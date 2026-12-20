@@ -6,6 +6,11 @@ name: Android release
 on:
   push:
     branches: [main]
+    # Only game changes make a new release; docs and pipeline-only edits don't.
+    paths-ignore:
+      - "docs/**"
+      - "tools/**"
+      - "**.md"
   workflow_dispatch:
 
 permissions:

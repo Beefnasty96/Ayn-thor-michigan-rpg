@@ -55,10 +55,11 @@ def main():
         js = json.loads((a.tiles / f"{i}_{j}.json").read_text())
         sc = P / 1000.0
         for w in js["water"]:
-            t = w["t"]
-            for k in range(0, len(t), 6):
-                d.polygon([(t[k] * sc, t[k + 1] * sc), (t[k + 2] * sc, t[k + 3] * sc),
-                           (t[k + 4] * sc, t[k + 5] * sc)], fill=(60, 110, 170))
+            # Flat lakes store [u,v]*3 per triangle; draped rivers store [u,v,z]*3.
+            t, stride = (w["t"], 2) if "t" in w else (w["t3"], 3)
+            for k in range(0, len(t), stride * 3):
+                d.polygon([(t[k + m * stride] * sc, t[k + m * stride + 1] * sc) for m in range(3)],
+                          fill=(60, 110, 170))
         for b in js["buildings"]:
             o = b["o"]
             d.polygon([(o[k] * sc, o[k + 1] * sc) for k in range(0, len(o), 2)],
