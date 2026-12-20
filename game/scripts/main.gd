@@ -64,7 +64,7 @@ func _ready() -> void:
 	if is_nan(ground):
 		ground = 200.0
 	player.global_position = streamer.to_scene(spawn, ground + float(_shot.get("alt", 0.5)))
-	if _shot.has("path"):
+	if _shot.has("path") and not _shot.has("enter"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -73,7 +73,9 @@ func _ready() -> void:
 
 	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
 
-	if _shot.has("travel") and not _shot.has("path"):
+	if _shot.has("enter"):
+		_enter_test.call_deferred(_shot.enter)
+	elif _shot.has("travel") and not _shot.has("path"):
 		_travel_test.call_deferred(int(_shot.travel))
 	elif _shot.has("autotest"):
 		_autotest.call_deferred(float(_shot.autotest))
@@ -265,3 +267,89 @@ func _travel_test(index: int) -> void:
 		DESTINATIONS[index][0], ll.x, ll.y, streamer.tile_of(w), streamer.height_at(w),
 		player.global_position.y, streamer.loaded_count(), _travel_msg])
 	get_tree().quit()
+
+
+## Automated check of building interiors: walk in through a front door and, if the
+## building has floors above, up the stairs.
+##   godot -- --enter=house|any|stairs [--at=LON,LAT] [--shot=out.png (saves views inside)]
+func _enter_test(kind: String) -> void:
+	player.set_flying(false)
+	await get_tree().create_timer(2.5).timeout
+	var w := streamer.to_world(player.global_position)
+	var pick := {}
+	if kind == "list":
+		for it in streamer.interiors_near(w):
+			var bb: Rect2 = it.door.bb
+			print("  %s floors=%d stair=%s size=%.0fx%.0f dist=%.0f" % [it.cls, it.floors, not it.stair.is_empty(), bb.size.x, bb.size.y, it.dist])
+	for it in streamer.interiors_near(w):
+		if kind == "stairs" and it.stair.is_empty():
+			continue
+		if kind == "house" and not (String(it.cls) in InteriorBuilder.HOUSE_LIKE):
+			continue
+		if float(it.door.floor) - float(it.door.ground) > 1.2:
+			continue
+		pick = it
+		break
+	if pick.is_empty():
+		print("AUTOTEST enter: no suitable building near")
+		get_tree().quit()
+		return
+	var k: Vector2i = pick.k
+	var d: Dictionary = pick.door
+	var tile_w := Vector2(k.x * WorldStreamer.TILE, (k.y + 1) * WorldStreamer.TILE)
+	var to_w := func(uv: Vector2) -> Vector2: return Vector2(tile_w.x + uv.x, tile_w.y - uv.y)
+	var inward: Vector2 = d.in
+	var start: Vector2 = d.c - inward * 3.5
+	var sw: Vector2 = to_w.call(start)
+	player.global_position = streamer.to_scene(sw, streamer.height_at(sw) + 1.0)
+	player.velocity = Vector3.ZERO
+	player.set_look(atan2(-inward.x, -inward.y), -0.15)
+	await get_tree().create_timer(0.8).timeout
+	if _shot.has("path"):
+		await _save_view(_shot.path.replace(".png", "_outside.png"))
+	player.auto_move = Vector2(0, -1)
+	await get_tree().create_timer(1.1).timeout
+	if _shot.has("path"):
+		await _save_view(_shot.path.replace(".png", "_entering.png"))
+	await get_tree().create_timer(1.1).timeout
+	player.auto_move = Vector2.ZERO
+	await get_tree().create_timer(0.6).timeout
+	var p := streamer.to_world(player.global_position)
+	var local := Vector2(p.x - tile_w.x, tile_w.y - p.y)
+	var depth := (local - Vector2(d.c)).dot(inward)
+	print("AUTOTEST enter: %s floors=%d step=%.2f inside_depth=%.2f y=%.2f floor=%.2f on_floor=%s door_open=%.2f" % [
+		pick.cls, pick.floors, float(d.floor) - float(d.ground), depth, player.global_position.y,
+		float(d.floor), player.is_on_floor(), float(d.open)])
+	if _shot.has("path"):
+		await _save_view(_shot.path.replace(".png", "_inside.png"))
+		# Look back at the open door.
+		player.set_look(atan2(inward.x, inward.y), -0.1)
+		await _save_view(_shot.path.replace(".png", "_door.png"))
+	if not pick.stair.is_empty():
+		var st: Dictionary = pick.stair
+		var dir: Vector2 = st.dir
+		var sw2: Vector2 = to_w.call(st.start)
+		player.global_position = streamer.to_scene(sw2, float(st.z) + 1.0)
+		player.velocity = Vector3.ZERO
+		player.set_look(atan2(-dir.x, -dir.y), 0.1)
+		await get_tree().create_timer(0.6).timeout
+		if _shot.has("path"):
+			await _save_view(_shot.path.replace(".png", "_stairs.png"))
+		var y0 := player.global_position.y
+		player.auto_move = Vector2(0, -1)
+		await get_tree().create_timer(2.6).timeout
+		player.auto_move = Vector2.ZERO
+		await get_tree().create_timer(0.5).timeout
+		print("AUTOTEST stairs: climbed %.2f m of %.2f (on_floor=%s)" % [
+			player.global_position.y - y0, float(st.storey), player.is_on_floor()])
+		if _shot.has("path"):
+			player.set_look(atan2(-dir.x, -dir.y) + PI * 0.6, -0.1)
+			await _save_view(_shot.path.replace(".png", "_upstairs.png"))
+	get_tree().quit()
+
+
+func _save_view(path: String) -> void:
+	for _f in 20:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(path)
+	print("Saved screenshot ", path)

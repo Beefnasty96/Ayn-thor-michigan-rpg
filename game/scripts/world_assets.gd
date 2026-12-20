@@ -7,6 +7,7 @@ var road_material: ShaderMaterial
 var building_material: ShaderMaterial
 var water_material: ShaderMaterial
 var tree_material: StandardMaterial3D
+var interior_material: ShaderMaterial
 ## Passed to MapTileBuilder.build() on worker threads (read-only there).
 var shared := {}
 
@@ -54,7 +55,19 @@ func _init(tree_density: float) -> void:
 	tree_material.vertex_color_is_srgb = true
 	tree_material.roughness = 1.0
 
+	interior_material = ShaderMaterial.new()
+	interior_material.shader = load("res://shaders/interior.gdshader")
+
+	var door_mat := StandardMaterial3D.new()
+	door_mat.vertex_color_use_as_albedo = true
+	door_mat.vertex_color_is_srgb = true
+	door_mat.roughness = 0.6
+	var door := BoxMesh.new()
+	door.size = Vector3(InteriorBuilder.DOOR_W - 0.04, InteriorBuilder.DOOR_H - 0.02, 0.05)
+	door.material = door_mat
+
 	shared = {
+		"door": door,
 		"conifer": _conifer(),
 		"broadleaf": _broadleaf(),
 		"bush": _bush(),

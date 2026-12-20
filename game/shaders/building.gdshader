@@ -16,6 +16,10 @@ void fragment() {
 	float style = COLOR.a;
 	// Fade fine patterns out with distance so they don't shimmer (no mipmaps for procedural detail).
 	float detail = 1.0 - smoothstep(0.02, 0.06, fwidth(UV.y));
+	// 0.43 / 0.76 / 0.9: same facades without windows (the wall a door is cut into).
+	float has_win = 1.0 - step(0.4, style) * (1.0 - step(0.5, style))
+		- step(0.72, style) * (1.0 - step(0.8, style))
+		- step(0.8, style) * (1.0 - step(0.95, style));
 	if (UV.x >= 0.0) {
 		float win = 0.0;
 		if (style > 0.2 && style < 0.5) {
@@ -23,7 +27,7 @@ void fragment() {
 			c *= 1.0 - 0.10 * detail * smoothstep(0.75, 1.0, fract(UV.y / 0.2));
 			win = win_mask(UV, 4.5, 2.9, 0.38, 0.62, 0.30, 0.75);
 			// White window trim.
-			float trim = win_mask(UV, 4.5, 2.9, 0.35, 0.65, 0.26, 0.79) * (1.0 - win);
+			float trim = win_mask(UV, 4.5, 2.9, 0.35, 0.65, 0.26, 0.79) * (1.0 - win) * has_win;
 			c = mix(c, vec3(0.92), trim);
 		} else if (style > 0.5 && style < 0.8) {
 			// Running-bond brick.
@@ -37,6 +41,7 @@ void fragment() {
 			win = win_mask(UV, 3.2, 3.1, 0.28, 0.72, 0.32, 0.78);
 			c *= 1.0 - 0.15 * (1.0 - step(0.06, fract(UV.y / 3.1)));
 		}
+		win *= has_win;
 		c = mix(c, vec3(0.10, 0.12, 0.15), win);
 		rough = mix(rough, 0.15, win);
 	}

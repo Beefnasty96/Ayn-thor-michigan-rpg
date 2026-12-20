@@ -74,6 +74,11 @@ The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each
 * Roads are draped on the exact terrain triangles in the game, so they never float or sink. Town
   streets without mapped sidewalks get raised sidewalks with curbs; rural roads get gravel shoulders.
 * Small houses, garages and barns get pitched roofs; facades are siding, brick or window grids.
+* **Every building can be entered.** Each gets a front door on the side facing the street
+  (with steps if it sits above the ground), lined up between its windows. Insides are generated
+  for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real
+  storey heights, rooms with doorways, stairs between floors, windows that glow with daylight.
+  Doors swing open as you walk up. The same building always gets the same layout.
 
 ## Build more of Michigan
 
@@ -119,8 +124,9 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
   would give real ditches, embankments and riverbanks near the player.
 * Trees are placed procedurally on forest cells. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
-* Bigger buildings are flat-roofed with generated facades. No interiors yet; looting will need
-  generated interiors by building type.
+* Bigger buildings are flat-roofed with generated facades. Interiors are empty rooms so far
+  (no furniture or loot yet), windows can't be seen through, and floors above the 12th are
+  sealed off.
 * Road intersections are overlapping ribbons, overpasses are approximate, no road signs.
 * Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
   other products. Everything here comes from openly licensed sources.

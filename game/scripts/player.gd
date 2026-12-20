@@ -18,6 +18,8 @@ const STICK_LOOK := 2.6        # radians per second at full deflection
 const MOUSE_LOOK := 0.0025
 
 var flying := false
+## Scripted movement for automated tests (stick-style vector, zero = use input).
+var auto_move := Vector2.ZERO
 var camera: Camera3D
 var _pitch := 0.0
 
@@ -122,6 +124,8 @@ func _physics_process(delta: float) -> void:
 	if stick != Vector2.ZERO:
 		_look(stick * STICK_LOOK * delta)
 	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if auto_move != Vector2.ZERO:
+		move = auto_move
 	if flying:
 		var speed := FLY_FAST if Input.is_action_pressed("fly_fast") else FLY_SPEED
 		var dir := camera.global_transform.basis * Vector3(move.x, 0, move.y)

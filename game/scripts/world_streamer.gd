@@ -27,6 +27,16 @@ var _done: Array = []
 var _mutex := Mutex.new()
 var _tasks := {}                  ## task id -> Vector2i
 
+## Interiors of the buildings near the player (see InteriorBuilder).
+const INTERIOR_RADIUS := 40.0     ## build insides of buildings this close (meters)
+const INTERIOR_KEEP := 60.0       ## and drop them past this
+const MAX_INTERIORS := 12
+const DOOR_OPEN_DIST := 2.4
+var _interiors := {}              ## "i_j_b" -> {"k", "bi", "node" (null while building)}
+var _int_tasks := {}              ## task id -> key
+var _int_done: Array = []
+var _int_timer := 0.0
+
 
 func setup(map_catalog: MapCatalog, tree_density: float) -> void:
 	catalog = map_catalog
@@ -92,6 +102,12 @@ func _process(_delta: float) -> void:
 	_maybe_recenter()
 	_collect_finished()
 	_schedule()
+	_int_timer -= _delta
+	if _int_timer <= 0.0:
+		_int_timer = 0.3
+		_update_interiors()
+	_collect_interiors()
+	_animate_doors(_delta)
 
 
 func _maybe_recenter() -> void:
@@ -196,6 +212,12 @@ func _attach(res: Dictionary) -> void:
 		mmi.multimesh = mm
 		mmi.visibility_range_end = TREE_VIEW
 		node.add_child(mmi)
+	if res.get("door_mm"):
+		var dmi := MultiMeshInstance3D.new()
+		dmi.name = "Doors"
+		dmi.multimesh = res.door_mm
+		dmi.visibility_range_end = 600.0
+		node.add_child(dmi)
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -212,7 +234,8 @@ func _attach(res: Dictionary) -> void:
 			body.add_child(bs)
 		node.add_child(body)
 	add_child(node)
-	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data}
+	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
+		"door_mm": res.get("door_mm")}
 
 
 func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, label: String) -> MeshInstance3D:
@@ -234,6 +257,159 @@ func pending_count() -> int:
 	return _pending.size()
 
 
+# ------------------------------------------------------------------ interiors
+
+static func _rect_dist(r: Rect2, p: Vector2) -> float:
+	var dx := maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0)
+	var dy := maxf(maxf(r.position.y - p.y, p.y - r.end.y), 0.0)
+	return sqrt(dx * dx + dy * dy)
+
+
+func _local(k: Vector2i, w: Vector2) -> Vector2:
+	return Vector2(w.x - k.x * TILE, (k.y + 1) * TILE - w.y)
+
+
+## Start building the insides of the nearest buildings, drop the ones left behind.
+func _update_interiors() -> void:
+	var w := to_world(target.global_position)
+	var c := tile_of(w)
+	var near := []
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var k := c + Vector2i(di, dj)
+			if not _loaded.has(k) or _loaded[k].lod != MapTileBuilder.LOD_NEAR:
+				continue
+			var p := _local(k, w)
+			var doors: Array = _loaded[k].doors
+			for bi in doors.size():
+				var d: Dictionary = doors[bi]
+				if d.is_empty():
+					continue
+				var dist := _rect_dist(d.bb, p)
+				if dist < INTERIOR_KEEP:
+					near.append([dist, k, bi])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var keep := {}
+	for e in near:
+		if keep.size() >= MAX_INTERIORS:
+			break
+		var key := "%d_%d_%d" % [e[1].x, e[1].y, e[2]]
+		if _interiors.has(key) or e[0] < INTERIOR_RADIUS:
+			keep[key] = e
+	for key in _interiors.keys():
+		var it: Dictionary = _interiors[key]
+		var gone: bool = not keep.has(key) or not _loaded.has(it.k) or _loaded[it.k].lod != MapTileBuilder.LOD_NEAR
+		if it.node != null and not is_instance_valid(it.node):
+			gone = true  # its tile was rebuilt
+		if gone and it.node != null:
+			if is_instance_valid(it.node):
+				it.node.queue_free()
+			_close_door(it.k, it.bi)
+			_interiors.erase(key)
+	for key in keep:
+		if _interiors.has(key):
+			continue
+		var k: Vector2i = keep[key][1]
+		var bi: int = keep[key][2]
+		var data: Dictionary = _loaded[k].data
+		var b: Dictionary = data.vec.buildings[bi]
+		var door: Dictionary = _loaded[k].doors[bi]
+		_interiors[key] = {"k": k, "bi": bi, "node": null}
+		var id := WorkerThreadPool.add_task(func():
+			var r := InteriorBuilder.build(b, data, door)
+			_mutex.lock()
+			_int_done.append([key, r])
+			_mutex.unlock())
+		_int_tasks[id] = key
+
+
+func _collect_interiors() -> void:
+	for id in _int_tasks.keys():
+		if WorkerThreadPool.is_task_completed(id):
+			WorkerThreadPool.wait_for_task_completion(id)
+			_int_tasks.erase(id)
+	_mutex.lock()
+	var batch := _int_done
+	_int_done = []
+	_mutex.unlock()
+	for e in batch:
+		var key: String = e[0]
+		var r: Dictionary = e[1]
+		if not _interiors.has(key):
+			continue
+		var it: Dictionary = _interiors[key]
+		if not _loaded.has(it.k):
+			_interiors.erase(key)
+			continue
+		var node := Node3D.new()
+		node.name = "Interior_%d" % it.bi
+		if not r.is_empty():
+			var mi := MeshInstance3D.new()
+			mi.mesh = r.mesh
+			mi.material_override = assets.interior_material
+			node.add_child(mi)
+			var body := StaticBody3D.new()
+			var cs := CollisionShape3D.new()
+			cs.shape = r.shape
+			body.add_child(cs)
+			node.add_child(body)
+		_loaded[it.k].node.add_child(node)
+		it.node = node
+		it.floors = r.get("floors", 0)
+		it.stair = r.get("stair", {})
+
+
+## Doors of buildings with an interior swing open when the player walks up to them.
+func _animate_doors(delta: float) -> void:
+	if _interiors.is_empty():
+		return
+	var w := to_world(target.global_position)
+	var y := target.global_position.y
+	for key in _interiors:
+		var it: Dictionary = _interiors[key]
+		if it.node == null or not _loaded.has(it.k):
+			continue
+		var e: Dictionary = _loaded[it.k]
+		var d: Dictionary = e.doors[it.bi]
+		var mm: MultiMesh = e.door_mm
+		if mm == null or not d.has("mm"):
+			continue
+		var p := _local(it.k, w)
+		var want := 1.0 if p.distance_to(d.c) < DOOR_OPEN_DIST and absf(y - float(d.floor) - 0.9) < 2.0 else 0.0
+		var cur: float = d.open
+		if is_equal_approx(cur, want):
+			continue
+		d.open = move_toward(cur, want, delta * 2.5)
+		mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, d.open))
+
+
+## Built interiors near the player, nearest first: [{"k", "bi", "door", "floors", "stair", "dist"}].
+func interiors_near(w: Vector2) -> Array:
+	var out := []
+	for key in _interiors:
+		var it: Dictionary = _interiors[key]
+		if it.node == null or not _loaded.has(it.k):
+			continue
+		var d: Dictionary = _loaded[it.k].doors[it.bi]
+		out.append({"k": it.k, "bi": it.bi, "door": d, "floors": it.get("floors", 0),
+			"stair": it.get("stair", {}), "dist": _local(it.k, w).distance_to(d.c),
+			"cls": _loaded[it.k].data.vec.buildings[it.bi].c})
+	out.sort_custom(func(a, b): return a.dist < b.dist)
+	return out
+
+
+func _close_door(k: Vector2i, bi: int) -> void:
+	if not _loaded.has(k):
+		return
+	var d: Dictionary = _loaded[k].doors[bi]
+	var mm: MultiMesh = _loaded[k].door_mm
+	if mm != null and d.has("mm") and d.open != 0.0:
+		d.open = 0.0
+		mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, 0.0))
+
+
 func _exit_tree() -> void:
 	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	for id in _int_tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
