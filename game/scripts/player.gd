@@ -6,6 +6,7 @@ extends CharacterBody3D
 ##   A / Space          jump           L3 / Shift           sprint
 ##   Y / F              toggle fly     RT / E, LT / Q       fly up / down
 ##   R1 (in fly mode)   fly faster
+##   Select / T         fast travel to the next town (handled in main.gd)
 
 const WALK_SPEED := 4.5
 const SPRINT_SPEED := 8.0

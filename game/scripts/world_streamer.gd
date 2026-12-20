@@ -102,6 +102,8 @@ func _maybe_recenter() -> void:
 	origin += Vector2(shift.x, -shift.z)
 	for k in _loaded:
 		_loaded[k].node.position -= shift
+	# Move the player with the world, so they stay at the same real-world spot.
+	target.global_position -= shift
 	origin_shifted.emit(shift)
 
 

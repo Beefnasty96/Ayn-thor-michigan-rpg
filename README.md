@@ -48,8 +48,12 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Jump / sprint | A / L3 | Space / Shift |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
+| Fast travel to the next town | Select | T |
 
-The HUD shows real latitude/longitude, elevation, tile id and FPS.
+The HUD shows real latitude/longitude, elevation, tile id, FPS and map download progress.
+Fast travel cycles through 15 places (Detroit, Ann Arbor, Lansing, Grand Rapids, Mackinaw City,
+Marquette, Houghton, …); you hover until that area's map pack has downloaded, then drop in.
+The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each, cached after).
 
 ## How the world works
 

@@ -6,6 +6,25 @@ extends Node3D
 
 const TREE_DENSITY := 0.45
 
+## Fast travel (Select / Back on the Thor, T on a keyboard) cycles through these.
+const DESTINATIONS := [
+	["Traverse City", -85.6206, 44.7631],
+	["Detroit (Campus Martius)", -83.0466, 42.3316],
+	["Ann Arbor", -83.7430, 42.2808],
+	["Lansing (Capitol)", -84.5555, 42.7336],
+	["Grand Rapids", -85.6681, 42.9634],
+	["Kalamazoo", -85.5872, 42.2917],
+	["Flint", -83.6875, 43.0125],
+	["Muskegon", -86.2484, 43.2342],
+	["Sleeping Bear Dunes", -86.0560, 44.8820],
+	["Alpena", -83.4327, 45.0617],
+	["Mackinaw City", -84.7275, 45.7775],
+	["Sault Ste. Marie", -84.3473, 46.4953],
+	["Marquette", -87.3954, 46.5436],
+	["Houghton", -88.5690, 47.1211],
+	["Porcupine Mountains", -89.6800, 46.7700],
+]
+
 var catalog: MapCatalog
 var streamer: WorldStreamer
 var player: Player
@@ -13,6 +32,9 @@ var hud: Label
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
+var _dest := 0
+var _travel_to := Vector2.INF   ## world xy we just jumped to, until its ground is known
+var _travel_msg := ""
 
 
 func _ready() -> void:
@@ -49,7 +71,11 @@ func _ready() -> void:
 		player.set_look(-deg_to_rad(float(_shot.get("yaw", 0))), deg_to_rad(float(_shot.get("pitch", 0))))
 		_take_screenshot.call_deferred()
 
-	if _shot.has("autotest"):
+	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
+
+	if _shot.has("travel") and not _shot.has("path"):
+		_travel_test.call_deferred(int(_shot.travel))
+	elif _shot.has("autotest"):
 		_autotest.call_deferred(float(_shot.autotest))
 
 	hud = Label.new()
@@ -60,6 +86,27 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.add_child(hud)
 	add_child(layer)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("fast_travel"):
+		fast_travel((_dest + 1) % DESTINATIONS.size())
+
+
+func fast_travel(index: int) -> void:
+	if not catalog.has_full_map() and index != 0:
+		_travel_msg = "Fast travel needs the map index: connect to Wi-Fi and restart."
+		return
+	_dest = index
+	var d: Array = DESTINATIONS[index]
+	var w := _lonlat_to_world(Vector2(d[1], d[2]))
+	_travel_to = w
+	_last_good = w
+	_travel_msg = "Fast travel %d/%d: %s" % [index + 1, DESTINATIONS.size(), d[0]]
+	player.set_flying(true)
+	player.velocity = Vector3.ZERO
+	# Hover high until the area is downloaded and built, then drop to just above it.
+	player.global_position = streamer.to_scene(w, 450.0)
 
 
 func _parse_args() -> void:
@@ -128,6 +175,9 @@ func _physics_process(_delta: float) -> void:
 	else:
 		_last_good = w
 	var ground := streamer.height_at(w)
+	if _travel_to != Vector2.INF and not is_nan(ground):
+		player.global_position.y = ground + 60.0
+		_travel_to = Vector2.INF
 	if is_nan(ground):
 		# This area is still downloading or building: hover instead of falling.
 		player.velocity.y = maxf(player.velocity.y, 0.0)
@@ -154,6 +204,10 @@ func _process(delta: float) -> void:
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,
 			("  (+%d areas queued)" % dl.queued) if dl.queued > 0 else ""]
+	if _travel_msg != "":
+		text += "\n" + _travel_msg
+	if _travel_to != Vector2.INF:
+		text += "  (loading area...)"
 	if catalog.download_error != "":
 		text += "\n" + catalog.download_error
 	hud.text = text
@@ -194,4 +248,20 @@ func _autotest(seconds: float) -> void:
 	await get_tree().create_timer(3.0).timeout
 	w = streamer.to_world(player.global_position)
 	print("AUTOTEST land: on_floor=%s y=%.2f ground=%.2f" % [player.is_on_floor(), player.global_position.y, streamer.height_at(w)])
+	get_tree().quit()
+
+
+## Automated check of fast travel: godot --headless -- --travel=1
+func _travel_test(index: int) -> void:
+	await get_tree().create_timer(1.0).timeout
+	fast_travel(index)
+	var start := Time.get_ticks_msec()
+	while _travel_to != Vector2.INF and Time.get_ticks_msec() - start < 60000:
+		await get_tree().process_frame
+	await get_tree().create_timer(2.0).timeout
+	var w := streamer.to_world(player.global_position)
+	var ll := _world_to_lonlat(w)
+	print("AUTOTEST travel: %s -> lon %.4f lat %.4f tile=%s ground=%.1f y=%.1f loaded=%d msg=%s" % [
+		DESTINATIONS[index][0], ll.x, ll.y, streamer.tile_of(w), streamer.height_at(w),
+		player.global_position.y, streamer.loaded_count(), _travel_msg])
 	get_tree().quit()
