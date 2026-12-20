@@ -114,6 +114,13 @@ jobs:
           test -s "$OUT"
           ls -la build
 
+      - name: Keep the APK as a build artifact (download from the run page)
+        uses: actions/upload-artifact@v4
+        with:
+          name: michigan-map-${{ env.VERSION }}-apk
+          path: build/*.apk
+          retention-days: 30
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
