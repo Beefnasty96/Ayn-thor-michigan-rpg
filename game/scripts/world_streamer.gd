@@ -16,13 +16,11 @@ const TREE_VIEW := 800.0     ## trees are hidden beyond this distance (meters)
 @export var max_jobs := 3        ## concurrent background builds
 @export var recenter_distance := 1500.0
 
-var data_root := "res://data"
-var world: Dictionary = {}
+var catalog: MapCatalog
 var origin := Vector2.ZERO        ## world meters at the scene origin (always a tile corner)
 var target: Node3D
 var assets: WorldAssets
 
-var _available := {}              ## Vector2i -> true for tiles that exist on disk
 var _loaded := {}                 ## Vector2i -> {"node": Node3D, "lod": int, "data": Dictionary}
 var _pending := {}                ## Vector2i -> lod being built
 var _done: Array = []
@@ -30,23 +28,9 @@ var _mutex := Mutex.new()
 var _tasks := {}                  ## task id -> Vector2i
 
 
-func setup(root: String, tree_density: float) -> void:
-	data_root = root
-	var text := FileAccess.get_file_as_string(root + "/world.json")
-	world = JSON.parse_string(text)
-	for t in world.tiles:
-		_available[Vector2i(int(t[0]), int(t[1]))] = true
+func setup(map_catalog: MapCatalog, tree_density: float) -> void:
+	catalog = map_catalog
 	assets = WorldAssets.new(tree_density)
-
-
-func world_bounds() -> Rect2:
-	var r := Rect2()
-	var first := true
-	for k: Vector2i in _available:
-		var tr := Rect2(k.x * TILE, k.y * TILE, TILE, TILE)
-		r = tr if first else r.merge(tr)
-		first = false
-	return r
 
 
 func set_origin_near(world_xy: Vector2) -> void:
@@ -66,7 +50,18 @@ func tile_of(world_xy: Vector2) -> Vector2i:
 
 
 func is_available(k: Vector2i) -> bool:
-	return _available.has(k)
+	var st := catalog.status(k)
+	return st == MapCatalog.TILE or st == MapCatalog.WATER
+
+
+## Produce the decoded data for a tile (worker-thread safe).
+static func _source(cat: MapCatalog, k: Vector2i) -> Dictionary:
+	match cat.status(k):
+		MapCatalog.TILE:
+			return MapTileBuilder.decode_tile(cat.read_tile(k), k.x, k.y)
+		MapCatalog.WATER:
+			return MapTileBuilder.water_tile(k.x, k.y, cat.water_level(k))
+	return {}
 
 
 ## Terrain height at a world point, if its tile is loaded (else NAN).
@@ -84,10 +79,11 @@ func load_now(world_xy: Vector2, radius: int) -> void:
 	for dj in range(-radius, radius + 1):
 		for di in range(-radius, radius + 1):
 			var k := c + Vector2i(di, dj)
-			if not _available.has(k):
+			var src := _source(catalog, k)
+			if src.is_empty():
 				continue
 			var lod := MapTileBuilder.LOD_NEAR if maxi(absi(di), absi(dj)) <= near_radius else MapTileBuilder.LOD_FAR
-			_attach(MapTileBuilder.build(data_root, k.x, k.y, lod, assets.shared))
+			_attach(MapTileBuilder.build(src, lod, assets.shared))
 
 
 func _process(_delta: float) -> void:
@@ -113,15 +109,27 @@ func _schedule() -> void:
 	var c := tile_of(to_world(target.global_position))
 	# Wanted tiles, nearest first.
 	var wanted := []
+	var need_regions: Array = []
 	for dj in range(-far_radius, far_radius + 1):
 		for di in range(-far_radius, far_radius + 1):
 			var k := c + Vector2i(di, dj)
-			if not _available.has(k):
+			var st := catalog.status(k)
+			if st == MapCatalog.NEED_PACK:
+				var r := MapCatalog.region_of(k)
+				if not r in need_regions:
+					need_regions.append(r)
+				continue
+			if st == MapCatalog.NONE:
 				continue
 			var ring := maxi(absi(di), absi(dj))
 			var lod := MapTileBuilder.LOD_NEAR if ring <= near_radius else MapTileBuilder.LOD_FAR
 			wanted.append([ring, k, lod])
 	wanted.sort_custom(func(a, b): return a[0] < b[0])
+	# Map packs for the area around the player, the player's own region first.
+	var here := MapCatalog.region_of(c)
+	need_regions.sort_custom(func(a, b): return (a - here).length_squared() < (b - here).length_squared())
+	for r in need_regions:
+		catalog.request_pack(r)
 	for w in wanted:
 		if _pending.size() >= max_jobs:
 			break
@@ -132,10 +140,13 @@ func _schedule() -> void:
 		if _loaded.has(k) and _loaded[k].lod == lod:
 			continue
 		_pending[k] = lod
-		var root := data_root
+		var cat := catalog
 		var shared := assets.shared
 		var id := WorkerThreadPool.add_task(func():
-			var res := MapTileBuilder.build(root, k.x, k.y, lod, shared)
+			var src := _source(cat, k)
+			var res := {"i": k.x, "j": k.y, "lod": lod, "empty": true}
+			if not src.is_empty():
+				res = MapTileBuilder.build(src, lod, shared)
 			_mutex.lock()
 			_done.append(res)
 			_mutex.unlock())

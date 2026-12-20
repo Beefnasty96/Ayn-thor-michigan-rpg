@@ -1,0 +1,9 @@
+# Map pipeline (tools/build_tiles.py, tools/build_region.py). Python 3.12+.
+numpy>=2.0
+scipy>=1.13
+shapely>=2.0
+pyproj>=3.6
+rasterio>=1.4
+affine>=2.4
+pyarrow>=17
+pillow>=10

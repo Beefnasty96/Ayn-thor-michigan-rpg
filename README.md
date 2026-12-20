@@ -1,8 +1,9 @@
-# Michigan 1:1 — open-world map (pilot)
+# Michigan 1:1 — open-world map
 
 A 1:1 scale Michigan for a first-person survival shooter on the **AYN Thor** (Android,
-Snapdragon 8 Gen 2). This first slice is a **6 × 6 km area around Traverse City** built from
-real data: elevation, every mapped road, path, railway, river and lake, all 10,592 building
+Snapdragon 8 Gen 2). **The whole state** is built as downloadable map packs (see
+"The whole state" below); a **6 × 6 km area around Traverse City** also ships inside the APK so the
+game works offline. Everything comes from real data: elevation, every mapped road, path, railway, river and lake, all 10,592 building
 footprints, land cover (forest, fields, wetland, sand …) and 4,010 named places (shops, schools, gas stations …) for later loot spawns.
 
 Engine: **Godot 4.8** (free, open source, exports to Android, Mobile renderer).
@@ -10,6 +11,7 @@ Engine: **Godot 4.8** (free, open source, exports to Android, Mobile renderer).
 ```
 tools/            Python data pipeline (open data -> 1 km game tiles)
   build_tiles.py  build any range of tiles
+  build_region.py plan / build / index the statewide 32 km map packs
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
 game/             Godot 4.8 project
@@ -18,7 +20,8 @@ game/             Godot 4.8 project
   shaders/        terrain, roads, buildings, water
 docs/screenshots  renders from the game
 android/          sideload signing key used by the release build
-.github/workflows Android APK build + GitHub release on every push to main
+.github/workflows android-release.yml: APK + GitHub release on every push to main
+                  build-map.yml: builds all of Michigan into the "map-data-v1" release
 ```
 
 ## Try it
@@ -70,7 +73,7 @@ The HUD shows real latitude/longitude, elevation, tile id and FPS.
 
 ## Build more of Michigan
 
-Needs Python 3.11+ and `pip install rasterio pyproj shapely scipy pyarrow numpy pillow`.
+Needs Python 3.11+ and `pip install -r tools/requirements.txt`.
 
 ```bash
 # tile ids come from EPSG:3078 meters / 1000, e.g. Traverse City is (529, 468), Detroit (743, 202)
@@ -81,21 +84,30 @@ python3 tools/preview.py game/data/tiles preview.png
 The 36 pilot tiles take ~45 s (most of it reading Overture Maps from S3; re-runs use a local cache
 and take ~10 s). `world.json` accumulates every tile you build, so areas can be added one at a time.
 
-## Scaling to the whole state (plan)
+## The whole state
 
-Michigan is 250,000 km² including its Great Lakes waters, 146,000 km² of it land.
+Michigan is 250,000 km² including its Great Lakes waters (146,000 km² of land): 255,891 one-km
+tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km**.
 
-1. **Bulk download once:** extract the Michigan bounding box of Overture buildings, roads, water
-   and places to local parquet (a few GB) instead of querying S3 per region.
-2. **Batch build in 32 × 32 km regions**, 4+ in parallel. At the measured ~0.25 s per tile that is
-   roughly 150,000 land tiles in 3 hours on 4 cores.
-3. **Map pack:** pack tiles into compressed region archives (thousands of small files are slow on
-   Android) and load them from `user://map`, which the game already checks before the built-in
-   pilot. Estimated size: ~6–10 GB for the state (urban tiles ~100 KB compressed, rural ~25 KB).
-4. **Great Lakes:** skip tiles that are 100% open water and draw one endless water plane at each
-   lake's level (Superior 183 m, Michigan–Huron 176 m, St. Clair 175 m, Erie 174 m).
-5. **Horizon LOD:** a low-res overview layer (e.g. 16 km tiles) so hills and coastlines are
-   visible past 3 km.
+* **Build:** Actions → *Build Michigan map* → *Run workflow*. A plan job lists the regions, 20
+  parallel jobs build them (`tools/build_region.py build`, ~1–3 min per region, Detroit is the
+  biggest at 71 MB) and upload each `r{ri}_{rj}.zip` to the release **map-data-v1**; a last job
+  writes `index.json` there. Re-running only builds what is missing; tick *rebuild* after a
+  pipeline change.
+* **In the game:** `game/scripts/map_catalog.gd` fetches `index.json`, then downloads the pack of
+  each region the player gets close to (nearest first) into `user://map/packs`, so you only
+  download where you go. The built-in Traverse City pilot is used until its pack is there.
+  Android needs the INTERNET permission for this (set in the export preset).
+* **Great Lakes:** tiles that are only open water are not stored; the pack lists them with their
+  lake's level and the game draws them as water. Lake levels are fixed long-term means
+  (Superior 183.4 m, Michigan–Huron 176.4 m, St. Clair 175.1 m, Erie 174.2 m) so the water lines up
+  between packs. Open water just across the state line (Ontario, Wisconsin, Ohio waters) is drawn too.
+* Locally: `python3 tools/build_region.py plan --out plan.json`, then
+  `build --plan plan.json --regions 23,6 --out packs/` (needs ~7 GB RAM for Detroit), then
+  `index --plan plan.json --meta packs/ --out packs/index.json`. Copy the packs and index into the
+  game's `user://map/` to test without downloading.
+
+Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show past 3 km.
 
 ## Known limits of this pilot (and upgrades worth doing)
 

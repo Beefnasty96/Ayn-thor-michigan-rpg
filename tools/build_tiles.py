@@ -293,6 +293,30 @@ def carve_roads(reg: Region, H, lines):
     return flat.reshape(H.shape)
 
 
+def raster_window(geoms, shape, tf, pad=2):
+    """Rasterize geoms only inside their bounding window of a big grid.
+    Returns (row_slice, col_slice, bool mask) or None if outside the grid."""
+    if not geoms:
+        return None
+    minx, miny, maxx, maxy = shapely.total_bounds(geoms)
+    inv = ~tf
+    c0, r0 = inv * (minx, maxy)
+    c1, r1 = inv * (maxx, miny)
+    r0, c0 = max(int(math.floor(r0)) - pad, 0), max(int(math.floor(c0)) - pad, 0)
+    r1, c1 = min(int(math.ceil(r1)) + pad, shape[0]), min(int(math.ceil(c1)) + pad, shape[1])
+    if r1 <= r0 or c1 <= c0:
+        return None
+    sub_tf = tf * Affine.translation(c0, r0)
+    m = rasterize(geoms, out_shape=(r1 - r0, c1 - c0), transform=sub_tf, fill=0, dtype="uint8").astype(bool)
+    return slice(r0, r1), slice(c0, c1), m
+
+
+# Long-term mean levels (IGLD 1985, m). Using fixed levels keeps the Great Lakes flat
+# and identical across every 32 km pack instead of guessing them from each piece of shore.
+GREAT_LAKES = {"Lake Superior": 183.4, "Lake Michigan": 176.4, "Lake Huron": 176.4,
+               "Lake Saint Clair": 175.1, "Lake St. Clair": 175.1, "Lake Erie": 174.2}
+
+
 def prepare_water(reg: Region, H, water_table, log):
     """Water bodies. Lakes/ponds/bays get one flat level; rivers mapped as areas follow
     the terrain. Terrain is sunk under the water and a thin berm is kept just outside a
@@ -303,14 +327,19 @@ def prepare_water(reg: Region, H, water_table, log):
     """
     region_box = box(reg.X0 - 50, reg.Y0 - 50, reg.X1 + 50, reg.Y1 + 50)
     wd = water_table.to_pydict()
-    lakes, rivers = [], []
-    for g, sub, cls in zip(shapely.from_wkb(wd["geometry"]), wd["subtype"], wd["class"]):
+    lakes, rivers, great = [], [], []
+    names = wd.get("names") or [None] * len(wd["geometry"])
+    for g, sub, cls, nm in zip(shapely.from_wkb(wd["geometry"]), wd["subtype"], wd["class"], names):
         if g.geom_type not in ("Polygon", "MultiPolygon") or cls in SKIP_WATER:
             continue
         g = shapely.make_valid(to_meters(g)).intersection(region_box)
         if g.is_empty:
             continue
-        (rivers if (sub in RIVER_WATER or cls in RIVER_WATER) else lakes).append(g)
+        gl = GREAT_LAKES.get((nm or {}).get("primary") or "")
+        if gl is not None:
+            great.append((g, gl))
+        else:
+            (rivers if (sub in RIVER_WATER or cls in RIVER_WATER) else lakes).append(g)
     H0 = H.copy()
     shape = H.shape
     raster = lambda geoms: rasterize(geoms, out_shape=shape, transform=reg.h_tf, fill=0,  # noqa: E731
@@ -319,30 +348,51 @@ def prepare_water(reg: Region, H, water_table, log):
                                               [shapely.unary_union(geoms)])
                            if p.geom_type == "Polygon" and p.area > 20] if geoms else []
     out = []
-    for b in polys(lakes):
-        ring = shapely.segmentize(b.exterior, 4.0)
-        rz = reg.sample(H0, *np.asarray(ring.coords)[:, :2].T)
-        level = float(np.percentile(rz, 5))
-        inside = raster([b])
-        if inside.sum() >= 3:
-            level = min(level, float(np.median(H0[inside])))
+    def apply(geom, fn):
+        w = raster_window([geom], shape, reg.h_tf)
+        if w is not None:
+            rs, cs, m = w
+            sub = H[rs, cs]
+            sub[m] = fn(sub[m], H0[rs, cs][m])
+
+    great_polys = [(p, lv) for g, lv in great for p in polys([g])]
+    if great_polys:
+        # Ponds/marinas touching a Great Lake belong to it, not to a level of their own.
+        gu = shapely.unary_union([p for p, _ in great_polys])
+        lakes = [g for g in lakes if not g.within(gu.buffer(1.0))]
+    lake_items = [(b, None) for b in polys(lakes)] + great_polys
+    for b, fixed in lake_items:
+        if fixed is not None:
+            level = fixed
+        else:
+            ring = shapely.segmentize(b.exterior, 4.0)
+            rz = reg.sample(H0, *np.asarray(ring.coords)[:, :2].T)
+            level = float(np.percentile(rz, 5))
+            w = raster_window([b], shape, reg.h_tf)
+            if w is not None and w[2].sum() >= 3:
+                level = min(level, float(np.median(H0[w[0], w[1]][w[2]])))
         big = b.area > 1_000_000
         # Berm: terrain within 20 m outside the shore stays above the water level.
-        band = raster([b.buffer(20.0)]) & ~inside
-        H[band] = np.maximum(H[band], level + 0.15)
-        H[inside] = np.minimum(H[inside], level - 0.5)
+        wb = raster_window([b.buffer(20.0)], shape, reg.h_tf)
+        if wb is not None:
+            rs, cs, mb = wb
+            inside = rasterize([b], out_shape=mb.shape, transform=reg.h_tf * Affine.translation(cs.start, rs.start),
+                               fill=0, dtype="uint8").astype(bool)
+            sub = H[rs, cs]
+            band = mb & ~inside
+            sub[band] = np.maximum(sub[band], level + 0.15)
+            sub[inside] = np.minimum(sub[inside], level - 0.5)
         core = b.buffer(-2 * S)
         if not core.is_empty:
-            m = raster([core])
-            H[m] = np.minimum(H[m], level - (4.0 if big else 2.0))
+            depth = 4.0 if big else 2.0
+            apply(core, lambda cur, _orig, d=depth, lv=level: np.minimum(cur, lv - d))
         out.append((b.buffer(10.0), level, b.area > 20_000, b))
     river_polys = polys(rivers)
-    if river_polys:
-        m = raster(river_polys)
-        H[m] = np.minimum(H[m], H0[m] - 1.2)
+    for b in river_polys:
+        apply(b, lambda cur, orig: np.minimum(cur, orig - 1.2))
     for b in river_polys:
         out.append((b.buffer(S), None, False, b))
-    log(f"  {len(out)} water bodies ({len(river_polys)} river areas)")
+    log(f"  {len(out)} water bodies ({len(river_polys)} river areas, {len(great_polys)} Great Lakes pieces)")
     return H, out, H0
 
 
@@ -385,7 +435,7 @@ def prepare_buildings(reg: Region, H, table, tiles, log):
                 continue
             c = p.centroid
             ti, tj = reg.tile_of(c.x, c.y)
-            if not reg.in_region(ti, tj):
+            if (ti, tj) not in tiles:
                 continue
             p = orient(p, sign=1.0)
             ext = np.asarray(p.exterior.coords)
@@ -467,29 +517,20 @@ def flag_street_edges(lines, building_table, log):
     log(f"  sidewalks generated on {n_sw} streets, shoulders on {n_sh} rural roads")
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tiles", nargs=4, type=int, metavar=("I0", "J0", "I1", "J1"), required=True)
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--cache", type=Path, default=Path.home() / "mm-cache")
-    ap.add_argument("--spawn", nargs=2, type=float, metavar=("LON", "LAT"))
-    args = ap.parse_args()
-
-    t0 = time.time()
-    log = lambda m: print(f"[{time.time() - t0:6.1f}s] {m}", flush=True)  # noqa: E731
-    reg = Region(*args.tiles)
+def build_area(reg: Region, cache: Path, log, keep=None):
+    """Build every tile of `reg` (or only those in `keep`). Returns a dict with the
+    per-tile vectors plus the height and land cover grids needed to write them."""
     bbox = reg.lonlat_bbox()
-    log(f"Region tiles {args.tiles}, lon/lat bbox {tuple(round(v, 4) for v in bbox)}")
-
-    log("Elevation (USGS 3DEP 1/3 arc-second)")
-    H = build_heights(reg, log)
+    log(f"Region tiles {reg.i0}..{reg.i1} x {reg.j0}..{reg.j1}, lon/lat bbox {tuple(round(v, 4) for v in bbox)}")
     log("Land cover (ESA WorldCover 2021)")
     L = build_landcover(reg, log)
+    log("Elevation (USGS 3DEP 1/3 arc-second)")
+    H = build_heights(reg, log)
 
     log("Overture Maps vectors")
     tables = {}
     for layer in ("segment", "water", "building", "place"):
-        tables[layer] = sources.fetch_overture(layer, bbox, args.cache)
+        tables[layer] = sources.fetch_overture(layer, bbox, cache)
         log(f"  {layer}: {tables[layer].num_rows} features")
 
     lines = prepare_lines(reg, H, tables["segment"], tables["water"], log)
@@ -498,15 +539,15 @@ def main():
     H, water, H0 = prepare_water(reg, H, tables["water"], log)
 
     tiles = {(i, j): {"roads": [], "buildings": [], "water": [], "places": []}
-             for i in range(reg.i0, reg.i1 + 1) for j in range(reg.j0, reg.j1 + 1)}
+             for i in range(reg.i0, reg.i1 + 1) for j in range(reg.j0, reg.j1 + 1)
+             if keep is None or (i, j) in keep}
 
     footprints = prepare_buildings(reg, H, tables["building"], tiles, log)
-
     # Roads: re-sample z on the carved terrain (keeps bridges as computed).
     for ln in lines:
         z = ln["z"] if ln["br"] else np.maximum(ln["z"], reg.sample(H, ln["xy"][:, 0], ln["xy"][:, 1]))
         for (ti, tj), a, b in split_by_tile(reg, ln["xy"], z):
-            if not reg.in_region(ti, tj) or b - a < 2:
+            if (ti, tj) not in tiles or b - a < 2:
                 continue
             X0t, Y1t = ti * TILE, (tj + 1) * TILE
             p = []
@@ -555,7 +596,7 @@ def main():
             continue
         x, y = TO_M.transform(g.x, g.y)
         ti, tj = reg.tile_of(x, y)
-        if not reg.in_region(ti, tj):
+        if (ti, tj) not in tiles:
             continue
         name = (pd["names"][k] or {}).get("primary") or ""
         z = float(reg.sample(H, x, y))
@@ -565,43 +606,130 @@ def main():
 
     # Mark land cover cells under roads and buildings as "no vegetation", and make
     # mapped water bodies water.
-    road_shapes = [shapely.LineString(ln["xy"]).buffer(ln["w"] / 2 + 1.0, cap_style="flat")
+    road_shapes = [shapely.LineString(ln["xy"]).buffer(ln["w"] / 2 + 1.0, quad_segs=2, cap_style="flat")
                    for ln in lines if not ln["c"].startswith("water_")]
-    stream_shapes = [shapely.LineString(ln["xy"]).buffer(ln["w"] / 2)
+    stream_shapes = [shapely.LineString(ln["xy"]).buffer(ln["w"] / 2, quad_segs=2)
                      for ln in lines if ln["c"].startswith("water_")]
-    if road_shapes or footprints:
-        mask = rasterize(road_shapes + [f.buffer(1.5) for f in footprints], out_shape=L.shape,
-                         transform=reg.lc_tf, fill=0, dtype="uint8", all_touched=True).astype(bool)
+    # Rasterize in chunks: rasterio turns every shape into Python coordinate lists, which
+    # for a city's half a million buildings would otherwise take gigabytes at once.
+    def chunks():
+        for k in range(0, len(road_shapes), 20000):
+            yield road_shapes[k:k + 20000]
+        for k in range(0, len(footprints), 20000):
+            yield [f.buffer(1.5, quad_segs=2, join_style="mitre") for f in footprints[k:k + 20000]]
+    for chunk in chunks():
+        mask = rasterize(chunk, out_shape=L.shape, transform=reg.lc_tf, fill=0, dtype="uint8",
+                         all_touched=True).astype(bool)
         L[mask] |= NO_VEG
+        del mask, chunk
     # Sand beaches along lakes and the bay (wider on big water).
     for _surf, level, sizable, orig in water:
         if level is None or not sizable:
             continue
         width = 28.0 if orig.area > 1_000_000 else 8.0
-        beach = rasterize([orig.buffer(width)], out_shape=L.shape, transform=reg.lc_tf, fill=0,
-                          dtype="uint8").astype(bool)
-        L[beach & ((L & NO_VEG) == 0) & ((L & 127) != 5)] = 6
+        w = raster_window([orig.buffer(width)], L.shape, reg.lc_tf)
+        if w is not None:
+            sub = L[w[0], w[1]]
+            sub[w[2] & ((sub & NO_VEG) == 0) & ((sub & 127) != 5)] = 6
     wshapes = [orig for *_r, orig in water] + stream_shapes
     if wshapes:
         wmask = rasterize(wshapes, out_shape=L.shape, transform=reg.lc_tf, fill=0, dtype="uint8").astype(bool)
         L[wmask] = 8 | NO_VEG
 
-    # Write tiles.
-    out = args.out
-    out.mkdir(parents=True, exist_ok=True)
-    total = 0
-    for (ti, tj), t in tiles.items():
+    return {"tiles": tiles, "H": H, "L": L, "lines": lines, "water": water}
+
+
+def is_open_water(t, lc):
+    """A tile with nothing but water on it (open Great Lakes) - the game draws those itself."""
+    if t["roads"] or t["buildings"] or t["places"]:
+        return False
+    cls = lc & 127
+    return bool(np.all((cls == 8) | (cls == 0)))
+
+
+def write_tiles(reg: Region, res, sink, outside_water=False):
+    """Encode each tile and hand (name, bytes) to sink. Returns (written ids, water ids, bytes).
+    Water ids are (i, j, level). With outside_water, tiles of the area that are not part of
+    the map (beyond the state line) but are open water are listed as water too, so the
+    Great Lakes don't end in a void at the border."""
+    H, L = res["H"], res["L"]
+    written, water, total = [], [], 0
+    default = water_level_of(res)
+    lakes = [(orig, lv) for _s, lv, _b, orig in res["water"] if lv is not None and orig.area > 1_000_000]
+    tree = shapely.STRtree([o for o, _ in lakes]) if lakes else None
+
+    def level_at(ti, tj):
+        if tree is not None:
+            c = shapely.Point((ti + 0.5) * TILE, (tj + 0.5) * TILE)
+            hits = tree.query(c.buffer(800))
+            if len(hits):
+                return round(float(min((lakes[h] for h in hits), key=lambda o: o[0].distance(c))[1]), 2)
+        return default
+
+    for (ti, tj), t in res["tiles"].items():
         r0 = (reg.j1 - tj) * N
         c0 = (ti - reg.i0) * N
-        hh = np.clip(np.round(H[r0:r0 + N + 1, c0:c0 + N + 1] * 100), 0, 65535).astype("<u2")
         lc = L[r0:r0 + N, c0:c0 + N].astype(np.uint8)
-        with open(out / f"{ti}_{tj}.bin", "wb") as f:
-            f.write(b"MIT1" + struct.pack("<HHii", N, 0, ti, tj))
-            f.write(hh.tobytes())
-            f.write(lc.tobytes())
-        js = json.dumps(t, separators=(",", ":"), ensure_ascii=False)
-        (out / f"{ti}_{tj}.json").write_text(js, encoding="utf-8")
-        total += hh.nbytes + lc.nbytes + len(js)
+        if is_open_water(t, lc):
+            water.append((ti, tj, level_at(ti, tj)))
+            continue
+        hh = np.clip(np.round(H[r0:r0 + N + 1, c0:c0 + N + 1] * 100), 0, 65535).astype("<u2")
+        b = b"MIT1" + struct.pack("<HHii", N, 0, ti, tj) + hh.tobytes() + lc.tobytes()
+        js = json.dumps(t, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        sink(f"{ti}_{tj}.bin", b)
+        sink(f"{ti}_{tj}.json", js)
+        written.append((ti, tj))
+        total += len(b) + len(js)
+    if outside_water:
+        empty = {"roads": [], "buildings": [], "places": []}
+        for ti in range(reg.i0, reg.i1 + 1):
+            for tj in range(reg.j0, reg.j1 + 1):
+                if (ti, tj) in res["tiles"]:
+                    continue
+                r0, c0 = (reg.j1 - tj) * N, (ti - reg.i0) * N
+                if is_open_water(empty, L[r0:r0 + N, c0:c0 + N]):
+                    water.append((ti, tj, level_at(ti, tj)))
+    return written, water, total
+
+
+def water_level_of(res, default=176.4):
+    """Typical level of the big water (Great Lakes) in this area, for open-water tiles."""
+    levels = [lv for _s, lv, _b, orig in res["water"] if lv is not None and orig.area > 5_000_000]
+    return round(float(np.median(levels)), 2) if levels else default
+
+
+def geo_info(reg: Region):
+    cx, cy = (reg.X0 + reg.X1) / 2, (reg.Y0 + reg.Y1) / 2
+    lon_c, lat_c = TO_LL.transform(cx, cy)
+    lon_e, lat_e = TO_LL.transform(cx + 1000, cy)
+    lon_n, lat_n = TO_LL.transform(cx, cy + 1000)
+    return {"x0": cx, "y0": cy, "lon0": lon_c, "lat0": lat_c,
+            "dlon_dx": (lon_e - lon_c) / 1000, "dlat_dx": (lat_e - lat_c) / 1000,
+            "dlon_dy": (lon_n - lon_c) / 1000, "dlat_dy": (lat_n - lat_c) / 1000}
+
+
+SOURCES = {
+    "elevation": "USGS 3D Elevation Program 1/3 arc-second DEM (public domain)",
+    "landcover": "ESA WorldCover 10 m 2021 v200 (CC BY 4.0)",
+    "vectors": f"Overture Maps Foundation release {sources.OVERTURE_RELEASE} (includes OpenStreetMap data, ODbL)",
+}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--tiles", nargs=4, type=int, metavar=("I0", "J0", "I1", "J1"), required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--cache", type=Path, default=Path.home() / "mm-cache")
+    ap.add_argument("--spawn", nargs=2, type=float, metavar=("LON", "LAT"))
+    args = ap.parse_args()
+
+    t0 = time.time()
+    log = lambda m: print(f"[{time.time() - t0:6.1f}s] {m}", flush=True)  # noqa: E731
+    reg = Region(*args.tiles)
+    res = build_area(reg, args.cache, log)
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    written, _water, total = write_tiles(reg, res, lambda name, data: (out / name).write_bytes(data))
 
     # World manifest: tile range, spawn, and a local lon/lat approximation for the HUD.
     if args.spawn:
@@ -609,37 +737,24 @@ def main():
     else:
         sx, sy = (reg.X0 + reg.X1) / 2, (reg.Y0 + reg.Y1) / 2
     # Start the player on the nearest street rather than inside a building.
-    street = [ln["xy"] for ln in lines if ln["c"] in ("primary", "secondary", "tertiary", "residential",
-                                                     "unclassified", "living_street") and not ln["br"]]
+    street = [ln["xy"] for ln in res["lines"] if ln["c"] in STREET_CLASSES and not ln["br"]]
     if street:
         pts = np.vstack(street)
         k = int(np.argmin((pts[:, 0] - sx) ** 2 + (pts[:, 1] - sy) ** 2))
         sx, sy = float(pts[k, 0]), float(pts[k, 1])
-    cx, cy = (reg.X0 + reg.X1) / 2, (reg.Y0 + reg.Y1) / 2
-    lon_c, lat_c = TO_LL.transform(cx, cy)
-    lon_e, lat_e = TO_LL.transform(cx + 1000, cy)
-    lon_n, lat_n = TO_LL.transform(cx, cy + 1000)
     world_path = out.parent / "world.json"
     world = json.loads(world_path.read_text()) if world_path.exists() else {}
-    known = {tuple(x) for x in world.get("tiles", [])}
-    known |= set(tiles.keys())
+    known = {tuple(x) for x in world.get("tiles", [])} | set(written)
     world.update({
         "format": 1, "crs": CRS, "tile_size": TILE, "grid": N,
         "tiles": sorted([list(k) for k in known]),
         "spawn": [round(sx, 2), round(sy, 2)],
-        "geo": {"x0": cx, "y0": cy, "lon0": lon_c, "lat0": lat_c,
-                "dlon_dx": (lon_e - lon_c) / 1000, "dlat_dx": (lat_e - lat_c) / 1000,
-                "dlon_dy": (lon_n - lon_c) / 1000, "dlat_dy": (lat_n - lat_c) / 1000},
+        "geo": geo_info(reg),
         "landcover_classes": LC_NAMES,
-        "sources": {
-            "elevation": "USGS 3D Elevation Program 1/3 arc-second DEM (public domain)",
-            "landcover": "ESA WorldCover 10 m 2021 v200 (CC BY 4.0)",
-            "vectors": f"Overture Maps Foundation release {sources.OVERTURE_RELEASE} "
-                       "(includes OpenStreetMap data, ODbL)",
-        },
+        "sources": SOURCES,
     })
     world_path.write_text(json.dumps(world, indent=1))
-    log(f"Wrote {len(tiles)} tiles ({total / 1e6:.1f} MB uncompressed) to {out}")
+    log(f"Wrote {len(written)} tiles ({total / 1e6:.1f} MB uncompressed) to {out}")
 
 
 if __name__ == "__main__":

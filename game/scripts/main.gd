@@ -6,24 +6,27 @@ extends Node3D
 
 const TREE_DENSITY := 0.45
 
+var catalog: MapCatalog
 var streamer: WorldStreamer
 var player: Player
 var hud: Label
 var _hud_timer := 0.0
-var _bounds: Rect2
+var _last_good := Vector2.INF
 var _shot := {}
 
 
 func _ready() -> void:
 	_parse_args()
 	_make_environment()
+	catalog = MapCatalog.new()
+	catalog.name = "MapCatalog"
+	add_child(catalog)
 	streamer = WorldStreamer.new()
 	streamer.name = "World"
 	add_child(streamer)
-	streamer.setup(_find_data_root(), TREE_DENSITY)
-	_bounds = streamer.world_bounds()
+	streamer.setup(catalog, TREE_DENSITY)
 
-	var spawn := Vector2(streamer.world.spawn[0], streamer.world.spawn[1])
+	var spawn := Vector2(catalog.builtin_world.spawn[0], catalog.builtin_world.spawn[1])
 	if _shot.has("at"):
 		spawn = _lonlat_to_world(_shot.at)
 	streamer.set_origin_near(spawn)
@@ -59,15 +62,6 @@ func _ready() -> void:
 	add_child(layer)
 
 
-func _find_data_root() -> String:
-	# Downloaded map packs (e.g. the full state) go in user://map; the pilot ships in res://data.
-	for root in ["user://map", "res://data"]:
-		if FileAccess.file_exists(root + "/world.json"):
-			return root
-	push_error("No map data found")
-	return "res://data"
-
-
 func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
@@ -80,23 +74,11 @@ func _parse_args() -> void:
 
 
 func _lonlat_to_world(ll: Vector2) -> Vector2:
-	var g: Dictionary = streamer.world.geo
-	# Invert the local linear lon/lat approximation stored in world.json.
-	var a: float = g.dlon_dx
-	var b: float = g.dlon_dy
-	var c: float = g.dlat_dx
-	var d: float = g.dlat_dy
-	var dl := ll.x - float(g.lon0)
-	var dp := ll.y - float(g.lat0)
-	var det := a * d - b * c
-	return Vector2(float(g.x0) + (d * dl - b * dp) / det, float(g.y0) + (-c * dl + a * dp) / det)
+	return catalog.lonlat_to_world(ll)
 
 
 func _world_to_lonlat(p: Vector2) -> Vector2:
-	var g: Dictionary = streamer.world.geo
-	var dx := p.x - float(g.x0)
-	var dy := p.y - float(g.y0)
-	return Vector2(float(g.lon0) + g.dlon_dx * dx + g.dlon_dy * dy, float(g.lat0) + g.dlat_dx * dx + g.dlat_dy * dy)
+	return catalog.world_to_lonlat(p)
 
 
 func _make_environment() -> void:
@@ -138,15 +120,19 @@ func _physics_process(_delta: float) -> void:
 	if player == null or _shot.has("path"):
 		return
 	var w := streamer.to_world(player.global_position)
-	# Keep the player inside the area that has map data.
-	var clamped := Vector2(clampf(w.x, _bounds.position.x + 5, _bounds.end.x - 5),
-		clampf(w.y, _bounds.position.y + 5, _bounds.end.y - 5))
-	if clamped != w:
-		player.global_position = streamer.to_scene(clamped, player.global_position.y)
-		w = clamped
-	# Never fall through the ground if collision for a tile is not ready yet.
+	# Michigan ends at its border: don't let the player leave the mapped area.
+	if catalog.status(streamer.tile_of(w)) == MapCatalog.NONE:
+		if _last_good != Vector2.INF:
+			player.global_position = streamer.to_scene(_last_good, player.global_position.y)
+			w = _last_good
+	else:
+		_last_good = w
 	var ground := streamer.height_at(w)
-	if not is_nan(ground) and player.global_position.y < ground - 1.0:
+	if is_nan(ground):
+		# This area is still downloading or building: hover instead of falling.
+		player.velocity.y = maxf(player.velocity.y, 0.0)
+	elif player.global_position.y < ground - 1.0:
+		# Never fall through the ground if collision for a tile is not ready yet.
 		player.global_position.y = ground + 0.5
 		player.velocity.y = 0.0
 
@@ -160,10 +146,17 @@ func _process(delta: float) -> void:
 	var ll := _world_to_lonlat(w)
 	var t := streamer.tile_of(w)
 	var ground := streamer.height_at(w)
-	hud.text = "%.5f, %.5f   elev %.0f m\ntile %d_%d   %s   %d fps\ntiles %d (+%d loading)" % [
+	var text := "%.5f, %.5f   elev %.0f m\ntile %d_%d   %s   %d fps\ntiles %d (+%d loading)" % [
 		ll.y, ll.x, ground if not is_nan(ground) else 0.0, t.x, t.y,
 		"FLY (Y)" if player.flying else "WALK", Engine.get_frames_per_second(),
 		streamer.loaded_count(), streamer.pending_count()]
+	var dl := catalog.download_progress()
+	if not dl.is_empty():
+		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,
+			("  (+%d areas queued)" % dl.queued) if dl.queued > 0 else ""]
+	if catalog.download_error != "":
+		text += "\n" + catalog.download_error
+	hud.text = text
 
 
 func _take_screenshot() -> void:

@@ -46,33 +46,40 @@ const COMMERCIAL := ["commercial", "retail", "office", "industrial", "warehouse"
 const NO_WINDOWS := ["garage", "garages", "shed", "carport", "hut", "roof", "silo", "storage_tank", "greenhouse"]
 
 
-## Read a tile's raw data. Returns {} if the tile does not exist.
-static func load_tile(root: String, i: int, j: int) -> Dictionary:
-	var bin_path := "%s/tiles/%d_%d.bin" % [root, i, j]
-	if not FileAccess.file_exists(bin_path):
+## Decode a tile from its raw bytes (see MapCatalog.read_tile). Returns {} if invalid.
+static func decode_tile(raw: Dictionary, i: int, j: int) -> Dictionary:
+	if raw.is_empty():
 		return {}
-	var f := FileAccess.open(bin_path, FileAccess.READ)
-	if f.get_buffer(4).get_string_from_ascii() != "MIT1":
-		push_error("Bad tile file " + bin_path)
+	var buf: PackedByteArray = raw.bin
+	if buf.size() < 16 or buf.slice(0, 4).get_string_from_ascii() != "MIT1":
+		push_error("Bad tile %d_%d" % [i, j])
 		return {}
-	var n := f.get_16()
-	f.get_16()
-	f.get_32()
-	f.get_32()
+	var n := buf.decode_u16(4)
 	var count := (n + 1) * (n + 1)
-	var hb := f.get_buffer(count * 2)
 	var heights := PackedFloat32Array()
 	heights.resize(count)
 	for k in count:
-		heights[k] = hb.decode_u16(k * 2) * 0.01
-	var lc := f.get_buffer(n * n)
+		heights[k] = buf.decode_u16(16 + k * 2) * 0.01
+	var lc := buf.slice(16 + count * 2, 16 + count * 2 + n * n)
 	var vec := {}
-	var json_path := "%s/tiles/%d_%d.json" % [root, i, j]
-	if FileAccess.file_exists(json_path):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(json_path))
-		if parsed is Dictionary:
-			vec = parsed
+	var parsed = JSON.parse_string(raw.json)
+	if parsed is Dictionary:
+		vec = parsed
 	return {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "lc": lc, "vec": vec}
+
+
+## An open-water tile (Great Lakes): flat lake bed just under the water level.
+static func water_tile(i: int, j: int, level: float) -> Dictionary:
+	var n := 8
+	var heights := PackedFloat32Array()
+	heights.resize((n + 1) * (n + 1))
+	heights.fill(level - 3.0)
+	var lc := PackedByteArray()
+	lc.resize(n * n)
+	lc.fill(8 | NO_VEG)
+	var tri := [0.0, 0.0, TILE, 0.0, 0.0, TILE, TILE, 0.0, TILE, TILE, 0.0, TILE]
+	return {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "lc": lc,
+		"vec": {"water": [{"z": level, "t": tri}]}, "open_water": true}
 
 
 ## Bilinear terrain height at tile-local (u, v) meters.
@@ -97,22 +104,21 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 	var he := h[(r0 + 1) * w + c0 + 1]
 	return he + (hd - he) * (1.0 - fc) + (hb - he) * (1.0 - fr)
 
-## Build everything for a tile. `assets` holds shared meshes/materials made on the main thread.
-static func build(root: String, i: int, j: int, lod: int, assets: Dictionary) -> Dictionary:
-	var t := load_tile(root, i, j)
-	if t.is_empty():
-		return {"i": i, "j": j, "lod": lod, "empty": true}
-	var out := {"i": i, "j": j, "lod": lod, "data": t}
+## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
+static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	var lc_img := Image.create_from_data(t.n, t.n, false, Image.FORMAT_R8, t.lc)
 	out["landcover"] = ImageTexture.create_from_image(lc_img)
-	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR else 4)
+	var open_water: bool = t.get("open_water", false)
+	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR or open_water else 4)
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod)
 	var bld := _building_mesh(vec.get("buildings", []), lod == LOD_NEAR)
 	out["buildings"] = bld[0]
 	if lod == LOD_NEAR:
 		out["roads"] = _road_mesh(t, vec.get("roads", []))
-		out["trees"] = _trees(t, assets)
+		if not open_water:
+			out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
 		out["ground_shape"] = _heightmap_shape(t)
 	return out

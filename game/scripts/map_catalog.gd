@@ -1,0 +1,278 @@
+class_name MapCatalog
+extends Node
+## Knows where every 1 km tile of Michigan comes from:
+##   * downloaded 32 x 32 km map packs in user://map/packs (the whole state, from the
+##     GitHub "map-data" release), fetched on demand as the player travels;
+##   * the Traverse City pilot built into the game (res://data), so it works offline.
+## Thread-safe for reads from the streamer's worker threads.
+
+signal pack_ready(region: Vector2i)
+signal index_updated
+
+const INDEX_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v1/index.json"
+const PACK_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v1/"
+const MAP_DIR := "user://map"
+const PACK_DIR := "user://map/packs"
+const REGION := 32
+
+enum { NONE, TILE, WATER, NEED_PACK }
+
+var builtin_root := "res://data"
+var builtin_world: Dictionary = {}
+var _builtin := {}            ## Vector2i -> true
+var _index: Dictionary = {}   ## parsed index.json
+var _index_packs := {}        ## Vector2i(region) -> pack entry
+var _regions := {}            ## Vector2i(region) -> {"path", "tiles": {}, "water": {}, "level", "geo"}
+var _mutex := Mutex.new()
+
+## Downloads: one at a time, nearest first.
+var _queue: Array[Vector2i] = []
+var _http: HTTPRequest
+var _current := Vector2i(-1, -1)
+var _index_http: HTTPRequest
+var download_error := ""
+
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(PACK_DIR)
+	var text := FileAccess.get_file_as_string(builtin_root + "/world.json")
+	if text != "":
+		builtin_world = JSON.parse_string(text)
+		for t in builtin_world.get("tiles", []):
+			_builtin[Vector2i(int(t[0]), int(t[1]))] = true
+	_load_index(FileAccess.get_file_as_string(MAP_DIR + "/index.json"))
+	for f in DirAccess.get_files_at(PACK_DIR):
+		if f.ends_with(".zip"):
+			_open_pack(PACK_DIR + "/" + f)
+	_http = HTTPRequest.new()
+	_http.use_threads = true
+	_http.download_chunk_size = 1 << 20
+	_http.request_completed.connect(_on_pack_done)
+	add_child(_http)
+	_index_http = HTTPRequest.new()
+	_index_http.request_completed.connect(_on_index_done)
+	add_child(_index_http)
+	_index_http.request(INDEX_URL)
+
+
+static func region_of(k: Vector2i) -> Vector2i:
+	return Vector2i(floori(k.x / float(REGION)), floori(k.y / float(REGION)))
+
+
+func has_full_map() -> bool:
+	return not _index_packs.is_empty()
+
+
+func status(k: Vector2i) -> int:
+	var r := region_of(k)
+	_mutex.lock()
+	var reg: Dictionary = _regions.get(r, {})
+	var known_pack := _index_packs.has(r)
+	_mutex.unlock()
+	if not reg.is_empty():
+		if reg.tiles.has(k):
+			return TILE
+		if reg.water.has(k):
+			return WATER
+		return TILE if _builtin.has(k) else NONE
+	if _builtin.has(k):
+		return TILE
+	return NEED_PACK if known_pack else NONE
+
+
+func water_level(k: Vector2i) -> float:
+	_mutex.lock()
+	var reg: Dictionary = _regions.get(region_of(k), {})
+	_mutex.unlock()
+	if reg.is_empty():
+		return 176.4
+	return reg.water.get(k, reg.level)
+
+
+## Local lon/lat approximation for the HUD, accurate within a region.
+func geo_for(k: Vector2i) -> Dictionary:
+	var r := region_of(k)
+	_mutex.lock()
+	var reg: Dictionary = _regions.get(r, {})
+	var entry: Dictionary = _index_packs.get(r, {})
+	_mutex.unlock()
+	if reg.has("geo"):
+		return reg.geo
+	if entry.get("geo") is Dictionary:
+		return entry.geo
+	return builtin_world.get("geo", {})
+
+
+static func _apply_geo(g: Dictionary, p: Vector2) -> Vector2:
+	var dx := p.x - float(g.x0)
+	var dy := p.y - float(g.y0)
+	return Vector2(float(g.lon0) + float(g.dlon_dx) * dx + float(g.dlon_dy) * dy,
+		float(g.lat0) + float(g.dlat_dx) * dx + float(g.dlat_dy) * dy)
+
+
+static func _invert_geo(g: Dictionary, ll: Vector2) -> Vector2:
+	var a := float(g.dlon_dx)
+	var b := float(g.dlon_dy)
+	var c := float(g.dlat_dx)
+	var d := float(g.dlat_dy)
+	var dl := ll.x - float(g.lon0)
+	var dp := ll.y - float(g.lat0)
+	var det := a * d - b * c
+	return Vector2(float(g.x0) + (d * dl - b * dp) / det, float(g.y0) + (-c * dl + a * dp) / det)
+
+
+func world_to_lonlat(p: Vector2) -> Vector2:
+	return _apply_geo(geo_for(Vector2i(floori(p.x / 1000.0), floori(p.y / 1000.0))), p)
+
+
+## lon/lat -> world meters: start from any linearisation, then refine with the one of
+## the region the point falls in (each is exact to a few meters inside its region).
+func lonlat_to_world(ll: Vector2) -> Vector2:
+	var best: Dictionary = builtin_world.get("geo", {})
+	var best_d := INF
+	if not best.is_empty():
+		best_d = ll.distance_squared_to(Vector2(float(best.lon0), float(best.lat0)))
+	_mutex.lock()
+	for e in _index_packs.values():
+		var g = e.get("geo")
+		if g is Dictionary:
+			var d := ll.distance_squared_to(Vector2(float(g.lon0), float(g.lat0)))
+			if d < best_d:
+				best_d = d
+				best = g
+	_mutex.unlock()
+	var p := _invert_geo(best, ll)
+	for _i in 2:
+		var g := geo_for(Vector2i(floori(p.x / 1000.0), floori(p.y / 1000.0)))
+		if g.is_empty() or g == builtin_world.get("geo", {}):
+			break
+		p = _invert_geo(g, ll)
+	return p
+
+
+## Raw bytes of a tile: {"bin": PackedByteArray, "json": String} or {} if unavailable.
+## Called from worker threads.
+func read_tile(k: Vector2i) -> Dictionary:
+	_mutex.lock()
+	var reg: Dictionary = _regions.get(region_of(k), {})
+	_mutex.unlock()
+	var name := "%d_%d" % [k.x, k.y]
+	if not reg.is_empty() and reg.tiles.has(k):
+		var z := ZIPReader.new()
+		if z.open(reg.path) == OK:
+			var out := {"bin": z.read_file("tiles/%s.bin" % name),
+				"json": z.read_file("tiles/%s.json" % name).get_string_from_utf8()}
+			z.close()
+			return out
+	if _builtin.has(k):
+		var bin_path := "%s/tiles/%s.bin" % [builtin_root, name]
+		if FileAccess.file_exists(bin_path):
+			return {"bin": FileAccess.get_file_as_bytes(bin_path),
+				"json": FileAccess.get_file_as_string("%s/tiles/%s.json" % [builtin_root, name])}
+	return {}
+
+
+# ------------------------------------------------------------------ downloads
+
+## Ask for a region's pack. Nearer requests should be made first each frame.
+func request_pack(r: Vector2i) -> void:
+	if _regions.has(r) or r == _current or r in _queue or not _index_packs.has(r):
+		return
+	_queue.append(r)
+	_pump()
+
+
+func clear_queue_except(keep: Array) -> void:
+	_queue = _queue.filter(func(r): return r in keep)
+
+
+func download_progress() -> Dictionary:
+	if _current == Vector2i(-1, -1):
+		return {}
+	var total: int = _index_packs[_current].bytes
+	return {"region": _current, "done": _http.get_downloaded_bytes(), "total": total,
+		"queued": _queue.size()}
+
+
+func _pump() -> void:
+	if _current != Vector2i(-1, -1) or _queue.is_empty():
+		return
+	_current = _queue.pop_front()
+	var entry: Dictionary = _index_packs[_current]
+	_http.download_file = PACK_DIR + "/" + entry.file + ".part"
+	var err := _http.request(PACK_URL + entry.file)
+	if err != OK:
+		download_error = "Download failed to start (%d)" % err
+		_current = Vector2i(-1, -1)
+
+
+func _on_pack_done(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	var r := _current
+	_current = Vector2i(-1, -1)
+	var entry: Dictionary = _index_packs.get(r, {})
+	var part := PACK_DIR + "/" + str(entry.get("file", "x")) + ".part"
+	var final := PACK_DIR + "/" + str(entry.get("file", "x"))
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		DirAccess.rename_absolute(part, final)
+		if _open_pack(final):
+			download_error = ""
+			pack_ready.emit(r)
+	else:
+		DirAccess.remove_absolute(part)
+		download_error = "Map download failed (result %d, HTTP %d). Check Wi-Fi." % [result, code]
+		# Try again later instead of hammering the server.
+		get_tree().create_timer(10.0).timeout.connect(func(): request_pack(r))
+	_pump()
+
+
+func _open_pack(path: String) -> bool:
+	var z := ZIPReader.new()
+	if z.open(path) != OK:
+		DirAccess.remove_absolute(path)
+		return false
+	var meta = JSON.parse_string(z.read_file("region.json").get_string_from_utf8())
+	z.close()
+	if not meta is Dictionary:
+		DirAccess.remove_absolute(path)
+		return false
+	var tiles := {}
+	for t in meta.tiles:
+		tiles[Vector2i(int(t[0]), int(t[1]))] = true
+	var level := float(meta.water_level)
+	var water := {}  ## Vector2i -> water level (m); each open-water tile knows its lake
+	for t in meta.water:
+		water[Vector2i(int(t[0]), int(t[1]))] = float(t[2]) if t.size() > 2 else level
+	var info := {"path": path, "tiles": tiles, "water": water, "level": level}
+	if meta.has("geo"):
+		info["geo"] = meta.geo
+	_mutex.lock()
+	_regions[Vector2i(int(meta.region[0]), int(meta.region[1]))] = info
+	_mutex.unlock()
+	return true
+
+
+func _load_index(text: String) -> void:
+	if text == "":
+		return
+	var idx = JSON.parse_string(text)
+	if not idx is Dictionary or not idx.has("packs"):
+		return
+	_index = idx
+	var packs := {}
+	for p in idx.packs:
+		packs[Vector2i(int(p.r[0]), int(p.r[1]))] = p
+	_mutex.lock()
+	_index_packs = packs
+	_mutex.unlock()
+	index_updated.emit()
+
+
+func _on_index_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		return  # Offline or no map release yet: keep the cached index / built-in pilot.
+	var text := body.get_string_from_utf8()
+	var f := FileAccess.open(MAP_DIR + "/index.json", FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
+	_load_index(text)
