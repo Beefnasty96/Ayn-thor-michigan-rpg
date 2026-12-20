@@ -60,8 +60,13 @@ The HUD shows real latitude/longitude, elevation, tile id and FPS.
   to 3 km get coarse terrain + buildings; tiles are built on background threads.
 * **Floating origin:** the scene is re-centred every 1.5 km so precision stays perfect anywhere
   in the state.
-* The pipeline also flattens terrain under roads, sinks lake beds below the water surface, keeps
-  bridges level between their ends, drops tunnels, and clears trees off roads and lots.
+* The pipeline also flattens terrain under roads, sinks lake beds below the water surface (with a
+  thin berm so a pond on a slope never hangs in the air), lets mapped rivers follow their valley,
+  adds sand beaches along lakes and the bay, keeps bridges straight, drops tunnels, and clears trees
+  off roads and lots.
+* Roads are draped on the exact terrain triangles in the game, so they never float or sink. Town
+  streets without mapped sidewalks get raised sidewalks with curbs; rural roads get gravel shoulders.
+* Small houses, garages and barns get pitched roofs; facades are siding, brick or window grids.
 
 ## Build more of Michigan
 
@@ -98,9 +103,11 @@ Michigan is 250,000 km² including its Great Lakes waters, 146,000 km² of it la
   would give real ditches, embankments and riverbanks near the player.
 * Trees are placed procedurally on forest cells. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
-* Buildings are flat-roofed boxes with generated windows (Overture has roof shapes and heights
-  for some buildings). No interiors yet; looting will need generated interiors by building type.
+* Bigger buildings are flat-roofed with generated facades. No interiors yet; looting will need
+  generated interiors by building type.
 * Road intersections are overlapping ribbons, overpasses are approximate, no road signs.
+* Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
+  other products. Everything here comes from openly licensed sources.
 * Only the Michigan side is built (no Ontario / Wisconsin / Ohio across the borders).
 
 See `ATTRIBUTION.md` for data credits and the license note on the OpenStreetMap-derived tiles.

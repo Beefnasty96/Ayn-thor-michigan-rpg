@@ -80,6 +80,12 @@ ROAD_WIDTH = {
 RAIL_WIDTH = 3.2
 STREAM_WIDTH = {"river": 14.0, "canal": 8.0, "stream": 3.5, "drain": 2.5, "ditch": 2.0}
 CARVE_MIN_WIDTH = 4.0  # only carve terrain for roads at least this wide
+STREET_CLASSES = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street"}
+RURAL_PAVED = STREET_CLASSES | {"trunk", "motorway"}
+SKIP_WATER = {"swimming_pool", "wastewater", "fountain", "reflecting_pool", "fairway"}
+RIVER_WATER = {"river", "stream", "canal", "ditch", "drain"}
+GABLE_CLASSES = {"", "house", "detached", "residential", "semidetached_house", "bungalow", "cabin",
+                 "farm", "garage", "garages", "shed", "barn", "farm_auxiliary", "church", "chapel"}
 
 DEFAULT_BUILDING_HEIGHT = {
     "house": 6.5, "detached": 6.5, "residential": 6.5, "semidetached_house": 7.0, "bungalow": 4.5,
@@ -225,18 +231,21 @@ def prepare_lines(reg: Region, H, seg_table, water_table, log):
         if kind == "tunnel":
             continue
         name = (d["names"][k] or {}).get("primary") if d.get("names") else None
-        lines.append((to_meters(g), cls, width, kind == "bridge", name))
+        sub_cls = d["subclass"][k] if "subclass" in d else None
+        lines.append((to_meters(g), cls, width, kind == "bridge", name, sub_cls))
 
     wd = water_table.to_pydict()
     for k, g in enumerate(shapely.from_wkb(wd["geometry"])):
         if g.geom_type not in ("LineString", "MultiLineString"):
             continue
         cls = wd["class"][k] or "stream"
+        if cls in SKIP_WATER:
+            continue
         width = STREAM_WIDTH.get(cls, 3.0)
-        lines.append((to_meters(g), "water_" + cls, width, False, (wd["names"][k] or {}).get("primary")))
+        lines.append((to_meters(g), "water_" + cls, width, False, (wd["names"][k] or {}).get("primary"), None))
 
     out = []
-    for g, cls, width, bridge, name in lines:
+    for g, cls, width, bridge, name, sub_cls in lines:
         g = g.intersection(region_box)
         if g.is_empty:
             continue
@@ -251,7 +260,7 @@ def prepare_lines(reg: Region, H, seg_table, water_table, log):
                 z = np.linspace(z[0], z[-1], len(z))
             elif len(z) >= 5:
                 z = uniform_filter1d(z, size=min(9, len(z) | 1), mode="nearest")
-            out.append(dict(xy=xy, z=z, c=cls, w=width, br=bridge, n=name))
+            out.append(dict(xy=xy, z=z, c=cls, w=width, br=bridge, n=name, sc=sub_cls))
     log(f"  {len(out)} road / rail / stream polylines")
     return out
 
@@ -264,7 +273,7 @@ def carve_roads(reg: Region, H, lines):
             continue
         pts.append(ln["xy"])
         zs.append(ln["z"])
-        hw.append(np.full(len(ln["z"]), ln["w"] / 2))
+        hw.append(np.full(len(ln["z"]), ln["w"] / 2 + (2.0 if ln.get("sw") else 0.0)))
     if not pts:
         return H
     pts, zs, hw = np.vstack(pts), np.concatenate(zs), np.concatenate(hw)
@@ -285,41 +294,56 @@ def carve_roads(reg: Region, H, lines):
 
 
 def prepare_water(reg: Region, H, water_table, log):
-    """Union water polygons, find each body's level, and sink terrain below it."""
+    """Water bodies. Lakes/ponds/bays get one flat level; rivers mapped as areas follow
+    the terrain. Terrain is sunk under the water and a thin berm is kept just outside a
+    lake so its flat surface can never hang in the air on a downhill shore.
+
+    Returns (H, bodies) where each body is (polygon_for_surface, level or None, is_big).
+    level None means a draped river surface.
+    """
     region_box = box(reg.X0 - 50, reg.Y0 - 50, reg.X1 + 50, reg.Y1 + 50)
     wd = water_table.to_pydict()
-    polys = []
-    for g in shapely.from_wkb(wd["geometry"]):
-        if g.geom_type in ("Polygon", "MultiPolygon"):
-            g = shapely.make_valid(to_meters(g)).intersection(region_box)
-            if not g.is_empty:
-                polys.append(g)
-    if not polys:
-        return H, []
-    merged = shapely.unary_union(polys)
-    bodies = [p for p in getattr(merged, "geoms", [merged]) if p.geom_type == "Polygon" and p.area > 20]
+    lakes, rivers = [], []
+    for g, sub, cls in zip(shapely.from_wkb(wd["geometry"]), wd["subtype"], wd["class"]):
+        if g.geom_type not in ("Polygon", "MultiPolygon") or cls in SKIP_WATER:
+            continue
+        g = shapely.make_valid(to_meters(g)).intersection(region_box)
+        if g.is_empty:
+            continue
+        (rivers if (sub in RIVER_WATER or cls in RIVER_WATER) else lakes).append(g)
+    H0 = H.copy()
     shape = H.shape
-    ids = rasterize([(b, k + 1) for k, b in enumerate(bodies)], out_shape=shape,
-                    transform=reg.h_tf, fill=0, dtype="int32")
+    raster = lambda geoms: rasterize(geoms, out_shape=shape, transform=reg.h_tf, fill=0,  # noqa: E731
+                                     dtype="uint8").astype(bool)
+    polys = lambda geoms: [p for p in getattr(shapely.unary_union(geoms), "geoms",  # noqa: E731
+                                              [shapely.unary_union(geoms)])
+                           if p.geom_type == "Polygon" and p.area > 20] if geoms else []
     out = []
-    for k, b in enumerate(bodies):
-        inside = H[ids == k + 1]
-        if inside.size >= 3:
-            level = float(np.percentile(inside, 10))
-        else:
-            rp = b.representative_point()
-            level = float(reg.sample(H, rp.x, rp.y))
-        out.append((b, level))
-    # Sink the lake beds: shallow near the shore, deeper inside.
-    for b, level in out:
-        near = rasterize([b], out_shape=shape, transform=reg.h_tf, fill=0, dtype="uint8").astype(bool)
-        H[near] = np.minimum(H[near], level - 0.4)
-        core_geom = b.buffer(-2 * S)
-        if not core_geom.is_empty:
-            core = rasterize([core_geom], out_shape=shape, transform=reg.h_tf, fill=0, dtype="uint8").astype(bool)
-            H[core] = np.minimum(H[core], level - 2.5)
-    log(f"  {len(out)} water bodies")
-    return H, out
+    for b in polys(lakes):
+        ring = shapely.segmentize(b.exterior, 4.0)
+        rz = reg.sample(H0, *np.asarray(ring.coords)[:, :2].T)
+        level = float(np.percentile(rz, 5))
+        inside = raster([b])
+        if inside.sum() >= 3:
+            level = min(level, float(np.median(H0[inside])))
+        big = b.area > 1_000_000
+        # Berm: terrain within 20 m outside the shore stays above the water level.
+        band = raster([b.buffer(20.0)]) & ~inside
+        H[band] = np.maximum(H[band], level + 0.15)
+        H[inside] = np.minimum(H[inside], level - 0.5)
+        core = b.buffer(-2 * S)
+        if not core.is_empty:
+            m = raster([core])
+            H[m] = np.minimum(H[m], level - (4.0 if big else 2.0))
+        out.append((b.buffer(10.0), level, b.area > 20_000, b))
+    river_polys = polys(rivers)
+    if river_polys:
+        m = raster(river_polys)
+        H[m] = np.minimum(H[m], H0[m] - 1.2)
+    for b in river_polys:
+        out.append((b.buffer(S), None, False, b))
+    log(f"  {len(out)} water bodies ({len(river_polys)} river areas)")
+    return H, out, H0
 
 
 def building_height(rec, area):
@@ -370,17 +394,29 @@ def prepare_buildings(reg: Region, H, table, tiles, log):
             base = float(zs.min()) - 0.3
             top = max(float(zs.min()) + h, float(zs.max()) + 2.4)
             X0t, Y1t = ti * TILE, (tj + 1) * TILE
-            tris = shapely.constrained_delaunay_triangles(p)
-            roof = []
-            for t in tris.geoms:
-                roof.extend(ring_local(t.exterior.coords, X0t, Y1t))
-            tiles[(ti, tj)]["buildings"].append({
-                "c": rec.get("class") or rec.get("subtype") or "",
-                "b": round(base, 2), "t": round(top, 2),
-                "o": ring_local(p.exterior.coords, X0t, Y1t),
-                "i": [ring_local(r.coords, X0t, Y1t) for r in p.interiors],
-                "r": roof,
-            })
+            cls = rec.get("class") or rec.get("subtype") or ""
+            item = {"c": cls, "b": round(base, 2), "t": round(top, 2),
+                    "o": ring_local(p.exterior.coords, X0t, Y1t),
+                    "i": [ring_local(r.coords, X0t, Y1t) for r in p.interiors]}
+            rect = p.minimum_rotated_rectangle
+            if (cls in GABLE_CLASSES and not p.interiors and 25 <= p.area <= 450
+                    and rec.get("roof_shape") in (None, "gabled", "hipped")
+                    and p.area / max(rect.area, 1e-6) > 0.82):
+                # Pitched roof on the footprint's rectangle; walls stop at the eaves.
+                rc = np.asarray(rect.exterior.coords)[:4, :2]
+                e0 = np.linalg.norm(rc[1] - rc[0])
+                e1 = np.linalg.norm(rc[2] - rc[1])
+                rise = 0.32 * min(e0, e1) + 0.4
+                eave = max(float(zs.max()) + 2.6, top - rise)
+                item["e"] = round(eave, 2)
+                item["t"] = round(eave + rise, 2)
+                item["g"] = ring_local(np.vstack([rc, rc[:1]]), X0t, Y1t)
+            else:
+                roof = []
+                for t in shapely.constrained_delaunay_triangles(p).geoms:
+                    roof.extend(ring_local(t.exterior.coords, X0t, Y1t))
+                item["r"] = roof
+            tiles[(ti, tj)]["buildings"].append(item)
             footprints.append(p)
             count += 1
     log(f"  {count} buildings")
@@ -401,6 +437,34 @@ def split_by_tile(reg: Region, xy, z):
             runs.append(((ti[start], tj[start]), begin, end))
             start = k
     return runs
+
+
+def flag_street_edges(lines, building_table, log):
+    """Mark town streets that need generated sidewalks (sw) and rural roads that get
+    gravel shoulders (sh). Streets whose sidewalks are already mapped get neither."""
+    cents = shapely.centroid(shapely.from_wkb(building_table.column("geometry").to_pylist()))
+    cx, cy = TO_M.transform(shapely.get_x(cents), shapely.get_y(cents))
+    btree = cKDTree(np.column_stack([cx, cy])) if len(cx) else None
+    side = [ln["xy"] for ln in lines if ln["c"] in ("footway", "sidewalk") and ln.get("sc") == "sidewalk"]
+    stree = cKDTree(np.vstack(side)) if side else None
+    n_sw = n_sh = 0
+    for ln in lines:
+        if ln["c"] not in RURAL_PAVED or ln["br"]:
+            continue
+        pts = ln["xy"]
+        probe = pts[:: max(1, len(pts) // 6)]
+        urban = btree is not None and np.mean([len(v) for v in btree.query_ball_point(probe, 60.0)]) >= 3
+        mapped = False
+        if stree is not None:
+            d, _ = stree.query(pts, k=1, distance_upper_bound=ln["w"] / 2 + 8.0)
+            mapped = np.isfinite(d).mean() > 0.4
+        if urban and ln["c"] in STREET_CLASSES and not mapped:
+            ln["sw"] = True
+            n_sw += 1
+        elif not urban:
+            ln["sh"] = True
+            n_sh += 1
+    log(f"  sidewalks generated on {n_sw} streets, shoulders on {n_sh} rural roads")
 
 
 def main():
@@ -429,8 +493,9 @@ def main():
         log(f"  {layer}: {tables[layer].num_rows} features")
 
     lines = prepare_lines(reg, H, tables["segment"], tables["water"], log)
-    H, water = prepare_water(reg, H, tables["water"], log)
+    flag_street_edges(lines, tables["building"], log)
     H = carve_roads(reg, H, lines)
+    H, water, H0 = prepare_water(reg, H, tables["water"], log)
 
     tiles = {(i, j): {"roads": [], "buildings": [], "water": [], "places": []}
              for i in range(reg.i0, reg.i1 + 1) for j in range(reg.j0, reg.j1 + 1)}
@@ -450,6 +515,10 @@ def main():
             rec = {"c": ln["c"], "w": ln["w"], "p": p}
             if ln["br"]:
                 rec["br"] = 1
+            if ln.get("sw"):
+                rec["sw"] = 1
+            elif ln.get("sh"):
+                rec["sh"] = 1
             if ln["n"]:
                 rec["n"] = ln["n"]
             tiles[(ti, tj)]["roads"].append(rec)
@@ -458,18 +527,26 @@ def main():
     for (ti, tj), t in tiles.items():
         tb = box(ti * TILE, tj * TILE, (ti + 1) * TILE, (tj + 1) * TILE)
         X0t, Y1t = ti * TILE, (tj + 1) * TILE
-        for b, level in water:
-            part = b.intersection(tb)
+        for surf, level, _big, _orig in water:
+            part = surf.intersection(tb)
             if part.is_empty:
                 continue
             tri = []
             for poly in getattr(part, "geoms", [part]):
                 if poly.geom_type != "Polygon" or poly.area < 1:
                     continue
+                if level is None:
+                    poly = shapely.segmentize(poly, 6.0)
                 for tr in shapely.constrained_delaunay_triangles(poly).geoms:
-                    tri.extend(ring_local(tr.exterior.coords, X0t, Y1t))
+                    if level is None:
+                        c = np.asarray(tr.exterior.coords)[:-1, :2]
+                        zz = reg.sample(H0, c[:, 0], c[:, 1]) - 0.3
+                        for (x, y), z3 in zip(c, zz):
+                            tri += [round(float(x - X0t), 2), round(float(Y1t - y), 2), round(float(z3), 2)]
+                    else:
+                        tri.extend(ring_local(tr.exterior.coords, X0t, Y1t))
             if tri:
-                t["water"].append({"z": round(level, 2), "t": tri})
+                t["water"].append({"t3": tri} if level is None else {"z": round(level, 2), "t": tri})
 
     # Places (shops, schools, gas stations ...) for later loot spawns.
     pd = tables["place"].to_pydict()
@@ -496,7 +573,15 @@ def main():
         mask = rasterize(road_shapes + [f.buffer(1.5) for f in footprints], out_shape=L.shape,
                          transform=reg.lc_tf, fill=0, dtype="uint8", all_touched=True).astype(bool)
         L[mask] |= NO_VEG
-    wshapes = [b for b, _ in water] + stream_shapes
+    # Sand beaches along lakes and the bay (wider on big water).
+    for _surf, level, sizable, orig in water:
+        if level is None or not sizable:
+            continue
+        width = 28.0 if orig.area > 1_000_000 else 8.0
+        beach = rasterize([orig.buffer(width)], out_shape=L.shape, transform=reg.lc_tf, fill=0,
+                          dtype="uint8").astype(bool)
+        L[beach & ((L & NO_VEG) == 0) & ((L & 127) != 5)] = 6
+    wshapes = [orig for *_r, orig in water] + stream_shapes
     if wshapes:
         wmask = rasterize(wshapes, out_shape=L.shape, transform=reg.lc_tf, fill=0, dtype="uint8").astype(bool)
         L[wmask] = 8 | NO_VEG

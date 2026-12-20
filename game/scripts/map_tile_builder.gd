@@ -77,6 +77,8 @@ static func load_tile(root: String, i: int, j: int) -> Dictionary:
 
 ## Bilinear terrain height at tile-local (u, v) meters.
 static func height_at(t: Dictionary, u: float, v: float) -> float:
+	# Interpolates on the same two triangles per cell that the terrain mesh draws
+	# (split along the NE-SW diagonal), so objects sit exactly on the visible ground.
 	var n: int = t.n
 	var s: float = t.s
 	var h: PackedFloat32Array = t.h
@@ -87,10 +89,13 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 	var fc := c - c0
 	var fr := r - r0
 	var w := n + 1
-	var a := lerpf(h[r0 * w + c0], h[r0 * w + c0 + 1], fc)
-	var b := lerpf(h[(r0 + 1) * w + c0], h[(r0 + 1) * w + c0 + 1], fc)
-	return lerpf(a, b, fr)
-
+	var ha := h[r0 * w + c0]
+	var hb := h[r0 * w + c0 + 1]
+	var hd := h[(r0 + 1) * w + c0]
+	if fc + fr <= 1.0:
+		return ha + (hb - ha) * fc + (hd - ha) * fr
+	var he := h[(r0 + 1) * w + c0 + 1]
+	return he + (hd - he) * (1.0 - fc) + (hb - he) * (1.0 - fr)
 
 ## Build everything for a tile. `assets` holds shared meshes/materials made on the main thread.
 static func build(root: String, i: int, j: int, lod: int, assets: Dictionary) -> Dictionary:
@@ -102,11 +107,11 @@ static func build(root: String, i: int, j: int, lod: int, assets: Dictionary) ->
 	out["landcover"] = ImageTexture.create_from_image(lc_img)
 	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR else 4)
 	var vec: Dictionary = t.vec
-	out["water"] = _water_mesh(vec.get("water", []), vec.get("roads", []), lod)
+	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod)
 	var bld := _building_mesh(vec.get("buildings", []), lod == LOD_NEAR)
 	out["buildings"] = bld[0]
 	if lod == LOD_NEAR:
-		out["roads"] = _road_mesh(vec.get("roads", []))
+		out["roads"] = _road_mesh(t, vec.get("roads", []))
 		out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
 		out["ground_shape"] = _heightmap_shape(t)
@@ -211,71 +216,212 @@ static func _heightmap_shape(t: Dictionary) -> HeightMapShape3D:
 
 # ------------------------------------------------------------------ roads
 
-static func _road_mesh(roads: Array) -> ArrayMesh:
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var cols := PackedColorArray()
-	var uvs := PackedVector2Array()
+## Collects geometry for one mesh. A class so every helper appends to the same arrays.
+class Acc:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
 	var idx := PackedInt32Array()
+
+	## rows: Array of PackedVector3Array, all the same length (vertices across the strip).
+	## uvs: matching Array of PackedVector2Array. wants: per-row face direction (or empty = up).
+	func strip(rows: Array, uvs: Array, col: Color, wants: Array) -> void:
+		if rows.size() < 2:
+			return
+		var m: int = rows[0].size()
+		var base := v.size()
+		for q in rows.size():
+			var row: PackedVector3Array = rows[q]
+			var ur: PackedVector2Array = uvs[q]
+			var nrm: Vector3 = Vector3.UP if wants.is_empty() else wants[q]
+			for k in m:
+				v.append(row[k])
+				n.append(nrm)
+				c.append(col)
+				uv.append(ur[k])
+		for q in rows.size() - 1:
+			var want: Vector3 = Vector3.UP if wants.is_empty() else wants[q]
+			for k in m - 1:
+				var a := base + q * m + k
+				MapTileBuilder._add_tri(idx, v, a, a + 1, a + m, want)
+				MapTileBuilder._add_tri(idx, v, a + 1, a + m + 1, a + m, want)
+
+	func mesh() -> ArrayMesh:
+		if idx.is_empty():
+			return null
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_NORMAL] = n
+		arr[Mesh.ARRAY_COLOR] = c
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_INDEX] = idx
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		return m
+
+
+const SIDEWALK_W := 1.8
+const CURB_H := 0.13
+const SHOULDER_W := 1.2
+const SIDEWALK_COLOR := Color(0.64, 0.63, 0.60)
+const CURB_COLOR := Color(0.72, 0.71, 0.68)
+const SHOULDER_COLOR := Color(0.44, 0.40, 0.33)
+
+
+## Densify a polyline [u,v,z, ...] to points at most `step` meters apart.
+static func _densify(p: Array, step: float) -> Array:
+	var pts := PackedVector2Array()
+	var zs := PackedFloat32Array()
+	var cnt := p.size() / 3
+	for q in cnt - 1:
+		var a := Vector2(p[q * 3], p[q * 3 + 1])
+		var b := Vector2(p[q * 3 + 3], p[q * 3 + 4])
+		var za: float = p[q * 3 + 2]
+		var zb: float = p[q * 3 + 5]
+		var k_n := maxi(1, int(ceil(a.distance_to(b) / step)))
+		for k in k_n:
+			var f := float(k) / k_n
+			pts.append(a.lerp(b, f))
+			zs.append(lerpf(za, zb, f))
+	pts.append(Vector2(p[(cnt - 1) * 3], p[(cnt - 1) * 3 + 1]))
+	zs.append(p[(cnt - 1) * 3 + 2])
+	return [pts, zs]
+
+
+## Unit vectors pointing left of travel, and distance along the line, per point.
+static func _frame(pts: PackedVector2Array) -> Array:
+	var cnt := pts.size()
+	var sides := PackedVector2Array()
+	var along := PackedFloat32Array()
+	sides.resize(cnt)
+	along.resize(cnt)
+	for q in cnt:
+		if q > 0:
+			along[q] = along[q - 1] + pts[q].distance_to(pts[q - 1])
+		var d := pts[mini(q + 1, cnt - 1)] - pts[maxi(q - 1, 0)]
+		d = d.normalized() if d.length_squared() > 1e-8 else Vector2(1, 0)
+		sides[q] = Vector2(-d.y, d.x)
+	return [sides, along]
+
+
+## Roads are draped on the actual terrain triangles (sampled every 2 m, at both edges
+## and the centre), so they can't float or get buried. Bridges stay straight.
+static func _road_mesh(t: Dictionary, roads: Array) -> ArrayMesh:
+	var acc := Acc.new()
 	for rd in roads:
 		var cls: String = rd.c
 		if cls.begins_with("water_"):
 			continue
 		var p: Array = rd.p
-		var cnt := p.size() / 3
-		if cnt < 2:
+		if p.size() < 6:
 			continue
-		var style: Array = ROAD_STYLE.get(cls, [Color(0.28, 0.28, 0.29), 0.0, 0.18])
+		var style: Array = ROAD_STYLE.get(cls, [Color(0.28, 0.28, 0.29), 0.0, 0.16])
 		var half: float = rd.w * 0.5
-		var lift: float = style[2] + (0.6 if rd.has("br") else 0.0)
+		var lift: float = style[2]
 		var col: Color = style[0]
 		col.a = style[1] / 2.0
-		var along := 0.0
-		var base := verts.size()
+		var bridge: bool = rd.has("br")
+		var dz := _densify(p, 2.0)
+		var pts: PackedVector2Array = dz[0]
+		var zs: PackedFloat32Array = dz[1]
+		var fr := _frame(pts)
+		var sides: PackedVector2Array = fr[0]
+		var along: PackedFloat32Array = fr[1]
+		var cnt := pts.size()
+		var total: float = along[cnt - 1]
+		var rows := []
+		var ruv := []
+		var edge_l := PackedFloat32Array()
+		var edge_r := PackedFloat32Array()
 		for q in cnt:
-			var pt := Vector3(p[q * 3], p[q * 3 + 2] + lift, p[q * 3 + 1])
-			var prev := Vector3(p[maxi(q - 1, 0) * 3], 0, p[maxi(q - 1, 0) * 3 + 1])
-			var nxt := Vector3(p[mini(q + 1, cnt - 1) * 3], 0, p[mini(q + 1, cnt - 1) * 3 + 1])
-			var dir := nxt - prev
-			dir.y = 0
-			if dir.length_squared() < 1e-6:
-				dir = Vector3(1, 0, 0)
-			dir = dir.normalized()
-			var side := Vector3(-dir.z, 0, dir.x)
-			if q > 0:
-				along += Vector2(p[q * 3] - p[(q - 1) * 3], p[q * 3 + 1] - p[(q - 1) * 3 + 1]).length()
-			verts.append(pt + side * half)
-			verts.append(pt - side * half)
-			norms.append(Vector3.UP)
-			norms.append(Vector3.UP)
-			cols.append(col)
-			cols.append(col)
-			uvs.append(Vector2(half, along))
-			uvs.append(Vector2(-half, along))
-		for q in cnt - 1:
-			var a := base + q * 2
-			_add_tri(idx, verts, a, a + 1, a + 2, Vector3.UP)
-			_add_tri(idx, verts, a + 1, a + 3, a + 2, Vector3.UP)
-	if idx.is_empty():
-		return null
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_NORMAL] = norms
-	arr[Mesh.ARRAY_COLOR] = cols
-	arr[Mesh.ARRAY_TEX_UV] = uvs
-	arr[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return mesh
+			var row := PackedVector3Array()
+			var ur := PackedVector2Array()
+			var bz := maxf(zs[q], height_at(t, pts[q].x, pts[q].y)) + lift
+			for off in [-half, 0.0, half]:
+				var pos: Vector2 = pts[q] + sides[q] * off
+				var z := bz if bridge else height_at(t, pos.x, pos.y) + lift
+				row.append(Vector3(pos.x, z, pos.y))
+				ur.append(Vector2(off, along[q]))
+			edge_l.append(row[0].y)
+			edge_r.append(row[2].y)
+			rows.append(row)
+			ruv.append(ur)
+		acc.strip(rows, ruv, col, [])
+		if bridge:
+			continue
+		if rd.has("sw") and total > 14.0:
+			_sidewalks(t, acc, pts, sides, along, edge_l, edge_r, half, lift)
+		elif rd.has("sh"):
+			for sgn in [-1.0, 1.0]:
+				var srows := []
+				var suv := []
+				for q in cnt:
+					var inner: Vector2 = pts[q] + sides[q] * (sgn * half)
+					var outer: Vector2 = pts[q] + sides[q] * (sgn * (half + SHOULDER_W))
+					var zi: float = (edge_l[q] if sgn < 0 else edge_r[q]) - 0.012
+					var zo := height_at(t, outer.x, outer.y) + 0.06
+					var row := PackedVector3Array([Vector3(inner.x, zi, inner.y), Vector3(outer.x, zo, outer.y)])
+					srows.append(row)
+					suv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(SHOULDER_W, along[q])]))
+				acc.strip(srows, suv, Color(SHOULDER_COLOR, 0.0), [])
+	return acc.mesh()
+
+
+## Raised concrete sidewalks with a curb face, kept back from intersections.
+static func _sidewalks(t: Dictionary, acc: Acc, pts: PackedVector2Array, sides: PackedVector2Array,
+		along: PackedFloat32Array, edge_l: PackedFloat32Array, edge_r: PackedFloat32Array,
+		half: float, _lift: float) -> void:
+	var total: float = along[along.size() - 1]
+	for sgn in [-1.0, 1.0]:
+		var top := []
+		var top_uv := []
+		var curb := []
+		var curb_uv := []
+		var curb_want := []
+		var drop := []
+		var drop_uv := []
+		var drop_want := []
+		for q in pts.size():
+			if along[q] < 7.0 or along[q] > total - 7.0:
+				continue
+			var side: Vector2 = sides[q] * sgn
+			var inner: Vector2 = pts[q] + side * half
+			var outer: Vector2 = pts[q] + side * (half + SIDEWALK_W)
+			var road_z: float = edge_l[q] if sgn < 0 else edge_r[q]
+			var zi := road_z + CURB_H
+			var zo := maxf(height_at(t, outer.x, outer.y) + 0.08, zi - 0.25)
+			var ground_o := height_at(t, outer.x, outer.y) - 0.2
+			top.append(PackedVector3Array([Vector3(inner.x, zi, inner.y), Vector3(outer.x, zo, outer.y)]))
+			top_uv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(SIDEWALK_W, along[q])]))
+			curb.append(PackedVector3Array([Vector3(inner.x, road_z - 0.05, inner.y), Vector3(inner.x, zi, inner.y)]))
+			curb_uv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(0.2, along[q])]))
+			curb_want.append(Vector3(-side.x, 0, -side.y))
+			drop.append(PackedVector3Array([Vector3(outer.x, zo, outer.y), Vector3(outer.x, ground_o, outer.y)]))
+			drop_uv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(0.2, along[q])]))
+			drop_want.append(Vector3(side.x, 0, side.y))
+		acc.strip(top, top_uv, Color(SIDEWALK_COLOR, 0.0), [])
+		acc.strip(curb, curb_uv, Color(CURB_COLOR, 0.0), curb_want)
+		acc.strip(drop, drop_uv, Color(CURB_COLOR, 0.0), drop_want)
 
 
 # ------------------------------------------------------------------ water
 
-static func _water_mesh(water: Array, roads: Array, lod: int) -> ArrayMesh:
+static func _water_mesh(t: Dictionary, water: Array, roads: Array, lod: int) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var idx := PackedInt32Array()
 	for wb in water:
+		if wb.has("t3"):
+			# Rivers mapped as areas: the surface follows the valley downstream.
+			var t3: Array = wb.t3
+			for q in range(0, t3.size(), 9):
+				var base := verts.size()
+				verts.append(Vector3(t3[q], t3[q + 2], t3[q + 1]))
+				verts.append(Vector3(t3[q + 3], t3[q + 5], t3[q + 4]))
+				verts.append(Vector3(t3[q + 6], t3[q + 8], t3[q + 7]))
+				_add_tri(idx, verts, base, base + 1, base + 2, Vector3.UP)
+			continue
 		var z: float = wb.z
 		var tri: Array = wb.t
 		for q in range(0, tri.size(), 6):
@@ -285,25 +431,27 @@ static func _water_mesh(water: Array, roads: Array, lod: int) -> ArrayMesh:
 			verts.append(Vector3(tri[q + 4], z, tri[q + 5]))
 			_add_tri(idx, verts, base, base + 1, base + 2, Vector3.UP)
 	if lod == LOD_NEAR:
-		# Streams and narrow rivers mapped as lines become flat water ribbons.
+		# Streams and narrow rivers mapped as lines become water ribbons draped on the terrain.
 		for rd in roads:
 			var cls: String = rd.c
 			if not cls.begins_with("water_"):
 				continue
 			var p: Array = rd.p
-			var cnt := p.size() / 3
+			if p.size() < 6:
+				continue
 			var half: float = rd.w * 0.5
+			var dz := _densify(p, 3.0)
+			var pts: PackedVector2Array = dz[0]
+			var sides: PackedVector2Array = _frame(pts)[0]
 			var base := verts.size()
-			for q in cnt:
-				var pt := Vector3(p[q * 3], p[q * 3 + 2] + 0.05, p[q * 3 + 1])
-				var a := Vector3(p[maxi(q - 1, 0) * 3], 0, p[maxi(q - 1, 0) * 3 + 1])
-				var b := Vector3(p[mini(q + 1, cnt - 1) * 3], 0, p[mini(q + 1, cnt - 1) * 3 + 1])
-				var dir := (b - a)
-				dir = dir.normalized() if dir.length_squared() > 1e-6 else Vector3(1, 0, 0)
-				var side := Vector3(-dir.z, 0, dir.x)
-				verts.append(pt + side * half)
-				verts.append(pt - side * half)
-			for q in cnt - 1:
+			for q in pts.size():
+				var c := pts[q]
+				var zc := height_at(t, c.x, c.y)
+				for off in [half, -half]:
+					var pos: Vector2 = c + sides[q] * off
+					var z := minf(zc, height_at(t, pos.x, pos.y)) + 0.1
+					verts.append(Vector3(pos.x, z, pos.y))
+			for q in pts.size() - 1:
 				var a2 := base + q * 2
 				_add_tri(idx, verts, a2, a2 + 1, a2 + 2, Vector3.UP)
 				_add_tri(idx, verts, a2 + 1, a2 + 3, a2 + 2, Vector3.UP)
@@ -333,6 +481,18 @@ static func _ring_area(ring: Array) -> float:
 	return a * 0.5
 
 
+## Facade style, stored in the wall colour's alpha for the building shader.
+const FACADE_PLAIN := 0.0
+const FACADE_SIDING := 0.33
+const FACADE_BRICK := 0.66
+const FACADE_GRID := 1.0
+const SIDING_COLORS := [
+	Color(0.90, 0.89, 0.85), Color(0.80, 0.77, 0.68), Color(0.66, 0.72, 0.78), Color(0.84, 0.82, 0.70),
+	Color(0.62, 0.66, 0.62), Color(0.93, 0.92, 0.88), Color(0.72, 0.62, 0.50), Color(0.55, 0.60, 0.66),
+]
+const HOUSES := ["", "house", "detached", "residential", "semidetached_house", "bungalow", "cabin", "farm", "terrace"]
+
+
 ## Returns [ArrayMesh, ConcavePolygonShape3D or null].
 static func _building_mesh(buildings: Array, with_collision: bool) -> Array:
 	var verts := PackedVector3Array()
@@ -340,22 +500,30 @@ static func _building_mesh(buildings: Array, with_collision: bool) -> Array:
 	var cols := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var idx := PackedInt32Array()
-	var bi := 0
 	for b in buildings:
-		bi += 1
 		var cls: String = b.c
 		var base: float = b.b
 		var top: float = b.t
+		var gable: bool = b.has("g")
+		var wall_top: float = b.e if gable else top
 		var rnd := absi(hash(str(b.o[0]) + str(b.o[1]) + cls))
 		var wall: Color
-		if cls in COMMERCIAL:
-			wall = BRICK_COLORS[rnd % BRICK_COLORS.size()]
-		else:
-			wall = WALL_COLORS[rnd % WALL_COLORS.size()]
-		wall.a = 0.0 if cls in NO_WINDOWS or top - base < 3.5 else 1.0
 		var roof: Color = ROOF_COLORS[(rnd / 7) % ROOF_COLORS.size()]
 		if cls in COMMERCIAL:
+			wall = BRICK_COLORS[rnd % BRICK_COLORS.size()]
+			wall.a = FACADE_BRICK if rnd % 3 != 0 else FACADE_GRID
 			roof = Color(0.56, 0.56, 0.55)
+		elif cls in NO_WINDOWS or wall_top - base < 3.2:
+			wall = SIDING_COLORS[rnd % SIDING_COLORS.size()]
+			wall.a = FACADE_PLAIN
+		elif cls in HOUSES:
+			wall = SIDING_COLORS[rnd % SIDING_COLORS.size()]
+			wall.a = FACADE_SIDING if rnd % 4 != 0 else FACADE_BRICK
+			if wall.a == FACADE_BRICK:
+				wall = Color(BRICK_COLORS[rnd % 2], FACADE_BRICK)
+		else:
+			wall = WALL_COLORS[rnd % WALL_COLORS.size()]
+			wall.a = FACADE_GRID
 		roof.a = 0.0
 		var rings: Array = [b.o]
 		rings.append_array(b.i)
@@ -384,13 +552,16 @@ static func _building_mesh(buildings: Array, with_collision: bool) -> Array:
 					inward = -inward
 				var outward := inward if is_hole else -inward
 				var i0 := verts.size()
-				verts.append_array([Vector3(u0, base, v0), Vector3(u1, base, v1), Vector3(u0, top, v0), Vector3(u1, top, v1)])
+				verts.append_array([Vector3(u0, base, v0), Vector3(u1, base, v1), Vector3(u0, wall_top, v0), Vector3(u1, wall_top, v1)])
 				norms.append_array([outward, outward, outward, outward])
 				cols.append_array([wall, wall, wall, wall])
-				uvs.append_array([Vector2(along, 0.3), Vector2(along + seg, 0.3), Vector2(along, top - base), Vector2(along + seg, top - base)])
+				uvs.append_array([Vector2(along, 0.3), Vector2(along + seg, 0.3), Vector2(along, wall_top - base), Vector2(along + seg, wall_top - base)])
 				_add_tri(idx, verts, i0, i0 + 1, i0 + 2, outward)
 				_add_tri(idx, verts, i0 + 1, i0 + 3, i0 + 2, outward)
 				along += seg
+		if gable:
+			_gable_roof(b, base, wall, roof, verts, norms, cols, uvs, idx)
+			continue
 		var r: Array = b.r
 		for q in range(0, r.size(), 6):
 			var i0 := verts.size()
@@ -420,6 +591,67 @@ static func _building_mesh(buildings: Array, with_collision: bool) -> Array:
 		shape.backface_collision = true
 		shape.set_faces(faces)
 	return [mesh, shape]
+
+
+## Pitched roof over the footprint's bounding rectangle: two slopes along the long
+## side, triangular gable walls at the short ends, and a small overhang.
+static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, verts: PackedVector3Array,
+		norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, idx: PackedInt32Array) -> void:
+	var g: Array = b.g
+	var c: Array = []
+	for k in 4:
+		c.append(Vector2(g[k * 2], g[k * 2 + 1]))
+	if c[0].distance_to(c[1]) < c[1].distance_to(c[2]):
+		c = [c[1], c[2], c[3], c[0]]
+	# Now edge 0-1 (and 2-3) is a long side; 1-2 and 3-0 are the gable ends.
+	var center: Vector2 = (c[0] + c[1] + c[2] + c[3]) / 4.0
+	var eave: float = b.e
+	var ridge: float = b.t
+	var m12: Vector2 = (c[1] + c[2]) / 2.0
+	var m30: Vector2 = (c[3] + c[0]) / 2.0
+	var over := []
+	for k in 4:
+		var d: Vector2 = c[k] - center
+		over.append(center + d + d.normalized() * 0.45)
+	var om12: Vector2 = (over[1] + over[2]) / 2.0
+	var om30: Vector2 = (over[3] + over[0]) / 2.0
+	var low := eave - 0.18
+	# Gable end walls (unscaled so they meet the walls below).
+	for tri in [[c[1], c[2], m12], [c[3], c[0], m30]]:
+		var mid: Vector2 = (tri[0] + tri[1]) / 2.0
+		var out_dir := Vector3(mid.x - center.x, 0, mid.y - center.y).normalized()
+		var i0 := verts.size()
+		verts.append_array([Vector3(tri[0].x, eave, tri[0].y), Vector3(tri[1].x, eave, tri[1].y), Vector3(tri[2].x, ridge, tri[2].y)])
+		norms.append_array([out_dir, out_dir, out_dir])
+		cols.append_array([wall, wall, wall])
+		var w: float = tri[0].distance_to(tri[1])
+		uvs.append_array([Vector2(0, eave - base), Vector2(w, eave - base), Vector2(w / 2, ridge - base)])
+		_add_tri(idx, verts, i0, i0 + 1, i0 + 2, out_dir)
+	# Roof slopes.
+	for quad in [[over[0], over[1], om12, om30], [over[2], over[3], om30, om12]]:
+		var p0 := Vector3(quad[0].x, low, quad[0].y)
+		var p1 := Vector3(quad[1].x, low, quad[1].y)
+		var p2 := Vector3(quad[2].x, ridge, quad[2].y)
+		var p3 := Vector3(quad[3].x, ridge, quad[3].y)
+		var nrm := (p1 - p0).cross(p3 - p0).normalized()
+		if nrm.y < 0:
+			nrm = -nrm
+		var i0 := verts.size()
+		verts.append_array([p0, p1, p2, p3])
+		norms.append_array([nrm, nrm, nrm, nrm])
+		cols.append_array([roof, roof, roof, roof])
+		uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
+		_add_tri(idx, verts, i0, i0 + 1, i0 + 2, nrm)
+		_add_tri(idx, verts, i0, i0 + 2, i0 + 3, nrm)
+		# Underside, so the overhang isn't see-through from below.
+		var j0 := verts.size()
+		verts.append_array([p0, p1, p2, p3])
+		norms.append_array([-nrm, -nrm, -nrm, -nrm])
+		var dark := Color(roof.r * 0.6, roof.g * 0.6, roof.b * 0.6, 0.0)
+		cols.append_array([dark, dark, dark, dark])
+		uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
+		_add_tri(idx, verts, j0, j0 + 1, j0 + 2, -nrm)
+		_add_tri(idx, verts, j0, j0 + 2, j0 + 3, -nrm)
 
 
 # ------------------------------------------------------------------ vegetation

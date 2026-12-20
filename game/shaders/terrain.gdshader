@@ -21,7 +21,7 @@ vec3 class_color(int k) {
 	if (k == 3) return vec3(0.36, 0.46, 0.20);   // grassland
 	if (k == 4) return vec3(0.52, 0.48, 0.28);   // cropland
 	if (k == 5) return vec3(0.36, 0.38, 0.27);   // built-up: lawns and lots
-	if (k == 6) return vec3(0.58, 0.52, 0.40);   // bare / sand
+	if (k == 6) return vec3(0.80, 0.74, 0.58);   // bare ground / beach sand
 	if (k == 7) return vec3(0.92, 0.94, 0.96);   // snow
 	if (k == 8) return vec3(0.42, 0.38, 0.28);   // water bed (wet sand)
 	if (k == 9) return vec3(0.26, 0.33, 0.20);   // wetland
