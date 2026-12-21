@@ -79,6 +79,17 @@ The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each
   for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real
   storey heights, rooms with doorways, stairs between floors, windows that glow with daylight.
   Doors swing open as you walk up. The same building always gets the same layout.
+* **Buildings match their real use.** Each building is classified from its map type plus the
+  businesses and places (Overture Maps places) that sit in it (`game/scripts/building_kinds.gd`):
+  houses, apartments, stores, groceries, gas stations, restaurants, cafes, bars, banks, offices,
+  clinics, hospitals, schools, churches, libraries, hotels, fire and police stations, auto shops,
+  warehouses and factories, barns and more. The kind decides the floor plan (open hall, rooms
+  off hallways, or split rooms) and the furniture (`game/scripts/furnish.gd`): checkout counters
+  and shelf aisles, dining tables and kitchens, pews and an altar, classrooms and lockers,
+  hospital beds, pallet racks, fire engines, and so on. Strip malls with several businesses are
+  split into one shop per business, each with its own door. Businesses get their real name on a
+  sign over the door, shops get storefront glass, and hospitals, schools, churches, warehouses
+  and barns get their own facades.
 
 ## Build more of Michigan
 
@@ -124,9 +135,10 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
   would give real ditches, embankments and riverbanks near the player.
 * Trees are placed procedurally on forest cells. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
-* Bigger buildings are flat-roofed with generated facades. Interiors are empty rooms so far
-  (no furniture or loot yet), windows can't be seen through, and floors above the 12th are
-  sealed off.
+* Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
+  building's kind, not its real floor plan (open data has no floor plans). No loot yet, windows
+  can't be seen through, and floors above the 12th are sealed off. Buildings with no business
+  listed in the data fall back to a guess from their map type and size.
 * Road intersections are overlapping ribbons, overpasses are approximate, no road signs.
 * Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
   other products. Everything here comes from openly licensed sources.

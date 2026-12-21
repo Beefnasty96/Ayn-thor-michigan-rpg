@@ -36,6 +36,11 @@ void fragment() {
 		} else if (style > 0.5 && style < 0.8) {
 			win = win_mask(UV, 3.4, 3.2, 0.28, 0.72, 0.30, 0.78);
 			trim = win_mask(UV, 3.4, 3.2, 0.26, 0.74, 0.28, 0.80) * (1.0 - win);
+			if (style < 0.6 && UV.y < 3.3) {
+				float fx = fract(UV.x / 3.0);
+				win = step(0.55, UV.y) * step(UV.y, 2.85) * step(0.03, fx) * step(fx, 0.97);
+				trim = (1.0 - win) * step(0.45, UV.y) * step(UV.y, 2.95);
+			}
 		} else if (style > 0.8) {
 			win = win_mask(UV, 3.2, 3.1, 0.28, 0.72, 0.32, 0.78);
 			trim = win_mask(UV, 3.2, 3.1, 0.26, 0.74, 0.30, 0.80) * (1.0 - win);

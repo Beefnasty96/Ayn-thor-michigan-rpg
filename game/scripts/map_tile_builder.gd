@@ -115,13 +115,17 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
-	var doors := []
-	for b in buildings:
-		doors.append(InteriorBuilder.plan_door(b, t, grid))
-	var bld := _building_mesh(buildings, doors, lod == LOD_NEAR)
+	var listings := _listings_by_building(buildings, vec.get("places", []))
+	var occ := InteriorBuilder.building_grid(buildings)
+	var plans := []
+	for bi in buildings.size():
+		plans.append(InteriorBuilder.plan_building(buildings[bi], t, grid, listings.get(bi, []), occ, bi))
+	var bld := _building_mesh(buildings, plans, lod == LOD_NEAR, occ)
 	out["buildings"] = bld[0]
-	out["doors"] = doors
-	out["door_mm"] = InteriorBuilder.door_multimesh(doors, assets.get("door"))
+	out["doors"] = plans
+	out["door_mm"] = InteriorBuilder.door_multimesh(plans, assets.get("door"))
+	if lod == LOD_NEAR:
+		out["signs"] = _signs(plans)
 	if lod == LOD_NEAR:
 		out["roads"] = _road_mesh(t, vec.get("roads", []))
 		if not open_water:
@@ -499,6 +503,7 @@ const FACADE_PLAIN := 0.0
 const FACADE_SIDING := 0.33
 const FACADE_BRICK := 0.66
 const FACADE_GRID := 1.0
+const FACADE_STOREFRONT := 0.56   ## brick with shop windows at street level (door walls of businesses)
 const SIDING_COLORS := [
 	Color(0.90, 0.89, 0.85), Color(0.80, 0.77, 0.68), Color(0.66, 0.72, 0.78), Color(0.84, 0.82, 0.70),
 	Color(0.62, 0.66, 0.62), Color(0.93, 0.92, 0.88), Color(0.72, 0.62, 0.50), Color(0.55, 0.60, 0.66),
@@ -506,8 +511,77 @@ const SIDING_COLORS := [
 const HOUSES := ["", "house", "detached", "residential", "semidetached_house", "bungalow", "cabin", "farm", "terrace"]
 
 
+## Which building each listed place (shop, school, clinic ...) is in: the building whose
+## footprint contains it, else the nearest within 8 m (listings often sit on the street side).
+static func _listings_by_building(buildings: Array, places: Array) -> Dictionary:
+	var out := {}
+	if places.is_empty():
+		return out
+	var cells := {}
+	var rings := []
+	for bi in buildings.size():
+		var o: Array = buildings[bi].o
+		var ring := PackedVector2Array()
+		var lo := Vector2(INF, INF)
+		var up := Vector2(-INF, -INF)
+		for q in o.size() / 2:
+			var p := Vector2(o[q * 2], o[q * 2 + 1])
+			ring.append(p)
+			lo = lo.min(p)
+			up = up.max(p)
+		rings.append(ring)
+		for cy in range(floori((lo.y - 8.0) / 32.0), floori((up.y + 8.0) / 32.0) + 1):
+			for cx in range(floori((lo.x - 8.0) / 32.0), floori((up.x + 8.0) / 32.0) + 1):
+				var key := Vector2i(cx, cy)
+				if not cells.has(key):
+					cells[key] = []
+				cells[key].append(bi)
+	for pl in places:
+		var pp: Array = pl.p
+		var u := Vector2(pp[0], pp[1])
+		var cand: Array = cells.get(Vector2i(floori(u.x / 32.0), floori(u.y / 32.0)), [])
+		var best := -1
+		var best_d := 8.0
+		for bi: int in cand:
+			var ring: PackedVector2Array = rings[bi]
+			if ring.size() < 3:
+				continue
+			if Geometry2D.is_point_in_polygon(u, ring):
+				best = bi
+				break
+			for q in ring.size():
+				var c := Geometry2D.get_closest_point_to_segment(u, ring[q], ring[(q + 1) % ring.size()])
+				var d := c.distance_to(u)
+				if d < best_d:
+					best_d = d
+					best = bi
+		if best >= 0:
+			if not out.has(best):
+				out[best] = []
+			out[best].append({"n": pl.get("n", ""), "k": pl.get("k", ""), "u": u})
+	return out
+
+
+## Name signs over the doors of businesses and public buildings: [{text, pos, out}].
+static func _signs(plans: Array) -> Array:
+	var out := []
+	for plan in plans:
+		if plan.is_empty():
+			continue
+		var units: Array = plan.get("units", [])
+		var doors := InteriorBuilder.all_doors(plan)
+		if units.is_empty():
+			if String(plan.get("name", "")) != "":
+				out.append({"text": plan.name, "door": plan})
+		else:
+			for u in units:
+				out.append({"text": u.name, "door": doors[int(u.door)]})
+	return out
+
+
 ## Wall and roof colour for a building; the wall colour's alpha is the facade style.
-static func facade(b: Dictionary) -> Array:
+## `kind` (BuildingKinds) gives hospitals, schools, churches, warehouses ... their look.
+static func facade(b: Dictionary, kind := "") -> Array:
 	var cls: String = b.c
 	var base: float = b.b
 	var wall_top: float = b.e if b.has("g") else b.t
@@ -530,6 +604,10 @@ static func facade(b: Dictionary) -> Array:
 		wall = WALL_COLORS[rnd % WALL_COLORS.size()]
 		wall.a = FACADE_GRID
 	roof.a = 0.0
+	if kind != "":
+		var k := BuildingKinds.facade(kind, rnd)
+		if not k.is_empty():
+			wall = k[0]
 	return [wall, roof]
 
 
@@ -549,9 +627,9 @@ static func _wall_quad(verts: PackedVector3Array, norms: PackedVector3Array, col
 	_add_tri(idx, verts, i0 + 1, i0 + 3, i0 + 2, nrm)
 
 
-## Returns [ArrayMesh, ConcavePolygonShape3D or null]. `doors` holds, per building, the
-## door from InteriorBuilder.plan_door ({} for none); its wall gets a doorway.
-static func _building_mesh(buildings: Array, doors: Array, with_collision: bool) -> Array:
+## Returns [ArrayMesh, ConcavePolygonShape3D or null]. `plans` holds, per building, its
+## plan from InteriorBuilder.plan_building ({} for none): its doors get doorways.
+static func _building_mesh(buildings: Array, plans: Array, with_collision: bool, occ := {}) -> Array:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -559,12 +637,14 @@ static func _building_mesh(buildings: Array, doors: Array, with_collision: bool)
 	var idx := PackedInt32Array()
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
-		var door: Dictionary = doors[bi] if bi < doors.size() else {}
+		var plan: Dictionary = plans[bi] if bi < plans.size() else {}
+		var kind: String = plan.get("kind", "")
+		var doors := InteriorBuilder.all_doors(plan)
 		var base: float = b.b
 		var top: float = b.t
 		var gable: bool = b.has("g")
 		var wall_top: float = b.e if gable else top
-		var fc := facade(b)
+		var fc := facade(b, kind)
 		var wall: Color = fc[0]
 		var roof: Color = fc[1]
 		var rings: Array = [b.o]
@@ -591,22 +671,38 @@ static func _building_mesh(buildings: Array, doors: Array, with_collision: bool)
 				if area < 0:
 					inward = -inward
 				var outward := inward if is_hole else -inward
-				if ri == 0 and not door.is_empty() and int(door.q) == q:
-					# Doorway: wall left and right of it, foundation below, lintel above.
-					var s0: float = door.s
-					var s1: float = s0 + InteriorBuilder.DOOR_W
-					var d0 := p0.lerp(p1, s0 / seg)
-					var d1 := p0.lerp(p1, s1 / seg)
-					var fl: float = door.floor
-					var dw := wall
-					if door.get("nowin", false):
-						dw = Color(wall, InteriorBuilder.no_windows(wall.a))
-					_wall_quad(verts, norms, cols, uvs, idx, p0, d0, base, wall_top, base, along, along + s0, outward, dw)
-					_wall_quad(verts, norms, cols, uvs, idx, d1, p1, base, wall_top, base, along + s1, along + seg, outward, dw)
-					_wall_quad(verts, norms, cols, uvs, idx, d0, d1, base, fl, base, along + s0, along + s1, outward, dw)
-					_wall_quad(verts, norms, cols, uvs, idx, d0, d1, fl + InteriorBuilder.DOOR_H, wall_top, base, along + s0, along + s1, outward, dw)
+				var gaps := []
+				var col := wall
+				if ri == 0:
+					for d in doors:
+						if int(d.q) == q:
+							gaps.append(float(d.s))
+							if d.get("nowin", false):
+								col = Color(wall, InteriorBuilder.no_windows(wall.a))
+							elif kind in BuildingKinds.STOREFRONT:
+								col = Color(wall, FACADE_STOREFRONT)
+				var hidden := -INF
+				if ri == 0 and gaps.is_empty() and not occ.is_empty():
+					# A party wall: no need to draw it where the neighbour covers it (and drawn,
+					# it would show through into the neighbour's rooms).
+					hidden = InteriorBuilder.party_wall_top(occ, buildings, p0, p1, Vector2(outward.x, outward.z), bi)
+				if hidden >= wall_top - 0.05:
+					pass
+				elif gaps.is_empty():
+					_wall_quad(verts, norms, cols, uvs, idx, p0, p1, maxf(base, hidden), wall_top, base, along, along + seg, outward, wall)
 				else:
-					_wall_quad(verts, norms, cols, uvs, idx, p0, p1, base, wall_top, base, along, along + seg, outward, wall)
+					# Doorways: wall between them, foundation below, lintel above.
+					gaps.sort()
+					var fl: float = plan.floor
+					var x := 0.0
+					for gs: float in gaps:
+						var d0 := p0.lerp(p1, gs / seg)
+						var d1 := p0.lerp(p1, (gs + InteriorBuilder.DOOR_W) / seg)
+						_wall_quad(verts, norms, cols, uvs, idx, p0.lerp(p1, x / seg), d0, base, wall_top, base, along + x, along + gs, outward, col)
+						_wall_quad(verts, norms, cols, uvs, idx, d0, d1, base, fl, base, along + gs, along + gs + InteriorBuilder.DOOR_W, outward, col)
+						_wall_quad(verts, norms, cols, uvs, idx, d0, d1, fl + InteriorBuilder.DOOR_H, wall_top, base, along + gs, along + gs + InteriorBuilder.DOOR_W, outward, col)
+						x = gs + InteriorBuilder.DOOR_W
+					_wall_quad(verts, norms, cols, uvs, idx, p0.lerp(p1, x / seg), p1, base, wall_top, base, along + x, along + seg, outward, col)
 				along += seg
 		if gable:
 			_gable_roof(b, base, wall, roof, verts, norms, cols, uvs, idx)

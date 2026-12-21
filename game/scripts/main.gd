@@ -74,6 +74,7 @@ func _ready() -> void:
 	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
 
 	if _shot.has("enter"):
+		InteriorBuilder.debug = true
 		_enter_test.call_deferred(_shot.enter)
 	elif _shot.has("travel") and not _shot.has("path"):
 		_travel_test.call_deferred(int(_shot.travel))
@@ -277,14 +278,32 @@ func _enter_test(kind: String) -> void:
 	await get_tree().create_timer(2.5).timeout
 	var w := streamer.to_world(player.global_position)
 	var pick := {}
+	if kind not in ["any", "stairs", "list"]:
+		# Walk up to the nearest building of that kind in the loaded area, then wait for its inside.
+		var f := streamer.find_kind(w, kind)
+		if not f.is_empty():
+			var fk: Vector2i = f.k
+			var fd: Dictionary = streamer.door_of(fk, f.bi)
+			var fw := Vector2(fk.x * WorldStreamer.TILE + fd.c.x, (fk.y + 1) * WorldStreamer.TILE - fd.c.y)
+			player.global_position = streamer.to_scene(fw, streamer.height_at(fw) + 30.0)
+			player.set_flying(true)
+			for _i in 40:
+				await get_tree().create_timer(0.25).timeout
+				if streamer.interiors_near(fw).any(func(it): return it.k == fk and it.bi == f.bi):
+					break
+			player.set_flying(false)
+			w = fw
 	if kind == "list":
 		for it in streamer.interiors_near(w):
 			var bb: Rect2 = it.door.bb
-			print("  %s floors=%d stair=%s size=%.0fx%.0f dist=%.0f" % [it.cls, it.floors, not it.stair.is_empty(), bb.size.x, bb.size.y, it.dist])
+			var unit_txt := ""
+			for u in it.units:
+				unit_txt += " [%s: %s]" % [u.kind, u.name]
+			print("  %s -> %s \"%s\" floors=%d stair=%s size=%.0fx%.0f dist=%.0f%s" % [it.cls, it.kind, it.name, it.floors, not it.stair.is_empty(), bb.size.x, bb.size.y, it.dist, unit_txt])
 	for it in streamer.interiors_near(w):
 		if kind == "stairs" and it.stair.is_empty():
 			continue
-		if kind == "house" and not (String(it.cls) in InteriorBuilder.HOUSE_LIKE):
+		if kind not in ["any", "stairs", "list"] and String(it.kind) != kind:
 			continue
 		if float(it.door.floor) - float(it.door.ground) > 1.2:
 			continue
@@ -317,14 +336,24 @@ func _enter_test(kind: String) -> void:
 	var p := streamer.to_world(player.global_position)
 	var local := Vector2(p.x - tile_w.x, tile_w.y - p.y)
 	var depth := (local - Vector2(d.c)).dot(inward)
-	print("AUTOTEST enter: %s floors=%d step=%.2f inside_depth=%.2f y=%.2f floor=%.2f on_floor=%s door_open=%.2f" % [
-		pick.cls, pick.floors, float(d.floor) - float(d.ground), depth, player.global_position.y,
+	print("AUTOTEST enter: %s/%s \"%s\" floors=%d step=%.2f inside_depth=%.2f y=%.2f floor=%.2f on_floor=%s door_open=%.2f" % [
+		pick.cls, pick.kind, pick.name, pick.floors, float(d.floor) - float(d.ground), depth, player.global_position.y,
 		float(d.floor), player.is_on_floor(), float(d.open)])
 	if _shot.has("path"):
 		await _save_view(_shot.path.replace(".png", "_inside.png"))
+		player.set_look(atan2(-inward.x, -inward.y) + PI * 0.5, -0.1)
+		await _save_view(_shot.path.replace(".png", "_left.png"))
 		# Look back at the open door.
 		player.set_look(atan2(inward.x, inward.y), -0.1)
 		await _save_view(_shot.path.replace(".png", "_door.png"))
+		# Overview from just inside the door, high up under the ceiling.
+		var ow: Vector2 = to_w.call(Vector2(d.c) + inward * float(_shot.get("vd", "0.9")))
+		player.set_flying(true)
+		player.velocity = Vector3.ZERO
+		player.global_position = streamer.to_scene(ow, float(d.floor) + 0.9)
+		player.set_look(atan2(-inward.x, -inward.y) + deg_to_rad(float(_shot.get("vyaw", "0"))), -0.42)
+		await _save_view(_shot.path.replace(".png", "_view.png"))
+		player.set_flying(false)
 	if not pick.stair.is_empty():
 		var st: Dictionary = pick.stair
 		var dir: Vector2 = st.dir

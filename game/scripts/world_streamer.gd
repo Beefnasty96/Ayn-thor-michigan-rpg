@@ -218,6 +218,8 @@ func _attach(res: Dictionary) -> void:
 		dmi.multimesh = res.door_mm
 		dmi.visibility_range_end = 600.0
 		node.add_child(dmi)
+	for sign: Dictionary in res.get("signs", []):
+		_add_sign(node, sign)
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -236,6 +238,31 @@ func _attach(res: Dictionary) -> void:
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm")}
+
+
+## Business name over a door, readable from the street.
+func _add_sign(parent: Node3D, sign: Dictionary) -> void:
+	var text := String(sign.text).strip_edges()
+	if text == "":
+		return
+	if text.length() > 28:
+		text = text.substr(0, 27) + "…"
+	var d: Dictionary = sign.door
+	var inward: Vector2 = d.in
+	var c: Vector2 = d.c
+	var out := Vector3(-inward.x, 0, -inward.y)
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 56
+	label.pixel_size = 0.0045
+	label.outline_size = 12
+	label.modulate = Color(1.0, 0.97, 0.88)
+	label.outline_modulate = Color(0.05, 0.05, 0.06)
+	label.double_sided = false
+	label.visibility_range_end = 120.0
+	label.basis = Basis(Vector3.UP.cross(out), Vector3.UP, out)
+	label.position = Vector3(c.x, float(d.floor) + InteriorBuilder.DOOR_H + 0.42, c.y) + out * 0.06
+	parent.add_child(label)
 
 
 func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, label: String) -> MeshInstance3D:
@@ -370,17 +397,19 @@ func _animate_doors(delta: float) -> void:
 		if it.node == null or not _loaded.has(it.k):
 			continue
 		var e: Dictionary = _loaded[it.k]
-		var d: Dictionary = e.doors[it.bi]
 		var mm: MultiMesh = e.door_mm
-		if mm == null or not d.has("mm"):
+		if mm == null:
 			continue
 		var p := _local(it.k, w)
-		var want := 1.0 if p.distance_to(d.c) < DOOR_OPEN_DIST and absf(y - float(d.floor) - 0.9) < 2.0 else 0.0
-		var cur: float = d.open
-		if is_equal_approx(cur, want):
-			continue
-		d.open = move_toward(cur, want, delta * 2.5)
-		mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, d.open))
+		for d: Dictionary in InteriorBuilder.all_doors(e.doors[it.bi]):
+			if not d.has("mm"):
+				continue
+			var want := 1.0 if p.distance_to(d.c) < DOOR_OPEN_DIST and absf(y - float(d.floor) - 0.9) < 2.0 else 0.0
+			var cur: float = d.open
+			if is_equal_approx(cur, want):
+				continue
+			d.open = move_toward(cur, want, delta * 2.5)
+			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, d.open))
 
 
 ## Built interiors near the player, nearest first: [{"k", "bi", "door", "floors", "stair", "dist"}].
@@ -393,19 +422,41 @@ func interiors_near(w: Vector2) -> Array:
 		var d: Dictionary = _loaded[it.k].doors[it.bi]
 		out.append({"k": it.k, "bi": it.bi, "door": d, "floors": it.get("floors", 0),
 			"stair": it.get("stair", {}), "dist": _local(it.k, w).distance_to(d.c),
-			"cls": _loaded[it.k].data.vec.buildings[it.bi].c})
+			"cls": _loaded[it.k].data.vec.buildings[it.bi].c, "kind": d.get("kind", ""),
+			"name": d.get("name", ""), "units": d.get("units", [])})
 	out.sort_custom(func(a, b): return a.dist < b.dist)
 	return out
+
+
+func door_of(k: Vector2i, bi: int) -> Dictionary:
+	return _loaded[k].doors[bi]
+
+
+## Nearest building of a kind among all loaded tiles (interior not built yet): {k, bi, dist} or {}.
+func find_kind(w: Vector2, kind: String) -> Dictionary:
+	var best := {}
+	for k: Vector2i in _loaded:
+		var doors: Array = _loaded[k].get("doors", [])
+		for bi in doors.size():
+			var d: Dictionary = doors[bi]
+			if d.is_empty() or String(d.get("kind", "")) != kind:
+				continue
+			var dist := _local(k, w).distance_to(d.c)
+			if best.is_empty() or dist < float(best.dist):
+				best = {"k": k, "bi": bi, "dist": dist}
+	return best
 
 
 func _close_door(k: Vector2i, bi: int) -> void:
 	if not _loaded.has(k):
 		return
-	var d: Dictionary = _loaded[k].doors[bi]
 	var mm: MultiMesh = _loaded[k].door_mm
-	if mm != null and d.has("mm") and d.open != 0.0:
-		d.open = 0.0
-		mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, 0.0))
+	if mm == null:
+		return
+	for d: Dictionary in InteriorBuilder.all_doors(_loaded[k].doors[bi]):
+		if d.has("mm") and d.open != 0.0:
+			d.open = 0.0
+			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, 0.0))
 
 
 func _exit_tree() -> void:
