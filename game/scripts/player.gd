@@ -9,6 +9,7 @@ extends CharacterBody3D
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle
 ##   R3 / V             first or third person       D-pad left / C      man or woman
+##   RT, LT, B, D-pad right                         the pistol, see player_gun.gd
 ## Riding:
 ##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
 ##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
@@ -39,6 +40,8 @@ var _chase_yaw := 0.0
 var _water_timer := 0.0
 var _water_level := -INF
 var _current := Vector3.ZERO
+var gun: PlayerGun
+var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 
@@ -87,6 +90,12 @@ static func _btn(b: JoyButton) -> InputEventJoypadButton:
 	return e
 
 
+static func _mouse(b: MouseButton) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = b
+	return e
+
+
 static func _axis(a: JoyAxis, v: float) -> InputEventJoypadMotion:
 	var e := InputEventJoypadMotion.new()
 	e.axis = a
@@ -120,13 +129,17 @@ func _setup_input() -> void:
 	_bind("toggle_view", [_key(KEY_V), _btn(JOY_BUTTON_RIGHT_STICK)])
 	_bind("bring_vehicle", [_key(KEY_G), _btn(JOY_BUTTON_DPAD_UP)])
 	_bind("switch_body", [_key(KEY_C), _btn(JOY_BUTTON_DPAD_LEFT)])
+	_bind("fire", [_mouse(MOUSE_BUTTON_LEFT), _axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
+	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
+	_bind("reload", [_key(KEY_R), _btn(JOY_BUTTON_B)])
+	_bind("holster", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look(Vector2(event.relative.x, event.relative.y) * MOUSE_LOOK)
-	elif event is InputEventMouseButton and event.pressed:
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("toggle_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -142,6 +155,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_on(v)
 	elif event.is_action_pressed("toggle_view"):
 		set_third_person(not third_person)
+	elif event.is_action_pressed("reload") and gun != null:
+		gun.reload()
+	elif event.is_action_pressed("holster") and gun != null and gun.usable():
+		gun.toggle()
 	elif event.is_action_pressed("switch_body"):
 		set_body(Character.PEOPLE[1 - Character.PEOPLE.find(body.kind)])
 
@@ -152,6 +169,8 @@ func set_body(kind: String) -> void:
 	body = Character.create(kind)
 	body.visible = false
 	add_child(body)
+	if gun != null:
+		gun.dress()
 
 
 func set_flying(on: bool) -> void:
@@ -165,6 +184,16 @@ func set_look(yaw: float, pitch: float) -> void:
 	rotation.y = yaw
 	_pitch = clampf(pitch, -1.5, 1.5)
 	camera.rotation.x = _pitch
+
+
+func look_pitch() -> float:
+	return _pitch
+
+
+## Recoil: turns the view a little for good.
+func nudge(d: Vector2) -> void:
+	rotation.y += d.x
+	_pitch = clampf(_pitch + d.y, -1.5, 1.5)
 
 
 func _look(d: Vector2) -> void:
@@ -334,8 +363,11 @@ func follow_vehicle(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick != Vector2.ZERO:
-		_look(stick * STICK_LOOK * delta)
+		# Finer when looking down the sights.
+		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
 	_move(delta)
+	if vehicle == null:
+		camera.rotation.x = _pitch + view_kick
 	_show_body()
 
 

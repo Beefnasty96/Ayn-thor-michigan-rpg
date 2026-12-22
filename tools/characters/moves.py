@@ -42,6 +42,7 @@ class Pose:
         self.foot = {"l": foot(), "r": foot()}
         self.curl = {"l": 22.0, "r": 22.0}
         self.hand = {"l": np.eye(3), "r": np.eye(3)}
+        self.gun = None                  # a Gun: both arms then reach for it instead
 
 
 def arm(out, swing, bend, twist=0):
@@ -212,10 +213,110 @@ def die(t):
     return p
 
 
+# ---------------------------------------------------------------- a pistol in both hands
+
+class Gun:
+    """Where the pistol is, and what the left hand does. Its own axes are left, up, forward, and its
+    origin is where the web of the hand sits, as in tools/weapons/m1911.py."""
+
+    def __init__(self, at, pitch=0.0, yaw=0.0, roll=0.0):
+        self.at = np.asarray(at, float)  # (left, up, forward) from between the shoulders, for a 1 m leg
+        self.turn = turn(pitch, yaw, roll)
+        self.left = "hold"               # or two grips and how far between them: (a, b, 0..1)
+        self.mag = np.zeros(3)           # how far the magazine is out, meters; None: in the left hand
+
+
+def unit(*v):
+    v = np.asarray(v, float)
+    return v / np.linalg.norm(v)
+
+
+# How a hand holds on, as (left, up, forward) in the gun's axes: where the middle knuckle is (meters), where the
+# fingers and the palm point, and the direction of each finger's three bones.
+CLOSED = [unit(0.50, -0.14, 0.85), unit(1.0, -0.02, -0.10), unit(0.42, 0.06, -0.90)]
+RIGHT = {
+    "knuckle": np.array([-0.030, -0.036, 0.018]), "point": unit(-0.24, 0.02, 0.96), "palm": unit(0.95, 0.0, 0.26),
+    "index": [unit(0.10, 0.18, 0.97), unit(0.42, 0.06, 0.90), unit(0.86, -0.04, 0.42)],
+    "middle": CLOSED, "ring": CLOSED, "pinky": CLOSED,
+    "thumb": [unit(0.66, 0.24, 0.70), unit(0.46, -0.16, 0.88), unit(0.05, -0.22, 0.97)],
+}
+OVER = [unit(-0.62, -0.26, 0.74), unit(-1.0, -0.10, 0.06), unit(-0.70, -0.05, -0.70)]
+LEFT = {
+    "knuckle": np.array([0.043, -0.042, 0.032]), "point": unit(0.16, -0.10, 0.96), "palm": unit(-0.96, -0.10, 0.12),
+    "index": OVER, "middle": OVER, "ring": OVER, "pinky": OVER,
+    "thumb": [unit(0.02, 0.44, 0.90), unit(-0.16, 0.02, 0.98), unit(-0.06, -0.06, 1.0)],
+}
+# Holding a magazine by its sides, with the heel of the hand under it.
+PINCH = [unit(-0.42, 0.82, 0.30), unit(-0.90, 0.40, 0.10), unit(-0.80, 0.0, -0.60)]
+MAG = {
+    "knuckle": np.array([0.030, -0.088, 0.004]), "point": unit(0.10, 0.90, 0.36), "palm": unit(-0.96, 0.10, 0.0),
+    "index": [unit(-0.10, 0.94, 0.30), unit(-0.35, 0.92, 0.20), unit(-0.45, 0.88, 0.10)], "middle": PINCH, "ring": PINCH, "pinky": PINCH,
+    "thumb": [unit(-0.30, 0.55, -0.70), unit(-0.45, 0.85, -0.20), unit(-0.45, 0.88, 0.10)],
+}
+WELL = unit(0, -0.965, -0.262)           # the way a magazine slides out
+POUCH = np.array([0.20, -0.56, 0.02])    # where the spare magazines are, like Gun.at
+
+
+def shifted(grip, by):
+    return grip | {"knuckle": grip["knuckle"] + by}
+
+
+def standing(t):
+    p = Pose()
+    b = np.sin(TAU * t)
+    p.hips = np.array([0, -0.035 - 0.002 * b, 0])
+    p.turn = {"pelvis": turn(4), "spine_01": turn(3), "spine_03": turn(3 + 0.4 * b), "neck_01": turn(2), "head": turn(-5)}
+    p.shrug = {"l": 2.0, "r": 2.0}
+    p.foot = {"l": foot(0.13, yaw=8, out=0.03), "r": foot(-0.13, yaw=22, out=0.03)}
+    return p
+
+
+def pistol_aim(t):
+    p = standing(t)
+    p.gun = Gun((0.0, 0.225, 0.52))
+    return p
+
+
+def pistol_ready(t):
+    p = standing(t)
+    p.gun = Gun((0.0, -0.20, 0.42), pitch=38)
+    return p
+
+
+def pistol_reload(t):
+    """Drops the magazine, takes one from the belt, pushes it home and is back on target."""
+    p = pistol_aim(0)
+    back = keys(t, (0, 0), (0.16, 1), (0.74, 1), (1, 0))
+    push = np.exp(-(((t - 0.72) / 0.035) ** 2))
+    p.gun = Gun(np.array([0, 0.225, 0.52]) + np.array([-0.02, -0.12, -0.10]) * back + np.array([0, 0.018, 0]) * push,
+                pitch=-24 * back, yaw=10 * back, roll=26 * back)
+    far = shifted(MAG, WELL * 0.13)
+    if t < 0.10:
+        p.gun.left = (LEFT, LEFT, 0)
+    elif t < 0.34:
+        p.gun.left = (LEFT, "pouch", ease(0.10, 0.34, t))
+    elif t < 0.60:
+        p.gun.left = ("pouch", far, ease(0.40, 0.60, t))
+    elif t < 0.74:
+        p.gun.left = (far, MAG, ease(0.62, 0.72, t))
+    else:
+        p.gun.left = (MAG, LEFT, ease(0.76, 0.94, t))
+    if t < 0.08:
+        p.gun.mag = np.zeros(3)
+    elif t < 0.36:
+        s = (t - 0.08) * 2.2             # seconds since it was let go
+        p.gun.mag = WELL * min(4.9 * s * s + 0.3 * s, 1.6)
+    elif t < 0.72:
+        p.gun.mag = None
+    p.turn["head"] = turn(-5 + 14 * back, 0, 0)
+    return p
+
+
 # name: (function, seconds, loops)
 MOVES = {
     "person": {"idle": (idle, 4.0, True), "walk": (walk, 1.0, True), "run": (run, 0.68, True),
-               "fall": (fall, 1.2, True), "punch": (punch, 0.75, False)},
+               "fall": (fall, 1.2, True), "punch": (punch, 0.75, False),
+               "pistol_ready": (pistol_ready, 3.0, True), "pistol_aim": (pistol_aim, 3.0, True), "pistol_reload": (pistol_reload, 2.2, False)},
     "zombie": {"idle": (dead_idle, 4.4, True), "walk": (shamble, 1.7, True), "run": (chase, 0.72, True),
                "attack": (claw, 1.25, False), "hit": (flinch, 0.5, False), "die": (die, 1.9, False)},
 }
@@ -228,6 +329,25 @@ def frame(d, hinge):
     h = hinge - d * (hinge @ d)
     h /= np.linalg.norm(h)
     return np.stack([d, h, np.cross(d, h)], 1)
+
+
+def shortest(a, b):
+    """The smallest rotation that brings direction a to direction b."""
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    axis = np.cross(a, b)
+    if np.linalg.norm(axis) < 1e-6:
+        return np.eye(3)
+    return rot(axis, np.degrees(np.arctan2(np.linalg.norm(axis), a @ b)))
+
+
+def between(A, B, t):
+    """Part of the way from one rotation to another."""
+    R = B @ A.T
+    angle = np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1, 1)))
+    if angle < 1e-3 or t == 0:
+        return A
+    axis = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    return rot(axis, angle * t) @ A
 
 
 class Body:
@@ -258,6 +378,7 @@ class Body:
     def solve(self, pose):
         """Each bone's rotation from its rest pose, in body space, and where the hips are."""
         D, pos = {}, {}
+        self.shrug = pose.shrug["l"]
         hips = pose.hips * self.leg
         for b in self.order:
             up = self.parent[b]
@@ -275,6 +396,9 @@ class Body:
             elif b in pose.turn:
                 local = pose.turn[b]
             elif kind == "upperarm":
+                if pose.gun:
+                    self._hold(pose.gun, s, D, pos)
+                    continue
                 D[b], D[f"lowerarm_{s}"] = self._arm(pose.arm[s], b, s, sign, D["spine_03"])
                 continue
             elif kind == "thigh":
@@ -294,6 +418,88 @@ class Body:
                 local = rot(self.curls[b], pose.curl[s] * (0.75, 1.0, 0.7)[n - 1])
             D[b] = D[up] @ local
         return D, pos["pelvis"] - self.head["pelvis"]
+
+    def grip_frame(self, grip, s, at, G):
+        """Rotation of the hand and place of the wrist for a grip on a gun at `at`, turned by G."""
+        k = self.head[f"middle_01_{s}"] - self.head[f"hand_{s}"]
+        palm = np.cross(self.curls[f"middle_01_{s}"], k)
+        D = G @ frame(grip["point"], grip["palm"]) @ frame(k, palm).T
+        return D, at + G @ grip["knuckle"] - D @ k
+
+    def fingers(self, grip, s, D_hand, G):
+        out = {}
+        for f in ("thumb", "index", "middle", "ring", "pinky"):
+            up = D_hand
+            for n in (1, 2, 3):
+                b = f"{f}_0{n}_{s}"
+                now = up @ (self.tail[b] - self.head[b])
+                want = G @ grip[f][n - 1]
+                up = out[b] = shortest(now, want) @ up
+        return out
+
+    def gun_place(self, gun, pos):
+        return (pos["upperarm_l"] + pos["upperarm_r"]) / 2 + gun.at * self.leg
+
+    def _hold(self, gun, s, D, pos):
+        # Both shoulders are needed to know where the gun is.
+        for k in "lr":
+            c = f"clavicle_{k}"
+            if f"upperarm_{k}" not in pos:
+                up = self.parent[c]
+                root = pos[up] + D[up] @ (self.head[c] - self.head[up])
+                sign = 1 if self.head[c][0] > 0 else -1
+                pos[f"upperarm_{k}"] = root + D[up] @ rot(FWD, self.shrug * sign) @ (self.head[f"upperarm_{k}"] - self.head[c])
+        at, G = self.gun_place(gun, pos), gun.turn
+        self.gun_at = at
+        if s == "r":
+            H, wrist = self.grip_frame(RIGHT, s, at, G)
+            tips = self.fingers(RIGHT, s, H, G)
+        else:
+            a, b, t = (LEFT, LEFT, 0) if gun.left == "hold" else gun.left
+            shoulders = (pos["upperarm_l"] + pos["upperarm_r"]) / 2
+            ends = []
+            for g in (a, b):
+                if g == "pouch":         # fingers down, palm to the hip
+                    base = turn(150, 0, 0)
+                    H, _ = self.grip_frame(MAG, s, at, base)
+                    ends.append((H, shoulders + POUCH * self.leg, self.fingers(MAG, s, H, base)))
+                else:
+                    H, w = self.grip_frame(g, s, at, G)
+                    ends.append((H, w, self.fingers(g, s, H, G)))
+            (H0, w0, f0), (H1, w1, f1) = ends
+            H, wrist = between(H0, H1, t), w0 * (1 - t) + w1 * t
+            if t not in (0, 1):          # swing wide of the gun
+                wrist = wrist + np.array([0.05, 0, 0]) * np.sin(np.pi * t)
+            tips = {k: H @ between(H0.T @ f0[k], H1.T @ f1[k], t) for k in f0}
+        if s == "l":
+            self.left_wrist = wrist
+        ua, la, ha = (f"{k}_{s}" for k in ("upperarm", "lowerarm", "hand"))
+        sign = 1 if s == "l" else -1
+        u0, f0 = self.head[la] - self.head[ua], self.head[ha] - self.head[la]
+        d = wrist - pos[ua]
+        dist, l1, l2 = np.linalg.norm(d), np.linalg.norm(u0), np.linalg.norm(f0)
+        self.short = max(getattr(self, "short", 0), dist - (l1 + l2) * 0.995)
+        dist = min(dist, (l1 + l2) * 0.995)
+        d = d / np.linalg.norm(d)
+        elbow = np.array([0.55 * sign, -1.0, -0.1])
+        h = np.cross(elbow, d)           # turning about this lifts from the elbow's side to the target
+        h /= np.linalg.norm(h)
+        a = np.degrees(np.arccos(np.clip((l1 ** 2 + dist ** 2 - l2 ** 2) / (2 * l1 * dist), -1, 1)))
+        u = rot(h, -a) @ d * l1
+        f = d * dist - u
+        h0 = np.cross(u0, f0 + FWD * 0.4 * l2)
+        D[ua] = frame(u, h) @ frame(u0, h0).T
+        L = frame(f, h) @ frame(f0, h0).T
+        # The forearm turns with the hand, most of the way.
+        R = H @ L.T
+        axis = f / np.linalg.norm(f)
+        w = np.sqrt(max(0, 1 + np.trace(R))) / 2
+        v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / max(4 * w, 1e-6)
+        twist = np.degrees(2 * np.arctan2(v @ axis, w))
+        twist = (twist + 180) % 360 - 180
+        D[la] = rot(axis, twist * 0.65) @ L
+        D[ha] = H
+        D.update(tips)
 
     def _arm(self, a, b, s, sign, chest):
         out, swing, bend, twist = a
@@ -349,3 +555,16 @@ class Body:
         D[fo] = R
         # Toes stay flat on the ground while the heel lifts.
         D[ba] = Y @ rot(SIDE, min(f["pitch"], 0) + max(f["pitch"], 0) * (0.25 if f["lift"] < 0.01 else 0.6))
+
+    def weapon_rest(self):
+        """Where the gun sits in the right hand at rest: its axes (left, up, forward) and its origin."""
+        H, wrist = self.grip_frame(RIGHT, "r", np.zeros(3), np.eye(3))
+        return H.T, self.head["hand_r"] + H.T @ -wrist
+
+    def magazine(self, gun):
+        """How far the magazine is from its place in the gun, in the gun's axes."""
+        if gun.mag is not None:
+            return gun.mag
+        _, wrist = self.grip_frame(MAG, "l", np.zeros(3), np.eye(3))
+        # The hand as it is now, against the hand holding a magazine that is all the way in.
+        return gun.turn.T @ (self.left_wrist - self.gun_at) - wrist

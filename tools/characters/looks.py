@@ -34,6 +34,7 @@ OLIVE = (0.17, 0.18, 0.11)
 ROTTEN = {
     "zombie": True, "socket": (0.30, 0.22, 0.24), "socket_depth": 0.95, "lash": (0.12, 0.04, 0.04),
     "sclera": (0.66, 0.62, 0.46), "iris": (0.62, 0.66, 0.60), "iris_size": 0.46, "pupil": (0.40, 0.43, 0.40),
+    "texture": 1024, "triangles": 7500, "face_detail": 0.45,     # simpler than the players
     "shine": 0.3, "teeth": (0.52, 0.44, 0.26), "relief": 1.7,
 }
 

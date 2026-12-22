@@ -203,7 +203,7 @@ def _body_hair(c, rgb, noise, body, spec):
     line = np.exp(-((d[:, 0] / 0.018) ** 2)) * smooth(navel[1] - 0.12, navel[1] - 0.04, p[:, 1]) * smooth(chest[1] + 0.02, chest[1] - 0.05, p[:, 1])
     grow = np.maximum(grow, line * 0.7) * front
     shin = (1 - c.arm) * smooth(body["knee_y"] + 0.02, body["knee_y"] - 0.08, p[:, 1]) * smooth(0.10, 0.16, p[:, 1]) * 0.45
-    fore = smooth(1.05, 1.25, c.arm_t) * smooth(2.0, 1.8, c.arm_t) * 0.45
+    fore = smooth(1.05, 1.25, c.arm_t) * smooth(2.0, 1.8, c.arm_t) * 0.22
     grow = np.maximum(grow, np.maximum(shin, fore))
     strands = smooth(0.42, 0.78, noise(p, 0.006, 3, (1.6, 0.7, 1.0)))
     return mix(rgb, np.array(spec["hair"]) * 0.8, grow * (0.25 + 0.75 * strands) * spec["body_hair"])

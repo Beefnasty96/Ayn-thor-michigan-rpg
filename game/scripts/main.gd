@@ -32,13 +32,21 @@ var cover: GroundCover
 var player: Player
 var hud: Label
 var atv: ATV
-var zombie: ZombieShow
+var zombie: ZombieShow               ## the one put down last
+var zombies: Array[ZombieShow] = []
+var bullets: Bullets
+var gun: PlayerGun
+var ammo: Label
+var shot_note: Label
+var crosshair: Control
+var _note_left := 0.0
 var prompt: Label
 var speedo: Label
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
 var _dest := 0
+var _last_kind := 0
 var _travel_to := Vector2.INF   ## world xy we just jumped to, until its ground is known
 var _travel_msg := ""
 
@@ -65,6 +73,15 @@ func _ready() -> void:
 	add_child(player)
 	streamer.target = player
 	player.streamer = streamer
+	bullets = Bullets.new()
+	bullets.name = "Bullets"
+	add_child(bullets)
+	bullets.setup(streamer)
+	bullets.body_hit.connect(_on_body_hit)
+	gun = PlayerGun.new()
+	gun.name = "Gun"
+	player.add_child(gun)
+	gun.setup(player, bullets)
 	cover = GroundCover.new()
 	cover.name = "GroundCover"
 	add_child(cover)
@@ -82,7 +99,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -109,6 +126,11 @@ func _ready() -> void:
 		add_child(cast)
 		cast.run.call_deferred(self, _shot)
 
+	elif _shot.has("gun"):
+		var range_test := GunTest.new()
+		add_child(range_test)
+		range_test.run.call_deferred(self, _shot)
+
 	hud = Label.new()
 	hud.position = Vector2(16, 12)
 	hud.add_theme_font_size_override("font_size", 22)
@@ -119,6 +141,15 @@ func _ready() -> void:
 	add_child(layer)
 	prompt = _hud_label(layer, 30, Control.PRESET_CENTER_BOTTOM, Vector2(0, -90))
 	speedo = _hud_label(layer, 54, Control.PRESET_BOTTOM_RIGHT, Vector2(-40, -36))
+	ammo = _hud_label(layer, 40, Control.PRESET_BOTTOM_RIGHT, Vector2(-40, -36))
+	shot_note = _hud_label(layer, 26, Control.PRESET_CENTER_BOTTOM, Vector2(0, -150))
+	crosshair = Control.new()
+	crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair.draw.connect(func():
+		for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			crosshair.draw_line(d * 9, d * 21, Color(0, 0, 0, 0.5), 5.0)
+			crosshair.draw_line(d * 10, d * 20, Color(1, 1, 1, 0.85), 2.0))
+	layer.add_child(crosshair)
 	_park_first_atv.call_deferred()
 
 
@@ -207,14 +238,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			_travel_msg = ""
 
 
-## Put the next kind of zombie in front of the player, going through its moves. It is only there to
-## be looked at: it doesn't hunt or hurt yet.
+## Put the next kind of zombie in front of the player, to shoot at. It doesn't hunt or hurt yet.
+## Up to six can stand around; then the oldest goes.
 func show_zombie() -> void:
 	var next := 0
 	if zombie != null:
-		next = (Character.ZOMBIES.find(zombie.actor.kind) + 1) % Character.ZOMBIES.size()
-		zombie.queue_free()
+		next = (_last_kind + 1) % Character.ZOMBIES.size()
+	_last_kind = next
+	zombies.assign(zombies.filter(func(z): return is_instance_valid(z) and not z.is_queued_for_deletion()))
+	if zombies.size() >= 6:
+		zombies.pop_front().queue_free()
+	var others := zombies.duplicate()
 	zombie = ZombieShow.new()
+	zombies.append(zombie)
 	add_child(zombie)
 	zombie.setup(streamer, Character.ZOMBIES[next])
 	var yaw := player.rotation.y
@@ -227,15 +263,38 @@ func show_zombie() -> void:
 	var eye := player.global_position + Vector3.UP
 	var a := yaw
 	var at := eye
-	for spot: Vector2 in [Vector2(3, 0), Vector2(3, 0.5), Vector2(3, -0.5), Vector2(3, 1), Vector2(3, -1), Vector2(1.6, 0), Vector2(1.6, 0.8), Vector2(1.6, -0.8), Vector2(3, PI)]:
+	for spot: Vector2 in [Vector2(6, 0), Vector2(6, 0.2), Vector2(6, -0.2), Vector2(6, 0.4), Vector2(6, -0.4), Vector2(7.5, 0), Vector2(4, 0), Vector2(4, 0.4), Vector2(4, -0.4),
+			Vector2(3, 0), Vector2(3, 0.5), Vector2(3, -0.5), Vector2(3, 1), Vector2(3, -1), Vector2(1.6, 0), Vector2(1.6, 0.8), Vector2(1.6, -0.8), Vector2(3, PI)]:
 		a = yaw + spot.y
 		at = eye + Vector3(-sin(a), 0, -cos(a)) * spot.x
+		var g := streamer.surface_at(streamer.to_world(at), at.y + 1.0)
+		if not g.is_empty() and absf(float(g[0]) - player.global_position.y) < 1.5:
+			at.y = maxf(at.y, float(g[0]) + 0.8)     # up a slope
+		if others.any(func(z): return z.global_position.distance_to(at - Vector3.UP) < 1.1):
+			continue
 		room.transform.origin = at
 		var sight := PhysicsRayQueryParameters3D.create(eye, at, 1, room.exclude)
 		sight.hit_back_faces = true
 		if space.intersect_shape(room, 1).is_empty() and space.intersect_ray(sight).is_empty():
 			break
 	zombie.stand(at - Vector3.UP, a + PI)
+
+
+## What the shot did, for testing the damage.
+func _on_body_hit(r: Dictionary) -> void:
+	var where: String = {"head": "Head", "neck": "Neck", "spine": "Spine", "torso": "Body", "arm": "Arm", "leg": "Leg", "hand": "Hand", "foot": "Foot"}[r.part]
+	shot_note.text = "%s   -%d   %s\n%.0f m   %.0f ft/s in, %s" % [where, roundi(r.damage), "Killed" if r.killed else ("Dead already" if r.health <= 0.0 else "%d left" % ceili(r.health)),
+		r.distance, r.speed / Ballistics.FPS, ("%.0f out" % (r.speed_out / Ballistics.FPS)) if r.speed_out > 0.0 else "stopped inside"]
+	_note_left = 4.0
+
+
+func _update_gun_hud(delta: float) -> void:
+	_note_left -= delta
+	shot_note.visible = _note_left > 0.0
+	var shown := gun.usable() and gun.out
+	ammo.visible = shown
+	ammo.text = "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
+	crosshair.visible = shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)
 
 
 func fast_travel(index: int) -> void:
@@ -310,7 +369,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -362,6 +421,7 @@ func _update_ride_hud() -> void:
 func _process(delta: float) -> void:
 	if prompt != null:
 		_update_ride_hud()
+		_update_gun_hud(delta)
 	_hud_timer -= delta
 	if hud == null or _hud_timer > 0.0:
 		return
@@ -377,9 +437,9 @@ func _process(delta: float) -> void:
 	if player.vehicle != null:
 		text = text.replace("WALK", "RIDE")
 	else:
-		text += "\nBring ATV: %s   Show a zombie: %s\nThird person: %s   Man / woman: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C"])
+		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\nFire: %s   Aim: %s   Reload: %s   Holster: %s" % (
+			["D-pad up", "D-pad down", "R3", "D-pad left", "RT", "LT", "B", "D-pad right"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "V", "C", "left click", "right click", "R", "1"])
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,

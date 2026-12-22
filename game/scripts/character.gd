@@ -7,7 +7,7 @@ extends Node3D
 const PEOPLE := ["man", "woman"]
 const ZOMBIES := ["zombie_man", "zombie_woman", "zombie_big"]
 ## Moves that repeat. The others play once and hold their last frame.
-const LOOPS := ["idle", "walk", "run", "fall"]
+const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim"]
 ## Meters per second at which the feet of the walk and the run don't slide, for a
 ## person 1.75 m tall. Shorter legs take shorter steps.
 const PACE := {"person": {"walk": 1.12, "run": 3.61}, "zombie": {"walk": 0.48, "run": 2.47}}
@@ -17,7 +17,9 @@ var kind := ""
 var skeleton: Skeleton3D
 var moves: AnimationPlayer
 var _hips := 1.0
+var _own: ShaderMaterial             ## this body's own material, once it has wounds
 static var _materials := {}          ## texture -> material
+static var _arms := {}               ## kind -> its arms alone
 
 
 static func create(which: String) -> Character:
@@ -59,6 +61,74 @@ static func _material(from: BaseMaterial3D) -> ShaderMaterial:
 		m.set_shader_parameter("skin", tex)
 		_materials[tex] = m
 	return _materials[tex]
+
+
+## The skin, without the hair.
+func body_mesh() -> MeshInstance3D:
+	for g: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
+		if "body" in g.name.to_lower():
+			return g
+	return null
+
+
+## Bullet holes, as the shader wants them. From the first one on, this body has a material of its own.
+func show_wounds(wounds: Array[Vector4]) -> void:
+	var g := body_mesh()
+	if _own == null:
+		_own = g.get_surface_override_material(0).duplicate()
+		g.set_surface_override_material(0, _own)
+	var all := wounds.duplicate()
+	all.resize(12)
+	_own.set_shader_parameter("wounds", PackedVector4Array(all))
+	_own.set_shader_parameter("wound_count", wounds.size())
+
+
+## What the player sees of their own body in first person: the arms alone, always in front of the world.
+func only_arms() -> void:
+	moves.active = false
+	for g: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
+		if g != body_mesh():
+			g.queue_free()
+	var g := body_mesh()
+	if not _arms.has(kind):
+		_arms[kind] = _cut_arms(g)
+	var mat: ShaderMaterial = g.get_surface_override_material(0).duplicate()
+	mat.set_shader_parameter("in_hand", true)
+	g.mesh = _arms[kind]
+	g.set_surface_override_material(0, mat)
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.extra_cull_margin = 4.0            # it moves with the camera
+
+
+func _cut_arms(g: MeshInstance3D) -> ArrayMesh:
+	var a := g.mesh.surface_get_arrays(0)
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var count: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var per := bones.size() / count
+	var arm := []
+	for i in g.skin.get_bind_count():
+		var n: String = g.skin.get_bind_name(i)
+		if n == "":
+			n = skeleton.get_bone_name(g.skin.get_bind_bone(i))
+		arm.append(BodyHits.part_of(n) in ["arm", "hand"])
+	var keep := PackedByteArray()
+	keep.resize(count)
+	for v in count:
+		var w := 0.0
+		for k in per:
+			if arm[bones[v * per + k]]:
+				w += weights[v * per + k]
+		keep[v] = 1 if w > 0.5 else 0
+	var out := PackedInt32Array()
+	for t in range(0, index.size(), 3):
+		if keep[index[t]] and keep[index[t + 1]] and keep[index[t + 2]]:
+			out.append_array([index[t], index[t + 1], index[t + 2]])
+	a[Mesh.ARRAY_INDEX] = out
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
+	return m
 
 
 func play(move: String, blend := 0.2, speed := 1.0) -> void:

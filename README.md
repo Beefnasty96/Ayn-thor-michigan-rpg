@@ -23,6 +23,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
+  weapons/        the 1911 pistol, made by tools/weapons/m1911.py
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
@@ -61,7 +62,11 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Bring the ATV to you | D-pad up | G |
 | First / third person | R3 | V |
 | Play as the man / the woman | D-pad left | C |
-| Show a zombie (press again for the next kind) | D-pad down | H |
+| Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
+| Fire | RT | Left click |
+| Aim down the sights | LT | Right click |
+| Reload | B | R |
+| Put the pistol away / take it out | D-pad right | 1 |
 
 Riding the ATV:
 
@@ -93,19 +98,38 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
 
 ![The cast](docs/screenshots/characters/1_cast.jpg)
 
-A man, a woman and three zombies, about 10,500 triangles each up close with coarser versions made on
+A man and a woman of about 10,500 triangles and three zombies of about 7,500, each with coarser versions made on
 import for farther away. All five share one 53-bone skeleton (Unreal-style bone names, fingers
 included), so an animation made for one fits the others.
 
-* **Moves so far.** People: idle, walk, run, fall, punch. Zombies: idle, walk, run, attack, hit, die.
+* **Moves so far.** People: idle, walk, run, fall, punch, and holding, aiming and reloading a pistol. Zombies: idle, walk, run, attack, hit, die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
   and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
-  The zombie you can call up (`zombie_show.gd`) only shows its moves: it doesn't hunt or hurt yet.
+  The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet.
 * **Changing them:** looks (build, face, skin, hair, clothes, wounds) are numbers in
   `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
   `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
 
 Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views --shot=out.png` for pictures.
+
+## The pistol
+
+![Aiming](docs/screenshots/pistol/2_sights.jpg)
+
+A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
+
+* **Flight** (`ballistics.gd`): a 230 grain full metal jacket leaves the 5 inch barrel at 830 ft/s and slows down by the
+  G1 drag curve with a ballistic coefficient of 0.205, under real gravity. It takes 0.38 s to reach 100 yards and has
+  dropped 26 inches by then. The sights are set for 25 yards. Speeds are within 1 ft/s of the
+  [table SIG Sauer publishes](https://www.sigsauer.com/media/sigsauer/resources/Ballistics_Data_2024.pdf) for this load.
+* **Bodies** (`body_hits.gd`): hits are found on the very triangles that are drawn, in the pose they are in. How much
+  the bullet slows depends on how much flesh it went through, tuned to
+  [31 inches of ballistic gelatin](https://shootingillustrated.com/content/45-acp-american-eagle-230-grain-fmj).
+  Full metal jacket goes clean through a chest, and on into whoever stands behind.
+* **Damage** (`HARM` in `zombie_show.gd`) follows from the energy left behind and where. The head kills in one, the
+  spine in about two, the chest in four or so, arms and legs take many.
+* Not done: bullets stop at the first wall whatever it is made of, never ricochet, and there is no wind.
+* **Check:** `--headless -- --gun=1`; `-- --gun=views --shot=out.png` for pictures.
 
 ## How the world works
 

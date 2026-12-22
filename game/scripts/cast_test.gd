@@ -104,6 +104,7 @@ func _check() -> void:
 ## Pictures: the cast in a row, then the player in third person.
 func _views(path: String) -> void:
 	main.hud.visible = false
+	main.gun.out = false
 	player.set_look(deg_to_rad(-35.0 + 12.0), -0.06)   # with the sun behind us
 	if main.atv != null:
 		main.atv.visible = false

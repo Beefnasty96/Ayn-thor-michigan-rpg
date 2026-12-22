@@ -25,8 +25,9 @@ from body import Source  # noqa: E402
 from looks import CHARACTERS  # noqa: E402
 
 BODY = 13380            # vertices of the body itself; the rest are helpers
-TRIANGLES = 10000        # per body, before eyes and hair
+TRIANGLES = 10000        # per body, before eyes and hair, unless looks.py says otherwise
 FPS = 30
+TO_B = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)     # the source's axes to Blender's
 ARM_BONES = ("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
 
 
@@ -305,6 +306,15 @@ def armature(fig):
     for b, d in fig.bones.items():
         if d["parent"]:
             data.edit_bones[b].parent = data.edit_bones[d["parent"]]
+    # Where a gun is held, and the magazine in it. Their axes are the game's: right, up, back.
+    axes, at = moves.Body(fig.bones).weapon_rest()
+    for b, up in (("weapon_r", "hand_r"), ("magazine", "weapon_r")):
+        e = data.edit_bones.new(b)
+        e.head, e.tail = (0, 0, 0), (0, 0.05, 0)
+        m = Matrix((TO_B @ axes @ np.diag([-1.0, 1.0, -1.0])).tolist()).to_4x4()
+        m.translation = to_blender(at)
+        e.matrix = m
+        e.parent = data.edit_bones[up]
     bpy.ops.object.mode_set(mode="OBJECT")
     return rig
 
@@ -313,9 +323,6 @@ def bind(ob, rig):
     ob.parent = rig
     m = ob.modifiers.new("Armature", "ARMATURE")
     m.object = rig
-
-
-TO_B = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
 
 
 def animate(fig, rig):
@@ -333,7 +340,8 @@ def animate(fig, rig):
         last = {}
         low = []
         for k in range(frames + 1):
-            D, hips = body.solve(f((k % frames if loops else k) / frames))
+            pose = f((k % frames if loops else k) / frames)
+            D, hips = body.solve(pose)
             low.append(lowest(fig, body, D, hips))
             if name == "die":           # the body rests on whatever part of it is lowest
                 hips = hips - [0, low[-1], 0]
@@ -350,6 +358,11 @@ def animate(fig, rig):
                 if b == "pelvis":
                     pb.location = rest[b].inverted() @ Vector((TO_B @ hips).tolist())
                     pb.keyframe_insert("location", frame=k)
+            if pose.gun:
+                l, u, fwd = body.magazine(pose.gun)
+                mag = rig.pose.bones["magazine"]
+                mag.location = (-l, u, -fwd)
+                mag.keyframe_insert("location", frame=k)
         report[name] = (round(min(low), 3), round(max(low), 3))
         track = rig.animation_data.nla_tracks.new()
         track.name = name
@@ -360,6 +373,9 @@ def animate(fig, rig):
     for pb in rig.pose.bones:
         pb.rotation_quaternion = (1, 0, 0, 0)
         pb.location = (0, 0, 0)
+    rig.pose.bones["magazine"].location = (0, 0, 0)
+    if getattr(body, "short", 0) > 0:
+        print(fig.name, "arms too short for the gun by %.3f m" % body.short)
     print(fig.name, "lowest point of each move (m):", report)
 
 
@@ -393,14 +409,18 @@ def build(src, name, spec, out, blend, tmp):
     allt = np.concatenate([fig.tris, extra])
     fields = {"p": fig.v, "n": n, "ao": ao, "curve": curve, "arm": fig.arm, "arm_t": fig.arm_t, "head": fig.headw, "eye_uv": eye_uv, "part": part}
     canvas = paint.Canvas(uv[allt[..., 1]], allt[..., 0], fields)
-    skin = material("skin", paint.paint(canvas, spec, fig.marks, src.root / "textures"), False, tmp)
+    picture = paint.paint(canvas, spec, fig.marks, src.root / "textures")
+    if "texture" in spec:
+        picture = np.asarray(Image.fromarray(picture).resize((spec["texture"],) * 2, Image.LANCZOS))
+    skin = material("skin", picture, False, tmp)
 
     # Fewer triangles, keeping more of them in the face and hands.
     groups = {b: w for b, w in fig.w.items() if w.max() > 0.01}
     body = new_mesh(name + "_body", fig.v, fig.tris, uv, groups)
     face = fig.w["head"] * np.clip((fig.v[:, 2] - fig.marks["ear"][2]) / 0.05, 0, 1)
     hands = np.clip(fig.arm_t - 1.95, 0, 0.1) * 10 * (fig.arm > 0.5)
-    busy = np.clip(1.0 - 0.42 * fig.w["head"] - 0.40 * face - 0.45 * hands, 0.02, 1)
+    fine = spec.get("face_detail", 1.0)
+    busy = np.clip(1.0 - 0.42 * fine * fig.w["head"] - 0.40 * fine * face - 0.45 * hands, 0.02, 1)
     # Leave the texture's seams alone, or triangles would reach across them.
     pairs = np.unique(fig.tris.reshape(-1, 2), axis=0)
     on_seam = np.bincount(pairs[:, 0], minlength=len(busy)) > 1
@@ -410,7 +430,7 @@ def build(src, name, spec, out, blend, tmp):
     for i, k in enumerate(used):
         g.add([i], float(busy[k]), "REPLACE")
     dec = body.modifiers.new("Decimate", "DECIMATE")
-    dec.ratio = TRIANGLES / len(fig.tris)
+    dec.ratio = spec.get("triangles", TRIANGLES) / len(fig.tris)
     dec.vertex_group = "_thin"
     dec.vertex_group_factor = 1.0
     dec.use_collapse_triangulate = True
