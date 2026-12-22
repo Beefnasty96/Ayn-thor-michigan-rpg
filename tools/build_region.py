@@ -2,7 +2,7 @@
 """Build Michigan as downloadable 32 x 32 km map packs.
 
     python3 -I tools/build_region.py plan  --out plan.json
-    python3 -I tools/build_region.py build --plan plan.json --regions 23,6 16,14 --out packs/
+    python3 -I tools/build_region.py build --plan plan.json --rivers rivers/ --regions 23,6 16,14 --out packs/
     python3 -I tools/build_region.py index --plan plan.json --meta packs/ --out packs/index.json
     python3 -I tools/build_region.py batches --plan plan.json --n 20   (CI matrix)
 
@@ -20,7 +20,6 @@ Tiles that are only open water are not stored; the game draws them as water at
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import os
 import sys
@@ -28,9 +27,6 @@ import time
 import zipfile
 from pathlib import Path
 
-import numpy as np
-import pyarrow.compute as pc
-import pyarrow.dataset as ds
 import shapely
 from shapely.geometry import box
 
@@ -39,21 +35,11 @@ import build_tiles as bt  # noqa: E402
 import sources  # noqa: E402
 
 REGION = 32
-FORMAT = 2  # 2: bridges split out, with decks, railings, piers and landmark towers
-
-
-def michigan_boundary():
-    """Michigan as one polygon in EPSG:3078 (includes its Great Lakes waters)."""
-    dset = ds.dataset(f"{sources.OVERTURE_BUCKET}/release/{sources.OVERTURE_RELEASE}/theme=divisions/"
-                      "type=division_area/", filesystem=sources._s3(), format="parquet")
-    f = (pc.field("region") == "US-MI") & (pc.field("subtype") == "region")
-    tb = dset.to_table(filter=f, columns=["geometry"])
-    geoms = [bt.to_meters(g) for g in shapely.from_wkb(tb.column("geometry").to_pylist())]
-    return shapely.unary_union(geoms)
+FORMAT = 3  # 3: rivers with a height and a current everywhere, ground types every 4 m. 2: bridges
 
 
 def cmd_plan(args):
-    mi = michigan_boundary()
+    mi = sources.michigan_boundary(bt.to_meters)
     area = mi.buffer(1500).simplify(50)
     shapely.prepare(area)
     x0, y0, x1, y1 = [int(v // 1000) for v in area.bounds]
@@ -70,7 +56,7 @@ def cmd_plan(args):
     print(f"{len(regions)} regions, {plan['tile_count']} tiles -> {args.out}")
 
 
-def build_one(plan, key, out_dir: Path, cache: Path):
+def build_one(plan, key, out_dir: Path, cache: Path, rivers=None):
     t0 = time.time()
     log = lambda m: print(f"[{key} {time.time() - t0:6.1f}s] {m}", flush=True)  # noqa: E731
     ri, rj = map(int, key.split(","))
@@ -78,7 +64,7 @@ def build_one(plan, key, out_dir: Path, cache: Path):
     i0, j0 = min(i for i, _ in keep), min(j for _, j in keep)
     i1, j1 = max(i for i, _ in keep), max(j for _, j in keep)
     reg = bt.Region(i0, j0, i1, j1)
-    res = bt.build_area(reg, cache, log, keep=keep)
+    res = bt.build_area(reg, cache, log, keep=keep, rivers=rivers)
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir / f"r{ri}_{rj}.zip.part"
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -110,7 +96,7 @@ def cmd_build(args):
         if (Path(args.out) / f"r{key.replace(',', '_')}.zip").exists() and not args.force:
             print(f"skip {key} (exists)")
             continue
-        build_one(plan, key, Path(args.out), Path(args.cache))
+        build_one(plan, key, Path(args.out), Path(args.cache), args.rivers)
 
 
 def cmd_index(args):
@@ -170,6 +156,7 @@ def main():
     b.add_argument("--regions", nargs="*", help="keys like 23,6 (default: all)")
     b.add_argument("--out", required=True)
     b.add_argument("--cache", default=str(Path.home() / "mm-cache"))
+    b.add_argument("--rivers", required=True, help="folder with the state's rivers.parquet and water.parquet (tools/rivers.py)")
     b.add_argument("--force", action="store_true")
     x = sub.add_parser("index")
     x.add_argument("--plan", required=True)

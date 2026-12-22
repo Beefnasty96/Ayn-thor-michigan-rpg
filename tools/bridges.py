@@ -91,25 +91,21 @@ def merge(iv, gap):
     return out
 
 
-def water_shapes(water_table, to_meters, box, skip):
-    """(polygons, [(line, width class)]) of the mapped water, in meters."""
+def water_areas(water_table, to_meters, box, skip):
+    """Polygons of the mapped water, in meters."""
     wd = water_table.to_pydict()
-    polys, streams = [], []
+    polys = []
     for g, cls in zip(shapely.from_wkb(wd["geometry"]), wd["class"]):
-        if cls in skip:
-            continue
-        if g.geom_type in ("Polygon", "MultiPolygon"):
+        if cls not in skip and g.geom_type in ("Polygon", "MultiPolygon"):
             g = shapely.make_valid(to_meters(g)).intersection(box)
             polys += [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 20]
-        elif cls in STREAMS and g.geom_type in ("LineString", "MultiLineString"):
-            g = to_meters(g)
-            streams += [(p, cls) for p in getattr(g, "geoms", [g])]
-    return polys, streams
+    return polys
 
 
-def split_segments(segs, polys, streams, stream_width):
+def split_segments(segs, polys, streams):
     """segs: dicts with g (LineString, meters), bridge / tunnel fraction ranges, c, w ...
-    Returns (parts, stream crossings). Each part is a segment dict plus "br"."""
+    streams: [(line, width)] of the rivers and streams a road needs a bridge over.
+    Returns the parts, each a segment dict plus "br"."""
     geoms = np.array([s["g"] for s in segs], dtype=object)
     spans = [[] for _ in segs]        # [start, end, flagged, over water]
     for k, s in enumerate(segs):
@@ -134,14 +130,13 @@ def split_segments(segs, polys, streams, stream_width):
                     s["drop"].append([a, b])
                 else:
                     spans[k].append([a - 6.0, b + 6.0])
-    crossings = []
     if streams:
         sg = np.array([p for p, _ in streams], dtype=object)
         tree = shapely.STRtree(sg)
         li, si = tree.query(geoms, predicate="crosses")
         pts = shapely.intersection(geoms[li], sg[si])
         for k, n, p in zip(li, si, pts):
-            s, (stream, cls) = segs[k], streams[n]
+            s, (stream, width) = segs[k], streams[n]
             for q in getattr(p, "geoms", [p]):
                 if q.geom_type != "Point":
                     continue
@@ -152,10 +147,9 @@ def split_segments(segs, polys, streams, stream_width):
                 t0, t1 = (np.array(stream.interpolate(v).coords[0]) for v in (max(e - 3, 0), e + 3))
                 u, v = r1 - r0, t1 - t0
                 cross = abs(u[0] * v[1] - u[1] * v[0]) / max(np.hypot(*u) * np.hypot(*v), 1e-6)
-                half = (stream_width.get(cls, 3.5) / 2 + 6.0) / max(cross, 0.5)
+                half = (width / 2 + 6.0) / max(cross, 0.5)
                 spans[k].append([d - half, d + half])
                 s["wet"].append([d - 2.0, d + 2.0])
-                crossings.append((stream, e, stream_width.get(cls, 3.5), s["w"]))
     parts = []
     for k, s in enumerate(segs):
         L = s["g"].length
@@ -176,7 +170,7 @@ def split_segments(segs, polys, streams, stream_width):
             parts.append(dict(g=g, c=s["c"], w=s["w"], n=s["n"], sc=s["sc"], br=br,
                               wet=br and any(x < b and y > a for x, y in s["wet"]),
                               flagged=br and any(x < b and y > a for x, y in s["bridge_m"])))
-    return parts, crossings
+    return parts
 
 
 def node_key(p):
@@ -187,8 +181,6 @@ def solve_decks(reg, H, lines, polys, dem):
     """Set z on every bridge line and ramp the roads that meet them."""
     touch = defaultdict(list)                    # node -> [(line, end 0 / -1)]
     for k, ln in enumerate(lines):
-        if ln["c"].startswith("water_"):
-            continue
         for end in (0, -1):
             touch[node_key(ln["xy"][end])].append((k, end))
     ptree = shapely.STRtree(polys) if polys else None
@@ -388,8 +380,8 @@ def _ramp_roads(lines, touch, ground_z):
                 queue.append((other, done[other]))
 
 
-def clear_under(reg, H, raw, lines, crossings, S):
-    """Lower the terrain where it would poke through a deck, and dig the stream beds."""
+def clear_under(reg, H, lines, S):
+    """Lower the terrain where it would poke through a deck."""
     rr, cc = np.mgrid[0:reg.ny + 1, 0:reg.nx + 1]
     posts = np.column_stack([reg.X0 + cc.ravel() * S, reg.Y1 - rr.ravel() * S])
     flat = H.ravel().copy()
@@ -403,17 +395,6 @@ def clear_under(reg, H, raw, lines, crossings, S):
         ok = np.isfinite(dist)
         ok[ok] = dist[ok] < hw[idx[ok]] + S * 0.8
         flat[ok] = np.minimum(flat[ok], zs[idx[ok]] - 0.25)
-    if crossings:
-        tree = cKDTree(posts)
-        for stream, e, w, road_w in crossings:
-            near = [stream.interpolate(v).coords[0] for v in np.linspace(max(e - 30, 0), min(e + 30, stream.length), 9)]
-            near = np.asarray(near)[:, :2]
-            level = float(reg.sample(raw, near[:, 0], near[:, 1]).min())
-            half = road_w / 2 + 16.0
-            run = [stream.interpolate(v).coords[0][:2]
-                   for v in np.arange(max(e - half, 0), min(e + half, stream.length) + 0.1, 3.0)]
-            hit = sorted({q for h in tree.query_ball_point(run, max(w / 2 + 2.5, S * 0.72)) for q in h})
-            flat[hit] = np.minimum(flat[hit], level - 0.15)
     return flat.reshape(H.shape)
 
 
@@ -427,7 +408,7 @@ def dress(reg, H, lines):
     pw = np.concatenate([np.full(len(ln["z"]), ln["w"] / 2) for ln in decks])
     pid = np.concatenate([np.full(len(ln["z"]), k) for k, ln in enumerate(decks)])
     tree = cKDTree(pts)
-    roads = [ln for ln in lines if not ln["br"] and not ln["c"].startswith("water_") and ln["w"] >= 3.0]
+    roads = [ln for ln in lines if not ln["br"] and ln["w"] >= 3.0]
     rtree = cKDTree(np.vstack([ln["xy"] for ln in roads])) if roads else None
     rw = np.concatenate([np.full(len(ln["z"]), ln["w"] / 2) for ln in roads]) if roads else None
     ends = defaultdict(list)

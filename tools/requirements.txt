@@ -7,3 +7,5 @@ rasterio>=1.4
 affine>=2.4
 pyarrow>=17
 pillow>=10
+numba>=0.60
+pyogrio>=0.9
