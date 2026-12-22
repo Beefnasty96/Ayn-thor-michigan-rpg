@@ -164,9 +164,10 @@ func _update_water(w: Vector2, ground: float, delta: float) -> void:
 		return
 	var wet := minf(water_depth, 1.0)
 	apply_central_force((_current - linear_velocity) * mass * wet * 1.8)      # carried by the current
-	apply_torque(-angular_velocity * mass * wet * 0.5)
+	apply_torque(-angular_velocity * mass * wet * 0.8)
 	# Fat tyres float: deep water carries the machine, low and slow, back to shore.
 	var up := global_transform.basis.y
+	apply_torque(up.cross(Vector3.UP) * mass * wet * 3.0)      # the floating tyres hold it level
 	for wh in wheels:
 		var c := global_transform * wh.center
 		var under := clampf((_water_level - c.y) / 0.7, 0.0, 1.0)
@@ -310,7 +311,8 @@ func _assist(delta: float) -> void:
 		else:
 			apply_torque(b.x * -lean * 160.0)
 	# On its side or roof and going nowhere: get it back on its wheels.
-	if tilt > deg_to_rad(60) and linear_velocity.length() < 1.5:
+	var drift := _current if water_depth > 0.15 else Vector3.ZERO
+	if tilt > deg_to_rad(60) and (linear_velocity - drift).length() < 1.5:
 		_stuck += delta
 		if _stuck > 1.2:
 			righten()
