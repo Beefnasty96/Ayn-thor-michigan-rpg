@@ -122,17 +122,39 @@ func _strike(wall: Dictionary, b: Dictionary) -> void:
 		_hole(wall.position, n)
 
 
-func _hole(at: Vector3, n: Vector3) -> void:
+## An axe hits something that isn't a body: `wall` is from ray(), `side` the way the edge moves across it.
+func chop_mark(wall: Dictionary, side: Vector3, push: Vector3) -> void:
+	var n: Vector3 = wall.normal
+	if n.dot(push) > 0.0:
+		n = -n
+	var ground := n.y > 0.7
+	puff(wall.position, n, Color(0.42, 0.36, 0.28) if ground else Color(0.62, 0.60, 0.57), 12, 2.0)
+	noise("knock", wall.position, -2.0)
+	if wall.collider is RigidBody3D:
+		var body: RigidBody3D = wall.collider
+		body.apply_impulse(push, wall.position - body.global_position)
+	elif not ground:
+		_hole(wall.position, n, side)
+
+
+## `edge`: the cut of an axe instead of a bullet hole, lying across the way the edge moved.
+func _hole(at: Vector3, n: Vector3, edge := Vector3.ZERO) -> void:
 	var g := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.07, 0.07)
+	quad.size = Vector2(0.07, 0.07) if edge == Vector3.ZERO else Vector2(0.05, 0.20)
 	quad.material = _dot("hole")
 	g.mesh = quad
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.visibility_range_end = 60.0
 	add_child(g)
 	var up := Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT
-	g.global_transform = Transform3D(Basis.looking_at(-n, up).rotated(n, randf() * TAU), at + n * 0.004)
+	if edge != Vector3.ZERO:
+		var long := n.cross(edge)
+		if long.length() > 0.1:
+			up = long
+		g.global_transform = Transform3D(Basis.looking_at(-n, up), at + n * 0.004)
+	else:
+		g.global_transform = Transform3D(Basis.looking_at(-n, up).rotated(n, randf() * TAU), at + n * 0.004)
 	_holes.append(g)
 	if _holes.size() > HOLES:
 		_holes.pop_front().queue_free()

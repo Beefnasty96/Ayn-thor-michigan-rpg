@@ -412,11 +412,104 @@ def pistol_reload(t):
     return p
 
 
+# ---------------------------------------------------------------- an axe in both hands
+
+class Axe:
+    """Where a long-handled tool is. Its axes are left, up (along the handle to the head) and forward (to the edge),
+    and its origin is where the right hand holds it, as in tools/weapons/fire_axe.py. The hands find their own way
+    around the handle."""
+
+    LEFT_AT = -0.34                      # where the left hand holds it, meters along the handle
+
+    def __init__(self, hand, handle, edge, slide=0.0):
+        self.hand = np.asarray(hand, float)   # the right hand: (left, up, forward) from between the shoulders, for a 1 m leg
+        h = unit(*handle)
+        e = np.asarray(edge, float)
+        e = unit(*(e - h * (e @ h)))
+        self.turn = np.stack([np.cross(h, e), h, e], 1)
+        self.slide = slide               # how far the right hand has slid down the handle, meters
+
+
+FIST = {"knuckle": np.array([-0.030, 0.0, 0.020]), "index": CLOSED, "middle": CLOSED, "ring": CLOSED, "pinky": CLOSED,
+        "thumb": [unit(0.60, 0.42, 0.68), unit(0.72, 0.10, 0.70), unit(0.92, -0.20, 0.10)]}
+
+
+def swung(hand, plane, angle, slide=0.0):
+    """The axe partway through a swing. plane: (up, across), what the handle turns from and toward. angle: how far, in
+    degrees. The edge leads."""
+    a, b = unit(*plane[0]), np.asarray(plane[1], float)
+    b = unit(*(b - a * (a @ b)))
+    t = np.radians(angle)
+    return Axe(hand, a * np.cos(t) + b * np.sin(t), b * np.cos(t) - a * np.sin(t), slide)
+
+
+def through(t, *stops):
+    """Runs through (time, axe) stops, turning the short way."""
+    for (t0, a), (t1, b) in zip(stops, stops[1:]):
+        if t <= t1:
+            k = ease(t0, t1, t)
+            out = Axe(a.hand * (1 - k) + b.hand * k, (0, 1, 0), (0, 0, 1), a.slide * (1 - k) + b.slide * k)
+            out.turn = between(a.turn, b.turn, k)
+            return out
+    return stops[-1][1]
+
+
+CARRY = Axe((-0.13, -0.22, 0.38), (-0.42, 0.88, 0.22), (0.25, -0.1, 1.0))
+
+
+def axe_stance(t, yaw=0.0, bow=0.0):
+    p = standing(t)
+    p.turn = {"pelvis": turn(4, 0.25 * yaw), "spine_01": turn(3 + 0.3 * bow, 0.2 * yaw), "spine_02": turn(0.3 * bow, 0.2 * yaw),
+              "spine_03": turn(3 + 0.4 * bow, 0.35 * yaw), "neck_01": turn(2, -0.4 * yaw), "head": turn(-5 - 0.6 * bow, -0.5 * yaw)}
+    p.shrug = {"l": 0.0, "r": 0.0}
+    return p
+
+
+def axe_ready(t):
+    p = axe_stance(t)
+    p.gun = Axe(CARRY.hand + np.array([0, 0.004 * np.sin(TAU * t), 0]), (-0.42, 0.88, 0.22), (0.25, -0.1, 1.0))
+    return p
+
+
+# Straight ahead, and across: right to left and a little down, or back the other way.
+ACROSS = ((0, 0.30, 1.0), (0.95, -0.30, 0))
+BACK = ((0, 0.30, 1.0), (-0.95, -0.20, 0))
+OVER_HEAD = ((0, 1.0, 0), (0, 0, 1.0))
+AFTER = swung((0.24, -0.34, 0.34), ACROSS, 85, 0.10)
+
+
+def axe_swing(t):
+    """From the right shoulder across to the left. It lands at 0.46."""
+    p = axe_stance(0, keys(t, (0, 0), (0.30, -34), (0.46, 4), (0.62, 34), (0.74, 30), (1, 0)), keys(t, (0, 0), (0.3, 0), (0.5, 8), (1, 0)))
+    p.gun = through(t, (0, CARRY), (0.30, swung((-0.30, -0.02, 0.18), ACROSS, -118)), (0.385, swung((-0.20, -0.06, 0.40), ACROSS, -62, 0.05)),
+                    (0.46, swung((0.0, -0.08, 0.50), ACROSS, 0, 0.12)), (0.60, AFTER), (0.72, AFTER), (1, CARRY))
+    return p
+
+
+def axe_back(t):
+    """And back again from there. It lands at 0.42."""
+    p = axe_stance(0, keys(t, (0, 32), (0.22, 38), (0.42, 0), (0.58, -30), (0.72, -26), (1, 0)), 5)
+    p.gun = through(t, (0, AFTER), (0.24, swung((0.22, -0.12, 0.30), BACK, -100, 0.06)), (0.34, swung((0.12, -0.10, 0.44), BACK, -52, 0.10)),
+                    (0.42, swung((0.0, -0.08, 0.50), BACK, 0, 0.12)), (0.56, swung((-0.26, -0.26, 0.34), BACK, 78, 0.06)),
+                    (0.70, swung((-0.27, -0.27, 0.33), BACK, 82, 0.06)), (1, CARRY))
+    return p
+
+
+def axe_chop(t):
+    """Overhead, with everything behind it. It lands at 0.52."""
+    p = axe_stance(0, keys(t, (0, 0), (0.36, -8), (0.52, 0), (1, 0)), keys(t, (0, 0), (0.36, -16), (0.52, 14), (0.62, 26), (0.74, 24), (1, 0)))
+    p.gun = through(t, (0, CARRY), (0.34, swung((-0.07, 0.34, 0.16), OVER_HEAD, -52, 0.02)), (0.44, swung((-0.04, 0.24, 0.40), OVER_HEAD, 22, 0.10)),
+                    (0.52, swung((0.0, -0.10, 0.50), OVER_HEAD, 84, 0.16)), (0.64, swung((0.02, -0.42, 0.42), OVER_HEAD, 122, 0.16)),
+                    (0.76, swung((0.02, -0.42, 0.42), OVER_HEAD, 120, 0.14)), (1, CARRY))
+    return p
+
+
 # name: (function, seconds, loops)
 MOVES = {
     "person": {"idle": (idle, 4.0, True), "walk": (walk, 1.0, True), "run": (run, 0.68, True),
                "fall": (fall, 1.2, True), "punch": (punch, 0.75, False),
-               "pistol_ready": (pistol_ready, 3.0, True), "pistol_aim": (pistol_aim, 3.0, True), "pistol_reload": (pistol_reload, 2.2, False)},
+               "pistol_ready": (pistol_ready, 3.0, True), "pistol_aim": (pistol_aim, 3.0, True), "pistol_reload": (pistol_reload, 2.2, False),
+               "axe_ready": (axe_ready, 3.0, True), "axe_swing": (axe_swing, 0.9, False), "axe_back": (axe_back, 0.85, False), "axe_chop": (axe_chop, 1.2, False)},
     "zombie": {"idle": (dead_idle, 4.4, True), "walk": (shamble, 1.7, True), "run": (chase, 0.72, True),
                "attack": (claw, 1.25, False), "hit": (flinch, 0.5, False), "die": (die, 1.9, False),
                "limp_l": (lambda t: limp(t, "l"), 1.9, True), "limp_r": (lambda t: limp(t, "r"), 1.9, True),
@@ -558,6 +651,9 @@ class Body:
                 root = pos[up] + D[up] @ (self.head[c] - self.head[up])
                 sign = 1 if self.head[c][0] > 0 else -1
                 pos[f"upperarm_{k}"] = root + D[up] @ rot(FWD, self.shrug * sign) @ (self.head[f"upperarm_{k}"] - self.head[c])
+        if isinstance(gun, Axe):
+            self._hold_axe(gun, s, D, pos)
+            return
         at, G = self.gun_place(gun, pos), gun.turn
         self.gun_at = at
         if s == "r":
@@ -584,6 +680,40 @@ class Body:
             self.left_wrist = wrist
         self._to_wrist(s, wrist, H, np.array([0.55 if s == "l" else -0.55, -1.0, -0.1]), D, pos)
         D.update(tips)
+
+    def _hold_axe(self, axe, s, D, pos):
+        sign = 1 if s == "l" else -1
+        h, edge = axe.turn[:, 1], axe.turn[:, 2]
+        hand = (pos["upperarm_l"] + pos["upperarm_r"]) / 2 + axe.hand * self.leg
+        self.gun_at = hand + h * axe.slide
+        at = hand if s == "r" else self.gun_at + h * axe.LEFT_AT
+        grip = FIST if s == "r" else {k: v * [-1, 1, 1] if k == "knuckle" else [d * [-1, 1, 1] for d in v] for k, v in FIST.items()}
+        # Out to the sides when the hands are high, or else down.
+        high = ease(-0.1, 0.35, (at - pos[f"upperarm_{s}"])[1])
+        elbow = np.array([0.55 * sign, -1.0, -0.1]) * (1 - high) + np.array([1.0 * sign, -0.25, 0.35]) * high
+        # The knuckles go around the handle to where the arm comes from, and the handle lies aslant in the palm.
+        arm = unit(*(at - pos[f"upperarm_{s}"]))
+        for _ in range(3):
+            flat = arm - h * (arm @ h)
+            point = unit(*(flat + 0.35 * (edge if edge @ flat > 0 else -edge * 0)))
+            slant = np.clip(np.degrees(np.arctan2(arm @ h, max(np.linalg.norm(flat), 1e-3))) * 0.8, -42, 42)
+            palm = np.cross(h, point) * -sign
+            G = np.stack([palm * -sign, h, point], 1)
+            G = rot(G[:, 0], -slant) @ G
+            k = self.head[f"middle_01_{s}"] - self.head[f"hand_{s}"]
+            across = np.cross(self.curls[f"middle_01_{s}"], k)
+            H = np.stack([G[:, 2], G[:, 0] * -sign, np.cross(G[:, 2], G[:, 0] * -sign)], 1) @ frame(k, across).T
+            wrist = at + G @ grip["knuckle"] - H @ k
+            self._to_wrist(s, wrist, H, elbow, D, pos)
+            bend = pos[f"upperarm_{s}"] + D[f"upperarm_{s}"] @ (self.head[f"lowerarm_{s}"] - self.head[f"upperarm_{s}"])
+            arm = unit(*(wrist - bend))
+        self.reached = max(getattr(self, "reached", 0), np.linalg.norm(wrist - bend - D[f"lowerarm_{s}"] @ (self.head[f"hand_{s}"] - self.head[f"lowerarm_{s}"])))
+        self.wrist_bend = max(getattr(self, "wrist_bend", 0), np.degrees(np.arccos(np.clip(arm @ unit(*(H @ k)), -1, 1))))
+        D.update(self.fingers(grip, s, H, G))
+        if s == "r":
+            axes, rest = self.weapon_rest()
+            self.gun_turn = H @ axes
+            self.weapon_at = wrist + H @ (rest - self.head["hand_r"])
 
     def _to_wrist(self, s, wrist, H, elbow, D, pos):
         """Bends one arm so the hand is at `wrist`, turned as H says, with the elbow on the side `elbow` points to."""
@@ -686,9 +816,12 @@ class Body:
         return H.T, self.head["hand_r"] + H.T @ -wrist
 
     def magazine(self, gun):
-        """How far the magazine is from its place in the gun, in the gun's axes."""
+        """How far the magazine is from its place in the gun, in the gun's axes, and how it is turned. The axe takes the
+        magazine's place in the skeleton: that way it can slide and turn in the right hand."""
+        if isinstance(gun, Axe):
+            return self.gun_turn.T @ (self.gun_at - self.weapon_at), self.gun_turn.T @ gun.turn
         if gun.mag is not None:
-            return gun.mag
+            return gun.mag, np.eye(3)
         _, wrist = self.grip_frame(MAG, "l", np.zeros(3), np.eye(3))
         # The hand as it is now, against the hand holding a magazine that is all the way in.
-        return gun.turn.T @ (self.left_wrist - self.gun_at) - wrist
+        return gun.turn.T @ (self.left_wrist - self.gun_at) - wrist, np.eye(3)

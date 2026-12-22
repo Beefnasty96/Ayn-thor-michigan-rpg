@@ -9,7 +9,7 @@ extends CharacterBody3D
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle
 ##   R3 / V             first or third person       D-pad left / C      man or woman
-##   RT, LT, B, D-pad right                         the pistol, see player_gun.gd
+##   D-pad right / 1    pistol, axe or empty hands    RT, LT, B           use it: player_gun.gd, player_axe.gd
 ## Riding:
 ##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
 ##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
@@ -41,6 +41,7 @@ var _water_timer := 0.0
 var _water_level := -INF
 var _current := Vector3.ZERO
 var gun: PlayerGun
+var axe: PlayerAxe
 var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
 var _solid_in := 0                   ## physics steps until we collide again after getting off
@@ -132,7 +133,7 @@ func _setup_input() -> void:
 	_bind("fire", [_mouse(MOUSE_BUTTON_LEFT), _axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
 	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("reload", [_key(KEY_R), _btn(JOY_BUTTON_B)])
-	_bind("holster", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
+	_bind("next_weapon", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
 
 
@@ -157,10 +158,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_third_person(not third_person)
 	elif event.is_action_pressed("reload") and gun != null:
 		gun.reload()
-	elif event.is_action_pressed("holster") and gun != null and gun.usable():
-		gun.toggle()
+	elif event.is_action_pressed("next_weapon") and gun != null and gun.usable():
+		next_weapon()
 	elif event.is_action_pressed("switch_body"):
 		set_body(Character.PEOPLE[1 - Character.PEOPLE.find(body.kind)])
+
+
+## Pistol, axe, empty hands.
+func next_weapon() -> void:
+	var was_gun := gun.out
+	var was_axe := axe.out
+	gun.put(not was_gun and not was_axe)
+	axe.put(was_gun)
+
+
+func swimming() -> bool:
+	return _water_level - global_position.y > 0.8
 
 
 func set_body(kind: String) -> void:
@@ -171,6 +184,8 @@ func set_body(kind: String) -> void:
 	add_child(body)
 	if gun != null:
 		gun.dress()
+	if axe != null:
+		axe.dress()
 
 
 func set_flying(on: bool) -> void:

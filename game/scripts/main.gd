@@ -36,6 +36,7 @@ var zombie: ZombieShow               ## the one put down last
 var zombies: Array[ZombieShow] = []
 var bullets: Bullets
 var gun: PlayerGun
+var axe: PlayerAxe
 var ammo: Label
 var shot_note: Label
 var crosshair: Control
@@ -82,6 +83,11 @@ func _ready() -> void:
 	gun.name = "Gun"
 	player.add_child(gun)
 	gun.setup(player, bullets)
+	axe = PlayerAxe.new()
+	axe.name = "Axe"
+	player.add_child(axe)
+	axe.setup(player, bullets)
+	axe.landed.connect(_on_axe_landed)
 	cover = GroundCover.new()
 	cover.name = "GroundCover"
 	add_child(cover)
@@ -99,7 +105,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -126,6 +132,11 @@ func _ready() -> void:
 		var cast := CastTest.new()
 		add_child(cast)
 		cast.run.call_deferred(self, _shot)
+
+	elif _shot.has("axe"):
+		var axe_test := AxeTest.new()
+		add_child(axe_test)
+		axe_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("gun"):
 		var range_test := GunTest.new()
@@ -295,13 +306,27 @@ func _on_body_hit(r: Dictionary) -> void:
 	_note_left = 4.0
 
 
+func _on_axe_landed(r: Dictionary) -> void:
+	if r.has("wall"):
+		return
+	var what := "Cut flesh"
+	if r.severed != "":
+		what = {"neck_01": "Head"}.get(r.severed, Injuries.say({"upperarm": "arm", "lowerarm": "forearm", "thigh": "leg", "calf": "lower leg"}.get(r.severed.left(-2), "limb") + r.severed.right(2))) + " cut off"
+	elif r.killed:
+		what = "Brain destroyed"
+	elif r.part != "":
+		what = Injuries.say(r.part) + (" destroyed" if r.destroyed else "   -%d" % roundi(r.damage))
+	shot_note.text = what
+	_note_left = 3.0
+
+
 func _update_gun_hud(delta: float) -> void:
 	_note_left -= delta
 	shot_note.visible = _note_left > 0.0
 	var shown := gun.usable() and gun.out
-	ammo.visible = shown
-	ammo.text = "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
-	crosshair.visible = shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)
+	ammo.visible = shown or (axe.out and axe.usable())
+	ammo.text = "Fire axe" if axe.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
+	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or (axe.out and axe.usable())
 
 
 func fast_travel(index: int) -> void:
@@ -376,7 +401,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -444,9 +469,10 @@ func _process(delta: float) -> void:
 	if player.vehicle != null:
 		text = text.replace("WALK", "RIDE")
 	else:
-		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\nFire: %s   Aim: %s   Reload: %s   Holster: %s\nSee zombies' bones: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left", "RT", "LT", "B", "D-pad right", "L1"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C", "left click", "right click", "R", "1", "X"])
+		var use := ["Swing", "Overhead chop"] if axe.out else ["Fire", "Aim"]
+		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe: %s\nSee zombies' bones: %s" % (
+			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "X"])
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,

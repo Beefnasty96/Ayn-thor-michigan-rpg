@@ -122,9 +122,15 @@ func blow(a: Vector3, b: Vector3, joules: float, sharp: bool) -> Dictionary:
 			bone = "hand" + side
 		elif part_of == "foot":
 			bone = "foot" + side
-		elif part_of == "head":              # under the chin the edge is in the neck
-			var ends := Geometry3D.get_closest_points_between_segments(hit.enter, hit.exit, actor.bone_place("neck_01").origin, actor.bone_place("head").origin)
-			if ends[0].distance_to(ends[1]) < 0.045:
+		elif part_of in ["head", "torso"] and did.part != "brain":
+			# Under the chin and just above the collar the edge goes on into the neck.
+			var low := actor.bone_place("neck_01").origin
+			var high := actor.bone_place("head").origin
+			var ends := Geometry3D.get_closest_points_between_segments(hit.enter, hit.enter + (b - a).normalized() * 0.16, low, high)
+			var through := ends[0].distance_to(ends[1]) < 0.045 and ends[1].distance_to(low) > 0.1 * low.distance_to(high)
+			# They hunch: from the front the jaw covers the neck, and a long edge takes both.
+			var jaw: bool = part_of == "head" and (hit.enter as Vector3).distance_to(low.lerp(high, 0.5)) < 0.19 * actor.tall()
+			if through or jaw:
 				bone = "neck_01"
 		if injuries.chop(bone, joules):
 			off = _sever(bone, hit.enter.lerp(hit.exit, 0.5), (b - a).normalized())

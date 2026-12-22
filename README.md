@@ -67,7 +67,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Aim down the sights | LT | Right click |
 | Reload | B | R |
 | See the zombies' bones and what is damaged | L1 | X |
-| Put the pistol away / take it out | D-pad right | 1 |
+| Pistol / fire axe / empty hands | D-pad right | 1 |
 
 Riding the ATV:
 
@@ -143,6 +143,20 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
 
 * Not done: bullets stop at the first wall whatever it is made of, never ricochet, and there is no wind.
 * **Check:** `--headless -- --gun=1`; `-- --gun=views --shot=out.png` and `--gun=injuries` for pictures.
+
+## The fire axe
+
+![Fire axe](docs/screenshots/axe/2_swing.jpg)
+
+D-pad right (1 on a keyboard) goes from the pistol to the axe to empty hands.
+
+* **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
+* The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
+  and a little farther toward the ground (`player_axe.gd`). A swing has 110 joules and a chop 195; what that does to a body is
+  under Cutting above.
+* The moves are in `tools/characters/moves.py`. The axe hangs on the `magazine` bone, so it can slide through the right hand.
+  The model is made by `tools/weapons/fire_axe.py`.
+* **Check:** `--headless -- --axe=1`; `-- --axe=views --shot=out.png` for pictures.
 
 ## How the world works
 

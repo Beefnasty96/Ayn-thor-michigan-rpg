@@ -1,6 +1,6 @@
 class_name GunSound
 extends RefCounted
-## The pistol's noises, made from numbers like the engine's.
+## The noises of the pistol and the axe, made from numbers like the engine's.
 
 const RATE := 22050
 static var _made := {}
@@ -10,6 +10,9 @@ static func get_sound(which: String) -> AudioStreamWAV:
 	if not _made.has(which):
 		match which:
 			"shot": _made[which] = _shot()
+			"swish": _made[which] = _swish()
+			"chop": _made[which] = _chop()
+			"knock": _made[which] = _knock()
 			"dry": _made[which] = _clicks([[0.0, 0.5, 2600.0]], 0.08)
 			"mag_out": _made[which] = _clicks([[0.0, 0.5, 1500.0], [0.05, 0.35, 900.0]], 0.2)
 			"mag_in": _made[which] = _clicks([[0.0, 0.45, 800.0], [0.045, 0.9, 1250.0]], 0.2)
@@ -76,3 +79,51 @@ static func _thud(hz: float, rough: float, length: float) -> AudioStreamWAV:
 		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.35)
 		mix[k] = (sin(TAU * hz * t) * (1.0 - rough) + low * rough * 2.0) * exp(-t * 38.0)
 	return _wav(mix, 0.8)
+
+
+## The air around a swung axe: a rush that rises and falls.
+static func _swish() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.32))
+	var low := 0.0
+	var lower := 0.0
+	for k in mix.size():
+		var t := float(k) / mix.size()
+		var hump := pow(sin(PI * t), 2.5)
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.08 + 0.22 * hump)
+		lower = lerpf(lower, low, 0.05)
+		mix[k] = (low - lower) * hump
+	return _wav(mix, 0.6)
+
+
+## An edge going into a body: a heavy thump with a wet crack in it.
+static func _chop() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.3))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.25)
+		mix[k] = sin(TAU * (75.0 + 60.0 * exp(-t * 40.0)) * t) * exp(-t * 22.0) + low * 1.8 * exp(-t * 30.0)
+		if t > 0.012:
+			mix[k] += n * 0.5 * exp(-(t - 0.012) * 160.0) + low * 0.9 * exp(-absf(t - 0.07) * 60.0)
+	return _wav(mix, 0.85)
+
+
+## Steel on something hard.
+static func _knock() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.45))
+	for k in mix.size():
+		var t := float(k) / RATE
+		mix[k] = sin(TAU * 170.0 * t) * exp(-t * 45.0) + rng.randf_range(-0.7, 0.7) * exp(-t * 90.0)
+		for ring: Array in [[1430.0, 0.22, 14.0], [2310.0, 0.16, 18.0], [3770.0, 0.10, 25.0]]:
+			mix[k] += ring[1] * sin(TAU * ring[0] * t) * exp(-t * ring[2])
+	return _wav(mix, 0.75)

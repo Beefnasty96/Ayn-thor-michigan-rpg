@@ -7,7 +7,7 @@ extends Node3D
 const PEOPLE := ["man", "woman"]
 const ZOMBIES := ["zombie_man", "zombie_woman", "zombie_big"]
 ## Moves that repeat. The others play once and hold their last frame.
-const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim",
+const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim", "axe_ready",
 	"limp_l", "limp_r", "crawl", "lie"]
 ## Meters per second at which the feet of the walk and the run don't slide, for a
 ## person 1.75 m tall. Shorter legs take shorter steps.

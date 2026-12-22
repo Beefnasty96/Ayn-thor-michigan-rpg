@@ -360,8 +360,14 @@ def animate(fig, rig):
                     pb.location = rest[b].inverted() @ Vector((TO_B @ hips).tolist())
                     pb.keyframe_insert("location", frame=k)
             if pose.gun:
-                l, u, fwd = body.magazine(pose.gun)
+                (l, u, fwd), R = body.magazine(pose.gun)
                 mag = rig.pose.bones["magazine"]
+                game = np.diag([-1.0, 1.0, -1.0])
+                q = Matrix((game @ R @ game).tolist()).to_quaternion()
+                if "magazine" in last and last["magazine"].dot(q) < 0:
+                    q.negate()
+                last["magazine"] = mag.rotation_quaternion = q
+                mag.keyframe_insert("rotation_quaternion", frame=k)
                 mag.location = (-l, u, -fwd)
                 mag.keyframe_insert("location", frame=k)
         report[name] = (round(min(low), 3), round(max(low), 3))
@@ -377,6 +383,8 @@ def animate(fig, rig):
     rig.pose.bones["magazine"].location = (0, 0, 0)
     if getattr(body, "short", 0) > 0:
         print(fig.name, "arms too short for the gun by %.3f m" % body.short)
+    if hasattr(body, "wrist_bend"):
+        print(fig.name, "axe: wrists bend up to %.0f degrees" % body.wrist_bend)
     print(fig.name, "lowest point of each move (m):", report)
 
 

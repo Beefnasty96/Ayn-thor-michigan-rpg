@@ -8,6 +8,7 @@ var pitch := 0.0                     ## radians up
 var moves: AnimationPlayer
 var move := ""
 var time := 0.0
+var pause := 0.0                     ## seconds to stand still, as when an axe bites
 var _tracks := {}                    ## move -> {bone: track}
 var _bones: PackedInt32Array         ## the chest and everything on it, parents first
 var _chest := -1
@@ -56,9 +57,9 @@ func _tracks_of(m: String) -> Dictionary:
 	return _tracks[m]
 
 
-## Change to another move. From its start, over so many seconds.
-func hold(m: String, over := 0.18) -> void:
-	if m == move:
+## Change to another move. From its start, over so many seconds. `again`: also if it is the one going on now.
+func hold(m: String, over := 0.18, again := false) -> void:
+	if m == move and not again:
 		return
 	_was = _now.duplicate()
 	_fade = 1.0 if move == "" else 0.0
@@ -104,6 +105,9 @@ func place_in(m: String, bone: String, at := 0.0) -> Transform3D:
 func _process(delta: float) -> void:
 	if move == "":
 		return
+	if pause > 0.0:
+		pause -= delta
+		return
 	time += delta
 	var a := moves.get_animation(move)
 	time = fmod(time, a.length) if a.loop_mode != Animation.LOOP_NONE else minf(time, a.length)
@@ -129,4 +133,8 @@ func _process_modification_with_delta(_delta: float) -> void:
 			var under := sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.get_rotation_quaternion()
 			q = under.inverse() * Quaternion(Vector3.RIGHT, -pitch) * q
 		sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b).slerp(q, weight))
-	sk.set_bone_pose_position(_mag, _magazine_at(move, time))
+	var at := _magazine_at(move, time)
+	if _fade < 1.0 and _was.has("magazine"):
+		at = (_was["magazine"] as Vector3).lerp(at, ease_in)
+	_now["magazine"] = at
+	sk.set_bone_pose_position(_mag, at)

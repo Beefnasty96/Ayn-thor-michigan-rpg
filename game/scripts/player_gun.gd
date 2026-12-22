@@ -3,7 +3,7 @@ extends Node3D
 ## The 1911 in the player's hands: aiming, the trigger, recoil, reloading, and how it all looks in first and third
 ## person. The bullets themselves fly in bullets.gd.
 ##   RT / left mouse   fire                 LT / right mouse   aim down the sights
-##   B / R             reload               D-pad right / 1    put away or take out
+##   B / R             reload
 
 const MAGAZINE := 7
 const ZERO := 25.0 * Ballistics.YARD ## the sights are set for this far, as the Army's were
@@ -127,8 +127,9 @@ func loaded() -> int:
 	return rounds + (1 if chamber else 0)
 
 
-func toggle() -> void:
-	out = not out
+## Take it out or put it away.
+func put(in_hands: bool) -> void:
+	out = in_hands
 	reloading = false
 
 
@@ -324,4 +325,5 @@ func _spring(delta: float) -> void:
 		_kick += _kick_speed * dt
 		left -= dt
 	_view_kick = lerpf(_view_kick, 0.0, 1.0 - exp(-delta * 14.0))
-	player.view_kick = _view_kick * 0.012
+	if out:
+		player.view_kick = _view_kick * 0.012
