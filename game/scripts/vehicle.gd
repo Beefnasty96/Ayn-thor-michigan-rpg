@@ -58,6 +58,7 @@ var water_depth := 0.0
 var _steer := 0.0
 var _water_timer := 0.0
 var _water_level := -INF
+var _current := Vector3.ZERO
 var _still := 0.0
 var _stuck := 0.0
 var _waiting := false            ## frozen because the ground here isn't loaded
@@ -155,13 +156,14 @@ func _update_water(w: Vector2, ground: float, delta: float) -> void:
 	_water_timer -= delta
 	if _water_timer <= 0.0:
 		_water_timer = 0.2
-		var level := streamer.water_at(w)
-		_water_level = -INF if is_nan(level) else level
+		var wt := streamer.water_at(w)
+		_water_level = -INF if wt.is_empty() else wt[0]
+		_current = Vector3.ZERO if wt.is_empty() else Vector3(wt[1], 0.0, wt[2])
 	water_depth = maxf(_water_level - maxf(global_position.y, ground), 0.0)
 	if water_depth <= 0.15:
 		return
 	var wet := minf(water_depth, 1.0)
-	apply_central_force(-linear_velocity * mass * wet * 1.8)
+	apply_central_force((_current - linear_velocity) * mass * wet * 1.8)      # carried by the current
 	apply_torque(-angular_velocity * mass * wet * 0.5)
 	# Fat tyres float: deep water carries the machine, low and slow, back to shore.
 	var up := global_transform.basis.y

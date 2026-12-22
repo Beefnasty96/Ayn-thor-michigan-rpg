@@ -6,6 +6,7 @@ ships these tiles must show these credits (for example on a credits screen).
 | Data | Source | License |
 |---|---|---|
 | Elevation (10 m) | U.S. Geological Survey, 3D Elevation Program (3DEP) 1/3 arc-second DEM | Public domain |
+| River direction, flow and speed | U.S. Geological Survey, NHDPlus High Resolution | Public domain |
 | Land cover (10 m) | ESA WorldCover 2021 v200, © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium | CC BY 4.0 |
 | Roads, rail, water, buildings, places | Overture Maps Foundation (release 2026-12-16.0), which includes © OpenStreetMap contributors plus Microsoft, Google, Esri and other building/places data | ODbL 1.0 (OSM-derived layers), CDLA Permissive 2.0 and others per layer |
 

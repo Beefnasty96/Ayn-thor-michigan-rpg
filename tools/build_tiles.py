@@ -668,7 +668,7 @@ def main():
     res = build_area(reg, args.cache, log, rivers=args.rivers, nhd=args.nhd)
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
-    written, _water, total = write_tiles(reg, res, lambda name, data: (out / name).write_bytes(data))
+    written, water_ids, total = write_tiles(reg, res, lambda name, data: (out / name).write_bytes(data))
 
     # World manifest: tile range, spawn, and a local lon/lat approximation for the HUD.
     if args.spawn:
@@ -684,9 +684,11 @@ def main():
     world_path = out.parent / "world.json"
     world = json.loads(world_path.read_text()) if world_path.exists() else {}
     known = {tuple(x) for x in world.get("tiles", [])} | set(written)
+    open_water = {tuple(x[:2]): x for x in world.get("water", [])} | {tuple(x[:2]): list(x) for x in water_ids}
     world.update({
         "format": 1, "crs": CRS, "tile_size": TILE, "grid": N,
         "tiles": sorted([list(k) for k in known]),
+        "water": [open_water[k] for k in sorted(open_water)],          # open water: the game draws it at this level
         "spawn": [round(sx, 2), round(sy, 2)],
         "geo": geo_info(reg),
         "landcover_classes": ground.NAMES,

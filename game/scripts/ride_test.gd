@@ -296,7 +296,8 @@ func _rough() -> void:
 		var dir := Vector2(sin(a), cos(a))
 		for step in range(10, 900, 5):
 			var at := w + dir * step
-			var level := streamer.water_at(at)
+			var wt := streamer.water_at(at)
+			var level := NAN if wt.is_empty() else wt[0]
 			if is_nan(level) or level - streamer.height_at(at) < 1.0:
 				continue
 			var shore := at - dir * 12.0

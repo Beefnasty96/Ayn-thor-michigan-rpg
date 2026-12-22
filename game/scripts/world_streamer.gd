@@ -83,6 +83,11 @@ func height_at(world_xy: Vector2) -> float:
 	return MapTileBuilder.height_at(d, world_xy.x - k.x * TILE, (k.y + 1) * TILE - world_xy.y)
 
 
+## The decoded tile under a world point (read-only: worker threads may be using it).
+func tile_data(world_xy: Vector2) -> Dictionary:
+	return _loaded[tile_of(world_xy)].data
+
+
 ## True when the tile under a world point is loaded in full detail (ground, roads, collision).
 func has_surface(world_xy: Vector2) -> bool:
 	var k := tile_of(world_xy)
@@ -99,11 +104,11 @@ func surface_at(world_xy: Vector2, from_z: float) -> Array:
 	return RideSurface.sample(_loaded[k].data, _loaded[k].ride, p.x, p.y, from_z)
 
 
-## Water level at a world point, or NAN on dry land.
-func water_at(world_xy: Vector2) -> float:
+## Water at a world point: [level, current east, current south (m/s)], or [] on dry land.
+func water_at(world_xy: Vector2) -> PackedFloat32Array:
 	var k := tile_of(world_xy)
 	if not _loaded.has(k) or _loaded[k].ride.is_empty():
-		return NAN
+		return PackedFloat32Array()
 	var p := _local(k, world_xy)
 	return RideSurface.water_at(_loaded[k].ride, p.x, p.y)
 
@@ -226,9 +231,12 @@ func _attach(res: Dictionary) -> void:
 	var node := Node3D.new()
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
-	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.landcover)
+	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground)
 	_add_mesh(node, res.terrain, ground_mat, "Terrain")
-	_add_mesh(node, res.get("water"), assets.water_material, "Water")
+	var wm := _add_mesh(node, res.get("water"),
+		assets.water_material if res.lod == MapTileBuilder.LOD_NEAR else assets.water_far_material, "Water")
+	if wm:
+		wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Roads lie flat on the ground: a shadow under them would make them look like they float.
 	for flat: MeshInstance3D in [_add_mesh(node, res.get("roads"), assets.road_material, "Roads"), _add_mesh(node, res.get("verges"), ground_mat, "Verges")]:
 		if flat != null:

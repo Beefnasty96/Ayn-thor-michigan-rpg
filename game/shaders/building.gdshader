@@ -110,7 +110,8 @@ void fragment() {
 		float detail = 1.0 - smoothstep(0.02, 0.06, abs(dx.x) + abs(dx.y) + abs(dy.x) + abs(dy.y));
 		float seg = UV2.y < 0.0 ? -UV2.y : float(v_packed >> 16) * UV2.y + 1.0;
 		float corner = min(UV.x, seg - UV.x);
-		bool siding = between(v_layer, SIDING_FIRST, SIDING_LAST) && v_layer != S_LOGS && v_layer != S_BARN_BOARD;
+		bool siding = between(v_layer, SIDING_FIRST, SIDING_LAST) && v_layer != S_LOGS && v_layer != S_BARN_BOARD
+				&& v_layer != S_HEWN_LOGS && v_layer != S_WOOD_SLATS && v_layer != S_CEDAR_BOARDS;
 		bool masonry = between(v_layer, MASONRY_FIRST, MASONRY_LAST);
 		float r = hash3(own, 4.0, 1.0);
 		vec3 white = r < 0.62 ? vec3(0.90, 0.90, 0.87) : (r < 0.80 ? vec3(0.84, 0.79, 0.68) : (r < 0.92 ? vec3(0.24, 0.21, 0.19) : COLOR.rgb * 0.75));

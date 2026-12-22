@@ -26,6 +26,7 @@ var flying := false
 ## Scripted movement for automated tests (stick-style vector, zero = use input).
 var auto_move := Vector2.ZERO
 var camera: Camera3D
+var streamer: WorldStreamer
 var vehicle: Vehicle                 ## what we are riding, or null
 var third_person := false
 var _pitch := 0.0
@@ -34,9 +35,13 @@ var _ride_yaw := 0.0                 ## looking around while riding, relative to
 var _look_idle := 0.0
 var _ride_tilt := Quaternion.IDENTITY
 var _chase_yaw := 0.0
+var _water_timer := 0.0
+var _water_level := -INF
+var _current := Vector3.ZERO
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 
 const EYE := Vector3(0, 1.65, 0)
+const SWIM_DEPTH := 1.25             ## deeper than this you float
 const REACH := 2.6                   ## how close to stand to get on a vehicle
 
 
@@ -302,12 +307,32 @@ func _physics_process(delta: float) -> void:
 		global_position += velocity * delta
 		return
 	var speed := SPRINT_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
-	var wish := (transform.basis * Vector3(move.x, 0, move.y)) * speed
+	var depth := _water_depth(delta)
+	speed *= lerpf(1.0, 0.5, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
+	var wish := (transform.basis * Vector3(move.x, 0, move.y)) * speed + _current * clampf(depth - 0.3, 0.0, 1.0)
 	velocity.x = wish.x
 	velocity.z = wish.z
-	if is_on_floor():
+	if depth > SWIM_DEPTH:
+		# Float with the head above water.
+		velocity.y = move_toward(velocity.y, clampf((depth - SWIM_DEPTH) * 4.0, 0.0, 2.5), GRAVITY * delta)
+		if Input.is_action_just_pressed("jump"):
+			velocity.y = JUMP * 0.8
+	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP
 	else:
-		velocity.y -= GRAVITY * delta
+		velocity.y -= GRAVITY * delta * (0.25 if depth > SWIM_DEPTH - 0.25 else 1.0)
 	move_and_slide()
+
+
+## How deep the feet are under water. Also keeps the current, which carries swimmers along.
+func _water_depth(delta: float) -> float:
+	if streamer == null:
+		return 0.0
+	_water_timer -= delta
+	if _water_timer <= 0.0:
+		_water_timer = 0.15
+		var wt := streamer.water_at(streamer.to_world(global_position))
+		_water_level = -INF if wt.is_empty() else wt[0]
+		_current = Vector3.ZERO if wt.is_empty() else Vector3(wt[1], 0.0, wt[2])
+	return maxf(_water_level - global_position.y, 0.0)

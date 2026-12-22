@@ -1,7 +1,7 @@
 class_name MapCatalog
 extends Node
 ## Knows where every 1 km tile of Michigan comes from:
-##   * downloaded 32 x 32 km map packs in user://map2/packs (the whole state, from the
+##   * downloaded 32 x 32 km map packs in user://map3/packs (the whole state, from the
 ##     GitHub "map-data" release), fetched on demand as the player travels;
 ##   * the Traverse City pilot built into the game (res://data), so it works offline.
 ## Thread-safe for reads from the streamer's worker threads.
@@ -9,10 +9,10 @@ extends Node
 signal pack_ready(region: Vector2i)
 signal index_updated
 
-const INDEX_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v2/index.json"
-const PACK_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v2/"
-const MAP_DIR := "user://map2"
-const PACK_DIR := "user://map2/packs"
+const INDEX_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v3/index.json"
+const PACK_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v3/"
+const MAP_DIR := "user://map3"
+const PACK_DIR := "user://map3/packs"
 const REGION := 32
 
 enum { NONE, TILE, WATER, NEED_PACK }
@@ -20,6 +20,7 @@ enum { NONE, TILE, WATER, NEED_PACK }
 var builtin_root := "res://data"
 var builtin_world: Dictionary = {}
 var _builtin := {}            ## Vector2i -> true
+var _builtin_water := {}      ## Vector2i -> level of open water tiles
 var _index: Dictionary = {}   ## parsed index.json
 var _index_packs := {}        ## Vector2i(region) -> pack entry
 var _regions := {}            ## Vector2i(region) -> {"path", "tiles": {}, "water": {}, "level", "geo"}
@@ -41,6 +42,8 @@ func _ready() -> void:
 		builtin_world = JSON.parse_string(text)
 		for t in builtin_world.get("tiles", []):
 			_builtin[Vector2i(int(t[0]), int(t[1]))] = true
+		for t in builtin_world.get("water", []):
+			_builtin_water[Vector2i(int(t[0]), int(t[1]))] = float(t[2])
 	_load_index(FileAccess.get_file_as_string(MAP_DIR + "/index.json"))
 	for f in DirAccess.get_files_at(PACK_DIR):
 		if f.ends_with(".zip"):
@@ -56,11 +59,11 @@ func _ready() -> void:
 	_index_http.request(INDEX_URL)
 
 
-## Packs of the first map version (no bridges) are never read again: free their space.
+## Packs of earlier map versions are never read again: free their space.
 static func _remove_old_map() -> void:
-	if not DirAccess.dir_exists_absolute("user://map"):
-		return
-	for dir in ["user://map/packs", "user://map"]:
+	for dir in ["user://map/packs", "user://map", "user://map2/packs", "user://map2"]:
+		if not DirAccess.dir_exists_absolute(dir):
+			continue
 		for f in DirAccess.get_files_at(dir):
 			if f.get_extension() in ["zip", "part", "json"]:
 				DirAccess.remove_absolute(dir + "/" + f)
@@ -76,6 +79,10 @@ func has_full_map() -> bool:
 
 
 func status(k: Vector2i) -> int:
+	if _builtin.has(k):
+		return TILE
+	if _builtin_water.has(k):
+		return WATER
 	var r := region_of(k)
 	_mutex.lock()
 	var reg: Dictionary = _regions.get(r, {})
@@ -86,13 +93,13 @@ func status(k: Vector2i) -> int:
 			return TILE
 		if reg.water.has(k):
 			return WATER
-		return TILE if _builtin.has(k) else NONE
-	if _builtin.has(k):
-		return TILE
+		return NONE
 	return NEED_PACK if known_pack else NONE
 
 
 func water_level(k: Vector2i) -> float:
+	if _builtin_water.has(k):
+		return _builtin_water[k]
 	_mutex.lock()
 	var reg: Dictionary = _regions.get(region_of(k), {})
 	_mutex.unlock()
@@ -165,10 +172,15 @@ func lonlat_to_world(ll: Vector2) -> Vector2:
 ## Raw bytes of a tile: {"bin": PackedByteArray, "json": String} or {} if unavailable.
 ## Called from worker threads.
 func read_tile(k: Vector2i) -> Dictionary:
+	var name := "%d_%d" % [k.x, k.y]
+	if _builtin.has(k):
+		var bin_path := "%s/tiles/%s.bin" % [builtin_root, name]
+		if FileAccess.file_exists(bin_path):
+			return {"bin": FileAccess.get_file_as_bytes(bin_path),
+				"json": FileAccess.get_file_as_string("%s/tiles/%s.json" % [builtin_root, name])}
 	_mutex.lock()
 	var reg: Dictionary = _regions.get(region_of(k), {})
 	_mutex.unlock()
-	var name := "%d_%d" % [k.x, k.y]
 	if not reg.is_empty() and reg.tiles.has(k):
 		var z := ZIPReader.new()
 		if z.open(reg.path) == OK:
@@ -176,11 +188,6 @@ func read_tile(k: Vector2i) -> Dictionary:
 				"json": z.read_file("tiles/%s.json" % name).get_string_from_utf8()}
 			z.close()
 			return out
-	if _builtin.has(k):
-		var bin_path := "%s/tiles/%s.bin" % [builtin_root, name]
-		if FileAccess.file_exists(bin_path):
-			return {"bin": FileAccess.get_file_as_bytes(bin_path),
-				"json": FileAccess.get_file_as_string("%s/tiles/%s.json" % [builtin_root, name])}
 	return {}
 
 

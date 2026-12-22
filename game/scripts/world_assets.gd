@@ -7,7 +7,8 @@ var road_material: ShaderMaterial
 var building_material: ShaderMaterial
 var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
-var tree_material: StandardMaterial3D
+var water_far_material: ShaderMaterial
+var tree_material: ShaderMaterial
 var interior_material: ShaderMaterial
 var glass_material: ShaderMaterial
 ## Passed to MapTileBuilder.build() on worker threads (read-only there).
@@ -40,10 +41,13 @@ func _init(tree_density: float) -> void:
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = load("res://shaders/terrain.gdshader")
 	terrain_material.set_shader_parameter("detail_noise", detail)
+	terrain_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	terrain_material.set_shader_parameter("layer_info", _layer_info())
 
 	road_material = ShaderMaterial.new()
 	road_material.shader = load("res://shaders/road.gdshader")
 	road_material.set_shader_parameter("detail_noise", detail)
+	road_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	building_material = ShaderMaterial.new()
 	building_material.shader = load("res://shaders/building.gdshader")
@@ -54,12 +58,17 @@ func _init(tree_density: float) -> void:
 
 	water_material = ShaderMaterial.new()
 	water_material.shader = load("res://shaders/water.gdshader")
-	water_material.set_shader_parameter("wave_normals", waves)
+	var far := Shader.new()
+	far.code = water_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FAR")
+	water_far_material = ShaderMaterial.new()
+	water_far_material.shader = far
+	for m: ShaderMaterial in [water_material, water_far_material]:
+		m.set_shader_parameter("wave_normals", waves)
+		m.set_shader_parameter("detail_noise", detail)
 
-	tree_material = StandardMaterial3D.new()
-	tree_material.vertex_color_use_as_albedo = true
-	tree_material.vertex_color_is_srgb = true
-	tree_material.roughness = 1.0
+	tree_material = ShaderMaterial.new()
+	tree_material.shader = load("res://shaders/tree.gdshader")
+	tree_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	interior_material = ShaderMaterial.new()
 	interior_material.shader = load("res://shaders/interior.gdshader")
@@ -83,6 +92,7 @@ func _init(tree_density: float) -> void:
 		"conifer": _conifer(),
 		"broadleaf": _broadleaf(),
 		"bush": _bush(),
+		"bale": _bale(),
 		"tree_density": tree_density,
 	}
 
@@ -93,10 +103,19 @@ func set_open_buildings(ids: PackedVector2Array) -> void:
 	building_material.set_shader_parameter("open_ids", ids)
 
 
-func terrain_material_for(landcover: Texture2D) -> ShaderMaterial:
+func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
 	var m: ShaderMaterial = terrain_material.duplicate()
-	m.set_shader_parameter("landcover", landcover)
+	m.set_shader_parameter("layers", layers)
 	return m
+
+
+## GroundLayers.INFO as a texture: (1 / meters covered, mean lightness, has a direction).
+static func _layer_info() -> ImageTexture:
+	var info: Array = GroundLayers.INFO
+	var im := Image.create_empty(info.size(), 1, false, Image.FORMAT_RGBAF)
+	for k in info.size():
+		im.set_pixel(k, 0, Color(1.0 / info[k][0], info[k][1], info[k][2], 1.0))
+	return ImageTexture.create_from_image(im)
 
 
 # ------------------------------------------------------------ procedural plants
@@ -154,7 +173,7 @@ static func _add_blob(st: SurfaceTool, center: Vector3, radius: Vector3, col: Co
 		for si in segs:
 			var sn := (si + 1) % segs
 			var shade := lerpf(1.1, 0.75, float(ri) / rings)
-			st.set_color(Color(col.r * shade, col.g * shade, col.b * shade))
+			st.set_color(Color(col.r * shade, col.g * shade, col.b * shade, col.a))
 			st.add_vertex(pts[ri][si])
 			st.add_vertex(pts[ri + 1][si])
 			st.add_vertex(pts[ri][sn])
@@ -172,26 +191,46 @@ func _finish(st: SurfaceTool) -> ArrayMesh:
 func _conifer() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bark := Color(0.30, 0.22, 0.15)
-	var needles := Color(0.10, 0.20, 0.12)
+	var bark := Color(0.34, 0.26, 0.19, 0.5)
+	var needles := Color(0.17, 0.30, 0.18)
 	_add_prism(st, 0.0, 3.0, 0.25, 5, bark)
 	_add_cone(st, 2.0, 10.0, 2.8, 7, needles)
-	_add_cone(st, 6.0, 13.0, 2.1, 7, needles * 1.1)
-	_add_cone(st, 9.5, 16.0, 1.4, 7, needles * 1.2)
+	_add_cone(st, 6.0, 13.0, 2.1, 7, needles.lightened(0.04))
+	_add_cone(st, 9.5, 16.0, 1.4, 7, needles.lightened(0.08))
 	return _finish(st)
 
 
 func _broadleaf() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_prism(st, 0.0, 6.0, 0.3, 5, Color(0.33, 0.26, 0.19))
-	_add_blob(st, Vector3(0, 9.5, 0), Vector3(4.2, 4.5, 4.2), Color(0.16, 0.27, 0.11), 7)
-	_add_blob(st, Vector3(1.5, 11.5, 0.8), Vector3(2.8, 2.8, 2.8), Color(0.19, 0.31, 0.13), 11)
+	_add_prism(st, 0.0, 6.0, 0.3, 5, Color(0.37, 0.31, 0.25, 0.5))
+	_add_blob(st, Vector3(0, 9.5, 0), Vector3(4.2, 4.5, 4.2), Color(0.26, 0.40, 0.17), 7)
+	_add_blob(st, Vector3(1.5, 11.5, 0.8), Vector3(2.8, 2.8, 2.8), Color(0.30, 0.45, 0.19), 11)
 	return _finish(st)
 
 
 func _bush() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_blob(st, Vector3(0, 0.8, 0), Vector3(1.4, 1.1, 1.4), Color(0.22, 0.28, 0.13), 3)
+	_add_blob(st, Vector3(0, 0.8, 0), Vector3(1.4, 1.1, 1.4), Color(0.31, 0.41, 0.19), 3)
+	return _finish(st)
+
+
+## A round hay bale lying on its side.
+func _bale() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var straw := Color(0.70, 0.58, 0.33, 0.2)
+	for q in 12:
+		var a := TAU * q / 12.0
+		var b := TAU * (q + 1) / 12.0
+		var p0 := Vector3(-0.75, 0.95 + sin(a) * 0.8, cos(a) * 0.8)
+		var p1 := Vector3(-0.75, 0.95 + sin(b) * 0.8, cos(b) * 0.8)
+		var over := Vector3(1.5, 0, 0)
+		st.set_color(straw)
+		for v: Vector3 in [p0, p0 + over, p1, p1, p0 + over, p1 + over]:
+			st.add_vertex(v)
+		st.set_color(Color(0.60, 0.50, 0.29, 0.2))
+		for v: Vector3 in [Vector3(-0.75, 0.95, 0), p0, p1, Vector3(0.75, 0.95, 0), p1 + over, p0 + over]:
+			st.add_vertex(v)
 	return _finish(st)

@@ -36,12 +36,22 @@ const SHINGLES := [Color(0.36, 0.35, 0.35), Color(0.29, 0.29, 0.31), Color(0.42,
 const ROOF_METAL := [Color(0.48, 0.50, 0.52), Color(0.26, 0.36, 0.30), Color(0.44, 0.20, 0.17), Color(0.30, 0.31, 0.33),
 	Color(0.62, 0.63, 0.63), Color(0.26, 0.34, 0.44), Color(0.40, 0.33, 0.28)]
 
-const LAPS := [S.LAP_WIDE, S.LAP_NARROW, S.LAP_DUTCH]
-const HOUSE_BRICK := [S.BRICK, S.BRICK_BLEND, S.BRICK_OLD, S.BRICK_COMMON, S.BRICK_FLEMISH, S.BRICK_IRONSPOT, S.BRICK, S.BRICK_BLEND]
+const CEDAR := [Color(0.62, 0.43, 0.27), Color(0.55, 0.37, 0.24), Color(0.68, 0.50, 0.33), Color(0.55, 0.52, 0.48), Color(0.44, 0.31, 0.23)]
+
+const LAPS := [S.LAP_WIDE, S.LAP_NARROW, S.LAP_DUTCH, S.LAP_WIDE, S.LAP_BEADED, S.LAP_ALUMINUM]
+const WORN_SIDING := [S.LAP_PEELING, S.WAVY_SHINGLE, S.INSULBRICK, S.LAP_ALUMINUM, S.LAP_PEELING, S.WAVY_SHINGLE]
+const WOOD_WALLS := [S.LAP_CEDAR, S.CEDAR_BOARDS, S.SHAKES_STAGGER, S.WOOD_SLATS, S.WOOD_CLADDING]
+const HOUSE_BRICK := [S.BRICK, S.BRICK_BLEND, S.BRICK_OLD, S.BRICK_COMMON, S.BRICK_FLEMISH, S.BRICK_IRONSPOT, S.BRICK, S.BRICK_BLEND,
+	S.BRICK_ENGLISH, S.BRICK_TUMBLED, S.BRICK_TUMBLED, S.BRICK_NORMAN, S.BRICK_LIME]
 const CITY_BRICK := [S.BRICK, S.BRICK_BLEND, S.BRICK_OLD, S.BRICK_COMMON, S.BRICK_FLEMISH, S.BRICK_ROMAN, S.BRICK_IRONSPOT,
-	S.BRICK_STACK, S.BRICK_PAINTED]
-const CUT_STONE := [S.ASHLAR, S.ASHLAR_RANDOM, S.SANDSTONE, S.RUSTICATED]
-const RUBBLE := [S.FIELDSTONE, S.COBBLE, S.LEDGESTONE]
+	S.BRICK_STACK, S.BRICK_PAINTED, S.BRICK_ENGLISH, S.BRICK_BANDED, S.BRICK_SOOT, S.BRICK_LIME, S.BRICK_NORMAN, S.BRICK_PEELING]
+const OLD_BRICK := [S.BRICK_OLD, S.BRICK_COMMON, S.BRICK_SOOT, S.BRICK_LIME, S.BRICK_PEELING, S.BRICK_PAINTED, S.BRICK]
+const CUT_STONE := [S.ASHLAR, S.ASHLAR_RANDOM, S.SANDSTONE, S.RUSTICATED, S.TRAVERTINE]
+const RUBBLE := [S.FIELDSTONE, S.COBBLE, S.LEDGESTONE, S.BOULDERS, S.COBBLE_ROWS, S.FLAGSTONE]
+const PLASTERS := [S.STUCCO, S.STUCCO_ROUGH, S.STUCCO_SWIRL, S.STUCCO_STAINED, S.PEBBLE_DASH]
+const BLOCKS := [S.CMU, S.CMU_SPLIT, S.CMU_PAINTED, S.CMU_FLUTED, S.CMU_STACK]
+const RAW_CONCRETE := [S.CONCRETE_PANEL, S.CONCRETE_BOARDS, S.AGGREGATE, S.CONCRETE_RIBBED]
+const PITCHED := [S.SHINGLE_TAB, S.SHINGLE_ARCH, S.SHINGLE_ARCH, S.SHINGLE_BLEND]
 const DETACHED := ["", "house", "detached", "residential", "semidetached_house", "bungalow", "cabin", "farm", "terrace"]
 
 var rng := RandomNumberGenerator.new()
@@ -80,7 +90,7 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 		"apartment", "hotel":
 			_flats(f, height, old)
 		"barn":
-			f.wall = S.tint(S.BARN_BOARD if rng.randf() < 0.7 else S.BOARD_BATTEN, pick(BARN))
+			f.wall = S.tint(pick([S.BARN_BOARD, S.BARN_BOARD, S.BARN_BOARD, S.BOARD_BATTEN, S.CEDAR_BOARDS]), pick(BARN))
 			if rng.randf() < 0.55:
 				_base(f, pick(RUBBLE), pick(STONE), 0.8)
 		"silo":
@@ -92,16 +102,16 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 		"church":
 			_church(f, old)
 		"school":
-			f.wall = _any(CITY_BRICK, BRICKS) if rng.randf() < 0.8 else _any([S.CONCRETE_PANEL, S.CMU_SPLIT, S.METAL_PANEL], CONCRETE)
+			f.wall = _any(CITY_BRICK, BRICKS) if rng.randf() < 0.8 else _any([S.CONCRETE_PANEL, S.CMU_SPLIT, S.METAL_PANEL, S.CONCRETE_RIBBED, S.FIBER_CEMENT, S.CMU_FLUTED], CONCRETE)
 			if rng.randf() < 0.5:
-				_base(f, pick([S.CMU_SPLIT, S.BRICK_GLAZED, S.CONCRETE_BOARDS, S.ASHLAR]), pick(CONCRETE), 0.75)
+				_base(f, pick([S.CMU_SPLIT, S.CMU_FLUTED, S.BRICK_GLAZED, S.CONCRETE_BOARDS, S.ASHLAR]), pick(CONCRETE), 0.75)
 		"hospital", "clinic":
-			f.wall = pick([_any([S.CONCRETE_PANEL, S.AGGREGATE, S.METAL_PANEL, S.PORCELAIN, S.STUCCO_JOINTS], [Color(0.88, 0.88, 0.85), Color(0.80, 0.78, 0.72),
-				Color(0.70, 0.73, 0.75)]), _any([S.BRICK, S.BRICK_BLEND, S.BRICK_ROMAN], BRICKS)])
+			f.wall = pick([_any([S.CONCRETE_PANEL, S.AGGREGATE, S.METAL_PANEL, S.PORCELAIN, S.STUCCO_JOINTS, S.FIBER_CEMENT, S.TRAVERTINE], [Color(0.88, 0.88, 0.85), Color(0.80, 0.78, 0.72),
+				Color(0.70, 0.73, 0.75)]), _any([S.BRICK, S.BRICK_BLEND, S.BRICK_ROMAN, S.BRICK_NORMAN, S.BRICK_STACK], BRICKS)])
 			if rng.randf() < 0.45:
 				_base(f, pick([S.LEDGESTONE, S.GRANITE, S.CMU_SPLIT, S.BRICK]), pick(STONE), 0.75)
 		"parking":
-			f.wall = _any([S.CONCRETE_BOARDS, S.CONCRETE_PANEL, S.CONCRETE_OLD, S.AGGREGATE], CONCRETE)
+			f.wall = _any(RAW_CONCRETE + [S.CONCRETE_OLD], CONCRETE)
 		_:
 			_commercial(f, kind, height, old)
 	if f.gable == null:
@@ -118,77 +128,89 @@ func _roof(kind: String, pitched: bool, old: float) -> Color:
 	var r := rng.randf()
 	if not pitched:
 		if kind == "house" and r < 0.6:
-			return _any([S.SHINGLE_TAB, S.SHINGLE_ARCH], SHINGLES)
-		if r < 0.35:
+			return _any(PITCHED, SHINGLES)
+		if r < 0.25:
 			return S.tint(S.TPO, Color(0.66, 0.66, 0.64))
-		if r < 0.60:
+		if r < 0.45:
 			return S.tint(S.EPDM, Color(0.28, 0.28, 0.29))
+		if r < 0.62:
+			return S.tint(S.ROOF_STAINED, pick([Color(0.60, 0.59, 0.56), Color(0.36, 0.36, 0.36)]))
 		if r < 0.80:
 			return S.tint(S.GRAVEL, pick([Color(0.47, 0.45, 0.41), Color(0.41, 0.40, 0.39)]))
 		return S.tint(S.BITUMEN, Color(0.40, 0.40, 0.40))
 	match kind:
 		"barn", "shed", "silo":
-			return pick([_any([S.ROOF_CORRUGATED, S.ROOF_SEAM], ROOF_METAL), S.tint(S.ROOF_RUST, Color(0.60, 0.55, 0.50)),
-				_any([S.SHINGLE_TAB, S.SHINGLE_MOSS], SHINGLES)])
+			return pick([_any([S.ROOF_CORRUGATED, S.ROOF_SEAM, S.ROOF_RIB, S.ROOF_RIB], ROOF_METAL), S.tint(S.ROOF_RUST, Color(0.60, 0.55, 0.50)),
+				_any([S.SHINGLE_TAB, S.SHINGLE_MOSS, S.SHINGLE_WORN], SHINGLES)])
 		"warehouse", "auto_service", "fire_station":
-			return _any([S.ROOF_SEAM, S.ROOF_CORRUGATED], ROOF_METAL)
+			return _any([S.ROOF_SEAM, S.ROOF_CORRUGATED, S.ROOF_RIB], ROOF_METAL)
 		"church":
+			if r < 0.08:
+				return S.tint(S.ROOF_COPPER, Color(0.5, 0.5, 0.5))
 			if r < 0.4:
-				return S.tint(S.SLATE, pick([Color(0.40, 0.42, 0.45), Color(0.36, 0.38, 0.38)]))
+				return S.tint(pick([S.SLATE, S.SLATE_MIXED]), pick([Color(0.40, 0.42, 0.45), Color(0.36, 0.38, 0.38)]))
 	if r < 0.06:
 		return S.tint(S.ROOF_SHAKE, pick([Color(0.52, 0.44, 0.36), Color(0.48, 0.45, 0.41)]))
 	if r < 0.13:
-		return _any([S.ROOF_SEAM, S.ROOF_CORRUGATED], ROOF_METAL)
+		return _any([S.ROOF_SEAM, S.ROOF_CORRUGATED, S.ROOF_RIB], ROOF_METAL)
 	if r < 0.13 + 0.16 * old * old:
-		return S.tint(S.SLATE, pick([Color(0.40, 0.42, 0.45), Color(0.42, 0.40, 0.42), Color(0.36, 0.40, 0.38)]))
+		return S.tint(pick([S.SLATE, S.SLATE_MIXED]), pick([Color(0.40, 0.42, 0.45), Color(0.42, 0.40, 0.42), Color(0.36, 0.40, 0.38)]))
 	if r > 0.985:
 		return S.tint(S.CLAY_TILE, Color(0.62, 0.36, 0.25))
 	if r > 0.90:
-		return S.tint(S.SHINGLE_MOSS, pick(SHINGLES))
-	return _any([S.SHINGLE_TAB, S.SHINGLE_ARCH, S.SHINGLE_ARCH], SHINGLES)
+		return S.tint(pick([S.SHINGLE_MOSS, S.SHINGLE_WORN]), pick(SHINGLES))
+	return _any(PITCHED, SHINGLES)
 
 
 func _house(f: Dictionary, cls: String, height: float, old: float) -> void:
 	var brick := 0.10 + 0.42 * old
 	var r := rng.randf()
 	if cls == "cabin" and r < 0.75:
-		f.wall = S.tint(S.LOGS, pick([Color(0.55, 0.38, 0.24), Color(0.46, 0.31, 0.21), Color(0.62, 0.46, 0.30)]))
+		f.wall = S.tint(pick([S.LOGS, S.LOGS, S.HEWN_LOGS]), pick([Color(0.55, 0.38, 0.24), Color(0.46, 0.31, 0.21), Color(0.62, 0.46, 0.30)]))
 		if rng.randf() < 0.5:
 			_base(f, pick(RUBBLE), pick(STONE), 0.6)
 	elif r < brick:
 		f.wall = _any(HOUSE_BRICK, BRICKS)
 		var g := rng.randf()
 		if g < 0.45:
-			f.gable = _any([S.LAP_NARROW, S.SHAKES, S.FISH_SCALE, S.BOARD_BATTEN, S.STUCCO], SIDING)
+			f.gable = _any([S.LAP_NARROW, S.SHAKES, S.FISH_SCALE, S.BOARD_BATTEN, S.STUCCO], SIDING) if g < 0.36 else S.tint(S.HALF_TIMBER, pick(STUCCO))
 		if height > 5.0 and rng.randf() < 0.35:       # brick below, siding above
 			f.base = f.wall
 			f.base_h = -1.0
 			f.wall = _any(LAPS + [S.STUCCO], SIDING)
 	else:
 		r = rng.randf()
-		if r < 0.62:
+		if r < 0.08 + 0.10 * old:                      # siding from before the war, or never repainted
+			f.wall = _any(WORN_SIDING, SIDING)
+			if roundi(f.wall.a * 255.0) == S.INSULBRICK:
+				f.wall = S.tint(S.INSULBRICK, pick(BRICKS))
+		elif r < 0.55:
 			f.wall = _any(LAPS, SIDING)
+		elif r < 0.62:
+			f.wall = _any(WOOD_WALLS, CEDAR)
 		elif r < 0.70:
 			f.wall = _any([S.BOARD_BATTEN, S.GROOVE_PANEL], SIDING)
 		elif r < 0.79:
-			f.wall = S.tint(S.SHAKES, pick([Color(0.56, 0.44, 0.33), Color(0.52, 0.50, 0.47)] + SIDING))
+			f.wall = S.tint(pick([S.SHAKES, S.SHAKES_STAGGER]), pick(CEDAR + SIDING))
 		elif r < 0.86:
-			f.wall = _any([S.STUCCO, S.STUCCO_ROUGH, S.STUCCO_CRACKED], STUCCO)
+			f.wall = _any(PLASTERS + [S.STUCCO_CRACKED], STUCCO)
+			if rng.randf() < 0.25:
+				f.gable = S.tint(S.HALF_TIMBER, f.wall)
 		elif r < 0.90:
-			f.wall = _any([S.BRICK_PAINTED, S.BRICK_WHITEWASH], PAINTED)
+			f.wall = _any([S.BRICK_PAINTED, S.BRICK_WHITEWASH, S.BRICK_PEELING], PAINTED)
 		elif r < 0.93:
-			f.wall = _any([S.FIELDSTONE, S.LEDGESTONE, S.ASHLAR_RANDOM, S.COBBLE], STONE)
+			f.wall = _any(RUBBLE + [S.ASHLAR_RANDOM], STONE)
 		elif r < 0.95:
 			f.wall = S.tint(S.LOGS, Color(0.52, 0.36, 0.23))
 		else:
 			f.wall = _any([S.SHIPLAP], SIDING)
 		var layer := roundi((f.wall as Color).a * 255.0)
-		if layer <= S.SIDING_LAST and layer != S.LOGS:
+		if layer <= S.SIDING_LAST and layer != S.LOGS and layer != S.INSULBRICK:
 			var g := rng.randf()
 			if g < 0.14:
 				_base(f, pick(HOUSE_BRICK), pick(BRICKS), 0.75)
 			elif g < 0.26:
-				_base(f, pick([S.LEDGESTONE, S.FIELDSTONE, S.ASHLAR_RANDOM]), pick(STONE), 0.75)
+				_base(f, pick(RUBBLE + [S.ASHLAR_RANDOM]), pick(STONE), 0.75)
 			elif g < 0.40 and height > 5.0:
 				_base(f, pick(HOUSE_BRICK + [S.LEDGESTONE]), pick(BRICKS), -1.0)
 			g = rng.randf()
@@ -207,18 +229,18 @@ func _outbuilding(f: Dictionary, kind: String) -> void:
 	elif r < 0.76:
 		f.wall = _any([S.GROOVE_PANEL, S.BOARD_BATTEN], SIDING)
 	elif r < 0.86:
-		f.wall = _any([S.CMU, S.STUCCO], PAINTED)
+		f.wall = _any([S.CMU, S.CMU_PAINTED, S.STUCCO], PAINTED)
 	elif r < 0.93 or kind == "garage":
 		f.wall = _any([S.BOX_RIB, S.CORRUGATED], METAL)
 	else:
-		f.wall = _any([S.BARN_BOARD, S.CORRUGATED_RUST], BARN)
+		f.wall = _any([S.BARN_BOARD, S.CORRUGATED_RUST, S.CEDAR_BOARDS, S.LAP_PEELING], BARN)
 
 
 func _flats(f: Dictionary, height: float, old: float) -> void:
 	var r := rng.randf()
 	if height > 24.0:
-		f.wall = pick([_any(CITY_BRICK, BRICKS), _any([S.CONCRETE_PANEL, S.CONCRETE_BOARDS, S.AGGREGATE], CONCRETE),
-			_any([S.METAL_PANEL, S.SPANDREL], PANELS), _any([S.STUCCO_JOINTS], STUCCO)])
+		f.wall = pick([_any(CITY_BRICK, BRICKS), _any(RAW_CONCRETE, CONCRETE),
+			_any([S.METAL_PANEL, S.SPANDREL, S.FIBER_CEMENT], PANELS), _any([S.STUCCO_JOINTS], STUCCO)])
 		_base(f, pick([S.GRANITE, S.RUSTICATED, S.CONCRETE_BOARDS, S.BRICK_IRONSPOT]), pick(GRANITE), -1.0)
 	elif r < 0.45 + 0.35 * old:
 		f.wall = _any(CITY_BRICK, BRICKS)
@@ -231,9 +253,9 @@ func _flats(f: Dictionary, height: float, old: float) -> void:
 			f.wall = _any(LAPS + [S.STUCCO_JOINTS, S.METAL_PANEL], SIDING)
 	else:
 		f.wall = pick([_any(LAPS, SIDING), _any([S.STUCCO_JOINTS, S.STUCCO], STUCCO), _any([S.BOARD_BATTEN, S.SHAKES], SIDING),
-			_any([S.METAL_PANEL, S.BOX_RIB], PANELS)])
+			_any([S.METAL_PANEL, S.BOX_RIB, S.FIBER_CEMENT], PANELS), _any([S.WOOD_CLADDING, S.CEDAR_BOARDS, S.WOOD_SLATS], CEDAR)])
 		if rng.randf() < 0.6:
-			_base(f, pick([S.BRICK, S.BRICK_BLEND, S.LEDGESTONE, S.CMU_SPLIT]), pick(BRICKS), -1.0)
+			_base(f, pick([S.BRICK, S.BRICK_BLEND, S.BRICK_NORMAN, S.LEDGESTONE, S.CMU_SPLIT, S.CMU_FLUTED]), pick(BRICKS), -1.0)
 
 
 func _shed_hall(f: Dictionary, kind: String) -> void:
@@ -244,13 +266,13 @@ func _shed_hall(f: Dictionary, kind: String) -> void:
 		f.wall = _any([S.BOX_RIB, S.CORRUGATED, S.STANDING_SEAM], METAL)
 		var g := rng.randf()
 		if g < 0.40:
-			_base(f, pick([S.CMU, S.CMU_SPLIT, S.BRICK, S.CONCRETE_OLD]), pick(CONCRETE + BRICKS), 1.0)
+			_base(f, pick(BLOCKS + [S.BRICK, S.CONCRETE_OLD]), pick(CONCRETE + BRICKS), 1.0)
 	elif r < 0.68:
-		f.wall = _any([S.CMU, S.CMU_SPLIT], CONCRETE + PAINTED)
+		f.wall = _any(BLOCKS, CONCRETE + PAINTED)
 	elif r < 0.80:
-		f.wall = _any([S.CONCRETE_PANEL, S.AGGREGATE, S.CONCRETE_OLD], CONCRETE)
+		f.wall = _any(RAW_CONCRETE + [S.CONCRETE_OLD], CONCRETE)
 	elif r < 0.94:
-		f.wall = _any([S.BRICK_OLD, S.BRICK_COMMON, S.BRICK_PAINTED, S.BRICK], BRICKS)
+		f.wall = _any(OLD_BRICK, BRICKS)
 	else:
 		f.wall = _any([S.GALVANIZED, S.CORRUGATED_RUST], METAL)
 
@@ -276,32 +298,35 @@ func _commercial(f: Dictionary, kind: String, height: float, old: float) -> void
 	if height > 24.0:
 		# Towers: stone and brick from the twenties, concrete from the sixties, metal and glass.
 		if r < 0.25 + 0.2 * old:
-			f.wall = _any([S.TERRACOTTA, S.SANDSTONE, S.ASHLAR, S.BRICK_ROMAN, S.BRICK, S.BRICK_BLEND], STONE + BRICKS)
+			f.wall = _any([S.TERRACOTTA, S.SANDSTONE, S.ASHLAR, S.BRICK_ROMAN, S.BRICK, S.BRICK_BLEND, S.TRAVERTINE], STONE + BRICKS)
 		elif r < 0.62:
-			f.wall = _any([S.CONCRETE_PANEL, S.AGGREGATE, S.CONCRETE_BOARDS, S.GRANITE], CONCRETE + GRANITE)
+			f.wall = _any(RAW_CONCRETE + [S.GRANITE, S.MARBLE_SLAB], CONCRETE + GRANITE)
 		else:
-			f.wall = _any([S.METAL_PANEL, S.SPANDREL, S.PORCELAIN, S.STANDING_SEAM], PANELS)
-		_base(f, pick([S.GRANITE, S.RUSTICATED, S.SANDSTONE, S.GRANITE, S.TERRACOTTA]), pick(GRANITE), -1.0)
+			f.wall = _any([S.METAL_PANEL, S.SPANDREL, S.PORCELAIN, S.STANDING_SEAM, S.FIBER_CEMENT], PANELS)
+		_base(f, pick([S.GRANITE, S.RUSTICATED, S.SANDSTONE, S.MARBLE_SLAB, S.TERRACOTTA]), pick(GRANITE), -1.0)
 		return
 	if kind in ["bank", "museum", "library", "government", "police"] and r < 0.5:
-		f.wall = _any(CUT_STONE + [S.GRANITE, S.TERRACOTTA], STONE)
+		f.wall = _any(CUT_STONE + [S.GRANITE, S.TERRACOTTA, S.MARBLE_SLAB], STONE)
 		_base(f, S.RUSTICATED if rng.randf() < 0.5 else S.GRANITE, pick(GRANITE), 0.9)
 		return
 	if r < 0.46 + 0.22 * old:
 		f.wall = _any(CITY_BRICK, BRICKS)
-		if roundi((f.wall as Color).a * 255.0) == S.BRICK_PAINTED:
-			f.wall = _any([S.BRICK_PAINTED, S.BRICK_WHITEWASH], PAINTED)
+		if roundi((f.wall as Color).a * 255.0) in [S.BRICK_PAINTED, S.BRICK_PEELING]:
+			f.wall = _any([S.BRICK_PAINTED, S.BRICK_WHITEWASH, S.BRICK_PEELING], PAINTED)
 	elif r < 0.70:
-		f.wall = _any([S.STUCCO, S.STUCCO_JOINTS, S.STUCCO_ROUGH], STUCCO)
-	elif r < 0.80:
-		f.wall = _any([S.CMU, S.CMU_SPLIT, S.CONCRETE_PANEL, S.CONCRETE_BOARDS, S.AGGREGATE], CONCRETE + PAINTED)
-	elif r < 0.90:
-		f.wall = _any([S.METAL_PANEL, S.PORCELAIN, S.BOX_RIB, S.CORRUGATED, S.TERRACOTTA], PANELS)
+		f.wall = _any(PLASTERS + [S.STUCCO_JOINTS, S.STUCCO_JOINTS], STUCCO)
+	elif r < 0.79:
+		f.wall = _any(BLOCKS + RAW_CONCRETE, CONCRETE + PAINTED)
+	elif r < 0.88:
+		f.wall = _any([S.METAL_PANEL, S.PORCELAIN, S.BOX_RIB, S.CORRUGATED, S.TERRACOTTA, S.FIBER_CEMENT, S.METAL_DIAMOND], PANELS)
+	elif r < 0.93:
+		f.wall = pick([_any(WOOD_WALLS, CEDAR), S.tint(S.CORTEN, Color(0.5, 0.5, 0.5))])
 	else:
 		f.wall = _any(CUT_STONE + [S.LEDGESTONE, S.SHIPLAP, S.BOARD_BATTEN], STONE + SIDING)
 	var g := rng.randf()
 	if g < 0.35:
-		_base(f, pick([S.GRANITE, S.LEDGESTONE, S.CMU_SPLIT, S.BRICK_IRONSPOT, S.TILE_SQUARE, S.CONCRETE_BOARDS]), pick(GRANITE + STONE), 0.7)
+		_base(f, pick([S.GRANITE, S.LEDGESTONE, S.CMU_SPLIT, S.BRICK_IRONSPOT, S.TILE_SQUARE, S.CONCRETE_BOARDS, S.BOULDERS, S.CMU_FLUTED, S.TRAVERTINE]),
+			pick(GRANITE + STONE), 0.7)
 	elif g < 0.65 and height > 5.5:
 		_base(f, pick([S.GRANITE, S.SANDSTONE, S.RUSTICATED, S.BRICK_GLAZED, S.TERRACOTTA, S.BRICK_PAINTED, S.PORCELAIN, S.GROOVE_PANEL,
-			S.METAL_PANEL]), pick(PAINTED + STONE + GRANITE), -1.0)
+			S.METAL_PANEL, S.MARBLE_SLAB, S.TRAVERTINE, S.GLASS_BLOCK, S.WOOD_CLADDING]), pick(PAINTED + STONE + GRANITE), -1.0)

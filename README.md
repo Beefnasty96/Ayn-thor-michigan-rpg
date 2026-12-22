@@ -13,9 +13,13 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   build_tiles.py  build any range of tiles
   build_region.py plan / build / index the statewide 32 km map packs
   bridges.py      bridges over water, roads and rails, and Michigan's big landmark bridges
+  rivers.py       works out every river of the state: direction, current, water level (USGS NHDPlus HR)
+  water.py        digs the rivers and lakes into the ground and makes their surfaces
+  ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
-  make_textures.py  draws the 140 building textures (siding, brick, wallpaper, floors ...)
+  make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
+  make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
 game/             Godot 4.8 project
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
   scripts/        world streaming, tile mesh builder, player, main
@@ -23,7 +27,7 @@ game/             Godot 4.8 project
 docs/screenshots  renders from the game
 android/          sideload signing key used by the release build
 .github/workflows android-release.yml: APK + GitHub release on every push to main
-                  build-map.yml: builds all of Michigan into the "map-data-v2" release
+                  build-map.yml: builds all of Michigan into the "map-data-v3" release
 ```
 
 ## Try it
@@ -93,9 +97,21 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
 * **Floating origin:** the scene is re-centred every 1.5 km so precision stays perfect anywhere
   in the state.
 * The pipeline also flattens terrain under roads, sinks lake beds below the water surface (with a
-  thin berm so a pond on a slope never hangs in the air), lets mapped rivers follow their valley,
-  adds sand beaches along lakes and the bay, keeps bridges straight, drops tunnels, and clears trees
+  thin berm so a pond on a slope never hangs in the air), adds sand beaches along lakes and the bay, keeps bridges straight, drops tunnels, and clears trees
   off roads and lots.
+* **Rivers are one connected system** (`tools/rivers.py`, `tools/water.py`): each of Michigan's rivers,
+  streams and ditches runs in its real direction (USGS NHDPlus High Resolution), as wide and as fast
+  as its mean flow makes it. Water levels are solved for the whole state at once on the elevation
+  data: from the sources to the Great Lakes the water never rises, and whatever meets, meets at one
+  height. Ripples and foam ride on the current, rapids and falls turn white, and the current carries
+  a swimmer or a floating ATV along.
+* **The ground is what the map says it is** (`tools/ground.py`, `game/scripts/ground_paint.gd`,
+  `game/shaders/terrain.gdshader`): 33 textures drawn by `tools/make_ground.py`, chosen every 4 m from
+  satellite land cover plus mapped parks, parking lots, sports fields, golf courses, orchards,
+  quarries, beaches and dunes. Forest floors change between leaves, ferns, needles and moss together
+  with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.
+* **Plants near you** (`game/scripts/ground_cover.gd`): grass, flowers, ferns, reeds, crops in rows,
+  stones and logs within 60 m, matching the ground they stand on and swaying in the wind.
 * **Roads lie flush in the ground** (`game/scripts/ground_drape.gd`): roads, sidewalks and paths are
   cut along the terrain's own triangles and sit 1–3 cm above them. Town streets without mapped
   sidewalks get raised ones with curbs, ramps at the corners and grass rising to their back edge;
@@ -106,7 +122,7 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
   Blue Water and Houghton–Hancock lift bridges have their towers, cables and arches. Ditches and
   drains pass under roads in culverts, as they do in reality.
 * Small houses, garages and barns get pitched roofs.
-* **140 surface textures** drawn by `tools/make_textures.py` (nothing downloaded, nothing to license):
+* **190 surface textures** drawn by `tools/make_textures.py` (nothing downloaded, nothing to license):
   sidings, bricks, stone, stucco, concrete, metal, roofing, wallpapers, tiles, floors, carpets,
   ceilings and furniture, each with relief and tinted by the game. `game/scripts/building_finish.gd`
   picks walls, gables, base and roof from the kind of building, its height and its neighborhood;
@@ -148,6 +164,11 @@ python3 tools/build_tiles.py --tiles 527 465 532 470 --out game/data/tiles --spa
 python3 tools/preview.py game/data/tiles preview.png
 ```
 
+Without `--rivers` the rivers are solved for just that area. For the whole state, once:
+`python3 tools/rivers.py nhd --out nhd/` (1.2 GB from USGS), then
+`python3 tools/rivers.py solve --nhd nhd/ --out rivers/` (~8 minutes, ~12 GB RAM), and pass
+`--rivers rivers/` to the build. The map release has the result as `rivers.zip`.
+
 The 36 pilot tiles take ~45 s (most of it reading Overture Maps from S3; re-runs use a local cache
 and take ~10 s). `world.json` accumulates every tile you build, so areas can be added one at a time.
 
@@ -156,24 +177,24 @@ and take ~10 s). `world.json` accumulates every tile you build, so areas can be 
 Michigan is 250,000 km² including its Great Lakes waters (146,000 km² of land): 255,891 one-km
 tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km**.
 
-* **Build:** Actions → *Build Michigan map* → *Run workflow*. A plan job lists the regions, 20
-  parallel jobs build them (`tools/build_region.py build`, ~1–3 min per region, Detroit is the
-  biggest at 71 MB) and upload each `r{ri}_{rj}.zip` to the release **map-data-v2** (v1 has no bridges and serves
+* **Build:** Actions → *Build Michigan map* → *Run workflow*. A plan job lists the regions,
+  one job works out the rivers of the whole state, 20 parallel jobs build them (`tools/build_region.py build`, ~1–3 min per region, Detroit is the
+  biggest at 71 MB) and upload each `r{ri}_{rj}.zip` to the release **map-data-v3** (v1 and v2 serve
   older versions of the game); a last job
   writes `index.json` there. Re-running only builds what is missing; tick *rebuild* after a
   pipeline change.
 * **In the game:** `game/scripts/map_catalog.gd` fetches `index.json`, then downloads the pack of
-  each region the player gets close to (nearest first) into `user://map2/packs`, so you only
-  download where you go. The built-in Traverse City pilot is used until its pack is there.
+  each region the player gets close to (nearest first) into `user://map3/packs`, so you only
+  download where you go. The built-in Traverse City pilot is always there.
   Android needs the INTERNET permission for this (set in the export preset).
 * **Great Lakes:** tiles that are only open water are not stored; the pack lists them with their
   lake's level and the game draws them as water. Lake levels are fixed long-term means
   (Superior 183.4 m, Michigan–Huron 176.4 m, St. Clair 175.1 m, Erie 174.2 m) so the water lines up
   between packs. Open water just across the state line (Ontario, Wisconsin, Ohio waters) is drawn too.
 * Locally: `python3 tools/build_region.py plan --out plan.json`, then
-  `build --plan plan.json --regions 23,6 --out packs/` (needs ~7 GB RAM for Detroit), then
+  `build --plan plan.json --rivers rivers/ --regions 23,6 --out packs/` (needs ~7 GB RAM for Detroit), then
   `index --plan plan.json --meta packs/ --out packs/index.json`. Copy the packs and index into the
-  game's `user://map2/` to test without downloading.
+  game's `user://map3/` to test without downloading.
 
 Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show past 3 km.
 

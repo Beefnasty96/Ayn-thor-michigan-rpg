@@ -7,9 +7,6 @@ const TILE := 1000.0
 const LOD_NEAR := 0   # full detail: 7.8 m terrain, roads, trees, collision
 const LOD_FAR := 1    # distant: coarse terrain, buildings, water
 
-const LC_TREE := 1
-const LC_SHRUB := 2
-const LC_WETLAND := 9
 const NO_VEG := 128
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
@@ -46,17 +43,20 @@ static func decode_tile(raw: Dictionary, i: int, j: int) -> Dictionary:
 		push_error("Bad tile %d_%d" % [i, j])
 		return {}
 	var n := buf.decode_u16(4)
+	var m := buf.decode_u16(6)      # land cover cells per edge (0 in old tiles: the same grid)
+	if m == 0:
+		m = n
 	var count := (n + 1) * (n + 1)
 	var heights := PackedFloat32Array()
 	heights.resize(count)
 	for k in count:
 		heights[k] = buf.decode_u16(16 + k * 2) * 0.01
-	var lc := buf.slice(16 + count * 2, 16 + count * 2 + n * n)
+	var lc := buf.slice(16 + count * 2, 16 + count * 2 + m * m)
 	var vec := {}
 	var parsed = JSON.parse_string(raw.json)
 	if parsed is Dictionary:
 		vec = parsed
-	return {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "lc": lc, "vec": vec}
+	return {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "m": m, "lc": lc, "vec": vec}
 
 
 ## An open-water tile (Great Lakes): flat lake bed just under the water level.
@@ -69,8 +69,8 @@ static func water_tile(i: int, j: int, level: float) -> Dictionary:
 	lc.resize(n * n)
 	lc.fill(8 | NO_VEG)
 	var tri := [0.0, 0.0, TILE, 0.0, 0.0, TILE, TILE, 0.0, TILE, TILE, 0.0, TILE]
-	return {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "lc": lc,
-		"vec": {"water": [{"z": level, "t": tri}]}, "open_water": true}
+	return {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "m": n, "lc": lc,
+		"vec": {"water": [{"z": level, "t": tri, "k": "g"}]}, "open_water": true}
 
 
 ## Bilinear terrain height at tile-local (u, v) meters.
@@ -98,15 +98,16 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
-	var lc_img := Image.create_from_data(t.n, t.n, false, Image.FORMAT_R8, t.lc)
-	out["landcover"] = ImageTexture.create_from_image(lc_img)
+	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
+	var lc_img := Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers)
+	out["ground"] = ImageTexture.create_from_image(lc_img)
 	var open_water: bool = t.get("open_water", false)
 	# The normals are kept for the roads. (Never read a mesh back here: that waits for the
 	# render thread, and this runs on worker threads.)
 	var normals := PackedVector3Array()
 	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR or open_water else 4, normals)
 	var vec: Dictionary = t.vec
-	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod)
+	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
@@ -451,30 +452,39 @@ static func _road_mesh(t: Dictionary, roads: Array, normals: PackedVector3Array)
 
 # ------------------------------------------------------------------ water
 
-static func _water_mesh(t: Dictionary, water: Array, roads: Array, lod: int) -> ArrayMesh:
-	var verts := PackedVector3Array()
-	var idx := PackedInt32Array()
+## Colours in water.gdshader (COLOR.r = index / 4).
+const WATER_KIND := {"g": 0.0, "l": 0.25, "p": 0.5, "r": 0.75}
+const STREAM_LIFT := 0.005     ## below every road, so a road always wins where they cross
+const STREAM_BANK := 0.7       ## wet ground beside a small stream
+
+## One mesh for all the water of a tile, see water.gdshader for what the vertices carry:
+## UV = the current (m/s, east and south), COLOR = (kind, how steep the water is),
+## UV2 = (meters from the middle, half width) on small streams, (0, 0) elsewhere.
+static func _water_mesh(t: Dictionary, water: Array, roads: Array, lod: int, normals: PackedVector3Array) -> ArrayMesh:
+	var acc := Acc.new()
 	for wb in water:
+		var kind: float = WATER_KIND.get(wb.get("k", "l"), 0.25)
+		if wb.has("v"):
+			_river_mesh(acc, wb.v, wb.i, kind)
+			continue
 		if wb.has("t3"):
-			# Rivers mapped as areas: the surface follows the valley downstream.
+			# Rivers in packs from before the current was known.
 			var t3: Array = wb.t3
 			for q in range(0, t3.size(), 9):
-				var base := verts.size()
-				verts.append(Vector3(t3[q], t3[q + 2], t3[q + 1]))
-				verts.append(Vector3(t3[q + 3], t3[q + 5], t3[q + 4]))
-				verts.append(Vector3(t3[q + 6], t3[q + 8], t3[q + 7]))
-				_add_tri(idx, verts, base, base + 1, base + 2, Vector3.UP)
+				var b3 := acc.v.size()
+				for e in range(q, q + 9, 3):
+					acc.add(Vector3(t3[e], t3[e + 2], t3[e + 1]), Vector3.UP, Color(0.75, 0.0, 0.0), Vector2.ZERO, Vector2.ZERO)
+				_add_tri(acc.idx, acc.v, b3, b3 + 1, b3 + 2, Vector3.UP)
 			continue
 		var z: float = wb.z
 		var tri: Array = wb.t
 		for q in range(0, tri.size(), 6):
-			var base := verts.size()
-			verts.append(Vector3(tri[q], z, tri[q + 1]))
-			verts.append(Vector3(tri[q + 2], z, tri[q + 3]))
-			verts.append(Vector3(tri[q + 4], z, tri[q + 5]))
-			_add_tri(idx, verts, base, base + 1, base + 2, Vector3.UP)
+			var base := acc.v.size()
+			for e in range(q, q + 6, 2):
+				acc.add(Vector3(tri[e], z, tri[e + 1]), Vector3.UP, Color(kind, 0.0, 0.0), Vector2.ZERO, Vector2.ZERO)
+			_add_tri(acc.idx, acc.v, base, base + 1, base + 2, Vector3.UP)
 	if lod == LOD_NEAR:
-		# Streams and narrow rivers mapped as lines become water ribbons draped on the terrain.
+		var ground := GroundDrape.new(t, normals)
 		for rd in roads:
 			var cls: String = rd.c
 			if not cls.begins_with("water_"):
@@ -482,35 +492,44 @@ static func _water_mesh(t: Dictionary, water: Array, roads: Array, lod: int) -> 
 			var p: Array = rd.p
 			if p.size() < 6:
 				continue
-			var half: float = rd.w * 0.5
-			var dz := _densify(p, 3.0)
-			var pts: PackedVector2Array = dz[0]
-			var sides: PackedVector2Array = _frame(pts)[0]
-			var base := verts.size()
-			for q in pts.size():
-				var c := pts[q]
-				var zc := height_at(t, c.x, c.y)
-				for off in [half, -half]:
-					var pos: Vector2 = c + sides[q] * off
-					var z := minf(zc, height_at(t, pos.x, pos.y)) + 0.1
-					verts.append(Vector3(pos.x, z, pos.y))
-			for q in pts.size() - 1:
-				var a2 := base + q * 2
-				_add_tri(idx, verts, a2, a2 + 1, a2 + 2, Vector3.UP)
-				_add_tri(idx, verts, a2 + 1, a2 + 3, a2 + 2, Vector3.UP)
-	if idx.is_empty():
-		return null
-	var norms := PackedVector3Array()
-	norms.resize(verts.size())
-	norms.fill(Vector3.UP)
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_NORMAL] = norms
-	arr[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return mesh
+			var cnt := p.size() / 3
+			var pts := PackedVector2Array()
+			var half := PackedFloat32Array()
+			var ws: Array = rd.get("ws", [])
+			for q in cnt:
+				pts.append(Vector2(p[q * 3], p[q * 3 + 1]))
+				half.append((ws[q] if q < ws.size() else rd.w) * 0.5)
+			var speed: float = rd.get("v", 0.4)
+			var drop := PackedFloat32Array()
+			for q in cnt:
+				var a := maxi(q - 1, 0)
+				var b := mini(q + 1, cnt - 1)
+				var run := maxf(pts[a].distance_to(pts[b]), 1.0)
+				drop.append(clampf((p[a * 3 + 2] - p[b * 3 + 2]) / run * 4.0, 0.0, 1.0))
+			ground.stream(acc, pts, half, STREAM_BANK, STREAM_LIFT, speed, drop, 0.75)
+	return acc.mesh()
+
+
+## A river: [u, v, z, current east, current south] per vertex, and triangles.
+static func _river_mesh(acc: Acc, v: Array, tris: Array, kind: float) -> void:
+	var base := acc.v.size()
+	var cnt := v.size() / 5
+	var steep := PackedFloat32Array()
+	steep.resize(cnt)
+	for q in range(0, tris.size(), 3):
+		var a: int = tris[q]
+		var b: int = tris[q + 1]
+		var c: int = tris[q + 2]
+		var pa := Vector3(v[a * 5], v[a * 5 + 2], v[a * 5 + 1])
+		var n := (Vector3(v[b * 5], v[b * 5 + 2], v[b * 5 + 1]) - pa).cross(Vector3(v[c * 5], v[c * 5 + 2], v[c * 5 + 1]) - pa)
+		var k := clampf(Vector2(n.x, n.z).length() / maxf(absf(n.y), 1e-4) * 4.0, 0.0, 1.0)
+		for e in [a, b, c]:
+			steep[e] = maxf(steep[e], k)
+	for q in cnt:
+		var o := q * 5
+		acc.add(Vector3(v[o], v[o + 2], v[o + 1]), Vector3.UP, Color(kind, steep[q], 0.0), Vector2(v[o + 3], v[o + 4]), Vector2.ZERO)
+	for q in range(0, tris.size(), 3):
+		_add_tri(acc.idx, acc.v, base + int(tris[q]), base + int(tris[q + 1]), base + int(tris[q + 2]), Vector3.UP)
 
 
 # ------------------------------------------------------------------ buildings
@@ -802,8 +821,9 @@ const TREE_CHUNKS := 3
 
 static func _trees(t: Dictionary, assets: Dictionary) -> Array:
 	var density: float = assets.get("tree_density", 0.45)
-	var n: int = t.n
-	var s: float = t.s
+	var n: int = t.m
+	var s := TILE / n
+	var share := pow(s / 7.8125, 2.0)       # the chances below are per 7.8 m cell
 	var lc: PackedByteArray = t.lc
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(t.i, t.j))
@@ -817,28 +837,43 @@ static func _trees(t: Dictionary, assets: Dictionary) -> Array:
 			var k := code & 127
 			var chance := 0.0
 			var kind := ""
-			if k == LC_TREE:
+			if k == GroundPaint.TREE:
 				chance = density
-			elif k == LC_SHRUB:
+			elif k == GroundPaint.GARDEN_TREE:
+				chance = density * 0.55
+				kind = "broadleaf"
+			elif k == GroundPaint.SHRUB:
 				chance = 0.25
 				kind = "bush"
-			elif k == LC_WETLAND:
+			elif k == GroundPaint.SCRUB:
 				chance = 0.12
+				kind = "bush"
+			elif k == GroundPaint.WETLAND:
+				chance = 0.10
+			elif k == GroundPaint.ORCHARD:
+				# Fruit trees in rows.
+				if (c % 2) == 0 and (r % 2) == 0:
+					var ux := (c + 0.5) * s
+					var vx := (r + 0.5) * s
+					_plant(groups, chunk, "bush", Vector3(ux, height_at(t, ux, vx) - 0.1, vx), rng, 1.5)
+				continue
+			elif k == GroundPaint.CROP and code < GroundPaint.NO_VEG:
+				var crop: int = t.layers[r * n + c] & 63
+				if crop != GroundLayers.HAY and crop != GroundLayers.STUBBLE:
+					continue
+				chance = 0.006 / share
+				kind = "bale"
 			else:
 				continue
-			if rng.randf() > chance:
+			if rng.randf() > chance * share:
 				continue
 			if kind == "":
-				kind = "conifer" if rng.randf() < 0.4 else "broadleaf"
+				# The same woods as the forest floor (GroundPaint).
+				var w := GroundPaint.woods(t.i * TILE + (c + 0.5) * s, (t.j + 1) * TILE - (r + 0.5) * s)
+				kind = "conifer" if rng.randf() < clampf(0.42 - w * 2.4, 0.04, 0.94) else "broadleaf"
 			var u := (c + rng.randf()) * s
 			var v := (r + rng.randf()) * s
-			var y := height_at(t, u, v) - 0.3
-			var sc := rng.randf_range(0.75, 1.3)
-			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.85, 1.15), sc))
-			var key := "%s_%d_%d" % [kind, int(u / chunk), int(v / chunk)]
-			if not groups.has(key):
-				groups[key] = [kind, []]
-			groups[key][1].append(Transform3D(basis, Vector3(u, y, v)))
+			_plant(groups, chunk, kind, Vector3(u, height_at(t, u, v) - 0.3, v), rng, 1.0)
 	var out := []
 	for key in groups:
 		var kind: String = groups[key][0]
@@ -851,3 +886,12 @@ static func _trees(t: Dictionary, assets: Dictionary) -> Array:
 			mm.set_instance_transform(q, xf[q])
 		out.append(mm)
 	return out
+
+
+static func _plant(groups: Dictionary, chunk: float, kind: String, at: Vector3, rng: RandomNumberGenerator, size: float) -> void:
+	var sc := rng.randf_range(0.75, 1.3) * size
+	var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.85, 1.15), sc))
+	var key := "%s_%d_%d" % [kind, int(at.x / chunk), int(at.z / chunk)]
+	if not groups.has(key):
+		groups[key] = [kind, []]
+	groups[key][1].append(Transform3D(basis, at))

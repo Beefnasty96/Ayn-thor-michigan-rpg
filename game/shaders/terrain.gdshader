@@ -1,56 +1,96 @@
-// Terrain coloured from the ESA WorldCover land-cover grid of each tile.
+// The ground. Every cell of the tile's `layers` grid names a texture (game/scripts/ground_paint.gd);
+// neighbouring cells blend where the taller grass, stones or leaves of one stick out of the other.
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_disabled;
+#include "res://shaders/ground_layers.gdshaderinc"
 
-uniform sampler2D landcover : filter_nearest, repeat_disable;
+uniform sampler2D layers : filter_nearest, repeat_disable;
+uniform sampler2D layer_info : filter_nearest, repeat_disable;       // 1 / meters covered, mean lightness, has rows
+// Blended in sRGB like the rest of the palette, so no source_color here.
+uniform sampler2DArray ground_color : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
 
 varying vec3 local_pos;
-varying float slope;
-
-const int GRID = 128;
+varying vec3 up;
 
 void vertex() {
 	local_pos = VERTEX;
-	slope = 1.0 - NORMAL.y;
+	up = NORMAL;
 }
 
-vec3 class_color(int k) {
-	if (k == 1) return vec3(0.26, 0.29, 0.16);   // tree cover (forest floor, leaf litter)
-	if (k == 2) return vec3(0.33, 0.35, 0.18);   // shrubland
-	if (k == 3) return vec3(0.36, 0.46, 0.20);   // grassland
-	if (k == 4) return vec3(0.52, 0.48, 0.28);   // cropland
-	if (k == 5) return vec3(0.36, 0.38, 0.27);   // built-up: lawns and lots
-	if (k == 6) return vec3(0.80, 0.74, 0.58);   // bare ground / beach sand
-	if (k == 7) return vec3(0.92, 0.94, 0.96);   // snow
-	if (k == 8) return vec3(0.42, 0.38, 0.28);   // water bed (wet sand)
-	if (k == 9) return vec3(0.26, 0.33, 0.20);   // wetland
-	if (k == 11) return vec3(0.40, 0.42, 0.30);  // moss
-	return vec3(0.35, 0.40, 0.25);
+float lightness(vec3 c) {
+	return dot(c, vec3(0.30, 0.59, 0.11));
 }
 
-vec3 cell_color(ivec2 p) {
-	p = clamp(p, ivec2(0), ivec2(GRID - 1));
-	int code = int(texelFetch(landcover, p, 0).r * 255.0 + 0.5);
-	vec3 c = class_color(code & 127);
-	if (code >= 128 && (code & 127) != 8) {
-		c = mix(c, vec3(0.40, 0.39, 0.35), 0.55);  // under roads / around buildings
+// A ground texture at p (meters in the tile). `height` is how much this spot sticks out.
+vec3 ground(int code, vec2 p, vec2 dx, vec2 dy, out float height) {
+	int layer = code & 63;
+	vec4 info = texelFetch(layer_info, ivec2(layer, 0), 0);
+	if (code >= 64) {
+		p = p.yx;
+		dx = dx.yx;
+		dy = dy.yx;
+	}
+	float k = info.r;
+	vec3 c = textureGrad(ground_color, vec3(p * k, float(layer)), dx * k, dy * k).rgb;
+	height = lightness(c) / info.g;
+	if (info.b < 0.5) {
+		// Once more five times as big: hides that the texture repeats.
+		k *= 0.2;
+		vec3 wide = textureGrad(ground_color, vec3(p.yx * k + 0.37, float(layer)), dx.yx * k, dy.yx * k).rgb;
+		c *= 0.45 + 0.55 * lightness(wide) / info.g;
 	}
 	return c;
 }
 
 void fragment() {
-	vec2 t = UV * float(GRID) - 0.5;
-	ivec2 i0 = ivec2(floor(t));
-	vec2 f = fract(t);
-	vec3 c = mix(mix(cell_color(i0), cell_color(i0 + ivec2(1, 0)), f.x),
-	             mix(cell_color(i0 + ivec2(0, 1)), cell_color(i0 + ivec2(1, 1)), f.x), f.y);
+	vec2 p = local_pos.xz;
+	vec2 dx = dFdx(p);
+	vec2 dy = dFdy(p);
 	// Periods divide 1000 m so the pattern is seamless across tiles.
-	float n1 = texture(detail_noise, local_pos.xz / 50.0).r;
-	float n2 = texture(detail_noise, local_pos.xz / 6.25).r;
-	c *= 0.78 + 0.32 * n1 + 0.18 * (n2 - 0.5);
-	vec3 dirt = vec3(0.42, 0.36, 0.27) * (0.85 + 0.3 * n2);
-	c = mix(c, dirt, smoothstep(0.22, 0.45, slope));
-	ALBEDO = pow(c, vec3(2.2));  // palette is written in sRGB
+	float n1 = texture(detail_noise, p / 50.0).r;
+	float n2 = texture(detail_noise, p / 6.25).r;
+	float n3 = texture(detail_noise, p / 250.0).r;
+	int last = textureSize(layers, 0).x - 1;
+	vec2 t = UV * float(last + 1) - 0.5 + (vec2(n2, n1) - 0.5) * 0.9;
+	ivec2 i0 = ivec2(floor(t));
+	vec2 f = t - vec2(i0);
+	ivec2 near = clamp(i0 + ivec2(step(0.5, f)), ivec2(0), ivec2(last));
+	int a = int(texelFetch(layers, near, 0).r * 255.0 + 0.5);
+	// The strongest other texture around.
+	float wa = 0.0;
+	float wb = 0.0;
+	int b = a;
+	for (int q = 0; q < 4; q++) {
+		ivec2 o = ivec2(q & 1, q >> 1);
+		int k = int(texelFetch(layers, clamp(i0 + o, ivec2(0), ivec2(last)), 0).r * 255.0 + 0.5);
+		float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+		if (k == a) {
+			wa += w;
+		} else if (k == b) {
+			wb += w;
+		} else if (w > wb) {
+			b = k;
+			wb = w;
+		}
+	}
+	float ha;
+	vec3 c = ground(a, p, dx, dy, ha);
+	if (b != a && wb > 0.08) {
+		float hb;
+		vec3 cb = ground(b, p, dx, dy, hb);
+		float at = wb / (wa + wb) + (hb - ha) * 0.16;
+		c = mix(c, cb, smoothstep(0.38, 0.62, at));
+	}
+	float slope = 1.0 - up.y;
+	if (slope > 0.16) {
+		// Too steep for plants: bare earth, seen from the side.
+		float hd;
+		vec2 s = vec2(p.x + p.y, local_pos.y * 1.4);
+		vec3 bare = ground(G_DIRT, s, dFdx(s), dFdy(s), hd);
+		c = mix(c, bare, smoothstep(0.20, 0.34, slope + (n2 - 0.5) * 0.12));
+	}
+	c *= 0.80 + 0.22 * n1 + 0.18 * n3;
+	ALBEDO = pow(c, vec3(2.2));
 	ROUGHNESS = 0.95;
 }

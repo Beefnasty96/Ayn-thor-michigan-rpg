@@ -4,6 +4,8 @@ extends RefCounted
 ## triangles, so it follows the ground exactly: no gaps underneath, nothing poking through,
 ## and only a few centimeters of lift are needed.
 
+const OVERLAP := 0.006          ## pieces overlap a little, or the ground would show in hairlines between them
+
 var n: int
 var s: float
 var h: PackedFloat32Array
@@ -71,17 +73,17 @@ func _split(poly: PackedVector2Array) -> Array[PackedVector2Array]:
 	for c in range(c0, c1 + 1):
 		var col := poly
 		if c > c0:
-			col = _clip(col, Vector2.RIGHT, c * s, -1.0)
+			col = _clip(col, Vector2.RIGHT, c * s - OVERLAP, -1.0)
 		if c < c1:
-			col = _clip(col, Vector2.RIGHT, (c + 1) * s, 1.0)
+			col = _clip(col, Vector2.RIGHT, (c + 1) * s + OVERLAP, 1.0)
 		if col.size() < 3:
 			continue
 		for r in range(r0, r1 + 1):
 			var cell := col
 			if r > r0:
-				cell = _clip(cell, Vector2.DOWN, r * s, -1.0)
+				cell = _clip(cell, Vector2.DOWN, r * s - OVERLAP, -1.0)
 			if r < r1:
-				cell = _clip(cell, Vector2.DOWN, (r + 1) * s, 1.0)
+				cell = _clip(cell, Vector2.DOWN, (r + 1) * s + OVERLAP, 1.0)
 			if cell.size() < 3:
 				continue
 			var lim := (c + r + 1) * s
@@ -91,8 +93,8 @@ func _split(poly: PackedVector2Array) -> Array[PackedVector2Array]:
 				below = below or p.x + p.y < lim - 0.001
 				above = above or p.x + p.y > lim + 0.001
 			if below and above:
-				out.append(_clip(cell, Vector2.ONE, lim, 1.0))
-				out.append(_clip(cell, Vector2.ONE, lim, -1.0))
+				out.append(_clip(cell, Vector2.ONE, lim + OVERLAP, 1.0))
+				out.append(_clip(cell, Vector2.ONE, lim - OVERLAP, -1.0))
 			else:
 				out.append(cell)
 	return out
@@ -129,6 +131,47 @@ func ribbon(acc: MapTileBuilder.Acc, ln: Dictionary, a: float, b: float, ha: flo
 				var up := lerpf(ha, hb, clampf((off - a) / (b - a), 0.0, 1.0))
 				up = lerpf(minf(flat, up), up, lerpf(f0, f1, clampf(x / length, 0.0, 1.0)))
 				acc.add(Vector3(p.x, _z + up, p.y), _nrm, col, Vector2(off - uv0, along[q] + x), uv2)
+			for k in range(1, poly.size() - 1):
+				MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + k, i0 + k + 1, Vector3.UP)
+
+
+## A small stream on the ground along `pts` (downstream), `half` meters wide to either side plus
+## `bank` meters of wet ground. See MapTileBuilder._water_mesh for what the vertices carry.
+func stream(acc: MapTileBuilder.Acc, pts: PackedVector2Array, half: PackedFloat32Array, bank: float, lift: float,
+		speed: float, drop: PackedFloat32Array, kind: float) -> void:
+	var cnt := pts.size()
+	var sides := PackedVector2Array()
+	for q in cnt:
+		# Mitred, so the width stays even round the bends.
+		var d0 := (pts[q] - pts[maxi(q - 1, 0)]).normalized()
+		var d1 := (pts[mini(q + 1, cnt - 1)] - pts[q]).normalized()
+		var d := (d0 + d1).normalized() if (d0 + d1).length_squared() > 1e-4 else d1
+		var m := 1.0 / clampf(d.dot(d1 if d1 != Vector2.ZERO else d0), 0.6, 1.0)
+		sides.append(Vector2(-d.y, d.x) * m)
+	for q in cnt - 1:
+		var p0 := pts[q]
+		var p1 := pts[q + 1]
+		var length := p0.distance_to(p1)
+		if length < 0.05:
+			continue
+		var dir := (p1 - p0) / length
+		var nor := Vector2(-dir.y, dir.x)
+		var w0 := half[q] + bank
+		var w1 := half[q + 1] + bank
+		for poly in _split(PackedVector2Array([p0 - sides[q] * w0, p0 + sides[q] * w0, p1 + sides[q + 1] * w1,
+				p1 - sides[q + 1] * w1])):
+			if poly.size() < 3:
+				continue
+			var i0 := acc.v.size()
+			for p in poly:
+				var rel := p - p0
+				var x := clampf(rel.dot(dir) / length, 0.0, 1.0)
+				_sample(p)
+				var h2 := lerpf(half[q], half[q + 1], x)
+				# The current turns with the line and is slower at the sides.
+				var way := Vector2(sides[q].y, -sides[q].x).lerp(Vector2(sides[q + 1].y, -sides[q + 1].x), x).normalized()
+				acc.add(Vector3(p.x, _z + lift, p.y), _nrm, Color(kind, lerpf(drop[q], drop[q + 1], x), 0.0), way * speed,
+					Vector2(clampf(rel.dot(nor), -h2 - bank, h2 + bank), h2))
 			for k in range(1, poly.size() - 1):
 				MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + k, i0 + k + 1, Vector3.UP)
 

@@ -28,6 +28,7 @@ const DESTINATIONS := [
 
 var catalog: MapCatalog
 var streamer: WorldStreamer
+var cover: GroundCover
 var player: Player
 var hud: Label
 var atv: ATV
@@ -62,6 +63,11 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	streamer.target = player
+	player.streamer = streamer
+	cover = GroundCover.new()
+	cover.name = "GroundCover"
+	add_child(cover)
+	cover.setup(streamer)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
@@ -156,7 +162,7 @@ func bring_atv() -> bool:
 			var a := yaw + turn
 			var w := streamer.to_world(player.global_position + Vector3(-sin(a), 0, -cos(a)) * dist)
 			var s := streamer.surface_at(w, INF)
-			if s.is_empty() or s[1].y < 0.85 or not is_nan(streamer.water_at(w)):
+			if s.is_empty() or s[1].y < 0.85 or not streamer.water_at(w).is_empty():
 				continue
 			q.transform = Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), streamer.to_scene(w, float(s[0]) + 0.95))
 			if not space.intersect_shape(q, 1).is_empty():
@@ -359,6 +365,7 @@ func _take_screenshots(file: String) -> void:
 		var g := streamer.height_at(w)
 		player.global_position = streamer.to_scene(w, (200.0 if is_nan(g) else g) + float(a[5]))
 		streamer.update_interiors_now()
+		cover.grow_now()
 		while streamer.interiors_pending() > 0:
 			await get_tree().process_frame
 		for _f in 4:
@@ -373,6 +380,7 @@ func _take_screenshot() -> void:
 		await get_tree().process_frame
 	while streamer.pending_count() > 0:
 		await get_tree().process_frame
+	cover.grow_now()
 	for _f in 30:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()

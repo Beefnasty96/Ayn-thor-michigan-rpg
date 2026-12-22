@@ -68,16 +68,25 @@ static func build(t: Dictionary) -> Dictionary:
 		grid[key] = PackedInt32Array(grid[key].keys())
 	var water := []
 	for wb in vec.get("water", []):
-		var sloped: bool = wb.has("t3")
-		var tri := PackedFloat32Array(wb.t3 if sloped else wb.t)
-		var n := 3 if sloped else 2
+		# Triangles as rows of [u, v, level, current east, current south].
+		var tri := PackedFloat32Array()
+		if wb.has("v"):
+			for k: int in wb.i:
+				for e in 5:
+					tri.append(wb.v[k * 5 + e])
+		elif wb.has("t3"):
+			for q in range(0, wb.t3.size(), 3):
+				tri.append_array([wb.t3[q], wb.t3[q + 1], wb.t3[q + 2], 0.0, 0.0])
+		else:
+			for q in range(0, wb.t.size(), 2):
+				tri.append_array([wb.t[q], wb.t[q + 1], wb.z, 0.0, 0.0])
 		var lo := Vector2(INF, INF)
 		var up := Vector2(-INF, -INF)
-		for q in range(0, tri.size(), n):
+		for q in range(0, tri.size(), 5):
 			var v := Vector2(tri[q], tri[q + 1])
 			lo = lo.min(v)
 			up = up.max(v)
-		water.append({"box": Rect2(lo, up - lo), "tri": tri, "n": n, "z": 0.0 if sloped else float(wb.z)})
+		water.append({"box": Rect2(lo, up - lo), "tri": tri})
 	return {"seg": seg, "grid": grid, "water": water}
 
 
@@ -145,20 +154,20 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 	return [ground + lift, normal, on_road]
 
 
-## Water level at tile-local (u, v), or NAN on dry land.
-static func water_at(ride: Dictionary, u: float, v: float) -> float:
+## Water at tile-local (u, v): [level, current east, current south], or [] on dry land.
+static func water_at(ride: Dictionary, u: float, v: float) -> PackedFloat32Array:
 	var p := Vector2(u, v)
 	for wb: Dictionary in ride.water:
 		if not wb.box.has_point(p):
 			continue
 		var tri: PackedFloat32Array = wb.tri
-		var n: int = wb.n
-		for q in range(0, tri.size(), n * 3):
+		for q in range(0, tri.size(), 15):
 			var a := Vector2(tri[q], tri[q + 1])
-			var b := Vector2(tri[q + n], tri[q + n + 1])
-			var c := Vector2(tri[q + n * 2], tri[q + n * 2 + 1])
+			var b := Vector2(tri[q + 5], tri[q + 6])
+			var c := Vector2(tri[q + 10], tri[q + 11])
 			if Geometry2D.point_is_inside_triangle(p, a, b, c):
-				if n == 2:
-					return wb.z
-				return (tri[q + 2] + tri[q + 5] + tri[q + 8]) / 3.0
-	return NAN
+				var out := PackedFloat32Array()
+				for e in range(2, 5):
+					out.append((tri[q + e] + tri[q + 5 + e] + tri[q + 10 + e]) / 3.0)
+				return out
+	return PackedFloat32Array()
