@@ -201,10 +201,11 @@ def build_heights(reg: Region, log):
 
 # ---------------------------------------------------------------- vectors
 
-def prepare_lines(reg: Region, H, seg_table, water_table, riv, log):
+def prepare_lines(reg: Region, wide: Region, H, seg_table, water_table, riv, log):
     """Project roads and rails, split off bridges and compute a height profile for each.
-    Returns (lines, water polygons)."""
-    region_box = box(reg.X0 - 300, reg.Y0 - 300, reg.X1 + 300, reg.Y1 + 300)
+    `wide` (heights `H`): the region and what is around it, so that both sides of its edge agree
+    on ramps and bridges that lie across. Returns (lines, water polygons)."""
+    region_box = box(reg.X0 - 450, reg.Y0 - 450, reg.X1 + 450, reg.Y1 + 450)
     segs = []
     d = seg_table.to_pydict()
     legs = bridges.count_legs(d)
@@ -244,10 +245,10 @@ def prepare_lines(reg: Region, H, seg_table, water_table, riv, log):
             if p.geom_type != "LineString" or p.length < (0.05 if ln["br"] else 1.0):
                 continue
             xy = np.asarray(shapely.segmentize(p, bridges.STEP).coords)[:, :2]
-            z = bridges.smooth(reg.sample(H, xy[:, 0], xy[:, 1]))
+            z = bridges.smooth(wide.sample(H, xy[:, 0], xy[:, 1]))
             out.append(dict(ln, xy=xy, z=z))
     bridges.tag_landmarks(out)
-    bridges.solve_decks(reg, H, out, polys, bridges.DemPoints(TO_LL))
+    bridges.solve_decks(wide, H, out, polys, bridges.DemPoints(TO_LL))
     bridges.clear_crossings(out, log)
     log(f"  {len(out)} road / rail polylines, {sum(ln['br'] for ln in out)} bridges")
     return out, polys
@@ -477,7 +478,9 @@ def build_area(reg: Region, cache: Path, log, keep=None, rivers=None, nhd=None):
     log("Land cover (ESA WorldCover 2021)")
     L = ground.worldcover(reg.lc_shape, reg.lc_tf, CRS, bbox, log)
     log("Elevation (USGS 3DEP 1/3 arc-second)")
-    H = build_heights(reg, log)
+    wide = Region(reg.i0 - 1, reg.j0 - 1, reg.i1 + 1, reg.j1 + 1)
+    around = build_heights(wide, log)
+    H = around[N:-N, N:-N].copy()
 
     log("Overture Maps vectors")
     tables = {}
@@ -487,7 +490,7 @@ def build_area(reg: Region, cache: Path, log, keep=None, rivers=None, nhd=None):
 
     raw = H.copy()
     riv = water.Rivers(rivers, (reg.X0 - 300, reg.Y0 - 300, reg.X1 + 300, reg.Y1 + 300), bbox, nhd, cache, log)
-    lines, wet_polys = prepare_lines(reg, H, tables["segment"], tables["water"], riv, log)
+    lines, wet_polys = prepare_lines(reg, wide, around, tables["segment"], tables["water"], riv, log)
     flag_street_edges(lines, tables["building"], log)
     H, road_posts = carve_roads(reg, H, lines)
     # Water levels come from the ground as surveyed: a raised approach must not lift the river.

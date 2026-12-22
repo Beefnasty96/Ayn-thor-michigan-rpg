@@ -13,6 +13,11 @@ const YIELD := 2
 const ALL_WAY := 4
 const WIRES := 1
 const FLASHING := 2
+## Exit signs.
+const LEFT := 1
+const OVERHEAD := 2
+const GORE := 4
+const ARROW := 8
 
 ## Meters. Real sizes, except that the name plates are a bit bigger to be readable on a handheld.
 const STOP_SIZE := 0.76
@@ -22,10 +27,14 @@ const PLATE_H := 0.27
 const LIGHTS_LOW := 5.3          ## bottom of the lights above the junction
 const HEAD := Vector3(0.34, 1.02, 0.2)
 const LENS := 0.135
+const CAPS := 0.46               ## capital letters on exit signs
+const LINE := 0.76               ## one line on them
+const OVER_ROAD := 5.6           ## bottom of a sign above the road
 
 ## Alpha below 1: reflecting, stays readable in the shade.
 const RED := Color(0.72, 0.07, 0.11, 0.5)
 const GREEN := Color(0.0, 0.39, 0.24, 0.5)
+const WHITE := Color(0.90, 0.90, 0.88, 0.5)
 const STEEL := Color(0.60, 0.62, 0.63)
 const BACK := Color(0.52, 0.54, 0.55)
 const CABLE := Color(0.12, 0.12, 0.13)
@@ -55,11 +64,12 @@ static func _region(r: Vector2i) -> PackedByteArray:
 ## The signs of a tile (safe on worker threads). See pack_tile in tools/signs.py for the format.
 ## {"posts": [{"at", "kind", "way", "plates": [[text, way], ...]}],
 ##  "lights": [{"at", "style", "start", "poles": [Vector2], "spans": [{"a", "end", "b", "way",
-##              "phase", "name", "sign", "heads": [0..1]}]}]}, places in tile-local meters.
+##              "phase", "name", "sign", "heads": [0..1]}]}],
+##  "exits": [{"at", "kind", "way", "number", "lines": [text]}]}, places in tile-local meters.
 static func read(i: int, j: int) -> Dictionary:
-	var out := {"posts": [], "lights": []}
+	var out := {"posts": [], "lights": [], "exits": []}
 	var b := _region(Vector2i(floori(i / float(REGION)), floori(j / float(REGION))))
-	if b.size() < 6 or b.slice(0, 4).get_string_from_ascii() != "MIS1":
+	if b.size() < 6 or b.slice(0, 4).get_string_from_ascii() != "MIS2":
 		return out
 	var o := -1
 	for k in b.decode_u16(4):
@@ -107,6 +117,17 @@ static func read(i: int, j: int) -> Dictionary:
 			o += heads
 			set_.spans.append(span)
 		out.lights.append(set_)
+	count = b.decode_u16(o)
+	o += 2
+	for k in count:
+		var e := {"at": Vector2(b.decode_u16(o), b.decode_u16(o + 2)) / 64.0, "kind": b[o + 4], "way": _way(b[o + 5]),
+			"number": names[b.decode_u16(o + 6)], "lines": []}
+		var n := b[o + 8]
+		o += 9
+		for q in n:
+			e.lines.append(names[b.decode_u16(o)])
+			o += 2
+		out.exits.append(e)
 	return out
 
 
@@ -210,6 +231,37 @@ class Kit:
 			picture(mid + r * (at + w * 0.5), way, Vector2(w, high), art, GREEN, q >= 0 and code == SignArt.END)
 			at += w
 
+	## Plain lettering, capitals `caps` meters high, squeezed to at most `wide`. `side` -1: `mid` is
+	## its left end, 0: its middle.
+	func words(mid: Vector3, way: Vector3, text: String, caps: float, wide: float, side := 0) -> void:
+		var scale := caps / SignArt.CAPS
+		var px := text_width(text) - 2.0 * SignArt.LETTERS[SignArt.END * 3 + 2]
+		var squeeze := minf(1.0, wide / (px * scale))
+		var r := way.cross(Vector3.UP)
+		var at := -px * scale * squeeze * 0.5 if side == 0 else 0.0
+		for q in text.length():
+			var code := clampi(text.unicode_at(q) - 32, 0, 94)
+			var w: float = SignArt.LETTERS[code * 3 + 2]
+			var art := Rect2(SignArt.LETTERS[code * 3], SignArt.ROWS_TOP + SignArt.ROW * SignArt.LETTERS[code * 3 + 1] + SignArt.INNER.x,
+				w, SignArt.INNER.y - SignArt.INNER.x)
+			w *= scale * squeeze
+			if code > 0:
+				picture(mid + r * (at + w * 0.5), way, Vector2(w, art.size.y * scale), art, GREEN)
+			at += w
+
+	## A green panel with a white line along its edge.
+	func panel(mid: Vector3, way: Vector3, size: Vector2) -> void:
+		box(mid + way * 0.03, way, Vector3(size.x, size.y, 0.06), BACK, GREEN)
+		var r := way.cross(Vector3.UP)
+		var p := mid - way * 0.015
+		var h := size * 0.5 - Vector2(0.05, 0.05)
+		for s: float in [-1.0, 1.0]:
+			var y := Vector3.UP * h.y * s
+			var x := r * h.x * s
+			quad(p + y - r * h.x, p + y + r * h.x, p + y * (1.0 - 0.05 / h.y) + r * h.x, p + y * (1.0 - 0.05 / h.y) - r * h.x, -way, WHITE)
+			quad(p + x + Vector3.UP * h.y, p + x * (1.0 - 0.05 / h.x) + Vector3.UP * h.y, p + x * (1.0 - 0.05 / h.x) - Vector3.UP * h.y,
+				p + x - Vector3.UP * h.y, -way, WHITE)
+
 	static func text_width(text: String) -> float:
 		var px: float = 2.0 * SignArt.LETTERS[SignArt.END * 3 + 2]
 		for q in text.length():
@@ -243,7 +295,7 @@ static func _ring(n: int, turn: float, r := 1.0) -> PackedVector2Array:
 ## "shape": the poles of the lights, to bump into}. `occ`: InteriorBuilder.building_grid.
 static func build(t: Dictionary, occ: Dictionary) -> Dictionary:
 	var data := read(t.i, t.j)
-	if data.posts.is_empty() and data.lights.is_empty():
+	if data.posts.is_empty() and data.lights.is_empty() and data.exits.is_empty():
 		return {}
 	var kits := {}
 	var names := {}
@@ -252,9 +304,13 @@ static func build(t: Dictionary, occ: Dictionary) -> Dictionary:
 		_post(t, occ, post, _piece(kits, post.at), _piece(names, post.at))
 	for set_: Dictionary in data.lights:
 		_lights(t, occ, set_, _piece(kits, set_.at), _piece(names, set_.at), solid)
+	for e: Dictionary in data.exits:
+		_exit(t, occ, e, _piece(kits, e.at), _piece(names, e.at), solid)
 	var out := {"signs": [], "plates": []}
 	for k: Kit in kits.values():
-		out.signs.append(k.mesh())
+		var m := k.mesh()
+		if m != null:
+			out.signs.append(m)
 	for k: Kit in names.values():
 		var m := k.mesh()
 		if m != null:
@@ -322,6 +378,73 @@ static func _post(t: Dictionary, occ: Dictionary, post: Dictionary, kit: Kit, na
 		names.name_plate(mid + face * 0.008, -face, text, PLATE_H, 2.4)
 		z += PLATE_H + 0.02
 	kit.tube(foot - Vector3.UP * 0.4, foot + Vector3.UP * (top + 0.02), 0.032, 0.032, 4, STEEL)
+
+
+## The green signs at highway exits.
+static func _exit(t: Dictionary, occ: Dictionary, e: Dictionary, kit: Kit, names: Kit, solid: PackedVector3Array) -> void:
+	var at: Vector2 = e.at
+	if InteriorBuilder._inside_other(occ, at, -1):
+		return
+	var kind: int = e.kind
+	var way: Vector3 = e.way
+	var right := way.cross(Vector3.UP)
+	var left := bool(kind & LEFT)
+	var scale := CAPS / SignArt.CAPS
+	var tab := "EXIT " + String(e.number)
+	var lines: Array = e.lines
+	var wide := 1.7
+	for text: String in lines:
+		wide = maxf(wide, minf(Kit.text_width(text) * scale, 7.0) + 0.5)
+	var arrow := 0.0
+	if kind & ARROW:
+		arrow = 0.75 if kind & GORE else 1.25
+	var size := Vector2(wide + (0.0 if kind & GORE else arrow), lines.size() * LINE + 0.34)
+	if kind & GORE:
+		size = Vector2(maxf(Kit.text_width(tab) * scale + 0.3, 1.7), LINE + 1.05)
+	var mid := Vector3(at.x, 0.0, at.y)
+	var ground := MapTileBuilder.height_at(t, at.x, at.y)
+	var span := right * size.x * 0.32
+	if kind & OVERHEAD:
+		# On a mast beside the road, its arms reaching over the lanes.
+		var foot := mid
+		mid += right * (size.x * 0.5 + 1.0) * (1.0 if left else -1.0)
+		mid.y = MapTileBuilder.height_at(t, mid.x, mid.z) + OVER_ROAD + size.y * 0.5
+		var a := Vector3(foot.x, ground - 0.5, foot.z)
+		var b := Vector3(foot.x, mid.y + size.y * 0.5, foot.z)
+		kit.tube(a, b, 0.22, 0.17, 7, STEEL)
+		for s in 4:
+			var u := Vector3(cos(TAU * s / 4.0), 0, sin(TAU * s / 4.0)) * 0.25
+			var w := Vector3(cos(TAU * (s + 1) / 4.0), 0, sin(TAU * (s + 1) / 4.0)) * 0.25
+			solid.append_array([a + u, b + u, b + w, a + u, b + w, a + w])
+		for s: float in [-0.3, 0.3]:
+			var arm := Vector3(foot.x, mid.y + size.y * s, foot.z) + way * 0.2
+			kit.tube(arm, arm + (mid - foot) * Vector3(1, 0, 1) + (mid - foot).normalized() * Vector3(1, 0, 1) * size.x * 0.4, 0.09, 0.07, 5, STEEL)
+	else:
+		for s: float in [-1.0, 1.0]:
+			ground = maxf(ground, MapTileBuilder.height_at(t, mid.x + span.x * s, mid.z + span.z * s))
+		mid.y = ground + (1.5 if kind & GORE else 2.1) + size.y * 0.5
+		for s: float in [-1.0, 1.0]:
+			var foot := mid + span * s + way * 0.12
+			foot.y = MapTileBuilder.height_at(t, foot.x, foot.z) - 0.4
+			kit.tube(foot, Vector3(foot.x, mid.y + size.y * 0.42, foot.z), 0.07, 0.07, 5, STEEL)
+	kit.panel(mid, way, size)
+	var ink := mid - way * 0.03
+	var turn := right * (-1.0 if left else 1.0)
+	if kind & GORE:
+		names.words(ink + Vector3.UP * (size.y * 0.5 - 0.5), way, tab, CAPS, size.x - 0.3)
+		names.picture(ink - Vector3.UP * (size.y * 0.5 - 0.58), way, Vector2(0.85, 0.85), SignArt.ARROW, GREEN, left)
+		return
+	var x := ink - turn * arrow * 0.5
+	for k in lines.size():
+		names.words(x + Vector3.UP * (size.y * 0.5 - 0.17 - LINE * (k + 0.5)), way, lines[k], CAPS, size.x - arrow - 0.4)
+	if arrow > 0.0:
+		names.picture(ink + turn * (size.x * 0.5 - 0.75), way, Vector2(1.0, 1.0), SignArt.ARROW, GREEN, left)
+	if e.number != "":
+		# The number on a tab, on the side of the exit.
+		var w := Kit.text_width(tab) * scale * 0.85 + 0.3
+		var top := mid + Vector3.UP * (size.y * 0.5 + 0.33) + turn * (size.x - w) * 0.5
+		kit.panel(top, way, Vector2(w, 0.66))
+		names.words(top - way * 0.03, way, tab, CAPS * 0.85, w - 0.2)
 
 
 static func _lights(t: Dictionary, occ: Dictionary, set_: Dictionary, kit: Kit, names: Kit, solid: PackedVector3Array) -> void:

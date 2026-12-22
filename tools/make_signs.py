@@ -70,6 +70,13 @@ def main():
     d.rounded_rectangle([x + 5 * UP, 5 * UP, x + aw - 5 * UP, ah - 5 * UP], 8 * UP, outline=255, width=5 * UP)
     fitted(big, "ALL WAY", x + aw / 2, ah / 2, 44 * UP, aw - 30 * UP)
 
+    # The arrow on exit signs, up to the right.
+    ax, ay, ar = x, 112 * UP, 104 * UP
+    head = [(0.93, 0.07), (0.82, 0.61), (0.39, 0.18)]
+    shaft = [(0.67, 0.46), (0.54, 0.33), (0.02, 0.85), (0.15, 0.98)]
+    for part in (head, shaft):
+        d.polygon([(ax + u * ar, ay + v * ar) for u, v in part], fill=255)
+
     # Letters.
     f = cap_font(CAPS * UP)
     x, row = 4, 0
@@ -111,10 +118,13 @@ const SIZE := Vector2({W}, {H})
 const STOP := Rect2(0, 0, {FACE}, {FACE})
 const YIELD := Rect2({FACE + 8}, 0, {FACE}, {FACE * math.sqrt(3) / 2:.2f})
 const ALL_WAY := Rect2({2 * (FACE + 8)}, 0, {aw // UP}, {ah // UP})
+const ARROW := Rect2({ax // UP}, {ay // UP}, {ar // UP}, {ar // UP})
 const BLANK := Vector2(1016, 180)      ## no ink here: for posts and backs
 const ROWS_TOP := {top}
 const ROW := {ROW}
 const PLATE := {PLATE}                  ## height of a street name plate in the picture
+const INNER := Vector2({INSET + BORDER + 0.5:g}, {PLATE - INSET - BORDER - 0.5:g})     ## the part of it without the border lines
+const CAPS := {CAPS:g}                    ## height of capital letters
 const END := 95                     ## the letter that is a plate's left end
 ## For each character from the space on: x, row, width.
 const LETTERS: PackedFloat32Array = [{table}]

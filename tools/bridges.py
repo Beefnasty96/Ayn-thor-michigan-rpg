@@ -27,6 +27,7 @@ import sources
 STEP = 4.0            # meters between points along a line
 GRADE = 0.045         # steepest approach ramp
 ROOM = 22.0           # from the edge of a road to where the deck above it ends
+VIADUCT = 250.0       # longer railway bridges stand above the streets, shorter ones have a road dug under
 CLEAR, CLEAR_RAIL, CLEAR_FOOT = 5.4, 6.8, 3.6     # deck surface above what runs under it
 FOOT = {"footway", "sidewalk", "crosswalk", "path", "cycleway", "steps", "bridleway", "pedestrian"}
 TRAIL = {"footway", "path", "track", "bridleway", "steps", "cycleway"}
@@ -473,37 +474,87 @@ def _way_up(x, rise, flat, grade):
     return rise * (1 - t * t * (3 - 2 * t))
 
 
-def _bend(lines, touch, k, at, rise, flat, moves):
-    """Raise (or lower) a line by `rise` at a place, with ramps on along everything it meets."""
-    grade = 0.08 if lines[k]["c"] in FOOT else 0.05
+def _joints(lines):
+    """Points that lines share: ([(point, node)] of each line, [(line, point)] of each node)."""
+    count = np.array([len(ln["xy"]) for ln in lines])
+    owner = np.repeat(np.arange(len(lines)), count)
+    point = np.arange(len(owner)) - np.repeat(np.cumsum(count) - count, count)
+    key = np.round(np.vstack([ln["xy"] for ln in lines]) * 5).astype(np.int64)
+    _, node, times = np.unique((key[:, 0] << 32) + key[:, 1], return_inverse=True, return_counts=True)
+    on, at = defaultdict(list), defaultdict(list)
+    for i in np.flatnonzero(times[node] > 1).tolist():
+        on[int(owner[i])].append((int(point[i]), int(node[i])))
+        at[int(node[i])].append((int(owner[i]), int(point[i])))
+    return on, at
+
+
+def _bend(lines, joints, k, where, rise, flat, still, moves):
+    """Raise (or lower) a line by `rise` at a place, with ramps on along everything it meets,
+    except the line `still`, the other one of the crossing."""
+    on, at = joints
+    kind = lambda ln: "foot" if ln["c"] in FOOT else "rail" if ln["c"] == "rail" else "road"  # noqa: E731
+    own = kind(lines[k])
+    grade = {"foot": 0.08, "rail": 0.025, "road": 0.05}[own]
     far = flat + 1.5 * abs(rise) / grade
     better = np.maximum if rise > 0 else np.minimum
-    d = lines[k]["d"]
-    moves[k] = better(moves[k], _way_up(np.abs(d - at), rise, flat, grade)) if k in moves \
-        else _way_up(np.abs(d - at), rise, flat, grade)
-    heap = [(at, node_key(lines[k]["xy"][0])), (float(d[-1]) - at, node_key(lines[k]["xy"][-1]))]
-    heapq.heapify(heap)
-    seen = set()
+    heap, seen = [], set()
+
+    def lift(o, x):
+        """`x`: meters from the middle of the rise for every point of the line."""
+        up = _way_up(x, rise, flat, grade)
+        moves[o] = better(moves[o], up) if o in moves else up
+        for v, node in on[o]:
+            if node not in seen and x[v] < far:
+                heapq.heappush(heap, (float(x[v]), node))
+
+    lift(k, np.abs(lines[k]["d"] - where))
     while heap:
         x, node = heapq.heappop(heap)
-        if node in seen or x >= far:
+        if node in seen:
             continue
         seen.add(node)
-        for o, end in touch[node]:
-            ln = lines[o]
-            if o == k or ln["c"] == "rail" and lines[k]["c"] != "rail":
+        for o, v in at[node]:
+            other = kind(lines[o])
+            if o in (k, still) or other != own and (own, other) != ("road", "foot"):
                 continue
-            od = ln["d"] if end == 0 else ln["d"][-1] - ln["d"]
-            lift = _way_up(x + od, rise, flat, grade)
-            moves[o] = better(moves[o], lift) if o in moves else lift
-            heapq.heappush(heap, (x + float(ln["d"][-1]), node_key(ln["xy"][-1 if end == 0 else 0])))
+            along = np.abs(lines[o]["d"] - lines[o]["d"][v])
+            if lines[o]["c"] == "steps":              # stairs make up the difference
+                up = _way_up(x, rise, flat, grade) * (1 - along / max(along.max(), 0.1))
+                moves[o] = better(moves[o], up) if o in moves else up
+            else:
+                lift(o, x + along)
+
+
+def level_rails(lines, grade=0.02):
+    """Railways go straight on over a road that dips below them. The elevation data dips with the
+    road, so fill every hollow that is too steep for a train."""
+    rails = [ln for ln in lines if ln["c"] == "rail"]
+    for sign in (1.0, -1.0):                          # the highest reachable level, then back down
+        height = [sign * ln["z"] for ln in rails]
+        node = {}
+        for _ in range(8):
+            change = False
+            for k, ln in enumerate(rails):
+                d, z = ln["d"], height[k]
+                a, b = node_key(ln["xy"][0]), node_key(ln["xy"][-1])
+                z = np.maximum(z, np.maximum(node.get(a, -1e9) - grade * d, node.get(b, -1e9) - grade * (d[-1] - d)))
+                z = np.maximum(np.maximum.accumulate(z + grade * d) - grade * d,
+                               np.maximum.accumulate((z - grade * d)[::-1])[::-1] + grade * d)
+                height[k] = z
+                for key, v in ((a, z[0]), (b, z[-1])):
+                    if v > node.get(key, -1e9) + 0.01:
+                        node[key], change = float(v), True
+            if not change:
+                break
+        for ln, z in zip(rails, height):
+            ln["z"] = sign * z
 
 
 def clear_crossings(lines, log):
     """Room under every bridge. The elevation data has no bridges, so a ramp that is on stilts
     all the way, or a short bridge over a road in a cutting, comes out too low, some even flat on
-    the road they cross. Bridges are raised with ramps on both sides; under city streets and
-    railways the road below is dug out instead."""
+    the road they cross. Bridges are raised with ramps on both sides; under city streets and short
+    railway bridges the road below is dug out instead."""
     touch = defaultdict(list)
     for k, ln in enumerate(lines):
         ln["d"] = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(ln["xy"], axis=0).T))])
@@ -513,6 +564,8 @@ def clear_crossings(lines, log):
     decks = np.array([k for k, ln in enumerate(lines) if ln["br"] and not ln.get("lm")], dtype=int)
     if not len(decks):
         return
+    level_rails(lines)
+    joints = _joints(lines)
     ki, mi = shapely.STRtree(geoms).query(geoms[decks], predicate="crosses")
     ki = decks[ki]
     hits = shapely.intersection(geoms[ki], geoms[mi])
@@ -521,9 +574,10 @@ def clear_crossings(lines, log):
         a, b = lines[u], lines[o]
         if b.get("lm") or b["br"] and b["lv"] >= a["lv"] or not a["flagged"] and a["lv"] <= b["lv"]:
             continue
+        shared = [a["xy"][v] for v, node in joints[0][u] if any(k == o for k, _ in joints[1][node])]
         for q in getattr(p, "geoms", [p]):
-            if q.geom_type != "Point":
-                continue
+            if q.geom_type != "Point" or any(abs(q.x - x) + abs(q.y - y) < 0.5 for x, y in shared):
+                continue                              # not a bridge there, but a junction
             d, e = geoms[u].project(q), geoms[o].project(q)
             sine = max(_sine(geoms[u], d, geoms[o], e), 0.4)
             need = CLEAR_RAIL if b["c"] == "rail" else CLEAR_FOOT if b["c"] in FOOT else CLEAR
@@ -531,41 +585,73 @@ def clear_crossings(lines, log):
             if not b["br"] and b["c"] != "rail" and b["c"] not in FOOT:
                 on = np.abs(b["d"] - e) < a["w"] / 2 / sine + 16.0
                 b["under"] = b.get("under", False) | on
+    if not todo:
+        return
 
     def gaps():
         return np.array([np.interp(d, lines[u]["d"], lines[u]["z"]) - np.interp(e, lines[o]["d"], lines[o]["z"])
                          for u, d, o, e, *_ in todo])
 
-    if not todo:
-        return
+    def digs(q):
+        """Is it the lower road that gives way?"""
+        u, _, o, e = todo[q][:4]
+        a, b = lines[u], lines[o]
+        if first[q] < -1.5 or np.interp(e, b["d"], ground[o] - b["z"]) > CLEAR_RAIL:
+            return False
+        if b["br"] or b["c"] == "rail":
+            return False
+        if a["c"] == "rail":
+            return a["d"][-1] < VIADUCT
+        return b["c"] in ("motorway", "trunk") and a["c"] not in ("motorway", "trunk") and a["c"] not in FOOT
+
     need = np.array([t[-1] for t in todo])
     first = gaps()
+    ground = [ln["z"] for ln in lines]
+    left = np.maximum(need - first, 0.0) + 2.0        # a crossing whose roads meet nearby may never fit
     for turn in range(8):
-        low = need - gaps()
+        low = np.minimum(need - gaps(), left)
         moves = {}
         for q in np.flatnonzero(low > 0.12):
             u, d, o, e, fu, fo, _ = todo[q]
-            a, b = lines[u], lines[o]
-            dig = not b["br"] and b["c"] != "rail" and b["c"] not in FOOT and not b.get("lm") and turn < 5 and (
-                a["c"] == "rail" or b["c"] in ("motorway", "trunk") and a["c"] not in ("motorway", "trunk") and a["c"] not in FOOT)
             part = {}
+            dig = digs(q)
+            if turn == 0 and not dig:                 # what is dug out for one bridge helps the next
+                continue
+            left[q] -= low[q]
             if dig:
-                _bend(lines, touch, o, e, -float(low[q]), fo, part)
+                _bend(lines, joints, o, e, -float(low[q]), fo, u, part)
             else:
-                _bend(lines, touch, u, d, float(low[q]), fu, part)
+                _bend(lines, joints, u, d, float(low[q]), fu, o, part)
             for k, m in part.items():
                 up, down = moves.get(k, (0.0, 0.0))
                 moves[k] = (np.maximum(up, m), np.minimum(down, m))
-        if not moves:
+        if not moves and turn > 0:
             break
         for k, (up, down) in moves.items():
             lines[k]["z"] = lines[k]["z"] + up + down
-    after = gaps()
-    log(f"  {len(todo)} crossings under bridges: {int((first < need - 1.0).sum())} were too low, now "
-        f"{int((after < need - 1.0).sum())}; lowest {after.min():.1f} m, {turn} rounds")
+    # Sidewalks go with their bridge again, and what ends at a road ends at its height.
     ground_z = {}
     _snap_walkways(lines, touch, ground_z)
     _ramp_roads(lines, touch, ground_z)
+    _ramp_roads(lines, touch, _road_ends(lines, joints))
+    after = gaps()
+    log(f"  {len(todo)} crossings under bridges: {int((first < need - 1.0).sum())} were too low, now "
+        f"{int((after < need - 1.0).sum())}; lowest {after.min():.1f} m, {turn} rounds")
+
+
+def _road_ends(lines, joints):
+    """Heights for the ends of side roads and paths: that of the road they end at."""
+    out = {}
+    for meet in joints[1].values():
+        ends = [(o, v) for o, v in meet if v in (0, len(lines[o]["z"]) - 1) and not lines[o]["br"]]
+        through = [(o, v) for o, v in meet if (o, v) not in ends]
+        if not ends or not through:
+            continue
+        o, v = max(through, key=lambda t: (lines[t[0]]["c"] not in FOOT, lines[t[0]]["w"]))
+        z = float(lines[o]["z"][v])
+        if any(abs(z - lines[k]["z"][i]) > 0.1 for k, i in ends):
+            out[node_key(lines[o]["xy"][v])] = z
+    return out
 
 
 def abutment_points(ln):

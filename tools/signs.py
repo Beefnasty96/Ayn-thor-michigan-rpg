@@ -9,6 +9,8 @@
   * Street names: no public data has the posts themselves, but every corner where two named
     roads meet gets one, with the real names. They share the post of a stop sign, or hang
     beside the lights.
+  * Exit signs on highways: numbers are mapped at the exits, and what the real sign says in the
+    `destinations` of the road before it. Exits without that name the road the ramp leads to.
 
 The whole state takes about two minutes and is written as one small file per 32 km region, which
 ships inside the game (3 cm steps, see `pack_tile` for the format):
@@ -32,11 +34,12 @@ import pyarrow.compute as pc
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 import shapely
+import shapely.ops
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sources  # noqa: E402
-from build_tiles import ROAD_WIDTH, TILE, TO_M, to_meters  # noqa: E402
+from build_tiles import TILE, TO_M, one_way, road_width, to_meters  # noqa: E402
 
 REGION = 32
 BBOX = (-90.45, 41.69, -82.4, 48.3)
@@ -70,15 +73,15 @@ def fetch(cache: Path):
     roads, points = cache / f"roads_{sources.OVERTURE_RELEASE}.parquet", cache / f"signs_{sources.OVERTURE_RELEASE}.parquet"
     if not roads.exists():
         d = ds.dataset(f"{root}/theme=transportation/type=segment/", filesystem=sources._s3(), format="parquet")
-        tb = d.to_table(columns=["geometry", "class", "subclass", "names", "routes", "connectors", "access_restrictions",
-                                 "width_rules", "road_flags"],
+        tb = d.to_table(columns=["id", "geometry", "class", "subclass", "names", "routes", "connectors", "access_restrictions",
+                                 "width_rules", "road_flags", "destinations"],
                         filter=f & (pc.field("subtype") == "road") & pc.field("class").isin(CLASSES))
         pq.write_table(tb, roads, compression="zstd")
         log("roads downloaded")
     if not points.exists():
         d = ds.dataset(f"{root}/theme=base/type=infrastructure/", filesystem=sources._s3(), format="parquet")
         tb = d.to_table(columns=["geometry", "class", "source_tags"],
-                        filter=f & pc.field("class").isin(["stop", "give_way", "traffic_signals"]))
+                        filter=f & pc.field("class").isin(["stop", "give_way", "traffic_signals", "motorway_junction"]))
         pq.write_table(tb, points, compression="zstd")
         log("signs downloaded")
     return pq.read_table(roads), pq.read_table(points)
@@ -117,18 +120,9 @@ class Roads:
         sub = tb["subclass"].to_pylist()
         self.lane = np.array([s in ("driveway", "parking_aisle", "alley", "drive_through") for s in sub])
         self.link = np.array([s == "link" for s in sub])
-        self.half = np.array([ROAD_WIDTH[CLASSES[c]] / 2 for c in self.cls])
-        for k, wr in enumerate(tb["width_rules"].to_pylist()):
-            vals = [w["value"] for w in wr or [] if w.get("value") and not w.get("between")]
-            if vals and 2.0 <= vals[0] <= 40.0:
-                self.half[k] = vals[0] / 2
-        self.oneway = np.zeros(n, np.int8)
-        for k, rules in enumerate(tb["access_restrictions"].to_pylist()):
-            for r in rules or []:
-                w = r["when"] or {}
-                if (r["access_type"] == "denied" and w.get("heading") and not w.get("mode") and not w.get("using")
-                        and not w.get("vehicle") and not w.get("during") and not r["between"]):
-                    self.oneway[k] = 1 if w["heading"] == "backward" else -1
+        self.oneway = np.array([one_way(rules) for rules in tb["access_restrictions"].to_pylist()], np.int8)
+        self.half = np.array([road_width(CLASSES[c], link, way, wr) / 2 for c, link, way, wr in
+                              zip(self.cls, self.link, self.oneway, tb["width_rules"].to_pylist())])
         self.names = [""]
         ids = {"": 0}
         self.name = np.zeros(n, np.int32)
@@ -139,6 +133,7 @@ class Roads:
             if s:
                 self.name[k] = ids.setdefault(s, len(ids))
         self.names = list(ids)
+        self._highways(tb, sub)
         root = [street_root(s) for s in self.names]
         rid = {}
         self.root = np.array([rid.setdefault(r, len(rid)) for r in root], np.int32)     # name -> its street
@@ -157,6 +152,32 @@ class Roads:
         self.nxy = np.zeros((self.nodes, 2))
         self.nxy[self.cnode] = self.at(self.cseg, self.cat)
         self._legs()
+
+    def _highways(self, tb, sub):
+        """What the exit signs need: bridges, route numbers, and what signs say about ramps."""
+        self.route = {}
+        for k in np.flatnonzero(self.cls >= RANK["trunk"]).tolist():
+            name = highway_name(tb["routes"][k].as_py())
+            if name:
+                self.route[k] = name
+        self.bridges = []
+        flags = tb["road_flags"]
+        for k in np.flatnonzero(pc.greater(pc.fill_null(pc.list_value_length(flags), 0), 0).to_numpy(zero_copy_only=False)):
+            for f in flags[int(k)].as_py():
+                if "is_bridge" in (f["values"] or []):
+                    a, b = f["between"] or (0.0, 1.0)
+                    line = shapely.LineString(self.xy[self.off[k]:self.off[k + 1]])
+                    self.bridges.append(shapely.ops.substring(line, a, b, normalized=True))
+        ramp = {}
+        ids = tb["id"]
+        for k in np.flatnonzero(self.cls >= RANK["primary"]).tolist():
+            ramp[ids[k].as_py()] = k
+        self.says = {}
+        for rows in tb["destinations"].to_pylist():
+            for d in rows or []:
+                k = ramp.get(d["to_segment_id"])
+                if k is not None and d["labels"]:
+                    self.says.setdefault(k, collections.Counter())[tuple((l["type"], l["value"]) for l in d["labels"])] += 1
 
     def at(self, seg, s):
         """Points on roads."""
@@ -276,6 +297,16 @@ def route_name(routes) -> str:
         if net == "US:MI":
             return f"M-{ref}" if ref[0].isdigit() else ref
     return ""
+
+
+def highway_name(routes) -> str:
+    """The number a highway is best known by: "I-96" rather than "M-43"."""
+    best = []
+    for r in routes or []:
+        ref, net = (r.get("ref") or "").strip(), r.get("network") or ""
+        if ref and not r.get("between") and net in ("US:I", "US:US", "US:MI"):
+            best.append((("US:I", "US:US", "US:MI").index(net), len(ref), f"{('I', 'US', 'M')[('US:I', 'US:US', 'US:MI').index(net)]}-{ref}"))
+    return min(best)[2] if best else ""
 
 
 def street_root(name: str) -> str:
@@ -708,6 +739,217 @@ def name_posts(R, posts, lit):
     return len(nodes) - len(skip), n_posts
 
 
+# ---------------------------------------------------------------- highway exits
+
+LEFT, OVERHEAD, GORE, ARROW = 1, 2, 4, 8
+KEEP_BRIDGE = 28.0    # no exit sign this close to a bridge
+
+
+def walk(R, seg, s, way, dist, against=False, ramp=False):
+    """Follow a highway (`against`: towards where its traffic comes from) for `dist` meters.
+    Returns (road, place, way, [(meters, node) passed]), the road is -1 where it's unclear."""
+    gone, passed = 0.0, []
+    for _ in range(60):
+        a, b = R.cofs[seg], R.cofs[seg + 1]
+        for k in (range(a, b) if way > 0 else range(b - 1, a - 1, -1)):
+            d = (R.cat[k] - s) * way
+            if 0.5 < d and gone + d < dist:
+                passed.append((gone + d, int(R.cnode[k])))
+        room = R.len[seg] - s if way > 0 else s
+        if gone + room >= dist:
+            return seg, s + way * (dist - gone), way, passed
+        node = R.cnode[b - 1 if way > 0 else a]
+        d = R.heading(seg, R.len[seg] if way > 0 else 0.0, way)
+        on = [q for q in R.leg_range(node) if (R.lin[q] if against else R.lout[q]) and R.lseg[q] != seg
+              and (ramp or not R.link[R.lseg[q]]) and R.cls[R.lseg[q]] >= RANK["primary"]]
+        if not on:
+            return -1, 0.0, way, passed
+        q = max(on, key=lambda q: float(R.lhead[q] @ d))
+        if float(R.lhead[q] @ d) < 0.6:
+            return -1, 0.0, way, passed
+        gone += room
+        seg, s, way = R.lseg[q], R.ls[q], R.lway[q]
+    return -1, 0.0, way, passed
+
+
+def route_label(text):
+    """As on Michigan's signs: "US 127 South" -> "US-127 South", "BUS US 127" -> "US-127 BUS"."""
+    m = re.match(r"^(BUS |BL |BR |BS )?(I|US|M|OH|IN|SR)[ -]?(\d+)\b ?(.*)$", text.strip(), re.I)
+    if not m:
+        return short_name(text)
+    kind = (m[1] or "").strip().upper()
+    rest = m[4].title()
+    for a, b in (("Business Loop", "BL"), ("Business Spur", "BS"), ("Business", "BUS"), ("Bus", "BUS"), ("Bl", "BL")):
+        rest = re.sub(rf"\b{a}\b", b, rest)
+    return " ".join(w for w in (f"{m[2].upper()}-{m[3]}", kind, rest) if w)
+
+
+def exit_lines(labels):
+    """What an exit sign says, at most three lines: routes, then streets, then cities."""
+    routes, streets, places = [], [], []
+    for kind, text in labels:
+        text = text.replace("\n", " ").strip()
+        text = " ".join(w.title() if w in ("NORTH", "SOUTH", "EAST", "WEST") else w for w in text.split(" "))
+        if "Emergency" in text or not text:
+            continue
+        if kind in ("route_ref", "toward_route_ref"):
+            text = route_label(text)
+            routes.append(("To " if kind == "toward_route_ref" else "") + text)
+            continue
+        text = short_name(text)
+        last = text.split(" ")[-1]
+        (streets if kind == "street" or last in SHORT.values() and " " in text else places).append(text)
+    lines = []
+    for text in sorted(dict.fromkeys(routes), key=lambda t: t.startswith("To ")):
+        if lines and len(lines[-1]) + len(text) <= 20 and not text.startswith("To "):
+            lines[-1] += " / " + text
+        else:
+            lines.append(text)
+    lines = lines[:2]
+    for text in dict.fromkeys(streets + places):
+        if text and not any(text in t for t in lines):
+            lines.append(text)
+    return lines[:3]
+
+
+def leads_to(R, q):
+    """The road at the end of a ramp, for exits nobody wrote the sign of down."""
+    seg, s, way = R.lseg[q], R.ls[q], R.lway[q]
+    for _ in range(12):
+        node = R.cnode[R.cofs[seg + 1] - 1 if way > 0 else R.cofs[seg]]
+        on = [o for o in R.leg_range(node) if R.lseg[o] != seg]
+        for o in sorted(on, key=lambda o: -R.cls[R.lseg[o]]):
+            k = R.lseg[o]
+            if not R.link[k] and (R.name[k] or k in R.route):
+                return [R.route[k]] if k in R.route else [R.names[R.name[k]]]
+        d = R.heading(seg, R.len[seg] if way > 0 else 0.0, way)
+        on = [o for o in on if R.lout[o] and R.link[R.lseg[o]]]
+        if not on:
+            return []
+        o = max(on, key=lambda o: float(R.lhead[o] @ d))
+        seg, s, way = R.lseg[o], R.ls[o], R.lway[o]
+    return []
+
+
+def exit_number(tag, left):
+    ref = tag.get("ref:left" if left else "ref:right") or tag.get("ref") or ""
+    ref = re.sub(r"[^0-9A-Za-z-]", "", ref.replace(";", "-").replace(",", "-")).upper()
+    m = re.match(r"^(\d+)([A-Z])-\1([A-Z])$", ref)            # 44A;44B -> 44A-B
+    return f"{m[1]}{m[2]}-{m[3]}" if m else ref[:8]
+
+
+def find_exits(R, hits, tags):
+    """Every place where a ramp leaves a highway: [{node, main, ramp, on, left, number, lines}].
+    `main`, `ramp`, `on` are the legs traffic comes from, leaves by and goes on by."""
+    number = {}
+    for h, tag in zip(hits, tags):
+        for seg, s in h:
+            for k in range(R.cofs[seg], R.cofs[seg + 1]):
+                if abs(R.cat[k] - s) < 0.3:
+                    number[int(R.cnode[k])] = tag
+    big = (R.cls[R.lseg] >= RANK["trunk"]) & (R.oneway[R.lseg] != 0) & ~R.link[R.lseg]
+    come = np.bincount(R.lnode, weights=big & R.lin, minlength=R.nodes)
+    ramps = np.bincount(R.lnode, weights=R.link[R.lseg] & R.lout, minlength=R.nodes)
+    goes = np.bincount(R.lnode, weights=big & R.lout, minlength=R.nodes)
+    out, count = [], collections.Counter()
+    for node in np.flatnonzero((come == 1) & (ramps >= 1) & (goes == 1)).tolist():
+        legs = list(R.leg_range(node))
+        main = next(q for q in legs if big[q] and R.lin[q])
+        on = next(q for q in legs if big[q] and R.lout[q])
+        d = -R.lhead[main]
+        if R.cls[R.lseg[main]] < MOTORWAY and node not in number:
+            continue                                  # turning lanes of ordinary divided roads
+        for q in legs:
+            k = int(R.lseg[q])
+            if not (R.link[k] and R.lout[q]) or float(R.lhead[q] @ d) < 0.5:
+                continue
+            h, m = (R.at(*walk(R, R.lseg[o], R.ls[o], R.lway[o], 60.0, ramp=o == q)[:2]) - R.nxy[node] for o in (q, on))
+            left = m[0] * h[1] - m[1] * h[0] > 0
+            says = R.says.get(k)
+            lines = exit_lines(says.most_common(1)[0][0]) if says else []
+            count["sign text mapped" if lines else "named after the road it leads to"] += 1
+            lines = lines or leads_to(R, q)
+            no = exit_number(number.get(node, {}), left)
+            count["with a number" if no else "without a number"] += 1
+            if lines or no:
+                out.append(dict(node=node, main=main, on=on, ramp=q, left=left, number=no, lines=lines))
+    return out, count
+
+
+def exit_signs(R, exits):
+    """Places the signs of every exit: half a mile ahead, before the ramp and where it splits off."""
+    leaves = np.bincount(R.lnode, weights=R.link[R.lseg] & R.lout, minlength=R.nodes) > 0
+    cand = []                                         # (sign, order, point, room it needs)
+    signs = []
+
+    def beside(sign, order, seg, s, way, left, wide):
+        """Places next to the road, `way` is against the traffic there."""
+        d = -R.heading(seg, s, way)
+        side = right_of(d) * (-1 if left else 1)
+        p = R.at(seg, s)
+        for k, more in enumerate((2.4, 4.5)):
+            cand.append((sign, order + k * 0.1, p + side * (R.half[seg] + wide / 2 + more), wide / 2 + 0.6, d, 0))
+        cand.append((sign, order + 10, p + side * (R.half[seg] + 1.7), 0.9, d, OVERHEAD))
+
+    for e in exits:
+        q, left = e["main"], e["left"]
+        seg, s, way = R.lseg[q], R.ls[q], R.lway[q]
+        wide = max([len(t) for t in e["lines"]] + [6]) * 0.36 + 2.2
+        ahead = walk(R, seg, s, way, 830.0, against=True)
+        other = min([d for d, n in ahead[3] if leaves[n]], default=1e9)
+        if e["lines"]:
+            signs.append(dict(kind=ARROW | (LEFT if left else 0), number=e["number"], lines=e["lines"]))
+            for order, dist in enumerate((130, 160, 105, 190, 80, 220, 55, 250)):
+                if dist < other - 6:
+                    w = walk(R, seg, s, way, dist, against=True)
+                    if w[0] >= 0:
+                        beside(len(signs) - 1, order, *w[:3], left, wide)
+            if other > 830.0:
+                signs.append(dict(kind=LEFT if left else 0, number=e["number"], lines=e["lines"][:2] + ["1/2 MILE"]))
+                for order, dist in enumerate((800, 770, 830, 740, 710)):
+                    w = walk(R, seg, s, way, dist, against=True)
+                    if w[0] >= 0:
+                        beside(len(signs) - 1, order, *w[:3], left, wide)
+        if e["number"]:
+            signs.append(dict(kind=GORE | ARROW | (LEFT if left else 0), number=e["number"], lines=[]))
+            for order, dist in enumerate(range(20, 330, 6)):
+                a = walk(R, R.lseg[e["ramp"]], R.ls[e["ramp"]], R.lway[e["ramp"]], dist, ramp=True)
+                b = walk(R, R.lseg[e["on"]], R.ls[e["on"]], R.lway[e["on"]], dist)
+                if a[0] < 0 or b[0] < 0:
+                    break
+                p, o = R.at(a[0], a[1]), R.at(b[0], b[1])
+                gap = float(np.hypot(*(o - p)))
+                room = gap - R.half[a[0]] - R.half[b[0]]
+                if room > 4.0:
+                    mid = p + (o - p) / gap * (R.half[a[0]] + room / 2)
+                    cand.append((len(signs) - 1, order, mid, 1.7, R.heading(b[0], b[1], b[2]), 0))
+                if room > 9.0:
+                    break
+    xy = np.array([c[2] for c in cand])
+    pts = shapely.points(xy)
+    room = np.full(len(cand), 99.0)
+    lines = shapely.linestrings(R.xy, indices=R.vseg)
+    p, k = shapely.STRtree(lines).query(pts, predicate="dwithin", distance=16.0)
+    np.minimum.at(room, p, shapely.distance(pts[p], lines[k]) - R.half[k])
+    near = np.zeros(len(cand), bool)
+    near[shapely.STRtree(R.bridges).query(pts, predicate="dwithin", distance=KEEP_BRIDGE)[0]] = True
+    best = {}
+    for i, c in enumerate(cand):
+        if room[i] >= c[3] and not near[i] and (c[0] not in best or c[1] < cand[best[c[0]]][1]):
+            best[c[0]] = i
+    count = collections.Counter()
+    out = []
+    for n, sign in enumerate(signs):
+        what = "at the split" if sign["kind"] & GORE else "before the exit" if sign["kind"] & ARROW else "half a mile ahead"
+        if n not in best:
+            count[what + ", no room"] += 1
+            continue
+        c = cand[best[n]]
+        count[what + (", over the road" if c[5] else "")] += 1
+        out.append(dict(sign, kind=sign["kind"] | c[5], xy=c[2], d=c[4]))
+    return out, count
+
+
 # ---------------------------------------------------------------- clear of the roads
 
 def step_aside(R, xy, keep):
@@ -740,7 +982,7 @@ def angle(d):
     return int(round(math.atan2(d[1], d[0]) / (2 * math.pi) * 256)) % 256
 
 
-def pack_tile(R, i, j, posts, sites) -> bytes:
+def pack_tile(R, i, j, posts, sites, exits) -> bytes:
     """One tile, little-endian. Positions are in 1/64 m from the tile's west / north edge, angles
     are of travel, 1/256 turn counter-clockwise from east, names count from 1 (0 = none).
 
@@ -752,6 +994,9 @@ def pack_tile(R, i, j, posts, sites) -> bytes:
           uint8 spans, each: uint8 pole, int16 cm east, int16 cm south (its other end), uint8 other
           pole (255 = an arm), uint8 travel angle, uint8 phase, uint16 street name, uint8 its place,
           uint8 heads, each: uint8 place along the span (1/255)
+      uint16 exit signs, then for each: uint16 u, uint16 v, uint8 kind (1 on the left, 2 over the
+          road, 4 where the ramp splits off, 8 with an arrow), uint8 travel angle, uint16 number,
+          uint8 lines, each: uint16 text
     """
     x0, y1 = i * TILE, (j + 1) * TILE
     names, table = {}, []
@@ -759,7 +1004,11 @@ def pack_tile(R, i, j, posts, sites) -> bytes:
     def name(k):
         if k == -1:
             return 0
-        text = R.names[k] if k >= 0 else R.root_name[-2 - k]
+        return word(R.names[k] if k >= 0 else R.root_name[-2 - k])
+
+    def word(text):
+        if not text:
+            return 0
         if text not in names:
             names[text] = len(names) + 1
             table.append(text)
@@ -787,18 +1036,24 @@ def pack_tile(R, i, j, posts, sites) -> bytes:
             body.append(struct.pack("<BhhBBBHBB", w["a"], *cm(w["end"]), w["b"] if w["b"] >= 0 else 255, angle(w["d"]),
                                     w["phase"], name(w["name"]), int(w["sign"] * 255), len(w["heads"])))
             body.append(bytes(int(min(max(t, 0.0), 1.0) * 255) for t in w["heads"]))
+    body.append(struct.pack("<H", len(exits)))
+    for e in exits:
+        body.append(struct.pack("<HHBBHB", *spot(e["xy"]), e["kind"], angle(e["d"]), word(e["number"]), len(e["lines"])))
+        body.extend(struct.pack("<H", word(t)) for t in e["lines"])
     head = [struct.pack("<H", len(table))] + [struct.pack("<B", len(t)) + t.encode("ascii") for t in table]
     return b"".join(head + body)
 
 
-def write(R, out: Path, posts, sites):
-    """{ri}_{rj}.bin per region, gzipped: "MIS1", uint16 tiles, then for each uint8 i, uint8 j in
+def write(R, out: Path, posts, sites, exits):
+    """{ri}_{rj}.bin per region, gzipped: "MIS2", uint16 tiles, then for each uint8 i, uint8 j in
     the region, uint32 offset of its data from the start of the file."""
-    tiles = collections.defaultdict(lambda: ([], []))
+    tiles = collections.defaultdict(lambda: ([], [], []))
     for p in posts:
         tiles[int(p["xy"][0] // TILE), int(p["xy"][1] // TILE)][0].append(p)
     for s in sites:
         tiles[int(s["c"][0] // TILE), int(s["c"][1] // TILE)][1].append(s)
+    for e in exits:
+        tiles[int(e["xy"][0] // TILE), int(e["xy"][1] // TILE)][2].append(e)
     regions = collections.defaultdict(list)
     for (i, j), v in sorted(tiles.items()):
         regions[i // REGION, j // REGION].append((i % REGION, j % REGION, pack_tile(R, i, j, *v)))
@@ -808,7 +1063,7 @@ def write(R, out: Path, posts, sites):
     total = 0
     for (ri, rj), items in regions.items():
         at = 6 + 6 * len(items)
-        head = [b"MIS1", struct.pack("<H", len(items))]
+        head = [b"MIS2", struct.pack("<H", len(items))]
         for i, j, data in items:
             head.append(struct.pack("<BBI", i, j, at))
             at += len(data)
@@ -829,8 +1084,8 @@ def main():
     R = Roads(roads, inside)
     del roads
     log(f"{len(R.cls)} roads, {R.nodes} connectors, {len(R.names) - 1} street names")
-    posts, sites = place(R, points, inside)
-    log("%d files, %.1f MB" % ((lambda n, b: (n, b / 1e6))(*write(R, a.out, posts, sites))))
+    posts, sites, exits = place(R, points, inside)
+    log("%d files, %.1f MB" % ((lambda n, b: (n, b / 1e6))(*write(R, a.out, posts, sites, exits))))
 
 
 def place(R, points, inside):
@@ -870,7 +1125,11 @@ def place(R, points, inside):
             if w["b"] == k:
                 w["end"] = s["poles"][k]
     log(f"{len(posts.items)} posts, {len(sites)} sets of lights")
-    return posts.items, sites
+    exits, count = find_exits(R, *of("motorway_junction"))
+    log(f"{len(exits)} highway exits", dict(count))
+    exits, count = exit_signs(R, exits)
+    log("exit signs:", dict(count))
+    return posts.items, sites, exits
 
 
 if __name__ == "__main__":
