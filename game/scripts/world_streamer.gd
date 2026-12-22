@@ -83,6 +83,31 @@ func height_at(world_xy: Vector2) -> float:
 	return MapTileBuilder.height_at(d, world_xy.x - k.x * TILE, (k.y + 1) * TILE - world_xy.y)
 
 
+## True when the tile under a world point is loaded in full detail (ground, roads, collision).
+func has_surface(world_xy: Vector2) -> bool:
+	var k := tile_of(world_xy)
+	return _loaded.has(k) and not _loaded[k].ride.is_empty()
+
+
+## The surface wheels roll on at a world point: [height, normal, on_road], or [] when its
+## tile isn't loaded in full detail. See RideSurface.sample for from_z.
+func surface_at(world_xy: Vector2, from_z: float) -> Array:
+	var k := tile_of(world_xy)
+	if not _loaded.has(k) or _loaded[k].ride.is_empty():
+		return []
+	var p := _local(k, world_xy)
+	return RideSurface.sample(_loaded[k].data, _loaded[k].ride, p.x, p.y, from_z)
+
+
+## Water level at a world point, or NAN on dry land.
+func water_at(world_xy: Vector2) -> float:
+	var k := tile_of(world_xy)
+	if not _loaded.has(k) or _loaded[k].ride.is_empty():
+		return NAN
+	var p := _local(k, world_xy)
+	return RideSurface.water_at(_loaded[k].ride, p.x, p.y)
+
+
 ## Synchronously build the tiles around a point (used at spawn and for screenshots).
 func load_now(world_xy: Vector2, radius: int) -> void:
 	var c := tile_of(world_xy)
@@ -237,7 +262,7 @@ func _attach(res: Dictionary) -> void:
 		node.add_child(body)
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
-		"door_mm": res.get("door_mm")}
+		"door_mm": res.get("door_mm"), "ride": res.get("ride", {})}
 
 
 ## Business name over a door, readable from the street.

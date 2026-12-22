@@ -49,11 +49,34 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Fast travel to the next town | Select | T |
+| Get on / off the ATV | X | E |
+| Bring the ATV to you | D-pad up | G |
+
+Riding the ATV:
+
+| | Thor / gamepad | Keyboard |
+|---|---|---|
+| Gas / brake, then reverse | RT / LT | W / S |
+| Steer | left stick | A / D |
+| Handbrake (slides the tail) | A | Space |
+| Tip the nose in the air | left stick up / down | Up / Down |
+| First / third person | R3 | V |
 
 The HUD shows real latitude/longitude, elevation, tile id, FPS and map download progress.
 Fast travel cycles through 15 places (Detroit, Ann Arbor, Lansing, Grand Rapids, Mackinaw City,
 Marquette, Houghton, …); you hover until that area's map pack has downloaded, then drop in.
 The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each, cached after).
+
+## Vehicles
+
+`vehicle.gd` holds the physics every vehicle shares: four sprung wheels, tyre grip that differs on
+road and dirt, mounting, floating in deep water, and parking (an empty vehicle stops simulating).
+`atv.gd` adds the sport quad's numbers, model, rider and engine sound, all made from code
+(`mesh_kit.gd`, `engine_sound.gd`), so a new vehicle is one more file like it. Roads have no
+collision, so wheels get the height of roads, sidewalks and bridge decks from `ride_surface.gd`.
+
+Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
+`ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
 
 ## How the world works
 

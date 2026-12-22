@@ -29,6 +29,9 @@ var catalog: MapCatalog
 var streamer: WorldStreamer
 var player: Player
 var hud: Label
+var atv: ATV
+var prompt: Label
+var speedo: Label
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
@@ -64,7 +67,7 @@ func _ready() -> void:
 	if is_nan(ground):
 		ground = 200.0
 	player.global_position = streamer.to_scene(spawn, ground + float(_shot.get("alt", 0.5)))
-	if _shot.has("path") and not _shot.has("enter"):
+	if _shot.has("path") and not _shot.has("enter") and not _shot.has("ride"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -80,6 +83,10 @@ func _ready() -> void:
 		_travel_test.call_deferred(int(_shot.travel))
 	elif _shot.has("autotest"):
 		_autotest.call_deferred(float(_shot.autotest))
+	elif _shot.has("ride"):
+		var test := RideTest.new()
+		add_child(test)
+		test.run.call_deferred(self, _shot)
 
 	hud = Label.new()
 	hud.position = Vector2(16, 12)
@@ -89,17 +96,99 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	layer.add_child(hud)
 	add_child(layer)
+	prompt = _hud_label(layer, 30, Control.PRESET_CENTER_BOTTOM, Vector2(0, -90))
+	speedo = _hud_label(layer, 54, Control.PRESET_BOTTOM_RIGHT, Vector2(-40, -36))
+	_park_first_atv.call_deferred()
+
+
+func _hud_label(layer: CanvasLayer, size: int, corner: Control.LayoutPreset, offset: Vector2) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 8)
+	l.set_anchors_preset(corner)
+	l.grow_horizontal = Control.GROW_DIRECTION_BOTH if corner == Control.PRESET_CENTER_BOTTOM else Control.GROW_DIRECTION_BEGIN
+	l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	l.position += offset
+	layer.add_child(l)
+	return l
+
+
+## An ATV waits a few steps from where the game starts.
+func _park_first_atv() -> void:
+	if _shot.has("path") and not _shot.has("ride"):
+		return
+	# Collision needs a couple of physics steps before it can be asked for free space.
+	for _i in 3:
+		await get_tree().physics_frame
+	if atv == null:
+		bring_atv()
+
+
+## Put the ATV in the nearest open spot in front of the player. False if there is no room.
+func bring_atv() -> bool:
+	if player.vehicle != null:
+		return false
+	var fresh := atv == null
+	if fresh:
+		atv = ATV.new()
+		atv.name = "ATV"
+		atv.add_to_group("vehicles")
+		atv.setup(streamer)
+	var yaw := player.rotation.y
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.3, 0.9, 2.0)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()] if fresh else [player.get_rid(), atv.get_rid()]
+	var space := get_world_3d().direct_space_state
+	for dist: float in [3.6, 5.5, 8.0]:
+		for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.7, -1.7, PI]:
+			var a := yaw + turn
+			var w := streamer.to_world(player.global_position + Vector3(-sin(a), 0, -cos(a)) * dist)
+			var s := streamer.surface_at(w, INF)
+			if s.is_empty() or s[1].y < 0.85 or not is_nan(streamer.water_at(w)):
+				continue
+			q.transform = Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), streamer.to_scene(w, float(s[0]) + 0.95))
+			if not space.intersect_shape(q, 1).is_empty():
+				continue
+			# Walls are hollow shells, so also make sure none stands between here and there.
+			var sight := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP, q.transform.origin, 1, q.exclude)
+			sight.hit_back_faces = true
+			if not space.intersect_ray(sight).is_empty():
+				continue
+			# And not indoors.
+			sight.to = sight.to + Vector3.UP * 60.0
+			sight.from = q.transform.origin
+			if not space.intersect_ray(sight).is_empty():
+				continue
+			if fresh:
+				add_child(atv)
+			# Side on, so it's easy to walk up to.
+			atv.place(w, yaw + PI * 0.5)
+			return true
+	if fresh:
+		atv.free()
+		atv = null
+	return false
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fast_travel"):
 		fast_travel((_dest + 1) % DESTINATIONS.size())
+	elif event.is_action_pressed("bring_vehicle") and player.vehicle == null:
+		if not bring_atv():
+			_travel_msg = "No room for the ATV here: try an open spot outside."
+		elif _travel_msg.begins_with("No room"):
+			_travel_msg = ""
 
 
 func fast_travel(index: int) -> void:
 	if not catalog.has_full_map() and index != 0:
 		_travel_msg = "Fast travel needs the map index: connect to Wi-Fi and restart."
 		return
+	player.get_off()
 	_dest = index
 	var d: Array = DESTINATIONS[index]
 	var w := _lonlat_to_world(Vector2(d[1], d[2]))
@@ -167,7 +256,10 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or _shot.has("path"):
+	if player == null or (_shot.has("path") and not _shot.has("ride")):
+		return
+	if player.vehicle != null:
+		_keep_vehicle_in_michigan(player.vehicle)
 		return
 	var w := streamer.to_world(player.global_position)
 	# Michigan ends at its border: don't let the player leave the mapped area.
@@ -190,7 +282,32 @@ func _physics_process(_delta: float) -> void:
 		player.velocity.y = 0.0
 
 
+func _keep_vehicle_in_michigan(v: Vehicle) -> void:
+	var w := streamer.to_world(v.global_position)
+	if catalog.status(streamer.tile_of(w)) != MapCatalog.NONE:
+		_last_good = w
+	elif _last_good != Vector2.INF:
+		v.global_position = streamer.to_scene(_last_good, v.global_position.y)
+		v.linear_velocity = Vector3.ZERO
+
+
+func _update_ride_hud() -> void:
+	var pad := not Input.get_connected_joypads().is_empty()
+	var v := player.vehicle
+	speedo.visible = v != null
+	if v != null:
+		speedo.text = "%d mph" % roundi(absf(v.speed) * 2.23694)
+		prompt.text = "" if absf(v.speed) > 3.0 else (
+			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
+			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
+		return
+	var near := player.vehicle_in_reach() if not player.flying else null
+	prompt.text = "" if near == null else "%s   Ride %s" % ["X" if pad else "E", near.title]
+
+
 func _process(delta: float) -> void:
+	if prompt != null:
+		_update_ride_hud()
 	_hud_timer -= delta
 	if hud == null or _hud_timer > 0.0:
 		return
@@ -203,6 +320,10 @@ func _process(delta: float) -> void:
 		ll.y, ll.x, ground if not is_nan(ground) else 0.0, t.x, t.y,
 		"FLY (Y)" if player.flying else "WALK", Engine.get_frames_per_second(),
 		streamer.loaded_count(), streamer.pending_count()]
+	if player.vehicle != null:
+		text = text.replace("WALK", "RIDE")
+	else:
+		text += "\nBring ATV: %s" % ("D-pad up" if not Input.get_connected_joypads().is_empty() else "G")
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,

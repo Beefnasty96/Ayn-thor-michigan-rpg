@@ -7,6 +7,11 @@ extends CharacterBody3D
 ##   Y / F              toggle fly     RT / E, LT / Q       fly up / down
 ##   R1 (in fly mode)   fly faster
 ##   Select / T         fast travel to the next town (handled in main.gd)
+##   X / E              get on or off a vehicle
+## Riding:
+##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
+##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
+##   R3 / V             first or third person          D-pad up / G   bring the ATV here
 
 const WALK_SPEED := 4.5
 const SPRINT_SPEED := 8.0
@@ -21,20 +26,31 @@ var flying := false
 ## Scripted movement for automated tests (stick-style vector, zero = use input).
 var auto_move := Vector2.ZERO
 var camera: Camera3D
+var vehicle: Vehicle                 ## what we are riding, or null
+var third_person := false
 var _pitch := 0.0
+var _shape: CollisionShape3D
+var _ride_yaw := 0.0                 ## looking around while riding, relative to the vehicle
+var _look_idle := 0.0
+var _ride_tilt := Quaternion.IDENTITY
+var _chase_yaw := 0.0
+var _solid_in := 0                   ## physics steps until we collide again after getting off
+
+const EYE := Vector3(0, 1.65, 0)
+const REACH := 2.6                   ## how close to stand to get on a vehicle
 
 
 func _ready() -> void:
 	_setup_input()
-	var shape := CollisionShape3D.new()
+	_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
 	cap.height = 1.8
-	shape.shape = cap
-	shape.position.y = 0.9
-	add_child(shape)
+	_shape.shape = cap
+	_shape.position.y = 0.9
+	add_child(_shape)
 	camera = Camera3D.new()
-	camera.position.y = 1.65
+	camera.position = EYE
 	camera.fov = 75.0
 	camera.near = 0.1
 	camera.far = 6000.0
@@ -86,6 +102,14 @@ func _setup_input() -> void:
 	_bind("fly_up", [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
 	_bind("fly_down", [_key(KEY_Q), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("fly_fast", [_key(KEY_CTRL), _btn(JOY_BUTTON_RIGHT_SHOULDER)])
+	_bind("interact", [_key(KEY_E), _btn(JOY_BUTTON_X)])
+	_bind("gas", [_key(KEY_W), _axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
+	_bind("brake", [_key(KEY_S), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
+	_bind("lean_forward", [_key(KEY_UP), _axis(JOY_AXIS_LEFT_Y, -1)])
+	_bind("lean_back", [_key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1)])
+	_bind("handbrake", [_key(KEY_SPACE), _btn(JOY_BUTTON_A)])
+	_bind("toggle_view", [_key(KEY_V), _btn(JOY_BUTTON_RIGHT_STICK)])
+	_bind("bring_vehicle", [_key(KEY_G), _btn(JOY_BUTTON_DPAD_UP)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
 
 
@@ -97,7 +121,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed("toggle_fly"):
-		set_flying(not flying)
+		if vehicle == null:
+			set_flying(not flying)
+	elif event.is_action_pressed("interact"):
+		if vehicle != null:
+			get_off()
+		elif not flying:
+			var v := vehicle_in_reach()
+			if v != null:
+				get_on(v)
+	elif event.is_action_pressed("toggle_view") and vehicle != null:
+		set_third_person(not third_person)
 
 
 func set_flying(on: bool) -> void:
@@ -114,15 +148,149 @@ func set_look(yaw: float, pitch: float) -> void:
 
 
 func _look(d: Vector2) -> void:
+	if vehicle != null:
+		_ride_yaw = clampf(_ride_yaw - d.x, -PI, PI)
+		_pitch = clampf(_pitch - d.y, -1.2, 1.0)
+		_look_idle = 0.0
+		return
 	rotation.y -= d.x
 	_pitch = clampf(_pitch - d.y, -1.5, 1.5)
 	camera.rotation.x = _pitch
+
+
+## The nearest vehicle close enough to get on, or null.
+func vehicle_in_reach() -> Vehicle:
+	var best: Vehicle = null
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"):
+		var d := global_position.distance_to(v.global_position)
+		if d < REACH and (best == null or d < global_position.distance_to(best.global_position)):
+			best = v
+	return best
+
+
+func get_on(v: Vehicle) -> void:
+	vehicle = v
+	velocity = Vector3.ZERO
+	_solid_in = 0
+	_shape.disabled = true
+	_ride_yaw = 0.0
+	_pitch = 0.0
+	_ride_tilt = Quaternion.IDENTITY
+	_chase_yaw = v.heading()
+	v.mount_rider(self)
+	set_third_person(third_person)
+
+
+## Step off beside the vehicle, on whichever side has room.
+func get_off() -> void:
+	var v := vehicle
+	if v == null:
+		return
+	var yaw := v.heading()
+	var side := Basis(Vector3.UP, yaw)
+	var spot := v.global_position + Vector3.UP * 1.2
+	for off: Vector3 in [Vector3(-1, 0, 0.1), Vector3(1, 0, 0.1), Vector3(0, 0, 1.5), Vector3(0, 0, -1.6)]:
+		var p := v.global_position + side * (off * Vector3(v.step_off, 1, 1))
+		var s := v.streamer.surface_at(v.streamer.to_world(p), v.global_position.y + 0.6)
+		var floor_y: float = maxf(s[0], v.global_position.y - 0.4) if not s.is_empty() else v.global_position.y
+		p.y = floor_y + 0.1
+		if _fits(p, v) and _clear_path(v.global_position + Vector3.UP * 0.9, p + Vector3.UP * 0.9, v):
+			spot = p
+			break
+	vehicle = null
+	v.release_rider()
+	_solid_in = 3
+	global_position = spot
+	velocity = Vector3(v.linear_velocity.x, 0, v.linear_velocity.z) * 0.3
+	camera.fov = 75.0
+	camera.position = EYE
+	set_look(yaw + _ride_yaw, _pitch)
+
+
+func _fits(feet: Vector3, v: Vehicle) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _shape.shape
+	q.transform = Transform3D(Basis.IDENTITY, feet + Vector3.UP * 0.95)
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+func _clear_path(a: Vector3, b: Vector3, v: Vehicle) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1, [get_rid(), v.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func set_third_person(on: bool) -> void:
+	third_person = on
+	if vehicle != null and vehicle.has_method("set_first_person"):
+		vehicle.call("set_first_person", not on)
+
+
+func _ride(delta: float) -> void:
+	var v := vehicle
+	v.gas = Input.get_action_strength("gas")
+	v.brake = Input.get_action_strength("brake")
+	v.steer_input = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+	v.lean = Input.get_action_strength("lean_forward") - Input.get_action_strength("lean_back")
+	v.handbrake = Input.is_action_pressed("handbrake")
+	if auto_move != Vector2.ZERO:
+		v.gas = maxf(-auto_move.y, 0.0)
+		v.brake = maxf(auto_move.y, 0.0)
+		v.steer_input = -auto_move.x
+	# Look straight ahead again a moment after the player stops looking around.
+	_look_idle += delta
+	if _look_idle > 1.2 and v.speed > 2.0:
+		_ride_yaw = lerpf(_ride_yaw, 0.0, 1.0 - exp(-delta * 3.0))
+		_pitch = lerpf(_pitch, 0.0, 1.0 - exp(-delta * 3.0))
+	follow_vehicle(delta)
+
+
+## Keep the player on the seat and place the camera.
+func follow_vehicle(delta: float) -> void:
+	var v := vehicle
+	var yaw := v.heading()
+	var xf := v.global_transform
+	global_position = xf * v.seat
+	rotation.y = yaw
+	var fast := clampf(v.speed / v.top_speed, 0.0, 1.0)
+	camera.fov = lerpf(camera.fov, 75.0 + 12.0 * fast * fast, 1.0 - exp(-delta * 4.0))
+	if not third_person:
+		# The head follows only part of the vehicle's pitch and roll, and smooths the bumps.
+		var level := Basis(Vector3.UP, yaw)
+		var tilt := (level.inverse() * xf.basis.orthonormalized()).get_rotation_quaternion()
+		_ride_tilt = _ride_tilt.slerp(Quaternion.IDENTITY.slerp(tilt, 0.55), 1.0 - exp(-delta * 9.0))
+		var head := level * Basis(_ride_tilt)
+		camera.global_transform = Transform3D(head * Basis.from_euler(Vector3(_pitch - 0.12, _ride_yaw, 0)), xf * v.eye)
+		return
+	# Chase camera: swings round behind the way we are going, and stays out of walls and hills.
+	_chase_yaw = lerp_angle(_chase_yaw, yaw, 1.0 - exp(-delta * 4.5))
+	var dir := Basis.from_euler(Vector3(_pitch - 0.16, _chase_yaw + _ride_yaw, 0))
+	var from := xf.origin + Vector3.UP * (v.chase.y + 0.2)
+	var to := from + dir * Vector3(0, 0, v.chase.z + 1.2 * fast)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid(), v.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		to = from.lerp(hit.position, 0.9)
+	var s := v.streamer.surface_at(v.streamer.to_world(to), to.y)
+	if not s.is_empty():
+		to.y = maxf(to.y, float(s[0]) + 0.35)
+	camera.global_transform = Transform3D(dir, to)
 
 
 func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick != Vector2.ZERO:
 		_look(stick * STICK_LOOK * delta)
+	if vehicle != null:
+		_ride(delta)
+		return
+	if _solid_in > 0:
+		# The jump from the seat to the ground would count as a very fast move and send the
+		# vehicle flying, so let it pass before becoming solid again.
+		_solid_in -= 1
+		_shape.disabled = _solid_in > 0
+		return
 	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if auto_move != Vector2.ZERO:
 		move = auto_move
