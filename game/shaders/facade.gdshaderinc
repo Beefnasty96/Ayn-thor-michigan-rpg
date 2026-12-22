@@ -125,8 +125,14 @@ vec3 curtain_color(Win w, float id) {
 }
 
 // Garage, barn and truck doors, sRGB.
-vec3 big_door(Win w, vec3 wall) {
-	vec3 c = w.style == W_BARN ? wall * 0.8 : vec3(0.84, 0.84, 0.82);
+vec3 big_door(Win w, float id) {
+	float r = hash3(mod(id, 977.0), 8.0, 1.0);
+	vec3 c = vec3(0.84, 0.84, 0.82);
+	if (w.style == W_BARN) {
+		c = r < 0.45 ? vec3(0.42, 0.14, 0.11) : (r < 0.65 ? vec3(0.40, 0.31, 0.24) : (r < 0.85 ? vec3(0.22, 0.30, 0.25) : vec3(0.24, 0.24, 0.25)));
+	} else if (r > 0.55) {
+		c = r < 0.70 ? vec3(0.76, 0.70, 0.60) : (r < 0.80 ? vec3(0.36, 0.28, 0.23) : (r < 0.90 ? vec3(0.42, 0.46, 0.50) : vec3(0.55, 0.36, 0.22)));
+	}
 	float hw = w.size.x * 0.5;
 	if (w.style == W_BARN) {
 		float h = w.size.z;

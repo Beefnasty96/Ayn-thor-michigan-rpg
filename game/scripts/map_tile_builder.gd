@@ -36,16 +36,6 @@ const ROAD_STYLE := {
 	"rail": [Color(0.30, 0.26, 0.22), 2.0, 0.031],
 }
 
-const WALL_COLORS := [
-	Color(0.86, 0.84, 0.78), Color(0.78, 0.74, 0.66), Color(0.68, 0.72, 0.76), Color(0.80, 0.78, 0.70),
-	Color(0.62, 0.64, 0.62), Color(0.88, 0.86, 0.80), Color(0.74, 0.66, 0.56), Color(0.82, 0.80, 0.68),
-]
-const BRICK_COLORS := [Color(0.55, 0.30, 0.24), Color(0.62, 0.38, 0.28), Color(0.70, 0.62, 0.50), Color(0.58, 0.56, 0.54)]
-const ROOF_COLORS := [Color(0.36, 0.35, 0.35), Color(0.42, 0.34, 0.30), Color(0.48, 0.40, 0.33), Color(0.34, 0.36, 0.38)]
-const COMMERCIAL := ["commercial", "retail", "office", "industrial", "warehouse", "supermarket", "school",
-	"hospital", "civic", "government", "public", "university", "college", "hotel", "church", "train_station"]
-const NO_WINDOWS := ["garage", "garages", "shed", "carport", "hut", "roof", "silo", "storage_tank", "greenhouse"]
-
 
 ## Decode a tile from its raw bytes (see MapCatalog.read_tile). Returns {} if invalid.
 static func decode_tile(raw: Dictionary, i: int, j: int) -> Dictionary:
@@ -534,18 +524,6 @@ static func _ring_area(ring: Array) -> float:
 	return a * 0.5
 
 
-## Facade style, stored in the wall colour's alpha for the building shader.
-const FACADE_PLAIN := 0.0
-const FACADE_SIDING := 0.33
-const FACADE_BRICK := 0.66
-const FACADE_GRID := 1.0
-const SIDING_COLORS := [
-	Color(0.90, 0.89, 0.85), Color(0.80, 0.77, 0.68), Color(0.66, 0.72, 0.78), Color(0.84, 0.82, 0.70),
-	Color(0.62, 0.66, 0.62), Color(0.93, 0.92, 0.88), Color(0.72, 0.62, 0.50), Color(0.55, 0.60, 0.66),
-]
-const HOUSES := ["", "house", "detached", "residential", "semidetached_house", "bungalow", "cabin", "farm", "terrace"]
-
-
 ## Which building each listed place (shop, school, clinic ...) is in: the building whose
 ## footprint contains it, else the nearest within 8 m (listings often sit on the street side).
 static func _listings_by_building(buildings: Array, places: Array) -> Dictionary:
@@ -614,38 +592,6 @@ static func _signs(plans: Array) -> Array:
 	return out
 
 
-## Wall and roof colour for a building; the wall colour's alpha is the facade style.
-## `kind` (BuildingKinds) gives hospitals, schools, churches, warehouses ... their look.
-static func facade(b: Dictionary, kind := "") -> Array:
-	var cls: String = b.c
-	var base: float = b.b
-	var wall_top: float = b.e if b.has("g") else b.t
-	var rnd := absi(hash(str(b.o[0]) + str(b.o[1]) + cls))
-	var wall: Color
-	var roof: Color = ROOF_COLORS[(rnd / 7) % ROOF_COLORS.size()]
-	if cls in COMMERCIAL:
-		wall = BRICK_COLORS[rnd % BRICK_COLORS.size()]
-		wall.a = FACADE_BRICK if rnd % 3 != 0 else FACADE_GRID
-		roof = Color(0.56, 0.56, 0.55)
-	elif cls in NO_WINDOWS or wall_top - base < 3.2:
-		wall = SIDING_COLORS[rnd % SIDING_COLORS.size()]
-		wall.a = FACADE_PLAIN
-	elif cls in HOUSES:
-		wall = SIDING_COLORS[rnd % SIDING_COLORS.size()]
-		wall.a = FACADE_SIDING if rnd % 4 != 0 else FACADE_BRICK
-		if wall.a > 0.5:
-			wall = Color(BRICK_COLORS[rnd % 2], FACADE_BRICK)
-	else:
-		wall = WALL_COLORS[rnd % WALL_COLORS.size()]
-		wall.a = FACADE_GRID
-	roof.a = 0.0
-	if kind != "":
-		var k := BuildingKinds.facade(kind, rnd)
-		if not k.is_empty():
-			wall = k[0]
-	return [wall, roof]
-
-
 ## Returns [ArrayMesh, ConcavePolygonShape3D or null]. `plans` holds, per building, its
 ## plan from InteriorBuilder.plan_building ({} for none): its doors get doorways. `looks`
 ## holds the windows (Facade.plan).
@@ -668,9 +614,11 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		var gable: bool = b.has("g")
 		var wall_top: float = b.e if gable else top
 		var floor0: float = look.floor
-		var fc := facade(b, look.kind)
-		var wall: Color = fc[0]
-		var roof: Color = fc[1]
+		var finish: Dictionary = look.finish
+		var wall: Color = finish.wall
+		var roof: Color = finish.roof
+		# Where the lowest material of the walls (brick, stone ...) ends.
+		var split: float = floor0 + (look.storey if finish.base_h < 0.0 else finish.base_h) if finish.base_h != 0.0 else -INF
 		var rings: Array = [InteriorBuilder._ring(b)]
 		for hole: Array in b.i:
 			rings.append(InteriorBuilder._ring({"o": hole}))
@@ -681,7 +629,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				continue
 			var area := InteriorBuilder._signed_area(ring)
 			var walls: Array = look.walls if ri == 0 else \
-				Facade.layout(ring, area, look.kind, look.mat, look.floors, look.storey, floor0, [], look.rnd, {}, bi)
+				Facade.layout(ring, area, look.kind, look.masonry, look.floors, look.storey, floor0, [], look.rnd, {}, bi)
 			for q in cnt:
 				var p0 := ring[q]
 				var p1 := ring[(q + 1) % cnt]
@@ -689,45 +637,49 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				# Left of travel is inside the ring when its signed area is positive.
 				var outward := Vector3(e.y, 0, -e.x) if (area > 0) == (ri == 0) else Vector3(-e.y, 0, e.x)
 				var gaps := []
-				var low := base
+				var spans := [[0.0, p0.distance_to(p1), -INF]]
 				if ri == 0:
 					for d in doors:
 						if int(d.q) == q:
 							gaps.append(float(d.s))
 					if gaps.is_empty() and not occ.is_empty():
-						# A party wall: no need to draw it where the neighbour covers it (and drawn,
-						# it would show through into the neighbour's rooms).
-						low = maxf(base, InteriorBuilder.party_wall_top(occ, p0, p1, Vector2(outward.x, outward.z), bi))
-				if low >= wall_top - 0.05:
-					continue
+						# Party walls: no need to draw them where the neighbour covers them (and drawn,
+						# they would show through into the neighbour's rooms).
+						spans = InteriorBuilder.party_spans(occ, p0, p1, Vector2(outward.x, outward.z), bi)
 				var w: Dictionary = walls[q]
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
-				for pc: Array in Facade.pieces(w, gaps, low, floor0, look.storey, wall_top):
+				for pc: Array in _visible(Facade.pieces(w, gaps, base, floor0, look.storey, wall_top), spans):
 					var a := p0 + e * float(pc[0])
 					var c := p0 + e * float(pc[1])
-					var z0: float = pc[2]
-					var z1: float = pc[3]
-					var i0 := verts.size()
-					verts.append_array([Vector3(a.x, z0, a.y), Vector3(c.x, z0, c.y), Vector3(c.x, z1, c.y), Vector3(a.x, z1, a.y)])
-					norms.append_array([outward, outward, outward, outward])
-					cols.append_array([wall, wall, wall, wall])
-					uvs.append_array([Vector2(pc[0], z0 - floor0), Vector2(pc[1], z0 - floor0), Vector2(pc[1], z1 - floor0), Vector2(pc[0], z1 - floor0)])
-					Facade.attributes(look, w, pc[0], pc[1], pc[4], heights, uv2s, custom)
-					_add_tri(idx, verts, i0, i0 + 1, i0 + 2, outward)
-					_add_tri(idx, verts, i0, i0 + 2, i0 + 3, outward)
+					var cut := clampf(split, pc[2], pc[3])
+					for band in [[pc[2], cut, finish.base], [cut, pc[3], wall]]:
+						var z0: float = band[0]
+						var z1: float = band[1]
+						if z1 - z0 < 0.005:
+							continue
+						var i0 := verts.size()
+						verts.append_array([Vector3(a.x, z0, a.y), Vector3(c.x, z0, c.y), Vector3(c.x, z1, c.y), Vector3(a.x, z1, a.y)])
+						norms.append_array([outward, outward, outward, outward])
+						cols.append_array([band[2], band[2], band[2], band[2]])
+						uvs.append_array([Vector2(pc[0], z0 - floor0), Vector2(pc[1], z0 - floor0), Vector2(pc[1], z1 - floor0), Vector2(pc[0], z1 - floor0)])
+						Facade.attributes(look, w, pc[0], pc[1], pc[4], heights, uv2s, custom)
+						_add_tri(idx, verts, i0, i0 + 1, i0 + 2, outward)
+						_add_tri(idx, verts, i0, i0 + 2, i0 + 3, outward)
 		if gable:
 			var from := verts.size()
-			_gable_roof(b, floor0, wall, roof, verts, norms, cols, uvs, uv2s, idx)
+			_gable_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx)
 			for n in verts.size() - from:
 				custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(800.0, 0.0)])
 			continue
 		var r: Array = b.r
+		var fr := InteriorBuilder.Frame.new(rings[0])   # roofing runs along the building
 		for q in range(0, r.size(), 6):
 			var i0 := verts.size()
 			verts.append_array([Vector3(r[q], top, r[q + 1]), Vector3(r[q + 2], top, r[q + 3]), Vector3(r[q + 4], top, r[q + 5])])
 			norms.append_array([Vector3.UP, Vector3.UP, Vector3.UP])
 			cols.append_array([roof, roof, roof])
-			uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
+			for k in 3:
+				uvs.append(fr.to_f(Vector2(r[q + k * 2], r[q + k * 2 + 1])))
 			_add_tri(idx, verts, i0, i0 + 1, i0 + 2, Vector3.UP)
 		uv2s.resize(verts.size())
 		custom.resize(verts.size() * 4)
@@ -754,6 +706,24 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		shape.backface_collision = true
 		shape.set_faces(faces)
 	return [mesh, shape]
+
+
+## Pieces of a wall (Facade.pieces) without what is hidden behind neighbours (party_spans).
+static func _visible(pieces: Array, spans: Array) -> Array:
+	if spans.size() == 1 and spans[0][2] == -INF:
+		return pieces
+	var out := []
+	for pc: Array in pieces:
+		for sp: Array in spans:
+			var x0 := maxf(pc[0], sp[0])
+			var x1 := minf(pc[1], sp[1])
+			var z0 := maxf(pc[2], sp[2])
+			if x1 - x0 > 0.005 and float(pc[3]) - z0 > 0.05:
+				out.append([x0, x1, z0, pc[3], pc[4]])
+	return out
+
+
+const SOFFIT := Color(0.74, 0.73, 0.69, 0.0)
 
 
 ## Pitched roof over the footprint's bounding rectangle: two slopes along the long
@@ -806,15 +776,17 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 		verts.append_array([p0, p1, p2, p3])
 		norms.append_array([nrm, nrm, nrm, nrm])
 		cols.append_array([roof, roof, roof, roof])
-		uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
+		var along := (p1 - p0).normalized()
+		var rise := (p3 - p0) - along * (p3 - p0).dot(along)
+		for p: Vector3 in [p0, p1, p2, p3]:
+			uvs.append(Vector2((p - p0).dot(along), (p - p0).dot(rise.normalized())))
 		_add_tri(idx, verts, i0, i0 + 1, i0 + 2, nrm)
 		_add_tri(idx, verts, i0, i0 + 2, i0 + 3, nrm)
 		# Underside, so the overhang isn't see-through from below.
 		var j0 := verts.size()
 		verts.append_array([p0, p1, p2, p3])
 		norms.append_array([-nrm, -nrm, -nrm, -nrm])
-		var dark := Color(roof.r * 0.6, roof.g * 0.6, roof.b * 0.6, 0.0)
-		cols.append_array([dark, dark, dark, dark])
+		cols.append_array([SOFFIT, SOFFIT, SOFFIT, SOFFIT])
 		uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
 		_add_tri(idx, verts, j0, j0 + 1, j0 + 2, -nrm)
 		_add_tri(idx, verts, j0, j0 + 2, j0 + 3, -nrm)

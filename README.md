@@ -15,6 +15,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   bridges.py      bridges over water, roads and rails, and Michigan's big landmark bridges
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
+  make_textures.py  draws the 140 building textures (siding, brick, wallpaper, floors ...)
 game/             Godot 4.8 project
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
   scripts/        world streaming, tile mesh builder, player, main
@@ -104,7 +105,13 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
   railings, piers, ground cleared underneath, solid to walk and ride on. The Mackinac, Ambassador,
   Blue Water and Houghton–Hancock lift bridges have their towers, cables and arches. Ditches and
   drains pass under roads in culverts, as they do in reality.
-* Small houses, garages and barns get pitched roofs; facades are siding, brick or panels.
+* Small houses, garages and barns get pitched roofs.
+* **140 surface textures** drawn by `tools/make_textures.py` (nothing downloaded, nothing to license):
+  sidings, bricks, stone, stucco, concrete, metal, roofing, wallpapers, tiles, floors, carpets,
+  ceilings and furniture, each with relief and tinted by the game. `game/scripts/building_finish.gd`
+  picks walls, gables, base and roof from the kind of building, its height and its neighborhood;
+  `game/scripts/room_finish.gd` gives each building a style and each room walls, floor and ceiling
+  that suit its use.
 * **Windows are laid out wall by wall** (`game/scripts/facade.gd`, `game/shaders/facade.gdshaderinc`):
   whole windows centred in equal bays, never on a corner, one row per storey at real sill heights,
   in a style that fits the building (double-hung with shutters, shop fronts, office bands, arched
@@ -115,6 +122,9 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
   (with steps if it sits above the ground), in place of a window. Insides are generated
   for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real
   storey heights, rooms with doorways, stairs between floors, and windows you can look out of.
+  `game/scripts/floor_planner.gd` lays out the rooms: every room is reached from the front door,
+  walls never end in a doorway, on the stairs or in a window, and `furnish.gd` keeps furniture off
+  the ways between doors and checks that you can still walk everywhere.
   Doors swing open as you walk up. The same building always gets the same layout.
 * **Buildings match their real use.** Each building is classified from its map type plus the
   businesses and places (Overture Maps places) that sit in it (`game/scripts/building_kinds.gd`):

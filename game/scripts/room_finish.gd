@@ -1,0 +1,281 @@
+class_name RoomFinish
+extends RefCounted
+## What a room's walls, floor and ceiling are made of (layers of the Surfaces pool, tinted).
+## A building gets a style of its own first (era, paints, wood, how worn it is); its rooms
+## then pick what suits their use.
+
+const S = preload("res://scripts/surfaces.gd")
+enum { SKIRT_WHITE, SKIRT_WOOD, SKIRT_DARK, SKIRT_GREY, SKIRT_NONE }
+
+const PAINTS := [Color(0.90, 0.88, 0.83), Color(0.86, 0.85, 0.80), Color(0.88, 0.84, 0.76), Color(0.80, 0.84, 0.86),
+	Color(0.84, 0.86, 0.80), Color(0.92, 0.91, 0.88), Color(0.70, 0.76, 0.74), Color(0.62, 0.70, 0.76),
+	Color(0.76, 0.78, 0.66), Color(0.88, 0.80, 0.62), Color(0.86, 0.72, 0.60), Color(0.80, 0.68, 0.66),
+	Color(0.72, 0.70, 0.76), Color(0.66, 0.67, 0.66), Color(0.54, 0.60, 0.54), Color(0.44, 0.52, 0.60),
+	Color(0.64, 0.40, 0.34), Color(0.78, 0.74, 0.68), Color(0.93, 0.89, 0.74), Color(0.74, 0.84, 0.80)]
+const PALE := [Color(0.92, 0.91, 0.87), Color(0.88, 0.88, 0.85), Color(0.86, 0.87, 0.88), Color(0.90, 0.86, 0.78),
+	Color(0.84, 0.87, 0.84)]
+const PAPERS := [Color(0.84, 0.78, 0.66), Color(0.66, 0.73, 0.70), Color(0.62, 0.70, 0.80), Color(0.82, 0.68, 0.64),
+	Color(0.76, 0.74, 0.60), Color(0.52, 0.58, 0.50), Color(0.72, 0.66, 0.74), Color(0.46, 0.52, 0.62),
+	Color(0.88, 0.84, 0.76), Color(0.60, 0.36, 0.34)]
+const HOME_PAPERS := [S.WP_PINSTRIPE, S.WP_STRIPE, S.WP_DAMASK, S.WP_FLORAL, S.WP_ROSES, S.WP_LEAVES, S.WP_TRELLIS,
+	S.WP_HEX, S.WP_CHEVRON, S.WP_DOTS, S.WP_PLAID, S.WP_GRASSCLOTH, S.WP_MEDALLION, S.WP_BRANCHES]
+const WOODS := [Color(0.62, 0.45, 0.28), Color(0.52, 0.36, 0.22), Color(0.40, 0.26, 0.16), Color(0.70, 0.55, 0.37),
+	Color(0.56, 0.32, 0.20), Color(0.60, 0.55, 0.48), Color(0.33, 0.24, 0.18), Color(0.74, 0.64, 0.50)]
+const CARPETS := [Color(0.60, 0.55, 0.47), Color(0.47, 0.46, 0.45), Color(0.38, 0.43, 0.50), Color(0.48, 0.38, 0.33),
+	Color(0.42, 0.48, 0.40), Color(0.68, 0.63, 0.55), Color(0.44, 0.22, 0.22), Color(0.34, 0.33, 0.36)]
+const TILES := [Color(0.80, 0.79, 0.75), Color(0.70, 0.66, 0.58), Color(0.62, 0.64, 0.66), Color(0.78, 0.72, 0.62),
+	Color(0.48, 0.49, 0.50), Color(0.60, 0.68, 0.66)]
+const WALL_TILES := [Color(0.90, 0.90, 0.88), Color(0.70, 0.82, 0.82), Color(0.86, 0.80, 0.68), Color(0.62, 0.74, 0.66),
+	Color(0.86, 0.68, 0.68), Color(0.58, 0.66, 0.76), Color(0.42, 0.52, 0.50)]
+const VCT := [Color(0.76, 0.75, 0.70), Color(0.62, 0.66, 0.68), Color(0.72, 0.68, 0.58), Color(0.56, 0.62, 0.56),
+	Color(0.80, 0.79, 0.76)]
+const STONE := [Color(0.80, 0.78, 0.74), Color(0.62, 0.60, 0.57), Color(0.42, 0.44, 0.43), Color(0.74, 0.66, 0.56)]
+const BRICKS := [Color(0.56, 0.31, 0.24), Color(0.62, 0.40, 0.30), Color(0.50, 0.36, 0.30), Color(0.80, 0.78, 0.74)]
+const WHITE := Color(0.93, 0.93, 0.91)
+const GREY := Color(0.58, 0.58, 0.56)
+
+var rng: RandomNumberGenerator
+var kind := ""
+var paint: Array          ## the building's few wall paints
+var wood: Color
+var wood_floor := S.OAK
+var carpet := S.CARPET
+var carpet_color: Color
+var plaster := S.PAINT    ## how painted walls look up close
+var trim: Color           ## door frames
+var skirt := SKIRT_WHITE
+var worn := false
+var modern := false
+var _seen := {}
+
+
+func _init(building_kind: String, random: RandomNumberGenerator) -> void:
+	rng = random
+	kind = building_kind
+	modern = rng.randf() < 0.45
+	worn = not modern and rng.randf() < 0.22
+	paint = []
+	for n in 4:
+		paint.append(pick(PAINTS))
+	wood = pick(WOODS)
+	wood_floor = pick([S.OAK, S.WIDE_PLANK, S.LAMINATE, S.WALNUT] if modern else [S.OAK, S.PINE_FLOOR, S.PARQUET, S.HERRINGBONE,
+		S.OLD_PLANKS, S.WIDE_PLANK])
+	carpet = pick([S.CARPET, S.CARPET, S.CARPET_LOOP, S.CARPET_BERBER])
+	carpet_color = pick(CARPETS)
+	plaster = S.PLASTER_CRACKED if worn else pick([S.PAINT, S.ORANGE_PEEL, S.KNOCKDOWN] if modern else [S.PAINT, S.PAINT, S.KNOCKDOWN])
+	var dark_wood := not modern and rng.randf() < 0.55
+	trim = Surfaces.tint(S.F_WOOD, wood.darkened(0.15)) if dark_wood else Surfaces.tint(S.F_PAINTED, WHITE)
+	skirt = SKIRT_WOOD if dark_wood else SKIRT_WHITE
+
+
+func pick(a: Array) -> Variant:
+	return a[rng.randi() % a.size()]
+
+
+static func _t(layer: int, color: Color) -> Color:
+	return Surfaces.tint(layer, color)
+
+
+## {"wall", "low", "low_h" (0: none), "floor", "ceiling", "skirt"} for a room.
+func room(role: String, use: String) -> Dictionary:
+	# Rooms of a kind look alike, except at home; public buildings have a few variants.
+	var key := role + "/" + use
+	var many := 6 if use in ["house", "apartment"] else (3 if use in ["hotel", "hospital", "school", "office"] else 1)
+	if role.begins_with("corridor") or role == "stair":
+		many = 1
+	key += str(rng.randi() % many)
+	if not _seen.has(key):
+		_seen[key] = _make(role, use)
+	return _seen[key]
+
+
+func _make(role: String, use: String) -> Dictionary:
+	var f := {"wall": _t(plaster, pick(paint)), "low": WHITE, "low_h": 0.0, "floor": _t(wood_floor, wood),
+		"ceiling": _t(S.PAINT, WHITE), "skirt": skirt}
+	var home := use in ["house", "apartment"]
+	if not home:
+		f.ceiling = _t(S.CEILING_2X4 if rng.randf() < 0.6 else S.CEILING_2X2, WHITE)
+		f.wall = _t(S.PAINT if rng.randf() < 0.6 else S.ORANGE_PEEL, pick(PALE))
+	elif worn or rng.randf() < 0.3:
+		f.ceiling = _t(S.POPCORN if not worn else S.PLASTER_CRACKED, WHITE)
+	match role:
+		"living", "foyer", "stair", "dining", "bedroom", "apartment", "hotel_room", "closet":
+			if not home and use != "hotel":
+				_public(f, use)
+			else:
+				_home(f, role, use)
+		"kitchen":
+			f.floor = pick([_t(S.CHECKER, WHITE), _t(S.LINOLEUM, pick(VCT)), _t(S.TILE_LARGE, pick(TILES)), _t(wood_floor, wood),
+				_t(S.TERRACOTTA_FLOOR, Color(0.66, 0.40, 0.28)), _t(S.VCT, pick(VCT))])
+			if rng.randf() < 0.3 and not modern:
+				f.wall = _t(pick([S.WP_PLAID, S.WP_FLORAL, S.WP_LEAVES, S.WP_DOTS]), pick(PAPERS))
+			elif rng.randf() < 0.25:
+				_low(f, S.BEADBOARD, WHITE, 1.0)
+		"bathroom", "restroom", "locker":
+			var tile: int = pick([S.TILE_SUBWAY, S.TILE_SQUARE, S.TILE_MOSAIC, S.TILE_BAND])
+			_low(f, tile, pick(WALL_TILES), pick([1.2, 1.5, 2.1]) if role != "locker" else 2.1)
+			f.floor = pick([_t(S.TILE_HEX, Color(0.88, 0.88, 0.86)), _t(S.TILE_MOSAIC, pick(TILES)), _t(S.TILE_LARGE, pick(TILES)),
+				_t(S.CHECKER, WHITE), _t(S.SLATE_FLOOR, pick(STONE))])
+			f.skirt = SKIRT_NONE
+		"corridor_hotel", "corridor_apartment":
+			f.wall = _t(pick([S.WP_STRIPE, S.WP_DAMASK, S.WP_MEDALLION, S.WP_GRASSCLOTH, S.WP_DECO, S.PAINT]), pick(PAPERS))
+			if rng.randf() < 0.6:
+				_low(f, pick([S.RAISED_PANEL, S.BEADBOARD, S.WOOD_PANEL]), WHITE if skirt == SKIRT_WHITE else wood, 0.95)
+			f.floor = pick([_t(S.CARPET_HOTEL, pick(CARPETS)), _t(S.CARPET_GEO, pick(CARPETS)), _t(S.CARPET_LOOP, pick(CARPETS))])
+			f.ceiling = _t(S.PAINT, WHITE)
+		"corridor_school", "classroom":
+			f.wall = _t(pick([S.CMU, S.PAINT]), pick(PALE))
+			f.floor = pick([_t(S.VCT, pick(VCT)), _t(S.TERRAZZO, pick(STONE)), _t(S.VCT, pick(VCT))])
+			if role == "classroom":
+				if rng.randf() < 0.35:
+					f.floor = _t(S.CARPET_TILES, pick(CARPETS))
+			else:
+				_low(f, pick([S.BRICK_GLAZED, S.TILE_SQUARE, S.TILE_BAND]), pick(WALL_TILES), 1.6)
+			f.skirt = SKIRT_DARK
+		"cells":
+			f.wall = _t(S.CONCRETE_OLD, GREY)
+			f.floor = _t(S.CONCRETE_FLOOR, GREY)
+			f.ceiling = _t(S.CONCRETE_PANEL, GREY)
+			f.skirt = SKIRT_NONE
+		"kitchen_pro":
+			f.wall = _t(pick([S.TILE_SQUARE, S.TILE_SUBWAY]), Color(0.90, 0.90, 0.87))
+			f.floor = _t(S.TERRACOTTA_FLOOR, Color(0.55, 0.32, 0.25))
+			f.skirt = SKIRT_NONE
+		"storage", "vault":
+			f.wall = _t(pick([S.CMU, S.PAINT, S.PLASTER_CRACKED]), pick(PALE))
+			f.floor = _t(pick([S.CONCRETE_FLOOR, S.CONCRETE_CRACKED, S.VCT]), GREY)
+			f.skirt = SKIRT_NONE
+		"restaurant", "cafe", "bar", "salon", "store", "convenience", "grocery":
+			_shop(f, role)
+		"warehouse", "auto_bay", "fire_bay":
+			f.wall = pick([_t(S.CORRUGATED, Color(0.70, 0.71, 0.72)), _t(S.CMU, pick(PALE)), _t(S.BOX_RIB, Color(0.78, 0.78, 0.75)),
+				_t(S.CONCRETE_PANEL, GREY), _t(S.BRICK_OLD, pick(BRICKS))])
+			if role != "warehouse":
+				f.wall = _t(pick([S.CMU, S.BRICK_GLAZED]), pick(PALE))
+				if rng.randf() < 0.3:
+					_low(f, S.DIAMOND_PLATE, Color(0.62, 0.63, 0.64), 1.2)
+				else:
+					_low(f, S.CMU, pick([Color(0.62, 0.16, 0.13), Color(0.22, 0.34, 0.54), Color(0.45, 0.46, 0.46)]), 1.2)
+			f.floor = pick([_t(S.CONCRETE_FLOOR, GREY), _t(S.CONCRETE_CRACKED, GREY)]) if role == "warehouse" \
+				else pick([_t(S.EPOXY, GREY), _t(S.CONCRETE_FLOOR, GREY)])
+			f.ceiling = _t(S.METAL_DECK, Color(0.80, 0.80, 0.79))
+			f.skirt = SKIRT_NONE
+		"garage", "shed":
+			f.wall = pick([_t(S.GROOVE_PANEL, Color(0.66, 0.53, 0.38)), _t(S.PAINT, pick(PALE)), _t(S.CMU, GREY), _t(S.BARN_BOARD, Color(0.56, 0.46, 0.36))])
+			f.floor = _t(pick([S.CONCRETE_CRACKED, S.CONCRETE_FLOOR]), GREY)
+			f.ceiling = _t(S.CEILING_BOARDS, Color(0.66, 0.54, 0.40))
+			f.skirt = SKIRT_NONE
+		"barn":
+			f.wall = _t(S.BARN_BOARD, Color(0.52, 0.43, 0.34))
+			f.floor = _t(S.DIRT_FLOOR, Color(0.46, 0.38, 0.28))
+			f.ceiling = _t(S.CEILING_BOARDS, Color(0.50, 0.40, 0.30))
+			f.skirt = SKIRT_NONE
+		"greenhouse":
+			f.wall = _t(S.CMU, GREY)
+			f.floor = _t(pick([S.DIRT_FLOOR, S.CONCRETE_FLOOR]), Color(0.50, 0.45, 0.38))
+			f.ceiling = _t(S.PAINT, Color(0.90, 0.95, 0.95))
+			f.skirt = SKIRT_NONE
+		"church":
+			f.wall = _t(pick([S.PAINT, S.PLASTER_CRACKED, S.ASHLAR, S.KNOCKDOWN]), pick(PALE))
+			_low(f, pick([S.RAISED_PANEL, S.WOOD_PANEL, S.KNOTTY_PINE]), wood, 1.1)
+			f.floor = pick([_t(S.OAK, wood), _t(S.CARPET, Color(0.46, 0.14, 0.15)), _t(S.TERRAZZO, pick(STONE)), _t(S.PINE_FLOOR, wood)])
+			f.ceiling = pick([_t(S.CEILING_BOARDS, wood), _t(S.PAINT, WHITE)])
+		"gym":
+			f.wall = _t(S.CMU, pick(PALE))
+			_low(f, S.CMU, pick([Color(0.20, 0.34, 0.58), Color(0.62, 0.16, 0.14), Color(0.24, 0.42, 0.30), Color(0.30, 0.31, 0.33)]), 1.5)
+			f.floor = pick([_t(S.RUBBER, Color(0.30, 0.30, 0.32)), _t(S.GYM_FLOOR, Color(0.78, 0.60, 0.38))])
+			f.ceiling = _t(S.METAL_DECK, Color(0.84, 0.84, 0.82))
+			f.skirt = SKIRT_DARK
+		"theater":
+			f.wall = _t(S.ACOUSTIC, pick([Color(0.42, 0.14, 0.15), Color(0.20, 0.22, 0.32), Color(0.30, 0.28, 0.28)]))
+			f.floor = pick([_t(S.CARPET_ARCADE, Color(0.16, 0.15, 0.24)), _t(S.CARPET_HOTEL, Color(0.44, 0.15, 0.17)), _t(S.CARPET_GEO, Color(0.34, 0.16, 0.20))])
+			f.ceiling = _t(S.CEILING_2X4, Color(0.30, 0.30, 0.32))
+			f.skirt = SKIRT_DARK
+		"museum":
+			f.wall = _t(S.PAINT, pick([WHITE, WHITE, Color(0.40, 0.46, 0.50), Color(0.52, 0.30, 0.28)]))
+			f.floor = pick([_t(S.HERRINGBONE, wood), _t(S.OAK, wood), _t(S.MARBLE, pick(STONE)), _t(S.CONCRETE_FLOOR, GREY)])
+		"library":
+			_low(f, pick([S.WOOD_PANEL, S.RAISED_PANEL]), wood, 1.1)
+			f.floor = pick([_t(S.CARPET_TILES, pick(CARPETS)), _t(S.CARPET_LOOP, pick(CARPETS)), _t(S.OAK, wood)])
+		"lobby", "bank", "reception", "waiting":
+			f.floor = pick([_t(S.MARBLE, pick(STONE)), _t(S.TERRAZZO, pick(STONE)), _t(S.TILE_LARGE, pick(TILES)), _t(S.CARPET_TILES, pick(CARPETS))])
+			if rng.randf() < 0.45:
+				f.wall = _t(pick([S.WP_GRASSCLOTH, S.WOOD_PANEL, S.MARBLE, S.LEDGESTONE, S.WP_DECO]), pick([pick(STONE), wood, pick(PAPERS)]))
+			elif rng.randf() < 0.4:
+				_low(f, S.RAISED_PANEL, wood, 1.1)
+		"patient", "exam", "nurse", "corridor_hospital", "corridor_clinic":
+			f.floor = pick([_t(S.VCT, pick(VCT)), _t(S.LINOLEUM, pick(VCT)), _t(S.TERRAZZO, pick(STONE))])
+			if rng.randf() < 0.6:
+				_low(f, pick([S.PAINT, S.BEADBOARD, S.TILE_SQUARE]), pick([Color(0.66, 0.76, 0.76), Color(0.76, 0.80, 0.70), Color(0.70, 0.74, 0.82)]), 1.1)
+			f.skirt = SKIRT_GREY
+		_:
+			_public(f, use)
+	return f
+
+
+static func _low(f: Dictionary, layer: int, color: Color, h: float) -> void:
+	f.low = _t(layer, color)
+	f.low_h = h
+
+
+## Offices and other plain public rooms, and their corridors.
+func _public(f: Dictionary, use: String) -> void:
+	f.wall = pick([_t(S.PAINT, pick(PALE)), _t(S.ORANGE_PEEL, pick(PALE)), _t(S.WP_GRASSCLOTH, pick(PAPERS)), _t(S.PAINT, pick(PAINTS)),
+		_t(S.WOOD_PANEL, wood) if not modern else _t(S.PAINT, pick(PALE))])
+	f.floor = pick([_t(S.CARPET_TILES, pick(CARPETS)), _t(S.CARPET_LOOP, pick(CARPETS)), _t(S.VCT, pick(VCT)), _t(S.LAMINATE, wood)])
+	if use in ["police", "school", "hospital", "clinic"]:
+		f.floor = _t(S.VCT, pick(VCT))
+	if use in ["warehouse", "auto_service", "fire_station"]:
+		f.floor = _t(S.CONCRETE_FLOOR, GREY)
+	f.skirt = SKIRT_DARK if rng.randf() < 0.6 else skirt
+
+
+func _home(f: Dictionary, role: String, use: String) -> void:
+	var roll := rng.randf()
+	if role == "closet":
+		pass
+	elif role == "dining" and roll < 0.55:
+		_low(f, pick([S.RAISED_PANEL, S.BEADBOARD]), WHITE if skirt == SKIRT_WHITE else wood, 0.9)
+		if rng.randf() < 0.6:
+			f.wall = _t(pick([S.WP_DAMASK, S.WP_STRIPE, S.WP_TRELLIS, S.WP_ROSES, S.WP_MEDALLION]), pick(PAPERS))
+	elif roll < (0.18 if modern else 0.45):
+		f.wall = _t(pick(HOME_PAPERS), pick(PAPERS))
+	elif roll < 0.52 and not modern:
+		f.wall = pick([_t(S.WOOD_PANEL, wood.lightened(0.1)), _t(S.KNOTTY_PINE, Color(0.74, 0.54, 0.33))])
+	elif roll < 0.62 and role in ["living", "foyer"]:
+		f.wall = pick([_t(S.SHIPLAP, WHITE), _t(S.BRICK_PAINTED, WHITE), _t(S.BRICK_OLD, pick(BRICKS))])
+	if role in ["bedroom", "hotel_room"] and rng.randf() < 0.6 or use == "hotel":
+		f.floor = _t(carpet, carpet_color)
+	elif role in ["living", "apartment"] and rng.randf() < 0.3:
+		f.floor = _t(carpet, carpet_color)
+	if role == "foyer" and rng.randf() < 0.5:
+		f.floor = _t(pick([S.TILE_LARGE, S.SLATE_FLOOR]), pick(TILES))
+	if role in ["living", "dining"] and not modern and rng.randf() < 0.12:
+		f.ceiling = _t(pick([S.TIN, S.CEILING_BOARDS]), WHITE)
+
+
+func _shop(f: Dictionary, role: String) -> void:
+	match role:
+		"restaurant", "cafe", "bar":
+			f.wall = pick([_t(S.BRICK_OLD, pick(BRICKS)), _t(S.BRICK, pick(BRICKS)), _t(S.SHIPLAP, pick(PALE)), _t(plaster, pick(paint)),
+				_t(S.WP_DAMASK, pick(PAPERS)), _t(S.BARN_BOARD, Color(0.55, 0.46, 0.37)), _t(S.KNOTTY_PINE, Color(0.70, 0.50, 0.30))])
+			if rng.randf() < 0.45:
+				_low(f, pick([S.WOOD_PANEL, S.BEADBOARD, S.TILE_SUBWAY, S.RAISED_PANEL]), wood if role != "cafe" else WHITE, 1.1)
+			f.floor = pick([_t(S.CHECKER, WHITE), _t(S.TILE_HEX, WHITE), _t(S.OLD_PLANKS, wood), _t(S.WIDE_PLANK, wood),
+				_t(S.TERRACOTTA_FLOOR, Color(0.62, 0.38, 0.27)), _t(S.CONCRETE_FLOOR, GREY), _t(S.SLATE_FLOOR, pick(STONE))])
+			f.ceiling = pick([_t(S.TIN, pick([WHITE, Color(0.50, 0.36, 0.24), Color(0.30, 0.31, 0.32)])), _t(S.CEILING_2X4, WHITE),
+				_t(S.CEILING_BOARDS, wood), _t(S.METAL_DECK, Color(0.24, 0.24, 0.25))])
+		"salon":
+			f.wall = _t(S.PAINT, pick(PAINTS))
+			f.floor = pick([_t(S.CHECKER, WHITE), _t(S.LAMINATE, wood), _t(S.TILE_LARGE, pick(TILES)), _t(S.VCT, pick(VCT))])
+		_:
+			f.wall = pick([_t(S.PAINT, pick(PALE)), _t(S.PAINT, pick(PAINTS)), _t(S.SLATWALL, pick(PALE)), _t(S.CMU, pick(PALE)),
+				_t(S.BRICK_OLD, pick(BRICKS))])
+			if role == "store":
+				f.floor = pick([_t(S.VCT, pick(VCT)), _t(wood_floor, wood), _t(S.CARPET_TILES, pick(CARPETS)), _t(S.CONCRETE_FLOOR, GREY),
+					_t(S.LAMINATE, wood)])
+				if rng.randf() < 0.25:
+					f.ceiling = _t(S.TIN, WHITE)
+			else:
+				f.floor = pick([_t(S.VCT, pick(VCT)), _t(S.CHECKER, WHITE), _t(S.TILE_LARGE, pick(TILES)), _t(S.CONCRETE_FLOOR, GREY)])
+			f.skirt = SKIRT_DARK

@@ -187,25 +187,3 @@ static func classify(cls: String, listings: Array, area: float, height: float) -
 	if area < 1200.0:
 		return "apartment" if height >= 7.5 else "commercial"
 	return "office" if height >= 9.0 else "warehouse"
-
-
-## Wall colour and facade style for a kind ([] to keep the generic look).
-static func facade(kind: String, rnd: int) -> Array:
-	match kind:
-		"hospital":
-			return [Color(0.90, 0.90, 0.87, MapTileBuilder.FACADE_GRID)]
-		"school":
-			return [Color(0.62, 0.34, 0.26, MapTileBuilder.FACADE_BRICK)]
-		"church":
-			var c: Array = [Color(0.66, 0.60, 0.52), Color(0.58, 0.32, 0.25), Color(0.80, 0.78, 0.72)]
-			return [Color(c[rnd % 3], MapTileBuilder.FACADE_BRICK)]
-		"warehouse", "barn", "auto_service", "fire_station":
-			var m: Array = [Color(0.72, 0.73, 0.74), Color(0.78, 0.74, 0.64), Color(0.60, 0.64, 0.68), Color(0.55, 0.24, 0.20)]
-			if kind == "barn":
-				return [Color(0.55, 0.18, 0.14, MapTileBuilder.FACADE_PLAIN)]
-			return [Color(m[rnd % 4], MapTileBuilder.FACADE_PLAIN)]
-		"hotel", "apartment", "office":
-			return []
-		"greenhouse":
-			return [Color(0.80, 0.88, 0.88, MapTileBuilder.FACADE_GRID)]
-	return []

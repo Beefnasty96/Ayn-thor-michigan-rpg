@@ -15,34 +15,16 @@ extends RefCounted
 const DOOR_W := 1.0
 const DOOR_H := 2.15
 const SLAB := 0.25          ## floor slab thickness
-const RISE := 0.19          ## max stair step height
-const RUN := 0.27           ## stair step depth
-const STAIR_W := 1.1
-const LANDING := 1.1
+const STAIR_W := FloorPlanner.STAIR_W
+const PARTITION := 0.12     ## thickness of the walls between rooms
 const MAX_FLOORS := 12      ## floors above this are sealed off
-const STOREY := 3.2
 
-## One big room, full height (no upper floors).
-const SINGLE_FLOOR := ["industrial", "warehouse", "retail", "supermarket", "church", "garage", "garages",
-	"shed", "barn", "hangar", "sports_hall", "greenhouse", "farm_auxiliary", "cowshed", "stable",
-	"riding_hall", "transportation", "service", "hut", "cabin"]
 const NO_DOOR := ["roof", "carport", "silo", "storage_tank", "parking", "bunker", "tank", "transformer_tower",
 	"water_tower", "stadium", "grandstand", "bridge"]
-const HOUSE_LIKE := ["", "house", "detached", "residential", "semidetached_house", "bungalow", "cabin", "farm",
-	"terrace", "apartments", "dormitory", "hut"]
-
-const PLASTER := [Color(0.90, 0.88, 0.83), Color(0.86, 0.85, 0.80), Color(0.88, 0.84, 0.76),
-	Color(0.80, 0.84, 0.86), Color(0.84, 0.86, 0.80), Color(0.92, 0.91, 0.88)]
-## Floors: alpha picks the pattern in interior.gdshader (0.1 wood, 0.2 tiles, 0 plain).
-const WOOD := Color(0.52, 0.37, 0.24, 0.1)
-const CARPET := Color(0.47, 0.44, 0.42, 0.0)
-const TILES := Color(0.74, 0.73, 0.70, 0.2)
-const CONCRETE := Color(0.56, 0.56, 0.54, 0.0)
-const CEILING := Color(0.93, 0.93, 0.91, 0.0)
-const STAIR := Color(0.55, 0.42, 0.30, 0.0)
-const STEP_STONE := Color(0.62, 0.61, 0.58, 0.0)
-const RAIL := Color(0.25, 0.24, 0.23, 0.0)
 const NO_UV := Vector2(-1, -1)
+const CEILING := Color(0.93, 0.93, 0.91, Surfaces.PAINT / 255.0)
+const STEP_STONE := Color(0.62, 0.61, 0.58, Surfaces.CONCRETE_FLOOR / 255.0)
+const RAIL := Color(0.25, 0.24, 0.23, Surfaces.F_METAL / 255.0)
 
 
 # ------------------------------------------------------------------ doors
@@ -109,17 +91,25 @@ static func neighbour_top(occ: Dictionary, p: Vector2, self_bi: int) -> float:
 	return found
 
 
-## Height up to which a wall from a to b (outward normal `out`) is hidden by the
-## buildings against it: their lowest wall top, or -INF when it is open air anywhere.
-static func party_wall_top(occ: Dictionary, a: Vector2, b: Vector2, out: Vector2,
-		self_bi: int) -> float:
-	var top := INF
-	for f in [0.12, 0.5, 0.88]:
-		var found := neighbour_top(occ, a.lerp(b, f) + out * 0.3, self_bi)
-		if found == -INF:
-			return -INF
-		top = minf(top, found)
-	return top
+## Which parts of a wall from a to b (outward normal `out`) are hidden by the buildings against
+## it: [[from, to, height it is hidden up to (-INF: open air)], ...] in meters along the wall.
+static func party_spans(occ: Dictionary, a: Vector2, b: Vector2, out: Vector2, self_bi: int) -> Array:
+	var length := a.distance_to(b)
+	var open := [[0.0, length, -INF]]
+	var any := false
+	for f: float in [0.5, 0.12, 0.88, 0.3, 0.7]:
+		any = any or neighbour_top(occ, a.lerp(b, f) + out * 0.3, self_bi) > -INF
+	if not any:
+		return open
+	var n := clampi(ceili(length / 0.5), 3, 80)
+	var spans := []
+	for k in n:
+		var top := neighbour_top(occ, a.lerp(b, (k + 0.5) / n) + out * 0.3, self_bi)
+		if spans.is_empty() or absf(float(spans.back()[2]) - top) > 0.01 and spans.back()[2] != top:
+			spans.append([length * k / n, length * (k + 1) / n, top])
+		else:
+			spans.back()[1] = length * (k + 1) / n
+	return spans
 
 
 static func _ring(b: Dictionary) -> PackedVector2Array:
@@ -366,8 +356,11 @@ static func door_xform(d: Dictionary, open: float) -> Transform3D:
 ## All door leaves of a tile in one MultiMesh. Sets "mm" (instance index) on each door.
 static func door_multimesh(plans: Array, leaf: Mesh) -> MultiMesh:
 	var doors := []
-	for p in plans:
-		doors.append_array(all_doors(p))
+	var kinds := []
+	for p: Dictionary in plans:
+		for d: Dictionary in all_doors(p):
+			doors.append(d)
+			kinds.append(p.get("kind", ""))
 	if doors.is_empty() or leaf == null:
 		return null
 	var mm := MultiMesh.new()
@@ -375,19 +368,45 @@ static func door_multimesh(plans: Array, leaf: Mesh) -> MultiMesh:
 	mm.use_colors = true
 	mm.mesh = leaf
 	mm.instance_count = doors.size()
-	var cols := [Color(0.40, 0.25, 0.16), Color(0.85, 0.84, 0.80), Color(0.20, 0.28, 0.40),
-		Color(0.50, 0.14, 0.12), Color(0.30, 0.32, 0.30), Color(0.55, 0.40, 0.25)]
 	for n in doors.size():
 		var d: Dictionary = doors[n]
 		d["mm"] = n
 		mm.set_instance_transform(n, door_xform(d, 0.0))
-		mm.set_instance_color(n, cols[absi(hash(d.c)) % cols.size()])
+		mm.set_instance_color(n, _door_look(kinds[n], absi(hash(d.c))))
 	return mm
+
+
+const DOOR_PAINTS := [Color(0.88, 0.87, 0.83), Color(0.20, 0.28, 0.40), Color(0.50, 0.14, 0.12), Color(0.30, 0.32, 0.30),
+	Color(0.14, 0.14, 0.15), Color(0.22, 0.36, 0.30), Color(0.72, 0.56, 0.22), Color(0.42, 0.55, 0.62), Color(0.36, 0.22, 0.30),
+	Color(0.62, 0.62, 0.60)]
+const DOOR_WOODS := [Color(0.46, 0.30, 0.19), Color(0.58, 0.41, 0.26), Color(0.36, 0.23, 0.16)]
+const DOOR_METALS := [Color(0.24, 0.25, 0.27), Color(0.66, 0.67, 0.68), Color(0.34, 0.28, 0.23), Color(0.86, 0.86, 0.84)]
+## Styles of door.gdshader.
+enum { DOOR_PANELS, DOOR_HALF_GLASS, DOOR_GLASS, DOOR_FLUSH, DOOR_FAN, DOOR_PLANKS }
+
+
+## Colour and style of a door leaf, as door.gdshader wants it.
+static func _door_look(kind: String, rnd: int) -> Color:
+	var style := DOOR_GLASS
+	if kind in ["house", "apartment"]:
+		style = [DOOR_PANELS, DOOR_HALF_GLASS, DOOR_FAN, DOOR_PANELS, DOOR_FAN][rnd % 5]
+	elif kind in ["church", "barn", "shed", "bar"]:
+		style = DOOR_PLANKS if rnd % 4 != 0 else DOOR_PANELS
+	elif kind in ["garage", "warehouse", "auto_service", "fire_station", "greenhouse"]:
+		style = DOOR_FLUSH
+	var more := rnd / 8
+	if style == DOOR_GLASS or style == DOOR_FLUSH:
+		return Color(DOOR_METALS[more % DOOR_METALS.size()], style / 16.0)
+	if style == DOOR_PLANKS or more % 3 == 0:
+		return Color(DOOR_WOODS[(more / 3) % DOOR_WOODS.size()], (style + 8) / 16.0)
+	return Color(DOOR_PAINTS[(more / 3) % DOOR_PAINTS.size()], style / 16.0)
 
 
 # ------------------------------------------------------------------ interiors
 
-## Collects interior geometry and its collision faces.
+## Collects interior geometry and its collision faces. Every vertex has a surface texture (the
+## alpha of its colour, see Surfaces) and texture coordinates in meters.
+## UV2 = (1, skirting) on partition walls; outside walls have the facade's data instead.
 class Geo:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
@@ -403,39 +422,49 @@ class Geo:
 	var glass_uv2 := PackedVector2Array()
 	var glass_custom := PackedFloat32Array()
 	var glass_idx := PackedInt32Array()
+	var fr: Frame
 
-	## A piece [x0, x1, z0, z1, has windows] of an outside wall's inner face, from a to b.
-	func outer_wall(look: Dictionary, w: Dictionary, a: Vector2, b: Vector2, pc: Array, floor0: float, nrm: Vector3,
-			color: Color) -> void:
-		var z0: float = pc[2]
-		var z1: float = pc[3]
-		var pts := PackedVector3Array([Vector3(a.x, z0, a.y), Vector3(b.x, z0, b.y), Vector3(b.x, z1, b.y), Vector3(a.x, z1, a.y)])
-		var uvs := PackedVector2Array([Vector2(pc[0], z0 - floor0), Vector2(pc[1], z0 - floor0),
-			Vector2(pc[1], z1 - floor0), Vector2(pc[0], z1 - floor0)])
-		var height := Facade.packed_heights(look.top, 0.0)
-		var i0 := v.size()
-		quad(pts[0], pts[1], pts[2], pts[3], nrm, color, false, uvs)
-		# (quad filled in plain values for these four corners)
-		uv2.resize(i0)
-		custom.resize(i0 * 4)
-		Facade.attributes(look, w, pc[0], pc[1], pc[4], height, uv2, custom)
+	func _init(frame: Frame = null) -> void:
+		fr = frame
+
+	## A piece [x0, x1, z0, z1, has windows] of an outside wall's inner face, from a to b, in
+	## the finish `f` of the room behind it (see RoomFinish); z is that room's floor.
+	func outer_wall(look: Dictionary, w: Dictionary, a: Vector2, b: Vector2, pc: Array, z: float, nrm: Vector3,
+			f: Dictionary) -> void:
+		var floor0: float = look.floor
+		var height := Facade.packed_heights(look.top, 0.0) + float(f.skirt)
+		var split: float = clampf(z + float(f.low_h), pc[2], pc[3])
+		for part in [[pc[2], split, f.low], [split, pc[3], f.wall]]:
+			var z0: float = part[0]
+			var z1: float = part[1]
+			if z1 - z0 < 0.005:
+				continue
+			var i0 := v.size()
+			quad(Vector3(a.x, z0, a.y), Vector3(b.x, z0, b.y), Vector3(b.x, z1, b.y), Vector3(a.x, z1, a.y), nrm, part[2], false,
+				PackedVector2Array([Vector2(pc[0], z0 - floor0), Vector2(pc[1], z0 - floor0), Vector2(pc[1], z1 - floor0), Vector2(pc[0], z1 - floor0)]))
+			# (quad filled in plain values for these four corners)
+			uv2.resize(i0)
+			custom.resize(i0 * 4)
+			Facade.attributes(look, w, pc[0], pc[1], pc[4], height, uv2, custom)
 		if not pc[4] or int(w.n) == 0:
 			return
 		var g0 := glass_v.size()
-		glass_v.append_array(pts)
+		var y0: float = pc[2]
+		var y1: float = pc[3]
+		glass_v.append_array([Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y)])
 		glass_n.append_array([nrm, nrm, nrm, nrm])
-		glass_uv.append_array(uvs)
+		glass_uv.append_array([Vector2(pc[0], y0 - floor0), Vector2(pc[1], y0 - floor0), Vector2(pc[1], y1 - floor0), Vector2(pc[0], y1 - floor0)])
 		Facade.attributes(look, w, pc[0], pc[1], true, height, glass_uv2, glass_custom)
 		glass_idx.append_array([g0, g0 + 1, g0 + 2, g0, g0 + 2, g0 + 3])
 
 	## A planar convex quad p0-p1-p2-p3 (in order) facing `nrm`.
 	func quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, nrm: Vector3, color: Color,
-			collide: bool, uvs := PackedVector2Array()) -> void:
+			collide: bool, uvs := PackedVector2Array(), more := Vector2.ZERO) -> void:
 		var i0 := v.size()
 		v.append_array([p0, p1, p2, p3])
 		n.append_array([nrm, nrm, nrm, nrm])
 		c.append_array([color, color, color, color])
-		uv2.resize(v.size())
+		uv2.append_array([more, more, more, more])
 		custom.resize(v.size() * 4)
 		if uvs.is_empty():
 			uv.append_array([NO_UV, NO_UV, NO_UV, NO_UV])
@@ -446,42 +475,71 @@ class Geo:
 		if collide:
 			col.append_array([p0, p1, p2, p0, p2, p3])
 
-	## Horizontal polygon (u, v points) at height z, facing up or down.
-	func flat(poly: PackedVector2Array, z: float, up: bool, color: Color, collide: bool) -> void:
-		var tri := Geometry2D.triangulate_polygon(poly)
+	## Horizontal polygon (u, v points) at height z, facing up or down. Its texture runs along
+	## the building.
+	func flat(poly: PackedVector2Array, z: float, up: bool, color: Color, collide: bool, draw := true) -> void:
+		var tri := PackedInt32Array([0, 1, 2, 0, 2, 3]) if poly.size() == 4 and _convex(poly) else Geometry2D.triangulate_polygon(poly)
 		var nrm := Vector3.UP if up else Vector3.DOWN
+		if collide:
+			for k in tri:
+				col.append(Vector3(poly[k].x, z, poly[k].y))
+		if not draw:
+			return
+		var i0 := v.size()
+		for p in poly:
+			v.append(Vector3(p.x, z, p.y))
+			n.append(nrm)
+			c.append(color)
+			uv.append(fr.to_f(p) if fr else NO_UV)
+		uv2.resize(v.size())
+		custom.resize(v.size() * 4)
 		for q in range(0, tri.size(), 3):
-			var i0 := v.size()
-			for k in 3:
-				var p := poly[tri[q + k]]
-				v.append(Vector3(p.x, z, p.y))
-				n.append(nrm)
-				c.append(color)
-				uv.append(NO_UV)
-			uv2.resize(v.size())
-			custom.resize(v.size() * 4)
-			MapTileBuilder._add_tri(idx, v, i0, i0 + 1, i0 + 2, nrm)
-			if collide:
-				col.append_array([v[i0], v[i0 + 1], v[i0 + 2]])
+			MapTileBuilder._add_tri(idx, v, i0 + tri[q], i0 + tri[q + 1], i0 + tri[q + 2], nrm)
 
-	## Vertical wall between a and b (u, v) from z0 to z1, both faces, `thick` meters thick.
+	static func _convex(p: PackedVector2Array) -> bool:
+		var s := 0.0
+		for q in 4:
+			var x := (p[(q + 1) % 4] - p[q]).cross(p[(q + 2) % 4] - p[(q + 1) % 4])
+			if x * s < 0.0:
+				return false
+			s = x if x != 0.0 else s
+		return true
+
+	## Free-standing wall or board between a and b (u, v) from z0 to z1, both faces, `thick` meters thick.
 	func wall(a: Vector2, b: Vector2, z0: float, z1: float, thick: float, color: Color, collide: bool) -> void:
 		if a.distance_to(b) < 0.02 or z1 - z0 < 0.02:
 			return
 		var d := (b - a).normalized()
 		var s := Vector2(-d.y, d.x) * (thick * 0.5)
 		var s3 := Vector3(s.x, 0, s.y).normalized()
+		var tex := _uvs(0.0, a.distance_to(b), z0, z1)
 		for side: float in [1.0, -1.0]:
 			var o := s * side
 			var p0 := Vector3(a.x + o.x, z0, a.y + o.y)
 			var p1 := Vector3(b.x + o.x, z0, b.y + o.y)
-			quad(p0, p1, Vector3(p1.x, z1, p1.z), Vector3(p0.x, z1, p0.z), s3 * side, color, collide)
+			quad(p0, p1, Vector3(p1.x, z1, p1.z), Vector3(p0.x, z1, p0.z), s3 * side, color, collide, tex)
 		var d3 := Vector3(d.x, 0, d.y)
 		for end in [[a, -1.0], [b, 1.0]]:
 			var p: Vector2 = end[0]
 			var q0 := Vector3(p.x + s.x, z0, p.y + s.y)
 			var q1 := Vector3(p.x - s.x, z0, p.y - s.y)
-			quad(q0, q1, Vector3(q1.x, z1, q1.z), Vector3(q0.x, z1, q0.z), d3 * end[1], color, false)
+			quad(q0, q1, Vector3(q1.x, z1, q1.z), Vector3(q0.x, z1, q0.z), d3 * float(end[1]), color, false, _uvs(0.0, thick, z0, z1))
+
+	static func _uvs(x0: float, x1: float, y0: float, y1: float) -> PackedVector2Array:
+		return PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)])
+
+	## One face of a partition: from a to b, z0 to z1, seen from `nrm`, in the finish `f` of the
+	## room on that side. x0: texture position of a; z: the room's floor.
+	func partition(a: Vector2, b: Vector2, x0: float, z0: float, z1: float, z: float, nrm: Vector3, f: Dictionary,
+			collide: bool) -> void:
+		var split: float = clampf(z + float(f.low_h), z0, z1)
+		var x1 := x0 + a.distance_to(b)
+		for part in [[z0, split, f.low], [split, z1, f.wall]]:
+			var y0: float = part[0]
+			var y1: float = part[1]
+			if y1 - y0 > 0.005:
+				quad(Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y), nrm, part[2], collide,
+					_uvs(x0, x1, y0 - z, y1 - z), Vector2(1.0, float(f.skirt)))
 
 	## Axis-free box: a horizontal rectangle (4 corners, u v) from z0 to z1, top and sides.
 	func block(corners: PackedVector2Array, z0: float, z1: float, color: Color) -> void:
@@ -492,7 +550,8 @@ class Geo:
 			var b := corners[(q + 1) % 4]
 			var m := (a + b) * 0.5 - center
 			var nrm := Vector3(m.x, 0, m.y).normalized()
-			quad(Vector3(a.x, z0, a.y), Vector3(b.x, z0, b.y), Vector3(b.x, z1, b.y), Vector3(a.x, z1, a.y), nrm, color, false)
+			quad(Vector3(a.x, z0, a.y), Vector3(b.x, z0, b.y), Vector3(b.x, z1, b.y), Vector3(a.x, z1, a.y), nrm, color, false,
+				_uvs(0.0, a.distance_to(b), z0, z1))
 
 	func result() -> Dictionary:
 		if idx.is_empty():
@@ -549,26 +608,13 @@ class Frame:
 	func to_uv(f: Vector2) -> Vector2:
 		return o + ex * f.x + ey * f.y
 
+	## A direction in the frame.
+	func dir_f(d: Vector2) -> Vector2:
+		return Vector2(d.dot(ex), d.dot(ey))
+
 	func rect_uv(r: Rect2) -> PackedVector2Array:
 		return PackedVector2Array([to_uv(r.position), to_uv(Vector2(r.end.x, r.position.y)),
 			to_uv(r.end), to_uv(Vector2(r.position.x, r.end.y))])
-
-
-static func _rect_inside(r: Rect2, fring: PackedVector2Array) -> bool:
-	var step := 0.5
-	var nx := maxi(1, ceili(r.size.x / step))
-	var ny := maxi(1, ceili(r.size.y / step))
-	for k in nx + 1:
-		var x := r.position.x + r.size.x * k / nx
-		if not Geometry2D.is_point_in_polygon(Vector2(x, r.position.y), fring) \
-				or not Geometry2D.is_point_in_polygon(Vector2(x, r.end.y), fring):
-			return false
-	for k in ny + 1:
-		var y := r.position.y + r.size.y * k / ny
-		if not Geometry2D.is_point_in_polygon(Vector2(r.position.x, y), fring) \
-				or not Geometry2D.is_point_in_polygon(Vector2(r.end.x, y), fring):
-			return false
-	return true
 
 
 ## Remove [a, b] from a list of [start, end] intervals.
@@ -590,13 +636,6 @@ const UPPER_KIND := {"store": "apartment", "restaurant": "apartment", "cafe": "a
 	"convenience": "apartment", "salon": "apartment", "bank": "office", "library": "office", "museum": "office",
 	"lobby": "office", "clinic": "office", "commercial": "office", "police": "office",
 	"grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office"}
-const FLOOR_BY_KIND := {
-	"house": "wood", "apartment": "wood", "hotel": "carpet", "office": "carpet", "commercial": "carpet",
-	"police": "tiles", "bank": "tiles", "store": "tiles", "grocery": "tiles", "convenience": "tiles",
-	"clinic": "tiles", "hospital": "tiles", "school": "tiles", "lobby": "tiles", "cafe": "wood",
-	"restaurant": "tiles", "bar": "wood", "church": "wood", "theater": "carpet", "library": "wood",
-	"museum": "wood", "salon": "tiles", "gym": "rubber",
-}
 const HALL_ROLE := {
 	"store": "store", "grocery": "grocery", "convenience": "convenience", "restaurant": "restaurant",
 	"cafe": "cafe", "bar": "bar", "church": "church", "gym": "gym", "library": "library",
@@ -613,194 +652,9 @@ const BACK_ROLES := {
 	"salon": ["storage", "restroom"], "lobby": ["office", "restroom"], "fire_station": ["office", "locker", "kitchen"],
 	"auto_service": ["office", "storage"],
 }
-const ROOM_SIZE := {"house": 4.8, "office": 6.5, "commercial": 6.5, "clinic": 4.5, "police": 5.0}
-const CORRIDOR_DEPTH := {"school": 8.0, "hospital": 5.5, "hotel": 5.5, "apartment": 8.0, "office": 6.5}
-const CORRIDOR_ROOM := {"school": 8.0, "hospital": 4.6, "hotel": 4.2, "apartment": 6.5, "office": 5.5}
 
 
-static func _floor_color(kind: String, rnd: int) -> Color:
-	match FLOOR_BY_KIND.get(kind, "concrete"):
-		"wood":
-			return WOOD if rnd % 4 != 0 else CARPET
-		"carpet":
-			return CARPET
-		"tiles":
-			return TILES
-		"rubber":
-			return Color(0.24, 0.24, 0.26, 0.0)
-	return CONCRETE
-
-
-## Side of a frame rect a direction comes from: 0 = low y, 1 = high x, 2 = high y, 3 = low x.
-static func _side_from_inward(din: Vector2) -> int:
-	if absf(din.x) > absf(din.y):
-		return 3 if din.x > 0 else 1
-	return 0 if din.y > 0 else 2
-
-
-## Interior plan of one floor of a region (a frame-aligned rect): walls
-## [[a, b, doorway fraction or -1]] and rooms [{"rect", "role", "front"}].
-static func _layout(kind: String, region: Rect2, front: int, k: int, door_f: Vector2,
-		rng: RandomNumberGenerator) -> Dictionary:
-	var walls := []
-	var rooms := []
-	var style: String = BuildingKinds.LAYOUT.get(kind, "rooms")
-	if style == "corridor" and (region.size.y < 10.0 or region.size.x < 12.0):
-		style = "rooms"
-	if style == "hall":
-		var role: String = HALL_ROLE.get(kind, "storage")
-		var backs: Array = BACK_ROLES.get(kind, [])
-		var depth := region.size.y if front in [0, 2] else region.size.x
-		var width := region.size.x if front in [0, 2] else region.size.y
-		# Room left in front of the entrance (the door may sit in a notch, not on the outline's edge).
-		var ahead: float = [region.end.y - door_f.y, door_f.x - region.position.x,
-			door_f.y - region.position.y, region.end.x - door_f.x][front]
-		if backs.is_empty() or ahead < 14.0 or width < 6.0:
-			rooms.append({"rect": region, "role": role, "front": front})
-			return {"walls": walls, "rooms": rooms}
-		var bd := clampf(depth * 0.22, 3.0, 6.0)
-		# Hall at the front, a row of back rooms along the back wall.
-		var hall := region
-		var strip := region
-		match front:
-			0:
-				hall = Rect2(region.position, Vector2(region.size.x, depth - bd))
-				strip = Rect2(Vector2(region.position.x, region.end.y - bd), Vector2(region.size.x, bd))
-			2:
-				hall = Rect2(Vector2(region.position.x, region.position.y + bd), Vector2(region.size.x, depth - bd))
-				strip = Rect2(region.position, Vector2(region.size.x, bd))
-			3:
-				hall = Rect2(region.position, Vector2(depth - bd, region.size.y))
-				strip = Rect2(Vector2(region.end.x - bd, region.position.y), Vector2(bd, region.size.y))
-			1:
-				hall = Rect2(Vector2(region.position.x + bd, region.position.y), Vector2(depth - bd, region.size.y))
-				strip = Rect2(region.position, Vector2(bd, region.size.y))
-		rooms.append({"rect": hall, "role": role, "front": front})
-		var n := clampi(int(width / 4.5), 1, backs.size())
-		for i in n:
-			var f0 := float(i) / n
-			var f1 := float(i + 1) / n
-			var r: Rect2
-			var wa: Vector2
-			var wb: Vector2
-			if front in [0, 2]:
-				r = Rect2(Vector2(lerpf(strip.position.x, strip.end.x, f0), strip.position.y),
-					Vector2(strip.size.x / n, strip.size.y))
-				var y := strip.position.y if front == 0 else strip.end.y
-				wa = Vector2(r.position.x, y)
-				wb = Vector2(r.end.x, y)
-				if i > 0:
-					walls.append([Vector2(r.position.x, strip.position.y), Vector2(r.position.x, strip.end.y), -1.0])
-			else:
-				r = Rect2(Vector2(strip.position.x, lerpf(strip.position.y, strip.end.y, f0)),
-					Vector2(strip.size.x, strip.size.y / n))
-				var x := strip.position.x if front == 3 else strip.end.x
-				wa = Vector2(x, r.position.y)
-				wb = Vector2(x, r.end.y)
-				if i > 0:
-					walls.append([Vector2(strip.position.x, r.position.y), Vector2(strip.end.x, r.position.y), -1.0])
-			walls.append([wa, wb, rng.randf_range(0.3, 0.7)])
-			rooms.append({"rect": r, "role": backs[i], "front": front})
-		return {"walls": walls, "rooms": rooms}
-	if style == "corridor":
-		# Bands of two room rows on a corridor (along frame x), stacked across y; a cross
-		# corridor through the entrance joins the bands.
-		var room_w: float = CORRIDOR_ROOM.get(kind, 5.0)
-		var room_d: float = CORRIDOR_DEPTH.get(kind, 7.0)
-		var nb := maxi(1, roundi(region.size.y / (2.0 * room_d + 2.4)))
-		var band_h := region.size.y / nb
-		var rd := (band_h - 2.4) * 0.5
-		var cross := nb > 1 or front in [0, 2]
-		var cx := clampf(door_f.x, region.position.x + 1.4, region.end.x - 1.4)
-		var segs := []
-		if cross:
-			if cx - 1.4 - region.position.x > 2.0:
-				segs.append([region.position.x, cx - 1.4])
-			if region.end.x - (cx + 1.4) > 2.0:
-				segs.append([cx + 1.4, region.end.x])
-			rooms.append({"rect": Rect2(Vector2(cx - 1.4, region.position.y), Vector2(2.8, region.size.y)),
-				"role": "corridor_" + kind, "front": front, "open": true})
-		else:
-			segs.append([region.position.x, region.end.x])
-		var count := 0
-		for bi in nb:
-			var y0 := region.position.y + bi * band_h
-			var c0 := y0 + rd
-			var c1 := c0 + 2.4
-			rooms.append({"rect": Rect2(Vector2(region.position.x, c0), Vector2(region.size.x, 2.4)),
-				"role": "corridor_" + kind, "front": 0})
-			for sg in segs:
-				var sx0: float = sg[0]
-				var sx1: float = sg[1]
-				if bi > 0:
-					walls.append([Vector2(sx0, y0), Vector2(sx1, y0), -1.0])   # back to back with the band before
-				var n := maxi(1, int((sx1 - sx0) / room_w))
-				for side in 2:
-					var ry0 := y0 if side == 0 else c1
-					var ry1 := c0 if side == 0 else y0 + band_h
-					var cy_wall := c0 if side == 0 else c1
-					if cross:
-						# Close the rows off from the cross corridor.
-						var xw := sx1 if sx1 <= cx else sx0
-						walls.append([Vector2(xw, ry0), Vector2(xw, ry1), -1.0])
-					for i in n:
-						var x0 := lerpf(sx0, sx1, float(i) / n)
-						var x1 := lerpf(sx0, sx1, float(i + 1) / n)
-						var r := Rect2(Vector2(x0, ry0), Vector2(x1 - x0, ry1 - ry0))
-						walls.append([Vector2(x0, cy_wall), Vector2(x1, cy_wall), 0.5])
-						if i > 0:
-							walls.append([Vector2(x0, ry0), Vector2(x0, ry1), -1.0])
-						var role := _corridor_role(kind, count, n * 2 * nb * segs.size(), side, k)
-						count += 1
-						if k == 0 and r.grow(0.6).has_point(door_f):
-							role = "reception"
-						rooms.append({"rect": r, "role": role, "front": 2 if side == 0 else 0})
-		return {"walls": walls, "rooms": rooms}
-	# "rooms": split the region into rooms (BSP); every inner wall has a doorway.
-	var max_room: float = ROOM_SIZE.get(kind, 6.0)
-	if kind == "house" and region.get_area() > 400.0:
-		max_room = 6.0
-	var rects := [region]
-	var i := 0
-	while i < rects.size() and rects.size() < 160:
-		var r: Rect2 = rects[i]
-		var split_x := r.size.x >= r.size.y
-		var length := r.size.x if split_x else r.size.y
-		if length > max_room and length >= 5.0:
-			var at := rng.randf_range(0.38, 0.62) * length
-			# Keep inner walls out of the entrance: at least 1.7 m to either side of the door.
-			var start := r.position.x if split_x else r.position.y
-			var dc := door_f.x if split_x else door_f.y
-			if absf(start + at - dc) < 1.7:
-				var alt := dc - start + (1.7 if start + at >= dc else -1.7)
-				if alt < 0.3 * length or alt > 0.7 * length:
-					alt = dc - start - (1.7 if start + at >= dc else -1.7)
-				at = clampf(alt, 0.3 * length, 0.7 * length)
-			if split_x:
-				walls.append([Vector2(r.position.x + at, r.position.y), Vector2(r.position.x + at, r.end.y), rng.randf()])
-				rects.append(Rect2(r.position, Vector2(at, r.size.y)))
-				rects.append(Rect2(Vector2(r.position.x + at, r.position.y), Vector2(r.size.x - at, r.size.y)))
-			else:
-				walls.append([Vector2(r.position.x, r.position.y + at), Vector2(r.end.x, r.position.y + at), rng.randf()])
-				rects.append(Rect2(r.position, Vector2(r.size.x, at)))
-				rects.append(Rect2(Vector2(r.position.x, r.position.y + at), Vector2(r.size.x, r.size.y - at)))
-			rects.remove_at(i)
-			continue
-		i += 1
-	rects.sort_custom(func(a, c): return a.get_area() > c.get_area())
-	if k == 0:
-		# The room the front door opens into comes first: living room, lobby, waiting room...
-		for j in rects.size():
-			if rects[j].grow(0.3).has_point(door_f) and rects[j].get_area() >= 9.0:
-				rects.push_front(rects.pop_at(j))
-				break
-	for n in rects.size():
-		rooms.append({"rect": rects[n], "role": _room_role(kind, n, rects.size(), rects[n], k, door_f),
-			"front": front})
-	return {"walls": walls, "rooms": rooms}
-
-
-static func _corridor_role(kind: String, i: int, n: int, side: int, k: int) -> String:
+static func _corridor_role(kind: String, i: int, k: int) -> String:
 	match kind:
 		"school":
 			if i == 0 and k == 0:
@@ -814,367 +668,395 @@ static func _corridor_role(kind: String, i: int, n: int, side: int, k: int) -> S
 			return "restroom" if i % 15 == 7 and k == 0 else "hotel_room"
 		"apartment":
 			return "apartment"
-		"office":
-			return "restroom" if i % 8 == 5 else "office"
-	return "office"
-
-
-## Room n of a split floor (rooms sorted by size, biggest first).
-static func _room_role(kind: String, n: int, count: int, r: Rect2, k: int, door_f: Vector2) -> String:
-	var small := r.get_area() < 7.0
-	match kind:
-		"house":
-			if count >= 3 and n == count - 1:
-				return "bathroom"
-			if small:
-				return "closet"
-			if k == 0:
-				return ["living", "kitchen", "bedroom", "dining", "bedroom", "office"][mini(n, 5)]
-			return ["bedroom", "bedroom", "bedroom", "office", "bedroom"][mini(n, 4)]
 		"clinic":
-			if n == 0 and k == 0:
-				return "waiting"
-			return "restroom" if (count >= 4 and n == count - 1) else "exam"
+			return "restroom" if i % 7 == 3 else "exam"
 		"police":
-			if n == 0 and k == 0:
-				return "reception"
-			return "cells" if n == 1 else "office"
-		"hotel", "apartment", "school", "hospital":
-			if n == 0 and k == 0 and kind != "apartment":
-				return "lobby" if kind == "hotel" else ("waiting" if kind == "hospital" else "office")
-			if count >= 4 and n == count - 1:
-				return "restroom" if kind != "apartment" else "bathroom"
-			if small:
-				return "closet"
-			return {"hotel": "hotel_room", "apartment": "apartment", "school": "classroom",
-				"hospital": "patient" if n % 3 else "exam"}[kind]
-	if count >= 4 and n == count - 1:
-		return "restroom"
-	if n == 0 and k == 0 and r.grow(1.0).has_point(door_f) and r.get_area() > 30.0:
-		return "reception"
-	return "office"
+			return "restroom" if i % 7 == 3 else ("cells" if i % 5 == 1 else "office")
+	return "restroom" if i % 8 == 5 else "office"
 
 
-## Walls of one floor: clipped to the footprint, kept out of `clear` zones, with doorways.
-## Returns the doorways as frame rects (to keep furniture out of them).
-static func _emit_walls(g: Geo, fr: Frame, fring: PackedVector2Array, walls: Array, clear: Array,
-		z: float, z_top: float, col: Color) -> Array:
-	var doorways := []
-	for w in walls:
-		var a: Vector2 = w[0]
-		var bb: Vector2 = w[1]
-		var door_t: float = w[2]
-		var horizontal := absf(a.y - bb.y) < 1e-4  # runs along frame x
-		var pieces := Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([a, bb]), fring)
-		for pc in pieces:
-			if pc.size() < 2:
-				continue
-			var pa: Vector2 = pc[0]
-			var pb: Vector2 = pc[pc.size() - 1]
-			var t0: float = pa.x if horizontal else pa.y
-			var t1: float = pb.x if horizontal else pb.y
-			if t0 > t1:
-				var tmp := t0
-				t0 = t1
-				t1 = tmp
-			t0 += 0.06
-			t1 -= 0.06
-			if t1 - t0 < 0.3:
-				continue
-			var fixed := a.y if horizontal else a.x
-			var iv := [[t0, t1]]
-			for zr: Rect2 in clear:
-				var lo_c := zr.position.y if horizontal else zr.position.x
-				var hi_c := zr.end.y if horizontal else zr.end.x
-				if fixed > lo_c and fixed < hi_c:
-					iv = _cut(iv, zr.position.x if horizontal else zr.position.y, zr.end.x if horizontal else zr.end.y)
-			var has_door := door_t >= 0.0 and t1 - t0 >= 1.6
-			var dc := 0.0
-			if has_door:
-				# The doorway sits at its fraction of the whole wall when that falls on this piece.
-				var full0: float = a.x if horizontal else a.y
-				var full1: float = bb.x if horizontal else bb.y
-				dc = lerpf(full0, full1, door_t)
-				if dc < t0 + 0.6 or dc > t1 - 0.6:
-					dc = (t0 + t1) * 0.5
-				iv = _cut(iv, dc - 0.48, dc + 0.48)
-			for x in iv:
-				if float(x[1]) - float(x[0]) < 0.05:
-					continue
-				var fa := Vector2(x[0], fixed) if horizontal else Vector2(fixed, x[0])
-				var fb := Vector2(x[1], fixed) if horizontal else Vector2(fixed, x[1])
-				g.wall(fr.to_uv(fa), fr.to_uv(fb), z, z_top, 0.12, col, true)
-			if has_door:
-				var fa := Vector2(dc - 0.48, fixed) if horizontal else Vector2(fixed, dc - 0.48)
-				var fb := Vector2(dc + 0.48, fixed) if horizontal else Vector2(fixed, dc + 0.48)
-				g.wall(fr.to_uv(fa), fr.to_uv(fb), z + 2.1, z_top, 0.12, col, false)
-				# Wooden door frame, so doorways read from across the room.
-				var axis := Vector2(1, 0) if horizontal else Vector2(0, 1)
-				g.wall(fr.to_uv(fa - axis * 0.07), fr.to_uv(fa + axis * 0.02), z, z + 2.18, 0.18, TRIM, false)
-				g.wall(fr.to_uv(fb - axis * 0.02), fr.to_uv(fb + axis * 0.07), z, z + 2.18, 0.18, TRIM, false)
-				g.wall(fr.to_uv(fa), fr.to_uv(fb), z + 2.1, z + 2.18, 0.18, TRIM, false)
-				doorways.append(Rect2(fa, Vector2.ZERO).expand(fb).grow(0.9))
-	return doorways
+## Cells of a corridor layout with their uses on floor k, plus bathrooms inside flats and hotel rooms.
+static func _name_corridor(layout: Dictionary, kind: String, k: int, door: Vector2) -> Array:
+	var out := []
+	var reception := -1
+	var best := 5.0
+	for c: Dictionary in layout.cells:
+		c = c.duplicate()
+		if int(c.get("n", -1)) >= 0:
+			c.role = _corridor_role(kind, int(c.n), k)
+			var r: Rect2 = c.rect
+			var d := door.distance_to(door.clamp(r.position, r.end))
+			if k == 0 and kind != "apartment" and d < best:
+				best = d
+				reception = out.size()
+		elif String(c.role).begins_with("corridor"):
+			c.role = "corridor_" + kind
+		out.append(c)
+	if reception >= 0:
+		out[reception].role = {"hotel": "lobby", "hospital": "waiting", "clinic": "waiting", "school": "office"}.get(kind, "reception")
+	for n in out.size():
+		var c: Dictionary = out[n]
+		var r: Rect2 = c.rect
+		if c.role in ["apartment", "hotel_room"] and r.size.x >= 3.9 and r.size.y >= 4.6:
+			# In the corner by the corridor, leaving room for the way in.
+			var w := 2.0
+			var h := 2.3
+			var x := r.position.x if int(c.n) % 2 == 0 else r.end.x - w
+			var y := r.position.y if int(c.front) == 0 else r.end.y - h
+			out.append(FloorPlanner.cell(Rect2(x, y, w, h), "bathroom", c.front, {"of": n}))
+	return out
+
+
+static var debug := false
 
 
 ## Generate the inside of building `b` from its plan (see plan_building). Returns
 ## {"mesh": ArrayMesh, "glass": ArrayMesh, "shape": ConcavePolygonShape3D, "floors", "stair"} or {}.
-const TRIM := Color(0.42, 0.30, 0.20)
-static var debug := false
-
-
 static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if plan.is_empty():
 		return {}
 	var doors := all_doors(plan)
 	var ring := _ring(b)
 	var area := _signed_area(ring)
-	var abs_area := absf(area)
 	var kind: String = plan.get("kind", "commercial")
 	var units: Array = plan.get("units", [])
 	var floor0: float = plan.floor
-	var seed_val := absi(hash(plan.c))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_val
+	rng.seed = absi(hash(plan.c))
 	var fr := Frame.new(ring)
 	var fring := PackedVector2Array()
-	var lo := Vector2(INF, INF)
-	var up := Vector2(-INF, -INF)
 	for p in ring:
-		var f := fr.to_f(p)
-		fring.append(f)
-		lo = lo.min(f)
-		up = up.max(f)
-	var door_f := fr.to_f(plan.c)
-	var din_w: Vector2 = plan.in
-	var front := _side_from_inward(Vector2(din_w.dot(fr.ex), din_w.dot(fr.ey)))
-
-	# ---- floors
+		fring.append(fr.to_f(p))
 	# Same storeys as the windows outside.
 	var look: Dictionary = plan.facade
 	var nfl := mini(int(look.floors), MAX_FLOORS)
 	var storey: float = look.storey
-
-	# ---- stairs (stacked flights in one well, each rising along +x or +y of the frame)
-	var door_zones := []
+	var planner := FloorPlanner.new(fring, look, rng)
 	for d in doors:
-		var df := fr.to_f(d.c)
-		door_zones.append(Rect2(df - Vector2(1.4, 1.4), Vector2(2.8, 2.8)))
-	var stair := Rect2()
-	var along_x := true
-	var nsteps := 0
-	if nfl > 1:
-		nsteps = ceili(storey / RISE)
-		var ls := nsteps * RUN
-		var best := -INF
-		var gstep := maxf(0.5, maxf(up.x - lo.x, up.y - lo.y) / 40.0)
-		for orient in [true, false]:
-			var size := Vector2(ls + 2 * LANDING, STAIR_W) if orient else Vector2(STAIR_W, ls + 2 * LANDING)
-			var y := lo.y + 0.15
-			while y + size.y <= up.y - 0.15:
-				var x := lo.x + 0.15
-				while x + size.x <= up.x - 0.15:
-					var r := Rect2(Vector2(x, y), size)
-					var score := r.get_center().distance_to(door_f)
-					var blocked := false
-					for dz: Rect2 in door_zones:
-						if dz.intersects(r):
-							blocked = true
-							break
-					if score > best and not blocked and _rect_inside(r.grow(0.05), fring):
-						best = score
-						stair = r
-						along_x = orient
-					x += gstep
-				y += gstep
-		if best == -INF:
-			nfl = 1   # no room for stairs: the floors above stay closed
-		elif along_x:
-			stair = Rect2(stair.position + Vector2(LANDING, 0), Vector2(ls, STAIR_W))
-		else:
-			stair = Rect2(stair.position + Vector2(0, LANDING), Vector2(STAIR_W, ls))
-	var top_z := floor0 + storey * nfl
+		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized())
+	var region := Rect2(planner.lo, planner.up - planner.lo)
+	var door_f: Vector2 = planner.doors[0].c
+	var front := FloorPlanner.side_of(planner.doors[0].in)
 
-	var g := Geo.new()
-	var plaster: Color = PLASTER[seed_val % PLASTER.size()]
+	# ---- which rooms go where, and the stairs
 	var upper_kind: String = UPPER_KIND.get(kind, kind)
+	var bounds := []
+	for n in range(1, units.size()):
+		bounds.append(float(units[n].x0))
+	var style := _style(kind, region, absf(area)) if units.is_empty() else "hall"
+	var upper_style := _style(upper_kind, region, absf(area))
+	var layout := {}
+	var stair := {}
+	if style == "corridor" or (nfl > 1 and upper_style == "corridor"):
+		layout = planner.corridor_layout(kind if style == "corridor" else upper_kind, front, door_f, storey if nfl > 1 else 0.0, bounds)
+		if not layout.is_empty():
+			stair = layout.stair
+	if nfl > 1 and stair.is_empty():
+		stair = planner.find_stairs(storey, bounds, 3.5 if kind == "house" else 7.0)
+		if stair.is_empty():
+			nfl = 1   # no room for stairs: the floors above stay closed
+			if style == "corridor":
+				layout = planner.corridor_layout(kind, front, door_f, 0.0, bounds)
+	if style == "corridor" and layout.is_empty():
+		style = "rooms"
 
-	# ---- ground floor, upper slabs (with the stair well cut out), top ceiling
-	g.flat(ring, floor0, true, _floor_color(kind, seed_val), true)
+	var g := Geo.new(fr)
+	# What you walk on: the whole ground floor, and the upper floors around the stairs.
+	g.flat(ring, floor0, true, CEILING, true, false)
 	if nfl > 1:
-		var big := 1e5
-		var pieces := [
-			Rect2(Vector2(-big, -big), Vector2(stair.position.x + big, 2 * big)),
-			Rect2(Vector2(stair.end.x, -big), Vector2(big, 2 * big)),
-			Rect2(Vector2(stair.position.x, -big), Vector2(stair.size.x, stair.position.y + big)),
-			Rect2(Vector2(stair.position.x, stair.end.y), Vector2(stair.size.x, big)),
-		]
-		var slab_polys := []
-		for r in pieces:
-			for poly in Geometry2D.intersect_polygons(fring, PackedVector2Array([r.position,
-					Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])):
-				var uvp := PackedVector2Array()
-				for f in poly:
-					uvp.append(fr.to_uv(f))
-				slab_polys.append(uvp)
-		var upper_floor := _floor_color(upper_kind, seed_val)
-		for k in range(1, nfl):
-			var z := floor0 + k * storey
-			for uvp in slab_polys:
-				g.flat(uvp, z, true, upper_floor, true)
-				g.flat(uvp, z - SLAB, false, CEILING, false)
-			# Edges of the well, and railings around it.
-			var c := fr.rect_uv(stair)
-			for q in 4:
-				var a := c[q]
-				var bb := c[(q + 1) % 4]
-				var m := (a + bb) * 0.5 - (c[0] + c[2]) * 0.5
-				var nrm := -Vector3(m.x, 0, m.y).normalized()
-				g.quad(Vector3(a.x, z - SLAB, a.y), Vector3(bb.x, z - SLAB, bb.y), Vector3(bb.x, z, bb.y),
-					Vector3(a.x, z, a.y), nrm, CEILING, false)
-			# Long sides always; the start end too on the top floor (no flight above it).
-			var sides := [[c[0], c[1]], [c[2], c[3]]] if along_x else [[c[1], c[2]], [c[3], c[0]]]
-			if k == nfl - 1:
-				sides.append([c[3], c[0]] if along_x else [c[0], c[1]])
-			for sd in sides:
-				g.wall(sd[0], sd[1], z, z + 0.95, 0.05, RAIL, true)
-	g.flat(ring, top_z - 0.01, false, CEILING, false)
+		_slabs(g, fr, fring, stair, floor0, storey, nfl)
+	var finish := RoomFinish.new(kind, rng)
+	var upper_finish := finish if upper_kind == kind else RoomFinish.new(upper_kind, rng)
+	var furn := Furnish.new(g, fr, planner, rng)
+	furn.focus = door_f
 
-	# ---- inside face of the outside walls, with the same windows as outside, and the glass
-	var walls: Array = look.walls
+	var solved := {}
+	for k in mini(nfl, 2):
+		var use := kind if k == 0 else upper_kind
+		var cells := []
+		var starts := []
+		if k == 0:
+			for d: Dictionary in planner.doors:
+				starts.append(d.c + d.in * 0.6)
+			if style == "corridor":
+				cells = _name_corridor(layout, kind, 0, door_f)
+			elif units.is_empty():
+				if style == "hall":
+					cells = planner.hall_layout(HALL_ROLE.get(kind, "storage"), BACK_ROLES.get(kind, []), region, front, door_f, stair)
+				else:
+					cells = planner.rooms_layout(kind, region, front, stair)
+			for n in units.size():
+				var u: Dictionary = units[n]
+				var x0 := maxf(float(u.x0), region.position.x)
+				var part := Rect2(Vector2(x0, region.position.y), Vector2(minf(float(u.x1), region.end.x) - x0, region.size.y))
+				var ud: Dictionary = planner.doors[int(u.door)]
+				var ufront := FloorPlanner.side_of(ud.in)
+				if BuildingKinds.LAYOUT.get(u.kind, "rooms") == "hall":
+					cells.append_array(planner.hall_layout(HALL_ROLE.get(u.kind, "storage"), BACK_ROLES.get(u.kind, []), part, ufront, ud.c, stair, n))
+				else:
+					cells.append_array(planner.rooms_layout(u.kind, part, ufront, stair, n))
+		else:
+			var f: Rect2 = stair.flight
+			starts.append(_stair_end(stair, f.end[0 if stair.along_x else 1] + 0.45))
+			if not layout.is_empty() and (upper_style == "corridor" or style == "corridor"):
+				cells = _name_corridor(layout, upper_kind, 1, door_f)
+			elif upper_style == "hall":
+				cells = planner.hall_layout(HALL_ROLE.get(upper_kind, "storage"), [], region, front, door_f, stair)
+			else:
+				cells = planner.landing_layout(upper_kind, stair)
+		solved = planner.solve(cells, stair, starts, k)
+		if debug:
+			print("INTERIOR %s floor=%d size=%s front=%d door=%s area=%.0f rooms=%d" % [use, k, region.size, front, door_f - region.position,
+				absf(area), solved.rooms.size()])
+			for r: int in solved.rooms:
+				var m: Dictionary = solved.rooms[r]
+				print("   %s %s doors=%d%s" % [m.role, Rect2((m.box as Rect2).position - region.position, (m.box as Rect2).size), m.doors.size(),
+					"" if int(m.depth) >= 0 else " CLOSED"])
+		for floor_k in (range(1, nfl) if k == 1 else [0]):
+			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl)
+
+	if nfl > 1:
+		_flights(g, fr, stair, floor0, storey, nfl)
+	for d in doors:
+		_front_steps(g, d, floor0)
+	var res := g.result()
+	if not res.is_empty():
+		res["floors"] = nfl
+		if nfl > 1:
+			var a := 0 if stair.along_x else 1
+			var dir := fr.ex if stair.along_x else fr.ey
+			res["stair"] = {"start": fr.to_uv(_stair_end(stair, (stair.flight as Rect2).position[a] - 0.7)), "dir": dir, "z": floor0,
+				"storey": storey, "length": (stair.flight as Rect2).size[a]}
+	return res
+
+
+## "rooms", "hall" or "corridor" (see BuildingKinds.LAYOUT) for a storey of this size.
+static func _style(kind: String, region: Rect2, area: float) -> String:
+	var style: String = BuildingKinds.LAYOUT.get(kind, "rooms")
+	if style == "rooms" and kind in FloorPlanner.CORRIDOR_WHEN_BIG and area > 170.0:
+		style = "corridor"
+	if style == "corridor" and not FloorPlanner.corridor_fits(region.size):
+		style = "rooms"
+	return style
+
+
+## Point on the middle line of the flight at coordinate x along it.
+static func _stair_end(stair: Dictionary, x: float) -> Vector2:
+	var m := (stair.flight as Rect2).get_center()
+	return Vector2(x, m.y) if stair.along_x else Vector2(m.x, x)
+
+
+## Upper floors to walk on, with the stair opening cut out, its edges and railings.
+static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictionary, floor0: float, storey: float, nfl: int) -> void:
+	var well: Rect2 = stair.flight
+	var big := 1e5
+	var polys := []
+	for r: Rect2 in [Rect2(-big, -big, well.position.x + big, 2 * big), Rect2(well.end.x, -big, big, 2 * big),
+			Rect2(well.position.x, -big, well.size.x, well.position.y + big), Rect2(well.position.x, well.end.y, well.size.x, big)]:
+		for poly in Geometry2D.intersect_polygons(fring, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end,
+				Vector2(r.position.x, r.end.y)])):
+			var out := PackedVector2Array()
+			for f in poly:
+				out.append(fr.to_uv(f))
+			polys.append(out)
+	var c := fr.rect_uv(well)
+	var along_x: bool = stair.along_x
+	for k in range(1, nfl):
+		var z := floor0 + k * storey
+		for poly in polys:
+			g.flat(poly, z, true, CEILING, true, false)
+		for q in 4:
+			var a := c[q]
+			var bb := c[(q + 1) % 4]
+			var m := (a + bb) * 0.5 - (c[0] + c[2]) * 0.5
+			var nrm := -Vector3(m.x, 0, m.y).normalized()
+			g.quad(Vector3(a.x, z - SLAB, a.y), Vector3(bb.x, z - SLAB, bb.y), Vector3(bb.x, z, bb.y), Vector3(a.x, z, a.y), nrm, CEILING, false,
+				Geo._uvs(0.0, a.distance_to(bb), 0.0, SLAB))
+		# Railings on the long sides always; the start end too on the top floor (no flight above it).
+		var sides := [[c[0], c[1]], [c[2], c[3]]] if along_x else [[c[1], c[2]], [c[3], c[0]]]
+		if k == nfl - 1:
+			sides.append([c[3], c[0]] if along_x else [c[0], c[1]])
+		for sd in sides:
+			g.wall(sd[0], sd[1], z, z + 0.95, 0.05, RAIL, true)
+
+
+## Everything on one storey: floors, ceilings, walls, doorways, furniture.
+static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictionary, finish: RoomFinish, use: String,
+		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int) -> void:
+	var fr := g.fr
+	var look: Dictionary = plan.facade
+	var storey: float = look.storey
+	var floor0: float = plan.floor
+	var z := floor0 + k * storey
+	var z_top := z + storey - (SLAB if k < nfl - 1 else 0.01)
+	var rooms: Dictionary = solved.rooms
+	var fins := {}
+	for r: int in rooms:
+		var m: Dictionary = rooms[r]
+		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
+		fins[r] = finish.room(m.role, room_use)
+	if use == "house" and k == 0:
+		# The rooms you see from each other downstairs share a floor.
+		for r: int in rooms:
+			if rooms[r].role in ["stair", "foyer", "dining"]:
+				fins[r] = (fins[r] as Dictionary).duplicate()
+				fins[r].floor = fins[solved.first].floor if int(solved.first) >= 0 else fins[r].floor
+	var plain: Dictionary = fins.values()[0]
+
+	for up: bool in [true, false]:
+		var parts := planner.pieces(k > 0 if up else k < nfl - 1)
+		for r: int in parts:
+			for part: Variant in parts[r]:
+				var poly := PackedVector2Array()
+				if part is Rect2:
+					poly = fr.rect_uv(part)
+				else:
+					for p: Vector2 in part:
+						poly.append(fr.to_uv(p))
+				g.flat(poly, z if up else z_top, up, fins[r].floor if up else fins[r].ceiling, false)
+
+	# Inside face of the outside walls, with the same windows as outside, and the glass.
 	for q in ring.size():
-		var w: Dictionary = walls[q]
+		var w: Dictionary = look.walls[q]
 		var p0 := ring[q]
 		var p1 := ring[(q + 1) % ring.size()]
 		var e := (p1 - p0).normalized()
 		var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
 		var gaps := []
-		for d in doors:
-			if int(d.q) == q:
-				gaps.append(float(d.s))
-		for pc: Array in Facade.pieces(w, gaps, floor0, floor0, storey, top_z):
-			g.outer_wall(look, w, p0 + e * float(pc[0]), p0 + e * float(pc[1]), pc, floor0, Vector3(inward.x, 0, inward.y), plaster)
+		if k == 0:
+			for d in all_doors(plan):
+				if int(d.q) == q:
+					gaps.append(float(d.s))
+		var stretches := planner.behind(q)
+		if stretches.is_empty():
+			stretches = [[0.0, float(w.seg), -1]]
+		for pc: Array in Facade.pieces(w, gaps, z, floor0, storey, z + storey if k < nfl - 1 else floor0 + storey * nfl):
+			for s in stretches:
+				var x0 := maxf(pc[0], s[0])
+				var x1 := minf(pc[1], s[1])
+				if x1 - x0 > 0.004:
+					g.outer_wall(look, w, p0 + e * x0, p0 + e * x1, [x0, x1, pc[2], pc[3], pc[4]], z, Vector3(inward.x, 0, inward.y),
+						fins.get(s[2], plain))
 
-	# ---- rooms and furniture, floor by floor
-	var well := Rect2()
-	if nfl > 1:
-		well = stair.grow(0.35)
-		well = well.grow_individual(LANDING, 0, LANDING, 0) if along_x else well.grow_individual(0, LANDING, 0, LANDING)
-	var furn := Furnish.new(g, fr, fring, rng)
-	furn.focus = door_f
-	var keep_free := door_zones.duplicate()
-	for d in doors:
-		# A clear walkway straight in from each door, so furniture never blocks the entrance.
-		var df := fr.to_f(d.c)
-		var din: Vector2 = d.in
-		var fi := Vector2(din.dot(fr.ex), din.dot(fr.ey)).normalized()
-		var side := Vector2(-fi.y, fi.x)
-		var path := Rect2(df - side * 1.1, Vector2.ZERO)
-		for pt in [df + side * 1.1, df - side * 1.1 + fi * 4.5, df + side * 1.1 + fi * 4.5]:
-			path = path.expand(pt)
-		keep_free.append(path)
-	if nfl > 1:
-		keep_free.append(well)
-	for k in nfl:
-		var z := floor0 + k * storey
-		var z_top := z + storey - (SLAB if k < nfl - 1 else 0.01)
-		var clear := door_zones.duplicate()
-		if nfl > 1:
-			clear.append(well)
-		var layouts := []
-		if k == 0 and not units.is_empty():
-			for n in units.size():
-				var u: Dictionary = units[n]
-				var x0 := maxf(float(u.x0), lo.x)
-				var x1 := minf(float(u.x1), up.x)
-				var ud: Dictionary = doors[int(u.door)]
-				var udf := fr.to_f(ud.c)
-				var uin: Vector2 = ud.in
-				var ufront := _side_from_inward(Vector2(uin.dot(fr.ex), uin.dot(fr.ey)))
-				layouts.append(_layout(String(u.kind), Rect2(Vector2(x0, lo.y), Vector2(x1 - x0, up.y - lo.y)),
-					ufront, k, udf, rng))
-				if n < units.size() - 1:
-					# Party wall between two shops: no doorway, only cut for the stairs.
-					_emit_walls(g, fr, fring, [[Vector2(x1, lo.y - 1.0), Vector2(x1, up.y + 1.0), -1.0]],
-						[well] if nfl > 1 else [], z, z_top, plaster)
-		else:
-			layouts.append(_layout(kind if k == 0 else upper_kind, Rect2(lo, up - lo), front, k, door_f, rng))
-		furn.blocked = keep_free.duplicate()
-		if debug and k == 0:
-			print("INTERIOR %s size=%s front=%d door=%s area=%.0f fill=%.2f" % [kind, up - lo, front, door_f - lo, abs_area, abs_area / maxf(1.0, (up - lo).x * (up - lo).y)])
-			for lay in layouts:
-				for room in lay.rooms:
-					print("   %s %s" % [room.role, Rect2(room.rect.position - lo, room.rect.size)])
-		for lay in layouts:
-			furn.blocked.append_array(_emit_walls(g, fr, fring, lay.walls, clear, z, z_top, plaster))
-		for lay in layouts:
-			for room in lay.rooms:
-				if room.get("open", false):
-					furn.blocked.append(room.rect)   # keep crossings clear
-		for lay in layouts:
-			for room in lay.rooms:
-				furn.room(String(room.role), room.rect, z, int(room.front), z_top - z)
+	for w: Dictionary in solved.walls:
+		_partition(g, planner, w, fins, finish, z, z_top)
 
-	# ---- stair flights: visible steps, a smooth ramp for walking
-	if nfl > 1:
-		var rise := storey / nsteps
-		var dir := fr.ex if along_x else fr.ey
-		var across := fr.ey if along_x else fr.ex
-		var s0 := fr.to_uv(stair.position)
-		var w := STAIR_W
-		var ls := nsteps * RUN
-		var d3 := Vector3(dir.x, 0, dir.y)
-		for k in nfl - 1:
-			var z := floor0 + k * storey
-			for st in nsteps:
-				var a := s0 + dir * (st * RUN)
-				var zt := z + (st + 1) * rise
-				var zb := maxf(z, zt - rise - 0.3)
-				g.block(PackedVector2Array([a, a + dir * RUN, a + dir * RUN + across * w, a + across * w]), zb, zt, STAIR)
-			var e := s0 + dir * ls
-			var u0 := z
-			var u1 := z + storey - 0.3
-			g.quad(Vector3(s0.x, u0, s0.y), Vector3(s0.x + across.x * w, u0, s0.y + across.y * w),
-				Vector3(e.x + across.x * w, u1, e.y + across.y * w), Vector3(e.x, u1, e.y), (d3 - Vector3.UP).normalized(), STAIR, false)
-			var r1 := s0 + dir * (ls - RUN)
-			var zr0 := z + 0.02
-			var zr1 := z + storey
-			g.col.append_array([
-				Vector3(s0.x, zr0, s0.y), Vector3(r1.x, zr1, r1.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w),
-				Vector3(s0.x, zr0, s0.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w), Vector3(s0.x + across.x * w, zr0, s0.y + across.y * w),
-				Vector3(r1.x, zr1, r1.y), Vector3(e.x, zr1, e.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w),
-				Vector3(r1.x, zr1, r1.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w)])
+	furn.start(solved, z, z_top - z)
+	for r: int in rooms:
+		if int(rooms[r].depth) >= 0:
+			furn.room(rooms[r])
 
-	# ---- front steps when a door is above the ground outside
-	for d in doors:
-		var step_up := floor0 - float(d.ground)
-		if step_up <= 0.06:
+
+## A wall between two rooms, with its doorways.
+static func _partition(g: Geo, planner: FloorPlanner, w: Dictionary, fins: Dictionary, finish: RoomFinish, z: float, z_top: float) -> void:
+	var fr := g.fr
+	var a := 0 if int(w.axis) == 0 else 1        # the wall stands across this axis
+	var t0: float = w.t0
+	var t1: float = w.t1
+	# Close the corner with a wall that meets this one, but stay inside the outline.
+	for s: float in [-1.0, 1.0]:
+		var end := t0 if s < 0.0 else t1
+		var inside := Geometry2D.is_point_in_polygon(FloorPlanner.wall_point(w, end + s * 0.12, 0.05), planner.ring) \
+			and Geometry2D.is_point_in_polygon(FloorPlanner.wall_point(w, end + s * 0.12, -0.05), planner.ring)
+		if inside:
+			if s < 0.0:
+				t0 -= PARTITION * 0.5 - 0.002
+			else:
+				t1 += PARTITION * 0.5 - 0.002
+	var iv := [[t0, t1]]
+	for gap: Dictionary in w.gaps:
+		if gap.kind == "none":
+			return   # opened up from end to end
+		iv = _cut(iv, float(gap.t) - float(gap.w) * 0.5, float(gap.t) + float(gap.w) * 0.5)
+	var off := PARTITION * 0.5
+	var axis := Vector2(1, 0) if a == 0 else Vector2(0, 1)
+	var n3 := Vector3(fr.to_uv(axis).x - fr.o.x, 0, fr.to_uv(axis).y - fr.o.y).normalized()
+	var faces := [[-off, -n3, fins[w.ra]], [off, n3, fins[w.rb]]]
+	for x in iv:
+		if float(x[1]) - float(x[0]) < 0.02:
 			continue
-		var e: Vector2 = d.e
-		var out: Vector2 = -(d.in as Vector2)
-		var c: Vector2 = d.c
-		var half := 0.8
-		var length := clampf(step_up / 0.45, 0.6, 5.0)
-		var n := maxi(1, ceili(step_up / 0.18))
-		for st in n:
-			var d0 := length * st / n
-			var zt := floor0 - step_up * st / n
-			var p := c + out * d0
-			g.block(PackedVector2Array([p - e * half, p + out * (length - d0) - e * half,
-				p + out * (length - d0) + e * half, p + e * half]), float(d.ground) - 0.3, zt, STEP_STONE)
-		var far := c + out * length
-		var zg := float(d.ground) - 0.05
+		for fc in faces:
+			g.partition(fr.to_uv(FloorPlanner.wall_point(w, x[0], fc[0])), fr.to_uv(FloorPlanner.wall_point(w, x[1], fc[0])), x[0], z, z_top, z,
+				fc[1], fc[2], true)
+	for gap: Dictionary in w.gaps:
+		var c: float = gap.t
+		var half: float = float(gap.w) * 0.5
+		var head := z + (2.1 if gap.kind == "door" else minf(2.35, z_top - z - 0.25))
+		for fc in faces:
+			g.partition(fr.to_uv(FloorPlanner.wall_point(w, c - half, fc[0])), fr.to_uv(FloorPlanner.wall_point(w, c + half, fc[0])), c - half,
+				head, z_top, z, fc[1], fc[2], false)
+		# Door frame, so doorways read from across the room.
+		var col: Color = finish.trim
+		for s: float in [-1.0, 1.0]:
+			g.wall(fr.to_uv(FloorPlanner.wall_point(w, c + s * (half - 0.02), 0.0)), fr.to_uv(FloorPlanner.wall_point(w, c + s * (half + 0.07), 0.0)),
+				z, head + 0.08, 0.18, col, false)
+		var l0 := fr.to_uv(FloorPlanner.wall_point(w, c - half, 0.0))
+		var l1 := fr.to_uv(FloorPlanner.wall_point(w, c + half, 0.0))
+		g.wall(l0, l1, head, head + 0.08, 0.18, col, false)
+		var s3 := n3 * 0.09
+		var p0 := Vector3(l0.x, head, l0.y)
+		var p1 := Vector3(l1.x, head, l1.y)
+		g.quad(p0 - s3, p1 - s3, p1 + s3, p0 + s3, Vector3.DOWN, col, false, Geo._uvs(0.0, half * 2.0, 0.0, 0.18))
+
+
+## Stair flights: visible steps, a smooth ramp for walking.
+static func _flights(g: Geo, fr: Frame, stair: Dictionary, floor0: float, storey: float, nfl: int) -> void:
+	var f: Rect2 = stair.flight
+	var along_x: bool = stair.along_x
+	var nsteps: int = stair.steps
+	var run: float = stair.run
+	var rise := storey / nsteps
+	var dir := fr.ex if along_x else fr.ey
+	var across := fr.ey if along_x else fr.ex
+	var s0 := fr.to_uv(f.position)
+	var w := STAIR_W
+	var ls := nsteps * run
+	var d3 := Vector3(dir.x, 0, dir.y)
+	var tread := Surfaces.tint(Surfaces.F_WOOD, Color(0.55, 0.42, 0.30))
+	for k in nfl - 1:
+		var z := floor0 + k * storey
+		for st in nsteps:
+			var a := s0 + dir * (st * run)
+			var zt := z + (st + 1) * rise
+			var zb := maxf(z, zt - rise - 0.3)
+			g.block(PackedVector2Array([a, a + dir * run, a + dir * run + across * w, a + across * w]), zb, zt, tread)
+		var e := s0 + dir * ls
+		var u0 := z
+		var u1 := z + storey - 0.3
+		g.quad(Vector3(s0.x, u0, s0.y), Vector3(s0.x + across.x * w, u0, s0.y + across.y * w),
+			Vector3(e.x + across.x * w, u1, e.y + across.y * w), Vector3(e.x, u1, e.y), (d3 - Vector3.UP).normalized(), CEILING, false,
+			Geo._uvs(0.0, w, 0.0, ls))
+		var r1 := s0 + dir * (ls - run)
+		var zr0 := z + 0.02
+		var zr1 := z + storey
 		g.col.append_array([
-			Vector3(c.x - e.x * half, floor0, c.y - e.y * half), Vector3(far.x - e.x * half, zg, far.y - e.y * half),
-			Vector3(far.x + e.x * half, zg, far.y + e.y * half),
-			Vector3(c.x - e.x * half, floor0, c.y - e.y * half), Vector3(far.x + e.x * half, zg, far.y + e.y * half),
-			Vector3(c.x + e.x * half, floor0, c.y + e.y * half)])
-	var res := g.result()
-	if not res.is_empty():
-		res["floors"] = nfl
-		if nfl > 1:
-			var dir := fr.ex if along_x else fr.ey
-			var across := fr.ey if along_x else fr.ex
-			res["stair"] = {"start": fr.to_uv(stair.position) + across * (STAIR_W * 0.5) - dir * 0.7,
-				"dir": dir, "z": floor0, "storey": storey}
-	return res
+			Vector3(s0.x, zr0, s0.y), Vector3(r1.x, zr1, r1.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w),
+			Vector3(s0.x, zr0, s0.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w), Vector3(s0.x + across.x * w, zr0, s0.y + across.y * w),
+			Vector3(r1.x, zr1, r1.y), Vector3(e.x, zr1, e.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w),
+			Vector3(r1.x, zr1, r1.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w)])
+
+
+## Front steps when a door is above the ground outside.
+static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
+	var step_up := floor0 - float(d.ground)
+	if step_up <= 0.06:
+		return
+	var e: Vector2 = d.e
+	var out: Vector2 = -(d.in as Vector2)
+	var c: Vector2 = d.c
+	var half := 0.8
+	var length := clampf(step_up / 0.45, 0.6, 5.0)
+	var n := maxi(1, ceili(step_up / 0.18))
+	for st in n:
+		var d0 := length * st / n
+		var zt := floor0 - step_up * st / n
+		var p := c + out * d0
+		g.block(PackedVector2Array([p - e * half, p + out * (length - d0) - e * half,
+			p + out * (length - d0) + e * half, p + e * half]), float(d.ground) - 0.3, zt, STEP_STONE)
+	var far := c + out * length
+	var zg := float(d.ground) - 0.05
+	g.col.append_array([
+		Vector3(c.x - e.x * half, floor0, c.y - e.y * half), Vector3(far.x - e.x * half, zg, far.y - e.y * half),
+		Vector3(far.x + e.x * half, zg, far.y + e.y * half),
+		Vector3(c.x - e.x * half, floor0, c.y - e.y * half), Vector3(far.x + e.x * half, zg, far.y + e.y * half),
+		Vector3(c.x + e.x * half, floor0, c.y + e.y * half)])

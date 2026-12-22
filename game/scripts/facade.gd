@@ -43,7 +43,7 @@ static func storeys(kind: String, area: float, avail: float) -> Array:
 
 
 ## [street level style, upper storeys' style] for one wall.
-static func styles(kind: String, material: float, floors: int, storey: float, front: bool, rnd: int) -> Array:
+static func styles(kind: String, masonry: bool, floors: int, storey: float, front: bool, rnd: int) -> Array:
 	match kind:
 		"house":
 			var h: int = SHUTTERS if rnd % 3 == 0 else HOUSE
@@ -69,7 +69,7 @@ static func styles(kind: String, material: float, floors: int, storey: float, fr
 			if front and storey >= 4.0:
 				return [TRUCK, over]
 			return [HIGH if storey >= 4.4 else NONE, over]
-	var up: int = PUNCHED if material > 0.5 and material < 0.8 else OFFICE
+	var up: int = PUNCHED if masonry else OFFICE
 	if floors >= 7 and rnd % 3 != 0:
 		up = CURTAIN
 	if front and kind in SHOPS:
@@ -77,6 +77,25 @@ static func styles(kind: String, material: float, floors: int, storey: float, fr
 	if kind in BLANK_SIDES:
 		return [HIGH if storey >= 3.0 and kind != "theater" else NONE, up]
 	return [up, up]
+
+
+## Width of a window, as in facade.gdshaderinc.
+static func window_width(style: int, bw: float) -> float:
+	match style:
+		HOUSE, SHUTTERS: return 1.0
+		APARTMENT: return minf(1.8, bw - 0.7)
+		OFFICE: return bw - 0.7
+		PUNCHED: return 1.15
+		SCHOOL: return bw - 1.0
+		ARCHED: return 1.3
+		HIGH: return 2.2
+		SHOP: return bw - 0.16
+		GARAGE: return minf(2.7, bw - 0.4)
+		GLASSHOUSE: return bw - 0.08
+		CURTAIN: return bw - 0.1
+		DECK: return bw - 0.6
+		BARN: return minf(3.4, bw - 0.4)
+	return minf(3.8, bw - 0.5)
 
 
 ## Bays on a wall `seg` meters long: [count, bay width].
@@ -90,7 +109,8 @@ static func bays(ground: int, upper: int, seg: float) -> Array:
 	return [n, room / n]
 
 
-## Facade of a whole building: {"id", "kind", "floor", "floors", "storey", "walls"}. Also moves
+## Facade of a whole building: {"id", "kind", "floor", "floors", "storey", "walls", "finish"
+## (BuildingFinish)}. Also moves
 ## the plan's doors to where they fit between or instead of windows, and stores itself in the
 ## plan as "facade" for InteriorBuilder.
 static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, occ: Dictionary) -> Dictionary:
@@ -111,11 +131,13 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		kind = "silo"
 	var st := storeys(kind, absf(area), avail)
 	var rnd := absi(hash(ring[0]))
-	var wall: Color = MapTileBuilder.facade(b, kind)[0]
+	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
+	var layer := roundi((finish.wall as Color).a * 255.0)
+	var masonry := layer >= Surfaces.MASONRY_FIRST and layer <= Surfaces.MASONRY_LAST
 	var doors := InteriorBuilder.all_doors(door_plan)
 	var out := {"id": building_id(t.i, t.j, bi), "kind": kind, "floor": floor0, "floors": st[0], "storey": st[1],
-		"rnd": rnd, "mat": wall.a, "top": wall_top - floor0}
-	var walls := layout(ring, area, kind, wall.a, st[0], st[1], floor0, doors, rnd, occ, bi)
+		"rnd": rnd, "masonry": masonry, "top": wall_top - floor0, "finish": finish}
+	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi)
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():
 		for d: Dictionary in doors:
@@ -133,7 +155,7 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 
 ## Layout of every outside wall: per ring edge {"n": bays, "bw": bay width, "g", "u": styles at
 ## street level and above, "seg": length, "from": lowest storey with windows}.
-static func layout(ring: PackedVector2Array, area: float, kind: String, material: float, floors: int, storey: float,
+static func layout(ring: PackedVector2Array, area: float, kind: String, masonry: bool, floors: int, storey: float,
 		floor0: float, doors: Array, rnd: int, occ: Dictionary, self_bi: int) -> Array:
 	var out := []
 	for q in ring.size():
@@ -143,7 +165,7 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, material
 		var front := false
 		for d in doors:
 			front = front or int(d.q) == q
-		var st := styles(kind, material, floors, storey, front, rnd)
+		var st := styles(kind, masonry, floors, storey, front, rnd)
 		var from := 0
 		if seg > 0.5 and not front and not occ.is_empty():
 			var e := (p1 - p0) / seg

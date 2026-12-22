@@ -68,13 +68,15 @@ func _init(tree_density: float) -> void:
 	glass_material.shader = load("res://shaders/window_glass.gdshader")
 	set_open_buildings(PackedVector2Array())
 
-	var door_mat := StandardMaterial3D.new()
-	door_mat.vertex_color_use_as_albedo = true
-	door_mat.vertex_color_is_srgb = true
-	door_mat.roughness = 0.6
+	var door_material := ShaderMaterial.new()
+	door_material.shader = load("res://shaders/door.gdshader")
+	for m: ShaderMaterial in [building_material, building_far_material, interior_material, door_material]:
+		m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.jpg"))
+		m.set_shader_parameter("surface_relief", preload("res://textures/surfaces_relief.jpg"))
+
 	var door := BoxMesh.new()
 	door.size = Vector3(InteriorBuilder.DOOR_W - 0.04, InteriorBuilder.DOOR_H - 0.02, 0.05)
-	door.material = door_mat
+	door.material = door_material
 
 	shared = {
 		"door": door,
