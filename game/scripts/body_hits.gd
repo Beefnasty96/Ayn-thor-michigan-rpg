@@ -15,6 +15,7 @@ var _per := 4
 var _bind_bone: PackedInt32Array      ## the mesh's bone numbers -> the skeleton's
 var _bind_pose: Array[Transform3D] = []
 var _groups := {}                    ## mesh bone -> {tris: PackedInt32Array, box: AABB in the bone's space}
+var brain := Vector3.ZERO            ## the middle of the skull, from the head bone
 static var _made := {}               ## kind -> BodyHits
 
 
@@ -50,6 +51,27 @@ func _setup(c: Character) -> void:
 			group.box = group.box.expand(_bind_pose[b] * _verts[_index[t * 3 + k]])
 	for b in _groups:
 		_groups[b].box = _groups[b].box.grow(0.05)   # skin stretches at the joints
+	_find_brain(c)
+
+
+## Behind the eyes and under the top of the skull, wherever this head has them.
+func _find_brain(c: Character) -> void:
+	var head := c.skeleton.find_bone("head")
+	var b := _bind_bone.find(head)
+	var top := -INF
+	var points := PackedVector3Array()
+	for t: int in _groups[b].tris:
+		for k in 3:
+			var p := c.skeleton.get_bone_global_rest(head) * (_bind_pose[b] * _verts[_index[t * 3 + k]])
+			points.append(p)
+			top = maxf(top, p.y)
+	var front := -INF
+	var rear := INF
+	for p in points:
+		if p.y > top - 0.09 * c.tall():
+			front = maxf(front, p.z)
+			rear = minf(rear, p.z)
+	brain = c.skeleton.get_bone_global_rest(head).affine_inverse() * Vector3(0, top - 0.080 * c.tall(), (front + rear) * 0.5)
 
 
 func _main_bone(v: int) -> int:
@@ -74,7 +96,7 @@ func trace(c: Character, from: Vector3, to: Vector3) -> Array:
 	var b := back * to
 	var poses: Array[Transform3D] = []
 	for i in _bind_bone.size():
-		poses.append(sk.get_bone_global_pose(_bind_bone[i]))
+		poses.append(c.bone_pose(_bind_bone[i]))
 	var skinned := {}
 	var hits := []
 	for bone: int in _groups:

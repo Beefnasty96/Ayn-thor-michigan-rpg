@@ -42,6 +42,7 @@ class Pose:
         self.foot = {"l": foot(), "r": foot()}
         self.curl = {"l": 22.0, "r": 22.0}
         self.hand = {"l": np.eye(3), "r": np.eye(3)}
+        self.reach = {}                  # hand -> (left, up, forward, how much): on the ground, see _crawl_hand
         self.gun = None                  # a Gun: both arms then reach for it instead
 
 
@@ -213,6 +214,105 @@ def die(t):
     return p
 
 
+def mix(a, b, t):
+    """Part of the way from one pose to another. Both must have their feet off the ground (hang)."""
+    p = Pose()
+    lerp = lambda x, y: tuple(np.array(x, float) * (1 - t) + np.array(y, float) * t)
+    p.hips = a.hips * (1 - t) + b.hips * t
+    none = np.eye(3)
+    p.turn = {k: between(a.turn.get(k, none), b.turn.get(k, none), t) for k in a.turn | b.turn}
+    for s in "lr":
+        p.shrug[s] = a.shrug[s] * (1 - t) + b.shrug[s] * t
+        p.arm[s] = lerp(a.arm[s], b.arm[s])
+        p.curl[s] = a.curl[s] * (1 - t) + b.curl[s] * t
+        p.hand[s] = between(a.hand[s], b.hand[s], t)
+        p.foot[s] = foot(pitch=a.foot[s]["pitch"] * (1 - t) + b.foot[s]["pitch"] * t, hang=lerp(a.foot[s]["hang"], b.foot[s]["hang"]))
+        ra, rb = a.reach.get(s), b.reach.get(s)
+        if ra or rb:
+            (xa, wa), (xb, wb) = ((r[:3], r[3]) if r else (None, 0) for r in (ra, rb))
+            p.reach[s] = (*lerp(xa or xb, xb or xa), wa * (1 - t) + wb * t)
+    return p
+
+
+def prone(chest, head, sway=0.0):
+    """On the belly, with the chest and the head lifted by so many degrees."""
+    p = Pose()
+    p.turn = {"pelvis": turn(90, 0, 0) @ rot(UP, 0.4 * sway), "spine_01": turn(-0.30 * chest, 0, sway), "spine_02": turn(-0.35 * chest, 0, sway),
+              "spine_03": turn(-0.35 * chest, 0, -1.2 * sway), "neck_01": turn(-0.4 * head, 0, -0.5 * sway), "head": turn(-0.6 * head)}
+    p.hips = np.array([0, -0.82, 0.55])
+    p.shrug = {"l": 6.0, "r": 6.0}
+    p.arm = {"l": arm(40, 120, 60), "r": arm(40, 120, 60)}
+    p.curl = {"l": 34.0, "r": 34.0}
+    p.foot = {"l": foot(pitch=62, hang=(13, 6)), "r": foot(pitch=62, hang=(10, 3))}
+    return p
+
+
+def crawl(t):
+    """Pulls itself along, hand over hand. The legs only trail."""
+    s = np.sin(TAU * t)
+    p = prone(40 + 4 * np.cos(2 * TAU * t), 44, 9 * s)
+    for k, ph in (("l", t), ("r", t + 0.5)):
+        ph %= 1.0
+        sign = 1 if k == "l" else -1
+        if ph < 0.6:                     # the hand stays put and the body goes past it
+            z, up = 0.42 - 0.40 * ph / 0.6, 0.0
+        else:
+            u = (ph - 0.6) / 0.4
+            z, up = 0.02 + 0.40 * ease(0, 1, u), 0.13 * np.sin(np.pi * u)
+        p.reach[k] = (sign * (0.21 + 0.03 * np.sin(np.pi * ph)), up, z, 1.0)
+        p.curl[k] = 26.0 + 26.0 * (ph < 0.6)
+    p.foot = {"l": foot(pitch=62, hang=(14 + 5 * s, 6 + 12 * max(s, 0))), "r": foot(pitch=62, hang=(14 - 5 * s, 6 + 12 * max(-s, 0)))}
+    return p
+
+
+def fall_down(t):
+    """A leg gives way: down on the knees, then forward onto the hands."""
+    return mix(die(min(t * 0.98, 0.72)), crawl(0), ease(0.45, 0.95, t))
+
+
+def crawl_attack(t, side):
+    p = crawl(0)
+    sign = 1 if side == "l" else -1
+    up = keys(t, (0, 0), (0.35, 1), (0.55, 0), (1, 0))
+    out = keys(t, (0, 0), (0.35, 0.3), (0.55, 1), (0.7, 0.9), (1, 0))
+    x, y, z, w = p.reach[side]
+    p.reach[side] = (x * (1 - 0.6 * out), y + 0.38 * up + 0.05 * out, z + (0.50 - z) * out, w)
+    p.curl[side] = 30.0 + 20 * out
+    for b, r in {"spine_03": turn(-10 * up, 0, 6 * sign * up), "head": turn(-10 * up)}.items():
+        p.turn[b] = p.turn[b] @ r
+    return p
+
+
+def lie(t):
+    """Nothing left to move with but the neck and a little of the back."""
+    s, c = np.sin(TAU * t), np.cos(TAU * t)
+    snap = np.exp(-(((t - 0.55) / 0.05) ** 2))
+    p = prone(9 + 5 * s, 34 + 14 * s + 12 * snap, 5 * c)
+    p.turn["head"] = p.turn["head"] @ turn(0, 22 * c, 8 * s)
+    p.reach = {"l": (0.30, 0, 0.16, 1.0), "r": (-0.32, 0, -0.12, 1.0)}
+    return p
+
+
+def die_down(t):
+    flat = prone(0, 0)
+    flat.turn["neck_01"], flat.turn["head"] = turn(-4, 14), turn(-6, 48)
+    flat.reach = {"l": (0.27, 0, 0.30, 1.0), "r": (-0.30, 0, -0.22, 1.0)}
+    return mix(crawl(0), flat, ease(0, 0.6, t) ** 1.3)
+
+
+def limp(t, side):
+    """An ankle that carries nothing: a hop off the good leg, and the bad one dragged after."""
+    p = shamble(t)
+    bad = t if side == "l" else t + 0.46
+    on = np.sin(np.pi * np.clip((bad % 1.0) / 0.6, 0, 1))
+    sign = 1 if side == "l" else -1      # roll over 0 leans to the right
+    p.hips = p.hips + np.array([-0.05 * sign * on, -0.05 * on, 0])
+    p.turn["pelvis"] = p.turn["pelvis"] @ turn(6 * on, 0, -9 * sign * on)
+    p.turn["spine_01"] = p.turn["spine_01"] @ turn(4 * on, 0, 14 * sign * on)
+    p.foot[side] = stride(bad, 0.38, 0.62, 0.012, 0, 20, yaw=42, out=0.05)
+    return p
+
+
 # ---------------------------------------------------------------- a pistol in both hands
 
 class Gun:
@@ -318,8 +418,15 @@ MOVES = {
                "fall": (fall, 1.2, True), "punch": (punch, 0.75, False),
                "pistol_ready": (pistol_ready, 3.0, True), "pistol_aim": (pistol_aim, 3.0, True), "pistol_reload": (pistol_reload, 2.2, False)},
     "zombie": {"idle": (dead_idle, 4.4, True), "walk": (shamble, 1.7, True), "run": (chase, 0.72, True),
-               "attack": (claw, 1.25, False), "hit": (flinch, 0.5, False), "die": (die, 1.9, False)},
+               "attack": (claw, 1.25, False), "hit": (flinch, 0.5, False), "die": (die, 1.9, False),
+               "limp_l": (lambda t: limp(t, "l"), 1.9, True), "limp_r": (lambda t: limp(t, "r"), 1.9, True),
+               "fall_down": (fall_down, 1.5, False), "crawl": (crawl, 1.8, True), "lie": (lie, 3.2, True), "die_down": (die_down, 1.0, False),
+               "crawl_attack_l": (lambda t: crawl_attack(t, "l"), 1.3, False), "crawl_attack_r": (lambda t: crawl_attack(t, "r"), 1.3, False)},
 }
+
+
+# In these the body rests on whatever part of it is lowest.
+DOWN = ("die", "fall_down", "crawl", "lie", "die_down", "crawl_attack_l", "crawl_attack_r")
 
 
 # ---------------------------------------------------------------- from a pose to bone rotations
@@ -400,6 +507,8 @@ class Body:
                     self._hold(pose.gun, s, D, pos)
                     continue
                 D[b], D[f"lowerarm_{s}"] = self._arm(pose.arm[s], b, s, sign, D["spine_03"])
+                if s in pose.reach:
+                    self._crawl_hand(pose.reach[s], s, sign, D, pos)
                 continue
             elif kind == "thigh":
                 self._leg(pose.foot[s], s, sign, D, pos)
@@ -473,15 +582,18 @@ class Body:
             tips = {k: H @ between(H0.T @ f0[k], H1.T @ f1[k], t) for k in f0}
         if s == "l":
             self.left_wrist = wrist
+        self._to_wrist(s, wrist, H, np.array([0.55 if s == "l" else -0.55, -1.0, -0.1]), D, pos)
+        D.update(tips)
+
+    def _to_wrist(self, s, wrist, H, elbow, D, pos):
+        """Bends one arm so the hand is at `wrist`, turned as H says, with the elbow on the side `elbow` points to."""
         ua, la, ha = (f"{k}_{s}" for k in ("upperarm", "lowerarm", "hand"))
-        sign = 1 if s == "l" else -1
         u0, f0 = self.head[la] - self.head[ua], self.head[ha] - self.head[la]
         d = wrist - pos[ua]
         dist, l1, l2 = np.linalg.norm(d), np.linalg.norm(u0), np.linalg.norm(f0)
         self.short = max(getattr(self, "short", 0), dist - (l1 + l2) * 0.995)
         dist = min(dist, (l1 + l2) * 0.995)
         d = d / np.linalg.norm(d)
-        elbow = np.array([0.55 * sign, -1.0, -0.1])
         h = np.cross(elbow, d)           # turning about this lifts from the elbow's side to the target
         h /= np.linalg.norm(h)
         a = np.degrees(np.arccos(np.clip((l1 ** 2 + dist ** 2 - l2 ** 2) / (2 * l1 * dist), -1, 1)))
@@ -499,7 +611,19 @@ class Body:
         twist = (twist + 180) % 360 - 180
         D[la] = rot(axis, twist * 0.65) @ L
         D[ha] = H
-        D.update(tips)
+
+    def _crawl_hand(self, target, s, sign, D, pos):
+        """Moves an arm that _arm has posed onto the ground, palm down."""
+        x, up, z, much = target
+        ua, la, ha = (f"{k}_{s}" for k in ("upperarm", "lowerarm", "hand"))
+        now = pos[ua] + D[ua] @ (self.head[la] - self.head[ua]) + D[la] @ (self.head[ha] - self.head[la])
+        want = np.array([x * self.leg / 0.8, 0.045 + up * self.leg, pos[ua][2] + z * self.leg])
+        k = self.head[f"middle_01_{s}"] - self.head[ha]
+        palm = np.cross(self.curls[f"middle_01_{s}"], k)
+        H = frame(unit(-0.15 * sign, -0.12 + 1.2 * up, 1.0), unit(0, -1, 0)) @ frame(k, palm).T
+        at = now * (1 - much) + want * much
+        at[1] = max(at[1], 0.045)
+        self._to_wrist(s, at, between(D[la], H, much), np.array([1.0 * sign, 0.35 if z > 0 else 0.0, -0.5]), D, pos)
 
     def _arm(self, a, b, s, sign, chest):
         out, swing, bend, twist = a

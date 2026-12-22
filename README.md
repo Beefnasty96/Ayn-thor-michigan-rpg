@@ -66,6 +66,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
 | Reload | B | R |
+| See the zombies' bones and what is damaged | L1 | X |
 | Put the pistol away / take it out | D-pad right | 1 |
 
 Riding the ATV:
@@ -126,10 +127,17 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
   the bullet slows depends on how much flesh it went through, tuned to
   [31 inches of ballistic gelatin](https://shootingillustrated.com/content/45-acp-american-eagle-230-grain-fmj).
   Full metal jacket goes clean through a chest, and on into whoever stands behind.
-* **Damage** (`HARM` in `zombie_show.gd`) follows from the energy left behind and where. The head kills in one, the
-  spine in about two, the chest in four or so, arms and legs take many.
+* **Injuries** (`injuries.gd`): only a destroyed brain kills a zombie. Every joint (shoulder, elbow, wrist, hip, knee,
+  ankle), long bone, the spine and the neck takes its own damage, from the energy a bullet leaves behind and how squarely it
+  hits. A round through the kneecap is enough to destroy it. Below a destroyed joint the limb hangs loose and drags
+  (`limp_layer.gd`). With a leg that can't carry, the zombie falls and crawls; with no arms either, it can only lie there and
+  snap. `injuries.hurt("knee_l", 40)` followed by `react()` is all another weapon needs.
+* **Bones:** L1 shows the zombies' skeletons through their bodies, from white to red with damage and black once destroyed.
+
+  ![Bones](docs/screenshots/pistol/6_bones.jpg)
+
 * Not done: bullets stop at the first wall whatever it is made of, never ricochet, and there is no wind.
-* **Check:** `--headless -- --gun=1`; `-- --gun=views --shot=out.png` for pictures.
+* **Check:** `--headless -- --gun=1`; `-- --gun=views --shot=out.png` and `--gun=injuries` for pictures.
 
 ## How the world works
 

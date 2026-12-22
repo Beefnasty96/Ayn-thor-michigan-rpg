@@ -3,6 +3,7 @@ extends Node
 ## Automated check of the pistol.
 ##   godot --headless -- --gun=1                 prints AUTOTEST gun lines
 ##   godot -- --gun=views --shot=out.png         saves pictures
+##   godot -- --gun=injuries --shot=out.png      pictures of destroyed joints and the bones
 
 var main: Node3D
 var player: Player
@@ -22,7 +23,10 @@ func run(game: Node3D, args: Dictionary) -> void:
 		main.atv.queue_free()
 		main.atv = null
 	if args.has("path"):
-		await _views(args.path)
+		if args.gun == "injuries":
+			await _injury_views(args.path)
+		else:
+			await _views(args.path)
 	else:
 		_table()
 		await _range()
@@ -78,7 +82,7 @@ func _aim_at(p: Vector3) -> void:
 
 
 func _bone(z: ZombieShow, bone: String, up := 0.0) -> Vector3:
-	return z.actor.skeleton.global_transform * (z.actor.skeleton.get_bone_global_pose(z.actor.skeleton.find_bone(bone)).origin) + Vector3.UP * up
+	return z.actor.bone_place(bone).origin + Vector3.UP * up
 
 
 func _target(kind: String, away: float) -> ZombieShow:
@@ -103,14 +107,17 @@ func _another(kind: String, away: float) -> ZombieShow:
 var _way := Vector3.FORWARD
 
 
-func _fire_at(z: ZombieShow, bone: String, up := 0.0, sights := true) -> Dictionary:
+## Fires at a bone, `side` meters to the right of it, or at a point given in that bone's own space.
+func _fire_at(z: ZombieShow, bone: String, up := 0.0, sights := true, side := 0.0, local := Vector3.INF) -> Dictionary:
+	var there := func() -> Vector3:
+		return (z.actor.bone_place(bone) * local if local != Vector3.INF else _bone(z, bone, up)) + player.global_basis.x * side
 	_hits.clear()
 	if sights:
 		Input.action_press("aim")
-	_aim_at(_bone(z, bone, up))
+	_aim_at(there.call())
 	await _wait(0.45)
 	gun._sway = Vector2.ZERO
-	_aim_at(_bone(z, bone, up))
+	_aim_at(there.call())
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var ok := gun.shoot()
@@ -134,26 +141,86 @@ func _targets() -> void:
 
 	var z := _target("zombie_man", 8.0)
 	var r := await _fire_at(z, "head", 0.09)
-	_say("head at 8 m: %s" % [r], r.get("part") == "head" and z.dead and z.actor.moves.current_animation == "die")
+	_say("head at 8 m: %s" % [r], r.get("part") == "brain" and z.dead and z.actor.moves.current_animation == "die")
+
+	# The chest doesn't kill, however often.
 	z = _target("zombie_man", 8.0)
-	r = await _fire_at(z, "spine_03", 0.0)
-	_say("chest at 8 m: %s" % [r], r.get("part") in ["torso", "spine"] and r.speed_out > 100.0 and z.health < 100.0)
-	r = await _fire_at(z, "calf_l", 0.1)
-	_say("leg: %s" % [r], r.get("part") == "leg")
-	z = _target("zombie_woman", minf(best - 2.0, 23.0))
-	r = await _fire_at(z, "spine_02", 0.0)
-	_say("body at %.0f m: %s" % [minf(best - 2.0, 23.0), r], r.get("part") in ["torso", "spine"])
+	gun.rounds = 7
+	for i in 7:
+		_hits.clear()
+		await _fire_at(z, "spine_03", 0.0, true, 0.07 if i % 2 else -0.07)
+		if _hits.is_empty() or _hits[0].flesh != "torso" or _hits[0].speed_out < 100.0:
+			_say("chest shot %d: %s" % [i, _hits], false)
+	_say("7 in the chest: dead %s, down %s, broken %s" % [z.dead, z.down, z.injuries.broken.keys()], not z.dead and not z.down)
+	gun.rounds = 7
+	r = await _fire_at(z, "head", 0.0, true, 0.0, z.actor.brain + Vector3(0, -0.10, 0))
+	_say("through the jaw: %s" % [r], not z.dead and r.get("part") != "brain")
+
+	# A kneecap: one round, and that leg carries nothing any more.
+	z = _target("zombie_man", minf(best - 2.0, 8.0))
+	z.set_process(true)
+	r = await _fire_at(z, "calf_l")
+	_say("knee: %s" % [r], r.get("part") == "knee_l" and r.destroyed and z.down and not z.dead)
+	await _wait(2.0)
+	var foot := _bone(z, "foot_l").y - z.global_position.y
+	_say("then it plays %s, left foot %.2f m up, limp %s" % [z.actor.moves.current_animation, foot, z.injuries.limp()], z.actor.moves.current_animation == "crawl" and foot < 0.2 and z.injuries.limp() == {"leg_l": "knee"})
+	gun.rounds = 7
+	for arm: String in ["l", "r"]:
+		for i in 4:
+			if z.injuries.arm_works(arm):
+				await _fire_at(z, "lowerarm_" + arm)
+	_say("elbows shot while it crawls: broken %s" % [z.injuries.broken.keys()], not z.injuries.arm_works("l") and not z.injuries.arm_works("r"))
+	await _wait(1.0)
+	_say("left with %s" % z.actor.moves.current_animation, z.actor.moves.current_animation == "lie" and not z.dead)
+	gun.rounds = 7
+	for i in 4:
+		if not z.dead:
+			await _fire_at(z, "head", 0.0, true, 0.0, z.actor.brain)
+	_say("brain on the ground: plays %s" % z.actor.moves.current_animation, z.dead and z.actor.moves.current_animation == "die_down")
+
+	# Every joint and every long bone can be destroyed, and only what hangs below goes loose.
+	for part: Array in [["shoulder", "upperarm", "arm"], ["elbow", "lowerarm", "arm"], ["wrist", "hand", "arm"], ["hip", "thigh", "leg"], ["knee", "calf", "leg"], ["ankle", "foot", "leg"],
+			["upper arm", "upperarm", "arm", "lowerarm"], ["forearm", "lowerarm", "arm", "hand"], ["thigh", "thigh", "leg", "calf"], ["shin", "calf", "leg", "foot"]]:
+		z = _target("zombie_man", 5.0)
+		z.actor.play("idle", 0.0)
+		var n := 0
+		var bone: String = part[1] + "_r"
+		var seen := []
+		while not z.injuries.broken.has(part[0] + "_r") and n < 7:
+			gun.rounds = 7
+			var to := _bone(z, bone)
+			if part.size() > 3:
+				to = to.lerp(_bone(z, part[3] + "_r"), 0.5)
+			r = await _fire_at(z, bone, 0.0, true, 0.0, z.actor.bone_place(bone).affine_inverse() * to)
+			seen.append(r.get("part", "miss"))
+			n += 1
+		_say("%s: destroyed by %d %s, loose %s" % [part[0], n, seen, z.injuries.limp()], z.injuries.broken.has(part[0] + "_r") and n <= 4 and z.injuries.limp().keys() == [part[2] + "_r"] and z.down == (part[2] == "leg" and part[0] != "ankle") and not z.dead)
+	z = _target("zombie_man", 5.0)
+	z.set_process(true)
+	z.injuries.hurt("ankle_l", 999.0)
+	z.react(true)
+	await _wait(0.8)
+	_say("bad ankle: plays %s" % z.actor.moves.current_animation, z.actor.moves.current_animation == "limp_l" and not z.down)
+	z.injuries.hurt("spine", 999.0)
+	z.react(true)
+	await _wait(2.0)
+	_say("spine: down %s, loose %s, plays %s" % [z.down, z.injuries.limp(), z.actor.moves.current_animation], z.down and z.actor.moves.current_animation == "crawl")
+	z.injuries.hurt("neck", 999.0)
+	z.react(true)
+	await _wait(0.5)
+	_say("neck: loose %d limbs, plays %s, dead %s" % [z.injuries.limp().size(), z.actor.moves.current_animation, z.dead], z.injuries.limp().size() == 4 and z.actor.moves.current_animation == "lie" and not z.dead)
+	# Limp bones keep their length.
+	var worst := 0.0
+	for limb: Dictionary in z.actor.limp._limbs.values():
+		for i in range(1, limb.at.size()):
+			worst = maxf(worst, absf(limb.at[i].distance_to(limb.at[i - 1]) - z.actor.limp._length(z.actor.skeleton, limb, i)))
+	_say("loose bones stretch by %.3f m at most" % worst, worst < 0.03)
+
 	z = _target("zombie_man", 6.0)
 	var behind := _another("zombie_big", 7.2)
 	r = await _fire_at(z, "spine_01", 0.05)
-	_say("two in a row: %s" % [_hits.map(func(h): return "%s %s %.0f m/s" % [h.kind, h.part, h.speed])], _hits.size() == 2 and _hits[0].kind == "zombie_man" and _hits[1].kind == "zombie_big")
-	z = _target("zombie_big", 6.0)
-	gun.rounds = 7
-	var n := 0
-	while not z.dead and n < 12 and gun.loaded() > 0:
-		await _fire_at(z, "spine_02", -0.02, false)
-		n += 1
-	_say("from the hip at the big one's body: dead after %d" % n, z.dead and n >= 2)
+	_say("two in a row: %s" % [_hits.map(func(h): return "%s %s %.0f m/s" % [h.kind, h.flesh, h.speed])], _hits.size() == 2 and _hits[0].kind == "zombie_man" and _hits[1].kind == "zombie_big")
+	behind.queue_free()
 	var start := Time.get_ticks_usec()
 	for i in 50:
 		z.passes(z.global_position + Vector3(0.05, 1.2, 4), z.global_position + Vector3(0.05, 1.2, -4))
@@ -227,12 +294,64 @@ func _pad() -> void:
 	for i in 7:
 		await press.call(JOY_BUTTON_DPAD_DOWN)
 	_say("%d zombies after 7 presses" % main.zombies.size(), main.zombies.size() == 6)
+	await press.call(JOY_BUTTON_LEFT_SHOULDER)
+	await _wait(0.1)
+	var views: Array = main.zombie.find_children("*", "BoneView", true, false)
+	_say("L1 shows bones", BoneView.shown and views.size() == 1 and views[0].visible)
+	await press.call(JOY_BUTTON_LEFT_SHOULDER)
 	player.set_flying(true)
 	await _wait(0.4)
 	_say("no gun while flying", not gun.arms.visible and not gun.shoot())
 	player.set_flying(false)
 
 
+## Pictures of zombies with destroyed joints, and of their bones.
+func _injury_views(path: String) -> void:
+	main.hud.visible = false
+	main.crosshair.modulate.a = 0.0
+	gun.out = false
+	player.set_look(deg_to_rad(-23.0), -0.12)
+	_way = -player.global_basis.z
+	var right := player.global_basis.x
+	var shoot := func(name: String):
+		for _f in 2:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(path.replace(".png", "_%s.png" % name))
+		print("Saved ", name)
+	# Knee, ankle, shoulder and elbow.
+	var cast := [_target("zombie_man", 3.4), _another("zombie_woman", 3.4), _another("zombie_big", 3.4), _another("zombie_man", 3.4)]
+	for i in 4:
+		cast[i].stand(player.global_position + _way * 3.4 + right * (i - 1.5) * 1.1, player.rotation.y + PI + (0.9 if i == 0 else 0.0))
+		cast[i].set_process(true)
+	for hurt: Array in [[0, "knee_l"], [1, "ankle_r"], [2, "shoulder_r"], [2, "elbow_l"]]:
+		cast[hurt[0]].injuries.hurt(hurt[1], 999.0)
+	cast[3].injuries.hurt("knee_r", 40.0)
+	cast[3].injuries.hurt("spine", 60.0)
+	cast[3].injuries.hurt("brain", 20.0)
+	cast[3].injuries.hurt("shoulder_l", 30.0)
+	for i in 3:
+		cast[i].react(true)
+	await _wait(0.7)
+	await shoot.call("falling")
+	await _wait(2.2)
+	await shoot.call("broken")
+	BoneView.shown = true
+	await shoot.call("bones")
+	BoneView.shown = false
+	for i in range(1, 4):
+		cast[i].visible = false
+	cast[0].injuries.hurt("elbow_r", 999.0)
+	cast[0].react(true)
+	cast[0].stand(player.global_position + _way * 2.2, player.rotation.y + PI + 1.2)
+	player.set_look(player.rotation.y, -0.5)
+	await _wait(1.5)
+	await shoot.call("crawl")
+	BoneView.shown = true
+	await shoot.call("crawl_bones")
+	BoneView.shown = false
+
+
+## Pictures of the pistol.
 func _views(path: String) -> void:
 	main.hud.visible = false
 	player.set_look(deg_to_rad(-23.0), -0.03)

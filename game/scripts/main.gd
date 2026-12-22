@@ -108,6 +108,7 @@ func _ready() -> void:
 
 	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
 	Player._bind("show_zombie", [Player._key(KEY_H), Player._btn(JOY_BUTTON_DPAD_DOWN)])
+	Player._bind("show_bones", [Player._key(KEY_X), Player._btn(JOY_BUTTON_LEFT_SHOULDER)])
 
 	if _shot.has("enter"):
 		InteriorBuilder.debug = true
@@ -231,6 +232,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		fast_travel((_dest + 1) % DESTINATIONS.size())
 	elif event.is_action_pressed("show_zombie") and player.vehicle == null and not player.flying:
 		show_zombie()
+	elif event.is_action_pressed("show_bones"):
+		BoneView.shown = not BoneView.shown
 	elif event.is_action_pressed("bring_vehicle") and player.vehicle == null:
 		if not bring_atv():
 			_travel_msg = "No room for the ATV here: try an open spot outside."
@@ -238,7 +241,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_travel_msg = ""
 
 
-## Put the next kind of zombie in front of the player, to shoot at. It doesn't hunt or hurt yet.
+## Put the next kind of zombie in front of the player, to shoot at. It doesn't hunt yet.
 ## Up to six can stand around; then the oldest goes.
 func show_zombie() -> void:
 	var next := 0
@@ -282,8 +285,12 @@ func show_zombie() -> void:
 
 ## What the shot did, for testing the damage.
 func _on_body_hit(r: Dictionary) -> void:
-	var where: String = {"head": "Head", "neck": "Neck", "spine": "Spine", "torso": "Body", "arm": "Arm", "leg": "Leg", "hand": "Hand", "foot": "Foot"}[r.part]
-	shot_note.text = "%s   -%d   %s\n%.0f m   %.0f ft/s in, %s" % [where, roundi(r.damage), "Killed" if r.killed else ("Dead already" if r.health <= 0.0 else "%d left" % ceili(r.health)),
+	var what := "%s: nothing it needs" % {"head": "Face", "neck": "Neck", "torso": "Body", "arm": "Arm", "leg": "Leg", "hand": "Hand", "foot": "Foot"}[r.flesh]
+	if r.killed:
+		what = "Brain destroyed"
+	elif r.part != "":
+		what = Injuries.say(r.part) + (" destroyed" if r.destroyed else ("   -%d   %d left" % [roundi(r.damage), ceili(r.left)] if r.left > 0.0 else ": already destroyed"))
+	shot_note.text = "%s\n%.0f m   %.0f ft/s in, %s" % [what,
 		r.distance, r.speed / Ballistics.FPS, ("%.0f out" % (r.speed_out / Ballistics.FPS)) if r.speed_out > 0.0 else "stopped inside"]
 	_note_left = 4.0
 
@@ -437,9 +444,9 @@ func _process(delta: float) -> void:
 	if player.vehicle != null:
 		text = text.replace("WALK", "RIDE")
 	else:
-		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\nFire: %s   Aim: %s   Reload: %s   Holster: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left", "RT", "LT", "B", "D-pad right"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C", "left click", "right click", "R", "1"])
+		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\nFire: %s   Aim: %s   Reload: %s   Holster: %s\nSee zombies' bones: %s" % (
+			["D-pad up", "D-pad down", "R3", "D-pad left", "RT", "LT", "B", "D-pad right", "L1"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "V", "C", "left click", "right click", "R", "1", "X"])
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,

@@ -7,7 +7,8 @@ extends Node3D
 const PEOPLE := ["man", "woman"]
 const ZOMBIES := ["zombie_man", "zombie_woman", "zombie_big"]
 ## Moves that repeat. The others play once and hold their last frame.
-const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim"]
+const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim",
+	"limp_l", "limp_r", "crawl", "lie"]
 ## Meters per second at which the feet of the walk and the run don't slide, for a
 ## person 1.75 m tall. Shorter legs take shorter steps.
 const PACE := {"person": {"walk": 1.12, "run": 3.61}, "zombie": {"walk": 0.48, "run": 2.47}}
@@ -16,6 +17,8 @@ const VIEW := 160.0                  ## not drawn farther away than this, meters
 var kind := ""
 var skeleton: Skeleton3D
 var moves: AnimationPlayer
+var limp: LimpLayer                  ## once a joint is destroyed
+var brain := Vector3(0, 0.09, 0.02)  ## its middle, from the head bone
 var _hips := 1.0
 var _own: ShaderMaterial             ## this body's own material, once it has wounds
 static var _materials := {}          ## texture -> material
@@ -61,6 +64,21 @@ static func _material(from: BaseMaterial3D) -> ShaderMaterial:
 		m.set_shader_parameter("skin", tex)
 		_materials[tex] = m
 	return _materials[tex]
+
+
+## A bone as it is drawn, in the skeleton's space. (Godot itself forgets what modifiers like LimpLayer did.)
+func bone_pose(bone: int) -> Transform3D:
+	return limp.places[bone] if limp != null and not limp.places.is_empty() else skeleton.get_bone_global_pose(bone)
+
+
+## And in the world.
+func bone_place(bone: String) -> Transform3D:
+	return skeleton.global_transform * bone_pose(skeleton.find_bone(bone))
+
+
+## Size against someone 1.75 m tall.
+func tall() -> float:
+	return _hips / 0.942
 
 
 ## The skin, without the hair.

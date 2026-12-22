@@ -342,9 +342,10 @@ def animate(fig, rig):
         for k in range(frames + 1):
             pose = f((k % frames if loops else k) / frames)
             D, hips = body.solve(pose)
+            if name in moves.DOWN:       # let the trunk and legs down on the ground, then place the hands
+                pose.hips = pose.hips - np.array([0, lowest(fig, body, D, hips, not pose.reach), 0]) / body.leg
+                D, hips = body.solve(pose)
             low.append(lowest(fig, body, D, hips))
-            if name == "die":           # the body rests on whatever part of it is lowest
-                hips = hips - [0, low[-1], 0]
             for b in body.order:
                 up = body.parent[b]
                 local = D[b] if not up else D[up].T @ D[b]
@@ -379,7 +380,7 @@ def animate(fig, rig):
     print(fig.name, "lowest point of each move (m):", report)
 
 
-def lowest(fig, body, D, hips):
+def lowest(fig, body, D, hips, arms=True):
     """Height of the lowest vertex in a pose, to check that feet meet the ground."""
     if not hasattr(fig, "probe"):
         fig.probe = np.arange(0, BODY, 3)
@@ -395,7 +396,7 @@ def lowest(fig, body, D, hips):
         m = w > 0.01
         if m.any():
             y[m] += w[m] * (pos[b][1] + (v[m] - body.head[b]) @ D[b][1])
-    return y.min()
+    return y.min() if arms else y[fig.arm[fig.probe] < 0.3].min()
 
 
 def build(src, name, spec, out, blend, tmp):
