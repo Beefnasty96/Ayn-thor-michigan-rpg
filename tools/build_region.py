@@ -39,7 +39,7 @@ import build_tiles as bt  # noqa: E402
 import sources  # noqa: E402
 
 REGION = 32
-FORMAT = 1
+FORMAT = 2  # 2: bridges split out, with decks, railings, piers and landmark towers
 
 
 def michigan_boundary():
