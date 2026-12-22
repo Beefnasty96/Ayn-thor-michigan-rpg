@@ -21,6 +21,7 @@ import pyarrow.compute as pc
 import pyarrow.dataset as ds
 import pyarrow.fs as pafs
 import pyarrow.parquet as pq
+import shapely
 
 OVERTURE_RELEASE = os.environ.get("OVERTURE_RELEASE", "2026-12-16.0")
 OVERTURE_BUCKET = "overturemaps-us-west-2"
@@ -77,8 +78,19 @@ OVERTURE_LAYERS = {
     "segment": ("transportation", "segment",
                 ["id", "geometry", "subtype", "class", "subclass", "road_flags", "rail_flags", "names", "width_rules"]),
     "water": ("base", "water", ["id", "geometry", "subtype", "class", "is_intermittent", "names"]),
+    "land_use": ("base", "land_use", ["id", "geometry", "class"]),
+    "land": ("base", "land", ["id", "geometry", "class"]),
+    "infrastructure": ("base", "infrastructure", ["id", "geometry", "class"]),
     "place": ("places", "place", ["id", "geometry", "names", "basic_category", "confidence"]),
 }
+
+
+def michigan_boundary(to_meters):
+    """Michigan as one polygon (includes its Great Lakes waters)."""
+    dset = ds.dataset(f"{OVERTURE_BUCKET}/release/{OVERTURE_RELEASE}/theme=divisions/type=division_area/",
+                      filesystem=_s3(), format="parquet")
+    tb = dset.to_table(filter=(pc.field("region") == "US-MI") & (pc.field("subtype") == "region"), columns=["geometry"])
+    return shapely.unary_union([to_meters(g) for g in shapely.from_wkb(tb.column("geometry").to_pylist())])
 
 
 def fetch_overture(layer: str, bbox, cache_dir: Path) -> pa.Table:

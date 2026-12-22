@@ -1,5 +1,5 @@
 # Builds the whole of Michigan as 32 x 32 km map packs and posts them to the
-# "map-data-v2" release, which the game downloads from as the player travels.
+# "map-data-v3" release, which the game downloads from as the player travels.
 #
 # Run it from the Actions tab ("Build Michigan map" -> Run workflow). By default it only
 # builds packs that are not in the release yet, so a run that was cut short can simply be
@@ -17,6 +17,10 @@ on:
         description: "Rebuild packs that are already in the release"
         type: boolean
         default: false
+      rivers:
+        description: "Work the rivers out again (otherwise rivers.zip of the release is used)"
+        type: boolean
+        default: false
       batches:
         description: "Parallel jobs"
         required: false
@@ -30,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TAG: map-data-v2
+  TAG: map-data-v3
   PYTHONUNBUFFERED: "1"
   GDAL_HTTP_MAX_RETRY: "5"
   GDAL_HTTP_RETRY_DELAY: "2"
@@ -57,8 +61,8 @@ jobs:
       - name: Make sure the map release exists
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Michigan map data (v2, with bridges)" --latest=false \
-              --notes "Map packs for the game: Michigan in 32 x 32 km pieces, downloaded by the game as you travel. Not an install, the APK is in the v0.1.x releases. Built from USGS 3DEP elevation, ESA WorldCover 2021 and Overture Maps (includes OpenStreetMap data, ODbL). See ATTRIBUTION.md."
+            gh release create "$TAG" --title "Michigan map data (v3, flowing rivers and detailed ground)" --latest=false \
+              --notes "Map packs for the game: Michigan in 32 x 32 km pieces, downloaded by the game as you travel. Not an install, the APK is in the v0.1.x releases. Built from USGS 3DEP elevation, USGS NHDPlus High Resolution, ESA WorldCover 2021 and Overture Maps (includes OpenStreetMap data, ODbL). See ATTRIBUTION.md."
           fi
 
       - name: Plan tiles
@@ -88,8 +92,37 @@ jobs:
           name: plan
           path: plan.json
 
-  build:
+  # Every river and lake of the state as one connected system, shared by all packs.
+  rivers:
     needs: plan
+    if: needs.plan.outputs.empty != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - run: pip install -r tools/requirements.txt
+      - name: Rivers
+        run: |
+          if [ "${{ inputs.rivers }}" = "true" ] || ! gh release download "$TAG" -p rivers.zip; then
+            python3 -I tools/rivers.py nhd --out nhd
+            mkdir -p rivers
+            python3 -I tools/rivers.py solve --nhd nhd --out rivers
+            (cd rivers && zip -q0 ../rivers.zip rivers.parquet water.parquet)
+            gh release upload "$TAG" rivers.zip --clobber
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rivers
+          path: rivers.zip
+          compression-level: 0
+
+  build:
+    needs: [plan, rivers]
     if: needs.plan.outputs.empty != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -108,9 +141,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: rivers
 
       - name: Build and upload packs
         run: |
+          unzip -q rivers.zip -d rivers
           mkdir -p packs meta
           failed=""
           for key in ${{ matrix.batch }}; do
@@ -118,7 +155,7 @@ jobs:
             ok=""
             for attempt in 1 2; do
               if python3 -I tools/build_region.py build --plan plan.json --regions "$key" \
-                   --out packs --force; then ok=1; break; fi
+                   --rivers rivers --out packs --force; then ok=1; break; fi
               echo "::warning::region $key failed (attempt $attempt)"
               sleep 20
             done

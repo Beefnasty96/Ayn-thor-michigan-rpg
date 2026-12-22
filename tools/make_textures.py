@@ -4,7 +4,7 @@
 Everything is generated here (no downloaded images), so there is nothing to license.
 Every texture tiles seamlessly and covers a known size in meters. Output:
 
-  game/textures/surfaces_color.jpg    N x N grid of 512 px layers: colour
+  game/textures/surfaces_color.jpg    a 12 x 16 grid of 512 px layers: colour
   game/textures/surfaces_relief.jpg   the same grid at 256 px: R, G = surface slope,
                                       B = how much the tint applies (mortar, for example, keeps
                                       its own colour whatever the colour of the brick)
@@ -26,7 +26,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 N = 512
-GRID = 12
+GRID, ROWS = 12, 16
 ROOT = Path(__file__).resolve().parent.parent / "game"
 Y, X = (np.mgrid[0:N, 0:N] + 0.5) / N          # v runs down the image, 0..1
 
@@ -1379,6 +1379,551 @@ def f_tufted(t):
     t.shade(-0.35 * step(0.05, 0.0, cr) + t.noise(0.01) * 0.03)
 
 
+# ------------------------------------------------------------------ more walls: aged, patterned, modern
+
+def spots(t, n, draw_one):
+    """Call draw_one(dx, dy) for n random places; dx, dy are meters from it, wrapped."""
+    for _ in range(n):
+        cx, cy = t.rng.random() * t.w, t.rng.random() * t.hm
+        draw_one((t.x - cx + t.w / 2) % t.w - t.w / 2, (t.y - cy + t.hm / 2) % t.hm - t.hm / 2)
+
+
+def lines(size, n):
+    """Distance in meters to the nearest of n evenly spaced joints. size: "x" or "y" extent."""
+    axis, extent = size
+    v = X if axis == "x" else Y
+    return (0.5 - np.abs((v * n) % 1.0 - 0.5)) * extent / n
+
+
+def lap_peeling(t):
+    lap(t, 0.125, 0.010, 0.05)
+    v = (Y * round(t.hm / 0.125)) % 1.0
+    bare = step(0.75, 0.95, t.noise(0.22, 1.1, 0.35, 1.0) + 0.5 * v)
+    t.h -= bare * 0.0008
+    t.paint(bare, np.array((0.47, 0.41, 0.35)) * (1 + 0.16 * t.noise(0.03, 1.0, 0.1, 1.0)[..., None]))
+    grime(t, 0.05)
+
+
+def lap_cedar(t):
+    n = round(t.hm / 0.125)
+    lap(t, 0.125, 0.012, 0.0)
+    ids = (Y * n).astype(int) * 3 + (((X + 0.31 * (Y * n).astype(int)) % 1.0) * 3).astype(int)
+    t.tone(ids, 0.09, 0.03)
+    wood_grain(t, ids, "x", 0.22, knots=10)
+
+
+def lap_aluminum(t):
+    n = round(t.hm / 0.25)
+    v = (Y * n) % 1.0
+    t.h += v * 0.014
+    t.shade(-0.50 * step(0.07, 0.0, v) + 0.06 * step(0.92, 0.99, v) + t.noise(0.7, 2.0, 0.3, 1.0) * 0.02)
+    row = (Y * n).astype(int)
+    pos = t.rng.random(n)[row] * t.w
+    t.shade(-0.30 * (np.abs((t.x - pos + t.w / 2) % t.w - t.w / 2) < 0.004))
+    dent = step(1.9, 3.0, t.noise(0.10, 1.6))
+    t.h -= dent * 0.003
+
+
+def lap_beaded(t):
+    lap(t, 0.15, 0.010, 0.02)
+    v = (Y * round(t.hm / 0.15)) % 1.0
+    bead = np.exp(-((v - 0.86) / 0.035) ** 2)
+    t.h += bead * 0.004
+    t.shade(0.06 * bead - 0.28 * np.exp(-((v - 0.78) / 0.02) ** 2))
+
+
+def shakes_stagger(t):
+    rows = 10
+    per = {q: t.rng.uniform(0.07, 0.22, 14) for q in range(rows)}
+    ids, _, lu, lv = courses(t, rows, 0.2, lambda q: per[q], lambda q: q * 0.41)
+    wid = np.concatenate([per[q] * t.w / per[q].sum() for q in range(rows)])[ids]
+    dx = np.minimum(lu, wid - lu)
+    v = lv / (t.hm / rows)
+    low = t.rng.uniform(0.0, 0.34, ids.max() + 1)[ids]            # ends hang at different heights
+    t.h += v * 0.014 + step(low - 0.02, low + 0.02, v) * 0.004
+    t.tone(ids, 0.13, 0.04)
+    wood_grain(t, ids, "y", 0.20)
+    t.shade(-0.45 * step(0.004, 0.001, dx) - 0.50 * step(0.06, 0.0, np.abs(v - low)))
+
+
+def wavy_shingle(t):
+    rows, n = 8, 5                                               # cement shingles of the 1940s
+    row = (Y * rows).astype(int)
+    u = (X * n + 0.5 * (row % 2)) % 1.0
+    ids = row * n + (np.floor(X * n + 0.5 * (row % 2)).astype(int) % n)
+    v = (Y * rows) % 1.0 + 0.045 * np.sin(u * 2 * np.pi * 3)
+    t.tone(ids, 0.035, 0.01)
+    t.shade(t.noise(0.012, 0.9, 1.0, 0.06) * 0.07)
+    t.h += np.clip(v, 0, 1) * 0.008
+    t.shade(-0.48 * step(0.10, 0.02, v) - 0.40 * step(0.012, 0.004, np.minimum(u, 1 - u)))
+    grime(t, 0.04)
+
+
+def hewn_logs(t):
+    n = 6
+    v = (Y * n) % 1.0
+    row = (Y * n).astype(int)
+    face = step(0.0, 0.05, v) * step(0.74, 0.69, v + 0.02 * t.noise(0.3, 1.6, 0.4, 1.0))
+    t.h += face * 0.03 + t.noise(0.12, 1.2, 0.3, 1.0) * 0.003
+    t.tone(row, 0.09, 0.03)
+    wood_grain(t, row, "x", 0.32, knots=9)
+    axe = np.abs((X * 23 + 0.35 * np.sin(Y * 40) + 0.37 * row) % 1.0 - 0.5)
+    t.shade(-0.10 * step(0.06, 0.0, axe))
+    t.paint(1 - face, np.array((0.70, 0.67, 0.60)) * (1 + 0.05 * t.noise(0.03)[..., None]))
+    t.shade(-0.40 * np.exp(-(((v - 0.73) / 0.03) ** 2)))
+
+
+def wood_slats(t):
+    n = 28
+    d = lines(("y", t.hm), n)
+    row = (Y * n).astype(int)
+    ids = row * 2 + ((X + 0.37 * row) % 1.0 > 0.5)
+    t.tone(ids, 0.10, 0.04)
+    wood_grain(t, ids, "x", 0.16)
+    slat = step(0.006, 0.010, d)
+    t.h += slat * 0.02
+    t.paint(1 - slat, (0.08, 0.075, 0.07))
+
+
+def cedar_boards(t):
+    n = 14
+    ids = (X * n).astype(int)
+    t.tone(ids, 0.13, 0.05)
+    wood_grain(t, ids, "y", 0.30, knots=16)
+    d = lines(("x", t.w), n)
+    t.h -= step(0.007, 0.002, d) * 0.008
+    t.shade(-0.55 * step(0.007, 0.002, d) - 0.10 * step(0.6, 0.0, 1 - Y) * step(0.5, 1.5, t.noise(0.5, 1.2, 1, 0.2)))
+
+
+def half_timber(t):
+    stucco_rough(t)
+    t.c[:] = t.c * 1.0
+    wood = np.minimum(lines(("x", t.w), 3), lines(("y", t.hm), 1))
+    slope = np.abs((X * 3) % 1.0 * t.w / 3 - ((Y * 1.0) % 1.0) * t.hm * (t.w / 3) / t.hm) * 0.8
+    wood = np.where((X * 3).astype(int) == 1, np.minimum(wood, slope), wood)
+    beam = step(0.085, 0.078, wood + 0.004 * t.noise(0.3, 1.5))
+    dark = np.array((0.24, 0.17, 0.12)) * (1 + 0.20 * t.noise(0.05, 1.1, 0.25, 0.25)[..., None])
+    t.shade(-0.25 * step(0.098, 0.084, wood) * (1 - beam))
+    t.paint(beam, dark)
+    t.h += beam * 0.022
+
+
+def insulbrick(t):
+    """Asphalt siding pressed to look like brick: old Detroit houses."""
+    ids, d, _, _ = courses(t, 20, 0.1, even(t, 0.25), lambda q: (q % 2) * 0.125)
+    t.tone(ids, 0.13, 0.06)
+    t.shade(t.noise(0.006, 0.3) * 0.16)
+    t.paint(step(0.009, 0.006, d) * 0.85, (0.16, 0.15, 0.14))
+    sheet = np.minimum(lines(("y", t.hm), 5), 1.0)
+    t.shade(-0.30 * step(0.006, 0.002, sheet))
+    worn = step(1.5, 2.1, t.noise(0.3, 1.3))
+    t.paint(worn * 0.7, (0.30, 0.28, 0.26))
+
+
+def brick_english(t):
+    ids, d, _, _ = courses(t, 24, 0.0675, lambda q: [1] * (16 if q % 2 else 8), lambda q: 0.0525 if q % 2 else 0.0)
+    masonry(t, ids, d, 0.010, 0.007, 0.10, 0.04)
+
+
+def brick_tumbled(t):
+    rows = 22
+    per = [t.rng.uniform(0.17, 0.24, 8) for _ in range(rows)]
+    ids, d, _, _ = courses(t, rows, 0.0736, lambda q: per[q], lambda q: q * 0.113)
+    d = d + 0.004 * t.noise(0.05, 1.4) - 0.002
+    masonry(t, ids, d, 0.014, 0.010, 0.20, 0.09, mortar=(0.66, 0.63, 0.57), rough=0.12, edge=0.012)
+
+
+def brick_soot(t):
+    brick(t, 0.10, 0.04, gap=0.012, mortar=(0.30, 0.28, 0.26), rough=0.10)
+    soot = step(-0.8, 1.6, t.noise(0.8, 1.5, 1, 0.4))
+    t.shade(-0.42 * soot)
+
+
+def brick_lime(t):
+    brick(t, 0.09, 0.04, gap=0.012, mortar=(0.70, 0.68, 0.63))
+    salt = step(0.5, 1.9, t.noise(0.5, 1.4, 1.0, 0.35)) * (0.6 + 0.4 * step(-1, 1, t.noise(0.02, 0.8)))
+    t.paint(salt * 0.62, (0.80, 0.78, 0.74))
+
+
+def brick_herringbone(t):
+    herringbone(t)
+    t.c[:] = 0.5
+    t.m[:] = 1
+    n, k = 8, 4
+    gx, gy = X * n * 2, Y * n * 2
+    ix, iy = np.floor(gx).astype(int), np.floor(gy).astype(int)
+    m = (ix - iy) % (2 * k)
+    hor = m < k
+    x0, y0 = np.where(hor, ix - m, ix), np.where(hor, iy, iy - (2 * k - 1 - m))
+    fx, fy = gx - x0, gy - y0
+    d = np.where(hor, np.minimum(np.minimum(fx, k - fx), np.minimum(fy, 1 - fy)), np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, k - fy)))
+    _, ids = np.unique(((x0 % (2 * n)) * 2 * n + (y0 % (2 * n))) * 2 + hor, return_inverse=True)
+    t.h[:] = 0
+    masonry(t, ids.reshape(N, N), d * t.w / (2 * n), 0.010, 0.006, 0.10, 0.04)
+
+
+def brick_norman(t):
+    ids, d, _, _ = courses(t, 32, 0.0625, even(t, 0.33), lambda q: (q % 3) * 0.11)
+    masonry(t, ids, d, 0.012, 0.012, 0.08, 0.03, mortar=(0.36, 0.34, 0.32), edge=0.005)
+
+
+def brick_banded(t):
+    """Courses of pale brick every so often, as on Victorian shops and schools."""
+    ids, d, _, _ = courses(t, 24, 0.0675, even(t, 0.21), lambda q: (q % 2) * 0.105)
+    masonry(t, ids, d, 0.011, 0.007, 0.07, 0.02)
+    row = (Y * 24).astype(int)
+    pale = np.isin(row % 12, (4, 5)) | (np.isin(row % 12, (3, 6)) & (((X * 8 + 0.5 * (row % 2)).astype(int)) % 2 == 0))
+    t.paint(np.where(pale & (t.m > 0.5), 0.85, 0.0), (0.74, 0.68, 0.55), 0.15)
+
+
+def brick_peeling(t):
+    brick(t, 0.03, 0.0, mortar=(0.5, 0.5, 0.5), rough=0.03, edge=0.006)
+    t.m[:] = 1
+    off = step(0.25, 0.45, t.noise(0.45, 1.2))
+    ids, d, _, _ = courses(t, 24, 0.0675, even(t, 0.21), lambda q: (q % 2) * 0.105)
+    red = np.array((0.47, 0.27, 0.21)) * (1 + t.rng.normal(0, 0.12, ids.max() + 1)[ids])[..., None]
+    red = np.where((d < 0.006)[..., None], np.array(MORTAR), red)
+    t.paint(off, red)
+    t.h -= off * 0.0015
+
+
+def flagstone(t):
+    ids, d = voronoi(t, 34, relax=1)
+    t.tone(ids, 0.15, 0.06)
+    t.shade(t.noise(0.25, 1.5) * 0.06 + t.noise(0.02, 0.8) * 0.03)
+    edge = d + t.noise(0.06, 1.3) * 0.004
+    t.h += step(0.008, 0.020, edge) * 0.012 + t.noise(0.2, 1.6) * 0.002
+    t.paint(step(0.017, 0.011, edge), MORTAR)
+
+
+def cobble_rows(t):
+    """Fist-sized lake stones laid in rows with a raised joint between them."""
+    rows, n = 14, 15
+    row = (Y * rows).astype(int)
+    u = (X * n + 0.5 * (row % 2)) % 1.0 - 0.5
+    ids = row * n + (np.floor(X * n + 0.5 * (row % 2)).astype(int) % n)
+    v = (Y * rows) % 1.0 - 0.5
+    k = rows * n
+    wide, high = t.rng.uniform(0.40, 0.50, k)[ids], t.rng.uniform(0.32, 0.44, k)[ids]
+    u, v = u + t.rng.uniform(-0.05, 0.05, k)[ids], v + t.rng.uniform(-0.05, 0.05, k)[ids]
+    r = (np.abs(u / wide) ** 2.6 + np.abs(v / high) ** 2.6) ** (1 / 2.6) + 0.05 * t.noise(0.08, 1.4)
+    up = np.clip(1 - r ** 3, 0, 1) ** 0.6
+    t.tone(ids, 0.22, 0.09)
+    t.shade(0.14 * up - 0.06 + t.noise(0.03) * 0.05)
+    t.h += up * 0.018
+    t.paint(step(0.92, 1.04, r), np.array((0.66, 0.63, 0.57)) * (1 + 0.12 * step(0.40, 0.48, np.abs(v)))[..., None])
+
+
+def travertine(t):
+    ids, d, _, _ = courses(t, 4, 0.6, even(t, 1.2), lambda q: (q % 2) * 0.6)
+    bed = t.noise(0.5, 1.8, 0.12, 1.0)
+    t.shade(0.07 * np.sin(bed * 4) + 0.03 * bed)
+    pits = step(1.7, 2.3, t.noise(0.02, 0.8, 0.35, 1.0)) * step(0.0, 1.0, np.sin(bed * 4))
+    t.shade(-0.38 * pits)
+    t.h -= pits * 0.003 + step(0.004, 0.002, d) * 0.004
+    t.tone(ids, 0.03, 0.01)
+    t.shade(-0.40 * step(0.004, 0.002, d))
+
+
+def marble_slab(t):
+    v = np.abs(np.sin(t.noise(1.4, 2.0) * 2.2 + (X + 2 * Y) * 2 * np.pi))
+    t.shade(0.08 - 0.26 * step(0.14, 0.0, v) + t.noise(0.5, 1.8) * 0.03)
+    ids, d, _, _ = courses(t, 2, 1.2, even(t, 1.2), lambda q: 0)
+    t.tone(ids, 0.02)
+    t.h -= step(0.005, 0.002, d) * 0.006
+    t.shade(-0.50 * step(0.005, 0.002, d))
+
+
+def boulders(t):
+    """Split Michigan fieldstone: big, many-coloured, with a wide pale joint."""
+    ids, d = voronoi(t, 30, relax=2)
+    n = ids.max() + 1
+    kinds = np.array([(0.52, 0.50, 0.48), (0.60, 0.46, 0.40), (0.40, 0.40, 0.42), (0.62, 0.56, 0.46), (0.48, 0.42, 0.38), (0.66, 0.62, 0.58)])
+    t.c = kinds[t.rng.integers(0, len(kinds), n)][ids] * (1 + 0.10 * t.noise(0.03, 0.8) + 0.08 * t.noise(0.25, 1.5))[..., None]
+    t.m[:] = 0.35
+    e = d + t.noise(0.08, 1.4) * 0.006
+    t.h += np.sqrt(np.clip(1 - (1 - np.clip((e - 0.012) / 0.06, 0, 1)) ** 2, 0, 1)) * 0.035
+    t.paint(step(0.022, 0.014, e), (0.68, 0.66, 0.61))
+
+
+def stucco_swirl(t):
+    """Trowel strokes in arcs."""
+    best = np.zeros((N, N))
+
+    def arc(dx, dy):
+        r = np.hypot(dx, dy)
+        ins = step(0.24, 0.20, r)
+        ridge = 0.5 + 0.5 * np.cos(r * 2 * np.pi / 0.030)
+        best[:] = np.where(ins > 0.5, ridge, best)
+    spots(t, 90, arc)
+    t.h += best * 0.0020
+    t.shade((best - 0.5) * 0.09 + t.noise(0.6, 1.8) * 0.03)
+
+
+def stucco_stained(t):
+    stucco_smooth(t)
+    run = np.clip(t.noise(0.35, 1.3, 1.0, 0.08), 0, 2.5)
+    t.shade(-0.11 * run - 0.05 * np.clip(t.noise(0.9, 1.8), 0, 2))
+    c = crackle(t, 7, 0.004)
+    t.shade(-0.35 * c)
+
+
+def pebble_dash(t):
+    ids, d = voronoi(t, 4200, relax=0)
+    t.tone(ids, 0.20, 0.05)
+    r = np.clip(d / 0.007, 0, 1)
+    t.h += r * 0.005
+    t.shade(0.20 * r - 0.14 + t.noise(0.6, 1.7) * 0.03)
+
+
+def cmu_painted(t):
+    ids, d, _, _ = courses(t, 10, 0.2, even(t, 0.4), lambda q: (q % 2) * 0.2)
+    t.shade(t.noise(0.010, 0.6) * 0.03)
+    j = step(0.010, 0.003, d)
+    t.h -= j * 0.004
+    t.shade(-0.20 * j)
+    t.paint(step(2.0, 2.2, t.noise(0.15, 1.2)), (0.52, 0.51, 0.49))
+    grime(t, 0.03)
+
+
+def cmu_fluted(t):
+    ids, d, _, _ = courses(t, 10, 0.2, even(t, 0.4), lambda q: 0)
+    u = (X * t.w / 0.1) % 1.0
+    p = step(0.08, 0.20, u) * step(0.92, 0.80, u)
+    n = t.noise(0.03, 1.0)
+    t.h += p * (0.03 + 0.004 * n)
+    t.shade(0.12 * p - 0.10 + p * n * 0.10)
+    t.tone(ids, 0.05, 0.01)
+    t.shade(-0.30 * step(0.006, 0.002, lines(("y", t.hm), 10)))
+
+
+def cmu_stack(t):
+    ids, d, _, _ = courses(t, 10, 0.2, even(t, 0.4), lambda q: 0)
+    t.shade(t.noise(0.008, 0.5) * 0.05)
+    masonry(t, ids, d, 0.010, 0.006, 0.06, 0.02, mortar=(0.50, 0.49, 0.47), rough=0.05)
+
+
+def concrete_ribbed(t):
+    u, n = ribs(t, 0.125, 0.04, lambda u: step(0.10, 0.30, u) * step(0.90, 0.70, u))
+    broken = t.noise(0.05, 1.0)
+    p = step(0.10, 0.30, u) * step(0.90, 0.70, u)
+    t.h += p * broken * 0.004
+    t.shade(0.12 * p - 0.12 + p * broken * 0.09)
+    t.shade(-0.08 * np.clip(t.noise(0.5, 1.4, 1, 0.12), 0, 2))
+
+
+def fiber_cement(t):
+    ids, d, _, _ = courses(t, 3, 1.0, even(t, 1.5), lambda q: (q % 2) * 0.75)
+    t.tone(ids, 0.055)
+    t.shade(t.noise(0.01, 0.8, 0.2, 1.0) * 0.02 + t.noise(0.9, 1.8) * 0.02)
+    j = step(0.008, 0.005, d)
+    t.h -= j * 0.012
+    t.shade(-0.70 * j)
+    rivet = np.hypot((t.x + 0.05) % 0.375 - 0.05, (t.y + 0.05) % 0.5 - 0.05)
+    t.shade(-0.30 * step(0.009, 0.006, rivet))
+    t.h += step(0.009, 0.006, rivet) * 0.002
+
+
+def corten(t):
+    ids, d, _, _ = courses(t, 2, 1.2, even(t, 0.8), lambda q: 0)
+    a, b, g = t.noise(0.5, 1.5, 1.0, 0.35), t.noise(0.06, 1.1), t.noise(0.012, 0.6)
+    k = np.clip(0.5 + 0.22 * a + 0.13 * b, 0, 1)[..., None]
+    t.c = (np.array((0.27, 0.17, 0.13)) * (1 - k) + np.array((0.50, 0.31, 0.21)) * k) * (1 + 0.07 * g)[..., None]
+    t.m[:] = 0.0
+    t.tone(ids, 0.05, 0.01)
+    t.h += g * 0.0003 - step(0.006, 0.003, d) * 0.010
+    t.shade(-0.65 * step(0.006, 0.003, d))
+
+
+def wood_cladding(t):
+    """Wood-look panels between thin dark joints."""
+    n = 12
+    row = (Y * n).astype(int)
+    ids = row * 2 + ((X + (row % 2) * 0.5) % 1.0 > 0.5)
+    t.tone(ids, 0.15, 0.06)
+    wood_grain(t, ids, "x", 0.24, knots=8)
+    d = np.minimum(lines(("y", t.hm), n), np.abs(((X + (row % 2) * 0.5) % 0.5) - 0.0) * t.w)
+    t.h -= step(0.006, 0.003, d) * 0.006
+    t.shade(-0.65 * step(0.006, 0.003, d))
+
+
+def metal_diamond(t):
+    n = 8
+    a, b = (X + Y) * n, (X - Y) * n
+    ids = (np.floor(a).astype(int) % n) * n + np.floor(b).astype(int) % n
+    u, v = a % 1.0, b % 1.0
+    t.tone(ids, 0.08, 0.01)
+    fold = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v))
+    t.h += (u - v) * 0.004 + step(0.03, 0.07, fold) * 0.003
+    t.shade(-0.38 * step(0.045, 0.02, fold) + 0.10 * (u - v) + t.noise(0.5, 1.8) * 0.03)
+
+
+def glass_block(t):
+    ids, d, lu, lv = courses(t, 8, 0.2, even(t, 0.2), lambda q: 0)
+    t.tone(ids, 0.05)
+    r = np.hypot(lu - 0.1, lv - 0.1)
+    wave = 0.5 + 0.5 * np.cos(lu * 2 * np.pi / 0.033 + 2.5 * np.sin(lv * 26))
+    t.shade(0.10 * wave - 0.10 + 0.22 * step(0.05, 0.02, np.abs(d - 0.022)) - 1.2 * np.clip(r - 0.06, 0, 1))
+    t.h += step(0.004, 0.03, d) * 0.012
+    t.paint(step(0.008, 0.005, d), (0.80, 0.80, 0.77))
+
+
+# ------------------------------------------------------------------ more roofs
+
+def shingle_blend(t):
+    roof_tabs(t, 0.12, 0.12, 0.33)
+    row = (Y * 14).astype(int)
+    pick = (np.floor(X * 11 + row * 0.43).astype(int) % 11) + row * 11
+    r = t.rng.random(pick.max() + 1)[pick]
+    t.c *= np.array([(1.16, 1.04, 0.92), (0.78, 0.80, 0.84), (1.04, 0.93, 0.87), (1.0, 1.0, 1.0)])[np.clip((r * 4).astype(int), 0, 3)]
+
+
+def shingle_worn(t):
+    roof_tabs(t, 0.15, 0.28, 0.32)
+    bald = step(0.6, 1.5, t.noise(0.4, 1.3))
+    t.paint(bald * 0.5, (0.30, 0.29, 0.28))
+    row, col = (Y * 14).astype(int), (X * 8).astype(int)
+    gone = t.rng.random((14, 8))[row, col] < 0.05
+    t.paint(gone.astype(float), np.array((0.20, 0.18, 0.17)) * (1 + 0.08 * t.noise(0.02))[..., None])
+    t.h -= gone * 0.006
+    t.shade(-0.08 * np.clip(t.noise(0.6, 1.4, 1, 0.15), 0, 2))
+
+
+def slate_mixed(t):
+    rows = 10
+    ids, _, lu, lv = courses(t, rows, 0.2, even(t, 0.25), lambda q: (q % 2) * 0.125)
+    dx, v = np.minimum(lu, 0.25 - lu), lv / 0.2
+    kinds = np.array([(0.96, 1.0, 1.05), (1.05, 0.97, 1.01), (0.96, 1.04, 0.98), (0.80, 0.82, 0.85), (1.09, 1.01, 0.94)])
+    t.c *= kinds[t.rng.integers(0, 5, ids.max() + 1)][ids]
+    t.tone(ids, 0.10)
+    t.shade(t.noise(0.08, 1.2, 1, 0.5) * 0.06)
+    t.h += v * 0.008
+    t.shade(-0.5 * step(0.08, 0.01, v) - 0.45 * step(0.004, 0.001, dx))
+
+
+def roof_rib(t):
+    n = 9
+    u = (X * n) % 1.0
+    rib = step(0.10, 0.05, np.abs(u - 0.5))
+    small = step(0.035, 0.015, np.abs((X * n * 3) % 1.0 - 0.5)) * (1 - rib)
+    t.h += rib * 0.022 + small * 0.004
+    t.shade(0.10 * rib - 0.30 * step(0.17, 0.09, np.abs(u - 0.5)) * (1 - rib) + t.noise(0.7, 1.8, 1, 0.25) * 0.035)
+    screw = np.hypot((u - 0.5) * t.w / n, (t.y + 0.25) % 0.5 - 0.25)
+    t.shade(-0.45 * step(0.009, 0.006, screw))
+
+
+def roof_copper(t):
+    standing_seam(t)
+    k = np.clip(0.88 + 0.16 * t.noise(0.6, 1.4, 1, 0.3) + 0.05 * t.noise(0.05), 0, 1)[..., None]
+    lum = t.c.mean(-1, keepdims=True) * 2
+    t.c = (np.array((0.36, 0.24, 0.17)) * (1 - k) + np.array((0.42, 0.62, 0.54)) * k) * lum
+    t.m[:] = 0.0
+
+
+def roof_stained(t):
+    membrane(t, 1.5, 0.3)
+    pond = t.noise(1.8, 2.0)
+    t.shade(-0.20 * step(0.5, 1.1, pond) - 0.18 * step(0.10, 0.0, np.abs(pond - 0.8)))
+    t.paint(step(1.6, 2.4, t.noise(0.3, 1.3)) * 0.4, (0.28, 0.30, 0.20))
+
+
+# ------------------------------------------------------------------ more rooms
+
+def wp_scallop(t):
+    paper(t)
+    n = 6
+    out = np.zeros((N, N))
+    for q in range(2 * n + 2):
+        cy = q / (2 * n)
+        cx = (np.round(X * n - 0.5 * (q % 2)) + 0.5 * (q % 2)) / n
+        for off in (-1, 0):
+            d = np.hypot((X - cx) * n, (Y - cy - off) * n) * 2
+            ins = (d < 1) & (Y - cy - off <= 0)
+            out = np.where(ins, step(0.86, 0.90, d) + step(0.10, 0.06, np.abs(d - 0.62)) * 0.6, out)
+    motif(t, np.clip(out, 0, 1), 0.34)
+
+
+def wp_diamonds(t):
+    paper(t)
+    a, b = (X * 5 + Y * 4) % 1.0, (X * 5 - Y * 4) % 1.0
+    d = np.minimum(np.minimum(a, 1 - a), np.minimum(b, 1 - b))
+    t.shade(np.where((np.floor(X * 5 + Y * 4) + np.floor(X * 5 - Y * 4)) % 2 == 0, -0.12, 0.06))
+    motif(t, step(0.05, 0.03, d), 0.30)
+    motif(t, step(0.30, 0.33, d), -0.22)
+
+
+def wp_ferns(t):
+    paper(t)
+
+    def fern(d, s, ox, oy):
+        rng = np.random.default_rng(4)
+        for k in range(7):
+            x, y, a = ox + rng.random() * s, oy + rng.random() * s, -np.pi / 2 + rng.uniform(-0.5, 0.5)
+            for q in range(9):
+                px, py = x + np.cos(a) * s * 0.035 * q, y + np.sin(a) * s * 0.035 * q
+                size = s * 0.10 * (1 - q / 10)
+                leaf(d, px, py, a + 1.0, size, size * 0.16)
+                leaf(d, px, py, a - 1.0, size, size * 0.16)
+    motif(t, canvas(fern), -0.26)
+
+
+def chevron_floor(t):
+    n, rows = 4, 12
+    u = X * n
+    side = u % 1.0
+    v = (Y * rows + np.abs(side - 0.5) * 3) % rows
+    ids = (np.floor(v).astype(int) * 2 + (side > 0.5)) + 2 * rows * np.floor(u).astype(int)
+    t.tone(ids, 0.10, 0.03)
+    wood_grain(t, ids, "x", 0.16)
+    d = np.minimum(np.minimum(v % 1.0, 1 - v % 1.0) * t.hm / rows * 0.8, np.minimum(np.abs(side - 0.5), np.minimum(side, 1 - side)) * t.w / n)
+    t.shade(-0.50 * step(0.0025, 0.001, d))
+
+
+def brick_floor(t):
+    ids, d, _, _ = courses(t, 16, 0.1, even(t, 0.2), lambda q: (q % 2) * 0.1)
+    masonry(t, ids, d, 0.006, 0.003, 0.13, 0.05, mortar=(0.42, 0.39, 0.35), rough=0.08)
+    grime(t, 0.08, 0.6)
+
+
+def cement_tile(t):
+    """Patterned tiles: a star over each group of four."""
+    n = 6
+    u, v = np.abs((X * n) % 1.0 - 0.5), np.abs((Y * n) % 1.0 - 0.5)
+    r, a = np.hypot(u, v), np.arctan2(v, u)
+    star = r < 0.24 + 0.10 * np.cos(a * 4)
+    ring = np.abs(r - 0.42) < 0.045
+    corner = np.hypot(0.5 - u, 0.5 - v) < 0.17
+    t.shade(0.25)
+    t.paint(star.astype(float), (0.26, 0.33, 0.40))
+    t.paint(ring.astype(float), (0.55, 0.36, 0.26))
+    t.paint(corner.astype(float), (0.26, 0.33, 0.40))
+    d = np.minimum(lines(("x", t.w), 2 * n), lines(("y", t.hm), 2 * n))
+    t.shade(t.noise(0.3, 1.5) * 0.04 - 0.35 * step(0.002, 0.001, d))
+
+
+def carpet_persian(t):
+    u, v = (X * 2) % 1 - 0.5, (Y * 2) % 1 - 0.5
+    r, a = np.hypot(u, v), np.arctan2(v, u)
+    navy, gold, cream = (0.16, 0.18, 0.28), (0.66, 0.52, 0.30), (0.76, 0.70, 0.58)
+    edge = np.maximum(np.abs(u), np.abs(v))
+    t.paint((edge > 0.40).astype(float), navy)
+    t.paint((np.abs(edge - 0.39) < 0.012).astype(float), gold)
+    t.paint(((edge > 0.42) & (((u + v) * 14) % 1 < 0.35)).astype(float), gold)
+    t.paint((r < 0.27 + 0.03 * np.cos(a * 8)).astype(float), navy)
+    t.paint((r < 0.20 + 0.03 * np.cos(a * 8 + np.pi)).astype(float), cream)
+    t.paint((r < 0.13 + 0.03 * np.cos(a * 8)).astype(float), (0.48, 0.18, 0.15))
+    t.paint(((edge < 0.38) & (r > 0.32) & ((np.sin(u * 60) * np.sin(v * 60)) > 0.45)).astype(float), gold)
+    pile(t, 0.09)
+
+
+def coffered(t):
+    d = np.minimum(lines(("x", t.w), 2), lines(("y", t.hm), 2))
+    beam = step(0.10, 0.095, d)
+    wood_grain(t, None, "x", 0.10)
+    t.h += beam * 0.05 + step(0.13, 0.10, d) * 0.02
+    t.shade(0.06 * beam - 0.38 * step(0.16, 0.10, d) * (1 - beam) - 0.06 * (1 - beam))
+
+
 # ------------------------------------------------------------------ the pool
 
 # name, function, width and height in meters, roughness
@@ -1386,7 +1931,11 @@ GROUPS = [
     ("SIDING", [
         ("LAP_WIDE", lap_wide, 2, 2, .75), ("LAP_NARROW", lap_narrow, 2, 2, .75), ("LAP_DUTCH", lap_dutch, 2, 1.84, .7),
         ("BOARD_BATTEN", board_batten, 2, 2, .8), ("GROOVE_PANEL", groove_panel, 2, 2, .85), ("SHAKES", shakes, 2, 1.98, .9),
-        ("FISH_SCALE", fish_scale, 1.5, 1.5, .8), ("LOGS", logs, 2, 2, .85), ("BARN_BOARD", barn_board, 2, 2, .92), ("SHIPLAP", shiplap, 2, 1.95, .75)]),
+        ("FISH_SCALE", fish_scale, 1.5, 1.5, .8), ("LOGS", logs, 2, 2, .85), ("BARN_BOARD", barn_board, 2, 2, .92), ("SHIPLAP", shiplap, 2, 1.95, .75),
+        ("LAP_PEELING", lap_peeling, 2.5, 2.5, .9), ("LAP_CEDAR", lap_cedar, 2.5, 2.5, .8), ("LAP_ALUMINUM", lap_aluminum, 2, 2, .5), ("LAP_BEADED", lap_beaded, 1.8, 1.8, .75),
+        ("SHAKES_STAGGER", shakes_stagger, 2, 2, .9), ("WAVY_SHINGLE", wavy_shingle, 1.5, 1.8, .85), ("HEWN_LOGS", hewn_logs, 2.4, 2.1, .9),
+        ("WOOD_SLATS", wood_slats, 2, 1.96, .7), ("CEDAR_BOARDS", cedar_boards, 2, 2.4, .8), ("HALF_TIMBER", half_timber, 2.7, 1.6, .92),
+        ("INSULBRICK", insulbrick, 2, 2, .95)]),
     ("MASONRY", [
         ("BRICK", brick_running, 1.68, 1.62, .9), ("BRICK_BLEND", brick_blend, 1.68, 1.62, .9), ("BRICK_OLD", brick_old, 1.68, 1.62, .95),
         ("BRICK_PAINTED", brick_painted, 1.68, 1.62, .8), ("BRICK_COMMON", brick_common, 1.68, 2.025, .9), ("BRICK_FLEMISH", brick_flemish, 1.92, 2.025, .9),
@@ -1394,7 +1943,12 @@ GROUPS = [
         ("BRICK_IRONSPOT", brick_ironspot, 1.68, 1.62, .7), ("BRICK_GLAZED", brick_glazed, 1.8, 2, .35),
         ("FIELDSTONE", fieldstone, 2.4, 2.4, .92), ("COBBLE", cobble, 2, 2, .85), ("ASHLAR", ashlar_large, 2.4, 2, .85),
         ("ASHLAR_RANDOM", ashlar_random, 2.4, 2.2, .92), ("LEDGESTONE", ledgestone, 2, 2, .92), ("SANDSTONE", sandstone, 2.8, 2.1, .92),
-        ("GRANITE", granite, 2.4, 2.4, .3), ("RUSTICATED", limestone_rusticated, 2.4, 2.4, .85)]),
+        ("GRANITE", granite, 2.4, 2.4, .3), ("RUSTICATED", limestone_rusticated, 2.4, 2.4, .85),
+        ("BRICK_ENGLISH", brick_english, 1.68, 1.62, .9), ("BRICK_TUMBLED", brick_tumbled, 1.68, 1.62, .95), ("BRICK_SOOT", brick_soot, 1.68, 1.62, .95),
+        ("BRICK_LIME", brick_lime, 1.68, 1.62, .95), ("BRICK_HERRINGBONE", brick_herringbone, 1.2, 1.2, .9), ("BRICK_NORMAN", brick_norman, 1.98, 2, .85),
+        ("BRICK_BANDED", brick_banded, 1.68, 1.62, .9), ("BRICK_PEELING", brick_peeling, 1.68, 1.62, .9), ("FLAGSTONE", flagstone, 2.4, 2.4, .9),
+        ("COBBLE_ROWS", cobble_rows, 2.1, 1.82, .85), ("TRAVERTINE", travertine, 2.4, 2.4, .6), ("MARBLE_SLAB", marble_slab, 2.4, 2.4, .25),
+        ("BOULDERS", boulders, 2.6, 2.6, .92)]),
     ("PANEL", [
         ("STUCCO", stucco_smooth, 2, 2, .92), ("STUCCO_ROUGH", stucco_rough, 2, 2, .95), ("STUCCO_JOINTS", stucco_joints, 3, 3, .92),
         ("STUCCO_CRACKED", stucco_cracked, 2.5, 2.5, .95), ("CMU", cmu, 2, 2, .95), ("CMU_SPLIT", cmu_split, 2, 2, .95),
@@ -1402,12 +1956,17 @@ GROUPS = [
         ("CONCRETE_OLD", concrete_old, 3, 3, .95), ("CORRUGATED", corrugated, 1.52, 2, .5), ("BOX_RIB", box_rib, 1.5, 1.8, .5),
         ("STANDING_SEAM", standing_seam, 2, 2, .45), ("METAL_PANEL", metal_panel, 2.4, 2.4, .4), ("CORRUGATED_RUST", corrugated_rust, 1.52, 2, .85),
         ("GALVANIZED", galvanized, 1.2, 2.4, .4), ("TERRACOTTA", terracotta, 2.4, 2.4, .7), ("PORCELAIN", tile_porcelain, 2, 2, .3),
-        ("SPANDREL", spandrel, 1.5, 1.5, .2)]),
+        ("SPANDREL", spandrel, 1.5, 1.5, .2), ("STUCCO_SWIRL", stucco_swirl, 2, 2, .92), ("STUCCO_STAINED", stucco_stained, 3, 3, .95),
+        ("PEBBLE_DASH", pebble_dash, 1.2, 1.2, .95), ("CMU_PAINTED", cmu_painted, 2, 2, .8), ("CMU_FLUTED", cmu_fluted, 2, 2, .95), ("CMU_STACK", cmu_stack, 2, 2, .95),
+        ("CONCRETE_RIBBED", concrete_ribbed, 2, 2, .95), ("FIBER_CEMENT", fiber_cement, 3, 3, .75), ("CORTEN", corten, 2.4, 2.4, .85), ("WOOD_CLADDING", wood_cladding, 2.4, 1.8, .6),
+        ("METAL_DIAMOND", metal_diamond, 2, 2, .45), ("GLASS_BLOCK", glass_block, 1.6, 1.6, .15)]),
     ("ROOF", [
         ("SHINGLE_TAB", shingle_tab, 2.4, 2.002, .95), ("SHINGLE_ARCH", shingle_arch, 2.4, 2.002, .95), ("SHINGLE_MOSS", shingle_moss, 2.4, 2.002, .97),
         ("ROOF_SHAKE", roof_shake, 2, 1.98, .95), ("ROOF_SEAM", standing_seam, 2, 2, .45), ("ROOF_CORRUGATED", corrugated, 1.52, 2, .55),
         ("ROOF_RUST", corrugated_rust, 1.52, 2, .85), ("SLATE", slate, 2, 2, .7), ("CLAY_TILE", clay_tile, 2, 2, .8),
-        ("EPDM", membrane, 3, 3, .9), ("TPO", membrane, 4, 4, .7), ("BITUMEN", membrane_patched, 4, 4, .95), ("GRAVEL", gravel, 1.2, 1.2, .97)]),
+        ("EPDM", membrane, 3, 3, .9), ("TPO", membrane, 4, 4, .7), ("BITUMEN", membrane_patched, 4, 4, .95), ("GRAVEL", gravel, 1.2, 1.2, .97),
+        ("SHINGLE_BLEND", shingle_blend, 2.4, 2.002, .95), ("SHINGLE_WORN", shingle_worn, 2.4, 2.002, .97), ("SLATE_MIXED", slate_mixed, 2, 2, .7),
+        ("ROOF_RIB", roof_rib, 2.7, 2, .5), ("ROOF_COPPER", roof_copper, 2, 2, .7), ("ROOF_STAINED", roof_stained, 4.5, 4.5, .9)]),
     ("INSIDE", [
         ("PAINT", paint_smooth, 2, 2, .9), ("ORANGE_PEEL", orange_peel, 1, 1, .85), ("KNOCKDOWN", knockdown, 1.5, 1.5, .9), ("PLASTER_CRACKED", plaster_cracked, 2.5, 2.5, .95),
         ("WP_PINSTRIPE", wp_pinstripe, .6, .6, .9), ("WP_STRIPE", wp_stripe, .9, .9, .85), ("WP_DAMASK", wp_damask, .7, .7, .8), ("WP_FLORAL", wp_floral_small, .7, .7, .9),
@@ -1416,7 +1975,8 @@ GROUPS = [
         ("WP_GRASSCLOTH", wp_grasscloth, 1, 1, .95), ("WP_MEDALLION", wp_medallion, .8, .8, .85), ("WP_BRANCHES", wp_birds, 1.2, 1.2, .9),
         ("BEADBOARD", beadboard, 1, 1, .6), ("WOOD_PANEL", wood_panel, 1.35, 2, .5), ("RAISED_PANEL", raised_panel, .7, .9, .45), ("KNOTTY_PINE", knotty_pine, 1.2, 2, .55),
         ("TILE_SUBWAY", tile_subway, .9, .9, .2), ("TILE_SQUARE", tile_square, 1.08, 1.08, .25), ("TILE_MOSAIC", tile_mosaic, .6, .6, .3), ("TILE_BAND", tile_two_tone, 1.08, 1.08, .25),
-        ("SLATWALL", slatwall, 1.2, 1.2, .6), ("ACOUSTIC", acoustic_fabric, 1.2, 1.2, .97)]),
+        ("SLATWALL", slatwall, 1.2, 1.2, .6), ("ACOUSTIC", acoustic_fabric, 1.2, 1.2, .97),
+        ("WP_SCALLOP", wp_scallop, .8, .8, .85), ("WP_DIAMONDS", wp_diamonds, .8, 1, .85), ("WP_FERNS", wp_ferns, 1, 1, .9)]),
     ("FLOOR", [
         ("OAK", oak_strip, 1.8, 1.8, .45), ("WIDE_PLANK", wide_plank, 2.7, 2.7, .5), ("PINE_FLOOR", pine_floor, 2.6, 2.6, .5), ("WALNUT", walnut, 2, 2, .4),
         ("LAMINATE", laminate, 2.5, 2.47, .45), ("OLD_PLANKS", old_planks, 2.4, 2.4, .85), ("HERRINGBONE", herringbone, 1.6, 1.6, .45), ("PARQUET", parquet, 1.8, 1.8, .45),
@@ -1425,10 +1985,11 @@ GROUPS = [
         ("TILE_LARGE", floor_tile_large, 1.8, 1.8, .4), ("TILE_HEX", floor_tile_hex, 1, 1, .4), ("CHECKER", floor_checker, 1.83, 1.83, .4), ("TERRACOTTA_FLOOR", floor_terracotta, 1.8, 1.8, .75),
         ("SLATE_FLOOR", floor_slate, 2, 2, .7), ("MARBLE", marble, 1.8, 1.8, .2), ("TERRAZZO", terrazzo, 1.2, 1.2, .3), ("VCT", vct, 1.83, 1.83, .45),
         ("LINOLEUM", linoleum, 1.2, 1.2, .5), ("CONCRETE_FLOOR", concrete_sealed, 3, 3, .6), ("CONCRETE_CRACKED", concrete_cracked, 4, 4, .9), ("RUBBER", rubber, 1, 1, .9),
-        ("EPOXY", epoxy, 1.5, 1.5, .3), ("DIRT_FLOOR", dirt_floor, 2, 2, 1), ("DIAMOND_PLATE", diamond_plate, 1, 1, .4)]),
+        ("EPOXY", epoxy, 1.5, 1.5, .3), ("DIRT_FLOOR", dirt_floor, 2, 2, 1), ("DIAMOND_PLATE", diamond_plate, 1, 1, .4),
+        ("CHEVRON_FLOOR", chevron_floor, 2, 1.2, .45), ("BRICK_FLOOR", brick_floor, 1.6, 1.6, .85), ("CEMENT_TILE", cement_tile, 1.2, 1.2, .5), ("CARPET_PERSIAN", carpet_persian, 2.4, 2.4, 1)]),
     ("CEILING", [
         ("CEILING_2X4", ceiling_2x4, 2.4, 2.4, .95), ("CEILING_2X2", ceiling_2x2, 1.2, 1.2, .95), ("POPCORN", popcorn, 1, 1, 1), ("TIN", tin_ceiling, 1.2, 1.2, .5),
-        ("CEILING_BOARDS", ceiling_boards, 2, 1.44, .7), ("METAL_DECK", metal_deck, 1.6, 1.6, .6)]),
+        ("CEILING_BOARDS", ceiling_boards, 2, 1.44, .7), ("METAL_DECK", metal_deck, 1.6, 1.6, .6), ("COFFERED", coffered, 2.4, 2.4, .7)]),
     ("GOODS", [
         ("F_WOOD", f_wood, 1, 1, .5), ("F_WOOD_DARK", f_wood_dark, 1, 1, .4), ("F_PAINTED", f_painted, 1, 1, .5), ("F_FABRIC", f_fabric, .5, .5, 1), ("F_STRIPE", f_fabric_stripe, .8, .8, 1),
         ("F_LEATHER", f_leather, .6, .6, .45), ("F_METAL", f_metal, 1, 1, .3), ("F_CARDBOARD", f_cardboard, .5, .5, .9), ("F_PLASTIC", f_plastic, 1, 1, .4), ("F_COUNTER", f_countertop, .8, .8, .25),
@@ -1462,7 +2023,7 @@ def main():
     ap.add_argument("--only", help="draw just these layers, for the sheet (nothing else is written)")
     a = ap.parse_args()
     jobs = [j for _, g in GROUPS for j in g]
-    assert len(jobs) < GRID * GRID
+    assert len(jobs) < GRID * ROWS
     only = a.only.split(",") if a.only else None
     todo = [j for j in jobs if not only or j[0] in only]
     with ProcessPoolExecutor(4) as ex:
@@ -1483,8 +2044,8 @@ def main():
         im.save(a.sheet, quality=88)
     if only:
         return
-    color = np.zeros((GRID * N, GRID * N, 3), np.uint8)
-    relief = np.full((GRID * N // 2, GRID * N // 2, 3), 128, np.uint8)
+    color = np.zeros((ROWS * N, GRID * N, 3), np.uint8)
+    relief = np.full((ROWS * N // 2, GRID * N // 2, 3), 128, np.uint8)
     for k, j in enumerate(jobs, 1):              # layer 0: plain (no pattern)
         y, x = k // GRID, k % GRID
         color[y * N:(y + 1) * N, x * N:(x + 1) * N] = out[j[0]][0]
