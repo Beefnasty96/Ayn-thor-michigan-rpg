@@ -225,7 +225,7 @@ def _snap_walkways(lines, touch, ground_z):
         if not ln["br"] or ln["c"] not in FOOT or ln["d"][-1] < 8.0:
             continue
         dist, idx = tree.query(ln["xy"])
-        beside = dist < hw[idx] + 6.0
+        beside = dist < hw[idx] + 10.0
         if beside.mean() < 0.7 or np.median(np.abs(z[idx] - ln["z"])[beside]) > 4.0:
             continue
         ln["z"], ln["snap"] = smooth(z[idx]), True
@@ -233,6 +233,38 @@ def _snap_walkways(lines, touch, ground_z):
             key = node_key(ln["xy"][e])
             if any(not lines[o]["br"] or lines[o]["c"] in FOOT for o, _ in touch[key]):
                 ground_z[key] = float(ln["z"][e])
+
+
+def _abutment(lines, touch, k, end, foot):
+    """Road height where a bridge starts. The 10 m elevation grid already dips towards the river
+    (or the cutting) there, so carry on the line of the road from 18 m back, if that is higher."""
+    near, far = 18.0, 45.0
+    s, z, at, seen = [0.0], [float(lines[k]["z"][end])], 0.0, set()
+    while at < far and k is not None:
+        seen.add(k)
+        ln = lines[k]
+        xy, zz = (ln["xy"], ln["z"]) if end == 0 else (ln["xy"][::-1], ln["z"][::-1])
+        d = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+        s += list(at + d[1:])
+        z += list(zz[1:])
+        at += float(d[-1])
+        # Straight on into the next piece of the same road.
+        way = xy[-1] - xy[max(len(xy) - 3, 0)]
+        k, best = None, 0.6
+        for o, e in touch[node_key(xy[-1])]:
+            nxt = lines[o]
+            if o in seen or nxt["br"] or (nxt["c"] in FOOT) != foot:
+                continue
+            go = nxt["xy"][min(2, len(nxt["xy"]) - 1)] - nxt["xy"][0] if e == 0 else \
+                nxt["xy"][max(len(nxt["xy"]) - 3, 0)] - nxt["xy"][-1]
+            cos = float(np.dot(way, go) / max(np.hypot(*way) * np.hypot(*go), 1e-6))
+            if cos > best:
+                k, end, best = o, e, cos
+    if at < near + 8.0:
+        return z[0]
+    z0, za, zb = np.interp([0.0, near, min(far, at)], s, z)
+    slope = (zb - za) / (min(far, at) - near)
+    return float(max(z0, min(za - slope * near, za, z0 + 5.0)))
 
 
 def _solve_component(reg, H, lines, comp, touch, ptree, dem, ground_z):
@@ -268,7 +300,7 @@ def _solve_component(reg, H, lines, comp, touch, ptree, dem, ground_z):
         if outside:
             fixed[n] = float(dem.sample(p[None, :], 176.4)[0])
         elif road:
-            fixed[n] = float(np.mean([lines[o]["z"][e] for o, e in road]))
+            fixed[n] = float(np.mean([_abutment(lines, touch, o, e, lines[o]["c"] in FOOT) for o, e in road]))
         else:
             fixed[n] = float(reg.sample(H, p[:1], p[1:])[0])
     wet = any(lines[k]["wet"] for k in comp)
