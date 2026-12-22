@@ -12,27 +12,28 @@ const LC_SHRUB := 2
 const LC_WETLAND := 9
 const NO_VEG := 128
 
-# Road look per class: [color, draws a centre line, height offset to avoid z-fighting]
+# Road look per class: [color, draws a centre line, height above the ground]. The heights
+# also give the drawing order where roads cross (see road.gdshader).
 const ROAD_STYLE := {
-	"motorway": [Color(0.20, 0.20, 0.21), 1.0, 0.24],
-	"trunk": [Color(0.21, 0.21, 0.22), 1.0, 0.23],
-	"primary": [Color(0.22, 0.22, 0.23), 1.0, 0.22],
-	"secondary": [Color(0.23, 0.23, 0.24), 1.0, 0.21],
-	"tertiary": [Color(0.24, 0.24, 0.25), 1.0, 0.20],
-	"residential": [Color(0.27, 0.27, 0.28), 0.0, 0.19],
-	"unclassified": [Color(0.27, 0.27, 0.28), 0.0, 0.19],
-	"living_street": [Color(0.28, 0.28, 0.29), 0.0, 0.19],
-	"service": [Color(0.30, 0.30, 0.31), 0.0, 0.18],
-	"pedestrian": [Color(0.55, 0.53, 0.50), 0.0, 0.17],
-	"track": [Color(0.42, 0.35, 0.26), 0.0, 0.16],
-	"footway": [Color(0.62, 0.60, 0.57), 0.0, 0.15],
-	"sidewalk": [Color(0.62, 0.60, 0.57), 0.0, 0.15],
-	"crosswalk": [Color(0.70, 0.70, 0.70), 0.0, 0.205],
-	"cycleway": [Color(0.45, 0.30, 0.28), 0.0, 0.15],
-	"path": [Color(0.45, 0.38, 0.28), 0.0, 0.14],
-	"steps": [Color(0.55, 0.55, 0.55), 0.0, 0.15],
-	"bridleway": [Color(0.45, 0.38, 0.28), 0.0, 0.14],
-	"rail": [Color(0.30, 0.26, 0.22), 2.0, 0.25],
+	"motorway": [Color(0.20, 0.20, 0.21), 1.0, 0.029],
+	"trunk": [Color(0.21, 0.21, 0.22), 1.0, 0.027],
+	"primary": [Color(0.22, 0.22, 0.23), 1.0, 0.025],
+	"secondary": [Color(0.23, 0.23, 0.24), 1.0, 0.023],
+	"tertiary": [Color(0.24, 0.24, 0.25), 1.0, 0.021],
+	"residential": [Color(0.27, 0.27, 0.28), 0.0, 0.019],
+	"unclassified": [Color(0.27, 0.27, 0.28), 0.0, 0.019],
+	"living_street": [Color(0.28, 0.28, 0.29), 0.0, 0.019],
+	"service": [Color(0.30, 0.30, 0.31), 0.0, 0.017],
+	"pedestrian": [Color(0.55, 0.53, 0.50), 0.0, 0.015],
+	"track": [Color(0.42, 0.35, 0.26), 0.0, 0.011],
+	"footway": [Color(0.62, 0.60, 0.57), 0.0, 0.013],
+	"sidewalk": [Color(0.62, 0.60, 0.57), 0.0, 0.013],
+	"crosswalk": [Color(0.70, 0.70, 0.70), 0.0, 0.033],
+	"cycleway": [Color(0.45, 0.30, 0.28), 0.0, 0.013],
+	"path": [Color(0.45, 0.38, 0.28), 0.0, 0.010],
+	"steps": [Color(0.55, 0.55, 0.55), 0.0, 0.013],
+	"bridleway": [Color(0.45, 0.38, 0.28), 0.0, 0.010],
+	"rail": [Color(0.30, 0.26, 0.22), 2.0, 0.031],
 }
 
 const WALL_COLORS := [
@@ -110,7 +111,10 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var lc_img := Image.create_from_data(t.n, t.n, false, Image.FORMAT_R8, t.lc)
 	out["landcover"] = ImageTexture.create_from_image(lc_img)
 	var open_water: bool = t.get("open_water", false)
-	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR or open_water else 4)
+	# The normals are kept for the roads. (Never read a mesh back here: that waits for the
+	# render thread, and this runs on worker threads.)
+	var normals := PackedVector3Array()
+	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR or open_water else 4, normals)
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod)
 	var buildings: Array = vec.get("buildings", [])
@@ -120,14 +124,23 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var plans := []
 	for bi in buildings.size():
 		plans.append(InteriorBuilder.plan_building(buildings[bi], t, grid, listings.get(bi, []), occ, bi))
-	var bld := _building_mesh(buildings, plans, lod == LOD_NEAR, occ)
+	var looks := []
+	for bi in buildings.size():
+		looks.append(Facade.plan(buildings[bi], t, plans[bi], bi, occ))
+	var bld := _building_mesh(t, buildings, plans, looks, lod == LOD_NEAR, occ)
 	out["buildings"] = bld[0]
 	out["doors"] = plans
 	out["door_mm"] = InteriorBuilder.door_multimesh(plans, assets.get("door"))
 	if lod == LOD_NEAR:
 		out["signs"] = _signs(plans)
+	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
+	out["bridges"] = br.get("mesh")
 	if lod == LOD_NEAR:
-		out["roads"] = _road_mesh(t, vec.get("roads", []))
+		out["bridge_shape"] = br.get("shape")
+		_plan_sidewalks(vec.get("roads", []))
+		var paved := _road_mesh(t, vec.get("roads", []), normals)
+		out["roads"] = paved[0]
+		out["verges"] = paved[1]
 		if not open_water:
 			out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
@@ -138,7 +151,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 
 # ------------------------------------------------------------------ terrain
 
-static func _terrain_mesh(t: Dictionary, step: int) -> ArrayMesh:
+static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array) -> ArrayMesh:
 	var n: int = t.n
 	var s: float = t.s
 	var h: PackedFloat32Array = t.h
@@ -172,6 +185,7 @@ static func _terrain_mesh(t: Dictionary, step: int) -> ArrayMesh:
 			var d := a + cols
 			var e := d + 1
 			idx.append_array([a, b, d, b, e, d])
+	normals.append_array(norms)
 	# Skirts hide cracks between tiles of different detail.
 	var skirt := 6.0 * step
 	var edges := [
@@ -240,30 +254,15 @@ class Acc:
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
 	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
 	var idx := PackedInt32Array()
 
-	## rows: Array of PackedVector3Array, all the same length (vertices across the strip).
-	## uvs: matching Array of PackedVector2Array. wants: per-row face direction (or empty = up).
-	func strip(rows: Array, uvs: Array, col: Color, wants: Array) -> void:
-		if rows.size() < 2:
-			return
-		var m: int = rows[0].size()
-		var base := v.size()
-		for q in rows.size():
-			var row: PackedVector3Array = rows[q]
-			var ur: PackedVector2Array = uvs[q]
-			var nrm: Vector3 = Vector3.UP if wants.is_empty() else wants[q]
-			for k in m:
-				v.append(row[k])
-				n.append(nrm)
-				c.append(col)
-				uv.append(ur[k])
-		for q in rows.size() - 1:
-			var want: Vector3 = Vector3.UP if wants.is_empty() else wants[q]
-			for k in m - 1:
-				var a := base + q * m + k
-				MapTileBuilder._add_tri(idx, v, a, a + 1, a + m, want)
-				MapTileBuilder._add_tri(idx, v, a + 1, a + m + 1, a + m, want)
+	func add(p: Vector3, nrm: Vector3, col: Color, tex: Vector2, tex2: Vector2) -> void:
+		v.append(p)
+		n.append(nrm)
+		c.append(col)
+		uv.append(tex)
+		uv2.append(tex2)
 
 	func mesh() -> ArrayMesh:
 		if idx.is_empty():
@@ -274,6 +273,7 @@ class Acc:
 		arr[Mesh.ARRAY_NORMAL] = n
 		arr[Mesh.ARRAY_COLOR] = c
 		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
 		arr[Mesh.ARRAY_INDEX] = idx
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
@@ -283,6 +283,14 @@ class Acc:
 const SIDEWALK_W := 1.8
 const CURB_H := 0.13
 const SHOULDER_W := 1.2
+const VERGE_W := 1.3         ## grass rising to the back of a sidewalk
+const CURB_RAMP := 1.5       ## sidewalks come down to the street at their ends
+## Surfaces in road.gdshader (UV2.y = 100 * surface + half width).
+const ASPHALT := 0.0
+const CONCRETE := 100.0
+const DIRT := 200.0
+const CONCRETE_CLASSES := ["footway", "sidewalk", "pedestrian", "steps"]
+const DIRT_CLASSES := ["track", "path", "bridleway"]
 const SIDEWALK_COLOR := Color(0.64, 0.63, 0.60)
 const CURB_COLOR := Color(0.72, 0.71, 0.68)
 const SHOULDER_COLOR := Color(0.44, 0.40, 0.33)
@@ -324,104 +332,131 @@ static func _frame(pts: PackedVector2Array) -> Array:
 	return [sides, along]
 
 
-## Roads are draped on the actual terrain triangles (sampled every 2 m, at both edges
-## and the centre), so they can't float or get buried. Bridges stay straight.
-static func _road_mesh(t: Dictionary, roads: Array) -> ArrayMesh:
+## Mapped footpaths as 2 m cells: cell -> direction of the path there.
+static func _walk_cells(roads: Array) -> Dictionary:
+	var cells := {}
+	for rd in roads:
+		if not (rd.c in ["footway", "sidewalk", "cycleway", "pedestrian"]):
+			continue
+		var p: Array = rd.p
+		for q in range(0, p.size() - 3, 3):
+			var a := Vector2(p[q], p[q + 1])
+			var b := Vector2(p[q + 3], p[q + 4])
+			var cnt := maxi(1, ceili(a.distance_to(b) / 1.5))
+			for k in cnt:
+				cells[Vector2i((a.lerp(b, float(k) / cnt) / 2.0).floor())] = (b - a).normalized()
+	return cells
+
+
+## True when a mapped footpath runs alongside one side of a street for much of its length.
+static func _has_walk(cells: Dictionary, ln: Dictionary, half: float, sgn: float) -> bool:
+	var pts: PackedVector2Array = ln.pts
+	var hits := 0
+	var tries := 0
+	for q in pts.size() - 1:
+		var d := pts[q + 1] - pts[q]
+		var dir := d.normalized()
+		var out := Vector2(-dir.y, dir.x) * sgn
+		var cnt := maxi(1, int(d.length() / 6.0))
+		for k in cnt:
+			tries += 1
+			var c := pts[q].lerp(pts[q + 1], (k + 0.5) / cnt)
+			for m in 6:
+				var way: Vector2 = cells.get(Vector2i(((c + out * (half + 0.5 + m * 1.5)) / 2.0).floor()), Vector2.ZERO)
+				if absf(way.dot(dir)) > 0.85:
+					hits += 1
+					break
+	return hits > tries * 0.4
+
+
+## Where streets get raised sidewalks: sets "walk" on them, used here and by RideSurface.
+## {"line": GroundDrape line, "from", "to": meters along, "left", "right": on that side}.
+static func _plan_sidewalks(roads: Array) -> void:
+	var cells := _walk_cells(roads)
+	var bridge_ends := {}   # sidewalks run on up to a bridge instead of stopping short
+	for rd in roads:
+		if rd.has("br"):
+			var q: Array = rd.p
+			for e in [0, q.size() - 3]:
+				bridge_ends[Vector2i(roundi(q[e]), roundi(q[e + 1]))] = true
+	for rd in roads:
+		if not rd.has("sw") or rd.has("br") or (rd.p as Array).size() < 6:
+			continue
+		var pts := _centre_line(rd.p)
+		var fr := _frame(pts)
+		var along: PackedFloat32Array = fr[1]
+		var total: float = along[along.size() - 1]
+		var from := 0.0 if bridge_ends.has(Vector2i(pts[0].round())) else 7.0
+		var to := total - (0.0 if bridge_ends.has(Vector2i(pts[pts.size() - 1].round())) else 7.0)
+		if to - from < 2.0 * CURB_RAMP + 0.5:
+			continue
+		var ln := GroundDrape.line(pts, fr[0], along, from, to, CURB_RAMP, from > 0.0, to < total)
+		var half: float = rd.w * 0.5
+		rd["walk"] = {"line": ln, "from": from, "to": to,
+			"left": not _has_walk(cells, ln, half, 1.0), "right": not _has_walk(cells, ln, half, -1.0)}
+
+
+static func _centre_line(p: Array) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for q in range(0, p.size(), 3):
+		pts.append(Vector2(p[q], p[q + 1]))
+	return GroundDrape.simplify(pts, 0.06)
+
+
+## Roads, sidewalks and shoulders lie on the actual terrain triangles (GroundDrape), so they
+## can't float or get buried. Returns [road mesh, verge mesh]: verges are strips of ground
+## (drawn like the terrain) that rise to the back of raised sidewalks. Bridges are drawn by
+## BridgeBuilder.
+static func _road_mesh(t: Dictionary, roads: Array, normals: PackedVector3Array) -> Array:
 	var acc := Acc.new()
+	var verge := Acc.new()
+	var ground := GroundDrape.new(t, normals)
 	for rd in roads:
 		var cls: String = rd.c
-		if cls.begins_with("water_"):
+		if cls.begins_with("water_") or rd.has("br"):
 			continue
 		var p: Array = rd.p
 		if p.size() < 6:
 			continue
-		var style: Array = ROAD_STYLE.get(cls, [Color(0.28, 0.28, 0.29), 0.0, 0.16])
+		var style: Array = ROAD_STYLE.get(cls, [Color(0.28, 0.28, 0.29), 0.0, 0.017])
 		var half: float = rd.w * 0.5
 		var lift: float = style[2]
 		var col: Color = style[0]
 		col.a = style[1] / 2.0
-		var bridge: bool = rd.has("br")
-		var dz := _densify(p, 2.0)
-		var pts: PackedVector2Array = dz[0]
-		var zs: PackedFloat32Array = dz[1]
+		var pts := _centre_line(p)
 		var fr := _frame(pts)
 		var sides: PackedVector2Array = fr[0]
 		var along: PackedFloat32Array = fr[1]
-		var cnt := pts.size()
-		var total: float = along[cnt - 1]
-		var rows := []
-		var ruv := []
-		var edge_l := PackedFloat32Array()
-		var edge_r := PackedFloat32Array()
-		for q in cnt:
-			var row := PackedVector3Array()
-			var ur := PackedVector2Array()
-			var bz := maxf(zs[q], height_at(t, pts[q].x, pts[q].y)) + lift
-			for off in [-half, 0.0, half]:
-				var pos: Vector2 = pts[q] + sides[q] * off
-				var z := bz if bridge else height_at(t, pos.x, pos.y) + lift
-				row.append(Vector3(pos.x, z, pos.y))
-				ur.append(Vector2(off, along[q]))
-			edge_l.append(row[0].y)
-			edge_r.append(row[2].y)
-			rows.append(row)
-			ruv.append(ur)
-		acc.strip(rows, ruv, col, [])
-		if bridge:
+		var total: float = along[along.size() - 1]
+		if total < 0.05:
 			continue
-		if rd.has("sw") and total > 14.0:
-			_sidewalks(t, acc, pts, sides, along, edge_l, edge_r, half, lift)
+		var layer := roundf((lift - 0.008) / 0.002)
+		var surface := CONCRETE if cls in CONCRETE_CLASSES else (DIRT if cls in DIRT_CLASSES else ASPHALT)
+		var tex := Vector2(layer, surface + half)
+		var ln := GroundDrape.line(pts, sides, along)
+		ground.ribbon(acc, ln, -half, half, lift, lift, lift, col, tex)
+		if rd.has("walk"):
+			var walk: Dictionary = rd.walk.line
+			var top := lift + CURB_H
+			var outer := half + SIDEWALK_W
+			var conc := Vector2(layer, CONCRETE + SIDEWALK_W)
+			for sgn: float in [-1.0, 1.0]:
+				if not rd.walk["left" if sgn > 0.0 else "right"]:
+					# Its real sidewalk is on the map already: only a curb stone here.
+					ground.ribbon(acc, walk, sgn * half, sgn * (half + 0.22), lift + 0.03, lift + 0.03, lift,
+						Color(CURB_COLOR.darkened(0.25), 0.0), Vector2(layer, CONCRETE + 0.22), sgn * half)
+					continue
+				ground.ribbon(acc, walk, sgn * half, sgn * outer, top, top, lift, Color(SIDEWALK_COLOR, 0.0), conc, sgn * half)
+				ground.face(acc, walk, sgn * half, lift - 0.03, top, lift, -sgn, Color(CURB_COLOR, 0.0), conc)
+				ground.ribbon(verge, walk, sgn * outer, sgn * (outer + VERGE_W), top - 0.01, -0.03, 0.0, Color.WHITE, Vector2.ZERO)
 		elif rd.has("sh"):
-			for sgn in [-1.0, 1.0]:
-				var srows := []
-				var suv := []
-				for q in cnt:
-					var inner: Vector2 = pts[q] + sides[q] * (sgn * half)
-					var outer: Vector2 = pts[q] + sides[q] * (sgn * (half + SHOULDER_W))
-					var zi: float = (edge_l[q] if sgn < 0 else edge_r[q]) - 0.012
-					var zo := height_at(t, outer.x, outer.y) + 0.06
-					var row := PackedVector3Array([Vector3(inner.x, zi, inner.y), Vector3(outer.x, zo, outer.y)])
-					srows.append(row)
-					suv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(SHOULDER_W, along[q])]))
-				acc.strip(srows, suv, Color(SHOULDER_COLOR, 0.0), [])
-	return acc.mesh()
-
-
-## Raised concrete sidewalks with a curb face, kept back from intersections.
-static func _sidewalks(t: Dictionary, acc: Acc, pts: PackedVector2Array, sides: PackedVector2Array,
-		along: PackedFloat32Array, edge_l: PackedFloat32Array, edge_r: PackedFloat32Array,
-		half: float, _lift: float) -> void:
-	var total: float = along[along.size() - 1]
-	for sgn in [-1.0, 1.0]:
-		var top := []
-		var top_uv := []
-		var curb := []
-		var curb_uv := []
-		var curb_want := []
-		var drop := []
-		var drop_uv := []
-		var drop_want := []
-		for q in pts.size():
-			if along[q] < 7.0 or along[q] > total - 7.0:
-				continue
-			var side: Vector2 = sides[q] * sgn
-			var inner: Vector2 = pts[q] + side * half
-			var outer: Vector2 = pts[q] + side * (half + SIDEWALK_W)
-			var road_z: float = edge_l[q] if sgn < 0 else edge_r[q]
-			var zi := road_z + CURB_H
-			var zo := maxf(height_at(t, outer.x, outer.y) + 0.08, zi - 0.25)
-			var ground_o := height_at(t, outer.x, outer.y) - 0.2
-			top.append(PackedVector3Array([Vector3(inner.x, zi, inner.y), Vector3(outer.x, zo, outer.y)]))
-			top_uv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(SIDEWALK_W, along[q])]))
-			curb.append(PackedVector3Array([Vector3(inner.x, road_z - 0.05, inner.y), Vector3(inner.x, zi, inner.y)]))
-			curb_uv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(0.2, along[q])]))
-			curb_want.append(Vector3(-side.x, 0, -side.y))
-			drop.append(PackedVector3Array([Vector3(outer.x, zo, outer.y), Vector3(outer.x, ground_o, outer.y)]))
-			drop_uv.append(PackedVector2Array([Vector2(0, along[q]), Vector2(0.2, along[q])]))
-			drop_want.append(Vector3(side.x, 0, side.y))
-		acc.strip(top, top_uv, Color(SIDEWALK_COLOR, 0.0), [])
-		acc.strip(curb, curb_uv, Color(CURB_COLOR, 0.0), curb_want)
-		acc.strip(drop, drop_uv, Color(CURB_COLOR, 0.0), drop_want)
+			for sgn: float in [-1.0, 1.0]:
+				ground.ribbon(acc, ln, sgn * half, sgn * (half + SHOULDER_W), lift - 0.002, -0.01, lift, Color(SHOULDER_COLOR, 0.0),
+					Vector2(layer - 0.5, DIRT + SHOULDER_W), sgn * half)
+	# Verges take their colours from the terrain shader, by position in the tile.
+	for q in verge.v.size():
+		verge.uv[q] = Vector2(verge.v[q].x, verge.v[q].z) / TILE
+	return [acc.mesh(), verge.mesh()]
 
 
 # ------------------------------------------------------------------ water
@@ -504,7 +539,6 @@ const FACADE_PLAIN := 0.0
 const FACADE_SIDING := 0.33
 const FACADE_BRICK := 0.66
 const FACADE_GRID := 1.0
-const FACADE_STOREFRONT := 0.56   ## brick with shop windows at street level (door walls of businesses)
 const SIDING_COLORS := [
 	Color(0.90, 0.89, 0.85), Color(0.80, 0.77, 0.68), Color(0.66, 0.72, 0.78), Color(0.84, 0.82, 0.70),
 	Color(0.62, 0.66, 0.62), Color(0.93, 0.92, 0.88), Color(0.72, 0.62, 0.50), Color(0.55, 0.60, 0.66),
@@ -599,7 +633,7 @@ static func facade(b: Dictionary, kind := "") -> Array:
 	elif cls in HOUSES:
 		wall = SIDING_COLORS[rnd % SIDING_COLORS.size()]
 		wall.a = FACADE_SIDING if rnd % 4 != 0 else FACADE_BRICK
-		if wall.a == FACADE_BRICK:
+		if wall.a > 0.5:
 			wall = Color(BRICK_COLORS[rnd % 2], FACADE_BRICK)
 	else:
 		wall = WALL_COLORS[rnd % WALL_COLORS.size()]
@@ -612,101 +646,80 @@ static func facade(b: Dictionary, kind := "") -> Array:
 	return [wall, roof]
 
 
-## One vertical wall quad from p0 to p1 (tile-local u, v) between heights z0 and z1.
-## UV = (meters along the facade, meters above the building base) for the facade shader.
-static func _wall_quad(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray,
-		uvs: PackedVector2Array, idx: PackedInt32Array, p0: Vector2, p1: Vector2, z0: float, z1: float,
-		base: float, along0: float, along1: float, nrm: Vector3, col: Color) -> void:
-	if z1 - z0 < 0.005 or absf(along1 - along0) < 0.005:
-		return
-	var i0 := verts.size()
-	verts.append_array([Vector3(p0.x, z0, p0.y), Vector3(p1.x, z0, p1.y), Vector3(p0.x, z1, p0.y), Vector3(p1.x, z1, p1.y)])
-	norms.append_array([nrm, nrm, nrm, nrm])
-	cols.append_array([col, col, col, col])
-	uvs.append_array([Vector2(along0, z0 - base), Vector2(along1, z0 - base), Vector2(along0, z1 - base), Vector2(along1, z1 - base)])
-	_add_tri(idx, verts, i0, i0 + 1, i0 + 2, nrm)
-	_add_tri(idx, verts, i0 + 1, i0 + 3, i0 + 2, nrm)
-
-
 ## Returns [ArrayMesh, ConcavePolygonShape3D or null]. `plans` holds, per building, its
-## plan from InteriorBuilder.plan_building ({} for none): its doors get doorways.
-static func _building_mesh(buildings: Array, plans: Array, with_collision: bool, occ := {}) -> Array:
+## plan from InteriorBuilder.plan_building ({} for none): its doors get doorways. `looks`
+## holds the windows (Facade.plan).
+static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks: Array, with_collision: bool, occ := {}) -> Array:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
 	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var custom := PackedFloat32Array()
 	var idx := PackedInt32Array()
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
-		var plan: Dictionary = plans[bi] if bi < plans.size() else {}
-		var kind: String = plan.get("kind", "")
-		var doors := InteriorBuilder.all_doors(plan)
+		var look: Dictionary = looks[bi]
+		if look.is_empty():
+			continue
+		var doors := InteriorBuilder.all_doors(plans[bi])
 		var base: float = b.b
 		var top: float = b.t
 		var gable: bool = b.has("g")
 		var wall_top: float = b.e if gable else top
-		var fc := facade(b, kind)
+		var floor0: float = look.floor
+		var fc := facade(b, look.kind)
 		var wall: Color = fc[0]
 		var roof: Color = fc[1]
-		var rings: Array = [b.o]
-		rings.append_array(b.i)
+		var rings: Array = [InteriorBuilder._ring(b)]
+		for hole: Array in b.i:
+			rings.append(InteriorBuilder._ring({"o": hole}))
 		for ri in rings.size():
-			var ring: Array = rings[ri]
-			var cnt := ring.size() / 2
+			var ring: PackedVector2Array = rings[ri]
+			var cnt := ring.size()
 			if cnt < 3:
 				continue
-			var area := _ring_area(ring)
-			var is_hole := ri > 0
-			var along := 0.0
+			var area := InteriorBuilder._signed_area(ring)
+			var walls: Array = look.walls if ri == 0 else \
+				Facade.layout(ring, area, look.kind, look.mat, look.floors, look.storey, floor0, [], look.rnd, {}, bi)
 			for q in cnt:
-				var nq := (q + 1) % cnt
-				var p0 := Vector2(ring[q * 2], ring[q * 2 + 1])
-				var p1 := Vector2(ring[nq * 2], ring[nq * 2 + 1])
-				var seg := p0.distance_to(p1)
-				if seg < 0.01:
-					continue
-				var du := p1.x - p0.x
-				var dv := p1.y - p0.y
+				var p0 := ring[q]
+				var p1 := ring[(q + 1) % cnt]
+				var e := (p1 - p0).normalized()
 				# Left of travel is inside the ring when its signed area is positive.
-				var inward := Vector3(-dv, 0, du) / seg
-				if area < 0:
-					inward = -inward
-				var outward := inward if is_hole else -inward
+				var outward := Vector3(e.y, 0, -e.x) if (area > 0) == (ri == 0) else Vector3(-e.y, 0, e.x)
 				var gaps := []
-				var col := wall
+				var low := base
 				if ri == 0:
 					for d in doors:
 						if int(d.q) == q:
 							gaps.append(float(d.s))
-							if d.get("nowin", false):
-								col = Color(wall, InteriorBuilder.no_windows(wall.a))
-							elif kind in BuildingKinds.STOREFRONT:
-								col = Color(wall, FACADE_STOREFRONT)
-				var hidden := -INF
-				if ri == 0 and gaps.is_empty() and not occ.is_empty():
-					# A party wall: no need to draw it where the neighbour covers it (and drawn,
-					# it would show through into the neighbour's rooms).
-					hidden = InteriorBuilder.party_wall_top(occ, buildings, p0, p1, Vector2(outward.x, outward.z), bi)
-				if hidden >= wall_top - 0.05:
-					pass
-				elif gaps.is_empty():
-					_wall_quad(verts, norms, cols, uvs, idx, p0, p1, maxf(base, hidden), wall_top, base, along, along + seg, outward, wall)
-				else:
-					# Doorways: wall between them, foundation below, lintel above.
-					gaps.sort()
-					var fl: float = plan.floor
-					var x := 0.0
-					for gs: float in gaps:
-						var d0 := p0.lerp(p1, gs / seg)
-						var d1 := p0.lerp(p1, (gs + InteriorBuilder.DOOR_W) / seg)
-						_wall_quad(verts, norms, cols, uvs, idx, p0.lerp(p1, x / seg), d0, base, wall_top, base, along + x, along + gs, outward, col)
-						_wall_quad(verts, norms, cols, uvs, idx, d0, d1, base, fl, base, along + gs, along + gs + InteriorBuilder.DOOR_W, outward, col)
-						_wall_quad(verts, norms, cols, uvs, idx, d0, d1, fl + InteriorBuilder.DOOR_H, wall_top, base, along + gs, along + gs + InteriorBuilder.DOOR_W, outward, col)
-						x = gs + InteriorBuilder.DOOR_W
-					_wall_quad(verts, norms, cols, uvs, idx, p0.lerp(p1, x / seg), p1, base, wall_top, base, along + x, along + seg, outward, col)
-				along += seg
+					if gaps.is_empty() and not occ.is_empty():
+						# A party wall: no need to draw it where the neighbour covers it (and drawn,
+						# it would show through into the neighbour's rooms).
+						low = maxf(base, InteriorBuilder.party_wall_top(occ, p0, p1, Vector2(outward.x, outward.z), bi))
+				if low >= wall_top - 0.05:
+					continue
+				var w: Dictionary = walls[q]
+				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
+				for pc: Array in Facade.pieces(w, gaps, low, floor0, look.storey, wall_top):
+					var a := p0 + e * float(pc[0])
+					var c := p0 + e * float(pc[1])
+					var z0: float = pc[2]
+					var z1: float = pc[3]
+					var i0 := verts.size()
+					verts.append_array([Vector3(a.x, z0, a.y), Vector3(c.x, z0, c.y), Vector3(c.x, z1, c.y), Vector3(a.x, z1, a.y)])
+					norms.append_array([outward, outward, outward, outward])
+					cols.append_array([wall, wall, wall, wall])
+					uvs.append_array([Vector2(pc[0], z0 - floor0), Vector2(pc[1], z0 - floor0), Vector2(pc[1], z1 - floor0), Vector2(pc[0], z1 - floor0)])
+					Facade.attributes(look, w, pc[0], pc[1], pc[4], heights, uv2s, custom)
+					_add_tri(idx, verts, i0, i0 + 1, i0 + 2, outward)
+					_add_tri(idx, verts, i0, i0 + 2, i0 + 3, outward)
 		if gable:
-			_gable_roof(b, base, wall, roof, verts, norms, cols, uvs, idx)
+			var from := verts.size()
+			_gable_roof(b, floor0, wall, roof, verts, norms, cols, uvs, uv2s, idx)
+			for n in verts.size() - from:
+				custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(800.0, 0.0)])
 			continue
 		var r: Array = b.r
 		for q in range(0, r.size(), 6):
@@ -716,6 +729,8 @@ static func _building_mesh(buildings: Array, plans: Array, with_collision: bool,
 			cols.append_array([roof, roof, roof])
 			uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
 			_add_tri(idx, verts, i0, i0 + 1, i0 + 2, Vector3.UP)
+		uv2s.resize(verts.size())
+		custom.resize(verts.size() * 4)
 	if idx.is_empty():
 		return [null, null]
 	var arr := []
@@ -724,9 +739,11 @@ static func _building_mesh(buildings: Array, plans: Array, with_collision: bool,
 	arr[Mesh.ARRAY_NORMAL] = norms
 	arr[Mesh.ARRAY_COLOR] = cols
 	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_TEX_UV2] = uv2s
+	arr[Mesh.ARRAY_CUSTOM0] = custom
 	arr[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Facade.VERTEX_FLAGS)
 	var shape: ConcavePolygonShape3D = null
 	if with_collision:
 		var faces := PackedVector3Array()
@@ -742,7 +759,8 @@ static func _building_mesh(buildings: Array, plans: Array, with_collision: bool,
 ## Pitched roof over the footprint's bounding rectangle: two slopes along the long
 ## side, triangular gable walls at the short ends, and a small overhang.
 static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, verts: PackedVector3Array,
-		norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, idx: PackedInt32Array) -> void:
+		norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, uv2s: PackedVector2Array,
+		idx: PackedInt32Array) -> void:
 	var g: Array = b.g
 	var c: Array = []
 	for k in 4:
@@ -772,6 +790,8 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 		cols.append_array([wall, wall, wall])
 		var w: float = tri[0].distance_to(tri[1])
 		uvs.append_array([Vector2(0, eave - base), Vector2(w, eave - base), Vector2(w / 2, ridge - base)])
+		uv2s.resize(i0)
+		uv2s.append_array([Vector2(0, -w), Vector2(0, -w), Vector2(0, -w)])
 		_add_tri(idx, verts, i0, i0 + 1, i0 + 2, out_dir)
 	# Roof slopes.
 	for quad in [[over[0], over[1], om12, om30], [over[2], over[3], om30, om12]]:
@@ -798,6 +818,7 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 		uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
 		_add_tri(idx, verts, j0, j0 + 1, j0 + 2, -nrm)
 		_add_tri(idx, verts, j0, j0 + 2, j0 + 3, -nrm)
+	uv2s.resize(verts.size())
 
 
 # ------------------------------------------------------------------ vegetation

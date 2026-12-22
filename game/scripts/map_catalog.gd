@@ -1,7 +1,7 @@
 class_name MapCatalog
 extends Node
 ## Knows where every 1 km tile of Michigan comes from:
-##   * downloaded 32 x 32 km map packs in user://map/packs (the whole state, from the
+##   * downloaded 32 x 32 km map packs in user://map2/packs (the whole state, from the
 ##     GitHub "map-data" release), fetched on demand as the player travels;
 ##   * the Traverse City pilot built into the game (res://data), so it works offline.
 ## Thread-safe for reads from the streamer's worker threads.
@@ -9,10 +9,10 @@ extends Node
 signal pack_ready(region: Vector2i)
 signal index_updated
 
-const INDEX_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v1/index.json"
-const PACK_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v1/"
-const MAP_DIR := "user://map"
-const PACK_DIR := "user://map/packs"
+const INDEX_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v2/index.json"
+const PACK_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v2/"
+const MAP_DIR := "user://map2"
+const PACK_DIR := "user://map2/packs"
 const REGION := 32
 
 enum { NONE, TILE, WATER, NEED_PACK }
@@ -35,6 +35,7 @@ var download_error := ""
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(PACK_DIR)
+	_remove_old_map()
 	var text := FileAccess.get_file_as_string(builtin_root + "/world.json")
 	if text != "":
 		builtin_world = JSON.parse_string(text)
@@ -53,6 +54,17 @@ func _ready() -> void:
 	_index_http.request_completed.connect(_on_index_done)
 	add_child(_index_http)
 	_index_http.request(INDEX_URL)
+
+
+## Packs of the first map version (no bridges) are never read again: free their space.
+static func _remove_old_map() -> void:
+	if not DirAccess.dir_exists_absolute("user://map"):
+		return
+	for dir in ["user://map/packs", "user://map"]:
+		for f in DirAccess.get_files_at(dir):
+			if f.get_extension() in ["zip", "part", "json"]:
+				DirAccess.remove_absolute(dir + "/" + f)
+		DirAccess.remove_absolute(dir)
 
 
 static func region_of(k: Vector2i) -> Vector2i:

@@ -1,19 +1,56 @@
-// Road ribbons. COLOR.rgb = surface, COLOR.a = 0.5 centre line, 1.0 railway.
-// UV.x = meters from centre line, UV.y = meters along the road.
+// Roads, sidewalks, paths and railways. COLOR.rgb = surface, COLOR.a = 0.5 centre line, 1.0 railway.
+//   UV  = meters from the centre line, meters along the road
+//   UV2 = drawing order where roads cross, 100 * surface + half width
+//         (surface 0 asphalt, 1 concrete slabs, 2 dirt or gravel with ragged edges)
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
 
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
 
+varying vec2 ground;
+
+void vertex() {
+	ground = VERTEX.xz;
+	// Roads lie only centimeters above the ground. Far away the depth buffer can't tell them
+	// apart, so give them the depth of a point slightly nearer (same place on the screen).
+	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	float d = length(view.xyz);
+	float pull = min(UV2.x * (2e-4 * d + 1e-6 * d * d), 6.0);
+	vec4 at = PROJECTION_MATRIX * view;
+	if (at.w > 0.5) {
+		vec4 near = PROJECTION_MATRIX * vec4(view.xyz * (1.0 - pull / d), 1.0);
+		at.z = near.z / near.w * at.w;
+	}
+	POSITION = at;
+}
+
 void fragment() {
 	vec3 c = COLOR.rgb;
-	float grit = texture(detail_noise, UV * vec2(0.5, 0.05)).r;
-	c *= 0.85 + 0.3 * grit;
-	if (COLOR.a > 0.25 && COLOR.a < 0.75) {
-		// Dashed yellow centre line, solid white edge lines.
-		float dash = step(0.45, fract(UV.y / 12.0));
-		float centre = (1.0 - step(0.12, abs(UV.x))) * dash;
-		c = mix(c, vec3(0.85, 0.68, 0.18), centre);
+	float surface = floor(UV2.y / 100.0 + 0.0001);
+	float half_w = UV2.y - surface * 100.0;
+	float edge = half_w - abs(UV.x);                          // meters to the edge
+	float n1 = texture(detail_noise, ground / 6.25).r;        // periods divide 1000 m: no seams
+	float n2 = texture(detail_noise, ground / 1.25).r;
+	float px = fwidth(UV.x) + fwidth(UV.y);
+	float detail = 1.0 - smoothstep(0.03, 0.10, px);
+	if (surface > 1.5) {
+		// Dirt and gravel thin out into the grass.
+		if (edge < (n2 * 0.8 + n1 * 0.4 - 0.25) * 0.8) discard;
+		c *= 0.72 + 0.35 * n1 + 0.25 * n2;
+	} else if (surface > 0.5) {
+		c *= 0.90 + 0.10 * n1 + 0.07 * (n2 - 0.5);
+		c *= 1.0 - 0.28 * detail * step(fract(UV.y / 1.5), 0.02); // joints between slabs
+	} else {
+		float wear = texture(detail_noise, UV * vec2(0.5, 0.05)).r;
+		c *= 1.08 + 0.12 * wear + 0.14 * n1 + 0.10 * n2;
+		if (COLOR.a > 0.25 && COLOR.a < 0.75) {
+			// Dashed yellow centre line.
+			float dash = step(0.45, fract(UV.y / 12.0));
+			float centre = (1.0 - step(0.12, abs(UV.x))) * dash;
+			c = mix(c, vec3(0.85, 0.68, 0.18), centre);
+		}
+		// Grit and dust collect along the edges.
+		if (half_w > 0.5) c = mix(c, vec3(0.38, 0.35, 0.29), 0.6 * (1.0 - smoothstep(0.0, 0.55, edge + 0.4 * (n2 - 0.5))));
 	}
 	if (COLOR.a > 0.75) {
 		// Two steel rails on gravel with sleepers.
@@ -23,6 +60,6 @@ void fragment() {
 		c = mix(c, vec3(0.55, 0.55, 0.58), rail);
 	}
 	ALBEDO = pow(c, vec3(2.2));  // palette is written in sRGB
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.3;
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.2;
 }

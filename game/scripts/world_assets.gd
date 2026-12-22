@@ -5,9 +5,11 @@ extends RefCounted
 var terrain_material: ShaderMaterial
 var road_material: ShaderMaterial
 var building_material: ShaderMaterial
+var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
 var tree_material: StandardMaterial3D
 var interior_material: ShaderMaterial
+var glass_material: ShaderMaterial
 ## Passed to MapTileBuilder.build() on worker threads (read-only there).
 var shared := {}
 
@@ -45,6 +47,10 @@ func _init(tree_density: float) -> void:
 
 	building_material = ShaderMaterial.new()
 	building_material.shader = load("res://shaders/building.gdshader")
+	var solid := Shader.new()
+	solid.code = building_material.shader.code.replace("render_mode cull_back;", "render_mode cull_back;\n#define SOLID")
+	building_far_material = ShaderMaterial.new()
+	building_far_material.shader = solid
 
 	water_material = ShaderMaterial.new()
 	water_material.shader = load("res://shaders/water.gdshader")
@@ -57,6 +63,10 @@ func _init(tree_density: float) -> void:
 
 	interior_material = ShaderMaterial.new()
 	interior_material.shader = load("res://shaders/interior.gdshader")
+
+	glass_material = ShaderMaterial.new()
+	glass_material.shader = load("res://shaders/window_glass.gdshader")
+	set_open_buildings(PackedVector2Array())
 
 	var door_mat := StandardMaterial3D.new()
 	door_mat.vertex_color_use_as_albedo = true
@@ -73,6 +83,12 @@ func _init(tree_density: float) -> void:
 		"bush": _bush(),
 		"tree_density": tree_density,
 	}
+
+
+## Buildings with an inside to look into: (Facade.building_id, floors built), at most 16.
+func set_open_buildings(ids: PackedVector2Array) -> void:
+	ids.resize(16)
+	building_material.set_shader_parameter("open_ids", ids)
 
 
 func terrain_material_for(landcover: Texture2D) -> ShaderMaterial:

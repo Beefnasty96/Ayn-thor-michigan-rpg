@@ -42,6 +42,7 @@ var focus := Vector2(INF, INF)   ## main door (frame coords): huge rooms are fur
 var _r: Rect2
 var _front := 0
 var _z := 0.0
+var _h := 3.0   ## floor to ceiling
 var W := 0.0
 var D := 0.0
 
@@ -116,10 +117,12 @@ func put(u0: float, v0: float, u1: float, v1: float, h0: float, h1: float, col: 
 		for zone: Rect2 in blocked:
 			if zone.intersects(r):
 				return false
+	if h0 > _h - 0.15:
+		return false
 	budget -= 1
 	var c := fr.rect_uv(r)
 	var z0 := _z + h0
-	var z1 := _z + h1
+	var z1 := _z + minf(h1, _h - 0.05)   # never through the ceiling
 	g.quad(Vector3(c[0].x, z1, c[0].y), Vector3(c[1].x, z1, c[1].y), Vector3(c[2].x, z1, c[2].y),
 		Vector3(c[3].x, z1, c[3].y), Vector3.UP, col, collide)
 	var center := (c[0] + c[2]) * 0.5
@@ -149,6 +152,7 @@ func room(role: String, rect: Rect2, z: float, front: int, height: float) -> voi
 			_r = _r.intersection(win)
 	_front = front
 	_z = z
+	_h = height
 	W = _r.size.x if front in [0, 2] else _r.size.y
 	D = _r.size.y if front in [0, 2] else _r.size.x
 	match role:
@@ -635,7 +639,7 @@ func _museum() -> void:
 func _warehouse() -> void:
 	# Pallet racking rows along the depth, forklift aisles between them.
 	var u := 1.0
-	var h := minf(6.0, maxf(2.5, (D + W) * 0.04 + 2.0))
+	var h := minf(minf(6.0, _h - 0.6), maxf(2.5, (D + W) * 0.04 + 2.0))
 	while u + 1.1 < W - 0.5:
 		var v0 := 2.5
 		var v1 := D - 1.0

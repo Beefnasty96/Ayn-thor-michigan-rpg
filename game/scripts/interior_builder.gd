@@ -86,7 +86,7 @@ static func building_grid(buildings: Array) -> Dictionary:
 				if not cells.has(key):
 					cells[key] = []
 				cells[key].append(bi)
-	return {"cells": cells, "rings": rings}
+	return {"cells": cells, "rings": rings, "buildings": buildings}
 
 
 ## True when p is inside a building other than `self_bi` (a wall shared with a neighbour).
@@ -99,18 +99,23 @@ static func _inside_other(occ: Dictionary, p: Vector2, self_bi: int) -> bool:
 	return false
 
 
+## Wall top of the highest building other than `self_bi` covering p, or -INF.
+static func neighbour_top(occ: Dictionary, p: Vector2, self_bi: int) -> float:
+	var found := -INF
+	for bi: int in occ.cells.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []):
+		if bi != self_bi and Geometry2D.is_point_in_polygon(p, occ.rings[bi]):
+			var nb: Dictionary = occ.buildings[bi]
+			found = maxf(found, float(nb.e) if nb.has("g") else float(nb.t))
+	return found
+
+
 ## Height up to which a wall from a to b (outward normal `out`) is hidden by the
 ## buildings against it: their lowest wall top, or -INF when it is open air anywhere.
-static func party_wall_top(occ: Dictionary, buildings: Array, a: Vector2, b: Vector2, out: Vector2,
+static func party_wall_top(occ: Dictionary, a: Vector2, b: Vector2, out: Vector2,
 		self_bi: int) -> float:
 	var top := INF
 	for f in [0.12, 0.5, 0.88]:
-		var p := a.lerp(b, f) + out * 0.3
-		var found := -INF
-		for bi: int in occ.cells.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []):
-			if bi != self_bi and Geometry2D.is_point_in_polygon(p, occ.rings[bi]):
-				var nb: Dictionary = buildings[bi]
-				found = maxf(found, float(nb.e) if nb.has("g") else float(nb.t))
+		var found := neighbour_top(occ, a.lerp(b, f) + out * 0.3, self_bi)
 		if found == -INF:
 			return -INF
 		top = minf(top, found)
@@ -188,7 +193,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		name = ""
 	var plan := _split_units(b, t, grid, ring, area, fl, kind, listings, wall_top, occ, self_bi)
 	if plan.is_empty():
-		plan = _best_door(b, t, grid, ring, area, fl, kind, occ, self_bi)
+		plan = _best_door(t, grid, ring, area, fl, occ, self_bi)
 		if plan.is_empty():
 			return {}
 		plan["extra"] = []
@@ -233,61 +238,30 @@ static func _door_at(ring: PackedVector2Array, area: float, q: int, s: float, fl
 		"ground": MapTileBuilder.height_at(t, outside.x, outside.y), "open": 0.0}
 
 
-## The front door: on the wall facing the nearest street, not high above the ground
-## outside, and between two of the windows the facade shader paints.
-static func _best_door(b: Dictionary, t: Dictionary, grid: Dictionary, ring: PackedVector2Array,
-		area: float, fl: float, kind: String, occ := {}, self_bi := -1) -> Dictionary:
-	var style: float = MapTileBuilder.facade(b, kind)[0].a
-	var spacing := 0.0
-	if style > 0.2 and style < 0.5:
-		spacing = 4.5
-	elif style > 0.5 and style < 0.8:
-		spacing = 3.4
-	elif style > 0.8:
-		spacing = 3.2
+## The front door: on the wall facing the nearest street, not high above the ground outside.
+## Facade.plan then moves it to fit in with the windows.
+static func _best_door(t: Dictionary, grid: Dictionary, ring: PackedVector2Array,
+		area: float, fl: float, occ := {}, self_bi := -1) -> Dictionary:
 	var best := {}
 	var best_score := INF
-	var along := 0.0
 	for q in ring.size():
 		var p0 := ring[q]
 		var p1 := ring[(q + 1) % ring.size()]
 		var seg := p0.distance_to(p1)
-		var along0 := along
-		along += seg
 		if seg < DOOR_W + 0.9:
 			continue
 		var e := (p1 - p0) / seg
 		var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
 		var mid := (p0 + p1) * 0.5
-		if _inside_other(occ, mid - inward * 0.8, self_bi):
+		if _inside_other(occ, mid - inward * 0.8, self_bi) or _inside_other(occ, mid - inward * 2.0, self_bi):
 			continue   # a party wall: the neighbour is right behind it
 		var dist := _street_dist(grid, mid, inward)
 		var outside := mid - inward * 1.0
 		var g := MapTileBuilder.height_at(t, outside.x, outside.y)
 		var score := dist + maxf(fl - g - 0.4, 0.0) * 12.0 - minf(seg, 12.0) * 0.15
-		if score >= best_score:
-			continue
-		var s := seg * 0.5 - DOOR_W * 0.5
-		var nowin := false
-		if spacing > 0.0 and not (kind in BuildingKinds.STOREFRONT):
-			var lo_c := along0 + 0.45 + DOOR_W * 0.5
-			var hi_c := along0 + seg - 0.45 - DOOR_W * 0.5
-			var aligned := roundf((along0 + seg * 0.5) / spacing) * spacing
-			if aligned < lo_c:
-				aligned += spacing
-			elif aligned > hi_c:
-				aligned -= spacing
-			if aligned >= lo_c and aligned <= hi_c:
-				s = aligned - along0 - DOOR_W * 0.5
-			else:
-				nowin = true
-		var cand := _door_at(ring, area, q, s, fl, t)
-		var cc: Vector2 = cand.c
-		if _inside_other(occ, cc - inward * 0.8, self_bi) or _inside_other(occ, cc - inward * 2.0, self_bi):
-			continue
-		best_score = score
-		best = cand
-		best["nowin"] = nowin
+		if score < best_score:
+			best_score = score
+			best = _door_at(ring, area, q, seg * 0.5 - DOOR_W * 0.5, fl, t)
 	return best
 
 
@@ -368,25 +342,12 @@ static func _split_units(b: Dictionary, t: Dictionary, grid: Dictionary, ring: P
 		var din: Vector2 = d.in
 		if _inside_other(occ, dc - din * 0.8, self_bi) or _inside_other(occ, dc - din * 2.0, self_bi):
 			return {}
-		d["nowin"] = false
 		u["door"] = doors.size()
 		doors.append(d)
 	var plan: Dictionary = doors[0]
 	plan["extra"] = doors.slice(1)
 	plan["units"] = units
 	return plan
-
-
-## Facade style without windows (the door's wall, when no gap between windows fits it).
-## See building.gdshader.
-static func no_windows(style: float) -> float:
-	if style > 0.2 and style < 0.5:
-		return 0.43
-	if style > 0.5 and style < 0.8:
-		return 0.76
-	if style > 0.8:
-		return 0.9
-	return style
 
 
 ## Transform of a door leaf (a box DOOR_W x DOOR_H centred on its origin) that is
@@ -434,6 +395,38 @@ class Geo:
 	var uv := PackedVector2Array()
 	var idx := PackedInt32Array()
 	var col := PackedVector3Array()
+	var uv2 := PackedVector2Array()
+	var custom := PackedFloat32Array()
+	var glass_v := PackedVector3Array()
+	var glass_n := PackedVector3Array()
+	var glass_uv := PackedVector2Array()
+	var glass_uv2 := PackedVector2Array()
+	var glass_custom := PackedFloat32Array()
+	var glass_idx := PackedInt32Array()
+
+	## A piece [x0, x1, z0, z1, has windows] of an outside wall's inner face, from a to b.
+	func outer_wall(look: Dictionary, w: Dictionary, a: Vector2, b: Vector2, pc: Array, floor0: float, nrm: Vector3,
+			color: Color) -> void:
+		var z0: float = pc[2]
+		var z1: float = pc[3]
+		var pts := PackedVector3Array([Vector3(a.x, z0, a.y), Vector3(b.x, z0, b.y), Vector3(b.x, z1, b.y), Vector3(a.x, z1, a.y)])
+		var uvs := PackedVector2Array([Vector2(pc[0], z0 - floor0), Vector2(pc[1], z0 - floor0),
+			Vector2(pc[1], z1 - floor0), Vector2(pc[0], z1 - floor0)])
+		var height := Facade.packed_heights(look.top, 0.0)
+		var i0 := v.size()
+		quad(pts[0], pts[1], pts[2], pts[3], nrm, color, false, uvs)
+		# (quad filled in plain values for these four corners)
+		uv2.resize(i0)
+		custom.resize(i0 * 4)
+		Facade.attributes(look, w, pc[0], pc[1], pc[4], height, uv2, custom)
+		if not pc[4] or int(w.n) == 0:
+			return
+		var g0 := glass_v.size()
+		glass_v.append_array(pts)
+		glass_n.append_array([nrm, nrm, nrm, nrm])
+		glass_uv.append_array(uvs)
+		Facade.attributes(look, w, pc[0], pc[1], true, height, glass_uv2, glass_custom)
+		glass_idx.append_array([g0, g0 + 1, g0 + 2, g0, g0 + 2, g0 + 3])
 
 	## A planar convex quad p0-p1-p2-p3 (in order) facing `nrm`.
 	func quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, nrm: Vector3, color: Color,
@@ -442,6 +435,8 @@ class Geo:
 		v.append_array([p0, p1, p2, p3])
 		n.append_array([nrm, nrm, nrm, nrm])
 		c.append_array([color, color, color, color])
+		uv2.resize(v.size())
+		custom.resize(v.size() * 4)
 		if uvs.is_empty():
 			uv.append_array([NO_UV, NO_UV, NO_UV, NO_UV])
 		else:
@@ -463,6 +458,8 @@ class Geo:
 				n.append(nrm)
 				c.append(color)
 				uv.append(NO_UV)
+			uv2.resize(v.size())
+			custom.resize(v.size() * 4)
 			MapTileBuilder._add_tri(idx, v, i0, i0 + 1, i0 + 2, nrm)
 			if collide:
 				col.append_array([v[i0], v[i0 + 1], v[i0 + 2]])
@@ -506,13 +503,27 @@ class Geo:
 		arr[Mesh.ARRAY_NORMAL] = n
 		arr[Mesh.ARRAY_COLOR] = c
 		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
+		arr[Mesh.ARRAY_CUSTOM0] = custom
 		arr[Mesh.ARRAY_INDEX] = idx
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Facade.VERTEX_FLAGS)
+		var glass: ArrayMesh = null
+		if not glass_idx.is_empty():
+			var ga := []
+			ga.resize(Mesh.ARRAY_MAX)
+			ga[Mesh.ARRAY_VERTEX] = glass_v
+			ga[Mesh.ARRAY_NORMAL] = glass_n
+			ga[Mesh.ARRAY_TEX_UV] = glass_uv
+			ga[Mesh.ARRAY_TEX_UV2] = glass_uv2
+			ga[Mesh.ARRAY_CUSTOM0] = glass_custom
+			ga[Mesh.ARRAY_INDEX] = glass_idx
+			glass = ArrayMesh.new()
+			glass.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ga, [], {}, Facade.VERTEX_FLAGS)
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
 		shape.set_faces(col)
-		return {"mesh": mesh, "shape": shape}
+		return {"mesh": mesh, "shape": shape, "glass": glass}
 
 
 ## Footprint-aligned frame: f = (along the longest wall, across it).
@@ -574,13 +585,11 @@ static func _cut(iv: Array, a: float, b: float) -> Array:
 	return out
 
 
-## Kinds that are one big storey however tall the building is.
-const ONE_STOREY := ["grocery", "warehouse", "church", "garage", "shed", "barn", "greenhouse", "fire_station",
-	"auto_service", "theater", "gym"]
 ## Ground floor businesses with homes or offices above (downtown main streets).
 const UPPER_KIND := {"store": "apartment", "restaurant": "apartment", "cafe": "apartment", "bar": "apartment",
 	"convenience": "apartment", "salon": "apartment", "bank": "office", "library": "office", "museum": "office",
-	"lobby": "office", "clinic": "office", "commercial": "office", "police": "office"}
+	"lobby": "office", "clinic": "office", "commercial": "office", "police": "office",
+	"grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office"}
 const FLOOR_BY_KIND := {
 	"house": "wood", "apartment": "wood", "hotel": "carpet", "office": "carpet", "commercial": "carpet",
 	"police": "tiles", "bank": "tiles", "store": "tiles", "grocery": "tiles", "convenience": "tiles",
@@ -909,7 +918,7 @@ static func _emit_walls(g: Geo, fr: Frame, fring: PackedVector2Array, walls: Arr
 
 
 ## Generate the inside of building `b` from its plan (see plan_building). Returns
-## {"mesh": ArrayMesh, "shape": ConcavePolygonShape3D, "floors", "stair"} or {}.
+## {"mesh": ArrayMesh, "glass": ArrayMesh, "shape": ConcavePolygonShape3D, "floors", "stair"} or {}.
 const TRIM := Color(0.42, 0.30, 0.20)
 static var debug := false
 
@@ -923,10 +932,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var abs_area := absf(area)
 	var kind: String = plan.get("kind", "commercial")
 	var units: Array = plan.get("units", [])
-	var base: float = b.b
-	var wall_top: float = b.e if b.has("g") else b.t
 	var floor0: float = plan.floor
-	var avail := wall_top - floor0 - 0.02
 	var seed_val := absi(hash(plan.c))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
@@ -944,15 +950,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var front := _side_from_inward(Vector2(din_w.dot(fr.ex), din_w.dot(fr.ey)))
 
 	# ---- floors
-	var nfl := 1
-	var storey := avail
-	if not (kind in ONE_STOREY) and not (abs_area > 3000.0 and avail < 9.0):
-		nfl = clampi(roundi(avail / STOREY), 1, MAX_FLOORS)
-		storey = avail / nfl
-		if storey > 4.2:
-			storey = STOREY if nfl == MAX_FLOORS else storey
-	if nfl == 1:
-		storey = avail
+	# Same storeys as the windows outside.
+	var look: Dictionary = plan.facade
+	var nfl := mini(int(look.floors), MAX_FLOORS)
+	var storey: float = look.storey
 
 	# ---- stairs (stacked flights in one well, each rising along +x or +y of the frame)
 	var door_zones := []
@@ -987,8 +988,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 					x += gstep
 				y += gstep
 		if best == -INF:
-			nfl = 1
-			storey = minf(avail, 4.5)
+			nfl = 1   # no room for stairs: the floors above stay closed
 		elif along_x:
 			stair = Rect2(stair.position + Vector2(LANDING, 0), Vector2(ls, STAIR_W))
 		else:
@@ -1040,51 +1040,20 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				g.wall(sd[0], sd[1], z, z + 0.95, 0.05, RAIL, true)
 	g.flat(ring, top_z - 0.01, false, CEILING, false)
 
-	# ---- inside face of the outside walls (window panes glow with daylight)
-	var style: float = MapTileBuilder.facade(b, kind)[0].a
-	var skin := Color(plaster, style)
-	var along := 0.0
-	var outer: Array = b.o
-	var cnt := outer.size() / 2
-	for q in cnt:
-		var p0 := Vector2(outer[q * 2], outer[q * 2 + 1])
-		var p1 := Vector2(outer[((q + 1) % cnt) * 2], outer[((q + 1) % cnt) * 2 + 1])
-		var seg := p0.distance_to(p1)
-		if seg < 0.01:
-			continue
-		var e := (p1 - p0) / seg
+	# ---- inside face of the outside walls, with the same windows as outside, and the glass
+	var walls: Array = look.walls
+	for q in ring.size():
+		var w: Dictionary = walls[q]
+		var p0 := ring[q]
+		var p1 := ring[(q + 1) % ring.size()]
+		var e := (p1 - p0).normalized()
 		var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
-		var nrm := Vector3(inward.x, 0, inward.y)
-		var col := skin
 		var gaps := []
 		for d in doors:
 			if int(d.q) == q:
 				gaps.append(float(d.s))
-				if d.get("nowin", false):
-					col = Color(plaster, no_windows(style))
-				elif kind in BuildingKinds.STOREFRONT:
-					col = Color(plaster, MapTileBuilder.FACADE_STOREFRONT)
-		gaps.sort()
-		var spans := []
-		var x := 0.0
-		for gs: float in gaps:
-			spans.append([x, gs, floor0, top_z])
-			spans.append([gs, gs + DOOR_W, floor0 + DOOR_H, top_z])
-			x = gs + DOOR_W
-		spans.append([x, seg, floor0, top_z])
-		for sp in spans:
-			if float(sp[1]) - float(sp[0]) < 0.01:
-				continue
-			var a := p0 + e * float(sp[0])
-			var bb := p0 + e * float(sp[1])
-			var z0: float = sp[2]
-			var z1: float = sp[3]
-			var u0: float = along + sp[0]
-			var u1: float = along + sp[1]
-			g.quad(Vector3(a.x, z0, a.y), Vector3(bb.x, z0, bb.y), Vector3(bb.x, z1, bb.y), Vector3(a.x, z1, a.y),
-				nrm, col, false, PackedVector2Array([Vector2(u0, z0 - base), Vector2(u1, z0 - base),
-				Vector2(u1, z1 - base), Vector2(u0, z1 - base)]))
-		along += seg
+		for pc: Array in Facade.pieces(w, gaps, floor0, floor0, storey, top_z):
+			g.outer_wall(look, w, p0 + e * float(pc[0]), p0 + e * float(pc[1]), pc, floor0, Vector3(inward.x, 0, inward.y), plaster)
 
 	# ---- rooms and furniture, floor by floor
 	var well := Rect2()

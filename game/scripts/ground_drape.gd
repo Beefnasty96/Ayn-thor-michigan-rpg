@@ -1,0 +1,235 @@
+class_name GroundDrape
+extends RefCounted
+## Lays roads, sidewalks and verges on the ground. Every shape is cut along the terrain's own
+## triangles, so it follows the ground exactly: no gaps underneath, nothing poking through,
+## and only a few centimeters of lift are needed.
+
+var n: int
+var s: float
+var h: PackedFloat32Array
+var nrm: PackedVector3Array     ## terrain vertex normals, same grid as h
+# Height and normal at the last sampled point.
+var _z := 0.0
+var _nrm := Vector3.UP
+
+
+func _init(t: Dictionary, normals: PackedVector3Array) -> void:
+	n = t.n
+	s = t.s
+	h = t.h
+	nrm = normals
+
+
+func _sample(p: Vector2) -> void:
+	var c := clampf(p.x / s, 0.0, n - 0.0001)
+	var r := clampf(p.y / s, 0.0, n - 0.0001)
+	var c0 := int(c)
+	var r0 := int(r)
+	var fc := c - c0
+	var fr := r - r0
+	var a := r0 * (n + 1) + c0
+	var d := a + n + 1
+	if fc + fr <= 1.0:
+		_z = h[a] + (h[a + 1] - h[a]) * fc + (h[d] - h[a]) * fr
+		_nrm = nrm[a] + (nrm[a + 1] - nrm[a]) * fc + (nrm[d] - nrm[a]) * fr
+	else:
+		_z = h[d + 1] + (h[d] - h[d + 1]) * (1.0 - fc) + (h[a + 1] - h[d + 1]) * (1.0 - fr)
+		_nrm = nrm[d + 1] + (nrm[d] - nrm[d + 1]) * (1.0 - fc) + (nrm[a + 1] - nrm[d + 1]) * (1.0 - fr)
+
+
+## The part of a convex polygon where p.dot(d) <= lim (sgn 1) or >= lim (sgn -1).
+static func _clip(poly: PackedVector2Array, d: Vector2, lim: float, sgn: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var cnt := poly.size()
+	if cnt == 0:
+		return out
+	var a := poly[cnt - 1]
+	var da := (a.dot(d) - lim) * sgn
+	for b in poly:
+		var db := (b.dot(d) - lim) * sgn
+		if (da < 0.0 and db > 0.0) or (da > 0.0 and db < 0.0):
+			out.append(a.lerp(b, da / (da - db)))
+		if db <= 0.0:
+			out.append(b)
+		a = b
+		da = db
+	return out
+
+
+## Cut a small convex polygon along the terrain triangles.
+func _split(poly: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var lo := poly[0]
+	var up := poly[0]
+	for p in poly:
+		lo = lo.min(p)
+		up = up.max(p)
+	var c0 := clampi(floori(lo.x / s), 0, n - 1)
+	var c1 := clampi(floori(up.x / s), 0, n - 1)
+	var r0 := clampi(floori(lo.y / s), 0, n - 1)
+	var r1 := clampi(floori(up.y / s), 0, n - 1)
+	for c in range(c0, c1 + 1):
+		var col := poly
+		if c > c0:
+			col = _clip(col, Vector2.RIGHT, c * s, -1.0)
+		if c < c1:
+			col = _clip(col, Vector2.RIGHT, (c + 1) * s, 1.0)
+		if col.size() < 3:
+			continue
+		for r in range(r0, r1 + 1):
+			var cell := col
+			if r > r0:
+				cell = _clip(cell, Vector2.DOWN, r * s, -1.0)
+			if r < r1:
+				cell = _clip(cell, Vector2.DOWN, (r + 1) * s, 1.0)
+			if cell.size() < 3:
+				continue
+			var lim := (c + r + 1) * s
+			var below := false
+			var above := false
+			for p in cell:
+				below = below or p.x + p.y < lim - 0.001
+				above = above or p.x + p.y > lim + 0.001
+			if below and above:
+				out.append(_clip(cell, Vector2.ONE, lim, 1.0))
+				out.append(_clip(cell, Vector2.ONE, lim, -1.0))
+			else:
+				out.append(cell)
+	return out
+
+
+## A strip of ground along the line `ln` (see line()), from `a` to `b` meters left of it.
+## Heights above the ground: ha at a, hb at b, each scaled by the line's "f" towards `flat`.
+func ribbon(acc: MapTileBuilder.Acc, ln: Dictionary, a: float, b: float, ha: float, hb: float, flat: float,
+		col: Color, uv2: Vector2, uv0 := 0.0) -> void:
+	var pts: PackedVector2Array = ln.pts
+	var sides: PackedVector2Array = ln.sides
+	var along: PackedFloat32Array = ln.along
+	var f: PackedFloat32Array = ln.f
+	for q in pts.size() - 1:
+		var p0 := pts[q]
+		var p1 := pts[q + 1]
+		var length := p0.distance_to(p1)
+		if length < 0.01:
+			continue
+		var dir := (p1 - p0) / length
+		var nor := Vector2(-dir.y, dir.x)
+		var f0 := f[q]
+		var f1 := f[q + 1]
+		for poly in _split(PackedVector2Array([p0 + sides[q] * a, p0 + sides[q] * b, p1 + sides[q + 1] * b,
+				p1 + sides[q + 1] * a])):
+			if poly.size() < 3:
+				continue
+			var i0 := acc.v.size()
+			for p in poly:
+				var rel := p - p0
+				var off := rel.dot(nor)
+				var x := rel.dot(dir)
+				_sample(p)
+				var up := lerpf(ha, hb, clampf((off - a) / (b - a), 0.0, 1.0))
+				up = lerpf(minf(flat, up), up, lerpf(f0, f1, clampf(x / length, 0.0, 1.0)))
+				acc.add(Vector3(p.x, _z + up, p.y), _nrm, col, Vector2(off - uv0, along[q] + x), uv2)
+			for k in range(1, poly.size() - 1):
+				MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + k, i0 + k + 1, Vector3.UP)
+
+
+## An upright face along the line, `off` meters left of it, from h0 to h1 above the ground
+## (h1 scaled like in ribbon), facing left (sgn 1) or right (sgn -1).
+func face(acc: MapTileBuilder.Acc, ln: Dictionary, off: float, h0: float, h1: float, flat: float, sgn: float,
+		col: Color, uv2: Vector2) -> void:
+	var pts: PackedVector2Array = ln.pts
+	var sides: PackedVector2Array = ln.sides
+	var f: PackedFloat32Array = ln.f
+	for q in pts.size() - 1:
+		var a := pts[q] + sides[q] * off
+		var b := pts[q + 1] + sides[q + 1] * off
+		var d := b - a
+		if d.length_squared() < 1e-4:
+			continue
+		# Where the line crosses the terrain's triangle edges.
+		var cuts := [0.0, 1.0]
+		for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+			var x0 := a.dot(axis) / s
+			var x1 := b.dot(axis) / s
+			for k in range(ceili(minf(x0, x1)), floori(maxf(x0, x1)) + 1):
+				if absf(x1 - x0) > 1e-6:
+					cuts.append(clampf((k - x0) / (x1 - x0), 0.0, 1.0))
+		cuts.sort()
+		var side := sides[q] * sgn
+		var want := Vector3(side.x, 0.0, side.y)
+		var prev := -1
+		for x: float in cuts:
+			var p := a.lerp(b, x)
+			_sample(p)
+			var top := lerpf(minf(flat, h1), h1, lerpf(f[q], f[q + 1], x))
+			var i0 := acc.v.size()
+			acc.add(Vector3(p.x, _z + minf(h0, top), p.y), want, col, Vector2(0.0, x), uv2)
+			acc.add(Vector3(p.x, _z + top, p.y), want, col, Vector2(0.2, x), uv2)
+			if prev >= 0:
+				MapTileBuilder._add_tri(acc.idx, acc.v, prev, prev + 1, i0, want)
+				MapTileBuilder._add_tri(acc.idx, acc.v, prev + 1, i0 + 1, i0, want)
+			prev = i0
+
+
+## Leave out points that are within `tol` meters of the line without them (the ground gives
+## the heights, so straight stretches need no points in between).
+static func simplify(pts: PackedVector2Array, tol: float) -> PackedVector2Array:
+	var out := PackedVector2Array([pts[0]])
+	var i := 0
+	while i < pts.size() - 1:
+		var j := i + 1
+		while j + 1 < pts.size() and j - i < 24:
+			var ok := true
+			for k in range(i + 1, j + 1):
+				if Geometry2D.get_closest_point_to_segment(pts[k], pts[i], pts[j + 1]).distance_squared_to(pts[k]) > tol * tol:
+					ok = false
+					break
+			if not ok:
+				break
+			j += 1
+		out.append(pts[j])
+		i = j
+	return out
+
+
+## A line to lay things along: {"pts", "sides" (unit vectors to the left), "along" (meters),
+## "f"}. "f" is 1, falling to 0 over the first / last `ramp` meters when `ramp0` / `ramp1`.
+## Cut to [from, to] meters of the road's line.
+static func line(pts: PackedVector2Array, sides: PackedVector2Array, along: PackedFloat32Array, from := 0.0,
+		to := INF, ramp := 0.0, ramp0 := false, ramp1 := false) -> Dictionary:
+	var end := minf(to, along[along.size() - 1])
+	var stops := [from, end]
+	if ramp0:
+		stops.append(from + ramp)
+	if ramp1:
+		stops.append(end - ramp)
+	stops.sort()
+	var out := {"pts": PackedVector2Array(), "sides": PackedVector2Array(), "along": PackedFloat32Array(), "f": PackedFloat32Array()}
+	var k := 0
+	for q in pts.size():
+		while k < stops.size() and (q == pts.size() - 1 or stops[k] < along[q]):
+			var x: float = stops[k]
+			k += 1
+			var i := maxi(q - 1, 0) if x < along[q] else q
+			var j := q
+			var w := 0.0 if i == j else (x - along[i]) / maxf(along[j] - along[i], 1e-6)
+			_push(out, pts[i].lerp(pts[j], w), sides[i].lerp(sides[j], w), x, from, end, ramp, ramp0, ramp1)
+		if along[q] > from and along[q] < end:
+			_push(out, pts[q], sides[q], along[q], from, end, ramp, ramp0, ramp1)
+	return out
+
+
+static func _push(out: Dictionary, p: Vector2, side: Vector2, x: float, from: float, end: float, ramp: float,
+		ramp0: bool, ramp1: bool) -> void:
+	var cnt: int = out.along.size()
+	if cnt > 0 and x - out.along[cnt - 1] < 0.02:
+		return
+	var f := 1.0
+	if ramp0:
+		f = minf(f, (x - from) / ramp)
+	if ramp1:
+		f = minf(f, (end - x) / ramp)
+	out.pts.append(p)
+	out.sides.append(side.normalized())
+	out.along.append(x)
+	out.f.append(clampf(f, 0.0, 1.0))

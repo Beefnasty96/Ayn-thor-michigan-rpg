@@ -12,6 +12,7 @@ Engine: **Godot 4.8** (free, open source, exports to Android, Mobile renderer).
 tools/            Python data pipeline (open data -> 1 km game tiles)
   build_tiles.py  build any range of tiles
   build_region.py plan / build / index the statewide 32 km map packs
+  bridges.py      bridges over water, roads and rails, and Michigan's big landmark bridges
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
 game/             Godot 4.8 project
@@ -21,7 +22,7 @@ game/             Godot 4.8 project
 docs/screenshots  renders from the game
 android/          sideload signing key used by the release build
 .github/workflows android-release.yml: APK + GitHub release on every push to main
-                  build-map.yml: builds all of Michigan into the "map-data-v1" release
+                  build-map.yml: builds all of Michigan into the "map-data-v2" release
 ```
 
 ## Try it
@@ -94,13 +95,26 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
   thin berm so a pond on a slope never hangs in the air), lets mapped rivers follow their valley,
   adds sand beaches along lakes and the bay, keeps bridges straight, drops tunnels, and clears trees
   off roads and lots.
-* Roads are draped on the exact terrain triangles in the game, so they never float or sink. Town
-  streets without mapped sidewalks get raised sidewalks with curbs; rural roads get gravel shoulders.
-* Small houses, garages and barns get pitched roofs; facades are siding, brick or window grids.
+* **Roads lie flush in the ground** (`game/scripts/ground_drape.gd`): roads, sidewalks and paths are
+  cut along the terrain's own triangles and sit 1–3 cm above them. Town streets without mapped
+  sidewalks get raised ones with curbs, ramps at the corners and grass rising to their back edge;
+  rural roads get gravel shoulders that thin out into the grass.
+* **Bridges** (`tools/bridges.py`, `game/scripts/bridge_builder.gd`) wherever a road, path or railway
+  crosses a lake, river or stream, or another road the map says it bridges: level decks, girders,
+  railings, piers, ground cleared underneath, solid to walk and ride on. The Mackinac, Ambassador,
+  Blue Water and Houghton–Hancock lift bridges have their towers, cables and arches. Ditches and
+  drains pass under roads in culverts, as they do in reality.
+* Small houses, garages and barns get pitched roofs; facades are siding, brick or panels.
+* **Windows are laid out wall by wall** (`game/scripts/facade.gd`, `game/shaders/facade.gdshaderinc`):
+  whole windows centred in equal bays, never on a corner, one row per storey at real sill heights,
+  in a style that fits the building (double-hung with shutters, shop fronts, office bands, arched
+  church windows, curtain walls ...), with frames, sills, blinds and curtains. Buildings whose
+  inside is built have **real see-through glass**, from the street and from indoors; farther ones
+  show a painted room behind reflecting glass.
 * **Every building can be entered.** Each gets a front door on the side facing the street
-  (with steps if it sits above the ground), lined up between its windows. Insides are generated
+  (with steps if it sits above the ground), in place of a window. Insides are generated
   for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real
-  storey heights, rooms with doorways, stairs between floors, windows that glow with daylight.
+  storey heights, rooms with doorways, stairs between floors, and windows you can look out of.
   Doors swing open as you walk up. The same building always gets the same layout.
 * **Buildings match their real use.** Each building is classified from its map type plus the
   businesses and places (Overture Maps places) that sit in it (`game/scripts/building_kinds.gd`):
@@ -134,11 +148,12 @@ tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km
 
 * **Build:** Actions → *Build Michigan map* → *Run workflow*. A plan job lists the regions, 20
   parallel jobs build them (`tools/build_region.py build`, ~1–3 min per region, Detroit is the
-  biggest at 71 MB) and upload each `r{ri}_{rj}.zip` to the release **map-data-v1**; a last job
+  biggest at 71 MB) and upload each `r{ri}_{rj}.zip` to the release **map-data-v2** (v1 has no bridges and serves
+  older versions of the game); a last job
   writes `index.json` there. Re-running only builds what is missing; tick *rebuild* after a
   pipeline change.
 * **In the game:** `game/scripts/map_catalog.gd` fetches `index.json`, then downloads the pack of
-  each region the player gets close to (nearest first) into `user://map/packs`, so you only
+  each region the player gets close to (nearest first) into `user://map2/packs`, so you only
   download where you go. The built-in Traverse City pilot is used until its pack is there.
   Android needs the INTERNET permission for this (set in the export preset).
 * **Great Lakes:** tiles that are only open water are not stored; the pack lists them with their
@@ -148,7 +163,7 @@ tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km
 * Locally: `python3 tools/build_region.py plan --out plan.json`, then
   `build --plan plan.json --regions 23,6 --out packs/` (needs ~7 GB RAM for Detroit), then
   `index --plan plan.json --meta packs/ --out packs/index.json`. Copy the packs and index into the
-  game's `user://map/` to test without downloading.
+  game's `user://map2/` to test without downloading.
 
 Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show past 3 km.
 
@@ -159,10 +174,10 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
 * Trees are placed procedurally on forest cells. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
 * Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
-  building's kind, not its real floor plan (open data has no floor plans). No loot yet, windows
-  can't be seen through, and floors above the 12th are sealed off. Buildings with no business
+  building's kind, not its real floor plan (open data has no floor plans). No loot yet, and floors above the 12th are sealed off. Buildings with no business
   listed in the data fall back to a guess from their map type and size.
-* Road intersections are overlapping ribbons, overpasses are approximate, no road signs.
+* Road intersections are overlapping ribbons, no road signs. The Gordie Howe bridge is
+  missing because the open data does not have it yet.
 * Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
   other products. Everything here comes from openly licensed sources.
 * Only the Michigan side is built (no Ontario / Wisconsin / Ohio across the borders).

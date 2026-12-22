@@ -1,63 +1,162 @@
-// Buildings. COLOR.rgb = wall/roof colour. COLOR.a = facade style:
-//   0 plain, 0.33 lap siding with house windows, 0.66 brick with windows, 1.0 window grid,
-//   0.56 brick with shop windows at street level; 0.43 / 0.76 / 0.9 = 0.33 / 0.66 / 1.0 without windows.
-// Walls: UV.x = meters along the facade, UV.y = meters above the ground. Roofs: UV = -1.
+// Buildings from outside. COLOR.rgb = wall / roof colour (sRGB). COLOR.a = wall material:
+//   0 plain, 0.33 lap siding, 0.66 brick, 1.0 concrete panels. Roofs: UV = -1.
+// Windows: see facade.gdshaderinc. Buildings whose inside is built (open_ids) get real
+// holes to look through; the others show a painted room behind reflecting glass.
+// WorldAssets also makes a copy with SOLID defined, without the holes, for distant tiles:
+// a shader that can't discard lets the GPU skip hidden buildings.
 shader_type spatial;
 render_mode cull_back;
 
-float win_mask(vec2 uv, float spacing_x, float spacing_y, float w0, float w1, float h0, float h1) {
-	float fx = fract(uv.x / spacing_x);
-	float fy = fract(uv.y / spacing_y);
-	return step(w0, fx) * step(fx, w1) * step(h0, fy) * step(fy, h1) * step(0.8, uv.y);
+#include "res://shaders/facade.gdshaderinc"
+
+uniform vec2 open_ids[16];  // building id, floors built
+
+varying flat int v_packed;
+varying flat float v_storey;
+varying flat float v_top;
+varying flat float v_skirt;
+varying flat float v_id;
+varying flat float v_open;
+varying vec3 wpos;
+varying vec3 wnrm;
+
+void vertex() {
+	v_storey = max(CUSTOM0.x, 0.5);
+	v_packed = int(CUSTOM0.y + 0.5);
+	v_id = CUSTOM0.z;
+	v_top = floor(CUSTOM0.w / 1024.0) * 0.05;
+	v_skirt = mod(CUSTOM0.w, 1024.0) * 0.05;
+	v_open = 0.0;
+	for (int k = 0; k < 16; k++) {
+		if (abs(open_ids[k].x - v_id) < 0.5) v_open = open_ids[k].y;
+	}
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+
+vec3 brick(vec3 c, vec2 uv, float detail) {
+	float row = floor(uv.y / 0.075);
+	float x = (uv.x + mod(row, 2.0) * 0.11) / 0.22;
+	float mortar = max(1.0 - step(0.06, fract(x)), 1.0 - step(0.12, fract(uv.y / 0.075)));
+	float tone = mix(1.0, 0.86 + 0.28 * hash3(row, floor(x), 1.0), detail);
+	return mix(c * tone, vec3(0.62, 0.59, 0.55), mortar * 0.55 * detail);
+}
+
+// What a window shows when the building isn't open: a plain room, by parallax.
+vec3 painted_room(Win w, vec3 dir, float bw) {
+	vec3 lo = vec3(-bw * 0.5 - 0.4, 0.0, 0.0);
+	vec3 hi = vec3(bw * 0.5 + 0.4, v_storey - 0.3, 3.6);
+	vec3 o = vec3(w.p, 0.0);
+	vec3 t = (mix(lo, hi, step(0.0, dir)) - o) / (dir + vec3(1e-4) * sign(dir + 1e-6));
+	float tm = min(t.x, min(t.y, t.z));
+	vec3 h = o + dir * tm;
+	float r = hash3(float(w.bay) + 7.0, float(w.level), mod(v_id, 977.0));
+	vec3 paint = mix(vec3(0.62, 0.57, 0.48), vec3(0.50, 0.54, 0.56), r);
+	vec3 c = paint;
+	if (tm == t.y) c = dir.y > 0.0 ? vec3(0.74) : vec3(0.34, 0.27, 0.21);
+	else if (tm == t.x) c = paint * 0.8;
+	return c * mix(0.75, 0.4, h.z / 3.6) * (0.75 + 0.5 * fract(r * 9.0));
 }
 
 void fragment() {
 	vec3 c = COLOR.rgb;
+	float mat = COLOR.a;
 	float rough = 0.9;
-	float style = COLOR.a;
-	// Fade fine patterns out with distance so they don't shimmer (no mipmaps for procedural detail).
-	float detail = 1.0 - smoothstep(0.02, 0.06, fwidth(UV.y));
-	// 0.43 / 0.76 / 0.9: same facades without windows (the wall a door is cut into).
-	float has_win = 1.0 - step(0.4, style) * (1.0 - step(0.5, style))
-		- step(0.72, style) * (1.0 - step(0.8, style))
-		- step(0.8, style) * (1.0 - step(0.95, style));
+	float spec = 0.15;
+	vec3 glow = vec3(0.0);
 	if (UV.x >= 0.0) {
-		float win = 0.0;
-		float shop_glass = 0.0;
-		if (style > 0.2 && style < 0.5) {
-			// Horizontal lap siding: a thin shadow line every 20 cm.
-			c *= 1.0 - 0.10 * detail * smoothstep(0.75, 1.0, fract(UV.y / 0.2));
-			win = win_mask(UV, 4.5, 2.9, 0.38, 0.62, 0.30, 0.75);
-			// White window trim.
-			float trim = win_mask(UV, 4.5, 2.9, 0.35, 0.65, 0.26, 0.79) * (1.0 - win) * has_win;
-			c = mix(c, vec3(0.92), trim);
-		} else if (style > 0.5 && style < 0.8) {
-			// Running-bond brick.
-			float row = floor(UV.y / 0.075);
-			float bx = fract((UV.x + mod(row, 2.0) * 0.11) / 0.22);
-			float by = fract(UV.y / 0.075);
-			float mortar = max(1.0 - step(0.06, bx), 1.0 - step(0.12, by));
-			c = mix(c * (0.9 + 0.2 * fract(sin(row * 12.9898 + floor((UV.x + mod(row, 2.0) * 0.11) / 0.22) * 78.233) * 43758.5453)), vec3(0.70, 0.68, 0.64), mortar * 0.7 * detail);
-			win = win_mask(UV, 3.4, 3.2, 0.28, 0.72, 0.30, 0.78);
-			if (style < 0.6) {
-				// Storefront: shop windows along the street, thin mullions every 3 m.
-				float fx = fract(UV.x / 3.0);
-				float shop = step(0.55, UV.y) * step(UV.y, 2.85) * step(0.03, fx) * step(fx, 0.97);
-				win = UV.y < 3.3 ? shop : win;
-				shop_glass = UV.y < 3.3 ? shop : 0.0;
-			}
-		} else if (style > 0.8) {
-			win = win_mask(UV, 3.2, 3.1, 0.28, 0.72, 0.32, 0.78);
-			c *= 1.0 - 0.15 * (1.0 - step(0.06, fract(UV.y / 3.1)));
+		// Fade fine patterns out with distance so they don't shimmer.
+		float px = fwidth(UV.y) + fwidth(UV.x);
+		float detail = 1.0 - smoothstep(0.02, 0.06, px);
+		float seg = UV2.y < 0.0 ? -UV2.y : float(v_packed >> 16) * UV2.y + 1.0;
+		float corner = min(UV.x, seg - UV.x);
+		bool siding = mat > 0.2 && mat < 0.5;
+		bool masonry = mat > 0.5 && mat < 0.8;
+		vec3 trim = siding ? vec3(0.90, 0.90, 0.87) : (masonry ? vec3(0.70, 0.67, 0.61) : c * 0.82);
+		if (siding) {
+			c *= 1.0 - 0.14 * detail * smoothstep(0.72, 1.0, fract(UV.y / 0.18));
+			c = mix(c, trim, step(corner, 0.11));                       // corner boards
+		} else if (masonry) {
+			c = brick(c, UV, detail);
+		} else if (mat > 0.8) {
+			vec2 j = vec2(fract(UV.x / 2.4) * 2.4, fract(UV.y / v_storey) * v_storey);
+			c *= 1.0 - 0.16 * detail * (1.0 - step(0.03, min(j.x, j.y)));  // panel joints
+		} else {
+			c *= 0.96 + 0.04 * step(0.5, fract(UV.x / 0.3)) * detail;   // ribbed metal
 		}
-		win *= has_win;
-		// Shop glass: lighter, with a sky reflection fading down to the lit shop inside.
-		vec3 glass = mix(vec3(0.10, 0.12, 0.15),
-			mix(vec3(0.42, 0.40, 0.34), vec3(0.45, 0.55, 0.64), smoothstep(0.6, 2.8, UV.y)), shop_glass * has_win);
-		c = mix(c, glass, win);
-		rough = mix(rough, 0.15, win);
+		// Eaves board or cornice, foundation, and grime near the ground.
+		c = mix(c, trim, step(v_top - UV.y, siding ? 0.2 : 0.3));
+		if (masonry) c *= 1.0 - 0.25 * step(abs(v_top - UV.y - 0.34), 0.04);
+		float up = UV.y + v_skirt;
+		if (up < -0.02) c = vec3(0.50, 0.49, 0.47) * (1.0 - 0.10 * detail * step(fract(UV.y / 0.2), 0.08));
+		else c *= 0.88 + 0.12 * smoothstep(0.0, 0.7, up);
+
+		Win w = find_window(UV, UV2, v_storey, v_packed, v_top);
+		if (w.style != W_NONE) {
+			float hw = w.size.x * 0.5;
+			if (w.style == W_SHOP) {
+				// Panelled base, and a dark band over the glass for the name.
+				if (w.p.y < w.size.y) c = trim * 0.55;
+				float over = w.p.y - w.size.z;
+				if (over > 0.0 && over < 0.75) c = mix(vec3(0.16, 0.18, 0.20), vec3(0.24, 0.15, 0.13), step(0.5, hash3(v_id, 2.0, 1.0)));
+			} else if (w.style == W_SHUTTERS && w.p.y > w.size.y && w.p.y < w.size.z && abs(w.p.x) > hw + 0.09 && abs(w.p.x) < hw + 0.50) {
+				vec3 sh = mix(vec3(0.13, 0.19, 0.17), vec3(0.20, 0.20, 0.27), step(0.5, hash3(v_id, 5.0, 1.0)));
+				c = sh * (1.0 - 0.3 * detail * step(0.6, fract(w.p.y / 0.07)));
+			}
+			// Surround: boards on siding, stone sill and lintel on brick.
+			bool framed = siding || w.style == W_ARCHED;
+			if (framed && w.d > 0.0 && w.d < 0.10) c = trim;
+			if (w.style != W_CURTAIN && w.style != W_SHOP && w.style != W_GLASSHOUSE && w.size.y > 0.1) {
+				if (abs(w.p.x) < hw + 0.12 && w.p.y < w.size.y && w.p.y > w.size.y - 0.12) c = trim;
+				if (masonry && w.style != W_ARCHED && abs(w.p.x) < hw + 0.15 && w.p.y > w.size.z && w.p.y < w.size.z + 0.2) c = trim;
+				// Soft shade under the sill.
+				if (abs(w.p.x) < hw + 0.1) c *= 1.0 - 0.28 * smoothstep(0.3, 0.12, w.size.y - w.p.y) * step(w.p.y, w.size.y - 0.12);
+			}
+			if (w.d < 0.0) {
+				vec3 n = normalize(wnrm);
+				vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
+				vec3 along = vec3(-n.z, 0.0, n.x);
+				vec3 dir = vec3(dot(v, along), v.y, max(-dot(v, n), 0.05));
+				float fw = frame_width(w.style);
+				vec3 frame = (w.style == W_CURTAIN || w.style == W_SHOP || w.style == W_OFFICE) ? vec3(0.20, 0.21, 0.23) : vec3(0.88, 0.88, 0.86);
+				if (w.style == W_DECK) {
+					c = vec3(0.10, 0.10, 0.11) * (0.6 + 0.6 * step(0.7, w.p.y));
+				} else if (!is_glass(w.style)) {
+					c = big_door(w, COLOR.rgb);
+				} else if (w.d > -fw || w.bar > 0.5) {
+					c = frame;
+				} else {
+					float cloth = curtain(w, v_id);
+#ifndef SOLID
+					if (cloth < 0.5 && float(w.level) < v_open - 0.5) discard;
+#endif
+					// Sky and ground mirrored in the glass, stronger at a glancing angle.
+					vec3 r = reflect(v, n);
+					vec3 sky = mix(vec3(0.70, 0.78, 0.86), vec3(0.32, 0.52, 0.80), clamp(r.y * 1.6, 0.0, 1.0));
+					sky = mix(vec3(0.30, 0.33, 0.29), sky, smoothstep(-0.04, 0.04, r.y));
+					float fres = 0.10 + 0.75 * pow(1.0 - dir.z, 4.0);
+					vec3 room = cloth > 0.5 ? curtain_color(w, v_id) * 0.75 : painted_room(w, dir, UV2.y) * 0.62;
+					if (w.style == W_ARCHED) {
+						// Stained glass.
+						float s = hash3(floor(w.p.x / 0.33), floor(w.p.y / 0.35), 4.0);
+						room = 0.55 * (0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + s)));
+					}
+					if (w.style == W_CURTAIN) fres += 0.22;
+					vec3 g = mix(pow(room, vec3(2.2)), pow(sky, vec3(2.2)), min(fres, 0.9));
+					// The reveal shades the top of the glass.
+					g *= 0.65 + 0.35 * smoothstep(0.0, 0.22, w.size.z - w.p.y);
+					glow = g * 0.95;
+					c = vec3(0.0);
+					rough = 0.12;
+					spec = 0.5;
+				}
+			}
+		}
 	}
-	ALBEDO = pow(c, vec3(2.2));  // palette is written in sRGB
+	// The palette is written in sRGB; real paint and brick are duller than it is.
+	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.82);
+	ALBEDO = pow(c, vec3(2.2)) * 0.8;
+	EMISSION = glow;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.15, 0.5, 1.0 - rough);
+	SPECULAR = spec;
 }

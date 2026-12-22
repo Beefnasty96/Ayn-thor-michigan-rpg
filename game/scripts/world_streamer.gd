@@ -226,10 +226,16 @@ func _attach(res: Dictionary) -> void:
 	var node := Node3D.new()
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
-	_add_mesh(node, res.terrain, assets.terrain_material_for(res.landcover), "Terrain")
+	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.landcover)
+	_add_mesh(node, res.terrain, ground_mat, "Terrain")
 	_add_mesh(node, res.get("water"), assets.water_material, "Water")
-	_add_mesh(node, res.get("roads"), assets.road_material, "Roads")
-	var b := _add_mesh(node, res.get("buildings"), assets.building_material, "Buildings")
+	# Roads lie flat on the ground: a shadow under them would make them look like they float.
+	for flat: MeshInstance3D in [_add_mesh(node, res.get("roads"), assets.road_material, "Roads"), _add_mesh(node, res.get("verges"), ground_mat, "Verges")]:
+		if flat != null:
+			flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
+	var b := _add_mesh(node, res.get("buildings"),
+		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
 	if b and res.lod == MapTileBuilder.LOD_FAR:
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mm: MultiMesh in res.get("trees", []):
@@ -259,6 +265,10 @@ func _attach(res: Dictionary) -> void:
 			var bs := CollisionShape3D.new()
 			bs.shape = res.building_shape
 			body.add_child(bs)
+		if res.get("bridge_shape"):
+			var br := CollisionShape3D.new()
+			br.shape = res.bridge_shape
+			body.add_child(br)
 		node.add_child(body)
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
@@ -358,6 +368,7 @@ func _update_interiors() -> void:
 				it.node.queue_free()
 			_close_door(it.k, it.bi)
 			_interiors.erase(key)
+	_open_windows()
 	for key in keep:
 		if _interiors.has(key):
 			continue
@@ -373,6 +384,15 @@ func _update_interiors() -> void:
 			_int_done.append([key, r])
 			_mutex.unlock())
 		_int_tasks[id] = key
+
+
+func update_interiors_now() -> void:
+	_int_timer = 0.3
+	_update_interiors()
+
+
+func interiors_pending() -> int:
+	return _int_tasks.size() + _int_done.size()
 
 
 func _collect_interiors() -> void:
@@ -400,6 +420,12 @@ func _collect_interiors() -> void:
 			mi.mesh = r.mesh
 			mi.material_override = assets.interior_material
 			node.add_child(mi)
+			if r.glass != null:
+				var gi := MeshInstance3D.new()
+				gi.mesh = r.glass
+				gi.material_override = assets.glass_material
+				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.add_child(gi)
 			var body := StaticBody3D.new()
 			var cs := CollisionShape3D.new()
 			cs.shape = r.shape
@@ -409,6 +435,18 @@ func _collect_interiors() -> void:
 		it.node = node
 		it.floors = r.get("floors", 0)
 		it.stair = r.get("stair", {})
+	if not batch.is_empty():
+		_open_windows()
+
+
+## Tell the building shader which buildings have an inside, so their windows are see-through.
+func _open_windows() -> void:
+	var ids := PackedVector2Array()
+	for key in _interiors:
+		var it: Dictionary = _interiors[key]
+		if it.node != null and is_instance_valid(it.node) and int(it.get("floors", 0)) > 0 and ids.size() < 16:
+			ids.append(Vector2(Facade.building_id(it.k.x, it.k.y, it.bi), it.floors))
+	assets.set_open_buildings(ids)
 
 
 ## Doors of buildings with an interior swing open when the player walks up to them.

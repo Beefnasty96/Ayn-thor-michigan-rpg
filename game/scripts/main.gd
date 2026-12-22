@@ -2,6 +2,7 @@ extends Node3D
 ## Boots the Michigan world: sky, sun, the tile streamer, the player and a small HUD.
 ##
 ## Screenshot mode (used for automated checks), after `--` on the command line:
+##   --data=DIR   use the tiles tools/build_tiles.py wrote to DIR instead of the built-in ones
 ##   --shot=out.png --at=LON,LAT --yaw=DEG --pitch=DEG --alt=M [--radius=N]
 
 const TREE_DENSITY := 0.45
@@ -45,6 +46,7 @@ func _ready() -> void:
 	_make_environment()
 	catalog = MapCatalog.new()
 	catalog.name = "MapCatalog"
+	catalog.builtin_root = _shot.get("data", catalog.builtin_root)
 	add_child(catalog)
 	streamer = WorldStreamer.new()
 	streamer.name = "World"
@@ -67,7 +69,13 @@ func _ready() -> void:
 	if is_nan(ground):
 		ground = 200.0
 	player.global_position = streamer.to_scene(spawn, ground + float(_shot.get("alt", 0.5)))
-	if _shot.has("path") and not _shot.has("enter") and not _shot.has("ride"):
+	if _shot.has("shots"):
+		player.set_flying(true)
+		player.set_process(false)
+		player.set_physics_process(false)
+		set_physics_process(false)
+		_take_screenshots.call_deferred(_shot.shots)
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -232,7 +240,7 @@ func _make_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.75
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -247,7 +255,7 @@ func _make_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-42, -35, 0)
-	sun.light_energy = 1.7
+	sun.light_energy = 1.45
 	sun.light_color = Color(1.0, 0.97, 0.9)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -337,6 +345,28 @@ func _process(delta: float) -> void:
 	hud.text = text
 
 
+## Several screenshots in one run: --shots=FILE, each line "out.png lon lat yaw pitch alt".
+func _take_screenshots(file: String) -> void:
+	for line in FileAccess.get_file_as_string(file).split("\n", false):
+		var a := line.split(" ", false)
+		var w := _lonlat_to_world(Vector2(float(a[1]), float(a[2])))
+		player.global_position = streamer.to_scene(w, 500.0)
+		player.set_look(-deg_to_rad(float(a[3])), deg_to_rad(float(a[4])))
+		for _f in 2:
+			await get_tree().process_frame
+		while streamer.pending_count() > 0:
+			await get_tree().process_frame
+		var g := streamer.height_at(w)
+		player.global_position = streamer.to_scene(w, (200.0 if is_nan(g) else g) + float(a[5]))
+		streamer.update_interiors_now()
+		while streamer.interiors_pending() > 0:
+			await get_tree().process_frame
+		for _f in 4:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(a[0])
+	get_tree().quit()
+
+
 func _take_screenshot() -> void:
 	# Let streaming settle and shaders compile, then grab the frame.
 	for _f in 90:
@@ -355,6 +385,9 @@ func _take_screenshot() -> void:
 ## floating origin. Run with: godot --headless -- --autotest=20
 func _autotest(seconds: float) -> void:
 	await get_tree().create_timer(2.0).timeout
+	if _shot.has("alt"):   # drop from this height above the ground, to land on a bridge
+		player.global_position.y += float(_shot.alt)
+		await get_tree().create_timer(4.0).timeout
 	var w := streamer.to_world(player.global_position)
 	print("AUTOTEST walk: on_floor=%s y=%.2f ground=%.2f" % [player.is_on_floor(), player.global_position.y, streamer.height_at(w)])
 	player.set_flying(true)
