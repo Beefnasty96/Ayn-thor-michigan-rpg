@@ -9,8 +9,9 @@ joints; the approach roads are then ramped to meet the deck.
 """
 from __future__ import annotations
 
+import heapq
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import numpy as np
 import rasterio
@@ -25,6 +26,8 @@ import sources
 
 STEP = 4.0            # meters between points along a line
 GRADE = 0.045         # steepest approach ramp
+ROOM = 22.0           # from the edge of a road to where the deck above it ends
+CLEAR, CLEAR_RAIL, CLEAR_FOOT = 5.4, 6.8, 3.6     # deck surface above what runs under it
 FOOT = {"footway", "sidewalk", "crosswalk", "path", "cycleway", "steps", "bridleway", "pedestrian"}
 TRAIL = {"footway", "path", "track", "bridleway", "steps", "cycleway"}
 MAJOR = {"motorway", "trunk", "primary"}
@@ -102,6 +105,87 @@ def water_areas(water_table, to_meters, box, skip):
     return polys
 
 
+def count_legs(table):
+    """Connector -> how many ways of driving on it has (3 or more: a junction)."""
+    legs = Counter()
+    for sub, cls, con in zip(table["subtype"], table["class"], table["connectors"]):
+        if sub == "road" and cls not in FOOT:
+            for c in con or []:
+                legs[c["connector_id"]] += 2 if 0.0 < c["at"] < 1.0 else 1
+    return legs
+
+
+def _level(s, at):
+    """Mapped level of a road at a place (meters along it)."""
+    f = at / s["g"].length
+    return max([v for v, a, b in s["lv"] if a - 0.02 <= f <= b + 0.02], default=0)
+
+
+def overpass_spans(segs, geoms):
+    """[(segment, from, to)]: decks long enough to clear the roads and railways they cross.
+    Often only the few meters above the road are mapped as a bridge; the ground needs room
+    to come down beside the road below."""
+    tree = shapely.STRtree(geoms)
+    over = np.array([k for k, s in enumerate(segs) if s["bridge_m"]], dtype=int)
+    if not len(over):
+        return []
+    ki, mi = tree.query(geoms[over], predicate="crosses")
+    ki = over[ki]
+    hits = shapely.intersection(geoms[ki], geoms[mi])
+    ends = defaultdict(list)
+    for k, s in enumerate(segs):
+        if s["c"] not in FOOT and s["c"] != "rail":
+            co = s["g"].coords
+            ends[node_key(co[0])].append((k, 0))
+            ends[node_key(co[-1])].append((k, -1))
+    out = []
+    for k, m, p in zip(ki, mi, hits):
+        s, o = segs[k], segs[m]
+        if o["c"] in FOOT and o["w"] < 3.0:
+            continue
+        for q in getattr(p, "geoms", [p]):
+            if q.geom_type != "Point":
+                continue
+            d, e = s["g"].project(q), o["g"].project(q)
+            if not any(a - 2.0 <= d <= b + 2.0 for a, b in s["bridge_m"]):
+                continue
+            if any(a <= e <= b for a, b in o["bridge_m"]) and _level(o, e) >= _level(s, d):
+                continue
+            half = (o["w"] / 2 + (ROOM if o["c"] not in FOOT else 5.0)) / max(_sine(s["g"], d, o["g"], e), 0.5)
+            for way in (-1, 1):
+                _reach(segs, ends, k, d, way, half, out)
+    return out
+
+
+def _sine(g, d, h, e):
+    u, v = (np.subtract(r.interpolate(min(t + 3, r.length)).coords[0], r.interpolate(max(t - 3, 0)).coords[0])
+            for r, t in ((g, d), (h, e)))
+    return abs(u[0] * v[1] - u[1] * v[0]) / max(np.hypot(*u) * np.hypot(*v), 1e-6)
+
+
+def _reach(segs, ends, k, at, way, far, out):
+    """A deck from `at` along the road for `far` meters, also into the next pieces of the road,
+    but never across a junction."""
+    for _ in range(4):
+        s = segs[k]
+        L = s["g"].length
+        stop = [j for j in s["joints"] if (j - at) * way > 0.5 and 1.0 < j < L - 1.0]
+        room = min([abs(j - at) - 1.5 for j in stop] + [far])
+        to = min(max(at + way * room, 0.0), L)
+        if abs(to - at) > 0.5:
+            out.append((k, min(at, to), max(at, to)))
+        left = far - abs(to - at)
+        end = L if way > 0 else 0.0
+        if left < 1.0 or abs(to - end) > 0.01 or room < far:
+            return
+        nxt = [t for t in ends[node_key(s["g"].coords[-1 if way > 0 else 0])] if t[0] != k]
+        if len(nxt) != 1 or any(abs(j - end) < 1.0 for j in s["joints"]):
+            return
+        k, side = nxt[0]
+        way, far = (1, left) if side == 0 else (-1, left)
+        at = 0.0 if side == 0 else segs[k]["g"].length
+
+
 def split_segments(segs, polys, streams):
     """segs: dicts with g (LineString, meters), bridge / tunnel fraction ranges, c, w ...
     streams: [(line, width)] of the rivers and streams a road needs a bridge over.
@@ -113,6 +197,8 @@ def split_segments(segs, polys, streams):
         spans[k] = [[a * L, b * L] for a, b in s["bridge"]]
         s["wet"] = []
         s["drop"] = [[a * L, b * L] for a, b in s["tunnel"]]
+    for k, a, b in overpass_spans(segs, geoms):
+        spans[k].append([a, b])
     if polys:
         tree = shapely.STRtree(polys)
         li, pi = tree.query(geoms, predicate="intersects")
@@ -167,7 +253,8 @@ def split_segments(segs, polys, streams):
                 continue
             br = any(x <= m <= y for x, y in on)
             g = s["g"] if (a == 0.0 and b == L) else substring(s["g"], a, b)
-            parts.append(dict(g=g, c=s["c"], w=s["w"], n=s["n"], sc=s["sc"], br=br,
+            parts.append(dict(g=g, c=s["c"], w=s["w"], n=s["n"], sc=s["sc"], ow=s["ow"], br=br,
+                              lv=max([v for v, x, y in s["lv"] if x * L < b - 0.5 and y * L > a + 0.5], default=0),
                               wet=br and any(x < b and y > a for x, y in s["wet"]),
                               flagged=br and any(x < b and y > a for x, y in s["bridge_m"])))
     return parts
@@ -378,6 +465,113 @@ def _ramp_roads(lines, touch, ground_z):
             if f[-1] > 0.02 and other not in done:
                 done[other] = float(zz[-1])
                 queue.append((other, done[other]))
+
+
+def _way_up(x, rise, flat, grade):
+    """How much of a rise is left `x` meters from its middle: flat, then a smooth ramp."""
+    t = np.clip((x - flat) / (1.5 * abs(rise) / grade), 0, 1)
+    return rise * (1 - t * t * (3 - 2 * t))
+
+
+def _bend(lines, touch, k, at, rise, flat, moves):
+    """Raise (or lower) a line by `rise` at a place, with ramps on along everything it meets."""
+    grade = 0.08 if lines[k]["c"] in FOOT else 0.05
+    far = flat + 1.5 * abs(rise) / grade
+    better = np.maximum if rise > 0 else np.minimum
+    d = lines[k]["d"]
+    moves[k] = better(moves[k], _way_up(np.abs(d - at), rise, flat, grade)) if k in moves \
+        else _way_up(np.abs(d - at), rise, flat, grade)
+    heap = [(at, node_key(lines[k]["xy"][0])), (float(d[-1]) - at, node_key(lines[k]["xy"][-1]))]
+    heapq.heapify(heap)
+    seen = set()
+    while heap:
+        x, node = heapq.heappop(heap)
+        if node in seen or x >= far:
+            continue
+        seen.add(node)
+        for o, end in touch[node]:
+            ln = lines[o]
+            if o == k or ln["c"] == "rail" and lines[k]["c"] != "rail":
+                continue
+            od = ln["d"] if end == 0 else ln["d"][-1] - ln["d"]
+            lift = _way_up(x + od, rise, flat, grade)
+            moves[o] = better(moves[o], lift) if o in moves else lift
+            heapq.heappush(heap, (x + float(ln["d"][-1]), node_key(ln["xy"][-1 if end == 0 else 0])))
+
+
+def clear_crossings(lines, log):
+    """Room under every bridge. The elevation data has no bridges, so a ramp that is on stilts
+    all the way, or a short bridge over a road in a cutting, comes out too low, some even flat on
+    the road they cross. Bridges are raised with ramps on both sides; under city streets and
+    railways the road below is dug out instead."""
+    touch = defaultdict(list)
+    for k, ln in enumerate(lines):
+        ln["d"] = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(ln["xy"], axis=0).T))])
+        for end in (0, -1):
+            touch[node_key(ln["xy"][end])].append((k, end))
+    geoms = np.array([shapely.LineString(ln["xy"]) for ln in lines], dtype=object)
+    decks = np.array([k for k, ln in enumerate(lines) if ln["br"] and not ln.get("lm")], dtype=int)
+    if not len(decks):
+        return
+    ki, mi = shapely.STRtree(geoms).query(geoms[decks], predicate="crosses")
+    ki = decks[ki]
+    hits = shapely.intersection(geoms[ki], geoms[mi])
+    todo = []
+    for u, o, p in zip(ki.tolist(), mi.tolist(), hits):
+        a, b = lines[u], lines[o]
+        if b.get("lm") or b["br"] and b["lv"] >= a["lv"] or not a["flagged"] and a["lv"] <= b["lv"]:
+            continue
+        for q in getattr(p, "geoms", [p]):
+            if q.geom_type != "Point":
+                continue
+            d, e = geoms[u].project(q), geoms[o].project(q)
+            sine = max(_sine(geoms[u], d, geoms[o], e), 0.4)
+            need = CLEAR_RAIL if b["c"] == "rail" else CLEAR_FOOT if b["c"] in FOOT else CLEAR
+            todo.append((u, d, o, e, b["w"] / 2 / sine + 3.0, a["w"] / 2 / sine + 3.0, need))
+            if not b["br"] and b["c"] != "rail" and b["c"] not in FOOT:
+                on = np.abs(b["d"] - e) < a["w"] / 2 / sine + 16.0
+                b["under"] = b.get("under", False) | on
+
+    def gaps():
+        return np.array([np.interp(d, lines[u]["d"], lines[u]["z"]) - np.interp(e, lines[o]["d"], lines[o]["z"])
+                         for u, d, o, e, *_ in todo])
+
+    if not todo:
+        return
+    need = np.array([t[-1] for t in todo])
+    first = gaps()
+    for turn in range(8):
+        low = need - gaps()
+        moves = {}
+        for q in np.flatnonzero(low > 0.12):
+            u, d, o, e, fu, fo, _ = todo[q]
+            a, b = lines[u], lines[o]
+            dig = not b["br"] and b["c"] != "rail" and b["c"] not in FOOT and not b.get("lm") and turn < 5 and (
+                a["c"] == "rail" or b["c"] in ("motorway", "trunk") and a["c"] not in ("motorway", "trunk") and a["c"] not in FOOT)
+            part = {}
+            if dig:
+                _bend(lines, touch, o, e, -float(low[q]), fo, part)
+            else:
+                _bend(lines, touch, u, d, float(low[q]), fu, part)
+            for k, m in part.items():
+                up, down = moves.get(k, (0.0, 0.0))
+                moves[k] = (np.maximum(up, m), np.minimum(down, m))
+        if not moves:
+            break
+        for k, (up, down) in moves.items():
+            lines[k]["z"] = lines[k]["z"] + up + down
+    after = gaps()
+    log(f"  {len(todo)} crossings under bridges: {int((first < need - 1.0).sum())} were too low, now "
+        f"{int((after < need - 1.0).sum())}; lowest {after.min():.1f} m, {turn} rounds")
+    ground_z = {}
+    _snap_walkways(lines, touch, ground_z)
+    _ramp_roads(lines, touch, ground_z)
+
+
+def abutment_points(ln):
+    """The first meters of a deck, where it still rests on the bank."""
+    d = ln["d"]
+    return (np.minimum(d, d[-1] - d) < min(7.0, d[-1] * 0.2)) & (not ln["wet"] and not ln.get("lm"))
 
 
 def clear_under(reg, H, lines, S):

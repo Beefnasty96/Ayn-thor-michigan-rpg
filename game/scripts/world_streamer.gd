@@ -10,6 +10,8 @@ signal origin_shifted(offset: Vector3)
 
 const TILE := 1000.0
 const TREE_VIEW := 800.0     ## trees are hidden beyond this distance (meters)
+const SIGN_VIEW := 600.0     ## stop signs and traffic lights
+const PLATE_VIEW := 320.0    ## street names (both to the middle of a 250 m piece of a tile)
 
 @export var near_radius := 1     ## tiles (Chebyshev) with full detail and collision
 @export var far_radius := 3      ## tiles with coarse terrain and buildings
@@ -259,6 +261,13 @@ func _attach(res: Dictionary) -> void:
 		node.add_child(dmi)
 	for sign: Dictionary in res.get("signs", []):
 		_add_sign(node, sign)
+	var street: Dictionary = res.get("street", {})
+	for m: ArrayMesh in street.get("signs", []):
+		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
+	for m: ArrayMesh in street.get("plates", []):
+		var names := _add_mesh(node, m, assets.sign_material, "StreetNames")
+		names.visibility_range_end = PLATE_VIEW
+		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -277,6 +286,10 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
+		if street.has("shape"):
+			var poles := CollisionShape3D.new()
+			poles.shape = street.shape
+			body.add_child(poles)
 		node.add_child(body)
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),

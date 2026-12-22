@@ -29,6 +29,7 @@ Per tile we write two files:
                       Bridge decks add "br": 1, "a": meters from the bridge's start, "pi": [point
                       indices with a pier], "rl" / "rr": left / right railing per point as a
                       string of 0 / 1 (absent = railing everywhere), "lm": 1 on a landmark bridge.
+                      One-way roads have "ow": 1 (along "p") or -1 (against it), ramps "lk": 1.
         "lm":        [towers and cables of the Mackinac Bridge etc., see add_landmark],
         "buildings": [{"c": class, "b": base_z, "t": roof_z, "o": [u,v,...], "i": [[u,v,...]], "r": [u,v,...]}],
                       Small streams are here too, "c": "water_stream" etc., drawn on the ground:
@@ -85,6 +86,8 @@ ROAD_WIDTH = {
     "pedestrian": 5.0, "track": 3.5, "footway": 2.0, "sidewalk": 2.0, "crosswalk": 3.0,
     "path": 1.8, "cycleway": 2.5, "steps": 2.0, "bridleway": 2.0, "unknown": 5.0,
 }
+LINK_WIDTH = {"motorway": 7.5, "trunk": 7.5, "primary": 6.5}                 # ramps
+ONE_WAY_WIDTH = {"motorway": 15.5, "trunk": 11.5, "primary": 10.0}            # one side of a divided road
 RAIL_WIDTH = 3.2
 CARVE_MIN_WIDTH = 4.0  # only carve terrain for roads at least this wide
 STREET_CLASSES = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street"}
@@ -112,6 +115,27 @@ def to_meters(geom):
 
 def stable_rand(s: str) -> float:
     return int(hashlib.md5(s.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+
+
+def road_width(cls, link, one_way, rules=None) -> float:
+    """Width of a road in meters: mapped, or usual for its kind."""
+    vals = [w["value"] for w in rules or [] if w.get("value") and not w.get("between")]
+    if vals and 2.0 <= vals[0] <= 40.0:
+        return float(vals[0])
+    width = ROAD_WIDTH.get(cls, 5.0)
+    if link:
+        return LINK_WIDTH.get(cls, min(width, 6.0))
+    return ONE_WAY_WIDTH.get(cls, width) if one_way else width
+
+
+def one_way(rules) -> int:
+    """1: only along the road's points, -1: only against them, 0: both ways."""
+    for r in rules or []:
+        w = r["when"] or {}
+        if (r["access_type"] == "denied" and w.get("heading") and not r["between"]
+                and not any(w.get(k) for k in ("mode", "using", "vehicle", "during"))):
+            return 1 if w["heading"] == "backward" else -1
+    return 0
 
 
 class Region:
@@ -183,15 +207,13 @@ def prepare_lines(reg: Region, H, seg_table, water_table, riv, log):
     region_box = box(reg.X0 - 300, reg.Y0 - 300, reg.X1 + 300, reg.Y1 + 300)
     segs = []
     d = seg_table.to_pydict()
+    legs = bridges.count_legs(d)
     for k, g in enumerate(shapely.from_wkb(d["geometry"])):
         sub, cls = d["subtype"][k], d["class"][k] or "unknown"
+        way = link = 0
         if sub == "road":
-            width = ROAD_WIDTH.get(cls, 5.0)
-            wr = d["width_rules"][k] if "width_rules" in d else None
-            if wr:
-                vals = [w["value"] for w in wr if w.get("value") and not w.get("between")]
-                if vals and 2.0 <= vals[0] <= 40.0:
-                    width = float(vals[0])
+            way, link = one_way(d["access_restrictions"][k]), d["subclass"][k] == "link"
+            width = road_width(cls, link, way, d["width_rules"][k])
             flags = d["road_flags"][k] if "road_flags" in d else None
         elif sub == "rail":
             if cls in ("abandoned", "disused"):
@@ -205,7 +227,9 @@ def prepare_lines(reg: Region, H, seg_table, water_table, riv, log):
             continue
         name = (d["names"][k] or {}).get("primary") if d.get("names") else None
         spans = bridges.flag_ranges(flags, "is_bridge")
-        segs.append(dict(g=g, c=cls, w=width, n=name, sc=d["subclass"][k] if "subclass" in d else None,
+        segs.append(dict(g=g, c=cls, w=width, n=name, sc=d["subclass"][k], ow=way,
+                         lv=[(r["value"], *(r["between"] or (0.0, 1.0))) for r in d["level_rules"][k] or []],
+                         joints=[c["at"] * g.length for c in d["connectors"][k] or [] if legs[c["connector_id"]] >= 3],
                          bridge=spans, bridge_m=[(a * g.length, b * g.length) for a, b in spans],
                          tunnel=bridges.flag_ranges(flags, "is_tunnel")))
     polys = bridges.water_areas(water_table, to_meters, region_box, water.SKIP)
@@ -224,6 +248,7 @@ def prepare_lines(reg: Region, H, seg_table, water_table, riv, log):
             out.append(dict(ln, xy=xy, z=z))
     bridges.tag_landmarks(out)
     bridges.solve_decks(reg, H, out, polys, bridges.DemPoints(TO_LL))
+    bridges.clear_crossings(out, log)
     log(f"  {len(out)} road / rail polylines, {sum(ln['br'] for ln in out)} bridges")
     return out, polys
 
@@ -231,31 +256,47 @@ def prepare_lines(reg: Region, H, seg_table, water_table, riv, log):
 def carve_roads(reg: Region, H, lines):
     """Flatten terrain under roads so the road ribbons sit on the ground. Returns the ground and
     which posts carry a road."""
+    road = np.zeros(H.size, bool)
     pts, zs, hw = [], [], []
     for ln in lines:
-        if ln["br"] or ln["w"] < CARVE_MIN_WIDTH:
+        if ln["w"] < CARVE_MIN_WIDTH:
             continue
-        pts.append(ln["xy"])
-        zs.append(ln["z"])
-        hw.append(np.full(len(ln["z"]), ln["w"] / 2 + (2.0 if ln.get("sw") else 0.0)))
-    road = np.zeros(H.size, bool)
+        half = np.full(len(ln["z"]), ln["w"] / 2 + (2.0 if ln.get("sw") else 0.0))
+        if ln["br"]:
+            on = bridges.abutment_points(ln)          # solid ground under the ends of a deck
+            half -= 1.0
+        else:
+            on = np.ones(len(half), bool)
+            if "under" in ln:                         # whole grid cells of flat ground under a bridge
+                half = half + np.where(ln["under"], 1.2 * S - 1.0, 0.0)
+        pts.append(ln["xy"][on])
+        zs.append(ln["z"][on])
+        hw.append(half[on])
     if not pts:
         return H, road.reshape(H.shape)
     pts, zs, hw = np.vstack(pts), np.concatenate(zs), np.concatenate(hw)
-    tree = cKDTree(pts)
     blend = 10.0
     rr, cc = np.mgrid[0:reg.ny + 1, 0:reg.nx + 1]
-    px, py = reg.X0 + cc.ravel() * S, reg.Y1 - rr.ravel() * S
-    dist, idx = tree.query(np.column_stack([px, py]), k=1, distance_upper_bound=hw.max() + 1 + blend)
-    ok = np.isfinite(dist)
+    posts = np.column_stack([reg.X0 + cc.ravel() * S, reg.Y1 - rr.ravel() * S])
+    # The road whose edge is nearest decides: a wide one reaches further than a narrow one.
+    gap, best = np.full(H.size, np.inf), np.zeros(H.size, np.int64)
+    limits = [0.0, 4.2, 6.5, 10.0, np.inf]
+    for lo, hi in zip(limits, limits[1:]):
+        some = np.flatnonzero((hw > lo) & (hw <= hi))
+        if not len(some):
+            continue
+        dist, idx = cKDTree(pts[some]).query(posts, k=1, distance_upper_bound=hw[some].max() + 1 + blend)
+        hit = np.flatnonzero(np.isfinite(dist))
+        at = some[idx[hit]]
+        g = dist[hit] - hw[at]
+        nearer = g < gap[hit]
+        gap[hit[nearer]], best[hit[nearer]] = g[nearer], at[nearer]
+    ok = np.flatnonzero(gap < 1.0 + blend)
     flat = H.ravel().copy()
-    d, i = dist[ok], idx[ok]
-    inner = hw[i] + 1.0
-    t = np.clip((d - inner) / blend, 0, 1)
+    t = np.clip((gap[ok] - 1.0) / blend, 0, 1)
     t = t * t * (3 - 2 * t)
-    target = zs[i] - 0.05
-    flat[ok] = target * (1 - t) + flat[ok] * t
-    road[np.flatnonzero(ok)[d < inner + 0.5]] = True
+    flat[ok] = (zs[best[ok]] - 0.05) * (1 - t) + flat[ok] * t
+    road[ok[gap[ok] < 1.5]] = True
     return flat.reshape(H.shape), road.reshape(H.shape)
 
 
@@ -488,6 +529,10 @@ def build_area(reg: Region, cache: Path, log, keep=None, rivers=None, nhd=None):
                 rec["sw"] = 1
             elif ln.get("sh"):
                 rec["sh"] = 1
+            if ln["ow"]:
+                rec["ow"] = ln["ow"]
+            if ln["sc"] == "link":
+                rec["lk"] = 1
             if ln["n"]:
                 rec["n"] = ln["n"]
             tiles[(ti, tj)]["roads"].append(rec)

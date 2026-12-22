@@ -135,6 +135,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		if not open_water:
 			out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
+		out["street"] = StreetSigns.build(t, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
