@@ -62,9 +62,15 @@ func _process(_delta: float) -> void:
 	var sk := _actor.skeleton
 	global_transform = sk.global_transform
 	for d: Array in _bones:
+		if not _actor.has_bone(d[0]):
+			continue
 		var from := _actor.bone_pose(d[0])
 		if d[1] >= 0:
-			_bone(im, from.origin, _actor.bone_pose(d[1]).origin, d[4], _color(d[3]))
+			var to := _actor.bone_pose(d[1]).origin
+			for c: Dictionary in _actor.cuts:
+				if c.bone == d[0]:
+					to = from.origin.lerp(to, c.along)
+			_bone(im, from.origin, to, d[4], _color(d[3]))
 		if d[2] != "":
 			_ball(im, from.origin, 0.034, _color(d[2]))
 		if d[5]:

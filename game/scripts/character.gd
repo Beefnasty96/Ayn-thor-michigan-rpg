@@ -19,6 +19,7 @@ var skeleton: Skeleton3D
 var moves: AnimationPlayer
 var limp: LimpLayer                  ## once a joint is destroyed
 var brain := Vector3(0, 0.09, 0.02)  ## its middle, from the head bone
+var cuts := []                       ## where limbs were cut off, see LimbCut
 var _hips := 1.0
 var _own: ShaderMaterial             ## this body's own material, once it has wounds
 static var _materials := {}          ## texture -> material
@@ -74,6 +75,14 @@ func bone_pose(bone: int) -> Transform3D:
 ## And in the world.
 func bone_place(bone: String) -> Transform3D:
 	return skeleton.global_transform * bone_pose(skeleton.find_bone(bone))
+
+
+## Is this bone still on? With `at`, a point in the mesh at rest: is that point?
+func has_bone(bone: int, at := Vector3.INF) -> bool:
+	for c: Dictionary in cuts:
+		if c.below.has(bone) and ((at - c.p).dot(c.n) > 0.0 if at != Vector3.INF else bone != c.bone):
+			return false
+	return true
 
 
 ## Size against someone 1.75 m tall.

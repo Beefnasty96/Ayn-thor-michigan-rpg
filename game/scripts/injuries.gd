@@ -2,7 +2,7 @@ class_name Injuries
 extends RefCounted
 ## What is hurt on a zombie and what still works. Only a destroyed brain kills. Every joint and every long bone
 ## takes its own damage; once it is used up, that joint carries nothing any more and hangs loose (see limp_layer.gd).
-## Bullets come in through bullet(). Anything else that hurts, such as a melee weapon, can use hurt().
+## Bullets and blows come in through strike(), sharp edges also through chop(). See ZombieShow.shot() and blow().
 
 ## Name -> how much it takes. Bullets do as much as the joules they leave behind times how squarely they hit.
 const TOUGH := {"brain": 60.0, "neck": 110.0, "spine": 130.0,
@@ -20,9 +20,16 @@ const FLESH_SHARE := 0.22            ## and through flesh alone
 const CORD := 0.024                  ## how near the spine
 const BRAIN := 0.066                 ## the brain's radius for someone 1.75 m tall
 
+## Joules of a sharp edge it takes to cut through, blow after blow on the same bone. Half of it once the bone is broken.
+## A good swing of an axe or a sword has about 100.
+const CUT := {"upperarm": 110.0, "lowerarm": 75.0, "hand": 45.0, "thigh": 190.0, "calf": 120.0, "foot": 70.0, "neck_01": 120.0}
+const CUT_ORDER := {"arm": ["upperarm", "lowerarm"], "leg": ["thigh", "calf"]}
+
 var toughness := 1.0
 var left := {}                       ## "knee_l" -> what it can still take
 var broken := {}                     ## the ones used up
+var gashes := {}                     ## bone -> joules of sharp edge it has taken
+var severed := {}                    ## "arm_l" -> the bone it was cut through, or "head"
 
 
 func _init(tough := 1.0) -> void:
@@ -60,7 +67,36 @@ func hurt(part: String, amount: float) -> bool:
 
 
 func dead() -> bool:
-	return broken.has("brain")
+	return broken.has("brain") or severed.has("head")
+
+
+## A sharp edge hit this bone. True if that cut it through. The caller then takes the limb off with sever().
+func chop(bone: String, joules: float) -> bool:
+	var side := bone.right(2) if bone.ends_with("_l") or bone.ends_with("_r") else ""
+	var base := bone.trim_suffix(side) if side != "" else bone
+	if not CUT.has(base):
+		return false
+	gashes[bone] = gashes.get(bone, 0.0) + joules
+	var need: float = CUT[base] * toughness
+	for shaft: String in SHAFTS:
+		if SHAFTS[shaft][0] == base and broken.has(shaft + side):
+			need *= 0.5
+	return gashes[bone] >= need
+
+
+func sever(bone: String) -> void:
+	if bone == "neck_01":
+		severed["head"] = bone
+		return
+	severed[("arm" if BodyHits.part_of(bone) == "arm" else "leg") + bone.right(2)] = bone
+
+
+## Is this joint still there?
+func attached(joint: String, side: String) -> bool:
+	var limb := "arm" if joint in ["shoulder", "elbow", "wrist"] else "leg"
+	if not severed.has(limb + "_" + side):
+		return true
+	return (JOINTS.keys().find(joint) % 3) <= CUT_ORDER[limb].find((severed[limb + "_" + side] as String).left(-2))
 
 
 ## Does this joint still do what it should?
@@ -69,7 +105,7 @@ func works(joint: String, side: String) -> bool:
 		return false                     # nothing below it gets orders
 	if joint in ["hip", "knee", "ankle"] and broken.has("spine"):
 		return false
-	if broken.has(joint + "_" + side):
+	if broken.has(joint + "_" + side) or not attached(joint, side):
 		return false
 	for shaft: String in SHAFTS:
 		if SHAFTS[shaft][2] == joint and broken.has(shaft + "_" + side):
@@ -79,12 +115,12 @@ func works(joint: String, side: String) -> bool:
 
 ## Can this arm grab and pull?
 func arm_works(side: String) -> bool:
-	return works("shoulder", side) and works("elbow", side)
+	return works("shoulder", side) and works("elbow", side) and not severed.has("arm_" + side)
 
 
 ## Can this leg carry? A leg with only a bad ankle can, badly.
 func leg_works(side: String) -> bool:
-	return works("hip", side) and works("knee", side)
+	return works("hip", side) and works("knee", side) and not severed.has("leg_" + side)
 
 
 func can_stand() -> bool:
@@ -97,15 +133,17 @@ func limp() -> Dictionary:
 	for s: String in ["l", "r"]:
 		for limb: Array in [["arm", "shoulder", "elbow", "wrist"], ["leg", "hip", "knee", "ankle"]]:
 			for i in range(1, 4):
+				if not attached(limb[i], s):
+					break                # cut off: nothing left to hang
 				if not works(limb[i], s):
 					out[limb[0] + "_" + s] = limb[i]
 					break
 	return out
 
 
-## A bullet went from a to b (points in the world) through the body part that `bone` moves, and left so many joules.
+## Something went from a to b (points in the world) through the body part that `bone` moves, and left so many joules.
 ## Returns {part, damage, destroyed}, for the part that took the most. Part "" is flesh that nothing depends on.
-func bullet(c: Character, bone: String, a: Vector3, b: Vector3, joules: float) -> Dictionary:
+func strike(c: Character, bone: String, a: Vector3, b: Vector3, joules: float) -> Dictionary:
 	var at := func(n: String) -> Vector3: return c.bone_place(n).origin
 	var part_of := BodyHits.part_of(bone)
 	var hits := {}

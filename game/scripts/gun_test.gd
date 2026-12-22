@@ -216,6 +216,7 @@ func _targets() -> void:
 			worst = maxf(worst, absf(limb.at[i].distance_to(limb.at[i - 1]) - z.actor.limp._length(z.actor.skeleton, limb, i)))
 	_say("loose bones stretch by %.3f m at most" % worst, worst < 0.03)
 
+	_cuts()
 	z = _target("zombie_man", 6.0)
 	var behind := _another("zombie_big", 7.2)
 	r = await _fire_at(z, "spine_01", 0.05)
@@ -225,6 +226,52 @@ func _targets() -> void:
 	for i in 50:
 		z.passes(z.global_position + Vector3(0.05, 1.2, 4), z.global_position + Vector3(0.05, 1.2, -4))
 	print("AUTOTEST gun: finding a hit takes %.2f ms" % ((Time.get_ticks_usec() - start) / 50000.0))
+
+
+## A swing from the zombie's own side through a point on one of its bones.
+func _swing(z: ZombieShow, bone: String, next: String, along: float, joules: float, sharp: bool) -> Dictionary:
+	var p := z.actor.bone_place(bone).origin.lerp(z.actor.bone_place(next).origin, along)
+	var way := z.global_basis.x * (-0.5 if bone.ends_with("_l") else 0.5)
+	return z.blow(p + way, p - way, joules, sharp)
+
+
+## An axe takes limbs off, a club doesn't.
+func _cuts() -> void:
+	for cut: Array in [["upperarm_l", "lowerarm_l", 0.5], ["lowerarm_r", "hand_r", 0.5], ["hand_l", "middle_01_l", 0.6], ["thigh_l", "calf_l", 0.5], ["calf_r", "foot_r", 0.5], ["foot_l", "ball_l", 0.2], ["neck_01", "head", 0.5]]:
+		var kind: String = Character.ZOMBIES[randi() % 3]
+		var z := _target(kind, 5.0)
+		z.actor.play("idle", 0.0)
+		z.actor.moves.advance(0.0)
+		for i in 6:
+			_swing(z, cut[0], cut[1], cut[2], 100.0, false)
+		var blunt: bool = z.injuries.severed.is_empty() and z.actor.cuts.is_empty()
+		z = _target(kind, 5.0)
+		z.actor.play("idle", 0.0)
+		z.actor.moves.advance(0.0)
+		var tris := _triangles(z.actor.body_mesh().mesh)
+		var before := get_tree().root.find_children("*", "SeveredLimb", true, false).size()
+		var n := 0
+		var r := {}
+		while n < 5 and r.get("severed", "") == "":
+			var start := Time.get_ticks_usec()
+			r = _swing(z, cut[0], cut[1], cut[2], 100.0, true)
+			r["ms"] = (Time.get_ticks_usec() - start) / 1000.0
+			n += 1
+		var pieces := get_tree().root.find_children("*", "SeveredLimb", true, false)
+		var left := _triangles(z.actor.body_mesh().mesh)
+		var piece := _triangles(pieces[-1].mesh) if pieces.size() > before else 0
+		var gone := z.actor.bone_place(cut[1]).origin
+		var again := z.passes(gone + z.global_basis.z, gone - z.global_basis.z).filter(func(h): return not z.actor.has_bone(z.actor.skeleton.find_bone(h.bone)))
+		_say("%s of %s: blunt keeps it %s, axe takes it off in %d at %s, %d triangles became %d + %d, %.0f ms, ghosts %d, down %s, dead %s" % [cut[0], kind, blunt, n, r.severed, tris, left, piece, r.ms, again.size(), z.down, z.dead],
+			blunt and r.severed != "" and n <= 3 and pieces.size() == before + 1 and left < tris and piece > 50 and left + piece > tris and again.is_empty()
+			and z.dead == (cut[0] == "neck_01") and z.down == (BodyHits.part_of(cut[0]) in ["leg", "foot"]))
+
+
+func _triangles(m: Mesh) -> int:
+	var n := 0
+	for s in m.get_surface_count():
+		n += m.surface_get_array_index_len(s) / 3
+	return n
 
 
 func _pad() -> void:
@@ -348,6 +395,31 @@ func _injury_views(path: String) -> void:
 	await shoot.call("crawl")
 	BoneView.shown = true
 	await shoot.call("crawl_bones")
+	BoneView.shown = false
+	# An axe.
+	cast = [_target("zombie_man", 2.6), _another("zombie_woman", 2.6), _another("zombie_big", 2.6)]
+	player.set_look(player.rotation.y, -0.32)
+	for i in 3:
+		cast[i].stand(player.global_position + _way * 2.6 + right * (i - 1) * 1.1, player.rotation.y + PI + 0.3)
+		cast[i].set_process(true)
+		cast[i]._process(0.01)
+	await _wait(0.3)
+	for hit: Array in [[0, "lowerarm_r", "hand_r", 0.4], [0, "upperarm_l", "lowerarm_l", 0.6], [1, "neck_01", "head", 0.5], [2, "calf_r", "foot_r", 0.3]]:
+		for i in 2:
+			if not cast[hit[0]].injuries.severed.has(("head" if hit[1] == "neck_01" else ("arm" if "arm" in hit[1] else "leg") + hit[1].right(2))):
+				_swing(cast[hit[0]], hit[1], hit[2], hit[3], 130.0, true)
+	await _wait(0.15)
+	await shoot.call("cut")
+	await _wait(3.5)
+	await shoot.call("cut_later")
+	player.camera.fov = 30.0
+	gun.set_process(false)
+	for i in 3:
+		_aim_at(_bone(cast[i], "spine_01") - Vector3(0, 0.25, 0))
+		await shoot.call("cut_close%d" % i)
+	gun.set_process(true)
+	BoneView.shown = true
+	await shoot.call("cut_bones")
 	BoneView.shown = false
 
 

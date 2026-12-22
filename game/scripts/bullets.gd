@@ -21,6 +21,7 @@ static var _dots := {}
 
 func setup(world: WorldStreamer) -> void:
 	streamer = world
+	add_to_group("effects")
 	_case_mesh = PistolModel.piece("casing")
 	streamer.origin_shifted.connect(func(shift: Vector3):
 		for b in _flying:

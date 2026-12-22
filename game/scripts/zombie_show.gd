@@ -92,7 +92,7 @@ func _acts() -> Array:
 func shot(part: Dictionary, speed: float, left: float) -> Dictionary:
 	var joules := Ballistics.energy(speed) - Ballistics.energy(left)
 	var was_dead := dead
-	var did := injuries.bullet(actor, part.bone, part.enter, part.exit, joules)
+	var did := injuries.strike(actor, part.bone, part.enter, part.exit, joules)
 	_mark(part.uv, part.uv_scale, 0.075 if did.destroyed else 0.028)
 	if left > 0.0:
 		_mark(part.uv_out, part.uv_scale, 0.09 if did.destroyed else 0.04)
@@ -100,6 +100,59 @@ func shot(part: Dictionary, speed: float, left: float) -> Dictionary:
 	return {"kind": actor.kind, "flesh": part.part, "part": did.part, "damage": did.damage, "destroyed": did.destroyed,
 		"left": injuries.left[did.part] if did.part != "" else 0.0, "killed": dead and not was_dead,
 		"speed": speed, "speed_out": left, "joules": joules}
+
+
+## A melee weapon swings through from a to b (points in the world, a on the side it comes from). `joules` is how hard:
+## a good swing has about 100. A sharp edge cuts limbs off where it hits them, a blunt one only breaks what is inside.
+## Returns {} for a miss, or what it did: {part, damage, destroyed, severed (the bone it cut through, or ""), killed}.
+func blow(a: Vector3, b: Vector3, joules: float, sharp: bool) -> Dictionary:
+	var all := passes(a, b)
+	if all.is_empty():
+		return {}
+	var hit: Dictionary = all[0]
+	var was_dead := dead
+	var did := injuries.strike(actor, hit.bone, hit.enter, hit.exit, joules)
+	_mark(hit.uv, hit.uv_scale, 0.07 if sharp else 0.04)
+	var off := ""
+	if sharp:
+		var bone: String = hit.bone
+		var part_of := BodyHits.part_of(bone)
+		var side := bone.right(2)
+		if part_of == "hand":
+			bone = "hand" + side
+		elif part_of == "foot":
+			bone = "foot" + side
+		elif part_of == "head":              # under the chin the edge is in the neck
+			var ends := Geometry3D.get_closest_points_between_segments(hit.enter, hit.exit, actor.bone_place("neck_01").origin, actor.bone_place("head").origin)
+			if ends[0].distance_to(ends[1]) < 0.045:
+				bone = "neck_01"
+		if injuries.chop(bone, joules):
+			off = _sever(bone, hit.enter.lerp(hit.exit, 0.5), (b - a).normalized())
+	react(did.destroyed or off != "")
+	return {"part": did.part, "damage": did.damage, "destroyed": did.destroyed, "severed": off, "killed": dead and not was_dead}
+
+
+## Takes a limb off across the bone, as near to `at` as makes sense.
+func _sever(bone: String, at: Vector3, way: Vector3) -> String:
+	var side := bone.right(2) if bone != "neck_01" else ""
+	var next: String = {"upperarm": "lowerarm", "lowerarm": "hand", "thigh": "calf", "calf": "foot", "neck_01": "head"}.get(bone.trim_suffix(side), "")
+	var along := 0.5
+	if next == "":                       # hands and feet come off just above the joint
+		bone = ("lowerarm" if bone.begins_with("hand") else "calf") + side
+		next = ("hand" if bone.begins_with("lowerarm") else "foot")
+		along = 0.92
+	elif side != "":
+		var p := actor.bone_place(bone).origin
+		var q := actor.bone_place(next + side).origin
+		along = clampf((at - p).dot(q - p) / (q - p).length_squared(), 0.3 if bone.begins_with("thigh") else 0.2, 0.92)
+	var piece := LimbCut.cut(actor, bone, next + side, along)
+	injuries.sever(bone)
+	SeveredLimb.drop(get_parent(), streamer, piece, way * 1.6, 0.075 if side == "" else 0.045)
+	var fx: Bullets = get_tree().get_first_node_in_group("effects")
+	if fx != null:
+		fx.puff(piece.at, Vector3.UP, Color(0.30, 0.02, 0.02), 22, 2.2)
+		fx.puff(piece.at, way, Color(0.30, 0.02, 0.02), 16, 3.0)
+	return bone
 
 
 ## Show what changed in `injuries`: call it after hurting any part.

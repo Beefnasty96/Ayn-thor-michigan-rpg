@@ -132,6 +132,11 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
   hits. A round through the kneecap is enough to destroy it. Below a destroyed joint the limb hangs loose and drags
   (`limp_layer.gd`). With a leg that can't carry, the zombie falls and crawls; with no arms either, it can only lie there and
   snap. `injuries.hurt("knee_l", 40)` followed by `react()` is all another weapon needs.
+* **Cutting** (`limb_cut.gd`): `zombie.blow(from, to, joules, sharp)` is what a melee weapon calls with the path of its swing.
+  Sharp blows add up on a bone until it is cut through (a good swing is about 100 joules: one or two take off an arm or a
+  leg), and the limb comes off where it was hit. Blunt ones only break what is inside. A zombie without a head is dead.
+
+  ![Cut limbs](docs/screenshots/pistol/9_cut_limbs.jpg)
 * **Bones:** L1 shows the zombies' skeletons through their bodies, from white to red with damage and black once destroyed.
 
   ![Bones](docs/screenshots/pistol/6_bones.jpg)

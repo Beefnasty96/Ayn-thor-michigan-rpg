@@ -120,6 +120,10 @@ func trace(c: Character, from: Vector3, to: Vector3) -> Array:
 			var at = Geometry3D.segment_intersects_triangle(a, b, p[0], p[1], p[2])
 			if at == null:
 				continue
+			if not c.cuts.is_empty():
+				var w := Geometry3D.get_triangle_barycentric_coords(at, p[0], p[1], p[2])
+				if not c.has_bone(_bind_bone[bone], _verts[_index[t * 3]] * w.x + _verts[_index[t * 3 + 1]] * w.y + _verts[_index[t * 3 + 2]] * w.z):
+					continue
 			# Front faces are wound clockwise.
 			var n := (p[2] - p[0]).cross(p[1] - p[0])
 			hits.append({"d": a.distance_to(at), "at": at, "n": n.normalized(), "in": n.dot(b - a) < 0.0, "tri": t, "p": p,
