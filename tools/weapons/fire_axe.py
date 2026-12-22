@@ -1,4 +1,4 @@
-"""Models and paints the fire axe: red pick-head, hickory handle.
+"""Models and paints the fire axe: red pick-head, curved ash handle with a red grip.
 
     python3 tools/weapons/fire_axe.py --out game/weapons [--blend DIR]
 
@@ -16,10 +16,11 @@ from PIL import Image
 from scipy import ndimage
 
 SIZE = 2048
-HEAD = 450.0                    # the middle of the head, above the right hand
-BOTTOM, TOP = -432.0, 484.0     # the ends of the handle
-PX = 7.0                        # head: pixels per millimeter
-F0, U0 = -125.0, 68.0           # top left of the head's picture
+HEAD = 425.0                    # the middle of the head, above the right hand
+BOTTOM, TOP = -415.0, 476.0     # the ends of the handle
+PX = 6.2                        # head: pixels per millimeter
+F0, U0 = -165.0, 62.0           # top left of the head's picture
+RED = -168.0                    # the grip is painted up to here
 HANDLE_Y, HANDLE_H = 1060, 400  # where the handle's bark is in the picture
 
 
@@ -51,16 +52,17 @@ class Builder:
 def head(b):
     """Two cheeks from the pick's tip to the edge, as one closed loft."""
     #        f      low    high   half thickness
-    s = [(-116, -39.5, -36.5, 0.8), (-100, -35, -24, 4.0), (-75, -28, -9, 7.5), (-48, -23, 5, 10.5), (-27, -23, 20, 12.5), (-24, -27, 27, 15.5),
-         (24, -27, 27, 15.5), (28, -24, 22, 13.0), (48, -27, 22, 10.0), (75, -38, 32, 7.0), (98, -51, 43, 4.2), (112, -58, 49, 2.4), (124, -62, 52, 0.25)]
-    ring = [(-1.0, 0.72), (-0.80, 1.0), (0.0, 1.0), (0.80, 1.0), (1.0, 0.72)]
+    s = [(-158, 2.5, 6.5, 0.8), (-146, 2.5, 14.5, 2.6), (-128, 2.5, 25.5, 4.8), (-108, 2.5, 35.5, 6.8), (-88, 2, 43, 8.4), (-70, 0, 47.5, 9.8), (-58, -4, 49, 11.0),
+         (-50, -12, 49.5, 12.2), (-46, -24, 50, 13.2), (-42, -36, 50, 14.2), (-34, -38, 50, 15.6), (24, -40, 49.5, 15.6), (44, -43, 49, 13.0), (70, -47, 48.5, 9.8), (100, -54, 48, 6.6),
+         (120, -60, 47.5, 4.6), (140, -66, 47, 2.4), (152, -69.5, 47, 0.25)]
+    ring = [(-1.0, 0.72), (-0.80, 1.0), (-0.42, 1.0), (0.0, 1.0), (0.42, 1.0), (0.80, 1.0), (1.0, 0.72)]
     for side in (1, -1):
         pts, uvs = [], []
         for f, lo, hi, t in s:
             row, uv = [], []
             for h, k in ring:
                 u = (lo + hi) / 2 + h * (hi - lo) / 2
-                bow = -9.0 * h * h * np.clip((f - 60) / 64, 0, 1)     # the edge is an arc
+                bow = -11.0 * h * h * np.clip((f - 80) / 72, 0, 1)     # the edge is an arc
                 row.append((f + bow, side * t * k, HEAD + u))
                 uv.append(head_uv(f + bow, HEAD + u))
             pts.append(row)
@@ -77,15 +79,15 @@ def head(b):
 def handle(b):
     n = 14
     #       u     fwd   side  forward offset
-    s = [(BOTTOM, 14, 9, -13), (BOTTOM + 5, 21, 13.5, -13), (BOTTOM + 30, 23.5, 14.5, -11), (BOTTOM + 60, 19.5, 13.5, -5), (-300, 17, 12.5, 1), (-150, 17.5, 12.5, 5), (0, 18, 12.5, 4),
-         (150, 18.5, 12.5, 1), (300, 20, 12.5, 0), (400, 22, 12, 0), (440, 22, 11.5, 0), (TOP - 3, 21, 11, 0), (TOP, 18, 8.5, 0)]
+    s = [(BOTTOM, 15, 9, 9), (BOTTOM + 5, 23, 13, 9), (BOTTOM + 22, 26.5, 15, 7), (BOTTOM + 45, 24, 14.5, 2), (BOTTOM + 75, 19.5, 13.5, -4), (-290, 17.5, 13, -7), (-220, 17, 12.8, -8), (-140, 17, 12.5, -6),
+         (-60, 17, 12.3, -1), (20, 17.2, 12.3, 4), (110, 17.8, 12.3, 8), (200, 18.6, 12.3, 10), (280, 20, 12.2, 9), (340, 22, 12, 5), (385, 24.5, 12, 1), (TOP - 3, 25, 11.5, 0), (TOP, 23, 10, 0)]
     a = np.linspace(0, 2 * np.pi, n + 1)
     pts = [[(o + fw * np.cos(t), sd * np.sin(t), u) for t in a] for u, fw, sd, o in s]
     uvs = [[((u - BOTTOM) / (TOP - BOTTOM) * 0.98 + 0.01, 1 - (HANDLE_Y + 6 + t / (2 * np.pi) * (HANDLE_H - 12)) / SIZE) for t in a] for u, *_ in s]
     b.grid(pts, uvs)
-    for k, flip in ((0, True), (-1, False)):
+    for k, flip, end in ((0, True, 0.03), (-1, False, 0.60)):   # the top shows bare wood
         u, fw, sd, o = s[k]
-        b.grid([pts[k], [(o, 0, u)] * (n + 1)], [[(0.02 + 0.02 * np.cos(t), 1 - (HANDLE_Y + 200 + 60 * np.sin(t)) / SIZE) for t in a], [(0.02, 1 - (HANDLE_Y + 200) / SIZE)] * (n + 1)], flip=flip)
+        b.grid([pts[k], [(o, 0, u)] * (n + 1)], [[(end + 0.02 * np.cos(t), 1 - (HANDLE_Y + 200 + 60 * np.sin(t)) / SIZE) for t in a], [(end, 1 - (HANDLE_Y + 200) / SIZE)] * (n + 1)], flip=flip)
 
 
 def paint(out):
@@ -100,34 +102,40 @@ def paint(out):
     f, u = xx / PX + F0, U0 - yy / PX
     blot = noise(180, 180) + 0.6 * noise(60, 60) + 0.35 * noise(18, 18)
     fine = noise(7, 7)
-    # The head: red paint, worn off along the rims, ground bright at the edge.
-    red = np.array([0.52, 0.045, 0.035]) * (1 + 0.35 * blot)[..., None]
-    steel = np.array([0.44, 0.44, 0.45]) * (1 + 0.25 * noise(5, 160) + 0.20 * blot)[..., None]
-    dark = np.array([0.17, 0.13, 0.115]) * (1 + 0.5 * blot)[..., None]
-    h = u / 57.0 + 0.08
-    from_edge = 124 - 9.0 * h * h - f
-    ground = np.clip((17 + 5 * blot - from_edge) / 1.5, 0, 1)
-    rim = np.maximum(np.clip(1 - from_edge / 34, 0, 1), np.clip((-88 - f) / 22, 0, 1))
-    eye = np.exp(-((np.abs(f) - 25) / 3.0) ** 2) * 0.62
-    chip = np.clip((np.maximum(rim, eye) + 0.95 * blot + 0.7 * fine - 0.62) / 0.10, 0, 1)
-    spots = np.clip((1.35 * noise(34, 34) + 0.8 * fine + 0.4 * blot - 0.80) / 0.08, 0, 1)
-    chip = np.maximum(chip, spots)
-    color = red * (1 - chip[..., None]) + (0.45 * steel + 0.55 * dark) * chip[..., None]
-    color = color * (1 - ground[..., None]) + steel * 1.25 * ground[..., None]
-    height = -(chip * 1.2) + 0.25 * fine
-    rough = 0.42 + 0.12 * blot + 0.22 * chip
-    rough = rough * (1 - ground) + (0.26 + 0.1 * noise(5, 160)) * ground
-    # The handle: hickory with the grain along it, darker and shinier where hands go.
+    # The head: glossy red paint over steel, polished bare along the edge.
+    red = np.array([0.60, 0.022, 0.035]) * (1 + 0.14 * blot)[..., None]
+    steel = np.array([0.56, 0.60, 0.65]) * (1 + 0.10 * noise(260, 3) + 0.07 * noise(90, 2) + 0.10 * blot)[..., None]
+    dark = np.array([0.20, 0.17, 0.16]) * (1 + 0.5 * blot)[..., None]
+    h = (u + 11) / 58.0
+    from_edge = 152 - 11.0 * h * h - f
+    ground = np.clip((46 + 1.2 * blot - from_edge) / 0.8, 0, 1)
+    # A few small nicks where it has been knocked: the tip, the rims and here and there.
+    tip = np.clip((-140 - f) / 18, 0, 1) * 0.75
+    chip = np.clip((tip + 0.8 * blot + 0.7 * fine - 0.74) / 0.10, 0, 1)
+    chip = np.maximum(chip, np.clip((1.35 * noise(30, 30) + 0.8 * fine + 0.4 * blot - 1.02) / 0.08, 0, 1))
+    color = red * (1 - chip[..., None]) + (0.4 * steel + 0.6 * dark) * chip[..., None]
+    color = color * (1 - ground[..., None]) + steel * ground[..., None]
+    lip = np.clip((ground - 0.0) * (1 - ground) * 4, 0, 1)
+    color *= (1 - 0.35 * lip)[..., None]
+    height = -(chip * 1.0) * (1 - ground) - 0.9 * ground + 0.06 * fine
+    rough = 0.27 + 0.06 * blot + 0.3 * chip
+    rough = rough * (1 - ground) + (0.30 + 0.10 * noise(160, 3)) * ground
+    # The handle: pale ash with the grain along it, then the red grip.
     wood = yy >= HANDLE_Y - 30
-    along = xx / n * (TOP - BOTTOM) + BOTTOM
-    grain = 0.8 * noise(420, 9) + 0.6 * noise(200, 4) + 0.3 * noise(90, 2)
-    w = np.array([0.50, 0.315, 0.155]) * (1 + 0.55 * grain + 0.12 * blot)[..., None]
-    hands = np.exp(-((along - 0) / 85) ** 2) + np.exp(-((along + 350) / 80) ** 2)
-    w *= (1 - 0.34 * np.clip(hands + 0.4 * blot, 0, 1))[..., None]
-    w *= (1 - 0.5 * np.clip((along - 385) / 40, 0, 1))[..., None]
+    along = xx / n / 0.98 * (TOP - BOTTOM) + BOTTOM
+    grain = 0.8 * noise(500, 11) + 0.6 * noise(260, 5) + 0.35 * noise(110, 2)
+    pores = np.clip(noise(46, 2) - 0.27, 0, 1) * 1.6
+    w = np.array([0.80, 0.60, 0.375]) * (1 + np.array([0.20, 0.27, 0.36]) * grain[..., None] + 0.05 * blot[..., None] - 0.5 * pores[..., None])
+    w *= (1 - 0.28 * np.clip((along - 360) / 25, 0, 1))[..., None]       # in the shade of the head
+    w_rough = 0.50 + 0.08 * grain
+    line = RED + 1.2 * blot
+    grip = np.clip((line - along) / 0.5 + 0.5, 0, 1)
+    worn = np.clip((np.clip((BOTTOM + 9 - along) / 10, 0, 1) * 0.6 + 0.7 * blot + 0.6 * fine - 0.72) / 0.1, 0, 1) * grip
+    w = w * (1 - grip[..., None]) + red * grip[..., None] * 0.97
+    w = w * (1 - worn[..., None]) + np.array([0.50, 0.34, 0.20]) * worn[..., None]
     color[wood] = w[wood]
-    height[wood] = (grain * 0.9)[wood]
-    rough[wood] = (0.62 - 0.16 * np.clip(hands, 0, 1) + 0.1 * grain)[wood]
+    height[wood] = (grain * 0.5 * (1 - 0.7 * grip) + 0.8 * grip - 0.5 * worn)[wood]
+    rough[wood] = (w_rough * (1 - grip) + (0.30 + 0.05 * blot + 0.3 * worn) * grip)[wood]
     Image.fromarray((np.clip(color, 0, 1) * 255).astype(np.uint8)).save(out / "fire_axe_color.jpg", quality=92)
     height = ndimage.gaussian_filter(height, 0.9)
     dx, dy = ndimage.sobel(height, 1) / 8 * 2.0, ndimage.sobel(height, 0) / 8 * 2.0

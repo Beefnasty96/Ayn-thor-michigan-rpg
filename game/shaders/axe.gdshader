@@ -19,7 +19,7 @@ void fragment() {
 	float bare = (1.0 - wood) * (1.0 - smoothstep(0.05, 0.2, c.r - c.g));
 	// Blood spreads from the edge, in runs and drops.
 	float runs = sin(UV.y * 61.0) * 0.05 + sin(UV.y * 143.0 + 1.7) * 0.03 + sin(UV.x * 97.0 + UV.y * 211.0) * 0.03;
-	float wet = (1.0 - wood) * smoothstep(0.0, 0.02, UV.x + runs - mix(0.90, 0.60, blood)) * step(0.001, blood);
+	float wet = (1.0 - wood) * smoothstep(0.0, 0.02, UV.x + runs - mix(0.97, 0.66, blood)) * step(0.001, blood);
 	ALBEDO = mix(c, vec3(0.16, 0.008, 0.008), wet * 0.92);
 	METALLIC = 0.6 * bare * (1.0 - wet);
 	ROUGHNESS = mix(r.b, 0.22, wet);

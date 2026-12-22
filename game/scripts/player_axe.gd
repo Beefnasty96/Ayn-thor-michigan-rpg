@@ -4,7 +4,7 @@ extends Node3D
 ## What a blow does to a body is worked out in ZombieShow.blow().
 ##   RT / left mouse   swing, and hold to keep swinging      LT / right mouse   overhead chop
 
-const HEAD := Vector3(0, 0.45, -0.115)         ## the middle of the edge, from the right hand's place on the handle
+const HEAD := Vector3(0, 0.415, -0.15)         ## the middle of the edge, from the right hand's place on the handle
 ## Joules. The axe weighs 2.7 kg; a swing across brings its head to about 9 m/s, one from overhead to 12.
 const FORCE := {"axe_swing": 110.0, "axe_back": 110.0, "axe_chop": 195.0}
 const LANDS := {"axe_swing": 0.46, "axe_back": 0.42, "axe_chop": 0.52}   ## how far through the move, as in moves.py
