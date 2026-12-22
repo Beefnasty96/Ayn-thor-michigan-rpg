@@ -16,18 +16,21 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   rivers.py       works out every river of the state: direction, current, water level (USGS NHDPlus HR)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
+  signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
+  make_signs.py     draws the lettering of the road signs
 game/             Godot 4.8 project
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
+                  signs/{ri}_{rj}.bin: road signs of the whole state
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
 docs/screenshots  renders from the game
 android/          sideload signing key used by the release build
 .github/workflows android-release.yml: APK + GitHub release on every push to main
-                  build-map.yml: builds all of Michigan into the "map-data-v3" release
+                  build-map.yml: builds all of Michigan into the "map-data-v4" release
 ```
 
 ## Try it
@@ -121,6 +124,18 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
   railings, piers, ground cleared underneath, solid to walk and ride on. The Mackinac, Ambassador,
   Blue Water and Houghton–Hancock lift bridges have their towers, cables and arches. Ditches and
   drains pass under roads in culverts, as they do in reality.
+* **Highway interchanges:** the elevation data has no bridges in it, so `clear_crossings` in
+  `tools/bridges.py` checks every place where one road passes over another and makes room: at least
+  5.4 m over a road and 6.8 m over a railway. Flyovers are raised with ramps of about 5 %, and roads
+  under short railway bridges or city streets over a freeway are dug out. Ramps and one-way roads
+  have their own widths, with white and yellow lane and edge lines.
+* **Road signs** (`tools/signs.py`, `game/scripts/street_signs.gd`, `game/shaders/sign.gdshader`):
+  26,116 stop signs, 1,783 yield signs and the lights of 9,539 junctions stand where OpenStreetMap
+  has them. Many stop signs are not mapped yet, so about 110,000 more are filled in where a side
+  road meets a through road (marked in the data as likely). The lights run through green, yellow and
+  red. Every corner of two named streets has name signs (325,000 posts). Highways have exit signs half
+  a mile ahead, before the ramp and where it splits off, with the real exit number and, for nearly
+  all of the 1,669 exits, the text of the real sign.
 * Small houses, garages and barns get pitched roofs.
 * **190 surface textures** drawn by `tools/make_textures.py` (nothing downloaded, nothing to license):
   sidings, bricks, stone, stucco, concrete, metal, roofing, wallpapers, tiles, floors, carpets,
@@ -169,6 +184,9 @@ Without `--rivers` the rivers are solved for just that area. For the whole state
 `python3 tools/rivers.py solve --nhd nhd/ --out rivers/` (~8 minutes, ~12 GB RAM), and pass
 `--rivers rivers/` to the build. The map release has the result as `rivers.zip`.
 
+Road signs are made for the whole state at once (~1.5 minutes, 6 MB, ships inside the game):
+`python3 tools/signs.py --cache cache/ --out game/data/signs`.
+
 The 36 pilot tiles take ~45 s (most of it reading Overture Maps from S3; re-runs use a local cache
 and take ~10 s). `world.json` accumulates every tile you build, so areas can be added one at a time.
 
@@ -179,12 +197,12 @@ tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km
 
 * **Build:** Actions → *Build Michigan map* → *Run workflow*. A plan job lists the regions,
   one job works out the rivers of the whole state, 20 parallel jobs build them (`tools/build_region.py build`, ~1–3 min per region, Detroit is the
-  biggest at 71 MB) and upload each `r{ri}_{rj}.zip` to the release **map-data-v3** (v1 and v2 serve
+  biggest at 71 MB) and upload each `r{ri}_{rj}.zip` to the release **map-data-v4** (v1 to v3 serve
   older versions of the game); a last job
   writes `index.json` there. Re-running only builds what is missing; tick *rebuild* after a
   pipeline change.
 * **In the game:** `game/scripts/map_catalog.gd` fetches `index.json`, then downloads the pack of
-  each region the player gets close to (nearest first) into `user://map3/packs`, so you only
+  each region the player gets close to (nearest first) into `user://map4/packs`, so you only
   download where you go. The built-in Traverse City pilot is always there.
   Android needs the INTERNET permission for this (set in the export preset).
 * **Great Lakes:** tiles that are only open water are not stored; the pack lists them with their
@@ -194,7 +212,7 @@ tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km
 * Locally: `python3 tools/build_region.py plan --out plan.json`, then
   `build --plan plan.json --rivers rivers/ --regions 23,6 --out packs/` (needs ~7 GB RAM for Detroit), then
   `index --plan plan.json --meta packs/ --out packs/index.json`. Copy the packs and index into the
-  game's `user://map3/` to test without downloading.
+  game's `user://map4/` to test without downloading.
 
 Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show past 3 km.
 
