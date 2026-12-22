@@ -9,6 +9,8 @@ const LOD_FAR := 1    # distant: coarse terrain, buildings, water
 
 const NO_VEG := 128
 
+const RAMP_LIFT := 0.0205
+
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
 const ROAD_STYLE := {
@@ -135,6 +137,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		if not open_water:
 			out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
+		out["street"] = StreetSigns.build(t, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
@@ -387,6 +390,21 @@ static func _plan_sidewalks(roads: Array) -> void:
 			"left": not _has_walk(cells, ln, half, 1.0), "right": not _has_walk(cells, ln, half, -1.0)}
 
 
+## Height of the paint above the ground, which is also the drawing order where roads meet. Ramps
+## go under the highway they join, so its lines run on.
+static func road_lift(rd: Dictionary, style: Array) -> float:
+	return minf(style[2], RAMP_LIFT) if rd.has("lk") else style[2]
+
+
+## Which lines are painted on a road (COLOR.a, see road.gdshader).
+static func road_marks(rd: Dictionary, style: Array) -> float:
+	if style[1] != 1.0 or not rd.has("ow"):
+		return style[1] / 2.0
+	if not (rd.c in ["motorway", "trunk"]):
+		return 0.3
+	return 0.1 if rd.ow > 0 else 0.2
+
+
 static func _centre_line(p: Array) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for q in range(0, p.size(), 3):
@@ -411,9 +429,9 @@ static func _road_mesh(t: Dictionary, roads: Array, normals: PackedVector3Array)
 			continue
 		var style: Array = ROAD_STYLE.get(cls, [Color(0.28, 0.28, 0.29), 0.0, 0.017])
 		var half: float = rd.w * 0.5
-		var lift: float = style[2]
+		var lift := road_lift(rd, style)
 		var col: Color = style[0]
-		col.a = style[1] / 2.0
+		col.a = road_marks(rd, style)
 		var pts := _centre_line(p)
 		var fr := _frame(pts)
 		var sides: PackedVector2Array = fr[0]

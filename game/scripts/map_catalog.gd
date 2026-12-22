@@ -1,7 +1,7 @@
 class_name MapCatalog
 extends Node
 ## Knows where every 1 km tile of Michigan comes from:
-##   * downloaded 32 x 32 km map packs in user://map3/packs (the whole state, from the
+##   * downloaded 32 x 32 km map packs in user://map4/packs (the whole state, from the
 ##     GitHub "map-data" release), fetched on demand as the player travels;
 ##   * the Traverse City pilot built into the game (res://data), so it works offline.
 ## Thread-safe for reads from the streamer's worker threads.
@@ -9,10 +9,10 @@ extends Node
 signal pack_ready(region: Vector2i)
 signal index_updated
 
-const INDEX_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v3/index.json"
-const PACK_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v3/"
-const MAP_DIR := "user://map3"
-const PACK_DIR := "user://map3/packs"
+const INDEX_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v4/index.json"
+const PACK_URL := "https://github.com/Beefnasty96/Ayn-thor-michigan-rpg/releases/download/map-data-v4/"
+const MAP_DIR := "user://map4"
+const PACK_DIR := "user://map4/packs"
 const REGION := 32
 
 enum { NONE, TILE, WATER, NEED_PACK }
@@ -61,7 +61,7 @@ func _ready() -> void:
 
 ## Packs of earlier map versions are never read again: free their space.
 static func _remove_old_map() -> void:
-	for dir in ["user://map/packs", "user://map", "user://map2/packs", "user://map2"]:
+	for dir in ["user://map/packs", "user://map", "user://map2/packs", "user://map2", "user://map3/packs", "user://map3"]:
 		if not DirAccess.dir_exists_absolute(dir):
 			continue
 		for f in DirAccess.get_files_at(dir):

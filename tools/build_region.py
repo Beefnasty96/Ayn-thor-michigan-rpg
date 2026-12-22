@@ -35,7 +35,7 @@ import build_tiles as bt  # noqa: E402
 import sources  # noqa: E402
 
 REGION = 32
-FORMAT = 3  # 3: rivers with a height and a current everywhere, ground types every 4 m. 2: bridges
+FORMAT = 4  # 4: highway bridges, ramps and one-way roads. 3: rivers with a height and a current everywhere, ground types every 4 m. 2: bridges
 
 
 def cmd_plan(args):

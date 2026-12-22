@@ -1,4 +1,5 @@
-// Roads, sidewalks, paths and railways. COLOR.rgb = surface, COLOR.a = 0.5 centre line, 1.0 railway.
+// Roads, sidewalks, paths and railways. COLOR.rgb = surface, COLOR.a = 0.5 centre line, 1.0 railway,
+//   one way: 0.3 lane lines, 0.1 / 0.2 highway along / against the line: lane and edge lines
 //   UV  = meters from the centre line, meters along the road
 //   UV2 = drawing order where roads cross, 100 * surface + half width
 //         (surface 0 asphalt, 1 concrete slabs, 2 dirt or gravel with ragged edges)
@@ -51,7 +52,22 @@ void fragment() {
 		float wear = texture(detail_noise, UV * vec2(0.5, 0.05)).r;
 		vec3 tar = texture(ground_color, vec3(ground / 5.0, float(G_ASPHALT))).rgb;
 		c *= (1.08 + 0.12 * wear + 0.14 * n1 + 0.10 * n2) * mix(vec3(1.0), tar * 3.05, 0.8);
-		if (COLOR.a > 0.25 && COLOR.a < 0.75) {
+		if (COLOR.a > 0.05 && COLOR.a < 0.4) {
+			// One-way: white dashes between lanes, on highways yellow left and white right edge lines.
+			float lanes = max(1.0, round((2.0 * half_w - 3.5) / 3.7));
+			float side = COLOR.a > 0.15 && COLOR.a < 0.25 ? -UV.x : UV.x;       // to the right
+			float highway = step(COLOR.a, 0.25);
+			float shoulder = highway * 0.95;                                   // wider on the right
+			float lane = lanes > 1.5 ? 3.66 : 4.3;
+			float x = side + shoulder + lanes * lane * 0.5;                     // from the left line
+			float wide = max(0.07, 0.6 * fwidth(UV.x));
+			float k = round(x / lane);
+			float on = 1.0 - smoothstep(wide * 0.8, wide * 1.2, abs(x - k * lane));
+			float between = step(0.5, k) * step(k, lanes - 0.5) * step(0.75, fract(UV.y / 12.0));
+			float edges = highway * step(0.0, k + 0.5) * step(k, lanes + 0.5) * (1.0 - step(0.5, k) * step(k, lanes - 0.5));
+			vec3 line = highway * step(k, 0.5) > 0.5 ? vec3(0.85, 0.68, 0.18) : vec3(0.82, 0.82, 0.80);
+			c = mix(c, line, on * max(between, edges) * min(1.0, 0.09 / wide));
+		} else if (COLOR.a > 0.4 && COLOR.a < 0.75) {
 			// Dashed yellow centre line.
 			float dash = step(0.45, fract(UV.y / 12.0));
 			float centre = (1.0 - step(0.12, abs(UV.x))) * dash;

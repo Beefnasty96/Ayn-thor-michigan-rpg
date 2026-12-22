@@ -35,11 +35,11 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 	var big := rd.has("lm")
 	var walk := rd.has("sw")
 	var half: float = rd.w * 0.5
-	var lift: float = style[2]
+	var lift := MapTileBuilder.road_lift(rd, style)
 	var edge := half + (MapTileBuilder.SIDEWALK_W if walk else (0.15 if foot else 0.45))
 	var depth := 0.35 if foot else (2.6 if big else 1.0)
 	var paint: Color = style[0]
-	paint.a = style[1] / 2.0
+	paint.a = MapTileBuilder.road_marks(rd, style)
 	if cls == "footway" or cls == "path" or cls == "cycleway":
 		paint = Color(PLANKS, 0.0)
 	var side_col := TIMBER if foot else (GREEN if big else CONCRETE_DARK)

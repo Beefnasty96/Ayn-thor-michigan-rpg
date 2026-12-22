@@ -9,6 +9,7 @@ var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
 var water_far_material: ShaderMaterial
 var tree_material: ShaderMaterial
+var sign_material: ShaderMaterial
 var interior_material: ShaderMaterial
 var glass_material: ShaderMaterial
 ## Passed to MapTileBuilder.build() on worker threads (read-only there).
@@ -69,6 +70,10 @@ func _init(tree_density: float) -> void:
 	tree_material = ShaderMaterial.new()
 	tree_material.shader = load("res://shaders/tree.gdshader")
 	tree_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+
+	sign_material = ShaderMaterial.new()
+	sign_material.shader = load("res://shaders/sign.gdshader")
+	sign_material.set_shader_parameter("letters", preload("res://textures/signs.png"))
 
 	interior_material = ShaderMaterial.new()
 	interior_material.shader = load("res://shaders/interior.gdshader")
