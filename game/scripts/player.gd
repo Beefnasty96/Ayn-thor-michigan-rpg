@@ -8,10 +8,11 @@ extends CharacterBody3D
 ##   R1 (in fly mode)   fly faster
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle
+##   R3 / V             first or third person       D-pad left / C      man or woman
 ## Riding:
 ##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
 ##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
-##   R3 / V             first or third person          D-pad up / G   bring the ATV here
+##   D-pad up / G       bring the ATV here
 
 const WALK_SPEED := 4.5
 const SPRINT_SPEED := 8.0
@@ -38,10 +39,12 @@ var _chase_yaw := 0.0
 var _water_timer := 0.0
 var _water_level := -INF
 var _current := Vector3.ZERO
+var body: Character                  ## what others see; drawn only in third person
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 
 const EYE := Vector3(0, 1.65, 0)
 const SWIM_DEPTH := 1.25             ## deeper than this you float
+const BEHIND := Vector3(0.45, 0.15, 2.7)   ## the camera in third person, from the eyes
 const REACH := 2.6                   ## how close to stand to get on a vehicle
 
 
@@ -60,6 +63,7 @@ func _ready() -> void:
 	camera.near = 0.1
 	camera.far = 6000.0
 	add_child(camera)
+	set_body(Character.PEOPLE[0])
 	floor_snap_length = 0.6
 	floor_max_angle = deg_to_rad(50)
 
@@ -115,6 +119,7 @@ func _setup_input() -> void:
 	_bind("handbrake", [_key(KEY_SPACE), _btn(JOY_BUTTON_A)])
 	_bind("toggle_view", [_key(KEY_V), _btn(JOY_BUTTON_RIGHT_STICK)])
 	_bind("bring_vehicle", [_key(KEY_G), _btn(JOY_BUTTON_DPAD_UP)])
+	_bind("switch_body", [_key(KEY_C), _btn(JOY_BUTTON_DPAD_LEFT)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
 
 
@@ -135,8 +140,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			var v := vehicle_in_reach()
 			if v != null:
 				get_on(v)
-	elif event.is_action_pressed("toggle_view") and vehicle != null:
+	elif event.is_action_pressed("toggle_view"):
 		set_third_person(not third_person)
+	elif event.is_action_pressed("switch_body"):
+		set_body(Character.PEOPLE[1 - Character.PEOPLE.find(body.kind)])
+
+
+func set_body(kind: String) -> void:
+	if body != null:
+		body.queue_free()
+	body = Character.create(kind)
+	body.visible = false
+	add_child(body)
 
 
 func set_flying(on: bool) -> void:
@@ -230,6 +245,39 @@ func set_third_person(on: bool) -> void:
 	third_person = on
 	if vehicle != null and vehicle.has_method("set_first_person"):
 		vehicle.call("set_first_person", not on)
+	elif vehicle == null and not on:
+		camera.position = EYE
+
+
+## Move the body to match, and in third person hold the camera behind it.
+func _show_body() -> void:
+	body.visible = third_person and vehicle == null and not flying
+	if not body.visible:
+		if vehicle == null:
+			camera.position = EYE
+		return
+	var on_ground := is_on_floor()
+	var local := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
+	var speed := local.length()
+	if on_ground or _water_level > global_position.y:
+		body.go(speed, local.z > 0.3 * speed)
+	elif velocity.y > 1.0 or velocity.y < -3.0:
+		body.play("fall", 0.25)
+	# Roads and sidewalks are drawn a little above the ground we collide with.
+	var lift := 0.0
+	if on_ground and streamer != null:
+		var s := streamer.surface_at(streamer.to_world(global_position), global_position.y + 0.5)
+		if not s.is_empty():
+			lift = clampf(float(s[0]) - global_position.y, 0.0, 0.3)
+	body.position.y = lerpf(body.position.y, lift, 0.4)
+	var from := global_transform * EYE
+	var to := from + camera.global_transform.basis * BEHIND
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+	q.hit_back_faces = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		to = from.lerp(hit.position, 0.88)
+	camera.global_position = to
 
 
 func _ride(delta: float) -> void:
@@ -287,6 +335,11 @@ func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick != Vector2.ZERO:
 		_look(stick * STICK_LOOK * delta)
+	_move(delta)
+	_show_body()
+
+
+func _move(delta: float) -> void:
 	if vehicle != null:
 		_ride(delta)
 		return

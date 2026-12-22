@@ -20,7 +20,9 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
+  characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
 game/             Godot 4.8 project
+  characters/     the people and zombies, one .glb each
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
@@ -57,6 +59,9 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Fast travel to the next town | Select | T |
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
+| First / third person | R3 | V |
+| Play as the man / the woman | D-pad left | C |
+| Show a zombie (press again for the next kind) | D-pad down | H |
 
 Riding the ATV:
 
@@ -83,6 +88,24 @@ collision, so wheels get the height of roads, sidewalks and bridge decks from `r
 
 Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
 `ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
+
+## People and zombies
+
+![The cast](docs/screenshots/characters/1_cast.jpg)
+
+A man, a woman and three zombies, about 10,500 triangles each up close with coarser versions made on
+import for farther away. All five share one 53-bone skeleton (Unreal-style bone names, fingers
+included), so an animation made for one fits the others.
+
+* **Moves so far.** People: idle, walk, run, fall, punch. Zombies: idle, walk, run, attack, hit, die.
+* **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
+  and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
+  The zombie you can call up (`zombie_show.gd`) only shows its moves: it doesn't hunt or hurt yet.
+* **Changing them:** looks (build, face, skin, hair, clothes, wounds) are numbers in
+  `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
+  `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
+
+Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views --shot=out.png` for pictures.
 
 ## How the world works
 

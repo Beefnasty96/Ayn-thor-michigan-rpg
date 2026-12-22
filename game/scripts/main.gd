@@ -32,6 +32,7 @@ var cover: GroundCover
 var player: Player
 var hud: Label
 var atv: ATV
+var zombie: ZombieShow
 var prompt: Label
 var speedo: Label
 var _hud_timer := 0.0
@@ -81,7 +82,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -89,6 +90,7 @@ func _ready() -> void:
 		_take_screenshot.call_deferred()
 
 	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
+	Player._bind("show_zombie", [Player._key(KEY_H), Player._btn(JOY_BUTTON_DPAD_DOWN)])
 
 	if _shot.has("enter"):
 		InteriorBuilder.debug = true
@@ -101,6 +103,11 @@ func _ready() -> void:
 		var test := RideTest.new()
 		add_child(test)
 		test.run.call_deferred(self, _shot)
+
+	elif _shot.has("cast"):
+		var cast := CastTest.new()
+		add_child(cast)
+		cast.run.call_deferred(self, _shot)
 
 	hud = Label.new()
 	hud.position = Vector2(16, 12)
@@ -191,11 +198,44 @@ func bring_atv() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fast_travel"):
 		fast_travel((_dest + 1) % DESTINATIONS.size())
+	elif event.is_action_pressed("show_zombie") and player.vehicle == null and not player.flying:
+		show_zombie()
 	elif event.is_action_pressed("bring_vehicle") and player.vehicle == null:
 		if not bring_atv():
 			_travel_msg = "No room for the ATV here: try an open spot outside."
 		elif _travel_msg.begins_with("No room"):
 			_travel_msg = ""
+
+
+## Put the next kind of zombie in front of the player, going through its moves. It is only there to
+## be looked at: it doesn't hunt or hurt yet.
+func show_zombie() -> void:
+	var next := 0
+	if zombie != null:
+		next = (Character.ZOMBIES.find(zombie.actor.kind) + 1) % Character.ZOMBIES.size()
+		zombie.queue_free()
+	zombie = ZombieShow.new()
+	add_child(zombie)
+	zombie.setup(streamer, Character.ZOMBIES[next])
+	var yaw := player.rotation.y
+	# Straight ahead if nothing is in the way, or else to a side or closer.
+	var space := get_world_3d().direct_space_state
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = SphereShape3D.new()
+	room.shape.radius = 0.4
+	room.exclude = [player.get_rid()]
+	var eye := player.global_position + Vector3.UP
+	var a := yaw
+	var at := eye
+	for spot: Vector2 in [Vector2(3, 0), Vector2(3, 0.5), Vector2(3, -0.5), Vector2(3, 1), Vector2(3, -1), Vector2(1.6, 0), Vector2(1.6, 0.8), Vector2(1.6, -0.8), Vector2(3, PI)]:
+		a = yaw + spot.y
+		at = eye + Vector3(-sin(a), 0, -cos(a)) * spot.x
+		room.transform.origin = at
+		var sight := PhysicsRayQueryParameters3D.create(eye, at, 1, room.exclude)
+		sight.hit_back_faces = true
+		if space.intersect_shape(room, 1).is_empty() and space.intersect_ray(sight).is_empty():
+			break
+	zombie.stand(at - Vector3.UP, a + PI)
 
 
 func fast_travel(index: int) -> void:
@@ -270,7 +310,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -337,7 +377,9 @@ func _process(delta: float) -> void:
 	if player.vehicle != null:
 		text = text.replace("WALK", "RIDE")
 	else:
-		text += "\nBring ATV: %s" % ("D-pad up" if not Input.get_connected_joypads().is_empty() else "G")
+		text += "\nBring ATV: %s   Show a zombie: %s\nThird person: %s   Man / woman: %s" % (
+			["D-pad up", "D-pad down", "R3", "D-pad left"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "V", "C"])
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,
