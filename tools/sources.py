@@ -75,7 +75,7 @@ OVERTURE_LAYERS = {
     "building": ("buildings", "building",
                  ["id", "geometry", "height", "num_floors", "class", "subtype", "roof_shape", "names"]),
     "segment": ("transportation", "segment",
-                ["id", "geometry", "subtype", "class", "subclass", "road_flags", "names", "width_rules"]),
+                ["id", "geometry", "subtype", "class", "subclass", "road_flags", "rail_flags", "names", "width_rules"]),
     "water": ("base", "water", ["id", "geometry", "subtype", "class", "is_intermittent", "names"]),
     "place": ("places", "place", ["id", "geometry", "names", "basic_category", "confidence"]),
 }
@@ -88,7 +88,7 @@ def fetch_overture(layer: str, bbox, cache_dir: Path) -> pa.Table:
     """
     theme, typ, cols = OVERTURE_LAYERS[layer]
     lon0, lat0, lon1, lat1 = bbox
-    key = f"{layer}_{OVERTURE_RELEASE}_{lon0:.4f}_{lat0:.4f}_{lon1:.4f}_{lat1:.4f}.parquet"
+    key = f"{layer}{len(cols)}_{OVERTURE_RELEASE}_{lon0:.4f}_{lat0:.4f}_{lon1:.4f}_{lat1:.4f}.parquet"
     cache = cache_dir / key
     if cache.exists():
         return pq.read_table(cache)

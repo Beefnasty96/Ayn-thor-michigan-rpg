@@ -25,7 +25,11 @@ Per tile we write two files:
       u = meters east of the tile's west edge, v = meters south of its north edge,
       z = meters above sea level. In Godot a point is Vector3(u, z, v).
       {
-        "roads":     [{"c": class, "w": width_m, "n": name?, "br": 1 if bridge, "p": [u,v,z, ...]}],
+        "roads":     [{"c": class, "w": width_m, "n": name?, "p": [u,v,z, ...]}],
+                      Bridge decks add "br": 1, "a": meters from the bridge's start, "pi": [point
+                      indices with a pier], "rl" / "rr": left / right railing per point as a
+                      string of 0 / 1 (absent = railing everywhere), "lm": 1 on a landmark bridge.
+        "lm":        [towers and cables of the Mackinac Bridge etc., see add_landmark],
         "buildings": [{"c": class, "b": base_z, "t": roof_z, "o": [u,v,...], "i": [[u,v,...]], "r": [u,v,...]}],
         "water":     [{"z": level, "t": [u,v, ...triangles]}],
         "places":    [{"n": name, "k": category, "p": [u,v,z]}]
@@ -49,12 +53,13 @@ from affine import Affine
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.warp import Resampling, reproject
-from scipy.ndimage import uniform_filter1d, distance_transform_edt
+from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 from shapely.geometry import box
 from shapely.geometry.polygon import orient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bridges  # noqa: E402
 import sources  # noqa: E402
 
 TILE = 1000.0
@@ -190,49 +195,39 @@ def build_landcover(reg: Region, log):
 
 # ---------------------------------------------------------------- vectors
 
-def bridge_or_tunnel(flags):
-    """Return 'bridge', 'tunnel' or None if a flag covers (almost) the whole segment."""
-    if not flags:
-        return None
-    for f in flags:
-        vals = f.get("values") or []
-        between = f.get("between")
-        cover = 1.0 if not between else (between[1] - between[0])
-        if cover >= 0.8:
-            if "is_bridge" in vals:
-                return "bridge"
-            if "is_tunnel" in vals:
-                return "tunnel"
-    return None
-
-
 def prepare_lines(reg: Region, H, seg_table, water_table, log):
-    """Project roads, rails and streams; compute a smoothed height profile for each."""
+    """Project roads, rails and streams, split off bridges and compute a height profile for
+    each. Returns (lines, water polygons, stream crossings)."""
     region_box = box(reg.X0 - 300, reg.Y0 - 300, reg.X1 + 300, reg.Y1 + 300)
-    lines = []
+    segs = []
     d = seg_table.to_pydict()
-    geoms = shapely.from_wkb(d["geometry"])
-    for k, g in enumerate(geoms):
+    for k, g in enumerate(shapely.from_wkb(d["geometry"])):
         sub, cls = d["subtype"][k], d["class"][k] or "unknown"
         if sub == "road":
             width = ROAD_WIDTH.get(cls, 5.0)
-            wr = d.get("width_rules", [None])[k] if "width_rules" in d else None
+            wr = d["width_rules"][k] if "width_rules" in d else None
             if wr:
                 vals = [w["value"] for w in wr if w.get("value") and not w.get("between")]
                 if vals and 2.0 <= vals[0] <= 40.0:
                     width = float(vals[0])
+            flags = d["road_flags"][k] if "road_flags" in d else None
         elif sub == "rail":
             if cls in ("abandoned", "disused"):
                 continue
             width, cls = RAIL_WIDTH, "rail"
+            flags = d["rail_flags"][k] if "rail_flags" in d else None
         else:
             continue
-        kind = bridge_or_tunnel(d["road_flags"][k] if "road_flags" in d else None)
-        if kind == "tunnel":
+        g = to_meters(g)
+        if g.geom_type != "LineString" or g.length < 1.0 or not g.intersects(region_box):
             continue
         name = (d["names"][k] or {}).get("primary") if d.get("names") else None
-        sub_cls = d["subclass"][k] if "subclass" in d else None
-        lines.append((to_meters(g), cls, width, kind == "bridge", name, sub_cls))
+        spans = bridges.flag_ranges(flags, "is_bridge")
+        segs.append(dict(g=g, c=cls, w=width, n=name, sc=d["subclass"][k] if "subclass" in d else None,
+                         bridge=spans, bridge_m=[(a * g.length, b * g.length) for a, b in spans],
+                         tunnel=bridges.flag_ranges(flags, "is_tunnel")))
+    polys, streams = bridges.water_shapes(water_table, to_meters, region_box, SKIP_WATER)
+    parts, crossings = bridges.split_segments(segs, polys, streams, STREAM_WIDTH)
 
     wd = water_table.to_pydict()
     for k, g in enumerate(shapely.from_wkb(wd["geometry"])):
@@ -241,28 +236,27 @@ def prepare_lines(reg: Region, H, seg_table, water_table, log):
         cls = wd["class"][k] or "stream"
         if cls in SKIP_WATER:
             continue
-        width = STREAM_WIDTH.get(cls, 3.0)
-        lines.append((to_meters(g), "water_" + cls, width, False, (wd["names"][k] or {}).get("primary"), None))
+        g = to_meters(g)
+        for p in getattr(g, "geoms", [g]):
+            parts.append(dict(g=p, c="water_" + cls, w=STREAM_WIDTH.get(cls, 3.0), br=False, sc=None,
+                              n=(wd["names"][k] or {}).get("primary")))
 
     out = []
-    for g, cls, width, bridge, name, sub_cls in lines:
-        g = g.intersection(region_box)
-        if g.is_empty:
-            continue
-        parts = list(g.geoms) if hasattr(g, "geoms") else [g]
-        for p in parts:
-            if p.geom_type != "LineString" or p.length < 1.0:
+    for ln in parts:
+        g = ln.pop("g")
+        # Bridges stay whole, so both ends are known when one crosses the edge of the area.
+        g = g if ln["br"] else g.intersection(region_box)
+        for p in getattr(g, "geoms", [g]):
+            if p.geom_type != "LineString" or p.length < (0.05 if ln["br"] else 1.0):
                 continue
-            p = shapely.segmentize(p, 4.0)
-            xy = np.asarray(p.coords)[:, :2]
-            z = reg.sample(H, xy[:, 0], xy[:, 1])
-            if bridge and len(z) >= 2:
-                z = np.linspace(z[0], z[-1], len(z))
-            elif len(z) >= 5:
-                z = uniform_filter1d(z, size=min(9, len(z) | 1), mode="nearest")
-            out.append(dict(xy=xy, z=z, c=cls, w=width, br=bridge, n=name, sc=sub_cls))
-    log(f"  {len(out)} road / rail / stream polylines")
-    return out
+            xy = np.asarray(shapely.segmentize(p, bridges.STEP).coords)[:, :2]
+            z = bridges.smooth(reg.sample(H, xy[:, 0], xy[:, 1]))
+            out.append(dict(ln, xy=xy, z=z))
+    bridges.tag_landmarks(out)
+    bridges.solve_decks(reg, H, out, polys, bridges.DemPoints(TO_LL))
+    log(f"  {len(out)} road / rail / stream polylines, {sum(ln['br'] for ln in out)} bridges, "
+        f"{len(crossings)} stream crossings")
+    return out, polys, crossings
 
 
 def carve_roads(reg: Region, H, lines):
@@ -317,12 +311,12 @@ GREAT_LAKES = {"Lake Superior": 183.4, "Lake Michigan": 176.4, "Lake Huron": 176
                "Lake Saint Clair": 175.1, "Lake St. Clair": 175.1, "Lake Erie": 174.2}
 
 
-def prepare_water(reg: Region, H, water_table, log):
+def prepare_water(reg: Region, H, H0, water_table, log):
     """Water bodies. Lakes/ponds/bays get one flat level; rivers mapped as areas follow
     the terrain. Terrain is sunk under the water and a thin berm is kept just outside a
     lake so its flat surface can never hang in the air on a downhill shore.
 
-    Returns (H, bodies) where each body is (polygon_for_surface, level or None, is_big).
+    H0 is the ground the water levels are read from. Returns (H, bodies) where each body is (polygon_for_surface, level or None, is_big).
     level None means a draped river surface.
     """
     region_box = box(reg.X0 - 50, reg.Y0 - 50, reg.X1 + 50, reg.Y1 + 50)
@@ -340,7 +334,6 @@ def prepare_water(reg: Region, H, water_table, log):
             great.append((g, gl))
         else:
             (rivers if (sub in RIVER_WATER or cls in RIVER_WATER) else lakes).append(g)
-    H0 = H.copy()
     shape = H.shape
     raster = lambda geoms: rasterize(geoms, out_shape=shape, transform=reg.h_tf, fill=0,  # noqa: E731
                                      dtype="uint8").astype(bool)
@@ -393,7 +386,7 @@ def prepare_water(reg: Region, H, water_table, log):
     for b in river_polys:
         out.append((b.buffer(S), None, False, b))
     log(f"  {len(out)} water bodies ({len(river_polys)} river areas, {len(great_polys)} Great Lakes pieces)")
-    return H, out, H0
+    return H, out
 
 
 def building_height(rec, area):
@@ -422,7 +415,7 @@ def ring_local(coords, X0t, Y1t):
     return [round(float(v), 2) for xy in a for v in (xy[0] - X0t, Y1t - xy[1])]
 
 
-def prepare_buildings(reg: Region, H, table, tiles, log):
+def prepare_buildings(reg: Region, H, table, tiles, log, keep_out=None):
     d = table.to_pylist()
     geoms = shapely.from_wkb([r["geometry"] for r in d])
     count = 0
@@ -437,6 +430,8 @@ def prepare_buildings(reg: Region, H, table, tiles, log):
             ti, tj = reg.tile_of(c.x, c.y)
             if (ti, tj) not in tiles:
                 continue
+            if keep_out is not None and keep_out.intersects(p):
+                continue  # a mapped bridge tower: the game draws its own
             p = orient(p, sign=1.0)
             ext = np.asarray(p.exterior.coords)
             zs = reg.sample(H, ext[:, 0], ext[:, 1])
@@ -514,7 +509,35 @@ def flag_street_edges(lines, building_table, log):
         elif not urban:
             ln["sh"] = True
             n_sh += 1
+    # A bridge between streets with sidewalks has them too.
+    walk = {bridges.node_key(ln["xy"][e]) for ln in lines if ln.get("sw") for e in (0, -1)}
+    for ln in lines:
+        if ln["br"] and ln["c"] in STREET_CLASSES and any(bridges.node_key(ln["xy"][e]) in walk for e in (0, -1)):
+            ln["sw"] = True
     log(f"  sidewalks generated on {n_sw} streets, shoulders on {n_sh} rural roads")
+
+
+def add_landmark(tiles, part):
+    """Store a bridge tower or cable in the tile(s) it stands in, in tile coordinates."""
+    if part["k"] == "tower":
+        t = (int(part["x"] // TILE), int(part["y"] // TILE))
+        if t in tiles:
+            tiles[t].setdefault("lm", []).append({
+                "k": "tower", "p": [round(part["x"] - t[0] * TILE, 2), round((t[1] + 1) * TILE - part["y"], 2)],
+                "d": [round(part["dx"], 4), round(-part["dy"], 4)], "hw": part["hw"],
+                "z0": round(part["z0"], 2), "z1": round(part["z1"], 2)})
+        return
+    p = np.asarray(part["p"])
+    for q in range(len(p) - 1):
+        m = (p[q] + p[q + 1]) / 2
+        t = (int(m[0] // TILE), int(m[1] // TILE))
+        if t not in tiles:
+            continue
+        rec = {"k": "cable", "r": part["r"], "p": [
+            round(float(v), 2) for e in (p[q], p[q + 1]) for v in (e[0] - t[0] * TILE, (t[1] + 1) * TILE - e[1], e[2])]}
+        if part["h"] is not None:
+            rec["h"] = round(float(part["h"][q]), 2)
+        tiles[t].setdefault("lm", []).append(rec)
 
 
 def build_area(reg: Region, cache: Path, log, keep=None):
@@ -533,16 +556,23 @@ def build_area(reg: Region, cache: Path, log, keep=None):
         tables[layer] = sources.fetch_overture(layer, bbox, cache)
         log(f"  {layer}: {tables[layer].num_rows} features")
 
-    lines = prepare_lines(reg, H, tables["segment"], tables["water"], log)
+    raw = H.copy()
+    lines, wet_polys, crossings = prepare_lines(reg, H, tables["segment"], tables["water"], log)
     flag_street_edges(lines, tables["building"], log)
     H = carve_roads(reg, H, lines)
-    H, water, H0 = prepare_water(reg, H, tables["water"], log)
+    # Water levels come from the ground as surveyed: a raised approach must not lift the river.
+    H0 = np.minimum(raw, H)
+    H = bridges.clear_under(reg, H, raw, lines, crossings, S)
+    H, water = prepare_water(reg, H, H0, tables["water"], log)
+    landmarks = bridges.locate_landmarks(lines, wet_polys, TO_M)
+    bridges.dress(reg, H, lines)
 
     tiles = {(i, j): {"roads": [], "buildings": [], "water": [], "places": []}
              for i in range(reg.i0, reg.i1 + 1) for j in range(reg.j0, reg.j1 + 1)
              if keep is None or (i, j) in keep}
 
-    footprints = prepare_buildings(reg, H, tables["building"], tiles, log)
+    footprints = prepare_buildings(reg, H, tables["building"], tiles, log,
+                                   bridges.landmark_zone(landmarks, wet_polys))
     # Roads: re-sample z on the carved terrain (keeps bridges as computed).
     for ln in lines:
         z = ln["z"] if ln["br"] else np.maximum(ln["z"], reg.sample(H, ln["xy"][:, 0], ln["xy"][:, 1]))
@@ -556,6 +586,15 @@ def build_area(reg: Region, cache: Path, log, keep=None):
             rec = {"c": ln["c"], "w": ln["w"], "p": p}
             if ln["br"]:
                 rec["br"] = 1
+                rec["a"] = round(float(ln["d"][a]), 1)
+                for side in ("rl", "rr"):
+                    if not ln[side][a:b].all():
+                        rec[side] = "".join("1" if v else "0" for v in ln[side][a:b])
+                piers = np.flatnonzero(ln["pier"][a:b])
+                if len(piers):
+                    rec["pi"] = piers.tolist()
+                if ln.get("lm"):
+                    rec["lm"] = 1
             if ln.get("sw"):
                 rec["sw"] = 1
             elif ln.get("sh"):
@@ -563,6 +602,9 @@ def build_area(reg: Region, cache: Path, log, keep=None):
             if ln["n"]:
                 rec["n"] = ln["n"]
             tiles[(ti, tj)]["roads"].append(rec)
+
+    for part in bridges.landmark_parts(landmarks):
+        add_landmark(tiles, part)
 
     # Water surfaces, triangulated per tile.
     for (ti, tj), t in tiles.items():

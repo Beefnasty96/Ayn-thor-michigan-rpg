@@ -1,5 +1,5 @@
 # Builds the whole of Michigan as 32 x 32 km map packs and posts them to the
-# "map-data-v1" release, which the game downloads from as the player travels.
+# "map-data-v2" release, which the game downloads from as the player travels.
 #
 # Run it from the Actions tab ("Build Michigan map" -> Run workflow). By default it only
 # builds packs that are not in the release yet, so a run that was cut short can simply be
@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TAG: map-data-v1
+  TAG: map-data-v2
   PYTHONUNBUFFERED: "1"
   GDAL_HTTP_MAX_RETRY: "5"
   GDAL_HTTP_RETRY_DELAY: "2"
@@ -57,7 +57,7 @@ jobs:
       - name: Make sure the map release exists
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Michigan map data (v1)" --latest=false \
+            gh release create "$TAG" --title "Michigan map data (v2, with bridges)" --latest=false \
               --notes "Map packs for the game: Michigan in 32 x 32 km pieces, downloaded by the game as you travel. Not an install, the APK is in the v0.1.x releases. Built from USGS 3DEP elevation, ESA WorldCover 2021 and Overture Maps (includes OpenStreetMap data, ODbL). See ATTRIBUTION.md."
           fi
 
