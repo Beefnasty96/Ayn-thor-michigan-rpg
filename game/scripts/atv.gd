@@ -1,7 +1,7 @@
 class_name ATV
 extends Vehicle
-## Sport quad: long-travel front A-arms, exposed engine, tubular bumper and foot rails,
-## orange / white / charcoal bodywork. Everything is built from code (see MeshKit).
+## Sport quad: a slim nose sloping down to a number plate, long-travel front A-arms,
+## silver tube frame, exposed engine, orange / white / charcoal bodywork. Everything is built from code (see MeshKit).
 
 const ORANGE := Color(0.84, 0.36, 0.03)
 const WHITE := Color(0.78, 0.78, 0.77)
@@ -9,7 +9,8 @@ const SUIT := Color(0.62, 0.62, 0.62)
 const CHARCOAL := Color(0.17, 0.17, 0.18)
 const SEAT := Color(0.25, 0.25, 0.26)
 const BLACK := Color(0.07, 0.07, 0.075)
-const FRAME := Color(0.12, 0.12, 0.13)
+const FRAME := Color(0.66, 0.67, 0.69)
+const SPRING := Color(0.86, 0.66, 0.04)
 const ALLOY := Color(0.74, 0.75, 0.77)
 const STEEL := Color(0.52, 0.53, 0.55)
 const TYRE := Color(0.085, 0.085, 0.09)
@@ -80,7 +81,7 @@ func _ready() -> void:
 		if wheels[i].steers:
 			_links.append([_part("arm", self), i, Vector3(s * 0.13, 0.36, FRONT_Z + 0.04), Vector3(-s * 0.09, -0.07, 0)])
 			_links.append([_part("arm", self), i, Vector3(s * 0.15, 0.50, FRONT_Z + 0.06), Vector3(-s * 0.09, 0.08, 0)])
-			_links.append([_part("shock", self), i, Vector3(s * 0.17, 0.77, FRONT_Z + 0.10), Vector3(-s * 0.17, -0.02, 0.02)])
+			_links.append([_part("shock", self), i, Vector3(s * 0.145, 0.70, FRONT_Z + 0.12), Vector3(-s * 0.17, -0.02, 0.02)])
 	_swingarm = _part("swingarm", self)
 	_axle = _part("axle", self)
 	_rider_body = _part("torso", self)
@@ -234,22 +235,23 @@ static func _frame(m: MeshKit) -> void:
 	# Lower and upper rails, meeting at the front and at the tail.
 	_both(m, MeshKit.METAL, FRAME, [Vector3(0.10, 0.36, -0.80), Vector3(0.14, 0.31, -0.45), Vector3(0.15, 0.30, 0.20),
 		Vector3(0.13, 0.46, 0.36), Vector3(0.12, 0.76, 0.42)], 0.017)
-	_both(m, MeshKit.METAL, FRAME, [Vector3(0.10, 0.52, -0.80), Vector3(0.13, 0.68, -0.52), Vector3(0.11, 0.84, -0.20),
+	_both(m, MeshKit.METAL, FRAME, [Vector3(0.09, 0.50, -0.80), Vector3(0.13, 0.65, -0.52), Vector3(0.11, 0.80, -0.20),
 		Vector3(0.11, 0.74, 0.20), Vector3(0.12, 0.80, 0.78)], 0.017)
-	_both(m, MeshKit.METAL, FRAME, [Vector3(0.14, 0.31, -0.48), Vector3(0.13, 0.68, -0.52)], 0.015)
+	_both(m, MeshKit.METAL, FRAME, [Vector3(0.14, 0.31, -0.48), Vector3(0.13, 0.65, -0.52), Vector3(0.145, 0.70, -0.54)], 0.015)
+	m.tube(MeshKit.METAL, FRAME, Vector3(-0.15, 0.70, -0.54), Vector3(0.15, 0.70, -0.54), 0.015, -1.0, 6)
 	_both(m, MeshKit.METAL, FRAME, [Vector3(0.13, 0.46, 0.36), Vector3(0.12, 0.80, 0.78)], 0.013)
 	for z: float in [-0.80, -0.45, 0.20]:
 		m.tube(MeshKit.METAL, FRAME, Vector3(-0.14, 0.33, z), Vector3(0.14, 0.33, z), 0.014, -1.0, 6)
 	# Skid plate.
 	m.box(MeshKit.METAL, STEEL, Vector3(0, 0.29, -0.14), Vector3(0.27, 0.012, 0.74))
 	m.box(MeshKit.METAL, STEEL, Vector3(0, 0.345, -0.72), Vector3(0.24, 0.012, 0.26), Basis(Vector3.RIGHT, 0.35))
-	# Front bumper: a rounded loop with an inner loop and stays, as on the picture.
-	m.path(MeshKit.METAL, BLACK, [Vector3(-0.13, 0.36, -0.93), Vector3(-0.21, 0.42, -0.95), Vector3(-0.235, 0.58, -0.97),
-		Vector3(-0.17, 0.645, -0.98), Vector3(0.17, 0.645, -0.98), Vector3(0.235, 0.58, -0.97), Vector3(0.21, 0.42, -0.95),
-		Vector3(0.13, 0.36, -0.93)], 0.016, -1.0, 7, true)
-	_both(m, MeshKit.METAL, BLACK, [Vector3(0.07, 0.36, -0.93), Vector3(0.07, 0.645, -0.98)], 0.011)
-	_both(m, MeshKit.METAL, BLACK, [Vector3(0.13, 0.36, -0.93), Vector3(0.11, 0.36, -0.78)], 0.014)
-	_both(m, MeshKit.METAL, BLACK, [Vector3(0.17, 0.645, -0.98), Vector3(0.11, 0.60, -0.70)], 0.014)
+	# Front bumper: a small low loop with two uprights, tucked in behind the tyres' leading edge.
+	m.path(MeshKit.METAL, ALLOY, [Vector3(-0.10, 0.35, -0.88), Vector3(-0.16, 0.39, -0.90), Vector3(-0.17, 0.49, -0.915),
+		Vector3(-0.12, 0.54, -0.92), Vector3(0.12, 0.54, -0.92), Vector3(0.17, 0.49, -0.915), Vector3(0.16, 0.39, -0.90),
+		Vector3(0.10, 0.35, -0.88)], 0.014, -1.0, 7, true)
+	_both(m, MeshKit.METAL, ALLOY, [Vector3(0.055, 0.35, -0.88), Vector3(0.055, 0.54, -0.92)], 0.010)
+	_both(m, MeshKit.METAL, ALLOY, [Vector3(0.10, 0.35, -0.88), Vector3(0.10, 0.36, -0.79)], 0.013)
+	_both(m, MeshKit.METAL, ALLOY, [Vector3(0.12, 0.54, -0.92), Vector3(0.09, 0.50, -0.80)], 0.013)
 	# Foot rails: an oval tube each side with a heel guard net and a peg.
 	_both(m, MeshKit.METAL, ALLOY, [Vector3(0.16, 0.34, -0.32), Vector3(0.36, 0.36, -0.27), Vector3(0.45, 0.37, -0.16),
 		Vector3(0.46, 0.38, 0.12), Vector3(0.42, 0.40, 0.25), Vector3(0.33, 0.42, 0.29), Vector3(0.15, 0.42, 0.30)], 0.014, false, 7)
@@ -290,22 +292,21 @@ static func _engine_block(m: MeshKit) -> void:
 
 
 static func _bodywork(m: MeshKit) -> void:
-	# Nose and hood: orange beak, white and charcoal flanks, orange top.
+	# Nose: a slim wedge falling from the tank to a low tip over the front axle.
 	var hood := func(i: int, k: int) -> Color:
-		if i == 0:
-			return ORANGE
 		if k == 3:
-			return CHARCOAL if i == 1 else ORANGE
+			return CHARCOAL
 		if k == 2 or k == 4:
-			return WHITE if i < 4 else ORANGE
-		return CHARCOAL if i > 1 else WHITE
+			return ORANGE if i > 0 else CHARCOAL
+		return CHARCOAL
 	m.loft(MeshKit.PLASTIC, hood, [
-		MeshKit.hull_ring(-1.00, 0.05, 0.06, 0.745, 0.795),
-		MeshKit.hull_ring(-0.90, 0.11, 0.12, 0.69, 0.855),
-		MeshKit.hull_ring(-0.74, 0.16, 0.16, 0.67, 0.915),
-		MeshKit.hull_ring(-0.54, 0.16, 0.16, 0.71, 0.965),
-		MeshKit.hull_ring(-0.36, 0.13, 0.13, 0.76, 0.985),
-		MeshKit.hull_ring(-0.22, 0.12, 0.13, 0.78, 0.985)])
+		MeshKit.hull_ring(-0.83, 0.045, 0.050, 0.600, 0.635),
+		MeshKit.hull_ring(-0.72, 0.070, 0.080, 0.615, 0.705),
+		MeshKit.hull_ring(-0.56, 0.085, 0.100, 0.665, 0.800),
+		MeshKit.hull_ring(-0.40, 0.095, 0.115, 0.725, 0.890),
+		MeshKit.hull_ring(-0.28, 0.105, 0.125, 0.765, 0.950),
+		MeshKit.hull_ring(-0.20, 0.110, 0.130, 0.780, 0.980)])
+	_number_plate(m, Vector3(0, 0.712, -0.725), Basis(Vector3.RIGHT, -0.56), 0.135)
 	# Tank cover: orange over the top, charcoal sides.
 	var tank := func(_i: int, k: int) -> Color:
 		return ORANGE if k in [2, 3, 4] else CHARCOAL
@@ -330,49 +331,40 @@ static func _bodywork(m: MeshKit) -> void:
 	m.box(MeshKit.PLASTIC, Color(0.65, 0.05, 0.04), Vector3(0, 0.89, 0.955), Vector3(0.09, 0.03, 0.03))
 
 	for s: float in [-1.0, 1.0]:
-		# Side shrouds: long swept panels from under the nose up to the tank, striped
-		# orange, white, charcoal, orange from the top edge down.
+		# Side shrouds: slim blades from beside the nose back to the seat, widest at the knees.
 		var stripes := func(_i: int, k: int) -> Color:
-			return [ORANGE, WHITE, CHARCOAL, ORANGE, WHITE][k]
+			return [ORANGE, ORANGE, WHITE, CHARCOAL][k]
 		var shroud := []
-		for st in [[-0.86, 0.150, 0.86, 0.175, 0.58], [-0.72, 0.185, 0.895, 0.235, 0.565], [-0.52, 0.180, 0.94, 0.255, 0.625],
-				[-0.30, 0.150, 0.965, 0.235, 0.715], [-0.08, 0.145, 0.955, 0.195, 0.785], [0.10, 0.135, 0.90, 0.160, 0.80]]:
+		for st in [[-0.66, 0.085, 0.735, 0.090, 0.690], [-0.50, 0.105, 0.825, 0.140, 0.715], [-0.34, 0.120, 0.910, 0.190, 0.745],
+				[-0.18, 0.130, 0.960, 0.200, 0.770], [-0.02, 0.135, 0.940, 0.180, 0.785], [0.12, 0.130, 0.885, 0.150, 0.800]]:
 			var row := []
-			for k in 6:
-				var f := k / 5.0
-				var bulge := sin(f * PI) * 0.030
-				row.append(Vector3(s * (lerpf(st[1], st[3], f) + bulge), lerpf(st[2], st[4], f), st[0] + f * -0.05))
+			for k in 5:
+				var f := k / 4.0
+				var bulge := sin(f * PI) * 0.014
+				row.append(Vector3(s * (lerpf(st[1], st[3], f) + bulge), lerpf(st[2], st[4], f), st[0]))
 			shroud.append(row)
-		m.panel(MeshKit.PLASTIC, stripes, shroud, Vector3(s, 0.25, 0), 0.010)
-		# Headlight in a dark surround.
-		var lamp := Vector3(s * 0.165, 0.765, -0.86)
-		var face := Vector3(s * 0.45, 0.1, -0.88).normalized()
-		m.tube(MeshKit.PLASTIC, CHARCOAL, lamp - face * 0.05, lamp + face * 0.030, 0.064, 0.060, 14)
-		m.tube(MeshKit.PLASTIC, Color(0.93, 0.95, 0.97), lamp + face * 0.030, lamp + face * 0.044, 0.050, 0.036, 14)
-		# Front fenders: narrow wings over the inside of the wheels.
-		var wing_col := func(i: int, k: int) -> Color:
-			return ORANGE if k == 1 or i == 0 else (WHITE if k == 0 else CHARCOAL)
-		var wing := []
-		for st in [[-0.90, 0.15, 0.835, 0.28, 0.790], [-0.76, 0.16, 0.890, 0.40, 0.860], [-0.58, 0.16, 0.935, 0.42, 0.890],
-				[-0.40, 0.14, 0.945, 0.37, 0.855], [-0.27, 0.13, 0.930, 0.26, 0.800]]:
-			var row := []
-			for k in 4:
-				var f := k / 3.0
-				row.append(Vector3(s * lerpf(st[1], st[3], f), lerpf(st[2], st[4], f) + sin(f * PI) * 0.018, st[0] + f * 0.03))
-			wing.append(row)
-		m.panel(MeshKit.PLASTIC, wing_col, wing, Vector3.UP)
-		# Rear fenders: flare over the wheels, with a flap hanging down in front of them.
+		m.panel(MeshKit.PLASTIC, stripes, shroud, Vector3(s, 0.35, 0), 0.010)
+		# Rear fenders: slim wings over the inside of the wheels, rising to the tail.
 		var rear_col := func(i: int, k: int) -> Color:
 			return WHITE if k == 1 and i > 1 else ORANGE
 		var fender := []
-		for st in [[0.24, 0.17, 0.60, 0.33, 0.52], [0.27, 0.16, 0.74, 0.41, 0.665], [0.36, 0.15, 0.845, 0.48, 0.800],
-				[0.56, 0.14, 0.885, 0.52, 0.850], [0.76, 0.13, 0.890, 0.48, 0.845], [0.90, 0.10, 0.880, 0.34, 0.825]]:
+		for st in [[0.25, 0.15, 0.700, 0.23, 0.640], [0.30, 0.15, 0.775, 0.31, 0.725], [0.39, 0.15, 0.845, 0.38, 0.805],
+				[0.56, 0.14, 0.885, 0.42, 0.855], [0.76, 0.13, 0.905, 0.41, 0.885], [0.94, 0.08, 0.930, 0.34, 0.920]]:
 			var row := []
 			for k in 4:
 				var f := k / 3.0
 				row.append(Vector3(s * lerpf(st[1], st[3], f), lerpf(st[2], st[4], f) + sin(f * PI) * 0.022, st[0]))
 			fender.append(row)
 		m.panel(MeshKit.PLASTIC, rear_col, fender, Vector3(0, 1, -0.35))
+
+
+## A white plate with a racing number that reads from the front, lying in the xz plane of `b`, `w` wide.
+static func _number_plate(m: MeshKit, at: Vector3, b: Basis, w: float) -> void:
+	m.box(MeshKit.PLASTIC, WHITE, at, Vector3(w, 0.008, w * 1.25), b)
+	var u := w * 0.1
+	for bar in [[-0.10, 0.0, 0.16, 0.90], [0.02, -0.12, 0.62, 0.15], [0.25, 0.14, 0.15, 0.52]]:
+		m.box(MeshKit.PLASTIC, BLACK, at + b * Vector3(bar[0] * 10.0 * u, 0.005, bar[1] * 10.0 * u),
+			Vector3(bar[2] * 10.0 * u, 0.004, bar[3] * 10.0 * u), b)
 
 
 static func _bars_mesh() -> ArrayMesh:
@@ -388,7 +380,7 @@ static func _bars_mesh() -> ArrayMesh:
 	m.box(MeshKit.PLASTIC, BLACK, Vector3(0, 0.065, -0.035), Vector3(0.085, 0.02, 0.06), Basis(Vector3.RIGHT, 0.45))
 	for s: float in [-1.0, 1.0]:
 		m.tube(MeshKit.RUBBER, BLACK, Vector3(s * 0.29, 0.088, 0.085), Vector3(s * 0.43, 0.079, 0.118), 0.018, 0.019, 8)
-		m.tube(MeshKit.METAL, FRAME, Vector3(s * 0.235, 0.090, 0.068), Vector3(s * 0.275, 0.090, 0.078), 0.022, -1.0, 8)
+		m.tube(MeshKit.METAL, BLACK, Vector3(s * 0.235, 0.090, 0.068), Vector3(s * 0.275, 0.090, 0.078), 0.022, -1.0, 8)
 		m.path(MeshKit.METAL, ALLOY, [Vector3(s * 0.25, 0.085, 0.045), Vector3(s * 0.29, 0.080, 0.015), Vector3(s * 0.42, 0.072, 0.045)], 0.006, 0.005, 5)
 		# Cables down to the frame.
 		m.path(MeshKit.RUBBER, BLACK, [Vector3(s * 0.25, 0.085, 0.05), Vector3(s * 0.20, 0.10, -0.05), Vector3(s * 0.08, 0.0, -0.09), Vector3(s * 0.05, -0.08, -0.06)], 0.005, -1.0, 4)
@@ -462,7 +454,7 @@ static func _coil(m: MeshKit, a: Vector3, b: Vector3, r: float, turns: int) -> v
 		var f := float(k) / (turns * 8)
 		var ang := f * turns * TAU
 		pts.append(a.lerp(b, 0.10 + 0.72 * f) + (ax * cos(ang) + ay * sin(ang)) * r)
-	m.path(MeshKit.METAL, WHITE, pts, 0.0065, -1.0, 4)
+	m.path(MeshKit.PLASTIC, SPRING, pts, 0.0075, -1.0, 4)
 
 
 static func _swingarm_mesh() -> ArrayMesh:
