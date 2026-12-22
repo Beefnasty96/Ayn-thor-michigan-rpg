@@ -1,0 +1,58 @@
+// Furniture in homes (furniture_kit.gd). COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc).
+//   UV = meters along and up the surface.
+shader_type spatial;
+render_mode cull_disabled, ambient_light_disabled;   // lit like the rooms, see interior.gdshader
+
+#include "res://shaders/skins.gdshaderinc"
+
+uniform sampler2DArray skin_color : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray skin_relief : filter_linear_mipmap, repeat_enable;
+
+varying vec3 wpos;
+varying vec3 wnrm;
+varying flat int v_layer;
+varying flat vec3 v_skin;
+
+void vertex() {
+	v_layer = int(COLOR.a * 255.0 + 0.5);
+	v_skin = SKIN[v_layer];
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+
+void fragment() {
+	vec2 k = vec2(1.0, -1.0) / v_skin.xy;
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	vec3 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
+	vec3 relief = textureGrad(skin_relief, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
+	relief.xy = relief.xy * 2.0 - 1.0;
+	vec3 c = mix(tex, COLOR.rgb * tex * 2.0, relief.b);
+	vec3 n = normalize(wnrm) * (FRONT_FACING ? 1.0 : -1.0);
+	// World directions in which the texture runs.
+	vec3 px = dFdx(wpos);
+	vec3 py = dFdy(wpos);
+	float s = dx.x * dy.y - dx.y * dy.x < 0.0 ? -1.0 : 1.0;
+	vec3 right = normalize((px * dy.y - py * dx.y) * s + vec3(1e-7));
+	vec3 up = normalize((py * dx.x - px * dy.x) * s + vec3(1e-7));
+	vec3 bumped = normalize(n * sqrt(max(1.0 - dot(relief.xy, relief.xy), 0.05)) + right * relief.x + up * relief.y);
+	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.9);
+	vec3 albedo = pow(clamp(c, 0.0, 1.0), vec3(2.2));
+	ALBEDO = albedo;
+	NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
+	// The room light of interior.gdshader. Insides (back faces) are in the dark.
+	float base = n.y > 0.0 ? mix(0.76, 1.0, n.y) : mix(0.76, 0.42, -n.y);
+	if (!FRONT_FACING) base *= 0.55;
+	vec3 lamp = normalize(vec3(0.35, 0.85, 0.25));
+	float shape = clamp(1.0 + 0.9 * (dot(bumped, lamp) - dot(n, lamp)) + 0.16 * dot(n, normalize(vec3(0.8, 0.0, 0.5))), 0.35, 1.6);
+	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
+	float fres = pow(1.0 - clamp(-dot(v, bumped), 0.0, 1.0), 4.0);
+	float gloss = clamp((0.62 - v_skin.z) * 1.6, 0.0, 1.0);
+	// Polished tops mirror the ceiling; polished fronts a little of the windows.
+	vec3 r = reflect(v, bumped);
+	float shine = gloss * (0.05 + 0.5 * fres) * mix(0.35, 1.0, clamp(bumped.y, 0.0, 1.0))
+		+ gloss * gloss * 0.35 * smoothstep(0.90, 0.99, dot(r, lamp));
+	EMISSION = albedo * vec3(1.0, 0.93, 0.82) * base * shape + vec3(0.42, 0.40, 0.36) * shine * (FRONT_FACING ? 1.0 : 0.0);
+	ROUGHNESS = v_skin.z;
+	SPECULAR = 0.04;
+}

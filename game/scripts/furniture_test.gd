@@ -1,0 +1,167 @@
+class_name FurnitureTest
+extends Node3D
+## Checks and pictures of the furniture:
+##   godot --headless -- --furniture=1                 every design in every style is built and measured
+##   godot -- --furniture=views --shot=out.png         a showroom: out_1.png, out_2.png, ...
+##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20]
+
+const PAGE_W := 7.4
+const ROWS := 2
+
+var _args: Dictionary
+
+
+func run(args: Dictionary) -> void:
+	_args = args
+	if args.furniture == "views":
+		await _views()
+	else:
+		_check()
+	get_tree().quit()
+
+
+static func add_meshes(maker: FurnitureKit, to: Node3D) -> void:
+	for b: Array in [[maker.main, WorldAssets.furniture_material()], [maker.fine, WorldAssets.furniture_material()], [maker.shadow, WorldAssets.furniture_shadow_material()]]:
+		var mesh: ArrayMesh = b[0].mesh()
+		if mesh == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = b[1]
+		to.add_child(mi)
+
+
+# ------------------------------------------------------------------ pictures
+
+func _views() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(_args.get("seed", "1"))
+	var designs: Array = FurnitureCatalog.DESIGNS.duplicate()
+	if _args.has("ids"):
+		designs = Array(String(_args.ids).split(",")).map(func(id): return FurnitureCatalog.design(id))
+	elif _args.has("group"):
+		designs = FurnitureCatalog.in_group(_args.group)
+	# Rooms get no sun either: a roof shades them.
+	(get_parent().get_node("Sun") as Node3D).visible = false
+	var cam := Camera3D.new()
+	cam.fov = 24
+	add_child(cam)
+	cam.current = true
+	var floor_ := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(60, 60)
+	floor_.mesh = plane
+	var grey := StandardMaterial3D.new()
+	grey.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	grey.albedo_color = Color(0.45, 0.42, 0.38)
+	floor_.material_override = grey
+	add_child(floor_)
+	var page := 0
+	var at := 0
+	while at < designs.size():
+		var holder := Node3D.new()
+		add_child(holder)
+		var maker := FurnitureMaker.new()
+		var labels := []
+		for row in ROWS:
+			var x := 0.0
+			var line := []
+			while at < designs.size():
+				var d: Dictionary = designs[at]
+				var size := FurnitureCatalog.size(rng, d)
+				if x > 0.0 and x + size.x > PAGE_W:
+					break
+				line.append([d, size, x])
+				x += size.x + 0.28
+				at += 1
+			var left := -(x - 0.28) * 0.5
+			for p: Array in line:
+				var d: Dictionary = p[0]
+				var style: String = _args.get("style", FurnitureStyles.pick(rng, FurnitureStyles.HOUSEHOLDS))
+				var look := FurnitureCatalog.look(rng, d, style)
+				var y: float = d.get("hang", 0.0)
+				var where := Transform3D(Basis(Vector3.UP, deg_to_rad(float(_args.get("spin", "0")))), Vector3(left + float(p[2]), y, row * 2.9))
+				var before := maker.containers.size()
+				maker.make(d, p[1], look, where, rng.randi())
+				var lb := " + ".join(maker.containers.slice(before).map(func(c): return "%d" % c.lb))
+				lb += " lb" if lb != "" else ""
+				labels.append([Vector3(left + float(p[2]) + float(p[1].x) * 0.5, 0.0, row * 2.9 + float(p[1].z) + 0.12), FurnitureCatalog.title(d, look), lb])
+		add_meshes(maker, holder)
+		for l: Array in labels:
+			var t := Label3D.new()
+			t.text = "%s\n%s" % [l[1], l[2]]
+			t.font_size = 22
+			t.pixel_size = 0.0026
+			t.outline_size = 6
+			t.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			t.autowrap_mode = TextServer.AUTOWRAP_WORD
+			t.width = 330
+			t.rotation.x = -PI * 0.5
+			t.position = l[0] + Vector3(0, 0.02, 0.1)
+			holder.add_child(t)
+		cam.position = Vector3(0, 5.6, 13.0)
+		cam.look_at(Vector3(0, 0.62, 2.0))
+		for _f in 6:
+			await get_tree().process_frame
+		page += 1
+		var path := String(_args.path).replace(".png", "_%d.png" % page)
+		get_viewport().get_texture().get_image().save_png(path)
+		print("Saved screenshot ", path, "  vertices ", maker.main.v.size(), " + ", maker.fine.v.size())
+		holder.queue_free()
+
+
+# ------------------------------------------------------------------ checks
+
+func _check() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var bad := 0
+	var built := 0
+	var holds := 0
+	var looks := {}
+	var most := [0, ""]
+	var verts := 0
+	var t0 := Time.get_ticks_usec()
+	for d: Dictionary in FurnitureCatalog.DESIGNS:
+		for style: String in FurnitureStyles.HOUSEHOLDS:
+			var m := FurnitureMaker.new()
+			var size := FurnitureCatalog.size(rng, d)
+			var look := FurnitureCatalog.look(rng, d, style)
+			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())
+			built += 1
+			var n := m.main.v.size() + m.fine.v.size()
+			verts += n
+			if n > most[0]:
+				most = [n, d.id]
+			looks[d.id + look.title + str(look.get("arm", "")) + str(look.door) + str(look.pull) + str(look.feet)] = true
+			var box := AABB(size * 0.5, Vector3.ZERO)
+			for b: FurnitureKit.Buf in [m.main, m.fine]:
+				for p in b.v:
+					if not p.is_finite():
+						print("  not a number in ", d.id)
+						bad += 1
+						break
+					box = box.expand(p)
+				for q in b.idx:
+					if q >= b.v.size():
+						print("  bad index in ", d.id)
+						bad += 1
+						break
+			var over := maxf(maxf(-box.position.x, box.end.x - size.x), maxf(-box.position.z, box.end.z - size.z))
+			if over > 0.075 and style == "colonial":
+				print("  %s sticks out %.2f m" % [d.id, over])
+			if n == 0:
+				print("  nothing drawn for ", d.id)
+				bad += 1
+			if d.has("lb") and m.containers.is_empty():
+				print("  no container in ", d.id)
+				bad += 1
+			for c: Dictionary in m.containers:
+				if style == "colonial":
+					holds += 1
+				if int(c.lb) <= 0 or String(c.name) == "":
+					print("  bad container in ", d.id, " ", c)
+					bad += 1
+	print("FURNITURE designs=%d (%d can be searched, %d compartments) built=%d looks=%d bad=%d" % [FurnitureCatalog.DESIGNS.size(),
+		FurnitureCatalog.DESIGNS.filter(func(d): return d.has("lb")).size(), holds, built, looks.size(), bad])
+	print("FURNITURE vertices: mean %d, most %d (%s); %.2f ms a piece" % [verts / built, most[0], most[1], (Time.get_ticks_usec() - t0) / 1000.0 / built])

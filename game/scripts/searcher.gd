@@ -1,0 +1,196 @@
+class_name Searcher
+extends CanvasLayer
+## Searching furniture: look at something that can hold things from close by, and X (E on a
+## keyboard) opens its menu. Nothing has to swing open. For now the menu shows what it is and how
+## much weight it holds; what is in it comes with the inventory.
+
+signal opened(container: Dictionary)
+signal closed
+
+const FAR := 2.3                 ## from the eyes to the thing, in meters
+const PAD := 0.10                ## how much bigger than it is a thing is to the aim ...
+const SMALLEST := 0.34           ## ... and at least this big, so that small bins are easy to hit
+const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "dining": "Dining room", "office": "Spare room"}
+
+var player: Player
+var world: WorldStreamer
+var target := {}                 ## the container looked at, or {}
+var current := {}                ## the one whose menu is open, or {}
+var _menu: PanelContainer
+var _title: Label
+var _where: Label
+var _weight: Label
+var _bar: ProgressBar
+var _hint: Label
+var _timer := 0.0
+
+
+func setup(player_: Player, world_: WorldStreamer) -> void:
+	player = player_
+	world = world_
+	layer = 5
+	# While a menu is open the player stands still, but is still there.
+	player.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
+
+
+func _ready() -> void:
+	_build_menu()
+
+
+## What to write at the bottom of the screen, "" for nothing.
+func prompt(pad: bool) -> String:
+	if target.is_empty() or not current.is_empty():
+		return ""
+	var what: String = target.name
+	if what.substr(1, 1) == what.substr(1, 1).to_lower():
+		what = what[0].to_lower() + what.substr(1)
+	return "%s   Search %s" % ["X" if pad else "E", what]
+
+
+func is_open() -> bool:
+	return not current.is_empty()
+
+
+func _process(delta: float) -> void:
+	if player == null or not player.is_inside_tree():
+		return
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	_timer = 0.08
+	if is_open():
+		return
+	target = {} if player.vehicle != null or player.flying else find(player.global_transform * Player.EYE, -player.camera.global_transform.basis.z)
+
+
+## The container somebody at `eye` looking along `dir` means, or {}.
+func find(eye: Vector3, dir: Vector3) -> Dictionary:
+	var best := {}
+	var best_at := FAR
+	for e: Array in world.containers_near(eye, FAR):
+		var c: Dictionary = e[0]
+		var there: Transform3D = e[1]
+		var back := there.affine_inverse()
+		var box: AABB = c.box
+		for a in 3:
+			var more := maxf(PAD, (SMALLEST - box.size[a]) * 0.5)
+			box.position[a] -= more
+			box.size[a] += more * 2.0
+		var from := back * eye
+		var to := back * (eye + dir * FAR)
+		var hit: Variant = from if box.has_point(from) else box.intersects_segment(from, to)
+		if hit == null:
+			continue
+		var at := from.distance_to(hit)
+		# Something small on or in front of something big is what you mean.
+		at += minf(c.box.get_volume(), 1.0) * 0.12
+		if at < best_at:
+			best_at = at
+			best = c.merged({"there": there, "hit": there * (hit as Vector3)}, true)
+	if best.is_empty() or _wall_between(eye, best):
+		return {}
+	return best
+
+
+## Walls hide things; other furniture in between does too, unless it is right at the thing.
+func _wall_between(eye: Vector3, c: Dictionary) -> bool:
+	var to: Vector3 = c.hit
+	if eye.distance_to(to) < 0.05:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(eye, to, 1, [player.get_rid()])
+	q.hit_back_faces = true
+	var r := player.get_world_3d().direct_space_state.intersect_ray(q)
+	return not r.is_empty() and (r.position as Vector3).distance_to(to) > 0.30
+
+
+# ------------------------------------------------------------------ the menu
+
+## With a menu open, nothing else hears the buttons.
+func _input(event: InputEvent) -> void:
+	if is_open():
+		if event.is_action_pressed("interact") or event.is_action_pressed("ui_cancel"):
+			close()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and not target.is_empty():
+		open(target)
+		get_viewport().set_input_as_handled()
+
+
+func open(c: Dictionary) -> void:
+	current = c
+	_title.text = String(c.name)[0].to_upper() + String(c.name).substr(1)
+	_where.text = ROOMS.get(c.get("room", ""), String(c.get("room", "")).capitalize())
+	_weight.text = "0 / %d lb" % int(c.lb)
+	_bar.max_value = int(c.lb)
+	_bar.value = 0
+	var pad := not Input.get_connected_joypads().is_empty()
+	_hint.text = "%s   Close" % ("X or B" if pad else "E or Esc")
+	_menu.visible = true
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	opened.emit(c)
+
+
+func close() -> void:
+	current = {}
+	_menu.visible = false
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	closed.emit()
+
+
+func _build_menu() -> void:
+	_menu = PanelContainer.new()
+	_menu.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.075, 0.08, 0.90)
+	style.border_color = Color(0.42, 0.40, 0.35)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(24)
+	_menu.add_theme_stylebox_override("panel", style)
+	_menu.custom_minimum_size = Vector2(620, 460)
+	_menu.set_anchors_preset(Control.PRESET_CENTER)
+	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	add_child(_menu)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	_menu.add_child(col)
+	_title = _label(col, 38, Color(0.97, 0.95, 0.90))
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_where = _label(col, 22, Color(0.68, 0.66, 0.60))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	col.add_child(row)
+	_bar = ProgressBar.new()
+	_bar.show_percentage = false
+	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bar.custom_minimum_size.y = 14
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.20, 0.20, 0.20)
+	back.set_corner_radius_all(4)
+	var fill := back.duplicate() as StyleBoxFlat
+	fill.bg_color = Color(0.80, 0.62, 0.28)
+	_bar.add_theme_stylebox_override("background", back)
+	_bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(_bar)
+	_weight = _label(row, 28, Color(0.95, 0.85, 0.60))
+	col.add_child(HSeparator.new())
+	var empty := _label(col, 28, Color(0.62, 0.60, 0.56))
+	empty.text = "Empty"
+	empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint = _label(col, 22, Color(0.75, 0.73, 0.68))
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _label(to: Control, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	to.add_child(l)
+	return l

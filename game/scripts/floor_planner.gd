@@ -738,6 +738,11 @@ func room_at(p: Vector2) -> int:
 	return -1 if n < 0 else _find(n)
 
 
+## The lines rooms are divided along on axis a, from x0 to x1.
+func lines(a: int, x0: float, x1: float) -> Array:
+	return Array(_xs if a == 0 else _ys).filter(func(v): return v > x0 - 0.001 and v < x1 + 0.001)
+
+
 ## Every stretch where two grid cells meet, line by line: [axis, line, from, to, node, node].
 ## Pieces of the same cell that meet over a walkable width become one room.
 func _join() -> Array:
