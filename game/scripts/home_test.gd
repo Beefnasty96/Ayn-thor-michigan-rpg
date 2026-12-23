@@ -3,13 +3,14 @@ extends Node3D
 ## Checks and pictures of furnished homes, from the map tiles that come with the game:
 ##   godot --headless -- --homes=scan [--from=0 --to=8]      furnish every home of those tiles and look for
 ##                                                           furniture in the way, in walls or out of reach
+##                                    --kind=office          the same for offices, and those in shops, clinics, ...
 ##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5] [--only=kitchen1,living1]
-##                                                           plans and rooms of a house (apartment, garage, shed)
+##                                                           plans and rooms of a house (apartment, garage, shed, office, bank ...)
 ##   godot -- --enter=house --search=1 [--shot=out.png]      in the game itself: stand before everything in the
 ##                                                           house that can be searched and open its menu
 ##   godot --headless -- --enter=house --search=12           ... and in 11 more homes around it (--draw=1: plans of what fails)
 
-const SEATS := ["chair", "stool", "office_chair"]
+const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat"]
 
 var _args: Dictionary
 var _assets: WorldAssets
@@ -23,6 +24,11 @@ func run(args: Dictionary) -> void:
 	else:
 		await _pictures()
 	get_tree().quit()
+
+
+## Kinds of buildings that have offices.
+static func office_kinds() -> Array:
+	return BuildingKinds.LAYOUT.keys().filter(func(k): return not k in HomeFurnish.KINDS)
 
 
 ## Interiors of the homes on a tile: [{"b", "door", "r": from InteriorBuilder.build()}, ...]
@@ -50,6 +56,8 @@ func _scan() -> void:
 	var catalog := MapCatalog.new()
 	add_child(catalog)
 	var tiles: Array = catalog.builtin_world.tiles
+	var offices: bool = _args.get("kind", "") == "office"
+	var catalog_: Array = FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS
 	var roles := {}
 	var trouble := {"overlap": 0, "outside": 0, "doorway": 0, "cut off": 0, "out of reach": 0}
 	var shown := 0
@@ -60,7 +68,7 @@ func _scan() -> void:
 	var designs := {}
 	var gone := 0
 	for q in range(int(_args.get("from", "0")), mini(int(_args.get("to", "4")), tiles.size())):
-		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), HomeFurnish.KINDS, int(_args.get("most", "150"))):
+		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), office_kinds() if offices else HomeFurnish.KINDS, int(_args.get("most", "150"))):
 			# As much of it as the game would do at a time, for somebody in the middle room.
 			var here: Dictionary = home.r.homes[home.r.homes.size() / 2]
 			var part := FurnitureStreamer._part(home.r.homes, Vector3(here.c.x, float(here.z) + 1.0, here.c.y))
@@ -74,10 +82,12 @@ func _scan() -> void:
 				lb += int(c.lb)
 			pounds.append(lb)
 			for e: Dictionary in home.r.homes:
-				var h := HomeFurnish.new()
+				if offices != e.has("use") or (_args.has("role") and _args.role != e.get("use", e.room.role)):
+					continue
+				var h := HomeFurnish.furnisher(e)
 				var list := h.furnish(e)
 				gone += h.removed
-				var role := h.s.role
+				var role: String = e.get("use", h.s.role)
 				if not roles.has(role):
 					roles[role] = {"rooms": 0, "pieces": 0, "search": 0, "empty": 0, "area": 0.0}
 				var stat: Dictionary = roles[role]
@@ -106,8 +116,8 @@ func _scan() -> void:
 		var half := ms.size() / 2
 		print("HOMES %d buildings, or parts of big ones; half of them take up to %.0f ms, %d vertices, have %d containers for %d lb; the most is %.0f ms, %d vertices, %d containers, %d lb" % [ms.size(),
 			ms[half], verts[half], searchable[half], pounds[half], ms.back(), verts.back(), searchable.back(), pounds.back()])
-	print("HOMES designs used: %d of %d; taken away to clear the way: %d; never: %s" % [designs.size(), FurnitureCatalog.DESIGNS.size(), gone,
-		", ".join(FurnitureCatalog.DESIGNS.filter(func(d): return not designs.has(d.id)).map(func(d): return d.id))])
+	print("HOMES designs used: %d of %d; taken away to clear the way: %d; never: %s" % [designs.size(), catalog_.size(), gone,
+		", ".join(catalog_.filter(func(d): return not designs.has(d.id)).map(func(d): return d.id))])
 	print("HOMES trouble: ", trouble)
 
 
@@ -132,7 +142,7 @@ static func _trouble(h: HomeFurnish, list: Array) -> Array:
 			continue
 		for b in a:
 			var o: Dictionary = list[b]
-			if o.on >= 0 or float(o.s.y) < 0.05 or float(p.y) > float(o.y) + float(o.s.y) - 0.02 or float(o.y) > float(p.y) + float(p.s.y) - 0.02:
+			if o.on >= 0 or float(o.s.y) < 0.05 or float(p.y) > float(o.y) + HomeFurnish._height(o) - 0.02 or float(o.y) > float(p.y) + HomeFurnish._height(p) - 0.02:
 				continue
 			# A chair goes under a table.
 			if String(p.d.k) in SEATS or String(o.d.k) in SEATS or "worktop" in [p.d.k, o.d.k]:
@@ -194,12 +204,13 @@ static func search_around(game: Node, count: int) -> void:
 	var streamer: WorldStreamer = game.streamer
 	var player: Player = game.player
 	var tree := game.get_tree()
+	var kinds: Array = office_kinds() if String(game._shot.get("enter", "")) in office_kinds() else HomeFurnish.KINDS
 	var w := streamer.to_world(player.global_position)
 	var near := []
 	for k: Vector2i in streamer._loaded:
 		var doors: Array = streamer._loaded[k].get("doors", [])
 		for bi in doors.size():
-			if not doors[bi].is_empty() and String(doors[bi].get("kind", "")) in HomeFurnish.KINDS:
+			if not doors[bi].is_empty() and String(doors[bi].get("kind", "")) in kinds:
 				near.append([streamer._local(k, w).distance_to(doors[bi].c), k, bi])
 	near.sort_custom(func(a, b): return a[0] < b[0])
 	var had := {}
@@ -277,7 +288,7 @@ static func _map(it: Dictionary, spots: Array, c: Dictionary) -> void:
 	for e: Dictionary in it.homes:
 		if not String(c.key).contains("/%d_%d_" % [e.k, e.room.id]):
 			continue
-		var h := HomeFurnish.new()
+		var h := HomeFurnish.furnisher(e)
 		var list := h.furnish(e)
 		h.s.reach.cut_off(h._solids)
 		var at: Vector3 = c.at * (c.box as AABB).get_center()
@@ -447,7 +458,8 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 	var r: Dictionary = home.r
 	if _args.has("taste"):
 		for e: Dictionary in r.homes:
-			e.home = int(_args.taste)
+			if not e.has("of"):
+				e.home = int(_args.taste)
 			e.seed = hash([e.home, e.seed])
 	var c: Vector2 = r.homes[0].c
 	var node := Node3D.new()
@@ -457,7 +469,19 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 	mi.mesh = r.mesh
 	mi.material_override = _assets.interior_material
 	node.add_child(mi)
-	var built := HomeFurnish.build(r.homes)
+	# The rooms to look at, by kind of room and number.
+	var had := {}
+	var chosen := {}
+	for e: Dictionary in r.homes:
+		var role: String = e.get("use", e.room.role)
+		if e.room.area < 2.0 or (_args.has("role") and not role in String(_args.role).split(",")) or int(e.k) > 1:
+			continue
+		had[role] = int(had.get(role, 0)) + 1
+		var title := role + str(had[role])
+		if not _args.has("only") or title in String(_args.only).split(","):
+			chosen[title] = e
+	# Furnishing all of a big building takes a while.
+	var built := HomeFurnish.build(chosen.values() if _args.has("only") else r.homes)
 	node.add_child(FurnitureStreamer._node(built))
 	var levels := {}
 	for e: Dictionary in r.homes:
@@ -467,7 +491,7 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 		levels[e.k][1] = (levels[e.k][1] as Rect2).merge(e.room.box)
 	var size := get_viewport().get_visible_rect().size
 	for k: int in levels:
-		if _args.get("plan", "1") == "0" or k > 1:
+		if _args.get("plan", "0" if _args.has("only") else "1") == "0" or k > 1:
 			continue
 		var box: Rect2 = levels[k][1]
 		var fr: InteriorBuilder.Frame = levels[k][2]
@@ -481,16 +505,11 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	cam.fov = float(_args.get("fov", "72"))
 	cam.near = 0.05
-	var had := {}
-	for e: Dictionary in r.homes:
-		var h := HomeFurnish.new()
+	for title: String in chosen:
+		var e: Dictionary = chosen[title]
+		var h := HomeFurnish.furnisher(e)
 		h.furnish(e)
 		var s: RoomSurvey = h.s
-		if s.area < 2.0 or (_args.has("role") and s.role != _args.role) or int(e.k) > 1:
-			continue
-		had[s.role] = int(had.get(s.role, 0)) + 1
-		if _args.has("only") and not s.role + str(had[s.role]) in String(_args.only).split(","):
-			continue
 		var solid := h._solids
 		s.reach.cut_off(solid)
 		var fr := s.frame
@@ -510,9 +529,9 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 			var b := fr.to_uv(to)
 			cam.position = Vector3(a.x - c.x, float(e.z) + 1.65, a.y - c.y)
 			cam.look_at(Vector3(b.x - c.x, float(e.z) + 0.85, b.y - c.y))
-			await _save("%s_%d_%s%d%s.png" % [path, e.k, s.role, had[s.role], "b" if view == 1 else ""])
+			await _save("%s_%d_%s%s.png" % [path, e.k, title, "b" if view == 1 else ""])
 		if _args.has("list"):
-			print("  %s %s: %s" % [s.role, s.box.size, ", ".join(h.pieces.map(func(p): return p.d.id))])
+			print("  %s %s: %s" % [title, s.box.size, ", ".join(h.pieces.map(func(p): return p.d.id))])
 	print("HOME %s tile %s building %d: %d rooms, %d pieces, %d vertices" % [home.kind, home.k, home.bi, r.homes.size(), built.get("pieces", 0), built.get("vertices", 0)])
 	node.queue_free()
 

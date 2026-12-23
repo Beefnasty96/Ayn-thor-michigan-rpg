@@ -107,9 +107,9 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := FurnitureMaker.new()
+	var maker := OfficeMaker.new()
 	for e: Dictionary in rooms:
-		var h := HomeFurnish.new()
+		var h := furnisher(e)
 		var list := h.furnish(e)
 		var fr := h.s.frame
 		var first := maker.containers.size()
@@ -117,7 +117,7 @@ static func build(rooms: Array) -> Dictionary:
 			maker.make(p.d, p.s, p.l, place(fr, p, float(e.z)), int(p.seed))
 		for n in range(first, maker.containers.size()):
 			maker.containers[n]["key"] = "%d_%d_%d" % [e.k, h.s.id, n - first]    # the same every time the room is built
-			maker.containers[n]["room"] = h.s.role
+			maker.containers[n]["room"] = e.get("use", h.s.role)
 	if maker.pieces == 0:
 		return {}
 	var shape: ConcavePolygonShape3D = null
@@ -127,6 +127,11 @@ static func build(rooms: Array) -> Dictionary:
 		shape.set_faces(maker.solid)
 	return {"main": maker.main.mesh(), "fine": maker.fine.mesh(), "shadow": maker.shadow.mesh(), "shape": shape,
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
+
+
+## Who furnishes this room: offices have an arranger of their own.
+static func furnisher(e: Dictionary) -> HomeFurnish:
+	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 
 ## Where a piece's left back corner goes, and which way it faces, in the tile.
@@ -152,7 +157,7 @@ static func place(fr: InteriorBuilder.Frame, p: Dictionary, z: float) -> Transfo
 func furnish(e: Dictionary) -> Array:
 	s = e.room
 	rng.seed = e.seed
-	home = household(e.home)
+	home = _taste(e)
 	s.reach.room = 0.38
 	if not s.whole:
 		s.reach.tighten(s.has_point)
@@ -162,6 +167,16 @@ func furnish(e: Dictionary) -> Array:
 	if not _open:
 		_blocked = s.blocked + s.ways
 		s.reach.is_open(_solids, [], false)
+	_fill(e)
+	_all_in_reach()
+	return pieces
+
+
+func _taste(e: Dictionary) -> Dictionary:
+	return household(e.home)
+
+
+func _fill(e: Dictionary) -> void:
 	match s.role:
 		"living": _living()
 		"foyer": _foyer()
@@ -175,8 +190,6 @@ func furnish(e: Dictionary) -> Array:
 		"garage": _garage(e.get("laundry", false))
 		"shed": _shed()
 		"stair": _hall()
-	_all_in_reach()
-	return pieces
 
 
 ## Take away what makes a part of the room impossible to reach.
@@ -242,13 +255,18 @@ func _all_in_reach() -> void:
 			return
 		var gone := _in_the_way(n)
 		var group: String = pieces[n].d.g[0]
-		var again: bool = gone < 0 and turn < 6 and pieces[n].on < 0 and not group in FITTED
+		var again: bool = gone < 0 and turn < 6 and pieces[n].on < 0 and not _fixed(group)
 		var hangs := float(pieces[n].y) > 0.3
 		_take_away({(n if gone < 0 else gone): true})
 		if again and hangs:
 			_hang(group, 1, false)
 		elif again:
 			_add(group)
+
+
+## Pieces of these groups belong where they are: no use looking for another place.
+func _fixed(group: String) -> bool:
+	return group in FITTED
 
 
 ## Something that holds nothing (a chair, a plant), without which piece n could be searched, or -1.
@@ -268,13 +286,18 @@ func _in_the_way(n: int) -> int:
 	return -1
 
 
+## How high a piece is, with the hutch on top of a desk.
+static func _height(p: Dictionary) -> float:
+	return maxf(p.s.y, p.d.get("tall", 0.0))
+
+
 ## Can somebody standing at one of these spots look at piece n (at every compartment of it) from
 ## close enough, with nothing in between? As Searcher.find() does it. without: a piece to ignore.
 func can_search(n: int, spots: Array, without := -1) -> bool:
 	var p: Dictionary = pieces[n]
 	var r: Rect2 = p.at
 	var y0: float = p.y
-	var y1 := y0 + float(p.s.y)
+	var y1 := y0 + _height(p)
 	var into := S.inward(p.side)
 	var front := r.get_center() + into * (float(p.s.z) * 0.5 + 0.7)
 	var near := []
@@ -291,7 +314,7 @@ func can_search(n: int, spots: Array, without := -1) -> bool:
 		var o: Dictionary = pieces[q]
 		if q != n and q != without and o.on != n and float(o.s.y) > 0.05 and area.intersects(o.at):
 			var pad := 0.10 if o.d.has("lb") and p.on != q else 0.0
-			others.append([AABB(Vector3(o.at.position.x, o.y, o.at.position.y), Vector3(o.at.size.x, o.s.y, o.at.size.y)).grow(pad), pad > 0.0])
+			others.append([AABB(Vector3(o.at.position.x, o.y, o.at.position.y), Vector3(o.at.size.x, _height(o), o.at.size.y)).grow(pad), pad > 0.0])
 	var right := Vector2(into.y, -into.x) * float(p.s.x)
 	var face := r.get_center() + into * float(p.s.z) * 0.45
 	# Upper and lower, left and right compartments each have to be seen.
@@ -391,9 +414,10 @@ func _spans(w: Dictionary, depth: float, y0: float, y1: float, front: float) -> 
 		if y1 > float(win[2]) + 0.12 and y0 < float(win[3]):
 			iv = InteriorBuilder._cut(iv, float(win[0]) - 0.03, float(win[1]) + 0.03)
 	for p: Dictionary in pieces:
-		if p.on < 0 and float(p.s.y) > 0.05 and y0 < float(p.y) + float(p.s.y) and y1 > float(p.y):
+		if p.on < 0 and float(p.s.y) > 0.05 and y0 < float(p.y) + _height(p) and y1 > float(p.y):
 			var o := S.seen_from(w, p.at)
-			if o[3] > 0.01 and o[2] < depth - 0.005:
+			# Paper on the wall is only 1 cm thick.
+			if o[3] > minf(0.01, float(p.s.z) * 0.4) and o[2] < maxf(depth - 0.005, 0.002):
 				iv = InteriorBuilder._cut(iv, float(o[0]) - 0.02, float(o[1]) + 0.02)
 	if not s.whole:
 		# The room may be shallower here than its wall is long.
@@ -446,6 +470,11 @@ func _against(w: Dictionary, t: float, d: Dictionary, size: Vector3, look: Dicti
 	return n
 
 
+## One of the designs of a group (see Cat.choose()).
+func _choose(group: String, most_w := INF) -> Dictionary:
+	return Cat.choose(rng, group, most_w)
+
+
 func _look(d: Dictionary, own := false) -> Dictionary:
 	var x := rng.randf()
 	if own or x < 0.62:
@@ -463,17 +492,18 @@ func _add(group: String, chance := 1.0, where := "any", walls: Array = [], look 
 		walls = s.walls
 	var room := minf(s.box.size.x, s.box.size.y)
 	for _try in 3:
-		var d := Cat.choose(rng, group)
+		var d := _choose(group)
 		if d.is_empty():
 			return -1
 		var size := Cat.size(rng, d)
 		var y: float = d.get("hang", 0.0)
-		if y + size.y > s.height - 0.06 or size.z > room - 0.75:
+		var top := y + maxf(size.y, d.get("tall", 0.0))
+		if top > s.height - 0.06 or size.z > room - 0.75:
 			continue
 		var found := []
 		var total := 0.0
 		for w: Dictionary in walls:
-			for x: Array in _spans(w, size.z, y, y + size.y, (front if d.has("lb") else 0.3) if y < 0.05 else 0.0):
+			for x: Array in _spans(w, size.z, y, top, (front if d.has("lb") else 0.3) if y < 0.05 else 0.0):
 				var spare := float(x[1]) - float(x[0]) - size.x
 				if spare < 0.0:
 					continue
@@ -519,7 +549,7 @@ func _on_top(n: int, group: String, at := -1.0, chance := 1.0, y := NAN, most :=
 		return -1
 	var p: Dictionary = pieces[n]
 	var room := minf(float(p.s.x) - 0.04, most)
-	var d := Cat.choose(rng, group, room)
+	var d := _choose(group, room)
 	if d.is_empty():
 		return -1
 	var size := Cat.size(rng, d, room)
@@ -550,13 +580,15 @@ func _on_top_at(n: int, d: Dictionary, size: Vector3, look: Dictionary, x: float
 ## Pictures, mirrors and shelves: over low furniture where there is some, else on a bare wall.
 func _hang(group: String, count: int, over := true) -> void:
 	for _n in count:
-		var d := Cat.choose(rng, group)
+		var d := _choose(group)
+		if not d.has("hang"):
+			continue
 		var size := Cat.size(rng, d)
 		var spots := []
 		if over:
 			for p: Dictionary in pieces:
-				if p.has("wall") and p.on < 0 and float(p.y) < 0.05 and float(p.s.y) < 1.25 and float(p.s.x) > size.x * 0.8:
-					spots.append([p.wall, float(p.t) + float(p.s.x) * 0.5, maxf(float(d.hang), float(p.s.y) + 0.22)])
+				if p.has("wall") and p.on < 0 and float(p.y) < 0.05 and _height(p) < 1.25 and float(p.s.x) > size.x * 0.8:
+					spots.append([p.wall, float(p.t) + float(p.s.x) * 0.5, maxf(float(d.hang), _height(p) + 0.22)])
 		for w: Dictionary in s.walls:
 			spots.append([w, rng.randf_range(float(w.t0) + size.x * 0.5, maxf(float(w.t1) - size.x * 0.5, float(w.t0) + size.x * 0.5)), float(d.hang)])
 		for _try in 5:
@@ -582,7 +614,7 @@ func _doorway(w: Dictionary, t0: float, t1: float) -> bool:
 
 
 func _rug(group: String, c: Vector2, long_x: bool) -> void:
-	var d := Cat.choose(rng, group)
+	var d := _choose(group)
 	var size := Cat.size(rng, d)
 	for f: float in [1.0, 0.8, 0.62]:
 		var sz := Vector2(size.x, size.z) * f
@@ -600,7 +632,7 @@ func _table_and_chairs(group: String) -> bool:
 	if rng.randf() < 0.15:
 		long_x = not long_x
 	for _try in 3:
-		var d := Cat.choose(rng, group)
+		var d := _choose(group)
 		var size := Cat.size(rng, d)
 		var sz := Vector2(size.x, size.z) if long_x else Vector2(size.z, size.x)
 		var c := s.box.get_center()
@@ -697,7 +729,7 @@ func _tv_corner(full: bool) -> void:
 	var front: float = couch.d_tv
 	var between := front - float(stand.s.z)
 	if between > 1.65 and rng.randf() < 0.9:
-		var d := Cat.choose(rng, "coffee")
+		var d := _choose("coffee")
 		var size := Cat.size(rng, d)
 		if size.x < 1.6 and between - 0.38 - size.z > 0.55:
 			var r := S.strip(w, mid - size.x * 0.5, mid + size.x * 0.5, front - 0.38 - size.z, front - 0.38)
@@ -711,7 +743,7 @@ func _tv_corner(full: bool) -> void:
 	# End tables with lamps, and an armchair square to the sofa.
 	var half := float(couch.s.x) * 0.5
 	for e: float in ([-1.0, 1.0] if rng.randf() < 0.6 else [St.pick(rng, [-1.0, 1.0])]):
-		var d := Cat.choose(rng, "endtable")
+		var d := _choose("endtable")
 		var size := Cat.size(rng, d)
 		var t := mid + e * (half + 0.05 + size.x * 0.5) - size.x * 0.5
 		var r := S.strip(w, t, t + size.x, front + float(couch.s.z) - size.z - 0.04, front + float(couch.s.z) - 0.04)
@@ -721,7 +753,7 @@ func _tv_corner(full: bool) -> void:
 	for e: float in [-1.0, 1.0]:
 		if rng.randf() > (0.6 if full else 0.2):
 			continue
-		var d := Cat.choose(rng, "armchair")
+		var d := _choose("armchair")
 		var size := Cat.size(rng, d)
 		var t := mid + half + 0.35 if e > 0.0 else mid - half - 0.35 - size.z
 		var r := S.strip(w, t, t + size.z, front - 0.30 - size.x, front - 0.30)
@@ -751,7 +783,7 @@ func _sofa_facing(stand: Dictionary) -> int:
 	var reach := (s.box.size.y if side in [0, 2] else s.box.size.x) - 0.12
 	var mid := float(stand.t) + float(stand.s.x) * 0.5
 	for group: String in ["sofa", "sofa", "loveseat", "armchair"]:
-		var d := Cat.choose(rng, group)
+		var d := _choose(group)
 		var size := Cat.size(rng, d)
 		var far := reach - size.z
 		# Against the wall opposite, or with a way past behind it.
@@ -784,7 +816,7 @@ func _tv_score(w: Dictionary) -> float:
 func _seat_before(n: int, group: String, gap: float) -> int:
 	var p: Dictionary = pieces[n]
 	var w: Dictionary = p.wall
-	var d := Cat.choose(rng, group)
+	var d := _choose(group)
 	var size := Cat.size(rng, d)
 	var mid: float = float(p.t) + float(p.s.x) * 0.5
 	var r := S.strip(w, mid - size.x * 0.5, mid + size.x * 0.5, float(p.s.z) + gap, float(p.s.z) + gap + size.z)
@@ -833,7 +865,7 @@ func _bedroom(whose: String) -> void:
 		bed = _place_bed("smallbed")
 	if bed >= 0:
 		var b: Dictionary = pieces[bed]
-		var stand := Cat.choose(rng, "kidstand" if kid and rng.randf() < 0.6 else "nightstand", 0.7)
+		var stand := _choose("kidstand" if kid and rng.randf() < 0.6 else "nightstand", 0.7)
 		var size := Cat.size(rng, stand)
 		var look := _look(stand)
 		for t: float in [float(b.t) - 0.04 - size.x, float(b.t) + float(b.s.x) + 0.04]:
@@ -846,7 +878,7 @@ func _bedroom(whose: String) -> void:
 			_rug("rug", m.get_center(), int(b.wall.side) in [0, 2])
 		if rng.randf() < 0.45 and not kid:
 			# A chest at the foot of the bed.
-			var d := Cat.choose(rng, "bedfoot", float(b.s.x))
+			var d := _choose("bedfoot", float(b.s.x))
 			var sz := Cat.size(rng, d, float(b.s.x))
 			var t := float(b.t) + (float(b.s.x) - sz.x) * 0.5
 			var r := S.strip(b.wall, t, t + sz.x, float(b.s.z) + 0.03, float(b.s.z) + 0.03 + sz.z)
@@ -882,7 +914,7 @@ func _fits_wall(w: Dictionary, t: float, size: Vector3) -> bool:
 ## Head against a wall, with a way in on one side at least.
 func _place_bed(group: String) -> int:
 	for _try in 2:
-		var d := Cat.choose(rng, group)
+		var d := _choose(group)
 		var size := Cat.size(rng, d)
 		var found := []
 		for w: Dictionary in s.walls:
@@ -985,7 +1017,7 @@ func _desk_things(_group: String) -> void:
 
 ## A fitted kitchen: base cabinets under a worktop, wall cabinets over it, and the appliances.
 ## `most`: how long it may get. Returns false if there is no wall for it.
-func _fitted(most: float) -> bool:
+func _fitted(most: float, todo := ["fridge", "stove", "sink"]) -> bool:
 	var walls := []
 	for w: Dictionary in s.walls:
 		for x: Array in _spans(w, 0.66, 0.0, 0.80, ACCESS):
@@ -994,7 +1026,6 @@ func _fitted(most: float) -> bool:
 	if walls.is_empty():
 		return false
 	walls.sort_custom(func(a, b): return a[0] > b[0])
-	var todo := ["fridge", "stove", "sink"]
 	var left := most
 	var n := 0
 	for e: Array in walls:
@@ -1099,7 +1130,7 @@ func _run(w: Dictionary, x: Array, length: float, todo: Array) -> float:
 		if q >= best.size():
 			break
 		if what is float:
-			var d := Cat.choose(rng, "base1" if width < 0.56 else "base2")
+			var d := _choose("base1" if width < 0.56 else "base2")
 			_against(w, t, d, Vector3(width, 0.90, 0.61), look)
 			_upper(w, t, width, "upper1" if width < 0.5 else "upper2")
 		elif what == "sink":
@@ -1109,7 +1140,7 @@ func _run(w: Dictionary, x: Array, length: float, todo: Array) -> float:
 			_against(w, t, Cat.design("dishwasher"), Vector3(width, 0.90, 0.62), _look(Cat.design("dishwasher"), true))
 			_upper(w, t, width, "upper2")
 		elif what == "stove":
-			var d := Cat.choose(rng, "stove")
+			var d := _choose("stove")
 			_against(w, t + 0.005, d, Vector3(width - 0.01, 0.93, 0.66), Cat.look(rng, d, home.style, "", home.app))
 			# A chimney hood, or a flat one under a cabinet.
 			if rng.randf() < 0.5 or not _upper(w, t, width, "hoodcab"):
@@ -1117,7 +1148,7 @@ func _run(w: Dictionary, x: Array, length: float, todo: Array) -> float:
 			else:
 				_upper(w, t, width, "hoodflat")
 		else:
-			var d := Cat.choose(rng, "fridge", width - 0.02)
+			var d := _choose("fridge", width - 0.02)
 			var size := Cat.size(rng, d, width - 0.02)
 			var deep := S.strip(w, t, t + width, 0.0, size.z)
 			if not s.holds(deep) or _blocked.any(func(b): return b.intersects(deep)) or _solids.any(func(b): return b.intersects(deep)):
@@ -1156,7 +1187,7 @@ func _run_cost(w: Dictionary, t0: float, order: Array) -> float:
 
 ## A wall cabinet from t to t + width, if there is room for one.
 func _upper(w: Dictionary, t: float, width: float, group: String) -> bool:
-	var d := Cat.choose(rng, group)
+	var d := _choose(group)
 	var size := Cat.size(rng, d)
 	size.x = width
 	var y: float = d.hang
@@ -1180,7 +1211,7 @@ func _counter_things(top: int, w: Dictionary, from: float, width: float) -> void
 	var n := int(width / 0.55 * rng.randf_range(0.4, 0.9) * (0.5 + 0.5 * float(home.full)))
 	var had := {}
 	for _q in n:
-		var d := Cat.choose(rng, "counter", width - 0.05)
+		var d := _choose("counter", width - 0.05)
 		if d.is_empty() or had.has(d.id):
 			continue
 		had[d.id] = true
@@ -1210,7 +1241,7 @@ func _kitchen(laundry: bool) -> void:
 
 
 func _island() -> bool:
-	var d := Cat.choose(rng, "island")
+	var d := _choose("island")
 	var size := Cat.size(rng, d)
 	var long_x := s.box.size.x > s.box.size.y
 	var sz := Vector2(size.x, size.z) if long_x else Vector2(size.z, size.x)
@@ -1231,7 +1262,7 @@ func _island() -> bool:
 func _laundry() -> void:
 	if rng.randf() < 0.3 and _add("laundrystack") >= 0:
 		return
-	var w := Cat.choose(rng, "washer")
+	var w := _choose("washer")
 	var size := Cat.size(rng, w)
 	var dry := Cat.design("dryer")
 	var app := {"app": St.pick(rng, ["app_white", "app_white", "gloss_grey", "almond"])}
@@ -1258,7 +1289,7 @@ func _bathroom(laundry: bool) -> void:
 			for x: Array in _spans(w, 0.80, 0.0, LOW, 0.0):
 				if float(x[1]) - float(x[0]) < 1.51 or done:
 					continue
-				var d := Cat.choose(rng, "tub")
+				var d := _choose("tub")
 				var size := Cat.size(rng, d, float(x[1]) - float(x[0]))
 				var low := absf(float(x[0]) - float(w.t0)) < 0.1
 				var t: float = float(x[0]) if low or rng.randf() < 0.5 else float(x[1]) - size.x
@@ -1300,7 +1331,7 @@ func _shuffled(a: Array) -> Array:
 
 ## A cabinet or mirror on the wall over the middle of piece p.
 func _hang_over(p: Dictionary, group: String, look: Dictionary) -> void:
-	var d := Cat.choose(rng, group)
+	var d := _choose(group)
 	var size := Cat.size(rng, d)
 	var t := float(p.t) + float(p.s.x) * 0.5 - size.x * 0.5
 	var y: float = d.hang
@@ -1357,7 +1388,7 @@ func _studio() -> void:
 	var bed := _place_bed("bed" if s.area > 22.0 else "smallbed")
 	if bed >= 0:
 		var b: Dictionary = pieces[bed]
-		var stand := Cat.choose(rng, "nightstand", 0.7)
+		var stand := _choose("nightstand", 0.7)
 		var size := Cat.size(rng, stand)
 		for t: float in [float(b.t) - 0.04 - size.x, float(b.t) + float(b.s.x) + 0.04]:
 			if _room_for(S.strip(b.wall, t, t + size.x, 0.01, 0.01 + size.z), true) and _fits_wall(b.wall, t, size):

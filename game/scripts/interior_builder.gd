@@ -825,7 +825,9 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var res := g.result()
 	if not res.is_empty():
 		res["floors"] = nfl
-		HomeFurnish.assign(homes, kind if kind in HomeFurnish.KINDS else upper_kind, rng.randi())
+		var key := rng.randi()
+		HomeFurnish.assign(homes.filter(func(e): return not e.has("of")), kind if kind in HomeFurnish.KINDS else upper_kind, key)
+		OfficeFurnish.assign_offices(homes.filter(func(e): return e.has("of")), key)
 		res["homes"] = homes
 		if nfl > 1:
 			var a := 0 if stair.along_x else 1
@@ -952,12 +954,15 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		if int(m.depth) < 0:
 			continue
 		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
-		if room_use in HomeFurnish.KINDS and m.role in HomeFurnish.ROLES:
-			# Homes are furnished later (HomeFurnish). All storeys above the first have the same rooms.
+		var is_home := room_use in HomeFurnish.KINDS
+		if m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
+			# Homes and offices are furnished later (HomeFurnish). All storeys above the first have the same rooms.
 			if k <= 1:
 				solved.surveys[r] = furn.survey(m, ring, look, k)
 			if solved.surveys.get(r) != null:
 				homes.append({"room": solved.surveys[r], "k": k, "z": z, "c": fr.to_uv((m.box as Rect2).get_center())})
+				if not is_home:
+					homes[-1]["of"] = room_use
 		else:
 			furn.room(m)
 

@@ -44,7 +44,7 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 	if design.has("lb"):
 		var parts: Array = design.get("parts", [])
 		if parts.is_empty():
-			_container("", 1.0, AABB(Vector3.ZERO, size))
+			_container("", 1.0, AABB(Vector3.ZERO, Vector3(size.x, maxf(size.y, design.get("tall", 0.0)), size.z)))
 	call("_" + String(design.k))
 	detail(false)
 	if design.get("bump", true) and not (design.has("hang") and size.z < 0.27):
@@ -79,7 +79,10 @@ func _case() -> void:
 	_carcass(0, _w, y0, h1 - lid, 0, back - T, String(_d.lay))
 	if lid > 0.0:
 		var top: Color = _l.top if not _opt("same_top", false) else _l.body
-		soft(-ov, _w + ov, h1 - lid, h1, -minf(ov, 0.005), back + ov, _l.round, top)
+		if _opt("seat_top", false):
+			soft(-0.004, _w + 0.004, h1 - lid, h1, 0, back + 0.004, 0.025, _l.cloth)
+		else:
+			soft(-ov, _w + ov, h1 - lid, h1, -minf(ov, 0.005), back + ov, _l.round, top)
 	if not up.is_empty():
 		var z1: float = _dp * float(up.get("d", 0.65))
 		var y1 := h1 + float(up.get("gap", 0.0))
@@ -478,7 +481,8 @@ func _stuff(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) ->
 
 
 const GOODS := {"books": [K.BOOKS, 0.27, 0.25, 0.17], "paperbacks": [K.PAPERBACKS, 0.21, 0.20, 0.12], "cases": [K.CASES, 0.19, 0.20, 0.135],
-	"pantry": [K.PANTRY, 0.26, 0.28, 0.16], "folded": [K.FOLDED, 0.30, 0.50, 0.30]}
+	"pantry": [K.PANTRY, 0.26, 0.28, 0.16], "folded": [K.FOLDED, 0.30, 0.50, 0.30],
+	"binders": [K.BINDERS, 0.31, 0.32, 0.27], "folders": [K.FOLDERS, 0.26, 0.27, 0.25], "magazines": [K.MAGAZINES, 0.28, 0.299, 0.10]}
 
 
 func _goods(kind: String, x0: float, x1: float, y: float, room: float, z0: float, z1: float) -> void:
@@ -491,6 +495,34 @@ func _goods(kind: String, x0: float, x1: float, y: float, room: float, z0: float
 	if kind == "box":
 		var c := St.colour(St.pick(rng, ["wicker", "white", "grey_wicker", "navy", "raw_pine", "blush"]))
 		soft(x0 + 0.01, minf(x1, x0 + 0.34), y, y + minf(room * 0.75, 0.2), z0 + 0.04, z1 - 0.03, 0.008, c)
+		return
+	if kind == "archive":
+		# White cardboard boxes for files.
+		var n := maxi(1, int((x1 - x0) / 0.33))
+		var bw := minf((x1 - x0) / n, 0.34)
+		for q in n:
+			var a := x0 + bw * q + 0.004
+			var b := x0 + bw * (q + 1) - 0.004
+			var bh := minf(room, 0.27)
+			var tint := Color(0.86, 0.85, 0.80, K.CARDBOARD / 255.0)
+			box(a, b, y, y + bh, z0 + 0.01, z1 - 0.012, tint, LEFT | RIGHT | TOP)
+			print_front(a, b, y, y + bh, z1 - 0.012, Color(0.8, 0.8, 0.8, K.ARCHIVE_BOX / 255.0))
+		return
+	if kind == "reams" or kind == "mail":
+		# Paper lying flat: reams in their wrappers, or loose piles.
+		var bw := 0.22 if kind == "reams" else minf(0.23, x1 - x0 - 0.01)
+		var x := x0 + 0.005
+		while x + bw <= x1 + 0.001:
+			var many := rng.randi_range(1, maxi(1, int(room / 0.055))) if kind == "reams" else 1
+			var front_z := minf(z1 - 0.015, z0 + 0.30)
+			for q in many:
+				var a := y + 0.052 * q
+				var h := 0.051 if kind == "reams" else minf(rng.randf_range(0.01, 0.07), room)
+				var c: Color = Color(0.90, 0.90, 0.87, K.PAPER_EDGES / 255.0)
+				if kind == "reams" and rng.randf() < 0.75:
+					c = Color(St.pick(rng, [Color(0.86, 0.88, 0.92), Color(0.30, 0.42, 0.62), Color(0.90, 0.90, 0.88), Color(0.44, 0.60, 0.44)]), K.PAINT / 255.0)
+				box(x, x + bw - 0.006, a, a + h, z0 + 0.02, front_z, c, LEFT | RIGHT | FRONT | TOP)
+			x += bw + 0.01
 		return
 	var g: Array = GOODS[kind]
 	var h := minf(float(g[1]) * rng.randf_range(0.9, 1.08), room)
@@ -651,6 +683,8 @@ func _chest() -> void:
 						Vector3(0, sin(am), cos(am)), _l.metal, Vector2.ZERO, Vector2(0.04, 0), Vector2(0.04, 0.1), Vector2(0, 0.1))
 		"cushion":
 			var cloth: Color = _opt("cushion", _cloth())
+			if _opt("seat", false):
+				cloth = _l.cloth
 			box(0, _w, h, h + 0.018, 0, _dp, c)
 			soft(-0.004, _w + 0.004, h + 0.018, _h, 0, _dp + 0.004, minf(0.04, lid * 0.4), cloth)
 		"soft":
@@ -1673,6 +1707,8 @@ func _picture() -> void:
 		front(f, _w - f, f, _h - f, 0.014, MIRROR)
 		return
 	var skin: int = St.pick(rng, [K.LANDSCAPE, K.LANDSCAPE, K.LIGHTHOUSE, K.ABSTRACT, K.ABSTRACT, K.FAMILY, K.MAP] if not _opt("kids", false) else [K.DRAWING, K.DRAWING, K.LIGHTHOUSE, K.ABSTRACT])
+	if _d.has("prints"):
+		skin = St.pick(rng, _d.prints)
 	var pad := f
 	if rng.randf() < 0.5:
 		front(f, _w - f, f, _h - f, 0.014, Color(0.93, 0.92, 0.88, K.PAINT / 255.0))

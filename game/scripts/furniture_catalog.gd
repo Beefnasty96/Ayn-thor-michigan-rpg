@@ -384,20 +384,36 @@ const K = preload("res://scripts/skins.gd")
 const St = preload("res://scripts/furniture_styles.gd")
 
 
+## Every design there is: for homes (here) and for offices.
+static func all() -> Array:
+	return DESIGNS + FurnitureOffice.DESIGNS
+
+
 static func _index() -> Dictionary:
 	var out := {}
-	for d: Dictionary in DESIGNS:
+	for d: Dictionary in all():
 		out[d.id] = d
 	return out
 
 
 static func _group() -> Dictionary:
 	var out := {}
-	for d: Dictionary in DESIGNS:
+	for d: Dictionary in all():
 		for g: String in d.g:
 			if not out.has(g):
 				out[g] = []
 			out[g].append(d)
+	return out
+
+
+## The styles a design is made for.
+static func styles(d: Dictionary) -> Array:
+	if not String(d.id).begins_with("o_"):
+		return St.HOUSEHOLDS
+	var out := []
+	for style: String in St.OFFICES:
+		if not style in out:
+			out.append(style)
 	return out
 
 
@@ -410,16 +426,23 @@ static func in_group(g: String) -> Array:
 
 
 ## One of the designs in a group, at most `most_w` wide if that can be had. {} if none fits.
-static func choose(rng: RandomNumberGenerator, g: String, most_w := INF) -> Dictionary:
+## styles: designs that only exist in others are rarely taken.
+static func choose(rng: RandomNumberGenerator, g: String, most_w := INF, styles: Array = []) -> Dictionary:
 	var total := 0.0
 	var fit := []
+	var odds := []
 	for d: Dictionary in _groups[g]:
 		if float(d.w[0]) <= most_w:
+			var chance: float = d.get("rare", 1.0)
+			if not styles.is_empty() and d.has("style") and not (d.style as Array).any(func(o): return o in styles):
+				chance *= 0.04
 			fit.append(d)
-			total += float(d.get("rare", 1.0))
+			odds.append(chance)
+			total += chance
 	var x := rng.randf() * total
-	for d: Dictionary in fit:
-		x -= float(d.get("rare", 1.0))
+	for n in fit.size():
+		var d: Dictionary = fit[n]
+		x -= float(odds[n])
 		if x <= 0.0:
 			return d
 	return fit.back() if not fit.is_empty() else {}
@@ -445,6 +468,10 @@ static func title(d: Dictionary, look: Dictionary, part := "") -> String:
 		n = part if d.get("rename", false) else "%s, %s" % [n, part]
 	if d.get("plain", false) or look.is_empty() or String(look.title) == "":
 		return n[0].to_upper() + n.substr(1)
+	# Not "Gray steel steel cabinet".
+	for word: String in ["steel ", "glass "]:
+		if n.begins_with(word) and String(look.title).to_lower().ends_with(word.strip_edges()):
+			n = n.trim_prefix(word)
 	return "%s %s" % [look.title, n]
 
 
@@ -471,10 +498,23 @@ static func look(rng: RandomNumberGenerator, d: Dictionary, style: String, finis
 			finish = St.pick(rng, OLD_APPLIANCES)
 		else:
 			finish = app if app != "" else String(St.pick(rng, APPLIANCES))
+	var steel: bool = d.get("steel", false)
+	if steel and not d.has("fin"):
+		# Filing cabinets and the like: painted steel all over, plain doors.
+		if finish == "" or not finish.ends_with("_steel"):
+			finish = St.pick(rng, St.STYLES[style].get("steel", ["grey_steel", "beige_steel", "black_steel"]))
 	var l := St.look(rng, style, finish)
-	if d.has("fin"):
+	if d.has("fin") or steel:
 		l.front = l.body
 		l.top = l.body
+	if steel:
+		l.door = "flat"
+		l.crown = 0.0
+		l.ov = 0.0
+		l.metal = St.CHROME if rng.randf() < 0.6 else St.NICKEL
+		l.feet = "plinth" if rng.randf() < 0.6 else "none"
+		if not String(l.pull) in ["bar", "cup", "edge"]:
+			l.pull = St.pick(rng, ["cup", "bar", "edge"])
 	if d.has("fronts"):
 		l.front = St.colour(St.pick(rng, d.fronts))
 	if d.has("caps"):
@@ -488,7 +528,10 @@ static func look(rng: RandomNumberGenerator, d: Dictionary, style: String, finis
 	if d.get("stone", false):
 		l.top = St.pick(rng, [Color(0.88, 0.87, 0.84, K.MARBLE / 255.0), Color(0.90, 0.90, 0.88, K.ENAMEL / 255.0), Color(0.42, 0.40, 0.39, K.GRANITE / 255.0), Color(0.78, 0.74, 0.68, K.TERRAZZO / 255.0)])
 	var cloth := Color(St.pick(rng, FurnitureMaker.FABRIC_COLOURS), int(St.pick(rng, [K.CLOTH, K.TWEED, K.STRIPED, K.PLAID, K.FLOWERS, K.DAMASK, K.CORDUROY, K.VELVET, K.LEATHER, K.LEATHER_WORN, K.TUFTED])) / 255.0)
-	l.cloth = cloth
+	if not l.has("cloth"):
+		l.cloth = cloth                 # (an office's own is set by its style)
+	elif d.get("cushions", false):
+		cloth = l.cloth
 	if d.get("cloth", false):
 		cloth.a = float(St.pick(rng, [K.CLOTH, K.CLOTH, K.STRIPED, K.TWEED, K.PLAID, K.FLOWERS])) / 255.0
 	if d.get("upholstered", false) or d.get("cloth", false):
@@ -502,6 +545,10 @@ static func look(rng: RandomNumberGenerator, d: Dictionary, style: String, finis
 			K.STRIPED: "Striped", K.TWEED: "Tweed", K.DAMASK: "Damask", K.TUFTED: "Tufted"}.get(int(roundf(cloth.a * 255.0)), "Cloth")
 	if d.get("upholstered", false):
 		l.title = "Upholstered"
+	if l.has("steel") and String(d.k) != "swivel" and int(roundf(l.cloth.a * 255.0)) == K.CHAIR_MESH:
+		l.cloth.a = K.CLOTH / 255.0       # only office chairs have seats of net
+	if String(d.k) in ["swivel", "guest_chair", "beam_seat", "partition"]:
+		l.title = ""
 	if String(d.k) == "bed":
 		l.head = St.pick(rng, {"industrial": ["metal"], "rustic": ["log", "slats"], "colonial": ["sleigh", "panel"], "victorian": ["panel", "metal"], "modern": ["soft", "panel"],
 			"mission": ["slats"], "contemporary": ["soft", "panel"], "deco": ["soft", "panel"], "kids": ["panel", "slats", "metal"]}.get(style, ["panel", "slats", "soft", "metal", "sleigh"]))

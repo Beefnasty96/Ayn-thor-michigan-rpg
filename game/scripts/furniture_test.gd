@@ -6,6 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --style=each gives every piece the next household's style
+##       --kind=home or --kind=office: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -41,7 +42,7 @@ static func add_meshes(maker: FurnitureKit, to: Node3D) -> void:
 func _views() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
-	var designs: Array = FurnitureCatalog.DESIGNS.duplicate()
+	var designs: Array = _designs()
 	if _args.has("ids"):
 		designs = Array(String(_args.ids).split(",")).map(func(id): return FurnitureCatalog.design(id))
 	elif _args.has("group"):
@@ -53,7 +54,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := FurnitureMaker.new()
+		var maker := OfficeMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -69,7 +70,7 @@ func _views() -> void:
 			var left := -(x - 0.28) * 0.5
 			for p: Array in line:
 				var d: Dictionary = p[0]
-				var style: String = _args.get("style", FurnitureStyles.pick(rng, FurnitureStyles.HOUSEHOLDS))
+				var style: String = _args.get("style", FurnitureStyles.pick(rng, FurnitureCatalog.styles(d)))
 				var look := FurnitureCatalog.look(rng, d, style)
 				var y: float = d.get("hang", 0.0)
 				var where := Transform3D(Basis(Vector3.UP, deg_to_rad(float(_args.get("spin", "0")))), Vector3(left + float(p[2]), y, row * 2.9))
@@ -128,7 +129,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := FurnitureMaker.new()
+	var maker := OfficeMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -147,7 +148,8 @@ func _poster() -> void:
 		wide = maxf(wide, x - gap)
 		for e: Array in line:
 			var d: Dictionary = e[0]
-			var style: String = FurnitureStyles.HOUSEHOLDS[n % FurnitureStyles.HOUSEHOLDS.size()] if _args.get("style", "") == "each" else FurnitureStyles.pick(rng, FurnitureStyles.HOUSEHOLDS)
+			var styles := FurnitureCatalog.styles(d)
+			var style: String = styles[n % styles.size()] if _args.get("style", "") == "each" else String(_args.get("style", FurnitureStyles.pick(rng, styles)))
 			n += 1
 			maker.make(d, e[1], FurnitureCatalog.look(rng, d, style), Transform3D(Basis.IDENTITY, Vector3(-(x - gap) * 0.5 + float(e[2]), d.get("hang", 0.0), z + deep - float(e[1].z))), rng.randi())
 		z += deep + float(_args.get("space", "1.1"))
@@ -166,6 +168,11 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
+## --kind=home or --kind=office: only those.
+func _designs() -> Array:
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+
+
 func _check() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -176,9 +183,10 @@ func _check() -> void:
 	var most := [0, ""]
 	var verts := 0
 	var t0 := Time.get_ticks_usec()
-	for d: Dictionary in FurnitureCatalog.DESIGNS:
-		for style: String in FurnitureStyles.HOUSEHOLDS:
-			var m := FurnitureMaker.new()
+	for d: Dictionary in _designs():
+		var styles := FurnitureCatalog.styles(d)
+		for style: String in styles:
+			var m := OfficeMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
 			var look := FurnitureCatalog.look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())
@@ -201,8 +209,11 @@ func _check() -> void:
 						print("  bad index in ", d.id)
 						bad += 1
 						break
+			var high := maxf(size.y, d.get("tall", 0.0))
+			if style == styles[0] and d.id.begins_with("o_") and (box.end.y > high + 0.02 and not d.get("on", false) or box.position.y < -0.05):
+				print("  %s is %.2f m high, not %.2f, from %.2f" % [d.id, box.end.y, high, box.position.y])
 			var over := maxf(maxf(-box.position.x, box.end.x - size.x), maxf(-box.position.z, box.end.z - size.z))
-			if over > 0.075 and style == "colonial":
+			if over > 0.075 and style == styles[0]:
 				print("  %s sticks out %.2f m" % [d.id, over])
 			if n == 0:
 				print("  nothing drawn for ", d.id)
@@ -211,11 +222,11 @@ func _check() -> void:
 				print("  no container in ", d.id)
 				bad += 1
 			for c: Dictionary in m.containers:
-				if style == "colonial":
+				if style == styles[0]:
 					holds += 1
 				if int(c.lb) <= 0 or String(c.name) == "":
 					print("  bad container in ", d.id, " ", c)
 					bad += 1
-	print("FURNITURE designs=%d (%d can be searched, %d compartments) built=%d looks=%d bad=%d" % [FurnitureCatalog.DESIGNS.size(),
-		FurnitureCatalog.DESIGNS.filter(func(d): return d.has("lb")).size(), holds, built, looks.size(), bad])
+	print("FURNITURE designs=%d (%d can be searched, %d compartments) built=%d looks=%d bad=%d" % [_designs().size(),
+		_designs().filter(func(d): return d.has("lb")).size(), holds, built, looks.size(), bad])
 	print("FURNITURE vertices: mean %d, most %d (%s); %.2f ms a piece" % [verts / built, most[0], most[1], (Time.get_ticks_usec() - t0) / 1000.0 / built])

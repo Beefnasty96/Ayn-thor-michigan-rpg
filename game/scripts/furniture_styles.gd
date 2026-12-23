@@ -73,6 +73,21 @@ const FINISHES := {
 	"turquoise": ["Turquoise", K.ENAMEL, Color(0.42, 0.72, 0.70)], "app_pink": ["Pink", K.ENAMEL, Color(0.87, 0.62, 0.64)],
 	"app_red": ["Red", K.ENAMEL, Color(0.68, 0.09, 0.09)], "app_cream": ["Cream", K.ENAMEL, Color(0.90, 0.85, 0.70)],
 	"app_blue": ["Pale blue", K.ENAMEL, Color(0.58, 0.72, 0.82)], "app_mint": ["Mint green", K.ENAMEL, Color(0.64, 0.80, 0.70)],
+	# offices: laminates, linoleum and more steel
+	"cherry_lam": ["Cherry laminate", K.CHERRY, Color(0.50, 0.27, 0.17)], "mahogany_lam": ["Mahogany laminate", K.MAHOGANY, Color(0.38, 0.19, 0.14)],
+	"maple_lam": ["Maple laminate", K.MAPLE, Color(0.82, 0.67, 0.48)], "walnut_lam": ["Walnut laminate", K.WALNUT, Color(0.47, 0.33, 0.22)],
+	"elm_lam": ["Gray elm laminate", K.LIMED, Color(0.52, 0.48, 0.43)], "putty_lam": ["Putty laminate", K.PLASTIC, Color(0.71, 0.67, 0.58)],
+	"mauve_lam": ["Mauve laminate", K.PLASTIC, Color(0.55, 0.44, 0.47)], "slate_lam": ["Slate laminate", K.FORMICA, Color(0.33, 0.36, 0.39)],
+	"sand_lam": ["Sand laminate", K.FORMICA, Color(0.76, 0.70, 0.60)], "teal_lam": ["Teal laminate", K.PLASTIC, Color(0.20, 0.40, 0.41)],
+	"lino_green": ["Green linoleum", K.LINOLEUM, Color(0.25, 0.34, 0.27)], "lino_grey": ["Gray linoleum", K.LINOLEUM, Color(0.40, 0.42, 0.42)],
+	"lino_brown": ["Brown linoleum", K.LINOLEUM, Color(0.34, 0.22, 0.16)], "lino_black": ["Black linoleum", K.LINOLEUM, Color(0.14, 0.14, 0.14)],
+	"glass": ["Glass", K.ENAMEL, Color(0.55, 0.70, 0.69)], "black_glass": ["Black glass", K.ENAMEL, Color(0.07, 0.07, 0.08)],
+	"putty_steel": ["Putty steel", K.STEEL, Color(0.71, 0.67, 0.58)], "light_steel": ["Light gray steel", K.STEEL, Color(0.72, 0.73, 0.73)],
+	"charcoal_steel": ["Charcoal steel", K.STEEL, Color(0.25, 0.26, 0.28)], "silver_steel": ["Silver steel", K.BRUSHED, Color(0.62, 0.63, 0.65)],
+	"walnut_steel": ["Brown steel", K.STEEL, Color(0.33, 0.24, 0.19)], "mist_steel": ["Mist green steel", K.STEEL, Color(0.52, 0.60, 0.54)],
+	"orange_steel": ["Orange steel", K.ENAMEL, Color(0.82, 0.38, 0.12)], "burgundy_steel": ["Burgundy steel", K.STEEL, Color(0.42, 0.16, 0.18)],
+	"mustard_steel": ["Mustard steel", K.ENAMEL, Color(0.76, 0.58, 0.20)], "teal_steel": ["Teal steel", K.ENAMEL, Color(0.15, 0.40, 0.42)],
+	"perf_steel": ["Perforated steel", K.PERFORATED, Color(0.62, 0.63, 0.64)], "slat_wood": ["Slatted wood", K.SLATS, Color(0.62, 0.44, 0.27)],
 }
 
 const BLACK_IRON := Color(0.12, 0.12, 0.13, K.HAMMERED / 255.0)
@@ -134,7 +149,65 @@ const STYLES := {
 		"pull": ["cut"], "metal": [NICKEL], "feet": ["caster", "none"], "ov": 0.0, "crown": 0.0},
 	"tools": {"body": ["red_steel", "black_steel", "blue_steel", "yellow_steel", "grey_steel", "green_steel"], "door": ["flat"], "pull": ["edge", "bar"], "metal": [CHROME], "feet": ["caster"], "ov": 0.0, "crown": 0.0},
 	"shop": {"body": ["raw_pine", "chipboard", "old_pine", "grey_steel", "white_lam"], "door": ["flat"], "pull": ["wood", "bar"], "metal": [NICKEL, BLACK_IRON], "feet": ["none"], "ov": 0.0, "crown": 0.0},
+	# Offices. steel: finishes of filing cabinets and the like. panel: cloth of the partitions.
+	# seat: what the chairs are covered with. legs: what desks and tables stand on (OfficeMaker).
+	# near: styles that turn up in the same office.
+	"corporate": {"body": ["cherry_lam", "mahogany_lam", "walnut_lam", "maple_lam"], "top": ["cherry_lam", "mahogany_lam", "maple_lam", "slate_lam"], "door": ["flat"], "pull": ["bar", "bar", "cut"], "metal": [NICKEL, BLACK_METAL],
+		"feet": ["plinth"], "ov": 0.006, "crown": 0.0, "steel": ["black_steel", "charcoal_steel", "putty_steel"], "legs": ["panel", "panel", "t"],
+		"panel": [Color(0.44, 0.46, 0.50), Color(0.38, 0.42, 0.50), Color(0.54, 0.52, 0.48)], "panel_skin": [K.PANEL_CLOTH, K.PANEL_WEAVE],
+		"seat": [Color(0.15, 0.16, 0.20), Color(0.22, 0.28, 0.42), Color(0.35, 0.14, 0.17)], "seat_skin": [K.PANEL_CLOTH, K.TWEED, K.LEATHER], "near": ["executive", "budget_office", "nineties"]},
+	"executive": {"body": ["mahogany", "dark_cherry", "dark_walnut", "red_mahogany"], "front": ["burl", "mahogany", "dark_cherry", "dark_walnut"], "door": ["raised"], "pull": ["bail", "knob"], "metal": [BRASS, OLD_BRASS],
+		"feet": ["plinth", "bracket"], "ov": 0.03, "crown": 0.9, "steel": ["walnut_steel", "black_steel"], "legs": ["panel", "turned"],
+		"panel": [Color(0.40, 0.30, 0.26), Color(0.30, 0.36, 0.33)], "panel_skin": [K.HERRINGBONE, K.PANEL_CLOTH],
+		"seat": [Color(0.33, 0.12, 0.11), Color(0.17, 0.25, 0.19), Color(0.12, 0.11, 0.11), Color(0.36, 0.22, 0.14)], "seat_skin": [K.LEATHER, K.TUFTED, K.LEATHER], "near": ["lawfirm", "corporate"]},
+	"lawfirm": {"body": ["cherry", "dark_oak", "mahogany", "dark_cherry"], "door": ["shaker", "raised"], "pull": ["bail", "ring", "knob"], "metal": [OLD_BRASS, BRONZE],
+		"feet": ["bracket", "plinth"], "ov": 0.025, "crown": 0.8, "steel": ["walnut_steel", "green_steel", "black_steel"], "legs": ["turned", "panel"],
+		"panel": [Color(0.28, 0.33, 0.28), Color(0.42, 0.32, 0.26)], "panel_skin": [K.HERRINGBONE],
+		"seat": [Color(0.16, 0.26, 0.20), Color(0.36, 0.16, 0.14), Color(0.30, 0.19, 0.13)], "seat_skin": [K.LEATHER, K.TUFTED, K.LEATHER_WORN], "near": ["executive", "schoolhouse"]},
+	"tanker": {"body": ["green_steel", "grey_steel", "beige_steel", "putty_steel", "mist_steel"], "top": ["lino_green", "lino_grey", "lino_brown", "lino_black"], "door": ["flat"], "pull": ["edge", "cup", "bar"], "metal": [CHROME, NICKEL],
+		"feet": ["block", "none"], "ov": 0.0, "crown": 0.0, "steel": ["green_steel", "grey_steel", "beige_steel", "mist_steel"], "legs": ["square"],
+		"panel": [Color(0.50, 0.55, 0.48), Color(0.56, 0.54, 0.46)], "panel_skin": [K.PERFORATED, K.PANEL_CLOTH],
+		"seat": [Color(0.24, 0.33, 0.25), Color(0.42, 0.24, 0.16), Color(0.30, 0.32, 0.34)], "seat_skin": [K.LEATHER, K.LEATHER_WORN], "near": ["government", "schoolhouse"]},
+	"government": {"body": ["beige_steel", "putty_steel", "grey_steel"], "front": ["beige_steel", "putty_steel", "grey_steel", "walnut_steel"], "top": ["oak_lam", "walnut_lam", "putty_lam", "sand_lam"], "door": ["flat"], "pull": ["cup", "bar", "edge"], "metal": [CHROME, NICKEL],
+		"feet": ["none", "plinth"], "ov": 0.004, "crown": 0.0, "steel": ["beige_steel", "putty_steel", "grey_steel", "black_steel"], "legs": ["square", "t", "panel"],
+		"panel": [Color(0.56, 0.52, 0.45), Color(0.40, 0.46, 0.52), Color(0.48, 0.52, 0.46)], "panel_skin": [K.PANEL_CLOTH, K.PANEL_WEAVE],
+		"seat": [Color(0.20, 0.26, 0.38), Color(0.40, 0.24, 0.17), Color(0.14, 0.14, 0.15)], "seat_skin": [K.TWEED, K.LEATHER, K.PANEL_CLOTH], "near": ["tanker", "nineties", "budget_office"]},
+	"startup": {"body": ["white_lam", "birch", "white_steel"], "front": ["white_lam", "birch", "teal", "mustard", "coral"], "top": ["birch", "maple", "white_lam", "butcher"], "door": ["flat"], "pull": ["cut", "none", "edge"], "metal": [BLACK_METAL, NICKEL],
+		"feet": ["plinth", "sled", "none"], "ov": 0.0, "crown": 0.0, "steel": ["white_steel", "charcoal_steel", "teal_steel", "mustard_steel", "orange_steel"], "legs": ["a", "loop", "square", "lift"],
+		"panel": [Color(0.36, 0.56, 0.56), Color(0.78, 0.60, 0.26), Color(0.44, 0.46, 0.48)], "panel_skin": [K.VELVET, K.PANEL_CLOTH],
+		"seat": [Color(0.12, 0.12, 0.13), Color(0.20, 0.46, 0.48), Color(0.80, 0.42, 0.18), Color(0.55, 0.57, 0.58)], "seat_skin": [K.CHAIR_MESH, K.CLOTH, K.CHAIR_MESH], "near": ["nordic", "loft", "glassy"]},
+	"loft": {"body": ["black_steel", "old_oak", "charcoal_steel"], "front": ["old_oak", "black_steel", "dark_barnwood"], "top": ["old_oak", "stained_pine", "butcher", "dark_barnwood"], "door": ["flat", "mesh"], "pull": ["bar", "cup"], "metal": [BLACK_METAL, OLD_BRASS],
+		"feet": ["sled", "none", "block"], "ov": 0.01, "crown": 0.0, "steel": ["black_steel", "charcoal_steel", "rusty_steel", "green_steel"], "legs": ["loop", "a", "pipe"],
+		"panel": [Color(0.32, 0.32, 0.33), Color(0.50, 0.42, 0.32)], "panel_skin": [K.PERFORATED, K.PANEL_CLOTH],
+		"seat": [Color(0.42, 0.27, 0.17), Color(0.13, 0.13, 0.13), Color(0.40, 0.40, 0.38)], "seat_skin": [K.LEATHER_WORN, K.CHAIR_MESH, K.TWEED], "near": ["startup", "tanker"]},
+	"nineties": {"body": ["putty_lam", "oak_lam", "grey_lam", "mauve_lam"], "front": ["putty_lam", "grey_lam", "oak_lam"], "top": ["oak_lam", "sand_lam", "grey_lam", "putty_lam"], "door": ["flat"], "pull": ["bar", "edge", "cut"], "metal": [BLACK_METAL, NICKEL],
+		"feet": ["plinth", "none"], "ov": 0.006, "crown": 0.0, "steel": ["putty_steel", "beige_steel", "burgundy_steel", "charcoal_steel"], "legs": ["panel", "t", "panel"],
+		"panel": [Color(0.55, 0.46, 0.50), Color(0.38, 0.50, 0.52), Color(0.58, 0.55, 0.52)], "panel_skin": [K.PANEL_CLOTH, K.CONFETTI, K.PANEL_WEAVE],
+		"seat": [Color(0.28, 0.26, 0.42), Color(0.20, 0.40, 0.42), Color(0.45, 0.24, 0.32)], "seat_skin": [K.CONFETTI, K.PANEL_CLOTH, K.CONFETTI], "near": ["corporate", "government", "budget_office"]},
+	"disco": {"body": ["walnut_lam", "teak", "dark_oak", "black_lam"], "front": ["walnut_lam", "teak", "orange", "mustard", "app_cream"], "top": ["walnut_lam", "teak", "app_cream"], "door": ["flat", "louver"], "pull": ["cut", "edge", "bar"], "metal": [CHROME],
+		"feet": ["plinth", "sled"], "ov": 0.004, "crown": 0.0, "steel": ["orange_steel", "mustard_steel", "walnut_steel", "beige_steel"], "legs": ["loop", "panel", "t"],
+		"panel": [Color(0.74, 0.42, 0.20), Color(0.62, 0.52, 0.26), Color(0.42, 0.30, 0.22)], "panel_skin": [K.TWEED, K.PANEL_WEAVE],
+		"seat": [Color(0.76, 0.38, 0.14), Color(0.60, 0.48, 0.20), Color(0.38, 0.24, 0.16), Color(0.40, 0.44, 0.22)], "seat_skin": [K.TWEED, K.LEATHER, K.CORDUROY], "near": ["tanker", "corporate"]},
+	"nordic": {"body": ["birch", "white", "ash", "beech"], "front": ["white", "dove", "sage", "birch", "powder"], "top": ["birch", "ash", "white_lam"], "door": ["flat"], "pull": ["cut", "strap", "wood"], "metal": [TAN_LEATHER],
+		"feet": ["splay", "block"], "ov": 0.0, "crown": 0.0, "steel": ["white_steel", "light_steel", "mist_steel"], "legs": ["wood", "a", "wood"],
+		"panel": [Color(0.62, 0.66, 0.64), Color(0.50, 0.58, 0.54), Color(0.72, 0.66, 0.58)], "panel_skin": [K.VELVET, K.PANEL_CLOTH],
+		"seat": [Color(0.50, 0.56, 0.54), Color(0.34, 0.38, 0.42), Color(0.72, 0.62, 0.48)], "seat_skin": [K.CLOTH, K.TWEED, K.KNIT], "near": ["startup", "glassy"]},
+	"glassy": {"body": ["gloss_white", "white_lam", "black_lam", "gloss_grey"], "front": ["gloss_white", "gloss_grey", "white_oak", "walnut"], "top": ["glass", "black_glass", "gloss_white", "glass"], "door": ["flat"], "pull": ["none", "edge", "bar"], "metal": [CHROME, NICKEL],
+		"feet": ["sled", "plinth"], "ov": 0.0, "crown": 0.0, "steel": ["silver_steel", "white_steel", "black_steel"], "legs": ["loop", "chrome", "a"],
+		"panel": [Color(0.66, 0.74, 0.76), Color(0.30, 0.31, 0.33)], "panel_skin": [K.ENAMEL, K.PANEL_CLOTH],
+		"seat": [Color(0.10, 0.10, 0.11), Color(0.88, 0.88, 0.86), Color(0.45, 0.46, 0.48)], "seat_skin": [K.LEATHER, K.CHAIR_MESH, K.LEATHER], "near": ["startup", "corporate"]},
+	"budget_office": {"body": ["beech_lam", "oak_lam", "black_lam", "grey_lam", "elm_lam", "white_lam"], "door": ["flat"], "pull": ["bar", "knob"], "metal": [NICKEL, BLACK_METAL],
+		"feet": ["plinth", "none"], "ov": 0.004, "crown": 0.0, "steel": ["light_steel", "black_steel", "putty_steel", "grey_steel"], "legs": ["panel", "t", "square", "fold"],
+		"panel": [Color(0.42, 0.44, 0.47), Color(0.30, 0.40, 0.54), Color(0.50, 0.36, 0.34)], "panel_skin": [K.PANEL_CLOTH, K.CLOTH],
+		"seat": [Color(0.13, 0.13, 0.14), Color(0.22, 0.32, 0.52), Color(0.46, 0.18, 0.18)], "seat_skin": [K.CLOTH, K.CHAIR_MESH, K.PANEL_CLOTH], "near": ["government", "nineties", "corporate"]},
+	"schoolhouse": {"body": ["golden_oak", "honey_oak", "dark_oak", "old_oak"], "door": ["raised", "shaker"], "pull": ["ring", "wood", "cup"], "metal": [OLD_BRASS, BLACK_IRON],
+		"feet": ["block", "plinth"], "ov": 0.028, "crown": 0.7, "steel": ["green_steel", "walnut_steel", "black_steel"], "legs": ["turned", "wood", "panel"],
+		"panel": [Color(0.40, 0.30, 0.22), Color(0.34, 0.38, 0.30)], "panel_skin": [K.HERRINGBONE],
+		"seat": [Color(0.34, 0.20, 0.13), Color(0.22, 0.28, 0.20)], "seat_skin": [K.LEATHER_WORN, K.LEATHER], "near": ["tanker", "lawfirm"]},
 }
+
+const OFFICES := ["corporate", "corporate", "executive", "lawfirm", "tanker", "government", "government", "startup", "loft", "nineties", "nineties", "disco", "nordic", "glassy",
+	"budget_office", "budget_office", "schoolhouse"]
 
 const HOUSEHOLDS := ["farmhouse", "midcentury", "colonial", "modern", "rustic", "industrial", "mission", "victorian", "scandinavian",
 	"budget", "fifties", "cottage", "deco", "shabby", "tropical", "seventies", "contemporary"]
@@ -174,7 +247,11 @@ static func look(rng: RandomNumberGenerator, style: String, finish := "") -> Dic
 	var top := body
 	if s.has("top") and rng.randf() < 0.6:
 		top = colour(pick(rng, s.top))
-	return {"style": style, "finish": finish, "title": title(finish), "body": body, "front": fronts, "top": top,
+	var l := {"style": style, "finish": finish, "title": title(finish), "body": body, "front": fronts, "top": top,
 		"metal": pick(rng, s.metal), "door": pick(rng, s.door), "pull": pick(rng, s.pull), "feet": pick(rng, s.feet),
 		"ov": float(s.ov), "crown": float(s.crown) if rng.randf() < 0.8 else 0.0, "up": wooden(front_finish) or int(FINISHES[front_finish][1]) == K.PAINT,
 		"round": 0.012 if style in ["deco", "fifties", "kids"] else 0.005}
+	if s.has("steel"):
+		l.merge({"steel": colour(pick(rng, s.steel)), "legs": pick(rng, s.legs), "panel": Color(pick(rng, s.panel), int(pick(rng, s.panel_skin)) / 255.0),
+			"cloth": Color(pick(rng, s.seat), int(pick(rng, s.seat_skin)) / 255.0)})
+	return l

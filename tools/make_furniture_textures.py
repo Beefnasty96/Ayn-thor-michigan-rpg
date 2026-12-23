@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures.
+"""Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things.
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to
 license. Furniture has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.jpg    an 8 x 9 grid of 256 px layers: colour
+  game/textures/furniture_color.jpg    an 8 x 13 grid of 256 px layers: colour
   game/textures/furniture_relief.jpg   the same grid: R, G = surface slope, B = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
@@ -18,13 +18,13 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 9
+GRID, ROWS = 8, 13
 ROOT = mt.ROOT
 
 
@@ -687,6 +687,578 @@ def clock_face(t):
     picture(t, go)
 
 
+# ------------------------------------------------------------------ offices: cloth and metal
+
+def panel_cloth(t):
+    """The heathered cloth of cubicle walls."""
+    cloth(t, 60)
+    t.shade(0.10 * t.noise(0.006, 0.3) + 0.03 * t.noise(0.02, 0.8))
+
+
+def panel_weave(t):
+    """The same, woven in little squares."""
+    n = 24
+    u, v = (X * n) % 1, (Y * n) % 1
+    over = ((X * n).astype(int) + (Y * n).astype(int)) % 2 == 0
+    r = np.where(over, np.sin(u * np.pi * 4), np.sin(v * np.pi * 4)) * 0.5 + 0.5
+    edge = step(0.0, 0.14, np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)))
+    t.h += r * edge * 0.0006
+    t.shade(0.10 * over - 0.05 + 0.12 * (r - 0.5) - 0.18 * (1 - edge) + 0.06 * t.noise(0.006, 0.3))
+
+
+def confetti(t):
+    """What offices and waiting rooms sat on around 1992."""
+    cloth(t, 60)
+    for q in range(46):
+        col = [(0.16, 0.42, 0.44), (0.58, 0.30, 0.42), (0.80, 0.66, 0.36), (0.80, 0.78, 0.74), (0.24, 0.24, 0.40)][q % 5]
+        a, long, thin = t.rng.random() * np.pi, t.rng.uniform(0.012, 0.030), t.rng.uniform(0.003, 0.007)
+
+        def fleck(dx, dy):
+            u, v = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
+            if q % 3 == 0:
+                v = v - 0.006 * np.sin(u * 260)
+            t.paint(((np.abs(u) < long) & (np.abs(v) < thin)).astype(float) * 0.85, col)
+        spots(t, 1, fleck)
+
+
+def herringbone(t):
+    n = 8
+    u, v = (X * n) % 1, Y * 40
+    s = (v + np.where(u < 0.5, u, 1 - u) * 6) % 1
+    t.shade(0.34 * step(0.35, 0.5, s) * step(1.0, 0.85, s) - 0.14 + 0.06 * t.noise(0.006, 0.4))
+    t.h += s * 0.0003
+
+
+def chair_mesh(t):
+    """The see-through net of a task chair, over the dark behind it."""
+    n = 20
+    u, v = (X * n + 0.5 * ((Y * n).astype(int) % 2)) % 1 - 0.5, (Y * n) % 1 - 0.5
+    hole = step(0.40, 0.30, np.hypot(u, v * 0.85))
+    t.paint(hole, (0.05, 0.05, 0.05), 0.35)
+    t.h -= hole * 0.0010
+
+
+def perforated(t):
+    steel(t)
+    n = 16
+    u, v = (X * n + 0.5 * ((Y * n).astype(int) % 2)) % 1 - 0.5, (Y * n) % 1 - 0.5
+    hole = step(0.27, 0.20, np.hypot(u, v))
+    t.paint(hole, (0.05, 0.05, 0.05), 0.2)
+    t.h -= hole * 0.0014
+
+
+def slats(t):
+    """Upright strips of wood with dark gaps: the fronts of reception desks."""
+    n = 12
+    veneer(t, 0.02, 0.05, 0, 3)
+    t.shade(0.09 * t.noise(0.10, 1.4, 0.12, 6.0))
+    ids = (X * n).astype(int)
+    t.tone(ids, 0.05, 0.01)
+    gap = step(0.008, 0.005, lines(("x", t.w), n))
+    t.shade(-0.72 * gap)
+    t.h -= gap * 0.008
+
+
+def linoleum(t):
+    """The tops of old steel desks."""
+    t.shade(0.03 * t.noise(0.06, 1.6, 2.0, 1.0) + 0.02 * t.noise(0.01, 0.6) + 0.03 * step(1.6, 2.4, t.noise(0.12, 1.4)))
+
+
+def cork(t):
+    ids, d = voronoi(t, 2600, relax=0)
+    t.tone(ids, 0.16, 0.03)
+    t.shade(-0.18 * step(0.0025, 0.0, d))
+    t.paint(0.5 * step(1.7, 2.3, t.noise(0.012, 0.5)), (0.25, 0.15, 0.08), 0.5)
+
+
+def paper_edges(t):
+    """The side of a pile of paper."""
+    y = (Y * 46).astype(int)
+    t.shade(0.16 * (t.rng.random(46)[y] - 0.6) - 0.10 * ((Y * 46) % 1 < 0.25) + 0.02 * t.noise(0.02))
+
+
+# ------------------------------------------------------------------ offices: things on shelves, boards, machines
+
+def _font(size):
+    return ImageFont.load_default(size)
+
+
+def _words(d, rng, x0, x1, y, size, col, lines_=1, gap=1.7, ragged=0.35):
+    """Lines of writing too small to read."""
+    for q in range(lines_):
+        x, end = x0, x1 - (x1 - x0) * ragged * rng.random()
+        while x < end:
+            w = size * rng.uniform(1.0, 4.2)
+            d.rectangle([x, y, min(x + w, end), y + size * 0.62], fill=col)
+            x += w + size * 0.55
+        y += size * gap
+    return y
+
+
+def _scrawl(d, rng, x0, x1, y, size, col, width=3):
+    """A line of handwriting."""
+    x = x0
+    while x < x1:
+        w = size * rng.uniform(1.2, 3.2)
+        pts = [(x + w * q / 9, y + size * 0.5 * np.sin(q * 2.2 + rng.random()) * rng.uniform(0.4, 1.0)) for q in range(10)]
+        d.line(pts, fill=col, width=width, joint="curve")
+        x += w + size * 0.6
+
+
+MARKERS = [(30, 50, 140), (190, 40, 40), (30, 120, 60), (40, 40, 44)]
+
+
+def whiteboard(t):
+    """Boxes and arrows, a list, half wiped away."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(238, 240, 241))
+        for _ in range(8):
+            x, y = rng.uniform(0, N), rng.uniform(0, N)
+            d.ellipse([x - 90, y - 26, x + 90, y + 26], fill=(230, 233, 238))
+        d.text((28, 18), "Q4 PLAN", font=_font(44), fill=MARKERS[0])
+        d.line([(26, 72), (230, 70)], fill=MARKERS[0], width=5)
+        for q in range(6):
+            y = 108 + q * 38
+            d.rectangle([32, y - 9, 50, y + 9], outline=MARKERS[3], width=3)
+            if q < 3:
+                d.line([(34, y), (41, y + 8), (54, y - 14)], fill=MARKERS[2], width=4)
+            _scrawl(d, rng, 66, rng.uniform(170, 240), y, 14, MARKERS[3 if q % 3 else 1])
+        at = [(300, 60), (420, 60), (360, 170), (300, 280), (430, 280)]
+        for a, b in ((0, 2), (1, 2), (2, 3), (2, 4)):
+            d.line([(at[a][0] + 34, at[a][1] + 46), (at[b][0] + 34, at[b][1])], fill=MARKERS[1], width=4)
+        for n, (x, y) in enumerate(at):
+            d.rounded_rectangle([x, y, x + 72, y + 46], 8, outline=MARKERS[n % 3], width=4, fill=(238, 240, 241))
+            _scrawl(d, rng, x + 10, x + 58, y + 23, 10, MARKERS[n % 3])
+        d.line([(300, 370), (300, 480), (480, 480)], fill=MARKERS[3], width=4)
+        d.line([(304, 468), (345, 440), (385, 452), (430, 400), (474, 378)], fill=MARKERS[2], width=5)
+        d.text((40, 370), "ship 10/15 !!", font=_font(34), fill=MARKERS[1])
+        d.ellipse([20, 358, 270, 424], outline=MARKERS[1], width=4)
+        _scrawl(d, rng, 40, 220, 458, 14, MARKERS[0])
+    picture(t, go)
+
+
+def sticky_board(t):
+    """A board full of sticky notes in columns."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(240, 241, 241))
+        pal = [(250, 226, 96), (246, 150, 170), (140, 206, 230), (170, 220, 130), (248, 180, 90)]
+        for c, head in enumerate(("TO DO", "DOING", "DONE")):
+            x0 = 14 + c * 168
+            d.text((x0 + 18, 10), head, font=_font(30), fill=MARKERS[3])
+            if c:
+                d.line([(x0 - 6, 10), (x0 - 6, N - 14)], fill=MARKERS[0], width=4)
+            for q in range((8, 5, 7)[c]):
+                x, y = x0 + (q % 2) * 78 + rng.uniform(-4, 4), 58 + q // 2 * 88 + rng.uniform(-7, 7)
+                d.rectangle([x + 3, y + 4, x + 72, y + 74], fill=(206, 206, 204))
+                d.rectangle([x, y, x + 69, y + 69], fill=pal[rng.integers(5)])
+                for k in range(3):
+                    _scrawl(d, rng, x + 8, x + rng.uniform(36, 58), y + 16 + k * 18, 8, (70, 66, 60), 2)
+        _scrawl(d, rng, 370, 490, 480, 14, MARKERS[1])
+    picture(t, go)
+
+
+def chalkboard(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(44, 74, 60))
+        for _ in range(26):
+            x, y, w = rng.uniform(-60, N), rng.uniform(0, N), rng.uniform(60, 240)
+            d.line([(x, y), (x + w, y + rng.uniform(-30, 30))], fill=(54, 86, 71), width=int(rng.uniform(12, 34)))
+        chalk = (218, 222, 212)
+        d.text((40, 30), "AGENDA", font=_font(48), fill=chalk)
+        d.line([(38, 90), (240, 86)], fill=chalk, width=4)
+        for q in range(5):
+            d.text((44, 116 + q * 56), str(q + 1) + ".", font=_font(32), fill=chalk)
+            _scrawl(d, rng, 90, rng.uniform(200, 290), 136 + q * 56, 16, chalk)
+        d.ellipse([340, 120, 470, 250], outline=(230, 200, 110), width=5)
+        d.line([(405, 185), (405, 120)], fill=(230, 200, 110), width=5)
+        d.line([(405, 185), (460, 220)], fill=(230, 200, 110), width=5)
+        for q in range(5):
+            d.rectangle([330 + q * 32, 440 - q * 24, 352 + q * 32, 462], outline=chalk, width=4)
+    picture(t, go)
+
+
+def pinboard(t):
+    """Cork with notices, photos and a schedule pinned to it."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(186, 142, 96))
+        for _ in range(2600):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(1, 4)
+            k = rng.uniform(-26, 20)
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(int(186 + k), int(142 + k), int(96 + k)))
+        sheets = [(24, 26, 150, 190), (196, 18, 130, 100), (352, 30, 132, 176), (190, 140, 140, 180), (30, 244, 124, 92), (30, 356, 150, 130), (350, 232, 136, 104), (206, 346, 116, 140), (356, 360, 124, 126)]
+        pal = [(244, 243, 238), (250, 240, 170), (244, 243, 238), (240, 246, 250), (244, 190, 180), (200, 226, 200), (244, 243, 238), (250, 214, 160), (244, 243, 238)]
+        for n, (x, y, w, h) in enumerate(sheets):
+            x, y = x + rng.uniform(-7, 7), y + rng.uniform(-7, 7)
+            d.rectangle([x + 4, y + 5, x + w + 4, y + h + 5], fill=(142, 104, 68))
+            d.rectangle([x, y, x + w, y + h], fill=pal[n])
+            if n == 3:
+                for r in range(7):
+                    for c in range(5):
+                        d.rectangle([x + 8 + c * 25, y + 34 + r * 20, x + 31 + c * 25, y + 52 + r * 20], outline=(120, 130, 150), fill=(214, 226, 240) if (r + c) % 3 else (250, 200, 130))
+                _words(d, rng, x + 12, x + w - 12, y + 12, 14, (50, 60, 90), 1, ragged=0.1)
+            elif n in (1, 6):
+                d.rectangle([x + 7, y + 7, x + w - 7, y + h - 22], fill=(120, 160, 190))
+                d.polygon([(x + 7, y + h - 22), (x + w * 0.4, y + h * 0.4), (x + w - 7, y + h - 22)], fill=(88, 116, 80))
+            else:
+                yy = _words(d, rng, x + 12, x + w - 12, y + 14, 15, [(170, 40, 40), (40, 60, 130), (40, 40, 44)][n % 3], 1, ragged=0.2)
+                _words(d, rng, x + 12, x + w - 12, yy + 6, 7, (110, 110, 114), int((h - 50) / 13), 1.8)
+            c = [(200, 30, 30), (30, 80, 180), (240, 200, 40), (30, 140, 70)][n % 4]
+            d.ellipse([x + w / 2 - 6, y + 1, x + w / 2 + 6, y + 13], fill=c)
+    picture(t, go)
+
+
+def binders(t):
+    """Ring binders side by side: a label and a finger hole on each."""
+    n = 13
+    w = t.rng.choice([0.045, 0.06, 0.075], n)
+    ids, d, lu, lv = courses(t, 1, t.hm, lambda q: w, lambda q: 0)
+    pal = np.array([(0.12, 0.12, 0.14), (0.12, 0.12, 0.14), (0.16, 0.24, 0.46), (0.86, 0.86, 0.84), (0.60, 0.13, 0.13), (0.86, 0.86, 0.84), (0.20, 0.38, 0.28), (0.40, 0.42, 0.45)])
+    pick = t.rng.integers(0, len(pal), n)[ids]
+    t.c = pal[pick]
+    t.m[:] = 0
+    v = lv / t.hm
+    t.paint(((v > 0.16) & (v < 0.50) & (d > 0.007)).astype(float), (0.93, 0.92, 0.88))
+    marks = (Y * 40).astype(int)
+    t.paint(((v > 0.20) & (v < 0.46) & (d > 0.014) & (marks % 2 == 0) & (t.rng.random((n, 41))[ids, marks] > 0.3)).astype(float) * 0.8, (0.22, 0.22, 0.28))
+    mid = (np.cumsum(w) - w / 2) * t.w / w.sum()
+    r = np.hypot(t.x - mid[ids], (v - 0.76) * t.hm)
+    t.paint(step(0.0145, 0.0125, r), (0.55, 0.56, 0.57))
+    t.paint(step(0.0110, 0.0095, r), (0.04, 0.04, 0.04))
+    t.shade(-0.55 * step(0.004, 0.0, d))
+    t.h += step(0, 0.006, d) * 0.003
+
+
+def folders(t):
+    """Folders on open shelves, with coloured tabs, as in a records room."""
+    n = 92
+    i = (X * n).astype(int)
+    u = (X * n) % 1
+    pal = np.array([(0.86, 0.78, 0.58), (0.84, 0.75, 0.54), (0.88, 0.81, 0.64), (0.80, 0.72, 0.52), (0.62, 0.70, 0.60)])
+    t.c = pal[t.rng.integers(0, 5, n)[i]]
+    t.m[:] = 0
+    t.shade(-0.35 * step(0.16, 0.0, np.minimum(u, 1 - u)) + 0.02 * t.noise(0.02))
+    tabs = np.array([(0.80, 0.18, 0.16), (0.92, 0.62, 0.14), (0.20, 0.46, 0.72), (0.24, 0.56, 0.34), (0.52, 0.28, 0.60), (0.92, 0.84, 0.30), (0.90, 0.90, 0.88)])
+    for k, y in enumerate((0.34, 0.46, 0.58)):
+        # The same colour for a run of folders: they are filed in order.
+        run = np.repeat(t.rng.integers(0, 7, n), 3 + k * 2)[:n] if k < 2 else t.rng.integers(0, 7, n)
+        t.paint((np.abs(Y - y) < 0.05).astype(float) * (t.rng.random(n)[i] < 0.9), tabs[run[i]].reshape(N, N, 3), 0.0)
+    t.shade(-0.4 * step(0.16, 0.0, np.minimum(u, 1 - u)))
+    top = t.rng.uniform(0.02, 0.10, n)[i]
+    t.paint((Y < top).astype(float), (0.06, 0.05, 0.05))
+
+
+def archive_box(t):
+    """The end of a white cardboard file box: a hand hole, a printed form, a scrawl."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(224, 221, 212))
+        d.rounded_rectangle([176, 70, 336, 122], 26, fill=(40, 36, 32))
+        for y in (190, 240, 290):
+            d.rectangle([60, y, 120, y + 12], fill=(60, 84, 130))
+            d.line([(130, y + 16), (450, y + 16)], fill=(60, 84, 130), width=3)
+        _scrawl(d, rng, 146, 380, 190, 22, (40, 40, 46), 6)
+        _scrawl(d, rng, 146, 300, 242, 20, (40, 40, 46), 6)
+        d.text((150, 262), "1997-99", font=_font(34), fill=(40, 40, 46))
+        d.rectangle([60, 350, 450, 440], outline=(60, 84, 130), width=4)
+        d.text((84, 364), "RECORDS", font=_font(64), fill=(60, 84, 130))
+    picture(t, go)
+
+
+def servers(t):
+    """The front of a full equipment rack: 14 units, about 0.6 m of it."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(22, 22, 24))
+        y, u = 0, N / 14
+        for k, units in enumerate((1, 1, 2, 2, 1, 2, 1, 2, 1, 1)):
+            h = units * u
+            shade = [(38, 39, 42), (52, 54, 58), (30, 31, 34), (70, 72, 76)][rng.integers(4)]
+            d.rectangle([26, y + 2, N - 26, y + h - 2], fill=shade)
+            for x in (12, N - 13):
+                d.ellipse([x - 4, y + h / 2 - 4, x + 4, y + h / 2 + 4], fill=(110, 110, 112))
+            if units == 2:
+                for q in range(8):
+                    d.rectangle([110 + q * 45, y + 9, 150 + q * 45, y + h - 9], fill=(20, 20, 22), outline=(86, 88, 92))
+                    d.rectangle([140 + q * 45, y + 14, 146 + q * 45, y + 20], fill=(60, 220, 110) if rng.random() < 0.8 else (240, 150, 40))
+            elif k % 2:
+                for q in range(24):
+                    d.rectangle([80 + q * 16, y + 8, 91 + q * 16, y + h - 12], fill=(10, 10, 12), outline=(90, 92, 96))
+                    if rng.random() < 0.6:
+                        d.rectangle([82 + q * 16, y + h - 9, 87 + q * 16, y + h - 6], fill=(70, 210, 100))
+            else:
+                for q in range(60):
+                    d.line([(130 + q * 5.4, y + 9), (130 + q * 5.4, y + h - 9)], fill=(14, 14, 16), width=3)
+                d.rectangle([60, y + 12, 68, y + 20], fill=(70, 140, 240))
+            d.rectangle([40, y + 10, 52, y + h - 10], fill=(12, 12, 14))
+            y += h
+    picture(t, go)
+
+
+def patch_panel(t):
+    """Switches and patch panels with their bundles of cable."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(26, 26, 28))
+        for k in range(6):
+            y = k * 85
+            d.rectangle([20, y + 4, N - 20, y + 38], fill=(46, 48, 52) if k % 2 else (190, 192, 194))
+            for q in range(24):
+                d.rectangle([44 + q * 18, y + 12, 57 + q * 18, y + 28], fill=(12, 12, 14))
+        pal = [(40, 90, 190), (40, 90, 190), (220, 190, 60), (190, 60, 50), (120, 122, 126), (60, 150, 90)]
+        for _ in range(64):
+            k, q = rng.integers(6), rng.integers(24)
+            x, y = 50 + q * 18, k * 85 + 22
+            side = 8 + rng.random() * 14 if q < 12 else N - 8 - rng.random() * 14
+            col = pal[rng.integers(6)]
+            pts = [(x, y), (x, y + 24 + rng.random() * 14), ((x + side) / 2, y + 40 + rng.random() * 14), (side, y + 56), (side, y + 140)]
+            d.line(pts, fill=col, width=5, joint="curve")
+    picture(t, go)
+
+
+def snacks(t):
+    """Behind the glass of a vending machine: bags, bars and candy on their coils."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(20, 21, 24))
+        pal = [(206, 50, 40), (240, 180, 40), (50, 100, 190), (60, 150, 80), (230, 120, 40), (130, 60, 140), (235, 232, 222), (120, 70, 40), (40, 160, 180)]
+        for r in range(6):
+            y1 = 78 + r * 85
+            d.rectangle([0, y1 - 74, N, y1], fill=(34, 36, 41))
+            n = 5 if r < 3 else 9
+            w = N / n
+            for q in range(n):
+                a, b = pal[rng.integers(9)], pal[rng.integers(9)]
+                x = q * w
+                top = y1 - (66 if r < 3 else 44 + rng.uniform(-6, 6))
+                if rng.random() < 0.10:
+                    continue                      # sold out
+                d.rounded_rectangle([x + 7, top, x + w - 7, y1 - 6], 6 if r < 3 else 3, fill=a)
+                d.ellipse([x + 13, top + 14, x + w - 13, y1 - 22], fill=b)
+                d.rectangle([x + 9, top + 2, x + w - 9, top + 7], fill=tuple(int(v * 0.75) for v in a))
+                d.rectangle([x + w * 0.3, (top + y1) / 2 - 7, x + w * 0.7, (top + y1) / 2 - 1], fill=(245, 244, 238))
+            d.rectangle([0, y1 - 4, N, y1 + 6], fill=(150, 152, 156))
+            for q in range(n):
+                d.rectangle([q * w + w / 2 - 12, y1 - 3, q * w + w / 2 + 12, y1 + 5], fill=(240, 236, 200))
+    picture(t, go)
+
+
+def cold_drinks(t):
+    """The lit front of a drinks machine, of no brand in particular."""
+    def go(d, rng):
+        for y in range(N):
+            k = y / N
+            d.line([(0, y), (N, y)], fill=(int(24 + 20 * k), int(70 + 80 * k), int(150 + 60 * k)))
+        for a, b, col in ((250, 40, (230, 240, 248)), (300, 46, (120, 190, 230)), (350, 52, (230, 240, 248))):
+            pts = [(x, a + b * np.sin(x / N * 6.3)) for x in range(0, N + 8, 8)]
+            d.line(pts, fill=col, width=20, joint="curve")
+        d.text((60, 30), "ICE", font=_font(120), fill=(245, 248, 250))
+        d.text((210, 128), "COLD", font=_font(100), fill=(250, 220, 90))
+        for _ in range(46):
+            x, y, r = rng.uniform(0, N), rng.uniform(380, N), rng.uniform(3, 12)
+            d.ellipse([x - r, y - r, x + r, y + r], outline=(200, 226, 240), width=2)
+    picture(t, go)
+
+
+def copier_panel(t):
+    """The controls of a copier: a touch screen, number keys, a green button."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(70, 74, 80))
+        d.rounded_rectangle([30, 60, 300, 450], 16, fill=(16, 20, 26))
+        d.rectangle([46, 80, 284, 430], fill=(60, 92, 130))
+        for q in range(6):
+            x, y = 60 + q % 2 * 112, 100 + q // 2 * 108
+            d.rounded_rectangle([x, y, x + 98, y + 90], 8, fill=(190, 206, 222))
+            d.rectangle([x + 30, y + 18, x + 68, y + 62], fill=(90, 110, 140))
+        for q in range(12):
+            x, y = 330 + q % 3 * 52, 70 + q // 3 * 72
+            d.rounded_rectangle([x, y, x + 40, y + 52], 8, fill=(206, 208, 210))
+        d.ellipse([400, 374, 476, 450], fill=(50, 170, 80))
+        d.ellipse([330, 384, 386, 440], fill=(200, 70, 50))
+    picture(t, go)
+
+
+def keyboard(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(70, 70, 70))
+        for r in range(6):
+            x, y = 8, 8 + r * 84
+            widths = [1] * 21 if r != 4 else [1.3, 1.3, 1.3, 6.2, 1.3, 1.3, 1.3] + [1] * 7
+            k = (N - 16) / sum(widths)
+            for w in widths:
+                d.rounded_rectangle([x + 2, y + 5, x + w * k - 2, y + 74], 5, fill=(150, 150, 150))
+                d.rounded_rectangle([x + 4, y + 9, x + w * k - 4, y + 62], 4, fill=(176, 176, 176))
+                x += w * k
+    picture(t, go, 1.0)
+
+
+def certificate(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(244, 238, 218))
+        for k, w in ((14, 6), (30, 3), (40, 10)):
+            d.rectangle([k, k, N - k, N - k], outline=(150, 120, 60), width=w)
+        d.text((104, 74), "CERTIFICATE", font=_font(50), fill=(50, 50, 80))
+        _words(d, rng, 150, 370, 150, 12, (120, 116, 110), 1, ragged=0.0)
+        _scrawl(d, rng, 120, 390, 214, 34, (40, 40, 60), 5)
+        d.line([(110, 250), (400, 250)], fill=(120, 116, 110), width=2)
+        _words(d, rng, 100, 412, 282, 11, (120, 116, 110), 3, ragged=0.15)
+        d.ellipse([222, 366, 292, 436], fill=(196, 156, 50))
+        d.ellipse([234, 378, 280, 424], fill=(222, 186, 84))
+        d.polygon([(236, 428), (226, 478), (246, 464), (257, 436)], fill=(170, 44, 40))
+        d.polygon([(278, 428), (288, 478), (268, 464), (257, 436)], fill=(170, 44, 40))
+        for x in (84, 320):
+            _scrawl(d, rng, x, x + 90, 408, 16, (40, 40, 60), 3)
+            d.line([(x, 430), (x + 110, 430)], fill=(120, 116, 110), width=2)
+    picture(t, go)
+
+
+def charts(t):
+    """A sales poster: bars, a rising line, a pie."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(246, 247, 248))
+        d.rectangle([0, 0, N, 70], fill=(36, 62, 104))
+        d.text((24, 12), "SALES BY REGION", font=_font(42), fill=(246, 247, 248))
+        pal = [(48, 104, 168), (222, 130, 46), (90, 150, 90), (170, 60, 60)]
+        d.line([(44, 100), (44, 300), (300, 300)], fill=(90, 90, 96), width=4)
+        for q in range(8):
+            h = 50 + q * 16 + rng.uniform(-24, 24)
+            d.rectangle([58 + q * 30, 298 - h, 80 + q * 30, 298], fill=pal[q % 2])
+        a = 0
+        for k, part in enumerate((130, 95, 80, 55)):
+            d.pieslice([336, 110, 486, 260], a, a + part, fill=pal[k])
+            a += part
+        d.line([(40, 340), (40, 486), (486, 486)], fill=(90, 90, 96), width=4)
+        d.line([(44 + q * 48, 470 - q * 11 - rng.uniform(0, 26)) for q in range(10)], fill=pal[3], width=7, joint="curve")
+        _words(d, rng, 330, 490, 284, 10, (120, 120, 126), 2)
+    picture(t, go)
+
+
+def calendar(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(248, 247, 242))
+        for y in range(236):
+            k = y / 236
+            d.line([(0, y), (N, y)], fill=(int(120 + 90 * k), int(160 + 40 * k), int(200 - 30 * k)))
+        d.polygon([(0, 236), (0, 150), (90, 100), (190, 170), (300, 70), (420, 160), (N, 120), (N, 236)], fill=(82, 100, 96))
+        d.rectangle([0, 206, N, 236], fill=(92, 126, 150))
+        d.rectangle([0, 236, N, 280], fill=(170, 44, 40))
+        d.text((170, 238), "OCTOBER", font=_font(36), fill=(248, 247, 242))
+        for q in range(35):
+            x, y = 8 + q % 7 * 71, 288 + q // 7 * 44
+            d.rectangle([x, y, x + 69, y + 42], outline=(170, 170, 172), width=2)
+            if 2 <= q < 33:
+                d.text((x + 6, y + 3), str(q - 1), font=_font(20), fill=(180, 40, 40) if q % 7 == 0 else (60, 60, 64))
+            if 2 <= q < 16 and rng.random() < 0.9:
+                d.line([(x + 6, y + 38), (x + 62, y + 4)], fill=(40, 40, 60), width=3)
+    picture(t, go)
+
+
+def blueprint(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(38, 72, 128))
+        for q in range(0, N, 32):
+            d.line([(q, 0), (q, N)], fill=(52, 88, 146))
+            d.line([(0, q), (N, q)], fill=(52, 88, 146))
+        w = (222, 232, 244)
+        d.rectangle([60, 70, 400, 330], outline=w, width=7)
+        for a in ([(60, 190), (210, 190)], [(210, 70), (210, 250)], [(300, 200), (400, 200)], [(300, 200), (300, 330)]):
+            d.line(a, fill=w, width=6)
+        d.arc([210, 250, 290, 330], 180, 270, fill=w, width=3)
+        for x in range(80, 200, 20):
+            d.line([(x, 260), (x, 326)], fill=w, width=2)
+        for a in ([(60, 40), (400, 40)], [(440, 70), (440, 330)]):
+            d.line(a, fill=w, width=2)
+        d.rectangle([300, 380, 490, 490], outline=w, width=3)
+        _words(d, rng, 312, 478, 394, 11, w, 5)
+        _words(d, rng, 60, 260, 392, 10, w, 5)
+    picture(t, go)
+
+
+def papers(t):
+    """A desk pad with papers left lying on it, seen from above."""
+    def go(d, rng):
+        im = d._image
+        d.rectangle([0, 0, N, N], fill=(48, 50, 50))
+        d.rectangle([0, 0, 34, N], fill=(34, 34, 36))
+        d.rectangle([N - 34, 0, N, N], fill=(34, 34, 36))
+        for q in range(7):
+            sheet = Image.new("RGBA", (210, 272), (0, 0, 0, 0))
+            e = ImageDraw.Draw(sheet)
+            e.rectangle([5, 6, 209, 271], fill=(0, 0, 0, 70))
+            e.rectangle([0, 0, 203, 264], fill=(244, 243, 239, 255) if q % 4 else (250, 238, 160, 255))
+            _words(e, rng, 18, 184, 20, 12, (70, 72, 90, 255), 1, ragged=0.5)
+            if q % 3 == 1:
+                for k in range(7):
+                    e.rectangle([20 + k * 23, 200 - k * 15, 36 + k * 23, 236], fill=(70, 110, 170, 255))
+                _words(e, rng, 18, 184, 48, 7, (130, 130, 136, 255), 4)
+            else:
+                _words(e, rng, 18, 184, 48, 7, (130, 130, 136, 255), 15)
+            turn = sheet.rotate(rng.uniform(-28, 28), expand=True, resample=Image.BICUBIC)
+            im.paste(turn, (int(-20 + (q * 0.38 % 1) * 300), int(-10 + (q * 0.62 % 1) * 230)), turn)
+    picture(t, go)
+
+
+def mail(t):
+    """Envelopes and slips lying in a pigeonhole, seen from the front."""
+    y = (Y * 14).astype(int)
+    pal = np.array([(0.93, 0.92, 0.88), (0.90, 0.90, 0.90), (0.80, 0.66, 0.44), (0.93, 0.92, 0.88), (0.70, 0.80, 0.88), (0.94, 0.86, 0.60)])
+    t.c = pal[t.rng.integers(0, 6, 14)[y]]
+    t.m[:] = 0
+    end = t.rng.uniform(0.70, 1.0, 14)[y]
+    t.shade(-0.30 * ((Y * 14) % 1 < 0.22) + 0.02 * t.noise(0.02))
+    t.paint((X > end).astype(float), (0.10, 0.09, 0.08))
+
+
+def magazines(t):
+    """Covers in a rack."""
+    def go(d, rng):
+        pal = [(196, 50, 44), (240, 200, 60), (40, 90, 150), (60, 140, 110), (236, 234, 226), (120, 60, 120), (230, 130, 50), (40, 40, 46)]
+        n = 4
+        for q in range(n):
+            x0, x1 = q * N / n + 5, (q + 1) * N / n - 5
+            a, b = pal[(q * 3 + 1) % 8], pal[(q * 5 + 2) % 8]
+            d.rectangle([x0 - 5, 0, x1 + 5, N], fill=(30, 28, 26))
+            d.rectangle([x0, 30, x1, N], fill=a)
+            d.rectangle([x0 + 8, 44, x1 - 8, 112], fill=(246, 244, 238) if q % 2 else b)
+            c = (x0 + x1) / 2
+            d.ellipse([c - 34, 170, c + 34, 270], fill=(222, 180, 150) if q % 2 else (150, 104, 78))
+            d.pieslice([c - 42, 156, c + 42, 270], 180, 360, fill=(60, 42, 32))
+            d.rectangle([c - 48, 270, c + 48, 420], fill=b)
+            _words(d, rng, x0 + 10, x1 - 10, 436, 14, (246, 244, 238), 3)
+    picture(t, go)
+
+
+def notice(t):
+    """The posters every employer has to hang up."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(244, 243, 238))
+        for x, col, head in ((0, (30, 74, 140), "YOUR RIGHTS"), (256, (176, 44, 40), "SAFETY")):
+            d.rectangle([x + 4, 4, x + 252, 60], fill=col)
+            d.text((x + 16, 14), head, font=_font(34), fill=(246, 246, 242))
+            _words(d, rng, x + 14, x + 242, 76, 8, (90, 90, 96), 13, 1.8, 0.2)
+        d.rectangle([4, 276, 252, 326], fill=(236, 190, 60))
+        d.text((18, 284), "NOTICE", font=_font(36), fill=(40, 40, 44))
+        _words(d, rng, 14, 242, 340, 8, (90, 90, 96), 11, 1.8, 0.2)
+        d.rectangle([260, 276, 508, 506], fill=(46, 128, 84))
+        d.rectangle([362, 300, 406, 432], fill=(246, 246, 242))
+        d.rectangle([318, 344, 450, 388], fill=(246, 246, 242))
+        _words(d, rng, 276, 492, 452, 12, (246, 246, 242), 2)
+    picture(t, go)
+
+
+def teamwork(t):
+    """A framed print that is meant to inspire."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(12, 12, 14))
+        for y in range(40, 350):
+            k = (y - 40) / 310
+            d.line([(60, y), (452, y)], fill=(int(250 - 110 * k), int(170 - 30 * k), int(90 + 60 * k)))
+        d.ellipse([220, 180, 292, 252], fill=(255, 236, 180))
+        d.polygon([(60, 350), (60, 280), (150, 220), (220, 290), (320, 190), (452, 300), (452, 350)], fill=(50, 42, 60))
+        for q in range(4):
+            x = 260 + q * 17
+            d.line([(x, 240 - q * 14), (x, 222 - q * 14)], fill=(14, 12, 18), width=6)
+            d.ellipse([x - 4, 212 - q * 14, x + 4, 221 - q * 14], fill=(14, 12, 18))
+        d.text((110, 380), "TEAMWORK", font=_font(56), fill=(236, 232, 222))
+        _words(d, rng, 130, 390, 456, 9, (150, 148, 140), 1, ragged=0.0)
+    picture(t, go)
+
+
 # name, how, meters covered (x, y), roughness. Prints cover one unit.
 SKINS = [
     ("MAPLE", maple, .9, .9, .40), ("OAK", oak, .9, .9, .50), ("WALNUT", walnut, .9, .9, .35), ("CHERRY", cherry, .9, .9, .30),
@@ -709,6 +1281,14 @@ SKINS = [
     ("CONTROLS", controls, 1, 1, .40), ("CLOCK", clock_face, 1, 1, .50),
     ("LANDSCAPE", landscape, 1, 1, .50), ("LIGHTHOUSE", lighthouse, 1, 1, .50), ("ABSTRACT", abstract, 1, 1, .60), ("FAMILY", portrait, 1, 1, .30),
     ("DRAWING", kid_drawing, 1, 1, .90), ("MAP", map_print, 1, 1, .80),
+    ("PANEL_CLOTH", panel_cloth, .4, .4, 1), ("PANEL_WEAVE", panel_weave, .3, .3, 1), ("CONFETTI", confetti, .5, .5, 1), ("HERRINGBONE", herringbone, .2, .2, 1),
+    ("CHAIR_MESH", chair_mesh, .14, .14, .70), ("PERFORATED", perforated, .25, .25, .45), ("SLATS", slats, .6, .6, .50), ("LINOLEUM", linoleum, 1, 1, .45),
+    ("CORK", cork, .5, .5, .95), ("PAPER_EDGES", paper_edges, .3, .2, .90), ("BINDERS", binders, .8, .32, .50), ("FOLDERS", folders, .8, .27, .85),
+    ("ARCHIVE_BOX", archive_box, 1, 1, .90), ("SERVERS", servers, .5, .62, .40), ("PATCH_PANEL", patch_panel, .5, .5, .60),
+    ("MAIL", mail, .3, .10, .85), ("MAGAZINES", magazines, .9, .30, .35), ("SNACKS", snacks, 1, 1, .12), ("COLD_DRINKS", cold_drinks, 1, 1, .15),
+    ("COPIER_PANEL", copier_panel, 1, 1, .30), ("KEYBOARD", keyboard, 1, 1, .50), ("WHITEBOARD", whiteboard, 1, 1, .15), ("STICKY_BOARD", sticky_board, 1, 1, .20),
+    ("CHALKBOARD", chalkboard, 1, 1, .85), ("PINBOARD", pinboard, 1, 1, .95), ("CERTIFICATE", certificate, 1, 1, .35), ("CHARTS", charts, 1, 1, .60),
+    ("CALENDAR", calendar, 1, 1, .60), ("BLUEPRINT", blueprint, 1, 1, .85), ("PAPERS", papers, 1, 1, .90), ("NOTICE", notice, 1, 1, .50), ("TEAMWORK", teamwork, 1, 1, .25),
 ]
 
 

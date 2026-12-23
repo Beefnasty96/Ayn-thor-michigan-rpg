@@ -10,7 +10,12 @@ signal closed
 const FAR := 2.3                 ## from the eyes to the thing, in meters
 const PAD := 0.10                ## how much bigger than it is a thing is to the aim ...
 const SMALLEST := 0.34           ## ... and at least this big, so that small bins are easy to hit
-const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "dining": "Dining room", "office": "Spare room"}
+const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "dining": "Dining room", "office": "Spare room",
+	# Offices (OfficeFurnish):
+	"private": "Office", "boss": "Corner office", "shared": "Shared office", "bench": "Open office", "meeting": "Meeting room", "huddle": "Small meeting room",
+	"break": "Break room", "copy": "Copy room", "files": "File room", "server": "Server room", "supply": "Supply room", "training": "Training room",
+	"design": "Design studio", "law": "Law library", "evidence": "Evidence room", "manager": "Back office", "entry": "Entrance", "coats": "Coat closet",
+	"janitor": "Janitor's closet", "storage": "Storage closet"}
 
 var player: Player
 var world: WorldStreamer
