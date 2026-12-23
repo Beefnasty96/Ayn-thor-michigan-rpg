@@ -153,6 +153,9 @@ func furnish(e: Dictionary) -> Array:
 	s = e.room
 	rng.seed = e.seed
 	home = household(e.home)
+	s.reach.room = 0.38
+	if not s.whole:
+		s.reach.tighten(s.has_point)
 	_solids = s.solid.duplicate()
 	_blocked = s.blocked
 	_open = s.reach.is_open(_solids)
@@ -172,7 +175,7 @@ func furnish(e: Dictionary) -> Array:
 		"garage": _garage(e.get("laundry", false))
 		"shed": _shed()
 		"stair": _hall()
-	_open_up()
+	_all_in_reach()
 	return pieces
 
 
@@ -194,20 +197,142 @@ func _open_up() -> void:
 						break
 		if gone.is_empty():
 			return
-		removed += gone.size()
-		var kept := []
-		var new_index := {-1: -1}
-		_solids = s.solid.duplicate()
-		for n in pieces.size():
-			if gone.has(n):
-				continue
-			new_index[n] = kept.size()
-			var p: Dictionary = pieces[n]
-			p.on = new_index[p.on]
-			kept.append(p)
-			if p.solid:
-				_solids.append(p.at)
-		pieces = kept
+		_take_away(gone)
+
+
+## Remove pieces (keys of `gone`), and whatever stands on them.
+func _take_away(gone: Dictionary) -> void:
+	var kept := []
+	var new_index := {-1: -1}
+	_solids = s.solid.duplicate()
+	_must = []
+	for n in pieces.size():
+		var p: Dictionary = pieces[n]
+		if gone.has(n) or not new_index.has(p.on):
+			removed += 1
+			continue
+		new_index[n] = kept.size()
+		p.on = new_index[p.on]
+		kept.append(p)
+		if p.solid:
+			_solids.append(_turned(p.at, p.turn))
+		if p.on < 0 and p.d.has("lb"):
+			_must.append(p.at)
+	pieces = kept
+
+
+# ------------------------------------------------------------------ searching everything
+
+const EYES := 1.65              ## as Player.EYE
+const SEE := 2.1                ## a little less than Searcher.FAR
+const FITTED := ["base1", "base2", "upper1", "upper2", "uppershort", "hoodcab", "sink", "dishwasher", "stove", "vanity", "toilet"]
+
+
+## You can get everywhere, and whatever can be searched is within reach. If not, what is in the
+## way goes, or else the piece finds another place, or none.
+func _all_in_reach() -> void:
+	for turn in 40:
+		_open_up()
+		s.reach.cut_off(_solids)
+		var spots := s.reach.spots()
+		var n := 0
+		while n < pieces.size() and (not pieces[n].d.has("lb") or can_search(n, spots)):
+			n += 1
+		if n == pieces.size():
+			return
+		var gone := _in_the_way(n)
+		var group: String = pieces[n].d.g[0]
+		var again: bool = gone < 0 and turn < 6 and pieces[n].on < 0 and not group in FITTED
+		var hangs := float(pieces[n].y) > 0.3
+		_take_away({(n if gone < 0 else gone): true})
+		if again and hangs:
+			_hang(group, 1, false)
+		elif again:
+			_add(group)
+
+
+## Something that holds nothing (a chair, a plant), without which piece n could be searched, or -1.
+func _in_the_way(n: int) -> int:
+	var near: Rect2 = (pieces[n].at as Rect2).grow(1.3)
+	for q in pieces.size():
+		var p: Dictionary = pieces[q]
+		if not p.solid or p.d.has("lb") or String(p.d.k) in ["bed", "tub", "toilet"] or not near.intersects(p.at) or pieces[n].on == q:
+			continue
+		p.solid = false
+		var itself := _turned(p.at, p.turn)
+		s.reach.cut_off(_solids.filter(func(r): return r != itself))
+		var ok := can_search(n, s.reach.spots(), q)
+		p.solid = true
+		if ok:
+			return q
+	return -1
+
+
+## Can somebody standing at one of these spots look at piece n (at every compartment of it) from
+## close enough, with nothing in between? As Searcher.find() does it. without: a piece to ignore.
+func can_search(n: int, spots: Array, without := -1) -> bool:
+	var p: Dictionary = pieces[n]
+	var r: Rect2 = p.at
+	var y0: float = p.y
+	var y1 := y0 + float(p.s.y)
+	var into := S.inward(p.side)
+	var front := r.get_center() + into * (float(p.s.z) * 0.5 + 0.7)
+	var near := []
+	for q: Vector2 in spots:
+		var far := q.distance_to(q.clamp(r.position, r.end))
+		if Vector2(far, EYES - clampf(EYES, y0, y1)).length() < SEE:
+			near.append([q.distance_squared_to(front), q])
+	if near.is_empty():
+		return false
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var others := []
+	var area := r.grow(SEE)
+	for q in pieces.size():
+		var o: Dictionary = pieces[q]
+		if q != n and q != without and o.on != n and float(o.s.y) > 0.05 and area.intersects(o.at):
+			var pad := 0.10 if o.d.has("lb") and p.on != q else 0.0
+			others.append([AABB(Vector3(o.at.position.x, o.y, o.at.position.y), Vector3(o.at.size.x, o.s.y, o.at.size.y)).grow(pad), pad > 0.0])
+	var right := Vector2(into.y, -into.x) * float(p.s.x)
+	var face := r.get_center() + into * float(p.s.z) * 0.45
+	# Upper and lower, left and right compartments each have to be seen.
+	var parts := [[0.0, 0.5]]
+	if p.d.has("parts") or p.d.has("up"):
+		parts = [[0.0, 0.8], [0.0, 0.2]] if String(p.d.get("type", "")) != "side" else [[-0.3, 0.5], [0.3, 0.5]]
+	for part: Array in parts:
+		var seen := false
+		for e: Array in near:
+			var eye := Vector3(e[1].x, EYES, e[1].y)
+			for aim: Vector2 in [Vector2.ZERO, Vector2(-0.35, 0.0), Vector2(0.35, 0.0), Vector2(0.0, 0.35)]:
+				if parts.size() > 1 and aim != Vector2.ZERO:
+					continue
+				var a := face + right * (float(part[0]) + aim.x)
+				if _sees(eye, Vector3(a.x, lerpf(y0, y1, float(part[1]) + aim.y), a.y), others):
+					seen = true
+					break
+			if seen:
+				break
+		if not seen:
+			return false
+	return true
+
+
+## Is the way from an eye to a point on a piece free of the others and inside the room?
+func _sees(eye: Vector3, at: Vector3, others: Array) -> bool:
+	var length := eye.distance_to(at)
+	if length > SEE + 0.1:
+		return false
+	for o: Array in others:
+		var box: AABB = o[0]
+		var hit: Variant = eye if box.has_point(eye) else box.intersects_segment(eye, at)
+		# Things right at the piece don't hide it, unless you would search them instead.
+		if hit != null and (o[1] or (hit as Vector3).distance_to(at) > 0.28):
+			return false
+	if not s.whole:
+		for q in range(1, int(length / 0.12)):
+			var p := eye.lerp(at, q * 0.12 / length)
+			if not s.has_point(Vector2(p.x, p.z)):
+				return false
+	return true
 
 
 # ------------------------------------------------------------------ finding room
@@ -291,11 +416,21 @@ func _spans(w: Dictionary, depth: float, y0: float, y1: float, front: float) -> 
 	return iv
 
 
+## The room a piece takes when it stands at an angle.
+static func _turned(r: Rect2, turn: float) -> Rect2:
+	if turn == 0.0:
+		return r
+	var a := absf(cos(turn))
+	var b := absf(sin(turn))
+	var size := Vector2(r.size.x * a + r.size.y * b, r.size.x * b + r.size.y * a)
+	return Rect2(r.get_center() - size * 0.5, size)
+
+
 func _put(d: Dictionary, size: Vector3, look: Dictionary, r: Rect2, side: int, y := 0.0, on := -1, turn := 0.0) -> int:
 	var solid: bool = on < 0 and y < 0.3 and d.get("bump", true)
 	pieces.append({"d": d, "s": size, "l": look, "at": r, "side": side, "y": y, "seed": rng.randi(), "turn": turn, "on": on, "solid": solid})
 	if solid:
-		_solids.append(r)
+		_solids.append(_turned(r, turn))
 	if on < 0 and d.has("lb") and s.reach.can_get_to(r):
 		_must.append(r)
 	return pieces.size() - 1
@@ -364,6 +499,8 @@ func _add(group: String, chance := 1.0, where := "any", walls: Array = [], look 
 				t += minf(spare, rng.randf_range(0.0, 0.10)) if rng.randf() < 0.5 else spare - minf(spare, rng.randf_range(0.0, 0.10))
 			else:
 				t += spare * rng.randf()
+			if not s.whole and not s.holds(S.strip(pick[0], t, t + size.x, 0.01, size.z + 0.01)):
+				continue
 			if y < 0.3 and d.get("bump", true) and not _way_past(S.strip(pick[0], t, t + size.x, 0.0, size.z + 0.01), d.has("lb")):
 				continue
 			return _against(pick[0], t, d, size, look if not look.is_empty() else _look(d), y, 0.0 if y > 0.0 else 0.01)
@@ -497,8 +634,9 @@ func _chairs(table: Rect2, look: Dictionary) -> void:
 			# Its back is away from the table, on the side it faces from.
 			var w := {"side": side, "at": (table.position[1 - a] - out if side in [0, 3] else table.end[1 - a] + out)}
 			var r := S.strip(w, t, t + size.x, 0.0, size.z)
-			if s.holds(r) and not _blocked.any(func(b): return b.intersects(r)) and not _solids.any(func(b): return b != table and b.intersects(r)) and rng.randf() < 0.93 and _way_past(r):
-				_put(d, size, l, r, side, 0.0, -1, rng.randf_range(-0.12, 0.12) if out < 0.32 else rng.randf_range(-0.5, 0.5))
+			var turn := rng.randf_range(-0.12, 0.12) if out < 0.32 else rng.randf_range(-0.5, 0.5)
+			if s.holds(r) and not _blocked.any(func(b): return b.intersects(r)) and not _solids.any(func(b): return b != table and b.intersects(r)) and rng.randf() < 0.93 and _way_past(_turned(r, turn)):
+				_put(d, size, l, r, side, 0.0, -1, turn)
 
 
 func _living() -> void:
@@ -650,9 +788,10 @@ func _seat_before(n: int, group: String, gap: float) -> int:
 	var size := Cat.size(rng, d)
 	var mid: float = float(p.t) + float(p.s.x) * 0.5
 	var r := S.strip(w, mid - size.x * 0.5, mid + size.x * 0.5, float(p.s.z) + gap, float(p.s.z) + gap + size.z)
-	if not s.holds(r) or _blocked.any(func(b): return b.intersects(r)) or _solids.any(func(b): return b.intersects(r) and b != p.at) or not _way_past(r):
+	var turn := rng.randf_range(-0.5, 0.5) if group == "officechair" else 0.0
+	if not s.holds(r) or _blocked.any(func(b): return b.intersects(r)) or _solids.any(func(b): return b.intersects(r) and b != p.at) or not _way_past(_turned(r, turn)):
 		return -1
-	return _put(d, size, _look(d), r, (int(w.side) + 2) % 4, 0.0, -1, rng.randf_range(-0.5, 0.5) if group == "officechair" else 0.0)
+	return _put(d, size, _look(d), r, (int(w.side) + 2) % 4, 0.0, -1, turn)
 
 
 func _foyer() -> void:
@@ -864,11 +1003,20 @@ func _fitted(most: float) -> bool:
 		# Cabinets put up meanwhile may be in the way.
 		for x: Array in _spans(e[1], 0.66, 0.0, 0.80, ACCESS):
 			var length := minf(float(x[1]) - float(x[0]), left if todo.is_empty() else maxf(left, 0.95))
-			if length < 0.9 or not _way_past(S.strip(e[1], x[0], x[1], 0.0, 0.66), true):
+			if length < 0.9 or not _run_in_reach(e[1], x[0], x[1]):
 				continue
 			left -= _run(e[1], x, length, todo)
 			n += 1
 	return true
+
+
+## With cabinets from t0 to t1, can you get to all of them?
+func _run_in_reach(w: Dictionary, t0: float, t1: float) -> bool:
+	var must := _must.duplicate()
+	var n := ceili((t1 - t0) / 0.6)
+	for q in n:
+		must.append(S.strip(w, lerpf(t0, t1, float(q) / n), lerpf(t0, t1, (q + 1.0) / n), 0.0, 0.66))
+	return s.reach.is_open(_solids + [S.strip(w, t0, t1, 0.0, 0.66)], must, _open)
 
 
 const NEEDS := {"fridge": 0.95, "stove": 0.77, "sink": 0.84, "dishwasher": 0.60}
@@ -972,7 +1120,7 @@ func _run(w: Dictionary, x: Array, length: float, todo: Array) -> float:
 			var d := Cat.choose(rng, "fridge", width - 0.02)
 			var size := Cat.size(rng, d, width - 0.02)
 			var deep := S.strip(w, t, t + width, 0.0, size.z)
-			if _blocked.any(func(b): return b.intersects(deep)) or _solids.any(func(b): return b.intersects(deep)):
+			if not s.holds(deep) or _blocked.any(func(b): return b.intersects(deep)) or _solids.any(func(b): return b.intersects(deep)):
 				size.z = 0.64
 			_against(w, t + (width - size.x) * 0.5, d, size, Cat.look(rng, d, home.style, "", home.app))
 			if size.y < 1.82:

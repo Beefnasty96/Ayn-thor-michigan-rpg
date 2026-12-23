@@ -9,6 +9,7 @@ const NEAR := 0.95               ## how close somebody has to get to a thing to 
 const REACH := 0.37              ## how close to things a person gets (their radius and a bit)
 
 var box: Rect2
+var room := REACH                ## how close to furniture people walk; more is more comfortable
 var points: Array = []           ## where people come in
 var _mask: PackedByteArray
 var _grid: PackedByteArray       ## as the last cut_off() or successful is_open() left it: 3 where people get to
@@ -38,12 +39,25 @@ func setup(room: Rect2, whole: bool, inside: Callable, flight := Rect2()) -> voi
 			_mask[j * _nx + i] = 1 if ok else 0
 
 
+## Keep farther from the walls round the corners of a room that doesn't fill its box: they are
+## 6 cm thick on either side of the line, and somebody has to fit past.
+func tighten(inside: Callable) -> void:
+	const AWAY := 0.42
+	for q in _mask.size():
+		if _mask[q] == 1:
+			var p := box.position + Vector2(q % _nx + 0.5, q / _nx + 0.5) * CELL
+			for a in 8:
+				if not inside.call(p + Vector2.from_angle(a * PI * 0.25) * AWAY):
+					_mask[q] = 0
+					break
+
+
 ## The grid with these rects in the way: 1 free, 2 furniture.
 func _with(solid: Array) -> PackedByteArray:
 	var g := _mask.duplicate()
 	for r: Rect2 in solid:
-		var a := ((r.position - box.position - Vector2(REACH, REACH)) / CELL - Vector2(0.5, 0.5)).ceil()
-		var b := ((r.end - box.position + Vector2(REACH, REACH)) / CELL - Vector2(0.5, 0.5)).floor()
+		var a := ((r.position - box.position - Vector2(room, room)) / CELL - Vector2(0.5, 0.5)).ceil()
+		var b := ((r.end - box.position + Vector2(room, room)) / CELL - Vector2(0.5, 0.5)).floor()
 		for j in range(maxi(0, int(a.y)), mini(_ny - 1, int(b.y)) + 1):
 			for i in range(maxi(0, int(a.x)), mini(_nx - 1, int(b.x)) + 1):
 				if g[j * _nx + i] == 1:

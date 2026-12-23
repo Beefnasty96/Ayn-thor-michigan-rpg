@@ -7,6 +7,7 @@ extends Node3D
 ##                                                           plans and rooms of a house (apartment, garage, shed)
 ##   godot -- --enter=house --search=1 [--shot=out.png]      in the game itself: stand before everything in the
 ##                                                           house that can be searched and open its menu
+##   godot --headless -- --enter=house --search=12           ... and in 11 more homes around it (--draw=1: plans of what fails)
 
 const SEATS := ["chair", "stool", "office_chair"]
 
@@ -120,7 +121,7 @@ static func _trouble(h: HomeFurnish, list: Array) -> Array:
 		if p.on < 0 and not s.holds(_shrink(r, 0.03)):
 			out.append(["outside", p.d.id])
 		if p.solid:
-			solid.append(r)
+			solid.append(HomeFurnish._turned(r, p.turn))
 			for b: Rect2 in s.blocked:
 				if _shrink(b, 0.04).intersects(r):
 					out.append(["doorway", p.d.id])
@@ -139,12 +140,15 @@ static func _trouble(h: HomeFurnish, list: Array) -> Array:
 			if _shrink(p.at, 0.02).intersects(_shrink(o.at, 0.02)):
 				out.append(["overlap", p.d.id + " and " + o.d.id])
 	solid.append_array(s.solid)
-	var cut: Array = s.reach.cut_off(solid)
-	if float(cut[0]) > 0.0:
-		out.append(["cut off", "%.1f m2" % cut[0]])
-	for p: Dictionary in list:
-		if p.d.has("lb") and p.on < 0 and not s.reach.can_get_to(p.at, 1.0 if float(p.y) < 0.3 else 1.6):
-			out.append(["out of reach", p.d.id])
+	# Some rooms have a neck of their own that is too narrow; that is not the furniture's fault.
+	var before: float = s.reach.cut_off(s.solid)[0]
+	var cut: float = s.reach.cut_off(solid)[0]
+	if cut > before + 0.01:
+		out.append(["cut off", "%.1f m2" % (cut - before)])
+	var spots := s.reach.spots()
+	for n in list.size():
+		if list[n].d.has("lb") and not h.can_search(n, spots):
+			out.append(["out of reach", list[n].d.id])
 	return out
 
 
@@ -185,9 +189,56 @@ static func _drawing(h: HomeFurnish, list: Array) -> String:
 
 # ------------------------------------------------------------------ in the game
 
-## Stand somewhere sensible before every container of an interior, look at it and see if the
-## searcher finds it.
-static func search(game: Node, it: Dictionary, path: String) -> void:
+## The same for the nearest homes, garages and sheds round the player, `count` of them.
+static func search_around(game: Node, count: int) -> void:
+	var streamer: WorldStreamer = game.streamer
+	var player: Player = game.player
+	var tree := game.get_tree()
+	var w := streamer.to_world(player.global_position)
+	var near := []
+	for k: Vector2i in streamer._loaded:
+		var doors: Array = streamer._loaded[k].get("doors", [])
+		for bi in doors.size():
+			if not doors[bi].is_empty() and String(doors[bi].get("kind", "")) in HomeFurnish.KINDS:
+				near.append([streamer._local(k, w).distance_to(doors[bi].c), k, bi])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var had := {}
+	var sum := [0, 0]
+	for e: Array in near.slice(1):
+		var k: Vector2i = e[1]
+		if not streamer.is_loaded(k):
+			continue
+		var d: Dictionary = streamer.door_of(k, e[2])
+		# Few of the many houses, more of the rest.
+		if had.size() > 0 and int(had.get(d.kind, 0)) > count / 3:
+			continue
+		var at := Vector2(k.x * WorldStreamer.TILE + d.c.x, (k.y + 1) * WorldStreamer.TILE - d.c.y)
+		player.set_flying(true)
+		player.global_position = streamer.to_scene(at, float(d.floor) + 1.0)
+		player.velocity = Vector3.ZERO
+		var key := "%d_%d_%d" % [k.x, k.y, e[2]]
+		var it := {}
+		for _q in 40:
+			await tree.create_timer(0.1).timeout
+			it = streamer._interiors.get(key, {})
+			if it.has("containers"):
+				break
+		if not it.has("containers") or it.containers.is_empty():
+			continue
+		had[d.kind] = int(had.get(d.kind, 0)) + 1
+		print("%s %s:" % [d.kind, key])
+		var r: Array = await search(game, it, "")
+		sum[0] += r[0]
+		sum[1] += r[1]
+		count -= 1
+		if count <= 0:
+			break
+	print("AUTOTEST search around: %d of %d in %s" % [sum[0], sum[1], had])
+
+
+## Walk everywhere in an interior and try to search every container in it, from where somebody can
+## really get to and by looking at any part of it.
+static func search(game: Node, it: Dictionary, path: String) -> Array:
 	var streamer: WorldStreamer = game.streamer
 	var player: Player = game.player
 	var searcher: Searcher = game.searcher
@@ -196,56 +247,150 @@ static func search(game: Node, it: Dictionary, path: String) -> void:
 		await tree.create_timer(0.2).timeout
 	await tree.physics_frame
 	await tree.physics_frame
-	var space := player.get_world_3d().direct_space_state
-	var body := PhysicsShapeQueryParameters3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.34
-	cap.height = 1.7
-	body.shape = cap
-	body.collision_mask = 1
-	body.exclude = [player.get_rid()]
-	var good := 0
-	var failed := []
-	var shots := 0
-	var node: Transform3D = it.node.global_transform
-	for c: Dictionary in it.containers:
-		var there: Transform3D = node * c.at
-		var box: AABB = c.box
-		var mid := there * box.get_center()
-		var found := false
-		# In front of it first, then round the sides, closer and farther.
-		for turn: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57]:
-			for far: float in [0.55, 0.8, 1.1, 1.5]:
-				var dir := there.basis * Vector3(sin(turn), 0, cos(turn))
-				var out := box.size.z * 0.5 * absf(cos(turn)) + box.size.x * 0.5 * absf(sin(turn)) + far
-				var spot := mid + dir * out
-				var from := PhysicsRayQueryParameters3D.create(Vector3(spot.x, mid.y + 0.1 if mid.y < there.origin.y + 1.2 else mid.y, spot.z), Vector3(spot.x, mid.y - 3.0, spot.z), 1, body.exclude)
-				var ground := space.intersect_ray(from)
-				if ground.is_empty():
-					continue
-				spot.y = ground.position.y
-				body.transform = Transform3D(Basis.IDENTITY, spot + Vector3.UP * 0.95)
-				if not space.intersect_shape(body, 1).is_empty():
-					continue
-				var eye := spot + Player.EYE
-				var hit := searcher.find(eye, (mid - eye).normalized())
-				if not hit.is_empty() and hit.key == c.key:
-					found = true
-					if path != "" and shots < 3 and good % 7 == 3:
-						shots += 1
-						await _show_menu(game, spot, mid, path.replace(".png", "_search%d.png" % shots))
-					break
-			if found:
-				break
-		if found:
-			good += 1
-		else:
-			failed.append("%s (%s)" % [c.design, c.room])
-	print("AUTOTEST search: %d of %d can be searched; not: %s" % [good, it.containers.size(), ", ".join(failed)])
+	var spots := _walk(it, player, 0.2)
+	var left: Array = it.containers.filter(func(c): return _place_to_search(game, it, c, spots).is_empty())
+	if not left.is_empty():
+		# Some ways are only just wide enough: look closer.
+		spots = _walk(it, player, 0.08)
+		left = left.filter(func(c): return _place_to_search(game, it, c, spots).is_empty())
+	for c: Dictionary in left:
+		if game._shot.has("draw"):
+			_map(it, spots, c)
+	var good: int = it.containers.size() - left.size()
+	if path != "":
+		for n in mini(3, it.containers.size() / 7):
+			var c: Dictionary = it.containers[n * 7 + 3]
+			var e := _place_to_search(game, it, c, spots)
+			if not e.is_empty():
+				await _show_menu(game, e[0], e[1], path.replace(".png", "_search%d.png" % (n + 1)))
+	print("AUTOTEST search: %d of %d can be searched, from %d places; not: %s" % [good, it.containers.size(), spots.size(),
+		", ".join(left.map(func(c): return "%s (%s, %s)" % [c.design, c.room, c.key]))])
 	var t0 := Time.get_ticks_usec()
 	for q in 50:
 		searcher.find(player.global_transform * Player.EYE, Vector3(sin(q * 0.4), -0.4, cos(q * 0.4)).normalized())
 	print("AUTOTEST search: looking takes %.2f ms" % ((Time.get_ticks_usec() - t0) / 50000.0))
+	return [good, it.containers.size()]
+
+
+## The room of a container that can't be searched, as text: first the plan, then * where the walk got to.
+static func _map(it: Dictionary, spots: Array, c: Dictionary) -> void:
+	for e: Dictionary in it.homes:
+		if not String(c.key).contains("/%d_%d_" % [e.k, e.room.id]):
+			continue
+		var h := HomeFurnish.new()
+		var list := h.furnish(e)
+		h.s.reach.cut_off(h._solids)
+		var at: Vector3 = c.at * (c.box as AABB).get_center()
+		print("  %s at %s in %s %s, doors %s" % [c.design, e.room.frame.to_f(Vector2(at.x, at.z)) - e.room.box.position, e.room.role, e.room.box, e.room.reach.points])
+		print(_drawing(h, list))
+		var back: Transform3D = it.node.global_transform.affine_inverse()
+		var out := ""
+		var box: Rect2 = e.room.box
+		for y in range(-2, int(box.size.y / 0.25) + 2):
+			for x in range(-2, int(box.size.x / 0.25) + 2):
+				var p := box.position + Vector2(x + 0.5, y + 0.5) * 0.25
+				var uv: Vector2 = e.room.frame.to_uv(p)
+				var mark := " " if box.has_point(p) else "-"
+				for spot: Vector3 in spots:
+					var l := back * spot
+					if absf(l.y - float(e.z)) < 0.5 and Vector2(l.x, l.z).distance_to(uv) < 0.15:
+						mark = "*"
+						break
+				out += mark
+			out += "\n"
+		print(out)
+
+
+## One of these places from where the searcher finds a container, and where to look: [place, point], or [].
+static func _place_to_search(game: Node, it: Dictionary, c: Dictionary, spots: Array) -> Array:
+	var there: Transform3D = it.node.global_transform * c.at
+	var back := there.affine_inverse()
+	var box: AABB = c.box
+	var near := []
+	for spot: Vector3 in spots:
+		var local := back * (spot + Player.EYE)
+		var far := local.distance_to(local.clamp(box.position, box.end))
+		if far < Searcher.FAR:
+			# Rather from the front, and not with the nose on it.
+			near.append([absf(far - 1.0) + (0.0 if local.z > box.end.z else 1.0), spot])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	for e: Array in near:
+		var eye: Vector3 = e[1] + Player.EYE
+		for aim: Vector3 in [Vector3(0.5, 0.5, 0.5), Vector3(0.5, 0.9, 0.5), Vector3(0.5, 0.5, 1.0), Vector3(0.15, 0.9, 0.9), Vector3(0.85, 0.9, 0.9), Vector3(0.5, 0.15, 1.0),
+				Vector3(0.1, 0.5, 0.9), Vector3(0.9, 0.5, 0.9)]:
+			var at := there * (box.position + box.size * aim)
+			var hit: Dictionary = game.searcher.find(eye, (at - eye).normalized())
+			if not hit.is_empty() and hit.key == c.key:
+				return [e[1], at]
+	return []
+
+
+## Where the player's body fits and can get to from the doors, on a grid, on all storeys.
+static func _walk(it: Dictionary, player: Player, step: float) -> Array:
+	var space := player.get_world_3d().direct_space_state
+	var body := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.75
+	body.shape = cap
+	body.collision_mask = 1
+	body.exclude = [player.get_rid()]
+	var node: Transform3D = it.node.global_transform
+	var out := []
+	var seen := {}
+	var queue := []
+	# Doors are narrow for a grid: start from the places just inside each of them, if there is a
+	# straight way to them.
+	var thin := PhysicsShapeQueryParameters3D.new()
+	thin.shape = cap.duplicate()
+	thin.shape.radius = 0.28
+	thin.collision_mask = 1
+	thin.exclude = body.exclude
+	var shut := []
+	for e: Dictionary in it.homes:
+		for p: Vector2 in e.room.reach.points:
+			var uv: Vector2 = e.room.frame.to_uv(p)
+			var from := node * Vector3(uv.x, float(e.z) + cap.height * 0.5 + 0.06, uv.y)
+			thin.transform = Transform3D(Basis.IDENTITY, from)
+			var some := false
+			if space.intersect_shape(thin, 1).is_empty():
+				var wide := int(0.8 / step)
+				for x in range(-wide, wide + 1):
+					for z in range(-wide, wide + 1):
+						var q := Vector3i(roundi(uv.x / step) + x, e.k, roundi(uv.y / step) + z)
+						var to := node * Vector3(q.x * step, float(e.z) + cap.height * 0.5 + 0.06, q.z * step)
+						thin.motion = to - from
+						if space.cast_motion(thin)[0] > 0.99:
+							queue.append(q)
+							some = true
+			if not some:
+				shut.append("%s %d_%d at %s" % [e.room.role, e.k, e.room.id, p - e.room.box.position])
+	if not shut.is_empty():
+		print("  doors nobody gets through: ", ", ".join(shut))
+	var floors := {}
+	var rooms := {}                  # don't walk out of the front door
+	for e: Dictionary in it.homes:
+		floors[e.k] = float(e.z)
+		var box: Rect2 = e.room.box.grow(0.2)
+		for x in int(box.size.x / step * 2.0) + 1:
+			for y in int(box.size.y / step * 2.0) + 1:
+				var uv: Vector2 = e.room.frame.to_uv(box.position + Vector2(x, y) * step * 0.5)
+				rooms[Vector3i(roundi(uv.x / step), e.k, roundi(uv.y / step))] = true
+	var n := 0
+	while n < queue.size():
+		var q: Vector3i = queue[n]
+		n += 1
+		if seen.has(q) or not rooms.has(q):
+			continue
+		seen[q] = true
+		var spot := node * Vector3(q.x * step, floors[q.y], q.z * step)
+		body.transform = Transform3D(Basis.IDENTITY, spot + Vector3.UP * (cap.height * 0.5 + 0.06))
+		if not space.intersect_shape(body, 1).is_empty():
+			continue
+		out.append(spot)
+		for o: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+			queue.append(q + o)
+	return out
 
 
 static func _show_menu(game: Node, spot: Vector3, at: Vector3, path: String) -> void:

@@ -204,7 +204,7 @@ Checks and pictures:
 ```
 godot --headless --path game -- --furniture=1            # builds every design in every style
 godot --headless --path game -- --homes=scan --to=4      # furnishes real homes: anything blocked or out of reach?
-godot --headless --path game -- --enter=house --search=1 # walks in and searches everything
+godot --headless --path game -- --enter=house --search=9 # walks through a house and 8 homes near it, searches everything
 godot --path game -- --furniture=views --shot=out.png --group=dresser    # showroom with names and weights
 godot --path game -- --homes=house --shot=out.png --skip=3               # plan and rooms of a house
 ```

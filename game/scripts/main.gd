@@ -519,6 +519,8 @@ func _enter_test(kind: String) -> void:
 		float(d.floor), player.is_on_floor(), float(d.open)])
 	if _shot.has("search"):
 		await HomeTest.search(self, streamer._interiors["%d_%d_%d" % [k.x, k.y, pick.bi]], _shot.get("path", ""))
+		if int(_shot.search) > 1:
+			await HomeTest.search_around(self, int(_shot.search) - 1)
 	if _shot.has("path"):
 		await _save_view(_shot.path.replace(".png", "_inside.png"))
 		player.set_look(atan2(-inward.x, -inward.y) + PI * 0.5, -0.1)
