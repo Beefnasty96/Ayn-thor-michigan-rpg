@@ -110,9 +110,11 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR or open_water else 4, normals)
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
+	McFatface.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
+	McFatface.rename(buildings, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
 	for bi in buildings.size():
@@ -138,6 +140,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 			out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
+		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
@@ -621,11 +624,12 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "":
+			if String(plan.get("name", "")) != "" and plan.get("kind", "") != "mcfatface":    # (they have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
-				out.append({"text": u.name, "door": doors[int(u.door)]})
+				if u.kind != "mcfatface":
+					out.append({"text": u.name, "door": doors[int(u.door)]})
 	return out
 
 

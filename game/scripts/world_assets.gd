@@ -104,6 +104,7 @@ func _init(tree_density: float) -> void:
 
 static var _furniture: ShaderMaterial
 static var _furniture_shadow: ShaderMaterial
+static var _mcfatface: ShaderMaterial
 
 
 static func furniture_material() -> ShaderMaterial:
@@ -113,6 +114,14 @@ static func furniture_material() -> ShaderMaterial:
 		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
 		_furniture.set_shader_parameter("skin_relief", preload("res://textures/furniture_relief.jpg"))
 	return _furniture
+
+
+static func mcfatface_material() -> ShaderMaterial:
+	if _mcfatface == null:
+		_mcfatface = ShaderMaterial.new()
+		_mcfatface.shader = load("res://shaders/mcfatface.gdshader")
+		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
+	return _mcfatface
 
 
 static func furniture_shadow_material() -> ShaderMaterial:

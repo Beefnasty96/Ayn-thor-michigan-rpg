@@ -3,7 +3,7 @@ extends Node3D
 ##
 ## Screenshot mode (used for automated checks), after `--` on the command line:
 ##   --data=DIR   use the tiles tools/build_tiles.py wrote to DIR instead of the built-in ones
-##   --shot=out.png --at=LON,LAT --yaw=DEG --pitch=DEG --alt=M [--radius=N]
+##   --shot=out.png --at=LON,LAT --yaw=DEG --pitch=DEG --alt=M [--radius=N] [--far=N tiles to see]
 
 const TREE_DENSITY := 0.45
 
@@ -112,6 +112,8 @@ func _ready() -> void:
 	entry.setup(player, streamer, bullets, searcher)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
+	if _shot.has("far"):
+		streamer.far_radius = int(_shot.far)
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
 	var ground := streamer.height_at(spawn)
 	if is_nan(ground):
@@ -514,8 +516,9 @@ func _process(delta: float) -> void:
 	hud.text = text
 
 
-## Several screenshots in one run: --shots=FILE, each line "out.png lon lat yaw pitch alt".
+## Several screenshots in one run: --shots=FILE, each line "out.png lon lat yaw pitch alt". --hud=0 without text.
 func _take_screenshots(file: String) -> void:
+	hud.visible = _shot.get("hud", "1") != "0"
 	for line in FileAccess.get_file_as_string(file).split("\n", false):
 		var a := line.split(" ", false)
 		var w := _lonlat_to_world(Vector2(float(a[1]), float(a[2])))

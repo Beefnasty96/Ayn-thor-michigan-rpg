@@ -4,13 +4,15 @@ extends Node3D
 ##   godot --headless -- --homes=scan [--from=0 --to=8]      furnish every home of those tiles and look for
 ##                                                           furniture in the way, in walls or out of reach
 ##                                    --kind=office          the same for offices, and those in shops, clinics, ...
+##                                    --kind=mcfatface       ... and for McFatface, in every building of the right size
+##                                    --kind=mcfatface --real=all|shared    the real ones in the downloaded map packs
 ##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5] [--only=kitchen1,living1]
 ##                                                           plans and rooms of a house (apartment, garage, shed, office, bank ...)
 ##   godot -- --enter=house --search=1 [--shot=out.png]      in the game itself: stand before everything in the
 ##                                                           house that can be searched and open its menu
 ##   godot --headless -- --enter=house --search=12           ... and in 11 more homes around it (--draw=1: plans of what fails)
 
-const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat"]
+const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat", "mf_chair"]
 
 var _args: Dictionary
 var _assets: WorldAssets
@@ -36,18 +38,51 @@ func _tile_homes(catalog: MapCatalog, k: Vector2i, kinds: Array, most: int) -> A
 	var src := WorldStreamer._source(catalog, k)
 	if src.is_empty():
 		return []
+	if kinds == ["mcfatface"] and not _args.has("real"):
+		_pretend(src)
 	var tile := MapTileBuilder.build(src, MapTileBuilder.LOD_NEAR, _assets.shared)
 	var out := []
 	for bi in tile.doors.size():
 		var door: Dictionary = tile.doors[bi]
-		if door.is_empty() or not String(door.get("kind", "")) in kinds:
+		if door.is_empty() or not (String(door.get("kind", "")) in kinds or (kinds == ["mcfatface"] and src.vec.buildings[bi].has("mcf"))):
 			continue
 		var r := InteriorBuilder.build(src.vec.buildings[bi], src, door)
+		if _args.has("real") and src.vec.buildings[bi].has("mcf"):
+			var m: Dictionary = src.vec.buildings[bi].mcf
+			print("STORE %s building %d: %s, share %s, style %d, lane %s, sign %s, %d rooms, area %.0f" % [k, bi, m.at, m.share, m.style, m.lane, m.sign,
+				r.get("homes", []).size(), absf(InteriorBuilder._signed_area(InteriorBuilder._ring(src.vec.buildings[bi])))])
 		if not r.get("homes", []).is_empty():
 			out.append({"kind": door.kind, "bi": bi, "k": k, "door": door, "r": r})
 		if out.size() >= most:
 			break
 	return out
+
+
+## Tiles with a McFatface on them, of the map packs downloaded so far. --real=shared: only those in
+## a building with something else in it.
+func _real_tiles(catalog: MapCatalog) -> Array:
+	var out := []
+	for e: Array in JSON.parse_string(FileAccess.get_file_as_string("res://data/mcfatface.json")).stores:
+		var k := Vector2i(floori(float(e[0]) / 1000.0), floori(float(e[1]) / 1000.0))
+		if (_args.real != "shared" or int(e[2]) == 1) and not [k.x, k.y] in out and catalog._regions.has(MapCatalog.region_of(k)):
+			out.append([k.x, k.y])
+	print("HOMES %d tiles with a McFatface" % out.size())
+	return out
+
+
+## There are few real McFatface restaurants on the tiles that come with the game: every building of
+## the right size becomes one, one in six only partly.
+static func _pretend(src: Dictionary) -> void:
+	src["mcf"] = []
+	var buildings: Array = src.vec.get("buildings", [])
+	for bi in buildings.size():
+		var b: Dictionary = buildings[bi]
+		var ring := InteriorBuilder._ring(b)
+		if ring.size() < 3:
+			continue
+		var area := absf(InteriorBuilder._signed_area(ring))
+		if area > 170.0 and area < 900.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]):
+			McFatface._make_store(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {})
 
 
 # ------------------------------------------------------------------ checks
@@ -56,8 +91,11 @@ func _scan() -> void:
 	var catalog := MapCatalog.new()
 	add_child(catalog)
 	var tiles: Array = catalog.builtin_world.tiles
-	var offices: bool = _args.get("kind", "") == "office"
-	var catalog_: Array = FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS
+	var burgers: bool = _args.get("kind", "") == "mcfatface"
+	var offices: bool = _args.get("kind", "") == "office" or burgers
+	if _args.has("real"):
+		tiles = _real_tiles(catalog)
+	var catalog_: Array = FurnitureMcFatface.DESIGNS if burgers else (FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS)
 	var roles := {}
 	var trouble := {"overlap": 0, "outside": 0, "doorway": 0, "cut off": 0, "out of reach": 0}
 	var shown := 0
@@ -68,7 +106,7 @@ func _scan() -> void:
 	var designs := {}
 	var gone := 0
 	for q in range(int(_args.get("from", "0")), mini(int(_args.get("to", "4")), tiles.size())):
-		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), office_kinds() if offices else HomeFurnish.KINDS, int(_args.get("most", "150"))):
+		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), ["mcfatface"] if burgers else (office_kinds() if offices else HomeFurnish.KINDS), int(_args.get("most", "150"))):
 			# As much of it as the game would do at a time, for somebody in the middle room.
 			var here: Dictionary = home.r.homes[home.r.homes.size() / 2]
 			var part := FurnitureStreamer._part(home.r.homes, Vector3(here.c.x, float(here.z) + 1.0, here.c.y))
@@ -82,7 +120,7 @@ func _scan() -> void:
 				lb += int(c.lb)
 			pounds.append(lb)
 			for e: Dictionary in home.r.homes:
-				if offices != e.has("use") or (_args.has("role") and _args.role != e.get("use", e.room.role)):
+				if offices != e.has("use") or (burgers and not e.has("mcf")) or (_args.has("role") and _args.role != e.get("use", e.room.role)):
 					continue
 				var h := HomeFurnish.furnisher(e)
 				var list := h.furnish(e)

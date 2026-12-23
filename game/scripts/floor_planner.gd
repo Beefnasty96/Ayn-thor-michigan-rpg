@@ -27,7 +27,7 @@ const CORRIDOR_ROOM := {"school": 8.0, "hospital": 4.6, "hotel": 4.2, "apartment
 	"police": 4.5}
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
-const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells"]
+const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office"]
 ## Rooms joined by an opening instead of a door.
 const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall"]
 
@@ -35,7 +35,7 @@ var ring: PackedVector2Array   ## footprint
 var lo := Vector2(INF, INF)
 var up := Vector2(-INF, -INF)
 var look: Dictionary           ## Facade.plan of the building
-var doors: Array = []          ## front doors: {"c", "in", "zone"}
+var doors: Array = []          ## front doors: {"c", "in", "zone", "back": not for customers}
 var rng: RandomNumberGenerator
 
 # The storey being solved.
@@ -63,12 +63,12 @@ func _init(ring_f: PackedVector2Array, facade: Dictionary, random: RandomNumberG
 		up = up.max(p)
 
 
-func add_door(c: Vector2, inward: Vector2) -> void:
+func add_door(c: Vector2, inward: Vector2, back := false) -> void:
 	var side := Vector2(-inward.y, inward.x)
 	var zone := Rect2(c - side * 0.95, Vector2.ZERO)
 	for p: Vector2 in [c + side * 0.95, c + side * 0.95 + inward * 1.5, c - side * 0.95 + inward * 1.5]:
 		zone = zone.expand(p)
-	doors.append({"c": c, "in": inward, "zone": zone})
+	doors.append({"c": c, "in": inward, "zone": zone, "back": back})
 
 
 ## Side of a frame rect a direction comes from: 0 = low y, 1 = high x, 2 = high y, 3 = low x.

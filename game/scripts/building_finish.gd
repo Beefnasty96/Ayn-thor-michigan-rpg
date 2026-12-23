@@ -110,6 +110,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 				Color(0.70, 0.73, 0.75)]), _any([S.BRICK, S.BRICK_BLEND, S.BRICK_ROMAN, S.BRICK_NORMAN, S.BRICK_STACK], BRICKS)])
 			if rng.randf() < 0.45:
 				_base(f, pick([S.LEDGESTONE, S.GRANITE, S.CMU_SPLIT, S.BRICK]), pick(STONE), 0.75)
+		"mcfatface":
+			_burgers(f, b.mcf.style, b.mcf.get("tall", false))
 		"parking":
 			f.wall = _any(RAW_CONCRETE + [S.CONCRETE_OLD], CONCRETE)
 		_:
@@ -330,3 +332,23 @@ func _commercial(f: Dictionary, kind: String, height: float, old: float) -> void
 	elif g < 0.65 and height > 5.5:
 		_base(f, pick([S.GRANITE, S.SANDSTONE, S.RUSTICATED, S.BRICK_GLAZED, S.TERRACOTTA, S.BRICK_PAINTED, S.PORCELAIN, S.GROOVE_PANEL,
 			S.METAL_PANEL, S.MARBLE_SLAB, S.TRAVERTINE, S.GLASS_BLOCK, S.WOOD_CLADDING]), pick(PAINTED + STONE + GRANITE), -1.0)
+
+
+## A McFatface (see McFatExterior for what is on its walls).
+func _burgers(f: Dictionary, style: int, tall: bool) -> void:
+	f.roof = S.tint(S.TPO, Color(0.66, 0.66, 0.64))
+	match style:
+		McFatface.MANSARD:
+			f.wall = S.tint(pick([S.BRICK, S.BRICK_BLEND]), pick([Color(0.56, 0.31, 0.24), Color(0.50, 0.34, 0.26), Color(0.66, 0.50, 0.38)]))
+		McFatface.MODERN:
+			f.wall = S.tint(S.FIBER_CEMENT, pick([Color(0.42, 0.42, 0.42), Color(0.52, 0.50, 0.47), Color(0.34, 0.34, 0.35)]))
+			_base(f, S.LEDGESTONE, Color(0.56, 0.52, 0.47), 0.4)
+		McFatface.RETRO:
+			f.wall = S.tint(S.PORCELAIN, Color(0.92, 0.91, 0.88))
+		_:
+			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.86, 0.78, 0.62), Color(0.80, 0.70, 0.56), Color(0.88, 0.86, 0.80)]))
+			_base(f, S.BRICK, pick([Color(0.56, 0.31, 0.24), Color(0.62, 0.40, 0.30)]), 1.0)
+	if tall:
+		f.base = f.wall
+		f.base_h = -1.0
+		f.wall = _any(CITY_BRICK, BRICKS)

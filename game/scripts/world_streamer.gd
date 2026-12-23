@@ -279,6 +279,13 @@ func _attach(res: Dictionary) -> void:
 		var names := _add_mesh(node, m, assets.sign_material, "StreetNames")
 		names.visibility_range_end = PLATE_VIEW
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var burgers: Dictionary = res.get("mcfatface", {})
+	for part: Array in [["near", 900.0], ["fine", 90.0], ["tall", 2500.0]]:
+		var m := _add_mesh(node, burgers.get(part[0]), WorldAssets.mcfatface_material(), "McFatface_" + part[0])
+		if m != null:
+			m.visibility_range_end = part[1]
+			if part[0] == "fine":
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -297,6 +304,10 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
+		if burgers.has("shape"):
+			var walls := CollisionShape3D.new()
+			walls.shape = burgers.shape
+			body.add_child(walls)
 		if street.has("shape"):
 			var poles := CollisionShape3D.new()
 			poles.shape = street.shape

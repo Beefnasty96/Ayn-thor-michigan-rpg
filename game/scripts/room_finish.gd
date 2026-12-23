@@ -46,6 +46,7 @@ var trim: Color           ## door frames
 var skirt := SKIRT_WHITE
 var worn := false
 var modern := false
+var theme := McFatface.MANSARD      ## of a McFatface: its style outside
 var _seen := {}
 
 
@@ -99,6 +100,8 @@ func _make(role: String, use: String) -> Dictionary:
 	elif worn or rng.randf() < 0.3:
 		f.ceiling = _t(S.POPCORN if not worn else S.PLASTER_CRACKED, WHITE)
 	match role:
+		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":
+			_burgers(f, role)
 		"living", "foyer", "stair", "dining", "bedroom", "apartment", "hotel_room", "closet":
 			if not home and use != "hotel":
 				_public(f, use)
@@ -286,3 +289,46 @@ func _shop(f: Dictionary, role: String) -> void:
 			else:
 				f.floor = pick([_t(S.VCT, pick(VCT)), _t(S.CHECKER, WHITE), _t(S.TILE_LARGE, pick(TILES)), _t(S.CONCRETE_FLOOR, GREY)])
 			f.skirt = SKIRT_DARK
+
+
+## The rooms of a McFatface.
+func _burgers(f: Dictionary, role: String) -> void:
+	const RED := Color(0.66, 0.12, 0.10)
+	const CREAM := Color(0.92, 0.87, 0.74)
+	f.skirt = SKIRT_NONE
+	match role:
+		"mf_dining":
+			f.skirt = SKIRT_DARK
+			match theme:
+				McFatface.MANSARD:
+					f.wall = _t(S.ORANGE_PEEL, CREAM)
+					_low(f, S.TILE_SQUARE, pick([Color(0.62, 0.30, 0.20), RED, Color(0.86, 0.66, 0.28)]), 1.05)
+					f.floor = _t(S.TERRACOTTA_FLOOR, Color(0.60, 0.34, 0.24))
+				McFatface.MODERN:
+					f.wall = _t(S.PAINT, pick([Color(0.40, 0.41, 0.42), Color(0.88, 0.87, 0.84), Color(0.90, 0.68, 0.20)]))
+					_low(f, pick([S.WOOD_SLATS, S.WOOD_PANEL]), Color(0.60, 0.44, 0.30), 1.2)
+					f.floor = _t(S.TILE_LARGE, Color(0.56, 0.55, 0.53))
+				McFatface.RETRO:
+					f.wall = _t(S.PAINT, Color(0.93, 0.92, 0.88))
+					_low(f, S.TILE_SUBWAY, pick([Color(0.92, 0.92, 0.90), RED]), 1.35)
+					f.floor = _t(S.CHECKER, WHITE)
+				_:
+					f.wall = _t(S.PAINT, pick([Color(0.86, 0.76, 0.56), Color(0.78, 0.42, 0.26), Color(0.62, 0.66, 0.50)]))
+					_low(f, S.BRICK, Color(0.60, 0.36, 0.27), 1.1)
+					f.floor = _t(S.TILE_LARGE, Color(0.66, 0.56, 0.46))
+		"mf_kitchen":
+			f.wall = _t(S.TILE_SQUARE, Color(0.91, 0.91, 0.89))
+			f.floor = _t(S.TERRACOTTA_FLOOR, Color(0.50, 0.28, 0.22))
+		"mf_cooler":
+			f.wall = _t(S.METAL_PANEL, Color(0.80, 0.82, 0.83))
+			f.floor = _t(S.DIAMOND_PLATE, Color(0.60, 0.61, 0.62))
+			f.ceiling = _t(S.METAL_PANEL, Color(0.82, 0.84, 0.85))
+		"mf_restroom":
+			_low(f, S.TILE_SQUARE, pick([Color(0.90, 0.90, 0.88), Color(0.84, 0.74, 0.52), Color(0.66, 0.72, 0.74)]), 2.1)
+			f.floor = _t(S.TILE_MOSAIC, pick(TILES))
+		"mf_stock":
+			f.wall = _t(S.PAINT, pick(PALE))
+			f.floor = _t(S.TERRACOTTA_FLOOR, Color(0.50, 0.28, 0.22))
+		_:
+			f.wall = _t(S.PAINT, pick(PALE))
+			f.floor = _t(S.VCT, pick(VCT))

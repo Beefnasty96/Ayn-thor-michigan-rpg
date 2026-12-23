@@ -107,7 +107,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := OfficeMaker.new()
+	var maker := McFatMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)
@@ -129,8 +129,10 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices have an arranger of their own.
+## Who furnishes this room: offices and McFatface have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
+	if String(e.get("use", "")).begins_with("mf_"):
+		return McFatFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 

@@ -34,7 +34,7 @@ static func road_grid(roads: Array) -> Dictionary:
 	var grid := {}
 	for r in roads:
 		var c: String = r.c
-		if c == "rail" or c.begins_with("water"):
+		if c == "rail" or c.begins_with("water") or r.has("mcf"):
 			continue
 		var p: Array = r.p
 		var cnt := p.size() / 3
@@ -181,13 +181,28 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			name = p.n
 	if kind == "house" or kind == "garage" or kind == "shed":
 		name = ""
-	var plan := _split_units(b, t, grid, ring, area, fl, kind, listings, wall_top, occ, self_bi)
+	var store: Dictionary = b.get("mcf", {})
+	if not store.is_empty() and not store.share:
+		kind = "mcfatface"
+		name = McFatface.NAME
+	var plan := {}
+	if store.get("share", false):
+		plan = _share_with(b, t, grid, ring, area, fl, kind, name, occ, self_bi)
+		if plan.is_empty():
+			kind = "mcfatface"
+			name = McFatface.NAME
+	else:
+		plan = _split_units(b, t, grid, ring, area, fl, kind, listings, wall_top, occ, self_bi)
 	if plan.is_empty():
-		plan = _best_door(t, grid, ring, area, fl, occ, self_bi)
+		plan = _best_door(t, grid, ring, area, fl, occ, self_bi, store.get("doors", []))
+		if plan.is_empty() and not store.is_empty():
+			plan = _best_door(t, grid, ring, area, fl, occ, self_bi)
 		if plan.is_empty():
 			return {}
 		plan["extra"] = []
 		plan["units"] = []
+		if kind == "mcfatface" and not store.share:
+			_store_doors(plan, b, t, grid, ring, area, fl, occ, self_bi)
 	plan["kind"] = kind
 	plan["name"] = name
 	var lo := Vector2(INF, INF)
@@ -229,16 +244,16 @@ static func _door_at(ring: PackedVector2Array, area: float, q: int, s: float, fl
 
 
 ## The front door: on the wall facing the nearest street, not high above the ground outside.
-## Facade.plan then moves it to fit in with the windows.
+## Facade.plan then moves it to fit in with the windows. only: which walls it may be in ([]: any).
 static func _best_door(t: Dictionary, grid: Dictionary, ring: PackedVector2Array,
-		area: float, fl: float, occ := {}, self_bi := -1) -> Dictionary:
+		area: float, fl: float, occ := {}, self_bi := -1, only: Array = []) -> Dictionary:
 	var best := {}
 	var best_score := INF
 	for q in ring.size():
 		var p0 := ring[q]
 		var p1 := ring[(q + 1) % ring.size()]
 		var seg := p0.distance_to(p1)
-		if seg < DOOR_W + 0.9:
+		if seg < DOOR_W + 0.9 or (not only.is_empty() and not only[q]):
 			continue
 		var e := (p1 - p0) / seg
 		var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
@@ -340,6 +355,97 @@ static func _split_units(b: Dictionary, t: Dictionary, grid: Dictionary, ring: P
 	return plan
 
 
+## A McFatface's other doors: a second one for customers, and one for the crew at the back.
+static func _store_doors(plan: Dictionary, b: Dictionary, t: Dictionary, grid: Dictionary, ring: PackedVector2Array, area: float, fl: float,
+		occ: Dictionary, self_bi: int) -> void:
+	var others := []
+	for q in ring.size():
+		var e := (ring[(q + 1) % ring.size()] - ring[q]).normalized()
+		others.append(b.mcf.doors[q] and absf(e.dot(plan.e)) < 0.3 and ring[q].distance_to(ring[(q + 1) % ring.size()]) > 4.0)
+	if others.has(true):
+		var d := _best_door(t, grid, ring, area, fl, occ, self_bi, others)
+		if not d.is_empty() and fl - float(d.ground) < 1.2:
+			plan.extra.append(d)
+	var back := McFatface.back_door(b, ring, area)
+	if not back.is_empty():
+		var d := _door_at(ring, area, back[0], back[1], fl, t)
+		if not _inside_other(occ, d.c - d["in"] * 0.8, self_bi) and not _inside_other(occ, d.c - d["in"] * 2.0, self_bi) and fl - float(d.ground) < 1.6:
+			d["back"] = true
+			plan.extra.append(d)
+
+
+## A McFatface in a gas station, a supermarket or an airport: its own part of the street front at the
+## end nearest to where it is listed. What else is in the building has the rest.
+static func _share_with(b: Dictionary, t: Dictionary, grid: Dictionary, ring: PackedVector2Array, area: float, fl: float, kind: String,
+		name: String, occ: Dictionary, self_bi: int) -> Dictionary:
+	var fr := Frame.new(ring)
+	var lo := Vector2(INF, INF)
+	var up := Vector2(-INF, -INF)
+	for p in ring:
+		lo = lo.min(fr.to_f(p))
+		up = up.max(fr.to_f(p))
+	var length := up.x - lo.x
+	var depth := up.y - lo.y
+	if length < 18.0 or depth < 7.0:
+		return {}
+	var width := clampf(length * 0.42, 8.5, 15.0)
+	var at := clampf(fr.to_f(b.mcf.at).x, lo.x, up.x)
+	# A wall along the building on the street side, long enough for both at that end.
+	var best := {}
+	var best_score := INF
+	for q in ring.size():
+		var p0 := ring[q]
+		var p1 := ring[(q + 1) % ring.size()]
+		var seg := p0.distance_to(p1)
+		if seg < 4.0 or absf((p1 - p0).normalized().dot(fr.ex)) < 0.97:
+			continue
+		var e := (p1 - p0) / seg
+		var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
+		for low: bool in [true, false]:
+			var x0 := lo.x if low else up.x - width
+			var xc := x0 + width * 0.5
+			var s := (xc - fr.to_f(p0).x) * signf(e.dot(fr.ex)) - DOOR_W * 0.5
+			if s < 0.6 or s + DOOR_W > seg - 0.6:
+				continue
+			var d := _door_at(ring, area, q, s, fl, t)
+			if _inside_other(occ, d.c - inward * 0.8, self_bi) or _inside_other(occ, d.c - inward * 2.0, self_bi):
+				continue
+			# Its depth there must do for a restaurant.
+			if not Geometry2D.is_point_in_polygon(d.c + inward * 6.5, ring):
+				continue
+			var score := _street_dist(grid, d.c, inward) + absf(xc - at) * 0.6 + maxf(fl - float(d.ground) - 0.4, 0.0) * 12.0
+			if score < best_score:
+				best_score = score
+				best = {"d": d, "x0": x0, "q": q, "low": low}
+	if best.is_empty():
+		return {}
+	# The other door: anywhere on the walls that are not the restaurant's.
+	var free := []
+	for q in ring.size():
+		var m := fr.to_f((ring[q] + ring[(q + 1) % ring.size()]) * 0.5).x
+		free.append(m < float(best.x0) - 1.0 or m > float(best.x0) + width + 1.0)
+	var main := {}
+	var same := {}          # beside it in the same wall
+	var bq: int = best.q
+	var e := (ring[(bq + 1) % ring.size()] - ring[bq]).normalized()
+	var xs := (float(best.x0) + width + up.x) * 0.5 if best.low else (float(best.x0) + lo.x) * 0.5
+	var s := (xs - fr.to_f(ring[bq]).x) * signf(e.dot(fr.ex)) - DOOR_W * 0.5
+	if s > 0.6 and s + DOOR_W < ring[bq].distance_to(ring[(bq + 1) % ring.size()]) - 0.6:
+		same = _door_at(ring, area, bq, s, fl, t)
+		if not _inside_other(occ, same.c - same["in"] * 0.8, self_bi) and not _inside_other(occ, same.c - same["in"] * 2.0, self_bi):
+			main = same
+	if main.is_empty() and free.has(true):
+		main = _best_door(t, grid, ring, area, fl, occ, self_bi, free)
+	if main.is_empty():
+		return {}
+	if not kind in BuildingKinds.LAYOUT or kind in ["restaurant", "commercial", "house", "garage", "shed"]:
+		kind = "convenience"
+	main["extra"] = [best.d]
+	main["units"] = [{"x0": lo.x, "x1": up.x, "kind": kind, "name": name, "door": 0},
+		{"x0": best.x0, "x1": float(best.x0) + width, "kind": "mcfatface", "name": McFatface.NAME, "door": 1}]
+	return main
+
+
 ## Transform of a door leaf (a box DOOR_W x DOOR_H centred on its origin) that is
 ## `open` (0 closed .. 1 open), swinging inward around its hinge.
 static func door_xform(d: Dictionary, open: float) -> Transform3D:
@@ -360,7 +466,7 @@ static func door_multimesh(plans: Array, leaf: Mesh) -> MultiMesh:
 	for p: Dictionary in plans:
 		for d: Dictionary in all_doors(p):
 			doors.append(d)
-			kinds.append(p.get("kind", ""))
+			kinds.append(p.get("kind", "") if not d.has("back") else "garage")
 	if doors.is_empty() or leaf == null:
 		return null
 	var mm := MultiMesh.new()
@@ -635,7 +741,7 @@ static func _cut(iv: Array, a: float, b: float) -> Array:
 const UPPER_KIND := {"store": "apartment", "restaurant": "apartment", "cafe": "apartment", "bar": "apartment",
 	"convenience": "apartment", "salon": "apartment", "bank": "office", "library": "office", "museum": "office",
 	"lobby": "office", "clinic": "office", "commercial": "office", "police": "office",
-	"grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office"}
+	"mcfatface": "office", "grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office"}
 const HALL_ROLE := {
 	"store": "store", "grocery": "grocery", "convenience": "convenience", "restaurant": "restaurant",
 	"cafe": "cafe", "bar": "bar", "church": "church", "gym": "gym", "library": "library",
@@ -734,7 +840,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var storey: float = look.storey
 	var planner := FloorPlanner.new(fring, look, rng)
 	for d in doors:
-		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized())
+		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"))
 	var region := Rect2(planner.lo, planner.up - planner.lo)
 	var door_f: Vector2 = planner.doors[0].c
 	var front := FloorPlanner.side_of(planner.doors[0].in)
@@ -743,7 +849,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var upper_kind: String = UPPER_KIND.get(kind, kind)
 	var bounds := []
 	for n in range(1, units.size()):
-		bounds.append(float(units[n].x0))
+		bounds.append(float(units[n].x0) if units[n].kind != "mcfatface" or float(units[n].x0) > region.position.x + 0.1 else float(units[n].x1))
 	var style := _style(kind, region, absf(area)) if units.is_empty() else "hall"
 	var upper_style := _style(upper_kind, region, absf(area))
 	var layout := {}
@@ -767,6 +873,9 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if nfl > 1:
 		_slabs(g, fr, fring, stair, floor0, storey, nfl)
 	var finish := RoomFinish.new(kind, rng)
+	var store: Dictionary = b.get("mcf", {})
+	if not store.is_empty():
+		finish.theme = store.style
 	var upper_finish := finish if upper_kind == kind else RoomFinish.new(upper_kind, rng)
 	var furn := Furnish.new(g, fr, planner, rng)
 	furn.focus = door_f
@@ -780,9 +889,14 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		var starts := []
 		if k == 0:
 			for d: Dictionary in planner.doors:
-				starts.append(d.c + d.in * 0.6)
+				if not d.back:
+					starts.append(d.c + d.in * 0.6)
 			if style == "corridor":
 				cells = _name_corridor(layout, kind, 0, door_f)
+			elif units.is_empty() and kind == "mcfatface":
+				var to: Vector2 = -planner.doors[0].in if store.to == Vector2.ZERO else fr.dir_f(store.to)
+				var lane: Vector2 = McFatface.right_of(store.to) if store.to != Vector2.ZERO else Vector2.ONE
+				cells = McFatface.rooms(region, to, fr.dir_f(lane), store.dining)
 			elif units.is_empty():
 				if style == "hall":
 					cells = planner.hall_layout(HALL_ROLE.get(kind, "storage"), BACK_ROLES.get(kind, []), region, front, door_f, stair)
@@ -794,7 +908,19 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				var part := Rect2(Vector2(x0, region.position.y), Vector2(minf(float(u.x1), region.end.x) - x0, region.size.y))
 				var ud: Dictionary = planner.doors[int(u.door)]
 				var ufront := FloorPlanner.side_of(ud.in)
-				if BuildingKinds.LAYOUT.get(u.kind, "rooms") == "hall":
+				if u.kind == "mcfatface":
+					# As deep as it needs to be: the rest is the neighbour's, whose rooms come first.
+					var most := 22.0
+					if ufront == 0:
+						part.position.y = maxf(part.position.y, ud.c.y)
+					elif part.end.y > ud.c.y:
+						part.size.y = ud.c.y - part.position.y
+					if part.size.y > most + 4.0:
+						if ufront == 2:
+							part.position.y = part.end.y - most
+						part.size.y = most
+					cells.append_array(McFatface.rooms(part, -ud.in, Vector2.ONE, 0.0, n))
+				elif BuildingKinds.LAYOUT.get(u.kind, "rooms") == "hall":
 					cells.append_array(planner.hall_layout(HALL_ROLE.get(u.kind, "storage"), BACK_ROLES.get(u.kind, []), part, ufront, ud.c, stair, n))
 				else:
 					cells.append_array(planner.rooms_layout(u.kind, part, ufront, stair, n))
@@ -817,7 +943,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				print("   %s %s doors=%d%s" % [m.role, Rect2((m.box as Rect2).position - region.position, (m.box as Rect2).size), m.doors.size(),
 					"" if int(m.depth) >= 0 else " CLOSED"])
 		for floor_k in (range(1, nfl) if k == 1 else [0]):
-			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes)
+			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes, store)
 		if k == 0:
 			windows = _windows(planner, solved, look, ring)
 
@@ -916,7 +1042,7 @@ static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictiona
 
 ## Everything on one storey: floors, ceilings, walls, doorways, furniture.
 static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictionary, finish: RoomFinish, use: String,
-		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int, homes: Array) -> void:
+		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int, homes: Array, store := {}) -> void:
 	var fr := g.fr
 	var look: Dictionary = plan.facade
 	var storey: float = look.storey
@@ -982,7 +1108,8 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 			continue
 		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
 		var is_home := room_use in HomeFurnish.KINDS
-		if m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
+		var is_mcf := String(m.role).begins_with("mf_")
+		if is_mcf or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
 			# Homes and offices are furnished later (HomeFurnish). All storeys above the first have the same rooms.
 			if k <= 1:
 				solved.surveys[r] = furn.survey(m, ring, look, k)
@@ -990,6 +1117,14 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 				homes.append({"room": solved.surveys[r], "k": k, "z": z, "c": fr.to_uv((m.box as Rect2).get_center())})
 				if not is_home:
 					homes[-1]["of"] = room_use
+				if is_mcf:
+					var to := (m.front as int)
+					if m.role != "mf_dining":
+						for o: Dictionary in rooms.values():
+							if o.role == "mf_dining":
+								to = o.front
+					homes[-1]["mcf"] = {"style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share,
+						"restrooms": rooms.values().filter(func(o): return o.role == "mf_restroom").map(func(o): return o.box)}
 		else:
 			furn.room(m)
 

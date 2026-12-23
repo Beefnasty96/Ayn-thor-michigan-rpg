@@ -104,7 +104,32 @@ const BLUEPRINT := 98
 const PAPERS := 99
 const NOTICE := 100
 const TEAMWORK := 101
-const COUNT := 102
+const MF_FACE := 102
+const MF_NAME_A := 103
+const MF_NAME_B := 104
+const MF_MENU_A := 105
+const MF_MENU_B := 106
+const MF_MENU_C := 107
+const MF_MENU_D := 108
+const MF_KIOSK := 109
+const MF_DRIVE := 110
+const MF_THRU := 111
+const MF_BOARD := 112
+const MF_POSTER_A := 113
+const MF_POSTER_B := 114
+const MF_POSTER_C := 115
+const MF_FRY := 116
+const MF_GRILL := 117
+const MF_BURGERS := 118
+const MF_FOUNTAIN := 119
+const MF_TILL := 120
+const MF_TRAY := 121
+const MF_THANKS := 122
+const MF_MURAL := 123
+const MF_CUPS := 124
+const MF_BOXES := 125
+const MF_BALLS := 126
+const COUNT := 127
 
 
 ## A colour with a furniture texture.

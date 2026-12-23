@@ -16,11 +16,12 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   rivers.py       works out every river of the state: direction, current, water level (USGS NHDPlus HR)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
+  mcfatface.py    where every McFatface stands (Overture Maps and OpenStreetMap)
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
-  make_furniture_textures.py  draws the 101 furniture textures (woods, paints, metals, cloth, books, server racks ...)
+  make_furniture_textures.py  draws the 126 furniture textures (woods, paints, metals, cloth, books, server racks, burger menus ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
@@ -304,7 +305,7 @@ How it works:
 * **So do offices** (`office_furnish.gd`): each company has its own style, colors and favorite chair. A building
   gets private, corner and shared offices, cubicles or long shared desks, meeting and training rooms, a break room,
   copy, file, supply and server rooms, a lounge or a design studio, as many as fit its size and trade.
-* **Textures** are 256 x 256, 101 of them, drawn by `tools/make_furniture_textures.py`.
+* **Textures** are 256 x 256, 126 of them, drawn by `tools/make_furniture_textures.py`.
 
 Checks and pictures:
 
@@ -312,12 +313,31 @@ Checks and pictures:
 godot --headless --path game -- --furniture=1            # builds every design in every style
 godot --headless --path game -- --homes=scan --to=4      # furnishes real homes: anything blocked or out of reach?
 godot --headless --path game -- --homes=scan --kind=office --to=4        # the same for offices
+godot --headless --path game -- --homes=scan --kind=mcfatface --to=2     # ... for McFatface (--real=all: the real ones in the downloaded packs)
 godot --headless --path game -- --enter=house --search=9 # walks through a house and 8 homes near it, searches everything
 godot --headless --path game -- --enter=office --search=5                # the same for buildings with offices
 godot --path game -- --furniture=views --shot=out.png --group=dresser    # showroom with names and weights
 godot --path game -- --homes=house --shot=out.png --skip=3               # plan and rooms of a house
 godot --path game -- --homes=office --shot=out.png --only=boss1,meeting1 # two rooms of an office building
 ```
+
+## McFatface
+
+![McFatface restaurants](docs/screenshots/mcfatface/outside.jpg)
+![Inside a McFatface](docs/screenshots/mcfatface/inside.jpg)
+
+Every burger restaurant of a certain big chain in Michigan is a **McFatface**: 571 of them, each where the real one
+stands and in the real one's outline. `tools/mcfatface.py` finds them in Overture Maps places and OpenStreetMap and
+writes `game/data/mcfatface.json`, so the map packs did not need a rebuild.
+
+* **Four looks**: red mansard roof, dark modern box, white retro tiles and plain brick, with the signs, a tall sign at
+  the road, a mascot, tables with parasols, and a drive-through (lane, menu, speaker, two windows, height bar).
+  `mcfatface.gd` plans a restaurant, `mcfat_exterior.gd` builds what stands outside.
+* **Inside**: a dining room with counter, menus over it, order screens, soda fountain, booths and sometimes a ball pit;
+  a kitchen with grills, fryers and prep tables; a walk-in cooler, stock room, crew room, office and restrooms.
+  93 designs of its own (`furniture_mcfatface.gd`, `mcfat_maker.gd`, `mcfat_furnish.gd`), 58 can be searched.
+* 21 of them share a building with a gas station, a store or an airport: those get a corner, a door and a sign.
+* The name, the face and the menus are made up and drawn by `tools/make_furniture_textures.py`.
 
 ## Build more of Michigan
 

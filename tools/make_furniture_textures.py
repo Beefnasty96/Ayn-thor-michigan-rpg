@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things.
+"""Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
+and the signs, menus and food of the McFatface restaurants.
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to
 license. Furniture has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.jpg    an 8 x 13 grid of 256 px layers: colour
+  game/textures/furniture_color.jpg    an 8 x 16 grid of 256 px layers: colour
   game/textures/furniture_relief.jpg   the same grid: R, G = surface slope, B = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
@@ -24,7 +25,7 @@ import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 13
+GRID, ROWS = 8, 16
 ROOT = mt.ROOT
 
 
@@ -1260,6 +1261,423 @@ def teamwork(t):
 
 
 # name, how, meters covered (x, y), roughness. Prints cover one unit.
+# ------------------------------------------------------------------ McFatface restaurants
+
+RED, YELLOW, CREAM, DARK = (200, 28, 30), (252, 196, 32), (255, 246, 222), (38, 26, 24)
+BUN, PATTY, CHEESE, SALAD = (222, 150, 70), (96, 54, 34), (252, 190, 50), (110, 170, 60)
+
+
+def fat(d, x, y, text, px, fill, wide=0.0, anchor="mm", edge=None):
+    """Overpass, fattened up."""
+    k = max(1, round(px * (0.045 + wide)))
+    if edge:
+        d.text((x, y), text, font=_font(px), fill=edge, anchor=anchor, stroke_width=k + max(3, round(px * 0.05)), stroke_fill=edge)
+    d.text((x, y), text, font=_font(px), fill=fill, anchor=anchor, stroke_width=k, stroke_fill=fill)
+
+
+def fat_face(d, cx, cy, r, line=DARK):
+    """The man himself: round, rosy, and with more than one chin."""
+    skin, low = (255, 206, 60), (238, 170, 40)
+    w = max(2, round(r * 0.045))
+    for k, (wide, y) in enumerate(((0.92, 0.80), (0.98, 0.58), (1.02, 0.34))):          # chins
+        d.ellipse([cx - r * wide, cy + r * (y - 0.50), cx + r * wide, cy + r * (y + 0.38)], fill=low if k < 2 else skin, outline=line, width=w)
+    d.ellipse([cx - r * 0.92, cy - r * 0.98, cx + r * 0.92, cy + r * 0.66], fill=skin, outline=line, width=w)
+    d.ellipse([cx - r * 0.99, cy - r * 0.10, cx + r * 0.99, cy + r * 0.62], fill=skin)
+    d.arc([cx - r * 1.02, cy - r * 0.16, cx + r * 1.02, cy + r * 0.70], -14, 194, fill=line, width=w)
+    for e in (-1, 1):
+        d.ellipse([cx + e * r * 0.62 - r * 0.21, cy + r * 0.02, cx + e * r * 0.62 + r * 0.21, cy + r * 0.40], fill=(250, 132, 84))      # cheeks
+        d.ellipse([cx + e * r * 0.30 - r * 0.11, cy - r * 0.36, cx + e * r * 0.30 + r * 0.11, cy - r * 0.06], fill=line)
+        d.ellipse([cx + e * r * 0.30 - r * 0.03, cy - r * 0.32, cx + e * r * 0.30 + r * 0.05, cy - r * 0.22], fill=(255, 255, 255))
+        d.arc([cx + e * r * 0.32 - r * 0.18, cy - r * 0.56, cx + e * r * 0.32 + r * 0.18, cy - r * 0.30], 200, 340, fill=line, width=w)
+    d.ellipse([cx - r * 0.12, cy - r * 0.08, cx + r * 0.12, cy + r * 0.13], fill=low, outline=line, width=max(1, w // 2))
+    d.chord([cx - r * 0.42, cy - r * 0.10, cx + r * 0.42, cy + r * 0.50], 12, 168, fill=(150, 20, 24), outline=line, width=w)
+    d.chord([cx - r * 0.20, cy + r * 0.26, cx + r * 0.20, cy + r * 0.52], 200, 340, fill=(240, 120, 110))
+    # A paper hat, much too small.
+    d.polygon([(cx - r * 0.44, cy - r * 0.84), (cx + r * 0.44, cy - r * 0.84), (cx + r * 0.36, cy - r * 1.16), (cx, cy - r * 1.30), (cx - r * 0.36, cy - r * 1.16)], fill=(250, 250, 246), outline=line)
+    d.rectangle([cx - r * 0.44, cy - r * 0.95, cx + r * 0.44, cy - r * 0.83], fill=RED, outline=line)
+
+
+def burger(d, cx, cy, w, layers=2, cheese=True):
+    h = w * 0.13
+    y = cy + h * (layers + 1.2)
+    d.rounded_rectangle([cx - w / 2, y - h, cx + w / 2, y], h * 0.5, fill=BUN)
+    for k in range(layers):
+        y -= h
+        d.rounded_rectangle([cx - w * 0.53, y - h * 0.95, cx + w * 0.53, y], h * 0.45, fill=PATTY)
+        if cheese:
+            d.polygon([(cx - w * 0.52, y - h), (cx + w * 0.52, y - h), (cx + w * 0.30, y - h * 0.35), (cx + w * 0.1, y - h), (cx - w * 0.2, y - h * 0.3)], fill=CHEESE)
+        y -= h * 0.2
+    d.rounded_rectangle([cx - w * 0.55, y - h * 1.25, cx + w * 0.55, y - h * 0.75], h * 0.2, fill=SALAD)
+    d.chord([cx - w / 2, y - h * 4.6, cx + w / 2, y + h * 2.2], 180, 360, fill=BUN)
+    for q in range(9):
+        d.ellipse([cx + w * 0.085 * (q - 4) - 2, y - h * (3.0 - abs(q - 4) * 0.3) - (q % 2) * h * 0.5, cx + w * 0.085 * (q - 4) + 3, y - h * (2.7 - abs(q - 4) * 0.3) - (q % 2) * h * 0.5], fill=(255, 232, 180))
+
+
+def fries(d, cx, cy, w):
+    for q in range(9):
+        x = cx + (q - 4) * w * 0.10
+        d.polygon([(x - w * 0.045, cy), (x + w * 0.045, cy), (x + w * 0.045 + (q - 4) * w * 0.03, cy - w * (0.62 + 0.13 * ((q * 5) % 3))), (x - w * 0.045 + (q - 4) * w * 0.03, cy - w * (0.62 + 0.13 * ((q * 5) % 3)))], fill=(250, 206, 90), outline=(214, 150, 50))
+    d.polygon([(cx - w * 0.50, cy - w * 0.20), (cx + w * 0.50, cy - w * 0.20), (cx + w * 0.38, cy + w * 0.55), (cx - w * 0.38, cy + w * 0.55)], fill=RED)
+    d.chord([cx - w * 0.50, cy - w * 0.46, cx + w * 0.50, cy + w * 0.04], 0, 180, fill=(120, 14, 16))
+    fat_face(d, cx, cy + w * 0.26, w * 0.15)
+
+
+def cup(d, cx, cy, w, col=RED):
+    d.polygon([(cx - w * 0.5, cy - w * 0.8), (cx + w * 0.5, cy - w * 0.8), (cx + w * 0.36, cy + w * 0.8), (cx - w * 0.36, cy + w * 0.8)], fill=col)
+    d.rounded_rectangle([cx - w * 0.56, cy - w * 0.94, cx + w * 0.56, cy - w * 0.78], 4, fill=(244, 244, 240))
+    d.line([(cx + w * 0.1, cy - w * 0.9), (cx + w * 0.24, cy - w * 1.6)], fill=(250, 250, 246), width=max(3, round(w * 0.1)))
+    fat_face(d, cx, cy + w * 0.02, w * 0.27)
+
+
+def nuggets(d, cx, cy, w):
+    for x, y in ((-0.3, 0.16), (0.05, 0.22), (0.36, 0.14), (-0.14, -0.10), (0.2, -0.10)):
+        d.ellipse([cx + w * x - w * 0.19, cy + w * y - w * 0.14, cx + w * x + w * 0.19, cy + w * y + w * 0.14], fill=(214, 146, 58), outline=(160, 98, 34), width=3)
+
+
+def shake(d, cx, cy, w):
+    cup(d, cx, cy, w, (244, 150, 170))
+
+
+def pie(d, cx, cy, w):
+    d.rounded_rectangle([cx - w * 0.5, cy - w * 0.22, cx + w * 0.5, cy + w * 0.22], w * 0.08, fill=(206, 140, 66), outline=(150, 94, 40), width=3)
+    for q in range(4):
+        d.line([(cx - w * 0.3 + q * w * 0.2, cy - w * 0.1), (cx - w * 0.38 + q * w * 0.2, cy + w * 0.12)], fill=(140, 40, 30), width=4)
+
+
+def muffin(d, cx, cy, w):
+    burger(d, cx, cy, w, 1)
+    d.ellipse([cx - w * 0.5, cy - w * 0.02, cx + w * 0.5, cy + w * 0.14], fill=(250, 246, 230))
+    d.ellipse([cx - w * 0.1, cy - w * 0.02, cx + w * 0.12, cy + w * 0.1], fill=(252, 190, 50))
+
+
+def red_plate(d):
+    for y in range(N):
+        k = abs(y / N - 0.4)
+        d.line([(0, y), (N, y)], fill=(int(214 - 60 * k), int(34 - 20 * k), int(34 - 20 * k)))
+
+
+def mf_face(t):
+    def go(d, rng):
+        red_plate(d)
+        d.rounded_rectangle([12, 12, N - 12, N - 12], 40, outline=YELLOW, width=12)
+        fat_face(d, N / 2, N * 0.53, N * 0.33)
+    picture(t, go)
+
+
+def _name(half):
+    """Half of the name: the sign is five times as wide as high."""
+    def draw_(t):
+        big = Image.new("RGB", (5 * N, N))
+        d = ImageDraw.Draw(big)
+        for y in range(N):
+            k = abs(y / N - 0.4)
+            d.line([(0, y), (5 * N, y)], fill=(int(214 - 60 * k), int(34 - 20 * k), int(34 - 20 * k)))
+        word, f = "McFatface", _font(360)
+        for fill, k in (((110, 10, 14), 34), (YELLOW, 15)):       # letter by letter, with room for their fat
+            x = 2.5 * N - (f.getlength(word) + 34 * (len(word) - 1)) / 2
+            for ch in word:
+                d.text((x, N * 0.76), ch, font=f, fill=fill, anchor="ls", stroke_width=k, stroke_fill=fill)
+                x += f.getlength(ch) + 34
+        big = big.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(big, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+mf_name_a, mf_name_b = _name(0), _name(1)
+
+
+def _menu(title, items, ground=DARK):
+    """A lit board over the counter: pictures, names, prices."""
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=ground)
+            d.rectangle([0, 0, N, 84], fill=RED)
+            fat(d, N / 2, 44, title, 54, YELLOW)
+            for k, (name, price, art, *more) in enumerate(items):
+                x, y = 128 + k % 2 * 256, 176 + k // 2 * 212
+                d.rounded_rectangle([x - 118, y - 82, x + 118, y + 118], 14, fill=CREAM)
+                art(d, x, y - 4, *(more or [104]))
+                fat(d, x, y + 72, name, 25, DARK)
+                fat(d, x, y + 100, price, 25, RED)
+        picture(t, go)
+    return draw_
+
+
+mf_menu_a = _menu("FAT BURGERS", [("BIG FAT", "$5.49", lambda d, x, y, w: burger(d, x, y, w, 3)), ("DOUBLE CHIN", "$4.29", burger), ("QUARTER TON", "$6.19", lambda d, x, y, w: burger(d, x, y - 4, w * 1.15, 2)), ("McCHEEKY", "$2.49", lambda d, x, y, w: burger(d, x, y, w, 1))])
+mf_menu_b = _menu("CHUBBY MEALS", [("CHIN NUGGETS", "$4.99", nuggets), ("FAT FRIES", "$2.99", fries, 84), ("FISH LIPS", "$4.79", lambda d, x, y, w: burger(d, x, y, w, 1, False)), ("WIDE WRAP", "$3.59", pie)])
+mf_menu_c = _menu("BREAKFAST", [("McMUFFTOP", "$3.89", muffin), ("HASH BROW", "$1.79", pie), ("JOWL CAKES", "$4.59", nuggets), ("FAT COFFEE", "$1.99", cup, 62)], (60, 34, 22))
+mf_menu_d = _menu("GULPS & SWEETS", [("BIG GULLET", "$1.99", cup, 62), ("FAT SHAKE", "$3.29", shake, 62), ("CHERRY CHEEK", "$1.59", pie), ("FAT FLURRY", "$3.99", lambda d, x, y, w: cup(d, x, y, w, (90, 150, 210)), 62)])
+
+
+def mf_kiosk(t):
+    """The screen to order at."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(248, 246, 240))
+        d.rectangle([0, 0, N, 92], fill=RED)
+        fat(d, N / 2, 48, "ORDER HERE", 60, YELLOW)
+        for k, (art, w) in enumerate(((burger, 90), (fries, 70), (cup, 48), (nuggets, 100), (muffin, 90), (shake, 48))):
+            x, y = 90 + k % 3 * 166, 190 + k // 3 * 150
+            d.rounded_rectangle([x - 74, y - 68, x + 74, y + 68], 14, fill=(255, 255, 255), outline=(214, 208, 196), width=4)
+            art(d, x, y, w)
+        d.rounded_rectangle([40, 424, 300, 494], 18, fill=YELLOW)
+        fat(d, 170, 460, "FEED ME", 40, DARK)
+        d.rounded_rectangle([320, 424, 472, 494], 18, fill=(210, 206, 198))
+        fat(d, 396, 460, "NOPE", 36, DARK)
+    picture(t, go)
+
+
+def mf_drive(t):
+    """The menu beside the drive-through lane."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=DARK)
+        d.rectangle([0, 0, N, 76], fill=RED)
+        fat(d, N / 2, 40, "DRIVE THRU", 56, YELLOW)
+        for c in range(3):
+            x = 88 + c * 168
+            d.rounded_rectangle([x - 78, 90, x + 78, N - 12], 10, fill=CREAM)
+            for r, (art, w) in enumerate((((burger, 100), (nuggets, 90)), ((fries, 80), (muffin, 90)), ((cup, 50), (shake, 50)))[c]):
+                art(d, x, 160 + r * 210, w)
+                for q in range(4):
+                    y = 222 + r * 210 + q * 16
+                    d.rectangle([x - 66, y, x + 10 + rng.integers(0, 24), y + 7], fill=(90, 70, 62))
+                    d.rectangle([x + 42, y, x + 66, y + 7], fill=RED)
+    picture(t, go)
+
+
+def mf_thru(t):
+    def go(d, rng):
+        red_plate(d)
+        fat(d, N / 2, 120, "DRIVE", 140, YELLOW)
+        fat(d, N / 2, 262, "THRU", 140, YELLOW)
+        d.polygon([(60, 392), (330, 392), (330, 346), (456, 424), (330, 502), (330, 456), (60, 456)], fill=CREAM)
+    picture(t, go)
+
+
+def mf_board(t):
+    """Black letters slid into rails on a lit white board."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(246, 244, 232))
+        for k, line in enumerate(("2 CHINS FOR $5", "NOW HIRING", "FAT FACES", "OPEN 24 HOURS")):
+            y = 66 + k * 128
+            d.rectangle([0, y + 52, N, y + 58], fill=(196, 194, 184))
+            size = min(92, int(92 * 460 / _font(92).getlength(line)))
+            for q, ch in enumerate(line):
+                x = N / 2 + _font(size).getlength(line[:q]) - _font(size).getlength(line) / 2
+                d.text((x, y + 44 + rng.uniform(-3, 3)), ch, font=_font(size), fill=(24, 22, 22) if k != 1 else (184, 26, 28), anchor="ls")
+    picture(t, go)
+
+
+def _poster(ground, top, art, low):
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=ground)
+            for q in range(24):
+                a0, a1 = q * np.pi / 12, (q + 0.5) * np.pi / 12
+                d.polygon([(256, 280), (256 + 520 * np.cos(a0), 280 + 520 * np.sin(a0)), (256 + 520 * np.cos(a1), 280 + 520 * np.sin(a1))], fill=tuple(int(v * 0.88) for v in ground))
+            art(d)
+            fat(d, N / 2, 66, top, min(84, int(84 * 430 / _font(84).getlength(top))), CREAM, edge=DARK)
+            fat(d, N / 2, 456, low, min(66, int(66 * 430 / _font(66).getlength(low))), CREAM, edge=DARK)
+        picture(t, go)
+    return draw_
+
+
+mf_poster_a = _poster(YELLOW, "THE BIG FAT", lambda d: burger(d, 256, 280, 290, 4), "BITE BIGGER")
+mf_poster_b = _poster(RED, "CHIN UP!", lambda d: fat_face(d, 256, 262, 130), "HAVE ANOTHER")
+mf_poster_c = _poster((70, 140, 200), "SHAKE IT", lambda d: (shake(d, 170, 280, 110), cup(d, 350, 290, 100)), "ALL OF IT")
+
+
+def mf_fry(t):
+    """A fryer from above: two vats of oil with baskets."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(168, 170, 172))
+        for x in (24, 268):
+            d.rounded_rectangle([x, 40, x + 220, 480], 14, fill=(70, 56, 36))
+            d.rounded_rectangle([x + 10, 50, x + 210, 470], 10, fill=(164, 112, 34))
+            for q in range(70):
+                a, b = x + 20 + rng.uniform(0, 180), 60 + rng.uniform(0, 390)
+                e = rng.uniform(2, 7)
+                d.ellipse([a - e, b - e, a + e, b + e], outline=(220, 170, 80), width=2)
+            for w in (0, 104):
+                for q in range(9):
+                    d.line([(x + 14 + w, 80 + q * 42), (x + 104 + w, 80 + q * 42)], fill=(206, 208, 208), width=3)
+                for q in range(5):
+                    d.line([(x + 14 + w + q * 22, 80), (x + 14 + w + q * 22, 420)], fill=(206, 208, 208), width=3)
+                if rng.random() < 0.7:
+                    for q in range(40):
+                        a, b, s = x + 20 + w + rng.uniform(0, 64), 90 + rng.uniform(0, 300), rng.uniform(-14, 14)
+                        d.line([(a, b), (a + 18, b + s)], fill=(248, 204, 92), width=7)
+    picture(t, go)
+
+
+def mf_grill(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(66, 62, 60))
+        for _ in range(60):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(10, 50)
+            d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], fill=tuple(int(v) for v in np.array((60, 54, 50)) + rng.uniform(-10, 10)))
+        for r in range(4):
+            for c in range(4):
+                if rng.random() < 0.75:
+                    x, y = 74 + c * 120, 74 + r * 120
+                    d.ellipse([x - 42, y - 42, x + 42, y + 42], fill=(110, 62, 40) if rng.random() < 0.6 else (170, 80, 66), outline=(50, 26, 18), width=5)
+        d.rectangle([0, 0, N, 14], fill=(150, 152, 154))
+    picture(t, go)
+
+
+def mf_burgers(t):
+    """The heated bins: wrapped burgers and boxes on their shelves."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(58, 44, 34))
+        for r in range(4):
+            y1 = 122 + r * 128
+            d.rectangle([0, y1 - 118, N, y1], fill=(96, 66, 40))
+            d.rectangle([0, y1 - 118, N, y1 - 108], fill=(255, 176, 90))
+            n = 5 if r % 2 == 0 else 4
+            w = N / n
+            col = (YELLOW, CREAM, RED, (120, 176, 90), (90, 150, 210))[int(rng.integers(5))]
+            for q in range(n):
+                if rng.random() < 0.18:
+                    continue
+                x = q * w
+                if r % 2 == 0:
+                    d.ellipse([x + 8, y1 - 70, x + w - 8, y1 - 6], fill=col, outline=DARK, width=3)
+                    d.line([(x + w * 0.35, y1 - 64), (x + w * 0.5, y1 - 40), (x + w * 0.65, y1 - 64)], fill=DARK, width=3)
+                else:
+                    d.polygon([(x + 8, y1 - 40), (x + 20, y1 - 80), (x + w - 20, y1 - 80), (x + w - 8, y1 - 40), (x + w - 14, y1 - 6), (x + 14, y1 - 6)], fill=col, outline=DARK)
+                    d.line([(x + 8, y1 - 40), (x + w - 8, y1 - 40)], fill=DARK, width=3)
+            d.rectangle([0, y1, N, y1 + 10], fill=(176, 178, 180))
+    picture(t, go)
+
+
+def mf_fountain(t):
+    """Eight kinds of pop, each with its lever."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(176, 178, 180))
+        d.rectangle([0, 0, N, 150], fill=RED)
+        fat(d, N / 2, 78, "BIG GULLET", 78, YELLOW)
+        d.rectangle([14, 330, N - 14, 452], fill=(26, 26, 28))
+        names = ("COLA", "DIET", "ROOT", "LIME", "GRAPE", "ORANGE", "RED POP", "WATER")
+        cols = ((120, 24, 24), (60, 60, 64), (92, 54, 30), (70, 150, 60), (110, 60, 140), (232, 124, 34), (214, 40, 60), (90, 160, 214))
+        for q in range(8):
+            x = 40 + q * 62
+            d.rounded_rectangle([x - 27, 170, x + 27, 292], 8, fill=cols[q])
+            size = min(20, int(20 * 46 / _font(20).getlength(names[q])))
+            d.text((x, 230), names[q], font=_font(size), fill=(255, 255, 250), anchor="mm")
+            d.rectangle([x - 7, 292, x + 7, 340], fill=(40, 40, 42))
+            d.polygon([(x - 12, 340), (x + 12, 340), (x + 8, 390), (x - 8, 390)], fill=(214, 214, 210))
+        d.rectangle([14, 452, N - 14, 500], fill=(120, 122, 124))
+        for q in range(30):
+            d.line([(20 + q * 16, 456), (20 + q * 16, 496)], fill=(60, 60, 62), width=4)
+    picture(t, go)
+
+
+def mf_till(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(24, 30, 40))
+        for r in range(6):
+            for c in range(6):
+                if c < 4:
+                    col = (RED, (230, 150, 40), (70, 140, 80), (60, 110, 180), (240, 236, 226))[int(rng.integers(5))]
+                    d.rounded_rectangle([10 + c * 82, 60 + r * 74, 84 + c * 82, 126 + r * 74], 8, fill=col)
+        d.rectangle([346, 60, 500, 420], fill=(244, 244, 238))
+        for q in range(8):
+            d.rectangle([358, 78 + q * 36, 420 + int(rng.integers(0, 40)), 88 + q * 36], fill=(70, 70, 74))
+            d.rectangle([466, 78 + q * 36, 490, 88 + q * 36], fill=(70, 70, 74))
+        d.rounded_rectangle([346, 432, 500, 500], 10, fill=(60, 170, 80))
+        d.text((423, 466), "PAY", font=_font(48), fill=(255, 255, 255), anchor="mm")
+        d.text((20, 30), "McFatface", font=_font(34), fill=YELLOW, anchor="lm")
+    picture(t, go)
+
+
+def mf_tray(t):
+    """A tray from above, with its paper, and what is left of a meal."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(112, 50, 34))
+        d.rectangle([26, 30, N - 26, N - 30], fill=CREAM)
+        fat_face(d, 256, 264, 74)
+        d.ellipse([60, 60, 220, 220], fill=BUN, outline=(170, 104, 40), width=6)
+        for q in range(26):
+            a, r = rng.uniform(0, 6.3), rng.uniform(0, 62)
+            d.ellipse([140 + r * np.cos(a) - 3, 140 + r * np.sin(a) - 3, 140 + r * np.cos(a) + 4, 140 + r * np.sin(a) + 3], fill=(255, 236, 190))
+        d.ellipse([350, 60, 460, 170], fill=(244, 244, 240), outline=(180, 180, 176), width=8)
+        d.ellipse([396, 106, 414, 124], fill=(60, 60, 60))
+        d.polygon([(300, 330), (460, 300), (480, 450), (330, 470)], fill=RED)
+        for q in range(24):
+            a, b = 250 + rng.uniform(0, 160), 300 + rng.uniform(0, 130)
+            d.line([(a, b), (a + rng.uniform(-60, 10), b + rng.uniform(-30, 30))], fill=(250, 206, 90), width=11)
+        d.rounded_rectangle([60, 360, 130, 420], 8, fill=(180, 24, 26))
+    picture(t, go)
+
+
+def mf_thanks(t):
+    """The flap of a waste bin."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(116, 60, 38))
+        d.rounded_rectangle([30, 60, N - 30, N - 60], 30, fill=(140, 76, 48), outline=(70, 32, 20), width=8)
+        fat(d, N / 2, 216, "THANK YOU", 74, YELLOW)
+        fat(d, N / 2, 312, "COME BACK FATTER", 40, CREAM)
+    picture(t, go)
+
+
+def mf_mural(t):
+    """The wall of the dining room: bold shapes, and faces among them. Repeats."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(244, 232, 204))
+        for q, col in enumerate((RED, YELLOW, (232, 120, 40), (150, 30, 34))):
+            y = 300 + q * 54
+            pts = [(x, y + 40 * np.sin((x / N + q * 0.18) * 2 * np.pi)) for x in range(0, N + 8, 8)]
+            d.polygon(pts + [(N, N), (0, N)], fill=col)
+        fat_face(d, 130, 180, 84)
+        burger(d, 372, 160, 170, 2)
+    picture(t, go)
+
+
+def mf_cups(t):
+    """A shelf's worth of paper cups, lids and fry boxes."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(60, 48, 40))
+        x = 4
+        while x < N - 20:
+            w = int(rng.integers(44, 70))
+            col = (RED, CREAM, YELLOW, (240, 240, 236))[int(rng.integers(4))]
+            step_ = int(rng.integers(9, 20))
+            for y in range(int(rng.integers(10, 200)), N, step_):
+                d.rounded_rectangle([x, y, x + w, y + step_ + 14], 5, fill=col, outline=tuple(int(v * 0.6) for v in col), width=2)
+            x += w + 5
+    picture(t, go)
+
+
+def mf_boxes(t):
+    """A carton from the supplier."""
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 150, "McFatface", 84, 255)
+    d.text((N / 2, 236), "FROZEN PATTIES", font=_font(40), fill=255, anchor="mm")
+    d.rectangle([60, 280, N - 60, 288], fill=255)
+    d.text((N / 2, 330), "400 CT  KEEP FAT", font=_font(36), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.62, 0.10, 0.10))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+
+
+def mf_balls(t):
+    """A pool of plastic balls."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(70, 40, 50))
+        cols = [(226, 40, 40), (250, 200, 40), (50, 120, 220), (60, 180, 80), (240, 130, 40), (170, 70, 180)]
+        for _ in range(420):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), 27
+            col = cols[int(rng.integers(6))]
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N):
+                    a, b = x + ox, y + oy
+                    if -r < a < N + r and -r < b < N + r:
+                        d.ellipse([a - r, b - r, a + r, b + r], fill=col, outline=tuple(int(v * 0.6) for v in col), width=3)
+                        d.ellipse([a - r * 0.5, b - r * 0.6, a, b - r * 0.1], fill=tuple(min(255, int(v * 0.5 + 128)) for v in col))
+    picture(t, go)
+
+
 SKINS = [
     ("MAPLE", maple, .9, .9, .40), ("OAK", oak, .9, .9, .50), ("WALNUT", walnut, .9, .9, .35), ("CHERRY", cherry, .9, .9, .30),
     ("MAHOGANY", mahogany, .9, .9, .25), ("PINE", pine_knots, .9, .9, .50), ("LIMED", limed, .9, .9, .65), ("BURL", burl, .7, .7, .25),
@@ -1289,6 +1707,13 @@ SKINS = [
     ("COPIER_PANEL", copier_panel, 1, 1, .30), ("KEYBOARD", keyboard, 1, 1, .50), ("WHITEBOARD", whiteboard, 1, 1, .15), ("STICKY_BOARD", sticky_board, 1, 1, .20),
     ("CHALKBOARD", chalkboard, 1, 1, .85), ("PINBOARD", pinboard, 1, 1, .95), ("CERTIFICATE", certificate, 1, 1, .35), ("CHARTS", charts, 1, 1, .60),
     ("CALENDAR", calendar, 1, 1, .60), ("BLUEPRINT", blueprint, 1, 1, .85), ("PAPERS", papers, 1, 1, .90), ("NOTICE", notice, 1, 1, .50), ("TEAMWORK", teamwork, 1, 1, .25),
+    ("MF_FACE", mf_face, 1, 1, .30), ("MF_NAME_A", mf_name_a, 1, 1, .30), ("MF_NAME_B", mf_name_b, 1, 1, .30),
+    ("MF_MENU_A", mf_menu_a, 1, 1, .20), ("MF_MENU_B", mf_menu_b, 1, 1, .20), ("MF_MENU_C", mf_menu_c, 1, 1, .20), ("MF_MENU_D", mf_menu_d, 1, 1, .20),
+    ("MF_KIOSK", mf_kiosk, 1, 1, .12), ("MF_DRIVE", mf_drive, 1, 1, .20), ("MF_THRU", mf_thru, 1, 1, .30), ("MF_BOARD", mf_board, 1, 1, .30),
+    ("MF_POSTER_A", mf_poster_a, 1, 1, .35), ("MF_POSTER_B", mf_poster_b, 1, 1, .35), ("MF_POSTER_C", mf_poster_c, 1, 1, .35),
+    ("MF_FRY", mf_fry, 1, 1, .20), ("MF_GRILL", mf_grill, 1, 1, .35), ("MF_BURGERS", mf_burgers, 1, 1, .40), ("MF_FOUNTAIN", mf_fountain, 1, 1, .30),
+    ("MF_TILL", mf_till, 1, 1, .15), ("MF_TRAY", mf_tray, 1, 1, .60), ("MF_THANKS", mf_thanks, 1, 1, .50), ("MF_MURAL", mf_mural, 2.4, 2.4, .60),
+    ("MF_CUPS", mf_cups, .8, .4, .60), ("MF_BOXES", mf_boxes, 1, 1, .90), ("MF_BALLS", mf_balls, 1.2, 1.2, .35),
 ]
 
 
@@ -1297,9 +1722,9 @@ def small(a, n):
     return (a.reshape(n, q, n, q, 3).mean((1, 3)) + 0.5).astype(np.uint8)
 
 
-def draw(job):
-    """[colour, relief] at 256 px."""
-    c, r = mt.draw(job)
+def draw(name):
+    """[colour, relief] of a layer at 256 px."""
+    c, r = mt.draw(next(j for j in SKINS if j[0] == name))
     return small(c.astype(float), SIZE), r
 
 
@@ -1313,7 +1738,7 @@ def main():
     only = a.only.split(",") if a.only else None
     todo = [j for j in jobs if not only or j[0] in only]
     with ProcessPoolExecutor(4) as ex:
-        out = dict(zip([j[0] for j in todo], ex.map(draw, todo)))
+        out = dict(zip([j[0] for j in todo], ex.map(draw, [j[0] for j in todo])))
     if a.sheet:
         s, cols = SIZE, min(11, len(todo))
         im = Image.new("RGB", (cols * s, -(-len(todo) // cols) * (s + 14)), "white")
