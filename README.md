@@ -20,6 +20,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
+  make_furniture_textures.py  draws the 69 furniture textures (woods, paints, metals, cloth, books ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
 game/             Godot 4.8 project
@@ -55,6 +56,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 |---|---|---|
 | Move / look | left stick / right stick | WASD / mouse (click to capture) |
 | Jump / sprint | A / L3 | Space / Shift |
+| Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Fast travel to the next town | Select | T |
@@ -169,6 +171,43 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
   sign over the door, shops get storefront glass, and hospitals, schools, churches, warehouses
   and barns get their own facades.
 
+## Furniture
+
+![Some of the furniture](docs/screenshots/furniture/furniture_variety.jpg)
+![Rooms of houses in Traverse City](docs/screenshots/furniture/rooms.jpg)
+
+Homes, apartments, garages and sheds are furnished from **321 designs, 282 of which can be searched**:
+dressers, nightstands, wardrobes, bookcases, kitchen cabinets, refrigerators, stoves, trash cans,
+hampers, desks, filing cabinets, safes, tool chests, storage totes, boxes and so on. (Stores, offices
+and other buildings still have the simple furniture of `furnish.gd`.)
+
+* **Every piece is made by code** when a home is furnished, nothing is downloaded or stored:
+  `furniture_catalog.gd` is the list (one line a design: what it is, its smallest and largest size, its doors
+  and drawers, how many pounds it holds), `furniture_maker.gd` builds it, and `furniture_styles.gd`
+  dresses it in one of 17 household styles (colonial, farmhouse, mid-century, industrial ...) with
+  115 finishes and different doors, handles, feet and edges. So the same dresser rarely turns up twice.
+* **Weight limits.** Each design has a limit in pounds that grows with its size, for example 25 to 60 lb
+  for a nightstand with two drawers, 105 to 205 lb for a six-drawer dresser and over 1,000 lb for heavy garage
+  shelves. Refrigerators have a separate freezer.
+* **Searching** (`searcher.gd`): look at a piece from close by and press X. A menu shows its name and
+  what it holds, "0 / 150 lb". It is always empty for now: items and the inventory come later. Containers
+  come from `WorldStreamer.containers_near()`; the `key` of each is the same every time its home is built.
+* **Homes make sense** (`home_furnish.gd`): each household has its own taste, kitchens have fitted cabinets
+  with the sink at a window, sofas face the TV, and spare rooms become offices, libraries, playrooms, dens
+  or storage. Whatever is placed, you can still walk everywhere and get to what can be searched
+  (`room_reach.gd`). It happens in the background for homes within 30 m (`furniture_streamer.gd`).
+* **Textures** are 256 x 256, 69 of them, drawn by `tools/make_furniture_textures.py`.
+
+Checks and pictures:
+
+```
+godot --headless --path game -- --furniture=1            # builds every design in every style
+godot --headless --path game -- --homes=scan --to=4      # furnishes real homes: anything blocked or out of reach?
+godot --headless --path game -- --enter=house --search=1 # walks in and searches everything
+godot --path game -- --furniture=views --shot=out.png --group=dresser    # showroom with names and weights
+godot --path game -- --homes=house --shot=out.png --skip=3               # plan and rooms of a house
+```
+
 ## Build more of Michigan
 
 Needs Python 3.11+ and `pip install -r tools/requirements.txt`.
@@ -223,7 +262,7 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
 * Trees are placed procedurally on forest cells. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
 * Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
-  building's kind, not its real floor plan (open data has no floor plans). No loot yet, and floors above the 12th are sealed off. Buildings with no business
+  building's kind, not its real floor plan (open data has no floor plans). Furniture can be searched but is empty, and floors above the 12th are sealed off. Buildings with no business
   listed in the data fall back to a guess from their map type and size.
 * Road intersections are overlapping ribbons, no road signs. The Gordie Howe bridge is
   missing because the open data does not have it yet.

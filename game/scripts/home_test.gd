@@ -3,7 +3,7 @@ extends Node3D
 ## Checks and pictures of furnished homes, from the map tiles that come with the game:
 ##   godot --headless -- --homes=scan [--from=0 --to=8]      furnish every home of those tiles and look for
 ##                                                           furniture in the way, in walls or out of reach
-##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5]
+##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5] [--only=kitchen1,living1]
 ##                                                           plans and rooms of a house (apartment, garage, shed)
 ##   godot -- --enter=house --search=1 [--shot=out.png]      in the game itself: stand before everything in the
 ##                                                           house that can be searched and open its menu
@@ -242,6 +242,10 @@ static func search(game: Node, it: Dictionary, path: String) -> void:
 		else:
 			failed.append("%s (%s)" % [c.design, c.room])
 	print("AUTOTEST search: %d of %d can be searched; not: %s" % [good, it.containers.size(), ", ".join(failed)])
+	var t0 := Time.get_ticks_usec()
+	for q in 50:
+		searcher.find(player.global_transform * Player.EYE, Vector3(sin(q * 0.4), -0.4, cos(q * 0.4)).normalized())
+	print("AUTOTEST search: looking takes %.2f ms" % ((Time.get_ticks_usec() - t0) / 50000.0))
 
 
 static func _show_menu(game: Node, spot: Vector3, at: Vector3, path: String) -> void:
@@ -340,6 +344,8 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 		if s.area < 2.0 or (_args.has("role") and s.role != _args.role) or int(e.k) > 1:
 			continue
 		had[s.role] = int(had.get(s.role, 0)) + 1
+		if _args.has("only") and not s.role + str(had[s.role]) in String(_args.only).split(","):
+			continue
 		var solid := h._solids
 		s.reach.cut_off(solid)
 		var fr := s.frame

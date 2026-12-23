@@ -3,6 +3,9 @@ extends Node3D
 ## Checks and pictures of the furniture:
 ##   godot --headless -- --furniture=1                 every design in every style is built and measured
 ##   godot -- --furniture=views --shot=out.png         a showroom: out_1.png, out_2.png, ...
+##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
+##       one picture without names, a row for each part between slashes, the back row first;
+##       --style=each gives every piece the next household's style
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -15,6 +18,8 @@ func run(args: Dictionary) -> void:
 	_args = args
 	if args.furniture == "views":
 		await _views()
+	elif args.furniture == "poster":
+		await _poster()
 	else:
 		_check()
 	get_tree().quit()
@@ -41,21 +46,7 @@ func _views() -> void:
 		designs = Array(String(_args.ids).split(",")).map(func(id): return FurnitureCatalog.design(id))
 	elif _args.has("group"):
 		designs = FurnitureCatalog.in_group(_args.group)
-	# Rooms get no sun either: a roof shades them.
-	(get_parent().get_node("Sun") as Node3D).visible = false
-	var cam := Camera3D.new()
-	cam.fov = 24
-	add_child(cam)
-	cam.current = true
-	var floor_ := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(60, 60)
-	floor_.mesh = plane
-	var grey := StandardMaterial3D.new()
-	grey.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	grey.albedo_color = Color(0.45, 0.42, 0.38)
-	floor_.material_override = grey
-	add_child(floor_)
+	var cam := _showroom()
 	var pages := String(_args.get("pages", "1-999")).split("-")
 	var page := 0
 	var at := 0
@@ -112,6 +103,65 @@ func _views() -> void:
 		get_viewport().get_texture().get_image().save_png(path)
 		print("Saved screenshot ", path, "  vertices ", maker.main.v.size(), " + ", maker.fine.v.size())
 		holder.queue_free()
+
+
+func _showroom() -> Camera3D:
+	# Rooms get no sun either: a roof shades them.
+	(get_parent().get_node("Sun") as Node3D).visible = false
+	var cam := Camera3D.new()
+	cam.fov = 24
+	add_child(cam)
+	cam.current = true
+	var floor_ := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(60, 60)
+	floor_.mesh = plane
+	var grey := StandardMaterial3D.new()
+	grey.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	grey.albedo_color = Color(0.45, 0.42, 0.38)
+	floor_.material_override = grey
+	add_child(floor_)
+	return cam
+
+
+func _poster() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(_args.get("seed", "1"))
+	var cam := _showroom()
+	var maker := FurnitureMaker.new()
+	var rows := String(_args.ids).split("/")
+	var n := 0
+	var wide := 0.0
+	var z := 0.0
+	var gap := float(_args.get("gap", "0.22"))
+	for row in rows:
+		var line := []
+		var x := 0.0
+		var deep := 0.0
+		for id in row.split(","):
+			var d := FurnitureCatalog.design(id)
+			var size := FurnitureCatalog.size(rng, d)
+			line.append([d, size, x])
+			x += size.x + gap
+			deep = maxf(deep, size.z)
+		wide = maxf(wide, x - gap)
+		for e: Array in line:
+			var d: Dictionary = e[0]
+			var style: String = FurnitureStyles.HOUSEHOLDS[n % FurnitureStyles.HOUSEHOLDS.size()] if _args.get("style", "") == "each" else FurnitureStyles.pick(rng, FurnitureStyles.HOUSEHOLDS)
+			n += 1
+			maker.make(d, e[1], FurnitureCatalog.look(rng, d, style), Transform3D(Basis.IDENTITY, Vector3(-(x - gap) * 0.5 + float(e[2]), d.get("hang", 0.0), z + deep - float(e[1].z))), rng.randi())
+		z += deep + float(_args.get("space", "1.1"))
+	add_meshes(maker, self)
+	z -= float(_args.get("space", "1.1"))
+	var to := Vector3(0, float(_args.get("look", "0.7")), z * 0.5)
+	var ratio := get_viewport().get_visible_rect().size.aspect()
+	var dist := wide * 0.54 / (tan(deg_to_rad(cam.fov) * 0.5) * ratio) + z * 0.5
+	cam.position = to + Vector3(0, sin(0.40), cos(0.40)) * dist
+	cam.look_at(to)
+	for _f in 6:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(_args.path)
+	print("Saved screenshot ", _args.path)
 
 
 # ------------------------------------------------------------------ checks
