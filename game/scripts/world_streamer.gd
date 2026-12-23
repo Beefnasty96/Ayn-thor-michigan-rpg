@@ -38,6 +38,7 @@ var _interiors := {}              ## "i_j_b" -> {"k", "bi", "node" (null while b
 var _int_tasks := {}              ## task id -> key
 var _int_done: Array = []
 var _int_timer := 0.0
+var furniture := FurnitureStreamer.new(self)
 
 
 func setup(map_catalog: MapCatalog, tree_density: float) -> void:
@@ -55,6 +56,11 @@ func to_scene(world_xy: Vector2, z: float) -> Vector3:
 
 func to_world(p: Vector3) -> Vector2:
 	return Vector2(origin.x + p.x, origin.y - p.z)
+
+
+## A point of the scene, seen from tile k's node.
+func to_tile(k: Vector2i, p: Vector3) -> Vector3:
+	return Vector3(p.x + origin.x - k.x * TILE, p.y, p.z + (k.y + 1) * TILE - origin.y)
 
 
 func tile_of(world_xy: Vector2) -> Vector2i:
@@ -138,7 +144,9 @@ func _process(_delta: float) -> void:
 	if _int_timer <= 0.0:
 		_int_timer = 0.3
 		_update_interiors()
+		furniture.update(_interiors, target.global_position)
 	_collect_interiors()
+	furniture.collect(_interiors)
 	_animate_doors(_delta)
 
 
@@ -332,6 +340,10 @@ func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, label: String) -> Mesh
 	return mi
 
 
+func is_loaded(k: Vector2i) -> bool:
+	return _loaded.has(k)
+
+
 func loaded_count() -> int:
 	return _loaded.size()
 
@@ -410,10 +422,16 @@ func _update_interiors() -> void:
 func update_interiors_now() -> void:
 	_int_timer = 0.3
 	_update_interiors()
+	furniture.update(_interiors, target.global_position)
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size()
+	return _int_tasks.size() + _int_done.size() + furniture.pending()
+
+
+## What can be searched within reach of a point in the scene, see FurnitureStreamer.
+func containers_near(at: Vector3, within: float) -> Array:
+	return furniture.containers_near(_interiors, at, within)
 
 
 func _collect_interiors() -> void:
@@ -456,6 +474,7 @@ func _collect_interiors() -> void:
 		it.node = node
 		it.floors = r.get("floors", 0)
 		it.stair = r.get("stair", {})
+		it.homes = r.get("homes", [])
 	if not batch.is_empty():
 		_open_windows()
 
@@ -548,3 +567,4 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(id)
 	for id in _int_tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
+	furniture.finish()

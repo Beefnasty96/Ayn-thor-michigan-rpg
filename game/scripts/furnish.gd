@@ -50,8 +50,6 @@ const CARS := [Color(0.70, 0.08, 0.08, S.F_METAL / 255.0), Color(0.12, 0.20, 0.4
 	Color(0.15, 0.15, 0.16, S.F_METAL / 255.0), Color(0.55, 0.57, 0.60, S.F_METAL / 255.0), Color(0.30, 0.38, 0.28, S.F_METAL / 255.0)]
 const TURN_AREA := 75.0          ## rooms up to this size (m²) are tried in every orientation
 const CHECK_AREA := 1500.0        ## ... and up to this one checked for corners nobody can get to
-const CELL := 0.25               ## grid of that check
-const REACH := 0.37              ## how close to things a person gets (their radius and a bit)
 
 static var off := false          ## (for tests of the bare rooms)
 
@@ -76,9 +74,10 @@ var _trial := false              # only measuring what fits
 var _lost := 0.0                 # floor area of items that didn't fit
 var _solid: Array = []           # what you bump into, while trying
 var _points: Array = []          # where people come in
-var _mask: PackedByteArray       # grid of the room: 1 where a person can stand
-var _nx := 0
-var _ny := 0
+var reach: RoomReach
+var ways: Array = []             # between the doors
+var placed: Array = []           # what was put down for good
+var home := false                # HomeFurnish does the furniture
 var W := 0.0
 var D := 0.0
 
@@ -183,6 +182,8 @@ func put(u0: float, v0: float, u1: float, v1: float, h0: float, h1: float, col: 
 			_solid.append(r)
 		return true
 	budget -= 1
+	if home and collide and h0 < 1.7:
+		placed.append(r)
 	var c := fr.rect_uv(r)
 	var z0 := _z + h0
 	var z1 := _z + minf(h1, _h - 0.05)   # never through the ceiling
@@ -204,6 +205,23 @@ func put(u0: float, v0: float, u1: float, v1: float, h0: float, h1: float, col: 
 
 func pick(a: Array) -> Color:
 	return a[rng.randi() % a.size()]
+
+
+## A room of a home (see HomeFurnish): not furnished here, but noted down for later. Only the car
+## in a garage is put in right away. {} if there is nothing to do in it.
+func survey(m: Dictionary, ring: PackedVector2Array, look: Dictionary, level: int) -> RoomSurvey:
+	_box = m.box
+	if off or _box.size.x < 1.0 or _box.size.y < 1.0:
+		return null
+	placed = []
+	home = true
+	if m.role == "garage":
+		room(m)
+	home = false
+	_id = m.id
+	_keep_free(m)
+	_make_reach(m)
+	return RoomSurvey.take(self, m, ring, look, level, _h)
 
 
 ## Furnish one room (from FloorPlanner.solve).
@@ -243,13 +261,13 @@ func room(m: Dictionary) -> void:
 	var best := INF
 	var choice: Array = ways[0]
 	var strips := []
-	_make_mask(m)
+	_make_reach(m)
 	_trial = true
 	for way: Array in ways:
 		var lost := _try(rect, way, role, state) + (0.0 if int(way[0]) == front else 0.05)
 		if lost >= best - 0.001:
 			continue
-		var cut := _cut_off()
+		var cut := reach.cut_off(_solid)
 		lost += 2.0 * float(cut[0])
 		if lost < best - 0.001:
 			best = lost
@@ -263,7 +281,7 @@ func room(m: Dictionary) -> void:
 			break
 		_blocked.append_array(strips)
 		_try(rect, choice, role, state)
-		strips = _cut_off()[1]
+		strips = reach.cut_off(_solid)[1]
 	_trial = false
 	rng.state = state
 	_use(rect, choice[0])
@@ -282,101 +300,11 @@ func _try(rect: Rect2, way: Array, role: String, state: int) -> float:
 	return _lost
 
 
-func _make_mask(m: Dictionary) -> void:
-	_nx = maxi(1, int(_box.size.x / CELL))
-	_ny = maxi(1, int(_box.size.y / CELL))
-	_mask = PackedByteArray()
-	_mask.resize(_nx * _ny)
-	var whole := float(m.area) > _box.get_area() - 0.05
+func _make_reach(m: Dictionary) -> void:
 	var stair := planner.stair()
-	var flight := Rect2() if stair.is_empty() else (stair.flight as Rect2).grow(REACH)
-	for j in _ny:
-		for i in _nx:
-			var p := _box.position + Vector2(i + 0.5, j + 0.5) * CELL
-			var ok := p.x > _box.position.x + REACH + 0.05 and p.y > _box.position.y + REACH + 0.05 \
-				and p.x < _box.end.x - REACH - 0.05 and p.y < _box.end.y - REACH - 0.05
-			if ok and not whole:
-				ok = planner.room_at(p + Vector2(0.3, 0.3)) == _id and planner.room_at(p - Vector2(0.3, 0.3)) == _id \
-					and planner.room_at(p + Vector2(0.3, -0.3)) == _id and planner.room_at(p + Vector2(-0.3, 0.3)) == _id
-			if ok and flight.size.x > 0.0:
-				ok = not flight.has_point(p)
-			_mask[j * _nx + i] = 1 if ok else 0
-
-
-## [area nobody can get to with the furniture just tried, strips that would open it up]
-func _cut_off() -> Array:
-	var g2 := _mask.duplicate()
-	for r: Rect2 in _solid:
-		var a := ((r.position - _box.position - Vector2(REACH, REACH)) / CELL - Vector2(0.5, 0.5)).ceil()
-		var b := ((r.end - _box.position + Vector2(REACH, REACH)) / CELL - Vector2(0.5, 0.5)).floor()
-		for j in range(maxi(0, int(a.y)), mini(_ny - 1, int(b.y)) + 1):
-			for i in range(maxi(0, int(a.x)), mini(_nx - 1, int(b.x)) + 1):
-				if g2[j * _nx + i] == 1:
-					g2[j * _nx + i] = 2
-	# 1 free, 2 furniture, 3 reached
-	for p: Vector2 in _points:
-		var c := Vector2i(((p - _box.position) / CELL).floor())
-		var from := -1
-		for d: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1),
-				Vector2i(1, -1), Vector2i(-1, 1)]:
-			var o := c + d
-			if o.x >= 0 and o.y >= 0 and o.x < _nx and o.y < _ny and g2[o.y * _nx + o.x] in [1, 3]:
-				from = o.y * _nx + o.x
-				break
-		if from >= 0 and g2[from] == 1:
-			_flood(g2, from, 1, 3)
-		elif from < 0:
-			g2[clampi(c.y, 0, _ny - 1) * _nx + clampi(c.x, 0, _nx - 1)] = 3   # walled in: open it up too
-	var area := 0.0
-	var strips := []
-	for q in g2.size():
-		if g2[q] == 1:
-			var part := _flood(g2, q, 1, 4)
-			if part.size() * CELL * CELL > 0.8:
-				area += part.size() * CELL * CELL
-				var way := _way_out(g2, part)
-				if not way.is_empty():
-					strips.append_array(way)
-	return [area, strips]
-
-
-func _flood(grid: PackedByteArray, from: int, was: int, becomes: int) -> PackedInt32Array:
-	var cells := PackedInt32Array([from])
-	grid[from] = becomes
-	var n := 0
-	while n < cells.size():
-		var q := cells[n]
-		n += 1
-		var x := q % _nx
-		for o: int in [q - 1 if x > 0 else -1, q + 1 if x < _nx - 1 else -1, q - _nx, q + _nx]:
-			if o >= 0 and o < grid.size() and grid[o] == was:
-				grid[o] = becomes
-				cells.append(o)
-	return cells
-
-
-## Shortest way from a closed-off part of the grid through furniture (2) to where people get to (3).
-func _way_out(grid: PackedByteArray, part: PackedInt32Array) -> Array:
-	var from := {}
-	var queue := part.duplicate()
-	for q in part:
-		from[q] = -1
-	var n := 0
-	while n < queue.size():
-		var q := queue[n]
-		n += 1
-		if grid[q] == 3:
-			var out := []
-			while q >= 0:
-				out.append(Rect2(_box.position + Vector2(q % _nx + 0.5, q / _nx + 0.5) * CELL, Vector2.ZERO).grow(0.42))
-				q = from[q]
-			return out
-		var x := q % _nx
-		for o: int in [q - 1 if x > 0 else -1, q + 1 if x < _nx - 1 else -1, q - _nx, q + _nx]:
-			if o >= 0 and o < grid.size() and grid[o] >= 2 and not from.has(o):
-				from[o] = q
-				queue.append(o)
-	return []
+	reach = RoomReach.new()
+	reach.points = _points
+	reach.setup(_box, float(m.area) > _box.get_area() - 0.05, func(p): return planner.room_at(p) == _id, Rect2() if stair.is_empty() else stair.flight)
 
 
 func _use(rect: Rect2, front: int) -> void:
@@ -419,7 +347,8 @@ func _keep_free(m: Dictionary) -> void:
 			for x: float in [f.position[a] - 0.48, f.end[a] + 0.48]:
 				points.append(InteriorBuilder._stair_end(stair, x))
 	_points = points
-	_blocked.append_array(planner.paths(_id, points))
+	ways = planner.paths(_id, points)
+	_blocked.append_array(ways)
 
 
 func _fill(role: String) -> void:
@@ -1011,6 +940,8 @@ func _garage() -> void:
 	# The car to one side, so there is a way past it.
 	if W > 3.0 and D > 5.2:
 		_car(0.25 if W < 5.5 else W / 2 - 0.9, 0.4, pick(CARS))
+	if home:
+		return
 	if D > 6.6 or W > 5.5:
 		put_run(0.02, D - 0.6, minf(W - 0.9, 2.4), D - 0.02, 0.0, 0.9, WOOD)                    # workbench
 		put_run(0.02, D - 0.35, minf(W - 0.9, 2.4), D - 0.02, 1.3, 2.0, STEEL.darkened(0.2), false)   # shelves

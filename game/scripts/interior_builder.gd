@@ -711,7 +711,8 @@ static var debug := false
 
 
 ## Generate the inside of building `b` from its plan (see plan_building). Returns
-## {"mesh": ArrayMesh, "glass": ArrayMesh, "shape": ConcavePolygonShape3D, "floors", "stair"} or {}.
+## {"mesh": ArrayMesh, "glass": ArrayMesh, "shape": ConcavePolygonShape3D, "floors", "stair",
+## "homes": rooms for HomeFurnish} or {}.
 static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if plan.is_empty():
 		return {}
@@ -771,6 +772,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	furn.focus = door_f
 
 	var solved := {}
+	var homes := []
 	for k in mini(nfl, 2):
 		var use := kind if k == 0 else upper_kind
 		var cells := []
@@ -805,6 +807,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 			else:
 				cells = planner.landing_layout(upper_kind, stair)
 		solved = planner.solve(cells, stair, starts, k)
+		solved["surveys"] = {}
 		if debug:
 			print("INTERIOR %s floor=%d size=%s front=%d door=%s area=%.0f rooms=%d" % [use, k, region.size, front, door_f - region.position,
 				absf(area), solved.rooms.size()])
@@ -813,7 +816,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				print("   %s %s doors=%d%s" % [m.role, Rect2((m.box as Rect2).position - region.position, (m.box as Rect2).size), m.doors.size(),
 					"" if int(m.depth) >= 0 else " CLOSED"])
 		for floor_k in (range(1, nfl) if k == 1 else [0]):
-			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl)
+			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes)
 
 	if nfl > 1:
 		_flights(g, fr, stair, floor0, storey, nfl)
@@ -822,6 +825,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var res := g.result()
 	if not res.is_empty():
 		res["floors"] = nfl
+		var key := rng.randi()
+		HomeFurnish.assign(homes.filter(func(e): return not e.has("of")), kind if kind in HomeFurnish.KINDS else upper_kind, key)
+		OfficeFurnish.assign_offices(homes.filter(func(e): return e.has("of")), key)
+		res["homes"] = homes
 		if nfl > 1:
 			var a := 0 if stair.along_x else 1
 			var dir := fr.ex if stair.along_x else fr.ey
@@ -882,7 +889,7 @@ static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictiona
 
 ## Everything on one storey: floors, ceilings, walls, doorways, furniture.
 static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictionary, finish: RoomFinish, use: String,
-		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int) -> void:
+		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int, homes: Array) -> void:
 	var fr := g.fr
 	var look: Dictionary = plan.facade
 	var storey: float = look.storey
@@ -943,8 +950,21 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 
 	furn.start(solved, z, z_top - z)
 	for r: int in rooms:
-		if int(rooms[r].depth) >= 0:
-			furn.room(rooms[r])
+		var m: Dictionary = rooms[r]
+		if int(m.depth) < 0:
+			continue
+		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
+		var is_home := room_use in HomeFurnish.KINDS
+		if m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
+			# Homes and offices are furnished later (HomeFurnish). All storeys above the first have the same rooms.
+			if k <= 1:
+				solved.surveys[r] = furn.survey(m, ring, look, k)
+			if solved.surveys.get(r) != null:
+				homes.append({"room": solved.surveys[r], "k": k, "z": z, "c": fr.to_uv((m.box as Rect2).get_center())})
+				if not is_home:
+					homes[-1]["of"] = room_use
+		else:
+			furn.room(m)
 
 
 ## A wall between two rooms, with its doorways.

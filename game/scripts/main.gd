@@ -43,6 +43,7 @@ var crosshair: Control
 var _note_left := 0.0
 var prompt: Label
 var speedo: Label
+var searcher: Searcher
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
@@ -55,6 +56,14 @@ var _travel_msg := ""
 func _ready() -> void:
 	_parse_args()
 	_make_environment()
+	if _shot.has("furniture") or _shot.has("homes"):
+		var test: Node = FurnitureTest.new() if _shot.has("furniture") else HomeTest.new()
+		add_child(test)
+		test.run.call_deferred(_shot)
+		set_process(false)
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+		return
 	catalog = MapCatalog.new()
 	catalog.name = "MapCatalog"
 	catalog.builtin_root = _shot.get("data", catalog.builtin_root)
@@ -92,6 +101,10 @@ func _ready() -> void:
 	cover.name = "GroundCover"
 	add_child(cover)
 	cover.setup(streamer)
+	searcher = Searcher.new()
+	searcher.name = "Searcher"
+	add_child(searcher)
+	searcher.setup(player, streamer)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
@@ -446,6 +459,9 @@ func _update_ride_hud() -> void:
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
 		return
+	prompt.text = searcher.prompt(pad)
+	if prompt.text != "" or searcher.is_open():
+		return
 	var near := player.vehicle_in_reach() if not player.flying else null
 	prompt.text = "" if near == null else "%s   Ride %s" % ["X" if pad else "E", near.title]
 
@@ -636,6 +652,10 @@ func _enter_test(kind: String) -> void:
 	print("AUTOTEST enter: %s/%s \"%s\" floors=%d step=%.2f inside_depth=%.2f y=%.2f floor=%.2f on_floor=%s door_open=%.2f" % [
 		pick.cls, pick.kind, pick.name, pick.floors, float(d.floor) - float(d.ground), depth, player.global_position.y,
 		float(d.floor), player.is_on_floor(), float(d.open)])
+	if _shot.has("search"):
+		await HomeTest.search(self, streamer._interiors["%d_%d_%d" % [k.x, k.y, pick.bi]], _shot.get("path", ""))
+		if int(_shot.search) > 1:
+			await HomeTest.search_around(self, int(_shot.search) - 1)
 	if _shot.has("path"):
 		await _save_view(_shot.path.replace(".png", "_inside.png"))
 		player.set_look(atan2(-inward.x, -inward.y) + PI * 0.5, -0.1)

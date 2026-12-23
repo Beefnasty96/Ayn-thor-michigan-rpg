@@ -102,6 +102,26 @@ func _init(tree_density: float) -> void:
 	}
 
 
+static var _furniture: ShaderMaterial
+static var _furniture_shadow: ShaderMaterial
+
+
+static func furniture_material() -> ShaderMaterial:
+	if _furniture == null:
+		_furniture = ShaderMaterial.new()
+		_furniture.shader = load("res://shaders/furniture.gdshader")
+		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
+		_furniture.set_shader_parameter("skin_relief", preload("res://textures/furniture_relief.jpg"))
+	return _furniture
+
+
+static func furniture_shadow_material() -> ShaderMaterial:
+	if _furniture_shadow == null:
+		_furniture_shadow = ShaderMaterial.new()
+		_furniture_shadow.shader = load("res://shaders/furniture_shadow.gdshader")
+	return _furniture_shadow
+
+
 ## Buildings with an inside to look into: (Facade.building_id, floors built), at most 16.
 func set_open_buildings(ids: PackedVector2Array) -> void:
 	ids.resize(16)
