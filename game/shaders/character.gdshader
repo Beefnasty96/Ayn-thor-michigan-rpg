@@ -1,0 +1,35 @@
+// People and zombies: the painted texture, lit softly. Also draws both sides, for hair.
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap;
+
+uniform sampler2D skin : source_color, filter_linear_mipmap;
+// Bullet holes: xy where on the texture, z texture per meter, w size of the stain in meters.
+const int MOST = 12;
+uniform int wound_count = 0;
+uniform vec4 wounds[MOST];
+
+#include "near.gdshaderinc"
+
+void vertex() {
+	POSITION = place(PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)));
+}
+
+float rough_edge(vec2 p) {
+	return sin(p.x * 310.0 + sin(p.y * 270.0) * 2.0) * sin(p.y * 350.0 + sin(p.x * 230.0) * 2.0);
+}
+
+void fragment() {
+	vec3 c = texture(skin, UV).rgb;
+	float wet = 0.0;
+	for (int i = 0; i < wound_count; i++) {
+		vec2 d = (UV - wounds[i].xy) / wounds[i].z;
+		float r = length(d) * (1.0 + 0.28 * rough_edge(d));
+		float stain = 1.0 - smoothstep(wounds[i].w * 0.45, wounds[i].w, r);
+		c = mix(c, vec3(0.17, 0.012, 0.012), stain * 0.88);
+		c = mix(c, vec3(0.018, 0.002, 0.002), 1.0 - smoothstep(0.005, 0.009, r));
+		wet = max(wet, stain);
+	}
+	ALBEDO = c;
+	ROUGHNESS = mix(0.9, 0.35, wet);
+	SPECULAR = mix(0.15, 0.4, wet);
+}

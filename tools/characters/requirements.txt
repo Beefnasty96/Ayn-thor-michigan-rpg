@@ -1,0 +1,5 @@
+# People and zombies (tools/characters/build.py). Python 3.13 for bpy 5.
+bpy>=5.0
+numpy>=2.0
+scipy>=1.13
+pillow>=10
