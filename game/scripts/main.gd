@@ -73,14 +73,14 @@ func _ready() -> void:
 	add_child(player)
 	streamer.target = player
 	player.streamer = streamer
-	searcher = Searcher.new()
-	searcher.name = "Searcher"
-	add_child(searcher)
-	searcher.setup(player, streamer)
 	cover = GroundCover.new()
 	cover.name = "GroundCover"
 	add_child(cover)
 	cover.setup(streamer)
+	searcher = Searcher.new()
+	searcher.name = "Searcher"
+	add_child(searcher)
+	searcher.setup(player, streamer)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
