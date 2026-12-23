@@ -175,6 +175,7 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
 
 ![Some of the furniture](docs/screenshots/furniture/furniture_variety.jpg)
 ![Rooms of houses in Traverse City](docs/screenshots/furniture/rooms.jpg)
+![The search menu](docs/screenshots/furniture/search_menu.jpg)
 
 Homes, apartments, garages and sheds are furnished from **321 designs, 282 of which can be searched**:
 dressers, nightstands, wardrobes, bookcases, kitchen cabinets, refrigerators, stoves, trash cans,
