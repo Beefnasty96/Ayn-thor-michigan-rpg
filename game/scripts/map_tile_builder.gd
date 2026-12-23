@@ -699,7 +699,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 						norms.append_array([outward, outward, outward, outward])
 						cols.append_array([band[2], band[2], band[2], band[2]])
 						uvs.append_array([Vector2(pc[0], z0 - floor0), Vector2(pc[1], z0 - floor0), Vector2(pc[1], z1 - floor0), Vector2(pc[0], z1 - floor0)])
-						Facade.attributes(look, w, pc[0], pc[1], pc[4], heights, uv2s, custom)
+						Facade.attributes(look, w, pc[4], heights, uv2s, custom)
 						_add_tri(idx, verts, i0, i0 + 1, i0 + 2, outward)
 						_add_tri(idx, verts, i0, i0 + 2, i0 + 3, outward)
 		if gable:

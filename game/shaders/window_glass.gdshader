@@ -8,6 +8,7 @@ varying flat int v_packed;
 varying flat float v_storey;
 varying flat float v_id;
 varying flat float v_top;
+varying flat int v_slot;
 varying vec3 wpos;
 varying vec3 wnrm;
 
@@ -15,6 +16,7 @@ void vertex() {
 	v_storey = max(CUSTOM0.x, 0.5);
 	v_packed = int(CUSTOM0.y + 0.5);
 	v_id = CUSTOM0.z;
+	v_slot = slot_of(v_id);
 	v_top = floor(CUSTOM0.w / 1024.0) * 0.05;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
@@ -23,6 +25,8 @@ void vertex() {
 void fragment() {
 	Win w = find_window(UV, UV2, v_storey, v_packed, v_top);
 	if (!is_glass(w.style) || w.d > -0.03) discard;
+	int state = window_state(w, v_slot);
+	if (state != WIN_SHUT && part_at(w, state) != PART_GLASS) discard;
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	vec3 n = normalize(wnrm);
 	vec3 r = reflect(v, n);
@@ -38,5 +42,10 @@ void fragment() {
 		float s = hash3(floor(w.p.x / 0.33), floor(w.p.y / 0.35), 4.0);
 		ALBEDO = pow(0.75 * (0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + s))), vec3(2.2));
 		ALPHA = 0.72;
+	}
+	if (state == WIN_BROKEN) {
+		// Dusty shards with bright edges, easy to see.
+		ALBEDO = mix(ALBEDO, vec3(0.55, 0.64, 0.64), 0.6);
+		ALPHA = max(ALPHA, 0.55);
 	}
 }

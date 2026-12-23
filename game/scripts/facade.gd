@@ -154,10 +154,12 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 
 
 ## Layout of every outside wall: per ring edge {"n": bays, "bw": bay width, "g", "u": styles at
-## street level and above, "seg": length, "from": lowest storey with windows}.
+## street level and above, "seg": length, "from": lowest storey with windows, "first": number of
+## its first bay, counted round the building}.
 static func layout(ring: PackedVector2Array, area: float, kind: String, masonry: bool, floors: int, storey: float,
 		floor0: float, doors: Array, rnd: int, occ: Dictionary, self_bi: int) -> Array:
 	var out := []
+	var first := 0
 	for q in ring.size():
 		var p0 := ring[q]
 		var p1 := ring[(q + 1) % ring.size()]
@@ -178,8 +180,34 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 			if from >= floors:
 				st = [NONE, NONE]
 		var b := bays(st[0], st[1], seg)
-		out.append({"n": b[0], "bw": b[1], "g": st[0], "u": st[1], "seg": seg, "from": from})
+		out.append({"n": b[0], "bw": b[1], "g": st[0], "u": st[1], "seg": seg, "from": from, "first": first})
+		first += int(b[0])
 	return out
+
+
+## Size of a window: [width, sill, head], as window_size() in facade.gdshaderinc.
+static func window_size(style: int, bw: float, storey: float) -> Vector3:
+	var top := storey - 0.35
+	var w := window_width(style, bw)
+	match style:
+		HOUSE, SHUTTERS: return Vector3(w, 0.85, minf(2.15, top))
+		APARTMENT: return Vector3(w, 0.75, minf(2.2, top))
+		OFFICE: return Vector3(w, 0.85, minf(2.55, top))
+		PUNCHED: return Vector3(w, 0.75, minf(2.45, top))
+		SCHOOL: return Vector3(w, 0.9, minf(2.75, top))
+		ARCHED: return Vector3(w, 1.3, clampf(storey - 1.4, 2.4, 5.6))
+		HIGH: return Vector3(w, storey - 1.7, storey - 0.8)
+		SHOP: return Vector3(w, 0.4, minf(2.6, top))
+		GARAGE: return Vector3(w, 0.0, minf(2.15, top))
+		GLASSHOUSE: return Vector3(w, 0.35, storey - 0.1)
+		CURTAIN: return Vector3(w, 0.25, storey - 0.55)
+		DECK: return Vector3(w, 1.05, storey - 0.5)
+		BARN: return Vector3(w, 0.0, minf(3.2, top))
+	return Vector3(w, 0.0, minf(3.7, top))
+
+
+static func is_glass(style: int) -> bool:
+	return not style in [NONE, GARAGE, DECK, BARN, TRUCK]
 
 
 ## Doors wide enough for a car or a truck, in facade.gdshaderinc: [widest, bay minus this].
@@ -242,8 +270,8 @@ static func pieces(w: Dictionary, gaps: Array, z_low: float, floor0: float, stor
 
 
 ## Vertex data for the shaders: UV2 and CUSTOM0 (see facade.gdshaderinc).
-static func uv2(w: Dictionary, x: float) -> Vector2:
-	return Vector2((x - MARGIN) / float(w.bw), w.bw) if int(w.n) > 0 else Vector2(0.0, -float(w.seg))
+static func uv2(w: Dictionary) -> Vector2:
+	return Vector2(w.first, w.bw) if int(w.n) > 0 else Vector2(0.0, -float(w.seg))
 
 
 static func packed(w: Dictionary, windows := true) -> float:
@@ -273,11 +301,10 @@ static func skirt(t: Dictionary, p0: Vector2, p1: Vector2, floor0: float) -> flo
 
 
 ## Add the four corners' UV2 and CUSTOM0 of a wall piece from x0 to x1 meters.
-static func attributes(f: Dictionary, w: Dictionary, x0: float, x1: float, windows: bool, height: float,
+static func attributes(f: Dictionary, w: Dictionary, windows: bool, height: float,
 		uv2s: PackedVector2Array, custom: PackedFloat32Array) -> void:
-	var a := uv2(w, x0)
-	var b := uv2(w, x1)
-	uv2s.append_array([a, b, b, a])
+	var a := uv2(w)
+	uv2s.append_array([a, a, a, a])
 	var p := packed(w, windows)
 	for k in 4:
 		custom.append_array([f.storey, p, f.id, height])

@@ -97,7 +97,7 @@ func dress() -> void:
 
 
 func usable() -> bool:
-	return player.vehicle == null and not player.flying
+	return player.vehicle == null and not player.flying and not player.climbing()
 
 
 func swinging() -> bool:
@@ -192,8 +192,14 @@ func _strike(move: String) -> void:
 		var way := look.rotated(across, deg_to_rad(off.x)).rotated(side, deg_to_rad(off.y))
 		if _hit_body(eye, way, side, reach, FORCE[move] * randf_range(0.93, 1.07)):
 			return
-	var wall := bullets.ray(eye, eye + look * reach, [player.get_rid()])
-	if not wall.is_empty():
+	var wall := bullets.sight(eye, eye + look * reach, [player.get_rid()])
+	var pane: Dictionary = {} if wall.is_empty() else bullets.streamer.openings.pane_at(wall.position)
+	if not pane.is_empty():
+		# Through the glass, and on.
+		bullets.smash(pane.window, wall.position, look * 3.0)
+		_kick = -0.012
+		landed.emit({"wall": true, "glass": true})
+	elif not wall.is_empty():
 		bullets.chop_mark(wall, side, look * FORCE[move] * 0.2)
 		_kick = -0.02
 		_near_hold.pause = 0.05
@@ -206,7 +212,7 @@ func _strike(move: String) -> void:
 
 func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: float) -> bool:
 	var to := eye + way * reach
-	var wall := bullets.ray(eye, to, [player.get_rid()])
+	var wall := bullets.sight(eye, to, [player.get_rid()])
 	if not wall.is_empty():
 		to = wall.position
 	var who: ZombieShow = null

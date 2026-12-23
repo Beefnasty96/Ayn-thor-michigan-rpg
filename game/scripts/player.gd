@@ -7,7 +7,7 @@ extends CharacterBody3D
 ##   Y / F              toggle fly     RT / E, LT / Q       fly up / down
 ##   R1 (in fly mode)   fly faster
 ##   Select / T         fast travel to the next town (handled in main.gd)
-##   X / E              get on or off a vehicle
+##   X / E              get on or off a vehicle, search furniture, doors and windows (searcher.gd, entry_menu.gd)
 ##   R3 / V             first or third person       D-pad left / C      man or woman
 ##   D-pad right / 1    pistol, axe or empty hands    RT, LT, B           use it: player_gun.gd, player_axe.gd
 ## Riding:
@@ -44,11 +44,15 @@ var gun: PlayerGun
 var axe: PlayerAxe
 var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
+var _climb := {}                     ## going through a window, see climb()
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 
 const EYE := Vector3(0, 1.65, 0)
 const SWIM_DEPTH := 1.25             ## deeper than this you float
 const BEHIND := Vector3(0.45, 0.15, 2.7)   ## the camera in third person, from the eyes
+## Went through a window.
+signal climbed
+
 const REACH := 2.6                   ## how close to stand to get on a vehicle
 
 
@@ -135,11 +139,18 @@ func _setup_input() -> void:
 	_bind("reload", [_key(KEY_R), _btn(JOY_BUTTON_B)])
 	_bind("next_weapon", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
+	# In menus. (Godot's own ui_ actions don't have the gamepad's buttons.)
+	_bind("menu_yes", [_key(KEY_ENTER), _key(KEY_E), _btn(JOY_BUTTON_A), _btn(JOY_BUTTON_X)])
+	_bind("menu_no", [_key(KEY_ESCAPE), _btn(JOY_BUTTON_B)])
+	_bind("menu_up", [_key(KEY_UP), _key(KEY_W), _btn(JOY_BUTTON_DPAD_UP)])
+	_bind("menu_down", [_key(KEY_DOWN), _key(KEY_S), _btn(JOY_BUTTON_DPAD_DOWN)])
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look(Vector2(event.relative.x, event.relative.y) * MOUSE_LOOK)
+	elif climbing():
+		return
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("toggle_mouse"):
@@ -189,6 +200,7 @@ func set_body(kind: String) -> void:
 
 
 func set_flying(on: bool) -> void:
+	_end_climb()
 	flying = on
 	velocity = Vector3.ZERO
 	# No collision while flying so you can cross the map freely.
@@ -303,7 +315,9 @@ func _show_body() -> void:
 	var on_ground := is_on_floor()
 	var local := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
 	var speed := local.length()
-	if on_ground or _water_level > global_position.y:
+	if climbing():
+		body.play("run", 0.2, 0.6)
+	elif on_ground or _water_level > global_position.y:
 		body.go(speed, local.z > 0.3 * speed)
 	elif velocity.y > 1.0 or velocity.y < -3.0:
 		body.play("fall", 0.25)
@@ -313,6 +327,9 @@ func _show_body() -> void:
 		var s := streamer.surface_at(streamer.to_world(global_position), global_position.y + 0.5)
 		if not s.is_empty():
 			lift = clampf(float(s[0]) - global_position.y, 0.0, 0.3)
+	if climbing():
+		# The head is as low as the window; the feet go over the sill.
+		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
 	body.position.y = lerpf(body.position.y, lift, 0.4)
 	var from := global_transform * EYE
 	var to := from + camera.global_transform.basis * BEHIND
@@ -375,12 +392,70 @@ func follow_vehicle(delta: float) -> void:
 	camera.global_transform = Transform3D(dir, to)
 
 
+func climbing() -> bool:
+	return not _climb.is_empty()
+
+
+## Go through a window: up to it, over the sill and down on the other side. `way`: Openings.way_through().
+func climb(way: Dictionary) -> void:
+	var dir: Vector3 = way.way
+	var hole: Vector3 = way.hole
+	var feet: Vector3 = way.feet
+	# From high up, let go below the sill and fall the rest.
+	feet.y = maxf(feet.y, float(way.low) - 1.4)
+	_climb = {"at": 0.0, "low": way.low, "yaw": atan2(-dir.x, -dir.z), "from_yaw": rotation.y, "from_pitch": _pitch,
+		"path": [global_position + EYE, hole - dir * 0.30, hole + dir * 0.25, feet + EYE + Vector3.UP * 0.02]}
+	velocity = Vector3.ZERO
+	_shape.disabled = true
+	if streamer != null and not streamer.origin_shifted.is_connected(_shift_climb):
+		streamer.origin_shifted.connect(_shift_climb)
+
+
+const CLIMB_TIMES := [0.0, 0.45, 0.85, 1.3]     ## when the head is at each place of the path
+
+func _climb_on(delta: float) -> void:
+	_climb.at += delta
+	var t: float = _climb.at
+	var path: Array = _climb.path
+	var leg := 0
+	while leg < 2 and t > CLIMB_TIMES[leg + 1]:
+		leg += 1
+	var f := clampf((t - CLIMB_TIMES[leg]) / (CLIMB_TIMES[leg + 1] - CLIMB_TIMES[leg]), 0.0, 1.0)
+	var p: Vector3 = (path[leg] as Vector3).lerp(path[leg + 1], f if leg == 1 else (f * (2.0 - f) if leg == 0 else f * f * (3.0 - 2.0 * f)))
+	global_position = p - EYE
+	velocity = Vector3.ZERO
+	var turn := smoothstep(0.0, 0.4, t)
+	if turn < 1.0:
+		rotation.y = lerp_angle(_climb.from_yaw, _climb.yaw, turn)
+		_pitch = lerpf(_climb.from_pitch, -0.12, turn)
+	camera.rotation.z = sin(clampf(t / 1.3, 0.0, 1.0) * PI) * 0.10
+	if t >= CLIMB_TIMES[3]:
+		_end_climb()
+		climbed.emit()
+
+
+func _end_climb() -> void:
+	if climbing():
+		_climb = {}
+		_shape.disabled = vehicle != null
+		camera.rotation.z = 0.0
+
+
+func _shift_climb(shift: Vector3) -> void:
+	if climbing():
+		_climb.path = (_climb.path as Array).map(func(p): return p - shift)
+		_climb.low -= shift.y
+
+
 func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick != Vector2.ZERO:
 		# Finer when looking down the sights.
 		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
-	_move(delta)
+	if climbing():
+		_climb_on(delta)
+	else:
+		_move(delta)
 	if vehicle == null:
 		camera.rotation.x = _pitch + view_kick
 	_show_body()
