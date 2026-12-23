@@ -60,6 +60,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Move / look | left stick / right stick | WASD / mouse (click to capture) |
 | Jump / sprint | A / L3 | Space / Shift |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
+| Menu of the door or window you look at | X | E |
+| In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Fast travel to the next town | Select | T |
@@ -163,6 +165,25 @@ D-pad right (1 on a keyboard) goes from the pistol to the axe to empty hands.
   The model is made by `tools/weapons/fire_axe.py`.
 * **Check:** `--headless -- --axe=1`; `-- --axe=views --shot=out.png` for pictures.
 
+## Doors and windows
+
+![Doors and windows](docs/screenshots/entry/overview.jpg)
+
+Nothing opens by itself. Look at a door or a window from up to 2.3 m and X (E on a keyboard) opens a menu with what can be
+done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
+
+* **Doors:** about 75 % of the houses and 60 % of the other buildings are locked. From inside, any door can be unlocked and
+  opened. A door is never locked if there is no other way in (garages and sheds without windows): `openings.gd` looks for a
+  window that somebody can reach, fit through and stand behind.
+* **Windows:** open, close, break, clear the glass, climb through. House, apartment and older town windows open, but about half
+  of them are latched on the inside; shop fronts, offices and church windows only break. Climbing through a broken
+  window without clearing the glass cuts you, which is only a red flash for now: there is no health yet (`EntryMenu.cut_by_glass`).
+* **Bullets and the axe** break windows too, and bullets fly on through the hole.
+* What was opened, unlocked or broken stays that way until the game is closed (there are no saves yet).
+* **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
+* **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
+  [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+
 ## How the world works
 
 * **One coordinate system for the whole state.** Everything is in EPSG:3078 (NAD83 / Michigan
@@ -232,7 +253,7 @@ D-pad right (1 on a keyboard) goes from the pistol to the axe to empty hands.
   `game/scripts/floor_planner.gd` lays out the rooms: every room is reached from the front door,
   walls never end in a doorway, on the stairs or in a window, and `furnish.gd` keeps furniture off
   the ways between doors and checks that you can still walk everywhere.
-  Doors swing open as you walk up. The same building always gets the same layout.
+  Doors stay shut until you open them (see Doors and windows). The same building always gets the same layout.
 * **Buildings match their real use.** Each building is classified from its map type plus the
   businesses and places (Overture Maps places) that sit in it (`game/scripts/building_kinds.gd`):
   houses, apartments, stores, groceries, gas stations, restaurants, cafes, bars, banks, offices,

@@ -445,7 +445,7 @@ class Geo:
 			# (quad filled in plain values for these four corners)
 			uv2.resize(i0)
 			custom.resize(i0 * 4)
-			Facade.attributes(look, w, pc[0], pc[1], pc[4], height, uv2, custom)
+			Facade.attributes(look, w, pc[4], height, uv2, custom)
 		if not pc[4] or int(w.n) == 0:
 			return
 		var g0 := glass_v.size()
@@ -454,7 +454,7 @@ class Geo:
 		glass_v.append_array([Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y)])
 		glass_n.append_array([nrm, nrm, nrm, nrm])
 		glass_uv.append_array([Vector2(pc[0], y0 - floor0), Vector2(pc[1], y0 - floor0), Vector2(pc[1], y1 - floor0), Vector2(pc[0], y1 - floor0)])
-		Facade.attributes(look, w, pc[0], pc[1], true, height, glass_uv2, glass_custom)
+		Facade.attributes(look, w, true, height, glass_uv2, glass_custom)
 		glass_idx.append_array([g0, g0 + 1, g0 + 2, g0, g0 + 2, g0 + 3])
 
 	## A planar convex quad p0-p1-p2-p3 (in order) facing `nrm`.
@@ -712,7 +712,7 @@ static var debug := false
 
 ## Generate the inside of building `b` from its plan (see plan_building). Returns
 ## {"mesh": ArrayMesh, "glass": ArrayMesh, "shape": ConcavePolygonShape3D, "floors", "stair",
-## "homes": rooms for HomeFurnish} or {}.
+## "homes": rooms for HomeFurnish, "windows": see _windows()} or {}.
 static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if plan.is_empty():
 		return {}
@@ -773,6 +773,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 
 	var solved := {}
 	var homes := []
+	var windows := []
 	for k in mini(nfl, 2):
 		var use := kind if k == 0 else upper_kind
 		var cells := []
@@ -817,6 +818,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 					"" if int(m.depth) >= 0 else " CLOSED"])
 		for floor_k in (range(1, nfl) if k == 1 else [0]):
 			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes)
+		if k == 0:
+			windows = _windows(planner, solved, look, ring)
 
 	if nfl > 1:
 		_flights(g, fr, stair, floor0, storey, nfl)
@@ -829,12 +832,36 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		HomeFurnish.assign(homes.filter(func(e): return not e.has("of")), kind if kind in HomeFurnish.KINDS else upper_kind, key)
 		OfficeFurnish.assign_offices(homes.filter(func(e): return e.has("of")), key)
 		res["homes"] = homes
+		res["windows"] = windows
 		if nfl > 1:
 			var a := 0 if stair.along_x else 1
 			var dir := fr.ex if stair.along_x else fr.ey
 			res["stair"] = {"start": fr.to_uv(_stair_end(stair, (stair.flight as Rect2).position[a] - 0.7)), "dir": dir, "z": floor0,
 				"storey": storey, "length": (stair.flight as Rect2).size[a]}
 	return res
+
+
+## The windows at street level with a room behind them that can be reached from the doors, for Openings:
+## [{"q": wall, "x", "y": its middle along the wall and above the floor, "c": the same place, "unit"}, ...]
+static func _windows(planner: FloorPlanner, solved: Dictionary, look: Dictionary, ring: PackedVector2Array) -> Array:
+	var out := []
+	for q in ring.size():
+		var w: Dictionary = look.walls[q]
+		if int(w.n) == 0 or int(w.from) > 0 or not Facade.is_glass(w.g):
+			continue
+		var size := Facade.window_size(w.g, w.bw, look.storey)
+		var e := (ring[(q + 1) % ring.size()] - ring[q]).normalized()
+		var stretches := planner.behind(q)
+		for bay in int(w.n):
+			var x := Facade.MARGIN + (bay + 0.5) * float(w.bw)
+			for s: Array in stretches:
+				if x < s[0] or x > s[1] or int(s[2]) < 0 or int(solved.rooms[s[2]].depth) < 0:
+					continue
+				# Off the axis, where a shop's door would be.
+				out.append({"q": q, "x": x + size.x * 0.5 - 0.1, "y": minf((size.y + size.z) * 0.5, size.y + 0.8), "c": ring[q] + e * x,
+					"unit": solved.rooms[s[2]].unit})
+				break
+	return out
 
 
 ## "rooms", "hall" or "corridor" (see BuildingKinds.LAYOUT) for a storey of this size.

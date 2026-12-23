@@ -33,17 +33,18 @@ var _tasks := {}                  ## task id -> Vector2i
 const INTERIOR_RADIUS := 40.0     ## build insides of buildings this close (meters)
 const INTERIOR_KEEP := 60.0       ## and drop them past this
 const MAX_INTERIORS := 12
-const DOOR_OPEN_DIST := 2.4
 var _interiors := {}              ## "i_j_b" -> {"k", "bi", "node" (null while building)}
 var _int_tasks := {}              ## task id -> key
 var _int_done: Array = []
 var _int_timer := 0.0
 var furniture := FurnitureStreamer.new(self)
+var openings := Openings.new(self)     ## doors and windows
 
 
 func setup(map_catalog: MapCatalog, tree_density: float) -> void:
 	catalog = map_catalog
 	assets = WorldAssets.new(tree_density)
+	assets.set_window_states(openings.texture())
 
 
 func set_origin_near(world_xy: Vector2) -> void:
@@ -147,7 +148,9 @@ func _process(_delta: float) -> void:
 		furniture.update(_interiors, target.global_position)
 	_collect_interiors()
 	furniture.collect(_interiors)
-	_animate_doors(_delta)
+	openings.animate(_delta)
+	if openings.is_dirty():
+		_open_windows()
 
 
 func _maybe_recenter() -> void:
@@ -399,7 +402,7 @@ func _update_interiors() -> void:
 		if gone and it.node != null:
 			if is_instance_valid(it.node):
 				it.node.queue_free()
-			_close_door(it.k, it.bi)
+			openings.undress(it.k, it.bi)
 			_interiors.erase(key)
 	_open_windows()
 	for key in keep:
@@ -475,44 +478,22 @@ func _collect_interiors() -> void:
 		it.floors = r.get("floors", 0)
 		it.stair = r.get("stair", {})
 		it.homes = r.get("homes", [])
+		it.windows = r.get("windows", [])
+		openings.dress(key, it)
 	if not batch.is_empty():
 		_open_windows()
 
 
 ## Tell the building shader which buildings have an inside, so their windows are see-through.
 func _open_windows() -> void:
+	var keys := _interiors.keys().filter(func(key): return openings._built(_interiors[key]))
+	keys = openings.shown(keys)
 	var ids := PackedVector2Array()
-	for key in _interiors:
-		var it: Dictionary = _interiors[key]
-		if it.node != null and is_instance_valid(it.node) and int(it.get("floors", 0)) > 0 and ids.size() < 16:
-			ids.append(Vector2(Facade.building_id(it.k.x, it.k.y, it.bi), it.floors))
+	for key: String in keys:
+		var a := key.split("_")
+		ids.append(Vector2(Facade.building_id(int(a[0]), int(a[1]), int(a[2])), _interiors.get(key, {}).get("floors", 0)))
+	openings.paint(keys)
 	assets.set_open_buildings(ids)
-
-
-## Doors of buildings with an interior swing open when the player walks up to them.
-func _animate_doors(delta: float) -> void:
-	if _interiors.is_empty():
-		return
-	var w := to_world(target.global_position)
-	var y := target.global_position.y
-	for key in _interiors:
-		var it: Dictionary = _interiors[key]
-		if it.node == null or not _loaded.has(it.k):
-			continue
-		var e: Dictionary = _loaded[it.k]
-		var mm: MultiMesh = e.door_mm
-		if mm == null:
-			continue
-		var p := _local(it.k, w)
-		for d: Dictionary in InteriorBuilder.all_doors(e.doors[it.bi]):
-			if not d.has("mm"):
-				continue
-			var want := 1.0 if p.distance_to(d.c) < DOOR_OPEN_DIST and absf(y - float(d.floor) - 0.9) < 2.0 else 0.0
-			var cur: float = d.open
-			if is_equal_approx(cur, want):
-				continue
-			d.open = move_toward(cur, want, delta * 2.5)
-			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, d.open))
 
 
 ## Built interiors near the player, nearest first: [{"k", "bi", "door", "floors", "stair", "dist"}].
@@ -548,18 +529,6 @@ func find_kind(w: Vector2, kind: String) -> Dictionary:
 			if best.is_empty() or dist < float(best.dist):
 				best = {"k": k, "bi": bi, "dist": dist}
 	return best
-
-
-func _close_door(k: Vector2i, bi: int) -> void:
-	if not _loaded.has(k):
-		return
-	var mm: MultiMesh = _loaded[k].door_mm
-	if mm == null:
-		return
-	for d: Dictionary in InteriorBuilder.all_doors(_loaded[k].doors[bi]):
-		if d.has("mm") and d.open != 0.0:
-			d.open = 0.0
-			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, 0.0))
 
 
 func _exit_tree() -> void:

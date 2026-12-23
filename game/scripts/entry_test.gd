@@ -1,0 +1,473 @@
+class_name EntryTest
+extends Node
+## Automated check of doors and windows, with the buttons of the Thor.
+##   godot --headless --fixed-fps 60 -- --entry=house                       a door and a window of one house, step by step
+##   godot --headless --fixed-fps 60 -- --entry=scan --count=40 [--skip=0] [--kind=store]
+##                                       climb into and out of the buildings around, and count the locked doors
+##   godot -- --entry=views --shot=out.png [--kind=house]                   pictures
+##   godot --fixed-fps 30 -- --entry=action --shot=out.png                   ... of glass flying and of climbing
+
+var main: Node3D
+var player: Player
+var world: WorldStreamer
+var openings: Openings
+var entry: EntryMenu
+var _failed := 0
+
+
+func run(game: Node3D, args: Dictionary) -> void:
+	main = game
+	player = main.player
+	world = main.streamer
+	openings = world.openings
+	entry = main.entry
+	player.set_flying(false)
+	await _wait(1.0)
+	if main.atv != null:
+		main.atv.queue_free()
+		main.atv = null
+	match String(args.entry):
+		"scan":
+			await _scan(int(args.get("count", 40)), int(args.get("skip", 0)), args.get("kind", ""))
+		"action":
+			await _action(args.path, args.get("kind", "house"))
+		"views":
+			await _views(args.path, args.get("kind", "house"))
+		_:
+			await _steps(args.entry)
+	print("AUTOTEST entry: %s" % ("%d FAILED" % _failed if _failed > 0 else "all ok"))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+func _say(what: String, ok: bool) -> void:
+	if not ok:
+		_failed += 1
+	print("AUTOTEST entry %s: %s" % ["ok" if ok else "FAILED", what])
+
+
+func _press(b: JoyButton) -> void:
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		e.pressed = down
+		Input.parse_input_event(e)
+		await _wait(0.1)
+
+
+## Buildings on the loaded tiles, nearest first: [[distance, tile, building], ...]
+func _around(kind: String) -> Array:
+	var w := world.to_world(player.global_position)
+	var near := []
+	for k: Vector2i in world._loaded:
+		if world._loaded[k].lod != MapTileBuilder.LOD_NEAR:
+			continue
+		var doors: Array = world._loaded[k].doors
+		for bi in doors.size():
+			if not doors[bi].is_empty() and (kind == "" or String(doors[bi].kind) == kind):
+				near.append([world._local(k, w).distance_to(doors[bi].c), k, bi])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	return near
+
+
+## Go to a building and wait until it has its inside and furniture. False if it gets none.
+func _visit(k: Vector2i, bi: int) -> bool:
+	var d := world.door_of(k, bi)
+	var at := Vector2(k.x * WorldStreamer.TILE + d.c.x - d.in.x * 2.0, (k.y + 1) * WorldStreamer.TILE - d.c.y + d.in.y * 2.0)
+	player.set_flying(true)
+	player.global_position = world.to_scene(at, float(d.floor) + 1.0)
+	player.velocity = Vector3.ZERO
+	world.update_interiors_now()
+	var key := Openings.key_of(k, bi)
+	for _q in 600:
+		await get_tree().process_frame
+		OS.delay_msec(3)
+		var it: Dictionary = world._interiors.get(key, {})
+		if it.has("windows") and world.interiors_pending() == 0 and (it.get("homes", []).is_empty() or it.has("furniture")):
+			for _f in 4:
+				await get_tree().physics_frame
+			return int(it.floors) > 0
+	return false
+
+
+## Put the player's feet somewhere, looking at a place.
+func _stand(feet: Vector3, at: Vector3) -> void:
+	player.set_flying(false)
+	player.global_position = feet + Vector3.UP * 0.03
+	player.velocity = Vector3.ZERO
+	var d := at - (feet + Player.EYE)
+	player.set_look(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+	await _wait(0.25)
+
+
+func _choose(id: String) -> bool:
+	await _press(JOY_BUTTON_X)
+	if not entry.is_open():
+		return false
+	for _q in 4:
+		if entry.choices[entry.picked] == id:
+			await _press(JOY_BUTTON_A)
+			return true
+		await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_B)
+	return false
+
+
+## Which side of a window's wall the player is on, meters: more than 0 is inside.
+func _depth(w: Dictionary) -> float:
+	return (player.global_position - openings.place(w, 0.0, 0.0)).dot(Vector3(w.in.x, 0, w.in.y))
+
+
+# ------------------------------------------------------------------ one house
+
+func _steps(kind: String) -> void:
+	var done := false
+	for e: Array in _around(kind).slice(0, 25):
+		if not await _visit(e[1], e[2]):
+			continue
+		var key := Openings.key_of(e[1], e[2])
+		var d := world.door_of(e[1], e[2])
+		var w := openings.entry_window(key, 0)
+		if w.is_empty() or not openings.opens(w) or float(d.floor) - float(d.ground) > 0.5:
+			continue
+		done = true
+		print("  at %s, a %s" % [key, d.kind])
+		await _door_steps(key, d)
+		await _window_steps(key, w)
+		break
+	if not done:
+		_say("found a %s to try" % kind, false)
+
+
+func _door_steps(key: String, d: Dictionary) -> void:
+	var inward := Vector3(d.in.x, 0, d.in.y)
+	var middle := entry._door_middle({"door": d, "k": world._interiors[key].k})
+	var out := middle - inward * 1.2
+	var under := openings._ray(out, out + Vector3.DOWN * 3.0, [player.get_rid()])
+	var feet: Vector3 = under.position
+	var side := func() -> float: return (player.global_position - middle).dot(inward)
+	openings._door(key, 0).locked = true
+	await _stand(feet, middle)
+	player.auto_move = Vector2(0, -1)
+	await _wait(1.5)
+	player.auto_move = Vector2.ZERO
+	_say("the door stays shut when you walk into it (%.2f m)" % side.call(), side.call() < -0.2 and d.open == 0.0)
+	await _stand(feet, middle)
+	_say("it says \"%s\"" % main.prompt.text, main.prompt.text.ends_with("Door"))
+	await _press(JOY_BUTTON_X)
+	_say("X opens a menu: %s" % [entry.choices], entry.is_open() and entry.choices == ["open_door"] and not player.can_process())
+	_say("the menu is no bigger than what is in it: %s" % entry._menu.size, entry._menu.size.is_equal_approx(entry._menu.get_combined_minimum_size()))
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	_say("B closes it", not entry.is_open() and player.can_process() and d.open == 0.0)
+	await _choose("open_door")
+	await _wait(0.6)
+	_say("a locked door stays shut: \"%s\"" % entry._message.text, d.open == 0.0 and openings.is_locked(key, 0) and openings.is_tried(key, 0))
+	_say("the player didn't jump", player.is_on_floor())
+	await _wait(0.2)
+	_say("then it says \"%s\"" % main.prompt.text, main.prompt.text.ends_with("Locked door"))
+	# From inside it can be unlocked.
+	var inside := middle + inward * 1.0
+	inside.y = middle.y - 1.05
+	await _stand(inside, middle)
+	await _press(JOY_BUTTON_X)
+	_say("from inside: %s, %s" % [entry.choices, entry._note.text], entry.choices == ["open_door", "unlock"])
+	_say("the menu fits its two lines and the note: %s" % entry._menu.size, entry._menu.size.is_equal_approx(entry._menu.get_combined_minimum_size()))
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	await _choose("open_door")
+	await _wait(0.6)
+	_say("it opens from inside", d.open == 1.0 and not openings.is_locked(key, 0))
+	player.auto_move = Vector2(0, -1)
+	await _wait(0.8)
+	player.auto_move = Vector2.ZERO
+	_say("and the way is free (%.2f m)" % side.call(), side.call() < -0.5)
+	await _wait(1.5)
+	_say("it stays open", d.open == 1.0)
+	await _stand(feet, middle)
+	var shut := await _choose("close_door")
+	await _wait(0.6)
+	_say("it closes again", shut and d.open == 0.0 and not world._interiors[key].door_shapes[0].disabled)
+
+
+func _window_steps(key: String, w: Dictionary) -> void:
+	openings._of(key).latches[w.id] = false
+	await _stand(w.from, w.way.hole)
+	var t := entry.look()
+	_say("looking at the window finds it", t.get("type", "") == "window" and t.id == w.id)
+	await _press(JOY_BUTTON_X)
+	_say("X opens a menu: %s" % [entry.choices], entry.choices == ["open", "break"])
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	await _choose("open")
+	await _wait(0.8)
+	_say("it opens", openings.state(w) == Openings.OPEN)
+	await _press(JOY_BUTTON_X)
+	_say("open, the menu has %s" % [entry.choices], entry.choices == ["climb", "shut"])
+	await _press(JOY_BUTTON_A)
+	await _wait(1.8)
+	_say("climbed in (%.2f m, on the floor: %s, %s up)" % [_depth(w), player.is_on_floor(), snappedf(player.global_position.y - openings.place(w, 0, 0).y, 0.01)],
+		_depth(w) > 0.3 and player.is_on_floor() and not player.climbing())
+	await _stand(player.global_position, w.way.hole)
+	await _choose("shut")
+	await _wait(0.8)
+	_say("closed from inside", openings.state(w) == Openings.SHUT)
+	# The same from outside with breaking it.
+	await _stand(w.from, w.way.hole)
+	var hurt := [0]
+	entry.cut_by_glass.connect(func(): hurt[0] += 1)
+	openings._of(key).latches[w.id] = true
+	if not openings.is_latched(w):
+		print("  (this one is never latched)")
+	else:
+		await _choose("open")
+		await _wait(0.2)
+		_say("a latched window says so: %s" % entry._note.text, entry.is_open() and openings.state(w) == Openings.SHUT)
+		await _press(JOY_BUTTON_B)
+		await _wait(0.2)
+	await _choose("break")
+	await _wait(0.6)
+	_say("it breaks", openings.state(w) == Openings.BROKEN)
+	await _press(JOY_BUTTON_X)
+	_say("broken, the menu has %s" % [entry.choices], entry.choices == ["clear", "climb"])
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	await _choose("climb")
+	await _wait(1.8)
+	_say("through the glass: inside and cut (%.2f m)" % _depth(w), _depth(w) > 0.3 and hurt[0] == 1)
+	await _stand(player.global_position, w.way.hole)
+	await _choose("clear")
+	await _wait(2.4)
+	_say("the glass is cleared", openings.state(w) == Openings.CLEARED)
+	await _choose("climb")
+	await _wait(1.8)
+	_say("out again without a cut (%.2f m)" % _depth(w), _depth(w) < -0.3 and hurt[0] == 1)
+	# Far away and back: everything as it was left.
+	openings.set_door(key, 0, true)
+	var a := key.split("_")
+	var k := Vector2i(int(a[0]), int(a[1]))
+	player.set_flying(true)
+	player.global_position += Vector3(150, 40, 0)
+	await _wait(1.0)
+	_say("left behind", not world._interiors.has(key) and world.door_of(k, int(a[2])).open == 0.0)
+	await _visit(k, int(a[2]))
+	_say("and remembered", openings.state(w) == Openings.CLEARED and world.door_of(k, int(a[2])).open == 1.0 and world._interiors[key].door_shapes[0].disabled)
+	await _shoot(key)
+
+
+## Bullets and the axe.
+func _shoot(key: String) -> void:
+	var w := {}
+	for e: Dictionary in world._interiors[key].windows:
+		var o := openings.window_at(openings._walls(key)[e.q], e.x, e.y)
+		if not o.is_empty() and openings.state(o) == Openings.SHUT and not openings.way_through(o, Openings.BROKEN, false).is_empty():
+			w = o
+			break
+	if w.is_empty():
+		print("  (no other window to shoot at)")
+		return
+	var size: Vector3 = w.size
+	var at := openings.place(w, 0.2, (size.y + size.z) * 0.5 + 0.3)
+	var out := -Vector3(w.in.x, 0, w.in.y)
+	main.bullets.last_ground = {}
+	main.bullets.fire(at + out * 0.8, -out * 250.0, player)
+	await _wait(0.4)
+	_say("a bullet breaks the window", openings.state(w) == Openings.BROKEN)
+	var went: Vector3 = main.bullets.last_ground.get("at", at)
+	_say("and goes on (%.2f m)" % (went - at).dot(-out), (went - at).dot(-out) > 0.3)
+	openings.set_state(w, Openings.SHUT)
+	var way := openings.way_through(w, Openings.BROKEN, false)
+	if float(way.drop) > 1.7:
+		return
+	await _stand(way.feet, openings.place(w, 0.2, size.y + 0.4))
+	main.gun.put(false)
+	main.axe.put(true)
+	await _wait(0.6)
+	main.axe.swing("axe_swing")
+	await _wait(1.2)
+	_say("the axe breaks it too", openings.state(w) == Openings.BROKEN)
+
+
+# ------------------------------------------------------------------ many buildings
+
+func _scan(count: int, skip: int, kind: String) -> void:
+	var sum := {}
+	var slow := 0
+	var seen := 0
+	for e: Array in _around(kind).slice(skip, skip + count):
+		if not await _visit(e[1], e[2]):
+			continue
+		seen += 1
+		var key := Openings.key_of(e[1], e[2])
+		var d := world.door_of(e[1], e[2])
+		if not sum.has(d.kind):
+			sum[d.kind] = [0, 0, 0, 0, 0]
+		var s: Array = sum[d.kind]
+		s[0] += 1
+		for n in InteriorBuilder.all_doors(d).size():
+			s[1] += 1
+			var t0 := Time.get_ticks_usec()
+			var w := openings.entry_window(key, n)
+			slow = maxi(slow, Time.get_ticks_usec() - t0)
+			if w.is_empty():
+				s[3] += 1
+				if not world._interiors[key].windows.is_empty() or not d.kind in ["garage", "shed"]:
+					print("  no way into %s %s door %d, %d windows, storey %.1f" % [d.kind, key, n, world._interiors[key].windows.size(), d.facade.storey])
+				continue
+			if openings.is_locked(key, n):
+				s[2] += 1
+			if n > 0:
+				continue
+			# In and out.
+			openings.set_state(w, maxi(openings.state(w), Openings.CLEARED))
+			await _stand(w.from, w.way.hole)
+			var t := entry.look()
+			if t.get("type", "") != "window" or t.id != w.id:
+				s[4] += 1
+				_say("%s %s: the window can't be picked from outside (%s)" % [d.kind, key, t.get("type", "nothing")], false)
+				continue
+			player.climb(openings.way_through(w, Openings.CLEARED, true, t.x, [player.get_rid()]))
+			await player.climbed
+			await _wait(0.3)
+			var up := player.global_position.y - openings.place(w, 0, 0).y
+			var into := _depth(w)
+			if into < 0.3 or up < -0.3 or up > 1.3 or not player.is_on_floor():
+				s[4] += 1
+				_say("%s %s: not in, %.2f m deep and %.2f up" % [d.kind, key, into, up], false)
+				continue
+			var way := openings.way_through(w, Openings.CLEARED, false, 0.0, [player.get_rid()])
+			if way.is_empty():
+				s[4] += 1
+				_say("%s %s: no way out again" % [d.kind, key], false)
+				continue
+			player.climb(way)
+			await player.climbed
+			await _wait(0.4)
+			if _depth(w) > -0.3:
+				s[4] += 1
+				_say("%s %s: not out, %.2f m" % [d.kind, key, _depth(w)], false)
+			await _upstairs(key, d.kind)
+	print("AUTOTEST entry scan: %d buildings; kind: buildings, doors, locked, no other way in (never locked), failed" % seen)
+	for k: String in sum:
+		print("   %s: %s" % [k, sum[k]])
+	print("AUTOTEST entry scan: looking for a way in takes up to %.1f ms" % (slow / 1000.0))
+	print("AUTOTEST entry scan: out of upstairs windows: %d of %d buildings; looking at things takes %.2f ms, at most %.2f" % [
+		_up[0], _up[1], _looks[0] / maxf(_looks[1], 1.0) / 1000.0, _looks[2] / 1000.0])
+
+
+var _up := [0, 0]
+var _looks := [0, 0, 0]
+
+## Out of the first window upstairs that has a way, and down.
+func _upstairs(key: String, kind: String) -> void:
+	for q in 24:
+		var t0 := Time.get_ticks_usec()
+		openings.find(player.global_transform * Player.EYE, Vector3(sin(q * TAU / 24.0), 0, cos(q * TAU / 24.0)), EntryMenu.FAR, [player.get_rid()])
+		var t := Time.get_ticks_usec() - t0
+		_looks = [_looks[0] + t, _looks[1] + 1, maxi(_looks[2], t)]
+	if int(world._interiors[key].floors) < 2:
+		return
+	_up[1] += 1
+	for wall: Dictionary in openings._walls(key):
+		for bay in int(wall.w.n):
+			var size := Facade.window_size(wall.w.u, wall.w.bw, wall.look.storey)
+			var w := Openings.window_at(wall, Facade.MARGIN + (bay + 0.5) * float(wall.w.bw), float(wall.look.storey) + (size.y + size.z) * 0.5)
+			if w.is_empty():
+				continue
+			var into := openings.way_through(w, Openings.CLEARED, true)
+			var out := openings.way_through(w, Openings.CLEARED, false)
+			if into.is_empty() or out.is_empty():
+				continue
+			openings.set_state(w, Openings.CLEARED)
+			await _stand(into.feet, out.hole)
+			var o := entry.offers(entry.look()) if not entry.look().is_empty() else [[], "nothing there"]
+			player.climb(openings.way_through(w, Openings.CLEARED, false, 0.0, [player.get_rid()]))
+			await player.climbed
+			await _wait(1.6)
+			var down := openings.place(w, 0, 0).y - player.global_position.y
+			if _depth(w) < -0.3 and player.is_on_floor():
+				_up[0] += 1
+				if _up[0] % 5 == 1:
+					print("  %s %s: %s, fell %.1f m" % [kind, key, o, down])
+			else:
+				_say("%s %s: out of an upstairs window, %.2f m deep, %.1f down, on the floor: %s" % [kind, key, _depth(w), down, player.is_on_floor()], false)
+			return
+
+
+# ------------------------------------------------------------------ pictures
+
+func _views(path: String, kind: String) -> void:
+	for e: Array in _around(kind).slice(0, 25):
+		if not await _visit(e[1], e[2]):
+			continue
+		var key := Openings.key_of(e[1], e[2])
+		var d := world.door_of(e[1], e[2])
+		var w := openings.entry_window(key, 0)
+		if w.is_empty() or float(d.floor) - float(d.ground) > 0.6:
+			continue
+		var shot := func(which: String) -> void: await main._save_view(path.replace(".png", "_%s.png" % which))
+		var middle := entry._door_middle({"door": d, "k": e[1]})
+		var out := middle - Vector3(d.in.x, 0, d.in.y) * 1.7
+		var under := openings._ray(out, out + Vector3.DOWN * 3.0, [player.get_rid()])
+		openings._door(key, 0).locked = true
+		openings._door(key, 0).tried = true
+		await _stand(under.position, middle)
+		await _press(JOY_BUTTON_X)
+		await shot.call("door")
+		await _press(JOY_BUTTON_B)
+		await _wait(0.2)
+		var back: Vector3 = w.from - (w.way.way as Vector3) * 0.8
+		await _stand(back, w.way.hole)
+		await _press(JOY_BUTTON_X)
+		await shot.call("window")
+		await _press(JOY_BUTTON_B)
+		await _wait(0.2)
+		if openings.opens(w):
+			openings.set_state(w, Openings.OPEN)
+			await shot.call("open")
+			openings.set_state(w, Openings.SHUT)
+		main.bullets.smash(w, w.way.hole, w.way.way * 3.0)
+		await _wait(0.12)
+		await main.get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(path.replace(".png", "_smash.png"))
+		await _wait(1.0)
+		await _press(JOY_BUTTON_X)
+		await shot.call("broken")
+		await _press(JOY_BUTTON_B)
+		openings.set_state(w, Openings.CLEARED)
+		await shot.call("cleared")
+		openings.set_state(w, Openings.BROKEN)
+		var inner: Vector3 = w.way.feet + (w.way.way as Vector3) * 0.5
+		await _stand(inner, w.way.hole)
+		await shot.call("inside")
+		return
+
+
+func _action(path: String, kind: String) -> void:
+	for e: Array in _around(kind).slice(0, 25):
+		if not await _visit(e[1], e[2]):
+			continue
+		var w := openings.entry_window(Openings.key_of(e[1], e[2]), 0)
+		if w.is_empty():
+			continue
+		var save := func(which: String) -> void:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(path.replace(".png", "_%s.png" % which))
+		await _stand(w.from - (w.way.way as Vector3) * 0.8, w.way.hole)
+		main.bullets.smash(w, w.way.hole, w.way.way * 3.0)
+		for t in 3:
+			await _wait(0.12)
+			await save.call("smash%d" % t)
+		player.set_third_person(true)
+		player.climb(w.way)
+		for t in 3:
+			await _wait(0.3)
+			await save.call("climb%d" % t)
+		await player.climbed
+		player.set_third_person(false)
+		await _stand(w.way.feet + (w.way.way as Vector3) * 0.5, w.way.hole)
+		await save.call("inside")
+		return

@@ -17,12 +17,14 @@ varying flat int v_skirt;
 varying flat float v_storey;
 varying flat float v_id;
 varying flat float v_top;
+varying flat int v_slot;
 
 void vertex() {
 	v_storey = CUSTOM0.x;
 	v_packed = int(CUSTOM0.y + 0.5);
 	v_id = CUSTOM0.z;
 	v_top = floor(CUSTOM0.w / 1024.0) * 0.05;
+	v_slot = v_storey > 0.0 ? slot_of(v_id) : -1;
 	v_layer = layer_of(COLOR.a);
 	v_surface = SURFACE[v_layer];
 	v_skirt = v_storey > 0.0 ? int(mod(CUSTOM0.w, 1024.0) + 0.5) : (UV2.x > 0.5 ? int(UV2.y + 0.5) : 4);
@@ -56,7 +58,7 @@ void fragment() {
 			relief.xy = vec2(0.0);
 			if (!is_glass(w.style)) {
 				c = big_door(w, v_id) * 0.8;
-			} else if (w.d > -frame_width(w.style) || w.bar > 0.5) {
+			} else if (part_at(w, window_state(w, v_slot)) == PART_FRAME) {
 				c = vec3(0.93);
 			} else if (curtain(w, v_id) > 0.5) {
 				c = curtain_color(w, v_id);

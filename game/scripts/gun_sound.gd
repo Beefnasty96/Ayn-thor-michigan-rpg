@@ -1,6 +1,6 @@
 class_name GunSound
 extends RefCounted
-## The noises of the pistol and the axe, made from numbers like the engine's.
+## The noises of the pistol, the axe, doors and windows, made from numbers like the engine's.
 
 const RATE := 22050
 static var _made := {}
@@ -18,6 +18,12 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"mag_in": _made[which] = _clicks([[0.0, 0.45, 800.0], [0.045, 0.9, 1250.0]], 0.2)
 			"slide": _made[which] = _clicks([[0.0, 1.0, 1700.0], [0.012, 0.7, 2900.0]], 0.2)
 			"flesh": _made[which] = _thud(90.0, 0.35, 0.16)
+			"glass": _made[which] = _glass(1.3, 70, 1.0)
+			"bits": _made[which] = _glass(1.5, 26, 0.0)
+			"door": _made[which] = _door()
+			"latch": _made[which] = _clicks([[0.0, 0.5, 700.0], [0.06, 0.9, 1100.0]], 0.2)
+			"rattle": _made[which] = _clicks([[0.0, 0.8, 420.0], [0.09, 0.9, 520.0], [0.16, 0.6, 380.0], [0.26, 0.9, 470.0]], 0.42)
+			"sash": _made[which] = _sash()
 			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
 	return _made[which]
 
@@ -127,3 +133,63 @@ static func _knock() -> AudioStreamWAV:
 		for ring: Array in [[1430.0, 0.22, 14.0], [2310.0, 0.16, 18.0], [3770.0, 0.10, 25.0]]:
 			mix[k] += ring[1] * sin(TAU * ring[0] * t) * exp(-t * ring[2])
 	return _wav(mix, 0.75)
+
+
+## A pane that shatters: a crack, then bits of glass ringing as they land. `crack` 0: only the bits.
+static func _glass(length: float, bits: int, crack: float) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * length))
+	var last := 0.0
+	for k in mini(mix.size(), int(RATE * 0.35)):
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		mix[k] = crack * ((n - last) * 0.9 * exp(-t * 18.0) + n * 0.8 * exp(-t * 70.0))
+		last = n
+	for b in bits:
+		var when := rng.randf() * rng.randf() * (length - 0.25) if crack > 0.0 else rng.randf() * (length - 0.25)
+		var hz := rng.randf_range(2300.0, 7200.0)
+		var loud := rng.randf_range(0.08, 0.34) * (1.0 - 0.6 * when / length)
+		var fade := rng.randf_range(22.0, 60.0)
+		var from := int(when * RATE)
+		for k in mini(int(RATE * 0.16), mix.size() - from):
+			var t := float(k) / RATE
+			mix[from + k] += loud * exp(-t * fade) * (sin(TAU * hz * t) + 0.5 * sin(TAU * hz * 1.53 * t))
+	return _wav(mix, 0.8)
+
+
+## A knob, and old hinges.
+static func _door() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.62))
+	var turn := 0.0
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.2)
+		var click := exp(-t * 90.0) + 0.8 * exp(-absf(t - 0.07) * 120.0)
+		mix[k] = click * (low * 1.6 + 0.5 * sin(TAU * 640.0 * t))
+		# The creak: slip and stick, fast and slow.
+		turn += (95.0 + 60.0 * sin(t * 9.0) + 25.0 * low) / RATE
+		var slip := pow(1.0 - fposmod(turn, 1.0), 6.0)
+		mix[k] += slip * 0.35 * sin(TAU * 820.0 * t) * smoothstep(0.1, 0.2, t) * smoothstep(0.62, 0.45, t)
+	return _wav(mix, 0.6)
+
+
+## A window sliding in its frame, and the stop.
+static func _sash() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.55))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.16)
+		mix[k] = low * smoothstep(0.0, 0.08, t) * smoothstep(0.45, 0.40, t) * (0.6 + 0.4 * sin(TAU * 31.0 * t))
+		if t > 0.42:
+			mix[k] += (sin(TAU * 170.0 * t) + low) * exp(-(t - 0.42) * 45.0)
+	return _wav(mix, 0.55)

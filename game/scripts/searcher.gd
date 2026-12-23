@@ -21,6 +21,7 @@ var player: Player
 var world: WorldStreamer
 var target := {}                 ## the container looked at, or {}
 var current := {}                ## the one whose menu is open, or {}
+var rival: EntryMenu             ## doors and windows use the same button
 var _menu: PanelContainer
 var _title: Label
 var _where: Label
@@ -44,12 +45,17 @@ func _ready() -> void:
 
 ## What to write at the bottom of the screen, "" for nothing.
 func prompt(pad: bool) -> String:
-	if target.is_empty() or not current.is_empty():
+	if target.is_empty() or not current.is_empty() or (rival != null and rival.wins(distance())):
 		return ""
 	var what: String = target.name
 	if what.substr(1, 1) == what.substr(1, 1).to_lower():
 		what = what[0].to_lower() + what.substr(1)
 	return "%s   Search %s" % ["X" if pad else "E", what]
+
+
+## How far away what is looked at is, INF for nothing.
+func distance() -> float:
+	return INF if target.is_empty() else (player.global_transform * Player.EYE).distance_to(target.hit)
 
 
 func is_open() -> bool:
@@ -65,7 +71,7 @@ func _process(delta: float) -> void:
 	_timer = 0.08
 	if is_open():
 		return
-	target = {} if player.vehicle != null or player.flying else find(player.global_transform * Player.EYE, -player.camera.global_transform.basis.z)
+	target = {} if player.vehicle != null or player.flying or player.climbing() else find(player.global_transform * Player.EYE, -player.camera.global_transform.basis.z)
 
 
 ## The container somebody at `eye` looking along `dir` means, or {}.
@@ -115,13 +121,13 @@ func _wall_between(eye: Vector3, c: Dictionary) -> bool:
 ## With a menu open, nothing else hears the buttons.
 func _input(event: InputEvent) -> void:
 	if is_open():
-		if event.is_action_pressed("interact") or event.is_action_pressed("ui_cancel"):
+		if event.is_action_pressed("interact") or event.is_action_pressed("menu_no"):
 			close()
 		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and not target.is_empty():
+	if event.is_action_pressed("interact") and not target.is_empty() and not (rival != null and rival.wins(distance())):
 		open(target)
 		get_viewport().set_input_as_handled()
 

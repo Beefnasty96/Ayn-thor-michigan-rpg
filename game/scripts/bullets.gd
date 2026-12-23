@@ -16,6 +16,7 @@ var _flying: Array[Dictionary] = []
 var _cases: Array[Dictionary] = []
 var _holes: Array[Node3D] = []
 var _case_mesh: Mesh
+var _shard: Mesh                     ## a bit of window glass
 static var _dots := {}
 
 
@@ -58,6 +59,14 @@ func _advance(b: Dictionary, delta: float) -> bool:
 	var a: Vector3 = b.p
 	var to: Vector3 = s[0]
 	var wall := ray(a, to, b.skip)
+	# Windows: through holes, and through the glass, which breaks if the bullet gets that far.
+	var panes := []
+	while not wall.is_empty() and panes.size() < 12:
+		var pane := streamer.openings.pane_at(wall.position)
+		if pane.is_empty():
+			break
+		panes.append([a.distance_to(wall.position), pane, wall.position])
+		wall = ray(wall.position + (b.v as Vector3).normalized() * 0.02, to, b.skip)
 	if not wall.is_empty():
 		to = wall.position
 	# Bodies in the way, nearest first. A bullet that comes out the other side flies on.
@@ -67,6 +76,7 @@ func _advance(b: Dictionary, delta: float) -> bool:
 			bodies.append([a.distance_to(part.enter), z, part])
 	bodies.sort_custom(func(x, y): return x[0] < y[0])
 	b.v = s[1]
+	var stop := INF
 	for hit in bodies:
 		var z: ZombieShow = hit[1]
 		var part: Dictionary = hit[2]
@@ -82,8 +92,14 @@ func _advance(b: Dictionary, delta: float) -> bool:
 		report["seconds"] = b.age - delta + hit[0] / speed
 		body_hit.emit(report)
 		if left <= 0.0:
-			return false
+			stop = hit[0]
+			break
 		b.v = (b.v as Vector3) / speed * left
+	for p: Array in panes:
+		if p[1].part == "glass" and p[0] < stop:
+			smash(p[1].window, p[2], (b.v as Vector3).normalized() * 2.5)
+	if stop < INF:
+		return false
 	if not wall.is_empty():
 		_strike(wall, b)
 		return false
@@ -104,6 +120,81 @@ func ray(a: Vector3, b: Vector3, skip: Array) -> Dictionary:
 	except.assign(skip)
 	q.exclude = except
 	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## As ray(), but looking through the holes in broken and open windows.
+func sight(a: Vector3, b: Vector3, skip: Array) -> Dictionary:
+	var r := ray(a, b, skip)
+	for _n in 6:
+		if r.is_empty() or streamer.openings.pane_at(r.position).get("part", "") != "hole":
+			break
+		r = ray(r.position + (b - a).normalized() * 0.02, b, skip)
+	return r
+
+
+## Break a window. `at`: where it was hit, `push`: which way the glass flies.
+func smash(window: Dictionary, at: Vector3, push: Vector3) -> void:
+	if not streamer.openings.smash(window):
+		return
+	noise("glass", at, 0.0)
+	var size: Vector3 = window.size
+	var middle := streamer.openings.place(window, 0.0, (size.y + size.z) * 0.5)
+	if _shard == null:
+		_shard = _make_shard()
+	# The pane comes down, most of it the way it was pushed.
+	for part: Array in [[44, 1.0], [16, -0.35]]:
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.explosiveness = 0.97
+		p.amount = part[0]
+		p.lifetime = 1.1
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(size.x * 0.5 - 0.06, (size.z - size.y) * 0.5 - 0.06, 0.01)
+		p.direction = Vector3(0, 0.1, -1)
+		p.spread = 35.0
+		var speed: float = push.length() * float(part[1])
+		p.initial_velocity_min = minf(speed * 0.15, speed)
+		p.initial_velocity_max = maxf(speed * 0.15, speed)
+		p.angular_velocity_min = -500.0
+		p.angular_velocity_max = 500.0
+		p.angle_max = 360.0
+		p.particle_flag_rotate_y = true
+		p.gravity = Vector3(0, -9.0, 0)
+		p.scale_amount_min = 0.4
+		p.scale_amount_max = 1.6
+		p.mesh = _shard
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.finished.connect(p.queue_free)
+		var out := Vector3(window.in.x, 0, window.in.y)
+		if out.dot(push) < 0.0:
+			out = -out
+		p.transform = global_transform.affine_inverse() * Transform3D(Basis.looking_at(out), middle)
+		add_child(p)
+		p.emitting = true
+
+
+static func _make_shard() -> Mesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.035, -0.02, 0), Vector3(0.03, -0.035, 0), Vector3(0.012, 0.05, 0.004)])
+	a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.albedo_color = Color(0.80, 0.90, 0.92, 0.65)
+	m.surface_set_material(0, look)
+	return m
+
+
+## Take away the holes and cuts round a place, such as a door that swings open.
+func forget_marks(at: Vector3, within: float) -> void:
+	for h: Node3D in _holes.duplicate():
+		if h.global_position.distance_to(at) < within:
+			_holes.erase(h)
+			h.queue_free()
 
 
 func _strike(wall: Dictionary, b: Dictionary) -> void:
@@ -208,8 +299,9 @@ func puff(at: Vector3, way: Vector3, color: Color, amount: int, speed: float) ->
 	quad.material = _dot("puff")
 	p.mesh = quad
 	p.finished.connect(p.queue_free)
+	# In place before it is added: the first particles come out right then, at the wrong end of the world.
+	p.position = to_local(at)
 	add_child(p)
-	p.global_position = at
 	p.emitting = true
 
 

@@ -10,8 +10,6 @@ render_mode cull_back;
 #include "res://shaders/facade.gdshaderinc"
 #include "res://shaders/surface_tex.gdshaderinc"
 
-uniform vec2 open_ids[16];  // building id, floors built
-
 varying flat int v_packed;
 varying flat int v_layer;
 varying flat vec3 v_surface;   // SURFACE[v_layer]
@@ -21,7 +19,8 @@ varying flat float v_storey;
 varying flat float v_top;
 varying flat float v_skirt;
 varying flat float v_id;
-varying flat float v_open;
+varying flat float v_open;     // storeys with an inside to look into
+varying flat int v_slot;
 varying vec3 wpos;
 varying vec3 wnrm;
 
@@ -36,10 +35,8 @@ void vertex() {
 	v_base_surface = SURFACE[v_base];
 	v_top = floor(CUSTOM0.w / 1024.0) * 0.05;
 	v_skirt = mod(CUSTOM0.w, 1024.0) * 0.05;
-	v_open = 0.0;
-	for (int k = 0; k < 16; k++) {
-		if (abs(open_ids[k].x - v_id) < 0.5) v_open = open_ids[k].y;
-	}
+	v_slot = slot_of(v_id);
+	v_open = v_slot >= 0 ? open_ids[v_slot].y : 0.0;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -155,13 +152,17 @@ void fragment() {
 				vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 				vec3 along = vec3(-n.z, 0.0, n.x);
 				vec3 dir = vec3(dot(v, along), v.y, max(-dot(v, n), 0.05));
-				float fw = frame_width(w.style);
+#ifdef SOLID
+				int part = part_at(w, WIN_SHUT);
+#else
+				int part = part_at(w, window_state(w, v_slot));
+#endif
 				vec3 frame = (w.style == W_CURTAIN || w.style == W_SHOP || w.style == W_OFFICE) ? vec3(0.20, 0.21, 0.23) : (r < 0.80 ? vec3(0.88, 0.88, 0.86) : vec3(0.22, 0.19, 0.17));
 				if (w.style == W_DECK) {
 					c = vec3(0.10, 0.10, 0.11) * (0.6 + 0.6 * step(0.7, w.p.y));
 				} else if (!is_glass(w.style)) {
 					c = big_door(w, v_id);
-				} else if (w.d > -fw || w.bar > 0.5) {
+				} else if (part == PART_FRAME) {
 					c = frame;
 				} else {
 					float cloth = curtain(w, v_id);
@@ -180,6 +181,12 @@ void fragment() {
 						room = 0.55 * (0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + s)));
 					}
 					if (w.style == W_CURTAIN) fres += 0.22;
+					if (part == PART_HOLE) {
+						// No glass, so no reflection: cloth, or a dark room.
+						fres = 0.0;
+						if (w.style == W_ARCHED) room = painted_room(w, dir, UV2.y);
+						if (cloth < 0.5) room *= 0.55;
+					}
 					vec3 g = mix(pow(room, vec3(2.2)), pow(sky, vec3(2.2)), min(fres, 0.9));
 					// The reveal shades the top of the glass.
 					g *= 0.65 + 0.35 * smoothstep(0.0, 0.22, w.size.z - w.p.y);

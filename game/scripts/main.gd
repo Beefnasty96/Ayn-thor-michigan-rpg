@@ -44,6 +44,7 @@ var _note_left := 0.0
 var prompt: Label
 var speedo: Label
 var searcher: Searcher
+var entry: EntryMenu                 ## doors and windows
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
@@ -105,6 +106,10 @@ func _ready() -> void:
 	searcher.name = "Searcher"
 	add_child(searcher)
 	searcher.setup(player, streamer)
+	entry = EntryMenu.new()
+	entry.name = "EntryMenu"
+	add_child(entry)
+	entry.setup(player, streamer, bullets, searcher)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
@@ -118,7 +123,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -150,6 +155,11 @@ func _ready() -> void:
 		var axe_test := AxeTest.new()
 		add_child(axe_test)
 		axe_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("entry"):
+		var entry_test := EntryTest.new()
+		add_child(entry_test)
+		entry_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("gun"):
 		var range_test := GunTest.new()
@@ -414,7 +424,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -460,7 +470,9 @@ func _update_ride_hud() -> void:
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
 		return
 	prompt.text = searcher.prompt(pad)
-	if prompt.text != "" or searcher.is_open():
+	if prompt.text == "":
+		prompt.text = entry.prompt(pad)
+	if prompt.text != "" or searcher.is_open() or entry.is_open() or not entry.busy.is_empty():
 		return
 	var near := player.vehicle_in_reach() if not player.flying else null
 	prompt.text = "" if near == null else "%s   Ride %s" % ["X" if pad else "E", near.title]
@@ -636,6 +648,7 @@ func _enter_test(kind: String) -> void:
 	player.global_position = streamer.to_scene(sw, streamer.height_at(sw) + 1.0)
 	player.velocity = Vector3.ZERO
 	player.set_look(atan2(-inward.x, -inward.y), -0.15)
+	streamer.openings.set_door("%d_%d_%d" % [k.x, k.y, pick.bi], 0, true)
 	await get_tree().create_timer(0.8).timeout
 	if _shot.has("path"):
 		await _save_view(_shot.path.replace(".png", "_outside.png"))

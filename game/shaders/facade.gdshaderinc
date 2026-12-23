@@ -1,7 +1,7 @@
 // Windows of a wall, for the outside (building), the inside (interior) and the glass.
 // Laid out by scripts/facade.gd:
 //   UV      = meters along the wall, meters above the ground floor
-//   UV2     = bay coordinate (0..n over the windowed part), bay width; (0, -length) if none
+//   UV2     = number of the wall's first bay, bay width; (0, -length) if none
 //   CUSTOM0 = storey height, style + 32 * upper style + 1024 * first storey with windows + 65536 * bays, building id,
 //             5 cm steps: 1024 * wall top above the ground floor + siding below it
 const int W_NONE = 0;
@@ -21,6 +21,22 @@ const int W_DECK = 13;
 const int W_BARN = 14;
 const int W_TRUCK = 15;
 
+// What was done to a window, as in scripts/openings.gd.
+const int WIN_SHUT = 0;
+const int WIN_OPEN = 1;
+const int WIN_BROKEN = 2;    // glass still sticks out of the frame
+const int WIN_CLEARED = 3;
+// And what there is at a place in it.
+const int PART_FRAME = 0;
+const int PART_GLASS = 1;
+const int PART_HOLE = 2;
+const float BAY_MARGIN = 0.5;   // Facade.MARGIN
+
+// Buildings the player can get at: (building id, floors with an inside).
+uniform vec2 open_ids[16];
+// A pixel per window of those: number of the bay across, 12 storeys for each building down.
+uniform sampler2D window_states : filter_nearest, repeat_disable;
+
 struct Win {
 	int style;      // W_NONE away from windows
 	vec2 p;         // meters from the window's axis, meters above this storey's floor
@@ -29,7 +45,16 @@ struct Win {
 	float bar;      // 1 on glazing bars
 	int level;
 	int bay;
+	int number;     // counted round the building
 };
+
+// Which of open_ids a building is, or -1.
+int slot_of(float id) {
+	for (int k = 0; k < 16; k++) {
+		if (abs(open_ids[k].x - id) < 0.5) return k;
+	}
+	return -1;
+}
 
 float hash3(float a, float b, float c) {
 	return fract(sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453);
@@ -67,13 +92,15 @@ Win find_window(vec2 uv, vec2 uv2, float storey, int packed, float top) {
 	int first = (packed >> 10) & 63;
 	int floors = max(int(floor((top - 0.02) / storey + 0.5)), 1);
 	w.level = int(floor(uv.y / storey));
-	w.bay = int(floor(uv2.x));
+	float along = (uv.x - BAY_MARGIN) / (uv2.y == 0.0 ? 1.0 : uv2.y);
+	w.bay = int(floor(along));
+	w.number = int(uv2.x + 0.5) + w.bay;
 	if (uv.x < 0.0 || uv.y < 0.0 || n == 0 || w.level >= floors || w.level < first || w.bay < 0 || w.bay >= n) return w;
 	int st = w.level == 0 ? (packed & 31) : ((packed >> 5) & 31);
 	if (st == W_NONE) return w;
 	float bw = uv2.y;
 	w.style = st;
-	w.p = vec2((fract(uv2.x) - 0.5) * bw, uv.y - float(w.level) * storey);
+	w.p = vec2((fract(along) - 0.5) * bw, uv.y - float(w.level) * storey);
 	w.size = window_size(st, bw, storey);
 	float hw = w.size.x * 0.5;
 	w.d = max(abs(w.p.x) - hw, max(w.size.y - w.p.y, w.p.y - w.size.z));
@@ -102,6 +129,55 @@ Win find_window(vec2 uv, vec2 uv2, float storey, int packed, float top) {
 // Half width of the frame around the glass.
 float frame_width(int st) {
 	return (st == W_CURTAIN || st == W_SHOP || st == W_GLASSHOUSE) ? 0.04 : 0.055;
+}
+
+int window_state(Win w, int slot) {
+	if (slot < 0 || w.number > 1023 || w.level > 11) return WIN_SHUT;
+	return int(texelFetch(window_states, ivec2(w.number, slot * 12 + w.level), 0).r * 255.0 + 0.5);
+}
+
+// Glass left in the frame of a broken window: teeth of all sizes, more of it in the corners.
+bool is_shard(Win w) {
+	float side = w.size.x * 0.5 - frame_width(w.style) - abs(w.p.x);
+	float low = w.p.y - w.size.y - frame_width(w.style);
+	float high = w.size.z - frame_width(w.style) - w.p.y;
+	float seed = float(w.number) + float(w.level) * 17.0;
+	float ends = min(low, high);
+	bool upright = side < ends;
+	float t = min(side, ends);
+	if (t > 0.34) return false;
+	float edge = upright ? (w.p.x > 0.0 ? 1.0 : 2.0) : (low < high ? 3.0 : 4.0);
+	float s = (upright ? w.p.y : w.p.x) / 0.13 + 50.0;
+	float cell = floor(s);
+	float r = hash3(cell, edge, seed);
+	float tip = 0.15 + 0.7 * fract(r * 13.0);
+	float x = fract(s);
+	float tooth = r < 0.22 ? 0.02 : 0.05 + 0.24 * r * r;
+	tooth *= x < tip ? x / tip : (1.0 - x) / (1.0 - tip);
+	if (t < tooth) return true;
+	return side + ends < 0.10 + 0.22 * hash3(edge > 2.5 ? edge : (low < high ? 3.0 : 4.0), w.p.x > 0.0 ? 1.0 : 2.0, seed);
+}
+
+// What there is at a place inside the opening (w.d < 0), after what was done to the window.
+// Openings.part_at() is the same in GDScript.
+int part_at(Win w, int state) {
+	if (w.d > -frame_width(w.style)) return PART_FRAME;
+	if (state == WIN_SHUT) return w.bar > 0.5 ? PART_FRAME : PART_GLASS;
+	if (state == WIN_OPEN) {
+		if (w.style == W_APARTMENT) {
+			// One half slid behind the other.
+			if (w.p.x > 0.07) return PART_HOLE;
+			return w.p.x > -0.03 || w.p.x < -w.size.x * 0.5 + 0.12 ? PART_FRAME : PART_GLASS;
+		}
+		// The lower half pushed up behind the upper one.
+		float mid = (w.size.y + w.size.z) * 0.5;
+		if (w.p.y < mid - 0.09) return PART_HOLE;
+		return w.p.y < mid + 0.025 || w.bar > 0.5 ? PART_FRAME : PART_GLASS;
+	}
+	// Broken. Thin bars go with the glass, posts stay.
+	bool posts = w.style == W_OFFICE || w.style == W_SCHOOL || w.style == W_APARTMENT || w.style == W_HIGH || w.style == W_GLASSHOUSE;
+	if (posts && w.bar > 0.5) return PART_FRAME;
+	return state == WIN_BROKEN && is_shard(w) ? PART_GLASS : PART_HOLE;
 }
 
 // Blinds or curtains in some windows: 1 where cloth covers the glass.

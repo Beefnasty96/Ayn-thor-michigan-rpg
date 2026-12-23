@@ -122,10 +122,18 @@ static func furniture_shadow_material() -> ShaderMaterial:
 	return _furniture_shadow
 
 
-## Buildings with an inside to look into: (Facade.building_id, floors built), at most 16.
+## Buildings with an inside to look into or something done to their windows: (Facade.building_id,
+## floors built), at most 16.
 func set_open_buildings(ids: PackedVector2Array) -> void:
 	ids.resize(16)
-	building_material.set_shader_parameter("open_ids", ids)
+	for m: ShaderMaterial in [building_material, interior_material, glass_material]:
+		m.set_shader_parameter("open_ids", ids)
+
+
+## What was done to their windows, see Openings.
+func set_window_states(states: Texture2D) -> void:
+	for m: ShaderMaterial in [building_material, interior_material, glass_material]:
+		m.set_shader_parameter("window_states", states)
 
 
 func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
