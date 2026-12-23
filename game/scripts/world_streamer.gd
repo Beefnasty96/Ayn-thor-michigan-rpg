@@ -340,6 +340,10 @@ func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, label: String) -> Mesh
 	return mi
 
 
+func is_loaded(k: Vector2i) -> bool:
+	return _loaded.has(k)
+
+
 func loaded_count() -> int:
 	return _loaded.size()
 

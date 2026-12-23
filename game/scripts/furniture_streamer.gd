@@ -32,7 +32,7 @@ func update(interiors: Dictionary, target: Vector3) -> void:
 	var near := []
 	for key: String in interiors:
 		var it: Dictionary = interiors[key]
-		if it.node == null or it.get("homes", []).is_empty():
+		if it.node == null or it.get("homes", []).is_empty() or not world.is_loaded(it.k):
 			continue
 		var p := world.to_tile(it.k, target)
 		var dist := WorldStreamer._rect_dist(world.door_of(it.k, it.bi).bb, Vector2(p.x, p.z))
@@ -53,13 +53,13 @@ func update(interiors: Dictionary, target: Vector3) -> void:
 		_start(near[n][1], part, _rooms(it.homes, part))
 
 
-## Which part of a building to furnish, for somebody standing at p: "" for all of it.
+## Which part of a building to furnish, for somebody standing at p: "all", or storey and place.
 static func _part(homes: Array, p: Vector3) -> String:
 	if homes.size() <= WHOLE:
 		return "all"
 	var level := 0
 	for e: Dictionary in homes:
-		if float(e.z) < p.y and int(e.k) > level:
+		if float(e.z) < p.y + 0.5 and int(e.k) > level:
 			level = e.k
 	return "%d %d %d" % [level, floori(p.x / CELL), floori(p.z / CELL)]
 
@@ -101,6 +101,8 @@ func collect(interiors: Dictionary) -> void:
 		it["asked"] = e[1]
 		it["furniture"] = _node(e[2])
 		it["containers"] = e[2].get("containers", [])
+		for c: Dictionary in it.containers:
+			c["key"] = "%s/%s" % [e[0], c.key]      # the same in every game: tile, building, room, piece
 		it.node.add_child(it.furniture)
 
 
@@ -145,7 +147,7 @@ func containers_near(interiors: Dictionary, at: Vector3, within: float) -> Array
 	var out := []
 	for key: String in interiors:
 		var it: Dictionary = interiors[key]
-		if not it.has("containers") or not is_instance_valid(it.node):
+		if not it.has("containers") or not is_instance_valid(it.node) or not world.is_loaded(it.k):
 			continue
 		var p := world.to_tile(it.k, at)
 		if WorldStreamer._rect_dist(world.door_of(it.k, it.bi).bb, Vector2(p.x, p.z)) > within:
