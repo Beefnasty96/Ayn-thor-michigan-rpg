@@ -92,7 +92,7 @@ func find(eye: Vector3, dir: Vector3) -> Dictionary:
 	return best
 
 
-## Walls hide things; other furniture in between does too, unless it is right at the thing.
+## Walls hide things. Other furniture in between does too, unless it is right at the thing.
 func _wall_between(eye: Vector3, c: Dictionary) -> bool:
 	var to: Vector3 = c.hit
 	if eye.distance_to(to) < 0.05:
@@ -100,7 +100,9 @@ func _wall_between(eye: Vector3, c: Dictionary) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(eye, to, 1, [player.get_rid()])
 	q.hit_back_faces = true
 	var r := player.get_world_3d().direct_space_state.intersect_ray(q)
-	return not r.is_empty() and (r.position as Vector3).distance_to(to) > 0.30
+	if r.is_empty():
+		return false
+	return not (r.collider as Node).is_in_group("furniture") or (r.position as Vector3).distance_to(to) > 0.30
 
 
 # ------------------------------------------------------------------ the menu

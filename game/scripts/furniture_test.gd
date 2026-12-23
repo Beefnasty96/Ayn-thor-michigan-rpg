@@ -3,7 +3,7 @@ extends Node3D
 ## Checks and pictures of the furniture:
 ##   godot --headless -- --furniture=1                 every design in every style is built and measured
 ##   godot -- --furniture=views --shot=out.png         a showroom: out_1.png, out_2.png, ...
-##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20]
+##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
 const ROWS := 2
@@ -56,6 +56,7 @@ func _views() -> void:
 	grey.albedo_color = Color(0.45, 0.42, 0.38)
 	floor_.material_override = grey
 	add_child(floor_)
+	var pages := String(_args.get("pages", "1-999")).split("-")
 	var page := 0
 	var at := 0
 	while at < designs.size():
@@ -86,6 +87,10 @@ func _views() -> void:
 				var lb := " + ".join(maker.containers.slice(before).map(func(c): return "%d" % c.lb))
 				lb += " lb" if lb != "" else ""
 				labels.append([Vector3(left + float(p[2]) + float(p[1].x) * 0.5, 0.0, row * 2.9 + float(p[1].z) + 0.12), FurnitureCatalog.title(d, look), lb])
+		page += 1
+		if page < int(pages[0]) or page > int(pages[-1]):
+			holder.free()
+			continue
 		add_meshes(maker, holder)
 		for l: Array in labels:
 			var t := Label3D.new()
@@ -103,7 +108,6 @@ func _views() -> void:
 		cam.look_at(Vector3(0, 0.62, 2.0))
 		for _f in 6:
 			await get_tree().process_frame
-		page += 1
 		var path := String(_args.path).replace(".png", "_%d.png" % page)
 		get_viewport().get_texture().get_image().save_png(path)
 		print("Saved screenshot ", path, "  vertices ", maker.main.v.size(), " + ", maker.fine.v.size())

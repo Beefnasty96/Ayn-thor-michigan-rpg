@@ -1187,9 +1187,15 @@ func _garage(laundry: bool) -> void:
 
 
 func _shed() -> void:
-	_add("workbench", 0.45, "middle")
-	_add_all([["shed", 0.95], ["shed", 0.8], ["shelving", 0.5], ["shed", 0.7], ["garagefloor", 0.7], ["box", 0.5], ["garagefloor", 0.5], ["shed", 0.5]])
-	_hang("garagehang", rng.randi_range(0, 1), false)
+	_add("workbench", 0.55, "middle")
+	_add_all([["shelving", 0.9], ["shed", 0.95], ["shed", 0.9], ["garagefloor", 0.8], ["box", 0.6], ["shed", 0.7], ["garagetrash", 0.3]])
+	# More of it in bigger ones.
+	for _n in mini(int(s.area / 7.0), 12):
+		_add(St.pick(rng, ["shed", "shed", "garagefloor", "garagefloor", "box", "tote", "shelving", "toolchest", "garagecab", "bigtrash"]), 0.35 + 0.5 * float(home.full))
+	_hang("garagehang", rng.randi_range(0, 2), false)
+	for n in pieces.size():
+		if "workbench" in pieces[n].d.g and not pieces[n].d.has("up"):
+			_on_top(n, "benchtop", 0.35, 0.5)
 
 
 # ------------------------------------------------------------------ one-room flats

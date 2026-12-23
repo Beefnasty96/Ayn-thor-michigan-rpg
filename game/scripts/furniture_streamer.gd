@@ -123,6 +123,7 @@ static func _node(r: Dictionary) -> Node3D:
 		node.add_child(mi)
 	if r.shape != null:
 		var body := StaticBody3D.new()
+		body.add_to_group("furniture")
 		var cs := CollisionShape3D.new()
 		cs.shape = r.shape
 		body.add_child(cs)

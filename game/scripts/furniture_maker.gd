@@ -803,7 +803,7 @@ func _bin() -> void:
 			var bag := Color(0.88, 0.88, 0.88, K.PLASTIC / 255.0) if rng.randf() < 0.5 else Color(0.10, 0.10, 0.11, K.PLASTIC / 255.0)
 			turned(rx, rz, [Vector2(r1 * 1.05, top - 0.07), Vector2(r1 * 1.05, top + 0.004), Vector2(r1 * 0.96, top + 0.004), Vector2(r1 * 0.86, top - 0.12), Vector2(r1 * 0.5, top - 0.16), Vector2(0.0, top - 0.17)], sides, bag, rx, rz, power)
 		else:
-			flat(_w * 0.2, _w * 0.8, _dp * 0.2, _dp * 0.8, top * 0.25, c.darkened(0.6))
+			turned(rx, rz, [Vector2(r1 * 0.86, top * 0.25), Vector2(0.0, top * 0.25)], sides, c.darkened(0.6), rx, rz, power)
 	else:
 		var cap: Color = _opt("cap", _l.front)
 		if cap.a <= 0.0:
