@@ -23,7 +23,10 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   make_furniture_textures.py  draws the 101 furniture textures (woods, paints, metals, cloth, books, server racks ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
+  characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
 game/             Godot 4.8 project
+  characters/     the people and zombies, one .glb each
+  weapons/        the 1911 pistol and the fire axe, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
   scripts/        world streaming, tile mesh builder, player, main
@@ -62,6 +65,14 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Fast travel to the next town | Select | T |
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
+| First / third person | R3 | V |
+| Play as the man / the woman | D-pad left | C |
+| Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
+| Fire | RT | Left click |
+| Aim down the sights | LT | Right click |
+| Reload | B | R |
+| See the zombies' bones and what is damaged | L1 | X |
+| Pistol / fire axe / empty hands | D-pad right | 1 |
 
 Riding the ATV:
 
@@ -88,6 +99,69 @@ collision, so wheels get the height of roads, sidewalks and bridge decks from `r
 
 Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
 `ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
+
+## People and zombies
+
+![The cast](docs/screenshots/characters/1_cast.jpg)
+
+A man and a woman of about 10,500 triangles and three zombies of about 7,500, each with coarser versions made on
+import for farther away. All five share one 53-bone skeleton (Unreal-style bone names, fingers
+included), so an animation made for one fits the others.
+
+* **Moves so far.** People: idle, walk, run, fall, punch, and holding, aiming and reloading a pistol. Zombies: idle, walk, run, attack, hit, die.
+* **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
+  and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
+  The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet.
+* **Changing them:** looks (build, face, skin, hair, clothes, wounds) are numbers in
+  `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
+  `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
+
+Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views --shot=out.png` for pictures.
+
+## The pistol
+
+![Aiming](docs/screenshots/pistol/2_sights.jpg)
+
+A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
+
+* **Flight** (`ballistics.gd`): a 230 grain full metal jacket leaves the 5 inch barrel at 830 ft/s and slows down by the
+  G1 drag curve with a ballistic coefficient of 0.205, under real gravity. It takes 0.38 s to reach 100 yards and has
+  dropped 26 inches by then. The sights are set for 25 yards. Speeds are within 1 ft/s of the
+  [table SIG Sauer publishes](https://www.sigsauer.com/media/sigsauer/resources/Ballistics_Data_2024.pdf) for this load.
+* **Bodies** (`body_hits.gd`): hits are found on the very triangles that are drawn, in the pose they are in. How much
+  the bullet slows depends on how much flesh it went through, tuned to
+  [31 inches of ballistic gelatin](https://shootingillustrated.com/content/45-acp-american-eagle-230-grain-fmj).
+  Full metal jacket goes clean through a chest, and on into whoever stands behind.
+* **Injuries** (`injuries.gd`): only a destroyed brain kills a zombie. Every joint (shoulder, elbow, wrist, hip, knee,
+  ankle), long bone, the spine and the neck takes its own damage, from the energy a bullet leaves behind and how squarely it
+  hits. A round through the kneecap is enough to destroy it. Below a destroyed joint the limb hangs loose and drags
+  (`limp_layer.gd`). With a leg that can't carry, the zombie falls and crawls; with no arms either, it can only lie there and
+  snap. `injuries.hurt("knee_l", 40)` followed by `react()` is all another weapon needs.
+* **Cutting** (`limb_cut.gd`): `zombie.blow(from, to, joules, sharp)` is what a melee weapon calls with the path of its swing.
+  Sharp blows add up on a bone until it is cut through (a good swing is about 100 joules: one or two take off an arm or a
+  leg), and the limb comes off where it was hit. Blunt ones only break what is inside. A zombie without a head is dead.
+
+  ![Cut limbs](docs/screenshots/pistol/9_cut_limbs.jpg)
+* **Bones:** L1 shows the zombies' skeletons through their bodies, from white to red with damage and black once destroyed.
+
+  ![Bones](docs/screenshots/pistol/6_bones.jpg)
+
+* Not done: bullets stop at the first wall whatever it is made of, never ricochet, and there is no wind.
+* **Check:** `--headless -- --gun=1`; `-- --gun=views --shot=out.png` and `--gun=injuries` for pictures.
+
+## The fire axe
+
+![Fire axe](docs/screenshots/axe/2_swing.jpg)
+
+D-pad right (1 on a keyboard) goes from the pistol to the axe to empty hands.
+
+* **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
+* The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
+  and a little farther toward the ground (`player_axe.gd`). A swing has 110 joules and a chop 195; what that does to a body is
+  under Cutting above.
+* The moves are in `tools/characters/moves.py`. The axe hangs on the `magazine` bone, so it can slide through the right hand.
+  The model is made by `tools/weapons/fire_axe.py`.
+* **Check:** `--headless -- --axe=1`; `-- --axe=views --shot=out.png` for pictures.
 
 ## How the world works
 
