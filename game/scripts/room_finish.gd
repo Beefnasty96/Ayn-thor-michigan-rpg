@@ -47,9 +47,10 @@ var trim: Color           ## door frames
 var skirt := SKIRT_WHITE
 var worn := false
 var modern := false
-var theme := McFatface.MANSARD      ## of a McFatface, a Clown Bitch, a Taco Shell, an All-Mart or a weed shop: its style outside
+var theme := McFatface.MANSARD      ## of a McFatface, a Clown Bitch, a Taco Shell, a Burger Queen, an All-Mart or a weed shop: its style outside
 var clowns := false                 ## it is a Clown Bitch
 var tacos := false                  ## it is a Taco Shell
+var royal := false                  ## it is a Burger Queen
 var _seen := {}
 
 
@@ -409,6 +410,31 @@ func _cantina(f: Dictionary) -> void:
 			f.floor = _t(S.VCT, Color(0.64, 0.58, 0.48))
 
 
+## The dining room of a Burger Queen: silk on the walls, marble underfoot, gold wherever it holds.
+func _ballroom(f: Dictionary) -> void:
+	const ROYAL := Color(0.55, 0.30, 0.64)
+	const GILT := Color(0.88, 0.70, 0.34)
+	const WINE := Color(0.68, 0.24, 0.31)
+	f.ceiling = _t(S.COFFERED, Color(0.94, 0.90, 0.84))
+	match theme:
+		QueenExterior.CASTLE:
+			f.wall = _t(S.WP_DAMASK, pick([ROYAL, WINE]))
+			_low(f, S.RAISED_PANEL, Color(0.50, 0.32, 0.23), 1.15)
+			f.floor = _t(S.CARPET_HOTEL, pick([Color(0.44, 0.16, 0.26), Color(0.36, 0.20, 0.44)]))
+		QueenExterior.PALACE:
+			f.wall = _t(S.WP_DAMASK, pick([Color(0.94, 0.78, 0.80), Color(0.92, 0.84, 0.66), Color(0.80, 0.74, 0.88)]))
+			_low(f, S.RAISED_PANEL, Color(0.95, 0.92, 0.86), 1.05)
+			f.floor = _t(S.MARBLE, Color(0.90, 0.88, 0.85))
+		QueenExterior.THEATER:
+			f.wall = _t(S.WP_DECO, pick([WINE, GILT]))
+			_low(f, S.WOOD_PANEL, Color(0.46, 0.25, 0.19), 1.2)
+			f.floor = _t(S.CHECKER, Color(0.96, 0.92, 0.92))
+		_:
+			f.wall = _t(S.WP_SCALLOP, pick([Color(0.90, 0.56, 0.66), Color(0.52, 0.32, 0.58)]))
+			_low(f, S.RAISED_PANEL, Color(0.40, 0.24, 0.45), 1.1)
+			f.floor = _t(S.MARBLE, Color(0.86, 0.80, 0.82))
+
+
 ## The rooms of a McFatface.
 func _burgers(f: Dictionary, role: String) -> void:
 	const RED := Color(0.66, 0.12, 0.10)
@@ -422,6 +448,9 @@ func _burgers(f: Dictionary, role: String) -> void:
 				return
 			if tacos:
 				_cantina(f)
+				return
+			if royal:
+				_ballroom(f)
 				return
 			match theme:
 				McFatface.MANSARD:

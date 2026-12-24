@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Finds every McDonald's in Michigan, so that the game can turn it into a McFatface restaurant,
-every Wendy's, which becomes a Clown Bitch, and every Taco Bell, which becomes a Taco Shell.
+every Wendy's, which becomes a Clown Bitch, every Taco Bell, which becomes a Taco Shell, and every
+Burger King, which becomes a Burger Queen.
 
   python3 -I tools/mcfatface.py --out game/data/mcfatface.json
   python3 -I tools/mcfatface.py --chain clownbitch --out game/data/clownbitch.json
   python3 -I tools/mcfatface.py --chain tacoshell --out game/data/tacoshell.json
+  python3 -I tools/mcfatface.py --chain burgerqueen --out game/data/burgerqueen.json
 
 Two independent open sources are put together: Overture's places (businesses, from Meta, Microsoft,
 Foursquare and AllThePlaces) and the buildings that carry the name in OpenStreetMap. Each
@@ -49,7 +51,8 @@ PARTNERS = r"(kfc|kentucky fried chicken|pizza hut|long john silver[’'`]?s|a ?
 # Our name -> (its real name exactly, what to look for)
 CHAINS = {"mcfatface": (r"^mc ?donald[’'`]?s?( restaurants?)?$", "(?i)mc ?donald"),
           "clownbitch": (r"^wendy[’'`]?s( restaurants?| old fashioned hamburgers)?$", "(?i)wendy"),
-          "tacoshell": (r"^(" + PARTNERS + r"\W+(and )?)?taco ?bell( express| cantina| restaurants?)?(\W+(and )?" + PARTNERS + r")?$", "(?i)taco ?bell")}
+          "tacoshell": (r"^(" + PARTNERS + r"\W+(and )?)?taco ?bell( express| cantina| restaurants?)?(\W+(and )?" + PARTNERS + r")?$", "(?i)taco ?bell"),
+          "burgerqueen": (r"^burger ?king[’'`]?s?( restaurants?)?$", "(?i)burger ?king")}
 # Listed in one source only: how sure that one has to be, and how far from a certain one (meters).
 STRICT = {"tacoshell": (0.92, 700.0)}
 CHAIN = "mcfatface"
@@ -153,13 +156,14 @@ def candidates(places, named, inside):
 class Town:
     """Buildings and roads around the restaurants."""
 
-    def __init__(self, buildings, roads):
+    def __init__(self, buildings, roads, others):
         g = [to_meters(x) for x in shapely.from_wkb(buildings["geometry"].to_numpy(zero_copy_only=False))]
         self.g = np.array(g, dtype=object)
         self.area = shapely.area(self.g)
         self.cls = [c or "" for c in buildings["class"].to_pylist()]
         self.name = [(n or {}).get("primary") or "" for n in buildings["names"].to_pylist()]
         self.tree = shapely.STRtree(self.g)
+        self.gone = {int(i) for p in others for i in self.tree.query(shapely.Point(p), "within")}     # to other chains
         self.roads, self.lines, self.half = [], [], []
         for r in roads.to_pylist():
             if r["subtype"] != "road" or r["class"] in ("footway", "path", "steps", "cycleway", "bridleway"):
@@ -178,6 +182,8 @@ class Town:
         pt = shapely.Point(c["xy"])
         best, least = -1, 1e9
         for i in self.tree.query(pt, "dwithin", 45.0):
+            if int(i) in self.gone:
+                continue
             d = shapely.distance(self.g[i], pt)
             mine = bool(NAME.match(self.name[i]))
             other = self.name[i] != "" and not mine
@@ -296,7 +302,10 @@ def main():
     log(f"{buildings.num_rows} buildings around them")
     roads = cached(a.cache, "roads", lambda: near("transportation", "segment", [
         "geometry", "subtype", "class", "subclass", "width_rules", "access_restrictions"], lonlat))
-    town = Town(buildings, roads)
+    # What the chains before this one have is taken: two in one building would be one too many for the game.
+    others = [s[:2] for name in list(CHAINS)[:list(CHAINS).index(CHAIN)] if (a.out.parent / f"{name}.json").exists()
+              for s in json.loads((a.out.parent / f"{name}.json").read_text())["stores"]]
+    town = Town(buildings, roads, others)
     log(f"{len(town.lines)} roads around them")
 
     stores, taken, count, both = [], {}, Counter(), Counter()

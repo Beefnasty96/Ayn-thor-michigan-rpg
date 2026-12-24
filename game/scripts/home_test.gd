@@ -6,7 +6,7 @@ extends Node3D
 ##                                    --kind=office          the same for offices, and those in shops, clinics, ...
 ##                                    --kind=mcfatface       ... and for McFatface, in every building of the right size
 ##                                    --kind=mcfatface --real=all|shared    the real ones in the downloaded map packs
-##                                    --kind=mcfatface --chain=clownbitch    the same for Clown Bitch (tacoshell: Taco Shell)
+##                                    --kind=mcfatface --chain=clownbitch    the same for Clown Bitch (tacoshell: Taco Shell, burgerqueen: Burger Queen)
 ##                                    --places=1             ... and where their doors and rooms are
 ##                                    --kind=weed            ... and for 420 Blaze It and Pothead Express, likewise
 ##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5] [--only=kitchen1,living1]
@@ -15,7 +15,7 @@ extends Node3D
 ##                                                           house that can be searched and open its menu
 ##   godot --headless -- --enter=house --search=12           ... and in 11 more homes around it (--draw=1: plans of what fails)
 
-const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat", "mf_chair", "cb_chair", "ts_chair"]
+const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat", "mf_chair", "cb_chair", "ts_chair", "bq_chair"]
 
 ## Chains of shops: where they are and what they have.
 const CHAINS := {"mcfatface": ["res://data/mcfatface.json", FurnitureMcFatface.DESIGNS], WeedShop.KIND: ["res://data/weed_shops.json", FurnitureWeed.DESIGNS]}
@@ -82,12 +82,14 @@ func _chain() -> Array:
 		return [McFatface.FILES[McFatface.CLOWN], FurnitureClown.DESIGNS]
 	if _args.kind == "mcfatface" and _brand() == McFatface.TACO:
 		return [McFatface.FILES[McFatface.TACO], FurnitureTaco.DESIGNS]
+	if _args.kind == "mcfatface" and _brand() == McFatface.QUEEN:
+		return [McFatface.FILES[McFatface.QUEEN], FurnitureQueen.DESIGNS]
 	return CHAINS[_args.kind]
 
 
 ## Which restaurants --kind=mcfatface means.
 func _brand() -> int:
-	return {"clownbitch": McFatface.CLOWN, "tacoshell": McFatface.TACO}.get(_args.get("chain", ""), 0)
+	return {"clownbitch": McFatface.CLOWN, "tacoshell": McFatface.TACO, "burgerqueen": McFatface.QUEEN}.get(_args.get("chain", ""), 0)
 
 
 ## Tiles with a McFatface (or whatever --kind says) on them, of the map packs downloaded so far. --real=shared: only those in

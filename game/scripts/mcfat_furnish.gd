@@ -28,7 +28,7 @@ func _fixed(group: String) -> bool:
 
 
 func _look(d: Dictionary, own := false) -> Dictionary:
-	if not String(d.id).left(2) in ["m_", "c_", "ts"]:
+	if not String(d.id).left(2) in ["m_", "c_", "ts", "bq"]:
 		return super(d, own)
 	var l := Cat.look(rng, d, home.style)
 	l["theme"] = int(_store.style)

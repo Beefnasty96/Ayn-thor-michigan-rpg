@@ -1,5 +1,5 @@
 class_name McFatExterior
-extends TacoMaker         # (so that the exteriors of all chains have it all)
+extends QueenMaker         # (so that the exteriors of all chains have it all)
 ## The outside of the McFatface restaurants on a tile: the roof edge and signs in one of four styles,
 ## the drive-through with its menu, windows and arrows, tables on the terrace, and the tall sign by
 ## the road. Drawn in the tile's coordinates with the furniture's textures (mcfatface.gdshader).
@@ -17,7 +17,7 @@ var _style := 0
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	if (t.get("mcf", []) as Array).is_empty():
 		return {}
-	return _build_all(t, t.mcf, plans, occ, TacoExterior.new(), TacoExterior.new())
+	return _build_all(t, t.mcf, plans, occ, QueenExterior.new(), QueenExterior.new())
 
 
 ## near, tall: two of whoever draws them.
