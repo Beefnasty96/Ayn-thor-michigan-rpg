@@ -1,10 +1,12 @@
 class_name AllMart
 extends RefCounted
 ## The All-Mart supercenters, one wherever Michigan has a Walmart (data/allmart.json), and the Weijers,
-## one wherever it has a Meijer (data/weijer.json). Both lists are written by tools/allmart.py. prepare() turns the building there into a store before anything is built on the
-## tile: which way it faces, where its entrances are. cells() lays out the rooms, AllMartFloor the
-## departments with everything in them (WeijerFloor for Weijer), AllMartExterior and WeijerExterior
-## draw the outside and the parking lot. In the rest of the code both are of the kind "allmart".
+## one wherever it has a Meijer (data/weijer.json). Both lists are written by tools/allmart.py. prepare()
+## turns the building there into a store before anything is built on the tile: which way it faces, where
+## its entrances are. cells() lays out the rooms, AllMartFloor the departments with everything in them
+## (WeijerFloor for Weijer), AllMartExterior and WeijerExterior draw the outside and the parking lot. In
+## the rest of the code both are of the kind "allmart", and so are the Speedball gas stations, whose
+## differences are in Speedball.
 ##
 ## A store's plan is kept on its building as "amt":
 ##   "to"      the way the front faces (in the tile: u east, v south)
@@ -12,17 +14,17 @@ extends RefCounted
 ##   "doors"   [[wall, meters along it, "in" / "garden" / "back"], ...]
 ##   "flip"    groceries at the other end
 ##   "front", "back"   where the bulk of the store begins and ends, measured along -to from its front
-##   "brand"   0: All-Mart, 1: Weijer
+##   "brand"   0: All-Mart, 1: Weijer, 2: Speedball
 ##   "sign", "style", "seed", "bi"
 ## Safe on worker threads.
 
-const NAMES := ["All-Mart", "Weijer"]
+const NAMES := ["All-Mart", "Weijer", "Speedball"]
 const TILE := McFatface.TILE
-enum { GRAY, BLUE, TAN, RED_BRICK, STONE, WHITE }           ## looks of the outside: All-Mart's, Weijer's
+enum { GRAY, BLUE, TAN, RED_BRICK, STONE, WHITE, SB_WHITE, SB_BRICK, SB_DARK }           ## looks of the outside: All-Mart's, Weijer's, Speedball's
 const HEIGHT := 7.8                ## floor to the roof
 const CEILING := 5.6
 const ENTRANCE := 13.0             ## width of the glass at an entrance: four bays with doors in the middle two
-const SMALL_ROOMS := ["am_cooler", "am_crew", "am_office", "am_restroom"]      ## see AllMartFurnish
+const SMALL_ROOMS := ["am_back", "am_cooler", "am_crew", "am_office", "am_restroom"]      ## see AllMartFurnish
 const BANK := 60.0                  ## how far the banks around a store on a slope go, see level()
 const FLOORS := ["am_sales", "am_stock"]                                      ## see AllMartFloor
 
@@ -34,7 +36,7 @@ static var _lock := Mutex.new()
 
 ## The data of a chain, as tools/allmart.py writes it.
 static func stores_of(brand: int) -> Dictionary:
-	return JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % ["allmart", "weijer"][brand]))
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % ["allmart", "weijer", "speedball"][brand]))
 
 
 static func is_weijer(amt: Dictionary) -> bool:
@@ -170,8 +172,8 @@ static func pave(t: Dictionary) -> void:
 	var lc: PackedByteArray = t.lc
 	var changed := false
 	for s: Array in stores_near(Vector2i(t.i, t.j)):
-		var strips := []
-		for l: Array in lanes(t, s):
+		var strips := Speedball.strips(t, s) if s[5] == Speedball.BRAND else []
+		for l: Array in lanes(t, s) if s[5] != Speedball.BRAND else []:
 			strips.append([l[0], l[1], float(l[2].w) * 0.5 + 6.5])
 		var bi := McFatface._building_at(t.vec.get("buildings", []), McFatface._local(t, s[0], s[1]))
 		if bi >= 0 and not s[4] is Array:
@@ -202,9 +204,10 @@ static func pave(t: Dictionary) -> void:
 static func uncover(t: Dictionary) -> void:
 	if t.has("amt") or t.get("open_water", false):
 		return
+	Speedball.clear(t)
 	var buildings: Array = t.vec.get("buildings", [])
 	for s: Array in stores_near(Vector2i(t.i, t.j)):
-		var bi := McFatface._building_at(buildings, McFatface._local(t, s[0], s[1]))
+		var bi := McFatface._building_at(buildings, McFatface._local(t, s[0], s[1])) if s[5] != Speedball.BRAND else -1
 		if bi < 0:
 			continue
 		var wide := Geometry2D.offset_polygon(InteriorBuilder._ring(buildings[bi]), 1.0)
@@ -235,6 +238,9 @@ static func prepare(t: Dictionary) -> void:
 		var sign := {}
 		if s[2] is Array:
 			sign = _sign(s[2], McFatface._local(t, s[2][0], s[2][1]))
+		if s[5] == Speedball.BRAND:
+			Speedball.make_store(t, buildings, bi, p, Vector2.from_angle(-deg_to_rad(float(s[3]))), sign)
+			continue
 		_make_store(t, buildings, bi, p, Vector2.from_angle(-deg_to_rad(float(s[3]))), sign, s[5])
 
 
@@ -448,6 +454,7 @@ static func rename(buildings: Array, listings: Dictionary) -> void:
 			var o: Dictionary = p.duplicate()
 			o.n = meijer.sub(String(p.n), "Weijer", true)
 			return o)
+	Speedball.rename(listings)
 	for bi in buildings.size():
 		if buildings[bi].has("amt"):
 			listings[bi] = []
@@ -514,6 +521,8 @@ class Map:
 ## Rooms of the store: the sales floor in front, behind it the stock room with a cooler, and the crew's
 ## rooms and restrooms.
 static func cells(b: Dictionary, fr: InteriorBuilder.Frame, region: Rect2, unit := 0) -> Array:
+	if b.amt.brand == Speedball.BRAND:
+		return Speedball.cells(b, fr, region, unit)
 	var m := Map.new(b, fr, region)
 	var front := m.facing(Vector2(1, 0))
 	var bulk := m.back - m.front

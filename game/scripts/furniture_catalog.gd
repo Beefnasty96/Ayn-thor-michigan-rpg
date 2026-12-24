@@ -384,9 +384,9 @@ const K = preload("res://scripts/skins.gd")
 const St = preload("res://scripts/furniture_styles.gd")
 
 
-## Every design there is: for homes (here), for offices, for McFatface and for All-Mart.
+## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball and the weed shops.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureWeed.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureWeed.DESIGNS
 
 
 static func _index() -> Dictionary:

@@ -18,6 +18,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
   mcfatface.py    where every McFatface stands (Overture Maps and OpenStreetMap)
   allmart.py      where every All-Mart and every Weijer stands, the same way
+  speedball.py    where every Speedball stands, its canopies, sign and front
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
@@ -360,6 +361,23 @@ Every store of a certain bigger chain in Michigan is an **All-Mart**: 94 of them
   detail and can be searched, the rest is one light mesh per block (`furniture_streamer.gd`).
 * Some stores are newer than the elevation data or stand on a slope that would come through the floor. "pads" in the data
   take the ground down there (`tools/allmart_pads.json`, written by `--allmart=pads`).
+
+## Speedball
+![A Speedball outside](docs/screenshots/speedball/outside.jpg)
+![Inside a Speedball](docs/screenshots/speedball/inside.jpg)
+
+Every Speedway gas station in Michigan is a **Speedball**: 270 stations in the real buildings, 258 of them with the
+canopies where the map has them. `tools/speedball.py` finds them (listings, the building, the canopies, which way the shop
+faces) and writes `game/data/speedball.json`; five buildings that the map lacks are added.
+
+- `speedball.gd` turns the building into a shop with a glass front and a door for the crew, and lays out the small rooms.
+  The rest is AllMart's: the kind stays "allmart", `amt.brand` is 2.
+- **Outside** (`speedball_exterior.gd`): canopies with lamps, islands and numbered pumps, the price sign by the road,
+  ice, propane and firewood along the front, an air machine.
+- **Inside** (`speedball_floor.gd`): a counter with cigarettes and scratch tickets behind and on it, coolers along the
+  back, coffee, slush, hot dogs and hot-ish food at the other end, snack shelves in the middle, racks under the windows.
+  40 designs (`furniture_speedball.gd`, `speedball_maker.gd`).
+- `--chain=speedball` with `--allmart=scan` or `--allmart=pads` checks them.
 
 ## Weijer
 ![A Weijer outside](docs/screenshots/weijer/outside.jpg)

@@ -6,7 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer or weed: only those
+##       --kind=home, office, mcfatface, allmart, weijer, speedball or weed: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -168,9 +168,9 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart, weijer or weed: only those.
+## --kind=home, office, mcfatface, allmart, weijer, speedball or weed: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "weed": FurnitureWeed.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "weed": FurnitureWeed.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
 ## Like in a room: what is a weed shop's comes in one of its looks.

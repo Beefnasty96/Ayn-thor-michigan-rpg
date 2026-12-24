@@ -18,8 +18,8 @@ var _ring_: PackedVector2Array
 
 
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
-	var near := WeijerExterior.new()
-	var tall := WeijerExterior.new()
+	var near := SpeedballExterior.new()
+	var tall := SpeedballExterior.new()
 	near._land = t
 	near._occ = occ
 	for amt: Dictionary in t.get("amt", []):
@@ -33,6 +33,11 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 			tall.brand = sign.brand
 			tall.rng.seed = int(sign.seed)
 			tall._by_the_road(t, sign, occ)
+	for c: Dictionary in Speedball.canopies_on(Vector2i(t.i, t.j)):
+		tall.brand = Speedball.BRAND
+		tall._land = t
+		tall._occ = occ
+		tall._fuel(c)
 	near.at = Transform3D.IDENTITY
 	var solid_ := near.solid
 	solid_.append_array(tall.solid)
@@ -94,17 +99,7 @@ func _mart(t: Dictionary, amt: Dictionary, plan: Dictionary) -> void:
 	_l = {"theme": 0}
 	_ring_ = InteriorBuilder._ring(t.vec.buildings[amt.bi])
 	var area := InteriorBuilder._signed_area(_ring_)
-	var walls := []
-	for q in _ring_.size():
-		var p0 := _ring_[q]
-		var p1 := _ring_[(q + 1) % _ring_.size()]
-		var seg := p0.distance_to(p1)
-		if seg < 0.05:
-			continue
-		var e := (p1 - p0) / seg
-		var out := Vector2(e.y, -e.x) if area > 0.0 else Vector2(-e.y, e.x)
-		var mid := (p0 + p1) * 0.5
-		walls.append({"q": q, "a": p0, "b": p1, "seg": seg, "out": out, "mid": mid, "free": not InteriorBuilder._inside_other(_occ, mid + out * 1.0, amt.bi)})
+	var walls := _walls(area)
 	_edge(area, walls)
 	_entrances(walls)
 	_wall_signs(walls)
@@ -119,6 +114,21 @@ func _mart(t: Dictionary, amt: Dictionary, plan: Dictionary) -> void:
 			soft(-0.10, 0.10, 2.30, 2.44, 0.0, 0.16, 0.02, DARK_STEEL)
 			strip(-0.55, 0.55, 2.55, 2.82, 0.03, K.AM_DEPT_G, 1)
 			detail(false)
+
+
+func _walls(area: float) -> Array:
+	var walls := []
+	for q in _ring_.size():
+		var p0 := _ring_[q]
+		var p1 := _ring_[(q + 1) % _ring_.size()]
+		var seg := p0.distance_to(p1)
+		if seg < 0.05:
+			continue
+		var e := (p1 - p0) / seg
+		var out := Vector2(e.y, -e.x) if area > 0.0 else Vector2(-e.y, e.x)
+		var mid := (p0 + p1) * 0.5
+		walls.append({"q": q, "a": p0, "b": p1, "seg": seg, "out": out, "mid": mid, "free": not InteriorBuilder._inside_other(_occ, mid + out * 1.0, _amt.bi)})
+	return walls
 
 
 func _accent() -> Color:
@@ -453,6 +463,8 @@ func _on_the_roof() -> void:
 ## Stalls along the lanes in front of the stores near this tile (a lot may lie across its edge).
 func _lots() -> void:
 	for s: Array in AllMart.stores_near(Vector2i(_land.i, _land.j)):
+		if s[5] == Speedball.BRAND:
+			continue
 		rng.seed = hash([s[0], s[1]])
 		brand = s[5]
 		for l: Array in AllMart.lanes(_land, s):

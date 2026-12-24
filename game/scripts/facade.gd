@@ -43,7 +43,7 @@ static func storeys(kind: String, area: float, avail: float) -> Array:
 		var n := maxi(2, roundi(avail / STOREY))
 		return [n, avail / n]
 	if kind == "allmart":
-		return [1, minf(avail, AllMart.CEILING)]
+		return [1, minf(avail, AllMart.CEILING if avail > Speedball.HEIGHT + 1.0 else Speedball.CEILING)]
 	if (kind in ONE_STOREY and (avail < TALL or kind in HALLS)) or (area > 3000.0 and avail < 9.0):
 		return [1, avail]
 	var n := clampi(roundi(avail / STOREY), 1, 60)

@@ -1,5 +1,5 @@
-// The outside of McFatface restaurants, All-Marts, Weijers and weed shops (McFatExterior, AllMartExterior, WeijerExterior, WeedExterior): the furniture's textures in the sun, and
-// signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
+// The outside of McFatface, All-Mart, Weijer, Speedball and the weed shops (McFatExterior and what extends it): the
+// furniture's textures in the sun, and signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
 // or 1 for the weed shops' own sheet, see furniture.gdshader.
 shader_type spatial;
 render_mode cull_disabled;
@@ -23,7 +23,7 @@ void vertex() {
 	} else {
 		v_skin = SKIN[v_layer];
 		// The logo, the name, the menus and the letter boards have lamps inside.
-		v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) ? 0.12 : 0.0);
+		v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) || (v_layer >= 216 && v_layer <= 220) ? 0.12 : 0.0);
 	}
 }
 

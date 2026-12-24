@@ -1,5 +1,5 @@
 class_name WeedMaker
-extends WeijerMaker
+extends SpeedballMaker
 ## Builds the designs of FurnitureWeed, and the parts WeedExterior is made of. Knows everything the
 ## makers of the other chains do. A look's "theme" says whose shop it is and in which style (WeedShop.NIGHT
 ## to RAILCAR); restroom stalls and the like of McFatface's come out in its colours too.

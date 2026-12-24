@@ -129,6 +129,15 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 				AllMart.STONE:
 					f.wall = S.tint(S.CMU_SPLIT, Color(0.74, 0.66, 0.54))
 					_base(f, S.LEDGESTONE, Color(0.56, 0.50, 0.42), 1.6)
+				AllMart.SB_WHITE:
+					f.wall = S.tint(S.METAL_PANEL, Color(0.88, 0.88, 0.86))
+					_base(f, S.CMU_SPLIT, Color(0.34, 0.34, 0.36), 0.9)
+				AllMart.SB_BRICK:
+					f.wall = S.tint(S.BRICK, Color(0.70, 0.56, 0.42))
+					_base(f, S.BRICK, Color(0.42, 0.28, 0.22), 1.0)
+				AllMart.SB_DARK:
+					f.wall = S.tint(S.STUCCO_JOINTS, Color(0.80, 0.78, 0.74))
+					_base(f, S.LEDGESTONE, Color(0.40, 0.40, 0.42), 1.1)
 				AllMart.WHITE:
 					f.wall = S.tint(S.FIBER_CEMENT, Color(0.86, 0.85, 0.80))
 					_base(f, S.BRICK, Color(0.44, 0.24, 0.20), 1.8)
