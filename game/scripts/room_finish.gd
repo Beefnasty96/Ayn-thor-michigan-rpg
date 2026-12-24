@@ -110,6 +110,10 @@ func _make(role: String, use: String) -> Dictionary:
 				"am_sales":
 					f.floor = _t(S.CONCRETE_FLOOR, Color(0.74, 0.72, 0.68)) if theme == AllMart.GRAY else f.floor
 					f.ceiling = _t(S.METAL_DECK, Color(0.74, 0.75, 0.76))
+					if theme >= AllMart.RED_BRICK:             # Weijer
+						f.wall = _t(S.PAINT, [Color(0.93, 0.88, 0.76), Color(0.90, 0.86, 0.78), Color(0.80, 0.84, 0.76)][theme % 3])
+						f.floor = [_t(S.VCT, Color(0.84, 0.78, 0.66)), _t(S.TILE_LARGE, Color(0.78, 0.72, 0.62)), _t(S.VCT, Color(0.80, 0.77, 0.70))][theme % 3]
+						f.ceiling = _t(S.METAL_DECK, Color(0.88, 0.87, 0.83))
 				"am_stock":
 					f.wall = _t(S.CMU_PAINTED, Color(0.84, 0.84, 0.81))
 					f.floor = _t(S.CONCRETE_FLOOR, Color(0.58, 0.57, 0.54))

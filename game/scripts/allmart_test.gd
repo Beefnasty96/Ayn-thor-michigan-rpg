@@ -1,8 +1,9 @@
 class_name AllMartTest
 extends Node
-## Builds the All-Marts whose map data is on this machine, without showing them, and reports what is
+## Builds the All-Marts (or Weijers) whose map data is on this machine, without showing them, and reports what is
 ## missing or can't be reached. Run with `--headless -- --allmart=scan [--from=0 --to=94]`; --draw=DIR
 ## saves a floor plan of each. `--allmart=pads --out=../tools/allmart_pads.json` see _pads().
+## With --chain=weijer the Weijers.
 ## A store is fine with its entrances (a back door only where the ground isn't too low for one), a way into the stock room and every small room, and enough in
 ## each department.
 
@@ -14,7 +15,7 @@ var _draw_to := ""
 
 func run(main: Node, args: Dictionary) -> void:
 	_draw_to = args.get("draw", "")
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/allmart.json"))
+	var data := AllMart.stores_of(1 if args.get("chain", "") == "weijer" else 0)
 	var stores: Array = data.stores
 	var shared: Dictionary = WorldAssets.new(0.1).shared
 	if args.allmart == "pads":
@@ -52,6 +53,7 @@ func run(main: Node, args: Dictionary) -> void:
 ## write where it has to go down and how far. Needs the map data of all stores, and "pads" still empty.
 ## Then run tools/allmart.py again with the file.
 func _pads(catalog: MapCatalog, stores: Array, file: String) -> void:
+	AllMart.stores_near(Vector2i.ZERO)      # reads the files
 	AllMart._pads = []
 	var pads := []
 	for n in stores.size():
@@ -143,7 +145,9 @@ func _check(t: Dictionary, tile: Dictionary, amt: Dictionary, n: int, k: Vector2
 	for room: String in ROOMS:
 		if not room in rooms:
 			trouble.append("no " + room)
-	for place: Array in [["stock", 25], ["front", 30], ["dairy", 5], ["meat", 3], ["produce", 6], ["clothing", 10], ["electronics", 10], ["garden", 4], ["service", 2]]:
+	var small: bool = AllMart.is_weijer(amt) and amt.wide * (amt.back - amt.front) < 11000.0        # little but food
+	for place: Array in ([["stock", 12], ["front", 20], ["dairy", 4], ["meat", 2], ["produce", 6], ["frozen", 8], ["service", 2]] if small else
+			[["stock", 25], ["front", 30], ["dairy", 5], ["meat", 3], ["produce", 6], ["clothing", 10], ["electronics", 10], ["garden", 4], ["service", 2]]):
 		if int(places.get(place[0], 0)) < int(place[1]):
 			trouble.append("%s %d" % [place[0], places.get(place[0], 0)])
 	if _draw_to != "":

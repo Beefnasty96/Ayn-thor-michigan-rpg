@@ -188,7 +188,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 	var plan := {}
 	if b.has("amt"):
 		kind = "allmart"
-		name = AllMart.NAME
+		name = AllMart.NAMES[b.amt.brand]
 		plan = AllMart.plan_doors(b, t, ring, area, fl, occ, self_bi)
 	if not plan.is_empty():
 		if store.get("share", false):

@@ -1,9 +1,10 @@
 class_name AllMart
 extends RefCounted
-## The All-Mart supercenters: one wherever Michigan has a Walmart (data/allmart.json, written by
-## tools/allmart.py). prepare() turns the building there into a store before anything is built on the
+## The All-Mart supercenters, one wherever Michigan has a Walmart (data/allmart.json), and the Weijers,
+## one wherever it has a Meijer (data/weijer.json). Both lists are written by tools/allmart.py. prepare() turns the building there into a store before anything is built on the
 ## tile: which way it faces, where its entrances are. cells() lays out the rooms, AllMartFloor the
-## departments with everything in them, AllMartExterior draws the outside and the parking lot.
+## departments with everything in them (WeijerFloor for Weijer), AllMartExterior and WeijerExterior
+## draw the outside and the parking lot. In the rest of the code both are of the kind "allmart".
 ##
 ## A store's plan is kept on its building as "amt":
 ##   "to"      the way the front faces (in the tile: u east, v south)
@@ -11,22 +12,32 @@ extends RefCounted
 ##   "doors"   [[wall, meters along it, "in" / "garden" / "back"], ...]
 ##   "flip"    groceries at the other end
 ##   "front", "back"   where the bulk of the store begins and ends, measured along -to from its front
+##   "brand"   0: All-Mart, 1: Weijer
 ##   "sign", "style", "seed", "bi"
 ## Safe on worker threads.
 
-const NAME := "All-Mart"
+const NAMES := ["All-Mart", "Weijer"]
 const TILE := McFatface.TILE
-enum { GRAY, BLUE, TAN }           ## looks of the outside
+enum { GRAY, BLUE, TAN, RED_BRICK, STONE, WHITE }           ## looks of the outside: All-Mart's, Weijer's
 const HEIGHT := 7.8                ## floor to the roof
 const CEILING := 5.6
 const ENTRANCE := 13.0             ## width of the glass at an entrance: four bays with doors in the middle two
 const SMALL_ROOMS := ["am_cooler", "am_crew", "am_office", "am_restroom"]      ## see AllMartFurnish
 const FLOORS := ["am_sales", "am_stock"]                                      ## see AllMartFloor
 
-static var _stores := {}     ## tile -> [[x, y, sign, front, cut], ...]
+static var _stores := {}     ## tile -> [[x, y, sign, front, cut, brand], ...]
 static var _read := false
 static var _pads := []           ## [[highest ground allowed, meters around the outline, x, y, x, y, ...], ...]
 static var _lock := Mutex.new()
+
+
+## The data of a chain, as tools/allmart.py writes it.
+static func stores_of(brand: int) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/%s.json" % ["allmart", "weijer"][brand]))
+
+
+static func is_weijer(amt: Dictionary) -> bool:
+	return amt.brand == 1
 
 
 ## Stores whose point is on a tile or just outside it (its building may be stored on this one).
@@ -34,10 +45,11 @@ static func stores_near(k: Vector2i) -> Array:
 	_lock.lock()
 	if not _read:
 		_read = true
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/allmart.json"))
-		if data is Dictionary:
-			_pads = data.get("pads", [])
+		for brand in NAMES.size():
+			var data := stores_of(brand)
+			_pads.append_array(data.pads)
 			for s: Array in data.stores:
+				s.append(brand)
 				var at := Vector2i(floori(float(s[0]) / TILE), floori(float(s[1]) / TILE))
 				if not _stores.has(at):
 					_stores[at] = []
@@ -143,7 +155,27 @@ static func pave(t: Dictionary) -> void:
 
 # ------------------------------------------------------------------ the buildings
 
-## Turn the buildings of this tile's stores into All-Marts. Works on a decoded tile, once.
+## Some maps have the canopies over a store's entrances as buildings of their own. They would stand before
+## its doors: take them away. Before the buildings are given numbers.
+static func uncover(t: Dictionary) -> void:
+	if t.has("amt") or t.get("open_water", false):
+		return
+	var buildings: Array = t.vec.get("buildings", [])
+	for s: Array in stores_near(Vector2i(t.i, t.j)):
+		var bi := McFatface._building_at(buildings, McFatface._local(t, s[0], s[1]))
+		if bi < 0:
+			continue
+		var wide := Geometry2D.offset_polygon(InteriorBuilder._ring(buildings[bi]), 1.0)
+		var store: Dictionary = buildings[bi]
+		buildings = buildings.filter(func(b):
+			if is_same(b, store) or not String(b.c) in ["roof", "canopy", "carport"]:
+				return true
+			var ring := InteriorBuilder._ring(b)
+			return ring.size() < 3 or absf(InteriorBuilder._signed_area(ring)) > 600.0 or not wide.any(func(w): return not Geometry2D.intersect_polygons(ring, w).is_empty()))
+	if t.vec.has("buildings"):
+		t.vec.buildings = buildings
+
+## Turn the buildings of this tile's stores into All-Marts and Weijers. Works on a decoded tile, once.
 static func prepare(t: Dictionary) -> void:
 	if t.has("amt") or t.get("open_water", false):
 		return
@@ -161,7 +193,7 @@ static func prepare(t: Dictionary) -> void:
 		var sign := {}
 		if s[2] is Array:
 			sign = {"at": McFatface._local(t, s[2][0], s[2][1]), "dir": Vector2.from_angle(-deg_to_rad(float(s[2][2]))), "tall": int(s[2][3]) == 1}
-		_make_store(t, buildings, bi, p, Vector2.from_angle(-deg_to_rad(float(s[3]))), sign)
+		_make_store(t, buildings, bi, p, Vector2.from_angle(-deg_to_rad(float(s[3]))), sign, s[5])
 
 
 ## A store that is a part of a mall with one outline: a building of its own from here on.
@@ -187,7 +219,7 @@ static func _cut_out(t: Dictionary, buildings: Array, bi: int, cut: Array) -> in
 	return buildings.size() - 1
 
 
-static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, front: Vector2, sign: Dictionary) -> void:
+static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, front: Vector2, sign: Dictionary, brand: int) -> void:
 	var b: Dictionary = buildings[bi]
 	var ring := InteriorBuilder._ring(b)
 	if ring.size() < 3 or absf(InteriorBuilder._signed_area(ring)) < 1500.0:
@@ -205,7 +237,7 @@ static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, fr
 	for d: Vector2 in [fr.ex, -fr.ex, fr.ey, -fr.ey]:
 		if d.dot(front) > to.dot(front):
 			to = d
-	var amt := {"to": to, "sign": sign, "seed": seed_, "style": seed_ % 3, "bi": bi, "at": p, "flip": seed_ / 3 % 2 == 1, "glass": [], "doors": []}
+	var amt := {"to": to, "sign": sign, "seed": seed_, "brand": brand, "style": seed_ % 3 + brand * 3, "bi": bi, "at": p, "flip": seed_ / 3 % 2 == 1, "glass": [], "doors": []}
 	b["amt"] = amt
 	t.amt.append(amt)
 	_measure(amt, ring)
@@ -361,11 +393,18 @@ static func plan_doors(b: Dictionary, t: Dictionary, ring: PackedVector2Array, a
 	return plan
 
 
-## Whoever is listed in these buildings: All-Mart, and nobody is called Walmart any more.
+## Whoever is listed in these buildings: the stores themselves by their signs, and nobody is called Walmart
+## or Meijer any more. A Meijer gas station is a Weijer gas station.
 static func rename(buildings: Array, listings: Dictionary) -> void:
-	var old := RegEx.create_from_string("(?i)\\bwal[\\s-]?mart\\b")
+	var old := RegEx.create_from_string("(?i)\\bwal[\\s-]?mart\\b|^meijer( #?\\s?\\d+| super ?center| store| grocery)?$")
+	var side := RegEx.create_from_string("(?i)^meijer(?= (gas|express|fuel|convenience|c-store|pharmacy|optical|specialty|garden center|car wash|distribution|dc)\\b)")
 	for bi: int in listings:
-		listings[bi] = (listings[bi] as Array).filter(func(p): return old.search(String(p.n)) == null)
+		listings[bi] = (listings[bi] as Array).filter(func(p): return old.search(String(p.n)) == null).map(func(p):
+			if side.search(String(p.n)) == null:
+				return p
+			var o: Dictionary = p.duplicate()
+			o.n = side.sub(String(p.n), "Weijer")
+			return o)
 	for bi in buildings.size():
 		if buildings[bi].has("amt"):
 			listings[bi] = []

@@ -25,7 +25,7 @@ import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 24
+GRID, ROWS = 8, 27
 ROOT = mt.ROOT
 
 
@@ -2085,6 +2085,195 @@ def am_carton(t):
     t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
 
 
+# ------------------------------------------------------------------- Weijer
+
+WINE, PINE_, CREAM_, BUTTER = (158, 24, 34), (26, 74, 50), (252, 244, 226), (244, 214, 150)
+
+
+def pony_face(d, cx, cy, r, line=(58, 30, 24)):
+    """Wandy, the pony by the door. She has been there since 1974 and would like to go home."""
+    coat, mane, nose = (206, 144, 86), (92, 50, 32), (240, 206, 168)
+    w = max(3, round(r * 0.06))
+    for e in (-1, 1):                                                     # ears, one of them has given up
+        tip = (cx + e * r * 0.62, cy - r * (1.06 if e < 0 else 0.60))
+        d.polygon([(cx + e * r * 0.16, cy - r * 0.62), tip, (cx + e * r * 0.52, cy - r * 0.36)], fill=coat, outline=line, width=w)
+    d.polygon([(cx - r * 0.54, cy - r * 0.46), (cx - r * 0.30, cy - r * 0.72), (cx + r * 0.30, cy - r * 0.72), (cx + r * 0.54, cy - r * 0.46),
+               (cx + r * 0.42, cy + r * 0.40), (cx - r * 0.42, cy + r * 0.40)], fill=coat, outline=line, width=w)
+    d.ellipse([cx - r * 0.56, cy + r * 0.12, cx + r * 0.56, cy + r * 0.98], fill=nose, outline=line, width=w)
+    d.polygon([(cx - r * 0.34, cy - r * 0.92), (cx + r * 0.30, cy - r * 0.98), (cx + r * 0.36, cy - r * 0.46), (cx + r * 0.14, cy - r * 0.60),
+               (cx + r * 0.08, cy - r * 0.22), (cx - r * 0.08, cy - r * 0.56), (cx - r * 0.26, cy - r * 0.34)], fill=mane, outline=line)
+    for e in (-1, 1):
+        x, y = cx + e * r * 0.32, cy - r * 0.12
+        d.ellipse([x - r * 0.17, y - r * 0.17, x + r * 0.17, y + r * 0.17], fill=(255, 255, 250), outline=line, width=max(2, w // 2))
+        d.ellipse([x - r * 0.08, y - r * 0.02, x + r * 0.08, y + r * 0.14], fill=line)
+        d.chord([x - r * 0.19, y - r * 0.19, x + r * 0.19, y + r * 0.19], 180, 360, fill=mane if e < 0 else coat, outline=line, width=max(2, w // 2))      # half asleep
+        d.ellipse([cx + e * r * 0.20 - r * 0.06, cy + r * 0.34, cx + e * r * 0.20 + r * 0.06, cy + r * 0.48], fill=line)
+    d.line([(cx - r * 0.26, cy + r * 0.70), (cx + r * 0.10, cy + r * 0.70), (cx + r * 0.26, cy + r * 0.76)], fill=line, width=w)
+
+
+def wj_pony(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=WINE)
+        d.ellipse([34, 34, N - 34, N - 34], fill=CREAM_)
+        d.ellipse([52, 52, N - 52, N - 52], outline=PINE_, width=10)
+        pony_face(d, 256, 262, 172)
+    picture(t, go)
+
+
+def _weijer(half):
+    """Half of the name, five times as wide as high: slanted, with a tail under it."""
+    def draw_(t):
+        big = Image.new("L", (5 * N, N), 0)
+        d = ImageDraw.Draw(big)
+        word, f = "Weijer", _font(390)
+        x = 2.5 * N - (f.getlength(word) + 34 * (len(word) - 1)) / 2 + 20
+        for ch in word:
+            d.text((x, N * 0.70), ch, font=f, fill=255, anchor="ls", stroke_width=13, stroke_fill=255)
+            x += f.getlength(ch) + 34
+        d.polygon([(420, 440), (1500, 440), (2180, 452), (1500, 470), (420, 476)], fill=255)
+        big = big.transform(big.size, Image.AFFINE, (1, 0.20, -0.14 * N, 0, 1, 0), Image.BILINEAR)
+        im = Image.new("RGB", big.size, WINE)
+        im.paste(CREAM_, mask=big)
+        ImageDraw.Draw(im).rectangle([0, N - 14, 5 * N, N], fill=PINE_)
+        im = im.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(im, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+wj_name_a, wj_name_b = _weijer(0), _weijer(1)
+wj_out_a = _rows(["Fresh", "General", "Pharmacy", "Pickup-ish"], WINE, CREAM_)
+wj_out_b = _rows(["Garden", "Bottle Return", "Why not?", "Enter"], PINE_, CREAM_)
+# In the order of WeijerFloor.SIGNS.
+wj_dept_a = _rows(["FRESH MARKET", "BAKERY", "DELI & CHEESE", "BULK CANDY"], PINE_, CREAM_)
+wj_dept_b = _rows(["MEAT & FISH", "DAIRY", "FROZEN", "WINE & BEER"], WINE, CREAM_)
+wj_dept_c = _rows(["PANTRY", "SNACKS & POP", "COFFEE", "BREAKFAST"], PINE_, CREAM_)
+wj_dept_d = _rows(["PHARMACY", "BEAUTY", "CLOTHING", "SHOES"], WINE, CREAM_)
+wj_dept_e = _rows(["PETS & FISH TANKS", "HOME", "TOYS & BIKES", "ELECTRONICS"], PINE_, CREAM_)
+wj_dept_f = _rows(["OUTDOORS", "HARDWARE", "GARDEN", "BABY"], PINE_, CREAM_)
+wj_dept_g = _rows(["CHECKOUT", "SELF CHECKOUT", "SERVICE DESK", "CLEANING"], WINE, CREAM_)
+wj_dept_h = _rows(["BOTTLE RETURN", "EMPLOYEES ONLY", "RESTROOMS", "PARTY & BOOKS"], WINE, CREAM_)
+
+
+def wj_digits(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=PINE_)
+        for k in range(10):
+            fat(d, 64 + k % 4 * 128, 64 + k // 4 * 128, str(k), 104, CREAM_)
+    picture(t, go)
+
+
+wj_deal_a = _deal([("11 FOR $10", 90), ("BUY 11 OR", 72), ("PAY MORE", 72)], None, BUTTER, WINE)
+wj_deal_b = _deal([("PONY RIDES", 76), ("1 CENT", 104)], lambda d: pony_face(d, 256, 398, 84), CREAM_, WINE)
+wj_deal_c = _deal([("HIGH", 104), ("STANDARDS,", 72), ("PRICES TOO", 72)], None, PINE_, CREAM_)
+wj_deal_d = _deal([("WHY BUY?", 92), ("WHY NOT?", 92)], lambda d: pony_face(d, 256, 398, 84), WINE, CREAM_)
+
+
+def wj_till(t):
+    """A till's screen, Weijer style."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(250, 246, 236))
+        d.rectangle([0, 0, N, 84], fill=WINE)
+        fat(d, 256, 44, "Weijer", 60, CREAM_)
+        for q in range(5):
+            y = 124 + q * 40
+            _words(d, rng, 30, 330, y, 12, (70, 56, 50), 1)
+            d.rectangle([400, y - 8, 480, y + 8], fill=(70, 56, 50))
+        fat(d, 256, 350, "YOU SAVED $0.00", 44, WINE)
+        d.rounded_rectangle([30, 400, 482, 490], 16, fill=PINE_)
+        fat(d, 256, 446, "WHY NOT PAY?", 50, CREAM_)
+    picture(t, go)
+
+
+def wj_carton(t):
+    """Brown boxes for the stock room."""
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 170, "Weijer", 118, 255)
+    d.text((N / 2, 266), "HANDLE WITH SHRUGS", font=_font(38), fill=255, anchor="mm")
+    d.rectangle([60, 300, N - 60, 308], fill=255)
+    d.text((N / 2, 350), "1 OF POSSIBLY 12", font=_font(36), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.50, 0.08, 0.10))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+
+
+def wj_bottles(t):
+    """The front of a machine that takes empty bottles back."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=PINE_)
+        d.rectangle([0, 0, N, 96], fill=CREAM_)
+        fat(d, 256, 50, "10 CENTS", 74, PINE_)
+        d.ellipse([116, 116, 396, 396], fill=(190, 194, 196), outline=(120, 124, 128), width=10)
+        d.ellipse([150, 150, 362, 362], fill=(20, 22, 24))
+        d.ellipse([190, 190, 322, 322], outline=(60, 200, 90), width=8)
+        d.rounded_rectangle([40, 418, 330, 494], 10, fill=(30, 50, 44))
+        fat(d, 185, 456, "STICKY? YES", 40, (120, 240, 150))
+        d.rounded_rectangle([356, 418, 476, 494], 10, fill=(196, 46, 40))
+        fat(d, 416, 456, "CASH", 38, CREAM_)
+    picture(t, go)
+
+
+def wj_fish(t):
+    """A tank full of goldfish."""
+    def go(d, rng):
+        for y in range(N):
+            k = y / N
+            d.line([(0, y), (N, y)], fill=(int(60 - 34 * k), int(160 - 70 * k), int(206 - 60 * k)))
+        for x in range(-10, N, 7):
+            h = 26 + 12 * np.sin(x * 0.03) + rng.uniform(0, 10)
+            d.ellipse([x, N - h, x + 20, N + 14], fill=_shade(BRIGHT[int(rng.integers(8))], rng.uniform(0.7, 1.1)))
+        for _ in range(9):
+            x, h = rng.uniform(10, N - 10), rng.uniform(120, 320)
+            pts = [(x + 14 * np.sin(q * 0.9 + x), N - 20 - h * q / 8) for q in range(9)]
+            d.line(pts, fill=(40, int(rng.uniform(110, 170)), 60), width=9)
+        for _ in range(17):
+            x, y, r, e = rng.uniform(30, N - 30), rng.uniform(40, 420), rng.uniform(13, 27), 1 if rng.random() < 0.5 else -1
+            c = [(250, 130, 30), (250, 170, 50), (244, 240, 230), (240, 90, 40)][int(rng.integers(4))]
+            d.polygon([(x - e * r, y), (x - e * r * 1.9, y - r * 0.6), (x - e * r * 1.9, y + r * 0.6)], fill=_shade(c, 0.85))
+            d.ellipse([x - r * 1.25, y - r * 0.62, x + r * 1.25, y + r * 0.62], fill=c)
+            d.ellipse([x + e * r * 0.75 - 3, y - 6, x + e * r * 0.75 + 3, y], fill=(20, 20, 24))
+        for _ in range(40):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, 460), rng.uniform(2, 5)
+            d.ellipse([x - r, y - r, x + r, y + r], outline=(200, 230, 240), width=1)
+    picture(t, go)
+
+
+def wj_coffee(t):
+    """The board over the coffee counter."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(44, 32, 28))
+        fat(d, 256, 60, "CUP OF WHY", 66, BUTTER)
+        for q, (what, cost) in enumerate((("SMALL", "$4"), ("ALSO SMALL", "$5"), ("WARM MILK", "$6"), ("BURNT", "$3"), ("BEANS, LOOSE", "$2"))):
+            y = 150 + q * 66
+            d.text((40, y), what, font=_font(42), fill=CREAM_, anchor="lm")
+            d.text((N - 40, y), cost, font=_font(42), fill=BUTTER, anchor="rm")
+        d.text((256, 480), "ask for lids", font=_font(28), fill=(190, 170, 150), anchor="mm")
+    picture(t, go)
+
+
+def wj_bulk(t):
+    """Clear bins of candy, 4 by 2."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(206, 204, 198))
+        for a in range(4):
+            for b in range(2):
+                x, y = a * 128 + 6, b * 256 + 8
+                cols = [BRIGHT[int(k)] for k in rng.integers(0, 8, 3)] if rng.random() < 0.7 else [(92, 54, 34), (120, 74, 46), (226, 206, 176)]
+                d.rectangle([x, y, x + 116, y + 196], fill=(222, 226, 226))
+                for _ in range(260):
+                    p, q = rng.uniform(x + 8, x + 108), rng.uniform(y + 40, y + 188)
+                    c = _shade(cols[int(rng.integers(3))], rng.uniform(0.8, 1.1))
+                    d.ellipse([p - 9, q - 8, p + 9, q + 8], fill=c, outline=_shade(c, 0.6))
+                d.rectangle([x, y + 196, x + 116, y + 236], fill=CREAM_, outline=WINE, width=3)
+                _words(d, rng, x + 10, x + 100, y + 208, 12, WINE, 1)
+    picture(t, go)
+
+
+g_wine = _goods(["bottle"], ["MERLOH", "PINOH", "CHATOH", "RED", "BOXY"], (130, 150), (0.92, 0.98), [(236, 226, 200), (120, 24, 40), (220, 200, 150), (60, 70, 50), (200, 170, 180), (40, 34, 40)], (56, 38, 30))
+g_beer = _goods(["box", "can"], ["BUDD ISH", "BELL'Z", "LITE-ER", "OBERUN", "PABZT", "STOUT"], (300, 380), (0.66, 0.92), [(190, 40, 40), (30, 80, 160), (236, 190, 80), (240, 240, 236), (40, 90, 60), (230, 120, 40)], (30, 34, 40))
+
+
 SKINS = [
     ("MAPLE", maple, .9, .9, .40), ("OAK", oak, .9, .9, .50), ("WALNUT", walnut, .9, .9, .35), ("CHERRY", cherry, .9, .9, .30),
     ("MAHOGANY", mahogany, .9, .9, .25), ("PINE", pine_knots, .9, .9, .50), ("LIMED", limed, .9, .9, .65), ("BURL", burl, .7, .7, .25),
@@ -2138,6 +2327,13 @@ SKINS = [
     ("P_BANANAS", p_bananas, .9, .9, .50), ("AM_CLOTHES", am_clothes, 1.0, .95, .95), ("AM_TV", am_tv, 1, 1, .10), ("AM_TIRE", am_tire, .25, .25, .90),
     ("AM_TILL", am_till, 1, 1, .15), ("AM_CARTON", am_carton, 1, 1, .90),
     ("AM_LAMP", am_lamp, 1, 1, .50),
+    # From here on Weijer: its signs first, they glow (mcfatface.gdshader).
+    ("WJ_NAME_A", wj_name_a, 1, 1, .30), ("WJ_NAME_B", wj_name_b, 1, 1, .30), ("WJ_PONY", wj_pony, 1, 1, .30), ("WJ_OUT_A", wj_out_a, 1, 1, .30), ("WJ_OUT_B", wj_out_b, 1, 1, .30),
+    ("WJ_DEPT_A", wj_dept_a, 1, 1, .45), ("WJ_DEPT_B", wj_dept_b, 1, 1, .45), ("WJ_DEPT_C", wj_dept_c, 1, 1, .45), ("WJ_DEPT_D", wj_dept_d, 1, 1, .45),
+    ("WJ_DEPT_E", wj_dept_e, 1, 1, .45), ("WJ_DEPT_F", wj_dept_f, 1, 1, .45), ("WJ_DEPT_G", wj_dept_g, 1, 1, .45), ("WJ_DEPT_H", wj_dept_h, 1, 1, .45),
+    ("WJ_DIGITS", wj_digits, 1, 1, .45), ("WJ_DEAL_A", wj_deal_a, 1, 1, .45), ("WJ_DEAL_B", wj_deal_b, 1, 1, .45), ("WJ_DEAL_C", wj_deal_c, 1, 1, .45),
+    ("WJ_DEAL_D", wj_deal_d, 1, 1, .45), ("WJ_TILL", wj_till, 1, 1, .15), ("WJ_CARTON", wj_carton, 1, 1, .90), ("WJ_BOTTLES", wj_bottles, 1, 1, .25),
+    ("WJ_FISH", wj_fish, .9, .6, .10), ("WJ_COFFEE", wj_coffee, 1, 1, .40), ("WJ_BULK", wj_bulk, 1.2, .8, .15), ("G_WINE", g_wine, 1.2, .3, .35), ("G_BEER", g_beer, 1.2, .3, .45),
 ]
 
 

@@ -52,7 +52,8 @@ const DEPTS := {
 ## What the menu says about where you are.
 const PLACES := {"cereal": "Breakfast aisle", "cans": "Canned food aisle", "pasta": "Pasta aisle", "drinks": "Drinks aisle", "snacks": "Snack aisle",
 	"frozen": "Frozen food", "health": "Health", "paper": "Cleaning and paper", "pets": "Pet supplies", "crafts": "Office and books", "kitchen": "Kitchenware",
-	"front": "Checkout", "stock": "Stock room", "dairy": "Dairy", "meat": "Meat", "deli": "Deli"}
+	"front": "Checkout", "stock": "Stock room", "dairy": "Dairy", "meat": "Meat", "deli": "Deli",
+	"cheese": "Cheese and salads", "bulk": "Bulk candy", "wine": "Wine and beer", "coffee": "Coffee aisle", "party": "Party, cards and books"}
 ## Rows of the sign textures: [first texture, row].
 const SIGNS := ["GROCERY", "PRODUCE", "BAKERY", "DELI", "DAIRY", "MEAT", "FROZEN", "SNACKS", "PHARMACY", "BEAUTY", "CLOTHING", "SHOES", "ELECTRONICS", "TOYS", "SPORTS", "HARDWARE",
 	"AUTO", "HOME", "GARDEN", "PETS", "BABY", "CLEANING", "CHECKOUT", "CUSTOMER SERVICE", "RESTROOMS", "EMPLOYEES ONLY", "SELF CHECKOUT", "OFFICE & BOOKS"]
@@ -69,13 +70,15 @@ var _box: Rect2
 var _hash := {}                   ## HASH m cells -> [rects]
 var _place := ""
 var _theme := 0
+var _brand := 0
 static var _designs := {}
 
 
 ## Entries for InteriorBuilder's homes: {"room", "k", "z", "c", "rect", "of", "use", "home", "seed", "pieces"}.
 ## out: gets "over", the mesh of overhead().
 static func fill(b: Dictionary, planner: FloorPlanner, solved: Dictionary, frame: InteriorBuilder.Frame, region: Rect2, z: float, height: float, out: Dictionary) -> Array:
-	var f := AllMartFloor.new()
+	var f: AllMartFloor = WeijerFloor.new() if AllMart.is_weijer(b.amt) else AllMartFloor.new()
+	f._brand = b.amt.brand
 	f.fr = frame
 	f._planner = planner
 	f.m = AllMart.Map.new(b, frame, region)
@@ -102,6 +105,12 @@ static func fill(b: Dictionary, planner: FloorPlanner, solved: Dictionary, frame
 		f._reachable(from, solved, r)
 	out["over"] = f._overhead(z, height)
 	return f._blocks(b, z)
+
+
+## The room at a point. On a line between two of the planner's cells there is none: then look right beside it.
+func _room_at(p: Vector2) -> int:
+	var r := _planner.room_at(p)
+	return r if r >= 0 else _planner.room_at(p + Vector2(0.011, 0.013))
 
 
 func _round(at: Vector2, r: float) -> Rect2:
@@ -139,7 +148,7 @@ func _inside(r: Rect2, pad := 0.10) -> bool:
 		return false
 	r = r.grow(pad)
 	for at: Vector2 in [r.position, r.end, Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y), r.get_center()]:
-		if _planner.room_at(at) != _room:
+		if _room_at(at) != _room:
 			return false
 	return true
 
@@ -164,7 +173,8 @@ func put(id: String, p: float, q: float, way: Vector2, size := Vector3.ZERO, loo
 	if not _inside(r) or (free and not _free(r.grow(-0.01))):
 		return false
 	var l := look.duplicate()
-	l["theme"] = _theme
+	l["theme"] = _theme % 3
+	l["brand"] = _brand
 	pieces.append({"d": d, "s": size, "l": l, "at": r, "side": m.facing(way), "y": 0.0, "seed": rng.randi(), "turn": 0.0, "on": -1, "solid": true, "place": _place})
 	_zone(r.grow(-0.02))
 	if front > 0.0:
@@ -192,21 +202,23 @@ func _sales() -> void:
 	_along_walls(top - 2.0, line)
 	var q0 := 3.4
 	var q1 := m.wide - 3.4
-	var cols := maxi(3, roundi((q1 - q0 + LANE) / 17.5))
-	var rows := maxi(1, roundi((line - 3.4 - top + LANE) / 17.0))
-	var cw := (q1 - q0 + LANE) / cols - LANE
-	var rl := (line - 3.4 - top + LANE) / rows - LANE
-	var food := maxi(1, roundi(cols * 0.42))
+	var grid := _grid_size()
+	var lane: float = grid.lane
+	var cols := maxi(3, roundi((q1 - q0 + lane) / float(grid.col)))
+	var rows := maxi(1, roundi((line - 3.4 - top + lane) / float(grid.row)))
+	var cw := (q1 - q0 + lane) / cols - lane
+	var rl := (line - 3.4 - top + lane) / rows - lane
+	var food := maxi(1, roundi(cols * float(grid.food)))
 	var goods := cols - food
 	for r in rows:
 		# The building may be narrower here: share the departments out among the columns there are.
-		var p := top + r * (rl + LANE)
+		var p := top + r * (rl + lane)
 		var there := [[], []]
 		for c in cols:
-			if _share(p, p + rl, q0 + c * (cw + LANE), q0 + c * (cw + LANE) + cw) > 0.6:
+			if _share(p, p + rl, q0 + c * (cw + lane), q0 + c * (cw + lane) + cw) > 0.6:
 				there[0 if c < food else 1].append(c)
 		for c in cols:
-			var q := q0 + c * (cw + LANE)
+			var q := q0 + c * (cw + lane)
 			var known: int = there[0 if c < food else 1].find(c)
 			var names := _names(c, r, rows, food, goods)
 			if known >= 0:
@@ -220,13 +232,28 @@ func _sales() -> void:
 			if c > 0:
 				var at := p + rng.randf_range(1.5, 4.0)
 				while at < p + rl - 1.5:
-					_bargain(at, q - LANE * 0.5)
+					_bargain(at, q - lane * 0.5)
 					at += rng.randf_range(4.0, 9.0)
 	for c in cols:
-		var at := q0 + c * (cw + LANE) + rng.randf_range(1.0, 3.0)
-		while at < q0 + c * (cw + LANE) + cw - 1.0:
+		var at := q0 + c * (cw + lane) + rng.randf_range(1.0, 3.0)
+		while at < q0 + c * (cw + lane) + cw - 1.0:
 			_bargain(top - 1.9, at)
 			at += rng.randf_range(3.0, 7.0)
+
+
+## About how big departments are, how wide the lanes between them, and how many of them hold food.
+func _grid_size() -> Dictionary:
+	return {"col": 17.5, "row": 17.0, "lane": LANE, "food": 0.42}
+
+
+func _dept(name: String) -> Array:
+	return DEPTS[name]
+
+
+## [texture, row] of a sign.
+func _sign_at(name: String) -> Array:
+	var n := SIGNS.find(name)
+	return [K.AM_DEPT_A + n / 4, n % 4]
 
 
 ## How much of an area is in this room, 0 to 1.
@@ -234,7 +261,7 @@ func _share(p0: float, p1: float, q0: float, q1: float) -> float:
 	var n := 0
 	for i in 5:
 		for j in 5:
-			n += int(_planner.room_at(m.point(lerpf(p0, p1, (i + 0.5) / 5.0), lerpf(q0, q1, (j + 0.5) / 5.0))) == _room)
+			n += int(_room_at(m.point(lerpf(p0, p1, (i + 0.5) / 5.0), lerpf(q0, q1, (j + 0.5) / 5.0))) == _room)
 	return n / 25.0
 
 
@@ -261,21 +288,29 @@ func _names(c: int, r: int, rows: int, food: int, goods: int) -> Array:
 	return list.slice(from, mini(to, from + 2))
 
 
+func _bargains() -> Array:
+	return ["a_dumpbin", "a_stack", "a_stack", "a_moviebin", "a_dumpbin", "a_promo"]
+
+
 func _bargain(p: float, q: float) -> void:
 	var way := Vector2(0, 1) if rng.randf() < 0.5 else Vector2(1, 0)
-	put(_pick(["a_dumpbin", "a_stack", "a_stack", "a_moviebin", "a_dumpbin", "a_promo"]), p, q, way, Vector3.ZERO, {"goods": [_pick([K.G_SODA, K.G_CHIPS, K.G_PAPER, K.G_KITCHEN, K.G_CANDY, K.G_TOYS, K.G_WATER])]})
+	put(_pick(_bargains()), p, q, way, Vector3.ZERO, {"goods": [_pick([K.G_SODA, K.G_CHIPS, K.G_PAPER, K.G_KITCHEN, K.G_CANDY, K.G_TOYS, K.G_WATER])]})
 
 
 func _department(name: String, p0: float, p1: float, q0: float, q1: float, row: int) -> void:
 	_place = name
-	var dept: Array = DEPTS[name]
+	var dept := _dept(name)
 	var goods: Array = dept[1]
-	var pm := (p0 + p1) * 0.5
 	var qm := (q0 + q1) * 0.5
 	signs.append([dept[0], p0 + 0.3, qm, true, minf(4.4, (q1 - q0) * 0.8)])
 	if row > 0:
 		signs.append([dept[0], p1 - 0.3, qm, true, minf(4.4, (q1 - q0) * 0.8)])
-	match String(dept[2]):
+	_fixtures(dept[2], p0, p1, q0, q1, goods)
+
+
+func _fixtures(kind: String, p0: float, p1: float, q0: float, q1: float, goods: Array) -> void:
+	var qm := (q0 + q1) * 0.5
+	match kind:
 		"aisles": _runs(p0, p1, q0, q1, true, ["a_shelf"], goods)
 		"low": _runs(p0, p1, q0, q1, rng.randf() < 0.5, ["a_shelf_low", "a_shelf_peg"], goods)
 		"tall": _runs(p0, p1, q0, q1, true, ["a_shelf_tall", "a_shelf_peg"], goods)
@@ -392,43 +427,54 @@ func _pharmacy(p0: float, p1: float, q0: float, q1: float) -> void:
 
 ## Shelves and coolers along the walls of the sales floor.
 func _along_walls(from: float, line: float) -> void:
-	var stuff := func(f: float) -> Array:         # f: 0 at the front, 1 at the back
-		return ["a_shelf", [_pick([K.G_GARDEN, K.G_OIL, K.G_TOOLS])]] if f < 0.7 else ["a_shelf", [K.G_OIL]]
 	# The two ends: produce coolers and meat, garden and hardware.
 	for far: bool in [false, true]:
 		var p := from
 		while p + SECTION < line - 1.0:
 			var f := (p - from) / (line - from)
-			var what: Array = stuff.call(f)
-			_place = "garden" if f < 0.5 else "hardware"
-			if not far:
-				what = ["a_opencooler", [K.G_DAIRY if f > 0.15 else K.P_GREENS]] if f < 0.4 else ["a_meatcase", [K.G_MEAT if f < 0.8 else K.G_DELI]]
-				_place = "produce" if f < 0.4 else ("meat" if f < 0.8 else "deli")
+			var what := _end_wall(f, far)
+			_place = what[2]
 			_against(what, p + SECTION * 0.5, m.wide if far else 0.0, Vector2(0, -1 if far else 1))
 			p += SECTION
-	signs.append(["MEAT", lerpf(from, line, 0.62), 2.2, false, 3.6])
-	signs.append(["DELI", lerpf(from, line, 0.9), 2.2, false, 3.0])
+	_wall_names(from, line)
 	var meat := pieces.filter(func(p): return p.place == "meat").size()
 	# The back.
 	var q := 3.4
 	while q + SECTION < m.wide - 3.4:
 		var f := q / m.wide
-		var what := ["a_milkcase", [K.G_MILK, K.G_DAIRY]]
-		_place = "dairy"
+		var what := []
 		if meat < 4 and f < 0.42:                # no room for it at the end wall
 			what = ["a_meatcase", [K.G_MEAT]]
 			_place = "meat"
 			meat += int(_against(what, line, q + SECTION * 0.5, Vector2(-1, 0), 3.0))
 			q += SECTION
 			continue
-		if f > 0.44:
-			what = ["a_tvwall", []]
-			_place = "electronics"
-		if f > 0.72:
-			what = ["a_shelf", [_pick([K.G_TOYS, K.G_SPORTS])]]
-			_place = "sports"
+		what = _back_wall(f)
+		_place = what[2]
 		_against(what, line, q + SECTION * 0.5, Vector2(-1, 0), 3.0)
 		q += SECTION
+
+
+## What stands along the walls at the two ends: [design, goods, place]. f: 0 at the front, 1 at the back.
+func _end_wall(f: float, far: bool) -> Array:
+	var skin: int = _pick([K.G_GARDEN, K.G_OIL, K.G_TOOLS]) if f < 0.7 else K.G_OIL
+	if far:
+		return ["a_shelf", [skin], "garden" if f < 0.5 else "hardware"]
+	if f < 0.4:
+		return ["a_opencooler", [K.G_DAIRY if f > 0.15 else K.P_GREENS], "produce"]
+	return ["a_meatcase", [K.G_MEAT if f < 0.8 else K.G_DELI], "meat" if f < 0.8 else "deli"]
+
+
+## And along the back. f: 0 at the groceries' end.
+func _back_wall(f: float) -> Array:
+	if f > 0.72:
+		return ["a_shelf", [_pick([K.G_TOYS, K.G_SPORTS])], "sports"]
+	return ["a_tvwall", [], "electronics"] if f > 0.44 else ["a_milkcase", [K.G_MILK, K.G_DAIRY], "dairy"]
+
+
+func _wall_names(from: float, line: float) -> void:
+	signs.append(["MEAT", lerpf(from, line, 0.62), 2.2, false, 3.6])
+	signs.append(["DELI", lerpf(from, line, 0.9), 2.2, false, 3.0])
 	signs.append(["DAIRY", line - 2.4, m.wide * 0.22, true, 3.6])
 	signs.append(["ELECTRONICS", line - 2.4, m.wide * 0.58, true, 4.4])
 
@@ -485,6 +531,7 @@ func _front(f: float) -> void:
 				put("a_cartrow", f + 0.62 + row * 0.72, q + side * 5.6, Vector2(1, 0), Vector3(4.6, 1.02, 0.62))
 			put("a_baskets", f + 3.6, q + side * 1.7, Vector2(1, 0))
 			put("a_wipes", f + 3.6, q + side * 2.5, Vector2(1, 0))
+	_by_the_doors(f, ins)
 	# Customer service at the end, or between the doors if there is no room for it.
 	_place = "service"
 	var middle := 0
@@ -504,11 +551,24 @@ func _front(f: float) -> void:
 	_place = "front"
 	var q := lo + 9.5 + (10.6 if middle < 2 else 0.0)
 	while q < hi - 9.0:
-		var id: String = _pick(["o_vending_snacks", "o_vending_drinks", "a_moviebox", "a_coinbox", "m_claw", "a_watercooler", "a_bench", "a_giftcards", "a_bench", "a_photo", "a_keymaker"])
+		var id: String = _pick(_machines())
 		var size := Cat.size(rng, design(id))
 		put(id, f + 0.18 + size.z * 0.5, q + size.x * 0.5, Vector2(1, 0), size, Cat.look(rng, design(id), "budget"), WAY)
 		q += size.x + rng.randf_range(0.3, 1.6)
-	# Flowers and drinks at the other end.
+	_far_front(f, lo)
+
+
+## What stands about between the doors.
+func _machines() -> Array:
+	return ["o_vending_snacks", "o_vending_drinks", "a_moviebox", "a_coinbox", "m_claw", "a_watercooler", "a_bench", "a_giftcards", "a_bench", "a_photo", "a_keymaker"]
+
+
+func _by_the_doors(_f: float, _ins: Array) -> void:
+	pass
+
+
+## Flowers and drinks at the groceries' end of the front wall. lo: where the first door is.
+func _far_front(f: float, lo: float) -> void:
 	var at := 2.4
 	while at + 2.4 < lo - 9.5:
 		put(_pick(["a_flowers", "a_drinkcooler", "a_icechest", "a_stack", "a_promo"]), f + 0.9, at + 1.2, Vector2(1, 0), Vector3.ZERO, {"goods": [K.G_SODA]}, WAY)
@@ -585,7 +645,7 @@ func _reachable(from: int, solved: Dictionary, r: int) -> void:
 		var all := []
 		for at: Vector2 in begin:
 			var c := Vector2i(((at - _box.position) / STEP).floor())
-			if _box.has_point(at) and grid[c.y * nx + c.x] == 0 and _planner.room_at(at) == r \
+			if _box.has_point(at) and grid[c.y * nx + c.x] == 0 and _room_at(at) == r \
 					and not all.any(func(g): return g[c.y * nx + c.x] == 2):
 				var tried := grid.duplicate()
 				var reached := _flood(tried, c, nx, ny, r)
@@ -616,9 +676,9 @@ func _wide_enough(x: int, y: int, nx: int, r: int) -> bool:
 	var known := _wide[y * nx + x]
 	if known == 0:
 		var at := _box.position + Vector2(x + 0.5, y + 0.5) * STEP
-		var ok := _planner.room_at(at) == r
+		var ok := _room_at(at) == r
 		for d: Vector2 in [Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 0.45), Vector2(0, -0.45)]:
-			ok = ok and _planner.room_at(at + d) == r
+			ok = ok and _room_at(at + d) == r
 		known = 1 if ok else 2
 		_wide[y * nx + x] = known
 	return known == 1
@@ -665,9 +725,9 @@ func _seen(o: Dictionary, grid: PackedByteArray, nx: int, ny: int) -> bool:
 
 ## Is there room for somebody between the wall and a piece?
 func _standing(p: Vector2, piece: Rect2) -> bool:
-	var room := _planner.room_at(p)
+	var room := _room_at(p)
 	for d: Vector2 in [Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 0.45), Vector2(0, -0.45)]:
-		if not piece.has_point(p + d) and _planner.room_at(p + d) != room:
+		if not piece.has_point(p + d) and _room_at(p + d) != room:
 			return false
 	return true
 
@@ -700,7 +760,7 @@ func _blocks(b: Dictionary, z: float) -> Array:
 ## How each block of the sales floor looks from far away: a mesh as "far".
 static func draw_far(blocks: Array) -> void:
 	for e: Dictionary in blocks:
-		var maker := AllMartMaker.new()
+		var maker := WeijerMaker.new()
 		maker.far = true
 		for p: Dictionary in e.pieces:
 			if p.place != "stock":
@@ -712,7 +772,9 @@ static func draw_far(blocks: Array) -> void:
 
 ## Strip lights, the signs of the departments and the numbers of the aisles.
 func _overhead(z: float, height: float) -> ArrayMesh:
-	var kit := AllMartMaker.new()
+	var kit := WeijerMaker.new()
+	kit.brand = _brand
+	_extra(kit, z)
 	var lit := Color(1, 1, 1, K.AM_LAMP / 255.0)
 	var y := height - 0.75
 	for p_: int in range(0, int(m.deep / 6.0) + 1):
@@ -720,13 +782,13 @@ func _overhead(z: float, height: float) -> ArrayMesh:
 		for q_: int in range(0, int(m.wide / 4.0)):
 			var q := 2.0 + q_ * 4.0
 			var c := m.point(p, q)
-			if _planner.room_at(c) < 0 or _planner.room_at(m.point(p, q - 1.9)) != _planner.room_at(c) or _planner.room_at(m.point(p, q + 1.9)) != _planner.room_at(c):
+			if _room_at(c) < 0 or _room_at(m.point(p, q - 1.9)) != _room_at(c) or _room_at(m.point(p, q + 1.9)) != _room_at(c):
 				continue
 			_hang_at(kit, p, q, z)
 			kit.box(-1.9, 1.9, y, y + 0.05, -0.09, 0.09, lit, FurnitureKit.ALL & ~FurnitureKit.TOP)
 			kit.box(-2.0, 2.0, y + 0.05, y + 0.10, -0.12, 0.12, Color(0.80, 0.81, 0.82, K.ENAMEL / 255.0), FurnitureKit.ALL)
 	for s: Array in signs:
-		if _planner.room_at(m.point(s[1], s[2])) < 0:
+		if _room_at(m.point(s[1], s[2])) < 0:
 			continue
 		_hang_at(kit, s[1], s[2], z, not s[3])
 		var w: float = s[4]
@@ -740,11 +802,15 @@ func _overhead(z: float, height: float) -> ArrayMesh:
 				if number:
 					kit.digit(int(String(s[0]).substr(1)), -w * 0.5, w * 0.5, y0, y0 + h, 0.031)
 				else:
-					var row := SIGNS.find(s[0])
-					kit.strip(-w * 0.5, w * 0.5, y0, y0 + h, 0.031, K.AM_DEPT_A + row / 4, row % 4))
+					var line := _sign_at(s[0])
+					kit.strip(-w * 0.5, w * 0.5, y0, y0 + h, 0.031, line[0], line[1]))
 		for x: float in [-w * 0.42, w * 0.42]:
 			kit.box(x - 0.008, x + 0.008, y0 + h, height, -0.008, 0.008, Color(0.5, 0.5, 0.5, K.STEEL / 255.0), FurnitureKit.SIDES)
 	return kit.main.mesh()
+
+
+func _extra(_kit: AllMartMaker, _z: float) -> void:
+	pass
 
 
 ## Draw with x along q and z towards the front (or turned a quarter).

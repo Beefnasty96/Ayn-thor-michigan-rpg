@@ -112,6 +112,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR or open_water else 4, normals)
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
+	AllMart.uncover(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
@@ -145,7 +146,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
-		out["allmart"] = AllMartExterior.build(t, plans, occ)
+		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out

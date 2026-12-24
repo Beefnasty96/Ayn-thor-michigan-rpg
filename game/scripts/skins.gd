@@ -192,7 +192,33 @@ const AM_TIRE := 186
 const AM_TILL := 187
 const AM_CARTON := 188
 const AM_LAMP := 189
-const COUNT := 190
+const WJ_NAME_A := 190
+const WJ_NAME_B := 191
+const WJ_PONY := 192
+const WJ_OUT_A := 193
+const WJ_OUT_B := 194
+const WJ_DEPT_A := 195
+const WJ_DEPT_B := 196
+const WJ_DEPT_C := 197
+const WJ_DEPT_D := 198
+const WJ_DEPT_E := 199
+const WJ_DEPT_F := 200
+const WJ_DEPT_G := 201
+const WJ_DEPT_H := 202
+const WJ_DIGITS := 203
+const WJ_DEAL_A := 204
+const WJ_DEAL_B := 205
+const WJ_DEAL_C := 206
+const WJ_DEAL_D := 207
+const WJ_TILL := 208
+const WJ_CARTON := 209
+const WJ_BOTTLES := 210
+const WJ_FISH := 211
+const WJ_COFFEE := 212
+const WJ_BULK := 213
+const G_WINE := 214
+const G_BEER := 215
+const COUNT := 216
 
 
 ## A colour with a furniture texture.

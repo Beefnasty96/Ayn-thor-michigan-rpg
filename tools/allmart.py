@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Finds every Walmart in Michigan, so that the game can turn it into an All-Mart.
+"""Finds every Walmart in Michigan, so that the game can turn it into an All-Mart, or every Meijer,
+which becomes a Weijer.
 
   python3 -I tools/allmart.py --out game/data/allmart.json
+  python3 -I tools/allmart.py --chain weijer --out game/data/weijer.json
 
 Like tools/mcfatface.py: Overture's places (the store and the counters listed inside it: pharmacy,
 bakery, tire shop ...) and the buildings that carry the name in OpenStreetMap, matched to the
-footprint they are in. Sam's Clubs, distribution centers and closed stores are left out.
+footprint they are in. Sam's Clubs, distribution centers, gas stations and closed stores are left out.
 
   {"stores": [[x, y, sign, front, cut], ...], "pads": [...]}
     x, y   a point in the building (EPSG:3078, meters)
@@ -14,7 +16,7 @@ footprint they are in. Sam's Clubs, distribution centers and closed stores are l
     cut    0, or for a store in a mall that is one single footprint: the corners of the store's part
            and of what is left of the mall, [[x0, y0, x1, y1, ...], ...]
     pads   where the ground has to go down so that it doesn't come through a floor, from
-           tools/allmart_pads.json: [highest it may be, meters around the outline, x0, y0, ...].
+           tools/allmart_pads.json (weijer_pads.json): [highest it may be, meters around the outline, x0, y0, ...].
            The game writes that file, see game/scripts/allmart_test.gd
 """
 from __future__ import annotations
@@ -34,11 +36,14 @@ import mcfatface as mf
 import sources
 from build_tiles import TO_LL, TO_M, to_meters
 
-CHAIN = r"(?i)wal[- ]?mart"
-STORE = re.compile(r"^wal[- ]?mart( super ?cent(er|re)| neighborhood market| discount store)?$", re.I)
-OURS = re.compile(r"^wal[- ]?mart\b|wal[- ]?mart supercenter$", re.I)
-NOT = re.compile(r"distribution|warehouse|academy|office|transport|former|^sam|fuel|gas station", re.I)
-PADS = Path(__file__).with_name("allmart_pads.json")
+CHAINS = {     # name: [what to look for, a store and nothing else, all that belongs to one, what isn't a store]
+    "allmart": [r"(?i)wal[- ]?mart", r"^wal[- ]?mart( super ?cent(er|re)| neighborhood market| discount store)?$",
+                r"^wal[- ]?mart\b|wal[- ]?mart supercenter$", r"distribution|warehouse|academy|office|transport|former|^sam|fuel|gas station"],
+    "weijer": [r"(?i)meijer", r"^meijer( super ?cent(er|re)| store| grocery)?( ?# ?\d+)?$",
+               r"^meijer\b", r"distribution|warehouse|office|transport|former|fuel|gas|express|convenience|heart|garden(s| &)|park|trail|"
+                              r"lifestyle|logistic|manufactur|production|dairy|campus|sculpture|foundation|properties|corporate|credit|car wash"],
+}
+STORE = OURS = NOT = None    # of the chain that is looked for
 SMALLEST = 2500.0            # m2
 
 
@@ -120,15 +125,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", type=Path, default=Path("cache"))
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--chain", choices=CHAINS, default="allmart")
     a = ap.parse_args()
+    global STORE, OURS, NOT
+    chain = CHAINS[a.chain][0]
+    STORE, OURS, NOT = (re.compile(p, re.I) for p in CHAINS[a.chain][1:])
 
     def cached(name, make):
-        return mf.cached(a.cache, name, make, "allmart")
+        return mf.cached(a.cache, name, make, a.chain)
 
     with ThreadPoolExecutor(3) as ex:
         places = ex.submit(cached, "places", lambda: mf.by_name("places", "place", [
-            "geometry", "names", "confidence", "addresses", "operating_status", "sources"], CHAIN))
-        named = ex.submit(cached, "named", lambda: mf.by_name("buildings", "building", ["geometry", "names"], CHAIN))
+            "geometry", "names", "confidence", "addresses", "operating_status", "sources"], chain))
+        named = ex.submit(cached, "named", lambda: mf.by_name("buildings", "building", ["geometry", "names"], chain))
         inside = ex.submit(sources.michigan_boundary, to_meters)
         places, named, inside = places.result(), named.result(), inside.result()
     shapely.prepare(inside)
@@ -154,10 +163,14 @@ def main():
             if score < least:
                 best, least = i, score
         (homes.setdefault(best, []) if best >= 0 else lost).append(c)
+    # A listing beside the store got hold of a neighbor's building.
+    for i in list(homes):
+        if any(j != i and town.area[j] > town.area[i] * 2 and OURS.search(town.name[j]) and shapely.distance(town.g[i], town.g[j]) < 300 for j in homes):
+            mf.log("  a neighbor of a store:", round(town.area[i]), "m2", town.name[i], [c["name"] for c in homes.pop(i)][:3])
     out, why = [], Counter()
     for i, list_ in homes.items():
         worth = sum(c["worth"] for c in list_)
-        if worth < 2.0:
+        if worth < 2.0 or (worth == 3.0 and town.area[i] < 6000):         # (a small one that only one map knows)
             why["too little evidence"] += 1
             mf.log("  left out:", round(town.area[i]), "m2", [(c["name"], round(c["worth"], 2), c["at"]) for c in list_][:3])
             continue
@@ -181,7 +194,8 @@ def main():
             mf.log("  no building:", c["name"], c["at"], round(c["worth"], 2), f"{far:.0f} m from the next")
     out.sort()
     lines = lambda rows: "[\n" + ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\n]"
-    pads = json.loads(PADS.read_text()) if PADS.exists() else []
+    file = Path(__file__).with_name(a.chain + "_pads.json")
+    pads = json.loads(file.read_text()) if file.exists() else []
     a.out.write_text('{"stores": ' + lines(out) + ',\n"pads": ' + lines(pads) + "}\n")
     mf.log(dict(why))
     mf.log(f"{len(out)} stores, {sum(s[2] != 0 for s in out)} with a sign at the road")

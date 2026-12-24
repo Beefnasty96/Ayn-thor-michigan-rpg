@@ -1,6 +1,6 @@
 class_name AllMartExterior
 extends McFatExterior
-## The outside of the All-Marts on a tile: the entrances with their portals, the signs, the fenced
+## The outside of the All-Marts on a tile (and most of the Weijers', see WeijerExterior): the entrances with their portals, the signs, the fenced
 ## garden center, loading docks with trailers, what stands along the front, the sign by the road, and
 ## the parking lot with its lines, lamps and carts. Drawn in the tile's coordinates like McFatExterior.
 ## Safe on worker threads.
@@ -18,13 +18,15 @@ var _ring_: PackedVector2Array
 
 
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
-	var near := AllMartExterior.new()
-	var tall := AllMartExterior.new()
+	var near := WeijerExterior.new()
+	var tall := WeijerExterior.new()
 	near._land = t
 	near._occ = occ
 	for amt: Dictionary in t.get("amt", []):
 		near.rng.seed = int(amt.seed)
 		tall.rng.seed = int(amt.seed)
+		near.brand = amt.brand
+		tall.brand = amt.brand
 		if not amt.sign.is_empty():
 			tall._by_the_road(t, amt, occ)
 		if not plans[amt.bi].is_empty():
@@ -246,6 +248,7 @@ func _put(id: String, p: Vector2, out: Vector2, look := {}) -> void:
 			return
 	_face(p, _low(_land, q, 0.5), out)
 	var keep := _l
+	l["brand"] = brand
 	make(d, size, l, at * Transform3D(Basis.IDENTITY, Vector3(-size.x * 0.5, 0, 0)), rng.randi())
 	_l = keep
 
@@ -276,9 +279,14 @@ func _along_the_front(walls: Array, plan: Dictionary) -> void:
 			for d: Dictionary in InteriorBuilder.all_doors(plan):
 				ok = ok and p.distance_to(d.c) > 4.0
 			if ok and rng.randf() < 0.75:
-				var id: String = ["o_vending_drinks", "a_icechest", "a_bench", "a_watercooler", "a_cartrow", "a_soil", "a_grill", "o_vending_drinks", "a_plants", "a_mower"][rng.randi() % 10]
+				var id: String = _outside()[rng.randi() % 10]
 				_put(id, p + w.out * 0.08, w.out, {"goods": [K.G_WATER]})
 			x += rng.randf_range(2.6, 7.0)
+
+
+## What stands along the front wall, ten things.
+func _outside() -> Array:
+	return ["o_vending_drinks", "a_icechest", "a_bench", "a_watercooler", "a_cartrow", "a_soil", "a_grill", "o_vending_drinks", "a_plants", "a_mower"]
 
 
 ## Stripes for walkers from a door to the lot.
@@ -446,6 +454,7 @@ func _on_the_roof() -> void:
 func _lots() -> void:
 	for s: Array in AllMart.stores_near(Vector2i(_land.i, _land.j)):
 		rng.seed = hash([s[0], s[1]])
+		brand = s[5]
 		for l: Array in AllMart.lanes(_land, s):
 			_stalls(l[0], l[1], maxf(float(l[2].w) * 0.5, 2.6) + 0.35, (l[0] as Vector2).distance_to(l[1]))
 

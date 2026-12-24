@@ -1,6 +1,6 @@
 class_name AllMartFurnish
 extends McFatFurnish
-## The rooms of an All-Mart. The sales floor and the stock room come as finished blocks from
+## The rooms of an All-Mart or a Weijer. The sales floor and the stock room come as finished blocks from
 ## AllMartFloor; the crew's room, the office, the cooler and the restrooms are arranged like McFatface's.
 
 
