@@ -113,7 +113,7 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 		"weed":
 			_weed(f, b.mcf.style, b.mcf.get("tall", false))
 		"mcfatface":
-			_burgers(f, b.mcf.style, b.mcf.get("tall", false))
+			_burgers(f, b.mcf.style + (4 if b.mcf.brand == McFatface.CLOWN else 0), b.mcf.get("tall", false))
 		"allmart":
 			f.roof = S.tint(S.TPO, Color(0.72, 0.72, 0.70))
 			match int(b.amt.style):
@@ -377,6 +377,17 @@ func _burgers(f: Dictionary, style: int, tall: bool) -> void:
 			_base(f, S.LEDGESTONE, Color(0.56, 0.52, 0.47), 0.4)
 		McFatface.RETRO:
 			f.wall = S.tint(S.PORCELAIN, Color(0.92, 0.91, 0.88))
+		# Clown Bitch, see ClownExterior.
+		4 + ClownExterior.BIG_TOP:
+			f.wall = S.tint(S.CMU_PAINTED, pick([Color(0.93, 0.89, 0.81), Color(0.94, 0.80, 0.84)]))
+			_base(f, S.CMU_PAINTED, pick([Color(0.16, 0.50, 0.50), Color(0.74, 0.22, 0.42)]), 0.9)
+		4 + ClownExterior.MODERN:
+			f.wall = S.tint(S.FIBER_CEMENT, pick([Color(0.30, 0.22, 0.33), Color(0.62, 0.60, 0.60), Color(0.42, 0.36, 0.43)]))
+			_base(f, S.LEDGESTONE, Color(0.52, 0.50, 0.50), 0.4)
+		4 + ClownExterior.HARLEQUIN:
+			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.95, 0.93, 0.89), Color(0.80, 0.90, 0.88)]))
+		4 + ClownExterior.PLAYHOUSE:
+			f.wall = S.tint(pick([S.BRICK, S.BRICK_BLEND]), pick([Color(0.58, 0.34, 0.27), Color(0.68, 0.52, 0.42), Color(0.50, 0.33, 0.30)]))
 		_:
 			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.86, 0.78, 0.62), Color(0.80, 0.70, 0.56), Color(0.88, 0.86, 0.80)]))
 			_base(f, S.BRICK, pick([Color(0.56, 0.31, 0.24), Color(0.62, 0.40, 0.30)]), 1.0)

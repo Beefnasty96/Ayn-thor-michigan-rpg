@@ -1,7 +1,8 @@
 class_name McFatface
 extends RefCounted
 ## The McFatface restaurants: one wherever Michigan has a McDonald's (data/mcfatface.json, written
-## by tools/mcfatface.py). prepare() turns the building there into a restaurant before anything is
+## by tools/mcfatface.py), and Clown Bitch, one for every Wendy's (data/clownbitch.json): a second brand
+## with the same plans, whose own things are in ClownExterior, ClownFurnish and ClownMaker. prepare() turns the building there into a restaurant before anything is
 ## built on the tile: which end is the dining room, which side the drive-through goes round, what
 ## style it is. rooms() lays out the inside. McFatExterior draws the outside, McFatFurnish
 ## arranges the furniture.
@@ -14,9 +15,12 @@ extends RefCounted
 ##   "doors"   per outside wall: may customers come in there?
 ##   "lane"    side of the drive-through, ZERO: none
 ##   "style", "seed"
+##   "brand"   0: McFatface, CLOWN: Clown Bitch
 ## Safe on worker threads.
 
-const NAME := "McFatface"
+const CLOWN := 3             ## Clown Bitch's brand (1 and 2 are Weijer and Speedball, see WeijerMaker.brand)
+const NAMES := {0: "McFatface", CLOWN: "Clown Bitch"}
+const FILES := {0: "res://data/mcfatface.json", CLOWN: "res://data/clownbitch.json"}
 const TILE := 1000.0
 ## Looks of the outside. The inside follows.
 enum { MANSARD, MODERN, RETRO, BRICK }
@@ -28,7 +32,7 @@ const LANE_OUT := 2.75       ## from the wall to the middle of the drive-through
 const LANE_BACK := 5.2       ## the same behind the building, where the menu stands
 const RESTAURANTS := ["restaurant", "cafe"]
 
-static var _stores := {}     ## tile -> [[x, y, share, sign, build], ...]
+static var _stores := {}     ## tile -> [[x, y, share, sign, build, brand], ...]
 static var _read := false
 static var _lock := Mutex.new()
 
@@ -38,9 +42,12 @@ static func stores_near(k: Vector2i) -> Array:
 	_lock.lock()
 	if not _read:
 		_read = true
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/mcfatface.json"))
-		if data is Dictionary:
+		for brand: int in FILES:
+			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILES[brand]))
+			if not data is Dictionary:
+				continue
 			for s: Array in data.stores:
+				s.append(brand)
 				var at := Vector2i(floori(float(s[0]) / TILE), floori(float(s[1]) / TILE))
 				if not _stores.has(at):
 					_stores[at] = []
@@ -91,7 +98,31 @@ static func prepare(t: Dictionary) -> void:
 		if s[3] is Array:
 			# Map angles turn the other way: v runs south.
 			sign = {"at": _local(t, s[3][0], s[3][1]), "dir": Vector2.from_angle(-deg_to_rad(float(s[3][2]))), "tall": int(s[3][3]) == 1}
-		_make_store(t, buildings, bi, p, int(s[2]) == 1, sign)
+		_make_store(t, buildings, bi, p, int(s[2]) == 1, sign, s[5])
+
+
+## Some maps have a building twice, the second time in parts. The parts would stand in the restaurant: take
+## them away. Before the buildings are given numbers.
+static func clear(t: Dictionary) -> void:
+	var buildings: Array = t.vec.get("buildings", [])
+	for s: Array in stores_near(Vector2i(t.i, t.j)):
+		var bi := _building_at(buildings, _local(t, s[0], s[1])) if int(s[2]) == 0 else -1
+		if bi < 0:
+			continue
+		var store: Dictionary = buildings[bi]
+		var ring := InteriorBuilder._ring(store)
+		buildings = buildings.filter(func(b):
+			if is_same(b, store) or absf(float(b.o[0]) - ring[0].x) > 100.0 or absf(float(b.o[1]) - ring[0].y) > 100.0:
+				return true
+			var other := InteriorBuilder._ring(b)
+			if other.size() < 3:
+				return true
+			var both := 0.0
+			for x in Geometry2D.intersect_polygons(ring, other):
+				both += absf(InteriorBuilder._signed_area(x))
+			return both < 0.8 * absf(InteriorBuilder._signed_area(other)))
+	if t.vec.has("buildings"):
+		t.vec.buildings = buildings
 
 
 static func _building_at(buildings: Array, p: Vector2) -> int:
@@ -133,14 +164,14 @@ static func _flat_roof(ring: PackedVector2Array) -> Array:
 	return out
 
 
-static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, share: bool, sign: Dictionary) -> void:
+static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, share: bool, sign: Dictionary, brand := 0) -> void:
 	var b: Dictionary = buildings[bi]
 	var ring := InteriorBuilder._ring(b)
 	if ring.size() < 3:
 		return
 	var seed_ := absi(hash([t.i, t.j, roundi(p.x), roundi(p.y)]))
 	var mcf := {"share": share, "to": Vector2.ZERO, "dining": 0.0, "glass": [], "doors": [], "lane": Vector2.ZERO, "style": seed_ % 4, "seed": seed_,
-		"at": p, "sign": sign, "bi": bi}
+		"at": p, "sign": sign, "bi": bi, "brand": brand}
 	b["mcf"] = mcf
 	t.mcf.append(mcf)
 	if String(b.c) in InteriorBuilder.NO_DOOR:
@@ -348,9 +379,9 @@ static func _near_line(p: Array, at: Vector2, within: float) -> bool:
 
 # ------------------------------------------------------------------ names
 
-## Whoever is listed in these buildings: McFatface, and nobody is called McDonald's any more.
+## Whoever is listed in these buildings: McFatface or Clown Bitch, and no restaurant is called McDonald's or Wendy's any more.
 static func rename(buildings: Array, listings: Dictionary) -> void:
-	var old := RegEx.create_from_string("(?i)\\bmc\\s?donald\\W?s?\\b|\\bmc\\s?caf[eé]\\b")
+	var old := RegEx.create_from_string("(?i)\\bmc\\s?donald\\W?s?\\b|\\bmc\\s?caf[eé]\\b|^\\W*wendy\\W?s\\b")
 	var just := RegEx.create_from_string("(?i)^\\W*mc\\s?donald\\W?s\\W*$")
 	for bi: int in listings:
 		listings[bi] = (listings[bi] as Array).filter(func(p):
@@ -366,8 +397,8 @@ static func rename(buildings: Array, listings: Dictionary) -> void:
 
 ## Rooms of a restaurant that fills `part` (in the building's frame): the dining room, the kitchen
 ## behind the counter, restrooms beside it, and at the back the cooler, the stock room, the crew room
-## and the office. dining: length of the dining room (0: about half).
-static func rooms(part: Rect2, to: Vector2, lane: Vector2, dining: float, unit := 0) -> Array:
+## and the office. dining: length of the dining room (0: about half). clowns: rather a room to dress in than an office.
+static func rooms(part: Rect2, to: Vector2, lane: Vector2, dining: float, unit := 0, clowns := false) -> Array:
 	var a := 0 if absf(to.x) > 0.7 else 1
 	var c := 1 - a
 	var front := (1 if to.x > 0.0 else 3) if a == 0 else (2 if to.y > 0.0 else 0)
@@ -394,6 +425,8 @@ static func rooms(part: Rect2, to: Vector2, lane: Vector2, dining: float, unit :
 		var deep := clampf(kitchen * 0.36, 2.7, 3.8)
 		var back: Array = [["mf_stock"], ["mf_cooler", "mf_stock"], ["mf_cooler", "mf_stock", "mf_office"],
 			["mf_cooler", "mf_stock", "mf_crew", "mf_office"]][clampi(int(width / 3.0), 1, 4) - 1]
+		if clowns and back.size() == 3:
+			back[2] = "mf_crew"
 		for n in back.size():
 			out.append(FloorPlanner.cell(rect.call(length - deep, length, width * n / back.size(), width * (n + 1) / back.size()), back[n], front, {"unit": unit}))
 	var many := 2 if width >= 10.0 else (1 if width >= 6.4 else 0)

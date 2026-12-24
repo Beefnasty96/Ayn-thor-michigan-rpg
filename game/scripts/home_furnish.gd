@@ -132,10 +132,10 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices, McFatface and All-Mart have arrangers of their own.
+## Who furnishes this room: offices, McFatface, Clown Bitch and All-Mart have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
 	if String(e.get("use", "")).begins_with("mf_"):
-		return McFatFurnish.new()
+		return ClownFurnish.new() if int((e.get("mcf", {}) as Dictionary).get("brand", 0)) == McFatface.CLOWN else McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("wd_"):
 		return WeedFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):

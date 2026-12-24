@@ -17,13 +17,16 @@ var _style := 0
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	if (t.get("mcf", []) as Array).is_empty():
 		return {}
-	return _build_all(t, t.mcf, plans, occ, McFatExterior.new(), McFatExterior.new())
+	return _build_all(t, t.mcf, plans, occ, ClownExterior.new(), ClownExterior.new())
 
 
 ## near, tall: two of whoever draws them.
 static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictionary, near: McFatExterior, tall: McFatExterior) -> Dictionary:
 	for mcf: Dictionary in stores:
 		var plan: Dictionary = plans[mcf.bi]
+		# (Weed shops know theirs by the style.)
+		near.brand = 0 if mcf.get("kind", "") == WeedShop.KIND else int(mcf.brand)
+		tall.brand = near.brand
 		near.rng.seed = int(mcf.seed)
 		tall.rng.seed = int(mcf.seed)
 		if not mcf.sign.is_empty():
@@ -318,10 +321,7 @@ func _drive_through(t: Dictionary, mcf: Dictionary, walls: Array) -> void:
 	bump(-1.35, 1.35, 0.0, 2.10, -0.13, 0.10)
 	var s := m + lane * 1.9 - to * 0.15
 	_face(s, ground.call(s), (-to - lane * 0.35).normalized())
-	box(-0.05, 0.05, -0.2, 1.0, -0.05, 0.05, DARK_STEEL, SIDES)
-	soft(-0.17, 0.17, 0.95, 1.40, -0.09, 0.09, 0.03, _first())
-	box(-0.11, 0.11, 1.02, 1.18, 0.09, 0.095, Color(0.20, 0.20, 0.20, K.MESH / 255.0), FRONT)
-	bump(-0.17, 0.17, 0.0, 1.40, -0.09, 0.09)
+	_speaker()
 	# A bar to warn whoever is too high, and arrows at the way in and out.
 	var g := way[0] + lane * 1.2
 	var side_ := to * (McFatface.LANE_W * 0.5 + 0.45)
@@ -339,6 +339,14 @@ func _drive_through(t: Dictionary, mcf: Dictionary, walls: Array) -> void:
 		box(-0.42, 0.42, 0.55, 1.35, -0.06, 0.06, _first())
 		print_front(-0.40, 0.40, 0.57, 1.33, 0.062, _art(K.MF_THRU))
 		bump(-0.42, 0.42, 0.0, 1.35, -0.06, 0.06)
+
+
+## What you order at.
+func _speaker() -> void:
+	box(-0.05, 0.05, -0.2, 1.0, -0.05, 0.05, DARK_STEEL, SIDES)
+	soft(-0.17, 0.17, 0.95, 1.40, -0.09, 0.09, 0.03, _first())
+	box(-0.11, 0.11, 1.02, 1.18, 0.09, 0.095, Color(0.20, 0.20, 0.20, K.MESH / 255.0), FRONT)
+	bump(-0.17, 0.17, 0.0, 1.40, -0.09, 0.09)
 
 
 ## A bay with a sliding window. q: 0 pick up, 1 pay.

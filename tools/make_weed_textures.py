@@ -850,6 +850,8 @@ def main():
            "static func of(layer: int, bright := 1.0) -> Color:", "\treturn Color((layer + 0.25) / 255.0, bright, 0.0, 1.0)", ""]
     (ROOT / "scripts/weed_skins.gd").write_text("\n".join(gd))
     sh = ["// The weed shops' prints. Written by tools/make_weed_textures.py: don't edit.", "// Glow outdoors, glow indoors, roughness of each layer.",
+          "// Their numbers in the shaders start here, far from those of the furniture's own textures.",
+          "const int WEED_SHEET = 1000;",
           f"const vec3 WEED[{len(JOBS)}] = {{"]
     sh += ["\t" + ", ".join(f"vec3({j[2]:.2f}, {j[3]:.2f}, {j[4]:.2f})" for j in JOBS[q:q + 6]) + ("," if q + 6 < len(JOBS) else "") for q in range(0, len(JOBS), 6)]
     (ROOT / "shaders/weed_skins.gdshaderinc").write_text("\n".join(sh + ["};"]) + "\n")

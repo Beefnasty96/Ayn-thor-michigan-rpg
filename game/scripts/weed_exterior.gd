@@ -14,9 +14,9 @@ const SHINGLE := Color(0.17, 0.33, 0.23, K.RIBBED / 255.0)
 const STATION := Color(0.92, 0.87, 0.74, K.PAINT / 255.0)
 const CAR := Color(0.76, 0.78, 0.78, K.RIBBED / 255.0)
 const BOTTLE := Color(0.13, 0.36, 0.22, K.ENAMEL / 255.0)
-const GOLD := Color(0.93, 0.70, 0.22, K.ENAMEL / 255.0)
+const BRASSY := Color(0.93, 0.70, 0.22, K.ENAMEL / 255.0)
 const EMBER := Color(0.93, 0.36, 0.08, K.ENAMEL / 255.0)
-const PLUM := Color(0.26, 0.12, 0.34, K.ENAMEL / 255.0)
+const VIOLET := Color(0.26, 0.12, 0.34, K.ENAMEL / 255.0)
 const SUN := Color(0.99, 0.72, 0.18, K.ENAMEL / 255.0)
 
 
@@ -28,11 +28,11 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 
 
 func _first() -> Color:
-	return PLUM if _brand() == WeedShop.BLAZE else BOTTLE
+	return VIOLET if _brand() == WeedShop.BLAZE else BOTTLE
 
 
 func _second() -> Color:
-	return EMBER if _brand() == WeedShop.BLAZE else GOLD
+	return EMBER if _brand() == WeedShop.BLAZE else BRASSY
 
 
 func name_sign(x0: float, x1: float, y0: float, y1: float, z: float) -> void:
@@ -69,7 +69,7 @@ func _roof_edge(ring: PackedVector2Array, area: float, walls: Array, high: float
 				_canopy(ring, area, walls, 2.70, 0.80, Color(0.16, 0.15, 0.18, K.STEEL / 255.0), EMBER)
 		WeedShop.SUNSET:
 			var y := 2.98
-			for c: Color in [PLUM, Color(0.74, 0.16, 0.18, K.ENAMEL / 255.0), EMBER, SUN]:
+			for c: Color in [VIOLET, Color(0.74, 0.16, 0.18, K.ENAMEL / 255.0), EMBER, SUN]:
 				_sweep(ring, area, walls, [Vector2(0.0, y), Vector2(0.05, y), Vector2(0.05, y + 0.17), Vector2(0.0, y + 0.17)], c)
 				y += 0.17
 			if not tall:
@@ -81,7 +81,7 @@ func _roof_edge(ring: PackedVector2Array, area: float, walls: Array, high: float
 				return
 			# A roof that comes far out, on brackets.
 			_sweep(ring, area, walls, [Vector2(0.0, 2.94), Vector2(1.45, 2.86)], STATION)
-			_sweep(ring, area, walls, [Vector2(1.45, 2.86), Vector2(1.48, 3.06)], GOLD)
+			_sweep(ring, area, walls, [Vector2(1.45, 2.86), Vector2(1.48, 3.06)], BRASSY)
 			_sweep(ring, area, walls, [Vector2(1.48, 3.06), Vector2(0.12, high - 0.30)], SHINGLE)
 			_sweep(ring, area, walls, [Vector2(0.12, high - 0.30), Vector2(0.12, high + 0.12), Vector2(0.22, high + 0.18), Vector2(0.22, high + 0.34), Vector2(-0.2, high + 0.34), Vector2(-0.2, high)], STATION)
 			for w: Dictionary in walls:
@@ -93,13 +93,13 @@ func _roof_edge(ring: PackedVector2Array, area: float, walls: Array, high: float
 					box(-0.05, 0.05, 2.10, 2.92, 0.02, 0.11, BOTTLE, ALL & ~BACK)
 					inside(Transform3D(Basis(Vector3.RIGHT, 0.88), Vector3(0, 2.12, 0.09)), func(): box(-0.045, 0.045, 0.0, 1.18, -0.03, 0.05, BOTTLE))
 		_:
-			_sweep(ring, area, walls, [Vector2(0.0, 2.94), Vector2(0.12, 2.94), Vector2(0.12, 3.10), Vector2(0.0, 3.10)], GOLD)
+			_sweep(ring, area, walls, [Vector2(0.0, 2.94), Vector2(0.12, 2.94), Vector2(0.12, 3.10), Vector2(0.0, 3.10)], BRASSY)
 			_sweep(ring, area, walls, [Vector2(0.0, 3.10), Vector2(0.10, 3.10), Vector2(0.10, 3.66), Vector2(0.0, 3.66)], BOTTLE)
 			if tall:
 				return
 			# Its roof is round.
 			_sweep(ring, area, walls, [Vector2(0.0, 3.66), Vector2(0.14, 3.70), Vector2(0.14, high - 0.35), Vector2(0.06, high - 0.02), Vector2(-0.14, high + 0.22), Vector2(-0.50, high + 0.36), Vector2(-1.00, high + 0.40), Vector2(-1.00, high)], CAR)
-			_sweep(ring, area, walls, [Vector2(0.0, 0.50), Vector2(0.07, 0.50), Vector2(0.07, 0.62), Vector2(0.0, 0.62)], GOLD)
+			_sweep(ring, area, walls, [Vector2(0.0, 0.50), Vector2(0.07, 0.50), Vector2(0.07, 0.62), Vector2(0.0, 0.62)], BRASSY)
 
 
 func _signs(mcf: Dictionary, walls: Array, high: float, plan: Dictionary) -> void:
@@ -144,8 +144,8 @@ func _wall_sign(long: float, high: float, front: bool) -> void:
 			if front and long > 5.0:
 				# A front with steps, as high as the money went.
 				var w := minf(long * 0.40, 3.3)
-				box(-w, w, 3.70, high + 0.75, -0.25, 0.16, PLUM)
-				box(-w * 0.55, w * 0.55, high + 0.75, high + 1.75, -0.25, 0.16, PLUM)
+				box(-w, w, 3.70, high + 0.75, -0.25, 0.16, VIOLET)
+				box(-w * 0.55, w * 0.55, high + 0.75, high + 1.75, -0.25, 0.16, VIOLET)
 				for e: Array in [[w, high + 0.75], [w * 0.55, high + 1.75]]:
 					box(-float(e[0]) - 0.06, float(e[0]) + 0.06, e[1], float(e[1]) + 0.10, -0.30, 0.22, SUN)
 				_sign_box(0.0, high + 0.02, w * 1.84, w * 0.368, 0.16, 0.28, false)
@@ -164,9 +164,9 @@ func _wall_sign(long: float, high: float, front: bool) -> void:
 					var n := Vector3(s * 0.72, 1.0, 0.0).normalized()
 					var back := Vector3(0, 0, -2.6)
 					quad(a, b, b + back, a + back, n, SHINGLE, Vector2.ZERO, Vector2(2.4, 0), Vector2(2.4, 2.6), Vector2(0, 2.6))
-					quad(a, b, b + Vector3(0, 0.14, 0), a + Vector3(0, 0.14, 0), Vector3.BACK, GOLD, Vector2.ZERO, Vector2(1, 0), Vector2(1, 0.1), Vector2(0, 0.1))
+					quad(a, b, b + Vector3(0, 0.14, 0), a + Vector3(0, 0.14, 0), Vector3.BACK, BRASSY, Vector2.ZERO, Vector2(1, 0), Vector2(1, 0.1), Vector2(0, 0.1))
 				_sign_box(0.0, high - 0.42, w * 1.8, w * 0.36, 1.30, 1.40, false)
-				inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, high + 0.30 + w * 0.24, 1.30)), func(): turned(0.0, 0.0, [Vector2(w * 0.29, 0.0), Vector2(w * 0.29, 0.07), Vector2(0.0, 0.07)], 26, GOLD))
+				inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, high + 0.30 + w * 0.24, 1.30)), func(): turned(0.0, 0.0, [Vector2(w * 0.29, 0.0), Vector2(w * 0.29, 0.07), Vector2(0.0, 0.07)], 26, BRASSY))
 				var f := w * 0.185
 				print_front(-f, f, high + 0.30 + w * 0.24 - f, high + 0.30 + w * 0.24 + f, 1.38, _own(W.BZ_FACE))
 			else:
@@ -237,7 +237,7 @@ func _wheels(w: Dictionary, doors: Array) -> void:
 ## One in a row of shops: a front in its colours round the door.
 func _shopfront(high: float) -> void:
 	var y := clampf(high - 0.75, 2.66, 3.35)
-	var c: Color = [NIGHT_BAND, PLUM, BOTTLE, CAR][_style - WeedShop.NIGHT]
+	var c: Color = [NIGHT_BAND, VIOLET, BOTTLE, CAR][_style - WeedShop.NIGHT]
 	box(-3.0, 3.0, y - 0.42, y + 0.42, 0.0, 0.16, c, ALL & ~BACK)
 	box(-3.0, 3.0, y - 0.47, y - 0.42, 0.0, 0.20, _second() if _style != WeedShop.NIGHT else W.of(W.GLOW_FIRE), ALL & ~BACK)
 	box(-3.0, 3.0, y + 0.42, y + 0.47, 0.0, 0.20, _second() if _style != WeedShop.NIGHT else W.of(W.GLOW_GREEN), ALL & ~BACK)
@@ -372,7 +372,7 @@ func _roadside(t: Dictionary, mcf: Dictionary, occ: Dictionary) -> void:
 			# A railway crossing: the face in the middle of the cross, a red light at each side.
 			for a: float in [-0.78, 0.78]:
 				inside(Transform3D(Basis(Vector3.BACK, a), Vector3(0, y + w * 0.5, 0)), func(): box(-w * 0.10, w * 0.10, -w * 0.74, w * 0.74, -d * (0.6 if a > 0.0 else 0.5), d * (0.6 if a > 0.0 else 0.5), WHITE))
-			inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, y + w * 0.5, -d)), func(): turned(0.0, 0.0, [Vector2(0.0, 0.0), Vector2(w * 0.46, 0.0), Vector2(w * 0.46, d * 2.0), Vector2(0.0, d * 2.0)], 28, GOLD))
+			inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, y + w * 0.5, -d)), func(): turned(0.0, 0.0, [Vector2(0.0, 0.0), Vector2(w * 0.46, 0.0), Vector2(w * 0.46, d * 2.0), Vector2(0.0, d * 2.0)], 28, BRASSY))
 			_prints(w * 0.31, y + w * 0.19, y + w * 0.81, d + 0.01, [_own(W.BZ_FACE)])
 			for s: float in [-1.0, 1.0]:
 				inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(s * w * 0.62, y + w * 0.5, -d)), func():

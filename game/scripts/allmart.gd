@@ -205,6 +205,7 @@ static func uncover(t: Dictionary) -> void:
 	if t.has("amt") or t.get("open_water", false):
 		return
 	Speedball.clear(t)
+	McFatface.clear(t)
 	var buildings: Array = t.vec.get("buildings", [])
 	for s: Array in stores_near(Vector2i(t.i, t.j)):
 		var bi := McFatface._building_at(buildings, McFatface._local(t, s[0], s[1])) if s[5] != Speedball.BRAND else -1

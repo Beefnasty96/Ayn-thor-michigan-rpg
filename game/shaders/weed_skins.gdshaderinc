@@ -1,5 +1,7 @@
 // The weed shops' prints. Written by tools/make_weed_textures.py: don't edit.
 // Glow outdoors, glow indoors, roughness of each layer.
+// Their numbers in the shaders start here, far from those of the furniture's own textures.
+const int WEED_SHEET = 1000;
 const vec3 WEED[70] = {
 	vec3(0.42, 0.55, 0.30), vec3(0.50, 0.60, 0.30), vec3(0.50, 0.60, 0.30), vec3(0.50, 0.60, 0.30), vec3(0.50, 0.60, 0.30), vec3(0.30, 0.80, 0.20),
 	vec3(0.30, 0.80, 0.20), vec3(0.30, 0.80, 0.20), vec3(0.42, 0.60, 0.30), vec3(0.06, 0.00, 0.35), vec3(0.06, 0.00, 0.35), vec3(0.06, 0.00, 0.35),

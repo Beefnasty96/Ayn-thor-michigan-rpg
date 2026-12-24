@@ -1,4 +1,4 @@
-// The outside of McFatface, All-Mart, Weijer, Speedball and the weed shops (McFatExterior and what extends it): the
+// The outside of McFatface, All-Mart, Weijer, Speedball, Clown Bitch and the weed shops (McFatExterior and what extends it): the
 // furniture's textures in the sun, and signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
 // or 1 for the weed shops' own sheet, see furniture.gdshader.
 shader_type spatial;
@@ -15,15 +15,15 @@ varying flat vec3 v_skin;
 varying flat float v_glow;
 
 void vertex() {
-	v_layer = int(COLOR.a * 255.0 + 0.5);
-	if (v_layer == 255) {
-		v_layer = 256 + min(int(COLOR.r * 255.0 + 0.5), WEED.length() - 1);
-		v_skin = vec3(1.0, 1.0, WEED[v_layer - 256].z);
-		v_glow = WEED[v_layer - 256].x;
+	v_layer = layer_of(COLOR);
+	if (COLOR.a > 0.998) {
+		v_layer = WEED_SHEET + min(int(COLOR.r * 255.0 + 0.5), WEED.length() - 1);
+		v_skin = vec3(1.0, 1.0, WEED[v_layer - WEED_SHEET].z);
+		v_glow = WEED[v_layer - WEED_SHEET].x;
 	} else {
 		v_skin = SKIN[v_layer];
 		// The logo, the name, the menus and the letter boards have lamps inside.
-		v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) || (v_layer >= 216 && v_layer <= 220) ? 0.12 : 0.0);
+		v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 || (v_layer >= 256 && v_layer <= 265) ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) || (v_layer >= 216 && v_layer <= 220) ? 0.12 : 0.0);
 	}
 }
 
@@ -32,8 +32,8 @@ void fragment() {
 	vec2 dx = dFdx(UV) * k;
 	vec2 dy = dFdy(UV) * k;
 	vec3 c;
-	if (v_layer >= 256) {
-		c = textureGrad(weed_color, vec3(UV * k, float(v_layer - 256)), dx, dy).rgb * COLOR.g;
+	if (v_layer >= WEED_SHEET) {
+		c = textureGrad(weed_color, vec3(UV * k, float(v_layer - WEED_SHEET)), dx, dy).rgb * COLOR.g;
 	} else {
 		vec3 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), dx, dy).rgb;
 		c = v_glow > 0.0 || v_layer >= 113 ? tex : clamp(COLOR.rgb * tex * 2.0, 0.0, 1.0);

@@ -1,5 +1,5 @@
 class_name WeedMaker
-extends SpeedballMaker
+extends ClownMaker
 ## Builds the designs of FurnitureWeed, and the parts WeedExterior is made of. Knows everything the
 ## makers of the other chains do. A look's "theme" says whose shop it is and in which style (WeedShop.NIGHT
 ## to RAILCAR); restroom stalls and the like of McFatface's come out in its colours too.
@@ -21,7 +21,7 @@ const PIPES := [Color(0.24, 0.62, 0.86), Color(0.36, 0.78, 0.44), Color(0.90, 0.
 const PRODUCTS := [W.G_FLOWER, W.G_EDIBLE, W.G_PREROLL, W.G_VAPE, W.G_WAX, W.G_DRINK, W.G_GEAR]
 
 ## As McFatMaker.THEMES, for the four looks. "line" is the bright colour of edges and letters.
-const LOOKS := [
+const WEED_LOOKS := [
 	{"main": Color(0.20, 0.13, 0.28, K.PLASTIC / 255.0), "second": Color(0.96, 0.46, 0.10, K.PLASTIC / 255.0), "seat": Color(0.44, 0.18, 0.52, K.VELVET / 255.0),
 		"seat2": Color(0.92, 0.42, 0.12, K.PEBBLED / 255.0), "table": Color(0.30, 0.22, 0.19, K.WALNUT / 255.0), "wood": Color(0.34, 0.24, 0.20, K.WALNUT / 255.0), "metal": Color(0.12, 0.12, 0.13, K.STEEL / 255.0),
 		"line": Color(0.98, 0.52, 0.12, K.ENAMEL / 255.0)},
@@ -41,7 +41,7 @@ func _t(key: String) -> Color:
 	var n := int(_l.get("theme", 0))
 	if n < WeedShop.NIGHT:
 		return super(key) if key != "line" else YELLOW
-	return LOOKS[(n - WeedShop.NIGHT) % LOOKS.size()][key]
+	return WEED_LOOKS[(n - WeedShop.NIGHT) % WEED_LOOKS.size()][key]
 
 
 ## WeedShop.BLAZE or EXPRESS. (Pieces shown on their own have no shop: then any.)
