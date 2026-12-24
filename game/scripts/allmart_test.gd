@@ -15,7 +15,7 @@ var _draw_to := ""
 
 func run(main: Node, args: Dictionary) -> void:
 	_draw_to = args.get("draw", "")
-	var data := AllMart.stores_of(1 if args.get("chain", "") == "weijer" else 0)
+	var data := AllMart.stores_of(maxi(0, ["allmart", "weijer", "speedball"].find(args.get("chain", ""))))
 	var stores: Array = data.stores
 	var shared: Dictionary = WorldAssets.new(0.1).shared
 	if args.allmart == "pads":
@@ -90,8 +90,8 @@ func _pads(catalog: MapCatalog, stores: Array, file: String) -> void:
 			var usual: float = around[around.size() / 2]
 			var floor_ := InteriorBuilder.floor_level(ring, t)
 			var pad := []
-			if maxf(high, floor_) - usual > 2.0:
-				pad = [snappedf(usual, 0.01), 25.0]           # an old hill
+			if maxf(high, floor_) - usual > 2.0 and absf(InteriorBuilder._signed_area(ring)) > 1000.0:
+				pad = [snappedf(usual, 0.01), 25.0]           # an old hill under a big store
 			elif high > floor_ - 0.07:
 				pad = [snappedf(floor_ - 0.12, 0.01), 8.0]
 			# Nor should there be a flight of steps to the entrances.
@@ -145,13 +145,14 @@ func _check(t: Dictionary, tile: Dictionary, amt: Dictionary, n: int, k: Vector2
 			containers += maker.get("containers", []).size()
 		else:
 			rooms.append(String(e.get("use", "")))
-	if doors.count("in") < 2:
+	var station: bool = amt.brand == Speedball.BRAND
+	if doors.count("in") < (1 if station else 2):
 		trouble.append("no entrance")
-	for room: String in ROOMS:
+	for room: String in (["am_back", "am_restroom"] if station else ROOMS):
 		if not room in rooms:
 			trouble.append("no " + room)
 	var small: bool = AllMart.is_weijer(amt) and amt.wide * (amt.back - amt.front) < 11000.0        # little but food
-	for place: Array in ([["stock", 12], ["front", 20], ["dairy", 4], ["meat", 2], ["produce", 6], ["frozen", 8], ["service", 2]] if small else
+	for place: Array in [["counter", 4], ["coolers", 2], ["hot", 3], ["snacks", 2], ["front", 1]] if station else ([["stock", 12], ["front", 20], ["dairy", 4], ["meat", 2], ["produce", 6], ["frozen", 8], ["service", 2]] if small else
 			[["stock", 25], ["front", 30], ["dairy", 5], ["meat", 3], ["produce", 6], ["clothing", 10], ["electronics", 10], ["garden", 4], ["service", 2]]):
 		if int(places.get(place[0], 0)) < int(place[1]):
 			trouble.append("%s %d" % [place[0], places.get(place[0], 0)])

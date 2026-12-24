@@ -218,7 +218,31 @@ const WJ_COFFEE := 212
 const WJ_BULK := 213
 const G_WINE := 214
 const G_BEER := 215
-const COUNT := 216
+const SB_NAME_A := 216
+const SB_NAME_B := 217
+const SB_BALL := 218
+const SB_OUT := 219
+const SB_PRICE := 220
+const SB_DEPT_A := 221
+const SB_DEPT_B := 222
+const SB_PUMP := 223
+const SB_PUMPTOP := 224
+const SB_DEAL_A := 225
+const SB_DEAL_B := 226
+const SB_DEAL_C := 227
+const SB_DEAL_D := 228
+const SB_SLUSH := 229
+const SB_ROLLER := 230
+const SB_HOTCASE := 231
+const SB_SCRATCH := 232
+const SB_SMOKES := 233
+const SB_TILL := 234
+const SB_COFFEE := 235
+const G_ENERGY := 236
+const G_JERKY := 237
+const SB_AIR := 238
+const SB_CARTON := 239
+const COUNT := 240
 
 
 ## A colour with a furniture texture.

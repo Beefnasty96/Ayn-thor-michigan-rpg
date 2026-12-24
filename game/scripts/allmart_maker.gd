@@ -273,11 +273,11 @@ func _am_opencooler() -> void:
 func _am_glasscase() -> void:
 	var goods := _goods_list([K.G_FROZEN] if _opt("cold", false) else ([K.G_SODA] if _opt("narrow", false) else [K.G_MILK, K.G_DAIRY]))
 	box(0, _w, 0, 0.16, 0, _dp - 0.02, DEEP, FRONT)
-	box(0, _w, 0, _h, 0, 0.05, CASE_WHITE, ALL & ~FRONT)
+	box(0, _w, 0, _h - 0.01, 0, 0.05, CASE_WHITE, ALL & ~FRONT)
 	box(0, _w, _h - 0.16, _h, 0.0, _dp, AM_BLUE if not _opt("cold", false) else CASE_WHITE)
 	for x: float in [0.0, _w]:
 		side(x, 0.0, _h, 0.0, _dp - 0.02, CASE_WHITE, x > 0.0)
-	var n := 1 if _opt("narrow", false) else 3
+	var n: int = 1 if _opt("narrow", false) else _l.get("doors", 3)
 	var w := _w / n
 	var step := (_h - 0.36) / 5.0
 	for k in 5:

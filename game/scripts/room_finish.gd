@@ -102,7 +102,7 @@ func _make(role: String, use: String) -> Dictionary:
 	match role:
 		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":
 			_burgers(f, role)
-		"am_sales", "am_stock", "am_cooler", "am_crew", "am_office", "am_restroom":
+		"am_sales", "am_stock", "am_back", "am_cooler", "am_crew", "am_office", "am_restroom":
 			f.skirt = SKIRT_NONE
 			f.wall = _t(S.PAINT, Color(0.90, 0.90, 0.87))
 			f.floor = _t(S.VCT, Color(0.80, 0.79, 0.75))
@@ -114,7 +114,11 @@ func _make(role: String, use: String) -> Dictionary:
 						f.wall = _t(S.PAINT, [Color(0.93, 0.88, 0.76), Color(0.90, 0.86, 0.78), Color(0.80, 0.84, 0.76)][theme % 3])
 						f.floor = [_t(S.VCT, Color(0.84, 0.78, 0.66)), _t(S.TILE_LARGE, Color(0.78, 0.72, 0.62)), _t(S.VCT, Color(0.80, 0.77, 0.70))][theme % 3]
 						f.ceiling = _t(S.METAL_DECK, Color(0.88, 0.87, 0.83))
-				"am_stock":
+					if theme >= AllMart.SB_WHITE:              # Speedball
+						f.wall = _t(S.PAINT, [Color(0.90, 0.89, 0.86), Color(0.93, 0.84, 0.70), Color(0.62, 0.63, 0.65)][theme % 3])
+						f.floor = [_t(S.TILE_LARGE, Color(0.74, 0.73, 0.70)), _t(S.VCT, Color(0.80, 0.76, 0.68)), _t(S.TILE_SQUARE, Color(0.56, 0.55, 0.54))][theme % 3]
+						f.ceiling = _t(S.CEILING_2X4, Color(0.90, 0.90, 0.88))
+				"am_stock", "am_back":
 					f.wall = _t(S.CMU_PAINTED, Color(0.84, 0.84, 0.81))
 					f.floor = _t(S.CONCRETE_FLOOR, Color(0.58, 0.57, 0.54))
 					f.ceiling = _t(S.METAL_DECK, Color(0.70, 0.71, 0.72))
