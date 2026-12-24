@@ -158,6 +158,11 @@ func _ready() -> void:
 		add_child(axe_test)
 		axe_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("allmart"):
+		var mart_test := AllMartTest.new()
+		add_child(mart_test)
+		mart_test.run.call_deferred(self, _shot)
+
 	elif _shot.has("entry"):
 		var entry_test := EntryTest.new()
 		add_child(entry_test)

@@ -27,7 +27,7 @@ const CORRIDOR_ROOM := {"school": 8.0, "hospital": 4.6, "hotel": 4.2, "apartment
 	"police": 4.5}
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
-const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office"]
+const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew"]
 ## Rooms joined by an opening instead of a door.
 const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall"]
 

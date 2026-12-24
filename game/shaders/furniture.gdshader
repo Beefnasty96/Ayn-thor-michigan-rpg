@@ -53,6 +53,8 @@ void fragment() {
 	float shine = gloss * (0.05 + 0.5 * fres) * mix(0.35, 1.0, clamp(bumped.y, 0.0, 1.0))
 		+ gloss * gloss * 0.35 * smoothstep(0.90, 0.99, dot(r, lamp));
 	EMISSION = albedo * vec3(1.0, 0.93, 0.82) * base * shape + vec3(0.42, 0.40, 0.36) * shine * (FRONT_FACING ? 1.0 : 0.0);
+	if (v_layer == 189) EMISSION = vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
+	else if (v_layer == 185 || v_layer == 187) EMISSION = albedo;     // screens (AM_TV, AM_TILL)
 	ROUGHNESS = v_skin.z;
 	SPECULAR = 0.04;
 }

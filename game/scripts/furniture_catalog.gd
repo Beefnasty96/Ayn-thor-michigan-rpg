@@ -384,9 +384,9 @@ const K = preload("res://scripts/skins.gd")
 const St = preload("res://scripts/furniture_styles.gd")
 
 
-## Every design there is: for homes (here), for offices and for McFatface.
+## Every design there is: for homes (here), for offices, for McFatface and for All-Mart.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS
 
 
 static func _index() -> Dictionary:
@@ -507,7 +507,7 @@ static func look(rng: RandomNumberGenerator, d: Dictionary, style: String, finis
 	if d.has("fin") or steel:
 		l.front = l.body
 		l.top = l.body
-	if String(d.id).begins_with("m_"):
+	if String(d.id).begins_with("m_") or String(d.id).begins_with("a_"):
 		l["theme"] = rng.randi() % 4      # (McFatFurnish has the restaurant's own)
 	if steel:
 		l.door = "flat"

@@ -1,4 +1,4 @@
-// The outside of McFatface restaurants (McFatExterior): the furniture's textures in the sun, and
+// The outside of McFatface restaurants and All-Marts (McFatExterior, AllMartExterior): the furniture's textures in the sun, and
 // signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc).
 shader_type spatial;
 render_mode cull_disabled;
@@ -15,7 +15,7 @@ void vertex() {
 	v_layer = int(COLOR.a * 255.0 + 0.5);
 	v_skin = SKIN[v_layer];
 	// The logo, the name, the menus and the letter boards have lamps inside.
-	v_glow = v_layer >= 102 && v_layer <= 112 ? 0.42 : 0.0;
+	v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 ? 0.42 : (v_layer >= 127 && v_layer <= 131 ? 0.12 : 0.0);
 }
 
 void fragment() {

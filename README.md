@@ -17,11 +17,12 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
   mcfatface.py    where every McFatface stands (Overture Maps and OpenStreetMap)
+  allmart.py      where every All-Mart stands, the same way
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
-  make_furniture_textures.py  draws the 126 furniture textures (woods, paints, metals, cloth, books, server racks, burger menus ...)
+  make_furniture_textures.py  draws the 189 furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
@@ -314,6 +315,8 @@ godot --headless --path game -- --furniture=1            # builds every design i
 godot --headless --path game -- --homes=scan --to=4      # furnishes real homes: anything blocked or out of reach?
 godot --headless --path game -- --homes=scan --kind=office --to=4        # the same for offices
 godot --headless --path game -- --homes=scan --kind=mcfatface --to=2     # ... for McFatface (--real=all: the real ones in the downloaded packs)
+godot --headless --path game -- --allmart=scan           # builds every All-Mart in the downloaded packs, says what is missing (--draw=DIR: floor plans)
+godot --headless --path game -- --enter=allmart --at=-85.632646,44.728112 --search=1     # walks through a whole store, searches everything
 godot --headless --path game -- --enter=house --search=9 # walks through a house and 8 homes near it, searches everything
 godot --headless --path game -- --enter=office --search=5                # the same for buildings with offices
 godot --path game -- --furniture=views --shot=out.png --group=dresser    # showroom with names and weights
@@ -338,6 +341,25 @@ writes `game/data/mcfatface.json`, so the map packs did not need a rebuild.
   93 designs of its own (`furniture_mcfatface.gd`, `mcfat_maker.gd`, `mcfat_furnish.gd`), 58 can be searched.
 * 21 of them share a building with a gas station, a store or an airport: those get a corner, a door and a sign.
 * The name, the face and the menus are made up and drawn by `tools/make_furniture_textures.py`.
+
+## All-Mart
+![An All-Mart outside](docs/screenshots/allmart/outside.jpg)
+![Inside an All-Mart](docs/screenshots/allmart/inside.jpg)
+
+Every store of a certain bigger chain in Michigan is an **All-Mart**: 94 of them, in the real buildings.
+`tools/allmart.py` finds them the same way and writes `game/data/allmart.json`; no map rebuild here either.
+
+* **Outside**: three looks, two glass entrances, department signs, a garden center, loading docks with trailers, a sign
+  at the road, and a parking lot with painted stalls, lamps and cart corrals along the real service roads
+  (`allmart.gd`, `allmart_exterior.gd`).
+* **Inside**: 27 departments in numbered aisles, checkouts, self checkouts and customer service, coolers and meat along
+  the walls, and behind them a stock room with pallet racks, a walk-in cooler, crew room, office and restrooms. The
+  layout follows the shape of each building (`allmart_floor.gd`). 73 designs of its own, 66 can be searched: about
+  2,000 to 2,800 containers in a store.
+* A store is far too much to draw at once. It is cut into blocks of 12 m: those within 22 m of the player have every
+  detail and can be searched, the rest is one light mesh per block (`furniture_streamer.gd`).
+* Some stores are newer than the elevation data or stand on a slope that would come through the floor. "pads" in the data
+  take the ground down there (`tools/allmart_pads.json`, written by `--allmart=pads`).
 
 ## Build more of Michigan
 

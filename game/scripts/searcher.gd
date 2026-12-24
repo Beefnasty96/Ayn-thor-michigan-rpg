@@ -135,7 +135,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func open(c: Dictionary) -> void:
 	current = c
 	_title.text = String(c.name)[0].to_upper() + String(c.name).substr(1)
-	_where.text = ROOMS.get(c.get("room", ""), String(c.get("room", "")).capitalize())
+	_where.text = ROOMS.get(c.get("room", ""), AllMartFloor.PLACES.get(c.get("room", ""), String(c.get("room", "")).capitalize()))
 	_weight.text = "0 / %d lb" % int(c.lb)
 	_bar.max_value = int(c.lb)
 	_bar.value = 0

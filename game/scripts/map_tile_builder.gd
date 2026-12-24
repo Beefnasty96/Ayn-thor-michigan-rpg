@@ -99,6 +99,8 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	AllMart.level(t)
+	AllMart.pave(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var lc_img := Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers)
@@ -111,10 +113,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
 	McFatface.prepare(t)
+	AllMart.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
 	McFatface.rename(buildings, listings)
+	AllMart.rename(buildings, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
 	for bi in buildings.size():
@@ -141,6 +145,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
+		out["allmart"] = AllMartExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
@@ -624,11 +629,11 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "" and plan.get("kind", "") != "mcfatface":    # (they have real signs)
+			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in ["mcfatface", "allmart"]:    # (they have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
-				if u.kind != "mcfatface":
+				if not u.kind in ["mcfatface", "allmart"]:
 					out.append({"text": u.name, "door": doors[int(u.door)]})
 	return out
 

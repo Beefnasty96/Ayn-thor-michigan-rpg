@@ -112,6 +112,18 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 				_base(f, pick([S.LEDGESTONE, S.GRANITE, S.CMU_SPLIT, S.BRICK]), pick(STONE), 0.75)
 		"mcfatface":
 			_burgers(f, b.mcf.style, b.mcf.get("tall", false))
+		"allmart":
+			f.roof = S.tint(S.TPO, Color(0.72, 0.72, 0.70))
+			match int(b.amt.style):
+				AllMart.GRAY:
+					f.wall = S.tint(S.STUCCO_JOINTS, Color(0.62, 0.61, 0.58))
+					_base(f, S.CMU_SPLIT, Color(0.44, 0.43, 0.41), 1.1)
+				AllMart.BLUE:
+					f.wall = S.tint(S.CMU_PAINTED, Color(0.80, 0.81, 0.80))
+					_base(f, S.CMU_PAINTED, Color(0.20, 0.32, 0.50), 1.2)
+				_:
+					f.wall = S.tint(S.STUCCO_JOINTS, Color(0.76, 0.68, 0.55))
+					_base(f, S.BRICK, Color(0.52, 0.33, 0.26), 1.4)
 		"parking":
 			f.wall = _any(RAW_CONCRETE + [S.CONCRETE_OLD], CONCRETE)
 		_:

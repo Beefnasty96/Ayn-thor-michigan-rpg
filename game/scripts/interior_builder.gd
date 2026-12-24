@@ -186,7 +186,18 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = "mcfatface"
 		name = McFatface.NAME
 	var plan := {}
-	if store.get("share", false):
+	if b.has("amt"):
+		kind = "allmart"
+		name = AllMart.NAME
+		plan = AllMart.plan_doors(b, t, ring, area, fl, occ, self_bi)
+	if not plan.is_empty():
+		if store.get("share", false):
+			# The restaurant in its front keeps its own door.
+			var other := _share_with(b, t, grid, ring, area, fl, kind, name, occ, self_bi)
+			if not other.is_empty():
+				plan.extra.push_front(other.extra[0])
+				plan.units = other.units
+	elif store.get("share", false):
 		plan = _share_with(b, t, grid, ring, area, fl, kind, name, occ, self_bi)
 		if plan.is_empty():
 			kind = "mcfatface"
@@ -201,7 +212,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			return {}
 		plan["extra"] = []
 		plan["units"] = []
-		if kind == "mcfatface" and not store.share:
+		if kind == "mcfatface" and not store.get("share", false):
 			_store_doors(plan, b, t, grid, ring, area, fl, occ, self_bi)
 	plan["kind"] = kind
 	plan["name"] = name
@@ -876,6 +887,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var store: Dictionary = b.get("mcf", {})
 	if not store.is_empty():
 		finish.theme = store.style
+	if b.has("amt"):
+		finish.theme = b.amt.style
 	var upper_finish := finish if upper_kind == kind else RoomFinish.new(upper_kind, rng)
 	var furn := Furnish.new(g, fr, planner, rng)
 	furn.focus = door_f
@@ -883,6 +896,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var solved := {}
 	var homes := []
 	var windows := []
+	var mart := []        # the blocks of an All-Mart
+	var over := {}
 	for k in mini(nfl, 2):
 		var use := kind if k == 0 else upper_kind
 		var cells := []
@@ -897,6 +912,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				var to: Vector2 = -planner.doors[0].in if store.to == Vector2.ZERO else fr.dir_f(store.to)
 				var lane: Vector2 = McFatface.right_of(store.to) if store.to != Vector2.ZERO else Vector2.ONE
 				cells = McFatface.rooms(region, to, fr.dir_f(lane), store.dining)
+			elif units.is_empty() and kind == "allmart":
+				cells = AllMart.cells(b, fr, region)
 			elif units.is_empty():
 				if style == "hall":
 					cells = planner.hall_layout(HALL_ROLE.get(kind, "storage"), BACK_ROLES.get(kind, []), region, front, door_f, stair)
@@ -920,6 +937,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 							part.position.y = part.end.y - most
 						part.size.y = most
 					cells.append_array(McFatface.rooms(part, -ud.in, Vector2.ONE, 0.0, n))
+				elif u.kind == "allmart":
+					cells.append_array(AllMart.cells(b, fr, region, n))
 				elif BuildingKinds.LAYOUT.get(u.kind, "rooms") == "hall":
 					cells.append_array(planner.hall_layout(HALL_ROLE.get(u.kind, "storage"), BACK_ROLES.get(u.kind, []), part, ufront, ud.c, stair, n))
 				else:
@@ -946,6 +965,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes, store)
 		if k == 0:
 			windows = _windows(planner, solved, look, ring)
+			if kind == "allmart":
+				mart = AllMartFloor.fill(b, planner, solved, fr, region, floor0, storey, over)
 
 	if nfl > 1:
 		_flights(g, fr, stair, floor0, storey, nfl)
@@ -957,6 +978,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		var key := rng.randi()
 		HomeFurnish.assign(homes.filter(func(e): return not e.has("of")), kind if kind in HomeFurnish.KINDS else upper_kind, key)
 		OfficeFurnish.assign_offices(homes.filter(func(e): return e.has("of")), key)
+		if not mart.is_empty():
+			homes.append_array(mart)
+			AllMartFloor.draw_far(mart)
+			res["over"] = over.over
 		res["homes"] = homes
 		res["windows"] = windows
 		if nfl > 1:
@@ -1109,7 +1134,9 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
 		var is_home := room_use in HomeFurnish.KINDS
 		var is_mcf := String(m.role).begins_with("mf_")
-		if is_mcf or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
+		if m.role in AllMart.FLOORS:
+			continue           # see AllMartFloor
+		if is_mcf or m.role in AllMart.SMALL_ROOMS or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
 			# Homes and offices are furnished later (HomeFurnish). All storeys above the first have the same rooms.
 			if k <= 1:
 				solved.surveys[r] = furn.survey(m, ring, look, k)

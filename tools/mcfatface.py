@@ -64,20 +64,20 @@ def dataset(theme, typ):
                       filesystem=sources._s3(), format="parquet")
 
 
-def cached(cache: Path, name, make):
-    path = cache / f"mcfatface_{name}_{sources.OVERTURE_RELEASE}.parquet"
+def cached(cache: Path, name, make, chain="mcfatface"):
+    path = cache / f"{chain}_{name}_{sources.OVERTURE_RELEASE}.parquet"
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         pq.write_table(make(), path)
     return pq.read_table(path)
 
 
-def by_name(theme, typ, cols):
+def by_name(theme, typ, cols, name="(?i)mc ?donald"):
     """Everything of a layer called McDonald's (or of that brand)."""
     d = dataset(theme, typ)
-    hit = pc.match_substring_regex(pc.field("names", "primary"), "(?i)mc ?donald")
+    hit = pc.match_substring_regex(pc.field("names", "primary"), name)
     if "brand" in d.schema.names:
-        hit = hit | pc.match_substring_regex(pc.field("brand", "names", "primary"), "(?i)mc ?donald")
+        hit = hit | pc.match_substring_regex(pc.field("brand", "names", "primary"), name)
     return d.to_table(columns=cols, filter=in_bbox() & hit)
 
 
@@ -211,10 +211,10 @@ class Town:
                 best, most = k, worth
         return best
 
-    def sign(self, shape, own):
+    def sign(self, shape, own, within=130.0):
         """Where the tall sign stands: [x, y, degrees, tall]."""
         pt = shape.centroid
-        k = self.main_road(pt)
+        k = self.main_road(pt, within)
         if k < 0:
             return 0
         line = self.lines[k]

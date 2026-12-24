@@ -2,7 +2,8 @@ class_name FurnitureStreamer
 extends RefCounted
 ## Furnishes the homes near the player (see HomeFurnish) in the background and takes the furniture
 ## away again behind them. Small buildings are furnished whole; in a block of flats only the
-## rooms round the player are.
+## rooms round the player are. An All-Mart comes in blocks (AllMartFloor), each on its own; the others
+## are flat pictures of their shelves.
 
 const SHOW := 30.0               ## furnish homes this close (meters)
 const KEEP := 45.0               ## and clear them out past this
@@ -11,6 +12,7 @@ const MAX_JOBS := 2
 const WHOLE := 34                ## buildings with up to this many rooms are done whole
 const AROUND := 20.0             ## in bigger ones, rooms this close
 const CELL := 7.0                ## walking this far in a big building brings in the next rooms
+static var blocks_at := [22.0, 30.0]     ## the blocks of an All-Mart come this close and go past this
 const FINE := 15.0               ## handles, legs and other small parts are drawn this close
 
 var world: WorldStreamer
@@ -37,7 +39,10 @@ func update(interiors: Dictionary, target: Vector3) -> void:
 		var p := world.to_tile(it.k, target)
 		var dist := WorldStreamer._rect_dist(world.door_of(it.k, it.bi).bb, Vector2(p.x, p.z))
 		if dist < (KEEP if it.has("furniture") else SHOW):
-			near.append([dist, key, p])
+			if it.has("mart"):
+				_blocks(key, it, p, dist < SHOW)
+			else:
+				near.append([dist, key, p])
 		elif it.has("furniture"):
 			_clear(it)
 	near.sort_custom(func(a, b): return a[0] < b[0])
@@ -95,6 +100,9 @@ func collect(interiors: Dictionary) -> void:
 	_mutex.unlock()
 	for e: Array in batch:
 		var it: Dictionary = interiors.get(e[0], {})
+		if it.has("mart"):
+			_put_block(e[0], it, int(e[1]), e[2])
+			continue
 		if it.get("asked", "") != e[1] or it.node == null or not is_instance_valid(it.node):
 			continue       # left behind meanwhile
 		_clear(it)
@@ -104,6 +112,83 @@ func collect(interiors: Dictionary) -> void:
 		for c: Dictionary in it.containers:
 			c["key"] = "%s/%s" % [e[0], c.key]      # the same in every game: tile, building, room, piece
 		it.node.add_child(it.furniture)
+
+
+# ------------------------------------------------------------------ All-Mart
+
+## An All-Mart's inside is there: its signs and lamps, and the shelves as they look from afar.
+func open_mart(it: Dictionary, over: ArrayMesh) -> void:
+	var node := Node3D.new()
+	node.name = "Mart"
+	it.node.add_child(node)
+	var add := func(mesh: ArrayMesh) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = WorldAssets.furniture_material()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(mi)
+		return mi
+	if over != null:
+		add.call(over)
+	it["mart"] = {}           # number of a home -> {"node", "containers"}, "asked" while it is made
+	it["far"] = {}
+	it["containers"] = []
+	for n in it.homes.size():
+		if it.homes[n].get("far") != null:
+			it.far[n] = add.call(it.homes[n].far)
+			it.homes[n].erase("far")
+
+
+func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
+	var here := Vector2(p.x, p.z)
+	var want := []
+	for n in it.homes.size():
+		var e: Dictionary = it.homes[n]
+		var dist: float = here.distance_to(e.c)
+		if e.has("half"):
+			var d := here - (e.c as Vector2)
+			var o := Vector2(absf(d.dot(e.ex)), absf(d.dot(Vector2(-e.ex.y, e.ex.x)))) - (e.half as Vector2)
+			dist = o.max(Vector2.ZERO).length()
+		if it.mart.has(n):
+			if dist > blocks_at[1] and it.mart[n] is Dictionary:
+				_drop_block(it, n)
+		elif inside and dist < blocks_at[0]:
+			want.append([dist, n])
+	want.sort()
+	for w: Array in want:
+		if _tasks.size() >= MAX_JOBS:
+			return
+		it.mart[w[1]] = "asked"
+		_start(key, str(w[1]), [it.homes[w[1]]])
+
+
+func _put_block(key: String, it: Dictionary, n: int, r: Dictionary) -> void:
+	if it.node == null or not is_instance_valid(it.node):
+		return
+	var node := _node(r)
+	it.node.add_child(node)
+	it.mart[n] = {"node": node, "containers": r.get("containers", [])}
+	for c: Dictionary in it.mart[n].containers:
+		c["key"] = "%s/%s" % [key, c.key]
+	if it.far.has(n):
+		it.far[n].visible = false
+	_gather(it)
+
+
+func _drop_block(it: Dictionary, n: int) -> void:
+	it.mart[n].node.queue_free()
+	it.mart.erase(n)
+	if it.far.has(n):
+		it.far[n].visible = true
+	_gather(it)
+
+
+static func _gather(it: Dictionary) -> void:
+	var all := []
+	for n: int in it.mart:
+		if it.mart[n] is Dictionary:
+			all.append_array(it.mart[n].containers)
+	it["containers"] = all
 
 
 static func _node(r: Dictionary) -> Node3D:
@@ -134,6 +219,8 @@ static func _node(r: Dictionary) -> Node3D:
 
 
 static func _clear(it: Dictionary) -> void:
+	if it.has("mart"):
+		return
 	if it.has("furniture") and is_instance_valid(it.furniture):
 		it.furniture.queue_free()
 	it.erase("furniture")

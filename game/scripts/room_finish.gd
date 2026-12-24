@@ -102,6 +102,24 @@ func _make(role: String, use: String) -> Dictionary:
 	match role:
 		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":
 			_burgers(f, role)
+		"am_sales", "am_stock", "am_cooler", "am_crew", "am_office", "am_restroom":
+			f.skirt = SKIRT_NONE
+			f.wall = _t(S.PAINT, Color(0.90, 0.90, 0.87))
+			f.floor = _t(S.VCT, Color(0.80, 0.79, 0.75))
+			match role:
+				"am_sales":
+					f.floor = _t(S.CONCRETE_FLOOR, Color(0.74, 0.72, 0.68)) if theme == AllMart.GRAY else f.floor
+					f.ceiling = _t(S.METAL_DECK, Color(0.74, 0.75, 0.76))
+				"am_stock":
+					f.wall = _t(S.CMU_PAINTED, Color(0.84, 0.84, 0.81))
+					f.floor = _t(S.CONCRETE_FLOOR, Color(0.58, 0.57, 0.54))
+					f.ceiling = _t(S.METAL_DECK, Color(0.70, 0.71, 0.72))
+				"am_cooler":
+					f.wall = _t(S.METAL_PANEL, Color(0.82, 0.84, 0.85))
+					f.floor = _t(S.DIAMOND_PLATE, Color(0.60, 0.61, 0.62))
+				"am_restroom":
+					_low(f, S.TILE_SQUARE, Color(0.84, 0.86, 0.88), 2.0)
+					f.floor = _t(S.TILE_MOSAIC, Color(0.62, 0.64, 0.66))
 		"living", "foyer", "stair", "dining", "bedroom", "apartment", "hotel_room", "closet":
 			if not home and use != "hotel":
 				_public(f, use)

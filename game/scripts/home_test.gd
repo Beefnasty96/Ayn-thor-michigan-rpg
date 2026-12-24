@@ -292,16 +292,23 @@ static func search(game: Node, it: Dictionary, path: String) -> Array:
 	var player: Player = game.player
 	var searcher: Searcher = game.searcher
 	var tree := game.get_tree()
+	if it.has("mart"):
+		# All of the store at once.
+		FurnitureStreamer.blocks_at = [1000.0, 1100.0]
+		while it.mart.values().filter(func(e): return e is Dictionary).size() < it.homes.size():
+			await tree.create_timer(0.2).timeout
 	while streamer.interiors_pending() > 0 or not it.has("containers"):
 		await tree.create_timer(0.2).timeout
 	await tree.physics_frame
 	await tree.physics_frame
-	var spots := _walk(it, player, 0.2)
-	var left: Array = it.containers.filter(func(c): return _place_to_search(game, it, c, spots).is_empty())
+	var spots := _walk(it, player, 0.25 if it.has("mart") else 0.2, streamer.door_of(it.k, it.bi))
+	var by_place := _by_place(spots)
+	var left: Array = it.containers.filter(func(c): return _place_to_search(game, it, c, _around(it, c, by_place)).is_empty())
 	if not left.is_empty():
 		# Some ways are only just wide enough: look closer.
-		spots = _walk(it, player, 0.08)
-		left = left.filter(func(c): return _place_to_search(game, it, c, spots).is_empty())
+		spots = _walk(it, player, 0.14 if it.has("mart") else 0.08, streamer.door_of(it.k, it.bi))
+		by_place = _by_place(spots)
+		left = left.filter(func(c): return _place_to_search(game, it, c, _around(it, c, by_place)).is_empty())
 	for c: Dictionary in left:
 		if game._shot.has("draw"):
 			_map(it, spots, c)
@@ -319,6 +326,26 @@ static func search(game: Node, it: Dictionary, path: String) -> Array:
 		searcher.find(player.global_transform * Player.EYE, Vector3(sin(q * 0.4), -0.4, cos(q * 0.4)).normalized())
 	print("AUTOTEST search: looking takes %.2f ms" % ((Time.get_ticks_usec() - t0) / 50000.0))
 	return [good, it.containers.size()]
+
+
+## Places sorted into squares of 4 m, and those that may be close enough to a container.
+static func _by_place(spots: Array) -> Dictionary:
+	var out := {}
+	for at: Vector3 in spots:
+		var c := Vector2i(floori(at.x / 4.0), floori(at.z / 4.0))
+		if not out.has(c):
+			out[c] = []
+		out[c].append(at)
+	return out
+
+
+static func _around(it: Dictionary, c: Dictionary, by_place: Dictionary) -> Array:
+	var at: Vector3 = it.node.global_transform * (c.at as Transform3D) * (c.box as AABB).get_center()
+	var out := []
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			out.append_array(by_place.get(Vector2i(floori(at.x / 4.0) + x, floori(at.z / 4.0) + y), []))
+	return out
 
 
 ## The room of a container that can't be searched, as text: first the plan, then * where the walk got to.
@@ -375,7 +402,7 @@ static func _place_to_search(game: Node, it: Dictionary, c: Dictionary, spots: A
 
 
 ## Where the player's body fits and can get to from the doors, on a grid, on all storeys.
-static func _walk(it: Dictionary, player: Player, step: float) -> Array:
+static func _walk(it: Dictionary, player: Player, step: float, door := {}) -> Array:
 	var space := player.get_world_3d().direct_space_state
 	var body := PhysicsShapeQueryParameters3D.new()
 	var cap := CapsuleShape3D.new()
@@ -396,7 +423,14 @@ static func _walk(it: Dictionary, player: Player, step: float) -> Array:
 	thin.collision_mask = 1
 	thin.exclude = body.exclude
 	var shut := []
-	for e: Dictionary in it.homes:
+	var homes: Array = it.homes
+	if it.has("mart"):
+		# The big rooms have no list of doors: walk in from where the player is, but not out again.
+		homes = homes.filter(func(e): return e.room.get("reach") != null)
+		var here := node.affine_inverse() * player.global_position
+		var mid := Vector3i(roundi(here.x / step), 0, roundi(here.z / step))
+		queue.append(mid)
+	for e: Dictionary in homes:
 		for p: Vector2 in e.room.reach.points:
 			var uv: Vector2 = e.room.frame.to_uv(p)
 			var from := node * Vector3(uv.x, float(e.z) + cap.height * 0.5 + 0.06, uv.y)
@@ -418,18 +452,28 @@ static func _walk(it: Dictionary, player: Player, step: float) -> Array:
 		print("  doors nobody gets through: ", ", ".join(shut))
 	var floors := {}
 	var rooms := {}                  # don't walk out of the front door
-	for e: Dictionary in it.homes:
+	for e: Dictionary in homes:
 		floors[e.k] = float(e.z)
 		var box: Rect2 = e.room.box.grow(0.2)
 		for x in int(box.size.x / step * 2.0) + 1:
 			for y in int(box.size.y / step * 2.0) + 1:
 				var uv: Vector2 = e.room.frame.to_uv(box.position + Vector2(x, y) * step * 0.5)
 				rooms[Vector3i(roundi(uv.x / step), e.k, roundi(uv.y / step))] = true
+	var ways_out := []
+	if it.has("mart"):
+		floors[0] = float(it.homes[0].z)
+		ways_out = InteriorBuilder.all_doors(door)
 	var n := 0
 	while n < queue.size():
 		var q: Vector3i = queue[n]
 		n += 1
-		if seen.has(q) or not rooms.has(q):
+		if seen.has(q):
+			continue
+		if it.has("mart"):
+			var uv := Vector2(q.x, q.z) * step
+			if ways_out.any(func(d): return uv.distance_to(d.c) < 4.0 and (uv - (d.c as Vector2)).dot(d["in"]) < 0.1):
+				continue
+		elif not rooms.has(q):
 			continue
 		seen[q] = true
 		var spot := node * Vector3(q.x * step, floors[q.y], q.z * step)
