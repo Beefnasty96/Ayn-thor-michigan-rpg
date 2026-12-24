@@ -1,21 +1,32 @@
 // Furniture in homes (furniture_kit.gd). COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc).
+//   An alpha of 1 (255) means the weed shops' own sheet: red = which print, green = how bright.
 //   UV = meters along and up the surface.
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled;   // lit like the rooms, see interior.gdshader
 
 #include "res://shaders/skins.gdshaderinc"
+#include "res://shaders/weed_skins.gdshaderinc"
 
 uniform sampler2DArray skin_color : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray skin_relief : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray weed_color : filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 wpos;
 varying vec3 wnrm;
 varying flat int v_layer;
 varying flat vec3 v_skin;
+varying flat float v_glow;          // of a print from the other sheet
 
 void vertex() {
 	v_layer = int(COLOR.a * 255.0 + 0.5);
-	v_skin = SKIN[v_layer];
+	v_glow = 0.0;
+	if (v_layer == 255) {
+		v_layer = 256 + min(int(COLOR.r * 255.0 + 0.5), WEED.length() - 1);
+		v_skin = vec3(1.0, 1.0, WEED[v_layer - 256].z);
+		v_glow = WEED[v_layer - 256].y;
+	} else {
+		v_skin = SKIN[v_layer];
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -24,10 +35,16 @@ void fragment() {
 	vec2 k = vec2(1.0, -1.0) / v_skin.xy;
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
-	vec3 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
-	vec3 relief = textureGrad(skin_relief, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
-	relief.xy = relief.xy * 2.0 - 1.0;
-	vec3 c = mix(tex, COLOR.rgb * tex * 2.0, relief.b);
+	vec3 relief = vec3(0.0);
+	vec3 c;
+	if (v_layer >= 256) {
+		c = textureGrad(weed_color, vec3(UV * k, float(v_layer - 256)), dx * k, dy * k).rgb * COLOR.g;
+	} else {
+		vec3 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
+		relief = textureGrad(skin_relief, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
+		relief.xy = relief.xy * 2.0 - 1.0;
+		c = mix(tex, COLOR.rgb * tex * 2.0, relief.b);
+	}
 	vec3 n = normalize(wnrm) * (FRONT_FACING ? 1.0 : -1.0);
 	// World directions in which the texture runs.
 	vec3 px = dFdx(wpos);
@@ -56,6 +73,7 @@ void fragment() {
 	if (v_layer == 189) EMISSION = vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
 	else if (v_layer == 185 || v_layer == 187 || v_layer == 208) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL)
 	else if (v_layer == 211) EMISSION = albedo * 0.8;                // fish tanks (WJ_FISH)
+	EMISSION = mix(EMISSION, albedo, v_glow);
 	ROUGHNESS = v_skin.z;
 	SPECULAR = 0.04;
 }

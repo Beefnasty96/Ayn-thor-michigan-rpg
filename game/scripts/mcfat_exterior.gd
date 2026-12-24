@@ -1,5 +1,5 @@
 class_name McFatExterior
-extends WeijerMaker         # (so that the exteriors of all chains have it all)
+extends WeedMaker         # (so that the exteriors of all chains have it all)
 ## The outside of the McFatface restaurants on a tile: the roof edge and signs in one of four styles,
 ## the drive-through with its menu, windows and arrows, tables on the terrace, and the tall sign by
 ## the road. Drawn in the tile's coordinates with the furniture's textures (mcfatface.gdshader).
@@ -17,9 +17,12 @@ var _style := 0
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	if (t.get("mcf", []) as Array).is_empty():
 		return {}
-	var near := McFatExterior.new()
-	var tall := McFatExterior.new()
-	for mcf: Dictionary in t.mcf:
+	return _build_all(t, t.mcf, plans, occ, McFatExterior.new(), McFatExterior.new())
+
+
+## near, tall: two of whoever draws them.
+static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictionary, near: McFatExterior, tall: McFatExterior) -> Dictionary:
+	for mcf: Dictionary in stores:
 		var plan: Dictionary = plans[mcf.bi]
 		near.rng.seed = int(mcf.seed)
 		tall.rng.seed = int(mcf.seed)
@@ -47,6 +50,19 @@ func _face(p: Vector2, y: float, out: Vector2) -> void:
 	at = Transform3D(Basis(Vector3(out.y, 0, -out.x), Vector3.UP, Vector3(out.x, 0, out.y)), Vector3(p.x, y, p.y))
 
 
+## The colours of the chain, and its version of a print. (WeedExterior has others.)
+func _first() -> Color:
+	return RED
+
+
+func _second() -> Color:
+	return YELLOW
+
+
+func _art(skin: int) -> Color:
+	return print_of(skin)
+
+
 func _store(t: Dictionary, mcf: Dictionary, plan: Dictionary, occ: Dictionary) -> void:
 	_floor = plan.floor
 	_style = mcf.style
@@ -70,7 +86,7 @@ func _store(t: Dictionary, mcf: Dictionary, plan: Dictionary, occ: Dictionary) -
 		# Part of a larger building: a name over its door.
 		var d: Dictionary = plan
 		for u: Dictionary in units:
-			if u.kind == "mcfatface":
+			if u.kind == mcf.get("kind", "mcfatface"):
 				d = InteriorBuilder.all_doors(plan)[int(u.door)]
 		var out: Vector2 = -(d["in"] as Vector2)
 		var high := float(b.e if b.has("g") else b.t) - _floor
@@ -175,9 +191,9 @@ func _canopy(ring: PackedVector2Array, area: float, walls: Array, y: float, d: f
 
 ## A box with a print on its front, x and y around its middle.
 func _sign_box(x: float, y: float, w: float, h: float, z0: float, z1: float, face: bool) -> void:
-	box(x - w * 0.5, x + w * 0.5, y - h * 0.5, y + h * 0.5, z0, z1, RED if not face else YELLOW, ALL & ~FRONT)
+	box(x - w * 0.5, x + w * 0.5, y - h * 0.5, y + h * 0.5, z0, z1, _first() if not face else _second(), ALL & ~FRONT)
 	if face:
-		print_front(x - w * 0.5, x + w * 0.5, y - h * 0.5, y + h * 0.5, z1, print_of(K.MF_FACE))
+		print_front(x - w * 0.5, x + w * 0.5, y - h * 0.5, y + h * 0.5, z1, _art(K.MF_FACE))
 	else:
 		name_sign(x - w * 0.5, x + w * 0.5, y - h * 0.5, y + h * 0.5, z1)
 
@@ -236,14 +252,14 @@ func _signs(mcf: Dictionary, walls: Array, high: float, plan: Dictionary) -> voi
 ## A McFatface inside something bigger: a red front with its name round the door.
 func _shopfront(high: float) -> void:
 	var y := clampf(high - 0.75, 2.62, 3.35)
-	box(-3.0, 3.0, y - 0.42, y + 0.42, 0.0, 0.16, RED, ALL & ~BACK)
-	box(-3.0, 3.0, y - 0.48, y - 0.42, 0.0, 0.20, YELLOW, ALL & ~BACK)
+	box(-3.0, 3.0, y - 0.42, y + 0.42, 0.0, 0.16, _first(), ALL & ~BACK)
+	box(-3.0, 3.0, y - 0.48, y - 0.42, 0.0, 0.20, _second(), ALL & ~BACK)
 	_sign_box(-0.45, y, 3.7, 0.74, 0.16, 0.20, false)
 	_sign_box(2.25, y, 0.84, 0.84, 0.16, 0.24, true)
 	detail(true)
 	for x: float in [-1.45, 1.45]:
 		box(x - 0.36, x + 0.36, 0.85, 1.75, 0.02, 0.05, _t("metal"))
-		print_front(x - 0.33, x + 0.33, 0.88, 1.72, 0.052, print_of(K.MF_POSTER_A + rng.randi() % 3))
+		print_front(x - 0.33, x + 0.33, 0.88, 1.72, 0.052, _art(K.MF_POSTER_A + rng.randi() % 3))
 	detail(false)
 
 
@@ -297,49 +313,49 @@ func _drive_through(t: Dictionary, mcf: Dictionary, walls: Array) -> void:
 		box(x - 0.05, x + 0.05, -0.2, 0.75, -0.05, 0.05, DARK_STEEL, SIDES)
 	soft(-1.35, 1.35, 0.70, 2.10, -0.13, 0.10, 0.03, DARK_STEEL)
 	for q in 3:
-		print_front(-1.28 + 0.86 * q, -0.45 + 0.86 * q, 0.78, 1.82, 0.104, print_of(K.MF_DRIVE if q != 1 else K.MF_MENU_A))
+		print_front(-1.28 + 0.86 * q, -0.45 + 0.86 * q, 0.78, 1.82, 0.104, _art(K.MF_DRIVE if q != 1 else K.MF_MENU_A))
 	name_sign(-0.60, 0.60, 1.85, 2.08, 0.104)
 	bump(-1.35, 1.35, 0.0, 2.10, -0.13, 0.10)
 	var s := m + lane * 1.9 - to * 0.15
 	_face(s, ground.call(s), (-to - lane * 0.35).normalized())
 	box(-0.05, 0.05, -0.2, 1.0, -0.05, 0.05, DARK_STEEL, SIDES)
-	soft(-0.17, 0.17, 0.95, 1.40, -0.09, 0.09, 0.03, RED)
+	soft(-0.17, 0.17, 0.95, 1.40, -0.09, 0.09, 0.03, _first())
 	box(-0.11, 0.11, 1.02, 1.18, 0.09, 0.095, Color(0.20, 0.20, 0.20, K.MESH / 255.0), FRONT)
 	bump(-0.17, 0.17, 0.0, 1.40, -0.09, 0.09)
 	# A bar to warn whoever is too high, and arrows at the way in and out.
 	var g := way[0] + lane * 1.2
 	var side_ := to * (McFatface.LANE_W * 0.5 + 0.45)
 	_face(g + side_, ground.call(g + side_), -lane)
-	box(-0.07, 0.07, -0.3, 3.05, -0.07, 0.07, YELLOW, SIDES | TOP)
-	box(-0.05, McFatface.LANE_W * 0.8, 2.92, 3.02, -0.05, 0.05, YELLOW)
+	box(-0.07, 0.07, -0.3, 3.05, -0.07, 0.07, _second(), SIDES | TOP)
+	box(-0.05, McFatface.LANE_W * 0.8, 2.92, 3.02, -0.05, 0.05, _second())
 	bump(-0.10, 0.10, 0.0, 3.0, -0.10, 0.10)
 	inside(Transform3D(Basis.IDENTITY, Vector3(McFatface.LANE_W * 0.42, 2.55, 0.0)), func():
 		for x: float in [-0.7, 0.7]:
 			rod(Vector3(x, 0.10, 0), Vector3(x, 0.42, 0), 0.012, DARK_STEEL, 4)
-		soft(-0.95, 0.95, -0.08, 0.10, -0.03, 0.03, 0.02, RED))
+		soft(-0.95, 0.95, -0.08, 0.10, -0.03, 0.03, 0.02, _first()))
 	for e: Array in [[way[0] - to * (McFatface.LANE_W * 0.5 + 0.7), -lane], [way[way.size() - 1] + lane * (McFatface.LANE_W * 0.5 + 0.7) - to * 1.0, to]]:
 		_face(e[0], ground.call(e[0]), e[1])
 		box(-0.04, 0.04, -0.2, 0.62, -0.03, 0.03, DARK_STEEL, SIDES)
-		box(-0.42, 0.42, 0.55, 1.35, -0.06, 0.06, RED)
-		print_front(-0.40, 0.40, 0.57, 1.33, 0.062, print_of(K.MF_THRU))
+		box(-0.42, 0.42, 0.55, 1.35, -0.06, 0.06, _first())
+		print_front(-0.40, 0.40, 0.57, 1.33, 0.062, _art(K.MF_THRU))
 		bump(-0.42, 0.42, 0.0, 1.35, -0.06, 0.06)
 
 
 ## A bay with a sliding window. q: 0 pick up, 1 pay.
 func _window(q: int) -> void:
 	box(-0.95, 0.95, 0.0, 0.98, 0.0, 0.42, _t("wood") if _style != McFatface.RETRO else WHITE, ALL & ~BACK)
-	box(-0.95, 0.95, 2.18, 2.50, 0.0, 0.42, RED, ALL & ~BACK)
+	box(-0.95, 0.95, 2.18, 2.50, 0.0, 0.42, _first(), ALL & ~BACK)
 	for x: float in [-0.95, -0.05, 0.87]:
 		box(x, x + 0.08, 0.98, 2.18, 0.34, 0.42, DARK_STEEL)
 	soft(-1.0, 1.0, 0.96, 1.01, 0.0, 0.60, 0.01, STEEL)
 	front(-0.90, 0.90, 1.0, 2.18, 0.37, Color(0.16, 0.20, 0.22, K.ENAMEL / 255.0))
 	side(-0.93, 1.0, 2.18, 0.0, 0.36, Color(0.16, 0.20, 0.22, K.ENAMEL / 255.0), false)
 	side(0.93, 1.0, 2.18, 0.0, 0.36, Color(0.16, 0.20, 0.22, K.ENAMEL / 255.0), true)
-	soft(-1.35, 1.35, 2.62, 2.76, 0.0, 1.45, 0.03, RED)
-	box(-1.36, 1.36, 2.66, 2.72, 1.44, 1.46, YELLOW)
-	print_front(-0.55, -0.27, 2.20, 2.48, 0.425, print_of(K.MF_FACE))
+	soft(-1.35, 1.35, 2.62, 2.76, 0.0, 1.45, 0.03, _first())
+	box(-1.36, 1.36, 2.66, 2.72, 1.44, 1.46, _second())
+	print_front(-0.55, -0.27, 2.20, 2.48, 0.425, _art(K.MF_FACE))
 	detail(true)
-	print_front(0.10, 0.80, 1.35, 2.05, 0.375, print_of(K.MF_POSTER_A if q == 0 else K.MF_TILL))
+	print_front(0.10, 0.80, 1.35, 2.05, 0.375, _art(K.MF_POSTER_A if q == 0 else K.MF_TILL))
 	detail(false)
 	bump(-0.95, 0.95, 0.0, 2.50, 0.0, 0.42)
 
@@ -358,7 +374,7 @@ func _terrace(t: Dictionary, mcf: Dictionary, walls: Array, plan: Dictionary, oc
 			var p: Vector2 = (w.a as Vector2).lerp(w.b, (k + 0.5) / n) + w.out * 2.1
 			var ok := not InteriorBuilder._inside_other(occ, p + w.out * 1.4, mcf.bi)
 			for d: Dictionary in InteriorBuilder.all_doors(plan):
-				ok = ok and absf((p - d.c).dot(Vector2(-w.out.y, w.out.x))) > 1.9 or (w.out as Vector2).dot(d["in"]) > -0.5
+				ok = ok and (absf((p - d.c).dot(Vector2(-w.out.y, w.out.x))) > 1.9 or (w.out as Vector2).dot(d["in"]) > -0.5)
 			if ok and not _on_road(t, p, 2.4):
 				spots.append([p, w.out])
 	if spots.is_empty():
@@ -415,15 +431,19 @@ func _parasol_table() -> void:
 		var p0 := Vector3(cos(a0) * 1.25, 2.05, sin(a0) * 1.25)
 		var p1 := Vector3(cos(a1) * 1.25, 2.05, sin(a1) * 1.25)
 		var n := Vector3(cos((a0 + a1) * 0.5), 3.0, sin((a0 + a1) * 0.5)).normalized()
-		var col := RED if q % 2 == 0 else YELLOW
+		var col := _first() if q % 2 == 0 else _second()
 		quad(p0, p1, Vector3(0, 2.48, 0), Vector3(0, 2.48, 0), n, Color(col, K.CLOTH / 255.0), Vector2(0, 0), Vector2(1, 0), Vector2(0.5, 1.2), Vector2(0.5, 1.2))
 		var o := Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5))
 		quad(p0 - Vector3.UP * 0.18, p1 - Vector3.UP * 0.18, p1, p0, o, Color(col, K.CLOTH / 255.0), Vector2(0, 0), Vector2(1, 0), Vector2(1, 0.18), Vector2(0, 0.18))
 	detail(true)
 	if rng.randf() < 0.5:
-		_tray(0.05, 0.775, 0.2, rng.randf() * TAU)
+		_left_on_table()
 	detail(false)
 	bump(-0.6, 0.6, 0.0, 0.77, -0.6, 0.6)
+
+
+func _left_on_table() -> void:
+	_tray(0.05, 0.775, 0.2, rng.randf() * TAU)
 
 
 ## Air conditioners and the kitchen's exhausts.
@@ -501,4 +521,4 @@ func _both(x: float, y0: float, y1: float, z: float, skins: Array) -> void:
 	for turn in 2:
 		inside(Transform3D(Basis(Vector3.UP, PI * turn), Vector3.ZERO), func():
 			for q in skins.size():
-				print_front(lerpf(-x, x, float(q) / skins.size()), lerpf(-x, x, float(q + 1) / skins.size()), y0, y1, z, print_of(skins[q])))
+				print_front(lerpf(-x, x, float(q) / skins.size()), lerpf(-x, x, float(q + 1) / skins.size()), y0, y1, z, _art(skins[q])))

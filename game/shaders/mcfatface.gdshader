@@ -1,11 +1,14 @@
-// The outside of McFatface restaurants, All-Marts and Weijers (McFatExterior, AllMartExterior, WeijerExterior): the furniture's textures in the sun, and
-// signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc).
+// The outside of McFatface restaurants, All-Marts, Weijers and weed shops (McFatExterior, AllMartExterior, WeijerExterior, WeedExterior): the furniture's textures in the sun, and
+// signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
+// or 1 for the weed shops' own sheet, see furniture.gdshader.
 shader_type spatial;
 render_mode cull_disabled;
 
 #include "res://shaders/skins.gdshaderinc"
+#include "res://shaders/weed_skins.gdshaderinc"
 
 uniform sampler2DArray skin_color : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray weed_color : filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying flat int v_layer;
 varying flat vec3 v_skin;
@@ -13,15 +16,28 @@ varying flat float v_glow;
 
 void vertex() {
 	v_layer = int(COLOR.a * 255.0 + 0.5);
-	v_skin = SKIN[v_layer];
-	// The logo, the name, the menus and the letter boards have lamps inside.
-	v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) ? 0.12 : 0.0);
+	if (v_layer == 255) {
+		v_layer = 256 + min(int(COLOR.r * 255.0 + 0.5), WEED.length() - 1);
+		v_skin = vec3(1.0, 1.0, WEED[v_layer - 256].z);
+		v_glow = WEED[v_layer - 256].x;
+	} else {
+		v_skin = SKIN[v_layer];
+		// The logo, the name, the menus and the letter boards have lamps inside.
+		v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) ? 0.12 : 0.0);
+	}
 }
 
 void fragment() {
 	vec2 k = vec2(1.0, -1.0) / v_skin.xy;
-	vec4 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), dFdx(UV) * k, dFdy(UV) * k);
-	vec3 c = v_glow > 0.0 || v_layer >= 113 ? tex.rgb : clamp(COLOR.rgb * tex.rgb * 2.0, 0.0, 1.0);
+	vec2 dx = dFdx(UV) * k;
+	vec2 dy = dFdy(UV) * k;
+	vec3 c;
+	if (v_layer >= 256) {
+		c = textureGrad(weed_color, vec3(UV * k, float(v_layer - 256)), dx, dy).rgb * COLOR.g;
+	} else {
+		vec3 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), dx, dy).rgb;
+		c = v_glow > 0.0 || v_layer >= 113 ? tex : clamp(COLOR.rgb * tex * 2.0, 0.0, 1.0);
+	}
 	c = pow(c, vec3(2.2));
 	ALBEDO = c;
 	EMISSION = c * v_glow;

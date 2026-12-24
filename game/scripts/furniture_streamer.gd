@@ -10,6 +10,7 @@ const KEEP := 45.0               ## and clear them out past this
 const MAX_HOMES := 8
 const MAX_JOBS := 2
 const WHOLE := 34                ## buildings with up to this many rooms are done whole
+const GROW := 6                  ## a room full of plants counts as this many
 const AROUND := 20.0             ## in bigger ones, rooms this close
 const CELL := 7.0                ## walking this far in a big building brings in the next rooms
 static var blocks_at := [22.0, 30.0]     ## the blocks of an All-Mart come this close and go past this
@@ -60,7 +61,11 @@ func update(interiors: Dictionary, target: Vector3) -> void:
 
 ## Which part of a building to furnish, for somebody standing at p: "all", or storey and place.
 static func _part(homes: Array, p: Vector3) -> String:
-	if homes.size() <= WHOLE:
+	var many := homes.size()
+	for e: Dictionary in homes:
+		if e.room.role == "wd_grow":
+			many += GROW - 1
+	if many <= WHOLE:
 		return "all"
 	var level := 0
 	for e: Dictionary in homes:

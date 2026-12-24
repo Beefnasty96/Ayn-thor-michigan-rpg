@@ -46,7 +46,7 @@ var trim: Color           ## door frames
 var skirt := SKIRT_WHITE
 var worn := false
 var modern := false
-var theme := McFatface.MANSARD      ## of a McFatface: its style outside
+var theme := McFatface.MANSARD      ## of a McFatface, an All-Mart or a weed shop: its style outside
 var _seen := {}
 
 
@@ -102,6 +102,8 @@ func _make(role: String, use: String) -> Dictionary:
 	match role:
 		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":
 			_burgers(f, role)
+		"wd_sales", "wd_lounge", "wd_back", "wd_vault", "wd_grow", "wd_dry", "wd_stock", "wd_crew", "wd_office", "wd_restroom":
+			_weed(f, role)
 		"am_sales", "am_stock", "am_cooler", "am_crew", "am_office", "am_restroom":
 			f.skirt = SKIRT_NONE
 			f.wall = _t(S.PAINT, Color(0.90, 0.90, 0.87))
@@ -354,3 +356,49 @@ func _burgers(f: Dictionary, role: String) -> void:
 		_:
 			f.wall = _t(S.PAINT, pick(PALE))
 			f.floor = _t(S.VCT, pick(VCT))
+
+
+## The rooms of a 420 Blaze It or a Pothead Express.
+func _weed(f: Dictionary, role: String) -> void:
+	f.skirt = SKIRT_NONE
+	match role:
+		"wd_sales", "wd_lounge":
+			f.skirt = SKIRT_DARK
+			var lounge := role == "wd_lounge"
+			match theme:
+				WeedShop.NIGHT:
+					f.wall = _t(S.PAINT, pick([Color(0.32, 0.20, 0.42), Color(0.24, 0.20, 0.30)]) if not lounge else Color(0.44, 0.22, 0.50))
+					_low(f, S.WOOD_SLATS, Color(0.36, 0.25, 0.20), 1.1)
+					f.floor = _t(S.CONCRETE_FLOOR, Color(0.46, 0.45, 0.47)) if not lounge else _t(S.CARPET_GEO, Color(0.48, 0.28, 0.52))
+					f.ceiling = _t(S.PAINT, Color(0.24, 0.22, 0.27))
+				WeedShop.SUNSET:
+					f.wall = _t(S.PAINT, pick([Color(0.94, 0.66, 0.30), Color(0.90, 0.50, 0.28), Color(0.92, 0.80, 0.56)]))
+					_low(f, pick([S.TILE_SQUARE, S.WOOD_PANEL]), pick([Color(0.52, 0.20, 0.40), Color(0.66, 0.24, 0.20)]), 1.05)
+					f.floor = _t(S.TILE_LARGE, Color(0.60, 0.46, 0.38)) if not lounge else _t(S.CARPET_LOOP, Color(0.60, 0.32, 0.26))
+				WeedShop.DEPOT:
+					f.wall = _t(S.PAINT, Color(0.88, 0.83, 0.66))
+					_low(f, S.BEADBOARD, Color(0.24, 0.42, 0.30), 1.25)
+					f.floor = _t(S.CHECKER, WHITE) if not lounge else _t(S.OLD_PLANKS, Color(0.50, 0.36, 0.24))
+					f.ceiling = _t(S.CEILING_BOARDS, Color(0.80, 0.74, 0.60))
+				_:
+					f.wall = _t(S.PAINT, pick([Color(0.70, 0.82, 0.62), Color(0.90, 0.88, 0.80)]))
+					_low(f, S.METAL_PANEL, Color(0.76, 0.78, 0.78), 1.05)
+					f.floor = _t(S.TERRAZZO, Color(0.68, 0.70, 0.62)) if not lounge else _t(S.CARPET_HOTEL, Color(0.26, 0.44, 0.30))
+		"wd_back", "wd_stock":
+			f.wall = _t(S.CMU_PAINTED, Color(0.86, 0.87, 0.82))
+			f.floor = _t(S.EPOXY, Color(0.62, 0.64, 0.62))
+		"wd_vault":
+			f.wall = _t(S.METAL_PANEL, Color(0.52, 0.54, 0.56))
+			f.floor = _t(S.DIAMOND_PLATE, Color(0.52, 0.53, 0.55))
+			f.ceiling = _t(S.METAL_DECK, Color(0.60, 0.61, 0.62))
+		"wd_grow":
+			f.wall = _t(S.METAL_PANEL, Color(0.86, 0.78, 0.88))
+			f.floor = _t(S.EPOXY, Color(0.70, 0.66, 0.72))
+			f.ceiling = _t(S.METAL_DECK, Color(0.78, 0.68, 0.82))
+		"wd_dry":
+			f.wall = _t(S.METAL_PANEL, Color(0.62, 0.60, 0.56))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.46, 0.45, 0.43))
+			f.ceiling = _t(S.METAL_DECK, Color(0.44, 0.43, 0.42))
+		"wd_restroom":
+			_low(f, S.TILE_SQUARE, Color(0.56, 0.72, 0.56) if theme >= WeedShop.DEPOT else Color(0.62, 0.46, 0.70), 2.1)
+			f.floor = _t(S.TILE_MOSAIC, pick(TILES))

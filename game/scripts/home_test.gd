@@ -6,6 +6,8 @@ extends Node3D
 ##                                    --kind=office          the same for offices, and those in shops, clinics, ...
 ##                                    --kind=mcfatface       ... and for McFatface, in every building of the right size
 ##                                    --kind=mcfatface --real=all|shared    the real ones in the downloaded map packs
+##                                    --places=1             ... and where their doors and rooms are
+##                                    --kind=weed            ... and for 420 Blaze It and Pothead Express, likewise
 ##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5] [--only=kitchen1,living1]
 ##                                                           plans and rooms of a house (apartment, garage, shed, office, bank ...)
 ##   godot -- --enter=house --search=1 [--shot=out.png]      in the game itself: stand before everything in the
@@ -13,6 +15,9 @@ extends Node3D
 ##   godot --headless -- --enter=house --search=12           ... and in 11 more homes around it (--draw=1: plans of what fails)
 
 const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat", "mf_chair"]
+
+## Chains of shops: where they are and what they have.
+const CHAINS := {"mcfatface": ["res://data/mcfatface.json", FurnitureMcFatface.DESIGNS], WeedShop.KIND: ["res://data/weed_shops.json", FurnitureWeed.DESIGNS]}
 
 var _args: Dictionary
 var _assets: WorldAssets
@@ -38,19 +43,31 @@ func _tile_homes(catalog: MapCatalog, k: Vector2i, kinds: Array, most: int) -> A
 	var src := WorldStreamer._source(catalog, k)
 	if src.is_empty():
 		return []
-	if kinds == ["mcfatface"] and not _args.has("real"):
-		_pretend(src)
+	var chain: String = kinds[0] if kinds.size() == 1 and CHAINS.has(kinds[0]) else ""
+	if chain != "" and not _args.has("real"):
+		_pretend(src, chain)
 	var tile := MapTileBuilder.build(src, MapTileBuilder.LOD_NEAR, _assets.shared)
 	var out := []
 	for bi in tile.doors.size():
 		var door: Dictionary = tile.doors[bi]
-		if door.is_empty() or not (String(door.get("kind", "")) in kinds or (kinds == ["mcfatface"] and src.vec.buildings[bi].has("mcf"))):
+		if _args.has("real") and door.is_empty() and src.vec.buildings[bi].has("mcf"):
+			var b: Dictionary = src.vec.buildings[bi]
+			var ring := InteriorBuilder._ring(b)
+			print("STORE %s building %d: nobody gets in (%s, %d yards, %.0f m2, wall up to %.1f, floor %.1f)" % [k, bi, b.c, b.i.size(),
+				absf(InteriorBuilder._signed_area(ring)), float(b.e if b.has("g") else b.t), InteriorBuilder.floor_level(ring, src)])
+		if door.is_empty() or not (String(door.get("kind", "")) in kinds or (chain != "" and src.vec.buildings[bi].get("mcf", {}).get("kind", "mcfatface" if src.vec.buildings[bi].has("mcf") else "") == chain)):
 			continue
 		var r := InteriorBuilder.build(src.vec.buildings[bi], src, door)
 		if _args.has("real") and src.vec.buildings[bi].has("mcf"):
 			var m: Dictionary = src.vec.buildings[bi].mcf
-			print("STORE %s building %d: %s, share %s, style %d, lane %s, sign %s, %d rooms, area %.0f" % [k, bi, m.at, m.share, m.style, m.lane, m.sign,
-				r.get("homes", []).size(), absf(InteriorBuilder._signed_area(InteriorBuilder._ring(src.vec.buildings[bi])))])
+			print("STORE %s building %d: %s, share %s, style %d, lane %s, sign %s, %d rooms, area %.0f, parts %s" % [k, bi, m.at, m.share, m.style, m.lane, m.sign,
+				r.get("homes", []).size(), absf(InteriorBuilder._signed_area(InteriorBuilder._ring(src.vec.buildings[bi]))),
+				door.get("units", []).map(func(u): return "%s %.0f m" % [u.kind, float(u.x1) - float(u.x0)])])
+		if _args.has("places"):
+			# (To take pictures from.)
+			print("PLACES %s building %d: door %s in %s" % [k, bi, door.c, door["in"]])
+			for e: Dictionary in r.get("homes", []):
+				print("PLACES   %s %s %s" % [e.room.role, e.room.frame.to_uv(e.room.box.position), e.room.frame.to_uv(e.room.box.end)])
 		if not r.get("homes", []).is_empty():
 			out.append({"kind": door.kind, "bi": bi, "k": k, "door": door, "r": r})
 		if out.size() >= most:
@@ -58,22 +75,24 @@ func _tile_homes(catalog: MapCatalog, k: Vector2i, kinds: Array, most: int) -> A
 	return out
 
 
-## Tiles with a McFatface on them, of the map packs downloaded so far. --real=shared: only those in
+## Tiles with a McFatface (or whatever --kind says) on them, of the map packs downloaded so far. --real=shared: only those in
 ## a building with something else in it.
 func _real_tiles(catalog: MapCatalog) -> Array:
 	var out := []
-	for e: Array in JSON.parse_string(FileAccess.get_file_as_string("res://data/mcfatface.json")).stores:
+	for e: Array in JSON.parse_string(FileAccess.get_file_as_string(CHAINS[_args.kind][0])).stores:
 		var k := Vector2i(floori(float(e[0]) / 1000.0), floori(float(e[1]) / 1000.0))
 		if (_args.real != "shared" or int(e[2]) == 1) and not [k.x, k.y] in out and catalog._regions.has(MapCatalog.region_of(k)):
 			out.append([k.x, k.y])
-	print("HOMES %d tiles with a McFatface" % out.size())
+	print("HOMES %d tiles with a %s" % [out.size(), _args.kind])
 	return out
 
 
 ## There are few real McFatface restaurants on the tiles that come with the game: every building of
-## the right size becomes one, one in six only partly.
-static func _pretend(src: Dictionary) -> void:
+## the right size becomes one, one in six only partly. Weed shops come in more sizes.
+static func _pretend(src: Dictionary, chain: String) -> void:
 	src["mcf"] = []
+	if chain == WeedShop.KIND:
+		src["wsp"] = []
 	var buildings: Array = src.vec.get("buildings", [])
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
@@ -81,7 +100,10 @@ static func _pretend(src: Dictionary) -> void:
 		if ring.size() < 3:
 			continue
 		var area := absf(InteriorBuilder._signed_area(ring))
-		if area > 170.0 and area < 900.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]):
+		if chain == WeedShop.KIND:
+			if area > 90.0 and area < 3000.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]) and not String(buildings[bi].c) in HomeFurnish.KINDS:
+				WeedShop.make_shop(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {}, bi % 2)
+		elif area > 170.0 and area < 900.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]):
 			McFatface._make_store(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {})
 
 
@@ -91,11 +113,11 @@ func _scan() -> void:
 	var catalog := MapCatalog.new()
 	add_child(catalog)
 	var tiles: Array = catalog.builtin_world.tiles
-	var burgers: bool = _args.get("kind", "") == "mcfatface"
-	var offices: bool = _args.get("kind", "") == "office" or burgers
+	var chain: bool = CHAINS.has(_args.get("kind", ""))
+	var offices: bool = _args.get("kind", "") == "office" or chain
 	if _args.has("real"):
 		tiles = _real_tiles(catalog)
-	var catalog_: Array = FurnitureMcFatface.DESIGNS if burgers else (FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS)
+	var catalog_: Array = CHAINS[_args.kind][1] if chain else (FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS)
 	var roles := {}
 	var trouble := {"overlap": 0, "outside": 0, "doorway": 0, "cut off": 0, "out of reach": 0}
 	var shown := 0
@@ -106,7 +128,7 @@ func _scan() -> void:
 	var designs := {}
 	var gone := 0
 	for q in range(int(_args.get("from", "0")), mini(int(_args.get("to", "4")), tiles.size())):
-		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), ["mcfatface"] if burgers else (office_kinds() if offices else HomeFurnish.KINDS), int(_args.get("most", "150"))):
+		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), [_args.kind] if chain else (office_kinds() if offices else HomeFurnish.KINDS), int(_args.get("most", "150"))):
 			# As much of it as the game would do at a time, for somebody in the middle room.
 			var here: Dictionary = home.r.homes[home.r.homes.size() / 2]
 			var part := FurnitureStreamer._part(home.r.homes, Vector3(here.c.x, float(here.z) + 1.0, here.c.y))
@@ -120,7 +142,7 @@ func _scan() -> void:
 				lb += int(c.lb)
 			pounds.append(lb)
 			for e: Dictionary in home.r.homes:
-				if offices != e.has("use") or (burgers and not e.has("mcf")) or (_args.has("role") and _args.role != e.get("use", e.room.role)):
+				if offices != e.has("use") or (chain and not e.has("mcf")) or (_args.has("role") and _args.role != e.get("use", e.room.role)):
 					continue
 				var h := HomeFurnish.furnisher(e)
 				var list := h.furnish(e)

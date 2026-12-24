@@ -10,6 +10,8 @@ const LOD_FAR := 1    # distant: coarse terrain, buildings, water
 const NO_VEG := 128
 
 const RAMP_LIFT := 0.0205
+## Kinds of buildings whose signs are made of more than letters.
+const REAL_SIGNS := ["mcfatface", "allmart", "weed"]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -115,11 +117,13 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.uncover(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
+	WeedShop.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
 	McFatface.rename(buildings, listings)
 	AllMart.rename(buildings, listings)
+	WeedShop.rename(buildings, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
 	for bi in buildings.size():
@@ -147,6 +151,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["street"] = StreetSigns.build(t, occ)
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
+		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
@@ -630,11 +635,11 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in ["mcfatface", "allmart"]:    # (they have real signs)
+			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in REAL_SIGNS:    # (they have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
-				if not u.kind in ["mcfatface", "allmart"]:
+				if not u.kind in REAL_SIGNS:
 					out.append({"text": u.name, "door": doors[int(u.door)]})
 	return out
 

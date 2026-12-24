@@ -6,7 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart or weijer: only those
+##       --kind=home, office, mcfatface, allmart, weijer or weed: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -54,7 +54,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := WeijerMaker.new()
+		var maker := WeedMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -71,7 +71,7 @@ func _views() -> void:
 			for p: Array in line:
 				var d: Dictionary = p[0]
 				var style: String = _args.get("style", FurnitureStyles.pick(rng, FurnitureCatalog.styles(d)))
-				var look := FurnitureCatalog.look(rng, d, style)
+				var look := _look(rng, d, style)
 				var y: float = d.get("hang", 0.0)
 				var where := Transform3D(Basis(Vector3.UP, deg_to_rad(float(_args.get("spin", "0")))), Vector3(left + float(p[2]), y, row * 2.9))
 				var before := maker.containers.size()
@@ -129,7 +129,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := WeijerMaker.new()
+	var maker := WeedMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -151,7 +151,7 @@ func _poster() -> void:
 			var styles := FurnitureCatalog.styles(d)
 			var style: String = styles[n % styles.size()] if _args.get("style", "") == "each" else String(_args.get("style", FurnitureStyles.pick(rng, styles)))
 			n += 1
-			maker.make(d, e[1], FurnitureCatalog.look(rng, d, style), Transform3D(Basis.IDENTITY, Vector3(-(x - gap) * 0.5 + float(e[2]), d.get("hang", 0.0), z + deep - float(e[1].z))), rng.randi())
+			maker.make(d, e[1], _look(rng, d, style), Transform3D(Basis.IDENTITY, Vector3(-(x - gap) * 0.5 + float(e[2]), d.get("hang", 0.0), z + deep - float(e[1].z))), rng.randi())
 		z += deep + float(_args.get("space", "1.1"))
 	add_meshes(maker, self)
 	z -= float(_args.get("space", "1.1"))
@@ -168,9 +168,17 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart or weijer: only those.
+## --kind=home, office, mcfatface, allmart, weijer or weed: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "weed": FurnitureWeed.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+
+
+## Like in a room: what is a weed shop's comes in one of its looks.
+static func _look(rng: RandomNumberGenerator, d: Dictionary, style: String) -> Dictionary:
+	var l := FurnitureCatalog.look(rng, d, style)
+	if String(d.id).begins_with("wd_"):
+		l["theme"] = rng.randi_range(WeedShop.NIGHT, WeedShop.RAILCAR)
+	return l
 
 
 func _check() -> void:
@@ -182,17 +190,19 @@ func _check() -> void:
 	var looks := {}
 	var most := [0, ""]
 	var verts := 0
+	var heavy := {}
 	var t0 := Time.get_ticks_usec()
 	for d: Dictionary in _designs():
 		var styles := FurnitureCatalog.styles(d)
 		for style: String in styles:
-			var m := WeijerMaker.new()
+			var m := WeedMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
-			var look := FurnitureCatalog.look(rng, d, style)
+			var look := _look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())
 			built += 1
 			var n := m.main.v.size() + m.fine.v.size()
 			verts += n
+			heavy[d.id] = maxi(n, heavy.get(d.id, 0))
 			if n > most[0]:
 				most = [n, d.id]
 			looks[d.id + look.title + str(look.get("arm", "")) + str(look.door) + str(look.pull) + str(look.feet)] = true
@@ -204,6 +214,9 @@ func _check() -> void:
 						bad += 1
 						break
 					box = box.expand(p)
+				if not d.id.begins_with("wd_") and Array(b.c).any(func(c): return c.a8 == 255):
+					print("  a print of the weed shops on ", d.id)
+					bad += 1
 				for q in b.idx:
 					if q >= b.v.size():
 						print("  bad index in ", d.id)
@@ -229,4 +242,7 @@ func _check() -> void:
 					bad += 1
 	print("FURNITURE designs=%d (%d can be searched, %d compartments) built=%d looks=%d bad=%d" % [_designs().size(),
 		_designs().filter(func(d): return d.has("lb")).size(), holds, built, looks.size(), bad])
+	var ids := heavy.keys()
+	ids.sort_custom(func(a, b): return heavy[a] > heavy[b])
+	print("FURNITURE heaviest: ", ", ".join(ids.slice(0, 10).map(func(i): return "%s %d" % [i, heavy[i]])))
 	print("FURNITURE vertices: mean %d, most %d (%s); %.2f ms a piece" % [verts / built, most[0], most[1], (Time.get_ticks_usec() - t0) / 1000.0 / built])

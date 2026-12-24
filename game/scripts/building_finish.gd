@@ -110,6 +110,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 				Color(0.70, 0.73, 0.75)]), _any([S.BRICK, S.BRICK_BLEND, S.BRICK_ROMAN, S.BRICK_NORMAN, S.BRICK_STACK], BRICKS)])
 			if rng.randf() < 0.45:
 				_base(f, pick([S.LEDGESTONE, S.GRANITE, S.CMU_SPLIT, S.BRICK]), pick(STONE), 0.75)
+		"weed":
+			_weed(f, b.mcf.style, b.mcf.get("tall", false))
 		"mcfatface":
 			_burgers(f, b.mcf.style, b.mcf.get("tall", false))
 		"allmart":
@@ -369,6 +371,27 @@ func _burgers(f: Dictionary, style: int, tall: bool) -> void:
 		_:
 			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.86, 0.78, 0.62), Color(0.80, 0.70, 0.56), Color(0.88, 0.86, 0.80)]))
 			_base(f, S.BRICK, pick([Color(0.56, 0.31, 0.24), Color(0.62, 0.40, 0.30)]), 1.0)
+	if tall:
+		f.base = f.wall
+		f.base_h = -1.0
+		f.wall = _any(CITY_BRICK, BRICKS)
+
+
+## A 420 Blaze It or a Pothead Express (see WeedExterior for what is on its walls).
+func _weed(f: Dictionary, style: int, tall: bool) -> void:
+	f.roof = S.tint(S.TPO, Color(0.60, 0.60, 0.59))
+	match style:
+		WeedShop.NIGHT:
+			f.wall = S.tint(pick([S.STUCCO_JOINTS, S.FIBER_CEMENT]), pick([Color(0.24, 0.17, 0.32), Color(0.20, 0.19, 0.24), Color(0.30, 0.18, 0.36)]))
+			_base(f, S.LEDGESTONE, Color(0.36, 0.33, 0.36), 0.6)
+		WeedShop.SUNSET:
+			f.wall = S.tint(S.BRICK_PAINTED, pick([Color(0.90, 0.56, 0.22), Color(0.94, 0.72, 0.34), Color(0.80, 0.36, 0.24)]))
+			_base(f, S.BRICK_PAINTED, pick([Color(0.40, 0.18, 0.44), Color(0.56, 0.18, 0.22)]), 1.0)
+		WeedShop.DEPOT:
+			f.wall = S.tint(S.BOARD_BATTEN, pick([Color(0.28, 0.44, 0.32), Color(0.84, 0.78, 0.60), Color(0.36, 0.50, 0.40)]))
+			_base(f, S.BRICK, Color(0.54, 0.32, 0.25), 0.9)
+		_:
+			f.wall = S.tint(S.BOX_RIB, pick([Color(0.78, 0.80, 0.80), Color(0.24, 0.42, 0.31)]))
 	if tall:
 		f.base = f.wall
 		f.base_h = -1.0
