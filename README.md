@@ -355,7 +355,7 @@ Every store of a certain bigger chain in Michigan is an **All-Mart**: 94 of them
 * **Inside**: 27 departments in numbered aisles, checkouts, self checkouts and customer service, coolers and meat along
   the walls, and behind them a stock room with pallet racks, a walk-in cooler, crew room, office and restrooms. The
   layout follows the shape of each building (`allmart_floor.gd`). 73 designs of its own, 66 can be searched: about
-  2,000 to 2,800 containers in a store.
+  1,100 to 3,000 containers in a store.
 * A store is far too much to draw at once. It is cut into blocks of 12 m: those within 22 m of the player have every
   detail and can be searched, the rest is one light mesh per block (`furniture_streamer.gd`).
 * Some stores are newer than the elevation data or stand on a slope that would come through the floor. "pads" in the data
