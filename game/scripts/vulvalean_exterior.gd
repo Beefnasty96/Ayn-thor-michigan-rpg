@@ -202,10 +202,8 @@ func _yard(plan: Dictionary) -> void:
 		x += 3.0
 	var cars := 0
 	var most := clampi(int(float(_lay.long) / 7.0), 1, 4) if not _vv.share else 1
-	for n in spots.size():
+	while not spots.is_empty() and cars < most:
 		var p: Vector2 = spots.pop_at(rng.randi() % spots.size())
-		if cars >= most:
-			break
 		if rng.randf() < 0.75 and _is_free(p, 2.6, 1.6) and _flat_enough(p, into, 2.2):
 			var o := {}
 			if int(_vv.type) == Vulvalean.BODY and rng.randf() < 0.6:
@@ -214,8 +212,6 @@ func _yard(plan: Dictionary) -> void:
 			cars += 1
 			# The one behind it would stand in it.
 			spots = spots.filter(func(q): return q.distance_to(p) > 5.0 or absf((q - p).dot(into)) < 1.0 and q.distance_to(p) > 2.8)
-			if spots.is_empty():
-				break
 	# Beside the building, off the way.
 	var things := ["v_tirestack", "v_tirestack", "v_trash", "v_drum", "v_tirestack"]
 	if shop == 1:

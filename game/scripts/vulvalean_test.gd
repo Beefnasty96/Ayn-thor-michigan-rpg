@@ -2,8 +2,9 @@ class_name VulvaleanTest
 extends Node
 ## Builds the Vulvaleans and Family Steal Mechanics whose map data is on this machine, without showing them,
 ## and reports what is missing. Run with
-##   --headless -- --radius=0 --far=0 --vulvalean=scan [--from=0 --to=200 | --only=3,7] [--every=10] [--draw=DIR] [--full=1]
+##   --headless -- --radius=0 --far=0 --vulvalean=scan [--from=0 --to=200 | --only=3,7] [--every=10] [--draw=DIR] [--full=1] [--views=DIR]
 ## --draw saves a floor plan of each; --full builds whole tiles, signs and all, instead of just the shops.
+## --views writes DIR/shots.txt for --shots, with three pictures of each: the front, the bays, the waiting room.
 ## A shop is fine with a door for customers, a bay door unless the ground is too steep, at least one hoist and
 ## one toolbox, and nothing in it that can't be reached.
 
@@ -52,12 +53,27 @@ func run(main: Node, args: Dictionary) -> void:
 				continue
 			done += 1
 			bad += int(not _check(t, plans[mine[0].bi], mine[0], n, k).is_empty())
+			if args.has("views") and not (mine[0].lay as Dictionary).is_empty():
+				_views(main, args.views, n, k, mine[0].lay)
 	var keys := _sums.keys()
 	keys.sort()
 	for key: String in keys:
 		print("   %6d  %s" % [_sums[key], key])
 	print("VULVALEAN shops=%d bad=%d without map data=%d" % [done, bad, skipped])
 	get_tree().quit()
+
+
+func _views(main: Node, dir: String, n: int, k: Vector2i, lay: Dictionary) -> void:
+	var f := FileAccess.open(dir.path_join("shots.txt"), FileAccess.READ_WRITE if FileAccess.file_exists(dir.path_join("shots.txt")) else FileAccess.WRITE)
+	f.seek_end()
+	var long: float = lay.long
+	var far := clampf(long * 0.75 + 4.0, 11.0, 24.0)
+	for v: Array in [["front", Vulvalean.point(lay, -far, long * 0.2), Vulvalean.point(lay, 0.0, long * 0.5), 2.0, 5.0],
+			["bays", Vulvalean.point(lay, 1.0, float(lay.lobby) + 0.8), Vulvalean.point(lay, minf(lay.deep, 9.0), long - 1.5), 2.3, -8.0],
+			["lobby", Vulvalean.point(lay, 0.8, maxf(float(lay.lobby) - 0.7, 0.6)), Vulvalean.point(lay, maxf(lay.lobby_deep, 3.0) - 0.8, 0.8), 1.9, -10.0]]:
+		var to: Vector2 = v[2] - v[1]
+		var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + v[1].x, (k.y + 1) * 1000.0 - v[1].y))
+		f.store_line("%s/%d_%s.png %.7f %.7f %.1f %.1f %.2f" % [dir, n, v[0], ll.x, ll.y, rad_to_deg(atan2(to.x, -to.y)), v[4], v[3]])
 
 
 func _count(what: String, by := 1) -> void:
