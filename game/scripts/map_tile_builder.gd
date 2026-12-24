@@ -99,6 +99,8 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	AllMart.level(t)
+	AllMart.pave(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var lc_img := Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers)
@@ -110,9 +112,14 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["terrain"] = _terrain_mesh(t, 1 if lod == LOD_NEAR or open_water else 4, normals)
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
+	AllMart.uncover(t)
+	McFatface.prepare(t)
+	AllMart.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
+	McFatface.rename(buildings, listings)
+	AllMart.rename(buildings, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
 	for bi in buildings.size():
@@ -138,6 +145,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 			out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
+		out["mcfatface"] = McFatExterior.build(t, plans, occ)
+		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
@@ -621,11 +630,12 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "":
+			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in ["mcfatface", "allmart"]:    # (they have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
-				out.append({"text": u.name, "door": doors[int(u.door)]})
+				if not u.kind in ["mcfatface", "allmart"]:
+					out.append({"text": u.name, "door": doors[int(u.door)]})
 	return out
 
 
@@ -640,6 +650,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 	var uv2s := PackedVector2Array()
 	var custom := PackedFloat32Array()
 	var idx := PackedInt32Array()
+	var hidden := PackedVector3Array()          # collision only
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
 		var look: Dictionary = looks[bi]
@@ -685,7 +696,15 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 						spans = InteriorBuilder.party_spans(occ, p0, p1, Vector2(outward.x, outward.z), bi)
 				var w: Dictionary = walls[q]
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
-				for pc: Array in _visible(Facade.pieces(w, gaps, base, floor0, look.storey, wall_top), spans):
+				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
+				if b.has("amt") and spans != [[0.0, p0.distance_to(p1), -INF]]:
+					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
+					for pc: Array in pieces:
+						var a := p0 + e * float(pc[0])
+						var c := p0 + e * float(pc[1])
+						hidden.append_array([Vector3(a.x, pc[2], a.y), Vector3(c.x, pc[2], c.y), Vector3(c.x, pc[3], c.y),
+							Vector3(a.x, pc[2], a.y), Vector3(c.x, pc[3], c.y), Vector3(a.x, pc[3], a.y)])
+				for pc: Array in _visible(pieces, spans):
 					var a := p0 + e * float(pc[0])
 					var c := p0 + e * float(pc[1])
 					var cut := clampf(split, pc[2], pc[3])
@@ -739,6 +758,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		faces.resize(idx.size())
 		for q in idx.size():
 			faces[q] = verts[idx[q]]
+		faces.append_array(hidden)
 		shape = ConcavePolygonShape3D.new()
 		shape.backface_collision = true
 		shape.set_faces(faces)

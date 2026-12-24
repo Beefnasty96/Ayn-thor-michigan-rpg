@@ -107,17 +107,20 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := OfficeMaker.new()
+	var maker := ClownMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)
 		var fr := h.s.frame
 		var first := maker.containers.size()
 		for p: Dictionary in list:
+			var one := maker.containers.size()
 			maker.make(p.d, p.s, p.l, place(fr, p, float(e.z)), int(p.seed))
+			for n in range(one, maker.containers.size()):
+				maker.containers[n]["room"] = p.get("place", e.get("use", h.s.role))
 		for n in range(first, maker.containers.size()):
 			maker.containers[n]["key"] = "%d_%d_%d" % [e.k, h.s.id, n - first]    # the same every time the room is built
-			maker.containers[n]["room"] = e.get("use", h.s.role)
+
 	if maker.pieces == 0:
 		return {}
 	var shape: ConcavePolygonShape3D = null
@@ -129,8 +132,12 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices have an arranger of their own.
+## Who furnishes this room: offices, McFatface, Clown Bitch and All-Mart have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
+	if String(e.get("use", "")).begins_with("mf_"):
+		return ClownFurnish.new() if int((e.get("mcf", {}) as Dictionary).get("brand", 0)) == McFatface.CLOWN else McFatFurnish.new()
+	if String(e.get("use", "")).begins_with("am_"):
+		return AllMartFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 

@@ -20,7 +20,7 @@ const MIN_WALL := [0.0, 2.2, 3.0, 2.8, 2.6, 2.2, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2
 
 ## Businesses with a glass shop front on the street.
 const SHOPS := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", "bank", "salon", "clinic",
-	"office", "gym", "lobby"]
+	"office", "gym", "lobby", "mcfatface", "allmart"]
 ## Kinds with no more than a strip of high windows in the side and back walls at street level.
 const BLANK_SIDES := ["store", "grocery", "convenience", "gym", "theater"]
 ## One full-height storey. Above TALL meters only halls stay that way; a gym or a theater in a
@@ -36,6 +36,14 @@ const BLANK := ["roof", "carport", "silo", "storage_tank", "tank", "bunker", "tr
 
 ## [number of storeys, storey height] of a building with `avail` meters from floor to eaves.
 static func storeys(kind: String, area: float, avail: float) -> Array:
+	if kind == "mcfatface":
+		# The walls go on above the ceiling, up to the edge of the roof.
+		if avail < McFatface.TALL:
+			return [1, minf(avail, McFatface.CEILING)]
+		var n := maxi(2, roundi(avail / STOREY))
+		return [n, avail / n]
+	if kind == "allmart":
+		return [1, minf(avail, AllMart.CEILING if avail > Speedball.HEIGHT + 1.0 else Speedball.CEILING)]
 	if (kind in ONE_STOREY and (avail < TALL or kind in HALLS)) or (area > 3000.0 and avail < 9.0):
 		return [1, avail]
 	var n := clampi(roundi(avail / STOREY), 1, 60)
@@ -137,12 +145,12 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var doors := InteriorBuilder.all_doors(door_plan)
 	var out := {"id": building_id(t.i, t.j, bi), "kind": kind, "floor": floor0, "floors": st[0], "storey": st[1],
 		"rnd": rnd, "masonry": masonry, "top": wall_top - floor0, "finish": finish}
-	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi)
+	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, b.get("amt", b.get("mcf", {})).get("glass", []))
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():
 		for d: Dictionary in doors:
 			var w: Dictionary = walls[int(d.q)]
-			var s := fit_door(w, float(d.s))
+			var s := fit_door(w, float(d.s)) if not d.has("back") else float(d.s)
 			var moved := InteriorBuilder._door_at(ring, area, d.q, s, floor0, t)
 			var c: Vector2 = moved.c
 			var inward: Vector2 = moved.in
@@ -157,7 +165,7 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 ## street level and above, "seg": length, "from": lowest storey with windows, "first": number of
 ## its first bay, counted round the building}.
 static func layout(ring: PackedVector2Array, area: float, kind: String, masonry: bool, floors: int, storey: float,
-		floor0: float, doors: Array, rnd: int, occ: Dictionary, self_bi: int) -> Array:
+		floor0: float, doors: Array, rnd: int, occ: Dictionary, self_bi: int, glass: Array = []) -> Array:
 	var out := []
 	var first := 0
 	for q in ring.size():
@@ -168,6 +176,8 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 		for d in doors:
 			front = front or int(d.q) == q
 		var st := styles(kind, masonry, floors, storey, front, rnd)
+		if q < glass.size():
+			st = [SHOP if glass[q] else NONE, st[1] if floors > 1 else NONE]      # a McFatface: windows round the dining room; an All-Mart: at its entrances
 		var from := 0
 		if seg > 0.5 and not front and not occ.is_empty():
 			var e := (p1 - p0) / seg

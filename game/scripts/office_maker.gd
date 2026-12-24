@@ -10,7 +10,7 @@ const PRINT := Color(0.8, 0.8, 0.8)
 
 
 static func print_of(skin: int) -> Color:
-	return Color(PRINT, skin / 255.0)
+	return K.of(skin, PRINT)
 
 
 ## A flat board of any convex shape, points (x, z) in order round it. smooth: rounded edges.

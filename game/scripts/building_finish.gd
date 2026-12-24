@@ -110,6 +110,38 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 				Color(0.70, 0.73, 0.75)]), _any([S.BRICK, S.BRICK_BLEND, S.BRICK_ROMAN, S.BRICK_NORMAN, S.BRICK_STACK], BRICKS)])
 			if rng.randf() < 0.45:
 				_base(f, pick([S.LEDGESTONE, S.GRANITE, S.CMU_SPLIT, S.BRICK]), pick(STONE), 0.75)
+		"mcfatface":
+			_burgers(f, b.mcf.style + (4 if b.mcf.brand == McFatface.CLOWN else 0), b.mcf.get("tall", false))
+		"allmart":
+			f.roof = S.tint(S.TPO, Color(0.72, 0.72, 0.70))
+			match int(b.amt.style):
+				AllMart.GRAY:
+					f.wall = S.tint(S.STUCCO_JOINTS, Color(0.62, 0.61, 0.58))
+					_base(f, S.CMU_SPLIT, Color(0.44, 0.43, 0.41), 1.1)
+				AllMart.BLUE:
+					f.wall = S.tint(S.CMU_PAINTED, Color(0.80, 0.81, 0.80))
+					_base(f, S.CMU_PAINTED, Color(0.20, 0.32, 0.50), 1.2)
+				AllMart.RED_BRICK:
+					f.wall = S.tint(S.BRICK, Color(0.56, 0.30, 0.23))
+					_base(f, S.CMU_SPLIT, Color(0.62, 0.56, 0.46), 1.2)
+				AllMart.STONE:
+					f.wall = S.tint(S.CMU_SPLIT, Color(0.74, 0.66, 0.54))
+					_base(f, S.LEDGESTONE, Color(0.56, 0.50, 0.42), 1.6)
+				AllMart.SB_WHITE:
+					f.wall = S.tint(S.METAL_PANEL, Color(0.88, 0.88, 0.86))
+					_base(f, S.CMU_SPLIT, Color(0.34, 0.34, 0.36), 0.9)
+				AllMart.SB_BRICK:
+					f.wall = S.tint(S.BRICK, Color(0.70, 0.56, 0.42))
+					_base(f, S.BRICK, Color(0.42, 0.28, 0.22), 1.0)
+				AllMart.SB_DARK:
+					f.wall = S.tint(S.STUCCO_JOINTS, Color(0.80, 0.78, 0.74))
+					_base(f, S.LEDGESTONE, Color(0.40, 0.40, 0.42), 1.1)
+				AllMart.WHITE:
+					f.wall = S.tint(S.FIBER_CEMENT, Color(0.86, 0.85, 0.80))
+					_base(f, S.BRICK, Color(0.44, 0.24, 0.20), 1.8)
+				_:
+					f.wall = S.tint(S.STUCCO_JOINTS, Color(0.76, 0.68, 0.55))
+					_base(f, S.BRICK, Color(0.52, 0.33, 0.26), 1.4)
 		"parking":
 			f.wall = _any(RAW_CONCRETE + [S.CONCRETE_OLD], CONCRETE)
 		_:
@@ -330,3 +362,34 @@ func _commercial(f: Dictionary, kind: String, height: float, old: float) -> void
 	elif g < 0.65 and height > 5.5:
 		_base(f, pick([S.GRANITE, S.SANDSTONE, S.RUSTICATED, S.BRICK_GLAZED, S.TERRACOTTA, S.BRICK_PAINTED, S.PORCELAIN, S.GROOVE_PANEL,
 			S.METAL_PANEL, S.MARBLE_SLAB, S.TRAVERTINE, S.GLASS_BLOCK, S.WOOD_CLADDING]), pick(PAINTED + STONE + GRANITE), -1.0)
+
+
+## A McFatface (see McFatExterior for what is on its walls).
+func _burgers(f: Dictionary, style: int, tall: bool) -> void:
+	f.roof = S.tint(S.TPO, Color(0.66, 0.66, 0.64))
+	match style:
+		McFatface.MANSARD:
+			f.wall = S.tint(pick([S.BRICK, S.BRICK_BLEND]), pick([Color(0.56, 0.31, 0.24), Color(0.50, 0.34, 0.26), Color(0.66, 0.50, 0.38)]))
+		McFatface.MODERN:
+			f.wall = S.tint(S.FIBER_CEMENT, pick([Color(0.42, 0.42, 0.42), Color(0.52, 0.50, 0.47), Color(0.34, 0.34, 0.35)]))
+			_base(f, S.LEDGESTONE, Color(0.56, 0.52, 0.47), 0.4)
+		McFatface.RETRO:
+			f.wall = S.tint(S.PORCELAIN, Color(0.92, 0.91, 0.88))
+		# Clown Bitch, see ClownExterior.
+		4 + ClownExterior.BIG_TOP:
+			f.wall = S.tint(S.CMU_PAINTED, pick([Color(0.93, 0.89, 0.81), Color(0.94, 0.80, 0.84)]))
+			_base(f, S.CMU_PAINTED, pick([Color(0.16, 0.50, 0.50), Color(0.74, 0.22, 0.42)]), 0.9)
+		4 + ClownExterior.MODERN:
+			f.wall = S.tint(S.FIBER_CEMENT, pick([Color(0.30, 0.22, 0.33), Color(0.62, 0.60, 0.60), Color(0.42, 0.36, 0.43)]))
+			_base(f, S.LEDGESTONE, Color(0.52, 0.50, 0.50), 0.4)
+		4 + ClownExterior.HARLEQUIN:
+			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.95, 0.93, 0.89), Color(0.80, 0.90, 0.88)]))
+		4 + ClownExterior.PLAYHOUSE:
+			f.wall = S.tint(pick([S.BRICK, S.BRICK_BLEND]), pick([Color(0.58, 0.34, 0.27), Color(0.68, 0.52, 0.42), Color(0.50, 0.33, 0.30)]))
+		_:
+			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.86, 0.78, 0.62), Color(0.80, 0.70, 0.56), Color(0.88, 0.86, 0.80)]))
+			_base(f, S.BRICK, pick([Color(0.56, 0.31, 0.24), Color(0.62, 0.40, 0.30)]), 1.0)
+	if tall:
+		f.base = f.wall
+		f.base_h = -1.0
+		f.wall = _any(CITY_BRICK, BRICKS)

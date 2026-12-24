@@ -16,11 +16,14 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   rivers.py       works out every river of the state: direction, current, water level (USGS NHDPlus HR)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
+  mcfatface.py    where every McFatface and every Clown Bitch stands (Overture Maps and OpenStreetMap)
+  allmart.py      where every All-Mart and every Weijer stands, the same way
+  speedball.py    where every Speedball stands, its canopies, sign and front
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
-  make_furniture_textures.py  draws the 101 furniture textures (woods, paints, metals, cloth, books, server racks ...)
+  make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
@@ -304,7 +307,7 @@ How it works:
 * **So do offices** (`office_furnish.gd`): each company has its own style, colors and favorite chair. A building
   gets private, corner and shared offices, cubicles or long shared desks, meeting and training rooms, a break room,
   copy, file, supply and server rooms, a lounge or a design studio, as many as fit its size and trade.
-* **Textures** are 256 x 256, 101 of them, drawn by `tools/make_furniture_textures.py`.
+* **Textures** are 256 x 256, 126 of them, drawn by `tools/make_furniture_textures.py`.
 
 Checks and pictures:
 
@@ -312,12 +315,103 @@ Checks and pictures:
 godot --headless --path game -- --furniture=1            # builds every design in every style
 godot --headless --path game -- --homes=scan --to=4      # furnishes real homes: anything blocked or out of reach?
 godot --headless --path game -- --homes=scan --kind=office --to=4        # the same for offices
+godot --headless --path game -- --homes=scan --kind=mcfatface --to=2     # ... for McFatface (--real=all: the real ones in the downloaded packs)
+godot --headless --path game -- --allmart=scan           # builds every All-Mart in the downloaded packs, says what is missing (--draw=DIR: floor plans)
+godot --headless --path game -- --enter=allmart --at=-85.632646,44.728112 --search=1     # walks through a whole store, searches everything
 godot --headless --path game -- --enter=house --search=9 # walks through a house and 8 homes near it, searches everything
 godot --headless --path game -- --enter=office --search=5                # the same for buildings with offices
 godot --path game -- --furniture=views --shot=out.png --group=dresser    # showroom with names and weights
 godot --path game -- --homes=house --shot=out.png --skip=3               # plan and rooms of a house
 godot --path game -- --homes=office --shot=out.png --only=boss1,meeting1 # two rooms of an office building
 ```
+
+## McFatface
+
+![McFatface restaurants](docs/screenshots/mcfatface/outside.jpg)
+![Inside a McFatface](docs/screenshots/mcfatface/inside.jpg)
+
+Every burger restaurant of a certain big chain in Michigan is a **McFatface**: 571 of them, each where the real one
+stands and in the real one's outline. `tools/mcfatface.py` finds them in Overture Maps places and OpenStreetMap and
+writes `game/data/mcfatface.json`, so the map packs did not need a rebuild.
+
+* **Four looks**: red mansard roof, dark modern box, white retro tiles and plain brick, with the signs, a tall sign at
+  the road, a mascot, tables with parasols, and a drive-through (lane, menu, speaker, two windows, height bar).
+  `mcfatface.gd` plans a restaurant, `mcfat_exterior.gd` builds what stands outside.
+* **Inside**: a dining room with counter, menus over it, order screens, soda fountain, booths and sometimes a ball pit;
+  a kitchen with grills, fryers and prep tables; a walk-in cooler, stock room, crew room, office and restrooms.
+  93 designs of its own (`furniture_mcfatface.gd`, `mcfat_maker.gd`, `mcfat_furnish.gd`), 58 can be searched.
+* 21 of them share a building with a gas station, a store or an airport: those get a corner, a door and a sign.
+* The name, the face and the menus are made up and drawn by `tools/make_furniture_textures.py`.
+
+## All-Mart
+![An All-Mart outside](docs/screenshots/allmart/outside.jpg)
+![Inside an All-Mart](docs/screenshots/allmart/inside.jpg)
+
+Every store of a certain bigger chain in Michigan is an **All-Mart**: 94 of them, in the real buildings.
+`tools/allmart.py` finds them the same way and writes `game/data/allmart.json`; no map rebuild here either.
+
+* **Outside**: three looks, two glass entrances, department signs, a garden center, loading docks with trailers, a sign
+  at the road, and a parking lot with painted stalls, lamps and cart corrals along the real service roads
+  (`allmart.gd`, `allmart_exterior.gd`).
+* **Inside**: 27 departments in numbered aisles, checkouts, self checkouts and customer service, coolers and meat along
+  the walls, and behind them a stock room with pallet racks, a walk-in cooler, crew room, office and restrooms. The
+  layout follows the shape of each building (`allmart_floor.gd`). 73 designs of its own, 66 can be searched: about
+  1,100 to 3,000 containers in a store.
+* A store is far too much to draw at once. It is cut into blocks of 12 m: those within 22 m of the player have every
+  detail and can be searched, the rest is one light mesh per block (`furniture_streamer.gd`).
+* Some stores are newer than the elevation data or stand on a slope that would come through the floor. "pads" in the data
+  take the ground down there (`tools/allmart_pads.json`, written by `--allmart=pads`).
+
+## Clown Bitch
+![A Clown Bitch outside](docs/screenshots/clownbitch/outside.jpg)
+![Inside a Clown Bitch](docs/screenshots/clownbitch/inside.jpg)
+
+Every Wendy's in Michigan is a **Clown Bitch**: 259 restaurants in the real buildings, three of them added where the map has
+none, seven inside something bigger. `tools/mcfatface.py --chain clownbitch` finds them and writes `game/data/clownbitch.json`.
+
+- They are McFatface's second brand: the kind stays "mcfatface", `mcf.brand` is `McFatface.CLOWN`, and rooms, lane and doors
+  are planned the same way.
+- **Outside** (`clown_exterior.gd`) four looks: a circus tent on the roof, purple with a tower, pink and white with a
+  striped front, and a teal roof with the clown's head on it. Statues, a clown car, a clown to order from.
+- **Inside** (`clown_furnish.gd`, `clown_maker.gd`, `furniture_clown.gd`): 47 designs of its own, 32 of them searchable: drum tables,
+  a salad bar, a circus ring, a bin that wants to be fed, a dressing room for the crew. The rest is McFatface's, dyed pink,
+  teal and yellow with other signs.
+- `--chain=clownbitch` with `--homes=scan --kind=mcfatface` checks them, `--kind=clownbitch` with `--furniture=` the designs.
+- **Textures from 256 up**: the number of a texture sits in the color's alpha and ends at 255. A tint of exactly (1, 0, 1)
+  means the next 256 (`Skins.of()`, `layer_of()` in `skins.gdshaderinc`). Those can't be tinted.
+
+## Speedball
+![A Speedball outside](docs/screenshots/speedball/outside.jpg)
+![Inside a Speedball](docs/screenshots/speedball/inside.jpg)
+
+Every Speedway gas station in Michigan is a **Speedball**: 270 stations in the real buildings, 258 of them with the
+canopies where the map has them. `tools/speedball.py` finds them (listings, the building, the canopies, which way the shop
+faces) and writes `game/data/speedball.json`; five buildings that the map lacks are added.
+
+- `speedball.gd` turns the building into a shop with a glass front and a door for the crew, and lays out the small rooms.
+  The rest is AllMart's: the kind stays "allmart", `amt.brand` is 2.
+- **Outside** (`speedball_exterior.gd`): canopies with lamps, islands and numbered pumps, the price sign by the road,
+  ice, propane and firewood along the front, an air machine.
+- **Inside** (`speedball_floor.gd`): a counter with cigarettes and scratch tickets behind and on it, coolers along the
+  back, coffee, slush, hot dogs and hot-ish food at the other end, snack shelves in the middle, racks under the windows.
+  40 designs (`furniture_speedball.gd`, `speedball_maker.gd`).
+- `--chain=speedball` with `--allmart=scan` or `--allmart=pads` checks them.
+
+## Weijer
+![A Weijer outside](docs/screenshots/weijer/outside.jpg)
+![Inside a Weijer](docs/screenshots/weijer/inside.jpg)
+
+Michigan's own big store chain is **Weijer** here: 126 stores in the real buildings, among them the new small ones that
+sell little but food. `tools/allmart.py --chain weijer` finds them and writes `game/data/weijer.json`.
+
+- **Outside** brick, stone or white walls, gabled porches on brick posts, a stepped front with the name, green awnings,
+  a sign with the pony by the road (`weijer_exterior.gd`). Garden center, docks and parking lot work as at All-Mart.
+- **Inside** another layout (`weijer_floor.gd`): a fresh market on a wooden floor, more than half of the store for food,
+  longer aisles, bottle return machines, a coffee counter and a pony ride at the doors. 27 designs of its own
+  (`furniture_weijer.gd`, `weijer_maker.gd`), all searchable. The others are All-Mart's: `WeijerMaker.dye()` turns
+  their blue and yellow into red, green and cream, and swaps the signs.
+- In the code both chains are of the kind "allmart"; `amt.brand` says which. `--chain=weijer` with `--allmart=scan` or
+  `--allmart=pads` checks the Weijers.
 
 ## Build more of Michigan
 

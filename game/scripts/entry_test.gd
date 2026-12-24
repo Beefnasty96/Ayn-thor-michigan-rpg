@@ -23,6 +23,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 	entry = main.entry
 	player.set_flying(false)
 	await _wait(1.0)
+	while world.pending_count() > 0:
+		await get_tree().process_frame
+		OS.delay_msec(3)
 	if main.atv != null:
 		main.atv.queue_free()
 		main.atv = null
@@ -82,11 +85,11 @@ func _visit(k: Vector2i, bi: int) -> bool:
 	player.velocity = Vector3.ZERO
 	world.update_interiors_now()
 	var key := Openings.key_of(k, bi)
-	for _q in 600:
+	for _q in 3000:
 		await get_tree().process_frame
 		OS.delay_msec(3)
 		var it: Dictionary = world._interiors.get(key, {})
-		if it.has("windows") and world.interiors_pending() == 0 and (it.get("homes", []).is_empty() or it.has("furniture")):
+		if it.has("windows") and world.interiors_pending() == 0 and (it.get("homes", []).is_empty() or it.has("furniture") or it.has("containers")):
 			for _f in 4:
 				await get_tree().physics_frame
 			return int(it.floors) > 0

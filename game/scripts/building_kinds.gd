@@ -9,7 +9,7 @@ extends RefCounted
 ## highest ranked one (a hospital with a pharmacy inside is a hospital).
 const RANK := ["hospital", "school", "church", "fire_station", "police", "hotel", "grocery", "library",
 	"museum", "theater", "gym", "bank", "clinic", "restaurant", "bar", "cafe", "convenience", "salon",
-	"auto_service", "store", "warehouse", "office", "apartment", "commercial", "lobby", "house", "garage",
+	"auto_service", "store", "warehouse", "office", "apartment", "commercial", "lobby", "mcfatface", "allmart", "house", "garage",
 	"barn", "greenhouse", "shed"]
 
 ## Interior layout per kind: "rooms" (split into rooms), "hall" (one big room, back rooms
@@ -21,7 +21,7 @@ const LAYOUT := {
 	"bar": "hall", "church": "hall", "gym": "hall", "library": "hall", "museum": "hall",
 	"theater": "hall", "warehouse": "hall", "greenhouse": "hall", "fire_station": "hall",
 	"auto_service": "hall", "lobby": "hall", "apartment": "corridor", "school": "corridor",
-	"hospital": "corridor", "hotel": "corridor",
+	"hospital": "corridor", "hotel": "corridor", "mcfatface": "hall", "allmart": "hall",
 }
 
 ## Kinds that are businesses with a storefront (glass at street level, a name sign).

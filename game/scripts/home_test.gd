@@ -4,13 +4,16 @@ extends Node3D
 ##   godot --headless -- --homes=scan [--from=0 --to=8]      furnish every home of those tiles and look for
 ##                                                           furniture in the way, in walls or out of reach
 ##                                    --kind=office          the same for offices, and those in shops, clinics, ...
+##                                    --kind=mcfatface       ... and for McFatface, in every building of the right size
+##                                    --kind=mcfatface --real=all|shared    the real ones in the downloaded map packs
+##                                    --kind=mcfatface --chain=clownbitch    the same for Clown Bitch
 ##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5] [--only=kitchen1,living1]
 ##                                                           plans and rooms of a house (apartment, garage, shed, office, bank ...)
 ##   godot -- --enter=house --search=1 [--shot=out.png]      in the game itself: stand before everything in the
 ##                                                           house that can be searched and open its menu
 ##   godot --headless -- --enter=house --search=12           ... and in 11 more homes around it (--draw=1: plans of what fails)
 
-const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat"]
+const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat", "mf_chair", "cb_chair"]
 
 var _args: Dictionary
 var _assets: WorldAssets
@@ -36,18 +39,56 @@ func _tile_homes(catalog: MapCatalog, k: Vector2i, kinds: Array, most: int) -> A
 	var src := WorldStreamer._source(catalog, k)
 	if src.is_empty():
 		return []
+	if kinds == ["mcfatface"] and not _args.has("real"):
+		_pretend(src)
 	var tile := MapTileBuilder.build(src, MapTileBuilder.LOD_NEAR, _assets.shared)
 	var out := []
 	for bi in tile.doors.size():
 		var door: Dictionary = tile.doors[bi]
-		if door.is_empty() or not String(door.get("kind", "")) in kinds:
+		if door.is_empty() or not (String(door.get("kind", "")) in kinds or (kinds == ["mcfatface"] and src.vec.buildings[bi].has("mcf"))):
 			continue
 		var r := InteriorBuilder.build(src.vec.buildings[bi], src, door)
+		if _args.has("real") and src.vec.buildings[bi].has("mcf"):
+			var m: Dictionary = src.vec.buildings[bi].mcf
+			print("STORE %s building %d: %s %s, share %s, style %d, lane %s, sign %s, %d rooms, area %.0f" % [k, bi, McFatface.NAMES[m.brand], m.at, m.share, m.style, m.lane, m.sign,
+				r.get("homes", []).size(), absf(InteriorBuilder._signed_area(InteriorBuilder._ring(src.vec.buildings[bi])))])
 		if not r.get("homes", []).is_empty():
 			out.append({"kind": door.kind, "bi": bi, "k": k, "door": door, "r": r})
 		if out.size() >= most:
 			break
 	return out
+
+
+## Which restaurants --kind=mcfatface means.
+func _brand() -> int:
+	return McFatface.CLOWN if _args.get("chain", "") == "clownbitch" else 0
+
+
+## Tiles with a McFatface on them, of the map packs downloaded so far. --real=shared: only those in
+## a building with something else in it.
+func _real_tiles(catalog: MapCatalog) -> Array:
+	var out := []
+	for e: Array in JSON.parse_string(FileAccess.get_file_as_string(McFatface.FILES[_brand()])).stores:
+		var k := Vector2i(floori(float(e[0]) / 1000.0), floori(float(e[1]) / 1000.0))
+		if (_args.real != "shared" or int(e[2]) == 1) and not [k.x, k.y] in out and catalog._regions.has(MapCatalog.region_of(k)):
+			out.append([k.x, k.y])
+	print("HOMES %d tiles with a McFatface" % out.size())
+	return out
+
+
+## There are few real McFatface restaurants on the tiles that come with the game: every building of
+## the right size becomes one, one in six only partly.
+func _pretend(src: Dictionary) -> void:
+	src["mcf"] = []
+	var buildings: Array = src.vec.get("buildings", [])
+	for bi in buildings.size():
+		var b: Dictionary = buildings[bi]
+		var ring := InteriorBuilder._ring(b)
+		if ring.size() < 3:
+			continue
+		var area := absf(InteriorBuilder._signed_area(ring))
+		if area > 170.0 and area < 900.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]):
+			McFatface._make_store(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {}, _brand())
 
 
 # ------------------------------------------------------------------ checks
@@ -56,8 +97,11 @@ func _scan() -> void:
 	var catalog := MapCatalog.new()
 	add_child(catalog)
 	var tiles: Array = catalog.builtin_world.tiles
-	var offices: bool = _args.get("kind", "") == "office"
-	var catalog_: Array = FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS
+	var burgers: bool = _args.get("kind", "") == "mcfatface"
+	var offices: bool = _args.get("kind", "") == "office" or burgers
+	if _args.has("real"):
+		tiles = _real_tiles(catalog)
+	var catalog_: Array = (FurnitureClown.DESIGNS if _brand() == McFatface.CLOWN else FurnitureMcFatface.DESIGNS) if burgers else (FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS)
 	var roles := {}
 	var trouble := {"overlap": 0, "outside": 0, "doorway": 0, "cut off": 0, "out of reach": 0}
 	var shown := 0
@@ -68,7 +112,7 @@ func _scan() -> void:
 	var designs := {}
 	var gone := 0
 	for q in range(int(_args.get("from", "0")), mini(int(_args.get("to", "4")), tiles.size())):
-		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), office_kinds() if offices else HomeFurnish.KINDS, int(_args.get("most", "150"))):
+		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), ["mcfatface"] if burgers else (office_kinds() if offices else HomeFurnish.KINDS), int(_args.get("most", "150"))):
 			# As much of it as the game would do at a time, for somebody in the middle room.
 			var here: Dictionary = home.r.homes[home.r.homes.size() / 2]
 			var part := FurnitureStreamer._part(home.r.homes, Vector3(here.c.x, float(here.z) + 1.0, here.c.y))
@@ -82,7 +126,7 @@ func _scan() -> void:
 				lb += int(c.lb)
 			pounds.append(lb)
 			for e: Dictionary in home.r.homes:
-				if offices != e.has("use") or (_args.has("role") and _args.role != e.get("use", e.room.role)):
+				if offices != e.has("use") or (burgers and not e.has("mcf")) or (_args.has("role") and _args.role != e.get("use", e.room.role)):
 					continue
 				var h := HomeFurnish.furnisher(e)
 				var list := h.furnish(e)
@@ -254,16 +298,24 @@ static func search(game: Node, it: Dictionary, path: String) -> Array:
 	var player: Player = game.player
 	var searcher: Searcher = game.searcher
 	var tree := game.get_tree()
+	if it.has("mart"):
+		# All of the store at once.
+		FurnitureStreamer.blocks_at = [1000.0, 1100.0]
+		while it.mart.values().filter(func(e): return e is Dictionary).size() < it.homes.size():
+			await tree.create_timer(0.2).timeout
 	while streamer.interiors_pending() > 0 or not it.has("containers"):
 		await tree.create_timer(0.2).timeout
 	await tree.physics_frame
 	await tree.physics_frame
-	var spots := _walk(it, player, 0.2)
-	var left: Array = it.containers.filter(func(c): return _place_to_search(game, it, c, spots).is_empty())
+	var ring := InteriorBuilder._ring(streamer._loaded[it.k].data.vec.buildings[it.bi])
+	var spots := _walk(it, player, 0.25 if it.has("mart") else 0.2, streamer.door_of(it.k, it.bi), ring)
+	var by_place := _by_place(spots)
+	var left: Array = it.containers.filter(func(c): return _place_to_search(game, it, c, _around(it, c, by_place)).is_empty())
 	if not left.is_empty():
 		# Some ways are only just wide enough: look closer.
-		spots = _walk(it, player, 0.08)
-		left = left.filter(func(c): return _place_to_search(game, it, c, spots).is_empty())
+		spots = _walk(it, player, 0.14 if it.has("mart") else 0.08, streamer.door_of(it.k, it.bi), ring)
+		by_place = _by_place(spots)
+		left = left.filter(func(c): return _place_to_search(game, it, c, _around(it, c, by_place)).is_empty())
 	for c: Dictionary in left:
 		if game._shot.has("draw"):
 			_map(it, spots, c)
@@ -281,6 +333,26 @@ static func search(game: Node, it: Dictionary, path: String) -> Array:
 		searcher.find(player.global_transform * Player.EYE, Vector3(sin(q * 0.4), -0.4, cos(q * 0.4)).normalized())
 	print("AUTOTEST search: looking takes %.2f ms" % ((Time.get_ticks_usec() - t0) / 50000.0))
 	return [good, it.containers.size()]
+
+
+## Places sorted into squares of 4 m, and those that may be close enough to a container.
+static func _by_place(spots: Array) -> Dictionary:
+	var out := {}
+	for at: Vector3 in spots:
+		var c := Vector2i(floori(at.x / 4.0), floori(at.z / 4.0))
+		if not out.has(c):
+			out[c] = []
+		out[c].append(at)
+	return out
+
+
+static func _around(it: Dictionary, c: Dictionary, by_place: Dictionary) -> Array:
+	var at: Vector3 = it.node.global_transform * (c.at as Transform3D) * (c.box as AABB).get_center()
+	var out := []
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			out.append_array(by_place.get(Vector2i(floori(at.x / 4.0) + x, floori(at.z / 4.0) + y), []))
+	return out
 
 
 ## The room of a container that can't be searched, as text: first the plan, then * where the walk got to.
@@ -337,7 +409,7 @@ static func _place_to_search(game: Node, it: Dictionary, c: Dictionary, spots: A
 
 
 ## Where the player's body fits and can get to from the doors, on a grid, on all storeys.
-static func _walk(it: Dictionary, player: Player, step: float) -> Array:
+static func _walk(it: Dictionary, player: Player, step: float, door := {}, ring := PackedVector2Array()) -> Array:
 	var space := player.get_world_3d().direct_space_state
 	var body := PhysicsShapeQueryParameters3D.new()
 	var cap := CapsuleShape3D.new()
@@ -358,7 +430,14 @@ static func _walk(it: Dictionary, player: Player, step: float) -> Array:
 	thin.collision_mask = 1
 	thin.exclude = body.exclude
 	var shut := []
-	for e: Dictionary in it.homes:
+	var homes: Array = it.homes
+	if it.has("mart"):
+		# The big rooms have no list of doors: walk in from where the player is, but not out again.
+		homes = homes.filter(func(e): return e.room.get("reach") != null)
+		var here := node.affine_inverse() * player.global_position
+		var mid := Vector3i(roundi(here.x / step), 0, roundi(here.z / step))
+		queue.append(mid)
+	for e: Dictionary in homes:
 		for p: Vector2 in e.room.reach.points:
 			var uv: Vector2 = e.room.frame.to_uv(p)
 			var from := node * Vector3(uv.x, float(e.z) + cap.height * 0.5 + 0.06, uv.y)
@@ -380,18 +459,32 @@ static func _walk(it: Dictionary, player: Player, step: float) -> Array:
 		print("  doors nobody gets through: ", ", ".join(shut))
 	var floors := {}
 	var rooms := {}                  # don't walk out of the front door
-	for e: Dictionary in it.homes:
+	for e: Dictionary in homes:
 		floors[e.k] = float(e.z)
 		var box: Rect2 = e.room.box.grow(0.2)
 		for x in int(box.size.x / step * 2.0) + 1:
 			for y in int(box.size.y / step * 2.0) + 1:
 				var uv: Vector2 = e.room.frame.to_uv(box.position + Vector2(x, y) * step * 0.5)
 				rooms[Vector3i(roundi(uv.x / step), e.k, roundi(uv.y / step))] = true
+	var ways_out := []
+	var out_at := []                 # places outside of the walls
+	if it.has("mart"):
+		floors[0] = float(it.homes[0].z)
+		ways_out = InteriorBuilder.all_doors(door)
 	var n := 0
 	while n < queue.size():
 		var q: Vector3i = queue[n]
 		n += 1
-		if seen.has(q) or not rooms.has(q):
+		if seen.has(q):
+			continue
+		if it.has("mart"):
+			var uv := Vector2(q.x, q.z) * step
+			if ways_out.any(func(d): return uv.distance_to(d.c) < 4.0 and (uv - (d.c as Vector2)).dot(d["in"]) < 0.1):
+				continue
+			if not Geometry2D.is_point_in_polygon(uv, ring) and not Geometry2D.is_point_in_polygon(uv + Vector2(0.003, 0.007), ring):
+				out_at.append(uv.snappedf(0.1))
+				continue
+		elif not rooms.has(q):
 			continue
 		seen[q] = true
 		var spot := node * Vector3(q.x * step, floors[q.y], q.z * step)
@@ -401,6 +494,8 @@ static func _walk(it: Dictionary, player: Player, step: float) -> Array:
 		out.append(spot)
 		for o: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
 			queue.append(q + o)
+	if not out_at.is_empty():
+		print("AUTOTEST walk: %d ways out through a wall, such as at %s; doors %s" % [out_at.size(), out_at.slice(0, 6), ways_out.map(func(d): return [d.get("use", ""), (d.c as Vector2).snappedf(0.1)])])
 	return out
 
 

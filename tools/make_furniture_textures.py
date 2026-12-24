@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things.
+"""Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
+and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball and Clown Bitch.
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to
 license. Furniture has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.jpg    an 8 x 13 grid of 256 px layers: colour
+  game/textures/furniture_color.jpg    an 8 x 36 grid of 256 px layers: colour
   game/textures/furniture_relief.jpg   the same grid: R, G = surface slope, B = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
@@ -24,7 +25,8 @@ import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 13
+GRID, ROWS = 8, 36
+PAGE2 = 256                  # the first layer of SKINS2
 ROOT = mt.ROOT
 
 
@@ -1259,6 +1261,1925 @@ def teamwork(t):
     picture(t, go)
 
 
+# ------------------------------------------------------------------ McFatface restaurants
+
+RED, YELLOW, CREAM, DARK = (200, 28, 30), (252, 196, 32), (255, 246, 222), (38, 26, 24)
+BUN, PATTY, CHEESE, SALAD = (222, 150, 70), (96, 54, 34), (252, 190, 50), (110, 170, 60)
+
+
+def fat(d, x, y, text, px, fill, wide=0.0, anchor="mm", edge=None):
+    """Overpass, fattened up."""
+    k = max(1, round(px * (0.045 + wide)))
+    if edge:
+        d.text((x, y), text, font=_font(px), fill=edge, anchor=anchor, stroke_width=k + max(3, round(px * 0.05)), stroke_fill=edge)
+    d.text((x, y), text, font=_font(px), fill=fill, anchor=anchor, stroke_width=k, stroke_fill=fill)
+
+
+def fat_face(d, cx, cy, r, line=DARK):
+    """The man himself: round, rosy, and with more than one chin."""
+    skin, low = (255, 206, 60), (238, 170, 40)
+    w = max(2, round(r * 0.045))
+    for k, (wide, y) in enumerate(((0.92, 0.80), (0.98, 0.58), (1.02, 0.34))):          # chins
+        d.ellipse([cx - r * wide, cy + r * (y - 0.50), cx + r * wide, cy + r * (y + 0.38)], fill=low if k < 2 else skin, outline=line, width=w)
+    d.ellipse([cx - r * 0.92, cy - r * 0.98, cx + r * 0.92, cy + r * 0.66], fill=skin, outline=line, width=w)
+    d.ellipse([cx - r * 0.99, cy - r * 0.10, cx + r * 0.99, cy + r * 0.62], fill=skin)
+    d.arc([cx - r * 1.02, cy - r * 0.16, cx + r * 1.02, cy + r * 0.70], -14, 194, fill=line, width=w)
+    for e in (-1, 1):
+        d.ellipse([cx + e * r * 0.62 - r * 0.21, cy + r * 0.02, cx + e * r * 0.62 + r * 0.21, cy + r * 0.40], fill=(250, 132, 84))      # cheeks
+        d.ellipse([cx + e * r * 0.30 - r * 0.11, cy - r * 0.36, cx + e * r * 0.30 + r * 0.11, cy - r * 0.06], fill=line)
+        d.ellipse([cx + e * r * 0.30 - r * 0.03, cy - r * 0.32, cx + e * r * 0.30 + r * 0.05, cy - r * 0.22], fill=(255, 255, 255))
+        d.arc([cx + e * r * 0.32 - r * 0.18, cy - r * 0.56, cx + e * r * 0.32 + r * 0.18, cy - r * 0.30], 200, 340, fill=line, width=w)
+    d.ellipse([cx - r * 0.12, cy - r * 0.08, cx + r * 0.12, cy + r * 0.13], fill=low, outline=line, width=max(1, w // 2))
+    d.chord([cx - r * 0.42, cy - r * 0.10, cx + r * 0.42, cy + r * 0.50], 12, 168, fill=(150, 20, 24), outline=line, width=w)
+    d.chord([cx - r * 0.20, cy + r * 0.26, cx + r * 0.20, cy + r * 0.52], 200, 340, fill=(240, 120, 110))
+    # A paper hat, much too small.
+    d.polygon([(cx - r * 0.44, cy - r * 0.84), (cx + r * 0.44, cy - r * 0.84), (cx + r * 0.36, cy - r * 1.16), (cx, cy - r * 1.30), (cx - r * 0.36, cy - r * 1.16)], fill=(250, 250, 246), outline=line)
+    d.rectangle([cx - r * 0.44, cy - r * 0.95, cx + r * 0.44, cy - r * 0.83], fill=RED, outline=line)
+
+
+def burger(d, cx, cy, w, layers=2, cheese=True):
+    h = w * 0.13
+    y = cy + h * (layers + 1.2)
+    d.rounded_rectangle([cx - w / 2, y - h, cx + w / 2, y], h * 0.5, fill=BUN)
+    for k in range(layers):
+        y -= h
+        d.rounded_rectangle([cx - w * 0.53, y - h * 0.95, cx + w * 0.53, y], h * 0.45, fill=PATTY)
+        if cheese:
+            d.polygon([(cx - w * 0.52, y - h), (cx + w * 0.52, y - h), (cx + w * 0.30, y - h * 0.35), (cx + w * 0.1, y - h), (cx - w * 0.2, y - h * 0.3)], fill=CHEESE)
+        y -= h * 0.2
+    d.rounded_rectangle([cx - w * 0.55, y - h * 1.25, cx + w * 0.55, y - h * 0.75], h * 0.2, fill=SALAD)
+    d.chord([cx - w / 2, y - h * 4.6, cx + w / 2, y + h * 2.2], 180, 360, fill=BUN)
+    for q in range(9):
+        d.ellipse([cx + w * 0.085 * (q - 4) - 2, y - h * (3.0 - abs(q - 4) * 0.3) - (q % 2) * h * 0.5, cx + w * 0.085 * (q - 4) + 3, y - h * (2.7 - abs(q - 4) * 0.3) - (q % 2) * h * 0.5], fill=(255, 232, 180))
+
+
+def fries(d, cx, cy, w):
+    for q in range(9):
+        x = cx + (q - 4) * w * 0.10
+        d.polygon([(x - w * 0.045, cy), (x + w * 0.045, cy), (x + w * 0.045 + (q - 4) * w * 0.03, cy - w * (0.62 + 0.13 * ((q * 5) % 3))), (x - w * 0.045 + (q - 4) * w * 0.03, cy - w * (0.62 + 0.13 * ((q * 5) % 3)))], fill=(250, 206, 90), outline=(214, 150, 50))
+    d.polygon([(cx - w * 0.50, cy - w * 0.20), (cx + w * 0.50, cy - w * 0.20), (cx + w * 0.38, cy + w * 0.55), (cx - w * 0.38, cy + w * 0.55)], fill=RED)
+    d.chord([cx - w * 0.50, cy - w * 0.46, cx + w * 0.50, cy + w * 0.04], 0, 180, fill=(120, 14, 16))
+    fat_face(d, cx, cy + w * 0.26, w * 0.15)
+
+
+def cup(d, cx, cy, w, col=RED):
+    d.polygon([(cx - w * 0.5, cy - w * 0.8), (cx + w * 0.5, cy - w * 0.8), (cx + w * 0.36, cy + w * 0.8), (cx - w * 0.36, cy + w * 0.8)], fill=col)
+    d.rounded_rectangle([cx - w * 0.56, cy - w * 0.94, cx + w * 0.56, cy - w * 0.78], 4, fill=(244, 244, 240))
+    d.line([(cx + w * 0.1, cy - w * 0.9), (cx + w * 0.24, cy - w * 1.6)], fill=(250, 250, 246), width=max(3, round(w * 0.1)))
+    fat_face(d, cx, cy + w * 0.02, w * 0.27)
+
+
+def nuggets(d, cx, cy, w):
+    for x, y in ((-0.3, 0.16), (0.05, 0.22), (0.36, 0.14), (-0.14, -0.10), (0.2, -0.10)):
+        d.ellipse([cx + w * x - w * 0.19, cy + w * y - w * 0.14, cx + w * x + w * 0.19, cy + w * y + w * 0.14], fill=(214, 146, 58), outline=(160, 98, 34), width=3)
+
+
+def shake(d, cx, cy, w):
+    cup(d, cx, cy, w, (244, 150, 170))
+
+
+def pie(d, cx, cy, w):
+    d.rounded_rectangle([cx - w * 0.5, cy - w * 0.22, cx + w * 0.5, cy + w * 0.22], w * 0.08, fill=(206, 140, 66), outline=(150, 94, 40), width=3)
+    for q in range(4):
+        d.line([(cx - w * 0.3 + q * w * 0.2, cy - w * 0.1), (cx - w * 0.38 + q * w * 0.2, cy + w * 0.12)], fill=(140, 40, 30), width=4)
+
+
+def muffin(d, cx, cy, w):
+    burger(d, cx, cy, w, 1)
+    d.ellipse([cx - w * 0.5, cy - w * 0.02, cx + w * 0.5, cy + w * 0.14], fill=(250, 246, 230))
+    d.ellipse([cx - w * 0.1, cy - w * 0.02, cx + w * 0.12, cy + w * 0.1], fill=(252, 190, 50))
+
+
+def red_plate(d):
+    for y in range(N):
+        k = abs(y / N - 0.4)
+        d.line([(0, y), (N, y)], fill=(int(214 - 60 * k), int(34 - 20 * k), int(34 - 20 * k)))
+
+
+def mf_face(t):
+    def go(d, rng):
+        red_plate(d)
+        d.rounded_rectangle([12, 12, N - 12, N - 12], 40, outline=YELLOW, width=12)
+        fat_face(d, N / 2, N * 0.53, N * 0.33)
+    picture(t, go)
+
+
+def _name(half):
+    """Half of the name: the sign is five times as wide as high."""
+    def draw_(t):
+        big = Image.new("RGB", (5 * N, N))
+        d = ImageDraw.Draw(big)
+        for y in range(N):
+            k = abs(y / N - 0.4)
+            d.line([(0, y), (5 * N, y)], fill=(int(214 - 60 * k), int(34 - 20 * k), int(34 - 20 * k)))
+        word, f = "McFatface", _font(360)
+        for fill, k in (((110, 10, 14), 34), (YELLOW, 15)):       # letter by letter, with room for their fat
+            x = 2.5 * N - (f.getlength(word) + 34 * (len(word) - 1)) / 2
+            for ch in word:
+                d.text((x, N * 0.76), ch, font=f, fill=fill, anchor="ls", stroke_width=k, stroke_fill=fill)
+                x += f.getlength(ch) + 34
+        big = big.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(big, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+mf_name_a, mf_name_b = _name(0), _name(1)
+
+
+def _menu(title, items, ground=DARK):
+    """A lit board over the counter: pictures, names, prices."""
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=ground)
+            d.rectangle([0, 0, N, 84], fill=RED)
+            fat(d, N / 2, 44, title, 54, YELLOW)
+            for k, (name, price, art, *more) in enumerate(items):
+                x, y = 128 + k % 2 * 256, 176 + k // 2 * 212
+                d.rounded_rectangle([x - 118, y - 82, x + 118, y + 118], 14, fill=CREAM)
+                art(d, x, y - 4, *(more or [104]))
+                fat(d, x, y + 72, name, 25, DARK)
+                fat(d, x, y + 100, price, 25, RED)
+        picture(t, go)
+    return draw_
+
+
+mf_menu_a = _menu("FAT BURGERS", [("BIG FAT", "$5.49", lambda d, x, y, w: burger(d, x, y, w, 3)), ("DOUBLE CHIN", "$4.29", burger), ("QUARTER TON", "$6.19", lambda d, x, y, w: burger(d, x, y - 4, w * 1.15, 2)), ("McCHEEKY", "$2.49", lambda d, x, y, w: burger(d, x, y, w, 1))])
+mf_menu_b = _menu("CHUBBY MEALS", [("CHIN NUGGETS", "$4.99", nuggets), ("FAT FRIES", "$2.99", fries, 84), ("FISH LIPS", "$4.79", lambda d, x, y, w: burger(d, x, y, w, 1, False)), ("WIDE WRAP", "$3.59", pie)])
+mf_menu_c = _menu("BREAKFAST", [("McMUFFTOP", "$3.89", muffin), ("HASH BROW", "$1.79", pie), ("JOWL CAKES", "$4.59", nuggets), ("FAT COFFEE", "$1.99", cup, 62)], (60, 34, 22))
+mf_menu_d = _menu("GULPS & SWEETS", [("BIG GULLET", "$1.99", cup, 62), ("FAT SHAKE", "$3.29", shake, 62), ("CHERRY CHEEK", "$1.59", pie), ("FAT FLURRY", "$3.99", lambda d, x, y, w: cup(d, x, y, w, (90, 150, 210)), 62)])
+
+
+def mf_kiosk(t):
+    """The screen to order at."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(248, 246, 240))
+        d.rectangle([0, 0, N, 92], fill=RED)
+        fat(d, N / 2, 48, "ORDER HERE", 60, YELLOW)
+        for k, (art, w) in enumerate(((burger, 90), (fries, 70), (cup, 48), (nuggets, 100), (muffin, 90), (shake, 48))):
+            x, y = 90 + k % 3 * 166, 190 + k // 3 * 150
+            d.rounded_rectangle([x - 74, y - 68, x + 74, y + 68], 14, fill=(255, 255, 255), outline=(214, 208, 196), width=4)
+            art(d, x, y, w)
+        d.rounded_rectangle([40, 424, 300, 494], 18, fill=YELLOW)
+        fat(d, 170, 460, "FEED ME", 40, DARK)
+        d.rounded_rectangle([320, 424, 472, 494], 18, fill=(210, 206, 198))
+        fat(d, 396, 460, "NOPE", 36, DARK)
+    picture(t, go)
+
+
+def mf_drive(t):
+    """The menu beside the drive-through lane."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=DARK)
+        d.rectangle([0, 0, N, 76], fill=RED)
+        fat(d, N / 2, 40, "DRIVE THRU", 56, YELLOW)
+        for c in range(3):
+            x = 88 + c * 168
+            d.rounded_rectangle([x - 78, 90, x + 78, N - 12], 10, fill=CREAM)
+            for r, (art, w) in enumerate((((burger, 100), (nuggets, 90)), ((fries, 80), (muffin, 90)), ((cup, 50), (shake, 50)))[c]):
+                art(d, x, 160 + r * 210, w)
+                for q in range(4):
+                    y = 222 + r * 210 + q * 16
+                    d.rectangle([x - 66, y, x + 10 + rng.integers(0, 24), y + 7], fill=(90, 70, 62))
+                    d.rectangle([x + 42, y, x + 66, y + 7], fill=RED)
+    picture(t, go)
+
+
+def mf_thru(t):
+    def go(d, rng):
+        red_plate(d)
+        fat(d, N / 2, 120, "DRIVE", 140, YELLOW)
+        fat(d, N / 2, 262, "THRU", 140, YELLOW)
+        d.polygon([(60, 392), (330, 392), (330, 346), (456, 424), (330, 502), (330, 456), (60, 456)], fill=CREAM)
+    picture(t, go)
+
+
+def mf_board(t):
+    """Black letters slid into rails on a lit white board."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(246, 244, 232))
+        for k, line in enumerate(("2 CHINS FOR $5", "NOW HIRING", "FAT FACES", "OPEN 24 HOURS")):
+            y = 66 + k * 128
+            d.rectangle([0, y + 52, N, y + 58], fill=(196, 194, 184))
+            size = min(92, int(92 * 460 / _font(92).getlength(line)))
+            for q, ch in enumerate(line):
+                x = N / 2 + _font(size).getlength(line[:q]) - _font(size).getlength(line) / 2
+                d.text((x, y + 44 + rng.uniform(-3, 3)), ch, font=_font(size), fill=(24, 22, 22) if k != 1 else (184, 26, 28), anchor="ls")
+    picture(t, go)
+
+
+def _poster(ground, top, art, low):
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=ground)
+            for q in range(24):
+                a0, a1 = q * np.pi / 12, (q + 0.5) * np.pi / 12
+                d.polygon([(256, 280), (256 + 520 * np.cos(a0), 280 + 520 * np.sin(a0)), (256 + 520 * np.cos(a1), 280 + 520 * np.sin(a1))], fill=tuple(int(v * 0.88) for v in ground))
+            art(d)
+            fat(d, N / 2, 66, top, min(84, int(84 * 430 / _font(84).getlength(top))), CREAM, edge=DARK)
+            fat(d, N / 2, 456, low, min(66, int(66 * 430 / _font(66).getlength(low))), CREAM, edge=DARK)
+        picture(t, go)
+    return draw_
+
+
+mf_poster_a = _poster(YELLOW, "THE BIG FAT", lambda d: burger(d, 256, 280, 290, 4), "BITE BIGGER")
+mf_poster_b = _poster(RED, "CHIN UP!", lambda d: fat_face(d, 256, 262, 130), "HAVE ANOTHER")
+mf_poster_c = _poster((70, 140, 200), "SHAKE IT", lambda d: (shake(d, 170, 280, 110), cup(d, 350, 290, 100)), "ALL OF IT")
+
+
+def mf_fry(t):
+    """A fryer from above: two vats of oil with baskets."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(168, 170, 172))
+        for x in (24, 268):
+            d.rounded_rectangle([x, 40, x + 220, 480], 14, fill=(70, 56, 36))
+            d.rounded_rectangle([x + 10, 50, x + 210, 470], 10, fill=(164, 112, 34))
+            for q in range(70):
+                a, b = x + 20 + rng.uniform(0, 180), 60 + rng.uniform(0, 390)
+                e = rng.uniform(2, 7)
+                d.ellipse([a - e, b - e, a + e, b + e], outline=(220, 170, 80), width=2)
+            for w in (0, 104):
+                for q in range(9):
+                    d.line([(x + 14 + w, 80 + q * 42), (x + 104 + w, 80 + q * 42)], fill=(206, 208, 208), width=3)
+                for q in range(5):
+                    d.line([(x + 14 + w + q * 22, 80), (x + 14 + w + q * 22, 420)], fill=(206, 208, 208), width=3)
+                if rng.random() < 0.7:
+                    for q in range(40):
+                        a, b, s = x + 20 + w + rng.uniform(0, 64), 90 + rng.uniform(0, 300), rng.uniform(-14, 14)
+                        d.line([(a, b), (a + 18, b + s)], fill=(248, 204, 92), width=7)
+    picture(t, go)
+
+
+def mf_grill(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(66, 62, 60))
+        for _ in range(60):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(10, 50)
+            d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], fill=tuple(int(v) for v in np.array((60, 54, 50)) + rng.uniform(-10, 10)))
+        for r in range(4):
+            for c in range(4):
+                if rng.random() < 0.75:
+                    x, y = 74 + c * 120, 74 + r * 120
+                    d.ellipse([x - 42, y - 42, x + 42, y + 42], fill=(110, 62, 40) if rng.random() < 0.6 else (170, 80, 66), outline=(50, 26, 18), width=5)
+        d.rectangle([0, 0, N, 14], fill=(150, 152, 154))
+    picture(t, go)
+
+
+def mf_burgers(t):
+    """The heated bins: wrapped burgers and boxes on their shelves."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(58, 44, 34))
+        for r in range(4):
+            y1 = 122 + r * 128
+            d.rectangle([0, y1 - 118, N, y1], fill=(96, 66, 40))
+            d.rectangle([0, y1 - 118, N, y1 - 108], fill=(255, 176, 90))
+            n = 5 if r % 2 == 0 else 4
+            w = N / n
+            col = (YELLOW, CREAM, RED, (120, 176, 90), (90, 150, 210))[int(rng.integers(5))]
+            for q in range(n):
+                if rng.random() < 0.18:
+                    continue
+                x = q * w
+                if r % 2 == 0:
+                    d.ellipse([x + 8, y1 - 70, x + w - 8, y1 - 6], fill=col, outline=DARK, width=3)
+                    d.line([(x + w * 0.35, y1 - 64), (x + w * 0.5, y1 - 40), (x + w * 0.65, y1 - 64)], fill=DARK, width=3)
+                else:
+                    d.polygon([(x + 8, y1 - 40), (x + 20, y1 - 80), (x + w - 20, y1 - 80), (x + w - 8, y1 - 40), (x + w - 14, y1 - 6), (x + 14, y1 - 6)], fill=col, outline=DARK)
+                    d.line([(x + 8, y1 - 40), (x + w - 8, y1 - 40)], fill=DARK, width=3)
+            d.rectangle([0, y1, N, y1 + 10], fill=(176, 178, 180))
+    picture(t, go)
+
+
+def mf_fountain(t):
+    """Eight kinds of pop, each with its lever."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(176, 178, 180))
+        d.rectangle([0, 0, N, 150], fill=RED)
+        fat(d, N / 2, 78, "BIG GULLET", 78, YELLOW)
+        d.rectangle([14, 330, N - 14, 452], fill=(26, 26, 28))
+        names = ("COLA", "DIET", "ROOT", "LIME", "GRAPE", "ORANGE", "RED POP", "WATER")
+        cols = ((120, 24, 24), (60, 60, 64), (92, 54, 30), (70, 150, 60), (110, 60, 140), (232, 124, 34), (214, 40, 60), (90, 160, 214))
+        for q in range(8):
+            x = 40 + q * 62
+            d.rounded_rectangle([x - 27, 170, x + 27, 292], 8, fill=cols[q])
+            size = min(20, int(20 * 46 / _font(20).getlength(names[q])))
+            d.text((x, 230), names[q], font=_font(size), fill=(255, 255, 250), anchor="mm")
+            d.rectangle([x - 7, 292, x + 7, 340], fill=(40, 40, 42))
+            d.polygon([(x - 12, 340), (x + 12, 340), (x + 8, 390), (x - 8, 390)], fill=(214, 214, 210))
+        d.rectangle([14, 452, N - 14, 500], fill=(120, 122, 124))
+        for q in range(30):
+            d.line([(20 + q * 16, 456), (20 + q * 16, 496)], fill=(60, 60, 62), width=4)
+    picture(t, go)
+
+
+def mf_till(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(24, 30, 40))
+        for r in range(6):
+            for c in range(6):
+                if c < 4:
+                    col = (RED, (230, 150, 40), (70, 140, 80), (60, 110, 180), (240, 236, 226))[int(rng.integers(5))]
+                    d.rounded_rectangle([10 + c * 82, 60 + r * 74, 84 + c * 82, 126 + r * 74], 8, fill=col)
+        d.rectangle([346, 60, 500, 420], fill=(244, 244, 238))
+        for q in range(8):
+            d.rectangle([358, 78 + q * 36, 420 + int(rng.integers(0, 40)), 88 + q * 36], fill=(70, 70, 74))
+            d.rectangle([466, 78 + q * 36, 490, 88 + q * 36], fill=(70, 70, 74))
+        d.rounded_rectangle([346, 432, 500, 500], 10, fill=(60, 170, 80))
+        d.text((423, 466), "PAY", font=_font(48), fill=(255, 255, 255), anchor="mm")
+        d.text((20, 30), "McFatface", font=_font(34), fill=YELLOW, anchor="lm")
+    picture(t, go)
+
+
+def mf_tray(t):
+    """A tray from above, with its paper, and what is left of a meal."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(112, 50, 34))
+        d.rectangle([26, 30, N - 26, N - 30], fill=CREAM)
+        fat_face(d, 256, 264, 74)
+        d.ellipse([60, 60, 220, 220], fill=BUN, outline=(170, 104, 40), width=6)
+        for q in range(26):
+            a, r = rng.uniform(0, 6.3), rng.uniform(0, 62)
+            d.ellipse([140 + r * np.cos(a) - 3, 140 + r * np.sin(a) - 3, 140 + r * np.cos(a) + 4, 140 + r * np.sin(a) + 3], fill=(255, 236, 190))
+        d.ellipse([350, 60, 460, 170], fill=(244, 244, 240), outline=(180, 180, 176), width=8)
+        d.ellipse([396, 106, 414, 124], fill=(60, 60, 60))
+        d.polygon([(300, 330), (460, 300), (480, 450), (330, 470)], fill=RED)
+        for q in range(24):
+            a, b = 250 + rng.uniform(0, 160), 300 + rng.uniform(0, 130)
+            d.line([(a, b), (a + rng.uniform(-60, 10), b + rng.uniform(-30, 30))], fill=(250, 206, 90), width=11)
+        d.rounded_rectangle([60, 360, 130, 420], 8, fill=(180, 24, 26))
+    picture(t, go)
+
+
+def mf_thanks(t):
+    """The flap of a waste bin."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(116, 60, 38))
+        d.rounded_rectangle([30, 60, N - 30, N - 60], 30, fill=(140, 76, 48), outline=(70, 32, 20), width=8)
+        fat(d, N / 2, 216, "THANK YOU", 74, YELLOW)
+        fat(d, N / 2, 312, "COME BACK FATTER", 40, CREAM)
+    picture(t, go)
+
+
+def mf_mural(t):
+    """The wall of the dining room: bold shapes, and faces among them. Repeats."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(244, 232, 204))
+        for q, col in enumerate((RED, YELLOW, (232, 120, 40), (150, 30, 34))):
+            y = 300 + q * 54
+            pts = [(x, y + 40 * np.sin((x / N + q * 0.18) * 2 * np.pi)) for x in range(0, N + 8, 8)]
+            d.polygon(pts + [(N, N), (0, N)], fill=col)
+        fat_face(d, 130, 180, 84)
+        burger(d, 372, 160, 170, 2)
+    picture(t, go)
+
+
+def mf_cups(t):
+    """A shelf's worth of paper cups, lids and fry boxes."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(60, 48, 40))
+        x = 4
+        while x < N - 20:
+            w = int(rng.integers(44, 70))
+            col = (RED, CREAM, YELLOW, (240, 240, 236))[int(rng.integers(4))]
+            step_ = int(rng.integers(9, 20))
+            for y in range(int(rng.integers(10, 200)), N, step_):
+                d.rounded_rectangle([x, y, x + w, y + step_ + 14], 5, fill=col, outline=tuple(int(v * 0.6) for v in col), width=2)
+            x += w + 5
+    picture(t, go)
+
+
+def mf_boxes(t):
+    """A carton from the supplier."""
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 150, "McFatface", 84, 255)
+    d.text((N / 2, 236), "FROZEN PATTIES", font=_font(40), fill=255, anchor="mm")
+    d.rectangle([60, 280, N - 60, 288], fill=255)
+    d.text((N / 2, 330), "400 CT  KEEP FAT", font=_font(36), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.62, 0.10, 0.10))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+
+
+def mf_balls(t):
+    """A pool of plastic balls."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(70, 40, 50))
+        cols = [(226, 40, 40), (250, 200, 40), (50, 120, 220), (60, 180, 80), (240, 130, 40), (170, 70, 180)]
+        for _ in range(420):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), 27
+            col = cols[int(rng.integers(6))]
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N):
+                    a, b = x + ox, y + oy
+                    if -r < a < N + r and -r < b < N + r:
+                        d.ellipse([a - r, b - r, a + r, b + r], fill=col, outline=tuple(int(v * 0.6) for v in col), width=3)
+                        d.ellipse([a - r * 0.5, b - r * 0.6, a, b - r * 0.1], fill=tuple(min(255, int(v * 0.5 + 128)) for v in col))
+    picture(t, go)
+
+
+# ------------------------------------------------------------------ All-Mart
+
+BLUE, NAVY, SUN, PAPER = (24, 92, 186), (14, 46, 104), (255, 190, 36), (250, 250, 246)
+STRIP = 4 * N                # goods are drawn 4 : 1 and squeezed into the square
+
+
+def cart_face(d, cx, cy, r, line=NAVY):
+    """Cartsy: a shopping cart that is very glad to see you."""
+    w = max(3, round(r * 0.07))
+    d.line([(cx + r * 0.80, cy - r * 0.62), (cx + r * 1.12, cy - r * 0.86)], fill=line, width=w * 2)
+    d.polygon([(cx - r * 1.02, cy - r * 0.62), (cx + r * 0.86, cy - r * 0.62), (cx + r * 0.62, cy + r * 0.42), (cx - r * 0.78, cy + r * 0.42)], fill=SUN, outline=line)
+    d.line([(cx - r * 1.02, cy - r * 0.62), (cx + r * 0.86, cy - r * 0.62), (cx + r * 0.62, cy + r * 0.42), (cx - r * 0.78, cy + r * 0.42), (cx - r * 1.02, cy - r * 0.62)], fill=line, width=w, joint="curve")
+    for e in (-1, 1):
+        x = cx - r * 0.06 + e * r * 0.34
+        d.ellipse([x - r * 0.20, cy - r * 0.48, x + r * 0.20, cy - r * 0.04], fill=PAPER, outline=line, width=w // 2 + 1)
+        d.ellipse([x - r * 0.09, cy - r * 0.32, x + r * 0.09, cy - r * 0.10], fill=line)
+    d.chord([cx - r * 0.50, cy - r * 0.42, cx + r * 0.38, cy + r * 0.34], 14, 166, fill=PAPER, outline=line, width=w // 2 + 1)
+    for q in range(1, 5):
+        x = cx - r * 0.42 + q * r * 0.145
+        d.line([(x, cy + r * 0.04), (x, cy + r * 0.27)], fill=line, width=max(1, w // 3))
+    d.line([(cx - r * 0.62, cy + r * 0.62), (cx + r * 0.66, cy + r * 0.62)], fill=line, width=w)
+    for x in (cx - r * 0.46, cx + r * 0.46):
+        d.ellipse([x - r * 0.18, cy + r * 0.62, x + r * 0.18, cy + r * 0.98], fill=line)
+        d.ellipse([x - r * 0.07, cy + r * 0.73, x + r * 0.07, cy + r * 0.87], fill=PAPER)
+
+
+def am_cart(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=BLUE)
+        for q in range(16):
+            a0, a1 = q * np.pi / 8, (q + 0.5) * np.pi / 8
+            d.polygon([(256, 256), (256 + 400 * np.cos(a0), 256 + 400 * np.sin(a0)), (256 + 400 * np.cos(a1), 256 + 400 * np.sin(a1))], fill=(34, 106, 204))
+        cart_face(d, 246, 258, 186)
+    picture(t, go)
+
+
+def _all_mart(half):
+    """Half of the name, five times as wide as high."""
+    def draw_(t):
+        big = Image.new("RGB", (5 * N, N), BLUE)
+        d = ImageDraw.Draw(big)
+        word, f = "All-Mart", _font(400)
+        x = 2.5 * N - (f.getlength(word) + 26 * (len(word) - 1)) / 2
+        for ch in word:
+            col = SUN if ch == "-" else PAPER
+            d.text((x, N * 0.79), ch, font=f, fill=col, anchor="ls", stroke_width=11, stroke_fill=col)
+            x += f.getlength(ch) + 26
+        big = big.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(big, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+am_name_a, am_name_b = _all_mart(0), _all_mart(1)
+
+
+def _rows(words, ground, ink, n=4):
+    """Signs of one line each, 4 : 1, one over the other (the game takes the one it needs)."""
+    def draw_(t):
+        big = Image.new("RGB", (N * 2, N * 2), ground)
+        d = ImageDraw.Draw(big)
+        h = 2 * N / n
+        for k, word in enumerate(words):
+            px = 190
+            while _font(px).getlength(word) * 1.12 > 2 * N * 0.90 or px > h * 0.70:
+                px -= 6
+            fat(d, N, h * (k + 0.5), word, px, ink)
+        t.c = np.asarray(big.resize((N, N), Image.LANCZOS), float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+am_out_a = _rows(["Grocery", "Home", "Pharmacy", "Pickup"], BLUE, PAPER)
+am_out_b = _rows(["Garden Center", "Tires & Lube", "Supercenter", "Enter"], BLUE, PAPER)
+am_dept_a = _rows(["GROCERY", "PRODUCE", "BAKERY", "DELI"], NAVY, PAPER)
+am_dept_b = _rows(["DAIRY", "MEAT", "FROZEN", "SNACKS"], NAVY, PAPER)
+am_dept_c = _rows(["PHARMACY", "BEAUTY", "CLOTHING", "SHOES"], NAVY, PAPER)
+am_dept_d = _rows(["ELECTRONICS", "TOYS", "SPORTS", "HARDWARE"], NAVY, PAPER)
+am_dept_e = _rows(["AUTO", "HOME", "GARDEN", "PETS"], NAVY, PAPER)
+am_dept_f = _rows(["BABY", "CLEANING", "CHECKOUT", "CUSTOMER SERVICE"], NAVY, PAPER)
+am_dept_g = _rows(["RESTROOMS", "EMPLOYEES ONLY", "SELF CHECKOUT", "OFFICE & BOOKS"], NAVY, PAPER)
+
+
+def am_digits(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=BLUE)
+        for k in range(10):
+            fat(d, 64 + k % 4 * 128, 64 + k // 4 * 128, str(k), 104, PAPER)
+    picture(t, go)
+
+
+def _deal(lines, art=None, ground=SUN, ink=NAVY):
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=ground)
+            d.rectangle([10, 10, N - 10, N - 10], outline=ink, width=8)
+            for k, (word, px) in enumerate(lines):
+                while _font(px).getlength(word) * 1.1 > N - 60:
+                    px -= 4
+                fat(d, N / 2, (110 if art else 150) + k * 104, word, px, ink)
+            if art:
+                art(d)
+        picture(t, go)
+    return draw_
+
+
+am_deal_a = _deal([("FALLBACK", 96), ("$ 9.97", 130), ("was $9.98", 60)])
+am_deal_b = _deal([("ALL OF IT", 92), ("ALWAYS", 96)], lambda d: cart_face(d, 250, 390, 92))
+am_deal_c = _deal([("PAY LESS.", 84), ("EXPECT", 84), ("LESS.", 84)], None, BLUE, PAPER)
+am_deal_d = _deal([("2 FOR $5", 100), ("1 for $2", 80)], lambda d: cart_face(d, 250, 390, 92), (214, 40, 36), PAPER)
+
+
+def am_price(t):
+    """The strip of price tags along a shelf's edge."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(206, 208, 208))
+        for q in range(4):
+            x = q * 128 + 14
+            y = SUN if q in (1,) else PAPER
+            d.rectangle([x, 60, x + 92, N - 60], fill=y, outline=(120, 120, 120), width=3)
+            d.rectangle([x + 10, 120, x + 50, 330], fill=(30, 30, 34))
+            d.rectangle([x + 60, 130, x + 82, 240], fill=(30, 30, 34))
+            for k in range(6):
+                d.line([(x + 14 + k * 12, 350), (x + 14 + k * 12, 420)], fill=(60, 60, 64), width=3 + k % 3)
+    picture(t, go)
+
+
+BRIGHT = [(222, 44, 40), (250, 186, 34), (32, 104, 196), (60, 160, 72), (240, 122, 36), (142, 60, 160), (28, 160, 176), (236, 92, 150)]
+SOBER = [(48, 84, 130), (150, 48, 44), (84, 112, 70), (196, 152, 70), (70, 66, 90), (180, 176, 164)]
+
+
+def _shade(c, k):
+    return tuple(int(min(255, max(0, v * k))) for v in c)
+
+
+def _pack(d, kind, x, w, h, col, word, rng, base=N):
+    """One package standing on the shelf: x its left side, w wide, h high (pixels)."""
+    y = base - h
+    dark, lite = _shade(col, 0.62), tuple(int(v * 0.35 + 165) for v in col)
+    ink = PAPER if sum(col) < 440 else (40, 34, 40)
+    band = (y + h * 0.18, y + h * 0.48)
+    if kind == "box":
+        d.rectangle([x, y, x + w, base], fill=col, outline=dark, width=4)
+        d.ellipse([x + w * 0.16, y + h * 0.52, x + w * 0.84, y + h * 0.92], fill=lite)
+        d.ellipse([x + w * 0.32, y + h * 0.60, x + w * 0.68, y + h * 0.84], fill=_shade(col, 0.8))
+    elif kind == "can":
+        for k in range(2):
+            y0 = base - h * (k + 1) / 2
+            d.rectangle([x, y0, x + w, y0 + h / 2 - 3], fill=col)
+            d.rectangle([x, y0, x + w, y0 + 12], fill=(196, 198, 200))
+            d.rectangle([x, y0 + h / 2 - 14, x + w, y0 + h / 2 - 3], fill=(150, 152, 156))
+            d.ellipse([x + w * 0.22, y0 + h * 0.27, x + w * 0.78, y0 + h * 0.43], fill=lite)
+            d.rectangle([x, y0, x + w * 0.10, y0 + h / 2], fill=dark)
+            d.rectangle([x + w * 0.90, y0, x + w, y0 + h / 2], fill=dark)
+        band = (base - h * 0.94, base - h * 0.76)
+    elif kind == "bottle":
+        glass = _shade(col, 0.7)
+        d.polygon([(x, base), (x, y + h * 0.42), (x + w * 0.34, y + h * 0.12), (x + w * 0.34, y + 14), (x + w * 0.66, y + 14), (x + w * 0.66, y + h * 0.12), (x + w, y + h * 0.42), (x + w, base)], fill=glass)
+        d.rectangle([x + w * 0.30, y, x + w * 0.70, y + h * 0.09], fill=lite)
+        d.rectangle([x, y + h * 0.48, x + w, y + h * 0.80], fill=col)
+        d.rectangle([x + w * 0.10, y + h * 0.36, x + w * 0.20, base - 12], fill=_shade(glass, 1.5))
+        band = (y + h * 0.50, y + h * 0.78)
+    elif kind == "bag":
+        d.polygon([(x + 6, y), (x + w - 6, y), (x + w, y + h * 0.10), (x + w - 5, y + h * 0.5), (x + w, base - 8), (x, base - 8), (x + 5, y + h * 0.5), (x, y + h * 0.10)], fill=col, outline=dark)
+        for q in range(9):
+            d.line([(x + 6 + q * (w - 12) / 8, y), (x + 6 + q * (w - 12) / 8, y + h * 0.06)], fill=dark, width=3)
+        d.ellipse([x + w * 0.14, y + h * 0.52, x + w * 0.86, y + h * 0.90], fill=lite)
+        d.line([(x + w * 0.12, y + h * 0.12), (x + w * 0.18, base - 30)], fill=lite, width=6)
+    elif kind == "jar":
+        d.rounded_rectangle([x, y + h * 0.16, x + w, base], 18, fill=_shade(col, 0.85))
+        d.rectangle([x + w * 0.08, y, x + w * 0.92, y + h * 0.17], fill=lite)
+        d.rectangle([x, y + h * 0.36, x + w, y + h * 0.80], fill=PAPER)
+        ink, band = dark, (y + h * 0.40, y + h * 0.64)
+        d.rectangle([x, y + h * 0.70, x + w, y + h * 0.76], fill=col)
+    elif kind == "spray":
+        d.rounded_rectangle([x, y + h * 0.34, x + w, base], 16, fill=col)
+        d.polygon([(x + w * 0.38, y + h * 0.34), (x + w * 0.38, y + h * 0.12), (x + w * 0.05, y + h * 0.12), (x + w * 0.05, y), (x + w * 0.80, y), (x + w * 0.66, y + h * 0.34)], fill=lite)
+        band = (y + h * 0.48, y + h * 0.68)
+        d.ellipse([x + w * 0.2, y + h * 0.72, x + w * 0.8, y + h * 0.92], fill=lite)
+    elif kind == "roll":
+        for k in range(3):
+            y0 = y + h * k / 3
+            d.rounded_rectangle([x, y0, x + w, y0 + h / 3 - 2], 12, fill=(246, 246, 242), outline=(198, 202, 206), width=4)
+        d.rectangle([x, y + h * 0.30, x + w, y + h * 0.66], fill=col)
+        band = (y + h * 0.34, y + h * 0.60)
+    elif kind == "jug":
+        d.rounded_rectangle([x, y + h * 0.26, x + w, base], 24, fill=(244, 246, 246), outline=(196, 202, 208), width=4)
+        d.polygon([(x + w * 0.1, y + h * 0.3), (x + w * 0.34, y + h * 0.08), (x + w * 0.66, y + h * 0.08), (x + w * 0.9, y + h * 0.3)], fill=(236, 240, 242))
+        d.rectangle([x + w * 0.32, y, x + w * 0.68, y + h * 0.10], fill=col)
+        d.rectangle([x + w * 0.06, y + h * 0.46, x + w * 0.94, y + h * 0.78], fill=col)
+        band = (y + h * 0.48, y + h * 0.74)
+    elif kind == "tray":
+        for k in range(3):
+            y0 = base - h * (k + 1) / 3
+            d.rounded_rectangle([x, y0 + 4, x + w, y0 + h / 3 - 4], 14, fill=(236, 232, 224))
+            d.rounded_rectangle([x + 10, y0 + 10, x + w - 10, y0 + h / 3 - 20], 14, fill=_shade(col, 0.9 + 0.15 * (k % 2)))
+            for _ in range(5):
+                a, b = rng.uniform(x + 20, x + w - 40), rng.uniform(y0 + 16, y0 + h / 3 - 34)
+                d.line([(a, b), (a + 30, b + 10)], fill=lite, width=5)
+            d.rectangle([x + w * 0.60, y0 + 16, x + w * 0.90, y0 + h / 6], fill=PAPER)
+        return
+    elif kind == "blister":
+        d.rectangle([x, y, x + w, base - 10], fill=col, outline=dark, width=4)
+        d.rounded_rectangle([x + w * 0.12, y + h * 0.36, x + w * 0.88, y + h * 0.90], 16, fill=(214, 226, 232), outline=(150, 170, 180), width=4)
+        thing = BRIGHT[int(rng.integers(8))]
+        d.ellipse([x + w * 0.34, y + h * 0.42, x + w * 0.66, y + h * 0.62], fill=thing)
+        d.rectangle([x + w * 0.30, y + h * 0.60, x + w * 0.70, y + h * 0.82], fill=_shade(thing, 0.7))
+        band = (y + h * 0.08, y + h * 0.30)
+    elif kind == "tool":
+        d.rectangle([x, y, x + w, base - 10], fill=(60, 62, 66))
+        d.rectangle([x, y, x + w, y + h * 0.24], fill=col)
+        a = x + w * rng.uniform(0.35, 0.65)
+        d.rounded_rectangle([a - w * 0.10, y + h * 0.52, a + w * 0.10, y + h * 0.94], 10, fill=col)
+        d.rectangle([a - w * 0.05, y + h * 0.30, a + w * 0.05, y + h * 0.54], fill=(206, 208, 212))
+        d.rectangle([a - w * 0.18, y + h * 0.29, a + w * 0.18, y + h * 0.37], fill=(206, 208, 212))
+        band = (y + h * 0.05, y + h * 0.20)
+    elif kind == "case":
+        d.rectangle([x, y, x + w, base], fill=(24, 26, 32), outline=(80, 84, 92), width=3)
+        d.rectangle([x + 6, y + h * 0.12, x + w - 6, base - 8], fill=col)
+        d.polygon([(x + 8, base - 10), (x + w * 0.5, y + h * 0.40), (x + w - 8, base - 10)], fill=dark)
+        d.ellipse([x + w * 0.55, y + h * 0.36, x + w * 0.85, y + h * 0.50], fill=lite)
+        band = (y + h * 0.14, y + h * 0.34)
+    px = int((band[1] - band[0]) * 0.80)
+    while px > 14 and _font(px).getlength(word) * 1.1 > w * 0.90:
+        px -= 3
+    if px > 14:
+        fat(d, x + w / 2, (band[0] + band[1]) / 2, word, px, ink)
+
+
+def _goods(kinds, words, wide, high=(0.80, 0.97), cols=BRIGHT, back=(48, 50, 54)):
+    """A shelf's worth of one thing: a few brands, several of each side by side. wide: pixels of 2048."""
+    def draw_(t):
+        big = Image.new("RGB", (STRIP, N), back)
+        d = ImageDraw.Draw(big)
+        x, last = 4.0, -1
+        while x < STRIP - 20:
+            k = int(rng_pick(t.rng, len(cols), last))
+            last = k
+            w, h = t.rng.uniform(*wide), N * t.rng.uniform(*high)
+            kind, word = kinds[int(t.rng.integers(len(kinds)))], words[int(t.rng.integers(len(words)))]
+            for _ in range(int(t.rng.integers(2, 4)) if w < 300 else 1):
+                if x + w > STRIP - 2:
+                    w = STRIP - 4 - x
+                    if w < wide[0] * 0.6:
+                        x = STRIP
+                        break
+                _pack(d, kind, x, w - 5, h, cols[k], word, t.rng)
+                x += w + 3
+        t.c = np.asarray(big.resize((N, N), Image.LANCZOS), float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+def rng_pick(rng, n, last):
+    k = int(rng.integers(n))
+    return k if k != last else (k + 1) % n
+
+
+g_cereal = _goods(["box"], ["CRUNCHOS", "SOGGIES", "BLOATIES", "OAT DUST", "FROOT ISH", "KORN"], (250, 330))
+g_cans = _goods(["can"], ["BEANS", "PEAS", "CORN", "SOUP", "CHILI", "SPAMMO"], (125, 150), (0.76, 0.86), BRIGHT + SOBER)
+g_soda = _goods(["bottle"], ["KOLA", "DR. PIPPA", "FIZZ", "GLUG", "MT. DO", "ROOT"], (165, 190), (0.92, 0.98))
+g_chips = _goods(["bag"], ["LAZY'S", "DORITOES", "CHEEZ AIR", "PUFFZ", "SALT", "CRISPO"], (280, 370))
+g_candy = _goods(["bag", "box"], ["GUMMI", "CHOKKO", "SOUR", "NUTZ", "TAFFY", "MINT"], (150, 210), (0.55, 0.75))
+g_bread = _goods(["bag"], ["WONDURR", "WHEAT", "BUNS", "RYE", "TOASTY"], (330, 440), (0.55, 0.66), [(240, 220, 180), (214, 160, 90), (236, 236, 230), (196, 130, 70), (90, 140, 200)])
+g_jars = _goods(["jar"], ["SALSA", "PRAGU", "PICKLES", "JELLY", "PNUT", "MAYO"], (140, 175), (0.60, 0.80), [(186, 40, 30), (200, 80, 36), (90, 130, 60), (110, 40, 90), (180, 120, 60), (230, 226, 206)])
+g_pasta = _goods(["box", "bag"], ["PASTA", "RICE", "MAC&GLUE", "NOODLZ", "HELPER"], (170, 260), (0.60, 0.80), [(30, 90, 170), (220, 60, 40), (240, 190, 60), (70, 140, 80), (236, 226, 200)])
+g_water = _goods(["bottle"], ["WATER", "H2OH", "SPRING", "TAP"], (110, 125), (0.78, 0.84), [(150, 200, 230), (120, 180, 220), (170, 214, 236)], (190, 206, 216))
+g_coffee = _goods(["jar", "bag"], ["FOLGRS", "MUD", "DECAF", "BEANZ", "TEA"], (190, 270), (0.62, 0.84), [(150, 40, 30), (60, 38, 28), (30, 110, 70), (200, 150, 60), (110, 70, 44)])
+g_pets = _goods(["bag"], ["KIBBLE", "MEOWZ", "GOOD BOY", "PURR", "BARKO"], (420, 560), (0.90, 0.98))
+g_clean = _goods(["spray", "bottle"], ["BLEECH", "SHYNE", "GRIME-X", "TYDE", "MR. SPIC"], (150, 230), (0.80, 0.96), [(40, 130, 210), (240, 130, 40), (70, 180, 90), (246, 214, 60), (160, 80, 190), (236, 240, 240)])
+g_paper = _goods(["roll"], ["BOUNTI", "SHARMIN", "SOFTISH", "2 PLY", "WIPE"], (250, 420), (0.92, 0.98), [(40, 120, 200), (70, 170, 90), (220, 70, 120), (130, 90, 190)], (90, 94, 100))
+g_baby = _goods(["bag", "jar"], ["HUGGEEZ", "PAMPURR", "WIPES", "MUSH"], (260, 420), (0.70, 0.96), [(120, 200, 220), (250, 170, 190), (160, 210, 130), (250, 214, 110), (170, 150, 220)])
+g_shampoo = _goods(["bottle", "spray"], ["SUDS", "PERTY", "DUV", "LATHER", "SILKISH"], (95, 135), (0.62, 0.86), [(90, 170, 210), (230, 120, 160), (130, 190, 110), (240, 236, 226), (150, 90, 170), (236, 170, 80)])
+g_meds = _goods(["box", "jar"], ["TYLENOPE", "COFF", "ACHE", "ANTACID", "ZZZ", "VITA-C"], (110, 170), (0.44, 0.60), [(210, 40, 40), (240, 240, 236), (30, 110, 180), (60, 160, 120), (246, 200, 60), (130, 70, 150)])
+g_makeup = _goods(["case", "blister"], ["LIPS", "LASH", "GLOW", "BLUSH", "NAILS"], (95, 140), (0.50, 0.70), [(30, 28, 34), (214, 60, 110), (240, 190, 180), (160, 40, 70), (210, 170, 110)])
+g_toys = _goods(["blister", "box"], ["ZAP MAN", "BARBARA", "HOT WHLZ", "LEGGO", "ROBO", "SLIME"], (230, 380), (0.80, 0.97))
+g_games = _goods(["case"], ["DOOMISH", "KART", "GOLF 27", "ZOMBIEZ", "FARM SIM", "CRAFT"], (150, 165), (0.66, 0.70), [(40, 90, 190), (60, 160, 60), (200, 40, 40), (110, 60, 160), (230, 150, 40)])
+g_gadgets = _goods(["case", "blister"], ["USB", "BUDZ", "CHARGR", "HDMI", "SPEAKR", "MOUSE"], (170, 260), (0.60, 0.85), [(40, 44, 54), (30, 80, 150), (230, 230, 230), (90, 94, 104), (200, 60, 40)])
+g_tools = _goods(["tool"], ["HAMMR", "DRILL", "GRIP", "STANLY", "TAPE"], (170, 260), (0.84, 0.97), [(240, 180, 30), (210, 50, 40), (40, 100, 180), (40, 140, 110), (240, 120, 30)])
+g_paint = _goods(["can"], ["PAINT", "PRIMER", "GLIDDY", "STAIN", "MATTE"], (250, 280), (0.94, 0.98), [(230, 230, 226), (70, 130, 190), (200, 70, 60), (90, 150, 90), (240, 190, 80)])
+g_oil = _goods(["jug", "bottle"], ["5W-30", "PENZOLE", "COOLNT", "WASHR", "DE-ICE"], (170, 250), (0.72, 0.95), [(240, 200, 40), (200, 40, 36), (40, 130, 200), (50, 160, 90), (30, 34, 40)])
+g_kitchen = _goods(["box"], ["TOASTR", "BLENDO", "POTS", "MIXIT", "KETTLE", "AIR FRYR"], (380, 560), (0.84, 0.97), SOBER + [(236, 236, 232), (30, 34, 40)])
+g_milk = _goods(["jug"], ["MILK", "2%", "SKIM", "WHOLE", "MOO"], (220, 240), (0.94, 0.98), [(200, 40, 40), (40, 110, 200), (230, 130, 170), (90, 170, 90)], (210, 220, 226))
+g_dairy = _goods(["jar", "box"], ["YOGRT", "BUTTR", "CHEEZE", "EGGS", "CREAM"], (110, 230), (0.40, 0.62), [(246, 226, 120), (90, 170, 220), (236, 120, 140), (250, 250, 246), (120, 180, 90)], (208, 218, 224))
+g_meat = _goods(["tray"], ["BEEF"], (300, 380), (0.92, 0.98), [(186, 40, 44), (206, 96, 86), (228, 150, 130), (150, 34, 40)], (214, 222, 226))
+g_deli = _goods(["bag", "tray"], ["HAM", "BOLONY", "TURKY", "DOGS", "BACUN"], (230, 330), (0.60, 0.80), [(220, 130, 130), (196, 60, 50), (240, 200, 160), (240, 190, 50)], (214, 222, 226))
+g_frozen = _goods(["box"], ["PIZZAH", "TV DINR", "WAFFLZ", "PEAS", "ICE CRM", "NUGZ"], (300, 420), (0.60, 0.92), BRIGHT, (196, 214, 226))
+g_garden = _goods(["bag", "spray", "box"], ["GRO", "SEEDZ", "WEED-B-GON", "BUG OFF", "DIRT"], (220, 380), (0.74, 0.96), [(60, 140, 60), (230, 190, 50), (150, 90, 50), (210, 60, 40), (110, 170, 70)])
+g_shoes = _goods(["box"], ["9", "10", "7 1/2", "11", "6"], (310, 340), (0.42, 0.46), [(196, 150, 100), (240, 236, 230), (60, 64, 72), (210, 60, 50), (60, 110, 180)])
+g_sports = _goods(["blister", "tool", "box"], ["HOOP", "BAIT", "YOGA", "CAMP", "AMMO-ISH"], (220, 400), (0.70, 0.96), [(230, 110, 40), (50, 120, 70), (40, 90, 160), (180, 40, 40), (90, 90, 60)])
+g_school = _goods(["box", "blister", "case"], ["PENZ", "GLUE", "CRAYOLO", "PAPER", "TAPE"], (130, 260), (0.50, 0.85))
+
+
+def _heap(cols, r, squash=1.0, leaf=0.0):
+    """Fruit and vegetables, seen from above and in front."""
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=_shade(cols[0], 0.35))
+            for _ in range(int(1500 * (30 / r) ** 2)):
+                x, y = rng.uniform(0, N), rng.uniform(0, N)
+                c = _shade(cols[int(rng.integers(len(cols)))], rng.uniform(0.82, 1.1))
+                a = rng.uniform(0, np.pi)
+                for ox in (-N, 0, N):
+                    for oy in (-N, 0, N):
+                        p, q = x + ox, y + oy
+                        if not (-r < p < N + r and -r < q < N + r):
+                            continue
+                        if leaf:
+                            pts = [(p + r * k * np.cos(a + b), q + r * k * np.sin(a + b)) for b, k in ((0, 1.2), (0.7, 0.7), (1.5, 0.5), (3.1, 1), (4.6, 0.5), (5.5, 0.7))]
+                            d.polygon(pts, fill=c, outline=_shade(c, 0.6))
+                            d.line([pts[0], pts[3]], fill=_shade(c, 1.35), width=3)
+                        else:
+                            d.ellipse([p - r, q - r * squash, p + r, q + r * squash], fill=c, outline=_shade(c, 0.6), width=2)
+                            d.ellipse([p - r * 0.5, q - r * squash * 0.6, p - r * 0.1, q - r * squash * 0.2], fill=_shade(c, 1.35))
+        picture(t, go)
+    return draw_
+
+
+p_apples = _heap([(196, 36, 34), (206, 60, 40), (170, 26, 32), (214, 140, 60)], 27)
+p_oranges = _heap([(242, 142, 30), (248, 160, 44), (232, 126, 24)], 27)
+p_lemons = _heap([(246, 214, 60), (240, 224, 90), (150, 190, 60)], 24, 0.8)
+p_potatoes = _heap([(176, 132, 84), (160, 116, 72), (190, 150, 104)], 30, 0.75)
+p_greens = _heap([(70, 140, 52), (96, 166, 66), (48, 112, 44), (130, 184, 90)], 46, 1.0, 1.0)
+p_bananas = _heap([(246, 212, 66), (236, 200, 56), (250, 224, 100)], 44, 0.28)
+
+
+def am_clothes(t):
+    """Clothes on a rail, seen from the side: a row of sleeves."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(40, 40, 46))
+        x = 0
+        while x < N:
+            w = int(rng.integers(13, 26))
+            c = (BRIGHT + SOBER + [(236, 236, 232), (40, 44, 60), (120, 124, 130)])[int(rng.integers(17))]
+            y = int(rng.integers(0, 14))
+            low = N - int(rng.integers(0, 90))
+            d.polygon([(x, y + 26), (x + w * 0.5, y), (x + w, y + 26), (x + w, low), (x, low)], fill=c)
+            d.line([(x + w - 2, y + 26), (x + w - 2, low)], fill=_shade(c, 0.55), width=5)
+            if rng.random() < 0.3:
+                for q in range(60, low, 44):
+                    d.rectangle([x, q, x + w, q + 16], fill=_shade(c, 1.4))
+            x += w
+    picture(t, go)
+
+
+def am_tv(t):
+    """What every television in the shop shows."""
+    def go(d, rng):
+        for y in range(N):
+            k = y / N
+            d.line([(0, y), (N, y)], fill=(int(250 - 130 * k), int(130 - 20 * k), int(70 + 100 * k)))
+        d.ellipse([180, 150, 330, 300], fill=(255, 236, 170))
+        d.polygon([(0, 330), (110, 210), (200, 300), (330, 190), (N, 340), (N, N), (0, N)], fill=(70, 50, 100))
+        d.rectangle([0, 390, N, N], fill=(36, 60, 120))
+        for q in range(24):
+            y = 396 + q * 5
+            d.line([(256 - 60 + q * 3, y), (256 + 60 - q * 2, y)], fill=(250, 190, 120), width=2)
+        fat(d, 256, 60, "8K-ISH", 56, PAPER)
+    picture(t, go)
+
+
+def am_tire(t):
+    """Treads."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(34, 34, 36))
+        for x in (100, 230, 282, 412):
+            d.rectangle([x - 8, 0, x + 8, N], fill=(14, 14, 15))
+        for y in range(0, N, 32):
+            for x, s in ((0, 1), (110, -1), (290, 1), (420, -1)):
+                d.line([(x, y), (x + 90, y + 16 * s)], fill=(14, 14, 15), width=8)
+    picture(t, go)
+
+
+def am_till(t):
+    """A till's screen, All-Mart style."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(236, 240, 246))
+        d.rectangle([0, 0, N, 80], fill=BLUE)
+        fat(d, 256, 42, "All-Mart", 54, PAPER)
+        for q in range(6):
+            y = 120 + q * 44
+            _words(d, rng, 30, 330, y, 12, (60, 66, 80), 1)
+            d.rectangle([400, y - 8, 480, y + 8], fill=(60, 66, 80))
+        d.rounded_rectangle([30, 400, 482, 490], 16, fill=(60, 170, 80))
+        fat(d, 256, 446, "PAY NOW", 54, PAPER)
+    picture(t, go)
+
+
+def am_lamp(t):
+    """A strip light, lit (the shaders make it glow)."""
+    t.c[:] = 1.0
+    t.m[:] = 0
+
+
+def am_carton(t):
+    """Brown boxes for the stock room."""
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 170, "All-Mart", 104, 255)
+    d.text((N / 2, 262), "STUFF, ASSORTED", font=_font(42), fill=255, anchor="mm")
+    d.rectangle([60, 300, N - 60, 308], fill=255)
+    d.text((N / 2, 350), "THIS SIDE UP-ISH", font=_font(36), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.10, 0.24, 0.52))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+
+
+# ------------------------------------------------------------------- Weijer
+
+WINE, PINE_, CREAM_, BUTTER = (158, 24, 34), (26, 74, 50), (252, 244, 226), (244, 214, 150)
+
+
+def pony_face(d, cx, cy, r, line=(58, 30, 24)):
+    """Wandy, the pony by the door. She has been there since 1974 and would like to go home."""
+    coat, mane, nose = (206, 144, 86), (92, 50, 32), (240, 206, 168)
+    w = max(3, round(r * 0.06))
+    for e in (-1, 1):                                                     # ears, one of them has given up
+        tip = (cx + e * r * 0.62, cy - r * (1.06 if e < 0 else 0.60))
+        d.polygon([(cx + e * r * 0.16, cy - r * 0.62), tip, (cx + e * r * 0.52, cy - r * 0.36)], fill=coat, outline=line, width=w)
+    d.polygon([(cx - r * 0.54, cy - r * 0.46), (cx - r * 0.30, cy - r * 0.72), (cx + r * 0.30, cy - r * 0.72), (cx + r * 0.54, cy - r * 0.46),
+               (cx + r * 0.42, cy + r * 0.40), (cx - r * 0.42, cy + r * 0.40)], fill=coat, outline=line, width=w)
+    d.ellipse([cx - r * 0.56, cy + r * 0.12, cx + r * 0.56, cy + r * 0.98], fill=nose, outline=line, width=w)
+    d.polygon([(cx - r * 0.34, cy - r * 0.92), (cx + r * 0.30, cy - r * 0.98), (cx + r * 0.36, cy - r * 0.46), (cx + r * 0.14, cy - r * 0.60),
+               (cx + r * 0.08, cy - r * 0.22), (cx - r * 0.08, cy - r * 0.56), (cx - r * 0.26, cy - r * 0.34)], fill=mane, outline=line)
+    for e in (-1, 1):
+        x, y = cx + e * r * 0.32, cy - r * 0.12
+        d.ellipse([x - r * 0.17, y - r * 0.17, x + r * 0.17, y + r * 0.17], fill=(255, 255, 250), outline=line, width=max(2, w // 2))
+        d.ellipse([x - r * 0.08, y - r * 0.02, x + r * 0.08, y + r * 0.14], fill=line)
+        d.chord([x - r * 0.19, y - r * 0.19, x + r * 0.19, y + r * 0.19], 180, 360, fill=mane if e < 0 else coat, outline=line, width=max(2, w // 2))      # half asleep
+        d.ellipse([cx + e * r * 0.20 - r * 0.06, cy + r * 0.34, cx + e * r * 0.20 + r * 0.06, cy + r * 0.48], fill=line)
+    d.line([(cx - r * 0.26, cy + r * 0.70), (cx + r * 0.10, cy + r * 0.70), (cx + r * 0.26, cy + r * 0.76)], fill=line, width=w)
+
+
+def wj_pony(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=WINE)
+        d.ellipse([34, 34, N - 34, N - 34], fill=CREAM_)
+        d.ellipse([52, 52, N - 52, N - 52], outline=PINE_, width=10)
+        pony_face(d, 256, 262, 172)
+    picture(t, go)
+
+
+def _weijer(half):
+    """Half of the name, five times as wide as high: slanted, with a tail under it."""
+    def draw_(t):
+        big = Image.new("L", (5 * N, N), 0)
+        d = ImageDraw.Draw(big)
+        word, f = "Weijer", _font(390)
+        x = 2.5 * N - (f.getlength(word) + 34 * (len(word) - 1)) / 2 + 20
+        for ch in word:
+            d.text((x, N * 0.70), ch, font=f, fill=255, anchor="ls", stroke_width=13, stroke_fill=255)
+            x += f.getlength(ch) + 34
+        d.polygon([(420, 440), (1500, 440), (2180, 452), (1500, 470), (420, 476)], fill=255)
+        big = big.transform(big.size, Image.AFFINE, (1, 0.20, -0.14 * N, 0, 1, 0), Image.BILINEAR)
+        im = Image.new("RGB", big.size, WINE)
+        im.paste(CREAM_, mask=big)
+        ImageDraw.Draw(im).rectangle([0, N - 14, 5 * N, N], fill=PINE_)
+        im = im.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(im, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+wj_name_a, wj_name_b = _weijer(0), _weijer(1)
+wj_out_a = _rows(["Fresh", "General", "Pharmacy", "Pickup-ish"], WINE, CREAM_)
+wj_out_b = _rows(["Garden", "Bottle Return", "Why not?", "Enter"], PINE_, CREAM_)
+# In the order of WeijerFloor.SIGNS.
+wj_dept_a = _rows(["FRESH MARKET", "BAKERY", "DELI & CHEESE", "BULK CANDY"], PINE_, CREAM_)
+wj_dept_b = _rows(["MEAT & FISH", "DAIRY", "FROZEN", "WINE & BEER"], WINE, CREAM_)
+wj_dept_c = _rows(["PANTRY", "SNACKS & POP", "COFFEE", "BREAKFAST"], PINE_, CREAM_)
+wj_dept_d = _rows(["PHARMACY", "BEAUTY", "CLOTHING", "SHOES"], WINE, CREAM_)
+wj_dept_e = _rows(["PETS & FISH TANKS", "HOME", "TOYS & BIKES", "ELECTRONICS"], PINE_, CREAM_)
+wj_dept_f = _rows(["OUTDOORS", "HARDWARE", "GARDEN", "BABY"], PINE_, CREAM_)
+wj_dept_g = _rows(["CHECKOUT", "SELF CHECKOUT", "SERVICE DESK", "CLEANING"], WINE, CREAM_)
+wj_dept_h = _rows(["BOTTLE RETURN", "EMPLOYEES ONLY", "RESTROOMS", "PARTY & BOOKS"], WINE, CREAM_)
+
+
+def wj_digits(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=PINE_)
+        for k in range(10):
+            fat(d, 64 + k % 4 * 128, 64 + k // 4 * 128, str(k), 104, CREAM_)
+    picture(t, go)
+
+
+wj_deal_a = _deal([("11 FOR $10", 90), ("BUY 11 OR", 72), ("PAY MORE", 72)], None, BUTTER, WINE)
+wj_deal_b = _deal([("PONY RIDES", 76), ("1 CENT", 104)], lambda d: pony_face(d, 256, 398, 84), CREAM_, WINE)
+wj_deal_c = _deal([("HIGH", 104), ("STANDARDS,", 72), ("PRICES TOO", 72)], None, PINE_, CREAM_)
+wj_deal_d = _deal([("WHY BUY?", 92), ("WHY NOT?", 92)], lambda d: pony_face(d, 256, 398, 84), WINE, CREAM_)
+
+
+def wj_till(t):
+    """A till's screen, Weijer style."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(250, 246, 236))
+        d.rectangle([0, 0, N, 84], fill=WINE)
+        fat(d, 256, 44, "Weijer", 60, CREAM_)
+        for q in range(5):
+            y = 124 + q * 40
+            _words(d, rng, 30, 330, y, 12, (70, 56, 50), 1)
+            d.rectangle([400, y - 8, 480, y + 8], fill=(70, 56, 50))
+        fat(d, 256, 350, "YOU SAVED $0.00", 44, WINE)
+        d.rounded_rectangle([30, 400, 482, 490], 16, fill=PINE_)
+        fat(d, 256, 446, "WHY NOT PAY?", 50, CREAM_)
+    picture(t, go)
+
+
+def wj_carton(t):
+    """Brown boxes for the stock room."""
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 170, "Weijer", 118, 255)
+    d.text((N / 2, 266), "HANDLE WITH SHRUGS", font=_font(38), fill=255, anchor="mm")
+    d.rectangle([60, 300, N - 60, 308], fill=255)
+    d.text((N / 2, 350), "1 OF POSSIBLY 12", font=_font(36), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.50, 0.08, 0.10))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+
+
+def wj_bottles(t):
+    """The front of a machine that takes empty bottles back."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=PINE_)
+        d.rectangle([0, 0, N, 96], fill=CREAM_)
+        fat(d, 256, 50, "10 CENTS", 74, PINE_)
+        d.ellipse([116, 116, 396, 396], fill=(190, 194, 196), outline=(120, 124, 128), width=10)
+        d.ellipse([150, 150, 362, 362], fill=(20, 22, 24))
+        d.ellipse([190, 190, 322, 322], outline=(60, 200, 90), width=8)
+        d.rounded_rectangle([40, 418, 330, 494], 10, fill=(30, 50, 44))
+        fat(d, 185, 456, "STICKY? YES", 40, (120, 240, 150))
+        d.rounded_rectangle([356, 418, 476, 494], 10, fill=(196, 46, 40))
+        fat(d, 416, 456, "CASH", 38, CREAM_)
+    picture(t, go)
+
+
+def wj_fish(t):
+    """A tank full of goldfish."""
+    def go(d, rng):
+        for y in range(N):
+            k = y / N
+            d.line([(0, y), (N, y)], fill=(int(60 - 34 * k), int(160 - 70 * k), int(206 - 60 * k)))
+        for x in range(-10, N, 7):
+            h = 26 + 12 * np.sin(x * 0.03) + rng.uniform(0, 10)
+            d.ellipse([x, N - h, x + 20, N + 14], fill=_shade(BRIGHT[int(rng.integers(8))], rng.uniform(0.7, 1.1)))
+        for _ in range(9):
+            x, h = rng.uniform(10, N - 10), rng.uniform(120, 320)
+            pts = [(x + 14 * np.sin(q * 0.9 + x), N - 20 - h * q / 8) for q in range(9)]
+            d.line(pts, fill=(40, int(rng.uniform(110, 170)), 60), width=9)
+        for _ in range(17):
+            x, y, r, e = rng.uniform(30, N - 30), rng.uniform(40, 420), rng.uniform(13, 27), 1 if rng.random() < 0.5 else -1
+            c = [(250, 130, 30), (250, 170, 50), (244, 240, 230), (240, 90, 40)][int(rng.integers(4))]
+            d.polygon([(x - e * r, y), (x - e * r * 1.9, y - r * 0.6), (x - e * r * 1.9, y + r * 0.6)], fill=_shade(c, 0.85))
+            d.ellipse([x - r * 1.25, y - r * 0.62, x + r * 1.25, y + r * 0.62], fill=c)
+            d.ellipse([x + e * r * 0.75 - 3, y - 6, x + e * r * 0.75 + 3, y], fill=(20, 20, 24))
+        for _ in range(40):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, 460), rng.uniform(2, 5)
+            d.ellipse([x - r, y - r, x + r, y + r], outline=(200, 230, 240), width=1)
+    picture(t, go)
+
+
+def wj_coffee(t):
+    """The board over the coffee counter."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(44, 32, 28))
+        fat(d, 256, 60, "CUP OF WHY", 66, BUTTER)
+        for q, (what, cost) in enumerate((("SMALL", "$4"), ("ALSO SMALL", "$5"), ("WARM MILK", "$6"), ("BURNT", "$3"), ("BEANS, LOOSE", "$2"))):
+            y = 150 + q * 66
+            d.text((40, y), what, font=_font(42), fill=CREAM_, anchor="lm")
+            d.text((N - 40, y), cost, font=_font(42), fill=BUTTER, anchor="rm")
+        d.text((256, 480), "ask for lids", font=_font(28), fill=(190, 170, 150), anchor="mm")
+    picture(t, go)
+
+
+def wj_bulk(t):
+    """Clear bins of candy, 4 by 2."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(206, 204, 198))
+        for a in range(4):
+            for b in range(2):
+                x, y = a * 128 + 6, b * 256 + 8
+                cols = [BRIGHT[int(k)] for k in rng.integers(0, 8, 3)] if rng.random() < 0.7 else [(92, 54, 34), (120, 74, 46), (226, 206, 176)]
+                d.rectangle([x, y, x + 116, y + 196], fill=(222, 226, 226))
+                for _ in range(260):
+                    p, q = rng.uniform(x + 8, x + 108), rng.uniform(y + 40, y + 188)
+                    c = _shade(cols[int(rng.integers(3))], rng.uniform(0.8, 1.1))
+                    d.ellipse([p - 9, q - 8, p + 9, q + 8], fill=c, outline=_shade(c, 0.6))
+                d.rectangle([x, y + 196, x + 116, y + 236], fill=CREAM_, outline=WINE, width=3)
+                _words(d, rng, x + 10, x + 100, y + 208, 12, WINE, 1)
+    picture(t, go)
+
+
+g_wine = _goods(["bottle"], ["MERLOH", "PINOH", "CHATOH", "RED", "BOXY"], (130, 150), (0.92, 0.98), [(236, 226, 200), (120, 24, 40), (220, 200, 150), (60, 70, 50), (200, 170, 180), (40, 34, 40)], (56, 38, 30))
+g_beer = _goods(["box", "can"], ["BUDD ISH", "BELL'Z", "LITE-ER", "OBERUN", "PABZT", "STOUT"], (300, 380), (0.66, 0.92), [(190, 40, 40), (30, 80, 160), (236, 190, 80), (240, 240, 236), (40, 90, 60), (230, 120, 40)], (30, 34, 40))
+
+
+# ------------------------------------------------------------------- Speedball
+
+FLAME, TAR, FOAM, LEMON = (236, 92, 22), (34, 34, 40), (250, 248, 240), (252, 204, 48)
+
+
+def ball_face(d, cx, cy, r, line=(24, 22, 26)):
+    """Rollo, a ball going much too fast. He can't stop and has stopped trying."""
+    w = max(3, round(r * 0.06))
+    for q, (dy, long) in enumerate(((-0.62, 1.25), (-0.22, 1.75), (0.20, 1.55), (0.60, 1.15))):       # what he leaves behind
+        y, h = cy + dy * r, r * 0.13
+        d.polygon([(cx - r * long, y), (cx - r * 0.5, y - h), (cx - r * 0.5, y + h)], fill=LEMON if q % 2 else FOAM)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=FLAME, outline=line, width=w)
+    d.chord([cx - r * 0.93, cy - r * 0.93, cx + r * 0.93, cy + r * 0.93], 200, 268, fill=(250, 140, 70))
+    d.arc([cx - r * 1.5, cy - r * 0.9, cx - r * 0.1, cy + r * 0.9], -62, 62, fill=line, width=max(2, w // 2))
+    # Goggles, pushed out of place by the wind.
+    d.line([(cx - r * 0.96, cy - r * 0.30), (cx + r * 0.95, cy - r * 0.16)], fill=line, width=round(r * 0.16))
+    for x, y, k in ((cx + r * 0.10, cy - r * 0.24, 0.34), (cx + r * 0.66, cy - r * 0.16, 0.27)):
+        d.ellipse([x - r * k, y - r * k, x + r * k, y + r * k], fill=FOAM, outline=line, width=round(w * 1.4))
+        d.ellipse([x + r * 0.02, y - r * 0.08, x + r * 0.16, y + r * 0.08], fill=line)
+    # Cheeks in the wind.
+    d.chord([cx - r * 0.12, cy + r * 0.12, cx + r * 0.78, cy + r * 0.74], -8, 188, fill=line)
+    d.chord([cx + r * 0.06, cy + r * 0.40, cx + r * 0.60, cy + r * 0.72], 0, 180, fill=(224, 80, 90))
+    for q in range(5):
+        x = cx - r * 0.04 + q * r * 0.15
+        d.rectangle([x, cy + r * 0.40, x + r * 0.13, cy + r * 0.50], fill=FOAM)
+
+
+def _checks(d, y0, n=16, rows=2, a=TAR, b=FOAM):
+    k = N / n
+    for r in range(rows):
+        for q in range(n):
+            d.rectangle([q * k, y0 + r * k, (q + 1) * k, y0 + (r + 1) * k], fill=a if (q + r) % 2 else b)
+
+
+def sb_ball(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=TAR)
+        d.ellipse([20, 20, N - 20, N - 20], outline=LEMON, width=10)
+        ball_face(d, 286, 256, 150)
+    picture(t, go)
+
+
+def _speedball(half):
+    """Half of the name, five times as wide as high: leaning forward, with streaks through it."""
+    def draw_(t):
+        big = Image.new("L", (5 * N, N), 0)
+        d = ImageDraw.Draw(big)
+        word, f = "SPEEDBALL", _font(330)
+        x = 2.5 * N - (f.getlength(word) + 22 * (len(word) - 1)) / 2 + 40
+        for ch in word:
+            d.text((x, N * 0.74), ch, font=f, fill=255, anchor="ls", stroke_width=13, stroke_fill=255)
+            x += f.getlength(ch) + 22
+        big = big.transform(big.size, Image.AFFINE, (1, 0.28, -0.15 * N, 0, 1, 0), Image.BILINEAR)
+        d = ImageDraw.Draw(big)
+        for y, long in ((200, 0.50), (268, 0.34), (330, 0.60)):                      # torn by the wind on the left
+            d.polygon([(0, y - 5), (0, y + 7), (5 * N * long, y + 1)], fill=0)
+        im = Image.new("RGB", big.size, FLAME)
+        im.paste(FOAM, mask=big)
+        d = ImageDraw.Draw(im)
+        for r in range(2):
+            for q in range(5 * N // 24 + 1):
+                d.rectangle([q * 24, N - 48 + r * 24, q * 24 + 23, N - 25 + r * 24], fill=TAR if (q + r) % 2 else FOAM)
+        im = im.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(im, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+sb_name_a, sb_name_b = _speedball(0), _speedball(1)
+sb_out = _rows(["Gas, Mostly", "Open 24/6", "Ice, Somehow", "Air $3"], TAR, LEMON)
+
+
+def sb_price(t):
+    """Glowing figures for the price sign, 4 by 4: 0 to 9, 9/10, a dash, then the names of the kinds."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(16, 16, 18))
+        for k in range(10):
+            fat(d, 64 + k % 4 * 128, 64 + k // 4 * 128, str(k), 124, (255, 96, 30))
+        d.text((320, 292), "9", font=_font(52), fill=(255, 96, 30), anchor="mm")
+        d.line([(292, 318), (348, 318)], fill=(255, 96, 30), width=6)
+        d.text((320, 348), "10", font=_font(48), fill=(255, 96, 30), anchor="mm")
+        d.rectangle([412, 308, 484, 332], fill=(255, 96, 30))
+        for k, w in enumerate(("OK", "MEH", "WOW", "DSL")):
+            fat(d, 64 + k * 128, 448, w, 52, FOAM)
+    picture(t, go)
+
+
+sb_dept_a = _rows(["COFFEE", "COLD DRINKS", "SNACKS", "HOT-ISH FOOD"], FLAME, FOAM)
+sb_dept_b = _rows(["BEER CAVE", "PAY HERE", "RESTROOM (1)", "EMPLOYEES ONLY"], TAR, LEMON)
+
+
+def sb_pump(t):
+    """The upper face of a fuel pump."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(206, 208, 208))
+        d.rounded_rectangle([40, 24, 472, 208], 14, fill=(26, 30, 34))
+        for q, (a, b) in enumerate((("THIS SALE $", "0.00"), ("GALLONS", "0.000"))):
+            d.text((58, 72 + q * 88), a, font=_font(30), fill=(180, 190, 180), anchor="lm")
+            d.text((456, 72 + q * 88), b, font=_font(76), fill=(130, 240, 150), anchor="rm")
+        for q, (no, name, col) in enumerate((("87", "OK", (40, 90, 170)), ("89", "MEH", (60, 130, 70)), ("93", "WOW", (196, 40, 36)))):
+            x = 40 + q * 148
+            d.rounded_rectangle([x, 228, x + 136, 372], 12, fill=LEMON, outline=TAR, width=4)
+            fat(d, x + 68, 280, no, 76, TAR)
+            d.rectangle([x + 10, 328, x + 126, 364], fill=col)
+            d.text((x + 68, 346), name, font=_font(30), fill=FOAM, anchor="mm")
+        d.rounded_rectangle([40, 392, 200, 492], 8, fill=(40, 44, 48))
+        d.rectangle([64, 432, 176, 442], fill=(10, 10, 12))
+        d.text((120, 470), "CARD?", font=_font(26), fill=LEMON, anchor="mm")
+        for a in range(4):
+            for b in range(3):
+                d.rounded_rectangle([222 + a * 34, 394 + b * 34, 250 + a * 34, 422 + b * 34], 5, fill=(70, 74, 78))
+        d.rectangle([370, 394, 472, 492], fill=FOAM, outline=TAR, width=3)
+        _words(d, rng, 380, 462, 408, 11, (90, 90, 90), 4)
+    picture(t, go)
+
+
+def sb_pumptop(t):
+    """What you read while it fills up."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=FLAME)
+        fat(d, 256, 60, "STILL", 92, FOAM)
+        fat(d, 256, 150, "FILLING?", 92, FOAM)
+        ball_face(d, 290, 316, 92)
+        d.rectangle([0, 424, N, N], fill=TAR)
+        fat(d, 256, 468, "2 DOGS, 1 REGRET $3", 42, LEMON)
+    picture(t, go)
+
+
+sb_deal_a = _deal([("2 DOGS", 104), ("1 REGRET", 80), ("$3", 110)], None, LEMON, TAR)
+sb_deal_b = _deal([("CARDBOARD", 78), ("PIZZA $2", 88)], lambda d: ball_face(d, 286, 396, 82), FLAME, FOAM)
+sb_deal_c = _deal([("SLOW DOWN", 78), ("AND BUY", 84), ("SOMETHING", 78)], None, TAR, LEMON)
+sb_deal_d = _deal([("64 OZ", 116), ("IS SMALL", 88)], lambda d: ball_face(d, 286, 396, 82), FOAM, FLAME)
+
+
+def sb_slush(t):
+    """Four windows with frozen drinks going round and round."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(44, 46, 52))
+        for q, (col, name) in enumerate((((220, 40, 60), "RED"), ((40, 120, 230), "BLUE"), ((150, 220, 40), "OUCH"), ((240, 130, 30), "HEAT"))):
+            x = q * 128
+            d.rounded_rectangle([x + 8, 96, x + 120, 372], 14, fill=_shade(col, 0.72))
+            for k in range(70):
+                px, py, r = rng.uniform(x + 18, x + 110), rng.uniform(108, 362), rng.uniform(4, 13)
+                d.ellipse([px - r, py - r * 0.6, px + r, py + r * 0.6], fill=_shade(col, rng.uniform(0.85, 1.3)))
+            d.line([(x + 22, 130 + 14 * q), (x + 106, 330 - 10 * q)], fill=FOAM, width=8)
+            d.rectangle([x + 8, 384, x + 120, 440], fill=FOAM)
+            fat(d, x + 64, 412, name, 34, _shade(col, 0.8))
+            d.rectangle([x + 48, 448, x + 80, 500], fill=(20, 20, 22))
+        d.rectangle([0, 0, N, 84], fill=FLAME)
+        fat(d, 256, 42, "BRAIN FREEZE", 58, FOAM)
+    picture(t, go)
+
+
+def sb_roller(t):
+    """Hot dogs on their rollers, from above. Some have been there a while."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(90, 92, 94))
+        for q in range(8):
+            y = q * 64
+            d.rectangle([0, y, N, y + 30], fill=(176, 180, 182))
+            d.rectangle([0, y + 6, N, y + 12], fill=(226, 230, 232))
+            if q in (3, 6):
+                continue
+            x = rng.uniform(4, 30)
+            while x < N - 100:
+                long = rng.uniform(120, 150)
+                c = [(176, 74, 46), (150, 58, 38), (92, 44, 32), (196, 104, 60)][int(rng.integers(4))]
+                d.rounded_rectangle([x, y + 28, x + long, y + 62], 17, fill=c)
+                d.line([(x + 14, y + 37), (x + long - 14, y + 37)], fill=_shade(c, 1.35), width=5)
+                for k in range(4):
+                    d.line([(x + 22 + k * 30, y + 34), (x + 34 + k * 30, y + 56)], fill=_shade(c, 0.6), width=3)
+                x += long + rng.uniform(8, 40)
+    picture(t, go)
+
+
+def sb_hotcase(t):
+    """A warm glass case: pizza, pretzels, things in paper."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(94, 54, 26))
+        for q in range(3):
+            y = q * 170 + 6
+            d.rectangle([0, y, N, y + 158], fill=(206, 130, 60))
+            d.rectangle([0, y + 140, N, y + 158], fill=(150, 154, 156))
+            for k in range(3):
+                cx = 86 + k * 170
+                if q == 0:
+                    d.polygon([(cx - 66, y + 134), (cx + 66, y + 134), (cx, y + 36)], fill=(238, 184, 80), outline=(160, 90, 40))
+                    for _ in range(5):
+                        a, b = cx + rng.uniform(-30, 30), y + rng.uniform(86, 124)
+                        d.ellipse([a - 10, b - 8, a + 10, b + 8], fill=(178, 40, 30))
+                elif q == 1:
+                    for o in (-26, 26):
+                        d.ellipse([cx + o - 34, y + 50, cx + o + 34, y + 112], outline=(140, 76, 34), width=17)
+                    d.arc([cx - 50, y + 70, cx + 50, y + 142], 10, 170, fill=(140, 76, 34), width=17)
+                else:
+                    c = [(236, 232, 220), FLAME, LEMON][k]
+                    d.rounded_rectangle([cx - 60, y + 72, cx + 60, y + 138], 16, fill=c, outline=_shade(c, 0.6), width=3)
+                    d.text((cx, y + 106), ("MEAT", "EGG?", "BUN")[k], font=_font(34), fill=TAR, anchor="mm")
+    picture(t, go)
+
+
+def sb_scratch(t):
+    """Scratch tickets behind plastic, 4 by 4."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(40, 42, 48))
+        names = ("LOSE BIG", "NOPE", "$5 = $1", "ALMOST", "TRY 2", "MI LOTTO-ISH", "SO CLOSE", "BROKE 7S")
+        for q in range(16):
+            x, y = q % 4 * 128 + 6, q // 4 * 128 + 6
+            c = BRIGHT[int(rng.integers(8))]
+            d.rectangle([x, y, x + 116, y + 116], fill=c)
+            d.rectangle([x + 8, y + 54, x + 108, y + 106], fill=(196, 198, 200))
+            for k in range(3):
+                d.ellipse([x + 14 + k * 32, y + 64, x + 40 + k * 32, y + 90], fill=(150, 152, 156))
+            word = names[int(rng.integers(8))]
+            px = 34
+            while _font(px).getlength(word) > 104:
+                px -= 2
+            d.text((x + 58, y + 28), word, font=_font(px), fill=FOAM, anchor="mm", stroke_width=2, stroke_fill=TAR)
+    picture(t, go)
+
+
+def sb_smokes(t):
+    """The wall behind the counter: small boxes in rows."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(38, 38, 42))
+        for r in range(6):
+            y = r * 85
+            c, x = (200, 40, 40), 3
+            while x < N - 20:
+                if rng.random() < 0.35:
+                    c = [(200, 40, 40), (240, 240, 236), (40, 90, 60), (40, 70, 140), (206, 170, 90), (30, 30, 34), (90, 160, 170)][int(rng.integers(7))]
+                if rng.random() > 0.05:
+                    d.rectangle([x, y + 8, x + 36, y + 66], fill=c, outline=_shade(c, 0.6), width=2)
+                    d.rectangle([x + 4, y + 14, x + 32, y + 28], fill=FOAM if sum(c) < 500 else (190, 40, 40))
+                    d.rectangle([x + 10, y + 40, x + 26, y + 52], fill=_shade(c, 1.4) if sum(c) < 500 else (120, 120, 120))
+                x += 40
+            d.rectangle([0, y + 68, N, y + 84], fill=(206, 208, 208))
+            for q in range(9):
+                d.rectangle([q * 58 + 6, y + 70, q * 58 + 44, y + 82], fill=LEMON if q % 3 == 0 else FOAM)
+    picture(t, go)
+
+
+def sb_till(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(246, 244, 238))
+        d.rectangle([0, 0, N, 84], fill=FLAME)
+        fat(d, 256, 44, "SPEEDBALL", 58, FOAM)
+        for q in range(8):
+            x, y = 26 + q % 4 * 118, 104 + q // 4 * 92
+            d.rounded_rectangle([x, y, x + 106, y + 80], 10, fill=[LEMON, (120, 180, 230), (150, 210, 130), (236, 150, 150)][(q * 3 + q // 4) % 4])
+            d.text((x + 53, y + 40), ("PUMP 1", "PUMP 2", "PUMP ?", "DOG", "SLUSH", "SMOKES", "LOTTO", "MAP")[q], font=_font(25), fill=TAR, anchor="mm")
+        fat(d, 256, 330, "TOTAL $41.97", 58, TAR)
+        d.rounded_rectangle([30, 390, 482, 490], 16, fill=TAR)
+        fat(d, 256, 440, "ROUND UP? YES/YES", 40, LEMON)
+    picture(t, go)
+
+
+def sb_coffee(t):
+    """The board over the coffee."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=TAR)
+        d.rectangle([0, 0, N, 104], fill=FLAME)
+        fat(d, 256, 54, "HOT BEAN WATER", 54, FOAM)
+        for q, (what, col) in enumerate((("DARK", (90, 50, 30)), ("DARKER", (60, 32, 20)), ("FROM MONDAY", (40, 26, 20)), ("HAZELNOT", (170, 116, 66)), ("DECAF (WHY)", (150, 80, 40)))):
+            y = 150 + q * 70
+            d.ellipse([36, y - 24, 84, y + 24], fill=col, outline=FOAM, width=5)
+            d.text((108, y), what, font=_font(42), fill=FOAM, anchor="lm")
+        _checks(d, 480, 32, 2)
+    picture(t, go)
+
+
+g_energy = _goods(["can", "can", "bottle"], ["ZAPP", "JITTER", "AWAKE", "NO NAP", "VOLT", "HUMM"], (100, 122), (0.80, 0.94), [(30, 30, 34), (40, 200, 90), (40, 110, 220), (230, 50, 60), (240, 220, 60), (200, 204, 206)], (26, 28, 32))
+g_jerky = _goods(["bag"], ["JERKY", "CHEW", "BEEF?", "NUTS", "SEEDS", "SALT"], (170, 220), (0.80, 0.95), [(130, 40, 30), (60, 40, 30), (200, 120, 40), (40, 70, 50), (170, 30, 30), (220, 190, 120)], (60, 52, 46))
+
+
+def sb_air(t):
+    """The front of the machine that sells air."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=LEMON)
+        fat(d, 256, 78, "AIR", 128, TAR)
+        d.rectangle([0, 150, N, 206], fill=TAR)
+        fat(d, 256, 178, "USED TO BE FREE", 42, FOAM)
+        d.rounded_rectangle([60, 236, 280, 360], 12, fill=(30, 34, 38))
+        fat(d, 170, 298, "$3.00", 60, (255, 96, 30))
+        d.rectangle([330, 236, 440, 300], fill=(180, 184, 186), outline=TAR, width=4)
+        d.rectangle([378, 248, 392, 288], fill=TAR)
+        d.ellipse([350, 320, 420, 390], fill=(206, 40, 36), outline=TAR, width=5)
+        for q in range(9):
+            d.rectangle([60, 400 + q * 11, 452, 404 + q * 11], fill=(150, 120, 30))
+    picture(t, go)
+
+
+def sb_carton(t):
+    """Brown boxes for the back room."""
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 170, "SPEEDBALL", 84, 255)
+    d.text((N / 2, 256), "THROW WITH CARE", font=_font(44), fill=255, anchor="mm")
+    d.rectangle([60, 300, N - 60, 308], fill=255)
+    d.text((N / 2, 350), "BEST BEFORE OPENING", font=_font(34), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.62, 0.22, 0.06))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+
+
+# ------------------------------------------------------------------ Clown Bitch
+
+PINK, TEAL, PLUM, CHALK = (232, 44, 122), (24, 160, 160), (58, 22, 62), (255, 244, 232)
+WIG, BLUSH = (28, 178, 172), (250, 150, 180)
+
+
+def clown_face(d, cx, cy, r, line=PLUM):
+    """She has heard your order. She has thoughts about it."""
+    w = max(2, round(r * 0.05))
+
+    def dot(x, y, a, b=None, **k):
+        b = b or a
+        d.ellipse([cx + r * (x - a), cy + r * (y - b), cx + r * (x + a), cy + r * (y + b)], **k)
+    for k in range(9):                                  # a ruff
+        x = (k - 4) * 0.24
+        dot(x, 1.02 - 0.05 * abs(k - 4), 0.17, 0.20, fill=CHALK if k % 2 else PINK, outline=line, width=w)
+    for e in (-1, 1):                                   # her wig: two storms of curls
+        for x, y, a in ((0.98, 0.34, 0.24), (1.16, 0.02, 0.30), (1.06, -0.36, 0.30), (0.78, -0.62, 0.26)):
+            dot(e * x, y, a, fill=WIG, outline=line, width=w)
+        for x, y, a in ((0.95, 0.10, 0.26), (0.90, -0.28, 0.28)):
+            dot(e * x, y, a, fill=WIG)
+        for x, y in ((1.14, 0.02), (1.04, -0.36)):
+            d.arc([cx + r * (e * x - 0.15), cy + r * (y - 0.15), cx + r * (e * x + 0.15), cy + r * (y + 0.15)], 20, 270, fill=line, width=max(1, w // 2))
+    dot(0, 0.02, 0.86, 0.92, fill=CHALK, outline=line, width=w)
+    for e in (-1, 1):
+        x = cx + e * r * 0.34
+        d.polygon([(x - r * 0.15, cy - r * 0.18), (x, cy - r * 0.62), (x + r * 0.15, cy - r * 0.18), (x, cy + r * 0.24)], fill=TEAL if e < 0 else PINK)
+        dot(e * 0.34, -0.14, 0.17, 0.13, fill=(255, 255, 255), outline=line, width=w)
+        d.chord([x - r * 0.17, cy - r * 0.27, x + r * 0.17, cy - r * 0.01], 180, 360, fill=PLUM if e < 0 else (120, 30, 90))       # lids at half mast
+        dot(e * 0.34 + 0.05, -0.09, 0.06, 0.065, fill=line)
+        for q in (-1, 0, 1):
+            d.line([(x + q * r * 0.12, cy - r * 0.24), (x + q * r * 0.17 + e * r * 0.03, cy - r * 0.35)], fill=line, width=w)
+        dot(e * 0.60, 0.24, 0.13, 0.11, fill=BLUSH)
+    # One eyebrow has left.
+    d.line([(cx - r * 0.58, cy - r * 0.40), (cx - r * 0.18, cy - r * 0.36)], fill=line, width=w * 2)
+    d.arc([cx + r * 0.10, cy - r * 0.80, cx + r * 0.64, cy - r * 0.34], 190, 335, fill=line, width=w * 2)
+    d.chord([cx - r * 0.50, cy - r * 0.10, cx + r * 0.56, cy + r * 0.74], 8, 168, fill=PINK, outline=line, width=w)
+    d.chord([cx - r * 0.36, cy + r * 0.06, cx + r * 0.42, cy + r * 0.62], 10, 166, fill=(255, 255, 255), outline=line, width=max(1, w // 2))
+    d.line([(cx + r * 0.46, cy + r * 0.38), (cx + r * 0.60, cy + r * 0.22)], fill=line, width=w)
+    dot(0.0, 0.12, 0.17, fill=(226, 30, 44), outline=line, width=w)
+    dot(-0.05, 0.06, 0.045, fill=(255, 210, 210))
+    dot(-0.36, 0.52, 0.03, fill=line)                   # a beauty mark
+    # A hat for a much smaller clown, with a flower.
+    d.polygon([(cx - r * 0.12, cy - r * 0.86), (cx + r * 0.52, cy - r * 0.76), (cx + r * 0.34, cy - r * 1.42)], fill=PLUM, outline=line)
+    for q in (0.3, 0.62):
+        d.line([(cx + r * (-0.12 + 0.46 * q), cy - r * (0.86 + 0.56 * q)), (cx + r * (0.52 - 0.18 * q), cy - r * (0.76 + 0.66 * q))], fill=PINK, width=w)
+    dot(0.34, -1.44, 0.10, fill=CHALK, outline=line, width=w)
+
+
+def _tent(d, cx, cy, a, b, n=12, far=900):
+    """Rays of a circus tent."""
+    for q in range(n * 2):
+        a0, a1 = q * np.pi / n, (q + 1) * np.pi / n
+        d.polygon([(cx, cy), (cx + far * np.cos(a0), cy + far * np.sin(a0)), (cx + far * np.cos(a1), cy + far * np.sin(a1))], fill=a if q % 2 else b)
+
+
+def _scallops(d, y, w, col, r=None):
+    for x in range(0, N, w):
+        d.ellipse([x, y - (r or w // 2), x + w, y + (r or w // 2)], fill=col)
+
+
+def _bounce(d, x, y, text, px, fill, edge=PLUM, up=0.06, gap=0.05):
+    """Letters that don't stand still."""
+    f = _font(px)
+    k = max(2, round(px * 0.05))
+    g = px * gap
+    spots = []
+    a = x - (sum(f.getlength(c) + g for c in text) - g) / 2
+    for q, ch in enumerate(text):
+        spots.append((a, y + px * up * (1 if q % 2 else -1), ch))
+        a += f.getlength(ch) + g
+    for a, b, ch in spots:
+        d.text((a, b), ch, font=f, fill=edge, anchor="lm", stroke_width=k * 2 + 2, stroke_fill=edge)
+    for q, (a, b, ch) in enumerate(spots):
+        c = fill[q % len(fill)] if isinstance(fill, list) else fill
+        d.text((a, b), ch, font=f, fill=c, anchor="lm", stroke_width=k, stroke_fill=c)
+
+
+def cb_face(t):
+    def go(d, rng):
+        _tent(d, N / 2, N * 0.56, PINK, (246, 92, 152))
+        d.ellipse([34, 40, N - 34, N - 28], fill=(255, 208, 92), outline=PLUM, width=12)
+        clown_face(d, N / 2, N * 0.56, N * 0.265)
+    picture(t, go)
+
+
+def _clown_bitch(half):
+    def draw_(t):
+        big = Image.new("RGB", (5 * N, N), PINK)
+        d = ImageDraw.Draw(big)
+        for x in range(0, 5 * N, 160):                  # like the side of a tent
+            d.rectangle([x, 0, x + 79, N], fill=(240, 74, 142))
+        d.rectangle([0, 0, 5 * N, 26], fill=TEAL)
+        d.rectangle([0, N - 26, 5 * N, N], fill=TEAL)
+        for x in range(24, 5 * N, 64):                  # bulbs
+            for y in (13, N - 13):
+                d.ellipse([x - 9, y - 9, x + 9, y + 9], fill=(255, 236, 170))
+        _bounce(d, 2.5 * N, N * 0.51, "Clown Bitch", 372, [CHALK, (255, 214, 90)], up=0.035)
+        big = big.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(big, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+cb_name_a, cb_name_b = _clown_bitch(0), _clown_bitch(1)
+
+
+def square_burger(d, cx, cy, w, layers=2):
+    """The corners stick out. They mean to."""
+    h = w * 0.13
+    y = cy + h * (layers + 1.2)
+    d.rounded_rectangle([cx - w * 0.44, y - h, cx + w * 0.44, y], h * 0.4, fill=BUN)
+    for k in range(layers):
+        y -= h
+        d.rectangle([cx - w * 0.58, y - h, cx + w * 0.58, y], fill=PATTY, outline=(60, 32, 20), width=2)
+        d.polygon([(cx - w * 0.50, y - h), (cx + w * 0.50, y - h), (cx + w * 0.34, y - h * 0.2)], fill=CHEESE)
+        y -= h * 0.2
+    d.rounded_rectangle([cx - w * 0.52, y - h * 1.2, cx + w * 0.52, y - h * 0.7], h * 0.2, fill=SALAD)
+    d.rectangle([cx - w * 0.40, y - h * 1.6, cx + w * 0.40, y - h * 1.2], fill=(214, 60, 48))
+    d.chord([cx - w * 0.44, y - h * 4.8, cx + w * 0.44, y + h * 1.6], 180, 360, fill=BUN)
+    d.ellipse([cx - h * 0.55, y - h * 5.5, cx + h * 0.55, y - h * 4.4], fill=(226, 30, 44))
+
+
+def cb_fries(d, cx, cy, w):
+    fries(d, cx, cy, w)
+    d.polygon([(cx - w * 0.50, cy - w * 0.20), (cx + w * 0.50, cy - w * 0.20), (cx + w * 0.38, cy + w * 0.55), (cx - w * 0.38, cy + w * 0.55)], fill=TEAL)
+    for k in range(3):
+        x = cx + (k - 1) * w * 0.28
+        d.polygon([(x - w * 0.06, cy - w * 0.20), (x + w * 0.06, cy - w * 0.20), (x + w * 0.045, cy + w * 0.55), (x - w * 0.045, cy + w * 0.55)], fill=CHALK)
+
+
+def cb_cup(d, cx, cy, w, col=PINK):
+    cup(d, cx, cy, w, col)
+    d.polygon([(cx - w * 0.48, cy - w * 0.7), (cx + w * 0.48, cy - w * 0.7), (cx + w * 0.36, cy + w * 0.78), (cx - w * 0.36, cy + w * 0.78)], fill=col)
+    clown_face(d, cx, cy + w * 0.08, w * 0.26)
+
+
+def frostbitch(d, cx, cy, w):
+    """Too thick for a straw, too thin for a plate."""
+    d.polygon([(cx - w * 0.5, cy - w * 0.5), (cx + w * 0.5, cy - w * 0.5), (cx + w * 0.36, cy + w * 0.8), (cx - w * 0.36, cy + w * 0.8)], fill=TEAL)
+    for k, a in enumerate((0.52, 0.40, 0.24)):
+        d.ellipse([cx - w * a, cy - w * (0.78 + k * 0.24), cx + w * a, cy - w * (0.36 + k * 0.24)], fill=(120, 74, 50), outline=(88, 50, 32), width=2)
+    d.ellipse([cx - w * 0.10, cy - w * 1.42, cx + w * 0.10, cy - w * 1.22], fill=(226, 30, 44))
+    d.line([(cx + w * 0.16, cy - w * 0.9), (cx + w * 0.44, cy - w * 1.5)], fill=CHALK, width=max(3, round(w * 0.1)))
+
+
+def chili(d, cx, cy, w):
+    d.chord([cx - w * 0.5, cy - w * 0.5, cx + w * 0.5, cy + w * 0.5], 0, 180, fill=PINK)
+    d.ellipse([cx - w * 0.5, cy - w * 0.16, cx + w * 0.5, cy + w * 0.16], fill=(132, 36, 22), outline=CHALK, width=max(2, round(w * 0.04)))
+    for x, y in ((-0.25, 0.0), (0.05, 0.05), (0.27, -0.02), (-0.05, -0.07)):
+        d.ellipse([cx + w * (x - 0.06), cy + w * (y - 0.03), cx + w * (x + 0.06), cy + w * (y + 0.04)], fill=(88, 20, 16))
+
+
+def potato(d, cx, cy, w):
+    d.ellipse([cx - w * 0.5, cy - w * 0.28, cx + w * 0.5, cy + w * 0.34], fill=(158, 106, 60), outline=(106, 66, 36), width=3)
+    d.ellipse([cx - w * 0.32, cy - w * 0.26, cx + w * 0.32, cy + w * 0.04], fill=(252, 228, 150))
+    d.ellipse([cx - w * 0.15, cy - w * 0.32, cx + w * 0.15, cy - w * 0.06], fill=(255, 255, 250))
+    for q in range(6):
+        d.rectangle([cx + w * (q - 3) * 0.05, cy - w * (0.24 - 0.03 * (q % 3)), cx + w * (q - 3) * 0.05 + 4, cy - w * (0.24 - 0.03 * (q % 3)) + 4], fill=(70, 150, 60))
+
+
+def salad(d, cx, cy, w):
+    d.chord([cx - w * 0.5, cy - w * 0.4, cx + w * 0.5, cy + w * 0.5], 0, 180, fill=(236, 240, 240), outline=(170, 180, 184), width=3)
+    for q in range(9):
+        a = cx + w * (q - 4) * 0.10
+        d.ellipse([a - w * 0.12, cy - w * (0.20 + 0.06 * (q % 2)), a + w * 0.12, cy + w * 0.06], fill=(96, 164, 58) if q % 2 else (132, 194, 82))
+    for x in (-0.24, 0.05, 0.28):
+        d.ellipse([cx + w * (x - 0.06), cy - w * 0.16, cx + w * (x + 0.06), cy - w * 0.04], fill=(216, 48, 44))
+
+
+def _cb_menu(title, items):
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=PLUM)
+            for x in range(0, N, 64):
+                d.rectangle([x, 0, x + 31, 74], fill=PINK)
+                d.rectangle([x + 32, 0, x + 63, 74], fill=(246, 100, 158))
+            _scallops(d, 74, 32, PINK)
+            _bounce(d, N / 2, 44, title, min(52, int(52 * 430 / _font(52).getlength(title))), CHALK, up=0.03)
+            for k, (name, price, art, w) in enumerate(items):
+                x, y = 128 + k % 2 * 256, 182 + k // 2 * 210
+                d.rounded_rectangle([x - 118, y - 80, x + 118, y + 116], 30, fill=CHALK, outline=TEAL, width=6)
+                art(d, x, y - 6, w)
+                size = min(25, int(25 * 196 / _font(25).getlength(name)))
+                fat(d, x, y + 68, name, size, PLUM)
+                fat(d, x, y + 96, price, 25, PINK)
+        picture(t, go)
+    return draw_
+
+
+cb_menu_a = _cb_menu("SQUARE MEALS", [("THE BIG TOP", "$6.29", lambda d, x, y, w: square_burger(d, x, y + 6, w, 3), 96), ("CUT CORNERS", "$4.49", square_burger, 104), ("HONKER", "$5.39", square_burger, 118),
+                                      ("SMALL FEET", "$2.19", lambda d, x, y, w: square_burger(d, x, y, w, 1), 100)])
+cb_menu_b = _cb_menu("NOT BURGERS", [("CHILI-ISH", "$3.29", chili, 118), ("SPUD, NAKED", "$2.79", potato, 120), ("SAD SALAD", "$5.99", salad, 122), ("NUGS & SHRUGS", "$4.19", nuggets, 104)])
+cb_menu_c = _cb_menu("WITH ATTITUDE", [("FINE, FRIES", "$2.49", cb_fries, 80), ("COMBO, WHATEVER", "$8.99", lambda d, x, y, w: (square_burger(d, x - 34, y, w), cb_cup(d, x + 62, y + 8, 46)), 92),
+                                       ("KID'S TANTRUM", "$4.99", lambda d, x, y, w: (cb_fries(d, x - 46, y + 6, 56), nuggets(d, x + 44, y + 10, 80)), 0), ("BREAKFAST? NO", "$0.00", lambda d, x, y, w: clown_face(d, x, y + 6, w), 50)])
+cb_menu_d = _cb_menu("COLD STUFF", [("FROSTBITCH", "$1.99", frostbitch, 62), ("LARGE TEARS", "$1.79", cb_cup, 58), ("PIE (FACE)", "$2.29", pie, 110), ("LEMON-SOUR", "$2.09", lambda d, x, y, w: cb_cup(d, x, y, w, (244, 204, 70)), 58)])
+
+
+def cb_drive(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=PLUM)
+        d.rectangle([0, 0, N, 76], fill=PINK)
+        _bounce(d, N / 2, 40, "SPEAK UP, HONEY", 46, CHALK, up=0.03)
+        for c in range(3):
+            x = 88 + c * 168
+            d.rounded_rectangle([x - 78, 90, x + 78, N - 12], 22, fill=CHALK, outline=TEAL, width=5)
+            for r, (art, w) in enumerate((((square_burger, 88), (chili, 96)), ((cb_fries, 74), (nuggets, 90)), ((frostbitch, 48), (potato, 100)))[c]):
+                art(d, x, 164 + r * 210, w)
+                for q in range(4):
+                    y = 224 + r * 210 + q * 16
+                    d.rectangle([x - 64, y, x + 8 + rng.integers(0, 24), y + 7], fill=(98, 66, 100))
+                    d.rectangle([x + 40, y, x + 64, y + 7], fill=PINK)
+    picture(t, go)
+
+
+def cb_thru(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=TEAL)
+        d.rounded_rectangle([14, 14, N - 14, N - 14], 40, outline=CHALK, width=10)
+        _bounce(d, N / 2, 118, "DRIVE", 132, CHALK)
+        _bounce(d, N / 2, 254, "THRU", 132, (255, 214, 90))
+        # A hand that has pointed this out before.
+        d.rounded_rectangle([90, 366, 250, 470], 26, fill=CHALK, outline=PLUM, width=8)
+        d.rounded_rectangle([226, 372, 430, 414], 20, fill=CHALK, outline=PLUM, width=8)
+        d.rectangle([222, 380, 240, 406], fill=CHALK)
+        d.rectangle([60, 360, 104, 476], fill=PINK, outline=PLUM, width=8)
+    picture(t, go)
+
+
+def cb_board(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(250, 244, 236))
+        for k, line in enumerate(("FROSTBITCH $1.99", "NOW HIRING", "HONK IF HUNGRY", "OPEN. SADLY.")):
+            y = 66 + k * 128
+            d.rectangle([0, y + 52, N, y + 58], fill=(204, 196, 190))
+            size = min(88, int(88 * 460 / _font(88).getlength(line)))
+            for q, ch in enumerate(line):
+                x = N / 2 + _font(size).getlength(line[:q]) - _font(size).getlength(line) / 2
+                d.text((x, y + 44 + rng.uniform(-3, 3)), ch, font=_font(size), fill=PLUM if k % 2 == 0 else (206, 26, 98), anchor="ls")
+    picture(t, go)
+
+
+def cb_kiosk(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(252, 246, 240))
+        d.rectangle([0, 0, N, 84], fill=PINK)
+        _scallops(d, 84, 64, PINK, 18)
+        _bounce(d, N / 2, 46, "WELL? ORDER.", 54, CHALK, up=0.03)
+        for k, (art, w) in enumerate(((square_burger, 86), (cb_fries, 66), (frostbitch, 44), (chili, 96), (potato, 100), (salad, 100))):
+            x, y = 90 + k % 3 * 166, 190 + k // 3 * 150
+            d.rounded_rectangle([x - 74, y - 68, x + 74, y + 68], 22, fill=(255, 255, 255), outline=TEAL, width=5)
+            art(d, x, y + (10 if art is frostbitch else 0), w)
+        d.rounded_rectangle([30, 424, 260, 494], 34, fill=TEAL)
+        fat(d, 145, 460, "FINE", 42, CHALK)
+        d.rounded_rectangle([280, 424, 482, 494], 34, fill=(214, 200, 214))
+        fat(d, 381, 460, "I'LL CRY", 34, PLUM)
+    picture(t, go)
+
+
+def _cb_poster(a, b, top, art, low):
+    def draw_(t):
+        def go(d, rng):
+            _tent(d, 256, 280, a, b, 10)
+            art(d)
+            _bounce(d, N / 2, 62, top, min(74, int(74 * 400 / _font(74).getlength(top))), CHALK, up=0.03)
+            _bounce(d, N / 2, 456, low, min(58, int(58 * 400 / _font(58).getlength(low))), (255, 214, 90), up=0.03)
+        picture(t, go)
+    return draw_
+
+
+cb_poster_a = _cb_poster(TEAL, (52, 180, 176), "WE CUT CORNERS", lambda d: square_burger(d, 256, 270, 250, 3), "THEN SERVE THEM")
+cb_poster_b = _cb_poster(PINK, (246, 92, 152), "SMILE.", lambda d: clown_face(d, 256, 280, 112), "OR DON'T.")
+cb_poster_c = _cb_poster((92, 44, 108), (112, 58, 130), "FROSTBITCH", lambda d: frostbitch(d, 256, 300, 150), "COLD, LIKE HER")
+
+
+def cb_fountain(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(176, 178, 180))
+        d.rectangle([0, 0, N, 150], fill=PINK)
+        for x in range(0, N, 64):
+            d.rectangle([x, 0, x + 31, 150], fill=(246, 92, 152))
+        _bounce(d, N / 2, 76, "HELP YOURSELF", 58, CHALK, up=0.03)
+        d.rectangle([14, 330, N - 14, 452], fill=(26, 26, 28))
+        names = ("COLA", "DIET", "TEARS", "LIME", "GRAPE", "HONK", "BEET", "FLAT")
+        cols = ((120, 24, 24), (60, 60, 64), (90, 160, 214), (70, 150, 60), (110, 60, 140), (232, 124, 34), (190, 30, 90), (150, 140, 120))
+        for q in range(8):
+            x = 40 + q * 62
+            d.ellipse([x - 28, 176, x + 28, 286], fill=cols[q], outline=CHALK, width=3)
+            size = min(20, int(20 * 44 / _font(20).getlength(names[q])))
+            d.text((x, 230), names[q], font=_font(size), fill=(255, 255, 250), anchor="mm")
+            d.rectangle([x - 7, 290, x + 7, 340], fill=(40, 40, 42))
+            d.polygon([(x - 12, 340), (x + 12, 340), (x + 8, 390), (x - 8, 390)], fill=(214, 214, 210))
+        d.rectangle([14, 452, N - 14, 500], fill=(120, 122, 124))
+        for q in range(30):
+            d.line([(20 + q * 16, 456), (20 + q * 16, 496)], fill=(60, 60, 62), width=4)
+    picture(t, go)
+
+
+def cb_till(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(44, 22, 50))
+        for r in range(6):
+            for c in range(4):
+                col = (PINK, TEAL, (230, 170, 50), (112, 58, 130), (240, 232, 226))[int(rng.integers(5))]
+                d.rounded_rectangle([10 + c * 82, 60 + r * 74, 84 + c * 82, 126 + r * 74], 20, fill=col)
+        d.rectangle([346, 60, 500, 420], fill=(248, 244, 238))
+        for q in range(8):
+            d.rectangle([358, 78 + q * 36, 420 + int(rng.integers(0, 40)), 88 + q * 36], fill=(80, 60, 84))
+            d.rectangle([466, 78 + q * 36, 490, 88 + q * 36], fill=(80, 60, 84))
+        d.rounded_rectangle([346, 432, 500, 500], 30, fill=TEAL)
+        d.text((423, 466), "SIGH", font=_font(44), fill=(255, 255, 255), anchor="mm")
+        d.text((20, 30), "Clown Bitch", font=_font(34), fill=(255, 170, 200), anchor="lm")
+    picture(t, go)
+
+
+def cb_tray(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(30, 104, 108))
+        d.rectangle([26, 30, N - 26, N - 30], fill=CHALK)
+        for q in range(16):
+            for r in range(15):
+                if (q + r) % 2 == 0:
+                    d.rectangle([28 + q * 28.5, 32 + r * 30, 56 + q * 28.5, 61 + r * 30], fill=(252, 206, 222))
+        clown_face(d, 270, 270, 66)
+        d.rectangle([62, 62, 216, 216], fill=PATTY, outline=(60, 32, 20), width=5)
+        d.ellipse([72, 72, 206, 206], fill=BUN, outline=(170, 104, 40), width=6)
+        d.ellipse([350, 60, 460, 170], fill=(120, 74, 50), outline=TEAL, width=12)
+        d.polygon([(310, 340), (460, 310), (480, 450), (340, 470)], fill=TEAL)
+        for q in range(22):
+            a, b = 260 + rng.uniform(0, 160), 310 + rng.uniform(0, 130)
+            d.line([(a, b), (a + rng.uniform(-60, 10), b + rng.uniform(-30, 30))], fill=(250, 206, 90), width=11)
+        d.rounded_rectangle([60, 360, 130, 420], 8, fill=PINK)
+    picture(t, go)
+
+
+def cb_thanks(t):
+    """The flap of a waste bin is her mouth."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=CHALK)
+        d.ellipse([16, 80, N - 16, N - 40], fill=PINK, outline=PLUM, width=12)
+        d.ellipse([66, 134, N - 66, N - 96], fill=(34, 14, 36), outline=PLUM, width=8)
+        for k in range(8):
+            x = 104 + k * 38
+            d.rounded_rectangle([x, 150 + abs(k - 3.5) * 9, x + 34, 196 + abs(k - 3.5) * 9], 8, fill=(255, 255, 250), outline=PLUM, width=3)
+        d.ellipse([170, 320, 342, 430], fill=(230, 90, 110))
+        fat(d, N / 2, 38, "FEED HER", 56, PLUM)
+    picture(t, go)
+
+
+def cb_mural(t):
+    """The wall of the dining room: a big top by night. Repeats sideways."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(74, 34, 88))
+        for _ in range(60):
+            x, y = rng.uniform(0, N), rng.uniform(0, 260)
+            d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=(255, 230, 170))
+        d.rectangle([0, 430, N, N], fill=TEAL)
+        for q, (x, h) in enumerate(((128, 210), (384, 150))):
+            top = 430 - h - 60
+            for k in range(8):
+                a, b = x - 116 + k * 29, x - 87 + k * 29
+                m = x + (k - 4) * 6
+                d.polygon([(m, top), (m + 6, top), (b, 330), (b, 440), (a, 440), (a, 330)], fill=(PINK if q == 0 else (246, 190, 70)) if k % 2 else CHALK)
+            d.polygon([(x, top - 44), (x + 40, top - 32), (x, top - 20)], fill=(255, 214, 90))
+            d.line([(x, top - 44), (x, top)], fill=CHALK, width=4)
+        clown_face(d, 256, 420, 62)
+        for x in range(0, N, 32):
+            d.polygon([(x, 0), (x + 32, 0), (x + 16, 44)], fill=(PINK, CHALK, (255, 214, 90), TEAL)[x // 32 % 4])
+        d.line([(0, 2), (N, 2)], fill=PLUM, width=6)
+    picture(t, go)
+
+
+def cb_cups(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(52, 34, 54))
+        x = 4
+        while x < N - 20:
+            w = int(rng.integers(44, 70))
+            col = (PINK, CHALK, TEAL, (255, 214, 90))[int(rng.integers(4))]
+            step_ = int(rng.integers(9, 20))
+            for y in range(int(rng.integers(10, 200)), N, step_):
+                d.rounded_rectangle([x, y, x + w, y + step_ + 14], 5, fill=col, outline=tuple(int(v * 0.6) for v in col), width=2)
+            x += w + 5
+    picture(t, go)
+
+
+def cb_boxes(t):
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 150, "CLOWN BITCH", 66, 255)
+    d.text((N / 2, 236), "PATTIES, SQUARE", font=_font(42), fill=255, anchor="mm")
+    d.rectangle([60, 280, N - 60, 288], fill=255)
+    d.text((N / 2, 330), "FRESH-ISH  300 CT", font=_font(36), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.62, 0.08, 0.32))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+    t.c = np.clip(t.c * 2 * (t.m[..., None] * np.array((0.80, 0.66, 0.48)) + (1 - t.m[..., None]) * 0.5), 0, 1)         # (layers of the second page take no tint)
+    t.m[:] = 0
+
+
+def cb_grill(t):
+    """Square patties in rows, to waste no griddle."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(66, 62, 60))
+        for _ in range(60):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(10, 50)
+            d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], fill=tuple(int(v) for v in np.array((60, 54, 50)) + rng.uniform(-10, 10)))
+        for r in range(5):
+            for c in range(5):
+                if rng.random() < 0.8:
+                    x, y = 60 + c * 98 + rng.uniform(-3, 3), 66 + r * 96 + rng.uniform(-3, 3)
+                    raw = rng.random() < 0.35
+                    d.rectangle([x - 40, y - 38, x + 40, y + 38], fill=(178, 84, 72) if raw else (108, 62, 40), outline=(50, 26, 18), width=4)
+                    for a, b in ((-18, -16), (18, -16), (0, 0), (-18, 16), (18, 16)):
+                        d.ellipse([x + a - 4, y + b - 4, x + a + 4, y + b + 4], fill=(70, 36, 26))
+        d.rectangle([0, 0, N, 14], fill=(150, 152, 154))
+    picture(t, go)
+
+
+def cb_burgers(t):
+    """The heated bins: square packets, all of them judging you."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(58, 34, 44))
+        for r in range(4):
+            y1 = 122 + r * 128
+            d.rectangle([0, y1 - 118, N, y1], fill=(104, 62, 58))
+            d.rectangle([0, y1 - 118, N, y1 - 108], fill=(255, 176, 120))
+            col = (PINK, CHALK, TEAL, (255, 214, 90))[r]
+            for q in range(5):
+                if rng.random() < 0.18:
+                    continue
+                x = q * N / 5
+                d.rounded_rectangle([x + 9, y1 - 76, x + 94, y1 - 4], 8, fill=col, outline=PLUM, width=3)
+                clown_face(d, x + 51, y1 - 38, 17)
+            d.rectangle([0, y1, N, y1 + 10], fill=(176, 178, 180))
+    picture(t, go)
+
+
+def cb_stripes(t):
+    """Canvas of a circus tent: four stripes to the meter."""
+    def go(d, rng):
+        for q in range(4):
+            d.rectangle([q * 128, 0, q * 128 + 63, N], fill=(222, 48, 116))
+            d.rectangle([q * 128 + 64, 0, q * 128 + 127, N], fill=(246, 236, 222))
+    picture(t, go)
+
+
+def cb_diamond(t):
+    """Harlequin."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(246, 236, 222))
+        for r in range(-1, 3):
+            for c in range(-1, 5):
+                x, y = c * 128 + 64, r * 256 + 128
+                d.polygon([(x - 64, y), (x, y - 128), (x + 64, y), (x, y + 128)], fill=(30, 150, 150) if c % 2 else (222, 48, 116))
+        for r in range(3):
+            for c in range(5):
+                d.ellipse([c * 128 - 7, r * 256 - 7, c * 128 + 7, r * 256 + 7], fill=(250, 206, 90))
+    picture(t, go)
+
+
+def cb_salad(t):
+    """The salad bar from above: pans in ice, some of them forgotten."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(214, 226, 232))
+        for _ in range(300):
+            x, y = rng.uniform(0, N), rng.uniform(0, N)
+            d.rectangle([x, y, x + 9, y + 9], fill=(236, 244, 248), outline=(190, 208, 216))
+        what = [((96, 164, 58), (150, 204, 90)), ((214, 44, 40), (240, 96, 80)), ((236, 132, 40), (250, 170, 80)), ((250, 226, 130), (255, 244, 190)), ((130, 70, 130), (190, 130, 180)),
+                ((92, 120, 52), (140, 150, 70)), ((250, 250, 240), (230, 226, 200)), ((196, 130, 70), (226, 176, 110))]
+        for k in range(8):
+            x, y = 12 + k % 4 * 125, 16 + k // 4 * 248
+            d.rounded_rectangle([x, y, x + 113, y + 232], 12, fill=(150, 154, 158))
+            d.rounded_rectangle([x + 7, y + 7, x + 106, y + 225], 9, fill=what[k][0])
+            for _ in range(90):
+                a, b, s = x + rng.uniform(16, 96), y + rng.uniform(16, 214), rng.uniform(4, 10)
+                d.ellipse([a - s, b - s * 0.6, a + s, b + s * 0.6], fill=what[k][int(rng.integers(2))], outline=tuple(int(v * 0.75) for v in what[k][0]))
+            d.line([(x + 60, y + 150), (x + 92, y + 40)], fill=(60, 60, 64), width=7)
+    picture(t, go)
+
+
+def cb_potato(t):
+    """Potatoes in foil, behind the glass of their oven."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(40, 24, 18))
+        for r in range(4):
+            y1 = 118 + r * 128
+            d.rectangle([0, y1 - 112, N, y1], fill=(94, 48, 22))
+            d.rectangle([0, y1 - 112, N, y1 - 104], fill=(255, 150, 60))
+            for q in range(5):
+                x = q * 102 + rng.uniform(2, 8)
+                d.ellipse([x, y1 - 62, x + 94, y1 - 2], fill=(188, 178, 168), outline=(96, 84, 76), width=3)
+                for _ in range(7):
+                    a, b = x + rng.uniform(16, 78), y1 - rng.uniform(14, 50)
+                    d.line([(a, b), (a + rng.uniform(-16, 16), b + rng.uniform(-8, 8))], fill=(232, 226, 216), width=3)
+            d.rectangle([0, y1, N, y1 + 8], fill=(150, 146, 142))
+    picture(t, go)
+
+
+def cb_wigs(t):
+    """Wigs on their stands, a shelf of them."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(70, 44, 74))
+        cols = [(226, 40, 60), WIG, (246, 132, 40), PINK, (250, 206, 60), (110, 70, 190), (120, 200, 70), (60, 110, 210)]
+        for r in range(2):
+            y1 = 236 + r * 256
+            for c in range(4):
+                x, col = 64 + c * 128, cols[r * 4 + c]
+                d.rectangle([x - 10, y1 - 60, x + 10, y1], fill=(200, 180, 160))
+                d.ellipse([x - 34, y1 - 150, x + 34, y1 - 50], fill=(240, 224, 206))
+                for q in range(26):
+                    a = np.pi * (0.92 + 1.16 * rng.random())
+                    e, s = rng.uniform(30, 50), rng.uniform(12, 20)
+                    p, o = x + e * np.cos(a), y1 - 112 + e * 1.1 * np.sin(a)
+                    d.ellipse([p - s, o - s, p + s, o + s], fill=col, outline=tuple(int(v * 0.65) for v in col), width=3)
+            d.rectangle([0, y1, N, y1 + 18], fill=(146, 100, 66))
+    picture(t, go)
+
+
+def cb_costumes(t):
+    """What hangs on the rail: ruffles, dots, trousers for three."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(54, 34, 58))
+        cols = [PINK, TEAL, (250, 206, 60), (110, 70, 190), CHALK, (226, 40, 60), (246, 132, 40)]
+        for k in range(7):
+            x, a = k * 74 - 4, cols[k]
+            b = cols[(k + 3) % 7]
+            d.polygon([(x + 28, 10), (x + 52, 10), (x + 80, 60), (x + 84, 430 + 20 * (k % 3)), (x, 430 + 20 * (k % 3)), (x + 2, 60)], fill=a, outline=PLUM)
+            if k % 3 == 0:
+                for q in range(16):
+                    p, o = x + 18 + (q % 3) * 24, 84 + q * 22
+                    d.ellipse([p - 9, o - 9, p + 9, o + 9], fill=b)
+            elif k % 3 == 1:
+                for q in range(4):
+                    d.rectangle([x + 6 + q * 20, 64, x + 14 + q * 20, 428], fill=b)
+            else:
+                d.rectangle([x + 38, 60, x + 80, 428], fill=b)
+            for q in range(5):
+                d.ellipse([x + q * 16, 40, x + 20 + q * 16, 66], fill=CHALK, outline=PLUM, width=2)
+            for q in range(3):
+                d.ellipse([x + 32, 110 + q * 80, x + 50, 128 + q * 80], fill=(226, 30, 44) if k != 5 else CHALK, outline=PLUM, width=2)
+        d.rectangle([0, 0, N, 10], fill=(180, 182, 184))
+    picture(t, go)
+
+
+def cb_mouth(t):
+    """Her whole face, for a wall to put things into."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=TEAL)
+        for _ in range(70):
+            x, y = rng.uniform(0, N), rng.uniform(0, 170)
+            d.ellipse([x - 34, y - 34, x + 34, y + 34], fill=WIG, outline=(16, 120, 118), width=4)
+        d.ellipse([40, 60, N - 40, N + 150], fill=CHALK, outline=PLUM, width=10)
+        for e in (-1, 1):
+            x = 256 + e * 96
+            d.polygon([(x - 46, 200), (x, 90), (x + 46, 200), (x, 300)], fill=PINK if e > 0 else (112, 58, 130))
+            d.ellipse([x - 50, 166, x + 50, 238], fill=(255, 255, 255), outline=PLUM, width=8)
+            d.chord([x - 50, 160, x + 50, 240], 180, 360, fill=PLUM)
+            d.ellipse([x - 4, 200, x + 30, 234], fill=PLUM)
+            d.ellipse([x - 40 + e * 70, 330, x + 40 + e * 70, 396], fill=BLUSH)
+        d.line([(100, 140), (210, 156)], fill=PLUM, width=16)
+        d.arc([286, 60, 430, 180], 190, 340, fill=PLUM, width=16)
+        d.ellipse([204, 256, 308, 360], fill=(226, 30, 44), outline=PLUM, width=8)
+        d.arc([120, 300, 392, 470], 15, 165, fill=PINK, width=34)
+    picture(t, go)
+
+
+def cb_popcorn(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(196, 130, 40))
+        for _ in range(520):
+            x, y, s = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(12, 20)
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N):
+                    if -30 < x + ox < N + 30 and -30 < y + oy < N + 30:
+                        for q in range(3):
+                            a = x + ox + s * 0.6 * np.cos(q * 2.1 + x)
+                            b = y + oy + s * 0.6 * np.sin(q * 2.1 + x)
+                            d.ellipse([a - s * 0.7, b - s * 0.7, a + s * 0.7, b + s * 0.7], fill=(255, 240 - q * 12, 200 - q * 24), outline=(224, 180, 100))
+    picture(t, go)
+
+
+def cb_cutout(t):
+    """A painted body without a head: put yours there. Everybody does."""
+    def go(d, rng):
+        _tent(d, 256, 190, (52, 180, 176), TEAL, 10)
+        d.polygon([(170, 250), (342, 250), (420, 440), (400, N), (112, N), (92, 440)], fill=PINK, outline=PLUM)
+        for _ in range(26):
+            x, y = rng.uniform(130, 382), rng.uniform(300, 500)
+            d.ellipse([x - 14, y - 14, x + 14, y + 14], fill=(255, 214, 90))
+        for k in range(9):
+            x = 148 + k * 27
+            d.ellipse([x - 24, 226, x + 24, 280], fill=CHALK, outline=PLUM, width=4)
+        for x, y in ((130, 120), (112, 180), (140, 66), (382, 120), (400, 180), (372, 66)):
+            d.ellipse([x - 42, y - 42, x + 42, y + 42], fill=WIG, outline=PLUM, width=5)
+        d.ellipse([168, 50, 344, 246], fill=(20, 12, 22), outline=PLUM, width=10)
+        d.polygon([(200, 60), (312, 60), (256, -20)], fill=PLUM)
+        _bounce(d, N / 2, 470, "IT'S YOU", 62, CHALK, up=0.03)
+    picture(t, go)
+
+
 # name, how, meters covered (x, y), roughness. Prints cover one unit.
 SKINS = [
     ("MAPLE", maple, .9, .9, .40), ("OAK", oak, .9, .9, .50), ("WALNUT", walnut, .9, .9, .35), ("CHERRY", cherry, .9, .9, .30),
@@ -1289,6 +3210,57 @@ SKINS = [
     ("COPIER_PANEL", copier_panel, 1, 1, .30), ("KEYBOARD", keyboard, 1, 1, .50), ("WHITEBOARD", whiteboard, 1, 1, .15), ("STICKY_BOARD", sticky_board, 1, 1, .20),
     ("CHALKBOARD", chalkboard, 1, 1, .85), ("PINBOARD", pinboard, 1, 1, .95), ("CERTIFICATE", certificate, 1, 1, .35), ("CHARTS", charts, 1, 1, .60),
     ("CALENDAR", calendar, 1, 1, .60), ("BLUEPRINT", blueprint, 1, 1, .85), ("PAPERS", papers, 1, 1, .90), ("NOTICE", notice, 1, 1, .50), ("TEAMWORK", teamwork, 1, 1, .25),
+    ("MF_FACE", mf_face, 1, 1, .30), ("MF_NAME_A", mf_name_a, 1, 1, .30), ("MF_NAME_B", mf_name_b, 1, 1, .30),
+    ("MF_MENU_A", mf_menu_a, 1, 1, .20), ("MF_MENU_B", mf_menu_b, 1, 1, .20), ("MF_MENU_C", mf_menu_c, 1, 1, .20), ("MF_MENU_D", mf_menu_d, 1, 1, .20),
+    ("MF_KIOSK", mf_kiosk, 1, 1, .12), ("MF_DRIVE", mf_drive, 1, 1, .20), ("MF_THRU", mf_thru, 1, 1, .30), ("MF_BOARD", mf_board, 1, 1, .30),
+    ("MF_POSTER_A", mf_poster_a, 1, 1, .35), ("MF_POSTER_B", mf_poster_b, 1, 1, .35), ("MF_POSTER_C", mf_poster_c, 1, 1, .35),
+    ("MF_FRY", mf_fry, 1, 1, .20), ("MF_GRILL", mf_grill, 1, 1, .35), ("MF_BURGERS", mf_burgers, 1, 1, .40), ("MF_FOUNTAIN", mf_fountain, 1, 1, .30),
+    ("MF_TILL", mf_till, 1, 1, .15), ("MF_TRAY", mf_tray, 1, 1, .60), ("MF_THANKS", mf_thanks, 1, 1, .50), ("MF_MURAL", mf_mural, 2.4, 2.4, .60),
+    ("MF_CUPS", mf_cups, .8, .4, .60), ("MF_BOXES", mf_boxes, 1, 1, .90), ("MF_BALLS", mf_balls, 1.2, 1.2, .35),
+    ("AM_NAME_A", am_name_a, 1, 1, .30), ("AM_NAME_B", am_name_b, 1, 1, .30), ("AM_CART", am_cart, 1, 1, .30), ("AM_OUT_A", am_out_a, 1, 1, .30),
+    ("AM_OUT_B", am_out_b, 1, 1, .30), ("AM_DEPT_A", am_dept_a, 1, 1, .45), ("AM_DEPT_B", am_dept_b, 1, 1, .45), ("AM_DEPT_C", am_dept_c, 1, 1, .45),
+    ("AM_DEPT_D", am_dept_d, 1, 1, .45), ("AM_DEPT_E", am_dept_e, 1, 1, .45), ("AM_DEPT_F", am_dept_f, 1, 1, .45), ("AM_DEPT_G", am_dept_g, 1, 1, .45),
+    ("AM_DIGITS", am_digits, 1, 1, .45), ("AM_DEAL_A", am_deal_a, 1, 1, .45), ("AM_DEAL_B", am_deal_b, 1, 1, .45), ("AM_DEAL_C", am_deal_c, 1, 1, .45),
+    ("AM_DEAL_D", am_deal_d, 1, 1, .45), ("AM_PRICE", am_price, .6, .05, .45), ("G_CEREAL", g_cereal, 1.2, .3, .45), ("G_CANS", g_cans, 1.2, .3, .45),
+    ("G_SODA", g_soda, 1.2, .3, .45), ("G_CHIPS", g_chips, 1.2, .3, .45), ("G_CANDY", g_candy, 1.2, .3, .45), ("G_BREAD", g_bread, 1.2, .3, .45),
+    ("G_JARS", g_jars, 1.2, .3, .45), ("G_PASTA", g_pasta, 1.2, .3, .45), ("G_WATER", g_water, 1.2, .3, .45), ("G_COFFEE", g_coffee, 1.2, .3, .45),
+    ("G_PETS", g_pets, 1.2, .3, .45), ("G_CLEAN", g_clean, 1.2, .3, .45), ("G_PAPER", g_paper, 1.2, .3, .45), ("G_BABY", g_baby, 1.2, .3, .45),
+    ("G_SHAMPOO", g_shampoo, 1.2, .3, .45), ("G_MEDS", g_meds, 1.2, .3, .45), ("G_MAKEUP", g_makeup, 1.2, .3, .45), ("G_TOYS", g_toys, 1.2, .3, .45),
+    ("G_GAMES", g_games, 1.2, .3, .45), ("G_GADGETS", g_gadgets, 1.2, .3, .45), ("G_TOOLS", g_tools, 1.2, .3, .45), ("G_PAINT", g_paint, 1.2, .3, .45),
+    ("G_OIL", g_oil, 1.2, .3, .45), ("G_KITCHEN", g_kitchen, 1.2, .3, .45), ("G_MILK", g_milk, 1.2, .3, .45), ("G_DAIRY", g_dairy, 1.2, .3, .45),
+    ("G_MEAT", g_meat, 1.2, .3, .45), ("G_DELI", g_deli, 1.2, .3, .45), ("G_FROZEN", g_frozen, 1.2, .3, .45), ("G_GARDEN", g_garden, 1.2, .3, .45),
+    ("G_SHOES", g_shoes, 1.2, .3, .45), ("G_SPORTS", g_sports, 1.2, .3, .45), ("G_SCHOOL", g_school, 1.2, .3, .45), ("P_APPLES", p_apples, .9, .9, .50),
+    ("P_ORANGES", p_oranges, .9, .9, .50), ("P_LEMONS", p_lemons, .9, .9, .50), ("P_POTATOES", p_potatoes, .9, .9, .50), ("P_GREENS", p_greens, .9, .9, .50),
+    ("P_BANANAS", p_bananas, .9, .9, .50), ("AM_CLOTHES", am_clothes, 1.0, .95, .95), ("AM_TV", am_tv, 1, 1, .10), ("AM_TIRE", am_tire, .25, .25, .90),
+    ("AM_TILL", am_till, 1, 1, .15), ("AM_CARTON", am_carton, 1, 1, .90),
+    ("AM_LAMP", am_lamp, 1, 1, .50),
+    # From here on Weijer: its signs first, they glow (mcfatface.gdshader).
+    ("WJ_NAME_A", wj_name_a, 1, 1, .30), ("WJ_NAME_B", wj_name_b, 1, 1, .30), ("WJ_PONY", wj_pony, 1, 1, .30), ("WJ_OUT_A", wj_out_a, 1, 1, .30), ("WJ_OUT_B", wj_out_b, 1, 1, .30),
+    ("WJ_DEPT_A", wj_dept_a, 1, 1, .45), ("WJ_DEPT_B", wj_dept_b, 1, 1, .45), ("WJ_DEPT_C", wj_dept_c, 1, 1, .45), ("WJ_DEPT_D", wj_dept_d, 1, 1, .45),
+    ("WJ_DEPT_E", wj_dept_e, 1, 1, .45), ("WJ_DEPT_F", wj_dept_f, 1, 1, .45), ("WJ_DEPT_G", wj_dept_g, 1, 1, .45), ("WJ_DEPT_H", wj_dept_h, 1, 1, .45),
+    ("WJ_DIGITS", wj_digits, 1, 1, .45), ("WJ_DEAL_A", wj_deal_a, 1, 1, .45), ("WJ_DEAL_B", wj_deal_b, 1, 1, .45), ("WJ_DEAL_C", wj_deal_c, 1, 1, .45),
+    ("WJ_DEAL_D", wj_deal_d, 1, 1, .45), ("WJ_TILL", wj_till, 1, 1, .15), ("WJ_CARTON", wj_carton, 1, 1, .90), ("WJ_BOTTLES", wj_bottles, 1, 1, .25),
+    ("WJ_FISH", wj_fish, .9, .6, .10), ("WJ_COFFEE", wj_coffee, 1, 1, .40), ("WJ_BULK", wj_bulk, 1.2, .8, .15), ("G_WINE", g_wine, 1.2, .3, .35), ("G_BEER", g_beer, 1.2, .3, .45),
+    # Speedball, again with the signs that glow first.
+    ("SB_NAME_A", sb_name_a, 1, 1, .30), ("SB_NAME_B", sb_name_b, 1, 1, .30), ("SB_BALL", sb_ball, 1, 1, .30), ("SB_OUT", sb_out, 1, 1, .30), ("SB_PRICE", sb_price, 1, 1, .30),
+    ("SB_DEPT_A", sb_dept_a, 1, 1, .45), ("SB_DEPT_B", sb_dept_b, 1, 1, .45), ("SB_PUMP", sb_pump, 1, 1, .30), ("SB_PUMPTOP", sb_pumptop, 1, 1, .30),
+    ("SB_DEAL_A", sb_deal_a, 1, 1, .45), ("SB_DEAL_B", sb_deal_b, 1, 1, .45), ("SB_DEAL_C", sb_deal_c, 1, 1, .45), ("SB_DEAL_D", sb_deal_d, 1, 1, .45),
+    ("SB_SLUSH", sb_slush, 1, 1, .20), ("SB_ROLLER", sb_roller, .6, .6, .25), ("SB_HOTCASE", sb_hotcase, 1, 1, .20), ("SB_SCRATCH", sb_scratch, .8, .8, .30),
+    ("SB_SMOKES", sb_smokes, 1, 1, .40), ("SB_TILL", sb_till, 1, 1, .15), ("SB_COFFEE", sb_coffee, 1, 1, .40), ("G_ENERGY", g_energy, 1.2, .3, .35), ("G_JERKY", g_jerky, 1.2, .3, .45),
+    ("SB_AIR", sb_air, 1, 1, .35), ("SB_CARTON", sb_carton, 1, 1, .90),
+]
+
+# The second page. A vertex colour's alpha counts to 255 only, so these are marked by their tint as well (skins.gd).
+# They can't be tinted. Clown Bitch: first what glows.
+SKINS2 = [
+    ("CB_FACE", cb_face, 1, 1, .30), ("CB_NAME_A", cb_name_a, 1, 1, .30), ("CB_NAME_B", cb_name_b, 1, 1, .30),
+    ("CB_MENU_A", cb_menu_a, 1, 1, .20), ("CB_MENU_B", cb_menu_b, 1, 1, .20), ("CB_MENU_C", cb_menu_c, 1, 1, .20), ("CB_MENU_D", cb_menu_d, 1, 1, .20),
+    ("CB_DRIVE", cb_drive, 1, 1, .20), ("CB_THRU", cb_thru, 1, 1, .30), ("CB_BOARD", cb_board, 1, 1, .30), ("CB_KIOSK", cb_kiosk, 1, 1, .12),
+    ("CB_POSTER_A", cb_poster_a, 1, 1, .35), ("CB_POSTER_B", cb_poster_b, 1, 1, .35), ("CB_POSTER_C", cb_poster_c, 1, 1, .35), ("CB_FOUNTAIN", cb_fountain, 1, 1, .30),
+    ("CB_TILL", cb_till, 1, 1, .15), ("CB_TRAY", cb_tray, 1, 1, .60), ("CB_THANKS", cb_thanks, 1, 1, .50), ("CB_MURAL", cb_mural, 2.4, 2.4, .60), ("CB_CUPS", cb_cups, .8, .4, .60),
+    ("CB_BOXES", cb_boxes, 1, 1, .90), ("CB_GRILL", cb_grill, 1, 1, .35), ("CB_BURGERS", cb_burgers, 1, 1, .40), ("CB_STRIPES", cb_stripes, 1.2, 1.2, .80),
+    ("CB_DIAMOND", cb_diamond, .8, .8, .50), ("CB_SALAD", cb_salad, 1, 1, .35), ("CB_POTATO", cb_potato, 1, 1, .30), ("CB_WIGS", cb_wigs, 1, 1, .90),
+    ("CB_COSTUMES", cb_costumes, 1.1, 1.0, .95), ("CB_MOUTH", cb_mouth, 1, 1, .50), ("CB_POPCORN", cb_popcorn, .4, .4, .80), ("CB_CUTOUT", cb_cutout, 1, 1, .50),
 ]
 
 
@@ -1297,9 +3269,9 @@ def small(a, n):
     return (a.reshape(n, q, n, q, 3).mean((1, 3)) + 0.5).astype(np.uint8)
 
 
-def draw(job):
-    """[colour, relief] at 256 px."""
-    c, r = mt.draw(job)
+def draw(name):
+    """[colour, relief] of a layer at 256 px."""
+    c, r = mt.draw(next(j for j in SKINS + SKINS2 if j[0] == name))
     return small(c.astype(float), SIZE), r
 
 
@@ -1308,12 +3280,12 @@ def main():
     ap.add_argument("--sheet", type=Path, help="also save a labelled overview")
     ap.add_argument("--only", help="draw just these layers, for the sheet (nothing else is written)")
     a = ap.parse_args()
-    jobs = SKINS
-    assert len(jobs) < GRID * ROWS
+    jobs = dict(enumerate(SKINS, 1)) | dict(enumerate(SKINS2, PAGE2))        # layer -> what (0: plain)
+    assert len(SKINS) < PAGE2 and max(jobs) < GRID * ROWS
     only = a.only.split(",") if a.only else None
-    todo = [j for j in jobs if not only or j[0] in only]
+    todo = [j for j in jobs.values() if not only or j[0] in only]
     with ProcessPoolExecutor(4) as ex:
-        out = dict(zip([j[0] for j in todo], ex.map(draw, todo)))
+        out = dict(zip([j[0] for j in todo], ex.map(draw, [j[0] for j in todo])))
     if a.sheet:
         s, cols = SIZE, min(11, len(todo))
         im = Image.new("RGB", (cols * s, -(-len(todo) // cols) * (s + 14)), "white")
@@ -1331,20 +3303,24 @@ def main():
     color = np.full((ROWS * SIZE, GRID * SIZE, 3), 128, np.uint8)
     relief = np.full((ROWS * SIZE, GRID * SIZE, 3), 128, np.uint8)
     relief[..., 2] = 255
-    for k, j in enumerate(jobs, 1):              # layer 0: plain
+    for k, j in jobs.items():
         y, x = k // GRID * SIZE, k % GRID * SIZE
         color[y:y + SIZE, x:x + SIZE], relief[y:y + SIZE, x:x + SIZE] = out[j[0]]
     Image.fromarray(color).save(ROOT / "textures/furniture_color.jpg", quality=92, subsampling=0)
     Image.fromarray(relief).save(ROOT / "textures/furniture_relief.jpg", quality=94, subsampling=0)
     gd = ["class_name Skins", "extends RefCounted", "## Layer numbers of the furniture textures. Written by tools/make_furniture_textures.py: don't edit.",
           "## A vertex colour's alpha holds the layer (see of()), its RGB the tint.", ""]
-    gd += [f"const {j[0]} := {k}" for k, j in enumerate(jobs, 1)]
-    gd += [f"const COUNT := {len(jobs) + 1}", "", "", "## A colour with a furniture texture.", "static func of(skin: int, color: Color) -> Color:", "\treturn Color(color, skin / 255.0)", ""]
+    gd += [f"const {j[0]} := {k}" for k, j in jobs.items()]
+    gd += [f"const COUNT := {max(jobs) + 1}", f"const PAGE2 := {PAGE2}               ## from here on: alpha counts from 0 again, and the tint is SECOND", "const SECOND := Color(1.0, 0.0, 1.0)", "",
+           "", "## A colour with a furniture texture.", "static func of(skin: int, color: Color) -> Color:", "\treturn Color(color, skin / 255.0) if skin < PAGE2 else Color(SECOND, (skin - PAGE2) / 255.0)", ""]
     (ROOT / "scripts/skins.gd").write_text("\n".join(gd))
+    sizes = [f"vec3({j[2]:.3f}, {j[3]:.3f}, {j[4]:.2f})" if j else "vec3(1.0, 1.0, 0.7)" for j in (jobs.get(k) for k in range(max(jobs) + 1))]
     sh = ["// Furniture textures. Written by tools/make_furniture_textures.py: don't edit.",
-          "// Meters covered (x, y) and roughness of each layer.", f"const vec3 SKIN[{len(jobs) + 1}] = {{\n\tvec3(1.0, 1.0, 0.7),"]
-    sh += ["\t" + ", ".join(f"vec3({j[2]:.3f}, {j[3]:.3f}, {j[4]:.2f})" for j in jobs[q:q + 5]) + ("," if q + 5 < len(jobs) else "") for q in range(0, len(jobs), 5)]
+          "// Meters covered (x, y) and roughness of each layer.", f"const vec3 SKIN[{len(sizes)}] = {{"]
+    sh += ["\t" + ", ".join(sizes[q:q + 5]) + ("," if q + 5 < len(sizes) else "") for q in range(0, len(sizes), 5)]
     sh.append("};")
+    sh += ["", "// The texture of a vertex colour. Those of the second page are marked by a tint nothing else has.", "int layer_of(vec4 color) {",
+           f"\treturn int(color.a * 255.0 + 0.5) + (color.r > 0.99 && color.g < 0.01 && color.b > 0.99 ? {PAGE2} : 0);", "}"]
     (ROOT / "shaders/skins.gdshaderinc").write_text("\n".join(sh) + "\n")
     print(len(jobs), "layers")
 

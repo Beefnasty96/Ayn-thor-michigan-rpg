@@ -28,4 +28,4 @@ compress/channel_pack=1
 mipmaps/generate=true
 mipmaps/limit=-1
 slices/horizontal=8
-slices/vertical=13
+slices/vertical=36
