@@ -1,4 +1,4 @@
-// The outside of McFatface, All-Mart, Weijer, Speedball and the mechanics (McFatExterior and what extends it): the
+// The outside of McFatface, All-Mart, Weijer, Speedball, Clown Bitch and the mechanics (McFatExterior and what extends it): the
 // furniture's textures in the sun, and signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc).
 shader_type spatial;
 render_mode cull_disabled;
@@ -12,10 +12,10 @@ varying flat vec3 v_skin;
 varying flat float v_glow;
 
 void vertex() {
-	v_layer = int(COLOR.a * 255.0 + 0.5);
+	v_layer = layer_of(COLOR);
 	v_skin = SKIN[v_layer];
 	// The logo, the name, the menus and the letter boards have lamps inside.
-	v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 || (v_layer >= VV_NAME_A && v_layer <= FS_OUT) ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) || (v_layer >= 216 && v_layer <= 220) ? 0.12 : 0.0);
+	v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 || (v_layer >= 256 && v_layer <= 265) || (v_layer >= VV_NAME_A && v_layer <= FS_OUT) ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) || (v_layer >= 216 && v_layer <= 220) ? 0.12 : 0.0);
 }
 
 void fragment() {

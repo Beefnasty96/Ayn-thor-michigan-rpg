@@ -169,7 +169,7 @@ func _sb_coffeebar() -> void:
 		box(x - 0.09, x + 0.09, _h + 0.06, _h + 0.10, 0.18, 0.36, BLACK, SIDES)
 		detail(true)
 		rod(Vector3(x, _h + 0.17, 0.38), Vector3(x, _h + 0.17, 0.44), 0.014, BLACK, 5)
-		box(x - 0.045, x + 0.045, _h + 0.26, _h + 0.34, 0.386, 0.388, Color([Color(0.36, 0.20, 0.12), Color(0.18, 0.10, 0.08), Color(0.72, 0.44, 0.24), Color(0.50, 0.14, 0.12)][q], K.PLASTIC / 255.0), FRONT)
+		box(x - 0.045, x + 0.045, _h + 0.26, _h + 0.34, 0.386, 0.388, Color([Color(0.36, 0.20, 0.12), Color(0.18, 0.10, 0.08), Color(0.72, 0.44, 0.24), Color(0.50, 0.14, 0.12)][q], K.ENAMEL / 255.0), FRONT)
 		detail(false)
 	for q in 5:
 		var x := 1.62 + (q % 3) * 0.12

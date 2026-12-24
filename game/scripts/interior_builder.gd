@@ -185,7 +185,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 	var store: Dictionary = b.get("mcf", {})
 	if not store.is_empty() and not store.share:
 		kind = "mcfatface"
-		name = McFatface.NAME
+		name = McFatface.NAMES[store.brand]
 	var plan := {}
 	if b.has("amt"):
 		kind = "allmart"
@@ -206,7 +206,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		plan = _share_with(b, t, grid, ring, area, fl, kind, name, occ, self_bi)
 		if plan.is_empty():
 			kind = "mcfatface"
-			name = McFatface.NAME
+			name = McFatface.NAMES[store.brand]
 	else:
 		plan = _split_units(b, t, grid, ring, area, fl, kind, listings, wall_top, occ, self_bi)
 		if plan.is_empty() and b.has("vv"):
@@ -498,7 +498,7 @@ static func _share_with(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pa
 		kind = "convenience"
 	main["extra"] = [best.d]
 	main["units"] = [{"x0": lo.x, "x1": up.x, "kind": kind, "name": name, "door": 0},
-		{"x0": best.x0, "x1": float(best.x0) + width, "kind": "mcfatface", "name": McFatface.NAME, "door": 1}]
+		{"x0": best.x0, "x1": float(best.x0) + width, "kind": "mcfatface", "name": McFatface.NAMES[b.mcf.brand], "door": 1}]
 	return main
 
 
@@ -951,6 +951,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var store: Dictionary = b.get("mcf", {})
 	if not store.is_empty():
 		finish.theme = store.style
+		finish.clowns = store.brand == McFatface.CLOWN
 	if b.has("amt"):
 		finish.theme = b.amt.style
 	var shop: Dictionary = b.get("vv", {})
@@ -978,7 +979,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 			elif units.is_empty() and kind == "mcfatface":
 				var to: Vector2 = -planner.doors[0].in if store.to == Vector2.ZERO else fr.dir_f(store.to)
 				var lane: Vector2 = McFatface.right_of(store.to) if store.to != Vector2.ZERO else Vector2.ONE
-				cells = McFatface.rooms(region, to, fr.dir_f(lane), store.dining)
+				cells = McFatface.rooms(region, to, fr.dir_f(lane), store.dining, 0, store.brand == McFatface.CLOWN)
 			elif units.is_empty() and kind == "allmart":
 				cells = AllMart.cells(b, fr, region)
 			elif units.is_empty() and kind == "mechanic" and not (shop.lay as Dictionary).is_empty():
@@ -1005,7 +1006,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 						if ufront == 2:
 							part.position.y = part.end.y - most
 						part.size.y = most
-					cells.append_array(McFatface.rooms(part, -ud.in, Vector2.ONE, 0.0, n))
+					cells.append_array(McFatface.rooms(part, -ud.in, Vector2.ONE, 0.0, n, store.get("brand", 0) == McFatface.CLOWN))
 				elif u.kind == "mechanic":
 					cells.append_array(Vulvalean.cells(u.lay, fr, part, n))
 				elif u.kind == "allmart":
@@ -1220,7 +1221,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 						for o: Dictionary in rooms.values():
 							if o.role == "mf_dining":
 								to = o.front
-					homes[-1]["mcf"] = {"style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share,
+					homes[-1]["mcf"] = {"brand": store.brand, "style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share,
 						"restrooms": rooms.values().filter(func(o): return o.role == "mf_restroom").map(func(o): return o.box)}
 		else:
 			furn.room(m)

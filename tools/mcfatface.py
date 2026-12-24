@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Finds every McDonald's in Michigan, so that the game can turn it into a McFatface restaurant.
+"""Finds every McDonald's in Michigan, so that the game can turn it into a McFatface restaurant,
+and every Wendy's, which becomes a Clown Bitch.
 
   python3 -I tools/mcfatface.py --out game/data/mcfatface.json
+  python3 -I tools/mcfatface.py --chain clownbitch --out game/data/clownbitch.json
 
 Two independent open sources are put together: Overture's places (businesses, from Meta, Microsoft,
 Foursquare and AllThePlaces) and the buildings that carry the name in OpenStreetMap. Each
@@ -41,7 +43,11 @@ import sources  # noqa: E402
 from build_tiles import TO_LL, TO_M, one_way, road_width, to_meters  # noqa: E402
 
 BBOX = (-90.45, 41.69, -82.4, 48.3)
-NAME = re.compile(r"^mc ?donald[’'`]?s?( restaurants?)?$", re.I)
+# Our name -> (its real name exactly, what to look for)
+CHAINS = {"mcfatface": (r"^mc ?donald[’'`]?s?( restaurants?)?$", "(?i)mc ?donald"),
+          "clownbitch": (r"^wendy[’'`]?s( restaurants?| old fashioned hamburgers)?$", "(?i)wendy")}
+CHAIN = "mcfatface"
+NAME = re.compile(CHAINS[CHAIN][0], re.I)
 FOOD = re.compile(r"food|restaurant|burger|coffee|cafe|eat")
 NO_HOME = {"roof", "carport", "house", "detached", "residential", "garage", "garages", "shed", "apartments",
            "church", "parking", "university", "school", "hospital", "semidetached_house", "terrace"}
@@ -64,16 +70,17 @@ def dataset(theme, typ):
                       filesystem=sources._s3(), format="parquet")
 
 
-def cached(cache: Path, name, make, chain="mcfatface"):
-    path = cache / f"{chain}_{name}_{sources.OVERTURE_RELEASE}.parquet"
+def cached(cache: Path, name, make, chain=None):
+    path = cache / f"{chain or CHAIN}_{name}_{sources.OVERTURE_RELEASE}.parquet"
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         pq.write_table(make(), path)
     return pq.read_table(path)
 
 
-def by_name(theme, typ, cols, name="(?i)mc ?donald"):
-    """Everything of a layer called McDonald's (or of that brand)."""
+def by_name(theme, typ, cols, name=None):
+    """Everything of a layer with the chain's name (or of that brand)."""
+    name = name or CHAINS[CHAIN][1]
     d = dataset(theme, typ)
     hit = pc.match_substring_regex(pc.field("names", "primary"), name)
     if "brand" in d.schema.names:
@@ -109,7 +116,9 @@ def candidates(places, named, inside):
     for p in places.to_pylist():
         name = p["names"]["primary"].strip()
         brand = ((p["brand"] or {}).get("names") or {}).get("primary") or ""
-        if not (NAME.match(name) or (NAME.match(brand) and FOOD.search(p["basic_category"] or ""))):
+        food = FOOD.search(p["basic_category"] or "")
+        # (anybody can be called Wendy: a hairdresser is no restaurant)
+        if not (NAME.match(name) and (CHAIN == "mcfatface" or food or NAME.match(brand)) or (NAME.match(brand) and food)):
             why["another business"] += 1
             continue
         if p["operating_status"] == "permanently_closed":
@@ -259,10 +268,14 @@ class Town:
 
 
 def main():
+    global CHAIN, NAME
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", type=Path, default=Path("cache"))
+    ap.add_argument("--chain", choices=CHAINS, default=CHAIN)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
+    CHAIN = a.chain
+    NAME = re.compile(CHAINS[CHAIN][0], re.I)
     with ThreadPoolExecutor(3) as ex:
         places = ex.submit(cached, a.cache, "places", lambda: by_name("places", "place", [
             "geometry", "names", "basic_category", "confidence", "brand", "addresses", "operating_status", "sources"]))

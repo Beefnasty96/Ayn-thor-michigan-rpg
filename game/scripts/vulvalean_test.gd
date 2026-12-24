@@ -48,7 +48,7 @@ func run(main: Node, args: Dictionary) -> void:
 				print("  %s: nothing outside" % k)
 			for part: String in ["near", "fine", "tall"]:
 				var mesh: ArrayMesh = tile.vulvalean.get(part) if not t.vv.is_empty() else null
-				if mesh != null and Array(mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]).any(func(c): return c.a * 255.0 > Skins.COUNT - 0.5):
+				if mesh != null and Array(mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]).any(func(c): return c.a > 0.999 and not c.is_equal_approx(Color(Skins.SECOND, 1.0))):
 					print("  %s: a color without a texture outside" % k)
 					bad += 1
 		else:

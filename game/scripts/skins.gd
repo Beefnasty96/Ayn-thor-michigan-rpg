@@ -256,9 +256,43 @@ const VV_POSTERS := 250
 const VV_BITS := 251
 const VV_WRENCHES := 252
 const VV_ENGINE := 253
-const COUNT := 254
+const CB_FACE := 256
+const CB_NAME_A := 257
+const CB_NAME_B := 258
+const CB_MENU_A := 259
+const CB_MENU_B := 260
+const CB_MENU_C := 261
+const CB_MENU_D := 262
+const CB_DRIVE := 263
+const CB_THRU := 264
+const CB_BOARD := 265
+const CB_KIOSK := 266
+const CB_POSTER_A := 267
+const CB_POSTER_B := 268
+const CB_POSTER_C := 269
+const CB_FOUNTAIN := 270
+const CB_TILL := 271
+const CB_TRAY := 272
+const CB_THANKS := 273
+const CB_MURAL := 274
+const CB_CUPS := 275
+const CB_BOXES := 276
+const CB_GRILL := 277
+const CB_BURGERS := 278
+const CB_STRIPES := 279
+const CB_DIAMOND := 280
+const CB_SALAD := 281
+const CB_POTATO := 282
+const CB_WIGS := 283
+const CB_COSTUMES := 284
+const CB_MOUTH := 285
+const CB_POPCORN := 286
+const CB_CUTOUT := 287
+const COUNT := 288
+const PAGE2 := 256               ## from here on: alpha counts from 0 again, and the tint is SECOND
+const SECOND := Color(1.0, 0.0, 1.0)
 
 
 ## A colour with a furniture texture.
 static func of(skin: int, color: Color) -> Color:
-	return Color(color, skin / 255.0)
+	return Color(color, skin / 255.0) if skin < PAGE2 else Color(SECOND, (skin - PAGE2) / 255.0)

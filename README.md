@@ -16,7 +16,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   rivers.py       works out every river of the state: direction, current, water level (USGS NHDPlus HR)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
-  mcfatface.py    where every McFatface stands (Overture Maps and OpenStreetMap)
+  mcfatface.py    where every McFatface and every Clown Bitch stands (Overture Maps and OpenStreetMap)
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
@@ -24,7 +24,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
-  make_furniture_textures.py  draws the 253 furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
+  make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
@@ -362,6 +362,24 @@ Every store of a certain bigger chain in Michigan is an **All-Mart**: 94 of them
   detail and can be searched, the rest is one light mesh per block (`furniture_streamer.gd`).
 * Some stores are newer than the elevation data or stand on a slope that would come through the floor. "pads" in the data
   take the ground down there (`tools/allmart_pads.json`, written by `--allmart=pads`).
+
+## Clown Bitch
+![A Clown Bitch outside](docs/screenshots/clownbitch/outside.jpg)
+![Inside a Clown Bitch](docs/screenshots/clownbitch/inside.jpg)
+
+Every Wendy's in Michigan is a **Clown Bitch**: 259 restaurants in the real buildings, three of them added where the map has
+none, seven inside something bigger. `tools/mcfatface.py --chain clownbitch` finds them and writes `game/data/clownbitch.json`.
+
+- They are McFatface's second brand: the kind stays "mcfatface", `mcf.brand` is `McFatface.CLOWN`, and rooms, lane and doors
+  are planned the same way.
+- **Outside** (`clown_exterior.gd`) four looks: a circus tent on the roof, purple with a tower, pink and white with a
+  striped front, and a teal roof with the clown's head on it. Statues, a clown car, a clown to order from.
+- **Inside** (`clown_furnish.gd`, `clown_maker.gd`, `furniture_clown.gd`): 47 designs of its own, 32 of them searchable: drum tables,
+  a salad bar, a circus ring, a bin that wants to be fed, a dressing room for the crew. The rest is McFatface's, dyed pink,
+  teal and yellow with other signs.
+- `--chain=clownbitch` with `--homes=scan --kind=mcfatface` checks them, `--kind=clownbitch` with `--furniture=` the designs.
+- **Textures from 256 up**: the number of a texture sits in the color's alpha and ends at 255. A tint of exactly (1, 0, 1)
+  means the next 256 (`Skins.of()`, `layer_of()` in `skins.gdshaderinc`). Those can't be tinted.
 
 ## Speedball
 ![A Speedball outside](docs/screenshots/speedball/outside.jpg)

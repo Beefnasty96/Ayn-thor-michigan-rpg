@@ -48,6 +48,7 @@ var skirt := SKIRT_WHITE
 var worn := false
 var modern := false
 var theme := McFatface.MANSARD      ## of a McFatface: its style outside
+var clowns := false                 ## it is a Clown Bitch
 var _seen := {}
 
 
@@ -357,6 +358,30 @@ func _mechanic(f: Dictionary, role: String) -> void:
 			f.floor = _t(S.VCT, Color(0.66, 0.64, 0.60))
 
 
+## The dining room of a Clown Bitch.
+func _circus(f: Dictionary) -> void:
+	const PINK := Color(0.86, 0.30, 0.52)
+	const TEAL := Color(0.22, 0.58, 0.58)
+	const CANVAS := Color(0.95, 0.90, 0.82)
+	match theme:
+		ClownExterior.BIG_TOP:
+			f.wall = _t(S.PAINT, CANVAS)
+			_low(f, S.TILE_SQUARE, pick([PINK, TEAL]), 1.05)
+			f.floor = _t(S.CHECKER, Color(0.98, 0.80, 0.86))
+		ClownExterior.MODERN:
+			f.wall = _t(S.PAINT, pick([Color(0.38, 0.24, 0.42), Color(0.88, 0.86, 0.84), TEAL]))
+			_low(f, S.WOOD_SLATS, Color(0.62, 0.48, 0.36), 1.2)
+			f.floor = _t(S.TILE_LARGE, Color(0.60, 0.56, 0.60))
+		ClownExterior.HARLEQUIN:
+			f.wall = _t(S.PAINT, pick([Color(0.96, 0.82, 0.86), Color(0.80, 0.91, 0.89)]))
+			_low(f, S.TILE_SUBWAY, pick([Color(0.94, 0.93, 0.90), TEAL]), 1.35)
+			f.floor = _t(S.CEMENT_TILE, Color(0.92, 0.86, 0.90))
+		_:
+			f.wall = _t(S.PAINT, pick([Color(0.95, 0.86, 0.62), CANVAS, Color(0.72, 0.84, 0.80)]))
+			_low(f, S.BEADBOARD, pick([PINK, TEAL]), 1.1)
+			f.floor = _t(S.TILE_LARGE, Color(0.72, 0.60, 0.54))
+
+
 ## The rooms of a McFatface.
 func _burgers(f: Dictionary, role: String) -> void:
 	const RED := Color(0.66, 0.12, 0.10)
@@ -365,6 +390,9 @@ func _burgers(f: Dictionary, role: String) -> void:
 	match role:
 		"mf_dining":
 			f.skirt = SKIRT_DARK
+			if clowns:
+				_circus(f)
+				return
 			match theme:
 				McFatface.MANSARD:
 					f.wall = _t(S.ORANGE_PEEL, CREAM)

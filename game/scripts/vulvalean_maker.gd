@@ -1,5 +1,5 @@
 class_name VulvaleanMaker
-extends SpeedballMaker
+extends ClownMaker
 ## Builds the designs of FurnitureVulvalean: hoists with cars on them, toolboxes, tire machines and all else a
 ## mechanic has. `shop` (in a piece's look) says whose it is: 0 Vulvalean, 1 The Family Steal Mechanic.
 
