@@ -36,6 +36,7 @@ const GREY := Color(0.58, 0.58, 0.56)
 
 var rng: RandomNumberGenerator
 var kind := ""
+var shop := {}            ## Vulvalean's plan of a mechanic, if there is one in the building
 var paint: Array          ## the building's few wall paints
 var wood: Color
 var wood_floor := S.OAK
@@ -102,6 +103,8 @@ func _make(role: String, use: String) -> Dictionary:
 	match role:
 		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":
 			_burgers(f, role)
+		"vv_bay", "vv_paint", "vv_store", "vv_lobby", "vv_office", "vv_restroom":
+			_mechanic(f, role)
 		"am_sales", "am_stock", "am_cooler", "am_crew", "am_office", "am_restroom":
 			f.skirt = SKIRT_NONE
 			f.wall = _t(S.PAINT, Color(0.90, 0.90, 0.87))
@@ -311,6 +314,43 @@ func _shop(f: Dictionary, role: String) -> void:
 			else:
 				f.floor = pick([_t(S.VCT, pick(VCT)), _t(S.CHECKER, WHITE), _t(S.TILE_LARGE, pick(TILES)), _t(S.CONCRETE_FLOOR, GREY)])
 			f.skirt = SKIRT_DARK
+
+
+## The rooms of a Vulvalean or a Family Steal Mechanic: a stripe in the chain's color runs through all of them.
+func _mechanic(f: Dictionary, role: String) -> void:
+	var vulva := int(shop.get("brand", 0)) == 0
+	var look: int = int(shop.get("seed", 0)) / 11
+	var stripe := Color(0.15, 0.24, 0.42) if vulva else Color(0.14, 0.42, 0.43)
+	var light := Color(0.87, 0.88, 0.88) if vulva else Color(0.90, 0.85, 0.72)
+	f.skirt = SKIRT_NONE
+	match role:
+		"vv_bay", "vv_store":
+			f.wall = _t([S.CMU_PAINTED, S.CMU_PAINTED, S.CMU, S.BOX_RIB][look % 4], light)
+			f.floor = [_t(S.CONCRETE_FLOOR, Color(0.56, 0.55, 0.53)), _t(S.EPOXY, Color(0.50, 0.52, 0.54)), _t(S.CONCRETE_CRACKED, Color(0.54, 0.52, 0.49))][look % 3 if vulva else (look % 3 + look % 2) % 3]
+			f.ceiling = _t(S.METAL_DECK, Color(0.80, 0.80, 0.79))
+			if role == "vv_bay":
+				_low(f, [S.CMU_PAINTED, S.CMU_PAINTED, S.CMU, S.DIAMOND_PLATE][look % 4], stripe if look % 4 != 3 else Color(0.62, 0.63, 0.64), 1.25)
+		"vv_paint":
+			f.wall = _t(S.METAL_PANEL, Color(0.93, 0.94, 0.94))
+			f.floor = _t(S.METAL_PANEL, Color(0.70, 0.71, 0.71)) if look % 2 == 0 else _t(S.CONCRETE_FLOOR, Color(0.66, 0.66, 0.64))
+			f.ceiling = _t(S.METAL_PANEL, Color(0.94, 0.95, 0.95))
+		"vv_lobby":
+			f.skirt = SKIRT_DARK
+			f.wall = _t(S.PAINT, light)
+			if vulva:
+				_low(f, S.PAINT, stripe, 1.0)
+				f.floor = [_t(S.TILE_LARGE, Color(0.64, 0.65, 0.66)), _t(S.VCT, Color(0.76, 0.77, 0.78)), _t(S.CHECKER, WHITE)][look % 3]
+			else:
+				_low(f, [S.WOOD_PANEL, S.KNOTTY_PINE, S.PAINT][look % 3], [Color(0.44, 0.30, 0.20), Color(0.66, 0.46, 0.28), stripe][look % 3], 1.1)
+				f.floor = [_t(S.CHECKER, WHITE), _t(S.LINOLEUM, Color(0.70, 0.60, 0.44)), _t(S.VCT, Color(0.72, 0.66, 0.54))][look % 3]
+			f.ceiling = _t(S.CEILING_2X4, WHITE)
+		"vv_restroom":
+			f.wall = _t(S.PAINT, light)
+			_low(f, S.TILE_SQUARE, Color(0.80, 0.82, 0.82) if vulva else Color(0.72, 0.74, 0.62), 1.5)
+			f.floor = _t(S.TILE_MOSAIC, Color(0.56, 0.57, 0.58))
+		_:
+			f.wall = _t(S.PAINT if vulva else S.WOOD_PANEL, light if vulva else Color(0.46, 0.33, 0.22))
+			f.floor = _t(S.VCT, Color(0.66, 0.64, 0.60))
 
 
 ## The rooms of a McFatface.

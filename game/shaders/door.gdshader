@@ -11,6 +11,8 @@ const int GLASS = 2;        // shop door in a metal frame
 const int FLUSH = 3;        // plain steel with a small window
 const int FAN = 4;          // small lights at the top, long panels
 const int PLANKS = 5;
+const int ROLL = 6;         // doors for cars: slats ...
+const int SECTIONS = 7;     // ... or panels, one row of them glass
 
 varying vec3 pos;
 varying vec3 side;
@@ -20,6 +22,7 @@ varying flat vec3 v_paint;
 varying flat int v_style;
 varying flat int v_wood;
 varying flat vec2 v_size;
+varying flat vec2 v_leaf;    // of a door for cars, meters
 
 void vertex() {
 	pos = VERTEX;
@@ -29,6 +32,7 @@ void vertex() {
 	v_wood = k >> 3;
 	v_size = SURFACE[v_wood == 1 ? S_F_WOOD : S_F_PAINTED].xy;
 	v_paint = COLOR.rgb;
+	v_leaf = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz) * 2.13) * vec2(0.96, 1.0);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -47,6 +51,13 @@ void fragment() {
 	vec3 c = surface_at(v_wood == 1 ? S_F_WOOD : S_F_PAINTED, v_size, v_paint, uv, dFdx(uv), dFdy(uv), relief);
 	float pane = 1.0;                      // distance to the glass
 	float panel = 1.0;                     // ... to a sunk panel
+	bool bay = v_style >= ROLL;
+	if (bay) {
+		// Meters from the middle and up from the lower edge: it moves up as it opens.
+		p = vec2(p.x * v_leaf.x / 0.96, (p.y / 2.13 + 0.5) * v_leaf.y);
+		uv = p;
+		c = surface_at(S_F_PAINTED, v_size, v_paint, uv, dFdx(uv), dFdy(uv), relief);
+	}
 	if (v_style == PANELS) {
 		panel = min(box(vec2(x, p.y), vec2(0.06, 0.62), vec2(0.36, 0.88)), min(box(vec2(x, p.y), vec2(0.06, -0.10), vec2(0.36, 0.50)),
 			box(vec2(x, p.y), vec2(0.06, -0.88), vec2(0.36, -0.24))));
@@ -61,6 +72,26 @@ void fragment() {
 		pane = box(vec2(abs(x - 0.13 * floor(x / 0.13 + 0.5)), p.y), vec2(-0.05, 0.64), vec2(0.05, 0.86));
 		pane = max(pane, x - 0.34);
 		panel = box(vec2(x, p.y), vec2(0.06, -0.88), vec2(0.36, 0.48));
+	} else if (v_style == ROLL) {
+		float slat = fract(p.y / 0.09);
+		float far = smoothstep(0.02, 0.10, fwidth(p.y));
+		c *= mix(0.62 + 0.46 * smoothstep(0.0, 0.25, slat) * (1.0 - 0.35 * smoothstep(0.5, 1.0, slat)), 0.93, far);
+		c = mix(c, vec3(0.10), step(p.y, 0.06));
+	} else if (v_style == SECTIONS) {
+		float row = floor(p.y / 0.52);
+		float up = p.y - row * 0.52;
+		float n = max(floor(v_leaf.x / 0.62 + 0.5), 1.0);
+		float bw = v_leaf.x / n;
+		float at = abs(fract(p.x / bw + 0.5 * n) - 0.5) * bw;      // from the middle of a panel
+		vec2 half_ = vec2(bw * 0.5 - 0.07, 0.18);
+		float inset = max(at - half_.x, abs(up - 0.26) - half_.y);
+		if (row == 2.0) {
+			pane = inset;
+		} else {
+			panel = inset;
+		}
+		c *= 1.0 - 0.45 * step(up, 0.012);
+		c = mix(c, vec3(0.10), step(p.y, 0.05));
 	} else {
 		c *= 1.0 - 0.45 * step(abs(fract(p.x / 0.16) - 0.5), 0.04) - 0.0;
 		c *= 1.0 - 0.18 * step(abs(abs(p.y) - 0.72), 0.07);
@@ -85,7 +116,7 @@ void fragment() {
 		}
 		// Handle and kick plate.
 		float knob = v_style == GLASS ? box(p, vec2(0.33, -0.30), vec2(0.37, 0.22)) : length(p - vec2(0.40, -0.06)) - 0.032;
-		if (knob < 0.0) {
+		if (knob < 0.0 && !bay) {
 			c = vec3(0.72, 0.66, 0.50);
 			glow = vec3(0.0);
 			rough = 0.3;

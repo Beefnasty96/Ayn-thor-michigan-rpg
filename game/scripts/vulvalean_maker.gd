@@ -445,7 +445,7 @@ func _parked(y: float, nose_in: bool, o := {}) -> void:
 ## How high the hoist is (0.0: on the floor), and whether there is a car on it.
 func _raised() -> Array:
 	var most: float = _l.get("up", 1.80)
-	var up := most if rng.randf() < 0.80 or most < 1.0 else most * rng.randf_range(0.30, 0.45)
+	var up := most if _l.has("up") or rng.randf() < 0.80 or most < 1.0 else most * rng.randf_range(0.30, 0.45)
 	return [up, not _l.get("empty", rng.randf() < 0.12)]
 
 

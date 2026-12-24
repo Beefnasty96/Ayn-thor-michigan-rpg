@@ -1,5 +1,5 @@
 class_name McFatExterior
-extends WeijerMaker         # (so that the exteriors of all chains have it all)
+extends VulvaleanMaker         # (so that the exteriors of all chains have it all)
 ## The outside of the McFatface restaurants on a tile: the roof edge and signs in one of four styles,
 ## the drive-through with its menu, windows and arrows, tables on the terrace, and the tall sign by
 ## the road. Drawn in the tile's coordinates with the furniture's textures (mcfatface.gdshader).

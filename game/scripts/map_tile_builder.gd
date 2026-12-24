@@ -120,6 +120,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var listings := _listings_by_building(buildings, vec.get("places", []))
 	McFatface.rename(buildings, listings)
 	AllMart.rename(buildings, listings)
+	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
 	for bi in buildings.size():
@@ -147,6 +148,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["street"] = StreetSigns.build(t, occ)
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
+		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
@@ -630,11 +632,11 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in ["mcfatface", "allmart"]:    # (they have real signs)
+			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in ["mcfatface", "allmart", "mechanic"]:    # (they have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
-				if not u.kind in ["mcfatface", "allmart"]:
+				if not u.kind in ["mcfatface", "allmart", "mechanic"]:
 					out.append({"text": u.name, "door": doors[int(u.door)]})
 	return out
 
@@ -684,20 +686,16 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				var e := (p1 - p0).normalized()
 				# Left of travel is inside the ring when its signed area is positive.
 				var outward := Vector3(e.y, 0, -e.x) if (area > 0) == (ri == 0) else Vector3(-e.y, 0, e.x)
-				var gaps := []
+				var gaps := InteriorBuilder.door_gaps(doors, q) if ri == 0 else []
 				var spans := [[0.0, p0.distance_to(p1), -INF]]
-				if ri == 0:
-					for d in doors:
-						if int(d.q) == q:
-							gaps.append(float(d.s))
-					if gaps.is_empty() and not occ.is_empty():
-						# Party walls: no need to draw them where the neighbour covers them (and drawn,
-						# they would show through into the neighbour's rooms).
-						spans = InteriorBuilder.party_spans(occ, p0, p1, Vector2(outward.x, outward.z), bi)
+				if ri == 0 and gaps.is_empty() and not occ.is_empty():
+					# Party walls: no need to draw them where the neighbour covers them (and drawn,
+					# they would show through into the neighbour's rooms).
+					spans = InteriorBuilder.party_spans(occ, p0, p1, Vector2(outward.x, outward.z), bi)
 				var w: Dictionary = walls[q]
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
-				if b.has("amt") and spans != [[0.0, p0.distance_to(p1), -INF]]:
+				if (b.has("amt") or b.has("vv")) and spans != [[0.0, p0.distance_to(p1), -INF]]:
 					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
 					for pc: Array in pieces:
 						var a := p0 + e * float(pc[0])

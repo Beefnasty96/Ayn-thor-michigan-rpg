@@ -279,7 +279,7 @@ func _attach(res: Dictionary) -> void:
 		var names := _add_mesh(node, m, assets.sign_material, "StreetNames")
 		names.visibility_range_end = PLATE_VIEW
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0]]:
+	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["vulvalean", 700.0, 80.0]]:
 		var parts: Dictionary = res.get(chain[0], {})
 		for part: Array in [["near", chain[1]], ["fine", chain[2]], ["tall", 2500.0]]:
 			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain[0], part[0]])
@@ -305,7 +305,7 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart"]:
+		for chain: String in ["mcfatface", "allmart", "vulvalean"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()

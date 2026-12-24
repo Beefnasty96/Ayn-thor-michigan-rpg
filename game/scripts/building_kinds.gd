@@ -9,7 +9,7 @@ extends RefCounted
 ## highest ranked one (a hospital with a pharmacy inside is a hospital).
 const RANK := ["hospital", "school", "church", "fire_station", "police", "hotel", "grocery", "library",
 	"museum", "theater", "gym", "bank", "clinic", "restaurant", "bar", "cafe", "convenience", "salon",
-	"auto_service", "store", "warehouse", "office", "apartment", "commercial", "lobby", "mcfatface", "allmart", "house", "garage",
+	"auto_service", "mechanic", "store", "warehouse", "office", "apartment", "commercial", "lobby", "mcfatface", "allmart", "house", "garage",
 	"barn", "greenhouse", "shed"]
 
 ## Interior layout per kind: "rooms" (split into rooms), "hall" (one big room, back rooms
@@ -21,13 +21,13 @@ const LAYOUT := {
 	"bar": "hall", "church": "hall", "gym": "hall", "library": "hall", "museum": "hall",
 	"theater": "hall", "warehouse": "hall", "greenhouse": "hall", "fire_station": "hall",
 	"auto_service": "hall", "lobby": "hall", "apartment": "corridor", "school": "corridor",
-	"hospital": "corridor", "hotel": "corridor", "mcfatface": "hall", "allmart": "hall",
+	"hospital": "corridor", "hotel": "corridor", "mcfatface": "hall", "allmart": "hall", "mechanic": "hall",
 }
 
 ## Kinds that are businesses with a storefront (glass at street level, a name sign).
 const STOREFRONT := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", "bank", "salon",
 	"clinic", "office", "gym", "library", "museum", "auto_service", "police", "fire_station", "lobby",
-	"theater", "commercial"]
+	"theater", "commercial", "mechanic"]
 
 const RESIDENTIAL := ["house", "detached", "semidetached_house", "bungalow", "terrace", "cabin", "farm",
 	"static_caravan", "houseboat", "residential"]
@@ -47,6 +47,8 @@ const IGNORE := ["", "atm", "park", "historic_site", "ev_charging_station", "par
 static func of_category(cat: String) -> String:
 	if cat in IGNORE:
 		return ""
+	if cat == Vulvalean.CATEGORY:
+		return "mechanic"
 	var c := cat
 	var tokens := c.split("_")
 	if c.contains("juice") or c.contains("smoothie"):

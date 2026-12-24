@@ -137,7 +137,7 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		kind = "parking"
 	elif cls in BLANK or avail < 2.3:
 		kind = "silo"
-	var st := storeys(kind, absf(area), avail)
+	var st := storeys(kind, absf(area), avail) if not b.has("vv") else Vulvalean.storeys(b, kind, absf(area), avail)
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)
@@ -145,13 +145,13 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var doors := InteriorBuilder.all_doors(door_plan)
 	var out := {"id": building_id(t.i, t.j, bi), "kind": kind, "floor": floor0, "floors": st[0], "storey": st[1],
 		"rnd": rnd, "masonry": masonry, "top": wall_top - floor0, "finish": finish}
-	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, b.get("amt", b.get("mcf", {})).get("glass", []))
+	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, b.get("amt", b.get("mcf", b.get("vv", {}))).get("glass", []))
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():
 		for d: Dictionary in doors:
 			var w: Dictionary = walls[int(d.q)]
 			var s := fit_door(w, float(d.s)) if not d.has("back") else float(d.s)
-			var moved := InteriorBuilder._door_at(ring, area, d.q, s, floor0, t)
+			var moved := InteriorBuilder._door_at(ring, area, d.q, s, floor0, t, InteriorBuilder.door_w(d))
 			var c: Vector2 = moved.c
 			var inward: Vector2 = moved.in
 			if not InteriorBuilder._inside_other(occ, c - inward * 0.8, bi):
@@ -177,7 +177,7 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 			front = front or int(d.q) == q
 		var st := styles(kind, masonry, floors, storey, front, rnd)
 		if q < glass.size():
-			st = [SHOP if glass[q] else NONE, st[1] if floors > 1 else NONE]      # a McFatface: windows round the dining room; an All-Mart: at its entrances
+			st = [glass[q] if glass[q] is int else (SHOP if glass[q] else NONE), st[1] if floors > 1 else NONE]      # a McFatface: windows round the dining room; an All-Mart: at its entrances
 		var from := 0
 		if seg > 0.5 and not front and not occ.is_empty():
 			var e := (p1 - p0) / seg
@@ -245,12 +245,10 @@ static func fit_door(w: Dictionary, s: float) -> float:
 	return MARGIN + (bay + 0.5) * bw - dw * 0.5
 
 
-## Cut a wall around its doors: [x0, x1, z0, z1, has windows] rectangles, meters along the
+## Cut a wall around its doors (InteriorBuilder.door_gaps): [x0, x1, z0, z1, has windows] rectangles, meters along the
 ## wall and absolute heights. A door takes the place of its bay's street-level window; glass
 ## shop fronts run right up to the door.
 static func pieces(w: Dictionary, gaps: Array, z_low: float, floor0: float, storey: float, z_top: float) -> Array:
-	var door_w := InteriorBuilder.DOOR_W
-	var door_h := InteriorBuilder.DOOR_H
 	var seg: float = w.seg
 	if gaps.is_empty():
 		return [[0.0, seg, z_low, z_top, true]]
@@ -258,8 +256,11 @@ static func pieces(w: Dictionary, gaps: Array, z_low: float, floor0: float, stor
 	var shop := int(w.g) == SHOP or int(w.n) == 0 or BIG_DOOR.has(int(w.g))   # nothing to take out
 	var level := minf(floor0 + storey, z_top)
 	var x := 0.0
-	gaps.sort()
-	for gs: float in gaps:
+	gaps.sort_custom(func(p, q): return p[0] < q[0])
+	for gap: Array in gaps:
+		var gs: float = gap[0]
+		var door_w: float = gap[1]
+		var door_h: float = gap[2]
 		var a := gs
 		var b := gs + door_w
 		if not shop:

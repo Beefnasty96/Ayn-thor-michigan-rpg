@@ -112,6 +112,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 				_base(f, pick([S.LEDGESTONE, S.GRANITE, S.CMU_SPLIT, S.BRICK]), pick(STONE), 0.75)
 		"mcfatface":
 			_burgers(f, b.mcf.style, b.mcf.get("tall", false))
+		"mechanic":
+			_mechanic(f, b.get("vv", {}), height)
 		"allmart":
 			f.roof = S.tint(S.TPO, Color(0.72, 0.72, 0.70))
 			match int(b.amt.style):
@@ -279,6 +281,43 @@ func _flats(f: Dictionary, height: float, old: float) -> void:
 			_any([S.METAL_PANEL, S.BOX_RIB, S.FIBER_CEMENT], PANELS), _any([S.WOOD_CLADDING, S.CEDAR_BOARDS, S.WOOD_SLATS], CEDAR)])
 		if rng.randf() < 0.6:
 			_base(f, pick([S.BRICK, S.BRICK_BLEND, S.BRICK_NORMAN, S.LEDGESTONE, S.CMU_SPLIT, S.CMU_FLUTED]), pick(BRICKS), -1.0)
+
+
+## Vulvalean: tidy, white and gray with a navy foot. The Family Steal Mechanic: whatever was cheap.
+func _mechanic(f: Dictionary, vv: Dictionary, height: float) -> void:
+	var look: int = int(vv.get("seed", rng.randi())) / 3
+	if height > Vulvalean.TALL:
+		_commercial(f, "office", height, 0.5)
+		return
+	if int(vv.get("brand", 0)) == 0:
+		match look % 5:
+			0, 1:
+				f.wall = S.tint(S.CMU_PAINTED, Color(0.86, 0.87, 0.87))
+				_base(f, S.CMU_PAINTED, Color(0.14, 0.23, 0.42), 1.0)
+			2:
+				f.wall = S.tint(S.BOX_RIB, Color(0.82, 0.83, 0.84))
+				_base(f, S.CMU_SPLIT, Color(0.42, 0.44, 0.48), 1.0)
+			3:
+				f.wall = S.tint(S.BRICK, Color(0.60, 0.48, 0.38))
+				_base(f, S.CMU_SPLIT, Color(0.40, 0.42, 0.46), 0.8)
+			_:
+				f.wall = S.tint(S.STUCCO_JOINTS, Color(0.80, 0.80, 0.78))
+				_base(f, S.CMU_PAINTED, Color(0.14, 0.23, 0.42), 1.1)
+		return
+	match look % 6:
+		0, 1:
+			f.wall = S.tint(S.CMU_PAINTED, Color(0.86, 0.80, 0.66))
+			_base(f, S.CMU_PAINTED, Color(0.12, 0.40, 0.41), 1.2)
+		2:
+			f.wall = S.tint(S.BRICK_OLD, Color(0.56, 0.32, 0.25))
+		3:
+			f.wall = S.tint(S.CORRUGATED, Color(0.62, 0.63, 0.62))
+			_base(f, S.CMU, Color(0.62, 0.60, 0.55), 1.0)
+		4:
+			f.wall = S.tint(S.BRICK_PEELING, Color(0.74, 0.68, 0.56))
+		_:
+			f.wall = S.tint(S.CMU_PAINTED, Color(0.36, 0.52, 0.52))
+			_base(f, S.CMU, Color(0.50, 0.49, 0.46), 0.8)
 
 
 func _shed_hall(f: Dictionary, kind: String) -> void:

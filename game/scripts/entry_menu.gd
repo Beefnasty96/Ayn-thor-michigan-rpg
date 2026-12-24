@@ -77,7 +77,10 @@ func prompt(pad: bool) -> String:
 
 func _name(t: Dictionary) -> String:
 	if t.type == "door":
-		return "Locked door" if openings.is_locked(t.key, t.n) and openings.is_tried(t.key, t.n) and not openings.is_open(t.key, t.n) else "Door"
+		var bay := openings.is_bay(t.key, t.n)
+		if openings.is_locked(t.key, t.n) and openings.is_tried(t.key, t.n) and not openings.is_open(t.key, t.n):
+			return "Locked bay door" if bay else "Locked door"
+		return "Bay door" if bay else "Door"
 	return "Broken window" if openings.state(t) >= Openings.BROKEN else "Window"
 
 

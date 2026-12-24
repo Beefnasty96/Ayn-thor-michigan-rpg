@@ -138,6 +138,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):
 		return AllMartFurnish.new()
+	if String(e.get("use", "")).begins_with("vv_"):
+		return VulvaleanFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 
@@ -212,12 +214,17 @@ func _open_up() -> void:
 				gone[n] = true
 			elif p.solid:
 				for r: Rect2 in strips:
-					if r.intersects(p.at):
+					if solids_of(p).any(func(o): return o.intersects(r)):
 						gone[n] = true
 						break
 		if gone.is_empty():
 			return
 		_take_away(gone)
+
+
+## What a piece takes of the floor: all of its place, unless it says otherwise ("solids": the columns of a hoist).
+static func solids_of(p: Dictionary) -> Array:
+	return p.solids if p.has("solids") else [_turned(p.at, p.turn)]
 
 
 ## Remove pieces (keys of `gone`), and whatever stands on them.
@@ -235,7 +242,7 @@ func _take_away(gone: Dictionary) -> void:
 		p.on = new_index[p.on]
 		kept.append(p)
 		if p.solid:
-			_solids.append(_turned(p.at, p.turn))
+			_solids.append_array(solids_of(p))
 		if p.on < 0 and p.d.has("lb"):
 			_must.append(p.at)
 	pieces = kept
@@ -281,7 +288,7 @@ func _in_the_way(n: int) -> int:
 	var near: Rect2 = (pieces[n].at as Rect2).grow(1.3)
 	for q in pieces.size():
 		var p: Dictionary = pieces[q]
-		if not p.solid or p.d.has("lb") or String(p.d.k) in ["bed", "tub", "toilet"] or not near.intersects(p.at) or pieces[n].on == q:
+		if not p.solid or p.d.has("lb") or p.has("solids") or String(p.d.k) in ["bed", "tub", "toilet"] or not near.intersects(p.at) or pieces[n].on == q:
 			continue
 		p.solid = false
 		var itself := _turned(p.at, p.turn)
@@ -320,6 +327,10 @@ func can_search(n: int, spots: Array, without := -1) -> bool:
 	for q in pieces.size():
 		var o: Dictionary = pieces[q]
 		if q != n and q != without and o.on != n and float(o.s.y) > 0.05 and area.intersects(o.at):
+			if o.has("solids"):
+				for r2: Rect2 in o.solids:
+					others.append([AABB(Vector3(r2.position.x, o.y, r2.position.y), Vector3(r2.size.x, _height(o), r2.size.y)), false])
+				continue
 			var pad := 0.10 if o.d.has("lb") and p.on != q else 0.0
 			others.append([AABB(Vector3(o.at.position.x, o.y, o.at.position.y), Vector3(o.at.size.x, _height(o), o.at.size.y)).grow(pad), pad > 0.0])
 	var right := Vector2(into.y, -into.x) * float(p.s.x)

@@ -14,6 +14,7 @@ extends RefCounted
 
 const DOOR_W := 1.0
 const DOOR_H := 2.15
+const ROLLED := 0.24        ## what still hangs down of a door for cars that is open
 const SLAB := 0.25          ## floor slab thickness
 const STAIR_W := FloorPlanner.STAIR_W
 const PARTITION := 0.12     ## thickness of the walls between rooms
@@ -197,6 +198,10 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			if not other.is_empty():
 				plan.extra.push_front(other.extra[0])
 				plan.units = other.units
+	elif b.has("vv") and not b.vv.share:
+		kind = "mechanic"
+		name = Vulvalean.NAMES[b.vv.brand]
+		plan = Vulvalean.plan_doors(b, t, ring, area, fl, occ, self_bi)
 	elif store.get("share", false):
 		plan = _share_with(b, t, grid, ring, area, fl, kind, name, occ, self_bi)
 		if plan.is_empty():
@@ -242,13 +247,27 @@ static func _street_dist(grid: Dictionary, mid: Vector2, inward: Vector2) -> flo
 	return 45.0
 
 
+## Doors for cars ("bay") say themselves how big they are.
+static func door_w(d: Dictionary) -> float:
+	return d.get("w", DOOR_W)
+
+
+static func door_h(d: Dictionary) -> float:
+	return d.get("h", DOOR_H)
+
+
+## The holes the doors make in wall q, for Facade.pieces.
+static func door_gaps(doors: Array, q: int) -> Array:
+	return doors.filter(func(d): return int(d.q) == q).map(func(d): return [float(d.s), door_w(d), door_h(d)])
+
+
 ## A door on edge q of `ring`, starting s meters from the edge's first corner.
-static func _door_at(ring: PackedVector2Array, area: float, q: int, s: float, fl: float, t: Dictionary) -> Dictionary:
+static func _door_at(ring: PackedVector2Array, area: float, q: int, s: float, fl: float, t: Dictionary, wide := DOOR_W) -> Dictionary:
 	var p0 := ring[q]
 	var p1 := ring[(q + 1) % ring.size()]
 	var e := (p1 - p0).normalized()
 	var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
-	var c := p0 + e * (s + DOOR_W * 0.5)
+	var c := p0 + e * (s + wide * 0.5)
 	var outside := c - inward * 1.0
 	return {"q": q, "s": s, "a": p0 + e * s, "e": e, "in": inward, "c": c, "floor": fl,
 		"ground": MapTileBuilder.height_at(t, outside.x, outside.y), "open": 0.0}
@@ -346,8 +365,28 @@ static func _split_units(b: Dictionary, t: Dictionary, grid: Dictionary, ring: P
 		var x0 := lo.x if n == 0 else (float(kept[n - 1].x) + float(kept[n].x)) * 0.5
 		var x1 := up.x if n == kept.size() - 1 else (float(kept[n].x) + float(kept[n + 1].x)) * 0.5
 		units.append({"x0": x0, "x1": x1, "kind": kept[n].kind, "name": kept[n].name})
+	for n in [0, units.size() - 1]:
+		if units[n].kind == "mechanic":
+			# Bays need more room than a shop: some of the neighbor's.
+			var next: Dictionary = units[1 if n == 0 else n - 1]
+			var width := clampf(length * 0.45, 9.5, 24.0)
+			if n == 0:
+				units[n].x1 = maxf(units[n].x1, minf(lo.x + width, float(next.x1) - 5.0))
+				next.x0 = units[n].x1
+			else:
+				units[n].x0 = minf(units[n].x0, maxf(up.x - width, float(next.x0) + 5.0))
+				next.x1 = units[n].x0
 	var doors := []
+	var bays := []
 	for u in units:
+		if u.kind == "mechanic":
+			var own := Vulvalean.unit_doors(b, u, t, fr, ring, area, best_q, fl, wall_top - fl - 0.02, kind, occ, self_bi)
+			if own.is_empty():
+				return {}
+			u["door"] = doors.size()
+			doors.append(own[0])
+			bays = own[1]
+			continue
 		var xd := clampf((float(u.x0) + float(u.x1)) * 0.5 - DOOR_W * 0.5, maxf(float(u.x0) + 0.5, emin),
 			minf(float(u.x1) - 0.5 - DOOR_W, emax))
 		if xd < float(u.x0) or xd + DOOR_W > float(u.x1):
@@ -361,7 +400,7 @@ static func _split_units(b: Dictionary, t: Dictionary, grid: Dictionary, ring: P
 		u["door"] = doors.size()
 		doors.append(d)
 	var plan: Dictionary = doors[0]
-	plan["extra"] = doors.slice(1)
+	plan["extra"] = doors.slice(1) + bays
 	plan["units"] = units
 	return plan
 
@@ -458,16 +497,28 @@ static func _share_with(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pa
 
 
 ## Transform of a door leaf (a box DOOR_W x DOOR_H centred on its origin) that is
-## `open` (0 closed .. 1 open), swinging inward around its hinge.
+## `open` (0 closed .. 1 open), swinging inward around its hinge. A door for cars rolls up instead.
 static func door_xform(d: Dictionary, open: float) -> Transform3D:
 	var e: Vector2 = d.e
 	var inward: Vector2 = d.in
+	if d.has("bay"):
+		var high := lerpf(door_h(d), ROLLED, open)
+		var at: Vector2 = d.c + inward * lerpf(0.05, 0.16, open)
+		var turn := Basis(Vector3(e.x, 0, e.y), Vector3.UP, Vector3(e.x, 0, e.y).cross(Vector3.UP))
+		return Transform3D(turn * Basis.from_scale(Vector3(door_w(d) / DOOR_W, high / DOOR_H, lerpf(1.0, 5.0, open))),
+			Vector3(at.x, float(d.floor) + door_h(d) - high * 0.5, at.y))
 	var hinge: Vector2 = d.a + inward * 0.05
 	var ang := open * deg_to_rad(100.0)
 	var x := (Vector3(e.x, 0, e.y) * cos(ang) + Vector3(inward.x, 0, inward.y) * sin(ang)).normalized()
 	var z := x.cross(Vector3.UP)
 	var basis := Basis(x, Vector3.UP, z)
 	return Transform3D(basis, Vector3(hinge.x, d.floor, hinge.y) + x * (DOOR_W * 0.5) + Vector3.UP * (DOOR_H * 0.5))
+
+
+## The same place without any scale in it, and the size of the leaf, for collision.
+static func door_box(d: Dictionary, open: float) -> Array:
+	var x := door_xform(d, open)
+	return [Transform3D(x.basis.orthonormalized(), x.origin), Vector3(DOOR_W, DOOR_H, 1.0) * x.basis.get_scale()]
 
 
 ## All door leaves of a tile in one MultiMesh. Sets "mm" (instance index) on each door.
@@ -489,7 +540,7 @@ static func door_multimesh(plans: Array, leaf: Mesh) -> MultiMesh:
 		var d: Dictionary = doors[n]
 		d["mm"] = n
 		mm.set_instance_transform(n, door_xform(d, 0.0))
-		mm.set_instance_color(n, _door_look(kinds[n], absi(hash(d.c))))
+		mm.set_instance_color(n, d.look if d.has("look") else _door_look(kinds[n], absi(hash(d.c))))
 	return mm
 
 
@@ -499,7 +550,7 @@ const DOOR_PAINTS := [Color(0.88, 0.87, 0.83), Color(0.20, 0.28, 0.40), Color(0.
 const DOOR_WOODS := [Color(0.46, 0.30, 0.19), Color(0.58, 0.41, 0.26), Color(0.36, 0.23, 0.16)]
 const DOOR_METALS := [Color(0.24, 0.25, 0.27), Color(0.66, 0.67, 0.68), Color(0.34, 0.28, 0.23), Color(0.86, 0.86, 0.84)]
 ## Styles of door.gdshader.
-enum { DOOR_PANELS, DOOR_HALF_GLASS, DOOR_GLASS, DOOR_FLUSH, DOOR_FAN, DOOR_PLANKS }
+enum { DOOR_PANELS, DOOR_HALF_GLASS, DOOR_GLASS, DOOR_FLUSH, DOOR_FAN, DOOR_PLANKS, DOOR_ROLL, DOOR_SECTIONS }
 
 
 ## Colour and style of a door leaf, as door.gdshader wants it.
@@ -752,13 +803,14 @@ static func _cut(iv: Array, a: float, b: float) -> Array:
 const UPPER_KIND := {"store": "apartment", "restaurant": "apartment", "cafe": "apartment", "bar": "apartment",
 	"convenience": "apartment", "salon": "apartment", "bank": "office", "library": "office", "museum": "office",
 	"lobby": "office", "clinic": "office", "commercial": "office", "police": "office",
-	"mcfatface": "office", "grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office"}
+	"mcfatface": "office", "grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office",
+	"mechanic": "office"}
 const HALL_ROLE := {
 	"store": "store", "grocery": "grocery", "convenience": "convenience", "restaurant": "restaurant",
 	"cafe": "cafe", "bar": "bar", "church": "church", "gym": "gym", "library": "library",
 	"museum": "museum", "theater": "theater", "warehouse": "warehouse", "barn": "barn",
 	"greenhouse": "greenhouse", "garage": "garage", "shed": "shed", "fire_station": "fire_bay",
-	"auto_service": "auto_bay", "lobby": "lobby", "bank": "bank", "salon": "salon",
+	"auto_service": "auto_bay", "mechanic": "auto_bay", "lobby": "lobby", "bank": "bank", "salon": "salon",
 }
 const BACK_ROLES := {
 	"restaurant": ["kitchen_pro", "restroom", "storage"], "cafe": ["kitchen_pro", "restroom"],
@@ -767,7 +819,7 @@ const BACK_ROLES := {
 	"church": ["office", "restroom"], "gym": ["locker", "locker", "restroom"], "library": ["office", "restroom"],
 	"museum": ["storage", "restroom"], "theater": ["storage", "restroom"], "bank": ["vault", "office"],
 	"salon": ["storage", "restroom"], "lobby": ["office", "restroom"], "fire_station": ["office", "locker", "kitchen"],
-	"auto_service": ["office", "storage"],
+	"auto_service": ["office", "storage"], "mechanic": ["office", "storage"],
 }
 
 
@@ -851,7 +903,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var storey: float = look.storey
 	var planner := FloorPlanner.new(fring, look, rng)
 	for d in doors:
-		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"))
+		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"), d.get("w", 0.0))
 	var region := Rect2(planner.lo, planner.up - planner.lo)
 	var door_f: Vector2 = planner.doors[0].c
 	var front := FloorPlanner.side_of(planner.doors[0].in)
@@ -889,6 +941,9 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		finish.theme = store.style
 	if b.has("amt"):
 		finish.theme = b.amt.style
+	var shop: Dictionary = b.get("vv", {})
+	if not shop.is_empty():
+		finish.shop = shop
 	var upper_finish := finish if upper_kind == kind else RoomFinish.new(upper_kind, rng)
 	var furn := Furnish.new(g, fr, planner, rng)
 	furn.focus = door_f
@@ -914,6 +969,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				cells = McFatface.rooms(region, to, fr.dir_f(lane), store.dining)
 			elif units.is_empty() and kind == "allmart":
 				cells = AllMart.cells(b, fr, region)
+			elif units.is_empty() and kind == "mechanic" and not (shop.lay as Dictionary).is_empty():
+				cells = Vulvalean.cells(shop.lay, fr, region)
 			elif units.is_empty():
 				if style == "hall":
 					cells = planner.hall_layout(HALL_ROLE.get(kind, "storage"), BACK_ROLES.get(kind, []), region, front, door_f, stair)
@@ -937,6 +994,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 							part.position.y = part.end.y - most
 						part.size.y = most
 					cells.append_array(McFatface.rooms(part, -ud.in, Vector2.ONE, 0.0, n))
+				elif u.kind == "mechanic":
+					cells.append_array(Vulvalean.cells(u.lay, fr, part, n))
 				elif u.kind == "allmart":
 					cells.append_array(AllMart.cells(b, fr, region, n))
 				elif BuildingKinds.LAYOUT.get(u.kind, "rooms") == "hall":
@@ -962,7 +1021,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				print("   %s %s doors=%d%s" % [m.role, Rect2((m.box as Rect2).position - region.position, (m.box as Rect2).size), m.doors.size(),
 					"" if int(m.depth) >= 0 else " CLOSED"])
 		for floor_k in (range(1, nfl) if k == 1 else [0]):
-			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes, store)
+			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes, store, shop)
 		if k == 0:
 			windows = _windows(planner, solved, look, ring)
 			if kind == "allmart":
@@ -1067,7 +1126,7 @@ static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictiona
 
 ## Everything on one storey: floors, ceilings, walls, doorways, furniture.
 static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictionary, finish: RoomFinish, use: String,
-		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int, homes: Array, store := {}) -> void:
+		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int, homes: Array, store := {}, shop := {}) -> void:
 	var fr := g.fr
 	var look: Dictionary = plan.facade
 	var storey: float = look.storey
@@ -1107,11 +1166,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var p1 := ring[(q + 1) % ring.size()]
 		var e := (p1 - p0).normalized()
 		var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
-		var gaps := []
-		if k == 0:
-			for d in all_doors(plan):
-				if int(d.q) == q:
-					gaps.append(float(d.s))
+		var gaps := door_gaps(all_doors(plan), q) if k == 0 else []
 		var stretches := planner.behind(q)
 		if stretches.is_empty():
 			stretches = [[0.0, float(w.seg), -1]]
@@ -1134,9 +1189,10 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
 		var is_home := room_use in HomeFurnish.KINDS
 		var is_mcf := String(m.role).begins_with("mf_")
+		var is_shop := String(m.role).begins_with("vv_")
 		if m.role in AllMart.FLOORS:
 			continue           # see AllMartFloor
-		if is_mcf or m.role in AllMart.SMALL_ROOMS or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
+		if is_mcf or is_shop or m.role in AllMart.SMALL_ROOMS or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
 			# Homes and offices are furnished later (HomeFurnish). All storeys above the first have the same rooms.
 			if k <= 1:
 				solved.surveys[r] = furn.survey(m, ring, look, k)
@@ -1144,6 +1200,8 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 				homes.append({"room": solved.surveys[r], "k": k, "z": z, "c": fr.to_uv((m.box as Rect2).get_center())})
 				if not is_home:
 					homes[-1]["of"] = room_use
+				if is_shop:
+					homes[-1]["vv"] = Vulvalean.brief(shop, shop.lay if units.is_empty() else units[int(m.unit)].lay, fr)
 				if is_mcf:
 					var to := (m.front as int)
 					if m.role != "mf_dining":
@@ -1245,6 +1303,28 @@ static func _flights(g: Geo, fr: Frame, stair: Dictionary, floor0: float, storey
 			Vector3(r1.x, zr1, r1.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w)])
 
 
+## Concrete for cars to drive up to a door on.
+static func _ramp(g: Geo, d: Dictionary, floor0: float) -> void:
+	var up := floor0 - float(d.ground)
+	var e: Vector2 = d.e * (door_w(d) * 0.5 + 0.2)
+	var c: Vector2 = d.c
+	var far: Vector2 = c - (d.in as Vector2) * ramp_length(up)
+	var low := float(d.ground) - 0.06
+	var p := [Vector3(c.x - e.x, floor0, c.y - e.y), Vector3(far.x - e.x, low, far.y - e.y), Vector3(far.x + e.x, low, far.y + e.y), Vector3(c.x + e.x, floor0, c.y + e.y)]
+	var nrm: Vector3 = ((p[1] as Vector3) - p[0]).cross((p[3] as Vector3) - p[0]).normalized()
+	var length: float = (p[0] as Vector3).distance_to(p[1])
+	g.quad(p[0], p[1], p[2], p[3], nrm if nrm.y > 0.0 else -nrm, STEP_STONE, true, Geo._uvs(0.0, length, 0.0, e.length() * 2.0))
+	for s: Array in [[p[0], p[1], -1.0], [p[3], p[2], 1.0]]:
+		var a: Vector3 = s[0]
+		var b: Vector3 = s[1]
+		var deep := Vector3(a.x, low - 0.2, a.z)
+		g.quad(a, b, Vector3(b.x, low - 0.2, b.z), deep, Vector3(e.x, 0, e.y).normalized() * float(s[2]), STEP_STONE, true, Geo._uvs(0.0, length, 0.0, up))
+
+
+static func ramp_length(up: float) -> float:
+	return clampf(up / 0.17, 0.7, 8.0)
+
+
 ## Front steps when a door is above the ground outside.
 static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	var step_up := floor0 - float(d.ground)
@@ -1253,6 +1333,9 @@ static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	var e: Vector2 = d.e
 	var out: Vector2 = -(d.in as Vector2)
 	var c: Vector2 = d.c
+	if d.has("bay"):
+		_ramp(g, d, floor0)
+		return
 	var half := 0.8
 	var length := clampf(step_up / 0.45, 0.6, 5.0)
 	var n := maxi(1, ceili(step_up / 0.18))
