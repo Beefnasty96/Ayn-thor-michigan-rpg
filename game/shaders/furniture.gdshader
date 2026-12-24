@@ -14,7 +14,7 @@ varying flat int v_layer;
 varying flat vec3 v_skin;
 
 void vertex() {
-	v_layer = int(COLOR.a * 255.0 + 0.5);
+	v_layer = layer_of(COLOR);
 	v_skin = SKIN[v_layer];
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
@@ -54,9 +54,9 @@ void fragment() {
 		+ gloss * gloss * 0.35 * smoothstep(0.90, 0.99, dot(r, lamp));
 	EMISSION = albedo * vec3(1.0, 0.93, 0.82) * base * shape + vec3(0.42, 0.40, 0.36) * shine * (FRONT_FACING ? 1.0 : 0.0);
 	if (v_layer == 189) EMISSION = vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
-	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL)
+	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234 || v_layer == 271) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL, CB_TILL)
 	else if (v_layer == 211) EMISSION = albedo * 0.8;                // fish tanks (WJ_FISH)
-	else if (v_layer == 229 || v_layer == 231) EMISSION = albedo * 0.6;      // slush and warm food (SB_SLUSH, SB_HOTCASE)
+	else if (v_layer == 229 || v_layer == 231 || v_layer == 278 || v_layer == 282) EMISSION = albedo * 0.6;      // slush and warm food (SB_SLUSH, SB_HOTCASE, CB_BURGERS, CB_POTATO)
 	ROUGHNESS = v_skin.z;
 	SPECULAR = 0.04;
 }

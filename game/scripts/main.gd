@@ -638,7 +638,7 @@ func _enter_test(kind: String) -> void:
 			continue
 		if kind not in ["any", "stairs", "list"] and String(it.kind) != kind:
 			continue
-		if float(it.door.floor) - float(it.door.ground) > 1.2:
+		if float(it.door.floor) - float(it.door.ground) > (2.2 if kind == "mcfatface" else 1.2):
 			continue
 		pick = it
 		break

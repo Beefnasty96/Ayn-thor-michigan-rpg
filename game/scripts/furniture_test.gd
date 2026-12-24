@@ -6,7 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer or speedball: only those
+##       --kind=home, office, mcfatface, allmart, weijer, speedball or clownbitch: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -54,7 +54,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := SpeedballMaker.new()
+		var maker := ClownMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -129,7 +129,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := SpeedballMaker.new()
+	var maker := ClownMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -168,9 +168,9 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart, weijer or speedball: only those.
+## --kind=home, office, mcfatface, allmart, weijer, speedball or clownbitch: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
 func _check() -> void:
@@ -186,7 +186,7 @@ func _check() -> void:
 	for d: Dictionary in _designs():
 		var styles := FurnitureCatalog.styles(d)
 		for style: String in styles:
-			var m := SpeedballMaker.new()
+			var m := ClownMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
 			var look := FurnitureCatalog.look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())

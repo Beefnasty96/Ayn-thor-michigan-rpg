@@ -1,5 +1,5 @@
 class_name McFatExterior
-extends SpeedballMaker         # (so that the exteriors of all chains have it all)
+extends ClownMaker         # (so that the exteriors of all chains have it all)
 ## The outside of the McFatface restaurants on a tile: the roof edge and signs in one of four styles,
 ## the drive-through with its menu, windows and arrows, tables on the terrace, and the tall sign by
 ## the road. Drawn in the tile's coordinates with the furniture's textures (mcfatface.gdshader).
@@ -17,10 +17,12 @@ var _style := 0
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	if (t.get("mcf", []) as Array).is_empty():
 		return {}
-	var near := McFatExterior.new()
-	var tall := McFatExterior.new()
+	var near := ClownExterior.new()
+	var tall := ClownExterior.new()
 	for mcf: Dictionary in t.mcf:
 		var plan: Dictionary = plans[mcf.bi]
+		near.brand = mcf.brand
+		tall.brand = mcf.brand
 		near.rng.seed = int(mcf.seed)
 		tall.rng.seed = int(mcf.seed)
 		if not mcf.sign.is_empty():
@@ -302,10 +304,7 @@ func _drive_through(t: Dictionary, mcf: Dictionary, walls: Array) -> void:
 	bump(-1.35, 1.35, 0.0, 2.10, -0.13, 0.10)
 	var s := m + lane * 1.9 - to * 0.15
 	_face(s, ground.call(s), (-to - lane * 0.35).normalized())
-	box(-0.05, 0.05, -0.2, 1.0, -0.05, 0.05, DARK_STEEL, SIDES)
-	soft(-0.17, 0.17, 0.95, 1.40, -0.09, 0.09, 0.03, RED)
-	box(-0.11, 0.11, 1.02, 1.18, 0.09, 0.095, Color(0.20, 0.20, 0.20, K.MESH / 255.0), FRONT)
-	bump(-0.17, 0.17, 0.0, 1.40, -0.09, 0.09)
+	_speaker()
 	# A bar to warn whoever is too high, and arrows at the way in and out.
 	var g := way[0] + lane * 1.2
 	var side_ := to * (McFatface.LANE_W * 0.5 + 0.45)
@@ -323,6 +322,14 @@ func _drive_through(t: Dictionary, mcf: Dictionary, walls: Array) -> void:
 		box(-0.42, 0.42, 0.55, 1.35, -0.06, 0.06, RED)
 		print_front(-0.40, 0.40, 0.57, 1.33, 0.062, print_of(K.MF_THRU))
 		bump(-0.42, 0.42, 0.0, 1.35, -0.06, 0.06)
+
+
+## What you order at.
+func _speaker() -> void:
+	box(-0.05, 0.05, -0.2, 1.0, -0.05, 0.05, DARK_STEEL, SIDES)
+	soft(-0.17, 0.17, 0.95, 1.40, -0.09, 0.09, 0.03, RED)
+	box(-0.11, 0.11, 1.02, 1.18, 0.09, 0.095, Color(0.20, 0.20, 0.20, K.MESH / 255.0), FRONT)
+	bump(-0.17, 0.17, 0.0, 1.40, -0.09, 0.09)
 
 
 ## A bay with a sliding window. q: 0 pick up, 1 pay.
@@ -358,7 +365,7 @@ func _terrace(t: Dictionary, mcf: Dictionary, walls: Array, plan: Dictionary, oc
 			var p: Vector2 = (w.a as Vector2).lerp(w.b, (k + 0.5) / n) + w.out * 2.1
 			var ok := not InteriorBuilder._inside_other(occ, p + w.out * 1.4, mcf.bi)
 			for d: Dictionary in InteriorBuilder.all_doors(plan):
-				ok = ok and absf((p - d.c).dot(Vector2(-w.out.y, w.out.x))) > 1.9 or (w.out as Vector2).dot(d["in"]) > -0.5
+				ok = ok and (absf((p - d.c).dot(Vector2(-w.out.y, w.out.x))) > 1.9 or (w.out as Vector2).dot(d["in"]) > -0.5)
 			if ok and not _on_road(t, p, 2.4):
 				spots.append([p, w.out])
 	if spots.is_empty():
