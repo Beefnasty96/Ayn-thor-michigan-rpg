@@ -46,6 +46,11 @@ func run(main: Node, args: Dictionary) -> void:
 				plans[vv.bi] = tile.doors[vv.bi]
 			if not t.vv.is_empty() and not (tile.vulvalean as Dictionary).has("near"):
 				print("  %s: nothing outside" % k)
+			for part: String in ["near", "fine", "tall"]:
+				var mesh: ArrayMesh = tile.vulvalean.get(part) if not t.vv.is_empty() else null
+				if mesh != null and Array(mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]).any(func(c): return c.a * 255.0 > Skins.COUNT - 0.5):
+					print("  %s: a color without a texture outside" % k)
+					bad += 1
 		else:
 			plans = plan_shops(t)
 			_count("ms planning", Time.get_ticks_msec() - before)

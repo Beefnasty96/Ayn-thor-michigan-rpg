@@ -206,6 +206,9 @@ func _check() -> void:
 						bad += 1
 						break
 					box = box.expand(p)
+				if Array(b.c).any(func(c): return c.a * 255.0 > Skins.COUNT - 0.5):
+					print("  a color without a texture in ", d.id)
+					bad += 1
 				for q in b.idx:
 					if q >= b.v.size():
 						print("  bad index in ", d.id)
