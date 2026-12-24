@@ -22,6 +22,8 @@ const MAX_FLOORS := 12      ## floors above this are sealed off
 
 const NO_DOOR := ["roof", "carport", "silo", "storage_tank", "parking", "bunker", "tank", "transformer_tower",
 	"water_tower", "stadium", "grandstand", "bridge"]
+## Chains with a plan by McFatface or WeedShop, which may have only a part of a building.
+const SHOP_PARTS := ["mcfatface", WeedShop.KIND]
 const NO_UV := Vector2(-1, -1)
 const CEILING := Color(0.93, 0.93, 0.91, Surfaces.PAINT / 255.0)
 const STEP_STONE := Color(0.62, 0.61, 0.58, Surfaces.CONCRETE_FLOOR / 255.0)
@@ -183,9 +185,16 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 	if kind == "house" or kind == "garage" or kind == "shed":
 		name = ""
 	var store: Dictionary = b.get("mcf", {})
+	var weed := WeedShop.is_shop(b)
+	var chain := [WeedShop.KIND, WeedShop.NAMES[store.brand]] if weed else ["mcfatface", McFatface.NAMES[store.get("brand", 0)]]
 	if not store.is_empty() and not store.share:
-		kind = "mcfatface"
-		name = McFatface.NAMES[store.brand]
+		kind = chain[0]
+		name = chain[1]
+	elif weed:
+		# What the building is without it.
+		var rest := listings.filter(func(p): return p.k != WeedShop.LISTING)
+		kind = BuildingKinds.classify(String(b.c), rest, absf(area), wall_top - float(b.b))
+		name = rest[0].n if not rest.is_empty() else "Corner Store"
 	var plan := {}
 	if b.has("amt"):
 		kind = "allmart"
@@ -203,10 +212,18 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		name = Vulvalean.NAMES[b.vv.brand]
 		plan = Vulvalean.plan_doors(b, t, ring, area, fl, occ, self_bi)
 	elif store.get("share", false):
-		plan = _share_with(b, t, grid, ring, area, fl, kind, name, occ, self_bi)
+		if weed:
+			# In a row of shops it is one of them.
+			plan = _split_units(b, t, grid, ring, area, fl, "store", listings, wall_top, occ, self_bi)
+			if plan.get("units", []).any(func(u): return u.kind == WeedShop.KIND and float(u.x1) - float(u.x0) > WeedShop.WIDEST):
+				plan = {}
+			if not plan.is_empty() and not kind in BuildingKinds.STOREFRONT:
+				kind = "store"
 		if plan.is_empty():
-			kind = "mcfatface"
-			name = McFatface.NAMES[store.brand]
+			plan = _share_with(b, t, grid, ring, area, fl, kind, name, occ, self_bi)
+		if plan.is_empty():
+			kind = chain[0]
+			name = chain[1]
 	else:
 		plan = _split_units(b, t, grid, ring, area, fl, kind, listings, wall_top, occ, self_bi)
 		if plan.is_empty() and b.has("vv"):
@@ -221,7 +238,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			return {}
 		plan["extra"] = []
 		plan["units"] = []
-		if kind == "mcfatface" and not store.get("share", false):
+		if kind in SHOP_PARTS and not store.get("share", false):
 			_store_doors(plan, b, t, grid, ring, area, fl, occ, self_bi)
 	plan["kind"] = kind
 	plan["name"] = name
@@ -422,7 +439,7 @@ static func _store_doors(plan: Dictionary, b: Dictionary, t: Dictionary, grid: D
 		var d := _best_door(t, grid, ring, area, fl, occ, self_bi, others)
 		if not d.is_empty() and fl - float(d.ground) < 1.2:
 			plan.extra.append(d)
-	var back := McFatface.back_door(b, ring, area)
+	var back := McFatface.back_door(b, ring, area) if not WeedShop.is_shop(b) else WeedShop.back_door(b, ring, area)
 	if not back.is_empty():
 		var d := _door_at(ring, area, back[0], back[1], fl, t)
 		if not _inside_other(occ, d.c - d["in"] * 0.8, self_bi) and not _inside_other(occ, d.c - d["in"] * 2.0, self_bi) and fl - float(d.ground) < 1.6:
@@ -430,7 +447,7 @@ static func _store_doors(plan: Dictionary, b: Dictionary, t: Dictionary, grid: D
 			plan.extra.append(d)
 
 
-## A McFatface in a gas station, a supermarket or an airport: its own part of the street front at the
+## A McFatface (or a weed shop) in a gas station, a supermarket or an airport: its own part of the street front at the
 ## end nearest to where it is listed. What else is in the building has the rest.
 static func _share_with(b: Dictionary, t: Dictionary, grid: Dictionary, ring: PackedVector2Array, area: float, fl: float, kind: String,
 		name: String, occ: Dictionary, self_bi: int) -> Dictionary:
@@ -498,7 +515,7 @@ static func _share_with(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pa
 		kind = "convenience"
 	main["extra"] = [best.d]
 	main["units"] = [{"x0": lo.x, "x1": up.x, "kind": kind, "name": name, "door": 0},
-		{"x0": best.x0, "x1": float(best.x0) + width, "kind": "mcfatface", "name": McFatface.NAMES[b.mcf.brand], "door": 1}]
+		{"x0": best.x0, "x1": float(best.x0) + width, "kind": b.mcf.get("kind", "mcfatface"), "name": WeedShop.NAMES[b.mcf.brand] if WeedShop.is_shop(b) else McFatface.NAMES[b.mcf.brand], "door": 1, "within": true}]
 	return main
 
 
@@ -809,7 +826,7 @@ static func _cut(iv: Array, a: float, b: float) -> Array:
 const UPPER_KIND := {"store": "apartment", "restaurant": "apartment", "cafe": "apartment", "bar": "apartment",
 	"convenience": "apartment", "salon": "apartment", "bank": "office", "library": "office", "museum": "office",
 	"lobby": "office", "clinic": "office", "commercial": "office", "police": "office",
-	"mcfatface": "office", "grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office",
+	"mcfatface": "office", "weed": "apartment", "grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office",
 	"mechanic": "office"}
 const HALL_ROLE := {
 	"store": "store", "grocery": "grocery", "convenience": "convenience", "restaurant": "restaurant",
@@ -918,7 +935,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var upper_kind: String = UPPER_KIND.get(kind, kind)
 	var bounds := []
 	for n in range(1, units.size()):
-		bounds.append(float(units[n].x0) if units[n].kind != "mcfatface" or float(units[n].x0) > region.position.x + 0.1 else float(units[n].x1))
+		bounds.append(float(units[n].x0) if not units[n].kind in SHOP_PARTS or float(units[n].x0) > region.position.x + 0.1 else float(units[n].x1))
 	var style := _style(kind, region, absf(area)) if units.is_empty() else "hall"
 	var upper_style := _style(upper_kind, region, absf(area))
 	var layout := {}
@@ -976,10 +993,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 					starts.append(d.c + d.in * 0.6)
 			if style == "corridor":
 				cells = _name_corridor(layout, kind, 0, door_f)
-			elif units.is_empty() and kind == "mcfatface":
+			elif units.is_empty() and kind in SHOP_PARTS:
 				var to: Vector2 = -planner.doors[0].in if store.to == Vector2.ZERO else fr.dir_f(store.to)
 				var lane: Vector2 = McFatface.right_of(store.to) if store.to != Vector2.ZERO else Vector2.ONE
-				cells = McFatface.rooms(region, to, fr.dir_f(lane), store.dining, 0, store.brand == McFatface.CLOWN)
+				cells = McFatface.rooms(region, to, fr.dir_f(lane), store.dining, 0, store.brand == McFatface.CLOWN) if kind == "mcfatface" else WeedShop.rooms(region, to, fr.dir_f(lane), store.dining)
 			elif units.is_empty() and kind == "allmart":
 				cells = AllMart.cells(b, fr, region)
 			elif units.is_empty() and kind == "mechanic" and not (shop.lay as Dictionary).is_empty():
@@ -995,7 +1012,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				var part := Rect2(Vector2(x0, region.position.y), Vector2(minf(float(u.x1), region.end.x) - x0, region.size.y))
 				var ud: Dictionary = planner.doors[int(u.door)]
 				var ufront := FloorPlanner.side_of(ud.in)
-				if u.kind == "mcfatface":
+				if u.kind == WeedShop.KIND and not u.has("within"):
+					# In a row of shops: all the way to the back.
+					cells.append_array(WeedShop.rooms(part, -ud.in, Vector2.ONE, 0.0, n))
+				elif u.kind in SHOP_PARTS:
 					# As deep as it needs to be: the rest is the neighbour's, whose rooms come first.
 					var most := 22.0
 					if ufront == 0:
@@ -1006,7 +1026,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 						if ufront == 2:
 							part.position.y = part.end.y - most
 						part.size.y = most
-					cells.append_array(McFatface.rooms(part, -ud.in, Vector2.ONE, 0.0, n, store.get("brand", 0) == McFatface.CLOWN))
+					cells.append_array(McFatface.rooms(part, -ud.in, Vector2.ONE, 0.0, n, store.get("brand", 0) == McFatface.CLOWN) if u.kind == "mcfatface" else WeedShop.rooms(part, -ud.in, Vector2.ONE, 0.0, n))
 				elif u.kind == "mechanic":
 					cells.append_array(Vulvalean.cells(u.lay, fr, part, n))
 				elif u.kind == "allmart":
@@ -1201,7 +1221,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 			continue
 		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
 		var is_home := room_use in HomeFurnish.KINDS
-		var is_mcf := String(m.role).begins_with("mf_")
+		var is_mcf := String(m.role).begins_with("mf_") or String(m.role).begins_with("wd_")
 		var is_shop := String(m.role).begins_with("vv_")
 		if m.role in AllMart.FLOORS:
 			continue           # see AllMartFloor
@@ -1217,12 +1237,13 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 					homes[-1]["vv"] = Vulvalean.brief(shop, shop.lay if units.is_empty() else units[int(m.unit)].lay, fr)
 				if is_mcf:
 					var to := (m.front as int)
-					if m.role != "mf_dining":
+					if not m.role in ["mf_dining", "wd_sales"]:
 						for o: Dictionary in rooms.values():
-							if o.role == "mf_dining":
+							if o.role in ["mf_dining", "wd_sales"]:
 								to = o.front
-					homes[-1]["mcf"] = {"brand": store.brand, "style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share,
-						"restrooms": rooms.values().filter(func(o): return o.role == "mf_restroom").map(func(o): return o.box)}
+					# (Weed shops know theirs by the style.)
+					homes[-1]["mcf"] = {"brand": 0 if store.get("kind", "") == WeedShop.KIND else store.brand, "style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share,
+						"restrooms": rooms.values().filter(func(o): return o.role in ["mf_restroom", "wd_restroom"]).map(func(o): return o.box)}
 		else:
 			furn.room(m)
 

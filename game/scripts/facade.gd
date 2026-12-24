@@ -20,7 +20,7 @@ const MIN_WALL := [0.0, 2.2, 3.0, 2.8, 2.6, 2.2, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2
 
 ## Businesses with a glass shop front on the street.
 const SHOPS := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", "bank", "salon", "clinic",
-	"office", "gym", "lobby", "mcfatface", "allmart"]
+	"office", "gym", "lobby", "mcfatface", "allmart", "weed"]
 ## Kinds with no more than a strip of high windows in the side and back walls at street level.
 const BLANK_SIDES := ["store", "grocery", "convenience", "gym", "theater"]
 ## One full-height storey. Above TALL meters only halls stay that way; a gym or a theater in a
@@ -36,7 +36,7 @@ const BLANK := ["roof", "carport", "silo", "storage_tank", "tank", "bunker", "tr
 
 ## [number of storeys, storey height] of a building with `avail` meters from floor to eaves.
 static func storeys(kind: String, area: float, avail: float) -> Array:
-	if kind == "mcfatface":
+	if kind in InteriorBuilder.SHOP_PARTS:
 		# The walls go on above the ceiling, up to the edge of the roof.
 		if avail < McFatface.TALL:
 			return [1, minf(avail, McFatface.CEILING)]
@@ -177,7 +177,7 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 			front = front or int(d.q) == q
 		var st := styles(kind, masonry, floors, storey, front, rnd)
 		if q < glass.size():
-			st = [glass[q] if glass[q] is int else (SHOP if glass[q] else NONE), st[1] if floors > 1 else NONE]      # a McFatface: windows round the dining room; an All-Mart: at its entrances
+			st = [glass[q] if glass[q] is int else (SHOP if glass[q] else NONE), st[1] if floors > 1 else NONE]      # a McFatface or a weed shop: windows round the dining room; an All-Mart: at its entrances
 		var from := 0
 		if seg > 0.5 and not front and not occ.is_empty():
 			var e := (p1 - p0) / seg

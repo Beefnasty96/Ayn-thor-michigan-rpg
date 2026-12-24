@@ -178,7 +178,16 @@ static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, sh
 		b.c = "retail"
 	if share:
 		return
-	# One storey under a flat roof, whatever was there. Downtown it's the street level of a taller building.
+	_flatten(b, ring, t)
+	_orient(t, buildings, bi, ring, sign)
+	_split(b, ring)
+	if mcf.lane != Vector2.ZERO:
+		_plan_lane(t, buildings, bi)
+	_clear_plants(t, b, sign)
+
+
+## One storey under a flat roof, whatever was there. Downtown it's the street level of a taller building.
+static func _flatten(b: Dictionary, ring: PackedVector2Array, t: Dictionary) -> void:
 	var fl := InteriorBuilder.floor_level(ring, t)
 	var top: float = b.e if b.has("g") else b.t
 	if b.has("g") or not (b.i as Array).is_empty():
@@ -187,14 +196,9 @@ static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, sh
 		b.i = []
 		b.r = _flat_roof(ring)
 		b.t = top
-	mcf["tall"] = float(b.t) - fl > TALL
-	if not mcf.tall:
+	b.mcf["tall"] = float(b.t) - fl > TALL
+	if not b.mcf.tall:
 		b.t = fl + HEIGHT
-	_orient(t, buildings, bi, ring, sign)
-	_split(b, ring)
-	if mcf.lane != Vector2.ZERO:
-		_plan_lane(t, buildings, bi)
-	_clear_plants(t, b, sign)
 
 
 ## The building's extent along `to` and across it: [[from, to], [from, to]].

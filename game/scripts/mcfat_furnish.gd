@@ -8,6 +8,8 @@ extends OfficeFurnish
 const CREW_GAP := 1.42        ## from the wall behind the counter to the counter
 
 var _store: Dictionary        ## {"style", "seed", "front": side of the dining end, "lane", "restrooms", "share"}
+## What the counter is made of (WeedFurnish has other things).
+var _line := {"till": "mf_counter", "other": "mf_pickup", "menu": "mf_menu", "kiosk": "mf_kiosk", "behind": ["mf_hot", "mf_backbar", "mf_backbar", "mf_backbar"]}
 
 
 func _taste(e: Dictionary) -> Dictionary:
@@ -163,7 +165,7 @@ func _counter(w: Dictionary) -> Dictionary:
 		from += 0.95 if not toilets else 0.55
 	if to - from < 1.1:
 		return {}
-	var d0 := _choose("mf_counter")
+	var d0 := _choose(_line.till)
 	var size := Cat.size(rng, d0)
 	var n := maxi(1, int((to - from) / size.x))
 	n = mini(n, 9)
@@ -175,7 +177,7 @@ func _counter(w: Dictionary) -> Dictionary:
 	for q in n:
 		# Tills in the middle, pickup and pies at the end by the drive-through.
 		var k := q if gap_high else n - 1 - q
-		var group := "mf_counter" if k >= n - tills else "mf_pickup"
+		var group: String = _line.till if k >= n - tills else _line.other
 		var d := _choose(group)
 		var t := start + q * size.x
 		var r := S.strip(w, t, t + size.x, CREW_GAP, CREW_GAP + size.z)
@@ -189,7 +191,7 @@ func _counter(w: Dictionary) -> Dictionary:
 	if placed == 0:
 		return {}
 	# Menus side by side.
-	var menu := _choose("mf_menu")
+	var menu := _choose(_line.menu)
 	var msize := Cat.size(rng, menu)
 	var boards := mini(int((t1 - t0) / msize.x), 6)
 	var m0 := clampf(start + n * size.x * 0.5 - boards * msize.x * 0.5, t0, t1 - boards * msize.x)
@@ -204,7 +206,7 @@ func _counter(w: Dictionary) -> Dictionary:
 	var part := w.duplicate()
 	part.t0 = maxf(t0, start)
 	part.t1 = minf(t1, start + n * size.x)
-	for group: String in ["mf_hot", "mf_backbar", "mf_backbar", "mf_backbar"]:
+	for group: String in _line.behind:
 		_add_behind(part, group)
 	return {"w": w, "t0": start, "t1": start + n * size.x}
 
@@ -229,7 +231,7 @@ func _add_behind(w: Dictionary, group: String) -> void:
 
 ## Screens to order from, before the counter or along a wall.
 func _kiosks(counter: Dictionary) -> void:
-	var d := _choose("mf_kiosk")
+	var d := _choose(_line.kiosk)
 	var size := Cat.size(rng, d)
 	var look := _look(d)
 	var many := 2 if s.area < 90.0 else rng.randi_range(2, 4)
@@ -250,7 +252,7 @@ func _kiosks(counter: Dictionary) -> void:
 			if done > 0:
 				return
 	for _q in many:
-		_add("mf_kiosk", 1.0, "any", [], look)
+		_add(_line.kiosk, 1.0, "any", [], look)
 
 
 ## Something large in a corner of the room.

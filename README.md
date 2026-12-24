@@ -17,6 +17,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
   mcfatface.py    where every McFatface and every Clown Bitch stands (Overture Maps and OpenStreetMap)
+  weed_shops.py   where every 420 Blaze It and Pothead Express stands, the same way
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
@@ -317,6 +318,7 @@ godot --headless --path game -- --furniture=1            # builds every design i
 godot --headless --path game -- --homes=scan --to=4      # furnishes real homes: anything blocked or out of reach?
 godot --headless --path game -- --homes=scan --kind=office --to=4        # the same for offices
 godot --headless --path game -- --homes=scan --kind=mcfatface --to=2     # ... for McFatface (--real=all: the real ones in the downloaded packs)
+godot --headless --path game -- --homes=scan --kind=weed --to=2          # ... for 420 Blaze It and Pothead Express, likewise
 godot --headless --path game -- --allmart=scan           # builds every All-Mart in the downloaded packs, says what is missing (--draw=DIR: floor plans)
 godot --headless --path game -- --enter=allmart --at=-85.632646,44.728112 --search=1     # walks through a whole store, searches everything
 godot --headless --path game -- --enter=house --search=9 # walks through a house and 8 homes near it, searches everything
@@ -416,6 +418,24 @@ Every mechanic, body shop, quick lube and tire shop that Overture Maps lists in 
   cars that wait.
 - `--vulvalean=scan [--only=3,7] [--full=1] [--draw=DIR] [--views=DIR]` builds and checks shops of the downloaded packs,
   `--vulvalean=drive --only=3,7` drives the ATV against their bay doors, closed and open.
+
+## 420 Blaze It and Pothead Express
+![420 Blaze It and Pothead Express](docs/screenshots/weed/outside.jpg)
+![Inside the weed shops](docs/screenshots/weed/inside.jpg)
+
+Every weed shop in Michigan is one of two chains: 514 are a **420 Blaze It**, 514 a **Pothead Express**.
+`tools/weed_shops.py` finds the real dispensaries in Overture Maps and OpenStreetMap, deals the two names out evenly over
+the state and writes `game/data/weed_shops.json`. No map rebuild.
+
+* **Outside** four looks. 420 Blaze It: black with neon, or painted brick with sunset stripes. Pothead Express: a railway
+  station, or a dining car on wheels with an express window. Mascots, road signs, and on some roofs a giant joint
+  or a pothead (`weed_shop.gd` plans a shop, `weed_exterior.gd` builds what stands outside).
+* **Inside** a sales floor with check-in desk, glass cases, jars and menus, in larger shops a smoking lounge, and behind it a
+  packing room, vault, grow rooms, drying and stock rooms, crew room, office and restrooms. 66 designs of their own
+  (`furniture_weed.gd`, `weed_maker.gd`, `weed_furnish.gd`), 45 can be searched.
+* A quarter of them share a building with other shops: those get their part of the row, a door and a sign.
+* The prints are on a sheet of their own, `weed_color.jpg`, drawn by `tools/make_weed_textures.py`. A vertex color with alpha 1
+  shows one of them (`WeedSkins.of()`), so everything else needs an alpha below that.
 
 ## Weijer
 ![A Weijer outside](docs/screenshots/weijer/outside.jpg)

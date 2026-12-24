@@ -113,6 +113,7 @@ static func furniture_material() -> ShaderMaterial:
 		_furniture.shader = load("res://shaders/furniture.gdshader")
 		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
 		_furniture.set_shader_parameter("skin_relief", preload("res://textures/furniture_relief.jpg"))
+		_furniture.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _furniture
 
 
@@ -121,6 +122,7 @@ static func mcfatface_material() -> ShaderMaterial:
 		_mcfatface = ShaderMaterial.new()
 		_mcfatface.shader = load("res://shaders/mcfatface.gdshader")
 		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
+		_mcfatface.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _mcfatface
 
 
