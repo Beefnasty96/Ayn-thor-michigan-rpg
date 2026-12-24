@@ -116,6 +116,26 @@ static func _make_shop(t: Dictionary, buildings: Array, bi: int, p: Vector2, typ
 			b["vv"] = vv
 			t.vv.append(vv)
 			return
+	b["vv"] = vv
+	t.vv.append(vv)
+	_alone(t, buildings, bi, grid)
+
+
+## There is no room for a shop beside the others in this building after all: it gets all of it.
+static func take_over(t: Dictionary, bi: int, grid: Dictionary) -> void:
+	var vv: Dictionary = t.vec.buildings[bi].vv
+	vv.share = false
+	vv.lay = {}
+	_alone(t, t.vec.buildings, bi, grid)
+
+
+static func _alone(t: Dictionary, buildings: Array, bi: int, grid: Dictionary) -> void:
+	var b: Dictionary = buildings[bi]
+	var vv: Dictionary = b.vv
+	var ring := InteriorBuilder._ring(b)
+	var area := InteriorBuilder._signed_area(ring)
+	var fl := InteriorBuilder.floor_level(ring, t)
+	var top: float = b.e if b.has("g") else b.t
 	# A flat roof, and one storey under it unless it is a high building.
 	if b.has("g") or not (b.i as Array).is_empty():
 		b.erase("g")
@@ -124,8 +144,6 @@ static func _make_shop(t: Dictionary, buildings: Array, bi: int, p: Vector2, typ
 		b.r = McFatface._flat_roof(ring)
 	vv.tall = top - fl > TALL
 	b.t = top if vv.tall else fl + clampf(top - fl, 4.75, 5.5 if absf(area) < 900.0 else TALL)
-	b["vv"] = vv
-	t.vv.append(vv)
 	_find_front(t, buildings, bi, ring, area, fl, grid)
 
 
@@ -435,6 +453,12 @@ static func unit_doors(b: Dictionary, u: Dictionary, t: Dictionary, fr: Interior
 
 
 # ------------------------------------------------------------------ the inside
+
+## Where cars and customers come in, in the building's frame: no place for stairs.
+static func for_cars(lay: Dictionary, fr: InteriorBuilder.Frame) -> Rect2:
+	var a := fr.to_f(point(lay, -0.5, minf(0.0, lay.q0)))
+	return Rect2(a, Vector2.ZERO).expand(fr.to_f(point(lay, minf(lay.bay_deep, 11.0), lay.long)))
+
 
 ## The rooms of a shop that fills `part` (in the building's frame): the bays, the lobby and what is behind them.
 static func cells(lay: Dictionary, fr: InteriorBuilder.Frame, part: Rect2, unit := 0) -> Array:

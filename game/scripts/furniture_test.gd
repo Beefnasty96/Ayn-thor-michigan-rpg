@@ -6,7 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --yaw=30 --pitch=10 --look=0.7: from where; --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer or vulvalean: only those
+##       --kind=home, office, mcfatface, allmart, weijer, speedball or vulvalean: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -170,9 +170,9 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart, weijer or vulvalean: only those.
+## --kind=home, office, mcfatface, allmart, weijer, speedball or vulvalean: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
 func _check() -> void:

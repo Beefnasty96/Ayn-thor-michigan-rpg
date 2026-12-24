@@ -3,6 +3,7 @@ extends Node
 ## Builds the Vulvaleans and Family Steal Mechanics whose map data is on this machine, without showing them,
 ## and reports what is missing. Run with
 ##   --headless -- --radius=0 --far=0 --vulvalean=scan [--from=0 --to=200 | --only=3,7] [--every=10] [--draw=DIR] [--full=1] [--views=DIR]
+##   --headless --fixed-fps 60 -- --radius=0 --far=0 --vulvalean=drive --only=3,7      through their bay doors, closed and open
 ## --draw saves a floor plan of each; --full builds whole tiles, signs and all, instead of just the shops.
 ## --views writes DIR/shots.txt for --shots, with three pictures of each: the front, the bays, the waiting room.
 ## A shop is fine with a door for customers, a bay door unless the ground is too steep, at least one hoist and
@@ -13,6 +14,9 @@ var _sums := {}
 
 
 func run(main: Node, args: Dictionary) -> void:
+	if args.vulvalean == "drive":
+		await _drive(main, args.get("only", "1704").split(","))
+		return
 	_draw_to = args.get("draw", "")
 	InteriorBuilder.debug = args.has("debug")
 	var shops := Vulvalean.data()
@@ -171,7 +175,7 @@ func _check(t: Dictionary, plan: Dictionary, vv: Dictionary, n: int, k: Vector2i
 	if float(lay.lobby) > 0.0:
 		if not rooms.has("vv_lobby"):
 			trouble.append("no lobby")
-		elif int(groups.get("vv_counter", 0)) == 0:
+		elif int(groups.get("vv_counter", 0)) + int(groups.get("smalldesk", 0)) == 0:
 			trouble.append("no counter")
 	if _draw_to != "":
 		_draw(b, lists, doors, "%s/%04d.png" % [_draw_to, n])
@@ -226,3 +230,69 @@ func _draw(b: Dictionary, lists: Array, doors: Array, file: String) -> void:
 		var half: Vector2 = d.e * InteriorBuilder.door_w(d) * 0.5
 		img.fill_rect(to.call(Rect2(fr.to_f(d.c - half), Vector2.ZERO).expand(fr.to_f(d.c + half)).grow(0.12)), Color(1.0, 0.5, 0.1) if d.has("bay") else (Color(0.3, 1.0, 0.4) if not d.has("back") else Color(0.9, 0.2, 0.2)))
 	img.save_png(file)
+
+
+## On the ATV against every bay door of these shops: a closed one has to stop it, an open one to let it in.
+func _drive(main: Node, only: Array) -> void:
+	var world: WorldStreamer = main.streamer
+	var player: Player = main.player
+	var failed := 0
+	player.set_flying(false)
+	await get_tree().create_timer(2.0).timeout
+	var atv: ATV = main.atv
+	player.get_on(atv)
+	for id: String in only:
+		var shop: Array = Vulvalean.data()[int(id)]
+		var w := Vector2(shop[0], shop[1])
+		var k := Vector2i(floori(w.x / 1000.0), floori(w.y / 1000.0))
+		var put := func(p: Vector2, y: float, d: Vector2) -> void:
+			atv.linear_velocity = Vector3.ZERO
+			atv.angular_velocity = Vector3.ZERO
+			atv.global_transform = Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), world.to_scene(Vector2(k.x * 1000.0 + p.x, (k.y + 1) * 1000.0 - p.y), y))
+			player.global_position = atv.global_position
+		atv.freeze = true
+		put.call(Vector2(w.x - k.x * 1000.0, (k.y + 1) * 1000.0 - w.y), 600.0, Vector2.UP)
+		for _f in 5:
+			await get_tree().physics_frame
+		while world.pending_count() > 0 or not world._loaded.has(k):
+			await get_tree().process_frame
+			OS.delay_msec(3)
+		var t: Dictionary = world._loaded[k].data
+		var at := McFatface._local(t, w.x, w.y)
+		var mine: Array = t.vv.filter(func(v): return v.at.distance_to(at) < 0.5)
+		if mine.is_empty():
+			continue
+		var bi: int = mine[0].bi
+		var key := Openings.key_of(k, bi)
+		var doors := InteriorBuilder.all_doors(world._loaded[k].doors[bi])
+		put.call(doors[0].c - doors[0]["in"] * 6.0, float(doors[0].floor) + 0.6, doors[0]["in"])
+		world.update_interiors_now()
+		while not world._interiors.get(key, {}).has("windows") or world.interiors_pending() > 0:
+			await get_tree().process_frame
+			OS.delay_msec(3)
+		for n in doors.size():
+			var d: Dictionary = doors[n]
+			if not d.has("bay"):
+				continue
+			for open: bool in [false, true]:
+				world.openings.set_door(key, n, open)
+				var from: Vector2 = d.c - d["in"] * 6.5
+				atv.freeze = true
+				put.call(from, maxf(MapTileBuilder.height_at(t, from.x, from.y), float(d.ground)) + 0.7, d["in"])
+				await get_tree().create_timer(1.8).timeout        # (the door is slow)
+				atv.freeze = false
+				await get_tree().create_timer(0.8).timeout
+				var deep := -9.0
+				var time := 0.0
+				while time < 4.0 and deep < 1.6:
+					player.auto_move = Vector2(0, -0.45)
+					await get_tree().physics_frame
+					time += 1.0 / Engine.physics_ticks_per_second
+					var p := world.to_world(atv.global_position)
+					deep = (Vector2(p.x - k.x * 1000.0, (k.y + 1) * 1000.0 - p.y) - (d.c as Vector2)).dot(d["in"])
+				player.auto_move = Vector2.ZERO
+				var ok := deep > 0.3 if open else deep < 0.2        # (behind it may be a hoist)
+				failed += int(not ok)
+				print("  %s door %d, %s: %.1f m past it after %.1f s, step %.2f, %s" % [id, n, "open" if open else "closed", deep, time, d.floor - d.ground, "ok" if ok else "FAILED"])
+	print("VULVALEAN drive: %d failed" % failed)
+	get_tree().quit(int(failed > 0))

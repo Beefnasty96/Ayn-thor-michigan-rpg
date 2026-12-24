@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
-and the signs, goods and food of the chains (McFatface, All-Mart, Weijer, the mechanics).
+and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball and the mechanics.
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to
 license. Furniture has its own, smaller set: 256 px per layer. Output:
@@ -2274,6 +2274,311 @@ g_wine = _goods(["bottle"], ["MERLOH", "PINOH", "CHATOH", "RED", "BOXY"], (130, 
 g_beer = _goods(["box", "can"], ["BUDD ISH", "BELL'Z", "LITE-ER", "OBERUN", "PABZT", "STOUT"], (300, 380), (0.66, 0.92), [(190, 40, 40), (30, 80, 160), (236, 190, 80), (240, 240, 236), (40, 90, 60), (230, 120, 40)], (30, 34, 40))
 
 
+# ------------------------------------------------------------------- Speedball
+
+FLAME, TAR, FOAM, LEMON = (236, 92, 22), (34, 34, 40), (250, 248, 240), (252, 204, 48)
+
+
+def ball_face(d, cx, cy, r, line=(24, 22, 26)):
+    """Rollo, a ball going much too fast. He can't stop and has stopped trying."""
+    w = max(3, round(r * 0.06))
+    for q, (dy, long) in enumerate(((-0.62, 1.25), (-0.22, 1.75), (0.20, 1.55), (0.60, 1.15))):       # what he leaves behind
+        y, h = cy + dy * r, r * 0.13
+        d.polygon([(cx - r * long, y), (cx - r * 0.5, y - h), (cx - r * 0.5, y + h)], fill=LEMON if q % 2 else FOAM)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=FLAME, outline=line, width=w)
+    d.chord([cx - r * 0.93, cy - r * 0.93, cx + r * 0.93, cy + r * 0.93], 200, 268, fill=(250, 140, 70))
+    d.arc([cx - r * 1.5, cy - r * 0.9, cx - r * 0.1, cy + r * 0.9], -62, 62, fill=line, width=max(2, w // 2))
+    # Goggles, pushed out of place by the wind.
+    d.line([(cx - r * 0.96, cy - r * 0.30), (cx + r * 0.95, cy - r * 0.16)], fill=line, width=round(r * 0.16))
+    for x, y, k in ((cx + r * 0.10, cy - r * 0.24, 0.34), (cx + r * 0.66, cy - r * 0.16, 0.27)):
+        d.ellipse([x - r * k, y - r * k, x + r * k, y + r * k], fill=FOAM, outline=line, width=round(w * 1.4))
+        d.ellipse([x + r * 0.02, y - r * 0.08, x + r * 0.16, y + r * 0.08], fill=line)
+    # Cheeks in the wind.
+    d.chord([cx - r * 0.12, cy + r * 0.12, cx + r * 0.78, cy + r * 0.74], -8, 188, fill=line)
+    d.chord([cx + r * 0.06, cy + r * 0.40, cx + r * 0.60, cy + r * 0.72], 0, 180, fill=(224, 80, 90))
+    for q in range(5):
+        x = cx - r * 0.04 + q * r * 0.15
+        d.rectangle([x, cy + r * 0.40, x + r * 0.13, cy + r * 0.50], fill=FOAM)
+
+
+def _checks(d, y0, n=16, rows=2, a=TAR, b=FOAM):
+    k = N / n
+    for r in range(rows):
+        for q in range(n):
+            d.rectangle([q * k, y0 + r * k, (q + 1) * k, y0 + (r + 1) * k], fill=a if (q + r) % 2 else b)
+
+
+def sb_ball(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=TAR)
+        d.ellipse([20, 20, N - 20, N - 20], outline=LEMON, width=10)
+        ball_face(d, 286, 256, 150)
+    picture(t, go)
+
+
+def _speedball(half):
+    """Half of the name, five times as wide as high: leaning forward, with streaks through it."""
+    def draw_(t):
+        big = Image.new("L", (5 * N, N), 0)
+        d = ImageDraw.Draw(big)
+        word, f = "SPEEDBALL", _font(330)
+        x = 2.5 * N - (f.getlength(word) + 22 * (len(word) - 1)) / 2 + 40
+        for ch in word:
+            d.text((x, N * 0.74), ch, font=f, fill=255, anchor="ls", stroke_width=13, stroke_fill=255)
+            x += f.getlength(ch) + 22
+        big = big.transform(big.size, Image.AFFINE, (1, 0.28, -0.15 * N, 0, 1, 0), Image.BILINEAR)
+        d = ImageDraw.Draw(big)
+        for y, long in ((200, 0.50), (268, 0.34), (330, 0.60)):                      # torn by the wind on the left
+            d.polygon([(0, y - 5), (0, y + 7), (5 * N * long, y + 1)], fill=0)
+        im = Image.new("RGB", big.size, FLAME)
+        im.paste(FOAM, mask=big)
+        d = ImageDraw.Draw(im)
+        for r in range(2):
+            for q in range(5 * N // 24 + 1):
+                d.rectangle([q * 24, N - 48 + r * 24, q * 24 + 23, N - 25 + r * 24], fill=TAR if (q + r) % 2 else FOAM)
+        im = im.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(im, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+sb_name_a, sb_name_b = _speedball(0), _speedball(1)
+sb_out = _rows(["Gas, Mostly", "Open 24/6", "Ice, Somehow", "Air $3"], TAR, LEMON)
+
+
+def sb_price(t):
+    """Glowing figures for the price sign, 4 by 4: 0 to 9, 9/10, a dash, then the names of the kinds."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(16, 16, 18))
+        for k in range(10):
+            fat(d, 64 + k % 4 * 128, 64 + k // 4 * 128, str(k), 124, (255, 96, 30))
+        d.text((320, 292), "9", font=_font(52), fill=(255, 96, 30), anchor="mm")
+        d.line([(292, 318), (348, 318)], fill=(255, 96, 30), width=6)
+        d.text((320, 348), "10", font=_font(48), fill=(255, 96, 30), anchor="mm")
+        d.rectangle([412, 308, 484, 332], fill=(255, 96, 30))
+        for k, w in enumerate(("OK", "MEH", "WOW", "DSL")):
+            fat(d, 64 + k * 128, 448, w, 52, FOAM)
+    picture(t, go)
+
+
+sb_dept_a = _rows(["COFFEE", "COLD DRINKS", "SNACKS", "HOT-ISH FOOD"], FLAME, FOAM)
+sb_dept_b = _rows(["BEER CAVE", "PAY HERE", "RESTROOM (1)", "EMPLOYEES ONLY"], TAR, LEMON)
+
+
+def sb_pump(t):
+    """The upper face of a fuel pump."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(206, 208, 208))
+        d.rounded_rectangle([40, 24, 472, 208], 14, fill=(26, 30, 34))
+        for q, (a, b) in enumerate((("THIS SALE $", "0.00"), ("GALLONS", "0.000"))):
+            d.text((58, 72 + q * 88), a, font=_font(30), fill=(180, 190, 180), anchor="lm")
+            d.text((456, 72 + q * 88), b, font=_font(76), fill=(130, 240, 150), anchor="rm")
+        for q, (no, name, col) in enumerate((("87", "OK", (40, 90, 170)), ("89", "MEH", (60, 130, 70)), ("93", "WOW", (196, 40, 36)))):
+            x = 40 + q * 148
+            d.rounded_rectangle([x, 228, x + 136, 372], 12, fill=LEMON, outline=TAR, width=4)
+            fat(d, x + 68, 280, no, 76, TAR)
+            d.rectangle([x + 10, 328, x + 126, 364], fill=col)
+            d.text((x + 68, 346), name, font=_font(30), fill=FOAM, anchor="mm")
+        d.rounded_rectangle([40, 392, 200, 492], 8, fill=(40, 44, 48))
+        d.rectangle([64, 432, 176, 442], fill=(10, 10, 12))
+        d.text((120, 470), "CARD?", font=_font(26), fill=LEMON, anchor="mm")
+        for a in range(4):
+            for b in range(3):
+                d.rounded_rectangle([222 + a * 34, 394 + b * 34, 250 + a * 34, 422 + b * 34], 5, fill=(70, 74, 78))
+        d.rectangle([370, 394, 472, 492], fill=FOAM, outline=TAR, width=3)
+        _words(d, rng, 380, 462, 408, 11, (90, 90, 90), 4)
+    picture(t, go)
+
+
+def sb_pumptop(t):
+    """What you read while it fills up."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=FLAME)
+        fat(d, 256, 60, "STILL", 92, FOAM)
+        fat(d, 256, 150, "FILLING?", 92, FOAM)
+        ball_face(d, 290, 316, 92)
+        d.rectangle([0, 424, N, N], fill=TAR)
+        fat(d, 256, 468, "2 DOGS, 1 REGRET $3", 42, LEMON)
+    picture(t, go)
+
+
+sb_deal_a = _deal([("2 DOGS", 104), ("1 REGRET", 80), ("$3", 110)], None, LEMON, TAR)
+sb_deal_b = _deal([("CARDBOARD", 78), ("PIZZA $2", 88)], lambda d: ball_face(d, 286, 396, 82), FLAME, FOAM)
+sb_deal_c = _deal([("SLOW DOWN", 78), ("AND BUY", 84), ("SOMETHING", 78)], None, TAR, LEMON)
+sb_deal_d = _deal([("64 OZ", 116), ("IS SMALL", 88)], lambda d: ball_face(d, 286, 396, 82), FOAM, FLAME)
+
+
+def sb_slush(t):
+    """Four windows with frozen drinks going round and round."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(44, 46, 52))
+        for q, (col, name) in enumerate((((220, 40, 60), "RED"), ((40, 120, 230), "BLUE"), ((150, 220, 40), "OUCH"), ((240, 130, 30), "HEAT"))):
+            x = q * 128
+            d.rounded_rectangle([x + 8, 96, x + 120, 372], 14, fill=_shade(col, 0.72))
+            for k in range(70):
+                px, py, r = rng.uniform(x + 18, x + 110), rng.uniform(108, 362), rng.uniform(4, 13)
+                d.ellipse([px - r, py - r * 0.6, px + r, py + r * 0.6], fill=_shade(col, rng.uniform(0.85, 1.3)))
+            d.line([(x + 22, 130 + 14 * q), (x + 106, 330 - 10 * q)], fill=FOAM, width=8)
+            d.rectangle([x + 8, 384, x + 120, 440], fill=FOAM)
+            fat(d, x + 64, 412, name, 34, _shade(col, 0.8))
+            d.rectangle([x + 48, 448, x + 80, 500], fill=(20, 20, 22))
+        d.rectangle([0, 0, N, 84], fill=FLAME)
+        fat(d, 256, 42, "BRAIN FREEZE", 58, FOAM)
+    picture(t, go)
+
+
+def sb_roller(t):
+    """Hot dogs on their rollers, from above. Some have been there a while."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(90, 92, 94))
+        for q in range(8):
+            y = q * 64
+            d.rectangle([0, y, N, y + 30], fill=(176, 180, 182))
+            d.rectangle([0, y + 6, N, y + 12], fill=(226, 230, 232))
+            if q in (3, 6):
+                continue
+            x = rng.uniform(4, 30)
+            while x < N - 100:
+                long = rng.uniform(120, 150)
+                c = [(176, 74, 46), (150, 58, 38), (92, 44, 32), (196, 104, 60)][int(rng.integers(4))]
+                d.rounded_rectangle([x, y + 28, x + long, y + 62], 17, fill=c)
+                d.line([(x + 14, y + 37), (x + long - 14, y + 37)], fill=_shade(c, 1.35), width=5)
+                for k in range(4):
+                    d.line([(x + 22 + k * 30, y + 34), (x + 34 + k * 30, y + 56)], fill=_shade(c, 0.6), width=3)
+                x += long + rng.uniform(8, 40)
+    picture(t, go)
+
+
+def sb_hotcase(t):
+    """A warm glass case: pizza, pretzels, things in paper."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(94, 54, 26))
+        for q in range(3):
+            y = q * 170 + 6
+            d.rectangle([0, y, N, y + 158], fill=(206, 130, 60))
+            d.rectangle([0, y + 140, N, y + 158], fill=(150, 154, 156))
+            for k in range(3):
+                cx = 86 + k * 170
+                if q == 0:
+                    d.polygon([(cx - 66, y + 134), (cx + 66, y + 134), (cx, y + 36)], fill=(238, 184, 80), outline=(160, 90, 40))
+                    for _ in range(5):
+                        a, b = cx + rng.uniform(-30, 30), y + rng.uniform(86, 124)
+                        d.ellipse([a - 10, b - 8, a + 10, b + 8], fill=(178, 40, 30))
+                elif q == 1:
+                    for o in (-26, 26):
+                        d.ellipse([cx + o - 34, y + 50, cx + o + 34, y + 112], outline=(140, 76, 34), width=17)
+                    d.arc([cx - 50, y + 70, cx + 50, y + 142], 10, 170, fill=(140, 76, 34), width=17)
+                else:
+                    c = [(236, 232, 220), FLAME, LEMON][k]
+                    d.rounded_rectangle([cx - 60, y + 72, cx + 60, y + 138], 16, fill=c, outline=_shade(c, 0.6), width=3)
+                    d.text((cx, y + 106), ("MEAT", "EGG?", "BUN")[k], font=_font(34), fill=TAR, anchor="mm")
+    picture(t, go)
+
+
+def sb_scratch(t):
+    """Scratch tickets behind plastic, 4 by 4."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(40, 42, 48))
+        names = ("LOSE BIG", "NOPE", "$5 = $1", "ALMOST", "TRY 2", "MI LOTTO-ISH", "SO CLOSE", "BROKE 7S")
+        for q in range(16):
+            x, y = q % 4 * 128 + 6, q // 4 * 128 + 6
+            c = BRIGHT[int(rng.integers(8))]
+            d.rectangle([x, y, x + 116, y + 116], fill=c)
+            d.rectangle([x + 8, y + 54, x + 108, y + 106], fill=(196, 198, 200))
+            for k in range(3):
+                d.ellipse([x + 14 + k * 32, y + 64, x + 40 + k * 32, y + 90], fill=(150, 152, 156))
+            word = names[int(rng.integers(8))]
+            px = 34
+            while _font(px).getlength(word) > 104:
+                px -= 2
+            d.text((x + 58, y + 28), word, font=_font(px), fill=FOAM, anchor="mm", stroke_width=2, stroke_fill=TAR)
+    picture(t, go)
+
+
+def sb_smokes(t):
+    """The wall behind the counter: small boxes in rows."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(38, 38, 42))
+        for r in range(6):
+            y = r * 85
+            c, x = (200, 40, 40), 3
+            while x < N - 20:
+                if rng.random() < 0.35:
+                    c = [(200, 40, 40), (240, 240, 236), (40, 90, 60), (40, 70, 140), (206, 170, 90), (30, 30, 34), (90, 160, 170)][int(rng.integers(7))]
+                if rng.random() > 0.05:
+                    d.rectangle([x, y + 8, x + 36, y + 66], fill=c, outline=_shade(c, 0.6), width=2)
+                    d.rectangle([x + 4, y + 14, x + 32, y + 28], fill=FOAM if sum(c) < 500 else (190, 40, 40))
+                    d.rectangle([x + 10, y + 40, x + 26, y + 52], fill=_shade(c, 1.4) if sum(c) < 500 else (120, 120, 120))
+                x += 40
+            d.rectangle([0, y + 68, N, y + 84], fill=(206, 208, 208))
+            for q in range(9):
+                d.rectangle([q * 58 + 6, y + 70, q * 58 + 44, y + 82], fill=LEMON if q % 3 == 0 else FOAM)
+    picture(t, go)
+
+
+def sb_till(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(246, 244, 238))
+        d.rectangle([0, 0, N, 84], fill=FLAME)
+        fat(d, 256, 44, "SPEEDBALL", 58, FOAM)
+        for q in range(8):
+            x, y = 26 + q % 4 * 118, 104 + q // 4 * 92
+            d.rounded_rectangle([x, y, x + 106, y + 80], 10, fill=[LEMON, (120, 180, 230), (150, 210, 130), (236, 150, 150)][(q * 3 + q // 4) % 4])
+            d.text((x + 53, y + 40), ("PUMP 1", "PUMP 2", "PUMP ?", "DOG", "SLUSH", "SMOKES", "LOTTO", "MAP")[q], font=_font(25), fill=TAR, anchor="mm")
+        fat(d, 256, 330, "TOTAL $41.97", 58, TAR)
+        d.rounded_rectangle([30, 390, 482, 490], 16, fill=TAR)
+        fat(d, 256, 440, "ROUND UP? YES/YES", 40, LEMON)
+    picture(t, go)
+
+
+def sb_coffee(t):
+    """The board over the coffee."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=TAR)
+        d.rectangle([0, 0, N, 104], fill=FLAME)
+        fat(d, 256, 54, "HOT BEAN WATER", 54, FOAM)
+        for q, (what, col) in enumerate((("DARK", (90, 50, 30)), ("DARKER", (60, 32, 20)), ("FROM MONDAY", (40, 26, 20)), ("HAZELNOT", (170, 116, 66)), ("DECAF (WHY)", (150, 80, 40)))):
+            y = 150 + q * 70
+            d.ellipse([36, y - 24, 84, y + 24], fill=col, outline=FOAM, width=5)
+            d.text((108, y), what, font=_font(42), fill=FOAM, anchor="lm")
+        _checks(d, 480, 32, 2)
+    picture(t, go)
+
+
+g_energy = _goods(["can", "can", "bottle"], ["ZAPP", "JITTER", "AWAKE", "NO NAP", "VOLT", "HUMM"], (100, 122), (0.80, 0.94), [(30, 30, 34), (40, 200, 90), (40, 110, 220), (230, 50, 60), (240, 220, 60), (200, 204, 206)], (26, 28, 32))
+g_jerky = _goods(["bag"], ["JERKY", "CHEW", "BEEF?", "NUTS", "SEEDS", "SALT"], (170, 220), (0.80, 0.95), [(130, 40, 30), (60, 40, 30), (200, 120, 40), (40, 70, 50), (170, 30, 30), (220, 190, 120)], (60, 52, 46))
+
+
+def sb_air(t):
+    """The front of the machine that sells air."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=LEMON)
+        fat(d, 256, 78, "AIR", 128, TAR)
+        d.rectangle([0, 150, N, 206], fill=TAR)
+        fat(d, 256, 178, "USED TO BE FREE", 42, FOAM)
+        d.rounded_rectangle([60, 236, 280, 360], 12, fill=(30, 34, 38))
+        fat(d, 170, 298, "$3.00", 60, (255, 96, 30))
+        d.rectangle([330, 236, 440, 300], fill=(180, 184, 186), outline=TAR, width=4)
+        d.rectangle([378, 248, 392, 288], fill=TAR)
+        d.ellipse([350, 320, 420, 390], fill=(206, 40, 36), outline=TAR, width=5)
+        for q in range(9):
+            d.rectangle([60, 400 + q * 11, 452, 404 + q * 11], fill=(150, 120, 30))
+    picture(t, go)
+
+
+def sb_carton(t):
+    """Brown boxes for the back room."""
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 170, "SPEEDBALL", 84, 255)
+    d.text((N / 2, 256), "THROW WITH CARE", font=_font(44), fill=255, anchor="mm")
+    d.rectangle([60, 300, N - 60, 308], fill=255)
+    d.text((N / 2, 350), "BEST BEFORE OPENING", font=_font(34), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.62, 0.22, 0.06))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.74, 0.62, 0.42), 0.3)
+
+
 # ------------------------------------------------------------------ mechanics: Vulvalean and The Family Steal Mechanic
 
 DEEP_BLUE, ORANGE, WHITE_ = (18, 40, 84), (240, 122, 28), (250, 250, 246)
@@ -2415,7 +2720,6 @@ fs_name_a, fs_name_b = _family_steal(0), _family_steal(1)
 # In the order of the shops' types.
 vv_out = _rows(["AUTO REPAIR", "COLLISION & PAINT", "QUICK LEAN LUBE", "TIRES & BRAKES"], ORANGE, DEEP_BLUE)
 fs_out = _rows(["HONEST-ISH REPAIR", "BODY SHOP", "OIL CHANGE*", "NEW-ISH TIRES"], MUSTARD, MASK)
-vv_signs = _rows(["NO CUSTOMERS IN BAY", "OFFICE", "RESTROOM", "PLEASE WAIT. MORE."], (246, 244, 236), (176, 28, 28))
 
 
 def _prices(name, ground, ink, bar, items, low):
@@ -2589,10 +2893,6 @@ def vv_engine(t):
     picture(t, go)
 
 
-g_parts = _goods(["box"], ["FILTR", "BRAKES", "SPARKZ", "ALTRNATR", "STARTR", "GASKET", "BELTZ", "WIPRZ"], (190, 420), (0.42, 0.88),
-                 [(236, 236, 230), (240, 122, 28), (24, 70, 150), (206, 40, 36), (240, 196, 50), (40, 44, 52), (170, 126, 80)])
-
-
 SKINS = [
     ("MAPLE", maple, .9, .9, .40), ("OAK", oak, .9, .9, .50), ("WALNUT", walnut, .9, .9, .35), ("CHERRY", cherry, .9, .9, .30),
     ("MAHOGANY", mahogany, .9, .9, .25), ("PINE", pine_knots, .9, .9, .50), ("LIMED", limed, .9, .9, .65), ("BURL", burl, .7, .7, .25),
@@ -2653,6 +2953,13 @@ SKINS = [
     ("WJ_DIGITS", wj_digits, 1, 1, .45), ("WJ_DEAL_A", wj_deal_a, 1, 1, .45), ("WJ_DEAL_B", wj_deal_b, 1, 1, .45), ("WJ_DEAL_C", wj_deal_c, 1, 1, .45),
     ("WJ_DEAL_D", wj_deal_d, 1, 1, .45), ("WJ_TILL", wj_till, 1, 1, .15), ("WJ_CARTON", wj_carton, 1, 1, .90), ("WJ_BOTTLES", wj_bottles, 1, 1, .25),
     ("WJ_FISH", wj_fish, .9, .6, .10), ("WJ_COFFEE", wj_coffee, 1, 1, .40), ("WJ_BULK", wj_bulk, 1.2, .8, .15), ("G_WINE", g_wine, 1.2, .3, .35), ("G_BEER", g_beer, 1.2, .3, .45),
+    # Speedball, again with the signs that glow first.
+    ("SB_NAME_A", sb_name_a, 1, 1, .30), ("SB_NAME_B", sb_name_b, 1, 1, .30), ("SB_BALL", sb_ball, 1, 1, .30), ("SB_OUT", sb_out, 1, 1, .30), ("SB_PRICE", sb_price, 1, 1, .30),
+    ("SB_DEPT_A", sb_dept_a, 1, 1, .45), ("SB_DEPT_B", sb_dept_b, 1, 1, .45), ("SB_PUMP", sb_pump, 1, 1, .30), ("SB_PUMPTOP", sb_pumptop, 1, 1, .30),
+    ("SB_DEAL_A", sb_deal_a, 1, 1, .45), ("SB_DEAL_B", sb_deal_b, 1, 1, .45), ("SB_DEAL_C", sb_deal_c, 1, 1, .45), ("SB_DEAL_D", sb_deal_d, 1, 1, .45),
+    ("SB_SLUSH", sb_slush, 1, 1, .20), ("SB_ROLLER", sb_roller, .6, .6, .25), ("SB_HOTCASE", sb_hotcase, 1, 1, .20), ("SB_SCRATCH", sb_scratch, .8, .8, .30),
+    ("SB_SMOKES", sb_smokes, 1, 1, .40), ("SB_TILL", sb_till, 1, 1, .15), ("SB_COFFEE", sb_coffee, 1, 1, .40), ("G_ENERGY", g_energy, 1.2, .3, .35), ("G_JERKY", g_jerky, 1.2, .3, .45),
+    ("SB_AIR", sb_air, 1, 1, .35), ("SB_CARTON", sb_carton, 1, 1, .90),
     # The mechanics. The first eight are signs that glow (mcfatface.gdshader).
     ("VV_NAME_A", vv_name_a, 1, 1, .30), ("VV_NAME_B", vv_name_b, 1, 1, .30), ("VV_DROP", vv_drop, 1, 1, .30), ("VV_OUT", vv_out, 1, 1, .30),
     ("FS_NAME_A", fs_name_a, 1, 1, .30), ("FS_NAME_B", fs_name_b, 1, 1, .30), ("FS_FAMILY", fs_family, 1, 1, .30), ("FS_OUT", fs_out, 1, 1, .30),

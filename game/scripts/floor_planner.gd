@@ -37,6 +37,7 @@ var lo := Vector2(INF, INF)
 var up := Vector2(-INF, -INF)
 var look: Dictionary           ## Facade.plan of the building
 var doors: Array = []          ## front doors: {"c", "in", "zone", "back": not for customers}
+var no_stairs: Array[Rect2] = []   ## where stairs would be in the way
 var rng: RandomNumberGenerator
 
 # The storey being solved.
@@ -173,6 +174,9 @@ func find_stairs(storey: float, bounds: Array, ideal: float) -> Dictionary:
 							break
 					for b: float in bounds:
 						if b > r.position.x + 0.05 and b < r.end.x - 0.05:
+							ok = false
+					for o: Rect2 in no_stairs:
+						if o.intersects(r):
 							ok = false
 					if not ok:
 						continue

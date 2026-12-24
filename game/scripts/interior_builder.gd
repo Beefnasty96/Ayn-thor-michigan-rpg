@@ -209,6 +209,10 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			name = McFatface.NAME
 	else:
 		plan = _split_units(b, t, grid, ring, area, fl, kind, listings, wall_top, occ, self_bi)
+		if plan.is_empty() and b.has("vv"):
+			Vulvalean.take_over(t, self_bi, grid)
+			listings.clear()
+			return plan_building(b, t, grid, listings, occ, self_bi)
 	if plan.is_empty():
 		plan = _best_door(t, grid, ring, area, fl, occ, self_bi, store.get("doors", []))
 		if plan.is_empty() and not store.is_empty():
@@ -331,6 +335,8 @@ static func _split_units(b: Dictionary, t: Dictionary, grid: Dictionary, ring: P
 	for sh in shops.slice(1):
 		if float(sh.x) - float(kept[kept.size() - 1].x) >= 5.0:
 			kept.append(sh)
+		elif sh.kind == "mechanic":
+			kept[-1] = sh
 	if kept.size() < 2:
 		return {}
 	kept = kept.slice(0, 10)
@@ -921,6 +927,12 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		layout = planner.corridor_layout(kind if style == "corridor" else upper_kind, front, door_f, storey if nfl > 1 else 0.0, bounds)
 		if not layout.is_empty():
 			stair = layout.stair
+	for lay: Dictionary in [b.get("vv", {}).get("lay", {})] + units.map(func(u): return u.get("lay", {})):
+		if not lay.is_empty():
+			planner.no_stairs.append(Vulvalean.for_cars(lay, fr))
+	if not stair.is_empty() and planner.no_stairs.any(func(o): return o.intersects(stair.room)):
+		stair = {}
+		layout = {}
 	if nfl > 1 and stair.is_empty():
 		stair = planner.find_stairs(storey, bounds, 3.5 if kind == "house" else 7.0)
 		if stair.is_empty():

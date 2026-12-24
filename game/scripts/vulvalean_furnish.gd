@@ -158,8 +158,6 @@ func _jobs(k: int, row: int) -> Array:
 func _bay_room() -> void:
 	var front: int = _shop.front
 	var a := 0 if front in [0, 2] else 1
-	if _shop.small:
-		_small_front()
 	# Rows of cars behind the doors, with room to walk between them. Where it's tight, right behind the doors.
 	var k := 0
 	for bay: Array in _shop.bays:
@@ -181,6 +179,8 @@ func _bay_room() -> void:
 			from += 6.2
 			row += 1
 		k += 1
+	if _shop.small:
+		_small_front()
 	_along_the_walls()
 
 
@@ -256,7 +256,15 @@ func _loose(group: String) -> int:
 
 ## The counter before a wall, whoever works there behind it. Returns the wall, or {}.
 func _desk(walls: Array, groups: Array) -> Dictionary:
-	const GAP := 1.0
+	for gap: float in [1.0, 0.78]:
+		var out := _desk_before(walls, groups, gap)
+		if not out.is_empty():
+			return out
+	return {}
+
+
+## `gap`: room to stand between it and the wall.
+func _desk_before(walls: Array, groups: Array, gap: float) -> Dictionary:
 	for w: Dictionary in walls:
 		var sizes := []
 		var total := 0.0
@@ -271,15 +279,15 @@ func _desk(walls: Array, groups: Array) -> Dictionary:
 				if t < float(w.t0) - 0.01 or float(w.t1) - total < float(w.t0):
 					continue
 				var deep: float = sizes[0][1].z
-				var r := S.strip(w, t, t + total, GAP, GAP + deep)
-				var behind := S.strip(w, t, t + total, 0.02, GAP)
-				var before := S.strip(w, t, t + total, GAP + deep, GAP + deep + 0.7)
+				var r := S.strip(w, t, t + total, gap, gap + deep)
+				var behind := S.strip(w, t, t + total, 0.02, gap)
+				var before := S.strip(w, t, t + total, gap + deep, gap + deep + 0.7)
 				if not _clear(r) or not s.holds(behind) or not s.holds(before) or _solids.any(func(b): return b.intersects(behind)) or not _way_past(r, true):
 					continue
 				for e: Array in sizes:
 					var size: Vector3 = e[1]
 					size.z = deep
-					_put(e[0], size, _look(e[0]), S.strip(w, t, t + size.x, GAP, GAP + deep), int(w.side))
+					_put(e[0], size, _look(e[0]), S.strip(w, t, t + size.x, gap, gap + deep), int(w.side))
 					t += size.x
 				_zones.append(behind)
 				_zones.append(before)
@@ -289,6 +297,13 @@ func _desk(walls: Array, groups: Array) -> Dictionary:
 				return out
 			total -= float(sizes.pop_back()[1].x)
 	return {}
+
+
+## The counter with its back to a wall, for want of room behind it.
+func _counter_at_wall(walls: Array) -> bool:
+	var n := pieces.size()
+	_need("vv_counter", walls)
+	return pieces.size() > n
 
 
 func _behind_the_desk(w: Dictionary) -> void:
@@ -305,7 +320,7 @@ func _lobby() -> void:
 	var back := (int(_shop.front) + 2) % 4
 	var walls := _on_side(back) + _on_side((back + 1) % 4) + _on_side((back + 3) % 4)
 	var desk := _desk(walls, ["vv_counter", "vv_counter2"] if s.area > 15.0 else ["vv_counter"])
-	if desk.is_empty():
+	if desk.is_empty() and not _counter_at_wall(walls):       # with its back to the wall, then
 		_need("smalldesk", walls)
 	_behind_the_desk(desk)
 	# Somewhere to wait. And wait.
@@ -345,7 +360,7 @@ func _small_front() -> void:
 	if s.area > 45.0:
 		# Out of the way of the cars: along a side wall near the door.
 		desk = _desk(_on_side((int(_shop.front) + 1) % 4) + _on_side((int(_shop.front) + 3) % 4), ["vv_counter"])
-	if desk.is_empty():
+	if desk.is_empty() and not _counter_at_wall(walls):
 		_need("smalldesk", walls)
 	_hang("vv_prices", 1, false)
 	_hang("vv_keys", 1, false)

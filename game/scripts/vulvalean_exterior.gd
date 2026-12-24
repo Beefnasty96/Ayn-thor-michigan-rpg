@@ -33,8 +33,8 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 			o.rng.seed = int(vv.seed)
 			o._begin(vv, plan)
 		near._front(plan)
-		near._yard(plan)
 		tall._road_sign()
+		near._yard(plan)
 	near.at = Transform3D.IDENTITY
 	var solid_ := near.solid
 	solid_.append_array(tall.solid)
@@ -204,7 +204,7 @@ func _yard(plan: Dictionary) -> void:
 	var most := clampi(int(float(_lay.long) / 7.0), 1, 4) if not _vv.share else 1
 	while not spots.is_empty() and cars < most:
 		var p: Vector2 = spots.pop_at(rng.randi() % spots.size())
-		if rng.randf() < 0.75 and _is_free(p, 2.6, 1.6) and _flat_enough(p, into, 2.2):
+		if rng.randf() < 0.75 and _is_free(p, 2.6, 1.6) and p.distance_to(_vv.get("sign_at", Vector2.INF)) > 3.6 and _flat_enough(p, into, 2.2):
 			var o := {}
 			if int(_vv.type) == Vulvalean.BODY and rng.randf() < 0.6:
 				o["bent"] = rng.randf_range(0.5, 1.0)
@@ -226,7 +226,7 @@ func _yard(plan: Dictionary) -> void:
 	piers.append(float(_lay.long) - 0.4)
 	for q: float in piers:
 		if rng.randf() < (0.35 if shop == 0 else 0.6):
-			_set_down(things[rng.randi() % 4 if int(_vv.type) != Vulvalean.TIRES else rng.randi() % things.size()], Vulvalean.point(_lay, -0.75, q), -into, doors)
+			_set_down(things[rng.randi() % (mini(4, things.size()) if int(_vv.type) != Vulvalean.TIRES else things.size())], Vulvalean.point(_lay, -0.75, q), -into, doors)
 	if _vv.share:
 		return
 	var ring := InteriorBuilder._ring(_land.vec.buildings[_vv.bi])
@@ -290,28 +290,45 @@ func _set_down(id: String, p: Vector2, out: Vector2, doors: Array) -> bool:
 
 # ------------------------------------------------------------------ the sign by the road
 
-## Where the way out of the lobby meets the road, across it, for drivers from both sides.
+## Beside the road before the shop, else the one beside it: across it, for drivers from both sides.
 func _road_sign() -> void:
 	if _vv.share:
 		return
 	var long: float = _lay.long
+	var into: Vector2 = _lay.into
+	var along: Vector2 = _lay.along
+	var ways := []           # [from, towards]
 	for q: float in [0.6, long - 0.6, -2.0, long + 2.0, long * 0.5]:
+		ways.append([Vulvalean.point(_lay, 0.0, q), -into])
+	for p: float in [-4.0, -8.0, -1.5, -12.0]:
+		ways.append([Vulvalean.point(_lay, p, -0.5), -along])
+		ways.append([Vulvalean.point(_lay, p, long + 0.5), along])
+	for w: Array in ways:
 		var from := NAN
-		for k in range(8, 70):
-			var p := Vulvalean.point(_lay, -k * 0.6, q)
+		for k in range(3, 75):
+			var p: Vector2 = w[0] + w[1] * k * 0.6
 			if InteriorBuilder._inside_other(_occ, p, -1) or not Rect2(3, 3, McFatface.TILE - 6, McFatface.TILE - 6).has_point(p):
 				break
 			if _on_road(_land, p, 0.9):
 				from = k * 0.6
 				break
-		if is_nan(from) or from < 5.4:
+		if is_nan(from) or from < 4.8:
 			continue
 		for back: float in [0.9, 1.6, 2.4]:
-			var p := Vulvalean.point(_lay, -(from - back), q)
-			if _is_free(p, 1.5, 0.9):
-				_face(p, _low(_land, p, 0.6), _lay.along)
+			var p: Vector2 = w[0] + w[1] * (from - back)
+			if _is_free(p, 1.5, 0.9) and not _before_a_bay(p):
+				_vv["sign_at"] = p
+				_face(p, _low(_land, p, 0.6), McFatface.right_of(w[1]))
 				_pole_sign()
 				return
+
+
+## Would it stand right in the way of the cars?
+func _before_a_bay(p: Vector2) -> bool:
+	var d := p - (_lay.at as Vector2)
+	var far := -d.dot(_lay.into)
+	var q := d.dot(_lay.along)
+	return far > -1.0 and far < 7.0 and (_lay.bays as Array).any(func(b): return q > float(b[0]) - 0.3 and q < float(b[1]) + 0.3)
 
 
 func _pole_sign() -> void:

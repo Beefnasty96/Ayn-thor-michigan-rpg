@@ -1,6 +1,6 @@
 class_name AllMartFurnish
 extends McFatFurnish
-## The rooms of an All-Mart or a Weijer. The sales floor and the stock room come as finished blocks from
+## The rooms of an All-Mart, a Weijer or a Speedball. The sales floor and the stock room come as finished blocks from
 ## AllMartFloor; the crew's room, the office, the cooler and the restrooms are arranged like McFatface's.
 
 
@@ -24,6 +24,9 @@ func _fill(e: Dictionary) -> void:
 			_add("vending", 0.7)
 			if s.area > 30.0:
 				_table(["breaktable"], "stackchair", 0.38, "tableset", _anywhere())
+		"am_back":
+			_stock_room()
+			_add_all([["am_coolerrack", 0.7], ["mf_boxes", 0.8], ["mf_milk", 0.6], ["janitorsmall", 0.6]])
 		"am_restroom":
 			_restroom()
 			_add("mf_stall", 1.0, "corner")

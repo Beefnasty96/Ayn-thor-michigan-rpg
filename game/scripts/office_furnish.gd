@@ -97,7 +97,7 @@ static func _assign_firm(rooms: Array, key: int) -> void:
 			continue
 		match String(e.room.role):
 			"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom": e["use"] = e.room.role     # see McFatFurnish
-			"am_cooler", "am_crew", "am_office", "am_restroom": e["use"] = e.room.role     # see AllMartFurnish
+			"am_back", "am_cooler", "am_crew", "am_office", "am_restroom": e["use"] = e.room.role     # see AllMartFurnish
 			"reception": e["use"] = "reception"
 			"foyer": e["use"] = "entry"
 			"closet": e["use"] = St.pick(r, ["janitor", "coats", "storage", "janitor"])

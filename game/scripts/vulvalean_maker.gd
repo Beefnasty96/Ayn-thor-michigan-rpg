@@ -1,5 +1,5 @@
 class_name VulvaleanMaker
-extends WeijerMaker
+extends SpeedballMaker
 ## Builds the designs of FurnitureVulvalean: hoists with cars on them, toolboxes, tire machines and all else a
 ## mechanic has. `shop` (in a piece's look) says whose it is: 0 Vulvalean, 1 The Family Steal Mechanic.
 
@@ -82,7 +82,7 @@ func _gauge(x0: float, x1: float, y0: float, y1: float, z: float) -> void:
 
 ## A license plate, its middle at the origin.
 func _plate() -> void:
-	var v := 0.752 if rng.randf() < 0.5 else 0.502
+	var v := 0.752 if (rng.randf() < 0.85) == (shop == 0) else 0.502
 	patch(-0.155, 0.155, -0.08, 0.08, 0.0, print_of(K.VV_BITS), 0.503, 0.997, v, v + 0.246)
 
 
@@ -159,7 +159,7 @@ static func _skin(body: Array, z: float, k: float, s: float, out := 0.004) -> Ve
 
 
 ## A piece of a car's side in another color, from z0 to z1.
-func _panel(body: Array, z0: float, z1: float, k0: float, k1: float, s: float, c: Color) -> void:
+func _car_panel(body: Array, z0: float, z1: float, k0: float, k1: float, s: float, c: Color) -> void:
 	var cuts := [k0, 0.45, k1] if k0 < 0.45 and k1 > 0.45 else [k0, k1]
 	var n := maxi(1, ceili((z1 - z0) / 0.5))
 	for i in n:
@@ -378,9 +378,9 @@ func _trim(m: Dictionary, body: Array, c: Color, o: Dictionary, tail: float, nos
 		if o.has("primer"):
 			var grey := Color(0.52, 0.53, 0.54, K.PAINT / 255.0)
 			if int(o.primer) & (1 if s > 0.0 else 2):
-				_panel(m.body, mid, to, 0.06, 0.97, s, grey)
+				_car_panel(m.body, mid, to, 0.06, 0.97, s, grey)
 			if int(o.primer) & (4 if s > 0.0 else 8) and not m.has("bed"):
-				_panel(m.body, from, mid, 0.06, 0.97, s, grey)
+				_car_panel(m.body, from, mid, 0.06, 0.97, s, grey)
 		detail(true)
 		for z: float in ([from, mid, to] if not m.has("bed") else [from, to]):
 			for e: Array in [[0.06, 0.45], [0.45, 0.97]]:

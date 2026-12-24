@@ -53,7 +53,8 @@ const DEPTS := {
 const PLACES := {"cereal": "Breakfast aisle", "cans": "Canned food aisle", "pasta": "Pasta aisle", "drinks": "Drinks aisle", "snacks": "Snack aisle",
 	"frozen": "Frozen food", "health": "Health", "paper": "Cleaning and paper", "pets": "Pet supplies", "crafts": "Office and books", "kitchen": "Kitchenware",
 	"front": "Checkout", "stock": "Stock room", "dairy": "Dairy", "meat": "Meat", "deli": "Deli",
-	"cheese": "Cheese and salads", "bulk": "Bulk candy", "wine": "Wine and beer", "coffee": "Coffee aisle", "party": "Party, cards and books"}
+	"cheese": "Cheese and salads", "bulk": "Bulk candy", "wine": "Wine and beer", "coffee": "Coffee aisle", "party": "Party, cards and books",
+	"counter": "Counter", "coolers": "Cold drinks", "hot": "Hot-ish food"}
 ## Rows of the sign textures: [first texture, row].
 const SIGNS := ["GROCERY", "PRODUCE", "BAKERY", "DELI", "DAIRY", "MEAT", "FROZEN", "SNACKS", "PHARMACY", "BEAUTY", "CLOTHING", "SHOES", "ELECTRONICS", "TOYS", "SPORTS", "HARDWARE",
 	"AUTO", "HOME", "GARDEN", "PETS", "BABY", "CLEANING", "CHECKOUT", "CUSTOMER SERVICE", "RESTROOMS", "EMPLOYEES ONLY", "SELF CHECKOUT", "OFFICE & BOOKS"]
@@ -71,26 +72,31 @@ var _hash := {}                   ## HASH m cells -> [rects]
 var _place := ""
 var _theme := 0
 var _brand := 0
+var _glass: Array = []            ## which walls are of glass
+var _ring := PackedVector2Array() ## the building in the frame
 static var _designs := {}
 
 
 ## Entries for InteriorBuilder's homes: {"room", "k", "z", "c", "rect", "of", "use", "home", "seed", "pieces"}.
 ## out: gets "over", the mesh of overhead().
 static func fill(b: Dictionary, planner: FloorPlanner, solved: Dictionary, frame: InteriorBuilder.Frame, region: Rect2, z: float, height: float, out: Dictionary) -> Array:
-	var f: AllMartFloor = WeijerFloor.new() if AllMart.is_weijer(b.amt) else AllMartFloor.new()
+	var f: AllMartFloor = [AllMartFloor, WeijerFloor, SpeedballFloor][b.amt.brand].new()
 	f._brand = b.amt.brand
 	f.fr = frame
 	f._planner = planner
 	f.m = AllMart.Map.new(b, frame, region)
 	f._theme = b.amt.style
+	f._glass = b.amt.glass
+	for p in InteriorBuilder._ring(b):
+		f._ring.append(frame.to_f(p))
 	f.rng.seed = b.amt.seed
 	var starts := []
 	for d: Dictionary in planner.doors:
 		starts.append(f.m.pq(d.c))
-		f._zone(f._round(f.m.pq(d.c), 2.6 if not d.back else 1.3))
+		f._zone(f._round(f.m.pq(d.c), f._door_room(d.back)))
 	for w: Dictionary in solved.walls:
 		for gap: Dictionary in w.gaps:
-			f._zone(f._round(f.m.pq(FloorPlanner.wall_point(w, gap.t, 0.0)), 1.25))
+			f._zone(f._round(f.m.pq(FloorPlanner.wall_point(w, gap.t, 0.0)), f._gap_room()))
 	for r: int in solved.rooms:
 		var room: Dictionary = solved.rooms[r]
 		if int(room.depth) < 0 or not room.role in AllMart.FLOORS:
@@ -111,6 +117,15 @@ static func fill(b: Dictionary, planner: FloorPlanner, solved: Dictionary, frame
 func _room_at(p: Vector2) -> int:
 	var r := _planner.room_at(p)
 	return r if r >= 0 else _planner.room_at(p + Vector2(0.011, 0.013))
+
+
+## How far things stay away from the doors to the outside, and from the doors between the rooms.
+func _door_room(back: bool) -> float:
+	return 1.3 if back else 2.6
+
+
+func _gap_room() -> float:
+	return 1.25
 
 
 func _round(at: Vector2, r: float) -> Rect2:
@@ -765,7 +780,7 @@ func _blocks(b: Dictionary, z: float) -> Array:
 ## How each block of the sales floor looks from far away: a mesh as "far".
 static func draw_far(blocks: Array) -> void:
 	for e: Dictionary in blocks:
-		var maker := WeijerMaker.new()
+		var maker := SpeedballMaker.new()
 		maker.far = true
 		for p: Dictionary in e.pieces:
 			if p.place != "stock":
@@ -777,7 +792,7 @@ static func draw_far(blocks: Array) -> void:
 
 ## Strip lights, the signs of the departments and the numbers of the aisles.
 func _overhead(z: float, height: float) -> ArrayMesh:
-	var kit := WeijerMaker.new()
+	var kit := SpeedballMaker.new()
 	kit.brand = _brand
 	_extra(kit, z)
 	var lit := Color(1, 1, 1, K.AM_LAMP / 255.0)
