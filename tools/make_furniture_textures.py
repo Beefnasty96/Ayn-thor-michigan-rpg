@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
-and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball and Clown Bitch.
+and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball, Clown
+Bitch and Taco Shell.
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to
 license. Furniture has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.jpg    an 8 x 36 grid of 256 px layers: colour
+  game/textures/furniture_color.jpg    an 8 x 41 grid of 256 px layers: colour
   game/textures/furniture_relief.jpg   the same grid: R, G = surface slope, B = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
@@ -25,7 +26,7 @@ import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 36
+GRID, ROWS = 8, 41
 PAGE2 = 256                  # the first layer of SKINS2
 ROOT = mt.ROOT
 
@@ -3495,6 +3496,662 @@ def vv_engine(t):
     picture(t, go)
 
 
+# ------------------------------------------------------------------ Taco Shell
+
+LIME, CORN, CHILI, MASA, CHAR = (128, 178, 40), (246, 188, 70), (164, 40, 24), (252, 238, 204), (48, 28, 20)
+SHELL, TOAST, LETTUCE, MEAT, TAPE = (242, 182, 78), (206, 134, 44), (120, 176, 62), (112, 64, 36), (176, 180, 182)
+
+
+def _strip(d, x, y, a, length, wide, fill, outline=None, width=1):
+    """A straight piece of tape, its middle at (x, y), turned by a degrees."""
+    c, s = np.cos(np.radians(a)), np.sin(np.radians(a))
+    d.polygon([(x + c * u * length / 2 - s * v * wide / 2, y + s * u * length / 2 + c * v * wide / 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+              fill=fill, outline=outline, width=width)
+
+
+def taco(d, cx, cy, r, face=True, line=CHAR, flat=0.0):
+    """The mascot: a hard shell that has been dropped, patched and served. face: False for what is on the menu."""
+    w = max(2, round(r * 0.045))
+    fy = cy + r * 0.62                                  # where the shell is folded
+
+    def dot(x, y, a, b=None, **k):
+        b = b or a
+        d.ellipse([cx + r * (x - a), cy + r * (y - b), cx + r * (x + a), cy + r * (y + b)], **k)
+
+    def rim(a, k=1.0):
+        return cx + r * 1.04 * k * np.cos(a), fy - r * 1.16 * k * np.sin(a)
+    rng = np.random.default_rng(5)
+    for k in range(17):                                 # what is in it, more or less
+        a = np.pi * (0.06 + 0.88 * k / 16)
+        x, y = rim(a, 0.98 + 0.05 * (k % 2))
+        s = r * (0.15 + 0.03 * (k % 3))
+        d.ellipse([x - s, y - s, x + s, y + s], fill=(LETTUCE, MEAT, (150, 200, 84))[k % 3], outline=line, width=max(1, w // 2))
+    for k in range(6):
+        x, y = rim(np.pi * (0.16 + 0.68 * k / 5), 1.09)
+        if k % 2:
+            d.rectangle([x - r * 0.07, y - r * 0.05, x + r * 0.07, y + r * 0.08], fill=(214, 56, 40), outline=line, width=max(1, w // 2))
+        else:
+            d.line([(x - r * 0.10, y - r * 0.04), (x + r * 0.10, y + r * 0.07)], fill=(255, 212, 70), width=max(3, w * 2))
+    edge = []
+    for k in range(45):
+        a = np.pi * k / 44
+        t = a / np.pi
+        bite = 0.24 * np.exp(-((t - 0.24) / 0.055) ** 2) + (0.035 if 0.16 < t < 0.32 and k % 2 else 0)      # somebody has tried it
+        edge.append(rim(a, 1.0 - bite - (0.05 if abs(t - 0.66) < 0.012 else 0)))
+    d.polygon(edge + [(cx - r * 1.04, fy + r * 0.05), (cx - r * 0.96, fy + r * 0.11), (cx + r * 0.96, fy + r * 0.11), (cx + r * 1.04, fy + r * 0.05)], fill=SHELL, outline=line, width=w)
+    d.line([(cx - r * 0.94, fy + r * 0.03), (cx + r * 0.94, fy + r * 0.03)], fill=TOAST, width=w)
+    for x, y, a in ((-0.76, 0.40, 0.06), (0.80, 0.36, 0.05), (0.66, 0.02, 0.07), (-0.52, -0.16, 0.05), (0.05, -0.36, 0.06), (0.30, 0.52, 0.04), (-0.30, 0.55, 0.05)):
+        dot(x, y, a, a * 0.75, fill=TOAST)
+    # The crack, and what is being done about it.
+    d.line([(cx + r * x, cy + r * y) for x, y in ((-0.44, -0.40), (-0.36, -0.26), (-0.48, -0.17), (-0.40, -0.02))], fill=line, width=w, joint="curve")
+    if r > 40 or not face:
+        _strip(d, cx - r * 0.42, cy - r * 0.27, 24, r * 0.40, r * 0.13, (238, 196, 160), line, max(1, w // 2))
+        _strip(d, cx - r * 0.42, cy - r * 0.27, 24, r * 0.13, r * 0.12, (222, 164, 124))
+    if not face:
+        return
+    for x, a, lid, look in ((-0.24, 0.21, 0.30, 0.05), (0.30, 0.16, 0.62, -0.05)):          # one eye is done for the day
+        dot(x, 0.06, a, a * 1.05, fill=(255, 255, 246), outline=line, width=w)
+        dot(x + look, 0.10, a * 0.40, fill=line)
+        d.chord([cx + r * (x - a), cy + r * (0.06 - a * 1.05), cx + r * (x + a), cy + r * (0.06 + a * 1.05)], 180 + 60 * (lid < 0.5), 360 - 60 * (lid < 0.5), fill=TOAST, outline=line, width=w)
+        d.arc([cx + r * (x - a), cy + r * (0.12 - a), cx + r * (x + a), cy + r * (0.18 + a)], 25, 155, fill=TOAST, width=w)
+    d.chord([cx - r * 0.42, cy + r * 0.14, cx + r * 0.44, cy + r * 0.60], 4, 176, fill=(110, 22, 20), outline=line, width=w)
+    for x in (-0.24, -0.08, 0.20):                      # there were more
+        d.rectangle([cx + r * x, cy + r * 0.38, cx + r * (x + 0.13), cy + r * 0.47], fill=(255, 246, 206), outline=line, width=max(1, w // 2))
+    d.polygon([(cx + r * 0.36, cy + r * 0.42), (cx + r * 0.46, cy + r * 0.42), (cx + r * 0.43, cy + r * 0.66), (cx + r * 0.39, cy + r * 0.66)], fill=(206, 60, 24))
+    d.polygon([(cx + r * 0.72, cy - r * 0.20), (cx + r * 0.79, cy - r * 0.02), (cx + r * 0.65, cy - r * 0.02)], fill=(150, 206, 236))
+    dot(0.72, 0.0, 0.07, fill=(150, 206, 236))
+
+
+def _plain_taco(d, cx, cy, w):
+    taco(d, cx, cy, w * 0.46, False)
+
+
+def _soft_taco(d, cx, cy, w):
+    for k in range(9):
+        x = cx + w * 0.10 * (k - 4)
+        d.ellipse([x - w * 0.10, cy - w * (0.36 - 0.022 * (k - 4) ** 2), x + w * 0.10, cy], fill=(LETTUCE, MEAT, (214, 56, 40))[k % 3])
+    d.chord([cx - w * 0.5, cy - w * 0.28, cx + w * 0.5, cy + w * 0.72], 180, 360, fill=(244, 226, 184), outline=(176, 140, 90), width=3)
+    d.chord([cx - w * 0.44, cy + w * 0.12, cx + w * 0.44, cy + w * 0.32], 0, 180, fill=(228, 200, 150))
+    for x, y in ((-0.2, 0.05), (0.14, -0.08), (0.26, 0.12), (-0.02, 0.12)):
+        d.ellipse([cx + w * (x - 0.05), cy + w * (y - 0.03), cx + w * (x + 0.05), cy + w * (y + 0.03)], fill=(196, 150, 96))
+
+
+def _flat_taco(d, cx, cy, w):
+    """It fell."""
+    d.ellipse([cx - w * 0.54, cy - w * 0.16, cx + w * 0.54, cy + w * 0.34], fill=SHELL, outline=TOAST, width=4)
+    for k in range(14):
+        a = k * 2.4
+        x, y = cx + w * 0.034 * k * np.cos(a) * 0.8, cy + w * (0.06 + 0.012 * k * np.sin(a))
+        d.ellipse([x - w * 0.09, y - w * 0.06, x + w * 0.09, y + w * 0.06], fill=(MEAT, LETTUCE, (214, 56, 40), (255, 212, 70))[k % 4])
+
+
+def _tube(d, cx, cy, w):
+    d.rounded_rectangle([cx - w * 0.52, cy - w * 0.14, cx + w * 0.40, cy + w * 0.20], w * 0.14, fill=(242, 220, 172), outline=(176, 140, 90), width=3)
+    d.ellipse([cx + w * 0.26, cy - w * 0.15, cx + w * 0.52, cy + w * 0.21], fill=(126, 74, 44), outline=(176, 140, 90), width=3)
+    d.rounded_rectangle([cx - w * 0.56, cy - w * 0.17, cx - w * 0.06, cy + w * 0.23], w * 0.10, fill=(196, 200, 204))
+    for q in range(5):
+        d.line([(cx - w * (0.50 - q * 0.09), cy - w * 0.13), (cx - w * (0.54 - q * 0.10), cy + w * 0.18)], fill=(232, 236, 238), width=3)
+
+
+def _envelope(d, cx, cy, w):
+    d.polygon([(cx - w * 0.5, cy + w * 0.26), (cx + w * 0.5, cy + w * 0.26), (cx, cy - w * 0.36)], fill=(242, 214, 158), outline=(176, 130, 76), width=3)
+    d.polygon([(cx - w * 0.5, cy + w * 0.26), (cx + w * 0.5, cy + w * 0.26), (cx + w * 0.42, cy + w * 0.15), (cx - w * 0.42, cy + w * 0.15)], fill=(255, 196, 50))
+    for x in (-0.3, 0.02, 0.26):
+        d.polygon([(cx + w * (x - 0.05), cy + w * 0.25), (cx + w * (x + 0.05), cy + w * 0.25), (cx + w * x, cy + w * 0.40)], fill=(255, 196, 50))
+    for q in range(3):
+        d.line([(cx - w * (0.20 - q * 0.10), cy + w * (0.08 - q * 0.12)), (cx + w * (0.24 - q * 0.10), cy + w * (0.02 - q * 0.10))], fill=(196, 140, 76), width=4)
+
+
+def _meat_cup(d, cx, cy, w):
+    for k in range(11):
+        x, y = cx + w * 0.075 * (k - 5), cy - w * (0.20 + 0.10 * np.sin(k * 0.6))
+        d.ellipse([x - w * 0.12, y - w * 0.10, x + w * 0.12, y + w * 0.12], fill=MEAT if k % 2 else (136, 82, 48), outline=(74, 40, 24), width=2)
+    d.polygon([(cx - w * 0.46, cy - w * 0.14), (cx + w * 0.46, cy - w * 0.14), (cx + w * 0.34, cy + w * 0.42), (cx - w * 0.34, cy + w * 0.42)], fill=MASA, outline=CHAR, width=2)
+    fat(d, cx, cy + w * 0.14, "MEAT?", max(10, round(w * 0.22)), CHILI)
+
+
+def _nachos(d, cx, cy, w):
+    for k in range(13):
+        x, y, a = cx + w * 0.42 * np.sin(k * 1.9), cy + w * (0.10 - 0.030 * k * (1 - abs(np.sin(k * 1.9)) * 0.6)), k * 1.3
+        d.polygon([(x + w * 0.17 * np.cos(a + q * 2.09), y + w * 0.14 * np.sin(a + q * 2.09)) for q in range(3)], fill=SHELL, outline=TOAST, width=2)
+    d.ellipse([cx - w * 0.26, cy - w * 0.22, cx + w * 0.22, cy + w * 0.02], fill=(255, 190, 40))
+    for x in (-0.18, 0.0, 0.14):
+        d.rounded_rectangle([cx + w * (x - 0.04), cy - w * 0.10, cx + w * (x + 0.04), cy + w * 0.18], w * 0.04, fill=(255, 190, 40))
+    d.polygon([(cx - w * 0.54, cy + w * 0.12), (cx + w * 0.54, cy + w * 0.12), (cx + w * 0.42, cy + w * 0.36), (cx - w * 0.42, cy + w * 0.36)], fill=CHILI)
+
+
+def _party_box(d, cx, cy, w):
+    for k in range(4):
+        taco(d, cx + w * 0.23 * (k - 1.5), cy - w * 0.08, w * 0.20, False)
+    d.rectangle([cx - w * 0.54, cy, cx + w * 0.54, cy + w * 0.36], fill=LIME, outline=CHAR, width=3)
+    fat(d, cx, cy + w * 0.18, "x12", max(12, round(w * 0.24)), MASA)
+
+
+def _ts_cup(d, cx, cy, w, col=LIME):
+    cup(d, cx, cy, w, col)
+    d.polygon([(cx - w * 0.48, cy - w * 0.7), (cx + w * 0.48, cy - w * 0.7), (cx + w * 0.36, cy + w * 0.78), (cx - w * 0.36, cy + w * 0.78)], fill=col)
+    taco(d, cx, cy + w * 0.02, w * 0.28)
+
+
+def _crumbs(d, cx, cy, w):
+    for k in range(26):
+        x, y = cx + w * 0.40 * np.sin(k * 2.7), cy - w * 0.10 + w * 0.16 * np.sin(k * 1.7) * (k % 3)
+        s = w * (0.03 + 0.012 * (k % 4))
+        d.polygon([(x - s, y), (x, y - s), (x + s * 1.3, y + s * 0.4)], fill=(SHELL, TOAST, (250, 206, 120))[k % 3])
+    d.polygon([(cx - w * 0.46, cy + w * 0.04), (cx + w * 0.46, cy + w * 0.04), (cx + w * 0.36, cy + w * 0.42), (cx - w * 0.36, cy + w * 0.42)], fill=MASA, outline=CHAR, width=2)
+    fat(d, cx, cy + w * 0.23, "CRUMBS", max(9, round(w * 0.16)), CHILI)
+
+
+def _packet(d, x, y, a, s, col, word=None):
+    """A packet of sauce."""
+    _strip(d, x, y, a, s * 1.6, s, col, tuple(int(v * 0.55) for v in col), max(1, round(s * 0.06)))
+    _strip(d, x, y, a, s * 0.7, s * 0.36, MASA)
+
+
+def _worn(d, rng, n=9, col=(150, 96, 40)):
+    """Rust runs down from the top edge."""
+    for _ in range(n):
+        x, h, w = rng.uniform(0, N), rng.uniform(16, 70), rng.uniform(3, 9)
+        d.polygon([(x - w, 0), (x + w, 0), (x + 1, h), (x - 1, h)], fill=col)
+
+
+def ts_face(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=LIME)
+        for q in range(24):
+            a0, a1 = q * np.pi / 12, (q + 0.5) * np.pi / 12
+            d.polygon([(256, 290), (256 + 520 * np.cos(a0), 290 + 520 * np.sin(a0)), (256 + 520 * np.cos(a1), 290 + 520 * np.sin(a1))], fill=(146, 196, 56))
+        d.ellipse([30, 30, N - 30, N - 30], fill=CHILI, outline=MASA, width=12)
+        taco(d, N / 2, N * 0.53, N * 0.315)
+    picture(t, go)
+
+
+def _taco_shell(half):
+    """The lamp of the second letter has gone, and the last one is on its way down."""
+    def draw_(t):
+        big = Image.new("RGB", (5 * N, N), CHILI)
+        d = ImageDraw.Draw(big)
+        rng = np.random.default_rng(11)
+        d.rectangle([22, 22, 5 * N - 22, N - 22], outline=CORN, width=14)
+        for _ in range(26):
+            x, h, w = rng.uniform(0, 5 * N), rng.uniform(30, 150), rng.uniform(4, 12)
+            d.polygon([(x - w, 0), (x + w, 0), (x + 1, h), (x - 1, h)], fill=(120, 40, 16))
+        word, f = "Taco Shell", _font(390)
+        x = 2.5 * N - (f.getlength(word) + 26 * (len(word) - 1)) / 2
+        for q, ch in enumerate(word):
+            wide = round(f.getlength(ch) + 120)
+            im = Image.new("L", (wide, N + 200), 0)
+            ImageDraw.Draw(im).text((60, 100 + N * 0.76), ch, font=f, fill=255, anchor="ls", stroke_width=16)
+            fat_ = Image.new("L", im.size, 0)
+            ImageDraw.Draw(fat_).text((60, 100 + N * 0.76), ch, font=f, fill=255, anchor="ls", stroke_width=36)
+            turn, down = (-13, 34) if q == 9 else (0, 0)
+            im, fat_ = (v.rotate(turn, Image.BICUBIC, center=(60, 200)) for v in (im, fat_))
+            col = (178, 120, 74) if q == 1 else (CORN if q < 4 else MASA)
+            big.paste((66, 14, 8), (round(x) - 60, down - 100), fat_)
+            big.paste(col, (round(x) - 60, down - 100), im)
+            x += f.getlength(ch) + 26
+        _strip(d, 4.70 * N, 0.24 * N, -38, 250, 62, TAPE)
+        _strip(d, 0.16 * N, 0.90 * N, 6, 330, 60, TAPE)
+        big = big.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(big, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+ts_name_a, ts_name_b = _taco_shell(0), _taco_shell(1)
+
+
+def _ts_menu(title, items, crossed=-1):
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=(64, 40, 28))
+            d.rectangle([0, 0, N, 82], fill=LIME)
+            fat(d, N / 2, 42, title, min(54, int(54 * 440 / _font(54).getlength(title))), MASA, edge=CHAR)
+            for k, (name, price, art, w) in enumerate(items):
+                x, y = 128 + k % 2 * 256, 178 + k // 2 * 212
+                d.rectangle([x - 119, y - 84, x + 119, y + 118], fill=(MASA, (246, 226, 178))[(k + k // 2) % 2])
+                art(d, x, y - 6, w)
+                size = min(26, int(26 * 200 / _font(26).getlength(name)))
+                fat(d, x, y + 70, name, size, CHAR)
+                fat(d, x, y + 98, price, 26, CHILI)
+                if k == crossed:                        # not today
+                    _strip(d, x, y + 6, -12, 236, 48, (252, 250, 236), (150, 146, 130), 2)
+                    d.text((x, y + 6), "all gone", font=_font(34), fill=(40, 50, 130), anchor="mm")
+        picture(t, go)
+    return draw_
+
+
+ts_menu_a = _ts_menu("TACOS, SORT OF", [("CRACKED TACO", "$0.79", _plain_taco, 128), ("SOGGY TACO", "$0.89", _soft_taco, 128), ("TACO, DROPPED", "$1.09", _flat_taco, 122), ("TWO BAD ONES", "$1.50",
+                    lambda d, x, y, w: (_plain_taco(d, x - 40, y - 8, w), _plain_taco(d, x + 42, y + 8, w)), 100)])
+ts_menu_b = _ts_menu("WRAPPED STUFF", [("BEAN TUBE", "$0.99", _tube, 130), ("CHEESE ENVELOPE", "$1.79", _envelope, 124), ("LONGER TUBE", "$2.19", _tube, 172), ("REGRET, LARGE", "$2.99", _soft_taco, 160)], 1)
+ts_menu_c = _ts_menu("BAD IDEAS", [("NACHO PROBLEM", "$1.99", _nachos, 124), ("MEAT, LOOSE", "$0.69", _meat_cup, 116), ("BOX OF SHAME", "$8.88", _party_box, 138), ("FLOOR CRUMBS", "$0.25", _crumbs, 116)])
+ts_menu_d = _ts_menu("WET THINGS", [("BROWN SODA", "$0.99", lambda d, x, y, w: _ts_cup(d, x, y, w, (112, 62, 34)), 60), ("GREEN SODA", "$0.99", _ts_cup, 60), ("WARM WATER", "$0.49", lambda d, x, y, w: _ts_cup(d, x, y, w, (150, 196, 214)), 60),
+                                    ("HOT SAUCE, CUP", "$0.10", lambda d, x, y, w: _ts_cup(d, x, y, w, CHILI), 60)], 2)
+
+
+def ts_drive(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(64, 40, 28))
+        d.rectangle([0, 0, N, 78], fill=LIME)
+        fat(d, N / 2, 40, "MUMBLE HERE", 54, MASA, edge=CHAR)
+        for c in range(3):
+            x = 88 + c * 168
+            d.rectangle([x - 79, 90, x + 79, N - 12], fill=MASA)
+            for r, (art, w) in enumerate((((_plain_taco, 110), (_tube, 116)), ((_soft_taco, 110), (_nachos, 104)), ((_ts_cup, 50), (_envelope, 104)))[c]):
+                art(d, x, 160 + r * 210, w)
+                for q in range(4):
+                    y = 224 + r * 210 + q * 16
+                    d.rectangle([x - 66, y, x + 6 + rng.integers(0, 24), y + 7], fill=(110, 80, 60))
+                    d.rectangle([x + 40, y, x + 66, y + 7], fill=CHILI)
+        _strip(d, 256, 300, -16, 330, 74, (252, 250, 236), (150, 146, 130), 3)
+        d.text((256, 300), "menu is a lie", font=_font(48), fill=(40, 50, 130), anchor="mm")
+    picture(t, go)
+
+
+def ts_thru(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=LIME)
+        d.rectangle([14, 14, N - 14, N - 14], outline=MASA, width=10)
+        fat(d, N / 2, 112, "DRIVE", 128, MASA, edge=CHAR)
+        fat(d, N / 2, 246, "THRU", 128, CORN, edge=CHAR)
+        d.polygon([(60, 392), (320, 380), (314, 334), (456, 408), (330, 496), (326, 446), (64, 456)], fill=MASA, outline=CHAR, width=6)
+        d.ellipse([350, 180, 410, 240], fill=(60, 40, 30))      # somebody's bumper
+        for a in range(9):
+            d.line([(380, 210), (380 + 62 * np.cos(a * 0.7), 210 + 62 * np.sin(a * 0.7))], fill=(60, 40, 30), width=5)
+        _worn(d, rng, 7, (96, 120, 30))
+    picture(t, go)
+
+
+def ts_board(t):
+    """Letters to change. They have run out of some."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(248, 242, 222))
+        for k, line in enumerate(("TAC0S 79c EACH", "2 F0R $1.60", "N0W HIRING. PLS", "WE PASSED! (D+)")):
+            y = 66 + k * 128
+            d.rectangle([0, y + 52, N, y + 58], fill=(200, 192, 172))
+            size = min(88, int(88 * 460 / _font(88).getlength(line)))
+            for q, ch in enumerate(line):
+                x = N / 2 + _font(size).getlength(line[:q]) - _font(size).getlength(line) / 2
+                odd = rng.random() < 0.16
+                d.text((x, y + 44 + rng.uniform(-6, 6)), ch, font=_font(size), fill=CHILI if (k == 1) != odd else CHAR, anchor="ls")
+        d.rectangle([396, 256, N, 384], fill=(226, 216, 190))   # a pane that yellowed differently
+        fat(d, 452, 322, "PLS", 40, CHILI)
+    picture(t, go)
+
+
+def ts_kiosk(t):
+    """The screen to order at. It has been touched too hard."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(40, 88, 196))
+        d.text((44, 66), ":(", font=_font(120), fill=(250, 250, 250), anchor="lm")
+        for k, line in enumerate(("YOUR TACO RAN INTO", "A PROBLEM AND NEEDS", "TO BE REHEATED.")):
+            d.text((44, 178 + k * 46), line, font=_font(38), fill=(250, 250, 250), anchor="lm")
+        d.text((44, 340), "34% complete", font=_font(34), fill=(200, 216, 250), anchor="lm")
+        d.text((44, 392), "ERROR: SHELL_NOT_FOUND", font=_font(29), fill=(200, 216, 250), anchor="lm")
+        taco(d, 440, 452, 42)
+        for a in (0.2, 1.1, 1.9, 2.6, 3.7, 4.6, 5.6):
+            x, y = 372, 96
+            for q in range(5):
+                x2, y2 = x + 56 * np.cos(a + rng.uniform(-0.5, 0.5)), y + 56 * np.sin(a + rng.uniform(-0.5, 0.5))
+                d.line([(x, y), (x2, y2)], fill=(226, 236, 250), width=4 if q < 2 else 2)
+                x, y = x2, y2
+    picture(t, go)
+
+
+ts_poster_a = _poster(LIME, "99% TACO", lambda d: taco(d, 256, 276, 140, False), "DON'T ASK")
+ts_poster_b = _poster(CHILI, "CRUNCH!", lambda d: taco(d, 256, 270, 132), "THAT WAS A TOOTH")
+ts_poster_c = _poster((222, 150, 40), "SAUCE", lambda d: (_packet(d, 180, 290, -24, 120, CHILI), _packet(d, 330, 270, 18, 120, LIME)), "HIDES THE TASTE")
+
+
+def ts_fountain(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(166, 164, 156))
+        d.rectangle([0, 0, N, 150], fill=LIME)
+        fat(d, N / 2, 76, "REFILLS: NO", 66, MASA, edge=CHAR)
+        d.rectangle([14, 330, N - 14, 452], fill=(30, 26, 24))
+        names = ("BROWN", "GREEN", "DIET?", "LIME", "ORANGE", "STEAM", "WATER", "OUT")
+        cols = ((112, 62, 34), (92, 150, 40), (90, 90, 90), (150, 190, 60), (230, 130, 30), (170, 176, 180), (110, 160, 200), (70, 60, 56))
+        for q in range(8):
+            x = 40 + q * 62
+            d.rectangle([x - 27, 178, x + 27, 284], fill=cols[q], outline=MASA, width=3)
+            size = min(20, int(20 * 46 / _font(20).getlength(names[q])))
+            d.text((x, 230), names[q], font=_font(size), fill=(255, 255, 250), anchor="mm")
+            d.rectangle([x - 7, 290, x + 7, 340], fill=(40, 40, 42))
+            if q not in (2, 5):                             # two have come off
+                d.polygon([(x - 12, 340), (x + 12, 340), (x + 8, 390), (x - 8, 390)], fill=(214, 210, 196))
+        for q in (2, 7):
+            x = 40 + q * 62
+            _strip(d, x, 232, 60, 150, 26, TAPE)
+            _strip(d, x, 232, -60, 150, 26, TAPE)
+        d.rectangle([14, 452, N - 14, 500], fill=(110, 104, 92))
+        for q in range(12):
+            x, y = rng.uniform(30, 480), rng.uniform(456, 492)
+            d.ellipse([x - 20, y - 7, x + 20, y + 7], fill=((112, 62, 34), (92, 130, 40), (150, 90, 30))[q % 3])
+    picture(t, go)
+
+
+def ts_till(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(30, 40, 24))
+        for r in range(6):
+            for c in range(4):
+                col = (LIME, CORN, CHILI, (226, 216, 190), (120, 84, 60))[int(rng.integers(5))]
+                d.rectangle([10 + c * 82, 60 + r * 74, 84 + c * 82, 126 + r * 74], fill=col if (r * 4 + c) % 7 else (54, 60, 50))
+        d.rectangle([346, 60, 500, 420], fill=(236, 240, 220))
+        for q in range(8):
+            d.rectangle([358, 78 + q * 36, 420 + int(rng.integers(0, 40)), 88 + q * 36], fill=(70, 80, 60))
+            d.rectangle([466, 78 + q * 36, 490, 88 + q * 36], fill=(70, 80, 60))
+        d.rectangle([346, 432, 500, 500], fill=CHILI)
+        d.text((423, 466), "VOID", font=_font(48), fill=(255, 255, 255), anchor="mm")
+        d.text((20, 30), "Taco Shell", font=_font(36), fill=CORN, anchor="lm")
+    picture(t, go)
+
+
+def ts_tray(t):
+    """What is left of lunch on its paper."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(96, 60, 38))
+        d.rectangle([24, 26, N - 24, N - 26], fill=MASA)
+        for q in range(7):
+            for r in range(6):
+                taco(d, 66 + q * 64 + 20 * (r % 2), 74 + r * 74, 19, False)
+        for x, y, a in ((150, 190, 74), (370, 330, 90), (240, 400, 50)):        # grease
+            d.ellipse([x - a, y - a * 0.8, x + a, y + a * 0.8], fill=(236, 204, 140))
+        fat(d, 262, 78, "FOOD-LIKE!", 58, LIME, edge=CHAR)
+        taco(d, 170, 240, 88, False)
+        _tube(d, 352, 356, 200)
+        for q in range(60):
+            x, y, s = rng.uniform(60, 450), rng.uniform(140, 460), rng.uniform(4, 11)
+            d.polygon([(x - s, y), (x, y - s), (x + s, y + s * 0.6)], fill=(SHELL, TOAST, LETTUCE, MEAT)[q % 4])
+        for x, y, a, c in ((400, 170, 20, CHILI), (346, 216, -34, LIME), (110, 400, 60, (222, 120, 30))):
+            _packet(d, x, y, a, 44, c)
+    picture(t, go)
+
+
+def ts_thanks(t):
+    """The flap of a waste bin."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(112, 156, 40))
+        fat(d, N / 2, 82, "THANKS FOR", 72, MASA, edge=CHAR)
+        fat(d, N / 2, 166, "RISKING IT", 78, CORN, edge=CHAR)
+        taco(d, N / 2, 346, 118)
+        for q in range(5):
+            x, h = 60 + q * 104 + rng.uniform(-20, 20), rng.uniform(50, 150)
+            d.polygon([(x - 10, N), (x - 4, N - h), (x + 6, N - h), (x + 12, N)], fill=(120, 60, 24))
+    picture(t, go)
+
+
+def ts_mural(t):
+    """The wall of the dining room: tacos roam the desert at sunset. Painted by a nephew. Repeats sideways."""
+    def go(d, rng):
+        for y in range(N):
+            k = min(1.0, y / 330)
+            d.line([(0, y), (N, y)], fill=(int(120 + 130 * k), int(60 + 110 * k), int(90 - 30 * k)))
+        d.ellipse([176, 150, 336, 310], fill=(255, 224, 120))
+        for x, w, h in ((40, 150, 110), (250, 190, 70), (430, 130, 130)):
+            for s in (-N, 0, N):
+                d.polygon([(x + s - w * 0.6, 340), (x + s - w * 0.36, 340 - h), (x + s + w * 0.36, 340 - h), (x + s + w * 0.6, 340)], fill=(160, 64, 40))
+        d.rectangle([0, 330, N, N], fill=(224, 160, 84))
+        for x, y, h in ((86, 430, 170), (300, 400, 120), (470, 440, 190)):
+            for a, b, c, e in ((-0.09, -1.0, 0.09, 0.0), (-0.34, -0.72, -0.20, -0.36), (-0.30, -0.44, 0.0, -0.32), (0.20, -0.84, 0.34, -0.48), (0.0, -0.58, 0.30, -0.46)):
+                d.rounded_rectangle([x + a * h, y + b * h, x + c * h, y + e * h], h * 0.06, fill=(70, 120, 50))
+        for x, y, r in ((190, 440, 56), (390, 470, 40), (20, 480, 34)):
+            for s in (0, N):
+                d.line([(x + s - r * 0.4, y + r * 0.6), (x + s - r * 0.5, y + r * 1.15)], fill=CHAR, width=7)
+                d.line([(x + s + r * 0.4, y + r * 0.6), (x + s + r * 0.6, y + r * 1.1)], fill=CHAR, width=7)
+                taco(d, x + s, y, r)
+        for x, y, w in ((110, 60, 80), (380, 30, 60)):       # the roof leaks
+            for q in range(3):
+                d.ellipse([x - w + q * 12, y - w * 0.4 + q * 6, x + w - q * 12, y + w * 0.4 - q * 6], outline=(140, 84, 50), width=5)
+    picture(t, go)
+
+
+def ts_cups(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(58, 44, 34))
+        x = 4
+        while x < N - 20:
+            w = int(rng.integers(44, 70))
+            col = (LIME, MASA, CORN, CHILI)[int(rng.integers(4))]
+            step_ = int(rng.integers(9, 20))
+            for y in range(int(rng.integers(10, 260)), N, step_):
+                o = rng.uniform(-4, 4)
+                d.rectangle([x + o, y, x + w + o, y + step_ + 14], fill=col, outline=tuple(int(v * 0.6) for v in col), width=2)
+            x += w + 5
+    picture(t, go)
+
+
+def ts_boxes(t):
+    cardboard(t)
+    im = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(im)
+    fat(d, N / 2, 140, "TACO MEAT*", 78, 255)
+    d.text((N / 2, 226), "40 LB   GRADE D-ISH", font=_font(42), fill=255, anchor="mm")
+    d.rectangle([50, 262, N - 50, 270], fill=255)
+    d.text((N / 2, 316), "KEEP COLD, IDEALLY", font=_font(42), fill=255, anchor="mm")
+    d.text((N / 2, 384), "* contains taco", font=_font(30), fill=255, anchor="mm")
+    t.paint(np.asarray(im, float) / 255 * 0.85, (0.46, 0.12, 0.05))
+    t.paint((np.abs(Y - 0.06) < 0.055).astype(float) * 0.9, (0.70, 0.58, 0.40), 0.3)
+    t.paint(step(0.16, 0.10, np.hypot(X - 0.80, (Y - 0.14) * 1.3)) * 0.45, (0.42, 0.24, 0.12), 0.3)         # it leaked
+    t.c = np.clip(t.c * 2 * (t.m[..., None] * np.array((0.78, 0.64, 0.46)) + (1 - t.m[..., None]) * 0.5), 0, 1)         # (layers of the second page take no tint)
+    t.m[:] = 0
+
+
+def _crumble(d, rng, n, x0, x1, y0, y1, big=13):
+    """Ground something."""
+    for _ in range(n):
+        x, y, s = rng.uniform(x0, x1), rng.uniform(y0, y1), rng.uniform(big * 0.4, big)
+        c = np.array(((112, 64, 36), (136, 82, 48), (92, 50, 28), (156, 98, 60))[int(rng.integers(4))]) + rng.uniform(-8, 8)
+        d.ellipse([x - s, y - s * 0.7, x + s, y + s * 0.7], fill=tuple(int(v) for v in c), outline=tuple(int(v * 0.6) for v in c), width=2)
+
+
+def ts_grill(t):
+    """The griddle: a drift of meat, or something that has met meat."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(58, 52, 48))
+        for _ in range(70):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(10, 56)
+            d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], fill=tuple(int(v) for v in np.array((52, 44, 38)) + rng.uniform(-10, 12)))
+        for cx, cy, r, n in ((150, 190, 118, 420), (370, 300, 124, 460), (160, 410, 70, 160)):
+            for _ in range(n):
+                a, e = rng.uniform(0, 2 * np.pi), r * np.sqrt(rng.random())
+                _crumble(d, rng, 1, cx + e * np.cos(a), cx + e * np.cos(a) + 1, cy + e * np.sin(a) * 0.8, cy + e * np.sin(a) * 0.8 + 1)
+        for q in range(3):                              # tortillas, warming
+            d.ellipse([330 + q * 26, 60 + q * 14, 430 + q * 26, 150 + q * 14], fill=(240, 220, 176), outline=(180, 140, 90), width=3)
+        d.rectangle([0, 0, N, 12], fill=(140, 136, 128))
+    picture(t, go)
+
+
+def ts_tacos(t):
+    """The heated shelves: tacos in their papers since this morning. A morning."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(46, 28, 18))
+        for r in range(4):
+            y1 = 122 + r * 128
+            d.rectangle([0, y1 - 118, N, y1], fill=(110, 62, 30))
+            d.rectangle([0, y1 - 118, N, y1 - 108], fill=(255, 170, 80))
+            for q in range(5):
+                if rng.random() < 0.20:
+                    continue
+                x = q * N / 5 + 51
+                if (q + r) % 3 == 0:
+                    taco(d, x, y1 - 34, 38, False)
+                    continue
+                col = (LIME, MASA, CORN, CHILI)[r]
+                d.polygon([(x - 44, y1 - 4), (x - 36, y1 - 58), (x, y1 - 76), (x + 36, y1 - 58), (x + 44, y1 - 4)], fill=col, outline=CHAR, width=3)
+                d.line([(x - 30, y1 - 52), (x + 6, y1 - 20)], fill=tuple(int(v * 0.7) for v in col), width=3)
+                taco(d, x, y1 - 32, 15)
+            d.rectangle([0, y1, N, y1 + 10], fill=(150, 146, 138))
+    picture(t, go)
+
+
+def ts_shells(t):
+    """Empty shells, nested in rows as they come. Every row has a casualty."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(104, 62, 28))
+        for r in range(4):
+            y = 116 + r * 128
+            for q in range(22):
+                x = 4 + q * 24
+                k = rng.uniform(0.92, 1.04)
+                if rng.random() < 0.08:
+                    d.polygon([(x - 14, y), (x + 4, y - 40), (x + 18, y - 22), (x + 22, y)], fill=TOAST, outline=(140, 84, 30), width=2)
+                    continue
+                d.chord([x - 30, y - 100 * k, x + 34, y + 96 * k], 180, 360, fill=tuple(int(v * rng.uniform(0.90, 1.03)) for v in (240, 184, 84)), outline=(170, 104, 36), width=3)
+            d.rectangle([0, y - 3, N, y + 12], fill=(150, 146, 138))
+    picture(t, go)
+
+
+def ts_meat(t):
+    """Seasoned ground meat*, wall to wall."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(80, 42, 24))
+        _crumble(d, rng, 2600, -10, N + 10, -10, N + 10, 15)
+        for _ in range(40):
+            x, y = rng.uniform(0, N), rng.uniform(0, N)
+            d.ellipse([x - 12, y - 7, x + 12, y + 7], fill=(196, 110, 36))
+    picture(t, go)
+
+
+def ts_beans(t):
+    """Beans, refried, re-refried."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(132, 84, 58))
+        for _ in range(260):
+            x, y, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(20, 70)
+            c = tuple(int(v) for v in np.array((136, 88, 60)) + rng.uniform(-12, 14))
+            d.arc([x - r, y - r * 0.6, x + r, y + r * 0.6], int(rng.uniform(0, 360)), int(rng.uniform(360, 560)), fill=c, width=int(rng.integers(6, 16)))
+        for _ in range(120):
+            x, y = rng.uniform(0, N), rng.uniform(0, N)
+            d.ellipse([x - 13, y - 8, x + 13, y + 8], fill=(104, 58, 40), outline=(82, 44, 30), width=2)
+    picture(t, go)
+
+
+def ts_packets(t):
+    """Sauce packets, a sea of them."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(90, 30, 18))
+        cols = (CHILI, (222, 110, 30), LIME, (196, 40, 30), CORN)
+        for _ in range(420):
+            _packet(d, rng.uniform(-10, N + 10), rng.uniform(-10, N + 10), rng.uniform(0, 180), rng.uniform(38, 46), cols[int(rng.integers(5))])
+    picture(t, go)
+
+
+def ts_tile(t):
+    """Painted wall tiles, 8 to the meter. The replacements are from another shop."""
+    def go(d, rng):
+        s = 64
+        for r in range(8):
+            for c in range(8):
+                x, y, u = c * s, r * s, rng.random()
+                if u < 0.07:
+                    d.rectangle([x, y, x + s, y + s], fill=(190, 184, 170) if u < 0.045 else (128, 116, 102))       # beige, or gone
+                else:
+                    kind = (r + c) % 2
+                    a, b = ((MASA, LIME), (CORN, CHILI))[kind]
+                    d.rectangle([x, y, x + s, y + s], fill=a)
+                    if kind:
+                        for q in range(4):
+                            d.pieslice([x + (q % 2) * s - 26, y + (q // 2) * s - 26, x + (q % 2) * s + 26, y + (q // 2) * s + 26], 0, 360, fill=b)
+                        d.polygon([(x + 32, y + 18), (x + 46, y + 32), (x + 32, y + 46), (x + 18, y + 32)], fill=b)
+                    else:
+                        d.ellipse([x + 10, y + 10, x + 54, y + 54], fill=b)
+                        d.ellipse([x + 20, y + 20, x + 44, y + 44], fill=a)
+                        d.ellipse([x + 27, y + 27, x + 37, y + 37], fill=CHILI)
+                    if u > 0.93:
+                        d.line([(x + 6, y + 10), (x + 30, y + 30), (x + 26, y + 58)], fill=(90, 70, 54), width=3)
+                d.rectangle([x, y, x + s, y + s], outline=(120, 100, 80), width=3)
+    picture(t, go)
+
+
+def ts_serape(t):
+    """Stripes for awnings and seats. They have seen sun, and other things."""
+    def go(d, rng):
+        cols = [CHILI, CORN, MASA, LIME, (214, 104, 34), MASA, (92, 128, 40), CHILI, (246, 214, 130), (120, 70, 40)]
+        widths = [70, 30, 14, 64, 36, 12, 48, 24, 40, 174]
+        x = 0
+        for c, w in zip(cols, widths):
+            c = tuple(int(v * 0.86 + 30) for v in c)
+            d.rectangle([x, 0, x + w, N], fill=c)
+            x += w
+        x = 338                                         # the last band, finer
+        for q in range(9):
+            d.rectangle([x + q * 20, 0, x + q * 20 + 9, N], fill=((206, 80, 40), (240, 220, 170), (120, 150, 60))[q % 3])
+    picture(t, go)
+    grime(t, 0.12, 0.6)
+    t.m[:] = 0
+
+
+def ts_patch(t):
+    """Corrugated iron: sheets from three roofs, screwed over each other."""
+    def go(d, rng):
+        for (x0, x1, y0, y1), c in (((0, 200, 0, 300), (150, 156, 156)), ((200, 512, 0, 230), (132, 158, 76)), ((0, 260, 300, 512), (196, 132, 62)), ((260, 512, 230, 512), (146, 92, 60)), ((130, 330, 180, 360), (172, 176, 172))):
+            for x in range(x0, x1, 4):
+                k = 0.86 + 0.16 * np.sin(x * 2 * np.pi / 32)
+                d.rectangle([x, y0, x + 3, y1], fill=tuple(int(v * k) for v in c))
+            for q in range(5):                          # rust from the screws
+                x, y = rng.uniform(x0 + 8, x1 - 8), y0 + 12
+                h = rng.uniform(20, 90)
+                d.polygon([(x - 5, y), (x + 5, y), (x + 1, min(y + h, y1)), (x - 1, min(y + h, y1))], fill=(142, 78, 42))
+                d.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(80, 74, 68))
+            d.line([(x0, y1), (x1, y1)], fill=(74, 62, 54), width=4)
+            d.line([(x1 - 2, y0), (x1 - 2, y1)], fill=(84, 72, 62), width=3)
+    picture(t, go)
+
+
+def ts_grade(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(70, 46, 30))
+        d.rectangle([22, 22, N - 22, N - 22], fill=(250, 246, 230))
+        d.rectangle([38, 38, N - 38, N - 38], outline=(40, 70, 130), width=6)
+        fat(d, N / 2, 82, "HEALTH INSPECTION", 40, (40, 70, 130))
+        fat(d, N / 2 - 16, 262, "D+", 236, CHILI)
+        _strip(d, 340, 372, -14, 250, 74, (250, 246, 230), (40, 130, 60), 7)
+        fat(d, 340, 372, "PASSED?", 52, (40, 130, 60))
+        for q in range(3):
+            d.rectangle([64, 400 + q * 22, 200 + q * 14, 407 + q * 22], fill=(120, 116, 104))
+        d.ellipse([70, 120, 150, 190], outline=(200, 150, 90), width=7)         # a cup stood here
+    picture(t, go)
+
+
+def ts_notes(t):
+    """Notes from the management, four to a sheet: out of order, cash only, days since the incident, stop licking it."""
+    im = Image.new("RGB", (2 * N, 2 * N))
+    d = ImageDraw.Draw(im)
+    ink = (34, 42, 120)
+    for k, (ground, col, lines_) in enumerate((((252, 250, 238), (190, 30, 24), (("OUT OF", 118), ("ORDER", 128), ("since 2009", 58))), ((255, 236, 120), ink, (("CASH", 150), ("ONLY", 150), ("exact change", 60))),
+                                               ((LIME), CHAR, (("0", 250), ("DAYS SINCE", 72), ("THE INCIDENT", 68))), ((252, 250, 238), ink, (("PLEASE", 112), ("DON'T LICK", 80), ("THE COUNTER", 72))))):
+        x, y = k % 2 * N, k // 2 * N
+        d.rectangle([x, y, x + N, y + N], fill=ground)
+        high = sum(s for _, s in lines_) + 26 * (len(lines_) - 1)
+        yy = y + (N - high) / 2
+        for word, s in lines_:
+            fat(d, x + N / 2, yy + s / 2, word, int(min(s, s * 440 / _font(s).getlength(word))), col)
+            yy += s + 26
+        _strip(d, x + 40, y + 34, -40, 150, 44, TAPE)
+        _strip(d, x + N - 40, y + 34, 40, 150, 44, TAPE)
+    t.c = np.asarray(im.resize((N, N), Image.LANCZOS), float) / 255
+    t.m[:] = 0
+
+
+def ts_cans(t):
+    """Tins of beans and barrels of cheese, a shelf of them. Repeats sideways."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(50, 38, 30))
+        for q in range(4):
+            x = q * 128
+            col, word, low = ((LIME, "BEANS", "refried x3"), (CORN, "CHEEZ", "pumpable"), (CHILI, "SAUCE", "hot, legally"), (MASA, "BEANS?", "no label"))[q]
+            d.rectangle([x + 6, 60, x + 122, N], fill=(170, 172, 172))
+            d.rectangle([x + 6, 110, x + 122, N - 40], fill=col)
+            d.ellipse([x + 6, 36, x + 122, 84], fill=(200, 202, 202), outline=(120, 120, 120), width=4)
+            ink = MASA if q in (0, 2) else CHILI
+            fat(d, x + 64, 190, word, int(min(40, 40 * 100 / _font(40).getlength(word))), ink)
+            d.text((x + 64, 240), low, font=_font(int(min(24, 24 * 104 / _font(24).getlength(low)))), fill=ink, anchor="mm")
+            taco(d, x + 64, 350, 40)
+            d.polygon([(x + 90, 420), (x + 122, 400), (x + 122, 470)], fill=(140, 142, 142))        # a dent
+    picture(t, go)
+
+
 SKINS = [
     ("MAPLE", maple, .9, .9, .40), ("OAK", oak, .9, .9, .50), ("WALNUT", walnut, .9, .9, .35), ("CHERRY", cherry, .9, .9, .30),
     ("MAHOGANY", mahogany, .9, .9, .25), ("PINE", pine_knots, .9, .9, .50), ("LIMED", limed, .9, .9, .65), ("BURL", burl, .7, .7, .25),
@@ -3580,6 +4237,16 @@ SKINS2 = [
     ("CB_BOXES", cb_boxes, 1, 1, .90), ("CB_GRILL", cb_grill, 1, 1, .35), ("CB_BURGERS", cb_burgers, 1, 1, .40), ("CB_STRIPES", cb_stripes, 1.2, 1.2, .80),
     ("CB_DIAMOND", cb_diamond, .8, .8, .50), ("CB_SALAD", cb_salad, 1, 1, .35), ("CB_POTATO", cb_potato, 1, 1, .30), ("CB_WIGS", cb_wigs, 1, 1, .90),
     ("CB_COSTUMES", cb_costumes, 1.1, 1.0, .95), ("CB_MOUTH", cb_mouth, 1, 1, .50), ("CB_POPCORN", cb_popcorn, .4, .4, .80), ("CB_CUTOUT", cb_cutout, 1, 1, .50),
+    # Taco Shell, the first ten glow.
+    ("TS_FACE", ts_face, 1, 1, .30), ("TS_NAME_A", ts_name_a, 1, 1, .30), ("TS_NAME_B", ts_name_b, 1, 1, .30),
+    ("TS_MENU_A", ts_menu_a, 1, 1, .20), ("TS_MENU_B", ts_menu_b, 1, 1, .20), ("TS_MENU_C", ts_menu_c, 1, 1, .20), ("TS_MENU_D", ts_menu_d, 1, 1, .20),
+    ("TS_DRIVE", ts_drive, 1, 1, .20), ("TS_THRU", ts_thru, 1, 1, .30), ("TS_BOARD", ts_board, 1, 1, .30), ("TS_KIOSK", ts_kiosk, 1, 1, .12),
+    ("TS_POSTER_A", ts_poster_a, 1, 1, .35), ("TS_POSTER_B", ts_poster_b, 1, 1, .35), ("TS_POSTER_C", ts_poster_c, 1, 1, .35), ("TS_FOUNTAIN", ts_fountain, 1, 1, .30),
+    ("TS_TILL", ts_till, 1, 1, .15), ("TS_TRAY", ts_tray, 1, 1, .60), ("TS_THANKS", ts_thanks, 1, 1, .50), ("TS_MURAL", ts_mural, 2.4, 2.4, .60), ("TS_CUPS", ts_cups, .8, .4, .60),
+    ("TS_BOXES", ts_boxes, 1, 1, .90), ("TS_GRILL", ts_grill, 1, 1, .35), ("TS_TACOS", ts_tacos, 1, 1, .40), ("TS_SHELLS", ts_shells, 1, 1, .60),
+    ("TS_MEAT", ts_meat, .5, .5, .40), ("TS_BEANS", ts_beans, .5, .5, .35), ("TS_PACKETS", ts_packets, .5, .5, .30), ("TS_TILE", ts_tile, 1, 1, .20),
+    ("TS_SERAPE", ts_serape, 1.2, 1.2, .90), ("TS_PATCH", ts_patch, 1.6, 1.6, .60), ("TS_GRADE", ts_grade, 1, 1, .35), ("TS_NOTES", ts_notes, 1, 1, .85),
+    ("TS_CANS", ts_cans, .8, .8, .40),
 ]
 
 
@@ -3595,7 +4262,7 @@ def draw(name):
 
 
 # Layers that the shaders ask for by name.
-NAMED = ("VV_NAME_A", "FS_OUT", "VV_BITS")
+NAMED = ("VV_NAME_A", "FS_OUT", "VV_BITS", "TS_FACE", "TS_BOARD", "TS_KIOSK", "TS_TILL", "TS_TACOS")
 
 
 def main():

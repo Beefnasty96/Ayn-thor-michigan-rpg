@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Finds every McDonald's in Michigan, so that the game can turn it into a McFatface restaurant,
-and every Wendy's, which becomes a Clown Bitch.
+every Wendy's, which becomes a Clown Bitch, and every Taco Bell, which becomes a Taco Shell.
 
   python3 -I tools/mcfatface.py --out game/data/mcfatface.json
   python3 -I tools/mcfatface.py --chain clownbitch --out game/data/clownbitch.json
+  python3 -I tools/mcfatface.py --chain tacoshell --out game/data/tacoshell.json
 
 Two independent open sources are put together: Overture's places (businesses, from Meta, Microsoft,
 Foursquare and AllThePlaces) and the buildings that carry the name in OpenStreetMap. Each
@@ -43,9 +44,14 @@ import sources  # noqa: E402
 from build_tiles import TO_LL, TO_M, one_way, road_width, to_meters  # noqa: E402
 
 BBOX = (-90.45, 41.69, -82.4, 48.3)
+# Who a Taco Bell shares its kitchen with.
+PARTNERS = r"(kfc|kentucky fried chicken|pizza hut|long john silver[’'`]?s|a ?& ?w)"
 # Our name -> (its real name exactly, what to look for)
 CHAINS = {"mcfatface": (r"^mc ?donald[’'`]?s?( restaurants?)?$", "(?i)mc ?donald"),
-          "clownbitch": (r"^wendy[’'`]?s( restaurants?| old fashioned hamburgers)?$", "(?i)wendy")}
+          "clownbitch": (r"^wendy[’'`]?s( restaurants?| old fashioned hamburgers)?$", "(?i)wendy"),
+          "tacoshell": (r"^(" + PARTNERS + r"\W+(and )?)?taco ?bell( express| cantina| restaurants?)?(\W+(and )?" + PARTNERS + r")?$", "(?i)taco ?bell")}
+# Listed in one source only: how sure that one has to be, and how far from a certain one (meters).
+STRICT = {"tacoshell": (0.92, 700.0)}
 CHAIN = "mcfatface"
 NAME = re.compile(CHAINS[CHAIN][0], re.I)
 FOOD = re.compile(r"food|restaurant|burger|coffee|cafe|eat")
@@ -319,6 +325,18 @@ def main():
             stores.append((c, -1, g, False))
     for s in taken.values():
         both["both sources" if len(s) == 2 else "places only" if True in s else "OpenStreetMap only"] += 1
+    if CHAIN in STRICT:
+        least, apart = STRICT[CHAIN]
+        certain = shapely.MultiPoint([shapely.Point(c["xy"]) for c in cands if c["conf"] > 1.0])
+        firm = []
+        for s in stores:
+            alone = s[0]["conf"] <= 1.0 and shapely.distance(certain, s[2]) > 25.0
+            if alone and (s[0]["conf"] < least or shapely.distance(certain, s[2]) < apart):
+                log("weak listing:", s[0]["at"], round(s[0]["conf"], 2))
+                count["weak listing"] += 1
+            else:
+                firm.append(s)
+        stores = firm
     log("dropped:", dict(count))
     log("evidence:", dict(both))
     for c, i, g, share in stores:

@@ -107,7 +107,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := WeedMaker.new()
+	var maker := TacoMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)
@@ -132,10 +132,13 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices, McFatface, Clown Bitch and All-Mart have arrangers of their own.
+## Who furnishes this room: offices, McFatface, Clown Bitch, Taco Shell and All-Mart have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
 	if String(e.get("use", "")).begins_with("mf_"):
-		return ClownFurnish.new() if int((e.get("mcf", {}) as Dictionary).get("brand", 0)) == McFatface.CLOWN else McFatFurnish.new()
+		match int((e.get("mcf", {}) as Dictionary).get("brand", 0)):
+			McFatface.CLOWN: return ClownFurnish.new()
+			McFatface.TACO: return TacoFurnish.new()
+		return McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("wd_"):
 		return WeedFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):

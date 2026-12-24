@@ -47,8 +47,9 @@ var trim: Color           ## door frames
 var skirt := SKIRT_WHITE
 var worn := false
 var modern := false
-var theme := McFatface.MANSARD      ## of a McFatface, a Clown Bitch, an All-Mart or a weed shop: its style outside
+var theme := McFatface.MANSARD      ## of a McFatface, a Clown Bitch, a Taco Shell, an All-Mart or a weed shop: its style outside
 var clowns := false                 ## it is a Clown Bitch
+var tacos := false                  ## it is a Taco Shell
 var _seen := {}
 
 
@@ -384,6 +385,30 @@ func _circus(f: Dictionary) -> void:
 			f.floor = _t(S.TILE_LARGE, Color(0.72, 0.60, 0.54))
 
 
+## The dining room of a Taco Shell: whatever was cheap that week.
+func _cantina(f: Dictionary) -> void:
+	const LIME := Color(0.50, 0.64, 0.22)
+	const CHILI := Color(0.62, 0.24, 0.16)
+	const CORN := Color(0.90, 0.70, 0.34)
+	match theme:
+		TacoExterior.MISSION:
+			f.wall = _t(S.ORANGE_PEEL, pick([Color(0.90, 0.76, 0.54), Color(0.86, 0.60, 0.40)]))
+			_low(f, S.TILE_SQUARE, pick([CHILI, Color(0.30, 0.46, 0.46), CORN]), 1.05)
+			f.floor = _t(S.TERRACOTTA_FLOOR, Color(0.60, 0.36, 0.26))
+		TacoExterior.SHACK:
+			f.wall = _t(S.KNOTTY_PINE, pick([Color(0.62, 0.48, 0.34), Color(0.54, 0.52, 0.42)]))
+			_low(f, S.METAL_PANEL, pick([Color(0.58, 0.59, 0.56), LIME]), 1.1)
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.62, 0.60, 0.55))
+		TacoExterior.STAND:
+			f.wall = _t(S.PAINT, pick([Color(0.94, 0.86, 0.62), CORN, Color(0.82, 0.88, 0.62)]))
+			_low(f, S.TILE_SQUARE, pick([LIME, CHILI]), 1.2)
+			f.floor = _t(S.CHECKER, Color(0.98, 0.88, 0.62))
+		_:
+			f.wall = _t(S.PAINT, pick([Color(0.42, 0.39, 0.36), LIME, Color(0.84, 0.80, 0.72)]))
+			_low(f, S.WOOD_PANEL, Color(0.54, 0.40, 0.28), 1.1)
+			f.floor = _t(S.VCT, Color(0.64, 0.58, 0.48))
+
+
 ## The rooms of a McFatface.
 func _burgers(f: Dictionary, role: String) -> void:
 	const RED := Color(0.66, 0.12, 0.10)
@@ -394,6 +419,9 @@ func _burgers(f: Dictionary, role: String) -> void:
 			f.skirt = SKIRT_DARK
 			if clowns:
 				_circus(f)
+				return
+			if tacos:
+				_cantina(f)
 				return
 			match theme:
 				McFatface.MANSARD:
