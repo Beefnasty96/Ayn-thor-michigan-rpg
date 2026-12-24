@@ -17,7 +17,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
   mcfatface.py    where every McFatface stands (Overture Maps and OpenStreetMap)
-  allmart.py      where every All-Mart stands, the same way
+  allmart.py      where every All-Mart and every Weijer stands, the same way
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
@@ -360,6 +360,22 @@ Every store of a certain bigger chain in Michigan is an **All-Mart**: 94 of them
   detail and can be searched, the rest is one light mesh per block (`furniture_streamer.gd`).
 * Some stores are newer than the elevation data or stand on a slope that would come through the floor. "pads" in the data
   take the ground down there (`tools/allmart_pads.json`, written by `--allmart=pads`).
+
+## Weijer
+![A Weijer outside](docs/screenshots/weijer/outside.jpg)
+![Inside a Weijer](docs/screenshots/weijer/inside.jpg)
+
+Michigan's own big store chain is **Weijer** here: 126 stores in the real buildings, among them the new small ones that
+sell little but food. `tools/allmart.py --chain weijer` finds them and writes `game/data/weijer.json`.
+
+- **Outside** brick, stone or white walls, gabled porches on brick posts, a stepped front with the name, green awnings,
+  a sign with the pony by the road (`weijer_exterior.gd`). Garden center, docks and parking lot work as at All-Mart.
+- **Inside** another layout (`weijer_floor.gd`): a fresh market on a wooden floor, more than half of the store for food,
+  longer aisles, bottle return machines, a coffee counter and a pony ride at the doors. 27 designs of its own
+  (`furniture_weijer.gd`, `weijer_maker.gd`), all searchable. The others are All-Mart's: `WeijerMaker.dye()` turns
+  their blue and yellow into red, green and cream, and swaps the signs.
+- In the code both chains are of the kind "allmart"; `amt.brand` says which. `--chain=weijer` with `--allmart=scan` or
+  `--allmart=pads` checks the Weijers.
 
 ## Build more of Michigan
 

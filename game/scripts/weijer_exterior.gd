@@ -148,7 +148,7 @@ func _wall_signs(walls: Array) -> void:
 		_plate_sign(0.0, 4.9, 6.0, K.AM_OUT_B, 1 if s > 0.0 else 0, 0.02)
 		if s > 0.0:
 			# Its doors have been shut for years: use the front.
-			box(-1.5, 1.5, 0.0, 2.9, 0.0, 0.10, TRIM)
+			box(-1.5, 1.5, 0.0, 2.9, 0.03, 0.10, TRIM, ALL & ~BACK)
 			for x: float in [-0.70, 0.70]:
 				box(x - 0.62, x + 0.62, 0.05, 2.55, 0.10, 0.14, DARK_STEEL)
 				front(x - 0.48, x + 0.48, 0.30, 2.40, 0.142, BLACK)
@@ -157,11 +157,11 @@ func _wall_signs(walls: Array) -> void:
 
 ## Under an awning: a window painted with this week's offers.
 func _plate_sign_wall(x: float) -> void:
-	box(x - 1.45, x + 1.45, 0.7, 2.8, 0.0, 0.05, TRIM)
-	front(x - 1.33, x + 1.33, 0.82, 2.68, 0.052, Color(0.20, 0.25, 0.27, K.ENAMEL / 255.0))
+	box(x - 1.45, x + 1.45, 0.7, 2.8, 0.03, 0.08, TRIM, ALL & ~BACK)
+	front(x - 1.33, x + 1.33, 0.82, 2.68, 0.082, Color(0.20, 0.25, 0.27, K.ENAMEL / 255.0))
 	for s: float in [-0.68, 0.68]:
 		if rng.randf() < 0.75:
-			_deal(x + s, 1.10, 0.058, 1.15)
+			_deal(x + s, 1.10, 0.09, 1.15)
 
 
 func _outside() -> Array:

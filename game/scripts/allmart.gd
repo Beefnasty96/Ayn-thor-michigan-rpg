@@ -64,6 +64,29 @@ static func stores_near(k: Vector2i) -> Array:
 	return out
 
 
+## The signs by the road that stand on a tile, whichever tile their store is on: like "amt", with only
+## what a sign needs.
+static func signs_on(k: Vector2i) -> Array:
+	stores_near(k)                     # reads the files
+	var out := []
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var of := k + Vector2i(di, dj)
+			for s: Array in _stores.get(of, []):
+				if s[2] is Array and Vector2i(floori(float(s[2][0]) / TILE), floori(float(s[2][1]) / TILE)) == k:
+					var seed_ := _seed(of, Vector2(s[0] - of.x * TILE, (of.y + 1) * TILE - float(s[1])))
+					out.append({"sign": _sign(s[2], Vector2(s[2][0] - k.x * TILE, (k.y + 1) * TILE - float(s[2][1]))), "seed": seed_, "brand": s[5], "style": seed_ % 3 + int(s[5]) * 3})
+	return out
+
+
+static func _seed(tile: Vector2i, p: Vector2) -> int:
+	return absi(hash([tile.x, tile.y, roundi(p.x), roundi(p.y)]))
+
+
+static func _sign(s: Array, at: Vector2) -> Dictionary:
+	return {"at": at, "dir": Vector2.from_angle(-deg_to_rad(float(s[2]))), "tall": int(s[3]) == 1}
+
+
 ## Take down the ground that would come through a store's floor: some stores are newer than the elevation
 ## data, which still has the hill that was dug away for them, and some stand on the edge of two tiles.
 ## Before anything is drawn on it. See AllMartTest for how "pads" in the data are found.
@@ -192,7 +215,7 @@ static func prepare(t: Dictionary) -> void:
 			bi = _cut_out(t, buildings, bi, s[4])
 		var sign := {}
 		if s[2] is Array:
-			sign = {"at": McFatface._local(t, s[2][0], s[2][1]), "dir": Vector2.from_angle(-deg_to_rad(float(s[2][2]))), "tall": int(s[2][3]) == 1}
+			sign = _sign(s[2], McFatface._local(t, s[2][0], s[2][1]))
 		_make_store(t, buildings, bi, p, Vector2.from_angle(-deg_to_rad(float(s[3]))), sign, s[5])
 
 
@@ -224,7 +247,7 @@ static func _make_store(t: Dictionary, buildings: Array, bi: int, p: Vector2, fr
 	var ring := InteriorBuilder._ring(b)
 	if ring.size() < 3 or absf(InteriorBuilder._signed_area(ring)) < 1500.0:
 		return
-	var seed_ := absi(hash([t.i, t.j, roundi(p.x), roundi(p.y)]))
+	var seed_ := _seed(Vector2i(t.i, t.j), p)
 	b.c = "supermarket"
 	b.erase("g")
 	b.erase("e")
@@ -394,16 +417,17 @@ static func plan_doors(b: Dictionary, t: Dictionary, ring: PackedVector2Array, a
 
 
 ## Whoever is listed in these buildings: the stores themselves by their signs, and nobody is called Walmart
-## or Meijer any more. A Meijer gas station is a Weijer gas station.
+## or Meijer any more. A Meijer gas station is a Weijer gas station; what is named after a person stays.
 static func rename(buildings: Array, listings: Dictionary) -> void:
 	var old := RegEx.create_from_string("(?i)\\bwal[\\s-]?mart\\b|^meijer( #?\\s?\\d+| super ?center| store| grocery)?$")
-	var side := RegEx.create_from_string("(?i)^meijer(?= (gas|express|fuel|convenience|c-store|pharmacy|optical|specialty|garden center|car wash|distribution|dc)\\b)")
+	var meijer := RegEx.create_from_string("(?i)\\bmeijer\\b")
+	var person := RegEx.create_from_string("(?i)fred|hendrik|lena|doug|heart|royce|theater|trail|library|campus|honors|broadcast")
 	for bi: int in listings:
 		listings[bi] = (listings[bi] as Array).filter(func(p): return old.search(String(p.n)) == null).map(func(p):
-			if side.search(String(p.n)) == null:
+			if meijer.search(String(p.n)) == null or person.search(String(p.n)) != null:
 				return p
 			var o: Dictionary = p.duplicate()
-			o.n = side.sub(String(p.n), "Weijer")
+			o.n = meijer.sub(String(p.n), "Weijer", true)
 			return o)
 	for bi in buildings.size():
 		if buildings[bi].has("amt"):

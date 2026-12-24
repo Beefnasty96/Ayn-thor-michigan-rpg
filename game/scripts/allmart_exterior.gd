@@ -24,15 +24,15 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	near._occ = occ
 	for amt: Dictionary in t.get("amt", []):
 		near.rng.seed = int(amt.seed)
-		tall.rng.seed = int(amt.seed)
 		near.brand = amt.brand
-		tall.brand = amt.brand
-		if not amt.sign.is_empty():
-			tall._by_the_road(t, amt, occ)
 		if not plans[amt.bi].is_empty():
 			near._mart(t, amt, plans[amt.bi])
 	if not t.get("open_water", false):
 		near._lots()
+		for sign: Dictionary in AllMart.signs_on(Vector2i(t.i, t.j)):
+			tall.brand = sign.brand
+			tall.rng.seed = int(sign.seed)
+			tall._by_the_road(t, sign, occ)
 	near.at = Transform3D.IDENTITY
 	var solid_ := near.solid
 	solid_.append_array(tall.solid)
@@ -231,7 +231,7 @@ func _wall_signs(walls: Array) -> void:
 		for k in 3:
 			var x := -4.6 + k * 4.6
 			for y in 5:
-				soft(x - 1.6, x + 1.6, 0.02 + y * 0.66, 0.66 + y * 0.66, 0.0, 0.07, 0.02, CASE_WHITE)
+				soft(x - 1.6, x + 1.6, 0.02 + y * 0.66, 0.66 + y * 0.66, 0.03, 0.10, 0.02, CASE_WHITE)
 			box(x - 1.7, x - 1.6, 0, 3.4, 0, 0.12, AM_SUN)
 			box(x + 1.6, x + 1.7, 0, 3.4, 0, 0.12, AM_SUN)
 
@@ -405,7 +405,7 @@ func _docks(walls: Array) -> void:
 		var p := side_ * x + to * (best.a as Vector2).dot(to)
 		_face(p, _floor, best.out)
 		for y in 5:
-			soft(-1.30, 1.30, 0.02 + y * 0.58, 0.58 + y * 0.58, 0.0, 0.08, 0.02, CASE_WHITE)
+			soft(-1.30, 1.30, 0.02 + y * 0.58, 0.58 + y * 0.58, 0.03, 0.11, 0.02, CASE_WHITE)
 		for s: float in [-1.0, 1.0]:
 			box(minf(s * 1.30, s * 1.62), maxf(s * 1.30, s * 1.62), -1.0, 3.3, 0.0, 0.45, BLACK)
 		box(-1.62, 1.62, 2.95, 3.35, 0.0, 0.45, BLACK)
