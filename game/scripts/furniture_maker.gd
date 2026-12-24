@@ -47,7 +47,7 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 			_container("", 1.0, AABB(Vector3.ZERO, Vector3(size.x, maxf(size.y, design.get("tall", 0.0)), size.z)))
 	call("_" + String(design.k))
 	detail(false)
-	if design.get("bump", true) and not (design.has("hang") and size.z < 0.27):
+	if design.get("bump", true) and not design.get("own", false) and not (design.has("hang") and size.z < 0.27):
 		bump(0, _w, 0, minf(_h, 2.2) if not design.has("solid_h") else float(design.solid_h), 0, _dp)
 	if not design.has("hang") and design.get("shade", true):
 		shade(0, _w, 0, _dp)

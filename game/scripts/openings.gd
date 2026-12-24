@@ -67,13 +67,20 @@ func _door(key: String, n: int) -> Dictionary:
 	var doors: Dictionary = _of(key).doors
 	if not doors.has(n):
 		var kind: String = _plan(key).get("kind", "")
-		doors[n] = {"open": false, "tried": false, "locked": _chance([key, n, "lock"]) < int(LOCKED.get(kind, LOCKED_ELSE))}
+		var up: bool = is_bay(key, n) and InteriorBuilder.all_doors(_plan(key))[n].get("up", false)         # nobody closed it
+		doors[n] = {"open": up, "tried": false, "locked": not up and _chance([key, n, "lock"]) < int(LOCKED.get(kind, LOCKED_ELSE))}
 	return doors[n]
 
 
 func _plan(key: String) -> Dictionary:
 	var it: Dictionary = world._interiors.get(key, {})
 	return world.door_of(it.k, it.bi) if not it.is_empty() and world.is_loaded(it.k) else {}
+
+
+## Is it a door for cars, that rolls up?
+func is_bay(key: String, n: int) -> bool:
+	var doors := InteriorBuilder.all_doors(_plan(key))
+	return n < doors.size() and doors[n].has("bay")
 
 
 func is_open(key: String, n: int) -> bool:
@@ -126,9 +133,9 @@ func doorway_taken(key: String, n: int) -> bool:
 	var d: Dictionary = InteriorBuilder.all_doors(_plan(key))[n]
 	var q := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(InteriorBuilder.DOOR_W - 0.06, 1.8, 0.12)
+	box.size = Vector3(InteriorBuilder.door_w(d) - 0.06, 1.8, 0.12)
 	q.shape = box
-	q.transform = (it.node as Node3D).global_transform * InteriorBuilder.door_xform(d, 0.0)
+	q.transform = (it.node as Node3D).global_transform * InteriorBuilder.door_box(d, 0.0)[0]
 	q.collision_mask = 1
 	for r in world.get_world_3d().direct_space_state.intersect_shape(q, 8):
 		if not r.collider is StaticBody3D:
@@ -148,10 +155,11 @@ func dress(key: String, it: Dictionary) -> void:
 		var d: Dictionary = doors[n]
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(InteriorBuilder.DOOR_W, InteriorBuilder.DOOR_H, DOOR_THICK)
+		var leaf := InteriorBuilder.door_box(d, 0.0)
+		box.size = Vector3(leaf[1].x, leaf[1].y, DOOR_THICK)
 		cs.shape = box
-		cs.transform = InteriorBuilder.door_xform(d, 0.0)
-		var open: bool = _known.get(key, {}).get("doors", {}).get(n, {}).get("open", false)
+		cs.transform = leaf[0]
+		var open: bool = _door(key, n).open if d.get("up", false) else _known.get(key, {}).get("doors", {}).get(n, {}).get("open", false)
 		cs.disabled = open
 		body.add_child(cs)
 		it.door_shapes.append(cs)
@@ -185,7 +193,7 @@ func animate(delta: float) -> void:
 			continue
 		var d: Dictionary = InteriorBuilder.all_doors(plan)[n]
 		var want := 1.0 if is_open(key, n) else 0.0
-		d.open = move_toward(d.open, want, delta * 2.8)
+		d.open = move_toward(d.open, want, delta * (2.8 if not d.has("bay") else 0.7))
 		var mm: MultiMesh = world._loaded[world._interiors[key].k].door_mm
 		if mm != null and d.has("mm"):
 			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, smoothstep(0.0, 1.0, d.open)))
@@ -256,9 +264,9 @@ static func window_at(wall: Dictionary, x: float, y: float, pad := 0.0) -> Dicti
 				continue
 			var s: float = d.s
 			if style == Facade.SHOP:
-				if x > s and x < s + InteriorBuilder.DOOR_W and up < InteriorBuilder.DOOR_H:
+				if x > s and x < s + InteriorBuilder.door_w(d) and up < InteriorBuilder.door_h(d):
 					return {}
-			elif axis + bw * 0.5 > s + 0.002 and axis - bw * 0.5 < s + InteriorBuilder.DOOR_W - 0.002:
+			elif axis + bw * 0.5 > s + 0.002 and axis - bw * 0.5 < s + InteriorBuilder.door_w(d) - 0.002:
 				return {}            # the door took its place, see Facade.pieces
 	var out := wall.duplicate()
 	out.merge({"type": "window", "id": level * WIDE + number, "bay": bay, "level": level, "style": style, "size": size, "axis": axis,
@@ -317,7 +325,7 @@ static func holes(w: Dictionary, now: int, at := 0.0) -> Array:
 		for d: Dictionary in InteriorBuilder.all_doors(w.plan):
 			if int(d.q) == int(w.q):
 				var s: float = float(d.s) - float(w.axis)
-				spans = InteriorBuilder._cut(spans, s - 0.04, s + InteriorBuilder.DOOR_W + 0.04)
+				spans = InteriorBuilder._cut(spans, s - 0.04, s + InteriorBuilder.door_w(d) + 0.04)
 	var out := []
 	for s: Array in spans:
 		if float(s[1]) - float(s[0]) >= PASS and y1 - y0 >= PASS:
@@ -371,8 +379,10 @@ func find(eye: Vector3, dir: Vector3, reach: float, skip: Array[RID]) -> Diction
 			var d: Dictionary = doors[n]
 			var side: float = (Vector2(from.x, from.z) - Vector2(d.c)).dot(d.in)
 			for open: float in ([0.0, 1.0] if is_open(key, n) else [0.0]):
-				var back := InteriorBuilder.door_xform(d, open).affine_inverse()
-				var box := AABB(Vector3(-0.5, -InteriorBuilder.DOOR_H * 0.5, -0.05), Vector3(1.0, InteriorBuilder.DOOR_H, 0.10)).grow(0.04)
+				var leaf := InteriorBuilder.door_box(d, open)
+				var back: Transform3D = (leaf[0] as Transform3D).affine_inverse()
+				var size := Vector3(leaf[1].x, leaf[1].y, 0.10)
+				var box := AABB(size * -0.5, size).grow(0.04)
 				var hit: Variant = box.intersects_segment(back * from, back * (from + dir * reach))
 				if hit == null:
 					continue

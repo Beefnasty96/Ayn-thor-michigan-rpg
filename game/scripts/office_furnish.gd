@@ -92,6 +92,9 @@ static func _assign_firm(rooms: Array, key: int) -> void:
 	var style: String = company(key, kind).style
 	var left := []
 	for e: Dictionary in rooms:
+		if String(e.room.role).begins_with("vv_"):
+			e["use"] = e.room.role               # see VulvaleanFurnish
+			continue
 		match String(e.room.role):
 			"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom": e["use"] = e.room.role     # see McFatFurnish
 			"am_back", "am_cooler", "am_crew", "am_office", "am_restroom": e["use"] = e.room.role     # see AllMartFurnish

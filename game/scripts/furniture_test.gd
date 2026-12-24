@@ -5,8 +5,8 @@ extends Node3D
 ##   godot -- --furniture=views --shot=out.png         a showroom: out_1.png, out_2.png, ...
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
-##       --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer, speedball or clownbitch: only those
+##       --yaw=30 --pitch=10 --look=0.7: from where; --style=each gives every piece the next household's style
+##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch or vulvalean: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -54,7 +54,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := ClownMaker.new()
+		var maker := VulvaleanMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -129,7 +129,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := ClownMaker.new()
+	var maker := VulvaleanMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -158,7 +158,9 @@ func _poster() -> void:
 	var to := Vector3(0, float(_args.get("look", "0.7")), z * 0.5)
 	var ratio := get_viewport().get_visible_rect().size.aspect()
 	var dist := wide * 0.54 / (tan(deg_to_rad(cam.fov) * 0.5) * ratio) + z * 0.5
-	cam.position = to + Vector3(0, sin(0.40), cos(0.40)) * dist
+	var yaw := deg_to_rad(float(_args.get("yaw", "0")))
+	var pitch := deg_to_rad(float(_args.get("pitch", "23")))
+	cam.position = to + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.look_at(to)
 	for _f in 6:
 		await get_tree().process_frame
@@ -168,9 +170,9 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart, weijer, speedball or clownbitch: only those.
+## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch or vulvalean: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
 func _check() -> void:
@@ -186,7 +188,7 @@ func _check() -> void:
 	for d: Dictionary in _designs():
 		var styles := FurnitureCatalog.styles(d)
 		for style: String in styles:
-			var m := ClownMaker.new()
+			var m := VulvaleanMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
 			var look := FurnitureCatalog.look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())
@@ -204,6 +206,9 @@ func _check() -> void:
 						bad += 1
 						break
 					box = box.expand(p)
+				if Array(b.c).any(func(c): return c.a > 0.999 and not c.is_equal_approx(Color(Skins.SECOND, 1.0))):
+					print("  a color without a texture in ", d.id)
+					bad += 1
 				for q in b.idx:
 					if q >= b.v.size():
 						print("  bad index in ", d.id)

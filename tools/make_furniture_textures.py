@@ -3181,6 +3181,320 @@ def cb_cutout(t):
 
 
 # name, how, meters covered (x, y), roughness. Prints cover one unit.
+# ------------------------------------------------------------------ mechanics: Vulvalean and The Family Steal Mechanic
+
+DEEP_BLUE, ORANGE, WHITE_ = (18, 40, 84), (240, 122, 28), (250, 250, 246)
+TEAL, IVORY, MUSTARD, MASK = (14, 98, 102), (252, 242, 216), (238, 178, 48), (26, 26, 30)
+
+
+def oil_drop(d, cx, cy, r, line=(12, 24, 52)):
+    """Val: a drop of oil that leans on whatever there is, with a wrench. She has never been in a hurry."""
+    w = max(3, round(r * 0.06))
+    lean = 0.30
+    pts = []
+    for q in range(61):                                  # a drop, its tip to the right
+        a = np.pi * (-1.5 + 2 * q / 60)
+        x, y = np.cos(a), np.sin(a)
+        if y < 0:
+            x *= (1 + y) ** 0.55
+            y *= 1.62
+        pts.append((cx + r * (0.80 * x - lean * (y - 0.4)), cy + r * (0.80 * y + 0.20)))
+    d.polygon(pts, fill=ORANGE)
+    d.line(pts + pts[:2], fill=line, width=w, joint="curve")
+    d.arc([cx - r * 0.66, cy - r * 0.30, cx + r * 0.50, cy + r * 0.84], 110, 190, fill=(255, 196, 130), width=w * 2)
+    for e in (-1, 1):
+        x, y = cx + r * 0.10 + e * r * 0.24, cy - r * 0.02
+        d.ellipse([x - r * 0.17, y - r * 0.22, x + r * 0.17, y + r * 0.18], fill=WHITE_, outline=line, width=max(2, w // 2))
+        d.ellipse([x - r * 0.02, y - r * 0.08, x + r * 0.13, y + r * 0.12], fill=line)
+        d.chord([x - r * 0.19, y - r * 0.24, x + r * 0.19, y + r * 0.20], 180, 350 if e < 0 else 380, fill=(214, 96, 16), outline=line, width=max(2, w // 2))
+    d.arc([cx - r * 0.30, cy + r * 0.02, cx + r * 0.44, cy + r * 0.58], 25, 140, fill=line, width=w)
+    # The wrench she leans on.
+    a = (cx + r * 0.92, cy + r * 0.98)
+    b = (cx + r * 1.02, cy - r * 0.40)
+    d.line([a, b], fill=line, width=round(r * 0.25))
+    d.line([a, b], fill=(206, 212, 220), width=round(r * 0.15))
+    for (x, y), s in ((a, 1), (b, -1)):
+        d.ellipse([x - r * 0.23, y - r * 0.23, x + r * 0.23, y + r * 0.23], fill=(206, 212, 220), outline=line, width=max(2, w // 2))
+        d.polygon([(x - r * 0.09, y), (x + r * 0.09, y), (x + r * 0.11, y + s * r * 0.30), (x - r * 0.11, y + s * r * 0.30)], fill=line)
+    d.line([(cx + r * 0.62, cy + r * 0.34), (cx + r * 0.98, cy + r * 0.24)], fill=line, width=round(r * 0.15))
+    d.line([(cx + r * 0.62, cy + r * 0.34), (cx + r * 0.96, cy + r * 0.24)], fill=ORANGE, width=round(r * 0.08))
+
+
+def bandit(d, cx, cy, r, skin, hair, kind, line=(40, 26, 22)):
+    """One of the family, in a mask, all smiles."""
+    w = max(2, round(r * 0.07))
+    if kind == "mom":
+        d.ellipse([cx - r * 1.16, cy - r * 1.22, cx + r * 1.16, cy + r * 0.86], fill=hair, outline=line, width=w)
+    d.ellipse([cx - r * 0.92, cy - r, cx + r * 0.92, cy + r], fill=skin, outline=line, width=w)
+    if kind == "dad":
+        d.chord([cx - r * 0.98, cy - r * 1.10, cx + r * 0.98, cy + r * 0.60], 188, 352, fill=TEAL, outline=line, width=w)      # his work cap
+        d.polygon([(cx - r * 0.98, cy - r * 0.40), (cx + r * 1.34, cy - r * 0.40), (cx + r * 1.24, cy - r * 0.24), (cx - r * 0.94, cy - r * 0.26)], fill=MUSTARD, outline=line)
+    elif kind == "mom":
+        d.chord([cx - r * 0.94, cy - r * 1.04, cx + r * 0.94, cy + r * 0.40], 190, 350, fill=hair, outline=line, width=w)
+    elif kind == "kid":
+        for q in range(5):
+            x = cx - r * 0.56 + q * r * 0.28
+            d.polygon([(x - r * 0.20, cy - r * 0.74), (x + r * 0.20, cy - r * 0.74), (x + r * 0.10, cy - r * 1.30)], fill=hair, outline=line)
+    else:                                                # the baby: one curl
+        d.arc([cx - r * 0.20, cy - r * 1.40, cx + r * 0.24, cy - r * 0.92], 90, 400, fill=hair, width=w * 2)
+    d.rounded_rectangle([cx - r * 0.96, cy - r * 0.26, cx + r * 0.96, cy + r * 0.20], round(r * 0.18), fill=MASK)
+    for e in (-1, 1):
+        x = cx + e * r * 0.38
+        d.ellipse([x - r * 0.22, cy - r * 0.17, x + r * 0.22, cy + r * 0.13], fill=(255, 255, 250))
+        d.ellipse([x - r * 0.08 + r * 0.07, cy - r * 0.10, x + r * 0.08 + r * 0.07, cy + r * 0.09], fill=line)
+    if kind == "dad":
+        d.chord([cx - r * 0.50, cy + r * 0.22, cx + r * 0.50, cy + r * 0.62], 180, 360, fill=hair)
+    d.chord([cx - r * 0.46, cy + r * 0.04, cx + r * 0.46, cy + r * 0.80], 20, 160, fill=(255, 255, 250), outline=line, width=w)
+    if kind == "baby":
+        d.ellipse([cx - r * 0.24, cy + r * 0.40, cx + r * 0.24, cy + r * 0.80], fill=MUSTARD, outline=line, width=w)
+
+
+def family(d, cx, cy, r):
+    """Dad, Mom, the kid, the baby. And somebody's hubcap."""
+    skin = (240, 194, 156)
+    bandit(d, cx - r * 0.46, cy - r * 0.24, r * 0.42, skin, (74, 48, 34), "dad")
+    bandit(d, cx + r * 0.46, cy - r * 0.20, r * 0.39, (246, 206, 172), (166, 74, 38), "mom")
+    bandit(d, cx - r * 0.34, cy + r * 0.56, r * 0.31, (246, 206, 172), (196, 132, 58), "kid")
+    bandit(d, cx + r * 0.28, cy + r * 0.62, r * 0.25, (250, 214, 184), (110, 66, 40), "baby")
+    x, y, h = cx + r * 0.80, cy + r * 0.48, r * 0.22
+    d.ellipse([x - h, y - h, x + h, y + h], fill=(204, 208, 214), outline=(40, 40, 46), width=max(2, round(r * 0.02)))
+    for q in range(6):
+        a = q * np.pi / 3
+        d.line([(x, y), (x + h * 0.8 * np.cos(a), y + h * 0.8 * np.sin(a))], fill=(90, 94, 102), width=max(2, round(r * 0.03)))
+
+
+def vv_drop(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=DEEP_BLUE)
+        d.ellipse([26, 26, N - 26, N - 26], fill=WHITE_)
+        d.ellipse([46, 46, N - 46, N - 46], outline=ORANGE, width=12)
+        oil_drop(d, 238, 262, 158)
+    picture(t, go)
+
+
+def fs_family(t):
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=TEAL)
+        d.rounded_rectangle([20, 20, N - 20, N - 20], 60, fill=IVORY)
+        d.rounded_rectangle([36, 36, N - 36, N - 36], 46, outline=MUSTARD, width=10)
+        family(d, 256, 262, 212)
+    picture(t, go)
+
+
+def _vulvalean(half):
+    """Half of the name, five times as wide as high. It leans."""
+    def draw_(t):
+        big = Image.new("L", (5 * N, N), 0)
+        d = ImageDraw.Draw(big)
+        word, f = "Vulvalean", _font(372)
+        x = 2.5 * N - (f.getlength(word) + 24 * (len(word) - 1)) / 2
+        for ch in word:
+            d.text((x, N * 0.73), ch, font=f, fill=255, anchor="ls", stroke_width=12, stroke_fill=255)
+            x += f.getlength(ch) + 24
+        big = big.transform(big.size, Image.AFFINE, (1, 0.24, -0.12 * N, 0, 1, 0), Image.BILINEAR)
+        im = Image.new("RGB", big.size, DEEP_BLUE)
+        im.paste(WHITE_, mask=big)
+        ImageDraw.Draw(im).polygon([(150, N - 74), (5 * N - 110, N - 74), (5 * N - 122, N - 42), (138, N - 42)], fill=ORANGE)
+        im = im.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(im, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+def _family_steal(half):
+    def draw_(t):
+        im = Image.new("RGB", (5 * N, N), TEAL)
+        d = ImageDraw.Draw(im)
+        d.rectangle([0, 0, 5 * N, 16], fill=MUSTARD)
+        d.rectangle([0, N - 16, 5 * N, N], fill=MUSTARD)
+        fat(d, 2.5 * N, 178, "THE FAMILY STEAL", 236, IVORY, 0.02, edge=MASK)
+        fat(d, 2.5 * N, 396, "M E C H A N I C", 142, MUSTARD, 0.02)
+        for e in (-1, 1):
+            d.rectangle([2.5 * N + e * 860 - 190, 384, 2.5 * N + e * 860 + 190, 402], fill=MUSTARD)
+        im = im.crop((round(half * 2.5 * N), 0, round((half + 1) * 2.5 * N), N)).resize((N, N), Image.LANCZOS)
+        t.c = np.asarray(im, float) / 255
+        t.m[:] = 0
+    return draw_
+
+
+vv_name_a, vv_name_b = _vulvalean(0), _vulvalean(1)
+fs_name_a, fs_name_b = _family_steal(0), _family_steal(1)
+# In the order of the shops' types.
+vv_out = _rows(["AUTO REPAIR", "COLLISION & PAINT", "QUICK LEAN LUBE", "TIRES & BRAKES"], ORANGE, DEEP_BLUE)
+fs_out = _rows(["HONEST-ISH REPAIR", "BODY SHOP", "OIL CHANGE*", "NEW-ISH TIRES"], MUSTARD, MASK)
+
+
+def _prices(name, ground, ink, bar, items, low):
+    def draw_(t):
+        def go(d, rng):
+            d.rectangle([0, 0, N, N], fill=ground)
+            d.rectangle([0, 0, N, 86], fill=bar)
+            fat(d, 256, 45, name, int(min(54, 54 * 440 / _font(54).getlength(name))), ground)
+            for q, (what, much) in enumerate(items):
+                y = 124 + q * 51
+                d.text((26, y), what, font=_font(30), fill=ink, anchor="lm", stroke_width=1, stroke_fill=ink)
+                d.text((486, y), much, font=_font(32), fill=bar, anchor="rm", stroke_width=1, stroke_fill=bar)
+                d.line([(26, y + 24), (486, y + 24)], fill=tuple(int(a * 0.8 + b * 0.2) for a, b in zip(ground, ink)), width=2)
+            d.text((256, 488), low, font=_font(21), fill=ink, anchor="mm")
+        picture(t, go)
+    return draw_
+
+
+vv_prices = _prices("LEAN PRICES", WHITE_, DEEP_BLUE, ORANGE, [("LEAN OIL", "$39"), ("LEANER OIL", "$59"), ("LEANEST OIL", "$89"), ("BRAKES, LEFT", "$120"), ("BRAKES, RIGHT", "$140"),
+                                                               ("TIRES TURNED", "$20"), ("WINTER AIR", "$5")], "Lean. Clean. Slightly greasy.")
+fs_prices = _prices("FAMILY DEALS", IVORY, MASK, TEAL, [("OIL CHANGE*", "$9.99"), ("*WITH OIL", "$219"), ("BLINKER FLUID", "$89"), ("MUFFLER BEARING", "$240"), ("LOOKING AT IT", "$95"),
+                                                       ("LOOKING AWAY", "$45"), ("YOUR OLD PARTS", "$60")], "Your wallet is family to us.")
+
+
+def vv_posters(t):
+    """Four to a sheet: Vulvalean's on top, the Family's below."""
+    im = Image.new("RGB", (2 * N, 2 * N))
+    d = ImageDraw.Draw(im)
+    def sheet(x, y, ground, ink, top, low, art):
+        d.rectangle([x, y, x + N, y + N], fill=ground)
+        art(x, y)
+        for word, h in ((top, 58), (low, 456)):
+            fat(d, x + 256, y + h, word, int(min(72, 72 * 440 / _font(72).getlength(word))), ink)
+    sheet(0, 0, DEEP_BLUE, WHITE_, "LEAN ON US", "WE LEAN BACK", lambda x, y: oil_drop(d, x + 236, y + 262, 128))
+    def jug(x, y):
+        d.rounded_rectangle([x + 150, y + 130, x + 350, y + 400], 26, fill=DEEP_BLUE)
+        d.rectangle([x + 270, y + 100, x + 320, y + 140], fill=DEEP_BLUE)
+        d.rounded_rectangle([x + 190, y + 150, x + 240, y + 210], 16, fill=ORANGE)
+        fat(d, x + 250, y + 290, "5W-LEAN", 44, WHITE_)
+    sheet(N, 0, ORANGE, DEEP_BLUE, "0% FAT OIL", "NOW WITH LESS OIL", jug)
+    sheet(0, N, IVORY, TEAL, "LIKE FAMILY", "WE TAKE CARE OF IT", lambda x, y: family(d, x + 256, y + 266, 138))
+    def car(x, y):
+        d.rounded_rectangle([x + 70, y + 230, x + 442, y + 320], 30, fill=MUSTARD)
+        d.polygon([(x + 150, y + 236), (x + 200, y + 160), (x + 320, y + 160), (x + 380, y + 236)], fill=MUSTARD)
+        d.polygon([(x + 172, y + 230), (x + 210, y + 174), (x + 256, y + 174), (x + 256, y + 230)], fill=(200, 226, 230))
+        d.polygon([(x + 268, y + 230), (x + 268, y + 174), (x + 312, y + 174), (x + 350, y + 230)], fill=(200, 226, 230))
+        for q, a in ((160, 0), (360, 1)):                # three of its wheels are gone, and so is the fourth
+            d.rectangle([x + q - 34, y + 318, x + q + 34, y + 350], fill=(150, 80, 60))
+            d.rectangle([x + q - 34, y + 352, x + q + 34, y + 384], fill=(150, 80, 60))
+    sheet(N, N, TEAL, IVORY, "WHERE ARE", "YOUR WHEELS?", car)
+    t.c = np.asarray(im.resize((N, N), Image.LANCZOS), float) / 255
+    t.m[:] = 0
+
+
+def vv_bits(t):
+    """Small prints, four to a sheet: a wheel, two license plates, a tester's screen, and four lines for doors."""
+    im = Image.new("RGB", (2 * N, 2 * N), (24, 24, 26))
+    d = ImageDraw.Draw(im)
+    d.ellipse([6, 6, N - 6, N - 6], fill=(150, 154, 160))
+    d.ellipse([26, 26, N - 26, N - 26], fill=(196, 200, 206))
+    for q in range(5):
+        a = q * 2 * np.pi / 5 + 0.3
+        for s, c in ((0.30, (40, 42, 46)),):
+            p = [(256 + 214 * np.cos(a + s * e), 256 + 214 * np.sin(a + s * e)) for e in (-1, -0.5, 0, 0.5, 1)]
+            d.polygon([(256 + 82 * np.cos(a), 256 + 82 * np.sin(a))] + p, fill=c)
+    d.ellipse([196, 196, 316, 316], fill=(176, 180, 188), outline=(110, 114, 120), width=6)
+    for q in range(5):
+        a = q * 2 * np.pi / 5 + 0.93
+        d.ellipse([256 + 44 * np.cos(a) - 9, 256 + 44 * np.sin(a) - 9, 256 + 44 * np.cos(a) + 9, 256 + 44 * np.sin(a) + 9], fill=(60, 62, 68))
+    for q, (word, ground, ink) in enumerate((("LEAN 1", (244, 246, 250), (24, 50, 120)), ("STOLN 2", (250, 232, 170), (30, 30, 34)))):
+        y = q * 256
+        d.rectangle([N, y, 2 * N, y + 256], fill=(180, 184, 190))
+        d.rounded_rectangle([N + 8, y + 8, 2 * N - 8, y + 248], 18, fill=ground, outline=ink, width=5)
+        fat(d, N + 256, y + 146, word, 118, ink)
+        d.text((N + 256, y + 44), "MITTEN STATE", font=_font(36), fill=ink, anchor="mm")
+    d.rectangle([0, N, N, 2 * N], fill=(12, 26, 44))
+    d.rectangle([0, N, N, N + 70], fill=(30, 90, 170))
+    fat(d, 256, N + 36, "DIAGNOSIS", 46, (240, 244, 250))
+    for q, (word, bad) in enumerate((("ENGINE", 1), ("BRAKES", 1), ("WALLET", 0), ("OWNER", 1))):
+        y = N + 128 + q * 62
+        d.text((30, y), word, font=_font(38), fill=(190, 214, 236), anchor="lm")
+        d.rounded_rectangle([330, y - 22, 482, y + 22], 10, fill=(210, 50, 40) if bad else (60, 180, 80))
+        fat(d, 406, y, "BAD" if bad else "OK", 30, (250, 250, 250))
+    pts = [(20 + q * 12, N + 440 + 34 * np.sin(q * 0.8) * (1 if q % 9 else 2)) for q in range(40)]
+    d.line(pts, fill=(90, 230, 120), width=6, joint="curve")
+    for q, word in enumerate(("NO CUSTOMERS IN BAY", "OFFICE", "RESTROOM", "PLEASE WAIT. MORE.")):
+        y = N + q * 128
+        d.rectangle([N, y, 2 * N, y + 128], fill=(200, 40, 34) if q == 0 else (246, 246, 242))
+        ink = (250, 250, 248) if q == 0 else (30, 30, 34)
+        fat(d, N + 256, y + 64, word, int(min(92, 92 * 476 / _font(92).getlength(word))), ink)
+    t.c = np.asarray(im.resize((N, N), Image.LANCZOS), float) / 255
+    t.m[:] = 0
+
+
+def vv_wrenches(t):
+    """Tools on a white board, each in its painted outline. One is missing, as always."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(214, 212, 204))
+        for y in range(16, N, 32):
+            for x in range(16, N, 32):
+                d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=(120, 118, 112))
+        steel, dark = (170, 176, 184), (70, 74, 82)
+        for q in range(9):                                # wrenches, from large to small
+            x, h = 34 + q * 34, 212 - q * 15
+            y0, y1 = 24, 24 + h
+            gone = q == 5
+            for wide, col in ((7, (190, 60, 40)), (0, steel)):
+                if gone and wide == 0:
+                    continue
+                r = 15 - q * 0.8 + wide * 0.6
+                d.line([(x, y0 + 14), (x, y1 - 14)], fill=col, width=int(11 - q * 0.5 + wide))
+                for y in (y0 + r, y1 - r):
+                    d.ellipse([x - r, y - r, x + r, y + r], fill=col)
+                if wide == 0:
+                    d.polygon([(x - 5, y0 - 2), (x + 5, y0 - 2), (x + 5, y0 + 16), (x - 5, y0 + 16)], fill=(214, 212, 204))
+                    d.ellipse([x - 5, y1 - r - 5, x + 5, y1 - r + 5], fill=(214, 212, 204))
+        for q, col in enumerate(((210, 40, 36), (240, 180, 30), (30, 90, 170), (40, 140, 80), (30, 30, 34))):     # screwdrivers
+            x = 350 + q * 32
+            d.rounded_rectangle([x - 11, 26, x + 11, 108], 9, fill=col)
+            d.rectangle([x - 3, 108, x + 3, 214 - q * 12], fill=steel)
+        for q in range(4):                                # pliers
+            x, y = 48 + q * 66, 268
+            col = ((210, 40, 36), (30, 90, 170), (30, 30, 34), (240, 180, 30))[q]
+            d.line([(x - 4, y + 60), (x - 18, y + 170)], fill=col, width=13)
+            d.line([(x + 4, y + 60), (x + 18, y + 170)], fill=col, width=13)
+            d.polygon([(x - 15, y + 66), (x + 15, y + 66), (x + 7, y), (x - 7, y)], fill=steel, outline=dark)
+            d.ellipse([x - 8, y + 48, x + 8, y + 64], fill=dark)
+        d.rounded_rectangle([300, 262, 494, 292], 14, fill=steel, outline=dark, width=2)                      # ratchet
+        d.ellipse([458, 250, 506, 304], fill=steel, outline=dark, width=3)
+        d.rounded_rectangle([300, 262, 372, 292], 14, fill=(30, 30, 34))
+        d.line([(320, 344), (486, 344)], fill=(130, 84, 50), width=15)                                         # hammers
+        d.rounded_rectangle([302, 318, 340, 372], 8, fill=dark)
+        d.line([(320, 410), (486, 410)], fill=(130, 84, 50), width=15)
+        d.rounded_rectangle([302, 382, 340, 438], 14, fill=(30, 30, 32))
+        for q in range(12):                               # sockets on a rail
+            x, r = 34 + q * 40, 17 - q * 0.8
+            d.ellipse([x - r, 478 - r, x + r, 478 + r], fill=steel, outline=dark, width=3)
+            d.ellipse([x - r * 0.5, 478 - r * 0.5, x + r * 0.5, 478 + r * 0.5], fill=(30, 30, 34))
+    picture(t, go)
+
+
+def vv_engine(t):
+    """Under the hood, from above: the front of the car is at the bottom."""
+    def go(d, rng):
+        d.rectangle([0, 0, N, N], fill=(34, 34, 37))
+        d.rectangle([40, 440, 472, 492], fill=(16, 16, 18))                                                   # the radiator
+        for x in range(48, 470, 9):
+            d.line([(x, 446), (x, 486)], fill=(74, 78, 84), width=2)
+        for x in (150, 362):
+            d.ellipse([x - 58, 396, x + 58, 452], fill=(22, 22, 24), outline=(64, 64, 68), width=4)
+        d.rounded_rectangle([132, 120, 372, 380], 18, fill=(96, 100, 106), outline=(24, 24, 26), width=5)     # the engine
+        d.rounded_rectangle([160, 146, 344, 300], 14, fill=(44, 46, 52), outline=(130, 134, 142), width=4)
+        fat(d, 252, 222, "V6-ISH", 44, (200, 204, 210))
+        for q in range(6):
+            x = 172 + q * 32
+            d.line([(x, 300), (x + 6, 372)], fill=(176, 40, 32), width=8)
+        d.rounded_rectangle([390, 150, 486, 262], 8, fill=(30, 30, 32), outline=(90, 90, 96), width=4)        # battery
+        d.ellipse([402, 162, 424, 184], fill=(210, 40, 36))
+        d.ellipse([452, 162, 474, 184], fill=(120, 124, 130))
+        d.line([(412, 172), (380, 110), (300, 96)], fill=(190, 36, 32), width=8, joint="curve")
+        d.rounded_rectangle([24, 130, 112, 236], 12, fill=(222, 218, 200), outline=(90, 90, 80), width=3)     # washer fluid
+        d.ellipse([50, 146, 86, 182], fill=(40, 100, 190))
+        d.rounded_rectangle([20, 280, 116, 396], 30, fill=(28, 28, 30), outline=(84, 84, 90), width=4)        # air filter
+        d.line([(116, 336), (150, 330), (170, 300)], fill=(20, 20, 22), width=30, joint="curve")
+        d.rounded_rectangle([402, 296, 484, 384], 24, fill=(206, 210, 214), outline=(90, 90, 96), width=3)    # coolant
+        d.ellipse([424, 306, 462, 344], fill=(30, 30, 32))
+        d.line([(40, 60), (472, 60)], fill=(70, 72, 78), width=20)                                            # a brace across
+        for q in range(26):
+            x, y, r = rng.uniform(20, 492), rng.uniform(20, 492), rng.uniform(8, 30)
+            d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], outline=(26, 24, 22), width=2)
+    picture(t, go)
+
+
 SKINS = [
     ("MAPLE", maple, .9, .9, .40), ("OAK", oak, .9, .9, .50), ("WALNUT", walnut, .9, .9, .35), ("CHERRY", cherry, .9, .9, .30),
     ("MAHOGANY", mahogany, .9, .9, .25), ("PINE", pine_knots, .9, .9, .50), ("LIMED", limed, .9, .9, .65), ("BURL", burl, .7, .7, .25),
@@ -3248,6 +3562,11 @@ SKINS = [
     ("SB_SLUSH", sb_slush, 1, 1, .20), ("SB_ROLLER", sb_roller, .6, .6, .25), ("SB_HOTCASE", sb_hotcase, 1, 1, .20), ("SB_SCRATCH", sb_scratch, .8, .8, .30),
     ("SB_SMOKES", sb_smokes, 1, 1, .40), ("SB_TILL", sb_till, 1, 1, .15), ("SB_COFFEE", sb_coffee, 1, 1, .40), ("G_ENERGY", g_energy, 1.2, .3, .35), ("G_JERKY", g_jerky, 1.2, .3, .45),
     ("SB_AIR", sb_air, 1, 1, .35), ("SB_CARTON", sb_carton, 1, 1, .90),
+    # The mechanics. The first eight are signs that glow (mcfatface.gdshader).
+    ("VV_NAME_A", vv_name_a, 1, 1, .30), ("VV_NAME_B", vv_name_b, 1, 1, .30), ("VV_DROP", vv_drop, 1, 1, .30), ("VV_OUT", vv_out, 1, 1, .30),
+    ("FS_NAME_A", fs_name_a, 1, 1, .30), ("FS_NAME_B", fs_name_b, 1, 1, .30), ("FS_FAMILY", fs_family, 1, 1, .30), ("FS_OUT", fs_out, 1, 1, .30),
+    ("VV_PRICES", vv_prices, 1, 1, .45), ("FS_PRICES", fs_prices, 1, 1, .45), ("VV_POSTERS", vv_posters, 1, 1, .45),
+    ("VV_BITS", vv_bits, 1, 1, .35), ("VV_WRENCHES", vv_wrenches, 1, 1, .50), ("VV_ENGINE", vv_engine, 1, 1, .50),
 ]
 
 # The second page. A vertex colour's alpha counts to 255 only, so these are marked by their tint as well (skins.gd).
@@ -3273,6 +3592,10 @@ def draw(name):
     """[colour, relief] of a layer at 256 px."""
     c, r = mt.draw(next(j for j in SKINS + SKINS2 if j[0] == name))
     return small(c.astype(float), SIZE), r
+
+
+# Layers that the shaders ask for by name.
+NAMED = ("VV_NAME_A", "FS_OUT", "VV_BITS")
 
 
 def main():
@@ -3321,6 +3644,7 @@ def main():
     sh.append("};")
     sh += ["", "// The texture of a vertex colour. Those of the second page are marked by a tint nothing else has.", "int layer_of(vec4 color) {",
            f"\treturn int(color.a * 255.0 + 0.5) + (color.r > 0.99 && color.g < 0.01 && color.b > 0.99 ? {PAGE2} : 0);", "}"]
+    sh += ["", "// Layers the shaders ask for by name."] + [f"const int {j[0]} = {k};" for k, j in jobs.items() if j[0] in NAMED]
     (ROOT / "shaders/skins.gdshaderinc").write_text("\n".join(sh) + "\n")
     print(len(jobs), "layers")
 
