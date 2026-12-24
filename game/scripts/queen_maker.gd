@@ -226,7 +226,9 @@ func _face_of(c: Vector3, r: float) -> void:
 func queen_head(c: Vector3, r: float) -> void:
 	inside(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * r), c), func():
 		_face_of(Vector3(0, 0, 0.04), 1.0)
-		turned(0.0, -0.10, [Vector2(0.50, -0.86), Vector2(0.78, -0.30), Vector2(0.84, 0.25), Vector2(0.74, 0.66), Vector2(0.44, 0.98), Vector2(0.0, 1.04)], 12, LOCKS, 1.0, 0.86)
+		# The hair at the back stays well behind her jaw: any further to the front, it looks like a beard.
+		turned(0.0, -0.36, [Vector2(0.46, -1.00), Vector2(0.60, -0.40), Vector2(0.66, 0.10), Vector2(0.60, 0.50)], 10, LOCKS, 1.0, 0.80)
+		turned(0.0, -0.10, [Vector2(0.50, -0.04), Vector2(0.80, 0.02), Vector2(0.84, 0.25), Vector2(0.74, 0.66), Vector2(0.44, 0.98), Vector2(0.0, 1.04)], 12, LOCKS, 1.0, 0.86)
 		# Parted at one side, and over the ears.
 		bar([Vector3(-0.70, 0.02, 0.20), Vector3(-0.60, 0.42, 0.42), Vector3(-0.28, 0.74, 0.52), Vector3(0.16, 0.86, 0.46)], 0.17, LOCKS, 7)
 		bar([Vector3(0.70, 0.02, 0.20), Vector3(0.62, 0.48, 0.38), Vector3(0.40, 0.76, 0.44), Vector3(0.10, 0.88, 0.44)], 0.15, LOCKS, 7)
