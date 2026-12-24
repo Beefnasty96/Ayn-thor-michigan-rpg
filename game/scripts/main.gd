@@ -540,10 +540,12 @@ func _take_screenshots(file: String) -> void:
 			await get_tree().process_frame
 		var g := streamer.height_at(w)
 		player.global_position = streamer.to_scene(w, (200.0 if is_nan(g) else g) + float(a[5]))
-		streamer.update_interiors_now()
 		cover.grow_now()
-		while streamer.interiors_pending() > 0:
+		for _round in 2:                  # the rooms, then what stands in them
+			streamer.update_interiors_now()
 			await get_tree().process_frame
+			while streamer.interiors_pending() > 0:
+				await get_tree().process_frame
 		for _f in 4:
 			await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png(a[0])

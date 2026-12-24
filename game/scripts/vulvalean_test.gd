@@ -57,8 +57,9 @@ func run(main: Node, args: Dictionary) -> void:
 				continue
 			done += 1
 			bad += int(not _check(t, plans[mine[0].bi], mine[0], n, k).is_empty())
-			if args.has("views") and not (mine[0].lay as Dictionary).is_empty():
-				_views(main, args.views, n, k, mine[0].lay)
+			var lay := _lay_of(plans[mine[0].bi], mine[0])
+			if args.has("views") and not lay.is_empty():
+				_views(main, args.views, n, k, lay)
 	var keys := _sums.keys()
 	keys.sort()
 	for key: String in keys:
@@ -103,6 +104,13 @@ static func plan_shops(t: Dictionary) -> Dictionary:
 	return out
 
 
+static func _lay_of(plan: Dictionary, vv: Dictionary) -> Dictionary:
+	for u: Dictionary in plan.get("units", []):
+		if u.kind == "mechanic":
+			return u.lay
+	return vv.lay
+
+
 func _check(t: Dictionary, plan: Dictionary, vv: Dictionary, n: int, k: Vector2i) -> Array:
 	var b: Dictionary = t.vec.buildings[vv.bi]
 	var trouble := []
@@ -111,11 +119,7 @@ func _check(t: Dictionary, plan: Dictionary, vv: Dictionary, n: int, k: Vector2i
 		print("  %d %s bi=%d %s: no way in   TROUBLE" % [n, k, vv.bi, b.c])
 		_count(kind + ", no way in")
 		return ["door"]
-	var lay: Dictionary = vv.lay
-	if vv.share:
-		for u: Dictionary in plan.units:
-			if u.kind == "mechanic":
-				lay = u.lay
+	var lay := _lay_of(plan, vv)
 	if lay.is_empty():
 		print("  %d %s bi=%d %s: no room for a shop   TROUBLE" % [n, k, vv.bi, kind])
 		_count(kind + ", no room")
@@ -276,7 +280,7 @@ func _drive(main: Node, only: Array) -> void:
 				continue
 			for open: bool in [false, true]:
 				world.openings.set_door(key, n, open)
-				var from: Vector2 = d.c - d["in"] * 6.5
+				var from: Vector2 = d.c - d["in"] * 5.0
 				atv.freeze = true
 				put.call(from, maxf(MapTileBuilder.height_at(t, from.x, from.y), float(d.ground)) + 0.7, d["in"])
 				await get_tree().create_timer(1.8).timeout        # (the door is slow)

@@ -329,7 +329,11 @@ func can_search(n: int, spots: Array, without := -1) -> bool:
 		if q != n and q != without and o.on != n and float(o.s.y) > 0.05 and area.intersects(o.at):
 			if o.has("solids"):
 				for r2: Rect2 in o.solids:
-					others.append([AABB(Vector3(r2.position.x, o.y, r2.position.y), Vector3(r2.size.x, _height(o), r2.size.y)), false])
+					others.append([AABB(Vector3(r2.position.x, o.y, r2.position.y), Vector3(r2.size.x, _height(o), r2.size.y)).grow(0.12), false])
+				if float(o.l.get("up", 0.0)) > 0.0 and not o.l.get("empty", false):     # the car on it
+					var c := (o.at as Rect2).get_center()
+					var half := (Vector2(1.0, 2.35) if int(o.side) % 2 == 0 else Vector2(2.35, 1.0))
+					others.append([AABB(Vector3(c.x - half.x, float(o.l.up) - 0.1, c.y - half.y), Vector3(half.x * 2.0, 1.6, half.y * 2.0)), false])
 				continue
 			var pad := 0.10 if o.d.has("lb") and p.on != q else 0.0
 			others.append([AABB(Vector3(o.at.position.x, o.y, o.at.position.y), Vector3(o.at.size.x, _height(o), o.at.size.y)).grow(pad), pad > 0.0])
