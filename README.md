@@ -20,6 +20,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   weed_shops.py   where every 420 Blaze It and Pothead Express stands, the same way
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
+  vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
@@ -398,6 +399,25 @@ faces) and writes `game/data/speedball.json`; five buildings that the map lacks 
   back, coffee, slush, hot dogs and hot-ish food at the other end, snack shelves in the middle, racks under the windows.
   40 designs (`furniture_speedball.gd`, `speedball_maker.gd`).
 - `--chain=speedball` with `--allmart=scan` or `--allmart=pads` checks them.
+
+## Vulvalean and The Family Steal Mechanic
+![A Vulvalean and a Family Steal Mechanic outside](docs/screenshots/vulvalean/outside.jpg)
+![Inside: hoists and toolboxes, and the waiting rooms](docs/screenshots/vulvalean/inside.jpg)
+
+Every mechanic, body shop, quick lube and tire shop that Overture Maps lists in Michigan is one of two chains: 3,883 are a
+**Vulvalean**, 3,881 a **The Family Steal Mechanic**. `tools/vulvalean.py` finds them and writes `game/data/vulvalean.json`.
+
+- `vulvalean.gd` lays a shop out in its real building: which wall gets the bay doors, a lobby at one end of it, the bays,
+  office, restroom, parts, a paint booth in bigger body shops. With other businesses in the building it gets one end of it.
+- **Bay doors** (`"bay"` in a plan's `extra` doors) are 3.3 m wide, roll up, and have a ramp, so the ATV fits through.
+  About a quarter stand open.
+- **Inside** (`vulvalean_furnish.gd`): two-post, four-post, scissor and in-ground hoists, most with a car on them that you
+  can walk under when it is up, toolboxes, tire machines, benches, compressors, engines. 91 designs
+  (`furniture_vulvalean.gd`, `vulvalean_maker.gd`). A piece with `"solids"` takes only these parts of the floor.
+- **Outside** (`vulvalean_exterior.gd`): the band with the name over the bays, a sign by the road, posts, tires, drums and
+  cars that wait.
+- `--vulvalean=scan [--only=3,7] [--full=1] [--draw=DIR] [--views=DIR]` builds and checks shops of the downloaded packs,
+  `--vulvalean=drive --only=3,7` drives the ATV against their bay doors, closed and open.
 
 ## 420 Blaze It and Pothead Express
 ![420 Blaze It and Pothead Express](docs/screenshots/weed/outside.jpg)

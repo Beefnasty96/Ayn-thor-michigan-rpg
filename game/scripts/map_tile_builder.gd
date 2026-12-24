@@ -11,7 +11,7 @@ const NO_VEG := 128
 
 const RAMP_LIFT := 0.0205
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed"]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic"]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -124,6 +124,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	McFatface.rename(buildings, listings)
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
+	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
 	for bi in buildings.size():
@@ -152,6 +153,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
+		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t)
 	return out
@@ -689,20 +691,16 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				var e := (p1 - p0).normalized()
 				# Left of travel is inside the ring when its signed area is positive.
 				var outward := Vector3(e.y, 0, -e.x) if (area > 0) == (ri == 0) else Vector3(-e.y, 0, e.x)
-				var gaps := []
+				var gaps := InteriorBuilder.door_gaps(doors, q) if ri == 0 else []
 				var spans := [[0.0, p0.distance_to(p1), -INF]]
-				if ri == 0:
-					for d in doors:
-						if int(d.q) == q:
-							gaps.append(float(d.s))
-					if gaps.is_empty() and not occ.is_empty():
-						# Party walls: no need to draw them where the neighbour covers them (and drawn,
-						# they would show through into the neighbour's rooms).
-						spans = InteriorBuilder.party_spans(occ, p0, p1, Vector2(outward.x, outward.z), bi)
+				if ri == 0 and gaps.is_empty() and not occ.is_empty():
+					# Party walls: no need to draw them where the neighbour covers them (and drawn,
+					# they would show through into the neighbour's rooms).
+					spans = InteriorBuilder.party_spans(occ, p0, p1, Vector2(outward.x, outward.z), bi)
 				var w: Dictionary = walls[q]
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
-				if b.has("amt") and spans != [[0.0, p0.distance_to(p1), -INF]]:
+				if (b.has("amt") or b.has("vv")) and spans != [[0.0, p0.distance_to(p1), -INF]]:
 					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
 					for pc: Array in pieces:
 						var a := p0 + e * float(pc[0])

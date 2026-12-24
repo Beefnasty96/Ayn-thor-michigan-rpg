@@ -384,9 +384,9 @@ const K = preload("res://scripts/skins.gd")
 const St = preload("res://scripts/furniture_styles.gd")
 
 
-## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch and the weed shops.
+## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch, the mechanics and the weed shops.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureWeed.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS
 
 
 static func _index() -> Dictionary:
@@ -509,6 +509,8 @@ static func look(rng: RandomNumberGenerator, d: Dictionary, style: String, finis
 		l.top = l.body
 	if String(d.id).begins_with("m_") or String(d.id).begins_with("a_") or String(d.id).begins_with("c_"):
 		l["theme"] = rng.randi() % 4      # (McFatFurnish has the restaurant's own)
+	if String(d.id).begins_with("v_"):
+		l["shop"] = rng.randi() % 2       # (VulvaleanFurnish knows whose shop it is)
 	if steel:
 		l.door = "flat"
 		l.crown = 0.0

@@ -5,8 +5,8 @@ extends Node3D
 ##   godot -- --furniture=views --shot=out.png         a showroom: out_1.png, out_2.png, ...
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
-##       --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch or weed: only those
+##       --yaw=30 --pitch=10 --look=0.7: from where; --style=each gives every piece the next household's style
+##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, vulvalean or weed: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -158,7 +158,9 @@ func _poster() -> void:
 	var to := Vector3(0, float(_args.get("look", "0.7")), z * 0.5)
 	var ratio := get_viewport().get_visible_rect().size.aspect()
 	var dist := wide * 0.54 / (tan(deg_to_rad(cam.fov) * 0.5) * ratio) + z * 0.5
-	cam.position = to + Vector3(0, sin(0.40), cos(0.40)) * dist
+	var yaw := deg_to_rad(float(_args.get("yaw", "0")))
+	var pitch := deg_to_rad(float(_args.get("pitch", "23")))
+	cam.position = to + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.look_at(to)
 	for _f in 6:
 		await get_tree().process_frame
@@ -168,9 +170,9 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch or weed: only those.
+## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, vulvalean or weed: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "weed": FurnitureWeed.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
 ## Like in a room: what is a weed shop's comes in one of its looks.
@@ -214,8 +216,9 @@ func _check() -> void:
 						bad += 1
 						break
 					box = box.expand(p)
-				if not d.id.begins_with("wd_") and Array(b.c).any(func(c): return c.a8 == 255):
-					print("  a print of the weed shops on ", d.id)
+				# (Alpha 1 shows a print of the weed shops.)
+				if not d.id.begins_with("wd_") and Array(b.c).any(func(c): return c.a > 0.999 and not c.is_equal_approx(Color(Skins.SECOND, 1.0))):
+					print("  a color without a texture in ", d.id)
 					bad += 1
 				for q in b.idx:
 					if q >= b.v.size():

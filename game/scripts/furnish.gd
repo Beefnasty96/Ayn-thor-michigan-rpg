@@ -325,8 +325,10 @@ func _keep_free(m: Dictionary) -> void:
 		var p: Vector2 = d.p
 		_blocked.append(Rect2(p - side, Vector2.ZERO).expand(p + side).expand(p + side + inward * 0.95))
 		points.append(p + inward * 0.5)
-	if m.start and _z < float(planner.look.floor) + 0.1:
+	if _z < float(planner.look.floor) + 0.1:
 		for d: Dictionary in planner.doors:
+			if not m.start and float(d.bay) == 0.0:
+				continue
 			var c: Vector2 = d.c
 			var inward: Vector2 = d.in
 			if planner.room_at(c + inward * 0.6) != _id:
@@ -334,6 +336,10 @@ func _keep_free(m: Dictionary) -> void:
 			# A clear walkway straight in from the front door.
 			var side := Vector2(-inward.y, inward.x) * 0.9
 			var depth := clampf(minf(_box.size.x, _box.size.y) * 0.4, 1.4, 4.5)
+			if String(m.role).begins_with("vv_bay") or String(m.role) == "vv_paint":
+				# A car stands right behind it.
+				side *= maxf(1.0, float(d.bay) * 0.5 / 0.9)
+				depth = 1.15
 			_blocked.append(Rect2(c - side, Vector2.ZERO).expand(c + side).expand(c + side + inward * depth).expand(c - side + inward * depth))
 			points.append(c + inward * 0.6)
 	var stair := planner.stair()
