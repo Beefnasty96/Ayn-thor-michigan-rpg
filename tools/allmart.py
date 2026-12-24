@@ -17,6 +17,7 @@ footprint they are in. Sam's Clubs, distribution centers, gas stations and close
            and of what is left of the mall, [[x0, y0, x1, y1, ...], ...]
     pads   where the ground has to go down so that it doesn't come through a floor, from
            tools/allmart_pads.json (weijer_pads.json): [highest it may be, meters around the outline, x0, y0, ...].
+           Less than 0 meters: a store on a slope, filled up as well, with banks around it.
            The game writes that file, see game/scripts/allmart_test.gd
 """
 from __future__ import annotations

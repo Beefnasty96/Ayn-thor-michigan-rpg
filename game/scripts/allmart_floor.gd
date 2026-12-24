@@ -612,8 +612,13 @@ func _stock() -> void:
 		var way: Vector2 = _pick([Vector2(1, 0), Vector2(0, 1)])
 		var id: String = _pick(["a_pallet", "a_pallet", "a_uboat", "a_uboat", "a_palletjack", "a_baler", "a_rolltainer"])
 		var size := Cat.size(rng, design(id))
-		if _free(m.rect(p - size.x * 0.5 - 0.95, p + size.x * 0.5 + 0.95, q - size.x * 0.5 - 0.95, q + size.x * 0.5 + 0.95)):
+		if _roomy(p, q) and _free(m.rect(p - size.x * 0.5 - 0.95, p + size.x * 0.5 + 0.95, q - size.x * 0.5 - 0.95, q + size.x * 0.5 + 0.95)):
 			put(id, p, q, way, size, {"goods": [K.G_KITCHEN]})
+
+
+## May something stand about here in the stock room?
+func _roomy(_p: float, _q: float) -> bool:
+	return true
 
 
 # ------------------------------------------------------------------ can you get everywhere?

@@ -23,6 +23,7 @@ const HEIGHT := 7.8                ## floor to the roof
 const CEILING := 5.6
 const ENTRANCE := 13.0             ## width of the glass at an entrance: four bays with doors in the middle two
 const SMALL_ROOMS := ["am_cooler", "am_crew", "am_office", "am_restroom"]      ## see AllMartFurnish
+const BANK := 60.0                  ## how far the banks around a store on a slope go, see level()
 const FLOORS := ["am_sales", "am_stock"]                                      ## see AllMartFloor
 
 static var _stores := {}     ## tile -> [[x, y, sign, front, cut, brand], ...]
@@ -90,6 +91,8 @@ static func _sign(s: Array, at: Vector2) -> Dictionary:
 ## Take down the ground that would come through a store's floor: some stores are newer than the elevation
 ## data, which still has the hill that was dug away for them, and some stand on the edge of two tiles.
 ## Before anything is drawn on it. See AllMartTest for how "pads" in the data are found.
+## A pad with less than 0 meters around it is for a store on a slope: level ground, filled up where it is
+## lower, with banks on all sides.
 static func level(t: Dictionary) -> void:
 	if t.has("amt") or t.get("open_water", false):
 		return
@@ -103,9 +106,25 @@ static func level(t: Dictionary) -> void:
 		var box := Rect2(ring[0], Vector2.ZERO)
 		for p in ring:
 			box = box.expand(p)
-		if not box.grow(pad[1]).intersects(Rect2(0, 0, TILE, TILE), true):
+		var bank := BANK if pad[1] < 0.0 else 0.0
+		if not box.grow(absf(pad[1]) + bank).intersects(Rect2(0, 0, TILE, TILE), true):
 			continue
 		var h: PackedFloat32Array = t.h
+		if bank > 0.0:
+			var all := box.grow(bank - pad[1])
+			for r in range(maxi(0, floori(all.position.y / side)), mini(w, ceili(all.end.y / side) + 1)):
+				for c in range(maxi(0, floori(all.position.x / side)), mini(w, ceili(all.end.x / side) + 1)):
+					var p := Vector2(c, r) * side
+					var far := 0.0
+					if not Geometry2D.is_point_in_polygon(p, ring):
+						far = INF
+						for q in ring.size():
+							far = minf(far, p.distance_to(Geometry2D.get_closest_point_to_segment(p, ring[q], ring[(q + 1) % ring.size()])))
+					if far < bank - pad[1]:
+						var off := maxf(far + pad[1], 0.0) * 0.2
+						h[r * w + c] = clampf(h[r * w + c], pad[0] - off, pad[0] + off)
+			t.h = h
+			continue
 		for wide: PackedVector2Array in Geometry2D.offset_polygon(ring, pad[1]):
 			var area := box.grow(pad[1])
 			for r in range(maxi(0, floori(area.position.y / side)), mini(w, ceili(area.end.y / side) + 1)):

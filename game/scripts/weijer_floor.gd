@@ -232,3 +232,12 @@ func _extra(kit: AllMartMaker, z: float) -> void:
 					c.append(Vector3(uv.x, z + 0.012, uv.y))
 				if c.size() == 4:
 					kit.quad(c[0], c[1], c[2], c[3], Vector3.UP, tone, Vector2(p, q), Vector2(p + S, q), Vector2(p + S, q + S), Vector2(p, q + S))
+
+
+## Not where the stock room is only a passage, such as between the office and a corner of the building.
+func _roomy(p: float, q: float) -> bool:
+	for k in 8:
+		var off := Vector2.from_angle(k * PI / 8.0) * 1.9
+		if _room_at(m.point(p + off.x, q + off.y)) != _room and _room_at(m.point(p - off.x, q - off.y)) != _room:
+			return false
+	return true

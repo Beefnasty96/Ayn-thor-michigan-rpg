@@ -97,14 +97,19 @@ func _pads(catalog: MapCatalog, stores: Array, file: String) -> void:
 			# Nor should there be a flight of steps to the entrances.
 			AllMart.prepare(t)
 			var b: Dictionary = t.vec.buildings[bi]
-			if b.has("amt") and usual > floor_ - 2.0:
+			if b.has("amt"):
 				var cut := InteriorBuilder._ring(b)
 				var outside := 0.0
+				var low := INF
 				var ins: Array = b.amt.doors.filter(func(d): return d[2] == "in")
 				for d: Array in ins:
-					outside += float(InteriorBuilder._door_at(cut, InteriorBuilder._signed_area(cut), d[0], d[1], floor_, t).ground) / ins.size()
-				if floor_ - outside > 0.8:
+					var at_door := float(InteriorBuilder._door_at(cut, InteriorBuilder._signed_area(cut), d[0], d[1], floor_, t).ground)
+					outside += at_door / ins.size()
+					low = minf(low, at_door)
+				if usual > floor_ - 2.0 and floor_ - outside > 0.8:
 					pad = [snappedf(outside + 0.2, 0.01), 8.0]
+				if minf(floor_, pad[0] + 0.12 if not pad.is_empty() else INF) - low > 1.1:
+					pad = [snappedf(outside + 0.1, 0.01), -10.0]          # on a slope
 			if not pad.is_empty():
 				print("  %d %s: floor %.2f, ground up to %.2f, %.2f around it: %s" % [n, k, floor_, high, usual, pad])
 				for p in ring:
