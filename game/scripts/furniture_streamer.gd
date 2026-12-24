@@ -163,7 +163,7 @@ func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
 
 
 func _put_block(key: String, it: Dictionary, n: int, r: Dictionary) -> void:
-	if it.node == null or not is_instance_valid(it.node):
+	if it.node == null or not is_instance_valid(it.node) or it.mart.get(n) is Dictionary:
 		return
 	var node := _node(r)
 	it.node.add_child(node)

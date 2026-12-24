@@ -301,12 +301,13 @@ static func search(game: Node, it: Dictionary, path: String) -> Array:
 		await tree.create_timer(0.2).timeout
 	await tree.physics_frame
 	await tree.physics_frame
-	var spots := _walk(it, player, 0.25 if it.has("mart") else 0.2, streamer.door_of(it.k, it.bi))
+	var ring := InteriorBuilder._ring(streamer._loaded[it.k].data.vec.buildings[it.bi])
+	var spots := _walk(it, player, 0.25 if it.has("mart") else 0.2, streamer.door_of(it.k, it.bi), ring)
 	var by_place := _by_place(spots)
 	var left: Array = it.containers.filter(func(c): return _place_to_search(game, it, c, _around(it, c, by_place)).is_empty())
 	if not left.is_empty():
 		# Some ways are only just wide enough: look closer.
-		spots = _walk(it, player, 0.14 if it.has("mart") else 0.08, streamer.door_of(it.k, it.bi))
+		spots = _walk(it, player, 0.14 if it.has("mart") else 0.08, streamer.door_of(it.k, it.bi), ring)
 		by_place = _by_place(spots)
 		left = left.filter(func(c): return _place_to_search(game, it, c, _around(it, c, by_place)).is_empty())
 	for c: Dictionary in left:
@@ -402,7 +403,7 @@ static func _place_to_search(game: Node, it: Dictionary, c: Dictionary, spots: A
 
 
 ## Where the player's body fits and can get to from the doors, on a grid, on all storeys.
-static func _walk(it: Dictionary, player: Player, step: float, door := {}) -> Array:
+static func _walk(it: Dictionary, player: Player, step: float, door := {}, ring := PackedVector2Array()) -> Array:
 	var space := player.get_world_3d().direct_space_state
 	var body := PhysicsShapeQueryParameters3D.new()
 	var cap := CapsuleShape3D.new()
@@ -460,6 +461,7 @@ static func _walk(it: Dictionary, player: Player, step: float, door := {}) -> Ar
 				var uv: Vector2 = e.room.frame.to_uv(box.position + Vector2(x, y) * step * 0.5)
 				rooms[Vector3i(roundi(uv.x / step), e.k, roundi(uv.y / step))] = true
 	var ways_out := []
+	var out_at := []                 # places outside of the walls
 	if it.has("mart"):
 		floors[0] = float(it.homes[0].z)
 		ways_out = InteriorBuilder.all_doors(door)
@@ -473,6 +475,9 @@ static func _walk(it: Dictionary, player: Player, step: float, door := {}) -> Ar
 			var uv := Vector2(q.x, q.z) * step
 			if ways_out.any(func(d): return uv.distance_to(d.c) < 4.0 and (uv - (d.c as Vector2)).dot(d["in"]) < 0.1):
 				continue
+			if not Geometry2D.is_point_in_polygon(uv, ring) and not Geometry2D.is_point_in_polygon(uv + Vector2(0.003, 0.007), ring):
+				out_at.append(uv.snappedf(0.1))
+				continue
 		elif not rooms.has(q):
 			continue
 		seen[q] = true
@@ -483,6 +488,8 @@ static func _walk(it: Dictionary, player: Player, step: float, door := {}) -> Ar
 		out.append(spot)
 		for o: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
 			queue.append(q + o)
+	if not out_at.is_empty():
+		print("AUTOTEST walk: %d ways out through a wall, such as at %s; doors %s" % [out_at.size(), out_at.slice(0, 6), ways_out.map(func(d): return [d.get("use", ""), (d.c as Vector2).snappedf(0.1)])])
 	return out
 
 

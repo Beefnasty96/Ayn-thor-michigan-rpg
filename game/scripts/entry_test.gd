@@ -86,7 +86,7 @@ func _visit(k: Vector2i, bi: int) -> bool:
 		await get_tree().process_frame
 		OS.delay_msec(3)
 		var it: Dictionary = world._interiors.get(key, {})
-		if it.has("windows") and world.interiors_pending() == 0 and (it.get("homes", []).is_empty() or it.has("furniture")):
+		if it.has("windows") and world.interiors_pending() == 0 and (it.get("homes", []).is_empty() or it.has("furniture") or it.has("containers")):
 			for _f in 4:
 				await get_tree().physics_frame
 			return int(it.floors) > 0

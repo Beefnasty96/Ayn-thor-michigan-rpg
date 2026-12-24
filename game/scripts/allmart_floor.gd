@@ -611,13 +611,13 @@ var dropped := 0
 var _wide := PackedByteArray()          ## what _wide_enough() found: 0 not looked at, 1 yes, 2 no
 
 
-## Is a cell of the grid in the room, and somebody's width from its walls?
+## Is a cell of the grid in the room, and far enough from its walls to stand there?
 func _wide_enough(x: int, y: int, nx: int, r: int) -> bool:
 	var known := _wide[y * nx + x]
 	if known == 0:
 		var at := _box.position + Vector2(x + 0.5, y + 0.5) * STEP
 		var ok := _planner.room_at(at) == r
-		for d: Vector2 in [Vector2(0.36, 0), Vector2(-0.36, 0), Vector2(0, 0.36), Vector2(0, -0.36)]:
+		for d: Vector2 in [Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 0.45), Vector2(0, -0.45)]:
 			ok = ok and _planner.room_at(at + d) == r
 		known = 1 if ok else 2
 		_wide[y * nx + x] = known
@@ -666,7 +666,7 @@ func _seen(o: Dictionary, grid: PackedByteArray, nx: int, ny: int) -> bool:
 ## Is there room for somebody between the wall and a piece?
 func _standing(p: Vector2, piece: Rect2) -> bool:
 	var room := _planner.room_at(p)
-	for d: Vector2 in [Vector2(0.37, 0), Vector2(-0.37, 0), Vector2(0, 0.37), Vector2(0, -0.37)]:
+	for d: Vector2 in [Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 0.45), Vector2(0, -0.45)]:
 		if not piece.has_point(p + d) and _planner.room_at(p + d) != room:
 			return false
 	return true
