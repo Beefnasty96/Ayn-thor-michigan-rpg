@@ -107,7 +107,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := WeijerMaker.new()
+	var maker := VulvaleanMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)

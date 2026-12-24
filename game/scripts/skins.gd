@@ -218,7 +218,21 @@ const WJ_COFFEE := 212
 const WJ_BULK := 213
 const G_WINE := 214
 const G_BEER := 215
-const COUNT := 216
+const VV_NAME_A := 216
+const VV_NAME_B := 217
+const VV_DROP := 218
+const VV_OUT := 219
+const FS_NAME_A := 220
+const FS_NAME_B := 221
+const FS_FAMILY := 222
+const FS_OUT := 223
+const VV_PRICES := 224
+const FS_PRICES := 225
+const VV_POSTERS := 226
+const VV_BITS := 227
+const VV_WRENCHES := 228
+const VV_ENGINE := 229
+const COUNT := 230
 
 
 ## A colour with a furniture texture.
