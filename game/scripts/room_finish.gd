@@ -51,6 +51,7 @@ var theme := McFatface.MANSARD      ## of a McFatface, a Clown Bitch, a Taco She
 var clowns := false                 ## it is a Clown Bitch
 var tacos := false                  ## it is a Taco Shell
 var royal := false                  ## it is a Burger Queen
+var ward := {}                      ## a hospital: its line in the data (Hospital)
 var _seen := {}
 
 
@@ -103,6 +104,9 @@ func _make(role: String, use: String) -> Dictionary:
 		f.wall = _t(S.PAINT if rng.randf() < 0.6 else S.ORANGE_PEEL, pick(PALE))
 	elif worn or rng.randf() < 0.3:
 		f.ceiling = _t(S.POPCORN if not worn else S.PLASTER_CRACKED, WHITE)
+	if not ward.is_empty():
+		_hospital(f, role)
+		return f
 	match role:
 		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":
 			_burgers(f, role)
@@ -360,6 +364,92 @@ func _mechanic(f: Dictionary, role: String) -> void:
 		_:
 			f.wall = _t(S.PAINT if vulva else S.WOOD_PANEL, light if vulva else Color(0.46, 0.33, 0.22))
 			f.floor = _t(S.VCT, Color(0.66, 0.64, 0.60))
+
+
+## A hospital, each with a floor, a color and a way of its own to keep stretchers from ruining the walls.
+func _hospital(f: Dictionary, role: String) -> void:
+	var n := int(ward.i)
+	var hue := HospitalFurnish.hue(ward)
+	var soft := hue.lerp(Color(0.90, 0.90, 0.87), 0.72)
+	var band := hue.lerp(Color(0.80, 0.82, 0.80), 0.35)
+	var hall := [_t(S.VCT, Color(0.80, 0.79, 0.75)), _t(S.TERRAZZO, Color(0.80, 0.78, 0.73)), _t(S.LINOLEUM, Color(0.76, 0.76, 0.73)), _t(S.VCT, Color(0.74, 0.76, 0.76))][n % 4] as Color
+	var plank := _t(S.LAMINATE, [Color(0.70, 0.55, 0.39), Color(0.62, 0.50, 0.39), Color(0.74, 0.64, 0.50)][n % 3])
+	var warm := n % 3 == 0          # wood in the patients' rooms
+	f.wall = _t(S.PAINT, [Color(0.91, 0.90, 0.86), Color(0.89, 0.90, 0.89), Color(0.92, 0.89, 0.82)][n / 2 % 3])
+	f.ceiling = _t(S.CEILING_2X2 if n % 5 < 2 else S.CEILING_2X4, WHITE)
+	f.floor = hall
+	f.skirt = SKIRT_GREY
+	match role.trim_prefix("hp_"):
+		"or", "cath", "scrub", "endo", "trauma":
+			var green := role != "hp_cath" and n % 2 == 0
+			f.wall = _t(S.PAINT, Color(0.87, 0.91, 0.90))
+			_low(f, S.TILE_SQUARE, Color(0.62, 0.78, 0.73) if green else Color(0.66, 0.76, 0.83), 2.05 if role in ["hp_or", "hp_scrub"] else 1.3)
+			f.floor = _t(S.EPOXY, Color(0.62, 0.70, 0.67) if green else Color(0.62, 0.67, 0.72))
+			f.ceiling = _t(S.PAINT, WHITE)
+		"mri", "ct", "linac", "xray", "hyper":
+			f.wall = _t(S.PAINT, soft)
+			_low(f, S.PAINT, band, 1.1)
+			f.floor = _t(S.LINOLEUM, Color(0.72, 0.74, 0.75)) if not warm else plank
+		"icu", "ward", "delivery", "nursery", "nicu", "recovery", "bay", "eeg", "exam", "stress", "cast", "eye", "ultra", "draw", "infusion", "dialysis":
+			if rng.randf() < 0.55:
+				_low(f, S.PAINT, soft.darkened(0.04), 1.05)
+			elif rng.randf() < 0.5:
+				f.wall = _t(S.PAINT, soft)
+			if warm and role in ["hp_ward", "hp_delivery", "hp_infusion", "hp_eeg"]:
+				f.floor = plank
+		"kid", "play":
+			f.wall = _t(S.PAINT, pick([Color(0.70, 0.84, 0.90), Color(0.94, 0.86, 0.62), Color(0.76, 0.88, 0.72), Color(0.93, 0.78, 0.72)]))
+			_low(f, S.PAINT, pick([Color(0.40, 0.64, 0.76), Color(0.88, 0.62, 0.30), Color(0.48, 0.70, 0.50)]), 0.95)
+			f.floor = _t(S.LINOLEUM, Color(0.78, 0.76, 0.66)) if role == "hp_kid" else _t(S.CARPET_TILES, Color(0.44, 0.58, 0.66))
+		"restroom", "tub", "pool":
+			_low(f, [S.TILE_SQUARE, S.TILE_SUBWAY, S.TILE_BAND][n % 3], Color(0.86, 0.88, 0.87) if role != "hp_pool" else Color(0.56, 0.74, 0.80), 1.6)
+			f.floor = _t(S.TILE_MOSAIC, [Color(0.62, 0.64, 0.65), Color(0.68, 0.64, 0.57)][n % 2])
+		"morgue":
+			f.wall = _t(S.TILE_SQUARE, Color(0.80, 0.84, 0.82))
+			f.floor = _t(S.TILE_MOSAIC, Color(0.52, 0.56, 0.56))
+			f.ceiling = _t(S.PAINT, Color(0.84, 0.85, 0.83))
+		"laundry", "shop", "supply", "linen", "pantry":
+			f.wall = _t(S.CMU_PAINTED, Color(0.86, 0.86, 0.82))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.60, 0.59, 0.57)) if role in ["hp_laundry", "hp_shop"] else hall
+			f.ceiling = _t(S.METAL_DECK, Color(0.76, 0.77, 0.77)) if role in ["hp_laundry", "hp_shop"] else f.ceiling
+		"kitchen":
+			f.wall = _t(S.TILE_SQUARE, Color(0.88, 0.89, 0.87))
+			f.floor = _t(S.TERRACOTTA_FLOOR, Color(0.52, 0.34, 0.27))
+		"lobby", "erwait", "wait", "cafe", "gift":
+			f.floor = [_t(S.TERRAZZO, Color(0.80, 0.76, 0.69)), _t(S.TILE_LARGE, Color(0.74, 0.71, 0.65)), _t(S.MARBLE, Color(0.78, 0.75, 0.70)), plank][n % 4]
+			if role == "hp_wait" and rng.randf() < 0.5:
+				f.floor = _t(S.CARPET_TILES, hue.lerp(Color(0.46, 0.46, 0.46), 0.55))
+			if role in ["hp_lobby", "hp_cafe"]:
+				f.wall = [_t(S.PAINT, soft), _t(S.WP_GRASSCLOTH, Color(0.84, 0.80, 0.70)), _t(S.WOOD_SLATS, Color(0.66, 0.50, 0.35)), _t(S.TRAVERTINE, Color(0.84, 0.79, 0.70))][n / 4 % 4]
+			else:
+				f.wall = _t(S.PAINT, soft)
+		"chapel":
+			f.wall = _t(S.PAINT, Color(0.90, 0.85, 0.74))
+			_low(f, S.RAISED_PANEL, Color(0.50, 0.34, 0.21), 1.0)
+			f.floor = _t(S.CARPET, Color(0.42, 0.19, 0.21) if n % 2 == 0 else Color(0.25, 0.32, 0.44))
+			f.ceiling = _t(S.CEILING_BOARDS, Color(0.62, 0.45, 0.29))
+		"gym", "ball":
+			f.wall = _t(S.PAINT, soft)
+			_low(f, S.PAINT, band, 1.2)
+			f.floor = _t(S.GYM_FLOOR, Color(0.76, 0.58, 0.38)) if role == "hp_ball" else _t(S.RUBBER, Color(0.42, 0.46, 0.50))
+		"cell":
+			f.wall = _t(S.CMU_PAINTED, pick([Color(0.84, 0.86, 0.82), Color(0.80, 0.85, 0.86)]))
+			f.ceiling = _t(S.PAINT, WHITE)
+		"day", "group", "lounge":
+			f.wall = _t(S.PAINT, pick([soft, Color(0.90, 0.85, 0.72)]))
+			f.floor = pick([plank, hall])
+		"lab", "blood", "pharmacy":
+			f.wall = _t(S.PAINT, Color(0.91, 0.92, 0.92))
+			f.floor = _t(S.EPOXY, Color(0.70, 0.71, 0.71)) if n % 2 == 0 else hall
+		"office", "records", "locker", "nurse", "security":
+			f.wall = _t(S.PAINT, pick([soft, Color(0.90, 0.88, 0.82)]))
+			if role == "office":
+				f.floor = pick([_t(S.CARPET_TILES, hue.lerp(Color(0.42, 0.42, 0.42), 0.65)), _t(S.CARPET_LOOP, Color(0.50, 0.48, 0.45)), hall])
+		_:
+			# The corridors: a rail along the wall, a band of the hospital's color under it.
+			_low(f, [S.PAINT, S.PAINT, S.BEADBOARD, S.TILE_SQUARE][n % 4], band if n % 2 == 0 else soft.darkened(0.08), 0.98)
+	if String(ward.k) == Hospital.SHUT:
+		f.wall = _t(S.PLASTER_CRACKED, Color(0.78, 0.76, 0.69))
 
 
 ## The dining room of a Clown Bitch.

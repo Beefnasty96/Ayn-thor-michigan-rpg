@@ -1,0 +1,337 @@
+class_name Hospital
+extends RefCounted
+## Every real hospital in Michigan, built like the real one: with its own wings and towers at their real
+## height, its real name on it, the emergency entrance and the helipads where they are, and the departments
+## it is known for. What is known about each is in res://data/hospitals.json (tools/hospitals.py).
+##
+## The map has a hospital as one big building with one height. prepare() puts its wings in the place of
+## that, each a building of its own with "hosp" in it:
+##   {"h": the hospital's line in the data, "id": which wing, "w": its line, "main": 1 if not only offices, "name": of
+##    the building, "links": openings to other wings, see _links(), "dir": the way its corridors run, "z": lowest floor,
+##    "use": {"main" and "er": [wall, meters along it]} if that is where people come in}
+## Wings that meet are open to each other on every floor they share (Passages closes the way with fire doors until
+## the next wing's inside is there).
+
+const KIND := "hospital"
+const PATH := "res://data/hospitals.json"
+const TILE := MapTileBuilder.TILE
+const STOREY := 4.1                ## floor to floor, as in tools/hospitals.py
+const LINK_H := 2.35               ## the openings between wings
+const SHUT := "x"                  ## closed for good
+
+## Walls, "l" in the data: what a real one looks like, as BuildingFinish wants it: [layer, colour] of the walls, the same for
+## the foot, how high that goes, and the windows.
+const LOOKS := {
+	"red": [[Surfaces.BRICK, Color(0.58, 0.33, 0.26)], [Surfaces.CONCRETE_PANEL, Color(0.74, 0.71, 0.66)], 0.9, Facade.PUNCHED],
+	"brown": [[Surfaces.BRICK_BLEND, Color(0.50, 0.38, 0.31)], [Surfaces.CONCRETE_PANEL, Color(0.66, 0.62, 0.56)], 0.9, Facade.OFFICE],
+	"tan": [[Surfaces.BRICK, Color(0.76, 0.66, 0.53)], [Surfaces.CMU_SPLIT, Color(0.60, 0.54, 0.46)], 0.9, Facade.OFFICE],
+	"white": [[Surfaces.CONCRETE_PANEL, Color(0.86, 0.86, 0.83)], [Surfaces.GRANITE, Color(0.46, 0.46, 0.47)], 0.9, Facade.OFFICE],
+	"gray": [[Surfaces.METAL_PANEL, Color(0.68, 0.70, 0.72)], [Surfaces.LEDGESTONE, Color(0.48, 0.47, 0.46)], 1.2, Facade.OFFICE],
+	"stone": [[Surfaces.ASHLAR, Color(0.76, 0.71, 0.62)], [Surfaces.RUSTICATED, Color(0.62, 0.58, 0.52)], 1.2, Facade.PUNCHED],
+	"wood": [[Surfaces.WOOD_CLADDING, Color(0.60, 0.43, 0.29)], [Surfaces.LEDGESTONE, Color(0.54, 0.50, 0.45)], 1.4, Facade.OFFICE],
+	"glass": [[Surfaces.METAL_PANEL, Color(0.62, 0.70, 0.76)], [Surfaces.GRANITE, Color(0.36, 0.37, 0.40)], 0.9, Facade.CURTAIN],
+}
+
+static var _list: Array = []
+static var _by_tile := {}          ## Vector2i -> [[hospital, building], ...]
+static var _read := false
+static var _lock := Mutex.new()
+
+
+# ------------------------------------------------------------------ the data
+
+static func all() -> Array:
+	_lock.lock()
+	if not _read:
+		_read = true
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+		if data is Dictionary:
+			_list = data.hospitals
+		for hi in _list.size():
+			_get_ready(hi)
+	_lock.unlock()
+	return _list
+
+
+static func _get_ready(hi: int) -> void:
+	var h: Dictionary = _list[hi]
+	h["i"] = hi
+	var box := Rect2()
+	for bi in h.bld.size():
+		var b: Dictionary = h.bld[bi]
+		var k := Vector2i(int(b.tile[0]), int(b.tile[1]))
+		if not _by_tile.has(k):
+			_by_tile[k] = []
+		_by_tile[k].append([hi, bi])
+		for w: Dictionary in b.w:
+			w["use"] = {}
+			w["links"] = []
+			# (InteriorBuilder._ring() leaves out points that are the same as the one before: the walls would have other numbers.)
+			var o := []
+			for q in range(0, w.o.size(), 2):
+				var n := o.size()
+				if n == 0 or Vector2(o[n - 2], o[n - 1]).distance_to(Vector2(w.o[q], w.o[q + 1])) > 0.02:
+					o.append_array([w.o[q], w.o[q + 1]])
+			while o.size() > 6 and Vector2(o[0], o[1]).distance_to(Vector2(o[-2], o[-1])) <= 0.02:
+				o.resize(o.size() - 2)
+			w.o = o
+			for q in range(0, w.o.size(), 2):
+				var p := Vector2(w.o[q], w.o[q + 1])
+				box = Rect2(p, Vector2.ZERO) if box.size == Vector2.ZERO and box.position == Vector2.ZERO else box.expand(p)
+	h["box"] = Rect2(Vector2(h.x, h.y0) + box.position, box.size)
+	for l: Array in h.links:
+		h.bld[l[0]].w[l[1]].links.append({"at": Vector2(l[4], l[5]), "w": float(l[6]), "k": int(l[7]), "n": int(l[9]), "to": [int(l[2]), int(l[3])], "first": true})
+		h.bld[l[2]].w[l[3]].links.append({"at": Vector2(l[4], l[5]), "w": float(l[6]), "k": int(l[8]), "n": int(l[9]), "to": [int(l[0]), int(l[1])], "first": false})
+	for use: String in ["main", "er"]:
+		if not h[use] is Array:
+			continue
+		var at := Vector2(h[use][0], h[use][1])
+		var best := {}
+		var near := 3.0
+		for b: Dictionary in h.bld:
+			for w: Dictionary in b.w:
+				var hit := _on_wall(w.o, at)
+				if hit[2] < near:
+					near = hit[2]
+					best = w
+		if not best.is_empty():
+			best.use[use] = _on_wall(best.o, at).slice(0, 2)
+
+
+## Which wall of an outline a point is on, how far along it, and how far away: [wall, meters, meters].
+static func _on_wall(o: Array, p: Vector2) -> Array:
+	var out := [0, 0.0, INF]
+	var n := o.size() / 2
+	for q in n:
+		var a := Vector2(o[q * 2], o[q * 2 + 1])
+		var b := Vector2(o[(q + 1) % n * 2], o[(q + 1) % n * 2 + 1])
+		var c := Geometry2D.get_closest_point_to_segment(p, a, b)
+		if c.distance_to(p) < float(out[2]) - 0.001:
+			out = [q, a.distance_to(c), c.distance_to(p)]
+	return out
+
+
+## [[hospital, building], ...] whose middle is on a tile.
+static func on_tile(k: Vector2i) -> Array:
+	all()
+	return _by_tile.get(k, [])
+
+
+## Hospitals with something within `around` meters of a tile.
+static func near(k: Vector2i, around := 30.0) -> Array:
+	var tile := Rect2(k.x * TILE, k.y * TILE, TILE, TILE).grow(around)
+	return all().filter(func(h): return (h.box as Rect2).intersects(tile))
+
+
+static func is_wing(b: Dictionary) -> bool:
+	return b.has("hosp")
+
+
+## A point in the data to the tile. Map angles turn the other way: v runs south.
+static func _local(t: Dictionary, h: Dictionary, p: Vector2) -> Vector2:
+	return McFatface._local(t, float(h.x) + p.x, float(h.y0) + p.y)
+
+
+static func _way(degrees: float) -> Vector2:
+	return Vector2.from_angle(-deg_to_rad(degrees))
+
+
+# ------------------------------------------------------------------ the ground
+
+## Take down the ground that would come through a floor. Before anything is drawn on it.
+static func level(t: Dictionary) -> void:
+	if t.has("hosp") or t.get("open_water", false):
+		return
+	var side: float = t.s
+	var n := int(t.n) + 1
+	for h: Dictionary in near(Vector2i(t.i, t.j)):
+		var heights: PackedFloat32Array = t.h
+		for b: Dictionary in h.bld:
+			for w: Dictionary in b.w:
+				var ring := _outline(t, h, w)
+				var box := _box(ring).grow(side)
+				if not box.intersects(Rect2(0, 0, TILE, TILE), true):
+					continue
+				var most: float = float(w.z) - 0.14
+				for r in range(maxi(0, ceili(box.position.y / side)), mini(n, floori(box.end.y / side) + 1)):
+					for c in range(maxi(0, ceili(box.position.x / side)), mini(n, floori(box.end.x / side) + 1)):
+						if heights[r * n + c] <= most:
+							continue
+						# Every corner of a square of the ground that a floor is over.
+						var p := Vector2(c, r) * side
+						var near_ := Geometry2D.is_point_in_polygon(p, ring)
+						for q in ring.size():
+							near_ = near_ or p.distance_to(Geometry2D.get_closest_point_to_segment(p, ring[q], ring[(q + 1) % ring.size()])) < side * 1.15
+						if near_:
+							heights[r * n + c] = most
+		t.h = heights
+
+
+static func _outline(t: Dictionary, h: Dictionary, w: Dictionary) -> PackedVector2Array:
+	var ring := PackedVector2Array()
+	for q in range(0, w.o.size(), 2):
+		ring.append(_local(t, h, Vector2(w.o[q], w.o[q + 1])))
+	return ring
+
+
+static func _box(ring: PackedVector2Array) -> Rect2:
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	return box
+
+
+# ------------------------------------------------------------------ the buildings
+
+## Put the wings of this tile's hospitals where the map has them in one. Works on a decoded tile, once.
+static func prepare(t: Dictionary) -> void:
+	if t.has("hosp") or t.get("open_water", false):
+		return
+	t["hosp"] = {}                 # wing -> number of the building
+	var k := Vector2i(t.i, t.j)
+	var here := on_tile(k)
+	if not t.vec.has("buildings"):
+		if here.is_empty():
+			return
+		t.vec["buildings"] = []
+	var buildings: Array = t.vec.buildings
+	for e: Array in here:
+		var h: Dictionary = _list[e[0]]
+		var bld: Dictionary = h.bld[e[1]]
+		var old := McFatface._building_at(buildings, _local(t, h, Vector2(bld.at[0], bld.at[1])))
+		if old < 0 and not bld.has("new") or old >= 0 and is_wing(buildings[old]):
+			continue
+		for wi in bld.w.size():
+			var b := _wing(t, h, e[1], wi)
+			if old >= 0 and wi == 0:
+				buildings[old] = b
+				b["hosp"]["bi"] = old
+			else:
+				b["hosp"]["bi"] = buildings.size()
+				buildings.append(b)
+			t.hosp[b.hosp.id] = b.hosp.bi
+			McFatface._clear_plants(t, b, {})
+	for h: Dictionary in near(k):
+		for r: Array in h.ramps:
+			if int(r[3]) == t.i and int(r[4]) == t.j:
+				var bi := McFatface._building_at(buildings, _local(t, h, Vector2(r[0], r[1])))
+				if bi >= 0 and not is_wing(buildings[bi]) and not buildings[bi].has("g"):
+					buildings[bi].t = float(buildings[bi].b) + float(r[2])
+					buildings[bi].c = "parking"
+
+
+static func _wing(t: Dictionary, h: Dictionary, bi: int, wi: int) -> Dictionary:
+	var bld: Dictionary = h.bld[bi]
+	var w: Dictionary = bld.w[wi]
+	var ring := _outline(t, h, w)
+	var o := []
+	var low := INF
+	for p in ring:
+		o.append_array([p.x, p.y])
+		low = minf(low, MapTileBuilder.height_at(t, p.x, p.y))
+	var z: float = w.z
+	var hosp := {"h": h, "id": "%d_%d_%d" % [h.i, bi, wi], "w": w, "main": int(bld.main), "name": String(bld.n) if String(bld.n) != "" else String(h.n),
+		"dir": _way(w.d), "z": z, "use": w.use, "links": [], "tower": int(w.f) >= 5}
+	var turn := InteriorBuilder._signed_area(ring) > 0.0
+	for l: Dictionary in w.links:
+		var hit := _on_wall(w.o, l.at)
+		var q: int = hit[0]
+		var a := ring[q]
+		var b := ring[(q + 1) % ring.size()]
+		var e := (b - a).normalized()
+		var wide: float = minf(l.w, a.distance_to(b) - 0.3)
+		var s := clampf(float(hit[1]) - wide * 0.5, 0.15, maxf(a.distance_to(b) - wide - 0.15, 0.15))
+		var to: Dictionary = h.bld[l.to[0]]
+		hosp.links.append({"q": q, "s": s, "w": wide, "e": e, "in": Vector2(-e.y, e.x) if turn else Vector2(e.y, -e.x), "c": a + e * (s + wide * 0.5), "k": l.k, "n": l.n,
+			"first": l.first, "to": "%d_%d_%d" % [h.i, l.to[0], l.to[1]], "tile": Vector2i(int(to.tile[0]), int(to.tile[1]))})
+	return {"o": o, "i": [], "c": "hospital" if int(bld.main) == 1 else "clinic", "b": minf(low, z) - 0.4, "t": z + float(w.h), "r": McFatface._flat_roof(ring), "hosp": hosp}
+
+
+## Nobody else has their name on these: the hospital's own is on them.
+static func rename(buildings: Array, listings: Dictionary) -> void:
+	for bi in buildings.size():
+		if is_wing(buildings[bi]):
+			listings[bi] = []
+
+
+## Storeys of a wing, for Facade.storeys. The walls may go on above the ceiling.
+static func storeys(b: Dictionary, avail: float) -> Array:
+	var n := int(b.hosp.w.f)
+	return [n, STOREY if n > 1 else minf(avail, STOREY)]
+
+
+## The windows of each wall, for Facade.layout: [street level, above].
+static func windows(b: Dictionary, plan: Dictionary) -> Array:
+	var look: Array = LOOKS.get(look_of(b), LOOKS.tan)
+	var out := []
+	for q in b.o.size() / 2:
+		out.append([look[3], look[3]])
+	for d: Dictionary in InteriorBuilder.all_doors(plan):
+		if d.get("use", "") in ["main", "er"]:
+			out[d.q][0] = Facade.SHOP
+	return out
+
+
+static func look_of(b: Dictionary) -> String:
+	return b.hosp.h.l[1 if b.hosp.tower else 0]
+
+
+# ------------------------------------------------------------------ ways in
+
+## Doors of a wing: the main and the emergency entrance where they are, else a side door where there is
+## room for one. A wing with other wings on all sides has none: then the plan is of an opening ("inner").
+static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: PackedVector2Array, area: float, occ: Dictionary, bi: int) -> Dictionary:
+	var hosp: Dictionary = b.hosp
+	var fl: float = hosp.z
+	var out := []
+	for use: String in hosp.use:
+		var q: int = hosp.use[use][0]
+		var seg := ring[q].distance_to(ring[(q + 1) % ring.size()])
+		var mid: float = hosp.use[use][1]
+		for x: float in ([-1.7, 1.7] if seg > 8.0 else [0.0]):
+			var s := clampf(clampf(mid, 2.6, maxf(seg - 2.6, 2.6)) + x - InteriorBuilder.DOOR_W * 0.5, 0.3, maxf(seg - 1.3, 0.3))
+			var d := InteriorBuilder._door_at(ring, area, q, s, fl, t)
+			d["use"] = use
+			out.append(d)
+	if out.is_empty():
+		var d := InteriorBuilder._best_door(t, grid, ring, area, fl, occ, bi)
+		if not d.is_empty() and absf(fl - float(d.ground)) < 2.4:
+			d["use"] = "side"
+			out.append(d)
+	if out.is_empty():
+		var at_ground: Array = hosp.links.filter(func(l): return l.k == 0)
+		if at_ground.is_empty():
+			return {}
+		var l: Dictionary = at_ground[0]
+		var d := InteriorBuilder._door_at(ring, area, l.q, l.s, fl, t, l.w)
+		d["inner"] = true
+		out.append(d)
+	var plan: Dictionary = out[0]
+	plan["extra"] = out.slice(1)
+	plan["units"] = []
+	plan["links"] = hosp.links
+	plan["hosp"] = int(hosp.h.i)
+	return plan
+
+
+## Pieces of a wall (Facade.pieces) without the openings to other wings. from, to: storeys the pieces are of.
+static func open_links(pieces: Array, plan: Dictionary, q: int, floor0: float) -> Array:
+	for l: Dictionary in plan.get("links", []):
+		if l.q != q:
+			continue
+		for k in range(l.k, l.k + l.n):
+			var z := floor0 + k * STOREY
+			var out := []
+			for pc: Array in pieces:
+				var x0 := maxf(pc[0], l.s)
+				var x1 := minf(pc[1], l.s + l.w)
+				var z0 := maxf(pc[2], z)
+				var z1 := minf(pc[3], z + LINK_H)
+				if x1 - x0 < 0.005 or z1 - z0 < 0.005:
+					out.append(pc)
+					continue
+				for r: Array in [[pc[0], x0, pc[2], pc[3]], [x1, pc[1], pc[2], pc[3]], [x0, x1, pc[2], z0], [x0, x1, z1, pc[3]]]:
+					if r[1] - r[0] > 0.005 and r[3] - r[2] > 0.005:
+						out.append(r + [pc[4]])
+			pieces = out
+	return pieces

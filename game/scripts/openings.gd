@@ -13,7 +13,7 @@ enum { SHUT, OPEN, BROKEN, CLEARED }
 
 const OPENS := [Facade.HOUSE, Facade.SHUTTERS, Facade.PUNCHED, Facade.APARTMENT]     ## the others have fixed panes
 ## Of a hundred doors, how many are locked. Never one of a building you couldn't get into another way.
-const LOCKED := {"house": 75, "garage": 75, "shed": 75}
+const LOCKED := {"house": 75, "garage": 75, "shed": 75, "hospital": 20}
 const LOCKED_ELSE := 60
 const LATCHED := 55                  ## of a hundred windows that open, how many are latched on the inside
 const WIDE := 1024                   ## pixels of the texture: bays counted per building

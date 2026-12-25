@@ -138,6 +138,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	elif cls in BLANK or avail < 2.3:
 		kind = "silo"
 	var st := storeys(kind, absf(area), avail) if not b.has("vv") else Vulvalean.storeys(b, kind, absf(area), avail)
+	if Hospital.is_wing(b):
+		st = Hospital.storeys(b, avail)
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)
@@ -145,7 +147,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var doors := InteriorBuilder.all_doors(door_plan)
 	var out := {"id": building_id(t.i, t.j, bi), "kind": kind, "floor": floor0, "floors": st[0], "storey": st[1],
 		"rnd": rnd, "masonry": masonry, "top": wall_top - floor0, "finish": finish}
-	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, b.get("amt", b.get("mcf", b.get("vv", {}))).get("glass", []))
+	var glass: Array = b.get("amt", b.get("mcf", b.get("vv", {}))).get("glass", []) if not Hospital.is_wing(b) else Hospital.windows(b, door_plan)
+	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():
 		for d: Dictionary in doors:
@@ -176,7 +179,9 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 		for d in doors:
 			front = front or int(d.q) == q
 		var st := styles(kind, masonry, floors, storey, front, rnd)
-		if q < glass.size():
+		if q < glass.size() and glass[q] is Array:
+			st = glass[q]                 # a hospital
+		elif q < glass.size():
 			st = [glass[q] if glass[q] is int else (SHOP if glass[q] else NONE), st[1] if floors > 1 else NONE]      # a McFatface or a weed shop: windows round the dining room; an All-Mart: at its entrances
 		var from := 0
 		if seg > 0.5 and not front and not occ.is_empty():

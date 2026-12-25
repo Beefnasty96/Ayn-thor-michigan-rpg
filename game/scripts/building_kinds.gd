@@ -56,7 +56,7 @@ static func of_category(cat: String) -> String:
 	if c.contains("juice") or c.contains("smoothie"):
 		return "cafe"
 	for pair in [
-		[["hospital", "emergency"], "hospital"],
+		[["hospital", "emergency"], "clinic"],                     # the real hospitals are known by name, see Hospital
 		[["school", "place_of_learning", "college", "university", "education", "preschool", "kindergarten",
 			"campus", "tutoring", "day_care", "child_care"], "school"],
 		[["worship", "church", "religious_organization", "mosque", "synagogue", "temple"], "church"],
