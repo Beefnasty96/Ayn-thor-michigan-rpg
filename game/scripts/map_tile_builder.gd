@@ -148,16 +148,24 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		StreetEdges.paint(edges, t)
 		var yards := YardFences.plan(t, occ, plans, edges)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
+		out["mcfatface"] = McFatExterior.build(t, plans, occ)
+		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
+		out["weed"] = WeedExterior.build(t, plans, occ)
+		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
+		var fittings := []
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean"]:
+			if out[chain].has("tris"):
+				fittings.append(out[chain].tris)
+				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
+				out[chain].erase("tris")
+				out[chain].erase("walls")
+		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings))
 		if not open_water:
 			out["trunks"] = {}
 			out["trees"] = _trees(t, assets, out.trunks)
 		out["occ"] = occ
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
-		out["mcfatface"] = McFatExterior.build(t, plans, occ)
-		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
-		out["weed"] = WeedExterior.build(t, plans, occ)
-		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
 	out["ground"] = ImageTexture.create_from_image(Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers))

@@ -194,7 +194,7 @@ func _show(can: bool, delta: float) -> void:
 		player.view_kick = _kick
 
 	# Third person.
-	_far.visible = out
+	_far.visible = out and not player.ladder_hands()
 	_far_hold.weight = move_toward(_far_hold.weight, 1.0 if out and can else 0.0, delta * 6.0)
 	_far_hold.pitch = lerpf(_far_hold.pitch, player.look_pitch() * 0.7 if swinging() else 0.0, 1.0 - exp(-delta * 12.0))
 

@@ -352,6 +352,9 @@ func _keep_free(m: Dictionary) -> void:
 			_blocked.append(f.grow_individual(ends.x + 0.05, ends.y + 0.05, ends.x + 0.05, ends.y + 0.05))
 			for x: float in [f.position[a] - 0.48, f.end[a] + 0.48]:
 				points.append(InteriorBuilder._stair_end(stair, x))
+	if not planner.keep.is_empty() and int(planner.keep.room) == _id:
+		_blocked.append(planner.keep.keep)       # the ladder to the roof
+		points.append(planner.keep.stand)
 	_points = points
 	ways = planner.paths(_id, points)
 	_blocked.append_array(ways)
