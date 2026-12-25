@@ -3,7 +3,7 @@
 
   * Town: no public data says which streets have curbs, so the game puts them where towns are. For
     every 125 m of the state this gives a number that grows with the length of streets, the number of
-    buildings and the length of mapped sidewalks around (within some 250 m). See STREETS below for what
+    buildings and the length of mapped sidewalks around (within some 250 m). At the end it prints what
     comes out in well-known places. The game (street_edges.gd) builds curbs from CURBS on, and sidewalks
     along streets that have none on the map from WALKS on.
   * Fences: every fence, wall, hedge and guard rail mapped in OpenStreetMap (Overture's `infrastructure`
