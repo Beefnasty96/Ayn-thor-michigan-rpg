@@ -10,6 +10,7 @@ var n: int
 var s: float
 var h: PackedFloat32Array
 var nrm: PackedVector3Array     ## terrain vertex normals, same grid as h
+var _cellars := {}              ## 8 m cell -> outlines of the buildings with a basement there
 # Height and normal at the last sampled point.
 var _z := 0.0
 var _nrm := Vector3.UP
@@ -20,6 +21,70 @@ func _init(t: Dictionary, normals: PackedVector3Array) -> void:
 	s = t.s
 	h = t.h
 	nrm = normals
+
+
+## Nothing is laid across buildings with a basement: a path that the map has too close to a house would show in
+## the stairs down. occ: InteriorBuilder.building_grid(), plans: from plan_building().
+func leave_out_cellars(occ: Dictionary, plans: Array) -> void:
+	for cell: Vector2i in occ.cells:
+		for bi: int in occ.cells[cell]:
+			if plans[bi].has("cellar"):
+				if not _cellars.has(cell):
+					_cellars[cell] = []
+				_cellars[cell].append(occ.rings[bi])
+
+
+func _in_cellar(p: Vector2) -> bool:
+	return _cellars.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []).any(func(ring): return Geometry2D.is_point_in_polygon(p, ring))
+
+
+## Could there be a basement under a shape? (Then it has to be cut.)
+func _by_cellar(shape: Array) -> bool:
+	if _cellars.is_empty():
+		return false
+	var box := Rect2(shape[0], Vector2.ZERO)
+	for p: Vector2 in shape:
+		box = box.expand(p)
+	for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+		for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+			if _cellars.has(Vector2i(x, y)):
+				return true
+	return false
+
+
+## What is left of convex pieces outside the basements, in convex pieces.
+func _outside(pieces: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for piece in pieces:
+		var rings := []
+		if piece.size() >= 3:
+			var box := Rect2(piece[0], Vector2.ZERO)
+			for p in piece:
+				box = box.expand(p)
+			for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+				for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+					for ring: PackedVector2Array in _cellars.get(Vector2i(x, y), []):
+						if not ring in rings:
+							rings.append(ring)
+		var left: Array[PackedVector2Array] = [piece]
+		var cut := false
+		for ring: PackedVector2Array in rings:
+			if Geometry2D.intersect_polygons(piece, ring).is_empty():
+				continue
+			cut = true
+			var rest: Array[PackedVector2Array] = []
+			for part in left:
+				rest.append_array(Geometry2D.clip_polygons(part, ring).filter(func(q): return not Geometry2D.is_polygon_clockwise(q)))
+			left = rest
+		if not cut:
+			out.append(piece)
+			continue
+		for part in left:
+			# (decompose_polygon_in_convex() gives up on the slivers that clipping can leave.)
+			var three := Geometry2D.triangulate_polygon(part)
+			for q in range(0, three.size(), 3):
+				out.append(PackedVector2Array([part[three[q]], part[three[q + 1]], part[three[q + 2]]]))
+	return out
 
 
 func _sample(p: Vector2) -> void:
@@ -97,7 +162,7 @@ func _split(poly: PackedVector2Array) -> Array[PackedVector2Array]:
 				out.append(_clip(cell, Vector2.ONE, lim - OVERLAP, -1.0))
 			else:
 				out.append(cell)
-	return out
+	return out if _cellars.is_empty() else _outside(out)
 
 
 ## A strip of ground along the line `ln` (see line()), from `a` to `b` meters left of it.
@@ -208,7 +273,7 @@ func face(acc: MapTileBuilder.Acc, ln: Dictionary, off: float, h0: float, h1: fl
 			var i0 := acc.v.size()
 			acc.add(Vector3(p.x, _z + minf(h0, top), p.y), want, col, Vector2(0.0, x), uv2)
 			acc.add(Vector3(p.x, _z + top, p.y), want, col, Vector2(0.2, x), uv2)
-			if prev >= 0:
+			if prev >= 0 and (_cellars.is_empty() or not _in_cellar(p)):
 				MapTileBuilder._add_tri(acc.idx, acc.v, prev, prev + 1, i0, want)
 				MapTileBuilder._add_tri(acc.idx, acc.v, prev + 1, i0 + 1, i0, want)
 			prev = i0
@@ -231,9 +296,9 @@ func strip(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: V
 	var z2 := _z
 	_sample(c3)
 	var z3 := _z
-	var flat := true
+	var flat := not _by_cellar([c0, c1, c2, c3])
 	var steps := maxi(2, ceili(maxf(c0.distance_to(c1), c3.distance_to(c2)) / 2.6))
-	for k in steps + 1:
+	for k in steps + 1 if flat else 0:
 		var f := float(k) / steps
 		var lo := c0.lerp(c1, f)
 		var up := c3.lerp(c2, f)
@@ -295,7 +360,12 @@ func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Ve
 					bent = bent or absf(_z - lerpf(z0, z1, f)) > 0.006
 	if bent:
 		stops.append_array(cuts)
-		stops.sort()
+	var hides := _by_cellar([p0 - n0 * StreetEdges.GUTTER, p0 + n0 * StreetEdges.STONE, p1 - n1 * StreetEdges.GUTTER, p1 + n1 * StreetEdges.STONE])
+	if hides:
+		var many := ceili(p0.distance_to(p1) / 0.4)
+		for k in range(1, many):
+			stops.append(float(k) / many)
+	stops.sort()
 	stops.append(1.0)
 	var uv2 := Vector2(layer + 1.0, MapTileBuilder.CONCRETE + 1.0)
 	var i0 := acc.v.size()
@@ -313,6 +383,12 @@ func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Ve
 		acc.add(Vector3(p.x + n.x * 0.015, _z + top, p.y + n.y * 0.015), (out + _nrm).normalized(), StreetEdges.CURB_COLOR, Vector2(0.1, along), uv2)
 		acc.add(Vector3(p.x + n.x * StreetEdges.STONE, _z + top, p.y + n.y * StreetEdges.STONE), _nrm, StreetEdges.CURB_COLOR, Vector2(0.3, along), uv2)
 	for k in stops.size() - 1:
+		if hides:
+			var f: float = (stops[k] + stops[k + 1]) * 0.5
+			var mid := p0.lerp(p1, f)
+			var n := n0.lerp(n1, f)
+			if [mid - n * StreetEdges.GUTTER, mid, mid + n * StreetEdges.STONE].any(_in_cellar):
+				continue
 		var a := i0 + k * 5
 		for e: int in [0, 2, 3]:
 			acc.idx.append_array([a + e, a + e + 6, a + e + 1, a + e, a + e + 5, a + e + 6])

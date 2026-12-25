@@ -1,6 +1,6 @@
 class_name GunSound
 extends RefCounted
-## The noises of the pistol, the axe, doors and windows, made from numbers like the engine's.
+## The noises of the pistol, the axe, the shovel, doors and windows, made from numbers like the engine's.
 
 const RATE := 22050
 static var _made := {}
@@ -24,6 +24,10 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"latch": _made[which] = _clicks([[0.0, 0.5, 700.0], [0.06, 0.9, 1100.0]], 0.2)
 			"rattle": _made[which] = _clicks([[0.0, 0.8, 420.0], [0.09, 0.9, 520.0], [0.16, 0.6, 380.0], [0.26, 0.9, 470.0]], 0.42)
 			"sash": _made[which] = _sash()
+			"dig": _made[which] = _earth(0.52, 1.0)
+			"dirt": _made[which] = _earth(0.60, 0.0)
+			"clang": _made[which] = _clang()
+			"lamp": _made[which] = _clicks([[0.0, 0.7, 2100.0], [0.03, 0.4, 3300.0]], 0.09)
 			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
 	return _made[which]
 
@@ -133,6 +137,42 @@ static func _knock() -> AudioStreamWAV:
 		for ring: Array in [[1430.0, 0.22, 14.0], [2310.0, 0.16, 18.0], [3770.0, 0.10, 25.0]]:
 			mix[k] += ring[1] * sin(TAU * ring[0] * t) * exp(-t * ring[2])
 	return _wav(mix, 0.75)
+
+
+## A blade pushed into the ground and the dirt it breaks loose. `cut` 0: only dirt that falls.
+static func _earth(length: float, cut: float) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * length))
+	var low := 0.0
+	var lower := 0.0
+	var grit := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.30)
+		lower = lerpf(lower, n, 0.045)
+		# Grains against the steel come in bursts.
+		grit = maxf(grit * 0.985, rng.randf() if rng.randf() < 0.010 else 0.0)
+		var push := smoothstep(0.0, 0.03, t) * smoothstep(0.20, 0.09, t) * cut
+		var fall := smoothstep(0.10 * cut, 0.10 * cut + 0.09, t) * exp(-(t - 0.1 * cut) * 6.5) * smoothstep(length, length - 0.1, t)
+		mix[k] = push * (low * 0.8 + (n - low) * 0.35 * grit + lower * 3.0) + fall * (low * grit * 1.1 + lower * 2.2)
+	return _wav(mix, 0.75)
+
+
+## The flat of the shovel on something hard: sheet steel that rings and is stopped by the hands.
+static func _clang() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 29
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.6))
+	for k in mix.size():
+		var t := float(k) / RATE
+		mix[k] = sin(TAU * 140.0 * t) * exp(-t * 40.0) + rng.randf_range(-0.6, 0.6) * exp(-t * 110.0)
+		for ring: Array in [[655.0, 0.42, 9.0], [1120.0, 0.34, 11.0], [1874.0, 0.28, 13.0], [2790.0, 0.16, 17.0], [4120.0, 0.08, 24.0]]:
+			mix[k] += ring[1] * sin(TAU * ring[0] * t + 0.6 * sin(TAU * 31.0 * t)) * exp(-t * ring[2])
+	return _wav(mix, 0.7)
 
 
 ## A pane that shatters: a crack, then bits of glass ringing as they land. `crack` 0: only the bits.

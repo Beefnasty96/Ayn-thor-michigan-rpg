@@ -28,7 +28,7 @@ const CORRIDOR_ROOM := {"school": 8.0, "hospital": 4.6, "hotel": 4.2, "apartment
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
 const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
-	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew"]
+	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
 ## Rooms joined by an opening instead of a door.
 const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall"]
 
@@ -483,6 +483,7 @@ func _corridor_stairs(rows: Array, storey: float, door: Vector2, bounds: Array) 
 # ------------------------------------------------------------------ solving a storey
 
 ## Turn `cells` into rooms, walls and doorways. `starts`: points people come in from.
+## level: 0 on the ground floor, -1 in a basement.
 ## Returns {"rooms": [...], "walls": [...]} (see _rooms and _walls); room_at() then tells
 ## which room a point is in, until the next solve().
 func solve(cells: Array, stair: Dictionary, starts: Array, level: int) -> Dictionary:
@@ -494,7 +495,10 @@ func solve(cells: Array, stair: Dictionary, starts: Array, level: int) -> Dictio
 		for c in cells:
 			if (c.rect as Rect2).has_point((stair.flight as Rect2).get_center()):
 				unit = c.unit
-		if hall != stair.room:
+		if level < 0:
+			# In a basement the stairs come down in the big room (the first cell).
+			_cells.append(cell(stair.room, cells[0].role, 0, {"hub": true, "fixed": true, "as": 0}))
+		elif hall != stair.room:
 			_cells.append(cell(hall, "stair", 0, {"hub": true, "fixed": true, "unit": unit}))
 			_cells.append(cell(stair.room, "stair", 0, {"hub": true, "fixed": true, "as": _cells.size() - 1, "unit": unit}))
 		else:

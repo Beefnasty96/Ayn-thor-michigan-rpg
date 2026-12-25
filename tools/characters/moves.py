@@ -420,6 +420,7 @@ class Axe:
     around the handle."""
 
     LEFT_AT = -0.34                      # where the left hand holds it, meters along the handle
+    SLIDES = False                       # whether that hand slides along it where the arm is too short
 
     def __init__(self, hand, handle, edge, slide=0.0):
         self.hand = np.asarray(hand, float)   # the right hand: (left, up, forward) from between the shoulders, for a 1 m leg
@@ -430,17 +431,24 @@ class Axe:
         self.slide = slide               # how far the right hand has slid down the handle, meters
 
 
+class Shovel(Axe):
+    """The same for a shovel, as in tools/weapons/shovel.py: up runs to the blade, forward is out of its hollow face."""
+
+    LEFT_AT = 0.40
+    SLIDES = True
+
+
 FIST = {"knuckle": np.array([-0.030, 0.0, 0.020]), "index": CLOSED, "middle": CLOSED, "ring": CLOSED, "pinky": CLOSED,
         "thumb": [unit(0.60, 0.42, 0.68), unit(0.72, 0.10, 0.70), unit(0.92, -0.20, 0.10)]}
 
 
-def swung(hand, plane, angle, slide=0.0):
+def swung(hand, plane, angle, slide=0.0, tool=Axe):
     """The axe partway through a swing. plane: (up, across), what the handle turns from and toward. angle: how far, in
     degrees. The edge leads."""
     a, b = unit(*plane[0]), np.asarray(plane[1], float)
     b = unit(*(b - a * (a @ b)))
     t = np.radians(angle)
-    return Axe(hand, a * np.cos(t) + b * np.sin(t), b * np.cos(t) - a * np.sin(t), slide)
+    return tool(hand, a * np.cos(t) + b * np.sin(t), b * np.cos(t) - a * np.sin(t), slide)
 
 
 def through(t, *stops):
@@ -448,7 +456,7 @@ def through(t, *stops):
     for (t0, a), (t1, b) in zip(stops, stops[1:]):
         if t <= t1:
             k = ease(t0, t1, t)
-            out = Axe(a.hand * (1 - k) + b.hand * k, (0, 1, 0), (0, 0, 1), a.slide * (1 - k) + b.slide * k)
+            out = type(a)(a.hand * (1 - k) + b.hand * k, (0, 1, 0), (0, 0, 1), a.slide * (1 - k) + b.slide * k)
             out.turn = between(a.turn, b.turn, k)
             return out
     return stops[-1][1]
@@ -504,12 +512,60 @@ def axe_chop(t):
     return p
 
 
+# ---------------------------------------------------------------- a shovel in both hands
+
+# In first person the arms turn with the view, so digging goes ahead, not down: the player looks where the blade goes.
+HAUL = Shovel((-0.20, -0.42, 0.10), (0.34, 0.12, 0.93), (-0.10, 1.0, 0.0))      # carried, the blade ahead and face up
+ALOFT = Shovel((-0.19, -0.24, 0.02), (0.22, -0.04, 0.97), (0, 1.0, 0.1))        # drawn back
+STUCK = Shovel((-0.10, -0.20, 0.42), (0.05, -0.24, 0.97), (0, 1.0, 0.25))       # the blade in the ground
+PRIED = Shovel((-0.13, -0.44, 0.30), (0.10, 0.02, 0.99), (0, 1.0, 0.0))         # the handle pushed down
+LIFTED = Shovel((-0.19, -0.33, 0.08), (0.28, 0.10, 0.95), (0, 1.0, 0.0))
+TOSSED = Shovel((-0.10, -0.24, 0.14), (0.80, 0.22, 0.55), (0.45, 0.85, -0.2))
+EMPTIED = Shovel((-0.08, -0.24, 0.16), (0.88, 0.12, 0.46), (0.35, 0.10, 0.92))
+
+
+def shovel_ready(t):
+    p = axe_stance(t, -10)
+    p.gun = Shovel(HAUL.hand + np.array([0, 0.004 * np.sin(TAU * t), 0]), (0.34, 0.12, 0.93), (-0.10, 1.0, 0.0))
+    return p
+
+
+def shovel_dig(t):
+    """Into the ground, prying it loose, and the dirt over the left side. The blade goes in at 0.30."""
+    p = axe_stance(0, keys(t, (0, -10), (0.16, -14), (0.30, -6), (0.50, -12), (0.64, 12), (0.78, 26), (1, -10)),
+                   keys(t, (0, 0), (0.16, -6), (0.30, 16), (0.44, 18), (0.62, 2), (0.8, 2), (1, 0)))
+    p.gun = through(t, (0, HAUL), (0.16, ALOFT), (0.30, STUCK), (0.46, PRIED), (0.60, LIFTED), (0.74, TOSSED), (0.84, EMPTIED), (1, HAUL))
+    return p
+
+
+def shovel_fill(t):
+    """Dirt from the left side, thrown ahead. It leaves the blade at 0.62."""
+    p = axe_stance(0, keys(t, (0, -10), (0.24, 30), (0.40, 26), (0.62, -4), (0.76, -8), (1, -10)),
+                   keys(t, (0, 0), (0.24, 16), (0.40, 10), (0.62, 4), (1, 0)))
+    low = Shovel((-0.08, -0.36, 0.20), (0.70, -0.34, 0.62), (0.35, 0.9, 0.1))
+    full = Shovel((-0.12, -0.30, 0.12), (0.64, 0.06, 0.76), (0, 1.0, 0))
+    thrown = Shovel((-0.10, -0.24, 0.30), (0.16, 0.10, 0.98), (0.1, 1.0, 0))
+    shaken = Shovel((-0.10, -0.24, 0.30), (0.12, -0.16, 0.98), (0.92, 0.25, 0))
+    p.gun = through(t, (0, HAUL), (0.24, low), (0.40, full), (0.60, thrown), (0.74, shaken), (1, HAUL))
+    return p
+
+
+def shovel_hit(t):
+    """The flat of the blade, from the right shoulder across to the left. It lands at 0.46."""
+    p = axe_stance(0, keys(t, (0, -10), (0.30, -36), (0.46, 4), (0.62, 32), (0.74, 28), (1, -10)), keys(t, (0, 0), (0.3, 0), (0.5, 8), (1, 0)))
+    s = lambda hand, angle: swung(hand, ACROSS, angle, 0.0, Shovel)
+    p.gun = through(t, (0, HAUL), (0.30, s((-0.26, -0.10, 0.12), -100)), (0.385, s((-0.20, -0.12, 0.26), -52)), (0.46, s((-0.06, -0.14, 0.32), 0)),
+                    (0.60, s((0.12, -0.30, 0.22), 62)), (0.72, s((0.12, -0.30, 0.22), 64)), (1, HAUL))
+    return p
+
+
 # name: (function, seconds, loops)
 MOVES = {
     "person": {"idle": (idle, 4.0, True), "walk": (walk, 1.0, True), "run": (run, 0.68, True),
                "fall": (fall, 1.2, True), "punch": (punch, 0.75, False),
                "pistol_ready": (pistol_ready, 3.0, True), "pistol_aim": (pistol_aim, 3.0, True), "pistol_reload": (pistol_reload, 2.2, False),
-               "axe_ready": (axe_ready, 3.0, True), "axe_swing": (axe_swing, 0.9, False), "axe_back": (axe_back, 0.85, False), "axe_chop": (axe_chop, 1.2, False)},
+               "axe_ready": (axe_ready, 3.0, True), "axe_swing": (axe_swing, 0.9, False), "axe_back": (axe_back, 0.85, False), "axe_chop": (axe_chop, 1.2, False),
+               "shovel_ready": (shovel_ready, 3.0, True), "shovel_dig": (shovel_dig, 1.15, False), "shovel_fill": (shovel_fill, 1.05, False), "shovel_hit": (shovel_hit, 0.95, False)},
     "zombie": {"idle": (dead_idle, 4.4, True), "walk": (shamble, 1.7, True), "run": (chase, 0.72, True),
                "attack": (claw, 1.25, False), "hit": (flinch, 0.5, False), "die": (die, 1.9, False),
                "limp_l": (lambda t: limp(t, "l"), 1.9, True), "limp_r": (lambda t: limp(t, "r"), 1.9, True),
@@ -687,6 +743,11 @@ class Body:
         hand = (pos["upperarm_l"] + pos["upperarm_r"]) / 2 + axe.hand * self.leg
         self.gun_at = hand + h * axe.slide
         at = hand if s == "r" else self.gun_at + h * axe.LEFT_AT
+        far = at - pos["upperarm_l"]
+        arm = np.linalg.norm(self.head["lowerarm_l"] - self.head["upperarm_l"]) + np.linalg.norm(self.head["hand_l"] - self.head["lowerarm_l"])
+        if s == "l" and axe.SLIDES and np.linalg.norm(far) > arm:      # it slides along the handle to where the arm reaches
+            near = far @ h
+            at = at - h * np.clip(near - np.sign(near) * np.sqrt(max(near ** 2 - far @ far + arm ** 2, 0)), min(0, axe.LEFT_AT * 0.6), max(0, axe.LEFT_AT * 0.6))
         grip = FIST if s == "r" else {k: v * [-1, 1, 1] if k == "knuckle" else [d * [-1, 1, 1] for d in v] for k, v in FIST.items()}
         # Out to the sides when the hands are high, or else down.
         high = ease(-0.1, 0.35, (at - pos[f"upperarm_{s}"])[1])

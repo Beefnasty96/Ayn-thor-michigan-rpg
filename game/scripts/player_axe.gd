@@ -1,7 +1,7 @@
 class_name PlayerAxe
 extends Node3D
 ## The fire axe in the player's hands: swinging it, what it hits, and how it looks in first and third person.
-## What a blow does to a body is worked out in ZombieShow.blow().
+## What a blow does to a body is worked out in ZombieShow.blow(). The shovel (player_shovel.gd) builds on this.
 ##   RT / left mouse   swing, and hold to keep swinging      LT / right mouse   overhead chop
 
 const HEAD := Vector3(0, 0.415, -0.15)         ## the middle of the edge, from the right hand's place on the handle
@@ -16,6 +16,7 @@ const EYES := Vector3(0, 0.13, 0.02) ## from between the shoulders, right, up an
 ## What the last blow did: ZombieShow.blow()'s report, or {"wall": true}.
 signal landed(report: Dictionary)
 
+var ready_move := "axe_ready"
 var player: Player
 var bullets: Bullets                 ## for puffs, noises and marks
 var out := false                     ## in the hands
@@ -38,11 +39,15 @@ static var _materials := {}
 func setup(p: Player, b: Bullets) -> void:
 	player = p
 	bullets = b
-	p.axe = self
+	_taken(p)
 	_sound = AudioStreamPlayer.new()
 	_sound.volume_db = -8.0
 	add_child(_sound)
 	dress()
+
+
+func _taken(p: Player) -> void:
+	p.axe = self
 
 
 static func material(in_hand: bool) -> ShaderMaterial:
@@ -56,17 +61,25 @@ static func material(in_hand: bool) -> ShaderMaterial:
 	return _materials[in_hand]
 
 
+func _model() -> PackedScene:
+	return preload("res://weapons/fire_axe.glb")
+
+
+func _paint(in_hand: bool) -> ShaderMaterial:
+	return material(in_hand)
+
+
 ## The axe in this character's hands. It hangs on the bone that is the magazine of the pistol: that one can move
 ## in the right hand, as an axe does during a swing.
 func _give(c: Character, in_hand: bool) -> MeshInstance3D:
 	var a := BoneAttachment3D.new()
 	a.bone_name = "magazine"
 	c.skeleton.add_child(a)
-	var scene: Node = preload("res://weapons/fire_axe.glb").instantiate()
+	var scene: Node = _model().instantiate()
 	var g := MeshInstance3D.new()
 	g.mesh = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 	scene.free()
-	g.material_override = material(in_hand)
+	g.material_override = _paint(in_hand)
 	if in_hand:
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		g.extra_cull_margin = 4.0
@@ -85,12 +98,12 @@ func dress() -> void:
 	arms.visible = false
 	_near_hold = HoldLayer.on(arms)
 	_near_hold.weight = 1.0
-	_near_hold.hold("axe_ready")
+	_near_hold.hold(ready_move)
 	_near = _give(arms, true)
 	var in_arms := arms.global_transform.affine_inverse() * arms.skeleton.global_transform
-	_eyes = in_arms * _near_hold.place_in("axe_ready", "upperarm_l").origin.lerp(_near_hold.place_in("axe_ready", "upperarm_r").origin, 0.5) + EYES * arms.tall()
+	_eyes = in_arms * _near_hold.place_in(ready_move, "upperarm_l").origin.lerp(_near_hold.place_in(ready_move, "upperarm_r").origin, 0.5) + EYES * arms.tall()
 	_far_hold = HoldLayer.on(player.body)
-	_far_hold.hold("axe_ready")
+	_far_hold.hold(ready_move)
 	_far = _give(player.body, false)
 	_far.visible = false
 	_landed = true
@@ -101,7 +114,7 @@ func usable() -> bool:
 
 
 func swinging() -> bool:
-	return _near_hold.move != "axe_ready"
+	return _near_hold.move != ready_move
 
 
 ## Take it out or put it away.
@@ -113,8 +126,8 @@ func put(in_hands: bool) -> void:
 
 func _rest(over: float) -> void:
 	_landed = true
-	_near_hold.hold("axe_ready", over)
-	_far_hold.hold("axe_ready", over)
+	_near_hold.hold(ready_move, over)
+	_far_hold.hold(ready_move, over)
 
 
 ## Start a swing: "axe_swing" from the right, "axe_back" from the left or "axe_chop" from overhead.
@@ -136,6 +149,15 @@ func _process(delta: float) -> void:
 	_time += delta
 	var can := usable()
 	_raise = move_toward(_raise, 1.0 if out and can else 0.0, delta * 4.5)
+	_act(can)
+	if blood > 0.0 and player.swimming():
+		blood = maxf(blood - delta * 0.5, 0.0)
+		_paint_blood()
+	_show(can, delta)
+
+
+## The triggers, and the moment a blow lands.
+func _act(can: bool) -> void:
 	if out and can:
 		var chop := Input.is_action_pressed("aim")
 		if chop or Input.is_action_pressed("fire"):
@@ -153,10 +175,9 @@ func _process(delta: float) -> void:
 			_strike(_near_hold.move)
 		elif t >= 0.999:
 			_rest(0.1)
-	if blood > 0.0 and player.swimming():
-		blood = maxf(blood - delta * 0.5, 0.0)
-		_paint_blood()
 
+
+func _show(can: bool, delta: float) -> void:
 	# First person.
 	arms.visible = can and not player.third_person and _raise > 0.02
 	if arms.visible:
@@ -210,7 +231,7 @@ func _strike(move: String) -> void:
 		_kick = -0.012
 
 
-func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: float) -> bool:
+func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: float, sharp := true) -> bool:
 	var to := eye + way * reach
 	var wall := bullets.sight(eye, to, [player.get_rid()])
 	if not wall.is_empty():
@@ -227,13 +248,13 @@ func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: 
 	# The edge comes in from the side it is swung from, and from the front.
 	var p := at + way * 0.02
 	var edge := (side * 0.75 + way * 0.65).normalized()
-	var report := who.blow(p - edge * 0.12, p + edge * 0.45, joules, true)
+	var report := who.blow(p - edge * 0.12, p + edge * 0.45, joules, sharp)
 	if report.is_empty():
-		report = who.blow(eye, p + way * 0.4, joules, true)
+		report = who.blow(eye, p + way * 0.4, joules, sharp)
 	if report.is_empty():
 		return false
 	bullets.puff(at, -way + side * 0.5, Color(0.30, 0.02, 0.02), 14, 2.0)
-	bullets.noise("chop", at, 0.0)
+	bullets.noise("chop" if sharp else "clang", at, 0.0)
 	blood = minf(blood + 0.2, 1.0)
 	_paint_blood()
 	_kick = -0.025
@@ -245,4 +266,4 @@ func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: 
 
 func _paint_blood() -> void:
 	for m in [true, false]:
-		material(m).set_shader_parameter("blood", blood)
+		_paint(m).set_shader_parameter("blood", blood)

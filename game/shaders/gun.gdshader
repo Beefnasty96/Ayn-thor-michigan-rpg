@@ -21,4 +21,5 @@ void fragment() {
 	SPECULAR = 0.45;
 	NORMAL_MAP = vec3(r.rg, 1.0);
 	NORMAL_MAP_DEPTH = 0.8;
+	AO = daylight;
 }

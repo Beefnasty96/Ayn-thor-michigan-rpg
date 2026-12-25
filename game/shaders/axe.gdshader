@@ -1,4 +1,4 @@
-// The fire axe: color, and a picture with the relief in red and green and the roughness in blue.
+// The fire axe and the shovel: color, and a picture with the relief in red and green and the roughness in blue.
 shader_type spatial;
 
 uniform sampler2D paint : source_color, filter_linear_mipmap;
@@ -26,4 +26,5 @@ void fragment() {
 	SPECULAR = 0.45;
 	NORMAL_MAP = vec3(r.rg, 1.0);
 	NORMAL_MAP_DEPTH = 0.8;
+	AO = daylight;
 }

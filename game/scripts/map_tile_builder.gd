@@ -142,13 +142,16 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["bridge_shape"] = br.get("shape")
 		var edges := StreetEdges.plan(t, occ)
 		var ground := GroundDrape.new(t, normals)
+		ground.leave_out_cellars(occ, plans)
 		out["roads"] = _road_mesh(vec.get("roads", []), ground, edges)
 		out["edges"] = StreetEdges.draw(edges, ground)
 		StreetEdges.paint(edges, t)
 		var yards := YardFences.plan(t, occ, plans, edges)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		if not open_water:
-			out["trees"] = _trees(t, assets)
+			out["trunks"] = {}
+			out["trees"] = _trees(t, assets, out.trunks)
+		out["occ"] = occ
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
@@ -785,7 +788,8 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 ## drop them past TREE_VIEW meters (the forest colour of the terrain takes over).
 const TREE_CHUNKS := 3
 
-static func _trees(t: Dictionary, assets: Dictionary) -> Array:
+## `trunks`: takes up where trees stand, terrain cell -> [Vector2].
+static func _trees(t: Dictionary, assets: Dictionary, trunks := {}) -> Array:
 	var density: float = assets.get("tree_density", 0.45)
 	var n: int = t.m
 	var s := TILE / n
@@ -847,6 +851,9 @@ static func _trees(t: Dictionary, assets: Dictionary) -> Array:
 				if fences.has(FenceKit.cell(Vector2(u, v))):
 					continue
 			_plant(groups, chunk, kind, Vector3(u, height_at(t, u, v) - 0.3, v), rng, 1.0)
+			if kind in ["conifer", "broadleaf"]:
+				var at := Vector2i(int(u / t.s), int(v / t.s))
+				trunks[at] = trunks.get(at, []) + [Vector2(u, v)]
 	var out := []
 	for key in groups:
 		var kind: String = groups[key][0]

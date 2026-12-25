@@ -9,7 +9,10 @@ extends CharacterBody3D
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle, search furniture, doors and windows (searcher.gd, entry_menu.gd)
 ##   R3 / V             first or third person       D-pad left / C      man or woman
-##   D-pad right / 1    pistol, axe or empty hands    RT, LT, B           use it: player_gun.gd, player_axe.gd
+##   D-pad right / 1    pistol, axe, shovel or empty hands
+##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd
+##   R1 / L             flashlight
+##   A / Space at the side of a hole you dug climbs out of it
 ## Riding:
 ##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
 ##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
@@ -42,6 +45,14 @@ var _water_level := -INF
 var _current := Vector3.ZERO
 var gun: PlayerGun
 var axe: PlayerAxe
+var shovel: PlayerShovel
+var lamp: SpotLight3D                ## the flashlight
+var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
+var stoop := 0.0                     ## how much lower the head is than when standing up
+var _heading := Vector3.ZERO        ## where the stick wants to go, m/s
+var daylight := 1.0                  ## how much of it there is around the player
+var _dim := 1.0                      ## what it is becoming
+var _dim_timer := 0.0
 var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
 var _climb := {}                     ## going through a window, see climb()
@@ -50,6 +61,8 @@ var _lift := 0.0                     ## what we stand on is drawn this much abov
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 
 const EYE := Vector3(0, 1.65, 0)
+const TALL := 1.8
+const STOOP := 0.60                  ## how far down the player ducks in a low tunnel
 const SWIM_DEPTH := 1.25             ## deeper than this you float
 const BEHIND := Vector3(0.45, 0.15, 2.7)   ## the camera in third person, from the eyes
 ## Went through a window.
@@ -63,7 +76,7 @@ func _ready() -> void:
 	_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
-	cap.height = 1.8
+	cap.height = TALL
 	_shape.shape = cap
 	_shape.position.y = 0.9
 	add_child(_shape)
@@ -73,6 +86,17 @@ func _ready() -> void:
 	camera.near = 0.1
 	camera.far = 6000.0
 	add_child(camera)
+	lamp = SpotLight3D.new()
+	lamp.position = Vector3(0.18, -0.16, 0.0)
+	lamp.light_color = Color(1.0, 0.95, 0.84)
+	lamp.light_energy = 3.2
+	lamp.light_specular = 0.3
+	lamp.spot_range = 26.0
+	lamp.spot_attenuation = 0.9
+	lamp.spot_angle = 38.0
+	lamp.spot_angle_attenuation = 1.7
+	lamp.visible = false
+	camera.add_child(lamp)
 	set_body(Character.PEOPLE[0])
 	floor_snap_length = 0.6
 	collision_mask = 1 | FenceKit.OPEN_LAYER
@@ -141,6 +165,7 @@ func _setup_input() -> void:
 	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("reload", [_key(KEY_R), _btn(JOY_BUTTON_B)])
 	_bind("next_weapon", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
+	_bind("flashlight", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_SHOULDER)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
 	# In menus. (Godot's own ui_ actions don't have the gamepad's buttons.)
 	_bind("menu_yes", [_key(KEY_ENTER), _key(KEY_E), _btn(JOY_BUTTON_A), _btn(JOY_BUTTON_X)])
@@ -174,16 +199,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		gun.reload()
 	elif event.is_action_pressed("next_weapon") and gun != null and gun.usable():
 		next_weapon()
+	elif event.is_action_pressed("flashlight") and not flying:
+		lamp.visible = not lamp.visible
+		if gun != null:
+			gun.bullets.noise("lamp", camera.global_position, -12.0)
 	elif event.is_action_pressed("switch_body"):
 		set_body(Character.PEOPLE[1 - Character.PEOPLE.find(body.kind)])
 
 
-## Pistol, axe, empty hands.
+## Pistol, axe, shovel, empty hands.
 func next_weapon() -> void:
 	var was_gun := gun.out
 	var was_axe := axe.out
-	gun.put(not was_gun and not was_axe)
+	var was_shovel := shovel.out
+	gun.put(not was_gun and not was_axe and not was_shovel)
 	axe.put(was_gun)
+	shovel.put(was_axe)
 
 
 func swimming() -> bool:
@@ -200,6 +231,8 @@ func set_body(kind: String) -> void:
 		gun.dress()
 	if axe != null:
 		axe.dress()
+	if shovel != null:
+		shovel.dress()
 
 
 func set_flying(on: bool) -> void:
@@ -309,9 +342,9 @@ func set_third_person(on: bool) -> void:
 		camera.position = EYE
 
 
-## Where the eyes are, also in third person.
+## Where the eyes are, also in third person: higher on a curb, lower in a tunnel.
 func eyes() -> Vector3:
-	return global_transform * (EYE + Vector3.UP * _lift)
+	return global_transform * (EYE + Vector3.UP * (_lift - stoop))
 
 
 ## Move the body to match, and in third person hold the camera behind it.
@@ -327,7 +360,7 @@ func _show_body() -> void:
 	_lift = lerpf(_lift, lift, 0.3)
 	if not body.visible:
 		if vehicle == null:
-			camera.position = EYE + Vector3.UP * _lift
+			camera.position = EYE + Vector3.UP * (_lift - stoop)
 		return
 	var local := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
 	var speed := local.length()
@@ -340,7 +373,7 @@ func _show_body() -> void:
 	if climbing():
 		# The head is as low as the window; the feet go over the sill.
 		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
-	body.position.y = lerpf(body.position.y, lift, 0.4)
+	body.position.y = lerpf(body.position.y, lift - stoop * 0.6, 0.4)
 	var from := eyes()
 	var to := from + camera.global_transform.basis * BEHIND
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
@@ -423,6 +456,78 @@ func climb(way: Dictionary) -> void:
 
 const CLIMB_TIMES := [0.0, 0.45, 0.85, 1.3]     ## when the head is at each place of the path
 
+## Pull yourself up at the side of a hole. False if there is nothing to climb here.
+func climb_out(way: Vector3) -> bool:
+	if streamer == null or not streamer.digs.is_open(global_position):
+		return false
+	way = Vector3(way.x, 0, way.z).normalized()
+	var feet := global_position
+	var over := feet.y + LEDGE + 0.2
+	for q in 10:
+		var off := 0.4 + 0.14 * q
+		var s := streamer.surface_at(streamer.to_world(feet + way * off), over)
+		if s.is_empty() or float(s[0]) > feet.y + LEDGE:
+			return false
+		if float(s[0]) < feet.y + 0.6 or (s[1] as Vector3).y < 0.55:
+			continue                         # the bottom, or the wall
+		var top := feet + way * (off + 0.1)
+		top.y = float(s[0]) + 0.06
+		var over_head := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.9, feet + Vector3.UP * (top.y - feet.y + 1.0), 1, [get_rid()])
+		if _room_at(top) and get_world_3d().direct_space_state.intersect_ray(over_head).is_empty():
+			climb({"way": way, "hole": feet + way * (off - 0.25) + Vector3.UP * (top.y - feet.y + 0.7), "feet": top, "low": top.y + 0.25})
+			return true
+	return false
+
+
+const STEP := 0.38
+const LEDGE := 2.1                   ## how high up the player gets a hold
+
+func _room_at(feet: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = TALL
+	q.shape = cap
+	q.transform = Transform3D(Basis.IDENTITY, feet + Vector3.UP * 0.98)
+	q.collision_mask = 1 | FenceKit.OPEN_LAYER
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Is there room to come up by so many meters? Only what is over the head counts: leaning on the side of a
+## hole is no reason to stay down.
+func room_above(up: float) -> bool:
+	var space := get_world_3d().direct_space_state
+	for off: Vector2 in [Vector2.ZERO, Vector2(0.12, 0), Vector2(-0.12, 0), Vector2(0, 0.12), Vector2(0, -0.12)]:
+		var from := global_position + Vector3(off.x, 0.9, off.y)
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * (TALL - stoop - 0.9 + up), 1, [get_rid()])).is_empty():
+			return false
+	return true
+
+
+## Dirt was put down where the player stands: come up with it.
+func lift_out() -> void:
+	if vehicle != null or flying or streamer == null:
+		return
+	var highest := global_position.y
+	for off: Vector2 in [Vector2.ZERO, Vector2(0.3, 0), Vector2(-0.3, 0), Vector2(0, 0.3), Vector2(0, -0.3)]:
+		var s := streamer.surface_at(streamer.to_world(global_position + Vector3(off.x, 0, off.y)), global_position.y + 0.7)
+		if not s.is_empty() and float(s[0]) < global_position.y + 0.8:
+			highest = maxf(highest, float(s[0]) + 0.03)
+	global_position.y = highest
+
+
+## In tunnels and basements there is less light on what the player holds, and on everybody down there.
+func _see_daylight(delta: float) -> void:
+	_dim_timer -= delta
+	if _dim_timer <= 0.0:
+		_dim_timer = 0.2
+		_dim = clampf(streamer.daylight_at(eyes()), 0.05, 1.0) if streamer != null and not flying else 1.0
+	if absf(_dim - daylight) > 0.004:
+		daylight = move_toward(daylight, _dim, delta * 2.5)
+		RenderingServer.global_shader_parameter_set("daylight", daylight)
+
+
 func _climb_on(delta: float) -> void:
 	_climb.at += delta
 	var t: float = _climb.at
@@ -462,12 +567,14 @@ func _physics_process(delta: float) -> void:
 	if stick != Vector2.ZERO:
 		# Finer when looking down the sights.
 		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
+	_duck(delta)
 	if climbing():
 		_climb_on(delta)
 	else:
 		_move(delta)
 	if vehicle == null:
 		camera.rotation.x = _pitch + view_kick
+	_see_daylight(delta)
 	_show_body()
 
 
@@ -492,9 +599,11 @@ func _move(delta: float) -> void:
 		global_position += velocity * delta
 		return
 	var speed := SPRINT_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
+	_hold_left = 0.2 if is_on_floor() or is_on_wall() else _hold_left - delta
 	var depth := _water_depth(delta)
 	speed *= lerpf(1.0, 0.5, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
 	var wish := (transform.basis * Vector3(move.x, 0, move.y)) * speed + _current * clampf(depth - 0.3, 0.0, 1.0)
+	_heading = Vector3(wish.x, 0, wish.z)
 	velocity.x = wish.x
 	velocity.z = wish.z
 	if depth > SWIM_DEPTH:
@@ -502,6 +611,8 @@ func _move(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, clampf((depth - SWIM_DEPTH) * 4.0, 0.0, 2.5), GRAVITY * delta)
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP * 0.8
+	elif _hold_left > 0.0 and Input.is_action_just_pressed("jump") and climb_out(wish if move != Vector2.ZERO else -transform.basis.z):
+		return
 	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
 			var way := fences.way_over() if fences != null else {}
@@ -512,6 +623,45 @@ func _move(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta * (0.25 if depth > SWIM_DEPTH - 0.25 else 1.0)
 	move_and_slide()
+	if is_on_wall() and velocity.y < 1.0 and move != Vector2.ZERO and streamer != null and streamer.digs.is_open(global_position):
+		_step_up(Vector3(wish.x, 0, wish.z).normalized() * 0.10)
+
+
+## The bottom of a hole or tunnel is never even: get over lumps no higher than a step.
+func _step_up(way: Vector3) -> void:
+	for step: float in [STEP, STEP * 0.5]:
+		var high := global_transform.translated(Vector3.UP * step)
+		if test_move(global_transform, Vector3.UP * step) or test_move(high, way):
+			continue
+		var down := KinematicCollision3D.new()
+		if test_move(high.translated(way), Vector3.DOWN * step, down) and down.get_normal().y > 0.55:
+			var rise := step - down.get_travel().length()
+			if rise > 0.01:
+				global_position += way + Vector3.UP * (rise + 0.005)
+		return
+
+
+## Duck where a tunnel is too low to stand, a step ahead already.
+func _duck(delta: float) -> void:
+	var want := 0.0
+	if streamer != null and vehicle == null and not flying and not climbing() and streamer.digs.is_open(global_position):
+		var ahead := _heading.limit_length(0.5)      # (not the velocity: a low ceiling has stopped that)
+		var side := ahead.cross(Vector3.UP).normalized() * 0.25
+		var space := get_world_3d().direct_space_state
+		for off: Vector3 in [Vector3.ZERO, ahead, ahead + side, ahead - side]:
+			var from := global_position + off + Vector3.UP * 0.9
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP, 1, [get_rid()]))
+			if not hit.is_empty() and (hit.normal as Vector3).y < 0.0:
+				want = maxf(want, TALL + 0.06 - 0.9 - from.distance_to(hit.position))
+	want = clampf(want, 0.0, STOOP)
+	if want == stoop:
+		return
+	if want < stoop and test_move(global_transform, Vector3.UP * minf(stoop - want, 0.05)):
+		return
+	stoop = move_toward(stoop, want, delta * (3.5 if want > stoop else 1.5))
+	var cap: CapsuleShape3D = _shape.shape
+	cap.height = TALL - stoop
+	_shape.position.y = cap.height * 0.5
 
 
 ## How deep the feet are under water. Also keeps the current, which carries swimmers along.

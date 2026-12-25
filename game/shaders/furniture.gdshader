@@ -1,6 +1,7 @@
 // Furniture in homes (furniture_kit.gd). COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc).
 //   An alpha of 1 (255) means the weed shops' own sheet: red = which print, green = how bright.
 //   UV = meters along and up the surface.
+//   CELLAR (see WorldAssets.cellar_materials): in a basement, lit by its lamps.
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled;   // lit like the rooms, see interior.gdshader
 
@@ -10,6 +11,12 @@ render_mode cull_disabled, ambient_light_disabled;   // lit like the rooms, see 
 uniform sampler2DArray skin_color : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray skin_relief : filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray weed_color : filter_linear_mipmap_anisotropic, repeat_enable;
+
+#ifdef CELLAR
+#include "res://shaders/cellar.gdshaderinc"
+
+varying vec3 v_place;
+#endif
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -27,6 +34,9 @@ void vertex() {
 	} else {
 		v_skin = SKIN[v_layer];
 	}
+#ifdef CELLAR
+	v_place = VERTEX;
+#endif
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -69,7 +79,13 @@ void fragment() {
 	vec3 r = reflect(v, bumped);
 	float shine = gloss * (0.05 + 0.5 * fres) * mix(0.35, 1.0, clamp(bumped.y, 0.0, 1.0))
 		+ gloss * gloss * 0.35 * smoothstep(0.90, 0.99, dot(r, lamp));
-	EMISSION = albedo * vec3(1.0, 0.93, 0.82) * base * shape + vec3(0.42, 0.40, 0.36) * shine * (FRONT_FACING ? 1.0 : 0.0);
+	vec3 light = vec3(1.0, 0.93, 0.82) * base * shape;
+	vec3 mirror = vec3(0.42, 0.40, 0.36) * shine * (FRONT_FACING ? 1.0 : 0.0);
+#ifdef CELLAR
+	light = cellar_light(v_place, bumped) * (FRONT_FACING ? 1.0 : 0.55);
+	mirror *= light;
+#endif
+	EMISSION = albedo * light + mirror;
 	if (v_layer == 189) EMISSION = pow(COLOR.rgb, vec3(2.2)) * vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
 	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234 || v_layer == 271 || v_layer == TS_KIOSK || v_layer == TS_TILL || v_layer == BQ_KIOSK || v_layer == BQ_TILL) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL, CB_TILL, TS_KIOSK, TS_TILL, BQ_KIOSK, BQ_TILL)
 	else if (v_layer == 211) EMISSION = albedo * 0.8;                // fish tanks (WJ_FISH)

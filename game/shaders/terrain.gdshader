@@ -1,5 +1,7 @@
 // The ground. Every cell of the tile's `layers` grid names a texture (game/scripts/ground_paint.gd);
 // neighbouring cells blend where the taller grass, stones or leaves of one stick out of the other.
+// With DUG defined: the patches where somebody dug (digs.gd). COLOR = how much was dug here, daylight, depth
+// below the old ground / 8 m, and 0 for the concrete foundations of houses.
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_disabled;
 #include "res://shaders/ground_layers.gdshaderinc"
@@ -12,10 +14,16 @@ uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
 
 varying vec3 local_pos;
 varying vec3 up;
+#ifdef DUG
+varying vec4 dug;
+#endif
 
 void vertex() {
 	local_pos = VERTEX;
 	up = NORMAL;
+#ifdef DUG
+	dug = COLOR;
+#endif
 }
 
 float lightness(vec3 c) {
@@ -42,6 +50,32 @@ vec3 ground(int code, vec2 p, vec2 dx, vec2 dy, out float height) {
 	}
 	return c;
 }
+
+#ifdef DUG
+// Dark topsoil, brown clay under it, then paler sand and gravel.
+vec3 soil(float n1, float n2) {
+	vec3 w = pow(abs(up), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	float depth = dug.b * 8.0 + (n2 - 0.5) * 0.35;
+	vec3 c = vec3(0.0);
+	float grit = 0.0;
+	for (int q = 0; q < 3; q++) {
+		vec2 s = q == 0 ? local_pos.zy : (q == 1 ? local_pos.xz : local_pos.xy);
+		float k = q == 0 ? w.x : (q == 1 ? w.y : w.z);
+		if (k < 0.04) continue;
+		float h;
+		c += k * ground(G_DIRT, s * 1.3, dFdx(s) * 1.3, dFdy(s) * 1.3, h);
+		grit += k * h;
+	}
+	c = mix(vec3(lightness(c)), c, 0.68);
+	vec3 top = vec3(0.62, 0.56, 0.51);
+	vec3 clay = vec3(1.06, 0.95, 0.83);
+	vec3 sand = vec3(1.36, 1.30, 1.16);
+	vec3 tint = mix(top, clay, smoothstep(0.22, 0.42, depth));
+	tint = mix(tint, sand, smoothstep(2.0, 4.2, depth + (n1 - 0.5) * 2.5) * 0.8);
+	return c * tint * (0.86 + 0.14 * grit) * (0.90 + 0.2 * n2);
+}
+#endif
 
 void fragment() {
 	vec2 p = local_pos.xz;
@@ -91,6 +125,16 @@ void fragment() {
 		c = mix(c, bare, smoothstep(0.20, 0.34, slope + (n2 - 0.5) * 0.12));
 	}
 	c *= 0.80 + 0.22 * n1 + 0.18 * n3;
+#ifdef DUG
+	if (dug.a < 0.5) {
+		float speck = texture(detail_noise, vec2(p.x + p.y, local_pos.y) / 1.7).r;
+		c = vec3(0.60, 0.59, 0.56) * (0.72 + 0.4 * speck) * (0.9 + 0.2 * n2);
+	} else if (dug.r > 0.01) {
+		c = mix(c, soil(n1, n2), smoothstep(0.34, 0.52, dug.r + (lightness(c) - 0.4) * 0.5 + (n2 - 0.5) * 0.3));
+	}
+	AO = dug.g;
+	AO_LIGHT_AFFECT = 0.0;
+#endif
 	ALBEDO = pow(c, vec3(2.2));
 	ROUGHNESS = 0.95;
 }

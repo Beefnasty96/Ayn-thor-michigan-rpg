@@ -2,11 +2,19 @@
 //   UV = meters along and up the surface (along x and y of the building for floors and ceilings).
 //   Inside of the outer walls (CUSTOM0.x > 0): windows, see facade.gdshaderinc.
 //   Partitions: UV2.x = 1, UV2.y = skirting board; the outer walls have it in CUSTOM0.w.
+//   CELLAR (see WorldAssets.cellar_materials): dark, but for its own lamps. UV2.x = 2 + n: lamp n itself.
 shader_type spatial;
 render_mode cull_back, ambient_light_disabled;   // no sky light indoors: see "room light" below
 
 #include "res://shaders/facade.gdshaderinc"
 #include "res://shaders/surface_tex.gdshaderinc"
+
+#ifdef CELLAR
+#include "res://shaders/cellar.gdshaderinc"
+
+varying vec3 v_place;
+varying flat int v_lamp;
+#endif
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -28,6 +36,11 @@ void vertex() {
 	v_layer = layer_of(COLOR.a);
 	v_surface = SURFACE[v_layer];
 	v_skirt = v_storey > 0.0 ? int(mod(CUSTOM0.w, 1024.0) + 0.5) : (UV2.x > 0.5 ? int(UV2.y + 0.5) : 4);
+#ifdef CELLAR
+	v_place = VERTEX;
+	v_lamp = int(UV2.x + 0.5) - 2;
+	if (v_lamp >= 0) v_skirt = 4;
+#endif
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -90,7 +103,16 @@ void fragment() {
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	float fres = pow(1.0 - clamp(-dot(v, bumped), 0.0, 1.0), 4.0);
 	float gloss = clamp((0.6 - rough) * 1.6, 0.0, 1.0) * step(0.5, n.y);
-	EMISSION = albedo * light + vec3(0.42, 0.40, 0.36) * gloss * (0.04 + 0.5 * fres);
+	vec3 shine = vec3(0.42, 0.40, 0.36) * gloss * (0.04 + 0.5 * fres);
+#ifdef CELLAR
+	light = cellar_light(v_place, bumped);
+	shine *= light;
+	if (v_lamp >= 0) {
+		light = vec3(1.0, 0.92, 0.76) * mix(0.10, 1.25, clamp(cellar_lamp(v_lamp), 0.0, 1.0));
+		albedo = max(albedo, vec3(0.8));
+	}
+#endif
+	EMISSION = albedo * light + shine;
 	ROUGHNESS = rough;
 	// Little specular: indoors there is no sky to reflect (it made floors look blue).
 	SPECULAR = 0.04;
