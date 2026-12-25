@@ -191,7 +191,7 @@ func muzzle() -> Transform3D:
 		# While the arms are still coming up, shoot from where the gun is going to be.
 		if _far_hold.weight < 0.95 or _far_hold.move != "pistol_aim" or _far_hold._fade < 1.0:
 			var c := player.camera.global_basis
-			t = Transform3D(c, player.global_transform * Player.EYE + c * Vector3(0.05, -0.12, -0.7))
+			t = Transform3D(c, player.eyes() + c * Vector3(0.05, -0.12, -0.7))
 		return t
 	return player.camera.global_transform * _on_screen() * Transform3D(Basis.IDENTITY, PistolModel.MUZZLE)
 
@@ -211,7 +211,7 @@ func aim_point() -> Vector3:
 	var cam := player.camera.global_transform
 	var a := cam.origin
 	if player.third_person:              # nothing between the camera and the player
-		a -= cam.basis.z * a.distance_to(player.global_transform * Player.EYE)
+		a -= cam.basis.z * a.distance_to(player.eyes())
 	var b := a - cam.basis.z * 150.0
 	var hit := bullets.ray(a, b, [player.get_rid()])
 	if not hit.is_empty():

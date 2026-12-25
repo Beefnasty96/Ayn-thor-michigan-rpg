@@ -45,6 +45,7 @@ var prompt: Label
 var speedo: Label
 var searcher: Searcher
 var entry: EntryMenu                 ## doors and windows
+var gates: FenceGates
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
@@ -110,6 +111,10 @@ func _ready() -> void:
 	entry.name = "EntryMenu"
 	add_child(entry)
 	entry.setup(player, streamer, bullets, searcher)
+	gates = FenceGates.new()
+	gates.name = "FenceGates"
+	add_child(gates)
+	gates.setup(player, streamer, searcher, entry)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
@@ -125,7 +130,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("fences"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -172,6 +177,11 @@ func _ready() -> void:
 		var entry_test := EntryTest.new()
 		add_child(entry_test)
 		entry_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("fences"):
+		var fence_test := FenceTest.new()
+		add_child(fence_test)
+		fence_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("gun"):
 		var range_test := GunTest.new()
@@ -239,7 +249,7 @@ func bring_atv() -> bool:
 	box.size = Vector3(1.3, 0.9, 2.0)
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = box
-	q.collision_mask = 1
+	q.collision_mask = 1 | FenceKit.OPEN_LAYER
 	q.exclude = [player.get_rid()] if fresh else [player.get_rid(), atv.get_rid()]
 	var space := get_world_3d().direct_space_state
 	for dist: float in [3.6, 5.5, 8.0]:
@@ -253,7 +263,7 @@ func bring_atv() -> bool:
 			if not space.intersect_shape(q, 1).is_empty():
 				continue
 			# Walls are hollow shells, so also make sure none stands between here and there.
-			var sight := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP, q.transform.origin, 1, q.exclude)
+			var sight := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP, q.transform.origin, q.collision_mask, q.exclude)
 			sight.hit_back_faces = true
 			if not space.intersect_ray(sight).is_empty():
 				continue
@@ -309,6 +319,7 @@ func show_zombie() -> void:
 	room.shape = SphereShape3D.new()
 	room.shape.radius = 0.4
 	room.exclude = [player.get_rid()]
+	room.collision_mask = 1 | FenceKit.OPEN_LAYER
 	var eye := player.global_position + Vector3.UP
 	var a := yaw
 	var at := eye
@@ -485,6 +496,9 @@ func _update_ride_hud() -> void:
 	if prompt.text == "":
 		prompt.text = entry.prompt(pad)
 	if prompt.text != "" or searcher.is_open() or entry.is_open() or not entry.busy.is_empty():
+		return
+	prompt.text = gates.prompt(pad)
+	if prompt.text != "":
 		return
 	var near := player.vehicle_in_reach() if not player.flying else null
 	prompt.text = "" if near == null else "%s   Ride %s" % ["X" if pad else "E", near.title]

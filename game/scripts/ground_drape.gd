@@ -214,6 +214,138 @@ func face(acc: MapTileBuilder.Acc, ln: Dictionary, off: float, h0: float, h1: fl
 			prev = i0
 
 
+## A strip beside a curb, from p0 to p1 with n0 and n1 pointing away from the street: from a0 (at p0) and
+## a1 (at p1) to b0 and b1 meters behind it. Heights over the ground at those corners: ha0, ha1, hb0, hb1.
+## Where the ground is as good as flat it is a single piece.
+func strip(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Vector2, a0: float, a1: float, b0: float, b1: float,
+		ha0: float, ha1: float, hb0: float, hb1: float, s0: float, s1: float, col: Color, uv2: Vector2) -> void:
+	var c0 := p0 + n0 * a0
+	var c1 := p1 + n1 * a1
+	var c2 := p1 + n1 * b1
+	var c3 := p0 + n0 * b0
+	_sample(c0)
+	var z0 := _z
+	_sample(c1)
+	var z1 := _z
+	_sample(c2)
+	var z2 := _z
+	_sample(c3)
+	var z3 := _z
+	var flat := true
+	var steps := maxi(2, ceili(maxf(c0.distance_to(c1), c3.distance_to(c2)) / 2.6))
+	for k in steps + 1:
+		var f := float(k) / steps
+		var lo := c0.lerp(c1, f)
+		var up := c3.lerp(c2, f)
+		for g: float in [0.0, 0.5, 1.0]:
+			_sample(lo.lerp(up, g))
+			if absf(_z - lerpf(lerpf(z0, z1, f), lerpf(z3, z2, f), g)) > 0.012:
+				flat = false
+				break
+		if not flat:
+			break
+	if flat:
+		var i0 := acc.v.size()
+		acc.add(Vector3(c0.x, z0 + ha0, c0.y), _nrm, col, Vector2(a0, s0), uv2)
+		acc.add(Vector3(c1.x, z1 + ha1, c1.y), _nrm, col, Vector2(a1, s1), uv2)
+		acc.add(Vector3(c2.x, z2 + hb1, c2.y), _nrm, col, Vector2(b1, s1), uv2)
+		acc.add(Vector3(c3.x, z3 + hb0, c3.y), _nrm, col, Vector2(b0, s0), uv2)
+		MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + 1, i0 + 2, Vector3.UP)
+		MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + 2, i0 + 3, Vector3.UP)
+		return
+	var length := p0.distance_to(p1)
+	var dir := (p1 - p0) / length
+	var nor := Vector2(-dir.y, dir.x)
+	for poly in _split(PackedVector2Array([c0, c3, c2, c1])):
+		if poly.size() < 3:
+			continue
+		var i0 := acc.v.size()
+		for p in poly:
+			var rel := p - p0
+			var f := clampf(rel.dot(dir) / length, 0.0, 1.0)
+			var x := rel.dot(nor)
+			var a := lerpf(a0, a1, f)
+			var g := clampf((x - a) / maxf(lerpf(b0, b1, f) - a, 1e-3), 0.0, 1.0)
+			_sample(p)
+			acc.add(Vector3(p.x, _z + lerpf(lerpf(ha0, ha1, f), lerpf(hb0, hb1, f), g), p.y), _nrm, col, Vector2(x, lerpf(s0, s1, f)), uv2)
+		for k in range(1, poly.size() - 1):
+			MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + k, i0 + k + 1, Vector3.UP)
+
+
+## A piece of gutter and curb from p0 to p1. The curb is top0 and top1 over the ground, the street `lift`.
+func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Vector2, s0: float, s1: float, lift: float,
+		top0: float, top1: float, layer: float) -> void:
+	_sample(p0)
+	var z0 := _z
+	_sample(p1)
+	var z1 := _z
+	# Where the ground bends under it.
+	var stops := [0.0]
+	var bent := false
+	var cuts := []
+	for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+		var x0 := p0.dot(axis) / s
+		var x1 := p1.dot(axis) / s
+		for k in range(ceili(minf(x0, x1)), floori(maxf(x0, x1)) + 1):
+			if absf(x1 - x0) > 1e-6:
+				var f := (k - x0) / (x1 - x0)
+				if f > 0.01 and f < 0.99:
+					cuts.append(f)
+					_sample(p0.lerp(p1, f))
+					bent = bent or absf(_z - lerpf(z0, z1, f)) > 0.006
+	if bent:
+		stops.append_array(cuts)
+		stops.sort()
+	stops.append(1.0)
+	var uv2 := Vector2(layer + 1.0, MapTileBuilder.CONCRETE + 1.0)
+	var i0 := acc.v.size()
+	for f: float in stops:
+		var p := p0.lerp(p1, f)
+		var n := n0.lerp(n1, f)
+		var along := lerpf(s0, s1, f)
+		var top := lerpf(top0, top1, f)
+		var out := Vector3(-n.x, 0.0, -n.y)
+		_sample(p - n * StreetEdges.GUTTER)
+		acc.add(Vector3(p.x - n.x * StreetEdges.GUTTER, _z + lift + 0.003, p.y - n.y * StreetEdges.GUTTER), _nrm, StreetEdges.GUTTER_COLOR, Vector2(-0.4, along), uv2)
+		_sample(p)
+		acc.add(Vector3(p.x, _z + lift - 0.004, p.y), _nrm, StreetEdges.GUTTER_COLOR * 0.86, Vector2(0.0, along), uv2)
+		acc.add(Vector3(p.x, _z + lift - 0.01, p.y), out, StreetEdges.CURB_COLOR * 0.9, Vector2(0.0, along), uv2)
+		acc.add(Vector3(p.x + n.x * 0.015, _z + top, p.y + n.y * 0.015), (out + _nrm).normalized(), StreetEdges.CURB_COLOR, Vector2(0.1, along), uv2)
+		acc.add(Vector3(p.x + n.x * StreetEdges.STONE, _z + top, p.y + n.y * StreetEdges.STONE), _nrm, StreetEdges.CURB_COLOR, Vector2(0.3, along), uv2)
+	for k in stops.size() - 1:
+		var a := i0 + k * 5
+		for e: int in [0, 2, 3]:
+			acc.idx.append_array([a + e, a + e + 6, a + e + 1, a + e, a + e + 5, a + e + 6])
+
+
+## Any shape laid on the ground, `up` meters over it.
+func patch(acc: MapTileBuilder.Acc, ring: PackedVector2Array, up: float, col: Color, uv2: Vector2) -> void:
+	var tri := Geometry2D.triangulate_polygon(ring)
+	for q in range(0, tri.size(), 3):
+		_lay(acc, PackedVector2Array([ring[tri[q]], ring[tri[q + 1]], ring[tri[q + 2]]]), up, col, uv2)
+
+
+## The asphalt between a street corner and the round curb.
+func corner(acc: MapTileBuilder.Acc, c: Vector2, bend: PackedVector2Array, up: float, col: Color, uv2: Vector2) -> void:
+	# From a little behind the corner, so that it reaches under the asphalt of both streets.
+	var mid := bend[bend.size() / 2]
+	var root := c + (c - mid).normalized() * 0.3
+	for q in bend.size() - 1:
+		_lay(acc, PackedVector2Array([root, bend[q], bend[q + 1]]), up, col, uv2)
+
+
+func _lay(acc: MapTileBuilder.Acc, shape: PackedVector2Array, up: float, col: Color, uv2: Vector2) -> void:
+	for poly in _split(shape):
+		if poly.size() < 3:
+			continue
+		var i0 := acc.v.size()
+		for p in poly:
+			_sample(p)
+			acc.add(Vector3(p.x, _z + up, p.y), _nrm, col, Vector2(0.0, 0.3), uv2)
+		for k in range(1, poly.size() - 1):
+			MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + k, i0 + k + 1, Vector3.UP)
+
+
 ## Leave out points that are within `tol` meters of the line without them (the ground gives
 ## the heights, so straight stretches need no points in between).
 static func simplify(pts: PackedVector2Array, tol: float) -> PackedVector2Array:

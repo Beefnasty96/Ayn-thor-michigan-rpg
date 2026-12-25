@@ -7,19 +7,18 @@ extends RefCounted
 ## build() runs on the tile worker threads; sample() is a cheap lookup per wheel.
 
 const CELL := 16.0
-const MARGIN := 3.2          ## how far past the road edge sidewalks and ramps reach
+const MARGIN := 1.4          ## how far past the road edge shoulders reach
 const RAMP := 0.45           ## a road or curb edge is eased over this many meters
 
-## Per segment values, STRIDE floats each: ax ay bx by az bz half lift edge along0,
-## and for sidewalks from to (meters along the road) left right (1 where there is one)
-const STRIDE := 14
+## Per segment values, STRIDE floats each: ax ay bx by az bz half lift edge
+const STRIDE := 9
 const EDGE_NONE := 0.0
-const EDGE_SIDEWALK := 1.0
 const EDGE_SHOULDER := 2.0
 const EDGE_BRIDGE := 3.0
 
 
-static func build(t: Dictionary) -> Dictionary:
+## `edges`: the curbs and sidewalks, StreetEdges.plan().
+static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 	var vec: Dictionary = t.vec
 	var seg := PackedFloat32Array()
 	var grid := {}
@@ -31,16 +30,11 @@ static func build(t: Dictionary) -> Dictionary:
 		var style: Array = MapTileBuilder.ROAD_STYLE.get(cls, [Color.BLACK, 0.0, 0.017])
 		var half: float = rd.w * 0.5
 		var cnt := p.size() / 3
-		var walk := [0.0, 0.0, 0.0, 0.0]
 		var edge := EDGE_NONE
 		if rd.has("br"):
 			edge = EDGE_BRIDGE
-		elif rd.has("walk"):
-			edge = EDGE_SIDEWALK
-			walk = [rd.walk.from, rd.walk.to, 1.0 if rd.walk.left else 0.0, 1.0 if rd.walk.right else 0.0]
 		elif rd.has("sh"):
 			edge = EDGE_SHOULDER
-		var along := 0.0
 		for q in cnt - 1:
 			var a := Vector2(p[q * 3], p[q * 3 + 1])
 			var b := Vector2(p[q * 3 + 3], p[q * 3 + 4])
@@ -48,9 +42,7 @@ static func build(t: Dictionary) -> Dictionary:
 			if length < 0.01:
 				continue
 			var id := seg.size() / STRIDE
-			seg.append_array([a.x, a.y, b.x, b.y, p[q * 3 + 2], p[q * 3 + 5], half, style[2], edge, along])
-			seg.append_array(walk)
-			along += length
+			seg.append_array([a.x, a.y, b.x, b.y, p[q * 3 + 2], p[q * 3 + 5], half, style[2], edge])
 			var reach := half + MARGIN
 			var steps := maxi(1, int(ceil(length / CELL)))
 			for k in steps:
@@ -87,7 +79,7 @@ static func build(t: Dictionary) -> Dictionary:
 			lo = lo.min(v)
 			up = up.max(v)
 		water.append({"box": Rect2(lo, up - lo), "tri": tri})
-	return {"seg": seg, "grid": grid, "water": water}
+	return {"seg": seg, "grid": grid, "water": water, "edges": edges}
 
 
 ## The drivable surface at tile-local (u, v): [height, normal, on_road]. `from_z` is the
@@ -127,28 +119,10 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 			lift = maxf(lift, up)
 			on_road = true
 			continue
-		if edge == EDGE_SIDEWALK:
-			var along := seg[o + 9] + ab.length() * f
-			var from := seg[o + 10]
-			var to := seg[o + 11]
-			var left := (here - a).dot(Vector2(-ab.y, ab.x)) > 0.0
-			if along > from and along < to and seg[o + (12 if left else 13)] > 0.5:
-				# Up the curb, along the slab, then down the grass to the lawn. The slab comes
-				# down to the street at its ends (but not at a bridge, where it goes on).
-				var ramp := MapTileBuilder.CURB_RAMP
-				var w := MapTileBuilder.SIDEWALK_W
-				var full := minf(1.0, (to - along) / ramp)
-				if from > 0.0:
-					full = minf(full, (along - from) / ramp)
-				var slab := up + MapTileBuilder.CURB_H * full
-				if over < 0.15:
-					slab = lerpf(up, slab, over / 0.15)
-				elif over > w:
-					slab *= 1.0 - minf((over - w) / MapTileBuilder.VERGE_W, 1.0)
-				lift = maxf(lift, slab)
-				continue
 		var reach := MapTileBuilder.SHOULDER_W if edge == EDGE_SHOULDER else RAMP
 		lift = maxf(lift, up * (1.0 - minf(over / reach, 1.0)))
+	# Paths too lie on the raised ground behind a curb.
+	lift = maxf(lift, StreetEdges.lift_at(ride.edges, here, 0.15))
 	if deck > ground + lift:
 		return [deck, Vector3.UP, true]
 	return [ground + lift, normal, on_road]

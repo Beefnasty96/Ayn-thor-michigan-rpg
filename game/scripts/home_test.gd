@@ -359,7 +359,7 @@ static func search(game: Node, it: Dictionary, path: String) -> Array:
 		", ".join(left.map(func(c): return "%s (%s, %s)" % [c.design, c.room, c.key]))])
 	var t0 := Time.get_ticks_usec()
 	for q in 50:
-		searcher.find(player.global_transform * Player.EYE, Vector3(sin(q * 0.4), -0.4, cos(q * 0.4)).normalized())
+		searcher.find(player.eyes(), Vector3(sin(q * 0.4), -0.4, cos(q * 0.4)).normalized())
 	print("AUTOTEST search: looking takes %.2f ms" % ((Time.get_ticks_usec() - t0) / 50000.0))
 	return [good, it.containers.size()]
 
