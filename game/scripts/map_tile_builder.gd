@@ -143,7 +143,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
 		_plan_sidewalks(vec.get("roads", []))
-		var paved := _road_mesh(t, vec.get("roads", []), normals)
+		var paved := _road_mesh(t, vec.get("roads", []), normals, occ, plans)
 		out["roads"] = paved[0]
 		out["verges"] = paved[1]
 		if not open_water:
@@ -434,10 +434,11 @@ static func _centre_line(p: Array) -> PackedVector2Array:
 ## can't float or get buried. Returns [road mesh, verge mesh]: verges are strips of ground
 ## (drawn like the terrain) that rise to the back of raised sidewalks. Bridges are drawn by
 ## BridgeBuilder.
-static func _road_mesh(t: Dictionary, roads: Array, normals: PackedVector3Array) -> Array:
+static func _road_mesh(t: Dictionary, roads: Array, normals: PackedVector3Array, occ: Dictionary, plans: Array) -> Array:
 	var acc := Acc.new()
 	var verge := Acc.new()
 	var ground := GroundDrape.new(t, normals)
+	ground.leave_out_cellars(occ, plans)
 	for rd in roads:
 		var cls: String = rd.c
 		if cls.begins_with("water_") or rd.has("br"):

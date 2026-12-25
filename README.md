@@ -31,7 +31,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
-  weapons/        the 1911 pistol and the fire axe, made by tools/weapons
+  weapons/        the 1911 pistol, the fire axe and the shovel, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
   scripts/        world streaming, tile mesh builder, player, main
@@ -79,7 +79,10 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Aim down the sights | LT | Right click |
 | Reload | B | R |
 | See the zombies' bones and what is damaged | L1 | X |
-| Pistol / fire axe / empty hands | D-pad right | 1 |
+| Pistol / fire axe / shovel / empty hands | D-pad right | 1 |
+| Flashlight on / off (on foot) | R1 | L |
+| With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
+| Climb out of a hole you dug | A at its side | Space |
 
 Riding the ATV:
 
@@ -160,7 +163,7 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
 
 ![Fire axe](docs/screenshots/axe/2_swing.jpg)
 
-D-pad right (1 on a keyboard) goes from the pistol to the axe to empty hands.
+D-pad right (1 on a keyboard) goes from the pistol to the axe, the shovel and empty hands.
 
 * **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
 * The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
@@ -169,6 +172,48 @@ D-pad right (1 on a keyboard) goes from the pistol to the axe to empty hands.
 * The moves are in `tools/characters/moves.py`. The axe hangs on the `magazine` bone, so it can slide through the right hand.
   The model is made by `tools/weapons/fire_axe.py`.
 * **Check:** `--headless -- --axe=1`; `-- --axe=views --shot=out.png` for pictures.
+
+## Digging
+
+![A pit, a tunnel and the dirt from it](docs/screenshots/digging/overview.jpg)
+
+D-pad right takes the shovel (`player_shovel.gd`). Hold **RT** to dig where the crosshair is, up to 2.5 m from the eyes: down for a
+pit, ahead for a tunnel, along a wall for a trench. **LT** puts the dirt back: fill a hole, pile up a heap, or look down and
+come up out of a pit that is too deep to climb. The HUD counts the shovelfuls you carry.
+
+* **What gives way** (`digs.gd`): dirt, down to 6 m, where solid rock begins. Not roads, sidewalks and parking lots (but you can
+  tunnel under them, 0.8 m down), not wet ground, not the roots of a tree, and not the ground under a house: dig along one and
+  you see its concrete foundation. Grass and flowers are gone where you dug.
+* **Getting around:** a hole up to 2.1 m deep can be climbed out of (A, facing its side). In a low tunnel the player ducks. Zombies
+  and the ATV fall into holes and stand on heaps; the ATV drives through a ditch.
+* **Hitting:** a zombie in front of the shovel gets the flat of it instead, 92 joules and blunt: it breaks what is inside.
+* **How it works:** the terrain is a grid of 7.8 m cells. The one that is dug in is cut out of the tile's mesh and collision, and
+  a patch takes its place: density on a 39 cm lattice, drawn with marching cubes, on a worker thread. Where nobody
+  dug, the patch is exactly the terrain, so there is no seam. Daylight fades step by step into a tunnel.
+* **Flashlight** (R1, L on a keyboard): for tunnels and basements. What you hold is as dark as the place you are in.
+* What was dug stays until the game is closed (there are no saves yet).
+* **Check:** `--headless --fixed-fps 60 -- --dig=1` (digs, falls in, climbs out, tunnels, fills, walks into a basement, with the Thor's
+  buttons) and `--dig=ride` (the ATV); `-- --dig=views --shot=out.png` and `--dig=shovel [--third=1]` for pictures.
+
+## Basements
+
+![Basements](docs/screenshots/basements/overview.jpg)
+
+About three of four houses have a basement, and so do half of the churches, bars, banks, police stations and old apartment houses,
+a third of the schools, libraries, restaurants and museums, and a few shops and offices (`cellar.gd`, `CHANCE`). Trailers and
+houseboats never do. Which ones is the same in every game.
+
+* **The way down** is a stairway behind a door on the ground floor, under the stairs up if there are any.
+* **Rooms:** either a bare basement (poured concrete, block, brick or fieldstone walls, joists, ducts and pipes overhead) or one made
+  into a family room (panelling, carpet, drop ceiling), with a furnace room, workshop, storage, fruit cellar, and sometimes a
+  bathroom, bedroom or office. Shops and offices have stock rooms.
+* **Things** (`cellar_furnish.gd`, `furniture_cellar.gd`): 34 new pieces, most of them searchable like the rest of the furniture: furnaces,
+  water softeners, laundry sinks, breaker boxes, shelves of canned fruit, potato bins, pool, ping-pong and foosball tables, kegs,
+  weight benches, totes of Christmas decorations, an army trunk. Washers and dryers move down there too.
+* **Light** (`cellar.gdshaderinc`): some lamps work, some flicker, some are dead. Each lights only its own room and what falls through the
+  doorways, worked out in the shader without real lights, so it costs little. Take the flashlight.
+* **Check:** `--headless -- --homes=scan --to=4` furnishes them with the houses; `-- --dig=cellar --shot=out.png [--kind=bar]
+  [--skip=2] [--lamp=1]` for pictures.
 
 ## Doors and windows
 

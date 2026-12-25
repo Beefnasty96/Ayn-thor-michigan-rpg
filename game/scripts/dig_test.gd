@@ -5,7 +5,8 @@ extends Node
 ##   --dig=1             (headless) digs with the buttons of the Thor, falls in, climbs out, walks into a basement
 ##   --dig=ride          (headless) the ATV over holes and heaps
 ##   --dig=shovel --shot=out.png [--third=1]     the shovel in the hands, through each move
-##   --dig=cellar --shot=out.png [--kind=bar] [--skip=2] [--lamp=1]     ... and of the basement of a building near there
+##   --dig=beside --shot=out.png [--skip=2]      ... and of a trench along a house
+##   --dig=cellar --shot=out.png [--kind=bar] [--skip=2 or --bi=1197] [--lamp=1]     ... and of the basement of a building near there
 
 var main: Node3D
 var player: Player
@@ -25,6 +26,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 	match String(args.dig):
 		"views":
 			await _views(args)
+		"beside":
+			await _beside(args)
 		"cellar":
 			await _cellar(args)
 		"ride":
@@ -134,6 +137,42 @@ func _views(args: Dictionary) -> void:
 	await _save(args.path, "out", at + Vector3(0.0, -1.2, -5.0), at + Vector3(0, -0.9, 3))
 	player.lamp.visible = true
 	await _save(args.path, "lamp", at + Vector3(0.0, -1.1, -1.6), at + Vector3(0, -1.6, -6))
+
+
+func _beside(args: Dictionary) -> void:
+	main.hud.visible = false
+	player.set_physics_process(false)
+	for e: Array in _with_cellar("house").slice(int(args.get("skip", "0"))):
+		var here: Dictionary = streamer._loaded[e[1]]
+		var ring: PackedVector2Array = here.occ.rings[e[2]]
+		var tile: Vector3 = here.node.global_position
+		for q in ring.size():
+			var a := ring[q]
+			var b := ring[(q + 1) % ring.size()]
+			var out := Vector2(b.y - a.y, a.x - b.x).normalized()
+			if Geometry2D.is_point_in_polygon((a + b) * 0.5 + out * 0.3, ring):
+				out = -out
+			var clear := a.distance_to(b) > 5.0
+			for n in 6:
+				var p := (a + b) * 0.5 + out * n * 0.9
+				var spot := tile + Vector3(p.x, 0, p.y)
+				spot.y = streamer.height_at(streamer.to_world(spot))
+				clear = clear and digs.refusal(spot) == "" and _trees(spot) == 0 and (n < 2 or not digs.near_building(spot))
+			if not clear:
+				continue
+			var mid := (a + b) * 0.5
+			var at := tile + Vector3(mid.x, 0, mid.y)
+			at.y = streamer.height_at(streamer.to_world(at + Vector3(out.x, 0, out.y)))
+			var along := Vector3(b.x - a.x, 0, b.y - a.y).normalized()
+			var away := Vector3(out.x, 0, out.y)
+			player.global_position = at + away * 4.0
+			main.cover.grow_now()
+			for m in 7:
+				for y in 4:
+					_dig(at, away * 0.5 + along * (m * 0.55 - 1.7) + Vector3.UP * (0.2 - y * 0.42), PlayerShovel.BITE)
+			await _settle()
+			await _save(args.path, "beside", at + away * 3.4 + along * 2.0 + Vector3.UP * 1.9, at - Vector3.UP * 0.6)
+			return
 
 
 func _shovel_views(args: Dictionary) -> void:
@@ -502,7 +541,7 @@ func _go_in(k: Vector2i, bi: int) -> Dictionary:
 	streamer.update_interiors_now()
 	var key := "%d_%d_%d" % [k.x, k.y, bi]
 	var from := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - from < 12000:
+	while Time.get_ticks_msec() - from < 40000:
 		await get_tree().process_frame
 		var it: Dictionary = streamer._interiors.get(key, {})
 		if it.get("node") != null and (it.has("containers") or not it.has("cellar")) and streamer.interiors_pending() == 0:
@@ -522,6 +561,8 @@ func _cellar(args: Dictionary) -> void:
 	var list := _with_cellar(args.get("kind", "house"))
 	print("DIG %d with a basement" % list.size())
 	var it := {}
+	if args.has("bi"):
+		list = list.filter(func(e): return e[2] == int(args.bi))
 	for e: Array in list.slice(int(args.get("skip", "0"))):
 		it = await _go_in(e[1], e[2])
 		if not it.is_empty():

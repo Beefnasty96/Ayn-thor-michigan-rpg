@@ -10,6 +10,7 @@ var n: int
 var s: float
 var h: PackedFloat32Array
 var nrm: PackedVector3Array     ## terrain vertex normals, same grid as h
+var _cellars := {}              ## 8 m cell -> outlines of the buildings with a basement there
 # Height and normal at the last sampled point.
 var _z := 0.0
 var _nrm := Vector3.UP
@@ -20,6 +21,53 @@ func _init(t: Dictionary, normals: PackedVector3Array) -> void:
 	s = t.s
 	h = t.h
 	nrm = normals
+
+
+## Nothing is laid across buildings with a basement: a path that the map has too close to a house would show in
+## the stairs down. occ: InteriorBuilder.building_grid(), plans: from plan_building().
+func leave_out_cellars(occ: Dictionary, plans: Array) -> void:
+	for cell: Vector2i in occ.cells:
+		for bi: int in occ.cells[cell]:
+			if plans[bi].has("cellar"):
+				if not _cellars.has(cell):
+					_cellars[cell] = []
+				_cellars[cell].append(occ.rings[bi])
+
+
+func _in_cellar(p: Vector2) -> bool:
+	return _cellars.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []).any(func(ring): return Geometry2D.is_point_in_polygon(p, ring))
+
+
+## What is left of convex pieces outside the basements, in convex pieces.
+func _outside(pieces: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for piece in pieces:
+		var rings := []
+		if piece.size() >= 3:
+			var box := Rect2(piece[0], Vector2.ZERO)
+			for p in piece:
+				box = box.expand(p)
+			for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+				for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+					for ring: PackedVector2Array in _cellars.get(Vector2i(x, y), []):
+						if not ring in rings:
+							rings.append(ring)
+		var left: Array[PackedVector2Array] = [piece]
+		var cut := false
+		for ring: PackedVector2Array in rings:
+			if Geometry2D.intersect_polygons(piece, ring).is_empty():
+				continue
+			cut = true
+			var rest: Array[PackedVector2Array] = []
+			for part in left:
+				rest.append_array(Geometry2D.clip_polygons(part, ring).filter(func(q): return not Geometry2D.is_polygon_clockwise(q)))
+			left = rest
+		if not cut:
+			out.append(piece)
+			continue
+		for part in left:
+			out.append_array(Geometry2D.decompose_polygon_in_convex(part))
+	return out
 
 
 func _sample(p: Vector2) -> void:
@@ -97,7 +145,7 @@ func _split(poly: PackedVector2Array) -> Array[PackedVector2Array]:
 				out.append(_clip(cell, Vector2.ONE, lim - OVERLAP, -1.0))
 			else:
 				out.append(cell)
-	return out
+	return out if _cellars.is_empty() else _outside(out)
 
 
 ## A strip of ground along the line `ln` (see line()), from `a` to `b` meters left of it.
@@ -208,7 +256,7 @@ func face(acc: MapTileBuilder.Acc, ln: Dictionary, off: float, h0: float, h1: fl
 			var i0 := acc.v.size()
 			acc.add(Vector3(p.x, _z + minf(h0, top), p.y), want, col, Vector2(0.0, x), uv2)
 			acc.add(Vector3(p.x, _z + top, p.y), want, col, Vector2(0.2, x), uv2)
-			if prev >= 0:
+			if prev >= 0 and (_cellars.is_empty() or not _in_cellar(p)):
 				MapTileBuilder._add_tri(acc.idx, acc.v, prev, prev + 1, i0, want)
 				MapTileBuilder._add_tri(acc.idx, acc.v, prev + 1, i0 + 1, i0, want)
 			prev = i0
