@@ -37,11 +37,11 @@ const IRON := Color(0.33, 0.17, 0.13, S.F_METAL / 255.0)      ## red lead
 # ------------------------------------------------------------------ which buildings
 
 ## Give a building's plan its "cellar": {"depth"}, if it has one.
-static func choose(plan: Dictionary, b: Dictionary, ring: PackedVector2Array, area: float) -> void:
+static func choose(plan: Dictionary, b: Dictionary, ring: PackedVector2Array, area: float, one_storey: bool) -> void:
 	var kind: String = plan.kind
 	if not CHANCE.has(kind) or b.has("mcf") or b.has("amt") or b.has("vv") or not (plan.units as Array).is_empty():
 		return
-	if area < SMALLEST or area > LARGEST:
+	if area < (SMALLEST_FLAT if one_storey else SMALLEST) or area > LARGEST:
 		return
 	var chance: float = CLASSES.get(String(b.c), CHANCE[kind])
 	if float(absi(hash([ring[0], "cellar"])) % 1000) < chance * 1000.0:
@@ -157,8 +157,8 @@ static func _foundation(house: bool, finish: RoomFinish, rng: RandomNumberGenera
 		Surfaces.tint(S.CMU_PAINTED, Color(0.82, 0.82, 0.77)), Surfaces.tint(S.BRICK_COMMON, Color(0.52, 0.32, 0.25)), Surfaces.tint(S.CONCRETE_OLD, gray)])
 	var inner: Color = finish.pick([Surfaces.tint(S.PAINT, Color(0.78, 0.76, 0.71)), Surfaces.tint(S.CMU, gray), Surfaces.tint(S.BARN_BOARD, Color(0.56, 0.46, 0.35)),
 		Surfaces.tint(S.GROOVE_PANEL, Color(0.66, 0.54, 0.39))]) if house else Surfaces.tint(S.CMU_PAINTED, Color(0.78, 0.78, 0.74))
-	var floor_: Color = finish.pick([Surfaces.tint(S.CONCRETE_FLOOR, Color(0.55, 0.54, 0.52)), Surfaces.tint(S.CONCRETE_CRACKED, Color(0.52, 0.51, 0.49)),
-		Surfaces.tint(S.EPOXY, Color(0.46, 0.49, 0.50))])
+	var floor_: Color = finish.pick([Surfaces.tint(S.CONCRETE_FLOOR, Color(0.55, 0.54, 0.52)), Surfaces.tint(S.CONCRETE_FLOOR, Color(0.49, 0.48, 0.46)), Surfaces.tint(S.CONCRETE_CRACKED, Color(0.52, 0.51, 0.49)),
+		Surfaces.tint(S.CONCRETE_CRACKED, Color(0.57, 0.55, 0.52)), Surfaces.tint(S.EPOXY, Color(0.46, 0.49, 0.50))])
 	return {"wall": inner, "outer": outer, "low": outer, "low_h": 0.0, "floor": floor_, "skirt": RoomFinish.SKIRT_NONE,
 		"ceiling": Surfaces.tint(S.CEILING_BOARDS, Color(0.44, 0.33, 0.23)) if house else Surfaces.tint(S.CONCRETE_PANEL, Color(0.56, 0.56, 0.54))}
 

@@ -202,7 +202,7 @@ func _show(can: bool, delta: float) -> void:
 ## The edge arrives. It goes where the crosshair is, or to whatever is nearest to that in the way of the swing.
 func _strike(move: String) -> void:
 	var cam := player.camera.global_basis
-	var eye := player.global_transform * Player.EYE
+	var eye := player.eyes()
 	var look := -cam.z
 	if player.third_person:
 		look = (player.gun.aim_point() - eye).normalized()

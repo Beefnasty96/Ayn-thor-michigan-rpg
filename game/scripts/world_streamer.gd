@@ -47,6 +47,7 @@ func setup(map_catalog: MapCatalog, tree_density: float) -> void:
 	catalog = map_catalog
 	assets = WorldAssets.new(tree_density)
 	assets.set_window_states(openings.texture())
+	assets.compile_ahead()
 
 
 func set_origin_near(world_xy: Vector2) -> void:

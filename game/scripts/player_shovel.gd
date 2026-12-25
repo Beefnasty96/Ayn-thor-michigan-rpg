@@ -68,7 +68,7 @@ func _heap(on: MeshInstance3D, in_hand: bool) -> MeshInstance3D:
 			var lump := 1.0 + 0.16 * sin(a * 3.0 + r * 1.9) + 0.10 * sin(a * 5.0 - r * 2.7)
 			# Out of the hollow face (-z here), wide at the blade.
 			st.set_uv(Vector2(0.44 + 0.05 * cos(a) * t, 0.18 + 0.05 * sin(a) * t))
-			st.add_vertex(Vector3(cos(a) * 0.088 * t * lump, 0.80 + sin(a) * 0.125 * t * lump, 0.012 - 0.075 * (1.0 - t * t) * lump))
+			st.add_vertex(Vector3(cos(a) * 0.088 * t * lump, 0.79 + sin(a) * 0.105 * t * lump, 0.006 - 0.075 * (1.0 - t * t) * lump))
 	for r in rows - 1:
 		for q in around:
 			var a := r * (around + 1) + q
@@ -159,12 +159,12 @@ func _tell(what: String) -> void:
 
 func _look() -> Vector3:
 	if player.third_person:
-		return (player.gun.aim_point() - player.global_transform * Player.EYE).normalized()
+		return (player.gun.aim_point() - player.eyes()).normalized()
 	return -player.camera.global_basis.z
 
 
 func _zombie_ahead() -> bool:
-	var eye := player.global_transform * Player.EYE
+	var eye := player.eyes()
 	var to := eye + _look() * 1.9
 	for z: ZombieShow in get_tree().get_nodes_in_group("zombies"):
 		if not z.dead and not z.passes(eye, to).is_empty():
@@ -175,7 +175,7 @@ func _zombie_ahead() -> bool:
 
 func _smack() -> void:
 	var cam := player.camera.global_basis
-	var eye := player.global_transform * Player.EYE
+	var eye := player.eyes()
 	var look := _look()
 	var side := (-cam.x - cam.y * 0.2).normalized()
 	var across := look.cross(side).normalized()
@@ -187,7 +187,7 @@ func _smack() -> void:
 
 ## The ground under the crosshair within reach: ray()'s answer with "why" nothing can be dug there, or {}.
 func _ground() -> Dictionary:
-	var eye := player.global_transform * Player.EYE
+	var eye := player.eyes()
 	var hit := bullets.sight(eye, eye + _look() * ARMS, [player.get_rid()])
 	if hit.is_empty():
 		return hit
@@ -233,12 +233,12 @@ func _fill() -> void:
 		return
 	var at: Vector3 = hit.position - hit.normal * (BITE - DEPTH)
 	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"):
-		if v.global_position.distance_to(at) < BITE + 1.3:
+		if v.global_position.distance_to(at) < BITE / Digs.SPREAD + 1.1:
 			_tell("Something is in the way")
 			return
 	# Whoever puts dirt under their own feet comes up with it, if there is room above.
 	var feet := player.global_position
-	if Vector2(at.x - feet.x, at.z - feet.z).length() < BITE + 0.3 and player.test_move(player.global_transform, Vector3.UP * 0.6):
+	if Vector2(at.x - feet.x, at.z - feet.z).length() < BITE / Digs.SPREAD + 0.2 and player.test_move(player.global_transform, Vector3.UP * 0.6):
 		_tell("There is no room for more dirt")
 		return
 	if not digs.dig(at, BITE, true):

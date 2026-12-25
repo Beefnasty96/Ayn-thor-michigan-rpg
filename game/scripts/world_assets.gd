@@ -155,6 +155,12 @@ func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
 	return m
 
 
+## Have the shaders of dug ground and basements ready before they are needed: no hitch at the first shovelful.
+func compile_ahead() -> void:
+	dug_material_for(terrain_material)
+	cellar_materials({})
+
+
 ## The same ground where somebody dug (see Digs).
 func dug_material_for(terrain: ShaderMaterial) -> ShaderMaterial:
 	if _dug == null:

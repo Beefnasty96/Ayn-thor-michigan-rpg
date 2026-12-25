@@ -67,9 +67,10 @@ vec3 soil(float n1, float n2) {
 		c += k * ground(G_DIRT, s * 1.3, dFdx(s) * 1.3, dFdy(s) * 1.3, h);
 		grit += k * h;
 	}
-	vec3 top = vec3(0.60, 0.53, 0.47);
-	vec3 clay = vec3(1.16, 0.98, 0.78);
-	vec3 sand = vec3(1.42, 1.32, 1.12);
+	c = mix(vec3(lightness(c)), c, 0.68);
+	vec3 top = vec3(0.62, 0.56, 0.51);
+	vec3 clay = vec3(1.06, 0.95, 0.83);
+	vec3 sand = vec3(1.36, 1.30, 1.16);
 	vec3 tint = mix(top, clay, smoothstep(0.22, 0.42, depth));
 	tint = mix(tint, sand, smoothstep(2.0, 4.2, depth + (n1 - 0.5) * 2.5) * 0.8);
 	return c * tint * (0.86 + 0.14 * grit) * (0.90 + 0.2 * n2);

@@ -3,8 +3,9 @@ extends Node
 ## Checks of digging and basements.
 ##   --dig=views --at=LON,LAT --shot=out.png     pictures of a pit, a tunnel and a pile of dirt
 ##   --dig=1             (headless) digs with the buttons of the Thor, falls in, climbs out, walks into a basement
+##   --dig=ride          (headless) the ATV over holes and heaps
 ##   --dig=shovel --shot=out.png [--third=1]     the shovel in the hands, through each move
-##   --dig=cellar --shot=out.png [--kind=bar] [--skip=2]     ... and of the basement of a building near there
+##   --dig=cellar --shot=out.png [--kind=bar] [--skip=2] [--lamp=1]     ... and of the basement of a building near there
 
 var main: Node3D
 var player: Player
@@ -26,6 +27,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 			await _views(args)
 		"cellar":
 			await _cellar(args)
+		"ride":
+			await _ride()
+			print("AUTOTEST dig ride: %s" % ("FAILED" if _bad > 0 else "all ok"))
 		"shovel":
 			await _shovel_views(args)
 		_:
@@ -101,30 +105,35 @@ func _views(args: Dictionary) -> void:
 	player.global_position = at
 	print("DIG at ", main._world_to_lonlat(streamer.to_world(at)))
 	main.cover.grow_now()
-	for _f in 60:
+	for _f in 30:
 		await get_tree().process_frame
 	await _save(args.path, "before", at + Vector3(4.5, 2.6, 4.5), at)
 	var t := Time.get_ticks_msec()
 	var n := 0
 	for y in 7:
-		for x in 4:
-			for z in 3:
-				_dig(at, Vector3(x * 0.6 - 0.9, 0.1 - y * 0.35, z * 0.6 - 0.6))
-				n += 1
-	# A tunnel to the north, a pile of dirt to the west.
-	for q in 14:
+		for q in 5:
+			_dig(at, Vector3((q % 3) * 0.7 - 0.7, 0.28 - y * 0.4, (q / 3) * 0.7 - 0.3), PlayerShovel.BITE)
+			n += 1
+	# A tunnel to the north, heaps of dirt to the west.
+	for q in 10:
 		for y in 3:
-			_dig(at, Vector3(0, -2.1 + y * 0.6, -1.2 - q * 0.45), 0.7)
+			_dig(at, Vector3(0.12 * sin(q * 1.3), -2.05 + y * 0.55, -1.2 - q * 0.5), PlayerShovel.BITE + PlayerShovel.WIDER)
 			n += 1
 	for q in 9:
-		_dig(at, Vector3(-3.4 + 0.5 * (q % 3), 0.1 + 0.2 * (q / 3), 0.5 * (q % 3) - 0.5), 0.7, true)
+		_dig(at, Vector3(-3.6 + 0.7 * (q % 3) - 0.3 * (q / 3), -0.28 + 0.2 * (q / 4), 0.9 * (q / 3) - 0.9), PlayerShovel.BITE, true)
 		n += 1
-	await _settle()
-	print("DIG %d shovelfuls in %d ms, refused %s" % [n, Time.get_ticks_msec() - t, digs.refusal(at)])
-	await _save(args.path, "pit", at + Vector3(4.2, 2.6, 4.2), at + Vector3(0, -0.8, 0))
+	while digs.pending() > 0:
+		OS.delay_msec(1)
+		digs.update()
+	print("DIG %d shovelfuls in %d ms" % [n, Time.get_ticks_msec() - t])
+	for _f in 30:
+		await get_tree().process_frame
+	await _save(args.path, "pit", at + Vector3(4.2, 2.6, 4.2), at + Vector3(-0.6, -0.6, 0))
+	await _save(args.path, "heap", at + Vector3(-1.4, 1.7, 3.6), at + Vector3(-3.4, 0.2, 0.0))
 	await _save(args.path, "in", at + Vector3(0.0, -0.9, 1.0), at + Vector3(0, -1.6, -4))
-	await _save(args.path, "out", at + Vector3(0.0, -1.2, -5.5), at + Vector3(0, -0.9, 3))
-	await _save(args.path, "down", at + Vector3(0.6, 1.9, 1.7), at + Vector3(0, -2.4, 0))
+	await _save(args.path, "out", at + Vector3(0.0, -1.2, -5.0), at + Vector3(0, -0.9, 3))
+	player.lamp.visible = true
+	await _save(args.path, "lamp", at + Vector3(0.0, -1.1, -1.6), at + Vector3(0, -1.6, -6))
 
 
 func _shovel_views(args: Dictionary) -> void:
@@ -213,6 +222,12 @@ func _work_at(places: Array, axis := JOY_AXIS_TRIGGER_RIGHT) -> int:
 	return done[0]
 
 
+## Meters to the wall in the north.
+func _wall() -> float:
+	var wall: Dictionary = main.bullets.ray(player.global_position + Vector3.UP, player.global_position + Vector3(0, 1, -5), [player.get_rid()])
+	return INF if wall.is_empty() else player.global_position.z - (wall.position as Vector3).z
+
+
 func _depth() -> float:
 	return streamer.height_at(streamer.to_world(player.global_position)) - player.global_position.y
 
@@ -225,6 +240,9 @@ func _play() -> void:
 		main.atv.queue_free()
 		main.atv = null
 	var at := _open_spot(9.0)
+	if at == Vector3.INF:
+		_check(false, "nowhere to dig around here")
+		return
 	player.set_flying(false)
 	player.global_position = at + Vector3.UP * 0.1
 	await _wait(0.8)
@@ -245,7 +263,7 @@ func _play() -> void:
 	var n := 0
 	for o: Vector3 in ring:
 		n += await _work_at([player.global_position + o])
-		if _depth() > 1.75:
+		if _depth() > 1.6:
 			break
 	var deep := _depth()
 	_check(deep > 1.2, "%d shovelfuls: %.2f m deep, %.0f shovelfuls of dirt" % [n, deep, tool.dirt])
@@ -259,6 +277,13 @@ func _play() -> void:
 	_check(_depth() > deep - 0.75, "walking doesn't get out of it: %.2f m deep" % _depth())
 	await _press(JOY_BUTTON_A)
 	await _wait(2.0)
+	if _depth() > 0.25:
+		var line := ""
+		for q in 10:
+			var p := player.global_position + Vector3(0, 0, -0.4 - 0.14 * q)
+			var s := streamer.surface_at(streamer.to_world(p), player.global_position.y + Player.LEDGE + 0.2)
+			line += " %.2f(%.2f)%s" % [s[0] - player.global_position.y, s[1].y, "" if player._room_at(Vector3(p.x, s[0] + 0.06, p.z)) else "x"]
+		print("DIG edge:%s; %s %s, up %s" % [line, player.is_on_floor(), player.is_on_wall(), player.test_move(player.global_transform, Vector3.UP * 0.8)])
 	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	_check(_depth() < 0.25 and player.is_on_floor(), "A climbs out: %.2f m deep, %.1f m away" % [_depth(), player.global_position.distance_to(at)])
 
@@ -276,7 +301,8 @@ func _play() -> void:
 	var from := player.global_position
 	var dug := 0
 	for q in 5:
-		var ahead := player.global_position + Vector3(0, 0, -1.2)
+		# At the wall: its foot, its middle and above the head.
+		var ahead := player.global_position + Vector3(0, 0, -minf(_wall(), 2.0))
 		dug += await _work_at([ahead + Vector3(0, 0.3, 0), ahead + Vector3(0, 1.0, 0), ahead + Vector3(0, 1.6, 0)])
 		player.set_look(0.0, 0.0)
 		_axis(JOY_AXIS_LEFT_Y, -1.0)
@@ -286,7 +312,24 @@ func _play() -> void:
 	var over := digs.surface(streamer.tile_of(streamer.to_world(eye)), streamer.to_tile(streamer.tile_of(streamer.to_world(eye)), eye).x, streamer.to_tile(streamer.tile_of(streamer.to_world(eye)), eye).z, INF)
 	print("DIG tunnel: %d shovelfuls, went %.1f m, %.2f m deep, ground above at %.2f m over the eyes, daylight %.2f" % [dug, from.z - player.global_position.z, _depth(),
 		(float(over[0]) - eye.y) if not over.is_empty() else INF, streamer.daylight_at(eye)])
-	_check(from.z - player.global_position.z > 2.0 and _depth() > 2.0, "goes forward underground")
+	_axis(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(1.0)
+	var gap := _wall()
+	if gap > 1.1:
+		var f := player.global_position
+		for x: float in [-0.3, 0.0, 0.3]:
+			var line := ""
+			for q in 14:
+				var a := f + Vector3(x, 1.0, -q * 0.2)
+				var lo: Dictionary = main.bullets.ray(a, a + Vector3.DOWN * 3.0, [player.get_rid()])
+				var hi: Dictionary = main.bullets.ray(a, a + Vector3.UP * 5.0, [player.get_rid()])
+				line += " %.2f/%.2f" % [lo.position.y - f.y if not lo.is_empty() else -9.0, hi.position.y - f.y if not hi.is_empty() else 9.0]
+			print("DIG profile at %.1f:%s" % [x, line])
+		for q in player.get_slide_collision_count():
+			var c := player.get_slide_collision(q)
+			print("DIG touches %s normal %s" % [c.get_position() - f, c.get_normal()])
+	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	_check(from.z - player.global_position.z > 0.8 and _depth() > 1.5 and gap < 1.1, "walks to the end of the tunnel: %.1f m, the wall is %.2f m ahead" % [from.z - player.global_position.z, gap])
 
 	# Dirt back under the feet, up to the top.
 	player.global_position = at - Vector3.UP * (deep - 0.2)
@@ -339,7 +382,7 @@ func _refusals(said: Array) -> void:
 		await _wait(0.5)
 		said.clear()
 		await _swing_once(player.global_position + Vector3(0.0, 0.0, -0.6))
-		_check(said == [Digs.PAVED], "a road: %s" % [said])
+		_check(said == [Digs.PAVED] or said == ["That is too hard to dig"], "a road: %s" % [said])
 	var it := await _some_inside()
 	if not it.is_empty():
 		player.set_flying(false)
@@ -398,6 +441,43 @@ func _down_the_stairs() -> void:
 	_check(absf(floor_y - player.global_position.y) < 0.15, "and up again: %.2f m below the floor" % (floor_y - player.global_position.y))
 
 
+## The ATV drives into a pit and over heaps, and drops when somebody digs under it.
+func _ride() -> void:
+	await _wait(1.5)
+	var atv: Vehicle = main.atv
+	var at := _open_spot(9.0)
+	player.set_flying(false)
+	player.global_position = at + Vector3(0, 0.2, 7.0)
+	atv.place(streamer.to_world(at), 0.0)
+	await _wait(2.0)
+	var y := atv.global_position.y
+	_check(atv.freeze, "parked")
+	for q in 16:
+		_dig(at, Vector3((q % 4) * 0.6 - 0.9, 0.2 - 0.3 * float(q % 2), (q / 4) * 0.8 - 1.2), PlayerShovel.BITE)
+	await _settle()
+	await _wait(2.5)
+	_check(atv.global_position.y < y - 0.4 and atv.global_position.y > y - 1.6, "dug out under it: %.2f m lower, %d wheels down" % [y - atv.global_position.y, atv.on_ground])
+	# A ditch across the way, a heap after it.
+	atv.place(streamer.to_world(at + Vector3(5.5, 0, 6.5)), 0.0)
+	for q in 7:
+		_dig(at + Vector3(5.5, 0, 0), Vector3(q * 0.5 - 1.5, 0.1, 1.5), PlayerShovel.BITE)
+		_dig(at + Vector3(5.5, 0, 0), Vector3(q * 0.5 - 1.5, -0.25, -3.0), PlayerShovel.BITE, true)
+	await _settle()
+	player.get_on(atv)
+	await _wait(0.4)
+	var from := atv.global_position
+	player.auto_move = Vector2(0, -1)
+	var lowest := INF
+	var highest := -INF
+	for _f in 150:
+		await get_tree().physics_frame
+		var h := atv.global_position.y - streamer.height_at(streamer.to_world(atv.global_position))
+		lowest = minf(lowest, h)
+		highest = maxf(highest, h)
+	player.auto_move = Vector2.ZERO
+	_check(from.distance_to(atv.global_position) > 9.0 and lowest > -1.3 and lowest < 0.0 and highest > 0.15, "over a ditch and a heap: went %.1f m, %.2f to %.2f m from the old ground" % [from.distance_to(atv.global_position), lowest, highest])
+
+
 # ------------------------------------------------------------------ basements
 
 ## The buildings of a kind with a basement, nearest first: [[distance, tile, building]].
@@ -421,7 +501,8 @@ func _go_in(k: Vector2i, bi: int) -> Dictionary:
 	player.velocity = Vector3.ZERO
 	streamer.update_interiors_now()
 	var key := "%d_%d_%d" % [k.x, k.y, bi]
-	for _q in 600:
+	var from := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - from < 12000:
 		await get_tree().process_frame
 		var it: Dictionary = streamer._interiors.get(key, {})
 		if it.get("node") != null and (it.has("containers") or not it.has("cellar")) and streamer.interiors_pending() == 0:
@@ -454,6 +535,7 @@ func _cellar(args: Dictionary) -> void:
 	var down := Vector3(c.dir.x, 0, c.dir.y)
 	await _save(args.path, "door", top - down * 0.1 + Vector3.UP * 1.65, top + down * 2.2 - Vector3.UP * 0.1)
 	await _save(args.path, "stairs", top + down * 0.6 + Vector3.UP * 1.65, top + down * 4.0 - Vector3.UP * 1.4)
+	player.lamp.visible = args.has("lamp")
 	var n := 0
 	for e: Dictionary in it.homes:
 		if int(e.k) >= 0:

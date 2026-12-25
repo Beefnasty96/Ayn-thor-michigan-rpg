@@ -18,6 +18,7 @@ const N := 20                           ## lattice points along a cell
 const H := S / N                        ## between two of them (meters)
 const W := N + 3                        ## with the neighbours' (one before, two after)
 const DEEPEST := 6.0                    ## there is rock below this
+const SPREAD := 0.62                    ## dirt that is put down makes a heap this much steeper than wide
 const HIGHEST := 2.5                    ## how high dirt can be piled up
 const CRUST := 0.8                      ## under roads and pavement
 const ROOTS := 1.6                      ## how deep the roots of a tree hold the ground, and how wide
@@ -256,7 +257,7 @@ func dig(at: Vector3, r: float, add := false) -> bool:
 	if not _ready_tile(k):
 		return false
 	var p := world.to_tile(k, at)
-	var reach := r + 3.0 * H
+	var reach := (r / SPREAD if add else r) + 3.0 * H
 	var a := Vector2i(k.x * CELLS + floori((p.x - reach) / S), -(k.y + 1) * CELLS + floori((p.z - reach) / S))
 	var b := Vector2i(k.x * CELLS + floori((p.x + reach) / S), -(k.y + 1) * CELLS + floori((p.z + reach) / S))
 	var cells := []
@@ -611,6 +612,10 @@ static func _shovel(job: Dictionary) -> void:
 	var cj := (-(k.y + 1) * CELLS) * N + p.z / H
 	var cm := p.y / H
 	var reach := r / H + 2.0
+	var flatter := 1.0
+	if add:
+		reach = r / SPREAD / H + 2.0
+		flatter = SPREAD * SPREAD
 	var volume := 0.0
 	var touched := {}
 	for gj in range(ceili(cj - reach), floori(cj + reach) + 1):
@@ -639,7 +644,7 @@ static func _shovel(job: Dictionary) -> void:
 				if m * H > top:
 					break
 				var rough := ((hash(Vector3i(gi, m, gj)) & 255) / 255.0 - 0.5) * 0.14
-				var ball := r + rough - sqrt(flat + (m - cm) * (m - cm)) * H         # positive inside
+				var ball := r + rough - sqrt(flat * flatter + (m - cm) * (m - cm)) * H         # positive inside
 				var old := d[o + m - m0]
 				var new := maxf(old, ball) if add else minf(old, maxf(-ball, wall))
 				if absf(new - old) < 0.002:

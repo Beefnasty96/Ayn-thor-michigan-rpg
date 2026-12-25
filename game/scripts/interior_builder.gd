@@ -249,7 +249,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		lo = lo.min(p)
 		up = up.max(p)
 	plan["bb"] = Rect2(lo, up - lo)
-	Cellar.choose(plan, b, ring, absf(area))
+	Cellar.choose(plan, b, ring, absf(area), wall_top - fl < 4.4)
 	return plan
 
 

@@ -47,6 +47,8 @@ var gun: PlayerGun
 var axe: PlayerAxe
 var shovel: PlayerShovel
 var lamp: SpotLight3D                ## the flashlight
+var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
+var stoop := 0.0                     ## how much lower the head is than when standing up
 var daylight := 1.0                  ## how much of it there is around the player
 var _dim := 1.0                      ## what it is becoming
 var _dim_timer := 0.0
@@ -56,6 +58,8 @@ var _climb := {}                     ## going through a window, see climb()
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 
 const EYE := Vector3(0, 1.65, 0)
+const TALL := 1.8
+const STOOP := 0.60                  ## how far down the player ducks in a low tunnel
 const SWIM_DEPTH := 1.25             ## deeper than this you float
 const BEHIND := Vector3(0.45, 0.15, 2.7)   ## the camera in third person, from the eyes
 ## Went through a window.
@@ -69,7 +73,7 @@ func _ready() -> void:
 	_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
-	cap.height = 1.8
+	cap.height = TALL
 	_shape.shape = cap
 	_shape.position.y = 0.9
 	add_child(_shape)
@@ -86,8 +90,8 @@ func _ready() -> void:
 	lamp.light_specular = 0.3
 	lamp.spot_range = 26.0
 	lamp.spot_attenuation = 0.9
-	lamp.spot_angle = 34.0
-	lamp.spot_angle_attenuation = 0.8
+	lamp.spot_angle = 38.0
+	lamp.spot_angle_attenuation = 1.7
 	lamp.visible = false
 	camera.add_child(lamp)
 	set_body(Character.PEOPLE[0])
@@ -338,7 +342,7 @@ func _show_body() -> void:
 	body.visible = third_person and vehicle == null and not flying
 	if not body.visible:
 		if vehicle == null:
-			camera.position = EYE
+			camera.position = EYE + Vector3.DOWN * stoop
 		return
 	var on_ground := is_on_floor()
 	var local := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
@@ -358,8 +362,8 @@ func _show_body() -> void:
 	if climbing():
 		# The head is as low as the window; the feet go over the sill.
 		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
-	body.position.y = lerpf(body.position.y, lift, 0.4)
-	var from := global_transform * EYE
+	body.position.y = lerpf(body.position.y, lift - stoop * 0.6, 0.4)
+	var from := eyes()
 	var to := from + camera.global_transform.basis * BEHIND
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
 	q.hit_back_faces = true
@@ -457,17 +461,22 @@ func climb_out(way: Vector3) -> bool:
 			continue                         # the bottom, or the wall
 		var top := feet + way * (off + 0.1)
 		top.y = float(s[0]) + 0.06
-		if _room_at(top) and not test_move(global_transform, Vector3.UP * maxf(top.y - feet.y - 0.9, 0.0)):
+		var over_head := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.9, feet + Vector3.UP * (top.y - feet.y + 1.0), 1, [get_rid()])
+		if _room_at(top) and get_world_3d().direct_space_state.intersect_ray(over_head).is_empty():
 			climb({"way": way, "hole": feet + way * (off - 0.25) + Vector3.UP * (top.y - feet.y + 0.7), "feet": top, "low": top.y + 0.25})
 			return true
 	return false
 
 
-const LEDGE := 1.95                  ## how high up the player gets a hold
+const STEP := 0.38
+const LEDGE := 2.1                   ## how high up the player gets a hold
 
 func _room_at(feet: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = _shape.shape
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = TALL
+	q.shape = cap
 	q.transform = Transform3D(Basis.IDENTITY, feet + Vector3.UP * 0.98)
 	q.collision_mask = 1
 	q.exclude = [get_rid()]
@@ -491,7 +500,7 @@ func _see_daylight(delta: float) -> void:
 	_dim_timer -= delta
 	if _dim_timer <= 0.0:
 		_dim_timer = 0.2
-		_dim = clampf(streamer.daylight_at(global_transform * EYE), 0.05, 1.0) if streamer != null and not flying else 1.0
+		_dim = clampf(streamer.daylight_at(eyes()), 0.05, 1.0) if streamer != null and not flying else 1.0
 	if absf(_dim - daylight) > 0.004:
 		daylight = move_toward(daylight, _dim, delta * 2.5)
 		RenderingServer.global_shader_parameter_set("daylight", daylight)
@@ -536,6 +545,7 @@ func _physics_process(delta: float) -> void:
 	if stick != Vector2.ZERO:
 		# Finer when looking down the sights.
 		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
+	_duck(delta)
 	if climbing():
 		_climb_on(delta)
 	else:
@@ -567,6 +577,7 @@ func _move(delta: float) -> void:
 		global_position += velocity * delta
 		return
 	var speed := SPRINT_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
+	_hold_left = 0.2 if is_on_floor() or is_on_wall() else _hold_left - delta
 	var depth := _water_depth(delta)
 	speed *= lerpf(1.0, 0.5, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
 	var wish := (transform.basis * Vector3(move.x, 0, move.y)) * speed + _current * clampf(depth - 0.3, 0.0, 1.0)
@@ -577,7 +588,7 @@ func _move(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, clampf((depth - SWIM_DEPTH) * 4.0, 0.0, 2.5), GRAVITY * delta)
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP * 0.8
-	elif (is_on_floor() or is_on_wall()) and Input.is_action_just_pressed("jump") and climb_out(wish if move != Vector2.ZERO else -transform.basis.z):
+	elif _hold_left > 0.0 and Input.is_action_just_pressed("jump") and climb_out(wish if move != Vector2.ZERO else -transform.basis.z):
 		return
 	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
@@ -585,6 +596,50 @@ func _move(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta * (0.25 if depth > SWIM_DEPTH - 0.25 else 1.0)
 	move_and_slide()
+	if is_on_wall() and velocity.y < 1.0 and move != Vector2.ZERO and streamer != null and streamer.digs.is_open(global_position):
+		_step_up(Vector3(wish.x, 0, wish.z).normalized() * 0.10)
+
+
+## The bottom of a hole or tunnel is never even: get over lumps no higher than a step.
+func _step_up(way: Vector3) -> void:
+	for step: float in [STEP, STEP * 0.5]:
+		var high := global_transform.translated(Vector3.UP * step)
+		if test_move(global_transform, Vector3.UP * step) or test_move(high, way):
+			continue
+		var down := KinematicCollision3D.new()
+		if test_move(high.translated(way), Vector3.DOWN * step, down) and down.get_normal().y > 0.55:
+			var rise := step - down.get_travel().length()
+			if rise > 0.01:
+				global_position += way + Vector3.UP * (rise + 0.005)
+		return
+
+
+## Duck where a tunnel is too low to stand, a step ahead already.
+func _duck(delta: float) -> void:
+	var want := 0.0
+	if streamer != null and vehicle == null and not flying and not climbing() and streamer.digs.is_open(global_position):
+		var ahead := Vector3(velocity.x, 0, velocity.z).limit_length(0.5)
+		var side := ahead.cross(Vector3.UP).normalized() * 0.25
+		var space := get_world_3d().direct_space_state
+		for off: Vector3 in [Vector3.ZERO, ahead, ahead + side, ahead - side]:
+			var from := global_position + off + Vector3.UP * 0.9
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP, 1, [get_rid()]))
+			if not hit.is_empty() and (hit.normal as Vector3).y < 0.0:
+				want = maxf(want, TALL + 0.06 - 0.9 - from.distance_to(hit.position))
+	want = clampf(want, 0.0, STOOP)
+	if want == stoop:
+		return
+	if want < stoop and test_move(global_transform, Vector3.UP * minf(stoop - want, 0.05)):
+		return
+	stoop = move_toward(stoop, want, delta * (3.5 if want > stoop else 1.5))
+	var cap: CapsuleShape3D = _shape.shape
+	cap.height = TALL - stoop
+	_shape.position.y = cap.height * 0.5
+
+
+## Where the player looks from, in the scene.
+func eyes() -> Vector3:
+	return global_transform * (EYE + Vector3.DOWN * stoop)
 
 
 ## How deep the feet are under water. Also keeps the current, which carries swimmers along.

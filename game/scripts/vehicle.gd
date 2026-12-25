@@ -72,6 +72,10 @@ func _init() -> void:
 func setup(world: WorldStreamer) -> void:
 	streamer = world
 	streamer.origin_shifted.connect(func(shift: Vector3): global_position -= shift)
+	streamer.digs.changed.connect(func(at: Vector3, _volume: float, _added: bool):
+		if freeze and not _waiting and at.distance_to(global_position) < 4.0:
+			_still = 0.0             # somebody dug under the parked wheels
+			freeze = false)
 
 
 func _ready() -> void:

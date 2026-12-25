@@ -61,7 +61,7 @@ func prompt(pad: bool) -> String:
 
 ## How far away what is looked at is, INF for nothing.
 func distance() -> float:
-	return INF if target.is_empty() else (player.global_transform * Player.EYE).distance_to(target.hit)
+	return INF if target.is_empty() else player.eyes().distance_to(target.hit)
 
 
 func is_open() -> bool:
@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 	_timer = 0.08
 	if is_open():
 		return
-	target = {} if player.vehicle != null or player.flying or player.climbing() else find(player.global_transform * Player.EYE, -player.camera.global_transform.basis.z)
+	target = {} if player.vehicle != null or player.flying or player.climbing() else find(player.eyes(), -player.camera.global_transform.basis.z)
 
 
 ## The container somebody at `eye` looking along `dir` means, or {}.
