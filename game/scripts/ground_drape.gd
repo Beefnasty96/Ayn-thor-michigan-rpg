@@ -360,7 +360,12 @@ func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Ve
 					bent = bent or absf(_z - lerpf(z0, z1, f)) > 0.006
 	if bent:
 		stops.append_array(cuts)
-		stops.sort()
+	var hides := _by_cellar([p0 - n0 * StreetEdges.GUTTER, p0 + n0 * StreetEdges.STONE, p1 - n1 * StreetEdges.GUTTER, p1 + n1 * StreetEdges.STONE])
+	if hides:
+		var many := ceili(p0.distance_to(p1) / 0.4)
+		for k in range(1, many):
+			stops.append(float(k) / many)
+	stops.sort()
 	stops.append(1.0)
 	var uv2 := Vector2(layer + 1.0, MapTileBuilder.CONCRETE + 1.0)
 	var i0 := acc.v.size()
@@ -378,6 +383,12 @@ func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Ve
 		acc.add(Vector3(p.x + n.x * 0.015, _z + top, p.y + n.y * 0.015), (out + _nrm).normalized(), StreetEdges.CURB_COLOR, Vector2(0.1, along), uv2)
 		acc.add(Vector3(p.x + n.x * StreetEdges.STONE, _z + top, p.y + n.y * StreetEdges.STONE), _nrm, StreetEdges.CURB_COLOR, Vector2(0.3, along), uv2)
 	for k in stops.size() - 1:
+		if hides:
+			var f: float = (stops[k] + stops[k + 1]) * 0.5
+			var mid := p0.lerp(p1, f)
+			var n := n0.lerp(n1, f)
+			if [mid - n * StreetEdges.GUTTER, mid, mid + n * StreetEdges.STONE].any(_in_cellar):
+				continue
 		var a := i0 + k * 5
 		for e: int in [0, 2, 3]:
 			acc.idx.append_array([a + e, a + e + 6, a + e + 1, a + e, a + e + 5, a + e + 6])
