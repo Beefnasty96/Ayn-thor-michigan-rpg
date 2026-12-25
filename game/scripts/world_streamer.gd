@@ -33,12 +33,14 @@ var _tasks := {}                  ## task id -> Vector2i
 const INTERIOR_RADIUS := 40.0     ## build insides of buildings this close (meters)
 const INTERIOR_KEEP := 60.0       ## and drop them past this
 const MAX_INTERIORS := 12
+const CELLAR_VIEW := 9.0          ## basements are drawn this close to the building
 var _interiors := {}              ## "i_j_b" -> {"k", "bi", "node" (null while building)}
 var _int_tasks := {}              ## task id -> key
 var _int_done: Array = []
 var _int_timer := 0.0
 var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
+var digs := Digs.new(self)             ## holes in the ground
 
 
 func setup(map_catalog: MapCatalog, tree_density: float) -> void:
@@ -110,7 +112,21 @@ func surface_at(world_xy: Vector2, from_z: float) -> Array:
 	if not _loaded.has(k) or _loaded[k].ride.is_empty():
 		return []
 	var p := _local(k, world_xy)
-	return RideSurface.sample(_loaded[k].data, _loaded[k].ride, p.x, p.y, from_z)
+	var dug := digs.surface(k, p.x, p.y, from_z)
+	return dug if not dug.is_empty() else RideSurface.sample(_loaded[k].data, _loaded[k].ride, p.x, p.y, from_z)
+
+
+## How much daylight there is at a point of the scene, 0 to 1: less in tunnels, and what the lamps give in basements.
+func daylight_at(p: Vector3) -> float:
+	if not digs.is_open(p):
+		return 1.0
+	for key: String in _interiors:
+		var it: Dictionary = _interiors[key]
+		if it.has("cellar") and _loaded.has(it.k):
+			var at := to_tile(it.k, p)
+			if at.y < float(it.cellar.floor) - 0.6 and _rect_dist(_loaded[it.k].doors[it.bi].bb, Vector2(at.x, at.z)) <= 0.0:
+				return Cellar.light_at(it.cellar.light, at)
+	return digs.sky_over(p)
 
 
 ## Water at a world point: [level, current east, current south (m/s)], or [] on dry land.
@@ -148,6 +164,7 @@ func _process(_delta: float) -> void:
 		furniture.update(_interiors, target.global_position)
 	_collect_interiors()
 	furniture.collect(_interiors)
+	digs.update()
 	openings.animate(_delta)
 	if openings.is_dirty():
 		_open_windows()
@@ -318,7 +335,8 @@ func _attach(res: Dictionary) -> void:
 		node.add_child(body)
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
-		"door_mm": res.get("door_mm"), "ride": res.get("ride", {})}
+		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "occ": res.get("occ", {}), "trunks": res.get("trunks", {})}
+	digs.attach(k)
 
 
 ## Business name over a door, readable from the street.
@@ -417,8 +435,10 @@ func _update_interiors() -> void:
 			if is_instance_valid(it.node):
 				it.node.queue_free()
 			openings.undress(it.k, it.bi)
+			digs.close_cellar(key)
 			_interiors.erase(key)
 	_open_windows()
+	_show_cellars()
 	for key in keep:
 		if _interiors.has(key):
 			continue
@@ -443,7 +463,7 @@ func update_interiors_now() -> void:
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size() + furniture.pending()
+	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending()
 
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
@@ -467,6 +487,7 @@ func _collect_interiors() -> void:
 			continue
 		var it: Dictionary = _interiors[key]
 		if not _loaded.has(it.k):
+			digs.close_cellar(key)
 			_interiors.erase(key)
 			continue
 		var node := Node3D.new()
@@ -494,10 +515,47 @@ func _collect_interiors() -> void:
 		it.homes = r.get("homes", [])
 		if r.has("over"):
 			furniture.open_mart(it, r.over)
+		if r.has("cellar"):
+			_open_cellar(key, it, r.cellar)
 		it.windows = r.get("windows", [])
 		openings.dress(key, it)
 	if not batch.is_empty():
 		_open_windows()
+
+
+## Put in the basement of a building whose inside was just built, and take the ground out of it.
+func _open_cellar(key: String, it: Dictionary, c: Dictionary) -> void:
+	it["cellar"] = c
+	var materials := assets.cellar_materials(c.light)
+	it["dark"] = materials[1]            # for the furniture
+	var below := Node3D.new()
+	below.name = "Cellar"
+	var mi := MeshInstance3D.new()
+	mi.mesh = c.mesh
+	mi.material_override = materials[0]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	below.add_child(mi)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = c.shape
+	body.add_child(cs)
+	below.add_child(body)
+	it.node.add_child(below)
+	it["below"] = below
+	digs.open_cellar(key, it.k, InteriorBuilder._ring(_loaded[it.k].data.vec.buildings[it.bi]), c.z)
+
+
+## Basements are drawn while the player is in the building or close to its doors.
+func _show_cellars() -> void:
+	for key: String in _interiors:
+		var it: Dictionary = _interiors[key]
+		if not it.has("below") or not is_instance_valid(it.below) or not _loaded.has(it.k):
+			continue
+		var p := to_tile(it.k, target.global_position)
+		it.below.visible = _rect_dist(_loaded[it.k].doors[it.bi].bb, Vector2(p.x, p.z)) < CELLAR_VIEW
+		var full: Node3D = it.get("furniture") if is_instance_valid(it.get("furniture")) else null
+		if full != null and full.has_node("Below"):
+			(full.get_node("Below") as Node3D).visible = it.below.visible
 
 
 ## Tell the building shader which buildings have an inside, so their windows are see-through.
@@ -553,3 +611,4 @@ func _exit_tree() -> void:
 	for id in _int_tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
 	furniture.finish()
+	digs.finish()

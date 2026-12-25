@@ -32,4 +32,5 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = mix(0.9, 0.35, wet);
 	SPECULAR = mix(0.15, 0.4, wet);
+	AO = daylight;
 }

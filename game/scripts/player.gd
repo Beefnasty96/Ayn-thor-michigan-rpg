@@ -9,7 +9,10 @@ extends CharacterBody3D
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle, search furniture, doors and windows (searcher.gd, entry_menu.gd)
 ##   R3 / V             first or third person       D-pad left / C      man or woman
-##   D-pad right / 1    pistol, axe or empty hands    RT, LT, B           use it: player_gun.gd, player_axe.gd
+##   D-pad right / 1    pistol, axe, shovel or empty hands
+##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd
+##   R1 / L             flashlight
+##   A / Space at the side of a hole you dug climbs out of it
 ## Riding:
 ##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
 ##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
@@ -42,6 +45,11 @@ var _water_level := -INF
 var _current := Vector3.ZERO
 var gun: PlayerGun
 var axe: PlayerAxe
+var shovel: PlayerShovel
+var lamp: SpotLight3D                ## the flashlight
+var daylight := 1.0                  ## how much of it there is around the player
+var _dim := 1.0                      ## what it is becoming
+var _dim_timer := 0.0
 var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
 var _climb := {}                     ## going through a window, see climb()
@@ -71,6 +79,17 @@ func _ready() -> void:
 	camera.near = 0.1
 	camera.far = 6000.0
 	add_child(camera)
+	lamp = SpotLight3D.new()
+	lamp.position = Vector3(0.18, -0.16, 0.0)
+	lamp.light_color = Color(1.0, 0.95, 0.84)
+	lamp.light_energy = 3.2
+	lamp.light_specular = 0.3
+	lamp.spot_range = 26.0
+	lamp.spot_attenuation = 0.9
+	lamp.spot_angle = 34.0
+	lamp.spot_angle_attenuation = 0.8
+	lamp.visible = false
+	camera.add_child(lamp)
 	set_body(Character.PEOPLE[0])
 	floor_snap_length = 0.6
 	floor_max_angle = deg_to_rad(50)
@@ -138,6 +157,7 @@ func _setup_input() -> void:
 	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("reload", [_key(KEY_R), _btn(JOY_BUTTON_B)])
 	_bind("next_weapon", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
+	_bind("flashlight", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_SHOULDER)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
 	# In menus. (Godot's own ui_ actions don't have the gamepad's buttons.)
 	_bind("menu_yes", [_key(KEY_ENTER), _key(KEY_E), _btn(JOY_BUTTON_A), _btn(JOY_BUTTON_X)])
@@ -171,16 +191,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		gun.reload()
 	elif event.is_action_pressed("next_weapon") and gun != null and gun.usable():
 		next_weapon()
+	elif event.is_action_pressed("flashlight") and not flying:
+		lamp.visible = not lamp.visible
+		if gun != null:
+			gun.bullets.noise("lamp", camera.global_position, -12.0)
 	elif event.is_action_pressed("switch_body"):
 		set_body(Character.PEOPLE[1 - Character.PEOPLE.find(body.kind)])
 
 
-## Pistol, axe, empty hands.
+## Pistol, axe, shovel, empty hands.
 func next_weapon() -> void:
 	var was_gun := gun.out
 	var was_axe := axe.out
-	gun.put(not was_gun and not was_axe)
+	var was_shovel := shovel.out
+	gun.put(not was_gun and not was_axe and not was_shovel)
 	axe.put(was_gun)
+	shovel.put(was_axe)
 
 
 func swimming() -> bool:
@@ -197,6 +223,8 @@ func set_body(kind: String) -> void:
 		gun.dress()
 	if axe != null:
 		axe.dress()
+	if shovel != null:
+		shovel.dress()
 
 
 func set_flying(on: bool) -> void:
@@ -413,6 +441,62 @@ func climb(way: Dictionary) -> void:
 
 const CLIMB_TIMES := [0.0, 0.45, 0.85, 1.3]     ## when the head is at each place of the path
 
+## Pull yourself up at the side of a hole. False if there is nothing to climb here.
+func climb_out(way: Vector3) -> bool:
+	if streamer == null or not streamer.digs.is_open(global_position):
+		return false
+	way = Vector3(way.x, 0, way.z).normalized()
+	var feet := global_position
+	var over := feet.y + LEDGE + 0.2
+	for q in 10:
+		var off := 0.4 + 0.14 * q
+		var s := streamer.surface_at(streamer.to_world(feet + way * off), over)
+		if s.is_empty() or float(s[0]) > feet.y + LEDGE:
+			return false
+		if float(s[0]) < feet.y + 0.6 or (s[1] as Vector3).y < 0.55:
+			continue                         # the bottom, or the wall
+		var top := feet + way * (off + 0.1)
+		top.y = float(s[0]) + 0.06
+		if _room_at(top) and not test_move(global_transform, Vector3.UP * maxf(top.y - feet.y - 0.9, 0.0)):
+			climb({"way": way, "hole": feet + way * (off - 0.25) + Vector3.UP * (top.y - feet.y + 0.7), "feet": top, "low": top.y + 0.25})
+			return true
+	return false
+
+
+const LEDGE := 1.95                  ## how high up the player gets a hold
+
+func _room_at(feet: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _shape.shape
+	q.transform = Transform3D(Basis.IDENTITY, feet + Vector3.UP * 0.98)
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Dirt was put down where the player stands: come up with it.
+func lift_out() -> void:
+	if vehicle != null or flying or streamer == null:
+		return
+	var highest := global_position.y
+	for off: Vector2 in [Vector2.ZERO, Vector2(0.3, 0), Vector2(-0.3, 0), Vector2(0, 0.3), Vector2(0, -0.3)]:
+		var s := streamer.surface_at(streamer.to_world(global_position + Vector3(off.x, 0, off.y)), global_position.y + 0.7)
+		if not s.is_empty() and float(s[0]) < global_position.y + 0.8:
+			highest = maxf(highest, float(s[0]) + 0.03)
+	global_position.y = highest
+
+
+## In tunnels and basements there is less light on what the player holds, and on everybody down there.
+func _see_daylight(delta: float) -> void:
+	_dim_timer -= delta
+	if _dim_timer <= 0.0:
+		_dim_timer = 0.2
+		_dim = clampf(streamer.daylight_at(global_transform * EYE), 0.05, 1.0) if streamer != null and not flying else 1.0
+	if absf(_dim - daylight) > 0.004:
+		daylight = move_toward(daylight, _dim, delta * 2.5)
+		RenderingServer.global_shader_parameter_set("daylight", daylight)
+
+
 func _climb_on(delta: float) -> void:
 	_climb.at += delta
 	var t: float = _climb.at
@@ -458,6 +542,7 @@ func _physics_process(delta: float) -> void:
 		_move(delta)
 	if vehicle == null:
 		camera.rotation.x = _pitch + view_kick
+	_see_daylight(delta)
 	_show_body()
 
 
@@ -492,6 +577,8 @@ func _move(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, clampf((depth - SWIM_DEPTH) * 4.0, 0.0, 2.5), GRAVITY * delta)
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP * 0.8
+	elif (is_on_floor() or is_on_wall()) and Input.is_action_just_pressed("jump") and climb_out(wish if move != Vector2.ZERO else -transform.basis.z):
+		return
 	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP

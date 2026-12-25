@@ -1870,3 +1870,383 @@ func _boiler() -> void:
 	for s: float in [-0.12, 0.12]:
 		rod(Vector3(_w * 0.5 + s, _h, _dp * 0.5), Vector3(_w * 0.5 + s, _h + 0.45, _dp * 0.5), 0.012, St.COPPER, 6)
 	box(_w * 0.32, _w * 0.68, 0.18, 0.42, _dp * 0.90, _dp + 0.012, St.colour("grey_steel"), ALL)
+
+
+# ------------------------------------------------------------------ basements (furniture_cellar.gd)
+
+const DUCT := Color(0.64, 0.66, 0.68, K.GALVANIZED / 255.0)
+const CEILING := 2.42          ## where ducts and pipes go in under the joists
+
+
+## A gas furnace: the cabinet, the duct on top of it and the one coming back beside it.
+func _furnace() -> void:
+	var c: Color = _l.body
+	var top := minf(float(_opt("tall", 2.32)) + 0.10, CEILING)
+	soft(0, _w, 0.03, _h, 0.04, _dp, 0.010, c)
+	box(0.04, _w - 0.04, _h, top, 0.10, _dp - 0.12, DUCT, SIDES)
+	for y: float in [_h + 0.02, lerpf(_h, top, 0.55)]:
+		box(0.03, _w - 0.03, y, y + 0.03, 0.09, _dp - 0.11, DUCT.darkened(0.12), ALL)
+	# The flue.
+	bar([Vector3(_w * 0.78, _h * 0.92, _dp * 0.9), Vector3(_w * 0.86, _h + 0.25, _dp - 0.04), Vector3(_w * 0.86, top, _dp - 0.04)], 0.05, DUCT.lightened(0.08), 8)
+	detail(true)
+	for y: float in [_h * 0.50, _h * 0.97]:
+		box(0.03, _w - 0.03, y, y + 0.012, _dp, _dp + 0.004, c.darkened(0.25), ALL)
+	for q in 6:
+		var y := _h * 0.62 + q * 0.028
+		box(_w * 0.18, _w * 0.82, y, y + 0.012, _dp, _dp + 0.003, Color(0.08, 0.08, 0.08, K.STEEL / 255.0), ALL)
+	box(_w * 0.10, _w * 0.42, _h * 0.20, _h * 0.32, _dp, _dp + 0.004, Color(0.86, 0.80, 0.34, K.PAINT / 255.0), ALL)
+	bar([Vector3(0.0, _h * 0.30, _dp * 0.7), Vector3(-0.05, _h * 0.30, _dp * 0.7), Vector3(-0.05, top, _dp * 0.7)], 0.012, St.BLACK_IRON, 6)
+	detail(false)
+
+
+## The round furnaces of old farmhouses, with ducts like arms.
+func _octopus() -> void:
+	var c: Color = _l.body
+	var x := _w * 0.5
+	var z := _dp * 0.5
+	turned(x, z, [Vector2(0.94, 0.0), Vector2(0.94, _h * 0.62), Vector2(0.98, _h * 0.63), Vector2(0.98, _h * 0.67), Vector2(0.92, _h * 0.68), Vector2(0.80, _h * 0.90), Vector2(0.55, _h), Vector2(0.0, _h)], 20, c, _w * 0.5, _dp * 0.5)
+	for q in 6:
+		var a := TAU * (q + 0.5) / 6.0
+		var d := Vector3(cos(a), 0, sin(a))
+		bar([Vector3(x, _h * 0.80, z) + d * _w * 0.28, Vector3(x, _h + 0.35, z) + d * _w * 0.46, Vector3(x, CEILING - 0.02, z) + d * _w * 0.52], 0.10, c.lightened(0.04), 8)
+	for y: Array in [[0.34, 0.62], [0.10, 0.26]]:
+		soft(x - 0.17, x + 0.17, float(y[0]) * _h, float(y[1]) * _h, _dp * 0.90, _dp * 0.99, 0.012, St.BLACK_IRON)
+	detail(true)
+	box(x - 0.10, x + 0.10, _h * 0.30, _h * 0.315, _dp * 0.99, _dp + 0.02, St.BLACK_IRON, ALL)
+	detail(false)
+
+
+## The boiler of a bigger building: a tank lying down, its burner and its pipes.
+func _big_boiler() -> void:
+	var c: Color = _l.body
+	var y := _h * 0.52
+	var r := minf(_h * 0.40, _dp * 0.46)
+	for x: float in [_w * 0.16, _w * 0.72]:
+		box(x, x + 0.10, 0, y - r * 0.6, _dp * 0.5 - r * 0.8, _dp * 0.5 + r * 0.8, St.BLACK_METAL, SIDES)
+	rod(Vector3(0.02, y, _dp * 0.5), Vector3(_w * 0.86, y, _dp * 0.5), r, c, 18)
+	for e: float in [0.02, _w * 0.86]:
+		inside(Transform3D(Basis(Vector3.BACK, PI * 0.5 if e < 0.1 else -PI * 0.5), Vector3(e, y, _dp * 0.5)), func():
+			turned(0, 0, [Vector2(r, 0.0), Vector2(r * 0.96, 0.04), Vector2(0.0, 0.07)], 18, c.darkened(0.12)))
+	soft(_w * 0.86, _w, y - 0.20, y + 0.16, _dp * 0.5 - 0.17, _dp * 0.5 + 0.17, 0.02, Color(0.72, 0.16, 0.10, K.ENAMEL / 255.0))
+	bar([Vector3(_w * 0.24, y + r * 0.9, _dp * 0.5), Vector3(_w * 0.24, 2.60, _dp * 0.5)], 0.13, DUCT, 10)
+	for x: float in [_w * 0.48, _w * 0.64]:
+		bar([Vector3(x, y + r * 0.9, _dp * 0.5), Vector3(x, 2.60, _dp * 0.5)], 0.045, St.COPPER if x < _w * 0.5 else Color(0.80, 0.79, 0.74, K.PAINT / 255.0), 8)
+	detail(true)
+	turned_out(_w * 0.42, y + r * 0.55, _dp * 0.5 + r * 0.86, [Vector2(0.06, 0.0), Vector2(0.06, 0.03), Vector2(0.0, 0.032)], 14, Color(0.90, 0.90, 0.87, K.ENAMEL / 255.0))
+	detail(false)
+
+
+## Salt goes into the short tank, hard water through the tall one.
+func _softener() -> void:
+	var c: Color = _l.body
+	var r := _dp * 0.42
+	turned(_dp * 0.36, _dp * 0.5, [Vector2(0.75, 0.0), Vector2(1.0, 0.04), Vector2(1.0, _h - 0.30), Vector2(0.55, _h - 0.20), Vector2(0.0, _h - 0.19)], 14, Color(0.24, 0.30, 0.36, K.PLASTIC / 255.0), r * 0.75, r * 0.75)
+	soft(_dp * 0.36 - 0.09, _dp * 0.36 + 0.09, _h - 0.20, _h - 0.02, _dp * 0.5 - 0.08, _dp * 0.5 + 0.10, 0.02, Color(0.12, 0.12, 0.13, K.PLASTIC / 255.0))
+	var x := _w - _dp * 0.46
+	turned(x, _dp * 0.5, [Vector2(0.92, 0.0), Vector2(1.0, 0.03), Vector2(1.0, _h * 0.64), Vector2(1.04, _h * 0.645), Vector2(1.04, _h * 0.68), Vector2(0.0, _h * 0.70)], 16, c, _dp * 0.45, _dp * 0.45)
+	detail(true)
+	for s: float in [-0.05, 0.05]:
+		bar([Vector3(_dp * 0.36 + s, _h - 0.10, _dp * 0.42), Vector3(_dp * 0.36 + s, _h - 0.10, 0.03), Vector3(_dp * 0.36 + s, CEILING, 0.03)], 0.011, St.COPPER, 6)
+	bar([Vector3(_dp * 0.36 + 0.09, _h - 0.12, _dp * 0.6), Vector3(x - 0.10, _h - 0.16, _dp * 0.6), Vector3(x - 0.10, _h * 0.68, _dp * 0.6)], 0.006, Color(0.15, 0.15, 0.15, K.PLASTIC / 255.0), 5)
+	detail(false)
+
+
+## Where there is no city water.
+func _pressure() -> void:
+	var c: Color = _l.body
+	turned(_dp * 0.52, _dp * 0.5, [Vector2(0.55, 0.0), Vector2(0.60, 0.08), Vector2(0.98, 0.14), Vector2(1.0, 0.22), Vector2(1.0, _h - 0.16), Vector2(0.80, _h - 0.04), Vector2(0.0, _h)], 16, c, _dp * 0.48, _dp * 0.48)
+	rod(Vector3(_w - 0.34, 0.20, _dp * 0.5), Vector3(_w - 0.04, 0.20, _dp * 0.5), 0.10, Color(0.20, 0.32, 0.50, K.ENAMEL / 255.0), 10)
+	box(_w - 0.32, _w - 0.06, 0.0, 0.12, _dp * 0.5 - 0.08, _dp * 0.5 + 0.08, St.BLACK_IRON, SIDES)
+	bar([Vector3(_w - 0.30, 0.24, _dp * 0.5), Vector3(_w - 0.30, 0.42, _dp * 0.3), Vector3(_w - 0.30, CEILING, 0.05)], 0.016, St.COPPER, 6)
+	detail(true)
+	turned_out(_w - 0.30, 0.46, _dp * 0.34, [Vector2(0.035, 0.0), Vector2(0.035, 0.02), Vector2(0.0, 0.022)], 10, Color(0.90, 0.90, 0.87, K.ENAMEL / 255.0))
+	detail(false)
+
+
+func _tub_sink() -> void:
+	var c: Color = _l.body if not _opt("double", false) else Color(0.62, 0.61, 0.58, K.TERRAZZO / 255.0)
+	var n := 2 if _opt("double", false) else 1
+	var y0 := _h - 0.36
+	for p in _corners(0.05):
+		rod(Vector3(p.x, 0, p.y), Vector3(p.x, y0 + 0.05, p.y), 0.016, St.CHROME if n == 1 else St.BLACK_IRON, 6)
+	for q in n:
+		var a := _w * q / n
+		var b := _w * (q + 1) / n
+		box(a + 0.012, b - 0.012, y0, _h, 0.012, _dp - 0.012, c, SIDES | BOTTOM)
+		flat(a + 0.04, b - 0.04, 0.10, _dp - 0.04, _h - 0.26, c.darkened(0.18))
+		# The rim, and the inside.
+		for e: Array in [[a, b, 0.0, 0.10], [a, b, _dp - 0.045, _dp], [a, a + 0.04, 0.10, _dp - 0.045], [b - 0.04, b, 0.10, _dp - 0.045]]:
+			box(e[0], e[1], _h - 0.03, _h, e[2], e[3], c, ALL)
+		front(a + 0.04, b - 0.04, _h - 0.26, _h, 0.10, c.darkened(0.10))
+		side(a + 0.04, _h - 0.26, _h, 0.10, _dp - 0.04, c.darkened(0.14), true)
+		side(b - 0.04, _h - 0.26, _h, 0.10, _dp - 0.04, c.darkened(0.14), false)
+	detail(true)
+	bar([Vector3(_w * 0.5, _h, 0.05), Vector3(_w * 0.5, _h + 0.20, 0.05), Vector3(_w * 0.5, _h + 0.22, 0.14), Vector3(_w * 0.5, _h + 0.13, 0.20)], 0.012, St.CHROME, 6)
+	bar([Vector3(_w * 0.5, y0, _dp * 0.5), Vector3(_w * 0.5, 0.22, _dp * 0.5), Vector3(_w * 0.5, 0.18, 0.0)], 0.024, Color(0.88, 0.88, 0.86, K.PLASTIC / 255.0), 6)
+	detail(false)
+
+
+func _breakers() -> void:
+	var c: Color = _l.body
+	soft(0, _w, 0, _h, 0, _dp - 0.012, 0.004, c)
+	soft(0.012, _w - 0.012, 0.012, _h - 0.012, _dp - 0.012, _dp, 0.003, c.lightened(0.05))
+	rod(Vector3(_w * 0.5, _h, _dp * 0.5), Vector3(_w * 0.5, _h + 0.5, _dp * 0.5), 0.024, DUCT, 8)
+	for q in 3:
+		rod(Vector3(_w * (0.15 + 0.12 * q), _h, _dp * 0.4), Vector3(_w * (0.15 + 0.12 * q), _h + 0.5, 0.01), 0.006, Color(0.86, 0.84, 0.76, K.PLASTIC / 255.0), 5)
+	detail(true)
+	box(_w * 0.80, _w * 0.86, _h * 0.46, _h * 0.54, _dp, _dp + 0.008, St.BLACK_METAL, ALL)
+	detail(false)
+
+
+## A lid in the floor, and the pipe that takes the water out of the house.
+func _sump() -> void:
+	turned(_w * 0.5, _dp * 0.5, [Vector2(1.0, 0.0), Vector2(1.0, 0.018), Vector2(0.94, 0.024), Vector2(0.0, 0.024)], 20, _l.body, _w * 0.5, _dp * 0.5)
+	var white := Color(0.88, 0.88, 0.85, K.PLASTIC / 255.0)
+	bar([Vector3(_w * 0.5, 0.0, _dp * 0.42), Vector3(_w * 0.5, 1.95, _dp * 0.42), Vector3(_w * 0.5, 2.05, 0.0)], 0.028, white, 8)
+	detail(true)
+	for y: float in [0.55, 1.95]:
+		rod(Vector3(_w * 0.5, y - 0.05, _dp * 0.42), Vector3(_w * 0.5, y + 0.05, _dp * 0.42), 0.036, white.darkened(0.06), 8)
+	bar([Vector3(_w * 0.62, 0.02, _dp * 0.42), Vector3(_w * 0.60, 0.6, _dp * 0.42), Vector3(_w * 0.75, 1.1, 0.01)], 0.005, Color(0.10, 0.10, 0.10, K.PLASTIC / 255.0), 5)
+	detail(false)
+
+
+func _dehumidifier() -> void:
+	var c: Color = _l.body
+	soft(0, _w, 0.03, _h, 0, _dp, 0.025, c)
+	for q in 8:
+		var y := _h * 0.40 + q * _h * 0.055
+		box(_w * 0.12, _w * 0.88, y, y + 0.010, _dp, _dp + 0.003, c.darkened(0.45), ALL)
+	detail(true)
+	soft(_w * 0.10, _w * 0.90, 0.06, _h * 0.30, _dp, _dp + 0.006, 0.004, c.darkened(0.10))
+	box(_w * 0.60, _w * 0.68, _h * 0.90, _h * 0.92, _dp, _dp + 0.003, Color(0.10, 0.60, 0.22, K.ENAMEL / 255.0), ALL)
+	detail(false)
+
+
+## Boards full of what the garden gave: jars of tomatoes, beans, peaches, pickles.
+func _canning() -> void:
+	const FOOD := [Color(0.62, 0.12, 0.07), Color(0.62, 0.12, 0.07), Color(0.30, 0.40, 0.14), Color(0.86, 0.52, 0.16), Color(0.90, 0.72, 0.36), Color(0.42, 0.08, 0.16),
+		Color(0.76, 0.70, 0.48), Color(0.28, 0.12, 0.20), Color(0.80, 0.36, 0.10)]
+	var c: Color = _l.body
+	for x: float in [0.0, _w - 0.028]:
+		box(x, x + 0.028, 0, _h, 0, _dp, c, ALL & ~BOTTOM, true)
+	var n: int = _opt("levels", 6)
+	for q in n:
+		var y := lerpf(0.10, _h - 0.02, float(q) / (n - 1))
+		box(0.028, _w - 0.028, y - 0.022, y, 0, _dp, c, TOP | BOTTOM | FRONT)
+		if q == n - 1:
+			break
+		var x := 0.045
+		var food: Color = St.pick(rng, FOOD)
+		var tall := 0.17 if rng.randf() < 0.6 else 0.13
+		while x < _w - 0.13:
+			if rng.randf() < 0.16:
+				food = St.pick(rng, FOOD)
+				tall = 0.17 if rng.randf() < 0.6 else 0.13
+				x += rng.randf_range(0.0, 0.16)
+				continue
+			if rng.randf() < 0.12:
+				x += 0.09
+				continue
+			var z := _dp - 0.055 - rng.randf_range(0.0, 0.03)
+			_jar(x + 0.040, y, z, tall, food)
+			detail(true)
+			if rng.randf() < 0.75:
+				_jar(x + 0.045, y, z - 0.095, tall, food)
+			detail(false)
+			x += 0.088
+
+
+func _jar(x: float, y: float, z: float, h: float, food: Color) -> void:
+	turned(x, z, [Vector2(0.036, y), Vector2(0.039, y + 0.01), Vector2(0.039, y + h * 0.76), Vector2(0.030, y + h * 0.86)], 7, Color(food.lightened(0.04), K.ENAMEL / 255.0))
+	turned(x, z, [Vector2(0.033, y + h * 0.86), Vector2(0.033, y + h), Vector2(0.0, y + h)], 7, Color(0.74, 0.70, 0.58, K.BRUSHED / 255.0))
+
+
+## A lattice with the necks of bottles looking out.
+func _wine() -> void:
+	const GLASS := [Color(0.05, 0.10, 0.06), Color(0.04, 0.07, 0.05), Color(0.16, 0.10, 0.05), Color(0.10, 0.16, 0.10)]
+	var c: Color = _l.body
+	for x: float in [0.0, _w - 0.03]:
+		box(x, x + 0.03, 0, _h, 0, _dp, c, ALL & ~BOTTOM, true)
+	box(0, _w, _h - 0.025, _h, 0, _dp, _l.top)
+	var cols := maxi(4, int((_w - 0.06) / 0.105))
+	var rows := maxi(5, int((_h - 0.10) / 0.115))
+	var dx := (_w - 0.06) / cols
+	var dy := (_h - 0.10) / rows
+	for q in rows:
+		var y := 0.06 + q * dy
+		for z: float in [0.03, _dp - 0.045]:
+			box(0.03, _w - 0.03, y - 0.012, y, z, z + 0.018, c, TOP | FRONT | BOTTOM)
+		for p in cols:
+			if rng.randf() < 0.34:
+				continue
+			var x := 0.03 + (p + 0.5) * dx
+			var glass := Color(St.pick(rng, GLASS), K.ENAMEL / 255.0)
+			rod(Vector3(x, y + 0.038, 0.02), Vector3(x, y + 0.038, _dp - 0.10), 0.036, glass, 7)
+			rod(Vector3(x, y + 0.038, _dp - 0.10), Vector3(x, y + 0.038, _dp - 0.02), 0.015, glass, 6)
+			detail(true)
+			turned_out(x, y + 0.038, _dp - 0.02, [Vector2(0.017, -0.02), Vector2(0.017, 0.004), Vector2(0.0, 0.005)], 6, Color(St.pick(rng, [Color(0.44, 0.08, 0.10), Color(0.62, 0.52, 0.26), Color(0.12, 0.12, 0.13)]), K.ENAMEL / 255.0))
+			detail(false)
+
+
+func _keg() -> void:
+	var c := Color(0.70, 0.71, 0.72, K.BRUSHED / 255.0)
+	var n: int = _opt("stack", 1)
+	var h := _h / n
+	for q in n:
+		var y := h * q
+		turned(_w * 0.5, _dp * 0.5, [Vector2(0.88, y), Vector2(0.88, y + 0.05), Vector2(0.94, y + 0.07), Vector2(1.0, y + h * 0.30), Vector2(0.98, y + h * 0.33), Vector2(1.0, y + h * 0.36), Vector2(1.0, y + h * 0.62),
+			Vector2(0.98, y + h * 0.65), Vector2(1.0, y + h * 0.68), Vector2(0.94, y + h - 0.08), Vector2(0.88, y + h - 0.06), Vector2(0.88, y + h - 0.004), Vector2(0.82, y + h - 0.004), Vector2(0.80, y + h - 0.05), Vector2(0.0, y + h - 0.05)], 16, c, _w * 0.5, _dp * 0.5)
+
+
+## Slate, felt and six pockets.
+func _pool() -> void:
+	var c: Color = _l.body
+	var felt := Color(St.pick(rng, [Color(0.06, 0.34, 0.18), Color(0.06, 0.34, 0.18), Color(0.10, 0.22, 0.44), Color(0.46, 0.08, 0.10)]), K.CLOTH / 255.0)
+	var y0 := _h - 0.20
+	box(0.05, _w - 0.05, y0, _h - 0.03, 0.05, _dp - 0.05, c, SIDES | BOTTOM)
+	for x: float in [0.28, _w - 0.28]:
+		for z: float in [0.26, _dp - 0.26]:
+			turned(x, z, [Vector2(0.055, 0.0), Vector2(0.075, 0.03), Vector2(0.055, 0.10), Vector2(0.085, 0.30), Vector2(0.06, 0.44), Vector2(0.095, y0)], 10, c)
+	flat(0.10, _w - 0.10, 0.10, _dp - 0.10, _h - 0.045, felt)
+	for z: float in [0.0, _dp - 0.115]:
+		for x: float in [0.0, _w * 0.5]:
+			soft(x + 0.055, x + _w * 0.5 - 0.055, _h - 0.05, _h, z, z + 0.115, 0.012, c)
+			var f := z + 0.115 if z < 0.1 else z
+			box(x + 0.10, x + _w * 0.5 - 0.10, _h - 0.05, _h - 0.008, f - 0.03, f + 0.03, felt, SIDES | TOP)
+	for x: float in [0.0, _w - 0.115]:
+		soft(x, x + 0.115, _h - 0.05, _h, 0.055, _dp - 0.055, 0.012, c)
+		var f := x + 0.115 if x < 0.1 else x
+		box(f - 0.03, f + 0.03, _h - 0.05, _h - 0.008, 0.10, _dp - 0.10, felt, SIDES | TOP)
+	for x: float in [0.075, _w * 0.5, _w - 0.075]:
+		for z: float in [0.07, _dp - 0.07]:
+			turned(x, z, [Vector2(0.066, _h - 0.02), Vector2(0.066, _h + 0.003), Vector2(0.052, _h + 0.003), Vector2(0.046, _h - 0.03), Vector2(0.0, _h - 0.03)], 10, Color(0.05, 0.05, 0.05, K.LEATHER / 255.0))
+	detail(true)
+	const BALLS := [Color(0.90, 0.88, 0.80), Color(0.86, 0.66, 0.10), Color(0.10, 0.18, 0.46), Color(0.70, 0.10, 0.08), Color(0.30, 0.12, 0.40), Color(0.84, 0.34, 0.08), Color(0.06, 0.32, 0.16),
+		Color(0.40, 0.08, 0.08), Color(0.04, 0.04, 0.04)]
+	for b: Color in BALLS:
+		if rng.randf() < 0.7:
+			var x := rng.randf_range(0.22, _w - 0.22)
+			var z := rng.randf_range(0.22, _dp - 0.22)
+			var y := _h - 0.045
+			turned(x, z, [Vector2(0.0, y), Vector2(0.021, y + 0.009), Vector2(0.0285, y + 0.0285), Vector2(0.021, y + 0.048), Vector2(0.0, y + 0.057)], 8, Color(b, K.ENAMEL / 255.0))
+	var a := Vector3(rng.randf_range(0.3, _w * 0.4), _h + 0.012, rng.randf_range(0.2, _dp - 0.2))
+	rod(a, Vector3(a.x + 1.42, _h + 0.012, clampf(a.z + rng.randf_range(-0.4, 0.4), 0.1, _dp - 0.1)), 0.010, Color(0.78, 0.62, 0.40, K.MAPLE / 255.0), 6)
+	detail(false)
+
+
+func _pingpong() -> void:
+	var c := Color(St.pick(rng, [Color(0.07, 0.26, 0.20), Color(0.09, 0.20, 0.42)]), K.PAINT / 255.0)
+	var white := Color(0.90, 0.90, 0.88, K.PAINT / 255.0)
+	box(0, _w, _h - 0.022, _h, 0, _dp, c)
+	for z: float in [0.0, _dp * 0.5 - 0.004, _dp - 0.02]:
+		flat(0, _w, z, z + (0.008 if z > 0.1 and z < _dp - 0.1 else 0.02), _h + 0.001, white)
+	for x: float in [0.0, _w - 0.02]:
+		flat(x, x + 0.02, 0, _dp, _h + 0.001, white)
+	for x: float in [0.35, _w - 0.35]:
+		for z: float in [0.16, _dp - 0.16]:
+			box(x - 0.018, x + 0.018, 0, _h - 0.022, z - 0.018, z + 0.018, _l.body, SIDES)
+		box(x - 0.012, x + 0.012, _h - 0.10, _h - 0.06, 0.16, _dp - 0.16, _l.body, SIDES | BOTTOM)
+	quad(Vector3(_w * 0.5, _h, -0.10), Vector3(_w * 0.5, _h, _dp + 0.10), Vector3(_w * 0.5, _h + 0.15, _dp + 0.10), Vector3(_w * 0.5, _h + 0.15, -0.10), Vector3.RIGHT, Color(0.16, 0.17, 0.18, K.MESH / 255.0),
+		Vector2(0, 0), Vector2(_dp + 0.2, 0), Vector2(_dp + 0.2, 0.15), Vector2(0, 0.15))
+	box(_w * 0.5 - 0.002, _w * 0.5 + 0.002, _h + 0.142, _h + 0.152, -0.10, _dp + 0.10, white)
+	detail(true)
+	for q in 2:
+		var x := _w * (0.18 if q == 0 else 0.80)
+		var z := rng.randf_range(0.3, _dp - 0.3)
+		turned(x, z, [Vector2(0.078, _h + 0.002), Vector2(0.078, _h + 0.014), Vector2(0.0, _h + 0.014)], 12, Color(St.pick(rng, [Color(0.62, 0.08, 0.07), Color(0.07, 0.07, 0.07)]), K.PEBBLED / 255.0))
+		rod(Vector3(x + 0.07, _h + 0.008, z), Vector3(x + 0.17, _h + 0.008, z), 0.011, Color(0.74, 0.56, 0.36, K.MAPLE / 255.0), 6)
+	detail(false)
+
+
+func _foosball() -> void:
+	var c: Color = _l.body
+	box(0.0, _w, _h - 0.30, _h, 0.0, 0.03, c, ALL)
+	box(0.0, _w, _h - 0.30, _h, _dp - 0.03, _dp, c, ALL)
+	for x: float in [0.0, _w - 0.08]:
+		box(x, x + 0.08, _h - 0.30, _h, 0.03, _dp - 0.03, c, ALL)
+	flat(0.08, _w - 0.08, 0.03, _dp - 0.03, _h - 0.12, Color(0.10, 0.40, 0.20, K.PAINT / 255.0))
+	flat(0.0, _w, 0.0, _dp, _h - 0.30, c.darkened(0.2), false)
+	for p in _corners(0.08):
+		post(Vector3(p.x, 0, p.y), Vector2(0.045, 0.045), Vector3(p.x, _h - 0.30, p.y), Vector2(0.055, 0.055), c)
+	detail(true)
+	for q in 8:
+		var x := lerpf(0.18, _w - 0.18, q / 7.0)
+		var out := 0.14 if q % 2 == 0 else -0.14
+		var team := Color(0.66, 0.10, 0.08, K.PLASTIC / 255.0) if q % 2 == 0 else Color(0.10, 0.20, 0.52, K.PLASTIC / 255.0)
+		rod(Vector3(x, _h - 0.05, -0.12), Vector3(x, _h - 0.05, _dp + 0.12), 0.008, St.CHROME, 5)
+		rod(Vector3(x, _h - 0.05, _dp + 0.12 if out > 0.0 else -0.12), Vector3(x, _h - 0.05, _dp + 0.22 if out > 0.0 else -0.22), 0.016, Color(0.08, 0.08, 0.08, K.PLASTIC / 255.0), 6)
+		var n: int = [1, 2, 3, 5, 5, 3, 2, 1][q]
+		for m in n:
+			var z := lerpf(0.03, _dp - 0.03, (m + 1.0) / (n + 1.0))
+			box(x - 0.010, x + 0.010, _h - 0.115, _h - 0.015, z - 0.015, z + 0.015, team, ALL)
+	detail(false)
+
+
+func _darts() -> void:
+	# The open cabinet, and the board in it.
+	soft(0, _w, 0, _h, 0, 0.018, 0.004, _l.body)
+	var x := _w * 0.5
+	var y := _h * 0.5
+	var rings := [[0.226, Color(0.07, 0.07, 0.07)], [0.170, Color(0.72, 0.66, 0.50)], [0.162, Color(0.60, 0.10, 0.08)], [0.152, Color(0.72, 0.66, 0.50)], [0.107, Color(0.08, 0.32, 0.16)], [0.097, Color(0.12, 0.11, 0.10)],
+		[0.016, Color(0.08, 0.32, 0.16)], [0.007, Color(0.60, 0.10, 0.08)]]
+	for q in rings.size():
+		var r: float = rings[q][0]
+		turned_out(x, y, 0.018, [Vector2(r, 0.0), Vector2(r, 0.016 + q * 0.0012), Vector2(0.0, 0.016 + q * 0.0012)], 20, Color(rings[q][1], K.CORK / 255.0))
+	detail(true)
+	for q in rng.randi_range(0, 3):
+		var p := Vector2(rng.randfn(0.0, 0.06), rng.randfn(0.0, 0.06))
+		rod(Vector3(x + p.x, y + p.y, 0.03), Vector3(x + p.x, y + p.y - 0.01, 0.13), 0.004, St.BRASS, 5)
+		box(x + p.x - 0.012, x + p.x + 0.012, y + p.y - 0.012, y + p.y - 0.010, 0.12, 0.16, Color(0.72, 0.12, 0.10, K.PLASTIC / 255.0), ALL)
+	detail(false)
+
+
+func _weights() -> void:
+	var c: Color = _l.body
+	var x := _w * 0.5
+	var pad := Color(0.09, 0.09, 0.10, K.LEATHER / 255.0)
+	soft(x - 0.14, x + 0.14, 0.40, 0.47, 0.18, _dp, 0.02, pad)
+	for z: float in [0.26, _dp - 0.12]:
+		box(x - 0.025, x + 0.025, 0.0, 0.40, z - 0.025, z + 0.025, c, SIDES)
+		box(x - 0.24, x + 0.24, 0.0, 0.05, z - 0.025, z + 0.025, c)
+	box(x - 0.025, x + 0.025, 0.33, 0.38, 0.26, _dp - 0.12, c)
+	for s: float in [-0.45, 0.45]:
+		box(x + s - 0.025, x + s + 0.025, 0.0, _h - 0.06, 0.10, 0.15, c, ALL)
+		box(x + s - 0.025, x + s + 0.025, 0.0, 0.05, 0.0, 0.50, c)
+	box(x - 0.45, x + 0.45, 0.28, 0.33, 0.10, 0.15, c)
+	rod(Vector3(0.0, _h - 0.04, 0.18), Vector3(_w, _h - 0.04, 0.18), 0.014, St.CHROME, 8)
+	for s: float in [-1.0, 1.0]:
+		var n := rng.randi_range(1, 3)
+		for q in n:
+			var p := x + s * (0.55 + q * 0.045)
+			rod(Vector3(p - 0.018, _h - 0.04, 0.18), Vector3(p + 0.018, _h - 0.04, 0.18), 0.20 - 0.03 * q, St.BLACK_IRON, 16)
+			for e: float in [-0.018, 0.018]:
+				inside(Transform3D(Basis(Vector3.BACK, PI * 0.5 if e < 0.0 else -PI * 0.5), Vector3(p + e, _h - 0.04, 0.18)), func():
+					turned(0, 0, [Vector2(0.20 - 0.03 * q, 0.0), Vector2(0.0, 0.002)], 16, St.BLACK_IRON))
+	detail(true)
+	for q in 3:
+		var z := _dp - 0.25 - q * 0.22
+		rod(Vector3(0.10, 0.06, z), Vector3(0.34, 0.06, z), 0.013, St.CHROME, 6)
+		for e: float in [0.10, 0.28]:
+			rod(Vector3(e, 0.06, z), Vector3(e + 0.06, 0.06, z), 0.055, St.BLACK_IRON, 8)
+	detail(false)
+
+
+func _treadmill() -> void:
+	var c: Color = _l.body
+	soft(0.02, _w - 0.02, 0.04, 0.20, 0.05, _dp, 0.03, c)
+	flat(0.13, _w - 0.13, 0.30, _dp - 0.03, 0.2015, Color(0.07, 0.07, 0.07, K.PEBBLED / 255.0))
+	soft(0.02, _w - 0.02, 0.05, 0.27, 0.0, 0.30, 0.04, c.darkened(0.15))
+	for x: float in [0.06, _w - 0.06]:
+		post(Vector3(x, 0.18, 0.36), Vector2(0.022, 0.035), Vector3(x, _h - 0.08, 0.24), Vector2(0.022, 0.03), c)
+		bar([Vector3(x, _h - 0.14, 0.24), Vector3(x, _h - 0.18, 0.70)], 0.020, Color(0.08, 0.08, 0.08, K.PEBBLED / 255.0), 7)
+	soft(0.03, _w - 0.03, _h - 0.14, _h, 0.14, 0.28, 0.025, c)
+	print_front(_w * 0.28, _w * 0.72, _h - 0.11, _h - 0.03, 0.281, Color(0.5, 0.5, 0.5, K.CONTROLS / 255.0))
+
+
+func _bag() -> void:
+	var x := _w * 0.5
+	var z := _dp * 0.5
+	turned(x, z, [Vector2(1.0, 0.0), Vector2(1.0, 0.20), Vector2(0.80, 0.34), Vector2(0.22, 0.38), Vector2(0.20, 0.60)], 16, Color(0.10, 0.10, 0.11, K.PEBBLED / 255.0), _w * 0.5, _dp * 0.5)
+	turned(x, z, [Vector2(0.0, 0.58), Vector2(0.145, 0.60), Vector2(0.17, 0.70), Vector2(0.17, _h - 0.08), Vector2(0.13, _h - 0.01), Vector2(0.0, _h)], 14, _l.body)
+	for y: float in [0.86, _h - 0.30]:
+		turned(x, z, [Vector2(0.1705, y), Vector2(0.172, y + 0.01), Vector2(0.172, y + 0.05), Vector2(0.1705, y + 0.06)], 14, Color(0.80, 0.78, 0.70, K.PLASTIC / 255.0))

@@ -18,7 +18,10 @@ const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "
 	"janitor": "Janitor's closet", "storage": "Storage closet",
 	# Weed shops (WeedFurnish):
 	"wd_sales": "Sales floor", "wd_lounge": "Lounge", "wd_back": "Packing room", "wd_vault": "Vault", "wd_grow": "Grow room", "wd_dry": "Drying room",
-	"wd_stock": "Stock room", "wd_crew": "Crew room", "wd_office": "Manager's office", "wd_restroom": "Restroom"}
+	"wd_stock": "Stock room", "wd_crew": "Crew room", "wd_office": "Manager's office", "wd_restroom": "Restroom",
+	# Basements (Cellar):
+	"cl_main": "Basement", "cl_rec": "Basement family room", "cl_utility": "Furnace room", "cl_storage": "Basement storage", "cl_workshop": "Workshop",
+	"cl_fruit": "Fruit cellar", "cl_stock": "Basement"}
 
 var player: Player
 var world: WorldStreamer

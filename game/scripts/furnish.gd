@@ -325,7 +325,7 @@ func _keep_free(m: Dictionary) -> void:
 		var p: Vector2 = d.p
 		_blocked.append(Rect2(p - side, Vector2.ZERO).expand(p + side).expand(p + side + inward * 0.95))
 		points.append(p + inward * 0.5)
-	if _z < float(planner.look.floor) + 0.1:
+	if absf(_z - float(planner.look.floor)) < 0.1:
 		for d: Dictionary in planner.doors:
 			if not m.start and float(d.bay) == 0.0:
 				continue

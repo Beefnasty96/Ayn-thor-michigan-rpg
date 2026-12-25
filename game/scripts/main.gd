@@ -37,6 +37,7 @@ var zombies: Array[ZombieShow] = []
 var bullets: Bullets
 var gun: PlayerGun
 var axe: PlayerAxe
+var shovel: PlayerShovel
 var ammo: Label
 var shot_note: Label
 var crosshair: Control
@@ -98,6 +99,14 @@ func _ready() -> void:
 	player.add_child(axe)
 	axe.setup(player, bullets)
 	axe.landed.connect(_on_axe_landed)
+	shovel = PlayerShovel.new()
+	shovel.name = "Shovel"
+	player.add_child(shovel)
+	shovel.setup(player, bullets)
+	shovel.landed.connect(_on_axe_landed)
+	shovel.said.connect(func(what: String):
+		shot_note.text = what
+		_note_left = 2.5)
 	cover = GroundCover.new()
 	cover.name = "GroundCover"
 	add_child(cover)
@@ -125,7 +134,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -172,6 +181,11 @@ func _ready() -> void:
 		var entry_test := EntryTest.new()
 		add_child(entry_test)
 		entry_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("dig"):
+		var dig_test := DigTest.new()
+		add_child(dig_test)
+		dig_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("gun"):
 		var range_test := GunTest.new()
@@ -359,9 +373,10 @@ func _update_gun_hud(delta: float) -> void:
 	_note_left -= delta
 	shot_note.visible = _note_left > 0.0
 	var shown := gun.usable() and gun.out
-	ammo.visible = shown or (axe.out and axe.usable())
-	ammo.text = "Fire axe" if axe.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
-	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or (axe.out and axe.usable())
+	var tool := (axe.out and axe.usable()) or (shovel.out and shovel.usable())
+	ammo.visible = shown or tool
+	ammo.text = "Fire axe" if axe.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
+	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or tool
 
 
 func fast_travel(index: int) -> void:
@@ -436,7 +451,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -456,7 +471,7 @@ func _physics_process(_delta: float) -> void:
 	if is_nan(ground):
 		# This area is still downloading or building: hover instead of falling.
 		player.velocity.y = maxf(player.velocity.y, 0.0)
-	elif player.global_position.y < ground - 1.0:
+	elif player.global_position.y < ground - (Digs.DEEPEST + 3.0 if streamer.digs.is_open(player.global_position) else 1.0):
 		# Never fall through the ground if collision for a tile is not ready yet.
 		player.global_position.y = ground + 0.5
 		player.velocity.y = 0.0
@@ -509,10 +524,10 @@ func _process(delta: float) -> void:
 	if player.vehicle != null:
 		text = text.replace("WALK", "RIDE")
 	else:
-		var use := ["Swing", "Overhead chop"] if axe.out else ["Fire", "Aim"]
-		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe: %s\nSee zombies' bones: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "X"])
+		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Fire", "Aim"]
+		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel: %s\nFlashlight: %s   See zombies' bones: %s" % (
+			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X"])
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,

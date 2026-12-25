@@ -71,6 +71,8 @@ static func _part(homes: Array, p: Vector3) -> String:
 	for e: Dictionary in homes:
 		if float(e.z) < p.y + 0.5 and int(e.k) > level:
 			level = e.k
+		elif int(e.k) < 0 and p.y < float(e.z) + 2.0:
+			level = -1
 	return "%d %d %d" % [level, floori(p.x / CELL), floori(p.z / CELL)]
 
 
@@ -84,7 +86,10 @@ static func _rooms(homes: Array, part: String) -> Array:
 
 func _start(key: String, part: String, rooms: Array) -> void:
 	var id := WorkerThreadPool.add_task(func():
-		var r := HomeFurnish.build(rooms)
+		var r := HomeFurnish.build(rooms.filter(func(e): return int(e.k) >= 0))
+		var below := rooms.filter(func(e): return int(e.k) < 0)
+		if not below.is_empty():
+			r["below"] = HomeFurnish.build(below)        # it has its own light
 		_mutex.lock()
 		_done.append([key, part, r])
 		_mutex.unlock())
@@ -114,6 +119,12 @@ func collect(interiors: Dictionary) -> void:
 		it["asked"] = e[1]
 		it["furniture"] = _node(e[2])
 		it["containers"] = e[2].get("containers", [])
+		if e[2].has("below"):
+			var below := _node(e[2].below, it.dark if it.has("dark") else null)
+			below.name = "Below"
+			below.visible = not it.has("below") or it.below.visible
+			it.furniture.add_child(below)
+			it.containers.append_array(e[2].below.get("containers", []))
 		for c: Dictionary in it.containers:
 			c["key"] = "%s/%s" % [e[0], c.key]      # the same in every game: tile, building, room, piece
 		it.node.add_child(it.furniture)
@@ -196,10 +207,10 @@ static func _gather(it: Dictionary) -> void:
 	it["containers"] = all
 
 
-static func _node(r: Dictionary) -> Node3D:
+static func _node(r: Dictionary, material: Material = null) -> Node3D:
 	var node := Node3D.new()
 	node.name = "Furniture"
-	if r.is_empty():
+	if not r.has("main"):
 		return node
 	for part: String in ["main", "fine", "shadow"]:
 		var mesh: ArrayMesh = r[part]
@@ -208,7 +219,7 @@ static func _node(r: Dictionary) -> Node3D:
 		var mi := MeshInstance3D.new()
 		mi.name = part.capitalize()
 		mi.mesh = mesh
-		mi.material_override = WorldAssets.furniture_shadow_material() if part == "shadow" else WorldAssets.furniture_material()
+		mi.material_override = WorldAssets.furniture_shadow_material() if part == "shadow" else (material if material != null else WorldAssets.furniture_material())
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF    # no sun in here
 		if part != "main":
 			mi.visibility_range_end = FINE + mesh.get_aabb().size.length() * 0.5

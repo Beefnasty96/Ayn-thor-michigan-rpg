@@ -82,6 +82,8 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 			var r: RoomSurvey = e.room
 			var score: float = {"closet": 5.0, "bathroom": 3.0 if r.area > 6.0 else 0.0, "kitchen": 2.0 if r.area > 12.0 else 0.0,
 				"garage": 1.0, "office": 1.5}.get(r.role, 0.0)
+			if e.get("utility", false):
+				score = 6.0 if r.area > 5.0 else 0.0       # next to the furnace
 			if r.role == "closet" and r.area < 2.6:
 				score = 0.5
 			if score > best_score:
@@ -93,7 +95,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 				spare.append(e)
 		if not best.is_empty() and (kind != "garage" or key % 3 == 0):
 			best["laundry"] = true
-		bedrooms.sort_custom(func(a, b): return a.room.area > b.room.area)
+		bedrooms.sort_custom(func(a, b): return a.room.area + minf(a.k, 0.0) * 100.0 > b.room.area + minf(b.k, 0.0) * 100.0)
 		for n in bedrooms.size():
 			bedrooms[n]["bedroom"] = "main" if n == 0 else ("kid" if taste.kids and n % 3 != 2 else "guest")
 		# Big houses have more spare rooms than anybody needs offices.
@@ -132,8 +134,10 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices, McFatface, Clown Bitch and All-Mart have arrangers of their own.
+## Who furnishes this room: offices, basements, McFatface, Clown Bitch and All-Mart have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
+	if (e.room as RoomSurvey).role in CellarFurnish.ROOMS:
+		return CellarFurnish.new()
 	if String(e.get("use", "")).begins_with("mf_"):
 		return ClownFurnish.new() if int((e.get("mcf", {}) as Dictionary).get("brand", 0)) == McFatface.CLOWN else McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("wd_"):

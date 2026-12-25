@@ -158,7 +158,8 @@ static func floor_level(ring: PackedVector2Array, t: Dictionary) -> float:
 ##   "kind": BuildingKinds kind, "name": business / place name ("" if none),
 ##   "extra": more doors (strip malls: one per store), "units": [] or, for a building split
 ##   into side-by-side shops, [{"x0", "x1" (along the building's long axis), "kind", "name",
-##   "door": 0 = main door, n = extra[n - 1]}], "bb": footprint bounds.
+##   "door": 0 = main door, n = extra[n - 1]}], "bb": footprint bounds, "cellar": {"depth"} if it has
+##   a basement (see Cellar).
 ## `listings`: places inside the building, [{"n": name, "k": category, "u": Vector2}].
 static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listings: Array,
 		occ := {}, self_bi := -1) -> Dictionary:
@@ -248,6 +249,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		lo = lo.min(p)
 		up = up.max(p)
 	plan["bb"] = Rect2(lo, up - lo)
+	Cellar.choose(plan, b, ring, absf(area))
 	return plan
 
 
@@ -904,7 +906,7 @@ static var debug := false
 
 ## Generate the inside of building `b` from its plan (see plan_building). Returns
 ## {"mesh": ArrayMesh, "glass": ArrayMesh, "shape": ConcavePolygonShape3D, "floors", "stair",
-## "homes": rooms for HomeFurnish, "windows": see _windows()} or {}.
+## "homes": rooms for HomeFurnish, "windows": see _windows(), "cellar": see Cellar.build()} or {}.
 static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if plan.is_empty():
 		return {}
@@ -924,6 +926,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var look: Dictionary = plan.facade
 	var nfl := mini(int(look.floors), MAX_FLOORS)
 	var storey: float = look.storey
+	var down: float = plan.cellar.depth if plan.has("cellar") else 0.0
 	var planner := FloorPlanner.new(fring, look, rng)
 	for d in doors:
 		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"), d.get("w", 0.0))
@@ -941,7 +944,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var layout := {}
 	var stair := {}
 	if style == "corridor" or (nfl > 1 and upper_style == "corridor"):
-		layout = planner.corridor_layout(kind if style == "corridor" else upper_kind, front, door_f, storey if nfl > 1 else 0.0, bounds)
+		layout = planner.corridor_layout(kind if style == "corridor" else upper_kind, front, door_f, storey if nfl > 1 else down, bounds)
+		if layout.is_empty() and nfl == 1 and down > 0.0:
+			down = 0.0
+			layout = planner.corridor_layout(kind, front, door_f, 0.0, bounds)
 		if not layout.is_empty():
 			stair = layout.stair
 	for lay: Dictionary in [b.get("vv", {}).get("lay", {})] + units.map(func(u): return u.get("lay", {})):
@@ -950,10 +956,11 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if not stair.is_empty() and planner.no_stairs.any(func(o): return o.intersects(stair.room)):
 		stair = {}
 		layout = {}
-	if nfl > 1 and stair.is_empty():
-		stair = planner.find_stairs(storey, bounds, 3.5 if kind == "house" else 7.0)
+	if (nfl > 1 or down > 0.0) and stair.is_empty():
+		stair = planner.find_stairs(storey if nfl > 1 else down, bounds, 3.5 if kind == "house" else 7.0)
 		if stair.is_empty():
-			nfl = 1   # no room for stairs: the floors above stay closed
+			nfl = 1   # no room for stairs: the floors above and the basement stay closed
+			down = 0.0
 			if style == "corridor":
 				layout = planner.corridor_layout(kind, front, door_f, 0.0, bounds)
 	if style == "corridor" and layout.is_empty():
@@ -961,9 +968,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 
 	var g := Geo.new(fr)
 	# What you walk on: the whole ground floor, and the upper floors around the stairs.
-	g.flat(ring, floor0, true, CEILING, true, false)
-	if nfl > 1:
-		_slabs(g, fr, fring, stair, floor0, storey, nfl)
+	if down == 0.0:
+		g.flat(ring, floor0, true, CEILING, true, false)
+	if nfl > 1 or down > 0.0:
+		_slabs(g, fr, fring, stair, floor0, storey, nfl, 1 if down == 0.0 else 0)
 	var finish := RoomFinish.new(kind, rng)
 	var store: Dictionary = b.get("mcf", {})
 	if not store.is_empty():
@@ -1054,14 +1062,17 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				print("   %s %s doors=%d%s" % [m.role, Rect2((m.box as Rect2).position - region.position, (m.box as Rect2).size), m.doors.size(),
 					"" if int(m.depth) >= 0 else " CLOSED"])
 		for floor_k in (range(1, nfl) if k == 1 else [0]):
-			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes, store, shop)
+			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes, store, shop, down > 0.0)
 		if k == 0:
 			windows = _windows(planner, solved, look, ring)
 			if kind == "allmart":
 				mart = AllMartFloor.fill(b, planner, solved, fr, region, floor0, storey, over)
 
-	if nfl > 1:
-		_flights(g, fr, stair, floor0, storey, nfl)
+	for k in nfl - 1:
+		_flight(g, fr, stair, floor0 + k * storey, storey)
+	var cellar := {}
+	if down > 0.0:
+		cellar = Cellar.build(plan, planner, furn, ring, area, stair, homes)
 	for d in doors:
 		_front_steps(g, d, floor0)
 	var res := g.result()
@@ -1076,6 +1087,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 			res["over"] = over.over
 		res["homes"] = homes
 		res["windows"] = windows
+		if not cellar.is_empty():
+			res["cellar"] = cellar
 		if nfl > 1:
 			var a := 0 if stair.along_x else 1
 			var dir := fr.ex if stair.along_x else fr.ey
@@ -1124,7 +1137,7 @@ static func _stair_end(stair: Dictionary, x: float) -> Vector2:
 
 
 ## Upper floors to walk on, with the stair opening cut out, its edges and railings.
-static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictionary, floor0: float, storey: float, nfl: int) -> void:
+static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictionary, floor0: float, storey: float, nfl: int, lowest := 1) -> void:
 	var well: Rect2 = stair.flight
 	var big := 1e5
 	var polys := []
@@ -1138,7 +1151,7 @@ static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictiona
 			polys.append(out)
 	var c := fr.rect_uv(well)
 	var along_x: bool = stair.along_x
-	for k in range(1, nfl):
+	for k in range(lowest, nfl):
 		var z := floor0 + k * storey
 		for poly in polys:
 			g.flat(poly, z, true, CEILING, true, false)
@@ -1149,6 +1162,8 @@ static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictiona
 			var nrm := -Vector3(m.x, 0, m.y).normalized()
 			g.quad(Vector3(a.x, z - SLAB, a.y), Vector3(bb.x, z - SLAB, bb.y), Vector3(bb.x, z, bb.y), Vector3(a.x, z, a.y), nrm, CEILING, false,
 				Geo._uvs(0.0, a.distance_to(bb), 0.0, SLAB))
+		if k == 0:
+			continue           # see Cellar.enclose()
 		# Railings on the long sides always; the start end too on the top floor (no flight above it).
 		var sides := [[c[0], c[1]], [c[2], c[3]]] if along_x else [[c[1], c[2]], [c[3], c[0]]]
 		if k == nfl - 1:
@@ -1159,7 +1174,7 @@ static func _slabs(g: Geo, fr: Frame, fring: PackedVector2Array, stair: Dictiona
 
 ## Everything on one storey: floors, ceilings, walls, doorways, furniture.
 static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictionary, finish: RoomFinish, use: String,
-		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int, homes: Array, store := {}, shop := {}) -> void:
+		units: Array, plan: Dictionary, ring: PackedVector2Array, area: float, k: int, nfl: int, homes: Array, store := {}, shop := {}, cellar := false) -> void:
 	var fr := g.fr
 	var look: Dictionary = plan.facade
 	var storey: float = look.storey
@@ -1181,7 +1196,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 	var plain: Dictionary = fins.values()[0]
 
 	for up: bool in [true, false]:
-		var parts := planner.pieces(k > 0 if up else k < nfl - 1)
+		var parts := planner.pieces((k > 0 or cellar) if up else k < nfl - 1)
 		for r: int in parts:
 			for part: Variant in parts[r]:
 				var poly := PackedVector2Array()
@@ -1213,6 +1228,9 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 
 	for w: Dictionary in solved.walls:
 		_partition(g, planner, w, fins, finish, z, z_top)
+	if cellar and k == 0:
+		var well := planner.stair()
+		Cellar.enclose(g, fr, well, floor0, storey, nfl > 1, fins.get(planner.room_at((well.flight as Rect2).get_center()), plain).wall, finish.trim)
 
 	furn.start(solved, z, z_top - z)
 	for r: int in rooms:
@@ -1300,8 +1318,8 @@ static func _partition(g: Geo, planner: FloorPlanner, w: Dictionary, fins: Dicti
 		g.quad(p0 - s3, p1 - s3, p1 + s3, p0 + s3, Vector3.DOWN, col, false, Geo._uvs(0.0, half * 2.0, 0.0, 0.18))
 
 
-## Stair flights: visible steps, a smooth ramp for walking.
-static func _flights(g: Geo, fr: Frame, stair: Dictionary, floor0: float, storey: float, nfl: int) -> void:
+## A flight of stairs from z up to the next floor: visible steps, a smooth ramp for walking.
+static func _flight(g: Geo, fr: Frame, stair: Dictionary, z: float, storey: float) -> void:
 	var f: Rect2 = stair.flight
 	var along_x: bool = stair.along_x
 	var nsteps: int = stair.steps
@@ -1314,27 +1332,25 @@ static func _flights(g: Geo, fr: Frame, stair: Dictionary, floor0: float, storey
 	var ls := nsteps * run
 	var d3 := Vector3(dir.x, 0, dir.y)
 	var tread := Surfaces.tint(Surfaces.F_WOOD, Color(0.55, 0.42, 0.30))
-	for k in nfl - 1:
-		var z := floor0 + k * storey
-		for st in nsteps:
-			var a := s0 + dir * (st * run)
-			var zt := z + (st + 1) * rise
-			var zb := maxf(z, zt - rise - 0.3)
-			g.block(PackedVector2Array([a, a + dir * run, a + dir * run + across * w, a + across * w]), zb, zt, tread)
-		var e := s0 + dir * ls
-		var u0 := z
-		var u1 := z + storey - 0.3
-		g.quad(Vector3(s0.x, u0, s0.y), Vector3(s0.x + across.x * w, u0, s0.y + across.y * w),
-			Vector3(e.x + across.x * w, u1, e.y + across.y * w), Vector3(e.x, u1, e.y), (d3 - Vector3.UP).normalized(), CEILING, false,
-			Geo._uvs(0.0, w, 0.0, ls))
-		var r1 := s0 + dir * (ls - run)
-		var zr0 := z + 0.02
-		var zr1 := z + storey
-		g.col.append_array([
-			Vector3(s0.x, zr0, s0.y), Vector3(r1.x, zr1, r1.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w),
-			Vector3(s0.x, zr0, s0.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w), Vector3(s0.x + across.x * w, zr0, s0.y + across.y * w),
-			Vector3(r1.x, zr1, r1.y), Vector3(e.x, zr1, e.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w),
-			Vector3(r1.x, zr1, r1.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w)])
+	for st in nsteps:
+		var a := s0 + dir * (st * run)
+		var zt := z + (st + 1) * rise
+		var zb := maxf(z, zt - rise - 0.3)
+		g.block(PackedVector2Array([a, a + dir * run, a + dir * run + across * w, a + across * w]), zb, zt, tread)
+	var e := s0 + dir * ls
+	var u0 := z
+	var u1 := z + storey - 0.3
+	g.quad(Vector3(s0.x, u0, s0.y), Vector3(s0.x + across.x * w, u0, s0.y + across.y * w),
+		Vector3(e.x + across.x * w, u1, e.y + across.y * w), Vector3(e.x, u1, e.y), (d3 - Vector3.UP).normalized(), CEILING, false,
+		Geo._uvs(0.0, w, 0.0, ls))
+	var r1 := s0 + dir * (ls - run)
+	var zr0 := z + 0.02
+	var zr1 := z + storey
+	g.col.append_array([
+		Vector3(s0.x, zr0, s0.y), Vector3(r1.x, zr1, r1.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w),
+		Vector3(s0.x, zr0, s0.y), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w), Vector3(s0.x + across.x * w, zr0, s0.y + across.y * w),
+		Vector3(r1.x, zr1, r1.y), Vector3(e.x, zr1, e.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w),
+		Vector3(r1.x, zr1, r1.y), Vector3(e.x + across.x * w, zr1, e.y + across.y * w), Vector3(r1.x + across.x * w, zr1, r1.y + across.y * w)])
 
 
 ## Concrete for cars to drive up to a door on.

@@ -102,6 +102,8 @@ func _init(tree_density: float) -> void:
 	}
 
 
+var _dug: Shader
+static var _dark: Array[Shader] = []
 static var _furniture: ShaderMaterial
 static var _furniture_shadow: ShaderMaterial
 static var _mcfatface: ShaderMaterial
@@ -151,6 +153,34 @@ func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
 	var m: ShaderMaterial = terrain_material.duplicate()
 	m.set_shader_parameter("layers", layers)
 	return m
+
+
+## The same ground where somebody dug (see Digs).
+func dug_material_for(terrain: ShaderMaterial) -> ShaderMaterial:
+	if _dug == null:
+		_dug = Shader.new()
+		_dug.code = terrain_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define DUG")
+	var m: ShaderMaterial = terrain.duplicate()
+	m.shader = _dug
+	return m
+
+
+## The materials of a basement and of the furniture in it, with the lamps in Cellar.uniforms().
+func cellar_materials(light: Dictionary) -> Array:
+	var from := [interior_material, furniture_material()]
+	if _dark.is_empty():
+		for m: ShaderMaterial in from:
+			var shader := Shader.new()
+			shader.code = m.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CELLAR")
+			_dark.append(shader)
+	var out := []
+	for q in 2:
+		var m: ShaderMaterial = from[q].duplicate()
+		m.shader = _dark[q]
+		for key: String in light:
+			m.set_shader_parameter(key, light[key])
+		out.append(m)
+	return out
 
 
 ## GroundLayers.INFO as a texture: (1 / meters covered, mean lightness, has a direction).

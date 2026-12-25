@@ -62,6 +62,7 @@ const TALL := ["tall", "corn", "wheat", "log"]
 var streamer: WorldStreamer
 var _meshes := {}
 var _chunks := {}               ## Vector2i -> Node3D (null while it is built)
+var _stale := {}                ## chunks to grow again: somebody dug there
 var _tasks := {}
 var _done: Array = []
 var _mutex := Mutex.new()
@@ -73,6 +74,7 @@ func setup(world: WorldStreamer) -> void:
 		for c in _chunks:
 			if _chunks[c] != null:
 				_chunks[c].position -= offset)
+	streamer.digs.changed.connect(_dug)
 	var low := _material(SHORT_VIEW)
 	var high := _material(TALL_VIEW)
 	_meshes = {"grass": _blades(7, 0.34, 0.022, 0.20), "tall": _blades(8, 1.25, 0.022, 0.22), "wheat": _wheat(),
@@ -100,6 +102,10 @@ func _plan() -> bool:
 		return true
 	var c0 := Vector2i(floori(here.x / CHUNK), floori(here.y / CHUNK))
 	var reach := ceili(RADIUS / CHUNK)
+	for c: Vector2i in _stale:
+		if _chunks.get(c) != null and not c in _tasks.values():
+			_start(c)
+			return true
 	var best := INF
 	var next := c0
 	for dy in range(-reach, reach + 1):
@@ -132,12 +138,25 @@ func _drop_far(here: Vector2, limit: float) -> void:
 			_chunks.erase(c)
 
 
+## Somebody dug there: what grew there is gone.
+func _dug(at: Vector3, _volume: float, _added: bool) -> void:
+	var w := streamer.to_world(at)
+	for q in 4:
+		var c := Vector2i(floori((w.x + (q & 1) * 2.4 - 1.2) / CHUNK), floori((w.y + (q >> 1) * 2.4 - 1.2) / CHUNK))
+		if _chunks.has(c):
+			_stale[c] = true
+
+
 func _start(c: Vector2i) -> void:
 	var t := streamer.tile_data(_middle(c))
 	var meshes := _meshes
-	_chunks[c] = null
+	var k := streamer.tile_of(_middle(c))
+	var dug := streamer.digs.dug_near(k, (c.x + 0.5) * CHUNK - k.x * 1000.0, (k.y + 1) * 1000.0 - (c.y + 0.5) * CHUNK, CHUNK * 0.5)
+	if not _chunks.has(c):
+		_chunks[c] = null
+	_stale.erase(c)
 	_tasks[WorkerThreadPool.add_task(func():
-		var grown := grow(t, c, meshes)
+		var grown := grow(t, c, meshes, Digs.bare_columns(dug))
 		_mutex.lock()
 		_done.append([c, grown])
 		_mutex.unlock())] = c
@@ -163,6 +182,8 @@ func _collect() -> void:
 			mmi.visibility_range_end = (TALL_VIEW if kind in TALL else SHORT_VIEW) + CHUNK * 0.75
 			node.add_child(mmi)
 		add_child(node)
+		if _chunks.get(c) != null:
+			_chunks[c].queue_free()          # as it was before somebody dug there
 		_chunks[c] = node
 
 
@@ -172,8 +193,9 @@ func _exit_tree() -> void:
 	_tasks.clear()
 
 
-## The plants of one chunk: kind -> MultiMesh, in meters from its north-west corner.
-static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary) -> Dictionary:
+## The plants of one chunk: kind -> MultiMesh, in meters from its north-west corner. `bare`: where
+## somebody dug, see Digs.bare_columns().
+static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary, bare := {}) -> Dictionary:
 	var out := {}
 	var layers: PackedByteArray = t.layers
 	var lc: PackedByteArray = t.lc
@@ -189,7 +211,7 @@ static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary) -> Dictionary:
 		var v := v0 + rng.randf() * CHUNK
 		var at := mini(int(v / cell), m - 1) * m + mini(int(u / cell), m - 1)
 		var pick := rng.randf() * MOST
-		if lc[at] & GroundPaint.NO_VEG:
+		if lc[at] & GroundPaint.NO_VEG or not bare.is_empty() and _is_bare(bare, t, u, v):
 			continue
 		for g: Array in GROWS.get(layers[at] & 63, []):
 			pick -= g[1]
@@ -215,7 +237,7 @@ static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary) -> Dictionary:
 				var u := b if turned else a
 				var v := a if turned else b
 				var at := clampi(int(v / cell), 0, m - 1) * m + clampi(int(u / cell), 0, m - 1)
-				if layers[at] == code and not (lc[at] & GroundPaint.NO_VEG):
+				if layers[at] == code and not (lc[at] & GroundPaint.NO_VEG) and not (not bare.is_empty() and _is_bare(bare, t, u, v)):
 					_add(buffers, crop[0], t, u, v, u0, v0, rng.randf_range(0.85, 1.1), rng.randf() * TAU, crop[3][rng.randi() % crop[3].size()], rng)
 	for kind: String in buffers:
 		var mm := MultiMesh.new()
@@ -226,6 +248,10 @@ static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary) -> Dictionary:
 		mm.buffer = buffers[kind]
 		out[kind] = mm
 	return out
+
+
+static func _is_bare(bare: Dictionary, t: Dictionary, u: float, v: float) -> bool:
+	return bare.has(Vector2i(int(t.i) * Digs.CELLS * Digs.N + roundi(u / Digs.H), -(int(t.j) + 1) * Digs.CELLS * Digs.N + roundi(v / Digs.H)))
 
 
 static func _add(buffers: Dictionary, kind: String, t: Dictionary, u: float, v: float, u0: float, v0: float,
