@@ -1,0 +1,81 @@
+class_name FurnitureQueen
+extends RefCounted
+## What stands in a Burger Queen and nowhere else: the designs of FurnitureCatalog (which explains the
+## keys), built by QueenMaker, set out by QueenFurnish. Everything else in there is McFatface's, in
+## Burger Queen's colors.
+
+const DESIGNS := [
+	# ---- the counter
+	{"id": "bq_counter", "n": "front counter", "k": "bq_counter", "g": ["bq_counter"], "w": [1.05, 1.20], "h": [1.04, 1.04], "d": [0.62, 0.62], "till": true, "tall": 1.42, "lb": 85, "plain": true},
+	{"id": "bq_counter_pick", "n": "pickup counter", "k": "bq_counter", "g": ["bq_pickup"], "w": [1.05, 1.20], "h": [1.04, 1.04], "d": [0.62, 0.62], "tall": 1.20, "lb": 95, "plain": true},
+	{"id": "bq_counter_pillow", "n": "counter with a burger on a cushion", "k": "bq_counter", "g": ["bq_pickup"], "w": [1.05, 1.20], "h": [1.04, 1.04], "d": [0.62, 0.62], "top": "pillow", "tall": 1.38, "lb": 90, "plain": true},
+	{"id": "bq_counter_rings", "n": "onion ring display counter", "k": "bq_counter", "g": ["bq_pickup"], "w": [1.05, 1.20], "h": [1.04, 1.04], "d": [0.62, 0.62], "top": "rings", "tall": 1.45, "parts": ["cupboard", "onion ring display"], "share": 0.8, "lb": 95, "plain": true},
+	{"id": "bq_counter_crowns", "n": "paper crown counter", "k": "bq_counter", "g": ["bq_pickup"], "w": [1.05, 1.20], "h": [1.04, 1.04], "d": [0.62, 0.62], "top": "crowns", "tall": 1.42, "parts": ["cupboard", "paper crowns"], "share": 0.9, "lb": 95, "plain": true, "rare": 0.8},
+	{"id": "bq_tower", "n": "shake tower", "k": "bq_tower", "g": ["bq_backbar"], "w": [0.90, 1.05], "h": [1.62, 1.72], "d": [0.50, 0.50], "lb": 60, "plain": true},
+	{"id": "bq_warmer", "n": "burger vanity", "k": "bq_warmer", "g": ["bq_backbar", "bq_hot"], "w": [0.84, 0.98], "h": [1.68, 1.80], "d": [0.50, 0.50], "parts": ["warmer", "cupboard"], "share": 0.6, "lb": 75, "plain": true},
+	{"id": "bq_ringstand", "n": "onion ring stand", "k": "bq_ringstand", "g": ["bq_backbar", "bq_hot"], "w": [0.90, 1.15], "h": [0.92, 0.92], "d": [0.50, 0.50], "tall": 1.42, "lb": 70, "plain": true},
+	# ---- for customers
+	{"id": "bq_perfume", "n": "sauce perfume bar", "k": "bq_perfume", "g": ["bq_perfume"], "w": [1.15, 1.45], "h": [0.92, 0.92], "d": [0.48, 0.54], "tall": 1.44, "lb": 90, "plain": true},
+	{"id": "bq_bin", "n": "dismissal bin", "k": "bq_bin", "g": ["bq_bin"], "w": [0.58, 0.64], "h": [1.22, 1.30], "d": [0.56, 0.60], "lb": 50, "plain": true},
+	{"id": "bq_bin_double", "n": "double dismissal bin", "k": "bq_bin", "doors": 2, "g": ["bq_bin"], "w": [1.10, 1.24], "h": [1.18, 1.26], "d": [0.56, 0.60], "parts": ["left bin", "right bin"], "type": "side", "lb": 100, "plain": true, "rare": 0.6},
+	{"id": "bq_booth_velvet", "n": "velvet booth", "k": "bq_booth", "type": "velvet", "g": ["bq_booth"], "w": [1.80, 1.90], "h": [1.14, 1.24], "d": [1.10, 1.22], "solid_h": 0.95, "plain": true},
+	{"id": "bq_booth_throne", "n": "throne booth", "k": "bq_booth", "type": "throne", "g": ["bq_booth"], "w": [1.80, 1.90], "h": [1.20, 1.28], "d": [1.10, 1.20], "solid_h": 0.95, "plain": true},
+	{"id": "bq_booth_lips", "n": "lip sofa booth", "k": "bq_booth", "type": "lips", "g": ["bq_booth"], "w": [1.80, 1.90], "h": [0.92, 1.00], "d": [1.14, 1.24], "solid_h": 0.9, "plain": true},
+	{"id": "bq_table_round", "n": "marble table", "k": "bq_table", "type": "round", "g": ["bq_table"], "w": [0.72, 0.90], "h": [0.74, 0.74], "d": [0.72, 0.90], "plain": true},
+	{"id": "bq_table_crown", "n": "crown table", "k": "bq_table", "type": "crown", "g": ["bq_table"], "w": [0.80, 0.90], "h": [0.74, 0.74], "d": [0.80, 0.90], "plain": true},
+	{"id": "bq_table_square", "n": "salon table", "k": "bq_table", "type": "square", "g": ["bq_table"], "w": [0.76, 1.15], "h": [0.74, 0.74], "d": [0.70, 0.78], "plain": true},
+	{"id": "bq_table_banquet", "n": "banquet table", "k": "bq_table", "type": "banquet", "g": ["bq_table"], "w": [1.60, 1.85], "h": [0.74, 0.74], "d": [0.76, 0.82], "plain": true, "rare": 0.5},
+	{"id": "bq_chair_gold", "n": "gold ballroom chair", "k": "bq_chair", "type": "gold", "g": ["bq_chair"], "w": [0.42, 0.44], "h": [0.90, 0.96], "d": [0.44, 0.48], "bump": false, "plain": true},
+	{"id": "bq_chair_heart", "n": "heart chair", "k": "bq_chair", "type": "heart", "g": ["bq_chair"], "w": [0.46, 0.50], "h": [0.92, 0.96], "d": [0.46, 0.50], "bump": false, "plain": true},
+	{"id": "bq_chair_throne", "n": "small throne", "k": "bq_chair", "type": "throne", "g": ["bq_chair"], "w": [0.46, 0.50], "h": [1.06, 1.14], "d": [0.48, 0.52], "bump": false, "plain": true},
+	{"id": "bq_pouf", "n": "velvet pouf", "k": "bq_chair", "type": "pouf", "g": ["bq_chair"], "w": [0.44, 0.48], "h": [0.44, 0.47], "d": [0.44, 0.48], "bump": false, "plain": true},
+	{"id": "bq_throne", "n": "throne for photos", "k": "bq_throne", "g": ["bq_look", "bq_fun"], "w": [1.45, 1.60], "h": [2.15, 2.28], "d": [1.10, 1.20], "solid_h": 0.26, "plain": true},
+	{"id": "bq_statue", "n": "statue of Her Majesty", "k": "bq_statue", "g": ["bq_look"], "w": [0.98, 1.06], "h": [2.10, 2.24], "d": [0.98, 1.06], "plain": true},
+	{"id": "bq_sofa", "n": "sofa with Her Majesty", "k": "bq_sofa", "g": ["bq_look"], "w": [1.70, 1.90], "h": [1.42, 1.48], "d": [0.88, 0.94], "solid_h": 1.2, "plain": true},
+	{"id": "bq_rope", "n": "velvet rope", "k": "bq_rope", "g": ["bq_rope"], "w": [1.40, 1.80], "h": [0.98, 1.02], "d": [0.30, 0.30], "plain": true},
+	{"id": "bq_carpet", "n": "red carpet", "k": "bq_carpet", "g": ["bq_carpet"], "w": [1.10, 1.30], "h": [0.014, 0.014], "d": [2.40, 3.40], "bump": false, "shade": false, "plain": true},
+	{"id": "bq_vanity", "n": "vanity table", "k": "bq_vanity", "g": ["bq_vanity", "bq_fun"], "w": [1.05, 1.30], "h": [0.76, 0.76], "d": [0.46, 0.52], "tall": 1.72, "lb": 45, "plain": true},
+	{"id": "bq_photo", "n": "royal photo booth", "k": "bq_photo", "g": ["bq_fun"], "w": [1.40, 1.55], "h": [1.95, 2.05], "d": [0.76, 0.84], "lb": 20, "plain": true},
+	{"id": "bq_vending", "n": "ketchup lipstick machine", "k": "bq_vending", "g": ["bq_fun"], "w": [0.84, 0.94], "h": [1.78, 1.86], "d": [0.66, 0.74], "lb": 80, "plain": true},
+	{"id": "bq_piano", "n": "white piano", "k": "bq_piano", "g": ["bq_show"], "w": [1.45, 1.55], "h": [1.45, 1.45], "d": [1.85, 2.00], "solid_h": 1.0, "lb": 12, "plain": true},
+	{"id": "bq_stage", "n": "little stage", "k": "bq_stage", "g": ["bq_show"], "w": [2.30, 2.60], "h": [2.45, 2.55], "d": [1.25, 1.40], "solid_h": 0.2, "plain": true},
+	{"id": "bq_candelabra", "n": "candelabra with fries", "k": "bq_candelabra", "g": ["bq_candle"], "w": [1.02, 1.08], "h": [1.48, 1.56], "d": [0.66, 0.70], "plain": true},
+	{"id": "bq_magrack", "n": "magazine rack", "k": "bq_magrack", "g": ["bq_papers"], "w": [0.74, 0.86], "h": [1.20, 1.35], "d": [0.40, 0.46], "lb": 25, "plain": true},
+	# ---- on the walls and the ceiling
+	{"id": "bq_portrait", "n": "portrait of Her Majesty", "k": "bq_portrait", "which": 0, "g": ["bq_portrait"], "w": [0.82, 0.82], "h": [0.94, 0.94], "d": [0.06, 0.06], "hang": 1.25, "plain": true},
+	{"id": "bq_portrait_shades", "n": "portrait of Her Majesty on vacation", "k": "bq_portrait", "which": 1, "g": ["bq_portrait"], "w": [0.70, 0.70], "h": [0.81, 0.81], "d": [0.06, 0.06], "hang": 1.32, "plain": true},
+	{"id": "bq_portrait_lunch", "n": "portrait of a burger", "k": "bq_portrait", "which": 2, "g": ["bq_portrait"], "w": [0.74, 0.74], "h": [0.85, 0.85], "d": [0.06, 0.06], "hang": 1.30, "plain": true},
+	{"id": "bq_portrait_ex", "n": "portrait of the ex", "k": "bq_portrait", "which": 3, "g": ["bq_portrait"], "w": [0.62, 0.62], "h": [0.72, 0.72], "d": [0.06, 0.06], "hang": 1.36, "plain": true, "rare": 0.5},
+	{"id": "bq_glass", "n": "stained glass window", "k": "bq_glass", "g": ["bq_wall"], "w": [1.10, 1.20], "h": [1.10, 1.20], "d": [0.07, 0.07], "hang": 1.40, "plain": true},
+	{"id": "bq_neon", "n": "neon lips", "k": "bq_neon", "g": ["bq_wall"], "w": [0.95, 1.15], "h": [0.74, 0.84], "d": [0.08, 0.08], "hang": 1.90, "plain": true},
+	{"id": "bq_bust", "n": "Her Majesty's head", "k": "bq_bust", "g": ["bq_wall"], "w": [0.92, 1.02], "h": [1.02, 1.12], "d": [0.42, 0.46], "hang": 1.85, "bump": false, "plain": true},
+	{"id": "bq_mirror", "n": "gold mirror", "k": "bq_mirror", "g": ["bq_mirror"], "w": [0.56, 0.68], "h": [0.86, 0.98], "d": [0.05, 0.05], "hang": 1.15, "plain": true},
+	{"id": "bq_banner", "n": "royal banner", "k": "bq_banner", "g": ["bq_banner"], "w": [0.70, 0.84], "h": [1.45, 1.65], "d": [0.07, 0.07], "hang": 1.20, "plain": true},
+	{"id": "bq_rule_kneel", "n": "kneel here sign", "k": "bq_rule", "which": 0, "g": ["bq_rule"], "w": [0.36, 0.42], "h": [0.36, 0.42], "d": [0.02, 0.02], "hang": 1.40, "plain": true},
+	{"id": "bq_rule_month", "n": "employee of the month", "k": "bq_rule", "which": 1, "g": ["bq_rule", "bq_month"], "w": [0.36, 0.42], "h": [0.36, 0.42], "d": [0.02, 0.02], "hang": 1.45, "plain": true},
+	{"id": "bq_rule_photos", "n": "no photos sign", "k": "bq_rule", "which": 2, "g": ["bq_rule"], "w": [0.36, 0.42], "h": [0.36, 0.42], "d": [0.02, 0.02], "hang": 1.42, "plain": true},
+	{"id": "bq_rule_late", "n": "fashionably late sign", "k": "bq_rule", "which": 3, "g": ["bq_rule"], "w": [0.36, 0.42], "h": [0.36, 0.42], "d": [0.02, 0.02], "hang": 1.38, "plain": true},
+	{"id": "bq_chandelier", "n": "chandelier", "k": "bq_chandelier", "g": ["bq_chandelier"], "w": [0.95, 1.10], "h": [0.72, 0.80], "d": [0.95, 1.10], "hang": 2.2, "bump": false, "plain": true},
+	# ---- the kitchen
+	{"id": "bq_broiler", "n": "flame broiler", "k": "bq_broiler", "g": ["bq_grill"], "w": [1.10, 1.35], "h": [1.56, 1.64], "d": [0.80, 0.86], "tall": 1.84, "parts": ["broiler", "cupboard"], "share": 0.4, "lb": 70, "plain": true},
+	{"id": "bq_line", "n": "royal burger line", "k": "bq_line", "g": ["bq_prep"], "w": [1.40, 1.80], "h": [0.90, 0.90], "d": [0.72, 0.78], "tall": 1.40, "parts": ["refrigerated drawers", "topping pans"], "share": 0.75, "lb": 150, "plain": true},
+	{"id": "bq_tasting", "n": "royal taster's table", "k": "bq_tasting", "g": ["bq_prep"], "w": [1.20, 1.60], "h": [0.90, 0.90], "d": [0.68, 0.76], "tall": 1.12, "lb": 150, "plain": true},
+	{"id": "bq_ringfryer", "n": "onion ring fryer", "k": "bq_ringfryer", "g": ["bq_fryer"], "w": [0.95, 1.15], "h": [0.92, 0.92], "d": [0.76, 0.80], "tall": 1.22, "lb": 50, "plain": true},
+	# ---- the crew
+	{"id": "bq_lockers", "n": "star lockers", "k": "bq_lockers", "doors": 3, "g": ["bq_lockers"], "w": [0.92, 1.05], "h": [1.80, 1.90], "d": [0.42, 0.48], "lb": 180, "plain": true},
+	{"id": "bq_gowns", "n": "rail of gowns", "k": "bq_gowns", "g": ["bq_gowns"], "w": [1.20, 1.55], "h": [1.62, 1.72], "d": [0.46, 0.54], "lb": 70, "plain": true},
+	{"id": "bq_wigs", "n": "wig shelf", "k": "bq_wigs", "g": ["bq_wigs"], "w": [0.90, 1.15], "h": [1.55, 1.70], "d": [0.32, 0.36], "lb": 45, "plain": true},
+	{"id": "bq_shoes", "n": "shelf of high heels", "k": "bq_shoes", "g": ["bq_shoes"], "w": [0.90, 1.15], "h": [1.00, 1.15], "d": [0.32, 0.36], "lb": 60, "plain": true},
+	# ---- the stock room, the cooler, the office
+	{"id": "bq_shelf_crowns", "n": "shelves of paper crowns", "k": "bq_shelf", "goods": "crowns", "g": ["bq_shelf"], "w": [1.05, 1.45], "h": [1.75, 1.90], "d": [0.46, 0.60], "lb": 260, "plain": true},
+	{"id": "bq_shelf_scents", "n": "shelves of sauce perfume", "k": "bq_shelf", "goods": "scents", "g": ["bq_shelf"], "w": [1.05, 1.45], "h": [1.75, 1.90], "d": [0.46, 0.60], "lb": 380, "plain": true},
+	{"id": "bq_shelf_rings", "n": "shelves of onion rings", "k": "bq_shelf", "goods": "rings", "g": ["bq_cold"], "w": [1.00, 1.40], "h": [1.75, 1.90], "d": [0.46, 0.60], "lb": 340, "plain": true},
+	{"id": "bq_shelf_patties", "n": "shelves of royal patties", "k": "bq_shelf", "goods": "patties", "g": ["bq_cold", "bq_shelf"], "w": [1.00, 1.40], "h": [1.75, 1.90], "d": [0.46, 0.60], "lb": 420, "plain": true},
+	{"id": "bq_hatboxes", "n": "stack of hat boxes", "k": "bq_hatboxes", "g": ["bq_boxes"], "w": [0.48, 0.56], "h": [1.00, 1.20], "d": [0.48, 0.56], "lb": 60, "plain": true},
+	{"id": "bq_trunk", "n": "travel trunk", "k": "bq_trunk", "g": ["bq_boxes", "bq_trunk"], "w": [0.95, 1.10], "h": [0.56, 0.64], "d": [0.52, 0.58], "lb": 150, "plain": true},
+	{"id": "bq_pallet", "n": "pallet of royal patties", "k": "bq_pallet", "g": ["bq_pallet"], "w": [1.00, 1.20], "h": [0.95, 1.15], "d": [0.80, 1.00], "lb": 500, "plain": true},
+	{"id": "bq_safe", "n": "crown jewels safe", "k": "bq_safe", "g": ["bq_safe"], "w": [0.62, 0.72], "h": [0.98, 1.12], "d": [0.80, 0.86], "lb": 150, "plain": true},
+	# ---- the powder room
+	{"id": "bq_stall", "n": "throne stall", "k": "bq_stall", "g": ["bq_stall"], "w": [0.92, 1.00], "h": [1.95, 2.00], "d": [1.45, 1.52], "lb": 8, "plain": true},
+	{"id": "bq_washstand", "n": "powder room sink", "k": "bq_washstand", "g": ["bq_washstand"], "w": [0.70, 0.95], "h": [0.86, 0.86], "d": [0.48, 0.52], "tall": 1.10, "lb": 25, "plain": true},
+]
