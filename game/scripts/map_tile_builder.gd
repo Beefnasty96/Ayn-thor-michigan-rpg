@@ -105,8 +105,6 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.pave(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
-	var lc_img := Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers)
-	out["ground"] = ImageTexture.create_from_image(lc_img)
 	var open_water: bool = t.get("open_water", false)
 	# The normals are kept for the roads. (Never read a mesh back here: that waits for the
 	# render thread, and this runs on worker threads.)
@@ -142,10 +140,13 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["bridges"] = br.get("mesh")
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
-		_plan_sidewalks(vec.get("roads", []))
-		var paved := _road_mesh(t, vec.get("roads", []), normals)
-		out["roads"] = paved[0]
-		out["verges"] = paved[1]
+		var edges := StreetEdges.plan(t, occ)
+		var ground := GroundDrape.new(t, normals)
+		out["roads"] = _road_mesh(vec.get("roads", []), ground, edges)
+		out["edges"] = StreetEdges.draw(edges, ground)
+		StreetEdges.paint(edges, t)
+		var yards := YardFences.plan(t, occ, plans, edges)
+		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		if not open_water:
 			out["trees"] = _trees(t, assets)
 		out["building_shape"] = bld[1]
@@ -155,7 +156,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
-		out["ride"] = RideSurface.build(t)
+		out["ride"] = RideSurface.build(t, edges)
+	out["ground"] = ImageTexture.create_from_image(Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers))
 	return out
 
 
@@ -290,19 +292,16 @@ class Acc:
 		return m
 
 
-const SIDEWALK_W := 1.8
+const SIDEWALK_W := 1.8      ## on bridges; for the others see StreetEdges
 const CURB_H := 0.13
 const SHOULDER_W := 1.2
-const VERGE_W := 1.3         ## grass rising to the back of a sidewalk
-const CURB_RAMP := 1.5       ## sidewalks come down to the street at their ends
 ## Surfaces in road.gdshader (UV2.y = 100 * surface + half width).
 const ASPHALT := 0.0
 const CONCRETE := 100.0
 const DIRT := 200.0
+const PAINT := 300.0         ## crosswalks
 const CONCRETE_CLASSES := ["footway", "sidewalk", "pedestrian", "steps"]
 const DIRT_CLASSES := ["track", "path", "bridleway"]
-const SIDEWALK_COLOR := Color(0.64, 0.63, 0.60)
-const CURB_COLOR := Color(0.72, 0.71, 0.68)
 const SHOULDER_COLOR := Color(0.44, 0.40, 0.33)
 
 
@@ -342,70 +341,6 @@ static func _frame(pts: PackedVector2Array) -> Array:
 	return [sides, along]
 
 
-## Mapped footpaths as 2 m cells: cell -> direction of the path there.
-static func _walk_cells(roads: Array) -> Dictionary:
-	var cells := {}
-	for rd in roads:
-		if not (rd.c in ["footway", "sidewalk", "cycleway", "pedestrian"]):
-			continue
-		var p: Array = rd.p
-		for q in range(0, p.size() - 3, 3):
-			var a := Vector2(p[q], p[q + 1])
-			var b := Vector2(p[q + 3], p[q + 4])
-			var cnt := maxi(1, ceili(a.distance_to(b) / 1.5))
-			for k in cnt:
-				cells[Vector2i((a.lerp(b, float(k) / cnt) / 2.0).floor())] = (b - a).normalized()
-	return cells
-
-
-## True when a mapped footpath runs alongside one side of a street for much of its length.
-static func _has_walk(cells: Dictionary, ln: Dictionary, half: float, sgn: float) -> bool:
-	var pts: PackedVector2Array = ln.pts
-	var hits := 0
-	var tries := 0
-	for q in pts.size() - 1:
-		var d := pts[q + 1] - pts[q]
-		var dir := d.normalized()
-		var out := Vector2(-dir.y, dir.x) * sgn
-		var cnt := maxi(1, int(d.length() / 6.0))
-		for k in cnt:
-			tries += 1
-			var c := pts[q].lerp(pts[q + 1], (k + 0.5) / cnt)
-			for m in 6:
-				var way: Vector2 = cells.get(Vector2i(((c + out * (half + 0.5 + m * 1.5)) / 2.0).floor()), Vector2.ZERO)
-				if absf(way.dot(dir)) > 0.85:
-					hits += 1
-					break
-	return hits > tries * 0.4
-
-
-## Where streets get raised sidewalks: sets "walk" on them, used here and by RideSurface.
-## {"line": GroundDrape line, "from", "to": meters along, "left", "right": on that side}.
-static func _plan_sidewalks(roads: Array) -> void:
-	var cells := _walk_cells(roads)
-	var bridge_ends := {}   # sidewalks run on up to a bridge instead of stopping short
-	for rd in roads:
-		if rd.has("br"):
-			var q: Array = rd.p
-			for e in [0, q.size() - 3]:
-				bridge_ends[Vector2i(roundi(q[e]), roundi(q[e + 1]))] = true
-	for rd in roads:
-		if not rd.has("sw") or rd.has("br") or (rd.p as Array).size() < 6:
-			continue
-		var pts := _centre_line(rd.p)
-		var fr := _frame(pts)
-		var along: PackedFloat32Array = fr[1]
-		var total: float = along[along.size() - 1]
-		var from := 0.0 if bridge_ends.has(Vector2i(pts[0].round())) else 7.0
-		var to := total - (0.0 if bridge_ends.has(Vector2i(pts[pts.size() - 1].round())) else 7.0)
-		if to - from < 2.0 * CURB_RAMP + 0.5:
-			continue
-		var ln := GroundDrape.line(pts, fr[0], along, from, to, CURB_RAMP, from > 0.0, to < total)
-		var half: float = rd.w * 0.5
-		rd["walk"] = {"line": ln, "from": from, "to": to,
-			"left": not _has_walk(cells, ln, half, 1.0), "right": not _has_walk(cells, ln, half, -1.0)}
-
-
 ## Height of the paint above the ground, which is also the drawing order where roads meet. Ramps
 ## go under the highway they join, so its lines run on.
 static func road_lift(rd: Dictionary, style: Array) -> float:
@@ -428,14 +363,10 @@ static func _centre_line(p: Array) -> PackedVector2Array:
 	return GroundDrape.simplify(pts, 0.06)
 
 
-## Roads, sidewalks and shoulders lie on the actual terrain triangles (GroundDrape), so they
-## can't float or get buried. Returns [road mesh, verge mesh]: verges are strips of ground
-## (drawn like the terrain) that rise to the back of raised sidewalks. Bridges are drawn by
-## BridgeBuilder.
-static func _road_mesh(t: Dictionary, roads: Array, normals: PackedVector3Array) -> Array:
+## Roads, paths and shoulders lie on the actual terrain triangles (GroundDrape), so they can't float or
+## get buried. Curbs, sidewalks and corners come from StreetEdges. Bridges are drawn by BridgeBuilder.
+static func _road_mesh(roads: Array, ground: GroundDrape, edges: Dictionary) -> ArrayMesh:
 	var acc := Acc.new()
-	var verge := Acc.new()
-	var ground := GroundDrape.new(t, normals)
 	for rd in roads:
 		var cls: String = rd.c
 		if cls.begins_with("water_") or rd.has("br"):
@@ -458,30 +389,24 @@ static func _road_mesh(t: Dictionary, roads: Array, normals: PackedVector3Array)
 		var layer := roundf((lift - 0.008) / 0.002)
 		var surface := CONCRETE if cls in CONCRETE_CLASSES else (DIRT if cls in DIRT_CLASSES else ASPHALT)
 		var tex := Vector2(layer, surface + half)
+		if cls in StreetEdges.PATHS:
+			var raised := StreetEdges.path_lines(edges, pts, lift)
+			for part: Dictionary in raised:
+				ground.ribbon(acc, part, -half, half, StreetEdges.PATH_TOP, StreetEdges.PATH_TOP, lift, col, Vector2(16.0, tex.y))
+			if not raised.is_empty():
+				continue
 		var ln := GroundDrape.line(pts, sides, along)
 		ground.ribbon(acc, ln, -half, half, lift, lift, lift, col, tex)
-		if rd.has("walk"):
-			var walk: Dictionary = rd.walk.line
-			var top := lift + CURB_H
-			var outer := half + SIDEWALK_W
-			var conc := Vector2(layer, CONCRETE + SIDEWALK_W)
-			for sgn: float in [-1.0, 1.0]:
-				if not rd.walk["left" if sgn > 0.0 else "right"]:
-					# Its real sidewalk is on the map already: only a curb stone here.
-					ground.ribbon(acc, walk, sgn * half, sgn * (half + 0.22), lift + 0.03, lift + 0.03, lift,
-						Color(CURB_COLOR.darkened(0.25), 0.0), Vector2(layer, CONCRETE + 0.22), sgn * half)
-					continue
-				ground.ribbon(acc, walk, sgn * half, sgn * outer, top, top, lift, Color(SIDEWALK_COLOR, 0.0), conc, sgn * half)
-				ground.face(acc, walk, sgn * half, lift - 0.03, top, lift, -sgn, Color(CURB_COLOR, 0.0), conc)
-				ground.ribbon(verge, walk, sgn * outer, sgn * (outer + VERGE_W), top - 0.01, -0.03, 0.0, Color.WHITE, Vector2.ZERO)
-		elif rd.has("sh"):
+		if rd.has("sh") and not StreetEdges.is_town(edges, pts, cls):
 			for sgn: float in [-1.0, 1.0]:
 				ground.ribbon(acc, ln, sgn * half, sgn * (half + SHOULDER_W), lift - 0.002, -0.01, lift, Color(SHOULDER_COLOR, 0.0),
 					Vector2(layer - 0.5, DIRT + SHOULDER_W), sgn * half)
-	# Verges take their colours from the terrain shader, by position in the tile.
-	for q in verge.v.size():
-		verge.uv[q] = Vector2(verge.v[q].x, verge.v[q].z) / TILE
-	return [acc.mesh(), verge.mesh()]
+	for c: Dictionary in edges.patches:
+		ground.corner(acc, c.c, c.bend, c.lift, Color(c.color, 0.0), Vector2(roundf((float(c.lift) - 0.008) / 0.002) - 1.0, ASPHALT + 50.0))
+	for c: Dictionary in StreetEdges.crossings(edges):
+		var fr := _frame(c.pts)
+		ground.ribbon(acc, GroundDrape.line(c.pts, fr[0], fr[1]), -c.half, c.half, c.lift, c.lift, c.lift, Color(0.86, 0.86, 0.83, 0.2 if c.bars else 0.6), Vector2(18.0, PAINT + c.half))
+	return acc.mesh()
 
 
 # ------------------------------------------------------------------ water
@@ -870,6 +795,7 @@ static func _trees(t: Dictionary, assets: Dictionary) -> Array:
 	rng.seed = hash(Vector2i(t.i, t.j))
 	var groups := {}
 	var chunk := TILE / TREE_CHUNKS
+	var fences: Dictionary = t.get("fence_cells", {})
 	for r in n:
 		for c in n:
 			var code := lc[r * n + c]
@@ -914,6 +840,12 @@ static func _trees(t: Dictionary, assets: Dictionary) -> Array:
 				kind = "conifer" if rng.randf() < clampf(0.42 - w * 2.4, 0.04, 0.94) else "broadleaf"
 			var u := (c + rng.randf()) * s
 			var v := (r + rng.randf()) * s
+			if fences.has(FenceKit.cell(Vector2(u, v))):
+				# Beside a fence, not in it.
+				u = clampf(u + (1.6 if rng.randf() < 0.5 else -1.6), 0.0, TILE)
+				v = clampf(v + (1.6 if rng.randf() < 0.5 else -1.6), 0.0, TILE)
+				if fences.has(FenceKit.cell(Vector2(u, v))):
+					continue
 			_plant(groups, chunk, kind, Vector3(u, height_at(t, u, v) - 0.3, v), rng, 1.0)
 	var out := []
 	for key in groups:

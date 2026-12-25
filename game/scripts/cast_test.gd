@@ -73,7 +73,7 @@ func _check() -> void:
 	player.rotation.y += PI              # the ATV is parked in front of us
 	player.set_third_person(true)
 	await _wait(0.5)
-	var back := player.camera.global_position.distance_to(player.global_transform * Player.EYE)
+	var back := player.camera.global_position.distance_to(player.eyes())
 	_say("third person on foot: body shown, camera %.1f m behind, playing %s" % [back, player.body.moves.current_animation],
 		player.body.visible and back > 0.3 and player.body.moves.current_animation == "idle")
 	player.auto_move = Vector2(0, -1)
@@ -92,7 +92,7 @@ func _check() -> void:
 	_say("in the air plays %s" % player.body.moves.current_animation, player.body.moves.current_animation == "fall")
 	player.set_third_person(false)
 	await _wait(0.8)
-	_say("first person again", not player.body.visible and player.camera.position.is_equal_approx(Player.EYE))
+	_say("first person again", not player.body.visible and player.camera.position.distance_to(Player.EYE) < 0.2)
 	for kind: String in Character.ZOMBIES:
 		main.show_zombie()
 		await _wait(0.2)

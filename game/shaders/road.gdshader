@@ -2,7 +2,8 @@
 //   one way: 0.3 lane lines, 0.1 / 0.2 highway along / against the line: lane and edge lines
 //   UV  = meters from the centre line, meters along the road
 //   UV2 = drawing order where roads cross, 100 * surface + half width
-//         (surface 0 asphalt, 1 concrete slabs, 2 dirt or gravel with ragged edges)
+//         (surface 0 asphalt, 1 concrete slabs, 2 dirt or gravel with ragged edges,
+//         3 crosswalk paint: bars where COLOR.a < 0.5, else two lines)
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
 
@@ -37,7 +38,11 @@ void fragment() {
 	float n2 = texture(detail_noise, ground / 1.25).r;
 	float px = fwidth(UV.x) + fwidth(UV.y);
 	float detail = 1.0 - smoothstep(0.03, 0.10, px);
-	if (surface > 1.5) {
+	if (surface > 2.5) {
+		float on = COLOR.a < 0.5 ? step(fract(UV.y / 1.22), 0.5) : step(edge, 0.3);
+		if (on < 0.5 || n2 + 0.35 * n1 < 0.32) discard;           // worn
+		c *= 0.80 + 0.22 * n1;
+	} else if (surface > 1.5) {
 		// Dirt and gravel thin out into the grass.
 		if (edge < (n2 * 0.8 + n1 * 0.4 - 0.25) * 0.8) discard;
 		vec3 grit = texture(ground_color, vec3(ground / 2.0, float(G_GRAVEL))).rgb;

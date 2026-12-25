@@ -368,7 +368,7 @@ var _looks := [0, 0, 0]
 func _upstairs(key: String, kind: String) -> void:
 	for q in 24:
 		var t0 := Time.get_ticks_usec()
-		openings.find(player.global_transform * Player.EYE, Vector3(sin(q * TAU / 24.0), 0, cos(q * TAU / 24.0)), EntryMenu.FAR, [player.get_rid()])
+		openings.find(player.eyes(), Vector3(sin(q * TAU / 24.0), 0, cos(q * TAU / 24.0)), EntryMenu.FAR, [player.get_rid()])
 		var t := Time.get_ticks_usec() - t0
 		_looks = [_looks[0] + t, _looks[1] + 1, maxi(_looks[2], t)]
 	if int(world._interiors[key].floors) < 2:

@@ -87,7 +87,7 @@ func _name(t: Dictionary) -> String:
 func look() -> Dictionary:
 	if player.vehicle != null or player.flying or player.climbing():
 		return {}
-	var t := openings.find(player.global_transform * Player.EYE, -player.camera.global_basis.z, FAR, [player.get_rid()])
+	var t := openings.find(player.eyes(), -player.camera.global_basis.z, FAR, [player.get_rid()])
 	if not t.is_empty() and not t.has("weak"):
 		t.weak = false
 	return t
