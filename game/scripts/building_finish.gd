@@ -113,7 +113,7 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 		"weed":
 			_weed(f, b.mcf.style, b.mcf.get("tall", false))
 		"mcfatface":
-			_burgers(f, b.mcf.style + (4 if b.mcf.brand == McFatface.CLOWN else 0), b.mcf.get("tall", false))
+			_burgers(f, b.mcf.style + int({McFatface.CLOWN: 4, McFatface.TACO: 8, McFatface.QUEEN: 12}.get(int(b.mcf.brand), 0)), b.mcf.get("tall", false))
 		"mechanic":
 			_mechanic(f, b.get("vv", {}), height)
 		"allmart":
@@ -427,6 +427,32 @@ func _burgers(f: Dictionary, style: int, tall: bool) -> void:
 			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.95, 0.93, 0.89), Color(0.80, 0.90, 0.88)]))
 		4 + ClownExterior.PLAYHOUSE:
 			f.wall = S.tint(pick([S.BRICK, S.BRICK_BLEND]), pick([Color(0.58, 0.34, 0.27), Color(0.68, 0.52, 0.42), Color(0.50, 0.33, 0.30)]))
+		# Taco Shell, see TacoExterior.
+		8 + TacoExterior.MISSION:
+			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.88, 0.75, 0.56), Color(0.84, 0.66, 0.48), Color(0.91, 0.82, 0.66)]))
+			_base(f, S.BRICK, Color(0.60, 0.36, 0.27), 0.5)
+		8 + TacoExterior.SHACK:
+			f.wall = S.tint(pick([S.BOX_RIB, S.BOARD_BATTEN]), pick([Color(0.62, 0.63, 0.58), Color(0.58, 0.50, 0.40), Color(0.52, 0.62, 0.40)]))
+			_base(f, S.CMU_SPLIT, Color(0.54, 0.52, 0.48), 0.8)
+		8 + TacoExterior.STAND:
+			f.wall = S.tint(S.CMU_PAINTED, pick([Color(0.95, 0.88, 0.72), Color(0.95, 0.80, 0.46)]))
+			_base(f, S.CMU_PAINTED, pick([Color(0.46, 0.62, 0.20), Color(0.66, 0.24, 0.15)]), 1.0)
+		8 + TacoExterior.CHEAP_BOX:
+			f.wall = S.tint(S.FIBER_CEMENT, pick([Color(0.40, 0.37, 0.34), Color(0.50, 0.46, 0.41), Color(0.33, 0.32, 0.31)]))
+			_base(f, S.FIBER_CEMENT, Color(0.44, 0.58, 0.20), 0.4)
+		# Burger Queen, see QueenExterior.
+		12 + QueenExterior.CASTLE:
+			f.wall = S.tint(pick([S.ASHLAR, S.LEDGESTONE]), pick([Color(0.70, 0.67, 0.66), Color(0.74, 0.70, 0.64), Color(0.62, 0.58, 0.64)]))
+			_base(f, S.FIELDSTONE, Color(0.54, 0.51, 0.52), 0.8)
+		12 + QueenExterior.PALACE:
+			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.96, 0.92, 0.86), Color(0.96, 0.84, 0.84), Color(0.90, 0.86, 0.94)]))
+			_base(f, S.ASHLAR, Color(0.88, 0.85, 0.80), 0.7)
+		12 + QueenExterior.THEATER:
+			f.wall = S.tint(pick([S.BRICK, S.BRICK_GLAZED]), pick([Color(0.50, 0.17, 0.19), Color(0.42, 0.20, 0.36), Color(0.84, 0.72, 0.54)]))
+			_base(f, S.PORCELAIN, Color(0.22, 0.13, 0.22), 0.9)
+		12 + QueenExterior.LIPSTICK:
+			f.wall = S.tint(S.FIBER_CEMENT, pick([Color(0.38, 0.22, 0.42), Color(0.32, 0.21, 0.31), Color(0.62, 0.36, 0.48)]))
+			_base(f, S.PORCELAIN, Color(0.26, 0.15, 0.28), 0.4)
 		_:
 			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.86, 0.78, 0.62), Color(0.80, 0.70, 0.56), Color(0.88, 0.86, 0.80)]))
 			_base(f, S.BRICK, pick([Color(0.56, 0.31, 0.24), Color(0.62, 0.40, 0.30)]), 1.0)

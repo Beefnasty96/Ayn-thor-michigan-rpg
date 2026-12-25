@@ -178,8 +178,8 @@ func _round_face(x: float, y: float, r: float, z: float) -> void:
 	_disc(Vector3(x, y, z + 0.115), r, 1.0)
 
 
-## A round piece of the logo's print, looking along z (or away, way -1).
-func _disc(c: Vector3, r: float, way: float) -> void:
+## A round piece of the logo's print (or another's), looking along z (or away, way -1).
+func _disc(c: Vector3, r: float, way: float, skin := K.CB_FACE) -> void:
 	var s := shift
 	shift = Vector2.ZERO
 	var n := 26
@@ -188,7 +188,7 @@ func _disc(c: Vector3, r: float, way: float) -> void:
 		var a1 := TAU * (q + 1) / n
 		var u := func(a: float) -> Vector2: return Vector2(0.5 + cos(a) * 0.5, 0.5 + sin(a) * 0.5)
 		var p := func(a: float) -> Vector3: return c + Vector3(cos(a) * way, sin(a), 0.0) * r
-		quad(c, p.call(a0), p.call(a1), p.call(a1), Vector3(0, 0, way), print_of(K.CB_FACE), Vector2(0.5, 0.5), u.call(a0), u.call(a1), u.call(a1))
+		quad(c, p.call(a0), p.call(a1), p.call(a1), Vector3(0, 0, way), print_of(skin), Vector2(0.5, 0.5), u.call(a0), u.call(a1), u.call(a1))
 	shift = s
 
 
