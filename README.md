@@ -16,7 +16,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   rivers.py       works out every river of the state: direction, current, water level (USGS NHDPlus HR)
   water.py        digs the rivers and lakes into the ground and makes their surfaces
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
-  mcfatface.py    where every McFatface and every Clown Bitch stands (Overture Maps and OpenStreetMap)
+  mcfatface.py    where every McFatface, Clown Bitch, Taco Shell and Burger Queen stands (Overture Maps and OpenStreetMap)
   weed_shops.py   where every 420 Blaze It and Pothead Express stands, the same way
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
@@ -427,6 +427,40 @@ none, seven inside something bigger. `tools/mcfatface.py --chain clownbitch` fin
 - `--chain=clownbitch` with `--homes=scan --kind=mcfatface` checks them, `--kind=clownbitch` with `--furniture=` the designs.
 - **Textures from 256 up**: the number of a texture sits in the color's alpha and ends at 255. A tint of exactly (1, 0, 1)
   means the next 256 (`Skins.of()`, `layer_of()` in `skins.gdshaderinc`). Those can't be tinted.
+
+## Taco Shell
+![A Taco Shell outside](docs/screenshots/tacoshell/outside.jpg)
+![Inside a Taco Shell](docs/screenshots/tacoshell/inside.jpg)
+
+Every Taco Bell in Michigan is a **Taco Shell**: 354 restaurants, twelve of them added where the map has none, ten inside
+something bigger. `tools/mcfatface.py --chain tacoshell` finds them and writes `game/data/tacoshell.json`. A listing nobody
+else confirms and that no certain one is near counts less here: many of those closed years ago.
+
+- McFatface's third brand (`mcf.brand` is `McFatface.TACO`). The mascot is Crumbs, a cracked taco with a plaster on it. Hardly
+  anything is in one piece: what broke was taped, and what the tape didn't hold got a note.
+- **Outside** (`taco_exterior.gd`) four looks: a mission with a tarp on its roof and a taco where the bell would hang, a shack of
+  old iron, a striped stand with a giant taco on scaffolding, and a cheap dark box. The signs hang crooked.
+- **Inside** (`taco_furnish.gd`, `taco_maker.gd`, `furniture_taco.gd`): 51 designs of its own, 30 of them searchable: a sauce bar, a meat
+  gun, bean vats, booths of pallets and duct tape, tables made of cable spools and the restroom door, buckets under the leaks,
+  a D+ from the health inspection, a cot for the night shift. The rest is McFatface's, dyed lime, corn and chili.
+- `--chain=tacoshell` with `--homes=scan --kind=mcfatface` checks them, `--kind=tacoshell` with `--furniture=` the designs.
+
+## Burger Queen
+![A Burger Queen outside](docs/screenshots/burgerqueen/outside.jpg)
+![Inside a Burger Queen](docs/screenshots/burgerqueen/inside.jpg)
+
+Every Burger King in Michigan is a **Burger Queen**: 295 restaurants, two of them added where the map has none, seven inside
+something bigger. `tools/mcfatface.py --chain burgerqueen` finds them and writes `game/data/burgerqueen.json`.
+
+- McFatface's fourth brand (`mcf.brand` is `McFatface.QUEEN`). Her Majesty wears a gown, furs, long gloves, red lipstick and
+  her hair up in a sesame bun. She winks at you, and she is on every wall.
+- **Outside** (`queen_exterior.gd`) four looks: a castle with turrets, a white palace with a gold dome, an old theater with a
+  marquee and a crowned burger on its roof, and a dark box with a giant lipstick. You order from a hand mirror.
+- **Inside** (`queen_furnish.gd`, `queen_maker.gd`, `furniture_queen.gd`): 66 designs of its own, 34 of them searchable: a red carpet
+  to the tills, chandeliers, a bar of sauce perfume, lip sofas, thrones, a stage, a white piano, bins that say "You are
+  dismissed", a dressing room with gowns and wigs for the crew, the crown jewels in the manager's safe. The rest is McFatface's,
+  dyed purple and gold.
+- `--chain=burgerqueen` with `--homes=scan --kind=mcfatface` checks them, `--kind=burgerqueen` with `--furniture=` the designs.
 
 ## Speedball
 ![A Speedball outside](docs/screenshots/speedball/outside.jpg)

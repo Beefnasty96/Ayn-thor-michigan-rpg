@@ -1,9 +1,10 @@
 class_name McFatface
 extends RefCounted
 ## The McFatface restaurants: one wherever Michigan has a McDonald's (data/mcfatface.json, written
-## by tools/mcfatface.py), and Clown Bitch, one for every Wendy's (data/clownbitch.json): a second brand
-## with the same plans, whose own things are in ClownExterior, ClownFurnish and ClownMaker. prepare() turns the building there into a restaurant before anything is
-## built on the tile: which end is the dining room, which side the drive-through goes round, what
+## by tools/mcfatface.py). Clown Bitch, one for every Wendy's (data/clownbitch.json), and Taco Shell, one for
+## every Taco Bell (data/tacoshell.json), are brands with the same plans, whose own things are in ClownExterior,
+## ClownFurnish and ClownMaker, TacoExterior, TacoFurnish and TacoMaker. prepare() turns the building there
+## into a restaurant before anything is built on the tile: which end is the dining room, which side the drive-through goes round, what
 ## style it is. rooms() lays out the inside. McFatExterior draws the outside, McFatFurnish
 ## arranges the furniture.
 ##
@@ -15,12 +16,14 @@ extends RefCounted
 ##   "doors"   per outside wall: may customers come in there?
 ##   "lane"    side of the drive-through, ZERO: none
 ##   "style", "seed"
-##   "brand"   0: McFatface, CLOWN: Clown Bitch
+##   "brand"   0: McFatface, CLOWN: Clown Bitch, TACO: Taco Shell, QUEEN: Burger Queen
 ## Safe on worker threads.
 
 const CLOWN := 3             ## Clown Bitch's brand (1 and 2 are Weijer and Speedball, see WeijerMaker.brand)
-const NAMES := {0: "McFatface", CLOWN: "Clown Bitch"}
-const FILES := {0: "res://data/mcfatface.json", CLOWN: "res://data/clownbitch.json"}
+const TACO := 4              ## Taco Shell's
+const QUEEN := 5             ## Burger Queen's
+const NAMES := {0: "McFatface", CLOWN: "Clown Bitch", TACO: "Taco Shell", QUEEN: "Burger Queen"}
+const FILES := {0: "res://data/mcfatface.json", CLOWN: "res://data/clownbitch.json", TACO: "res://data/tacoshell.json", QUEEN: "res://data/burgerqueen.json"}
 const TILE := 1000.0
 ## Looks of the outside. The inside follows.
 enum { MANSARD, MODERN, RETRO, BRICK }
@@ -379,9 +382,9 @@ static func _near_line(p: Array, at: Vector2, within: float) -> bool:
 
 # ------------------------------------------------------------------ names
 
-## Whoever is listed in these buildings: McFatface or Clown Bitch, and no restaurant is called McDonald's or Wendy's any more.
+## Whoever is listed in these buildings: McFatface, Clown Bitch, Taco Shell or Burger Queen, and no restaurant is called McDonald's, Wendy's, Taco Bell or Burger King any more.
 static func rename(buildings: Array, listings: Dictionary) -> void:
-	var old := RegEx.create_from_string("(?i)\\bmc\\s?donald\\W?s?\\b|\\bmc\\s?caf[eé]\\b|^\\W*wendy\\W?s\\b")
+	var old := RegEx.create_from_string("(?i)\\bmc\\s?donald\\W?s?\\b|\\bmc\\s?caf[eé]\\b|^\\W*wendy\\W?s\\b|\\btaco\\s?bell\\b|\\bburger\\s?king\\b")
 	var just := RegEx.create_from_string("(?i)^\\W*mc\\s?donald\\W?s\\W*$")
 	for bi: int in listings:
 		listings[bi] = (listings[bi] as Array).filter(func(p):

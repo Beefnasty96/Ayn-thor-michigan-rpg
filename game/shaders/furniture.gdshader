@@ -86,10 +86,10 @@ void fragment() {
 	mirror *= light;
 #endif
 	EMISSION = albedo * light + mirror;
-	if (v_layer == 189) EMISSION = vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
-	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234 || v_layer == 271) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL, CB_TILL)
+	if (v_layer == 189) EMISSION = pow(COLOR.rgb, vec3(2.2)) * vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
+	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234 || v_layer == 271 || v_layer == TS_KIOSK || v_layer == TS_TILL || v_layer == BQ_KIOSK || v_layer == BQ_TILL) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL, CB_TILL, TS_KIOSK, TS_TILL, BQ_KIOSK, BQ_TILL)
 	else if (v_layer == 211) EMISSION = albedo * 0.8;                // fish tanks (WJ_FISH)
-	else if (v_layer == 229 || v_layer == 231 || v_layer == 278 || v_layer == 282) EMISSION = albedo * 0.6;      // slush and warm food (SB_SLUSH, SB_HOTCASE, CB_BURGERS, CB_POTATO)
+	else if (v_layer == 229 || v_layer == 231 || v_layer == 278 || v_layer == 282 || v_layer == TS_TACOS || v_layer == BQ_BURGERS || v_layer == BQ_GLASS) EMISSION = albedo * 0.6;      // slush and warm food (SB_SLUSH, SB_HOTCASE, CB_BURGERS, CB_POTATO, TS_TACOS, BQ_BURGERS), stained glass
 	EMISSION = mix(EMISSION, albedo, v_glow);
 	ROUGHNESS = v_skin.z;
 	SPECULAR = 0.04;

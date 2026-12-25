@@ -977,6 +977,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if not store.is_empty():
 		finish.theme = store.style
 		finish.clowns = store.brand == McFatface.CLOWN
+		finish.tacos = store.brand == McFatface.TACO
+		finish.royal = store.brand == McFatface.QUEEN
 	if b.has("amt"):
 		finish.theme = b.amt.style
 	var shop: Dictionary = b.get("vv", {})
