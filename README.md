@@ -22,6 +22,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
+  streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
@@ -34,6 +35,7 @@ game/             Godot 4.8 project
   weapons/        the 1911 pistol, the fire axe and the shovel, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
+                  streets/{ri}_{rj}.bin: towns and mapped fences of the whole state
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
 docs/screenshots  renders from the game
@@ -64,6 +66,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 |---|---|---|
 | Move / look | left stick / right stick | WASD / mouse (click to capture) |
 | Jump / sprint | A / L3 | Space / Shift |
+| Climb over the fence in front of you | A | Space |
+| Open / shut the gate you look at | X | E |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
@@ -234,6 +238,39 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
 
+## Curbs, sidewalks and fences
+
+![Yards with fences](docs/screenshots/streets/yards.jpg)
+![A street downtown](docs/screenshots/streets/downtown.jpg)
+![A gate beside a house](docs/screenshots/streets/gate.jpg)
+
+**Curbs and sidewalks** (`street_edges.gd`): the streets of a tile cut the land into blocks, and a 13 cm curb follows the
+outline of every block, round at the corners, also around traffic islands and medians. Behind it come the strip of
+lawn and the sidewalk, or pavement up to the walls downtown. Curbs go down to the street at driveways and crosswalks, and
+busy crossings get painted bars. Players, zombies and wheels step up on all of it (`ride_surface.gd`).
+
+No open data says which streets have curbs. `tools/streets.py` therefore works out how much of a town every 125 m of Michigan
+is, from its streets, buildings and mapped sidewalks. `StreetEdges.CURBS` and `StreetEdges.WALKS` are the numbers from which a
+street gets curbs, and sidewalks where the map has none. Sidewalks that are on the map stay where they are.
+
+**Fences** (`yard_fences.gd`, `fence_kit.gd`): fences, walls, hedges and guard rails that OpenStreetMap has stand where they really are.
+Yards are hardly ever mapped, so the game works them out: every house gets a lot, with side lines in the middle between it and its
+neighbors and a back line in the middle of the block or at the alley.
+
+- **How many:** 80 % of the back yards in cities have a fence, 70 % and 52 % farther out, 30 % in the country. Some front yards have one too.
+- **Kinds:** chain link, wooden privacy, vinyl, picket, iron, split rail, wire, block and stone walls, hedges, guard rails and concrete
+  barriers. Old city blocks have more chain link and iron, suburbs more wood and vinyl. Neighbors share the fence between them.
+- **Gates** beside the house and wide ones in front of a garage (`fence_gates.gd`): X opens and shuts them. They swing away from you and
+  stay as you left them until the game is closed.
+- **Climbing:** A gets you over anything between 0.5 and 2.3 m high. The ATV stops at every fence.
+- **Bullets** fly through chain link, pickets, iron, rails and wire, and through wooden and vinyl boards, which slow them down by 10 %. Walls stop them.
+- **To change it:** the shares are in `YardFences.World.yards()`, the kinds in `YardFences._style()`.
+- **Drawing:** each kind is one stretched panel mesh drawn many times (`fence.gdshader`, `fence_mesh.gdshader`), about 11,000 to 17,000 panels in
+  a city tile, faded out at a distance that suits the kind.
+
+**Check:** `--headless --fixed-fps 60 -- --fences=1 [--at=LON,LAT] [--count=8]` steps up on curbs, walks through gates, climbs, shoots and rides
+the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks whether curbs and fences of neighboring tiles fit together.
+
 ## How the world works
 
 * **One coordinate system for the whole state.** Everything is in EPSG:3078 (NAD83 / Michigan
@@ -263,9 +300,8 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Plants near you** (`game/scripts/ground_cover.gd`): grass, flowers, ferns, reeds, crops in rows,
   stones and logs within 60 m, matching the ground they stand on and swaying in the wind.
 * **Roads lie flush in the ground** (`game/scripts/ground_drape.gd`): roads, sidewalks and paths are
-  cut along the terrain's own triangles and sit 1–3 cm above them. Town streets without mapped
-  sidewalks get raised ones with curbs, ramps at the corners and grass rising to their back edge;
-  rural roads get gravel shoulders that thin out into the grass.
+  cut along the terrain's own triangles and sit 1–3 cm above them. Streets in towns have curbs and
+  sidewalks (see Curbs, sidewalks and fences); rural roads get gravel shoulders that thin out into the grass.
 * **Bridges** (`tools/bridges.py`, `game/scripts/bridge_builder.gd`) wherever a road, path or railway
   crosses a lake, river or stream, or another road the map says it bridges: level decks, girders,
   railings, piers, ground cleared underneath, solid to walk and ride on. The Mackinac, Ambassador,
@@ -588,7 +624,7 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
 * Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
   building's kind, not its real floor plan (open data has no floor plans). Furniture in homes and offices can be searched but is empty, and floors above the 12th are sealed off. Buildings with no business
   listed in the data fall back to a guess from their map type and size.
-* Road intersections are overlapping ribbons, no road signs. The Gordie Howe bridge is
+* Curbs, sidewalks that aren't mapped and nearly all yard fences are worked out, not surveyed. The Gordie Howe bridge is
   missing because the open data does not have it yet.
 * Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
   other products. Everything here comes from openly licensed sources.

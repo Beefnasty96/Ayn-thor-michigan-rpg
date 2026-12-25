@@ -92,6 +92,7 @@ func _init(tree_density: float) -> void:
 	door.size = Vector3(InteriorBuilder.DOOR_W - 0.04, InteriorBuilder.DOOR_H - 0.02, 0.05)
 	door.material = door_material
 
+	FenceKit.meshes()
 	shared = {
 		"door": door,
 		"conifer": _conifer(),

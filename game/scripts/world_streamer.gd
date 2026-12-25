@@ -11,6 +11,7 @@ signal origin_shifted(offset: Vector3)
 const TILE := 1000.0
 const TREE_VIEW := 800.0     ## trees are hidden beyond this distance (meters)
 const SIGN_VIEW := 600.0     ## stop signs and traffic lights
+const CURB_VIEW := 420.0     ## curbs and the grass behind them
 const PLATE_VIEW := 320.0    ## street names (both to the middle of a 250 m piece of a tile)
 
 @export var near_radius := 1     ## tiles (Chebyshev) with full detail and collision
@@ -77,10 +78,13 @@ func is_available(k: Vector2i) -> bool:
 
 
 ## Produce the decoded data for a tile (worker-thread safe).
-static func _source(cat: MapCatalog, k: Vector2i) -> Dictionary:
+static func _source(cat: MapCatalog, k: Vector2i, lod := MapTileBuilder.LOD_NEAR) -> Dictionary:
 	match cat.status(k):
 		MapCatalog.TILE:
-			return MapTileBuilder.decode_tile(cat.read_tile(k), k.x, k.y)
+			var t := MapTileBuilder.decode_tile(cat.read_tile(k), k.x, k.y)
+			if lod == MapTileBuilder.LOD_NEAR and not t.is_empty():
+				t["around"] = cat.around(k)
+			return t
 		MapCatalog.WATER:
 			return MapTileBuilder.water_tile(k.x, k.y, cat.water_level(k))
 	return {}
@@ -93,6 +97,27 @@ func height_at(world_xy: Vector2) -> float:
 		return NAN
 	var d: Dictionary = _loaded[k].data
 	return MapTileBuilder.height_at(d, world_xy.x - k.x * TILE, (k.y + 1) * TILE - world_xy.y)
+
+
+## The gates in fences near a point of the scene (see FenceKit.build).
+func gates_near(p: Vector3, reach: float) -> Array:
+	var out := []
+	var c := tile_of(to_world(p))
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var k := c + Vector2i(di, dj)
+			if not _loaded.has(k) or _loaded[k].gates.is_empty():
+				continue
+			var at := to_tile(k, p)
+			var here := Vector2(at.x, at.z)
+			var lo := Vector2i(((here - Vector2(reach, reach)) / 32.0).floor())
+			var up := Vector2i(((here + Vector2(reach, reach)) / 32.0).floor())
+			for y in range(lo.y, up.y + 1):
+				for x in range(lo.x, up.x + 1):
+					for g: Dictionary in _loaded[k].gates.get(Vector2i(x, y), []):
+						if here.distance_to(g.a) < reach:
+							out.append(g)
+	return out
 
 
 ## The decoded tile under a world point (read-only: worker threads may be using it).
@@ -139,17 +164,29 @@ func water_at(world_xy: Vector2) -> PackedFloat32Array:
 	return RideSurface.water_at(_loaded[k].ride, p.x, p.y)
 
 
-## Synchronously build the tiles around a point (used at spawn and for screenshots).
+## Build the tiles around a point now, on all processor cores, and wait for them (at the start and for screenshots).
 func load_now(world_xy: Vector2, radius: int) -> void:
 	var c := tile_of(world_xy)
+	var wanted := []
 	for dj in range(-radius, radius + 1):
 		for di in range(-radius, radius + 1):
-			var k := c + Vector2i(di, dj)
-			var src := _source(catalog, k)
-			if src.is_empty():
-				continue
-			var lod := MapTileBuilder.LOD_NEAR if maxi(absi(di), absi(dj)) <= near_radius else MapTileBuilder.LOD_FAR
-			_attach(MapTileBuilder.build(src, lod, assets.shared))
+			wanted.append([c + Vector2i(di, dj), MapTileBuilder.LOD_NEAR if maxi(absi(di), absi(dj)) <= near_radius else MapTileBuilder.LOD_FAR])
+	var built := {}
+	var cat := catalog
+	var shared := assets.shared
+	var id := WorkerThreadPool.add_group_task(func(n: int):
+		var src := _source(cat, wanted[n][0], wanted[n][1])
+		var res := MapTileBuilder.build(src, wanted[n][1], shared) if not src.is_empty() else {}
+		_mutex.lock()
+		built[n] = res
+		_mutex.unlock(), wanted.size(), -1, true)
+	while not WorkerThreadPool.is_group_task_completed(id):
+		RenderingServer.force_sync()         # what they hand to the renderer
+		OS.delay_msec(4)
+	WorkerThreadPool.wait_for_group_task_completion(id)
+	for n in wanted.size():
+		if not built[n].is_empty():
+			_attach(built[n])
 
 
 func _process(_delta: float) -> void:
@@ -222,7 +259,7 @@ func _schedule() -> void:
 		var cat := catalog
 		var shared := assets.shared
 		var id := WorkerThreadPool.add_task(func():
-			var src := _source(cat, k)
+			var src := _source(cat, k, lod)
 			var res := {"i": k.x, "j": k.y, "lod": lod, "empty": true}
 			if not src.is_empty():
 				res = MapTileBuilder.build(src, lod, shared)
@@ -269,9 +306,15 @@ func _attach(res: Dictionary) -> void:
 	if wm:
 		wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Roads lie flat on the ground: a shadow under them would make them look like they float.
-	for flat: MeshInstance3D in [_add_mesh(node, res.get("roads"), assets.road_material, "Roads"), _add_mesh(node, res.get("verges"), ground_mat, "Verges")]:
-		if flat != null:
-			flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var roads := _add_mesh(node, res.get("roads"), assets.road_material, "Roads")
+	if roads != null:
+		roads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.road_material, 0.0], ["verges", ground_mat, CURB_VIEW]]:
+		for m: ArrayMesh in res.get("edges", {}).get(part[0], []):
+			var flat := _add_mesh(node, m, part[1], part[0])
+			if flat != null:
+				flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				flat.visibility_range_end = part[2]
 	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
 	var b := _add_mesh(node, res.get("buildings"),
 		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
@@ -290,6 +333,15 @@ func _attach(res: Dictionary) -> void:
 		node.add_child(dmi)
 	for sign: Dictionary in res.get("signs", []):
 		_add_sign(node, sign)
+	var fences: Dictionary = res.get("fences", {})
+	for part: Array in fences.get("panels", []):
+		var fmi := MultiMeshInstance3D.new()
+		fmi.name = "Fences"
+		fmi.multimesh = part[1]
+		fmi.visibility_range_end = FenceKit.VIEW[part[0]] + 140.0
+		if part[0] == FenceKit.WIRE:
+			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(fmi)
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -329,14 +381,30 @@ func _attach(res: Dictionary) -> void:
 				var walls := CollisionShape3D.new()
 				walls.shape = parts.shape
 				body.add_child(walls)
+		for part: String in ["solid", "boards", "open"]:
+			if fences.get(part) != null:
+				var fence := StaticBody3D.new()
+				fence.name = "Fences_" + part
+				fence.collision_layer = FenceKit.OPEN_LAYER if part == "open" else FenceKit.SOLID_LAYER
+				fence.collision_mask = 0
+				fence.add_to_group("fences")
+				if part == "boards":
+					fence.add_to_group("boards")
+				var faces := CollisionShape3D.new()
+				faces.shape = fences[part]
+				fence.add_child(faces)
+				node.add_child(fence)
 		if street.has("shape"):
 			var poles := CollisionShape3D.new()
 			poles.shape = street.shape
 			body.add_child(poles)
 		node.add_child(body)
+	for g: Dictionary in fences.get("gates", []):
+		g["node"] = node
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
-		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "occ": res.get("occ", {}), "trunks": res.get("trunks", {})}
+		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
+		"trunks": res.get("trunks", {})}
 	digs.attach(k)
 
 

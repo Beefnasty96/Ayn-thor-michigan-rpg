@@ -33,6 +33,9 @@ var _current := Vector2i(-1, -1)
 var _index_http: HTTPRequest
 var download_error := ""
 
+const RIM := 90.0             ## how much of the tiles around a tile knows, see around()
+var _rims := {}               ## Vector2i -> {"roads", "buildings"} near the tile's edges
+
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(PACK_DIR)
@@ -189,6 +192,75 @@ func read_tile(k: Vector2i) -> Dictionary:
 			z.close()
 			return out
 	return {}
+
+
+## Roads and buildings within RIM meters outside of tile k, in its coordinates, so that streets and yards
+## go on from tile to tile. Worker threads. {"roads": as in the tiles but "pts" for "p", "buildings":
+## [{"c": class, "ring"}]}. Tiles that aren't downloaded yet are left out.
+func around(k: Vector2i) -> Dictionary:
+	var out := {"roads": [], "buildings": []}
+	var box := Rect2(0, 0, 1000, 1000).grow(RIM)
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			if di == 0 and dj == 0:
+				continue
+			var rim := _rim(k + Vector2i(di, dj))
+			var by := Vector2(di, -dj) * 1000.0
+			for r: Dictionary in rim.roads:
+				if box.intersects(Rect2(r.box.position + by, r.box.size)):
+					var near := r.duplicate()
+					near.pts = Transform2D(0.0, by) * (r.pts as PackedVector2Array)
+					out.roads.append(near)
+			for b: Dictionary in rim.buildings:
+				if box.has_point(b.ring[0] + by):
+					out.buildings.append({"c": b.c, "ring": Transform2D(0.0, by) * (b.ring as PackedVector2Array)})
+	return out
+
+
+func _rim(k: Vector2i) -> Dictionary:
+	_mutex.lock()
+	var known: Dictionary = _rims.get(k, {})
+	_mutex.unlock()
+	if not known.is_empty():
+		return known
+	var out := {"roads": [], "buildings": []}
+	var raw := read_tile(k) if status(k) == TILE else {}
+	var vec: Variant = JSON.parse_string(raw.json) if not raw.is_empty() else null
+	if vec is Dictionary:
+		var inner := Rect2(0, 0, 1000, 1000).grow(-RIM)
+		for r: Dictionary in vec.get("roads", []):
+			if String(r.c).begins_with("water_"):
+				continue
+			# Only the stretches near an edge.
+			var p: Array = r.p
+			var run := PackedVector2Array()
+			var near := false
+			for q in range(0, p.size(), 3):
+				var at := Vector2(p[q], p[q + 1])
+				var deep := inner.has_point(at)
+				near = near or not deep
+				run.append(at)
+				if deep or q + 3 >= p.size():
+					if near and run.size() > 1:
+						var part := {"c": r.c, "w": r.w, "pts": run, "box": Rect2(run[0], Vector2.ZERO)}
+						for e in run:
+							part.box = part.box.expand(e)
+						for more: String in ["br", "sw", "ow", "lk"]:
+							if r.has(more):
+								part[more] = r[more]
+						out.roads.append(part)
+					run = PackedVector2Array([at])
+					near = false
+		for b: Dictionary in vec.get("buildings", []):
+			if b.o.size() >= 6 and not inner.has_point(Vector2(b.o[0], b.o[1])):
+				out.buildings.append({"c": b.c, "ring": InteriorBuilder._ring(b)})
+	if status(k) != NEED_PACK:
+		_mutex.lock()
+		if _rims.size() > 90:
+			_rims.clear()
+		_rims[k] = out
+		_mutex.unlock()
+	return out
 
 
 # ------------------------------------------------------------------ downloads

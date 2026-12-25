@@ -77,7 +77,7 @@ func _range() -> void:
 
 
 func _aim_at(p: Vector3) -> void:
-	var d := p - player.global_transform * Player.EYE
+	var d := p - player.eyes()
 	player.set_look(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 
 
@@ -131,7 +131,7 @@ func _targets() -> void:
 	var best := 0.0
 	for i in 24:
 		var d := Vector3(sin(i * TAU / 24.0), 0, cos(i * TAU / 24.0))
-		var eye := player.global_transform * Player.EYE
+		var eye := player.eyes()
 		var hit: Dictionary = main.bullets.ray(eye, eye + d * 60.0, [player.get_rid()])
 		var l := 60.0 if hit.is_empty() else eye.distance_to(hit.position)
 		if l > best:

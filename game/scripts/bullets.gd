@@ -5,6 +5,7 @@ extends Node3D
 
 const LIFE := 6.0                    ## seconds
 const HOLES := 60                    ## bullet holes kept
+const BOARD_SLOWS := 0.9             ## how much of its speed a bullet keeps through the boards of a fence
 const WATER_STOP := 0.03             ## how much of its speed a bullet keeps when it meets water
 
 ## What the last bullet that hit a body did, for the HUD and the tests. See Zombie.shot().
@@ -61,7 +62,17 @@ func _advance(b: Dictionary, delta: float) -> bool:
 	var wall := ray(a, to, b.skip)
 	# Windows: through holes, and through the glass, which breaks if the bullet gets that far.
 	var panes := []
-	while not wall.is_empty() and panes.size() < 12:
+	var boards := 0
+	while not wall.is_empty() and panes.size() + boards < 12:
+		if (wall.collider as Node).is_in_group("boards"):
+			# Through the boards of a fence.
+			boards += 1
+			b.v = (b.v as Vector3) * BOARD_SLOWS
+			s[1] = (s[1] as Vector3) * BOARD_SLOWS
+			puff(wall.position, wall.normal, Color(0.55, 0.42, 0.28), 8, 1.8)
+			noise("wall", wall.position, -8.0)
+			wall = ray(wall.position + (b.v as Vector3).normalized() * 0.02, to, b.skip)
+			continue
 		var pane := streamer.openings.pane_at(wall.position)
 		if pane.is_empty():
 			break

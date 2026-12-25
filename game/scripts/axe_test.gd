@@ -52,7 +52,7 @@ func _face_open_ground() -> void:
 	var best := 0.0
 	for i in 24:
 		var d := Vector3(sin(i * TAU / 24.0), 0, cos(i * TAU / 24.0))
-		var eye := player.global_transform * Player.EYE
+		var eye := player.eyes()
 		var hit: Dictionary = main.bullets.ray(eye, eye + d * 60.0, [player.get_rid()])
 		var l := 60.0 if hit.is_empty() else eye.distance_to(hit.position)
 		if l > best:
@@ -83,8 +83,8 @@ func _check() -> void:
 	await _wait(0.4)
 	_say("D-pad right takes the axe: pistol %s, axe %s" % [gun.out, axe.out], axe.out and not gun.out and axe.arms.visible and not gun.arms.visible)
 	_way = _way.normalized()
-	_aim_at(player.global_transform * Player.EYE + _way * 5.0)
-	var r := await _swing_at(func(): return player.global_transform * Player.EYE + _way * 5.0)
+	_aim_at(player.eyes() + _way * 5.0)
+	var r := await _swing_at(func(): return player.eyes() + _way * 5.0)
 	_say("swinging at nothing: %s" % r, r.is_empty())
 	# Each limb where the crosshair is on it.
 	for cut: Array in [["upperarm_l", "lowerarm_l", 0.6, "upperarm_l"], ["lowerarm_r", "hand_r", 0.5, "lowerarm_r"], ["thigh_l", "calf_l", 0.6, "thigh_l"], ["calf_r", "foot_r", 0.4, "calf_r"], ["neck_01", "head", 0.5, "neck_01"]]:
@@ -132,7 +132,7 @@ func _check() -> void:
 
 	# Holding RT goes back and forth.
 	z.stand(player.global_position + _way * 8.0, 0.0)
-	_aim_at(player.global_transform * Player.EYE + _way * 5.0)
+	_aim_at(player.eyes() + _way * 5.0)
 	var moves := []
 	_trigger(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	var t := 0.0

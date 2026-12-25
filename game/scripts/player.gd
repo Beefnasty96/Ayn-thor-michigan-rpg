@@ -56,6 +56,8 @@ var _dim_timer := 0.0
 var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
 var _climb := {}                     ## going through a window, see climb()
+var fences: FenceGates                ## knows the way over a fence
+var _lift := 0.0                     ## what we stand on is drawn this much above what we collide with
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 
 const EYE := Vector3(0, 1.65, 0)
@@ -97,6 +99,7 @@ func _ready() -> void:
 	camera.add_child(lamp)
 	set_body(Character.PEOPLE[0])
 	floor_snap_length = 0.6
+	collision_mask = 1 | FenceKit.OPEN_LAYER
 	floor_max_angle = deg_to_rad(50)
 
 
@@ -237,7 +240,7 @@ func set_flying(on: bool) -> void:
 	flying = on
 	velocity = Vector3.ZERO
 	# No collision while flying so you can cross the map freely.
-	collision_mask = 0 if on else 1
+	collision_mask = 0 if on else 1 | FenceKit.OPEN_LAYER
 
 
 func set_look(yaw: float, pitch: float) -> void:
@@ -303,7 +306,7 @@ func get_off() -> void:
 		var s := v.streamer.surface_at(v.streamer.to_world(p), v.global_position.y + 0.6)
 		var floor_y: float = maxf(s[0], v.global_position.y - 0.4) if not s.is_empty() else v.global_position.y
 		p.y = floor_y + 0.1
-		if _fits(p, v) and _clear_path(v.global_position + Vector3.UP * 0.9, p + Vector3.UP * 0.9, v):
+		if fits(p) and _clear_path(v.global_position + Vector3.UP * 0.9, p + Vector3.UP * 0.9, v):
 			spot = p
 			break
 	vehicle = null
@@ -316,17 +319,18 @@ func get_off() -> void:
 	set_look(yaw + _ride_yaw, _pitch)
 
 
-func _fits(feet: Vector3, v: Vehicle) -> bool:
+## Is there room to stand?
+func fits(feet: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _shape.shape
 	q.transform = Transform3D(Basis.IDENTITY, feet + Vector3.UP * 0.95)
-	q.collision_mask = 1
+	q.collision_mask = 1 | FenceKit.OPEN_LAYER
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 func _clear_path(a: Vector3, b: Vector3, v: Vehicle) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(a, b, 1, [get_rid(), v.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1 | FenceKit.OPEN_LAYER, [get_rid(), v.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
@@ -338,14 +342,26 @@ func set_third_person(on: bool) -> void:
 		camera.position = EYE
 
 
+## Where the eyes are, also in third person: higher on a curb, lower in a tunnel.
+func eyes() -> Vector3:
+	return global_transform * (EYE + Vector3.UP * (_lift - stoop))
+
+
 ## Move the body to match, and in third person hold the camera behind it.
 func _show_body() -> void:
 	body.visible = third_person and vehicle == null and not flying
+	var on_ground := is_on_floor() and not climbing() and not flying
+	# Roads and sidewalks are drawn a little above the ground we collide with.
+	var lift := 0.0
+	if on_ground and vehicle == null and streamer != null:
+		var s := streamer.surface_at(streamer.to_world(global_position), global_position.y + 0.5)
+		if not s.is_empty():
+			lift = clampf(float(s[0]) - global_position.y, 0.0, 0.3)
+	_lift = lerpf(_lift, lift, 0.3)
 	if not body.visible:
 		if vehicle == null:
-			camera.position = EYE + Vector3.DOWN * stoop
+			camera.position = EYE + Vector3.UP * (_lift - stoop)
 		return
-	var on_ground := is_on_floor()
 	var local := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
 	var speed := local.length()
 	if climbing():
@@ -354,12 +370,6 @@ func _show_body() -> void:
 		body.go(speed, local.z > 0.3 * speed)
 	elif velocity.y > 1.0 or velocity.y < -3.0:
 		body.play("fall", 0.25)
-	# Roads and sidewalks are drawn a little above the ground we collide with.
-	var lift := 0.0
-	if on_ground and streamer != null:
-		var s := streamer.surface_at(streamer.to_world(global_position), global_position.y + 0.5)
-		if not s.is_empty():
-			lift = clampf(float(s[0]) - global_position.y, 0.0, 0.3)
 	if climbing():
 		# The head is as low as the window; the feet go over the sill.
 		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
@@ -429,7 +439,7 @@ func climbing() -> bool:
 	return not _climb.is_empty()
 
 
-## Go through a window: up to it, over the sill and down on the other side. `way`: Openings.way_through().
+## Go through a window (or over a fence, FenceGates.way_over()): up to it, over the sill and down on the other side. `way`: Openings.way_through().
 func climb(way: Dictionary) -> void:
 	var dir: Vector3 = way.way
 	var hole: Vector3 = way.hole
@@ -479,7 +489,7 @@ func _room_at(feet: Vector3) -> bool:
 	cap.height = TALL
 	q.shape = cap
 	q.transform = Transform3D(Basis.IDENTITY, feet + Vector3.UP * 0.98)
-	q.collision_mask = 1
+	q.collision_mask = 1 | FenceKit.OPEN_LAYER
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
@@ -605,6 +615,10 @@ func _move(delta: float) -> void:
 		return
 	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
+			var way := fences.way_over() if fences != null else {}
+			if not way.is_empty():
+				climb(way)
+				return
 			velocity.y = JUMP
 	else:
 		velocity.y -= GRAVITY * delta * (0.25 if depth > SWIM_DEPTH - 0.25 else 1.0)
@@ -648,11 +662,6 @@ func _duck(delta: float) -> void:
 	var cap: CapsuleShape3D = _shape.shape
 	cap.height = TALL - stoop
 	_shape.position.y = cap.height * 0.5
-
-
-## Where the player looks from, in the scene.
-func eyes() -> Vector3:
-	return global_transform * (EYE + Vector3.DOWN * stoop)
 
 
 ## How deep the feet are under water. Also keeps the current, which carries swimmers along.

@@ -82,6 +82,7 @@ func _ready() -> void:
 	gravity_scale = 1.2
 	continuous_cd = true
 	can_sleep = false
+	collision_mask = 1 | FenceKit.OPEN_LAYER
 	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
