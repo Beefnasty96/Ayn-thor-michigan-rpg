@@ -3,6 +3,7 @@ extends Node
 ## Checks of digging and basements.
 ##   --dig=views --at=LON,LAT --shot=out.png     pictures of a pit, a tunnel and a pile of dirt
 ##   --dig=1             (headless) digs with the buttons of the Thor, falls in, climbs out, walks into a basement
+##   --dig=time          (headless) how long a shovelful and a basement take
 ##   --dig=ride          (headless) the ATV over holes and heaps
 ##   --dig=shovel --shot=out.png [--third=1]     the shovel in the hands, through each move
 ##   --dig=beside --shot=out.png [--skip=2]      ... and of a trench along a house
@@ -30,6 +31,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 			await _beside(args)
 		"cellar":
 			await _cellar(args)
+		"time":
+			await _time()
 		"ride":
 			await _ride()
 			print("AUTOTEST dig ride: %s" % ("FAILED" if _bad > 0 else "all ok"))
@@ -94,7 +97,7 @@ func _save(path: String, name: String, from: Vector3, to: Vector3) -> void:
 	player.global_position = from - Player.EYE
 	var d := (to - from).normalized()
 	player.set_look(atan2(-d.x, -d.z), asin(d.y))
-	for _f in 12:
+	for _f in 6:
 		await get_tree().process_frame
 	path = path.replace(".png", "_%s.png" % name)
 	get_viewport().get_texture().get_image().save_png(path)
@@ -309,6 +312,14 @@ func _play() -> void:
 	_check(player.is_on_floor(), "stands in the hole")
 	print("DIG daylight in the hole %.2f" % streamer.daylight_at(player.global_transform * Player.EYE))
 
+	# The last shovelful may have gone deeper than anybody can climb: some dirt back, as a player would.
+	for _q in 4:
+		if _depth() < Player.LEDGE - 0.15:
+			break
+		await _work_at([player.global_position + Vector3(0.1, -0.5, 0)], JOY_AXIS_TRIGGER_LEFT)
+		print("DIG too deep, some dirt back: %.2f m deep" % _depth())
+	deep = _depth()
+
 	# A wall holds, and the way out is a climb.
 	player.set_look(0.0, 0.0)
 	_axis(JOY_AXIS_LEFT_Y, -1.0)
@@ -375,7 +386,9 @@ func _play() -> void:
 	await _wait(0.6)
 	var had := tool.dirt
 	n = 0
-	while n < 16 and _depth() > 0.2:
+	for _q in 20:
+		if n >= 16 or _depth() <= 0.2:
+			break
 		n += await _work_at([player.global_position + Vector3(0.15 * (n % 3 - 1), -0.5, 0.15 * (n % 2))], JOY_AXIS_TRIGGER_LEFT)
 	_check(_depth() < 0.4 and tool.dirt < had, "%d shovelfuls put down: %.2f m deep, %.0f of %.0f left, %s" % [n, _depth(), tool.dirt, had, said.slice(1)])
 
@@ -478,6 +491,40 @@ func _down_the_stairs() -> void:
 	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	await _wait(0.3)
 	_check(absf(floor_y - player.global_position.y) < 0.15, "and up again: %.2f m below the floor" % (floor_y - player.global_position.y))
+
+
+## Work off what is asked for, one at a time. [[ms until it is done, ms of that on the main thread]], sorted.
+func _timed(jobs: Array) -> Array:
+	var all := []
+	for job: Callable in jobs:
+		job.call()
+		var from := Time.get_ticks_usec()
+		var busy := 0
+		while digs.pending() > 0:
+			var t := Time.get_ticks_usec()
+			digs.update()
+			busy = maxi(busy, Time.get_ticks_usec() - t)
+			OS.delay_usec(200)
+		all.append([(Time.get_ticks_usec() - from) / 1000.0, busy / 1000.0])
+		await get_tree().process_frame
+	return all
+
+
+func _time() -> void:
+	var at := _open_spot(8.0)
+	var jobs := []
+	for q in 40:
+		jobs.append(_dig.bind(at, Vector3((q % 5) * 0.6 - 1.2, 0.2 - (q / 10) * 0.45, (q / 5 % 2) * 0.7), PlayerShovel.BITE))
+	var houses := []
+	for e: Array in _with_cellar("house").slice(20, 50):
+		var here: Dictionary = streamer._loaded[e[1]]
+		var plan: Dictionary = here.doors[e[2]]
+		houses.append(digs.open_cellar.bind("time_%d" % e[2], e[1], here.occ.rings[e[2]], float(plan.floor) - float(plan.cellar.depth)))
+	for what: Array in [["a shovelful", await _timed(jobs)], ["a basement", await _timed(houses)]]:
+		for q in 2:
+			var list: Array = what[1].map(func(e): return e[q])
+			list.sort()
+			print("DIG %s takes %.1f ms, at most %.1f %s" % [what[0], list[list.size() / 2], list.back(), "until it is there" if q == 0 else "on the main thread"])
 
 
 ## The ATV drives into a pit and over heaps, and drops when somebody digs under it.

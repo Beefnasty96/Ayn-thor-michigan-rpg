@@ -238,7 +238,7 @@ func _fill() -> void:
 			return
 	# Whoever puts dirt under their own feet comes up with it, if there is room above.
 	var feet := player.global_position
-	if Vector2(at.x - feet.x, at.z - feet.z).length() < BITE / Digs.SPREAD + 0.2 and player.test_move(player.global_transform, Vector3.UP * 0.6):
+	if Vector2(at.x - feet.x, at.z - feet.z).length() < BITE / Digs.SPREAD + 0.2 and not player.room_above(0.6):
 		_tell("There is no room for more dirt")
 		return
 	if not digs.dig(at, BITE, true):

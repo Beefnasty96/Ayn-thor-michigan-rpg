@@ -49,6 +49,7 @@ var shovel: PlayerShovel
 var lamp: SpotLight3D                ## the flashlight
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var stoop := 0.0                     ## how much lower the head is than when standing up
+var _heading := Vector3.ZERO        ## where the stick wants to go, m/s
 var daylight := 1.0                  ## how much of it there is around the player
 var _dim := 1.0                      ## what it is becoming
 var _dim_timer := 0.0
@@ -483,6 +484,17 @@ func _room_at(feet: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
+## Is there room to come up by so many meters? Only what is over the head counts: leaning on the side of a
+## hole is no reason to stay down.
+func room_above(up: float) -> bool:
+	var space := get_world_3d().direct_space_state
+	for off: Vector2 in [Vector2.ZERO, Vector2(0.12, 0), Vector2(-0.12, 0), Vector2(0, 0.12), Vector2(0, -0.12)]:
+		var from := global_position + Vector3(off.x, 0.9, off.y)
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * (TALL - stoop - 0.9 + up), 1, [get_rid()])).is_empty():
+			return false
+	return true
+
+
 ## Dirt was put down where the player stands: come up with it.
 func lift_out() -> void:
 	if vehicle != null or flying or streamer == null:
@@ -581,6 +593,7 @@ func _move(delta: float) -> void:
 	var depth := _water_depth(delta)
 	speed *= lerpf(1.0, 0.5, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
 	var wish := (transform.basis * Vector3(move.x, 0, move.y)) * speed + _current * clampf(depth - 0.3, 0.0, 1.0)
+	_heading = Vector3(wish.x, 0, wish.z)
 	velocity.x = wish.x
 	velocity.z = wish.z
 	if depth > SWIM_DEPTH:
@@ -618,7 +631,7 @@ func _step_up(way: Vector3) -> void:
 func _duck(delta: float) -> void:
 	var want := 0.0
 	if streamer != null and vehicle == null and not flying and not climbing() and streamer.digs.is_open(global_position):
-		var ahead := Vector3(velocity.x, 0, velocity.z).limit_length(0.5)
+		var ahead := _heading.limit_length(0.5)      # (not the velocity: a low ceiling has stopped that)
 		var side := ahead.cross(Vector3.UP).normalized() * 0.25
 		var space := get_world_3d().direct_space_state
 		for off: Vector3 in [Vector3.ZERO, ahead, ahead + side, ahead - side]:

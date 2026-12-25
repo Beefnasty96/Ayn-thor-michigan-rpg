@@ -66,7 +66,10 @@ func _outside(pieces: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
 			out.append(piece)
 			continue
 		for part in left:
-			out.append_array(Geometry2D.decompose_polygon_in_convex(part))
+			# (decompose_polygon_in_convex() gives up on the slivers that clipping can leave.)
+			var three := Geometry2D.triangulate_polygon(part)
+			for q in range(0, three.size(), 3):
+				out.append(PackedVector2Array([part[three[q]], part[three[q + 1]], part[three[q + 2]]]))
 	return out
 
 

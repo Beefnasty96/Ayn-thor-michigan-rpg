@@ -352,19 +352,31 @@ func _start(job: Dictionary) -> void:
 			job.close.append(g)
 			continue
 		job.cellars[g] = rings
-		job.here[k] = world._loaded[k]
+		if not job.here.has(k):
+			var tile: Dictionary = world._loaded[k]      # (gets new entries while the worker is busy)
+			job.here[k] = {"data": tile.data, "ride": tile.ride, "occ": tile.get("occ", {}),
+				"trunks": tile.get("trunks", {}), "doors": tile.doors}
 		cells.append(g)
 	for g: Vector2i in cells:
 		for y in range(-1, 2):
 			for x in range(-1, 2):
 				var o := g + Vector2i(x, y)
 				if _bricks.has(o) and not job.bricks.has(o):
-					job.bricks[o] = (_bricks[o] as Dictionary).duplicate()      # (the arrays are copied when they change)
+					job.bricks[o] = _own(_bricks[o])
 	job.cells = cells
 	if cells.is_empty():
 		_apply(job)
 		return
 	_task = WorkerThreadPool.add_task(func(): _result = _work(job))
+
+
+## A cell for the worker to change. The packed arrays in a dictionary are shared, also after duplicate(),
+## and the player, the plants and the light read those of _bricks meanwhile.
+static func _own(b: Dictionary) -> Dictionary:
+	var o := b.duplicate()
+	for part: String in ["d", "lo", "hi"]:
+		o[part] = o[part].duplicate()
+	return o
 
 
 func _apply(job: Dictionary) -> void:

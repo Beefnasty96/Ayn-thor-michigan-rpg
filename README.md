@@ -193,15 +193,15 @@ come up out of a pit that is too deep to climb. The HUD counts the shovelfuls yo
 * **Flashlight** (R1, L on a keyboard): for tunnels and basements. What you hold is as dark as the place you are in.
 * What was dug stays until the game is closed (there are no saves yet).
 * **Check:** `--headless --fixed-fps 60 -- --dig=1` (digs, falls in, climbs out, tunnels, fills, walks into a basement, with the Thor's
-  buttons) and `--dig=ride` (the ATV); `-- --dig=views --shot=out.png` and `--dig=shovel [--third=1]` for pictures.
+  buttons), `--dig=ride` (the ATV) and `--dig=time` (how long a shovelful takes); `-- --dig=views --shot=out.png` and `--dig=shovel [--third=1]` for pictures.
 
 ## Basements
 
 ![Basements](docs/screenshots/basements/overview.jpg)
 
-About three of four houses have a basement, and so do half of the churches, bars, banks, police stations and old apartment houses,
-a third of the schools, libraries, restaurants and museums, and a few shops and offices (`cellar.gd`, `CHANCE`). Trailers and
-houseboats never do. Which ones is the same in every game.
+About three of four houses that are big enough have a basement, and so do most churches, half of the bars, banks, police stations and
+old apartment houses, a third to a half of the libraries, schools, restaurants and museums, and some shops and offices (`cellar.gd`,
+`CHANCE`). Trailers and houseboats never do. Which ones is the same in every game.
 
 * **The way down** is a stairway behind a door on the ground floor, under the stairs up if there are any.
 * **Rooms:** either a bare basement (poured concrete, block, brick or fieldstone walls, joists, ducts and pipes overhead) or one made
