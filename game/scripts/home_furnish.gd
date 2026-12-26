@@ -109,7 +109,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := QueenMaker.new()
+	var maker := HospitalMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)
@@ -134,7 +134,7 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen and All-Mart have arrangers of their own.
+## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart and hospitals have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
 	if (e.room as RoomSurvey).role in CellarFurnish.ROOMS:
 		return CellarFurnish.new()
@@ -150,6 +150,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
+	if String(e.get("use", "")).begins_with("hp_"):
+		return HospitalFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 
@@ -293,12 +295,17 @@ func _fixed(group: String) -> bool:
 	return group in FITTED
 
 
+## What a room is there for is never what has to go.
+func _stays(d: Dictionary) -> bool:
+	return String(d.k) in ["bed", "tub", "toilet"]
+
+
 ## Something that holds nothing (a chair, a plant), without which piece n could be searched, or -1.
 func _in_the_way(n: int) -> int:
 	var near: Rect2 = (pieces[n].at as Rect2).grow(1.3)
 	for q in pieces.size():
 		var p: Dictionary = pieces[q]
-		if not p.solid or p.d.has("lb") or p.has("solids") or String(p.d.k) in ["bed", "tub", "toilet"] or not near.intersects(p.at) or pieces[n].on == q:
+		if not p.solid or p.d.has("lb") or p.has("solids") or _stays(p.d) or not near.intersects(p.at) or pieces[n].on == q:
 			continue
 		p.solid = false
 		var itself := _turned(p.at, p.turn)
@@ -514,6 +521,11 @@ func _look(d: Dictionary, own := false) -> Dictionary:
 	return Cat.look(rng, d, home.second if x < 0.86 else String(St.pick(rng, St.HOUSEHOLDS)), "", home.app)
 
 
+## How much wider than a thing is deep a room has to be.
+func _spare() -> float:
+	return 0.75
+
+
 ## Find a place against some wall for a piece of a group. Returns its number, or -1.
 ##   where: "any", "middle" of the longest free stretch, "corner"
 ##   chance: how likely; walls: only these; y: hang it this high; below: no higher than this
@@ -530,7 +542,7 @@ func _add(group: String, chance := 1.0, where := "any", walls: Array = [], look 
 		var size := Cat.size(rng, d)
 		var y: float = d.get("hang", 0.0)
 		var top := y + maxf(size.y, d.get("tall", 0.0))
-		if top > s.height - 0.06 or size.z > room - 0.75:
+		if top > s.height - 0.06 or size.z > room - _spare():
 			continue
 		var found := []
 		var total := 0.0

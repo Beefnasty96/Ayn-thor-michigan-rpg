@@ -31,6 +31,8 @@ var _mutex := Mutex.new()
 var _tasks := {}                  ## task id -> Vector2i
 
 ## Interiors of the buildings near the player (see InteriorBuilder).
+static var _bold: FontVariation
+
 const INTERIOR_RADIUS := 40.0     ## build insides of buildings this close (meters)
 const INTERIOR_KEEP := 60.0       ## and drop them past this
 const MAX_INTERIORS := 12
@@ -39,6 +41,7 @@ var _interiors := {}              ## "i_j_b" -> {"k", "bi", "node" (null while b
 var _int_tasks := {}              ## task id -> key
 var _int_done: Array = []
 var _int_timer := 0.0
+var passages := Passages.new()
 var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
@@ -47,6 +50,7 @@ var digs := Digs.new(self)             ## holes in the ground
 func setup(map_catalog: MapCatalog, tree_density: float) -> void:
 	catalog = map_catalog
 	assets = WorldAssets.new(tree_density)
+	passages.world = self
 	assets.set_window_states(openings.texture())
 	assets.compile_ahead()
 
@@ -379,7 +383,7 @@ func _attach(res: Dictionary) -> void:
 		var names := _add_mesh(node, m, assets.sign_material, "StreetNames")
 		names.visibility_range_end = PLATE_VIEW
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0]]:
+	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0], ["hospital", 700.0, 90.0]]:
 		var parts: Dictionary = res.get(chain[0], {})
 		for part: Array in [["near", chain[1]], ["fine", chain[2]], ["tall", 2500.0]]:
 			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain[0], part[0]])
@@ -387,6 +391,8 @@ func _attach(res: Dictionary) -> void:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for l: Dictionary in res.get("hospital", {}).get("labels", []):
+		node.add_child(_letters(l))
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -405,7 +411,7 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
@@ -463,6 +469,31 @@ func _add_sign(parent: Node3D, sign: Dictionary) -> void:
 	parent.add_child(label)
 
 
+## Letters on a hospital, see HospitalExterior.labels.
+static func _letters(l: Dictionary) -> Label3D:
+	const SIZE := 64
+	if _bold == null:
+		_bold = FontVariation.new()
+		_bold.base_font = ThemeDB.fallback_font
+		_bold.variation_embolden = 0.7
+	var label := Label3D.new()
+	label.text = l.text
+	label.font = _bold
+	label.font_size = SIZE
+	label.outline_size = 0
+	label.pixel_size = float(l.h) / (SIZE * 0.72)
+	if float(l.w) > 0.0:
+		label.pixel_size = minf(label.pixel_size, float(l.w) / _bold.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x)
+	label.modulate = l.col
+	label.double_sided = false
+	label.shaded = false
+	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	label.visibility_range_end = l.far
+	label.transform = l.at
+	return label
+
+
 func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, label: String) -> MeshInstance3D:
 	if mesh == null:
 		return null
@@ -515,6 +546,8 @@ func _update_interiors() -> void:
 				if d.is_empty():
 					continue
 				var dist := _rect_dist(d.bb, p)
+				if dist < INTERIOR_KEEP and d.has("links"):
+					dist = Hospital.away(building_of(k, bi), p)          # (the boxes of its wings lie over each other)
 				if dist < INTERIOR_KEEP:
 					near.append([dist, k, bi])
 	near.sort_custom(func(a, b): return a[0] < b[0])
@@ -538,6 +571,7 @@ func _update_interiors() -> void:
 			_interiors.erase(key)
 	_open_windows()
 	_show_cellars()
+	passages.update(_interiors)
 	for key in keep:
 		if _interiors.has(key):
 			continue
@@ -626,6 +660,7 @@ func _collect_interiors() -> void:
 		openings.dress(key, it)
 	if not batch.is_empty():
 		_open_windows()
+		passages.update(_interiors)
 
 
 ## Put in the basement of a building whose inside was just built, and take the ground out of it.
@@ -693,6 +728,15 @@ func interiors_near(w: Vector2) -> Array:
 
 func door_of(k: Vector2i, bi: int) -> Dictionary:
 	return _loaded[k].doors[bi]
+
+
+func building_of(k: Vector2i, bi: int) -> Dictionary:
+	return _loaded[k].data.vec.buildings[bi]
+
+
+## Which building of a tile is this wing of a hospital, or -1.
+func wing_of(k: Vector2i, id: String) -> int:
+	return _loaded[k].data.get("hosp", {}).get(id, -1)
 
 
 ## Nearest building of a kind among all loaded tiles (interior not built yet): {k, bi, dist} or {}.

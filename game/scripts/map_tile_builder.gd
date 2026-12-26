@@ -102,6 +102,7 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.level(t)
+	Hospital.level(t)
 	AllMart.pave(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
@@ -113,15 +114,18 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
 	AllMart.uncover(t)
+	Hospital.uncover(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	WeedShop.prepare(t)
+	Hospital.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
 	McFatface.rename(buildings, listings)
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
+	Hospital.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
@@ -152,8 +156,9 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
+		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		var fittings := []
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital"]:
 			if out[chain].has("tris"):
 				fittings.append(out[chain].tris)
 				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
@@ -573,7 +578,7 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in REAL_SIGNS:    # (they have real signs)
+			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in REAL_SIGNS and not plan.has("links"):    # (they have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
@@ -636,7 +641,9 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				var w: Dictionary = walls[q]
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
-				if (b.has("amt") or b.has("vv")) and spans != [[0.0, p0.distance_to(p1), -INF]]:
+				if Hospital.is_wing(b):
+					pieces = Hospital.open_links(pieces, plans[bi], q, floor0)
+				if (b.has("amt") or b.has("vv") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
 					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
 					for pc: Array in pieces:
 						var a := p0 + e * float(pc[0])

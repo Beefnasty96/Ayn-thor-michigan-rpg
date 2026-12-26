@@ -30,7 +30,8 @@ const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
 const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
 	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
 ## Rooms joined by an opening instead of a door.
-const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall"]
+const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall",
+	"corridor_hospital", "hp_lobby", "hp_erwait", "hp_cafe"]
 
 var ring: PackedVector2Array   ## footprint
 var lo := Vector2(INF, INF)
@@ -66,13 +67,13 @@ func _init(ring_f: PackedVector2Array, facade: Dictionary, random: RandomNumberG
 		up = up.max(p)
 
 
-## bay: the width of a door for cars, 0 for others.
-func add_door(c: Vector2, inward: Vector2, back := false, bay := 0.0) -> void:
+## bay: the width of a door for cars, 0 for others. low, high: the storeys it is on.
+func add_door(c: Vector2, inward: Vector2, back := false, bay := 0.0, low := 0, high := 0) -> void:
 	var side := Vector2(-inward.y, inward.x) * (0.95 if bay == 0.0 else bay * 0.5 + 0.1)
 	var zone := Rect2(c - side, Vector2.ZERO)
 	for p: Vector2 in [c + side, c + side + inward * 1.5, c - side + inward * 1.5]:
 		zone = zone.expand(p)
-	doors.append({"c": c, "in": inward, "zone": zone, "back": back, "bay": bay})
+	doors.append({"c": c, "in": inward, "zone": zone, "back": back, "bay": bay, "low": low, "high": high})
 
 
 ## Side of a frame rect a direction comes from: 0 = low y, 1 = high x, 2 = high y, 3 = low x.
@@ -539,7 +540,7 @@ func _settle(a: int, level: int) -> void:
 		for f in fixed:
 			if absf(float(f[0]) - key) < absf(near - key) and _overlaps(spans[key], f[1], f[2]):
 				near = f[0]
-		if absf(near - key) < 0.8 and not (level == 0 and _by_door(near, a, spans[key])):
+		if absf(near - key) < 0.8 and not (level >= 0 and _by_door(near, a, spans[key], level)):
 			to[key] = near
 			continue
 		var best := key
@@ -554,7 +555,7 @@ func _settle(a: int, level: int) -> void:
 			for f in close:
 				if absf(x - float(f[0])) < minf(1.3, absf(key - float(f[0])) - 0.01):
 					cost += 20.0
-			if level == 0 and _by_door(x, a, spans[key]):
+			if level >= 0 and _by_door(x, a, spans[key], level):
 				cost += 50.0
 			for q: int in walls:
 				if _hits_window(q, x, a, spans[key], level):
@@ -575,8 +576,10 @@ func _settle(a: int, level: int) -> void:
 
 
 ## Would a wall at coordinate x (axis a, along the stretches in `list`) end at a front door?
-func _by_door(x: float, a: int, list: Array) -> bool:
+func _by_door(x: float, a: int, list: Array, level := 0) -> bool:
 	for d: Dictionary in doors:
+		if (int(d.low) > 0) if level == 0 else (int(d.high) == 0):      # (1 stands for every floor above the first)
+			continue
 		var z: Rect2 = d.zone
 		if x > z.position[a] - 0.05 and x < z.end[a] + 0.05 and _overlaps(list, z.position[1 - a], z.end[1 - a]):
 			return true
@@ -928,6 +931,14 @@ func _connect(runs: Array, starts: Array, level: int) -> Dictionary:
 	var first := -1
 	for p: Vector2 in starts:
 		var r := room_at(p)
+		if r < 0 and starts.size() == 1:
+			# A door in a nook too small for a room: into the one next to it.
+			var near := INF
+			for o: int in rooms:
+				var far := p.distance_to(p.clamp((rooms[o].box as Rect2).position, (rooms[o].box as Rect2).end))
+				if far < near and float(rooms[o].area) > 2.0:
+					near = far
+					r = o
 		if r >= 0 and not cost.has(r):
 			cost[r] = 0
 			via[r] = -1

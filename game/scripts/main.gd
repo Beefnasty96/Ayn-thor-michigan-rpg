@@ -177,6 +177,10 @@ func _ready() -> void:
 		add_child(axe_test)
 		axe_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("hospital"):
+		var hospital_test := HospitalTest.new()
+		add_child(hospital_test)
+		hospital_test.run.call_deferred(self, _shot)
 	elif _shot.has("allmart"):
 		var mart_test := AllMartTest.new()
 		add_child(mart_test)
@@ -698,7 +702,9 @@ func _enter_test(kind: String) -> void:
 	var tile_w := Vector2(k.x * WorldStreamer.TILE, (k.y + 1) * WorldStreamer.TILE)
 	var to_w := func(uv: Vector2) -> Vector2: return Vector2(tile_w.x + uv.x, tile_w.y - uv.y)
 	var inward: Vector2 = d.in
-	var start: Vector2 = d.c - inward * 3.5
+	# From below the slope of a level place in front of the door, if it has one (Hospital._forecourt).
+	var from_ := 3.5 if not d.has("court") else float(d.court.deep) + 5.5
+	var start: Vector2 = d.c - inward * from_
 	var sw: Vector2 = to_w.call(start)
 	player.global_position = streamer.to_scene(sw, streamer.height_at(sw) + 1.0)
 	player.velocity = Vector3.ZERO
@@ -711,7 +717,7 @@ func _enter_test(kind: String) -> void:
 	await get_tree().create_timer(1.1).timeout
 	if _shot.has("path"):
 		await _save_view(_shot.path.replace(".png", "_entering.png"))
-	await get_tree().create_timer(1.1).timeout
+	await get_tree().create_timer(1.1 + (from_ - 3.5) / 4.5).timeout
 	player.auto_move = Vector2.ZERO
 	await get_tree().create_timer(0.6).timeout
 	var p := streamer.to_world(player.global_position)

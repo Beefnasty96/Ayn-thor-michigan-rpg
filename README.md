@@ -588,6 +588,29 @@ sell little but food. `tools/allmart.py --chain weijer` finds them and writes `g
 - In the code both chains are of the kind "allmart"; `amt.brand` says which. `--chain=weijer` with `--allmart=scan` or
   `--allmart=pads` checks the Weijers.
 
+## Hospitals
+![Hurley Medical Center's emergency entrance](docs/screenshots/hospitals/emergency.jpg)
+![Butterworth Hospital in Grand Rapids from above](docs/screenshots/hospitals/above.jpg)
+![An operating room](docs/screenshots/hospitals/operating_room.jpg)
+
+Every real hospital in Michigan looks like itself: 193 of them, the closed ones too. `game/data/hospitals.json` has about 3,200
+wings and towers with their real outline and height, measured in the public laser scans of the state, and lies on top of the
+map, which doesn't change. The real name is in letters on the walls, the road sign has the level of the trauma center, and
+ambulances stop under a red roof at the emergency entrance. Helipads are where the real ones are.
+
+- **Inside**, 39 kinds of units: emergency, operating rooms, intensive care, birth, CT, MRI, X-ray, labs, pharmacy, chapel, kitchen,
+  morgue and more. What a hospital is known for (heart, burns, children, cancer) gets a floor of its own. 120 pieces of
+  furniture, 64 of them can be searched.
+- **Wings are open to each other** on every floor they share. Fire doors stay shut until the next wing's inside is there.
+- **Least certain**: the material of the walls (brick, concrete, glass) is from general knowledge. Room plans are made up. Alma,
+  Otsego and Baraga have no laser scan, their heights come from the map. Deckerville has no building on the map and got a simple one.
+- `tools/hospital_facts.py` is the list by hand with its sources, `tools/hospitals.py` measures (with `lidar.py` and `wings.py`).
+- Code: `hospital.gd` (wings, ways in, the ground), `hospital_rooms.gd`, `hospital_furnish.gd`, `hospital_maker.gd`,
+  `furniture_hospital.gd`, `hospital_exterior.gd`, `passages.gd`.
+- Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --hospital=scan [--only=hurley] [--part=0/4] [--furnish=1 --pieces=1]`,
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --hospital=walk --only=hurley`, and with a display `--hospital=views` and `--hospital=outside`
+  (see `hospital_test.gd`).
+
 ## Build more of Michigan
 
 Needs Python 3.11+ and `pip install -r tools/requirements.txt`.
