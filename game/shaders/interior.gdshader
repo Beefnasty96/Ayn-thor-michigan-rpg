@@ -45,6 +45,8 @@ void vertex() {
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);

@@ -11,6 +11,8 @@ void vertex() {
 	side = abs(NORMAL);
 }
 
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 p = side.x > side.z ? spot.zy : spot.xy;
 	if (side.y > max(side.x, side.z)) p = spot.xz;

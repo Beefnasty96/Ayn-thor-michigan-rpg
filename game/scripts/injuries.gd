@@ -1,6 +1,6 @@
 class_name Injuries
 extends RefCounted
-## What is hurt on a zombie and what still works. Only a destroyed brain kills. Every joint and every long bone
+## What is hurt on a zombie and what still works. Only a destroyed brain kills, and a bullet anywhere through the head destroys it. Every joint and every long bone
 ## takes its own damage; once it is used up, that joint carries nothing any more and hangs loose (see limp_layer.gd).
 ## Bullets and blows come in through strike(), sharp edges also through chop(). See ZombieShow.shot() and blow().
 
@@ -18,6 +18,7 @@ const BONE := 0.017                  ## how near the middle of a limb the bone i
 const BONE_SHARE := 0.75             ## of the energy, when a bullet breaks through bone
 const FLESH_SHARE := 0.22            ## and through flesh alone
 const CORD := 0.024                  ## how near the spine
+const THROUGH_HEAD := 0.03           ## a bullet that goes this far through the head, face and jaw too, kills. Less is a graze.
 const BRAIN := 0.066                 ## the brain's radius for someone 1.75 m tall
 
 ## Joules of a sharp edge it takes to cut through, blow after blow on the same bone. Half of it once the bone is broken.
@@ -139,6 +140,11 @@ func limp() -> Dictionary:
 					out[limb[0] + "_" + s] = limb[i]
 					break
 	return out
+
+
+## Did a bullet go through the head, wherever in it?
+static func through_head(bone: String, a: Vector3, b: Vector3) -> bool:
+	return BodyHits.part_of(bone) == "head" and a.distance_to(b) > THROUGH_HEAD
 
 
 ## Something went from a to b (points in the world) through the body part that `bone` moves, and left so many joules.

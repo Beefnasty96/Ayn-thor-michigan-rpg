@@ -28,6 +28,9 @@ void vertex() {
 	}
 }
 
+#define SHINE 0.3
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 k = vec2(1.0, -1.0) / v_skin.xy;
 	vec2 dx = at_most_48(dFdx(UV), dFdx(VERTEX)) * k;

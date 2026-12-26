@@ -28,6 +28,9 @@ float lines(float x, float step_, float r, float w) {
 	return (whole((x + w * 0.5 + r) / step_, duty) - whole((x - w * 0.5 + r) / step_, duty)) * step_ / w;
 }
 
+#define SHINE 0.4
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 w = max(fwidth(pos), vec2(1e-4));
 	float a;
