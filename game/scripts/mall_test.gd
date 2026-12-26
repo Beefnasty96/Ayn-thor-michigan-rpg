@@ -298,6 +298,8 @@ func _walk(main: Node, args: Dictionary, list: Array) -> void:
 				var hit := player.get_last_slide_collision()
 				against = "" if hit == null else "%s at %s" % [str(hit.get_collider().get_path()).right(60) + " shape %d normal %s" % [hit.get_collider_shape_index(), hit.get_normal()], world.to_world(hit.get_position()) - Vector2(m.o[0], m.o[1])]
 				good = best > far and absf(y - float(e[4])) < 0.45
+				if String(e[0]).begins_with("service") and best > far and y < -0.5:
+					good = true                   # already on the way down to the basement
 				if good:
 					break
 			if good:
