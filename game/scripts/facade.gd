@@ -158,6 +158,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 			var c: Vector2 = moved.c
 			var inward: Vector2 = moved.in
 			if not InteriorBuilder._inside_other(occ, c - inward * 0.8, bi):
+				if d.has("level"):
+					moved.erase("ground")
 				d.merge(moved, true)
 	if not door_plan.is_empty():
 		door_plan["facade"] = out

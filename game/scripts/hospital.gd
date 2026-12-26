@@ -364,6 +364,7 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 			var d := InteriorBuilder._door_at(ring, area, q, s, fl, t)
 			d["use"] = use
 			out.append(d)
+		_forecourt(out.filter(func(d): return d.use == use), fl, t, occ, bi)
 	if out.is_empty():
 		var d := InteriorBuilder._best_door(t, grid, ring, area, fl, occ, bi)
 		if not d.is_empty() and absf(fl - float(d.ground)) < 2.4:
@@ -383,6 +384,58 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 	plan["links"] = hosp.links
 	plan["hosp"] = int(hosp.h.i)
 	return plan
+
+
+## Where a lower wing next to it takes the ground away in front of an entrance, a level place goes over the hole: its doors get
+## "court" {"c": middle at the wall, "l", "r": meters to the left and right, "deep", "low": the ground under it, "end": the
+## ground where it stops, both from the floor}. HospitalExterior builds it.
+static func _forecourt(doors: Array, fl: float, t: Dictionary, occ: Dictionary, bi: int) -> void:
+	var c := Vector2.ZERO
+	for d: Dictionary in doors:
+		c += d.c / doors.size()
+		# The ground of the next tile isn't known here, level() brings it up to the door.
+		if not Rect2(0, 0, TILE, TILE).has_point(d.c - d["in"]):
+			d.ground = fl - 0.16
+			d["level"] = true
+	if doors.is_empty() or doors.all(func(d): return fl - float(d.ground) < 0.9):
+		return
+	var out: Vector2 = -(doors[0]["in"] as Vector2)
+	var right := Vector2(out.y, -out.x)                # as in HospitalExterior
+	var need := 0.8
+	for d: Dictionary in doors:
+		need = maxf(need, absf((d.c - c).dot(right)) + 0.8)
+	var low := 0.0
+	var deep := 0.0
+	var end := 0.0
+	for m in range(1, 23):
+		var least := INF
+		for x: float in [-need, 0.0, need]:
+			var p := c + right * x + out * m
+			if InteriorBuilder._inside_other(occ, p, bi):
+				return
+			var g := -0.16
+			if Rect2(0, 0, TILE, TILE).has_point(p):
+				g = MapTileBuilder.height_at(t, p.x, p.y) - fl
+			least = minf(least, g)
+		low = minf(low, least)
+		if m >= 3 and least > -0.75:
+			deep = m
+			end = least
+			break
+	if deep == 0.0:
+		return
+	var wide := [need, need]
+	for side in 2:
+		while wide[side] < 6.4:
+			var x: float = (wide[side] + 0.5) * (1.0 if side == 1 else -1.0)
+			if range(1, int(deep) + 1).any(func(m): return InteriorBuilder._inside_other(occ, c + right * x + out * m, bi)):
+				break
+			wide[side] += 0.4
+	var court := {"c": c, "l": wide[0], "r": wide[1], "deep": deep, "low": low - 0.8, "end": end}
+	for d: Dictionary in doors:
+		d["court"] = court
+		d["level"] = true          # Facade.plan moves doors a little, the ground stays as it is here
+		d.ground = fl - 0.04
 
 
 ## Pieces of a wall (Facade.pieces) without the openings to other wings. from, to: storeys the pieces are of.

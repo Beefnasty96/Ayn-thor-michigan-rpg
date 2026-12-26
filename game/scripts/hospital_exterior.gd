@@ -6,6 +6,7 @@ extends QueenExterior
 ## McFatExterior. Safe on worker threads. The letters are labels, put up by WorldStreamer.
 
 const CONCRETE := Color(0.64, 0.63, 0.60, K.TERRAZZO / 255.0)
+const PAVED := Color(0.58, 0.57, 0.54, K.PAINT / 255.0)
 const CREAMY := Color(0.86, 0.86, 0.84, K.PAINT / 255.0)
 const GREY_METAL := Color(0.62, 0.64, 0.65, K.GALVANIZED / 255.0)
 const SIGNAL := Color(0.76, 0.10, 0.10, K.PAINT / 255.0)
@@ -19,6 +20,7 @@ var labels := []                   ## {"text", "at": Transform3D, "h": of a lett
 var _paint_ := Color.WHITE
 var _land: Dictionary
 var _occ: Dictionary
+var _court := {}                   ## of the entrance being built, see Hospital._forecourt
 
 
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
@@ -211,6 +213,9 @@ func _ways_in(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
 		var left_ := maxf(-(a - c).dot(right), -(e - c).dot(right))
 		var right_ := maxf((a - c).dot(right), (e - c).dot(right))
 		var half := minf(minf(left_, right_), 4.6 if use == "main" else 6.0)
+		_court = doors[0].get("court", {})
+		if not _court.is_empty():
+			_build_court()
 		if use == "side" or half < 1.0:
 			detail(true)
 			soft(-0.75, 0.75, 2.44, 2.54, 0.0, 0.85, 0.02, _of(_paint_, K.STEEL))
@@ -224,6 +229,35 @@ func _ways_in(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
 			_canopy_main(h, c, out, right, half, deep, shut)
 		else:
 			_canopy_er(h, c, out, right, half, deep, shut)
+
+
+## The level place in front of a door that would be over a hole, with low walls at its sides and a slope down at its end.
+func _build_court() -> void:
+	var l: float = -_court.l
+	var r: float = _court.r
+	var deep: float = _court.deep
+	box(l, r, _court.low, -0.04, 0.0, deep, PAVED, SIDES | TOP)
+	bump(l, r, _court.low, -0.04, 0.0, deep)
+	for x: float in [l, r - 0.22]:
+		box(x, x + 0.22, -0.04, 0.80, 0.0, deep, PAVED, SIDES | TOP)
+		bump(x, x + 0.22, -0.04, 0.80, 0.0, deep)
+	var foot := float(_court.end) - 0.12
+	var run := maxf(-foot * 5.0, 1.0)
+	var p := [Vector3(l, -0.04, deep), Vector3(r, -0.04, deep), Vector3(r, foot, deep + run), Vector3(l, foot, deep + run)]
+	_plain(p[0], p[1], p[2], p[3], Vector3(0, run, -foot).normalized(), PAVED)
+	for f: int in [0, 1, 2, 0, 2, 3]:
+		solid.append(at * (p[f] as Vector3))
+	for x: float in [l, r]:
+		_plain(Vector3(x, -0.04, deep), Vector3(x, foot, deep + run), Vector3(x, foot - 0.6, deep + run), Vector3(x, foot - 0.6, deep), Vector3(signf(x), 0, 0), PAVED)
+
+
+## Height of what one stands on.
+func _ground(p: Vector2) -> float:
+	if not _court.is_empty():
+		var q := at.affine_inverse() * Vector3(p.x, at.origin.y, p.y)
+		if q.x > -float(_court.l) and q.x < float(_court.r) and q.z > 0.0 and q.z < float(_court.deep):
+			return _floor - 0.04
+	return MapTileBuilder.height_at(_land, p.x, p.y)
 
 
 ## A name over a door.
@@ -252,7 +286,7 @@ func _posts(c: Vector2, out: Vector2, right: Vector2, spots: Array, y: float, st
 		var p := c + right * s.x + out * s.y
 		if _on_road(_land, p, 0.25) or InteriorBuilder._inside_other(_occ, p, -1):
 			continue
-		var foot := MapTileBuilder.height_at(_land, p.x, p.y) - _floor - 0.25
+		var foot := _ground(p) - _floor - 0.25
 		box(s.x - 0.30, s.x + 0.30, foot, 0.95, s.y - 0.30, s.y + 0.30, stone, ALL & ~BOTTOM)
 		box(s.x - 0.17, s.x + 0.17, 0.95, y, s.y - 0.17, s.y + 0.17, CREAMY, SIDES)
 		bump(s.x - 0.30, s.x + 0.30, foot, y, s.y - 0.30, s.y + 0.30)
@@ -284,7 +318,7 @@ func _canopy_main(h: Dictionary, c: Vector2, out: Vector2, right: Vector2, half:
 	if half > 4.0 and deep > 2.0:
 		for e: float in [-1.0, 1.0]:
 			var p := c + right * e * (half - 0.9) + out * 0.7
-			var g := MapTileBuilder.height_at(_land, p.x, p.y)
+			var g := _ground(p)
 			if absf(g - _floor) > 0.4:
 				continue
 			var id := "o_waste_square" if e < 0.0 else "hp_wheelchair"
@@ -349,13 +383,13 @@ func _park_ambulance(p: Vector2, nose: Vector2) -> bool:
 			var o := p + nose * a + Vector2(-nose.y, nose.x) * s
 			if not Rect2(3, 3, McFatface.TILE - 6, McFatface.TILE - 6).has_point(o) or InteriorBuilder._inside_other(_occ, o, -1):
 				return false
-			var g := MapTileBuilder.height_at(_land, o.x, o.y)
+			var g := _ground(o)
 			lo = minf(lo, g)
 			hi = maxf(hi, g)
 	if hi - lo > 0.7:
 		return false
-	var f := MapTileBuilder.height_at(_land, p.x + nose.x * 1.8, p.y + nose.y * 1.8)
-	var r := MapTileBuilder.height_at(_land, p.x - nose.x * 1.8, p.y - nose.y * 1.8)
+	var f := _ground(p + nose * 1.8)
+	var r := _ground(p - nose * 1.8)
 	_face(p, (f + r) * 0.5, nose)
 	at = at * Transform3D(Basis(Vector3.RIGHT, -atan2(f - r, 3.6)), Vector3.ZERO)
 	_ambulance()
