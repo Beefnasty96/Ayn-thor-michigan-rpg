@@ -286,7 +286,7 @@ func _process(delta: float) -> void:
 	_light.visible = flash
 	_light.light_energy = 2.0
 	arms.visible = fps and _raise > 0.02
-	far.visible = out
+	far.visible = out and not player.ladder_hands()
 	if arms.visible:
 		arms.global_transform = player.camera.global_transform * _on_screen() * _in_hand.affine_inverse()
 	if flash:

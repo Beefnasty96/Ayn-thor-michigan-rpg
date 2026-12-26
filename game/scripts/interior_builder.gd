@@ -993,6 +993,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var windows := []
 	var mart := []        # the blocks of an All-Mart
 	var over := {}
+	var ladder := {}     # to the roof
 	for k in mini(nfl, 2):
 		var use := kind if k == 0 else upper_kind
 		var cells := []
@@ -1056,6 +1057,11 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				cells = planner.landing_layout(upper_kind, stair)
 		solved = planner.solve(cells, stair, starts, k)
 		solved["surveys"] = {}
+		if plan.has("roof") and k == mini(nfl, 2) - 1:
+			ladder = RoofAccess.choose_inside(b, planner, solved, fr, k, floor0 + (nfl - 1) * storey, plan.roof.instead)
+			planner.keep = ladder
+			if not ladder.is_empty():
+				RoofAccess.shaft(g, fr, ladder, floor0 + nfl * storey - 0.01)
 		if debug:
 			print("INTERIOR %s floor=%d size=%s front=%d door=%s area=%.0f rooms=%d" % [use, k, region.size, front, door_f - region.position,
 				absf(area), solved.rooms.size()])
@@ -1072,6 +1078,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 
 	for k in nfl - 1:
 		_flight(g, fr, stair, floor0 + k * storey, storey)
+	planner.keep = {}
 	var cellar := {}
 	if down > 0.0:
 		cellar = Cellar.build(plan, planner, furn, ring, area, stair, homes)
@@ -1080,6 +1087,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var res := g.result()
 	if not res.is_empty():
 		res["floors"] = nfl
+		if plan.has("roof"):
+			res["ladder"] = ladder if not ladder.is_empty() else plan.roof.instead
 		var key := rng.randi()
 		HomeFurnish.assign(homes.filter(func(e): return not e.has("of")), kind if kind in HomeFurnish.KINDS else upper_kind, key)
 		OfficeFurnish.assign_offices(homes.filter(func(e): return e.has("of")), key)
@@ -1200,7 +1209,12 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 	for up: bool in [true, false]:
 		var parts := planner.pieces((k > 0 or cellar) if up else k < nfl - 1)
 		for r: int in parts:
-			for part: Variant in parts[r]:
+			var list: Array = parts[r]
+			if not up and k == nfl - 1 and not planner.keep.is_empty():
+				list = []
+				for part: Variant in parts[r]:
+					list.append_array(RoofAccess.cut_out(part, planner.keep.hole))
+			for part: Variant in list:
 				var poly := PackedVector2Array()
 				if part is Rect2:
 					poly = fr.rect_uv(part)

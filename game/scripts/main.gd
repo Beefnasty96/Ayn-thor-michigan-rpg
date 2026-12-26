@@ -47,6 +47,7 @@ var speedo: Label
 var searcher: Searcher
 var entry: EntryMenu                 ## doors and windows
 var gates: FenceGates
+var ladders: Ladders
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
@@ -124,6 +125,10 @@ func _ready() -> void:
 	gates.name = "FenceGates"
 	add_child(gates)
 	gates.setup(player, streamer, searcher, entry)
+	ladders = Ladders.new()          # last, so it hears of the buttons first
+	ladders.name = "Ladders"
+	add_child(ladders)
+	ladders.setup(player, streamer, searcher, entry)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
@@ -139,7 +144,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("fences"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("fences"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -191,6 +196,10 @@ func _ready() -> void:
 		var dig_test := DigTest.new()
 		add_child(dig_test)
 		dig_test.run.call_deferred(self, _shot)
+	elif _shot.has("roof"):
+		var roof_test := RoofTest.new()
+		add_child(roof_test)
+		roof_test.run.call_deferred(self, _shot)
 	elif _shot.has("fences"):
 		var fence_test := FenceTest.new()
 		add_child(fence_test)
@@ -461,7 +470,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -505,6 +514,9 @@ func _update_ride_hud() -> void:
 		prompt.text = "" if absf(v.speed) > 3.0 else (
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
+		return
+	prompt.text = ladders.prompt(pad)
+	if prompt.text != "" or ladders.on:
 		return
 	prompt.text = searcher.prompt(pad)
 	if prompt.text == "":
