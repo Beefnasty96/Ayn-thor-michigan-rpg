@@ -41,6 +41,7 @@ var _interiors := {}              ## "i_j_b" -> {"k", "bi", "node" (null while b
 var _int_tasks := {}              ## task id -> key
 var _int_done: Array = []
 var _int_timer := 0.0
+var passages := Passages.new()
 var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
@@ -49,6 +50,7 @@ var digs := Digs.new(self)             ## holes in the ground
 func setup(map_catalog: MapCatalog, tree_density: float) -> void:
 	catalog = map_catalog
 	assets = WorldAssets.new(tree_density)
+	passages.world = self
 	assets.set_window_states(openings.texture())
 	assets.compile_ahead()
 
@@ -514,6 +516,8 @@ func _update_interiors() -> void:
 				if d.is_empty():
 					continue
 				var dist := _rect_dist(d.bb, p)
+				if dist < INTERIOR_KEEP and d.has("links"):
+					dist = Hospital.away(building_of(k, bi), p)          # (the boxes of its wings lie over each other)
 				if dist < INTERIOR_KEEP:
 					near.append([dist, k, bi])
 	near.sort_custom(func(a, b): return a[0] < b[0])
@@ -537,6 +541,7 @@ func _update_interiors() -> void:
 			_interiors.erase(key)
 	_open_windows()
 	_show_cellars()
+	passages.update(_interiors)
 	for key in keep:
 		if _interiors.has(key):
 			continue
@@ -619,6 +624,7 @@ func _collect_interiors() -> void:
 		openings.dress(key, it)
 	if not batch.is_empty():
 		_open_windows()
+		passages.update(_interiors)
 
 
 ## Put in the basement of a building whose inside was just built, and take the ground out of it.
@@ -686,6 +692,15 @@ func interiors_near(w: Vector2) -> Array:
 
 func door_of(k: Vector2i, bi: int) -> Dictionary:
 	return _loaded[k].doors[bi]
+
+
+func building_of(k: Vector2i, bi: int) -> Dictionary:
+	return _loaded[k].data.vec.buildings[bi]
+
+
+## Which building of a tile is this wing of a hospital, or -1.
+func wing_of(k: Vector2i, id: String) -> int:
+	return _loaded[k].data.get("hosp", {}).get(id, -1)
 
 
 ## Nearest building of a kind among all loaded tiles (interior not built yet): {k, bi, dist} or {}.

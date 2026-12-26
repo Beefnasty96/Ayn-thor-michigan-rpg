@@ -308,6 +308,20 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	return out
 
 
+## How far a point of the tile is from a wing: 0 inside.
+static func away(b: Dictionary, p: Vector2) -> float:
+	var o: Array = b.o
+	var ring := PackedVector2Array()
+	for q in range(0, o.size(), 2):
+		ring.append(Vector2(o[q], o[q + 1]))
+	if Geometry2D.is_point_in_polygon(p, ring):
+		return 0.0
+	var out := INF
+	for q in ring.size():
+		out = minf(out, p.distance_to(Geometry2D.get_closest_point_to_segment(p, ring[q], ring[(q + 1) % ring.size()])))
+	return out
+
+
 static func look_of(b: Dictionary) -> String:
 	return b.hosp.h.l[1 if b.hosp.tower else 0]
 

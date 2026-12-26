@@ -5,6 +5,7 @@ extends Node
 ## --draw=DIR saves the lowest floors of each as a picture, --furnish=1 puts the furniture in as well.
 ## `--hospital=views --only=hurley --shot=out.png [--rooms=hp_or,hp_icu] [--each=1]` (with a display) takes pictures in rooms of each use.
 ## `--hospital=outside --only=hurley,dearborn --shot=out.png [--look=er,main,sign,pad,whole,name]` takes them from outside.
+## `--fixed-fps 60 -- --hospital=walk --only=hurley [--count=12]` walks through openings between wings, on any floor.
 ## A hospital is fine with all its wings there, its entrances, every room within reach, and furniture that can be searched.
 
 const COLORS := {"hp_hall": Color(0.75, 0.75, 0.72), "hp_ward": Color(0.45, 0.65, 0.9), "office": Color(0.6, 0.6, 0.5), "hp_lobby": Color(0.95, 0.8, 0.3), "hp_erwait": Color(0.95, 0.35, 0.3)}
@@ -16,6 +17,10 @@ func run(main: Node, args: Dictionary) -> void:
 			await _views(main, args)
 		else:
 			await _outside(main, args)
+		get_tree().quit()
+		return
+	if args.hospital == "walk":
+		await _walk(main, args)
 		get_tree().quit()
 		return
 	var shared: Dictionary = WorldAssets.new(0.1).shared
@@ -315,3 +320,78 @@ static func _points(o: Array) -> PackedVector2Array:
 	for q in range(0, o.size(), 2):
 		out.append(Vector2(o[q], o[q + 1]))
 	return out
+
+
+func _walk(main: Node, args: Dictionary) -> void:
+	var world: WorldStreamer = main.streamer
+	var player: Player = main.player
+	for _f in 10:
+		await get_tree().process_frame
+	var rng := RandomNumberGenerator.new()
+	for h: Dictionary in Hospital.all():
+		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
+			continue
+		player.set_flying(true)
+		player.global_position = world.to_scene(Vector2(h.x, h.y0), 400.0)
+		var tiles := {}
+		for b: Dictionary in h.bld:
+			tiles[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+		for k: Vector2i in tiles:
+			world.load_now(Vector2(k) * Hospital.TILE + Vector2.ONE * 500.0, 0)
+		var links := []
+		for k: Vector2i in tiles:
+			for bi in world._loaded[k].doors.size():
+				for l: Dictionary in world._loaded[k].doors[bi].get("links", []):
+					links.append([k, bi, l])
+		rng.seed = 7
+		for n in range(links.size() - 1, 0, -1):
+			var o := rng.randi() % (n + 1)
+			var x: Array = links[n]
+			links[n] = links[o]
+			links[o] = x
+		var ok := 0
+		var doors := 0
+		var tried := 0
+		for e: Array in links.slice(0, int(args.get("count", "12"))):
+			var k: Vector2i = e[0]
+			var l: Dictionary = e[2]
+			var floor_: int = int(l.k) + rng.randi() % int(l.n)
+			var z := float(world.door_of(k, e[1]).floor) + floor_ * Hospital.STOREY
+			var c := Vector2(k.x * Hospital.TILE + l.c.x, (k.y + 1) * Hospital.TILE - l.c.y)
+			var into := Vector2(l.in.x, -l.in.y)
+			player.set_flying(true)
+			player.velocity = Vector3.ZERO
+			player.global_position = world.to_scene(c + into * 1.1, z + 0.15)
+			var mine := "%d_%d_%d" % [k.x, k.y, e[1]]
+			var other := "%d_%d_%d" % [l.tile.x, l.tile.y, world.wing_of(l.tile, l.to)]
+			var seen := false
+			var since := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - since < 15000:
+				await get_tree().process_frame
+				var a: Dictionary = world._interiors.get(mine, {})
+				seen = seen or not a.get("shut", {}).is_empty()
+				if a.get("node") != null and world._interiors.get(other, {}).get("node") != null:
+					break
+			await get_tree().process_frame
+			doors += int(seen)
+			player.global_position = world.to_scene(c + into * 1.1, z + 0.15)
+			player.set_look(atan2(l.in.x, l.in.y), 0.0)
+			player.set_flying(false)
+			player.velocity = Vector3.ZERO
+			for _f in 15:
+				await get_tree().physics_frame
+			player.auto_move = Vector2(0, -1)
+			for _f in 70:
+				await get_tree().physics_frame
+			player.auto_move = Vector2.ZERO
+			var w := world.to_world(player.global_position)
+			var far := (w - c).dot(-into)
+			var y: float = player.global_position.y - world.to_scene(c, z).y
+			tried += 1
+			if far > 0.6 and absf(y) < 0.4:
+				ok += 1
+			else:
+				var b: Dictionary = world._interiors.get(other, {})
+				print("  stuck: %s -> %s floor %d, %.2f m through, %.2f up; other has an inside: %s, floors %s, shut %s" % [mine, other, floor_, far, y, not b.get("homes", []).is_empty(), b.get("floors"), world._interiors.get(mine, {}).get("shut", {}).keys()])
+		print("WALK %s: %d of %d openings walked through, fire doors seen at %d" % [h.n, ok, tried, doors])
+		break
