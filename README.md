@@ -88,6 +88,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Change clothes / close | START | K |
 | In that menu: which part / next piece / next kind / something at random | D-pad up, down / left, right / L1 R1 / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
+| 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
+| Take all zombies away | hold D-pad up | hold G |
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
 | Reload | B | R |
@@ -155,6 +157,11 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
   and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
   The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet.
+* **A horde to test the limits** (`zombie_horde.gd`): hold D-pad down for 200 more, as often as you like. Half of them go into the
+  buildings around you (those within about 40 m, on all floors) as long as there is room, the rest stand outside. As you walk, some of those
+  out of sight move into the buildings you come to. The screen then shows how many
+  there are, the time each frame takes and how much of that is the graphics chip: if that is much less than the whole frame, the
+  processor is what holds it up. Hold D-pad up to take them away. Check: `--horde=1`, and `--horde=views --count=400 --shot=out.png` for pictures.
 * **Changing them:** looks (build, face, skin, wounds) are numbers in
   `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
   `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.

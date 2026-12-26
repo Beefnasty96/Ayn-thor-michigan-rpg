@@ -6,6 +6,7 @@ extends Node3D
 ##   --shot=out.png --at=LON,LAT --yaw=DEG --pitch=DEG --alt=M [--radius=N] [--far=N tiles to see]
 
 const TREE_DENSITY := 0.45
+const HOLD := 0.5                    ## seconds: a button held this long does its other thing
 
 ## The towns on the travel screen (Select / Back on the Thor, T on a keyboard).
 const DESTINATIONS := [
@@ -34,6 +35,7 @@ var hud: Label
 var atv: ATV
 var zombie: ZombieShow               ## the one put down last
 var zombies: Array[ZombieShow] = []
+var horde: ZombieHorde
 var bullets: Bullets
 var gun: PlayerGun
 var axe: PlayerAxe
@@ -59,6 +61,7 @@ var _shot := {}
 var _last_kind := 0
 var _travel_to := Vector2.INF   ## world xy we just jumped to, until its ground is known
 var _travel_msg := ""
+var _held := {}                  ## action -> seconds it has been held, see _hold()
 var _going := {}                 ## the address we are on the way to, see go_to_address()
 
 
@@ -149,6 +152,11 @@ func _ready() -> void:
 	add_child(hatches)
 	hatches.setup(player, streamer, searcher, entry, ladders)
 
+	horde = ZombieHorde.new()
+	horde.name = "Horde"
+	add_child(horde)
+	horde.setup(player, streamer)
+
 	travel = TravelScreen.new()
 	travel.name = "TravelScreen"
 	add_child(travel)
@@ -171,7 +179,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("horde"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -252,6 +260,11 @@ func _ready() -> void:
 		var fence_test := FenceTest.new()
 		add_child(fence_test)
 		fence_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("horde"):
+		var horde_test := HordeTest.new()
+		add_child(horde_test)
+		horde_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("gun"):
 		var range_test := GunTest.new()
@@ -359,15 +372,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fast_travel"):
 		if entry.busy.is_empty() and not player.climbing():
 			travel.open()
-	elif event.is_action_pressed("show_zombie") and player.vehicle == null and not player.flying:
-		show_zombie()
+	elif event.is_action_pressed("show_zombie") or event.is_action_pressed("bring_vehicle"):
+		_held["show_zombie" if event.is_action_pressed("show_zombie") else "bring_vehicle"] = 0.0
 	elif event.is_action_pressed("show_bones"):
 		BoneView.shown = not BoneView.shown
-	elif event.is_action_pressed("bring_vehicle") and player.vehicle == null:
-		if not bring_atv():
-			_travel_msg = "No room for the ATV here: try an open spot outside."
-		elif _travel_msg.begins_with("No room"):
-			_travel_msg = ""
+
+
+## The zombie and the ATV button do one thing when tapped and another when held.
+func _hold(delta: float) -> void:
+	for action: String in _held.keys():
+		_held[action] += delta
+		if _held[action] >= HOLD:
+			_held.erase(action)
+			if action == "show_zombie":
+				horde.add()
+			else:
+				horde.clear()
+		elif not Input.is_action_pressed(action):
+			_held.erase(action)
+			if player.vehicle != null:
+				continue
+			if action == "bring_vehicle":
+				if not bring_atv():
+					_travel_msg = "No room for the ATV here: try an open spot outside."
+				elif _travel_msg.begins_with("No room"):
+					_travel_msg = ""
+			elif not player.flying:
+				show_zombie()
 
 
 ## Put the next kind of zombie in front of the player, to shoot at. It doesn't hunt yet.
@@ -600,7 +631,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("horde")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -676,6 +707,7 @@ func _process(delta: float) -> void:
 	if prompt != null:
 		_update_ride_hud()
 		_update_gun_hud(delta)
+	_hold(delta)
 	_hud_timer -= delta
 	if hud == null or _hud_timer > 0.0:
 		return
@@ -696,6 +728,9 @@ func _process(delta: float) -> void:
 		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nFlashlight: %s   See zombies' bones: %s   Clothes: %s" % (
 			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1", "START"] if not Input.get_connected_joypads().is_empty()
 			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X", "K"])
+	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])
+	if horde.report() != "":
+		text += "\n" + horde.report()
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,
