@@ -265,6 +265,9 @@ func _room(at: Vector2, way: Vector2, half: float, wide: float, nose: bool) -> b
 			for tree: Vector2 in trunks.get(Vector2i(cell) + Vector2i(x, y), []):
 				if Geometry2D.get_closest_point_to_segment(tree, a, b).distance_to(tree) < wide + 0.35:
 					return false
+	for h: Dictionary in t.get("tree_houses", []):
+		if Geometry2D.get_closest_point_to_segment(h.p, a, b).distance_to(h.p) < float(h.reach) + wide:
+			return false                         # not under a tree house or in front of its ladder
 	for o: Dictionary in out:
 		if (o.at as Vector2).distance_to(at) < 9.0:
 			var r := float(BoatCatalog.ALL[o.kind].long) * 0.5
