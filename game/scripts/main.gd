@@ -216,6 +216,10 @@ func _ready() -> void:
 		var roof_test := RoofTest.new()
 		add_child(roof_test)
 		roof_test.run.call_deferred(self, _shot)
+	elif _shot.has("poke"):
+		var poke_test := PokeTest.new()
+		add_child(poke_test)
+		poke_test.run.call_deferred(self, _shot)
 	elif _shot.has("fences"):
 		var fence_test := FenceTest.new()
 		add_child(fence_test)

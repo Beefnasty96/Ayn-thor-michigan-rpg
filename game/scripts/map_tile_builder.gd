@@ -407,9 +407,11 @@ static func _road_mesh(roads: Array, ground: GroundDrape, edges: Dictionary) -> 
 		var surface := CONCRETE if cls in CONCRETE_CLASSES else (DIRT if cls in DIRT_CLASSES else ASPHALT)
 		var tex := Vector2(layer, surface + half)
 		if cls in StreetEdges.PATHS:
-			var raised := StreetEdges.path_lines(edges, pts, lift)
+			var raised := StreetEdges.path_lines(edges, pts, half, lift)
+			var tone := Color(StreetEdges.WALK_COLOR, col.a) if surface == CONCRETE and cls != "crosswalk" and not raised.is_empty() else col
 			for part: Dictionary in raised:
-				ground.ribbon(acc, part, -half, half, StreetEdges.PATH_TOP, StreetEdges.PATH_TOP, lift, col, Vector2(16.0, tex.y))
+				if not part.is_empty():
+					ground.ribbon(acc, part, -half, half, StreetEdges.PATH_TOP, StreetEdges.PATH_TOP, lift, tone, Vector2(16.0, tex.y))
 			if not raised.is_empty():
 				continue
 		var ln := GroundDrape.line(pts, sides, along)

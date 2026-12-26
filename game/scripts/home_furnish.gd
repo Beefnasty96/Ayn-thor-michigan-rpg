@@ -117,7 +117,9 @@ static func build(rooms: Array) -> Dictionary:
 		var first := maker.containers.size()
 		for p: Dictionary in list:
 			var one := maker.containers.size()
+			var ends := [maker.main.v.size(), maker.fine.v.size(), maker.shadow.v.size(), maker.solid.size()]
 			maker.make(p.d, p.s, p.l, place(fr, p, float(e.z)), int(p.seed))
+			_push_in(maker, h.s, ends, one)
 			for n in range(one, maker.containers.size()):
 				maker.containers[n]["room"] = p.get("place", e.get("use", h.s.role))
 		for n in range(first, maker.containers.size()):
@@ -153,6 +155,28 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 	if String(e.get("use", "")).begins_with("hp_"):
 		return HospitalFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
+
+
+## Moves a piece just made off the outside walls, if any of it is in them.
+static func _push_in(maker: FurnitureMaker, s: RoomSurvey, from: Array, first: int) -> void:
+	if s.outline.is_empty():
+		return
+	var by := s.push(maker.main.v, from[0])
+	var more := s.push(maker.fine.v, from[1])
+	by = more if more.length() > by.length() else by
+	if by == Vector2.ZERO:
+		return
+	var by3 := Vector3(by.x, 0.0, by.y)
+	for q in range(from[0], maker.main.v.size()):
+		maker.main.v[q] += by3
+	for q in range(from[1], maker.fine.v.size()):
+		maker.fine.v[q] += by3
+	for q in range(from[2], maker.shadow.v.size()):
+		maker.shadow.v[q] += by3
+	for q in range(from[3], maker.solid.size()):
+		maker.solid[q] += by3
+	for q in range(first, maker.containers.size()):
+		maker.containers[q].at.origin += by3
 
 
 ## Where a piece's left back corner goes, and which way it faces, in the tile.

@@ -640,6 +640,10 @@ func _collect_interiors() -> void:
 				gi.material_override = assets.glass_material
 				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				node.add_child(gi)
+				# The view inside comes up slowly, also when it was finished late.
+				gi.set_instance_shader_parameter("seen", 0.0)
+				gi.ready.connect(func(): gi.create_tween().tween_method(
+					func(x: float): gi.set_instance_shader_parameter("seen", x), 0.0, 1.0, 1.5))
 			var body := StaticBody3D.new()
 			var cs := CollisionShape3D.new()
 			cs.shape = r.shape
