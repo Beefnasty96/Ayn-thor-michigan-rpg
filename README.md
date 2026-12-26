@@ -84,6 +84,9 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
+| Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
+| Let go of a boat's rope / take the rope of a floating one | B | R |
+| Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
 | First / third person | R3 | V |
 | Play as the man / the woman | D-pad left | C |
 | Change clothes / close | START | K |
@@ -109,6 +112,15 @@ Riding the ATV:
 | Handbrake (slides the tail) | A | Space |
 | Tip the nose in the air | left stick up / down | Up / Down |
 | First / third person | R3 | V |
+
+In a canoe or kayak:
+
+| | Thor / gamepad | Keyboard |
+|---|---|---|
+| Paddle forward / back | left stick up / down, or RT / LT | W / S |
+| Turn | left stick left / right | A / D |
+| Paddle harder | L3 | Shift |
+| Hold the paddle in the water to stop | A | Space |
 
 The HUD shows real latitude/longitude, elevation, tile id, FPS and map download progress.
 Select opens a screen to type in any address in Michigan, or pick one of 15 towns; you hover until that
@@ -143,6 +155,26 @@ collision, so wheels get the height of roads, sidewalks and bridge decks from `r
 
 Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
 `ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
+
+## Canoes and kayaks
+
+![The 19 kinds of boats](docs/screenshots/boats/kinds.jpg)
+![Where they lie](docs/screenshots/boats/lying.jpg)
+![Paddling on the Au Sable River](docs/screenshots/boats/paddling.jpg)
+
+* **19 kinds** (`boat_catalog.gd`), each in several colors and more or less worn. Nine canoes: plastic lake canoe, rental canoe, aluminum, cedar strip,
+  wood and canvas, birch bark, square stern, solo pack canoe, whitewater canoe. Ten kayaks: recreational, sit-on-top, sea kayak, whitewater, fishing kayak with
+  rods, tandem, wooden, skin on frame, inflatable, child's kayak. Each has its own size, weight, speed, turning, and paddle. `boat_maker.gd` makes the models in code.
+* **Where they are** (`boat_spots.gd`): about 4 in 10 houses at a lake have boats, fewer at rivers, on the Great Lakes and at ponds, if no street or other house
+  is between them and the water. They lie with the nose on the shore, on the bank, or turned over in the yard; some are on sawhorses.
+  Rivers have more rental and whitewater boats, the Great Lakes more sea kayaks. The same boats lie at the same houses in every game.
+* **Using one** (`boat.gd`): turn it over, pull it to the water by its rope, get in, and paddle. Strokes push and turn the boat one by one, and the paddler's hands
+  follow the paddle (`row_pose.gd`). It floats on four points, rocks on small waves and drifts with the current of rivers. An empty boat stays where you left it until the game is closed.
+* **Speed:** 3.2 to 6.2 m/s (7 to 14 mph). That is about twice as fast as real ones, like walking and running in this game.
+* `boats.gd` puts them into the world within 240 m and tells `water.gdshader` where not to draw water, so no water stands in the hull. `ripples.gd` and `wake.gd` draw the rings and the wake.
+
+Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--at=LON,LAT]` (from a yard onto the water with the Thor's buttons), `--boats=kinds` (paddles all 19),
+`--headless -- --radius=0 --far=0 --boats=scan` (where they lie); `-- --boats=views|lying --shot=out.jpg` for pictures. See `boat_test.gd`.
 
 ## People and zombies
 
@@ -796,6 +828,7 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
   listed in the data fall back to a guess from their map type and size.
 * Curbs, sidewalks that aren't mapped and nearly all yard fences are worked out, not surveyed. The Gordie Howe bridge is
   missing because the open data does not have it yet.
+* Which houses have canoes or kayaks is made up. A house whose shore is only in the neighboring map tile gets none.
 * Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
   other products. Everything here comes from openly licensed sources.
 * Only the Michigan side is built (no Ontario / Wisconsin / Ohio across the borders).

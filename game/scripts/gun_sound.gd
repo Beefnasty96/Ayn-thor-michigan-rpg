@@ -32,6 +32,8 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"hatch": _made[which] = _clicks([[0.0, 0.6, 240.0], [0.11, 0.9, 170.0], [0.13, 0.5, 520.0]], 0.4)
 			"scrape": _made[which] = _scrape()
 			"lever": _made[which] = _clicks([[0.0, 0.5, 620.0], [0.28, 0.3, 410.0], [0.62, 0.7, 380.0], [0.95, 0.5, 520.0]], 1.2)
+			"paddle": _made[which] = _splash()
+			"drag": _made[which] = _drag()
 			"drip": _made[which] = _drip()
 			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
 	return _made[which]
@@ -187,6 +189,59 @@ static func _scrape() -> AudioStreamWAV:
 			v += exp(-u * 11.0) * (sin(TAU * 172.0 * u) + 0.6 * sin(TAU * 407.0 * u) + 0.4 * sin(TAU * 811.0 * u)) + low * exp(-u * 40.0)
 		mix[k] = v
 	return _wav(mix, 0.8)
+
+
+## A blade that goes into the water, and the swirl behind it.
+static func _splash() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.75))
+	var low := 0.0
+	var lower := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.22)
+		lower = lerpf(lower, n, 0.05)
+		mix[k] = (low - lower) * (1.3 * smoothstep(0.0, 0.015, t) * exp(-t * 16.0) + 0.45 * smoothstep(0.05, 0.25, t) * smoothstep(0.75, 0.35, t))
+	# Bubbles that close, and drops falling off the blade.
+	for b in 26:
+		var when := rng.randf_range(0.02, 0.60)
+		var hz := rng.randf_range(420.0, 1500.0)
+		var loud := rng.randf_range(0.04, 0.16)
+		var from := int(when * RATE)
+		for k in mini(int(RATE * 0.06), mix.size() - from):
+			var t := float(k) / RATE
+			mix[from + k] += loud * exp(-t * 70.0) * sin(TAU * (hz + hz * 6.0 * t) * t)
+	return _wav(mix, 0.6)
+
+
+## A hull that slides over grass and stones. Goes on and on.
+static func _drag() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 43
+	var mix := PackedFloat32Array()
+	var long := int(RATE * 1.6)
+	var over := int(RATE * 0.2)
+	mix.resize(long + over)
+	var low := 0.0
+	var lower := 0.0
+	var grit := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.35)
+		lower = lerpf(lower, n, 0.04)
+		grit = maxf(grit * 0.99, rng.randf() if rng.randf() < 0.004 else 0.0)
+		mix[k] = (low - lower) * (0.35 + 0.5 * grit) + lower * 1.6 * (0.8 + 0.2 * sin(TAU * 7.0 * t))
+	for k in over:
+		mix[k] = lerpf(mix[long + k], mix[k], float(k) / over)       # the end runs into the beginning
+	mix.resize(long)
+	var wav := _wav(mix, 0.6)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = long
+	return wav
 
 
 ## A drop into still water, in a vault.
