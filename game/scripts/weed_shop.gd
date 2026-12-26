@@ -80,7 +80,7 @@ static func prepare(t: Dictionary) -> void:
 			bi = buildings.size()
 			buildings.append(McFatface._new_building(t, s[4]))
 			buildings[bi].c = "retail"
-		if bi < 0 or buildings[bi].has("mcf") or buildings[bi].has("amt"):
+		if bi < 0 or buildings[bi].has("mcf") or buildings[bi].has("amt") or buildings[bi].has("mall"):
 			continue
 		var sign := {}
 		if s[3] is Array:

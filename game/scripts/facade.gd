@@ -141,6 +141,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var st := storeys(kind, absf(area), avail) if not b.has("vv") else Vulvalean.storeys(b, kind, absf(area), avail)
 	if Hospital.is_wing(b):
 		st = Hospital.storeys(b, avail)
+	if b.has("mall"):
+		st = [1, 4.6]
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)
@@ -149,6 +151,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var out := {"id": building_id(t.i, t.j, bi), "kind": kind, "floor": floor0, "floors": st[0], "storey": st[1],
 		"rnd": rnd, "masonry": masonry, "top": wall_top - floor0, "finish": finish}
 	var glass: Array = b.get("amt", b.get("mcf", b.get("vv", {}))).get("glass", []) if not Hospital.is_wing(b) else Hospital.windows(b, door_plan)
+	if b.has("mall"):
+		glass = Mall.windows(b)
 	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():
