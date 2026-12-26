@@ -43,6 +43,10 @@ void vertex() {
 	v_back = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
 }
 
+varying float shine;            // SPECULAR, for the sun
+#define SHINE shine
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 p = UV;
 	float wide = max(length(dFdx(UV)), length(dFdy(UV)));
@@ -90,4 +94,5 @@ void fragment() {
 		SPECULAR = 0.04;
 	}
 	NORMAL = normalize(NORMAL + (v_right * slope.x + v_back * slope.y) * 0.45);
+	shine = SPECULAR;
 }

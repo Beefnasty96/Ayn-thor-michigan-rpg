@@ -62,6 +62,10 @@ vec3 paint(float r) {
 	return vec3(0.84, 0.83, 0.79);
 }
 
+varying float shine;            // SPECULAR, for the sun
+#define SHINE shine
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
@@ -177,4 +181,5 @@ void fragment() {
 	EMISSION = glow;
 	ROUGHNESS = rough;
 	SPECULAR = spec;
+	shine = spec;
 }

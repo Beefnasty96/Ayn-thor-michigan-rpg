@@ -12,15 +12,12 @@ const GRIP := 1.05               ## how high the handrails stand over the roof's
 enum {RUNGS, TOP, BRACKET}
 
 static var _meshes: Array = []
-static var _paint: StandardMaterial3D
+static var _paint: ShaderMaterial
 
 
 static func meshes() -> Array:
 	if _meshes.is_empty():
-		_paint = StandardMaterial3D.new()
-		_paint.vertex_color_use_as_albedo = true
-		_paint.roughness = 0.55
-		_paint.metallic = 0.25
+		_paint = MeshKit.paint(0.55, 0.25, 0.5, false)
 		var w := RoofAccess.WIDE * 0.5
 		var s := SurfaceTool.new()
 		s.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -161,8 +158,8 @@ static func add_hatch(node: Node3D, l: Dictionary) -> Node3D:
 	lid.mesh = _done(s)
 	hinge.add_child(lid)
 	rim.add_child(hinge)
-	var gray := _paint.duplicate() as StandardMaterial3D
-	gray.albedo_color = paint
+	var gray := _paint.duplicate() as ShaderMaterial
+	gray.set_shader_parameter("tint", paint)
 	rim.material_override = gray
 	lid.material_override = gray
 	return hinge

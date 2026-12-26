@@ -43,6 +43,9 @@ float box(vec2 p, vec2 a, vec2 b) {
 	return max(d.x, d.y);
 }
 
+#define SHINE 0.3
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 p = pos.xy;                       // from the middle of the leaf
 	float x = abs(p.x);

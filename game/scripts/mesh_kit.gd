@@ -16,25 +16,29 @@ var _tools := {}      ## material name -> SurfaceTool
 var _group := 0       ## smooth group: every curved part gets its own
 
 
-static func material(kind: String) -> StandardMaterial3D:
+static func material(kind: String) -> ShaderMaterial:
 	if _materials.has(kind):
 		return _materials[kind]
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
 	match kind:
 		PLASTIC:
-			m.roughness = 0.38
+			_materials[kind] = paint(0.38, 0.0, 0.5)
 		METAL:
-			m.roughness = 0.42
-			m.metallic = 0.65
+			_materials[kind] = paint(0.42, 0.65, 0.5)
 		RUBBER:
-			m.roughness = 0.95
-			m.metallic_specular = 0.2
+			_materials[kind] = paint(0.95, 0.0, 0.2)
 		_:
-			m.roughness = 0.85
-			m.metallic_specular = 0.3
-	_materials[kind] = m
+			_materials[kind] = paint(0.85, 0.0, 0.3)
+	return _materials[kind]
+
+
+## A material that takes the colors of the mesh. (Not a StandardMaterial3D: see sunlight.gdshaderinc.)
+static func paint(rough: float, metal: float, gloss: float, srgb := true) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/paint.gdshader")
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("gloss", gloss)
+	m.set_shader_parameter("srgb", srgb)
 	return m
 
 

@@ -31,6 +31,11 @@ float rough_edge(vec2 p) {
 	return sin(p.x * 310.0 + sin(p.y * 270.0) * 2.0) * sin(p.y * 350.0 + sin(p.x * 230.0) * 2.0);
 }
 
+varying float shine;            // SPECULAR, for the sun
+#define SHINE shine
+#define WRAP
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec3 body = texture(skin, UV).rgb;
 	vec3 cloth = texture(clothes, vec3(UV2, min(piece.x, 1022.0))).rgb;
@@ -57,5 +62,6 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = mix(0.9, 0.35, wet);
 	SPECULAR = mix(0.15, 0.4, wet);
+	shine = SPECULAR;
 	AO = daylight;
 }

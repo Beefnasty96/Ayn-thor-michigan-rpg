@@ -51,6 +51,9 @@ void vertex() {
 	up = normalize(m * rise);
 }
 
+#define SHINE 0.25
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 uv = side.z > max(side.x, side.y) ? pos.xy : side.x > side.y ? pos.zy : pos.xz;
 	vec3 c;

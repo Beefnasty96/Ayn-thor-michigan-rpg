@@ -694,6 +694,11 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		custom.resize(verts.size() * 4)
 	if idx.is_empty():
 		return [null, null]
+	var solid := idx.size()
+	if with_collision:
+		for bi in buildings.size():
+			if not looks[bi].is_empty():
+				_door_frames(plans[bi], looks[bi], verts, norms, cols, uvs, uv2s, custom, idx)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -708,14 +713,55 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 	var shape: ConcavePolygonShape3D = null
 	if with_collision:
 		var faces := PackedVector3Array()
-		faces.resize(idx.size())
-		for q in idx.size():
+		faces.resize(solid)                       # not the door frames: nobody should get caught on them
+		for q in solid:
 			faces[q] = verts[idx[q]]
 		faces.append_array(hidden)
 		shape = ConcavePolygonShape3D.new()
 		shape.backface_collision = true
 		shape.set_faces(faces)
 	return [mesh, shape]
+
+
+## The frames of a building's outside doors (InteriorBuilder.door_frame).
+static func _door_frames(plan: Dictionary, look: Dictionary, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray,
+		uvs: PackedVector2Array, uv2s: PackedVector2Array, custom: PackedFloat32Array, idx: PackedInt32Array) -> void:
+	var doors := InteriorBuilder.all_doors(plan)
+	for d: Dictionary in doors:
+		# Beside another door the two frames share the wall between them.
+		var ends := [InteriorBuilder.CASING, InteriorBuilder.CASING]
+		for o: Dictionary in doors:
+			if int(o.q) == int(d.q) and not is_same(o, d):
+				if float(o.s) < float(d.s):
+					ends[0] = clampf((float(d.s) - float(o.s) - InteriorBuilder.door_w(o)) * 0.5, 0.0, ends[0])
+				else:
+					ends[1] = clampf((float(o.s) - float(d.s) - InteriorBuilder.door_w(d)) * 0.5, 0.0, ends[1])
+		var e := Vector3(d.e.x, 0, d.e.y)
+		var inward := Vector3(d.in.x, 0, d.in.y)
+		var from := Vector3(d.a.x, d.floor, d.a.y)
+		var paint := InteriorBuilder.frame_paint(d, plan)
+		for box: Array in InteriorBuilder.door_frame(d, ends):
+			var size := Vector3(box[1] - box[0], box[3] - box[2], 0.105)
+			var at := from + e * float(box[0]) + Vector3.UP * float(box[2]) - inward * 0.025
+			var x := e * size.x
+			var y := Vector3.UP * size.y
+			var z := inward * size.z
+			for side: Array in [[at, x, y, -inward], [at + z, x, y, inward], [at, z, y, -e], [at + x, z, y, e], [at, x, z, Vector3.DOWN], [at + y, x, z, Vector3.UP]]:
+				var i0 := verts.size()
+				var o: Vector3 = side[0]
+				var a: Vector3 = side[1]
+				var b: Vector3 = side[2]
+				verts.append_array([o, o + a, o + a + b, o + b])
+				# (Far from the corners of a wall without windows, for building.gdshader.)
+				var up := float(box[2]) + 0.05
+				for k in 4:
+					norms.append(side[3])
+					cols.append(paint)
+					uvs.append(Vector2(500.0 + (a.length() if k in [1, 2] else 0.0), up + (b.length() if k > 1 else 0.0)))
+					uv2s.append(Vector2(0.0, -1000.0))
+					custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(800.0, 0.0)])
+				_add_tri(idx, verts, i0, i0 + 1, i0 + 2, side[3])
+				_add_tri(idx, verts, i0, i0 + 2, i0 + 3, side[3])
 
 
 ## Pieces of a wall (Facade.pieces) without what is hidden behind neighbours (party_spans).

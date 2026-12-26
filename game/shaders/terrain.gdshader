@@ -75,6 +75,8 @@ vec3 soil(float n1, float n2) {
 }
 #endif
 
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 p = local_pos.xz;
 	vec2 dx = dFdx(p);
