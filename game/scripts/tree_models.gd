@@ -30,6 +30,7 @@ static var _meshes := {}                        ## model -> ArrayMesh, the last 
 static var _mutex := Mutex.new()
 
 static var leaf_material: ShaderMaterial
+static var host_material: ShaderMaterial        ## leaves that never give way to the picture of their tree
 static var bark_material: ShaderMaterial
 static var far_material: ShaderMaterial
 
@@ -65,6 +66,10 @@ static func load_all() -> void:
 	leaf_material = ShaderMaterial.new()
 	leaf_material.shader = load("res://shaders/tree_leaves.gdshader")
 	leaf_material.set_shader_parameter("leaves", load("res://textures/tree_leaves.webp"))
+	var stays := Shader.new()
+	stays.code = leaf_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define STAYS")
+	host_material = leaf_material.duplicate()
+	host_material.shader = stays
 	bark_material = ShaderMaterial.new()
 	bark_material.shader = load("res://shaders/tree_bark.gdshader")
 	bark_material.set_shader_parameter("bark", load("res://textures/tree_bark.jpg"))
@@ -116,7 +121,112 @@ static func mesh(k: int) -> ArrayMesh:
 	return m
 
 
-static func _build(k: int) -> ArrayMesh:
+## One tree that carries something (TreeHouses): without the limbs and branch tips that are in the way of it, nor what grew on
+## those (in_the_way()). It never turns into a picture.
+static func trimmed(k: int, without: Dictionary) -> ArrayMesh:
+	return _build(k, without)
+
+
+## The trunk (0) or a limb of a model: [[Vector3, radius], ...] from its foot up.
+static func limb(k: int, which := 0) -> Array:
+	var p := _at[k] + 42
+	for _t in which:
+		p += 2 + _raw[p + 1] * 8
+	return _tube(p)
+
+
+static func limbs(k: int) -> Array:
+	var out := []
+	var p := _at[k] + 42
+	for _t in _raw.decode_u16(_at[k] + 2):
+		out.append(_tube(p))
+		p += 2 + _raw[p + 1] * 8
+	return out
+
+
+static func _tube(p: int) -> Array:
+	var out := []
+	for r in _raw[p + 1]:
+		var q := p + 2 + r * 8
+		out.append([Vector3(_raw.decode_s16(q), _raw.decode_s16(q + 2), _raw.decode_s16(q + 4)) / 800.0, _raw.decode_u16(q + 6) / 20000.0])
+	return out
+
+
+## The middle of a trunk, as limb() has it, at a height, and how thick it is there: [Vector3, radius].
+static func trunk_at(trunk: Array, y: float) -> Array:
+	for q in trunk.size() - 1:
+		var a: Vector3 = trunk[q][0]
+		var b: Vector3 = trunk[q + 1][0]
+		if y <= b.y or q == trunk.size() - 2:
+			var f := clampf((y - a.y) / maxf(b.y - a.y, 0.001), 0.0, 1.0)
+			return [a.lerp(b, f), lerpf(trunk[q][1], trunk[q + 1][1], f)]
+	return trunk[0]
+
+
+## What to leave out for trimmed(): {"limbs": {number: true}, "tips": {number: true}}. `clear`: [[Transform3D from the model's
+## space, AABB there], ...].
+static func in_the_way(k: int, clear: Array) -> Dictionary:
+	var all := limbs(k)
+	var gone := {}
+	for n in range(1, all.size()):
+		var tube: Array = all[n]
+		# What grew on a limb that is gone. (They come after what they grow on.)
+		var on := 0
+		var best := INF
+		for o in n:
+			var d := _away(all[o], tube[0][0])
+			if d < best:
+				best = d
+				on = o
+		var cut: bool = gone.has(on)
+		for q in tube.size() - 1:
+			for step in 4:
+				cut = cut or _is_in(clear, (tube[q][0] as Vector3).lerp(tube[q + 1][0], step / 3.0), tube[q][1])
+		if cut:
+			gone[n] = true
+	var tips := {}
+	var p := _at[k] + 42
+	for tube: Array in all:
+		p += 2 + tube.size() * 8
+	for c in _raw.decode_u16(_at[k] + 4):
+		var foot := Vector3(_raw.decode_s16(p), _raw.decode_s16(p + 2), _raw.decode_s16(p + 4)) / 800.0
+		var way := Vector3(_raw.decode_s8(p + 6), _raw.decode_s8(p + 7), _raw.decode_s8(p + 8)) / 127.0 * _raw[p + 12] / 40.0
+		var side := Vector3(_raw.decode_s8(p + 9), _raw.decode_s8(p + 10), _raw.decode_s8(p + 11)) / 127.0 * way.length() * _raw[p + 13] / 200.0 * 0.45
+		p += 17
+		var cut := false
+		for q in 5:
+			for s: float in [-1.0, 0.0, 1.0]:
+				cut = cut or _is_in(clear, foot + way * (q * 0.25) + side * s, 0.06)
+		if not cut and not gone.is_empty():
+			# It goes with the limb it grew on, or it would hang in the air.
+			var near := INF
+			var there := INF
+			for n in all.size():
+				if gone.has(n):
+					near = minf(near, _away(all[n], foot))
+				else:
+					there = minf(there, _away(all[n], foot))
+			cut = near < there
+		if cut:
+			tips[c] = true
+	return {"limbs": gone, "tips": tips}
+
+
+static func _away(tube: Array, p: Vector3) -> float:
+	var best := INF
+	for q in tube.size() - 1:
+		best = minf(best, Geometry3D.get_closest_point_to_segment(p, tube[q][0], tube[q + 1][0]).distance_squared_to(p))
+	return sqrt(best)
+
+
+static func _is_in(clear: Array, p: Vector3, r: float) -> bool:
+	for c: Array in clear:
+		if (c[1] as AABB).grow(r).has_point((c[0] as Transform3D) * p):
+			return true
+	return false
+
+
+static func _build(k: int, without := {}) -> ArrayMesh:
 	var raw := _raw
 	var p := _at[k]
 	var sp: Dictionary = species[raw[p]]
@@ -133,10 +243,13 @@ static func _build(k: int) -> ArrayMesh:
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var idx := PackedInt32Array()
-	for _t in tubes:
+	for t in tubes:
 		var sides := raw[p]
 		var rings := raw[p + 1]
 		p += 2
+		if not without.is_empty() and without.limbs.has(t):
+			p += rings * 8
+			continue
 		var pts := PackedVector3Array()
 		var rad := PackedFloat32Array()
 		for _r in rings:
@@ -172,7 +285,7 @@ static func _build(k: int) -> ArrayMesh:
 	uv2.resize(v.size())
 	uv2.fill(Vector2(sp.bark, 0))
 	_surface(out, v, n, uv, uv2, c, idx, bark_material)
-	if cards == 0:
+	if cards == 0 or (not without.is_empty() and without.tips.size() == cards):
 		return out
 	# Branch tips. COLOR.r = how light it is there, .g = how far it moves in the wind, .b = when; UV2.x = which picture.
 	v = PackedVector3Array()
@@ -182,7 +295,10 @@ static func _build(k: int) -> ArrayMesh:
 	c = PackedColorArray()
 	idx = PackedInt32Array()
 	var layer := raw[_at[k]] * 2
-	for _c in cards:
+	for card in cards:
+		if not without.is_empty() and without.tips.has(card):
+			p += 17
+			continue
 		var foot := Vector3(raw.decode_s16(p), raw.decode_s16(p + 2), raw.decode_s16(p + 4)) / 800.0
 		var way := Vector3(raw.decode_s8(p + 6), raw.decode_s8(p + 7), raw.decode_s8(p + 8)) / 127.0
 		var across := Vector3(raw.decode_s8(p + 9), raw.decode_s8(p + 10), raw.decode_s8(p + 11)) / 127.0
@@ -210,7 +326,7 @@ static func _build(k: int) -> ArrayMesh:
 				uv2.append(Vector2(layer + pic, 0))
 				c.append(tone)
 		idx.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2, i + 2, i + 3, i + 4, i + 3, i + 5, i + 4])
-	_surface(out, v, n, uv, uv2, c, idx, leaf_material)
+	_surface(out, v, n, uv, uv2, c, idx, leaf_material if without.is_empty() else host_material)
 	return out
 
 

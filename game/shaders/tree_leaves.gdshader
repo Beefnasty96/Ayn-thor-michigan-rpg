@@ -1,4 +1,5 @@
 // Branch tips of trees near the player (game/scripts/tree_models.gd).
+// STAYS: a tree with a tree house, which is a model from afar too.
 // COLOR.r = how light it is there, .g = how far it moves in the wind, .b = when. UV2.x = which picture.
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
@@ -21,6 +22,9 @@ void vertex() {
 	pic = vec3(UV, UV2.x);
 	// Coarser mipmaps are thinner: the limit goes down with them.
 	cut = vec2(mix(0.50, 0.26, clamp(d / 40.0, 0.0, 1.0)), smoothstep(tree_near - FADE, tree_near, distance(root, CAMERA_POSITION_WORLD)));
+#ifdef STAYS
+	cut.y = 0.0;
+#endif
 	float t = TIME * 1.7 + root.x * 0.13 + root.z * 0.09;
 	float gust = 0.55 + 0.45 * sin(t * 0.31);
 	VERTEX += vec3(sin(t + COLOR.b * 9.0), 0.5 * sin(t * 1.9 + COLOR.b * 21.0), cos(t * 0.83 + COLOR.b * 14.0)) * COLOR.g * 0.09 * gust;

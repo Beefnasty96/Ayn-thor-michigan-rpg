@@ -375,6 +375,27 @@ the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks
 ![Before and after](docs/screenshots/trees/before_after.jpg)
 ![All kinds](docs/screenshots/trees/all_kinds.jpg)
 
+## Tree houses
+
+![Tree houses](docs/screenshots/treehouses/overview.jpg)
+
+Few back yards have a tree house, and now and then there is one out in the woods, away from roads and houses. They always stand at the same places.
+
+* **How many:** 1 in 400 houses with a back yard in big cities, 1 in 170 in suburbs and small towns, 1 in 50 in the country, and one in a third of the
+  square kilometers with woods if there is a good place for it. (`TreeHouses.YARDS` and `TreeHouses.WOODS`.)
+* **Kinds:** clubhouses with a porch, some with a slide or stairs, forts with battlements, shacks from scrap wood, round houses about the trunk,
+  open lookouts, hunting blinds, tall cabins with a balcony, and ruins with boards missing. Size, wood, paint, walls, roof, railing, age and what is
+  in it differ. Some have a tire swing.
+* **Getting up:** wooden and rope ladders, and boards nailed to the trunk that lead through a hatch, are climbed like the ladders to the roofs (X or A). A gets you
+  over the railing and down.
+* **In it** there are boxes, coolers and the like to search, as in houses.
+* **The tree** is one of the game's own grown ones: a sturdy oak, maple, walnut, ash or hickory. The limbs that would go through the house are sawn off
+  (`TreeModels.trimmed()`), and other trees keep away from it. Its trunk can be bumped into.
+* `tree_houses.gd` plans them, `tree_house_kit.gd` builds them out of single boards: 1,000 to 5,500 triangles in one mesh, small things in a second one that is only drawn from nearby.
+* **Check:** `--headless -- --radius=0 --far=0 --treehouse=scan --at=LON,LAT --tiles=9` says where there are some, with the nearest address. `--headless --fixed-fps 60 --
+  --radius=0 --far=0 --treehouse=1 --at=LON,LAT --count=40` builds 40 of all kinds and climbs, walks and searches them. `--treehouse=real|views --shot=out.png` for pictures,
+  `--treehouse=cost` for what one costs to draw.
+
 ## How the world works
 
 * **One coordinate system for the whole state.** Everything is in EPSG:3078 (NAD83 / Michigan

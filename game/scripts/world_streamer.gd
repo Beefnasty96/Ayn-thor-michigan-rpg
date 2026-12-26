@@ -130,17 +130,20 @@ func gates_near(p: Vector3, reach: float) -> Array:
 	return out
 
 
-## The ladders to roofs within reach of a scene point: [{"id", "l": as in RoofAccess, "node": what its places are relative to}, ...]
+## The ladders to roofs and tree houses within reach of a scene point: [{"id", "l": as in RoofAccess, "node": what its places are relative to}, ...]
 func ladders_near(p: Vector3, reach: float) -> Array:
 	var out := []
 	var c := tile_of(to_world(p))
 	for dj in range(-1, 2):
 		for di in range(-1, 2):
 			var k := c + Vector2i(di, dj)
-			if not _loaded.has(k) or _loaded[k].ladders.is_empty():
+			if not _loaded.has(k):
 				continue
 			var at := to_tile(k, p)
 			var here := Vector2(at.x, at.z)
+			out.append_array(TreeHouses.ladders_near(_loaded[k].tree_houses, here, reach, _loaded[k].node))
+			if _loaded[k].ladders.is_empty():
+				continue
 			var lo := Vector2i(((here - Vector2(reach, reach)) / 32.0).floor())
 			var up := Vector2i(((here + Vector2(reach, reach)) / 32.0).floor())
 			for y in range(lo.y, up.y + 1):
@@ -394,6 +397,8 @@ func _attach(res: Dictionary) -> void:
 		node.add_child(fmi)
 	for part: MultiMesh in res.get("ladders", {}).get("parts", []):
 		RoofKit.show_part(node, part)
+	for h: Dictionary in res.get("tree_houses", []):
+		TreeHouses.show(node, h)
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -466,7 +471,8 @@ func _attach(res: Dictionary) -> void:
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
-		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", [])}
+		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
+		"tree_houses": res.get("tree_houses", [])}
 	digs.attach(k)
 	under.attach(k)
 
@@ -633,7 +639,20 @@ func interiors_pending() -> int:
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
 func containers_near(at: Vector3, within: float) -> Array:
-	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within)
+	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_tree_houses_near(at), at, within)
+
+
+## The tree houses of the tiles around a place, as FurnitureStreamer has buildings.
+func _tree_houses_near(p: Vector3) -> Dictionary:
+	var out := {}
+	var c := tile_of(to_world(p))
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var k := c + Vector2i(di, dj)
+			if _loaded.has(k):
+				for h: Dictionary in _loaded[k].tree_houses:
+					out[h.id] = {"k": k, "bb": Rect2(h.p, Vector2.ZERO).grow(h.reach), "node": _loaded[k].node, "containers": h.containers}
+	return out
 
 
 func _collect_interiors() -> void:
