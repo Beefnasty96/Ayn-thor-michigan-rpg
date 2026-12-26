@@ -27,7 +27,7 @@ func run(main: Node, args: Dictionary) -> void:
 # ------------------------------------------------------------------ without a picture
 
 func _scan(main: Node, args: Dictionary, list: Array) -> void:
-	var shared: Dictionary = WorldAssets.new(0.1).shared
+	var shared: Dictionary = WorldAssets.new().shared
 	var part: PackedStringArray = args.get("part", "0/1").split("/")
 	var bad := 0
 	var done := 0

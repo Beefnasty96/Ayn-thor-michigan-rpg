@@ -17,7 +17,7 @@ func run(main: Node, args: Dictionary) -> void:
 	_draw_to = args.get("draw", "")
 	var data := AllMart.stores_of(maxi(0, ["allmart", "weijer", "speedball"].find(args.get("chain", ""))))
 	var stores: Array = data.stores
-	var shared: Dictionary = WorldAssets.new(0.1).shared
+	var shared: Dictionary = WorldAssets.new().shared
 	if args.allmart == "pads":
 		_pads(main.streamer.catalog, stores, args.get("out", ""))
 		get_tree().quit()

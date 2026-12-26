@@ -23,7 +23,7 @@ func run(main: Node, args: Dictionary) -> void:
 		await _walk(main, args)
 		get_tree().quit()
 		return
-	var shared: Dictionary = WorldAssets.new(0.1).shared
+	var shared: Dictionary = WorldAssets.new().shared
 	var part: PackedStringArray = args.get("part", "0/1").split("/")
 	var bad := 0
 	var done := 0
@@ -184,7 +184,7 @@ static func _dot(img: Image, p: Vector2, c: Color, r: int) -> void:
 
 
 func _views(main: Node, args: Dictionary) -> void:
-	var assets := WorldAssets.new(0.1)
+	var assets := WorldAssets.new()
 	var want: PackedStringArray = args.get("rooms", "").split(",", false)
 	var each := int(args.get("each", "1"))
 	(main.get_node("Sun") as Node3D).visible = false

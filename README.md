@@ -30,6 +30,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
+  trees/            draws the leaves and bark of Michigan's 134 trees and 21 shrubs and grows 1,165 models of them
   texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
@@ -369,6 +370,11 @@ neighbors and a back line in the middle of the block or at the alley.
 **Check:** `--headless --fixed-fps 60 -- --fences=1 [--at=LON,LAT] [--count=8]` steps up on curbs, walks through gates, climbs, shoots and rides
 the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks whether curbs and fences of neighboring tiles fit together.
 
+## Trees
+
+![Before and after](docs/screenshots/trees/before_after.jpg)
+![All kinds](docs/screenshots/trees/all_kinds.jpg)
+
 ## How the world works
 
 * **One coordinate system for the whole state.** Everything is in EPSG:3078 (NAD83 / Michigan
@@ -397,6 +403,14 @@ the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks
   with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.
 * **Plants near you** (`game/scripts/ground_cover.gd`): grass, flowers, ferns, reeds, crops in rows,
   stones and logs within 60 m, matching the ground they stand on and swaying in the wind.
+* **Trees** (`tools/trees`, `game/scripts/woods.gd`, `near_trees.gd`, `tree_models.gd`): 134 kinds of trees and 21 shrubs
+  of Michigan, native ones and what people plant. Each tree has 8 models (young, forest-grown, open-grown, old, leaning;
+  a few small ones 5), each shrub 5, and there are 12 dead ones. Region, wetness and the map's land cover decide what grows
+  where: oaks and hickories in the dry south, maple, beech and hemlock farther north, spruce, fir and cedar in the wet
+  Upper Peninsula, aspen stands, floodplains, bogs, orchards with one fruit, streets with one kind. Most ashes and a quarter of the elms in the woods are dead.
+  Within 36 m a tree is a real model with leaves on branch tips; farther away it is a picture of the same model on 6 triangles.
+  `cd tools/trees && python3 build.py` makes everything again in two minutes (needs numpy, numba, scipy, pillow).
+  `-- --trees=cost --views=FILE` measures what they cost, `-- --trees=views --views=FILE --shot=DIR` takes pictures (see `tree_test.gd`).
 * **Roads lie flush in the ground** (`game/scripts/ground_drape.gd`): roads, sidewalks and paths are
   cut along the terrain's own triangles and sit 1–3 cm above them. Streets in towns have curbs and
   sidewalks (see Curbs, sidewalks and fences); rural roads get gravel shoulders that thin out into the grass.
@@ -775,7 +789,7 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
 
 * Elevation is the 10 m national DEM. USGS also has **1 m lidar** for most of Michigan, which
   would give real ditches, embankments and riverbanks near the player.
-* Trees are placed procedurally on forest cells. The **Meta / WRI 1 m canopy height map** could
+* Trees stand in the mapped woods, but which tree stands where is made up from region, soil and wetness. They can't be bumped into or cut down yet. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
 * Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
   building's kind, not its real floor plan (open data has no floor plans). Furniture in homes and offices can be searched but is empty, and floors above the 12th are sealed off. Buildings with no business

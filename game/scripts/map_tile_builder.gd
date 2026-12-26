@@ -180,7 +180,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings))
 		if not open_water:
 			out["trunks"] = {}
-			out["trees"] = _trees(t, assets, out.trunks)
+			out["woods"] = Woods.plant(t, out.trunks)
+			out["bales"] = _bales(t, assets)
 		out["occ"] = occ
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
@@ -891,99 +892,33 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 	uv2s.resize(verts.size())
 
 
-# ------------------------------------------------------------------ vegetation
+# ------------------------------------------------------------------ hay
 
-## Scatter trees and bushes on forest / shrub / wetland land cover cells.
-## Trees are grouped into 3x3 chunks per tile so the GPU can cull them by chunk and
-## drop them past TREE_VIEW meters (the forest colour of the terrain takes over).
-const TREE_CHUNKS := 3
-
-## `trunks`: takes up where trees stand, terrain cell -> [Vector2].
-static func _trees(t: Dictionary, assets: Dictionary, trunks := {}) -> Array:
-	var density: float = assets.get("tree_density", 0.45)
+## Round bales on fields of hay and stubble. The trees are in Woods.
+static func _bales(t: Dictionary, assets: Dictionary) -> MultiMesh:
 	var n: int = t.m
 	var s := TILE / n
-	var share := pow(s / 7.8125, 2.0)       # the chances below are per 7.8 m cell
 	var lc: PackedByteArray = t.lc
+	var layers: PackedByteArray = t.layers
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(t.i, t.j))
-	var groups := {}
-	var chunk := TILE / TREE_CHUNKS
-	var fences: Dictionary = t.get("fence_cells", {})
-	for r in n:
-		for c in n:
-			var code := lc[r * n + c]
-			if code & NO_VEG:
-				continue
-			var k := code & 127
-			var chance := 0.0
-			var kind := ""
-			if k == GroundPaint.TREE:
-				chance = density
-			elif k == GroundPaint.GARDEN_TREE:
-				chance = density * 0.55
-				kind = "broadleaf"
-			elif k == GroundPaint.SHRUB:
-				chance = 0.25
-				kind = "bush"
-			elif k == GroundPaint.SCRUB:
-				chance = 0.12
-				kind = "bush"
-			elif k == GroundPaint.WETLAND:
-				chance = 0.10
-			elif k == GroundPaint.ORCHARD:
-				# Fruit trees in rows.
-				if (c % 2) == 0 and (r % 2) == 0:
-					var ux := (c + 0.5) * s
-					var vx := (r + 0.5) * s
-					_plant(groups, chunk, "bush", Vector3(ux, height_at(t, ux, vx) - 0.1, vx), rng, 1.5)
-				continue
-			elif k == GroundPaint.CROP and code < GroundPaint.NO_VEG:
-				var crop: int = t.layers[r * n + c] & 63
-				if crop != GroundLayers.HAY and crop != GroundLayers.STUBBLE:
-					continue
-				chance = 0.006 / share
-				kind = "bale"
-			else:
-				continue
-			if rng.randf() > chance * share:
-				continue
-			if kind == "":
-				# The same woods as the forest floor (GroundPaint).
-				var w := GroundPaint.woods(t.i * TILE + (c + 0.5) * s, (t.j + 1) * TILE - (r + 0.5) * s)
-				kind = "conifer" if rng.randf() < clampf(0.42 - w * 2.4, 0.04, 0.94) else "broadleaf"
-			var u := (c + rng.randf()) * s
-			var v := (r + rng.randf()) * s
-			if fences.has(FenceKit.cell(Vector2(u, v))):
-				# Beside a fence, not in it.
-				u = clampf(u + (1.6 if rng.randf() < 0.5 else -1.6), 0.0, TILE)
-				v = clampf(v + (1.6 if rng.randf() < 0.5 else -1.6), 0.0, TILE)
-				if fences.has(FenceKit.cell(Vector2(u, v))):
-					continue
-			if t.get("bunkers", []).any(func(b): return b.has("pipe") and minf(b.p.distance_to(Vector2(u, v)), b.pipe.distance_to(Vector2(u, v))) < 2.6):
-				continue
-			_plant(groups, chunk, kind, Vector3(u, height_at(t, u, v) - 0.3, v), rng, 1.0)
-			if kind in ["conifer", "broadleaf"]:
-				var at := Vector2i(int(u / t.s), int(v / t.s))
-				trunks[at] = trunks.get(at, []) + [Vector2(u, v)]
-	var out := []
-	for key in groups:
-		var kind: String = groups[key][0]
-		var xf: Array = groups[key][1]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = assets[kind]
-		mm.instance_count = xf.size()
-		for q in xf.size():
-			mm.set_instance_transform(q, xf[q])
-		out.append(mm)
-	return out
-
-
-static func _plant(groups: Dictionary, chunk: float, kind: String, at: Vector3, rng: RandomNumberGenerator, size: float) -> void:
-	var sc := rng.randf_range(0.75, 1.3) * size
-	var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.85, 1.15), sc))
-	var key := "%s_%d_%d" % [kind, int(at.x / chunk), int(at.z / chunk)]
-	if not groups.has(key):
-		groups[key] = [kind, []]
-	groups[key][1].append(Transform3D(basis, at))
+	var xf := []
+	for q in n * n:
+		if lc[q] != GroundPaint.CROP:
+			continue
+		var crop := layers[q] & 63
+		if crop != GroundLayers.HAY and crop != GroundLayers.STUBBLE or rng.randf() > 0.0001 * s * s:
+			continue
+		var u := (q % n + rng.randf()) * s
+		var v := (q / n + rng.randf()) * s
+		var sc := rng.randf_range(0.75, 1.3)
+		xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(u, height_at(t, u, v) - 0.3, v)))
+	if xf.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = assets.bale
+	mm.instance_count = xf.size()
+	for q in xf.size():
+		mm.set_instance_transform(q, xf[q])
+	return mm

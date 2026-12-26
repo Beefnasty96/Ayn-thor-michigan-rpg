@@ -5,7 +5,6 @@ extends Node3D
 ##   --data=DIR   use the tiles tools/build_tiles.py wrote to DIR instead of the built-in ones
 ##   --shot=out.png --at=LON,LAT --yaw=DEG --pitch=DEG --alt=M [--radius=N] [--far=N tiles to see]
 
-const TREE_DENSITY := 0.45
 const HOLD := 0.5                    ## seconds: a button held this long does its other thing
 
 ## The towns on the travel screen (Select / Back on the Thor, T on a keyboard).
@@ -83,7 +82,7 @@ func _ready() -> void:
 	streamer = WorldStreamer.new()
 	streamer.name = "World"
 	add_child(streamer)
-	streamer.setup(catalog, TREE_DENSITY)
+	streamer.setup(catalog)
 	streamer.under.env = _env
 
 	var spawn := Vector2(catalog.builtin_world.spawn[0], catalog.builtin_world.spawn[1])
@@ -179,7 +178,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("horde") and not _shot.has("mall"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -264,6 +263,11 @@ func _ready() -> void:
 		var fence_test := FenceTest.new()
 		add_child(fence_test)
 		fence_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("trees"):
+		var tree_test := TreeTest.new()
+		add_child(tree_test)
+		tree_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("horde"):
 		var horde_test := HordeTest.new()
@@ -632,6 +636,7 @@ func _make_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
+	RenderingServer.global_shader_parameter_set("sun_way", sun.global_basis.z)
 
 
 func _physics_process(_delta: float) -> void:
@@ -763,6 +768,7 @@ func _take_screenshots(file: String) -> void:
 		var g := streamer.height_at(w)
 		player.global_position = streamer.to_scene(w, (200.0 if is_nan(g) else g) + float(a[5]))
 		cover.grow_now()
+		streamer.trees.grow_now()
 		for _round in 2:                  # the rooms, then what stands in them
 			streamer.update_interiors_now()
 			await get_tree().process_frame
@@ -781,6 +787,7 @@ func _take_screenshot() -> void:
 	while streamer.pending_count() > 0:
 		await get_tree().process_frame
 	cover.grow_now()
+	streamer.trees.grow_now()
 	for _f in 30:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()

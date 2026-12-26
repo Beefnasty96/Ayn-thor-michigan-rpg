@@ -1,0 +1,31 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://cvmv6l5dfol7f"
+path.bptc="res://.godot/imported/tree_bark.jpg-a297e7a46ff9cba2acaf161bdb31d13c.bptc.ctexarray"
+path.astc="res://.godot/imported/tree_bark.jpg-a297e7a46ff9cba2acaf161bdb31d13c.astc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://textures/tree_bark.jpg"
+dest_files=["res://.godot/imported/tree_bark.jpg-a297e7a46ff9cba2acaf161bdb31d13c.bptc.ctexarray", "res://.godot/imported/tree_bark.jpg-a297e7a46ff9cba2acaf161bdb31d13c.astc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/high_quality_mode=0
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=8
+slices/vertical=4

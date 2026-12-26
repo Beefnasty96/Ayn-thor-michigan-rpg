@@ -34,6 +34,14 @@ daylight={
 "type": "float",
 "value": 1.0
 }
+sun_way={
+"type": "vec3",
+"value": Vector3(-0.426, 0.669, 0.609)
+}
+tree_near={
+"type": "float",
+"value": 0.0
+}
 
 [rendering]
 

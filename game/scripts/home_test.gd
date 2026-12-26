@@ -26,7 +26,7 @@ var _assets: WorldAssets
 
 func run(args: Dictionary) -> void:
 	_args = args
-	_assets = WorldAssets.new(0.1)
+	_assets = WorldAssets.new()
 	if args.homes == "scan":
 		_scan()
 	else:
