@@ -61,6 +61,7 @@ func _scan(args: Dictionary) -> void:
 			continue
 		AllMart.level(t)
 		Hospital.level(t)
+		Mall.level(t)
 		var buildings: Array = t.vec.get("buildings", [])
 		var occ := InteriorBuilder.building_grid(buildings)
 		var grid := InteriorBuilder.road_grid(t.vec.get("roads", []))

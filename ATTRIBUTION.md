@@ -12,8 +12,10 @@ ships these tiles must show these credits (for example on a credits screen).
 | Street addresses | Address points of Kent, Oakland, Muskegon and Allegan counties (through Overture Maps, with OpenAddresses), © OpenStreetMap contributors, business listings of Overture Maps, "Parcels (Current)" of the City of Detroit's open data portal | ODbL 1.0 (OpenStreetMap), Overture's and the publishers' terms for the others |
 | Ranges of house numbers | U.S. Census Bureau, TIGER/Line 2025 Address Range-Feature files | Public domain |
 | Lettering of the road signs | Overpass typeface, © The Overpass Project Authors | SIL Open Font License 1.1 (`tools/fonts/Overpass-OFL.txt`) |
+| Shapes of the malls | U.S. Geological Survey, 3D Elevation Program lidar point clouds | Public domain |
+| Lettering of the mall signs | Poppins, Crimson Text, Pacifico, Oranienbaum, Bebas Neue, Archivo Black, Varela Round, Alfa Slab One, Great Vibes, Rye, Creepster, Stardos Stencil, Racing Sans One, Patrick Hand, Courier Prime, Audiowide and Knewave, © their project authors | SIL Open Font License 1.1 (`tools/fonts/*-OFL.txt`) |
 | Body of the people and zombies | ["Low poly basic male (Roblox character)"](https://sketchfab.com/3d-models/low-poly-basic-male-roblox-character-c039e053d2134ac1893147c3b021b211) by [adhamasalah](https://sketchfab.com/adhamAsalah). Changed here: the parts joined into one skin, given a skeleton, reshaped into a woman and three zombies, painted and animated | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-**Share-alike note:** the generated tiles in `game/data/tiles`, `game/data/signs`, `game/data/addresses` and `game/data/streets` are a derived database of
+**Share-alike note:** the generated tiles in `game/data/tiles`, `game/data/signs`, `game/data/malls.json`, `game/data/addresses` and `game/data/streets` are a derived database of
 OpenStreetMap. The game itself can be under any license (it is a "Produced Work"), but if
 the game is distributed publicly the tile data must also be offered under ODbL 1.0.

@@ -393,7 +393,7 @@ func _attach(res: Dictionary) -> void:
 		var plates := _add_mesh(node, m, assets.sign_material, "HouseNumbers")
 		plates.visibility_range_end = AddressPlates.VIEW
 		plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0], ["hospital", 700.0, 90.0]]:
+	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0], ["hospital", 700.0, 90.0], ["mall", 1500.0, 220.0]]:
 		var parts: Dictionary = res.get(chain[0], {})
 		for part: Array in [["near", chain[1]], ["fine", chain[2]], ["tall", 2500.0]]:
 			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain[0], part[0]])
@@ -401,6 +401,10 @@ func _attach(res: Dictionary) -> void:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var names := _add_mesh(node, res.get("mall", {}).get("logos"), WorldAssets.mall_sign_material(), "MallNames")
+	if names != null:
+		names.visibility_range_end = 1800.0
+		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for l: Dictionary in res.get("hospital", {}).get("labels", []):
 		node.add_child(_letters(l))
 	if res.has("ground_shape"):
@@ -421,7 +425,7 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
@@ -674,6 +678,9 @@ func _collect_interiors() -> void:
 				it["lid"] = RoofKit.add_hatch(node, it.ladder)
 		if r.has("over"):
 			furniture.open_mart(it, r.over)
+		for part: Array in [["logos", WorldAssets.mall_sign_material()], ["panes", WorldAssets.mall_pane_material()]]:
+			if r.get(part[0]) != null:
+				_add_mesh(node, r[part[0]], part[1], part[0].capitalize()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if r.has("cellar"):
 			_open_cellar(key, it, r.cellar)
 		it.windows = r.get("windows", [])
@@ -688,6 +695,8 @@ func _open_cellar(key: String, it: Dictionary, c: Dictionary) -> void:
 	it["cellar"] = c
 	var materials := assets.cellar_materials(c.light)
 	it["dark"] = materials[1]            # for the furniture
+	if c.has("all"):
+		it["lights"] = materials
 	var below := Node3D.new()
 	below.name = "Cellar"
 	var mi := MeshInstance3D.new()
@@ -707,6 +716,10 @@ func _open_cellar(key: String, it: Dictionary, c: Dictionary) -> void:
 			c.drain["id"] = "c_" + key
 		c.drain["dark"] = materials[1]
 		under.add_loose(below, it.k, c.drain)
+	if c.has("cut"):
+		for n in c.cut.size():               # only under a part of the building
+			digs.open_cellar("%s/%d" % [key, n], it.k, c.cut[n], c.z)
+		return
 	digs.open_cellar(key, it.k, InteriorBuilder._ring(_loaded[it.k].data.vec.buildings[it.bi]), c.z)
 
 
@@ -719,6 +732,12 @@ func _show_cellars() -> void:
 		var p := to_tile(it.k, target.global_position)
 		it.below.visible = _rect_dist(_loaded[it.k].doors[it.bi].bb, Vector2(p.x, p.z)) < CELLAR_VIEW
 		var full: Node3D = it.get("furniture") if is_instance_valid(it.get("furniture")) else null
+		if it.has("lights") and p.y < float(it.cellar.floor) + 2.0:
+			# A mall's basement has more lamps than the shaders know: give them those nearby.
+			it.cellar.light = MallBuilder.light_near(it.cellar.all, Vector2(p.x, p.z))
+			for m: ShaderMaterial in it.lights:
+				for key_: String in it.cellar.light:
+					m.set_shader_parameter(key_, it.cellar.light[key_])
 		if full != null and full.has_node("Below"):
 			(full.get_node("Below") as Node3D).visible = it.below.visible
 

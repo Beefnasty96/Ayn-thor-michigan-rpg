@@ -11,7 +11,7 @@ const NO_VEG := 128
 
 const RAMP_LIFT := 0.0205
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic"]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic", Mall.KIND]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -104,6 +104,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.level(t)
 	Hospital.level(t)
 	AllMart.pave(t)
+	Mall.level(t)
+	Mall.pave(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -115,8 +117,10 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
 	AllMart.uncover(t)
 	Hospital.uncover(t)
+	Mall.uncover(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
+	Mall.prepare(t)
 	WeedShop.prepare(t)
 	Hospital.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
@@ -126,6 +130,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
 	Hospital.rename(buildings, listings)
+	Mall.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
@@ -151,6 +156,9 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["bunkers"] = Bunkers.plan(t, occ, plans, out.sewers)
 		t["bunkers"] = out.bunkers
 		ground.leave_out(out.sewers.covers.map(func(c): return c.ring))
+		for m: Dictionary in Mall.near(Vector2i(t.i, t.j)):
+			if m.has("base"):
+				ground.leave_out((m.base.cut as Array).map(func(r): return Mall.local(m, Vector2i(t.i, t.j), r)))
 		out["roads"] = _road_mesh(vec.get("roads", []), ground, edges)
 		out["edges"] = StreetEdges.draw(edges, ground)
 		StreetEdges.paint(edges, t)
@@ -161,8 +169,9 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
+		out["mall"] = MallExterior.build(t, plans, occ)
 		var fittings := []
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
 			if out[chain].has("tris"):
 				fittings.append(out[chain].tris)
 				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
@@ -646,11 +655,17 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 					# they would show through into the neighbour's rooms).
 					spans = InteriorBuilder.party_spans(occ, p0, p1, Vector2(outward.x, outward.z), bi)
 				var w: Dictionary = walls[q]
+				if b.has("mall"):
+					# Every department store has walls of its own.
+					wall_top = Mall.top(b, q)
+					finish = Mall.finish(b.mall, b.mall.who[q])
+					wall = finish.wall
+					split = floor0 + float(finish.base_h)
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
 				if Hospital.is_wing(b):
 					pieces = Hospital.open_links(pieces, plans[bi], q, floor0)
-				if (b.has("amt") or b.has("vv") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
+				if (b.has("amt") or b.has("vv") or b.has("mall") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
 					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
 					for pc: Array in pieces:
 						var a := p0 + e * float(pc[0])
@@ -690,6 +705,33 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 			for k in 3:
 				uvs.append(fr.to_f(Vector2(r[q + k * 2], r[q + k * 2 + 1])))
 			_add_tri(idx, verts, i0, i0 + 1, i0 + 2, Vector3.UP)
+		for over: Dictionary in Mall.above(b, Vector2i(t.i, t.j)) if b.has("mall") else []:
+			for w: Array in over.walls:
+				var i0 := verts.size()
+				var a: Vector2 = w[0]
+				var c: Vector2 = w[1]
+				var nrm := Vector3(w[2].x, 0, w[2].y)
+				var long := a.distance_to(c)
+				verts.append_array([Vector3(a.x, w[3], a.y), Vector3(c.x, w[3], c.y), Vector3(c.x, w[4], c.y), Vector3(a.x, w[4], a.y)])
+				norms.append_array([nrm, nrm, nrm, nrm])
+				cols.append_array([w[5], w[5], w[5], w[5]])
+				uvs.append_array([Vector2(0, float(w[3]) - floor0), Vector2(long, float(w[3]) - floor0), Vector2(long, float(w[4]) - floor0), Vector2(0, float(w[4]) - floor0)])
+				uv2s.append_array([Vector2(0, -long), Vector2(0, -long), Vector2(0, -long), Vector2(0, -long)])
+				for n in 4:
+					custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(float(w[4]) - floor0, 0.0)])
+				_add_tri(idx, verts, i0, i0 + 1, i0 + 2, nrm)
+				_add_tri(idx, verts, i0, i0 + 2, i0 + 3, nrm)
+			for q in range(0, over.r.size(), 6):
+				var i0 := verts.size()
+				for n in 3:
+					var p := Vector2(over.r[q + n * 2], over.r[q + n * 2 + 1])
+					verts.append(Vector3(p.x, over.z, p.y))
+					norms.append(Vector3.UP)
+					cols.append(roof)
+					uvs.append(fr.to_f(p))
+				_add_tri(idx, verts, i0, i0 + 1, i0 + 2, Vector3.UP)
+			uv2s.resize(verts.size())
+			custom.resize(verts.size() * 4)
 		uv2s.resize(verts.size())
 		custom.resize(verts.size() * 4)
 	if idx.is_empty():

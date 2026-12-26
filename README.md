@@ -682,6 +682,41 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --hospital=walk --only=hurley`, and with a display `--hospital=views` and `--hospital=outside`
   (see `hospital_test.gd`).
 
+## Shopping malls
+![Somerset Collection, three floors round a fountain](docs/screenshots/malls/somerset.jpg)
+![Its food court](docs/screenshots/malls/food_court.jpg)
+![Both halves of Somerset with the bridge over Big Beaver Road](docs/screenshots/malls/above.jpg)
+![The basement of the Lansing Mall](docs/screenshots/malls/basement.jpg)
+
+37 of Michigan's enclosed malls, with their real names and parodies of their stores:
+Somerset Collection North (Troy), Somerset Collection South (Troy), Twelve Oaks Mall (Novi), Oakland Mall (Troy),
+Great Lakes Crossing Outlets (Auburn Hills), Fairlane Town Center (Dearborn), Briarwood Mall (Ann Arbor), Macomb Mall
+(Roseville), Southland Center (Taylor), Westland Shopping Center (Westland), Laurel Park Place (Livonia), Lakeside
+Mall (Sterling Heights), The Mall of Monroe (Monroe), Adrian Mall (Adrian), Meridian Mall (Okemos), Lansing Mall
+(Lansing), Jackson Crossing (Jackson), Westwood Mall (Jackson), Genesee Valley Center (Flint), Courtland Center
+(Burton), Dort Mall (Flint), Fashion Square Mall (Saginaw), Bay City Town Center (Bay City), Midland Mall (Midland),
+Birchwood Mall (Fort Gratiot), Woodland Mall (Kentwood), RiverTown Crossings (Grandville), Rogers Plaza (Wyoming), The
+Lakes Mall (Muskegon), The Crossroads (Portage), Lakeview Square Mall (Battle Creek), The Orchards Mall (Benton
+Harbor), Grand Traverse Mall (Traverse City), Delta Plaza Mall (Escanaba), Midtown Mall (Iron Mountain), Westwood Mall
+(Marquette), Copper Country Mall (Houghton).
+
+- **Like the real ones**: outline, height, concourses, courts, skylights and the place of each department store were read from the
+  public laser scans. A store that Overture Places knows in the mall is there as its parody ("Messy's", "Pineapple", "Off Target");
+  the rest of the space is filled with others, and some of it stands empty, more in malls that do badly or have closed.
+- **Inside** (`mall_builder.gd`, `mall_furnish.gd`): up to three floors with railings and escalators (they stand still), food courts,
+  fountains, a carousel, Santa's hut, kiosks, movie theaters, restrooms, and a layout for each of about 50 kinds of store.
+- **Basements**: stairs in the service rooms lead to a tunnel under the main concourse with up to 16 rooms: loading dock, storage,
+  boilers, trash compactors, security, mannequins, broken arcade games and so on.
+- **Least certain**: where in the mall a small store is, wall materials, and the basements, which are made up. Open-air centers and
+  outlets aren't in.
+- `tools/mall_plans.py` has the plans read by hand, `tools/mall_brands.py` the parodies. `python3 tools/malls.py pull CACHE` fetches
+  the sources and `python3 tools/malls.py build CACHE` writes `game/data/malls.json`; then `python3 tools/make_mall_signs.py`.
+- Code: `mall.gd` (where they stand, ground, doors, roofs), `mall_exterior.gd`, `mall_builder.gd`, `mall_furnish.gd`, `mall_maker.gd`,
+  `furniture_mall.gd` (designs, ids `ml_`).
+- Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --mall=scan [--only=lansing] [--part=0/4] [--furnish=1]`,
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --mall=walk --only=lansing`, and with a display `--mall=inside` and `--mall=outside`
+  (see `mall_test.gd`).
+
 ## Build more of Michigan
 
 Needs Python 3.11+ and `pip install -r tools/requirements.txt`.

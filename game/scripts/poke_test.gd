@@ -78,7 +78,7 @@ func _blame(homes: Array, ring: PackedVector2Array, plan: Dictionary) -> void:
 	for e: Dictionary in homes:
 		var h := HomeFurnish.furnisher(e)
 		for p: Dictionary in h.furnish(e):
-			var maker := HospitalMaker.new()
+			var maker := MallMaker.new()
 			maker.make(p.d, p.s, p.l, HomeFurnish.place(h.s.frame, p, float(e.z)), int(p.seed))
 			HomeFurnish._push_in(maker, h.s, [0, 0, 0, 0], 0)
 			for m: ArrayMesh in [maker.main.mesh(), maker.fine.mesh()]:

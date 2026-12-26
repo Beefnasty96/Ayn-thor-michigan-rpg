@@ -165,7 +165,7 @@ class Site:
 		var out := outside(bi, false)
 		var high := (float(b.e) if b.has("g") else float(b.t)) - (float(out.low) if not out.is_empty() else float(b.b) + 0.3)
 		# The chains' own stores are one storey high, and full.
-		var room: bool = not plan.is_empty() and not b.has("amt") and not (b.has("mcf") and not b.mcf.share)
+		var room: bool = not plan.is_empty() and not b.has("amt") and not b.has("mall") and not (b.has("mcf") and not b.mcf.share)
 		if not out.is_empty() and (high < TALL or b.has("g") or not room) and not (out.front and room):
 			return out
 		if room:
@@ -186,13 +186,13 @@ class Site:
 		var is_gable: bool = b.has("g")
 		var g := RoofAccess.gable(b) if is_gable else {}
 		var eave: float = b.e if is_gable else b.t
-		var chain: bool = b.has("amt") or b.has("mcf") or b.has("vv") or b.has("hosp")
+		var chain: bool = b.has("amt") or b.has("mcf") or b.has("vv") or b.has("hosp") or b.has("mall")
 		var found := []
 		for q in ring.size():
 			var p0 := ring[q]
 			var p1 := ring[(q + 1) % ring.size()]
 			var seg := p0.distance_to(p1)
-			if seg < 0.75:
+			if seg < 0.75 or (b.has("mall") and (int(b.mall.who[q]) >= 0 or int(b.mall.ent[q]) >= 0)):
 				continue
 			var e := (p1 - p0) / seg
 			var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)

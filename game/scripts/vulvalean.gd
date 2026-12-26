@@ -70,7 +70,7 @@ static func open_shops(t: Dictionary, grid: Dictionary, listings: Dictionary) ->
 		for s: Array in shops_near(Vector2i(t.i, t.j)):
 			var p := McFatface._local(t, s[0], s[1])
 			var bi := McFatface._building_at(buildings, p)
-			if bi >= 0 and not (buildings[bi].has("vv") or buildings[bi].has("mcf") or buildings[bi].has("amt")):
+			if bi >= 0 and not (buildings[bi].has("vv") or buildings[bi].has("mcf") or buildings[bi].has("amt") or buildings[bi].has("mall")):
 				_make_shop(t, buildings, bi, p, int(s[2]), int(s[3]), grid, listings.get(bi, []))
 	var old := RegEx.create_from_string("(?i)valvoline( instant oil change| express care)?")
 	for bi: int in listings:
