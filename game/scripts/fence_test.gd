@@ -179,6 +179,11 @@ func _gates(count: int) -> void:
 		print("AUTOTEST fences: no gates here")
 
 
+func _near(p: Vector3) -> bool:
+	var tile: Dictionary = world._loaded.get(world.tile_of(world.to_world(p)), {})
+	return not tile.is_empty() and not tile.ride.is_empty()
+
+
 ## Can one stand and walk there?
 func _room(mid: Vector3, n: Vector3) -> bool:
 	for x: float in [0.75, 1.5]:
@@ -223,6 +228,9 @@ func _over(count: int) -> void:
 				break
 			var mid: Vector3 = at[0]
 			var n: Vector3 = at[1]
+			# Some reach a little into the next tile, which may only be there as seen from far: no ground to climb down to.
+			if not _near(mid - n * 1.5) or not _near(mid + n * 1.5):
+				continue
 			mid.y = _ground(mid)
 			if not _room(mid, n) or not _room(mid, -n) or not _stand(mid + n * 0.8, -n):
 				continue
