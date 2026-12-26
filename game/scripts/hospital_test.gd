@@ -188,6 +188,7 @@ func _views(main: Node, args: Dictionary) -> void:
 	var want: PackedStringArray = args.get("rooms", "").split(",", false)
 	var each := int(args.get("each", "1"))
 	(main.get_node("Sun") as Node3D).visible = false
+	main.hud.visible = false
 	var cam := Camera3D.new()
 	cam.fov = 76
 	cam.near = 0.05
@@ -222,7 +223,8 @@ func _views(main: Node, args: Dictionary) -> void:
 func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D, path: String) -> void:
 	var c: Vector2 = rooms[0].c
 	var node := Node3D.new()
-	node.position = Vector3(-c.x, 0, -c.y)
+	const UP := 900.0              # (above the landscape)
+	node.position = Vector3(-c.x, UP, -c.y)
 	add_child(node)
 	var mi := MeshInstance3D.new()
 	mi.mesh = r.mesh
@@ -247,8 +249,8 @@ func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D,
 		spots.sort_custom(func(a, b): return absf(a.distance_to(mid) - 4.2) < absf(b.distance_to(mid) - 4.2))
 		var a := s.frame.to_uv(spots[0])
 		var b := s.frame.to_uv(mid)
-		cam.position = Vector3(a.x - c.x, float(e.z) + 1.75, a.y - c.y)
-		cam.look_at(Vector3(b.x - c.x, float(e.z) + 0.95, b.y - c.y))
+		cam.position = Vector3(a.x - c.x, UP + float(e.z) + 1.75, a.y - c.y)
+		cam.look_at(Vector3(b.x - c.x, UP + float(e.z) + 0.95, b.y - c.y))
 		RenderingServer.render_loop_enabled = true
 		for _f in 3:
 			await RenderingServer.frame_post_draw
