@@ -35,6 +35,7 @@ var camera: Camera3D
 var streamer: WorldStreamer
 var vehicle: Vehicle                 ## what we are riding, or null
 var third_person := false
+var outfits := {}                    ## kind of body -> what it wears
 var _pitch := 0.0
 var _shape: CollisionShape3D
 var _ride_yaw := 0.0                 ## looking around while riding, relative to the vehicle
@@ -234,7 +235,7 @@ func swimming() -> bool:
 func set_body(kind: String) -> void:
 	if body != null:
 		body.queue_free()
-	body = Character.create(kind)
+	body = Character.create(kind, outfits.get(kind))
 	body.visible = false
 	add_child(body)
 	if gun != null:
@@ -245,6 +246,18 @@ func set_body(kind: String) -> void:
 		shovel.dress()
 	if pry_bar != null:
 		pry_bar.dress()
+
+
+## Puts on these clothes (see Wardrobe). Call dress_arms() afterward for first person.
+func wear(outfit: Dictionary) -> void:
+	outfits[body.kind] = outfit
+	body.wear(outfit)
+
+
+func dress_arms() -> void:
+	for tool in [gun, axe, shovel, pry_bar]:
+		if tool != null:
+			tool.arms.sleeves_of(body)
 
 
 func set_flying(on: bool) -> void:

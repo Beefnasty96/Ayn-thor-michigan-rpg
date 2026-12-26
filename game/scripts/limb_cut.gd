@@ -9,6 +9,8 @@ class Sheet:
 	var v: PackedVector3Array
 	var n: PackedVector3Array
 	var uv: PackedVector2Array
+	var uv2: PackedVector2Array          ## and what clothes need, see Wardrobe
+	var color: PackedColorArray
 	var b: PackedInt32Array
 	var w: PackedFloat32Array
 	var stay: PackedInt32Array           ## triangles that stay on the body
@@ -19,6 +21,8 @@ class Sheet:
 		v.append(p)
 		n.append(normal)
 		uv.append(at)
+		uv2.append(from.uv2[like])
+		color.append(from.color[like])
 		for k in per:
 			b.append(from.b[like * per + k])
 			w.append(from.w[like * per + k])
@@ -53,11 +57,14 @@ static func cut(c: Character, bone: String, next: String, along: float) -> Dicti
 		var empty := Sheet.new()
 		empty.per = sheets[0].per
 		sheets.append(empty)
-	var edge := PackedInt32Array()       # pairs of corners on the cut, in sheets[0]
 	for s in g.mesh.get_surface_count():
-		_split(sheets[s], g.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX], binds, below, p, plane_n, edge if s == 0 else PackedInt32Array())
+		_split(sheets[s], g.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX], binds, below, p, plane_n, PackedInt32Array())
+	# The stump is where the bare body would be cut: under clothes there may be no skin.
+	var skin_sheet := _sheet(c.bare().surface_get_arrays(0))
+	var edge := PackedInt32Array()       # pairs of corners on the cut, in skin_sheet
+	_split(skin_sheet, c.bare().surface_get_arrays(0)[Mesh.ARRAY_INDEX], binds, below, p, plane_n, edge)
 	if edge.size() >= 6:
-		_stump(sheets[0], sheets[1], edge, plane_n)
+		_stump(skin_sheet, sheets[1], edge, plane_n)
 
 	var stump := ShaderMaterial.new()
 	stump.shader = preload("res://shaders/stump.gdshader")
@@ -82,19 +89,6 @@ static func cut(c: Character, bone: String, next: String, along: float) -> Dicti
 	g.set_surface_override_material(0, skin)
 	if body.get_surface_count() > 1:
 		g.set_surface_override_material(1, stump)
-	# Hair goes with the head.
-	if below.has(sk.find_bone("head")):
-		for h: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
-			if h == g or h.skin == null or not h.visible:
-				continue
-			var hair := _sheet(h.mesh.surface_get_arrays(0))
-			var ends: Array[Transform3D] = []
-			for i in h.skin.get_bind_count():
-				var b := h.skin.get_bind_bone(i)
-				ends.append(sk.global_transform * c.bone_pose(b if b >= 0 else sk.find_bone(h.skin.get_bind_name(i))) * h.skin.get_bind_pose(i))
-			_frozen(off, hair, h.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX], ends, at, tip)
-			materials.append(h.get_surface_override_material(0))
-			h.visible = false
 	c.cuts.append({"below": below, "p": p, "n": plane_n, "bone": top, "along": along})
 	return {"mesh": off, "at": at, "tip": tip, "materials": materials}
 
@@ -104,6 +98,12 @@ static func _sheet(a: Array) -> Sheet:
 	s.v = a[Mesh.ARRAY_VERTEX]
 	s.n = a[Mesh.ARRAY_NORMAL]
 	s.uv = a[Mesh.ARRAY_TEX_UV]
+	if a[Mesh.ARRAY_TEX_UV2] != null and a[Mesh.ARRAY_COLOR] != null:
+		s.uv2 = a[Mesh.ARRAY_TEX_UV2]
+		s.color = a[Mesh.ARRAY_COLOR]
+	else:
+		s.uv2.resize(s.v.size())
+		s.color.resize(s.v.size())
 	s.b = a[Mesh.ARRAY_BONES]
 	s.w = a[Mesh.ARRAY_WEIGHTS]
 	s.per = s.b.size() / s.v.size()
@@ -151,6 +151,7 @@ static func _corner(s: Sheet, a: int, b: int, past: PackedFloat32Array, between:
 	if not between.has(key):
 		var t := past[a] / (past[a] - past[b])
 		between[key] = s.add(s.v[a].lerp(s.v[b], t), s.n[a].lerp(s.n[b], t).normalized(), s.uv[a].lerp(s.uv[b], t), a if t < 0.5 else b, s)
+		s.uv2[between[key]] = s.uv2[a].lerp(s.uv2[b], t)
 	return between[key]
 
 
@@ -181,6 +182,8 @@ static func _arrays(s: Sheet, index: PackedInt32Array) -> Array:
 	a[Mesh.ARRAY_VERTEX] = s.v
 	a[Mesh.ARRAY_NORMAL] = s.n
 	a[Mesh.ARRAY_TEX_UV] = s.uv
+	a[Mesh.ARRAY_TEX_UV2] = s.uv2
+	a[Mesh.ARRAY_COLOR] = s.color
 	a[Mesh.ARRAY_BONES] = s.b
 	a[Mesh.ARRAY_WEIGHTS] = s.w
 	a[Mesh.ARRAY_INDEX] = index
@@ -195,6 +198,8 @@ static func _frozen(mesh: ArrayMesh, s: Sheet, index: PackedInt32Array, poses: A
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var color := PackedColorArray()
 	var out := PackedInt32Array()
 	for i in index:
 		if not number.has(i):
@@ -210,6 +215,8 @@ static func _frozen(mesh: ArrayMesh, s: Sheet, index: PackedInt32Array, poses: A
 			v.append(p - at)
 			n.append(q.normalized())
 			uv.append(s.uv[i])
+			uv2.append(s.uv2[i])
+			color.append(s.color[i])
 			if p.distance_to(at) > tip.distance_to(at):
 				tip = p
 		out.append(number[i])
@@ -218,6 +225,8 @@ static func _frozen(mesh: ArrayMesh, s: Sheet, index: PackedInt32Array, poses: A
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_NORMAL] = n
 	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_TEX_UV2] = uv2
+	a[Mesh.ARRAY_COLOR] = color
 	a[Mesh.ARRAY_INDEX] = out
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return tip

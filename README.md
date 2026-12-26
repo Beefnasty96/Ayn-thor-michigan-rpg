@@ -22,6 +22,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
+  addresses.py    the street address of every building of the state
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
@@ -30,12 +31,13 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
-  characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
+  characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
   weapons/        the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
+                  addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
                   streets/{ri}_{rj}.bin: towns and mapped fences of the whole state
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
@@ -78,11 +80,13 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
-| Fast travel to the next town | Select | T |
+| Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
 | First / third person | R3 | V |
 | Play as the man / the woman | D-pad left | C |
+| Change clothes / close | START | K |
+| In that menu: which part / next piece / next kind / something at random | D-pad up, down / left, right / L1 R1 / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
@@ -104,9 +108,27 @@ Riding the ATV:
 | First / third person | R3 | V |
 
 The HUD shows real latitude/longitude, elevation, tile id, FPS and map download progress.
-Fast travel cycles through 15 places (Detroit, Ann Arbor, Lansing, Grand Rapids, Mackinaw City,
-Marquette, Houghton, …); you hover until that area's map pack has downloaded, then drop in.
+Select opens a screen to type in any address in Michigan, or pick one of 15 towns; you hover until that
+area's map pack has downloaded, then stand in front of the door (see Addresses).
 The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each, cached after).
+
+## Addresses
+
+![House numbers and the screen to type in an address](docs/screenshots/addresses/overview.jpg)
+
+* **Every building has its number on it** (`address_plates.gd`): a plate beside the front door of a house, over the door of a
+  business. Garages, sheds and barns have none, as in real life.
+* **Where the numbers come from** (`tools/addresses.py`): 5.0 million addresses on 205,000 streets. About 24 % of the 4.97 million buildings
+  that can have an address have their real one: from the address points of Kent, Oakland, Muskegon and Allegan counties, the lots
+  of Detroit, OpenStreetMap, and the listings of businesses. 69 % have an **estimate**: the street, the ZIP code and the range of numbers of
+  their side of the block are real (U.S. Census Bureau), the number is where the building stands in that range. Compared with
+  known addresses, 74 % of estimates are on the same street, and half of those are within 22 of the real number. The search says
+  when a number is estimated. 7 % have none: mostly garages and sheds behind houses, and buildings far from any street with numbers.
+* **Going there** (`travel_screen.gd`, `address_book.gd`): with letters on the screen for the buttons or a finger, or a real keyboard.
+  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work. If a number doesn't exist, the nearest one on that street comes up.
+* **More real addresses:** any list of address points can be added with `--points`.
+
+Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=find` (also `go`, `plates`; see `address_test.gd`).
 
 ## Vehicles
 
@@ -123,19 +145,43 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
 
 ![The cast](docs/screenshots/characters/1_cast.jpg)
 
-A man and a woman of about 10,500 triangles and three zombies of about 7,500, each with coarser versions made on
-import for farther away. All five share one 53-bone skeleton (Unreal-style bone names, fingers
-included), so an animation made for one fits the others.
+A man, a woman and three zombies, all made from one low-poly body by adhamasalah (`tools/characters/source/`, CC BY 4.0,
+see [ATTRIBUTION.md](ATTRIBUTION.md)). `body.py` joins its 15 loose parts into one closed skin of 3,450 triangles, gives it bones and
+weights, and reshapes it for each character. Coarser versions for farther away are made on import. All five
+share one skeleton of 37 bones (Unreal-style names; the hand is a mitten and a thumb), so an animation made for one fits the others.
+Textures are 1024 px for the players and 512 px for the zombies. The flat facets come from the shader.
 
 * **Moves so far.** People: idle, walk, run, fall, punch, and holding, aiming and reloading a pistol. Zombies: idle, walk, run, attack, hit, die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
   and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
   The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet.
-* **Changing them:** looks (build, face, skin, hair, clothes, wounds) are numbers in
+* **Changing them:** looks (build, face, skin, wounds) are numbers in
   `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
   `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
 
 Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views --shot=out.png` for pictures.
+
+## Clothes
+
+![The menu](docs/screenshots/clothes/1_menu.jpg)
+![300 zombies, each dressed differently](docs/screenshots/clothes/2_crowd_of_300.jpg)
+
+583 pieces for nine parts of the body (hat, face, neck, shirt, jacket, pants, shoes, gloves, bag) and ten hair styles, worn by the player and
+the zombies. START opens the menu; everything is there to try until it can be found in the world.
+
+* **Made light for crowds.** A dressed person is still one mesh with one material: `wardrobe.gd` sews the pieces onto the body, leaves out
+  the skin nobody sees below them, and keeps what it sewed for the next zombie that looks the same. All pieces share one picture
+  (`game/textures/clothes.jpg`), 128 x 128 pixels each. A dressed zombie has about 4,800 triangles close by, half of that from a few
+  meters on and a quarter or less farther out.
+* **Zombies** get clothes that belong together (nurse, hunter, office, farm, beach ...), torn, dirty and bloody by a second small texture
+  that is the same for all. Their looks are sewn ahead in the background, 40 for each kind of zombie. Far away or out of view they move in coarser steps.
+* **Damage** goes through: bullets and blades meet the bare body, and wounds and cut limbs show on the clothes.
+* **Adding some:** a piece is one line in `tools/characters/catalog.py` (shape, colors, print, who wears it), a new shape a few lines in
+  `garments.py`. `python3 tools/characters/wardrobe.py --out game` makes them all in about a minute; `--sheet DIR` also saves
+  pictures to look through. Every piece already has a weight and a warmth, which nothing uses yet.
+
+Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
+`--clothes=views --count=300 --shot=out.png` for pictures.
 
 ## The pistol
 

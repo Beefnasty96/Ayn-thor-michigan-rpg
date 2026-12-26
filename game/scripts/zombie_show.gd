@@ -111,7 +111,10 @@ func blow(a: Vector3, b: Vector3, joules: float, sharp: bool) -> Dictionary:
 		return {}
 	var hit: Dictionary = all[0]
 	var was_dead := dead
-	var did := injuries.strike(actor, hit.bone, hit.enter, hit.exit, joules)
+	var ends_at: Vector3 = hit.exit
+	if not sharp and BodyHits.part_of(hit.bone) == "head":
+		ends_at = hit.enter - hit.normal * 0.2       # a blunt blow to the skull is felt straight behind where it lands
+	var did := injuries.strike(actor, hit.bone, hit.enter, ends_at, joules)
 	_mark(hit.uv, hit.uv_scale, 0.07 if sharp else 0.04)
 	var off := ""
 	if sharp:
@@ -129,7 +132,7 @@ func blow(a: Vector3, b: Vector3, joules: float, sharp: bool) -> Dictionary:
 			var ends := Geometry3D.get_closest_points_between_segments(hit.enter, hit.enter + (b - a).normalized() * 0.16, low, high)
 			var through := ends[0].distance_to(ends[1]) < 0.045 and ends[1].distance_to(low) > 0.1 * low.distance_to(high)
 			# They hunch: from the front the jaw covers the neck, and a long edge takes both.
-			var jaw: bool = part_of == "head" and (hit.enter as Vector3).distance_to(low.lerp(high, 0.5)) < 0.19 * actor.tall()
+			var jaw: bool = part_of == "head" and (hit.enter as Vector3).distance_to(low.lerp(high, 0.5)) < 0.22 * actor.tall()
 			if through or jaw:
 				bone = "neck_01"
 		if injuries.chop(bone, joules):

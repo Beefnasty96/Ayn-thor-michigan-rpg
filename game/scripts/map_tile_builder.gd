@@ -175,6 +175,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["occ"] = occ
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
+		out["numbers"] = AddressPlates.build(t, plans, looks, occ, grid)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
 	out["ground"] = ImageTexture.create_from_image(Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers))
