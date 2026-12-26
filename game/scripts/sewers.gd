@@ -611,7 +611,7 @@ static func _links(out: Dictionary, t: Dictionary, occ: Dictionary, plans: Array
 	var few := []
 	for bi in plans.size():
 		var p: Dictionary = plans[bi]
-		if not p.has("cellar"):
+		if not p.has("cellar") or p.kind == Mall.KIND:
 			continue
 		var home: bool = p.kind == "house"
 		var ring: PackedVector2Array = occ.rings[bi]

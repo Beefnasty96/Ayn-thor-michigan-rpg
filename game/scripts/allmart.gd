@@ -167,10 +167,7 @@ static func lanes(t: Dictionary, s: Array) -> Array:
 static func pave(t: Dictionary) -> void:
 	if t.has("amt") or t.get("open_water", false):
 		return
-	var m: int = t.m
-	var cell := TILE / m
-	var lc: PackedByteArray = t.lc
-	var changed := false
+	var all := []
 	for s: Array in stores_near(Vector2i(t.i, t.j)):
 		var strips := Speedball.strips(t, s) if s[5] == Speedball.BRAND else []
 		for l: Array in lanes(t, s) if s[5] != Speedball.BRAND else []:
@@ -184,15 +181,25 @@ static func pave(t: Dictionary) -> void:
 				var e := (ring[(q + 1) % ring.size()] - ring[q]).normalized()
 				if (Vector2(e.y, -e.x) if area > 0.0 else Vector2(-e.y, e.x)).dot(to) > 0.9:
 					strips.append([ring[q] + to * 7.0, ring[(q + 1) % ring.size()] + to * 7.0, 9.0])
-		for strip: Array in strips:
-			var box := Rect2(strip[0], Vector2.ZERO).expand(strip[1]).grow(strip[2])
-			for r in range(maxi(0, floori(box.position.y / cell)), mini(m, ceili(box.end.y / cell))):
-				for c in range(maxi(0, floori(box.position.x / cell)), mini(m, ceili(box.end.x / cell))):
-					var p := Vector2(c + 0.5, r + 0.5) * cell
-					var code := lc[r * m + c] & 127
-					if code != GroundPaint.PAVING and code != GroundPaint.WATER and Geometry2D.get_closest_point_to_segment(p, strip[0], strip[1]).distance_to(p) < strip[2]:
-						lc[r * m + c] = GroundPaint.ASPHALT | GroundPaint.NO_VEG
-						changed = true
+		all.append_array(strips)
+	pave_strips(t, all)
+
+
+## Asphalt on strips of ground: [from, to, half as wide].
+static func pave_strips(t: Dictionary, strips: Array) -> void:
+	var m: int = t.m
+	var cell := TILE / m
+	var lc: PackedByteArray = t.lc
+	var changed := false
+	for strip: Array in strips:
+		var box := Rect2(strip[0], Vector2.ZERO).expand(strip[1]).grow(strip[2])
+		for r in range(maxi(0, floori(box.position.y / cell)), mini(m, ceili(box.end.y / cell))):
+			for c in range(maxi(0, floori(box.position.x / cell)), mini(m, ceili(box.end.x / cell))):
+				var p := Vector2(c + 0.5, r + 0.5) * cell
+				var code := lc[r * m + c] & 127
+				if code != GroundPaint.PAVING and code != GroundPaint.WATER and Geometry2D.get_closest_point_to_segment(p, strip[0], strip[1]).distance_to(p) < strip[2]:
+					lc[r * m + c] = GroundPaint.ASPHALT | GroundPaint.NO_VEG
+					changed = true
 	if changed:
 		t.lc = lc
 

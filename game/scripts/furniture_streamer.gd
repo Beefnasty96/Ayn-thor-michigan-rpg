@@ -3,7 +3,8 @@ extends RefCounted
 ## Furnishes the homes near the player (see HomeFurnish) in the background and takes the furniture
 ## away again behind them. Small buildings are furnished whole; in a block of flats only the
 ## rooms round the player are. An All-Mart comes in blocks (AllMartFloor), each on its own; the others
-## are flat pictures of their shelves.
+## are flat pictures of their shelves. A mall comes store by store (MallFurnish), only on the player's floor; what
+## is farther away is made as a plain picture of itself first.
 
 const SHOW := 30.0               ## furnish homes this close (meters)
 const KEEP := 45.0               ## and clear them out past this
@@ -14,6 +15,8 @@ const GROW := 6                  ## a room full of plants counts as this many
 const AROUND := 20.0             ## in bigger ones, rooms this close
 const CELL := 7.0                ## walking this far in a big building brings in the next rooms
 static var blocks_at := [22.0, 30.0]     ## the blocks of an All-Mart come this close and go past this
+const FAR := [55.0, 70.0]        ## the same for the pictures of a mall's stores
+const FLOOR := 3.4               ## stores this much higher or lower than the player are on another floor
 const FINE := 15.0               ## handles, legs and other small parts are drawn this close
 
 var world: WorldStreamer
@@ -88,6 +91,19 @@ static func _rooms(homes: Array, part: String) -> Array:
 	return homes.filter(func(e): return absi(int(e.k) - int(a[0])) <= 1 and c.distance_to(e.c) < AROUND)
 
 
+## Make the picture of a store from afar, as part "far <number>".
+func _start_far(key: String, n: int, e: Dictionary) -> void:
+	var id := WorkerThreadPool.add_task(func():
+		var maker := MallMaker.new()
+		maker.far = true
+		for p: Dictionary in HomeFurnish.furnisher(e).furnish(e):
+			maker.make(p.d, p.s, p.l, HomeFurnish.place(e.room.frame, p, float(e.z)), int(p.seed))
+		_mutex.lock()
+		_done.append([key, "far %d" % n, {"mesh": maker.main.mesh()}])
+		_mutex.unlock())
+	_tasks[id] = key
+
+
 func _start(key: String, part: String, rooms: Array) -> void:
 	var id := WorkerThreadPool.add_task(func():
 		var r := HomeFurnish.build(rooms.filter(func(e): return int(e.k) >= 0))
@@ -115,7 +131,10 @@ func collect(interiors: Dictionary, more := {}) -> void:
 	for e: Array in batch:
 		var it: Dictionary = interiors.get(e[0], more.get(e[0], {}))
 		if it.has("mart"):
-			_put_block(e[0], it, int(e[1]), e[2])
+			if String(e[1]).begins_with("far"):
+				_put_far(it, int(String(e[1]).substr(4)), e[2].mesh)
+			else:
+				_put_block(e[0], it, int(e[1]), e[2])
 			continue
 		if it.get("asked", "") != e[1] or it.node == null or not is_instance_valid(it.node):
 			continue       # left behind meanwhile
@@ -136,27 +155,30 @@ func collect(interiors: Dictionary, more := {}) -> void:
 
 # ------------------------------------------------------------------ All-Mart
 
-## An All-Mart's inside is there: its signs and lamps, and the shelves as they look from afar.
+## An All-Mart's or a mall's inside is there: its signs and lamps, and the shelves as they look from afar.
 func open_mart(it: Dictionary, over: ArrayMesh) -> void:
 	var node := Node3D.new()
 	node.name = "Mart"
 	it.node.add_child(node)
-	var add := func(mesh: ArrayMesh) -> MeshInstance3D:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = WorldAssets.furniture_material()
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.add_child(mi)
-		return mi
-	if over != null:
-		add.call(over)
 	it["mart"] = {}           # number of a home -> {"node", "containers"}, "asked" while it is made
-	it["far"] = {}
+	it["far"] = {}            # ... -> its picture from afar, or null while it is made
+	it["far_node"] = node
 	it["containers"] = []
+	if over != null:
+		_picture(it, over)
 	for n in it.homes.size():
 		if it.homes[n].get("far") != null:
-			it.far[n] = add.call(it.homes[n].far)
+			it.far[n] = _picture(it, it.homes[n].far)
 			it.homes[n].erase("far")
+
+
+func _picture(it: Dictionary, mesh: ArrayMesh) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = WorldAssets.furniture_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	it.far_node.add_child(mi)
+	return mi
 
 
 func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
@@ -169,28 +191,50 @@ func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
 			var d := here - (e.c as Vector2)
 			var o := Vector2(absf(d.dot(e.ex)), absf(d.dot(Vector2(-e.ex.y, e.ex.x)))) - (e.half as Vector2)
 			dist = o.max(Vector2.ZERO).length()
+		var mall: bool = e.of == "mall"
+		if mall and int(e.k) >= 0:
+			if it.far.has(n):
+				if dist > FAR[1] and it.far[n] != null:
+					it.far[n].queue_free()
+					it.far.erase(n)
+			elif dist < FAR[0] and inside:
+				want.append([dist + 20.0, n, true])        # (what is close comes first)
+		if mall and absf(float(e.z) - p.y) > FLOOR:
+			dist = INF
 		if it.mart.has(n):
 			if dist > blocks_at[1] and it.mart[n] is Dictionary:
 				_drop_block(it, n)
 		elif inside and dist < blocks_at[0]:
-			want.append([dist, n])
+			want.append([dist, n, false])
 	want.sort()
 	for w: Array in want:
 		if _tasks.size() >= MAX_JOBS:
 			return
+		if w[2]:
+			it.far[w[1]] = null
+			_start_far(key, w[1], it.homes[w[1]])
+			continue
 		it.mart[w[1]] = "asked"
 		_start(key, str(w[1]), [it.homes[w[1]]])
+
+
+func _put_far(it: Dictionary, n: int, mesh: ArrayMesh) -> void:
+	if it.node == null or not is_instance_valid(it.node) or it.far.get(n) != null:
+		return
+	it.far[n] = _picture(it, mesh)
+	it.far[n].visible = not it.mart.get(n) is Dictionary
 
 
 func _put_block(key: String, it: Dictionary, n: int, r: Dictionary) -> void:
 	if it.node == null or not is_instance_valid(it.node) or it.mart.get(n) is Dictionary:
 		return
-	var node := _node(r)
+	var below := r.has("below")
+	var node := _node(r.below if below else r, it.get("dark") if below else null)
 	it.node.add_child(node)
-	it.mart[n] = {"node": node, "containers": r.get("containers", [])}
+	it.mart[n] = {"node": node, "containers": (r.below if below else r).get("containers", [])}
 	for c: Dictionary in it.mart[n].containers:
 		c["key"] = "%s/%s" % [key, c.key]
-	if it.far.has(n):
+	if it.far.get(n) != null:
 		it.far[n].visible = false
 	_gather(it)
 
@@ -198,7 +242,7 @@ func _put_block(key: String, it: Dictionary, n: int, r: Dictionary) -> void:
 func _drop_block(it: Dictionary, n: int) -> void:
 	it.mart[n].node.queue_free()
 	it.mart.erase(n)
-	if it.far.has(n):
+	if it.far.get(n) != null:
 		it.far[n].visible = true
 	_gather(it)
 

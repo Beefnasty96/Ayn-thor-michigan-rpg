@@ -26,11 +26,13 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	if t.get("open_water", false):
 		return out
 	var done := {}                   # 8 m cell -> [a, b, ...] of the fences there
+	var doorsteps := Mall.doorsteps(t)
 	for f: Dictionary in StreetData.fences(t.i, t.j):
 		var rnd := _hash(t, f.pts[0], 77)
-		out.runs.append({"kind": f.kind, "high": f.high, "tint": tint(f.kind, rnd), "pts": f.pts})
-		for q in f.pts.size() - 1:
-			_enter(done, f.pts[q], f.pts[q + 1], true)
+		for pts: PackedVector2Array in _open(f.pts, doorsteps):
+			out.runs.append({"kind": f.kind, "high": f.high, "tint": tint(f.kind, rnd), "pts": pts})
+			for q in pts.size() - 1:
+				_enter(done, pts[q], pts[q + 1], true)
 	if edges.town.most < 0.02 and t.vec.get("buildings", []).is_empty():
 		return out
 	var w := World.new(t, occ, plans, edges)
@@ -38,6 +40,17 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	for y: Dictionary in yards:
 		_fence(out, w, y, done)
 	return out
+
+
+## A line without what lies in one of the areas.
+static func _open(line: PackedVector2Array, areas: Array) -> Array:
+	var out := [line]
+	for area: PackedVector2Array in areas:
+		var left := []
+		for part: PackedVector2Array in out:
+			left.append_array(Geometry2D.clip_polyline_with_polygon(part, area))
+		out = left
+	return out.filter(func(part): return part.size() > 1)
 
 
 ## A number that is the same for a place in every tile that sees it.

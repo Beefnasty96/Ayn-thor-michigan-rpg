@@ -9,7 +9,7 @@ extends RefCounted
 ## highest ranked one (a hospital with a pharmacy inside is a hospital).
 const RANK := ["hospital", "school", "church", "fire_station", "police", "hotel", "grocery", "library",
 	"museum", "theater", "gym", "bank", "clinic", "restaurant", "bar", "cafe", "convenience", "salon",
-	"auto_service", "mechanic", "store", "warehouse", "office", "apartment", "commercial", "lobby", "mcfatface", "allmart", "weed", "house", "garage",
+	"auto_service", "mechanic", "store", "warehouse", "office", "apartment", "commercial", "lobby", "mcfatface", "allmart", "mall", "weed", "house", "garage",
 	"barn", "greenhouse", "shed"]
 
 ## Interior layout per kind: "rooms" (split into rooms), "hall" (one big room, back rooms
