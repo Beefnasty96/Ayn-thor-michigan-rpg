@@ -114,7 +114,7 @@ The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each
 
 * **Every building has its number on it** (`address_plates.gd`): a plate beside the front door of a house, over the door of a
   business. Garages, sheds and barns have none, as in real life.
-* **Where the numbers come from** (`tools/addresses.py`): 4.95 million addresses on 201,000 streets. About 24 % of the 4.97 million buildings
+* **Where the numbers come from** (`tools/addresses.py`): 5.0 million addresses on 205,000 streets. About 24 % of the 4.97 million buildings
   that can have an address have their real one: from the address points of Kent, Oakland, Muskegon and Allegan counties, the lots
   of Detroit, OpenStreetMap, and the listings of businesses. 69 % have an **estimate**: the street, the ZIP code and the range of numbers of
   their side of the block are real (U.S. Census Bureau), the number is where the building stands in that range. Compared with
