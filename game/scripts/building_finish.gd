@@ -106,6 +106,13 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 			if rng.randf() < 0.5:
 				_base(f, pick([S.CMU_SPLIT, S.CMU_FLUTED, S.BRICK_GLAZED, S.CONCRETE_BOARDS, S.ASHLAR]), pick(CONCRETE), 0.75)
 		"hospital", "clinic":
+			if Hospital.is_wing(b):
+				var look: Array = Hospital.LOOKS.get(Hospital.look_of(b), Hospital.LOOKS.tan)
+				f.wall = S.tint(look[0][0], look[0][1])
+				_base(f, look[1][0], look[1][1], look[2])
+				f.roof = S.tint(S.TPO, Color(0.70, 0.70, 0.68)) if b.hosp.h.i % 3 != 0 else S.tint(S.GRAVEL, Color(0.47, 0.45, 0.41))
+				f.gable = f.wall
+				return f
 			f.wall = pick([_any([S.CONCRETE_PANEL, S.AGGREGATE, S.METAL_PANEL, S.PORCELAIN, S.STUCCO_JOINTS, S.FIBER_CEMENT, S.TRAVERTINE], [Color(0.88, 0.88, 0.85), Color(0.80, 0.78, 0.72),
 				Color(0.70, 0.73, 0.75)]), _any([S.BRICK, S.BRICK_BLEND, S.BRICK_ROMAN, S.BRICK_NORMAN, S.BRICK_STACK], BRICKS)])
 			if rng.randf() < 0.45:

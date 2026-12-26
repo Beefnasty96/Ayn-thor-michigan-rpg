@@ -186,7 +186,7 @@ class Site:
 		var is_gable: bool = b.has("g")
 		var g := RoofAccess.gable(b) if is_gable else {}
 		var eave: float = b.e if is_gable else b.t
-		var chain: bool = b.has("amt") or b.has("mcf") or b.has("vv")
+		var chain: bool = b.has("amt") or b.has("mcf") or b.has("vv") or b.has("hosp")
 		var found := []
 		for q in ring.size():
 			var p0 := ring[q]
@@ -454,6 +454,8 @@ static func _liking(role: String) -> float:
 		return 2.0
 	if role in ["bathroom", "restroom", "exam", "patient", "hotel_room", "apartment", "bedroom", "cells", "vault"]:
 		return 7.0
+	if role.begins_with("hp_"):
+		return 5.0                   # operating rooms and the like
 	return 4.0
 
 
@@ -506,6 +508,9 @@ static func choose_inside(b: Dictionary, planner: FloorPlanner, solved: Dictiona
 			continue
 		if k == 0 and planner.doors.any(func(d): return (d.zone as Rect2).intersects(keep)):
 			continue
+		# The openings between the wings of a hospital.
+		if planner.doors.any(func(d): return d.has("link") and keep.grow(0.1).intersects(Rect2(d.c, Vector2.ZERO).grow(1.3))):
+			continue
 		var ok := true
 		for u: float in [-0.48, 0.0, 0.48]:
 			for v: float in [0.05, 0.5, 0.95, 1.33]:
@@ -515,7 +520,7 @@ static func choose_inside(b: Dictionary, planner: FloorPlanner, solved: Dictiona
 		var hole := Rect2(p + side * HATCH * 0.5, Vector2.ZERO).expand(p - side * HATCH * 0.5).expand(p + n * HATCH)
 		hole = hole.expand(p + side * HATCH * 0.5 + n * HATCH)
 		var land := _beside_hatch(b, ring, fr, p, n, side)
-		if land == Vector3.INF:
+		if land == Vector3.INF or Hospital.roof_busy(b, fr.to_uv(p + n * HATCH * 0.5), 1.1) or Hospital.roof_busy(b, Vector2(land.x, land.z), 0.6):
 			continue
 		best_score = score
 		var rim := -INF

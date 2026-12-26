@@ -325,9 +325,16 @@ func _keep_free(m: Dictionary) -> void:
 		var p: Vector2 = d.p
 		_blocked.append(Rect2(p - side, Vector2.ZERO).expand(p + side).expand(p + side + inward * 0.95))
 		points.append(p + inward * 0.5)
-	if absf(_z - float(planner.look.floor)) < 0.1:
+	var storey := roundi((_z - float(planner.look.floor)) / float(planner.look.storey))
+	for d: Dictionary in planner.doors:
+		# The openings between the wings of a hospital.
+		if d.has("link") and storey >= 0 and ((d.low == 0) if storey == 0 else (d.high > 0)) and planner.room_at(d.c + (d.in as Vector2) * 0.6) == _id:
+			var side := Vector2(-d.in.y, d.in.x) * 1.0
+			_blocked.append(Rect2(d.c - side, Vector2.ZERO).expand(d.c + side).expand(d.c + side + (d.in as Vector2) * 1.3).expand(d.c - side + (d.in as Vector2) * 1.3))
+			points.append(d.c + (d.in as Vector2) * 0.6)
+	if storey == 0:
 		for d: Dictionary in planner.doors:
-			if not m.start and float(d.bay) == 0.0:
+			if d.has("link") or not m.start and float(d.bay) == 0.0 and not d.get("use", "") == "er":
 				continue
 			var c: Vector2 = d.c
 			var inward: Vector2 = d.in

@@ -6,7 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --yaw=30 --pitch=10 --look=0.7: from where; --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean or weed: only those
+##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital or weed: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -17,6 +17,7 @@ var _args: Dictionary
 
 func run(args: Dictionary) -> void:
 	_args = args
+	RenderingServer.render_loop_enabled = false       # only what gets saved is drawn, see _frames()
 	if args.furniture == "views":
 		await _views()
 	elif args.furniture == "poster":
@@ -54,7 +55,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := QueenMaker.new()
+		var maker := HospitalMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -98,12 +99,18 @@ func _views() -> void:
 			holder.add_child(t)
 		cam.position = Vector3(0, 5.6, 13.0)
 		cam.look_at(Vector3(0, 0.62, 2.0))
-		for _f in 6:
-			await get_tree().process_frame
+		await _frames()
 		var path := String(_args.path).replace(".png", "_%d.png" % page)
 		get_viewport().get_texture().get_image().save_png(path)
 		print("Saved screenshot ", path, "  vertices ", maker.main.v.size(), " + ", maker.fine.v.size())
 		holder.queue_free()
+
+
+func _frames() -> void:
+	RenderingServer.render_loop_enabled = true
+	for _f in 3:
+		await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = false
 
 
 func _showroom() -> Camera3D:
@@ -129,7 +136,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := QueenMaker.new()
+	var maker := HospitalMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -162,17 +169,16 @@ func _poster() -> void:
 	var pitch := deg_to_rad(float(_args.get("pitch", "23")))
 	cam.position = to + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.look_at(to)
-	for _f in 6:
-		await get_tree().process_frame
+	await _frames()
 	get_viewport().get_texture().get_image().save_png(_args.path)
 	print("Saved screenshot ", _args.path)
 
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean or weed: only those.
+## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital or weed: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "hospital": FurnitureHospital.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
 ## Like in a room: what is a weed shop's comes in one of its looks.
@@ -197,7 +203,7 @@ func _check() -> void:
 	for d: Dictionary in _designs():
 		var styles := FurnitureCatalog.styles(d)
 		for style: String in styles:
-			var m := QueenMaker.new()
+			var m := HospitalMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
 			var look := _look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())
