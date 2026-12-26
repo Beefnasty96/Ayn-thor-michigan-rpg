@@ -356,7 +356,7 @@ street gets curbs, and sidewalks where the map has none. Sidewalks that are on t
 Yards are hardly ever mapped, so the game works them out: every house gets a lot, with side lines in the middle between it and its
 neighbors and a back line in the middle of the block or at the alley.
 
-- **How many:** 80 % of the back yards in cities have a fence, 70 % and 52 % farther out, 30 % in the country. Some front yards have one too.
+- **How many:** 90 % of the back yards in cities have a fence, 83 % and 68 % farther out, 40 % in the country. Some front yards have one too.
 - **Kinds:** chain link, wooden privacy, vinyl, picket, iron, split rail, wire, block and stone walls, hedges, guard rails and concrete
   barriers. Old city blocks have more chain link and iron, suburbs more wood and vinyl. Neighbors share the fence between them.
 - **Gates** beside the house and wide ones in front of a garage (`fence_gates.gd`): X opens and shuts them. They swing away from you and
@@ -369,6 +369,25 @@ neighbors and a back line in the middle of the block or at the alley.
 
 **Check:** `--headless --fixed-fps 60 -- --fences=1 [--at=LON,LAT] [--count=8]` steps up on curbs, walks through gates, climbs, shoots and rides
 the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks whether curbs and fences of neighboring tiles fit together.
+
+## Decks, gutters and power lines
+
+![Decks behind houses](docs/screenshots/trim/decks.jpg)
+![Power lines and gutters](docs/screenshots/trim/lines.jpg)
+
+Worked out in the game from the houses and streets of the map (no map rebuild), drawn with one mesh per part (`trim_kit.gd`).
+
+* **Gutters** (`gutters.gd`): along the eaves of every house, with downspouts at the corners where the walls really stand; some garages too.
+* **Decks** (`yard_decks.gd`): about three in ten houses have one behind them, with a back door onto it. High ones stand on posts and have stairs and
+  a railing (A climbs over it), low ones can be walked onto. `choose()` runs with the building's doors, from near and far, `plan()` once the
+  door has its place between the windows.
+* **Power lines** (`power_lines.gd`): in about 7 of 10 neighborhoods and along as many country roads, on one side of the street, with
+  transformers and a line to the meter of each house nearby. In a grid of streets they follow one direction and the busy streets. None between big
+  buildings downtown. Where a street leaves its tile there is always a pole, so the lines of two tiles meet.
+* `wire.gdshader` never draws a wire thinner than a pixel; it makes it fainter instead, so wires don't flicker.
+
+**Check:** `--headless --fixed-fps 60 -- --trim=1 [--at=LON,LAT] [--count=12]` counts everything, looks at the edges between tiles and walks up on decks
+and in through the back doors. Pictures: `-- --trim=views --shot=PREFIX [--what=deck,house,lines] [--high=1]`.
 
 ## Trees
 

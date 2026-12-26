@@ -249,7 +249,7 @@ static func _stretch(out: Dictionary, site: Site, part: Array, long: float) -> v
 			var d: Vector2 = to[1]
 			var over := Vector2(-d.y, d.x) * side
 			# Between the curb and the sidewalk, or behind that.
-			for off: float in [0.85, 0.55, 3.7] if site.town.at(p) >= StreetEdges.CURBS else [2.6, 3.8]:
+			for off: float in [1.25, 0.95, 3.9] if site.town.at(p) >= StreetEdges.CURBS else [2.6, 3.8]:
 				var foot := p + over * (float(to[2]) + off)
 				if fixed or site.clear(foot) and Rect2(0, 0, TILE, TILE).has_point(foot):
 					at = {"at": foot, "p": p, "d": d, "over": over}
