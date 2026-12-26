@@ -10,33 +10,35 @@ render_mode cull_back;
 #include "res://shaders/facade.gdshaderinc"
 #include "res://shaders/surface_tex.gdshaderinc"
 
-varying flat int v_packed;
-varying flat int v_layer;
-varying flat vec3 v_surface;   // SURFACE[v_layer]
-varying flat int v_base;       // foundation
+// Packed, because phones have room for few varyings: with one too many Godot throws the whole shader away and
+// everything it draws turns white (tools/check_shaders.py).
+varying flat ivec4 v_kind;            // packed, layer, base, slot
+varying flat vec4 v_house;            // storey, top, skirt, id
+varying flat vec4 v_wall;             // SURFACE[v_layer], open
 varying flat vec3 v_base_surface;
-varying flat float v_storey;
-varying flat float v_top;
-varying flat float v_skirt;
-varying flat float v_id;
-varying flat float v_open;     // storeys with an inside to look into
-varying flat int v_slot;
+#define v_packed v_kind.x
+#define v_layer v_kind.y
+#define v_base v_kind.z               // foundation
+#define v_slot v_kind.w
+#define v_storey v_house.x
+#define v_top v_house.y
+#define v_skirt v_house.z
+#define v_id v_house.w
+#define v_surface v_wall.xyz
+#define v_open v_wall.w               // storeys with an inside to look into
 varying vec3 wpos;
 varying vec3 wnrm;
 
 void vertex() {
-	v_storey = max(CUSTOM0.x, 0.5);
-	v_packed = int(CUSTOM0.y + 0.5);
-	v_id = CUSTOM0.z;
-	v_layer = layer_of(COLOR.a);
-	v_surface = SURFACE[v_layer];
-	float r = hash3(mod(v_id, 977.0), 6.0, 1.0);
-	v_base = r < 0.45 ? S_CMU : (r < 0.80 ? S_CONCRETE_OLD : S_FIELDSTONE);
-	v_base_surface = SURFACE[v_base];
-	v_top = floor(CUSTOM0.w / 1024.0) * 0.05;
-	v_skirt = mod(CUSTOM0.w, 1024.0) * 0.05;
-	v_slot = slot_of(v_id);
-	v_open = v_slot >= 0 ? open_ids[v_slot].y : 0.0;
+	float id = CUSTOM0.z;
+	int layer = layer_of(COLOR.a);
+	float r = hash3(mod(id, 977.0), 6.0, 1.0);
+	int base = r < 0.45 ? S_CMU : (r < 0.80 ? S_CONCRETE_OLD : S_FIELDSTONE);
+	int slot = slot_of(id);
+	v_kind = ivec4(int(CUSTOM0.y + 0.5), layer, base, slot);
+	v_house = vec4(max(CUSTOM0.x, 0.5), floor(CUSTOM0.w / 1024.0) * 0.05, mod(CUSTOM0.w, 1024.0) * 0.05, id);
+	v_wall = vec4(SURFACE[layer], slot >= 0 ? open_ids[slot].y : 0.0);
+	v_base_surface = SURFACE[base];
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }

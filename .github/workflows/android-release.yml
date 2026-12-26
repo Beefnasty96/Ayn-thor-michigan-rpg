@@ -29,6 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check that the shaders fit on a phone
+        run: python3 tools/check_shaders.py
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
