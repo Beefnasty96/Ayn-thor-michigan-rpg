@@ -8,11 +8,15 @@ render_mode cull_back, specular_schlick_ggx;
 uniform sampler2D wave_normals : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
 
+#include "res://shaders/boat_hole.gdshaderinc"
+
 varying vec3 local_pos;
+varying vec2 world_pos;
 varying flat vec3 deep;
 
 void vertex() {
 	local_pos = VERTEX;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	int kind = int(COLOR.r * 4.0 + 0.5);
 	vec3 c = vec3(0.10, 0.33, 0.40);                       // Great Lakes: clear blue green
 	if (kind == 1) c = vec3(0.11, 0.27, 0.33);
@@ -39,6 +43,7 @@ void fragment() {
 	float foam = 0.0;
 	float speed = length(UV);
 #ifndef FAR
+	if (boats > 0 && in_boat(world_pos)) discard;
 	if (speed > 0.03) {
 		// The ripples ride on the current. Two copies take turns, each fading out before it has
 		// been stretched too far by currents that differ from place to place.

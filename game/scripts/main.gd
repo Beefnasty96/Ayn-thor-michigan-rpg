@@ -41,6 +41,7 @@ var axe: PlayerAxe
 var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
 var hatches: Hatches
+var boats: Boats                     ## canoes and kayaks
 var _env: Environment
 var ammo: Label
 var shot_note: Label
@@ -122,6 +123,13 @@ func _ready() -> void:
 	player.add_child(pry_bar)
 	pry_bar.setup(player, bullets)
 	pry_bar.landed.connect(_on_axe_landed)
+	boats = Boats.new()
+	boats.name = "Boats"
+	add_child(boats)
+	boats.setup(streamer, bullets, player)
+	player.said.connect(func(what: String):
+		shot_note.text = what
+		_note_left = 2.5)
 	cover = GroundCover.new()
 	cover.name = "GroundCover"
 	add_child(cover)
@@ -178,7 +186,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees") and not _shot.has("boats"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -204,6 +212,11 @@ func _ready() -> void:
 		var test := RideTest.new()
 		add_child(test)
 		test.run.call_deferred(self, _shot)
+
+	elif _shot.has("boats"):
+		var boat_test := BoatTest.new()
+		add_child(boat_test)
+		boat_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("cast"):
 		var cast := CastTest.new()
@@ -333,7 +346,7 @@ func _park_first_atv() -> void:
 
 ## Put the ATV in the nearest open spot in front of the player. False if there is no room.
 func bring_atv() -> bool:
-	if player.vehicle != null:
+	if player.vehicle != null or player.hauling != null:
 		return false
 	var fresh := atv == null
 	if fresh:
@@ -405,6 +418,8 @@ func _hold(delta: float) -> void:
 			if player.vehicle != null:
 				continue
 			if action == "bring_vehicle":
+				if not player.flying and boats.call_one(player) != null:
+					continue                 # at the water: a canoe or kayak
 				if not bring_atv():
 					_travel_msg = "No room for the ATV here: try an open spot outside."
 				elif _travel_msg.begins_with("No room"):
@@ -644,7 +659,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("boats")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -692,6 +707,11 @@ func _update_ride_hud() -> void:
 	speedo.visible = v != null
 	if v != null:
 		speedo.text = "%d mph" % roundi(absf(v.speed) * 2.23694)
+		if v is Boat:
+			prompt.text = "" if absf(v.speed) > 1.5 else (
+				"Left stick paddle and turn   A stop   L3 harder   R3 view   X get out" if pad
+				else "W S paddle   A D turn   Space stop   Shift harder   V view   E get out")
+			return
 		prompt.text = "" if absf(v.speed) > 3.0 else (
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
@@ -712,8 +732,14 @@ func _update_ride_hud() -> void:
 	prompt.text = gates.prompt(pad)
 	if prompt.text != "":
 		return
+	if player.hauling != null:
+		prompt.text = ("%s   Get in   %s   Let go of the rope" if player.hauling.can_board() else "%s   Let go of the rope") % (
+			[["X" if pad else "E", "B" if pad else "R"], ["X" if pad else "E"]][0 if player.hauling.can_board() else 1])
+		return
 	var near := player.vehicle_in_reach() if not player.flying else null
-	prompt.text = "" if near == null else "%s   Ride %s" % ["X" if pad else "E", near.title]
+	prompt.text = "" if near == null or near.offer() == "" else "%s   %s" % ["X" if pad else "E", near.offer()]
+	if near != null and player.rope_in_reach() != null:
+		prompt.text += "   %s   Take its rope" % ("B" if pad else "R")
 
 
 func _process(delta: float) -> void:
@@ -734,11 +760,11 @@ func _process(delta: float) -> void:
 		"FLY (Y)" if player.flying else "WALK", Engine.get_frames_per_second(),
 		streamer.loaded_count(), streamer.pending_count()]
 	if player.vehicle != null:
-		text = text.replace("WALK", "RIDE")
+		text = text.replace("WALK", "ROW" if player.vehicle is Boat else "RIDE")
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nFlashlight: %s   See zombies' bones: %s   Clothes: %s" % (
+		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nFlashlight: %s   See zombies' bones: %s   Clothes: %s" % (
 			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1", "START"] if not Input.get_connected_joypads().is_empty()
 			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X", "K"])
 	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])

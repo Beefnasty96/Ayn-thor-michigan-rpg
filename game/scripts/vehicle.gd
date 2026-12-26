@@ -39,6 +39,10 @@ var seat := Vector3(0, 0.0, 0.25)       ## where the rider's feet-origin is
 var eye := Vector3(0, 1.42, 0.30)
 var chase := Vector3(0, 1.0, 4.0)       ## chase camera: height above and distance behind
 var step_off := 1.15             ## how far to the side the rider gets off
+var reach := 2.6                 ## how close to stand to get on, see gap()
+var shows_player := false        ## the player's own body sits on it, see pose_player()
+var look_back := 1.2             ## seconds until the view goes back to straight ahead
+var hold_view := 1.0             ## and how firmly
 
 # --- controls, -1..1 or 0..1
 var gas := 0.0
@@ -112,6 +116,30 @@ func heading() -> float:
 	return atan2(-f.x, -f.z)
 
 
+## How far it is from somebody who stands at p.
+func gap(p: Vector3) -> float:
+	return global_position.distance_to(p)
+
+
+## What X does here, for the line at the bottom of the screen.
+func offer() -> String:
+	return "Ride %s" % title
+
+
+func approach(who: Player) -> void:
+	who.get_on(self)
+
+
+## Where the rider can step off, best first, seen from the vehicle.
+func step_offs() -> Array:
+	return [Vector3(-step_off, 0, 0.1), Vector3(step_off, 0, 0.1), Vector3(0, 0, 1.5), Vector3(0, 0, -1.6)]
+
+
+## Moves the player's body along, if it shows_player.
+func pose_player(_who: Player) -> void:
+	pass
+
+
 func mount_rider(who: Node3D) -> void:
 	rider = who
 	freeze = false
@@ -133,28 +161,35 @@ func _physics_process(delta: float) -> void:
 	if freeze and rider == null and not _waiting:
 		_animate(delta)
 		return
+	if not _there():
+		return
+	var w := streamer.to_world(global_position)
+	var ground: Array = streamer.surface_at(w, global_position.y + 0.5)
+	_update_water(w, ground[0], delta)
+	_drive(delta)
+	_assist(delta)
+	_park(delta)
+	_animate(delta)
+
+
+## Is the ground here loaded? If not, hang on until it is. And never end up under the world.
+func _there() -> bool:
 	var w := streamer.to_world(global_position)
 	if not streamer.has_surface(w):
-		# The ground here is still loading (or was unloaded): hang on until it exists.
 		if not _waiting:
 			_waiting = true
 			_held_velocity = linear_velocity
 			freeze = true
-		return
+		return false
 	if _waiting:
 		_waiting = false
 		freeze = false
 		linear_velocity = _held_velocity
 	var ground: Array = streamer.surface_at(w, global_position.y + 0.5)
 	if global_position.y < float(ground[0]) - 1.5:
-		# Never end up under the world.
 		place(w, heading())
-		return
-	_update_water(w, ground[0], delta)
-	_drive(delta)
-	_assist(delta)
-	_park(delta)
-	_animate(delta)
+		return false
+	return true
 
 
 func _update_water(w: Vector2, ground: float, delta: float) -> void:

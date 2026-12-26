@@ -17,7 +17,9 @@ extends CharacterBody3D
 ## Riding:
 ##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
 ##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
-##   D-pad up / G       bring the ATV here
+##   D-pad up / G       bring the ATV here, at the water a canoe or kayak
+## In a boat (boat.gd) the left stick paddles as well, and L3 / Shift paddles harder. X at one that lies on land takes its
+## rope, B at one that floats.
 
 const WALK_SPEED := 4.5
 const SPRINT_SPEED := 8.0
@@ -34,6 +36,8 @@ var auto_move := Vector2.ZERO
 var camera: Camera3D
 var streamer: WorldStreamer
 var vehicle: Vehicle                 ## what we are riding, or null
+var hauling: Boat                    ## the boat whose rope we hold, or null
+signal said(what: String)            ## something to tell the player
 var third_person := false
 var outfits := {}                    ## kind of body -> what it wears
 var _pitch := 0.0
@@ -72,7 +76,6 @@ const BEHIND := Vector3(0.45, 0.15, 2.7)   ## the camera in third person, from t
 ## Went through a window.
 signal climbed
 
-const REACH := 2.6                   ## how close to stand to get on a vehicle
 
 
 func _ready() -> void:
@@ -194,11 +197,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		if vehicle != null:
 			get_off()
 		elif not flying:
+			if hauling != null:
+				if hauling.can_board():
+					get_on(hauling)
+				else:
+					let_go()
+				return
 			var v := vehicle_in_reach()
 			if v != null:
-				get_on(v)
+				v.approach(self)
 	elif event.is_action_pressed("toggle_view"):
 		set_third_person(not third_person)
+	elif event.is_action_pressed("reload") and hauling != null:
+		let_go()
+	elif event.is_action_pressed("reload") and rope_in_reach() != null:
+		haul(rope_in_reach())
 	elif event.is_action_pressed("reload") and gun != null:
 		gun.reload()
 	elif event.is_action_pressed("next_weapon") and gun != null and gun.usable():
@@ -299,13 +312,41 @@ func _look(d: Vector2) -> void:
 func vehicle_in_reach() -> Vehicle:
 	var best: Vehicle = null
 	for v: Vehicle in get_tree().get_nodes_in_group("vehicles"):
-		var d := global_position.distance_to(v.global_position)
-		if d < REACH and (best == null or d < global_position.distance_to(best.global_position)):
+		var d := v.gap(global_position)
+		if d < v.reach and (best == null or d < best.gap(global_position)):
 			best = v
 	return best
 
 
+## A floating boat we look at and could pull instead of getting in.
+func rope_in_reach() -> Boat:
+	if vehicle != null or hauling != null or flying or climbing():
+		return null
+	var b := vehicle_in_reach() as Boat
+	if b == null or not b.can_board():
+		return null
+	var to := (b.global_transform * b.to_local(eyes()).clamp(Vector3(0, 0, -b.half), Vector3(0, 0, b.half)) - eyes()).normalized()
+	return b if to.dot(-camera.global_basis.z) > 0.5 else null
+
+
+## Take the rope of a boat: it follows wherever we go.
+func haul(b: Boat) -> void:
+	hauling = b
+	b.take_rope(self)
+
+
+func let_go(why := "") -> void:
+	if hauling == null:
+		return
+	if is_instance_valid(hauling):
+		hauling.drop_rope()
+	hauling = null
+	if why != "":
+		said.emit(why)
+
+
 func get_on(v: Vehicle) -> void:
+	let_go()
 	vehicle = v
 	velocity = Vector3.ZERO
 	_solid_in = 0
@@ -326,8 +367,8 @@ func get_off() -> void:
 	var yaw := v.heading()
 	var side := Basis(Vector3.UP, yaw)
 	var spot := v.global_position + Vector3.UP * 1.2
-	for off: Vector3 in [Vector3(-1, 0, 0.1), Vector3(1, 0, 0.1), Vector3(0, 0, 1.5), Vector3(0, 0, -1.6)]:
-		var p := v.global_position + side * (off * Vector3(v.step_off, 1, 1))
+	for off: Vector3 in v.step_offs():
+		var p := v.global_position + side * off
 		var s := v.streamer.surface_at(v.streamer.to_world(p), v.global_position.y + 0.6)
 		var floor_y: float = maxf(s[0], v.global_position.y - 0.4) if not s.is_empty() else v.global_position.y
 		p.y = floor_y + 0.1
@@ -339,6 +380,7 @@ func get_off() -> void:
 	_solid_in = 3
 	global_position = spot
 	velocity = Vector3(v.linear_velocity.x, 0, v.linear_velocity.z) * 0.3
+	body.transform = Transform3D.IDENTITY
 	camera.fov = 75.0
 	camera.position = EYE
 	set_look(yaw + _ride_yaw, _pitch)
@@ -374,6 +416,10 @@ func eyes() -> Vector3:
 
 ## Move the body to match, and in third person hold the camera behind it.
 func _show_body() -> void:
+	if vehicle != null and vehicle.shows_player:
+		body.visible = true
+		vehicle.pose_player(self)
+		return
 	body.visible = third_person and vehicle == null and not flying
 	var on_ground := is_on_floor() and not climbing() and not flying
 	# Roads and sidewalks are drawn a little above the ground we collide with.
@@ -397,6 +443,8 @@ func _show_body() -> void:
 		body.go(speed, local.z > 0.3 * speed)
 	elif velocity.y > 1.0 or velocity.y < -3.0:
 		body.play("fall", 0.25)
+	if hauling != null:
+		hauling.pose_hauler(self)
 	if not _climb.is_empty():
 		# The head is as low as the window; the feet go over the sill.
 		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
@@ -418,15 +466,17 @@ func _ride(delta: float) -> void:
 	v.steer_input = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
 	v.lean = Input.get_action_strength("lean_forward") - Input.get_action_strength("lean_back")
 	v.handbrake = Input.is_action_pressed("handbrake")
+	if v is Boat:
+		(v as Boat).hard = Input.is_action_pressed("sprint")
 	if auto_move != Vector2.ZERO:
 		v.gas = maxf(-auto_move.y, 0.0)
 		v.brake = maxf(auto_move.y, 0.0)
 		v.steer_input = -auto_move.x
 	# Look straight ahead again a moment after the player stops looking around.
 	_look_idle += delta
-	if _look_idle > 1.2 and v.speed > 2.0:
-		_ride_yaw = lerpf(_ride_yaw, 0.0, 1.0 - exp(-delta * 3.0))
-		_pitch = lerpf(_pitch, 0.0, 1.0 - exp(-delta * 3.0))
+	if _look_idle > v.look_back and v.speed > 2.0:
+		_ride_yaw = lerpf(_ride_yaw, 0.0, 1.0 - exp(-delta * 3.0 * v.hold_view))
+		_pitch = lerpf(_pitch, 0.0, 1.0 - exp(-delta * 3.0 * v.hold_view))
 	follow_vehicle(delta)
 
 
@@ -459,6 +509,8 @@ func follow_vehicle(delta: float) -> void:
 	var s := v.streamer.surface_at(v.streamer.to_world(to), to.y)
 	if not s.is_empty():
 		to.y = maxf(to.y, float(s[0]) + 0.35)
+	if v.water_depth > 0.0:
+		to.y = maxf(to.y, v._water_level + 0.35)
 	camera.global_transform = Transform3D(dir, to)
 
 
@@ -466,9 +518,9 @@ func climbing() -> bool:
 	return not _climb.is_empty() or (ladder != null and ladder.on)
 
 
-## Both hands on a ladder?
+## Are the hands on a ladder, a paddle or a rope?
 func ladder_hands() -> bool:
-	return ladder != null and ladder.on
+	return (ladder != null and ladder.on) or hauling != null or (vehicle != null and vehicle.shows_player)
 
 
 ## Go through a window (or over a fence, FenceGates.way_over()): up to it, over the sill and down on the other side. `way`: Openings.way_through().
@@ -601,6 +653,8 @@ func _physics_process(delta: float) -> void:
 	if stick != Vector2.ZERO:
 		# Finer when looking down the sights.
 		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
+	if hauling != null and (not is_instance_valid(hauling) or flying or climbing()):
+		let_go()
 	_duck(delta)
 	if ladder != null and ladder.on:
 		ladder.move(delta)
@@ -638,7 +692,15 @@ func _move(delta: float) -> void:
 	_hold_left = 0.2 if is_on_floor() or is_on_wall() else _hold_left - delta
 	var depth := _water_depth(delta)
 	speed *= lerpf(1.0, 0.5, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
+	if hauling != null:
+		speed = minf(speed, lerpf(3.2, WALK_SPEED, hauling.afloat))
 	var wish := (transform.basis * Vector3(move.x, 0, move.y)) * speed + _current * clampf(depth - 0.3, 0.0, 1.0)
+	if hauling != null:
+		# Not farther than the rope lets us, if the boat is stuck.
+		var away := global_position - hauling.global_transform * hauling._cleat()
+		away.y = 0.0
+		if away.length() > Boat.ROPE + 0.8 and wish.dot(away) > 0.0:
+			wish -= away.normalized() * wish.dot(away.normalized()) * clampf((away.length() - Boat.ROPE - 0.8) / 2.0, 0.0, 0.85)
 	_heading = Vector3(wish.x, 0, wish.z)
 	velocity.x = wish.x
 	velocity.z = wish.z
