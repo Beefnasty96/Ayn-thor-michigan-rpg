@@ -11,3 +11,4 @@ numba>=0.60
 pyogrio>=0.9
 laspy
 lazrs
+osmium>=4.0

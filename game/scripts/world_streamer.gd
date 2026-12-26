@@ -383,6 +383,10 @@ func _attach(res: Dictionary) -> void:
 		var names := _add_mesh(node, m, assets.sign_material, "StreetNames")
 		names.visibility_range_end = PLATE_VIEW
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for m: ArrayMesh in res.get("numbers", []):
+		var plates := _add_mesh(node, m, assets.sign_material, "HouseNumbers")
+		plates.visibility_range_end = AddressPlates.VIEW
+		plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0], ["hospital", 700.0, 90.0]]:
 		var parts: Dictionary = res.get(chain[0], {})
 		for part: Array in [["near", chain[1]], ["fine", chain[2]], ["tall", 2500.0]]:

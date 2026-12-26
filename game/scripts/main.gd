@@ -7,7 +7,7 @@ extends Node3D
 
 const TREE_DENSITY := 0.45
 
-## Fast travel (Select / Back on the Thor, T on a keyboard) cycles through these.
+## The towns on the travel screen (Select / Back on the Thor, T on a keyboard).
 const DESTINATIONS := [
 	["Traverse City", -85.6206, 44.7631],
 	["Detroit (Campus Martius)", -83.0466, 42.3316],
@@ -48,13 +48,14 @@ var searcher: Searcher
 var entry: EntryMenu                 ## doors and windows
 var gates: FenceGates
 var ladders: Ladders
+var travel: TravelScreen
 var _hud_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
-var _dest := 0
 var _last_kind := 0
 var _travel_to := Vector2.INF   ## world xy we just jumped to, until its ground is known
 var _travel_msg := ""
+var _going := {}                 ## the address we are on the way to, see go_to_address()
 
 
 func _ready() -> void:
@@ -130,6 +131,13 @@ func _ready() -> void:
 	add_child(ladders)
 	ladders.setup(player, streamer, searcher, entry)
 
+	travel = TravelScreen.new()
+	travel.name = "TravelScreen"
+	add_child(travel)
+	travel.setup(player, DESTINATIONS.map(func(d): return d[0]), func(): return streamer.to_world(player.global_position))
+	travel.town_picked.connect(fast_travel)
+	travel.picked.connect(go_to_address)
+
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
 		streamer.far_radius = int(_shot.far)
@@ -144,7 +152,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("fences"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -160,6 +168,10 @@ func _ready() -> void:
 		_enter_test.call_deferred(_shot.enter)
 	elif _shot.has("travel") and not _shot.has("path"):
 		_travel_test.call_deferred(int(_shot.travel))
+	elif _shot.has("address"):
+		var address_test := AddressTest.new()
+		add_child(address_test)
+		address_test.run.call_deferred(self, _shot)
 	elif _shot.has("autotest"):
 		_autotest.call_deferred(float(_shot.autotest))
 	elif _shot.has("ride"):
@@ -315,7 +327,8 @@ func bring_atv() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fast_travel"):
-		fast_travel((_dest + 1) % DESTINATIONS.size())
+		if entry.busy.is_empty() and not player.climbing():
+			travel.open()
 	elif event.is_action_pressed("show_zombie") and player.vehicle == null and not player.flying:
 		show_zombie()
 	elif event.is_action_pressed("show_bones"):
@@ -406,12 +419,89 @@ func _update_gun_hud(delta: float) -> void:
 	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or tool
 
 
+## Go and stand in front of an address (one of AddressBook.find).
+func go_to_address(place: Dictionary) -> void:
+	var st := catalog.status(place.k)
+	if st == MapCatalog.NONE:
+		_travel_msg = "That address isn't on the map." if catalog.has_full_map() else "Going there needs the map index: connect to Wi-Fi and restart."
+		return
+	player.get_off()
+	_going = place
+	_travel_to = Vector2.INF
+	_last_good = place.w
+	_travel_msg = "%s, %s" % [place.title, place.place]
+	player.set_flying(true)
+	player.velocity = Vector3.ZERO
+	# Hover high until the area is downloaded and built.
+	player.global_position = streamer.to_scene(place.w, 450.0)
+
+
+## The area of the address is there: stand on the ground in front of its door.
+func _arrive() -> void:
+	var place := _going
+	_going = {}
+	var k: Vector2i = place.k
+	var tile: Dictionary = streamer._loaded[k]
+	var at: Vector2 = place.at
+	var look := Vector2.ZERO            # from where the player stands to the building
+	var bi := AddressPlates.building_at(tile.occ, at) if not int(place.flags) & AddressBook.NO_BUILDING else -1
+	if bi >= 0:
+		var front := []
+		var doors := InteriorBuilder.all_doors(tile.doors[bi])
+		if doors.is_empty():
+			front = AddressPlates._front_wall(tile.occ.rings[bi], bi, tile.occ, InteriorBuilder.road_grid(tile.data.vec.get("roads", [])))
+		else:
+			var d: Dictionary = doors[0]
+			for o: Dictionary in doors:
+				if doors.size() > 1 and not (tile.doors[bi].get("units", []) as Array).is_empty() and at.distance_to(o.c) < at.distance_to(d.c):
+					d = o
+			front = [d.c, d.in]
+		if not front.is_empty():
+			look = front[1]
+			at = _standing_place(k, front[0], front[1])
+	else:
+		at = _standing_place(k, at, Vector2(0, -1))
+	var w := Vector2(k.x * WorldStreamer.TILE + at.x, (k.y + 1) * WorldStreamer.TILE - at.y)
+	var ground := streamer.height_at(w)
+	var top := streamer.surface_at(w, (streamer.height_at(place.w) if is_nan(ground) else ground) + 1.5)
+	player.set_flying(false)
+	player.velocity = Vector3.ZERO
+	player.global_position = streamer.to_scene(w, (float(top[0]) if not top.is_empty() else ground) + 0.15)
+	if look != Vector2.ZERO:
+		player.set_look(atan2(-look.x, -look.y), 0.0)
+	_last_good = w
+
+
+## A free place a few steps in front of a door, tile-local.
+func _standing_place(k: Vector2i, door: Vector2, inward: Vector2) -> Vector2:
+	var occ: Dictionary = streamer._loaded[k].occ
+	var node: Node3D = streamer._loaded[k].node
+	for far: float in [5.0, 6.5, 4.0, 3.0, 2.2, 8.0, 1.4]:
+		for side: float in [0.0, 1.2, -1.2, 2.5, -2.5]:
+			var p := door - inward * far + inward.orthogonal() * side
+			if InteriorBuilder._inside_other(occ, p, -1) or p.x < 1.0 or p.y < 1.0 or p.x > 999.0 or p.y > 999.0:
+				continue
+			var w := Vector2(k.x * WorldStreamer.TILE + p.x, (k.y + 1) * WorldStreamer.TILE - p.y)
+			if not streamer.water_at(w).is_empty():
+				continue
+			var ground := streamer.surface_at(w, streamer.height_at(w) + 1.5)
+			if ground.is_empty() or not player.fits(streamer.to_scene(w, float(ground[0]) + 0.12)):
+				continue
+			# Nothing between here and the door: a fence, a wall, the car wash.
+			var sight := PhysicsRayQueryParameters3D.create(streamer.to_scene(w, float(ground[0]) + 1.6),
+				node.position + Vector3(door.x - inward.x * 0.5, float(ground[0]) + 1.6, door.y - inward.y * 0.5), 1 | FenceKit.OPEN_LAYER, [player.get_rid()])
+			sight.hit_back_faces = true
+			if get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
+				return p
+	return door - inward * 2.0
+
+
 func fast_travel(index: int) -> void:
 	if not catalog.has_full_map() and index != 0:
 		_travel_msg = "Fast travel needs the map index: connect to Wi-Fi and restart."
 		return
 	player.get_off()
-	_dest = index
+	_going = {}
 	var d: Array = DESTINATIONS[index]
 	var w := _lonlat_to_world(Vector2(d[1], d[2]))
 	_travel_to = w
@@ -478,7 +568,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -492,6 +582,13 @@ func _physics_process(_delta: float) -> void:
 	else:
 		_last_good = w
 	var ground := streamer.height_at(w)
+	if not _going.is_empty():
+		player.velocity = Vector3.ZERO
+		if streamer.has_surface(_going.w):
+			_going["steps"] = int(_going.get("steps", 0)) + 1
+			if _going.steps > 3:               # its collision needs a moment
+				_arrive()
+		return
 	if _travel_to != Vector2.INF and not is_nan(ground):
 		player.global_position.y = ground + 60.0
 		_travel_to = Vector2.INF
@@ -558,6 +655,7 @@ func _process(delta: float) -> void:
 		text = text.replace("WALK", "RIDE")
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Fire", "Aim"]
+		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
 		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel: %s\nFlashlight: %s   See zombies' bones: %s" % (
 			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1"] if not Input.get_connected_joypads().is_empty()
 			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X"])
@@ -567,7 +665,7 @@ func _process(delta: float) -> void:
 			("  (+%d areas queued)" % dl.queued) if dl.queued > 0 else ""]
 	if _travel_msg != "":
 		text += "\n" + _travel_msg
-	if _travel_to != Vector2.INF:
+	if _travel_to != Vector2.INF or not _going.is_empty():
 		text += "  (loading area...)"
 	if catalog.download_error != "":
 		text += "\n" + catalog.download_error
