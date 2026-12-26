@@ -158,7 +158,8 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
   and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
   The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet.
 * **A horde to test the limits** (`zombie_horde.gd`): hold D-pad down for 200 more, as often as you like. Half of them go into the
-  buildings around you (those within about 40 m, on all floors) as long as there is room, the rest stand outside. The screen then shows how many
+  buildings around you (those within about 40 m, on all floors) as long as there is room, the rest stand outside. As you walk, some of those
+  out of sight move into the buildings you come to. The screen then shows how many
   there are, the time each frame takes and how much of that is the graphics chip: if that is much less than the whole frame, the
   processor is what holds it up. Hold D-pad up to take them away. Check: `--horde=1`, and `--horde=views --count=400 --shot=out.png` for pictures.
 * **Changing them:** looks (build, face, skin, wounds) are numbers in

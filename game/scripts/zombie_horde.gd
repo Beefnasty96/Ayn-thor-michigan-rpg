@@ -8,6 +8,7 @@ const INSIDE := 0.5                  ## part of them that goes into buildings, i
 const APART := 0.85                  ## meters between two of them
 const NOT_CLOSER := 3.0              ## to the player, meters
 const FLOOR_EACH := 5.0              ## m² of floor for each zombie: a building with less is full
+const MOVE_IN := 12                  ## at most so many at a time go into the buildings the player comes to
 const LEFT_BEHIND := 400.0           ## those farther away than this are taken away, meters
 const SPEND := 6000                  ## microseconds of each frame for putting them down
 const TRIES := 40                    ## places looked at in a frame for one zombie
@@ -252,7 +253,10 @@ func _tidy() -> void:
 		var d := z.global_position - player.global_position
 		if Vector2(d.x, d.z).length() > LEFT_BEHIND:
 			z.queue_free()
-	for h: Dictionary in _houses():
+	var houses := _houses()
+	if asked == 0:
+		_move_in(houses)
+	for h: Dictionary in houses:
 		if not _in.has(h.key):
 			continue
 		var now := _furniture_of(h.it)
@@ -272,6 +276,34 @@ func _tidy() -> void:
 			else:
 				_lift(z)
 				_place(z, spot)
+
+
+## The buildings the player comes to get theirs from those who are out of sight, or in buildings left behind.
+func _move_in(houses: Array) -> void:
+	var here := {}
+	for h: Dictionary in houses:
+		here[h.key] = true
+	var inside := 0
+	for key: String in _in:
+		inside += _in[key] if here.has(key) else 0
+	var want := mini(MOVE_IN, int(INSIDE * count()) - inside)
+	var cam := get_viewport().get_camera_3d()
+	if want <= 0 or houses.is_empty() or cam == null:
+		return
+	for z: ZombieShow in _all.keys():
+		if here.has(_all[z].key) or z.dead or z.down or z.is_queued_for_deletion():
+			continue
+		var at := z.global_position + Vector3.UP
+		if at.distance_to(cam.global_position) < 60.0 and cam.is_position_in_frustum(at):
+			continue
+		var spot := _spot_inside(houses)
+		if spot.is_empty():
+			return
+		_lift(z)
+		_place(z, spot)
+		want -= 1
+		if want <= 0:
+			return
 
 
 func _stands_free(z: ZombieShow) -> bool:

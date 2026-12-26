@@ -69,15 +69,21 @@ func _check() -> void:
 	_places("after the second")
 	print("HORDE says: ", horde.report().replace("\n", " | "))
 	# Into the nearest building, so that its furniture comes and others get theirs.
-	var near: Dictionary = main.streamer.interiors_near(main.streamer.to_world(player.global_position))[0]
-	var d: Dictionary = near.door
+	var here: Vector2 = main.streamer.to_world(player.global_position)
+	var all: Array = main.streamer.interiors_near(here)
+	var near: Dictionary = all[0] if not all.is_empty() else main.streamer.find_kind(here, "store")
+	var d: Dictionary = main.streamer.door_of(near.k, near.bi)
 	var c: Vector2 = Vector2(d.c) + Vector2(d.in) * 1.5
 	player.global_position = main.streamer.to_scene(Vector2(near.k.x * 1000.0 + c.x, (near.k.y + 1) * 1000.0 - c.y), float(d.floor) + 0.1)
 	await _wait(3.0)
 	while main.streamer.interiors_pending() > 0:
 		await _wait(0.2)
 	await _wait(2.0)
-	_places("with the furniture around the %s" % near.kind)
+	_places("with the furniture around the %s" % d.kind)
+	var with := 0
+	for h: Dictionary in horde._houses():
+		with += horde._in.get(h.key, 0)
+	_say("%d are in the buildings around the player now" % with, with > 30)
 	var one: ZombieShow = _all()[-1]
 	one.free()
 	_say("one less is noticed: %d" % horde.count(), horde.count() == _all().size() - 1)
@@ -98,6 +104,8 @@ func _places(when: String) -> void:
 	for z: ZombieShow in horde._all:
 		var at := z.global_position
 		var key: String = horde._all[z].key
+		if not main.streamer.has_surface(main.streamer.to_world(at)):
+			continue                     # its tile isn't there with --radius=0
 		for o: Vector3 in spots:
 			if o.distance_to(at) < 0.7:
 				bad.append("two at %s" % at)
