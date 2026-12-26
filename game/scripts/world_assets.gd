@@ -89,7 +89,7 @@ func _init(tree_density: float) -> void:
 		m.set_shader_parameter("surface_relief", preload("res://textures/surfaces_relief.jpg"))
 
 	var door := BoxMesh.new()
-	door.size = Vector3(InteriorBuilder.DOOR_W - 0.04, InteriorBuilder.DOOR_H - 0.02, 0.05)
+	door.size = InteriorBuilder.LEAF
 	door.material = door_material
 
 	FenceKit.meshes()

@@ -34,6 +34,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 			await _scan(int(args.get("count", 40)), int(args.get("skip", 0)), args.get("kind", ""))
 		"action":
 			await _action(args.path, args.get("kind", "house"))
+		"doors":
+			await _doors(args.path, args.get("kind", ""), int(args.get("count", 3)), String(args.get("views", "near,other,front,in,open")).split(","))
 		"views":
 			await _views(args.path, args.get("kind", "house"))
 		_:
@@ -447,6 +449,38 @@ func _views(path: String, kind: String) -> void:
 		await _stand(inner, w.way.hole)
 		await shot.call("inside")
 		return
+
+
+## Pictures of doors, close by and along the wall: nothing should show between a shut door and its frame.
+func _doors(path: String, kind: String, count: int, views: PackedStringArray) -> void:
+	var done := 0
+	for e: Array in _around(kind):
+		var d := world.door_of(e[1], e[2])
+		if done >= count or float(d.floor) - float(d.ground) > 0.9 or not await _visit(e[1], e[2]):
+			continue
+		var middle := entry._door_middle({"door": d, "k": e[1]})
+		var out := -Vector3(d.in.x, 0, d.in.y)
+		var along := Vector3(d.e.x, 0, d.e.y)
+		player.set_flying(true)
+		player.set_process(false)
+		player.set_physics_process(false)
+		for v: Array in [["near", out * 0.45 + along * 0.95, along * -0.5], ["other", out * 0.45 - along * 0.95, along * 0.5], ["front", out * 2.6 + along * 0.8, Vector3.ZERO], ["in", out * -1.6 + along * 0.6, Vector3.ZERO]]:
+			if not v[0] in views:
+				continue
+			player.global_position = middle + (v[1] as Vector3) + Vector3.UP * 0.35 - Player.EYE
+			var look := middle + (v[2] as Vector3) - (player.global_position + Player.EYE)
+			player.set_look(atan2(-look.x, -look.z), atan2(look.y, Vector2(look.x, look.z).length()))
+			await main._save_view(path.replace(".png", "_%d_%s.png" % [done, v[0]]))
+		openings.set_door(Openings.key_of(e[1], e[2]), 0, true)
+		await _wait(1.2 if "open" in views else 0.0)
+		player.global_position = middle + out * 1.9 + along * 0.7 + Vector3.UP * 0.35 - Player.EYE
+		var look := middle - (player.global_position + Player.EYE)
+		player.set_look(atan2(-look.x, -look.z), atan2(look.y, Vector2(look.x, look.z).length()))
+		if "open" in views:
+			await main._save_view(path.replace(".png", "_%d_open.png" % done))
+		player.set_process(true)
+		player.set_physics_process(true)
+		done += 1
 
 
 func _action(path: String, kind: String) -> void:

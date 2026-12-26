@@ -126,6 +126,61 @@ func _fire_at(z: ZombieShow, bone: String, up := 0.0, sights := true, side := 0.
 	return _hits[0] if ok and not _hits.is_empty() else {}
 
 
+## Bullets all over the head, from in front, from the sides, from above and from behind: every one that goes into it kills, whoever it is and
+## however they stand.
+func _faces() -> void:
+	for kind: String in Character.ZOMBIES:
+		for move: String in ["idle", "walk", "crawl", "attack"]:
+			var z := _target(kind, 5.0)
+			if not z.actor.moves.has_animation(move):
+				continue
+			z.actor.moves.play(move, 0.0)        # at once: time stands still for this one
+			z.actor.moves.seek(0.4, true)
+			for _f in 3:
+				await get_tree().process_frame
+			var fresh := z.injuries
+			var middle := z.actor.bone_place("head") * z.actor.brain
+			var shots := 0
+			var kills := 0
+			var before := 0
+			var grazes := 0
+			var other := {}
+			var hits := []
+			for turn: float in [0.0, 0.6, -0.6, 1.5, -1.5, PI]:
+				var way := (-_way).rotated(Vector3.UP, turn)          # to where the shot comes from
+				var right := way.cross(Vector3.UP).normalized()
+				var up := right.cross(way)
+				for iy in range(-8, 6):
+					for ix in range(-5, 6):
+						var p := middle + right * ix * 0.02 + up * iy * 0.02
+						var parts := z.passes(p + way * 1.5, p - way * 1.5)
+						if parts.is_empty():
+							continue
+						var part: Dictionary = parts[0]
+						if BodyHits.part_of(part.bone) != "head":
+							if iy > -5 and turn == 0.0:
+								other[part.bone] = other.get(part.bone, 0) + 1
+							continue
+						hits.append(part)
+						var alone := Injuries.new(fresh.toughness)
+						alone.strike(z.actor, part.bone, part.enter, part.exit, 200.0)
+						before += int(alone.dead())
+			# (Only now: whoever is killed falls down.)
+			for part: Dictionary in hits:
+				shots += 1
+				z.injuries = Injuries.new(fresh.toughness)
+				z.dead = false
+				z.down = false
+				var speed := 250.0
+				var left := Ballistics.through_flesh(speed, (part.enter as Vector3).distance_to(part.exit))
+				if z.shot(part, speed, left).killed:
+					kills += 1
+				elif (part.enter as Vector3).distance_to(part.exit) <= Injuries.THROUGH_HEAD:
+					grazes += 1
+			_say("%s, %s: %d shots into the head, %d kill (%d by the brain alone), %d only graze it; from in front, others at that height hit %s" % [kind, move, shots, kills, before, grazes, other],
+				shots > 60 and kills + grazes == shots and grazes < shots * 0.12)
+
+
 func _targets() -> void:
 	# The way with the longest clear view.
 	var best := 0.0
@@ -154,7 +209,8 @@ func _targets() -> void:
 	_say("7 in the chest: dead %s, down %s, broken %s" % [z.dead, z.down, z.injuries.broken.keys()], not z.dead and not z.down)
 	gun.rounds = 7
 	r = await _fire_at(z, "head", 0.0, true, 0.0, z.actor.brain + Vector3(0, -0.10, 0))
-	_say("through the jaw: %s" % [r], not z.dead and r.get("part") != "brain")
+	_say("through the jaw: %s" % [r], z.dead and r.get("killed", false))
+	await _faces()
 
 	# A kneecap: one round, and that leg carries nothing any more.
 	z = _target("zombie_man", minf(best - 2.0, 8.0))
