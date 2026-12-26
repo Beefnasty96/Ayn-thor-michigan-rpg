@@ -209,6 +209,12 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = "allmart"
 		name = AllMart.NAMES[b.amt.brand]
 		plan = AllMart.plan_doors(b, t, ring, area, fl, occ, self_bi)
+	elif b.has("mall"):
+		kind = Mall.KIND
+		name = b.mall.name
+		plan = Mall.plan_doors(b, t, ring, area, occ, self_bi)
+		if plan.is_empty():
+			return {}
 	if not plan.is_empty():
 		if store.get("share", false):
 			# The restaurant in its front keeps its own door.
@@ -257,7 +263,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		lo = lo.min(p)
 		up = up.max(p)
 	plan["bb"] = Rect2(lo, up - lo)
-	if not Hospital.is_wing(b):
+	if not Hospital.is_wing(b) and not b.has("mall"):
 		Cellar.choose(plan, b, ring, absf(area), wall_top - fl < 4.4)
 	return plan
 
@@ -919,6 +925,8 @@ static var debug := false
 static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if plan.is_empty():
 		return {}
+	if b.has("mall"):
+		return MallBuilder.build(b, t, plan)
 	var doors := all_doors(plan)
 	var ring := _ring(b)
 	var area := _signed_area(ring)
