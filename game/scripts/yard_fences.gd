@@ -20,7 +20,7 @@ const NEAR_MAPPED := 3.0         ## no second fence beside one that is on the ma
 
 # ------------------------------------------------------------------ what a tile gets
 
-## {"runs", "gates"} for FenceKit.build().
+## {"runs", "gates"} for FenceKit.build(), and "world" if there are houses.
 static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary) -> Dictionary:
 	var out := {"runs": [], "gates": []}
 	if t.get("open_water", false):
@@ -36,6 +36,7 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	if edges.town.most < 0.02 and t.vec.get("buildings", []).is_empty():
 		return out
 	var w := World.new(t, occ, plans, edges)
+	out["world"] = w
 	var yards := w.yards()
 	for y: Dictionary in yards:
 		_fence(out, w, y, done)
@@ -451,7 +452,8 @@ static func _cross(a: Array, p: Vector2, d: Vector2) -> Variant:
 	return Geometry2D.line_intersects_line(a[0], a[1], p, d)
 
 
-static func _fence(out: Dictionary, w: World, y: Dictionary, done: Dictionary) -> void:
+## The corners of a back yard: [[beside the house on the left, at the back], the same on the right], or [] if it is no use.
+static func corners(y: Dictionary) -> Array:
 	var c: Vector2 = y.c
 	var f: Vector2 = y.f
 	var x: Vector2 = y.x
@@ -465,7 +467,7 @@ static func _fence(out: Dictionary, w: World, y: Dictionary, done: Dictionary) -
 		var p: Variant = _cross(line, c - f * wing, x)
 		var q: Variant = _cross(line, c - f * deep, x)
 		if p == null or q == null:
-			return
+			return []
 		if absf((q - p).dot(x)) > 11.0:              # lots that spread out too much
 			q = p + ((q as Vector2) - p) * 11.0 / absf((q - p).dot(x))
 		at.append([p, q])
@@ -474,7 +476,21 @@ static func _fence(out: Dictionary, w: World, y: Dictionary, done: Dictionary) -
 	var r0: Vector2 = at[1][0]
 	var r1: Vector2 = at[1][1]
 	if (r1 - l1).dot(x) < 4.0 or (r0 - l0).dot(x) < 4.0 or (l0 - l1).dot(f) < 2.5 or (r0 - r1).dot(f) < 2.5:
+		return []
+	return at
+
+
+static func _fence(out: Dictionary, w: World, y: Dictionary, done: Dictionary) -> void:
+	var at := corners(y)
+	if at.is_empty():
 		return
+	var c: Vector2 = y.c
+	var f: Vector2 = y.f
+	var x: Vector2 = y.x
+	var l0: Vector2 = at[0][0]
+	var l1: Vector2 = at[0][1]
+	var r0: Vector2 = at[1][0]
+	var r1: Vector2 = at[1][1]
 	var style := _style(y.rnd, y.town)
 	var kind: int = style.kind
 	# From the walls to the side lines.

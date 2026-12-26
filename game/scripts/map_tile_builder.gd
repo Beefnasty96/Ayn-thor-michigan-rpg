@@ -180,7 +180,17 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings))
 		if not open_water:
 			out["trunks"] = {}
+			var taken: Array = (out.sewers.get("covers", []) as Array).map(func(c): return c.p)
+			for b: Dictionary in out.bunkers:
+				taken.append(b.p)
+			out["tree_houses"] = TreeHouses.plan(t, yards, occ, taken)
+			t["tree_houses"] = out.tree_houses
 			out["woods"] = Woods.plant(t, out.trunks)
+			for h: Dictionary in out.tree_houses:
+				TreeHouseKit.build(h, t)
+				for p: Vector2 in [h.p] + Array(h.roots):
+					var cell := Vector2i((p / float(t.s)).floor())
+					out.trunks[cell] = out.trunks.get(cell, []) + [p]
 			out["bales"] = _bales(t, assets)
 		out["occ"] = occ
 		out["building_shape"] = bld[1]
