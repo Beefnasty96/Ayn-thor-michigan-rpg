@@ -200,6 +200,48 @@ vec3 curtain_color(Win w, float id) {
 	return c * (0.82 + 0.18 * fold);
 }
 
+// What a window shows when you can't look in: a plain room, by parallax. `dir`: the way you look, along the
+// wall, up and into the building.
+vec3 painted_room(Win w, vec3 dir, float storey, float bw, float id) {
+	vec3 lo = vec3(-bw * 0.5 - 0.4, 0.0, 0.0);
+	vec3 hi = vec3(bw * 0.5 + 0.4, storey - 0.3, 3.6);
+	vec3 o = vec3(w.p, 0.0);
+	vec3 t = (mix(lo, hi, step(0.0, dir)) - o) / (dir + vec3(1e-4) * sign(dir + 1e-6));
+	float tm = min(t.x, min(t.y, t.z));
+	vec3 h = o + dir * tm;
+	float r = hash3(float(w.bay) + 7.0, float(w.level), mod(id, 977.0));
+	vec3 paint = mix(vec3(0.62, 0.57, 0.48), vec3(0.50, 0.54, 0.56), r);
+	vec3 c = paint;
+	if (tm == t.y) c = dir.y > 0.0 ? vec3(0.74) : vec3(0.34, 0.27, 0.21);
+	else if (tm == t.x) c = paint * 0.8;
+	return c * mix(0.75, 0.4, h.z / 3.6) * (0.75 + 0.5 * fract(r * 9.0));
+}
+
+// The light (linear) from a window that you can't look into: the painted room behind reflecting glass.
+// `r`: the way you look, mirrored. Without glass (`hole`): cloth, or a dark room.
+// The walls draw it, and window_glass.gdshader over a real room as long as you are far away.
+vec3 closed_glass(Win w, vec3 dir, vec3 r, float storey, float bw, float id, bool cloth, bool hole) {
+	// Sky and ground mirrored in the glass, stronger at a glancing angle.
+	vec3 sky = mix(vec3(0.70, 0.78, 0.86), vec3(0.32, 0.52, 0.80), clamp(r.y * 1.6, 0.0, 1.0));
+	sky = mix(vec3(0.30, 0.33, 0.29), sky, smoothstep(-0.04, 0.04, r.y));
+	float fres = 0.10 + 0.75 * pow(1.0 - dir.z, 4.0);
+	vec3 room = cloth ? curtain_color(w, id) * 0.75 : painted_room(w, dir, storey, bw, id) * 0.62;
+	if (w.style == W_ARCHED) {
+		// Stained glass.
+		float s = hash3(floor(w.p.x / 0.33), floor(w.p.y / 0.35), 4.0);
+		room = 0.55 * (0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + s)));
+	}
+	if (w.style == W_CURTAIN) fres += 0.22;
+	if (hole) {
+		fres = 0.0;
+		if (w.style == W_ARCHED) room = painted_room(w, dir, storey, bw, id);
+		if (!cloth) room *= 0.55;
+	}
+	vec3 g = mix(pow(room, vec3(2.2)), pow(sky, vec3(2.2)), min(fres, 0.9));
+	// The reveal shades the top of the glass.
+	return g * (0.65 + 0.35 * smoothstep(0.0, 0.22, w.size.z - w.p.y)) * 0.95;
+}
+
 // Garage, barn and truck doors, sRGB.
 vec3 big_door(Win w, float id) {
 	float r = hash3(mod(id, 977.0), 8.0, 1.0);

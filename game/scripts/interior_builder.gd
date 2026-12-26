@@ -1243,11 +1243,16 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var parts := planner.pieces((k > 0 or cellar) if up else k < nfl - 1)
 		for r: int in parts:
 			var list: Array = parts[r]
-			if not up and k == nfl - 1 and not planner.keep.is_empty():
-				list = []
-				for part: Variant in parts[r]:
-					list.append_array(RoofAccess.cut_out(part, planner.keep.hole))
+			var cut := []
 			for part: Variant in list:
+				var pieces: Array = planner.trimmed(part) if part is Rect2 else []
+				cut.append_array(pieces if not pieces.is_empty() else [part])
+			if not up and k == nfl - 1 and not planner.keep.is_empty():
+				list = cut
+				cut = []
+				for part: Variant in list:
+					cut.append_array(RoofAccess.cut_out(part, planner.keep.hole))
+			for part: Variant in cut:
 				var poly := PackedVector2Array()
 				if part is Rect2:
 					poly = fr.rect_uv(part)
@@ -1348,19 +1353,30 @@ static func _partition(g: Geo, planner: FloorPlanner, w: Dictionary, fins: Dicti
 		if float(x[1]) - float(x[0]) < 0.02:
 			continue
 		for fc in faces:
-			g.partition(fr.to_uv(FloorPlanner.wall_point(w, x[0], fc[0])), fr.to_uv(FloorPlanner.wall_point(w, x[1], fc[0])), x[0], z, z_top, z,
+			var e := planner.wall_inside(w, x[0], x[1], fc[0])
+			if float(e[1]) - float(e[0]) < 0.02:
+				continue
+			g.partition(fr.to_uv(FloorPlanner.wall_point(w, e[0], fc[0])), fr.to_uv(FloorPlanner.wall_point(w, e[1], fc[0])), e[0], z, z_top, z,
 				fc[1], fc[2], true)
 	for gap: Dictionary in w.gaps:
 		var c: float = gap.t
 		var half: float = float(gap.w) * 0.5
 		var head := z + (2.1 if gap.kind == "door" else minf(2.35, z_top - z - 0.25))
 		for fc in faces:
-			g.partition(fr.to_uv(FloorPlanner.wall_point(w, c - half, fc[0])), fr.to_uv(FloorPlanner.wall_point(w, c + half, fc[0])), c - half,
+			var e := planner.wall_inside(w, c - half, c + half, fc[0])
+			if float(e[1]) - float(e[0]) < 0.02:
+				continue
+			g.partition(fr.to_uv(FloorPlanner.wall_point(w, e[0], fc[0])), fr.to_uv(FloorPlanner.wall_point(w, e[1], fc[0])), e[0],
 				head, z_top, z, fc[1], fc[2], false)
 		# Door frame, so doorways read from across the room.
 		var col: Color = finish.trim
 		for s: float in [-1.0, 1.0]:
-			g.wall(fr.to_uv(FloorPlanner.wall_point(w, c + s * (half - 0.02), 0.0)), fr.to_uv(FloorPlanner.wall_point(w, c + s * (half + 0.07), 0.0)),
+			# (Not through the outside wall, where the doorway is right beside it.)
+			var jamb := c + s * (half + 0.07)
+			for o: float in [-0.09, 0.09]:
+				var e := planner.wall_inside(w, minf(c, jamb), maxf(c, jamb), o)
+				jamb = maxf(jamb, float(e[0])) if s < 0.0 else minf(jamb, float(e[1]))
+			g.wall(fr.to_uv(FloorPlanner.wall_point(w, c + s * (half - 0.02), 0.0)), fr.to_uv(FloorPlanner.wall_point(w, jamb, 0.0)),
 				z, head + 0.08, 0.18, col, false)
 		var l0 := fr.to_uv(FloorPlanner.wall_point(w, c - half, 0.0))
 		var l1 := fr.to_uv(FloorPlanner.wall_point(w, c + half, 0.0))

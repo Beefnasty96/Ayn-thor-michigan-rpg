@@ -4,6 +4,7 @@ extends RefCounted
 ## triangles, so it follows the ground exactly: no gaps underneath, nothing poking through,
 ## and only a few centimeters of lift are needed.
 
+const NO_GRID := Transform2D(Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 const OVERLAP := 0.006          ## pieces overlap a little, or the ground would show in hairlines between them
 
 var n: int
@@ -357,7 +358,7 @@ func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Ve
 				if f > 0.01 and f < 0.99:
 					cuts.append(f)
 					_sample(p0.lerp(p1, f))
-					bent = bent or absf(_z - lerpf(z0, z1, f)) > 0.006
+					bent = bent or absf(_z - lerpf(z0, z1, f)) > 0.003
 	if bent:
 		stops.append_array(cuts)
 	var hides := _by_cellar([p0 - n0 * StreetEdges.GUTTER, p0 + n0 * StreetEdges.STONE, p1 - n1 * StreetEdges.GUTTER, p1 + n1 * StreetEdges.STONE])
@@ -376,9 +377,9 @@ func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Ve
 		var top := lerpf(top0, top1, f)
 		var out := Vector3(-n.x, 0.0, -n.y)
 		_sample(p - n * StreetEdges.GUTTER)
-		acc.add(Vector3(p.x - n.x * StreetEdges.GUTTER, _z + lift + 0.003, p.y - n.y * StreetEdges.GUTTER), _nrm, StreetEdges.GUTTER_COLOR, Vector2(-0.4, along), uv2)
+		acc.add(Vector3(p.x - n.x * StreetEdges.GUTTER, _z + lift + 0.009, p.y - n.y * StreetEdges.GUTTER), _nrm, StreetEdges.GUTTER_COLOR, Vector2(-0.4, along), uv2)
 		_sample(p)
-		acc.add(Vector3(p.x, _z + lift - 0.004, p.y), _nrm, StreetEdges.GUTTER_COLOR * 0.86, Vector2(0.0, along), uv2)
+		acc.add(Vector3(p.x, _z + lift + 0.006, p.y), _nrm, StreetEdges.GUTTER_COLOR * 0.86, Vector2(0.0, along), uv2)
 		acc.add(Vector3(p.x, _z + lift - 0.01, p.y), out, StreetEdges.CURB_COLOR * 0.9, Vector2(0.0, along), uv2)
 		acc.add(Vector3(p.x + n.x * 0.015, _z + top, p.y + n.y * 0.015), (out + _nrm).normalized(), StreetEdges.CURB_COLOR, Vector2(0.1, along), uv2)
 		acc.add(Vector3(p.x + n.x * StreetEdges.STONE, _z + top, p.y + n.y * StreetEdges.STONE), _nrm, StreetEdges.CURB_COLOR, Vector2(0.3, along), uv2)
@@ -394,11 +395,11 @@ func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Ve
 			acc.idx.append_array([a + e, a + e + 6, a + e + 1, a + e, a + e + 5, a + e + 6])
 
 
-## Any shape laid on the ground, `up` meters over it.
-func patch(acc: MapTileBuilder.Acc, ring: PackedVector2Array, up: float, col: Color, uv2: Vector2) -> void:
+## Any shape laid on the ground, `up` meters over it. `grid`: the axes and origin of its texture, if it has one.
+func patch(acc: MapTileBuilder.Acc, ring: PackedVector2Array, up: float, col: Color, uv2: Vector2, grid := NO_GRID) -> void:
 	var tri := Geometry2D.triangulate_polygon(ring)
 	for q in range(0, tri.size(), 3):
-		_lay(acc, PackedVector2Array([ring[tri[q]], ring[tri[q + 1]], ring[tri[q + 2]]]), up, col, uv2)
+		_lay(acc, PackedVector2Array([ring[tri[q]], ring[tri[q + 1]], ring[tri[q + 2]]]), up, col, uv2, grid)
 
 
 ## The asphalt between a street corner and the round curb.
@@ -410,14 +411,15 @@ func corner(acc: MapTileBuilder.Acc, c: Vector2, bend: PackedVector2Array, up: f
 		_lay(acc, PackedVector2Array([root, bend[q], bend[q + 1]]), up, col, uv2)
 
 
-func _lay(acc: MapTileBuilder.Acc, shape: PackedVector2Array, up: float, col: Color, uv2: Vector2) -> void:
+func _lay(acc: MapTileBuilder.Acc, shape: PackedVector2Array, up: float, col: Color, uv2: Vector2, grid := NO_GRID) -> void:
+	var from := grid.affine_inverse() if grid != NO_GRID else grid
 	for poly in _split(shape):
 		if poly.size() < 3:
 			continue
 		var i0 := acc.v.size()
 		for p in poly:
 			_sample(p)
-			acc.add(Vector3(p.x, _z + up, p.y), _nrm, col, Vector2(0.0, 0.3), uv2)
+			acc.add(Vector3(p.x, _z + up, p.y), _nrm, col, from * p if grid != NO_GRID else Vector2(0.0, 0.3), uv2)
 		for k in range(1, poly.size() - 1):
 			MapTileBuilder._add_tri(acc.idx, acc.v, i0, i0 + k, i0 + k + 1, Vector3.UP)
 

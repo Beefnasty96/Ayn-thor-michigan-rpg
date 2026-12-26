@@ -3,6 +3,7 @@
 //   UV  = meters from the centre line, meters along the road
 //   UV2 = drawing order where roads cross, 100 * surface + half width
 //         (surface 0 asphalt, 1 concrete slabs, 2 dirt or gravel with ragged edges,
+//         COLOR.a > 0.01 on concrete: slabs are square,
 //         3 crosswalk paint: bars where COLOR.a < 0.5, else two lines)
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
@@ -51,7 +52,9 @@ void fragment() {
 		c *= (0.72 + 0.5 * n1) * mixed * 2.4;
 	} else if (surface > 0.5) {
 		c *= 0.90 + 0.10 * n1 + 0.07 * (n2 - 0.5);
-		c *= 1.0 - 0.28 * detail * step(fract(UV.y / 1.5), 0.02); // joints between slabs
+		float joint = step(fract(UV.y / 1.5), 0.02);              // between slabs
+		if (COLOR.a > 0.01) joint = max(joint, step(fract(UV.x / 1.5), 0.02));   // pavement downtown
+		c *= 1.0 - 0.28 * detail * joint;
 	} else {
 		float wear = texture(detail_noise, UV * vec2(0.5, 0.05)).r;
 		vec3 tar = ground_at(G_ASPHALT, M_ASPHALT, ground);

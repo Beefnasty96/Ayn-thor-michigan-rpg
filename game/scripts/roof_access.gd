@@ -519,6 +519,7 @@ static func choose_inside(b: Dictionary, planner: FloorPlanner, solved: Dictiona
 			continue
 		var hole := Rect2(p + side * HATCH * 0.5, Vector2.ZERO).expand(p - side * HATCH * 0.5).expand(p + n * HATCH)
 		hole = hole.expand(p + side * HATCH * 0.5 + n * HATCH)
+		hole.position += n * 0.05          # clear of the outside wall, also where that isn't quite straight
 		var land := _beside_hatch(b, ring, fr, p, n, side)
 		if land == Vector3.INF or Hospital.roof_busy(b, fr.to_uv(p + n * HATCH * 0.5), 1.1) or Hospital.roof_busy(b, Vector2(land.x, land.z), 0.6):
 			continue
