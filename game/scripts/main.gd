@@ -45,6 +45,7 @@ var _note_left := 0.0
 var prompt: Label
 var speedo: Label
 var searcher: Searcher
+var wardrobe: ClothesMenu            ## what the player wears
 var entry: EntryMenu                 ## doors and windows
 var gates: FenceGates
 var ladders: Ladders
@@ -122,6 +123,10 @@ func _ready() -> void:
 	entry.name = "EntryMenu"
 	add_child(entry)
 	entry.setup(player, streamer, bullets, searcher)
+	wardrobe = ClothesMenu.new()
+	wardrobe.name = "ClothesMenu"
+	add_child(wardrobe)
+	wardrobe.setup(player, [entry, searcher])
 	gates = FenceGates.new()
 	gates.name = "FenceGates"
 	add_child(gates)
@@ -137,6 +142,7 @@ func _ready() -> void:
 	travel.setup(player, DESTINATIONS.map(func(d): return d[0]), func(): return streamer.to_world(player.global_position))
 	travel.town_picked.connect(fast_travel)
 	travel.picked.connect(go_to_address)
+	wardrobe.rivals.append(travel)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
@@ -152,7 +158,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -183,6 +189,11 @@ func _ready() -> void:
 		var cast := CastTest.new()
 		add_child(cast)
 		cast.run.call_deferred(self, _shot)
+
+	elif _shot.has("clothes"):
+		var clothes_test := ClothesTest.new()
+		add_child(clothes_test)
+		clothes_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("axe"):
 		var axe_test := AxeTest.new()
@@ -250,6 +261,8 @@ func _ready() -> void:
 			crosshair.draw_line(d * 10, d * 20, Color(1, 1, 1, 0.85), 2.0))
 	layer.add_child(crosshair)
 	_park_first_atv.call_deferred()
+	for kind: String in Character.ZOMBIES:
+		Wardrobe.stock_up(kind)
 
 
 func _hud_label(layer: CanvasLayer, size: int, corner: Control.LayoutPreset, offset: Vector2) -> Label:
@@ -412,8 +425,8 @@ func _on_axe_landed(r: Dictionary) -> void:
 func _update_gun_hud(delta: float) -> void:
 	_note_left -= delta
 	shot_note.visible = _note_left > 0.0
-	var shown := gun.usable() and gun.out
-	var tool := (axe.out and axe.usable()) or (shovel.out and shovel.usable())
+	var shown := gun.usable() and gun.out and not wardrobe.is_open()
+	var tool := not wardrobe.is_open() and ((axe.out and axe.usable()) or (shovel.out and shovel.usable()))
 	ammo.visible = shown or tool
 	ammo.text = "Fire axe" if axe.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
 	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or tool
@@ -568,7 +581,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -626,7 +639,9 @@ func _update_ride_hud() -> void:
 	prompt.text = searcher.prompt(pad)
 	if prompt.text == "":
 		prompt.text = entry.prompt(pad)
-	if prompt.text != "" or searcher.is_open() or entry.is_open() or not entry.busy.is_empty():
+	if wardrobe.is_open():
+		prompt.text = ""
+	if prompt.text != "" or searcher.is_open() or wardrobe.is_open() or entry.is_open() or not entry.busy.is_empty():
 		return
 	prompt.text = gates.prompt(pad)
 	if prompt.text != "":
@@ -656,9 +671,9 @@ func _process(delta: float) -> void:
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Fire", "Aim"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel: %s\nFlashlight: %s   See zombies' bones: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X"])
+		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel: %s\nFlashlight: %s   See zombies' bones: %s   Clothes: %s" % (
+			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1", "START"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X", "K"])
 	var dl := catalog.download_progress()
 	if not dl.is_empty():
 		text += "\nDownloading map: %.0f / %.0f MB%s" % [dl.done / 1e6, dl.total / 1e6,

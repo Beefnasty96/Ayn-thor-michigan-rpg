@@ -1,10 +1,11 @@
 """Paints a character's texture: every pixel knows where on the body it lies, so skin, hair, clothes,
-dirt and wounds are placed in 3D and run across the texture's seams without a break."""
+dirt and wounds are placed in 3D and run across the texture's seams without a break. It is all placed on the
+body before it is reshaped, so the same numbers fit everyone."""
 import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-SIZE = 2048
+SIZE = 1024
 
 
 class Noise:
@@ -51,16 +52,12 @@ class Canvas:
             tri_at[y[m], x[m]] = k
             bary[y[m], x[m]] = np.stack([a[m], b[m], c[m]], -1)
         self.mask = tri_at >= 0
-        t, w = vert_tris[tri_at[self.mask]], bary[self.mask]
+        self.tri = tri_at[self.mask]
+        t, w = vert_tris[self.tri], bary[self.mask]
         for name, f in fields.items():
             f = np.asarray(f, np.float32)
             setattr(self, name, np.einsum("ij,ij...->i...", w, f[t]))
         self.n /= np.maximum(np.linalg.norm(self.n, axis=1, keepdims=True), 1e-6)
-
-    def layer(self, path):
-        """A mask image from the source data, sampled at our pixels, 0..1."""
-        im = Image.open(path).convert("L").resize((self.size, self.size), Image.BILINEAR)
-        return np.asarray(im)[self.mask].astype(np.float32) / 255
 
     def image(self, rgb):
         """Back to a picture; colors bleed past the seams so none shows when scaled down."""
@@ -75,110 +72,125 @@ def mix(rgb, color, amount):
     return rgb * (1 - a) + np.asarray(color, np.float32) * a
 
 
-def paint(c, spec, body, masks):
-    """c: Canvas. spec: how this character looks. body: landmarks from build.py."""
+# Where things are on the body, meters. x is to the side.
+EYE = np.array([0.034, 1.657, 0.092])
+BODY = {
+    "eyes": [(1, EYE), (-1, EYE * [-1, 1, 1])], "brow_y": 1.680, "nose_y": 1.619, "mouth": np.array([0, 1.592, 0.092]), "chin_y": 1.556,
+    "ear": np.array([0.090, 1.663, -0.042]), "neck": np.array([0, 1.470, -0.045]), "chest": np.array([0, 1.30, 0.114]), "navel": np.array([0, 1.055, 0.120]),
+    "waist_y": 1.005, "crotch_y": 0.830, "knee_y": 0.490, "bust_y": 1.235, "strap_x": 0.085, "arm_len": 0.300,
+}
+SPOTS = {
+    "neck_l": (0.075, 1.500, 0.020), "neck_r": (-0.075, 1.500, 0.020), "cheek_r": (-0.052, 1.612, 0.072), "belly_l": (0.080, 1.070, 0.100),
+    "shoulder_l": (0.205, 1.400, 0.015), "shoulder_r": (-0.205, 1.400, 0.015), "forearm_l": (0.320, 0.960, 0.015), "forearm_r": (-0.320, 0.960, 0.015),
+    "upperarm_l": (0.265, 1.240, 0.015), "upperarm_r": (-0.265, 1.240, 0.015), "shin_l": (0.115, 0.340, 0.045), "shin_r": (-0.115, 0.340, 0.045),
+}
+WARM = [((0.052, 1.615, 0.075), 0.028, 0.45), ((0, 1.622, 0.095), 0.016, 0.40), ((0.095, 1.665, -0.03), 0.035, 0.6), ((0.285, 1.10, -0.09), 0.05, 0.5),
+        ((0.10, 0.50, 0.06), 0.06, 0.45), ((0.345, 0.725, -0.02), 0.045, 0.5), ((0.10, 0.02, 0.17), 0.05, 0.5)]
+
+
+def paint(c, spec):
+    """c: Canvas. spec: how this character looks."""
     noise = Noise(spec["seed"])
-    p, y, x = c.p, c.p[:, 1], c.p[:, 0]
+    p, body = c.p, BODY
     zombie = spec.get("zombie", False)
     skin = np.array(spec["skin"], np.float32)
     rgb = np.tile(skin, (len(p), 1))
 
-    # --- skin tone: blotches, blood under thin skin, darker creases
-    rgb *= (0.93 + 0.14 * noise(p, 0.09))[:, None]
-    rgb *= (0.97 + 0.06 * noise(p, 0.008, 2))[:, None]
+    # Broad, quiet blotches: the shape itself is all flat facets, and small detail would fight them.
+    rgb *= (0.94 + 0.12 * noise(p, 0.12, 2))[:, None]
     warm = np.zeros(len(p), np.float32)
-    for q, r, a in body["warm"]:
-        warm = np.maximum(warm, a * np.exp(-(((p - q) / r) ** 2).sum(1)))
-    flush = np.array([0.80, 0.42, 0.34]) if not zombie else np.array([0.36, 0.24, 0.26])
-    rgb = mix(rgb, flush, warm * 0.45)
-    lips = c.layer(masks / "mpfb_lips.jpg")
-    rgb = mix(rgb, spec["lips"], lips * 0.75)
-    rgb = mix(rgb, skin * [0.62, 0.42, 0.38], c.layer(masks / "mpfb_aureolae.jpg") * 0.8)
-    nails = np.maximum(c.layer(masks / "mpfb_fingernails.jpg"), c.layer(masks / "mpfb_toenails.jpg"))
-    rgb = mix(rgb, spec.get("nails", skin * 1.12), nails * 0.8)
-    rgb = mix(rgb, [0.22, 0.05, 0.05], c.layer(masks / "mpfb_inside-mouth.jpg"))
-
+    side = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]
+    for q, r, a in WARM:
+        warm = np.maximum(warm, a * np.exp(-(((side - q) / r) ** 2).sum(1)))
+    rgb = mix(rgb, (0.80, 0.42, 0.34) if not zombie else (0.36, 0.24, 0.26), warm * 0.5)
     if zombie:
         rgb = _dead_skin(c, rgb, noise, body, spec)
-
-    # --- muscles: hollows darker and redder, ridges lighter, as if painted by hand
-    hollow, ridge = np.clip(-c.curve, 0, 0.6), np.clip(c.curve, 0, 1)
-    rgb *= 1 - hollow[:, None] * np.array([0.30, 0.40, 0.42]) * spec.get("relief", 1.0)
-    rgb *= 1 + ridge[:, None] * 0.16 * spec.get("relief", 1.0)
-
-    rgb = _face(c, rgb, noise, body, spec)
+    rgb = _chest(c, rgb, spec)
     if "body_hair" in spec:
         rgb = _body_hair(c, rgb, noise, body, spec)
+    rgb = _face(c, rgb, noise, body, spec)
+    rgb = _nails(c, rgb, spec)
 
-    # --- light that never changes: corners are dark, what faces up is lighter
-    ao = np.clip(c.ao, 0, 1) ** 0.8
-    rgb *= (0.42 + 0.58 * ao)[:, None] * (np.array([1, 1, 1]) - (1 - ao)[:, None] * [0.0, 0.10, 0.12])
-    rgb *= (0.95 + 0.07 * c.n[:, 1])[:, None]
-
+    # Light that never changes: corners are dark, what faces up is lighter.
+    ao = np.clip(c.ao, 0, 1)
+    rgb *= (0.46 + 0.54 * ao)[:, None] * (np.array([1, 1, 1]) - (1 - ao)[:, None] * [0.0, 0.10, 0.12])
     if zombie:
-        rgb = _wounds(c, rgb, noise, body, spec)
+        rgb = _wounds(c, rgb, noise, spec)
     for g in spec["clothes"]:
         rgb = _garment(c, rgb, noise, g, body)
     if zombie:
         rgb = _grime(c, rgb, noise, body, spec)
-
-    # --- eyeballs and teeth have their own places in the texture
-    eye = c.eye_uv
-    on_eye = c.part > 0.5
-    r = np.hypot(eye[:, 0], eye[:, 1])
-    e = np.tile(np.array(spec["sclera"], np.float32), (len(p), 1)) * (0.8 + 0.2 * smooth(0.95, 0.5, r))[:, None]
-    ang = np.arctan2(eye[:, 1], eye[:, 0])
-    iris = np.array(spec["iris"], np.float32) * (0.75 + 0.5 * np.abs(np.sin(ang * 9 + r * 6)))[:, None]
-    ir = spec.get("iris_size", 0.52)
-    e = e * smooth(ir - 0.03, ir + 0.03, r)[:, None] + iris * (1 - smooth(ir - 0.03, ir + 0.03, r))[:, None]
-    e = mix(e, np.array(spec["iris"]) * 0.3, np.exp(-(((r - ir) / 0.05) ** 2)) * 0.7)
-    e = mix(e, spec.get("pupil", (0.02, 0.02, 0.02)), 1 - smooth(0.19, 0.24, r))
-    e *= (1 - 0.45 * smooth(0.05, 0.6, eye[:, 1]))[:, None]
-    e = mix(e, [1, 1, 1], (1 - smooth(0.05, 0.10, np.hypot(eye[:, 0] + 0.17, eye[:, 1] - 0.2))) * spec.get("shine", 0.9))
-    rgb = np.where(on_eye[:, None], e, rgb)
-    teeth = c.part < -0.5
-    tooth = np.array(spec.get("teeth", (0.75, 0.70, 0.58)), np.float32) * (0.55 + 0.5 * noise(p, 0.006, 2))[:, None]
-    tooth *= (0.35 + 0.65 * smooth(0.12, 0.35, np.abs(np.sin(x * 420))))[:, None]
-    rgb = np.where(teeth[:, None], tooth, rgb)
     return c.image(rgb)
 
 
+def _ellipse(x, y, wide, high):
+    return np.sqrt((x / wide) ** 2 + (y / high) ** 2)
+
+
 def _face(c, rgb, noise, body, spec):
-    p, y = c.p, c.p[:, 1]
-    hair = np.array(spec["hair"], np.float32)
-    front = c.head * smooth(0.1, 0.4, c.n[:, 2])
-    for side, eye, radius in body["eyes"]:
-        d = p - eye
-        out, up = d[:, 0] * side, d[:, 1]
-        # Socket shadow, then the dark rim of the lids where they touch the eyeball.
-        near = np.exp(-((out / 0.021) ** 2 + ((up - 0.004) / 0.015) ** 2)) * front
-        rgb = mix(rgb, np.array(spec["skin"]) * spec.get("socket", (0.62, 0.48, 0.44)), near * spec.get("socket_depth", 0.5))
-        gap = np.linalg.norm(d, axis=1) - radius
-        rim = (1 - smooth(0.0008, 0.0032, gap)) * smooth(0.0, 0.5, c.head) * (d[:, 2] > -0.002)
-        rgb = mix(rgb, spec.get("lash", (0.09, 0.05, 0.04)), rim * np.where(up > 0, 0.95, 0.5))
-        # Eyebrow
+    p, skin = c.p, np.array(spec["skin"], np.float32)
+    x, y = p[:, 0], p[:, 1]
+    hair, zombie = np.array(spec["hair"], np.float32), spec.get("zombie", False)
+    front = c.head * smooth(0.035, 0.055, p[:, 2])
+    e = spec["eye"]
+    for side, eye in body["eyes"]:
+        out, up = (x - eye[0]) * side, y - eye[1]
+        tilt = up - out * e.get("tilt", 0.08)
+        socket = spec.get("socket", (0.72, 0.55, 0.50))
+        rgb = mix(rgb, skin * socket, smooth(1.5, 0.6, _ellipse(out, up - 0.004, 0.026, 0.019)) * front * spec.get("socket_depth", 0.55))
+        # An almond: two arcs that meet in the corners.
+        wide, high = e["wide"], e["high"]
+        lid = high * np.clip(1 - (out / wide) ** 2, 0, 1)
+        open_ = np.minimum(lid * e.get("upper", 1.0) - tilt, tilt + lid * 0.75)
+        on = smooth(-0.0003, 0.0007, open_) * (np.abs(out) < wide) * front
+        ball = np.tile(np.array(spec["sclera"], np.float32), (len(p), 1)) * smooth(-0.0005, 0.005, open_ + 0.0035)[:, None]
+        r = np.hypot(out + e.get("look", 0.0), up)
+        ball = mix(ball, spec["iris"], smooth(e["iris"] + 0.0005, e["iris"] - 0.0005, r))
+        ball = mix(ball, np.array(spec["iris"]) * 0.35, np.exp(-(((r - e["iris"]) / 0.0008) ** 2)) * 0.7)
+        ball = mix(ball, spec.get("pupil", (0.03, 0.025, 0.025)), smooth(e["iris"] * 0.52, e["iris"] * 0.40, r))
+        ball = mix(ball, (1, 1, 1), smooth(0.0019, 0.0011, np.hypot(x - eye[0] + 0.002, up - 0.0026)) * spec.get("shine", 0.9))
+        rim = np.exp(-(((tilt - lid * e.get("upper", 1.0)) / e["lash"]) ** 2)) * smooth(wide * 1.18, wide * 0.95, np.abs(out + 0.001)) * front
+        rgb = rgb * (1 - on)[:, None] + ball * on[:, None]
+        rgb = mix(rgb, spec.get("lash", (0.10, 0.06, 0.05)), rim * 0.95)
         b = spec["brow"]
         t = (out - b["from"]) / (b["to"] - b["from"])
         mid = b["up"] + b["slope"] * out + b["arch"] * np.sin(np.clip(t, 0, 1) * np.pi)
-        half = b["thick"] * (1 - 0.55 * np.clip(t, 0, 1)) * smooth(-0.03, 0.12, t) * smooth(1.05, 0.7, t)
-        hairs = 0.65 + 0.5 * noise(p, 0.0022, 2, (1.0, 0.5, 1))
-        brow = (1 - smooth(0.6, 1.15, np.abs(up - mid) / np.maximum(half, 1e-5))) * hairs * front * (half > 0.0005)
-        rgb = mix(rgb, hair * 0.7, brow * b.get("dark", 0.95))
-    # The line between the lips, and nostrils (they face down, close to the tip of the nose).
+        half = b["thick"] * (1 - 0.6 * np.clip(t, 0, 1)) * smooth(-0.03, 0.10, t) * smooth(1.05, 0.75, t)
+        brow = smooth(1.1, 0.8, np.abs(up - mid) / np.maximum(half, 1e-5)) * front * (half > 0.0004)
+        rgb = mix(rgb, hair * 0.75, brow * b.get("dark", 0.95))
+    # The nose is only painted: shade beside the bridge and under the tip.
+    ax, ny = np.abs(x), body["nose_y"]
+    bridge = np.exp(-(((ax - 0.0085 - 0.05 * np.clip(1.655 - y, 0, 0.04)) / 0.0045) ** 2)) * smooth(ny - 0.002, ny + 0.012, y) * smooth(1.684, 1.660, y)
+    under = np.exp(-(((y - ny + 0.0035 - 0.10 * ax) / 0.0034) ** 2)) * smooth(0.0165, 0.0110, ax)
+    rgb = mix(rgb, skin * [0.58, 0.42, 0.38], np.maximum(bridge * 0.38, under * 0.70) * front)
+    rgb = mix(rgb, np.minimum(skin * 1.12, 1), smooth(0.006, 0.002, ax) * smooth(ny, ny + 0.006, y) * smooth(1.672, 1.650, y) * front * 0.55)
+    rgb = mix(rgb, (0.14, 0.05, 0.045), smooth(1.25, 0.8, _ellipse(ax - 0.0075, y - ny + 0.0020, 0.0032, 0.0017)) * front * 0.85)
     m = body["mouth"]
-    q = p - m
-    line = np.exp(-((q[:, 1] / 0.0016) ** 2)) * smooth(0.030, 0.018, np.abs(q[:, 0])) * front
-    rgb = mix(rgb, [0.20, 0.07, 0.06], line * 0.75 * (0 if spec.get("zombie") else 1))
+    d, w = y - m[1], spec.get("mouth_wide", 0.024)
+    if zombie:
+        jaw = _ellipse(x, d + 0.004, w * 0.92, 0.0125) + (noise(p, 0.012, 2) - 0.5) * 0.22
+        rgb = mix(rgb, spec["lips"], smooth(1.35, 1.10, jaw) * front * 0.9)
+        rgb = mix(rgb, (0.075, 0.012, 0.012), smooth(1.05, 0.95, jaw) * front)
+        tooth = (np.abs(d - 0.0040) < 0.0030) | (np.abs(d + 0.0125) < 0.0024)
+        gap = np.abs(((x + 0.0016) / 0.0052) % 1 - 0.5) * 2
+        lost = noise(p * [1, 0, 0] + np.where(d > -0.004, 0.0, 0.31)[:, None], 0.007, 1) > 0.66
+        rgb = mix(rgb, np.array(spec["teeth"]) * (0.75 + 0.5 * noise(p, 0.008, 1))[:, None], tooth * smooth(0.95, 0.80, gap) * ~lost * smooth(0.94, 0.84, jaw) * front)
+    else:
+        bow = 0.0016 * np.cos(np.clip(ax / 0.012, 0, 1) * np.pi * 2) * -1
+        upper = np.clip(1 - (ax / w) ** 2, 0, 1) * spec.get("lip", 0.0055)
+        lips = smooth(-0.0006, 0.0006, np.minimum(upper + bow * (ax < 0.012) - d, d + upper * 1.35)) * (ax < w) * front
+        rgb = mix(rgb, np.array(spec["lips"]) * np.where(d > 0, 0.88, 1.05)[:, None], lips * spec.get("lipstick", 0.7))
+        rgb = mix(rgb, (0.24, 0.09, 0.08), np.exp(-(((d + 0.0010 * np.cos(ax / w * 3)) / 0.0011) ** 2)) * smooth(w * 1.05, w * 0.85, ax) * front * 0.85)
+        rgb = mix(rgb, skin * [0.62, 0.46, 0.42], np.exp(-(((d + 0.0135) / 0.0032) ** 2)) * smooth(0.017, 0.006, ax) * front * 0.40)
     if spec.get("stubble"):
-        jaw = c.head * smooth(m[1] + 0.012, m[1] - 0.012, y - 0.30 * np.maximum(m[2] - 0.02 - p[:, 2], 0) * 1.0)
-        jaw = np.maximum(jaw, np.exp(-((q[:, 1] - 0.016) / 0.008) ** 2) * smooth(0.036, 0.022, np.abs(q[:, 0])) * front)
-        jaw *= smooth(body["chin"][1] - 0.035, body["chin"][1] - 0.005, y) * smooth(-0.10, -0.05, p[:, 2] - m[2])
-        rgb = mix(rgb, hair * 0.8, jaw * (0.45 + 0.55 * noise(p, 0.0022, 1)) * spec["stubble"])
+        back = body["mouth"][2] - p[:, 2]
+        jaw = c.head * smooth(m[1] + 0.006, m[1] - 0.010, y - 0.62 * np.maximum(back - 0.012, 0)) * smooth(0.132, 0.112, back)
+        jaw = np.maximum(jaw, smooth(0.0072, 0.0040, np.abs(d - 0.0125 + 0.10 * ax)) * smooth(0.031, 0.024, ax) * front)
+        jaw *= smooth(1.530, 1.545, y)
+        rgb = mix(rgb, hair * 0.85, jaw * (0.75 + 0.35 * noise(p, 0.006, 1)) * spec["stubble"])
     if spec.get("scalp"):
-        s = scalp(p, body, spec["scalp"].get("line", 0.0)) * c.head
-        # Clipped short at the edges, fuller toward the crown.
-        fuzz = (0.7 + 0.3 * noise(p, 0.002, 2)) * smooth(-0.004, 0.012, s) * (0.55 + 0.75 * smooth(0.0, 0.055, s))
-        rgb = mix(rgb, hair, fuzz * spec["scalp"]["dark"])
+        s = scalp(p, body, spec["scalp"].get("line", 0.0)) + (noise(p, 0.010, 2) - 0.5) * 0.006
+        rgb = mix(rgb, hair, smooth(-0.002, 0.005, s) * c.head * spec["scalp"]["dark"])
     return rgb
 
 
@@ -186,27 +198,46 @@ def scalp(p, body, line=0.0):
     """Meters inside the hairline: over 0 is where hair grows."""
     ear, ax = body["ear"], np.abs(p[:, 0])
     z = p[:, 2] - ear[2]
-    front = body["brow_y"] + 0.041 + line - 0.012 * smooth(0.030, 0.058, ax)
-    temple = body["brow_y"] + 0.006 + line * 0.5
-    limit = np.interp(z, [-0.075, -0.030, -0.012, 0.004, 0.022, 0.030, 0.046, 0.080],
-                      [ear[1] - 0.040, ear[1] - 0.030, ear[1] + 0.015, ear[1] + 0.030, ear[1] + 0.032, temple, temple + 0.010, front.max() + 0.03])
-    limit = np.where(z > 0.046, np.minimum(np.maximum(limit, temple), front), limit)
+    front = body["brow_y"] + 0.043 + line - 0.010 * smooth(0.035, 0.060, ax)
+    temple = body["brow_y"] + 0.008 + line * 0.5
+    limit = np.interp(z, [-0.090, -0.045, -0.025, 0.000, 0.030, 0.046, 0.052, 0.080],
+                      [ear[1] - 0.075, ear[1] - 0.060, ear[1] - 0.030, ear[1] + 0.052, ear[1] + 0.010, ear[1] - 0.015, temple, temple + 0.012])
+    limit = np.where(z > 0.095, front, np.where(z > 0.049, np.maximum(limit, np.interp(z, [0.049, 0.100], [temple, front.max()])), limit))
     return p[:, 1] - limit
+
+
+def _chest(c, rgb, spec):
+    p = c.p
+    if not spec.get("nipples"):
+        return rgb
+    r = np.linalg.norm((np.abs(p) * [1, 0, 0] + p * [0, 1, 1] - np.array([0.088, 1.262, 0.10])) * [1, 1, 0.3], axis=1)
+    return mix(rgb, np.array(spec["skin"]) * [0.70, 0.48, 0.44], smooth(0.015, 0.012, r) * 0.7 * smooth(0, 0.05, p[:, 2]))
 
 
 def _body_hair(c, rgb, noise, body, spec):
     p = c.p
-    chest, navel = body["chest"], body["navel"]
-    d = p - chest
-    front = smooth(0.0, 0.4, c.n[:, 2]) * (1 - c.arm)
-    grow = np.exp(-((d[:, 0] / 0.085) ** 2 + (d[:, 1] / 0.06) ** 2))
-    line = np.exp(-((d[:, 0] / 0.018) ** 2)) * smooth(navel[1] - 0.12, navel[1] - 0.04, p[:, 1]) * smooth(chest[1] + 0.02, chest[1] - 0.05, p[:, 1])
-    grow = np.maximum(grow, line * 0.7) * front
-    shin = (1 - c.arm) * smooth(body["knee_y"] + 0.02, body["knee_y"] - 0.08, p[:, 1]) * smooth(0.10, 0.16, p[:, 1]) * 0.45
-    fore = smooth(1.05, 1.25, c.arm_t) * smooth(2.0, 1.8, c.arm_t) * 0.22
-    grow = np.maximum(grow, np.maximum(shin, fore))
-    strands = smooth(0.42, 0.78, noise(p, 0.006, 3, (1.6, 0.7, 1.0)))
-    return mix(rgb, np.array(spec["hair"]) * 0.8, grow * (0.25 + 0.75 * strands) * spec["body_hair"])
+    d = p - body["chest"]
+    front = smooth(0.0, 0.04, p[:, 2]) * (1 - c.arm)
+    grow = np.exp(-((d[:, 0] / 0.085) ** 2 + (d[:, 1] / 0.05) ** 2))
+    line = np.exp(-((d[:, 0] / 0.016) ** 2)) * smooth(0.95, 1.0, p[:, 1]) * smooth(1.30, 1.25, p[:, 1])
+    return mix(rgb, np.array(spec["hair"]) * 0.8, np.maximum(grow, line * 0.6) * front * (0.5 + 0.5 * noise(p, 0.012, 2)) * spec["body_hair"])
+
+
+def _nails(c, rgb, spec):
+    """Lines where the fingers and toes would part, and the nails."""
+    p, skin = c.p, np.array(spec["skin"], np.float32)
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    hand = smooth(2.0, 2.02, c.arm_t)
+    dark = skin * [0.55, 0.38, 0.33]
+    # The four fingers, as grooves down the slab.
+    for g in (-0.0445, -0.0210, 0.0025):
+        rgb = mix(rgb, dark, np.exp(-(((z - g) / 0.0022) ** 2)) * smooth(0.728, 0.712, y) * hand * (x > 0.318) * 0.75)
+    nail = np.array(spec.get("nails", np.minimum(skin * 1.12 + 0.03, 1)))
+    f = np.abs(((z + 0.0680) / 0.0235) % 1 - 0.5) * 0.0235
+    rgb = mix(rgb, nail, smooth(0.0074, 0.0060, f) * smooth(0.612, 0.616, y) * smooth(0.633, 0.628, y) * hand * smooth(0.331, 0.334, x) * 0.8)
+    foot = smooth(0.10, 0.08, y) * smooth(0.135, 0.150, z)
+    toe = np.abs(((x - 0.0520) / 0.0180) % 1 - 0.5) * 0.0180
+    return mix(rgb, dark, smooth(0.0068, 0.0084, toe) * foot * (x > 0.060) * (x < 0.133) * smooth(-0.2, 0.2, c.n[:, 1] + 0.6 * c.n[:, 2]) * 0.8)
 
 
 # ------------------------------------------------------------------ clothes
@@ -225,7 +256,7 @@ def cover(p, arm, arm_t, g, body, noise):
     elif k == "top":
         b = body["bust_y"]
         band = np.minimum(b + 0.055 - 0.25 * np.maximum(ax - 0.05, 0) - y, y - (b - 0.075))
-        strap = np.minimum(0.021 - np.abs(ax - body["strap_x"]), y - b)
+        strap = np.minimum(0.014 - np.abs(ax - body["strap_x"]), y - b)
         d = np.maximum(band, strap)
         # The back is cut higher, between the straps.
         d = np.where(z < body["neck"][2], np.maximum(d, np.minimum(np.minimum(b + 0.105 - y, y - (b - 0.075)), 0.12 - ax)), d)
@@ -276,7 +307,7 @@ def _garment(c, rgb, noise, g, body):
         b = smooth(0.45, 0.55, np.abs((y / 0.075) % 1 - 0.5) * 2)
         col = mix(col, g["plaid"], (a + b) * 0.36)
     ao = np.clip(c.ao, 0, 1)
-    col *= (0.45 + 0.55 * ao)[:, None] * (1 + 0.25 * np.clip(c.curve, -1, 1))[:, None]
+    col *= (0.45 + 0.55 * ao)[:, None]
     # Hem: a stitched line and a thin shadow on the skin beside it.
     col *= (1 - 0.30 * np.exp(-(((d - 0.012) / 0.0014) ** 2)) * (0 if g.get("torn") else 1))[:, None]
     if g.get("torn"):
@@ -302,9 +333,10 @@ def _dead_skin(c, rgb, noise, body, spec):
     return rgb * (1 - 0.42 * ends)[:, None]
 
 
-def _wounds(c, rgb, noise, body, spec):
+def _wounds(c, rgb, noise, spec):
     p = c.p
-    for q, r in body["wounds"]:
+    for at, r in spec["wounds"]:
+        q = np.array(SPOTS[at])
         d = np.linalg.norm((p - q), axis=1) / r + (noise(p, 0.022, 3) - 0.5) * 0.95
         rgb = mix(rgb, np.array(spec["bruise"]) * 0.8, smooth(1.55, 0.95, d) * 0.7)
         rgb = mix(rgb, [0.30, 0.035, 0.03], smooth(1.0, 0.85, d) * 0.95)
@@ -328,6 +360,7 @@ def _grime(c, rgb, noise, body, spec):
     blood = smooth(1.15, 0.75, spread) * front * c.head
     run = smooth(0.50, 0.70, noise(p * [1, 0.10, 1], 0.014, 2)) * np.exp(-((d[:, 0] / 0.045) ** 2))
     blood = np.maximum(blood, run * front * (d[:, 1] < 0) * smooth(-0.42, -0.12, d[:, 1]) * (1 - c.arm))
+    blood = blood * smooth(0.95, 1.10, _ellipse(d[:, 0], d[:, 1] + 0.004, spec.get("mouth_wide", 0.024) * 0.92, 0.0125))     # not over the teeth
     hands = smooth(1.8, 2.15, c.arm_t) * smooth(0.40, 0.62, noise(p + 1.7, 0.05, 3))
     splash = smooth(0.76, 0.84, noise(p + 4.4, 0.11, 4)) * 0.7
     blood = np.maximum(np.maximum(blood, hands), splash * (1 - c.head)) * spec.get("blood", 1.0)

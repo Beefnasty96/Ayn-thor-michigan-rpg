@@ -12,6 +12,7 @@ const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim", "ax
 ## Meters per second at which the feet of the walk and the run don't slide, for a
 ## person 1.75 m tall. Shorter legs take shorter steps.
 const PACE := {"person": {"walk": 1.12, "run": 3.61}, "zombie": {"walk": 0.48, "run": 2.47}}
+const COARSE := 0.22                 ## zombies lose detail at this part of the usual distance: there may be hundreds
 const VIEW := 160.0                  ## not drawn farther away than this, meters
 
 var kind := ""
@@ -21,15 +22,66 @@ var limp: LimpLayer                  ## once a joint is destroyed
 var brain := Vector3(0, 0.09, 0.02)  ## its middle, from the head bone
 var cuts := []                       ## where limbs were cut off, see LimbCut
 var _hips := 1.0
+var outfit := {}                     ## what it wears, see Wardrobe
+var worn := 0.0                      ## how torn and dirty that is, 0 to 1
+var look := ""                       ## the same for all that look the same
+var _seed := 0
+var _owed := 0.0                     ## seconds its moves are behind
 var _own: ShaderMaterial             ## this body's own material, once it has wounds
 static var _materials := {}          ## texture -> material
-static var _arms := {}               ## kind -> its arms alone
+static var _bare := {}               ## kind -> the model's own mesh
+static var _arms := {}               ## look -> its arms alone
 
 
-static func create(which: String) -> Character:
+## With `clothes` (see Wardrobe) or, without, what this kind usually wears: zombies something at random.
+static func create(which: String, clothes = null) -> Character:
 	var c := Character.new()
 	c._load(which)
+	if clothes != null:
+		c.wear(clothes)
+	elif c.is_zombie():
+		var next := Wardrobe.next_look(which)
+		c.wear(next.outfit, next.worn, next.seed)
+	else:
+		c.wear(Wardrobe.START[which])
 	return c
+
+
+## Puts these clothes on, and nothing else.
+func wear(clothes: Dictionary, how_worn := 0.0, seed_ := 0) -> void:
+	outfit = clothes.duplicate()
+	worn = how_worn
+	_seed = seed_
+	look = Wardrobe.key(kind, outfit, worn, _seed)
+	body_mesh().mesh = Wardrobe.mesh(kind, outfit, worn, _seed)
+
+
+## The body under the clothes: what bullets hit.
+func bare() -> Mesh:
+	return _bare[kind]
+
+
+func _ready() -> void:
+	# Hundreds of zombies: those far away or out of view move in coarser steps. Each step is work for the
+	# processor and, to bend the skin, for the graphics chip.
+	set_process(is_zombie())
+	if is_zombie():
+		moves.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		_owed = randf() * 0.1
+
+
+func _process(delta: float) -> void:
+	_owed += delta
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		var d := cam.global_position.distance_squared_to(global_position)
+		var step := 0.0 if d < 225.0 else 0.03 if d < 1600.0 else 0.06
+		if d > 64.0 and not cam.is_position_in_frustum(global_position + Vector3.UP):
+			step = 0.25
+		if _owed < step:
+			return
+	moves.advance(_owed)
+	_owed = 0.0
 
 
 func is_zombie() -> bool:
@@ -53,6 +105,10 @@ func _load(which: String) -> void:
 			g.set_surface_override_material(i, _material(g.mesh.surface_get_material(i)))
 		g.visibility_range_end = VIEW
 		g.visibility_range_end_margin = 5.0
+		if is_zombie():
+			g.lod_bias = COARSE
+	if not _bare.has(which):
+		_bare[which] = body_mesh().mesh
 	play("idle", 0.0)
 
 
@@ -63,6 +119,8 @@ static func _material(from: BaseMaterial3D) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/character.gdshader")
 		m.set_shader_parameter("skin", tex)
+		m.set_shader_parameter("clothes", preload("res://textures/clothes.jpg"))
+		m.set_shader_parameter("wear", preload("res://textures/clothes_wear.png"))
 		_materials[tex] = m
 	return _materials[tex]
 
@@ -90,7 +148,7 @@ func tall() -> float:
 	return _hips / 0.942
 
 
-## The skin, without the hair.
+## The body with all it wears.
 func body_mesh() -> MeshInstance3D:
 	for g: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
 		if "body" in g.name.to_lower():
@@ -113,18 +171,24 @@ func show_wounds(wounds: Array[Vector4]) -> void:
 ## What the player sees of their own body in first person: the arms alone, always in front of the world.
 func only_arms() -> void:
 	moves.active = false
-	for g: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
-		if g != body_mesh():
-			g.queue_free()
 	var g := body_mesh()
-	if not _arms.has(kind):
-		_arms[kind] = _cut_arms(g)
 	var mat: ShaderMaterial = g.get_surface_override_material(0).duplicate()
 	mat.set_shader_parameter("in_hand", true)
-	g.mesh = _arms[kind]
 	g.set_surface_override_material(0, mat)
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.extra_cull_margin = 4.0            # it moves with the camera
+	sleeves_of(self)
+
+
+## These arms get the sleeves and gloves `who` wears.
+func sleeves_of(who: Character) -> void:
+	if not _arms.has(who.look):
+		if _arms.size() > 12:
+			_arms.clear()
+		_arms[who.look] = _cut_arms(who.body_mesh())
+	outfit = who.outfit
+	look = who.look
+	body_mesh().mesh = _arms[look]
 
 
 func _cut_arms(g: MeshInstance3D) -> ArrayMesh:

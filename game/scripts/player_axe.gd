@@ -91,7 +91,7 @@ func _give(c: Character, in_hand: bool) -> MeshInstance3D:
 func dress() -> void:
 	if arms != null:
 		arms.queue_free()
-	arms = Character.create(player.body.kind)
+	arms = Character.create(player.body.kind, player.body.outfit)
 	arms.only_arms()
 	add_child(arms)
 	arms.top_level = true
