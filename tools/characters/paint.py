@@ -52,7 +52,8 @@ class Canvas:
             tri_at[y[m], x[m]] = k
             bary[y[m], x[m]] = np.stack([a[m], b[m], c[m]], -1)
         self.mask = tri_at >= 0
-        t, w = vert_tris[tri_at[self.mask]], bary[self.mask]
+        self.tri = tri_at[self.mask]
+        t, w = vert_tris[self.tri], bary[self.mask]
         for name, f in fields.items():
             f = np.asarray(f, np.float32)
             setattr(self, name, np.einsum("ij,ij...->i...", w, f[t]))

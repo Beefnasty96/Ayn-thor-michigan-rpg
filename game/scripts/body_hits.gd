@@ -1,7 +1,7 @@
 class_name BodyHits
 extends RefCounted
-## Finds exactly where a bullet goes in and out of a character, on the triangles that are drawn and in the pose
-## they are in. Only the few body parts near the bullet's path are worked out, so a shot costs little.
+## Finds exactly where a bullet goes in and out of a character, on the triangles of its skin and in the pose
+## they are in. It goes by the bare body: clothes stop nothing. Only the few body parts near the bullet's path are worked out, so a shot costs little.
 
 const PARTS := {"head": "head", "neck": "neck", "pelvis": "torso", "spine": "torso", "clavicle": "torso", "upperarm": "arm",
 	"lowerarm": "arm", "thigh": "leg", "calf": "leg", "foot": "foot", "ball": "foot"}
@@ -29,7 +29,7 @@ static func of(c: Character) -> BodyHits:
 
 func _setup(c: Character) -> void:
 	var g := c.body_mesh()
-	var a := g.mesh.surface_get_arrays(0)
+	var a := c.bare().surface_get_arrays(0)
 	_verts = a[Mesh.ARRAY_VERTEX]
 	_uvs = a[Mesh.ARRAY_TEX_UV]
 	_bones = a[Mesh.ARRAY_BONES]

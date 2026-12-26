@@ -30,7 +30,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
-  characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
+  characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
   weapons/        the 1911 pistol, the fire axe and the shovel, made by tools/weapons
@@ -81,6 +81,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Bring the ATV to you | D-pad up | G |
 | First / third person | R3 | V |
 | Play as the man / the woman | D-pad left | C |
+| Change clothes / close | START | K |
+| In that menu: which part / next piece / next kind / something at random | D-pad up, down / left, right / L1 R1 / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
@@ -131,11 +133,33 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
   and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
   The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet.
-* **Changing them:** looks (build, face, skin, hair, clothes, wounds) are numbers in
+* **Changing them:** looks (build, face, skin, wounds) are numbers in
   `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
   `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
 
 Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views --shot=out.png` for pictures.
+
+## Clothes
+
+![The menu](docs/screenshots/clothes/1_menu.jpg)
+![300 zombies, each dressed differently](docs/screenshots/clothes/2_crowd_of_300.jpg)
+
+583 pieces for nine parts of the body (hat, face, neck, shirt, jacket, pants, shoes, gloves, bag) and ten hair styles, worn by the player and
+the zombies. START opens the menu; everything is there to try until it can be found in the world.
+
+* **Made light for crowds.** A dressed person is still one mesh with one material: `wardrobe.gd` sews the pieces onto the body, leaves out
+  the skin nobody sees below them, and keeps what it sewed for the next zombie that looks the same. All pieces share one picture
+  (`game/textures/clothes.jpg`), 128 x 128 pixels each. A dressed zombie has about 4,800 triangles close by, half of that from a few
+  meters on and a quarter or less farther out.
+* **Zombies** get clothes that belong together (nurse, hunter, office, farm, beach ...), torn, dirty and bloody by a second small texture
+  that is the same for all. Their looks are sewn ahead in the background, 40 for each kind of zombie. Far away or out of view they move in coarser steps.
+* **Damage** goes through: bullets and blades meet the bare body, and wounds and cut limbs show on the clothes.
+* **Adding some:** a piece is one line in `tools/characters/catalog.py` (shape, colors, print, who wears it), a new shape a few lines in
+  `garments.py`. `python3 tools/characters/wardrobe.py --out game` makes them all in about a minute; `--sheet DIR` also saves
+  pictures to look through. Every piece already has a weight and a warmth, which nothing uses yet.
+
+Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
+`--clothes=views --count=300 --shot=out.png` for pictures.
 
 ## The pistol
 

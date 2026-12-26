@@ -1,4 +1,5 @@
-"""Builds the player and zombie models: shape, texture, skeleton and starter animations.
+"""Builds the player and zombie models: shape, texture, skeleton and starter animations. Their clothes and hair are
+wardrobe.py's work.
 
     pip install -r tools/characters/requirements.txt     # bpy is Blender as a Python module
     python3 tools/characters/build.py --out game/characters [--only man,zombie_man] [--blend DIR]
@@ -17,7 +18,6 @@ from mathutils.bvhtree import BVHTree
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-import hair  # noqa: E402
 import moves  # noqa: E402
 import paint  # noqa: E402
 from body import Base, bones_of  # noqa: E402
@@ -34,14 +34,6 @@ def to_blender(p):
     return np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)
 
 
-def triangles(faces):
-    """[(vertex, uv) x 3] from quads."""
-    out = []
-    for f in faces:
-        out += [[f[0], f[i], f[i + 1]] for i in range(1, len(f) - 1)]
-    return np.array(out)
-
-
 class Figure:
     """One character: the base body in its own proportions. `v` is its skin, `base.v` the same corners before."""
 
@@ -53,8 +45,7 @@ class Figure:
         self.all_bones = bones_of(joints)            # with the fingers that only moves.py needs
         self.bones = {b: d for b, d in self.all_bones.items() if not d.get("ghost")}
         self.arm = sum(w for b, w in self.w.items() if b.split("_")[0] in ARM_BONES)
-        self.tree = BVHTree.FromPolygons(base.v.tolist(), self.tris.tolist())
-        self.own_tree = BVHTree.FromPolygons(self.v.tolist(), self.tris.tolist())
+        self.tree = BVHTree.FromPolygons(self.v.tolist(), self.tris.tolist())
 
     def along_arms(self):
         """0 at the shoulder, 1 at the elbow, 2 at the wrist, on the base body."""
@@ -75,17 +66,6 @@ class Figure:
             np.add.at(out, self.tris[:, k], n)
         return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
 
-    def ray(self, origin, d, first=False):
-        """From inside the base body outward: how far to the first skin met, or to the last within reach."""
-        o, far = Vector(origin), None
-        hit = self.tree.ray_cast(o, Vector(d), 0.30)
-        if first and hit[0] is not None:
-            return hit[3]
-        while hit[0] is not None:
-            far = (hit[0] - Vector(origin)).length
-            hit = self.tree.ray_cast(hit[0] + Vector(d) * 1e-4, Vector(d), 0.30 - far)
-        return far
-
     def shade(self):
         """How much of the sky each corner sees."""
         n = self.normals(self.v)
@@ -102,7 +82,7 @@ class Figure:
             for d, c in zip(dirs, f):
                 if c > 0.05:
                     tot += c
-                    h = self.own_tree.ray_cast(o, Vector(d), 0.35)
+                    h = self.tree.ray_cast(o, Vector(d), 0.35)
                     seen += c * (1.0 if h[0] is None else min(h[3] / 0.35, 1) * 0.7)
             ao[i] = seen / tot
         return n, ao
@@ -123,12 +103,12 @@ def new_mesh(name, v, tris, uv, groups):
     return ob
 
 
-def material(name, rgb, two_sided, folder):
+def material(name, rgb, folder):
     path = folder / f"{name}.png"          # the game names it <character>_<this>
     Image.fromarray(rgb).save(path)
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    mat.use_backface_culling = not two_sided
+    mat.use_backface_culling = True
     nodes = mat.node_tree.nodes
     tex = nodes.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(str(path))
@@ -272,35 +252,20 @@ def build(name, spec, out, blend, tmp):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = FPS
     body = new_mesh(name + "_body", fig.v, fig.tris, fig.base.uv, {b: w for b, w in fig.w.items() if w.max() > 0.01})
-    body.data.materials.append(material("skin", picture, False, tmp))
-    meshes = [body]
-    if "style" in spec:
-        p, quads, uv = hair.drape(fig.ray, paint.BODY, spec["style"], spec["seed"])
-        t = triangles(quads)
-        low = np.clip((paint.BODY["neck"][1] + 0.09 - p[:, 1]) / 0.12, 0, 1)
-        used, t2 = np.unique(t, return_inverse=True)
-        w = {"head": 1 - 0.75 * low[used], "neck_01": 0.35 * low[used], "spine_03": 0.40 * low[used]}
-        v, _ = fig.base.reshape(spec["shape"], p[used], w)
-        mesh = new_mesh(name + "_hair", v, t2.reshape(-1, 3), uv[t], w)
-        mesh.data.materials.append(material("hair", hair.strands(spec["hair"], spec["seed"]), True, tmp))
-        meshes.append(mesh)
-
+    body.data.materials.append(material("skin", picture, tmp))
     rig = armature(fig)
-    for m in meshes:
-        bpy.ops.object.select_all(action="DESELECT")
-        bpy.context.view_layer.objects.active = m
-        m.select_set(True)
-        bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
-        bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
-        bind(m, rig)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = body
+    body.select_set(True)
+    bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
+    bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
+    bind(body, rig)
     animate(fig, rig)
-    print(name, "height %.2f m," % fig.v[:, 1].max(), {m.name: len(m.data.polygons) for m in meshes}, "triangles,", len(rig.data.bones), "bones")
+    print(name, "height %.2f m," % fig.v[:, 1].max(), len(body.data.polygons), "triangles,", len(rig.data.bones), "bones")
     if blend:
-        for smooth in (False, True):
-            for m in meshes:
-                m.data.polygons.foreach_set("use_smooth", np.full(len(m.data.polygons), smooth))
-            if not smooth:
-                bpy.ops.wm.save_as_mainfile(filepath=str(blend / f"{name}.blend"), compress=True)
+        body.data.polygons.foreach_set("use_smooth", np.zeros(len(body.data.polygons), bool))
+        bpy.ops.wm.save_as_mainfile(filepath=str(blend / f"{name}.blend"), compress=True)
+        body.data.polygons.foreach_set("use_smooth", np.ones(len(body.data.polygons), bool))
     bpy.ops.export_scene.gltf(
         filepath=str(out / f"{name}.glb"), export_format="GLB", export_yup=True, export_apply=False,
         export_animation_mode="NLA_TRACKS", export_force_sampling=True, export_optimize_animation_size=True,
