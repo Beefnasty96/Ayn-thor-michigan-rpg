@@ -112,8 +112,8 @@ func _places(when: String) -> void:
 			upstairs += 1 if up > 0.5 else 0
 			if absf(up - roundf(up)) > 0.03 or not horde._stands_free(z):
 				bad.append("in the furniture of %s, %.2f floors up, %.1f m from the player" % [d.kind, up, at.distance_to(player.global_position)])
-		elif key == "" and absf(at.y - main.streamer.height_at(w)) > 0.8:
-			bad.append("%.1f m over the ground" % (at.y - main.streamer.height_at(w)))
+		elif key == "" and absf(at.y - float(main.streamer.surface_at(w, INF)[0])) > 0.3:     # (some stand on bridges)
+			bad.append("%.1f m over the ground or the bridge" % (at.y - float(main.streamer.surface_at(w, INF)[0])))
 	_say("%s: %d zombies stand well, %d of them upstairs; wrong: %s" % [when, horde.count() - bad.size(), upstairs, bad.slice(0, 5)], bad.is_empty())
 
 
