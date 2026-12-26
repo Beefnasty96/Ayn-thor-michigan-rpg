@@ -138,7 +138,7 @@ static func _at_door(text: String, d: Dictionary, look: Dictionary) -> Dictionar
 		if plain and maxf(left, right) > wide + 0.22:
 			var x := dw + 0.16 + wide * 0.5 if right >= left else -0.16 - wide * 0.5
 			return _plate(text, start + e * x, float(d.floor) + EYE, d.in, HOUSE, look)
-	return _plate(text, start + e * dw * 0.5, float(d.floor) + InteriorBuilder.door_h(d) + 0.03 + SHOP[1] * 0.5, d.in, SHOP, look)
+	return _plate(text, start + e * dw * 0.5, float(d.floor) + InteriorBuilder.door_h(d) + InteriorBuilder.CASING + 0.02 + SHOP[1] * 0.5, d.in, SHOP, look)
 
 
 ## For buildings without a door (parking decks, stadiums): the middle of the wall that is nearest to a street, [place, into the wall].
@@ -171,8 +171,9 @@ static func _draw(kit: StreetSigns.Kit, p: Dictionary) -> void:
 	var paint: Color = p.paint
 	paint.a = 0.5                        # stays readable in the shade
 	var wide := width(p.text, p.size)
-	var mid := at - way * (THICK * 0.5)
-	kit.box(mid, way, Vector3(wide, p.size[1], THICK), paint, paint)
+	# Its back is a little off the wall: right in it, it would show in the room behind.
+	var mid := at - way * (THICK * 0.5 + 0.002)
+	kit.box(mid, way, Vector3(wide, p.size[1], THICK - 0.004), paint, paint)
 	var scale := caps / SignArt.CAPS
 	var r := way.cross(Vector3.UP)
 	var face := at - way * (THICK + 0.003)

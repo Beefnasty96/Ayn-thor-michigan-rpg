@@ -2,6 +2,10 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
 
+#define SHINE 0.45
+#define WRAP
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 d = UV - vec2(0.5);
 	float a = atan(d.y, d.x);

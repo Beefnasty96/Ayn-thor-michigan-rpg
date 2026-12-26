@@ -1,0 +1,40 @@
+// The light of the sun and of lamps on everything solid: the same as Godot's own (Burley, and GGX for the shine), but safe
+// to look at against the sun. Godot's adds the way to the eye and the way to the light and makes that one meter long. Where
+// they are opposite, right in front of the sun, nothing is left to make longer, and with the 16 bit numbers of a phone's GPU
+// that already goes wrong some pixels away: a black square on whatever hides the sun.
+//
+// Before #include: #define SHINE x for a surface that shines (what SPECULAR is, a number or a varying), #define WRAP for light
+// that goes a little round the edges (diffuse_lambert_wrap).
+
+void light() {
+	float nl = dot(NORMAL, LIGHT);
+#ifdef WRAP
+	float wrap = ROUGHNESS;
+	DIFFUSE_LIGHT += max(0.0, (nl + wrap) / ((1.0 + wrap) * (1.0 + wrap))) * ATTENUATION * LIGHT_COLOR / PI;
+#endif
+	if (nl > 0.0) {
+		float nv = max(dot(NORMAL, VIEW), 0.0001);
+		highp vec3 h = VIEW + LIGHT;
+		h *= inversesqrt(max(dot(h, h), 0.0004));
+		float lh = clamp(dot(LIGHT, h), 0.0, 1.0);
+#ifndef WRAP
+		float edge = 2.0 * lh * lh * ROUGHNESS - 0.5;
+		float a = 1.0 - nl;
+		float b = 1.0 - min(nv, 1.0);
+		float burley = (1.0 + edge * a * a * a * a * a) * (1.0 + edge * b * b * b * b * b) * nl;
+		DIFFUSE_LIGHT += burley * ATTENUATION * LIGHT_COLOR / PI;
+#endif
+#ifdef SHINE
+		float alpha = ROUGHNESS * ROUGHNESS;
+		float nh = clamp(dot(NORMAL, h), 0.0, 1.0);
+		float d = 1.0 + (alpha * alpha - 1.0) * nh * nh;
+		float spread = alpha * alpha / max(PI * d * d, 0.0001);
+		float hidden = 0.5 / max(mix(2.0 * nl * nv, nl + nv, alpha), 0.001);
+		vec3 f0 = mix(vec3(0.16 * SHINE * SHINE), ALBEDO, METALLIC);
+		float c = 1.0 - lh;
+		float f90 = clamp(dot(f0, vec3(16.5)), METALLIC, 1.0);
+		vec3 f = f0 + (f90 - f0) * (c * c * c * c * c);
+		SPECULAR_LIGHT += nl * spread * hidden * f * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
+#endif
+	}
+}

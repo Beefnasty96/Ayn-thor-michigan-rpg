@@ -558,11 +558,11 @@ static func door_box(d: Dictionary, open: float) -> Array:
 ## All door leaves of a tile in one MultiMesh. Sets "mm" (instance index) on each door.
 static func door_multimesh(plans: Array, leaf: Mesh) -> MultiMesh:
 	var doors := []
-	var kinds := []
+	var looks := []
 	for p: Dictionary in plans:
 		for d: Dictionary in all_doors(p):
 			doors.append(d)
-			kinds.append(p.get("kind", "") if not d.has("back") else "garage")
+			looks.append(leaf_look(d, p))
 	if doors.is_empty() or leaf == null:
 		return null
 	var mm := MultiMesh.new()
@@ -574,8 +574,35 @@ static func door_multimesh(plans: Array, leaf: Mesh) -> MultiMesh:
 		var d: Dictionary = doors[n]
 		d["mm"] = n
 		mm.set_instance_transform(n, door_xform(d, 0.0))
-		mm.set_instance_color(n, d.look if d.has("look") else _door_look(kinds[n], absi(hash(d.c))))
+		mm.set_instance_color(n, looks[n])
 	return mm
+
+
+static func leaf_look(d: Dictionary, plan: Dictionary) -> Color:
+	return d.look if d.has("look") else _door_look(plan.get("kind", "") if not d.has("back") else "garage", absi(hash(d.c)))
+
+
+const CASING := 0.07         ## how far a door's frame goes over the wall beside it
+const LEAF := Vector3(DOOR_W - 0.04, DOOR_H - 0.02, 0.05)       ## the size of a leaf, a little smaller than its doorway
+
+## The frame round a doorway: two posts, a lintel and a sill, from just outside the wall to behind the shut leaf, whose edges
+## go into it. Without it you'd look past the leaf into the building. `ends`: how far the frame may go over the wall to
+## the left and right. Returns boxes [x0, x1, y0, y1], meters from d.a along the wall and from the floor.
+static func door_frame(d: Dictionary, ends: Array) -> Array:
+	var w := door_w(d)
+	var h := door_h(d)
+	var x := (1.0 - LEAF.x / DOOR_W) * 0.5 * w + 0.002
+	var y := (1.0 - LEAF.y / DOOR_H) * 0.5 * h + 0.002
+	return [[-float(ends[0]), x, 0.0, h + CASING], [w - x, w + float(ends[1]), 0.0, h + CASING], [x, w - x, h - y, h + CASING], [x, w - x, 0.0, y]]
+
+
+## Its paint: metal like the leaf for shops and garages, else the white (or dark) of the woodwork.
+static func frame_paint(d: Dictionary, plan: Dictionary) -> Color:
+	var leaf := leaf_look(d, plan)
+	var c := Color(leaf.r, leaf.g, leaf.b) * 0.86
+	if roundi(leaf.a * 16.0) & 7 in [DOOR_PANELS, DOOR_HALF_GLASS, DOOR_FAN, DOOR_PLANKS]:
+		c = Color(0.88, 0.87, 0.83) if absi(hash(plan.c)) % 4 != 0 else Color(0.27, 0.23, 0.20)
+	return Color(c.r, c.g, c.b, Surfaces.F_PAINTED / 255.0)
 
 
 const DOOR_PAINTS := [Color(0.88, 0.87, 0.83), Color(0.20, 0.28, 0.40), Color(0.50, 0.14, 0.12), Color(0.30, 0.32, 0.30),

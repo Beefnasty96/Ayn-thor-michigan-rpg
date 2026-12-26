@@ -29,6 +29,9 @@ void vertex() {
 	POSITION = at;
 }
 
+#define SHINE 0.2
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec3 c = COLOR.rgb;
 	float surface = floor(UV2.y / 100.0 + 0.0001);

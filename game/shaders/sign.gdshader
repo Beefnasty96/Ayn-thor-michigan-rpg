@@ -29,6 +29,9 @@ void vertex() {
 	lit = lamp == 0 ? -1.0 : lamp_on(lamp, UV2.y);
 }
 
+#define SHINE 0.3
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	float ink = textureGrad(letters, UV, at_most_48(dFdx(UV), dFdx(VERTEX)), at_most_48(dFdy(UV), dFdy(VERTEX))).r;
 	vec3 paint = COLOR.rgb;
