@@ -702,7 +702,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 						_add_tri(idx, verts, i0, i0 + 2, i0 + 3, outward)
 		if gable:
 			var from := verts.size()
-			_gable_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx)
+			_gable_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx, rings if with_collision else [])
 			for n in verts.size() - from:
 				custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(800.0, 0.0)])
 			continue
@@ -836,10 +836,11 @@ const SOFFIT := Color(0.74, 0.73, 0.69, 0.0)
 
 
 ## Pitched roof over the footprint's bounding rectangle: two slopes along the long
-## side, triangular gable walls at the short ends, and a small overhang.
+## side, triangular gable walls at the short ends, and a small overhang. `rings` are the walls
+## below (empty from afar): where they don't fill the rectangle, a flat ceiling closes the attic.
 static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, verts: PackedVector3Array,
 		norms: PackedVector3Array, cols: PackedColorArray, uvs: PackedVector2Array, uv2s: PackedVector2Array,
-		idx: PackedInt32Array) -> void:
+		idx: PackedInt32Array, rings: Array) -> void:
 	var g: Array = b.g
 	var c: Array = []
 	for k in 4:
@@ -852,13 +853,16 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 	var ridge: float = b.t
 	var m12: Vector2 = (c[1] + c[2]) / 2.0
 	var m30: Vector2 = (c[3] + c[0]) / 2.0
-	var over := []
-	for k in 4:
-		var d: Vector2 = c[k] - center
-		over.append(center + d + d.normalized() * 0.45)
+	# The slopes pass exactly over the top of the long walls: higher there would be a gap, lower the walls would stick out.
+	var along2: Vector2 = (c[1] - c[0]).normalized()
+	var across: Vector2 = (c[2] - c[1]).normalized()
+	var pitch := (ridge - eave) / maxf(c[1].distance_to(c[2]) * 0.5, 0.1)
+	var beyond := minf(0.32, 0.35 / maxf(pitch, 0.01))
+	var over := [c[0] - along2 * 0.32 - across * beyond, c[1] + along2 * 0.32 - across * beyond,
+		c[2] + along2 * 0.32 + across * beyond, c[3] - along2 * 0.32 + across * beyond]
 	var om12: Vector2 = (over[1] + over[2]) / 2.0
 	var om30: Vector2 = (over[3] + over[0]) / 2.0
-	var low := eave - 0.18
+	var low := eave - pitch * beyond
 	# Gable end walls (unscaled so they meet the walls below).
 	for tri in [[c[1], c[2], m12], [c[3], c[0], m30]]:
 		var mid: Vector2 = (tri[0] + tri[1]) / 2.0
@@ -899,7 +903,38 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 		uvs.append_array([Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1), Vector2(-1, -1)])
 		_add_tri(idx, verts, j0, j0 + 1, j0 + 2, -nrm)
 		_add_tri(idx, verts, j0, j0 + 2, j0 + 3, -nrm)
+	for part: PackedVector2Array in _beside_walls(c, rings):
+		var tris := Geometry2D.triangulate_polygon(part)
+		for q in range(0, tris.size(), 3):
+			var i0 := verts.size()
+			for k in 3:
+				var p := part[tris[q + k]]
+				verts.append(Vector3(p.x, eave, p.y))
+				norms.append(Vector3.DOWN)
+				cols.append(SOFFIT)
+				uvs.append(Vector2(-1, -1))
+			_add_tri(idx, verts, i0, i0 + 1, i0 + 2, Vector3.DOWN)
 	uv2s.resize(verts.size())
+
+
+## The parts of a roof's rectangle that lie outside the walls below it, for example over a porch.
+static func _beside_walls(rect: Array, rings: Array) -> Array:
+	var out := []
+	if rings.is_empty():
+		return out
+	# In two halves that meet in the middle of the walls, so no part has a hole in it.
+	var walls: PackedVector2Array = rings[0]
+	var along: Vector2 = (rect[1] - rect[0]).normalized()
+	var least := INF
+	var most := -INF
+	for p in walls:
+		least = minf(least, (p - rect[0]).dot(along))
+		most = maxf(most, (p - rect[0]).dot(along))
+	var mid := along * (least + most) * 0.5
+	for half: Array in [[rect[0], rect[0] + mid, rect[3] + mid, rect[3]], [rect[0] + mid, rect[1], rect[2], rect[3] + mid]]:
+		out.append_array(Geometry2D.clip_polygons(PackedVector2Array(half), walls))
+	out.append_array(rings.slice(1))
+	return out.filter(func(part: PackedVector2Array) -> bool: return absf(InteriorBuilder._signed_area(part)) > 0.02)
 
 
 # ------------------------------------------------------------------ hay
