@@ -56,8 +56,11 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	near.labels.append_array(tall.labels)
 	if near.main.v.is_empty() and tall.main.v.is_empty():
 		return {}
+	var idx: PackedInt32Array = near.main.idx.duplicate()
+	for q: int in tall.main.idx:
+		idx.append(q + near.main.v.size())
 	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh(), "labels": near.labels,
-		"tris": [near.main.v, near.main.idx], "walls": solid_}               # for RoofAccess
+		"tris": [near.main.v + tall.main.v, idx], "walls": solid_}               # for RoofAccess
 	if not solid_.is_empty():
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
@@ -457,6 +460,7 @@ func _roof(h: Dictionary, b: Dictionary) -> void:
 		for q in range(0, w.p.size() - 1, 2):
 			plant.append(Hospital._local(_land, h, Vector2(w.p[q], w.p[q + 1])))
 		_machine_room(plant, top, w.p[-1], int(h.i))
+	var busy := [plant] if plant.size() > 2 else []
 	# Air conditioners.
 	var ring := InteriorBuilder._ring(b)
 	var size := absf(InteriorBuilder._signed_area(ring))
@@ -482,7 +486,20 @@ func _roof(h: Dictionary, b: Dictionary) -> void:
 			if rng.randf() < 0.5:
 				turned(l * 0.4, 0.0, [Vector2(0.55, 1.65), Vector2(0.55, 1.85), Vector2(0.0, 1.85)], 12, DARK_STEEL)
 			bump(-l, l, 0.0, 1.65, -0.95, 0.95)
+			busy.append(_footprint(l, 0.95))
 			break
+	for pad: Array in h.pads:
+		_face(Hospital._local(_land, h, Vector2(pad[0], pad[1])), top, dir)
+		busy.append(_footprint(PAD, PAD))
+	b.hosp["roof"] = busy              # no hatch there (RoofAccess)
+
+
+func _footprint(x: float, z: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for c: Vector3 in [Vector3(-x, 0, -z), Vector3(x, 0, -z), Vector3(x, 0, z), Vector3(-x, 0, z)]:
+		var p := at * c
+		out.append(Vector2(p.x, p.z))
+	return out
 
 
 func _machine_room(plant: PackedVector2Array, top: float, high: float, n: int) -> void:

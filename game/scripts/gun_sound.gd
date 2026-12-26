@@ -28,6 +28,8 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"dirt": _made[which] = _earth(0.60, 0.0)
 			"clang": _made[which] = _clang()
 			"lamp": _made[which] = _clicks([[0.0, 0.7, 2100.0], [0.03, 0.4, 3300.0]], 0.09)
+			"rung": _made[which] = _clicks([[0.0, 0.8, 310.0], [0.02, 0.4, 740.0]], 0.16)
+			"hatch": _made[which] = _clicks([[0.0, 0.6, 240.0], [0.11, 0.9, 170.0], [0.13, 0.5, 520.0]], 0.4)
 			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
 	return _made[which]
 

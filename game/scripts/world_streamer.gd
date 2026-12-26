@@ -124,6 +124,34 @@ func gates_near(p: Vector3, reach: float) -> Array:
 	return out
 
 
+## The ladders to roofs within reach of a scene point: [{"id", "l": as in RoofAccess, "node": what its places are relative to}, ...]
+func ladders_near(p: Vector3, reach: float) -> Array:
+	var out := []
+	var c := tile_of(to_world(p))
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var k := c + Vector2i(di, dj)
+			if not _loaded.has(k) or _loaded[k].ladders.is_empty():
+				continue
+			var at := to_tile(k, p)
+			var here := Vector2(at.x, at.z)
+			var lo := Vector2i(((here - Vector2(reach, reach)) / 32.0).floor())
+			var up := Vector2i(((here + Vector2(reach, reach)) / 32.0).floor())
+			for y in range(lo.y, up.y + 1):
+				for x in range(lo.x, up.x + 1):
+					for l: Dictionary in _loaded[k].ladders.get(Vector2i(x, y), []):
+						if here.distance_to(l.body) < reach:
+							out.append({"id": "%d_%d_%d" % [k.x, k.y, l.bi], "l": l, "node": _loaded[k].node})
+	for key: String in _interiors:
+		var it: Dictionary = _interiors[key]
+		if it.get("ladder", {}).is_empty() or not is_instance_valid(it.node) or not _loaded.has(it.k):
+			continue
+		var at := to_tile(it.k, p)
+		if Vector2(at.x, at.z).distance_to(it.ladder.body) < reach:
+			out.append({"id": key, "l": it.ladder, "node": it.node, "lid": it.get("lid")})
+	return out
+
+
 ## The decoded tile under a world point (read-only: worker threads may be using it).
 func tile_data(world_xy: Vector2) -> Dictionary:
 	return _loaded[tile_of(world_xy)].data
@@ -346,6 +374,8 @@ func _attach(res: Dictionary) -> void:
 		if part[0] == FenceKit.WIRE:
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
+	for part: MultiMesh in res.get("ladders", {}).get("parts", []):
+		RoofKit.show_part(node, part)
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -410,7 +440,7 @@ func _attach(res: Dictionary) -> void:
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
-		"trunks": res.get("trunks", {})}
+		"trunks": res.get("trunks", {}), "ladders": res.get("ladders", {}).get("cells", {})}
 	digs.attach(k)
 
 
@@ -616,6 +646,12 @@ func _collect_interiors() -> void:
 		it.floors = r.get("floors", 0)
 		it.stair = r.get("stair", {})
 		it.homes = r.get("homes", [])
+		it.ladder = r.get("ladder", {})
+		if not it.ladder.is_empty():
+			for part: MultiMesh in RoofKit.build([it.ladder]).parts:
+				RoofKit.show_part(node, part)
+			if it.ladder.hatch:
+				it["lid"] = RoofKit.add_hatch(node, it.ladder)
 		if r.has("over"):
 			furniture.open_mart(it, r.over)
 		if r.has("cellar"):

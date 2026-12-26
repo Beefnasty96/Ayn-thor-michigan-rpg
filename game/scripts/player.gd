@@ -13,6 +13,7 @@ extends CharacterBody3D
 ##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd
 ##   R1 / L             flashlight
 ##   A / Space at the side of a hole you dug climbs out of it
+##   X / E or A / Space at a ladder takes hold of it; then left stick / W S climb, A / Space lets go (ladders.gd)
 ## Riding:
 ##   RT / W  gas        LT / S  brake, then reverse    Left stick / A D   steer
 ##   A / Space          handbrake                      Left stick / Up Down  lean (in the air)
@@ -56,6 +57,7 @@ var _dim_timer := 0.0
 var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
 var _climb := {}                     ## going through a window, see climb()
+var ladder: Ladders                  ## ways up to the roofs, and being on one
 var fences: FenceGates                ## knows the way over a fence
 var _lift := 0.0                     ## what we stand on is drawn this much above what we collide with
 var _solid_in := 0                   ## physics steps until we collide again after getting off
@@ -177,7 +179,7 @@ func _setup_input() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look(Vector2(event.relative.x, event.relative.y) * MOUSE_LOOK)
-	elif climbing():
+	elif climbing() and not (ladder != null and ladder.on and (event.is_action_pressed("toggle_view") or event.is_action_pressed("flashlight"))):
 		return
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -364,13 +366,15 @@ func _show_body() -> void:
 		return
 	var local := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
 	var speed := local.length()
-	if climbing():
+	if ladder != null and ladder.on:
+		ladder.pose(body)
+	elif climbing():
 		body.play("run", 0.2, 0.6)
 	elif on_ground or _water_level > global_position.y:
 		body.go(speed, local.z > 0.3 * speed)
 	elif velocity.y > 1.0 or velocity.y < -3.0:
 		body.play("fall", 0.25)
-	if climbing():
+	if not _climb.is_empty():
 		# The head is as low as the window; the feet go over the sill.
 		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
 	body.position.y = lerpf(body.position.y, lift - stoop * 0.6, 0.4)
@@ -436,7 +440,12 @@ func follow_vehicle(delta: float) -> void:
 
 
 func climbing() -> bool:
-	return not _climb.is_empty()
+	return not _climb.is_empty() or (ladder != null and ladder.on)
+
+
+## Both hands on a ladder?
+func ladder_hands() -> bool:
+	return ladder != null and ladder.on
 
 
 ## Go through a window (or over a fence, FenceGates.way_over()): up to it, over the sill and down on the other side. `way`: Openings.way_through().
@@ -550,14 +559,16 @@ func _climb_on(delta: float) -> void:
 
 
 func _end_climb() -> void:
-	if climbing():
+	if ladder != null:
+		ladder.leave()
+	if not _climb.is_empty():
 		_climb = {}
 		_shape.disabled = vehicle != null
 		camera.rotation.z = 0.0
 
 
 func _shift_climb(shift: Vector3) -> void:
-	if climbing():
+	if not _climb.is_empty():
 		_climb.path = (_climb.path as Array).map(func(p): return p - shift)
 		_climb.low -= shift.y
 
@@ -568,7 +579,9 @@ func _physics_process(delta: float) -> void:
 		# Finer when looking down the sights.
 		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
 	_duck(delta)
-	if climbing():
+	if ladder != null and ladder.on:
+		ladder.move(delta)
+	elif climbing():
 		_climb_on(delta)
 	else:
 		_move(delta)

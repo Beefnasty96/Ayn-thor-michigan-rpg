@@ -43,7 +43,8 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	solid_.append_array(tall.solid)
 	if near.main.idx.is_empty() and near.fine.idx.is_empty() and tall.main.idx.is_empty():
 		return {}
-	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh()}
+	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh(),
+		"tris": [near.main.v, near.main.idx], "walls": solid_}               # for RoofAccess
 	if not solid_.is_empty():
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true

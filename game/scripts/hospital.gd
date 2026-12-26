@@ -386,6 +386,17 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 	return plan
 
 
+## Does a machine room, an air conditioner or a helipad stand within r of a place on the roof?
+static func roof_busy(b: Dictionary, p: Vector2, r: float) -> bool:
+	for ring: PackedVector2Array in b.get("hosp", {}).get("roof", []):
+		if Geometry2D.is_point_in_polygon(p, ring):
+			return true
+		for q in ring.size():
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, ring[q], ring[(q + 1) % ring.size()])) < r:
+				return true
+	return false
+
+
 ## Where a lower wing next to it takes the ground away in front of an entrance, a level place goes over the hole: its doors get
 ## "court" {"c": middle at the wall, "l", "r": meters to the left and right, "deep", "low": the ground under it, "end": the
 ## ground where it stops, both from the floor}. HospitalExterior builds it.

@@ -267,7 +267,7 @@ def plan(job):
             low = set()
         for q, w in enumerate(ps):
             w = shapely.set_precision(w, 0.01)
-            w = max(wg.parts(w), key=lambda x: x.area)
+            w = wg.without_fins(max(wg.parts(w), key=lambda x: x.area))
             h = guess if flat else heights.of(w) or h0
             if q in low:
                 h = min(guess, 4 * STOREY + 1)

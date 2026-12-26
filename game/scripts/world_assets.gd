@@ -93,6 +93,7 @@ func _init(tree_density: float) -> void:
 	door.material = door_material
 
 	FenceKit.meshes()
+	RoofKit.meshes()
 	shared = {
 		"door": door,
 		"conifer": _conifer(),

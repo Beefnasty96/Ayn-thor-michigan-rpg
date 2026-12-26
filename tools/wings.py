@@ -22,6 +22,15 @@ def parts(g):
     return [p for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > 0.05]
 
 
+def without_fins(p, thin=0.08):
+    """p without parts thinner than twice that, which would stand there as walls without a building behind them."""
+    q = p.buffer(-thin, join_style="mitre").buffer(thin, join_style="mitre")
+    if q.is_empty or max(q.distance(shapely.Point(c)) for c in p.exterior.coords) < 0.4:
+        return p
+    best = max(parts(q), key=lambda x: x.area)
+    return best if q.area - best.area < 12 else p          # (two big parts that only a thin one joins stay together)
+
+
 def _unit(degrees):
     return np.array([math.cos(math.radians(degrees)), math.sin(math.radians(degrees))])
 

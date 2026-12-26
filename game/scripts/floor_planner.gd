@@ -39,6 +39,7 @@ var up := Vector2(-INF, -INF)
 var look: Dictionary           ## Facade.plan of the building
 var doors: Array = []          ## front doors: {"c", "in", "zone", "back": not for customers}
 var no_stairs: Array[Rect2] = []   ## where stairs would be in the way
+var keep := {}                 ## the ladder to the roof on the storey just solved, see RoofAccess.choose_inside()
 var rng: RandomNumberGenerator
 
 # The storey being solved.

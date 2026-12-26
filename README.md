@@ -68,6 +68,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Jump / sprint | A / L3 | Space / Shift |
 | Climb over the fence in front of you | A | Space |
 | Open / shut the gate you look at | X | E |
+| Take hold of the ladder you look at, at the bottom or from the roof | X or A | E or Space |
+| On a ladder: climb / faster / let go | left stick / L3 / A | W S / Shift / Space |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
@@ -237,6 +239,24 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+
+## Ladders to the roofs
+
+![Ladders to the roofs](docs/screenshots/roofs/overview.jpg)
+
+Every building nobody lives in has a way up to its roof: shops, offices, schools, churches, hotels, barns, parking garages,
+all the chains. Not houses, apartments, garages, sheds, carports, and porch roofs under 45 m².
+
+* **Up to 14.5 m high** there is a steel ladder outside (`roof_access.gd`), at the back or a side if possible, clear of doors
+  and windows, fences, bridges and neighbors, where somebody can get to it. It stands off the wall as far as the edge of the roof needs.
+* **Higher ones** have a ladder inside on the top floor (the 12th at most, higher floors are closed), through a hatch in the
+  roof; so do low ones whose only free wall is the front. It goes by the stairs, in a corridor or a store room if there is
+  a place, and the furniture keeps clear of it. If there is no place for it, there is an outside ladder after all.
+* About 1 building in 200 has none: it stands inside another one, or walled in by its neighbors.
+* `roof_kit.gd` draws them (MultiMeshes), `ladders.gd` is about being on one, `ladder_pose.gd` puts hands and feet on the rungs.
+* **Check:** `--headless -- --radius=0 --far=0 --roof=scan --at=LON,LAT` (who has one), `--headless --fixed-fps 60 --
+  --radius=0 --far=0 --roof=1 --at=LON,LAT --count=30 [--inside=1]` (up and down with the Thor's buttons), `--roof=chains
+  --chain=weijer` (the same at the stores of a chain), `-- --roof=views --shot=out.png` for pictures.
 
 ## Curbs, sidewalks and fences
 

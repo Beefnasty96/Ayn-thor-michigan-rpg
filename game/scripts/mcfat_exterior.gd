@@ -38,7 +38,8 @@ static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictiona
 	near.at = Transform3D.IDENTITY
 	var solid_ := near.solid
 	solid_.append_array(tall.solid)
-	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh()}
+	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh(),
+		"tris": [near.main.v, near.main.idx], "walls": solid_}               # for RoofAccess
 	if not solid_.is_empty():
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
