@@ -144,8 +144,20 @@ static func level(t: Dictionary) -> void:
 		return
 	var side: float = t.s
 	var n := int(t.n) + 1
-	for h: Dictionary in near(Vector2i(t.i, t.j)):
+	for h: Dictionary in near(Vector2i(t.i, t.j), 40.0):
 		var heights: PackedFloat32Array = t.h
+		# The drive to an entrance comes up (or down) to its door.
+		for use: String in ["main", "er"]:
+			for w: Dictionary in _used_by(h, use):
+				var c := _local(t, h, Vector2(h[use][0], h[use][1]))
+				var out := _way(h[use][2])
+				var right := McFatface.right_of(out)
+				for r in range(maxi(0, ceili((c.y - 40.0) / side)), mini(n, floori((c.y + 40.0) / side) + 1)):
+					for q in range(maxi(0, ceili((c.x - 40.0) / side)), mini(n, floori((c.x + 40.0) / side) + 1)):
+						var d := Vector2(q, r) * side - c
+						var far := Vector2(maxf(absf(d.dot(right)) - 8.0, 0.0), maxf(absf(d.dot(out) - 4.0) - 7.0, 0.0)).length()
+						if far < 18.0:
+							heights[r * n + q] = lerpf(float(w.z) - 0.16, heights[r * n + q], smoothstep(0.0, 18.0, far))
 		for b: Dictionary in h.bld:
 			for w: Dictionary in b.w:
 				var ring := _outline(t, h, w)
@@ -178,6 +190,15 @@ static func level(t: Dictionary) -> void:
 					var far := maxf(absf(q * side - c.x), absf(r * side - c.y))
 					heights[r * n + q] = lerpf(y, heights[r * n + q], smoothstep(11.0, 22.0, far))
 			t.h = heights
+
+
+## The wing with the main or the emergency entrance, in a list, or [].
+static func _used_by(h: Dictionary, use: String) -> Array:
+	for b: Dictionary in h.bld:
+		for w: Dictionary in b.w:
+			if w.use.has(use):
+				return [w]
+	return []
 
 
 static func _outline(t: Dictionary, h: Dictionary, w: Dictionary) -> PackedVector2Array:

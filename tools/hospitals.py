@@ -183,6 +183,19 @@ def walls_of(ring):
     return out
 
 
+def sign_name(n, hospital):
+    """What a building's own sign says today: OpenStreetMap still has the names of former owners and a few typos."""
+    if not n or re.fullmatch(r"hospital|administration area|EMS|emergency", n, re.I) or re.search(r"old hospital|^VA hospital|^Veterans Admin|Spectrum Health|^Spectrum L", n, re.I):
+        return ""
+    for old, new in (("Apirus", "Aspirus"), ("Pyschiatry", "Psychiatry"), ("Pavillion", "Pavilion"), ("Clinic Bldg", "Clinic Building"), (" (AGC)", ""), ("Old Education", "Education"),
+                     ("Beaumont Cancer Center / Breast Center", "Cancer and Breast Center"), ("Saint Josephs Mercy (Brighton)", "")):
+        n = n.replace(old, new)
+    # A hospital that has another name now.
+    if re.search(r"^(Ascension|Beaumont|Lakeland|Providence Park|Otsego|Dickinson County|Aspirus Hospital|McLaren Northern|UP Health)\b.*", n) and "Eye" not in n:
+        return ""
+    return "" if n in hospital else n
+
+
 def plan(job):
     f, near, cache, packs = job
     x0, y0 = map(round, f["xy"])
@@ -242,7 +255,7 @@ def plan(job):
         k = len(out_b)
         c = p.representative_point()
         ct = p.centroid
-        out_b.append({"at": [round(c.x - x0, 1), round(c.y - y0, 1)], "tile": [int(ct.x // TILE), int(ct.y // TILE)], "n": n if n and not re.fullmatch(r"hospital", n, re.I) else "",
+        out_b.append({"at": [round(c.x - x0, 1), round(c.y - y0, 1)], "tile": [int(ct.x // TILE), int(ct.y // TILE)], "n": sign_name(n, f["n"]),
                       "main": int(main), "w": [], "office": int(not main or bool(OFFICE.search(n)) and not re.search("hospital", n, re.I))})
         if new:
             out_b[-1]["new"] = 1
