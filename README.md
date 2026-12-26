@@ -22,6 +22,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
+  addresses.py    the street address of every building of the state
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
@@ -36,6 +37,7 @@ game/             Godot 4.8 project
   weapons/        the 1911 pistol, the fire axe and the shovel, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
+                  addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
                   streets/{ri}_{rj}.bin: towns and mapped fences of the whole state
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
@@ -76,7 +78,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
-| Fast travel to the next town | Select | T |
+| Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
 | First / third person | R3 | V |
@@ -104,9 +106,27 @@ Riding the ATV:
 | First / third person | R3 | V |
 
 The HUD shows real latitude/longitude, elevation, tile id, FPS and map download progress.
-Fast travel cycles through 15 places (Detroit, Ann Arbor, Lansing, Grand Rapids, Mackinaw City,
-Marquette, Houghton, …); you hover until that area's map pack has downloaded, then drop in.
+Select opens a screen to type in any address in Michigan, or pick one of 15 towns; you hover until that
+area's map pack has downloaded, then stand in front of the door (see Addresses).
 The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each, cached after).
+
+## Addresses
+
+![House numbers and the screen to type in an address](docs/screenshots/addresses/overview.jpg)
+
+* **Every building has its number on it** (`address_plates.gd`): a plate beside the front door of a house, over the door of a
+  business. Garages, sheds and barns have none, as in real life.
+* **Where the numbers come from** (`tools/addresses.py`): 5.0 million addresses on 205,000 streets. About 24 % of the 4.97 million buildings
+  that can have an address have their real one: from the address points of Kent, Oakland, Muskegon and Allegan counties, the lots
+  of Detroit, OpenStreetMap, and the listings of businesses. 69 % have an **estimate**: the street, the ZIP code and the range of numbers of
+  their side of the block are real (U.S. Census Bureau), the number is where the building stands in that range. Compared with
+  known addresses, 74 % of estimates are on the same street, and half of those are within 22 of the real number. The search says
+  when a number is estimated. 7 % have none: mostly garages and sheds behind houses, and buildings far from any street with numbers.
+* **Going there** (`travel_screen.gd`, `address_book.gd`): with letters on the screen for the buttons or a finger, or a real keyboard.
+  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work. If a number doesn't exist, the nearest one on that street comes up.
+* **More real addresses:** any list of address points can be added with `--points`.
+
+Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=find` (also `go`, `plates`; see `address_test.gd`).
 
 ## Vehicles
 
