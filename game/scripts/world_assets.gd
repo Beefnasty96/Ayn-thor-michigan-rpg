@@ -191,12 +191,13 @@ func cellar_materials(light: Dictionary) -> Array:
 	return out
 
 
-## GroundLayers.INFO as a texture: (1 / meters covered, mean lightness, has a direction).
+## GroundLayers.INFO as a texture: (1 / meters after which it repeats, mean lightness, has a direction,
+## the share of the layer that a repeat takes).
 static func _layer_info() -> ImageTexture:
 	var info: Array = GroundLayers.INFO
 	var im := Image.create_empty(info.size(), 1, false, Image.FORMAT_RGBAF)
 	for k in info.size():
-		im.set_pixel(k, 0, Color(1.0 / info[k][0], info[k][1], info[k][2], 1.0))
+		im.set_pixel(k, 0, Color(1.0 / info[k][0], info[k][1], info[k][2], info[k][3]))
 	return ImageTexture.create_from_image(im)
 
 

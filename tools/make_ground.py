@@ -3,7 +3,7 @@
 
 Like make_textures.py, everything is generated (nothing downloaded) and tiles seamlessly. Output:
 
-  game/textures/ground.jpg            6 x 6 grid of 512 px layers
+  game/textures/ground.jpg            6 x 6 grid of 512 px layers, at most 48 pixels per foot (texel.py)
   game/scripts/ground_layers.gd       layer numbers, sizes and lightness for GDScript
   game/shaders/ground_layers.gdshaderinc  layer numbers for the shaders
 
@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
+import texel
 from make_textures import N, ROOT, Tex, step, voronoi
 
 COLS, ROWS = 6, 6
@@ -431,8 +432,14 @@ def draw(job):
     name, fn, size = job
     t = Tex("ground " + name, size, size)
     fn(t)
-    im = Image.fromarray((np.clip(t.c, 0.01, 1) * 255 + 0.5).astype(np.uint8))
-    return np.asarray(im.filter(ImageFilter.UnsharpMask(1.0, 60, 0)))
+    p = pixels(size)
+    a = np.pad(texel.reduce((np.clip(t.c, 0.01, 1) * 255 + 0.5).astype(np.uint8), p, p), ((4, 4), (4, 4), (0, 0)), mode="wrap")
+    return np.asarray(Image.fromarray(a).filter(ImageFilter.UnsharpMask(1.0, 60, 0)))[4:-4, 4:-4]
+
+
+def pixels(size):
+    """Pixels of one repeat. Not in round steps as elsewhere: here the length has to be just so, for the map's tiles to meet."""
+    return min(int(size * texel.PER_METER), N)
 
 
 def main():
@@ -458,16 +465,18 @@ def main():
     sheet = np.zeros((ROWS * N, COLS * N, 3), np.uint8)
     for k, j in enumerate(LAYERS):
         y, x = divmod(k, COLS)
-        sheet[y * N:(y + 1) * N, x * N:(x + 1) * N] = out[j[0]]
+        sheet[y * N:(y + 1) * N, x * N:(x + 1) * N] = texel.fill(out[j[0]], N)
     # JPEG: its 8 px blocks keep neighbouring layers from bleeding into each other.
     Image.fromarray(sheet).save(ROOT / "textures/ground.jpg", quality=90, subsampling=0)
     gd = ["class_name GroundLayers", "extends RefCounted", "## Layers of the ground textures. Written by tools/make_ground.py: don't edit.", ""]
     gd += [f"const {j[0]} := {k}" for k, j in enumerate(LAYERS)]
-    gd += ["", "## Per layer: meters covered, mean lightness, 1 if its pattern has a direction.", "const INFO := ["]
-    gd += [f"\t[{j[2]}, {(out[j[0]] / 255.0 @ [0.3, 0.59, 0.11]).mean():.3f}, {int(j[0] in ROWS_RUN)}]," for j in LAYERS] + ["]"]
+    gd += ["", "## Per layer: meters after which it repeats, mean lightness, 1 if its pattern has a direction, the share of the layer that a repeat takes.", "const INFO := ["]
+    gd += [f"\t[{j[2]}, {(out[j[0]] / 255.0 @ [0.3, 0.59, 0.11]).mean():.3f}, {int(j[0] in ROWS_RUN)}, {pixels(j[2]) / N:.6f}]," for j in LAYERS] + ["]"]
     (ROOT / "scripts/ground_layers.gd").write_text("\n".join(gd) + "\n")
     sh = ["// Ground textures. Written by tools/make_ground.py: don't edit."]
     sh += [f"const int G_{j[0]} = {k};" for k, j in enumerate(LAYERS)]
+    sh += ["// Meters after which each repeats, and the share of its layer that this takes (ground_tex.gdshaderinc)."]
+    sh += [f"const vec2 M_{j[0]} = vec2({float(j[2])}, {pixels(j[2]) / N:.6f});" for j in LAYERS]
     (ROOT / "shaders/ground_layers.gdshaderinc").write_text("\n".join(sh) + "\n")
     print(len(LAYERS), "layers")
 

@@ -4,8 +4,8 @@
 Everything is generated here (no downloaded images), so there is nothing to license.
 Every texture tiles seamlessly and covers a known size in meters. Output:
 
-  game/textures/surfaces_color.jpg    a 12 x 16 grid of 512 px layers: colour
-  game/textures/surfaces_relief.jpg   the same grid at 256 px: R, G = surface slope,
+  game/textures/surfaces_color.jpg    a 12 x 16 grid of 448 px layers: colour, 48 pixels per foot (texel.py)
+  game/textures/surfaces_relief.jpg   the same grid at 224 px: R, G = surface slope,
                                       B = how much the tint applies (mortar, for example, keeps
                                       its own colour whatever the colour of the brick)
   game/scripts/surfaces.gd            layer numbers for GDScript
@@ -25,7 +25,10 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-N = 512
+import texel
+
+N = 512                                        # drawn at this size, then reduced
+LAYER = 448                                    # pixels of a layer in the sheets: 2.84 m
 GRID, ROWS = 12, 16
 ROOT = Path(__file__).resolve().parent.parent / "game"
 Y, X = (np.mgrid[0:N, 0:N] + 0.5) / N          # v runs down the image, 0..1
@@ -2013,8 +2016,19 @@ def draw(job):
     ln = np.sqrt(gx ** 2 + gy ** 2 + 1)
     # x to the right, y up the wall
     rel = np.stack([0.5 - 0.5 * gx / ln, 0.5 + 0.5 * gy / ln, t.m], -1)
-    rel = rel.reshape(N // 2, 2, N // 2, 2, 3).mean((1, 3))
     return (np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8), (np.clip(rel, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+def covers(meters):
+    """What one repeat covers in the game, after rounding to whole pixels."""
+    p = texel.pixels(meters, LAYER)
+    return max(meters, LAYER / texel.PER_METER) if p == LAYER else p / texel.PER_METER
+
+
+def draw_layer(job):
+    """[colour, relief] at no more than 48 pixels per foot (relief: 24), laid out over a whole layer."""
+    w, h = (texel.pixels(m, LAYER) for m in job[2:4])
+    return [texel.fill(texel.reduce(a, w // s, h // s), LAYER // s) for a, s in zip(draw(job), (1, 2))]
 
 
 def main():
@@ -2027,7 +2041,7 @@ def main():
     only = a.only.split(",") if a.only else None
     todo = [j for j in jobs if not only or j[0] in only]
     with ProcessPoolExecutor(4) as ex:
-        out = dict(zip([j[0] for j in todo], ex.map(draw, todo)))
+        out = dict(zip([j[0] for j in todo], ex.map(draw_layer, todo)))
     if a.sheet:
         s, cols = 256, min(12, len(todo))
         im = Image.new("RGB", (cols * s, -(-len(todo) // cols) * (s + 14)), "white")
@@ -2044,15 +2058,15 @@ def main():
         im.save(a.sheet, quality=88)
     if only:
         return
-    color = np.zeros((ROWS * N, GRID * N, 3), np.uint8)
-    relief = np.full((ROWS * N // 2, GRID * N // 2, 3), 128, np.uint8)
+    color = np.zeros((ROWS * LAYER, GRID * LAYER, 3), np.uint8)
+    relief = np.full((ROWS * LAYER // 2, GRID * LAYER // 2, 3), 128, np.uint8)
     for k, j in enumerate(jobs, 1):              # layer 0: plain (no pattern)
-        y, x = k // GRID, k % GRID
-        color[y * N:(y + 1) * N, x * N:(x + 1) * N] = out[j[0]][0]
-        q = N // 2
-        relief[y * q:(y + 1) * q, x * q:(x + 1) * q] = out[j[0]][1]
-    color[:N, :N] = 128
-    relief[:N // 2, :N // 2] = (128, 128, 255)
+        y, x = k // GRID * LAYER, k % GRID * LAYER
+        color[y:y + LAYER, x:x + LAYER] = out[j[0]][0]
+        q = LAYER // 2
+        relief[y // 2:y // 2 + q, x // 2:x // 2 + q] = out[j[0]][1]
+    color[:LAYER, :LAYER] = 128
+    relief[:LAYER // 2, :LAYER // 2] = (128, 128, 255)
     (ROOT / "textures").mkdir(exist_ok=True)
     # JPEG: its 8 px blocks keep neighbouring layers from bleeding into each other.
     Image.fromarray(color).save(ROOT / "textures/surfaces_color.jpg", quality=90, subsampling=0)
@@ -2070,9 +2084,11 @@ def main():
             sh.append(f"const int S_{j[0]} = {k};")
             k += 1
     gd += ["", "", "## A colour with a surface texture.", "static func tint(layer: int, color: Color) -> Color:", "\treturn Color(color, layer / 255.0)", ""]
-    sh.append("// Meters covered (x, y) and roughness of each layer.")
+    sh.append("// Meters a whole layer covers, at 48 pixels per foot.")
+    sh.append(f"const float SURFACE_LAYER = {LAYER / texel.PER_METER:.6f};")
+    sh.append("// Meters after which each layer repeats (x, y), and its roughness.")
     sh.append(f"const vec3 SURFACE[{len(jobs) + 1}] = {{\n\tvec3(1.0, 1.0, 0.7),")
-    sh += ["\t" + ", ".join(f"vec3({j[2]:.3f}, {j[3]:.3f}, {j[4]:.2f})" for j in jobs[q:q + 5]) + ("," if q + 5 < len(jobs) else "") for q in range(0, len(jobs), 5)]
+    sh += ["\t" + ", ".join(f"vec3({covers(j[2]):.6f}, {covers(j[3]):.6f}, {j[4]:.2f})" for j in jobs[q:q + 5]) + ("," if q + 5 < len(jobs) else "") for q in range(0, len(jobs), 5)]
     sh.append("};")
     (ROOT / "scripts/surfaces.gd").write_text("\n".join(gd))
     (ROOT / "shaders/surfaces.gdshaderinc").write_text("\n".join(sh) + "\n")

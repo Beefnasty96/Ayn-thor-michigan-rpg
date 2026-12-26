@@ -7,10 +7,9 @@
 shader_type spatial;
 render_mode cull_back, specular_schlick_ggx;
 
-#include "res://shaders/ground_layers.gdshaderinc"
+#include "res://shaders/ground_tex.gdshaderinc"
 
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
-uniform sampler2DArray ground_color : filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec2 ground;
 
@@ -45,8 +44,8 @@ void fragment() {
 	} else if (surface > 1.5) {
 		// Dirt and gravel thin out into the grass.
 		if (edge < (n2 * 0.8 + n1 * 0.4 - 0.25) * 0.8) discard;
-		vec3 grit = texture(ground_color, vec3(ground / 2.0, float(G_GRAVEL))).rgb;
-		vec3 dirt = texture(ground_color, vec3(ground / 2.5, float(G_DIRT))).rgb;
+		vec3 grit = ground_at(G_GRAVEL, M_GRAVEL, ground);
+		vec3 dirt = ground_at(G_DIRT, M_DIRT, ground);
 		vec3 mixed = mix(dirt, grit, smoothstep(0.35, 0.65, n2));
 		mixed = mix(vec3(dot(mixed, vec3(0.30, 0.59, 0.11))), mixed, 0.35);   // the colour is in the vertices
 		c *= (0.72 + 0.5 * n1) * mixed * 2.4;
@@ -55,7 +54,7 @@ void fragment() {
 		c *= 1.0 - 0.28 * detail * step(fract(UV.y / 1.5), 0.02); // joints between slabs
 	} else {
 		float wear = texture(detail_noise, UV * vec2(0.5, 0.05)).r;
-		vec3 tar = texture(ground_color, vec3(ground / 5.0, float(G_ASPHALT))).rgb;
+		vec3 tar = ground_at(G_ASPHALT, M_ASPHALT, ground);
 		c *= (1.08 + 0.12 * wear + 0.14 * n1 + 0.10 * n2) * mix(vec3(1.0), tar * 3.05, 0.8);
 		if (COLOR.a > 0.05 && COLOR.a < 0.4) {
 			// One-way: white dashes between lanes, on highways yellow left and white right edge lines.
