@@ -360,7 +360,7 @@ static func design(kind: String, high: float, r: float, woods: bool, rng: Random
 			d.roof = {"type": "cone", "rise": rng.randf_range(1.0, 1.4), "along": "z"}
 			d.rails = ["pickets", "branches"][rng.randi() % 2]
 		"nest":
-			var w := rng.randf_range(2.2, 2.7)
+			var w := rng.randf_range(2.35, 2.75)
 			deck = Rect2(-w * 0.5 + side * 0.25, -(r + rng.randf_range(0.25, 0.5)), w, 0.0)
 			deck.end.y = r + rng.randf_range(1.5, 1.8)
 			d["ladder"] = {"type": "rope" if rng.randf() < 0.6 else "wood", "x": deck.get_center().x + rng.randf_range(-0.5, 0.5) * (w - 1.3), "z": deck.end.y}
@@ -369,8 +369,8 @@ static func design(kind: String, high: float, r: float, woods: bool, rng: Random
 			if rng.randf() < 0.3:
 				d.roof = {"type": "tarp", "rise": 0.35, "along": "x"}
 		"blind":
-			var w := rng.randf_range(1.6, 1.95)
-			deck = Rect2(-w * 0.5, r + 0.15, w, rng.randf_range(1.6, 1.95))
+			var w := rng.randf_range(1.85, 2.15)
+			deck = Rect2(-w * 0.5, r + 0.15, w, rng.randf_range(1.85, 2.15))
 			cabin = deck
 			d["ladder"] = {"type": "wood", "x": 0.0, "z": deck.end.y}
 			d["walls_of"] = "camo"
