@@ -145,6 +145,8 @@ func _gates(count: int) -> void:
 		await _wait(0.4)
 		var side := func() -> float: return (player.global_position - mid).dot(n)
 		var name := "gate of kind %d, %.1f m wide" % [g.kind, g.a.distance_to(g.b)]
+		if OS.is_stdout_verbose():
+			print("  gate at %s, towards %s" % [(g.a + g.b) * 0.5, Vector2(way.x, way.z)])
 		var seen: bool = gates.target.get("id", 0) == g.id and gates.prompt(true) == "X   Open the gate"
 		await _walk(0.8)
 		var shut: float = side.call()
@@ -155,6 +157,15 @@ func _gates(count: int) -> void:
 		var open := gates.opened.has(g.id)
 		await _walk(0.75)
 		var through: float = side.call()
+		if through > -0.4 and OS.is_stdout_verbose():
+			for y: float in [0.1, 0.3, 0.6, 1.0, 1.4, 1.7]:
+				for x: float in [-0.3, 0.0, 0.3]:
+					var at := mid + Vector3(d.x, 0, d.y) * x + Vector3.UP * (_ground(mid) + y - mid.y)
+					var q := PhysicsRayQueryParameters3D.create(at + n * 1.5, at - n * 1.5, 1 | FenceKit.OPEN_LAYER, [player.get_rid()])
+					q.hit_back_faces = true
+					var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+					if not hit.is_empty():
+						print("  %.1f m up and %.1f m along it: %s, %.2f m before it" % [y, x, hit.collider.name, (hit.position - mid).dot(n)])
 		_stand(mid - n * 1.5, n)
 		await _wait(0.3)
 		var near: bool = not gates.target.is_empty()
@@ -166,6 +177,11 @@ func _gates(count: int) -> void:
 			seen and shut > 0.2 and open and through < -0.4 and again < -0.2)
 	if tried == 0:
 		print("AUTOTEST fences: no gates here")
+
+
+func _near(p: Vector3) -> bool:
+	var tile: Dictionary = world._loaded.get(world.tile_of(world.to_world(p)), {})
+	return not tile.is_empty() and not tile.ride.is_empty()
 
 
 ## Can one stand and walk there?
@@ -212,6 +228,9 @@ func _over(count: int) -> void:
 				break
 			var mid: Vector3 = at[0]
 			var n: Vector3 = at[1]
+			# Some reach a little into the next tile, which may only be there as seen from far: no ground to climb down to.
+			if not _near(mid - n * 1.5) or not _near(mid + n * 1.5):
+				continue
 			mid.y = _ground(mid)
 			if not _room(mid, n) or not _room(mid, -n) or not _stand(mid + n * 0.8, -n):
 				continue
@@ -347,6 +366,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var edges := StreetEdges.plan(t, occ)
 	var t1 := Time.get_ticks_msec()
+	t["decks"] = YardDecks.plan(t, plans).map(func(d): return d.way)
 	var yards := YardFences.plan(t, occ, plans, edges)
 	return {"t": t, "edges": edges, "yards": yards, "ms": [t1 - t0, Time.get_ticks_msec() - t1]}
 

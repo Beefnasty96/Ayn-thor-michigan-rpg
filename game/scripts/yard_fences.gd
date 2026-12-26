@@ -26,7 +26,7 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	if t.get("open_water", false):
 		return out
 	var done := {}                   # 8 m cell -> [a, b, ...] of the fences there
-	var doorsteps := Mall.doorsteps(t)
+	var doorsteps: Array = Mall.doorsteps(t) + t.get("decks", [])
 	for f: Dictionary in StreetData.fences(t.i, t.j):
 		var rnd := _hash(t, f.pts[0], 77)
 		for pts: PackedVector2Array in _open(f.pts, doorsteps):
@@ -40,7 +40,39 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	var yards := w.yards()
 	for y: Dictionary in yards:
 		_fence(out, w, y, done)
+	_free_gates(out)
 	return out
+
+
+## Fences that were made longer to meet another one may run across a gate: takes that part out of them.
+static func _free_gates(out: Dictionary) -> void:
+	var at := {}                     # 8 m cell -> what to keep free
+	for g: Dictionary in out.gates:
+		var d: Vector2 = (g.b - g.a).normalized()
+		var n := d.orthogonal() * 0.12
+		var a: Vector2 = g.a + d * 0.02
+		var b: Vector2 = g.b - d * 0.02
+		var key := Vector2i(((a + b) / 16.0).floor())
+		at[key] = at.get(key, []) + [PackedVector2Array([a - n, b - n, b + n, a + n])]
+	var kept := []
+	for run: Dictionary in out.runs:
+		var near := {}
+		for q in run.pts.size() - 1:
+			var box := Rect2(run.pts[q], Vector2.ZERO).expand(run.pts[q + 1]).grow(2.0)
+			for cy in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+				for cx in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+					near[Vector2i(cx, cy)] = true
+		var cuts := []
+		for key: Vector2i in near:
+			cuts.append_array(at.get(key, []))
+		if cuts.is_empty():
+			kept.append(run)
+			continue
+		for part: PackedVector2Array in _open(run.pts, cuts):
+			var piece := run.duplicate()
+			piece.pts = part
+			kept.append(piece)
+	out.runs = kept
 
 
 ## A line without what lies in one of the areas.
@@ -321,7 +353,7 @@ class World:
 			_house(bi)
 		var out := []
 		for h: Dictionary in houses:
-			var share := 0.80 if h.town >= 1.05 else 0.70 if h.town >= 0.75 else 0.52 if h.town > 0.35 else 0.30
+			var share := 0.90 if h.town >= 1.05 else 0.83 if h.town >= 0.75 else 0.68 if h.town > 0.35 else 0.40
 			if h.class == "static_caravan":
 				share = 0.1
 			if YardFences._share(h.rnd, 0) > share:
@@ -569,7 +601,7 @@ static func _fence(out: Dictionary, w: World, y: Dictionary, done: Dictionary) -
 	w.settle(PackedVector2Array([l0, l1, r1, r0]))
 	if garage == 0:
 		w.lawn(PackedVector2Array([l0, l1, r1, r0]))
-	if y.town > 1.15 and _share(y.rnd, 10) < 0.13 and float(y.front) > -y.y0 + 7.0:
+	if y.town > 1.15 and _share(y.rnd, 10) < 0.20 and float(y.front) > -y.y0 + 7.0:
 		_front(out, w, y, at, done, garage)
 
 
@@ -675,6 +707,7 @@ static func _emit(out: Dictionary, w: World, y: Dictionary, legs: Array, gates: 
 			box = box.expand(p)
 	box = box.grow(1.0)
 	var cuts := _obstacles(w, box)
+	cuts.append_array(w.t.get("decks", []).filter(func(d): return box.intersects(StreetEdges._box(d))))
 	for cy in range(floori(box.position.y / 16.0), floori(box.end.y / 16.0) + 1):
 		for cx in range(floori(box.position.x / 16.0), floori(box.end.x / 16.0) + 1):
 			for yard: PackedVector2Array in w.taken.get(Vector2i(cx, cy), []):

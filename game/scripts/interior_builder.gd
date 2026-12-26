@@ -263,6 +263,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		lo = lo.min(p)
 		up = up.max(p)
 	plan["bb"] = Rect2(lo, up - lo)
+	YardDecks.choose(plan, b, t, ring, area, fl, occ, grid, self_bi)
 	if not Hospital.is_wing(b) and not b.has("mall"):
 		Cellar.choose(plan, b, ring, absf(area), wall_top - fl < 4.4)
 	return plan

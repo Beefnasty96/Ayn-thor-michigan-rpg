@@ -248,7 +248,7 @@ func _room(at: Vector2, way: Vector2, half: float, wide: float, nose: bool) -> b
 			var p := at + way * half * k * 0.5 + side * wide * q
 			if p.x < 3.0 or p.y < 3.0 or p.x > 997.0 or p.y > 997.0:
 				return false
-			if InteriorBuilder._inside_other(occ, p, -1) or _on_road(p, 0.0, 0.4):
+			if InteriorBuilder._inside_other(occ, p, -1) or _on_deck(p) or _on_road(p, 0.0, 0.4):
 				return false
 			if not nose and _deep(p) > -0.08:
 				return false
@@ -284,9 +284,14 @@ func _way_to(at: Vector2, shore: Vector2) -> bool:
 		return false
 	var steps := ceili(at.distance_to(shore) / 2.0)
 	for k in steps:
-		if InteriorBuilder._inside_other(occ, at.lerp(shore, float(k) / steps), -1):
+		var p := at.lerp(shore, float(k) / steps)
+		if InteriorBuilder._inside_other(occ, p, -1) or _on_deck(p):
 			return false
 	return true
+
+
+func _on_deck(p: Vector2) -> bool:
+	return (t.get("decks", []) as Array).any(func(way): return Geometry2D.is_point_in_polygon(p, way))
 
 
 func _fenced(a: Vector2, b: Vector2, near: float) -> bool:

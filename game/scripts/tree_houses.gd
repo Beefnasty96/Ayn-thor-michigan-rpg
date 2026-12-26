@@ -100,6 +100,8 @@ class Site:
 		for o: Vector2 in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
 			if InteriorBuilder._inside_other(occ, p + o, -1):
 				return true
+			if (t.get("decks", []) as Array).any(func(way): return Geometry2D.is_point_in_polygon(p + o, way)):
+				return true
 		return false
 
 	func in_yard(yard: PackedVector2Array, h: Dictionary, w: YardFences.World) -> Dictionary:
