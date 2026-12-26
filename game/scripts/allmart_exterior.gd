@@ -497,11 +497,11 @@ func _stalls(a: Vector2, b: Vector2, off: float, long: float) -> void:
 				for x: float in ([-0.5, 0.5] if not last else [0.5]):
 					_line(p + e * x * STALL - o * STALL_LONG * 0.5, p + e * x * STALL + o * STALL_LONG * 0.5)
 				detail(false)
-				if k == corral and _apart(p, 1, 32.0):
+				if carts and k == corral and _apart(p, 1, 32.0):
 					_corral(p, o)
 				elif k % 9 == 4 and _apart(p, 0, 24.0):
 					_light(p + o * (STALL_LONG * 0.5 + 0.2), o)
-				elif rng.randf() < 0.012:
+				elif carts and rng.randf() < 0.012:
 					_face(p, _low(_land, p, 0.4), e.rotated(rng.randf() * TAU))
 					detail(true)
 					cart(self, AM_BLUE)
@@ -509,6 +509,7 @@ func _stalls(a: Vector2, b: Vector2, off: float, long: float) -> void:
 			last = ok
 
 
+var carts := true                ## Shopping carts on the lot?
 var _taken := {}
 var _doors := []                 ## [middle, way out, along the wall] of the entrances
 var _posts := [[], []]           ## where lamps and corrals are
