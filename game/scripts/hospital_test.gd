@@ -3,12 +3,21 @@ extends Node
 ## Builds the real hospitals (see Hospital) whose map data is on this machine, without showing them, and reports what is
 ## missing or can't be reached. Run with `--headless -- --radius=0 --far=0 --hospital=scan [--only=dearborn] [--part=0/4] [--from=100]`;
 ## --draw=DIR saves the lowest floors of each as a picture, --furnish=1 puts the furniture in as well.
+## `--hospital=views --only=hurley --shot=out.png [--rooms=hp_or,hp_icu] [--each=1]` (with a display) takes pictures in rooms of each use.
+## `--hospital=outside --only=hurley,dearborn --shot=out.png [--look=er,main,sign,pad,whole,name]` takes them from outside.
 ## A hospital is fine with all its wings there, its entrances, every room within reach, and furniture that can be searched.
 
 const COLORS := {"hp_hall": Color(0.75, 0.75, 0.72), "hp_ward": Color(0.45, 0.65, 0.9), "office": Color(0.6, 0.6, 0.5), "hp_lobby": Color(0.95, 0.8, 0.3), "hp_erwait": Color(0.95, 0.35, 0.3)}
 
 
 func run(main: Node, args: Dictionary) -> void:
+	if args.hospital in ["views", "outside"]:
+		if args.hospital == "views":
+			await _views(main, args)
+		else:
+			await _outside(main, args)
+		get_tree().quit()
+		return
 	var shared: Dictionary = WorldAssets.new(0.1).shared
 	var part: PackedStringArray = args.get("part", "0/1").split("/")
 	var bad := 0
@@ -91,6 +100,19 @@ func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary
 	if closed > 0:
 		trouble.append("%d closed rooms" % closed)
 	for use: String in ["main", "er"]:
+		if h[use] is Array and args.has("front"):
+			for k: Vector2i in tiles:
+				var t: Dictionary = WorldStreamer._source(catalog, k)
+				var c := McFatface._local(t, float(h.x) + h[use][0], float(h.y0) + h[use][1])
+				var d := Hospital._way(h[use][2])
+				Hospital.prepare(t)
+				for b: Dictionary in t.vec.get("buildings", []):
+					if not Hospital.is_wing(b):
+						var ring := InteriorBuilder._ring(b)
+						for far: float in [2.0, 5.0, 8.0, 12.0]:
+							if Geometry2D.is_point_in_polygon(c + d * far, ring):
+								print("   FRONT %s %s at %d m: class %s, %.0f m2, %.1f high, gable %s" % [h.n, use, far, b.c, absf(InteriorBuilder._signed_area(ring)), float(b.t) - float(b.b), b.has("g")])
+								break
 		if h[use] is Array and not uses.has(use):
 			trouble.append("no %s door" % use)
 	if args.has("draw"):
@@ -152,3 +174,144 @@ static func _dot(img: Image, p: Vector2, c: Color, r: int) -> void:
 		for x in range(int(p.x) - r, int(p.x) + r + 1):
 			if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
 				img.set_pixel(x, y, c)
+
+
+func _views(main: Node, args: Dictionary) -> void:
+	var assets := WorldAssets.new(0.1)
+	var want: PackedStringArray = args.get("rooms", "").split(",", false)
+	var each := int(args.get("each", "1"))
+	(main.get_node("Sun") as Node3D).visible = false
+	var cam := Camera3D.new()
+	cam.fov = 76
+	cam.near = 0.05
+	add_child(cam)
+	cam.current = true
+	var had := {}
+	for h: Dictionary in Hospital.all():
+		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
+			continue
+		var tiles := {}
+		for b: Dictionary in h.bld:
+			tiles[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+		for k: Vector2i in tiles:
+			var t: Dictionary = WorldStreamer._source(main.streamer.catalog, k)
+			var out := MapTileBuilder.build(t, MapTileBuilder.LOD_FAR, assets.shared)
+			for bi in t.vec.buildings.size():
+				var b: Dictionary = t.vec.buildings[bi]
+				if not Hospital.is_wing(b) or b.hosp.h.i != h.i or (out.doors[bi] as Dictionary).is_empty():
+					continue
+				if not want.is_empty() and Array(want).all(func(u): return int(had.get(u, 0)) >= each):
+					return
+				var r := InteriorBuilder.build(b, t, out.doors[bi])
+				var chosen := []
+				for e: Dictionary in r.get("homes", []):
+					if int(e.k) <= 1 and (want.is_empty() or e.use in want) and int(had.get(e.use, 0)) < each and float(e.room.area) > 5.0:
+						had[e.use] = int(had.get(e.use, 0)) + 1
+						chosen.append(e)
+				if not chosen.is_empty():
+					await _look_into(r, chosen, assets, cam, String(args.path).replace(".png", ""))
+
+
+func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D, path: String) -> void:
+	var c: Vector2 = rooms[0].c
+	var node := Node3D.new()
+	node.position = Vector3(-c.x, 0, -c.y)
+	add_child(node)
+	var mi := MeshInstance3D.new()
+	mi.mesh = r.mesh
+	mi.material_override = assets.interior_material
+	node.add_child(mi)
+	node.add_child(FurnitureStreamer._node(HomeFurnish.build(rooms)))
+	for e: Dictionary in rooms:
+		var h := HomeFurnish.furnisher(e)
+		h.furnish(e)
+		var s: RoomSurvey = h.s
+		s.reach.cut_off(h._solids)
+		var spots := s.reach.spots()
+		# The heart of the room: the biggest thing in it.
+		var mid := s.box.get_center()
+		var big := 0.0
+		for p: Dictionary in h.pieces:
+			if HospitalFurnish.MUST.get(e.use, "") in p.d.g and float(p.s.x * p.s.z) > big:
+				big = p.s.x * p.s.z
+				mid = (p.at as Rect2).get_center().lerp(mid, 0.4)
+		if spots.is_empty():
+			spots = [mid + Vector2(2, 0)]
+		spots.sort_custom(func(a, b): return absf(a.distance_to(mid) - 4.2) < absf(b.distance_to(mid) - 4.2))
+		var a := s.frame.to_uv(spots[0])
+		var b := s.frame.to_uv(mid)
+		cam.position = Vector3(a.x - c.x, float(e.z) + 1.75, a.y - c.y)
+		cam.look_at(Vector3(b.x - c.x, float(e.z) + 0.95, b.y - c.y))
+		RenderingServer.render_loop_enabled = true
+		for _f in 3:
+			await RenderingServer.frame_post_draw
+		RenderingServer.render_loop_enabled = false
+		var file := "%s_%s_%d.jpg" % [path, String(e.use).trim_prefix("hp_"), hash(e.seed) % 1000]
+		get_viewport().get_texture().get_image().save_jpg(file, 0.9)
+		print("Saved ", file, "  ", h.pieces.map(func(p): return p.d.id))
+	node.queue_free()
+
+
+func _outside(main: Node, args: Dictionary) -> void:
+	RenderingServer.render_loop_enabled = false
+	var cam := Camera3D.new()
+	cam.fov = 62
+	cam.far = 4000.0
+	add_child(cam)
+	cam.current = true
+	main.hud.visible = false
+	var world: WorldStreamer = main.streamer
+	var looks: PackedStringArray = args.get("look", "er,main,sign,pad,whole").split(",")
+	for name: String in String(args.only).split(","):
+		for h: Dictionary in Hospital.all():
+			if not String(h.n).to_lower().contains(name.to_lower()):
+				continue
+			var tiles := {}
+			for b: Dictionary in h.bld:
+				tiles[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+			main.player.global_position = world.to_scene(Vector2(h.x, h.y0), 300.0)
+			for k: Vector2i in tiles:
+				world.load_now(Vector2(k) * Hospital.TILE + Vector2.ONE * 500.0, 0)
+			for _f in 5:
+				await get_tree().process_frame          # (the world's origin moves along)
+			var spots := []           # [what, point, way it faces, height to look at, how far, how high the eye]
+			for what: String in ["er", "main", "sign"]:
+				if h[what] is Array:
+					var d := Vector2.from_angle(deg_to_rad(h[what][2] + 24.0))
+					spots.append([what, Vector2(h[what][0], h[what][1]), d, 2.6 if what != "sign" else 1.8, {"er": 24.0, "main": 26.0, "sign": 9.0}[what], {"er": 2.2, "main": 3.0, "sign": 1.7}[what]])
+			if not h.pads.is_empty():
+				spots.append(["pad", Vector2(h.pads[0][0], h.pads[0][1]), Vector2.from_angle(0.7), 0.0, 20.0, 9.0])
+			var c := (h.box as Rect2).get_center() - Vector2(h.x, h.y0)
+			var way := Vector2.from_angle(deg_to_rad(h.main[2] + 20.0)) if h.main is Array else Vector2.RIGHT
+			spots.append(["whole", c, way, 10.0, 60.0 + (h.box as Rect2).size.length() * 0.62, 60.0])
+			for s: Array in spots:
+				if not s[0] in looks:
+					continue
+				var at: Vector2 = Vector2(h.x, h.y0) + s[1]
+				var from: Vector2 = at + s[2] * s[4]
+				var g := world.height_at(at)
+				var y := world.height_at(from)
+				if s[0] == "pad" and int(h.pads[0][2]) == 1:
+					for b: Dictionary in h.bld:
+						for w: Dictionary in b.w:
+							g = maxf(g, float(w.z) + float(w.h)) if Geometry2D.is_point_in_polygon(s[1], _points(w.o)) else g
+					y = g
+				if is_nan(y) or s[0] == "whole":
+					y = g
+				cam.global_position = world.to_scene(from, y + s[5])
+				cam.look_at(world.to_scene(at, g + s[3]))
+				RenderingServer.render_loop_enabled = true
+				for _f in 3:
+					await RenderingServer.frame_post_draw
+				RenderingServer.render_loop_enabled = false
+				var file := "%s_%d_%s.jpg" % [String(args.path).replace(".png", ""), h.i, s[0]]
+				get_viewport().get_texture().get_image().save_jpg(file, 0.92)
+				print("Saved ", file, " ", h.n)
+			break
+
+
+static func _points(o: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for q in range(0, o.size(), 2):
+		out.append(Vector2(o[q], o[q + 1]))
+	return out

@@ -90,6 +90,7 @@ void fragment() {
 	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234 || v_layer == 271 || v_layer == TS_KIOSK || v_layer == TS_TILL || v_layer == BQ_KIOSK || v_layer == BQ_TILL) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL, CB_TILL, TS_KIOSK, TS_TILL, BQ_KIOSK, BQ_TILL)
 	else if (v_layer == 211) EMISSION = albedo * 0.8;                // fish tanks (WJ_FISH)
 	else if (v_layer == 229 || v_layer == 231 || v_layer == 278 || v_layer == 282 || v_layer == TS_TACOS || v_layer == BQ_BURGERS || v_layer == BQ_GLASS) EMISSION = albedo * 0.6;      // slush and warm food (SB_SLUSH, SB_HOTCASE, CB_BURGERS, CB_POTATO, TS_TACOS, BQ_BURGERS), stained glass
+	else if (v_layer >= HP_VITALS && v_layer <= HP_GLASS) EMISSION = albedo;                       // monitors, X-rays, the chapel's window
 	EMISSION = mix(EMISSION, albedo, v_glow);
 	ROUGHNESS = v_skin.z;
 	SPECULAR = 0.04;

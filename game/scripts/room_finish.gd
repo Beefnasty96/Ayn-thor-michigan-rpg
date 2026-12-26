@@ -371,9 +371,9 @@ func _hospital(f: Dictionary, role: String) -> void:
 	var n := int(ward.i)
 	var hue := HospitalFurnish.hue(ward)
 	var soft := hue.lerp(Color(0.90, 0.90, 0.87), 0.72)
-	var band := hue.lerp(Color(0.80, 0.82, 0.80), 0.35)
-	var hall := [_t(S.VCT, Color(0.80, 0.79, 0.75)), _t(S.TERRAZZO, Color(0.80, 0.78, 0.73)), _t(S.LINOLEUM, Color(0.76, 0.76, 0.73)), _t(S.VCT, Color(0.74, 0.76, 0.76))][n % 4] as Color
-	var plank := _t(S.LAMINATE, [Color(0.70, 0.55, 0.39), Color(0.62, 0.50, 0.39), Color(0.74, 0.64, 0.50)][n % 3])
+	var band := hue.lerp(Color(0.86, 0.88, 0.86), 0.5)
+	var hall := [_t(S.VCT, Color(0.80, 0.79, 0.75)), _t(S.TERRAZZO, Color(0.80, 0.78, 0.73)), _t(S.VCT, Color(0.80, 0.77, 0.70)), _t(S.VCT, Color(0.74, 0.76, 0.76))][n % 4] as Color
+	var plank := _t(S.LAMINATE, [Color(0.74, 0.66, 0.55), Color(0.66, 0.60, 0.53), Color(0.80, 0.74, 0.64)][n % 3])
 	var warm := n % 3 == 0          # wood in the patients' rooms
 	f.wall = _t(S.PAINT, [Color(0.91, 0.90, 0.86), Color(0.89, 0.90, 0.89), Color(0.92, 0.89, 0.82)][n / 2 % 3])
 	f.ceiling = _t(S.CEILING_2X2 if n % 5 < 2 else S.CEILING_2X4, WHITE)
@@ -384,12 +384,12 @@ func _hospital(f: Dictionary, role: String) -> void:
 			var green := role != "hp_cath" and n % 2 == 0
 			f.wall = _t(S.PAINT, Color(0.87, 0.91, 0.90))
 			_low(f, S.TILE_SQUARE, Color(0.62, 0.78, 0.73) if green else Color(0.66, 0.76, 0.83), 2.05 if role in ["hp_or", "hp_scrub"] else 1.3)
-			f.floor = _t(S.EPOXY, Color(0.62, 0.70, 0.67) if green else Color(0.62, 0.67, 0.72))
+			f.floor = _t(S.VCT, Color(0.68, 0.78, 0.74) if green else Color(0.70, 0.76, 0.81))
 			f.ceiling = _t(S.PAINT, WHITE)
 		"mri", "ct", "linac", "xray", "hyper":
 			f.wall = _t(S.PAINT, soft)
 			_low(f, S.PAINT, band, 1.1)
-			f.floor = _t(S.LINOLEUM, Color(0.72, 0.74, 0.75)) if not warm else plank
+			f.floor = _t(S.VCT, Color(0.72, 0.74, 0.75)) if not warm else plank
 		"icu", "ward", "delivery", "nursery", "nicu", "recovery", "bay", "eeg", "exam", "stress", "cast", "eye", "ultra", "draw", "infusion", "dialysis":
 			if rng.randf() < 0.55:
 				_low(f, S.PAINT, soft.darkened(0.04), 1.05)
@@ -400,7 +400,7 @@ func _hospital(f: Dictionary, role: String) -> void:
 		"kid", "play":
 			f.wall = _t(S.PAINT, pick([Color(0.70, 0.84, 0.90), Color(0.94, 0.86, 0.62), Color(0.76, 0.88, 0.72), Color(0.93, 0.78, 0.72)]))
 			_low(f, S.PAINT, pick([Color(0.40, 0.64, 0.76), Color(0.88, 0.62, 0.30), Color(0.48, 0.70, 0.50)]), 0.95)
-			f.floor = _t(S.LINOLEUM, Color(0.78, 0.76, 0.66)) if role == "hp_kid" else _t(S.CARPET_TILES, Color(0.44, 0.58, 0.66))
+			f.floor = _t(S.VCT, Color(0.78, 0.76, 0.66)) if role == "hp_kid" else _t(S.CARPET_TILES, Color(0.44, 0.58, 0.66))
 		"restroom", "tub", "pool":
 			_low(f, [S.TILE_SQUARE, S.TILE_SUBWAY, S.TILE_BAND][n % 3], Color(0.86, 0.88, 0.87) if role != "hp_pool" else Color(0.56, 0.74, 0.80), 1.6)
 			f.floor = _t(S.TILE_MOSAIC, [Color(0.62, 0.64, 0.65), Color(0.68, 0.64, 0.57)][n % 2])
@@ -440,7 +440,7 @@ func _hospital(f: Dictionary, role: String) -> void:
 			f.floor = pick([plank, hall])
 		"lab", "blood", "pharmacy":
 			f.wall = _t(S.PAINT, Color(0.91, 0.92, 0.92))
-			f.floor = _t(S.EPOXY, Color(0.70, 0.71, 0.71)) if n % 2 == 0 else hall
+			f.floor = _t(S.VCT, Color(0.80, 0.81, 0.81)) if n % 2 == 0 else hall
 		"office", "records", "locker", "nurse", "security":
 			f.wall = _t(S.PAINT, pick([soft, Color(0.90, 0.88, 0.82)]))
 			if role == "office":

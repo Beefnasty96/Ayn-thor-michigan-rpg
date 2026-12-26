@@ -33,7 +33,7 @@ func _pic(name: String) -> Color:
 
 
 ## Wheels under the corners, i meters in.
-func _wheels(i := 0.05, r := 0.045, x1 := NAN, z1 := NAN) -> void:
+func _casters(i := 0.05, r := 0.045, x1 := NAN, z1 := NAN) -> void:
 	x1 = _w if is_nan(x1) else x1
 	z1 = _dp if is_nan(z1) else z1
 	for x: float in [i, x1 - i]:
@@ -142,7 +142,7 @@ func _hp_bed() -> void:
 	for z: float in [0.42, _dp - 0.50]:
 		for x: float in [0.22, _w - 0.22]:
 			post(Vector3(x, 0.2, z), Vector2(0.035, 0.05), Vector3(x, y - 0.07, z + 0.12), Vector2(0.03, 0.04), STEEL)
-	_wheels(0.14, 0.07)
+	_casters(0.14, 0.07)
 	_mattress(0.05, _w - 0.05, y, 0.05, _dp - 0.07 if not birth else _dp * 0.72, 0.17, rng.randf_range(0.15, 0.75) if not birth else 0.7, SHEET, not birth)
 	# Boards at the ends, one to grab when they run.
 	soft(0.03, _w - 0.03, y - 0.05, 0.98, 0.0, 0.035, 0.03, frame)
@@ -186,7 +186,7 @@ func _hp_crib() -> void:
 	soft(0.03, _w - 0.03, y - 0.08, y, 0.03, _dp - 0.03, 0.015, c)
 	for p in _corners(0.03):
 		rod(Vector3(p.x, 0.10, p.y), Vector3(p.x, 1.45, p.y), 0.018, STEEL, 7)
-	_wheels(0.03, 0.05)
+	_casters(0.03, 0.05)
 	soft(0.05, _w - 0.05, y, y + 0.12, 0.05, _dp - 0.05, 0.03, _tone(Color(0.70, 0.84, 0.92), K.CLOTH))
 	soft(_w * 0.2, _w * 0.8, y + 0.11, y + 0.18, 0.10, 0.36, 0.03, PILLOW)
 	soft(0.05, _w - 0.05, y + 0.05, y + 0.14, _dp * 0.5, _dp - 0.05, 0.03, _tone(St.pick(rng, TOYS), K.QUILT).lightened(0.35))
@@ -235,7 +235,7 @@ func _hp_gurney() -> void:
 	for z: float in [0.45, _dp - 0.45]:
 		turned(_w * 0.5, z, [Vector2(0.09, 0.22), Vector2(0.09, 0.45), Vector2(0.065, 0.45), Vector2(0.065, y - 0.04)], 10, STEEL)
 	soft(0.12, _w - 0.12, 0.17, 0.25, 0.16, _dp - 0.16, 0.03, PALE)
-	_wheels(0.10, 0.085)
+	_casters(0.10, 0.085)
 	_mattress(0.06, _w - 0.06, y, 0.06, _dp - 0.06, 0.09, rng.randf_range(0.0, 0.6), _tone(Color(0.20, 0.26, 0.34), K.LEATHER), rng.randf() < 0.6)
 	for x: float in [0.02, _w - 0.02]:
 		_rail(x, y - 0.02, _dp * 0.22, _dp * 0.78, 0.30 if rng.randf() < 0.7 else 0.06, false, STEEL)
@@ -357,7 +357,7 @@ func _hp_pumpstand() -> void:
 
 
 func _hp_vent() -> void:
-	_wheels(0.05, 0.05)
+	_casters(0.05, 0.05)
 	soft(0.02, _w - 0.02, 0.09, 0.15, 0.02, _dp - 0.02, 0.02, GREY)
 	soft(_w * 0.5 - 0.05, _w * 0.5 + 0.05, 0.14, 0.80, _dp * 0.3, _dp * 0.5, 0.02, PALE)
 	soft(0.04, _w - 0.04, 0.72, 1.02, 0.04, _dp - 0.08, 0.03, PALE)
@@ -377,7 +377,7 @@ func _hp_vent() -> void:
 
 func _hp_bedside() -> void:
 	var c := Color(0.72, 0.58, 0.42, K.MAPLE / 255.0)
-	_wheels(0.05, 0.03)
+	_casters(0.05, 0.03)
 	box(0, _w, 0.06, _h - 0.03, 0, _dp - 0.02, c, ALL & ~TOP, true)
 	soft(-0.01, _w + 0.01, _h - 0.03, _h, 0, _dp, 0.012, IVORY)
 	_trays_of(0.01, _w - 0.01, _h * 0.62, _h - 0.04, _dp - 0.02, [1], [c])
@@ -460,7 +460,7 @@ func _hp_curtain() -> void:
 func _hp_recliner() -> void:
 	var c: Color = _hue(K.LEATHER).darkened(0.1)
 	var seat := 0.44
-	_wheels(0.08, 0.04)
+	_casters(0.08, 0.04)
 	soft(0.10, _w - 0.10, 0.08, 0.30, 0.12, 0.70, 0.02, GREY)
 	soft(0.11, _w - 0.11, 0.28, seat, 0.20, 0.76, 0.05, c)
 	inside(Transform3D(Basis(Vector3.RIGHT, -0.28), Vector3(0, seat - 0.08, 0.30)), func():
@@ -624,7 +624,7 @@ func _hp_grabbar() -> void:
 func _hp_cart() -> void:
 	var kind: String = _d.kind
 	var body: Color = {"crash": ALARM, "med": PALE, "iso": YELLOW, "treat": BLUE, "iv": _tone(Color(0.36, 0.56, 0.44), K.PLASTIC)}[kind]
-	_wheels(0.07, 0.055)
+	_casters(0.07, 0.055)
 	soft(0, _w, 0.12, 0.20, 0, _dp, 0.02, GREY)
 	box(0.03, _w - 0.03, 0.18, _h - 0.05, 0.02, _dp - 0.03, body, ALL & ~TOP)
 	soft(0, _w, _h - 0.06, _h - 0.02, 0, _dp, 0.02, body if kind != "med" else IVORY)
@@ -664,7 +664,7 @@ func _hp_cart() -> void:
 
 
 func _hp_anesthesia() -> void:
-	_wheels(0.07, 0.06)
+	_casters(0.07, 0.06)
 	soft(0, _w, 0.13, 0.20, 0, _dp, 0.02, GREY)
 	soft(0.02, _w * 0.62, 0.18, 0.86, 0.02, _dp - 0.08, 0.02, PALE)
 	_trays_of(0.04, _w * 0.60, 0.22, 0.62, _dp - 0.08, [1, 1, 1], [IVORY])
@@ -708,7 +708,7 @@ func _hp_carm() -> void:
 
 func _hp_sono() -> void:
 	var ecg: bool = _opt("ecg", false)
-	_wheels(0.08, 0.06)
+	_casters(0.08, 0.06)
 	soft(0.04, _w - 0.04, 0.12, 0.60, 0.06, _dp * 0.72, 0.05, PALE)
 	soft(_w * 0.5 - 0.08, _w * 0.5 + 0.08, 0.58, 0.84, _dp * 0.25, _dp * 0.5, 0.03, GREY)
 	inside(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0, 0.84, _dp * 0.28)), func():
@@ -736,7 +736,7 @@ func _key(x: float, y: float, z: float, c: Color) -> void:
 
 
 func _hp_endotower() -> void:
-	_wheels(0.06, 0.055)
+	_casters(0.06, 0.055)
 	for x: float in [0.02, _w - 0.02]:
 		box(x - 0.018, x + 0.018, 0.10, 1.12, 0.04, _dp - 0.12, PALE)
 	for q in 4:
@@ -756,7 +756,7 @@ func _hp_endotower() -> void:
 
 
 func _hp_dialyzer() -> void:
-	_wheels(0.06, 0.06)
+	_casters(0.06, 0.06)
 	soft(0.02, _w - 0.02, 0.12, 0.28, 0.0, _dp, 0.03, GREY)
 	soft(0.03, _w - 0.03, 0.26, 1.08, 0.04, _dp - 0.10, 0.03, IVORY)
 	_display(Vector3(_w * 0.5, _h - 0.20, _dp * 0.6), _w - 0.10, 0.32, "HP_PUMP", 0.1, IVORY)
@@ -800,7 +800,7 @@ func _tools(n: int, y: float) -> void:
 
 
 func _hp_backtable() -> void:
-	_wheels(0.06, 0.04)
+	_casters(0.06, 0.04)
 	for p in _corners(0.06):
 		rod(Vector3(p.x, 0.08, p.y), Vector3(p.x, _h - 0.02, p.y), 0.014, STEEL, 6)
 	box(0.06, _w - 0.06, 0.24, 0.26, 0.06, _dp - 0.06, STEEL)
@@ -857,7 +857,7 @@ func _hp_oxygen() -> void:
 
 
 func _hp_foodcart() -> void:
-	_wheels(0.08, 0.07)
+	_casters(0.08, 0.07)
 	soft(0, _w, 0.15, _h, 0, _dp - 0.02, 0.03, STEEL)
 	var open_ := rng.randf() < 0.5
 	if not open_:
@@ -1187,7 +1187,7 @@ func _hp_dispenser() -> void:
 
 
 func _hp_chartrack() -> void:
-	_wheels(0.05, 0.045)
+	_casters(0.05, 0.045)
 	box(0, _w, 0.10, 0.13, 0, _dp, STEEL)
 	for x: float in [0.0, _w - 0.02]:
 		box(x, x + 0.02, 0.10, _h, 0, _dp, STEEL)
@@ -1370,7 +1370,7 @@ func _hp_hyper() -> void:
 	var r := _w * 0.42
 	var y := _h - r - 0.06
 	soft(0.12, _w - 0.12, 0.10, y - r + 0.16, 0.10, _dp - 0.10, 0.03, PALE)
-	_wheels(0.18, 0.06)
+	_casters(0.18, 0.06)
 	inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(_w * 0.5, y, 0.0)), func():
 		turned(0, 0, [Vector2(0.0, 0.0), Vector2(r * 0.8, 0.02), Vector2(r + 0.03, 0.06), Vector2(r + 0.03, 0.26), Vector2(r, 0.26)], 24, BLUE)
 		for q in 8:
@@ -1424,7 +1424,7 @@ func _clear_tub(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float
 
 
 func _hp_bassinet() -> void:
-	_wheels(0.05, 0.045)
+	_casters(0.05, 0.045)
 	var wood := Color(0.72, 0.58, 0.42, K.MAPLE / 255.0)
 	box(0.03, _w - 0.03, 0.12, 0.72, 0.04, _dp - 0.08, wood, ALL, true)
 	_trays_of(0.035, _w - 0.035, 0.14, 0.70, _dp - 0.08, [1, 1, 1.6], [wood])
@@ -1438,7 +1438,7 @@ func _hp_bassinet() -> void:
 
 
 func _hp_incubator() -> void:
-	_wheels(0.08, 0.06)
+	_casters(0.08, 0.06)
 	soft(0.06, _w - 0.06, 0.14, 0.22, 0.06, _dp - 0.06, 0.02, GREY)
 	soft(_w * 0.5 - 0.16, _w * 0.5 + 0.16, 0.20, 0.74, _dp * 0.30, _dp * 0.70, 0.03, PALE)
 	_trays_of(_w * 0.5 - 0.15, _w * 0.5 + 0.15, 0.30, 0.66, _dp * 0.70, [1, 1], [IVORY])
@@ -1469,7 +1469,7 @@ func _hp_incubator() -> void:
 
 
 func _hp_babywarmer() -> void:
-	_wheels(0.08, 0.06)
+	_casters(0.08, 0.06)
 	soft(0.05, _w - 0.05, 0.14, 0.22, 0.05, _dp - 0.08, 0.02, GREY)
 	soft(0.12, _w - 0.12, 0.22, 0.84, 0.10, _dp * 0.62, 0.02, IVORY)
 	_trays_of(0.13, _w - 0.13, 0.30, 0.80, _dp * 0.62, [1, 1, 1], [PALE])
@@ -1712,7 +1712,7 @@ func _hp_drugsafe() -> void:
 
 
 func _hp_linencart() -> void:
-	_wheels(0.08, 0.07)
+	_casters(0.08, 0.07)
 	soft(0, _w, 0.14, 0.18, 0, _dp, 0.01, STEEL)
 	var c := _tone(St.pick(rng, [Color(0.26, 0.44, 0.62), Color(0.34, 0.52, 0.48), Color(0.52, 0.54, 0.58)]), K.CLOTH)
 	box(0.0, _w, 0.16, _h, 0, _dp - 0.04, c, ALL & ~FRONT)
@@ -1741,7 +1741,7 @@ func _hp_washer2() -> void:
 
 
 func _hp_laundrycart() -> void:
-	_wheels(0.10, 0.06)
+	_casters(0.10, 0.06)
 	soft(0, _w, 0.13, _h, 0, _dp, 0.05, _tone(Color(0.20, 0.42, 0.62), K.CLOTH))
 	bar([Vector3(0.02, _h, 0.02), Vector3(_w - 0.02, _h, 0.02), Vector3(_w - 0.02, _h, _dp - 0.02), Vector3(0.02, _h, _dp - 0.02), Vector3(0.02, _h, 0.02)], 0.018, STEEL, 6)
 	for q in 6:

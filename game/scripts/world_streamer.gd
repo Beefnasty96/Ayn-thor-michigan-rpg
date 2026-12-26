@@ -31,6 +31,8 @@ var _mutex := Mutex.new()
 var _tasks := {}                  ## task id -> Vector2i
 
 ## Interiors of the buildings near the player (see InteriorBuilder).
+static var _bold: FontVariation
+
 const INTERIOR_RADIUS := 40.0     ## build insides of buildings this close (meters)
 const INTERIOR_KEEP := 60.0       ## and drop them past this
 const MAX_INTERIORS := 12
@@ -349,7 +351,7 @@ func _attach(res: Dictionary) -> void:
 		var names := _add_mesh(node, m, assets.sign_material, "StreetNames")
 		names.visibility_range_end = PLATE_VIEW
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0]]:
+	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0], ["hospital", 700.0, 90.0]]:
 		var parts: Dictionary = res.get(chain[0], {})
 		for part: Array in [["near", chain[1]], ["fine", chain[2]], ["tall", 2500.0]]:
 			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain[0], part[0]])
@@ -357,6 +359,8 @@ func _attach(res: Dictionary) -> void:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for l: Dictionary in res.get("hospital", {}).get("labels", []):
+		node.add_child(_letters(l))
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -375,7 +379,7 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
@@ -431,6 +435,31 @@ func _add_sign(parent: Node3D, sign: Dictionary) -> void:
 	label.basis = Basis(Vector3.UP.cross(out), Vector3.UP, out)
 	label.position = Vector3(c.x, float(d.floor) + InteriorBuilder.DOOR_H + 0.42, c.y) + out * 0.06
 	parent.add_child(label)
+
+
+## Letters on a hospital, see HospitalExterior.labels.
+static func _letters(l: Dictionary) -> Label3D:
+	const SIZE := 64
+	if _bold == null:
+		_bold = FontVariation.new()
+		_bold.base_font = ThemeDB.fallback_font
+		_bold.variation_embolden = 0.7
+	var label := Label3D.new()
+	label.text = l.text
+	label.font = _bold
+	label.font_size = SIZE
+	label.outline_size = 0
+	label.pixel_size = float(l.h) / (SIZE * 0.72)
+	if float(l.w) > 0.0:
+		label.pixel_size = minf(label.pixel_size, float(l.w) / _bold.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x)
+	label.modulate = l.col
+	label.double_sided = false
+	label.shaded = false
+	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	label.visibility_range_end = l.far
+	label.transform = l.at
+	return label
 
 
 func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, label: String) -> MeshInstance3D:

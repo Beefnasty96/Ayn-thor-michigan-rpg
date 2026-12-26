@@ -165,6 +165,19 @@ static func level(t: Dictionary) -> void:
 						if near_:
 							heights[r * n + c] = most
 		t.h = heights
+	# Helicopters land on level ground.
+	for h: Dictionary in near(Vector2i(t.i, t.j), 420.0):
+		for pad: Array in h.pads:
+			var c := _local(t, h, Vector2(pad[0], pad[1]))
+			if int(pad[2]) == 1 or not Rect2(0, 0, TILE, TILE).has_point(c):
+				continue
+			var y := MapTileBuilder.height_at(t, c.x, c.y)
+			var heights: PackedFloat32Array = t.h
+			for r in range(maxi(1, ceili((c.y - 22.0) / side)), mini(n - 1, floori((c.y + 22.0) / side) + 1)):
+				for q in range(maxi(1, ceili((c.x - 22.0) / side)), mini(n - 1, floori((c.x + 22.0) / side) + 1)):
+					var far := maxf(absf(q * side - c.x), absf(r * side - c.y))
+					heights[r * n + q] = lerpf(y, heights[r * n + q], smoothstep(11.0, 22.0, far))
+			t.h = heights
 
 
 static func _outline(t: Dictionary, h: Dictionary, w: Dictionary) -> PackedVector2Array:
@@ -182,6 +195,25 @@ static func _box(ring: PackedVector2Array) -> Rect2:
 
 
 # ------------------------------------------------------------------ the buildings
+
+## Take away the map's roofs on posts at the entrances: HospitalExterior builds its own. Before the buildings get their numbers.
+static func uncover(t: Dictionary) -> void:
+	if t.has("hosp") or not t.vec.has("buildings"):
+		return
+	var spots := []
+	for h: Dictionary in near(Vector2i(t.i, t.j)):
+		for use: String in ["main", "er"]:
+			if h[use] is Array:
+				spots.append(_local(t, h, Vector2(h[use][0], h[use][1])) + _way(h[use][2]) * 5.0)
+	if spots.is_empty():
+		return
+	t.vec.buildings = t.vec.buildings.filter(func(b):
+		if not String(b.c) in ["roof", "canopy", "carport"]:
+			return true
+		var ring := InteriorBuilder._ring(b)
+		return ring.size() < 3 or absf(InteriorBuilder._signed_area(ring)) > 900.0 or not spots.any(func(p): return Geometry2D.is_point_in_polygon(p, ring) \
+			or range(ring.size()).any(func(q): return p.distance_to(Geometry2D.get_closest_point_to_segment(p, ring[q], ring[(q + 1) % ring.size()])) < 11.0)))
+
 
 ## Put the wings of this tile's hospitals where the map has them in one. Works on a decoded tile, once.
 static func prepare(t: Dictionary) -> void:
@@ -211,7 +243,11 @@ static func prepare(t: Dictionary) -> void:
 				buildings.append(b)
 			t.hosp[b.hosp.id] = b.hosp.bi
 			McFatface._clear_plants(t, b, {})
-	for h: Dictionary in near(k):
+	for h: Dictionary in near(k, 420.0):
+		for pad: Array in h.pads + ([h.sign] if h.sign is Array else []):
+			var c := _local(t, h, Vector2(pad[0], pad[1]))
+			if Rect2(0, 0, TILE, TILE).has_point(c) and t.has("lc"):
+				McFatface._clear_plants(t, {"o": [c.x - 1.0, c.y - 1.0, c.x + 1.0, c.y - 1.0, c.x + 1.0, c.y + 1.0, c.x - 1.0, c.y + 1.0]}, {})
 		for r: Array in h.ramps:
 			if int(r[3]) == t.i and int(r[4]) == t.j:
 				var bi := McFatface._building_at(buildings, _local(t, h, Vector2(r[0], r[1])))

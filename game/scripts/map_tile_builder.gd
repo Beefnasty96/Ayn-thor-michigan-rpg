@@ -114,6 +114,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var vec: Dictionary = t.vec
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
 	AllMart.uncover(t)
+	Hospital.uncover(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	WeedShop.prepare(t)
@@ -161,6 +162,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
+		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
 	out["ground"] = ImageTexture.create_from_image(Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers))
