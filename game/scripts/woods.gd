@@ -151,6 +151,7 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 	var under := UNDER * s * s
 	var fences: Dictionary = t.get("fence_cells", {})
 	var pipes: Array = t.get("bunkers", []).filter(func(b): return b.has("pipe"))
+	var houses: Array = t.get("tree_houses", [])
 	var out := {"at": PackedVector3Array(), "model": PackedInt32Array(), "size": PackedFloat32Array(), "own": PackedFloat32Array(), "cells": {}}
 	var buffers := []
 	buffers.resize(CHUNKS * CHUNKS)
@@ -226,6 +227,8 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 			k_model = list[form]
 		if tight:
 			size = minf(size, 4.4 / TreeModels.half[k_model])
+		if houses.any(func(h): return TreeHouses.crowds(h, Vector2(u, v), TreeModels.half[k_model] * size)):
+			continue
 		# In the woods the shadows lie on top of each other: half of the tall trees and all small ones do without.
 		var shadow := alone or not below and rng.randf() < 0.5
 		_put(out, buffers, k_model, Vector3(u, ground, v), size, own + (0.0 if shadow else 2.0) + (4.0 if below else 0.0))
@@ -234,15 +237,8 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 			trunks[cell] = trunks.get(cell, []) + [Vector2(u, v)]
 	var far := []
 	for q in buffers.size():
-		if buffers[q].is_empty():
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = _strip
-		mm.instance_count = buffers[q].size() / 16
-		mm.buffer = buffers[q]
-		far.append(mm)
+		if not buffers[q].is_empty():
+			far.append(_pictures(buffers[q]))
 	out["far"] = far
 	return out
 
@@ -257,12 +253,31 @@ static func _put(out: Dictionary, buffers: Array, k: int, at: Vector3, size: flo
 	if not out.cells.has(cell):
 		out.cells[cell] = PackedInt32Array()
 	out.cells[cell].append(n)
+	var q := mini(int(at.z / TILE * CHUNKS), CHUNKS - 1) * CHUNKS + mini(int(at.x / TILE * CHUNKS), CHUNKS - 1)
+	buffers[q].append_array(_picture(k, at, size, own))
+
+
+## The place in a MultiMesh of the picture of a tree.
+static func _picture(k: int, at: Vector3, size: float, own: float) -> PackedFloat32Array:
 	var w := TreeModels.half[k] * size
 	var low := TreeModels.low[k] * size
 	var strip := TreeModels.strips[k]
-	var q := mini(int(at.z / TILE * CHUNKS), CHUNKS - 1) * CHUNKS + mini(int(at.x / TILE * CHUNKS), CHUNKS - 1)
-	buffers[q].append_array(PackedFloat32Array([w, 0.0, 0.0, at.x, 0.0, TreeModels.top[k] * size - low, 0.0, at.y + low, 0.0, 0.0, w, at.z,
-		k, strip.x, strip.y, own]))
+	return PackedFloat32Array([w, 0.0, 0.0, at.x, 0.0, TreeModels.top[k] * size - low, 0.0, at.y + low, 0.0, 0.0, w, at.z, k, strip.x, strip.y, own])
+
+
+## The same for one tree alone.
+static func picture(k: int, at: Vector3, size: float, own: float) -> MultiMesh:
+	return _pictures(_picture(k, at, size, own))
+
+
+static func _pictures(buffer: PackedFloat32Array) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _strip
+	mm.instance_count = buffer.size() / 16
+	mm.buffer = buffer
+	return mm
 
 
 ## Something built stands or a street runs within some 8 m.
