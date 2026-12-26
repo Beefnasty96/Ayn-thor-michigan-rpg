@@ -11,6 +11,9 @@ void vertex() {
 	POSITION = place(PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)));
 }
 
+#define SHINE 0.45
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec3 r = texture(relief, UV).rgb;
 	vec3 c = texture(paint, UV).rgb;

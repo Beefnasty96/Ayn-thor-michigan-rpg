@@ -19,6 +19,8 @@ void vertex() {
 	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
 }
 
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	// Light plants like the ground they stand on, whichever way a blade faces.
 	NORMAL = normalize(mix(FRONT_FACING ? NORMAL : -NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.75));

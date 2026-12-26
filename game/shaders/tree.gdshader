@@ -22,6 +22,8 @@ void vertex() {
 	tint = mix(vec3(1.0), mix(vec3(0.86, 0.90, 0.88), vec3(1.18, 1.02, 0.86), own) * (0.86 + 0.22 * own2), step(0.75, COLOR.a));
 }
 
+#include "res://shaders/sunlight.gdshaderinc"
+
 void fragment() {
 	vec2 p = side.x > side.z ? spot.zy : spot.xy;
 	if (side.y > max(side.x, side.z)) p = spot.xz;
