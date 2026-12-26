@@ -199,7 +199,7 @@ func daylight_at(p: Vector3) -> float:
 	return digs.sky_over(p)
 
 
-## Water at a world point: [level, current east, current south (m/s)], or [] on dry land.
+## Water at a world point: [level, current east, current south (m/s), kind], or [] on dry land. See RideSurface.water_at.
 func water_at(world_xy: Vector2) -> PackedFloat32Array:
 	var k := tile_of(world_xy)
 	if not _loaded.has(k) or _loaded[k].ride.is_empty():
@@ -473,7 +473,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"tree_houses": res.get("tree_houses", [])}
+		"boats": res.get("boats", []), "tree_houses": res.get("tree_houses", [])}
 	digs.attach(k)
 	under.attach(k)
 

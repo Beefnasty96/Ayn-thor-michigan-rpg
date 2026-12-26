@@ -8,6 +8,8 @@ extends RefCounted
 
 const CELL := 16.0
 const MARGIN := 1.4          ## how far past the road edge shoulders reach
+const WATER_CELL := 32.0
+const WATERS := ["g", "l", "p", "r"]      ## Great Lake, lake, pond, river
 const RAMP := 0.45           ## a road or curb edge is eased over this many meters
 
 ## Per segment values, STRIDE floats each: ax ay bx by az bz half lift edge
@@ -78,7 +80,7 @@ static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 			var v := Vector2(tri[q], tri[q + 1])
 			lo = lo.min(v)
 			up = up.max(v)
-		water.append({"box": Rect2(lo, up - lo), "tri": tri})
+		water.append({"box": Rect2(lo, up - lo), "tri": tri, "cells": _water_cells(tri), "k": wb.get("k", "l")})
 	return {"seg": seg, "grid": grid, "water": water, "edges": edges}
 
 
@@ -128,20 +130,45 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 	return [ground + lift, normal, on_road]
 
 
-## Water at tile-local (u, v): [level, current east, current south], or [] on dry land.
+## Which triangles touch each WATER_CELL of a body of water: some rivers and lakes have hundreds.
+static func _water_cells(tri: PackedFloat32Array) -> Dictionary:
+	var cells := {}
+	for q in range(0, tri.size(), 15):
+		var a := Vector2(tri[q], tri[q + 1])
+		var b := Vector2(tri[q + 5], tri[q + 6])
+		var c := Vector2(tri[q + 10], tri[q + 11])
+		var lo := (a.min(b).min(c) / WATER_CELL).floor()
+		var up := (a.max(b).max(c) / WATER_CELL).floor()
+		for y in range(int(lo.y), int(up.y) + 1):
+			for x in range(int(lo.x), int(up.x) + 1):
+				var key := Vector2i(x, y)
+				if cells.has(key):
+					(cells[key] as Array).append(q)
+				else:
+					cells[key] = [q]
+	return cells
+
+
+## Water at tile-local (u, v): [level, current east, current south, kind (WATERS)], or [] on dry land.
 static func water_at(ride: Dictionary, u: float, v: float) -> PackedFloat32Array:
 	var p := Vector2(u, v)
+	var key := Vector2i((p / WATER_CELL).floor())
 	for wb: Dictionary in ride.water:
 		if not wb.box.has_point(p):
 			continue
 		var tri: PackedFloat32Array = wb.tri
-		for q in range(0, tri.size(), 15):
+		for q: int in wb.cells.get(key, []):
 			var a := Vector2(tri[q], tri[q + 1])
 			var b := Vector2(tri[q + 5], tri[q + 6])
 			var c := Vector2(tri[q + 10], tri[q + 11])
 			if Geometry2D.point_is_inside_triangle(p, a, b, c):
+				# In between its corners, as it is drawn.
+				var whole := (b - a).cross(c - a)
+				var fb := (p - a).cross(c - a) / whole if absf(whole) > 1e-6 else 0.0
+				var fc := (b - a).cross(p - a) / whole if absf(whole) > 1e-6 else 0.0
 				var out := PackedFloat32Array()
 				for e in range(2, 5):
-					out.append((tri[q + e] + tri[q + 5 + e] + tri[q + 10 + e]) / 3.0)
+					out.append(tri[q + e] * (1.0 - fb - fc) + tri[q + 5 + e] * fb + tri[q + 10 + e] * fc)
+				out.append(maxi(WATERS.find(wb.k), 0))
 				return out
 	return PackedFloat32Array()
