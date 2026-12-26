@@ -162,8 +162,17 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["roads"] = _road_mesh(vec.get("roads", []), ground, edges)
 		out["edges"] = StreetEdges.draw(edges, ground)
 		StreetEdges.paint(edges, t)
+		var decks := YardDecks.plan(t, plans)
+		t["decks"] = decks.map(func(d): return d.way)
+		YardDecks.clear(t, decks)
 		var yards := YardFences.plan(t, occ, plans, edges)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
+		var trim := TrimKit.Parts.new()
+		Gutters.add(trim, t, plans, looks, occ, decks)
+		YardDecks.add(trim, t, decks)
+		var wires := PowerLines.add(trim, PowerLines.plan(t, occ, edges), t, looks, plans, occ)
+		out["trim"] = trim.done()
+		out.trim["wires"] = wires
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
