@@ -5,9 +5,8 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://shaders/surface_tex.gdshaderinc"
-#include "res://shaders/ground_layers.gdshaderinc"
+#include "res://shaders/ground_tex.gdshaderinc"
 
-uniform sampler2DArray ground_color : filter_linear_mipmap, repeat_enable;
 
 const int POST = 1;          // the grain runs up
 const int RAILS = 2;         // ... or along
@@ -57,7 +56,7 @@ void fragment() {
 	vec3 c;
 	float rough = v_size.z;
 	if (v_part == LEAVES) {
-		vec3 pat = texture(ground_color, vec3(uv * 0.55, float(G_FERNS))).rgb;
+		vec3 pat = ground_at(G_FERNS, M_FERNS, uv);
 		float l = dot(pat, vec3(0.30, 0.59, 0.11)) * 2.84;
 		c = v_tint * (0.22 + 0.78 * l) * (0.55 + 0.45 * smoothstep(0.0, 0.9, pos.y));
 		NORMAL = normalize(NORMAL + 0.35 * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

@@ -5,6 +5,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://shaders/texel.gdshaderinc"
+
 uniform sampler2D letters : filter_linear_mipmap_anisotropic, repeat_disable;
 
 varying float lit;
@@ -28,7 +30,7 @@ void vertex() {
 }
 
 void fragment() {
-	float ink = texture(letters, UV).r;
+	float ink = textureGrad(letters, UV, at_most_48(dFdx(UV), dFdx(VERTEX)), at_most_48(dFdy(UV), dFdy(VERTEX))).r;
 	vec3 paint = COLOR.rgb;
 	if (lit > -0.5) {
 		ALBEDO = paint * 0.12;

@@ -29,6 +29,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
+  texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
   characters/       models, paints, rigs and animates the people and zombies (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each

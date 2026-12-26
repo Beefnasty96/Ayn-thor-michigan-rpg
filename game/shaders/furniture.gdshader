@@ -7,6 +7,7 @@ render_mode cull_disabled, ambient_light_disabled;   // lit like the rooms, see 
 
 #include "res://shaders/skins.gdshaderinc"
 #include "res://shaders/weed_skins.gdshaderinc"
+#include "res://shaders/texel.gdshaderinc"
 
 uniform sampler2DArray skin_color : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray skin_relief : filter_linear_mipmap, repeat_enable;
@@ -45,13 +46,16 @@ void fragment() {
 	vec2 k = vec2(1.0, -1.0) / v_skin.xy;
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
+	// (VERTEX is where this spot is seen from the camera, in meters.)
+	vec2 tx = at_most_48(dx, dFdx(VERTEX)) * k;
+	vec2 ty = at_most_48(dy, dFdy(VERTEX)) * k;
 	vec3 relief = vec3(0.0);
 	vec3 c;
 	if (v_layer >= WEED_SHEET) {
-		c = textureGrad(weed_color, vec3(UV * k, float(v_layer - WEED_SHEET)), dx * k, dy * k).rgb * COLOR.g;
+		c = textureGrad(weed_color, vec3(UV * k, float(v_layer - WEED_SHEET)), tx, ty).rgb * COLOR.g;
 	} else {
-		vec3 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
-		relief = textureGrad(skin_relief, vec3(UV * k, float(v_layer)), dx * k, dy * k).rgb;
+		vec3 tex = textureGrad(skin_color, vec3(UV * k, float(v_layer)), tx, ty).rgb;
+		relief = textureGrad(skin_relief, vec3(UV * k, float(v_layer)), tx, ty).rgb;
 		relief.xy = relief.xy * 2.0 - 1.0;
 		c = mix(tex, COLOR.rgb * tex * 2.0, relief.b);
 	}

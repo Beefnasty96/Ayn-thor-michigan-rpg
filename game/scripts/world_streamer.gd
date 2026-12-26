@@ -457,9 +457,9 @@ func _add_sign(parent: Node3D, sign: Dictionary) -> void:
 	var out := Vector3(-inward.x, 0, -inward.y)
 	var label := Label3D.new()
 	label.text = text
-	label.font_size = 56
-	label.pixel_size = 0.0045
-	label.outline_size = 12
+	label.font_size = 40
+	label.pixel_size = 0.00635          # 48 pixels per foot, like all textures (tools/texel.py)
+	label.outline_size = 9
 	label.modulate = Color(1.0, 0.97, 0.88)
 	label.outline_modulate = Color(0.05, 0.05, 0.06)
 	label.double_sided = false

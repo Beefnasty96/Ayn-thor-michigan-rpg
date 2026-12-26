@@ -6,6 +6,7 @@ render_mode cull_disabled;
 
 #include "res://shaders/skins.gdshaderinc"
 #include "res://shaders/weed_skins.gdshaderinc"
+#include "res://shaders/texel.gdshaderinc"
 
 uniform sampler2DArray skin_color : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray weed_color : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -29,8 +30,8 @@ void vertex() {
 
 void fragment() {
 	vec2 k = vec2(1.0, -1.0) / v_skin.xy;
-	vec2 dx = dFdx(UV) * k;
-	vec2 dy = dFdy(UV) * k;
+	vec2 dx = at_most_48(dFdx(UV), dFdx(VERTEX)) * k;
+	vec2 dy = at_most_48(dFdy(UV), dFdy(VERTEX)) * k;
 	vec3 c;
 	if (v_layer >= WEED_SHEET) {
 		c = textureGrad(weed_color, vec3(UV * k, float(v_layer - WEED_SHEET)), dx, dy).rgb * COLOR.g;

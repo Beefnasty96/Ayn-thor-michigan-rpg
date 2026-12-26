@@ -18,8 +18,10 @@ bool between(int layer, int first, int last) {
 // size = SURFACE[layer].xy, looked up in the vertex shader: indexing the table for every pixel
 // is slow on phones.
 vec3 surface_at(int layer, vec2 size, vec3 tint, vec2 uv, vec2 dx, vec2 dy, out vec3 relief) {
-	vec2 k = vec2(1.0, -1.0) / size;
-	vec3 at = vec3(uv * k, float(layer));
+	// One repeat lies in the middle of the layer (tools/texel.py).
+	vec2 part = min(size / SURFACE_LAYER, vec2(1.0));
+	vec2 k = vec2(1.0, -1.0) * part / size;
+	vec3 at = vec3(0.5 - 0.5 * part + fract(uv / size * vec2(1.0, -1.0)) * part, float(layer));
 	vec3 tex = textureGrad(surface_color, at, dx * k, dy * k).rgb;
 	relief = textureGrad(surface_relief, at, dx * k, dy * k).rgb;
 	relief.xy = relief.xy * 2.0 - 1.0;

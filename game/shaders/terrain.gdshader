@@ -4,12 +4,10 @@
 // below the old ground / 8 m, and 0 for the concrete foundations of houses.
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_disabled;
-#include "res://shaders/ground_layers.gdshaderinc"
+#include "res://shaders/ground_tex.gdshaderinc"
 
 uniform sampler2D layers : filter_nearest, repeat_disable;
-uniform sampler2D layer_info : filter_nearest, repeat_disable;       // 1 / meters covered, mean lightness, has rows
-// Blended in sRGB like the rest of the palette, so no source_color here.
-uniform sampler2DArray ground_color : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D layer_info : filter_nearest, repeat_disable;       // 1 / meters of a repeat, mean lightness, has rows, its share of the layer
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
 
 varying vec3 local_pos;
@@ -40,12 +38,12 @@ vec3 ground(int code, vec2 p, vec2 dx, vec2 dy, out float height) {
 		dy = dy.yx;
 	}
 	float k = info.r;
-	vec3 c = textureGrad(ground_color, vec3(p * k, float(layer)), dx * k, dy * k).rgb;
+	vec3 c = ground_grad(layer, info.a, p * k, dx * k, dy * k);
 	height = lightness(c) / info.g;
 	if (info.b < 0.5) {
 		// Once more five times as big: hides that the texture repeats.
 		k *= 0.2;
-		vec3 wide = textureGrad(ground_color, vec3(p.yx * k + 0.37, float(layer)), dx.yx * k, dy.yx * k).rgb;
+		vec3 wide = ground_grad(layer, info.a, p.yx * k + 0.37, dx.yx * k, dy.yx * k);
 		c *= 0.45 + 0.55 * lightness(wide) / info.g;
 	}
 	return c;
@@ -64,7 +62,7 @@ vec3 soil(float n1, float n2) {
 		float k = q == 0 ? w.x : (q == 1 ? w.y : w.z);
 		if (k < 0.04) continue;
 		float h;
-		c += k * ground(G_DIRT, s * 1.3, dFdx(s) * 1.3, dFdy(s) * 1.3, h);
+		c += k * ground(G_DIRT, s, dFdx(s), dFdy(s), h);
 		grit += k * h;
 	}
 	c = mix(vec3(lightness(c)), c, 0.68);
@@ -120,7 +118,7 @@ void fragment() {
 	if (slope > 0.16) {
 		// Too steep for plants: bare earth, seen from the side.
 		float hd;
-		vec2 s = vec2(p.x + p.y, local_pos.y * 1.4);
+		vec2 s = vec2(p.x + p.y, local_pos.y);
 		vec3 bare = ground(G_DIRT, s, dFdx(s), dFdy(s), hd);
 		c = mix(c, bare, smoothstep(0.20, 0.34, slope + (n2 - 0.5) * 0.12));
 	}
