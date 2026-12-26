@@ -1872,6 +1872,284 @@ func _boiler() -> void:
 	box(_w * 0.32, _w * 0.68, 0.18, 0.42, _dp * 0.90, _dp + 0.012, St.colour("grey_steel"), ALL)
 
 
+# ------------------------------------------------------------------ bunkers (furniture_bunker.gd)
+
+func _bunk_bed() -> void:
+	var c: Color = _l.body
+	for p in _corners(0.025):
+		rod(Vector3(p.x, 0, p.y), Vector3(p.x, _h, p.y), 0.018, c, 7)
+	var blanket: Color = St.pick(rng, [Color(0.25, 0.28, 0.18), Color(0.34, 0.33, 0.30), Color(0.20, 0.24, 0.32), Color(0.36, 0.17, 0.14)])
+	blanket.a = K.CLOTH / 255.0
+	var sheet := Color(0.78, 0.76, 0.70, K.CLOTH / 255.0)
+	for y: float in [0.34, _h - 0.42]:
+		for z: float in [0.025, _dp - 0.025]:
+			rod(Vector3(0.025, y, z), Vector3(_w - 0.025, y, z), 0.016, c, 6)
+		for x: float in [0.025, _w - 0.025]:
+			rod(Vector3(x, y, 0.025), Vector3(x, y, _dp - 0.025), 0.016, c, 6)
+			rod(Vector3(x, y + 0.26, 0.025), Vector3(x, y + 0.26, _dp - 0.025), 0.012, c, 6)
+		flat(0.03, _w - 0.03, 0.03, _dp - 0.03, y - 0.004, c.darkened(0.45), false)
+		soft(0.04, _w - 0.04, y, y + 0.13, 0.03, _dp - 0.03, 0.04, sheet)
+		if rng.randf() < 0.8:
+			soft(0.52, _w - 0.035, y + 0.03, y + 0.155, 0.02, _dp - 0.015, 0.045, blanket)
+		soft(0.07, 0.42, y + 0.11, y + 0.22, 0.14, _dp - 0.14, 0.05, sheet.lightened(0.1))
+	detail(true)
+	for q in 4:
+		rod(Vector3(_w - 0.40, 0.42 + q * 0.26, _dp + 0.012), Vector3(_w - 0.10, 0.42 + q * 0.26, _dp + 0.012), 0.010, c, 5)
+	for x: float in [_w - 0.40, _w - 0.10]:
+		rod(Vector3(x, 0.30, _dp + 0.012), Vector3(x, 1.24, _dp + 0.012), 0.012, c, 5)
+	detail(false)
+
+
+## Steel shelves full of tins, cartons and sacks.
+func _rations() -> void:
+	var c: Color = _l.body
+	for p in _corners(0.02):
+		box(p.x - 0.018, p.x + 0.018, 0, _h, p.y - 0.018, p.y + 0.018, c, SIDES, true)
+	var n: int = _opt("levels", 5)
+	for q in n:
+		var y := lerpf(0.10, _h - 0.02, float(q) / (n - 1))
+		box(0, _w, y - 0.03, y, 0, _dp, c)
+		if q == n - 1:
+			break
+		var room := (_h - 0.12) / (n - 1) - 0.06
+		var x := 0.045
+		while x < _w - 0.10:
+			var dice := rng.randf()
+			if dice < 0.10:
+				x += rng.randf_range(0.10, 0.25)
+			elif dice < 0.50:
+				# Big tins, two deep and two high.
+				var tin: Color = St.pick(rng, [Color(0.66, 0.66, 0.62), Color(0.40, 0.43, 0.28), Color(0.62, 0.16, 0.12), Color(0.20, 0.34, 0.52), Color(0.78, 0.66, 0.30)])
+				tin.a = K.ENAMEL / 255.0
+				var r := 0.078
+				for m in rng.randi_range(1, 4):
+					if x + r * 2.0 > _w - 0.04:
+						break
+					for high in 2 if room > 0.38 and rng.randf() < 0.7 else 1:
+						turned(x + r, _dp - 0.10, [Vector2(r, y + high * 0.178), Vector2(r, y + high * 0.178 + 0.172), Vector2(0.0, y + high * 0.178 + 0.172)], 9, tin)
+						if rng.randf() < 0.6:
+							turned(x + r, _dp - 0.28, [Vector2(r, y + high * 0.178), Vector2(r, y + high * 0.178 + 0.172), Vector2(0.0, y + high * 0.178 + 0.172)], 9, tin)
+					x += r * 2.0 + 0.008
+			else:
+				var w := rng.randf_range(0.24, 0.42)
+				if x + w > _w - 0.04:
+					x += 0.10
+					continue
+				var carton: Color = St.pick(rng, [Color(0.56, 0.44, 0.29), Color(0.62, 0.50, 0.34), Color(0.38, 0.40, 0.27)])
+				box(x, x + w, y, y + minf(rng.randf_range(0.20, 0.34), room), 0.04, _dp - rng.randf_range(0.02, 0.07), Color(carton, K.CARDBOARD / 255.0))
+				x += w + 0.015
+
+
+func _drums() -> void:
+	var n: int = _opt("count", 1)
+	var r := _dp * 0.5 - 0.005
+	for q in n:
+		var x := _w * (q + 0.5) / n
+		var c: Color = _l.body.darkened(rng.randf() * 0.15)
+		if _opt("steel", false):
+			turned(x, _dp * 0.5, [Vector2(r, 0.0), Vector2(r, 0.02), Vector2(r * 0.965, 0.03), Vector2(r * 0.965, _h * 0.32), Vector2(r, _h * 0.335), Vector2(r * 0.965, _h * 0.35), Vector2(r * 0.965, _h * 0.65),
+				Vector2(r, _h * 0.665), Vector2(r * 0.965, _h * 0.68), Vector2(r * 0.965, _h - 0.03), Vector2(r, _h - 0.02), Vector2(r, _h), Vector2(r * 0.95, _h), Vector2(r * 0.95, _h - 0.02), Vector2(0.0, _h - 0.02)], 16, c)
+		else:
+			turned(x, _dp * 0.5, [Vector2(r * 0.90, 0.0), Vector2(r * 0.97, 0.06), Vector2(r * 0.97, _h * 0.30), Vector2(r, _h * 0.34), Vector2(r, _h * 0.66), Vector2(r * 0.97, _h * 0.70), Vector2(r * 0.97, _h - 0.10),
+				Vector2(r * 0.88, _h - 0.03), Vector2(r * 0.90, _h), Vector2(r * 0.80, _h), Vector2(r * 0.78, _h - 0.03), Vector2(0.0, _h - 0.03)], 16, c)
+		detail(true)
+		for side_: float in [-0.5, 0.5]:
+			turned(x + r * side_, _dp * 0.5, [Vector2(0.032, _h - 0.03), Vector2(0.032, _h - 0.005), Vector2(0.0, _h - 0.005)], 8, Color(0.85, 0.84, 0.80, K.PLASTIC / 255.0) if not _opt("steel", false) else St.NICKEL)
+		detail(false)
+
+
+## Rifles and shotguns side by side, muzzles up.
+func _gun_rack() -> void:
+	var c: Color = _l.body
+	box(0, _w, 0, 0.10, 0, _dp, c)
+	box(0, _w, 0.10, _h, 0, 0.02, c, FRONT | LEFT | RIGHT | TOP)
+	for x: float in [0.0, _w - 0.025]:
+		box(x, x + 0.025, 0.10, _h, 0.02, _dp * 0.62, c)
+	box(0.025, _w - 0.025, 0.94, 0.98, 0.02, 0.15, c)
+	var n := int((_w - 0.10) / 0.115)
+	for q in n:
+		if rng.randf() < 0.30:
+			continue
+		var x := 0.05 + (_w - 0.10) * (q + 0.5) / n
+		var lean := Transform3D(Basis(Vector3.RIGHT, -0.09), Vector3(x, 0.105, 0.20))
+		var hunting := rng.randf() < 0.55
+		var wood: Color = St.pick(rng, [Color(0.36, 0.20, 0.10), Color(0.46, 0.28, 0.14), Color(0.28, 0.17, 0.10)])
+		var stock := Color(wood, K.OAK / 255.0) if hunting else Color(0.09, 0.09, 0.10, K.PLASTIC / 255.0)
+		var steel := Color(0.10, 0.10, 0.11, K.STEEL / 255.0)
+		inside(lean, func():
+			post(Vector3(0, 0.0, 0.0), Vector2(0.018, 0.055), Vector3(0, 0.27, 0.035), Vector2(0.016, 0.026), stock)
+			post(Vector3(0, 0.27, 0.035), Vector2(0.016, 0.026), Vector3(0, 0.37, 0.02), Vector2(0.017, 0.030), stock)
+			box(-0.017, 0.017, 0.36, 0.58, -0.012, 0.045, steel)
+			if hunting:
+				post(Vector3(0, 0.50, 0.022), Vector2(0.018, 0.024), Vector3(0, 0.80, 0.014), Vector2(0.014, 0.015), stock)
+			else:
+				box(-0.021, 0.021, 0.58, 0.83, -0.010, 0.036, steel)
+				post(Vector3(0, 0.44, 0.045), Vector2(0.012, 0.012), Vector3(0, 0.41, 0.19), Vector2(0.012, 0.020), steel)
+			rod(Vector3(0, 0.55, 0.004), Vector3(0, 1.10 if hunting else 1.0, 0.004), 0.010, steel, 6)
+			detail(true)
+			bar([Vector3(0, 0.36, 0.05), Vector3(0, 0.38, 0.085), Vector3(0, 0.44, 0.085), Vector3(0, 0.46, 0.05)], 0.004, steel, 4)
+			if hunting and x * 7.0 - floorf(x * 7.0) < 0.6:
+				rod(Vector3(0, 0.38, -0.045), Vector3(0, 0.66, -0.045), 0.016, steel, 8)
+			detail(false))
+
+
+func _ammo_cans() -> void:
+	var c: Color = _l.body
+	var n := maxi(3, int(_w / 0.17))
+	var w := _w / n
+	var y := 0.0
+	var row := 0
+	while y + 0.18 <= _h + 0.02:
+		for q in n:
+			if row > 0 and rng.randf() < 0.35 * row:
+				continue
+			var x := q * w
+			var tone := c.darkened(rng.randf() * 0.2)
+			box(x + 0.006, x + w - 0.006, y, y + 0.165, 0.015, _dp - 0.015, tone, ALL & ~BOTTOM)
+			box(x + 0.002, x + w - 0.002, y + 0.150, y + 0.182, 0.010, _dp - 0.010, tone.darkened(0.1))
+			detail(true)
+			box(x + w * 0.3, x + w * 0.7, y + 0.06, y + 0.16, _dp - 0.012, _dp - 0.004, St.NICKEL)
+			box(x + 0.02, x + w - 0.02, y + 0.03, y + 0.05, _dp - 0.015, _dp - 0.0135, Color(0.80, 0.72, 0.24, K.ENAMEL / 255.0), FRONT)
+			detail(false)
+		y += 0.186
+		row += 1
+
+
+## A desk with short-wave sets on it, a microphone and a chair's room in front.
+func _radio_desk() -> void:
+	var c: Color = _l.body
+	box(0, _w, _h - 0.04, _h, 0, _dp, c)
+	box(0, 0.40, 0.04, _h - 0.04, 0.02, _dp - 0.04, c)
+	detail(true)
+	for q in 3:
+		box(0.02, 0.38, 0.07 + q * 0.21, 0.26 + q * 0.21, _dp - 0.04, _dp - 0.030, c.lightened(0.05))
+		box(0.14, 0.26, 0.19 + q * 0.21, 0.205 + q * 0.21, _dp - 0.03, _dp - 0.015, St.CHROME)
+	detail(false)
+	for z: float in [0.03, _dp - 0.07]:
+		box(_w - 0.05, _w - 0.01, 0, _h - 0.04, z, z + 0.04, c, SIDES)
+	var x := 0.08
+	var gear: Color = St.pick(rng, [Color(0.30, 0.34, 0.27), Color(0.22, 0.23, 0.24), Color(0.44, 0.45, 0.44)])
+	gear.a = K.STEEL / 255.0
+	var y := _h
+	for q in 3:
+		var w := rng.randf_range(0.34, 0.46)
+		if x + w > _w - 0.06:
+			break
+		var h := rng.randf_range(0.18, 0.30)
+		var many := 2 if q == 0 else 1
+		for k in many:
+			_radio_set(x, x + w, y + k * (h + 0.012), h, gear.darkened(0.1 * k))
+		x += w + 0.05
+	# The microphone.
+	turned(_w * 0.62, _dp - 0.15, [Vector2(0.055, _h), Vector2(0.050, _h + 0.02), Vector2(0.0, _h + 0.022)], 10, St.BLACK_IRON)
+	rod(Vector3(_w * 0.62, _h + 0.02, _dp - 0.15), Vector3(_w * 0.62, _h + 0.17, _dp - 0.15), 0.007, St.CHROME)
+	rod(Vector3(_w * 0.62, _h + 0.16, _dp - 0.17), Vector3(_w * 0.62, _h + 0.20, _dp - 0.11), 0.022, St.CHROME, 8)
+	flat(_w - 0.42, _w - 0.20, _dp - 0.36, _dp - 0.06, _h + 0.003, Color(0.86, 0.85, 0.78, K.ENAMEL / 255.0))
+
+
+## A radio set: dials, knobs and a loudspeaker.
+func _radio_set(x0: float, x1: float, y: float, h: float, c: Color) -> void:
+	var z := 0.36
+	box(x0, x1, y, y + h, 0.04, z, c)
+	var w := x1 - x0
+	turned_out(x0 + w * 0.26, y + h * 0.62, z, [Vector2(h * 0.24, 0.0), Vector2(h * 0.24, 0.008), Vector2(0.0, 0.009)], 12, Color(0.90, 0.82, 0.52, K.ENAMEL / 255.0))
+	detail(true)
+	box(x0 + w * 0.26 - 0.002, x0 + w * 0.26 + 0.002, y + h * 0.60, y + h * 0.60 + h * 0.18, z + 0.009, z + 0.011, Color(0.1, 0.05, 0.05, K.ENAMEL / 255.0), FRONT)
+	for q in 4:
+		box(x0 + w * 0.56, x1 - 0.025, y + h * (0.50 + q * 0.10), y + h * (0.54 + q * 0.10), z, z + 0.003, c.darkened(0.5), FRONT)
+	for q in 5:
+		turned_out(x0 + w * (0.14 + q * 0.18), y + h * 0.20, z, [Vector2(0.014, 0.0), Vector2(0.012, 0.016), Vector2(0.0, 0.017)], 7, St.BLACK_IRON)
+	box(x1 - 0.05, x1 - 0.035, y + h * 0.92 - 0.012, y + h * 0.92, z, z + 0.004, Color(0.75, 0.10, 0.06, K.ENAMEL / 255.0))
+	detail(false)
+
+
+func _generator() -> void:
+	var c: Color = _l.body
+	for z: float in [0.08, _dp - 0.16]:
+		box(0, _w, 0, 0.09, z, z + 0.08, St.BLACK_IRON)
+	var split := _w * 0.60
+	# The engine with its cylinders, and the dynamo.
+	box(0.12, split, 0.09, _h * 0.62, 0.14, _dp - 0.14, c)
+	var n := 4
+	for q in n:
+		var x := lerpf(0.18, split - 0.06, (q + 0.5) / n)
+		box(x - 0.05, x + 0.05, _h * 0.62, _h * 0.80, 0.22, _dp - 0.22, c.darkened(0.25))
+		detail(true)
+		rod(Vector3(x, _h * 0.70, _dp - 0.22), Vector3(x, _h * 0.70, _dp - 0.13), 0.018, St.BLACK_IRON)
+		detail(false)
+	rod(Vector3(0.16, _h * 0.70, _dp - 0.12), Vector3(split - 0.03, _h * 0.70, _dp - 0.12), 0.032, St.BLACK_IRON, 8)
+	bar([Vector3(split - 0.05, _h * 0.70, _dp - 0.12), Vector3(split - 0.05, _h + 0.1, _dp - 0.12), Vector3(split - 0.05, CEILING - 0.1, 0.10)], 0.032, St.BLACK_IRON, 8)
+	rod(Vector3(split, _h * 0.38, _dp * 0.5), Vector3(_w - 0.06, _h * 0.38, _dp * 0.5), _dp * 0.27, c.lightened(0.08), 14)
+	turned_out(split * 0.5, _h * 0.36, _dp - 0.14, [Vector2(0.11, 0.0), Vector2(0.11, 0.05), Vector2(0.0, 0.055)], 12, St.BLACK_IRON)
+	box(0.02, 0.12, 0.16, _h * 0.72, 0.10, _dp - 0.10, Color(0.12, 0.12, 0.12, K.STEEL / 255.0))
+	# The panel.
+	box(_w - 0.34, _w - 0.08, _h * 0.72, _h, 0.10, 0.24, Color(0.40, 0.41, 0.41, K.STEEL / 255.0))
+	detail(true)
+	for q in 2:
+		turned_out(_w - 0.27 + q * 0.12, _h * 0.90, 0.24, [Vector2(0.040, 0.0), Vector2(0.040, 0.008), Vector2(0.0, 0.009)], 10, Color(0.90, 0.89, 0.84, K.ENAMEL / 255.0))
+		box(_w - 0.28 + q * 0.12, _w - 0.26 + q * 0.12, _h * 0.76, _h * 0.80, 0.24, 0.25, Color(0.70, 0.10, 0.08, K.PLASTIC / 255.0))
+	detail(false)
+
+
+## A drum of charcoal with a blower that is turned by hand.
+func _air_filter() -> void:
+	var c: Color = _l.body
+	turned(_w * 0.5, _dp * 0.46, [Vector2(0.23, 0.0), Vector2(0.23, 0.72), Vector2(0.20, 0.76), Vector2(0.06, 0.80), Vector2(0.06, 0.92)], 14, c)
+	turned_out(_w * 0.5, 1.06, 0.12, [Vector2(0.17, 0.0), Vector2(0.17, 0.16), Vector2(0.0, 0.17)], 14, c.lightened(0.06))
+	bar([Vector3(_w * 0.5 + 0.13, 1.10, 0.20), Vector3(_w * 0.5 + 0.13, _h, 0.20), Vector3(_w * 0.5 + 0.13, CEILING - 0.05, 0.20)], 0.05, St.NICKEL, 8)
+	rod(Vector3(_w * 0.5, 1.06, 0.29), Vector3(_w * 0.5, 1.06, 0.36), 0.015, St.CHROME)
+	bar([Vector3(_w * 0.5, 1.06, 0.36), Vector3(_w * 0.5 - 0.16, 0.95, 0.36)], 0.013, St.CHROME)
+	rod(Vector3(_w * 0.5 - 0.16, 0.95, 0.35), Vector3(_w * 0.5 - 0.16, 0.95, 0.48), 0.018, Color(0.50, 0.12, 0.08, K.PLASTIC / 255.0), 8)
+	front(_w * 0.5 - 0.10, _w * 0.5 + 0.10, 0.36, 0.54, _dp * 0.46 + 0.232, Color(0.86, 0.80, 0.34, K.ENAMEL / 255.0))
+
+
+func _batteries() -> void:
+	var c: Color = _l.body
+	for p in _corners(0.02):
+		box(p.x - 0.018, p.x + 0.018, 0, _h, p.y - 0.018, p.y + 0.018, c, SIDES)
+	for y: float in [0.12, 0.58]:
+		box(0, _w, y - 0.03, y, 0, _dp, c)
+		var n := int((_w - 0.06) / 0.20)
+		for q in n:
+			var x := 0.03 + (_w - 0.06) * q / n
+			var w := (_w - 0.06) / n - 0.02
+			box(x, x + w, y, y + 0.24, 0.06, _dp - 0.05, Color(0.10, 0.10, 0.11, K.PLASTIC / 255.0))
+			detail(true)
+			for k in 2:
+				var red := k == 0
+				turned(x + w * (0.25 + 0.5 * k), _dp - 0.12, [Vector2(0.016, y + 0.24), Vector2(0.016, y + 0.27), Vector2(0.0, y + 0.27)], 6, Color(0.62, 0.08, 0.06, K.PLASTIC / 255.0) if red else St.BLACK_IRON)
+			if q < n - 1:
+				rod(Vector3(x + w * 0.75, y + 0.262, _dp - 0.12), Vector3(x + w * 1.25 + 0.02, y + 0.262, _dp - 0.12), 0.008, Color(0.62, 0.08, 0.06, K.PLASTIC / 255.0), 5)
+			detail(false)
+	box(0.06, _w * 0.5, _h - 0.12, _h + 0.10, 0.04, 0.20, Color(0.30, 0.42, 0.52, K.STEEL / 255.0))
+
+
+func _wall_map() -> void:
+	var c: Color = _l.body
+	box(0, _w, 0, _h, 0, 0.012, c)
+	print_front(0.03, _w - 0.03, 0.03, _h - 0.03, 0.013, Color(1, 1, 1, K.MAP / 255.0))
+
+
+func _camp_table() -> void:
+	var c: Color = _l.body
+	box(0, _w, _h - 0.035, _h, 0, _dp, c)
+	for x: float in [0.10, _w - 0.10]:
+		for s_: float in [1.0, -1.0]:
+			rod(Vector3(x, 0, _dp * 0.5 + s_ * _dp * 0.42), Vector3(x, _h - 0.035, _dp * 0.5 - s_ * _dp * 0.42), 0.014, St.NICKEL)
+	if rng.randf() < 0.8:
+		turned(_w * 0.3, _dp * 0.5, [Vector2(0.075, _h), Vector2(0.075, _h + 0.05), Vector2(0.050, _h + 0.07), Vector2(0.056, _h + 0.20), Vector2(0.07, _h + 0.23), Vector2(0.0, _h + 0.26)], 10, Color(0.24, 0.32, 0.20, K.ENAMEL / 255.0))      # a lantern
+	for q in 2:
+		if rng.randf() < 0.7:
+			turned(_w * (0.5 + 0.2 * q), _dp * (0.35 + 0.3 * q), [Vector2(0.036, _h), Vector2(0.040, _h + 0.09), Vector2(0.034, _h + 0.088), Vector2(0.0, _h + 0.02)], 9, Color(0.80, 0.81, 0.80, K.ENAMEL / 255.0))
+
+
+func _camp_bench() -> void:
+	var c: Color = _l.body
+	box(0, _w, _h - 0.04, _h, 0, _dp, c)
+	for x: float in [0.12, _w - 0.16]:
+		box(x, x + 0.04, 0, _h - 0.04, 0.03, _dp - 0.03, c, SIDES)
+
+
 # ------------------------------------------------------------------ basements (furniture_cellar.gd)
 
 const DUCT := Color(0.64, 0.66, 0.68, K.GALVANIZED / 255.0)

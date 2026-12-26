@@ -38,6 +38,9 @@ var bullets: Bullets
 var gun: PlayerGun
 var axe: PlayerAxe
 var shovel: PlayerShovel
+var pry_bar: PlayerPryBar
+var hatches: Hatches
+var _env: Environment
 var ammo: Label
 var shot_note: Label
 var crosshair: Control
@@ -76,6 +79,7 @@ func _ready() -> void:
 	streamer.name = "World"
 	add_child(streamer)
 	streamer.setup(catalog, TREE_DENSITY)
+	streamer.under.env = _env
 
 	var spawn := Vector2(catalog.builtin_world.spawn[0], catalog.builtin_world.spawn[1])
 	if _shot.has("at"):
@@ -109,6 +113,11 @@ func _ready() -> void:
 	shovel.said.connect(func(what: String):
 		shot_note.text = what
 		_note_left = 2.5)
+	pry_bar = PlayerPryBar.new()
+	pry_bar.name = "PryBar"
+	player.add_child(pry_bar)
+	pry_bar.setup(player, bullets)
+	pry_bar.landed.connect(_on_axe_landed)
 	cover = GroundCover.new()
 	cover.name = "GroundCover"
 	add_child(cover)
@@ -125,10 +134,14 @@ func _ready() -> void:
 	gates.name = "FenceGates"
 	add_child(gates)
 	gates.setup(player, streamer, searcher, entry)
-	ladders = Ladders.new()          # last, so it hears of the buttons first
+	ladders = Ladders.new()          # late, so it hears of the buttons before those above
 	ladders.name = "Ladders"
 	add_child(ladders)
 	ladders.setup(player, streamer, searcher, entry)
+	hatches = Hatches.new()
+	hatches.name = "Hatches"
+	add_child(hatches)
+	hatches.setup(player, streamer, searcher, entry, ladders)
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
@@ -144,7 +157,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("fences"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("fences") and not _shot.has("sewer"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -204,6 +217,10 @@ func _ready() -> void:
 		var roof_test := RoofTest.new()
 		add_child(roof_test)
 		roof_test.run.call_deferred(self, _shot)
+	elif _shot.has("sewer"):
+		var sewer_test := SewerTest.new()
+		add_child(sewer_test)
+		sewer_test.run.call_deferred(self, _shot)
 	elif _shot.has("poke"):
 		var poke_test := PokeTest.new()
 		add_child(poke_test)
@@ -400,9 +417,9 @@ func _update_gun_hud(delta: float) -> void:
 	_note_left -= delta
 	shot_note.visible = _note_left > 0.0
 	var shown := gun.usable() and gun.out
-	var tool := (axe.out and axe.usable()) or (shovel.out and shovel.usable())
+	var tool := (axe.out and axe.usable()) or (shovel.out and shovel.usable()) or (pry_bar.out and pry_bar.usable())
 	ammo.visible = shown or tool
-	ammo.text = "Fire axe" if axe.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
+	ammo.text = "Fire axe" if axe.out else "Pry bar" if pry_bar.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
 	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or tool
 
 
@@ -462,6 +479,7 @@ func _make_environment() -> void:
 	env.fog_depth_begin = 900.0
 	env.fog_depth_end = 3200.0
 	env.fog_sky_affect = 0.0
+	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -472,13 +490,14 @@ func _make_environment() -> void:
 	sun.light_energy = 1.45
 	sun.light_color = Color(1.0, 0.97, 0.9)
 	sun.shadow_enabled = true
+	sun.light_cull_mask &= ~Underground.LAYER
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("sewer")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -498,7 +517,7 @@ func _physics_process(_delta: float) -> void:
 	if is_nan(ground):
 		# This area is still downloading or building: hover instead of falling.
 		player.velocity.y = maxf(player.velocity.y, 0.0)
-	elif player.global_position.y < ground - (Digs.DEEPEST + 3.0 if streamer.digs.is_open(player.global_position) else 1.0):
+	elif player.global_position.y < ground - (Digs.DEEPEST + 3.0 if streamer.digs.is_open(player.global_position) else 1.0) and not streamer.under.holds(player.global_position + Vector3.UP * 0.3, 0.6):
 		# Never fall through the ground if collision for a tile is not ready yet.
 		player.global_position.y = ground + 0.5
 		player.velocity.y = 0.0
@@ -522,6 +541,9 @@ func _update_ride_hud() -> void:
 		prompt.text = "" if absf(v.speed) > 3.0 else (
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
+		return
+	prompt.text = hatches.prompt(pad)
+	if prompt.text != "":
 		return
 	prompt.text = ladders.prompt(pad)
 	if prompt.text != "" or ladders.on:
@@ -557,8 +579,8 @@ func _process(delta: float) -> void:
 	if player.vehicle != null:
 		text = text.replace("WALK", "RIDE")
 	else:
-		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Fire", "Aim"]
-		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel: %s\nFlashlight: %s   See zombies' bones: %s" % (
+		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"]
+		text += "\nBring ATV: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nFlashlight: %s   See zombies' bones: %s" % (
 			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1"] if not Input.get_connected_joypads().is_empty()
 			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X"])
 	var dl := catalog.download_progress()

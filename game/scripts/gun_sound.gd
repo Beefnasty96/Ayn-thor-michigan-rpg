@@ -30,6 +30,9 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"lamp": _made[which] = _clicks([[0.0, 0.7, 2100.0], [0.03, 0.4, 3300.0]], 0.09)
 			"rung": _made[which] = _clicks([[0.0, 0.8, 310.0], [0.02, 0.4, 740.0]], 0.16)
 			"hatch": _made[which] = _clicks([[0.0, 0.6, 240.0], [0.11, 0.9, 170.0], [0.13, 0.5, 520.0]], 0.4)
+			"scrape": _made[which] = _scrape()
+			"lever": _made[which] = _clicks([[0.0, 0.5, 620.0], [0.28, 0.3, 410.0], [0.62, 0.7, 380.0], [0.95, 0.5, 520.0]], 1.2)
+			"drip": _made[which] = _drip()
 			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
 	return _made[which]
 
@@ -161,6 +164,40 @@ static func _earth(length: float, cut: float) -> AudioStreamWAV:
 		var fall := smoothstep(0.10 * cut, 0.10 * cut + 0.09, t) * exp(-(t - 0.1 * cut) * 6.5) * smoothstep(length, length - 0.1, t)
 		mix[k] = push * (low * 0.8 + (n - low) * 0.35 * grit + lower * 3.0) + fall * (low * grit * 1.1 + lower * 2.2)
 	return _wav(mix, 0.75)
+
+
+## A slab of iron dragged over stone, and let go.
+static func _scrape() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 1.25))
+	var low := 0.0
+	var band := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.30)
+		band = lerpf(band, low, 0.10)
+		# It sticks and slips.
+		var v := (low - band) * (0.6 + 0.4 * sin(TAU * (31.0 + 9.0 * sin(t * 7.0)) * t)) * smoothstep(0.0, 0.08, t) * smoothstep(0.86, 0.72, t)
+		v += 0.22 * sin(TAU * 236.0 * t) * smoothstep(0.0, 0.1, t) * smoothstep(0.85, 0.6, t) * rng.randf_range(0.5, 1.0)
+		if t > 0.84:
+			var u := t - 0.84
+			v += exp(-u * 11.0) * (sin(TAU * 172.0 * u) + 0.6 * sin(TAU * 407.0 * u) + 0.4 * sin(TAU * 811.0 * u)) + low * exp(-u * 40.0)
+		mix[k] = v
+	return _wav(mix, 0.8)
+
+
+## A drop into still water, in a vault.
+static func _drip() -> AudioStreamWAV:
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.9))
+	for e: Array in [[0.0, 1.0], [0.13, 0.34], [0.29, 0.20], [0.47, 0.10]]:
+		for k in range(int(e[0] * RATE), mix.size()):
+			var t := float(k) / RATE - float(e[0])
+			mix[k] += e[1] * exp(-t * 38.0) * sin(TAU * (780.0 + 2300.0 * minf(t, 0.05) * 6.0) * t)
+	return _wav(mix, 0.5)
 
 
 ## The flat of the shovel on something hard: sheet steel that rings and is stopped by the hands.

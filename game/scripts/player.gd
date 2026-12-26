@@ -9,8 +9,8 @@ extends CharacterBody3D
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle, search furniture, doors and windows (searcher.gd, entry_menu.gd)
 ##   R3 / V             first or third person       D-pad left / C      man or woman
-##   D-pad right / 1    pistol, axe, shovel or empty hands
-##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd
+##   D-pad right / 1    pistol, axe, shovel, pry bar or empty hands
+##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd, player_pry_bar.gd
 ##   R1 / L             flashlight
 ##   A / Space at the side of a hole you dug climbs out of it
 ##   X / E or A / Space at a ladder takes hold of it; then left stick / W S climb, A / Space lets go (ladders.gd)
@@ -47,6 +47,7 @@ var _current := Vector3.ZERO
 var gun: PlayerGun
 var axe: PlayerAxe
 var shovel: PlayerShovel
+var pry_bar: PlayerPryBar
 var lamp: SpotLight3D                ## the flashlight
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var stoop := 0.0                     ## how much lower the head is than when standing up
@@ -209,14 +210,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_body(Character.PEOPLE[1 - Character.PEOPLE.find(body.kind)])
 
 
-## Pistol, axe, shovel, empty hands.
+## Pistol, axe, shovel, pry bar, empty hands.
 func next_weapon() -> void:
 	var was_gun := gun.out
 	var was_axe := axe.out
 	var was_shovel := shovel.out
-	gun.put(not was_gun and not was_axe and not was_shovel)
+	var was_bar := pry_bar.out
+	gun.put(not was_gun and not was_axe and not was_shovel and not was_bar)
 	axe.put(was_gun)
 	shovel.put(was_axe)
+	pry_bar.put(was_shovel)
+
+
+## In a sewer or a bunker?
+func underground() -> bool:
+	return streamer != null and streamer.under.inside
 
 
 func swimming() -> bool:
@@ -235,6 +243,8 @@ func set_body(kind: String) -> void:
 		axe.dress()
 	if shovel != null:
 		shovel.dress()
+	if pry_bar != null:
+		pry_bar.dress()
 
 
 func set_flying(on: bool) -> void:
@@ -355,7 +365,7 @@ func _show_body() -> void:
 	var on_ground := is_on_floor() and not climbing() and not flying
 	# Roads and sidewalks are drawn a little above the ground we collide with.
 	var lift := 0.0
-	if on_ground and vehicle == null and streamer != null:
+	if on_ground and vehicle == null and streamer != null and not underground():
 		var s := streamer.surface_at(streamer.to_world(global_position), global_position.y + 0.5)
 		if not s.is_empty():
 			lift = clampf(float(s[0]) - global_position.y, 0.0, 0.3)
@@ -636,7 +646,7 @@ func _move(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta * (0.25 if depth > SWIM_DEPTH - 0.25 else 1.0)
 	move_and_slide()
-	if is_on_wall() and velocity.y < 1.0 and move != Vector2.ZERO and streamer != null and streamer.digs.is_open(global_position):
+	if is_on_wall() and velocity.y < 1.0 and move != Vector2.ZERO and streamer != null and (streamer.digs.is_open(global_position) or underground()):
 		_step_up(Vector3(wish.x, 0, wish.z).normalized() * 0.10)
 
 
@@ -685,6 +695,8 @@ func _water_depth(delta: float) -> float:
 	if _water_timer <= 0.0:
 		_water_timer = 0.15
 		var wt := streamer.water_at(streamer.to_world(global_position))
+		if underground():
+			wt = PackedFloat32Array()            # (that is a river over their head)
 		_water_level = -INF if wt.is_empty() else wt[0]
 		_current = Vector3.ZERO if wt.is_empty() else Vector3(wt[1], 0.0, wt[2])
 	return maxf(_water_level - global_position.y, 0.0)

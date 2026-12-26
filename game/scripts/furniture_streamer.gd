@@ -38,7 +38,7 @@ func update(interiors: Dictionary, target: Vector3) -> void:
 		if it.node == null or it.get("homes", []).is_empty() or not world.is_loaded(it.k):
 			continue
 		var p := world.to_tile(it.k, target)
-		var dist := WorldStreamer._rect_dist(world.door_of(it.k, it.bi).bb, Vector2(p.x, p.z))
+		var dist := WorldStreamer._rect_dist(_box(it), Vector2(p.x, p.z))
 		if dist < (KEEP if it.has("furniture") else SHOW):
 			if it.has("mart"):
 				_blocks(key, it, p, dist < SHOW)
@@ -57,6 +57,10 @@ func update(interiors: Dictionary, target: Vector3) -> void:
 			continue
 		it["asked"] = part
 		_start(near[n][1], part, _rooms(it.homes, part))
+
+
+func _box(it: Dictionary) -> Rect2:
+	return it.bb if it.has("bb") else world.door_of(it.k, it.bi).bb        # (a bunker has no doors)
 
 
 ## Which part of a building to furnish, for somebody standing at p: "all", or storey and place.
@@ -97,7 +101,7 @@ func _start(key: String, part: String, rooms: Array) -> void:
 
 
 ## Put finished furniture into the world.
-func collect(interiors: Dictionary) -> void:
+func collect(interiors: Dictionary, more := {}) -> void:
 	for id in _tasks.keys():
 		if WorkerThreadPool.is_task_completed(id):
 			WorkerThreadPool.wait_for_task_completion(id)
@@ -109,7 +113,7 @@ func collect(interiors: Dictionary) -> void:
 	_done = []
 	_mutex.unlock()
 	for e: Array in batch:
-		var it: Dictionary = interiors.get(e[0], {})
+		var it: Dictionary = interiors.get(e[0], more.get(e[0], {}))
 		if it.has("mart"):
 			_put_block(e[0], it, int(e[1]), e[2])
 			continue
@@ -253,7 +257,7 @@ func containers_near(interiors: Dictionary, at: Vector3, within: float) -> Array
 		if not it.has("containers") or not is_instance_valid(it.node) or not world.is_loaded(it.k):
 			continue
 		var p := world.to_tile(it.k, at)
-		if WorldStreamer._rect_dist(world.door_of(it.k, it.bi).bb, Vector2(p.x, p.z)) > within:
+		if WorldStreamer._rect_dist(_box(it), Vector2(p.x, p.z)) > within:
 			continue
 		for c: Dictionary in it.containers:
 			var box: AABB = c.box

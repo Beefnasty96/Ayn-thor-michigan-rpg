@@ -39,6 +39,7 @@ var up := Vector2(-INF, -INF)
 var look: Dictionary           ## Facade.plan of the building
 var doors: Array = []          ## front doors: {"c", "in", "zone", "back": not for customers}
 var no_stairs: Array[Rect2] = []   ## where stairs would be in the way
+var hatch := Rect2()               ## a hatch in the basement floor: no stairs on it, if there is any other place
 var keep := {}                 ## the ladder to the roof on the storey just solved, see RoofAccess.choose_inside()
 var rng: RandomNumberGenerator
 
@@ -201,6 +202,10 @@ func _stairwell(room: Rect2, size: Array, storey: float, along_x: bool, open_low
 		"run": float(size[1]), "landing": float(size[2])}
 
 
+func _on_hatch(room: Rect2) -> float:
+	return 100.0 if hatch.has_area() and hatch.intersects(room) else 0.0
+
+
 ## A place for the stairs in a storey split into rooms: against a wall, clear of the front
 ## doors and of the party walls at `bounds` (frame x). {} if there is none.
 func find_stairs(storey: float, bounds: Array, ideal: float) -> Dictionary:
@@ -250,7 +255,7 @@ func find_stairs(storey: float, bounds: Array, ideal: float) -> Dictionary:
 					var low := r.position[k] - lo[k] < 0.05
 					var high := up[k] - r.end[k] < 0.05
 					var ends := int(r.position[1 - k] - lo[1 - k] < 0.05) + int(up[1 - k] - r.end[1 - k] < 0.05)
-					var score := absf(dist - ideal) * 0.25 - (2.5 if low or high else 0.0) - ends * 0.7
+					var score := absf(dist - ideal) * 0.25 - (2.5 if low or high else 0.0) - ends * 0.7 + _on_hatch(r)
 					found.append([score, r, along_x, high])
 		found.sort_custom(func(m, n): return m[0] < n[0])
 		for f in found:
@@ -531,7 +536,7 @@ func _corridor_stairs(rows: Array, storey: float, door: Vector2, bounds: Array) 
 							ok = false
 					if ok:
 						var score := r.get_center().distance_to(door) * 0.15 + (3.0 if along_x else 0.0)
-						score += 0.0 if x == x0 or x == x1 else 1.0
+						score += (0.0 if x == x0 or x == x1 else 1.0) + _on_hatch(r)
 						found.append([score, r, along_x, int(row[4])])
 		found.sort_custom(func(m, n): return m[0] < n[0])
 		for f in found:

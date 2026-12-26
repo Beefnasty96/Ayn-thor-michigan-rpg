@@ -147,6 +147,10 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		var edges := StreetEdges.plan(t, occ)
 		var ground := GroundDrape.new(t, normals)
 		ground.leave_out_cellars(occ, plans)
+		out["sewers"] = Sewers.plan(t, occ, plans)
+		out["bunkers"] = Bunkers.plan(t, occ, plans, out.sewers)
+		t["bunkers"] = out.bunkers
+		ground.leave_out(out.sewers.covers.map(func(c): return c.ring))
 		out["roads"] = _road_mesh(vec.get("roads", []), ground, edges)
 		out["edges"] = StreetEdges.draw(edges, ground)
 		StreetEdges.paint(edges, t)
@@ -867,6 +871,8 @@ static func _trees(t: Dictionary, assets: Dictionary, trunks := {}) -> Array:
 				v = clampf(v + (1.6 if rng.randf() < 0.5 else -1.6), 0.0, TILE)
 				if fences.has(FenceKit.cell(Vector2(u, v))):
 					continue
+			if t.get("bunkers", []).any(func(b): return b.has("pipe") and minf(b.p.distance_to(Vector2(u, v)), b.pipe.distance_to(Vector2(u, v))) < 2.6):
+				continue
 			_plant(groups, chunk, kind, Vector3(u, height_at(t, u, v) - 0.3, v), rng, 1.0)
 			if kind in ["conifer", "broadleaf"]:
 				var at := Vector2i(int(u / t.s), int(v / t.s))

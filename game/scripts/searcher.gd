@@ -21,7 +21,8 @@ const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "
 	"wd_stock": "Stock room", "wd_crew": "Crew room", "wd_office": "Manager's office", "wd_restroom": "Restroom",
 	# Basements (Cellar):
 	"cl_main": "Basement", "cl_rec": "Basement family room", "cl_utility": "Furnace room", "cl_storage": "Basement storage", "cl_workshop": "Workshop",
-	"cl_fruit": "Fruit cellar", "cl_stock": "Basement"}
+	"cl_fruit": "Fruit cellar", "cl_stock": "Basement", "bk_main": "Bunker", "bk_bunks": "Bunk room",
+	"bk_stores": "Bunker stores", "bk_armory": "Armory", "bk_power": "Generator room"}
 
 var player: Player
 var world: WorldStreamer

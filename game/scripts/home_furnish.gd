@@ -138,6 +138,8 @@ static func build(rooms: Array) -> Dictionary:
 
 ## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart and hospitals have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
+	if (e.room as RoomSurvey).role.begins_with("bk_"):
+		return BunkerFurnish.new()
 	if (e.room as RoomSurvey).role in CellarFurnish.ROOMS:
 		return CellarFurnish.new()
 	if String(e.get("use", "")).begins_with("mf_"):

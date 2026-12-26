@@ -8,6 +8,7 @@ const REACH := 1.9               ## from the feet to where somebody hangs, level
 const SPEED := 1.9
 const FAST := 3.4
 const NEAR := 5.0
+const COVER := 1.60               ## the feet get no closer than this to the top of a ladder with a cover on it
 
 var player: Player
 var world: WorldStreamer
@@ -41,6 +42,10 @@ func prompt(pad: bool) -> String:
 	if on:
 		if not _path.is_empty():
 			return ""
+		if _under_cover():
+			if world.under.cover(_it.cover).is_empty():
+				return "The cover won't move"          # (the stairs of that basement stand on it)
+			return "%s   Push the cover aside" % ("X" if pad else "E")
 		return ("Left stick   Climb" if pad else "W S   Climb") + ("" if _in_shaft() else "      A   Let go" if pad else "      Space   Let go")
 	if not wins():
 		return ""
@@ -88,6 +93,8 @@ func look(eye: Vector3, dir: Vector3) -> Dictionary:
 		var to: Vector2 = l.p - Vector2(e.x, e.z)
 		var from_top := false
 		var far := here.distance_to(l.body)
+		if l.get("shut", false) and feet.y > float(l.top) - 1.0:
+			continue                         # a cover is on it
 		if absf(feet.y - l.land.y) < 0.7 and minf(here.distance_to(Vector2(l.land.x, l.land.z)), far - 0.4) < 1.5:
 			from_top = true
 		elif feet.y < float(l.low) - 1.3 or feet.y > float(l.top) - 0.9 or far > REACH:
@@ -114,6 +121,13 @@ func look(eye: Vector3, dir: Vector3) -> Dictionary:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if on and event.is_action_pressed("interact") and _under_cover():
+		var cover := world.under.cover(_it.cover)
+		if not cover.is_empty():
+			world.under.turn(cover, true)
+		_noise("scrape", player.eyes() + Vector3.UP * 0.4, -6.0)
+		get_viewport().set_input_as_handled()
+		return
 	if on or not (event.is_action_pressed("interact") or event.is_action_pressed("jump")):
 		return
 	if player == null or player.process_mode == Node.PROCESS_MODE_DISABLED or player.vehicle != null or player.flying or player.climbing() or not wins():
@@ -207,6 +221,9 @@ func move(delta: float) -> void:
 	var speed := (FAST if Input.is_action_pressed("sprint") else SPEED) * clampf(high / 14.0, 1.0, 1.8)
 	_y += stick * speed * delta
 	player.velocity.y = stick * speed
+	if _shut() and _y > float(l.rail) - COVER:
+		_y = float(l.rail) - COVER
+		player.velocity.y = minf(player.velocity.y, 0.0)
 	if _y >= float(l.top) and stick > 0.0:
 		_y = l.top
 		_off = true
@@ -224,6 +241,16 @@ func move(delta: float) -> void:
 	if r != _rung:
 		_rung = r
 		_noise("rung", player.global_position + Vector3.UP * 0.8, -16.0)
+
+
+## Is there a cover on the shaft they hang in?
+func _shut() -> bool:
+	return _it.has("cover") and world.under.is_shut(_it.cover)
+
+
+## ... and right over their head?
+func _under_cover() -> bool:
+	return on and _path.is_empty() and _shut() and not world.under.is_moving(_it.cover) and _y > float(_it.l.rail) - COVER - 0.25
 
 
 ## Not in the shaft of a hatch, nor inside of anything.

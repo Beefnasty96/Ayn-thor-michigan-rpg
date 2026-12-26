@@ -164,6 +164,8 @@ func refusal(at: Vector3) -> String:
 	var wet := RideSurface.water_at(here.ride, p.x, p.z)
 	if not wet.is_empty() and wet[0] > p.y - 0.3:
 		return WET
+	if world.under.in_the_way(k, p):
+		return "There is a shaft here"
 	var h := MapTileBuilder.height_at(here.data, p.x, p.z)
 	if p.y < h - DEEPEST + 0.35:
 		return ROCK
@@ -1022,9 +1024,7 @@ class Patch:
 		for ring: PackedVector2Array in holes:
 			var kept := []
 			for part: PackedVector2Array in parts:
-				for rest in Geometry2D.clip_polygons(part, ring):
-					if not Geometry2D.is_polygon_clockwise(rest):
-						kept.append(rest)
+				kept.append_array(GroundDrape.without(part, ring))
 			parts = kept
 		for part: PackedVector2Array in parts:
 			if part.size() >= 3 and absf(InteriorBuilder._signed_area(part)) > 1e-4:
