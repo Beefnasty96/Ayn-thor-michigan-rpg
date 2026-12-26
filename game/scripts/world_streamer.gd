@@ -9,7 +9,7 @@ extends Node3D
 signal origin_shifted(offset: Vector3)
 
 const TILE := 1000.0
-const TREE_VIEW := 800.0     ## trees are hidden beyond this distance (meters)
+const TREE_VIEW := 900.0     ## trees are hidden beyond this distance (meters)
 const SIGN_VIEW := 600.0     ## stop signs and traffic lights
 const CURB_VIEW := 420.0     ## curbs and the grass behind them
 const PLATE_VIEW := 320.0    ## street names (both to the middle of a 250 m piece of a tile)
@@ -46,14 +46,18 @@ var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
 var under: Underground                 ## sewers and bunkers
+var trees := NearTrees.new()           ## the trees around the camera
 
 
-func setup(map_catalog: MapCatalog, tree_density: float) -> void:
+func setup(map_catalog: MapCatalog) -> void:
 	catalog = map_catalog
-	assets = WorldAssets.new(tree_density)
+	assets = WorldAssets.new()
 	passages.world = self
 	assets.set_window_states(openings.texture())
 	under = Underground.new(self)
+	trees.name = "NearTrees"
+	trees.setup(self)
+	add_child(trees)
 	assets.compile_ahead()
 
 
@@ -358,11 +362,19 @@ func _attach(res: Dictionary) -> void:
 		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
 	if b and res.lod == MapTileBuilder.LOD_FAR:
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for mm: MultiMesh in res.get("trees", []):
+	for mm: MultiMesh in res.get("woods", {}).get("far", []):
 		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Trees"
 		mmi.multimesh = mm
 		mmi.visibility_range_end = TREE_VIEW
+		mmi.add_to_group("trees")
 		node.add_child(mmi)
+	if res.get("bales") != null:
+		var bales := MultiMeshInstance3D.new()
+		bales.name = "Bales"
+		bales.multimesh = res.bales
+		bales.visibility_range_end = 800.0
+		node.add_child(bales)
 	if res.get("door_mm"):
 		var dmi := MultiMeshInstance3D.new()
 		dmi.name = "Doors"
@@ -450,7 +462,7 @@ func _attach(res: Dictionary) -> void:
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
-		"trunks": res.get("trunks", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", [])}
+		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", [])}
 	digs.attach(k)
 	under.attach(k)
 

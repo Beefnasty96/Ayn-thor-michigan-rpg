@@ -8,7 +8,7 @@ var building_material: ShaderMaterial
 var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
 var water_far_material: ShaderMaterial
-var tree_material: ShaderMaterial
+var bale_material: ShaderMaterial
 var sign_material: ShaderMaterial
 var interior_material: ShaderMaterial
 var glass_material: ShaderMaterial
@@ -16,7 +16,7 @@ var glass_material: ShaderMaterial
 var shared := {}
 
 
-func _init(tree_density: float) -> void:
+func _init() -> void:
 	var detail := NoiseTexture2D.new()
 	detail.seamless = true
 	detail.width = 256
@@ -67,9 +67,9 @@ func _init(tree_density: float) -> void:
 		m.set_shader_parameter("wave_normals", waves)
 		m.set_shader_parameter("detail_noise", detail)
 
-	tree_material = ShaderMaterial.new()
-	tree_material.shader = load("res://shaders/tree.gdshader")
-	tree_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	bale_material = ShaderMaterial.new()
+	bale_material.shader = load("res://shaders/bale.gdshader")
+	bale_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	sign_material = ShaderMaterial.new()
 	sign_material.shader = load("res://shaders/sign.gdshader")
@@ -94,13 +94,10 @@ func _init(tree_density: float) -> void:
 
 	FenceKit.meshes()
 	RoofKit.meshes()
+	Woods.prepare()
 	shared = {
 		"door": door,
-		"conifer": _conifer(),
-		"broadleaf": _broadleaf(),
-		"bush": _bush(),
 		"bale": _bale(),
-		"tree_density": tree_density,
 	}
 
 
@@ -201,104 +198,6 @@ static func _layer_info() -> ImageTexture:
 	return ImageTexture.create_from_image(im)
 
 
-# ------------------------------------------------------------ procedural plants
-
-static func _add_cone(st: SurfaceTool, y0: float, y1: float, r: float, sides: int, col: Color) -> void:
-	st.set_color(col)
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		var p0 := Vector3(cos(a0) * r, y0, sin(a0) * r)
-		var p1 := Vector3(cos(a1) * r, y0, sin(a1) * r)
-		var tip := Vector3(0, y1, 0)
-		# Godot front faces are clockwise as seen from outside.
-		st.add_vertex(p0)
-		st.add_vertex(p1)
-		st.add_vertex(tip)
-		# Underside so the cone looks solid from below.
-		st.add_vertex(p1)
-		st.add_vertex(p0)
-		st.add_vertex(Vector3(0, y0, 0))
-
-
-static func _add_prism(st: SurfaceTool, y0: float, y1: float, r: float, sides: int, col: Color) -> void:
-	st.set_color(col)
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		var b0 := Vector3(cos(a0) * r, y0, sin(a0) * r)
-		var b1 := Vector3(cos(a1) * r, y0, sin(a1) * r)
-		var t0 := b0 + Vector3(0, y1 - y0, 0)
-		var t1 := b1 + Vector3(0, y1 - y0, 0)
-		st.add_vertex(b0)
-		st.add_vertex(b1)
-		st.add_vertex(t0)
-		st.add_vertex(b1)
-		st.add_vertex(t1)
-		st.add_vertex(t0)
-
-
-static func _add_blob(st: SurfaceTool, center: Vector3, radius: Vector3, col: Color, seed_val: int) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_val
-	var rings := 4
-	var segs := 6
-	var pts := []
-	for ri in rings + 1:
-		var lat := PI * ri / rings
-		var row := []
-		for si in segs:
-			var lon := TAU * si / segs
-			var j := rng.randf_range(0.85, 1.15) if ri > 0 and ri < rings else 1.0
-			row.append(center + Vector3(sin(lat) * cos(lon) * radius.x, cos(lat) * radius.y, sin(lat) * sin(lon) * radius.z) * j)
-		pts.append(row)
-	for ri in rings:
-		for si in segs:
-			var sn := (si + 1) % segs
-			var shade := lerpf(1.1, 0.75, float(ri) / rings)
-			st.set_color(Color(col.r * shade, col.g * shade, col.b * shade, col.a))
-			st.add_vertex(pts[ri][si])
-			st.add_vertex(pts[ri + 1][si])
-			st.add_vertex(pts[ri][sn])
-			st.add_vertex(pts[ri][sn])
-			st.add_vertex(pts[ri + 1][si])
-			st.add_vertex(pts[ri + 1][sn])
-
-
-func _finish(st: SurfaceTool) -> ArrayMesh:
-	st.generate_normals()
-	st.set_material(tree_material)
-	return st.commit()
-
-
-func _conifer() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bark := Color(0.34, 0.26, 0.19, 0.5)
-	var needles := Color(0.17, 0.30, 0.18)
-	_add_prism(st, 0.0, 3.0, 0.25, 5, bark)
-	_add_cone(st, 2.0, 10.0, 2.8, 7, needles)
-	_add_cone(st, 6.0, 13.0, 2.1, 7, needles.lightened(0.04))
-	_add_cone(st, 9.5, 16.0, 1.4, 7, needles.lightened(0.08))
-	return _finish(st)
-
-
-func _broadleaf() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_prism(st, 0.0, 6.0, 0.3, 5, Color(0.37, 0.31, 0.25, 0.5))
-	_add_blob(st, Vector3(0, 9.5, 0), Vector3(4.2, 4.5, 4.2), Color(0.26, 0.40, 0.17), 7)
-	_add_blob(st, Vector3(1.5, 11.5, 0.8), Vector3(2.8, 2.8, 2.8), Color(0.30, 0.45, 0.19), 11)
-	return _finish(st)
-
-
-func _bush() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_blob(st, Vector3(0, 0.8, 0), Vector3(1.4, 1.1, 1.4), Color(0.31, 0.41, 0.19), 3)
-	return _finish(st)
-
-
 ## A round hay bale lying on its side.
 func _bale() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -316,4 +215,6 @@ func _bale() -> ArrayMesh:
 		st.set_color(Color(0.60, 0.50, 0.29, 0.2))
 		for v: Vector3 in [Vector3(-0.75, 0.95, 0), p0, p1, Vector3(0.75, 0.95, 0), p1 + over, p0 + over]:
 			st.add_vertex(v)
-	return _finish(st)
+	st.generate_normals()
+	st.set_material(bale_material)
+	return st.commit()

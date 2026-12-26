@@ -28,7 +28,7 @@ func run(main: Node, args: Dictionary) -> void:
 		if not by_tile.has(k):
 			by_tile[k] = []
 		by_tile[k].append(n)
-	var assets: Dictionary = WorldAssets.new(0.1).shared if args.has("full") else {}
+	var assets: Dictionary = WorldAssets.new().shared if args.has("full") else {}
 	var bad := 0
 	var done := 0
 	var skipped := 0
