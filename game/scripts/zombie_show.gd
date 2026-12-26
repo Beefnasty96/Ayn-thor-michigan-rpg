@@ -51,6 +51,15 @@ func stand(at: Vector3, yaw: float) -> void:
 	rotation.y = yaw
 
 
+## Start somewhere in the middle of its moves, so that a crowd doesn't move as one.
+func join_in(rng: RandomNumberGenerator) -> void:
+	_act = rng.randi() % STANDING.size()
+	_left = rng.randf() * float(STANDING[_act][1])
+	var move: String = STANDING[_act][0]
+	actor.play(move if move in Character.LOOPS else "idle", 0.0)
+	actor.moves.seek(rng.randf(), true)
+
+
 func _process(delta: float) -> void:
 	if dead:
 		_gone += delta
