@@ -93,6 +93,8 @@ func _process(delta: float) -> void:
 		var spot := _spot_inside(houses) if inside else {}
 		if spot.is_empty():
 			spot = _spot_outside()
+		if spot.is_empty() and not inside:
+			spot = _spot_inside(houses)  # in the middle of a mall there is no outside near
 		if spot.is_empty():
 			_stuck += 1
 			if _stuck > 60:              # it's full here
