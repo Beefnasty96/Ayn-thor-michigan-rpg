@@ -24,6 +24,7 @@ const STOP_SIZE := 0.76
 const YIELD_SIZE := 0.91
 const SIGN_LOW := 2.05           ## bottom edge of a sign
 const PLATE_H := 0.27
+const SIGN_ROOM := 0.45         ## between a street name and the traffic lights beside it
 const LIGHTS_LOW := 5.3          ## bottom of the lights above the junction
 const HEAD := Vector3(0.34, 1.02, 0.2)
 const LENS := 0.135
@@ -468,6 +469,7 @@ static func _lights(t: Dictionary, occ: Dictionary, set_: Dictionary, kit: Kit, 
 			var u := Vector3(cos(TAU * s / 4.0), 0, sin(TAU * s / 4.0)) * 0.17
 			var w := Vector3(cos(TAU * (s + 1) / 4.0), 0, sin(TAU * (s + 1) / 4.0)) * 0.17
 			solid.append_array([a + u, b + u, b + w, a + u, b + w, a + w])
+	var taken := _heads_at(set_, feet)
 	for span: Dictionary in set_.spans:
 		var pa := feet[span.a]
 		var pb: Vector2 = feet[span.b] if span.b >= 0 else span.end
@@ -490,15 +492,60 @@ static func _lights(t: Dictionary, occ: Dictionary, set_: Dictionary, kit: Kit, 
 			kit.tube(from, mid + Vector3.UP * HEAD.y * 0.5, 0.025, 0.025, 3, CABLE)
 			_head(kit, mid, way, int(span.phase), int(set_.start), bool(set_.style & FLASHING))
 		if span.name != "":
-			var from := _hang(a, b, sag, span.sign)
-			var mid := Vector3(from.x, minf(level + LIGHTS_LOW + 0.55, from.y - 0.3), from.z) - way * 0.09
-			names.name_plate(mid, way, span.name, 0.40, 2.6)
 			var w := minf(Kit.text_width(span.name) * 0.40 / SignArt.PLATE, 2.6)
+			var f := _free_place(pa, pb, way, w, span.sign, taken)
+			var over := f < 0.0            # no room between the lights: it stands on the wire
+			var from := _hang(a, b, sag, span.sign if over else f)
+			var mid := Vector3(from.x, from.y + 0.32 if over else minf(level + LIGHTS_LOW + 0.55, from.y - 0.3), from.z) - way * 0.09
+			names.name_plate(mid, way, span.name, 0.40, 2.6)
 			kit.box(mid + way * 0.02, way, Vector3(w, 0.40, 0.02), BACK, GREEN)
-			if span.b >= 0:
+			if not over:
+				taken.append([Vector2(from.x, from.z), w * 0.5, way])
+			if span.b >= 0 or over:
 				for side: float in [-0.35, 0.35]:
 					var e := way.cross(Vector3.UP) * w * side
-					kit.tube(mid + e + way * 0.03 + Vector3.UP * 0.2, Vector3(from.x, from.y, from.z) + e, 0.012, 0.012, 3, CABLE)
+					kit.tube(mid + e + way * 0.03 + Vector3.UP * (-0.2 if over else 0.2), from + e, 0.012, 0.012, 3, CABLE)
+
+
+## Where the lights of a junction hang, of all its wires (two may share one): [[place, half the width], ...]
+static func _heads_at(set_: Dictionary, feet: Array[Vector2]) -> Array:
+	var out := []
+	for span: Dictionary in set_.spans:
+		var a := feet[span.a]
+		var b: Vector2 = feet[span.b] if span.b >= 0 else span.end
+		for f: float in span.heads:
+			out.append([a.lerp(b, f), HEAD.x * 0.5])
+	return out
+
+
+## Where on the wire from a to b a name `wide` meters long has nothing in front of it, as near as can be to
+## `wish` (0 to 1), or -1. `taken`: see _heads_at().
+static func _free_place(a: Vector2, b: Vector2, way: Vector3, wide: float, wish: float, taken: Array) -> float:
+	var length := a.distance_to(b)
+	if length < 0.1:
+		return wish
+	var right := Vector2(way.cross(Vector3.UP).x, way.cross(Vector3.UP).z).normalized()
+	var best := -1.0
+	for k in ceili(length / 0.1) + 1:
+		var f := minf(k * 0.1 / length, 1.0)
+		if best >= 0.0 and absf(f - wish) >= absf(best - wish):
+			continue
+		var p := a.lerp(b, f)
+		# Not in the poles either.
+		if (p - a).length() < wide * 0.5 + 0.3 or (p - b).length() < wide * 0.5 + 0.1:
+			continue
+		var free := true
+		for t: Array in taken:
+			if t.size() > 2 and (t[2] as Vector3).dot(way) < -0.9:
+				continue           # another name, back to back with this one
+			var off: Vector2 = (t[0] as Vector2) - p
+			# Room to the side, so that it can be read from the sidewalk too, unless they hang well apart.
+			if off.length() < 6.0 and absf(off.dot(right)) < wide * 0.5 + float(t[1]) + SIGN_ROOM and absf(off.dot(right.orthogonal())) < 2.5:
+				free = false
+				break
+		if free:
+			best = f
+	return best
 
 
 ## A point on a wire that hangs through between two poles.

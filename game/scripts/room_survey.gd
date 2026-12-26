@@ -24,6 +24,7 @@ var solid: Array = []            ## Rect2: what already stands there
 var reach: RoomReach
 var frame: InteriorBuilder.Frame
 var level := 0                   ## 0: ground floor
+var outline: Array = []          ## the outside walls around it: [from, to, into the building], in the tile
 var _inside: PackedByteArray
 var _nx := 0
 
@@ -40,6 +41,12 @@ static func take(furn: Furnish, m: Dictionary, ring: PackedVector2Array, look: D
 	s.height = height_
 	s.level = level_
 	s.frame = furn.fr
+	for q in ring.size():
+		var a := ring[q]
+		var b := ring[(q + 1) % ring.size()]
+		if a.distance_to(b) > 0.05 and FloorPlanner._crosses(planner.ring[q], planner.ring[(q + 1) % ring.size()], s.box.grow(0.3)):
+			var n := (b - a).normalized().orthogonal()
+			s.outline.append([a, b, n if Geometry2D.is_point_in_polygon((a + b) * 0.5 + n * 0.01, ring) else -n])
 	s.whole = s.area > s.box.get_area() - 0.05
 	s.ways = furn.ways
 	s.blocked = furn._blocked.slice(0, furn._blocked.size() - s.ways.size())
@@ -79,6 +86,28 @@ static func seen_from(w: Dictionary, r: Rect2) -> Array:
 		1: return [r.position.y, r.end.y, at - r.end.x, at - r.position.x]
 		2: return [r.position.x, r.end.x, at - r.end.y, at - r.position.y]
 	return [r.position.y, r.end.y, r.position.x - at, r.end.x - at]
+
+
+## How far things have to move so that none of these points (in the tile, y up; from number `from` on) is outside the
+## building or in its wall. Leaves, doors that stand open and the like reach a little past the place of a piece.
+func push(points: PackedVector3Array, from: int) -> Vector2:
+	var out := Vector2.ZERO
+	for w: Array in outline:
+		var a: Vector2 = w[0]
+		var n: Vector2 = w[2]
+		var way: Vector2 = (w[1] as Vector2) - a
+		var long := way.length()
+		way /= long
+		var most := 0.0
+		for q in range(from, points.size()):
+			var rel := Vector2(points[q].x, points[q].z) - a
+			var x := 0.006 - rel.dot(n)
+			if x > most and x < 0.3:
+				var t := rel.dot(way)
+				if t > 0.0 and t < long:
+					most = x
+		out += n * most
+	return out
 
 
 ## Is a rect inside the room?
@@ -149,7 +178,8 @@ func _add_wall(planner: FloorPlanner, side: int, line: float, t0: float, t1: flo
 	p[a] = (t0 + t1) * 0.5
 	p[1 - a] = line
 	var outside := planner.room_at(p - inward(side) * 0.15) < 0
-	var face := 0.02 if outside else 0.078
+	# (An outside wall that isn't quite straight may stand a little inside the room.)
+	var face := 0.02 + planner.intrusion(side, line, t0, t1) if outside else 0.078
 	walls.append({"side": side, "at": line + (face if side in [0, 3] else -face), "t0": t0 + 0.08, "t1": t1 - 0.08, "windows": [], "outside": outside})
 
 

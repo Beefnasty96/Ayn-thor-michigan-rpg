@@ -77,8 +77,9 @@ static func styles(kind: String, masonry: bool, floors: int, storey: float, fron
 			if front and storey >= 4.0:
 				return [TRUCK, over]
 			return [HIGH if storey >= 4.4 else NONE, over]
-	var up: int = PUNCHED if masonry else OFFICE
-	if floors >= 7 and rnd % 3 != 0:
+	# Mostly walls with windows in them. All glass is for a few towers.
+	var up: int = PUNCHED if masonry or rnd % 5 < 2 else OFFICE
+	if floors >= 7 and not masonry and rnd % 4 == 0:
 		up = CURTAIN
 	if front and kind in SHOPS:
 		return [SHOP, up]

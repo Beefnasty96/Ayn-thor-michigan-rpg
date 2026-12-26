@@ -62,22 +62,6 @@ vec3 paint(float r) {
 	return vec3(0.84, 0.83, 0.79);
 }
 
-// What a window shows when the building isn't open: a plain room, by parallax.
-vec3 painted_room(Win w, vec3 dir, float bw) {
-	vec3 lo = vec3(-bw * 0.5 - 0.4, 0.0, 0.0);
-	vec3 hi = vec3(bw * 0.5 + 0.4, v_storey - 0.3, 3.6);
-	vec3 o = vec3(w.p, 0.0);
-	vec3 t = (mix(lo, hi, step(0.0, dir)) - o) / (dir + vec3(1e-4) * sign(dir + 1e-6));
-	float tm = min(t.x, min(t.y, t.z));
-	vec3 h = o + dir * tm;
-	float r = hash3(float(w.bay) + 7.0, float(w.level), mod(v_id, 977.0));
-	vec3 paint = mix(vec3(0.62, 0.57, 0.48), vec3(0.50, 0.54, 0.56), r);
-	vec3 c = paint;
-	if (tm == t.y) c = dir.y > 0.0 ? vec3(0.74) : vec3(0.34, 0.27, 0.21);
-	else if (tm == t.x) c = paint * 0.8;
-	return c * mix(0.75, 0.4, h.z / 3.6) * (0.75 + 0.5 * fract(r * 9.0));
-}
-
 void fragment() {
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
@@ -169,31 +153,10 @@ void fragment() {
 #ifndef SOLID
 					if (cloth < 0.5 && float(w.level) < v_open - 0.5) discard;
 #endif
-					// Sky and ground mirrored in the glass, stronger at a glancing angle.
-					vec3 r = reflect(v, n);
-					vec3 sky = mix(vec3(0.70, 0.78, 0.86), vec3(0.32, 0.52, 0.80), clamp(r.y * 1.6, 0.0, 1.0));
-					sky = mix(vec3(0.30, 0.33, 0.29), sky, smoothstep(-0.04, 0.04, r.y));
-					float fres = 0.10 + 0.75 * pow(1.0 - dir.z, 4.0);
-					vec3 room = cloth > 0.5 ? curtain_color(w, v_id) * 0.75 : painted_room(w, dir, UV2.y) * 0.62;
-					if (w.style == W_ARCHED) {
-						// Stained glass.
-						float s = hash3(floor(w.p.x / 0.33), floor(w.p.y / 0.35), 4.0);
-						room = 0.55 * (0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + s)));
-					}
-					if (w.style == W_CURTAIN) fres += 0.22;
-					if (part == PART_HOLE) {
-						// No glass, so no reflection: cloth, or a dark room.
-						fres = 0.0;
-						if (w.style == W_ARCHED) room = painted_room(w, dir, UV2.y);
-						if (cloth < 0.5) room *= 0.55;
-					}
-					vec3 g = mix(pow(room, vec3(2.2)), pow(sky, vec3(2.2)), min(fres, 0.9));
-					// The reveal shades the top of the glass.
-					g *= 0.65 + 0.35 * smoothstep(0.0, 0.22, w.size.z - w.p.y);
-					glow = g * 0.95;
+					glow = closed_glass(w, dir, reflect(v, n), v_storey, UV2.y, v_id, cloth > 0.5, part == PART_HOLE);
 					c = vec3(0.0);
 					rough = 0.12;
-					spec = 0.5;
+					spec = 0.0;           // the sky is in it already, and window_glass.gdshader has to match
 				}
 			}
 		}

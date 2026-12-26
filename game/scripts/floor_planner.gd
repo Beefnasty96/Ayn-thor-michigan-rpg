@@ -120,6 +120,64 @@ static func _crosses(a: Vector2, b: Vector2, r: Rect2) -> bool:
 	return t1 - t0 > 1e-5
 
 
+## How far the outside wall comes in over the line at `line` that a room has on this side (see side_of()),
+## between t0 and t1 along it: rooms are laid out as if walls that are nearly straight were straight.
+func intrusion(side: int, line: float, t0: float, t1: float) -> float:
+	var a := 0 if side in [0, 2] else 1
+	var sgn := 1.0 if side in [0, 3] else -1.0
+	var most := 0.0
+	for q in ring.size():
+		var p := ring[q]
+		var d := ring[(q + 1) % ring.size()] - p
+		if absf(d[a]) < absf(d[1 - a]) * 3.0:
+			continue
+		var f0 := clampf((t0 - p[a]) / d[a], 0.0, 1.0)
+		var f1 := clampf((t1 - p[a]) / d[a], 0.0, 1.0)
+		if absf(f1 - f0) * absf(d[a]) < 0.001:
+			continue
+		for f: float in [f0, f1]:
+			var x := (p[1 - a] + d[1 - a] * f - line) * sgn
+			if x < 0.3:
+				most = maxf(most, x)
+	return most
+
+
+## The part of rect r inside the outline, as polygons; [] if that is all of it. (Rooms count as whole when
+## the outline cuts off less than 3 cm.)
+func trimmed(r: Rect2) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for q in ring.size():
+		if _crosses(ring[q], ring[(q + 1) % ring.size()], r.grow(-0.001)):
+			for poly in Geometry2D.intersect_polygons(ring, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])):
+				if absf(InteriorBuilder._signed_area(poly)) > 0.001:
+					out.append(poly)
+			break
+	return out
+
+
+## The part from t0 to t1 along wall w (its face `off` to the side) that is inside the outline: [from, to].
+## Nothing (to = from) if all but a bit of it is outside.
+func wall_inside(w: Dictionary, t0: float, t1: float, off: float) -> Array:
+	var a := wall_point(w, t0, off)
+	var b := wall_point(w, t1, off)
+	var length := a.distance_to(b)
+	if length < 0.001:
+		return [t0, t1]
+	var best := [t0, t1]
+	var most := 0.0
+	for part in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([a, b]), ring):
+		var x0 := (part[0] as Vector2).distance_to(a)
+		var x1 := (part[part.size() - 1] as Vector2).distance_to(a)
+		if absf(x1 - x0) > most:
+			most = absf(x1 - x0)
+			best = [t0 + minf(x0, x1), t0 + maxf(x0, x1)]
+	# A face that runs along the outside of the outline has nobody to see it.
+	if most < length * 0.25 and not Geometry2D.is_point_in_polygon((a + b) * 0.5, ring):
+		return [t0, t0]
+	# Otherwise only what sticks out a little.
+	return [best[0] if best[0] - t0 < 0.25 else t0, best[1] if t1 - best[1] < 0.25 else t1]
+
+
 static func flight_length(size: Array, storey: float) -> float:
 	return ceili(storey / float(size[0])) * float(size[1])
 
@@ -135,8 +193,10 @@ func _stairwell(room: Rect2, size: Array, storey: float, along_x: bool, open_low
 	var s := Vector2()
 	s[a] = ls
 	s[1 - a] = STAIR_W
-	# Keep the flight off the outline by a hair, so its side doesn't flicker in the wall.
-	p[1 - a] += -0.03 if open_low else 0.03
+	# Its side and its railing stay behind the outside wall, also where that isn't quite straight.
+	var side := (2 if open_low else 0) if along_x else (1 if open_low else 3)
+	var off := intrusion(side, room.end[1 - a] if open_low else room.position[1 - a], p[a] - 0.05, p[a] + ls + 0.05) + 0.05
+	p[1 - a] += -off if open_low else off
 	return {"room": room, "flight": Rect2(p, s), "along_x": along_x, "steps": ceili(storey / float(size[0])),
 		"run": float(size[1]), "landing": float(size[2])}
 
