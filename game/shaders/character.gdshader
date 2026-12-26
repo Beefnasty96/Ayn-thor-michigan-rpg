@@ -1,4 +1,6 @@
 // People and zombies: the painted texture, lit softly. Also draws both sides, for hair.
+// Every triangle is lit as the flat facet it is. That is worked out here, so that the models can share their
+// corners between triangles: a third of the corners to move with the bones.
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
 
@@ -29,6 +31,8 @@ void fragment() {
 		c = mix(c, vec3(0.018, 0.002, 0.002), 1.0 - smoothstep(0.005, 0.009, r));
 		wet = max(wet, stain);
 	}
+	vec3 flat_side = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = dot(flat_side, VIEW) < 0.0 ? -flat_side : flat_side;
 	ALBEDO = c;
 	ROUGHNESS = mix(0.9, 0.35, wet);
 	SPECULAR = mix(0.15, 0.4, wet);

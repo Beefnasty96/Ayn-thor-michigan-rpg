@@ -66,13 +66,13 @@ def drape(ray, body, style, seed):
     return pts, np.array(quads), uv
 
 
-def strands(color, seed, size=(256, 512)):
+def strands(color, seed, size=(128, 256)):
     """The hair texture: strands along v, darker at the roots and in the gaps."""
     rng = np.random.default_rng(seed)
     w, h = size
     img = np.zeros((h, w), np.float32)
     x = np.arange(w)
-    for width, weight in ((2, 0.30), (6, 0.35), (19, 0.35)):
+    for width, weight in ((3, 0.30), (8, 0.35), (21, 0.35)):
         row = rng.random(w // width + 1)
         wave = np.sin(np.linspace(0, 5, h) + rng.random() * 6) * width * 0.35
         for y in range(h):

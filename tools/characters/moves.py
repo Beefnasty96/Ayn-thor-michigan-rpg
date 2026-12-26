@@ -606,10 +606,14 @@ def between(A, B, t):
     return rot(axis, angle * t) @ A
 
 
+HANGS = 8.0          # the arms of the body at rest already hang: there a shrug of -8 is no turn at all
+
+
 class Body:
     """The skeleton at rest: heads and tails of every bone, Y up, facing +Z."""
 
-    def __init__(self, bones):
+    def __init__(self, bones, arms_out=0.0):
+        self.arms_out = arms_out         # degrees more, for someone wide
         self.head = {k: np.array(b["head"]) for k, b in bones.items()}
         self.tail = {k: np.array(b["tail"]) for k, b in bones.items()}
         self.parent = {k: b["parent"] for k, b in bones.items()}
@@ -648,7 +652,7 @@ class Body:
             sign = 1 if self.head[b][0] > 0 else -1
             local = np.eye(3)
             if kind == "clavicle":
-                local = rot(FWD, pose.shrug[s] * sign)
+                local = rot(FWD, (pose.shrug[s] + HANGS) * sign)
             elif b in pose.turn:
                 local = pose.turn[b]
             elif kind == "upperarm":
@@ -706,7 +710,7 @@ class Body:
                 up = self.parent[c]
                 root = pos[up] + D[up] @ (self.head[c] - self.head[up])
                 sign = 1 if self.head[c][0] > 0 else -1
-                pos[f"upperarm_{k}"] = root + D[up] @ rot(FWD, self.shrug * sign) @ (self.head[f"upperarm_{k}"] - self.head[c])
+                pos[f"upperarm_{k}"] = root + D[up] @ rot(FWD, (self.shrug + HANGS) * sign) @ (self.head[f"upperarm_{k}"] - self.head[c])
         if isinstance(gun, Axe):
             self._hold_axe(gun, s, D, pos)
             return
@@ -818,6 +822,7 @@ class Body:
 
     def _arm(self, a, b, s, sign, chest):
         out, swing, bend, twist = a
+        out += self.arms_out
         u0 = self.head[f"lowerarm_{s}"] - self.head[b]
         f0 = self.head[f"hand_{s}"] - self.head[f"lowerarm_{s}"]
         h0 = np.cross(u0, f0 + FWD * 0.4 * np.linalg.norm(f0))

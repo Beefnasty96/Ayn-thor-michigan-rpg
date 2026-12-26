@@ -121,9 +121,11 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
 
 ![The cast](docs/screenshots/characters/1_cast.jpg)
 
-A man and a woman of about 10,500 triangles and three zombies of about 7,500, each with coarser versions made on
-import for farther away. All five share one 53-bone skeleton (Unreal-style bone names, fingers
-included), so an animation made for one fits the others.
+A man, a woman and three zombies, all made from one low-poly body by adhamasalah (`tools/characters/source/`, CC BY 4.0,
+see [ATTRIBUTION.md](ATTRIBUTION.md)). `body.py` joins its 15 loose parts into one closed skin of 3,450 triangles, gives it bones and
+weights, and reshapes it for each character. Coarser versions for farther away are made on import. All five
+share one skeleton of 37 bones (Unreal-style names; the hand is a mitten and a thumb), so an animation made for one fits the others.
+Textures are 1024 px for the players and 512 px for the zombies. The flat facets come from the shader.
 
 * **Moves so far.** People: idle, walk, run, fall, punch, and holding, aiming and reloading a pistol. Zombies: idle, walk, run, attack, hit, die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`

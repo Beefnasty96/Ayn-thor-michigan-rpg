@@ -237,8 +237,13 @@ func _swing(z: ZombieShow, bone: String, next: String, along: float, joules: flo
 
 ## An axe takes limbs off, a club doesn't.
 func _cuts() -> void:
-	for cut: Array in [["upperarm_l", "lowerarm_l", 0.5], ["lowerarm_r", "hand_r", 0.5], ["hand_l", "middle_01_l", 0.6], ["thigh_l", "calf_l", 0.5], ["calf_r", "foot_r", 0.5], ["foot_l", "ball_l", 0.2], ["neck_01", "head", 0.5]]:
-		var kind: String = Character.ZOMBIES[randi() % 3]
+	for kind: String in Character.ZOMBIES:
+		_cuts_of(kind)
+
+
+func _cuts_of(kind: String) -> void:
+	# The thigh is struck under the hand that hangs beside it.
+	for cut: Array in [["upperarm_l", "lowerarm_l", 0.5], ["lowerarm_r", "hand_r", 0.5], ["hand_l", "middle_01_l", 0.6], ["thigh_l", "calf_l", 0.75], ["calf_r", "foot_r", 0.5], ["foot_l", "ball_l", 0.2], ["neck_01", "head", 0.5]]:
 		var z := _target(kind, 5.0)
 		z.actor.play("idle", 0.0)
 		z.actor.moves.advance(0.0)
