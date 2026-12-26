@@ -35,6 +35,18 @@ func leave_out_cellars(occ: Dictionary, plans: Array) -> void:
 				_cellars[cell].append(occ.rings[bi])
 
 
+## Nor over small holes: manholes.
+func leave_out(rings: Array) -> void:
+	for ring: PackedVector2Array in rings:
+		var cells := {}
+		for p in ring:
+			cells[Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))] = true
+		for cell: Vector2i in cells:
+			if not _cellars.has(cell):
+				_cellars[cell] = []
+			_cellars[cell].append(ring)
+
+
 func _in_cellar(p: Vector2) -> bool:
 	return _cellars.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []).any(func(ring): return Geometry2D.is_point_in_polygon(p, ring))
 
@@ -51,6 +63,19 @@ func _by_cellar(shape: Array) -> bool:
 			if _cellars.has(Vector2i(x, y)):
 				return true
 	return false
+
+
+## A polygon with the inside of a ring taken out. Where the ring lies all inside of it, in two halves.
+static func without(part: PackedVector2Array, ring: PackedVector2Array) -> Array[PackedVector2Array]:
+	var rest := Geometry2D.clip_polygons(part, ring)
+	if not rest.any(func(q): return Geometry2D.is_polygon_clockwise(q)):
+		return rest
+	var out: Array[PackedVector2Array] = []
+	var m := ring[0].lerp(ring[ring.size() / 2], 0.5).x
+	for x: float in [m - 5000.0, m]:
+		for half in Geometry2D.intersect_polygons(part, PackedVector2Array([Vector2(x, -5000), Vector2(x + 5000.0, -5000), Vector2(x + 5000.0, 5000), Vector2(x, 5000)])):
+			out.append_array(Geometry2D.clip_polygons(half, ring).filter(func(q): return not Geometry2D.is_polygon_clockwise(q)))
+	return out
 
 
 ## What is left of convex pieces outside the basements, in convex pieces.
@@ -75,7 +100,7 @@ func _outside(pieces: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
 			cut = true
 			var rest: Array[PackedVector2Array] = []
 			for part in left:
-				rest.append_array(Geometry2D.clip_polygons(part, ring).filter(func(q): return not Geometry2D.is_polygon_clockwise(q)))
+				rest.append_array(without(part, ring))
 			left = rest
 		if not cut:
 			out.append(piece)

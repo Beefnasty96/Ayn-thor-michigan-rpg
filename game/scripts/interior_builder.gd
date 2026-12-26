@@ -958,6 +958,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var upper_style := _style(upper_kind, region, absf(area))
 	var layout := {}
 	var stair := {}
+	if down > 0.0:
+		planner.hatch = Cellar.hatch_area(plan.cellar, fr)
 	if style == "corridor" or (nfl > 1 and upper_style == "corridor"):
 		layout = planner.corridor_layout(kind if style == "corridor" else upper_kind, front, door_f, storey if nfl > 1 else down, bounds)
 		if layout.is_empty() and nfl == 1 and down > 0.0:

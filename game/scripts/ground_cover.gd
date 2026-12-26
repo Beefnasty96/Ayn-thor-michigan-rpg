@@ -156,10 +156,26 @@ func _start(c: Vector2i) -> void:
 		_chunks[c] = null
 	_stale.erase(c)
 	_tasks[WorkerThreadPool.add_task(func():
-		var grown := grow(t, c, meshes, Digs.bare_columns(dug))
+		var bare := Digs.bare_columns(dug)
+		bare.merge(_hatches(t))
+		var grown := grow(t, c, meshes, bare)
 		_mutex.lock()
 		_done.append([c, grown])
 		_mutex.unlock())] = c
+
+
+## Nothing grows on the hatches of the bunkers either: the columns they lie in, like Digs.bare_columns().
+static func _hatches(t: Dictionary) -> Dictionary:
+	var out := {}
+	for b: Dictionary in t.get("bunkers", []):
+		if b.has("cellar"):
+			continue
+		var c := Vector2i(int(t.i) * Digs.CELLS * Digs.N + roundi(b.p.x / Digs.H), -(int(t.j) + 1) * Digs.CELLS * Digs.N + roundi(b.p.y / Digs.H))
+		var r := ceili(0.9 / Digs.H)
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				out[c + Vector2i(x, y)] = true
+	return out
 
 
 func _collect() -> void:

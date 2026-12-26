@@ -45,6 +45,7 @@ var passages := Passages.new()
 var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
+var under: Underground                 ## sewers and bunkers
 
 
 func setup(map_catalog: MapCatalog, tree_density: float) -> void:
@@ -52,6 +53,7 @@ func setup(map_catalog: MapCatalog, tree_density: float) -> void:
 	assets = WorldAssets.new(tree_density)
 	passages.world = self
 	assets.set_window_states(openings.texture())
+	under = Underground.new(self)
 	assets.compile_ahead()
 
 
@@ -149,6 +151,7 @@ func ladders_near(p: Vector3, reach: float) -> Array:
 		var at := to_tile(it.k, p)
 		if Vector2(at.x, at.z).distance_to(it.ladder.body) < reach:
 			out.append({"id": key, "l": it.ladder, "node": it.node, "lid": it.get("lid")})
+	out.append_array(under.ladders_near(p, reach))
 	return out
 
 
@@ -176,6 +179,8 @@ func surface_at(world_xy: Vector2, from_z: float) -> Array:
 
 ## How much daylight there is at a point of the scene, 0 to 1: less in tunnels, and what the lamps give in basements.
 func daylight_at(p: Vector3) -> float:
+	if under.holds(p):
+		return under.light_at(p)
 	if not digs.is_open(p):
 		return 1.0
 	for key: String in _interiors:
@@ -231,10 +236,11 @@ func _process(_delta: float) -> void:
 	if _int_timer <= 0.0:
 		_int_timer = 0.3
 		_update_interiors()
-		furniture.update(_interiors, target.global_position)
+		_furnish()
 	_collect_interiors()
-	furniture.collect(_interiors)
+	furniture.collect(_interiors, under.rooms)
 	digs.update()
+	under.update(_delta)
 	openings.animate(_delta)
 	if openings.is_dirty():
 		_open_windows()
@@ -444,8 +450,9 @@ func _attach(res: Dictionary) -> void:
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
-		"trunks": res.get("trunks", {}), "ladders": res.get("ladders", {}).get("cells", {})}
+		"trunks": res.get("trunks", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", [])}
 	digs.attach(k)
+	under.attach(k)
 
 
 ## Business name over a door, readable from the street.
@@ -596,16 +603,21 @@ func _update_interiors() -> void:
 func update_interiors_now() -> void:
 	_int_timer = 0.3
 	_update_interiors()
+	_furnish()
+
+
+func _furnish() -> void:
 	furniture.update(_interiors, target.global_position)
+	furniture.update(under.rooms, target.global_position)
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending()
+	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + under.pending()
 
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
 func containers_near(at: Vector3, within: float) -> Array:
-	return furniture.containers_near(_interiors, at, within)
+	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within)
 
 
 func _collect_interiors() -> void:
@@ -690,6 +702,11 @@ func _open_cellar(key: String, it: Dictionary, c: Dictionary) -> void:
 	below.add_child(body)
 	it.node.add_child(below)
 	it["below"] = below
+	if c.has("drain"):
+		if not c.drain.has("id"):
+			c.drain["id"] = "c_" + key
+		c.drain["dark"] = materials[1]
+		under.add_loose(below, it.k, c.drain)
 	digs.open_cellar(key, it.k, InteriorBuilder._ring(_loaded[it.k].data.vec.buildings[it.bi]), c.z)
 
 
@@ -769,3 +786,5 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(id)
 	furniture.finish()
 	digs.finish()
+	if under != null:
+		under.finish()

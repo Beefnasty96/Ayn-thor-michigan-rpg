@@ -338,7 +338,7 @@ func _pad() -> void:
 	await press.call(JOY_BUTTON_DPAD_RIGHT)
 	await _wait(0.4)
 	_say("D-pad right puts it away", not gun.out and not gun.arms.visible and not gun.shoot())
-	for _q in 3:                         # axe, shovel, empty hands, and back to the pistol
+	for _q in 4:                         # axe, shovel, pry bar, empty hands, and back to the pistol
 		await press.call(JOY_BUTTON_DPAD_RIGHT)
 	await _wait(0.4)
 	player.set_body("woman")

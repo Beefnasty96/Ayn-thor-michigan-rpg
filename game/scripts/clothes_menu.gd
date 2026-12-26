@@ -61,7 +61,7 @@ func open() -> void:
 	_was_third = player.third_person
 	player.set_third_person(true)
 	player.body.visible = true
-	for tool in [player.gun, player.axe, player.shovel]:
+	for tool in [player.gun, player.axe, player.shovel, player.pry_bar]:
 		if tool != null:
 			tool.arms.visible = false
 	player.body.play("idle", 0.0)

@@ -17,6 +17,8 @@ const EYES := Vector3(0, 0.13, 0.02) ## from between the shoulders, right, up an
 signal landed(report: Dictionary)
 
 var ready_move := "axe_ready"
+var force := FORCE
+var sharp := true                    ## it cuts
 var player: Player
 var bullets: Bullets                 ## for puffs, noises and marks
 var out := false                     ## in the hands
@@ -211,7 +213,7 @@ func _strike(move: String) -> void:
 	var across := look.cross(side).normalized()
 	for off: Vector2 in [Vector2.ZERO, Vector2(-6, 0), Vector2(6, 0), Vector2(0, -7), Vector2(0, 7), Vector2(-13, 0), Vector2(13, 0), Vector2(-21, 0), Vector2(21, 0)]:
 		var way := look.rotated(across, deg_to_rad(off.x)).rotated(side, deg_to_rad(off.y))
-		if _hit_body(eye, way, side, reach, FORCE[move] * randf_range(0.93, 1.07)):
+		if _hit_body(eye, way, side, reach, force[move] * randf_range(0.93, 1.07), sharp):
 			return
 	var wall := bullets.sight(eye, eye + look * reach, [player.get_rid()])
 	var pane: Dictionary = {} if wall.is_empty() else bullets.streamer.openings.pane_at(wall.position)
@@ -221,7 +223,7 @@ func _strike(move: String) -> void:
 		_kick = -0.012
 		landed.emit({"wall": true, "glass": true})
 	elif not wall.is_empty():
-		bullets.chop_mark(wall, side, look * FORCE[move] * 0.2)
+		bullets.chop_mark(wall, side, look * force[move] * 0.2)
 		_kick = -0.02
 		_near_hold.pause = 0.05
 		_far_hold.pause = 0.05
@@ -231,7 +233,7 @@ func _strike(move: String) -> void:
 		_kick = -0.012
 
 
-func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: float, sharp := true) -> bool:
+func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: float, cuts := true) -> bool:
 	var to := eye + way * reach
 	var wall := bullets.sight(eye, to, [player.get_rid()])
 	if not wall.is_empty():
@@ -248,13 +250,13 @@ func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: 
 	# The edge comes in from the side it is swung from, and from the front.
 	var p := at + way * 0.02
 	var edge := (side * 0.75 + way * 0.65).normalized()
-	var report := who.blow(p - edge * 0.12, p + edge * 0.45, joules, sharp)
+	var report := who.blow(p - edge * 0.12, p + edge * 0.45, joules, cuts)
 	if report.is_empty():
-		report = who.blow(eye, p + way * 0.4, joules, sharp)
+		report = who.blow(eye, p + way * 0.4, joules, cuts)
 	if report.is_empty():
 		return false
 	bullets.puff(at, -way + side * 0.5, Color(0.30, 0.02, 0.02), 14, 2.0)
-	bullets.noise("chop" if sharp else "clang", at, 0.0)
+	bullets.noise("chop" if cuts else "clang", at, 0.0)
 	blood = minf(blood + 0.2, 1.0)
 	_paint_blood()
 	_kick = -0.025

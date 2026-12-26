@@ -184,6 +184,7 @@ static func build(plan: Dictionary, planner: FloorPlanner, furn: Furnish, ring: 
 		cells[0].role = "cl_main"          # the furnace has to go somewhere
 	var a := 0 if stair.along_x else 1
 	var flight: Rect2 = stair.flight
+	var way := _way_down(plan.cellar, fr, planner, stair, cells)
 	var solved := planner.solve(cells, stair, [InteriorBuilder._stair_end(stair, flight.position[a] - 0.45)], -1)
 	planner.rng = before
 	var rooms: Dictionary = solved.rooms
@@ -193,9 +194,12 @@ static func build(plan: Dictionary, planner: FloorPlanner, furn: Furnish, ring: 
 	for r: int in rooms:
 		fins[r] = _finish(rooms[r].role, house, ground, finish, rng)
 	var main: int = solved.first
+	if not way.is_empty():
+		planner.keep = {"room": planner.room_at(way.stand), "keep": way.keep, "stand": way.stand}
 
 	var g := InteriorBuilder.Geo.new(fr)
-	g.flat(ring, z, true, Color.WHITE, true, false)
+	for part: PackedVector2Array in ([ring] if way.is_empty() else SewerKit.around_hole(ring, way.drain.p)):
+		g.flat(part, z, true, Color.WHITE, true, false)
 	var top := func(r: int) -> float: return floor0 - (BOARDS if rooms.has(r) and rooms[r].role in BARE and house else InteriorBuilder.SLAB)
 	for up: bool in [true, false]:
 		var parts := planner.pieces(not up)
@@ -208,7 +212,8 @@ static func build(plan: Dictionary, planner: FloorPlanner, furn: Furnish, ring: 
 					_joists(g, fr, poly, planner, floor0)
 				for q in poly.size():
 					poly[q] = fr.to_uv(poly[q])
-				g.flat(poly, z if up else top.call(r), up, fins[r].floor if up else fins[r].ceiling, false)
+				for bit: PackedVector2Array in ([poly] if way.is_empty() or not up or not _near(poly, way.drain.p) else SewerKit.around_hole(poly, way.drain.p)):
+					g.flat(bit, z if up else top.call(r), up, fins[r].floor if up else fins[r].ceiling, false)
 	for q in ring.size():
 		var p0 := ring[q]
 		var p1 := ring[(q + 1) % ring.size()]
@@ -245,8 +250,65 @@ static func build(plan: Dictionary, planner: FloorPlanner, furn: Furnish, ring: 
 	var res := g.result()
 	var middle := flight.get_center()
 	middle[a] = flight.end[a] + 0.7
-	return {"mesh": res.mesh, "shape": res.shape, "z": z, "light": uniforms(fr, rooms, order.slice(0, MOST), lamps),
-		"top": fr.to_uv(middle), "dir": -(fr.ex if stair.along_x else fr.ey), "length": flight.size[a], "floor": floor0}
+	planner.keep = {}
+	var light := uniforms(fr, rooms, order.slice(0, MOST), lamps)
+	var out := {}
+	if not way.is_empty():
+		var p: Vector2 = way.drain.p
+		# It opens to where there is most room.
+		var side := Vector2.RIGHT
+		var best := -INF
+		for d: Vector2 in [fr.ex, fr.ey, -fr.ex, -fr.ey]:
+			var room := 0.0
+			while room < 2.5 and planner.room_at(fr.to_f(p + d * (room + 0.3))) == planner.room_at(way.stand):
+				room += 0.3
+			room -= 1.5 * absf(d.dot(((way.drain.land as Vector2) - p).normalized()))
+			if room > best:
+				best = room
+				side = d
+		out["drain"] = {"kind": way.drain.get("kind", "grate"), "p": p, "z": z, "side": side, "dim": clampf(light_at(light, Vector3(p.x, z + 0.1, p.y)), 0.16, 1.0)}
+		if way.drain.has("id"):
+			out.drain["id"] = way.drain.id
+			out.drain["rug"] = Bunkers.rug(p, side, z, absi(hash(p)))
+	out.merge({"mesh": res.mesh, "shape": res.shape, "z": z, "light": light,
+		"top": fr.to_uv(middle), "dir": -(fr.ex if stair.along_x else fr.ey), "length": flight.size[a], "floor": floor0})
+	return out
+
+
+## The hole and the place where one climbs out of it. Empty without a hatch.
+static func hatch_area(cellar: Dictionary, fr: InteriorBuilder.Frame) -> Rect2:
+	if not cellar.has("drain"):
+		return Rect2()
+	return Rect2(fr.to_f(cellar.drain.p), Vector2.ZERO).grow(0.60).merge(Rect2(fr.to_f(cellar.drain.land), Vector2.ZERO).grow(0.42))
+
+
+## A hatch in the floor: to the sewers (Sewers) or to a bunker (Bunkers). {} if there is none, or the stairs come
+## down right there. Adds a cell round it, so that no wall is built across.
+static func _way_down(cellar: Dictionary, fr: InteriorBuilder.Frame, planner: FloorPlanner, stair: Dictionary, cells: Array) -> Dictionary:
+	if not cellar.has("drain"):
+		return {}
+	var hole := fr.to_f(cellar.drain.p)
+	var stand := fr.to_f(cellar.drain.land)
+	var keep := hatch_area(cellar, fr)
+	var a := 0 if stair.along_x else 1
+	var steps: Rect2 = (stair.flight as Rect2).grow(0.12)
+	steps.position[a] -= 0.8
+	steps.size[a] += 0.8
+	if steps.intersects(keep):
+		return {}
+	var inside := 0
+	for n in cells.size():
+		if (cells[n].rect as Rect2).has_point(hole):
+			inside = n
+	cells.append(FloorPlanner.cell(keep.intersection(Rect2(planner.lo, planner.up - planner.lo)), cells[inside].role, 0, {"hub": true, "fixed": true, "as": inside}))
+	return {"drain": cellar.drain, "stand": stand, "keep": keep}
+
+
+static func _near(poly: PackedVector2Array, p: Vector2) -> bool:
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for q in poly:
+		box = box.expand(q)
+	return box.grow(Sewers.SHAFT).has_point(p)
 
 
 ## The joists under a piece of the floor above, across the building.
@@ -404,8 +466,13 @@ static func _lamps(g: InteriorBuilder.Geo, fr: InteriorBuilder.Frame, planner: F
 				_lamp(g, fr, p + off, floor0 - InteriorBuilder.SLAB, bare, out.size())
 				out.append({"p": Vector3(p.x + off.x, y, p.y + off.y), "room": n, "power": on * (1.0 if bare else 1.25)})
 				break
-	# What falls in through the doorways from a room with light.
-	for w: Dictionary in solved.walls:
+	_through_doors(out, solved.walls, order, z)
+	return out
+
+
+## What falls in through the doorways from a room with light.
+static func _through_doors(out: Array, walls: Array, order: Array, z: float) -> void:
+	for w: Dictionary in walls:
 		for gap: Dictionary in w.gaps:
 			var ends := [order.find(w.ra), order.find(w.rb)]
 			for q in 2:
@@ -418,7 +485,6 @@ static func _lamps(g: InteriorBuilder.Geo, fr: InteriorBuilder.Frame, planner: F
 						light = maxf(light, float(l.power) / (1.0 + Vector2(l.p.x, l.p.z).distance_squared_to(at) * 0.12))
 				if here >= 0 and there >= 0 and light > 0.1 and out.size() < LAMPS:
 					out.append({"p": Vector3(at.x, z + 1.5, at.y), "room": here, "power": light * 0.5 * minf(float(gap.w), 2.0), "door": true})
-	return out
 
 
 ## A bare bulb on a joist, or a light panel in the ceiling. number: which lamp it is, for the shader.

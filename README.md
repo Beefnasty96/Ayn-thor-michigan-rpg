@@ -34,7 +34,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
-  weapons/        the 1911 pistol, the fire axe and the shovel, made by tools/weapons
+  weapons/        the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
@@ -72,6 +72,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Climb over the fence in front of you | A | Space |
 | Open / shut the gate you look at | X | E |
 | Take hold of the ladder you look at, at the bottom or from the roof | X or A | E or Space |
+| Pry up a manhole cover (pry bar in the hands), open a drain or a hatch, pull a rug aside | X | E |
+| Push a cover aside from below, at the top of a ladder | X | E |
 | On a ladder: climb / faster / let go | left stick / L3 / A | W S / Shift / Space |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Menu of the door or window you look at | X | E |
@@ -90,7 +92,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Aim down the sights | LT | Right click |
 | Reload | B | R |
 | See the zombies' bones and what is damaged | L1 | X |
-| Pistol / fire axe / shovel / empty hands | D-pad right | 1 |
+| Pistol / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
 | Flashlight on / off (on foot) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
 | Climb out of a hole you dug | A at its side | Space |
@@ -216,7 +218,7 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
 
 ![Fire axe](docs/screenshots/axe/2_swing.jpg)
 
-D-pad right (1 on a keyboard) goes from the pistol to the axe, the shovel and empty hands.
+D-pad right (1 on a keyboard) goes from the pistol to the axe, the shovel, the pry bar and empty hands.
 
 * **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
 * The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
@@ -286,6 +288,28 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+
+## Sewers and secret bunkers
+
+![Sewers and bunkers](docs/screenshots/sewers/overview.jpg)
+
+**Sewers** run under the streets of the cities, about 9 m down: brick tunnels with a walkway beside the channel, and a round chamber
+wherever they meet, with the names of the streets on the walls. A few of the lamps still burn; take the flashlight (R1, L).
+
+* **Manholes** lie over the chambers. With the **pry bar** in the hands (D-pad right) X lifts the cover, then X again takes the ladder.
+  From below no pry bar is needed: X at the top of the ladder pushes the cover aside. An open manhole can be fallen into.
+* **Basements:** most of the larger buildings near a chamber (shops, bars, offices, churches), and some houses, have a drain in the basement
+  floor. It opens by hand and leads through a narrow passage to the sewer, so one can get into a locked building from below.
+* **Bunkers** (`bunkers.gd`) are not on any map. About 2 % of the houses with a basement in town and 10 % in the country have one under a
+  rug in the basement; one of four square kilometers in the country has one in the woods, given away only by a rusty air pipe and a mossy
+  hatch. There are three kinds: a small fallout shelter, a prepper's and one of the army, with bunks, stores, an armory, a radio and a
+  generator, all of it to be searched (`furniture_bunker.gd`, `bunker_furnish.gd`).
+* **Code:** `sewers.gd` plans the network of a tile from its roads (both tiles agree at the border), `sewer_kit.gd` builds it,
+  `underground.gd` puts what is near into the world and moves the covers, `hatches.gd` has the buttons, `player_pry_bar.gd` the pry bar.
+  Everything down there is on render layer 2, which the sun does not shine on. Nobody can dig next to a shaft.
+* **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --sewer=1 --at=LON,LAT` (pries manholes open, climbs down, walks along a tunnel
+  and up into basements with the Thor's buttons), `--sewer=bunkers` (finds the hatches and goes into every room), `--headless -- --sewer=scan
+  --at=LON,LAT --count=9` (plans tiles and checks them); pictures with `--sewer=views`, `basement`, `bar` or `bunker` and `--shot=out.png [--lamp=1]`.
 
 ## Ladders to the roofs
 
