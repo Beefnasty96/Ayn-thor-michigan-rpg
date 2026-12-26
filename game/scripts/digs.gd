@@ -275,12 +275,22 @@ func dig(at: Vector3, r: float, add := false) -> bool:
 # ------------------------------------------------------------------ basements
 
 ## The inside of a building with a basement was built: cut its outline out of the ground.
-func open_cellar(key: String, k: Vector2i, ring: PackedVector2Array, z: float) -> void:
+func open_cellar(key: String, k: Vector2i, ring: PackedVector2Array, z: float, over := false) -> void:
 	var lo := Vector2(INF, INF)
 	var up := Vector2(-INF, -INF)
 	for p in ring:
 		lo = lo.min(p)
 		up = up.max(p)
+	# A big one may reach under the next tiles: a part for each, in that tile's coordinates.
+	const SIZE := WorldStreamer.TILE
+	if not over:
+		for j in range(floori(lo.y / SIZE), floori(up.y / SIZE) + 1):
+			for i in range(floori(lo.x / SIZE), floori(up.x / SIZE) + 1):
+				if Vector2i(i, j) != Vector2i.ZERO:
+					var there := PackedVector2Array()
+					for p in ring:
+						there.append(p - Vector2(i, j) * SIZE)
+					open_cellar("%s/%d_%d" % [key, i, j], k + Vector2i(i, -j), there, z, true)
 	var cells := []
 	var a := cell_at(k, lo.x, lo.y)
 	var b := cell_at(k, up.x, up.y)
@@ -295,6 +305,9 @@ func open_cellar(key: String, k: Vector2i, ring: PackedVector2Array, z: float) -
 
 
 func close_cellar(key: String) -> void:
+	for part: String in _cellars.keys():        # a mall has several, and one may lie under several tiles
+		if part.begins_with(key + "/"):
+			close_cellar(part)
 	if not _cellars.has(key):
 		return
 	var cells: Array = _cellars[key].cells
@@ -417,6 +430,11 @@ func attach(k: Vector2i) -> void:
 			any = true
 	if any:
 		_cut(k)
+	# A basement that reaches under this tile was opened before it was there.
+	for key: String in _cellars:
+		var missing := (_cellars[key].cells as Array).filter(func(g): return tile_of(g) == k and not _patches.has(g))
+		if not missing.is_empty():
+			_again(missing)
 
 
 func _put(g: Vector2i) -> void:

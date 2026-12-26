@@ -108,6 +108,8 @@ var _dug: Shader
 static var _dark: Array[Shader] = []
 static var _furniture: ShaderMaterial
 static var _furniture_shadow: ShaderMaterial
+static var _mall_sign: ShaderMaterial
+static var _mall_pane: ShaderMaterial
 static var _mcfatface: ShaderMaterial
 
 
@@ -128,6 +130,23 @@ static func mcfatface_material() -> ShaderMaterial:
 		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
 		_mcfatface.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _mcfatface
+
+
+## The names over the stores of a mall, see MallBuilder.Quads.
+static func mall_sign_material() -> ShaderMaterial:
+	if _mall_sign == null:
+		_mall_sign = ShaderMaterial.new()
+		_mall_sign.shader = load("res://shaders/mall_sign.gdshader")
+		_mall_sign.set_shader_parameter("signs", load("res://textures/mall_signs.jpg"))
+	return _mall_sign
+
+
+## The glass inside a mall: shop windows, railings.
+static func mall_pane_material() -> ShaderMaterial:
+	if _mall_pane == null:
+		_mall_pane = ShaderMaterial.new()
+		_mall_pane.shader = load("res://shaders/mall_pane.gdshader")
+	return _mall_pane
 
 
 static func furniture_shadow_material() -> ShaderMaterial:
