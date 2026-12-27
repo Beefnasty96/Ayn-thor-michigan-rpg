@@ -68,7 +68,7 @@ func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary
 		tile_ms += Time.get_ticks_msec() - before
 		for bi in t.vec.buildings.size():
 			var b: Dictionary = t.vec.buildings[bi]
-			if not Hospital.is_wing(b) or b.hosp.h.i != h.i:
+			if not Hospital.is_wing(b) or b.hosp.h.key != h.key:
 				continue
 			wings += 1
 			made[b.hosp.id] = true
@@ -100,7 +100,7 @@ func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary
 						empty[e.use] = int(empty.get(e.use, 0)) + 1
 			shapes.append([b, k, r])
 	for bi in h.bld.size():
-		if not made.has("%d_%d_0" % [h.i, bi]):
+		if not made.has("%s_%d_0" % [h.key, bi]):
 			trouble.append("building %d is not on the map" % bi)
 	if no_way > 0:
 		trouble.append("%d without a way in" % no_way)
@@ -206,7 +206,7 @@ func _views(main: Node, args: Dictionary) -> void:
 			var out := MapTileBuilder.build(t, MapTileBuilder.LOD_FAR, assets.shared)
 			for bi in t.vec.buildings.size():
 				var b: Dictionary = t.vec.buildings[bi]
-				if not Hospital.is_wing(b) or b.hosp.h.i != h.i or (out.doors[bi] as Dictionary).is_empty():
+				if not Hospital.is_wing(b) or b.hosp.h.key != h.key or (out.doors[bi] as Dictionary).is_empty():
 					continue
 				if not want.is_empty() and Array(want).all(func(u): return int(had.get(u, 0)) >= each):
 					return
@@ -360,7 +360,7 @@ func _walk(main: Node, args: Dictionary) -> void:
 			var k: Vector2i = e[0]
 			var l: Dictionary = e[2]
 			var floor_: int = int(l.k) + rng.randi() % int(l.n)
-			var z := float(world.door_of(k, e[1]).floor) + floor_ * Hospital.STOREY
+			var z := float(world.door_of(k, e[1]).floor) + floor_ * Hospital.step(world.door_of(k, e[1]))
 			var c := Vector2(k.x * Hospital.TILE + l.c.x, (k.y + 1) * Hospital.TILE - l.c.y)
 			var into := Vector2(l.in.x, -l.in.y)
 			player.set_flying(true)

@@ -240,7 +240,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		name = rest[0].n if not rest.is_empty() else "Corner Store"
 	var plan := {}
 	if Hospital.is_wing(b):
-		kind = Hospital.KIND
+		kind = Hospital.kind_of(b)
 		name = b.hosp.name
 		plan = Hospital.plan_doors(b, t, grid, ring, area, occ, self_bi)
 		if plan.is_empty():
@@ -1038,6 +1038,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		bounds.append(float(units[n].x0) if not units[n].kind in SHOP_PARTS or float(units[n].x0) > region.position.x + 0.1 else float(units[n].x1))
 	var style := _style(kind, region, absf(area)) if units.is_empty() else "hall"
 	var upper_style := _style(upper_kind, region, absf(area))
+	if wing:
+		upper_kind = kind
+		style = Hospital.style(b, region, absf(area))
+		upper_style = style
 	var layout := {}
 	var stair := {}
 	if down > 0.0:
@@ -1109,7 +1113,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				if not d.back:
 					starts.append(d.c + d.in * 0.6)
 			if style == "corridor":
-				cells = _name_corridor(layout, kind, 0, door_f) if not wing else HospitalRooms.cells(layout, 0, b, planner)
+				cells = _name_corridor(layout, kind, 0, door_f) if not wing else Hospital.cells(layout, 0, b, planner)
 			elif units.is_empty() and kind in SHOP_PARTS:
 				var to: Vector2 = -planner.doors[0].in if store.to == Vector2.ZERO else fr.dir_f(store.to)
 				var lane: Vector2 = McFatface.right_of(store.to) if store.to != Vector2.ZERO else Vector2.ONE
@@ -1119,7 +1123,9 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 			elif units.is_empty() and kind == "mechanic" and not (shop.lay as Dictionary).is_empty():
 				cells = Vulvalean.cells(shop.lay, fr, region)
 			elif units.is_empty():
-				if style == "hall":
+				if wing and style == "hall":
+					cells = Hospital.hall(b, planner, region, front, door_f, stair, 0)
+				elif style == "hall":
 					cells = planner.hall_layout(HALL_ROLE.get(kind, "storage"), BACK_ROLES.get(kind, []), region, front, door_f, stair)
 				else:
 					cells = planner.rooms_layout(kind, region, front, stair)
@@ -1159,7 +1165,10 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				var f: Rect2 = stair.flight
 				starts.append(_stair_end(stair, f.end[0 if stair.along_x else 1] + 0.45))
 			if wing:
-				cells = HospitalRooms.cells(layout, 1, b, planner) if not layout.is_empty() else planner.rooms_layout(kind, region, front, stair)
+				if upper_style == "hall":
+					cells = Hospital.hall(b, planner, region, front, door_f, stair, 1)
+				else:
+					cells = Hospital.cells(layout, 1, b, planner) if not layout.is_empty() else planner.rooms_layout(kind, region, front, stair)
 			elif not layout.is_empty() and (upper_style == "corridor" or style == "corridor"):
 				cells = _name_corridor(layout, upper_kind, 1, door_f)
 			elif upper_style == "hall":
@@ -1183,7 +1192,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 					"" if int(m.depth) >= 0 else " CLOSED"])
 		for floor_k in (range(1, nfl) if k == 1 else [0]):
 			if wing:
-				HospitalRooms.name_rooms(solved.rooms, planner, b, floor_k)
+				Hospital.name_rooms(solved.rooms, planner, b, floor_k)
 			_storey(g, furn, planner, solved, finish if k == 0 else upper_finish, use, units, plan, ring, area, floor_k, nfl, homes, store, shop, down > 0.0)
 		if k == 0:
 			windows = _windows(planner, solved, look, ring)
@@ -1395,7 +1404,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var is_home := room_use in HomeFurnish.KINDS
 		var is_mcf := String(m.role).begins_with("mf_") or String(m.role).begins_with("wd_")
 		var is_shop := String(m.role).begins_with("vv_")
-		var is_hosp: bool = String(m.role).begins_with("hp_") or plan.has("hosp") and m.role == "office"
+		var is_hosp: bool = Hospital.own_room(m.role) or plan.has("hosp") and m.role == "office"
 		if m.role in AllMart.FLOORS:
 			continue           # see AllMartFloor
 		if is_mcf or is_shop or is_hosp or m.role in AllMart.SMALL_ROOMS or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):

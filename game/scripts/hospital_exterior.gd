@@ -24,7 +24,7 @@ var _court := {}                   ## of the entrance being built, see Hospital.
 
 
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
-	var around := Hospital.near(Vector2i(t.i, t.j), 420.0)
+	var around := Hospital.near(Vector2i(t.i, t.j), 420.0, Hospital.KIND)
 	if around.is_empty() or t.get("open_water", false):
 		return {}
 	var near := HospitalExterior.new()
@@ -35,15 +35,15 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	var by_h := {}
 	for id: String in t.hosp:
 		var bi: int = t.hosp[id]
-		var hi: int = t.vec.buildings[bi].hosp.h.i
-		if not by_h.has(hi):
-			by_h[hi] = []
-		by_h[hi].append(bi)
+		var key: String = t.vec.buildings[bi].hosp.h.key
+		if not by_h.has(key):
+			by_h[key] = []
+		by_h[key].append(bi)
 	for h: Dictionary in around:
 		for o: HospitalExterior in [near, tall]:
 			o.rng.seed = hash([h.i, t.i, t.j])
 			o._paint_ = HospitalFurnish.hue(h).darkened(0.12)
-		var wings: Array = by_h.get(h.i, [])
+		var wings: Array = by_h.get(h.key, [])
 		tall._wall_names(h, wings, plans)
 		for bi: int in wings:
 			tall._roof(h, t.vec.buildings[bi])

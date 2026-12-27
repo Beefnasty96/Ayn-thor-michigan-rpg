@@ -197,7 +197,7 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 		return
 	list.sort_custom(func(m, n): return _order(m, planner) < _order(n, planner))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([hosp.id, k])
+	rng.seed = hash([String(hosp.id).trim_prefix("hospital_"), k])
 	var units := String(hosp.w.u[mini(k, hosp.w.u.size() - 1)]).split(",")
 	for ui in units.size():
 		var unit: Array = UNITS.get(units[ui], UNITS.offices)
@@ -283,7 +283,7 @@ static func portals(g: InteriorBuilder.Geo, plan: Dictionary, floor0: float, flo
 		var out: Vector2 = -(l.in as Vector2) * (DEEP if l.first else 0.0)
 		var into: Vector2 = (l.in as Vector2) * (DEEP if l.first else 0.13)
 		for k in range(l.k, mini(l.k + l.n, floors)):
-			var z := floor0 + k * Hospital.STOREY
+			var z := floor0 + k * Hospital.step(plan)
 			if not l.first:
 				continue
 			# A sill over the gap between two buildings, posts and a lintel.

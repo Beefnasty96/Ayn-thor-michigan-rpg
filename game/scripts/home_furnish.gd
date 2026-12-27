@@ -156,8 +156,9 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
-	if String(e.get("use", "")).begins_with("hp_"):
-		return HospitalFurnish.new()
+	if Hospital.own_room(String(e.get("use", ""))):
+		match String(e.hosp.set):
+			_: return HospitalFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 

@@ -51,7 +51,7 @@ var theme := McFatface.MANSARD      ## of a McFatface, a Clown Bitch, a Taco She
 var clowns := false                 ## it is a Clown Bitch
 var tacos := false                  ## it is a Taco Shell
 var royal := false                  ## it is a Burger Queen
-var ward := {}                      ## a hospital: its line in the data (Hospital)
+var ward := {}                      ## a hospital or another place made of wings: its line in the data (Hospital)
 var _seen := {}
 
 
@@ -105,7 +105,8 @@ func _make(role: String, use: String) -> Dictionary:
 	elif worn or rng.randf() < 0.3:
 		f.ceiling = _t(S.POPCORN if not worn else S.PLASTER_CRACKED, WHITE)
 	if not ward.is_empty():
-		_hospital(f, role)
+		match String(ward.set):
+			_: _hospital(f, role)
 		return f
 	match role:
 		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":

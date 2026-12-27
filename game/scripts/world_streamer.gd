@@ -412,20 +412,21 @@ func _attach(res: Dictionary) -> void:
 		var plates := _add_mesh(node, m, assets.sign_material, "HouseNumbers")
 		plates.visibility_range_end = AddressPlates.VIEW
 		plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0], ["hospital", 700.0, 90.0], ["mall", 1500.0, 220.0]]:
-		var parts: Dictionary = res.get(chain[0], {})
-		for part: Array in [["near", chain[1]], ["fine", chain[2]], ["tall", 2500.0]]:
-			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain[0], part[0]])
+	for chain: String in MapTileBuilder.FITTINGS:
+		var parts: Dictionary = res.get(chain, {})
+		var seen: Array = MapTileBuilder.FITTINGS[chain]
+		for part: Array in [["near", seen[0]], ["fine", seen[1]], ["tall", 2500.0]]:
+			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain, part[0]])
 			if m != null:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for l: Dictionary in parts.get("labels", []):
+			node.add_child(_letters(l))
 	var names := _add_mesh(node, res.get("mall", {}).get("logos"), WorldAssets.mall_sign_material(), "MallNames")
 	if names != null:
 		names.visibility_range_end = 1800.0
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for l: Dictionary in res.get("hospital", {}).get("labels", []):
-		node.add_child(_letters(l))
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -444,7 +445,7 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
+		for chain: String in MapTileBuilder.FITTINGS:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
@@ -504,7 +505,7 @@ func _add_sign(parent: Node3D, sign: Dictionary) -> void:
 	parent.add_child(label)
 
 
-## Letters on a hospital, see HospitalExterior.labels.
+## Letters on a hospital or another big place, see HospitalExterior.labels.
 static func _letters(l: Dictionary) -> Label3D:
 	const SIZE := 64
 	if _bold == null:

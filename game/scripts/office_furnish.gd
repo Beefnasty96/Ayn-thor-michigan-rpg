@@ -92,8 +92,8 @@ static func _assign_firm(rooms: Array, key: int) -> void:
 	var style: String = company(key, kind).style
 	var left := []
 	for e: Dictionary in rooms:
-		if String(e.get("use", "")).begins_with("hp_"):
-			continue                             # see HospitalFurnish
+		if Hospital.own_room(String(e.get("use", ""))):
+			continue                             # see HospitalFurnish and those of the other sets
 		if e.get("use", "") == "office":
 			left.append(e)                       # one in a hospital: the same room may be something else upstairs
 			continue
