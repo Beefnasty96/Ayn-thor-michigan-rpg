@@ -35,6 +35,10 @@ const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "
 
 const OPEN_PLAN := ["house"]       ## where a wall may go that would end in a window
 
+const STEP_DEEP := 0.95        ## how far from the outside wall a wall steps aside for a window
+const STUB := 0.5
+const OWN_ROOMS := ["mcfatface", "mechanic", "allmart", "weed", "mall"]
+
 var ring: PackedVector2Array   ## footprint
 var lo := Vector2(INF, INF)
 var up := Vector2(-INF, -INF)
@@ -47,6 +51,8 @@ var rng: RandomNumberGenerator
 
 # The storey being solved.
 var _cells: Array
+var _barred: Array = []        # and those that would shut a room off
+var _steps: Array = []         # corners given to the room next door: {"rect", "to"}
 var _stair: Dictionary
 var _xs: PackedFloat64Array
 var _ys: PackedFloat64Array
@@ -594,6 +600,14 @@ func _corridor_stairs(rows: Array, storey: float, door: Vector2, bounds: Array) 
 				for b: float in bounds:
 					xs.append(b)
 					xs.append(b - w)
+				# And with either side between two windows.
+				var over := [[row[2], row[3]]]
+				for x: float in xs.duplicate():
+					for side: float in [0.0, w]:
+						if _windows_at(x + side, 0, over, 0) > 0:
+							for q: int in _walls_near(x + side, 0):
+								for v: float in _between_windows(q, x + side, 0, 2.0):
+									xs.append(v - side)
 				for x: float in xs:
 					if x < x0 or x > x1:
 						continue
@@ -608,6 +622,7 @@ func _corridor_stairs(rows: Array, storey: float, door: Vector2, bounds: Array) 
 					if ok:
 						var score := r.get_center().distance_to(door) * 0.15 + (3.0 if along_x else 0.0)
 						score += (0.0 if x == x0 or x == x1 else 1.0) + _on_hatch(r)
+						score += 2.5 * (_windows_at(x, 0, over, 0) + _windows_at(x + w, 0, over, 0))
 						found.append([score, r, along_x, int(row[4])])
 		found.sort_custom(func(m, n): return m[0] < n[0])
 		for f in found:
@@ -643,13 +658,127 @@ func solve(cells: Array, stair: Dictionary, starts: Array, level: int) -> Dictio
 			_cells.append(cell(stair.room, "stair", 0, {"hub": true, "fixed": true, "unit": unit}))
 	_settle(0, level)
 	_settle(1, level)
+	_steps = []
+	var dice := rng.state if rng != null else 0
+	var out := _divide(starts, level)
+	if level < 0 or String(look.get("kind", "")) in OWN_ROOMS:
+		return out
+	# Walls that still end in a window step aside to the post beside it.
+	var closed := _shut(out)
+	_barred = []
+	for turn in 10:
+		var before := _steps.duplicate()
+		if not _step_aside(out.walls, level):
+			break
+		# A step that shuts a room off is left out, and the wall tries the other side.
+		var todo := [_steps.slice(before.size())]
+		_steps = before
+		while not todo.is_empty():
+			var some: Array = todo.pop_front()
+			_steps = before + some
+			rng.state = dice
+			out = _divide(starts, level)
+			if _shut(out) <= closed + 0.3:
+				before = _steps
+			elif some.size() == 1:
+				_barred.append(some[0].rect)
+			else:
+				todo.push_front(some.slice(some.size() / 2))
+				todo.push_front(some.slice(0, some.size() / 2))
+		if _steps.size() != before.size():
+			_steps = before
+			rng.state = dice
+			out = _divide(starts, level)
+	# A stub of a wall in a corner of the outline, with a window beside it: left out, nobody fits through there.
+	for w: Dictionary in out.walls:
+		if float(w.t1) - float(w.t0) < STUB and w.gaps.is_empty() \
+				and (_window_wall(wall_point(w, w.t0, 0.0), level) >= 0 or _window_wall(wall_point(w, w.t1, 0.0), level) >= 0):
+			w.gaps.append({"t": (float(w.t0) + float(w.t1)) * 0.5, "w": float(w.t1) - float(w.t0), "kind": "none"})
+	return out
+
+
+func _divide(starts: Array, level: int) -> Dictionary:
 	_grid()
 	var lines := _join()
+	var given := {}
+	for step: Dictionary in _steps:
+		var to := room_at(step.to)
+		for k in _state.size():
+			if to >= 0 and _state[k] != 0 and (step.rect as Rect2).has_point(_rect(k % _nx, k / _nx).get_center()):
+				given[k] = to
+	for k: int in given:
+		for n in (1 if _state[k] == 1 else (_polys[k] as Array).size()):
+			_union(given[k], _first[k] + n)
 	_absorb(lines)
 	if level >= 0 and String(look.get("kind", "")) in OPEN_PLAN:
 		_free_windows(lines, level)
-	var runs := _runs(lines)
-	return _connect(runs, starts, level)
+	return _connect(_runs(lines), starts, level)
+
+
+## How many square meters of a storey nobody can get to (without slivers along the outline).
+static func _shut(solved: Dictionary) -> float:
+	var out := 0.0
+	for m: Dictionary in solved.rooms.values():
+		var long := maxf(m.box.size.x, m.box.size.y)
+		out += float(m.area) if int(m.depth) < 0 and float(m.area) > 0.4 * long else 0.0
+	return out
+
+
+## For every wall that ends in a window: its last meter goes to the nearest place between two windows, by giving
+## the corner there to the room on the other side. True if there was one.
+func _step_aside(walls: Array, level: int) -> bool:
+	var found := false
+	for w: Dictionary in walls:
+		var long := float(w.t1) - float(w.t0)
+		if w.gaps.any(func(g): return g.kind == "none") or long < STUB:
+			continue
+		for high: bool in [false, true]:
+			var t: float = w.t1 if high else w.t0
+			var p := wall_point(w, t, 0.0)
+			var q := _window_wall(p, level)
+			if q < 0:
+				continue
+			var a: int = w.axis
+			var e := (ring[(q + 1) % ring.size()] - ring[q]).normalized()
+			if absf(e[a]) < 0.5:
+				continue
+			var tries := []       # [to where, how deep]
+			var corners := [minf(ring[q][a], ring[(q + 1) % ring.size()][a]), maxf(ring[q][a], ring[(q + 1) % ring.size()][a])]
+			for x: float in _between_windows(q, p[a], a, float(look.walls[q].bw) + 0.1):
+				var corner: float = corners[1] if x > p[a] else corners[0]
+				if absf(corner - x) < 0.9:
+					# Too little left there: all the way round the corner, where the other wall has no window yet.
+					tries.append([corner, Facade.MARGIN - 0.09])
+				else:
+					tries.append([x, STEP_DEEP])
+			tries.sort_custom(func(m, n): return absf(m[0] - p[a]) < absf(n[0] - p[a]))
+			for k in tries.size() * 3:             # beside other steps, then over them, then right at the window
+				var x: float = tries[k % tries.size()][0]
+				var deep := minf(tries[k % tries.size()][1] if k < tries.size() * 2 else 0.3, float(w.t1) - float(w.t0))
+				var past := absf((x - p[a]) * e[1 - a] / e[a]) + 0.02       # the outline may be slanted
+				var r := Rect2()
+				r.position[a] = minf(x, p[a])
+				r.size[a] = absf(x - p[a])
+				r.position[1 - a] = t - deep if high else t - past
+				r.size[1 - a] = deep + past
+				if r.size[a] < 0.01 or _barred.any(func(o): return (o as Rect2).is_equal_approx(r)) or k < tries.size() and _steps.any(func(o): return (o.rect as Rect2).intersects(r)):
+					continue
+				if not _stair.is_empty() and (_stair.flight as Rect2).grow(0.02).intersects(r):
+					continue
+				if doors.any(func(d): return (d.zone as Rect2).intersects(r)) and level == 0:
+					continue
+				# To the room on the side the wall moves away from.
+				var to := wall_point(w, t - deep - 0.1 if high else t + deep + 0.1, -0.1 if x > p[a] else 0.1)
+				if room_at(to) != int(w.ra if x > p[a] else w.rb):
+					to = wall_point(w, t - deep * 0.5 if high else t + deep * 0.5, -0.1 if x > p[a] else 0.1)
+				if room_at(to) < 0:
+					continue
+				_steps.append({"rect": r, "to": to})
+				var of: Dictionary = _cells[_label[room_at(to)]]
+				_cells.append(cell(r, of.role, 0, {"unit": of.unit}))
+				found = true
+				break
+	return found
 
 
 ## Move room edges along one axis: onto a corridor, stair or outline close by, else off the
@@ -1047,6 +1176,11 @@ func _free_windows(lines: Array, level: int) -> void:
 
 ## Is this point of the outline in a window (or its frame)?
 func _ends_in_window(p: Vector2, level: int) -> bool:
+	return _window_wall(p, level) >= 0
+
+
+## The outside wall that has a window (or its frame) at this point of the outline, or -1.
+func _window_wall(p: Vector2, level: int) -> int:
 	for q in ring.size():
 		var w: Dictionary = look.walls[q]
 		var style: int = w.g if level == 0 else w.u
@@ -1056,9 +1190,9 @@ func _ends_in_window(p: Vector2, level: int) -> bool:
 		var e := (ring[(q + 1) % ring.size()] - a).normalized()
 		var bay := ((p - a).dot(e) - Facade.MARGIN) / float(w.bw)
 		if absf((p - a).cross(e)) < 0.2 and bay > 0.0 and bay < float(w.n) \
-				and absf(bay - floorf(bay) - 0.5) * float(w.bw) < Facade.window_width(style, w.bw) * 0.5:
-			return true
-	return false
+				and absf(bay - floorf(bay) - 0.5) * float(w.bw) < minf(Facade.window_width(style, w.bw) + InteriorBuilder.PARTITION, float(w.bw) - 0.01) * 0.5:
+			return q
+	return -1
 
 
 ## Walls: stretches between two different rooms.

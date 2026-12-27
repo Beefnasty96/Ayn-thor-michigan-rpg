@@ -168,7 +168,7 @@ static func _in_windows(mesh: ArrayMesh, ring: PackedVector2Array, plan: Diction
 			done[key] = true
 			ends[0] += 1
 			var into := into_window(look, plan, q, s, level)
-			if into > 0.0:
+			if into > 0.015:            # (the posts of a glass front are 2 cm narrower than a wall)
 				ends[1] += 1
 				out.append([into, p, "wall %.0f cm into a window (%.1f m of %.1f, style %d, storey %d)" % [into * 100.0, s, look.walls[q].seg,
 					look.walls[q].g if level == 0 else look.walls[q].u, level]])
