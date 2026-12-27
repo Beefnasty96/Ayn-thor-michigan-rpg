@@ -117,6 +117,9 @@ static func _spout(parts: TrimKit.Parts, t: Dictionary, p: Vector2, away: Vector
 	var on_deck := not deck.is_empty() and Geometry2D.is_point_in_polygon(p + away * 0.1, deck.poly)
 	if on_deck:
 		low = maxf(low, float(deck.z) + 0.10)
+	for d: Dictionary in doors:
+		if d.has("stoop") and Geometry2D.is_point_in_polygon(p + away * 0.1, d.stoop.poly):
+			low = maxf(low, float(d.stoop.z) + 0.10)
 	var side := _v3(away, 0)
 	var bend := top
 	if far > 0.03:

@@ -1538,7 +1538,7 @@ static func ramp_length(up: float) -> float:
 ## Front steps when a door is above the ground outside.
 static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	var step_up := floor0 - float(d.ground)
-	if step_up <= 0.06:
+	if step_up <= 0.06 or d.has("stoop"):       # FrontSteps made them with the tile
 		return
 	var e: Vector2 = d.e
 	var out: Vector2 = -(d.in as Vector2)
@@ -1553,8 +1553,8 @@ static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 		var d0 := length * st / n
 		var zt := floor0 - step_up * st / n
 		var p := c + out * d0
-		g.block(PackedVector2Array([p - e * half, p + out * (length - d0) - e * half,
-			p + out * (length - d0) + e * half, p + e * half]), float(d.ground) - 0.3, zt, STEP_STONE)
+		var run := out * (length / n)
+		g.block(PackedVector2Array([p - e * half, p + run - e * half, p + run + e * half, p + e * half]), float(d.ground) - 0.3, zt, STEP_STONE)
 	var far := c + out * length
 	var zg := float(d.ground) - 0.05
 	g.col.append_array([
