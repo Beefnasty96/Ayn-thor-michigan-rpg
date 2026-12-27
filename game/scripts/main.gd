@@ -179,6 +179,9 @@ func _ready() -> void:
 	var ground := streamer.height_at(spawn)
 	if is_nan(ground):
 		ground = 200.0
+	var sea := streamer.water_at(spawn)
+	if not sea.is_empty():
+		ground = maxf(ground, sea[0] - 1.0)          # not on the bottom of a lake
 	player.global_position = streamer.to_scene(spawn, ground + float(_shot.get("alt", 0.5)))
 	if _shot.has("shots"):
 		player.set_flying(true)
@@ -212,6 +215,11 @@ func _ready() -> void:
 		var test := RideTest.new()
 		add_child(test)
 		test.run.call_deferred(self, _shot)
+
+	elif _shot.has("depths"):
+		var depth_test := DepthTest.new()
+		add_child(depth_test)
+		depth_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("boats"):
 		var boat_test := BoatTest.new()
@@ -685,7 +693,8 @@ func _physics_process(_delta: float) -> void:
 				_arrive()
 		return
 	if _travel_to != Vector2.INF and not is_nan(ground):
-		player.global_position.y = ground + 60.0
+		var sea := streamer.water_at(w)
+		player.global_position.y = (ground if sea.is_empty() else maxf(ground, sea[0])) + 60.0
 		_travel_to = Vector2.INF
 	if is_nan(ground):
 		# This area is still downloading or building: hover instead of falling.
@@ -763,6 +772,9 @@ func _process(delta: float) -> void:
 		ll.y, ll.x, ground if not is_nan(ground) else 0.0, t.x, t.y,
 		"FLY (Y)" if player.flying else "WALK", Engine.get_frames_per_second(),
 		streamer.loaded_count(), streamer.pending_count()]
+	var wet := streamer.water_at(w)
+	if not wet.is_empty() and wet[0] - ground > 0.05:
+		text = text.replace("\ntile ", "   water %.0f ft deep\ntile " % maxf((wet[0] - ground) / 0.3048, 1.0))
 	if player.vehicle != null:
 		text = text.replace("WALK", "ROW" if player.vehicle is Boat else "RIDE")
 	else:
