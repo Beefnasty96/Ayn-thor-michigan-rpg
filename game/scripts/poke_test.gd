@@ -6,6 +6,7 @@ extends Node
 ## inside (stairs, railings, walls between rooms, furniture) with the outline.
 ##   ... --poke=rooms: which walls between rooms end in a window, and which ceilings don't reach the outside walls.
 ##       --seams=1 also looks from inside at where walls and ceilings meet: does anything but the house show?
+##   ... --poke=glass: how many windows each kind of building has, and how much of its walls they are.
 
 const MOST := 0.004          ## how far something may be out before anybody sees it (meters)
 
@@ -35,6 +36,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 		if t.is_empty():
 			continue
 		var tile := MapTileBuilder.build(t, MapTileBuilder.LOD_NEAR, world.assets.shared)
+		if args.poke == "glass":
+			_count_glass(t, tile)
+			continue
 		for bi in tile.doors.size():
 			if (tile.doors[bi] as Dictionary).is_empty():
 				continue
@@ -85,6 +89,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 					var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + at.x, (k.y + 1) * 1000.0 - at.z))
 					list.append([out[what][0], "%s of a %s, tile %s building %d, %.1f cm out at %.6f,%.6f, %.1f m up" % [what, plan.kind, k, bi, float(out[what][0]) * 100.0,
 						ll.x, ll.y, at.y - float(plan.floor)]])
+	if args.poke == "glass":
+		get_tree().quit()
+		return
 	list.sort_custom(func(a, b): return a[0] > b[0])
 	for l: Array in list.slice(0, int(args.get("list", 25))):
 		print("  ", l[1])
@@ -290,3 +297,32 @@ static func _first(side: Array, eye: Vector3, way: Vector3) -> Dictionary:
 			return hit
 		from = hit.position + way * 0.0005
 	return {}
+
+
+func _count_glass(t: Dictionary, tile: Dictionary) -> void:
+	var sums := {}
+	for bi in tile.doors.size():
+		var plan: Dictionary = tile.doors[bi]
+		if not plan.has("facade"):
+			continue
+		var look: Dictionary = plan.facade
+		for key: String in [look.kind, "all"]:
+			if not sums.has(key):
+				sums[key] = [0, 0, 0.0, 0.0]
+			sums[key][0] += 1
+		for w: Dictionary in look.walls:
+			var windows := 0
+			var glass := 0.0
+			for level in range(int(w.from), int(look.floors)):
+				var style: int = w.g if level == 0 else w.u
+				if Facade.is_glass(style):
+					var size := Facade.window_size(style, w.bw, look.storey)
+					windows += int(w.n)
+					glass += int(w.n) * size.x * (size.z - size.y)
+			for key: String in [look.kind, "all"]:
+				sums[key][1] += windows
+				sums[key][2] += glass
+				sums[key][3] += float(w.seg) * float(look.floors) * float(look.storey)
+	for key: String in sums:
+		var s: Array = sums[key]
+		print("AUTOTEST glass: %-12s %4d buildings, %6d windows (%.1f each), %.0f m2 of glass, %.0f %% of the walls" % [key, s[0], s[1], float(s[1]) / s[0], s[2], 100.0 * s[2] / maxf(s[3], 1.0)])

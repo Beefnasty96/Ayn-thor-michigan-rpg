@@ -20,6 +20,7 @@ const int W_CURTAIN = 12;
 const int W_DECK = 13;
 const int W_BARN = 14;
 const int W_TRUCK = 15;
+const int W_FRONT = 16;
 
 // What was done to a window, as in scripts/openings.gd.
 const int WIN_SHUT = 0;
@@ -64,9 +65,9 @@ vec3 window_size(int st, float bw, float storey) {
 	float top = storey - 0.35;
 	if (st == W_HOUSE || st == W_SHUTTERS) return vec3(1.0, 0.85, min(2.15, top));
 	if (st == W_APARTMENT) return vec3(min(1.8, bw - 0.7), 0.75, min(2.2, top));
-	if (st == W_OFFICE) return vec3(bw - 0.7, 0.85, min(2.55, top));
+	if (st == W_OFFICE) return vec3(min(2.2, bw - 0.7), 0.85, min(2.55, top));
 	if (st == W_PUNCHED) return vec3(1.15, 0.75, min(2.45, top));
-	if (st == W_SCHOOL) return vec3(bw - 1.0, 0.9, min(2.75, top));
+	if (st == W_SCHOOL) return vec3(min(3.2, bw - 1.0), 0.9, min(2.75, top));
 	if (st == W_ARCHED) return vec3(1.3, 1.3, clamp(storey - 1.4, 2.4, 5.6));
 	if (st == W_HIGH) return vec3(2.2, storey - 1.7, storey - 0.8);
 	if (st == W_SHOP) return vec3(bw - 0.16, 0.4, min(2.6, top));
@@ -75,6 +76,7 @@ vec3 window_size(int st, float bw, float storey) {
 	if (st == W_CURTAIN) return vec3(bw - 0.1, 0.25, storey - 0.55);
 	if (st == W_DECK) return vec3(bw - 0.6, 1.05, storey - 0.5);
 	if (st == W_BARN) return vec3(min(3.4, bw - 0.4), 0.0, min(3.2, top));
+	if (st == W_FRONT) return vec3(min(2.3, bw - 0.5), 0.65, min(2.5, top));
 	return vec3(min(3.8, bw - 0.5), 0.0, min(3.7, top));  // W_TRUCK
 }
 
@@ -128,7 +130,7 @@ Win find_window(vec2 uv, vec2 uv2, float storey, int packed, float top) {
 
 // Half width of the frame around the glass.
 float frame_width(int st) {
-	return (st == W_CURTAIN || st == W_SHOP || st == W_GLASSHOUSE) ? 0.04 : 0.055;
+	return (st == W_CURTAIN || st == W_SHOP || st == W_FRONT || st == W_GLASSHOUSE) ? 0.04 : 0.055;
 }
 
 int window_state(Win w, int slot) {
