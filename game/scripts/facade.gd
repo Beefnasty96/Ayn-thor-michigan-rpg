@@ -25,7 +25,7 @@ const SHOPS := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", 
 const SOME_SHOPS := ["office", "bank", "clinic", "commercial"]
 ## Shares of the walls without a door that have no windows at all, by kind: [short ones, long ones].
 const PLAIN_WALLS := {"house": [0.5, 0.1], "apartment": [0.6, 0.0], "hotel": [0.6, 0.0], "school": [0.5, 0.1], "church": [0.0, 0.0],
-	"greenhouse": [0.0, 0.0], "parking": [0.0, 0.0]}
+	"greenhouse": [0.0, 0.0], "skywalk": [0.0, 0.0], "parking": [0.0, 0.0]}
 const LOW_PLAIN := [0.65, 0.35]      ## shops, offices and so on up to LOW storeys
 const HIGH_PLAIN := [0.4, 0.0]
 const LOW := 2
@@ -55,7 +55,7 @@ static func storeys(kind: String, area: float, avail: float) -> Array:
 		return [1, minf(avail, AllMart.CEILING if avail > Speedball.HEIGHT + 1.0 else Speedball.CEILING)]
 	if (kind in ONE_STOREY and (avail < TALL or kind in HALLS)) or (area > 3000.0 and avail < 9.0):
 		return [1, avail]
-	var n := clampi(roundi(avail / STOREY), 1, 60)
+	var n := clampi(roundi(avail / STOREY), 1, InteriorBuilder.MAX_FLOORS)
 	return [n, avail / n]
 
 
@@ -81,6 +81,8 @@ static func styles(kind: String, masonry: bool, floors: int, storey: float, fron
 			return [SCHOOL, SCHOOL]
 		"church":
 			return [ARCHED, ARCHED]
+		"skywalk":
+			return [CURTAIN, CURTAIN]
 		"warehouse", "fire_station", "auto_service":
 			var over: int = OFFICE if floors > 1 else NONE
 			if front and storey >= 4.0:
@@ -139,12 +141,16 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var area := InteriorBuilder._signed_area(ring)
 	var wall_top: float = b.e if b.has("g") else b.t
 	var floor0: float = door_plan.floor if door_plan.has("floor") else InteriorBuilder.floor_level(ring, t)
+	if b.has("sky"):
+		floor0 = float(b.b) + Skywalks.SLAB
 	var avail := maxf(wall_top - floor0 - 0.02, 0.5)
 	var cls := String(b.c)
 	var kind: String = door_plan.get("kind", "")
 	if kind == "":
 		kind = BuildingKinds.classify(cls, [], absf(area), wall_top - float(b.b))
-	if cls == "parking":
+	if b.get("sky", "") == "walk":
+		kind = "skywalk"
+	elif cls == "parking":
 		kind = "parking"
 	elif cls in BLANK or avail < 2.3:
 		kind = "silo"
@@ -153,6 +159,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		st = Hospital.storeys(b, avail)
 	if b.has("mall"):
 		st = [1, 4.6]
+	if b.has("sky"):
+		st = [1, avail]
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)

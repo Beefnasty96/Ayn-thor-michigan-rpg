@@ -7,6 +7,8 @@ extends Node
 ##   ... --poke=rooms: which walls between rooms end in a window, and which ceilings don't reach the outside walls.
 ##       --seams=1 also looks from inside at where walls and ceilings meet: does anything but the house show?
 ##   ... --poke=glass: how many windows each kind of building has, and how much of its walls they are.
+##   ... --poke=tall --count=3: builds the insides of the highest buildings: how many floors, how long it takes, how big they are.
+##   ... --poke=ways: can you walk from each opening between the pieces of a tall building (Skywalks) to the stairs and the doors outside?
 
 const MOST := 0.004          ## how far something may be out before anybody sees it (meters)
 
@@ -38,6 +40,12 @@ func run(game: Node3D, args: Dictionary) -> void:
 		var tile := MapTileBuilder.build(t, MapTileBuilder.LOD_NEAR, world.assets.shared)
 		if args.poke == "glass":
 			_count_glass(t, tile)
+			continue
+		if args.poke == "ways":
+			_walk_ways(t, tile)
+			continue
+		if args.poke == "tall":
+			_tallest(t, tile, most, skip)
 			continue
 		for bi in tile.doors.size():
 			if (tile.doors[bi] as Dictionary).is_empty():
@@ -89,7 +97,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 					var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + at.x, (k.y + 1) * 1000.0 - at.z))
 					list.append([out[what][0], "%s of a %s, tile %s building %d, %.1f cm out at %.6f,%.6f, %.1f m up" % [what, plan.kind, k, bi, float(out[what][0]) * 100.0,
 						ll.x, ll.y, at.y - float(plan.floor)]])
-	if args.poke == "glass":
+	if args.poke in ["glass", "tall", "ways"]:
 		get_tree().quit()
 		return
 	list.sort_custom(func(a, b): return a[0] > b[0])
@@ -326,3 +334,108 @@ func _count_glass(t: Dictionary, tile: Dictionary) -> void:
 	for key: String in sums:
 		var s: Array = sums[key]
 		print("AUTOTEST glass: %-12s %4d buildings, %6d windows (%.1f each), %.0f m2 of glass, %.0f %% of the walls" % [key, s[0], s[1], float(s[1]) / s[0], s[2], 100.0 * s[2] / maxf(s[3], 1.0)])
+
+
+func _tallest(t: Dictionary, tile: Dictionary, count: int, skip: int) -> void:
+	var list := []
+	for bi in tile.doors.size():
+		if tile.doors[bi].has("facade"):
+			list.append([int(tile.doors[bi].facade.floors), bi])
+	list.sort_custom(func(a, b): return a[0] > b[0])
+	for e: Array in list.slice(skip, skip + count):
+		var plan: Dictionary = tile.doors[e[1]]
+		var t0 := Time.get_ticks_msec()
+		var r := InteriorBuilder.build(t.vec.buildings[e[1]], t, plan)
+		if r.is_empty():
+			print("TALL building %d: %d floors, no inside" % [e[1], e[0]])
+			continue
+		var ms := Time.get_ticks_msec() - t0
+		var ring := InteriorBuilder._ring(t.vec.buildings[e[1]])
+		print("AUTOTEST tall: building %d (%s, %s, %.0f m2): %d of %d floors, %d ms, %d triangles, %d for collision, %d rooms to furnish, ladder %s" % [e[1], plan.kind, plan.get("name", ""),
+			absf(InteriorBuilder._signed_area(ring)), r.floors, e[0], ms, r.mesh.surface_get_array_index_len(0) / 3,
+			r.shape.get_faces().size() / 3 if r.shape != null else 0, r.homes.size(), r.get("ladder", {}).get("z", "-") if r.get("ladder", {}) is Dictionary else "-"])
+
+
+func _walk_ways(t: Dictionary, tile: Dictionary) -> void:
+	var good := 0
+	var all := 0
+	for bi in tile.doors.size():
+		var plan: Dictionary = tile.doors[bi]
+		if not plan.has("links") or plan.has("hosp"):
+			continue
+		var r := InteriorBuilder.build(t.vec.buildings[bi], t, plan)
+		all += 1
+		var why := "no inside" if r.is_empty() else _walk(r, plan)
+		if why == "":
+			good += 1
+		else:
+			print("WAYS building %d (%s): %s" % [bi, plan.kind, why])
+	print("AUTOTEST ways: %d of %d pieces ok" % [good, all])
+	var faces: PackedVector3Array = tile.building_shape.get_faces() if tile.get("building_shape") != null else PackedVector3Array()
+	for bi in t.vec.buildings.size():
+		var b: Dictionary = t.vec.buildings[bi]
+		if not b.has("sky"):
+			continue
+		# Skywalks: how much room there is under them, and does anything of a building stand there?
+		var ring := InteriorBuilder._ring(b)
+		var mid := Vector2.ZERO
+		for p in ring:
+			mid += p / ring.size()
+		var ground := MapTileBuilder.height_at(t, mid.x, mid.y)
+		var under := 0
+		for q in range(0, faces.size(), 3):
+			var f := faces.slice(q, q + 3)
+			var c := (f[0] + f[1] + f[2]) / 3.0
+			if c.y < float(b.b) - 0.05 and Geometry2D.is_point_in_polygon(mid + (Vector2(c.x, c.z) - mid) * 1.05, ring):
+				under += 1
+		print("AUTOTEST ways: skywalk %d is %.1f m over the ground, %d faces under it" % [bi, float(b.b) - ground, under])
+
+
+## Walks over the ground floor in steps of a quarter meter, through all openings and to the stairs. "" if it gets everywhere.
+func _walk(r: Dictionary, plan: Dictionary) -> String:
+	const STEP := 0.25
+	var y := float(plan.floor) + 1.0
+	var walls := {}
+	var faces: PackedVector3Array = r.shape.get_faces()
+	for q in range(0, faces.size(), 3):
+		var cut := []
+		for n in 3:
+			var a := faces[q + n]
+			var b := faces[q + (n + 1) % 3]
+			if (a.y > y) != (b.y > y):
+				var p := a.lerp(b, (y - a.y) / (b.y - a.y))
+				cut.append(Vector2(p.x, p.z))
+		if cut.size() == 2:
+			for n in ceili((cut[0] as Vector2).distance_to(cut[1]) / STEP) + 1:
+				var p: Vector2 = (cut[0] as Vector2).move_toward(cut[1], n * STEP)
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						var c := Vector2i((p / STEP).floor()) + Vector2i(dx, dy)
+						if not walls.has(c):
+							walls[c] = []
+						if walls[c].is_empty() or walls[c][-1] != cut:
+							walls[c].append(cut)
+	var links: Array = plan.links
+	var from := Vector2i(((links[0].c + links[0].in * 0.5) / STEP).floor())
+	var been := {from: true}
+	var todo := [from]
+	while not todo.is_empty() and been.size() < 200000:
+		var c: Vector2i = todo.pop_back()
+		var p := (Vector2(c) + Vector2(0.5, 0.5)) * STEP
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if been.has(c + d) or not (plan.bb as Rect2).grow(0.5).has_point(p):
+				continue
+			var to := p + Vector2(d) * STEP
+			if not walls.get(c, []).any(func(w): return Geometry2D.segment_intersects_segment(p, to, w[0], w[1]) != null):
+				been[c + d] = true
+				todo.append(c + d)
+	for l: Dictionary in links:
+		for x: float in [0.6, -0.4]:
+			if not been.has(Vector2i(((l.c + l.in * x) / STEP).floor())):
+				return "opening to %s is shut (%s)" % [l.to, "inside" if x > 0.0 else "in the wall"]
+	if int(r.floors) > 1 and r.get("stair", {}).has("start") and not been.has(Vector2i((r.stair.start / STEP).floor())):
+		return "no way to the stairs"
+	for d: Dictionary in InteriorBuilder.all_doors(plan):
+		if not been.has(Vector2i(((d.c + d.in * 0.6) / STEP).floor())):
+			return "no way to a door outside"
+	return "" if been.size() * STEP * STEP > 12.0 else "only %.0f m2" % (been.size() * STEP * STEP)

@@ -18,7 +18,8 @@ const ROLLED := 0.24        ## what still hangs down of a door for cars that is 
 const SLAB := 0.25          ## floor slab thickness
 const STAIR_W := FloorPlanner.STAIR_W
 const PARTITION := 0.12     ## thickness of the walls between rooms
-const MAX_FLOORS := 12      ## floors above this are sealed off
+const MAX_FLOORS := 80      ## more than any building in Michigan has
+const MOST_FLOOR := 100000.0 ## m² of all floors of a building together: what is higher up is sealed off, from the 13th on
 
 const NO_DOOR := ["roof", "carport", "silo", "storage_tank", "parking", "bunker", "tank", "transformer_tower",
 	"water_tower", "stadium", "grandstand", "bridge"]
@@ -58,7 +59,7 @@ static func building_grid(buildings: Array) -> Dictionary:
 	for bi in buildings.size():
 		var ring := _ring(buildings[bi])
 		rings.append(ring)
-		if ring.size() < 3:
+		if ring.size() < 3 or buildings[bi].has("sky"):
 			continue
 		var lo := Vector2(INF, INF)
 		var up := Vector2(-INF, -INF)
@@ -212,6 +213,8 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 	var fl := floor_level(ring, t)
 	if Hospital.is_wing(b):
 		fl = b.hosp.z
+	elif b.has("ways"):
+		fl = b.ways.fl
 	if wall_top - fl < 2.45:
 		return {}
 	var kind := BuildingKinds.classify(String(b.c), listings, absf(area), wall_top - float(b.b))
@@ -282,16 +285,22 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			Vulvalean.take_over(t, self_bi, grid)
 			listings.clear()
 			return plan_building(b, t, grid, listings, occ, self_bi)
+	var links := Skywalks.links(b, t, ring, area, self_bi) if b.has("ways") else []
 	if plan.is_empty():
 		plan = _best_door(t, grid, ring, area, fl, occ, self_bi, store.get("doors", []))
 		if plan.is_empty() and not store.is_empty():
 			plan = _best_door(t, grid, ring, area, fl, occ, self_bi)
+		if plan.is_empty() and not links.is_empty():
+			plan = _door_at(ring, area, links[0].q, links[0].s, fl, t, links[0].w)
+			plan["inner"] = true
 		if plan.is_empty():
 			return {}
 		plan["extra"] = []
 		plan["units"] = []
 		if kind in SHOP_PARTS and not store.get("share", false):
 			_store_doors(plan, b, t, grid, ring, area, fl, occ, self_bi)
+	if not links.is_empty():
+		plan["links"] = links
 	plan["kind"] = kind
 	plan["name"] = name
 	var lo := Vector2(INF, INF)
@@ -1007,7 +1016,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		fring.append(fr.to_f(p))
 	# Same storeys as the windows outside.
 	var look: Dictionary = plan.facade
-	var nfl := mini(int(look.floors), MAX_FLOORS)
+	var nfl := mini(int(look.floors), clampi(int(MOST_FLOOR / maxf(absf(area), 1.0)), 12, MAX_FLOORS))
 	var storey: float = look.storey
 	var down: float = plan.cellar.depth if plan.has("cellar") else 0.0
 	var planner := FloorPlanner.new(fring, look, rng)
@@ -1016,7 +1025,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		planner.doors[-1]["use"] = d.get("use", "")
 	if plan.has("inner"):
 		planner.add_door(fr.to_f(plan.c), fr.dir_f(plan.in).normalized())
-	if wing:
+	if plan.has("links"):
 		HospitalRooms.add_links(planner, fr, plan)
 	var region := Rect2(planner.lo, planner.up - planner.lo)
 	var door_f: Vector2 = planner.doors[0].c
@@ -1386,7 +1395,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var is_home := room_use in HomeFurnish.KINDS
 		var is_mcf := String(m.role).begins_with("mf_") or String(m.role).begins_with("wd_")
 		var is_shop := String(m.role).begins_with("vv_")
-		var is_hosp: bool = String(m.role).begins_with("hp_") or plan.has("links") and m.role == "office"
+		var is_hosp: bool = String(m.role).begins_with("hp_") or plan.has("hosp") and m.role == "office"
 		if m.role in AllMart.FLOORS:
 			continue           # see AllMartFloor
 		if is_mcf or is_shop or is_hosp or m.role in AllMart.SMALL_ROOMS or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):

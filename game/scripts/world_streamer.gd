@@ -810,9 +810,10 @@ func building_of(k: Vector2i, bi: int) -> Dictionary:
 	return _loaded[k].data.vec.buildings[bi]
 
 
-## Which building of a tile is this wing of a hospital, or -1.
+## Which building of a tile is this wing of a hospital or piece of a tall building (Skywalks), or -1.
 func wing_of(k: Vector2i, id: String) -> int:
-	return _loaded[k].data.get("hosp", {}).get(id, -1)
+	var data: Dictionary = _loaded[k].data
+	return data.get("hosp", {}).get(id, data.get("sky_ids", {}).get(id, -1))
 
 
 ## Nearest building of a kind among all loaded tiles (interior not built yet): {k, bi, dist} or {}.

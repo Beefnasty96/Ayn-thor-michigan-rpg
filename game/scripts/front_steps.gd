@@ -29,7 +29,7 @@ static func plan(t: Dictionary, plans: Array, looks: Array, occ: Dictionary) -> 
 	var out := []
 	for bi in plans.size():
 		var p: Dictionary = plans[bi]
-		if p.is_empty() or looks[bi].is_empty() or p.kind in FloorPlanner.OWN_ROOMS or p.has("links"):
+		if p.is_empty() or looks[bi].is_empty() or p.kind in FloorPlanner.OWN_ROOMS or p.has("hosp"):
 			continue
 		for d: Dictionary in InteriorBuilder.all_doors(p):
 			if d.has("deck") or d.has("bay") or float(d.floor) - float(d.ground) <= LEAST:

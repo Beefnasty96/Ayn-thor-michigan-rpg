@@ -101,6 +101,7 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	Skywalks.prepare(t)
 	AllMart.level(t)
 	Hospital.level(t)
 	AllMart.pave(t)
@@ -617,7 +618,7 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in REAL_SIGNS and not plan.has("links"):    # (they have real signs)
+			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in REAL_SIGNS and not plan.has("hosp") and not plan.has("inner"):    # (hospitals have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
@@ -684,7 +685,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 					finish = Mall.finish(b.mall, b.mall.who[q])
 					wall = finish.wall
 					split = floor0 + float(finish.base_h)
-				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
+				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0) if not b.has("sky") else 0.0)
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
 				if Hospital.is_wing(b):
 					pieces = Hospital.open_links(pieces, plans[bi], q, floor0)
@@ -728,6 +729,13 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 			for k in 3:
 				uvs.append(fr.to_f(Vector2(r[q + k * 2], r[q + k * 2 + 1])))
 			_add_tri(idx, verts, i0, i0 + 1, i0 + 2, Vector3.UP)
+			if b.has("sky"):
+				# Seen from the street.
+				verts.append_array([Vector3(r[q], base, r[q + 1]), Vector3(r[q + 2], base, r[q + 3]), Vector3(r[q + 4], base, r[q + 5])])
+				norms.append_array([Vector3.DOWN, Vector3.DOWN, Vector3.DOWN])
+				cols.append_array([wall, wall, wall])
+				uvs.append_array(uvs.slice(i0, i0 + 3))
+				_add_tri(idx, verts, i0 + 3, i0 + 4, i0 + 5, Vector3.DOWN)
 		for over: Dictionary in Mall.above(b, Vector2i(t.i, t.j)) if b.has("mall") else []:
 			for w: Array in over.walls:
 				var i0 := verts.size()

@@ -35,7 +35,8 @@ const float BAY_MARGIN = 0.5;   // Facade.MARGIN
 
 // Buildings the player can get at: (building id, floors with an inside).
 uniform vec2 open_ids[16];
-// A pixel per window of those: number of the bay across, 12 storeys for each building down.
+// A pixel per window of those: number of the bay across, LEVELS storeys for each building down.
+const int LEVELS = 80;          // InteriorBuilder.MAX_FLOORS
 uniform sampler2D window_states : filter_nearest, repeat_disable;
 
 struct Win {
@@ -134,8 +135,8 @@ float frame_width(int st) {
 }
 
 int window_state(Win w, int slot) {
-	if (slot < 0 || w.number > 1023 || w.level > 11) return WIN_SHUT;
-	return int(texelFetch(window_states, ivec2(w.number, slot * 12 + w.level), 0).r * 255.0 + 0.5);
+	if (slot < 0 || w.number > 1023 || w.level >= LEVELS) return WIN_SHUT;
+	return int(texelFetch(window_states, ivec2(w.number, slot * LEVELS + w.level), 0).r * 255.0 + 0.5);
 }
 
 // Glass left in the frame of a broken window: teeth of all sizes, more of it in the corners.

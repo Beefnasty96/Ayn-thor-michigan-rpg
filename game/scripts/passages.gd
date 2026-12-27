@@ -1,6 +1,6 @@
 class_name Passages
 extends RefCounted
-## Fire doors between the wings of a hospital (see Hospital). Wings are open to each other, but only the ones around the
+## Fire doors between the wings of a hospital (see Hospital) and the pieces of a tall building (see Skywalks). Wings are open to each other, but only the ones around the
 ## player have an inside: where the next one isn't built yet, or has no such floor, a double door is shut in the opening.
 ## It opens by itself, meaning it goes, once there is something behind it.
 
@@ -17,14 +17,15 @@ var _made := {}                    ## width in centimeters -> [what HomeFurnish.
 func update(interiors: Dictionary) -> void:
 	for key: String in interiors:
 		var it: Dictionary = interiors[key]
-		if it.get("homes", []).is_empty() or not is_instance_valid(it.node) or not world.is_loaded(it.k):
+		if it.get("floors", 0) == 0 or not is_instance_valid(it.node) or not world.is_loaded(it.k):
 			continue
 		var plan := world.door_of(it.k, it.bi)
 		if not plan.has("links"):
 			continue
 		if not it.has("shut"):
 			it["shut"] = {}
-		var id: String = world.building_of(it.k, it.bi).hosp.id
+		var b := world.building_of(it.k, it.bi)
+		var id: String = b.hosp.id if b.has("hosp") else b.ways.id
 		for n in plan.links.size():
 			var l: Dictionary = plan.links[n]
 			for k in range(l.k, mini(l.k + l.n, it.floors)):
@@ -44,7 +45,7 @@ func _open_floors(interiors: Dictionary, l: Dictionary, from: String) -> int:
 		return 0
 	var bi := world.wing_of(l.tile, l.to)
 	var other: Dictionary = interiors.get("%d_%d_%d" % [l.tile.x, l.tile.y, bi], {})
-	if other.is_empty() or other.get("homes", []).is_empty() or not is_instance_valid(other.node):
+	if other.is_empty() or other.get("floors", 0) == 0 or not is_instance_valid(other.node):
 		return 0
 	for o: Dictionary in world.door_of(l.tile, bi).get("links", []):
 		if o.to == from and o.first != l.first and o.n == l.n:
