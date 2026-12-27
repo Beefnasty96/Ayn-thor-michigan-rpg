@@ -914,7 +914,7 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 		_add_tri(idx, verts, j0, j0 + 1, j0 + 2, -nrm)
 		_add_tri(idx, verts, j0, j0 + 2, j0 + 3, -nrm)
 	for part: PackedVector2Array in _beside_walls(c, rings):
-		var tris := Geometry2D.triangulate_polygon(part)
+		var tris := InteriorBuilder.triangles(part)
 		for q in range(0, tris.size(), 3):
 			var i0 := verts.size()
 			for k in 3:

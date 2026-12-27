@@ -4,6 +4,8 @@ extends Node
 ##   godot --headless -- --radius=0 --far=0 --poke=scan --at=LON,LAT [--tiles=1] [--count=150] [--skip=0] [--what=1]
 ## Goes through the buildings of the tiles around there and compares every corner of what is drawn
 ## inside (stairs, railings, walls between rooms, furniture) with the outline.
+##   ... --poke=rooms: which walls between rooms end in a window, and which ceilings don't reach the outside walls.
+##       --seams=1 also looks from inside at where walls and ceilings meet: does anything but the house show?
 
 const MOST := 0.004          ## how far something may be out before anybody sees it (meters)
 
@@ -22,6 +24,10 @@ func run(game: Node3D, args: Dictionary) -> void:
 	var side := ceili(sqrt(count))
 	var seen := 0
 	var bad := {"inside": 0, "furniture": 0}
+	var rooms: bool = args.poke == "rooms"
+	var ends := [0, 0, 0]        # walls that end at an outside wall, in a window, buildings with one of those
+	var gaps := 0
+	var kinds := {}
 	var list := []
 	for n in count:
 		var k := c + Vector2i(n % side - side / 2, n / side - side / 2)
@@ -41,6 +47,19 @@ func run(game: Node3D, args: Dictionary) -> void:
 			if r.is_empty():
 				continue
 			var ring := InteriorBuilder._ring(b)
+			if rooms:
+				var hits := _in_windows(r.mesh, ring, plan, ends)
+				ends[2] += 1 if not hits.is_empty() else 0
+				var open := _open_ceilings(r.mesh, ring, plan, int(r.floors))
+				if args.has("seams"):
+					open += _seams(r, ring, plan, tile.buildings)
+				gaps += 1 if not open.is_empty() else 0
+				if not hits.is_empty() or not open.is_empty():
+					kinds[plan.kind] = int(kinds.get(plan.kind, 0)) + 1
+				for h: Array in hits + open:
+					var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + h[1].x, (k.y + 1) * 1000.0 - h[1].y))
+					list.append([h[0], "%s of a %s, tile %s building %d at %.6f,%.6f" % [h[2], plan.kind, k, bi, ll.x, ll.y]])
+				continue
 			var out := {"inside": _worst(r.mesh, ring, plan)}
 			var homes: Array = r.homes.filter(func(e): return int(e.k) in [0, 1])
 			out["furniture"] = [0.0, Vector3.ZERO]
@@ -69,6 +88,11 @@ func run(game: Node3D, args: Dictionary) -> void:
 	list.sort_custom(func(a, b): return a[0] > b[0])
 	for l: Array in list.slice(0, int(args.get("list", 25))):
 		print("  ", l[1])
+	if rooms:
+		print("AUTOTEST rooms: %d buildings, %d walls end at an outside wall, %d of them in a window (%d buildings); ceilings with a gap: %d buildings %s" % [
+			clampi(seen - skip, 0, most), ends[0], ends[1], ends[2], gaps, kinds])
+		get_tree().quit(1 if not list.is_empty() else 0)
+		return
 	print("AUTOTEST poke: %d buildings, through the wall: inside of %d, furniture of %d" % [clampi(seen - skip, 0, most), bad.inside, bad.furniture])
 	get_tree().quit(1 if not list.is_empty() else 0)
 
@@ -114,3 +138,155 @@ static func _worst(mesh: Variant, ring: PackedVector2Array, plan: Dictionary) ->
 			if away > worst[0]:
 				worst = [away, v]
 	return worst
+
+
+## Walls between rooms that end in the opening of a window: [[how far in, where, text]].
+static func _in_windows(mesh: ArrayMesh, ring: PackedVector2Array, plan: Dictionary, ends: Array) -> Array:
+	var out := []
+	var look: Dictionary = plan.facade
+	var arr := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+	var custom: PackedFloat32Array = arr[Mesh.ARRAY_CUSTOM0]
+	var done := {}
+	for i in v.size():
+		if absf(uv2[i].x - 1.0) > 0.01 or custom[i * 4] > 0.0:
+			continue
+		var level := floori((v[i].y - float(look.floor) + 0.05) / float(look.storey))
+		if v[i].y > float(look.floor) + level * float(look.storey) + 0.5 or level < 0 or level >= int(look.floors):
+			continue
+		var p := Vector2(v[i].x, v[i].z)
+		var key := Vector3i(roundi(p.x * 4.0), roundi(p.y * 4.0), level)
+		if done.has(key):
+			continue
+		for q in ring.size():
+			var a := ring[q]
+			var e := (ring[(q + 1) % ring.size()] - a).normalized()
+			var s := (p - a).dot(e)
+			if absf((p - a).cross(e)) > 0.04 or s < 0.15 or s > float(look.walls[q].seg) - 0.15:
+				continue
+			done[key] = true
+			ends[0] += 1
+			var into := into_window(look, plan, q, s, level)
+			if into > 0.0:
+				ends[1] += 1
+				out.append([into, p, "wall %.0f cm into a window (%.1f m of %.1f, style %d, storey %d)" % [into * 100.0, s, look.walls[q].seg,
+					look.walls[q].g if level == 0 else look.walls[q].u, level]])
+			break
+	return out
+
+
+## How far the point s meters along outside wall q is from the edge of the window it is in, 0 if in none.
+static func into_window(look: Dictionary, plan: Dictionary, q: int, s: float, level: int) -> float:
+	var w: Dictionary = look.walls[q]
+	var style: int = w.g if level == 0 else w.u
+	if not Facade.is_glass(style) or int(w.n) == 0 or level < int(w.from):
+		return 0.0
+	var bay := (s - Facade.MARGIN) / float(w.bw)
+	if bay < 0.0 or bay >= float(w.n):
+		return 0.0
+	if level == 0:
+		for pc: Array in Facade.pieces(w, InteriorBuilder.door_gaps(InteriorBuilder.all_doors(plan), q), 0.0, 0.0, look.storey, look.storey):
+			if not pc[4] and s >= float(pc[0]) and s <= float(pc[1]):
+				return 0.0
+	return maxf(Facade.window_width(style, w.bw) * 0.5 - absf(bay - floorf(bay) - 0.5) * float(w.bw), 0.0)
+
+
+## Places right beside the outside walls without a ceiling over them.
+static func _open_ceilings(mesh: ArrayMesh, ring: PackedVector2Array, plan: Dictionary, floors: int) -> Array:
+	var look: Dictionary = plan.facade
+	var out := []
+	var arr := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var level := floors - 1
+	var top := float(look.floor) + floors * float(look.storey)
+	var tris := []
+	for i in range(0, idx.size(), 3):
+		if n[idx[i]].y < -0.9 and absf(v[idx[i]].y - top) < 0.05:
+			var t := []
+			for j in 3:
+				t.append(Vector2(v[idx[i + j]].x, v[idx[i + j]].z))
+			tris.append(t)
+	for q in ring.size():
+		var a := ring[q]
+		var d := ring[(q + 1) % ring.size()] - a
+		var e := d.normalized()
+		for m in range(1, int(d.length() / 0.5)):
+			for deep: float in [0.10, 0.05, 0.02]:
+				var p := a + e * (m * 0.5) + Vector2(-e.y, e.x) * deep
+				if not Geometry2D.is_point_in_polygon(p, ring):
+					p = a + e * (m * 0.5) - Vector2(-e.y, e.x) * deep
+				if tris.any(func(t): return Geometry2D.point_is_inside_triangle(p, t[0], t[1], t[2])):
+					continue
+				out.append([deep, p, "ceiling: gap of %.0f cm, storey %d" % [deep * 100.0, level]])
+				return out
+	return out
+
+
+## What a player sees where the outside walls meet the ceiling, from inside, if it is not the inside of this house:
+## lines of sight from 1.2 m off the wall and 1.6 m above the floor, up to 12 cm in from the wall.
+static func _seams(r: Dictionary, ring: PackedVector2Array, plan: Dictionary, outside: ArrayMesh) -> Array:
+	var look: Dictionary = plan.facade
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	box = box.grow(1.0)
+	var sides := []              # inside, outside: [triangles, their normals]
+	for mesh: ArrayMesh in [r.mesh, outside]:
+		var arr := mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var faces := PackedVector3Array()
+		var norms := PackedVector3Array()
+		for i in range(0, idx.size(), 3):
+			var a := v[idx[i]]
+			if mesh == r.mesh or box.has_point(Vector2(a.x, a.z)):
+				faces.append_array([a, v[idx[i + 1]], v[idx[i + 2]]])
+				norms.append(n[idx[i]])
+		var tm := TriangleMesh.new()
+		tm.create_from_faces(faces)
+		sides.append([tm, norms])
+	var out := []
+	for level in int(r.floors):
+		var floor_at := float(look.floor) + level * float(look.storey)
+		var top := floor_at + float(look.storey) - (0.01 if level == int(r.floors) - 1 else InteriorBuilder.SLAB)
+		for q in ring.size():
+			var a := ring[q]
+			var d := ring[(q + 1) % ring.size()] - a
+			var e := d.normalized()
+			var inward := Vector2(-e.y, e.x)
+			if not Geometry2D.is_point_in_polygon(a + d * 0.5 + inward * 0.05, ring):
+				inward = -inward
+			for m in range(1, int(d.length() / 0.7)):
+				var foot := a + e * (m * 0.7)
+				var eye := Vector3(foot.x + inward.x * 1.2, floor_at + 1.6, foot.y + inward.y * 1.2)
+				for aim: Vector2 in [Vector2(0.10, 0.0), Vector2(0.04, 0.0), Vector2(0.015, 0.0), Vector2(0.0, -0.015), Vector2(0.0, -0.05)]:
+					var to := Vector3(foot.x + inward.x * aim.x, top + aim.y, foot.y + inward.y * aim.x)
+					var way := (to - eye).normalized()
+					var room := _first(sides[0], eye, way)
+					var street := _first(sides[1], eye, way)
+					if not room.is_empty() and (street.is_empty() or eye.distance_to(room.position) < eye.distance_to(street.position) + 0.002) \
+							and eye.distance_to(room.position) < eye.distance_to(to) + 0.5:
+						continue
+					out.append([0.2, foot, "ceiling: seam at %s, storey %d of %d, storey height %.2f, sees %s" % [aim, level, look.floors, look.storey,
+						"nothing" if street.is_empty() else "outside face, normal %s, %.3f above the ceiling, %.2f away" % [street.normal.snappedf(0.01), street.position.y - top, street.position.distance_to(to)]]])
+					break
+				if out.size() > 8:
+					return out
+	return out
+
+
+## The first face turned towards the eye that a line of sight meets.
+static func _first(side: Array, eye: Vector3, way: Vector3) -> Dictionary:
+	var from := eye
+	for turn in 20:
+		var hit: Dictionary = side[0].intersect_segment(from, eye + way * 12.0)
+		if hit.is_empty() or side[1][hit.face_index].dot(way) < 0.0:
+			if not hit.is_empty():
+				hit["normal"] = side[1][hit.face_index]
+			return hit
+		from = hit.position + way * 0.0005
+	return {}

@@ -127,6 +127,43 @@ static func _ring(b: Dictionary) -> PackedVector2Array:
 	return ring
 
 
+## The triangles of a polygon (indices). Godot gives none at all for some outlines with a sliver
+## a few centimeters wide: that left floors and ceilings out. Here every outline gets its triangles.
+static func triangles(poly: PackedVector2Array) -> PackedInt32Array:
+	var tri := Geometry2D.triangulate_polygon(poly)
+	if not tri.is_empty() or poly.size() < 3:
+		return tri
+	var turn := signf(_signed_area(poly))
+	var left := range(poly.size())
+	while left.size() >= 3:
+		var best := 0
+		var least := INF
+		for q in left.size():
+			var a := poly[left[q - 1]]
+			var b := poly[left[q]]
+			var c := poly[left[(q + 1) % left.size()]]
+			var area := (b - a).cross(c - b) * turn
+			var cost := a.distance_squared_to(c)
+			if absf(area) < 1e-6:
+				cost = -1.0                                 # in line with its neighbors: no triangle lost
+			elif area < 0.0:
+				cost += 1e8
+			else:
+				for o: int in left:
+					var p := poly[o]
+					if p != a and p != b and p != c and (b - a).cross(p - a) * turn > 0.0 and (c - b).cross(p - b) * turn > 0.0 \
+							and (a - c).cross(p - c) * turn > 0.0:
+						cost += 1e6
+						break
+			if cost < least:
+				least = cost
+				best = q
+		if least >= 0.0:
+			tri.append_array([left[best - 1], left[best], left[(best + 1) % left.size()]])
+		left.remove_at(best)
+	return tri
+
+
 static func _signed_area(ring: PackedVector2Array) -> float:
 	var a := 0.0
 	for q in ring.size():
@@ -714,7 +751,7 @@ class Geo:
 	## Horizontal polygon (u, v points) at height z, facing up or down. Its texture runs along
 	## the building.
 	func flat(poly: PackedVector2Array, z: float, up: bool, color: Color, collide: bool, draw := true) -> void:
-		var tri := PackedInt32Array([0, 1, 2, 0, 2, 3]) if poly.size() == 4 and _convex(poly) else Geometry2D.triangulate_polygon(poly)
+		var tri := PackedInt32Array([0, 1, 2, 0, 2, 3]) if poly.size() == 4 and _convex(poly) else InteriorBuilder.triangles(poly)
 		var nrm := Vector3.UP if up else Vector3.DOWN
 		if collide:
 			for k in tri:
@@ -1298,6 +1335,22 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 					for p: Vector2 in part:
 						poly.append(fr.to_uv(p))
 				g.flat(poly, z if up else z_top, up, fins[r].floor if up else fins[r].ceiling, false)
+
+	# A second ceiling just above, in one piece from wall to wall: where the rooms' own leaves a gap
+	# along a wall, you see this one and not the sky.
+	var backs: Array = [planner.ring]
+	for hole: Rect2 in [planner.stair().flight if k < nfl - 1 and not planner.stair().is_empty() else Rect2(),
+			planner.keep.hole if k == nfl - 1 and not planner.keep.is_empty() else Rect2()]:
+		if hole.has_area():
+			var parts := []
+			for part: PackedVector2Array in backs:
+				parts.append_array(RoofAccess.cut_out(part, hole))
+			backs = parts
+	for part: PackedVector2Array in backs:
+		var poly := PackedVector2Array()
+		for p in part:
+			poly.append(fr.to_uv(p))
+		g.flat(poly, z_top + 0.005, false, plain.ceiling, false)
 
 	# Inside face of the outside walls, with the same windows as outside, and the glass.
 	for q in ring.size():
