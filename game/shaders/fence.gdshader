@@ -1,6 +1,6 @@
 // Fence panels (FenceKit): meshes of 1 x 1, stretched here to INSTANCE_CUSTOM = (length, height, meters
 // from the start of the fence, 1 at its end). UV2 = meters off the stretched place, UV = (surface layer,
-// 0: the panel's own; part). COLOR = tint, alpha: surface layer.
+// 0: the panel's own; part, + 32: INSTANCE_CUSTOM.w is how deep it is, + 16: only at the end). COLOR = tint, alpha: surface layer.
 shader_type spatial;
 render_mode cull_back;
 
@@ -26,7 +26,11 @@ varying flat vec3 v_size;
 void vertex() {
 	vec2 size = INSTANCE_CUSTOM.xy;
 	int part = int(UV.y + 0.5);
-	if (part >= 16) {
+	if (part >= 32) {
+		part -= 32;
+		VERTEX.z *= INSTANCE_CUSTOM.w;
+		VERTEX.xy += UV2 / size;
+	} else if (part >= 16) {
 		part -= 16;
 		// Only the last panel of a fence has a post at its end.
 		VERTEX = INSTANCE_CUSTOM.w > 0.5 ? VERTEX : vec3(0.0);

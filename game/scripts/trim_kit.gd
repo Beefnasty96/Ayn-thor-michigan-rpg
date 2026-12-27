@@ -1,18 +1,19 @@
 class_name TrimKit
 extends RefCounted
-## The small parts on and around houses: gutters and downspouts (Gutters), decks (YardDecks) and power poles
-## (PowerLines). Like fences (FenceKit), every part is one mesh that fence.gdshader stretches to its length and
+## The small parts on and around houses: gutters and downspouts (Gutters), decks (YardDecks), steps to doors
+## (FrontSteps) and power poles (PowerLines). Like fences (FenceKit), every part is one mesh that fence.gdshader stretches to its length and
 ## height, drawn as one MultiMesh per kind and piece of a tile.
 ## Tiles are built on worker threads: meshes() must have run on the main thread before.
 
-enum {GUTTER, SPOUT, PLANKS, SHEET, POST, RAIL_WOOD, RAIL_METAL, STEP, POLE, ARM, KNOB, CAN, MAST, METER}
-const KINDS := 14
+enum {GUTTER, SPOUT, PLANKS, SHEET, POST, RAIL_WOOD, RAIL_METAL, STEP, POLE, ARM, KNOB, CAN, MAST, METER, BLOCK, SLAB}
+const KINDS := 16
 ## Hidden farther away than this (meters, and half a piece of a tile).
-const VIEW := [240.0, 150.0, 170.0, 240.0, 200.0, 130.0, 130.0, 150.0, 620.0, 400.0, 170.0, 420.0, 170.0, 90.0]
+const VIEW := [240.0, 150.0, 170.0, 240.0, 200.0, 130.0, 130.0, 150.0, 620.0, 400.0, 170.0, 420.0, 170.0, 90.0, 200.0, 170.0]
 const PIECES := 4                ## a tile has 4 x 4
 const UP := 1.0                  ## some parts are made this much higher: the shader draws dirt on what is at the bottom
 const STRIP := 0.9               ## a strip of a deck's floor: six boards
 const BOARDS := 6
+const DEEP := 32.0               ## added to a part: put() says how deep it is (z)
 
 static var _meshes: Array = []
 
@@ -84,6 +85,15 @@ static func _make(kind: int) -> ArrayMesh:
 		STEP:
 			s.layer = 0
 			s.box(a, b, a, top, 0.0, 0.29, "ftlr")
+		BLOCK:
+			s.layer = 0
+			s.part = DEEP
+			s.box(a, b, a, top, 0.0, 1.0, "flrt")
+		SLAB:
+			# 5 cm thick (FrontSteps.CAP).
+			s.layer = 0
+			s.part = DEEP
+			s.box(a, b, _m(UP), _m(UP + 0.05), 0.0, 1.0, "flrtu")
 		POLE:
 			s.layer = Surfaces.F_WOOD_DARK
 			s.part = FenceKit.POST
@@ -135,7 +145,7 @@ class Parts:
 	var open := PackedVector3Array() ## railings: bullets go through, people climb over
 
 	## A part whose x runs from a to b (also uphill), `high` tall. `side`: where its z points.
-	func put(kind: int, a: Vector3, b: Vector3, high: float, side: Vector3, tint: Color) -> void:
+	func put(kind: int, a: Vector3, b: Vector3, high: float, side: Vector3, tint: Color, deep := 1.0) -> void:
 		if (b - a).cross(Vector3.UP).dot(side) < 0.0:
 			var c := a                       # or its faces would look inwards
 			a = b
@@ -146,7 +156,7 @@ class Parts:
 			list[key] = [[], [], []]
 		list[key][0].append(Transform3D(b - a, Vector3(0, high, 0), side, a))
 		list[key][1].append(tint)
-		list[key][2].append(Color((b - a).length(), high, fposmod((a.x + a.z) * 0.37, 1.0) * 3.0, 1.0))
+		list[key][2].append(Color((b - a).length(), high, fposmod((a.x + a.z) * 0.37, 1.0) * 3.0, deep))
 
 	## A part at one place. `tip`: which way its height goes, if not straight up.
 	func stand(kind: int, at: Vector3, high: float, side: Vector3, tint: Color, tip := Vector3.UP) -> void:
@@ -208,7 +218,7 @@ static func show(node: Node3D, trim: Dictionary) -> void:
 		mi.name = "Trim"
 		mi.multimesh = part[1]
 		mi.visibility_range_end = VIEW[part[0]] + 140.0
-		if not part[0] in [GUTTER, PLANKS, SHEET, POST, RAIL_WOOD, STEP, POLE, CAN]:
+		if not part[0] in [GUTTER, PLANKS, SHEET, POST, RAIL_WOOD, STEP, POLE, CAN, BLOCK]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
 	for mesh: ArrayMesh in trim.get("wires", []):

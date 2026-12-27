@@ -360,7 +360,7 @@ all the chains. Not houses, apartments, garages, sheds, carports, and porch roof
 
 * **Up to 14.5 m high** there is a steel ladder outside (`roof_access.gd`), at the back or a side if possible, clear of doors
   and windows, fences, bridges and neighbors, where somebody can get to it. It stands off the wall as far as the edge of the roof needs.
-* **Higher ones** have a ladder inside on the top floor (the 12th at most, higher floors are closed), through a hatch in the
+* **Higher ones** have a ladder inside on the top floor, through a hatch in the
   roof; so do low ones whose only free wall is the front. It goes by the stairs, in a corridor or a store room if there is
   a place, and the furniture keeps clear of it. If there is no place for it, there is an outside ladder after all.
 * About 1 building in 200 has none: it stands inside another one, or walled in by its neighbors.
@@ -368,6 +368,21 @@ all the chains. Not houses, apartments, garages, sheds, carports, and porch roof
 * **Check:** `--headless -- --radius=0 --far=0 --roof=scan --at=LON,LAT` (who has one), `--headless --fixed-fps 60 --
   --radius=0 --far=0 --roof=1 --at=LON,LAT --count=30 [--inside=1]` (up and down with the Thor's buttons), `--roof=chains
   --chain=weijer` (the same at the stores of a chain), `-- --roof=views --shot=out.png` for pictures.
+
+## Skywalks and tall buildings
+
+The map has every building as one outline from the ground to one height, so a skywalk stood on the street like a house, and a
+block with towers on it was one box. `tools/skywalks.py` looks up in the USGS's laser scans every building that a street runs
+through and every large one over 38 m, and writes `game/data/skywalks.json`: 54 skywalks and passages, and 91 buildings cut into
+their real towers and low parts. `skywalks.gd` puts them into a tile before anything else looks at its buildings.
+
+* Skywalks hang between their buildings, and you can pass under them. They have no inside.
+* Towers in the middle of a block have no wall at the street. They are open to the part beside them on the ground floor, with the
+  same fire doors as hospitals (`passages.gd`).
+* All floors have an inside (`InteriorBuilder.MAX_FLOORS`, also LEVELS in `facade.gdshaderinc`). Only the size of all floors
+  together is limited (`MOST_FLOOR`).
+* `--headless -- --radius=0 --far=0 --poke=ways --at=LON,LAT`: can you walk between the pieces, to the stairs and out, and is
+  there anything under the skywalks? `--poke=tall`: the insides of the highest buildings.
 
 ## Curbs, sidewalks and fences
 
@@ -864,7 +879,8 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
 * Trees stand in the mapped woods, but which tree stands where is made up from region, soil and wetness. They can't be bumped into or cut down yet. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
 * Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
-  building's kind, not its real floor plan (open data has no floor plans). Furniture in homes and offices can be searched but is empty, and floors above the 12th are sealed off. Buildings with no business
+  building's kind, not its real floor plan (open data has no floor plans). Furniture in homes and offices can be searched but is empty. Every floor has an inside; only in buildings with more than
+  100,000 m² of floors those above the 12th may be sealed off. Buildings with no business
   listed in the data fall back to a guess from their map type and size.
 * Curbs, sidewalks that aren't mapped and nearly all yard fences are worked out, not surveyed. The Gordie Howe bridge is
   missing because the open data does not have it yet.

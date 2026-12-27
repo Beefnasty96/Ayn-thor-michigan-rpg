@@ -18,7 +18,8 @@ const ROLLED := 0.24        ## what still hangs down of a door for cars that is 
 const SLAB := 0.25          ## floor slab thickness
 const STAIR_W := FloorPlanner.STAIR_W
 const PARTITION := 0.12     ## thickness of the walls between rooms
-const MAX_FLOORS := 12      ## floors above this are sealed off
+const MAX_FLOORS := 80      ## more than any building in Michigan has
+const MOST_FLOOR := 100000.0 ## m² of all floors of a building together: what is higher up is sealed off, from the 13th on
 
 const NO_DOOR := ["roof", "carport", "silo", "storage_tank", "parking", "bunker", "tank", "transformer_tower",
 	"water_tower", "stadium", "grandstand", "bridge"]
@@ -58,7 +59,7 @@ static func building_grid(buildings: Array) -> Dictionary:
 	for bi in buildings.size():
 		var ring := _ring(buildings[bi])
 		rings.append(ring)
-		if ring.size() < 3:
+		if ring.size() < 3 or buildings[bi].has("sky"):
 			continue
 		var lo := Vector2(INF, INF)
 		var up := Vector2(-INF, -INF)
@@ -127,6 +128,43 @@ static func _ring(b: Dictionary) -> PackedVector2Array:
 	return ring
 
 
+## The triangles of a polygon (indices). Godot gives none at all for some outlines with a sliver
+## a few centimeters wide: that left floors and ceilings out. Here every outline gets its triangles.
+static func triangles(poly: PackedVector2Array) -> PackedInt32Array:
+	var tri := Geometry2D.triangulate_polygon(poly)
+	if not tri.is_empty() or poly.size() < 3:
+		return tri
+	var turn := signf(_signed_area(poly))
+	var left := range(poly.size())
+	while left.size() >= 3:
+		var best := 0
+		var least := INF
+		for q in left.size():
+			var a := poly[left[q - 1]]
+			var b := poly[left[q]]
+			var c := poly[left[(q + 1) % left.size()]]
+			var area := (b - a).cross(c - b) * turn
+			var cost := a.distance_squared_to(c)
+			if absf(area) < 1e-6:
+				cost = -1.0                                 # in line with its neighbors: no triangle lost
+			elif area < 0.0:
+				cost += 1e8
+			else:
+				for o: int in left:
+					var p := poly[o]
+					if p != a and p != b and p != c and (b - a).cross(p - a) * turn > 0.0 and (c - b).cross(p - b) * turn > 0.0 \
+							and (a - c).cross(p - c) * turn > 0.0:
+						cost += 1e6
+						break
+			if cost < least:
+				least = cost
+				best = q
+		if least >= 0.0:
+			tri.append_array([left[best - 1], left[best], left[(best + 1) % left.size()]])
+		left.remove_at(best)
+	return tri
+
+
 static func _signed_area(ring: PackedVector2Array) -> float:
 	var a := 0.0
 	for q in ring.size():
@@ -175,6 +213,8 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 	var fl := floor_level(ring, t)
 	if Hospital.is_wing(b):
 		fl = b.hosp.z
+	elif b.has("ways"):
+		fl = b.ways.fl
 	if wall_top - fl < 2.45:
 		return {}
 	var kind := BuildingKinds.classify(String(b.c), listings, absf(area), wall_top - float(b.b))
@@ -245,16 +285,22 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			Vulvalean.take_over(t, self_bi, grid)
 			listings.clear()
 			return plan_building(b, t, grid, listings, occ, self_bi)
+	var links := Skywalks.links(b, t, ring, area, self_bi) if b.has("ways") else []
 	if plan.is_empty():
 		plan = _best_door(t, grid, ring, area, fl, occ, self_bi, store.get("doors", []))
 		if plan.is_empty() and not store.is_empty():
 			plan = _best_door(t, grid, ring, area, fl, occ, self_bi)
+		if plan.is_empty() and not links.is_empty():
+			plan = _door_at(ring, area, links[0].q, links[0].s, fl, t, links[0].w)
+			plan["inner"] = true
 		if plan.is_empty():
 			return {}
 		plan["extra"] = []
 		plan["units"] = []
 		if kind in SHOP_PARTS and not store.get("share", false):
 			_store_doors(plan, b, t, grid, ring, area, fl, occ, self_bi)
+	if not links.is_empty():
+		plan["links"] = links
 	plan["kind"] = kind
 	plan["name"] = name
 	var lo := Vector2(INF, INF)
@@ -714,7 +760,7 @@ class Geo:
 	## Horizontal polygon (u, v points) at height z, facing up or down. Its texture runs along
 	## the building.
 	func flat(poly: PackedVector2Array, z: float, up: bool, color: Color, collide: bool, draw := true) -> void:
-		var tri := PackedInt32Array([0, 1, 2, 0, 2, 3]) if poly.size() == 4 and _convex(poly) else Geometry2D.triangulate_polygon(poly)
+		var tri := PackedInt32Array([0, 1, 2, 0, 2, 3]) if poly.size() == 4 and _convex(poly) else InteriorBuilder.triangles(poly)
 		var nrm := Vector3.UP if up else Vector3.DOWN
 		if collide:
 			for k in tri:
@@ -970,7 +1016,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		fring.append(fr.to_f(p))
 	# Same storeys as the windows outside.
 	var look: Dictionary = plan.facade
-	var nfl := mini(int(look.floors), MAX_FLOORS)
+	var nfl := mini(int(look.floors), clampi(int(MOST_FLOOR / maxf(absf(area), 1.0)), 12, MAX_FLOORS))
 	var storey: float = look.storey
 	var down: float = plan.cellar.depth if plan.has("cellar") else 0.0
 	var planner := FloorPlanner.new(fring, look, rng)
@@ -979,7 +1025,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		planner.doors[-1]["use"] = d.get("use", "")
 	if plan.has("inner"):
 		planner.add_door(fr.to_f(plan.c), fr.dir_f(plan.in).normalized())
-	if wing:
+	if plan.has("links"):
 		HospitalRooms.add_links(planner, fr, plan)
 	var region := Rect2(planner.lo, planner.up - planner.lo)
 	var door_f: Vector2 = planner.doors[0].c
@@ -1299,6 +1345,22 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 						poly.append(fr.to_uv(p))
 				g.flat(poly, z if up else z_top, up, fins[r].floor if up else fins[r].ceiling, false)
 
+	# A second ceiling just above, in one piece from wall to wall: where the rooms' own leaves a gap
+	# along a wall, you see this one and not the sky.
+	var backs: Array = [planner.ring]
+	for hole: Rect2 in [planner.stair().flight if k < nfl - 1 and not planner.stair().is_empty() else Rect2(),
+			planner.keep.hole if k == nfl - 1 and not planner.keep.is_empty() else Rect2()]:
+		if hole.has_area():
+			var parts := []
+			for part: PackedVector2Array in backs:
+				parts.append_array(RoofAccess.cut_out(part, hole))
+			backs = parts
+	for part: PackedVector2Array in backs:
+		var poly := PackedVector2Array()
+		for p in part:
+			poly.append(fr.to_uv(p))
+		g.flat(poly, z_top + 0.005, false, plain.ceiling, false)
+
 	# Inside face of the outside walls, with the same windows as outside, and the glass.
 	for q in ring.size():
 		var w: Dictionary = look.walls[q]
@@ -1333,7 +1395,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var is_home := room_use in HomeFurnish.KINDS
 		var is_mcf := String(m.role).begins_with("mf_") or String(m.role).begins_with("wd_")
 		var is_shop := String(m.role).begins_with("vv_")
-		var is_hosp: bool = String(m.role).begins_with("hp_") or plan.has("links") and m.role == "office"
+		var is_hosp: bool = String(m.role).begins_with("hp_") or plan.has("hosp") and m.role == "office"
 		if m.role in AllMart.FLOORS:
 			continue           # see AllMartFloor
 		if is_mcf or is_shop or is_hosp or m.role in AllMart.SMALL_ROOMS or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
@@ -1485,7 +1547,7 @@ static func ramp_length(up: float) -> float:
 ## Front steps when a door is above the ground outside.
 static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	var step_up := floor0 - float(d.ground)
-	if step_up <= 0.06:
+	if step_up <= 0.06 or d.has("stoop"):       # FrontSteps made them with the tile
 		return
 	var e: Vector2 = d.e
 	var out: Vector2 = -(d.in as Vector2)
@@ -1500,8 +1562,8 @@ static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 		var d0 := length * st / n
 		var zt := floor0 - step_up * st / n
 		var p := c + out * d0
-		g.block(PackedVector2Array([p - e * half, p + out * (length - d0) - e * half,
-			p + out * (length - d0) + e * half, p + e * half]), float(d.ground) - 0.3, zt, STEP_STONE)
+		var run := out * (length / n)
+		g.block(PackedVector2Array([p - e * half, p + run - e * half, p + run + e * half, p + e * half]), float(d.ground) - 0.3, zt, STEP_STONE)
 	var far := c + out * length
 	var zg := float(d.ground) - 0.05
 	g.col.append_array([

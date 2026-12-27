@@ -115,7 +115,7 @@ void fragment() {
 		Win w = find_window(UV, UV2, v_storey, v_packed, v_top);
 		if (w.style != W_NONE) {
 			float hw = w.size.x * 0.5;
-			if (w.style == W_SHOP) {
+			if (w.style == W_SHOP || w.style == W_FRONT) {
 				// Panelled base, and a dark band over the glass for the name.
 				if (w.p.y < w.size.y) c = trim * 0.55;
 				float over = w.p.y - w.size.z;
@@ -130,7 +130,7 @@ void fragment() {
 			// Surround: boards on siding, stone sill and lintel on brick.
 			bool framed = siding || w.style == W_ARCHED;
 			if (framed && w.d > 0.0 && w.d < 0.10) c = trim;
-			if (w.style != W_CURTAIN && w.style != W_SHOP && w.style != W_GLASSHOUSE && w.size.y > 0.1) {
+			if (w.style != W_CURTAIN && w.style != W_SHOP && w.style != W_FRONT && w.style != W_GLASSHOUSE && w.size.y > 0.1) {
 				if (abs(w.p.x) < hw + 0.12 && w.p.y < w.size.y && w.p.y > w.size.y - 0.12) c = trim;
 				if (masonry && w.style != W_ARCHED && abs(w.p.x) < hw + 0.15 && w.p.y > w.size.z && w.p.y < w.size.z + 0.2) c = trim;
 				// Soft shade under the sill.
@@ -147,7 +147,7 @@ void fragment() {
 #else
 				int part = part_at(w, window_state(w, v_slot));
 #endif
-				vec3 frame = (w.style == W_CURTAIN || w.style == W_SHOP || w.style == W_OFFICE) ? vec3(0.20, 0.21, 0.23) : (r < 0.80 ? vec3(0.88, 0.88, 0.86) : vec3(0.22, 0.19, 0.17));
+				vec3 frame = (w.style == W_CURTAIN || w.style == W_SHOP || w.style == W_FRONT || w.style == W_OFFICE) ? vec3(0.20, 0.21, 0.23) : (r < 0.80 ? vec3(0.88, 0.88, 0.86) : vec3(0.22, 0.19, 0.17));
 				if (w.style == W_DECK) {
 					c = vec3(0.10, 0.10, 0.11) * (0.6 + 0.6 * step(0.7, w.p.y));
 				} else if (!is_glass(w.style)) {

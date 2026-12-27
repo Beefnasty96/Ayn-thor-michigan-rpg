@@ -8,6 +8,7 @@ const GARAGES := 0.4             ## share of the garages that have them too
 const AT_CORNER := 0.13          ## from the end of a wall to the middle of a downspout
 const OFF := 0.035               ## and from the wall
 const WIDE := 0.12
+const HUNG := 0.035              ## a gutter on the wall itself: its back is 2 cm off the wall. Right on the wall, it showed in the rooms
 
 
 static func add(parts: TrimKit.Parts, t: Dictionary, plans: Array, looks: Array, occ: Dictionary, decks: Array) -> void:
@@ -116,6 +117,9 @@ static func _spout(parts: TrimKit.Parts, t: Dictionary, p: Vector2, away: Vector
 	var on_deck := not deck.is_empty() and Geometry2D.is_point_in_polygon(p + away * 0.1, deck.poly)
 	if on_deck:
 		low = maxf(low, float(deck.z) + 0.10)
+	for d: Dictionary in doors:
+		if d.has("stoop") and Geometry2D.is_point_in_polygon(p + away * 0.1, d.stoop.poly):
+			low = maxf(low, float(d.stoop.z) + 0.10)
 	var side := _v3(away, 0)
 	var bend := top
 	if far > 0.03:
@@ -162,7 +166,7 @@ static func _flat(parts: TrimKit.Parts, t: Dictionary, b: Dictionary, bi: int, o
 			if x1 > long - 0.01:
 				x1 += WIDE * clampf(e.cross(after) * turn, -1.0, 1.0)
 			if x1 - x0 > 0.2:
-				var a := _v3(p0 + e * x0 + away * 0.015, y - TrimKit.UP)
+				var a := _v3(p0 + e * x0 + away * HUNG, y - TrimKit.UP)
 				parts.put(TrimKit.GUTTER, a, a + _v3(e, 0) * (x1 - x0), 1.0, _v3(away, 0), tint)
 		if long < 2.0 or free.is_empty():
 			continue

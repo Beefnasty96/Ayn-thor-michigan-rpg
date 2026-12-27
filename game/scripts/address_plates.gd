@@ -128,7 +128,7 @@ static func _at_door(text: String, d: Dictionary, look: Dictionary) -> Dictionar
 		var b: float = w.seg
 		var plain := true
 		if int(w.n) > 0:
-			plain = int(w.g) != Facade.SHOP and not Facade.BIG_DOOR.has(int(w.g))
+			plain = not int(w.g) in [Facade.SHOP, Facade.FRONT] and not Facade.BIG_DOOR.has(int(w.g))
 			var bw: float = w.bw
 			a = Facade.MARGIN + clampi(floori((gs - Facade.MARGIN) / bw + 0.001), 0, int(w.n) - 1) * bw
 			b = Facade.MARGIN + clampi(ceili((gs + dw - Facade.MARGIN) / bw - 0.001), 1, int(w.n)) * bw

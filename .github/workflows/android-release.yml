@@ -79,7 +79,9 @@ jobs:
           VERSION="0.1.${{ github.run_number }}"
           sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"${VERSION}\"/" game/export_presets.cfg
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          sed -i "s/^config\/version=.*/config\/version=\"${VERSION}\"/" game/project.godot
           grep ^version game/export_presets.cfg
+          grep "^config/version=\"${VERSION}\"" game/project.godot
 
       - name: Signing key
         env:

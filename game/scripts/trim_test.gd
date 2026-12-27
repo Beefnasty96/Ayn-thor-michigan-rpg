@@ -4,7 +4,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --trim=1 [--at=LON,LAT] [--count=12]
 ##       counts them on the tile, checks that everything stands where it should, walks from the yard up onto decks, through
 ##       the back door and against railings
-##   godot -- --trim=views --shot=PREFIX [--at=LON,LAT] [--count=3] [--skip=0] [--what=deck,house,lines] [--high=1]
+##   godot -- --trim=views --shot=PREFIX [--at=LON,LAT] [--count=3] [--skip=0] [--what=deck,house,lines,steps] [--shape=0..3] [--high=1]
 ##       pictures of the nearest (or highest) decks, of houses and poles: PREFIX_deck0.png, PREFIX_house0.png, PREFIX_lines0.png ...
 
 var main: Node3D
@@ -14,6 +14,7 @@ var _failed := 0
 var k: Vector2i
 var node: Node3D
 var decks: Array
+var stoops: Array
 var lines: Dictionary
 
 
@@ -23,7 +24,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 	world = main.streamer
 	k = world.tile_of(world.to_world(player.global_position))
 	# Its map pack may have to come from the network first.
-	for around: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)]:
+	for around: Vector2i in [Vector2i.ZERO] if args.trim == "views" else [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1)]:
 		var until := Time.get_ticks_msec() + 90000
 		while Time.get_ticks_msec() < until and (not world._loaded.has(k + around) or world._loaded[k + around].ride.is_empty()):
 			player.global_position.y = 500.0
@@ -37,6 +38,14 @@ func run(game: Node3D, args: Dictionary) -> void:
 	var tile: Dictionary = world._loaded[k]
 	var t0 := Time.get_ticks_msec()
 	decks = YardDecks.plan(tile.data, tile.doors)
+	var looks := []
+	for bi in tile.data.vec.buildings.size():
+		looks.append(tile.doors[bi].facade if tile.doors[bi].has("facade") else {})
+	stoops = FrontSteps.plan(tile.data, tile.doors, looks, tile.occ)
+	var shapes := [0, 0, 0, 0]
+	for s: Dictionary in stoops:
+		shapes[s.shape] += 1
+	print("TRIM %d steps to doors by shape %s, %d of wood, %d with railings" % [stoops.size(), shapes, stoops.filter(func(s): return s.wood).size(), stoops.filter(func(s): return s.kind >= 0).size()])
 	var edges: Dictionary = tile.ride.edges
 	var t1 := Time.get_ticks_msec()
 	lines = PowerLines.plan(tile.data, tile.occ, edges)
@@ -47,6 +56,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 		_count()
 		await _seams()
 		await _walk_decks(int(args.get("count", 12)))
+		await _walk_steps(int(args.get("count", 12)) * 3)
 		print("AUTOTEST trim: %s" % ("%d FAILED" % _failed if _failed > 0 else "all ok"))
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -224,6 +234,36 @@ func _walk_decks(count: int) -> void:
 		_say("walked up on %d of %d decks, in through %d back doors, %d of %d railings held" % [up, tried, into, held, rails], up == tried and into >= tried - 1 and held == rails)
 
 
+## Up the steps to front doors.
+func _walk_steps(count: int) -> void:
+	var tried := 0
+	var up := 0
+	var step := maxi(1, stoops.size() / maxi(count, 1))
+	for n in range(0, stoops.size(), step):
+		var s: Dictionary = stoops[n]
+		var foot: Vector2 = s.c + s.out * (s.deep + s.steps * FrontSteps.TREAD + 0.7)
+		var at := _to3(foot, MapTileBuilder.height_at(world._loaded[k].data, foot.x, foot.y) + 0.08)
+		_stand(at, -Vector3(s.out.x, 0, s.out.y))
+		await _wait(0.2)
+		if not player.fits(at):
+			print("  no room before the steps of building %d" % s.bi)
+			continue
+		tried += 1
+		var top := -INF
+		player.auto_move = Vector2(0, -1)
+		for _n in 60:
+			await _wait(0.05)
+			top = maxf(top, player.global_position.y)
+			if (_here() - s.c).dot(s.out) < 0.45:
+				break
+		player.auto_move = Vector2.ZERO
+		if absf(top - s.z) < 0.12:
+			up += 1
+		else:
+			print("  not up the steps of building %d: shape %d, %d steps, %.2f m high, %.2f below, %.2f before the door" % [s.bi, s.shape, s.steps, s.z - s.low, s.z - top, (_here() - s.c).dot(s.out)])
+	_say("walked up %d of %d steps to doors" % [up, tried], up >= tried - tried / 20)
+
+
 func _here() -> Vector2:
 	var p := node.to_local(player.global_position)
 	return Vector2(p.x, p.z)
@@ -281,6 +321,13 @@ func _views(args: Dictionary) -> void:
 			var d: Dictionary = doors[n]
 			var p: Vector2 = d.c - d["in"] * 9.0 + d.e * 6.0
 			await _look(_to3(p, MapTileBuilder.height_at(data, p.x, p.y) + 1.7), _to3(d.c, d.floor + 2.0), "%s_house%d.png" % [prefix, n])
+	if "steps" in what:
+		var list := stoops.filter(func(s): return not args.has("shape") or s.shape == int(args.shape))
+		list.sort_custom(func(a, b): return a.c.distance_to(here) < b.c.distance_to(here))
+		for n in range(skip, mini(skip + count, list.size())):
+			var s: Dictionary = list[n]
+			var p: Vector2 = s.c + s.out * (s.deep + s.steps * FrontSteps.TREAD + 2.6) + s.e * 2.6
+			await _look(_to3(p, MapTileBuilder.height_at(data, p.x, p.y) + 1.7), _to3(s.c + s.out * s.deep * 0.5, s.z + 0.3), "%s_steps%d.png" % [prefix, n])
 	if "lines" in what:
 		lines.spans.sort_custom(func(a, b): return lines.poles[a[0]].at.distance_to(here) < lines.poles[b[0]].at.distance_to(here))
 		for n in range(skip, mini(skip + count, lines.spans.size())):

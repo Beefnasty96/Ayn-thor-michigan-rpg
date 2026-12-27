@@ -101,6 +101,7 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	Skywalks.prepare(t)
 	AllMart.level(t)
 	Hospital.level(t)
 	AllMart.pave(t)
@@ -163,13 +164,15 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["edges"] = StreetEdges.draw(edges, ground)
 		StreetEdges.paint(edges, t)
 		var decks := YardDecks.plan(t, plans)
-		t["decks"] = decks.map(func(d): return d.way)
-		YardDecks.clear(t, decks)
+		var stoops := FrontSteps.plan(t, plans, looks, occ)
+		t["decks"] = (decks + stoops).map(func(d): return d.way)
+		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
+		FrontSteps.add(trim, stoops)
 		var wires := PowerLines.add(trim, PowerLines.plan(t, occ, edges), t, looks, plans, occ)
 		out["trim"] = trim.done()
 		out.trim["wires"] = wires
@@ -615,7 +618,7 @@ static func _signs(plans: Array) -> Array:
 		var units: Array = plan.get("units", [])
 		var doors := InteriorBuilder.all_doors(plan)
 		if units.is_empty():
-			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in REAL_SIGNS and not plan.has("links"):    # (they have real signs)
+			if String(plan.get("name", "")) != "" and not plan.get("kind", "") in REAL_SIGNS and not plan.has("hosp") and not plan.has("inner"):    # (hospitals have real signs)
 				out.append({"text": plan.name, "door": plan})
 		else:
 			for u in units:
@@ -682,7 +685,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 					finish = Mall.finish(b.mall, b.mall.who[q])
 					wall = finish.wall
 					split = floor0 + float(finish.base_h)
-				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0))
+				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0) if not b.has("sky") else 0.0)
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
 				if Hospital.is_wing(b):
 					pieces = Hospital.open_links(pieces, plans[bi], q, floor0)
@@ -726,6 +729,13 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 			for k in 3:
 				uvs.append(fr.to_f(Vector2(r[q + k * 2], r[q + k * 2 + 1])))
 			_add_tri(idx, verts, i0, i0 + 1, i0 + 2, Vector3.UP)
+			if b.has("sky"):
+				# Seen from the street.
+				verts.append_array([Vector3(r[q], base, r[q + 1]), Vector3(r[q + 2], base, r[q + 3]), Vector3(r[q + 4], base, r[q + 5])])
+				norms.append_array([Vector3.DOWN, Vector3.DOWN, Vector3.DOWN])
+				cols.append_array([wall, wall, wall])
+				uvs.append_array(uvs.slice(i0, i0 + 3))
+				_add_tri(idx, verts, i0 + 3, i0 + 4, i0 + 5, Vector3.DOWN)
 		for over: Dictionary in Mall.above(b, Vector2i(t.i, t.j)) if b.has("mall") else []:
 			for w: Array in over.walls:
 				var i0 := verts.size()
@@ -914,7 +924,7 @@ static func _gable_roof(b: Dictionary, base: float, wall: Color, roof: Color, ve
 		_add_tri(idx, verts, j0, j0 + 1, j0 + 2, -nrm)
 		_add_tri(idx, verts, j0, j0 + 2, j0 + 3, -nrm)
 	for part: PackedVector2Array in _beside_walls(c, rings):
-		var tris := Geometry2D.triangulate_polygon(part)
+		var tris := InteriorBuilder.triangles(part)
 		for q in range(0, tris.size(), 3):
 			var i0 := verts.size()
 			for k in 3:

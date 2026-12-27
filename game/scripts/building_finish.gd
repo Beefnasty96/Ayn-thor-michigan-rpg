@@ -97,6 +97,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 			f.wall = _any([S.GALVANIZED, S.CORRUGATED, S.CONCRETE_OLD, S.CMU, S.CORRUGATED_RUST], METAL)
 		"warehouse", "auto_service", "fire_station":
 			_shed_hall(f, kind)
+		"skywalk":
+			f.wall = S.tint(S.METAL_PANEL, pick(PANELS))
 		"greenhouse":
 			f.wall = S.tint(S.METAL_PANEL, Color(0.80, 0.88, 0.88))
 		"church":
