@@ -23,6 +23,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
+  depths.py       the real depth of the Great Lakes, inland lakes and rivers
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
@@ -483,6 +484,16 @@ Few back yards have a tree house, and now and then there is one out in the woods
   data: from the sources to the Great Lakes the water never rises, and whatever meets, meets at one
   height. Ripples and foam ride on the current, rapids and falls turn white, and the current carries
   a swimmer or a floating ATV along.
+* **Water is as deep as it really is** (`tools/depths.py`, `game/scripts/lake_beds.gd`): the Great Lakes from NOAA's
+  bathymetry, 2,200 inland lakes from the contours of the Michigan DNR's lake maps, the Detroit, St. Clair and St. Marys
+  rivers from NOAA's BlueTopo where that has them. Nobody measured the rest: small lakes and ponds get a depth that is usual for their size, and rivers
+  the depth their mean flow needs at their speed and width (USGS), deepest in the middle. The depths are in `game/data/depths`
+  and change the ground of the map packs when a tile is loaded in full detail, so nothing has to be downloaded again. The
+  first post from the shore stays as it was. They only fit the version of the map packs they were made from: run
+  `tools/depths.py` again after building new packs (`fetch`, `ground`, `build`, see the top of the file; about 20 minutes).
+  Check: `--headless --fixed-fps 60 -- --depths=1 --at=LON,LAT [--around=2] [--deep=FEET]`.
+
+  ![Water depths](docs/screenshots/water-depths/depth-map.jpg)
 * **The ground is what the map says it is** (`tools/ground.py`, `game/scripts/ground_paint.gd`,
   `game/shaders/terrain.gdshader`): 33 textures drawn by `tools/make_ground.py`, chosen every 4 m from
   satellite land cover plus mapped parks, parking lots, sports fields, golf courses, orchards,

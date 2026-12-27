@@ -39,7 +39,8 @@ const ROAD_STYLE := {
 
 
 ## Decode a tile from its raw bytes (see MapCatalog.read_tile). Returns {} if invalid.
-static func decode_tile(raw: Dictionary, i: int, j: int) -> Dictionary:
+## With `beds`, the ground under water gets its real depth (see LakeBeds).
+static func decode_tile(raw: Dictionary, i: int, j: int, beds := false) -> Dictionary:
 	if raw.is_empty():
 		return {}
 	var buf: PackedByteArray = raw.bin
@@ -53,22 +54,29 @@ static func decode_tile(raw: Dictionary, i: int, j: int) -> Dictionary:
 	var count := (n + 1) * (n + 1)
 	var heights := PackedFloat32Array()
 	heights.resize(count)
+	var sum := 0
 	for k in count:
-		heights[k] = buf.decode_u16(16 + k * 2) * 0.01
+		var cm := buf.decode_u16(16 + k * 2)
+		sum += cm
+		heights[k] = cm * 0.01
 	var lc := buf.slice(16 + count * 2, 16 + count * 2 + m * m)
 	var vec := {}
 	var parsed = JSON.parse_string(raw.json)
 	if parsed is Dictionary:
 		vec = parsed
-	return {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "m": m, "lc": lc, "vec": vec}
+	var t := {"i": i, "j": j, "n": n, "s": TILE / n, "h": heights, "m": m, "lc": lc, "vec": vec}
+	if beds:
+		LakeBeds.apply(t, sum)
+	return t
 
 
-## An open-water tile (Great Lakes): flat lake bed just under the water level.
+## An open-water tile (Great Lakes).
 static func water_tile(i: int, j: int, level: float) -> Dictionary:
 	var n := 8
-	var heights := PackedFloat32Array()
-	heights.resize((n + 1) * (n + 1))
-	heights.fill(level - 3.0)
+	var heights := LakeBeds.open_bed(Vector2i(i, j), level)
+	if heights.is_empty():
+		heights.resize((n + 1) * (n + 1))
+		heights.fill(level - 3.0)
 	var lc := PackedByteArray()
 	lc.resize(n * n)
 	lc.fill(8 | NO_VEG)

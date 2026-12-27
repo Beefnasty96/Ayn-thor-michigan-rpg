@@ -91,7 +91,8 @@ func is_available(k: Vector2i) -> bool:
 static func _source(cat: MapCatalog, k: Vector2i, lod := MapTileBuilder.LOD_NEAR) -> Dictionary:
 	match cat.status(k):
 		MapCatalog.TILE:
-			var t := MapTileBuilder.decode_tile(cat.read_tile(k), k.x, k.y)
+			# From afar the ground is drawn too coarsely for steep beds: they would cut into the shore.
+			var t := MapTileBuilder.decode_tile(cat.read_tile(k), k.x, k.y, lod == MapTileBuilder.LOD_NEAR)
 			if lod == MapTileBuilder.LOD_NEAR and not t.is_empty():
 				t["around"] = cat.around(k)
 			return t
