@@ -68,8 +68,7 @@ void fragment() {
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
 	vec3 n = normalize(wnrm);
-	vec3 relief = vec3(0.0);
-	vec3 c = surface_at(v_layer, v_surface.xy, COLOR.rgb, UV, dx, dy, relief);
+	vec3 c = surface_at(v_layer, v_surface.xy, COLOR.rgb, UV, dx, dy);
 	float rough = v_surface.z;
 	float shine = 0.06;
 	vec3 bumped = n;
@@ -88,10 +87,6 @@ void fragment() {
 	} else if (v_what == 4) {
 		c = vec3(0.02);
 	} else {
-		vec3 right;
-		vec3 up;
-		uv_axes(n, dFdx(wpos), dFdy(wpos), dx, dy, right, up);
-		bumped = normalize(n * sqrt(max(1.0 - dot(relief.xy, relief.xy), 0.05)) + right * relief.x + up * relief.y);
 		// Damp and slime: from the channel up, and in streaks down the walls.
 		float spots = noise(UV * 1.7) * 0.6 + noise(UV * 4.3) * 0.4;
 		float wet = v_what == 3 ? 0.35 * spots : smoothstep(0.75, -0.1, v_height - spots * 0.5);

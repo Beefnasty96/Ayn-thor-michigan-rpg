@@ -50,6 +50,10 @@ const THROUGH := ["hp_wait", "hp_lobby", "hp_erwait", "hp_gym", "hp_lounge", "hp
 const PASSED := ["hp_hall", "hp_wait", "hp_hall", "hp_lounge", "hp_nurse", "hp_hall", "hp_day"]
 ## Rooms bigger than the others where they are on the lowest floor: [how many rooms of a row].
 const WIDE := {"cafeteria": ["hp_cafe", 3], "rehab": ["hp_gym", 2], "chapel": ["hp_chapel", 2], "gym": ["hp_ball", 3], "surgery": ["hp_or", 2], "lab": ["hp_lab", 2]}
+## All of that in one: another set of buildings has its own (JusticeRooms.BOOK). "in": the rooms behind the ways in, "start": that behind a side door,
+## "hall": corridors, "else": the unit and the room for want of a better one.
+const BOOK := {"units": UNITS, "least": LEAST, "small": SMALL, "passed": PASSED, "wide": WIDE, "in": {"main": "hp_lobby", "er": "hp_erwait"}, "start": "hp_wait", "hall": "hp_hall",
+	"else": ["offices", "office"]}
 
 
 ## Like InteriorBuilder.Frame along the corridors.
@@ -68,7 +72,7 @@ static func add_links(planner: FloorPlanner, fr: InteriorBuilder.Frame, plan: Di
 
 
 ## Cells of a corridor layout on floor k (1: every floor above the first), with the ways to the openings and the big rooms.
-static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlanner) -> Array:
+static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlanner, book := BOOK) -> Array:
 	var out := []
 	for c: Dictionary in layout.cells:
 		c = c.duplicate()
@@ -79,14 +83,14 @@ static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlann
 	var more := []
 	if k == 0:
 		for d: Dictionary in planner.doors:
-			if d.has("use") and d.use in ["main", "er"]:
+			if d.has("use") and book["in"].has(d.use):
 				var hall := _hall_at(out, d, layout.stair)
 				if hall.size != Vector2.ZERO and not more.any(func(c): return c.rect == hall):
-					more.append(FloorPlanner.cell(hall, "hp_lobby" if d.use == "main" else "hp_erwait", FloorPlanner.side_of(d.in), {"hub": true, "big": true}))
+					more.append(FloorPlanner.cell(hall, book["in"][d.use], FloorPlanner.side_of(d.in), {"hub": true, "big": true}))
 		var units := String(b.hosp.w.u[0]).split(",")
 		for u in units:
-			if WIDE.has(u):
-				_widen(out, WIDE[u][0], WIDE[u][1], more)
+			if book.wide.has(u):
+				_widen(out, book.wide[u][0], book.wide[u][1], more)
 	for d: Dictionary in planner.doors:
 		if d.has("link") and (d.low == 0 if k == 0 else d.high > 0):
 			var way := _way_from(d, corridors)
@@ -174,7 +178,7 @@ static func _widen(out: Array, role: String, count: int, others: Array) -> void:
 
 
 ## Gives the rooms of a storey just solved their use on floor k: it is in "role".
-static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, k: int) -> void:
+static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, k: int, book := BOOK) -> void:
 	var hosp: Dictionary = b.hosp
 	var list := []
 	for r: int in rooms:
@@ -186,11 +190,11 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 		if m.role == "stair":
 			continue
 		if String(m.role).begins_with("corridor"):
-			m.role = "hp_hall"
+			m.role = book.hall
 		elif planner._cells[m.cell].has("big"):
 			pass
 		elif m.start and k == 0:
-			m.role = "hp_erwait" if hosp.use.has("er") and not hosp.use.has("main") else ("hp_lobby" if hosp.use.has("main") else "hp_wait")
+			m.role = book["in"].er if hosp.use.has("er") and not hosp.use.has("main") else (book["in"].main if hosp.use.has("main") else book.start)
 		else:
 			list.append(m)
 	if list.is_empty():
@@ -199,14 +203,16 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([String(hosp.id).trim_prefix("hospital_"), k])
 	var units := String(hosp.w.u[mini(k, hosp.w.u.size() - 1)]).split(",")
+	var small_: Array = book.small
+	var ways: Array = book.passed
 	for ui in units.size():
-		var unit: Array = UNITS.get(units[ui], UNITS.offices)
+		var unit: Array = book.units.get(units[ui], book.units[book["else"][0]])
 		var part := list.slice(list.size() * ui / units.size(), list.size() * (ui + 1) / units.size())
 		var big: Array = rooms.values().filter(func(m): return planner._cells[m.cell].has("big")).map(func(m): return m.role)
 		var once: Array = unit[0].filter(func(u): return not u in big)
 		var n := 0
-		var small := rng.randi() % SMALL.size()
-		var passed := rng.randi() % PASSED.size()
+		var small := rng.randi() % small_.size()
+		var passed := rng.randi() % ways.size()
 		# The biggest rooms are for what needs most.
 		var given := {}
 		for role: String in once:
@@ -214,9 +220,9 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 			var best_score := -INF
 			for i in part.size():
 				var m: Dictionary = part[i]
-				if given.has(i) or not _fits(m, role) or _passed(m, planner, k) or float(m.area) < 5.5 and not role in SMALL:
+				if given.has(i) or not _fits(m, role, book) or _passed(m, planner, k) or float(m.area) < 5.5 and not role in small_:
 					continue
-				var score := -absf(float(m.area) - (float(LEAST[role][0]) * 1.5 if LEAST.has(role) else 14.0)) - (float(i) * 0.4)
+				var score := -absf(float(m.area) - (float(book.least[role][0]) * 1.5 if book.least.has(role) else 14.0)) - (float(i) * 0.4)
 				if score > best_score:
 					best_score = score
 					best = i
@@ -227,17 +233,17 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 			if given.has(i):
 				m.role = given[i]
 			elif _passed(m, planner, k):
-				m.role = PASSED[passed % PASSED.size()]
+				m.role = ways[passed % ways.size()]
 				passed += 1
 			elif float(m.area) < 6.5:
-				m.role = SMALL[small % SMALL.size()]
+				m.role = small_[small % small_.size()]
 				small += 1
 			else:
-				m.role = "office"
+				m.role = book["else"][1]
 				for _try in unit[1].size():
 					var role: String = unit[1][n % unit[1].size()]
 					n += 1
-					if _fits(m, role):
+					if _fits(m, role, book):
 						m.role = role
 						break
 
@@ -247,8 +253,8 @@ static func _order(m: Dictionary, planner: FloorPlanner) -> float:
 	return c.x + (0.0 if c.y < (planner.lo.y + planner.up.y) * 0.5 else 0.01)
 
 
-static func _fits(m: Dictionary, role: String) -> bool:
-	var least: Array = LEAST.get(role, [0.0, 0.0])
+static func _fits(m: Dictionary, role: String, book := BOOK) -> bool:
+	var least: Array = book.least.get(role, [0.0, 0.0])
 	var box: Rect2 = m.box
 	return float(m.area) >= float(least[0]) and minf(box.size.x, box.size.y) >= float(least[1])
 

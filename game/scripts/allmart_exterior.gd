@@ -50,6 +50,7 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 		shape.backface_collision = true
 		shape.set_faces(solid_)
 		out["shape"] = shape
+	out["corrals"] = PackedVector2Array(near._posts[1])      # no cars there
 	return out
 
 

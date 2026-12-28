@@ -103,6 +103,8 @@ static func _assign_firm(rooms: Array, key: int) -> void:
 		match String(e.room.role):
 			"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom": e["use"] = e.room.role     # see McFatFurnish
 			"wd_sales", "wd_lounge", "wd_back", "wd_vault", "wd_grow", "wd_dry", "wd_stock", "wd_crew", "wd_office", "wd_restroom": e["use"] = e.room.role     # see WeedFurnish
+			"gp_sales", "gp_hall", "gp_smith", "gp_armory", "gp_ammo", "gp_range", "gp_class", "gp_bench", "gp_pledges", "gp_odd", "gp_loans", "gp_crew", "gp_office", "gp_restroom":
+				e["use"] = e.room.role           # see GunPawnFurnish
 			"am_back", "am_cooler", "am_crew", "am_office", "am_restroom": e["use"] = e.room.role     # see AllMartFurnish
 			"reception": e["use"] = "reception"
 			"foyer": e["use"] = "entry"

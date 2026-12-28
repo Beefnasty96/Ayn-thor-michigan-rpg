@@ -6,7 +6,7 @@ extends HospitalTest
 ## --every=50 takes only every fiftieth of them.
 
 
-func _kind() -> String:
+func _which() -> String:
 	return Schools.KIND
 
 

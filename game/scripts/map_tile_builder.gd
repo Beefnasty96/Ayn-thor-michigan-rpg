@@ -12,10 +12,10 @@ const NO_VEG := 128
 const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
-const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "school": [700.0, 90.0],
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "justice": [700.0, 90.0], "school": [700.0, 90.0],
 	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic", Mall.KIND]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -120,6 +120,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.level(t)
 	Mall.pave(t)
 	Schools.pave(t)
+	Campgrounds.plan(t, lod == LOD_NEAR)
+	Capitol.level(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -132,19 +134,26 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.uncover(t)
 	Hospital.uncover(t)
 	Mall.uncover(t)
+	Capitol.uncover(t)
+	GasStations.clear(t)             # first: the others keep the numbers of buildings
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	Mall.prepare(t)
 	WeedShop.prepare(t)
+	GunPawn.prepare(t)
 	Hospital.prepare(t)
+	Capitol.prepare(t)
+	Justice.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
 	McFatface.rename(buildings, listings)
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
+	GunPawn.rename(buildings, listings)
 	Hospital.rename(buildings, listings)
 	Mall.rename(buildings, listings)
+	Capitol.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
@@ -156,6 +165,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var bld := _building_mesh(t, buildings, plans, looks, lod == LOD_NEAR, occ)
 	out["buildings"] = bld[0]
 	out["doors"] = plans
+	if t.has("cap"):
+		out["capitol"] = CapitolExterior.build(t, lod == LOD_NEAR)
 	out["door_mm"] = InteriorBuilder.door_multimesh(plans, assets.get("door"))
 	if lod == LOD_NEAR:
 		out["signs"] = _signs(plans)
@@ -163,6 +174,9 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["bridges"] = br.get("mesh")
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
+		GasStations.settle(t, occ, plans)
+		var cars := CarSpots.new(t, occ, plans)
+		cars.drives()
 		var edges := StreetEdges.plan(t, occ)
 		var ground := GroundDrape.new(t, normals)
 		ground.leave_out_cellars(occ, plans)
@@ -181,9 +195,11 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
+		JusticeGrounds.enclose(t, yards)
 		out["school"] = SchoolExterior.build(t, plans, occ, ground)
 		yards.runs.append_array(out.school.get("runs", []))              # round their courts and diamonds
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
+		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
@@ -194,9 +210,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
+		out["gunpawn"] = GunPawnExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
+		out["justice"] = JusticeExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
+		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
 		for chain: String in FITTINGS:
 			if out[chain].has("tris"):
@@ -204,7 +223,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
 				out[chain].erase("tris")
 				out[chain].erase("walls")
-		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings))
+		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings) + out.justice.get("ladders", []))
 		if not open_water:
 			out["trunks"] = {}
 			var taken: Array = (out.sewers.get("covers", []) as Array).map(func(c): return c.p)
@@ -226,7 +245,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
-	out["ground"] = ImageTexture.create_from_image(Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers))
+		out["cars"] = cars.park(out, yards.runs)
+	out["ground"] = ImageTexture.create_from_image(GroundPaint.picture(t.layers, t.m))
 	return out
 
 
@@ -657,7 +677,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
 		var look: Dictionary = looks[bi]
-		if look.is_empty():
+		if look.is_empty() or b.has("cap"):      # (CapitolExterior draws the Capitol)
 			continue
 		var doors := InteriorBuilder.all_doors(plans[bi])
 		var base: float = b.b

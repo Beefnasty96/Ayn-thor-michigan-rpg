@@ -136,7 +136,7 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart and hospitals have arrangers of their own.
+## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart, malls, hospitals and the State Capitol have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
 	if (e.room as RoomSurvey).role.begins_with("bk_"):
 		return BunkerFurnish.new()
@@ -144,6 +144,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return CellarFurnish.new()
 	if String(e.get("use", "")).begins_with("ml_"):
 		return MallFurnish.new()
+	if String(e.get("use", "")).begins_with("cp_"):
+		return CapitolFurnish.new()
 	if String(e.get("use", "")).begins_with("mf_"):
 		match int((e.get("mcf", {}) as Dictionary).get("brand", 0)):
 			McFatface.CLOWN: return ClownFurnish.new()
@@ -152,6 +154,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("wd_"):
 		return WeedFurnish.new()
+	if String(e.get("use", "")).begins_with("gp_"):
+		return GunPawnFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
@@ -159,6 +163,7 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 	if Hospital.own_room(String(e.get("use", ""))):
 		match String(e.hosp.set):
 			"school": return SchoolFurnish.new()
+			Justice.KIND: return JusticeFurnish.new()
 			_: return HospitalFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 

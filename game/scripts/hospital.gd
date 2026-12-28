@@ -15,12 +15,13 @@ extends RefCounted
 ## Other places that are made of wings share all this: police stations, jails and prisons (Justice). Each such SET has data of
 ## the same form and says here where it is ("file": all of it in one; "dir": a file "{ri}_{rj}.json" for each region of 32 x 32
 ## tiles, by the site's own x, y0, read when somebody comes near) and which ways in its sites have ("uses": names of keys with [x, y,
-## degrees] or 0). What a set does its own way is asked for in one place each, see "what each set does its own way".
+## degrees] or 0; "pairs": two doors side by side in each). What a set does its own way is asked for in one place each, see "what each set does its own way".
 
 const KIND := "hospital"
 const SETS := {
-	"hospital": {"file": "res://data/hospitals.json", "uses": ["main", "er"]},
-	"school": {"dir": "res://data/schools", "uses": ["main", "gym"]},
+	"hospital": {"file": "res://data/hospitals.json", "uses": ["main", "er"], "pairs": true},
+	"police": {"dir": "res://data/justice", "uses": ["main", "er"]},
+	"school": {"dir": "res://data/schools", "uses": ["main", "gym"], "pairs": true},
 }
 const REGION := 32                 ## tiles to a side of a region
 const TILE := MapTileBuilder.TILE
@@ -209,7 +210,7 @@ static func step(plan: Dictionary) -> float:
 # ------------------------------------------------------------------ what each set does its own way
 
 ## Rooms that start with these are furnished by the set's own arranger (HomeFurnish.furnisher).
-const ROOMS := ["hp_", "sc_"]
+const ROOMS := ["hp_", "pd_", "sc_"]
 
 
 static func own_room(role: String) -> bool:
@@ -220,6 +221,7 @@ static func own_room(role: String) -> bool:
 static func kind_of(b: Dictionary) -> String:
 	match set_of(b):
 		"school": return Schools.KIND
+		Justice.KIND: return Justice.KIND
 		_: return KIND
 
 
@@ -227,6 +229,7 @@ static func kind_of(b: Dictionary) -> String:
 static func class_of(h: Dictionary, bld: Dictionary) -> String:
 	match String(h.set):
 		"school": return Schools.class_of(bld)
+		Justice.KIND: return Justice.class_of(h)
 		_: return "hospital" if int(bld.main) == 1 else "clinic"
 
 
@@ -234,6 +237,7 @@ static func class_of(h: Dictionary, bld: Dictionary) -> String:
 static func look(b: Dictionary) -> Array:
 	match set_of(b):
 		"school": return Schools.look(b)
+		Justice.KIND: return Justice.look(b)
 		_: return LOOKS.get(b.hosp.h.l[1 if b.hosp.tower else 0], LOOKS.tan)
 
 
@@ -241,6 +245,7 @@ static func look(b: Dictionary) -> Array:
 static func style(b: Dictionary, region: Rect2, area: float) -> String:
 	match set_of(b):
 		"school": return Schools.style(b, region, area)
+		Justice.KIND: return Justice.style(b, region, area)
 		_: return InteriorBuilder._style(KIND, region, area)
 
 
@@ -248,6 +253,7 @@ static func style(b: Dictionary, region: Rect2, area: float) -> String:
 static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int, door: Vector2, stair: Dictionary, _k: int) -> Array:
 	match set_of(b):
 		"school": return Schools.hall(b, region, front)
+		Justice.KIND: return Justice.hall(b, planner, region, front, door, stair)
 	return planner.hall_layout("storage", [], region, front, door, stair)
 
 
@@ -255,6 +261,7 @@ static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int
 static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlanner) -> Array:
 	match set_of(b):
 		"school": return SchoolRooms.cells(layout, k, b, planner)
+		Justice.KIND: return HospitalRooms.cells(layout, k, b, planner, JusticeRooms.BOOK)
 		_: return HospitalRooms.cells(layout, k, b, planner)
 
 
@@ -262,6 +269,7 @@ static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlann
 static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, k: int) -> void:
 	match set_of(b):
 		"school": SchoolRooms.name_rooms(rooms, planner, b, k)
+		Justice.KIND: HospitalRooms.name_rooms(rooms, planner, b, k, JusticeRooms.BOOK)
 		_: HospitalRooms.name_rooms(rooms, planner, b, k)
 
 
@@ -269,6 +277,7 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	match set_of(b):
 		"school": return Schools.windows(b, plan)
+		Justice.KIND: return Justice.windows(b, plan)
 		_: return _windows(b, plan)
 
 
@@ -458,6 +467,8 @@ static func rename(buildings: Array, listings: Dictionary) -> void:
 
 ## Storeys of a wing, for Facade.storeys. The walls may go on above the ceiling.
 static func storeys(b: Dictionary, avail: float) -> Array:
+	if Justice.is_block(b):
+		return Justice.storeys(b, avail)
 	var n := int(b.hosp.w.f)
 	return [n, storey(b) if n > 1 else minf(avail, storey(b))]
 
@@ -499,9 +510,11 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 		var q: int = hosp.use[use][0]
 		var seg := ring[q].distance_to(ring[(q + 1) % ring.size()])
 		var mid: float = hosp.use[use][1]
-		for x: float in ([-1.7, 1.7] if seg > 8.0 else [0.0]):
+		for x: float in ([-1.7, 1.7] if seg > 8.0 and SETS[hosp.h.set].has("pairs") else [0.0]):
 			var s := clampf(clampf(mid, 2.6, maxf(seg - 2.6, 2.6)) + x - InteriorBuilder.DOOR_W * 0.5, 0.3, maxf(seg - 1.3, 0.3))
-			var d := InteriorBuilder._door_at(ring, area, q, s, fl, t)
+			var d := Justice.bay(b, t, ring, area, q, mid, use) if hosp.h.set == Justice.KIND else {}
+			if d.is_empty():
+				d = InteriorBuilder._door_at(ring, area, q, s, fl, t)
 			d["use"] = use
 			if x != 0.0 and hosp.h.set != KIND:
 				d["pair"] = clampf(mid, 2.6, maxf(seg - 2.6, 2.6))

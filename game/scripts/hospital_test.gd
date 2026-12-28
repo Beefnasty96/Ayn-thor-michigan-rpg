@@ -5,16 +5,16 @@ extends Node
 ## --draw=DIR saves the lowest floors of each as a picture, --furnish=1 puts the furniture in as well.
 ## `--hospital=views --only=hurley --shot=out.png [--rooms=hp_or,hp_icu] [--each=1]` (with a display) takes pictures in rooms of each use.
 ## `--hospital=outside --only=hurley,dearborn --shot=out.png [--look=er,main,sign,pad,whole,name]` takes them from outside.
-## `--fixed-fps 60 -- --hospital=walk --only=hurley [--count=12]` walks through openings between wings, on any floor.
+## `--fixed-fps 60 -- --hospital=walk --only=hurley [--count=12]` walks through openings between wings, on any floor; --why=1 says what is in the way.
 ## A hospital is fine with all its wings there, its entrances, every room within reach, and furniture that can be searched.
 
-## Tests of other sets of real buildings go on from here: _kind(), _must(), _ways().
+## Tests of other sets of real buildings go on from here: _which(), _word(), _must(), _ways().
 
 const COLORS := {"hp_hall": Color(0.75, 0.75, 0.72), "hp_ward": Color(0.45, 0.65, 0.9), "office": Color(0.6, 0.6, 0.5), "hp_lobby": Color(0.95, 0.8, 0.3), "hp_erwait": Color(0.95, 0.35, 0.3)}
 
 
-## Which set of Hospital's this looks at, what each of its rooms is there for, and which entrances it has.
-func _kind() -> String:
+## Which set of Hospital's this looks at.
+func _which() -> String:
 	return Hospital.KIND
 
 
@@ -23,21 +23,22 @@ func _word() -> String:
 	return "hospital"
 
 
-func _must() -> Dictionary:
-	return HospitalFurnish.MUST
-
-
+## The entrances each has.
 func _ways() -> Array:
 	return ["main", "er"]
 
 
 func run(main: Node, args: Dictionary) -> void:
-	var what: String = args[_word()]
+	var what := _what(args)
 	if what in ["views", "outside"]:
 		if what == "views":
 			await _views(main, args)
 		else:
 			await _outside(main, args)
+		get_tree().quit()
+		return
+	if what == "overlaps":
+		_overlaps(main.streamer.catalog, args)
 		get_tree().quit()
 		return
 	if what == "walk":
@@ -48,7 +49,7 @@ func run(main: Node, args: Dictionary) -> void:
 	var part: PackedStringArray = args.get("part", "0/1").split("/")
 	var bad := 0
 	var done := 0
-	var list := Hospital.all(_kind())
+	var list := _sites()
 	for hi in list.size():
 		var h: Dictionary = list[hi]
 		if hi < int(args.get("from", "0")) or hi >= int(args.get("to", "99999")) or hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
@@ -62,6 +63,69 @@ func run(main: Node, args: Dictionary) -> void:
 		print("  %-12s %4d rooms, %3d%% with %s, %.1f pieces" % [use, have[use][0], 100 * have[use][1] / have[use][0], _must().get(use, "-"), float(have[use][2]) / have[use][0]])
 	print("%sS done=%d bad=%d" % [_word().to_upper(), done, bad])
 	get_tree().quit()
+
+
+## Buildings of the map that stand in a wing: their walls would be in its rooms.
+func _overlaps(catalog: MapCatalog, args: Dictionary) -> void:
+	var count := 0
+	var list := _sites()
+	for h: Dictionary in list:
+		if args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+			continue
+		var tiles := {}
+		for b: Dictionary in h.bld:
+			tiles[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+		for k: Vector2i in tiles:
+			var t: Dictionary = WorldStreamer._source(catalog, k)
+			Skywalks.prepare(t)
+			McFatface.prepare(t)
+			AllMart.prepare(t)
+			Mall.prepare(t)
+			WeedShop.prepare(t)
+			Hospital.prepare(t)
+			var wings := []
+			for b: Dictionary in t.vec.buildings:
+				if Hospital.is_wing(b) and b.hosp.h.key == h.key:
+					var ring := InteriorBuilder._ring(b)
+					for w: Array in wings:
+						if (w[1] as Rect2).intersects(Hospital._box(ring)):
+							for piece: PackedVector2Array in Geometry2D.intersect_polygons(ring, w[0]):
+								var a := absf(InteriorBuilder._signed_area(piece))
+								if a > 1.0:
+									count += 1
+									print("  %s: wings %s and %s (%d_%d_%d) are %.1f m2 in each other" % [h.n, w[2], b.hosp.id, k.x, k.y, b.hosp.bi, a])
+					wings.append([ring, Hospital._box(ring), b.hosp.id])
+			for bi in t.vec.buildings.size():
+				var b: Dictionary = t.vec.buildings[bi]
+				if Hospital.is_wing(b):
+					continue
+				var ring := InteriorBuilder._ring(b)
+				var box := Hospital._box(ring)
+				var both := 0.0
+				var ids := []
+				for w: Array in wings:
+					if (w[1] as Rect2).intersects(box):
+						for piece: PackedVector2Array in Geometry2D.intersect_polygons(ring, w[0]):
+							both += absf(InteriorBuilder._signed_area(piece))
+						ids.append(w[2])
+				var own := absf(InteriorBuilder._signed_area(ring))
+				if both > 1.0:
+					count += 1
+					print("  %s: building %d_%d_%d (%s, %.0f m2, %.0f high%s) is %.0f m2 = %d%% in %s" % [h.n, k.x, k.y, bi, b.get("c", "?"), own, float(b.t) - float(b.b), ", on supports" if b.has("g") else "", both, 100.0 * both / own, ids])
+	print("OVERLAPS %d" % count)
+
+
+func _what(args: Dictionary) -> String:
+	return args[_word()]
+
+
+func _sites() -> Array:
+	return Hospital.all(_which())
+
+
+## What a kind of room is there for.
+func _must() -> Dictionary:
+	return HospitalFurnish.MUST
 
 
 func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary, args: Dictionary) -> Array:
@@ -221,7 +285,7 @@ func _views(main: Node, args: Dictionary) -> void:
 	add_child(cam)
 	cam.current = true
 	var had := {}
-	for h: Dictionary in Hospital.all(_kind()):
+	for h: Dictionary in _sites():
 		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
 			continue
 		var tiles := {}
@@ -281,20 +345,20 @@ func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D,
 		for _f in 3:
 			await RenderingServer.frame_post_draw
 		RenderingServer.render_loop_enabled = false
-		var file := "%s_%s_%d.jpg" % [path, String(e.use).trim_prefix("hp_").trim_prefix("sc_"), hash(e.seed) % 1000]
+		var file := "%s_%s_%d.jpg" % [path, String(e.use).substr(3), hash(e.seed) % 1000]
 		get_viewport().get_texture().get_image().save_jpg(file, 0.9)
 		print("Saved ", file, "  ", h.pieces.map(func(p): return p.d.id))
 	node.queue_free()
 
 
-## Where to look at a site from: [[what, point, way it faces, height to look at, how far, how high the eye], ...]
+## Where to look at one from: [[what, point, way it faces, height to look at, how far, how high the eye], ...]
 func _spots(h: Dictionary) -> Array:
 	var spots := []
 	for what: String in ["er", "main", "sign"]:
 		if h[what] is Array:
 			var d := Vector2.from_angle(deg_to_rad(h[what][2] + 24.0))
 			spots.append([what, Vector2(h[what][0], h[what][1]), d, 2.6 if what != "sign" else 1.8, {"er": 24.0, "main": 26.0, "sign": 9.0}[what], {"er": 2.2, "main": 3.0, "sign": 1.7}[what]])
-	if not h.pads.is_empty():
+	if not h.get("pads", []).is_empty():
 		spots.append(["pad", Vector2(h.pads[0][0], h.pads[0][1]), Vector2.from_angle(0.7), 0.0, 20.0, 9.0])
 	var c := (h.box as Rect2).get_center() - Vector2(h.x, h.y0)
 	var way := Vector2.from_angle(deg_to_rad(h.main[2] + 20.0)) if h.main is Array else Vector2.RIGHT
@@ -321,7 +385,7 @@ func _outside(main: Node, args: Dictionary) -> void:
 	var world: WorldStreamer = main.streamer
 	var looks: PackedStringArray = args.get("look", "er,main,sign,pad,whole").split(",")
 	for name: String in String(args.only).split(","):
-		for h: Dictionary in Hospital.all(_kind()):
+		for h: Dictionary in _sites():
 			if not String(h.n).to_lower().contains(name.to_lower()):
 				continue
 			var tiles := _tiles(h)
@@ -370,7 +434,7 @@ func _walk(main: Node, args: Dictionary) -> void:
 	for _f in 10:
 		await get_tree().process_frame
 	var rng := RandomNumberGenerator.new()
-	for h: Dictionary in Hospital.all(_kind()):
+	for h: Dictionary in _sites():
 		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
 			continue
 		player.set_flying(true)
@@ -434,6 +498,22 @@ func _walk(main: Node, args: Dictionary) -> void:
 				ok += 1
 			else:
 				var b: Dictionary = world._interiors.get(other, {})
+				if args.has("why"):
+					var uv := Vector2(w.x - k.x * Hospital.TILE, (k.y + 1) * Hospital.TILE - w.y)
+					var src: Dictionary = WorldStreamer._source(world.catalog, k)
+					MapTileBuilder.build(src, MapTileBuilder.LOD_FAR, WorldAssets.new().shared)
+					var bl: Array = src.vec.buildings
+					for bi in bl.size():
+						var ring := InteriorBuilder._ring(bl[bi])
+						if Hospital._box(ring).grow(1.5).has_point(uv):
+							print("    by %d, %s, inside it: %s, %.1f to %.1f" % [bi, bl[bi].get("hosp", {}).get("id", bl[bi].get("c", "") + str(bl[bi].keys())), Geometry2D.is_point_in_polygon(uv, ring), bl[bi].b, bl[bi].t])
+					var there := Vector3(-into.x, 0.0, into.y)
+					for y0: float in [0.15, 0.5, 1.0, 1.6]:
+						for aside: float in [-0.28, 0.0, 0.28]:
+							var from := player.global_position + Vector3.UP * y0 + there.rotated(Vector3.UP, PI / 2) * aside
+							var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + there * 1.2, player.collision_mask, [player.get_rid()]))
+							if not hit.is_empty():
+								print("    at %.2f up, %+.2f aside: %s, %.2f m ahead, normal %s" % [y0, aside, hit.collider.get_path(), from.distance_to(hit.position), hit.normal])
 				print("  stuck: %s -> %s floor %d, %.2f m through, %.2f up; other has an inside: %s, floors %s, shut %s" % [mine, other, floor_, far, y, not b.get("homes", []).is_empty(), b.get("floors"), world._interiors.get(mine, {}).get("shut", {}).keys()])
 		print("WALK %s: %d of %d openings walked through, fire doors seen at %d" % [h.n, ok, tried, doors])
 		break

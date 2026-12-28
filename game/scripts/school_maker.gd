@@ -1,5 +1,5 @@
 class_name SchoolMaker
-extends MallMaker
+extends JusticeMaker
 ## Builds the designs of FurnitureSchool: desks with their chairs, boards, lockers, lab tables, bleachers, a stage, a pool.
 ## Knows everything the makers before it do. The look has "hue" and "hue2", the school's colors, and "site", its line in the
 ## data (Schools).
@@ -509,10 +509,10 @@ func _sc_teamlockers() -> void:
 				inside(Transform3D(Basis(Vector3.BACK, s * 0.5), Vector3(m + s * 0.18, _h - 0.52, 0.23)), func(): soft(-0.08, 0.08, -0.22, 0.02, -0.04, 0.04, 0.02, c))
 			_word(str(rng.randi_range(1, 89)), m, _h - 0.88, 0.24, 0.285, _tone(Schools.against(_l.site, c), K.CLOTH))
 		if rng.randf() < 0.6:
-			_helmet(Vector3((x0 + x1) * 0.5, _h - 0.18, 0.26))
+			_football_helmet(Vector3((x0 + x1) * 0.5, _h - 0.18, 0.26))
 
 
-func _helmet(p: Vector3) -> void:
+func _football_helmet(p: Vector3) -> void:
 	turned(p.x, p.z, [Vector2(0.11, p.y - 0.12), Vector2(0.135, p.y - 0.02), Vector2(0.11, p.y + 0.08), Vector2(0.0, p.y + 0.12)], 10, _team())
 	box(p.x - 0.015, p.x + 0.015, p.y + 0.02, p.y + 0.125, p.z - 0.10, p.z + 0.10, _second())
 	detail(true)

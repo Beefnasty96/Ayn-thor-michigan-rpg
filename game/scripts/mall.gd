@@ -163,7 +163,7 @@ static func lanes(t: Dictionary, m: Dictionary) -> Array:
 	var out := []
 	var ring := local(m, Vector2i(t.i, t.j), m.ring)
 	for r: Dictionary in t.vec.get("roads", []):
-		if String(r.c) != "service" or r.has("br"):
+		if String(r.c) != "service" or r.has("br") or r.has("drive"):
 			continue
 		var o: Array = r.p
 		var k := 0

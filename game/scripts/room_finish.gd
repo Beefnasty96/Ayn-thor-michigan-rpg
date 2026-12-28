@@ -107,6 +107,7 @@ func _make(role: String, use: String) -> Dictionary:
 	if not ward.is_empty():
 		match String(ward.set):
 			"school": _school(f, role)
+			Justice.KIND: _justice(f, role)
 			_: _hospital(f, role)
 		return f
 	match role:
@@ -114,6 +115,8 @@ func _make(role: String, use: String) -> Dictionary:
 			_burgers(f, role)
 		"wd_sales", "wd_lounge", "wd_back", "wd_vault", "wd_grow", "wd_dry", "wd_stock", "wd_crew", "wd_office", "wd_restroom":
 			_weed(f, role)
+		"gp_sales", "gp_hall", "gp_smith", "gp_armory", "gp_ammo", "gp_range", "gp_class", "gp_bench", "gp_pledges", "gp_odd", "gp_loans", "gp_crew", "gp_office", "gp_restroom":
+			_gun_pawn(f, role, theme - GunPawn.FIRST)
 		"vv_bay", "vv_paint", "vv_store", "vv_lobby", "vv_office", "vv_restroom":
 			_mechanic(f, role)
 		"am_sales", "am_stock", "am_back", "am_cooler", "am_crew", "am_office", "am_restroom":
@@ -681,6 +684,80 @@ func _burgers(f: Dictionary, role: String) -> void:
 			f.floor = _t(S.VCT, pick(VCT))
 
 
+## A gun store or a pawn shop: the sales floor of each chain is its own world, the back is a back.
+func _gun_pawn(f: Dictionary, role: String, chain: int) -> void:
+	f.skirt = SKIRT_NONE
+	match role:
+		"gp_sales", "gp_hall", "gp_loans", "gp_class":
+			f.skirt = SKIRT_DARK
+			match chain:
+				GunPawn.BARE_ARMS:
+					f.wall = _t(S.KNOTTY_PINE, Color(0.80, 0.58, 0.38))
+					_low(f, S.FIELDSTONE if role != "gp_loans" else S.WOOD_PANEL, Color(0.60, 0.56, 0.52), 0.95)
+					f.floor = _t(S.WIDE_PLANK, Color(0.56, 0.38, 0.24))
+					f.ceiling = _t(S.CEILING_BOARDS, Color(0.66, 0.46, 0.30))
+				GunPawn.GRANNY:
+					f.wall = _t(S.WP_ROSES, Color(0.98, 0.84, 0.88))
+					_low(f, S.BEADBOARD, Color(0.96, 0.94, 0.93), 1.0)
+					f.floor = _t(S.CARPET_HOTEL, Color(0.86, 0.54, 0.64))
+					f.ceiling = _t(S.PAINT, Color(0.97, 0.93, 0.94))
+				GunPawn.MINT:
+					f.wall = _t(S.WP_STRIPE, Color(0.72, 0.94, 0.84))
+					_low(f, S.RAISED_PANEL, Color(0.95, 0.97, 0.95), 1.0)
+					f.floor = _t(S.CHECKER, Color(0.80, 1.0, 0.90))
+					f.ceiling = _t(S.TIN, Color(0.94, 0.97, 0.95))
+				GunPawn.COMPENSATOR:
+					f.wall = _t(S.PAINT, Color(0.24, 0.23, 0.23))
+					_low(f, S.DIAMOND_PLATE, Color(0.60, 0.61, 0.63), 1.15)
+					f.floor = _t(S.EPOXY, Color(0.30, 0.30, 0.31))
+					f.ceiling = _t(S.METAL_DECK, Color(0.30, 0.30, 0.31))
+				GunPawn.PRAWN:
+					f.wall = _t(S.BEADBOARD, Color(0.62, 0.84, 0.86))
+					_low(f, S.SHIPLAP, Color(0.92, 0.94, 0.93), 1.0)
+					f.floor = _t(S.OLD_PLANKS, Color(0.66, 0.60, 0.52))
+					f.ceiling = _t(S.CEILING_BOARDS, Color(0.86, 0.90, 0.90))
+				GunPawn.DEAD:
+					f.wall = _t(S.WP_DAMASK, Color(0.44, 0.34, 0.54))
+					_low(f, S.RAISED_PANEL, Color(0.24, 0.18, 0.24), 1.1)
+					f.floor = _t(S.FLAGSTONE if role != "gp_loans" else S.OLD_PLANKS, Color(0.48, 0.48, 0.52))
+					f.ceiling = _t(S.PLASTER_CRACKED, Color(0.44, 0.44, 0.46))
+				GunPawn.PAWNO:
+					f.wall = _t(S.WP_DECO, Color(0.62, 0.16, 0.34))
+					_low(f, S.PAINT, Color(0.16, 0.09, 0.13), 1.0)
+					f.floor = _t(S.CARPET_ARCADE, Color(0.84, 0.50, 0.74))
+					f.ceiling = _t(S.PAINT, Color(0.16, 0.12, 0.16))
+				_:
+					f.wall = _t(S.BARN_BOARD, Color(0.76, 0.58, 0.42))
+					_low(f, S.WOOD_PANEL, Color(0.52, 0.34, 0.22), 1.0)
+					f.floor = _t(S.OLD_PLANKS, Color(0.58, 0.43, 0.29))
+					f.ceiling = _t(S.CEILING_BOARDS, Color(0.60, 0.44, 0.30))
+		"gp_smith", "gp_bench":
+			f.wall = _t(S.CMU_PAINTED, Color(0.80, 0.80, 0.76))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.56, 0.55, 0.52))
+			f.ceiling = _t(S.METAL_DECK, Color(0.72, 0.72, 0.70))
+		"gp_armory", "gp_pledges":
+			f.wall = _t(S.METAL_PANEL, Color(0.52, 0.54, 0.56))
+			f.floor = _t(S.DIAMOND_PLATE, Color(0.52, 0.53, 0.55))
+			f.ceiling = _t(S.METAL_DECK, Color(0.60, 0.61, 0.62))
+		"gp_ammo", "gp_odd":
+			f.wall = _t(S.CMU, Color(0.70, 0.69, 0.66))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.52, 0.51, 0.48))
+			f.ceiling = _t(S.METAL_DECK, Color(0.62, 0.62, 0.60))
+		"gp_range":
+			# Foam on everything, and what the bullets left.
+			f.wall = _t(S.ACOUSTIC, Color(0.30, 0.31, 0.32))
+			_low(f, S.CMU_PAINTED, Color(0.50, 0.50, 0.48), 1.0)
+			f.floor = _t(S.RUBBER, Color(0.32, 0.32, 0.33))
+			f.ceiling = _t(S.ACOUSTIC, Color(0.26, 0.26, 0.27))
+		"gp_restroom":
+			_low(f, S.TILE_SQUARE, [Color(0.60, 0.48, 0.36), Color(0.94, 0.66, 0.76), Color(0.60, 0.88, 0.76), Color(0.24, 0.24, 0.26), Color(0.36, 0.66, 0.70), Color(0.42, 0.52, 0.36), Color(0.74, 0.22, 0.46), Color(0.70, 0.56, 0.36)][posmod(chain, 8)], 2.1)
+			f.floor = _t(S.TILE_MOSAIC, pick(TILES))
+		_:
+			f.floor = _t(S.CARPET_TILES if role == "gp_office" else S.VCT, Color(0.60, 0.58, 0.55))
+			if role == "gp_office":
+				_low(f, S.WOOD_PANEL, Color(0.50, 0.34, 0.22), 1.1)
+
+
 ## The rooms of a 420 Blaze It or a Pothead Express.
 func _weed(f: Dictionary, role: String) -> void:
 	f.skirt = SKIRT_NONE
@@ -725,3 +802,57 @@ func _weed(f: Dictionary, role: String) -> void:
 		"wd_restroom":
 			_low(f, S.TILE_SQUARE, Color(0.56, 0.72, 0.56) if theme >= WeedShop.DEPOT else Color(0.62, 0.46, 0.70), 2.1)
 			f.floor = _t(S.TILE_MOSAIC, pick(TILES))
+
+
+## Police stations: plain paint over block with a band of the department's color; where people are locked up everything can be hosed down.
+func _justice(f: Dictionary, role: String) -> void:
+	var n := int(ward.i)
+	var bars: bool = ward.k in Justice.JAILS or ward.k == Hospital.SHUT
+	var pale := [Color(0.88, 0.86, 0.79), Color(0.86, 0.87, 0.85), Color(0.90, 0.88, 0.82), Color(0.83, 0.86, 0.86)][n % 4] as Color
+	var band := [Color(0.42, 0.50, 0.62), Color(0.56, 0.56, 0.54), Color(0.48, 0.58, 0.54), Color(0.62, 0.54, 0.44), Color(0.36, 0.42, 0.52)][n % 5] as Color
+	var tiles := [_t(S.VCT, Color(0.76, 0.74, 0.69)), _t(S.VCT, Color(0.70, 0.72, 0.73)), _t(S.TERRAZZO, Color(0.74, 0.71, 0.66)), _t(S.VCT, Color(0.68, 0.64, 0.57))][n / 2 % 4] as Color
+	f.wall = _t(S.CMU_PAINTED if bars or n % 3 == 0 else S.PAINT, pale)
+	f.ceiling = _t(S.CEILING_2X4, WHITE)
+	f.floor = tiles
+	f.skirt = SKIRT_GREY
+	match role.trim_prefix("pd_"):
+		"lobby", "counter":
+			_low(f, S.PAINT if not bars else S.CMU_PAINTED, band, 1.05)
+			f.floor = _t(S.TILE_LARGE, [Color(0.70, 0.67, 0.61), Color(0.60, 0.62, 0.63), Color(0.66, 0.60, 0.52)][n % 3])
+		"hall":
+			_low(f, S.CMU_PAINTED if bars else S.PAINT, band, 1.05)
+		"cell", "holding", "day", "booking", "search", "sally", "property", "keys":
+			f.wall = _t(S.CMU_PAINTED, pale)
+			_low(f, S.CMU_PAINTED, band.lerp(pale, 0.25), 1.35)
+			f.floor = _t(S.EPOXY if n % 2 == 0 else S.CONCRETE_FLOOR, Color(0.60, 0.61, 0.60))
+			f.ceiling = _t(S.PAINT, Color(0.86, 0.86, 0.84))
+			f.skirt = SKIRT_NONE
+		"armory", "evidence", "storage", "store", "factory", "shop", "gear", "pantry", "ballistics", "laundry":
+			f.wall = _t(S.CMU_PAINTED, Color(0.82, 0.81, 0.77))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.64, 0.63, 0.61))
+			f.ceiling = _t(S.METAL_DECK, Color(0.78, 0.79, 0.80)) if role in ["pd_store", "pd_factory", "pd_laundry", "pd_gear"] else f.ceiling
+			f.skirt = SKIRT_NONE
+		"gym":
+			f.wall = _t(S.CMU_PAINTED, pale)
+			_low(f, S.CMU_PAINTED, band, 1.8)
+			f.floor = _t(S.LAMINATE, Color(0.80, 0.66, 0.46))
+			f.ceiling = _t(S.METAL_DECK, Color(0.84, 0.84, 0.82))
+		"dorm", "bunk", "weights", "mats":
+			_low(f, S.CMU_PAINTED if bars else S.PAINT, band, 1.2)
+			f.floor = _t(S.VCT, Color(0.62, 0.62, 0.60)) if role != "pd_mats" else _t(S.EPOXY, Color(0.50, 0.52, 0.54))
+		"interview", "watch":
+			f.wall = _t(S.CARPET_TILES, Color(0.56, 0.58, 0.62)) if n % 4 == 1 else _t(S.PAINT, Color(0.74, 0.76, 0.76))
+			f.floor = _t(S.CARPET_TILES, Color(0.34, 0.36, 0.40))
+		"dispatch", "control":
+			f.wall = _t(S.PAINT, Color(0.44, 0.50, 0.58))
+			f.floor = _t(S.CARPET_TILES, Color(0.28, 0.32, 0.38))
+		"squad", "detective", "chief", "meeting", "briefing", "class", "case", "report", "records", "council", "library", "lawbooks", "computers", "group":
+			f.floor = _t(S.CARPET_TILES, [Color(0.36, 0.40, 0.48), Color(0.44, 0.42, 0.40), Color(0.38, 0.42, 0.40)][n % 3]) if not bars or role in ["pd_chief", "pd_council", "pd_meeting"] else tiles
+			if role in ["pd_squad", "pd_briefing", "pd_detective"]:
+				_low(f, S.PAINT, band, 1.0)
+		"restroom", "shower", "locker", "kitchen":
+			_low(f, [S.TILE_SQUARE, S.TILE_SUBWAY, S.TILE_BAND][n % 3], [Color(0.84, 0.86, 0.85), Color(0.74, 0.80, 0.82), Color(0.84, 0.80, 0.70)][n % 3], 1.7)
+			f.floor = _t(S.TILE_MOSAIC, [Color(0.60, 0.62, 0.63), Color(0.66, 0.62, 0.55)][n % 2])
+		"clinic", "meds", "dentist", "infirmary", "lab":
+			f.wall = _t(S.PAINT, Color(0.88, 0.90, 0.89))
+			f.floor = _t(S.VCT, Color(0.74, 0.77, 0.77))

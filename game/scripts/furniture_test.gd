@@ -6,7 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --yaw=30 --pitch=10 --look=0.7: from where; --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, bunker, mall or school: only those
+##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, gunpawn, bunker, mall, capitol, police or school: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -176,12 +176,12 @@ func _poster() -> void:
 
 # ------------------------------------------------------------------ checks
 
-## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, bunker, mall or school: only those.
+## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, gunpawn, bunker, mall, capitol, police or school: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "hospital": FurnitureHospital.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS, "bunker": FurnitureBunker.DESIGNS, "mall": FurnitureMall.DESIGNS, "school": FurnitureSchool.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "hospital": FurnitureHospital.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS, "gunpawn": FurnitureGunPawn.DESIGNS, "bunker": FurnitureBunker.DESIGNS, "mall": FurnitureMall.DESIGNS, "capitol": FurnitureCapitol.DESIGNS, "police": FurnitureJustice.DESIGNS, "school": FurnitureSchool.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
-## Like in a room: what is a weed shop's comes in one of its looks, what is a school's in the colors of some school.
+## Like in a room: what is a weed shop's, a gun store's or a pawn shop's comes in one of its looks, what is a school's in the colors of some school.
 static func _look(rng: RandomNumberGenerator, d: Dictionary, style: String) -> Dictionary:
 	if String(d.id).begins_with("sc_"):
 		var some := {"i": rng.randi() % 40, "x": 1, "k": "h", "g": [9, 12], "l": ["red", "old", "new"][rng.randi() % 3], "n": "Test High School", "t": ["Eagles", "Trojans", "Wildcats", ""][rng.randi() % 4], "tc": 0}
@@ -190,6 +190,9 @@ static func _look(rng: RandomNumberGenerator, d: Dictionary, style: String) -> D
 	var l := FurnitureCatalog.look(rng, d, style)
 	if String(d.id).begins_with("wd_"):
 		l["theme"] = rng.randi_range(WeedShop.NIGHT, WeedShop.RAILCAR)
+	elif String(d.id).begins_with("gp_"):
+		var group := String(d.g[0])
+		l["theme"] = GunPawn.FIRST + (int(group.right(1)) if group.begins_with("gp_special_") else rng.randi() % 8)
 	return l
 
 
@@ -226,8 +229,8 @@ func _check() -> void:
 						bad += 1
 						break
 					box = box.expand(p)
-				# (Alpha 1 shows a print of the weed shops.)
-				if not d.id.begins_with("wd_") and Array(b.c).any(func(c): return c.a > 0.999 and not c.is_equal_approx(Color(Skins.SECOND, 1.0))):
+				# (Alpha 1 shows a print of the weed shops' sheet.)
+				if not String(d.id).left(3) in ["wd_", "gp_"] and Array(b.c).any(func(c): return c.a > 0.999 and not c.is_equal_approx(Color(Skins.SECOND, 1.0))):
 					print("  a color without a texture in ", d.id)
 					bad += 1
 				for q in b.idx:

@@ -31,7 +31,7 @@ func setup(world_: WorldStreamer, bullets_: Bullets, target_: Node3D) -> void:
 	ripples = Ripples.new()
 	ripples.name = "Ripples"
 	add_child(ripples)
-	ripples.setup(world.assets.water_material.get_shader_parameter("detail_noise"))
+	ripples.setup(world.assets.detail_noise)
 	world.origin_shifted.connect(func(by: Vector3):
 		ripples.shift(by)
 		for id: String in live:
@@ -167,7 +167,7 @@ func _put_rack(item: Dictionary, w: Vector2) -> void:
 	add_child(pair)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/boat.gdshader")
-	mat.set_shader_parameter("detail_noise", world.assets.water_material.get_shader_parameter("detail_noise"))
+	mat.set_shader_parameter("detail_noise", world.assets.detail_noise)
 	mat.set_shader_parameter("wear", 0.8)
 	mat.set_shader_parameter("draft", -1.0)
 	var f := Vector2(-sin(item.yaw), cos(item.yaw))

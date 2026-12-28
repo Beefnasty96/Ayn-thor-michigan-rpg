@@ -121,6 +121,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 				_base(f, pick([S.LEDGESTONE, S.GRANITE, S.CMU_SPLIT, S.BRICK]), pick(STONE), 0.75)
 		"weed":
 			_weed(f, b.mcf.style, b.mcf.get("tall", false))
+		"gunpawn":
+			_gun_pawn(f, int(b.mcf.style) - GunPawn.FIRST, b.mcf.get("tall", false))
 		"mcfatface":
 			_burgers(f, b.mcf.style + int({McFatface.CLOWN: 4, McFatface.TACO: 8, McFatface.QUEEN: 12}.get(int(b.mcf.brand), 0)), b.mcf.get("tall", false))
 		"mechanic":
@@ -468,6 +470,40 @@ func _burgers(f: Dictionary, style: int, tall: bool) -> void:
 		_:
 			f.wall = S.tint(S.STUCCO_JOINTS, pick([Color(0.86, 0.78, 0.62), Color(0.80, 0.70, 0.56), Color(0.88, 0.86, 0.80)]))
 			_base(f, S.BRICK, pick([Color(0.56, 0.31, 0.24), Color(0.62, 0.40, 0.30)]), 1.0)
+	if tall:
+		f.base = f.wall
+		f.base_h = -1.0
+		f.wall = _any(CITY_BRICK, BRICKS)
+
+
+## A gun store or a pawn shop (see GunPawnExterior for what is on its walls).
+func _gun_pawn(f: Dictionary, chain: int, tall: bool) -> void:
+	f.roof = S.tint(S.TPO, Color(0.60, 0.60, 0.59))
+	match chain:
+		GunPawn.BARE_ARMS:
+			f.wall = S.tint(pick([S.LOGS, S.LOGS, S.HEWN_LOGS]), pick([Color(0.62, 0.42, 0.26), Color(0.54, 0.36, 0.22), Color(0.70, 0.48, 0.30)]))
+			_base(f, S.FIELDSTONE, Color(0.58, 0.55, 0.50), 0.9)
+		GunPawn.GRANNY:
+			f.wall = S.tint(pick([S.LAP_NARROW, S.LAP_BEADED, S.FISH_SCALE]), pick([Color(0.94, 0.70, 0.78), Color(0.92, 0.62, 0.74), Color(0.88, 0.78, 0.90)]))
+			_base(f, S.BRICK_PAINTED, Color(0.95, 0.93, 0.92), 0.6)
+		GunPawn.MINT:
+			f.wall = S.tint(pick([S.STUCCO_JOINTS, S.LAP_WIDE]), pick([Color(0.64, 0.88, 0.76), Color(0.72, 0.92, 0.82)]))
+			_base(f, S.BRICK, Color(0.60, 0.30, 0.26), 0.8)
+		GunPawn.COMPENSATOR:
+			f.wall = S.tint(pick([S.BOX_RIB, S.METAL_PANEL]), pick([Color(0.16, 0.16, 0.17), Color(0.22, 0.21, 0.21)]))
+			_base(f, S.METAL_DIAMOND, Color(0.62, 0.63, 0.65), 0.9)
+		GunPawn.PRAWN:
+			f.wall = S.tint(pick([S.SHIPLAP, S.LAP_WIDE]), pick([Color(0.44, 0.70, 0.74), Color(0.88, 0.92, 0.92), Color(0.30, 0.58, 0.64)]))
+			_base(f, S.COBBLE, Color(0.66, 0.64, 0.60), 0.6)
+		GunPawn.DEAD:
+			f.wall = S.tint(pick([S.LAP_PEELING, S.BARN_BOARD]), pick([Color(0.42, 0.33, 0.50), Color(0.36, 0.34, 0.42), Color(0.40, 0.42, 0.40)]))
+			_base(f, S.ASHLAR_RANDOM, Color(0.42, 0.42, 0.46), 0.8)
+		GunPawn.PAWNO:
+			f.wall = S.tint(pick([S.BRICK_GLAZED, S.PORCELAIN]), pick([Color(0.20, 0.12, 0.17), Color(0.30, 0.10, 0.20)]))
+			_base(f, S.PORCELAIN, Color(0.13, 0.09, 0.12), 0.9)
+		_:
+			f.wall = S.tint(pick([S.BARN_BOARD, S.BOARD_BATTEN]), pick([Color(0.66, 0.46, 0.30), Color(0.58, 0.42, 0.30), Color(0.72, 0.54, 0.36)]))
+			_base(f, S.COBBLE_ROWS, Color(0.60, 0.52, 0.44), 0.4)
 	if tall:
 		f.base = f.wall
 		f.base_h = -1.0

@@ -43,15 +43,6 @@ void vertex() {
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
-// Smooth random patches, 0..1.
-float patches(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = p - i;
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash3(i.x, i.y, 1.0), hash3(i.x + 1.0, i.y, 1.0), f.x),
-		mix(hash3(i.x, i.y + 1.0, 1.0), hash3(i.x + 1.0, i.y + 1.0, 1.0), f.x), f.y);
-}
-
 // Painted woodwork and shutters.
 vec3 paint(float r) {
 	if (r < 0.14) return vec3(0.13, 0.19, 0.17);
@@ -84,14 +75,10 @@ void fragment() {
 		material = v_base_surface;
 		tint = vec3(0.52, 0.51, 0.49);
 	}
-	vec3 relief;
-	vec3 c = surface_at(layer, material.xy, tint, UV + vec2(floor(hash3(own, 3.0, 1.0) * 9.0) * 0.61, 0.0), dx, dy, relief);
+	vec3 c = surface_at(layer, material.xy, tint, UV + vec2(floor(hash3(own, 3.0, 1.0) * 9.0) * 0.61, 0.0), dx, dy);
 	float rough = material.z;
 	float spec = rough < 0.6 ? 0.4 : 0.15;
 	vec3 glow = vec3(0.0);
-#ifndef SOLID
-	if (!plain) c *= 0.93 + 0.14 * patches(UV * 0.27 + own);         // weather
-#endif
 	if (wall) {
 		// Fade fine patterns out with distance so they don't shimmer.
 		float detail = 1.0 - smoothstep(0.02, 0.06, abs(dx.x) + abs(dx.y) + abs(dy.x) + abs(dy.y));
@@ -104,13 +91,11 @@ void fragment() {
 		vec3 white = r < 0.62 ? vec3(0.90, 0.90, 0.87) : (r < 0.80 ? vec3(0.84, 0.79, 0.68) : (r < 0.92 ? vec3(0.24, 0.21, 0.19) : COLOR.rgb * 0.75));
 		vec3 stone = r < 0.5 ? vec3(0.70, 0.67, 0.61) : (r < 0.8 ? vec3(0.60, 0.57, 0.52) : COLOR.rgb * 0.8);
 		vec3 trim = siding ? white : (masonry ? stone : COLOR.rgb * 0.82);
-		// Corner boards, eaves board or cornice, and grime near the ground.
+		// Corner boards, eaves board or cornice.
 		float board = siding && up > -0.02 ? step(corner, 0.11) : 0.0;
 		board = max(board, step(v_top - UV.y, siding ? 0.2 : 0.3));
 		c = mix(c, trim, board);
-		relief.xy *= 1.0 - board;
 		if (masonry) c *= 1.0 - 0.25 * step(abs(v_top - UV.y - 0.34), 0.04);
-		if (up >= -0.02) c *= 0.88 + 0.12 * smoothstep(0.0, 0.7, up);
 
 		Win w = find_window(UV, UV2, v_storey, v_packed, v_top);
 		if (w.style != W_NONE) {
@@ -121,23 +106,18 @@ void fragment() {
 				float over = w.p.y - w.size.z;
 				if (over > 0.0 && over < 0.75) {
 					c = paint(hash3(own, 2.0, 1.0) * 0.89);
-					relief.xy = vec2(0.0);
 				}
 			} else if (w.style == W_SHUTTERS && w.p.y > w.size.y && w.p.y < w.size.z && abs(w.p.x) > hw + 0.09 && abs(w.p.x) < hw + 0.50) {
 				c = paint(hash3(own, 5.0, 1.0)) * (1.0 - 0.3 * detail * step(0.6, fract(w.p.y / 0.07)));
-				relief.xy = vec2(0.0);
 			}
 			// Surround: boards on siding, stone sill and lintel on brick.
-			bool framed = siding || w.style == W_ARCHED;
+			bool framed = siding || w.style == W_ARCHED || w.style == W_BARRED;
 			if (framed && w.d > 0.0 && w.d < 0.10) c = trim;
 			if (w.style != W_CURTAIN && w.style != W_SHOP && w.style != W_FRONT && w.style != W_GLASSHOUSE && w.size.y > 0.1) {
 				if (abs(w.p.x) < hw + 0.12 && w.p.y < w.size.y && w.p.y > w.size.y - 0.12) c = trim;
-				if (masonry && w.style != W_ARCHED && abs(w.p.x) < hw + 0.15 && w.p.y > w.size.z && w.p.y < w.size.z + 0.2) c = trim;
-				// Soft shade under the sill.
-				if (abs(w.p.x) < hw + 0.1) c *= 1.0 - 0.28 * smoothstep(0.3, 0.12, w.size.y - w.p.y) * step(w.p.y, w.size.y - 0.12);
+				if (masonry && w.style != W_ARCHED && w.style != W_BARRED && abs(w.p.x) < hw + 0.15 && w.p.y > w.size.z && w.p.y < w.size.z + 0.2) c = trim;
 			}
 			if (w.d < 0.0) {
-				relief.xy = vec2(0.0);
 				vec3 n = normalize(wnrm);
 				vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 				vec3 along = vec3(-n.z, 0.0, n.x);
@@ -170,16 +150,6 @@ void fragment() {
 	// The palette is written in sRGB; real paint and brick are duller than it is.
 	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.82);
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * 0.8;
-#ifndef SOLID
-	if (!plain) {
-		vec3 n = normalize(wnrm);
-		vec3 right;
-		vec3 high;
-		uv_axes(n, dFdx(wpos), dFdy(wpos), dx, dy, right, high);
-		vec3 bumped = n * sqrt(max(1.0 - dot(relief.xy, relief.xy), 0.05)) + right * relief.x + high * relief.y;
-		NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
-	}
-#endif
 	EMISSION = glow;
 	ROUGHNESS = rough;
 	SPECULAR = spec;

@@ -21,6 +21,8 @@ const int W_DECK = 13;
 const int W_BARN = 14;
 const int W_TRUCK = 15;
 const int W_FRONT = 16;
+const int W_SLIT = 17;
+const int W_BARRED = 18;     // as W_ARCHED, but with clear glass behind iron bars
 
 // What was done to a window, as in scripts/openings.gd.
 const int WIN_SHUT = 0;
@@ -69,7 +71,7 @@ vec3 window_size(int st, float bw, float storey) {
 	if (st == W_OFFICE) return vec3(min(2.2, bw - 0.7), 0.85, min(2.55, top));
 	if (st == W_PUNCHED) return vec3(1.15, 0.75, min(2.45, top));
 	if (st == W_SCHOOL) return vec3(min(3.2, bw - 1.0), 0.9, min(2.75, top));
-	if (st == W_ARCHED) return vec3(1.3, 1.3, clamp(storey - 1.4, 2.4, 5.6));
+	if (st == W_ARCHED || st == W_BARRED) return vec3(1.3, 1.3, clamp(storey - 1.4, 2.4, 5.6));
 	if (st == W_HIGH) return vec3(2.2, storey - 1.7, storey - 0.8);
 	if (st == W_SHOP) return vec3(bw - 0.16, 0.4, min(2.6, top));
 	if (st == W_GARAGE) return vec3(min(2.7, bw - 0.4), 0.0, min(2.15, top));
@@ -78,6 +80,7 @@ vec3 window_size(int st, float bw, float storey) {
 	if (st == W_DECK) return vec3(bw - 0.6, 1.05, storey - 0.5);
 	if (st == W_BARN) return vec3(min(3.4, bw - 0.4), 0.0, min(3.2, top));
 	if (st == W_FRONT) return vec3(min(2.3, bw - 0.5), 0.65, min(2.5, top));
+	if (st == W_SLIT) return vec3(0.24, 1.0, min(2.0, top));
 	return vec3(min(3.8, bw - 0.5), 0.0, min(3.7, top));  // W_TRUCK
 }
 
@@ -107,7 +110,7 @@ Win find_window(vec2 uv, vec2 uv2, float storey, int packed, float top) {
 	w.size = window_size(st, bw, storey);
 	float hw = w.size.x * 0.5;
 	w.d = max(abs(w.p.x) - hw, max(w.size.y - w.p.y, w.p.y - w.size.z));
-	if (st == W_ARCHED && w.p.y > w.size.z - hw) {
+	if ((st == W_ARCHED || st == W_BARRED) && w.p.y > w.size.z - hw) {
 		w.d = length(vec2(w.p.x, w.p.y - (w.size.z - hw))) - hw;
 	}
 	// Glazing bars: half widths in meters.
@@ -123,6 +126,8 @@ Win find_window(vec2 uv, vec2 uv2, float storey, int packed, float top) {
 		if (st == W_SCHOOL) w.bar = max(w.bar, step(abs(w.p.y - w.size.z + 0.55), 0.02));
 	} else if (st == W_ARCHED) {
 		w.bar = max(step(abs(w.p.x), 0.02), step(abs(fract(w.p.y / 0.7) - 0.5) * 0.7, 0.012));
+	} else if (st == W_BARRED) {
+		w.bar = max(step(abs(fract((w.p.x + hw) / 0.1625) - 0.5) * 0.1625, 0.013), step(abs(fract(w.p.y / 0.55) - 0.5) * 0.55, 0.018));
 	} else if (st == W_HIGH || st == W_GLASSHOUSE) {
 		w.bar = step(abs(fract((w.p.x + hw) / 0.73) - 0.5) * 0.73, 0.018);
 	}
@@ -199,50 +204,29 @@ float curtain(Win w, float id) {
 vec3 curtain_color(Win w, float id) {
 	float r = hash3(float(w.level), mod(id, 977.0), 3.0);
 	vec3 c = mix(vec3(0.82, 0.80, 0.74), vec3(0.62, 0.66, 0.70), r);
-	float fold = (w.style == W_OFFICE || w.style == W_PUNCHED) ? fract(w.p.y / 0.06) : fract(w.p.x / 0.09);
-	return c * (0.82 + 0.18 * fold);
+	return c * 0.92;
 }
 
-// What a window shows when you can't look in: a plain room, by parallax. `dir`: the way you look, along the
-// wall, up and into the building.
-vec3 painted_room(Win w, vec3 dir, float storey, float bw, float id) {
-	vec3 lo = vec3(-bw * 0.5 - 0.4, 0.0, 0.0);
-	vec3 hi = vec3(bw * 0.5 + 0.4, storey - 0.3, 3.6);
-	vec3 o = vec3(w.p, 0.0);
-	vec3 t = (mix(lo, hi, step(0.0, dir)) - o) / (dir + vec3(1e-4) * sign(dir + 1e-6));
-	float tm = min(t.x, min(t.y, t.z));
-	vec3 h = o + dir * tm;
-	float r = hash3(float(w.bay) + 7.0, float(w.level), mod(id, 977.0));
-	vec3 paint = mix(vec3(0.62, 0.57, 0.48), vec3(0.50, 0.54, 0.56), r);
-	vec3 c = paint;
-	if (tm == t.y) c = dir.y > 0.0 ? vec3(0.74) : vec3(0.34, 0.27, 0.21);
-	else if (tm == t.x) c = paint * 0.8;
-	return c * mix(0.75, 0.4, h.z / 3.6) * (0.75 + 0.5 * fract(r * 9.0));
-}
-
-// The light (linear) from a window that you can't look into: the painted room behind reflecting glass.
-// `r`: the way you look, mirrored. Without glass (`hole`): cloth, or a dark room.
+// The light (linear) from a window that you can't look into: plain blue glass, darker or lighter from window to
+// window, with a slanting gleam. `r`: the way you look, mirrored. Without glass (`hole`): cloth, or a dark room.
 // The walls draw it, and window_glass.gdshader over a real room as long as you are far away.
 vec3 closed_glass(Win w, vec3 dir, vec3 r, float storey, float bw, float id, bool cloth, bool hole) {
-	// Sky and ground mirrored in the glass, stronger at a glancing angle.
-	vec3 sky = mix(vec3(0.70, 0.78, 0.86), vec3(0.32, 0.52, 0.80), clamp(r.y * 1.6, 0.0, 1.0));
-	sky = mix(vec3(0.30, 0.33, 0.29), sky, smoothstep(-0.04, 0.04, r.y));
-	float fres = 0.10 + 0.75 * pow(1.0 - dir.z, 4.0);
-	vec3 room = cloth ? curtain_color(w, id) * 0.75 : painted_room(w, dir, storey, bw, id) * 0.62;
-	if (w.style == W_ARCHED) {
-		// Stained glass.
-		float s = hash3(floor(w.p.x / 0.33), floor(w.p.y / 0.35), 4.0);
-		room = 0.55 * (0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + s)));
+	vec3 c = cloth ? curtain_color(w, id) * 0.72 : vec3(0.16, 0.18, 0.20);
+	if (!hole) {
+		float own = hash3(float(w.bay) + 7.0, float(w.level), mod(id, 977.0));
+		vec3 glass = mix(vec3(0.23, 0.33, 0.42), vec3(0.34, 0.46, 0.56), own);
+		if (w.style == W_ARCHED) {
+			// Stained glass.
+			float s = hash3(floor(w.p.x / 0.33), floor(w.p.y / 0.35), 4.0);
+			glass = 0.60 * (0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + s)));
+		} else {
+			float gleam = fract((w.p.x + w.p.y * 0.55) / 2.6 + own);
+			glass += 0.10 * (step(gleam, 0.16) + step(abs(gleam - 0.23), 0.025));
+			glass = mix(glass, vec3(0.62, 0.74, 0.85), 0.65 * pow(1.0 - dir.z, 3.0));
+		}
+		c = cloth ? mix(c, glass, 0.18) : glass;
 	}
-	if (w.style == W_CURTAIN) fres += 0.22;
-	if (hole) {
-		fres = 0.0;
-		if (w.style == W_ARCHED) room = painted_room(w, dir, storey, bw, id);
-		if (!cloth) room *= 0.55;
-	}
-	vec3 g = mix(pow(room, vec3(2.2)), pow(sky, vec3(2.2)), min(fres, 0.9));
-	// The reveal shades the top of the glass.
-	return g * (0.65 + 0.35 * smoothstep(0.0, 0.22, w.size.z - w.p.y)) * 0.95;
+	return pow(c, vec3(2.2)) * 0.95;
 }
 
 // Garage, barn and truck doors, sRGB.
