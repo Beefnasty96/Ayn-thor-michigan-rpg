@@ -78,7 +78,7 @@ func look() -> void:
 							missing[k] = minf(missing.get(k, INF), d)
 							complete = minf(complete, d - 0.5)
 						elif d < REACH + 1.5:
-							_shown[key] = _show(node, mesh, at, p, w.size[n], w.own[n], TreeModels.ready_wood(k), not w.by_wall.has(n))
+							_shown[key] = _show(node, mesh, at, p, w.size[n], w.own[n], TreeModels.ready_shapes(k), not w.by_wall.has(n))
 							keep[key] = true
 	for key in _shown.keys():
 		if not keep.has(key):
