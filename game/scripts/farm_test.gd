@@ -121,7 +121,7 @@ func _come_back(k: Vector2i, list: Array) -> void:
 	var id: String = list[0].id
 	var at := Vector3(list[0].parts[0].c.x, float(list[0].floor) + 30.0, list[0].parts[0].c.y)
 	player.set_flying(true)
-	for there: Vector3 in [at + Vector3(5000, 0, 0), at]:
+	for there: Vector3 in [at, at + Vector3(5000, 0, 0), at]:
 		player.global_position = world.to_scene(Vector2(k.x * 1000.0 + there.x, (k.y + 1) * 1000.0 - there.z), there.y)
 		await _wait(0.2)
 		for _q in 3:
@@ -132,8 +132,8 @@ func _come_back(k: Vector2i, list: Array) -> void:
 			await _wait(0.1)
 		if there != at and world.is_loaded(k):
 			_wrong("the tile is still there from 5 km away")
-	if not world.farms.near().has(id):
-		_wrong("%s has no inside when one comes back" % id)
+		if there == at and not world.farms.near().has(id):
+			_wrong("%s has no inside, or none when one comes back" % id)
 
 func _visit(skip: int, count: int, only: String) -> void:
 	var k := world.tile_of(world.to_world(player.global_position))
