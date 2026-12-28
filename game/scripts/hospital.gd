@@ -69,7 +69,8 @@ static func _read_around(k: Vector2i) -> void:
 		if SETS[set_].has("file"):
 			_read(set_, SETS[set_].file, set_)
 			continue
-		for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+		# (Two tiles: the playing fields of a school can be that far from it.)
+		for d: Vector2i in [Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, 2), Vector2i(2, 2)]:
 			var r := Vector2i(floori(float(k.x + d.x) / REGION), floori(float(k.y + d.y) / REGION))
 			_read(set_, "%s/%d_%d.json" % [SETS[set_].dir, r.x, r.y], "%s_%d_%d" % [set_, r.x, r.y])
 
@@ -118,6 +119,8 @@ static func _get_ready(h: Dictionary, set_: String, file: String, n: int) -> voi
 				var p := Vector2(w.o[q], w.o[q + 1])
 				box = Rect2(p, Vector2.ZERO) if box.size == Vector2.ZERO and box.position == Vector2.ZERO else box.expand(p)
 	h["box"] = Rect2(Vector2(h.x, h.y0) + box.position, box.size)
+	if h.has("f"):
+		Schools.place_fields(h)
 	for i in range(floori(h.box.position.x / TILE), floori(h.box.end.x / TILE) + 1):
 		for j in range(floori(h.box.position.y / TILE), floori(h.box.end.y / TILE) + 1):
 			if not _over.has(Vector2i(i, j)):

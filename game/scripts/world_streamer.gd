@@ -421,6 +421,11 @@ func _attach(res: Dictionary) -> void:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for part: Array in parts.get("parts", []):               # small things that lie far apart: each seen from its own distance
+			var m := _add_mesh(node, part[0], WorldAssets.mcfatface_material(), chain + "_part")
+			if m != null:
+				m.visibility_range_end = part[1]
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for l: Dictionary in parts.get("labels", []):
 			node.add_child(_letters(l))
 	var names := _add_mesh(node, res.get("mall", {}).get("logos"), WorldAssets.mall_sign_material(), "MallNames")

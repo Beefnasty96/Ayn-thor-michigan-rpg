@@ -465,7 +465,7 @@ func _school(f: Dictionary, role: String) -> void:
 	var pale := [Color(0.91, 0.89, 0.83), Color(0.89, 0.90, 0.88), Color(0.90, 0.88, 0.78), Color(0.84, 0.88, 0.88)][n % 4] as Color
 	var tiles := [_t(S.VCT, Color(0.80, 0.78, 0.72)), _t(S.TERRAZZO, Color(0.80, 0.77, 0.71)), _t(S.VCT, Color(0.76, 0.77, 0.76)), _t(S.VCT, Color(0.82, 0.77, 0.66))][n / 4 % 4] as Color
 	var maple := _t(S.OAK, Color(0.80, 0.62, 0.42))
-	var block := _t(S.CMU_PAINTED if not old and n % 5 < 4 else S.PAINT, pale)
+	var block := _t(S.BLOCK_SMOOTH if not old and n % 5 < 4 else S.PAINT, pale)
 	f.wall = block
 	f.ceiling = _t(S.CEILING_2X4 if n % 3 > 0 else S.CEILING_2X2, WHITE)
 	if old and n % 2 == 0:
@@ -478,7 +478,7 @@ func _school(f: Dictionary, role: String) -> void:
 				_low(f, [S.TILE_SUBWAY, S.TILE_SQUARE, S.RAISED_PANEL][n % 3], [Color(0.72, 0.60, 0.42), Color(0.56, 0.66, 0.58), Color(0.50, 0.34, 0.21)][n % 3], 1.45)
 				f.floor = _t(S.TERRAZZO, Color(0.78, 0.74, 0.66))
 			elif n % 3 < 2:
-				_low(f, S.CMU_PAINTED, hue.lerp(Color(0.86, 0.85, 0.80), 0.25), 1.05)
+				_low(f, S.BLOCK_SMOOTH, hue.lerp(Color(0.86, 0.85, 0.80), 0.25), 1.05)
 			else:
 				_low(f, S.TILE_SQUARE, hue.lerp(Color(0.84, 0.83, 0.78), 0.55), 1.55)
 		"lobby":
@@ -487,15 +487,15 @@ func _school(f: Dictionary, role: String) -> void:
 			if old:
 				_low(f, S.RAISED_PANEL, Color(0.48, 0.32, 0.20), 1.45)
 		"kinder", "class1", "class2", "therapy", "group":
-			f.wall = _t(S.CMU_PAINTED if not old else S.PAINT, pick([Color(0.90, 0.84, 0.62), Color(0.74, 0.84, 0.88), Color(0.80, 0.88, 0.74), pale, Color(0.92, 0.80, 0.72)]))
+			f.wall = _t(S.BLOCK_SMOOTH if not old else S.PAINT, pick([Color(0.90, 0.84, 0.62), Color(0.74, 0.84, 0.88), Color(0.80, 0.88, 0.74), pale, Color(0.92, 0.80, 0.72)]))
 			f.floor = maple if old else pick([tiles, _t(S.CARPET_TILES, Color(0.42, 0.50, 0.58)), _t(S.CARPET_LOOP, Color(0.46, 0.47, 0.44)), tiles])
 		"class3", "class4", "music", "computer":
-			f.wall = _t(S.CMU_PAINTED if not old else S.PAINT, pick([pale, pale, soft, Color(0.84, 0.86, 0.80)]))
+			f.wall = _t(S.BLOCK_SMOOTH if not old else S.PAINT, pick([pale, pale, soft, Color(0.84, 0.86, 0.80)]))
 			f.floor = maple if old else pick([tiles, tiles, _t(S.CARPET_LOOP, Color(0.42, 0.44, 0.48))])
 			if old and n % 3 == 0:
 				_low(f, S.BEADBOARD, Color(0.50, 0.34, 0.21), 0.92)
 		"band":
-			f.wall = _t(S.WP_GRASSCLOTH if n % 2 else S.CMU_PAINTED, Color(0.80, 0.77, 0.69))
+			f.wall = _t(S.WP_GRASSCLOTH if n % 2 else S.BLOCK_SMOOTH, Color(0.80, 0.77, 0.69))
 			f.floor = _t(S.CARPET_LOOP, hue.lerp(Color(0.40, 0.40, 0.42), 0.6))
 		"boys", "girls":
 			var tile := [Color(0.62, 0.74, 0.80), Color(0.88, 0.88, 0.85), Color(0.84, 0.78, 0.60)][n % 3] as Color if role == "sc_boys" else [Color(0.88, 0.70, 0.70), Color(0.88, 0.88, 0.85), Color(0.84, 0.78, 0.60)][n % 3] as Color
@@ -506,19 +506,19 @@ func _school(f: Dictionary, role: String) -> void:
 			f.floor = _t(S.TILE_MOSAIC, Color(0.64, 0.66, 0.67)) if role == "sc_pool" else _t(S.EPOXY, Color(0.62, 0.62, 0.60))
 			f.ceiling = _t(S.METAL_DECK, Color(0.82, 0.83, 0.82)) if role == "sc_pool" else f.ceiling
 		"gym":
-			f.wall = _t(S.BRICK_GLAZED if old else S.CMU_PAINTED, Color(0.84, 0.78, 0.64) if old else Color(0.89, 0.88, 0.83))
+			f.wall = _t(S.BRICK_GLAZED if old else S.BLOCK_SMOOTH, Color(0.84, 0.78, 0.64) if old else Color(0.89, 0.88, 0.83))
 			if n % 3 > 0 and not old:
-				_low(f, S.CMU_PAINTED, hue.lerp(Color(0.86, 0.85, 0.80), 0.2), 2.4)
+				_low(f, S.BLOCK_SMOOTH, hue.lerp(Color(0.86, 0.85, 0.80), 0.2), 2.4)
 			f.floor = _t(S.GYM_FLOOR, Color(0.80, 0.62, 0.41))
 			f.ceiling = _t(S.METAL_DECK, Color(0.80, 0.81, 0.80))
 			f.skirt = SKIRT_DARK
 		"aud":
-			f.wall = [_t(S.WOOD_SLATS, Color(0.58, 0.42, 0.28)), _t(S.PAINT, Color(0.82, 0.76, 0.64)), _t(S.CMU_PAINTED, Color(0.66, 0.60, 0.52))][n % 3]
+			f.wall = [_t(S.WOOD_SLATS, Color(0.58, 0.42, 0.28)), _t(S.PAINT, Color(0.82, 0.76, 0.64)), _t(S.BLOCK_SMOOTH, Color(0.66, 0.60, 0.52))][n % 3]
 			_low(f, S.WOOD_PANEL if not old else S.RAISED_PANEL, Color(0.44, 0.30, 0.20), 1.2)
 			f.floor = _t(S.CARPET, hue.lerp(Color(0.24, 0.20, 0.20), 0.55))
 			f.ceiling = _t(S.PAINT, Color(0.44, 0.42, 0.40)) if not old else _t(S.COFFERED, Color(0.90, 0.85, 0.74))
 		"cafe":
-			_low(f, S.TILE_SQUARE if n % 2 else S.CMU_PAINTED, hue.lerp(Color(0.86, 0.84, 0.78), 0.35), 1.2)
+			_low(f, S.TILE_SQUARE if n % 2 else S.BLOCK_SMOOTH, hue.lerp(Color(0.86, 0.84, 0.78), 0.35), 1.2)
 			f.floor = _t(S.CHECKER, hue.lerp(WHITE, 0.72)) if n % 4 == 0 else tiles
 		"kitchen":
 			f.wall = _t(S.TILE_SQUARE, Color(0.88, 0.89, 0.86))
@@ -529,16 +529,16 @@ func _school(f: Dictionary, role: String) -> void:
 			if old:
 				_low(f, S.RAISED_PANEL, Color(0.50, 0.34, 0.21), 1.1)
 		"shop", "auto", "weld":
-			f.wall = _t(S.CMU_PAINTED, Color(0.82, 0.82, 0.76))
-			_low(f, S.CMU_PAINTED, [Color(0.36, 0.44, 0.48), Color(0.40, 0.48, 0.40), hue][n % 3], 1.2)
+			f.wall = _t(S.BLOCK_SMOOTH, Color(0.82, 0.82, 0.76))
+			_low(f, S.BLOCK_SMOOTH, [Color(0.36, 0.44, 0.48), Color(0.40, 0.48, 0.40), hue][n % 3], 1.2)
 			f.floor = _t(S.CONCRETE_FLOOR, Color(0.60, 0.59, 0.56))
 			f.ceiling = _t(S.METAL_DECK, Color(0.74, 0.75, 0.75))
 		"janitor", "store":
-			f.wall = _t(S.CMU_PAINTED, Color(0.84, 0.83, 0.77))
+			f.wall = _t(S.BLOCK_SMOOTH, Color(0.84, 0.83, 0.77))
 			f.floor = _t(S.CONCRETE_FLOOR, Color(0.60, 0.59, 0.56)) if role == "sc_janitor" else tiles
 		"weights":
-			f.wall = _t(S.CMU_PAINTED, Color(0.86, 0.85, 0.80))
-			_low(f, S.CMU_PAINTED, hue, 1.3)
+			f.wall = _t(S.BLOCK_SMOOTH, Color(0.86, 0.85, 0.80))
+			_low(f, S.BLOCK_SMOOTH, hue, 1.3)
 			f.floor = _t(S.RUBBER, Color(0.30, 0.31, 0.33))
 		"sensory":
 			f.wall = _t(S.PAINT, pick([Color(0.62, 0.70, 0.84), Color(0.72, 0.66, 0.84)]))
@@ -703,7 +703,7 @@ func _weed(f: Dictionary, role: String) -> void:
 					_low(f, S.METAL_PANEL, Color(0.76, 0.78, 0.78), 1.05)
 					f.floor = _t(S.TERRAZZO, Color(0.68, 0.70, 0.62)) if not lounge else _t(S.CARPET_HOTEL, Color(0.26, 0.44, 0.30))
 		"wd_back", "wd_stock":
-			f.wall = _t(S.CMU_PAINTED, Color(0.86, 0.87, 0.82))
+			f.wall = _t(S.BLOCK_SMOOTH, Color(0.86, 0.87, 0.82))
 			f.floor = _t(S.EPOXY, Color(0.62, 0.64, 0.62))
 		"wd_vault":
 			f.wall = _t(S.METAL_PANEL, Color(0.52, 0.54, 0.56))

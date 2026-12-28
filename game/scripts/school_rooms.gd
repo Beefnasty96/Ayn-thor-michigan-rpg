@@ -55,10 +55,10 @@ static func _halve(out: Array, here: PackedStringArray, planner: FloorPlanner) -
 	var rooms: Array = out.filter(func(c): return int(c.get("n", -1)) >= 0 and c.role == "classroom")
 	if rooms.size() < 3:
 		return
-	var small := 1
+	var small := 3 if rooms.size() > 5 else 2       # both restrooms, the janitor
 	for what in here:
 		small += 1 if what in HALF else 0
-	var pairs := clampi(ceili((small + 1) * 0.5), 1, maxi(1, rooms.size() / 3))
+	var pairs := clampi(ceili(small * 0.5), 1, maxi(1, rooms.size() / 3))
 	var door: Vector2 = planner.doors[0].c
 	var mid := (planner.lo + planner.up) * 0.5
 	for n in pairs:
@@ -135,6 +135,8 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 			var m: Dictionary = list[i]
 			var box: Rect2 = m.box
 			if given.has(i) and (given[i] != "" or not want[0] in THROUGH) or float(m.area) < float(want[2]) or minf(box.size.x, box.size.y) < float(want[3]):
+				continue
+			if what == "janitor" and float(m.area) > 34.0:
 				continue
 			var score := -absf(float(m.area) - float(want[1])) * (0.5 if float(m.area) > float(want[1]) else 0.35)
 			if what in ["office", "principal", "nurse"]:

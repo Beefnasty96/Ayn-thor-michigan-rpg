@@ -369,13 +369,14 @@ func _nurse() -> void:
 func _school_restroom(boys: bool) -> void:
 	var walls := s.walls.duplicate()
 	walls.sort_custom(func(a, b): return _from_door(a) > _from_door(b))
-	var most := clampi(int(s.area / 5.5), 1, 5)
+	var most := clampi(int(s.area / 5.0), 1, 8)
+	var look := _look(_choose("mf_stall"))          # all of them alike
 	var n := 0
 	var first := -1
 	for w: Dictionary in walls:
 		var go := true
 		while go and n < most:
-			var k := _add("mf_stall", 1.0, "corner", [w])
+			var k := _add("mf_stall", 1.0, "corner", [w], look)
 			go = k >= 0
 			n += 1 if go else 0
 			if first < 0:
@@ -706,7 +707,8 @@ func _music_room(band: bool) -> void:
 			list.append([chairs, cs, Rect2(p - Vector2(cs.x, cs.z) * 0.5, Vector2(cs.x, cs.z)), 0, wrapf(PI * 0.5 - out.angle(), -PI, PI)])
 	_set_out(list)
 	var piano := _add("piano", 0.95)
-	_seat_before(piano, "pianobench", 0.10)
+	if piano >= 0:
+		_seat_before(piano, "pianobench", 0.10)
 	_teacher(w)
 	_add_all([["bookcase", 0.8], ["vfile", 0.7], ["guest", 0.4]])
 	_hang("sc_posterteens" if not _low else "sc_posterkids", 2)

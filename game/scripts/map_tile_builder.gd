@@ -119,6 +119,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.pave(t)
 	Mall.level(t)
 	Mall.pave(t)
+	Schools.pave(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -180,6 +181,10 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
+		var t0_ := Time.get_ticks_usec()
+		out["school"] = SchoolExterior.build(t, plans, occ, ground)
+		print("   SCHOOL %s %.1f ms, %d vertices, %d fields" % [Vector2i(t.i, t.j), (Time.get_ticks_usec() - t0_) / 1000.0, out.school.tris[0].size() if out.school.has("tris") else 0, Schools.fields_on(Vector2i(t.i, t.j)).size()])
+		yards.runs.append_array(out.school.get("runs", []))              # round their courts and diamonds
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
@@ -193,7 +198,6 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
-		out["school"] = SchoolExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		var fittings := []
 		for chain: String in FITTINGS:

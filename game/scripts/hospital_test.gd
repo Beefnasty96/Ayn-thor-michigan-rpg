@@ -51,7 +51,7 @@ func run(main: Node, args: Dictionary) -> void:
 	var list := Hospital.all(_kind())
 	for hi in list.size():
 		var h: Dictionary = list[hi]
-		if hi < int(args.get("from", "0")) or hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if hi < int(args.get("from", "0")) or hi >= int(args.get("to", "99999")) or hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
 			continue
 		var tiles := {}
 		for b: Dictionary in h.bld:
@@ -158,7 +158,10 @@ func _count(e: Dictionary) -> void:
 	if not have.has(e.use):
 		have[e.use] = [0, 0, 0]
 	have[e.use][0] += 1
-	have[e.use][1] += int(not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g))
+	var fine: bool = not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g)
+	have[e.use][1] += int(fine)
+	if not fine:
+		print("     no %s in a %s of %.0f m2, %.1f x %.1f m, %d pieces" % [_must()[e.use], e.use, e.room.area, e.room.box.size.x, e.room.box.size.y, list.size()])
 	have[e.use][2] += list.size()
 
 
@@ -282,6 +285,29 @@ func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D,
 	node.queue_free()
 
 
+## Where to look at a site from: [[what, point, way it faces, height to look at, how far, how high the eye], ...]
+func _spots(h: Dictionary) -> Array:
+	var spots := []
+	for what: String in ["er", "main", "sign"]:
+		if h[what] is Array:
+			var d := Vector2.from_angle(deg_to_rad(h[what][2] + 24.0))
+			spots.append([what, Vector2(h[what][0], h[what][1]), d, 2.6 if what != "sign" else 1.8, {"er": 24.0, "main": 26.0, "sign": 9.0}[what], {"er": 2.2, "main": 3.0, "sign": 1.7}[what]])
+	if not h.pads.is_empty():
+		spots.append(["pad", Vector2(h.pads[0][0], h.pads[0][1]), Vector2.from_angle(0.7), 0.0, 20.0, 9.0])
+	var c := (h.box as Rect2).get_center() - Vector2(h.x, h.y0)
+	var way := Vector2.from_angle(deg_to_rad(h.main[2] + 20.0)) if h.main is Array else Vector2.RIGHT
+	spots.append(["whole", c, way, 10.0, 60.0 + (h.box as Rect2).size.length() * 0.62, 60.0])
+	return spots
+
+
+## The tiles a site is on.
+func _tiles(h: Dictionary) -> Dictionary:
+	var out := {}
+	for b: Dictionary in h.bld:
+		out[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+	return out
+
+
 func _outside(main: Node, args: Dictionary) -> void:
 	RenderingServer.render_loop_enabled = false
 	var cam := Camera3D.new()
@@ -296,24 +322,13 @@ func _outside(main: Node, args: Dictionary) -> void:
 		for h: Dictionary in Hospital.all(_kind()):
 			if not String(h.n).to_lower().contains(name.to_lower()):
 				continue
-			var tiles := {}
-			for b: Dictionary in h.bld:
-				tiles[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+			var tiles := _tiles(h)
 			main.player.global_position = world.to_scene(Vector2(h.x, h.y0), 300.0)
 			for k: Vector2i in tiles:
 				world.load_now(Vector2(k) * Hospital.TILE + Vector2.ONE * 500.0, 0)
 			for _f in 5:
 				await get_tree().process_frame          # (the world's origin moves along)
-			var spots := []           # [what, point, way it faces, height to look at, how far, how high the eye]
-			for what: String in ["er", "main", "sign"]:
-				if h[what] is Array:
-					var d := Vector2.from_angle(deg_to_rad(h[what][2] + 24.0))
-					spots.append([what, Vector2(h[what][0], h[what][1]), d, 2.6 if what != "sign" else 1.8, {"er": 24.0, "main": 26.0, "sign": 9.0}[what], {"er": 2.2, "main": 3.0, "sign": 1.7}[what]])
-			if not h.pads.is_empty():
-				spots.append(["pad", Vector2(h.pads[0][0], h.pads[0][1]), Vector2.from_angle(0.7), 0.0, 20.0, 9.0])
-			var c := (h.box as Rect2).get_center() - Vector2(h.x, h.y0)
-			var way := Vector2.from_angle(deg_to_rad(h.main[2] + 20.0)) if h.main is Array else Vector2.RIGHT
-			spots.append(["whole", c, way, 10.0, 60.0 + (h.box as Rect2).size.length() * 0.62, 60.0])
+			var spots := _spots(h)
 			for s: Array in spots:
 				if not s[0] in looks:
 					continue

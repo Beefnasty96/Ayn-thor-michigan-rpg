@@ -743,8 +743,44 @@ def main():
             log.flush()
             if n % 200 == 0:
                 mf.log(f"{n} done, {failed} failed")
+    share(out)
     report(out)
     write(out, a.out)
+
+
+# Whose a field is where several schools share their grounds: these come first, then the nearest.
+FIRST = {"foot": "hcm", "track": "hcm", "ball": "hcm", "ten": "hcm", "soc": "", "bas": "", "vol": "h", "play": "ec", "four": "ec", "gaga": "em"}
+
+
+def share(out):
+    """Each field belongs to one school, and is there once."""
+    found = defaultdict(list)                # 40 m cell -> [[kind, x, y, field, [schools], number]]
+    every = []
+    for f in out:
+        for q in f["f"]:
+            half = q[4] / 2 if q[0] == "ball" else 0         # (its x, y is home plate)
+            x = f["x"] + q[1] + half * math.cos(math.radians(q[3]))
+            y = f["y0"] + q[2] + half * math.sin(math.radians(q[3]))
+            near = 16 if q[0] in ("foot", "soc", "track", "ball") else 5
+            i, j = int(x // 40), int(y // 40)
+            same = next((o for a in (i - 1, i, i + 1) for b in (j - 1, j, j + 1) for o in found[a, b] if o[0] == q[0] and math.hypot(o[1] - x, o[2] - y) < near), None)
+            if same is None:
+                same = [q[0], x, y, []]
+                found[i, j].append(same)
+                every.append(same)
+            same[3].append((f, q))
+        f["f"] = []
+    for kind, x, y, of in every:
+        def far(f):
+            return min(math.hypot(f["x"] + w["o"][k] - x, f["y0"] + w["o"][k + 1] - y) for b in f["bld"] for w in b["w"] for k in range(0, len(w["o"]), 2))
+        schools = {id(f): f for f, _ in of}.values()
+        if len(schools) > 1:
+            first = FIRST[kind]
+            best = min(schools, key=lambda f: (first.index(f["k"]) if f["k"] in first else 9, far(f), f["n"]))
+        else:
+            best = of[0][0]
+        q = max((q for f, q in of if f is best), key=lambda q: (q[6], q[4] * q[5]))
+        best["f"].append(q)
 
 
 def report(out):

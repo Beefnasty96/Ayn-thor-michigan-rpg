@@ -38,6 +38,7 @@ const COLORS := [["1f3f8f", "f2b71f"], ["a01c2c", "f2f2f0"], ["1c6b3c", "f2f2f0"
 const KINDS := {"e": "elementary school", "m": "middle school", "h": "high school", "c": "school", "t": "career center", "s": "special education center", "a": "alternative school"}
 
 static var _mascots := {}
+static var _on_fields := {}        ## Vector2i -> [[school, field], ...]: those that reach onto a tile (behind Hospital._lock)
 static var _lock := Mutex.new()
 
 
@@ -115,6 +116,75 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 		if seg < 13.0 and d.use == "main" and not is_old(h):
 			out[d.q][0] = Facade.SHOP
 	return out
+
+
+# ------------------------------------------------------------------ its fields
+
+## Called once for each school that is read.
+static func place_fields(h: Dictionary) -> void:
+	var seen := []
+	for f: Array in h.f:
+		var c := Vector2(h.x, h.y0) + Vector2(f[1], f[2])
+		var far := Vector2(f[4], f[5]).length() * 0.5
+		if f[0] == "ball":
+			c += Vector2.from_angle(deg_to_rad(f[3])) * float(f[4]) * 0.5
+			far = float(f[4]) * 0.62
+		# (Some are on the map twice.)
+		if seen.any(func(o): return o[0] == f[0] and (o[1] as Vector2).distance_to(c) < (16.0 if f[0] in ["foot", "soc", "track", "ball"] else 5.0)):
+			continue
+		seen.append([f[0], c])
+		far += 14.0                       # stands and lamps beside it
+		for i in range(floori((c.x - far) / Hospital.TILE), floori((c.x + far) / Hospital.TILE) + 1):
+			for j in range(floori((c.y - far) / Hospital.TILE), floori((c.y + far) / Hospital.TILE) + 1):
+				if not _on_fields.has(Vector2i(i, j)):
+					_on_fields[Vector2i(i, j)] = []
+				_on_fields[Vector2i(i, j)].append([h, f])
+
+
+## [[school, field], ...] of all fields that reach onto a tile, "f" in the data: [kind, x, y, degrees, length, width, 1 if
+## it has lights]. Kinds: "foot"ball, "soc"cer, "track", "ball" (x, y is home plate), "ten"nis, "bas"ketball, "vol"leyball,
+## "four" square, "gaga" ball, "play"ground.
+static func fields_on(k: Vector2i) -> Array:
+	Hospital._lock.lock()
+	Hospital._read_around(k)
+	var out: Array = _on_fields.get(k, []).duplicate()
+	Hospital._lock.unlock()
+	return out
+
+
+## The ground under them: nothing grows on a track or in the wood chips.
+static func pave(t: Dictionary) -> void:
+	if t.get("open_water", false):
+		return
+	var m: int = t.m
+	var cell := Hospital.TILE / m
+	var lc: PackedByteArray = t.lc
+	var any := false
+	for e: Array in fields_on(Vector2i(t.i, t.j)):
+		var f: Array = e[1]
+		var c := Hospital._local(t, e[0], Vector2(f[1], f[2]))
+		var d := Hospital._way(f[3])
+		var a: float = float(f[4]) * 0.5
+		var b: float = float(f[5]) * 0.5
+		var bare: bool = not f[0] in ["foot", "soc"]
+		if f[0] == "ball":
+			a = float(f[4]) * 0.22            # the dirt of the infield
+			b = a * 1.25
+			c += d * a * 0.9
+		var r := Vector2(a, b).length()
+		for y in range(maxi(0, floori((c.y - r) / cell)), mini(m, ceili((c.y + r) / cell))):
+			for x in range(maxi(0, floori((c.x - r) / cell)), mini(m, ceili((c.x + r) / cell))):
+				var p := Vector2(x + 0.5, y + 0.5) * cell - c
+				var q := Vector2(absf(p.dot(d)), absf(p.cross(d)))
+				if q.x > a or q.y > b:
+					continue
+				var hard: bool = bare
+				if f[0] == "track":
+					hard = Vector2(maxf(q.x - (a - b), 0.0), q.y).length() > b * 0.68
+				lc[y * m + x] = GroundPaint.SPORTS | (GroundPaint.NO_VEG if hard else 0)
+				any = true
+	if any:
+		t.lc = lc
 
 
 # ------------------------------------------------------------------ whose school it is
