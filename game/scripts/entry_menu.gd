@@ -11,8 +11,10 @@ const OPEN_TIME := 0.45
 const PLAIN := Color(0.93, 0.91, 0.86)
 const PICKED := Color(0.13, 0.11, 0.08)
 
-## The player went through a window with glass still in it. Nothing hurts yet: for when there is health.
+## The player went through a window with glass still in it. Survivor decides what that does.
 signal cut_by_glass
+## They broke one with nothing in their hands.
+signal broke_by_hand
 
 var player: Player
 var world: WorldStreamer
@@ -33,7 +35,6 @@ var _hint: Label
 var _message: Label
 var _message_left := 0.0
 var _progress: ProgressBar
-var _red: ColorRect
 var _timer := 0.0
 var _asleep := 0                     ## physics steps until the player moves again
 var _stick := false                  ## pushed over, waiting to come back
@@ -96,7 +97,6 @@ func look() -> Dictionary:
 func _process(delta: float) -> void:
 	_message_left -= delta
 	_message.modulate.a = clampf(_message_left * 2.0, 0.0, 1.0)
-	_red.color.a = move_toward(_red.color.a, 0.0, delta * 0.5)
 	if player == null or not player.is_inside_tree():
 		return
 	if not busy.is_empty():
@@ -244,7 +244,11 @@ func pick(id: String) -> void:
 		"break":
 			# With the axe if it is in the hands, or else with whatever is, or an elbow.
 			var swung: bool = player.axe != null and player.axe.out and player.axe.swing("axe_swing")
-			_do("", 0.5 if swung else 0.2, func(): bullets.smash(t, t.hit, player.camera.global_basis.z * -3.0))
+			var bare := not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out)
+			_do("", 0.5 if swung else 0.2, func():
+				bullets.smash(t, t.hit, player.camera.global_basis.z * -3.0)
+				if bare:
+					broke_by_hand.emit())
 		"clear":
 			bullets.noise("bits", t.hit, -6.0)
 			_do("Clearing the glass", CLEAR_TIME, func(): openings.set_state(t, Openings.CLEARED))
@@ -260,9 +264,7 @@ func _door_middle(t: Dictionary) -> Vector3:
 func _climb(t: Dictionary, way: Dictionary) -> void:
 	if openings.state(t) == Openings.BROKEN:
 		player.climbed.connect(func():
-			_red.color.a = 0.45
 			bullets.noise("bits", player.global_position + Vector3.UP, -10.0)
-			say("You cut yourself on the broken glass.")
 			cut_by_glass.emit(), CONNECT_ONE_SHOT)
 	player.climb(way)
 
@@ -357,11 +359,6 @@ func _paint() -> void:
 
 
 func _build() -> void:
-	_red = ColorRect.new()
-	_red.color = Color(0.55, 0.0, 0.0, 0.0)
-	_red.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_red)
 	_menu = PanelContainer.new()
 	_menu.visible = false
 	var style := StyleBoxFlat.new()

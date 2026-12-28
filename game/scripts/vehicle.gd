@@ -48,6 +48,8 @@ var shows_player := false        ## the player's own body sits on it, see pose_p
 var look_back := 1.2             ## seconds until the view goes back to straight ahead
 var hold_view := 1.0             ## and how firmly
 var rear_handbrake := false      ## it holds the wheels that don't steer, not the driven ones
+var belted := false              ## whoever rides wears a seat belt: a crash hurts them half as much
+var shelters := false            ## closed all around: zombies outside can't reach whoever sits in it
 
 # --- controls, -1..1 or 0..1
 var gas := 0.0
@@ -72,6 +74,14 @@ var _still := 0.0
 var _stuck := 0.0
 var _waiting := false            ## frozen because the ground here isn't loaded
 var _held_velocity := Vector3.ZERO
+
+
+const CRASH := 7.0               ## m/s of speed lost or gained at once that hurts
+const MOMENT := 3                ## physics steps that count as at once
+
+## Hit something: the speed changed by so many m/s in a moment. Only while somebody rides.
+signal crashed(change: float)
+var _speeds: Array[Vector3] = [] ## of the last few steps
 
 
 func _init() -> void:
@@ -111,6 +121,7 @@ func place(world_xy: Vector2, yaw: float) -> void:
 	freeze = false
 	_still = 0.0
 	_stuck = 0.0
+	_speeds.clear()
 	global_transform = Transform3D(Basis(fwd.cross(n), n, -fwd), streamer.to_scene(world_xy, y + 0.12))
 
 
@@ -167,7 +178,9 @@ func _physics_process(delta: float) -> void:
 		_animate(delta)
 		return
 	if not _there():
+		_speeds.clear()
 		return
+	_feel()
 	var w := streamer.to_world(global_position)
 	var ground: Array = streamer.surface_at(w, global_position.y + 0.5)
 	_update_water(w, ground[0], delta)
@@ -175,6 +188,22 @@ func _physics_process(delta: float) -> void:
 	_assist(delta)
 	_park(delta)
 	_animate(delta)
+
+
+## A sudden stop is felt by whoever rides. Springs take longer than that, also after a jump.
+func _feel() -> void:
+	if rider == null:
+		_speeds.clear()
+		return
+	_speeds.append(linear_velocity)
+	if _speeds.size() <= MOMENT:
+		return
+	var was: Vector3 = _speeds.pop_front()
+	# Bouncing back doesn't make it worse than stopping dead.
+	var change := minf((linear_velocity - was).length(), maxf(was.length(), linear_velocity.length()))
+	if change > CRASH:
+		_speeds.clear()
+		crashed.emit(change)
 
 
 ## Is the ground here loaded? If not, hang on until it is. And never end up under the world.
@@ -380,6 +409,7 @@ func _get_up(delta: float) -> void:
 func righten() -> void:
 	var yaw := heading()
 	_stuck = 0.0
+	_speeds.clear()
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), global_position + Vector3.UP * 0.5)
