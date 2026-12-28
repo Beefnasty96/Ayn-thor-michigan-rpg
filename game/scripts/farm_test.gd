@@ -3,6 +3,8 @@ extends Node
 ## Automated check of the farms.
 ##   godot --headless -- --radius=0 --far=0 --farm=scan --at=LON,LAT [--tiles=9] [--skip=0] [--type=gambrel] [--look=in]
 ##       which there are on the tiles around there, what building them takes, and where to stand for a picture of each barn (or of its inside)
+##   godot --headless -- --radius=0 --far=0 --farm=cost --at=LON,LAT [--tiles=9]
+##       milliseconds to build the tiles around there, near and far ones
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --farm=1 --at=LON,LAT [--count=20] [--skip=0] [--type=gambrel]
 ##       walks into every barn of that tile through all its doors, up and down the ladders, and looks whether everything can be searched
 
@@ -26,7 +28,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 	if main.atv != null:
 		main.atv.queue_free()
 		main.atv = null
-	if args.farm == "scan":
+	if args.farm == "cost":
+		_build_cost(int(args.get("tiles", 9)))
+	elif args.farm == "scan":
 		_scan(int(args.get("tiles", 1)), int(args.get("skip", 0)), args.get("type", ""), args.get("look", "") == "in")
 	else:
 		await _visit(int(args.get("skip", 0)), int(args.get("count", 20)), args.get("type", ""))
@@ -56,6 +60,22 @@ static func ring(c: Vector2i, n: int) -> Vector2i:
 	var side := on / (2 * r)
 	var o := on % (2 * r) - r
 	return c + ([Vector2i(o, -r), Vector2i(r, o), Vector2i(-o, r), Vector2i(-r, -o)][side] as Vector2i)
+
+
+func _build_cost(count: int) -> void:
+	var c := world.tile_of(world.to_world(player.global_position))
+	for lod: int in [MapTileBuilder.LOD_NEAR, MapTileBuilder.LOD_FAR]:
+		var took := []
+		for n in count + 1:
+			var t := WorldStreamer._source(world.catalog, ring(c, maxi(n - 1, 0)))
+			if t.is_empty():
+				continue
+			var us := Time.get_ticks_usec()
+			MapTileBuilder.build(t, lod, world.assets.shared)
+			if n > 0:                                    # the first one loads what they all share
+				took.append((Time.get_ticks_usec() - us) / 1000.0)
+		took.sort()
+		print("AUTOTEST farm cost: %s tiles, middle %.0f ms, slowest %.0f ms, mean %.0f ms" % ["near" if lod == MapTileBuilder.LOD_NEAR else "far", took[took.size() / 2], took[-1], took.reduce(func(a, b): return a + b, 0.0) / took.size()])
 
 
 func _scan(count: int, skip: int, only: String, inside: bool) -> void:

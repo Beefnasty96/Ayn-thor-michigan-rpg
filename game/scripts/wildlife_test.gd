@@ -7,7 +7,8 @@ extends Node
 ##       lets each kind be, walks up to it, shoots it, takes its meat
 ##   godot --headless -- --radius=1 --far=0 --wildlife=cost --at=LON,LAT
 ##       milliseconds per frame with as many as there may be
-##   godot -- --radius=0 --far=0 --wildlife=views --shot=x.png --at=LON,LAT --kinds=doe,buck [--move=graze] [--away=5] [--yaw=0] [--look=left] [--at_m=X,Y]
+##   godot -- --radius=0 --far=0 --wildlife=views --shot=x.png --at=LON,LAT --kinds=doe,buck [--move=graze] [--away=5] [--yaw=0] [--look=left] [--at_m=X,Y] [--alt=1.7] [--scatter=1]
+##       [--on=wire or bark: they sit on the nearest one]
 ##       a picture of some of them in a row
 
 const EACH := ["doe", "buck", "fawn", "rabbit", "gray_squirrel", "red_squirrel", "hen_red", "rooster", "turkey", "pheasant", "grouse", "robin", "dove", "crow", "goose", "mallard", "woodpecker", "hawk", "monarch"]
@@ -388,8 +389,14 @@ func _view(args: Dictionary) -> void:
 	_put(player.global_position)
 	var yaw := -deg_to_rad(float(args.get("yaw", 0)))
 	player.set_look(yaw, deg_to_rad(float(args.get("pitch", -6))))
+	player.global_position.y += float(args.get("alt", 1.7)) - 1.7
 	main.cover.grow_now()
 	world.trees.grow_now()
+	for _round in 2:
+		world.update_interiors_now()
+		await get_tree().process_frame
+		while world.interiors_pending() > 0:
+			await get_tree().process_frame
 	var kinds: PackedStringArray = args.kinds.split(",")
 	var moves: PackedStringArray = args.get("move", "idle").split(",")
 	var away := float(args.get("away", 5))
@@ -400,6 +407,9 @@ func _view(args: Dictionary) -> void:
 		var n := Animal.new(kinds[q], q + 3)
 		n.herd = {"id": ["view"], "patch": ["view"], "all": [n], "home": Vector3.ZERO, "roam": 1.0, "near": false}
 		n.p = player.global_position + ahead * (away + (q % 2) * gap * 0.4) + side * (q - (kinds.size() - 1) * 0.5) * gap
+		if args.has("scatter"):
+			var f := fposmod(q * 0.618, 1.0)
+			n.p = player.global_position + (ahead * lerpf(away, away * 2.6, f) + side * lerpf(-1.0, 1.0, fposmod(q * 0.755 + 0.2, 1.0)) * lerpf(away, away * 2.6, f) * 0.75)
 		n.p.y = world.height_at(world.to_world(n.p)) + float(args.get("up", 0.0))
 		n.yaw = yaw + PI + deg_to_rad({"left": 80.0, "right": -80.0, "front": 0.0, "back": 180.0}.get(args.get("look", "left"), 80.0) + (q * 37 % 50) - 25)
 		n.play(moves[q % moves.size()], 0.0)
@@ -411,8 +421,44 @@ func _view(args: Dictionary) -> void:
 		n.think = 1e9
 		n.silent = 1e9
 		wild.animals.append(n)
+	if args.has("on"):
+		_sit(args.on, away)
 	main.prompt.visible = false
 	RenderingServer.render_loop_enabled = true
 	for _f in 6:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(args.path)
+
+
+## Everybody on one wire or trunk, and the camera in front of it.
+func _sit(on: String, away: float) -> void:
+	var first := wild.animals[0]
+	first.p = player.global_position
+	var spot := {}
+	if on == "bark":
+		spot = wild._tree_near(first.p, 90.0)
+	for _q in 400:
+		if on == "wire" and spot.get("on", "") != "wire":
+			spot = wild._perch(first, Vector3.INF, 80.0)
+	if spot.is_empty() or on == "wire" and spot.on != "wire":
+		_wrong("no %s here" % on)
+		return
+	var from: Vector3
+	for q in wild.animals.size():
+		var n := wild.animals[q]
+		if on == "bark":
+			n.tree = spot
+			n.around = 0.8 + q * 0.5
+			n.up = 1.4 + q * 0.35
+			n.pitch = 1.0
+			n.state = Animal.SIT
+			wild._on_bark(n)
+			from = spot.at + Vector3(sin(1.2), 0, cos(1.2)) * away + Vector3.UP * 0.2
+		else:
+			var along := Vector3(sin(spot.yaw + PI * 0.5), 0, cos(spot.yaw + PI * 0.5))
+			n.p = spot.p + along * (q - wild.animals.size() * 0.5) * 0.3
+			n.yaw = spot.yaw + (PI if q % 3 == 0 else 0.0)
+			from = spot.p + Vector3(sin(spot.yaw + 0.5), 0, cos(spot.yaw + 0.5)) * away - Vector3.UP * 2.2
+	player.global_position = from
+	var to := wild.animals[wild.animals.size() / 2].p - player.eyes()
+	player.set_look(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))

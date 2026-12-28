@@ -269,7 +269,7 @@ func bring(group: Dictionary, id: Array) -> Dictionary:
 					if not tree.is_empty():
 						_onto(n, tree)
 						n.up = n.rng.randf_range(1.5, 6.0)
-						n.up = minf(n.up, float(tree.high) * 0.6)
+						n.up = minf(n.up, float(tree.top) * 0.9)
 						_sit_on_bark(n)
 			"song", "flock":
 				if not n.swims and (n.key == "woodpecker" or n.rng.randf() < (0.45 if n.manner == "song" else 0.0)):
@@ -563,6 +563,8 @@ func _live(n: Animal, dt: float, d: float) -> void:
 		Animal.SIT:
 			if n.manner == "squirrel":
 				_hide_on_bark(n, dt)
+			elif n.tree.has("r") and d < 45.0:
+				_on_bark(n)
 		Animal.FEED, Animal.LOOK, Animal.ALERT:
 			n.speed = move_toward(n.speed, 0.0, dt * 8.0)
 			if n.manner == "flutter":
@@ -743,7 +745,7 @@ func _mind_squirrel(n: Animal) -> void:
 					_onto(n, n.tree)
 					n.state = Animal.CLIMB
 					n.pitch = 1.0
-					n.goal.y = minf(n.rng.randf_range(3.2, 7.5), float(n.tree.high) * 0.62)
+					n.goal.y = minf(n.rng.randf_range(3.2, 7.5), float(n.tree.top))
 					n.play("climb", 0.1, 1.6)
 			elif n.left < 0.0 or n.p.distance_to(n.goal) < 1.0:
 				_rest(n)
@@ -1012,7 +1014,9 @@ func _tree(t: Array, n: int) -> Dictionary:
 	var w: Dictionary = t[0].woods
 	var k: int = w.model[n]
 	var foot := TreeModels.trunk_at(TreeModels.limb(k, 0), 2.0 / w.size[n])
-	return {"at": t[0].node.to_global(w.at[n]), "r": float(foot[1]) * w.size[n] * 1.02 + 0.01, "high": TreeModels.height[k] * w.size[n], "wide": TreeModels.half[k] * w.size[n]}
+	var stem := TreeModels.limb(k, 0)
+	return {"at": t[0].node.to_global(w.at[n]), "r": float(foot[1]) * w.size[n] * 1.02 + 0.01, "high": TreeModels.height[k] * w.size[n], "wide": TreeModels.half[k] * w.size[n],
+		"stem": stem, "size": w.size[n], "top": (stem[-1][0] as Vector3).y * w.size[n] * 0.85, "key": [t[0].node, n]}
 
 
 ## Somewhere up: {"p", "on": "tree", "wire" or "bark", ...} or {}. away: where not to go; near: rather close to there.
@@ -1052,7 +1056,7 @@ func _perch(n: Animal, away: Vector3, reach: float, near := Vector3.INF) -> Dict
 			continue
 		if n.key == "woodpecker":
 			tree["on"] = "bark"
-			tree["up"] = n.rng.randf_range(2.0, minf(7.0, float(tree.high) * 0.55))
+			tree["up"] = minf(n.rng.randf_range(2.0, 7.0), float(tree.top))
 			tree["p"] = tree.at + Vector3.UP * float(tree.up)
 			return tree
 		# On the outside of the crown.
@@ -1167,8 +1171,18 @@ func _onto(n: Animal, tree: Dictionary) -> void:
 	n.state = Animal.CLIMB
 
 
+## Puts it on the bark: trunks lean and bend, and a tree is turned to where the camera was when it came near (NearTrees).
 func _on_bark(n: Animal) -> void:
-	n.p = n.tree.at + Vector3(sin(n.around), 0, cos(n.around)) * float(n.tree.r) * lerpf(1.0, 0.62, clampf(n.up / float(n.tree.high), 0.0, 1.0)) + Vector3.UP * n.up
+	var size: float = n.tree.size
+	var here := TreeModels.trunk_at(n.tree.stem, n.up / size)
+	var next := TreeModels.trunk_at(n.tree.stem, n.up / size + 0.3)
+	var model: Variant = world.trees._shown.get(n.tree.key)
+	var eye := get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else player.global_position
+	var turn := (model as Node3D).basis.orthonormalized() if is_instance_valid(model) else Basis(Vector3.UP, atan2(eye.x - n.tree.at.x, eye.z - n.tree.at.z))
+	n.lean = turn * (((next[0] - here[0]) as Vector3) + Vector3.UP * 0.001).normalized()
+	var out := Vector3(sin(n.around), 0, cos(n.around))
+	out = (out - n.lean * out.dot(n.lean)).normalized()
+	n.p = n.tree.at + turn * (here[0] as Vector3) * size + out * float(here[1]) * size
 
 
 func _sit_on_bark(n: Animal) -> void:
@@ -1216,6 +1230,8 @@ func _hide_on_bark(n: Animal, dt: float) -> void:
 		_on_bark(n)
 	else:
 		n.play("alert", 0.15)
+		if near:
+			_on_bark(n)                      # the tree may have turned
 
 
 # ------------------------------------------------------------------ in the air

@@ -75,6 +75,7 @@ var herd: Dictionary             ## {"all": [Animal], "home": place in the scene
 var tree := {}                   ## the one it is on: {"at", "r": thickness, "high"}
 var around := 0.0                ## where on the trunk, and how high
 var up := 0.0
+var lean := Vector3.UP           ## which way the trunk goes there
 var swims := false
 var health := 1.0
 var bleeds := 0.0                ## how much, 0 to 1
@@ -168,7 +169,8 @@ func place() -> Transform3D:
 	if state == CLIMB or (state == SIT and not tree.is_empty() and tree.has("r")):
 		# On a trunk: the bark is its ground, and forward is up or down.
 		var out := Vector3(sin(around), 0, cos(around))
-		var ahead := Vector3.UP * (1.0 if pitch >= 0.0 else -1.0)
+		out = (out - lean * out.dot(lean)).normalized()
+		var ahead := lean * (1.0 if pitch >= 0.0 else -1.0)
 		b = Basis(out.cross(ahead), out, ahead)
 	else:
 		b = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -pitch)
