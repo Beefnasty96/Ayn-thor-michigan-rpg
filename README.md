@@ -29,6 +29,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
   make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
+  make_capitol_textures.py  draws the paintings, carpets, flags and patterns of the State Capitol
   make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   trees/            draws the leaves and bark of Michigan's 134 trees and 21 shrubs and grows 1,165 models of them
@@ -875,6 +876,34 @@ Harbor), Grand Traverse Mall (Traverse City), Delta Plaza Mall (Escanaba), Midto
 - Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --mall=scan [--only=lansing] [--part=0/4] [--furnish=1]`,
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --mall=walk --only=lansing`, and with a display `--mall=inside` and `--mall=outside`
   (see `mall_test.gd`).
+
+## The State Capitol
+![The Capitol in Lansing from the east lawn](docs/screenshots/capitol/front.jpg)
+![Looking up into the dome](docs/screenshots/capitol/dome.jpg)
+![The House of Representatives](docs/screenshots/capitol/house.jpg)
+![The Senate](docs/screenshots/capitol/senate.jpg)
+![The State Library](docs/screenshots/capitol/library.jpg)
+![Downtown Lansing from the lantern on top of the dome](docs/screenshots/capitol/outlook.jpg)
+
+The Michigan State Capitol stands in Lansing (42.7336, -84.5553) as Elijah E. Myers built it, outside and inside, with every room open.
+
+- **Outside**: outline, dome and all heights are measured in the public laser scan of Ingham County. Portico, stairs, balustrades,
+  chimneys, the statue of Austin Blair, cannons, flags and lamps (`capitol_exterior.gd`).
+- **Inside** (`capitol_builder.gd`), five floors, 142 rooms: the rotunda with its floor of 976 panes of glass, galleries on every
+  floor, the eight muses and the starry eye of the dome; House (110 desks) and Senate (38) with their public galleries, the old
+  Supreme Court, the State Library with its iron galleries, the Governor's rooms, committee rooms and offices, a gift shop and exhibits
+  on the ground floor. About 3,500 pieces of furniture, 1,874 of them can be searched.
+- **Up into the dome**: a door on the fourth floor's gallery says TO THE DOME. Behind it a stair goes to the attic (from there a door leads to the roof), round
+  the inner dome to the ring of columns, to a platform under the outer shell where somebody has camped, and by a winding stair
+  to the lantern, 62 m up, with a walk round it.
+- **Least certain**: which office is behind which door, and the way up between the two shells of the dome, are made up. The real paintings
+  are only hinted at. The visitor center under the north lawn (Heritage Hall) is missing, only its skylights are there. Windows
+  can't be opened or broken.
+- `capitol.gd` has the measures. `capitol_kit.gd` draws walls, arches, vaults and stairs, `capitol_furnish.gd` and `capitol_maker.gd` the furniture
+  (`furniture_capitol.gd`, ids `cp_`). The 89 pictures are on a sheet of their own, `capitol.jpg`, by `tools/make_capitol_textures.py`.
+- Tests, with Lansing's map pack downloaded: `--headless --fixed-fps 60 -- --radius=0 --far=0 --capitol=check` finds everything one can't
+  get to on foot, `--capitol=walk` lets the player walk from the lawn to 15 places up to the lantern, and with a display
+  `--capitol=views --shot=out.png` takes pictures (see `capitol_test.gd`).
 
 ## Build more of Michigan
 
