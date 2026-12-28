@@ -359,8 +359,8 @@ func park(res: Dictionary, runs_: Array) -> Array:
 		var rng := _rng(car.at, 1806)
 		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
 	_at_houses()
-	_at_pumps(res.get("gas", {}).get("pumps", []))
 	_haulers(res.get("allmart", {}).get("trailers", PackedVector2Array()))
+	_at_pumps(res.get("gas", {}).get("pumps", []))
 	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()))
 	for spot: Dictionary in res.get("parking", []):
 		var cell := _cell(spot.at)
