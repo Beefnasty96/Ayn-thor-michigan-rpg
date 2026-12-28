@@ -27,8 +27,8 @@ const LOOKS := {
 const ROOFS := {"metal": Color(0.34, 0.28, 0.23), "metalred": Color(0.74, 0.73, 0.70), "metalwhite": Color(0.52, 0.14, 0.12)}
 const SHINGLES := [Color(0.36, 0.33, 0.31), Color(0.42, 0.35, 0.29), Color(0.30, 0.31, 0.33), Color(0.45, 0.26, 0.21)]
 
-const NOSE := 1.15                 ## from the door to the bumper of an engine
-const BEHIND := 0.9                ## free behind it
+const NOSE := 1.15                 ## from the door to the bumper of an engine, if there is room
+const BEHIND := 0.9                ## free behind it, the same
 const MOST := 3                    ## engines at one station, at least one
 
 
@@ -134,10 +134,15 @@ static func engines(b: Dictionary, doors: Array) -> Array:
 	front.sort_custom(func(p, q): return absf(float(p.n) - (front.size() - 1) * 0.5) < absf(float(q.n) - (front.size() - 1) * 0.5))
 	var had := {}
 	var most := count(h, front.size())
-	for i in front.size():
-		if out.size() >= most:
+	# (Where none fits: closer to the walls, and behind the doors at the back.)
+	var tries := front.map(func(d): return [d, NOSE, BEHIND])
+	for d: Dictionary in front + doors.filter(func(d): return d.get("use", "") == "back"):
+		tries.append([d, 0.45, 0.35])
+	for i in tries.size():
+		if out.size() >= most or i >= front.size() and not out.is_empty():
 			break
-		var d: Dictionary = front[i]
+		var d: Dictionary = tries[i][0]
+		var nose: float = tries[i][1]
 		var into: Vector2 = d["in"]
 		var side := Vector2(into.y, -into.x)
 		var deep := INF
@@ -148,12 +153,17 @@ static func engines(b: Dictionary, doors: Array) -> Array:
 					deep = minf(deep, (hit as Vector2).distance_to(d.c + side * x))
 		if deep == INF:
 			continue
-		var kind := _which(h, out.size(), deep - NOSE - BEHIND, d, had)
+		var kind := _which(h, out.size(), deep - nose - float(tries[i][2]), d, had)
 		if kind == "":
 			continue
 		had[kind] = int(had.get(kind, 0)) + 1
 		var shape: Dictionary = CarCatalog.SHAPES[CarCatalog.ALL[kind].shape]
-		out.append({"kind": kind, "at": d.c + into * (NOSE + float(shape.long) * 0.5), "to": -into, "deep": float(shape.long), "wide": float(shape.wide), "door": d, "n": i * 2})
+		out.append({"kind": kind, "at": d.c + into * (nose + float(shape.long) * 0.5), "to": -into, "deep": float(shape.long), "wide": float(shape.wide), "door": d, "n": i * 2})
+	if out.is_empty() and not front.is_empty():
+		# The hall is too small for any: it waits outside.
+		var d: Dictionary = front[0]
+		var shape: Dictionary = CarCatalog.SHAPES[CarCatalog.ALL.fire_brush.shape]
+		out.append({"kind": "fire_brush", "at": d.c - d["in"] * (1.4 + float(shape.long) * 0.5), "to": -(d["in"] as Vector2), "deep": float(shape.long), "wide": float(shape.wide), "door": d, "n": 0, "outside": true})
 	return out
 
 
@@ -181,7 +191,7 @@ static func lanes(plan: Dictionary, fr: InteriorBuilder.Frame) -> Array:
 			continue
 		var deep := 2.6 if d.use == "back" else 4.0
 		for e: Dictionary in plan.get("engines", []):
-			if e.door.use == d.use and int(e.door.n) == int(d.n):
+			if not e.has("outside") and e.door.use == d.use and int(e.door.n) == int(d.n):
 				deep = maxf(deep, (e.at as Vector2).distance_to(d.c) + float(e.deep) * 0.5 + 0.5)
 		var side: Vector2 = d.e * (minf(float(d.w), 3.4) * 0.5)
 		var r := Rect2(fr.to_f(d.c - side), Vector2.ZERO)

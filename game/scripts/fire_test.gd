@@ -133,7 +133,7 @@ func _engines(main: Node, args: Dictionary) -> void:
 	var each := {}                   # engines at a station -> stations
 	for h: Dictionary in _sites():
 		n += 1
-		if n % every != 0 or n / every % int(part[1]) != int(part[0]) or args.has("only") and not _fits(h, args):
+		if n % every != 0 or n / every % int(part[1]) != int(part[0]) or args.has("only") and not Array(String(args.only).split(",")).any(func(o): return _fits(h, {"only": o})):
 			continue
 		var tiles := {}
 		for b: Dictionary in h.bld:
@@ -160,7 +160,7 @@ func _engines(main: Node, args: Dictionary) -> void:
 					var side := way.orthogonal()
 					for q: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
 						var p: Vector2 = e.at + way * q.x * float(e.deep) * 0.5 + side * q.y * float(e.wide) * 0.5
-						if ring.size() > 2 and not Geometry2D.is_point_in_polygon(p, ring):
+						if ring.size() > 2 and not e.has("outside") and not Geometry2D.is_point_in_polygon(p, ring):
 							bad += 1
 							print("  %s: %s sticks out at %s of %s" % [h.n, e.kind, p, k])
 							break

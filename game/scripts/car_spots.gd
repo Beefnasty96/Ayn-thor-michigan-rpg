@@ -397,7 +397,9 @@ func _engines() -> void:
 			# (Whoever parks before a fire station is towed.)
 			_take_place(e.door.c + way * 1.0, e.door.c + way * 7.0, float(e.door.w) * 0.5)
 			out.append({"id": "%d_%d_f%d_%d" % [t.i, t.j, bi, int(e.n)], "kind": e.kind, "look": maxi(CarCatalog.ENGINES.find(Firehouse.paint(plans[bi].hosp)), 0), "at": e.at, "yaw": atan2(-way.x, -way.y),
-				"how": "fleet", "home": "%d_%d_%d" % [t.i, t.j, bi], "floor": float(plans[bi].floor)})
+				"how": "fleet", "home": "%d_%d_%d" % [t.i, t.j, bi]})
+			if not e.has("outside"):
+				out[-1]["floor"] = float(plans[bi].floor)
 
 
 ## Silos and machines of farms, tents and huts of campgrounds: no building, but in the way.
