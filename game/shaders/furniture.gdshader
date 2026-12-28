@@ -2,8 +2,13 @@
 //   An alpha of 1 (255) means the weed shops' own sheet: red = which print, green = how bright.
 //   UV = meters along and up the surface.
 //   CELLAR (see WorldAssets.cellar_materials): in a basement, lit by its lamps.
+//   LOOSE (see WorldAssets.loose_material): something small out in the open, in the sun, or where only a part of the day gets in.
 shader_type spatial;
+#ifdef LOOSE
+render_mode cull_disabled;
+#else
 render_mode cull_disabled, ambient_light_disabled;   // lit like the rooms, see interior.gdshader
+#endif
 
 #include "res://shaders/skins.gdshaderinc"
 #include "res://shaders/weed_skins.gdshaderinc"
@@ -39,6 +44,10 @@ void vertex() {
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
+#ifdef LOOSE
+instance uniform float lit : hint_range(0.0, 1.0) = 1.0;        // how much of the day there is
+#define SUN_PART (lit > 0.95 ? 1.0 : 0.0)
+#endif
 #include "res://shaders/sunlight.gdshaderinc"
 
 void fragment() {
@@ -69,7 +78,13 @@ void fragment() {
 #ifdef CELLAR
 	light = cellar_light(v_place, n) * (FRONT_FACING ? 1.0 : 0.55);
 #endif
+#ifdef LOOSE
+	EMISSION = vec3(0.0);
+	AO = lit;
+	AO_LIGHT_AFFECT = 0.0;
+#else
 	EMISSION = albedo * light;
+#endif
 	if (v_layer == 189) EMISSION = pow(COLOR.rgb, vec3(2.2)) * vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
 	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234 || v_layer == 271 || v_layer == TS_KIOSK || v_layer == TS_TILL || v_layer == BQ_KIOSK || v_layer == BQ_TILL) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL, CB_TILL, TS_KIOSK, TS_TILL, BQ_KIOSK, BQ_TILL)
 	else if (v_layer == 211) EMISSION = albedo * 0.8;                // fish tanks (WJ_FISH)

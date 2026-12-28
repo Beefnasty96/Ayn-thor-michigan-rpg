@@ -151,12 +151,15 @@ func _onion(c: Vector3, r: float, thick := 0.3, n := 10) -> void:
 
 ## A glass with a stem and something pink in it.
 func _coupe(x: float, y: float, z: float, h: float, col := BLUSH, n := 7) -> void:
+	thing("coupe_glass")
 	turned(x, z, [Vector2(h * 0.22, y), Vector2(h * 0.03, y + h * 0.05), Vector2(h * 0.03, y + h * 0.42), Vector2(h * 0.34, y + h * 0.62), Vector2(h * 0.36, y + h * 0.80)], n, GLASS)
 	turned(x, z, [Vector2(h * 0.34, y + h * 0.78), Vector2(h * 0.24, y + h * 0.92), Vector2(0.0, y + h)], n, col)
+	done()
 
 
 ## A bottle of scent with a bulb to squeeze. It is sauce.
 func _scent(x: float, y: float, z: float, h: float, q: int) -> void:
+	thing("sauce_scent")
 	var c := Color(SCENTS[q % 4], K.ENAMEL / 255.0)
 	if q % 2:
 		soft(x - h * 0.26, x + h * 0.26, y, y + h * 0.60, z - h * 0.13, z + h * 0.13, h * 0.08, c)
@@ -167,10 +170,12 @@ func _scent(x: float, y: float, z: float, h: float, q: int) -> void:
 	bar([Vector3(x, y + h * 0.82, z), Vector3(x + h * 0.26, y + h * 0.76, z + h * 0.10), Vector3(x + h * 0.36, y + h * 0.58, z + h * 0.16)], h * 0.018, BORDEAUX, 4)
 	_ball(Vector3(x + h * 0.37, y + h * 0.50, z + h * 0.16), h * 0.09, BORDEAUX)
 	detail(false)
+	done()
 
 
 ## A lipstick, standing. col: what is in it.
 func _lipstick(x: float, y: float, z: float, h: float, col := ROUGE, n := 9) -> void:
+	thing("lipstick")
 	var r := h * 0.15
 	turned(x, z, [Vector2(r, y), Vector2(r, y + h * 0.46), Vector2(r * 0.84, y + h * 0.46), Vector2(r * 0.84, y + h * 0.60), Vector2(r * 0.68, y + h * 0.60)], n, GILT)
 	turned(x, z, [Vector2(r * 0.66, y + h * 0.58), Vector2(r * 0.66, y + h * 0.80)], n, col)
@@ -184,6 +189,7 @@ func _lipstick(x: float, y: float, z: float, h: float, col := ROUGE, n := 9) -> 
 		var o: Vector3 = s[q + 1]
 		quad(Vector3(p.x, y + h * 0.80, p.z), Vector3(o.x, y + h * 0.80, o.z), o, p, Vector3(p.x + o.x - 2.0 * x, 0.0, p.z + o.z - 2.0 * z).normalized(), col, Vector2.ZERO, Vector2(0.1, 0), Vector2(0.1, 0.1), Vector2(0, 0.1))
 		quad(Vector3(x, y + h * 0.90, z), p, o, o, Vector3(-0.7, 0.7, 0.0), col.lightened(0.08), Vector2.ZERO, Vector2(0.1, 0), Vector2(0.1, 0.1), Vector2(0.1, 0.1))
+	done()
 
 
 ## A frame of gold round a picture, with knobs at its corners. The picture is the caller's.
@@ -306,9 +312,11 @@ func mascot(x: float, z: float, h: float, sitting := false) -> void:
 
 ## What comes on a tray wears a crown.
 func _burger(x: float, y: float, z: float, r := 0.05) -> void:
+	thing("burger")
 	super(x, y, z, r)
 	if brand == McFatface.QUEEN:
 		crown(Vector3(x, y + r * 1.22, z), r * 0.42, r * 0.62, 5)
+	done()
 
 
 # ------------------------------------------------------------------ the counter
@@ -376,6 +384,7 @@ func _bq_counter() -> void:
 
 ## A velvet cushion with a tassel at each corner.
 func _cushion(x: float, y: float, z: float, r: float) -> void:
+	thing("velvet_cushion")
 	soft(x - r, x + r, y, y + 0.11, z - r * 0.8, z + r * 0.8, 0.05, BORDEAUX)
 	detail(true)
 	for sx: float in [-1.0, 1.0]:
@@ -383,15 +392,18 @@ func _cushion(x: float, y: float, z: float, r: float) -> void:
 			_ball(Vector3(x + sx * r, y + 0.055, z + sz * r * 0.8), 0.022, GILT)
 			rod(Vector3(x + sx * r, y + 0.05, z + sz * r * 0.8), Vector3(x + sx * (r + 0.02), y + 0.005, z + sz * (r * 0.8 + 0.02)), 0.012, GILT, 4)
 	detail(false)
+	done()
 
 
 ## Onion rings on a post, like bracelets.
 func _ring_post(x: float, y: float, z: float, h: float, r: float) -> void:
+	thing("onion_rings")
 	turned(x, z, [Vector2(r * 1.15, y), Vector2(r * 1.1, y + 0.02), Vector2(0.014, y + 0.03), Vector2(0.012, y + h - 0.03)], 9, GILT)
 	_ball(Vector3(x, y + h - 0.02, z), 0.022, GILT)
 	var n := int((h - 0.08) / (r * 0.31))
 	for q in n:
 		_onion(Vector3(x + rng.randf_range(-0.008, 0.008), y + 0.022 + r * 0.31 * q, z + rng.randf_range(-0.008, 0.008)), r, 0.30, 8)
+	done()
 
 
 # ------------------------------------------------------------------ behind it
@@ -582,6 +594,7 @@ func _bq_table() -> void:
 
 ## A candlestick with arms. What burns are fries.
 func _candles(x: float, y: float, z: float, h: float, n: int) -> void:
+	thing("candlestick")
 	turned(x, z, [Vector2(h * 0.22, y), Vector2(h * 0.20, y + h * 0.04), Vector2(h * 0.035, y + h * 0.10), Vector2(h * 0.025, y + h * 0.62)], 8, GILT)
 	for q in n:
 		var s := (q - (n - 1) * 0.5) / maxf(1.0, (n - 1) * 0.5)
@@ -591,6 +604,7 @@ func _candles(x: float, y: float, z: float, h: float, n: int) -> void:
 		turned(a, z, [Vector2(h * 0.02, top - h * 0.02), Vector2(h * 0.05, top)], 7, GILT)
 		box(a - h * 0.016, a + h * 0.016, top, top + h * 0.17, z - h * 0.016, z + h * 0.016, Color(0.96, 0.78, 0.30, K.PLASTIC / 255.0), SIDES | TOP)
 		turned(a, z, [Vector2(0.0, top + h * 0.16), Vector2(h * 0.020, top + h * 0.20), Vector2(0.0, top + h * 0.26)], 5, Color(1.0, 0.78, 0.34, K.AM_LAMP / 255.0))
+	done()
 
 
 func _bq_chair() -> void:
@@ -723,10 +737,14 @@ func _bq_vanity() -> void:
 			1: _lipstick(x, _h, z, 0.11, _gem(0) if rng.randf() < 0.6 else BLUSH, 6)
 			2:
 				# A puff on its box.
+				thing("powder_puff")
 				turned(x, z, [Vector2(0.05, _h), Vector2(0.05, _h + 0.04), Vector2(0.0, _h + 0.04)], 9, GILT)
 				_ball(Vector3(x, _h + 0.055, z), 0.035, BLUSH)
+				done()
 			_:
+				thing("rouge_tin")
 				turned(x, z, [Vector2(0.045, _h), Vector2(0.040, _h + 0.02), Vector2(0.0, _h + 0.02)], 9, ROUGE)
+				done()
 		x += rng.randf_range(0.11, 0.18)
 
 
@@ -790,8 +808,10 @@ func _bq_magrack() -> void:
 		for k in n:
 			var x := _w * (k + 0.5) / n
 			inside(Transform3D(Basis(Vector3.RIGHT, -0.22), Vector3(x, y, z - 0.01)), func():
+				thing("magazine")
 				box(-s * 0.5, s * 0.5, 0.0, s, -0.03, 0.0, SATIN, ALL & ~FRONT)
-				quarter(-s * 0.5, s * 0.5, 0.0, s, 0.001, K.BQ_MAGS, (q + k * 3) % 4))
+				quarter(-s * 0.5, s * 0.5, 0.0, s, 0.001, K.BQ_MAGS, (q + k * 3) % 4)
+				done())
 		rod(Vector3(0.02, y + 0.06, z + 0.03), Vector3(_w - 0.02, y + 0.06, z + 0.03), 0.007, GILT, 5)
 	box(0.0, _w, _h - 0.03, _h, 0.0, _dp * 0.5, GILT)
 
@@ -1048,12 +1068,16 @@ func _bq_tasting() -> void:
 	var n := maxi(3, int(_w / 0.42))
 	for q in n:
 		var x := _w * (q + 0.5) / n
+		thing("plate")
 		turned(x, _dp * 0.5, [Vector2(0.15, _h), Vector2(0.17, _h + 0.015), Vector2(0.0, _h + 0.012)], 14, SATIN)
+		done()
 		if q == n / 2:
 			_burger(x, _h + 0.014, _dp * 0.5, 0.075)
 			continue
+		thing("serving_cover")
 		turned(x, _dp * 0.5, [Vector2(0.135, _h + 0.015), Vector2(0.13, _h + 0.08), Vector2(0.09, _h + 0.14), Vector2(0.0, _h + 0.165)], 14, St.CHROME)
 		_ball(Vector3(x, _h + 0.18, _dp * 0.5), 0.018, GILT)
+		done()
 
 
 # ------------------------------------------------------------------ the crew
@@ -1117,10 +1141,12 @@ func _bq_wigs() -> void:
 				continue
 			var x := _w * (k + 0.5) / m
 			var z := _dp * 0.5
+			thing("bun_wig")
 			turned(x, z, [Vector2(0.03, y + 0.025), Vector2(0.03, y + 0.07), Vector2(0.055, y + 0.10), Vector2(0.065, y + 0.17), Vector2(0.0, y + 0.22)], 8, BLUSH)
 			var c: Color = [LOCKS, Color(0.90, 0.72, 0.36, K.PLASTIC / 255.0), Color(0.16, 0.12, 0.14, K.PLASTIC / 255.0), Color(0.86, 0.36, 0.60, K.PLASTIC / 255.0)][rng.randi() % 4]
 			turned(x, z - 0.012, [Vector2(0.076, y + 0.09), Vector2(0.082, y + 0.17), Vector2(0.05, y + 0.225)], 8, c)
 			turned(x, z - 0.012, [Vector2(0.050, y + 0.215), Vector2(0.066, y + 0.240), Vector2(0.050, y + 0.285), Vector2(0.0, y + 0.305)], 8, BUN if k % 2 == 0 else c)
+			done()
 
 
 ## Heels. None of them is for work.
@@ -1142,6 +1168,7 @@ func _bq_shoes() -> void:
 
 ## A shoe with a high heel, pointing at you.
 func _heel(x: float, y: float, z: float, c: Color) -> void:
+	thing("high_heel")
 	var a := [Vector3(0, 0.0, 0.11), Vector3(0, 0.004, 0.045), Vector3(0, 0.075, -0.05), Vector3(0, 0.090, -0.085)]
 	var wide := [0.012, 0.034, 0.024, 0.024]
 	for q in 3:
@@ -1154,6 +1181,7 @@ func _heel(x: float, y: float, z: float, c: Color) -> void:
 	turned(x, z + 0.075, [Vector2(0.034, y + 0.002), Vector2(0.030, y + 0.028), Vector2(0.0, y + 0.034)], 7, c, 0.95, 1.2)
 	soft(x - 0.026, x + 0.026, y + 0.070, y + 0.135, z - 0.095, z - 0.060, 0.012, c)
 	rod(Vector3(x, y + 0.085, z - 0.080), Vector3(x, y, z - 0.075), 0.008, c, 5)
+	done()
 
 
 # ------------------------------------------------------------------ the stock room, the cooler, the office
@@ -1175,7 +1203,9 @@ func _bq_shelf() -> void:
 					if rng.randf() < 0.88:
 						var n := rng.randi_range(1, 3) if q < 3 else 1
 						for k in n:
+							thing("paper_crown")
 							crown(Vector3(x, y + 0.05 * k, _dp * 0.5), 0.085, 0.12, 6, [GILT, BLUSH, ROYAL][(q + int(x * 5.0)) % 3], true)
+							done()
 					x += 0.225
 			"rings":
 				var n := maxi(2, int((_w - 0.04) / 0.36))
@@ -1183,8 +1213,10 @@ func _bq_shelf() -> void:
 					var a := lerpf(0.02, _w - 0.02, float(k) / n) + 0.01
 					var b := lerpf(0.02, _w - 0.02, float(k + 1) / n) - 0.01
 					var h := minf(room, 0.22)
+					thing("ring_box")
 					box(a, b, y, y + h, 0.04, _dp - 0.04, ROYAL if k % 2 else BLUSH, SIDES)
 					flat(a + 0.008, b - 0.008, 0.05, _dp - 0.05, y + h - 0.02, K.of(K.BQ_RINGS, WHITE))
+					done()
 			"scents":
 				var x := 0.12
 				while x < _w - 0.08:
@@ -1201,12 +1233,14 @@ func _bq_shelf() -> void:
 
 ## A round box with a bow.
 func _hatbox(x: float, y: float, z: float, r: float, h: float, c: Color) -> void:
+	thing("hat_box")
 	turned(x, z, [Vector2(r, y), Vector2(r, y + h - 0.05)], 16, c)
 	turned(x, z, [Vector2(r * 1.04, y + h - 0.06), Vector2(r * 1.04, y + h - 0.004), Vector2(0.0, y + h)], 16, GILT)
 	detail(true)
 	for s: float in [-1.0, 1.0]:
 		soft(x + minf(s * 0.01, s * 0.09), x + maxf(s * 0.01, s * 0.09), y + h, y + h + 0.03, z - 0.03, z + 0.03, 0.012, ROUGE)
 	detail(false)
+	done()
 
 
 func _bq_hatboxes() -> void:

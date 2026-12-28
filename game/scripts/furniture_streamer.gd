@@ -24,6 +24,8 @@ var world: WorldStreamer
 var _tasks := {}                 ## task id -> key of the interior
 var _done: Array = []
 var _mutex := Mutex.new()
+var gone := {}                   ## what somebody took from where: see Stash, which these two belong to
+var less := {}
 
 
 func _init(streamer: WorldStreamer) -> void:
@@ -106,11 +108,13 @@ func _start_far(key: String, n: int, e: Dictionary) -> void:
 
 
 func _start(key: String, part: String, rooms: Array) -> void:
+	var taken: Dictionary = gone.get(key, {}).duplicate()
+	var left: Dictionary = less.get(key, {}).duplicate(true)
 	var id := WorkerThreadPool.add_task(func():
-		var r := HomeFurnish.build(rooms.filter(func(e): return int(e.k) >= 0))
+		var r := HomeFurnish.build(rooms.filter(func(e): return int(e.k) >= 0), taken, left)
 		var below := rooms.filter(func(e): return int(e.k) < 0)
 		if not below.is_empty():
-			r["below"] = HomeFurnish.build(below)        # it has its own light
+			r["below"] = HomeFurnish.build(below, taken, left)        # it has its own light
 		_mutex.lock()
 		_done.append([key, part, r])
 		_mutex.unlock())
@@ -143,15 +147,19 @@ func collect(interiors: Dictionary, more := {}) -> void:
 		it["asked"] = e[1]
 		it["furniture"] = _node(e[2])
 		it["containers"] = e[2].get("containers", [])
+		it["props"] = [e[2].props] if e[2].has("props") else []
 		if e[2].has("below"):
 			var below := _node(e[2].below, it.dark if it.has("dark") else null)
 			below.name = "Below"
 			below.visible = not it.has("below") or it.below.visible
 			it.furniture.add_child(below)
 			it.containers.append_array(e[2].below.get("containers", []))
+			if e[2].below.has("props"):
+				it.props.append(e[2].below.props)
 		for c: Dictionary in it.containers:
 			c["key"] = "%s/%s" % [e[0], c.key]      # the same in every game: tile, building, room, piece
 		it.node.add_child(it.furniture)
+		_catch_up(e[0], it.props)
 
 
 # ------------------------------------------------------------------ All-Mart
@@ -232,12 +240,14 @@ func _put_block(key: String, it: Dictionary, n: int, r: Dictionary) -> void:
 	var below := r.has("below")
 	var node := _node(r.below if below else r, it.get("dark") if below else null)
 	it.node.add_child(node)
-	it.mart[n] = {"node": node, "containers": (r.below if below else r).get("containers", [])}
+	it.mart[n] = {"node": node, "containers": (r.below if below else r).get("containers", []), "props": (r.below if below else r).get("props")}
 	for c: Dictionary in it.mart[n].containers:
 		c["key"] = "%s/%s" % [key, c.key]
 	if it.far.get(n) != null:
 		it.far[n].visible = false
 	_gather(it)
+	if it.mart[n].props != null:
+		_catch_up(key, [it.mart[n].props])
 
 
 func _drop_block(it: Dictionary, n: int) -> void:
@@ -250,10 +260,24 @@ func _drop_block(it: Dictionary, n: int) -> void:
 
 static func _gather(it: Dictionary) -> void:
 	var all := []
+	var props := []
 	for n: int in it.mart:
 		if it.mart[n] is Dictionary:
 			all.append_array(it.mart[n].containers)
+			if it.mart[n].props != null:
+				props.append(it.mart[n].props)
 	it["containers"] = all
+	it["props"] = props
+
+
+## What was taken while the furniture was still being made again.
+func _catch_up(key: String, props: Array) -> void:
+	if not gone.has(key):
+		return
+	for p: Props in props:
+		for t: Dictionary in p.things.duplicate():
+			if gone[key].has(t.key):
+				p.take(t)
 
 
 static func _node(r: Dictionary, material: Material = null) -> Node3D:
@@ -276,6 +300,7 @@ static func _node(r: Dictionary, material: Material = null) -> Node3D:
 	if r.shape != null:
 		var body := StaticBody3D.new()
 		body.add_to_group("furniture")
+		body.set_meta("props", true)         # Props.surface() knows it better
 		var cs := CollisionShape3D.new()
 		cs.shape = r.shape
 		body.add_child(cs)
@@ -290,6 +315,7 @@ static func _clear(it: Dictionary) -> void:
 		it.furniture.queue_free()
 	it.erase("furniture")
 	it.erase("containers")
+	it.erase("props")
 	it.erase("asked")
 
 
@@ -313,6 +339,36 @@ func containers_near(interiors: Dictionary, at: Vector3, within: float) -> Array
 			if local.distance_to(local.clamp(box.position, box.end)) < within:
 				out.append([c, it.node.global_transform * there])
 	return out
+
+
+## The loose things within reach of a point in the scene: [[thing, Transform3D of it in the scene, key of the building], ...].
+func things_near(interiors: Dictionary, at: Vector3, within: float) -> Array:
+	var out := []
+	for key: String in interiors:
+		var it: Dictionary = interiors[key]
+		if not it.has("props") or it.node == null or not is_instance_valid(it.node) or not world.is_loaded(it.k):
+			continue
+		var p := world.to_tile(it.k, at)
+		for props: Props in it.props:
+			for e: Array in props.near(p, within):
+				out.append([e[0], it.node.global_transform * (e[0].at as Transform3D), key])
+	return out
+
+
+## Where a line in the scene meets furniture as it is drawn: {"position", "normal"} or {}.
+func surface(interiors: Dictionary, from: Vector3, to: Vector3) -> Dictionary:
+	var best := {}
+	for key: String in interiors:
+		var it: Dictionary = interiors[key]
+		if not it.has("props") or it.node == null or not is_instance_valid(it.node) or not world.is_loaded(it.k):
+			continue
+		var here: Transform3D = it.node.global_transform
+		var back := here.affine_inverse()
+		for props: Props in it.props:
+			var hit := props.surface(back * from, back * to)
+			if not hit.is_empty() and (best.is_empty() or from.distance_squared_to(here * (hit.position as Vector3)) < from.distance_squared_to(best.position)):
+				best = {"position": here * (hit.position as Vector3), "normal": here.basis * (hit.normal as Vector3)}
+	return best
 
 
 ## Wait for everything still running (before the game ends).

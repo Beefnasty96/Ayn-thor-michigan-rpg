@@ -5,6 +5,7 @@ extends RefCounted
 var terrain_material: ShaderMaterial
 var terrain_far_material: ShaderMaterial
 var road_material: ShaderMaterial
+var yard_material: ShaderMaterial        ## driveways, sidewalks, walks and beds
 var building_material: ShaderMaterial
 var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
@@ -44,6 +45,9 @@ func _init() -> void:
 	road_material = ShaderMaterial.new()
 	road_material.shader = load("res://shaders/road.gdshader")
 	road_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	yard_material = ShaderMaterial.new()
+	yard_material.shader = load("res://shaders/yard_ground.gdshader")
+	yard_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	building_material = ShaderMaterial.new()
 	building_material.shader = load("res://shaders/building.gdshader")
@@ -90,6 +94,7 @@ func _init() -> void:
 	FenceKit.meshes()
 	RoofKit.meshes()
 	TrimKit.meshes()
+	YardKit.meshes()
 	Woods.prepare()
 	shared = {
 		"door": door,
@@ -108,6 +113,7 @@ static var _stadium_shaders := {}
 static var _stadium_sign: ShaderMaterial
 static var _net: ShaderMaterial
 static var _mcfatface: ShaderMaterial
+static var _loose: ShaderMaterial
 static var _camp: ShaderMaterial
 static var _camp_room: ShaderMaterial
 static var _capitol: Array[ShaderMaterial] = []
@@ -121,6 +127,15 @@ static func furniture_material() -> ShaderMaterial:
 		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.webp"))
 		_furniture.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _furniture
+
+
+## The same for small things out in the open, see Laid.
+static func loose_material() -> ShaderMaterial:
+	if _loose == null:
+		_loose = furniture_material().duplicate()
+		_loose.shader = Shader.new()
+		_loose.shader.code = furniture_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define LOOSE")
+	return _loose
 
 
 static func mcfatface_material() -> ShaderMaterial:
@@ -278,6 +293,7 @@ func compile_ahead() -> void:
 	dug_material_for(terrain_material)
 	cellar_materials({})
 	roofed_material()
+	loose_material()
 
 
 ## The same ground where somebody dug (see Digs).

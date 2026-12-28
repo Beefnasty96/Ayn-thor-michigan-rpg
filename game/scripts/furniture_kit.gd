@@ -41,6 +41,41 @@ var at := Transform3D.IDENTITY
 var shift := Vector2.ZERO              ## moves the texture, so that no two pieces look alike
 var _b: Buf = main
 static var _soft_idx := _soft_table()
+## Things somebody can pick up, see thing(): {"id", "more", "at": Transform3D, "box": AABB in there, "v": where it is in the
+## buffers (Props), "n": the how manieth of its piece, "of": which piece of furniture}
+var things: Array[Dictionary] = []
+var _deep := 0
+var _now := {}
+
+
+## What is drawn from here to done() is a thing of its own that the player can pick up: `id` is what it is in Items, `more`
+## goes into the item. Its own upright and front are those of `at`. A thing within a thing belongs to it.
+func thing(id: String, more := {}) -> void:
+	_deep += 1
+	if _deep == 1:
+		_now = {"id": id, "more": more, "at": at, "v": PackedInt32Array([main.v.size(), main.idx.size(), fine.v.size(), fine.idx.size(), shadow.v.size(), solid.size()])}
+
+
+func done() -> void:
+	_deep -= 1
+	if _deep > 0:
+		return
+	var from: PackedInt32Array = _now.v
+	var to := PackedInt32Array([main.v.size(), main.idx.size(), fine.v.size(), fine.idx.size(), shadow.v.size(), solid.size()])
+	if to[0] == from[0] and to[2] == from[2]:
+		return
+	var back: Transform3D = (_now.at as Transform3D).affine_inverse()
+	var lo := Vector3(INF, INF, INF)
+	var hi := -lo
+	for part: Array in [[main, 0], [fine, 2]]:
+		var v := (part[0] as Buf).v
+		for q in range(from[part[1]], to[part[1]]):
+			var p := back * v[q]
+			lo = lo.min(p)
+			hi = hi.max(p)
+	_now["box"] = AABB(lo, hi - lo)
+	_now.v = from + to
+	things.append(_now)
 
 
 ## Draw into the detail mesh (true) or the main one.

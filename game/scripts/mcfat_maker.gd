@@ -47,33 +47,42 @@ func name_sign(x0: float, x1: float, y0: float, y1: float, z: float) -> void:
 
 
 func _cup(x: float, y: float, z: float, h := 0.15, c := RED) -> void:
+	thing("soda_cup")
 	turned(x, z, [Vector2(h * 0.20, y), Vector2(h * 0.28, y + h * 0.94)], 8, c)
 	turned(x, z, [Vector2(h * 0.30, y + h * 0.93), Vector2(h * 0.30, y + h * 0.98), Vector2(0.0, y + h)], 8, WHITE)
 	rod(Vector3(x, y + h, z), Vector3(x + h * 0.12, y + h * 1.4, z), h * 0.022, RED, 4)
+	done()
 
 
 func _fries(x: float, y: float, z: float) -> void:
+	thing("fries")
 	box(x - 0.035, x + 0.035, y, y + 0.075, z - 0.016, z + 0.016, RED)
 	for k in 5:
 		var a := x - 0.026 + k * 0.013
 		var h := 0.10 + 0.035 * absf(sin(k * 2.3 + x * 40.0))
 		box(a - 0.005, a + 0.005, y + 0.07, y + h, z - 0.006 + 0.006 * (k % 2), z + 0.004 + 0.006 * (k % 2), Color(0.95, 0.76, 0.26, K.PLASTIC / 255.0), SIDES | TOP)
+	done()
 
 
 func _burger(x: float, y: float, z: float, r := 0.05) -> void:
+	thing("burger")
 	turned(x, z, [Vector2(r * 0.9, y), Vector2(r, y + r * 0.35), Vector2(0.0, y + r * 0.36)], 9, BUN)
 	turned(x, z, [Vector2(r * 1.10, y + r * 0.36), Vector2(r * 1.10, y + r * 0.62)], 9, Color(0.30, 0.17, 0.11, K.PLASTIC / 255.0))
 	turned(x, z, [Vector2(r * 1.18, y + r * 0.60), Vector2(r * 1.14, y + r * 0.70), Vector2(0.0, y + r * 0.72)], 9, Color(0.36, 0.60, 0.20, K.PLASTIC / 255.0))
 	turned(x, z, [Vector2(r * 1.02, y + r * 0.70), Vector2(r * 0.94, y + r * 1.05), Vector2(r * 0.55, y + r * 1.32), Vector2(0.0, y + r * 1.40)], 9, BUN.lightened(0.05))
+	done()
 
 
 func _meal_box(x: float, y: float, z: float, c: Color) -> void:
+	thing("meal_box")
 	soft(x - 0.06, x + 0.06, y, y + 0.07, z - 0.055, z + 0.055, 0.012, c)
+	done()
 
 
 ## A tray with somebody's lunch, its middle at x, z.
 func _tray(x: float, y: float, z: float, turn: float) -> void:
 	inside(Transform3D(Basis(Vector3.UP, turn), Vector3(x, y, z)), func():
+		thing("lunch_tray")
 		soft(-0.20, 0.20, 0.0, 0.018, -0.145, 0.145, 0.008, Color(0.34, 0.20, 0.14, K.PLASTIC / 255.0))
 		print_top(-0.17, 0.17, -0.12, 0.12, 0.0195, print_of(K.MF_TRAY))
 		detail(true)
@@ -86,7 +95,8 @@ func _tray(x: float, y: float, z: float, turn: float) -> void:
 			_burger(0.03, y1, 0.05)
 		elif rng.randf() < 0.7:
 			_meal_box(0.06, y1, 0.04, St.pick(rng, [Color(0.86, 0.72, 0.42, K.CARDBOARD / 255.0), Color(0.36, 0.58, 0.82, K.PLASTIC / 255.0), YELLOW]))
-		detail(false))
+		detail(false)
+		done())
 
 
 ## The fat man himself, standing with his feet at (x, z) or sitting on a bench. h: how tall he stands.
@@ -214,7 +224,9 @@ func _case_on_top(x0: float, x1: float, y0: float, y1: float, z0: float, z1: flo
 		var x := x0 + 0.08
 		while x < x1 - 0.06:
 			if what == "pies":
+				thing("pie")
 				soft(x - 0.045, x + 0.045, y, y + 0.035, z0 + 0.06, z1 - 0.06, 0.012, Color(0.80, 0.52, 0.24, K.PLASTIC / 255.0))
+				done()
 				x += 0.12
 			else:
 				_toy(x, y, (z0 + z1) * 0.5)
@@ -224,6 +236,7 @@ func _case_on_top(x0: float, x1: float, y0: float, y1: float, z0: float, z1: flo
 
 ## A little plastic toy.
 func _toy(x: float, y: float, z: float) -> void:
+	thing("toy")
 	var c := _tone(St.pick(rng, TOYS), K.PLASTIC)
 	match rng.randi() % 4:
 		0:
@@ -236,6 +249,7 @@ func _toy(x: float, y: float, z: float) -> void:
 			_ball(Vector3(x, y + 0.04, z), 0.04, c)
 		_:
 			_burger(x, y, z, 0.04)
+	done()
 
 
 func _mf_menu() -> void:
@@ -301,12 +315,16 @@ func _mf_cups() -> void:
 		if _d.has("bags") and q == 0:
 			var x := 0.05
 			while x < _w - 0.2:
+				thing("paper_bags")
 				soft(x, x + 0.17, y, y + 0.20, 0.05, 0.20, 0.004, Color(0.80, 0.66, 0.46, K.CARDBOARD / 255.0) if rng.randf() < 0.6 else WHITE)
+				done()
 				x += 0.20
 		else:
+			var since := _b.v.size()
 			quad(Vector3(0.03, y, 0.18), Vector3(_w - 0.03, y, 0.18), Vector3(_w - 0.03, y + 0.27, 0.18), Vector3(0.03, y + 0.27, 0.18), Vector3.BACK, print_of(K.MF_CUPS),
 				Vector2(0, 0), Vector2(_w - 0.06, 0), Vector2(_w - 0.06, 0.396), Vector2(0, 0.396))
 			flat(0.03, _w - 0.03, 0.03, 0.18, y + 0.27, WHITE)
+			goods("paper_cups", since, 0.03, _w - 0.03)
 	box(0, _w, _h - 0.015, _h, 0, _dp * 0.7, STEEL)
 
 
@@ -363,17 +381,23 @@ func _mf_condiments() -> void:
 		match q % 4:
 			0, 1:
 				# Ketchup and mustard pumps.
+				thing("sauce_pump")
 				var c := RED if q % 4 == 0 else YELLOW
 				soft(x - 0.07, x + 0.07, _h, _h + 0.20, 0.08, 0.24, 0.012, STEEL)
 				soft(x - 0.05, x + 0.05, _h + 0.06, _h + 0.15, 0.24, 0.245, 0.002, c)
 				rod(Vector3(x, _h + 0.20, 0.16), Vector3(x, _h + 0.27, 0.16), 0.008, STEEL, 5)
 				bar([Vector3(x, _h + 0.27, 0.13), Vector3(x, _h + 0.27, 0.25), Vector3(x, _h + 0.23, 0.27)], 0.010, BLACK, 5)
+				done()
 			2:
+				thing("napkin_box")
 				soft(x - 0.08, x + 0.08, _h, _h + 0.13, 0.08, 0.28, 0.01, BLACK)
 				box(x - 0.055, x + 0.055, _h + 0.10, _h + 0.135, 0.10, 0.285, PAPER)
+				done()
 			_:
+				thing("tray_stack")
 				for k in 3:
 					soft(x - 0.09, x + 0.09, _h + 0.015 * k, _h + 0.012 + 0.015 * k, 0.10, 0.40, 0.004, _t("second") if k % 2 else WHITE)
+				done()
 	detail(false)
 
 
@@ -637,7 +661,9 @@ func _mf_papers() -> void:
 		var x := 0.04
 		while x < _w - 0.16:
 			if rng.randf() < 0.8:
+				thing("flyer")
 				print_front(x, x + 0.13, y + 0.04, y + 0.23, _dp * 0.42, print_of(K.MF_POSTER_A + rng.randi() % 3))
+				done()
 			x += 0.15
 		detail(false)
 	box(0, _w, 0, 0.04, 0, _dp, _t("metal"))
@@ -833,25 +859,35 @@ func _kitchen_goods(x0: float, x1: float, y: float, room: float, z0: float, z1: 
 		0:
 			_patty_box(x0, x1, y, y + minf(room, 0.22), z0, z1)
 		1:
+			thing("food_pan")
 			var h := minf(room * 0.8, 0.18)
 			soft(x0 + 0.01, x1 - 0.01, y, y + h, z0 + 0.02, z1 - 0.02, 0.012, STEEL)
 			box(x0 + 0.03, x1 - 0.03, y + h, y + h + 0.004, z0 + 0.04, z1 - 0.04, Color(0.40, 0.60, 0.24, K.QUILT / 255.0), TOP)
+			done()
 		2:
+			thing("food_tub")
 			turned((x0 + x1) * 0.5, (z0 + z1) * 0.5, [Vector2(0.11, y), Vector2(0.12, y + minf(room * 0.85, 0.30)), Vector2(0.0, y + minf(room * 0.85, 0.30))], 12, _tone(St.pick(rng, [Color(0.90, 0.90, 0.88), Color(0.92, 0.72, 0.20), Color(0.74, 0.16, 0.12)]), K.PLASTIC))
+			done()
 		3:
 			for k in 2:
 				var x := lerpf(x0, x1, 0.28 + 0.44 * k)
+				thing("sauce_jug")
 				turned(x, (z0 + z1) * 0.5, [Vector2(0.055, y), Vector2(0.06, y + 0.14), Vector2(0.02, y + 0.20), Vector2(0.02, y + 0.23)], 8, RED if rng.randf() < 0.5 else YELLOW)
+				done()
 		_:
 			for k in 2:
 				var h := minf(room * 0.42, 0.11)
+				thing("bun_bag")
 				soft(x0, x1 - 0.02, y + h * k, y + h * (k + 1) - 0.004, z0 + 0.01, z1 - 0.01, 0.01, Color(0.84, 0.62, 0.36, K.PLASTIC / 255.0))
+				done()
 
 
 func _patty_box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> void:
+	thing("food_carton")
 	var c := Color(0.80, 0.66, 0.48, K.CARDBOARD / 255.0)
 	box(x0, x1, y0, y1, z0, z1, c, ALL & ~FRONT)
 	print_front(x0, x1, y0, y1, z1, Color(0.80, 0.66, 0.48, K.MF_BOXES / 255.0))
+	done()
 
 
 func _mf_bunrack() -> void:
@@ -865,7 +901,9 @@ func _mf_bunrack() -> void:
 		if rng.randf() < 0.85:
 			for k in 3:
 				var a := lerpf(0.05, _w - 0.05, k / 3.0)
+				thing("bun_bag")
 				soft(a + 0.008, a + (_w - 0.10) / 3.0 - 0.008, y + 0.03, y + 0.105, 0.05, _dp - 0.04, 0.03, BUN)
+				done()
 
 
 func _mf_holding() -> void:
@@ -1016,7 +1054,7 @@ func _mf_wallshelf() -> void:
 # ------------------------------------------------------------------ cooler and stock room
 
 func _mf_stockshelf() -> void:
-	var goods: String = _opt("goods", "")
+	var stocked: String = _opt("goods", "")
 	for p in _corners(0.02):
 		rod(Vector3(p.x, 0.0, p.y), Vector3(p.x, _h, p.y), 0.013, STEEL, 6)
 	var wire := Color(0.62, 0.64, 0.65, K.MESH / 255.0)
@@ -1030,13 +1068,15 @@ func _mf_stockshelf() -> void:
 			var w := rng.randf_range(0.24, 0.42)
 			w = minf(w, _w - 0.03 - x)
 			if rng.randf() < 0.86:
-				if goods == "cups":
+				if stocked == "cups":
+					var since := _b.v.size()
 					quad(Vector3(x, y, _dp * 0.8), Vector3(x + w, y, _dp * 0.8), Vector3(x + w, y + minf(room, 0.34), _dp * 0.8), Vector3(x, y + minf(room, 0.34), _dp * 0.8), Vector3.BACK, print_of(K.MF_CUPS),
 						Vector2(0, 0), Vector2(w, 0), Vector2(w, 0.396), Vector2(0, 0.396))
 					flat(x, x + w, 0.04, _dp * 0.8, y + minf(room, 0.34), WHITE)
-				elif goods == "food":
+					goods("paper_cups", since, x, x + w)
+				elif stocked == "food":
 					_kitchen_goods(x, x + w, y + 0.002, room, 0.04, _dp - 0.04)
-				elif goods == "boxes" or rng.randf() < 0.6:
+				elif stocked == "boxes" or rng.randf() < 0.6:
 					_patty_box(x, x + w, y + 0.002, y + minf(room, rng.randf_range(0.18, 0.36)), 0.03, _dp - 0.03)
 				else:
 					_kitchen_goods(x, x + w, y + 0.002, room, 0.04, _dp - 0.04)
@@ -1076,8 +1116,10 @@ func _mf_syrup() -> void:
 		for k in n:
 			var a := _w * k / n + 0.02
 			var b := _w * (k + 1) / n - 0.02
+			thing("syrup_box")
 			box(a, b, y, y + 0.27, 0.04, _dp - 0.02, Color(0.86, 0.84, 0.80, K.CARDBOARD / 255.0), ALL)
 			box(a + 0.03, b - 0.03, y + 0.09, y + 0.21, _dp - 0.02, _dp - 0.016, _tone(TOYS[(q * 3 + k) % TOYS.size()], K.PAINT), FRONT)
+			done()
 			detail(true)
 			rod(Vector3((a + b) * 0.5, y + 0.05, _dp - 0.02), Vector3((a + b) * 0.5, y + 0.05, _dp + 0.03), 0.016, BLACK, 6)
 			bar([Vector3((a + b) * 0.5, y + 0.05, _dp + 0.03), Vector3(b + 0.015, y + 0.14, _dp + 0.025), Vector3(b + 0.015, _h - 0.05, _dp - 0.005)], 0.007, Color(0.72, 0.20, 0.16, K.PLASTIC / 255.0), 4)
@@ -1088,11 +1130,13 @@ func _mf_gas() -> void:
 	var n := int(_w / 0.26)
 	for q in n:
 		var x := _w * (q + 0.5) / n
+		thing("gas_cylinder")
 		var c := _tone(St.pick(rng, [Color(0.55, 0.57, 0.58), Color(0.24, 0.42, 0.34), Color(0.62, 0.62, 0.60)]), K.ENAMEL)
 		turned(x, _dp * 0.5, [Vector2(0.11, 0.0), Vector2(0.115, 0.05), Vector2(0.115, _h - 0.30), Vector2(0.07, _h - 0.18), Vector2(0.035, _h - 0.14), Vector2(0.03, _h - 0.05), Vector2(0.0, _h - 0.05)], 14, c)
 		detail(true)
 		rod(Vector3(x - 0.05, _h - 0.06, _dp * 0.5), Vector3(x + 0.05, _h - 0.06, _dp * 0.5), 0.016, St.BRASS, 6)
 		detail(false)
+		done()
 	bar([Vector3(0, _h * 0.62, 0.02), Vector3(0.02, _h * 0.62, _dp * 0.9), Vector3(_w - 0.02, _h * 0.62, _dp * 0.9), Vector3(_w, _h * 0.62, 0.02)], 0.006, STEEL, 4)
 
 
@@ -1102,6 +1146,7 @@ func _mf_crates() -> void:
 	var c: Color = _tone(St.pick(rng, [Color(0.72, 0.14, 0.12), Color(0.18, 0.34, 0.62), Color(0.28, 0.28, 0.30), Color(0.86, 0.66, 0.16)]), K.PEBBLED)
 	for q in maxi(1, int(_h / h)):
 		var y := h * q
+		thing(("milk_crate" if milk else "bread_crate"))
 		for e: Array in [[0.0, _w, 0.0, 0.02], [0.0, _w, _dp - 0.02, _dp], [0.0, 0.02, 0.0, _dp], [_w - 0.02, _w, 0.0, _dp]]:
 			box(e[0], e[1], y, y + h * 0.42, e[2], e[3], c)
 			box(e[0], e[1], y + h * 0.82, y + h - 0.004, e[2], e[3], c)
@@ -1111,6 +1156,7 @@ func _mf_crates() -> void:
 			box(0.02, _w - 0.02, y + 0.01, y + 0.235, 0.02, _dp - 0.02, Color(0.88, 0.90, 0.92, K.PLASTIC / 255.0))
 		else:
 			soft(0.03, _w - 0.03, y + 0.01, y + 0.12, 0.03, _dp - 0.03, 0.03, BUN)
+		done()
 
 
 func _mf_handtruck() -> void:

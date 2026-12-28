@@ -62,6 +62,8 @@ var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
 var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
+var _belt := {"pistol": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
+var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var stoop := 0.0                     ## how much lower the head is than when standing up
 var _low_for := 0                     ## physics steps under something low
@@ -234,22 +236,47 @@ func _unhandled_input(event: InputEvent) -> void:
 		gun.reload()
 	elif event.is_action_pressed("next_weapon") and gun != null and gun.usable():
 		next_weapon()
+	elif event.is_action_pressed("flashlight") and not flying and not _belt.has("flashlight"):
+		said.emit("You have no flashlight on you.")
 	elif event.is_action_pressed("flashlight") and not flying:
 		lamp.visible = not lamp.visible
 		if gun != null:
 			gun.bullets.noise("lamp", camera.global_position, -12.0)
 
 
-## Pistol, axe, shovel, pry bar, empty hands.
+## Pistol, axe, shovel, pry bar, empty hands: what of these they have on them.
 func next_weapon() -> void:
-	var was_gun := gun.out
-	var was_axe := axe.out
-	var was_shovel := shovel.out
-	var was_bar := pry_bar.out
-	gun.put(not was_gun and not was_axe and not was_shovel and not was_bar)
-	axe.put(was_gun)
-	shovel.put(was_axe)
-	pry_bar.put(was_shovel)
+	var all := _arms()
+	var now := all.size()
+	for q in all.size():
+		if all[q][1].out:
+			now = q
+	var to := (now + 1) % (all.size() + 1)
+	while to < all.size() and not _belt.has(all[to][0]):
+		to += 1
+	for q in all.size():
+		all[q][1].put(q == to)
+
+
+func _jumps() -> bool:
+	return not placing and Input.is_action_just_pressed("jump")
+
+
+func _arms() -> Array:
+	return [["pistol", gun], ["fire_axe", axe], ["shovel", shovel], ["pry_bar", pry_bar]].filter(func(a): return a[1] != null)
+
+
+## What they no longer have can't be in their hands.
+func keep_only(what: Carry) -> void:
+	_belt = {}
+	for id: String in Carry.BELT:
+		if what.has(id):
+			_belt[id] = true
+	for a: Array in _arms():
+		if a[1].out and not _belt.has(a[0]):
+			a[1].put(false)
+	if lamp != null and lamp.visible and not _belt.has("flashlight"):
+		lamp.visible = false
 
 
 ## In a sewer or a bunker?
@@ -804,12 +831,12 @@ func _move(delta: float) -> void:
 	if depth > SWIM_DEPTH:
 		# Float with the head above water.
 		velocity.y = move_toward(velocity.y, clampf((depth - SWIM_DEPTH) * 4.0, 0.0, 2.5), GRAVITY * delta)
-		if Input.is_action_just_pressed("jump"):
+		if _jumps():
 			velocity.y = JUMP * 0.8
-	elif _hold_left > 0.0 and Input.is_action_just_pressed("jump") and climb_out(wish if move != Vector2.ZERO else -transform.basis.z):
+	elif _hold_left > 0.0 and _jumps() and climb_out(wish if move != Vector2.ZERO else -transform.basis.z):
 		return
 	elif is_on_floor():
-		if Input.is_action_just_pressed("jump"):
+		if _jumps():
 			var way := fences.way_over() if fences != null else {}
 			if not way.is_empty():
 				climb(way)

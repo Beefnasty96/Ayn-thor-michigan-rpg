@@ -116,8 +116,15 @@ static func _lines(text: String) -> Array:
 # ------------------------------------------------------------------ the name on the walls
 
 func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
+	for f: Array in _name_places(h, wings, plans):
+		_face(f[1], f[3], f[2])
+		_name_on_wall(h, f, _is_shut(h))
+
+
+## The best walls for the name, and where on them: as _name_on_wall() takes them, then the building, its wall, how far along that
+## is, and whether it covers windows.
+func _name_places(h: Dictionary, wings: Array, plans: Array) -> Array:
 	var text := String(h.n)
-	var shut := _is_shut(h)
 	var two := _lines(text)
 	var to := []
 	if h.main is Array:
@@ -134,6 +141,8 @@ func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 			continue
 		var ring := InteriorBuilder._ring(b)
 		var area := InteriorBuilder._signed_area(ring)
+		var wall := float(b.t) - float(b.hosp.z)
+		var ground := float(plans[bi].get("facade", {}).get("floor", b.hosp.z))
 		for q in ring.size():
 			var a := ring[q]
 			var e := ring[(q + 1) % ring.size()] - a
@@ -142,28 +151,36 @@ func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 				continue
 			e /= seg
 			var out := Vector2(e.y, -e.x) if area > 0.0 else Vector2(-e.y, e.x)
+			var facing := -1.0
+			for d: Vector2 in to:
+				facing = maxf(facing, d.dot(out))
+			var taken := _taken(plans[bi], q)
 			for lines: Array in [[text], two]:
 				var most := 0
 				for l: String in lines:
 					most = maxi(most, l.length())
-				var high := _letter_height(float(b.t) - float(b.hosp.z))
-				var size := minf(high, (seg - 1.0) / (LETTER * most))
-				if size < 0.34:
-					continue
-				var tall := size * (1.55 * lines.size() + 0.35)
-				var y := float(b.t) - 0.30 - tall * 0.5
-				var free := _free_part(a, e, seg, out, y - tall * 0.5, bi)
-				if free[1] - free[0] < 5.0:
-					continue
-				size = minf(size, (free[1] - free[0] - 0.8) / (LETTER * most))
-				if size < 0.34:
-					continue
-				tall = size * (1.55 * lines.size() + 0.35)
-				var facing := -1.0
-				for d: Vector2 in to:
-					facing = maxf(facing, d.dot(out))
-				var score := size * 11.0 + minf(float(b.t) - float(b.hosp.z), 46.0) * 0.5 + 9.0 * facing + (1.5 if lines.size() == 1 else 0.0)
-				found.append([score, a + e * (free[0] + free[1]) * 0.5, out, float(b.t) - 0.30 - tall * 0.5, size, lines, most, tall])
+				var rows := 1.55 * lines.size() + 0.35          # height of it all, in heights of a letter
+				for s: Array in _strips(b, plans[bi], q, minf(_letter_height(wall), (seg - 1.0) / (LETTER * most)), rows):
+					var size: float = s[0]
+					if size < SMALLEST:
+						continue
+					var foot: float = s[1] - size * rows * (1.0 if s[2] else 0.5)
+					var free := _free_part(a, e, seg, out, foot, bi)
+					var covers: bool = s[3]
+					if not covers:
+						free = _between(free, taken, foot - ground, foot - ground + size * rows)
+					if free[1] - free[0] < 5.0:
+						continue
+					size = minf(size, (free[1] - free[0] - 0.2) / (LETTER * most + 1.2))       # with the board it is on
+					if size < SMALLEST:
+						continue
+					var tall := size * rows
+					var y: float = s[1] - tall * (0.5 if s[2] else 0.0)
+					var mid: float = (free[0] + free[1]) * 0.5
+					# Large, high up, to the front, in one line; over windows only if there is no other place.
+					var score := size * 11.0 + minf(wall, 46.0) * 0.5 + 9.0 * facing + (1.5 if lines.size() == 1 else 0.0) \
+						- maxf(float(b.t) - 0.30 - tall * 0.5 - y, 0.0) * 0.5 - (40.0 if covers else 0.0)
+					found.append([score, a + e * mid, out, y, size, lines, most, tall, bi, q, mid, covers])
 	found.sort_custom(func(a, b): return a[0] > b[0])
 	var done := []
 	for f: Array in found:
@@ -172,8 +189,65 @@ func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 		if done.any(func(o): return (o[2] as Vector2).dot(f[2]) > 0.5 and (done.size() > 1 or (o[1] as Vector2).distance_to(f[1]) < 120.0)) or not done.is_empty() and float(f[0]) < float(done[0][0]) * 0.45:
 			continue
 		done.append(f)
-		_face(f[1], f[3], f[2])
-		_name_on_wall(h, f, shut)
+	return done
+
+
+## Heights at which a name could be on a wall: [height of its letters at most, height, whether that is its upper edge or its middle,
+## whether it covers windows there]. Under the roof, there between two columns of windows, or in a strip of wall over a row of them.
+func _strips(b: Dictionary, plan: Dictionary, q: int, high: float, rows: float) -> Array:
+	var top := float(b.t) - 0.30
+	var look: Dictionary = plan.get("facade", {})
+	if look.is_empty() or int(look.walls[q].n) == 0:
+		return [[high, top, true, false]]
+	var out := [[high, top, true, false], [high, top, true, true]]
+	var w: Dictionary = look.walls[q]
+	var storey: float = look.storey
+	for level in range(int(look.floors) - 1, maxi(int(look.floors) - 4, int(w.from)) - 1, -1):
+		var low := float(look.floor) + level * storey + Facade.window_size(w.g if level == 0 else w.u, w.bw, storey).z + GAP
+		if level == int(look.floors) - 1:
+			out.append([minf(high, (top + 0.10 - low) / rows), top + 0.10, true, false])
+		else:
+			var up := float(look.floor) + (level + 1) * storey + Facade.window_size(w.u, w.bw, storey).y - GAP
+			out.append([minf(high, (up - low) / rows), (low + up) * 0.5, false, false])
+	return out
+
+
+const SMALLEST := 0.28             ## letters of a name on a wall
+const GAP := 0.10                  ## of plain wall between a name and a window
+
+
+## What a name must not be in front of or behind, on a wall: windows, and what is over the doors. Rect2s, meters along the wall and
+## above the ground floor. (Large letters on a wall that is all glass are fine.)
+func _taken(plan: Dictionary, q: int) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var look: Dictionary = plan.get("facade", {})
+	if look.is_empty():
+		return out
+	if int(look.walls[q].u) != Facade.CURTAIN:
+		for r: Rect2 in Facade.openings(look, look.walls[q]):
+			out.append(r.grow(GAP - 0.02))
+	for d: Dictionary in InteriorBuilder.all_doors(plan):
+		if int(d.q) == q:
+			var over: Array = OVER_DOORS.get(d.get("use", ""), [2.2, 3.4])
+			out.append(Rect2(float(d.s) - over[0], 0.0, InteriorBuilder.door_w(d) + 2.0 * float(over[0]), over[1]))
+	return out
+
+
+## Roofs and signs over the entrances: how far they go to both sides, and how high.
+const OVER_DOORS := {"main": [4.7, 4.1], "er": [6.1, 4.8]}
+
+
+## The longest piece of a stretch of wall [from, to] that has none of these between two heights.
+static func _between(free: Array, taken: Array[Rect2], low: float, high: float) -> Array:
+	var pieces := [free]
+	for r: Rect2 in taken:
+		if r.position.y < high and r.end.y > low:
+			pieces = InteriorBuilder._cut(pieces, r.position.x, r.end.x)
+	var best := [0.0, 0.0]
+	for p: Array in pieces:
+		if p[1] - p[0] > best[1] - best[0]:
+			best = p
+	return best
 
 
 ## On at most how many walls the name is, and how high its letters are on a wall of a height.

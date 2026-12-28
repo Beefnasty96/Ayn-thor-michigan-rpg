@@ -8,7 +8,6 @@ const FILE := "user://survivor.json"
 const KEEP_EVERY := 30.0             ## seconds
 const BEAT := 0.25                   ## seconds: how often the body moves on
 const WORN := 0.3                    ## clothes on the body count for so much of their weight, as in Project Zomboid
-const WEAPONS := 17.6                ## pounds: pistol, magazines, axe, shovel and pry bar
 const GRACE := 8.0                   ## seconds in which zombies leave a new survivor alone
 const NEAR := 26.0                   ## meters from where the last one died the new one starts, if there is room
 ## Where glass in a window frame catches somebody who climbs through, and how often.
@@ -113,7 +112,6 @@ func _process(delta: float) -> void:
 
 func _weigh() -> void:
 	player.stamina.loads["clothes"] = Wardrobe.pounds(player.body.outfit) * WORN
-	player.stamina.loads["weapons"] = WEAPONS
 
 
 ## Wounds and bandages on the player's own body, and on the arms they see.
@@ -248,8 +246,9 @@ func _on_died(_cause: String) -> void:
 	player.let_go()
 	player.get_off()
 	# What they had on them stays there.
+	main.placer.stop()
 	for it: Dictionary in main.carry.list.duplicate():
-		main.searcher.stash.put_down(it, player.global_position + Vector3(1.0, 0, 0))
+		main.searcher.stash.put_down(it, player.global_position)
 		main.carry.drop(it)
 	if player.ladder != null and player.ladder.on:
 		player.ladder.leave()
@@ -277,6 +276,7 @@ func _on_died(_cause: String) -> void:
 ## Someone new, close by. Only what they wear stays.
 func start_over() -> void:
 	player.health.begin()
+	main.carry.begin()
 	player.skills.begin()
 	player.health.skill = player.skills.level("first_aid")
 	player.stamina.left = 100.0

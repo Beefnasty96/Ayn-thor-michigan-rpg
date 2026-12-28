@@ -30,6 +30,7 @@ signal shoved(count: int, fell: int)
 
 var player: Player
 var bullets: Bullets
+var placer: Placer                   ## while it puts something down, the trigger is its own
 var arms: Character                  ## first person, for empty hands
 var leg: Character                   ## and the leg that stomps
 var move := ""                       ## "shove", "stomp" or "struck", while it goes on
@@ -245,10 +246,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## A menu closed: the trigger that was pulled in it doesn't count.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENABLED:
+		_pressed = true
+
+
 func _process(delta: float) -> void:
 	# The trigger does it too while nothing is in the hands.
 	var fire := Input.is_action_pressed("fire")
-	if fire and not _pressed and _in_hands() == null:
+	if fire and not _pressed and _in_hands() == null and (placer == null or not placer.is_open()):
 		act()
 	_pressed = fire
 	if move != "":

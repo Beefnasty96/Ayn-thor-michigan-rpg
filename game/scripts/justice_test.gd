@@ -38,6 +38,10 @@ func _must() -> Dictionary:
 	return JusticeFurnish.HAS
 
 
+func _exterior() -> HospitalExterior:
+	return JusticeExterior.new()
+
+
 ## A prison's gates, gun towers and yards too.
 func _spots(h: Dictionary) -> Array:
 	var out := super(h)

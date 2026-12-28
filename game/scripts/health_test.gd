@@ -466,9 +466,11 @@ func _play() -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	_say("R1 turns to the skills, down goes to the next", skills_open and screen.skills_page.picked == 1)
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	var things: bool = screen.page == CharacterScreen.THINGS and not screen.skills_page.visible
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	var dressed: bool = main.wardrobe.is_open() and get_viewport().get_camera_3d() == main.wardrobe._camera
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
-	_say("then to the clothes, then to health again", dressed and not main.wardrobe.is_open() and screen.page == CharacterScreen.HEALTH and get_viewport().get_camera_3d() == player.camera and player.process_mode == Node.PROCESS_MODE_DISABLED)
+	_say("then to the things, the clothes, then to health again", things and dressed and not main.wardrobe.is_open() and screen.page == CharacterScreen.HEALTH and get_viewport().get_camera_3d() == player.camera and player.process_mode == Node.PROCESS_MODE_DISABLED)
 	await _press(JOY_BUTTON_B)
 	await _wait(0.2)
 	_say("B closes it and the player moves again", not screen.is_open() and player.process_mode == Node.PROCESS_MODE_INHERIT)
@@ -508,12 +510,12 @@ func _play() -> void:
 	_say("the ATV into a wall: %s" % [hits], hits.size() >= 1)
 	await _press(JOY_BUTTON_START)
 	var riding: bool = screen.is_open() and player.vehicle != null and player.process_mode == Node.PROCESS_MODE_INHERIT
-	screen.turn_to(CharacterScreen.SKILLS)
+	screen.turn_to(CharacterScreen.THINGS)
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	_stick(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _wait(0.5)
 	_stick(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	_say("START on the ATV: health and skills, no clothes, and it doesn't drive off (%.1f m/s)" % player.vehicle.speed, riding and screen.page == CharacterScreen.HEALTH and absf(player.vehicle.speed) < 0.3)
+	_say("START on the ATV: health, skills and things, no clothes, and it doesn't drive off (%.1f m/s)" % player.vehicle.speed, riding and screen.page == CharacterScreen.HEALTH and absf(player.vehicle.speed) < 0.3)
 	await _press(JOY_BUTTON_START)
 	_say("then it does again", not screen.is_open() and not player.hands_off and player.vehicle != null)
 	if player.vehicle != null:

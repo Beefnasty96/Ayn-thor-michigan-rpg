@@ -51,6 +51,7 @@ func _handset(x: float, y: float, z: float) -> void:
 
 ## Handcuffs that hang from p.
 func _cuffs(p: Vector3) -> void:
+	thing("handcuffs")
 	detail(true)
 	for s: float in [-0.5, 0.5]:
 		var c := p + Vector3(s * 0.07, -0.13 - s * 0.06, 0.012)
@@ -60,6 +61,7 @@ func _cuffs(p: Vector3) -> void:
 		bar(pts, 0.006, St.CHROME, 4)
 		rod(p, c + Vector3(0, 0.042, 0), 0.004, St.CHROME, 4)
 	detail(false)
+	done()
 
 
 # ------------------------------------------------------------------ a cell
@@ -130,7 +132,9 @@ func _things(x0: float, x1: float, y: float, z0: float, z1: float, n: int) -> vo
 	for q in n:
 		var x := lerpf(x0, x1, (q + 0.5) / n) + rng.randf_range(-0.02, 0.02)
 		var z := rng.randf_range(z0 + 0.06, z1 - 0.06)
-		match rng.randi() % 6:
+		var what := rng.randi() % 6
+		thing(["few_books", "paper_cup", "soap_bar", "soap_bar", "papers", "shampoo"][what])
+		match what:
 			0:
 				for k in rng.randi_range(1, 4):
 					soft(x - 0.055, x + 0.055, y + k * 0.028, y + k * 0.028 + 0.025, z - 0.08, z + 0.08, 0.004, _tone(St.pick(rng, TOYS), K.PLASTIC).darkened(0.25))
@@ -139,6 +143,7 @@ func _things(x0: float, x1: float, y: float, z0: float, z1: float, n: int) -> vo
 			3: soft(x - 0.045, x + 0.045, y, y + 0.03, z - 0.03, z + 0.03, 0.012, _tone(Color(0.92, 0.92, 0.86), K.PLASTIC))
 			4: box(x - 0.08, x + 0.08, y, y + 0.008, z - 0.05, z + 0.05, PAPER, TOP | SIDES)
 			_: soft(x - 0.05, x + 0.05, y, y + 0.09, z - 0.03, z + 0.03, 0.008, _tone(St.pick(rng, TOYS), K.PLASTIC))
+		done()
 
 
 func _pd_cellshelf() -> void:
@@ -278,13 +283,17 @@ func _pd_jugs() -> void:
 	_casters(0.05, 0.045)
 	for q in 2:
 		var x := _w * (0.27 + 0.46 * q)
+		thing("drink_cooler")
 		turned(x, _dp * 0.5, [Vector2(0.15, 0.79), Vector2(0.17, 0.85), Vector2(0.17, 1.15)], 10, Color(0.90, 0.42, 0.12, K.PLASTIC / 255.0))
 		turned(x, _dp * 0.5, [Vector2(0.175, 1.15), Vector2(0.175, 1.22), Vector2(0.06, 1.25), Vector2(0.0, 1.25)], 10, WHITE)
 		detail(true)
 		box(x - 0.02, x + 0.02, 0.84, 0.88, _dp * 0.5 + 0.16, _dp * 0.5 + 0.20, WHITE)
 		detail(false)
+		done()
 	for q in 4:
+		thing("cup_stack")
 		turned(0.12 + q * 0.23, _dp * 0.5, [Vector2(0.04, 0.19), Vector2(0.05, 0.42), Vector2(0.0, 0.42)], 7, _tone(Color(0.80, 0.80, 0.76), K.PLASTIC))
+		done()
 
 
 func _pd_shower() -> void:
@@ -344,8 +353,10 @@ func _keys_at(x: float, y: float, z: float) -> void:
 
 
 func _phone_at(x: float, y: float, z: float) -> void:
+	thing("desk_phone")
 	soft(x - 0.09, x + 0.09, y, y + 0.05, z - 0.10, z + 0.10, 0.012, BLACK)
 	soft(x - 0.085, x - 0.035, y + 0.045, y + 0.085, z - 0.10, z + 0.10, 0.018, BLACK)
+	done()
 
 
 func _pd_livescan() -> void:
@@ -457,14 +468,17 @@ func _pd_bagrail() -> void:
 			var x := 0.10 + (_w - 0.2) * (q + 0.5) / n
 			var c: Color = _tone(St.pick(rng, [Color(0.30, 0.34, 0.42), Color(0.52, 0.46, 0.36), Color(0.28, 0.40, 0.34), Color(0.62, 0.62, 0.60)]), K.CLOTH)
 			var deep := rng.randf_range(0.14, 0.22)
+			thing("property_bag")
 			soft(x - 0.045, x + 0.045, y - rng.randf_range(0.62, 0.78), y - 0.06, _dp * 0.5 - deep, _dp * 0.5 + deep, 0.03, c)
 			detail(true)
 			box(x - 0.03, x + 0.03, y - 0.26, y - 0.16, _dp * 0.5 + deep, _dp * 0.5 + deep + 0.002, PAPER, FRONT)
 			detail(false)
+			done()
 
 
 ## Shelves whose goods are a picture: uniforms, evidence bags.
 func _pd_printshelf() -> void:
+	holds("pd_uniforms" if _d.which[0] == "PD_SUITS" else "pd_evidence", 24)
 	var c := _tone(Color(0.46, 0.48, 0.50), K.STEEL)
 	for x: float in [0.0, _w - 0.03]:
 		box(x, x + 0.03, 0.0, _h, 0.0, _dp, c)
@@ -538,6 +552,7 @@ func _pd_camera() -> void:
 ## A long gun that stands at x, its butt at y. kind: 0 a patrol rifle, 1 a shotgun, 2 one with a scope.
 func _long_gun(x: float, y: float, z: float, kind: int) -> void:
 	var g := GUN_BLACK
+	thing("shotgun" if kind == 1 else "black_rifle")
 	if kind == 1:
 		var wood := _tone(Color(0.36, 0.22, 0.13), K.WALNUT) if rng.randf() < 0.5 else g
 		soft(x - 0.022, x + 0.022, y, y + 0.30, z - 0.05, z + 0.055, 0.015, wood)
@@ -545,6 +560,7 @@ func _long_gun(x: float, y: float, z: float, kind: int) -> void:
 		rod(Vector3(x, y + 0.5, z - 0.012), Vector3(x, y + 1.05, z - 0.012), 0.012, g, 6)
 		rod(Vector3(x, y + 0.5, z + 0.018), Vector3(x, y + 0.98, z + 0.018), 0.012, g, 6)
 		soft(x - 0.023, x + 0.023, y + 0.60, y + 0.80, z - 0.005, z + 0.045, 0.014, wood)
+		done()
 		return
 	soft(x - 0.018, x + 0.018, y, y + 0.20, z - 0.06, z + 0.05, 0.012, g)
 	rod(Vector3(x, y + 0.18, z - 0.01), Vector3(x, y + 0.30, z - 0.01), 0.018, g, 6)
@@ -557,6 +573,7 @@ func _long_gun(x: float, y: float, z: float, kind: int) -> void:
 		rod(Vector3(x, y + 0.34, z - 0.065), Vector3(x, y + 0.60, z - 0.065), 0.019, g, 7)
 	else:
 		soft(x - 0.014, x + 0.014, y + 0.40, y + 0.45, z - 0.075, z - 0.035, 0.006, g)
+	done()
 
 
 ## A steel rack with long guns upright in it, pistols on pegs over them, mesh doors that stand open.
@@ -579,11 +596,15 @@ func _pd_rifles() -> void:
 		if rng.randf() < 0.35:
 			continue
 		var x := 0.12 + q * 0.22
+		thing("handgun")
 		soft(x - 0.09, x + 0.09, 1.70, 1.735, 0.03, 0.055, 0.006, GUN_BLACK)
 		soft(x + 0.035, x + 0.08, 1.60, 1.71, 0.03, 0.055, 0.008, GUN_BLACK)
+		done()
 	for q in int((_w - 0.1) / 0.16):
 		if rng.randf() < 0.7:
+			thing("ammo_9mm")
 			soft(0.05 + q * 0.16, 0.18 + q * 0.16, 1.38, 1.46, 0.08, _dp - 0.10, 0.008, _tone(St.pick(rng, [Color(0.60, 0.20, 0.14), Color(0.20, 0.30, 0.50), Color(0.62, 0.52, 0.32)]), K.CARDBOARD))
+			done()
 	detail(false)
 	for s: float in [-1.0, 1.0]:
 		var x := 0.0 if s < 0.0 else _w
@@ -611,17 +632,21 @@ func _pd_ammoshelf() -> void:
 			for q in int(_w / 0.19):                                  # cans
 				var x := 0.05 + q * 0.19
 				var g := _tone(Color(0.30, 0.34, 0.22), K.STEEL)
+				thing("ammo_can")
 				soft(x, x + 0.15, y, y + 0.19, 0.06, _dp - 0.06, 0.01, g)
 				if rng.randf() < 0.5:
 					soft(x, x + 0.15, y + 0.195, y + 0.37, 0.06, _dp - 0.06, 0.01, g)
 				box(x + 0.02, x + 0.13, y + 0.06, y + 0.12, _dp - 0.06, _dp - 0.058, _tone(YELLOW, K.PAINT), FRONT)
+				done()
 			continue
 		var x := 0.05
 		while x < _w - 0.17:
 			var wide := rng.randf_range(0.11, 0.17)
 			var col := _tone(St.pick(rng, [Color(0.66, 0.16, 0.12), Color(0.18, 0.30, 0.54), Color(0.70, 0.60, 0.34), Color(0.18, 0.20, 0.22), Color(0.30, 0.46, 0.30)]), K.CARDBOARD)
 			for q in rng.randi_range(0, 5):
+				thing(["ammo_9mm", "ammo_45", "ammo_rifle", "ammo_shells"][q % 4])
 				soft(x, x + wide - 0.01, y + q * 0.06, y + q * 0.06 + 0.056, 0.06, _dp - 0.05, 0.004, col)
+				done()
 			x += wide
 
 
@@ -636,20 +661,26 @@ func _pd_riot() -> void:
 	for q in n:
 		var x := 0.06 + (_w - 0.12) * (q + 0.5) / n
 		if rng.randf() < 0.85:
+			thing("riot_shield")
 			inside(Transform3D(Basis(Vector3.RIGHT, -0.08), Vector3(x, 0.14, _dp - 0.06)), func():
 				soft(-0.17, 0.17, 0.0, 1.25, -0.03, 0.0, 0.014, _tone(Color(0.52, 0.62, 0.68), K.ENAMEL) if q % 3 else GUN_BLACK)
 				box(-0.15, 0.15, 0.66, 0.80, 0.0, 0.003, GUN_BLACK, FRONT)
 				box(-0.12, 0.12, 0.70, 0.76, 0.003, 0.005, PAPER, FRONT)
 				box(-0.15, 0.15, 0.95, 1.05, 0.0, 0.003, MURKY, FRONT))
+			done()
 		if rng.randf() < 0.85:
 			_helmet(Vector3(x, _h - 0.30, _dp * 0.5), SHELL)
 	for q in 4:
+		thing("baton")
 		rod(Vector3(_w - 0.10, 0.14, 0.08 + q * 0.06), Vector3(_w - 0.12, 1.05, 0.08 + q * 0.06), 0.016, _tone(Color(0.40, 0.26, 0.16), K.OAK), 6)
+		done()
 
 
 func _helmet(p: Vector3, c: Color) -> void:
+	thing("riot_helmet")
 	turned(p.x, p.z, [Vector2(0.125, p.y), Vector2(0.135, p.y + 0.10), Vector2(0.115, p.y + 0.19), Vector2(0.06, p.y + 0.245), Vector2(0.0, p.y + 0.255)], 10, c, 1.0, 1.15)
 	soft(p.x - 0.115, p.x + 0.115, p.y + 0.015, p.y + 0.15, p.z + 0.11, p.z + 0.165, 0.02, CLEAR)
+	done()
 
 
 ## Bulletproof ones on wide hangers.
@@ -665,12 +696,14 @@ func _pd_vests() -> void:
 			continue
 		var x := 0.08 + (_w - 0.16) * (q + 0.5) / n
 		var c := KEVLAR if q % 4 else HIVIS
+		thing("bulletproof_vest")
 		soft(x - 0.055, x + 0.055, _h - 0.62, _h - 0.10, 0.04, _dp - 0.04, 0.04, c)
 		detail(true)
 		for y: float in [_h - 0.54, _h - 0.42]:
 			soft(x + 0.05, x + 0.085, y, y + 0.09, 0.10, 0.22, 0.01, c.darkened(0.2))
 			soft(x + 0.05, x + 0.085, y, y + 0.09, 0.27, 0.40, 0.01, c.darkened(0.2))
 		detail(false)
+		done()
 	for q in 3:
 		if rng.randf() < 0.8:
 			_helmet(Vector3(_w * (q + 0.5) / 3.0, 0.24, _dp * 0.45), SHELL)
@@ -690,8 +723,10 @@ func _pd_radios() -> void:
 		detail(false)
 		if gone:
 			continue
+		thing("police_radio")
 		soft(x - 0.03, x + 0.03, 0.10, 0.27, 0.08, 0.13, 0.008, GUN_BLACK)
 		rod(Vector3(x - 0.018, 0.27, 0.105), Vector3(x - 0.018, 0.44, 0.105), 0.007, BLACK, 5)
+		done()
 
 
 func _pd_gearlocker() -> void:
@@ -708,15 +743,21 @@ func _pd_gearlocker() -> void:
 		if rng.randf() < 0.15:
 			continue
 		# The coat, pants over the boots, the helmet on top.
+		thing("fire_coat")
 		soft(x - 0.19, x + 0.19, 0.78, 1.52, 0.08, 0.30, 0.05, BUNKER_TAN)
 		for y: float in [0.86, 1.18]:
 			soft(x - 0.195, x + 0.195, y, y + 0.06, 0.075, 0.306, 0.02, HIVIS)
+		done()
+		thing("fire_boots")
 		for s: float in [-0.09, 0.09]:
 			soft(x + s - 0.065, x + s + 0.065, 0.10, 0.42, 0.16, 0.32, 0.03, BLACK)
 			soft(x + s - 0.065, x + s + 0.065, 0.10, 0.19, 0.18, 0.44, 0.03, BLACK)
 			soft(x + s - 0.085, x + s + 0.085, 0.36, 0.56, 0.12, 0.36, 0.04, BUNKER_TAN)
+		done()
 		var hat := YELLOW if q % 3 else RED
+		thing("fire_helmet")
 		turned(x, _dp * 0.5, [Vector2(0.19, _h - 0.34), Vector2(0.18, _h - 0.31), Vector2(0.125, _h - 0.29), Vector2(0.11, _h - 0.18), Vector2(0.0, _h - 0.13)], 10, hat, 0.95, 1.2)
+		done()
 
 
 # ------------------------------------------------------------------ evidence
@@ -738,6 +779,7 @@ func _pd_evshelf() -> void:
 			if roll < 0.62:
 				var z := _dp - rng.randf_range(0.03, 0.09)
 				var carton := _tone(Color(0.72, 0.58, 0.40), K.CARDBOARD)
+				thing("evidence_box")
 				box(x, x + wide - 0.02, y, y + 0.30, 0.04, z, carton, SIDES | TOP)
 				# One of the nine boxes of the picture.
 				var u := rng.randi() % 3
@@ -747,6 +789,7 @@ func _pd_evshelf() -> void:
 				quad(Vector3(x, y, z + 0.002), Vector3(x + wide - 0.02, y, z + 0.002), Vector3(x + wide - 0.02, y + 0.30, z + 0.002), Vector3(x, y + 0.30, z + 0.002), Vector3.BACK, _pic("PD_BOXES"),
 					Vector2(u / 3.0 + 0.012, v / 3.0 + 0.03), Vector2((u + 1) / 3.0 - 0.004, v / 3.0 + 0.03), Vector2((u + 1) / 3.0 - 0.004, (v + 1) / 3.0 - 0.02), Vector2(u / 3.0 + 0.012, (v + 1) / 3.0 - 0.02))
 				shift = s
+				done()
 			elif roll < 0.76:
 				_tagged(x, y, wide)
 			x += wide
@@ -754,6 +797,7 @@ func _pd_evshelf() -> void:
 
 ## Something too big for a box, with a tag on it.
 func _tagged(x: float, y: float, wide: float) -> void:
+	thing("evidence_item")
 	match rng.randi() % 4:
 		0: soft(x + 0.03, x + wide - 0.06, y, y + 0.26, 0.10, _dp - 0.12, 0.05, _tone(Color(0.20, 0.24, 0.22), K.CLOTH))            # a bag of who knows what
 		1:
@@ -765,6 +809,7 @@ func _tagged(x: float, y: float, wide: float) -> void:
 	detail(true)
 	box(x + wide * 0.4, x + wide * 0.4 + 0.07, y + 0.02, y + 0.12, _dp - 0.05, _dp - 0.048, _tone(Color(0.92, 0.80, 0.44), K.PAINT), FRONT)
 	detail(false)
+	done()
 
 
 ## They shoot into the water, and pick the bullet out of it.

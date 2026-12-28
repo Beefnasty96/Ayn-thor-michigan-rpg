@@ -21,6 +21,8 @@ const St = preload("res://scripts/furniture_styles.gd")
 var containers: Array = []
 var rng := RandomNumberGenerator.new()
 var pieces := 0
+## What was made: {"d": design, "s": size, "l": look, "r": seed, "at", "box"}: enough to make it again (ItemLooks).
+var made: Array[Dictionary] = []
 var _d: Dictionary                   ## design being built
 var _l: Dictionary                   ## its look
 var _w := 0.0
@@ -40,7 +42,11 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 	rng.seed = seed_
 	shift = Vector2(rng.randf(), rng.randf())
 	pieces += 1
+	made.append({"d": String(design.id), "s": size, "l": look, "r": seed_, "at": where, "box": AABB(Vector3.ZERO, size).grow(0.12)})
+	var first := things.size()
 	detail(false)
+	if design.has("item"):
+		thing(design.id)                 # all of it can be carried away
 	if design.has("lb"):
 		var parts: Array = design.get("parts", [])
 		if parts.is_empty():
@@ -51,12 +57,46 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 		bump(0, _w, 0, minf(_h, 2.2) if not design.has("solid_h") else float(design.solid_h), 0, _dp)
 	if not design.has("hang") and design.get("shade", true):
 		shade(0, _w, 0, _dp)
+	if design.has("item"):
+		done()
+	for n in range(first, things.size()):
+		things[n]["n"] = n - first
+		things[n]["of"] = made.size() - 1
 
 
 ## Register a container. part: "freezer" ... (from the design's `parts`), share: of the design's pounds.
 func _container(part: String, share: float, box_: AABB) -> void:
 	containers.append({"id": containers.size() + 1, "name": FurnitureCatalog.title(_d, _l, part), "design": String(_d.id),
-		"lb": FurnitureCatalog.pounds(_d, Vector3(_w, _h, _dp), share), "box": box_, "at": at, "part": part})
+		"lb": FurnitureCatalog.pounds(_d, Vector3(_w, _h, _dp), share), "box": box_, "at": at, "part": part, "piece": made.size() - 1})
+
+
+## What was just drawn into the current mesh (since its corner `from`) is a row of things from x0 to x1 that lie in the container they
+## are drawn in: ItemKinds.GOODS[kind] says what things. The row gets shorter as they are taken, see Props. n: how many, or 0 to
+## go by the width. per: how far the picture goes on with each meter.
+## also: what was drawn belongs to the row registered just before (the dark sides of a lot of goods), and goes with it.
+func goods(kind: String, from: int, x0: float, x1: float, n := 0, per := 1.0, also := false) -> void:
+	if _deep > 0 or _b.v.size() <= from:
+		return
+	var best := {}
+	for q in range(containers.size() - 1, -1, -1):
+		var c: Dictionary = containers[q]
+		if c.piece != made.size() - 1:
+			break
+		if best.is_empty() or (c.box as AABB).grow(0.05).has_point((c.at as Transform3D).affine_inverse() * _b.v[from]):
+			best = c
+	if best.is_empty():
+		return
+	if not best.has("goods"):
+		if also:
+			return
+		best["goods"] = []
+	if also:
+		kind = best.goods[-1].k
+	elif n <= 0:
+		n = maxi(1, roundi((x1 - x0) / ItemKinds.wide(kind)))
+	best.goods.append({"k": kind, "n": n if not also else int(best.goods[-1].n), "at": at, "x": [x0, x1], "part": 1 if _b == fine else 0, "v": [from, _b.v.size()], "per": per})
+	if also:
+		best.goods[-1]["also"] = true
 
 
 func _opt(key: String, other: Variant) -> Variant:
@@ -487,14 +527,18 @@ const GOODS := {"books": [K.BOOKS, 0.27, 0.25, 0.17], "paperbacks": [K.PAPERBACK
 
 func _goods(kind: String, x0: float, x1: float, y: float, room: float, z0: float, z1: float) -> void:
 	if kind == "vase":
+		thing("vase")
 		var c := St.colour(St.pick(rng, ["powder", "coral", "white", "mustard", "teal", "copper", "gloss_white"]))
 		var s := minf(room * 0.9, rng.randf_range(0.14, 0.28))
 		turned((x0 + x1) * 0.5, lerpf(z0, z1, 0.55), [Vector2(0.20 * s, y), Vector2(0.34 * s, y + s * 0.3), Vector2(0.26 * s, y + s * 0.6),
 			Vector2(0.12 * s, y + s * 0.8), Vector2(0.17 * s, y + s)], 10, c)
+		done()
 		return
 	if kind == "box":
+		thing("storage_box")
 		var c := St.colour(St.pick(rng, ["wicker", "white", "grey_wicker", "navy", "raw_pine", "blush"]))
 		soft(x0 + 0.01, minf(x1, x0 + 0.34), y, y + minf(room * 0.75, 0.2), z0 + 0.04, z1 - 0.03, 0.008, c)
+		done()
 		return
 	if kind == "archive":
 		# White cardboard boxes for files.
@@ -505,8 +549,10 @@ func _goods(kind: String, x0: float, x1: float, y: float, room: float, z0: float
 			var b := x0 + bw * (q + 1) - 0.004
 			var bh := minf(room, 0.27)
 			var tint := Color(0.86, 0.85, 0.80, K.CARDBOARD / 255.0)
-			box(a, b, y, y + bh, z0 + 0.01, z1 - 0.012, tint, LEFT | RIGHT | TOP)
+			thing("archive_box")
+			box(a, b, y, y + bh, z0 + 0.01, z1 - 0.012, tint, LEFT | RIGHT | TOP | BACK)
 			print_front(a, b, y, y + bh, z1 - 0.012, Color(0.8, 0.8, 0.8, K.ARCHIVE_BOX / 255.0))
+			done()
 		return
 	if kind == "reams" or kind == "mail":
 		# Paper lying flat: reams in their wrappers, or loose piles.
@@ -521,7 +567,9 @@ func _goods(kind: String, x0: float, x1: float, y: float, room: float, z0: float
 				var c: Color = Color(0.90, 0.90, 0.87, K.PAPER_EDGES / 255.0)
 				if kind == "reams" and rng.randf() < 0.75:
 					c = Color(St.pick(rng, [Color(0.86, 0.88, 0.92), Color(0.30, 0.42, 0.62), Color(0.90, 0.90, 0.88), Color(0.44, 0.60, 0.44)]), K.PAINT / 255.0)
-				box(x, x + bw - 0.006, a, a + h, z0 + 0.02, front_z, c, LEFT | RIGHT | FRONT | TOP)
+				thing("paper_ream" if kind == "reams" else "paper_pile")
+				box(x, x + bw - 0.006, a, a + h, z0 + 0.02, front_z, c, SIDES | TOP)
+				done()
 			x += bw + 0.01
 		return
 	var g: Array = GOODS[kind]
@@ -530,12 +578,23 @@ func _goods(kind: String, x0: float, x1: float, y: float, room: float, z0: float
 	var z := minf(z1 - 0.02, z0 + 0.03 + float(g[3]) + rng.randf_range(0.0, 0.03))
 	var col := Color(0.8, 0.8, 0.8, int(g[0]) / 255.0)
 	var s := shift
+	var from := _b.v.size()
 	shift = Vector2(rng.randf(), 0.0)
 	quad(Vector3(x0, y, z), Vector3(x1, y, z), Vector3(x1, y + h, z), Vector3(x0, y + h, z), Vector3.BACK, col,
 		Vector2(x0, 0), Vector2(x1, 0), Vector2(x1, tall * 0.995), Vector2(x0, tall * 0.995))
 	shift = s
 	var end := Color(0.30, 0.27, 0.24, K.PAINT / 255.0)
 	box(x0, x1, y, y + h * 0.93, z0 + 0.02, z - 0.001, end, LEFT | RIGHT | TOP)
+	goods(kind, from, x0, x1)
+
+
+## So many things of a kind are in the container made last, where they can't be seen one by one. See goods().
+func holds(kind: String, n: int) -> void:
+	if containers.is_empty() or containers[-1].piece != made.size() - 1 or n <= 0:
+		return
+	if not containers[-1].has("goods"):
+		containers[-1]["goods"] = []
+	containers[-1].goods.append({"k": kind, "n": n, "at": at, "x": [0.0, 1.0], "part": 0, "v": [0, 0]})
 
 
 ## Draws what a piece stands on; returns where its body starts.
@@ -1185,8 +1244,10 @@ func _clothes(x0: float, x1: float, y: float, z: float, longest: float) -> void:
 		var h := longest * rng.randf_range(0.62, 1.0)
 		var w := rng.randf_range(0.022, 0.05)
 		var half := rng.randf_range(0.19, 0.25)
+		thing("coat" if h > 0.82 else "shirt")
 		post(Vector3(x, y - h, z), Vector2(w * 0.5, half * 0.82), Vector3(x, y - 0.09, z), Vector2(w * 0.4, half), c)
 		post(Vector3(x, y - 0.09, z), Vector2(w * 0.4, half), Vector3(x, y - 0.02, z), Vector2(0.006, 0.05), c)
+		done()
 		x += w + (rng.randf_range(0.004, 0.03) if rng.randf() < 0.85 else 0.14)
 
 
@@ -1343,7 +1404,10 @@ func _pegboard(y: float, h: float) -> void:
 		var top := y + h * rng.randf_range(0.70, 0.88)
 		var m := St.NICKEL
 		var g: Color = St.colour(St.pick(rng, ["red_plastic", "yellow_plastic", "black_plastic", "stained_pine", "blue_plastic", "orange_plastic"]))
-		match rng.randi() % 5:
+		var tool := rng.randi() % 5
+		if tool != 3:
+			thing(["hammer", "wrench", "handsaw", "", "extension_cord"][tool])
+		match tool:
 			0: # hammer
 				box(x - 0.011, x + 0.011, top - 0.30, top, 0.02, 0.04, g)
 				box(x - 0.055, x + 0.055, top - 0.02, top + 0.015, 0.018, 0.045, Color(0.30, 0.30, 0.31, K.STEEL / 255.0))
@@ -1355,14 +1419,18 @@ func _pegboard(y: float, h: float) -> void:
 				soft(x - 0.055, x + 0.055, top - 0.03, top + 0.07, 0.015, 0.035, 0.01, g)
 			3: # screwdrivers
 				for k in 3:
+					thing("screwdriver")
 					rod(Vector3(x - 0.035 + k * 0.035, top - 0.16, 0.03), Vector3(x - 0.035 + k * 0.035, top - 0.05, 0.03), 0.0035, m, 4)
 					rod(Vector3(x - 0.035 + k * 0.035, top - 0.05, 0.03), Vector3(x - 0.035 + k * 0.035, top + 0.03, 0.03), 0.012, g, 6)
+					done()
 			_: # a coil of cord
 				var pts := []
 				for k in 11:
 					var a := TAU * k / 10.0
 					pts.append(Vector3(x + sin(a) * 0.065, top - 0.09 + cos(a) * 0.085, 0.03))
 				bar(pts, 0.013, g, 5)
+		if tool != 3:
+			done()
 		x += rng.randf_range(0.16, 0.30)
 	detail(false)
 
@@ -1757,12 +1825,16 @@ func _gadget() -> void:
 				for q in 5:
 					soft(0.012 + q % 3 * 0.034, 0.032 + q % 3 * 0.034, _h * 0.8, _h * 1.15, 0.02 + q / 3 * 0.05, 0.04 + q / 3 * 0.05, 0.004, Color(0.10, 0.09, 0.09, K.PLASTIC / 255.0)))
 		"bowl":
+			thing("bowl")
 			turned(_w * 0.5, _dp * 0.5, [Vector2(_w * 0.2, 0), Vector2(_w * 0.42, _h * 0.5), Vector2(_w * 0.5, _h), Vector2(_w * 0.46, _h), Vector2(0.0, _h * 0.3)], 14, _l.body)
+			done()
 			for q in 5:
 				var a := TAU * q / 5.0
 				var r := 0.036
+				thing("fruit")
 				turned(_w * 0.5 + cos(a) * _w * 0.2, _dp * 0.5 + sin(a) * _w * 0.2, [Vector2(0.0, _h * 0.5), Vector2(r, _h * 0.5 + r), Vector2(r * 0.8, _h * 0.5 + r * 1.7), Vector2(0, _h * 0.5 + r * 1.9)], 8,
 					Color(St.pick(rng, [Color(0.72, 0.14, 0.10), Color(0.85, 0.50, 0.12), Color(0.52, 0.64, 0.18), Color(0.86, 0.74, 0.22)]), K.PLASTIC / 255.0))
+				done()
 
 
 ## Pianos, for the bench that goes with them and the look of a parlour.
@@ -1829,9 +1901,11 @@ func _hall_tree() -> void:
 
 
 func _coat(x: float, y: float) -> void:
+	thing("coat")
 	var c := Color(St.pick(rng, FABRIC_COLOURS), int(St.pick(rng, [K.CLOTH, K.TWEED, K.LEATHER, K.PLAID])) / 255.0)
 	post(Vector3(x + 0.12, y - 0.85, 0.10), Vector2(0.18, 0.05), Vector3(x + 0.12, y - 0.10, 0.09), Vector2(0.15, 0.055), c)
 	post(Vector3(x + 0.12, y - 0.10, 0.09), Vector2(0.15, 0.055), Vector3(x + 0.12, y + 0.02, 0.07), Vector2(0.03, 0.02), c)
+	done()
 
 
 ## Jars and canisters on a counter.
@@ -1843,8 +1917,10 @@ func _jars() -> void:
 		var r := _w / n * 0.46 * s
 		var x := _w * (q + 0.5) / n
 		var h := _h * s
+		thing("canister")
 		turned(x, _dp * 0.5, [Vector2(0.0, 0.002), Vector2(r * 0.85, 0.0), Vector2(r, h * 0.12), Vector2(r, h * 0.70), Vector2(r * 0.88, h * 0.78)], 12, c)
 		turned(x, _dp * 0.5, [Vector2(r * 0.95, h * 0.78), Vector2(r * 0.95, h * 0.83), Vector2(r * 0.3, h * 0.90), Vector2(r * 0.2, h * 0.92), Vector2(r * 0.26, h * 0.98), Vector2(0, h)], 12, c.darkened(0.06))
+		done()
 
 
 ## Heavy steel boxes with a dial.
@@ -1926,9 +2002,13 @@ func _rations() -> void:
 					if x + r * 2.0 > _w - 0.04:
 						break
 					for high in 2 if room > 0.38 and rng.randf() < 0.7 else 1:
+						thing("big_can")
 						turned(x + r, _dp - 0.10, [Vector2(r, y + high * 0.178), Vector2(r, y + high * 0.178 + 0.172), Vector2(0.0, y + high * 0.178 + 0.172)], 9, tin)
+						done()
 						if rng.randf() < 0.6:
+							thing("big_can")
 							turned(x + r, _dp - 0.28, [Vector2(r, y + high * 0.178), Vector2(r, y + high * 0.178 + 0.172), Vector2(0.0, y + high * 0.178 + 0.172)], 9, tin)
+							done()
 					x += r * 2.0 + 0.008
 			else:
 				var w := rng.randf_range(0.24, 0.42)
@@ -1936,7 +2016,9 @@ func _rations() -> void:
 					x += 0.10
 					continue
 				var carton: Color = St.pick(rng, [Color(0.56, 0.44, 0.29), Color(0.62, 0.50, 0.34), Color(0.38, 0.40, 0.27)])
+				thing("ration_carton")
 				box(x, x + w, y, y + minf(rng.randf_range(0.20, 0.34), room), 0.04, _dp - rng.randf_range(0.02, 0.07), Color(carton, K.CARDBOARD / 255.0))
+				done()
 				x += w + 0.015
 
 
@@ -1977,6 +2059,7 @@ func _gun_rack() -> void:
 		var stock := Color(wood, K.OAK / 255.0) if hunting else Color(0.09, 0.09, 0.10, K.PLASTIC / 255.0)
 		var steel := Color(0.10, 0.10, 0.11, K.STEEL / 255.0)
 		inside(lean, func():
+			thing("hunting_rifle" if hunting else "tactical_rifle")
 			post(Vector3(0, 0.0, 0.0), Vector2(0.018, 0.055), Vector3(0, 0.27, 0.035), Vector2(0.016, 0.026), stock)
 			post(Vector3(0, 0.27, 0.035), Vector2(0.016, 0.026), Vector3(0, 0.37, 0.02), Vector2(0.017, 0.030), stock)
 			box(-0.017, 0.017, 0.36, 0.58, -0.012, 0.045, steel)
@@ -1990,7 +2073,8 @@ func _gun_rack() -> void:
 			bar([Vector3(0, 0.36, 0.05), Vector3(0, 0.38, 0.085), Vector3(0, 0.44, 0.085), Vector3(0, 0.46, 0.05)], 0.004, steel, 4)
 			if hunting and x * 7.0 - floorf(x * 7.0) < 0.6:
 				rod(Vector3(0, 0.38, -0.045), Vector3(0, 0.66, -0.045), 0.016, steel, 8)
-			detail(false))
+			detail(false)
+			done())
 
 
 func _ammo_cans() -> void:
@@ -2005,12 +2089,14 @@ func _ammo_cans() -> void:
 				continue
 			var x := q * w
 			var tone := c.darkened(rng.randf() * 0.2)
+			thing("ammo_can")
 			box(x + 0.006, x + w - 0.006, y, y + 0.165, 0.015, _dp - 0.015, tone, ALL & ~BOTTOM)
 			box(x + 0.002, x + w - 0.002, y + 0.150, y + 0.182, 0.010, _dp - 0.010, tone.darkened(0.1))
 			detail(true)
 			box(x + w * 0.3, x + w * 0.7, y + 0.06, y + 0.16, _dp - 0.012, _dp - 0.004, St.NICKEL)
 			box(x + 0.02, x + w - 0.02, y + 0.03, y + 0.05, _dp - 0.015, _dp - 0.0135, Color(0.80, 0.72, 0.24, K.ENAMEL / 255.0), FRONT)
 			detail(false)
+			done()
 		y += 0.186
 		row += 1
 
@@ -2038,13 +2124,19 @@ func _radio_desk() -> void:
 		var h := rng.randf_range(0.18, 0.30)
 		var many := 2 if q == 0 else 1
 		for k in many:
+			thing("shortwave_radio")
 			_radio_set(x, x + w, y + k * (h + 0.012), h, gear.darkened(0.1 * k))
+			done()
 		x += w + 0.05
 	# The microphone.
+	thing("microphone")
 	turned(_w * 0.62, _dp - 0.15, [Vector2(0.055, _h), Vector2(0.050, _h + 0.02), Vector2(0.0, _h + 0.022)], 10, St.BLACK_IRON)
 	rod(Vector3(_w * 0.62, _h + 0.02, _dp - 0.15), Vector3(_w * 0.62, _h + 0.17, _dp - 0.15), 0.007, St.CHROME)
 	rod(Vector3(_w * 0.62, _h + 0.16, _dp - 0.17), Vector3(_w * 0.62, _h + 0.20, _dp - 0.11), 0.022, St.CHROME, 8)
+	done()
+	thing("notepad")
 	flat(_w - 0.42, _w - 0.20, _dp - 0.36, _dp - 0.06, _h + 0.003, Color(0.86, 0.85, 0.78, K.ENAMEL / 255.0))
+	done()
 
 
 ## A radio set: dials, knobs and a loudspeaker.
@@ -2137,10 +2229,14 @@ func _camp_table() -> void:
 		for s_: float in [1.0, -1.0]:
 			rod(Vector3(x, 0, _dp * 0.5 + s_ * _dp * 0.42), Vector3(x, _h - 0.035, _dp * 0.5 - s_ * _dp * 0.42), 0.014, St.NICKEL)
 	if rng.randf() < 0.8:
-		turned(_w * 0.3, _dp * 0.5, [Vector2(0.075, _h), Vector2(0.075, _h + 0.05), Vector2(0.050, _h + 0.07), Vector2(0.056, _h + 0.20), Vector2(0.07, _h + 0.23), Vector2(0.0, _h + 0.26)], 10, Color(0.24, 0.32, 0.20, K.ENAMEL / 255.0))      # a lantern
+		thing("lantern")
+		turned(_w * 0.3, _dp * 0.5, [Vector2(0.075, _h), Vector2(0.075, _h + 0.05), Vector2(0.050, _h + 0.07), Vector2(0.056, _h + 0.20), Vector2(0.07, _h + 0.23), Vector2(0.0, _h + 0.26)], 10, Color(0.24, 0.32, 0.20, K.ENAMEL / 255.0))
+		done()
 	for q in 2:
 		if rng.randf() < 0.7:
+			thing("tin_cup")
 			turned(_w * (0.5 + 0.2 * q), _dp * (0.35 + 0.3 * q), [Vector2(0.036, _h), Vector2(0.040, _h + 0.09), Vector2(0.034, _h + 0.088), Vector2(0.0, _h + 0.02)], 9, Color(0.80, 0.81, 0.80, K.ENAMEL / 255.0))
+			done()
 
 
 func _camp_bench() -> void:
@@ -2326,10 +2422,14 @@ func _canning() -> void:
 				x += 0.09
 				continue
 			var z := _dp - 0.055 - rng.randf_range(0.0, 0.03)
+			thing("canned_jar")
 			_jar(x + 0.040, y, z, tall, food)
+			done()
 			detail(true)
 			if rng.randf() < 0.75:
+				thing("canned_jar")
 				_jar(x + 0.045, y, z - 0.095, tall, food)
+				done()
 			detail(false)
 			x += 0.088
 
@@ -2359,11 +2459,13 @@ func _wine() -> void:
 				continue
 			var x := 0.03 + (p + 0.5) * dx
 			var glass := Color(St.pick(rng, GLASS), K.ENAMEL / 255.0)
+			thing("wine")
 			rod(Vector3(x, y + 0.038, 0.02), Vector3(x, y + 0.038, _dp - 0.10), 0.036, glass, 7)
 			rod(Vector3(x, y + 0.038, _dp - 0.10), Vector3(x, y + 0.038, _dp - 0.02), 0.015, glass, 6)
 			detail(true)
 			turned_out(x, y + 0.038, _dp - 0.02, [Vector2(0.017, -0.02), Vector2(0.017, 0.004), Vector2(0.0, 0.005)], 6, Color(St.pick(rng, [Color(0.44, 0.08, 0.10), Color(0.62, 0.52, 0.26), Color(0.12, 0.12, 0.13)]), K.ENAMEL / 255.0))
 			detail(false)
+			done()
 
 
 func _keg() -> void:
@@ -2406,9 +2508,13 @@ func _pool() -> void:
 			var x := rng.randf_range(0.22, _w - 0.22)
 			var z := rng.randf_range(0.22, _dp - 0.22)
 			var y := _h - 0.045
+			thing("pool_ball")
 			turned(x, z, [Vector2(0.0, y), Vector2(0.021, y + 0.009), Vector2(0.0285, y + 0.0285), Vector2(0.021, y + 0.048), Vector2(0.0, y + 0.057)], 8, Color(b, K.ENAMEL / 255.0))
+			done()
 	var a := Vector3(rng.randf_range(0.3, _w * 0.4), _h + 0.012, rng.randf_range(0.2, _dp - 0.2))
+	thing("pool_cue")
 	rod(a, Vector3(a.x + 1.42, _h + 0.012, clampf(a.z + rng.randf_range(-0.4, 0.4), 0.1, _dp - 0.1)), 0.010, Color(0.78, 0.62, 0.40, K.MAPLE / 255.0), 6)
+	done()
 	detail(false)
 
 
@@ -2431,8 +2537,10 @@ func _pingpong() -> void:
 	for q in 2:
 		var x := _w * (0.18 if q == 0 else 0.80)
 		var z := rng.randf_range(0.3, _dp - 0.3)
+		thing("ping_pong_paddle")
 		turned(x, z, [Vector2(0.078, _h + 0.002), Vector2(0.078, _h + 0.014), Vector2(0.0, _h + 0.014)], 12, Color(St.pick(rng, [Color(0.62, 0.08, 0.07), Color(0.07, 0.07, 0.07)]), K.PEBBLED / 255.0))
 		rod(Vector3(x + 0.07, _h + 0.008, z), Vector3(x + 0.17, _h + 0.008, z), 0.011, Color(0.74, 0.56, 0.36, K.MAPLE / 255.0), 6)
+		done()
 	detail(false)
 
 
@@ -2473,8 +2581,10 @@ func _darts() -> void:
 	detail(true)
 	for q in rng.randi_range(0, 3):
 		var p := Vector2(rng.randfn(0.0, 0.06), rng.randfn(0.0, 0.06))
+		thing("dart")
 		rod(Vector3(x + p.x, y + p.y, 0.03), Vector3(x + p.x, y + p.y - 0.01, 0.13), 0.004, St.BRASS, 5)
 		box(x + p.x - 0.012, x + p.x + 0.012, y + p.y - 0.012, y + p.y - 0.010, 0.12, 0.16, Color(0.72, 0.12, 0.10, K.PLASTIC / 255.0), ALL)
+		done()
 	detail(false)
 
 
@@ -2503,9 +2613,11 @@ func _weights() -> void:
 	detail(true)
 	for q in 3:
 		var z := _dp - 0.25 - q * 0.22
+		thing("dumbbell")
 		rod(Vector3(0.10, 0.06, z), Vector3(0.34, 0.06, z), 0.013, St.CHROME, 6)
 		for e: float in [0.10, 0.28]:
 			rod(Vector3(e, 0.06, z), Vector3(e + 0.06, 0.06, z), 0.055, St.BLACK_IRON, 8)
+		done()
 	detail(false)
 
 

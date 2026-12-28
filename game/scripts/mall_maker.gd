@@ -134,6 +134,7 @@ func _fir(x: float, z: float, h: float, r: float) -> void:
 
 
 func _present(x: float, z: float, s: float) -> void:
+	thing("gift_box")
 	var c := _tone(TOYS[rng.randi() % TOYS.size()], K.ENAMEL)
 	var h := s * rng.randf_range(0.6, 1.1)
 	box(x - s * 0.5, x + s * 0.5, 0.12, 0.12 + h, z - s * 0.5, z + s * 0.5, c)
@@ -141,6 +142,7 @@ func _present(x: float, z: float, s: float) -> void:
 	box(x - s * 0.07, x + s * 0.07, 0.12, 0.125 + h, z - s * 0.51, z + s * 0.51, b)
 	box(x - s * 0.51, x + s * 0.51, 0.12, 0.125 + h, z - s * 0.07, z + s * 0.07, b)
 	_ball(Vector3(x, 0.14 + h, z), s * 0.12, b)
+	done()
 
 
 func _ml_tree() -> void:
@@ -470,7 +472,9 @@ func _ml_wallrack() -> void:
 			var x := 0.08 + q * (_w - 0.16) / 5.0
 			var n := rng.randi_range(1, 4)
 			for k in n:
+				thing("folded_clothes")
 				soft(x, x + 0.36, 1.98 + k * 0.06, 2.035 + k * 0.06, 0.06, _dp - 0.08, 0.015, _tone(_color(), K.CLOTH))
+				done()
 
 
 func _ml_shoewall() -> void:
@@ -486,8 +490,10 @@ func _cap(p: Vector3, c: Color) -> void:
 	if far:
 		box(p.x - 0.08, p.x + 0.08, p.y, p.y + 0.10, p.z - 0.05, p.z + 0.12, c, FRONT | TOP | SIDES)
 		return
+	thing("ball_cap")
 	turned(p.x, p.z, [Vector2(0.090, p.y), Vector2(0.074, p.y + 0.09), Vector2(0.0, p.y + 0.12)], 7, c)
 	box(p.x - 0.065, p.x + 0.065, p.y, p.y + 0.012, p.z + 0.05, p.z + 0.17, c.darkened(0.2), ALL & ~BACK)
+	done()
 
 
 func _ml_hatwall() -> void:
@@ -589,17 +595,23 @@ func _ml_plinth() -> void:
 	match String(_l.get("on", "bag")):
 		"bag":
 			var col := _tone(_color(), K.LEATHER)
+			thing("handbag")
 			soft(c.x - 0.17, c.x + 0.17, y, y + 0.22, c.y - 0.07, c.y + 0.07, 0.04, col)
 			bar([Vector3(c.x - 0.09, y + 0.20, c.y), Vector3(c.x - 0.06, y + 0.33, c.y), Vector3(c.x + 0.06, y + 0.33, c.y), Vector3(c.x + 0.09, y + 0.20, c.y)], 0.010, col.darkened(0.3), 5)
+			done()
 		"shoe":
+			thing("dress_shoes")
 			for s: float in [-0.07, 0.07]:
 				soft(c.x + s - 0.045, c.x + s + 0.045, y, y + 0.07, c.y - 0.14, c.y + 0.14, 0.03, _tone(_color(), K.LEATHER))
+			done()
 		"vase":
 			_vase(Vector3(c.x, y, c.y), 1.3)
 		"bear":
 			_bear(Vector3(c.x, y, c.y), 0.36)
 		_:
+			thing("packaged_goods")
 			soft(c.x - 0.14, c.x + 0.14, y, y + 0.26, c.y - 0.10, c.y + 0.10, 0.01, _back())
+			done()
 
 
 func _ml_demo() -> void:
@@ -684,6 +696,7 @@ func _ml_guitars() -> void:
 			var x := 0.22 + q * (_w - 0.44) / 5.0
 			var y := 0.18 + row * 1.10
 			var c := _tone([Color(0.76, 0.42, 0.16), Color(0.66, 0.08, 0.08), Color(0.10, 0.10, 0.11), Color(0.88, 0.84, 0.72), Color(0.16, 0.36, 0.60), Color(0.42, 0.20, 0.10)][(q + row * 2 + rng.randi() % 2) % 6], K.ENAMEL)
+			thing("guitar")
 			inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, y + 0.17, 0.08)), func():
 				turned(0, 0.02, [Vector2(0.0, 0.0), Vector2(0.165, 0.0), Vector2(0.165, 0.06), Vector2(0.0, 0.061)], 9, c)
 				turned(0, -0.18, [Vector2(0.0, 0.0), Vector2(0.125, 0.0), Vector2(0.125, 0.06), Vector2(0.0, 0.061)], 8, c))
@@ -692,6 +705,7 @@ func _ml_guitars() -> void:
 			detail(true)
 			front(x - 0.015, x + 0.015, y + 0.10, y + 0.92, 0.147, STEEL)
 			detail(false)
+			done()
 
 
 func _ml_drums() -> void:
@@ -737,8 +751,10 @@ func _ml_perfume() -> void:
 			for q in 7:
 				var x := -_w * 0.5 + 0.15 + q * (_w - 0.3) / 6.0
 				var h := 0.09 + 0.05 * ((q * 3) % 4) / 3.0
+				thing("perfume")
 				soft(x - 0.035, x + 0.035, _h, _h + h, _dp * 0.5 - 0.22, _dp * 0.5 - 0.17, 0.012, _tone([Color(0.90, 0.72, 0.52), Color(0.86, 0.62, 0.70), Color(0.62, 0.76, 0.82), Color(0.80, 0.80, 0.60)][q % 4], K.ENAMEL))
-				turned(x, _dp * 0.5 - 0.195, [Vector2(0.014, _h + h), Vector2(0.014, _h + h + 0.035), Vector2(0.0, _h + h + 0.036)], 7, GILDED))
+				turned(x, _dp * 0.5 - 0.195, [Vector2(0.014, _h + h), Vector2(0.014, _h + h + 0.035), Vector2(0.0, _h + h + 0.036)], 7, GILDED)
+				done())
 	box(_w * 0.5 - 0.22, _w * 0.5 + 0.22, _h, _h + 0.42, _dp * 0.5 - 0.02, _dp * 0.5 + 0.02, BLACK)
 	for turn: float in [0.0, PI]:
 		inside(Transform3D(Basis(Vector3.UP, turn), Vector3(_w * 0.5, _h, _dp * 0.5)), func(): front(-0.20, 0.20, 0.02, 0.40, 0.022, MIRROR))

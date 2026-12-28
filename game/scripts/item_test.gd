@@ -1,0 +1,533 @@
+class_name ItemTest
+extends Node
+## Automated checks of picking things up, putting them down and keeping them:
+##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --items=1 [--in=house] [--at=LON,LAT]     takes everything in a building,
+##       puts things on the floor, tables and walls, into cupboards, goes away and comes back, closes the game and starts again
+##   ... --items=reach --in=office       how many of the small things in a building somebody can get at
+##   ... --items=list                    every kind of thing there is, and whether its model can be made
+##   ... --items=views --in=house --shot=out.png      pictures: before and after taking, placing, menus
+
+var main: Node
+var world: WorldStreamer
+var player: Player
+var carry: Carry
+var stash: Stash
+var searcher: Searcher
+var placer: Placer
+var good := 0
+var bad := 0
+var asked := {}
+
+
+func _check(what: String, ok: bool, more := "") -> void:
+	print("ITEMS %s: %s%s" % ["ok  " if ok else "FAIL", what, "   (%s)" % more if more != "" else ""])
+	if ok:
+		good += 1
+	else:
+		bad += 1
+
+
+func run(main_: Node, args: Dictionary) -> void:
+	main = main_
+	asked = args
+	world = main.streamer
+	player = main.player
+	carry = main.carry
+	stash = main.searcher.stash
+	searcher = main.searcher
+	placer = main.placer
+	var what: String = args.items
+	if what == "list":
+		_all_looks()
+	else:
+		await _until(func(): return world.pending_count() == 0, 30.0)
+		await get_tree().create_timer(1.0).timeout
+		var it := await _go_in(args.get("in", "house"))
+		if it.is_empty():
+			_check("somewhere to go in", false)
+		elif what == "reach":
+			await _reach(it)
+		elif what == "views":
+			await _views(it, args.get("path", "items.png"))
+		else:
+			await _all(it)
+	print("ITEMS %d ok, %d failed" % [good, bad])
+	get_tree().quit(1 if bad > 0 else 0)
+
+
+## Waits until something is so, in real time: what worker threads do takes as long as it takes.
+func _until(so: Callable, seconds: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	RenderingServer.render_loop_enabled = false          # nobody sees these frames, and drawing them without a graphics card takes long
+	while not so.call() and Time.get_ticks_msec() - t0 < seconds * 4000.0:
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+
+
+# ------------------------------------------------------------------ what there is
+
+func _all_looks() -> void:
+	var ids := Items.ALL.keys() + ItemKinds.ALL.keys()
+	var t0 := Time.get_ticks_msec()
+	for id: String in ids:
+		var look := ItemLooks.of(Items.make(id, {"v": 1}))
+		var box: AABB = look.box
+		if look.mesh == null or box.size.length() < 0.01 or box.size.length() > 4.0 or absf(box.position.y) > 0.002:
+			_check(id, false, str(box))
+	var pieces := 0
+	for d: Dictionary in FurnitureCatalog.all():
+		var id: String = d.id
+		if not d.has("item"):
+			continue
+		pieces += 1
+		var it := Items.make(id, {"of": {"d": id, "s": FurnitureCatalog.size(RandomNumberGenerator.new(), d), "l": FurnitureTest._look(RandomNumberGenerator.new(), d, FurnitureCatalog.styles(d)[0]), "r": 5, "n": -1}})
+		var look := ItemLooks.of(it)
+		if look.mesh == null or (look.box as AABB).size.length() < 0.03 or absf((look.box as AABB).position.y) > 0.01:
+			_check("%s, %s" % [id, d.get("name", "")], false, str(look.box))
+	_check("looks", bad == 0, "%d kinds of things, %d pieces of furniture, %d ms" % [ids.size(), pieces, Time.get_ticks_msec() - t0])
+	for kind: String in ItemKinds.GOODS:
+		for e: Array in ItemKinds.GOODS[kind].slice(1):
+			if not Items.known(e[0]):
+				_check("goods " + kind, false, e[0])
+	# Every piece of furniture there is, three of each: what lies on it and in it must be things the game knows.
+	var met := {}
+	var rows := {}
+	var rng := RandomNumberGenerator.new()
+	for d: Dictionary in FurnitureCatalog.all():
+		for k in 3:
+			rng.seed = 77 + k
+			var m := SchoolMaker.new()
+			m.make(d, FurnitureCatalog.size(rng, d), FurnitureTest._look(rng, d, FurnitureCatalog.styles(d)[k % FurnitureCatalog.styles(d).size()]), Transform3D.IDENTITY, rng.randi())
+			for t: Dictionary in m.things:
+				met[t.id] = int(met.get(t.id, 0)) + 1
+				if not Items.known(t.id):
+					_check("a thing nobody knows: %s on %s" % [t.id, d.id], false)
+			for c: Dictionary in m.containers:
+				for g: Dictionary in c.get("goods", []):
+					rows[g.k] = int(rows.get(g.k, 0)) + 1
+					if not ItemKinds.GOODS.has(g.k):
+						_check("goods nobody knows: %s in %s" % [g.k, d.id], false)
+	_check("every piece of furniture", bad == 0, "%d kinds of loose things on them, %d kinds of goods" % [met.size(), rows.size()])
+	if asked.has("which"):
+		var names := met.keys()
+		names.sort()
+		print("THINGS ", names)
+		print("NEVER ", ItemKinds.ALL.keys().filter(func(id): return not met.has(id) and not ItemKinds.ALL[id].has("shelf")))
+
+
+# ------------------------------------------------------------------ getting there
+
+## Goes to the nearest building of a kind and waits until it is furnished.
+func _go_in(kind: String) -> Dictionary:
+	var f := world.find_kind(world.to_world(player.global_position), kind)
+	if f.is_empty():
+		print("no %s here" % kind)
+		return {}
+	var d := world.door_of(f.k, f.bi)
+	var w := Vector2(f.k.x * WorldStreamer.TILE + d.c.x, (f.k.y + 1) * WorldStreamer.TILE - d.c.y)
+	player.set_flying(true)
+	player.global_position = world.to_scene(w, float(d.floor) + 1.2)
+	player.velocity = Vector3.ZERO
+	var key := "%d_%d_%d" % [f.k.x, f.k.y, f.bi]
+	await _until(func(): return world._interiors.get(key, {}).has("props") and world.interiors_pending() == 0, 60.0)
+	var it: Dictionary = world._interiors.get(key, {})
+	if not it.has("props"):
+		print("nothing to take in %s: %s" % [key, it.keys()])
+		return {}
+	it["key"] = key
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return it
+
+
+func _things(it: Dictionary) -> Array:
+	var out := []
+	for p: Props in it.props:
+		out.append_array(p.things)
+	return out
+
+
+## How many things lie in each part of a building. (Big shops are built in parts, only those near the player.)
+func _counts(it: Dictionary) -> Dictionary:
+	var out := {}
+	if it.has("mart"):
+		for n: int in it.mart:
+			if it.mart[n] is Dictionary and it.mart[n].props != null:
+				out[n] = (it.mart[n].props as Props).things.size()
+	else:
+		out[-1] = _things(it).size()
+	return out
+
+
+func _census(it: Dictionary) -> String:
+	var n := {}
+	for t: Dictionary in _things(it):
+		n[t.id] = int(n.get(t.id, 0)) + 1
+	var ids := n.keys()
+	ids.sort_custom(func(a, b): return n[a] > n[b])
+	return ", ".join(ids.map(func(id): return "%d %s" % [n[id], id]))
+
+
+## Stands somebody where they see a thing: [place of the feet, direction] or [].
+func _place_for(it: Dictionary, at: Transform3D, box: AABB, spots: Array, fits: Callable) -> Array:
+	var mid := at * box.get_center()
+	var near := spots.filter(func(s): return (s + Player.EYE).distance_to(mid) < Searcher.FAR + box.size.length() * 0.5)
+	near.sort_custom(func(a, b): return absf(a.distance_to(mid) - 1.3) < absf(b.distance_to(mid) - 1.3))
+	for s: Vector3 in near.slice(0, 60):
+		for lean: float in [0.0, 0.7]:          # squatting down shows what is low
+			var eye := s + Player.EYE - Vector3.UP * lean
+			for o: Vector3 in [Vector3(0.5, 0.5, 0.5), Vector3(0.5, 0.95, 0.5), Vector3(0.1, 0.5, 0.9), Vector3(0.9, 0.5, 0.9)]:
+				var to := at * (box.position + box.size * o)
+				if fits.call(searcher.find(eye, (to - eye).normalized())):
+					return [s, to, lean]
+	return []
+
+
+func _reach(it: Dictionary) -> void:
+	print(_census(it))
+	var spots := HomeTest._walk(it, player, 0.25, world.door_of(it.k, it.bi), InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi]))
+	var cells := HomeTest._by_place(spots)
+	var no := {}
+	var n := 0
+	var all := _things(it)
+	for t: Dictionary in all:
+		var at: Transform3D = it.node.global_transform * t.at
+		var m := at * (t.box as AABB).get_center()
+		var near := []
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				near.append_array(cells.get(Vector2i(floori(m.x / 4.0) + x, floori(m.z / 4.0) + y), []))
+		if _place_for(it, at, t.box, near, func(r): return r.has("thing") and is_same(r.thing, t)).is_empty():
+			var name_ := "%s on %s" % [t.id, it.props.filter(func(p): return p.things.has(t))[0].made[t.of].d if t.has("of") else "?"]
+			no[name_] = int(no.get(name_, 0)) + 1
+		else:
+			n += 1
+	_check("reach", n > all.size() * 0.9, "%d of %d things, from %d places; not: %s" % [n, all.size(), spots.size(), no])
+	var t0 := Time.get_ticks_usec()
+	for q in 50:
+		searcher.find(player.eyes(), Vector3(sin(q * 0.4), -0.4, cos(q * 0.4)).normalized())
+	print("ITEMS looking takes %.2f ms" % ((Time.get_ticks_usec() - t0) / 50000.0))
+
+
+# ------------------------------------------------------------------ all of it
+
+func _stand(at: Vector3) -> void:
+	player.set_flying(false)
+	player.global_position = at + Vector3.UP * 0.02
+	player.velocity = Vector3.ZERO
+	for _k in 3:
+		await get_tree().physics_frame
+
+
+func _look(at: Vector3) -> void:
+	var d := at - player.eyes()
+	player.set_look(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+	await get_tree().physics_frame
+
+
+func _all(it: Dictionary) -> void:
+	print(_census(it))
+	player.set_flying(false)
+	_check("starts with", carry.list.size() == Carry.BELT.size() and carry.weight() == 0.0, "%.1f lb on the belt" % carry.belt_weight())
+	var spots := HomeTest._walk(it, player, 0.25, world.door_of(it.k, it.bi), InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi]))
+	# Pick up a few of everything.
+	var had := {}
+	var took := []
+	var refused := []
+	var slowest := 0
+	for t: Dictionary in _things(it).duplicate():
+		if had.has(t.id):
+			continue
+		var at: Transform3D = it.node.global_transform * t.at
+		var e := _place_for(it, at, t.box, spots, func(r): return r.has("thing") and is_same(r.thing, t))
+		if e.is_empty():
+			continue
+		had[t.id] = true
+		searcher.target = searcher.find(e[0] + Player.EYE - Vector3.UP * float(e[2]), (e[1] - e[0] - Player.EYE + Vector3.UP * float(e[2])).normalized())
+		if not searcher.target.has("it"):
+			continue
+		var before := carry.list.size()
+		var could := carry.room_for(searcher.target.it)
+		var t0 := Time.get_ticks_usec()
+		searcher.pick_up()
+		slowest = maxi(slowest, Time.get_ticks_usec() - t0)
+		if carry.list.size() > before:
+			took.append(t)
+		elif could:
+			refused.append(t.id)
+		if carry.weight() > carry.limit() * 0.6:
+			# Too much to carry them all: these go on the floor at once.
+			await _stand(e[0])
+			for item: Dictionary in carry.list.slice(Carry.BELT.size() + 6):
+				carry.drop(item)
+				stash.put_down(item, player.global_position)
+	var things := carry.list.size() - Carry.BELT.size()
+	_check("picks up", things > 0 and refused.is_empty() and not _things(it).any(func(t): return took.any(func(o): return is_same(o, t))), "%d of %d kinds, %.1f lb, slowest %.1f ms; not: %s" % [took.size(), had.size(), carry.weight(), slowest / 1000.0, refused])
+	_check("remembered", (stash.gone.get(it.key, {}) as Dictionary).size() == took.size())
+	# Put them down again: on the floor, and on what stands there.
+	var mids := spots.filter(func(s): return absf(s.y - spots[0].y) < 0.2)
+	var put := 0
+	var on := {"floor": 0, "above": 0, "wall": 0}
+	var off := []
+	var miss := []
+	for k in range(carry.list.size() - 1, Carry.BELT.size() - 1, -1):
+		var item: Dictionary = carry.list[k]
+		var s: Vector3 = mids[(k * 37) % mids.size()]
+		await _stand(s)
+		placer.begin(item)
+		var there := {}
+		var good := 0
+		for q in 24:
+			player.set_look(q * TAU / 12.0, -0.45 - 0.35 * (q / 12))
+			placer._aim()
+			if not placer.where.is_empty():
+				there = placer.where
+				good = q
+				if (there.at as Transform3D).origin.y > s.y + 0.1:
+					break
+		if there.is_empty():
+			miss.append("%s: %s" % [item.id, placer.why])
+			placer.stop()
+			continue
+		player.set_look(good * TAU / 12.0, -0.45 - 0.35 * (good / 12))
+		placer._aim()
+		if placer.where.is_empty():
+			miss.append("%s: %s" % [item.id, placer.why])
+			placer.stop()
+			continue
+		there = placer.where
+		var from := stash.laid.count()
+		if placer.put() and stash.laid.count() == from + 1:
+			put += 1
+			var o: Vector3 = (there.at as Transform3D).origin
+			on["wall" if absf(player.eyes().y - o.y) < 0.4 and Items.info(item.id).get("wall", false) else "floor" if absf(o.y - s.y) < 0.03 else "above"] += 1
+			# It stands on something: right under it is a floor or a board.
+			if not Items.info(item.id).get("wall", false) and not stash.laid.list.values()[-1][-1].node == null:
+				var under := placer.meet(o + Vector3.UP * 0.002, o + Vector3.DOWN * 0.05)
+				if under.is_empty():
+					off.append("%s at %s" % [item.id, (o - s).snappedf(0.01)])
+		placer.stop()
+	_check("puts down", put >= things * 0.8 and off.size() == 0, "%d of %d: %s; hanging in the air: %s; not: %s" % [put, things, on, off, miss])
+	_check("hands", not player.placing and carry.list.size() == Carry.BELT.size() + things - put)
+	# And take one of those.
+	var found := 0
+	var tried := 0
+	for k: Vector2i in stash.laid.list:
+		for r: Dictionary in stash.laid.list[k].slice(0, 12):
+			tried += 1
+			var at: Transform3D = world._loaded[k].node.global_transform * r.at
+			if not _place_for(it, at, ItemLooks.of(r.it).box, spots, func(e): return e.has("laid") and is_same(e.laid, r)).is_empty():
+				found += 1
+	_check("found again", found >= tried * 0.8, "%d of %d" % [found, tried])
+	await _boxes(it, spots)
+	await _around(it, spots)
+	await _back_again(it)
+	await _kept(it)
+	await _death()
+
+
+## In and out of furniture.
+func _boxes(it: Dictionary, _spots: Array) -> void:
+	var c := {}
+	for o: Dictionary in it.containers:
+		if o.has("goods") and stash.of(o).size() > 1:
+			c = o
+			break
+	if c.is_empty():
+		_check("open shelves", false, "none with anything on them")
+		c = it.containers[0]
+	await _stand(it.node.global_transform * (c.at as Transform3D) * Vector3(0, 0, 1.0))
+	searcher.open(c)
+	var lists := searcher.lists
+	var inside: int = lists.there.size()
+	var lb := Items.weight_of(lists.there)
+	print("  %s holds %s" % [c.name, ", ".join(lists._groups[0].map(func(g): return "%s %s" % [g.title, g.note]))])
+	var had := carry.list.size()
+	lists.side = 0
+	var ok := lists.move()
+	_check("out of the %s" % c.design, ok and carry.list.size() == had + 1, "%d things, %.1f lb" % [inside, lb])
+	if c.has("goods"):
+		var left: Dictionary = stash.less.values()[-1].values()[-1]
+		_check("its shelves show it", not left.is_empty(), str(left))
+	lists.side = 1
+	lists.at[1] = lists._groups[1].size() - 1
+	ok = lists.move()
+	_check("back in", ok and absf(Items.weight_of(lists.there) - lb) < 0.01)
+	lists.side = 0
+	lists.move_all()
+	_check("all of it", lists.there.is_empty() or carry.weight() > carry.limit() - 12.0, "%d left, %.1f lb carried of %.0f" % [lists.there.size(), carry.weight(), carry.limit()])
+	lists.side = 1
+	lists.move_all()
+	_check("and back", carry.list.size() == Carry.BELT.size() or absf(Items.weight_of(lists.there) - float(c.lb)) < 5.0, "%d things carried" % (carry.list.size() - Carry.BELT.size()))
+	searcher.close()
+	await get_tree().physics_frame
+
+
+## The Things page.
+func _around(it: Dictionary, spots: Array) -> void:
+	var screen: CharacterScreen = main.survivor.screen
+	var best := Vector3.INF
+	var most := 0
+	for s: Vector3 in spots:
+		var n := world.things_near(s + Vector3.UP * 0.9, Searcher.AROUND).size()
+		if n > most:
+			most = n
+			best = s
+	if best == Vector3.INF:
+		return
+	await _stand(best)
+	screen.open(CharacterScreen.THINGS)
+	var lists := screen.things_page.lists
+	_check("around", screen.is_open() and not lists.there.is_empty(), "%d of %d things in reach: %s" % [lists.there.size(), most, ", ".join(lists._groups[0].map(func(g): return g.title)).left(200)])
+	var had := carry.list.size()
+	lists.side = 0
+	lists.move()
+	_check("taken from around", carry.list.size() == had + 1)
+	lists.side = 1
+	lists.at[1] = lists._groups[1].size() - 1
+	var lay := stash.laid.count()
+	lists.move()
+	_check("put at the feet", carry.list.size() == had and stash.laid.count() == lay + 1)
+	screen.close()
+	for _k in 8:
+		await get_tree().physics_frame
+	_check("walks on", player.process_mode == Node.PROCESS_MODE_INHERIT)
+
+
+## Away and back: what was taken is gone, what was put down is there.
+func _back_again(it: Dictionary) -> void:
+	var key: String = it.key
+	var took: int = stash.gone[key].size()
+	var all := _counts(it)
+	var lay := stash.laid.count()
+	var here := player.global_position
+	var w := world.to_world(here)
+	player.set_flying(true)
+	player.global_position += Vector3(260, 40, 0)
+	await _until(func(): return not world._interiors.has(key), 20.0)
+	_check("left", not world._interiors.has(key))
+	player.global_position = world.to_scene(w, here.y)
+	await _until(func(): return world._interiors.get(key, {}).has("props") and world.interiors_pending() == 0, 60.0)
+	var again: Dictionary = world._interiors.get(key, {})
+	var now := _counts(again) if again.has("props") else {}
+	var same := 0
+	for n: int in now:
+		same += int(now[n] == all.get(n, now[n]))
+	_check("back", same > 0 and same == now.size() and stash.gone[key].size() == took, "%d parts with as many things as before, of %d" % [same, now.size()])
+	await get_tree().create_timer(1.0).timeout
+	var shown := 0
+	for k: Vector2i in stash.laid.list:
+		for r: Dictionary in stash.laid.list[k]:
+			shown += 1 if r.has("node") and is_instance_valid(r.node) else 0
+	_check("still lies there", stash.laid.count() == lay and shown == lay, "%d of %d" % [shown, lay])
+	it.merge(again, true)
+	player.set_flying(false)
+
+
+## On the disk and back.
+func _kept(it: Dictionary) -> void:
+	var kept: ThingsKept = main.kept
+	kept.file = "user://things_test.dat"
+	player.gun.rounds = 3
+	carry.take(Items.make("wrench"))
+	var before := [carry.list.size(), stash.laid.count(), stash.gone.duplicate(true), stash.less.duplicate(true), stash.touched.size(), stash.laid.list.duplicate(true)]
+	var t0 := Time.get_ticks_usec()
+	kept.save()
+	var size := FileAccess.get_file_as_bytes(kept.file).size()
+	var took := Time.get_ticks_usec() - t0
+	for k: Vector2i in stash.laid.list:
+		for r: Dictionary in stash.laid.list[k]:
+			stash.laid._hide(r)
+	stash.laid.list.clear()
+	stash.gone.clear()
+	stash.less.clear()
+	stash.contents.clear()
+	stash.touched.clear()
+	carry.begin()
+	kept.restore()
+	await get_tree().create_timer(1.0).timeout
+	_check("kept", before[0] == carry.list.size() and before[1] == stash.laid.count() and before[2] == stash.gone and before[3] == stash.less and before[4] == stash.touched.size() and player.gun.rounds == 3,
+		"%d bytes, %.1f ms, %d cars" % [size, took / 1000.0, main.cars.records.values().filter(func(r): return r.state != null and r.state.touched).size()])
+	var same := true
+	for k: Vector2i in stash.laid.list:
+		for n in stash.laid.list[k].size():
+			var r: Dictionary = stash.laid.list[k][n]
+			var o: Dictionary = before[5][k][n]
+			same = same and r.at.is_equal_approx(o.at) and ItemLooks.key_of(r.it) == ItemLooks.key_of(o.it) and r.has("node")
+	_check("the same things", same)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(kept.file))
+
+
+func _death() -> void:
+	var lay := stash.laid.count()
+	var had := carry.list.size()
+	main.survivor._on_died("a test")
+	_check("everything stays with the dead", carry.list.is_empty() and stash.laid.count() == lay + had, "%d things" % had)
+	main.survivor.start_over()
+	_check("somebody new has the tools", carry.list.size() == Carry.BELT.size())
+	await get_tree().physics_frame
+
+
+# ------------------------------------------------------------------ pictures
+
+func _views(it: Dictionary, path: String) -> void:
+	main.hud.visible = false
+	var spots := HomeTest._walk(it, player, 0.25, world.door_of(it.k, it.bi), InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi]))
+	# The place with the most to see.
+	var ranked := []
+	for s: Vector3 in spots:
+		ranked.append([world.things_near(s + Vector3.UP * 0.9, 1.8).size(), s])
+	ranked.sort_custom(func(a, b): return a[0] > b[0])
+	var where: Vector3 = ranked[0][1]
+	await _stand(where)
+	var near := world.things_near(player.eyes(), 1.9)
+	near = near.filter(func(e): return Searcher.clear(player, e[1] * (e[0].box as AABB).get_center()))
+	var mid := Vector3.ZERO
+	for e: Array in near:
+		mid += e[1] * (e[0].box as AABB).get_center() / near.size()
+	await _look(mid)
+	player.next_weapon()
+	await _save(path, "1_before")
+	for e: Array in near.slice(0, near.size() / 2):
+		searcher.target = {}
+		var item := stash.take_thing(e[0], e[2])
+		carry.list.append(item)
+	carry.tell()
+	await _save(path, "2_after")
+	# One of those left, looked at: its corners and what the button does.
+	var left: Array = near[-1]
+	await _look(left[1] * (left[0].box as AABB).get_center())
+	main.hud.visible = true
+	searcher._timer = 0.0
+	await get_tree().create_timer(0.3).timeout
+	await _save(path, "3_look")
+	main.hud.visible = false
+	await _look(mid)
+	main.survivor.screen.open(CharacterScreen.THINGS)
+	await _save(path, "4_page")
+	main.survivor.screen.close()
+	for _k in 8:
+		await get_tree().physics_frame
+	# Everything in a row on the floor, and one still in the hands.
+	var down := player.global_position - player.global_basis.z * 1.1
+	var small := {}
+	var n := 0
+	for item: Dictionary in carry.list.slice(Carry.BELT.size()):
+		if small.is_empty() and (ItemLooks.of(item).box as AABB).get_longest_axis_size() < 0.4:
+			small = item
+			continue
+		carry.drop(item)
+		if n < 9 and (ItemLooks.of(item).box as AABB).get_longest_axis_size() < 0.5:
+			stash.put_down(item, down - player.global_basis.z * 0.5)
+			n += 1
+	await _look(down)
+	placer.begin(small)
+	await _save(path, "5_placing")
+	placer.put()
+	await _save(path, "6_floor")
+	placer.stop()
+
+
+func _save(path: String, name_: String) -> void:
+	await get_tree().create_timer(0.4).timeout
+	await main._save_view(path.replace(".png", "_%s.png" % name_).replace(".jpg", "_%s.jpg" % name_))

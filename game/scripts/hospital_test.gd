@@ -6,6 +6,7 @@ extends Node
 ## `--hospital=views --only=hurley --shot=out.png [--rooms=hp_or,hp_icu] [--each=1]` (with a display) takes pictures in rooms of each use.
 ## `--hospital=outside --only=hurley,dearborn --shot=out.png [--look=er,main,sign,pad,whole,name]` takes them from outside.
 ## `--fixed-fps 60 -- --hospital=walk --only=hurley [--count=12]` walks through openings between wings, on any floor; --why=1 says what is in the way.
+## `--headless -- --radius=0 --far=0 --hospital=names [--every=10] [--all=1]` looks for names on the walls that are over windows.
 ## A hospital is fine with all its wings there, its entrances, every room within reach, and furniture that can be searched.
 
 ## Tests of other sets of real buildings go on from here: _which(), _word(), _must(), _ways().
@@ -39,6 +40,10 @@ func run(main: Node, args: Dictionary) -> void:
 		return
 	if what == "overlaps":
 		_overlaps(main.streamer.catalog, args)
+		get_tree().quit()
+		return
+	if what == "names":
+		_names(main.streamer.catalog, args)
 		get_tree().quit()
 		return
 	if what == "walk":
@@ -113,6 +118,70 @@ func _overlaps(catalog: MapCatalog, args: Dictionary) -> void:
 					count += 1
 					print("  %s: building %d_%d_%d (%s, %.0f m2, %.0f high%s) is %.0f m2 = %d%% in %s" % [h.n, k.x, k.y, bi, b.get("c", "?"), own, float(b.t) - float(b.b), ", on supports" if b.has("g") else "", both, 100.0 * both / own, ids])
 	print("OVERLAPS %d" % count)
+
+
+## The names on the walls: is one in front of windows, or of what is over a door?
+func _names(catalog: MapCatalog, args: Dictionary) -> void:
+	var part: PackedStringArray = args.get("part", "0/1").split("/")
+	var count := {"sites": 0, "names": 0, "none": 0, "over windows": 0, "on walls of glass": 0}
+	var small := 0
+	var list := _sites()
+	for hi in list.size():
+		var h: Dictionary = list[hi]
+		if hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+			continue
+		count.sites += 1
+		var names := 0
+		for k: Vector2i in _tiles(h):
+			var t := WorldStreamer._source(catalog, k)
+			if t.is_empty():
+				continue
+			# As MapTileBuilder.build() does it.
+			Stadium.prepare(t)
+			Skywalks.prepare(t)
+			Hospital.level(t)
+			Hospital.uncover(t)
+			Hospital.prepare(t)
+			Justice.prepare(t)
+			var buildings: Array = t.vec.buildings
+			var grid := InteriorBuilder.road_grid(t.vec.get("roads", []))
+			var occ := InteriorBuilder.building_grid(buildings)
+			var plans := []
+			plans.resize(buildings.size())
+			var wings := []
+			for bi in buildings.size():
+				var b: Dictionary = buildings[bi]
+				if Hospital.is_wing(b) and b.hosp.h.key == h.key:
+					plans[bi] = InteriorBuilder.plan_building(b, t, grid, [], occ, bi)
+					Facade.plan(b, t, plans[bi], bi, occ)
+					wings.append(bi)
+			var o := _exterior()
+			o._land = t
+			o._occ = occ
+			if "_school" in o:
+				o._school = h
+			for f: Array in o._name_places(h, wings, plans):
+				names += 1
+				var half: float = f[4] * HospitalExterior.LETTER * f[6] * 0.5 + f[4] * 0.6
+				var look: Dictionary = plans[f[8]].get("facade", {})
+				var board := Rect2(f[10] - half, f[3] - f[7] * 0.5 - float(look.get("floor", 0.0)), half * 2.0, f[7])
+				var over := 0
+				if not look.is_empty():
+					for r: Rect2 in Facade.openings(look, look.walls[f[9]]):
+						over += int(r.intersects(board))
+				var glass: bool = not look.is_empty() and int(look.walls[f[9]].u) == Facade.CURTAIN
+				count["on walls of glass" if glass else "over windows"] += int(over > 0)
+				if over > 0 and not glass or args.has("all"):
+					print("  %d %s: %s in letters of %.2f m, %.1f to %.1f m up a wall of %.1f m, over %d windows" % [hi, h.n, f[5], f[4], board.position.y, board.end.y, float(look.get("top", 0.0)), over])
+				small += int(f[4] < 0.34)
+		count.none += int(names == 0)
+		count.names += names
+	print("NAMES ", count, ", %d in small letters" % small)
+
+
+## What builds the outside.
+func _exterior() -> HospitalExterior:
+	return HospitalExterior.new()
 
 
 func _what(args: Dictionary) -> String:

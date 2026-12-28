@@ -146,10 +146,14 @@ func _on_desk(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
 		var a := lerpf(x0, x1, rng.randf_range(0.15, 0.5))
 		var b := lerpf(z0, z1, rng.randf_range(0.15, 0.45))
 		if rng.randf() < 0.5:
+			thing("school_book")
 			soft(a, a + 0.17, y, y + rng.randf_range(0.02, 0.05), b, b + 0.22, 0.004, _tone(St.pick(rng, BRIGHT), K.CARDBOARD))
+			done()
 		else:
+			thing("papers")
 			box(a, a + 0.20, y, y + 0.003, b, b + 0.27, PAPER, TOP)
 			rod(Vector3(a + 0.03, y + 0.008, b + 0.05), Vector3(a + 0.12, y + 0.008, b + 0.18), 0.004, YELLOW, 4)
+			done()
 	detail(false)
 
 
@@ -513,12 +517,14 @@ func _sc_teamlockers() -> void:
 
 
 func _football_helmet(p: Vector3) -> void:
+	thing("sports_helmet")
 	turned(p.x, p.z, [Vector2(0.11, p.y - 0.12), Vector2(0.135, p.y - 0.02), Vector2(0.11, p.y + 0.08), Vector2(0.0, p.y + 0.12)], 10, _team())
 	box(p.x - 0.015, p.x + 0.015, p.y + 0.02, p.y + 0.125, p.z - 0.10, p.z + 0.10, _second())
 	detail(true)
 	for q in 3:
 		bar([Vector3(p.x - 0.11, p.y - 0.05 - q * 0.03, p.z + 0.06), Vector3(p.x, p.y - 0.06 - q * 0.03, p.z + 0.18), Vector3(p.x + 0.11, p.y - 0.05 - q * 0.03, p.z + 0.06)], 0.007, GREY, 4)
 	detail(false)
+	done()
 
 
 func _sc_plank() -> void:
@@ -557,6 +563,7 @@ func _sc_fountain() -> void:
 
 
 func _sc_cup(p: Vector3, h: float, col: Color) -> void:
+	thing("trophy_cup")
 	box(p.x - h * 0.16, p.x + h * 0.16, p.y, p.y + h * 0.22, p.z - h * 0.14, p.z + h * 0.14, DARK_WOOD, SIDES | TOP)
 	turned(p.x, p.z, [Vector2(h * 0.04, p.y + h * 0.22), Vector2(h * 0.05, p.y + h * 0.45), Vector2(h * 0.16, p.y + h * 0.62), Vector2(h * 0.19, p.y + h * 0.88)], 8, col)
 	detail(true)
@@ -564,6 +571,7 @@ func _sc_cup(p: Vector3, h: float, col: Color) -> void:
 		bar([Vector3(p.x + s * h * 0.17, p.y + h * 0.82, p.z), Vector3(p.x + s * h * 0.29, p.y + h * 0.76, p.z), Vector3(p.x + s * h * 0.12, p.y + h * 0.58, p.z)], h * 0.018, col, 4)
 	_ball(Vector3(p.x, p.y + h * 0.94, p.z), h * 0.06, col)
 	detail(false)
+	done()
 
 
 func _sc_trophies() -> void:
@@ -601,10 +609,14 @@ func _sc_cubbies() -> void:
 		var x := lerpf(0.0, _w, (q + 0.5) / n)
 		if rng.randf() < 0.55:
 			var c := _tone(St.pick(rng, BRIGHT), K.CLOTH)
+			thing("backpack")
 			soft(x - 0.13, x + 0.13, _h * 0.28, _h * 0.60, 0.08, 0.30, 0.05, c)
 			soft(x - 0.09, x + 0.09, _h * 0.29, _h * 0.42, 0.28, 0.35, 0.03, c.darkened(0.15))
+			done()
 		if rng.randf() < 0.5:
+			thing("lunch_box")
 			soft(x - 0.13, x + 0.13, _h * 0.745, _h * 0.92, 0.08, _dp - 0.05, 0.02, _tone(BRIGHT[(q + 2) % 6], K.PLASTIC))
+			done()
 
 
 # ------------------------------------------------------------------ for the little ones
@@ -622,12 +634,15 @@ func _sc_lowshelf() -> void:
 			var x0 := lerpf(0.0, _w, float(q) / n) + 0.05
 			var x1 := lerpf(0.0, _w, float(q + 1) / n) - 0.03
 			var y := 0.055 if r == 0 else _h * 0.5 + 0.025
-			match rng.randi() % 4:
+			var what := rng.randi() % 4
+			thing(["toy_bin", "toy_bin", "few_books", "play_ball"][what])
+			match what:
 				0, 1: soft(x0, x1, y, y + 0.17, 0.05, _dp - 0.01, 0.02, _tone(St.pick(rng, BRIGHT), K.PLASTIC))
 				2:
 					for k in 4:
 						soft(x0 + k * 0.07, x0 + k * 0.07 + 0.06, y, y + 0.06 + 0.05 * (k % 3), 0.10, 0.22, 0.004, _tone(BRIGHT[(k + q) % 6], K.PAINT))
 				_: _ball(Vector3((x0 + x1) * 0.5, y + 0.10, _dp * 0.5), 0.10, _tone(St.pick(rng, BRIGHT), K.PLASTIC))
+			done()
 	if rng.randf() < 0.5:
 		_bear(Vector3(_w * 0.3, _h, _dp * 0.45), 0.28)
 	else:
@@ -644,7 +659,9 @@ func _sc_bookbin() -> void:
 		var y1 := y0 + (_h - 0.10) / 3.0
 		var z := lerpf(_dp - 0.02, 0.12, q / 2.0)
 		inside(Transform3D(Basis(Vector3.RIGHT, -0.20), Vector3(0, y0, z - 0.03)), func():
-			patch(0.03, _w - 0.03, 0.0, y1 - y0, 0.0, _pic("SC_COVERS"), 0.0, 1.0, 1.0 - (q + 1) / 3.0, 1.0 - q / 3.0))
+			var since := _b.v.size()
+			patch(0.03, _w - 0.03, 0.0, y1 - y0, 0.0, _pic("SC_COVERS"), 0.0, 1.0, 1.0 - (q + 1) / 3.0, 1.0 - q / 3.0)
+			goods("picture_books", since, 0.03, _w - 0.03, 0, 1.0 / (_w - 0.06)))
 		box(0.025, _w - 0.025, y0 - 0.02, y0 + 0.05, z - 0.01, z + 0.01, BIRCH)
 
 
@@ -701,9 +718,13 @@ func _sc_blocks() -> void:
 		var b := rng.randf_range(0.04, _dp - 0.18)
 		var y := 0.0 if q < 8 else 0.10
 		var c := _tone(BRIGHT[q % 6], K.PAINT) if q % 2 else BIRCH
+		thing("toy_block")
 		inside(Transform3D(Basis(Vector3.UP, rng.randf() * 1.5), Vector3(a + 0.08, y, b + 0.07)), func(): soft(-0.07, 0.07 + 0.07 * (q % 2), 0, 0.10, -0.05, 0.05, 0.006, c))
+		done()
 	for q in 4:
+		thing("toy_block")
 		soft(_w * 0.5 - 0.06, _w * 0.5 + 0.06, 0.2 + q * 0.08, 0.28 + q * 0.08, _dp * 0.5 - 0.06, _dp * 0.5 + 0.06, 0.006, _tone(BRIGHT[(q * 2 + 1) % 6], K.PAINT))
+		done()
 		if 0.36 + q * 0.08 > _h:
 			break
 
@@ -747,18 +768,24 @@ func _sc_pctable() -> void:
 
 
 func _flask(p: Vector3, h: float, col: Color) -> void:
+	thing("flask")
 	turned(p.x, p.z, [Vector2(h * 0.40, p.y), Vector2(h * 0.42, p.y + h * 0.10), Vector2(h * 0.13, p.y + h * 0.66), Vector2(h * 0.12, p.y + h * 0.95), Vector2(h * 0.16, p.y + h)], 8, CLEAR)
 	turned(p.x, p.z, [Vector2(h * 0.43, p.y + h * 0.01), Vector2(h * 0.32, p.y + h * 0.34), Vector2(0.0, p.y + h * 0.34)], 8, col)
+	done()
 
 
 func _sc_tubes(p: Vector3) -> void:
+	thing("test_tubes")
 	box(p.x - 0.12, p.x + 0.12, p.y, p.y + 0.09, p.z - 0.03, p.z + 0.03, BIRCH)
 	for q in 5:
 		turned(p.x - 0.09 + q * 0.045, p.z, [Vector2(0.012, p.y + 0.05), Vector2(0.012, p.y + 0.17)], 6, _tone(BRIGHT[q], K.ENAMEL))
+	done()
 
 
 func _burner(p: Vector3) -> void:
+	thing("bunsen_burner")
 	turned(p.x, p.z, [Vector2(0.05, p.y), Vector2(0.045, p.y + 0.02), Vector2(0.012, p.y + 0.03), Vector2(0.012, p.y + 0.15)], 8, BRASS)
+	done()
 
 
 func _gas_taps(x: float, y: float, z: float) -> void:
@@ -813,10 +840,12 @@ func _sc_labtable() -> void:
 
 
 func _sc_scope(p: Vector3) -> void:
+	thing("microscope")
 	soft(p.x - 0.07, p.x + 0.07, p.y, p.y + 0.03, p.z - 0.10, p.z + 0.10, 0.01, WHITE)
 	soft(p.x - 0.025, p.x + 0.025, p.y + 0.02, p.y + 0.28, p.z - 0.09, p.z - 0.04, 0.012, WHITE)
 	box(p.x - 0.06, p.x + 0.06, p.y + 0.12, p.y + 0.13, p.z - 0.06, p.z + 0.07, BLACK)
 	rod(Vector3(p.x, p.y + 0.16, p.z + 0.01), Vector3(p.x, p.y + 0.36, p.z + 0.06), 0.020, BLACK, 7)
+	done()
 
 
 func _sc_labwall() -> void:
@@ -935,9 +964,11 @@ func _sc_arttable() -> void:
 		_disc_top(rng.randf_range(0.1, _w - 0.1), rng.randf_range(0.1, _dp - 0.1), rng.randf_range(0.02, 0.07), _h + 0.001 + q * 0.0003, _tone(BRIGHT[q % 6], K.PAINT))
 	for q in 3:
 		var p := Vector3(_w * (0.22 + 0.27 * q), _h, _dp * rng.randf_range(0.4, 0.6))
+		thing("paint_jar")
 		turned(p.x, p.z, [Vector2(0.04, p.y), Vector2(0.045, p.y + 0.10)], 8, _tone(BRIGHT[(q * 2) % 6], K.ENAMEL))
 		for k in 3:
 			rod(p + Vector3(0, 0.03, 0), p + Vector3(0.03 * (k - 1), 0.21, 0.02 * (k % 2)), 0.005, BIRCH, 4)
+		done()
 	for q in 2:
 		var a := Vector2(_w * (0.12 + 0.5 * q), _dp * (0.10 + 0.55 * q))
 		var row := rng.randi() % 3
@@ -1082,10 +1113,12 @@ func _sc_cases() -> void:
 		if absf(x + 0.32 - _w * 0.5) < 0.36:
 			x = 0.08 if q % 2 else _w * 0.5 + 0.06
 		var y := (_h - 0.03) * (q % 3) / 3.0 + 0.03
+		thing("instrument_case")
 		soft(x, x + 0.62, y, y + 0.20 + 0.06 * (q % 2), _dp * 0.5, _dp - 0.05, 0.03, _tone(St.pick(rng, [Color(0.12, 0.12, 0.13), Color(0.24, 0.16, 0.11), Color(0.16, 0.20, 0.30)]), K.LEATHER))
 		detail(true)
 		box(x + 0.24, x + 0.38, y + 0.10, y + 0.12, _dp - 0.05, _dp - 0.02, BRASS)
 		detail(false)
+		done()
 
 
 func _sc_tuba() -> void:
@@ -1376,7 +1409,9 @@ func _sc_stack() -> void:
 					var y0 := lerpf(0.10, _h - 0.03, float(r) / rows)
 					var y1 := lerpf(0.10, _h - 0.03, float(r + 1) / rows)
 					var k := (r + q) % 3
+					var since := _b.v.size()
 					patch(_w * q / n + 0.02, _w * (q + 1) / n - 0.02, y0 + 0.02, y1, _dp - 0.07, _pic("SC_BOOKS"), 0.0, 1.0, k / 3.0 + 0.012, (k + 1) / 3.0)
+					goods("books", since, _w * q / n + 0.02, _w * (q + 1) / n - 0.02, 0, 1.0 / (_w / n - 0.04))
 					box(_w * q / n + 0.02, _w * (q + 1) / n - 0.02, y0, y0 + 0.02, _dp - 0.10, _dp - 0.02, c, FRONT | TOP)
 			for q in n + 1:
 				var x := clampf(_w * q / n - 0.015, 0.0, _w - 0.03)
@@ -1403,7 +1438,9 @@ func _sc_bookwall() -> void:
 			var y0 := lerpf(0.08, _h - 0.04, r / 5.0)
 			var y1 := lerpf(0.08, _h - 0.04, (r + 1) / 5.0)
 			var k := (r * 2 + q) % 3
+			var since := _b.v.size()
 			patch(_w * q / n + 0.02, _w * (q + 1) / n - 0.02, y0 + 0.02, y1, _dp - 0.07, _pic("SC_BOOKS"), 0.0, 1.0, k / 3.0 + 0.012, (k + 1) / 3.0)
+			goods("books", since, _w * q / n + 0.02, _w * (q + 1) / n - 0.02, 0, 1.0 / (_w / n - 0.04))
 			box(_w * q / n + 0.02, _w * (q + 1) / n - 0.02, y0, y0 + 0.02, 0.10, _dp - 0.01, c, FRONT | TOP)
 
 
@@ -1540,7 +1577,9 @@ func _sc_milk() -> void:
 		for r in 3:
 			var x := _w * 0.54 + q * 0.10
 			if x + 0.09 < _w - 0.04:
+				thing("milk_carton")
 				box(x, x + 0.085, _h, _h + 0.05, 0.12 + r * 0.19, 0.12 + r * 0.19 + 0.085, WHITE if (q + r) % 3 else _tone(Color(0.46, 0.28, 0.18), K.PLASTIC), SIDES | TOP)
+				done()
 
 
 func _sc_oven() -> void:
@@ -1572,7 +1611,9 @@ func _sc_traycart() -> void:
 		for k in 9:
 			if 0.19 + (k + 1) * 0.08 > _h:
 				break
+			thing("lunch_tray")
 			soft(x - 0.17, x + 0.17, 0.19 + k * 0.08, 0.26 + k * 0.08, 0.06, _dp - 0.06, 0.006, _tone(BRIGHT[(int(_l.theme) + q) % 6], K.PLASTIC) if k % 2 == 0 else _tone(BRIGHT[(int(_l.theme) + q) % 6], K.PLASTIC).darkened(0.12))
+			done()
 
 
 # ------------------------------------------------------------------ gym
@@ -1689,7 +1730,9 @@ func _sc_ballcart() -> void:
 		for k in 4:
 			if rng.randf() < 0.88:
 				var c: Color = BALLS if (q + int(_l.theme)) % 3 else (WHITE if q % 2 else _tone(BRIGHT[k], K.PEBBLED))
+				thing("basketball")
 				_ball(Vector3(0.15 + k * (_w - 0.30) / 3.0, y + 0.12, _dp * 0.5), 0.118, c)
+				done()
 
 
 func _sc_matstack() -> void:
@@ -1746,12 +1789,14 @@ func _sc_cage() -> void:
 
 ## A bar with plates, its middle at p, `long` meters.
 func _barbell(p: Vector3, long: float, plates: int) -> void:
+	thing("barbell")
 	rod(p - Vector3(long * 0.5, 0, 0), p + Vector3(long * 0.5, 0, 0), 0.015, St.CHROME, 6)
 	for s: float in [-1.0, 1.0]:
 		for q in plates:
 			var x := p.x + s * (long * 0.5 - 0.30 + q * 0.055)
 			inside(Transform3D(Basis(Vector3.BACK, -PI * 0.5 * s), Vector3(x, p.y, p.z)), func():
 				turned(0, 0, [Vector2(0.03, 0.0), Vector2(0.21 - q * 0.03, 0.0), Vector2(0.21 - q * 0.03, 0.045), Vector2(0.03, 0.045)], 14, _team(K.PLASTIC) if q == 0 else BLACK))
+	done()
 
 
 func _sc_rack() -> void:
@@ -1793,9 +1838,11 @@ func _sc_dumbbells() -> void:
 			for k in n:
 				var x := 0.14 + k * (_w - 0.28) / maxf(n - 1, 1)
 				var r := 0.045 + 0.012 * (2 - q)
+				thing("dumbbell")
 				for s: float in [-1.0, 1.0]:
 					inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, r, s * 0.075 - 0.03)), func(): turned(0, 0, [Vector2(0.0, 0.0), Vector2(r, 0.0), Vector2(r, 0.06), Vector2(0.0, 0.06)], 6, BLACK if k % 4 else _team(K.PLASTIC)))
-				rod(Vector3(x, r, -0.06), Vector3(x, r, 0.06), 0.014, St.CHROME, 5))
+				rod(Vector3(x, r, -0.06), Vector3(x, r, 0.06), 0.014, St.CHROME, 5)
+				done())
 
 
 # ------------------------------------------------------------------ auditorium and pool
@@ -1931,7 +1978,9 @@ func _sc_kickboards() -> void:
 	rod(Vector3(0.02, _h, _dp - 0.02), Vector3(_w - 0.02, _h, _dp - 0.02), 0.012, STEEL, 5)
 	var n := int((_w - 0.10) / 0.055)
 	for q in n:
+		thing("kickboard")
 		soft(0.05 + q * 0.055, 0.05 + q * 0.055 + 0.035, 0.12, 0.12 + rng.randf_range(0.40, 0.44), 0.08, _dp - 0.10, 0.012, _tone(BRIGHT[(q / 3) % 6], K.PLASTIC))
+		done()
 	rod(Vector3(0.06, 0.74, _dp * 0.3), Vector3(_w - 0.06, 0.74, _dp * 0.3), 0.06, _tone(BRIGHT[2], K.PLASTIC), 7)
 	rod(Vector3(0.06, 0.74, _dp * 0.6), Vector3(_w - 0.06, 0.74, _dp * 0.6), 0.06, _tone(BRIGHT[1], K.PLASTIC), 7)
 
@@ -2063,21 +2112,31 @@ func _sc_janitorshelf() -> void:
 		while x < _w - 0.16:
 			var k := rng.randi() % 5
 			if k == 0:
+				thing("carton")
 				soft(x, x + 0.28, y, y + 0.26, 0.05, _dp - 0.05, 0.004, KRAFT)
+				done()
 				x += 0.32
 			elif k == 1:
 				for r in 3:
+					thing("toilet_paper")
 					turned(x + 0.06, _dp * 0.5, [Vector2(0.055, y + r * 0.10), Vector2(0.055, y + r * 0.10 + 0.095), Vector2(0.0, y + r * 0.10 + 0.095)], 8, WHITE)       # paper rolls
+					done()
 				x += 0.15
 			elif k == 2:
+				thing("spray_cleaner")
 				soft(x, x + 0.13, y, y + 0.20, _dp * 0.3, _dp * 0.65, 0.02, _tone(St.pick(rng, [BRIGHT[0], BRIGHT[1], BRIGHT[2]]), K.PLASTIC))
 				turned(x + 0.065, _dp * 0.47, [Vector2(0.02, y + 0.20), Vector2(0.02, y + 0.25)], 6, WHITE)
+				done()
 				x += 0.16
 			elif k == 3:
+				thing("bleach")
 				turned(x + 0.045, _dp * 0.55, [Vector2(0.04, y), Vector2(0.04, y + 0.16), Vector2(0.015, y + 0.21), Vector2(0.02, y + 0.26)], 7, _tone(St.pick(rng, BRIGHT), K.PLASTIC))
+				done()
 				x += 0.11
 			else:
+				thing("bucket")
 				turned(x + 0.13, _dp * 0.5, [Vector2(0.11, y), Vector2(0.13, y + 0.24)], 9, YELLOW)
+				done()
 				x += 0.30
 
 
@@ -2096,15 +2155,23 @@ func _sc_supplies() -> void:
 			var k := rng.randi() % 5
 			if k <= 1:
 				for r in rng.randi_range(2, 5):
+					thing("paper_ream")
 					soft(x, x + 0.23, y + r * 0.055, y + r * 0.055 + 0.05, 0.05, 0.36, 0.003, PAPER if k == 0 else _tone(BRIGHT[(r + q) % 6], K.CARDBOARD))        # reams of paper, notebooks
+					done()
 				x += 0.26
 			elif k == 2:
+				thing("storage_box")
 				soft(x, x + 0.24, y, y + 0.17, 0.04, _dp - 0.05, 0.015, _tone(St.pick(rng, BRIGHT), K.PLASTIC))
+				done()
 				x += 0.27
 			elif k == 3:
 				for r in 3:
+					thing("glue")
 					turned(x + 0.04 + r * 0.075, _dp * 0.6, [Vector2(0.033, y), Vector2(0.033, y + 0.13), Vector2(0.014, y + 0.16), Vector2(0.0, y + 0.19)], 7, _tone(BRIGHT[(r + q) % 6], K.PLASTIC))     # paint
+					done()
 				x += 0.25
 			else:
+				thing("crayons")
 				soft(x, x + 0.16, y, y + 0.22, 0.05, 0.34, 0.004, _tone(Color(0.96, 0.74, 0.16), K.CARDBOARD))
+				done()
 				x += 0.18

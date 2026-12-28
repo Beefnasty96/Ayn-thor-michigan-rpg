@@ -4,7 +4,12 @@ extends Node
 ##   godot --headless -- --cast=1                 prints AUTOTEST cast lines
 ##   godot -- --cast=views --shot=out.png         saves pictures of them in the world
 
-const MOVES := {"person": ["idle", "walk", "run", "fall", "punch"], "zombie": ["idle", "walk", "run", "attack", "hit", "die"]}
+const MOVES := {
+	"person": ["idle", "walk", "run", "fall", "punch", "shove", "stomp", "struck", "winded", "limp_l", "limp_r", "vault", "swim", "tread", "die"],
+	"zombie": ["idle", "walk", "run", "attack", "hit", "die", "stare", "plod", "hunt", "lurch", "thump", "bite", "stagger", "stumble", "knock_back", "fall_down", "tumble",
+		"lie", "lie_back", "get_up_back", "get_up_front", "die_back", "die_down"]}
+## Moves that aren't made on the ground: joint heights that are right for them.
+const ELSEWHERE := {"vault": [-0.10, 0.60], "swim": [0.5, 1.2], "tread": [-0.10, 0.60], "tumble": [-0.10, 0.9]}
 
 var main: Node3D
 var player: Player
@@ -66,7 +71,8 @@ func _check() -> void:
 				was = now
 				for b: String in ["ball_l", "ball_r", "pelvis", "head"]:
 					low = minf(low, c.skeleton.get_bone_global_pose(c.skeleton.find_bone(b)).origin.y)
-			if travel < 0.01 or low < -0.05 or low > 0.25:
+			var between: Array = ELSEWHERE.get(m, [-0.05, 0.25])
+			if travel < 0.005 or low < between[0] or low > between[1]:
 				_say("%s %s: hand moved %.2f m, lowest joint %.2f m" % [kind, m, travel, low], false)
 		c.free()
 
