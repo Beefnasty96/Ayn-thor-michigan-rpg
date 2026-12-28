@@ -556,13 +556,13 @@ alike among neighbors. A number per house says how well somebody looks after it,
   whole number arithmetic as `roll()` and `cracks()` in the shader. Change both or neither.
 - **Sidewalks** stay level across driveways, with a flared apron at the curb, and their slabs differ in tone, crack, and have weeds in the joints.
 - **Walks** lead from the front door to the sidewalk, the curb or the driveway, through the gate if there is a fence.
-- **Beds** along the front wall have seven kinds of planting, five kinds of border, and mulch, earth or pebbles. Trees stand on lawns and
+- **Beds** along the front wall have seven kinds of planting, four kinds of border or none, and mulch, earth or pebbles. Trees stand on lawns and
   along streets (`woods.gd` gives them trunks one can't walk through).
 - **Things** (`yard_kit.gd`): mailboxes where mail comes by car, trash carts, hydrants, lamps, flags, benches, chairs, gnomes, flamingos,
   basketball hoops, yard signs, propane tanks and more, 40 kinds. Most of what is bigger than a gnome is solid.
 
 **Cost** (software renderer, dense blocks in Lansing and Detroit): 0 to 4 % more time per frame, 7 to 9 % more triangles, about 60 to 90 more draw
-calls. Building a tile takes 10 to 20 % longer on the worker thread.
+calls. Building a dense tile takes about 10 to 15 % longer, on a worker thread.
 
 **Check:** `--headless --fixed-fps 60 -- --yards=1 --radius=0 --far=0 [--at=LON,LAT] [--count=12]` looks that nothing stands in walls or on driveways and
 walks to front doors, opening gates. Pictures: `-- --yards=views --what=home,air,top,close:2,drive:4 --shot=PREFIX`, `-- --yards=drives --shot=PREFIX` (every kind
