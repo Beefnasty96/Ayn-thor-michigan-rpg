@@ -449,6 +449,7 @@ class Field:
                     if not self.busy(p, 1.0):
                         self.put("cone", p, e, 1 if q in (0, many) else 0)
         self.windsock()
+        self.beacon()
 
     def free(self, spots, r):
         for p in spots:
@@ -615,9 +616,11 @@ class Field:
                 room = room[1:]
             for kind in room:
                 span, long = PLANES[KIND[kind]][1:]
-                for slide in (0, 6, -6, 12, -12, 18, -18):
-                    nose = {"wide": 16.0, "narrow": 13.0, "ejet": 12.0, "crj": 12.0}[kind]
+                for slide, more in [(s, m) for m in (0, 5) for s in (8, 5, 12, 16, 3, 20, 0, -6, -12, -18)]:
+                    nose = {"wide": 16.0, "narrow": 13.0, "ejet": 12.0, "crj": 12.0}[kind] + more
                     p = wall + o * (nose + long / 2) + left(o) * slide
+                    if not bridge_fits(kind, p, o, wall):
+                        continue
                     foot = shapely.union_all([rect(p, o, long + 3, 8), rect(p - o * long * 0.02, o, long * 0.45, span + 3)])
                     if any(u.intersects(foot) for u in used) or any(x.intersects(foot) for x in houses) or foot.difference(self.all).area > 0.35 * foot.area or any(r.box(60).intersects(foot) for r in self.solid):
                         continue
@@ -638,12 +641,22 @@ class Field:
                 break
         return used
 
+    def beacon(self):
+        """The light that turns, beside the apron."""
+        if self.apron.is_empty or not any(q.length > 700 and q.surf != "grass" for q in self.solid):
+            return
+        rim = shapely.union_all([g.exterior for g in shapely.get_parts(self.apron.buffer(12.0)) if g.geom_type == "Polygon"])
+        spots = [np.array(rim.interpolate(d).coords[0]) for d in np.arange(5.0, rim.length, 25.0)]
+        p = self.free(spots, 4.0)
+        if p is not None:
+            self.put("beacon", p, np.array([1.0, 0.0]))
+
     def at_terminal(self):
         """Smaller airports have no gates on the map: one or two planes before the terminal."""
         a = self.a
         best = None
         for h, name in self.w.named(a["part"]):
-            if h.area < 700 or self.apron.is_empty or self.apron.distance(h) > 30:
+            if h.area < 700 or self.apron.is_empty or self.apron.distance(h) > 30 or re.search(r"hangar", name, re.I):
                 continue
             score = h.area * (6 if re.search(r"terminal|county airport|international|regional", name, re.I) else 1)
             if best is None or score > best[0]:
@@ -670,15 +683,37 @@ class Field:
                     return used
                 kind = kinds[len(used) % 2]
                 span, long = PLANES[KIND[kind]][1:]
-                p = u + (v - u) * f + o * (13 + long / 2)
+                p = u + (v - u) * f + o * (13 + long / 2) + left(o) * 6.0
+                wall = u + (v - u) * f
+                if not bridge_fits(kind, p, o, wall):
+                    continue
                 foot = shapely.union_all([rect(p, o, long + 3, 8), rect(p, o, long * 0.45, span + 3)])
                 if any(x.intersects(foot) for x in used) or len(self.w.houses(foot, 0)) or foot.difference(self.all).area > 0.35 * foot.area:
                     continue
                 used.append(foot)
                 self.line(YELLOW, [p - o * (long / 2 - 2), p + o * (long / 2 + 12)], 0.3)
-                wall = u + (v - u) * f
-                self.plane(kind, p, -o, 1 if a["code"] in ("MBS", "TVC") else 2, round(float(np.hypot(*(wall - p))) * 100), 0, str(len(used)))
+                self.plane(kind, p, -o, 1 if a["code"] in ("MBS", "TVC") else 2, round(float(np.hypot(*(wall - p))) * 100), round(float((wall - p) @ left(-o)) * 100), str(len(used)))
         return used
+
+
+DOORS = {"crj": (1.48, 26.8 * 0.5 - 4.2 - 1.075), "ejet": (1.60, 31.7 * 0.5 - 4.6 - 1.075), "narrow": (1.98, 38.0 * 0.5 - 5.0 - 1.075), "wide": (2.88, 62.0 * 0.5 - 7.5 - 1.075)}
+
+
+def bridge_fits(kind, p, o, wall):
+    """Can a jet bridge go from the wall to the door on the left of a plane with its nose to the wall, without going through the nose?
+    As in airport_exterior.gd."""
+    r, front = DOORS[kind]
+    long = PLANES[KIND[kind]][2]
+    side = left(-o)
+    door = p - o * front + side * (r + 1.75 * 0.874 + 0.38)
+    a = wall + o * 2.3
+    if np.hypot(*(door - a)) < 7.0:
+        return False
+    bridge = shapely.LineString([a, door])
+    for x in np.arange(0.0, long * 0.5, 0.5):        # from the nose back
+        if bridge.distance(shapely.Point(p - o * (long / 2 - x))) < r * min(1.0, math.sqrt(x / (2.6 * r))) + 1.18 - 0.45 * (x > 4.0):
+            return False
+    return True
 
 
 class World:

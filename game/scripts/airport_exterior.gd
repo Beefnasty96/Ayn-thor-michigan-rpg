@@ -10,6 +10,8 @@ const LINING := Color(0.80, 0.80, 0.76, K.PAINT / 255.0)
 const FLOORING := Color(0.26, 0.28, 0.32, K.CLOTH / 255.0)
 const HOOD := Color(0.11, 0.11, 0.12, K.CLOTH / 255.0)
 const STRIP_LIGHT := Color(1.0, 0.98, 0.92, K.AM_LAMP / 255.0)
+const PANE := Color(0.22, 0.34, 0.46, K.STEEL / 255.0)
+const ROOFING := Color(0.62, 0.62, 0.60, K.PAINT / 255.0)
 const R := 1.75                    ## of the round rooms at both ends
 const HALF := 0.85                 ## half as wide as the way through
 const HIGH := 2.30
@@ -40,6 +42,8 @@ static func title(h: Dictionary) -> String:
 
 func _site_tall(h: Dictionary, wings: Array, plans: Array) -> void:
 	_find_lanes(wings, plans)
+	for b: Dictionary in (_land.get("drive_roofs", {}) as Dictionary).get(h.key, []):
+		_drive_roof(b)
 	if title(h) != "":
 		var named := h.duplicate()
 		named.n = title(h)
@@ -57,7 +61,8 @@ func _site_near(h: Dictionary, wings: Array, plans: Array) -> void:
 	_find_lanes(wings, plans)
 	for bi: int in wings:
 		_ways_in(h, _land.vec.buildings[bi], plans[bi])
-	if h.k in ["t", "m"] and h.main is Array:
+	var from := Hospital._local(_land, h, Vector2(h.main[0], h.main[1])) + Hospital._way(h.main[2]) * 6.0 if h.main is Array else Vector2.ZERO
+	if h.k in ["t", "m"] and h.main is Array and not Airports.roofed(_land).any(func(r): return Geometry2D.is_point_in_polygon(from, r)):
 		_flags(h)
 
 
@@ -99,6 +104,85 @@ func _canopy_main(h: Dictionary, c: Vector2, out: Vector2, right: Vector2, half:
 	detail(false)
 
 
+## A hall that stands out over the roofs around it: light panels with a band of windows, and an edge of the roof over them.
+func _machine_room(plant: PackedVector2Array, top: float, high: float, n: int) -> void:
+	if high < 1.8 or plant.size() < 3:
+		super(plant, top, high, n)
+		return
+	var area := InteriorBuilder._signed_area(plant)
+	for q in plant.size():
+		var a := plant[q]
+		var c := plant[(q + 1) % plant.size()]
+		var l := a.distance_to(c)
+		if l < 0.05:
+			continue
+		var out := Vector2(c.y - a.y, a.x - c.x) / l * signf(area)
+		_face((a + c) * 0.5, top, out)
+		box(-l * 0.5, l * 0.5, -0.1, high, -0.02, 0.0, SHELL, FRONT)
+		bump(-l * 0.5, l * 0.5, -0.1, high, -0.3, 0.0)
+		box(-l * 0.5 - 0.3, l * 0.5 + 0.3, high - 0.12, high + 0.14, -0.4, 0.35, SHELL_LOW, ALL)
+		if l < 3.0:
+			continue
+		var bays := maxi(1, roundi((l - 0.8) / 2.4))
+		var wide := (l - 0.8) / bays
+		for k in bays:
+			var x := -l * 0.5 + 0.4 + wide * k
+			box(x + 0.05, x + wide - 0.05, high * 0.38, high - 0.45, 0.0, 0.03, PANE, FRONT)
+		detail(true)
+		box(-l * 0.5 + 0.35, l * 0.5 - 0.35, high * 0.38 - 0.1, high * 0.38, 0.0, 0.09, SHELL_LOW, SIDES | TOP)
+		detail(false)
+	at = Transform3D.IDENTITY
+	var tri := Geometry2D.triangulate_polygon(plant)
+	for q in range(0, tri.size(), 3):
+		var p: Array = [0, 1, 2].map(func(k): return Vector3(plant[tri[q + k]].x, top + high + 0.1, plant[tri[q + k]].y))
+		quad(p[0], p[1], p[2], p[2], Vector3.UP, ROOFING, Vector2(p[0].x, p[0].z), Vector2(p[1].x, p[1].z), Vector2(p[2].x, p[2].z), Vector2(p[2].x, p[2].z))
+		solid.append_array(PackedVector3Array(p))
+
+
+## Under a roof over the drive: a light ceiling with lamps, and posts along its long sides, one step in from the edge.
+func _drive_roof(b: Dictionary) -> void:
+	var ring := InteriorBuilder._ring(b)
+	var under := float(b.b)
+	var area := InteriorBuilder._signed_area(ring)
+	at = Transform3D.IDENTITY
+	var tri := Geometry2D.triangulate_polygon(ring)
+	for q in range(0, tri.size(), 3):
+		var p: Array = [0, 1, 2].map(func(k): return Vector3(ring[tri[q + k]].x, under - 0.02, ring[tri[q + k]].y))
+		quad(p[0], p[1], p[2], p[2], Vector3.DOWN, CREAMY, Vector2(p[0].x, p[0].z), Vector2(p[1].x, p[1].z), Vector2(p[2].x, p[2].z), Vector2(p[2].x, p[2].z))
+	var longest := 0
+	for q in ring.size():
+		if ring[q].distance_to(ring[(q + 1) % ring.size()]) > ring[longest].distance_to(ring[(longest + 1) % ring.size()]):
+			longest = q
+	var run := (ring[(longest + 1) % ring.size()] - ring[longest]).normalized()
+	var over := Vector2(-run.y, run.x) * signf(area)
+	for row in 12:
+		for k in int(ring[longest].distance_to(ring[(longest + 1) % ring.size()]) / 8.0) + 1:
+			var p := ring[longest] + run * (4.0 + k * 8.0) + over * (3.5 + row * 7.0)
+			if _inside_tile(p) and Geometry2D.is_point_in_polygon(p, ring):
+				_face(p, under, over)
+				box(-0.6, 0.6, -0.07, -0.02, -0.15, 0.15, STRIP_LIGHT, BOTTOM)
+	for q in ring.size():
+		var a := ring[q]
+		var c := ring[(q + 1) % ring.size()]
+		var long := a.distance_to(c)
+		if long < 7.0:
+			continue
+		var along := (c - a) / long
+		var inward := Vector2(-along.y, along.x) * signf(area)
+		var n := maxi(1, roundi((long - 3.0) / 9.0))
+		for k in n + 1:
+			var p := a + along * lerpf(1.5, long - 1.5, float(k) / n) + inward * 0.9
+			if not _inside_tile(p) or not Geometry2D.is_point_in_polygon(p, ring) or not _is_free(p, 0.4):
+				continue
+			var ground := _ground(p)
+			if under - ground < 2.0:
+				continue
+			_face(p, ground, -inward)
+			rod(Vector3(0.0, -0.3, 0.0), Vector3(0.0, under - ground, 0.0), 0.17, CREAMY, 8)
+			box(-0.28, 0.28, -0.3, 0.55, -0.28, 0.28, SAFETY if k % 2 == 0 else CREAMY, SIDES | TOP)
+			bump(-0.28, 0.28, -0.3, under - ground, -0.28, 0.28)
+
+
 # ------------------------------------------------------------------ the big doors
 
 func _is_paved(p: Vector2) -> bool:
@@ -112,6 +196,8 @@ func _is_paved(p: Vector2) -> bool:
 func _big_doors(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
 	var doors: Array = InteriorBuilder.all_doors(plan).filter(func(d): return d.get("bay", false) and d.get("use", "") in ["bays", "back"])
 	var trim := _of(_paint_, K.STEEL)
+	var wall: float = (Airports.look(b)[0][1] as Color).get_luminance()
+	var ink := Color(0.95, 0.95, 0.93) if wall < 0.42 else _paint_ if _paint_.get_luminance() < 0.34 else Color(0.12, 0.13, 0.15)
 	var bare := []
 	for d: Dictionary in doors:
 		var out: Vector2 = -(d["in"] as Vector2)
@@ -139,9 +225,9 @@ func _big_doors(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
 			continue
 		var one: bool = h.k == "n" or h.k == "x" or doors.size() > 1 and int(h.no) == 0
 		if one:
-			_letters(str(int(d.n) + 1 + (20 if d.use == "back" else 0)), 0.0, high + room * 0.5, 0.05, minf(room * 0.55, 0.42), _paint_, 0.0, 170.0)
+			_letters(str(int(d.n) + 1 + (20 if d.use == "back" else 0)), 0.0, high + room * 0.5, 0.05, minf(room * 0.55, 0.42), ink, 0.0, 170.0)
 		elif int(d.n) == 0 and d.use == "bays" and title(h) == "" and int(h.no) > 0:
-			_letters("HANGAR %d" % int(h.no), 0.0, high + room * 0.5, 0.05, minf(room * 0.55, minf(0.9, half * 2.0 / 7.5)), _paint_, 0.0, 320.0)
+			_letters("HANGAR %d" % int(h.no), 0.0, high + room * 0.5, 0.05, minf(room * 0.55, minf(0.9, half * 2.0 / 7.5)), ink, 0.0, 320.0)
 	if not bare.is_empty():
 		_aprons(bare, b)
 
@@ -171,6 +257,34 @@ static func _ground_at(t: Dictionary, p: Vector2) -> float:
 	return MapTileBuilder.height_at(t, clampf(p.x, 0.5, McFatface.TILE - 0.5), clampf(p.y, 0.5, McFatface.TILE - 0.5))
 
 
+## What stands around a gate without a plane: [[from, to, half as wide], ...]: planes at other gates and the bridges to them, and where
+## the other bridges begin.
+static func _others(t: Dictionary, occ: Dictionary, h: Dictionary, but: int, near: Vector2) -> Array:
+	var out := []
+	for n in h.gates.size():
+		var g: Array = h.gates[n]
+		var c := Hospital._local(t, h, Vector2(g[2], g[3]))
+		if n == but or c.distance_to(near) > 60.0:
+			continue
+		var way := Hospital._way(g[4])
+		out.append([c, c + way * 9.0, 2.5])
+		if int(g[6]) < 0:
+			continue
+		var it := _plane_at(t, Hospital._local(t, h, Vector2(g[7], g[8])))
+		if it == null:
+			continue
+		var e: Array = DOORS[it.name.get_slice("_", 1)]
+		var nose := it.at * Vector3(0, 0, float(e[2]) + 5.5)
+		var tail := it.at * Vector3(0, 0, -float(e[2]) - 5.5)
+		var wing := it.at * Vector3(float(e[2]) * 1.6, 0, -2.0)
+		var wing_ := it.at * Vector3(-float(e[2]) * 1.6, 0, -2.0)
+		var door := it.at * Vector3(float(e[0]) + 2.0, 0, e[2])
+		out.append([Vector2(nose.x, nose.z), Vector2(tail.x, tail.z), 2.0])
+		out.append([Vector2(wing.x, wing.z), Vector2(wing_.x, wing_.z), 2.5])
+		out.append([c, Vector2(door.x, door.z), 3.0])
+	return out
+
+
 ## Where the bridge of an opening goes: {"from", "to": the middles of its round rooms, "y0", "y1": their floors, "door": the way to the plane,
 ## or zero, "stair": the way down to the apron}. Empty where there is no room for one. y0: the floor of the hall.
 static func lay(t: Dictionary, occ: Dictionary, h: Dictionary, l: Dictionary, y0: float) -> Dictionary:
@@ -189,15 +303,21 @@ static func lay(t: Dictionary, occ: Dictionary, h: Dictionary, l: Dictionary, y0
 			to = Vector2(p.x, p.z) - door * (R * 0.874 + 0.38)
 			y1 = p.y
 	if door == Vector2.ZERO:
-		# Pulled back beside the wall, wherever there is room.
-		for a: float in [0.55, -0.55, 0.9, -0.9, 0.2, 1.2, -1.2]:
-			for far: float in [12.0, 9.0]:
+		# Pulled back beside the wall, where most room is between the planes and the other bridges.
+		var others := _others(t, occ, h, int(l.gate), from)
+		var most := -INF
+		for far: float in [12.0, 9.0]:
+			for a: float in [0.55, -0.55, 0.9, -0.9, 0.2, -0.2, 1.2, -1.2]:
 				var way := out.rotated(a)
-				if [0.4, 0.7, 1.0, 1.2].all(func(f): return not InteriorBuilder._inside_other(occ, from + way * far * f, -1)):
+				if [0.4, 0.7, 1.0, 1.2].any(func(f): return InteriorBuilder._inside_other(occ, from + way * far * f, -1)):
+					continue
+				var room := 9.0
+				for s: Array in others:
+					var near := Geometry2D.get_closest_points_between_segments(from + way * 3.0, from + way * (far + 3.0), s[0], s[1])
+					room = minf(room, near[0].distance_to(near[1]) - float(s[2]))
+				if room > most + 0.1:
+					most = room
 					to = from + way * far
-					break
-			if to != from:
-				break
 		if to == from:
 			to = from + out * 9.0
 		y1 = maxf(y0 - 0.6, _ground_at(t, to) + 1.0)

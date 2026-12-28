@@ -495,8 +495,11 @@ func _news_stand() -> void:
 
 
 func _food_place() -> void:
-	_add("ap_foodbar", 1.0, "middle", [], {}, 1.2)
-	if s.area > 40.0:
+	if _add("ap_foodbar", 1.0, "middle", [], {}, 1.2) < 0 and _add("ap_foodbar", 1.0, "any", [], {}, 0.75) < 0:
+		# (Openings all around: a small counter, and what is sold in a fridge.)
+		_add("ho_countersmall", 1.0, "any", [], {}, 0.7)
+		_add("mf_fridge", 1.0, "any", [], {}, 0.6)
+	elif s.area > 40.0:
 		_add("ap_foodbar", 0.8, "any", [], {}, 1.1)
 	_tables("ho_table", "stackchair", clampi(int(s.area / 8.0), 1, 7), 0.5)
 	_add_all([["bigbin", 1.0], ["mf_fridge", 0.6], ["oplant", 0.6]])

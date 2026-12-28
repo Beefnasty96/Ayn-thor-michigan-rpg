@@ -58,6 +58,7 @@ static func plan(t: Dictionary, near: bool) -> void:
 		return
 	var data := of(Vector2i(t.i, t.j))
 	var k := Vector2i(t.i, t.j)
+	Airports.clear_ways(t)
 	if data.is_empty() and Airports.towers(k).is_empty() and (not near or Hospital.near(k, 0.0, Airports.SET).is_empty()):
 		return
 	t["airfield"] = data
@@ -107,10 +108,14 @@ static func _ground(t: Dictionary, runs: Dictionary) -> void:
 	var m: int = t.m
 	var lc: PackedByteArray = t.lc
 	var f := m / 256.0
+	var paved := PackedByteArray()
+	paved.resize(256 * 256)
 	for what: String in runs:
 		var code: int = {"a": GroundPaint.ASPHALT, "c": GroundPaint.PAVING}.get(what, GroundPaint.LAWN) | GroundPaint.NO_VEG
 		var list: Array = runs[what]
 		for q in range(0, list.size(), 3):
+			for c in range(int(list[q + 1]), int(list[q + 2]) if what in ["a", "c"] else 0):
+				paved[int(list[q]) * 256 + c] = 1
 			for r in range(int(list[q] * f), maxi(int(list[q] * f) + 1, int((list[q] + 1) * f))):
 				for c in range(int(list[q + 1] * f), int(list[q + 2] * f)):
 					var i := r * m + c
@@ -119,6 +124,14 @@ static func _ground(t: Dictionary, runs: Dictionary) -> void:
 						continue
 					lc[i] = code
 	t.lc = lc
+	t["airfield_paved"] = paved
+
+
+## Is this a runway, a taxiway or an apron? Nobody parks a car there.
+static func on_pavement(t: Dictionary, p: Vector2) -> bool:
+	if not t.has("airfield_paved") or p.x < 0.0 or p.y < 0.0 or p.x >= Hospital.TILE or p.y >= Hospital.TILE:
+		return false
+	return t.airfield_paved[int(p.y / Hospital.TILE * 256.0) * 256 + int(p.x / Hospital.TILE * 256.0)] == 1
 
 
 ## The fence round it, for FenceKit.

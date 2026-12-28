@@ -54,6 +54,9 @@ static func build(t: Dictionary, plans: Array, looks: Array, occ: Dictionary, gr
 	var kits := {}
 	var all := by_building(t, occ)
 	for bi: int in all:
+		var b: Dictionary = t.vec.buildings[bi]
+		if Hospital.is_wing(b) and b.hosp.h.set == Airports.SET and b.hosp.h.k in ["h", "n"]:
+			continue                   # hangars have numbers of their own over the doors
 		for p: Dictionary in place(all[bi], bi, plans[bi], looks[bi], occ, grid):
 			_draw(StreetSigns._piece(kits, p.at), p)
 	var out := []

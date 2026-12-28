@@ -623,6 +623,8 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 	if out.is_empty():
 		var d := InteriorBuilder._best_door(t, grid, ring, area, fl, occ, bi)
 		if not d.is_empty() and absf(fl - float(d.ground)) < 2.4:
+			if hosp.h.set == Airports.SET:
+				d = Airports.beside_gates(d, hosp.links, ring, area, fl, t)
 			d["use"] = "side"
 			out.append(d)
 	if out.is_empty():

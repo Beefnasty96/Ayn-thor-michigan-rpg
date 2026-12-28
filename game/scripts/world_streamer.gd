@@ -730,9 +730,10 @@ func _update_interiors() -> void:
 	for key in _interiors.keys():
 		var it: Dictionary = _interiors[key]
 		var gone: bool = not keep.has(key) or not _loaded.has(it.k) or _loaded[it.k].lod != MapTileBuilder.LOD_NEAR
-		if it.node != null and not is_instance_valid(it.node):
+		var made := typeof(it.node) == TYPE_OBJECT          # (what was freed is the same as null)
+		if made and not is_instance_valid(it.node):
 			gone = true  # its tile was rebuilt
-		if gone and it.node != null:
+		if gone and made:
 			if is_instance_valid(it.node):
 				it.node.queue_free()
 			openings.undress(it.k, it.bi)

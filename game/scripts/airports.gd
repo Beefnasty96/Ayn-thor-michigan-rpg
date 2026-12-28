@@ -164,6 +164,18 @@ static func gate_links(h: Dictionary, bi: int, wi: int, ring: PackedVector2Array
 	return out
 
 
+## A side door where a jet bridge goes out on the same floor moves along the wall, as little as it can.
+static func beside_gates(d: Dictionary, links: Array, ring: PackedVector2Array, area: float, fl: float, t: Dictionary) -> Dictionary:
+	var ways := links.filter(func(l): return l.has("gate") and int(l.k) == 0 and l.q == d.q)
+	var seg := ring[d.q].distance_to(ring[(int(d.q) + 1) % ring.size()])
+	for n in 40:
+		var s := float(d.s) + (n + 1) / 2 * (0.5 if n % 2 == 0 else -0.5)
+		if s < 0.3 or s > seg - 1.3 or ways.any(func(l): return s < float(l.s) + float(l.w) + 1.6 and s + InteriorBuilder.DOOR_W > float(l.s) - 1.6):
+			continue
+		return d if n == 0 else InteriorBuilder._door_at(ring, area, d.q, s, fl, t)
+	return d
+
+
 # ------------------------------------------------------------------ what is a model: planes in the hangars, control towers
 
 static func _load_towers() -> void:
@@ -195,6 +207,65 @@ static func clear(t: Dictionary) -> void:
 			var bi := McFatface._building_at(t.vec.buildings, p)
 			if bi >= 0:
 				t.vec.buildings.remove_at(bi)
+	_raise_roofs(t)
+
+
+## The map has the roofs over the drive before a terminal as solid blocks. Here they stand on posts (AirportExterior._drive_roof),
+## which find them in t.drive_roofs: site -> buildings.
+static func _raise_roofs(t: Dictionary) -> void:
+	var out := {}
+	for h: Dictionary in Hospital.near(Vector2i(t.i, t.j), 60.0, SET):
+		if h.k != "t":
+			continue
+		var rings := []
+		for bld: Dictionary in h.bld:
+			for w: Dictionary in bld.w:
+				rings.append(Hospital._outline(t, h, w))
+		for b: Dictionary in t.vec.buildings:
+			if not String(b.c) in ["roof", "canopy", "carport"] or b.has("sky"):
+				continue
+			var ring := InteriorBuilder._ring(b)
+			if ring.size() < 3 or not rings.any(func(r): return _is_close(r, ring, 32.0)):
+				continue
+			b["sky"] = "canopy"
+			b.t = maxf(float(b.t), float(b.b) + 4.2)
+			b.b = float(b.t) - 0.75
+			out.get_or_add(h.key, []).append(b)
+	t["drive_roofs"] = out
+
+
+## The outlines of those roofs.
+static func roofed(t: Dictionary) -> Array:
+	var out := []
+	for list: Array in (t.get("drive_roofs", {}) as Dictionary).values():
+		for b: Dictionary in list:
+			out.append(InteriorBuilder._ring(b))
+	return out
+
+
+## Before the bridges are built: jet bridges are on the map as footbridges too, on wooden legs under ours.
+static func clear_ways(t: Dictionary) -> void:
+	if not t.vec.has("roads"):
+		return
+	var gates_ := []
+	for h: Dictionary in Hospital.near(Vector2i(t.i, t.j), 60.0, SET):
+		for g: Array in h.gates:
+			gates_.append(Hospital._local(t, h, Vector2(g[2], g[3])))
+	if gates_.is_empty():
+		return
+	t.vec.roads = (t.vec.roads as Array).filter(func(r: Dictionary) -> bool:
+		if not r.has("br") or not String(r.c) in BridgeBuilder.FOOT or r.p.size() < 6:
+			return true
+		var ends := [Vector2(r.p[0], r.p[1]), Vector2(r.p[-3], r.p[-2])]
+		return (ends[0] as Vector2).distance_to(ends[1]) > 70.0 or not gates_.any(func(g: Vector2) -> bool: return minf(g.distance_to(ends[0]), g.distance_to(ends[1])) < 14.0))
+
+
+static func _is_close(a: PackedVector2Array, b: PackedVector2Array, far: float) -> bool:
+	for p in b:
+		for q in a.size():
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, a[q], a[(q + 1) % a.size()])) < far:
+				return true
+	return false
 
 
 static func plane_name(type: int, look_: int, way := 0) -> String:
@@ -257,7 +328,7 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	for q in n:
 		var seg := Vector2(o[q * 2], o[q * 2 + 1]).distance_to(Vector2(o[(q + 1) % n * 2], o[(q + 1) % n * 2 + 1]))
 		var n_ := luck(h, [b.hosp.id, q]) % 100
-		out.append([_window(low, st, seg, n_), _window(high, st, seg, n_) if high != "" else Facade.NONE])
+		out.append([_window(low, st, seg, n_, h.k == "t"), _window(high, st, seg, n_, h.k == "t") if high != "" else Facade.NONE])
 	if b.hosp.w.has("e"):
 		for e: Array in b.hosp.w.e:
 			if int(e[0]) < n:
@@ -268,12 +339,13 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	return out
 
 
-static func _window(use: String, st: int, seg: float, n: int) -> int:
+## `hall`: at a terminal, whose halls have glass from wall to wall.
+static func _window(use: String, st: int, seg: float, n: int, hall := false) -> int:
 	match use:
 		"front", "land", "whole", "gates", "lounge", "food", "claim", "security":
 			if use in ["claim", "security"] and st != Facade.CURTAIN:
 				return st if n < 50 else Facade.NONE
-			return st if st == Facade.CURTAIN else Facade.FRONT if seg > 7.0 else st
+			return Facade.CURTAIN if st == Facade.CURTAIN or seg > 9.0 and hall else Facade.FRONT if seg > 7.0 else st
 		"ramp", "freight": return Facade.HIGH if seg > 9.0 and n < 55 else Facade.NONE
 		"hangar": return Facade.HIGH if seg > 14.0 and n < 45 else Facade.NONE
 		"museum": return Facade.HIGH if seg > 14.0 and n < 40 else Facade.NONE

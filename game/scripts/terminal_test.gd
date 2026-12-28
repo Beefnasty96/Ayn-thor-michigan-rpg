@@ -76,11 +76,14 @@ func _all_gates(main: Node, args: Dictionary) -> void:
 			var k := Vector2i(int(tile.tile[0]), int(tile.tile[1]))
 			var link := {}
 			var floor_ := 0.0
-			for plan: Dictionary in world._loaded[k].doors:
+			var key := ""
+			for bi: int in world._loaded[k].doors.size():
+				var plan: Dictionary = world._loaded[k].doors[bi]
 				if plan.has("hosp") and plan.hosp.get("key", "") == h.key:
 					for l: Dictionary in plan.get("links", []):
 						if l.has("gate") and int(l.gate) == n:
 							link = l
+							key = Openings.key_of(k, bi)
 							floor_ = float(tile.w[int(g[1])].z) + int(l.k) * float(tile.w[int(g[1])].s)
 			if link.is_empty():
 				bad += 1
@@ -96,14 +99,18 @@ func _all_gates(main: Node, args: Dictionary) -> void:
 				var spots: Array = way[part].map(func(q): return world.to_scene(Vector2(k) * 1000.0 + Vector2(q.x, 1000.0 - q.z), q.y))
 				player.set_flying(true)
 				player.global_position = spots[0] + Vector3(0, 0.1, 0)
-				for _f in 400:
+				for _f in 900:
 					await get_tree().process_frame
 					OS.delay_msec(2)
-					if _f > 30 and world.interiors_pending() == 0:
+					if _f > 40 and is_instance_valid(world._interiors.get(key, {}).get("node")) and world.interiors_pending() == 0:
 						break
 				player.global_position = spots[0] + Vector3(0, 0.1, 0)
 				player.velocity = Vector3.ZERO
 				player.set_flying(false)
+				if args.has("debug"):
+					print("   starts at %.2f, floors %s, spots %s, %s" % [spots[0].y, [0.0, 0.5, 1.0].map(func(f): return snappedf(_under(player, (spots[0] as Vector3).lerp(spots[1], f)), 0.01)), spots, key])
+					var it: Dictionary = world._interiors.get(key, {})
+					print("   ", it.get("node"), " ", it.node.global_position if is_instance_valid(it.get("node")) else "-", " ", it.keys(), " origin ", world.to_scene(Vector2(k) * 1000.0, 0.0))
 				for q in range(1, spots.size()):
 					var goal: Vector3 = spots[q]
 					var frames := 0
@@ -123,8 +130,30 @@ func _all_gates(main: Node, args: Dictionary) -> void:
 					var low := goal.y - player.global_position.y
 					if off > 0.5 or absf(low) > 0.6:
 						fine = false
-						print("  %s gate %s (%s): stuck on the way %s to point %d, %.1f m off, %.2f m too %s" % [h.c, g[10], "no plane" if int(g[6]) < 0 else PlaneKit.TYPES[int(g[6])], part, q, off, absf(low), "low" if low > 0.0 else "high"])
+						print("  %s gate %s (%s): stuck on the way %s to point %d, %.1f m off, %.2f m too %s, ahead: %s" % [h.c, g[10], "no plane" if int(g[6]) < 0 else PlaneKit.TYPES[int(g[6])], part, q, off, absf(low), "low" if low > 0.0 else "high", _ahead(player, goal)])
 						break
 			good += int(fine)
 			bad += int(not fine)
 	print("GATES good=%d bad=%d" % [good, bad])
+
+
+## How high the floor under the player is, or -INF.
+func _under(player: Player, p: Vector3) -> float:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.0, 0), p - Vector3(0, 30.0, 0), player.collision_mask)
+	q.exclude = [player.get_rid()]
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position.y if not hit.is_empty() else -INF
+
+
+## What is in the way of the player to a point.
+func _ahead(player: Player, goal: Vector3) -> String:
+	var way := (goal - player.global_position) * Vector3(1, 0, 1)
+	var out := "from %s to %s: " % [player.global_position.snappedf(0.01), goal.snappedf(0.01)]
+	for y: float in [0.1, 0.4, 1.0, 1.6]:
+		var from := player.global_position + Vector3(0, y, 0)
+		var q := PhysicsRayQueryParameters3D.create(from, from + way.normalized() * 1.2, player.collision_mask)
+		q.exclude = [player.get_rid()]
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			out += "%.1f: %s at %.2f n %s; " % [y, "%s %s %s" % [(hit.collider as Node).get_path(), (hit.collider as Node).get_parent().get_children().slice(0, 3), (hit.collider as Node).get_parent().get_meta_list()], from.distance_to(hit.position), (hit.normal as Vector3).snappedf(0.01)]
+	return out

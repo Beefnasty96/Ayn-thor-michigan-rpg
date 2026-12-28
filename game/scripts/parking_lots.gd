@@ -152,7 +152,7 @@ static func _fits(out: Dictionary, t: Dictionary, occ: Dictionary, edges: Dictio
 	var paint := true
 	for q: Vector2 in [p + o * 2.2, p - o * 1.5]:
 		var g := _paving(t, q)
-		if g != GroundLayers.ASPHALT and g != GroundLayers.PAVING and g != GroundLayers.GRAVEL:
+		if Airfields.on_pavement(t, q) or g != GroundLayers.ASPHALT and g != GroundLayers.PAVING and g != GroundLayers.GRAVEL:
 			return 0
 		paint = paint and g != GroundLayers.GRAVEL
 	if cars._on_road(p + o * 2.3, 0.3) or cars._on_road(p, 1.2, 0):

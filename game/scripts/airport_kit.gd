@@ -163,6 +163,7 @@ func _cab(r: float, a: float, cab: float) -> void:
 		bump(f[0], f[1], cab - 0.2, cab, f[2], f[3])
 	# (Its edges in the hole.)
 	box(hole[0], hole[1], cab - 0.2, cab, hole[3] - 0.01, hole[3], INNER, BACK)
+	front(hole[0], hole[1], cab - 0.21, cab, -a, INNER)
 	for s: float in [hole[0], hole[1]]:
 		side(s, cab - 0.2, cab, -a, hole[3], INNER, s < 0.0)
 	var o := r + 1.25
@@ -197,11 +198,11 @@ func _cab(r: float, a: float, cab: float) -> void:
 					box(x_ - 0.05, x_ + 0.05, cab, cab + HEAD, r - 0.12, r, DARK)
 				box(gap[0], gap[1], cab + 2.1, cab + 2.2, r - 0.12, r, DARK)
 				bump(gap[0], gap[1], cab + 2.1, cab + HEAD, r - 0.12, r)
-				_hang_door({"x0": gap[0], "x1": gap[1], "y0": cab, "y1": cab + 2.1, "door": "screen"}, 0.12))
+				_hang_door({"x0": gap[0], "x1": gap[1], "y0": cab, "y1": cab + 2.1, "door": "steel"}, 0.12))
 	# Under the roof it is dark, against the glare.
 	var e := r + 0.9
 	box(-e, e, cab + HEAD, cab + HEAD + 0.38, -e, e, ROOFING, SIDES | TOP)
-	flat(-e, e, -e, e, cab + HEAD, Color(0.20, 0.21, 0.23, K.PAINT / 255.0), false)
+	flat(-e, e, -e, e, cab + HEAD, Color(0.36, 0.37, 0.39, K.PAINT / 255.0), false)
 	bump(-e, e, cab + HEAD, cab + HEAD + 0.38, -e, e)
 	# Round the hole of the stairs.
 	for bars: Array in [[Vector3(-x, 0, hole[3] + 0.04), Vector3(x, 0, hole[3] + 0.04)], [Vector3(-x, 0, -a), Vector3(-x, 0, hole[3] + 0.04)]]:
