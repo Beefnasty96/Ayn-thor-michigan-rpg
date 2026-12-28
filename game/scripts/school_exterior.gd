@@ -30,12 +30,13 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary, ground: GroundDr
 	var fields := Schools.fields_on(k) if ground != null else []
 	if around.is_empty() and fields.is_empty():
 		return {}
+	var roads := SchoolFields.roads_of(t)
 	var near := SchoolExterior.new()
 	var tall := SchoolExterior.new()
 	for o: SchoolExterior in [near, tall]:
 		o._land = t
 		o._occ = occ
-		o.kit.start(t, ground, occ)
+		o.kit.start(t, ground, occ, roads)
 		o.kit.main = o.main
 		o.kit.detail(false)
 	var by_h := {}
@@ -294,7 +295,7 @@ func _canopy_school(h: Dictionary, c: Vector2, out: Vector2, right: Vector2, hal
 			spots.append_array([Vector2(-half + 0.35, deep * 0.42), Vector2(half - 0.35, deep * 0.42)])
 		for s: Vector2 in spots:
 			var p := c + right * s.x + out * s.y
-			if _on_road(_land, p, 0.25) or InteriorBuilder._inside_other(_occ, p, -1):
+			if kit.on_road(p, 0.25) or InteriorBuilder._inside_other(_occ, p, -1):
 				continue
 			var foot := _ground(p) - _floor - 0.25
 			if int(h.i) % 3 == 0:
@@ -349,7 +350,7 @@ func _gable_porch(h: Dictionary, c: Vector2, out: Vector2, right: Vector2, span:
 	if deep > 2.4:
 		for s: float in [-1.0, 1.0]:
 			var p := c + right * s * (w - 0.35) + out * (deep - 0.4)
-			if _on_road(_land, p, 0.25) or InteriorBuilder._inside_other(_occ, p, -1):
+			if kit.on_road(p, 0.25) or InteriorBuilder._inside_other(_occ, p, -1):
 				continue
 			var foot := _ground(p) - _floor - 0.25
 			var x := s * (w - 0.35)
@@ -474,7 +475,7 @@ func _is_clear(p: Vector2, r: float, road: float) -> bool:
 	for o: Vector2 in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
 		if not Rect2(1, 1, McFatface.TILE - 2, McFatface.TILE - 2).has_point(p + o) or InteriorBuilder._inside_other(_occ, p + o, -1):
 			return false
-	return not _on_road(_land, p, road)
+	return not kit.on_road(p, road)
 
 
 ## The stars and stripes, and Michigan's flag under it.
@@ -566,7 +567,7 @@ func _park_buses(c: Vector2, right: Vector2) -> void:
 				var g := MapTileBuilder.height_at(_land, o.x, o.y)
 				lo = minf(lo, g)
 				hi = maxf(hi, g)
-		return hi - lo < 0.7
+		return hi - lo < 0.7 and not kit.on_road(p, 1.0)
 	for ring in range(3, 13):
 		var first := rng.randi() % 20
 		for q in 20:
@@ -580,8 +581,6 @@ func _park_buses(c: Vector2, right: Vector2) -> void:
 					var o := p + beside * k * 3.7
 					if k > 0 and not fits.call(o, nose):
 						break
-					if _on_road(_land, o, 1.0):
-						continue
 					_bus_at(o + nose * rng.randf_range(-0.4, 0.4), nose)
 				return
 

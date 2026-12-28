@@ -23,6 +23,7 @@ const EDGE_ := 1.0                 ## nothing stands closer than this to the edg
 var land: Dictionary
 var ground: GroundDrape
 var occ: Dictionary
+var roads: Dictionary              ## see roads_of()
 var runs := []                     ## fences for FenceKit
 var parts := []                    ## [ArrayMesh, seen from how far]: the small things of each field
 var _h_: Dictionary                ## the school
@@ -31,7 +32,8 @@ var _da := Vector2.RIGHT           ## the ways a and b go on the tile
 var _db := Vector2.DOWN
 
 
-func start(t: Dictionary, drape: GroundDrape, buildings: Dictionary) -> void:
+func start(t: Dictionary, drape: GroundDrape, buildings: Dictionary, streets: Dictionary) -> void:
+	roads = streets
 	land = t
 	ground = drape
 	occ = buildings
@@ -74,6 +76,38 @@ func field(f: Array) -> void:
 	at = Transform3D.IDENTITY
 	if not fine.idx.is_empty():
 		parts.append([fine.mesh(), FINE_VIEW + maxf(f[4], f[5]) * 0.55])
+
+
+## The pieces of road on this tile: 16 m cell -> [[from, to, half as wide, a footpath?]].
+static func roads_of(t: Dictionary) -> Dictionary:
+	var out := {}
+	for r: Dictionary in t.vec.get("roads", []):
+		if String(r.c).begins_with("water_") or r.has("br"):
+			continue
+		var o: Array = r.p
+		var foot: bool = r.c in ["footway", "sidewalk", "path", "steps", "cycleway"]
+		var half: float = 1.0 if foot else float(r.w) * 0.5
+		for q in range(0, o.size() - 5, 3):
+			var a := Vector2(o[q], o[q + 1])
+			var b := Vector2(o[q + 3], o[q + 4])
+			var piece := [a, b, half, foot]
+			var lo := ((a.min(b) - Vector2.ONE * (half + 1.0)) / 16.0).floor()
+			var up := ((a.max(b) + Vector2.ONE * (half + 1.0)) / 16.0).floor()
+			for x in range(maxi(int(lo.x), 0), mini(int(up.x), 63) + 1):
+				for y in range(maxi(int(lo.y), 0), mini(int(up.y), 63) + 1):
+					var k := x * 64 + y
+					if not out.has(k):
+						out[k] = []
+					out[k].append(piece)
+	return out
+
+
+## Is p on a road, or less than `margin` (at most 1 m) beside it?
+func on_road(p: Vector2, margin: float) -> bool:
+	for r: Array in roads.get(int(p.x / 16.0) * 64 + int(p.y / 16.0), []):
+		if Geometry2D.get_closest_point_to_segment(p, r[0], r[1]).distance_to(p) < r[2] + (0.0 if r[3] else margin):
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ flat on the ground
@@ -267,7 +301,7 @@ func _is_free(a: float, b: float, half_a: float, half_b: float) -> bool:
 			var p := _on(a + half_a * (q * 0.5 - 1.0), b + half_b * (k - 1.0))
 			if not _here(p) or InteriorBuilder._inside_other(occ, p, -1):
 				return false
-	return not [Vector2(-0.8, 0), Vector2(0, 0), Vector2(0.8, 0)].any(func(o): return McFatExterior._on_road(land, _on(a + o.x * half_a, b + o.y * half_b), 0.5))
+	return not [Vector2(-0.8, 0), Vector2(0, 0), Vector2(0.8, 0)].any(func(o): return on_road(_on(a + o.x * half_a, b + o.y * half_b), 0.5))
 
 
 ## The lowest and highest ground under a rectangle.
@@ -1020,7 +1054,7 @@ func _playground(f: Array) -> void:
 		for k in n:
 			var m := p.lerp(e, (k + 0.5) / n)
 			var d := (e - p).normalized()
-			if _go_to(m.x, m.y, Vector2(-d.y, d.x)) and not McFatExterior._on_road(land, _on(m.x, m.y), 0.2) and not on_court.call(_on(m.x, m.y), 0.3):
+			if _go_to(m.x, m.y, Vector2(-d.y, d.x)) and not on_road(_on(m.x, m.y), 0.2) and not on_court.call(_on(m.x, m.y), 0.3):
 				var half := p.distance_to(e) / n * 0.5
 				box(-half, half, -0.15, 0.16, -0.08, 0.08, TIMBER if not soft_ else _team(K.PLASTIC), ALL & ~BOTTOM)
 	# The biggest first: [what, half as long, half as deep]
