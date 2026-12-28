@@ -116,7 +116,9 @@ func look() -> void:
 		return
 	var at := player.global_position + Vector3.UP * 0.9
 	for e: Array in stash.laid.near(at, Searcher.AROUND):
-		if Searcher.clear(player, e[1] * (ItemLooks.of(e[0].it).box as AABB).get_center()):
+		# (What was dropped at the feet may lie where only a hand gets to.)
+		var p: Vector3 = e[1] * (ItemLooks.of(e[0].it).box as AABB).get_center()
+		if Searcher.clear(player, p) or Searcher.clear(player, p, player.global_position + Vector3.UP * 0.5):
 			_found.append([e[0].it, e[0], "", (e[1] as Transform3D).origin.distance_squared_to(at)])
 	for e: Array in stash.world.things_near(at, Searcher.AROUND):
 		var there: Vector3 = (e[1] as Transform3D) * (e[0].box as AABB).get_center()

@@ -16,7 +16,8 @@ const PLAIN := Color(0.93, 0.91, 0.86)
 const FAINT := Color(0.62, 0.60, 0.56)
 const PICKED := Color(0.13, 0.11, 0.08)
 
-const CHIPS := 4                     ## names of places to see at once
+const CHIP := 20                     ## the size of the names of the places ...
+const CHIPS_WIDE := 440.0            ## ... and how much room they have in a row
 
 var carry: Carry
 var spots := [[], []]                ## the places of each side
@@ -58,7 +59,7 @@ func _init() -> void:
 		col.add_child(head)
 		var chips := HBoxContainer.new()
 		chips.add_theme_constant_override("separation", 6)
-		chips.custom_minimum_size.y = 30
+		chips.custom_minimum_size.y = 34
 		col.add_child(chips)
 		var list := VBoxContainer.new()
 		list.add_theme_constant_override("separation", 4)
@@ -225,7 +226,7 @@ func paint() -> void:
 			_row(box, list[i].title, list[i].note, k == side and i == at[k], PLAIN)
 
 
-## The names of the places of a side in a row, the one that is shown marked.
+## The names of the places of a side in a row, the one that is shown marked: as many as there is room for, those around it.
 func _chips(k: int) -> void:
 	var row: HBoxContainer = _cols[k][2]
 	for c in row.get_children():
@@ -234,20 +235,36 @@ func _chips(k: int) -> void:
 	var n: int = spots[k].size()
 	if n < 2:
 		return
-	var from := clampi(on[k] - CHIPS / 2, 0, maxi(n - CHIPS, 0))
+	var names := []
+	var wide := []
+	for q in n:
+		var name_: String = (spots[k][q] as ItemPlace).title
+		names.append(name_ if name_.length() <= 18 else name_.left(17) + "…")
+		wide.append(get_theme_default_font().get_string_size(names[q], HORIZONTAL_ALIGNMENT_LEFT, -1, CHIP).x + 20.0)
+	var from: int = on[k]
+	var to: int = on[k]
+	var room: float = CHIPS_WIDE - 2.0 * 44.0 - float(wide[on[k]])
+	while true:
+		if to + 1 < n and float(wide[to + 1]) <= room:
+			to += 1
+			room -= float(wide[to])
+		elif from > 0 and float(wide[from - 1]) <= room:
+			from -= 1
+			room -= float(wide[from])
+		else:
+			break
 	if from > 0:
 		_chip(row, "‹ %d" % from, false, -1)
-	for q in range(from, mini(from + CHIPS, n)):
-		var name_: String = (spots[k][q] as ItemPlace).title
-		_chip(row, name_ if name_.length() <= 16 else name_.left(15) + "…", q == on[k], q)
-	if from + CHIPS < n:
-		_chip(row, "%d ›" % (n - from - CHIPS), false, -1)
+	for q in range(from, to + 1):
+		_chip(row, names[q], q == on[k], q)
+	if to + 1 < n:
+		_chip(row, "%d ›" % (n - to - 1), false, -1)
 
 
 func _chip(to: Control, text: String, shown: bool, which: int) -> void:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_font_size_override("font_size", CHIP)
 	l.add_theme_color_override("font_color", PICKED if shown else FAINT)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.95, 0.85, 0.60) if shown else Color(1, 1, 1, 0.07 if which >= 0 else 0.0)

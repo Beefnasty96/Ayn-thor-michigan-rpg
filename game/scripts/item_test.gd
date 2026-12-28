@@ -379,6 +379,8 @@ func _around(it: Dictionary, spots: Array) -> void:
 	await _stand(best)
 	screen.open(CharacterScreen.THINGS)
 	var lists := screen.things_page.lists
+	lists.on[0] = 0                          # (not the piece of furniture that happens to be looked at)
+	lists.paint()
 	_check("around", screen.is_open() and not lists.there.is_empty(), "%d of %d things in reach: %s" % [lists.there.size(), most, ", ".join(lists._groups[0].map(func(g): return g.title)).left(200)])
 	var had := carry.list.size()
 	lists.side = 0
@@ -472,6 +474,27 @@ func _bags() -> void:
 	var was: int = lists.on[0]
 	lists.next_place()
 	_check("up again", carry.list.has(pack) and (pack.holds as Array).size() == 1 and stash.laid.count() == lay and lists.on[0] != was, "%s" % [names.call(0)])
+	# A basket that still stands where the furniture was made takes things as it stands, and keeps them when somebody takes it.
+	var basket: int = lists.spots[0].find_custom(func(p): return p.kind == ItemPlace.THING)
+	if basket > 0:
+		lists.on[0] = basket
+		lists.side = 1
+		lists.on[1] = 0
+		lists.paint()
+		lists.at[1] = lists._groups[1].find_custom(func(g): return g.all[-1].id == "soda_bottle")
+		lists.paint()
+		lists.move()
+		var in_it := lists.there.size()
+		lists.on[0] = 0
+		lists.side = 0
+		lists.paint()
+		lists.at[0] = lists._groups[0].find_custom(func(g): return g.all[-1].has("holds") and g.all[-1].id != "backpack")
+		lists.paint()
+		var name_: String = lists.picked().get("title", "nothing")
+		lists.move()
+		var got: Array = carry.list.filter(func(o): return o.id != "backpack" and o.has("holds") and (o.holds as Array).any(func(i): return is_same(i, soda)))
+		_check("a basket in its place", in_it == 1 and got.size() == 1,
+			"%d in it, then %s taken: %s" % [in_it, name_, got.map(func(o): return "%s with %s" % [o.id, o.holds.map(func(i): return i.id)])])
 	lists.refused.disconnect(hear)
 	screen.close()
 	for _k in 8:
