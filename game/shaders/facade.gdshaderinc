@@ -21,6 +21,7 @@ const int W_DECK = 13;
 const int W_BARN = 14;
 const int W_TRUCK = 15;
 const int W_FRONT = 16;
+const int W_SLIT = 17;
 
 // What was done to a window, as in scripts/openings.gd.
 const int WIN_SHUT = 0;
@@ -78,6 +79,7 @@ vec3 window_size(int st, float bw, float storey) {
 	if (st == W_DECK) return vec3(bw - 0.6, 1.05, storey - 0.5);
 	if (st == W_BARN) return vec3(min(3.4, bw - 0.4), 0.0, min(3.2, top));
 	if (st == W_FRONT) return vec3(min(2.3, bw - 0.5), 0.65, min(2.5, top));
+	if (st == W_SLIT) return vec3(0.24, 1.0, min(2.0, top));
 	return vec3(min(3.8, bw - 0.5), 0.0, min(3.7, top));  // W_TRUCK
 }
 

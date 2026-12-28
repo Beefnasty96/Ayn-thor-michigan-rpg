@@ -7,7 +7,7 @@ extends RefCounted
 
 ## Window styles, shared with facade.gdshaderinc.
 enum { NONE, HOUSE, SHUTTERS, APARTMENT, OFFICE, PUNCHED, SCHOOL, ARCHED, HIGH, SHOP, GARAGE, GLASSHOUSE,
-	CURTAIN, DECK, BARN, TRUCK, FRONT }
+	CURTAIN, DECK, BARN, TRUCK, FRONT, SLIT }
 
 ## Extra vertex data: CUSTOM0 holds four floats.
 const VERTEX_FLAGS := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
@@ -15,9 +15,9 @@ const MARGIN := 0.5          ## meters of plain wall at each corner
 const STOREY := 3.2          ## typical storey, floor to floor
 ## Bay width aimed for, per style (0: no windows).
 ## Real buildings are mostly wall: about 15 % of a house's walls is window, 15 to 30 % of an office, a school or flats.
-const BAY := [0.0, 4.2, 4.6, 4.6, 4.4, 3.8, 5.6, 4.4, 9.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 3.6]
+const BAY := [0.0, 4.2, 4.6, 4.6, 4.4, 3.8, 5.6, 4.4, 9.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 3.6, 2.4]
 ## Narrowest wall that still gets one.
-const MIN_WALL := [0.0, 2.6, 3.0, 2.8, 2.8, 2.6, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2.4, 4.0, 4.0, 5.0, 2.8]
+const MIN_WALL := [0.0, 2.6, 3.0, 2.8, 2.8, 2.6, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2.4, 4.0, 4.0, 5.0, 2.8, 2.2]
 
 ## Businesses with a shop front on the street. (The chains bring their own windows, see plan().)
 const SHOPS := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", "salon", "lobby", "gym"]
@@ -116,6 +116,7 @@ static func window_width(style: int, bw: float) -> float:
 		DECK: return bw - 0.6
 		BARN: return minf(3.4, bw - 0.4)
 		FRONT: return minf(2.3, bw - 0.5)
+		SLIT: return 0.24
 	return minf(3.8, bw - 0.5)
 
 
@@ -257,6 +258,7 @@ static func window_size(style: int, bw: float, storey: float) -> Vector3:
 		DECK: return Vector3(w, 1.05, storey - 0.5)
 		BARN: return Vector3(w, 0.0, minf(3.2, top))
 		FRONT: return Vector3(w, 0.65, minf(2.5, top))
+		SLIT: return Vector3(w, 1.0, minf(2.0, top))       # a cell's: too narrow to get through
 	return Vector3(w, 0.0, minf(3.7, top))
 
 

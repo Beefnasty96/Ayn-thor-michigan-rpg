@@ -94,7 +94,7 @@ static func _rooms(homes: Array, part: String) -> Array:
 ## Make the picture of a store from afar, as part "far <number>".
 func _start_far(key: String, n: int, e: Dictionary) -> void:
 	var id := WorkerThreadPool.add_task(func():
-		var maker := MallMaker.new()
+		var maker := JusticeMaker.new()
 		maker.far = true
 		for p: Dictionary in HomeFurnish.furnisher(e).furnish(e):
 			maker.make(p.d, p.s, p.l, HomeFurnish.place(e.room.frame, p, float(e.z)), int(p.seed))

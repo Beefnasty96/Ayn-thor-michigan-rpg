@@ -1001,6 +1001,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		return {}
 	if b.has("mall"):
 		return MallBuilder.build(b, t, plan)
+	if Justice.is_block(b):
+		return CellBlock.build(b, t, plan)
 	var doors := all_doors(plan)
 	var ring := _ring(b)
 	var area := _signed_area(ring)

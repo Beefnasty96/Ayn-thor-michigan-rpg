@@ -106,6 +106,7 @@ func _make(role: String, use: String) -> Dictionary:
 		f.ceiling = _t(S.POPCORN if not worn else S.PLASTER_CRACKED, WHITE)
 	if not ward.is_empty():
 		match String(ward.set):
+			Justice.KIND: _justice(f, role)
 			_: _hospital(f, role)
 		return f
 	match role:
@@ -622,3 +623,57 @@ func _weed(f: Dictionary, role: String) -> void:
 		"wd_restroom":
 			_low(f, S.TILE_SQUARE, Color(0.56, 0.72, 0.56) if theme >= WeedShop.DEPOT else Color(0.62, 0.46, 0.70), 2.1)
 			f.floor = _t(S.TILE_MOSAIC, pick(TILES))
+
+
+## Police stations: plain paint over block with a band of the department's color; where people are locked up everything can be hosed down.
+func _justice(f: Dictionary, role: String) -> void:
+	var n := int(ward.i)
+	var bars: bool = ward.k in Justice.JAILS or ward.k == Hospital.SHUT
+	var pale := [Color(0.88, 0.86, 0.79), Color(0.86, 0.87, 0.85), Color(0.90, 0.88, 0.82), Color(0.83, 0.86, 0.86)][n % 4] as Color
+	var band := [Color(0.42, 0.50, 0.62), Color(0.56, 0.56, 0.54), Color(0.48, 0.58, 0.54), Color(0.62, 0.54, 0.44), Color(0.36, 0.42, 0.52)][n % 5] as Color
+	var tiles := [_t(S.VCT, Color(0.76, 0.74, 0.69)), _t(S.VCT, Color(0.70, 0.72, 0.73)), _t(S.TERRAZZO, Color(0.74, 0.71, 0.66)), _t(S.VCT, Color(0.68, 0.64, 0.57))][n / 2 % 4] as Color
+	f.wall = _t(S.CMU_PAINTED if bars or n % 3 == 0 else S.PAINT, pale)
+	f.ceiling = _t(S.CEILING_2X4, WHITE)
+	f.floor = tiles
+	f.skirt = SKIRT_GREY
+	match role.trim_prefix("pd_"):
+		"lobby", "counter":
+			_low(f, S.PAINT if not bars else S.CMU_PAINTED, band, 1.05)
+			f.floor = _t(S.TILE_LARGE, [Color(0.70, 0.67, 0.61), Color(0.60, 0.62, 0.63), Color(0.66, 0.60, 0.52)][n % 3])
+		"hall":
+			_low(f, S.CMU_PAINTED if bars else S.PAINT, band, 1.05)
+		"cell", "holding", "day", "booking", "search", "sally", "property", "keys":
+			f.wall = _t(S.CMU_PAINTED, pale)
+			_low(f, S.CMU_PAINTED, band.lerp(pale, 0.25), 1.35)
+			f.floor = _t(S.EPOXY if n % 2 == 0 else S.CONCRETE_FLOOR, Color(0.60, 0.61, 0.60))
+			f.ceiling = _t(S.PAINT, Color(0.86, 0.86, 0.84))
+			f.skirt = SKIRT_NONE
+		"armory", "evidence", "storage", "store", "factory", "shop", "gear", "pantry", "ballistics", "laundry":
+			f.wall = _t(S.CMU_PAINTED, Color(0.82, 0.81, 0.77))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.64, 0.63, 0.61))
+			f.ceiling = _t(S.METAL_DECK, Color(0.78, 0.79, 0.80)) if role in ["pd_store", "pd_factory", "pd_laundry", "pd_gear"] else f.ceiling
+			f.skirt = SKIRT_NONE
+		"gym":
+			f.wall = _t(S.CMU_PAINTED, pale)
+			_low(f, S.CMU_PAINTED, band, 1.8)
+			f.floor = _t(S.LAMINATE, Color(0.80, 0.66, 0.46))
+			f.ceiling = _t(S.METAL_DECK, Color(0.84, 0.84, 0.82))
+		"dorm", "bunk", "weights", "mats":
+			_low(f, S.CMU_PAINTED if bars else S.PAINT, band, 1.2)
+			f.floor = _t(S.VCT, Color(0.62, 0.62, 0.60)) if role != "pd_mats" else _t(S.EPOXY, Color(0.50, 0.52, 0.54))
+		"interview", "watch":
+			f.wall = _t(S.CARPET_TILES, Color(0.56, 0.58, 0.62)) if n % 4 == 1 else _t(S.PAINT, Color(0.74, 0.76, 0.76))
+			f.floor = _t(S.CARPET_TILES, Color(0.34, 0.36, 0.40))
+		"dispatch", "control":
+			f.wall = _t(S.PAINT, Color(0.44, 0.50, 0.58))
+			f.floor = _t(S.CARPET_TILES, Color(0.28, 0.32, 0.38))
+		"squad", "detective", "chief", "meeting", "briefing", "class", "case", "report", "records", "council", "library", "lawbooks", "computers", "group":
+			f.floor = _t(S.CARPET_TILES, [Color(0.36, 0.40, 0.48), Color(0.44, 0.42, 0.40), Color(0.38, 0.42, 0.40)][n % 3]) if not bars or role in ["pd_chief", "pd_council", "pd_meeting"] else tiles
+			if role in ["pd_squad", "pd_briefing", "pd_detective"]:
+				_low(f, S.PAINT, band, 1.0)
+		"restroom", "shower", "locker", "kitchen":
+			_low(f, [S.TILE_SQUARE, S.TILE_SUBWAY, S.TILE_BAND][n % 3], [Color(0.84, 0.86, 0.85), Color(0.74, 0.80, 0.82), Color(0.84, 0.80, 0.70)][n % 3], 1.7)
+			f.floor = _t(S.TILE_MOSAIC, [Color(0.60, 0.62, 0.63), Color(0.66, 0.62, 0.55)][n % 2])
+		"clinic", "meds", "dentist", "infirmary", "lab":
+			f.wall = _t(S.PAINT, Color(0.88, 0.90, 0.89))
+			f.floor = _t(S.VCT, Color(0.74, 0.77, 0.77))

@@ -43,6 +43,7 @@ import shapely
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hospital_facts  # noqa: E402
+import justice_facts  # noqa: E402
 import mcfatface as mf  # noqa: E402
 import sources  # noqa: E402
 import wings as wg  # noqa: E402
@@ -51,6 +52,7 @@ from lidar import Scans  # noqa: E402
 
 TILE = 1000
 STOREY = 4.1                 # floor to floor, as in game/scripts/hospital.gd
+JAILS = [q for f in justice_facts.sites() for q in f["use"]]        # the county's jail beside the hospital is not a part of it
 NOT_ONE = {"house", "detached", "semidetached_house", "residential", "terrace", "apartments", "dormitory", "school", "kindergarten", "church",
            "chapel", "roof", "carport", "garage", "garages", "shed", "hotel", "retail", "bridge", "library", "greenhouse", "stadium",
            "fire_station", "supermarket", "college", "barn", "service", "static_caravan"}
@@ -208,6 +210,7 @@ def plan(job):
                 todo.append((row, p))
     if not todo:
         todo = []
+    todo = [(row, p) for row, p in todo if not any(p.contains(shapely.Point(q)) for q in JAILS)]
     ramps = [(row, p) for row, p in todo if row["class"] == "parking" or RAMP.search(name_of(row))]
     is_ramp = {id(p) for _, p in ramps}
     sure, maybe = [], []
