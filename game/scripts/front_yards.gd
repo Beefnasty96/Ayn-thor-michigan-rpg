@@ -56,7 +56,6 @@ const HYDRANTS := [Color(0.76, 0.17, 0.12), Color(0.86, 0.68, 0.14), Color(0.76,
 
 const STREET_TREES := ["norway_maple", "red_maple", "honeylocust", "littleleaf_linden", "silver_maple", "callery_pear", "london_plane", "pin_oak", "ginkgo", "hackberry", "green_ash", "sugar_maple"]
 const YARD_TREES := ["crabapple", "redbud", "flowering_dogwood", "japanese_maple", "saucer_magnolia", "serviceberry", "purpleleaf_plum", "blue_spruce", "arborvitae", "river_birch", "european_birch", "weeping_willow", "norway_spruce", "crabapple"]
-const SHRUBS := ["lilac", "ninebark", "highbush_cranberry", "canada_yew", "common_juniper", "red_osier", "honeysuckle"]
 
 var t: Dictionary
 var occ: Dictionary
@@ -631,7 +630,7 @@ func _beds(y: Dictionary) -> void:
 		soil = Color(_of(PEBBLES, rnd, 21), 0.5 if pick > 0.88 else 0.75)
 	var style := {"soil": soil, "border": _pick([[0, 0.30], [1, 0.25], [2, 0.20], [3, 0.10], [4, 0.15]], _share(rnd, 23)), "shape": int(_share(rnd, 24) * 3.0),
 		"plants": _pick([[0, 0.15], [1, 0.19], [2, 0.12], [3, 0.16], [4, 0.17], [5, 0.21]], _share(rnd, 25)) if care > 0.3 else 6,
-		"green": _of(GREEN, rnd, 26), "petals": [_of(PETALS, rnd, 27), _of(PETALS, rnd, 28)], "deep": 0.85 + 0.65 * _share(rnd, 29)}
+		"green": _of(GREEN, rnd, 26), "petals": [_of(PETALS, rnd, 27), _of(PETALS, rnd, 28)], "flowers": _share(rnd, 30), "deep": 0.85 + 0.65 * _share(rnd, 29)}
 	var ring: PackedVector2Array = y.ring
 	var doors := []                      # [place, how much of the wall it takes to each side]
 	for e: Dictionary in InteriorBuilder.all_doors(plans[y.bi]):
@@ -714,9 +713,16 @@ func _plants(y: Dictionary, style: Dictionary, a: Vector2, d: Vector2, o: Vector
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(y.rnd, own))
 	var green: Color = style.green
-	var put := func(kind: int, s: float, out: float, size: float, tint: Color, wide := 1.0, tall := 1.0, turn := true) -> void:
+	# Rows are of one kind of shrub, flower or hosta (which: 0 to 1, see PlantKit), beds with a bit of everything are not.
+	var one := _share(y.rnd, 31)
+	var mixed := int(style.plants) > 4
+	var put := func(kind: int, s: float, out: float, size: float, tint: Color, wide := 1.0, tall := 1.0, turn := true, which := -1.0) -> void:
 		var p: Vector2 = a + d * s + o * out
-		parts.put(kind, Vector3(p.x, MapTileBuilder.height_at(t, p.x, p.y), p.y), Vector2.from_angle(rng.randf() * TAU) if turn else o, tint, size, wide, tall)
+		if which < 0.0:
+			which = rng.randf() if mixed else one
+		if kind == YardKit.BUSH and tint.r > tint.g:
+			which = 0.0                      # a dead one doesn't bloom
+		parts.put(kind, Vector3(p.x, MapTileBuilder.height_at(t, p.x, p.y), p.y), Vector2.from_angle(rng.randf() * TAU) if turn else o, tint, size, wide, tall, which)
 	var some := func(c: Color) -> Color:
 		var f := rng.randf_range(0.86, 1.14)
 		return Color(c.r * f, c.g * f, c.b * f)
@@ -743,10 +749,9 @@ func _plants(y: Dictionary, style: Dictionary, a: Vector2, d: Vector2, o: Vector
 			for k in n:
 				put.call(YardKit.BUSH, 1.0 + (k + 0.5) * (long - 2.0) / n, back, rng.randf_range(0.62, 0.8), some.call(green))
 		3:                                       # shrubs with hostas before them
-			var n := maxi(1, roundi(long / 1.7))
-			var key: String = ["canada_yew", "common_juniper", "ninebark", "canada_yew"][rng.randi() % 4]
-			for k in n:
-				trees.append([key, a + d * long * (k + 0.5) / n + o * back, minf(0.85, deep * 0.62), 0, 1.35])
+			var n := maxi(1, roundi((long - 0.1) / 1.25))
+			for k in n:                          # two kinds in turn
+				put.call(YardKit.BUSH, (k + 0.5) * long / n, back, rng.randf_range(0.88, 1.18), some.call(green), 1.0, 1.0, true, fposmod(one + 0.4 * (k % 2), 1.0))
 			for k in int(long / 0.62) if deep > 1.05 else 0:
 				put.call(YardKit.HOSTA, 0.3 + k * 0.62, deep - 0.28, rng.randf_range(0.7, 1.0), some.call(HOSTAS[y.rnd % HOSTAS.size()]))
 		4:
@@ -766,8 +771,8 @@ func _plants(y: Dictionary, style: Dictionary, a: Vector2, d: Vector2, o: Vector
 				elif r < 0.68:
 					put.call(YardKit.CONE, s, back, rng.randf_range(0.65, 0.85), some.call(GREEN[3]))
 				elif r < 0.74:
-					trees.append([SHRUBS[rng.randi() % SHRUBS.size()], a + d * s + o * back, 0.75, 0, 1.6])
-					s += 0.4
+					put.call(YardKit.BUSH, s + 0.1, back, rng.randf_range(1.0, 1.25), some.call(green), 1.0, 1.2)
+					s += 0.55
 				else:
 					put.call(YardKit.FLOWERS, s, back + rng.randf_range(-0.15, 0.25), rng.randf_range(0.85, 1.25), some.call(style.petals[rng.randi() % 2]))
 				s += rng.randf_range(0.50, 0.72)
@@ -786,7 +791,7 @@ static func _flowers(put: Callable, some: Callable, style: Dictionary, rng: Rand
 	var n := int((long - 0.3) / step)
 	for k in n:
 		if rng.randf() > 0.08:
-			put.call(YardKit.FLOWERS, 0.3 + k * step + rng.randf_range(-0.06, 0.06), out + rng.randf_range(-0.05, 0.05), rng.randf_range(0.8, 1.1), some.call(style.petals[k % 2]))
+			put.call(YardKit.FLOWERS, 0.3 + k * step + rng.randf_range(-0.06, 0.06), out + rng.randf_range(-0.05, 0.05), rng.randf_range(0.8, 1.1), some.call(style.petals[k % 2]), 1.0, 1.0, true, fposmod(float(style.get("flowers", 0.0)) + 0.37 * (k % 2), 1.0))
 
 
 # ------------------------------------------------------------------ what people have

@@ -44,7 +44,6 @@ static func gate_mesh(kind: int) -> Mesh:
 const POST := 1                  ## parts, see fence.gdshader
 const RAILS := 2
 const STONE_PART := 3
-const LEAVES := 4
 const SHEET := 5
 const LAST := 16                 ## added: only at the end of a fence
 
@@ -158,6 +157,8 @@ static func _m(x: float) -> Vector2:
 
 
 static func _panel(kind: int, gate: bool) -> ArrayMesh:
+	if kind == HEDGE:
+		return PlantKit.hedge_panel()      # leaves, by plant.gdshader
 	var mesh := ArrayMesh.new()
 	var s := Shape.new()             # the solid parts
 	var g := Shape.new()             # what one sees through
@@ -320,8 +321,6 @@ static func _panel(kind: int, gate: bool) -> ArrayMesh:
 				s.part = STONE_PART
 				s.layer = Surfaces.CONCRETE_OLD
 				s.box(a, b, top + _m(-0.06), top, -half - 0.025, half + 0.025, "fbtu")
-		HEDGE:
-			_hedge(s)
 		GUARD:
 			s.layer = Surfaces.GALVANIZED
 			s.part = POST
@@ -370,35 +369,6 @@ static func _gate_iron(s: Shape, top: Vector2, half: float) -> void:
 	for y: Vector2 in [_m(0.30), top + _m(-0.27)]:
 		s.box(_m(-0.02), _m(0.30), y + _m(-0.02), y + _m(0.02), half, half + 0.012, "fbrtu")
 	s.box(Vector2(1, -0.12), Vector2(1, 0.03), Vector2(0.6, -0.03), Vector2(0.6, 0.03), -half - 0.04, half + 0.03)
-
-
-## A clipped hedge: a box with an uneven surface.
-static func _hedge(s: Shape) -> void:
-	s.part = LEAVES
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	# The outline from the front, over the top, to the back.
-	var outline := [[_m(-0.1), 0.34], [Vector2(0.45, 0), 0.46], [Vector2(0.88, 0), 0.42], [Vector2(1, 0), 0.26], [Vector2(1, 0), -0.26],
-		[Vector2(0.88, 0), -0.42], [Vector2(0.45, 0), -0.46], [_m(-0.1), -0.34]]
-	var cols := 4
-	var a := s.v.size()
-	for c in cols + 1:
-		for q in outline.size():
-			# The same at both ends, so that one goes on from the other.
-			var k := (c % cols) * 31 + q * 7
-			var wild := Vector2(sin(k * 12.9898) * 0.06, sin(k * 78.233) * 0.05)
-			var y: Vector2 = outline[q][0]
-			var z: float = outline[q][1]
-			var nor := Vector3(0, 0.25 if y.x < 0.7 else 1.0 if absf(z) < 0.3 else 0.6, signf(z) * (0.5 if absf(z) < 0.3 else 1.0))
-			s.at(Vector2(float(c) / cols, 0), y + _m(wild.y if q > 0 and q < outline.size() - 1 else 0.0), z + wild.x, nor.normalized())
-	var w := outline.size()
-	for c in cols:
-		for q in w - 1:
-			var i := a + c * w + q
-			s.idx.append_array([i, i + 1, i + w + 1, i, i + w + 1, i + w])
-	for end in 2:
-		s.part = LEAVES + (LAST if end == 1 else 0)
-		s.box(Vector2(end, 0), Vector2(end, 0), _m(-0.1), Vector2(0.93, 0), -0.36, 0.36, "l" if end == 0 else "r")
 
 
 static var _material: ShaderMaterial

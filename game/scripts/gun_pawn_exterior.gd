@@ -648,10 +648,8 @@ func _thing_on_wall(x: float, y: float) -> void:
 ## Flowers under a window that isn't there.
 func _flower_box(x: float, y: float) -> void:
 	box(x - 0.62, x + 0.62, y - 0.24, y, 0.0, 0.26, TRIM_WHITE, ALL & ~BACK)
-	for q in 9:
-		var p := Vector3(x - 0.54 + 0.135 * q, y + 0.05 + 0.06 * sin(q * 2.1), 0.13 + 0.06 * sin(q * 3.7))
-		orb(p, Vector3(0.09, 0.09, 0.08), LEAF_GREEN, 6, 4)
-		orb(p + Vector3(0.02, 0.09, 0.04), Vector3(0.055, 0.045, 0.055), _tone(PARTY[q % 4], K.PLASTIC), 6, 4)
+	for q in 7:
+		IndoorPlants.grow(self, rng, "flowers", Vector3(x - 0.51 + 0.17 * q, y - 0.02, 0.13), 0.13, 0.24, true)
 
 
 # ------------------------------------------------------------------ one in a row of shops

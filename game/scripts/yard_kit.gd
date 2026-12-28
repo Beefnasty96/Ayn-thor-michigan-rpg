@@ -1,7 +1,7 @@
 class_name YardKit
 extends RefCounted
 ## What stands in front yards (FrontYards puts it there): mailboxes, trash carts, hydrants, lamps, flags, benches, lawn
-## ornaments, clipped shrubs and flowers. Every kind is one low poly mesh, drawn as one MultiMesh per kind and piece of a tile.
+## ornaments, clipped shrubs and flowers (those by PlantKit). Every kind is one low poly mesh, drawn as one MultiMesh per kind and piece of a tile.
 ## They look towards +z. Tiles are built on worker threads: meshes() must have run on the main thread before.
 
 enum {MAILBOX, BRICK_MAILBOX, CART, BIN, HYDRANT, LAMP, PATH_LIGHT, FLAGPOLE, FLAG, GNOME, FLAMINGO, GOOSE, BIRDBATH, ORB, BENCH, CHAIR, TRICYCLE,
@@ -50,7 +50,6 @@ class Maker:
 	var c := PackedColorArray()
 	var uv := PackedVector2Array()
 	var col := Color.WHITE
-	var leaf := 0.0                  ## 1: leaves, the shader breaks it up
 	var sway := 0.0                  ## meters it moves in the wind at 1 m above its foot
 
 	func tint(shade := 1.0) -> Maker:
@@ -77,7 +76,7 @@ class Maker:
 				v.append(q)
 				n.append(nor)
 				c.append(col)
-				uv.append(Vector2(leaf, sway * maxf(q.y, 0.0)))
+				uv.append(Vector2(0.0, sway * maxf(q.y, 0.0)))
 
 	## Something thin that is seen from both sides.
 	func sheet(p: Array) -> void:
@@ -181,14 +180,6 @@ class Maker:
 					face([rows[q][k], rows[q][e], rows[q + 1][e]], at)
 					face([rows[q][k], rows[q + 1][e], rows[q + 1][k]], at)
 
-	## A leaf that hangs over: from its root out and up, then down to its tip.
-	func blade(root: Vector3, way: Vector3, long: float, rise: float, droop: float, wide: float) -> void:
-		var side := Vector3(-way.z, 0, way.x) * wide * 0.5
-		var mid := root + way * long * 0.55 + Vector3.UP * rise
-		var tip := root + way * long + Vector3.UP * (rise - droop)
-		sheet([root, mid + side, mid - side])
-		sheet([mid - side, mid + side, tip])
-
 	## Letters of 3 x 5 squares, both ways round. at: the middle, s: the size of a square.
 	func text(words: String, at: Vector3, s: float) -> void:
 		var wide := (words.length() * 4 - 1) * s
@@ -230,6 +221,15 @@ const LETTERS := {"F": [7, 4, 6, 4, 4], "O": [7, 5, 5, 5, 7], "R": [6, 5, 6, 5, 
 
 
 static func _make(kind: int) -> ArrayMesh:
+	match kind:                      # plants are made like the trees
+		BUSH: return PlantKit.bush()
+		BOX: return PlantKit.box()
+		CONE: return PlantKit.cone()
+		HOSTA: return PlantKit.hosta()
+		FLOWERS: return PlantKit.flowers()
+		TALL_GRASS: return PlantKit.tall_grass()
+		WEED: return PlantKit.weed()
+		DANDELION: return PlantKit.dandelion()
 	var m := Maker.new()
 	match kind:
 		MAILBOX:
@@ -564,104 +564,14 @@ static func _make(kind: int) -> ArrayMesh:
 			m.turned(Vector3.ZERO, [Vector2(0.11, 0.0), Vector2(0.155, 0.24), Vector2(0.175, 0.24), Vector2(0.175, 0.30), Vector2(0.145, 0.30), Vector2(0.13, 0.26)], 8)
 			m.paint(0.24, 0.17, 0.12)
 			m.turned(Vector3.ZERO, [Vector2(0.14, 0.27), Vector2(0.0, 0.27)], 8)
-			_clump(m, 0.27, 6, 0.19, 0.13, 3)
-		BUSH:
-			m.leaf = 1.0
-			m.tint(0.92)
-			m.ball(Vector3(0, 0.40, 0), Vector3(0.48, 0.44, 0.46), 7, 10, 0.05, 2)
-		BOX:
-			m.leaf = 1.0
-			m.tint(0.92)
-			m.box(Vector3(-0.42, -0.05, -0.38), Vector3(0.42, 0.62, 0.38), 1.06)
-			m.box(Vector3(-0.445, 0.62, -0.403), Vector3(0.445, 0.74, 0.403), 0.86)
-		CONE:
-			m.leaf = 1.0
-			m.tint(0.92)
-			m.turned(Vector3.ZERO, [Vector2(0.30, 0.0), Vector2(0.44, 0.22), Vector2(0.38, 0.65), Vector2(0.25, 1.20), Vector2(0.10, 1.66), Vector2(0.0, 1.85)], 9)
-		HOSTA:
-			m.sway = 0.10
-			for ring in 2:
-				for k in 8 - ring * 2:
-					var w := TAU * (k + 0.4 * ring) / (8 - ring * 2)
-					m.tint((0.80 if ring == 0 else 1.02) + 0.08 * (k % 2))
-					var way := Vector3(cos(w), 0, sin(w))
-					m.blade(way * 0.03, way, 0.40 - ring * 0.13, 0.19 + ring * 0.10, 0.09, 0.21 - ring * 0.04)
-		FLOWERS:
-			_clump(m, 0.0, 9, 0.27, 0.20, 5)
-		TALL_GRASS:
-			m.sway = 0.22
-			for k in 16:
-				var w := k * 2.4
-				var way := Vector3(cos(w), 0, sin(w))
-				m.tint(0.78 + 0.09 * (k % 4))
-				var h := 0.75 + 0.30 * float((k * 7) % 5) / 4.0
-				var side := Vector3(-way.z, 0, way.x) * 0.022
-				var root := way * 0.05
-				var bend := root + way * 0.12 + Vector3.UP * h * 0.6
-				var tip := root + way * (0.34 + 0.02 * (k % 5)) + Vector3.UP * h
-				m.sheet([root - side, root + side, bend + side, bend - side])
-				m.sheet([bend - side, bend + side, tip])
-				if k % 3 == 0:
-					m.paint(0.80, 0.70, 0.52)
-					m.tube(tip - Vector3.UP * 0.02, tip + way * 0.05 + Vector3.UP * 0.20, 0.022, 0.0, 4, false)
-		WEED:
-			# Grass and leaves out of a crack.
-			m.sway = 0.10
-			for k in 7:
-				var w := k * 2.4
-				var way := Vector3(cos(w), 0, sin(w))
-				var side := Vector3(-way.z, 0, way.x) * (0.011 if k % 3 else 0.020)
-				var h := 0.10 + 0.05 * float((k * 5) % 4)
-				m.tint(0.42 + 0.05 * (k % 4))
-				m.col = Color(m.col.r * 0.98, m.col.g * 1.12, m.col.b * 0.62, 1.0)
-				m.sheet([way * 0.008 - side, way * 0.008 + side, way * (0.05 + 0.015 * (k % 3)) + Vector3.UP * h])
-		DANDELION:
-			m.sway = 0.08
-			for k in 6:
-				var w := TAU * k / 6.0
-				var way := Vector3(cos(w), 0, sin(w))
-				var side := Vector3(-way.z, 0, way.x) * 0.020
-				m.col = Color(0.38 + 0.04 * (k % 2), 0.50 + 0.05 * (k % 2), 0.24, 1.0)
-				m.sheet([Vector3(0, 0.005, 0), way * 0.06 + side + Vector3.UP * 0.035, way * (0.12 + 0.02 * (k % 2)) + Vector3.UP * 0.022, way * 0.06 - side + Vector3.UP * 0.035])
-			for k in 2:
-				var top := Vector3(0.028 - 0.055 * k, 0.13 + 0.04 * k, 0.018 * k)
-				m.paint(0.46, 0.54, 0.28)
-				m.sheet([Vector3(-0.003, 0, 0), Vector3(0.003, 0, 0), top])
-				m.paint(0.94, 0.78, 0.16)
-				m.turned(top, [Vector2(0.0, -0.008), Vector2(0.021, 0.006), Vector2(0.0, 0.014)], 5)
 		EDGE:
 			# One meter of the border of a bed; it is stretched to its length.
 			m.tint()
 			m.box(Vector3(-0.5, -0.08, -0.05), Vector3(0.5, 0.09, 0.05))
-	return m.mesh()
-
-
-## Leaves with flowers over them, about `wide` meters to all sides.
-static func _clump(m: Maker, from: float, many: int, tall: float, wide: float, own: int) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = own
-	m.sway = 0.12
-	for k in many + 2:
-		var w := TAU * k / (many + 2) + rng.randf() * 0.4
-		var way := Vector3(cos(w), 0, sin(w))
-		var shade := rng.randf_range(0.85, 1.15)
-		m.paint(0.27 * shade, 0.42 * shade, 0.17 * shade)
-		m.blade(Vector3(0, from, 0), way, wide * rng.randf_range(0.8, 1.15), tall * rng.randf_range(0.45, 0.7), tall * 0.25, 0.09)
-	for k in many:
-		var w := k * 2.4 + rng.randf() * 0.5
-		var r := wide * sqrt((k + 0.4) / many)
-		var at := Vector3(cos(w) * r, from + tall * rng.randf_range(0.85, 1.2) * (1.0 - 0.3 * r / wide), sin(w) * r)
-		var big := rng.randf_range(0.042, 0.058)
-		m.tint(rng.randf_range(0.86, 1.10))
-		var rim := []
-		for e in 5:
-			var a := TAU * e / 5.0 + w
-			rim.append(at + Vector3(cos(a) * big, 0.012, sin(a) * big))
-		for e in 5:
-			m.face([at - Vector3(0, 0.012, 0), rim[e], rim[(e + 1) % 5]], at - Vector3.UP)
-		m.paint(0.93, 0.78, 0.25)
-		m.face([at + Vector3(0.016, 0.006, 0), at + Vector3(-0.008, 0.006, 0.014), at + Vector3(-0.008, 0.006, -0.014)], at - Vector3.UP)
-	m.sway = 0.0
+	var made := m.mesh()
+	if kind == POT:
+		PlantKit.potted(made, 0.27)
+	return made
 
 
 ## The flag of the United States, x away from the pole and y along it, in two bent halves. hang: how far its free end hangs down.
@@ -700,15 +610,16 @@ class Parts:
 	var solid := PackedVector3Array()
 	var count := 0
 
-	## at: tile-local, the foot. way: where it looks. wide: stretched along its x.
-	func put(kind: int, at: Vector3, way: Vector2, tint := Color.WHITE, size := 1.0, wide := 1.0, tall := 1.0) -> void:
+	## at: tile-local, the foot. way: where it looks. wide: stretched along its x. which: 0 to 1, for plants that are of several
+	## kinds (PlantKit); else any.
+	func put(kind: int, at: Vector3, way: Vector2, tint := Color.WHITE, size := 1.0, wide := 1.0, tall := 1.0, which := -1.0) -> void:
 		var piece := clampi(int(at.z / TILE * PIECES), 0, PIECES - 1) * PIECES + clampi(int(at.x / TILE * PIECES), 0, PIECES - 1)
 		var key := Vector2i(kind, piece)
 		if not list.has(key):
 			list[key] = PackedFloat32Array()
 		var x := size * wide
 		list[key].append_array([way.y * x, 0.0, way.x * size, at.x, 0.0, size * tall, 0.0, at.y, -way.x * x, 0.0, way.y * size, at.z,
-			tint.r, tint.g, tint.b, fposmod(at.x * 0.37 + at.z * 0.71, 1.0)])
+			tint.r, tint.g, tint.b, which if which >= 0.0 else fposmod(at.x * 0.37 + at.z * 0.71, 1.0)])
 		count += 1
 		if SOLID.has(kind):
 			var half: Vector3 = SOLID[kind] * size

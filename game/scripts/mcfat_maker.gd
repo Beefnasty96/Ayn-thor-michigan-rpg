@@ -673,17 +673,11 @@ func _mf_planter() -> void:
 	box(0, _w, 0, _h - 0.10, 0, _dp, _t("wood"), ALL & ~TOP, true)
 	box(0, _w, _h - 0.10, _h, 0, _dp, _t("main"), ALL)
 	detail(true)
-	var x := 0.08
-	while x < _w - 0.06:
-		for q in 5:
-			var a := rng.randf() * TAU
-			var h := rng.randf_range(0.16, 0.34)
-			var r := rng.randf_range(0.05, 0.12)
-			var p := Vector3(x, _h, _dp * 0.5)
-			var e := p + Vector3(cos(a) * r, h, sin(a) * r)
-			var w := Vector3(-sin(a), 0, cos(a)) * 0.022
-			quad(p - w * 0.4, p + w * 0.4, e + w, e - w, Vector3(cos(a), 0.6, sin(a)).normalized(), Color(0.22, 0.46, 0.20, K.PLASTIC / 255.0), Vector2.ZERO, Vector2(0.03, 0), Vector2(0.03, 0.2), Vector2(0, 0.2))
-		x += 0.09
+	flat(0.02, _w - 0.02, 0.02, _dp - 0.02, _h + 0.002, Color(0.17, 0.12, 0.09, K.CARDBOARD / 255.0))
+	var n := maxi(3, roundi(_w / 0.24))
+	for q in n:
+		var kind: String = ["snake", "lily", "pothos", "lily"][(q + rng.randi() % 2) % 4]
+		IndoorPlants.grow(self, rng, kind, Vector3(_w * (q + 0.5) / n, _h, _dp * 0.5), 0.17, 0.34, q % 2 == 1)
 	detail(false)
 
 

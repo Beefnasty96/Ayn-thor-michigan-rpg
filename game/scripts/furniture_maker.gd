@@ -1769,21 +1769,8 @@ func _plant() -> void:
 	var pr := _w * 0.30
 	turned(x, z, [Vector2(pr * 0.72, 0), Vector2(pr, ph), Vector2(pr * 1.06, ph), Vector2(pr * 1.06, ph * 0.92)], 12, pot)
 	turned(x, z, [Vector2(pr, ph * 0.93), Vector2(0, ph * 0.93)], 12, Color(0.16, 0.11, 0.08, K.CARDBOARD / 255.0))
-	var green := Color(St.pick(rng, [Color(0.24, 0.40, 0.20), Color(0.32, 0.46, 0.24), Color(0.20, 0.34, 0.24), Color(0.42, 0.50, 0.26), Color(0.52, 0.44, 0.26)]), K.PAINT / 255.0)
-	var leaves := 14 if _h > 0.6 else 9
-	var up := rng.randf() < 0.4
-	for q in leaves:
-		var a := TAU * q * 0.382
-		var r := _w * 0.5 * rng.randf_range(0.6, 1.0) * (0.45 if up else 1.0)
-		var top := lerpf(ph, _h, rng.randf_range(0.45, 1.0))
-		var d := Vector3(cos(a), 0, sin(a))
-		var s := Vector3(-d.z, 0, d.x) * (_w * (0.05 if up else 0.10))
-		var o := Vector3(x, ph * 0.9, z)
-		var m := o + d * r * 0.45 + Vector3.UP * (top - ph) * 0.85
-		var tip := o + d * r + Vector3.UP * (top - ph) * (1.0 if up else 0.62)
-		var c := green.lightened(rng.randf_range(0.0, 0.14))
-		quad(o - s * 0.25, o + s * 0.25, m + s, m - s, d.cross(s).normalized(), c, Vector2.ZERO, Vector2(0.05, 0), Vector2(0.05, 0.2), Vector2(0, 0.2))
-		quad(m - s, m + s, tip + s * 0.1, tip - s * 0.1, (Vector3.UP + d * 0.4).normalized(), c, Vector2.ZERO, Vector2(0.05, 0), Vector2(0.05, 0.2), Vector2(0, 0.2))
+	var kind: String = St.pick(rng, IndoorPlants.BIG if _h > 0.6 else IndoorPlants.SMALL)
+	IndoorPlants.grow(self, rng, kind, Vector3(x, ph * 0.93, z), _w * 0.5, _h - ph * 0.93)
 
 
 ## Framed prints, mirrors and clocks.

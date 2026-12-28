@@ -867,6 +867,15 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.
 * **Plants near you** (`game/scripts/ground_cover.gd`): grass, flowers, ferns, reeds, crops in rows,
   stones and logs within 60 m, matching the ground they stand on and swaying in the wind.
+* **How plants are made** (`plant_kit.gd`, `plant.gdshader`, `tools/plants`): like the trees, out of pictures of twigs, leaves, flowers
+  and grass on cards, lit like the trees. `python3 tools/plants/draw.py` draws all 64 pictures in six seconds with the trees' brushes
+  (`textures/plants.webp`, `plant_pics.gd`); what is grey in them takes the color of the plant. Garden shrubs, hostas, flowers and
+  hedges, wild plants and crops (`crop_plants.gd`) all come from there. One model holds several kinds (five shrubs, six flowers),
+  so a mixed bed is still drawn at once. Plants on the ground need about its color (`GREENS`, `DRY` ... in `ground_cover.gd`).
+* **Indoor plants** (`indoor_plants.gd`): palms, monsteras, rubber trees, snake plants, peace lilies, spider plants, cacti and more, and
+  cut flowers. Furniture has no pictures with gaps, so every leaf is a folded strip.
+* **Look at them:** `-- --yards=plants --radius=0 --far=0 --shot=PREFIX [--what=garden,hedge,indoor,wild_corn]` shows every plant close up,
+  `-- --yards=views --what=plants:3 --shot=PREFIX` a bed of the third kind of planting (0 to 6).
 * **Trees** (`tools/trees`, `game/scripts/woods.gd`, `near_trees.gd`, `tree_models.gd`): 134 kinds of trees and 21 shrubs
   of Michigan, native ones and what people plant. Each tree has 8 models (young, forest-grown, open-grown, old, leaning;
   a few small ones 5), each shrub 5, and there are 12 dead ones. Region, wetness and the map's land cover decide what grows

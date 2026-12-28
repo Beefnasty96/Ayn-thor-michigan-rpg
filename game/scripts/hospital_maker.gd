@@ -410,11 +410,9 @@ func _jug(p: Vector3) -> void:
 func _vase(p: Vector3, big := 1.0) -> void:
 	thing("vase")
 	turned(p.x, p.z, [Vector2(0.03 * big, p.y), Vector2(0.05 * big, p.y + 0.07 * big), Vector2(0.03 * big, p.y + 0.14 * big), Vector2(0.036 * big, p.y + 0.15 * big)], 9, _tone(St.pick(rng, TOYS), K.ENAMEL))
-	for q in 8:
-		var a := q * 2.4
-		var tip := p + Vector3(cos(a) * 0.09, 0.26 + 0.05 * sin(q * 1.7), sin(a) * 0.08) * big
-		rod(p + Vector3.UP * 0.13 * big, tip, 0.004, Color(0.22, 0.44, 0.20, K.PLASTIC / 255.0), 4)
-		_ball(tip, 0.032 * big, _tone(St.pick(rng, [Color(0.90, 0.30, 0.40), Color(0.96, 0.78, 0.22), Color(0.94, 0.92, 0.90), Color(0.68, 0.40, 0.78), Color(0.95, 0.55, 0.30)]), K.VELVET))
+	IndoorPlants.bunch(self, rng, p + Vector3.UP * 0.12 * big, 0.10 * big, 0.21 * big, 8, Color(0, 0, 0, 0) if rng.randf() < 0.6 else IndoorPlants.PETALS[rng.randi() % IndoorPlants.PETALS.size()], far)
+	for q in 5:
+		IndoorPlants.leaf(self, p + Vector3.UP * 0.14 * big, q * 1.257 + 0.4, 0.13 * big, 0.045 * big, 1.0, 0.8, IndoorPlants.LANCE, Color(0.28, 0.48, 0.22), Color(0, 0, 0, 0), 0.3, true)
 	done()
 
 
