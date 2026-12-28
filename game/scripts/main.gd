@@ -221,6 +221,11 @@ func _ready() -> void:
 		add_child(depth_test)
 		depth_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("bridges"):
+		var bridge_test := BridgeTest.new()
+		add_child(bridge_test)
+		bridge_test.run.call_deferred(self, _shot)
+
 	elif _shot.has("boats"):
 		var boat_test := BoatTest.new()
 		add_child(boat_test)

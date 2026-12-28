@@ -115,6 +115,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.pave(t)
 	Mall.level(t)
 	Mall.pave(t)
+	BridgeEnds.prepare(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)

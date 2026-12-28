@@ -22,7 +22,8 @@ void vertex() {
 	float d = length(view.xyz);
 	float pull = min(UV2.x * (2e-4 * d + 1e-6 * d * d), 6.0);
 	vec4 at = PROJECTION_MATRIX * view;
-	if (at.w > 0.5) {
+	// (Not nearer to the sun: bridges would throw a shadow on themselves.)
+	if (at.w > 0.5 && !IN_SHADOW_PASS) {
 		vec4 near = PROJECTION_MATRIX * vec4(view.xyz * (1.0 - pull / d), 1.0);
 		at.z = near.z / near.w * at.w;
 	}

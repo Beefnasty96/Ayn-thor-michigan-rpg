@@ -12,8 +12,9 @@ const WATER_CELL := 32.0
 const WATERS := ["g", "l", "p", "r"]      ## Great Lake, lake, pond, river
 const RAMP := 0.45           ## a road or curb edge is eased over this many meters
 
-## Per segment values, STRIDE floats each: ax ay bx by az bz half lift edge
-const STRIDE := 9
+## Per segment values, STRIDE floats each: ax ay bx by az bz half lift edge, and of a bridge how far its deck
+## reaches to the left and right (its sidewalks if that is more than 1 m past the road)
+const STRIDE := 11
 const EDGE_NONE := 0.0
 const EDGE_SHOULDER := 2.0
 const EDGE_BRIDGE := 3.0
@@ -31,21 +32,28 @@ static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 			continue
 		var style: Array = MapTileBuilder.ROAD_STYLE.get(cls, [Color.BLACK, 0.0, 0.017])
 		var half: float = rd.w * 0.5
-		var cnt := p.size() / 3
+		var line := BridgeEnds.line_of(rd) if rd.has("br") else {}
+		var cnt := p.size() / 3 if line.is_empty() else int(line.pts.size())
 		var edge := EDGE_NONE
 		if rd.has("br"):
 			edge = EDGE_BRIDGE
 		elif rd.has("sh"):
 			edge = EDGE_SHOULDER
 		for q in cnt - 1:
-			var a := Vector2(p[q * 3], p[q * 3 + 1])
-			var b := Vector2(p[q * 3 + 3], p[q * 3 + 4])
+			var a: Vector2 = Vector2(p[q * 3], p[q * 3 + 1]) if line.is_empty() else line.pts[q]
+			var b: Vector2 = Vector2(p[q * 3 + 3], p[q * 3 + 4]) if line.is_empty() else line.pts[q + 1]
 			var length := a.distance_to(b)
 			if length < 0.01:
 				continue
 			var id := seg.size() / STRIDE
-			seg.append_array([a.x, a.y, b.x, b.y, p[q * 3 + 2], p[q * 3 + 5], half, style[2], edge])
 			var reach := half + MARGIN
+			if line.is_empty():
+				seg.append_array([a.x, a.y, b.x, b.y, p[q * 3 + 2], p[q * 3 + 5], half, style[2], edge, half, half])
+			else:
+				var left := minf(line.el[q], line.el[q + 1])
+				var right := minf(line.er[q], line.er[q + 1])
+				seg.append_array([a.x, a.y, b.x, b.y, line.z[q], line.z[q + 1], half, style[2], edge, left, right])
+				reach = maxf(reach, maxf(left, right))
 			var steps := maxi(1, int(ceil(length / CELL)))
 			for k in steps:
 				var s0 := a.lerp(b, float(k) / steps)
@@ -104,17 +112,24 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 		var f := clampf((here - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 		var d := here.distance_to(a + ab * f)
 		var half := seg[o + 6]
-		if d > half + MARGIN:
-			continue
 		var up := seg[o + 7]
 		var edge := seg[o + 8]
 		if edge == EDGE_BRIDGE:
-			if d <= half + 0.2:
-				var c := a + ab * f
-				var z := maxf(lerpf(seg[o + 4], seg[o + 5], f), MapTileBuilder.height_at(t, c.x, c.y)) + up
+			var wide := seg[o + 10] if ab.cross(here - a) > 0.0 else seg[o + 9]
+			var aside := absf(ab.cross(here - a)) / ab.length()
+			if aside <= maxf(half + 0.2, wide):
+				# Only the piece one is on (a little more, for bends), or a steep deck would go up in steps.
+				var on := (here - a).dot(ab) / ab.length_squared()
+				if maxf(-on, on - 1.0) * ab.length() > 0.8:
+					continue
+				var z := lerpf(seg[o + 4], seg[o + 5], on) + up
+				if aside > half and wide > half + 1.0:
+					z += MapTileBuilder.CURB_H * minf((aside - half) / RAMP, 1.0)
 				if from_z > z - 0.9 and z > deck:
 					deck = z
-					on_road = true
+					on_road = on_road or aside <= half + 0.2
+			continue
+		if d > half + MARGIN:
 			continue
 		var over := d - half
 		if over <= 0.0:
@@ -126,7 +141,7 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 	# Paths too lie on the raised ground behind a curb.
 	lift = maxf(lift, StreetEdges.lift_at(ride.edges, here, 0.15))
 	if deck > ground + lift:
-		return [deck, Vector3.UP, true]
+		return [deck, Vector3.UP, on_road]
 	return [ground + lift, normal, on_road]
 
 
