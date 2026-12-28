@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
 and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell and
-Burger Queen, and of the hospitals (hospital_prints.py) and the police and prisons (justice_prints.py).
+Burger Queen, and of the hospitals (hospital_prints.py), the police and prisons (justice_prints.py) and the schools (school_prints.py).
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to license.
 (Only Burger Queen's lettering is somebody's: Lobster, SIL Open Font License, in tools/fonts.) Furniture
 has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.webp   an 8 x 53 grid of 256 px layers in flat colours (lowpoly.py); alpha = how much the tint applies
+  game/textures/furniture_color.webp   an 8 x 58 grid of 256 px layers in flat colours (lowpoly.py); alpha = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
 
@@ -23,14 +23,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+import farm_prints
 import hospital_prints
 import justice_prints
 import lowpoly
+import school_prints
 import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 53
+GRID, ROWS = 8, 58
 PAGE2 = 256                  # the first layer of SKINS2
 ROOT = mt.ROOT
 
@@ -5146,6 +5148,10 @@ SKINS2 = [
     *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in hospital_prints.PRINTS),
     # Police stations, jails and prisons, the first six glow.
     *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in justice_prints.PRINTS),
+    # Barns and farmyards.
+    *farm_prints.SKINS,
+    # Schools, the first three glow.
+    *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in school_prints.PRINTS),
 ]
 
 
@@ -5159,7 +5165,7 @@ def draw(name):
     c, r = mt.draw(next(j for j in SKINS + SKINS2 if j[0] == name))
     c = small(c.astype(float), SIZE)
     # Plain materials take the tint and become few flat colours; prints keep enough of them to be read.
-    plain = r[..., 2].mean() > 200
+    plain = r[..., 2].mean() > 200 and name not in farm_prints.PRINTS
     c = lowpoly.flat(c, 4, 1.0, 0.9) if plain else lowpoly.flat(c, 14, 0.25, 1.0, 9)
     return np.dstack([c, small(r.astype(float), SIZE)[..., 2]])
 
@@ -5167,7 +5173,7 @@ def draw(name):
 # Layers that the shaders ask for by name.
 NAMED = ("VV_NAME_A", "FS_OUT", "VV_BITS", "TS_FACE", "TS_BOARD", "TS_KIOSK", "TS_TILL", "TS_TACOS",
          "BQ_FACE", "BQ_GLASS", "BQ_FOUNTAIN", "BQ_LIPSTICKS", "BQ_KIOSK", "BQ_TILL", "BQ_BURGERS",
-         "HP_VITALS", "HP_GLASS", "PD_CCTV", "PD_SIM")
+         "HP_VITALS", "HP_GLASS", "PD_CCTV", "PD_SIM", "SC_SLIDE", "SC_SCREENS")
 
 
 def main():

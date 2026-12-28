@@ -19,12 +19,14 @@ const WALK := 1.15            ## walkway beside a flight of stairs
 const STAIR_W := 1.1
 ## Stairs: [step height, step depth, landing at both ends], roomy first. The last ones are for small houses.
 const STAIRS := [[0.19, 0.27, 1.1], [0.20, 0.25, 0.95], [0.213, 0.24, 0.85]]
-const ROOM_SIZE := {"house": 4.8, "office": 6.0, "commercial": 6.5, "clinic": 4.5, "police": 5.0, "hotel": 5.0}
+const ROOM_SIZE := {"house": 4.8, "office": 6.0, "commercial": 6.5, "clinic": 4.5, "police": 5.0, "hotel": 5.0, "school": 8.5}
 const CORRIDOR_W := {"school": 3.0, "hospital": 2.6, "hotel": 1.9, "apartment": 1.8, "office": 1.9}
 const CORRIDOR_DEPTH := {"school": 8.0, "hospital": 5.5, "hotel": 6.0, "apartment": 7.5, "office": 6.0, "clinic": 4.6,
 	"police": 5.0}
 const CORRIDOR_ROOM := {"school": 8.0, "hospital": 4.6, "hotel": 4.2, "apartment": 6.5, "office": 5.0, "clinic": 3.6,
 	"police": 4.5}
+## Up to this width there are rooms on one side of the corridor only.
+const ONE_SIDE := {"school": 14.2}
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
 const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
@@ -33,7 +35,8 @@ const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "
 const ONE_HALL := ["gp_sales", "gp_hall"]
 ## Rooms joined by an opening instead of a door.
 const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall",
-	"corridor_hospital", "hp_lobby", "hp_erwait", "hp_cafe"]
+	"corridor_hospital", "hp_lobby", "hp_erwait", "hp_cafe",
+	"corridor_school", "sc_lobby", "sc_cafe"]
 
 const OPEN_PLAN := ["house"]       ## where a wall may go that would end in a window
 
@@ -504,14 +507,18 @@ func corridor_layout(kind: String, front: int, door: Vector2, storey: float, bou
 	for bi in nb:
 		var y0 := region.position.y + bi * band_h
 		var c0 := y0 + (band_h - cw) * 0.5
-		if front in [1, 3] and door.y >= y0 and door.y <= y0 + band_h:
+		var one_side := nb == 1 and band_h < float(ONE_SIDE.get(kind, 0.0))
+		if one_side:
+			c0 = y0 if _lean() >= 0.0 else y0 + band_h - cw
+		elif front in [1, 3] and door.y >= y0 and door.y <= y0 + band_h:
 			c0 = clampf(door.y - cw * 0.5, y0, y0 + band_h - cw)
 			if c0 - y0 < 1.7:
 				c0 = y0
 			elif y0 + band_h - cw - c0 < 1.7:
 				c0 = y0 + band_h - cw
 		mids.append([y0, c0, c0 + cw, y0 + band_h])
-	if front in [1, 3]:
+	var end_hall := front in [1, 3] and nb == 1 and band_h < float(ONE_SIDE.get(kind, 0.0)) and (door.y < float(mids[0][1]) + 0.7 or door.y > float(mids[0][2]) - 0.7)
+	if front in [1, 3] and not end_hall:
 		for m in mids:
 			# A corner door: widen the corridor to take it in.
 			if door.y >= float(m[0]) and door.y <= float(m[3]):
@@ -536,6 +543,9 @@ func corridor_layout(kind: String, front: int, door: Vector2, storey: float, bou
 		elif front == 2:
 			y1 = region.end.y
 		cross = Rect2(Vector2(x0, y0), Vector2(x1 - x0, y1 - y0))
+	if end_hall:
+		# The door is at the end but not on the corridor's side: a hall across the building leads to it.
+		cross = Rect2(region.position.x if front == 3 else region.end.x - cw, region.position.y, cw, region.size.y)
 	# Rows of rooms: [x0, x1, y0, y1, side the corridor is on (0 low y, 2 high y)]
 	var rows := []
 	for bi in nb:
@@ -578,6 +588,15 @@ func corridor_layout(kind: String, front: int, door: Vector2, storey: float, bou
 	if cross.size.x > 0.0:
 		out.append(cell(cross, "corridor_" + kind, front, {"hub": true, "as": 0, "fixed": true, "cross": true}))
 	return {"cells": out, "stair": stair, "count": count}
+
+
+## On which side most ways in are: more than 0 for the one with low y.
+func _lean() -> float:
+	var out := 0.0
+	for d: Dictionary in doors:
+		if absf(d.in.y) > 0.7:
+			out += signf(d.in.y) * (1.0 if d.has("link") else 2.5)
+	return out
 
 
 ## The stairwell among the rooms of a corridor: across the row when that is deep enough.

@@ -10,6 +10,7 @@ render_mode cull_back, diffuse_burley, specular_disabled;
 
 uniform sampler2D layers : filter_linear_mipmap, repeat_disable;      // rgb: colour from afar (sRGB), alpha: number of the texture
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
+uniform vec4 rows = vec4(1.0, 0.0, 0.0, 0.0);                         // FarmData.across()
 
 const float FAR = 0.8;                  // meters per pixel
 const vec3 DIRT = vec3(0.44, 0.35, 0.26);
@@ -53,10 +54,18 @@ void fragment() {
 			p = side;
 			dx = sx;
 			dy = sy;
-		} else if (code >= 64) {
-			p = p.yx;
-			dx = dx.yx;
-			dy = dy.yx;
+		} else {
+			if (in_rows(code & 63)) {
+				mat2 turn = mat2(vec2(rows.x, rows.y), vec2(-rows.y, rows.x));
+				p = turn * p + rows.zw;
+				dx = turn * dx;
+				dy = turn * dy;
+			}
+			if (code >= 64) {
+				p = p.yx;
+				dx = dx.yx;
+				dy = dy.yx;
+			}
 		}
 		c = ground_at(code & 63, p, dx, dy) * (0.90 + 0.20 * n);
 	}

@@ -334,7 +334,7 @@ func _keep_free(m: Dictionary) -> void:
 			points.append(d.c + (d.in as Vector2) * 0.6)
 	if storey == 0:
 		for d: Dictionary in planner.doors:
-			if d.has("link") or not m.start and float(d.bay) == 0.0 and not d.get("use", "") == "er":
+			if d.has("link") or not m.start and float(d.bay) == 0.0 and not d.get("use", "") in ["er", "gym"]:
 				continue
 			var c: Vector2 = d.c
 			var inward: Vector2 = d.in

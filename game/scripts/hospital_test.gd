@@ -8,7 +8,24 @@ extends Node
 ## `--fixed-fps 60 -- --hospital=walk --only=hurley [--count=12]` walks through openings between wings, on any floor; --why=1 says what is in the way.
 ## A hospital is fine with all its wings there, its entrances, every room within reach, and furniture that can be searched.
 
+## Tests of other sets of real buildings go on from here: _which(), _word(), _must(), _ways().
+
 const COLORS := {"hp_hall": Color(0.75, 0.75, 0.72), "hp_ward": Color(0.45, 0.65, 0.9), "office": Color(0.6, 0.6, 0.5), "hp_lobby": Color(0.95, 0.8, 0.3), "hp_erwait": Color(0.95, 0.35, 0.3)}
+
+
+## Which set of Hospital's this looks at.
+func _which() -> String:
+	return Hospital.KIND
+
+
+## Its argument on the command line.
+func _word() -> String:
+	return "hospital"
+
+
+## The entrances each has.
+func _ways() -> Array:
+	return ["main", "er"]
 
 
 func run(main: Node, args: Dictionary) -> void:
@@ -35,7 +52,7 @@ func run(main: Node, args: Dictionary) -> void:
 	var list := _sites()
 	for hi in list.size():
 		var h: Dictionary = list[hi]
-		if hi < int(args.get("from", "0")) or hi % int(part[1]) != int(part[0]) or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if hi < int(args.get("from", "0")) or hi >= int(args.get("to", "99999")) or hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
 			continue
 		var tiles := {}
 		for b: Dictionary in h.bld:
@@ -44,7 +61,7 @@ func run(main: Node, args: Dictionary) -> void:
 		bad += int(not _check(main.streamer.catalog, h, tiles.keys(), shared, args).is_empty())
 	for use: String in have:
 		print("  %-12s %4d rooms, %3d%% with %s, %.1f pieces" % [use, have[use][0], 100 * have[use][1] / have[use][0], _must().get(use, "-"), float(have[use][2]) / have[use][0]])
-	print("SITES done=%d bad=%d" % [done, bad])
+	print("%sS done=%d bad=%d" % [_word().to_upper(), done, bad])
 	get_tree().quit()
 
 
@@ -99,11 +116,11 @@ func _overlaps(catalog: MapCatalog, args: Dictionary) -> void:
 
 
 func _what(args: Dictionary) -> String:
-	return args.hospital
+	return args[_word()]
 
 
 func _sites() -> Array:
-	return Hospital.all()
+	return Hospital.all(_which())
 
 
 ## What a kind of room is there for.
@@ -153,8 +170,10 @@ func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary
 			slowest = maxi(slowest, ms)
 			no_stairs += int(int(r.get("floors", 0)) < mini(int(b.hosp.w.f), InteriorBuilder.MAX_FLOORS))
 			closed += int(r.get("closed", 0))
+			if int(r.get("closed", 0)) > 0:
+				print("     %d closed rooms in %s, %s, %d floors" % [r.closed, b.hosp.id, b.hosp.w.u, b.hosp.w.f])
 			for d: Dictionary in InteriorBuilder.all_doors(plan):
-				if absf(float(d.floor) - float(d.ground)) > 0.9 and d.get("use", "") in ["main", "er", "side"]:
+				if absf(float(d.floor) - float(d.ground)) > 0.9 and d.get("use", "") in _ways() + ["side"]:
 					print("     %s door of %s is %.2f m over the ground" % [d.use, b.hosp.id, float(d.floor) - float(d.ground)])
 				uses[d.get("use", "?")] = int(uses.get(d.get("use", "?"), 0)) + 1
 			for e: Dictionary in r.get("homes", []):
@@ -174,7 +193,7 @@ func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary
 		trouble.append("%d without a way in" % no_way)
 	if closed > 0:
 		trouble.append("%d closed rooms" % closed)
-	for use: String in ["main", "er"]:
+	for use: String in _ways():
 		if h[use] is Array and args.has("front"):
 			for k: Vector2i in tiles:
 				var t: Dictionary = WorldStreamer._source(catalog, k)
@@ -205,7 +224,10 @@ func _count(e: Dictionary) -> void:
 	if not have.has(e.use):
 		have[e.use] = [0, 0, 0]
 	have[e.use][0] += 1
-	have[e.use][1] += int(not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g))
+	var fine: bool = not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g)
+	have[e.use][1] += int(fine)
+	if not fine:
+		print("     no %s in a %s of %.0f m2, %.1f x %.1f m, %d pieces" % [_must()[e.use], e.use, e.room.area, e.room.box.size.x, e.room.box.size.y, list.size()])
 	have[e.use][2] += list.size()
 
 
@@ -329,9 +351,9 @@ func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D,
 	node.queue_free()
 
 
-## Where to look at one from.
+## Where to look at one from: [[what, point, way it faces, height to look at, how far, how high the eye], ...]
 func _spots(h: Dictionary) -> Array:
-	var spots := []           # [what, point, way it faces, height to look at, how far, how high the eye]
+	var spots := []
 	for what: String in ["er", "main", "sign"]:
 		if h[what] is Array:
 			var d := Vector2.from_angle(deg_to_rad(h[what][2] + 24.0))
@@ -342,6 +364,14 @@ func _spots(h: Dictionary) -> Array:
 	var way := Vector2.from_angle(deg_to_rad(h.main[2] + 20.0)) if h.main is Array else Vector2.RIGHT
 	spots.append(["whole", c, way, 10.0, 60.0 + (h.box as Rect2).size.length() * 0.62, 60.0])
 	return spots
+
+
+## The tiles a site is on.
+func _tiles(h: Dictionary) -> Dictionary:
+	var out := {}
+	for b: Dictionary in h.bld:
+		out[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+	return out
 
 
 func _outside(main: Node, args: Dictionary) -> void:
@@ -358,9 +388,7 @@ func _outside(main: Node, args: Dictionary) -> void:
 		for h: Dictionary in _sites():
 			if not String(h.n).to_lower().contains(name.to_lower()):
 				continue
-			var tiles := {}
-			for b: Dictionary in h.bld:
-				tiles[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+			var tiles := _tiles(h)
 			main.player.global_position = world.to_scene(Vector2(h.x, h.y0), 300.0)
 			for k: Vector2i in tiles:
 				world.load_now(Vector2(k) * Hospital.TILE + Vector2.ONE * 500.0, 0)

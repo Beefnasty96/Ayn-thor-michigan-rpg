@@ -6,7 +6,7 @@ extends RefCounted
 ## All in the building's frame, in meters. Sides are numbered as in FloorPlanner.side_of().
 
 const GRID := 0.125
-## Window sizes per Facade style, as in facade.gdshaderinc: [sill, head]. Garage doors have no sill.
+## Window sizes per Facade style, as in facade.gdshaderinc: [sill, head]. Garage doors have no sill. Others: Facade.window_size().
 const WINDOWS := {Facade.HOUSE: [0.85, 2.15], Facade.SHUTTERS: [0.85, 2.15], Facade.APARTMENT: [0.75, 2.2], Facade.OFFICE: [0.85, 2.55],
 	Facade.PUNCHED: [0.75, 2.45], Facade.GARAGE: [0.0, 2.15], Facade.CURTAIN: [0.25, 3.0], Facade.SHOP: [0.4, 2.6], Facade.FRONT: [0.65, 2.5], Facade.SLIT: [1.0, 2.0]}
 
@@ -225,14 +225,17 @@ func _find_windows(ring: PackedVector2Array, look: Dictionary) -> void:
 		if absf(e.x) < 0.98 and absf(e.y) < 0.98:
 			continue
 		var a := 0 if absf(e.x) > 0.7 else 1
-		var size: Array = WINDOWS.get(style, [0.85, 2.2])
 		var bw: float = w.bw
+		var real := Facade.window_size(style, bw, float(look.get("storey", Facade.STOREY)))
+		var size: Array = WINDOWS.get(style, [real.y, real.z])
 		var half := Facade.window_width(style, bw) * 0.5
 		for wall: Dictionary in walls:
 			var is_a := 0 if int(wall.side) in [0, 2] else 1
-			if is_a != a or absf(float(wall.at) - p0[1 - a]) > 0.2:
+			if is_a != a:
 				continue
+			# (The outside wall can be a little crooked: `at` is where it reaches in farthest.)
+			var off := 0.2 + absf(e[1 - a]) * (float(wall.t1) - float(wall.t0))
 			for k in n:
 				var c := p0 + e * (Facade.MARGIN + (k + 0.5) * bw)
-				if c[a] + half > float(wall.t0) and c[a] - half < float(wall.t1):
+				if absf(float(wall.at) - c[1 - a]) < off and c[a] + half > float(wall.t0) and c[a] - half < float(wall.t1):
 					wall.windows.append([c[a] - half, c[a] + half, size[0], minf(size[1], height)])

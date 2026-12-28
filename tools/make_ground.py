@@ -4,7 +4,7 @@
 In the look of the game (lowpoly.py) nothing here is grain or noise: every blade, leaf and stone is a small flat shape
 with a light and a dark side, a few times larger than life, on ground of one or two plain colours. All tile seamlessly.
 
-  game/textures/ground.jpg            6 x 6 grid of 512 px layers, at most 48 pixels per foot
+  game/textures/ground.jpg            6 x 7 grid of 512 px layers, at most 48 pixels per foot
   game/scripts/ground_layers.gd       layer numbers and colours for GDScript
   game/shaders/ground_layers.gdshaderinc  the same for the shaders
 
@@ -21,8 +21,9 @@ from scipy.spatial import Delaunay
 
 ROOT = Path(__file__).resolve().parent.parent / "game"
 N = 512
-COLS, ROWS = 6, 6
+COLS, ROWS = 6, 7
 SIZE = 4                                     # meters that a layer covers; 1000 is a multiple, so tiles of the map meet without a seam
+WIDE = {"ORCHARD": 8}                        # the only ones that cover more
 UP = 3                                       # drawn at three times the size, then reduced
 CALM = 0.80                                  # large lit areas look stronger than the same colour in small
 SUN = np.array([-0.6, -0.8])                 # where the light comes from in the picture
@@ -176,13 +177,13 @@ class Ground:
                 self.shape(np.array([q - s, e - s * 0.8, e + s * 0.8, q + s]), color)
                 q = e
 
-    def rows(self, period, share, color, wave=0.0, step=0.25):
-        """Stripes from top to bottom, with an uneven edge."""
+    def rows(self, period, share, color, wave=0.0, step=0.25, at=0.0):
+        """Stripes from top to bottom, with an uneven edge. The first begins `at` meters from the left."""
         n, m = round(self.size / period), round(self.size / step)
         for i in range(n):
             l, r = self.rng.uniform(-wave, wave, m), self.rng.uniform(-wave, wave, m)
             for j in range(m):
-                x, h = i * period, (j + 1) % m
+                x, h = at + i * period, (j + 1) % m
                 self.shape(np.array([[x + l[j], j * step], [x + period * share + r[j], j * step], [x + period * share + r[h], (j + 1) * step], [x + l[h], (j + 1) * step]]), color)
 
 
@@ -350,10 +351,16 @@ def chips(g):
 
 
 # ------------------------------------------------------------------ fields: rows run up and down
+# The plants around the player (ground_cover.gd) stand in the middle of these rows, at (n + 0.5) times the period.
 
-def furrows(g, period=0.8, light=(0.44, 0.33, 0.21), dark=(0.35, 0.25, 0.16)):
+FIELDS = {"TILLED", "CORN", "SOY", "WHEAT", "STUBBLE", "HAY", "ALFALFA", "BEANS", "BEETS", "POTATOES", "VINES", "OATS", "BERRIES", "ORCHARD"}
+LEAVES = [(0.27, 0.45, 0.16), (0.32, 0.50, 0.19), (0.24, 0.40, 0.14)]
+SHADY = {"light": (0.33, 0.27, 0.16), "dark": (0.26, 0.21, 0.13)}          # the soil under crops that nearly close
+
+
+def furrows(g, period=0.8, share=0.45, light=(0.44, 0.33, 0.21), dark=(0.35, 0.25, 0.16)):
     g.d.rectangle((0, 0, N * UP, N * UP), fill=rgb(light))
-    g.rows(period, 0.45, dark, 0.05)
+    g.rows(period, share, dark, min(0.05, period * 0.08), at=-period * share / 2)
     g.stones(260, (0.025, 0.055), [light, np.array(light) * 1.1, dark])
 
 
@@ -361,10 +368,18 @@ def tilled(g):
     furrows(g)
 
 
-def plants(g, period, along, draw):
+def plants(g, period, along, draw, off=0.02):
+    n = round(g.size / along)
     for i in range(round(g.size / period)):
-        for j in range(round(g.size / along)):
-            draw(np.array([(i + 0.72) * period + g.rng.normal(0, 0.02), (j + g.rng.uniform(0.3, 0.7)) * along]))
+        for j in range(n):
+            draw(np.array([(i + 0.5) * period + g.rng.normal(0, off), (j + g.rng.uniform(0.3, 0.7)) * g.size / n]))
+
+
+def bush(g, q, count, spread, length, width, colors):
+    """A low plant from above: leaves that point every way, the upper ones lighter."""
+    for i in range(count):
+        c = np.array(colors[g.rng.integers(len(colors))]) * (0.84 + 0.30 * i / count)
+        g.blade(q + g.rng.normal(0, spread, 2), g.rng.uniform(0, 7), g.rng.uniform(*length), width, c)
 
 
 def corn(g):
@@ -372,19 +387,14 @@ def corn(g):
 
     def one(q):
         c = np.array(GREEN[g.rng.integers(4)]) * (0.95, 1.05, 0.95)
-        for a in np.arange(5) * 2 * np.pi / 5 + g.rng.uniform(0, 7):
-            g.blade(q, a, g.rng.uniform(0.22, 0.36), 0.06, c)
+        for a in np.arange(6) * 2 * np.pi / 6 + g.rng.uniform(0, 7):
+            g.blade(q, a, g.rng.uniform(0.26, 0.42), 0.07, c)
     plants(g, 0.8, 0.25, one)
 
 
 def soy(g):
-    furrows(g)
-
-    def one(q):
-        for a in g.rng.uniform(0, 7, 6):
-            c = np.array([(0.33, 0.49, 0.18), (0.38, 0.54, 0.21), (0.29, 0.43, 0.16)][g.rng.integers(3)])
-            g.blade(q + g.rng.normal(0, 0.05, 2), a, g.rng.uniform(0.10, 0.17), 0.08, c)
-    plants(g, 0.8, 0.16, one)
+    furrows(g, 0.5, **SHADY)
+    plants(g, 0.5, 0.16, lambda q: bush(g, q, 18, 0.095, (0.11, 0.19), 0.090, LEAVES))
 
 
 def wheat(g):
@@ -402,8 +412,100 @@ def stubble(g):
 
 def hay(g):
     g.facets([(0.35, 0.43, 0.17), (0.38, 0.46, 0.18)], 1.0, 0.04)
-    g.rows(4.0, 0.20, (0.50, 0.50, 0.25), 0.12, 0.5)
+    g.rows(4.0, 0.20, (0.50, 0.50, 0.25), 0.12, 0.5, at=1.6)
     g.tufts(700, (0.09, 0.17), 0.030, GREEN[:3] + [(0.46, 0.50, 0.22)])
+
+
+def alfalfa(g):
+    """Knee-high, in bloom, sown close."""
+    g.facets([(0.24, 0.36, 0.14), (0.27, 0.39, 0.16)], 0.5)
+    g.tufts(1500, (0.07, 0.13), 0.034, [(0.30, 0.47, 0.19), (0.35, 0.52, 0.22), (0.27, 0.42, 0.17)], (4, 7), fan=2.6)
+    g.flowers(260, (0.022, 0.034), [(0.55, 0.40, 0.70), (0.47, 0.35, 0.64), (0.64, 0.51, 0.76)], g.patches(0.75, 0.8))
+
+
+def pasture(g):
+    """Grass bitten short, with the tufts that the animals leave round their droppings."""
+    g.facets([(0.35, 0.44, 0.17), (0.38, 0.46, 0.19), (0.41, 0.45, 0.21)], 0.5, 0.04)
+    g.tufts(620, (0.05, 0.09), 0.022, GREEN + STRAW[:1], (2, 5))
+    for q in g.spots(20):
+        for a in g.rng.uniform(0, 7, 26):
+            g.blade(q + g.rng.normal(0, 0.09, 2), a, g.rng.uniform(0.14, 0.25), 0.030, np.array([(0.31, 0.46, 0.17), (0.35, 0.50, 0.19), (0.27, 0.41, 0.15)][g.rng.integers(3)]))
+    g.flowers(36, (0.020, 0.030), [(0.95, 0.80, 0.18), (0.93, 0.92, 0.86)])
+
+
+def beans(g):
+    """Dry beans: lighter than soybeans, turning yellow in places, with soil between the rows."""
+    furrows(g, 0.8, **SHADY)
+    yellow = g.patches(0.4, 1.2)
+    plants(g, 0.8, 0.16, lambda q: bush(g, q, 19, 0.12, (0.12, 0.20), 0.095,
+           [(0.58, 0.58, 0.24), (0.50, 0.57, 0.23)] if yellow(*(q % g.size)) else [(0.42, 0.54, 0.20), (0.47, 0.58, 0.23), (0.37, 0.48, 0.18)]))
+
+
+def beets(g):
+    """Sugar beets: rosettes of long leaves that nearly close the rows."""
+    furrows(g, 4 / 7, **SHADY)
+
+    def one(q):
+        c = np.array([(0.24, 0.42, 0.15), (0.28, 0.47, 0.17), (0.21, 0.37, 0.14)][g.rng.integers(3)])
+        for k in range(10):
+            a, long = k * 2.4 + g.rng.normal(0, 0.2), g.rng.uniform(0.22, 0.31) * (1 - 0.045 * k)
+            d, s = np.array([np.cos(a), np.sin(a)]) * long, np.array([-np.sin(a), np.cos(a)]) * long * 0.22
+            lit = 1.0 + 0.13 * np.sign(s @ SUN)
+            own = c * (0.82 + 0.045 * k)
+            for side in (1, -1):
+                g.shape(np.array([q + d * 0.2, q + d * 0.55 + side * s, q + d * 0.9 + side * s * 0.8, q + d]), own * (lit if side > 0 else 2 - lit))
+            g.shape(np.array([q - s * 0.10, q + d * 0.85, q + s * 0.10]), own * 1.45)
+    plants(g, 4 / 7, 0.21, one, 0.012)
+
+
+def potatoes(g):
+    """Bushy plants on ridges, in flower."""
+    furrows(g, 1.0, 0.30, **SHADY)
+    plants(g, 1.0, 0.20, lambda q: bush(g, q, 26, 0.16, (0.12, 0.20), 0.095, [(0.27, 0.42, 0.17), (0.32, 0.48, 0.20), (0.24, 0.37, 0.15)]))
+    g.flowers(110, (0.026, 0.038), [(0.93, 0.92, 0.90), (0.80, 0.71, 0.89)], lambda x, y: float(abs(x % 1.0 - 0.5) < 0.24))
+
+
+def vines(g):
+    """Cucumbers, squash and pumpkins: broad leaves on vines that creep over the soil."""
+    furrows(g, 2.0, 0.22)
+    near = lambda x, y: float(abs(x % 2.0 - 1.0) < 0.72 + 0.14 * np.sin(y * np.pi) + 0.1 * np.sin(y * 2.5 * np.pi))
+    g.sticks(130, (0.4, 0.9), 0.022, [(0.40, 0.48, 0.22), (0.46, 0.53, 0.27)], near)
+    for q in g.spots(620, near):
+        c = np.array([(0.29, 0.45, 0.17), (0.34, 0.51, 0.20), (0.25, 0.39, 0.15), (0.39, 0.55, 0.24)][g.rng.integers(4)])
+        a, r = np.arange(6) * 2 * np.pi / 6 + g.rng.uniform(0, 7), g.rng.uniform(0.09, 0.15)
+        p = np.stack([np.cos(a), np.sin(a)], 1) * r * g.rng.uniform(0.8, 1.1, (6, 1))
+        g.shade(q + p, r * 0.3)
+        for k in range(6):                                                                   # each leaf a flat funnel
+            out = p[k] + p[(k + 1) % 6]
+            g.shape(np.array([q, q + p[k], q + p[(k + 1) % 6]]), c * (1.0 + 0.13 * (out @ SUN) / np.linalg.norm(out)))
+    g.flowers(16, (0.05, 0.075), [(0.95, 0.72, 0.17), (0.96, 0.79, 0.25)], near)
+
+
+def oats(g):
+    """Grain that is still turning: pale green and straw."""
+    g.facets([(0.53, 0.53, 0.28), (0.57, 0.56, 0.30)], 0.5, 0.04)
+    g.tufts(1100, (0.14, 0.24), 0.028, [(0.68, 0.66, 0.38), (0.60, 0.62, 0.33), (0.75, 0.71, 0.45), (0.52, 0.57, 0.29)], (2, 5), lean=np.pi / 2, fan=0.5)
+
+
+def alley(g, period, bed, mulch):
+    """Mown grass with a strip under each row where nothing else may grow, and the tracks of the tractor."""
+    g.facets([(0.33, 0.45, 0.16), (0.36, 0.47, 0.18)], 0.6, 0.035)
+    wheel = [period * k for k in (0.23, 0.77)]
+    for x in wheel:
+        g.rows(period, 0.42 / period, (0.31, 0.41, 0.16), 0.06, 0.5, at=x - 0.21)
+    g.tufts(round(65 * g.size ** 2), (0.06, 0.12), 0.024, GREEN, (3, 5))
+    g.rows(period, bed * 2 / period, mulch, 0.10, 0.5, at=period / 2 - bed)
+    on = lambda x, y: float(abs(x % period - period / 2) < bed - 0.05)
+    g.leaves(round(90 * g.size ** 2), (0.030, 0.055), [np.array(mulch) * k for k in (1.3, 1.12, 0.84)], on, 0.45)
+    g.tufts(round(3 * g.size ** 2), (0.08, 0.14), 0.024, GREEN, where=on)
+
+
+def berries(g):
+    alley(g, 4.0, 0.62, (0.42, 0.29, 0.18))
+
+
+def orchard(g):
+    alley(g, 8.0, 0.95, (0.45, 0.37, 0.24))
 
 
 # ------------------------------------------------------------------ paved
@@ -433,17 +535,29 @@ LAYERS = [
     ("SCRUB", scrub), ("HEATH", heath), ("MOSS", moss), ("MARSH", marsh), ("SAND", sand), ("DUNE", dune),
     ("SHINGLE", shingle), ("RIVERBED", riverbed), ("ROCK", rock), ("DIRT", dirt), ("GRAVEL", gravel), ("MUD", mud),
     ("CHIPS", chips), ("TILLED", tilled), ("CORN", corn), ("SOY", soy), ("WHEAT", wheat), ("STUBBLE", stubble),
-    ("HAY", hay), ("ASPHALT", asphalt), ("PAVING", paving),
+    ("HAY", hay), ("ASPHALT", asphalt), ("PAVING", paving), ("ALFALFA", alfalfa), ("PASTURE", pasture), ("BEANS", beans),
+    ("BEETS", beets), ("POTATOES", potatoes), ("VINES", vines), ("OATS", oats), ("BERRIES", berries), ("ORCHARD", orchard),
 ]
 
 
 def draw(job):
     name, fn = job
-    g = Ground(name, SIZE, (0.4, 0.4, 0.4))
+    g = Ground(name, WIDE.get(name, SIZE), (0.4, 0.4, 0.4))
     fn(g)
     c = np.asarray(g.im.resize((N, N), Image.BOX)).astype(float)
     grey = c @ [0.3, 0.59, 0.11]
     return np.clip(grey[..., None] + (c - grey[..., None]) * CALM + 0.5, 0, 255).astype(np.uint8)
+
+
+def runs(numbers):
+    """[2, 3, 4, 7] -> [(2, 4), (7, 7)]"""
+    out = []
+    for k in numbers:
+        if out and out[-1][1] == k - 1:
+            out[-1] = (out[-1][0], k)
+        else:
+            out.append((k, k))
+    return out
 
 
 def main():
@@ -482,6 +596,9 @@ def main():
     sh += [f"const int G_{j[0]} = {k};" for k, j in enumerate(LAYERS)]
     sh += ["// Meters after which they repeat, and how light each is on the whole.", f"const float GROUND_SIZE = {float(SIZE)};"]
     sh += [f"const float L_{j[0]} = {light[j[0]]:.3f};" for j in LAYERS]
+    own = "".join(f"layer == G_{name} ? {float(size)} : " for name, size in WIDE.items())
+    rows = " || ".join(f"layer == {a}" if a == b else f"layer >= {a} && layer <= {b}" for a, b in runs(k for k, j in enumerate(LAYERS) if j[0] in FIELDS))
+    sh += ["", "float ground_size(int layer) {", f"\treturn {own}GROUND_SIZE;", "}", "", "// Its rows follow the fields (FarmData.across()).", "bool in_rows(int layer) {", f"\treturn {rows};", "}"]
     (ROOT / "shaders/ground_layers.gdshaderinc").write_text("\n".join(sh) + "\n")
     print(len(LAYERS), "layers")
 

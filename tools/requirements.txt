@@ -12,3 +12,6 @@ pyogrio>=0.9
 laspy
 lazrs
 osmium>=4.0
+# tools/wildlife
+scikit-image
+fast-simplification

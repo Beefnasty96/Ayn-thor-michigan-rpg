@@ -133,14 +133,14 @@ static func _way_from(d: Dictionary, corridors: Array) -> Rect2:
 
 
 ## The rooms round the door people come in by, taken together. They are no rooms of their own any more.
-static func _hall_at(out: Array, d: Dictionary, stair: Dictionary) -> Rect2:
+static func _hall_at(out: Array, d: Dictionary, stair: Dictionary, reach := 7.5) -> Rect2:
 	var at: Vector2 = d.c + (d.in as Vector2) * 1.6
 	var a := 0 if absf(d.in.y) > 0.7 else 1          # the axis along the wall
 	var hall := Rect2()
 	var taken := []
 	for c: Dictionary in out:
 		var r: Rect2 = c.rect
-		if int(c.get("n", -1)) < 0 or at[1 - a] < r.position[1 - a] - 0.1 or at[1 - a] > r.end[1 - a] + 0.1 or absf(r.get_center()[a] - at[a]) > 7.5:
+		if int(c.get("n", -1)) < 0 or at[1 - a] < r.position[1 - a] - 0.1 or at[1 - a] > r.end[1 - a] + 0.1 or absf(r.get_center()[a] - at[a]) > reach:
 			continue
 		if not stair.is_empty() and (stair.room as Rect2).get_center()[a] > minf(at[a], r.get_center()[a]) and (stair.room as Rect2).get_center()[a] < maxf(at[a], r.get_center()[a]):
 			continue

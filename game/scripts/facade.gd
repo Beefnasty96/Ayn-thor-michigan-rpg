@@ -142,7 +142,7 @@ static func bays(ground: int, upper: int, seg: float) -> Array:
 ## plan as "facade" for InteriorBuilder.
 static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, occ: Dictionary) -> Dictionary:
 	var ring := InteriorBuilder._ring(b)
-	if ring.size() < 3:
+	if ring.size() < 3 or b.has("farm"):
 		return {}
 	if b.has("cap"):
 		return Capitol.look(ring, door_plan, building_id(t.i, t.j, bi))
@@ -200,6 +200,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		for d: Dictionary in doors:
 			var w: Dictionary = walls[int(d.q)]
 			var s := fit_door(w, float(d.s)) if not d.has("back") else float(d.s)
+			if d.has("pair"):
+				s = fit_pair(w, float(d.pair), float(d.off))
 			var moved := InteriorBuilder._door_at(ring, area, d.q, s, floor0, t, InteriorBuilder.door_w(d))
 			var c: Vector2 = moved.c
 			var inward: Vector2 = moved.in
@@ -341,6 +343,16 @@ static func fit_door(w: Dictionary, s: float) -> float:
 ## Do the windows at street level go right up to the doors?
 static func runs(w: Dictionary) -> bool:
 	return int(w.g) == SHOP or w.get("run", false)
+
+
+## Two doors belong together, `off` to the left and right (< 0) of `mid` meters along a wall whose bays are wider than that: on
+## either side of the pier between two bays, whose windows make way.
+static func fit_pair(w: Dictionary, mid: float, off: float) -> float:
+	var n: int = w.n
+	var bw: float = w.bw
+	if n < 2 or bw < 3.0 or BIG_DOOR.has(int(w.g)):
+		return fit_door(w, mid + off - InteriorBuilder.DOOR_W * 0.5)
+	return MARGIN + clampi(roundi((mid - MARGIN) / bw), 1, n - 1) * bw + off - InteriorBuilder.DOOR_W * 0.5
 
 
 ## Cut a wall around its doors (InteriorBuilder.door_gaps): [x0, x1, z0, z1, has windows] rectangles, meters along the

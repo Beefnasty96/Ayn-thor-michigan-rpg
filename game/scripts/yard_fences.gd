@@ -26,7 +26,7 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	if t.get("open_water", false):
 		return out
 	var done := {}                   # 8 m cell -> [a, b, ...] of the fences there
-	var doorsteps: Array = Mall.doorsteps(t) + t.get("decks", []) + t.get("aprons", [])
+	var doorsteps: Array = Mall.doorsteps(t) + t.get("decks", []) + t.get("aprons", []) + Farmyards.doorsteps(t)
 	for f: Dictionary in StreetData.fences(t.i, t.j):
 		var rnd := _hash(t, f.pts[0], 77)
 		for pts: PackedVector2Array in _open(f.pts, doorsteps):

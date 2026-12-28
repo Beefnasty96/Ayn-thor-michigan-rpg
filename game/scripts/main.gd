@@ -54,6 +54,7 @@ var _note_left := 0.0
 var prompt: Label
 var speedo: Label
 var searcher: Searcher
+var wildlife: Wildlife
 var wardrobe: ClothesMenu            ## what the player wears
 var entry: EntryMenu                 ## doors and windows
 var survivor: Survivor               ## the player's body, breath and skills, and what they show of it
@@ -188,6 +189,14 @@ func _ready() -> void:
 	add_child(car_hud)
 	car_hud.setup(player, car_menu)
 
+	wildlife = Wildlife.new()
+	wildlife.name = "Wildlife"
+	add_child(wildlife)
+	wildlife.setup(player, streamer, bullets, [searcher, entry, gates, ladders, hatches])
+	wildlife.said.connect(func(what: String):
+		shot_note.text = what
+		_note_left = 4.0)
+
 	horde = ZombieHorde.new()
 	horde.name = "Horde"
 	add_child(horde)
@@ -207,6 +216,8 @@ func _ready() -> void:
 	# Automated checks of other things aren't hurt, tired or taught by anything, and nothing of them stays on the disk.
 	var playing := _shot.keys().all(func(k): return k in ["data", "at", "radius", "far", "alt"])
 	survivor.setup(self, playing or _shot.has("health"), playing)
+	wildlife.rivals.append(survivor.screen)
+	wildlife.settle = playing or _shot.has("wildlife") or _shot.has("animals")      # other tests want nobody in the way
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
@@ -225,7 +236,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -313,6 +324,10 @@ func _ready() -> void:
 		var hospital_test := HospitalTest.new()
 		add_child(hospital_test)
 		hospital_test.run.call_deferred(self, _shot)
+	elif _shot.has("school"):
+		var school_test := SchoolTest.new()
+		add_child(school_test)
+		school_test.run.call_deferred(self, _shot)
 	elif _shot.has("justice"):
 		var justice_test := JusticeTest.new()
 		add_child(justice_test)
@@ -352,6 +367,14 @@ func _ready() -> void:
 		var campground_test := CampgroundTest.new()
 		add_child(campground_test)
 		campground_test.run.call_deferred(self, _shot)
+	elif _shot.has("farm"):
+		var farm_test := FarmTest.new()
+		add_child(farm_test)
+		farm_test.run.call_deferred(self, _shot)
+	elif _shot.has("wildlife"):
+		var wildlife_test := WildlifeTest.new()
+		add_child(wildlife_test)
+		wildlife_test.run.call_deferred(self, _shot)
 	elif _shot.has("sewer"):
 		var sewer_test := SewerTest.new()
 		add_child(sewer_test)
@@ -566,6 +589,10 @@ func show_zombie() -> void:
 
 ## What the shot did, for testing the damage.
 func _on_body_hit(r: Dictionary) -> void:
+	if r.has("animal"):
+		shot_note.text = "%s: %s\n%.0f m" % [String(r.animal).capitalize(), Wildlife.WHERE[r.zone] + ("" if r.killed else ", it won't get far" if r.deadly else ""), r.distance]
+		_note_left = 4.0
+		return
 	var what := "%s: nothing it needs" % {"head": "Face", "neck": "Neck", "torso": "Body", "arm": "Arm", "leg": "Leg", "hand": "Hand", "foot": "Foot"}[r.flesh]
 	if r.killed:
 		what = "Brain destroyed"
@@ -578,6 +605,10 @@ func _on_body_hit(r: Dictionary) -> void:
 
 func _on_axe_landed(r: Dictionary) -> void:
 	if r.has("wall"):
+		return
+	if r.has("animal"):
+		shot_note.text = "%s: %s" % [String(r.animal).capitalize(), Wildlife.WHERE[r.zone]]
+		_note_left = 3.0
 		return
 	var what := "Cut flesh"
 	if r.severed != "":
@@ -755,7 +786,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -814,6 +845,8 @@ func _update_ride_hud() -> void:
 			prompt.text = "" if absf(v.speed) > 1.5 else (
 				"Left stick paddle and turn   A stop   L3 harder   R3 view   X get out" if pad
 				else "W S paddle   A D turn   Space stop   Shift harder   V view   E get out")
+			if wildlife.prompt(pad) != "":
+				prompt.text = wildlife.prompt(pad)          # a duck that lies beside the boat
 			return
 		prompt.text = "" if absf(v.speed) > 3.0 else (
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
@@ -838,6 +871,8 @@ func _update_ride_hud() -> void:
 	prompt.text = gates.prompt(pad)
 	if prompt.text == "":
 		prompt.text = car_menu.prompt(pad)
+	if prompt.text == "":
+		prompt.text = wildlife.prompt(pad)
 	if prompt.text != "":
 		return
 	if player.hauling != null:
@@ -901,11 +936,12 @@ func _take_screenshots(file: String) -> void:
 	streamer.max_jobs = 4
 	for line in FileAccess.get_file_as_string(file).split("\n", false):
 		var a := line.split(" ", false)
-		var w := _lonlat_to_world(Vector2(float(a[1]), float(a[2])))
-		# (Nothing is drawn while things load: without a graphics card that takes longer than the loading.)
-		RenderingServer.render_loop_enabled = false
+		var w := Vector2(float(a[1]), float(a[2]))
+		if absf(w.x) <= 180.0:                            # otherwise it's in meters, EPSG:3078
+			w = _lonlat_to_world(w)
 		player.global_position = streamer.to_scene(w, 500.0)
 		player.set_look(-deg_to_rad(float(a[3])), deg_to_rad(float(a[4])))
+		RenderingServer.render_loop_enabled = false       # nobody sees these frames
 		for _f in 2:
 			await get_tree().process_frame
 		while streamer.pending_count() > 0:
@@ -919,8 +955,10 @@ func _take_screenshots(file: String) -> void:
 			await get_tree().process_frame
 			while streamer.interiors_pending() > 0:
 				await get_tree().process_frame
+		if wildlife.settle:
+			wildlife.settle_now()
 		RenderingServer.render_loop_enabled = true
-		for _f in 5:
+		for _f in 4:
 			await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png(a[0])
 	get_tree().quit()

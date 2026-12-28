@@ -28,15 +28,18 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
   campgrounds.py  lays out every state campground site for site (osm_pick.py gets the mapped sites for it out of OpenStreetMap)
+  farms.py        every farm field of the state and what grows on it (USDA Crop Sequence Boundaries)
+  farm_prints.py  draws the stone, shingles, hay and quilts of the barns
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
   make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
   make_capitol_textures.py  draws the paintings, carpets, flags and patterns of the State Capitol
-  make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
+  make_ground.py    draws the 42 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   trees/            draws the leaves and bark of Michigan's 134 trees and 21 shrubs and grows 1,165 models of them
+  wildlife/         models, paints and animates the 51 animals and makes their voices
   texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
@@ -46,6 +49,8 @@ game/             Godot 4.8 project
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
                   streets/{ri}_{rj}.bin: towns and mapped fences of the whole state
+                  farms/{ri}_{rj}.bin: the fields of the whole state
+                  wildlife.bin, wildlife_sounds.bin: the animals and their voices
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
 docs/screenshots  renders from the game
@@ -85,6 +90,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
+| Pick up small game, field dress a deer | X | E |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Go to an address or a town | Select | T |
@@ -175,7 +181,11 @@ road and dirt, mounting, floating in deep water, and parking (an empty vehicle s
 (`mesh_kit.gd`, `engine_sound.gd`), so a new vehicle is one more file like it. Roads have no
 collision, so wheels get the height of roads, sidewalks and bridge decks from `ride_surface.gd`.
 
-Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
+All vehicles are matte: `MeshKit.matte()` puts every part of one into a single surface of `vehicle.gdshader`, without shine or
+reflections. A vehicle doesn't take its own shadow (that flickered while driving), only that of other things, which
+`Vehicle._find_sun()` looks up.
+
+Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`, and `flicker` with a display; see
 `ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
 
 ## Cars
@@ -506,6 +516,10 @@ No open data says which streets have curbs. `tools/streets.py` therefore works o
 is, from its streets, buildings and mapped sidewalks. `StreetEdges.CURBS` and `StreetEdges.WALKS` are the numbers from which a
 street gets curbs, and sidewalks where the map has none. Sidewalks that are on the map stay where they are.
 
+**Parking along the street** (`street_parking.gd`): where the pavement between the curb and the shops is much wider than a sidewalk, the
+curb steps back and there are marked spots, slanted ones where four or more fit, otherwise along the curb. A sidewalk stays along the
+buildings, and the curb comes out again at corners, driveways, crosswalks and signs. A loaded tile lists its spots in `"parking"`.
+
 **Fences** (`yard_fences.gd`, `fence_kit.gd`): fences, walls, hedges and guard rails that OpenStreetMap has stand where they really are.
 Yards are hardly ever mapped, so the game works them out: every house gets a lot, with side lines in the middle between it and its
 neighbors and a back line in the middle of the block or at the alley.
@@ -523,6 +537,8 @@ neighbors and a back line in the middle of the block or at the alley.
 
 **Check:** `--headless --fixed-fps 60 -- --fences=1 [--at=LON,LAT] [--count=8]` steps up on curbs, walks through gates, climbs, shoots and rides
 the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks whether curbs and fences of neighboring tiles fit together.
+`--headless -- --radius=1 --far=1 --parking=scan [--at=LON,LAT]` checks every parking spot: in its bay, on even ground, off the lanes, clear of
+buildings, poles and other spots.
 
 ## Decks, gutters and power lines
 
@@ -547,6 +563,43 @@ and in through the back doors. Pictures: `-- --trim=views --shot=PREFIX [--what=
 
 ![Before and after](docs/screenshots/trees/before_after.jpg)
 ![All kinds](docs/screenshots/trees/all_kinds.jpg)
+
+## Farmland and barns
+
+![Fields](docs/screenshots/farmland/fields.jpg)
+![Barns](docs/screenshots/farmland/barns.jpg)
+
+* **Fields:** all 430,000 real fields of Michigan with what grew on them in 2023, from the U.S. Department of Agriculture: corn, soybeans, wheat, sugar beets, dry beans,
+  potatoes, cabbage, cucumbers, pumpkins, sunflowers, sorghum, blueberries, grapes, Christmas trees, orchards of apples, cherries, peaches and pears, hay and pasture. Plants and trees
+  stand in rows along the longest side of their field. It is the end of July: wheat is ripe, cut or already straw, hay is standing, cut or baled.
+* `tools/farms.py` packs them (9 MB), `farm_data.gd` lays them over the land cover, `ground_cover.gd` plants what is near, `field_tops.gd` draws tall crops and bales farther off.
+* **Barns:** the map hardly ever says that a building is a barn. A group of buildings with fields around it is a farm (`farmyards.gd`): the one by the road is the house, the others get their kind from
+  size and shape: old barns with a gambrel, gable or round roof on a stone foundation, pole barns, dairy barns, long chicken or pig houses, coops, sheds and corn cribs. Beside them stand silos,
+  grain bins, windpumps, tractors, wagons, plows, bales and paddocks. A round building is a round barn or a silo.
+* **Inside** (`barn_inside.gd`): the frame with its braces, a hay loft with a ladder, stalls, milking stanchions, pens, nest boxes, machines and things to search. All doors stand open or can be walked through.
+* **Check:** `--headless -- --radius=0 --far=0 --farm=scan --at=LON,LAT --tiles=9` lists them, and says where to stand for a picture. `--headless --fixed-fps 60 -- --radius=0 --far=0 --farm=1 --at=LON,LAT` walks into every barn
+  of a tile through all its doors and up its ladders. `--farm=cost` for how long tiles take to build.
+
+## Wildlife
+
+![Animals](docs/screenshots/wildlife/animals.jpg)
+
+51 low poly animals, all made by `tools/wildlife` from rounded shapes, with 4 to 8 moves each.
+
+* **Who lives where** (`habitat.gd`): the state is divided into patches of 80 m. What the map says about one (woods, fields, brush, yards, pavement, wetland, water, how many houses) says who may be there; the same patch
+  always has the same animals. White-tailed deer (does with fawns, bucks) most where woods meet fields; gray, black, fox and red squirrels in trees; cottontail rabbits in brush and yards;
+  wild turkeys, pheasants and grouse; robins, jays, cardinals, chickadees and others in yards; pigeons and sparrows in town; geese, mallards, loons, herons and gulls at the water; hawks, vultures and eagles circle overhead;
+  geese pass over in a V. Butterflies are rare.
+* **Chickens** (five colors, roosters, chicks): 5 to 26 at farms with a coop, some of them inside; in about one of 80 patches with yards in town and one of 25 in the country somebody keeps a few in the back yard.
+* **What they do** (`wildlife.gd`, `animal.gd`): graze, look up, wander, peck, sit on power lines and in the crowns. They notice who runs from farther off than who walks slowly. Deer raise their heads, then all bound off to the nearest woods and jump fences on the way;
+  rabbits freeze, then dart off in zigzags; squirrels run up the nearest trunk and keep to its far side; turkeys run, pheasants and grouse fly up at your feet; flocks rise together. Shots are heard over 200 m, chopping and
+  breaking glass much less far.
+* **Hunting:** bullets and tools hit head, neck, heart and lungs, belly, hindquarters or legs. In the brain or neck a deer drops at once, in the heart it runs a few seconds, elsewhere longer, and leaves drops of blood to follow. Small game dies from any hit; birds fall out of the air.
+  X field dresses a deer (3.5 seconds, 16 to 70 lb of venison) or picks up small game; the message shows what is in the game bag. Whoever was killed doesn't come back while the game runs.
+* Drawn as one batch per kind with the bones in a texture: about 0.5 ms of a frame for 140 animals in the test container.
+* **Check:** `--headless -- --radius=0 --far=0 --wildlife=scan --at=LON,LAT` counts who lives on a tile. `--headless --fixed-fps 60 -- --radius=0 --far=0 --wildlife=1 --at=LON,LAT [--kinds=doe,rabbit]` leaves each kind alone, walks up to it, shoots it and takes its meat.
+  `--wildlife=cost`, and `--wildlife=views --shot=out.png --kinds=doe,buck --move=graze` for pictures. In other tests there are animals only with `--animals=1`.
+* `python3 tools/wildlife/build.py` and `tools/wildlife/sounds.py` make the models and the voices again.
 
 ## Tree houses
 
@@ -645,7 +698,7 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
 
   ![Water depths](docs/screenshots/water-depths/depth-map.jpg)
 * **The ground is what the map says it is** (`tools/ground.py`, `game/scripts/ground_paint.gd`,
-  `game/shaders/terrain.gdshader`): 33 textures drawn by `tools/make_ground.py`, chosen every 4 m from
+  `game/shaders/terrain.gdshader`): 42 textures drawn by `tools/make_ground.py`, chosen every 4 m from
   satellite land cover plus mapped parks, parking lots, sports fields, golf courses, orchards,
   quarries, beaches and dunes. Forest floors change between leaves, ferns, needles and moss together
   with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.
@@ -667,6 +720,9 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   railings, piers, ground cleared underneath, solid to walk and ride on. The Mackinac, Ambassador,
   Blue Water and Houghton–Hancock lift bridges have their towers, cables and arches. Ditches and
   drains pass under roads in culverts, as they do in reality.
+* **Where bridges begin** (`game/scripts/bridge_ends.gd`): the map's bridges and streets rarely meet at the same height. When a tile
+  is built, the road is led smoothly from the street onto the deck, on raised banks and slabs, sidewalks go on as part of the deck, and
+  boardwalks come down to the ground. `--headless -- --radius=0 --far=0 --bridges=scan [--around=2] [--worst=10] --at=LON,LAT` measures the steps.
 * **Highway interchanges:** the elevation data has no bridges in it, so `clear_crossings` in
   `tools/bridges.py` checks every place where one road passes over another and makes room: at least
   5.4 m over a road and 6.8 m over a railway. Flyovers are raised with ramps of about 5 %, and roads
@@ -691,7 +747,8 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   in a style that fits the building (double-hung with shutters, shop fronts, office bands, arched
   church windows, curtain walls ...), with frames, sills, blinds and curtains. Buildings whose
   inside is built have **real see-through glass**, from the street and from indoors; farther ones
-  have plain blue glass.
+  have plain blue glass. Most of a building is wall, as in real life: many sides have no windows at all, and
+  only the entrances of malls, big stores and hospitals are all glass.
 * **Every building can be entered.** Each gets a front door on the side facing the street
   (with steps if it sits above the ground), in place of a window. Insides are generated
   for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real
@@ -983,6 +1040,35 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
 - Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --hospital=scan [--only=hurley] [--part=0/4] [--furnish=1 --pieces=1]`,
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --hospital=walk --only=hurley`, and with a display `--hospital=views` and `--hospital=outside`
   (see `hospital_test.gd`).
+
+## Schools
+![East Lansing High School's field](docs/screenshots/schools/football.jpg)
+![A main entrance](docs/screenshots/schools/entrance.jpg)
+![A playground](docs/screenshots/schools/playground.jpg)
+![A classroom](docs/screenshots/schools/classroom.jpg)
+
+Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,943 of them,
+public and private. `game/data/schools/` has their wings with real outline and height, measured in the public laser scans
+of the state like the hospitals, their grades and number of students, team, colors, and everything they have to play on.
+
+- **Outside**: the name on the wall and on the sign by the road (its message board still says what was going on), a stone portal on the
+  old ones, a canopy or gable on the others, numbered doors, flags, bike racks, yellow buses, the team's animal on the gym.
+- **Fields** where they really are: football with the team's name in the end zones, tracks, diamonds, soccer, tennis, basketball,
+  playgrounds. Schools that share their grounds share the fields (`share()` in `tools/schools.py`).
+- **Inside**, 41 kinds of rooms by grade and size: classrooms from kindergarten to twelfth grade, science labs, art, band, shops,
+  gym, pool, auditorium with the stage tower behind it, cafeteria, library, nurse, locker rooms. Career centers have auto, welding,
+  nursing and salon classes. 130 pieces of furniture, 67 of them can be searched.
+- **Left out**: online schools, those inside jails, police buildings, hospitals and homes, preschools, and schools of fewer than 60 students in a church.
+  There are no children in the game, neither alive nor as zombies.
+- **Least certain**: room plans are made up, and so is the material of most walls (from the year, if known, or the shape). Which high
+  hall is the gym is a guess from its size where the map doesn't say. 46 schools have no laser scan. Teams named after Native
+  Americans have the school's letter instead.
+- `tools/school_list.py` puts the list together, `school_colors.txt` has the teams, `tools/schools.py` measures and plans (with `lidar.py`
+  and `wings.py`), `school_mascots.py` and `school_prints.py` draw animals, posters and boards.
+- Code: `schools.gd`, `school_rooms.gd`, `school_furnish.gd`, `school_maker.gd`, `furniture_school.gd`, `school_exterior.gd`,
+  `school_fields.gd`; wings, ways in and the ground are `hospital.gd`'s.
+- Tests as for the hospitals with `--school=` in place of `--hospital=`: `scan`, `walk`, `views`, `outside` (see `school_test.gd`).
+  `--every=100` takes every hundredth school only.
 
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)

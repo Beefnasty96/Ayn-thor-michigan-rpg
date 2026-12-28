@@ -108,9 +108,9 @@ class Scans:
             return name, p[~np.isin(p[:, 3], NOISE)]
         return None, None
 
-    def raster(self, area):
+    def raster(self, area, spacing=0.7):
         """{"x0", "y0", "top", "ground"}: highest point and lowest ground point in each square meter."""
-        name, p = self.points(area)
+        name, p = self.points(area, spacing)
         if name is None:
             return None
         b = area.buffer(25).bounds
