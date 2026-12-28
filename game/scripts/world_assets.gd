@@ -163,7 +163,7 @@ static func capitol_materials() -> Array[ShaderMaterial]:
 		var outside := ShaderMaterial.new()
 		outside.shader = load("res://shaders/capitol.gdshader")
 		var shader := Shader.new()
-		shader.code = outside.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define INDOORS")
+		shader.code = outside.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CAPITOL_INSIDE")
 		var inside := ShaderMaterial.new()
 		inside.shader = shader
 		for m: ShaderMaterial in [outside, inside]:

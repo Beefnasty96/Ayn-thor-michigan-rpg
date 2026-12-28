@@ -1,7 +1,7 @@
 // The State Capitol (scripts/capitol_kit.gd). COLOR.rgb = tint (sRGB), COLOR.a = surface (surface_tex.gdshaderinc).
 //   From FIRST_TILED on it is a picture that covers a wall by the meter.
 //   UV = meters, or 0 to 1 on a picture; UV2.x = 0, or 1 + a picture of textures/capitol.jpg; UV2.y = how much light gets there.
-// WorldAssets makes a copy with INDOORS defined: no sky and no sun in there, but the light of chandeliers, as in interior.gdshader.
+// WorldAssets makes a copy with CAPITOL_INSIDE defined: no sky and no sun in there, but the light of chandeliers, as in interior.gdshader.
 shader_type spatial;
 render_mode cull_back;
 
@@ -49,7 +49,7 @@ float patches(vec2 p) {
 }
 
 #define SHINE 0.15
-#ifndef INDOORS
+#ifndef CAPITOL_INSIDE
 #define BOUNCE vec3(0.27, 0.20, 0.11)
 #endif
 #include "res://shaders/sunlight.gdshaderinc"
@@ -71,14 +71,14 @@ void fragment() {
 		c = surface_at(v_what.x, v_surface.xy, COLOR.rgb, UV, dx, dy);
 		rough = v_surface.z;
 	}
-#ifndef INDOORS
+#ifndef CAPITOL_INSIDE
 	// Weather: patches, and darker where the rain doesn't wash it.
 	c *= 0.90 + 0.17 * patches(vec2(wpos.x + wpos.z, wpos.y) * 0.31);
 	c *= n.y < -0.5 ? 0.80 : 1.0;
 #endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = rough;
-#ifdef INDOORS
+#ifdef CAPITOL_INSIDE
 	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.96);
 	vec3 albedo = pow(clamp(c, 0.0, 1.0), vec3(2.6));      // (deeper than painted: this light washes colors out)
 	ALBEDO = albedo;
