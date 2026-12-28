@@ -81,7 +81,20 @@ static func arrive(tile: Dictionary, n: int, world: WorldStreamer) -> Array:
 		if l.has("roofed"):
 			return [there * Vector3(0.0, 0.1, float(l.tower.r[0]) + 1.0), goal]
 		if l.has("base") and not l.base.has("land"):
-			return [there * (m.ladders[0].land as Vector3), goal]
+			if not l.base.has("pier"):
+				return [there * (m.ladders[0].land as Vector3), goal]
+			# Out on its pier, a few steps from it.
+			var way: Array = Piers.ways.get(l.n, [])
+			var foot := Vector3(0.0, 0.1, float(l.base.r) * float(l.base.get("long", 1.0)) - 0.4)
+			for q in range(0, way.size(), 2):
+				var a := Vector2(way[q] - l.at[0], way[q + 1] - l.at[1])
+				if q > 0:
+					var b := Vector2(way[q - 2] - l.at[0], way[q - 1] - l.at[1])
+					a = b.lerp(a, clampf((14.0 - b.length()) / maxf(a.length() - b.length(), 0.1), 0.0, 1.0))
+				if a.length() > 13.0 or q == way.size() - 2:
+					var p := world.to_scene(Vector2(l.at[0], l.at[1]) + a, float(l.water) + float(l.base.h) + 0.1)
+					return [p, goal]
+			return [there * foot, goal]
 		var space := world.get_world_3d().direct_space_state
 		var cap := CapsuleShape3D.new()
 		cap.radius = 0.4
@@ -245,7 +258,7 @@ static func _clear(t: Dictionary, rings: Array) -> void:
 
 ## Where no fence may run: the lights and a step around them.
 static func grounds(t: Dictionary) -> Array:
-	var out := []
+	var out := Piers.outlines(Vector2i(t.i, t.j))
 	for l: Dictionary in t.get("lighthouses", []):
 		for r: PackedVector2Array in l.rings:
 			var ring := r.duplicate()

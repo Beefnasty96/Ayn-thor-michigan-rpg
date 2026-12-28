@@ -7,8 +7,9 @@ extends Node
 ##   ... --lighthouse=place [--part=0/3]      builds their tiles: does it stand on level ground, on a road, in the water, in a building?
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --lighthouse=walk --only=NAME
 ##       the player opens the door, walks up, climbs the ladder into the lantern, goes out on the gallery and comes down again
+##   ... --lighthouse=pier --only=NAME        walks from the shore over the pier to the light
 ##   ... --lighthouse=arrive --only=NAME      types its name into the address search and goes there
-##   ... --lighthouse=views --only=NAME[,NAME] --look=out,far,air,stairs,lantern,gallery,rooms --shot=x.png [--alone=1]
+##   ... --lighthouse=views --only=NAME[,NAME] --look=out,far,air,pier,stairs,lantern,gallery,rooms --shot=x.png [--alone=1]
 ##       --alone=1 shows the models without the map: all of them in a few minutes
 
 const STEP := 0.1
@@ -43,6 +44,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 		"walk":
 			for n: int in some:
 				await _climb(n)
+		"pier":
+			for n: int in some:
+				await _pier_walk(n)
 		"arrive":
 			for n: int in some:
 				await _arrival(n)
@@ -286,6 +290,10 @@ func _place(some: Array) -> void:
 			print("    %s reaches over the edge of its tile" % l.n)
 		var water: Array = t.vec.get("water", []).map(func(o): return o.get("z"))
 		print("  %s: %s, foot at %.1f (the ground was at %.1f, the water at %.1f, on the map %s), %d map buildings gone, %.0f m to a road, the tile takes %.0f ms" % [l.n, "in the water" if wet else "on land", it.at.origin.y, old, l.water, water.slice(0, 3), before - t.vec.get("buildings", []).size(), road, ms])
+		if not res.get("piers", {}).is_empty():
+			from = Time.get_ticks_usec()
+			var pier := Piers.build(t, true)
+			print("      its piers: %d triangles, %.0f ms; far away %d" % [pier.shape.get_faces().size() / 3, (Time.get_ticks_usec() - from) / 1000.0, Piers.build(t, false).far.surface_get_array_index_len(0) / 3])
 		res.clear()
 
 
@@ -460,6 +468,86 @@ func _climb(n: int) -> void:
 		print("  %s: up and down again" % m.name)
 
 
+## Along the pier, from the shore to the light.
+func _pier_walk(n: int) -> void:
+	var l: Dictionary = Lighthouses.all[n]
+	Piers.load_list()
+	var way: Array = Piers.ways.get(l.n, [])
+	if way.is_empty() or l.base.has("land"):
+		return
+	var many := way.size() / 2
+	var end := Vector2(way[-2], way[-1])
+	player.set_flying(true)
+	world.set_origin_near(end)
+	var g := await _go_near(end)
+	if not g:
+		_wrong("%s: the shore isn't there" % l.n)
+		return
+	var top := world.surface_at(end, float(l.water) + float(l.base.h) + 1.2)
+	player.global_position = world.to_scene(end, float(top[0]) + 0.15 if not top.is_empty() else world.height_at(end) + 0.15)
+	player.set_flying(false)
+	await _wait(0.5)
+	var low := INF
+	var foot: float = l.base.r
+	if l.has("house"):
+		foot = maxf(foot, -float(l.house.box[2]) + 0.6)
+	var from := player.global_position.y - world.to_scene(end, 0.0).y - float(l.water)
+	for q in range(many - 1, -1, -1):
+		var goal := Vector2(way[q * 2], way[q * 2 + 1])
+		var before := world.to_world(player.global_position)
+		var parts := maxi(1, ceili(before.distance_to(goal) / 40.0))
+		for e in parts:
+			var spot := before.lerp(goal, float(e + 1) / parts)
+			var there := world.to_scene(spot, 0.0)
+			# (Up to the foot of the tower.)
+			if spot.distance_to(Vector2(l.at[0], l.at[1])) < foot:
+				var back := world.to_world(player.global_position) - Vector2(l.at[0], l.at[1])
+				if back.length() < foot + 0.2:
+					break
+				spot = Vector2(l.at[0], l.at[1]) + back.normalized() * (foot - 0.2)
+				there = world.to_scene(spot, 0.0)
+			var aside := 0.0
+			var last_ := Vector3.INF
+			var time := 8.0 + player.global_position.distance_to(Vector3(there.x, player.global_position.y, there.z)) / 1.2
+			while time > 0.0:
+				there = world.to_scene(spot, 0.0)
+				var d := there - player.global_position
+				if Vector2(d.x, d.z).length() < 0.5:
+					break
+				player.set_look(atan2(-d.x, -d.z), 0.0)
+				# (Round the posts of a catwalk.)
+				if fmod(time, 1.0) > 0.984:
+					aside = signf(-aside + 0.1) if player.global_position.distance_to(last_) < 0.5 else 0.0
+					last_ = player.global_position
+				player.auto_move = Vector2(aside * 0.5, 0.1 if aside != 0.0 else -1.0)
+				await get_tree().physics_frame
+				low = minf(low, player.global_position.y - there.y - float(l.water))
+				time -= 1.0 / 60.0
+			player.auto_move = Vector2.ZERO
+			if time <= 0.0:
+				var hits := []
+				for c in player.get_slide_collision_count():
+					hits.append([player.get_slide_collision(c).get_collider().name, player.get_slide_collision(c).get_normal()])
+				_wrong("%s: stuck %.0f m from the light, %.1f m over the water %s" % [l.n, world.to_world(player.global_position).distance_to(Vector2(l.at[0], l.at[1])), player.global_position.y - world.to_scene(spot, 0.0).y - float(l.water), hits])
+				return
+	var high := player.global_position.y - world.to_scene(end, 0.0).y - float(l.water)
+	print("  %s: from the shore (%.1f m over the water) to the light (%.1f m), never under %.1f m" % [l.n, from, high, low])
+	if absf(high - float(l.base.h)) > 0.25 or low < 0.4:
+		_wrong("%s: not up on its foot" % l.n)
+
+
+func _go_near(w: Vector2) -> bool:
+	world.load_now(w, 1)
+	player.global_position = world.to_scene(w, 260.0)
+	await _wait(0.4)
+	var left := 4000
+	while world.pending_count() > 0 and left > 0:
+		left -= 1
+		await get_tree().process_frame
+		OS.delay_msec(3)
+	return world._loaded.has(world.tile_of(w))
+
+
 ## The search finds it by its name, and one stands on firm ground looking at it.
 func _arrival(n: int) -> void:
 	var l: Dictionary = Lighthouses.all[n]
@@ -513,6 +601,20 @@ func _views(n: int, args: Dictionary) -> void:
 				await _view(w, there * Vector3(mid.x * 0.6, high * 0.46, mid.z * 0.6), "%s_%s.png" % [path, look])
 			"air":
 				await _view(there * Vector3(mid.x + sin(turn) * (wide + high) * 0.8, high * 1.1, mid.z + cos(turn) * (wide + high) * 0.8), there * Vector3(mid.x, high * 0.35, mid.z), path + "_air.png")
+			"pier":
+				# The light and its pier from the lake, from above, and along the pier.
+				var way: Array = Piers.ways.get(l.n, [])
+				if way.size() > 3:
+					var foot := there.origin
+					var p := world.to_scene(Vector2(way[2], way[3]), foot.y)
+					for q in range(2, way.size(), 2):
+						p = world.to_scene(Vector2(way[q], way[q + 1]), foot.y)
+						if p.distance_to(foot) > 45.0:
+							break
+					var d := (p - foot).normalized()
+					var side_ := Vector3(-d.z, 0.0, d.x) * (1.0 if turn >= 0.0 else -1.0)
+					await _view(foot + d * minf(p.distance_to(foot), 45.0) + Vector3.UP * 1.62, foot + Vector3.UP * high * 0.4, path + "_along.png")
+					await _view(foot - d * 45.0 + side_ * 55.0 + Vector3.UP * 32.0, foot + d * 35.0, path + "_pier.png")
 			"stairs":
 				if m.stairs.size() > 14:
 					var s: Vector3 = m.stairs[2]

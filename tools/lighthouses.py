@@ -15,7 +15,7 @@ from pathlib import Path
 import shapely
 from pyproj import Transformer
 
-from lighthouse_facts import LIGHTS, PLACES
+from lighthouse_facts import LIGHTS, PIERS, PLACES
 
 OUT = Path(__file__).parent.parent / "game/data/lighthouses.json"
 PACKS = "~/.local/share/godot/app_userdata/Michigan 1-1/map4"
@@ -129,8 +129,13 @@ def main():
             x, y = m.x - right[0] * u - front[0] * v, m.y - right[1] * u - front[1] * v
         else:
             x, y = x + it["move"][0], y + it["move"][1]
-        ground, water = land.height(x, y), level(lon, lat)
         base = it["base"]
+        pier = PIERS.get(name)
+        if pier:
+            x, y = x + pier.get("at", (0, 0))[0], y + pier.get("at", (0, 0))[1]
+            if base and not base.get("land"):
+                base |= {"h": round(pier["h"] + .06, 2), "pier": 1}
+        ground, water = land.height(x, y), level(lon, lat)
         wet = ground is None or ground < water + 0.2
         if wet and base is None or wet and base.get("land"):
             print("  IN THE WATER:", name, ground)

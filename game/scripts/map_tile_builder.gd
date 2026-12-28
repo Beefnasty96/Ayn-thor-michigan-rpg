@@ -123,6 +123,7 @@ static func raw_height_at(t: Dictionary, u: float, v: float) -> float:
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Stadium.prepare(t)                    # first: it takes buildings away, and the others remember numbers
+	Piers.prepare(t)
 	Lighthouses.plan(t)                   # (this one, too)
 	Skywalks.prepare(t)
 	AllMart.level(t)
@@ -191,6 +192,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	if lod != LOD_NEAR:
 		out["farms"] = FarmMachines.shells(t.farms, t, true)
 		out["lighthouses"] = Lighthouses.build(t, false, {})
+		out["piers"] = Piers.build(t, false)
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
 	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
@@ -231,6 +233,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
 		out["lighthouses"] = Lighthouses.build(t, true, out.fences.gate_cells)
+		out["piers"] = Piers.build(t, true)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)

@@ -216,7 +216,7 @@ light("Round Island Light", 1895, tower(4, 53, 1.95, 1.75, "white", bands=[(0, .
 light("Round Island Passage Light", 1947, tower(8, 60, 1.9, 1.6, "white", bands=[(0, .12, "red")], bare=1, deco=1), house("mid", 7.0, 7.0, 1, "white", "white", flat=1, plain=1), crib(4, 6.3, 3.4), move=(-38, -31), face=0)
 light("Old Mackinac Point Light", 1892, tower(16, 50, 2.35, 2.1, "tan", lantern="black", roof="black", brackets=1), house("side", 14.0, 9.6, 2, "tan", "red", ridge="x"), None, fit=(-1, 1), face=0)
 light("McGulpin Point Light", 1869, tower(8, 40, 1.75, 1.6, "tan", lantern="black", roof="red", corner=1), house("front", 8.6, 11.4, 2, "tan", "shingle", ridge="z", gothic=1, half=1), None, at=(-84.773056, 45.787077), fit=(5, -1), face=21)
-light("Wawatam Light", 2006, tower(8, 52, 2.0, 1.5, "white", trim="red", lantern="white", roof="red"), None, crib(8, 3.6, .6, land=1), move=(-12, 12), face=90)
+light("Wawatam Light", 2006, tower(8, 52, 2.0, 1.5, "white", trim="red", lantern="white", roof="red"), None, crib(8, 3.6, 1.8), move=(-12, 12), face=90)
 light("St. Helena Island Light", 1873, tower(16, 71, 2.4, 1.5, "white", lantern="red", roof="red", gallery="black", brackets=1), house(3.0, 7.2, 10.5, 2, "brick", "darkred", ridge="z", half=1), None, move=(-25, 1), face=87, turn=1)
 light("Waugoshance Light", 1851, tower(16, 76, 3.0, 1.95, "ruin", lantern="rust", roof="rust", wreck=1), None, crib(8, 8.0, 2.2, "stone"), face=0)
 light("White Shoal Light", 1910, tower(16, 121, 6.4, 3.1, "white", spiral="red", lantern="red", roof="red", lr=1.85, brackets=1), None, crib(4, 11.0, 6.0), face=0)
@@ -317,3 +317,41 @@ light("Passage Island Light", 1882, tower(8, 44, 1.8, 1.65, "stone", lantern="wh
 light("Rock Harbor Light", 1855, tower(16, 50, 2.35, 1.6, "white", lantern="black", roof="red"), house("front", 7.8, 10.0, 2, "white", "red", ridge="z", half=1), None, face=120)
 light("Isle Royale Light", 1875, tower(8, 61, 2.4, 1.65, "white", lantern="black", roof="black", brackets=1), house(2.4, 8.6, 9.2, 2, "sand", "darkred", ridge="x", hip=1), None, move=(-5, -6), face=158)
 light("Rock of Ages Light", 1910, tower(16, 117, 4.3, 2.3, "white", lantern="black", roof="black", gallery="black", bottle=1, bands=[(.90, 1, "black")], brackets=1), None, crib(16, 7.6, 7.2, "concrete", waist="black"), face=0)
+
+# The lights with a pier or a breakwater, for tools/piers.py: "h", how high it lies over the water. "at": moved onto it so many meters.
+# "k": what it is made of, if the map doesn't say: concrete or rock. "thin": not drawn on the map, only the shoreline goes round it
+# (so far from the light). "wide": half as wide as a pier that is only a line on the map.
+PIERS = {
+    "Alpena Light": {"h": 1.9, "k": "r"},
+    "Au Sable North Pierhead Light": {"more": [([(-176, 14), (-270, 24), (-335, 36)], 2.6, "c")], "at": (163, -13.5), "h": 1.8, "wide": 2.6},
+    "Cedar River Light": {"side": 120, "h": 1.6, "k": "r", "thin": 420},
+    "Charlevoix South Pier Light": {"at": (-84, 29.5), "h": 2.0},
+    "Cheboygan Crib Light": {"h": 1.5},
+    "Frankfort Light": {"at": (-1.2, 20.8), "h": 2.2},
+    "Grand Haven North Pierhead Light": {"h": 1.9},
+    "Grand Haven South Pierhead Entrance Light": {"h": 1.8},
+    "Grand Haven South Pierhead Inner Light": {"h": 1.8},
+    "Grand Marais Harbor of Refuge Inner Light": {"at": (-13.7, 9.6), "h": 1.8},
+    "Grand Marais Harbor of Refuge Outer Light": {"at": (-9.7, -9.3), "h": 1.8},
+    "Grosse Ile North Channel Front Range Light": {"k": "w", "more": [([(-8, -4), (0, 0)], 1.0, "w")], "h": 1.4, "wide": 1.0},
+    "Harbor Beach Light": {"h": 2.4},
+    "Holland Harbor Light": {"more": [([(-14, 2), (40, 5), (108, -8)], 3.0, "c")], "soft": 1, "side": 120, "h": 1.5, "thin": 600},
+    "Keweenaw Waterway Lower Entrance Light": {"h": 2.4},
+    "Keweenaw Waterway Upper Entrance Light": {"at": (-7.3, -3.1), "more": [([(3, 2), (17, 13)], 2.5, "c")], "h": 2.2},
+    "Ludington North Breakwater Light": {"h": 2.4},
+    "Manistee North Pierhead Light": {"h": 1.9},
+    "Manistique East Breakwater Light": {"side": 120, "h": 1.8, "thin": 700},
+    "Marquette Breakwater Outer Light": {"h": 2.4},
+    "Menominee Pier Light": {"at": (1.4, -2.9), "h": 2.2},
+    "Muskegon Breakwater Light": {"h": 2.2},
+    "Muskegon Pier Light": {"h": 1.7},
+    "Ontonagon Harbor West Breakwater Light": {"h": 1.8},
+    "Pentwater North Pierhead Light": {"at": (-143.5, 99), "h": 1.8},
+    "Petoskey Pierhead Light": {"more": [([(-94, -325), (-97, -352)], 3.0, "c")], "at": (-6.6, -5.8), "h": 2.0},
+    "Portage Lake North Pierhead Light": {"at": (0.9, 6.8), "h": 2.0},
+    "Presque Isle Harbor Breakwater Light": {"h": 2.2},
+    "South Haven Light": {"h": 1.8},
+    "St. Joseph North Pier Inner Light": {"h": 1.8},
+    "St. Joseph North Pier Outer Light": {"h": 1.8},
+    "Wawatam Light": {"at": (-6.2, -4.9), "h": 1.8},
+}

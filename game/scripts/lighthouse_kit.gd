@@ -297,6 +297,9 @@ func _crib(b: Dictionary) -> void:
 		turn(0.0, 0.0, -r * long, 180.0, func(): _steps(-0.8, 0.8, 0.0, float(b.h), 0.0, col))
 		walks.append_array([Vector2(0.0, r * long + 0.8), Vector2(0.0, -r * long - 0.8)])
 		return
+	if b.get("pier", 0):
+		walks.append_array([Vector2(0.0, r * long - 0.4), Vector2(0.0, 0.4 - r * long)])
+		return                     # one comes on foot (Piers)
 	# Ladders down to the water on two sides, and a rail round the rest.
 	var gap := 0.42
 	var front := shape[2].x if b.has("prow") else 0.0
@@ -1053,7 +1056,7 @@ func _catwalk(w: Array) -> void:
 		var p := way * lerpf(from, long, float(q) / many)
 		var e := way * lerpf(from, long, float(q + 1) / many)
 		var h := Vector3.UP * y
-		var s := right * 0.42
+		var s := right * 0.52                 # (one fits through between the posts)
 		quad(p + h - s, e + h - s, e + h + s, p + h + s, Vector3.UP, TREADS, Vector2(0, 0), Vector2(6, 0), Vector2(6, 1), Vector2(0, 1))
 		quad(p + h - s, e + h - s, e + h + s, p + h + s, Vector3.DOWN, _dim(TREADS, 0.8), Vector2(0, 0), Vector2(6, 0), Vector2(6, 1), Vector2(0, 1))
 		for side_: float in [-1.0, 1.0]:

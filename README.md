@@ -30,6 +30,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
   campgrounds.py  lays out every state campground site for site (osm_pick.py gets the mapped sites for it out of OpenStreetMap)
   lighthouses.py  every lighthouse still standing: place, height, shape, colors, keeper's house (facts in lighthouse_facts.py)
+  piers.py        the piers and breakwaters that lead to the lighthouses, by their real outlines
   farms.py        every farm field of the state and what grows on it (USDA Crop Sequence Boundaries)
   farm_prints.py  draws the stone, shingles, hay and quilts of the barns
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
@@ -845,9 +846,14 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
 
 ![Winding stairs, lantern rooms, galleries and keepers' rooms](docs/screenshots/lighthouses/2_inside.jpg)
 
+![Piers and breakwaters that lead to the lights](docs/screenshots/lighthouses/3_piers.jpg)
+
 The lighthouses still standing in Michigan, 142 of them, each at its real place and open from the door to the lantern.
 * **Like the real ones** (`tools/lighthouse_facts.py`): year, height, shape of the tower, colors and stripes, the keeper's house and which way it faces. Towers of brick and
   stone, steel towers around a stair column, towers on the roof of a house, pierheads, and the offshore lights on their concrete cribs.
+* **Piers** (`tools/piers.py`, `piers.gd`): 31 lights stand on a pier or breakwater one can walk out on, 30 of them from the shore; Harbor Beach's lies alone in the lake, as the real
+  one does. Their outlines, and whether they are concrete or rock, come from OpenStreetMap by way of Overture Maps; the second pier of a harbor is there as well. How high they are is a guess.
+  The biggest, at Harbor Beach, takes about 8,000 triangles and 0.3 s to build in the background (measured on a PC, not on a Thor).
 * **Not exact:** nobody has published floor plans for all of them, so rooms and furniture are made up to fit the building. Roofs are simple (no dormers, and Point Betsie has a
   plain gable), and Old Mackinac Point lacks its castle trim. The place is only approximate for the Calcite pierhead, both Six Mile Point range lights, Gladstone, Grosse Ile, Ontonagon and Marine City.
 * **Left out:** lights that are gone, plain modern steel range poles, and private or decorative ones whose place isn't published.
@@ -858,7 +864,7 @@ The lighthouses still standing in Michigan, 142 of them, each at its real place 
   towers, `lighthouse_homes.gd` the houses. No new textures and no new map packs.
 * **Cost:** about 12,000 triangles each from near and 550 from far away, about 40 ms to build in the background (measured on a PC, not on a Thor).
 * **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --lighthouse=walk --only="Big Sable"` goes in, up to the gallery and down again with the Thor's buttons,
-  `--lighthouse=scan` looks whether every room and floor can be reached, `--lighthouse=place` whether each stands well on the map, `--lighthouse=arrive` travels to each by name, and
+  `--lighthouse=pier` walks from the shore over the pier to the light, `--lighthouse=scan` looks whether every room and floor can be reached, `--lighthouse=place` whether each stands well on the map, `--lighthouse=arrive` travels to each by name, and
   `--lighthouse=views --only=NAME --look=out,stairs,lantern,gallery,rooms --shot=out.png` takes pictures. See `lighthouse_test.gd`.
 
 ## How the world works

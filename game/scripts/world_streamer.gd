@@ -513,6 +513,7 @@ func _attach(res: Dictionary) -> void:
 		TreeHouses.show(node, h)
 	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
 	Lighthouses.show(node, res.get("lighthouses", []))
+	Piers.show(node, res.get("piers", {}))
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
