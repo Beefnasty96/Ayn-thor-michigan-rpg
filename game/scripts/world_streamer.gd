@@ -360,7 +360,7 @@ func _attach(res: Dictionary) -> void:
 	var roads := _add_mesh(node, res.get("roads"), assets.road_material, "Roads")
 	if roads != null:
 		roads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.road_material, 0.0], ["verges", ground_mat, CURB_VIEW]]:
+	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.yard_material, 0.0], ["verges", ground_mat, CURB_VIEW]]:
 		for m: ArrayMesh in res.get("edges", {}).get(part[0], []):
 			var flat := _add_mesh(node, m, part[1], part[0])
 			if flat != null:
@@ -406,7 +406,7 @@ func _attach(res: Dictionary) -> void:
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
 	TrimKit.show(node, res.get("trim", {}))
-	FrontYards.show(node, res.get("front", {}), assets.road_material)
+	FrontYards.show(node, res.get("front", {}), assets.yard_material)
 	for part: MultiMesh in res.get("ladders", {}).get("parts", []):
 		RoofKit.show_part(node, part)
 	for h: Dictionary in res.get("tree_houses", []):

@@ -1441,7 +1441,8 @@ static func _apron(ground: GroundDrape, st: Dictionary, k: int, verge: MapTileBu
 	var s1: float = st.s[k + 1] - float(drive.s)
 	var tone: Color = APRON[int(drive.look) % APRON.size()]
 	tone.a = 0.06 + 0.09 * (int(drive.look) / 3 % 5)
-	var half := Vector2(layer + 1.2, MapTileBuilder.DRIVE + 3.0)
+	var style: int = [FrontYards.PLAIN, FrontYards.PLAIN, FrontYards.CRACKED, FrontYards.PLAIN, FrontYards.PLAIN, FrontYards.PLAIN, FrontYards.MENDED, FrontYards.CRACKED][int(drive.look) / 7 % 8]
+	var half := Vector2(layer + 1.0 + (style + 16 * (int(drive.look) % 16) + 0.5) / 256.0, MapTileBuilder.DRIVE + 3.0)
 	var e0 := lerpf(first, bend, on0)
 	var e1 := lerpf(first, bend, on1)
 	var pave := func(a0: float, a1: float, b0: float, b1: float) -> void:

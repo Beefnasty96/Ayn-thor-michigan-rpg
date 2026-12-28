@@ -454,7 +454,7 @@ class Acc:
 const SIDEWALK_W := 1.8      ## on bridges; for the others see StreetEdges
 const CURB_H := 0.13
 const SHOULDER_W := 1.2
-## Surfaces in road.gdshader (UV2.y = 100 * surface + half width).
+## Surfaces in road.gdshader and yard_ground.gdshader (UV2.y = 100 * surface + half width).
 const ASPHALT := 0.0
 const CONCRETE := 100.0
 const DIRT := 200.0
@@ -463,6 +463,7 @@ const DRIVE := 400.0         ## poured driveways
 const PAVERS := 500.0
 const BED := 600.0
 const BLACKTOP := 700.0      ## asphalt driveways
+const CRUSHED := 800.0       ## gravel and dirt driveways
 const CONCRETE_CLASSES := ["footway", "sidewalk", "pedestrian", "steps"]
 const DIRT_CLASSES := ["track", "path", "bridleway"]
 const SHOULDER_COLOR := Color(0.44, 0.40, 0.33)

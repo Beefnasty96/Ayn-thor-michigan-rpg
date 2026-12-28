@@ -258,7 +258,7 @@ static func _planted(t: Dictionary, occ: Dictionary, out: Dictionary, buffers: A
 		var p: Vector2 = a[1]
 		var info: Dictionary = TreeModels.species[TreeModels.by_key[a[0]]]
 		var own := YardFences._share(YardFences._hash(t, p, 53), 0)
-		var k: int = info.open[a[3]] if info.count >= 8 else info.first + int(own * 97.0) % int(info.count)
+		var k: int = (info.open[a[3]] if a[3] < 10 else info.stand[a[3] - 10]) if info.count >= 8 else info.first + int(own * 97.0) % int(info.count)
 		var size := minf(minf(0.90 + 0.2 * own, a[2] / TreeModels.half[k]), a[4] / TreeModels.top[k])
 		if not info.shrub and _reaches_in(occ, p, TreeModels.half[k] * size):
 			out.by_wall[out.at.size()] = true

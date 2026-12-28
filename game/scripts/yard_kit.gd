@@ -5,11 +5,13 @@ extends RefCounted
 ## They look towards +z. Tiles are built on worker threads: meshes() must have run on the main thread before.
 
 enum {MAILBOX, BRICK_MAILBOX, CART, BIN, HYDRANT, LAMP, PATH_LIGHT, FLAGPOLE, FLAG, GNOME, FLAMINGO, GOOSE, BIRDBATH, ORB, BENCH, CHAIR, TRICYCLE,
-	BALL, HOOP, FOR_SALE, YARD_SIGN, BARROW, HOSE, BOULDER, STONE, WELL, WHEEL, TANK, WOODPILE, COOLER, POT, BUSH, BOX, CONE, HOSTA, FLOWERS, TALL_GRASS, EDGE}
-const KINDS := 38
+	BALL, HOOP, FOR_SALE, YARD_SIGN, BARROW, HOSE, BOULDER, STONE, WELL, WHEEL, TANK, WOODPILE, COOLER, POT, BUSH, BOX, CONE, HOSTA, FLOWERS, TALL_GRASS, EDGE,
+	WEED, DANDELION}
+const KINDS := 40
 ## Hidden farther away than this (meters, and half a piece of a tile), and whether they cast shadows.
 const VIEW := [120.0, 130.0, 110.0, 80.0, 110.0, 160.0, 45.0, 260.0, 130.0, 50.0, 60.0, 50.0, 70.0, 50.0, 90.0, 80.0, 60.0,
-	45.0, 170.0, 110.0, 80.0, 70.0, 45.0, 90.0, 38.0, 130.0, 80.0, 200.0, 110.0, 90.0, 60.0, 110.0, 110.0, 130.0, 50.0, 60.0, 70.0, 60.0]
+	45.0, 170.0, 110.0, 80.0, 70.0, 45.0, 90.0, 38.0, 130.0, 80.0, 200.0, 110.0, 90.0, 60.0, 110.0, 110.0, 130.0, 50.0, 60.0, 70.0, 60.0,
+	26.0, 26.0]
 const SHADOW := [MAILBOX, BRICK_MAILBOX, CART, LAMP, FLAGPOLE, BENCH, CHAIR, HOOP, FOR_SALE, WELL, TANK, WOODPILE, COOLER, BUSH, BOX, CONE, HYDRANT, WHEEL]
 const PIECES := 8                ## a tile has 8 x 8
 const TILE := 1000.0
@@ -602,6 +604,31 @@ static func _make(kind: int) -> ArrayMesh:
 				if k % 3 == 0:
 					m.paint(0.80, 0.70, 0.52)
 					m.tube(tip - Vector3.UP * 0.02, tip + way * 0.05 + Vector3.UP * 0.20, 0.022, 0.0, 4, false)
+		WEED:
+			# Grass and leaves out of a crack.
+			m.sway = 0.10
+			for k in 7:
+				var w := k * 2.4
+				var way := Vector3(cos(w), 0, sin(w))
+				var side := Vector3(-way.z, 0, way.x) * (0.011 if k % 3 else 0.020)
+				var h := 0.10 + 0.05 * float((k * 5) % 4)
+				m.tint(0.42 + 0.05 * (k % 4))
+				m.col = Color(m.col.r * 0.98, m.col.g * 1.12, m.col.b * 0.62, 1.0)
+				m.sheet([way * 0.008 - side, way * 0.008 + side, way * (0.05 + 0.015 * (k % 3)) + Vector3.UP * h])
+		DANDELION:
+			m.sway = 0.08
+			for k in 6:
+				var w := TAU * k / 6.0
+				var way := Vector3(cos(w), 0, sin(w))
+				var side := Vector3(-way.z, 0, way.x) * 0.020
+				m.col = Color(0.38 + 0.04 * (k % 2), 0.50 + 0.05 * (k % 2), 0.24, 1.0)
+				m.sheet([Vector3(0, 0.005, 0), way * 0.06 + side + Vector3.UP * 0.035, way * (0.12 + 0.02 * (k % 2)) + Vector3.UP * 0.022, way * 0.06 - side + Vector3.UP * 0.035])
+			for k in 2:
+				var top := Vector3(0.028 - 0.055 * k, 0.13 + 0.04 * k, 0.018 * k)
+				m.paint(0.46, 0.54, 0.28)
+				m.sheet([Vector3(-0.003, 0, 0), Vector3(0.003, 0, 0), top])
+				m.paint(0.94, 0.78, 0.16)
+				m.turned(top, [Vector2(0.0, -0.008), Vector2(0.021, 0.006), Vector2(0.0, 0.014)], 5)
 		EDGE:
 			# One meter of the border of a bed; it is stretched to its length.
 			m.tint()

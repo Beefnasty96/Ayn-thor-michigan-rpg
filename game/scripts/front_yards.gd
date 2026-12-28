@@ -21,17 +21,27 @@ enum {SLABS, STRIPS, BLACKTOP, BRICKS, GRAVEL, DIRT, STONES_}
 enum {DRIVE, WALK, BED, THING, STOOP}
 const PAVED := [GroundLayers.ASPHALT, GroundLayers.PAVING, GroundLayers.GRAVEL]
 const LAWNS := [GroundLayers.LAWN, GroundLayers.LAWN_WILD, GroundLayers.YARD, GroundLayers.TURF, GroundLayers.MEADOW]
-const IN_CITY := [[SLABS, 0.62], [STRIPS, 0.15], [BLACKTOP, 0.16], [BRICKS, 0.03], [GRAVEL, 0.04]]
-const IN_SUBURB := [[SLABS, 0.46], [BLACKTOP, 0.36], [BRICKS, 0.09], [GRAVEL, 0.06], [STRIPS, 0.03]]
-const IN_COUNTRY := [[GRAVEL, 0.50], [BLACKTOP, 0.21], [DIRT, 0.17], [SLABS, 0.12]]
+const IN_CITY := [[SLABS, 0.45], [STRIPS, 0.13], [BLACKTOP, 0.26], [BRICKS, 0.04], [GRAVEL, 0.12]]
+const IN_SUBURB := [[SLABS, 0.38], [BLACKTOP, 0.40], [BRICKS, 0.08], [GRAVEL, 0.11], [STRIPS, 0.03]]
+const IN_COUNTRY := [[GRAVEL, 0.50], [BLACKTOP, 0.24], [DIRT, 0.15], [SLABS, 0.11]]
+## What shape a driveway is in: how it looks in yard_ground.gdshader.
+enum {FRESH, WORN, TARRED, BROKEN}        ## blacktop: new sealcoat, sealcoat worn off, cracks filled with tar, falling apart
+enum {LOOSE, DRIVEN, GRASSY, HOLES}       ## gravel and dirt: new, wheel tracks, grass between them, puddles and weeds
+enum {PLAIN, PEBBLED, MENDED, CRACKED}    ## concrete: smooth, pebbles showing, cracks filled with tar, broken up
+const ACROSS := 2.4                       ## meters from one crack across a driveway to the next, see cracks() in the shader
+const LENGTHWISE := 4.2
 
 const POURED := [Color(0.655, 0.64, 0.605), Color(0.60, 0.59, 0.565), Color(0.68, 0.655, 0.61), Color(0.565, 0.555, 0.53)]
 const BRICK := [Color(0.52, 0.29, 0.23), Color(0.58, 0.36, 0.27), Color(0.56, 0.50, 0.43), Color(0.50, 0.49, 0.48), Color(0.47, 0.30, 0.26)]
-const STONES := [Color(0.60, 0.575, 0.53), Color(0.54, 0.51, 0.47), Color(0.50, 0.49, 0.49)]
+const STONES := [Color(0.55, 0.52, 0.475), Color(0.49, 0.455, 0.41), Color(0.45, 0.445, 0.445)]
 const PEBBLES := [Color(0.63, 0.60, 0.55), Color(0.56, 0.52, 0.46), Color(0.60, 0.51, 0.42)]
+## Gravel of driveways: its colour and its texture in the shader (0 crushed stone, 1 round pebbles, 3 fine).
+const GRAVELS := [[Color(0.70, 0.685, 0.65), 0], [Color(0.61, 0.58, 0.53), 0], [Color(0.66, 0.57, 0.46), 1], [Color(0.50, 0.505, 0.52), 3], [Color(0.58, 0.54, 0.48), 1],
+	[Color(0.335, 0.33, 0.335), 3], [Color(0.60, 0.47, 0.40), 0], [Color(0.74, 0.70, 0.62), 3]]
+const WEEDS := [Color(0.80, 0.92, 0.62), Color(0.95, 1.0, 0.72), Color(0.72, 0.86, 0.66), Color(1.12, 1.06, 0.70)]
 const EARTH := Color(0.43, 0.345, 0.255)
 const BARK := [Color(0.40, 0.27, 0.18), Color(0.30, 0.19, 0.13), Color(0.45, 0.22, 0.15), Color(0.21, 0.16, 0.13)]
-const GREEN := [Color(0.22, 0.36, 0.15), Color(0.18, 0.30, 0.14), Color(0.27, 0.39, 0.16), Color(0.16, 0.29, 0.17), Color(0.33, 0.40, 0.17)]
+const GREEN := [Color(0.31, 0.48, 0.20), Color(0.26, 0.42, 0.19), Color(0.38, 0.52, 0.22), Color(0.23, 0.39, 0.23), Color(0.46, 0.54, 0.24)]
 const DEAD := Color(0.46, 0.36, 0.22)
 const HOSTAS := [Color(0.35, 0.52, 0.24), Color(0.30, 0.45, 0.33), Color(0.56, 0.64, 0.30), Color(0.44, 0.58, 0.36)]
 const PETALS := [Color(0.88, 0.25, 0.28), Color(0.95, 0.80, 0.22), Color(0.92, 0.50, 0.66), Color(0.95, 0.94, 0.90), Color(0.58, 0.40, 0.76), Color(0.94, 0.52, 0.18), Color(0.80, 0.22, 0.48)]
@@ -56,11 +66,13 @@ var edges: Dictionary
 var world: YardFences.World
 var keep := {"grid": {}, "items": PackedFloat32Array()}    ## what lies where, see _enter() and crowded()
 var poles := {}                      ## CELL -> [Vector2] of power poles, signs and street lights
+var paths := []                      ## those of the map
+var path_at := {}
 var stoops := {}                     ## building -> what FrontSteps made at its door
 var drives_of := {}                  ## building -> its driveway, see CarSpots.lanes
 var ways := []                       ## the walks: {"pts", "half", "from", "to": heights at its ends, "fall": the last meters come down, "kind", "tone"}
 var beds := []                       ## [ring, colour]
-var trees := []                      ## [species, place, biggest half width, form: 0 young, 1 grown, 2 old]
+var trees := []                      ## [species, place, biggest half width, form: 0 young, 1 grown, 2 old, 10 to 14 as in the woods, highest]
 var parts := YardKit.Parts.new()
 
 
@@ -127,24 +139,43 @@ func _choose(l: Dictionary) -> void:
 		rd.w = minf(rd.w, 3.0 + 0.8 * _share(rnd, 2))
 	if kind == STRIPS:
 		rd.w = minf(rd.w, 2.6)
-	var age := _share(rnd, 3)
-	rd["dw"] = {"kind": kind, "look": int(_share(rnd, 4) * 997.0), "age": age * 0.7 + 0.3 * _hood(end, 32), "cuts": [], "half": float(rd.w) * 0.5}
-
-
-## The colour and the second texture coordinate for road.gdshader.
-static func _surface(kind: int, look: int, age: float, half: float, layer: float) -> Array:
+	var age := _share(rnd, 3) * 0.7 + 0.3 * _hood(end, 32)
+	var look := int(_share(rnd, 4) * 997.0)
+	var state := _share(rnd, 5) * 0.6 + age * 0.4
+	var style := 0
+	var what := 0
 	match kind:
-		STRIPS:
-			return [Color(POURED[look % POURED.size()], 0.5 + 0.45 * age), Vector2(layer, MapTileBuilder.DRIVE + half)]
 		BLACKTOP:
-			return [Color(Color(0.215, 0.215, 0.225).lerp(Color(0.37, 0.365, 0.355), age), age), Vector2(layer, MapTileBuilder.BLACKTOP + half)]
-		BRICKS:
-			return [Color(BRICK[look % BRICK.size()], 0.22 if look % 3 > 0 else 0.30), Vector2(layer, MapTileBuilder.PAVERS + half)]
+			style = FRESH if state < 0.35 else WORN if state < 0.50 else TARRED if state < 0.60 else BROKEN
 		GRAVEL:
-			return [Color(PEBBLES[look % PEBBLES.size()], 0.2), Vector2(layer, MapTileBuilder.DIRT + half)]
+			style = LOOSE if state < 0.34 else DRIVEN if state < 0.52 else GRASSY if state < 0.65 else HOLES
+			what = GRAVELS[look % GRAVELS.size()][1]
 		DIRT:
-			return [Color(EARTH.lightened(0.02 * (look % 5)), 0.5), Vector2(layer, MapTileBuilder.DIRT + half)]
-	return [Color(POURED[look % POURED.size()], 0.45 * age), Vector2(layer, MapTileBuilder.DRIVE + half)]
+			style = GRASSY if state < 0.6 else HOLES
+			what = 2
+		SLABS, STRIPS:
+			style = PEBBLED if kind == SLABS and _share(rnd, 6) < 0.15 else PLAIN if state < 0.50 else MENDED if state < 0.61 else CRACKED
+	rd["dw"] = {"kind": kind, "look": look, "age": age, "cuts": [], "half": float(rd.w) * 0.5, "number": style + what * 4 + int(_share(rnd, 7) * 16.0) * 16}
+
+
+## The colour and the second texture coordinate for yard_ground.gdshader. dw: what _choose() decided. layer: a whole number.
+static func _surface(dw: Dictionary, half: float, layer: float) -> Array:
+	var look: int = dw.look
+	var age: float = dw.age
+	var at := layer + (float(dw.number) + 0.5) / 256.0
+	match int(dw.kind):
+		STRIPS:
+			return [Color(POURED[look % POURED.size()], 0.5 + 0.45 * age), Vector2(at, MapTileBuilder.DRIVE + half)]
+		BLACKTOP:
+			var gray := Color(0.37, 0.365, 0.355).lerp(Color(0.49, 0.475, 0.445) if look % 3 else Color(0.46, 0.46, 0.455), age)
+			return [Color(gray, age), Vector2(at, MapTileBuilder.BLACKTOP + half)]
+		BRICKS:
+			return [Color(BRICK[look % BRICK.size()], 0.22 if look % 3 > 0 else 0.30), Vector2(at, MapTileBuilder.PAVERS + half)]
+		GRAVEL:
+			return [Color(GRAVELS[look % GRAVELS.size()][0], age), Vector2(at, MapTileBuilder.CRUSHED + half)]
+		DIRT:
+			return [Color(EARTH.lightened(0.02 * (look % 5)), age), Vector2(at, MapTileBuilder.CRUSHED + half)]
+	return [Color(POURED[look % POURED.size()], 0.45 * age), Vector2(at, MapTileBuilder.DRIVE + half)]
 
 
 # ------------------------------------------------------------------ what is where
@@ -172,6 +203,16 @@ static func crowded(keep_: Dictionary, p: Vector2, more: float, but := -1) -> bo
 	return false
 
 
+## Is p on a driveway (or what else `what` says)?
+static func on_drive(keep_: Dictionary, p: Vector2, what := DRIVE) -> bool:
+	var items: PackedFloat32Array = keep_.items
+	for id: int in keep_.grid.get(Vector2i((p / CELL).floor()), PackedInt32Array()):
+		var o := id * 6
+		if int(items[o + 5]) == what and Geometry2D.get_closest_point_to_segment(p, Vector2(items[o], items[o + 1]), Vector2(items[o + 2], items[o + 3])).distance_to(p) < items[o + 4]:
+			return true
+	return false
+
+
 ## Height of what one stands on at p: the ground, or the raised ground beside a street.
 func _ground(p: Vector2) -> float:
 	return MapTileBuilder.height_at(t, p.x, p.y) + maxf(StreetEdges.lift_at(edges, p), 0.0)
@@ -187,6 +228,22 @@ func _pole_near(p: Vector2, far: float) -> bool:
 	return false
 
 
+## Within `more` meters of a sidewalk or path of the map?
+func _on_path(p: Vector2, more: float) -> bool:
+	var seen := {}
+	for o: Vector2 in [Vector2(more, more), Vector2(more, -more), Vector2(-more, more), Vector2(-more, -more)]:
+		var home := Vector2i(((p + o) / 16.0).floor())
+		if seen.has(home):
+			continue
+		seen[home] = true
+		var list: PackedInt32Array = path_at.get(home, PackedInt32Array())
+		for e in range(0, list.size(), 2):
+			var pts: PackedVector2Array = paths[list[e]].pts
+			if Geometry2D.get_closest_point_to_segment(p, pts[list[e + 1]], pts[list[e + 1] + 1]).distance_to(p) < float(paths[list[e]].half) + more:
+				return true
+	return false
+
+
 ## Within `more` meters of a small road that is nobody's driveway?
 func _on_lane(p: Vector2, more: float) -> bool:
 	for piece: Array in cars.roads.get(CarSpots._cell(p), []):
@@ -197,7 +254,7 @@ func _on_lane(p: Vector2, more: float) -> bool:
 
 ## Room for something `r` meters around p? On the lawn, or with `curb` on the raised ground beside a street.
 func _free(p: Vector2, r: float, curb := false) -> bool:
-	if not Rect2(2, 2, TILE - 4, TILE - 4).has_point(p) or crowded(keep, p, r) or cars._on_road(p, r) or _pole_near(p, r + 0.35):
+	if not Rect2(2, 2, TILE - 4, TILE - 4).has_point(p) or crowded(keep, p, r) or cars._on_road(p, r) or _pole_near(p, r + 0.35) or _on_path(p, r):
 		return false
 	for o: Vector2 in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
 		if InteriorBuilder._inside_other(occ, p + o, -1):
@@ -216,10 +273,14 @@ func plan(edges_: Dictionary, yards: Dictionary, stoops_: Array, wires: Dictiona
 	t["yard_keep"] = keep
 	t["planted"] = trees
 	t["yard_things"] = []
+	t["front_homes"] = []
+	t["front_ways"] = ways
 	if t.get("open_water", false):
 		return
 	world = yards.get("world")
 	cars.runs = yards.runs
+	paths = edges.lines.filter(func(l): return not l.bridge and l.c in ["footway", "sidewalk", "cycleway", "pedestrian", "path"])
+	path_at = StreetEdges._segment_grid(paths)
 	var data := StreetSigns.read(t.i, t.j)
 	var posts: Array = wires.poles.map(func(p): return p.at) + data.posts.map(func(p): return p.at)
 	for s: Dictionary in data.lights:
@@ -241,10 +302,59 @@ func plan(edges_: Dictionary, yards: Dictionary, stoops_: Array, wires: Dictiona
 			_enter(l.line[q], l.line[q + 1], float(l.road.w) * 0.5, DRIVE)
 		for c: Dictionary in l.road.dw.cuts:
 			_enter(c.p, c.p + c.n * 1.0, c.half + StreetEdges.FLARE, DRIVE)
+	for l: Dictionary in drives_of.values():
+		_pad(l)
 	for bi in plans.size():
 		if t.homes[bi] == 1:
 			_yard(bi)
 	_streets()
+
+
+## More room at the end of a driveway: as wide as the garage, or for a second car beside the first.
+func _pad(l: Dictionary) -> void:
+	var dw: Dictionary = l.road.dw
+	var pts: PackedVector2Array = l.line
+	var end := pts[-1]
+	var d := (end - pts[-2]).normalized()
+	var x := Vector2(-d.y, d.x)
+	var half: float = dw.half
+	var lo := -half
+	var up := half
+	var long := 5.6
+	var rnd: int = int(dw.look) + roundi(end.x * 7.0)
+	if int(l.garage) >= 0:
+		for p: Vector2 in occ.rings[l.garage]:
+			lo = minf(lo, (p - end).dot(x) + 0.15)
+			up = maxf(up, (p - end).dot(x) - 0.15)
+		for p in pts:
+			if p.distance_to(end) < 6.2:
+				lo = minf(lo, (p - end).dot(x) - half)
+				up = maxf(up, (p - end).dot(x) + half)
+		lo = maxf(lo, -5.0)
+		up = minf(up, 5.0)
+	elif _share(rnd, 70) < 0.30 and end.distance_to(pts[-2]) > 9.0:
+		var more := 2.3 + 0.5 * _share(rnd, 71)
+		if InteriorBuilder._inside_other(occ, end + x * (half + 1.2) - d * 2.0, -1) or _share(rnd, 72) < 0.5:
+			lo -= more
+		else:
+			up += more
+	l["pads"] = []
+	for side: float in [-1.0, 1.0]:
+		var from := half * side
+		var to := up if side > 0.0 else lo
+		var wide := absf(to - from)
+		if wide < 0.4:
+			continue
+		var m := end + x * (from + to) * 0.5
+		var ok := not cars._fenced(m, m - d * long, wide * 0.5)
+		for k in 8:
+			for u: float in [-0.48, 0.0, 0.48]:
+				var p := m - d * (0.2 + long * k / 7.0) + x * wide * u
+				ok = ok and not InteriorBuilder._inside_other(occ, p, -1) and not cars._on_road(p, 0.2, 1) and not _on_lane(p, 0.2) and Rect2(1, 1, TILE - 2, TILE - 2).has_point(p) \
+					and not crowded(keep, p, 0.1, DRIVE)
+		if ok:
+			l.pads.append([m, d, wide * 0.5, long])
+			_enter(m, m - d * long, wide * 0.5, DRIVE)
 
 
 func _yard(bi: int) -> void:
@@ -290,6 +400,10 @@ func _yard(bi: int) -> void:
 	_walk(y)
 	_beds(y)
 	_things(y)
+	# (For YardsTest.)
+	var drive: Dictionary = drives_of.get(bi, {})
+	t.front_homes.append({"mid": mid, "f": f, "wall": wall, "room": room, "drive": -1 if drive.is_empty() else int(drive.road.dw.kind), "walk": int(y.walk.kind) if y.has("walk") else -1,
+		"bed": y.get("plants", -1), "side": 0.0 if drive.is_empty() else (drive.line[-1] - mid).dot(x)})
 
 
 ## The front lawn is as its people left it. Where the map only knows that there is a lot of pavement around, it is one too.
@@ -353,10 +467,19 @@ func _walk(y: Dictionary) -> void:
 	var drive: Dictionary = drives_of.get(bi, {})
 	var tries := []
 	var walk := int(ahead.get("walk", 0))
+	var on := 0.0
 	if walk > 0 or not ahead.is_empty() and drive.is_empty():
-		tries.append([PackedVector2Array([from, ahead.at + away * 0.2]), ahead])
+		# Up to the middle of a sidewalk that the map has, which lies on top of it. Without one up to the curb.
+		var over := _path_ahead(from, away, ahead.far + float(ahead.deep)) - float(ahead.far) if walk == 2 else 0.0
+		on = ((over if over > 0.2 else 1.5) * absf(away.dot(ahead.n)) - 0.2 if walk == 2 else 0.0 if walk == 1 else maxf(float(ahead.deep) - StreetEdges.STONE - 0.2, 0.0)) / absf(away.dot(ahead.n))
+		var path := _path_ahead(from, away, ahead.far - 0.5)
+		if path > 1.2:
+			tries.append([PackedVector2Array([from, from + away * path]), {}])
+		else:
+			tries.append([PackedVector2Array([from, ahead.at + away * (0.2 + on)]), ahead])
 	elif ahead.is_empty() and drive.is_empty() and how > COUNTRY and _share(rnd, 14) < 0.5:
-		tries.append([PackedVector2Array([from, from + away * 24.0]), {}])
+		var path := _path_ahead(from, away, 24.0)
+		tries.append([PackedVector2Array([from, from + away * (path if path > 1.2 else 24.0)]), {}])
 	if not drive.is_empty() and _share(rnd, 15) < (0.75 if how < COUNTRY else 1.0):
 		var side := PackedVector2Array([from])
 		var turn := from + away * (0.75 + half + 0.8 * _share(rnd, 16))
@@ -376,12 +499,12 @@ func _walk(y: Dictionary) -> void:
 		if pts.is_empty():
 			continue
 		var end := pts[-1]
-		var w := {"pts": pts, "half": half, "kind": kind, "look": look, "age": 1.0 - float(y.care), "h1": 0.0, "n": Vector2.ZERO}
+		var w := {"pts": pts, "half": half, "kind": kind, "look": look, "age": 1.0 - float(y.care), "h1": 0.0, "level": 0.0}
 		var edge: Dictionary = a[1]
 		if not edge.is_empty() and end.distance_to(a[0][-1]) < 0.05 and edge.soft:
 			w.h1 = float(edge.lift) + StreetEdges.HIGH * float(edge.back)
-			w.n = edge.n
-			if edge.walk == 1 and edge.back > 0.98 and how > 1.0 and _share(rnd, 18) < 0.5:
+			w["level"] = on
+			if walk > 0 and edge.back > 0.98 and how > 1.0 and _share(rnd, 18) < 0.5:
 				_over_the_strip(edge, half, look)
 		ways.append(w)
 		for q in pts.size() - 1:
@@ -390,9 +513,35 @@ func _walk(y: Dictionary) -> void:
 		return
 
 
+## How far from p along `dir` a sidewalk or path of the map runs across, or -1.
+func _path_ahead(p: Vector2, dir: Vector2, far: float) -> float:
+	var best := INF
+	var seen := {}
+	var d := 0.0
+	while d < far + 8.0:
+		var list: PackedInt32Array = path_at.get(Vector2i(((p + dir * minf(d, far)) / 16.0).floor()), PackedInt32Array())
+		d += 8.0
+		for e in range(0, list.size(), 2):
+			var id := Vector2i(list[e], list[e + 1])
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var a: Vector2 = paths[id.x].pts[id.y]
+			var b: Vector2 = paths[id.x].pts[id.y + 1]
+			if absf((b - a).normalized().dot(dir)) > 0.75:
+				continue
+			var hit: Variant = Geometry2D.segment_intersects_segment(p, p + dir * far, a, b)
+			if hit != null:
+				best = minf(best, p.distance_to(hit))
+	return best if best < INF else -1.0
+
+
 ## In older neighborhoods the walk goes on from the sidewalk to the curb.
 func _over_the_strip(edge: Dictionary, half: float, look: int) -> void:
-	var a: Vector2 = edge.at - edge.n * (float(edge.deep) - StreetEdges.LAWN - 0.05)
+	var strip := StreetEdges.LAWN + 0.05 if edge.walk == 1 else float(edge.deep) - 1.9 - 0.4
+	if strip < 1.2:
+		return
+	var a: Vector2 = edge.at - edge.n * (float(edge.deep) - strip)
 	var b: Vector2 = edge.at - edge.n * (float(edge.deep) - StreetEdges.STONE)
 	var side := (edge.n as Vector2).orthogonal() * (half + 0.2)
 	for p: Vector2 in [a, b, a + side, a - side]:
@@ -400,7 +549,7 @@ func _over_the_strip(edge: Dictionary, half: float, look: int) -> void:
 		if up < float(edge.lift) + StreetEdges.HIGH * 0.97 or cars._on_road(p, StreetEdges.FLARE + 0.3, 2) or _pole_near(p, half + 0.2):
 			return
 	var up := float(edge.lift) + StreetEdges.HIGH
-	ways.append({"pts": PackedVector2Array([a, b]), "half": half, "kind": SLABS, "look": look, "age": 0.6, "h1": up, "h0": up, "n": Vector2.ZERO})
+	ways.append({"pts": PackedVector2Array([a, b]), "half": half, "kind": SLABS, "look": look, "age": 0.6, "h1": up, "h0": up, "level": 0.0})
 	_enter(a, b, half, WALK)
 
 
@@ -437,7 +586,7 @@ func _clear(line: PackedVector2Array, half: float) -> PackedVector2Array:
 			var on := gone + long * k / n
 			if not Rect2(1, 1, TILE - 2, TILE - 2).has_point(p):
 				return PackedVector2Array()
-			if cars._on_road(p, 0.0):
+			if cars._on_road(p, 0.0) or on_drive(keep, p):
 				if on < 0.8:
 					return PackedVector2Array()
 				out.append(p + d * 0.35)
@@ -529,6 +678,7 @@ func _bed(y: Dictionary, style: Dictionary, a: Vector2, d: Vector2, o: Vector2, 
 	for e: Array in line:
 		ring.append(a + d * e[0] + o * (e[1] if e[1] > 0.0 else -0.05))
 	beds.append([ring, style.soil])
+	y["plants"] = style.plants
 	_enter(a + o * deep * 0.5, a + d * long + o * deep * 0.5, deep * 0.5, BED)
 	var border := int(style.border)
 	for q in range(0, ring.size() - 1) if border > 0 else []:
@@ -762,7 +912,7 @@ func _things(y: Dictionary) -> void:
 		var key: String = YARD_TREES[rng.randi() % YARD_TREES.size()]
 		var p := _spot(y, 1.6 if how > CITY else 2.2, rng)
 		if p != Vector2.INF:
-			trees.append([key, p, 2.4 if how > CITY else 3.4, 0 if rng.randf() < 0.45 else 1, 99.0])
+			trees.append([key, p, 3.6 if how > CITY else 5.0, 0 if rng.randf() < 0.6 else 1, 99.0])
 			_enter(p - Vector2(0.02, 0), p + Vector2(0.02, 0), 0.7, THING)
 			if care > 0.45:
 				var ring := PackedVector2Array()
@@ -801,8 +951,9 @@ func _things(y: Dictionary) -> void:
 				if at != Vector2.INF:
 					var tint: Color = CHAIRS[rng.randi() % CHAIRS.size()]
 					var side := x * 0.62
-					_stand(YardKit.CHAIR, at + side, (f - x * 0.35).normalized(), 0.4, tint)
-					_stand(YardKit.CHAIR, at - side, (f + x * 0.35).normalized(), 0.4, tint)
+					for s: float in [1.0, -1.0]:
+						if _free(at + side * s, 0.45):
+							_stand(YardKit.CHAIR, at + side * s, (f - x * 0.35 * s).normalized(), 0.4, tint)
 			7:
 				_lawn_thing(y, YardKit.TRICYCLE, 0.4, rng, [Color(0.80, 0.16, 0.14), Color(0.20, 0.40, 0.75), Color(0.90, 0.45, 0.65)][rng.randi() % 3])
 				_lawn_thing(y, YardKit.BALL, 0.25, rng, [Color(0.85, 0.35, 0.12), Color(0.90, 0.88, 0.82), Color(0.20, 0.45, 0.80)][rng.randi() % 3])
@@ -812,7 +963,7 @@ func _things(y: Dictionary) -> void:
 					var tint: Color = _of(STONES, rng.randi() % 99, 1)
 					_stand(YardKit.BOULDER, at, Vector2.from_angle(rng.randf() * TAU), 0.55, tint, rng.randf_range(0.7, 1.25))
 					if rng.randf() < 0.4:
-						_stand(YardKit.BOULDER, at + Vector2.from_angle(rng.randf() * TAU) * 0.75, Vector2.from_angle(rng.randf() * TAU), 0.3, tint, rng.randf_range(0.4, 0.6))
+						_put(YardKit.BOULDER, at + Vector2.from_angle(rng.randf() * TAU) * 0.85, Vector2.from_angle(rng.randf() * TAU), 0.3, tint, rng.randf_range(0.4, 0.6))
 			10: _lawn_thing(y, YardKit.WHEEL, 0.6, rng, Color(0.46, 0.35, 0.25))
 			11: _lawn_thing(y, YardKit.WELL if rng.randf() < 0.35 else YardKit.BIRDBATH, 0.8, rng, STONES[rng.randi() % STONES.size()])
 			12: _lawn_thing(y, YardKit.BARROW, 0.7, rng, [Color(0.18, 0.36, 0.22), Color(0.66, 0.16, 0.13), Color(0.25, 0.33, 0.48)][rng.randi() % 3])
@@ -939,7 +1090,8 @@ func _streets() -> void:
 					continue
 				var alike: String = STREET_TREES[int(_hood(p, 43, 130.0) * STREET_TREES.size()) % STREET_TREES.size()]
 				var key: String = alike if _share(rnd, 1) < 0.7 else _of(STREET_TREES, rnd, 2)
-				trees.append([key, p, 3.4 + 1.4 * _share(rnd, 3), 0 if _share(rnd, 4) < 0.3 else 1 if _share(rnd, 4) < 0.85 else 2, 99.0])
+				# (Those that grew up between others have their branches higher up, like trees at a street that somebody trims.)
+				trees.append([key, p, 6.5, 0 if _share(rnd, 4) < 0.18 else 11 if _share(rnd, 4) < 0.66 else 13 + int(_share(rnd, 3) * 2.0), 99.0])
 				_enter(p - Vector2(0.02, 0), p + Vector2(0.02, 0), 0.5, THING)
 
 
@@ -947,10 +1099,10 @@ func _streets() -> void:
 
 ## {"drives": mesh or null, "ways": [mesh or null], "parts", "solid"}
 func draw(ground: GroundDrape) -> Dictionary:
-	var out := parts.done() if not parts.list.is_empty() else {"parts": [], "solid": null}
 	var drive := MapTileBuilder.Acc.new()
 	for l: Dictionary in drives_of.values():
 		_draw_drive(drive, ground, l)
+	var out := parts.done() if not parts.list.is_empty() else {"parts": [], "solid": null}
 	out["drives"] = drive.mesh()
 	var pieces := []
 	for k in PIECES * PIECES:
@@ -982,15 +1134,18 @@ func _draw_drive(acc: MapTileBuilder.Acc, ground: GroundDrape, l: Dictionary) ->
 	var skew := 0.0
 	var high := lift
 	var fall := false
+	var level := 0.0                 # so far it is as high as the sidewalk
 	for c: Dictionary in dw.cuts:
 		var at := _nearest(pts, along, c.p)
 		var way: Vector2 = at[1]
 		var into := way.dot(c.n)
 		if absf(into) < 0.25:
 			continue
-		var s: float = at[0] + float(c.deep) / into
+		# (A sidewalk of the map lies on top of it.)
+		var s: float = at[0] + (float(c.to) if c.walk == 2 and not c.hard else float(c.deep)) / into
 		if into > 0.0 and s > from:
 			from = s
+			level = maxf((float(c.deep) - float(c.to)) / into, 0.0) if c.walk == 2 and not c.hard else 0.0
 			var curb := (c.n as Vector2).orthogonal()
 			skew = curb.dot(way) / curb.dot(Vector2(-way.y, way.x))
 			fall = c.walk > 0 and not c.hard
@@ -1004,11 +1159,12 @@ func _draw_drive(acc: MapTileBuilder.Acc, ground: GroundDrape, l: Dictionary) ->
 		flare = from > 0.0
 	if to - from < 0.8:
 		return
-	var tex := _surface(kind, dw.look, dw.age, half, 4.0)
+	var tex := _surface(dw, half, 4.0)
 	var secs := []
 	var stops := PackedFloat32Array([from, to])
 	if fall:
-		stops.append(from + StreetEdges.BACK)
+		stops.append(from + level)
+		stops.append(from + level + StreetEdges.BACK)
 	if flare:
 		stops.append(from + 1.6)
 	for s in along:
@@ -1023,9 +1179,9 @@ func _draw_drive(acc: MapTileBuilder.Acc, ground: GroundDrape, l: Dictionary) ->
 		var at := _along(pts, s)
 		var q := clampi(along.bsearch(s), 0, along.size() - 1)
 		var side: Vector2 = sides[q] if absf(along[q] - s) < 0.01 else Vector2(-at[1].y, at[1].x)
-		var near := clampf(1.0 - (s - from) / StreetEdges.BACK, 0.0, 1.0)
+		var near := clampf(1.0 - (s - from - level) / StreetEdges.BACK, 0.0, 1.0)
 		var wide := half + (0.85 * clampf(1.0 - (s - from) / 1.6, 0.0, 1.0) if flare else 0.0)
-		secs.append([at[0], side, s, wide, wide, skew if s < from + StreetEdges.BACK + 0.01 and not dw.cuts.is_empty() else 0.0, lerpf(lift, high, near) if not dw.cuts.is_empty() else lift])
+		secs.append([at[0], side, s, wide, wide, skew if s < from + level + StreetEdges.BACK + 0.01 and not dw.cuts.is_empty() else 0.0, lerpf(lift, high, near) if not dw.cuts.is_empty() else lift])
 	if flare and kind != STRIPS:
 		# Wider at the street: a piece of its own, or the edges of its texture would be in the wrong place.
 		var first := secs.filter(func(e): return e[2] < from + 1.61)
@@ -1036,62 +1192,107 @@ func _draw_drive(acc: MapTileBuilder.Acc, ground: GroundDrape, l: Dictionary) ->
 			e[3] = half
 			e[4] = half
 	_band(acc, ground, secs, tex[0], tex[1])
-	_pad(acc, ground, l, pts, along, tex)
+	for e: Array in _weeds(dw, pts, from + (level + StreetEdges.BACK if fall else 1.6 if flare else 0.3), to):
+		if Rect2(0, 0, TILE, TILE).has_point(e[1]) and not InteriorBuilder._inside_other(occ, e[1], -1):
+			parts.put(e[0], Vector3(e[1].x, _ground(e[1]) + 0.008, e[1].y), e[2], e[3], e[4])
+	for pad: Array in l.get("pads", []):
+		# [middle of its end, along the driveway, half its width, how long]
+		var as_ := dw.duplicate()
+		as_.kind = SLABS if kind == STRIPS else kind
+		if kind == GRAVEL or kind == DIRT:
+			as_.number = (int(dw.number) & ~3) | LOOSE       # (without tracks)
+		var mine := _surface(as_, pad[2], 3.0)
+		var x := Vector2(-pad[1].y, pad[1].x)
+		_band(acc, ground, [[pad[0] - pad[1] * pad[3], x, 0.0, pad[2], pad[2], 0.0, 0.0105], [pad[0], x, pad[3], pad[2], pad[2], 0.0, 0.0105]], mine[0], mine[1])
 
 
-## More room at the end of a driveway: as wide as the garage, or for a second car beside the first.
-func _pad(acc: MapTileBuilder.Acc, ground: GroundDrape, l: Dictionary, pts: PackedVector2Array, along: PackedFloat32Array, tex: Array) -> void:
-	var dw: Dictionary = l.road.dw
-	var end := pts[-1]
-	var d := (end - pts[-2]).normalized()
-	var x := Vector2(-d.y, d.x)
+## The same as roll() in yard_ground.gdshader: whole numbers of 32 bits.
+static func _roll(a: int, b: int) -> float:
+	var h := (a * 0x9e3779b1 + b * 0x85ebca77) & 0xffffffff
+	h ^= h >> 15
+	h = (h * 0x2c1b3c6d) & 0xffffffff
+	h ^= h >> 12
+	h = (h * 0x297a2d39) & 0xffffffff
+	return ((h ^ (h >> 15)) & 0xffff) / 65536.0
+
+
+static func _wander(along: float, piece: float, id: int) -> float:
+	var k := floori(along / piece)
+	return lerpf(_roll(k, id), _roll(k + 1, id), along / piece - k) - 0.5
+
+
+## Places on the cracks that cracks() in yard_ground.gdshader draws between `from` and `to` meters: (to the left, along).
+static func _cracks(half: float, id: int, many: float, from: float, to: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in range(floori(from / ACROSS), ceili(to / ACROSS)):
+		if _roll(k, id) < many:
+			for q in 4:
+				var x := (hash(Vector3i(k, q, id)) % 1000 * 0.002 - 1.0) * (half - 0.05)
+				out.append(Vector2(x, (k + 0.35 + 0.3 * _roll(k, id + 2)) * ACROSS + (_roll(k, id + 1) - 0.5) * 0.45 * x + _wander(x, 0.45, id + 16 + 8 * k) * 0.38))
+	for part in range(floori(from / LENGTHWISE), ceili(to / LENGTHWISE)):
+		for side in 2:
+			if _roll(part, id + 3 + side) < many * 0.75:
+				for q in 5:
+					var y := (part + hash(Vector3i(part, q + 9, id + side)) % 1000 * 0.001) * LENGTHWISE
+					out.append(Vector2((side * 2.0 - 1.0) * half * (0.12 + 0.55 * _roll(side, id + 7)) + _wander(y, 0.55, id + 5 + side) * 0.5, y))
+	return out
+
+
+## Weeds grow out of the cracks and joints of a driveway, along its edges and between its tracks: [[what of YardKit, where, turned
+## how, tint, size], ...]
+static func _weeds(dw: Dictionary, pts: PackedVector2Array, from: float, to: float) -> Array:
+	var out := []
+	if to - from < 1.0:
+		return out
 	var half: float = dw.half
-	var lo := -half
-	var up := half
-	var long := 5.6
-	var rnd: int = int(dw.look) + roundi(end.x * 7.0)
-	if int(l.garage) >= 0:
-		for p: Vector2 in occ.rings[l.garage]:
-			lo = minf(lo, (p - end).dot(x) + 0.15)
-			up = maxf(up, (p - end).dot(x) - 0.15)
-		if pts.size() > 2:
-			for q in pts.size():
-				if pts[q].distance_to(end) < 6.2:
-					lo = minf(lo, (pts[q] - end).dot(x) - half)
-					up = maxf(up, (pts[q] - end).dot(x) + half)
-		lo = maxf(lo, -5.0)
-		up = minf(up, 5.0)
-	elif _share(rnd, 70) < 0.30 and along[-1] > 13.0:
-		var more := 2.3 + 0.5 * _share(rnd, 71)
-		if InteriorBuilder._inside_other(occ, end + x * (half + 1.2) - d * 2.0, -1) or _share(rnd, 72) < 0.5:
-			lo -= more
-		else:
-			up += more
-	else:
-		return
-	if up - lo < half * 2.0 + 0.5:
-		return
-	var kind: int = dw.kind
-	if kind == STRIPS or kind == DIRT:
-		tex = _surface(SLABS if kind == STRIPS else GRAVEL, dw.look, dw.age, 1.0, 4.0)
-	for side: float in [-1.0, 1.0]:
-		var from := half if side > 0.0 else -half
-		var to := up if side > 0.0 else lo
-		var wide := absf(to - from)
-		if wide < 0.4:
+	var id := int(dw.number) * 1024
+	var style := int(dw.number) & 3
+	var rnd: int = hash(Vector3i(dw.number, int(pts[0].x * 7.0), int(pts[0].y * 7.0)))
+	var spots := PackedVector2Array()
+	var odds := 0.0
+	var edge := 0.0                  # weeds per meter of both edges
+	var middle := 0.0                # and between the wheels
+	match int(dw.kind):
+		BLACKTOP:
+			if style == WORN or style == BROKEN:
+				spots = _cracks(half, id, 0.55 if style == WORN else 0.92, from, to)
+				odds = 0.12 if style == WORN else 0.46
+			edge = [0.0, 0.15, 0.3, 0.8][style]
+		SLABS, STRIPS:
+			var size := 1.8 + 0.6 * ((int(dw.number) >> 4) & 3)
+			odds = [0.10, 0.0, 0.16, 0.42][style] * (0.5 + float(dw.age))
+			for k in range(ceili(from / size), ceili(to / size)):
+				for q in 3:
+					var x := (hash(Vector3i(k, q, rnd)) % 1000 * 0.002 - 1.0) * half
+					if dw.kind == SLABS or absf(x) > 0.5:
+						spots.append(Vector2(x, k * size))
+			if style == CRACKED:
+				spots.append_array(_cracks(half, id, 0.75, from, to))
+			edge = [0.10, 0.0, 0.2, 0.6][style]
+			middle = 0.5 if dw.kind == STRIPS else 0.0
+		GRAVEL, DIRT:
+			edge = [0.05, 0.3, 0.6, 0.9][style]
+			middle = [0.0, 0.25, 0.9, 0.7][style]
+		BRICKS:
+			edge = 0.15 * float(dw.age)
+	for q in mini(int((to - from) * edge), 40):
+		spots.append(Vector2((1.0 if hash(Vector2i(q, rnd)) & 1 else -1.0) * (half - 0.12 * _share(rnd, q + 50)), lerpf(from, to, _share(rnd, q + 100))))
+	for q in mini(int((to - from) * middle), 40):
+		spots.append(Vector2(0.45 * (_share(rnd, q + 150) - 0.5), lerpf(from, to, _share(rnd, q + 200))))
+	var sure := spots.size() - mini(int((to - from) * edge), 40) - mini(int((to - from) * middle), 40)
+	for q in spots.size():
+		var p := spots[q]
+		if p.y < from or p.y > to or (q < sure and _share(rnd, q + 300) > odds):
 			continue
-		var m := end + x * (from + to) * 0.5
-		var ok := true
-		for k in 8:
-			for u: float in [-0.48, 0.0, 0.48]:
-				var p := m - d * (0.2 + long * k / 7.0) + x * wide * u
-				ok = ok and not InteriorBuilder._inside_other(occ, p, -1) and not cars._on_road(p, 0.2, 1) and not _on_lane(p, 0.2) and Rect2(1, 1, TILE - 2, TILE - 2).has_point(p)
-				ok = ok and not (crowded(keep, p, 0.1, DRIVE))
-		ok = ok and not cars._fenced(m, m - d * long, wide * 0.5)
-		if not ok:
-			continue
-		var mine := _surface(kind if kind != STRIPS and kind != DIRT else SLABS if kind == STRIPS else GRAVEL, dw.look, dw.age, wide * 0.5, 3.5)
-		_band(acc, ground, [[m - d * long, x, 0.0, wide * 0.5, wide * 0.5, 0.0, 0.0105], [m, x, long, wide * 0.5, wide * 0.5, 0.0, 0.0105]], mine[0], mine[1])
+		var at := _along(pts, p.y)
+		var way: Vector2 = at[1]
+		var c: Vector2 = at[0] + Vector2(-way.y, way.x) * p.x
+		var r := _share(rnd, q + 400)
+		var size := 0.65 + 0.85 * fposmod(r * 7.0, 1.0)
+		var turn := Vector2.from_angle(r * 100.0)
+		var tint: Color = WEEDS[int(r * 97.0) % WEEDS.size()]
+		out.append([YardKit.DANDELION if fposmod(r * 31.0, 1.0) < 0.3 else YardKit.WEED, c, turn, tint, size])
+	return out
 
 
 ## The place on a line that is nearest to p: [meters along, direction there].
@@ -1115,11 +1316,12 @@ func _draw_walk(acc: MapTileBuilder.Acc, ground: GroundDrape, w: Dictionary) -> 
 	var along: PackedFloat32Array = fr[1]
 	var total := along[-1]
 	var h0: float = w.get("h0", 0.0)
-	var h1: float = w.h1
+	var h1: float = maxf(w.h1, 0.010)
+	var level: float = w.level
 	var up := func(s: float) -> float:
 		if h0 > 0.0:
 			return h0 + 0.003
-		return 0.010 + maxf(h1 * (1.0 - (total - 0.2 - s) / StreetEdges.BACK), 0.0) if h1 > 0.0 and s < total - 0.2 else 0.010 + h1 - (0.012 if h1 > 0.0 else 0.0)
+		return 0.010 + clampf(1.0 - (total - 0.2 - level - s) / StreetEdges.BACK, 0.0, 1.0) * (h1 - 0.010)
 	if w.kind == STONES_:
 		var n := maxi(1, int((total - 0.1) / 0.66))
 		for k in n:
@@ -1143,9 +1345,9 @@ func _draw_walk(acc: MapTileBuilder.Acc, ground: GroundDrape, w: Dictionary) -> 
 		col = Color(PEBBLES[look % PEBBLES.size()], 0.5 if look % 2 else 0.75)
 		tex.y = MapTileBuilder.BED + half
 	var stops := along.duplicate()
-	if h1 > 0.0 and h0 == 0.0:
-		stops.append(maxf(total - 0.2 - StreetEdges.BACK, 0.02))
-		stops.append(total - 0.2)
+	if h1 > 0.02 and h0 == 0.0:
+		stops.append(maxf(total - 0.2 - level - StreetEdges.BACK, 0.02))
+		stops.append(maxf(total - 0.2 - level, 0.04))
 	stops.sort()
 	var secs := []
 	var last := -1.0

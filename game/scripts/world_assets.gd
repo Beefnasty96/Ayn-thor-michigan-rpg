@@ -5,6 +5,7 @@ extends RefCounted
 var terrain_material: ShaderMaterial
 var terrain_far_material: ShaderMaterial
 var road_material: ShaderMaterial
+var yard_material: ShaderMaterial        ## driveways, sidewalks, walks and beds
 var building_material: ShaderMaterial
 var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
@@ -44,6 +45,9 @@ func _init() -> void:
 	road_material = ShaderMaterial.new()
 	road_material.shader = load("res://shaders/road.gdshader")
 	road_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	yard_material = ShaderMaterial.new()
+	yard_material.shader = load("res://shaders/yard_ground.gdshader")
+	yard_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	building_material = ShaderMaterial.new()
 	building_material.shader = load("res://shaders/building.gdshader")
