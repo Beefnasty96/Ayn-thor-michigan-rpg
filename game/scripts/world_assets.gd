@@ -167,8 +167,7 @@ static func capitol_materials() -> Array[ShaderMaterial]:
 		var inside := ShaderMaterial.new()
 		inside.shader = shader
 		for m: ShaderMaterial in [outside, inside]:
-			m.set_shader_parameter("surface_color", load("res://textures/surfaces_color.jpg"))
-			m.set_shader_parameter("surface_relief", load("res://textures/surfaces_relief.jpg"))
+			m.set_shader_parameter("surface_color", load("res://textures/surfaces_color.webp"))
 			m.set_shader_parameter("pictures", load("res://textures/capitol.jpg"))
 		var glass := ShaderMaterial.new()
 		glass.shader = load("res://shaders/capitol_glass.gdshader")
