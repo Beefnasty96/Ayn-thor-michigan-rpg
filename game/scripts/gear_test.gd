@@ -5,7 +5,7 @@ extends Node
 ##   ... --gear=1                      in the game: wear a pack, a vest and a belt, light lamps, set up a tent, sleep in it, pack it up
 ##   ... --gear=sheet --shot=out.png   pictures of all things, packed and set up  [--part=packs]
 ##   ... --gear=worn --shot=out.png    pictures of somebody who wears them
-##   ... --gear=camp --shot=out.png    pictures of a camp for families and one for soldiers
+##   ... --gear=camp --shot=out.png    pictures of a camp for families and one for soldiers  [--only=army]
 
 const SHEETS := {
 	"packs": [["day_pack", "backpack", "hydration_pack", "sling_bag", "dry_bag", "hiking_pack", "trekking_pack", "frame_pack", "hunting_pack", "canoe_pack"], ["assault_pack", "molle_ruck", "alice_pack", "army_duffel", "medic_bag", "haversack", "gear_bag"]],
@@ -14,7 +14,8 @@ const SHEETS := {
 	"tents": [["solo_tent", "dome_tent", "big_dome", "tunnel_tent", "tipi_tent", "frame_tent"], ["cabin_tent", "bell_tent", "wall_tent"], ["pup_tent", "arctic_tent", "crew_tent", "camo_net"], ["hunting_blind", "canopy", "tarp", "camp_chair", "camp_stool", "camp_table"]],
 	"kitchen": [["camp_stove", "pack_stove", "mess_kit", "ice_chest", "water_can"], ["canteen", "army_canteen", "big_canteen", "thermos", "trail_bottle", "water_filter", "water_tablets"], ["mre", "trail_meal", "trail_mix", "energy_bar", "hardtack"]],
 	"light": [["propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "matches", "fire_steel"], ["compass", "army_compass", "trail_map", "field_manual", "paracord", "carabiner", "whistle", "signal_mirror", "bear_spray", "walkie_talkie"]],
-	"tools": [["field_radio", "tackle_box", "tomahawk", "folding_shovel"], ["machete", "combat_knife", "bayonet"], ["survival_knife", "folding_saw", "multitool"]],
+	"tools": [["field_radio", "tackle_box", "tomahawk", "folding_shovel"]],
+	"blades": [["machete", "combat_knife", "bayonet", "survival_knife", "folding_saw", "multitool"]],
 }
 
 var main: Node
@@ -24,6 +25,7 @@ var stash: Stash
 var items: ItemTest
 var good := 0
 var bad := 0
+var _only := ""
 
 
 func _check(what: String, ok: bool, more := "") -> void:
@@ -46,6 +48,7 @@ func run(main_: Node, args: Dictionary) -> void:
 	items.player = player
 	items.carry = carry
 	var path: String = args.get("path", "gear.png")
+	_only = args.get("only", "")
 	match args.gear:
 		"rules":
 			_things()
@@ -427,9 +430,24 @@ func _walk_in(r: Dictionary) -> bool:
 
 # ------------------------------------------------------------------ pictures
 
+func _save(path: String, name_: String) -> void:
+	RenderingServer.render_loop_enabled = false          # nobody sees what is before the picture
+	await get_tree().create_timer(0.4).timeout
+	RenderingServer.render_loop_enabled = true
+	for _k in 3:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	path = path.replace(".png", "_%s.png" % name_)
+	get_viewport().get_texture().get_image().save_png(path)
+	print("Saved ", path)
+	RenderingServer.render_loop_enabled = false
+
+
 func _clear_view() -> void:
+	RenderingServer.render_loop_enabled = false
 	main.hud.visible = false
 	main.survivor.hud.visible = false
+	main.prompt.modulate.a = 0.0
 	for a: Array in player._arms():
 		a[1].put(false)
 
@@ -444,13 +462,17 @@ func _sheets(path: String, part: String) -> void:
 		if part != "" and not name_ in part.split(","):
 			continue
 		for v in ([0, 1] if name_ != "tents" else [0]):
-			var cam := food._table((SHEETS[name_] as Array).map(func(row): return row.map(func(id): return Items.make(id, {"v": v + (row.find(id) if v == 0 else row.find(id) * 3 + 1)}))))
+			var cam := food._table((SHEETS[name_] as Array).map(func(row): return row.map(func(id):
+				var it := Items.make(id, {"v": v + (row.find(id) if v == 0 else row.find(id) * 3 + 1)})
+				if v == 1 and Gear.lights(id):
+					Gear.switch(it)
+				return it)))
 			# What lies flat is leaned toward who looks.
 			for g: MeshInstance3D in cam.get_parent().find_children("*", "MeshInstance3D", false, false):
-				if g.mesh is ArrayMesh and g.mesh.get_aabb().size.y < 0.06 and name_ == "tools":
+				if g.mesh is ArrayMesh and g.mesh.get_aabb().size.y < 0.06 and name_ in ["tools", "blades"]:
 					g.basis = Basis(Vector3.RIGHT, 1.1)
 					g.position += Vector3(0, g.mesh.get_aabb().size.z * 0.45, 0)
-			await items._save(path, "%s_%d" % [name_, v])
+			await _save(path, "%s_%d" % [name_, v])
 			cam.get_parent().queue_free()
 	if part == "" or "up" in part.split(","):
 		await _set_up_sheet(path)
@@ -501,7 +523,7 @@ func _set_up_sheet(path: String) -> void:
 			cam.position = Vector3(0, need * 0.75, z * 0.5 + need * 1.05)
 			cam.look_at(root.global_position + Vector3(0, 0.4, z * 0.5))
 			cam.make_current()
-			await items._save(path, "%s_%d" % [name_, v])
+			await _save(path, "%s_%d" % [name_, v])
 			root.queue_free()
 
 
@@ -514,6 +536,8 @@ func _worn_views(path: String) -> void:
 	cam.fov = 40.0
 	for set_: Array in [["hiker", ["trekking_pack", "fanny_pack"], "foam_pad", 0], ["soldier", ["molle_ruck", "plate_carrier", "pistol_belt"], "sleep_system", 2], ["veteran", ["alice_pack", "web_gear", "butt_pack"], "wool_blanket", 0],
 			["hunter", ["hunting_pack", "hunting_vest"], "", 0], ["angler", ["day_pack", "fishing_vest"], "sleeping_bag", 1], ["police", ["assault_pack", "tactical_vest"], "", 3], ["rig", ["chest_rig", "sling_bag"], "", 1], ["old", ["frame_pack"], "sleeping_bag", 0]]:
+		if _only != "" and not set_[0] in _only.split(","):
+			continue
 		carry.list = carry.list.filter(func(it): return it.id in Carry.TOOLS)
 		for it: Dictionary in carry.list:
 			it.erase("on")
@@ -529,7 +553,7 @@ func _worn_views(path: String) -> void:
 			cam.global_position = player.global_position + b * v[1]
 			cam.look_at(player.global_position + Vector3.UP * 1.0)
 			cam.make_current()
-			await items._save(path, "%s_%s" % [set_[0], v[0]])
+			await _save(path, "%s_%s" % [set_[0], v[0]])
 	cam.queue_free()
 
 
@@ -556,6 +580,8 @@ func _camp(path: String) -> void:
 			[["ice_chest", -2.7, -1.5, 0.6, 1], ["storm_lantern", 1.2, 0.4, 0.3, 0], ["hiking_pack", 2.2, -2.9, -0.3, 1], ["trekking_pack", 2.8, -2.8, 0.2, 4], ["propane_lantern", -1.4, 0.4, 0.0, 0], ["fishing_rod", 2.7, 0.6, 0.4, 0], ["tackle_box", 2.2, 0.0, -0.4, 0]]],
 			["army", [["crew_tent", -3.6, -4.4, 0.3, 0], ["arctic_tent", 1.6, -5.4, 0.0, 0], ["pup_tent", 5.4, -2.8, -0.7, 2], ["army_cot", -3.4, 0.0, 1.0, 0], ["sleep_system", 2.8, -0.6, -0.5, 0], ["bivy", 4.2, 0.6, -0.6, 1], ["camo_net", -7.6, -0.6, 0.2, 0], ["firewood", 0.2, -0.6, 0.0, 0]],
 			[["molle_ruck", -1.2, -2.3, 0.2, 1], ["alice_pack", -0.4, -2.6, -0.1, 0], ["army_duffel", 0.5, -2.7, 0.1, 0], ["water_can", -1.8, -1.6, 0.5, 0], ["field_radio", 1.6, -2.4, -0.4, 0], ["mre", 0.9, 0.7, 0.5, 2], ["folding_shovel", 1.9, 0.6, 0.6, 0], ["plate_carrier", -1.7, 0.5, 0.4, 1], ["army_canteen", 1.3, 0.2, 0.0, 0]]]]:
+		if _only != "" and _only != camp[0]:
+			continue
 		for e: Array in camp[1]:
 			put.call(e[0], e[1], e[2], e[3], e[4])
 		for e: Array in camp[2]:
@@ -570,7 +596,7 @@ func _camp(path: String) -> void:
 			cam.global_position = mid + v[1]
 			cam.look_at(mid + v[2])
 			cam.make_current()
-			await items._save(path, "%s_%s" % [camp[0], v[0]])
+			await _save(path, "%s_%s" % [camp[0], v[0]])
 		cam.queue_free()
 		for r: Dictionary in laid._all():
 			laid.take(r)

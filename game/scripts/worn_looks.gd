@@ -58,21 +58,28 @@ func dress() -> void:
 		return
 	var chest_at := sk.get_bone_global_rest(chest).origin
 	var hips_at := sk.get_bone_global_rest(hips).origin
-	var back := chest_at.z - BACK
+	var back := chest_at.z - BACK - (0.035 if not carry.worn("chest").is_empty() else 0.0)
 	# The pack stands on its foot against the back, its front to the rear.
 	var deep := 0.0
 	var pack := carry.worn("pack")
 	if not pack.is_empty():
 		deep = (ItemLooks.of(pack).box as AABB).size.z
-		_hang(chest, pack, Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, hips_at.y + 0.05, back - deep * 0.5)))
-		_bedroll(chest, pack, Vector3(0.0, hips_at.y + 0.05, back - deep * 0.5), (ItemLooks.of(pack).box as AABB).size.y)
+		# (A tall one reaches further down, unless something hangs there.)
+		var low: float = 0.05 - (0.0 if carry.worn("waist").get("id", "") == "butt_pack" else clampf((ItemLooks.of(pack).box as AABB).size.y - 0.56, 0.0, 0.14))
+		_hang(chest, pack, Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, hips_at.y + low, back - deep * 0.5)))
+		_bedroll(chest, pack, Vector3(0.0, hips_at.y + low, back - deep * 0.5), (ItemLooks.of(pack).box as AABB).size.y)
 	# A vest or a rig sits on the chest, a bag round the hips: both are made round a body (GearMaker), a little bigger than most.
 	var vest := carry.worn("chest")
 	if not vest.is_empty():
-		_hang(chest, vest, Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 1.0, 1.0)), Vector3(0.0, hips_at.y + VEST, chest_at.z + 0.012)))
+		_wrap(chest, vest, Vector3(0.0, hips_at.y + VEST, chest_at.z + 0.012))
+	elif not pack.is_empty():
+		var army: bool = pack.id in ["assault_pack", "molle_ruck", "alice_pack", "army_duffel", "medic_bag", "haversack"]
+		if not pack.id in ["sling_bag", "haversack", "army_duffel", "gas_mask_bag"]:
+			_wrap(chest, {"id": "pack_straps", "v": 1 if army else 0}, Vector3(0.0, hips_at.y + VEST, chest_at.z + 0.012))
+			shown.pop_back()
 	var waist := carry.worn("waist")
 	if not waist.is_empty():
-		_hang(hips, waist, Transform3D(Basis.IDENTITY, Vector3(0.0, hips_at.y + WAIST, hips_at.z + 0.012)))
+		_wrap(hips, waist, Vector3(0.0, hips_at.y + WAIST, hips_at.z + 0.012))
 	# The long weapon lies flat on the back, or on the pack.
 	var long := carry.worn("back")
 	if not long.is_empty():
@@ -100,9 +107,14 @@ func _bedroll(chest: int, pack: Dictionary, foot: Vector3, high: float) -> void:
 		for it: Dictionary in pack.get("holds", []):
 			if it.id == id:
 				var box: AABB = ItemLooks.of(it).box
-				var on_top: bool = not carry.worn("waist").is_empty()
+				var on_top: bool = carry.worn("waist").get("id", "") == "butt_pack"
 				_hang(chest, it, Transform3D(Basis(Vector3.UP, PI), foot + Vector3(0.0, high - 0.02 if on_top else -box.size.y + 0.01, 0.0)))
 				return
+
+
+## What goes round the body, as it was made round its middle (a thing by itself is put on its foot and in its center).
+func _wrap(bone: int, it: Dictionary, middle: Vector3) -> void:
+	_hang(bone, it, Transform3D(Basis.IDENTITY, middle) * (ItemLooks.of(it).get("moved", Transform3D.IDENTITY) as Transform3D).affine_inverse())
 
 
 ## to: where it is on a body that stands at rest.

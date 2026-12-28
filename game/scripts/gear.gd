@@ -136,6 +136,8 @@ const SETS := {
 	"camp_chair": "Unfold it", "camp_stool": "Unfold it", "camp_table": "Unfold it", "firewood": "Build a campfire",
 }
 const FIRE := "firewood"
+## What one sees of a pack from in front. Nobody finds or carries it by itself (WornLooks).
+const STRAPS := {"n": "Straps", "lb": 0.0, "look": ["gear", "pack_straps"]}
 const STRIKERS := ["lighter", "matches", "fire_steel"]        ## one of these lights a fire
 
 ## How well somebody sleeps: [how much of a good night, to what cold it keeps them warm in degrees Fahrenheit (or null)]. A bag and a pad

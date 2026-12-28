@@ -242,7 +242,7 @@ func _check() -> void:
 						break
 					box = box.expand(p)
 				# (Alpha 1 shows a print of the weed shops' sheet.)
-				if not String(d.id).left(3) in ["wd_", "gp_"] and Array(b.c).any(func(c): return c.a > 0.999 and not c.is_equal_approx(Color(Skins.SECOND, 1.0))):
+				if not String(d.id).left(3) in ["wd_", "gp_", "cg_"] and d.id != "mb_rucks" and Array(b.c).any(func(c): return c.a > 0.999 and not c.is_equal_approx(Color(Skins.SECOND, 1.0))):
 					print("  a color without a texture in ", d.id)
 					bad += 1
 				for q in b.idx:

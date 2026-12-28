@@ -561,7 +561,7 @@ func _worn() -> void:
 	var full: bool = refused.size() == 1 and (pack.holds as Array).any(func(o): return o.id == "hatchet")
 	pick.call(1, "pistol")
 	lists.wear()
-	var off: bool = carry.worn("belt1").is_empty() and carry.has("pistol") and lists._groups[1].any(func(g): return g.title == "Free: belt")
+	var off: bool = carry.worn("belt1").is_empty() and carry.has("pistol") and lists._groups[1].any(func(g): return g.title == "Free: chest, waist, belt")
 	pick.call(1, "hatchet", pack)
 	lists.wear()
 	_check("two on the belt", hammer.get("id", "") == "hammer" and not (pack.holds as Array).has(hammer) and full and off and carry.worn("belt1").get("id", "") == "hatchet"
@@ -570,7 +570,7 @@ func _worn() -> void:
 	pick.call(1, "baseball_bat")
 	lists.wear()
 	_check("a bat on the back", is_same(carry.worn("back"), bat) and carry.has("fire_axe") and not carry.list.any(func(o): return o.id == "fire_axe" and o.has("on"))
-		and Items.note(bat) == "on your back" and carry.free_places() == "", "free: %s" % carry.free_places())
+		and Items.note(bat) == "on your back" and carry.free_places() == "chest, waist", "free: %s" % carry.free_places())
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var seen: Array = main.worn_looks.shown.map(func(s): return s[0])
@@ -682,7 +682,7 @@ func _kept(it: Dictionary) -> void:
 	_check("the same things", same, ", ".join(odd))
 	_check("and what is in the bags and bottles", packed[0] == Items.all_in(carry.list).size() and absf(packed[1] - carry.weight()) < 0.01,
 		"%d things with those in bags, %.1f lb" % [Items.all_in(carry.list).size(), carry.weight()])
-	_check("and what is worn", packed[2] == Carry.SLOTS.map(func(s): return carry.worn(s).get("id", "")) and packed[2].count("") == 0, "%s" % [packed[2]])
+	_check("and what is worn", packed[2] == Carry.SLOTS.map(func(s): return carry.worn(s).get("id", "")) and packed[2].count("") == 2, "%s" % [packed[2]])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(kept.file))
 
 

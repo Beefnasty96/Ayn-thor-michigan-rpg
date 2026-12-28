@@ -56,6 +56,8 @@ static func info(id: String) -> Dictionary:
 		return ItemKinds.ALL[id]
 	if Gear.ALL.has(id):
 		return Gear.ALL[id]
+	if id == "pack_straps":
+		return Gear.STRAPS
 	if Foods.kinds.has(id):
 		return Foods.kinds[id]
 	if FurnitureCatalog.has(id):

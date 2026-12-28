@@ -35,7 +35,7 @@ static func of(it: Dictionary) -> Dictionary:
 		buf.n[q] = turn.basis * buf.n[q]
 	if Foods.has(it.id) and Foods.stage(it) == 2:
 		_rot(buf)
-	_kept[key] = {"mesh": buf.mesh(), "box": _box(buf.v), "buf": buf, "mat": null, "turn": Transform3D.IDENTITY}
+	_kept[key] = {"mesh": buf.mesh(), "box": _box(buf.v), "buf": buf, "mat": null, "turn": Transform3D.IDENTITY, "moved": turn}
 	return _kept[key]
 
 

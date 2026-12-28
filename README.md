@@ -1101,6 +1101,40 @@ ten times faster than in reality.
 Automated checks (`food_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--food=rules` or `--food=1`.
 Pictures: `--food=sheet`, `--food=body` or `--food=views` with `--shot=out.png`, without `--headless`.
 
+## Camping gear and army gear
+
+![Packs](docs/screenshots/gear/packs.jpg)
+![Vests, belts and first aid](docs/screenshots/gear/vests.jpg)
+![Tents](docs/screenshots/gear/tents.jpg)
+![A family's camp](docs/screenshots/gear/camp_family.jpg)
+![A camp of soldiers](docs/screenshots/gear/camp_army.jpg)
+
+About a hundred things for people who sleep outside, half of them from outdoor shops and half from the army (`gear.gd`).
+
+* **Packs.** 15 kinds for the back, from a day pack to a trekking pack and a rucksack that holds 80 lb. Each holds a certain weight and
+  takes a share of it off. A sleeping bag, pad or blanket in the pack is seen rolled up under it.
+* **Two new places to wear things:** chest (fishing and hunting vest, tactical vest, plate carrier, chest rig, web gear) and waist
+  (fanny pack, butt pack, pistol belt). They have pockets. A plate carrier stops most bites and scratches to the chest and belly.
+* **17 tents and shelters** to set up anywhere there is room, R3 in the inventory: backpacking, dome, six-person dome, tunnel, A-frame, family, tipi,
+  bell, canvas wall, hunting blind, canopy, army pup, crew and arctic tent, tarp, camouflage net and bivy sack. One can walk into seven of
+  them. They hold things, and hold X packs them up again once they are empty. What is too heavy to carry lies packed on the ground.
+* **Sleep.** Sleeping bags, pads, cots and blankets can be rolled out. How much an hour's sleep is worth depends on it: bare ground in a tent
+  22 %, a sleeping bag 42 %, one on a pad 72 %, on a cot up to 100 %, as in a bed. In a tent zombies only wake you from 7 m on instead of 12.
+* **Light.** Lanterns, headlamps, an angle-head flashlight and glow sticks are switched on with R3 (in the inventory) or B (looking at
+  them), and light up what is around them, carried or put down. A glow stick lasts eight hours. Firewood and a match, a lighter or a fire steel make
+  a campfire that burns for three hours.
+* **Tools.** A folding shovel digs like the big one, a headlamp or angle-head light does for the flashlight, and all knives open cans.
+* **Food and water.** MREs, freeze-dried meals, trail mix, energy bars and crackers from 1962; canteens, water cans and a thermos hold what bottles hold.
+* **Where it is** (`gear_loot.gd`, `furniture_gear.gd`). Racks and crates in outdoor, gun and pawn shops; footlockers, wall
+  lockers, supply rooms and bunkers of the army; garages, attics and closets of homes; tents and coolers on campgrounds; police and fire stations; trunks of cars.
+* **Not yet:** camp stoves don't cook, water filters don't clean water, and compasses, radios, bear spray, machetes and tomahawks are only things.
+
+**Code.** `gear.gd` has all the rules, `gear_maker.gd` draws everything (packed and set up), `furniture_gear.gd` is what stands there once
+it is set up. `Placer.unpack()` and `pack_up()` set up and pack, `Sleeper.lie_down()` asks `Gear.comfort()`, `Laid` has the lights.
+
+Automated checks (`gear_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--gear=rules` or `--gear=1`.
+Pictures: `--gear=sheet [--part=packs,tents,up]`, `--gear=worn` or `--gear=camp` with `--shot=out.png`, without `--headless`.
+
 ## Moving furniture, and a truck as a base
 
 ![Placing a cabinet](docs/screenshots/moving/placing.jpg)

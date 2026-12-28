@@ -449,7 +449,7 @@ func _hoop(y: float, high: float, rx: float, rz: float, c: Color, n := 18) -> vo
 	_loft([a, b], c, Vector3(0, y, 0))
 
 
-const HIPS := Vector2(0.170, 0.130)      ## half of how wide and how deep a belt is
+const HIPS := Vector2(0.198, 0.160)      ## half of how wide and how deep a belt is
 
 
 func _g_fanny_pack(v: int) -> void:
@@ -487,7 +487,7 @@ func _g_pistol_belt(v: int) -> void:
 
 # ---- on the chest: rings round a body, front towards z, foot at the belly
 
-const CHEST := Vector2(0.185, 0.128)     ## half of how wide and how deep a vest is
+const CHEST := Vector2(0.212, 0.170)     ## half of how wide and how deep a vest is
 
 
 ## A vest without sleeves: from y 0 to `high`, with holes for the arms, open at the neck. zip: closed in front by a line.
@@ -538,6 +538,15 @@ func _g_chest_rig(v: int) -> void:
 
 
 ## Belt, braces and pouches, as everybody had them from Korea to the nineties.
+## v: 0 to 2 dark, olive, tan.
+func _g_pack_straps(v: int) -> void:
+	var c: Color = [_look_as(Color(0.13, 0.13, 0.14), K.CLOTH), _dim(DRAB, 0.80), _dim(SAND, 0.80)][posmod(v, 3)]
+	for s: float in [-1.0, 1.0]:
+		_band([Vector3(s * 0.185, 0.03, 0.02), Vector3(s * 0.150, 0.08, 0.135), Vector3(s * 0.118, 0.18, 0.176), Vector3(s * 0.108, 0.30, 0.160), Vector3(s * 0.102, 0.40, 0.100), Vector3(s * 0.098, 0.435, 0.02), Vector3(s * 0.092, 0.40, -0.10)], Vector3(1.0, 0.0, -s * 0.25), 0.058, c)
+	_band([Vector3(-0.112, 0.245, 0.174), Vector3(0.0, 0.243, 0.184), Vector3(0.112, 0.245, 0.174)], Vector3.UP, 0.020, c)
+	_clip(0, 0.244, 0.186, 0.014)
+
+
 func _g_web_gear(v: int) -> void:
 	var c: Color = [DRAB, CANVAS, DRAB, W.of(W.GP_CAMO, 0.9)][posmod(v, 4)]
 	var web := _dim(DRAB, 0.86)
@@ -624,7 +633,7 @@ func _g_hunting_vest(v: int) -> void:
 
 func _g_sleeping_bag(v: int) -> void:
 	var c := _civil(v)
-	_roll(Vector3.ZERO, 0.115, 0.225, _look_as(c, K.QUILT), _look_as([Color(0.72, 0.30, 0.24), Color(0.40, 0.46, 0.60), Color(0.62, 0.56, 0.40)][posmod(v, 3)], K.PLAID), WEB, 13)
+	_roll(Vector3.ZERO, 0.115, 0.225, _look_as(c, K.CLOTH), _look_as([Color(0.72, 0.30, 0.24), Color(0.40, 0.46, 0.60), Color(0.62, 0.56, 0.40)][posmod(v, 3)], K.PLAID), WEB, 13)
 
 
 func _g_mummy_bag(v: int) -> void:
@@ -632,7 +641,7 @@ func _g_mummy_bag(v: int) -> void:
 
 
 func _g_kids_bag(v: int) -> void:
-	var c: Color = [_look_as(Color(0.90, 0.46, 0.62), K.QUILT), _look_as(Color(0.24, 0.52, 0.80), K.QUILT), _look_as(Color(0.40, 0.68, 0.34), K.QUILT), _look_as(Color(0.55, 0.38, 0.70), K.QUILT)][posmod(v, 4)]
+	var c: Color = [_look_as(Color(0.90, 0.46, 0.62), K.CLOTH), _look_as(Color(0.24, 0.52, 0.80), K.CLOTH), _look_as(Color(0.40, 0.68, 0.34), K.CLOTH), _look_as(Color(0.55, 0.38, 0.70), K.CLOTH)][posmod(v, 4)]
 	_roll(Vector3.ZERO, 0.092, 0.17, c, _look_as(Color(0.95, 0.82, 0.30), K.CLOTH), WEB, 12)
 	# Stars.
 	for q in 5:
@@ -698,7 +707,7 @@ func _g_wool_blanket(_v: int) -> void:
 
 
 func _g_poncho_liner(v: int) -> void:
-	var c: Color = W.of(W.GP_CAMO, 0.92) if posmod(v, 2) == 0 else _look_as(DRAB, K.QUILT)
+	var c: Color = W.of(W.GP_CAMO, 0.92) if posmod(v, 2) == 0 else _look_as(DRAB, K.CLOTH)
 	for q in 2:
 		soft(-0.17, 0.17, 0.04 * q, 0.04 * (q + 1), -0.12, 0.12 - 0.004 * q, 0.018, c if q == 0 else _dim(c, 0.92))
 	_band([Vector3(0, 0.0, 0.123), Vector3(0, 0.082, 0.118), Vector3(0, 0.082, -0.12)], Vector3.RIGHT, 0.02, _dim(DRAB, 0.6))
@@ -1342,8 +1351,20 @@ func _look_v() -> int:
 
 
 ## Something soft that lies there: rings along z from the head (z 0) to the feet. wide and high: of each ring.
-func _lying_bag(rows: Array, c: Color) -> void:
+func _lying_bag(rows: Array, c: Color, puffy := false) -> void:
 	var rings := []
+	if puffy:
+		# Chambers full of down: a seam every eight inches.
+		var full := rows
+		rows = [full[0]]
+		for k in range(1, 20):
+			var z := _dp * k / 20.0
+			var i := 0
+			while float(full[i + 1][0]) < z:
+				i += 1
+			var f := inverse_lerp(full[i][0], full[i + 1][0], z)
+			rows.append([z, lerpf(full[i][1], full[i + 1][1], f), lerpf(full[i][2], full[i + 1][2], f) * (1.0 if k % 2 == 0 else 0.86)])
+		rows.append(full[-1])
 	for r: Array in rows:
 		var ring := []
 		for q in 9:
@@ -1360,10 +1381,11 @@ func _cg_bag() -> void:
 	match String(_d.pack):
 		"sleeping_bag", "kids_bag":
 			var kid: bool = _d.pack == "kids_bag"
-			var c: Color = _look_as(_civil(v), K.QUILT) if not kid else [_look_as(Color(0.90, 0.46, 0.62), K.QUILT), _look_as(Color(0.24, 0.52, 0.80), K.QUILT), _look_as(Color(0.40, 0.68, 0.34), K.QUILT), _look_as(Color(0.55, 0.38, 0.70), K.QUILT)][posmod(v, 4)]
+			var c: Color = _look_as(_civil(v), K.CLOTH) if not kid else [_look_as(Color(0.90, 0.46, 0.62), K.CLOTH), _look_as(Color(0.24, 0.52, 0.80), K.CLOTH), _look_as(Color(0.40, 0.68, 0.34), K.CLOTH), _look_as(Color(0.55, 0.38, 0.70), K.CLOTH)][posmod(v, 4)]
 			var lining := _look_as([Color(0.72, 0.30, 0.24), Color(0.40, 0.46, 0.60), Color(0.62, 0.56, 0.40)][posmod(v, 3)], K.PLAID) if not kid else _look_as(Color(0.95, 0.82, 0.30), K.CLOTH)
 			soft(0.0, _w, 0.004, _h * 0.42, 0.0, _dp, 0.018, c)
-			soft(0.0, _w, _h * 0.36, _h, 0.42, _dp, 0.03, c)
+			for k in 7:
+				soft(0.0, _w, _h * 0.36, _h, 0.42 + (_dp - 0.42) * k / 7.0, 0.42 + (_dp - 0.42) * (k + 1) / 7.0, 0.028, c)
 			# Turned back at the top so that one sees the lining.
 			soft(0.012, _w - 0.012, _h * 0.40, _h * 0.44, 0.012, 0.44, 0.004, lining)
 			quad(Vector3(_w * 0.36, _h + 0.004, 0.40), Vector3(_w, _h + 0.006, 0.40), Vector3(_w, _h + 0.012, 0.86), Vector3(_w * 0.96, _h + 0.010, 0.88), Vector3.UP, lining, Vector2.ZERO, Vector2(0.5, 0), Vector2(0.5, 0.5), Vector2(0.45, 0.5))
@@ -1373,11 +1395,11 @@ func _cg_bag() -> void:
 					_loft_label(Vector3(_w * (0.25 + 0.5 * (q % 2)), _h + 0.0015, 0.62 + q * 0.13), 0.06, 0.06, _look_as(Color(0.96, 0.90, 0.40), K.PAINT))
 		_:
 			var army: bool = _d.pack in ["sleep_system", "bivy"]
-			var c: Color = _look_as(_civil(v + (5 if _d.pack == "winter_bag" else 1)), K.QUILT)
+			var c: Color = _look_as(_civil(v + (5 if _d.pack == "winter_bag" else 1)), K.CLOTH)
 			if army:
 				c = [W.of(W.GP_CAMO), DRAB, SAND, W.of(W.GP_CAMO, 0.85)][posmod(v, 4)] if _d.pack == "sleep_system" else _army(v + 1)
 			var full := _h
-			_lying_bag([[0.0, _w * 0.30, full * 0.30], [0.05, _w * 0.56, full * 0.72], [0.22, _w * 0.72, full * 0.92], [0.42, _w, full], [0.9, _w * 0.94, full], [1.5, _w * 0.72, full * 0.94], [_dp - 0.10, _w * 0.60, full * 0.96], [_dp, _w * 0.44, full * 0.45]], c)
+			_lying_bag([[0.0, _w * 0.30, full * 0.30], [0.05, _w * 0.56, full * 0.72], [0.22, _w * 0.72, full * 0.92], [0.42, _w, full], [0.9, _w * 0.94, full], [1.5, _w * 0.72, full * 0.94], [_dp - 0.10, _w * 0.60, full * 0.96], [_dp, _w * 0.44, full * 0.45]], c, not army)
 			# The hole for the face.
 			inside(Transform3D(Basis(Vector3.RIGHT, 0.10), Vector3(_w * 0.5, full * 0.90, 0.21)), func():
 				turned(0, 0, [Vector2(0.10, 0.0), Vector2(0.13, 0.012), Vector2(0.115, 0.022)], 12, _dim(c, 0.72), 1.0, 1.15)
@@ -1403,7 +1425,7 @@ func _cg_pad() -> void:
 			soft(0.04, _w - 0.04, _h - 0.01, _h + 0.075, 0.05, 0.30, 0.04, _dim(c, 1.06))
 		_:
 			# A blanket spread out, one corner folded over.
-			var c: Color = BLANKET if _d.pack == "wool_blanket" else W.of(W.GP_CAMO, 0.92) if posmod(v, 2) == 0 else _look_as(DRAB, K.QUILT)
+			var c: Color = BLANKET if _d.pack == "wool_blanket" else W.of(W.GP_CAMO, 0.92) if posmod(v, 2) == 0 else _look_as(DRAB, K.CLOTH)
 			soft(0, _w, 0.003, _h, 0, _dp, 0.008, c)
 			soft(_w * 0.10, _w * 0.62, _h, _h + 0.012, _dp * 0.28, _dp * 0.36, 0.006, c)
 			quad(Vector3(_w, _h + 0.004, 0.0), Vector3(_w, _h + 0.004, 0.42), Vector3(_w - 0.42, _h + 0.014, 0.42), Vector3(_w - 0.42, _h + 0.014, 0.41), Vector3.UP, _dim(c, 0.86), Vector2.ZERO, Vector2(0.4, 0), Vector2(0.4, 0.4), Vector2(0.4, 0.4))
@@ -1825,8 +1847,8 @@ func _cg_net() -> void:
 			quad(p[0], p[1], p[2], p[3], nrm, _dim(c, rng.randf_range(0.70, 1.0)), Vector2(p[0].x, p[0].z), Vector2(p[1].x, p[1].z), Vector2(p[2].x, p[2].z), Vector2(p[3].x, p[3].z))
 	detail(true)
 	for q in 60:
-		var x := rng.randf_range(0.05, _w - 0.05)
-		var z := rng.randf_range(0.05, _dp - 0.05)
+		var x := rng.randf_range(0.62, _w - 0.62)          # (its edge slopes)
+		var z := rng.randf_range(0.62, _dp - 0.62)
 		var y: float = high.call(int(x / _w * n), int(z / _dp * n)) - 0.02
 		var d := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized() * 0.09
 		_tri(Vector3(x, y, z) - d, Vector3(x, y, z) + d, Vector3(x, y, z) + Vector3(d.z, rng.randf_range(-0.22, 0.10), -d.x), Vector3(d.z, 0.2, -d.x).normalized(), _dim(c, rng.randf_range(0.6, 1.0)))
@@ -1905,7 +1927,7 @@ func _cg_campfire() -> void:
 		var out := 0.0 if q == 0 else r * 0.30
 		var high := 0.52 if q == 0 else rng.randf_range(0.26, 0.42)
 		var p := Vector2(m.x + cos(a) * out, m.y + sin(a) * out)
-		turned(p.x, p.y, [Vector2(0.03, 0.06), Vector2(0.065, 0.12), Vector2(0.04, high * 0.65), Vector2(0, high)], 5, Color([Color(1.0, 0.56, 0.12), Color(1.0, 0.78, 0.24), Color(0.98, 0.36, 0.08)][q % 3], K.AM_LAMP / 255.0))
+		turned(p.x, p.y, [Vector2(0.03, 0.06), Vector2(0.065, 0.12), Vector2(0.04, high * 0.65), Vector2(0, high)], 5, Color([Color(1.0, 0.50, 0.08), Color(1.0, 0.72, 0.18), Color(1.0, 0.32, 0.04)][q % 3], K.AM_LAMP / 255.0))
 
 
 # ------------------------------------------------------------------ in shops, garages and barracks
