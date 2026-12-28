@@ -1,7 +1,7 @@
 class_name ZombieShow
 extends Node3D
 ## A zombie to shoot at: stands where it is put and goes through its moves, as far as its injuries let it. Only a
-## destroyed brain stops it for good. It doesn't hunt yet.
+## destroyed brain stops it for good. It doesn't hunt yet, but it goes for whoever comes within reach (ZombieGrabs).
 
 ## [move, seconds]. Which list it follows depends on what still works.
 const STANDING := [["idle", 4.4], ["walk", 5.1], ["idle", 2.2], ["attack", 1.5], ["run", 2.9]]
@@ -20,6 +20,7 @@ var _act := -1
 var _left := 0.0
 var _gone := 0.0
 var _wounds: Array[Vector4] = []
+var _facing := INF                   ## the way it turns to, while it goes for somebody
 
 
 func setup(world: WorldStreamer, kind: String) -> void:
@@ -67,8 +68,11 @@ func _process(delta: float) -> void:
 			queue_free()
 		return
 	_left -= delta
+	if _facing != INF:
+		rotation.y = rotate_toward(rotation.y, _facing, delta * (2.0 if down else 7.0))
 	if _left > 0.0:
 		return
+	_facing = INF
 	var acts := _acts()
 	_act = (_act + 1) % acts.size()
 	_left = acts[_act][1]
@@ -81,6 +85,24 @@ func _process(delta: float) -> void:
 		actor.play(move, 0.3)
 	else:
 		actor.act(move)
+
+
+## Goes for somebody within reach who stands at `at`. Returns the seconds until its hands get there.
+func lunge(at: Vector3) -> float:
+	_facing = atan2(global_position.x - at.x, global_position.z - at.z)
+	_act = -1
+	if down:
+		actor.act("crawl_attack_r" if injuries.arm_works("r") else "crawl_attack_l")
+		_left = 1.4
+		return 0.71
+	actor.act("attack", 0.08)
+	_left = 1.35
+	return 0.63
+
+
+## Is it still at it? A blow or a shot stops it.
+func lunging() -> bool:
+	return not dead and _facing != INF and String(actor.moves.assigned_animation) in ["attack", "crawl_attack_l", "crawl_attack_r"]
 
 
 ## The stretches of this body a bullet flying from a to b goes through.
@@ -111,7 +133,7 @@ func shot(part: Dictionary, speed: float, left: float) -> Dictionary:
 		_mark(part.uv_out, part.uv_scale, 0.09 if did.destroyed else 0.04)
 	react(did.destroyed)
 	return {"kind": actor.kind, "flesh": part.part, "part": did.part, "damage": did.damage, "destroyed": did.destroyed,
-		"left": injuries.left[did.part] if did.part != "" else 0.0, "killed": dead and not was_dead,
+		"left": injuries.left[did.part] if did.part != "" else 0.0, "killed": dead and not was_dead, "corpse": was_dead,
 		"speed": speed, "speed_out": left, "joules": joules}
 
 
@@ -151,7 +173,7 @@ func blow(a: Vector3, b: Vector3, joules: float, sharp: bool) -> Dictionary:
 		if injuries.chop(bone, joules):
 			off = _sever(bone, hit.enter.lerp(hit.exit, 0.5), (b - a).normalized())
 	react(did.destroyed or off != "")
-	return {"part": did.part, "damage": did.damage, "destroyed": did.destroyed, "severed": off, "killed": dead and not was_dead}
+	return {"part": did.part, "damage": did.damage, "destroyed": did.destroyed, "severed": off, "killed": dead and not was_dead, "corpse": was_dead}
 
 
 ## Takes a limb off across the bone, as near to `at` as makes sense.
