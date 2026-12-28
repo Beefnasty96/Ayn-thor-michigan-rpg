@@ -219,7 +219,7 @@ static func _stadium_shader(name_: String, indoor: bool) -> Shader:
 
 
 ## What they play on: `look` holds the uniforms of field.gdshader.
-static func field_material(look: Dictionary, indoor: bool) -> ShaderMaterial:
+static func pitch_material(look: Dictionary, indoor: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _stadium_shader("field", indoor)
 	m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.webp"))

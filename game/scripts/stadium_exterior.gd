@@ -92,7 +92,7 @@ static func show_parts(node: Node3D, made: Dictionary, indoor: bool) -> void:
 	put.call(made.get("nets"), WorldAssets.net_material(), "StadiumNets", false, 0.0, 260.0)
 	put.call(made.get("panes"), WorldAssets.mall_pane_material(), "StadiumGlass", false)
 	for f: Array in made.get("fields", []):
-		put.call(f[0], WorldAssets.field_material(f[1], indoor), "Field", false)
+		put.call(f[0], WorldAssets.pitch_material(f[1], indoor), "Field", false)
 	for p: Array in made.get("parts", []):
 		# Rows of seats up close, a slope from afar: both measured to the middle of the piece.
 		if p[0] == null:
