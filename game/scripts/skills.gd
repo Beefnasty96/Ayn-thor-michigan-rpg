@@ -24,6 +24,7 @@ const LIST := {
 	"reloading": {"name": "Reloading", "group": "Fighting", "start": 0, "does": "You reload faster", "by": "Reloading"},
 	"first_aid": {"name": "First aid", "group": "Working", "start": 0, "does": "You treat wounds faster, bandages last longer, broken bones heal faster", "by": "Treating wounds"},
 	"mechanics": {"name": "Mechanics", "group": "Working", "start": 0, "does": "You can work on more parts of a car, and break fewer", "by": "Working on cars"},
+	"cooking": {"name": "Cooking", "group": "Working", "start": 0, "does": "Food takes longer to burn while you do something else", "by": "Cooking meals"},
 }
 
 var still := false                   ## nothing is learned (other automated tests)

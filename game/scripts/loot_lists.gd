@@ -95,8 +95,10 @@ func hint(pad: bool) -> String:
 ## A line about the picked thing, if it is food: calories, how fresh it is, what it needs; or a pot: what it is for.
 func about() -> String:
 	var g := picked()
-	if not g.is_empty() and not g.all.is_empty() and ItemKinds.COOKWARE.has(g.all[-1].id):
-		return ItemKinds.about_pot(g.all[-1].id)
+	if not g.is_empty() and not g.all.is_empty() and Cooking.is_pot(g.all[-1].id):
+		return ItemKinds.about_pot(g.all[-1].id) + ("  In it: %s." % Cooking.says(g.all[-1]) if not Cooking.empty(g.all[-1]) else "")
+	if not g.is_empty() and not g.all.is_empty() and ItemKinds.ABOUT.has(g.all[-1].id):
+		return "%s: %s" % [Items.title(g.all[-1]), ItemKinds.ABOUT[g.all[-1].id]]
 	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""
 
 
@@ -154,7 +156,7 @@ func _places() -> void:
 	# The bags somebody carries are on both sides: to put into them what is around, and what is in the hands.
 	var right: Array = [ItemPlace.hands(stash)]
 	for it: Dictionary in carry.list:
-		if Items.cap(it.id) > 0.0:
+		if Items.opens(it):
 			right.append(ItemPlace.in_bag(stash, it))
 			left.append(ItemPlace.in_bag(stash, it))
 	spots = [left, right]

@@ -104,9 +104,28 @@ static func _ready(seed_: int, c: Dictionary, n: String, room: String, much: flo
 		some = roundi(rng.randi_range(2, 9) * lerpf(0.4, 1.0, much))
 	for _k in some:
 		_put(c, list, ItemKinds.one_of("preps", rng), rng)
-	if some > 2 and rng.randf() < 0.35:
+	if some > 2 and rng.randf() < 0.5:
 		_put(c, list, ItemKinds.one_of("camping", rng), rng)
+	_for_cooking(rng, c, n, room, much, list)
 
+
+## What somebody camps with, in garages, sheds and basements; matches in the kitchen; the wood in the rack.
+const CAMP_BOX := {"coalman_stove": 0.07, "camp_stove_gas": 0.12, "jet_stove": 0.03, "butane_can": 0.05, "firewood": 0.05, "matches": 0.06, "lighter": 0.05}
+
+static func _for_cooking(rng: RandomNumberGenerator, c: Dictionary, n: String, room: String, much: float, list: Array) -> void:
+	if n.contains("camp stove"):
+		for id: String in ["coalman_stove", "camp_stove_gas", "camp_pot", "matches"]:
+			_put(c, list, id, rng)
+	elif n.contains("camping tote") or n.contains("tent"):
+		for _k in rng.randi_range(0, 2):
+			_put(c, list, ItemKinds.one_of("camping", rng), rng)
+	elif n.contains("firewood rack"):
+		for _k in roundi(rng.randi_range(2, 6) * lerpf(0.4, 1.0, much)):
+			_put(c, list, "firewood", rng)
+	elif room in ["garage", "shed", "cl_storage", "cl_workshop", "cl_main", "bk_stores", "bk_main"] and PREPPER.any(func(w): return n.contains(w)):
+		_some(rng, c, list, CAMP_BOX, lerpf(0.5, 1.0, much) * (2.0 if room.begins_with("bk_") else 1.0))
+	elif room == "kitchen" and n.contains("drawers"):
+		_some(rng, c, list, {"matches": 0.30, "lighter": 0.25}, lerpf(0.5, 1.0, much))
 
 ## A can opener or a knife is what everybody needs now: not all of them are gone.
 static func _drawer(rng: RandomNumberGenerator, c: Dictionary, list: Array) -> void:

@@ -320,7 +320,10 @@ func put() -> bool:
 		it = item.duplicate()
 		it["n"] = 1
 	stash.carry.sync()
-	if stash.laid.put(it, where.at, where.get("car", "")).is_empty():
+	var burner: Array = stash.hearths.burner_at((where.at as Transform3D).origin, it) if stash.hearths != null else []
+	if not burner.is_empty():
+		stash.hearths.put_pot(burner[0], burner[1], it)
+	elif stash.laid.put(it, where.at, where.get("car", "")).is_empty():
 		return false
 	if is_same(it, item):
 		var id: String = it.id

@@ -58,6 +58,8 @@ func frame_of(car: String) -> Variant:
 
 ## Where the foot of something is in the scene.
 func place_of(r: Dictionary) -> Transform3D:
+	if r.has("burner"):
+		return r.at
 	if r.has("car"):
 		return (frame_of(r.car) as Transform3D) * (r.at as Transform3D)
 	for k: Vector2i in list:
@@ -69,6 +71,8 @@ func place_of(r: Dictionary) -> Transform3D:
 ## Puts it somewhere in the scene: its foot is at the origin of `where`, its front looks along its z.
 ## car: it goes into the back of this one.
 func put(it: Dictionary, where: Transform3D, car := "") -> Dictionary:
+	if it.has("heat"):
+		it["up"] = true                      # a camp stove is opened, ready to use
 	if car != "":
 		var frame: Variant = frame_of(car)
 		if frame == null:
@@ -102,8 +106,31 @@ static func _light_in(kind: String) -> Dictionary:
 	return {"light": "out", "lit": 1.0} if CarCatalog.shape(kind).form == "pickup" else {"light": "roof", "lit": 0.55}
 
 
-## Takes it up again.
+## Takes it up again. (A pot may stand on a burner, see Hearths.)
 func take(r: Dictionary) -> Dictionary:
+	if r.has("burner"):
+		return stash.hearths.lift_pot(r)
+	var there := place_of(r) if r.it.has("heat") else Transform3D.IDENTITY
+	var it := _take(r)
+	if it.has("heat"):
+		it.erase("up")
+		stash.hearths.fold(it, there)
+	return it
+
+
+## Something looks different now.
+func again(r: Dictionary) -> void:
+	_hide(r)
+	if r.has("car"):
+		_show(Vector2i.ZERO, r)
+		return
+	for k: Vector2i in list:
+		if world.is_loaded(k) and list[k].any(func(o): return is_same(o, r)):
+			_show(k, r)
+			return
+
+
+func _take(r: Dictionary) -> Dictionary:
 	if r.has("car"):
 		var here := load_of(r.car)
 		for q in here.size():
@@ -403,7 +430,7 @@ func surface(from: Vector3, to: Vector3) -> Dictionary:
 
 ## [[what lies there, where its foot is in the scene], ...] within reach of a point. Without the pieces of furniture.
 func near(at: Vector3, within: float) -> Array:
-	var out := []
+	var out: Array = stash.hearths.pots_near(at, within) if stash != null and stash.hearths != null else []
 	var c := world.tile_of(world.to_world(at))
 	var groups := []
 	for k: Vector2i in list:

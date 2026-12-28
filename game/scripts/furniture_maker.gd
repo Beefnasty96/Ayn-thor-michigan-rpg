@@ -2219,6 +2219,8 @@ func _food_pail(r: float, h: float, label: Color) -> void:
 
 const CAST_IRON := Color(0.11, 0.11, 0.115, K.STEEL / 255.0)
 
+var lids := true                     ## pots have their lids on
+
 ## A pot or a pan, its foot at (0, 0, 0), its handle to the right. v: which color, where there are several.
 func _cookware(id: String, v := 0) -> void:
 	var steel := Color(0.60, 0.61, 0.62, K.BRUSHED / 255.0)
@@ -2289,6 +2291,15 @@ func _cookware(id: String, v := 0) -> void:
 			_vessel_of(0.078, 0.080, 0.105, c)
 			_pot_lid(0.080, 0.105, c, c.darkened(0.3))
 			bar([Vector3(-0.082, 0.092, 0), Vector3(-0.092, 0.060, 0.05), Vector3(-0.050, 0.036, 0.09), Vector3(0.050, 0.036, 0.09), Vector3(0.092, 0.060, 0.05), Vector3(0.082, 0.092, 0)], 0.0022, St.NICKEL, 4)
+		"jet_cup":
+			var c := Color(0.86, 0.42, 0.08, K.CLOTH / 255.0)
+			turned(0, 0, [Vector2(0.052, 0), Vector2(0.056, 0.004), Vector2(0.056, 0.022), Vector2(0.050, 0.026), Vector2(0.050, 0.030)], 14, Color(0.60, 0.61, 0.62, K.BRUSHED / 255.0))
+			turned(0, 0, [Vector2(0.0525, 0.030), Vector2(0.0530, 0.125)], 14, c)
+			turned(0, 0, [Vector2(0.0535, 0.060), Vector2(0.0537, 0.090)], 14, Color(0.12, 0.12, 0.13, K.CLOTH / 255.0))
+			turned(0, 0, [Vector2(0.0515, 0.125), Vector2(0.0520, 0.138), Vector2(0.0505, 0.138), Vector2(0.048, 0.030), Vector2(0, 0.028)], 14, Color(0.60, 0.61, 0.62, K.BRUSHED / 255.0))
+			bar([Vector3(0.052, 0.112, 0), Vector3(0.090, 0.108, 0), Vector3(0.090, 0.048, 0), Vector3(0.052, 0.044, 0)], 0.006, Color(0.12, 0.12, 0.13, K.CLOTH / 255.0), 5)
+			if lids:
+				turned(0, 0, [Vector2(0.054, 0.134), Vector2(0.054, 0.142), Vector2(0.040, 0.146), Vector2(0, 0.146)], 14, grip)
 		"mess_kit":
 			var c := Color(0.62, 0.63, 0.63, K.BRUSHED / 255.0)
 			turned(0, 0, [Vector2(0.80, 0), Vector2(0.98, 0.012), Vector2(1.0, 0.032), Vector2(1.0, 0.040), Vector2(0.96, 0.052), Vector2(0.78, 0.062), Vector2(0, 0.062)], 14, c, 0.105, 0.082)
@@ -2302,6 +2313,8 @@ func _vessel_of(foot: float, rim: float, h: float, c: Color, wall := 0.003) -> v
 
 
 func _pot_lid(r: float, y: float, c: Color, knob: Color) -> void:
+	if not lids:
+		return
 	turned(0, 0, [Vector2(r * 1.02, y), Vector2(r * 1.02, y + 0.006), Vector2(r * 0.70, y + 0.017), Vector2(0, y + 0.022)], 14, c.lightened(0.04))
 	turned(0, 0, [Vector2(0.007, y + 0.018), Vector2(0.007, y + 0.030), Vector2(0.017, y + 0.035), Vector2(0.015, y + 0.044), Vector2(0, y + 0.046)], 8, knob)
 

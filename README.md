@@ -97,6 +97,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | ... put the picked thing on your back or your belt, or take it off | R3 | F |
 | ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
+| Cook on the stove or fire you look at, light a bundle of firewood, use a generator | B | R |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
 | The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
 | Menu of the door or window you look at | X | E |
@@ -402,7 +403,7 @@ level); its days are minutes of play here.
   Cleaned first and then bandaged none do, as long as the bandage is changed when it is dirty. An infection hurts, keeps the wound from healing and
   after about 10 minutes gets into the blood: sick, feverish, up to 45 % of the health gone. Cleaning stops it early, later it takes antibiotics as well.
 * **Spoiled food** (`player.health.eat_spoiled(how)`, 0 fresh to 1 rotten): felt after 3 minutes, sick and throwing up for a quarter of an hour, up to a
-  third of the health gone; three rotten meals kill. Nothing calls it yet: there is no food in the game so far.
+  third of the health gone; three rotten meals kill.
 * **What is hurt can do less.** A bad leg limps and can't sprint, a bad arm swings weaker and slower, shakes when aiming and takes longer to reload.
   Pain, weakness, being out of breath and a heavy load slow everything. `abilities.gd` is the one place that weighs all this.
 * **What hurts:** zombies within reach (`zombie_grabs.gd`: scratch, laceration or bite; clothes can keep them out, by what they are made of and what they cover),
@@ -1083,7 +1084,7 @@ ten times faster than in reality.
   stores hold them, and in kitchens the refrigerators, freezers, pantries, cupboards and potato bins (`food_loot.gd`), fewer
   where others have been before. The lists show the calories of all food.
 * **Eating** (`eater.gd`). R3 (F on a keyboard) in the inventory or a searched cupboard eats or drinks a portion of the picked food. It takes
-  a few seconds. A stomach holds 3.5 lb of food. Raw meat, dough and the like have to be cooked first, which can't be done yet.
+  a few seconds. A stomach holds 3.5 lb of food. Raw meat, dry pasta and the like have to be cooked first.
 * **Cans** need a can opener (3 seconds) or a knife (8 seconds). A knife slips 15 times in 100 and cuts the left hand, unless a glove
   stops it. Half of the kitchens' drawers have an opener, a few more a knife.
 * **MREs** come in twelve menus of 1,050 to 1,350 calories. R3 opens one: then its parts are there instead, the meal, crackers with cheese or peanut
@@ -1091,7 +1092,7 @@ ten times faster than in reality.
 * **Prepper food** (the row `preps` in `item_kinds.gd`): freeze dried meals, big cans with 25 years of shelf life, ration bars, crackers, and buckets
   of rice, beans, wheat, oats and macaroni. In bunkers, in the basements, garages and closets of 7 homes in 100, at gun stores and among sporting goods.
 * **Pots and pans** (`ItemKinds.COOKWARE`): 16 kinds, on stoves and in kitchens, in stores, camping pots in bunkers and gun stores. The lists say what each is for:
-  a stove, an oven or an open fire; the game doesn't cook yet. Dry pasta, rice, beans and flour wait for that.
+  a stove, an oven or an open fire.
 * **Fresh food spoils**, ten times faster than in reality: a tomato is rotten after a day or two of play, a potato keeps for more than a week.
   A shut can keeps forever, an open one some hours. Rotten and raw food make you sick; the first press only warns.
   Only time in the game counts (`Foods.clock`, kept in `things.dat`).
@@ -1104,6 +1105,34 @@ ten times faster than in reality.
 
 Automated checks (`food_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--food=rules` or `--food=1`.
 Pictures: `--food=sheet [--only=mre,preps,pasta,pots]`, `--food=body` or `--food=views` with `--shot=out.png`, without `--headless`.
+
+## Cooking, camp stoves and generators
+
+![The camp stoves](docs/screenshots/cooking/stoves.jpg)
+
+B (R on a keyboard) before a stove, a fire or a generator opens its menu: burners and oven, water, food, gas. Pots can also be placed on a burner by
+hand and taken off again. In a kitchen everything goes five times faster than in reality: a pot of spaghetti takes about four minutes with the water.
+
+* **The heat is worked out** (`cooking.gd`): so many watts into so much water, food and iron. Water has to boil first, then it boils away. 165 foods
+  can be boiled, heated, fried or baked, and become something else with its own weight (`DISHES`). What stays on too long burns. The skill
+  Cooking, new on the page Skills, leaves more time until then. Cooked food keeps for four days of play time.
+* **Coalman camp stove**: two burners, burns propane. A 1 lb bottle lasts for 23 minutes of cooking on one burner, the 20 lb tank of a grill for 8 hours.
+* **JetBroil stove**: one burner on a butane can, small and light, and boils a pint of water in 20 seconds. Half a pound of gas lasts for 13 minutes. Only small pots stand on it.
+  Both stoves unfold where they are put down, and fold up with their gas when they are taken.
+* **Campfires**: a bundle of firewood on the ground and a lighter or matches. A bundle burns for ten minutes. The fire rings of the campgrounds work, too.
+* **Kitchen stoves** need electricity, and the only electricity comes from **generators**: small (2,200 watts, 47 lb), middle (5,000 watts, 105 lb),
+  big (8,000 watts, 190 lb), and the 12,000 watt ones that stand in bunkers. A generator feeds every stove within 80 feet. A burner of an electric stove
+  takes 1,800 watts, its oven 2,800; a gas stove takes next to nothing. Too much on one generator is refused, and when it stops, the stoves go off.
+* A generator burns gas from a can, by its load (4 to 16 hours a tank). Zombies hear it, the middle one from about 100 feet. **In a house
+  its exhaust kills**: headache after a minute, danger after two. Outdoors it is harmless.
+* **Where they are**: camp stoves, gas and matches at All-Mart, Weijer, gun stores and campsites, in some garages and sheds, and at preppers; generators
+  at All-Mart and Weijer, in about 10 of 100 garages and 5 of 100 sheds; lighters and matches in kitchen drawers.
+
+`hearths.gd` keeps the state of all that burns or runs, `cook_menu.gd` is the menu, `cook_sound.gd` makes the sounds. New electric things ask
+`Hearths` for power.
+
+Automated checks (`cook_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--cook=rules` or `--cook=1`.
+Pictures: `--cook=sheet` or `--cook=views [--only=kitchen|camp]` with `--shot=out.png`, without `--headless`.
 
 ## Moving furniture, and a truck as a base
 

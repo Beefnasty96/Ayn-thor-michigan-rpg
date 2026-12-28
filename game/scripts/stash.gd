@@ -7,6 +7,7 @@ var world: WorldStreamer
 var cars: Cars
 var carry: Carry
 var laid: Laid
+var hearths: Hearths                 ## stoves, fires, generators
 var contents := {}                   ## key of a container -> its things
 var touched := {}                    ## keys of those somebody took something from or put something in
 var full := {}                       ## key of a container -> how many of each kind of goods it had at first
@@ -252,6 +253,8 @@ func take_piece(hit: Dictionary) -> Dictionary:
 		gone[house] = {}
 	gone[house][Props.piece_key(m)] = true
 	props.take_piece(hit.piece)
+	if hearths != null:
+		hearths.moved("%s/%s" % [house, Props.piece_key(m)], it.f)
 	weigh(it)
 	return it
 
@@ -280,5 +283,7 @@ func take_moved(r: Dictionary) -> Dictionary:
 	var here := laid.place_of(r) * ItemLooks.foot_of(r.it.made)
 	var it := laid.take(r)
 	_put_off(here, it.made.s, null, "", -1, Transform3D.IDENTITY)
+	if hearths != null:
+		hearths.moved(it.f, it.f)
 	weigh(it)
 	return it

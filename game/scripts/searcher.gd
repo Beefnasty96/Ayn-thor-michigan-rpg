@@ -48,6 +48,8 @@ var stash: Stash                 ## what is in all of them, and what lies about;
 var lists: LootLists
 var placer: Placer
 var sleeper: Sleeper
+var cook := {}                   ## the stove, fire or generator looked at, see Hearths.meant()
+var cook_menu: CookMenu
 var piece := {}                  ## the piece of furniture looked at, see WorldStreamer.furniture_at(), or {}
 var _down := -1.0                ## seconds the button has been down on a piece of furniture, or -1
 var _frame: MeshInstance3D       ## the corners round the thing looked at
@@ -69,20 +71,21 @@ func _ready() -> void:
 
 ## What to write at the bottom of the screen, "" for nothing.
 func prompt(pad: bool) -> String:
-	if (target.is_empty() and piece.is_empty()) or not current.is_empty() or (rival != null and rival.wins(distance())):
+	if (target.is_empty() and piece.is_empty() and cook.is_empty()) or not current.is_empty() or (rival != null and rival.wins(distance())):
 		return ""
 	var move := ""
 	if not piece.is_empty() and not target.has("it"):
 		move = "%sHold %s   Move %s" % ["      " if not target.is_empty() else "", "X" if pad else "E", "it" if not target.is_empty() else "the " + _piece_name().to_lower()]
 		if _sleeps():
 			move += "      %s   Sleep" % ("B" if pad else "R")
+	var heat := "" if cook.is_empty() else "%s%s   %s" % ["" if target.is_empty() and piece.is_empty() else "      ", "B" if pad else "R", cook.verb]
 	if target.is_empty():
-		return move
+		return move + heat
 	var what: String = target.name
-	if what.substr(1, 1) == what.substr(1, 1).to_lower():
+	if what.substr(1, 1) == what.substr(1, 1).to_lower() and Items.low(what) != what:
 		what = what[0].to_lower() + what.substr(1)
-	var more := "" if not target.has("it") or Items.cap(target.it.id) == 0.0 else "      %s   Look inside" % ("Y" if pad else "I")
-	return "%s   %s %s%s%s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what, more, move]
+	var more := "" if not target.has("it") or not Items.opens(target.it) else "      %s   Look inside" % ("Y" if pad else "I")
+	return "%s   %s %s%s%s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what, more, move + heat]
 
 
 func _made() -> Dictionary:
@@ -114,7 +117,7 @@ func _find_piece(eye: Vector3, dir: Vector3) -> Dictionary:
 
 ## What is looked at, as LootLists.show_around() wants to know it: a piece of furniture, a box or a bag. {} for anything else.
 func looked_at() -> Dictionary:
-	if target.is_empty() or (target.has("it") and Items.cap(target.it.id) == 0.0):
+	if target.is_empty() or (target.has("it") and not Items.opens(target.it)):
 		return {}
 	return target.it if target.has("laid") else target.thing if target.has("thing") else target
 
@@ -170,6 +173,7 @@ func _process(delta: float) -> void:
 	var busy := player.vehicle != null or player.flying or player.climbing() or player.placing
 	target = {} if busy else find(player.eyes(), -player.camera.global_transform.basis.z)
 	piece = {} if busy or target.has("it") else _find_piece(player.eyes(), -player.camera.global_transform.basis.z)
+	cook = {} if busy or cook_menu == null else stash.hearths.meant(target, piece, player.eyes(), -player.camera.global_transform.basis.z)
 	_show_frame()
 
 
@@ -317,8 +321,11 @@ func _show_frame() -> void:
 ## Picks up what is looked at.
 func pick_up() -> void:
 	var it: Dictionary = target.it
+	if it.id == "campfire":
+		player.said.emit("Nobody carries a campfire about.")
+		return
 	if not stash.carry.room_for(it):
-		player.said.emit("The %s is too heavy to carry with all the rest." % Items.title(it).to_lower())
+		player.said.emit("The %s is too heavy to carry with all the rest." % Items.low(Items.title(it)))
 		return
 	if target.has("laid"):
 		it = stash.laid.take(target.laid)
@@ -330,7 +337,7 @@ func pick_up() -> void:
 		return
 	stash.carry.take(it)
 	took.emit(it)
-	player.said.emit("You have the %s." % Items.title(it).to_lower())
+	player.said.emit("You have the %s." % Items.low(Items.title(it)))
 
 
 # ------------------------------------------------------------------ the menu
@@ -358,6 +365,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("reload") and not piece.is_empty() and _sleeps():
 		sleeper.lie_down()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("reload") and not cook.is_empty():
+		cook_menu.use(cook)
 		get_viewport().set_input_as_handled()
 
 

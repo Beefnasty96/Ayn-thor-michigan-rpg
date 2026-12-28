@@ -17,6 +17,7 @@ const OPENS_IN := 3.0                ## seconds with a can opener ...
 const STABS_IN := 8.0                ## ... and with a knife
 const SLIPS := 0.15                  ## how often the knife cuts the hand
 const GULP := 12.0                   ## fluid ounces at a time
+const BURNT := 0.6                   ## of its calories, if it burnt
 const GRAMS := 453.592               ## in a pound
 const OUNCE := 29.6                  ## grams of a fluid ounce
 
@@ -341,7 +342,17 @@ static func edible(it: Dictionary) -> bool:
 
 ## A can nobody has opened.
 static func shut(it: Dictionary) -> bool:
-	return is_a(it.id, "c") and not it.has("open")
+	return is_a(it.id, "c") and not it.has("open") and not it.has("cooked")
+
+
+## Raw meat and eggs.
+static func raw(it: Dictionary) -> bool:
+	return is_a(it.id, "r") and not it.has("cooked")
+
+
+## Nobody can eat it before it is cooked (Cooking).
+static func uncooked(it: Dictionary) -> bool:
+	return is_a(it.id, "x") and not it.has("cooked")
 
 
 ## Several foods in one pack, which only has to be torn open.
@@ -378,7 +389,7 @@ static func calories(it: Dictionary) -> float:
 	if f.is_empty():
 		var l := Items.liquid(it)
 		return float(l.oz) * float(DRINKS[l.k][0]) if DRINKS.has(l.k) else 0.0
-	return float(f[0]) * float(f[1]) / 100.0 * portions(it) / float(f[2]) * int(it.get("n", 1))
+	return float(f[0]) * float(f[1]) / 100.0 * portions(it) / float(f[2]) * int(it.get("n", 1)) * (BURNT if it.has("burnt") else 1.0)
 
 
 ## Pounds that are gone from it.
@@ -393,6 +404,8 @@ static func eaten(it: Dictionary) -> float:
 
 ## Days it keeps from the day its age counts, or 0 if it keeps for years.
 static func keeps(it: Dictionary) -> float:
+	if it.has("cooked"):
+		return Cooking.KEEPS
 	var f := of(it.id)
 	if f.is_empty():
 		return float(DRINKS.get(Items.liquid(it).k, [0, 0])[1]) if ItemKinds.VESSELS.has(it.id) else 0.0
@@ -401,6 +414,8 @@ static func keeps(it: Dictionary) -> float:
 
 ## How many days old it is. Everything that was there from the start has an age of its own, always the same.
 static func age(it: Dictionary) -> float:
+	if it.has("cooked"):
+		return maxf(clock - float(it.cooked), 0.0) / DAY * PACE
 	if it.has("open") and not is_a(it.id, "d"):
 		return maxf(clock - float(it.open), 0.0) / DAY * PACE
 	if it.has("born"):
@@ -411,6 +426,8 @@ static func age(it: Dictionary) -> float:
 
 ## 0 fresh, 1 a little old, 2 rotten.
 static func stage(it: Dictionary) -> int:
+	if it.has("spoiled"):
+		return 2
 	var days := keeps(it)
 	if days <= 0.0:
 		return 0
@@ -429,9 +446,13 @@ static func note(it: Dictionary) -> String:
 	var out := say(calories(it))
 	if it.has("open") and is_a(it.id, "c"):
 		out += ", open"
+	if it.has("burnt"):
+		out += ", burnt"
 	if stage(it) > 0:
 		out += ", " + CALLED[stage(it)]
-	elif is_a(it.id, "r"):
+	elif it.has("done") and not it.has("cooked"):
+		out += ", " + Cooking.how_far(it)
+	elif raw(it):
 		out += ", raw"
 	return out
 
@@ -453,14 +474,19 @@ static func about(it: Dictionary, tool := "") -> String:
 		out += ", %d portions" % portions(it)
 	if shut(it):
 		return out + (".  Opens with your %s." % String(Items.info(tool).n).to_lower() if tool != "" else ".  You need a can opener or a knife to open it.") + ("  A knife can slip." if tool in KNIVES else "")
-	if is_a(it.id, "x"):
-		return out + ".  Has to be cooked before anybody can eat it."
+	if it.has("burnt"):
+		return out + ".  Burnt: some of it is only coal."
+	var how := Cooking.tip(it)
+	if uncooked(it):
+		return out + (".  Cook it first.  %s." % how if how != "" else ".  Has to be cooked before anybody can eat it.")
 	if stage(it) == 2:
 		return out + ".  Rotten: it will make you sick."
 	if stage(it) == 1:
 		return out + ".  A little old: rotten in %s." % _time((keeps(it) * ROTTEN_AT - age(it)))
-	if is_a(it.id, "r"):
-		out += ".  Raw: it can make you sick"
+	if raw(it):
+		out += ".  Raw: it can make you sick" + (".  " + how if how != "" else "")
+	elif how != "" and keeps(it) <= 0.0:
+		out += ".  " + how
 	if keeps(it) > 0.0:
 		return out + ".  Fresh for %s." % _time(keeps(it) - age(it))
 	return out + "."
@@ -492,8 +518,8 @@ static func opener(have: Array) -> Dictionary:
 static func why_not(it: Dictionary) -> String:
 	if not edible(it):
 		return "That is no food."
-	if is_a(it.id, "x"):
-		return "That has to be cooked first."
+	if uncooked(it):
+		return "That has to be cooked first: on a stove or a campfire."
 	return ""
 
 
@@ -509,9 +535,10 @@ static func bite(it: Dictionary) -> Dictionary:
 		grams = oz * OUNCE
 	else:
 		grams = float(f[0]) / float(f[2])
-		kcal = grams * float(f[1]) / 100.0
+		kcal = grams * float(f[1]) / 100.0 * (BURNT if it.has("burnt") else 1.0)
+		grams *= Cooking.gain(it)
 	# (Drinks are soon gone from the stomach.)
-	return {"kcal": kcal, "lb": grams / GRAMS * (0.35 if drink(it) else 1.0), "bad": [0.0, 0.3, 1.0][stage(it)] if stage(it) > 0 else 0.5 if is_a(it.id, "r") else 0.0,
+	return {"kcal": kcal, "lb": grams / GRAMS * (0.35 if drink(it) else 1.0), "bad": [0.0, 0.3, 1.0][stage(it)] if stage(it) > 0 else 0.5 if raw(it) else 0.0,
 		"secs": clampf(1.5 + grams / (110.0 if drink(it) else 60.0), 2.0, 7.0)}
 
 
