@@ -65,6 +65,8 @@ func _all_gates(main: Node, args: Dictionary) -> void:
 		var every := int(args.get("every", "1"))
 		for n in range(0, h.gates.size(), every):
 			var g: Array = h.gates[n]
+			if args.has("gate") and not String(g[10]) in String(args.gate).split(","):
+				continue
 			var p := Vector2(h.x, h.y0) + Vector2(g[2], g[3])
 			world.set_origin_near(p)
 			player.set_flying(true)
@@ -130,7 +132,7 @@ func _all_gates(main: Node, args: Dictionary) -> void:
 					var low := goal.y - player.global_position.y
 					if off > 0.5 or absf(low) > 0.6:
 						fine = false
-						print("  %s gate %s (%s): stuck on the way %s to point %d, %.1f m off, %.2f m too %s, ahead: %s" % [h.c, g[10], "no plane" if int(g[6]) < 0 else PlaneKit.TYPES[int(g[6])], part, q, off, absf(low), "low" if low > 0.0 else "high", _ahead(player, goal)])
+						print("  %s gate %s (%s): stuck on the way %s to point %d, %.1f m off, %.2f m too %s, %s, ahead: %s" % [h.c, g[10], "no plane" if int(g[6]) < 0 else PlaneKit.TYPES[int(g[6])], part, q, off, absf(low), "low" if low > 0.0 else "high", key, _ahead(player, goal)])
 						break
 			good += int(fine)
 			bad += int(not fine)

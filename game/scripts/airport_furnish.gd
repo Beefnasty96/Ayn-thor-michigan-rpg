@@ -423,6 +423,10 @@ func _checkpoint(lanes: int) -> void:
 ## Beside every door to a plane its number, before it the counter.
 func _gates(e: Dictionary) -> void:
 	for g: Dictionary in e.get("gates", []):
+		var a: Vector2 = g.c
+		var r := Vector2(-g["in"].y, g["in"].x) * 0.95
+		_zones.append(Rect2(a - r, Vector2.ZERO).expand(a + r).expand(a - r + g["in"] * 2.6).expand(a + r + g["in"] * 2.6))
+	for g: Dictionary in e.get("gates", []):
 		var into: Vector2 = g["in"]
 		var right := Vector2(-into.y, into.x)
 		var side := _facing_side(into)

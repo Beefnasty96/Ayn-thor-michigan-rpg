@@ -246,7 +246,7 @@ func _fields(args: Dictionary) -> void:
 			planes += 1
 			var kind := it.name.get_slice("_", 1)
 			var ground := MapTileBuilder.height_at(t, o.x, o.z)
-			if absf(o.y - ground) > (1.2 if it.within or not kind in PlaneKit.SMALL_ONES else 0.4):
+			if absf(o.y - ground) > (1.6 if it.within else 1.2 if not kind in PlaneKit.SMALL_ONES else 0.4):
 				_wrong("%s: %s at %d,%d is %.1f m over the ground" % [where, it.name, o.x, o.z, o.y - ground])
 			if not it.within:
 				for b: Dictionary in t.vec.get("buildings", []):

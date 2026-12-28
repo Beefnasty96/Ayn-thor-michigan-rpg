@@ -359,7 +359,7 @@ def _plan(s, near, cache, packs):
         if home not in tile.values():
             tile[min(mine, key=lambda i: polys[i].distance(ct))] = home
         for t in sorted(set(tile.values()), key=lambda t: t != home):
-            b = {"at": [round(c.x - x0, 1), round(c.y - y0, 1)], "tile": list(t), "n": s["b"][q][2], "main": 0, "w": []}
+            b = {"at": [round(c.x - x0, 1), round(c.y - y0, 1)], "tile": list(t), "n": parody(s["b"][q][2]), "main": 0, "w": []}
             if t != home:
                 b["new"] = 1
             homes[q, t] = len(out_b)
@@ -412,7 +412,7 @@ def _plan(s, near, cache, packs):
     for i in range(count):
         out_b[where[i][0]]["main"] = 1
     name = s["name"] if s["name"] not in ("GA", "Hangar", "Aircraft Hangar", "Aircraft Hangars") else ""
-    out = {"n": name, "a": s["a"], "c": s["code"], "k": kind, "l": walls(kind, wings[big], polys[big].area, luck, s), "no": 0, "x": x0, "y0": y0, "main": way(site["main"]), "bays": way(site["bays"]), "back": way(site["back"]), "apron": way(site["apron"]),
+    out = {"n": parody(name), "a": s["a"], "c": s["code"], "k": kind, "l": walls(kind, wings[big], polys[big].area, luck, s), "no": 0, "x": x0, "y0": y0, "main": way(site["main"]), "bays": way(site["bays"]), "back": way(site["back"]), "apron": way(site["apron"]),
            "sign": 0, "links": done, "gates": [[*where[g[0]], *rel(g[1]), g[2], g[3], g[4], *rel(g[5]), g[6], g[7]] for g in site["gates"]], "in": [[p[0], *rel(p[1]), *p[2:]] for p in site["in"]], "bld": out_b}
     out["_"] = {"scan": bool(heights), "area": area, "mil": 0}
     return {"site": out, "tower": out_t}
@@ -686,24 +686,21 @@ def show(ctx, site, i, a, b, L, e, o, w):
     deep = depth(ctx["pieces"][i], a, e, o, 1.0, L - 1.0)
     names = ["bomber", "warbird", "trainer", "warbird", "cub", "heli", "warbird", "glider", "twin", "ultralight", "warbird", "jet", "lowwing"]
     used = []
-    k = 0
-    for y in np.arange(2.0, deep - 6, 3.0):
-        for x in np.arange(4.0, L - 4, 3.0):
-            for name in names[k % len(names):] + names[:k % len(names)]:
-                span, long = af.PLANES[af.KIND[name]][1:]
-                if name == "heli":
-                    span = 4.0
-                if TALL[af.KIND[name]] > w["s"] - 0.3 or name == "bomber" and any(q[0] == af.KIND["bomber"] for q in site["in"]):
-                    continue
-                c = a + e * x - o * (y + long / 2)
-                r = af.rect(c, o, long + 2.4, span + 2.4)
-                if p.contains(af.rect(c, o, long, span)) and not any(r.intersects(q) for q in used):
-                    used.append(r)
-                    site["in"].append((af.KIND[name], c, round(math.degrees(math.atan2(o[1], o[0])) + (sc.luck(key, k) - 0.5) * 14, 1), int(sc.luck(key, k, "look") * 1000), w["z"]))
-                    k += 1
-                    break
-            if k >= 9:
-                return
+    # One after the other, each where there is room for it first: the big ones get theirs before small ones fill the hall.
+    spots = [(x, y) for y in np.arange(2.0, deep - 6, 1.5) for x in np.arange(3.0, L - 3, 1.5)]
+    for k, name in enumerate(names + names[1:]):
+        span, long = af.PLANES[af.KIND[name]][1:]
+        if name == "heli":
+            span = 4.0
+        if TALL[af.KIND[name]] > w["s"] - 0.3 or len(used) >= 10:
+            continue
+        for x, y in spots:
+            c = a + e * x - o * (y + long / 2)
+            r = af.rect(c, o, long + 2.4, span + 2.4)
+            if p.contains(af.rect(c, o, long, span)) and not any(r.intersects(q) for q in used):
+                used.append(r)
+                site["in"].append((af.KIND[name], c, round(math.degrees(math.atan2(o[1], o[0])) + (sc.luck(key, k) - 0.5) * 14, 1), int(sc.luck(key, k, "look") * 1000), w["z"]))
+                break
 
 
 def row(ctx, site, i, f, w, _):
@@ -762,6 +759,16 @@ def office(ctx, site, kind):
         side = best_wall(ctx, [w for w in ctx["free"] if w[4] @ o < 0.5], lambda p, t: ctx["near"]["pave"].distance(shapely.Point(p + t * 5)) - 6 * (t @ -o))
         if side is not None and ctx["group"][side[0]] == ctx["group"][main[0]]:
             site["apron"] = ((side[1] + side[2]) / 2, side[4])
+
+
+# Companies have the names that their planes have in the game (tools/airport_prints.py). Airports, museums and flying schools keep their own.
+PARODY = [(r"\bdelta\b", "Dulltah"), (r"\bfedex\b( ship center)?", "FedUp"), (r"\bups\b", "UpSet"), (r"\bskywest\b", "SkyWorst"), (r"\benvoy\b", "Annoy")]
+
+
+def parody(name):
+    for what, better in PARODY:
+        name = re.sub(what, better, name, flags=re.I)
+    return name
 
 
 def walls(kind, w, area, luck, s):

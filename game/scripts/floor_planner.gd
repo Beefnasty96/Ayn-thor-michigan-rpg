@@ -787,7 +787,7 @@ func _step_aside(walls: Array, level: int) -> bool:
 					continue
 				if not _stair.is_empty() and (_stair.flight as Rect2).grow(0.02).intersects(r):
 					continue
-				if doors.any(func(d): return (d.zone as Rect2).intersects(r)) and level == 0:
+				if doors.any(func(d): return (level == 0 or int(d.high) > 0) and (d.zone as Rect2).intersects(r)) and level >= 0:
 					continue
 				# To the room on the side the wall moves away from.
 				var to := wall_point(w, t - deep - 0.1 if high else t + deep + 0.1, -0.1 if x > p[a] else 0.1)
