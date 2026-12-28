@@ -1020,7 +1020,7 @@ func _views(what: PackedStringArray) -> void:
 						var long: float = CarCatalog.shape(kind).long
 						made.append(_put(kind, road[0] + d * (at + long * 0.5), (-d).rotated(0.16)).state.id)
 						at += long + 1.1
-					await _look_from(cam, road[0] + d * at * 0.42, Vector3(-d.x * 13.0 + d.y * 10.5, 4.4, -d.y * 13.0 - d.x * 10.5), 1.4)
+					await _look_from(cam, road[0] + d * at * 0.42, Vector3(-d.x * 13.0 + d.y * 10.5, 4.4, -d.y * 13.0 - d.x * 10.5) * (1.0 if v == "trucks" else 0.62), 1.4)
 					await _save("%s%d" % [v, int(half.has(kinds[-1]))])
 					for id: String in made:             # (far ones may sleep already)
 						if is_instance_valid(cars.live.get(id)):

@@ -110,7 +110,7 @@ func _fs_bottles() -> void:
 	var cols := int((_w - 0.10) / 0.20)
 	for row in 3:
 		var y := 0.18 + row * 0.36
-		var z := _dp - 0.02 - row * 0.12
+		var z := _dp - 0.02 - row * 0.035
 		box(0, _w, y - 0.04, y - 0.015, 0.02, z, STEEL)
 		for q in cols:
 			if rng.randf() < 0.22:
@@ -356,17 +356,17 @@ func _fs_foam() -> void:
 
 func _fs_cones() -> void:
 	for k in 2:
-		var x := 0.24 + k * 0.44
+		var x := 0.20 + k * 0.42
 		soft(x - 0.19, x + 0.19, 0.0, 0.03, _dp * 0.5 - 0.19, _dp * 0.5 + 0.19, 0.01, BLACK)
 		for q in (5 if k == 0 else 3):
 			var y := 0.03 + q * 0.08
 			turned(x, _dp * 0.5, [Vector2(0.15, y), Vector2(0.03, y + 0.66), Vector2(0.0, y + 0.66)], 10, _tone(Color(0.90, 0.34, 0.08), K.PLASTIC))
 			if q == (4 if k == 0 else 2):
 				turned(x, _dp * 0.5, [Vector2(0.105, y + 0.26), Vector2(0.075, y + 0.42)], 10, WHITE)
-	inside(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(_w - 0.16, 0.0, _dp * 0.62)), func():
-		inside(Transform3D(Basis(Vector3.BACK, PI * 0.25), Vector3(0, 0.62, 0)), func(): soft(-0.32, 0.32, -0.32, 0.32, -0.008, 0.008, 0.004, _tone(Color(0.92, 0.38, 0.46), K.PAINT)))
-		_word("Fire", 0.0, 0.62, 0.11, 0.012, BLACK, 0.5)
-		_word("no, really", 0.0, 0.50, 0.055, 0.012, BLACK, 0.42))
+	inside(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(_w - 0.36, 0.0, _dp * 0.62)), func():
+		inside(Transform3D(Basis(Vector3.BACK, PI * 0.25), Vector3(0, 0.62, 0)), func(): soft(-0.25, 0.25, -0.25, 0.25, -0.008, 0.008, 0.004, _tone(Color(0.92, 0.38, 0.46), K.PAINT)))
+		_word("Fire", 0.0, 0.62, 0.10, 0.012, BLACK, 0.40)
+		_word("no, really", 0.0, 0.52, 0.05, 0.012, BLACK, 0.40))
 
 
 func _fs_extinguishers() -> void:

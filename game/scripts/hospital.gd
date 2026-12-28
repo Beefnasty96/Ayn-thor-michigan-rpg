@@ -440,11 +440,16 @@ static func prepare(t: Dictionary) -> void:
 		var old := McFatface._building_at(buildings, _local(t, h, Vector2(bld.at[0], bld.at[1])))
 		if old < 0 and not bld.has("new") or old >= 0 and is_wing(buildings[old]):
 			continue
+		# Some buildings are on the map twice, whole or a part of them: the copy makes room for the second wing.
+		var twin := McFatface._building_at_point(buildings, _local(t, h, Vector2(bld.at[0], bld.at[1])), old) if old >= 0 and bld.w.size() > 1 else -1
+		if twin >= 0 and (is_wing(buildings[twin]) or not _lies_in(buildings[twin], buildings[old])):
+			twin = -1
 		for wi in bld.w.size():
 			var b := _wing(t, h, e[1], wi)
-			if old >= 0 and wi == 0:
-				buildings[old] = b
-				b["hosp"]["bi"] = old
+			var instead: int = [old, twin][wi] if wi < 2 else -1
+			if instead >= 0:
+				buildings[instead] = b
+				b["hosp"]["bi"] = instead
 			else:
 				b["hosp"]["bi"] = buildings.size()
 				buildings.append(b)
@@ -461,6 +466,14 @@ static func prepare(t: Dictionary) -> void:
 				if bi >= 0 and not is_wing(buildings[bi]) and not buildings[bi].has("g"):
 					buildings[bi].t = float(buildings[bi].b) + float(r[2])
 					buildings[bi].c = "parking"
+
+
+static func _lies_in(b: Dictionary, other: Dictionary) -> bool:
+	var ring := InteriorBuilder._ring(b)
+	var both := 0.0
+	for p: PackedVector2Array in Geometry2D.intersect_polygons(ring, InteriorBuilder._ring(other)):
+		both += absf(InteriorBuilder._signed_area(p))
+	return both > 0.85 * absf(InteriorBuilder._signed_area(ring))
 
 
 static func _wing(t: Dictionary, h: Dictionary, bi: int, wi: int) -> Dictionary:

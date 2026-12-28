@@ -40,7 +40,7 @@ func _look(d: Dictionary, own := false) -> Dictionary:
 		return {"title": "", "hue": _color, "theme": _hosp, "emblem": "FD_BADGE", "site": _site, "room": s.height}
 	if (d.g as Array).has("stackchair"):
 		if not _folding.has(id):
-			_folding[id] = super(d, own)
+			_folding[id] = super(d, own).merged({"shells": [["blue_plastic", "grey_plastic", "black_plastic", "red_plastic", "beige_plastic"][absi(_hosp) % 5]]}, true)
 		return _folding[id]
 	return super(d, own)
 

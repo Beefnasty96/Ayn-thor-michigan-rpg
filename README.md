@@ -1408,8 +1408,10 @@ name, from the Grand Hotel and the Amway Grand Plaza to the mom-and-pop motels o
 
 ## Fire stations
 ![A station with its engines](docs/screenshots/firehouses/station.jpg)
+![A station in Lansing](docs/screenshots/firehouses/lansing.jpg)
 ![Engines in the hall](docs/screenshots/firehouses/hall.jpg)
 ![A volunteer station in Copper City](docs/screenshots/firehouses/volunteer.jpg)
+![Lime engines at the airport in Grand Rapids](docs/screenshots/firehouses/airport.jpg)
 ![The five fire engines](docs/screenshots/firehouses/engines.jpg)
 ![Where the crew sleeps, eats and dresses](docs/screenshots/firehouses/rooms.jpg)
 

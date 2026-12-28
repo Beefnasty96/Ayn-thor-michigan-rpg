@@ -20,7 +20,7 @@ const DESIGNS := [
 	{"id": "fs_ladders", "n": "ladders on the wall", "k": "fs_ladders", "g": ["fs_ladders"], "w": [3.40, 4.40], "h": [0.95, 0.95], "d": [0.20, 0.20], "hang": 1.25, "plain": true},
 	{"id": "fs_medbags", "n": "shelf of medical bags", "k": "fs_medbags", "g": ["fs_medbags"], "w": [1.10, 1.40], "h": [1.90, 1.90], "d": [0.48, 0.48], "lb": 120, "plain": true},
 	{"id": "fs_foam", "n": "buckets of foam", "k": "fs_foam", "g": ["fs_foam"], "w": [1.05, 1.20], "h": [1.05, 1.05], "d": [0.80, 0.80], "round": true, "plain": true},
-	{"id": "fs_cones", "n": "cones and road signs", "k": "fs_cones", "g": ["fs_cones"], "w": [1.00, 1.20], "h": [1.10, 1.10], "d": [0.50, 0.50], "plain": true},
+	{"id": "fs_cones", "n": "cones and road signs", "k": "fs_cones", "g": ["fs_cones"], "w": [1.38, 1.46], "h": [1.10, 1.10], "d": [0.50, 0.50], "plain": true},
 	{"id": "fs_extinguishers", "n": "row of fire extinguishers", "k": "fs_extinguishers", "g": ["fs_extinguishers"], "w": [1.10, 1.60], "h": [0.62, 0.62], "d": [0.34, 0.34], "plain": true},
 	{"id": "fs_pole", "n": "fire pole", "k": "fs_pole", "g": ["fs_pole"], "w": [1.30, 1.30], "h": [2.50, 2.50], "d": [1.30, 1.30], "round": true, "plain": true, "bump": false},
 	{"id": "fs_board", "n": "gear tags", "k": "fs_board", "g": ["fs_board"], "w": [0.90, 1.20], "h": [0.70, 0.80], "d": [0.03, 0.03], "hang": 1.20, "plain": true, "item": 5},

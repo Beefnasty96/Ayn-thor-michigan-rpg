@@ -34,7 +34,7 @@ func _hall(main: Node, args: Dictionary) -> void:
 		for h: Dictionary in _sites():
 			if not _fits(h, {"only": name}):
 				continue
-			var out := Hospital._way(h.bays[2])
+			var out := Hospital._way(h.bays[2]) * Vector2(1, -1)          # on the map, where y goes north
 			var right := Vector2(out.y, -out.x)
 			var c := Vector2(h.x, h.y0) + Vector2(h.bays[0], h.bays[1])
 			main.player.set_flying(true)
@@ -44,7 +44,7 @@ func _hall(main: Node, args: Dictionary) -> void:
 			for _f in 5:
 				await get_tree().process_frame
 			var g := world.height_at(c + out * 3.0) + 0.16
-			main.player.global_position = world.to_scene(c - out * 7.0, g + 3.2)
+			main.player.global_position = world.to_scene(c - out * 9.0, g + 3.2)
 			for b: Dictionary in h.bld:
 				var k := Vector2i(int(b.tile[0]), int(b.tile[1]))
 				for bi in world._loaded[k].doors.size():
@@ -68,7 +68,7 @@ func _hall(main: Node, args: Dictionary) -> void:
 						e = [w, int(w.e[0][0])]
 			var o: Array = e[0].o
 			var half := Vector2(o[e[1] * 2], o[e[1] * 2 + 1]).distance_to(Vector2(o[(e[1] * 2 + 2) % o.size()], o[(e[1] * 2 + 3) % o.size()])) * 0.5
-			for v: Array in [["open", c + out * (half + 7.0) + right * half * 0.7, 2.4, c - out * 1.0, 1.8], ["inside", c - out * 0.9 + right * (half - 0.8), 2.0, c - out * 11.0 - right * half * 0.55, 1.2],
+			for v: Array in [["front", c + out * (half * 0.8 + 8.0) - right * half * 0.75, 2.8, c + out * 1.0 + right * half * 0.1, 2.2], ["open", c + out * (half + 7.0) + right * half * 0.7, 2.4, c - out * 1.0, 1.8], ["inside", c - out * 0.9 + right * (half - 0.8), 2.3, c - out * 11.0 - right * half * 0.55, 1.2],
 					["inside2", c - out * 1.0 - right * (half - 0.8), 2.3, c - out * 10.0 + right * half * 0.6, 1.0]]:
 				cam.global_position = world.to_scene(v[1], g + v[2])
 				cam.look_at(world.to_scene(v[3], g + v[4]))
