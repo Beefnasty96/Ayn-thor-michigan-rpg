@@ -590,7 +590,8 @@ func _pump() -> void:
 	var e := Vector2(-sin(best.yaw), cos(best.yaw))
 	var o := e.orthogonal()
 	_sweep(best.w - e * 8.0, e, 16.0)
-	main.carry.take(Items.make("gas_can", {"fuel": 0.0}))
+	var can := Items.make("gas_can", {"fuel": 0.0})
+	main.carry.take(can)
 	var spot: Vector2 = best.w + o * 1.3
 	player.velocity = Vector3.ZERO
 	player.global_position = streamer.to_scene(spot, streamer.surface_at(spot, INF)[0] + 0.3)
@@ -598,7 +599,7 @@ func _pump() -> void:
 	_check("prompt", main.prompt.text.contains("Fill the gas can"), main.prompt.text)
 	await _press(JOY_BUTTON_X)
 	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 12.0)
-	_check("can full", float(main.carry.list[0].fuel) > 4.9 and absf(menu.pumps._tanks[best.station] - 35.0) < 0.1, "%s, %.1f left" % [main.carry.list[0], menu.pumps._tanks[best.station]])
+	_check("can full", float(can.fuel) > 4.9 and absf(menu.pumps._tanks[best.station] - 35.0) < 0.1, "%s, %.1f left" % [can, menu.pumps._tanks[best.station]])
 	var c := _put("fiasco", best.w + o * 2.1, e)
 	_check("car at the pump", c != null)
 	c.state.fuel = 1.0
@@ -608,7 +609,7 @@ func _pump() -> void:
 	await _press(JOY_BUTTON_X)
 	_check("offered", await _choose("pump"), str(menu.choices))
 	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 30.0)
-	_check("tank full", c.state.fuel > 9.8, "%.1f, %.1f left" % [c.state.fuel, menu.pumps._tanks[best.station]])
+	_check("tank full", c.state.fuel > c.state.tank() - 0.2, "%.1f of %.1f, %.1f left" % [c.state.fuel, c.state.tank(), menu.pumps._tanks[best.station]])
 
 
 func _wild() -> void:
