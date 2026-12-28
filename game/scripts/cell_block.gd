@@ -50,6 +50,7 @@ var paint: Array
 var rng := RandomNumberGenerator.new()
 var rows: Array = []                  ## {"o": where it starts, at the back of its cells, "a": along it, "n": to the hall, "cells": [...], "from", "to", "shared": back to back}
 var taken: Array = []                 ## Rect2 of the cells
+var fronts: Array = []                ## and of the floor in front of them
 var decks: Array = []                 ## Rect2 of the galleries and landings on each tier above the first
 var stairs: Array = []
 var homes: Array = []
@@ -182,7 +183,7 @@ func _add_row(o: Vector2, a: Vector2, n: Vector2, spans: Array, q: int) -> void:
 	for s: Array in spans:
 		var r := _rect(o, a, n, s[0], s[1], 0.0, DEEP)
 		var front := _rect(o, a, n, s[0], s[1], DEEP, DEEP + need)
-		if taken.any(func(x): return x.grow(-0.02).intersects(r) or x.grow(-0.02).intersects(front)) or not _inside(r.grow(-0.12)) or not _inside(front.grow(-0.12)):
+		if taken.any(func(x): return x.grow(-0.02).intersects(r) or x.grow(-0.02).intersects(front)) or fronts.any(func(x): return x.grow(-0.02).intersects(r)) or not _inside(r.grow(-0.12)) or not _inside(front.grow(-0.12)):
 			cells.append(null)
 			continue
 		var way := false
@@ -204,6 +205,7 @@ func _add_row(o: Vector2, a: Vector2, n: Vector2, spans: Array, q: int) -> void:
 			rows.append(row)
 			for x: Dictionary in run:
 				taken.append(x.r)
+				fronts.append(_rect(o, a, n, x.s0, x.s1, DEEP, DEEP + need))
 			decks.append(row.deck)
 		run = []
 
@@ -364,7 +366,7 @@ func _row(r: Dictionary) -> void:
 		g.flat(over, roof, false, slab, k < tiers - 1)
 		if k < tiers - 1:
 			g.flat(over, z + step, true, slab, true)
-			for e: Array in [[r.from, r.to, deep, deep, n], [r.from, r.from, DEEP, deep, -a], [r.to, r.to, DEEP, deep, a]]:
+			for e: Array in [[r.from, r.to, deep, deep, n], [r.from, r.from, 0.0, deep, -a], [r.to, r.to, 0.0, deep, a]]:
 				var p := fr.to_uv(at.call(e[0], e[2]))
 				var q := fr.to_uv(at.call(e[1], e[3]))
 				g.quad(Vector3(p.x, roof, p.y), Vector3(q.x, roof, q.y), Vector3(q.x, z + step, q.y), Vector3(p.x, z + step, p.y), _dir(e[4]), edge, true, Geo._uvs(0.0, p.distance_to(q), 0.0, SLAB))
@@ -588,8 +590,18 @@ func _dayroom() -> void:
 		keep.append(Rect2(c, Vector2.ZERO).expand(c + into * (DEEP + 1.8)).grow(1.1))
 	var nx := maxi(1, roundi(region.size.x / CHUNK))
 	var ny := maxi(1, roundi(region.size.y / CHUNK))
+	var first := true
 	for j in ny:
 		for i in nx:
 			var r := Rect2(region.position + region.size * Vector2(float(i) / nx, float(j) / ny), region.size / Vector2(nx, ny))
 			var mine := keep.filter(func(o): return o.intersects(r))
-			_entry(0, floor0, r, "pd_dayroom", {"keep": mine, "ring": fring, "first": i == 0 and j == 0, "n": j * nx + i})
+			# (A piece that is all cells and the way along them has room for nothing.)
+			var free := 0
+			for y in int(r.size.y / 0.6):
+				for x in int(r.size.x / 0.6):
+					var p := r.position + Vector2(x + 0.5, y + 0.5) * 0.6
+					free += int(not mine.any(func(o): return o.has_point(p)) and Geometry2D.is_point_in_polygon(p, fring))
+			if free < 6:
+				continue
+			_entry(0, floor0, r, "pd_dayroom", {"keep": mine, "ring": fring, "first": first, "n": j * nx + i})
+			first = false

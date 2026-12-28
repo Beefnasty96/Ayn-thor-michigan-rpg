@@ -3,7 +3,7 @@ extends HospitalTest
 ## The same as HospitalTest for police stations, jails and prisons (Justice): `--headless -- --radius=0 --far=0 --justice=scan
 ## [--only=ionia] [--kind=x] [--part=0/4] [--furnish=1 --pieces=1]`, `--justice=views --only=.. --shot=out.png [--rooms=pd_cells]`,
 ## `--justice=outside --only=.. --shot=out.png [--look=er,main,sign,whole,gate,tower,yard]`, `--fixed-fps 60 -- --justice=walk --only=..`.
-## `--justice=blocks --only=.. --shot=out.png [--count=2]` looks into whole blocks of cells: from the way in, from the highest gallery, into a cell.
+## `--justice=blocks --only=.. --shot=out.png [--count=2] [--eye=x,y,z,x,y]` looks into whole blocks of cells: from the way in, from the highest gallery, into a cell.
 ## `--fixed-fps 60 -- --justice=cells --only=.. [--count=6]` walks into cells on every tier, by way of the stairs.
 
 var _kind := ""
@@ -80,7 +80,7 @@ func _blocks(main: Node, args: Dictionary) -> void:
 			var out := MapTileBuilder.build(t, MapTileBuilder.LOD_FAR, assets.shared)
 			for bi in t.vec.buildings.size():
 				var b: Dictionary = t.vec.buildings[bi]
-				if left <= 0 or not Justice.is_block(b) or b.hosp.h.key != h.key or (out.doors[bi] as Dictionary).is_empty():
+				if left <= 0 or not Justice.is_block(b) or b.hosp.h.key != h.key or (out.doors[bi] as Dictionary).is_empty() or args.has("wing") and not String(b.hosp.id).ends_with(args.wing):
 					continue
 				left -= 1
 				var r := InteriorBuilder.build(b, t, out.doors[bi])
@@ -113,6 +113,9 @@ func _blocks(main: Node, args: Dictionary) -> void:
 						break
 				var low: Array = cells[-1]
 				eyes.append(["hall", low[0].at + low[0].n * 1.8, low[1] + 1.7, low[0].at + low[0].n * 2.4 + (low[0].a as Vector2) * (12.0 if (fr.to_f(c) - low[0].at).dot(low[0].a) > 0.0 else -12.0), low[1] + 2.0])
+				if args.has("eye"):       # x,y,z,x,y in the tile
+					var x := String(args.eye).split_floats(",")
+					eyes = [["eye", fr.to_f(Vector2(x[0], x[1])), x[2], fr.to_f(Vector2(x[3], x[4])), x[2] - 0.8]]
 				for e: Array in eyes:
 					var a: Vector2 = fr.to_uv(e[1])
 					var o: Vector2 = fr.to_uv(e[3])
@@ -124,7 +127,7 @@ func _blocks(main: Node, args: Dictionary) -> void:
 					RenderingServer.render_loop_enabled = false
 					var file := "%s_%s_%s.jpg" % [String(args.path).replace(".png", ""), b.hosp.id, e[0]]
 					get_viewport().get_texture().get_image().save_jpg(file, 0.92)
-					print("Saved ", file)
+					print("Saved %s, from %s at %.1f towards %s" % [file, a, e[2], o])
 				node.queue_free()
 
 
@@ -177,7 +180,7 @@ func _cells(main: Node, args: Dictionary) -> void:
 						if q.open == (got.x > -0.4) and absf(got.z) < 0.2:
 							list[0] += 1
 						else:
-							print("  cell: %s at %s, floor %.1f, open %s: %.2f m from inside, %.2f up" % [mine, a, e.z, q.open, got.x, got.z])
+							print("  cell: %s at %s to %s, floor %.1f, open %s: %.2f m from inside, %.2f up" % [mine, a, o, e.z, q.open, got.x, got.z])
 				print("CELLS %s %s: stairs %d of %d, open cells entered %d of %d, locked cells kept shut %d of %d" % [h.n, b.hosp.id, up[0], up[1], open[0], open[1], shut[0], shut[1]])
 
 
