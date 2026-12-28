@@ -35,7 +35,8 @@ var trunks := {}
 var runs: Array = []
 var fences := {}                     ## CELL -> [a, b, ...]
 var roads := {}                      ## CELL -> [[a, b, half width, is it a street, number of the road], ...]
-var lanes := []                      ## the new driveways: {"line": from the street to its end, "bi"}
+var lanes := []                      ## the new driveways: {"line": from the street to its end, "bi", "road", "garage": building or -1}
+var on_map := []                     ## those that the map has, the same way
 var taken := {}                      ## CELL -> [[a, b, half width], ...] of the cars and boats
 var owners := {}                     ## building -> cars its people have
 var special := []                    ## [place, what] of police stations, mechanics, dealers...
@@ -72,6 +73,7 @@ func drives() -> void:
 	for bi in plans.size():
 		if not plans[bi].is_empty() and plans[bi].kind == "house":
 			_drive(bi, garages)
+	_find_mapped()
 
 
 func _know(rd: Dictionary, number: int) -> void:
@@ -220,7 +222,7 @@ func _drive(bi: int, garages: Dictionary) -> void:
 			continue
 		if not a[2].is_empty():
 			garages[a[2][2]] = true
-		_make_lane(line, bi, how, rng)
+		_make_lane(line, bi, how, rng, a[2][2] if not a[2].is_empty() else -1)
 		return
 
 
@@ -301,7 +303,7 @@ func _is_free(line: PackedVector2Array, half: float, to: int) -> bool:
 	return true
 
 
-func _make_lane(line: PackedVector2Array, bi: int, how: float, rng: RandomNumberGenerator) -> void:
+func _make_lane(line: PackedVector2Array, bi: int, how: float, rng: RandomNumberGenerator, garage: int) -> void:
 	var p := []
 	var pts := PackedVector2Array()
 	for q in line.size() - 1:
@@ -317,7 +319,7 @@ func _make_lane(line: PackedVector2Array, bi: int, how: float, rng: RandomNumber
 		t.vec["roads"] = []
 	t.vec.roads.append(rd)
 	_know(rd, t.vec.roads.size() - 1)
-	lanes.append({"line": line, "bi": bi})
+	lanes.append({"line": line, "bi": bi, "road": rd, "garage": garage})
 	# No trees and no tall grass on it.
 	var m: int = t.m
 	var lc: PackedByteArray = t.lc
@@ -367,6 +369,8 @@ func park(res: Dictionary, runs_: Array) -> Array:
 
 ## Silos and machines of farms, tents and huts of campgrounds: no building, but in the way.
 func _stands_about() -> void:
+	for o: Array in t.get("yard_things", []):
+		_take_place(o[0] - Vector2(0.05, 0.0), o[0] + Vector2(0.05, 0.0), o[1])
 	for f: Dictionary in t.get("farms", []):
 		for o: Dictionary in f.get("silos", []) + f.get("props", []):
 			_take_place(o.p - Vector2(0.05, 0.0), o.p + Vector2(0.05, 0.0), float(o.r))
@@ -548,8 +552,17 @@ func _fenced(a: Vector2, b: Vector2, near: float) -> bool:
 
 ## At the end of the new driveways, and of those that the map has.
 func _at_houses() -> void:
+	for l: Dictionary in lanes + on_map:
+		if not owners.has(l.bi):
+			_in_drive(l.line, l.bi)
+	_in_yards()
+
+
+## The driveways of the map: small roads that end at a house.
+func _find_mapped() -> void:
+	var has := {}
 	for l: Dictionary in lanes:
-		_in_drive(l.line, l.bi)
+		has[l.bi] = true
 	for r: Dictionary in t.vec.get("roads", []):
 		if not String(r.c) in ["service", "track"] or r.has("drive") or r.has("mcf") or r.has("br") or r.p.size() < 6:
 			continue
@@ -565,10 +578,11 @@ func _at_houses() -> void:
 					number = _number_of(end, pts[-2])
 				if not _on_road(end, -float(r.w) * 0.5 + 0.6, 0, number):
 					var bi := _house_near(end)
-					if bi >= 0 and not owners.has(bi):
-						_in_drive(pts, bi)
+					if bi >= 0 and not has.has(bi):
+						has[bi] = true
+						on_map.append({"line": pts.duplicate(), "bi": bi, "road": r, "garage": -1})
+						break
 			pts.reverse()
-	_in_yards()
 
 
 func _number_of(a: Vector2, b: Vector2) -> int:

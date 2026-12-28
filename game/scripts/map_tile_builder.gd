@@ -196,6 +196,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		GasStations.settle(t, occ, plans)
 		var cars := CarSpots.new(t, occ, plans)
 		cars.drives()
+		var front := FrontYards.new(t, occ, plans, cars)
+		front.drives()
 		var edges := StreetEdges.plan(t, occ)
 		var ground := GroundDrape.new(t, normals)
 		ground.leave_out_cellars(occ, plans)
@@ -226,9 +228,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
 		FrontSteps.add(trim, stoops)
-		var wires := PowerLines.add(trim, PowerLines.plan(t, occ, edges), t, looks, plans, occ)
+		var lines := PowerLines.plan(t, occ, edges)
+		var wires := PowerLines.add(trim, lines, t, looks, plans, occ)
 		out["trim"] = trim.done()
 		out.trim["wires"] = wires
+		front.plan(edges, yards, stoops, lines)
+		out["front"] = front.draw(ground)
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
@@ -431,6 +436,10 @@ const ASPHALT := 0.0
 const CONCRETE := 100.0
 const DIRT := 200.0
 const PAINT := 300.0         ## crosswalks
+const DRIVE := 400.0         ## poured driveways
+const PAVERS := 500.0
+const BED := 600.0
+const BLACKTOP := 700.0      ## asphalt driveways
 const CONCRETE_CLASSES := ["footway", "sidewalk", "pedestrian", "steps"]
 const DIRT_CLASSES := ["track", "path", "bridleway"]
 const SHOULDER_COLOR := Color(0.44, 0.40, 0.33)
@@ -500,7 +509,7 @@ static func _road_mesh(roads: Array, ground: GroundDrape, edges: Dictionary) -> 
 	var acc := Acc.new()
 	for rd in roads:
 		var cls: String = rd.c
-		if cls.begins_with("water_") or rd.has("br"):
+		if cls.begins_with("water_") or rd.has("br") or rd.has("dw"):          # (driveways: FrontYards)
 			continue
 		var p: Array = rd.p
 		if p.size() < 6:

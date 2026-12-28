@@ -90,6 +90,7 @@ func _init() -> void:
 	FenceKit.meshes()
 	RoofKit.meshes()
 	TrimKit.meshes()
+	YardKit.meshes()
 	Woods.prepare()
 	shared = {
 		"door": door,

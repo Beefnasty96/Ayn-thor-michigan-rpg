@@ -406,6 +406,7 @@ func _attach(res: Dictionary) -> void:
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
 	TrimKit.show(node, res.get("trim", {}))
+	FrontYards.show(node, res.get("front", {}), assets.road_material)
 	for part: MultiMesh in res.get("ladders", {}).get("parts", []):
 		RoofKit.show_part(node, part)
 	for h: Dictionary in res.get("tree_houses", []):
