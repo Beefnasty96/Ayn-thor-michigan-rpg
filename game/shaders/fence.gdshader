@@ -5,13 +5,11 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://shaders/surface_tex.gdshaderinc"
-#include "res://shaders/facets.gdshaderinc"
 
 
 const int POST = 1;          // the grain runs up
 const int RAILS = 2;         // ... or along
 const int STONE_PART = 3;    // caps, concrete and iron: not in the fence's own colour
-const int LEAVES = 4;
 const int BOARDS = 5;
 
 varying vec3 pos;
@@ -55,20 +53,13 @@ void fragment() {
 	vec2 uv = side.z > max(side.x, side.y) ? pos.xy : side.x > side.y ? pos.zy : pos.xz;
 	vec3 c;
 	float rough = v_size.z;
-	if (v_part == LEAVES) {
-		// A hedge: facets of leaves.
-		c = v_tint * (0.62 + 0.34 * facet(uv, 0.28).z) * (0.70 + 0.30 * step(0.35, pos.y));
-		NORMAL = normalize(NORMAL + 0.35 * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-		rough = 1.0;
-	} else {
-		if (v_part == POST) uv = uv.yx;
-		c = surface_at(v_layer, v_size.xy, v_tint, uv, dFdx(uv), dFdy(uv));
-		if (v_part == BOARDS && v_layer == S_F_PLASTIC) {
-			// Tongue and groove.
-			float w = fwidth(uv.x);
-			float groove = abs(fract(uv.x / 0.15) - 0.5) * 0.15;
-			c *= 1.0 - 0.30 * (1.0 - smoothstep(0.004, 0.004 + w, 0.075 - groove)) * clamp(0.02 / w, 0.0, 1.0);
-		}
+	if (v_part == POST) uv = uv.yx;
+	c = surface_at(v_layer, v_size.xy, v_tint, uv, dFdx(uv), dFdy(uv));
+	if (v_part == BOARDS && v_layer == S_F_PLASTIC) {
+		// Tongue and groove.
+		float w = fwidth(uv.x);
+		float groove = abs(fract(uv.x / 0.15) - 0.5) * 0.15;
+		c *= 1.0 - 0.30 * (1.0 - smoothstep(0.004, 0.004 + w, 0.075 - groove)) * clamp(0.02 / w, 0.0, 1.0);
 	}
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * 0.85;
 	ROUGHNESS = rough;

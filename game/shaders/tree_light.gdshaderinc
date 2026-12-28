@@ -6,13 +6,22 @@ global uniform float tree_near;         // meters: trees closer than this are mo
 
 const float FADE = 6.0;                 // over these last meters one turns into the other
 
-vec3 tree_light(vec3 n, float shade, vec3 view) {
+// What comes from the sky ...
+vec3 tree_sky(vec3 n, float shade) {
+	return mix(vec3(0.17, 0.17, 0.12), vec3(0.36, 0.42, 0.50), n.y * 0.5 + 0.5) * shade;
+}
+
+// ... and what comes from the sun.
+vec3 tree_sun(vec3 n, float shade, vec3 view) {
 	float sun = max(0.0, (dot(n, sun_way) + 0.40) / 1.40);
-	vec3 sky = mix(vec3(0.17, 0.17, 0.12), vec3(0.36, 0.42, 0.50), n.y * 0.5 + 0.5);
 	// Leaves let some light through: against the sun they glow.
 	float through = max(0.0, dot(view, sun_way));
 	through *= through * through;
-	return sky * shade + vec3(1.22, 1.16, 1.02) * (sun * shade * shade) + vec3(0.30, 0.36, 0.09) * (through * shade * shade * (1.0 - 0.5 * sun));
+	return vec3(1.22, 1.16, 1.02) * (sun * shade * shade) + vec3(0.30, 0.36, 0.09) * (through * shade * shade * (1.0 - 0.5 * sun));
+}
+
+vec3 tree_light(vec3 n, float shade, vec3 view) {
+	return tree_sky(n, shade) + tree_sun(n, shade, view);
 }
 
 // No two trees of a kind have quite the same green. own: 0 to 1.

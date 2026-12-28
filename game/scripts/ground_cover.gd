@@ -10,14 +10,17 @@ const RADIUS := 62.0            ## chunks whose middle is this close are kept
 const MAX_JOBS := 2
 const SHORT_VIEW := 36.0        ## meters at which low plants have faded out
 const TALL_VIEW := 60.0
+const CLOSE := 25.0              ## crops in chunks whose middle is farther away have fewer leaves
 const CROP_VIEW := 48.0         ## the crops that FieldTops draws from there on
 
-const GREENS := [Color(0.40, 0.52, 0.22), Color(0.33, 0.46, 0.18), Color(0.47, 0.56, 0.27)]
-const DARK := [Color(0.26, 0.40, 0.16), Color(0.31, 0.45, 0.18), Color(0.22, 0.35, 0.14)]
-const DRY := [Color(0.72, 0.64, 0.40), Color(0.62, 0.54, 0.32), Color(0.56, 0.55, 0.30)]
-const REED := [Color(0.42, 0.52, 0.24), Color(0.55, 0.56, 0.30), Color(0.34, 0.46, 0.20)]
-const BEACH := [Color(0.60, 0.64, 0.38), Color(0.70, 0.68, 0.46)]
-const HEATHER := [Color(0.48, 0.36, 0.38), Color(0.42, 0.40, 0.26), Color(0.55, 0.38, 0.45)]
+## On screen a plant is about 0.8 times this colour: that is what its ground has to look like (GroundPaint, ground.jpg).
+const GREENS := [Color(0.54, 0.65, 0.30), Color(0.46, 0.59, 0.25), Color(0.61, 0.69, 0.36)]
+const LAWN := [Color(0.50, 0.66, 0.28), Color(0.45, 0.61, 0.25), Color(0.55, 0.69, 0.32)]
+const DARK := [Color(0.38, 0.51, 0.23), Color(0.43, 0.56, 0.26), Color(0.34, 0.47, 0.21)]
+const DRY := [Color(0.80, 0.72, 0.47), Color(0.72, 0.65, 0.41), Color(0.66, 0.64, 0.37)]
+const REED := [Color(0.51, 0.61, 0.30), Color(0.62, 0.64, 0.36), Color(0.44, 0.56, 0.26)]
+const BEACH := [Color(0.66, 0.69, 0.42), Color(0.76, 0.73, 0.50)]
+const HEATHER := [Color(0.56, 0.43, 0.45), Color(0.52, 0.50, 0.33), Color(0.63, 0.45, 0.52)]
 const PETALS := [Color(0.95, 0.95, 0.92), Color(0.96, 0.82, 0.22), Color(0.62, 0.45, 0.80), Color(0.95, 0.60, 0.25), Color(0.85, 0.50, 0.70)]
 const STONE := [Color(0.55, 0.53, 0.50), Color(0.45, 0.42, 0.39), Color(0.62, 0.56, 0.49), Color(0.40, 0.41, 0.43)]
 const BARK := [Color(0.36, 0.29, 0.22), Color(0.42, 0.36, 0.29)]
@@ -29,8 +32,8 @@ const OWN := [Color(0.92, 0.92, 0.92), Color(1.0, 1.0, 1.0), Color(0.84, 0.86, 0
 const GROWS := {
 	G.MEADOW: [["grass", 1.7, 0.7, 1.3, GREENS], ["flower", 0.07, 0.8, 1.2, PETALS], ["tall", 0.05, 0.6, 0.9, REED]],
 	G.COARSE_GRASS: [["grass", 0.9, 1.0, 1.6, DARK], ["tall", 0.8, 0.5, 0.9, REED]],
-	G.LAWN: [["flower", 0.02, 0.35, 0.5, PETALS]],
-	G.LAWN_WILD: [["grass", 1.0, 0.35, 0.65, GREENS], ["flower", 0.10, 0.4, 0.6, PETALS]],
+	G.LAWN: [["dandelion", 0.012, 0.7, 1.0, OWN], ["clover", 0.012, 0.6, 0.9, OWN]],
+	G.LAWN_WILD: [["turf", 1.0, 0.7, 1.2, LAWN], ["dandelion", 0.05, 0.8, 1.2, OWN], ["clover", 0.06, 0.7, 1.1, OWN], ["flower", 0.02, 0.5, 0.7, PETALS]],
 	G.FLOWERS: [["grass", 1.1, 0.7, 1.2, GREENS], ["flower", 1.0, 0.8, 1.4, PETALS]],
 	G.DRY_GRASS: [["grass", 1.7, 0.7, 1.3, DRY]],
 	G.LEAVES: [["fern", 0.05, 0.6, 1.0, DARK], ["grass", 0.08, 0.6, 1.0, DARK], ["log", 0.006, 0.6, 1.2, BARK]],
@@ -40,7 +43,7 @@ const GROWS := {
 	G.SCRUB: [["grass", 0.9, 0.9, 1.5, DRY], ["tall", 0.35, 0.5, 0.8, REED], ["grass", 0.5, 0.8, 1.3, GREENS]],
 	G.HEATH: [["grass", 1.6, 0.6, 1.0, HEATHER], ["grass", 0.3, 0.7, 1.1, DRY]],
 	G.MOSS: [["fern", 0.18, 0.5, 0.9, DARK], ["stone", 0.05, 0.8, 2.2, STONE], ["log", 0.014, 0.6, 1.3, BARK]],
-	G.MARSH: [["tall", 1.7, 0.8, 1.5, REED], ["grass", 0.4, 1.0, 1.6, DARK]],
+	G.MARSH: [["tall", 1.2, 0.8, 1.5, REED], ["cattail", 0.5, 0.8, 1.35, REED], ["grass", 0.4, 1.0, 1.6, DARK]],
 	G.SAND: [["tall", 0.010, 0.5, 0.8, BEACH], ["stone", 0.015, 0.4, 0.9, STONE]],
 	G.DUNE: [["tall", 0.30, 0.5, 0.9, BEACH]],
 	G.SHINGLE: [["stone", 0.8, 0.5, 1.6, STONE]],
@@ -48,13 +51,13 @@ const GROWS := {
 	G.ROCK: [["stone", 0.20, 0.8, 3.0, STONE], ["grass", 0.06, 0.7, 1.1, DRY]],
 	G.GRAVEL: [["stone", 0.05, 0.3, 0.7, STONE]],
 	G.DIRT: [["grass", 0.08, 0.6, 1.0, DRY], ["stone", 0.03, 0.4, 1.0, STONE]],
-	G.MUD: [["tall", 0.35, 0.6, 1.1, REED], ["stone", 0.06, 0.5, 1.2, STONE]],
+	G.MUD: [["tall", 0.25, 0.6, 1.1, REED], ["cattail", 0.10, 0.7, 1.1, REED], ["stone", 0.06, 0.5, 1.2, STONE]],
 	G.WHEAT: [["wheat", 2.2, 0.85, 1.1, GOLD]],
 	G.OATS: [["wheat", 2.2, 0.80, 1.05, PALE]],
 	G.ALFALFA: [["alfalfa", 1.9, 0.75, 1.15, OWN]],
-	G.PASTURE: [["grass", 0.5, 0.35, 0.6, GREENS], ["grass", 0.12, 0.9, 1.3, DARK], ["flower", 0.03, 0.4, 0.6, PETALS]],
-	G.BERRIES: [["grass", 0.5, 0.3, 0.55, GREENS]],
-	G.ORCHARD: [["grass", 0.7, 0.3, 0.6, GREENS], ["flower", 0.03, 0.4, 0.6, PETALS]],
+	G.PASTURE: [["turf", 0.6, 0.7, 1.2, LAWN], ["grass", 0.12, 0.9, 1.3, DARK], ["clover", 0.03, 0.7, 1.1, OWN], ["flower", 0.02, 0.5, 0.8, PETALS]],
+	G.BERRIES: [["turf", 0.6, 0.6, 1.1, LAWN]],
+	G.ORCHARD: [["turf", 0.8, 0.6, 1.2, LAWN], ["clover", 0.03, 0.7, 1.1, OWN], ["flower", 0.02, 0.5, 0.8, PETALS]],
 	G.TILLED: [["grass", 0.05, 0.5, 0.9, GREENS]],
 	G.HAY: [["grass", 1.0, 0.5, 0.8, GREENS]],
 	G.STUBBLE: [["grass", 0.15, 0.4, 0.7, DRY]],
@@ -78,11 +81,13 @@ const ROWS := {
 	FarmData.CHRISTMAS: ["fir", 2.0, 1.9, 0.8, 1.2, false],
 }
 const PUMPKINS_PER_VINE := 0.45
-const TALL := ["tall", "wheat", "log"]
+const TALL := ["tall", "cattail", "wheat", "log"]
+const PLAIN := ["stone", "log", "pumpkin"]        ## no plants: these have a shader of their own
 const FAR_TOPS := ["corn", "sunflower", "sorghum", "blueberry", "grape", "fir"]
 
 var streamer: WorldStreamer
 var _meshes := {}
+var _simple := {}               ## kind of crop -> its mesh for farther away
 var _chunks := {}               ## Vector2i -> Node3D (null while it is built)
 var _stale := {}                ## chunks to grow again: somebody dug there
 var _tasks := {}
@@ -97,14 +102,53 @@ func setup(world: WorldStreamer) -> void:
 			if _chunks[c] != null:
 				_chunks[c].position -= offset)
 	streamer.digs.changed.connect(_dug)
-	var low := _material(SHORT_VIEW)
-	var high := _material(TALL_VIEW)
-	var crop := _material(CROP_VIEW)
-	_meshes = {"grass": _blades(5, 0.34, 0.045, 0.24), "tall": _blades(6, 1.25, 0.045, 0.22), "wheat": _wheat(),
-		"fern": _fern(), "flower": _flower(), "stone": _stone(), "log": _log()}
-	_meshes.merge(CropPlants.all())
-	for k: String in _meshes:
-		_meshes[k].surface_set_material(0, high if k in TALL else crop if k in FAR_TOPS else low)
+	_meshes = kinds()
+	_simple = CropPlants.simple()
+	for k: String in _simple:
+		_simple[k].surface_set_material(0, PlantKit.wild(CROP_VIEW if k in FAR_TOPS else SHORT_VIEW))
+
+
+## Kind -> mesh, with its material.
+static func kinds() -> Dictionary:
+	var out := PlantKit.wild_plants()
+	out.merge({"stone": _stone(), "log": _log()})
+	out.merge(CropPlants.all())
+	for k: String in out:
+		var view := TALL_VIEW if k in TALL else CROP_VIEW if k in FAR_TOPS else SHORT_VIEW
+		out[k].surface_set_material(0, _material(view) if k in PLAIN else PlantKit.wild(view))
+	return out
+
+
+## One of each kind in rows from `at` on (for pictures): [[name, middle of what to look at, how far away], ...].
+static func show_all(to: Node3D, at: Vector3) -> Array:
+	var out := []
+	var all := kinds()
+	var tints := {"grass": GREENS, "turf": LAWN, "tall": REED, "cattail": REED, "wheat": GOLD, "fern": DARK, "flower": PETALS, "stone": STONE, "log": BARK}
+	var n := 0
+	for k: String in all:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = k in PLAIN
+		mm.use_custom_data = not k in PLAIN
+		mm.mesh = all[k]
+		mm.instance_count = 5
+		var box: AABB = mm.mesh.get_aabb()
+		var gap := maxf(box.size.x, 0.4) * 0.9
+		var mid := at + Vector3((n % 6) * 7.0, 0, (n / 6) * 7.0)
+		for q in 5:
+			mm.set_instance_transform(q, Transform3D(Basis(Vector3.UP, q * 1.3 if k != "grape" else 0.0), mid + Vector3((q - 2) * gap, 0, 0.0)))
+			var c: Color = tints.get(k, OWN)[q % tints.get(k, OWN).size()]
+			if k in PLAIN:
+				mm.set_instance_color(q, c)
+			else:
+				mm.set_instance_custom_data(q, Color(c.r, c.g, c.b, (q + 0.5) / 5.0))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		to.add_child(mi)
+		out.append(["wild_" + k, mid + Vector3(0, box.size.y * 0.35, 0), maxf(gap * 2.6, box.size.y * 1.5)])
+		n += 1
+	return out
 
 
 func _process(_delta: float) -> void:
@@ -221,6 +265,18 @@ func _collect() -> void:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.visibility_range_end = (TALL_VIEW if kind in TALL else CROP_VIEW if kind in FAR_TOPS else SHORT_VIEW) + CHUNK * 0.75
 			node.add_child(mmi)
+			if _simple.has(kind):
+				var far := MultiMesh.new()
+				far.transform_format = MultiMesh.TRANSFORM_3D
+				far.use_custom_data = true
+				far.mesh = _simple[kind]
+				far.instance_count = mmi.multimesh.instance_count
+				far.buffer = mmi.multimesh.buffer
+				var there := mmi.duplicate()
+				there.multimesh = far
+				there.visibility_range_begin = CLOSE
+				mmi.visibility_range_end = CLOSE
+				node.add_child(there)
 		add_child(node)
 		if _chunks.get(c) != null:
 			_chunks[c].queue_free()          # as it was before somebody dug there
@@ -294,7 +350,8 @@ static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary, bare := {}) -> 
 	for kind: String in buffers:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
+		mm.use_colors = kind in PLAIN
+		mm.use_custom_data = not kind in PLAIN
 		mm.mesh = meshes.get(kind)
 		mm.instance_count = buffers[kind].size() / 16
 		mm.buffer = buffers[kind]
@@ -315,12 +372,12 @@ static func _add(buffers: Dictionary, kind: String, t: Dictionary, u: float, v: 
 	var tall := size * rng.randf_range(0.85, 1.15)
 	var shade := rng.randf_range(0.88, 1.12)
 	buffers[kind].append_array([c, 0.0, s, u - u0, 0.0, tall, 0.0, MapTileBuilder.height_at(t, u, v) - 0.02, -s, 0.0, c, v - v0,
-		color.r * shade, color.g * shade, color.b * shade, 1.0])
+		color.r * shade, color.g * shade, color.b * shade, rng.randf() if not kind in PLAIN else 1.0])
 
 
-# ------------------------------------------------------------ the plants
+# ------------------------------------------------------------ stones and logs (the plants: PlantKit, CropPlants)
 
-func _material(view: float) -> ShaderMaterial:
+static func _material(view: float) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/ground_cover.gdshader")
 	mat.set_shader_parameter("fade_end", view)
@@ -338,67 +395,6 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, light: Arr
 	for q in 3:
 		st.set_color(Color(light[q], light[q], light[q], sway[q]))
 		st.add_vertex([a, b, c][q])
-
-
-## Blades of grass that lean outwards, a triangle each.
-static func _blades(count: int, height: float, width: float, lean: float) -> ArrayMesh:
-	var st := _begin()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for q in count:
-		var a := TAU * (q + rng.randf_range(-0.3, 0.3)) / count
-		var way := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-way.z, 0, way.x) * width
-		var h := height * rng.randf_range(0.65, 1.1)
-		var root := way * rng.randf_range(0.0, 0.09)
-		var tip := root + way * h * lean * 1.8 + Vector3.UP * h
-		_tri(st, root - side, root + side, tip, [0.70, 0.70, 1.10], [0.0, 0.0, h])
-	return st.commit()
-
-
-static func _wheat() -> ArrayMesh:
-	var st := _begin()
-	for q in 7:
-		var a := TAU * q / 7.0
-		var way := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-way.z, 0, way.x)
-		var root := way * 0.12
-		var top := root + way * 0.10 + Vector3.UP * (0.72 + 0.05 * (q % 3))
-		_tri(st, root - side * 0.012, root + side * 0.012, top, [0.6, 0.6, 0.9], [0.0, 0.0, 0.7])
-		var ear := top + way * 0.06 + Vector3.UP * 0.17
-		_tri(st, top - side * 0.013, top + side * 0.013, ear, [1.0, 1.0, 1.15], [0.7, 0.7, 0.8])
-	return st.commit()
-
-
-## A leaf: two bent quads narrowing to a tip.
-static func _leaf(st: SurfaceTool, root: Vector3, way: Vector3, length: float, rise: float, droop: float, width: float, light: float) -> void:
-	var side := Vector3(-way.z, 0, way.x) * width
-	var mid := root + way * length * 0.5 + Vector3.UP * rise
-	var tip := root + way * length + Vector3.UP * (rise - droop)
-	_tri(st, root, mid + side, mid - side, [light * 0.7, light, light], [root.y * 0.4, mid.y * 0.5, mid.y * 0.5])
-	_tri(st, mid - side, mid + side, tip, [light, light, light * 1.15], [mid.y * 0.5, mid.y * 0.5, mid.y * 0.6])
-
-
-static func _fern() -> ArrayMesh:
-	var st := _begin()
-	for q in 7:
-		var a := TAU * q / 7.0 + (q % 2) * 0.2
-		_leaf(st, Vector3.ZERO, Vector3(cos(a), 0, sin(a)), 0.55 + 0.1 * (q % 3), 0.34 + 0.08 * (q % 2), 0.16, 0.10, 0.95)
-	return st.commit()
-
-
-static func _flower() -> ArrayMesh:
-	var st := _begin()
-	for q in 3:
-		var a := TAU * q / 3.0
-		var way := Vector3(cos(a), 0, sin(a))
-		var top := way * 0.09 + Vector3.UP * (0.30 + 0.07 * q)
-		_tri(st, way * 0.02 + Vector3(0.006, 0, 0), way * 0.02 - Vector3(0.006, 0, 0), top, [0.3, 0.3, 0.4], [0.0, 0.0, 0.3])
-		for p in 5:
-			var b := TAU * p / 5.0
-			var c := TAU * (p + 0.8) / 5.0
-			_tri(st, top, top + Vector3(cos(b) * 0.035, 0.012, sin(b) * 0.035), top + Vector3(cos(c) * 0.035, 0.012, sin(c) * 0.035), [0.7, 1.0, 1.0], [0.3, 0.3, 0.3])
-	return st.commit()
 
 
 static func _stone() -> ArrayMesh:
