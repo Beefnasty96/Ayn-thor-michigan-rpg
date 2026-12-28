@@ -420,6 +420,9 @@ func _attach(res: Dictionary) -> void:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var gas := _add_mesh(node, res.get("gas", {}).get("mesh"), GasStations.material(), "GasStations")
+	if gas != null:
+		gas.visibility_range_end = 900.0
 	var names := _add_mesh(node, res.get("mall", {}).get("logos"), WorldAssets.mall_sign_material(), "MallNames")
 	if names != null:
 		names.visibility_range_end = 1800.0
@@ -444,7 +447,7 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall", "gas"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
@@ -474,7 +477,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "tree_houses": res.get("tree_houses", [])}
+		"boats": res.get("boats", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", [])}
 	digs.attach(k)
 	under.attach(k)
 

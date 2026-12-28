@@ -26,7 +26,7 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	if t.get("open_water", false):
 		return out
 	var done := {}                   # 8 m cell -> [a, b, ...] of the fences there
-	var doorsteps: Array = Mall.doorsteps(t) + t.get("decks", [])
+	var doorsteps: Array = Mall.doorsteps(t) + t.get("decks", []) + t.get("aprons", [])
 	for f: Dictionary in StreetData.fences(t.i, t.j):
 		var rnd := _hash(t, f.pts[0], 77)
 		for pts: PackedVector2Array in _open(f.pts, doorsteps):
@@ -430,13 +430,24 @@ class World:
 		if lane > 0.0:
 			deep = minf(deep, lane)
 			alley = deep == lane
-		if deep < h.y1 + 3.5:
+		if deep < h.y1 + 3.5 or _at_pumps(h, sides, deep):
 			return {}
 		var y := h.duplicate()
 		y["deep"] = deep
 		y["alley"] = alley
 		y["sides"] = sides
 		return y
+
+	## The shop of a gas station, or a house so close to one that its yard would reach below the canopy.
+	func _at_pumps(h: Dictionary, sides: Array, deep: float) -> bool:
+		if (t.get("aprons", []) as Array).is_empty():
+			return false
+		var ring := PackedVector2Array()
+		for e: Array in [[0, h.y0], [0, deep], [1, deep], [1, h.y0]]:
+			var a: Vector2 = sides[e[0]][0]
+			var d: Vector2 = sides[e[0]][1]
+			ring.append(a + d * (-float(e[1]) - (a - h.c).dot(h.f)) / d.dot(h.f))
+		return (t.aprons as Array).any(func(o): return not Geometry2D.intersect_polygons(ring, o).is_empty())
 
 	## How far the next street is from c along dir (to its near edge), or -1.
 	func _street_behind(c: Vector2, dir: Vector2, far: float) -> float:

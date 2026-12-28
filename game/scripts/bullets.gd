@@ -10,6 +10,7 @@ const WATER_STOP := 0.03             ## how much of its speed a bullet keeps whe
 
 ## What the last bullet that hit a body did, for the HUD and the tests. See Zombie.shot().
 signal body_hit(report: Dictionary)
+signal car_hit(collider: Object, at: Vector3, way: Vector3, hard: float)     ## see Cars.shot()
 
 var streamer: WorldStreamer
 var last_ground := {}                ## the last hit on anything else: {at, speed, distance}
@@ -124,7 +125,7 @@ func _advance(b: Dictionary, delta: float) -> bool:
 
 
 func ray(a: Vector3, b: Vector3, skip: Array) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1 | Cars.TIRES)
 	q.exclude.assign(skip)
 	q.hit_back_faces = true
 	var except: Array[RID] = []
@@ -220,7 +221,9 @@ func _strike(wall: Dictionary, b: Dictionary) -> void:
 	var ground := n.y > 0.7
 	puff(wall.position, n, Color(0.42, 0.36, 0.28) if ground else Color(0.62, 0.60, 0.57), 10, 2.2)
 	noise("wall", wall.position, -4.0)
-	if not ground and not wall.collider is RigidBody3D:
+	if Cars.id_of(wall.collider) != "":
+		car_hit.emit(wall.collider, wall.position, v, 1.0)
+	elif not ground and not wall.collider is RigidBody3D:
 		_hole(wall.position, n)
 
 
@@ -235,7 +238,9 @@ func chop_mark(wall: Dictionary, side: Vector3, push: Vector3) -> void:
 	if wall.collider is RigidBody3D:
 		var body: RigidBody3D = wall.collider
 		body.apply_impulse(push, wall.position - body.global_position)
-	elif not ground:
+	if Cars.id_of(wall.collider) != "":
+		car_hit.emit(wall.collider, wall.position, push, 0.8)
+	elif not ground and not wall.collider is RigidBody3D:
 		_hole(wall.position, n, side)
 
 

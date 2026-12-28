@@ -36,6 +36,10 @@ var _weight: Label
 var _bar: ProgressBar
 var _hint: Label
 var _timer := 0.0
+var stash: Stash                 ## what is in all of them; without it they are all empty
+var lists: LootLists
+var _empty: Label
+var _refused_left := 0.0
 
 
 func setup(player_: Player, world_: WorldStreamer) -> void:
@@ -69,9 +73,27 @@ func is_open() -> bool:
 	return not current.is_empty()
 
 
+## What is in the furniture can be taken from here on.
+func use_stash(s: Stash) -> void:
+	stash = s
+	lists = LootLists.new()
+	lists.carry = s.carry
+	_empty.add_sibling(lists)
+	_empty.queue_free()
+	_menu.custom_minimum_size = Vector2(1010, 600)
+	lists.moved.connect(_weigh)
+	lists.refused.connect(func(why: String):
+		_where.text = why
+		_refused_left = 2.5)
+
+
 func _process(delta: float) -> void:
 	if player == null or not player.is_inside_tree():
 		return
+	if _refused_left > 0.0:
+		_refused_left -= delta
+		if _refused_left <= 0.0:
+			_where.text = _place(current)
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -85,7 +107,7 @@ func _process(delta: float) -> void:
 func find(eye: Vector3, dir: Vector3) -> Dictionary:
 	var best := {}
 	var best_at := FAR
-	for e: Array in world.containers_near(eye, FAR):
+	for e: Array in world.containers_near(eye, FAR) + (stash.near(eye, FAR) if stash != null else []):
 		var c: Dictionary = e[0]
 		var there: Transform3D = e[1]
 		var back := there.affine_inverse()
@@ -130,6 +152,8 @@ func _input(event: InputEvent) -> void:
 	if is_open():
 		if event.is_action_pressed("interact") or event.is_action_pressed("menu_no"):
 			close()
+		elif lists != null:
+			lists.hear(event)
 		get_viewport().set_input_as_handled()
 
 
@@ -142,18 +166,31 @@ func _unhandled_input(event: InputEvent) -> void:
 func open(c: Dictionary) -> void:
 	current = c
 	_title.text = String(c.name)[0].to_upper() + String(c.name).substr(1)
-	_where.text = ROOMS.get(c.get("room", ""), AllMartFloor.PLACES.get(c.get("room", ""), String(c.get("room", "")).capitalize()))
-	_weight.text = "0 / %d lb" % int(c.lb)
+	_where.text = _place(c)
 	_bar.max_value = int(c.lb)
-	_bar.value = 0
+	if lists != null:
+		lists.show_things(stash.of(c), c.lb)
+	_weigh()
 	var pad := not Input.get_connected_joypads().is_empty()
-	_hint.text = "%s   Close" % ("X or B" if pad else "E or Esc")
+	_hint.text = "%s%s   Close" % ["" if lists == null else "A   Take or put back      " if pad else "Enter   Take or put back      ", "X or B" if pad else "E or Esc"]
 	_menu.visible = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	opened.emit(c)
 
 
+func _place(c: Dictionary) -> String:
+	return ROOMS.get(c.get("room", ""), AllMartFloor.PLACES.get(c.get("room", ""), String(c.get("room", "")).capitalize()))
+
+
+func _weigh() -> void:
+	var lb := Items.weight_of(lists.there) if lists != null else 0.0
+	_weight.text = "%d / %d lb" % [roundi(lb), int(current.lb)]
+	_bar.value = lb
+
+
 func close() -> void:
+	if stash != null:
+		stash.tidy()
 	current = {}
 	_menu.visible = false
 	player.process_mode = Node.PROCESS_MODE_INHERIT
@@ -200,6 +237,7 @@ func _build_menu() -> void:
 	_weight = _label(row, 28, Color(0.95, 0.85, 0.60))
 	col.add_child(HSeparator.new())
 	var empty := _label(col, 28, Color(0.62, 0.60, 0.56))
+	_empty = empty
 	empty.text = "Empty"
 	empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

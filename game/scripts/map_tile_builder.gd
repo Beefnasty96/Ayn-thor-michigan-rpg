@@ -127,6 +127,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.uncover(t)
 	Hospital.uncover(t)
 	Mall.uncover(t)
+	GasStations.clear(t)             # first: the others keep the numbers of buildings
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	Mall.prepare(t)
@@ -158,6 +159,9 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["bridges"] = br.get("mesh")
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
+		GasStations.settle(t, occ, plans)
+		var cars := CarSpots.new(t, occ, plans)
+		cars.drives()
 		var edges := StreetEdges.plan(t, occ)
 		var ground := GroundDrape.new(t, normals)
 		ground.leave_out_cellars(occ, plans)
@@ -190,6 +194,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
+		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
 		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
 			if out[chain].has("tris"):
@@ -219,6 +224,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
+		out["cars"] = cars.park(out, yards.runs)
 	out["ground"] = ImageTexture.create_from_image(GroundPaint.picture(t.layers, t.m))
 	return out
 
