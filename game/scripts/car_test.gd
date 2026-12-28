@@ -939,6 +939,21 @@ func _views(what: PackedStringArray) -> void:
 				var e := -f * 9.0 + o * 5.0 if v == "drive" else f * 7.0 + o * 5.5
 				player.set_flying(true)
 				await _look_from(cam, r.w, Vector3(e.x, 2.6, e.y))
+				if v == "fleet":
+					# It stands at a wall: from where is nothing in between?
+					var c := streamer.to_scene(r.w, streamer.surface_at(r.w, INF)[0])
+					var free := 0.0
+					for k in 16:
+						var way := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 16.0)
+						var q := PhysicsRayQueryParameters3D.create(c + way * 4.5 + Vector3.UP * 4.2, c + way * 26.0 + Vector3.UP * 4.2, 1)
+						q.hit_back_faces = true
+						var hit := cam.get_world_3d().direct_space_state.intersect_ray(q)
+						var far: float = 26.0 if hit.is_empty() else c.distance_to(hit.position)
+						far += absf(way.dot(Vector3(-sin(r.yaw), 0, -cos(r.yaw)).rotated(Vector3.UP, 0.8))) * 3.0
+						if far > free:
+							free = far
+							e = Vector2(way.x, -way.z) * 13.0
+					await _look_from(cam, r.w, Vector3(e.x, 4.0, e.y))
 				await _save(v)
 			"cost":
 				# How much longer a frame takes with all the cars around.

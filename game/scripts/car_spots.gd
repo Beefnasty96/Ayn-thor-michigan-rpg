@@ -878,8 +878,12 @@ func _haulers(trailers: PackedVector2Array) -> void:
 	for p: Dictionary in t.vec.get("places", []):
 		var at := Vector2(p.p[0], p.p[1])
 		var fleet := _fleet(String(p.n).to_lower(), String(p.k))
-		var bi := _shop_near(at) if not fleet.is_empty() else -1
-		if bi < 0 or served.has(bi):
+		var bi := -1
+		if not fleet.is_empty():
+			bi = McFatface._building_at(t.vec.buildings, at)
+			if bi < 0 or plans[bi].is_empty() or plans[bi].kind == "house":
+				bi = _shop_near(at)
+		if bi < 0 or served.has(bi) or t.vec.buildings[bi].has("mcf") or int(t.vec.buildings[bi].get("amt", {}).get("brand", 9)) < 2:
 			continue
 		var rng := _rng(at, 1808)
 		if rng.randf() < fleet[1]:
