@@ -6,7 +6,7 @@ extends RefCounted
 ## All in the building's frame, in meters. Sides are numbered as in FloorPlanner.side_of().
 
 const GRID := 0.125
-## Window sizes per Facade style, as in facade.gdshaderinc: [sill, head]. Garage doors have no sill.
+## Window sizes per Facade style, as in facade.gdshaderinc: [sill, head]. Garage doors have no sill. Others: Facade.window_size().
 const WINDOWS := {Facade.HOUSE: [0.85, 2.15], Facade.SHUTTERS: [0.85, 2.15], Facade.APARTMENT: [0.75, 2.2], Facade.OFFICE: [0.85, 2.55],
 	Facade.PUNCHED: [0.75, 2.45], Facade.GARAGE: [0.0, 2.15], Facade.CURTAIN: [0.25, 3.0], Facade.SHOP: [0.4, 2.6], Facade.FRONT: [0.65, 2.5]}
 
@@ -196,8 +196,9 @@ func _find_windows(ring: PackedVector2Array, look: Dictionary) -> void:
 		if absf(e.x) < 0.98 and absf(e.y) < 0.98:
 			continue
 		var a := 0 if absf(e.x) > 0.7 else 1
-		var size: Array = WINDOWS.get(style, [0.85, 2.2])
 		var bw: float = w.bw
+		var real := Facade.window_size(style, bw, float(look.get("storey", Facade.STOREY)))
+		var size: Array = WINDOWS.get(style, [real.y, real.z])
 		var half := Facade.window_width(style, bw) * 0.5
 		for wall: Dictionary in walls:
 			var is_a := 0 if int(wall.side) in [0, 2] else 1

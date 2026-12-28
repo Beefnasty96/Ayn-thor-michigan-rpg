@@ -439,7 +439,7 @@ def _plan(job):
         c, ct = p.representative_point(), p.centroid
         out_b.append({"at": [round(c.x - x0, 1), round(c.y - y0, 1)], "tile": [int(ct.x // TILE), int(ct.y // TILE)], "n": name, "main": int(main), "w": []})
         for j, w in enumerate(ps):
-            w = shapely.set_precision(w, 0.01)
+            w = wg.snap(w, 0.01)
             w = wg.without_fins(max(wg.parts(w), key=lambda x: x.area))
             h = (4.6 if kind in ("e", "a", "s") or p.area > 4000 else 8.2) if flat else heights.of(w) or h0
             h = min(max(h, 3.6), 24.0)

@@ -144,9 +144,21 @@ def _divide(p, xy, h, dirs, depth=0):
     return out
 
 
+def snap(g, grid):
+    """shapely.set_precision(), also for the few outlines it stumbles over."""
+    try:
+        return shapely.set_precision(g, grid)
+    except shapely.errors.GEOSException:
+        g = shapely.make_valid(g.buffer(grid, join_style="mitre").buffer(-grid, join_style="mitre"))
+        try:
+            return shapely.set_precision(g, grid)
+        except shapely.errors.GEOSException:
+            return shapely.set_precision(g, grid, mode="pointwise").buffer(0)
+
+
 def _join(p, q):
     g = shapely.union_all([x.buffer(0.02, join_style="mitre") for x in (p, q)]).buffer(-0.02, join_style="mitre")
-    return max(parts(shapely.set_precision(g, 0.001)) or parts(g) or [p, q], key=lambda x: x.area)
+    return max(parts(snap(g, 0.001)) or parts(g) or [p, q], key=lambda x: x.area)
 
 
 def _touch(p, q):
@@ -223,6 +235,8 @@ class Heights:
         return a[tuple(ndimage.distance_transform_edt(bad, return_distances=False, return_indices=True))]
 
     def inside(self, p):
+        if p.is_empty:
+            return np.zeros((0, 2)), np.zeros(0)
         b = p.bounds
         r = slice(max(int(b[1]) - self.y0 - 1, 0), max(int(b[3]) - self.y0 + 2, 0))
         c = slice(max(int(b[0]) - self.x0 - 1, 0), max(int(b[2]) - self.x0 + 2, 0))

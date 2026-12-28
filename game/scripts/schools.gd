@@ -152,7 +152,7 @@ static func mascot(h: Dictionary) -> String:
 	return ""
 
 
-## Flat shapes of a mascot from the back to the front: [[tone, [x, y, x, y, ...]], ...], -1 to 1, y up. Tones as in tone().
+## Flat shapes of a mascot from the back to the front: [[tone, x, y, x, y, ...], ...], -1 to 1, y up. Tones as in tone().
 static func shapes(name: String) -> Array:
 	return _read_mascots().shapes.get(name, [])
 

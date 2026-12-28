@@ -53,7 +53,11 @@ static var _lock := Mutex.new()
 ## All sites of a set (one with a "file").
 static func all(set_ := KIND) -> Array:
 	_lock.lock()
-	_read(set_, String(SETS[set_].get("file", "")), set_)
+	if SETS[set_].has("file"):
+		_read(set_, SETS[set_].file, set_)
+	else:
+		for file: String in DirAccess.get_files_at(SETS[set_].dir):
+			_read(set_, "%s/%s" % [SETS[set_].dir, file], "%s_%s" % [set_, file.get_basename()])
 	var out: Array = _sites.get(set_, []).duplicate()
 	_lock.unlock()
 	return out
@@ -496,6 +500,9 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 			var s := clampf(clampf(mid, 2.6, maxf(seg - 2.6, 2.6)) + x - InteriorBuilder.DOOR_W * 0.5, 0.3, maxf(seg - 1.3, 0.3))
 			var d := InteriorBuilder._door_at(ring, area, q, s, fl, t)
 			d["use"] = use
+			if x != 0.0 and hosp.h.set != KIND:
+				d["pair"] = clampf(mid, 2.6, maxf(seg - 2.6, 2.6))
+				d["off"] = x
 			out.append(d)
 		_forecourt(out.filter(func(d): return d.use == use), fl, t, occ, bi)
 	if out.is_empty():

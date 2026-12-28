@@ -85,8 +85,8 @@ func _word(text: String, x: float, y: float, h: float, z: float, col: Color, mos
 
 ## The school's mascot, or its letter on a disc, r in every direction from (x, y).
 func _emblem(x: float, y: float, r: float, z: float, skin := K.PAINT) -> void:
-	var site: Dictionary = _l.get("site", {})
-	var name := Schools.mascot(site) if not site.is_empty() else "cat"
+	var site: Dictionary = _l.site
+	var name := Schools.mascot(site)
 	if name == "":
 		_disc(x, y, r, z, _second(skin))
 		_disc(x, y, r * 0.90, z + 0.0015, _team(skin))
@@ -96,9 +96,9 @@ func _emblem(x: float, y: float, r: float, z: float, skin := K.PAINT) -> void:
 	var n := 0
 	for s: Array in Schools.shapes(name):
 		var pts := PackedVector2Array()
-		for q in range(0, s[1].size(), 2):
-			pts.append(Vector2(x + float(s[1][q]) * r, y + float(s[1][q + 1]) * r))
-		_flat_shape(pts, z + n * 0.0012, _tone(Schools.tone(site, int(s[0])) if not site.is_empty() else [_l.get("hue", TEAL), WHITE, WHITE, BLACK, BLACK, WHITE][int(s[0])], skin))
+		for q in range(1, s.size() - 1, 2):
+			pts.append(Vector2(x + float(s[q]) * r, y + float(s[q + 1]) * r))
+		_flat_shape(pts, z + n * 0.0012, _tone(Schools.tone(site, int(s[0])), skin))
 		n += 1
 
 
@@ -1128,7 +1128,7 @@ func _sc_bench() -> void:
 	detail(false)
 	for s: float in [0.0, 1.0]:
 		var x := 0.25 if s == 0.0 else _w - 0.25
-		var z := 0.10 if s == 0.0 else _dp - 0.10
+		var z := 0.22 if s == 0.0 else _dp - 0.22
 		var o := -1.0 if s == 0.0 else 1.0
 		soft(x - 0.11, x + 0.11, _h - 0.02, _h + 0.10, z - 0.05, z + 0.05, 0.01, CAST)
 		soft(x - 0.11, x + 0.11, _h - 0.02, _h + 0.10, z + o * 0.12 - 0.03, z + o * 0.12 + 0.03, 0.01, CAST)
@@ -1214,8 +1214,11 @@ func _sc_lathe() -> void:
 		turned(0, 0, [Vector2(0.035, 0.0), Vector2(0.035, long * 0.2), Vector2(0.018, long * 0.26), Vector2(0.038, long * 0.36), Vector2(0.024, long * 0.7), Vector2(0.034, long * 0.8), Vector2(0.034, long)], 9, BIRCH))
 	box(_w * 0.34, _w * 0.62, _h - 0.22, _h - 0.20, _dp * 0.66, _dp * 0.72, STEEL)
 	detail(true)
-	for q in 10:
-		soft(rng.randf_range(0.3, _w - 0.3), rng.randf_range(0.3, _w - 0.3) * 0.0 + rng.randf_range(0.35, _w - 0.25), 0.0, 0.012, 0.1, _dp - 0.1, 0.004, BIRCH) if q == 0 else null
+	for q in 9:
+		# Shavings on the floor.
+		var x := rng.randf_range(0.35, _w - 0.35)
+		var z := rng.randf_range(0.10, _dp - 0.10)
+		box(x, x + 0.05, 0, 0.008 + 0.004 * (q % 3), z, z + 0.03, BIRCH, TOP | FRONT)
 	detail(false)
 
 
@@ -1411,7 +1414,7 @@ func _sc_circ() -> void:
 	for x: float in [0.0, _w - 0.04]:
 		box(x, x + 0.04, 0, _h - 0.04, 0.05, _dp - 0.02, c)
 	soft(-0.02, _w + 0.02, _h - 0.04, _h, _dp - 0.34, _dp + 0.02, 0.010, _tone(Color(0.74, 0.72, 0.68), K.FORMICA))
-	_emblem(_w * 0.5, _h * 0.48, 0.30, _dp - 0.018)
+	_emblem(_w * 0.5, _h * 0.46, 0.30, _dp - 0.012)
 	detail(true)
 	_display(Vector3(_w * 0.26, _h + 0.05, _dp - 0.40), 0.50, 0.30, "SC_SLIDE", 0.05, BLACK, PI)
 	for q in 3:
