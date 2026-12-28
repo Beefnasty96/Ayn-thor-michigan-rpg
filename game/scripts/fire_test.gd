@@ -68,7 +68,7 @@ func _hall(main: Node, args: Dictionary) -> void:
 						e = [w, int(w.e[0][0])]
 			var o: Array = e[0].o
 			var half := Vector2(o[e[1] * 2], o[e[1] * 2 + 1]).distance_to(Vector2(o[(e[1] * 2 + 2) % o.size()], o[(e[1] * 2 + 3) % o.size()])) * 0.5
-			for v: Array in [["front", c + out * (half * 0.8 + 8.0) - right * half * 0.75, 2.8, c + out * 1.0 + right * half * 0.1, 2.2], ["open", c + out * (half + 7.0) + right * half * 0.7, 2.4, c - out * 1.0, 1.8], ["inside", c - out * 0.9 + right * (half - 0.8), 2.3, c - out * 11.0 - right * half * 0.55, 1.2],
+			for v: Array in [["back", c - out * minf(half + 7.0, 17.0) + right * half * 0.7, 2.4, c + out * 1.0, 1.7], ["front", c + out * (half * 0.8 + 8.0) - right * half * 0.75, 2.8, c + out * 1.0 + right * half * 0.1, 2.2], ["open", c + out * (half + 7.0) + right * half * 0.7, 2.4, c - out * 1.0, 1.8], ["inside", c - out * 0.9 + right * (half - 0.8), 2.3, c - out * 11.0 - right * half * 0.55, 1.2],
 					["inside2", c - out * 1.0 - right * (half - 0.8), 2.3, c - out * 10.0 + right * half * 0.6, 1.0]]:
 				cam.global_position = world.to_scene(v[1], g + v[2])
 				cam.look_at(world.to_scene(v[3], g + v[4]))
@@ -130,6 +130,7 @@ func _engines(main: Node, args: Dictionary) -> void:
 	var count := {}
 	var bad := 0
 	var halls := 0
+	var each := {}                   # engines at a station -> stations
 	for h: Dictionary in _sites():
 		n += 1
 		if n % every != 0 or n / every % int(part[1]) != int(part[0]) or args.has("only") and not _fits(h, args):
@@ -137,6 +138,7 @@ func _engines(main: Node, args: Dictionary) -> void:
 		var tiles := {}
 		for b: Dictionary in h.bld:
 			tiles[Vector2i(int(b.tile[0]), int(b.tile[1]))] = true
+		var own := 0
 		for k: Vector2i in tiles:
 			var got: Dictionary = world.maker_tile(k) if world.has_method("maker_tile") else {}
 			if got.is_empty():
@@ -149,6 +151,8 @@ func _engines(main: Node, args: Dictionary) -> void:
 				var plan: Dictionary = got.doors[bi]
 				if not plan.has("engines"):
 					continue
+				if is_same(plan.hosp, h) or plan.hosp.get("key", "") == h.key:
+					own += plan.engines.size()
 				halls += 1
 				var ring := InteriorBuilder._ring(got.data.vec.buildings[bi])
 				for e: Dictionary in plan.engines:
@@ -160,4 +164,7 @@ func _engines(main: Node, args: Dictionary) -> void:
 							bad += 1
 							print("  %s: %s sticks out at %s of %s" % [h.n, e.kind, p, k])
 							break
-	print("ENGINES: %d halls, %s, %d stick out" % [halls, count, bad])
+		each[own] = int(each.get(own, 0)) + 1
+		if own < 1 or own > Firehouse.MOST:
+			print("  %s has %d engines" % [h.n, own])
+	print("ENGINES: %d halls, %s, %d stick out, engines at a station: %s" % [halls, count, bad, each])

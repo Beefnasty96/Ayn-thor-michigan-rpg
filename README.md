@@ -1411,7 +1411,6 @@ name, from the Grand Hotel and the Amway Grand Plaza to the mom-and-pop motels o
 ![A station in Lansing](docs/screenshots/firehouses/lansing.jpg)
 ![Engines in the hall](docs/screenshots/firehouses/hall.jpg)
 ![A volunteer station in Copper City](docs/screenshots/firehouses/volunteer.jpg)
-![Lime engines at the airport in Grand Rapids](docs/screenshots/firehouses/airport.jpg)
 ![The five fire engines](docs/screenshots/firehouses/engines.jpg)
 ![Where the crew sleeps, eats and dresses](docs/screenshots/firehouses/rooms.jpg)
 
@@ -1422,8 +1421,8 @@ more share their building with the police; those have a hall for the engines too
 - **Outside**: 4,924 big doors with a number over each, posts, concrete before them, the name on the wall, the cross of the fire service by the front
   door, flags, a sign by the road, and at many township stations a siren on a pole and a board with today's fire danger. Brick,
   block or stone in town, metal with a pitched roof in the country. The big doors open and shut like all others.
-- **Engines**: a pumper, a ladder truck, a water tanker, a rescue and a brush truck, parodies as all cars. They stand behind the doors that are long
-  and high enough for them, and they drive. Most keys are in the pocket of somebody's turnout gear. Airports have lime ones.
+- **Engines**: a pumper, a ladder truck, a water tanker, a rescue and a brush truck, parodies as all cars. Each station has one to three of them,
+  behind the doors that are big enough, and they drive. Most keys are in the pocket of somebody's turnout gear. Airports have lime ones.
 - **Inside**, 19 kinds of rooms: the hall with racks of turnout gear, air packs, hoses and tools, and a pole where people sleep above it; kitchen with
   the long table, day room with recliners, bunks, showers, watch room with the radio, gym, classroom, hose tower, meeting hall. 52 new
   pieces of furniture, 25 new textures (the dispatch screen, the chore list, maps, shift calendars) and air packs, bottles, hoses and trauma bags to carry.

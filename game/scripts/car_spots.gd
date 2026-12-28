@@ -453,7 +453,6 @@ func _find_special() -> void:
 		var c: Vector2 = plans[bi].c
 		match String(plans[bi].kind):
 			"police": special.append([c, "police", 55.0])
-			"fire_station": special.append([c, "ambulance", 35.0])
 			"clinic": special.append([c, "clinic", 30.0])
 			"mechanic", "auto_service": special.append([c, "shop", 34.0, "%d_%d_%d" % [t.i, t.j, bi]])
 			"hotel", "lobby": special.append([c, "taxi", 40.0])

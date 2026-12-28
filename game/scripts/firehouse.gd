@@ -29,7 +29,7 @@ const SHINGLES := [Color(0.36, 0.33, 0.31), Color(0.42, 0.35, 0.29), Color(0.30,
 
 const NOSE := 1.15                 ## from the door to the bumper of an engine
 const BEHIND := 0.9                ## free behind it
-const AWAY := 22                   ## % of the engines that never came back
+const MOST := 3                    ## engines at one station, at least one
 
 
 ## Is this the hall with the engines?
@@ -119,16 +119,24 @@ static func engine_doors(b: Dictionary, t: Dictionary, ring: PackedVector2Array,
 	return out
 
 
-## What stands behind each door to the street: [{"kind", "at": its middle, "to": the way it looks, "deep", "wide"}, ...], in the tile.
+## How many engines a station has: one to three, more where there are more doors, and one door may be left empty.
+static func count(h: Dictionary, doors: int) -> int:
+	return clampi(mini(doors, MOST) - (1 if luck(h, "engines") % 100 < 35 else 0), 1, MOST)
+
+
+## What stands behind the doors to the street: [{"kind", "at": its middle, "to": the way it looks, "deep", "wide"}, ...], in the tile.
 static func engines(b: Dictionary, doors: Array) -> Array:
 	var h: Dictionary = b.hosp.h
 	var ring := InteriorBuilder._ring(b)
 	var out := []
 	var front: Array = doors.filter(func(d): return d.get("use", "") == "bays")
-	# (The first engine is behind a door in the middle, the odd ones at the ends.)
+	# (The first engine is behind a door in the middle, the others beside it.)
 	front.sort_custom(func(p, q): return absf(float(p.n) - (front.size() - 1) * 0.5) < absf(float(q.n) - (front.size() - 1) * 0.5))
 	var had := {}
+	var most := count(h, front.size())
 	for i in front.size():
+		if out.size() >= most:
+			break
 		var d: Dictionary = front[i]
 		var into: Vector2 = d["in"]
 		var side := Vector2(into.y, -into.x)
@@ -140,19 +148,12 @@ static func engines(b: Dictionary, doors: Array) -> Array:
 					deep = minf(deep, (hit as Vector2).distance_to(d.c + side * x))
 		if deep == INF:
 			continue
-		var from := NOSE
-		for row in 2:
-			if row == 1 and (deep < 21.0 or luck(h, [i, "second"]) % 100 >= 40):
-				break
-			var gone := luck(h, [i, row, "away"]) % 100 < AWAY and (i > 0 or front.size() == 1)
-			var kind := _which(h, i + row * front.size(), deep - from - BEHIND, d, had)
-			if kind == "":
-				break
-			had[kind] = int(had.get(kind, 0)) + 1
-			var shape: Dictionary = CarCatalog.SHAPES[CarCatalog.ALL[kind].shape]
-			if not gone:
-				out.append({"kind": kind, "at": d.c + into * (from + float(shape.long) * 0.5), "to": -into, "deep": float(shape.long), "wide": float(shape.wide), "door": d, "n": i * 2 + row})
-			from += float(shape.long) + 1.3
+		var kind := _which(h, out.size(), deep - NOSE - BEHIND, d, had)
+		if kind == "":
+			continue
+		had[kind] = int(had.get(kind, 0)) + 1
+		var shape: Dictionary = CarCatalog.SHAPES[CarCatalog.ALL[kind].shape]
+		out.append({"kind": kind, "at": d.c + into * (NOSE + float(shape.long) * 0.5), "to": -into, "deep": float(shape.long), "wide": float(shape.wide), "door": d, "n": i * 2})
 	return out
 
 
@@ -162,9 +163,7 @@ static func _which(h: Dictionary, i: int, room: float, d: Dictionary, had: Dicti
 	match i:
 		0: order = ["fire_pumper"]
 		1: order = ["fire_ladder", "fire_rescue"] if city else ["fire_tanker"]
-		2: order = ["fire_rescue"] if city else ["fire_brush"]
-		3: order = ["fire_pumper", "fire_brush"] if city else ["fire_rescue"]
-		_: order = [["fire_pumper", "fire_rescue", "fire_brush"], ["fire_tanker", "fire_pumper", "fire_brush"]][0 if city else 1].slice(luck(h, i) % 3)
+		_: order = [["fire_rescue", "fire_brush", "fire_pumper"], ["fire_brush", "fire_rescue", "fire_brush"]][0 if city else 1].slice(luck(h, i) % 3)
 	if i == 1 and city and had.has("fire_ladder"):
 		order = ["fire_rescue"]
 	for kind: String in order + ["fire_pumper", "fire_rescue", "fire_brush"]:
