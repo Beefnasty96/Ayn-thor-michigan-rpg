@@ -158,6 +158,8 @@ static func triangles(m: Dictionary) -> TriangleMesh:
 		faces.append(v[idx[q + 1]])
 		faces.append(v[idx[q + 2]])
 		q += 3
+	if faces.is_empty():
+		return null
 	var out := TriangleMesh.new()
 	return out if out.create_from_faces(faces) else null
 
