@@ -10,8 +10,12 @@ const LOD_FAR := 1    # distant: coarse terrain, buildings, water
 const NO_VEG := 128
 
 const RAMP_LIFT := 0.0205
+## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
+## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "justice": [700.0, 90.0],
+	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic", Mall.KIND]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND, Stadium.KIND]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -85,8 +89,17 @@ static func water_tile(i: int, j: int, level: float) -> Dictionary:
 		"vec": {"water": [{"z": level, "t": tri, "k": "g"}]}, "open_water": true}
 
 
-## Bilinear terrain height at tile-local (u, v) meters.
+## Height of what one stands on at tile-local (u, v) meters: the terrain, or a stadium's floor where that was taken out.
 static func height_at(t: Dictionary, u: float, v: float) -> float:
+	if t.has("holes"):
+		var z := Stadium.floor_at(t, u, v)
+		if not is_nan(z):
+			return z
+	return raw_height_at(t, u, v)
+
+
+## Bilinear terrain height at tile-local (u, v) meters.
+static func raw_height_at(t: Dictionary, u: float, v: float) -> float:
 	# Interpolates on the same two triangles per cell that the terrain mesh draws
 	# (split along the NE-SW diagonal), so objects sit exactly on the visible ground.
 	var n: int = t.n
@@ -109,13 +122,20 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	Stadium.prepare(t)                    # first: it takes buildings away, and the others remember numbers
 	Skywalks.prepare(t)
 	AllMart.level(t)
 	Hospital.level(t)
 	AllMart.pave(t)
 	Mall.level(t)
 	Mall.pave(t)
+	Campgrounds.plan(t, lod == LOD_NEAR)
+	Capitol.level(t)
+	Stadium.level(t)
+	Stadium.cut(t, 1 if lod == LOD_NEAR else 4)
+	Stadium.clear_roads(t)
 	BridgeEnds.prepare(t)
+	Stadium.sink(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -128,19 +148,27 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.uncover(t)
 	Hospital.uncover(t)
 	Mall.uncover(t)
+	Capitol.uncover(t)
+	GasStations.clear(t)             # first: the others keep the numbers of buildings
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	Mall.prepare(t)
 	WeedShop.prepare(t)
+	GunPawn.prepare(t)
 	Hospital.prepare(t)
+	Capitol.prepare(t)
+	Justice.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
 	McFatface.rename(buildings, listings)
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
+	GunPawn.rename(buildings, listings)
 	Hospital.rename(buildings, listings)
 	Mall.rename(buildings, listings)
+	Capitol.rename(buildings, listings)
+	Stadium.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
@@ -152,13 +180,19 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var bld := _building_mesh(t, buildings, plans, looks, lod == LOD_NEAR, occ)
 	out["buildings"] = bld[0]
 	out["doors"] = plans
+	if t.has("cap"):
+		out["capitol"] = CapitolExterior.build(t, lod == LOD_NEAR)
 	out["door_mm"] = InteriorBuilder.door_multimesh(plans, assets.get("door"))
 	if lod == LOD_NEAR:
 		out["signs"] = _signs(plans)
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
+	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
+		GasStations.settle(t, occ, plans)
+		var cars := CarSpots.new(t, occ, plans)
+		cars.drives()
 		var edges := StreetEdges.plan(t, occ)
 		var ground := GroundDrape.new(t, normals)
 		ground.leave_out_cellars(occ, plans)
@@ -177,7 +211,9 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
+		JusticeGrounds.enclose(t, yards)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
+		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
@@ -188,17 +224,20 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
+		out["gunpawn"] = GunPawnExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
+		out["justice"] = JusticeExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
+		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
+		for chain: String in FITTINGS.keys() + ["stadium"]:
 			if out[chain].has("tris"):
 				fittings.append(out[chain].tris)
 				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
 				out[chain].erase("tris")
 				out[chain].erase("walls")
-		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings))
+		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings) + out.justice.get("ladders", []))
 		if not open_water:
 			out["trunks"] = {}
 			var taken: Array = (out.sewers.get("covers", []) as Array).map(func(c): return c.p)
@@ -218,10 +257,13 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["street"] = StreetSigns.build(t, occ)
 		out["numbers"] = AddressPlates.build(t, plans, looks, occ, grid)
 		out["ground_shape"] = _heightmap_shape(t)
+		out["ground_rest"] = Stadium.rest_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
 		out["parking"] = edges.parking
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
-	out["ground"] = ImageTexture.create_from_image(Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers))
+		out["cars"] = cars.park(out, yards.runs)
+		Stadium.add_insides(t, plans)
+	out["ground"] = ImageTexture.create_from_image(GroundPaint.picture(t.layers, t.m))
 	return out
 
 
@@ -262,6 +304,10 @@ static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array)
 			var e := d + 1
 			idx.append_array([a, b, d, b, e, d])
 	normals.append_array(norms)
+	var holes: Dictionary = t.get("big_holes" if step > 1 else "holes", {})
+	for g: Vector2i in holes:
+		for q in 6:
+			idx[(g.y * (cols - 1) + g.x) * 6 + q] = 0
 	# Skirts hide cracks between tiles of different detail.
 	var skirt := 6.0 * step
 	var edges := [
@@ -274,6 +320,7 @@ static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array)
 		var start: int = e[0]
 		var stride: int = e[1]
 		var outward: Vector3 = e[2]
+		var inner := Vector2i(int(-outward.x), int(-outward.z))
 		var base := verts.size()
 		for q in cols:
 			var src := start + q * stride
@@ -283,8 +330,19 @@ static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array)
 		for q in cols - 1:
 			var a := start + q * stride
 			var b := start + (q + 1) * stride
+			if not holes.is_empty() and holes.has(Vector2i(q if inner.x == 0 else (0 if inner.x > 0 else cols - 2), q if inner.y == 0 else (0 if inner.y > 0 else cols - 2))):
+				continue
 			_add_tri(idx, verts, a, b, base + q, outward)
 			_add_tri(idx, verts, b, base + q + 1, base + q, outward)
+	if t.has("rest"):
+		# What is left of the ground round a stadium.
+		var from := verts.size()
+		for p: Vector3 in t.rest.v:
+			verts.append(p)
+			uvs.append(Vector2(p.x, p.z) / TILE)
+		norms.append_array(t.rest.n)
+		for q: int in t.rest.idx:
+			idx.append(from + q)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -315,6 +373,7 @@ static func _heightmap_shape(t: Dictionary) -> HeightMapShape3D:
 	data.resize(h.size())
 	for k in h.size():
 		data[k] = h[k] / s
+	Stadium.open_shape(t, data)
 	var shape := HeightMapShape3D.new()
 	shape.map_width = n + 1
 	shape.map_depth = n + 1
@@ -652,7 +711,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
 		var look: Dictionary = looks[bi]
-		if look.is_empty():
+		if look.is_empty() or b.has("cap"):      # (CapitolExterior draws the Capitol)
 			continue
 		var doors := InteriorBuilder.all_doors(plans[bi])
 		var base: float = b.b

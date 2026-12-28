@@ -109,7 +109,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := MallMaker.new()
+	var maker := StadiumMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)
@@ -136,7 +136,7 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart and hospitals have arrangers of their own.
+## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart, malls, hospitals and the State Capitol have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
 	if (e.room as RoomSurvey).role.begins_with("bk_"):
 		return BunkerFurnish.new()
@@ -144,6 +144,10 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return CellarFurnish.new()
 	if String(e.get("use", "")).begins_with("ml_"):
 		return MallFurnish.new()
+	if String(e.get("use", "")).begins_with("cp_"):
+		return CapitolFurnish.new()
+	if String(e.get("use", "")).begins_with("st_"):
+		return StadiumFurnish.new()
 	if String(e.get("use", "")).begins_with("mf_"):
 		match int((e.get("mcf", {}) as Dictionary).get("brand", 0)):
 			McFatface.CLOWN: return ClownFurnish.new()
@@ -152,12 +156,16 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("wd_"):
 		return WeedFurnish.new()
+	if String(e.get("use", "")).begins_with("gp_"):
+		return GunPawnFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
-	if String(e.get("use", "")).begins_with("hp_"):
-		return HospitalFurnish.new()
+	if Hospital.own_room(String(e.get("use", ""))):
+		match String(e.hosp.set):
+			Justice.KIND: return JusticeFurnish.new()
+			_: return HospitalFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 

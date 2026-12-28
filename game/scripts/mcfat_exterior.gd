@@ -1,5 +1,5 @@
 class_name McFatExterior
-extends HospitalMaker         # (so that the exteriors of all chains have it all)
+extends GunPawnMaker          # (so that the exteriors of all chains have it all)
 ## The outside of the McFatface restaurants on a tile: the roof edge and signs in one of four styles,
 ## the drive-through with its menu, windows and arrows, tables on the terrace, and the tall sign by
 ## the road. Drawn in the tile's coordinates with the furniture's textures (mcfatface.gdshader).
@@ -25,8 +25,8 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictionary, near: McFatExterior, tall: McFatExterior) -> Dictionary:
 	for mcf: Dictionary in stores:
 		var plan: Dictionary = plans[mcf.bi]
-		# (Weed shops know theirs by the style.)
-		near.brand = 0 if mcf.get("kind", "") == WeedShop.KIND else int(mcf.brand)
+		# (Weed shops, gun stores and pawn shops know theirs by the style.)
+		near.brand = 0 if mcf.get("kind", "") in InteriorBuilder.SELLERS else int(mcf.brand)
 		tall.brand = near.brand
 		near._land = t
 		near.rng.seed = int(mcf.seed)
@@ -111,7 +111,7 @@ func _store(t: Dictionary, mcf: Dictionary, plan: Dictionary, occ: Dictionary) -
 		_face(d.c, _floor, out)
 		_shopfront(minf(high, 5.4))
 		return
-	var high := 3.62 if mcf.tall else EDGE
+	var high: float = 3.62 if mcf.tall else mcf.get("high", EDGE)
 	_roof_edge(ring, area, walls, high, mcf.tall)
 	_signs(mcf, walls, high, plan)
 	for d: Dictionary in InteriorBuilder.all_doors(plan):

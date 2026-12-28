@@ -177,7 +177,7 @@ func _stand(id: String, c: Vector2, side: int, clear := 0.0, size := Vector3.ZER
 	if not _inside_(r):
 		return false
 	for o: Rect2 in _taken:
-		if o.grow(-0.01).intersects(r):
+		if o.grow(-minf(0.01, minf(o.size.x, o.size.y) * 0.4)).intersects(r):      # (a notice board is very thin)
 			return false
 	var l := _look_of(d)
 	l.merge(more, true)

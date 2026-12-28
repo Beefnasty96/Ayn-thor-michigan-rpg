@@ -9,7 +9,10 @@ extends Node3D
 ##                                    --kind=mcfatface --chain=clownbitch    the same for Clown Bitch (tacoshell: Taco Shell, burgerqueen: Burger Queen)
 ##                                    --places=1             ... and where their doors and rooms are
 ##                                    --kind=weed            ... and for 420 Blaze It and Pothead Express, likewise
+##                                    --kind=gunpawn         ... and for the gun stores and pawn shops, likewise
 ##   godot -- --homes=house --shot=out.png [--skip=3] [--count=1] [--min=80] [--taste=5] [--only=kitchen1,living1]
+##       --full=1: with --only, the other rooms have their furniture too: for halls without walls between their parts
+##   godot -- --homes=gunpawn --real=all --tile=758,236 --building=63 --shot=out.png     ... of a real shop in a downloaded map pack
 ##                                                           plans and rooms of a house (apartment, garage, shed, office, bank ...)
 ##   godot -- --enter=house --search=1 [--shot=out.png]      in the game itself: stand before everything in the
 ##                                                           house that can be searched and open its menu
@@ -18,7 +21,8 @@ extends Node3D
 const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam_seat", "mf_chair", "cb_chair", "ts_chair", "bq_chair"]
 
 ## Chains of shops: where they are and what they have.
-const CHAINS := {"mcfatface": ["res://data/mcfatface.json", FurnitureMcFatface.DESIGNS], WeedShop.KIND: ["res://data/weed_shops.json", FurnitureWeed.DESIGNS]}
+const CHAINS := {"mcfatface": ["res://data/mcfatface.json", FurnitureMcFatface.DESIGNS], WeedShop.KIND: ["res://data/weed_shops.json", FurnitureWeed.DESIGNS],
+	GunPawn.KIND: ["res://data/gun_pawn.json", FurnitureGunPawn.DESIGNS]}
 
 var _args: Dictionary
 var _assets: WorldAssets
@@ -61,7 +65,11 @@ func _tile_homes(catalog: MapCatalog, k: Vector2i, kinds: Array, most: int) -> A
 		var r := InteriorBuilder.build(src.vec.buildings[bi], src, door)
 		if _args.has("real") and src.vec.buildings[bi].has("mcf"):
 			var m: Dictionary = src.vec.buildings[bi].mcf
-			print("STORE %s building %d: %s %s, share %s, style %d, lane %s, sign %s, %d rooms, area %.0f, parts %s" % [k, bi, WeedShop.NAMES[m.brand] if m.get("kind", "") == WeedShop.KIND else McFatface.NAMES[m.brand], m.at, m.share, m.style, m.lane, m.sign,
+			var way := door
+			for u: Dictionary in door.get("units", []):
+				if u.kind == m.get("kind", "mcfatface"):
+					way = InteriorBuilder.all_doors(door)[int(u.get("door", 0))]
+			print("STORE %s building %d: %s %s, door %s in %s, share %s, style %d, lane %s, sign %s, %d rooms, area %.0f, parts %s" % [k, bi, McFatface.title(m), m.at, way.c, way["in"], m.share, m.style, m.lane, m.sign,
 				r.get("homes", []).size(), absf(InteriorBuilder._signed_area(InteriorBuilder._ring(src.vec.buildings[bi]))),
 				door.get("units", []).map(func(u): return "%s %.0f m" % [u.kind, float(u.x1) - float(u.x0)])])
 		if _args.has("places"):
@@ -105,21 +113,30 @@ func _real_tiles(catalog: MapCatalog) -> Array:
 
 
 ## There are few real McFatface restaurants on the tiles that come with the game: every building of
-## the right size becomes one, one in six only partly. Weed shops come in more sizes.
+## the right size becomes one, one in six only partly. Weed shops, gun stores and pawn shops come in more sizes.
 func _pretend(src: Dictionary, chain: String) -> void:
+	# What takes buildings away has to be done before they are given numbers.
+	AllMart.uncover(src)
+	Hospital.uncover(src)
+	Mall.uncover(src)
+	AllMart.prepare(src)
 	src["mcf"] = []
+	src["gps"] = []
 	if chain == WeedShop.KIND:
 		src["wsp"] = []
 	var buildings: Array = src.vec.get("buildings", [])
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
 		var ring := InteriorBuilder._ring(b)
-		if ring.size() < 3:
+		if ring.size() < 3 or b.has("amt"):
 			continue
 		var area := absf(InteriorBuilder._signed_area(ring))
 		if chain == WeedShop.KIND:
 			if area > 90.0 and area < 3000.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]) and not String(buildings[bi].c) in HomeFurnish.KINDS:
 				WeedShop.make_shop(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {}, bi % 2)
+		elif chain == GunPawn.KIND:
+			if area > 90.0 and area < 9000.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]) and not String(buildings[bi].c) in HomeFurnish.KINDS:
+				GunPawn.make_shop(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {}, bi % 8)
 		elif area > 170.0 and area < 900.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]):
 			McFatface._make_store(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {}, _brand())
 
@@ -569,12 +586,17 @@ func _pictures() -> void:
 	var count := int(_args.get("count", "1"))
 	var min_area := float(_args.get("min", "0"))
 	var n := 0
-	for q in range(int(_args.get("from", "9")), tiles.size()):
+	var from := int(_args.get("from", "9"))
+	if _args.has("tile"):
+		var k: PackedStringArray = String(_args.tile).split(",")
+		tiles = [[int(k[0]), int(k[1])]]
+		from = 0
+	for q in range(from, tiles.size()):
 		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), [_args.homes], (skip + count) * (6 if min_area > 0.0 else 1)):
 			var area := 0.0
 			for e: Dictionary in home.r.homes:
 				area += e.room.area
-			if area < min_area:
+			if area < min_area or (_args.has("building") and int(_args.building) != home.bi):
 				continue
 			n += 1
 			if n <= skip:
@@ -611,7 +633,7 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 		if not _args.has("only") or title in String(_args.only).split(","):
 			chosen[title] = e
 	# Furnishing all of a big building takes a while.
-	var built := HomeFurnish.build(chosen.values() if _args.has("only") else r.homes)
+	var built := HomeFurnish.build(chosen.values() if _args.has("only") and not _args.has("full") else r.homes)
 	node.add_child(FurnitureStreamer._node(built))
 	var levels := {}
 	for e: Dictionary in r.homes:

@@ -4,13 +4,28 @@
 // that already goes wrong some pixels away: a black square on whatever hides the sun.
 //
 // Before #include: #define SHINE x for a surface that shines (what SPECULAR is, a number or a varying), #define WRAP for light
-// that goes a little round the edges (diffuse_lambert_wrap).
+// that goes a little round the edges (diffuse_lambert_wrap), #define IN_VEHICLE x where x is 1.0 for what is inside a vehicle: it
+// gets a little of the sun evenly, as shadows in such a small room only flicker, #define NO_SUN for rooms with thin walls: lamps only,
+// #define BOUNCE vec3(..) for what sunny ground sends back to the sides in the shade.
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
+#ifdef NO_SUN
+	nl = LIGHT_IS_DIRECTIONAL ? -1.0 : nl;
+#endif
+#ifdef BOUNCE
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += BOUNCE * (0.5 - 0.5 * nl) * LIGHT_COLOR / PI;
+	}
+#endif
+#ifdef IN_VEHICLE
+	float there = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 0.14, IN_VEHICLE) : ATTENUATION;
+#else
+	float there = ATTENUATION;
+#endif
 #ifdef WRAP
 	float wrap = ROUGHNESS;
-	DIFFUSE_LIGHT += max(0.0, (nl + wrap) / ((1.0 + wrap) * (1.0 + wrap))) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += max(0.0, (nl + wrap) / ((1.0 + wrap) * (1.0 + wrap))) * there * LIGHT_COLOR / PI;
 #endif
 	if (nl > 0.0) {
 		float nv = max(dot(NORMAL, VIEW), 0.0001);
@@ -22,7 +37,7 @@ void light() {
 		float a = 1.0 - nl;
 		float b = 1.0 - min(nv, 1.0);
 		float burley = (1.0 + edge * a * a * a * a * a) * (1.0 + edge * b * b * b * b * b) * nl;
-		DIFFUSE_LIGHT += burley * ATTENUATION * LIGHT_COLOR / PI;
+		DIFFUSE_LIGHT += burley * there * LIGHT_COLOR / PI;
 #endif
 #ifdef SHINE
 		float alpha = ROUGHNESS * ROUGHNESS;
@@ -34,7 +49,7 @@ void light() {
 		float c = 1.0 - lh;
 		float f90 = clamp(dot(f0, vec3(16.5)), METALLIC, 1.0);
 		vec3 f = f0 + (f90 - f0) * (c * c * c * c * c);
-		SPECULAR_LIGHT += nl * spread * hidden * f * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
+		SPECULAR_LIGHT += nl * spread * hidden * f * there * LIGHT_COLOR * SPECULAR_AMOUNT;
 #endif
 	}
 }

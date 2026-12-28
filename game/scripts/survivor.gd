@@ -77,6 +77,7 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 		hud.toast("%s is now level %d" % [Skills.LIST[id].name, level], SurvivorHud.GOOD))
 	main.entry.cut_by_glass.connect(_on_glass)
 	main.entry.broke_by_hand.connect(_on_punched)
+	main.car_menu.broke_by_hand.connect(_on_punched)
 	main.bullets.body_hit.connect(_on_shot)
 	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar]:
 		tool.landed.connect(_on_blow)
@@ -240,8 +241,13 @@ func _on_died(_cause: String) -> void:
 			menu.close()
 	if not main.entry.busy.is_empty():
 		main.entry._free()
+	main.car_menu.stop()
 	player.let_go()
 	player.get_off()
+	# What they had on them stays there.
+	for it: Dictionary in main.carry.list.duplicate():
+		main.searcher.stash.put_down(it, player.global_position + Vector3(1.0, 0, 0))
+		main.carry.drop(it)
 	if player.ladder != null and player.ladder.on:
 		player.ladder.leave()
 	player._end_climb()

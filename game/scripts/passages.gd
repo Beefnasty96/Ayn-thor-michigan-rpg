@@ -32,7 +32,7 @@ func update(interiors: Dictionary) -> void:
 				var name := "%d_%d" % [n, k]
 				var shut := k - int(l.k) >= _open_floors(interiors, l, id)
 				if shut and not it.shut.has(name):
-					it.shut[name] = _door(l, float(plan.floor) + k * Hospital.STOREY)
+					it.shut[name] = _door(l, float(plan.floor) + k * Hospital.step(plan))
 					it.node.add_child(it.shut[name])
 				elif not shut and it.shut.has(name):
 					it.shut[name].queue_free()

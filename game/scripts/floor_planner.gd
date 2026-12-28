@@ -28,7 +28,9 @@ const CORRIDOR_ROOM := {"school": 8.0, "hospital": 4.6, "hotel": 4.2, "apartment
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
 const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
-	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
+	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
+## The sales floor of a big store comes in pieces like these, with nothing between them.
+const ONE_HALL := ["gp_sales", "gp_hall"]
 ## Rooms joined by an opening instead of a door.
 const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall",
 	"corridor_hospital", "hp_lobby", "hp_erwait", "hp_cafe"]
@@ -37,7 +39,7 @@ const OPEN_PLAN := ["house"]       ## where a wall may go that would end in a wi
 
 const STEP_DEEP := 0.95        ## how far from the outside wall a wall steps aside for a window
 const STUB := 0.5
-const OWN_ROOMS := ["mcfatface", "mechanic", "allmart", "weed", "mall"]
+const OWN_ROOMS := ["mcfatface", "mechanic", "allmart", "weed", "gunpawn", "mall", "capitol", "stadium"]
 
 var ring: PackedVector2Array   ## footprint
 var lo := Vector2(INF, INF)
@@ -991,7 +993,7 @@ func _grid() -> void:
 			for poly in Geometry2D.intersect_polygons(ring, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y),
 					r.end, Vector2(r.position.x, r.end.y)])):
 				var area := absf(InteriorBuilder._signed_area(poly))
-				if area > 0.02:
+				if area > minf(0.02, 0.4 * minf(r.size.x, r.size.y)):       # (a strip a finger wide still joins the rooms beside it)
 					parts.append(poly)
 					var box := Rect2(poly[0], Vector2.ZERO)
 					for p in poly:
@@ -1067,6 +1069,8 @@ func _join() -> Array:
 		for l in range(1, lines.size() - 1):
 			var x := lines[l]
 			var row := []
+			var near_ := minf(0.03, (x - lines[l - 1]) * 0.5)
+			var far_ := minf(0.03, (lines[l + 1] - x) * 0.5)
 			for s in steps.size() - 1:
 				var k0 := (s * _nx + l - 1) if a == 0 else ((l - 1) * _nx + s)
 				var k1 := (s * _nx + l) if a == 0 else (l * _nx + s)
@@ -1084,9 +1088,9 @@ func _join() -> Array:
 					if absf(t1 - t0) < 0.02:
 						continue
 					var mid := (pc[0] + pc[pc.size() - 1]) * 0.5
-					var off := Vector2(0.03, 0) if a == 0 else Vector2(0, 0.03)
-					var n0 := _node_at(k0, mid - off)
-					var n1 := _node_at(k1, mid + off)
+					var way := Vector2.RIGHT if a == 0 else Vector2.DOWN
+					var n0 := _node_at(k0, mid - way * near_)
+					var n1 := _node_at(k1, mid + way * far_)
 					if n0 >= 0 and n1 >= 0:
 						found.append([a, x, minf(t0, t1), maxf(t0, t1), n0, n1])
 				found.sort_custom(func(m, n): return m[2] < n[2])
@@ -1361,7 +1365,8 @@ func _open(w: Dictionary, rooms: Dictionary, into: int) -> void:
 	var a: Dictionary = rooms[w.ra]
 	var b: Dictionary = rooms[w.rb]
 	var gap := {}
-	if is_nan(w.spot):
+	var one_hall: bool = a.role in ONE_HALL and b.role in ONE_HALL
+	if is_nan(w.spot) or one_hall:
 		gap = {"t": (float(w.t0) + float(w.t1)) * 0.5, "w": float(w.t1) - float(w.t0), "kind": "none"}
 	else:
 		gap = {"t": w.spot, "w": DOOR, "kind": "door"}
@@ -1372,8 +1377,8 @@ func _open(w: Dictionary, rooms: Dictionary, into: int) -> void:
 					gap = {"t": t, "w": width, "kind": "opening"}
 					break
 	w.gaps.append(gap)
-	a.doors.append({"p": wall_point(w, gap.t, -0.06), "side": 1 if int(w.axis) == 0 else 2, "w": gap.w})
-	b.doors.append({"p": wall_point(w, gap.t, 0.06), "side": 3 if int(w.axis) == 0 else 0, "w": gap.w})
+	a.doors.append({"p": wall_point(w, gap.t, -0.06), "side": 1 if int(w.axis) == 0 else 2, "w": gap.w, "no_wall": one_hall})
+	b.doors.append({"p": wall_point(w, gap.t, 0.06), "side": 3 if int(w.axis) == 0 else 0, "w": gap.w, "no_wall": one_hall})
 	if into >= 0:
 		var r: Dictionary = rooms[into]
 		if int(r.cell) >= 0 and not r.hub:

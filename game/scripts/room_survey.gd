@@ -8,7 +8,7 @@ extends RefCounted
 const GRID := 0.125
 ## Window sizes per Facade style, as in facade.gdshaderinc: [sill, head]. Garage doors have no sill.
 const WINDOWS := {Facade.HOUSE: [0.85, 2.15], Facade.SHUTTERS: [0.85, 2.15], Facade.APARTMENT: [0.75, 2.2], Facade.OFFICE: [0.85, 2.55],
-	Facade.PUNCHED: [0.75, 2.45], Facade.GARAGE: [0.0, 2.15], Facade.CURTAIN: [0.25, 3.0], Facade.SHOP: [0.4, 2.6], Facade.FRONT: [0.65, 2.5]}
+	Facade.PUNCHED: [0.75, 2.45], Facade.GARAGE: [0.0, 2.15], Facade.CURTAIN: [0.25, 3.0], Facade.SHOP: [0.4, 2.6], Facade.FRONT: [0.65, 2.5], Facade.SLIT: [1.0, 2.0]}
 
 var id := -1
 var role := ""
@@ -65,6 +65,9 @@ static func take(furn: Furnish, m: Dictionary, ring: PackedVector2Array, look: D
 	else:
 		s._sample(planner)
 		s._find_walls(planner)
+	for d: Dictionary in m.doors:
+		if d.get("no_wall", false):
+			s._open_up(d)
 	s._find_windows(ring, look)
 	return s
 
@@ -187,6 +190,26 @@ func _add_wall(planner: FloorPlanner, side: int, line: float, t0: float, t1: flo
 	# (An outside wall that isn't quite straight may stand a little inside the room.)
 	var face := 0.02 + planner.intrusion(side, line, t0, t1) if outside else 0.078
 	walls.append({"side": side, "at": line + (face if side in [0, 3] else -face), "t0": t0 + 0.08, "t1": t1 - 0.08, "windows": [], "outside": outside})
+
+
+## Two parts of one big hall: nothing stands or hangs along a wall that isn't there.
+func _open_up(d: Dictionary) -> void:
+	var a := 0 if int(d.side) in [0, 2] else 1
+	var p: Vector2 = d.p
+	var from := p[a] - float(d.w) * 0.5
+	var to := p[a] + float(d.w) * 0.5
+	var out := []
+	for w: Dictionary in walls:
+		if int(w.side) != int(d.side) or absf(float(w.at) - p[1 - a]) > 0.3 or float(w.t1) < from or float(w.t0) > to:
+			out.append(w)
+			continue
+		for part: Array in [[w.t0, from - 0.08], [to + 0.08, w.t1]]:
+			if float(part[1]) - float(part[0]) > 0.5:
+				var rest := w.duplicate()
+				rest.t0 = part[0]
+				rest.t1 = part[1]
+				out.append(rest)
+	walls = out
 
 
 func _find_windows(ring: PackedVector2Array, look: Dictionary) -> void:

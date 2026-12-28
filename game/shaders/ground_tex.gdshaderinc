@@ -1,15 +1,14 @@
-// The ground textures, at most 48 pixels per foot (tools/make_ground.py). One repeat lies in the middle of each
-// layer (tools/texel.py): `part` is the share of the layer it takes, uv counts repeats.
+// The ground textures (tools/make_ground.py). Each layer is one repeat.
 #include "res://shaders/ground_layers.gdshaderinc"
 
 // Blended in sRGB like the rest of the palette, so no source_color here.
-uniform sampler2DArray ground_color : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray ground_color : filter_linear_mipmap, repeat_enable;
 
-vec3 ground_grad(int layer, float part, vec2 uv, vec2 dx, vec2 dy) {
-	return textureGrad(ground_color, vec3(0.5 - 0.5 * part + fract(uv) * part, float(layer)), dx * part, dy * part).rgb;
-}
+// Asks for sharper mipmaps than usual: seen flat, the ground would be a blur, and anisotropic filtering costs more.
+const float SHARP = 0.5;
 
-// p in meters; `size` is one of the M_ constants.
-vec3 ground_at(int layer, vec2 size, vec2 p) {
-	return ground_grad(layer, size.y, p / size.x, dFdx(p) / size.x, dFdy(p) / size.x);
+// p in meters, dx and dy how it changes from pixel to pixel.
+vec3 ground_at(int layer, vec2 p, vec2 dx, vec2 dy) {
+	const float K = 1.0 / GROUND_SIZE;
+	return textureGrad(ground_color, vec3(p * K, float(layer)), dx * (K * SHARP), dy * (K * SHARP)).rgb;
 }

@@ -238,8 +238,14 @@ static func find(text: String, here: Vector2, stale := Callable()) -> Array:
 			name = name.slice(1)
 		streets = _streets(name, city, split)
 	var named := _only_streets(_streets(words, city, split), here)       # "8 Mile Rd" is a street, too
+	if number < 0 and not split:
+		# Campgrounds, too: before the streets if that is what somebody means, else after the first few.
+		var camps := Campgrounds.find(words, here)
+		var first := words.size() > 1 or words[0].begins_with("camp") or named.is_empty()
+		var few := named.slice(0, 0 if first else 4)
+		named = few + camps + named.slice(few.size())
 	if number < 0 or streets.is_empty():
-		return named
+		return named.slice(0, MOST)
 	# By region, so that each file is opened once.
 	var todo := {}
 	for id: int in streets:

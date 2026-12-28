@@ -8,6 +8,8 @@ uniform int pattern = 0;
 varying vec2 pos;
 varying flat vec3 v_tint;
 varying flat float v_high;
+varying float v_round;       // the way round a coil of razor wire, 0 to 1
+varying flat float v_coil;
 
 void vertex() {
 	vec2 size = INSTANCE_CUSTOM.xy;
@@ -16,6 +18,8 @@ void vertex() {
 	pos.x += INSTANCE_CUSTOM.z;
 	v_high = size.y;
 	v_tint = COLOR.rgb;
+	v_coil = UV.y;
+	v_round = UV.x;
 }
 
 float whole(float t, float duty) {
@@ -35,7 +39,17 @@ void fragment() {
 	vec2 w = max(fwidth(pos), vec2(1e-4));
 	float a;
 	vec3 n = NORMAL;
-	if (pattern == 0) {
+	if (v_coil > 2.5) {
+		// Two springs, one turned the other way, with blades on them.
+		float blade = 0.007 + 0.012 * step(0.45, fract(v_round * 26.0));
+		float s = 0.26;
+		float d0 = pos.x + s * v_round;
+		float d1 = pos.x - s * v_round + 0.09;
+		float l0 = lines(d0, s, blade, max(fwidth(d0), 1e-4));
+		float l1 = lines(d1, s, blade, max(fwidth(d1), 1e-4));
+		a = 1.0 - (1.0 - l0) * (1.0 - l1);
+		n = FRONT_FACING ? n : -n;
+	} else if (pattern == 0) {
 		// Diamonds of 5.7 cm.
 		float d0 = pos.x + pos.y;
 		float d1 = pos.x - pos.y;

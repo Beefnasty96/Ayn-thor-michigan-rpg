@@ -3,9 +3,9 @@ extends Node
 ## Automated check of the ladders to the roofs.
 ##   godot --headless -- --radius=0 --far=0 --roof=scan --at=LON,LAT [--tiles=9]
 ##       how many buildings nobody lives in have a way up, by kind, on tiles around there
-##   godot --headless --fixed-fps 60 -- --roof=1 --at=LON,LAT [--count=40] [--kind=office] [--inside=1] [--fallback=1]
+##   godot --headless --fixed-fps 60 -- --roof=1 --at=LON,LAT [--count=40] [--kind=office|tower] [--inside=1] [--fallback=1]
 ##       goes up and down them with the buttons of the Thor
-##   ... --roof=chains --chain=mcfatface|clownbitch|tacoshell|burgerqueen|allmart|weijer|speedball|vulvalean|weed_shops [--count=8]
+##   ... --roof=chains --chain=mcfatface|clownbitch|tacoshell|burgerqueen|allmart|weijer|speedball|vulvalean|weed_shops|gun_pawn [--count=8]
 ##       the same at the stores of a chain, spread over the map data on this machine
 ##   ... --roof=views --kind=KIND [--skip=N] [--inside=1] --shot=out.png       pictures
 
@@ -123,6 +123,10 @@ func _all(kind: String, inside: bool, beyond := false) -> Array:
 		else:
 			for cell: Array in tile.ladders.values():
 				for l: Dictionary in cell:
+					if l.bi < 0:         # (a gun tower, see JusticeExterior)
+						if kind in ["", "tower"]:
+							out.append([here.distance_to(l.body), k, l.bi, l])
+						continue
 					var b: Dictionary = tile.data.vec.buildings[l.bi]
 					var chain: String = "mcf" if b.has("mcf") else "amt" if b.has("amt") else "vv" if b.has("vv") else ""
 					if kind == "" or tile.doors[l.bi].get("kind", b.c) == kind or (chain != "" and (kind == "chain" or kind == chain)):
@@ -257,7 +261,7 @@ func _climb_all(args: Dictionary) -> void:
 			_failed += 1
 			var ll: Vector2 = main._world_to_lonlat(Vector2(e[1].x * 1000.0 + l.p.x, (e[1].y + 1) * 1000.0 - l.p.y))
 			print("AUTOTEST roof FAILED: %s: %s building %d at %.5f,%.5f, %s, %.1f m high, hatch %s" % [wrong, e[1], e[2], ll.x, ll.y,
-				world._loaded[e[1]].doors[e[2]].get("kind", world._loaded[e[1]].data.vec.buildings[e[2]].c), float(l.top) - float(l.low), l.hatch])
+				"tower" if e[2] < 0 else world._loaded[e[1]].doors[e[2]].get("kind", world._loaded[e[1]].data.vec.buildings[e[2]].c), float(l.top) - float(l.low), l.hatch])
 		if ladders.on:
 			ladders.leave()
 	print("AUTOTEST roof climbed: %d of %d (there are %d)" % [ok, count, list.size()])

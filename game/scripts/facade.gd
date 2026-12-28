@@ -7,7 +7,7 @@ extends RefCounted
 
 ## Window styles, shared with facade.gdshaderinc.
 enum { NONE, HOUSE, SHUTTERS, APARTMENT, OFFICE, PUNCHED, SCHOOL, ARCHED, HIGH, SHOP, GARAGE, GLASSHOUSE,
-	CURTAIN, DECK, BARN, TRUCK, FRONT }
+	CURTAIN, DECK, BARN, TRUCK, FRONT, SLIT, BARRED }
 
 ## Extra vertex data: CUSTOM0 holds four floats.
 const VERTEX_FLAGS := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
@@ -16,9 +16,9 @@ const STOREY := 3.2          ## typical storey, floor to floor
 ## Bay width aimed for, per style (0: no windows).
 ## Buildings are mostly wall: about a tenth of a house, an office or flats is window. More looks busy and costs time.
 ## SHOP is all glass and only for entrances of malls, big stores and hospitals. The fronts of shops are FRONT.
-const BAY := [0.0, 4.2, 4.6, 6.0, 6.4, 5.4, 7.4, 5.6, 12.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 5.2]
+const BAY := [0.0, 4.2, 4.6, 6.0, 6.4, 5.4, 7.4, 5.6, 12.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 5.2, 2.4, 4.0]
 ## Narrowest wall that still gets one.
-const MIN_WALL := [0.0, 2.6, 3.0, 2.8, 2.8, 2.6, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2.4, 4.0, 4.0, 5.0, 2.8]
+const MIN_WALL := [0.0, 2.6, 3.0, 2.8, 2.8, 2.6, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2.4, 4.0, 4.0, 5.0, 2.8, 2.2, 2.6]
 
 ## Businesses with a shop front on the street. (The chains bring their own windows, see plan().)
 const SHOPS := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", "salon", "lobby", "gym"]
@@ -50,6 +50,8 @@ const BLANK := ["roof", "carport", "silo", "storage_tank", "tank", "bunker", "tr
 static func storeys(kind: String, area: float, avail: float) -> Array:
 	if kind in InteriorBuilder.SHOP_PARTS:
 		# The walls go on above the ceiling, up to the edge of the roof.
+		if kind == GunPawn.KIND and avail > McFatface.HEIGHT + 1.0 and avail < McFatface.TALL:
+			return [1, GunPawn.BIG_CEILING]
 		if avail < McFatface.TALL:
 			return [1, minf(avail, McFatface.CEILING)]
 		var n := maxi(2, roundi(avail / STOREY))
@@ -110,7 +112,7 @@ static func window_width(style: int, bw: float) -> float:
 		OFFICE: return minf(1.9, bw - 0.7)
 		PUNCHED: return 1.15
 		SCHOOL: return minf(2.6, bw - 1.0)
-		ARCHED: return 1.3
+		ARCHED, BARRED: return 1.3
 		HIGH: return 2.2
 		SHOP: return bw - 0.16
 		GARAGE: return minf(2.7, bw - 0.4)
@@ -119,6 +121,7 @@ static func window_width(style: int, bw: float) -> float:
 		DECK: return bw - 0.6
 		BARN: return minf(3.4, bw - 0.4)
 		FRONT: return minf(2.2, bw - 0.6)
+		SLIT: return 0.24
 	return minf(3.8, bw - 0.5)
 
 
@@ -141,6 +144,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var ring := InteriorBuilder._ring(b)
 	if ring.size() < 3:
 		return {}
+	if b.has("cap"):
+		return Capitol.look(ring, door_plan, building_id(t.i, t.j, bi))
 	var area := InteriorBuilder._signed_area(ring)
 	var wall_top: float = b.e if b.has("g") else b.t
 	var floor0: float = door_plan.floor if door_plan.has("floor") else InteriorBuilder.floor_level(ring, t)
@@ -162,8 +167,14 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		st = Hospital.storeys(b, avail)
 	if b.has("mall"):
 		st = [1, 4.6]
+	if b.has("stadium"):
+		kind = Stadium.KIND
+		st = [1, avail]
 	if b.has("sky"):
 		st = [1, avail]
+	if b.get("tower", false):              # high floors, at a stadium
+		st[0] = clampi(roundi(avail / 5.0), 1, 14)
+		st[1] = avail / float(st[0])
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)
@@ -174,6 +185,11 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var glass: Array = b.get("amt", b.get("mcf", b.get("vv", {}))).get("glass", []) if not Hospital.is_wing(b) else Hospital.windows(b, door_plan)
 	if b.has("mall"):
 		glass = Mall.windows(b)
+	if b.has("stadium"):
+		glass.resize(ring.size())
+		glass.fill(NONE)
+	if b.get("tower", false):
+		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
 	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if not (door_plan.get("units", []) as Array).is_empty():
@@ -280,7 +296,7 @@ static func window_size(style: int, bw: float, storey: float) -> Vector3:
 		OFFICE: return Vector3(w, 0.85, minf(2.55, top))
 		PUNCHED: return Vector3(w, 0.75, minf(2.45, top))
 		SCHOOL: return Vector3(w, 0.9, minf(2.75, top))
-		ARCHED: return Vector3(w, 1.3, clampf(storey - 1.4, 2.4, 5.6))
+		ARCHED, BARRED: return Vector3(w, 1.3, clampf(storey - 1.4, 2.4, 5.6))
 		HIGH: return Vector3(w, storey - 1.7, storey - 0.8)
 		SHOP: return Vector3(w, 0.4, minf(2.6, top))
 		GARAGE: return Vector3(w, 0.0, minf(2.15, top))
@@ -289,6 +305,7 @@ static func window_size(style: int, bw: float, storey: float) -> Vector3:
 		DECK: return Vector3(w, 1.05, storey - 0.5)
 		BARN: return Vector3(w, 0.0, minf(3.2, top))
 		FRONT: return Vector3(w, 0.65, minf(2.5, top))
+		SLIT: return Vector3(w, 1.0, minf(2.0, top))       # a cell's: too narrow to get through
 	return Vector3(w, 0.0, minf(3.7, top))
 
 
