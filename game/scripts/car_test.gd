@@ -663,6 +663,7 @@ func _scan(around: int) -> void:
 	var all := 0
 	var hows := {}
 	var kinds := {}
+	var inside := 0                          # of a silo, a tractor, a tent
 	for j in range(-around, around + 1):
 		for i in range(-around, around + 1):
 			var k := c + Vector2i(i, j)
@@ -680,6 +681,10 @@ func _scan(around: int) -> void:
 				here[car.how] = here.get(car.how, 0) + 1
 				hows[car.how] = hows.get(car.how, 0) + 1
 				kinds[car.kind] = kinds.get(car.kind, 0) + 1
+				for o: Array in _stands_about(res.data):
+					if Geometry2D.get_closest_point_to_segment(o[0], car.at - Vector2(sin(car.yaw), cos(car.yaw)) * 1.8, car.at + Vector2(sin(car.yaw), cos(car.yaw)) * 1.8).distance_to(o[0]) < float(o[1]) + 0.7:
+						inside += 1
+						print("   %s in something at %s" % [car.kind, streamer.catalog.world_to_lonlat(Cars.world_of(k, car.at))])
 			all += list.size()
 			var drives := (res.data.vec.get("roads", []) as Array).filter(func(r): return r.has("drive")).size()
 			var houses := (res.doors as Array).filter(func(p): return not p.is_empty() and p.kind == "house").size()
@@ -688,3 +693,17 @@ func _scan(around: int) -> void:
 				print("   pump of %s at %s" % [p.station, streamer.catalog.world_to_lonlat(Cars.world_of(k, p.at))])
 	print("all: %d %s\n%s" % [all, hows, kinds])
 	_check("cars there", all > 0)
+	_check("none in a silo, a tractor or a tent", inside == 0)
+
+
+## The middle of everything on farms and campgrounds, and how far it reaches at least.
+func _stands_about(t: Dictionary) -> Array:
+	var out := []
+	for f: Dictionary in t.get("farms", []):
+		for o: Dictionary in f.get("silos", []) + f.get("props", []):
+			out.append([o.p, float(o.r) * 0.6])
+	var keep: Dictionary = t.get("camps", {}).get("keep", {})
+	for cell: Vector2i in keep:
+		for it: Array in keep[cell]:
+			out.append([it[0], minf(it[2].x, it[2].y)])
+	return out

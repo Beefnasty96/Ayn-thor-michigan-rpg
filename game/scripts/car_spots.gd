@@ -347,6 +347,7 @@ func park(res: Dictionary, runs_: Array) -> Array:
 	for b: Dictionary in res.get("boats", []):
 		var f := Vector2(-sin(b.yaw), -cos(b.yaw)) * float(BoatCatalog.ALL[b.kind].long) * 0.5
 		_take_place(b.at - f, b.at + f, float(BoatCatalog.ALL[b.kind].wide) * 0.5)
+	_stands_about()
 	_find_special()
 	for car: Dictionary in res.get("vulvalean", {}).get("waiting", []):
 		var rng := _rng(car.at, 1806)
@@ -362,6 +363,27 @@ func park(res: Dictionary, runs_: Array) -> Array:
 				_put(kind, spot.at, Vector2(-sin(spot.yaw), -cos(spot.yaw)) * (1.0 if rng.randf() < 0.8 else -1.0), "lot", "", rng, 0.3)
 	_along_roads((res.get("parking", []) as Array).is_empty())
 	return out
+
+
+## Silos and machines of farms, tents and huts of campgrounds: no building, but in the way.
+func _stands_about() -> void:
+	for f: Dictionary in t.get("farms", []):
+		for o: Dictionary in f.get("silos", []) + f.get("props", []):
+			_take_place(o.p - Vector2(0.05, 0.0), o.p + Vector2(0.05, 0.0), float(o.r))
+	var seen := {}
+	var keep: Dictionary = t.get("camps", {}).get("keep", {})
+	for cell: Vector2i in keep:
+		for it: Array in keep[cell]:                # [middle, way of its x, half its size]
+			if seen.has(it[0]):
+				continue
+			seen[it[0]] = true
+			var x: Vector2 = it[1]
+			var half: Vector2 = it[2]
+			if half.x < half.y:
+				x = x.orthogonal()
+				half = Vector2(half.y, half.x)
+			var along := x * maxf(half.x - half.y, 0.05)
+			_take_place(it[0] - along, it[0] + along, half.y)
 
 
 ## How the people of a place drive: 0 town, 1 suburbs, 2 country.
