@@ -672,6 +672,7 @@ func _make_environment() -> void:
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
 	RenderingServer.global_shader_parameter_set("sun_way", sun.global_basis.z)
+	Vehicle.sun_way = sun.global_basis.z
 
 
 func _physics_process(_delta: float) -> void:

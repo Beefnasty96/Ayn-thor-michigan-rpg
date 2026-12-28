@@ -19,6 +19,8 @@ var height := 3.0                ## floor to ceiling
 var whole := true                ## fills its box
 var walls: Array = []            ## {"side", "at" (its face), "t0", "t1", "windows": [[t0, t1, sill, head]]}
 var blocked: Array = []          ## Rect2: doorways, the way in, the stairs
+var flight := Rect2()             ## the stairs up or down, if they are in this room
+var landings := Rect2()          ## ... with where people get on and off
 var ways: Array = []             ## Rect2: the straight ways between the doors
 var solid: Array = []            ## Rect2: what already stands there
 var reach: RoomReach
@@ -50,6 +52,10 @@ static func take(furn: Furnish, m: Dictionary, ring: PackedVector2Array, look: D
 	s.whole = s.area > s.box.get_area() - 0.05
 	s.ways = furn.ways
 	s.blocked = furn._blocked.slice(0, furn._blocked.size() - s.ways.size())
+	var stair := planner.stair()
+	if not stair.is_empty() and planner.room_at((stair.flight as Rect2).get_center()) == s.id:
+		s.flight = stair.flight
+		s.landings = s.flight.grow_individual(0.7 if stair.along_x else 0.0, 0.0 if stair.along_x else 0.7, 0.7 if stair.along_x else 0.0, 0.0 if stair.along_x else 0.7)
 	s.solid = furn.placed.duplicate()
 	s.reach = furn.reach
 	if s.whole:
