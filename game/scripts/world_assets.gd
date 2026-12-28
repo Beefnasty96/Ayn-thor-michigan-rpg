@@ -108,6 +108,7 @@ static var _stadium_shaders := {}
 static var _stadium_sign: ShaderMaterial
 static var _net: ShaderMaterial
 static var _mcfatface: ShaderMaterial
+static var _loose: ShaderMaterial
 static var _camp: ShaderMaterial
 static var _camp_room: ShaderMaterial
 static var _capitol: Array[ShaderMaterial] = []
@@ -121,6 +122,15 @@ static func furniture_material() -> ShaderMaterial:
 		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.webp"))
 		_furniture.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _furniture
+
+
+## The same for small things out in the open, see Laid.
+static func loose_material() -> ShaderMaterial:
+	if _loose == null:
+		_loose = furniture_material().duplicate()
+		_loose.shader = Shader.new()
+		_loose.shader.code = furniture_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define LOOSE")
+	return _loose
 
 
 static func mcfatface_material() -> ShaderMaterial:
@@ -278,6 +288,7 @@ func compile_ahead() -> void:
 	dug_material_for(terrain_material)
 	cellar_materials({})
 	roofed_material()
+	loose_material()
 
 
 ## The same ground where somebody dug (see Digs).

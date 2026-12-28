@@ -107,8 +107,8 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 # ------------------------------------------------------------------ building the meshes
 
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
-## rooms: entries of assign(), each with "z", the height of its floor.
-static func build(rooms: Array) -> Dictionary:
+## rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
+static func build(rooms: Array, gone := {}, less := {}) -> Dictionary:
 	var maker := SchoolMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
@@ -118,8 +118,9 @@ static func build(rooms: Array) -> Dictionary:
 		for p: Dictionary in list:
 			var one := maker.containers.size()
 			var ends := [maker.main.v.size(), maker.fine.v.size(), maker.shadow.v.size(), maker.solid.size()]
+			var loose := maker.things.size()
 			maker.make(p.d, p.s, p.l, place(fr, p, float(e.z)), int(p.seed))
-			_push_in(maker, h.s, ends, one)
+			_push_in(maker, h.s, ends, one, loose)
 			for n in range(one, maker.containers.size()):
 				maker.containers[n]["room"] = p.get("place", e.get("use", h.s.role))
 		for n in range(first, maker.containers.size()):
@@ -127,12 +128,15 @@ static func build(rooms: Array) -> Dictionary:
 
 	if maker.pieces == 0:
 		return {}
+	var props := Props.of(maker, gone, less)
 	var shape: ConcavePolygonShape3D = null
 	if not maker.solid.is_empty():
 		shape = ConcavePolygonShape3D.new()
 		shape.backface_collision = true
 		shape.set_faces(maker.solid)
-	return {"main": maker.main.mesh(), "fine": maker.fine.mesh(), "shadow": maker.shadow.mesh(), "shape": shape,
+	props.meshes = [maker.main.mesh(), maker.fine.mesh(), maker.shadow.mesh()]
+	props.shape = shape
+	return {"main": props.meshes[0], "fine": props.meshes[1], "shadow": props.meshes[2], "shape": shape, "props": props,
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
@@ -171,7 +175,7 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 
 
 ## Moves a piece just made off the outside walls, if any of it is in them.
-static func _push_in(maker: FurnitureMaker, s: RoomSurvey, from: Array, first: int) -> void:
+static func _push_in(maker: FurnitureMaker, s: RoomSurvey, from: Array, first: int, loose: int) -> void:
 	if s.outline.is_empty():
 		return
 	var by := s.push(maker.main.v, from[0])
@@ -190,6 +194,11 @@ static func _push_in(maker: FurnitureMaker, s: RoomSurvey, from: Array, first: i
 		maker.solid[q] += by3
 	for q in range(first, maker.containers.size()):
 		maker.containers[q].at.origin += by3
+		for g: Dictionary in maker.containers[q].get("goods", []):
+			g.at.origin += by3
+	for q in range(loose, maker.things.size()):
+		maker.things[q].at.origin += by3
+	maker.made[-1].at.origin += by3
 
 
 ## Where a piece's left back corner goes, and which way it faces, in the tile.

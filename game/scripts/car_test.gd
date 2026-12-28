@@ -381,7 +381,7 @@ func _work() -> void:
 	var things: int = carry.list.size()
 	player.health.died.emit("a test")
 	await _wait(0.5)
-	_check("dies in it", player.vehicle == null and carry.list.is_empty() and not menu.is_open() and main.searcher.stash.piles.any(func(p): return p.items.size() > 0), "%d things on the ground" % things)
+	_check("dies in it", player.vehicle == null and carry.list.is_empty() and not menu.is_open() and main.searcher.stash.laid.count() > 0, "%d things on the ground" % things)
 	main.survivor.end.on = false             # (as if A had been pressed)
 	main.survivor.end.visible = false
 	main.survivor.end.again.emit()

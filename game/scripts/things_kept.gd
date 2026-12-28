@@ -1,0 +1,104 @@
+class_name ThingsKept
+extends Node
+## Keeps all things on the disk: what the player carries, what they put down and where, what they took from its place, what is in the
+## furniture somebody changed, and the cars somebody did something to.
+
+const FILE := "user://things.dat"
+const VERSION := 1
+const EVERY := 30.0                  ## seconds
+const CAR := ["parts", "fuel", "charge", "locked", "key_at", "key_in", "wired", "rust", "dust", "blood", "dents", "trunk", "glove", "learned"]
+
+var file := FILE
+var main: Node
+var stash: Stash
+var on := false                      ## not in tests of other things
+var _since := 0.0
+
+
+func setup(main_: Node, on_: bool) -> void:
+	main = main_
+	stash = main.searcher.stash
+	on = on_
+	if on:
+		restore()
+
+
+func _process(delta: float) -> void:
+	_since += delta
+	if on and _since > EVERY:
+		save()
+
+
+func _notification(what: int) -> void:
+	if on and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
+		save()
+
+
+func save() -> void:
+	_since = 0.0
+	var carry: Carry = main.carry
+	carry.sync()
+	var laid := {}
+	for k: Vector2i in stash.laid.list:
+		laid[k] = stash.laid.list[k].map(func(r): return {"it": r.it, "at": r.at, "light": r.light, "lit": r.lit, "home": r.get("home", "")})
+	var inside := {}
+	for key: String in stash.touched:
+		inside[key] = stash.contents[key]
+	var data := {"version": VERSION, "alive": not main.player.health.dead, "carry": carry.list, "laid": laid, "gone": stash.gone, "less": stash.less,
+		"full": stash.full, "inside": inside, "cars": _cars()}
+	# First beside the old one: whoever loses power meanwhile still has that.
+	var f := FileAccess.open(file + ".new", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var(data)
+	f.close()
+	if f.get_error() == OK:
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(file + ".new"), ProjectSettings.globalize_path(file))
+
+
+func _cars() -> Array:
+	var out := []
+	var cars: Cars = main.cars
+	for id: String in cars.records:
+		var r: Dictionary = cars.records[id]
+		if r.state == null or not r.state.touched or (r.basis == null and not cars.live.has(id)):
+			continue
+		var it := {"id": id, "kind": r.kind, "look": r.look, "how": r.how, "home": r.home, "w": r.w, "y": r.y, "yaw": r.yaw, "basis": r.basis, "state": {}}
+		if cars.live.has(id):
+			var c: Car = cars.live[id]
+			it.merge({"w": cars.world.to_world(c.global_position), "y": c.global_position.y, "yaw": c.heading(), "basis": c.global_basis.orthonormalized()}, true)
+		for name_: String in CAR:
+			it.state[name_] = r.state.get(name_)
+		out.append(it)
+	return out
+
+
+func restore() -> void:
+	if not FileAccess.file_exists(file):
+		return
+	var f := FileAccess.open(file, FileAccess.READ)
+	var was: Variant = f.get_var() if f != null else null
+	if not was is Dictionary or int(was.get("version", 0)) != VERSION:
+		return
+	for k: Vector2i in was.laid:
+		var here: Array = was.laid[k].filter(func(r): return Items.known(r.it.id))
+		if not here.is_empty():
+			stash.laid.list[k] = here
+	stash.gone.merge(was.gone, true)
+	stash.less.merge(was.less, true)
+	stash.full.merge(was.full, true)
+	for key: String in was.inside:
+		stash.contents[key] = was.inside[key].filter(func(it): return Items.known(it.id))
+		stash.touched[key] = true
+	if was.alive:
+		main.carry.wear(was.carry.filter(func(it): return Items.known(it.id)))
+	var cars: Cars = main.cars
+	for it: Dictionary in was.cars:
+		if not CarCatalog.ALL.has(it.kind):
+			continue
+		var s := CarState.found(it.id, it.kind, it.look, it.how)
+		for name_: String in CAR:
+			if it.state.has(name_):
+				s.set(name_, it.state[name_])
+		s.touched = true
+		cars.bring_back(it, s)

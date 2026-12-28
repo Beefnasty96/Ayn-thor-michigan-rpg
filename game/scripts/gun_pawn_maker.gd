@@ -670,7 +670,7 @@ func pistol(c: Vector3, l: float, turn := 0.0) -> void:
 
 
 ## Something somebody needed money more than. On a shelf at (x, y, z), no wider than w and no higher than h.
-func thing(x: float, y: float, z: float, w: float, h: float, which := -1) -> void:
+func oddity(x: float, y: float, z: float, w: float, h: float, which := -1) -> void:
 	which = rng.randi() % 13 if which < 0 else which
 	var s := minf(w, h)
 	inside(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.35, 0.35)), Vector3(x, y, z)), _one_thing.bind(which, s, w, h))
@@ -792,7 +792,7 @@ func gp_show(what: String, x0: float, x1: float, y0: float, y1: float, z0: float
 			while x < x1 - 0.12:
 				var w := minf(rng.randf_range(0.20, 0.36), x1 - x)
 				if rng.randf() < 0.92:
-					thing(x + w * 0.5, y0, (z0 + z1) * 0.5, w, minf(y1 - y0 - 0.02, 0.36))
+					oddity(x + w * 0.5, y0, (z0 + z1) * 0.5, w, minf(y1 - y0 - 0.02, 0.36))
 				x += w + 0.02
 
 
@@ -872,9 +872,9 @@ func _impulse(x: float, y: float, z: float) -> void:
 		GunPawn.LOOGIE:
 			_spittoon(x, z, 0.09, 0.14, y)
 		GunPawn.DEAD:
-			thing(x, y, z, 0.20, 0.18, 9)
+			oddity(x, y, z, 0.20, 0.18, 9)
 		GunPawn.PAWNO:
-			thing(x, y, z, 0.22, 0.22, 6)
+			oddity(x, y, z, 0.22, 0.22, 6)
 		GunPawn.PRAWN:
 			turned(x, z, [Vector2(0.09, y), Vector2(0.10, y + 0.05), Vector2(0.0, y + 0.045)], 12, WHITE)
 			for q in 5:
@@ -1603,10 +1603,10 @@ func _gp_sp_coffin() -> void:
 	inside(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(0, y1 - 0.10, 0.04)), func():
 		soft(_w * 0.06, _w * 0.94, 0.0, _h - y1 + 0.08, -0.05, 0.0, 0.01, COFFIN_WOOD)
 		print_front(_w * 0.5 - 0.24, _w * 0.5 + 0.24, 0.12, 0.60, 0.002, _mine(W.GA_POSTER_B)))
-	thing(_w * 0.20, y0 + 0.14, _dp * 0.5, 0.30, 0.30, 9)
-	thing(_w * 0.42, y0 + 0.14, _dp * 0.42, 0.30, 0.34, 0)
-	thing(_w * 0.60, y0 + 0.14, _dp * 0.58, 0.30, 0.34, 2)
-	thing(_w * 0.80, y0 + 0.14, _dp * 0.5, 0.26, 0.30, 5)
+	oddity(_w * 0.20, y0 + 0.14, _dp * 0.5, 0.30, 0.30, 9)
+	oddity(_w * 0.42, y0 + 0.14, _dp * 0.42, 0.30, 0.34, 0)
+	oddity(_w * 0.60, y0 + 0.14, _dp * 0.58, 0.30, 0.34, 2)
+	oddity(_w * 0.80, y0 + 0.14, _dp * 0.5, 0.26, 0.30, 5)
 
 
 ## Behind the curtain: garden tools. What did you expect?
@@ -1824,8 +1824,8 @@ func _gp_bench() -> void:
 				_: hoop(Vector3(a, _h + 0.012, 0.0) + Vector3(0, 0, 0.54), 0.010, 0.003, SHINY, 6, 3)
 		detail(false)
 	else:
-		thing(_w * 0.36, _h, 0.32, 0.34, 0.34, 10)
-		thing(_w * 0.60, _h, 0.36, 0.34, 0.34, [0, 3, 6][rng.randi() % 3])
+		oddity(_w * 0.36, _h, 0.32, 0.34, 0.34, 10)
+		oddity(_w * 0.60, _h, 0.36, 0.34, 0.34, [0, 3, 6][rng.randi() % 3])
 		detail(true)
 		# Its inside lies next to it.
 		box(_w * 0.72, _w * 0.72 + 0.14, _h, _h + 0.012, 0.42, 0.52, Color(0.12, 0.40, 0.22, K.PATCH_PANEL / 255.0))
@@ -1881,7 +1881,7 @@ func _gp_toolchest() -> void:
 	box(0.0, _w, _h - 0.09, _h, _dp - 0.02, _dp - 0.012, c)
 	print_front(_w * 0.5 - 0.045, _w * 0.5 + 0.045, _h - 0.09, _h, _dp - 0.010, _mine(W.GA_FACE))
 	detail(true)
-	thing(_w * 0.32, _h, _dp * 0.45, 0.28, 0.24, 6)
+	oddity(_w * 0.32, _h, _dp * 0.45, 0.28, 0.24, 6)
 	detail(false)
 
 
@@ -1936,9 +1936,9 @@ func _gp_heap() -> void:
 		var x := 0.03 + 0.45 * q
 		var h := rng.randf_range(0.28, 0.48)
 		box(x, minf(x + 0.42, _w), 0, h, 0.05, _dp * 0.55, Color(0.72, 0.56, 0.38, K.CARTON / 255.0).darkened(rng.randf() * 0.15))
-		thing(x + 0.2, h, _dp * 0.30, 0.34, 0.42)
+		oddity(x + 0.2, h, _dp * 0.30, 0.34, 0.42)
 	for q in int(_w / 0.36):
-		thing(0.20 + 0.36 * q, 0.0, _dp * 0.76, 0.34, 0.40)
+		oddity(0.20 + 0.36 * q, 0.0, _dp * 0.76, 0.34, 0.40)
 	inside(Transform3D(Basis(Vector3.BACK, 0.22), Vector3(_w * 0.24, 0.0, 0.10)), func():
 		for s in 2:
 			soft(0.09 * s, 0.09 * s + 0.07, 0.0, _h * 1.0, 0.0, 0.015, 0.006, CANDY_RED if s == 0 else BLUE))

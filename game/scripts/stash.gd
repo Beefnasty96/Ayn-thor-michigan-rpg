@@ -1,25 +1,29 @@
 class_name Stash
 extends Node3D
-## What lies in furniture, cars and on the ground, and the player can take or put there. Every container has the same
-## things in it in every game (CarLoot), until somebody took them.
-
-const PILE_LB := 400.0
+## What lies in furniture and cars, what was put down (Laid) and what was taken from where it lay (Props). Every container has the
+## same things in it in every game (CarLoot, and what its shelves show), until somebody took them.
 
 var world: WorldStreamer
 var cars: Cars
 var carry: Carry
+var laid: Laid
 var contents := {}                   ## key of a container -> its things
-var piles: Array[Dictionary] = []    ## things on the ground: a container each (see Searcher), with "w" and "node"
-static var _heap: ArrayMesh
+var touched := {}                    ## keys of those somebody took something from or put something in
+var full := {}                       ## key of a container -> how many of each kind of goods it had at first
+var gone := {}                       ## key of a building -> {key of a thing somebody took from there: true}
+var less := {}                       ## key of a building -> {short key of a container: what its shelves still show}
 
 
 func setup(world_: WorldStreamer, cars_: Cars, carry_: Carry) -> void:
 	world = world_
 	cars = cars_
 	carry = carry_
-	world.origin_shifted.connect(func(by: Vector3):
-		for p in piles:
-			p.node.position -= by)
+	laid = Laid.new()
+	laid.name = "Laid"
+	add_child(laid)
+	laid.setup(world, carry.player)
+	world.furniture.gone = gone
+	world.furniture.less = less
 
 
 ## The things in a container, a list to change.
@@ -29,6 +33,7 @@ func of(c: Dictionary) -> Array:
 	var key: String = c.key
 	if not contents.has(key):
 		contents[key] = CarLoot.in_container(c)
+		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]
 
@@ -47,44 +52,65 @@ func _keys(c: Dictionary, list: Array) -> void:
 			s.touched = true
 
 
-## For Searcher: what lies on the ground within `far` of somebody.
-func near(eye: Vector3, far: float) -> Array:
-	var out := []
-	for p in piles:
-		var n: Node3D = p.node
-		if n.global_position.distance_to(eye) < far + 1.0:
-			out.append([p, n.global_transform])
-	return out
+## What stands on its open shelves for everybody to see is really in there, as far as it can hold it.
+func _stock(c: Dictionary, list: Array) -> void:
+	if not c.has("goods"):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(c.key) + "/goods")
+	var room := float(c.lb) * 0.95 - Items.weight_of(list)
+	full[c.key] = {}
+	for g: Dictionary in c.goods:
+		for _k in int(g.n):
+			var id := ItemKinds.one_of(g.k, rng)
+			var it := Items.make(id, {"v": rng.randi() % 8})
+			room -= Items.weight(it)
+			if room < 0.0 and not list.is_empty():
+				return
+			Items.add(list, it)
+			full[c.key][g.k] = int(full[c.key].get(g.k, 0)) + 1
 
 
-## Puts something on the ground beside `at`, with what lies there already.
-func put_down(it: Dictionary, at: Vector3) -> void:
-	for p in piles:
-		if (p.node as Node3D).global_position.distance_to(at) < 1.6:
-			Items.add(p.items, it)
-			return
-	if _heap == null:
-		var kit := MeshKit.new()
-		var card := Color(0.50, 0.39, 0.25)
-		kit.box(MeshKit.CLOTH, card, Vector3(0, 0.16, 0), Vector3(0.52, 0.32, 0.38))
-		for side: float in [-1.0, 1.0]:
-			kit.box(MeshKit.CLOTH, card * 1.12, Vector3(side * 0.33, 0.33, 0), Vector3(0.18, 0.012, 0.36), Basis(Vector3.BACK, side * 0.5))
-		kit.box(MeshKit.CLOTH, Color(0.16, 0.16, 0.17), Vector3(0.05, 0.31, 0.02), Vector3(0.34, 0.08, 0.26), Basis(Vector3.UP, 0.3))
-		_heap = kit.commit()
-	var n := MeshInstance3D.new()
-	n.mesh = _heap
-	n.visibility_range_end = 90.0
-	add_child(n)
-	var g := world.surface_at(world.to_world(at), at.y + 0.6)
-	n.position = Vector3(at.x, float(g[0]) if not g.is_empty() else at.y, at.z)
-	n.rotation.y = randf() * TAU
-	piles.append({"name": "things on the ground", "lb": PILE_LB, "key": "pile:%d" % piles.size(), "room": "", "box": AABB(Vector3(-0.3, 0, -0.25), Vector3(0.6, 0.42, 0.5)),
-		"at": Transform3D.IDENTITY, "items": [it], "node": n})
+## Something was taken out of a container or put in: its shelves show it.
+func changed(c: Dictionary) -> void:
+	if c.has("items"):
+		return                               # a car: CarMenu knows
+	touched[c.key] = true
+	if not c.has("goods") or not full.has(c.key):
+		return
+	var have := {}
+	for it: Dictionary in contents[c.key]:
+		var kind: String = Items.info(it.id).get("shelf", "")
+		have[kind] = int(have.get(kind, 0)) + int(it.get("n", 1))
+	var most := {}
+	for g: Dictionary in c.goods:
+		most[g.k] = int(most.get(g.k, 0)) + int(g.n)
+	var left := {}
+	for kind: String in most:
+		var part := float(have.get(kind, 0)) / maxf(float(full[c.key].get(kind, 0)), 1.0)
+		left[kind] = ceili(most[kind] * clampf(part, 0.0, 1.0))
+	var at := String(c.key).rfind("/")
+	var house := String(c.key).substr(0, at)
+	if not less.has(house):
+		less[house] = {}
+	less[house][String(c.key).substr(at + 1)] = left
+	var props: Props = (c.props as WeakRef).get_ref() if c.has("props") else null
+	if props != null:
+		props.show_goods(c, left)
 
 
-## Takes away the box of a pile that has nothing left in it.
-func tidy() -> void:
-	for p: Dictionary in piles.duplicate():
-		if (p.items as Array).is_empty():
-			p.node.queue_free()
-			piles.erase(p)
+## Takes a thing from where it belongs, for good. house: key of the building it is in.
+func take_thing(t: Dictionary, house: String) -> Dictionary:
+	var props: Props = (t.props as WeakRef).get_ref()
+	if props == null:
+		return {}
+	if not gone.has(house):
+		gone[house] = {}
+	gone[house][t.key] = true
+	return props.take(t)
+
+
+## Puts something on the floor beside somebody's feet.
+func put_down(it: Dictionary, feet: Vector3) -> void:
+	carry.sync()
+	laid.drop(it, feet, carry.player.rotation.y)

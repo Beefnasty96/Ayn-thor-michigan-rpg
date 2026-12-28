@@ -115,7 +115,7 @@ func dress() -> void:
 
 
 func usable() -> bool:
-	return player.vehicle == null and player.hauling == null and not player.flying and not player.climbing()
+	return player.vehicle == null and player.hauling == null and not player.flying and not player.climbing() and not player.placing
 
 
 func swinging() -> bool:

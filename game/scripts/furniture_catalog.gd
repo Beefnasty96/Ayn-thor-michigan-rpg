@@ -421,6 +421,10 @@ static func design(id: String) -> Dictionary:
 	return _by_id[id]
 
 
+static func has(id: String) -> bool:
+	return _by_id.has(id)
+
+
 static func in_group(g: String) -> Array:
 	return _groups[g]
 

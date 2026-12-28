@@ -41,6 +41,10 @@ func _model() -> PackedScene:
 
 
 func _paint(in_hand: bool) -> ShaderMaterial:
+	return paint_of(in_hand)
+
+
+static func paint_of(in_hand: bool) -> ShaderMaterial:
 	var key := "shovel in hand" if in_hand else "shovel"
 	if not _materials.has(key):
 		var m := ShaderMaterial.new()
