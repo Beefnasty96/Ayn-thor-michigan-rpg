@@ -29,6 +29,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
   campgrounds.py  lays out every state campground site for site (osm_pick.py gets the mapped sites for it out of OpenStreetMap)
+  lighthouses.py  every lighthouse still standing: place, height, shape, colors, keeper's house (facts in lighthouse_facts.py)
   farms.py        every farm field of the state and what grows on it (USDA Crop Sequence Boundaries)
   farm_prints.py  draws the stone, shingles, hay and quilts of the barns
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
@@ -182,7 +183,7 @@ The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each
   known addresses, 74 % of estimates are on the same street, and half of those are within 22 of the real number. The search says
   when a number is estimated. 7 % have none: mostly garages and sheds behind houses, and buildings far from any street with numbers.
 * **Going there** (`travel_screen.gd`, `address_book.gd`): with letters on the screen for the buttons or a finger, or a real keyboard.
-  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work, and so do the names of [state campgrounds](#state-campgrounds). If a number doesn't exist, the nearest one on that street comes up.
+  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work, and so do the names of [state campgrounds](#state-campgrounds) and [lighthouses](#lighthouses). If a number doesn't exist, the nearest one on that street comes up.
 * **More real addresses:** any list of address points can be added with `--points`.
 
 Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=find` (also `go`, `plates`; see `address_test.gd`).
@@ -837,6 +838,28 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
 * **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --campground=walk --camp="South Higgins"` goes into one of each kind with the Thor's buttons and searches it,
   `--campground=scan` looks for things in the wrong place on every tile that is there, `--campground=views --camp=NAME --only=site,air,sign,yurt --inside=1 --shot=out.png` takes pictures,
   `--campground=cost` measures. See `campground_test.gd`.
+
+## Lighthouses
+
+![Big Sable Point, Holland Harbor, White Shoal, DeTour Reef, Eagle Harbor and Old Mackinac Point](docs/screenshots/lighthouses/1_outside.jpg)
+
+![Winding stairs, lantern rooms, galleries and keepers' rooms](docs/screenshots/lighthouses/2_inside.jpg)
+
+The lighthouses still standing in Michigan, 142 of them, each at its real place and open from the door to the lantern.
+* **Like the real ones** (`tools/lighthouse_facts.py`): year, height, shape of the tower, colors and stripes, the keeper's house and which way it faces. Towers of brick and
+  stone, steel towers around a stair column, towers on the roof of a house, pierheads, and the offshore lights on their concrete cribs.
+* **Not exact:** nobody has published floor plans for all of them, so rooms and furniture are made up to fit the building. Roofs are simple (no dormers, and Point Betsie has a
+  plain gable), and Old Mackinac Point lacks its castle trim. The place is only approximate for the Calcite pierhead, both Six Mile Point range lights, Gladstone, Grosse Ile, Ontonagon and Marine City.
+* **Left out:** lights that are gone, plain modern steel range poles, and private or decorative ones whose place isn't published.
+* **Inside:** winding stairs, a landing, a ladder and hatch into the lantern with its lens, a door to the gallery around it. Keepers' houses have kitchens, bedrooms, studies and
+  pantries to search. Offshore lights have an engine room, and a ladder from the water up the crib.
+* **Going there:** type a name on the address screen (Select), like "Big Sable", or just "lighthouse" for the nearest ones. On land one arrives a few steps from the door.
+* **Code:** `lighthouses.gd` puts them on the map while a tile loads: it levels the ground and takes away the map's own building, trees and fences there. `lighthouse_kit.gd` makes
+  towers, `lighthouse_homes.gd` the houses. No new textures and no new map packs.
+* **Cost:** about 12,000 triangles each from near and 550 from far away, about 40 ms to build in the background (measured on a PC, not on a Thor).
+* **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --lighthouse=walk --only="Big Sable"` goes in, up to the gallery and down again with the Thor's buttons,
+  `--lighthouse=scan` looks whether every room and floor can be reached, `--lighthouse=place` whether each stands well on the map, `--lighthouse=arrive` travels to each by name, and
+  `--lighthouse=views --only=NAME --look=out,stairs,lantern,gallery,rooms --shot=out.png` takes pictures. See `lighthouse_test.gd`.
 
 ## How the world works
 

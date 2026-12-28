@@ -52,8 +52,8 @@ static func model(n: int) -> LighthouseKit.Light:
 ## By name, for the search of AddressBook, in the same form: the nearest to `here` first.
 static func find(words: PackedStringArray, here: Vector2) -> Array:
 	load_list()
-	var telling := Array(words).filter(func(w: String) -> bool: return not w in ["light", "lighthouse", "lights", "lighthouses", "station"])
-	if telling.is_empty() and telling.size() == words.size():
+	var telling := Array(" ".join(words).replace("-", " ").split(" ", false)).filter(func(w: String) -> bool: return not w in ["light", "lighthouse", "lights", "lighthouses", "station"])
+	if words.is_empty():
 		return []
 	var out := []
 	for l: Dictionary in all:

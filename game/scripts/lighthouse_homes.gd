@@ -127,8 +127,6 @@ func _house(h: Dictionary, t: Dictionary) -> void:
 			_steps_on_gables(ridge, rise, out_c)
 		if not h.get("plain", 0):
 			_chimney(ridge, rise, hip)
-		if h.get("castle", 0):
-			_battlements(out_c)
 	for q in _floors:
 		_furnish(h, t, q, wells, tr)
 
@@ -368,12 +366,6 @@ func _steps_on_gables(ridge: String, rise: float, c: Color) -> void:
 					var w := (_x1 - _x0) / 12.0
 					var z := _z0 + 0.12 if e == 0.0 else _z1 - 0.12
 					box(x - w * 0.5, x + w * 0.5, _eave + rise * (1.0 - f) - 0.5, _eave + rise * (1.0 - f) + 0.55, z - 0.14, z + 0.14, c)
-
-
-func _battlements(c: Color) -> void:
-	for x in range(0, int(_x1 - _x0), 2):
-		for z: float in [_z1 + 0.30]:
-			box(_x0 + x + 0.3, _x0 + x + 1.2, _eave + 0.1, _eave + 0.75, z - 0.12, z + 0.12, c)
 
 
 ## From the tower to the house.

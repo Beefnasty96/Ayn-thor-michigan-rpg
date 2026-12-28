@@ -214,7 +214,7 @@ light("Six Mile Point Range Rear Light", 1907, tower(16, 49, 1.6, 1.25, "white",
 
 light("Round Island Light", 1895, tower(4, 53, 1.95, 1.75, "white", bands=[(0, .46, "red")], lantern="black", roof="black"), house("corner", 11.2, 9.6, 2, "red", "darkred", ridge="z", upper="white"), None, fit=(-25, 5), face=0)
 light("Round Island Passage Light", 1947, tower(8, 60, 1.9, 1.6, "white", bands=[(0, .12, "red")], bare=1, deco=1), house("mid", 7.0, 7.0, 1, "white", "white", flat=1, plain=1), crib(4, 6.3, 3.4), move=(-38, -31), face=0)
-light("Old Mackinac Point Light", 1892, tower(16, 50, 2.35, 2.1, "tan", lantern="black", roof="black", brackets=1), house("side", 14.0, 9.6, 2, "tan", "red", ridge="x", castle=1), None, fit=(-1, 1), face=0)
+light("Old Mackinac Point Light", 1892, tower(16, 50, 2.35, 2.1, "tan", lantern="black", roof="black", brackets=1), house("side", 14.0, 9.6, 2, "tan", "red", ridge="x"), None, fit=(-1, 1), face=0)
 light("McGulpin Point Light", 1869, tower(8, 40, 1.75, 1.6, "tan", lantern="black", roof="red", corner=1), house("front", 8.6, 11.4, 2, "tan", "shingle", ridge="z", gothic=1, half=1), None, at=(-84.773056, 45.787077), fit=(5, -1), face=21)
 light("Wawatam Light", 2006, tower(8, 52, 2.0, 1.5, "white", trim="red", lantern="white", roof="red"), None, crib(8, 3.6, .6, land=1), move=(-12, 12), face=90)
 light("St. Helena Island Light", 1873, tower(16, 71, 2.4, 1.5, "white", lantern="red", roof="red", gallery="black", brackets=1), house(3.0, 7.2, 10.5, 2, "brick", "darkred", ridge="z", half=1), None, move=(-25, 1), face=87, turn=1)
