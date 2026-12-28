@@ -76,6 +76,7 @@ def tidy(n):
     n = re.sub(r"\bVillage Of\b", "Village of", n)
     n = re.sub(r"\band Emergency Medical Services\b", "and EMS", n)
     n = re.sub(r"\b(Station \d+) (Headquarters|Main Station)$", r"\1", n)
+    n = re.sub(r"(\w) - (?=\w)", r"\1-", re.sub(r" / .*$", "", n))
     return n.strip(" -,.")
 
 

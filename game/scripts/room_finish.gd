@@ -105,6 +105,9 @@ func _make(role: String, use: String) -> Dictionary:
 	elif worn or rng.randf() < 0.3:
 		f.ceiling = _t(S.POPCORN if not worn else S.PLASTER_CRACKED, WHITE)
 	if not ward.is_empty():
+		if role.begins_with("fs_") or String(ward.set) == Firehouse.SET:
+			_fire(f, role)
+			return f
 		match String(ward.set):
 			"school": _school(f, role)
 			Hotels.KIND: _hotel(f, role)
@@ -857,6 +860,57 @@ func _justice(f: Dictionary, role: String) -> void:
 		"clinic", "meds", "dentist", "infirmary", "lab":
 			f.wall = _t(S.PAINT, Color(0.88, 0.90, 0.89))
 			f.floor = _t(S.VCT, Color(0.74, 0.77, 0.77))
+
+
+## Fire stations: everything can be hosed down where the engines are, and where the crew lives it looks like a clubhouse with one
+## wall in the color of the engines.
+func _fire(f: Dictionary, role: String) -> void:
+	var n := absi(hash([ward.x, ward.y0, "rooms"])) % 5040
+	var tin: bool = String(ward.get("l", "")).begins_with("metal")
+	var pale := [Color(0.90, 0.88, 0.82), Color(0.86, 0.87, 0.84), Color(0.88, 0.84, 0.75), Color(0.84, 0.86, 0.87)][n % 4] as Color
+	var band := [Color(0.60, 0.16, 0.13), Color(0.56, 0.18, 0.14), Color(0.42, 0.44, 0.46), Color(0.24, 0.30, 0.40)][n / 4 % 4] as Color
+	f.wall = _t(S.CMU_PAINTED if n / 16 % 3 == 0 else S.PAINT, pale)
+	f.floor = _t(S.VCT, [Color(0.74, 0.71, 0.66), Color(0.68, 0.70, 0.71), Color(0.70, 0.64, 0.55)][n / 5 % 3])
+	f.skirt = SKIRT_GREY
+	match role.trim_prefix("fs_"):
+		"bay":
+			f.wall = _t(S.CMU_PAINTED, Color(0.88, 0.87, 0.83)) if not tin else _t(S.BOX_RIB, Color(0.86, 0.86, 0.83))
+			_low(f, S.CMU_PAINTED, band, 1.25)
+			f.floor = _t([S.EPOXY, S.CONCRETE_FLOOR, S.EPOXY][n % 3], [Color(0.60, 0.61, 0.62), Color(0.66, 0.65, 0.62), Color(0.56, 0.50, 0.46)][n / 3 % 3])
+			f.ceiling = _t(S.METAL_DECK, Color(0.86, 0.86, 0.84))
+			f.skirt = SKIRT_NONE
+		"gear", "air", "shop", "hose", "store", "laundry":
+			f.wall = _t(S.CMU_PAINTED, pale)
+			f.floor = _t(S.CONCRETE_FLOOR if n % 2 else S.EPOXY, Color(0.62, 0.62, 0.60))
+			f.ceiling = _t(S.METAL_DECK, Color(0.84, 0.84, 0.82)) if role in ["fs_gear", "fs_hose", "fs_shop"] else f.ceiling
+			f.skirt = SKIRT_NONE
+		"lobby", "hall":
+			_low(f, [S.CMU_PAINTED, S.RAISED_PANEL, S.PAINT][n / 7 % 3], [band, Color(0.44, 0.29, 0.18), band][n / 7 % 3], 1.05)
+			f.floor = [_t(S.TERRAZZO, Color(0.76, 0.72, 0.66)), _t(S.TILE_LARGE, Color(0.64, 0.60, 0.54)), _t(S.CHECKER, Color(0.90, 0.88, 0.84))][n / 11 % 3]
+		"rest", "shower":
+			_low(f, S.TILE_SUBWAY if n % 2 else S.TILE_SQUARE, [Color(0.90, 0.89, 0.86), Color(0.66, 0.26, 0.22), Color(0.72, 0.78, 0.80)][n / 7 % 3], 1.7)
+			f.floor = _t(S.TILE_MOSAIC, Color(0.60, 0.60, 0.58))
+			f.ceiling = _t(S.PAINT, WHITE)
+		"kitchen":
+			f.floor = _t(S.CHECKER, Color(0.92, 0.90, 0.86)) if n % 3 == 0 else _t(S.VCT, Color(0.72, 0.62, 0.50))
+			f.wall = _t(S.PAINT, [Color(0.88, 0.80, 0.62), Color(0.80, 0.84, 0.80), pale][n / 9 % 3])
+			_low(f, S.BEADBOARD, WHITE if n % 2 else band, 0.95)
+		"day":
+			f.wall = _t(S.WOOD_PANEL, Color(0.54, 0.37, 0.23)) if n % 3 == 0 else _t(S.PAINT, pale)
+			f.floor = _t(S.CARPET_LOOP, [Color(0.42, 0.36, 0.32), Color(0.36, 0.40, 0.46), Color(0.46, 0.26, 0.22)][n / 9 % 3])
+		"bunk":
+			f.wall = _t(S.PAINT, [Color(0.66, 0.72, 0.76), Color(0.74, 0.72, 0.64), pale][n / 9 % 3])
+			f.floor = _t(S.CARPET_TILES, Color(0.40, 0.42, 0.46)) if n % 2 else _t(wood_floor, wood)
+		"gym":
+			_low(f, S.PAINT, band, 1.4)
+			f.floor = _t(S.EPOXY, Color(0.26, 0.27, 0.29))
+		"class", "meeting", "office":
+			f.floor = _t(S.CARPET_TILES, [Color(0.40, 0.42, 0.46), Color(0.48, 0.40, 0.34), Color(0.38, 0.30, 0.30)][n / 9 % 3])
+			if role == "fs_meeting" and n % 2:
+				_low(f, S.WOOD_PANEL, Color(0.52, 0.36, 0.22), 1.1)
+		"watch":
+			f.wall = _t(S.PAINT, Color(0.60, 0.66, 0.70))
+			f.floor = _t(S.CARPET_TILES, Color(0.30, 0.33, 0.38))
 
 
 ## A hotel: carpets that hide everything, paper on the walls, one look for all its guest rooms. Motels have paneling or paint

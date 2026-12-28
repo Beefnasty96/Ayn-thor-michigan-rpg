@@ -151,7 +151,86 @@ func _ways_in(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
 		for d: Dictionary in InteriorBuilder.all_doors(plan):
 			if d.get("use", "") == "er":
 				_bay_of = d
+		if Firehouse.is_hall(b):
+			_big_doors(h, b, plan)
 	super(h, b, plan)
+
+
+# ------------------------------------------------------------------ the hall with the engines (Firehouse), at fire stations and with some police
+
+const APRON := 9.0                 ## how far the concrete before the big doors goes
+
+
+## Before and over the doors for the engines: concrete, posts nobody drives into twice, a lamp and a number for each.
+func _big_doors(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
+	var own: bool = h.set == Firehouse.SET
+	var doors: Array = InteriorBuilder.all_doors(plan).filter(func(d): return d.get("bay", false) and d.get("use", "") in ["bays", "back"])
+	var trim := _of(_paint_, K.STEEL)
+	for d: Dictionary in doors:
+		var out: Vector2 = -(d["in"] as Vector2)
+		_floor = b.hosp.z
+		_face(d.c, _floor, out)
+		var half := float(d.w) * 0.5
+		var high := float(d.h)
+		if d.c.x < 0.0 or d.c.y < 0.0 or d.c.x > McFatface.TILE or d.c.y > McFatface.TILE:
+			continue
+		var ground := _ground(d.c + out * 0.5) - _floor
+		for x: float in [-half - 0.24, half + 0.24]:
+			if _is_free(d.c + Vector2(out.y, -out.x) * x + out * 0.5, 0.0):
+				rod(Vector3(x, ground - 0.5, 0.42), Vector3(x, ground + 1.0, 0.42), 0.085, SAFETY, 8)
+				turned(x, 0.42, [Vector2(0.085, ground + 1.0), Vector2(0.05, ground + 1.07), Vector2(0.0, ground + 1.08)], 8, SAFETY)
+				bump(x - 0.09, x + 0.09, ground - 0.3, ground + 1.05, 0.33, 0.51)
+		detail(true)
+		for x: float in [-half - 0.10, half + 0.02]:
+			box(x, x + 0.08, 0.0, high + 0.08, 0.0, 0.05, trim, ALL & ~BACK)
+		box(-half - 0.10, half + 0.10, high, high + 0.08, 0.0, 0.05, trim, ALL & ~BACK)
+		if d.use == "bays" and high + 0.62 < _wall_top(b) - _floor:
+			turned(-half * 0.55, 0.22, [Vector2(0.05, high + 0.50), Vector2(0.19, high + 0.36), Vector2(0.0, high + 0.40)], 10, DARK_STEEL)
+			turned(half * 0.55, 0.22, [Vector2(0.05, high + 0.50), Vector2(0.19, high + 0.36), Vector2(0.0, high + 0.40)], 10, DARK_STEEL)
+			for x: float in [-half * 0.55, half * 0.55]:
+				rod(Vector3(x, high + 0.50, 0.0), Vector3(x, high + 0.50, 0.22), 0.018, DARK_STEEL, 5)
+		detail(false)
+		if d.use == "bays" and high + 0.55 < _wall_top(b) - _floor:
+			_letters(str(int(d.n) + 1) if own else "FIRE", 0.0, high + 0.32, 0.05, 0.36 if own else 0.26, _paint_ if own else Color(0.66, 0.12, 0.10), 0.0, 150.0)
+	_aprons(doors, b)
+
+
+## One slab along each row of doors, lying on the ground.
+func _aprons(doors: Array, b: Dictionary) -> void:
+	var by := {}
+	for d: Dictionary in doors:
+		if not by.has(d.q):
+			by[d.q] = []
+		by[d.q].append(d)
+	for q: int in by:
+		var row: Array = by[q]
+		var out: Vector2 = -(row[0]["in"] as Vector2)
+		var right := Vector2(out.y, -out.x)
+		var from := INF
+		var to := -INF
+		for d: Dictionary in row:
+			from = minf(from, (d.c as Vector2).dot(right) - float(d.w) * 0.5 - 0.5)
+			to = maxf(to, (d.c as Vector2).dot(right) + float(d.w) * 0.5 + 0.5)
+		var base: Vector2 = row[0].c - right * (row[0].c as Vector2).dot(right)
+		at = Transform3D.IDENTITY
+		var nx := maxi(1, ceili((to - from) / 2.2))
+		var nz := 5 if row[0].use == "bays" else 3
+		for i in nx:
+			for k in nz:
+				var p: Array[Vector2] = []
+				for c: Vector2 in [Vector2(i, k), Vector2(i + 1, k), Vector2(i + 1, k + 1), Vector2(i, k + 1)]:
+					p.append(base + right * lerpf(from, to, c.x / nx) + out * (0.02 + c.y * APRON / 5.0))
+				var mid := (p[0] + p[2]) * 0.5
+				if not _inside_tile(mid, 1.2) or _on_road(_land, mid, 1.4) or InteriorBuilder._inside_other(_occ, mid, -1):
+					continue
+				var v: Array[Vector3] = []
+				for c in p:
+					v.append(Vector3(c.x, _ground(c) + 0.035, c.y))
+				var n := (v[1] - v[0]).cross(v[3] - v[0]).normalized()
+				if n.y > 0.0:
+					_plain(v[0], v[1], v[2], v[3], n, CONCRETE)
+				else:
+					_plain(v[1], v[0], v[3], v[2], -n, CONCRETE)
 
 
 ## The flag of the country and that of Michigan under it, or each on a pole of its own.

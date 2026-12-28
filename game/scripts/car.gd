@@ -226,11 +226,13 @@ static func shapes_of(kind: String) -> Array:
 		p = PackedVector3Array()
 		for side: float in [-1.0, 1.0]:
 			p.append_array([Vector3(side * (w - 0.06), float(s.cowl) - 0.1, float(s.s_cowl) - l), Vector3(side * (w - 0.06), float(s.deck) - 0.1, float(s.s_glass) - l),
-				Vector3(side * (w - 0.22), float(s.high) - 0.02, float(s.s_roof) - l), Vector3(side * (w - 0.22), float(s.high) - 0.02, float(s.s_back) - l)])
+				Vector3(side * (w - 0.22), float(s.get("head", s.high)) - 0.02, float(s.s_roof) - l), Vector3(side * (w - 0.22), float(s.get("head", s.high)) - 0.02, float(s.s_back) - l)])
 		cabin.points = p
 		_shapes[kind] = [body, cabin]
 		if s.form == "pickup":
 			_shapes[kind] = [_front(s, w, low), cabin] + _bed_shapes(kind)
+		if s.has("rig"):
+			_shapes[kind] = [_front(s, w - 0.04, low), cabin, _slab(-w - 0.02, w + 0.02, float(s.rig.foot), s.high if kind != "fire_ladder" else float(s.rig.top) + 0.2, float(s.rig.from) - l, l - 0.02)]
 	return _shapes[kind]
 
 
@@ -961,6 +963,8 @@ func swing(part: String, open: bool) -> void:
 		"trunk":
 			if roomy:
 				hinge = Vector3(0, s.cargo.lintel, l - 0.08)
+			elif s.has("rig"):
+				hinge = Vector3(0, minf(float(s.rig.top) - 0.15, float(s.rig.foot) + 1.30), l - 0.08)
 			elif s.form == "sedan":
 				hinge = Vector3(0, float(s.deck), float(s.s_glass) + 0.05 - l)
 				wide = -1.15
@@ -991,7 +995,7 @@ func swing(part: String, open: bool) -> void:
 		axis = Vector3.UP
 	else:
 		nodes.append([_leaf(which, hinge), wide])
-	_doors[part] = {"nodes": nodes, "at": 0.0, "to": 1.0, "axis": axis, "roll": roomy and part == "trunk" and s.cargo.door == "roll"}
+	_doors[part] = {"nodes": nodes, "at": 0.0, "to": 1.0, "axis": axis, "roll": part == "trunk" and (s.has("rig") or roomy and s.cargo.door == "roll")}
 	_look_right(true)
 
 

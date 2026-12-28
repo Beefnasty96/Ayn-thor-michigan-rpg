@@ -39,7 +39,7 @@ static func of(it: Dictionary) -> Dictionary:
 
 ## A whole piece of furniture. "turn" brings the left back corner of its foot, from where it is made, to its place.
 static func _whole(m: Dictionary) -> Dictionary:
-	var maker := HotelMaker.new()
+	var maker := FireMaker.new()
 	maker.sack = Ransack.again(m)
 	maker.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	var b := maker.main

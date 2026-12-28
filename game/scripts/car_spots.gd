@@ -364,6 +364,7 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 	for car: Dictionary in res.get("vulvalean", {}).get("waiting", []):
 		var rng := _rng(car.at, 1806)
 		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
+	_engines()
 	_at_houses()
 	_haulers(res.get("allmart", {}).get("trailers", PackedVector2Array()))
 	_at_pumps(res.get("gas", {}).get("pumps", []))
@@ -385,6 +386,18 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 	_along_roads()
 	_crashes(lots)
 	return out
+
+
+## Fire engines behind their doors (Firehouse.engines): nothing else can stand there, and their floor is that of the hall.
+func _engines() -> void:
+	for bi in plans.size():
+		for e: Dictionary in plans[bi].get("engines", []):
+			var way: Vector2 = e.to
+			_take_place(e.at - way * float(e.deep) * 0.5, e.at + way * float(e.deep) * 0.5, float(e.wide) * 0.5)
+			# (Whoever parks before a fire station is towed.)
+			_take_place(e.door.c + way * 1.0, e.door.c + way * 7.0, float(e.door.w) * 0.5)
+			out.append({"id": "%d_%d_f%d_%d" % [t.i, t.j, bi, int(e.n)], "kind": e.kind, "look": maxi(CarCatalog.ENGINES.find(Firehouse.paint(plans[bi].hosp)), 0), "at": e.at, "yaw": atan2(-way.x, -way.y),
+				"how": "fleet", "home": "%d_%d_%d" % [t.i, t.j, bi], "floor": float(plans[bi].floor)})
 
 
 ## Silos and machines of farms, tents and huts of campgrounds: no building, but in the way.

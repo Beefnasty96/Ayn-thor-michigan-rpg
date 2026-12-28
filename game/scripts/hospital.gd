@@ -12,7 +12,7 @@ extends RefCounted
 ## Wings that meet are open to each other on every floor they share (Passages closes the way with fire doors until
 ## the next wing's inside is there).
 
-## Other places that are made of wings share all this: police stations, jails and prisons (Justice). Each such SET has data of
+## Other places that are made of wings share all this: police stations, jails and prisons (Justice), schools, hotels, fire stations (Firehouse). Each such SET has data of
 ## the same form and says here where it is ("file": all of it in one; "dir": a file "{ri}_{rj}.json" for each region of 32 x 32
 ## tiles, by the site's own x, y0, read when somebody comes near) and which ways in its sites have ("uses": names of keys with [x, y,
 ## degrees] or 0; "pairs": two doors side by side in each). What a set does its own way is asked for in one place each, see "what each set does its own way".
@@ -20,9 +20,10 @@ extends RefCounted
 const KIND := "hospital"
 const SETS := {
 	"hospital": {"file": "res://data/hospitals.json", "uses": ["main", "er"], "pairs": true},
-	"police": {"dir": "res://data/justice", "uses": ["main", "er"]},
+	"police": {"dir": "res://data/justice", "uses": ["main", "er", "bays"]},
 	"school": {"dir": "res://data/schools", "uses": ["main", "gym"], "pairs": true},
 	"hotel": {"dir": "res://data/hotels", "uses": ["main"], "pairs": true},
+	"fire": {"dir": "res://data/fire", "uses": ["main", "bays"]},
 }
 const REGION := 32                 ## tiles to a side of a region
 const TILE := MapTileBuilder.TILE
@@ -211,7 +212,7 @@ static func step(plan: Dictionary) -> float:
 # ------------------------------------------------------------------ what each set does its own way
 
 ## Rooms that start with these are furnished by the set's own arranger (HomeFurnish.furnisher).
-const ROOMS := ["hp_", "pd_", "sc_", "ho_"]
+const ROOMS := ["hp_", "pd_", "sc_", "ho_", "fs_"]
 
 
 static func own_room(role: String) -> bool:
@@ -223,6 +224,7 @@ static func kind_of(b: Dictionary) -> String:
 	match set_of(b):
 		"school": return Schools.KIND
 		"hotel": return Hotels.KIND
+		Firehouse.SET: return Firehouse.KIND
 		Justice.KIND: return Justice.KIND
 		_: return KIND
 
@@ -232,6 +234,7 @@ static func class_of(h: Dictionary, bld: Dictionary) -> String:
 	match String(h.set):
 		"school": return Schools.class_of(bld)
 		"hotel": return Hotels.class_of(bld)
+		Firehouse.SET: return Firehouse.class_of(bld)
 		Justice.KIND: return Justice.class_of(h)
 		_: return "hospital" if int(bld.main) == 1 else "clinic"
 
@@ -241,21 +244,27 @@ static func look(b: Dictionary) -> Array:
 	match set_of(b):
 		"school": return Schools.look(b)
 		"hotel": return Hotels.look(b)
+		Firehouse.SET: return Firehouse.look(b)
 		Justice.KIND: return Justice.look(b)
 		_: return LOOKS.get(b.hosp.h.l[1 if b.hosp.tower else 0], LOOKS.tan)
 
 
-## How a storey is divided: "corridor", "rooms" or "hall" (one big room, see hall()).
-static func style(b: Dictionary, region: Rect2, area: float) -> String:
+## How a storey (k: 0, or 1 for all above) is divided: "corridor", "rooms" or "hall" (one big room, see hall()).
+static func style(b: Dictionary, region: Rect2, area: float, k := 0) -> String:
+	if b.hosp.w.has("e"):
+		return Firehouse.style(b, region, area, k)
 	match set_of(b):
 		"school": return Schools.style(b, region, area)
 		"hotel": return Hotels.style(b, region, area)
+		Firehouse.SET: return Firehouse.style(b, region, area, k)
 		Justice.KIND: return Justice.style(b, region, area)
 		_: return InteriorBuilder._style(KIND, region, area)
 
 
 ## The cells of a storey that is one hall (style() says so).
 static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int, door: Vector2, stair: Dictionary, _k: int) -> Array:
+	if b.hosp.w.has("e"):
+		return Firehouse.hall(region, front)
 	match set_of(b):
 		"school": return Schools.hall(b, region, front)
 		"hotel": return Hotels.hall(b, planner, region, front)
@@ -268,6 +277,7 @@ static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlann
 	match set_of(b):
 		"school": return SchoolRooms.cells(layout, k, b, planner)
 		"hotel": return HotelRooms.cells(layout, k, b, planner)
+		Firehouse.SET: return HospitalRooms.cells(layout, k, b, planner, FireRooms.BOOK)
 		Justice.KIND: return HospitalRooms.cells(layout, k, b, planner, JusticeRooms.BOOK)
 		_: return HospitalRooms.cells(layout, k, b, planner)
 
@@ -277,6 +287,7 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 	match set_of(b):
 		"school": SchoolRooms.name_rooms(rooms, planner, b, k)
 		"hotel": HotelRooms.name_rooms(rooms, planner, b, k)
+		Firehouse.SET: HospitalRooms.name_rooms(rooms, planner, b, k, FireRooms.BOOK)
 		Justice.KIND: HospitalRooms.name_rooms(rooms, planner, b, k, JusticeRooms.BOOK)
 		_: HospitalRooms.name_rooms(rooms, planner, b, k)
 
@@ -286,6 +297,7 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	match set_of(b):
 		"school": return Schools.windows(b, plan)
 		"hotel": return Hotels.windows(b, plan)
+		Firehouse.SET: return Firehouse.windows(b, plan)
 		Justice.KIND: return Justice.windows(b, plan)
 		_: return _windows(b, plan)
 
@@ -315,10 +327,15 @@ static func level(t: Dictionary) -> void:
 				var c := _local(t, h, Vector2(h[use][0], h[use][1]))
 				var out := _way(h[use][2])
 				var right := McFatface.right_of(out)
-				for r in range(maxi(0, ceili((c.y - 40.0) / side)), mini(n, floori((c.y + 40.0) / side) + 1)):
-					for q in range(maxi(0, ceili((c.x - 40.0) / side)), mini(n, floori((c.x + 40.0) / side) + 1)):
+				var wide := 8.0
+				if use == "bays":
+					var wall := int(w.e[0][0]) * 2             # as wide as the hall
+					wide = maxf(wide, Vector2(w.o[wall], w.o[wall + 1]).distance_to(Vector2(w.o[(wall + 2) % w.o.size()], w.o[(wall + 3) % w.o.size()])) * 0.5 + 1.0)
+				var reach := 32.0 + wide
+				for r in range(maxi(0, ceili((c.y - reach) / side)), mini(n, floori((c.y + reach) / side) + 1)):
+					for q in range(maxi(0, ceili((c.x - reach) / side)), mini(n, floori((c.x + reach) / side) + 1)):
 						var d := Vector2(q, r) * side - c
-						var far := Vector2(maxf(absf(d.dot(right)) - 8.0, 0.0), maxf(absf(d.dot(out) - 4.0) - 7.0, 0.0)).length()
+						var far := Vector2(maxf(absf(d.dot(right)) - wide, 0.0), maxf(absf(d.dot(out) - 4.0) - 7.0, 0.0)).length()
 						if far < 18.0:
 							heights[r * n + q] = lerpf(float(w.z) - 0.16, heights[r * n + q], smoothstep(0.0, 18.0, far))
 		for b: Dictionary in h.bld:
@@ -469,6 +486,8 @@ static func _wing(t: Dictionary, h: Dictionary, bi: int, wi: int) -> Dictionary:
 		out.b = z - 0.26                   # it stands on the floor below (Hotels)
 	if int(w.get("g", 0)) == 1:
 		_pitch(out, ring, float(w.f) * float(w.s))
+		if h.set == Firehouse.SET:
+			Firehouse.pitch(out, t)
 	return out
 
 
@@ -544,6 +563,8 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 	var fl: float = hosp.z
 	var out := []
 	for use: String in hosp.use:
+		if use == "bays":
+			continue
 		var q: int = hosp.use[use][0]
 		var seg := ring[q].distance_to(ring[(q + 1) % ring.size()])
 		var mid: float = hosp.use[use][1]
@@ -565,6 +586,8 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 			if d.use == "main":
 				_forecourt([d], fl, t, occ, bi)
 		out.sort_custom(func(p, q): return p.use == "main" and q.use != "main")
+	if hosp.w.has("e"):
+		out.append_array(Firehouse.engine_doors(b, t, ring, area))
 	if out.is_empty():
 		var d := InteriorBuilder._best_door(t, grid, ring, area, fl, occ, bi)
 		if not d.is_empty() and absf(fl - float(d.ground)) < 2.4:
@@ -584,6 +607,8 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 	plan["links"] = hosp.links
 	plan["hosp"] = hosp.h
 	plan["step"] = storey(b)
+	if hosp.w.has("e"):
+		plan["engines"] = Firehouse.engines(b, out)
 	return plan
 
 

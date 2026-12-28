@@ -387,7 +387,7 @@ const St = preload("res://scripts/furniture_styles.gd")
 
 ## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics, the weed shops, the gun stores and the pawn shops, for basements, for bunkers, malls, the police and the State Capitol.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureFire.DESIGNS
 
 
 static func _index() -> Dictionary:
@@ -475,7 +475,7 @@ const LB := {"bed": 14.0, "ho_bed": 14.0, "loose_mattress": 7.5, "sofa": 13.0, "
 	"filebox": 12.0, "wheelie": 7.0, "suitcase": 7.0, "briefcase": 5.0, "garment_rack": 5.0, "hall_tree": 14.0, "bunk_bed": 11.0, "sc_cot": 6.0, "camp_bench": 8.0,
 	"meeting_table": 16.0, "pool": 75.0, "pingpong": 15.0, "foosball": 24.0, "piano": 80.0, "weights": 24.0, "treadmill": 45.0, "generator": 50.0, "keg": 60.0,
 	"mf_table": 14.0, "office_cart": 9.0, "vending": 65.0, "server_rack": 50.0, "copier": 40.0, "vv_toolbox": 45.0, "gun_rack": 12.0, "litrack": 10.0, "tall_clock": 18.0,
-	"wine": 12.0, "canning": 12.0, "hp_bed": 26.0, "hp_gurney": 18.0, "pd_bunk": 20.0, "sc_desk": 9.0, "sc_matstack": 7.0, "am_shelf": 16.0, "jars": 6.0}
+	"wine": 12.0, "canning": 12.0, "hp_bed": 26.0, "hp_gurney": 18.0, "pd_bunk": 20.0, "fs_bunk": 15.0, "fs_table": 16.0, "fs_recliner": 16.0, "fs_dogbed": 4.0, "fs_foam": 30.0, "fs_cones": 5.0, "fs_fill": 40.0, "fs_extractor": 60.0, "sc_desk": 9.0, "sc_matstack": 7.0, "am_shelf": 16.0, "jars": 6.0}
 ## What is a part of the building, or bolted to it.
 const FIXED := ["tub", "tub_sink", "toilet", "pedestal_sink", "boiler", "furnace", "octopus", "big_boiler", "softener", "pressure", "breakers", "sump", "hood", "worktop",
 	"partition", "vv_twopost", "vv_fourpost", "vv_inground", "vv_scissor", "vv_frame", "vv_car", "vv_jacked", "vv_blocks", "vv_wreck", "vv_masked", "vv_boothlight", "vv_boothfilter",
@@ -484,7 +484,7 @@ const FIXED := ["tub", "tub_sink", "toilet", "pedestal_sink", "boiler", "furnace
 	"sc_pool", "sc_fountain", "sc_shower", "sc_fumehood", "sc_mopsink", "sc_swing", "sc_labwall", "sc_sinkcab", "sc_riser", "pd_combi", "pd_shower", "pd_oneway", "pd_wallscreens",
 	"pd_hoop", "pd_bleachers", "pd_visitbooth", "pd_booth", "pd_mats", "mf_sink3", "mf_handsink", "mf_stall", "mf_urinal", "mf_washstand", "mf_hood", "mf_play", "mf_menu", "mf_name",
 	"mf_drivetill", "mf_chute", "ml_fountain", "ml_carousel", "bq_stall", "bq_washstand", "bq_stage", "bq_carpet", "cb_stage", "sb_pump", "sb_air", "cp_dais", "sc_name", "vv_name",
-	"wd_name", "gp_sign", "ho_pool", "ho_tub", "ho_slide", "ho_bar", "ho_counter", "ho_countersmall", "ho_cage", "ho_name", "ho_fire", "ho_buffet", "ho_ptac", "ho_rail", "rug", "ladder", "stairs"]
+	"wd_name", "gp_sign", "ho_pool", "ho_tub", "ho_slide", "ho_bar", "ho_counter", "ho_countersmall", "ho_cage", "ho_name", "ho_fire", "ho_buffet", "ho_ptac", "ho_rail", "fs_pole", "fs_fill", "fs_name", "rug", "ladder", "stairs"]
 const FIXED_GROUPS := ["sink", "vanity"]
 const LONGEST := 2.75                ## nobody gets anything longer round a corner
 
@@ -509,7 +509,7 @@ static func fixed(d: Dictionary, s: Vector3) -> String:
 
 ## Is it something to sleep on?
 static func sleeps(d: Dictionary) -> bool:
-	return String(d.k) in ["bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "hp_recliner", "hp_gurney"] or (String(d.k) in ["sofa", "wd_couch"] and float(d.w[0]) >= 1.3) or bool(d.get("reclines", false))
+	return String(d.k) in ["bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "fs_bunk", "hp_recliner", "hp_gurney"] or (String(d.k) in ["sofa", "wd_couch"] and float(d.w[0]) >= 1.3) or bool(d.get("reclines", false))
 
 
 ## What to call it: "Honey oak 6-drawer dresser", "White freezer".

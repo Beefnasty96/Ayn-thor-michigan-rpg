@@ -165,6 +165,8 @@ class Site:
 		# A motel's floors are buildings of their own: only the highest has a roof, and no room has a hatch.
 		if Hotels.is_motel(b):
 			return {} if Hotels.has_over(b) else outside(bi, false)
+		if b.has("hosp") and b.hosp.w.has("under"):
+			return {}                        # the roof over it is another wing's
 		var out := outside(bi, false)
 		var high := (float(b.e) if b.has("g") else float(b.t)) - (float(out.low) if not out.is_empty() else float(b.b) + 0.3)
 		# The chains' own stores are one storey high, and full.

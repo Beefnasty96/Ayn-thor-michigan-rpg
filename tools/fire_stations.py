@@ -371,7 +371,7 @@ def _plan(s, near, cache, packs):
         r = ht.frame(polys[i])
         if i != hall and "under" not in w and pitched and r[2] > 0.93 and r[1] < 16 and w["f"] == 1 and w["u"] != ["tower"]:
             w["g"] = 1
-    out = {"n": s["name"], "k": kind, "l": "", "num": fl.number(s["name"]), "x": x0, "y0": y0, "main": [*rel((main[1] + main[2]) / 2), round(math.degrees(math.atan2(main[4][1], main[4][0])), 1)] if main else 0,
+    out = {"n": s["name"] if re.search(r"fire|safety|rescue|emergency|ems\b", s["name"], re.I) else s["name"] + " Fire Department", "k": kind, "l": "", "num": fl.number(s["name"]), "x": x0, "y0": y0, "main": [*rel((main[1] + main[2]) / 2), round(math.degrees(math.atan2(main[4][1], main[4][0])), 1)] if main else 0,
            "bays": [*rel(bays[0]), bays[1]], "sign": near["sign"] and [*rel(near["sign"][:2]), *near["sign"][2:]], "links": [[*k[:4], *rel(k[4:6]), *k[6:]] for k in done], "bld": out_b}
     out["l"] = walls(out, s, pitched, hw, luck)
     out["_"] = {"scan": bool(heights), "town": s["town"], "hall": polys[hall].area, "rest": area - polys[hall].area}
