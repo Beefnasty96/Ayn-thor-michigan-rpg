@@ -19,7 +19,7 @@ const FOOT := ["footway", "sidewalk", "crosswalk", "path", "cycleway", "steps", 
 static func build(t: Dictionary, near: bool) -> Dictionary:
 	var g := InteriorBuilder.Geo.new()
 	for rd in t.vec.get("roads", []):
-		if rd.has("br") and (rd.p as Array).size() >= 6:
+		if rd.has("br") and not rd.has("bw") and (rd.p as Array).size() >= 6:
 			_bridge(g, t, rd, near)
 	for part in t.vec.get("lm", []):
 		if part.k == "tower":

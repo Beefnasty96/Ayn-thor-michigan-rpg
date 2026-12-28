@@ -4,7 +4,7 @@
 In the look of the game (lowpoly.py) nothing here is grain or noise: every blade, leaf and stone is a small flat shape
 with a light and a dark side, a few times larger than life, on ground of one or two plain colours. All tile seamlessly.
 
-  game/textures/ground.jpg            6 x 7 grid of 512 px layers, at most 48 pixels per foot
+  game/textures/ground.jpg            6 x 9 grid of 512 px layers, at most 48 pixels per foot
   game/scripts/ground_layers.gd       layer numbers and colours for GDScript
   game/shaders/ground_layers.gdshaderinc  the same for the shaders
 
@@ -21,7 +21,7 @@ from scipy.spatial import Delaunay
 
 ROOT = Path(__file__).resolve().parent.parent / "game"
 N = 512
-COLS, ROWS = 6, 7
+COLS, ROWS = 6, 9
 SIZE = 4                                     # meters that a layer covers; 1000 is a multiple, so tiles of the map meet without a seam
 WIDE = {"ORCHARD": 8}                        # the only ones that cover more
 UP = 3                                       # drawn at three times the size, then reduced
@@ -296,6 +296,155 @@ def marsh(g):
     g.tufts(520, (0.20, 0.38), 0.034, [(0.35, 0.44, 0.17), (0.41, 0.48, 0.20), (0.50, 0.47, 0.25)], (3, 6), fan=0.8)
 
 
+# More kinds of forest floor and wild meadow, so that a walk never crosses the same ground for long.
+
+DUFF = [(0.36, 0.25, 0.15), (0.40, 0.28, 0.17)]
+MOSSY = [(0.40, 0.50, 0.18), (0.36, 0.46, 0.16), (0.44, 0.54, 0.22)]
+
+
+def cushions(g, count, size, where=None):
+    """Moss in soft round cushions."""
+    for q in g.spots(count, where):
+        r, c = g.rng.uniform(*size), np.array(MOSSY[g.rng.integers(3)]) * g.rng.uniform(0.80, 0.95)
+        a = np.arange(9) * 2 * np.pi / 9 + g.rng.uniform(0, 7)
+        p = np.stack([np.cos(a), np.sin(a)], 1) * r * g.rng.uniform(0.75, 1.1, (9, 1))
+        g.shade(q + p, r * 0.12)
+        g.shape(q + p, c)
+        g.shape(q + p * 0.66 + SUN * r * 0.14, c * 1.12)
+        g.shape(q + p * 0.32 + SUN * r * 0.24, c * 1.22)
+
+
+def mossy_leaves(g):
+    leaf_litter(g)
+    on = g.patches(0.55, 1.0)
+    cushions(g, 170, (0.09, 0.22), on)
+    g.leaves(200, (0.040, 0.070), LITTER)
+    g.ferns(9, (0.18, 0.30), [(0.36, 0.52, 0.20)], on)
+
+
+def spring_floor(g):
+    """Under maples: big heart shaped leaves and the white flowers of trillium between the old leaves."""
+    leaf_litter(g)
+    on = g.patches(0.75, 1.1)
+    for q in g.spots(150, on):
+        c, a, r = np.array([(0.33, 0.50, 0.20), (0.38, 0.55, 0.23)][g.rng.integers(2)]), g.rng.uniform(0, 7), g.rng.uniform(0.09, 0.15)
+        for k in range(3):
+            d = np.array([np.cos(a + k * 2.094), np.sin(a + k * 2.094)])
+            s = np.array([-d[1], d[0]])
+            lit = 1.0 + 0.12 * np.sign(s @ SUN)
+            half = lambda e: np.array([q, q + d * r * 0.5 + s * e * r * 0.42, q + d * r * 1.15])
+            g.shade(np.concatenate([half(1), half(-1)[::-1]]), r * 0.16)
+            g.shape(half(1), c * lit)
+            g.shape(half(-1), c * (2 - lit))
+        if g.rng.random() < 0.45:
+            for k in range(3):
+                b = a + 1.05 + k * 2.094 + np.array([-0.55, 0, 0.55])
+                g.shape(q + np.concatenate([[[0, 0]], np.stack([np.cos(b), np.sin(b)], 1) * r * np.array([[0.42], [0.62], [0.42]])]), np.array((0.95, 0.94, 0.90)) * (1 - 0.05 * k))
+            g.shape(q + np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * r * 0.08, (0.85, 0.70, 0.25))
+
+
+def sedge_floor(g):
+    """Dry oak woods: thin sedge over oak leaves."""
+    g.facets([(0.42, 0.31, 0.18), (0.45, 0.34, 0.20)], 0.5)
+    g.leaves(620, (0.045, 0.080), LITTER)
+    g.tufts(230, (0.14, 0.26), 0.022, [(0.45, 0.54, 0.24), (0.51, 0.57, 0.28), (0.40, 0.50, 0.20)], (6, 11), g.patches(0.75, 0.9), fan=2.6)
+
+
+def pine_grass(g):
+    needles(g)
+    on = g.patches(0.6, 1.0)
+    g.tufts(210, (0.12, 0.24), 0.024, STRAW + [(0.45, 0.51, 0.23), (0.40, 0.47, 0.20)], (5, 9), on, fan=2.0)
+    g.leaves(230, (0.028, 0.044), [(0.31, 0.44, 0.19), (0.36, 0.49, 0.22), (0.47, 0.27, 0.20)], g.patches(0.45, 0.8, 3), 0.75)
+
+
+def lichen(g):
+    """Jack pines on sand: pale cushions of reindeer lichen, bearberry and needles."""
+    g.facets([(0.60, 0.52, 0.38), (0.56, 0.47, 0.34)], 0.5, 0.04)
+    g.sticks(520, (0.08, 0.15), 0.012, [(0.52, 0.36, 0.21), (0.43, 0.30, 0.18)])
+    for q in g.spots(190, g.patches(0.7, 0.9)):
+        r, c = g.rng.uniform(0.06, 0.15), np.array([(0.72, 0.75, 0.62), (0.66, 0.70, 0.57), (0.78, 0.79, 0.68)][g.rng.integers(3)])
+        a = np.arange(10) * 2 * np.pi / 10 + g.rng.uniform(0, 7)
+        p = np.stack([np.cos(a), np.sin(a)], 1) * r * np.where(np.arange(10) % 2, 1.0, 0.88)[:, None]
+        g.shade(q + p, r * 0.16)
+        g.shape(q + p, c * 0.90)
+        g.shape(q + p * 0.62 + SUN * r * 0.12, c)
+    g.leaves(320, (0.026, 0.040), [(0.33, 0.44, 0.20), (0.38, 0.49, 0.23), (0.55, 0.27, 0.18)], g.patches(0.4, 0.8, 5), 0.7)
+
+
+def windfall(g):
+    """Where a storm went through: twigs, bark and pieces of rotten wood on dark duff."""
+    g.facets(DUFF, 0.45)
+    g.leaves(420, (0.040, 0.072), LITTER)
+    for q in g.spots(26):
+        a, long, w = g.rng.uniform(0, 7), g.rng.uniform(0.15, 0.45), g.rng.uniform(0.035, 0.075)
+        d, s = np.array([np.cos(a), np.sin(a)]) * long, np.array([-np.sin(a), np.cos(a)]) * w
+        c = np.array([(0.47, 0.36, 0.25), (0.55, 0.42, 0.29), (0.40, 0.31, 0.23)][g.rng.integers(3)])
+        p = np.array([q - d + s * 0.7, q + d * 0.9 + s, q + d * 1.05, q + d * 0.85 - s, q - d * 1.02 - s * 0.8])
+        g.shade(p, 0.03)
+        g.shape(p, c)
+        g.shape(np.array([q - d + s * 0.7, q + d * 0.9 + s, q + d * 1.0 + s * 0.2, q - d + s * 0.1]), c * (1.0 + 0.16 * np.sign(s @ SUN)))
+    g.sticks(150, (0.15, 0.55), 0.018, [(0.33, 0.24, 0.17), (0.46, 0.36, 0.26), (0.28, 0.21, 0.15)])
+    cushions(g, 40, (0.05, 0.12), g.patches(0.4, 1.0))
+
+
+def bracken(g):
+    """Bracken that has turned: green, yellow and brown fronds in one."""
+    g.facets([(0.42, 0.33, 0.19), (0.39, 0.34, 0.18)], 0.5)
+    g.leaves(380, (0.040, 0.070), LITTER)
+    g.ferns(105, (0.24, 0.42), [(0.44, 0.54, 0.22), (0.60, 0.55, 0.25), (0.62, 0.45, 0.22), (0.38, 0.49, 0.19)])
+
+
+def black_muck(g):
+    """Cedar and ash swamps: black wet soil, puddles, moss and old leaves."""
+    g.facets([(0.24, 0.20, 0.15), (0.21, 0.18, 0.13), (0.27, 0.22, 0.15)], 0.4, 0.06)
+    for q in g.spots(20):                                                                      # puddles that show the sky
+        a = np.arange(9) * 2 * np.pi / 9
+        p = np.stack([np.cos(a) * g.rng.uniform(1.0, 1.8), np.sin(a)], 1) * g.rng.uniform(0.10, 0.24) * g.rng.uniform(0.8, 1.15, (9, 1))
+        g.shape(q + p * 1.12, (0.17, 0.15, 0.11))
+        g.shape(q + p, (0.30, 0.34, 0.34))
+        g.shape(q + p * 0.55 + SUN * 0.03, (0.38, 0.43, 0.44))
+    cushions(g, 120, (0.08, 0.20), g.patches(0.6, 1.0))
+    g.leaves(260, (0.036, 0.064), [np.array(c) * 0.78 for c in LITTER])
+    g.tufts(50, (0.14, 0.28), 0.028, GREEN[:3], (4, 7), fan=1.4)
+
+
+# ------------------------------------------------------------------ wild meadows
+
+def goldenrod(g):
+    coarse_grass(g)
+    on = g.patches(0.75, 1.1)
+    for q in g.spots(210, on):                                                                 # plumes that lean over
+        a = g.rng.uniform(0, 7)
+        d, s = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+        c = np.array([(0.88, 0.70, 0.18), (0.92, 0.77, 0.26), (0.80, 0.62, 0.17)][g.rng.integers(3)])
+        for t in np.linspace(0, 1, 6):
+            r = 0.055 * (1.15 - t)
+            p = q + d * 0.15 * t
+            g.shape(np.array([p - s * r, p + d * 0.05, p + s * r, p - d * 0.012]), c * (0.86 + 0.24 * t))
+
+
+def clover_field(g):
+    lawn_wild(g)
+    for q in g.spots(760, g.patches(0.8, 1.0)):
+        c, a, r = np.array([(0.33, 0.50, 0.22), (0.38, 0.56, 0.26), (0.29, 0.45, 0.19)][g.rng.integers(3)]), g.rng.uniform(0, 7), g.rng.uniform(0.030, 0.046)
+        for k in range(3):
+            o = q + np.array([np.cos(a + k * 2.094), np.sin(a + k * 2.094)]) * r * 0.75
+            b = np.arange(6) * 2 * np.pi / 6
+            g.shape(o + np.stack([np.cos(b), np.sin(b)], 1) * r * 0.72, c * (1.10 - 0.09 * k))
+    g.flowers(80, (0.022, 0.034), [(0.92, 0.88, 0.88), (0.80, 0.50, 0.66), (0.90, 0.80, 0.84)], g.patches(0.7, 0.9, 4))
+
+
+def tussocks(g):
+    """Old field: big tussocks of last year's grass with bare spots between."""
+    g.facets([(0.45, 0.38, 0.23), (0.41, 0.36, 0.20)], 0.45)
+    for q in g.spots(64):
+        c = np.array((STRAW + [(0.52, 0.55, 0.28), (0.45, 0.50, 0.23)])[g.rng.integers(5)])
+        n = g.rng.integers(18, 28)
+        for a in np.linspace(0, 2 * np.pi, n, endpoint=False):
+            g.blade(q + g.rng.normal(0, 0.02, 2), a + g.rng.normal(0, 0.15), g.rng.uniform(0.18, 0.36), 0.030, c * g.rng.uniform(0.86, 1.10))
+    g.stones(26, (0.015, 0.035), PEBBLES)
+
+
 # ------------------------------------------------------------------ bare ground
 
 def sand(g):
@@ -537,6 +686,8 @@ LAYERS = [
     ("CHIPS", chips), ("TILLED", tilled), ("CORN", corn), ("SOY", soy), ("WHEAT", wheat), ("STUBBLE", stubble),
     ("HAY", hay), ("ASPHALT", asphalt), ("PAVING", paving), ("ALFALFA", alfalfa), ("PASTURE", pasture), ("BEANS", beans),
     ("BEETS", beets), ("POTATOES", potatoes), ("VINES", vines), ("OATS", oats), ("BERRIES", berries), ("ORCHARD", orchard),
+    ("MOSSY_LEAVES", mossy_leaves), ("SPRING_FLOOR", spring_floor), ("SEDGE_FLOOR", sedge_floor), ("PINE_GRASS", pine_grass), ("LICHEN", lichen), ("WINDFALL", windfall),
+    ("BRACKEN", bracken), ("BLACK_MUCK", black_muck), ("GOLDENROD", goldenrod), ("CLOVER", clover_field), ("TUSSOCKS", tussocks),
 ]
 
 

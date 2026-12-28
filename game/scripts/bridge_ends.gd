@@ -7,7 +7,7 @@ extends RefCounted
 ##   * the ground under the last meters of the road is raised (or lowered) to that curve,
 ##   * the deck goes on a few meters over the ground ("s0", "s1": slabs), where the grid can't follow,
 ##   * sidewalks that the map has as bridges of their own beside a road bridge become part of its deck ("el", "er"),
-##   * where a path comes down from a foot bridge above the ground, the bridge goes on until it meets it.
+##   * walkways for people and stairs are made one network: Boardwalks.
 ## prepare() changes the tile's roads and heights before anything is built. Both tiles at an edge come to the same
 ## heights. Safe on worker threads.
 
@@ -33,6 +33,9 @@ static func prepare(t: Dictionary) -> void:
 	t["bridge_ends"] = true
 	var ways := _ways(t)
 	if ways.is_empty():
+		return
+	if not ways.any(func(w): return w.br):
+		Boardwalks.plan(t, ways)             # only stairs
 		return
 	var at := {}                     # place -> [way, point, ...]
 	for w in ways.size():
@@ -62,7 +65,7 @@ static func prepare(t: Dictionary) -> void:
 	_shape(t, ways, joints)
 	_slabs(t, joints)
 	_write(t, ways, joints)
-	_down_to_ground(t)
+	Boardwalks.plan(t, ways)
 
 
 static func _key(p: Vector2) -> Vector2i:
@@ -93,7 +96,7 @@ static func _ways(t: Dictionary) -> Array:
 			var br := rd.has("br") and not String(rd.get("n", "")).contains("Skywalk")
 			if rd.has("br") and not br:
 				continue
-			any = any or br
+			any = any or br or own and cls == "steps"
 			var kind := RAIL if cls == "rail" else (WALKS if cls in FOOT else ROAD)
 			out.append({"c": cls, "half": float(rd.w) * 0.5, "br": br, "kind": kind, "pts": pts, "z": z, "rd": rd if own else {}, "src": rd, "lm": rd.has("lm"), "sw": rd.has("sw"), "box": StreetEdges._box(pts).grow(0.5)})
 	return out if any else []
@@ -628,141 +631,6 @@ static func _rails(w: Dictionary, ways: Array) -> void:
 				open = open or on.d < o.half + 1.2 and absf(o.z[on.q] - w.z[q]) < 2.5
 			mask += "0" if open else "1"
 		w.rd["rl" if side == 0 else "rr"] = mask
-
-
-## Paths that come down from a foot bridge above the ground go on as a bridge until they reach it.
-static func _down_to_ground(t: Dictionary) -> void:
-	var roads: Array = t.vec.get("roads", [])
-	var ends := {}                   # where foot bridges end
-	for own in [true, false]:
-		for rd: Dictionary in roads if own else t.get("around", {}).get("roads", []):
-			if rd.has("br") and rd.c in FOOT:
-				var pts: PackedVector2Array = rd.pts if not own else PackedVector2Array([Vector2(rd.p[0], rd.p[1]), Vector2(rd.p[-3], rd.p[-2])])
-				for e in [0, -1]:
-					var key := _key(pts[e])
-					var z: float = rd.z[e] if not own else rd.p[2 if e == 0 else -1]
-					if own or not ends.has(key):
-						ends[key] = maxf(z, ends.get(key, -INF)) if own else z
-	if ends.is_empty():
-		return
-	var paths := roads.filter(func(r): return not r.has("br") and r.c in FOOT and not r.c in ["steps", "crosswalk"])
-	# (They don't run across a street.)
-	var streets := []
-	for rd: Dictionary in roads:
-		if not rd.has("br") and not rd.c in FOOT and not String(rd.c).begins_with("water_"):
-			var line := PackedVector2Array()
-			for q in range(0, rd.p.size() - 2, 3):
-				line.append(Vector2(rd.p[q], rd.p[q + 1]))
-			streets.append([line, StreetEdges._box(line).grow(rd.w * 0.5 + 0.3), rd.w * 0.5 + 0.3])
-	var again := true
-	while again:
-		again = false
-		for rd: Dictionary in paths.duplicate():
-			var p: Array = rd.p
-			var cnt := p.size() / 3
-			for end in 2:
-				var first := 0 if end == 0 else cnt - 1
-				var step := 1 if end == 0 else -1
-				var from_z: float = ends.get(_key(Vector2(p[first * 3], p[first * 3 + 1])), -INF)
-				if from_z - _ground(t, p, first) < 0.12:
-					continue
-				# (Down at an easy slope, also where the deck was raised.)
-				p[first * 3 + 2] = from_z
-				var q := first
-				while float(p[q * 3 + 2]) - _ground(t, p, q) > 0.12 and q + step >= 0 and q + step < cnt and not _in_street(streets, p, q, q + step):
-					var piece := _length(p, mini(q, q + step), maxi(q, q + step))
-					var was: float = p[q * 3 + 2]
-					q += step
-					p[q * 3 + 2] = clampf(maxf(p[q * 3 + 2], _ground(t, p, q)), was - 0.12 * piece, maxf(was - 0.06 * piece, _ground(t, p, q)))
-				if q == first:
-					if q + step >= 0 and q + step < cnt:
-						_lower(_deck_at(roads, p, first), _ground(t, p, first), 0.0, t)
-					continue
-				var street := q + step >= 0 and q + step < cnt and _in_street(streets, p, q, q + step)
-				var from := mini(first, q)
-				var line := p.slice(from * 3, (maxi(first, q) + 1) * 3)
-				var on: bool = float(p[q * 3 + 2]) - _ground(t, p, q) > 0.12 and not street
-				if not on:
-					# Down to the ground there, not steeper than it has to be: the bridge gives way too.
-					var end_z := _ground(t, p, q)
-					var long := _length(p, from, maxi(first, q))
-					var deck := _deck_at(roads, p, first)
-					var slope := 0.09 if not deck.is_empty() else maxf(0.09, (float(p[first * 3 + 2]) - end_z) / maxf(long, 0.1))
-					var s := 0.0
-					var i := q
-					while true:
-						line[(i - from) * 3 + 2] = maxf(minf(p[i * 3 + 2], end_z + slope * s), _ground(t, p, i))
-						if i == first:
-							break
-						s += _length(p, mini(i, i - step), maxi(i, i - step))
-						i -= step
-					_lower(deck, end_z, s, t)
-				roads.append({"c": rd.c, "w": rd.w, "br": 1, "a": 0.0, "p": line})
-				if on:                               # it is still up in the air where the next path starts
-					var key := _key(Vector2(p[q * 3], p[q * 3 + 1]))
-					again = again or not ends.has(key)
-					ends[key] = p[q * 3 + 2]
-				paths.erase(rd)
-				var rest := p.slice(0, (from + 1) * 3) if end == 1 else p.slice(q * 3)
-				if rest.size() >= 6:
-					rd.p = rest
-					paths.append(rd)
-				else:
-					roads.erase(rd)
-				break
-	t.vec.roads = roads
-
-
-## Lowers the end of a foot bridge ([road, which end]) to a slope that ends `s` meters further on at `z`.
-static func _lower(deck: Array, z: float, s: float, t: Dictionary) -> void:
-	if deck.is_empty():
-		return
-	var p: Array = deck[0].p
-	var cnt := p.size() / 3
-	var i := 0 if deck[1] == 0 else cnt - 1
-	var step := 1 if deck[1] == 0 else -1
-	while i >= 0 and i < cnt and float(p[i * 3 + 2]) > z + 0.09 * s:
-		p[i * 3 + 2] = maxf(z + 0.09 * s, minf(_ground(t, p, i), p[i * 3 + 2]))
-		if i + step >= 0 and i + step < cnt:
-			s += _length(p, mini(i, i + step), maxi(i, i + step))
-		i += step
-
-
-## The foot bridge that ends at a point of a path: [road, which end], or [].
-static func _deck_at(roads: Array, p: Array, q: int) -> Array:
-	var key := _key(Vector2(p[q * 3], p[q * 3 + 1]))
-	for rd: Dictionary in roads:
-		if rd.has("br") and rd.c in FOOT and rd.c != "steps":
-			if _key(Vector2(rd.p[0], rd.p[1])) == key:
-				return [rd, 0]
-			if _key(Vector2(rd.p[-3], rd.p[-2])) == key:
-				return [rd, 1]
-	return []
-
-
-static func _length(p: Array, from: int, to: int) -> float:
-	var out := 0.0
-	for q in range(from, to):
-		out += Vector2(p[q * 3], p[q * 3 + 1]).distance_to(Vector2(p[q * 3 + 3], p[q * 3 + 4]))
-	return out
-
-
-static func _in_street(streets: Array, p: Array, i: int, j: int) -> bool:
-	var a := Vector2(p[i * 3], p[i * 3 + 1])
-	var b := Vector2(p[j * 3], p[j * 3 + 1])
-	var box := Rect2(a, Vector2.ZERO).expand(b)
-	for s: Array in streets:
-		if not (s[1] as Rect2).intersects(box, true):
-			continue
-		for q in s[0].size() - 1:
-			var hit := Geometry2D.get_closest_points_between_segments(a, b, s[0][q], s[0][q + 1])
-			if hit[0].distance_to(hit[1]) < s[2]:
-				return true
-	return false
-
-
-static func _ground(t: Dictionary, p: Array, q: int) -> float:
-	return MapTileBuilder.height_at(t, p[q * 3], p[q * 3 + 1])
 
 
 # ------------------------------------------------------------------ for drawing and driving

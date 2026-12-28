@@ -137,6 +137,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Stadium.clear_roads(t)
 	BridgeEnds.prepare(t)
 	Stadium.sink(t)
+	Wilds.plan(t, lod == LOD_NEAR)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -191,9 +192,13 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["farms"] = FarmMachines.shells(t.farms, t, true)
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
+	out["walks"] = BoardwalkKit.build(t, lod == LOD_NEAR)
 	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
+		if out.walks.has("walk"):
+			out.walks["shape"] = FenceKit._shape(out.walks.walk)
+			out.walks.erase("walk")
 		GasStations.settle(t, occ, plans)
 		var cars := CarSpots.new(t, occ, plans)
 		cars.drives()
@@ -228,6 +233,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		yards.runs.append_array(out.school.get("runs", []))              # round their courts and diamonds
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
+		out["wilds"] = Wilds.build(t)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)

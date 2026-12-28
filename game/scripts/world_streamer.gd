@@ -465,6 +465,7 @@ func _attach(res: Dictionary) -> void:
 		paint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		paint.visibility_range_end = ParkingLots.VIEW + 180.0        # (to the middle of a 250 m piece of a tile)
 	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
+	BoardwalkKit.show(node, res.get("walks", {}))
 	var b := _add_mesh(node, res.get("buildings"),
 		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
 	if b and res.lod == MapTileBuilder.LOD_FAR:
@@ -511,6 +512,7 @@ func _attach(res: Dictionary) -> void:
 	for h: Dictionary in res.get("tree_houses", []):
 		TreeHouses.show(node, h)
 	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
+	Wilds.show(node, res.get("wilds", {}))
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -567,6 +569,10 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
+		if res.get("walks", {}).get("shape") != null:
+			var boards := CollisionShape3D.new()
+			boards.shape = res.walks.shape
+			body.add_child(boards)
 		for chain: String in MapTileBuilder.FITTINGS.keys() + ["capitol", "gas", "stadium"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):

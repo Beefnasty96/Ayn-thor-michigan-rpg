@@ -18,6 +18,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 	var found := []
 	var spent := 0
 	var tiles := 0
+	var faults := []
+	var walked := [0.0, 0, 0]
 	var edges := {}                  # tile -> heights along its north, south, west and east edge
 	for j in range(-around, around + 1):
 		for i in range(-around, around + 1):
@@ -40,12 +42,19 @@ func run(game: Node3D, args: Dictionary) -> void:
 			var n := int(t.n) + 1
 			edges[k] = [range(n).map(func(q): return t.h[q]), range(n).map(func(q): return t.h[(n - 1) * n + q]),
 				range(n).map(func(q): return t.h[q * n]), range(n).map(func(q): return t.h[q * n + n - 1])]
+			for e: Array in _walks(t, walked):
+				var ll := streamer.catalog.world_to_lonlat(Vector2(k.x * 1000.0 + e[1].x, (k.y + 1) * 1000.0 - e[1].y))
+				faults.append([e[0], "%s %.5f,%.5f %s" % [e[2], ll.x, ll.y, e[3]]])
 			for e: Dictionary in _ends(t, args.bridges == "look"):
 				var p: Vector2 = e.at
 				var ll := streamer.catalog.world_to_lonlat(Vector2(k.x * 1000.0 + p.x, (k.y + 1) * 1000.0 - p.y))
 				e["where"] = "%.5f,%.5f" % [ll.x, ll.y]
 				found.append(e)
 				e["far"] = (Vector2(k.x * 1000.0 + p.x, (k.y + 1) * 1000.0 - p.y)).distance_to(streamer.to_world(game.player.global_position))
+	faults.sort_custom(func(a, b): return a[0] > b[0])
+	print("AUTOTEST walks: %.1f km, %d stairs, %d overlooks, %d faults" % [walked[0] / 1000.0, walked[1], walked[2], faults.size()])
+	for f: Array in faults.slice(0, int(args.get("worst", "10"))):
+		print("   ", f[1])
 	var apart := 0
 	for k: Vector2i in edges:
 		for e: Array in [[Vector2i(0, 1), 0, 1], [Vector2i(1, 0), 3, 2]]:
@@ -161,3 +170,46 @@ static func _roll(t: Dictionary, ride: Dictionary, line: Array, off: float, foun
 		found.step = maxf(found.step, absf(h[q] - h[q - 1]) - 0.12 * D)
 	for q in range(8, h.size() - 8, 2):
 		found.kink = maxf(found.kink, absf((h[q + 8] - h[q]) - (h[q] - h[q - 8])) / (8 * D))
+
+
+## What is wrong with the wooden walkways of a tile: [[how bad, place, what, detail], ...]. sums: meters, stairs, overlooks.
+static func _walks(t: Dictionary, sums: Array) -> Array:
+	var out := []
+	if not t.has("walks"):
+		return out
+	var own: Array = t.walks.lines.filter(func(l): return l.own)
+	var here := Rect2(0.1, 0.1, 999.8, 999.8)
+	sums[2] += t.walks.bays.size()
+	var water := Boardwalks.Waters.new(t)
+	var ground := {}
+	for rd: Dictionary in t.vec.roads:
+		if not rd.has("br") and not String(rd.c).begins_with("water_"):
+			for q in range(0, rd.p.size() - 2, 3):
+				var key := BridgeEnds._key(Vector2(rd.p[q], rd.p[q + 1]))
+				ground[key] = maxf(ground.get(key, -INF), rd.p[q + 2])
+	var at := {}
+	for l: Dictionary in own:
+		sums[1] += 1 if l.stairs else 0
+		for q in l.pts.size():
+			var p: Vector2 = l.pts[q]
+			if not here.has_point(p):
+				continue
+			var z: float = l.z[q]
+			var h := MapTileBuilder.height_at(t, p.x, p.y)
+			if h > z + 0.02:
+				out.append([h - z, p, l.c, "%.2f m in the ground" % (h - z)])
+			if water.level(p) > maxf(z - (0.25 if not l.stairs else 0.0), h):
+				out.append([water.level(p) - z + 0.5, p, l.c, "%.2f m over the water" % (z - water.level(p))])
+			for o: float in at.get(BridgeEnds._key(p), []):
+				if absf(o - z) > 0.05 and absf(o - z) < 1.5:
+					out.append([absf(o - z), p, l.c, "a step of %.2f m" % absf(o - z)])
+			at[BridgeEnds._key(p)] = at.get(BridgeEnds._key(p), []) + [z]
+			if ground.get(BridgeEnds._key(p), -INF) > z - 1.6 and z - h > 0.12 and water.level(p) < h:
+				out.append([z - h, p, l.c, "%.2f m over the path that goes on" % (z - h)])
+			if q > 0:
+				var far := p.distance_to(l.pts[q - 1])
+				sums[0] += far
+				var slope := absf(z - float(l.z[q - 1])) / maxf(far, 0.05)
+				if slope > (0.17 if not l.stairs else 1.0) and absf(z - float(l.z[q - 1])) > 0.05:
+					out.append([slope, p, l.c, "slope of %.0f %%" % (slope * 100.0)])
+	return out

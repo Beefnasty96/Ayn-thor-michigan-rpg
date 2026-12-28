@@ -10,6 +10,7 @@ const TILE := 1000.0
 const CHUNKS := 7               ## a tile's far trees are drawn in 7 x 7 pieces
 const CELL := 25.0              ## the grid in which NearTrees looks for trees
 const BLOCKS := 16              ## heights are compared on a grid of 62 m
+const GROVES := 64              ## how deep in the woods a place lies is told on a grid of some 16 m
 const STAND := 45.0             ## trees of a kind stand together in patches about this large
 
 ## Trees per m² of each class of ground (GroundPaint), and shrubs and small trees below them.
@@ -18,6 +19,9 @@ const CHANCE := {
 	GroundPaint.WETLAND: 0.0026, GroundPaint.MOSS: 0.0030,
 }
 const UNDER := 0.0045
+## The same deep in the woods, where there is nothing but trees some 25 m around.
+const DEEP := 0.0168
+const DEEP_UNDER := 0.0110
 
 ## How often a tree of the woods is a sapling, a pole, tall, tall or leaning, and how often a lone one is young, grown or old.
 const IN_WOODS := [0.10, 0.34, 0.64, 0.92, 1.0]
@@ -148,11 +152,15 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 	for k: int in CHANCE:
 		chance[k] = CHANCE[k] * s * s
 	var under := UNDER * s * s
+	var deep := _deep(lc, m)
+	var step := maxi(m / GROVES, 1)
 	var fences: Dictionary = t.get("fence_cells", {})
 	var pipes: Array = t.get("bunkers", []).filter(func(b): return b.has("pipe"))
 	var houses: Array = t.get("tree_houses", [])
 	var camps: Dictionary = t.get("camps", {}).get("keep", {})
 	var yards: Dictionary = t.get("yard_keep", {})
+	var walks: Dictionary = t.get("walks", {}).get("keep", {})
+	var wilds: Dictionary = t.get("wilds", {}).get("keep", {})
 	var out := {"at": PackedVector3Array(), "model": PackedInt32Array(), "size": PackedFloat32Array(), "own": PackedFloat32Array(), "cells": {}, "by_wall": {}}
 	var buffers := []
 	buffers.resize(CHUNKS * CHUNKS)
@@ -163,8 +171,14 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 		if chance[k] == 0.0:
 			continue
 		var below := false
-		if rng.randf() >= chance[k]:
-			if k != GroundPaint.TREE or rng.randf() >= under:
+		var here := chance[k]
+		var small := under
+		if k == GroundPaint.TREE:
+			var inside := deep[mini(q / m / step, GROVES - 1) * GROVES + mini(q % m / step, GROVES - 1)]
+			here = lerpf(here, DEEP * s * s, inside)
+			small = lerpf(under, DEEP_UNDER * s * s, inside)
+		if rng.randf() >= here:
+			if k != GroundPaint.TREE or rng.randf() >= small:
 				continue
 			below = true
 		var c := q % m
@@ -228,7 +242,8 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 			continue
 		if not camps.is_empty() and Campgrounds.crowds(camps, Vector2(u, v), TreeModels.half[k_model] * size):
 			continue
-		if FrontYards.crowded(yards, Vector2(u, v), 0.9 if not info.shrub else 1.3):
+		if FrontYards.crowded(yards, Vector2(u, v), 0.9 if not info.shrub else 1.3) or FrontYards.crowded(walks, Vector2(u, v), 0.6 if not info.shrub else 1.1) \
+				or FrontYards.crowded(wilds, Vector2(u, v), 0.3 if not info.shrub else 0.9):
 			continue
 		if TreeModels.is_tree(k_model):
 			if ways.has(Vector2i(int(u / WAY), int(v / WAY))) and ways[Vector2i(int(u / WAY), int(v / WAY))].any(func(w): return Vector2(w.x, w.y).distance_to(Vector2(u, v)) < w.z):
@@ -372,6 +387,26 @@ static func _is_tight(lc: PackedByteArray, m: int, c: int, r: int) -> bool:
 		if x >= 0 and y >= 0 and x < m and y < m and lc[y * m + x] & GroundPaint.NO_VEG:
 			return true
 	return false
+
+
+## How deep in the woods each square of some 16 m lies: 0 at their edge, 1 with trees all around.
+static func _deep(lc: PackedByteArray, m: int) -> PackedFloat32Array:
+	var step := maxi(m / GROVES, 1)
+	var count := PackedInt32Array()
+	count.resize(GROVES * GROVES)
+	for r in mini(m, GROVES * step):
+		for c in mini(m, GROVES * step):
+			if lc[r * m + c] == GroundPaint.TREE:
+				count[r / step * GROVES + c / step] += 1
+	var out := PackedFloat32Array()
+	out.resize(GROVES * GROVES)
+	for r in GROVES:
+		for c in GROVES:
+			var sum := 0
+			for q in 9:
+				sum += count[clampi(r + q / 3 - 1, 0, GROVES - 1) * GROVES + clampi(c + q % 3 - 1, 0, GROVES - 1)]
+			out[r * GROVES + c] = smoothstep(0.62, 0.97, sum / (9.0 * step * step))
+	return out
 
 
 ## The woods end within some 12 m.
