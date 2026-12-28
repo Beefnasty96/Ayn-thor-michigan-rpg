@@ -33,6 +33,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 		"house": await _house()
 		"pump": await _pump()
 		"wild": await _wild()
+		"views": await _views(args.get("what", "lot,drive,street,road,pump,air,third,seat,menu,window,trunk").split(","))
 		_: _bad += 1
 	print("AUTOTEST cars: %s" % ("OK" if _bad == 0 else "%d FAILED" % _bad))
 	get_tree().quit(1 if _bad > 0 else 0)
@@ -470,6 +471,147 @@ func _wild() -> void:
 	_check("back on its wheels", _tilt(c) < 20.0, "%.0f deg" % _tilt(c))
 	c.queue_free()
 	player.get_off()
+
+
+# ------------------------------------------------------------------ pictures
+
+func _save(name_: String) -> void:
+	RenderingServer.render_loop_enabled = true         # (off while waiting: without a graphics card every frame takes a second)
+	for _i in 4:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var file := _shot.get_basename() + "_" + name_ + "." + _shot.get_extension()
+	var img := get_viewport().get_texture().get_image()
+	if file.ends_with(".png"):
+		img.save_png(file)
+	else:
+		img.save_jpg(file, 0.9)
+	RenderingServer.render_loop_enabled = false
+	print("Saved ", file, "  ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " triangles, ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " draw calls")
+
+
+## Looks at a place in the world from `off` (east, up, north), and waits until everything is there.
+func _look_from(cam: Camera3D, w: Vector2, off: Vector3, up := 0.7) -> void:
+	var y: float = streamer.surface_at(w, INF)[0]
+	var eye := w + Vector2(off.x, off.z)
+	player.velocity = Vector3.ZERO
+	player.global_position = streamer.to_scene(eye, y + 1.0)
+	for _i in 2:
+		await get_tree().process_frame
+	while streamer.pending_count() > 0 or not cars._to_pose.is_empty() or not cars._tasks.is_empty():
+		await get_tree().process_frame
+	main.cover.grow_now()
+	streamer.trees.grow_now()
+	await _wait(0.4)
+	while not cars._tasks.is_empty():
+		await get_tree().process_frame
+	await _wait(0.4)
+	cam.look_at_from_position(streamer.to_scene(eye, y + off.y), streamer.to_scene(w, y + up))
+	cam.make_current()
+
+
+## The car with the most others around it.
+func _crowd(how: String, far: float) -> Dictionary:
+	var best := {}
+	var most := 0
+	for id: String in cars.records:
+		var r: Dictionary = cars.records[id]
+		if r.how != how or r.basis == null:
+			continue
+		var n := cars.around(r.w, far).filter(func(o): return o.how == how).size()
+		if n > most and streamer.has_surface(r.w):
+			most = n
+			best = r
+	return best
+
+
+func _views(what: PackedStringArray) -> void:
+	cars.no_gift = true
+	await _until(func(): return cars._to_pose.is_empty() and not cars.records.is_empty(), Vector2.ZERO, 5.0)
+	RenderingServer.render_loop_enabled = false
+	main.hud.visible = false
+	var cam := Camera3D.new()
+	cam.fov = 60.0
+	add_child(cam)
+	for v in what:
+		main.crosshair.visible = false
+		match v:
+			"lot", "drive", "street", "road", "wreck", "new", "shop":
+				var how: String = {"drive": "house"}.get(v, v)
+				var r := _crowd(how, 25.0 if v in ["lot", "drive", "new", "shop"] else 60.0)
+				if r.is_empty():
+					print("none ", v)
+					continue
+				var f := Vector2(-sin(r.yaw), cos(r.yaw))
+				var o := f.orthogonal()
+				print(v, " ", streamer.catalog.world_to_lonlat(r.w), " ", r.kind)
+				var e := -f * 9.0 + o * 5.0 if v == "drive" else f * 7.0 + o * 5.5
+				player.set_flying(true)
+				await _look_from(cam, r.w, Vector3(e.x, 2.6, e.y))
+				await _save(v)
+			"air":
+				var r := _crowd("house", 60.0)
+				await _look_from(cam, r.w, Vector3(38.0, 34.0, -48.0))
+				await _save(v)
+			"pump":
+				var here := streamer.to_world(player.global_position)
+				var w := Vector2.INF
+				for k: Vector2i in streamer._loaded:
+					for p: Dictionary in streamer._loaded[k].get("pumps", []):
+						if Cars.world_of(k, p.at).distance_to(here) < w.distance_to(here) and not String(p.station).begins_with("s"):
+							w = Cars.world_of(k, p.at)
+				if w == Vector2.INF:
+					print("no pump")
+					continue
+				print("pump ", streamer.catalog.world_to_lonlat(w))
+				player.set_flying(true)
+				await _look_from(cam, w, Vector3(9.0, 2.4, -13.0), 1.6)
+				await _save(v)
+			"third", "seat", "menu", "window", "trunk", "work":
+				player.set_flying(false)
+				var c: Car = null
+				for r: Dictionary in cars.records.values():
+					if String(r.id).begins_with("put") and cars.live.has(r.id):
+						c = cars.live[r.id]
+				if c == null:
+					var road := _road()
+					_sweep(road[0], road[1], road[2])
+					await _look_from(cam, road[0] + road[1] * 30.0, Vector3(6, 2, 6))
+					c = _put("exploder", road[0] + road[1] * 14.0, road[1])
+				if v in ["third", "seat"]:
+					player.get_on(c)
+					c.running = true
+					c._run(true)
+					player.set_third_person(v == "third")
+					player.camera.make_current()
+					await _hold(Vector2(0, -1), 2.2)
+					await _hold(Vector2(-0.25, -0.3), 0.3)
+					await _save(v)
+					await _hold(Vector2(0, 1), 3.0)
+					player.auto_move = Vector2.ZERO
+					player.get_off()
+				else:
+					player.set_third_person(false)
+					c.state.parts.tire_fl = 21.0
+					c.state.parts.head_r = -1.0
+					c.refresh()
+					_beside(c)
+					if v == "trunk":
+						player.global_position = c.to_global(Vector3(-0.9, 0.3, c.long * 0.5 + 1.0))
+						player.set_look(c.heading() - 0.5, -0.35)
+					player.camera.make_current()
+					await _wait(0.4)
+					main.car_menu.open(c)
+					if v == "trunk":
+						main.carry.list = [Items.make("screwdriver"), Items.make("gas_can", {"fuel": 3.4}), CarLoot.key(c.state)]
+						main.car_menu.pick("trunk")
+					elif v != "menu":
+						main.car_menu.pick("work")
+					await _wait(1.2)
+					await _save(v)
+					main.car_menu.close()
+					main.searcher.close()
+					await _wait(0.3)
 
 
 # ------------------------------------------------------------------ where they stand

@@ -556,7 +556,7 @@ func _build() -> void:
 	_message = label(self, 30, Color.WHITE)
 	_message.add_theme_color_override("font_outline_color", Color.BLACK)
 	_message.add_theme_constant_override("outline_size", 8)
-	_message.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_message.offset_top = -210

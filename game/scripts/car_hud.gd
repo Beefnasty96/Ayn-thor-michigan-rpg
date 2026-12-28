@@ -86,10 +86,10 @@ func _draw_dash() -> void:
 	# Warning lights.
 	var lamps := [["ENG", s.good("engine") < 40.0 or not _car.running and alive, Color(0.90, 0.60, 0.16)], ["BAT", alive and s.charge < 0.25 or not s.has("battery"), Color(0.85, 0.25, 0.20)],
 		["TIRE", CarState.WHEELS.any(func(w): return s.good("tire_" + w) < 15.0), Color(0.90, 0.60, 0.16)], ["LIGHTS", _car.shining(), Color(0.35, 0.62, 0.90)]]
-	var x := 252.0
+	var x := 224.0
 	for l: Array in lamps:
-		var w := 32.0 + 7.0 * String(l[0]).length() - 12.0
-		_text(Vector2(x, 226), l[0], 15, l[2] if l[1] else Color(1, 1, 1, 0.16), w + 14.0)
+		var w := 10.0 + 9.0 * String(l[0]).length()
+		_text(Vector2(x, 226), l[0], 15, l[2] if l[1] else Color(1, 1, 1, 0.16), w)
 		x += w + 8.0
 
 

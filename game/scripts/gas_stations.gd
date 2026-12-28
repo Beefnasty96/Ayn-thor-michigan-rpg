@@ -88,8 +88,50 @@ static func _around(ring: PackedVector2Array) -> Dictionary:
 	return {"at": e * mid.x + o * mid.y, "along": e, "long": size.x, "wide": size.y}
 
 
+## Where the canopies stand, and what has to be paved for them: t["aprons"], for fences and yards too. After the plans of the
+## buildings, before the streets.
+static func settle(t_: Dictionary, occ_: Dictionary, plans: Array) -> void:
+	var aprons := []
+	t_["aprons"] = aprons
+	if t_.get("open_water", false):
+		return
+	var g := GasStations.new()
+	g.t = t_
+	g.occ = occ_
+	for f: Dictionary in Speedball.canopies_on(Vector2i(t_.i, t_.j)):
+		aprons.append(_apron(f, 3.0))
+	for s: Dictionary in t_.get("gas", []):
+		if s.roofs.is_empty():
+			var r := g._place(s.near, plans)
+			if not r.is_empty():
+				s.roofs.append(r)
+		for r: Dictionary in s.roofs:
+			aprons.append(_apron(r, 6.0))
+			_pave(t_, aprons[-1])
+
+
+static func _apron(r: Dictionary, more: float) -> PackedVector2Array:
+	var e: Vector2 = r.along * (float(r.long) * 0.5 + more)
+	var o: Vector2 = (r.along as Vector2).orthogonal() * (float(r.wide) * 0.5 + more)
+	return PackedVector2Array([r.at - e - o, r.at + e - o, r.at + e + o, r.at - e + o])
+
+
+static func _pave(t_: Dictionary, ring: PackedVector2Array) -> void:
+	var m: int = t_.m
+	var lc: PackedByteArray = t_.lc
+	var layers: PackedByteArray = t_.layers
+	var box := StreetEdges._box(ring)
+	for y in range(maxi(0, int(box.position.y / TILE * m)), mini(m, int(box.end.y / TILE * m) + 1)):
+		for x in range(maxi(0, int(box.position.x / TILE * m)), mini(m, int(box.end.x / TILE * m) + 1)):
+			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5) * TILE / m, ring):
+				lc[y * m + x] |= GroundPaint.NO_VEG
+				layers[y * m + x] = GroundLayers.ASPHALT
+	t_.lc = lc
+	t_.layers = layers
+
+
 ## {"mesh", "shape", "pumps": [{"at": tile-local, "yaw": along its island, "station": id}]}
-static func plan(t_: Dictionary, occ_: Dictionary, plans: Array) -> Dictionary:
+static func plan(t_: Dictionary, occ_: Dictionary) -> Dictionary:
 	var out := {"pumps": []}
 	if t_.get("open_water", false):
 		return out
@@ -103,12 +145,7 @@ static func plan(t_: Dictionary, occ_: Dictionary, plans: Array) -> Dictionary:
 				out.pumps.append({"at": p[0] + p[1] * q, "yaw": atan2(-p[1].x, -p[1].y), "station": "s%d_%d" % [roundi(f.store.x + t_.i * TILE), roundi(f.store.y - t_.j * TILE)]})
 	for i in (t_.get("gas", []) as Array).size():
 		var s: Dictionary = t_.gas[i]
-		var roofs: Array = s.roofs
-		if roofs.is_empty():
-			var r := g._place(s.near, plans)
-			if not r.is_empty():
-				roofs = [r]
-		for r: Dictionary in roofs:
+		for r: Dictionary in s.roofs:
 			if not Rect2(12, 12, TILE - 24, TILE - 24).has_point(r.at):
 				continue
 			g._canopy(r, int(s.seed))

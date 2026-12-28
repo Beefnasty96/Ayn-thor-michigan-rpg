@@ -33,7 +33,7 @@ var _show: MultiMesh
 var _wheel_nodes: Array[MeshInstance3D] = []
 var _steering: Node3D
 var _steer_at := Transform3D.IDENTITY
-var _pose_: RowPose
+var _pose_: DrivePose
 var _first := true
 var _lamp: SpotLight3D
 var _motor: AudioStreamPlayer3D
@@ -736,7 +736,7 @@ func pose_player(who: Player) -> void:
 	if not is_instance_valid(_pose_) or _pose_.get_skeleton() != who.body.skeleton:
 		if is_instance_valid(_pose_):
 			_pose_.queue_free()
-		_pose_ = RowPose.new()
+		_pose_ = DrivePose.new()
 		who.body.skeleton.add_child(_pose_)
 	_pose_.on = true
 	_pose_.node = self
@@ -756,14 +756,10 @@ func pose_player(who: Player) -> void:
 		_pose_.feet[k] = Vector3(hips.x + side * 0.11, float(CarCatalog.shape(state.kind).low) + 0.13, hips.z - minf(0.80 * tall * 0.62, 0.86) - press)
 	# Ten and two; hand over hand looks better than wrists turned all the way.
 	var turn := clampf(_turned, -1.1, 1.1)
-	var at := global_transform.affine_inverse() * _steering.global_transform
 	for k in 2:
 		var a := (PI - 0.35 if k == 0 else 0.35) + turn
-		var p := _steer_at.origin + _steer_at.basis * Vector3(cos(a) * 0.185, sin(a) * 0.185, 0.03)
-		if k == 0:
-			_pose_.left = p
-		else:
-			_pose_.right = p
+		_pose_.rim[k] = _steer_at * Vector3(cos(a) * 0.185, sin(a) * 0.185, 0.0)
+	_pose_.wheel = _steer_at
 
 
 # ------------------------------------------------------------------ doors, hood and trunk that stand open

@@ -28,7 +28,7 @@ var _stick := Vector2i.ZERO
 func _ready() -> void:
 	add_theme_stylebox_override("panel", CarMenu.panel())
 	custom_minimum_size = Vector2(1180, 760)
-	set_anchors_preset(Control.PRESET_CENTER)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	var col := VBoxContainer.new()

@@ -346,6 +346,9 @@ func park(res: Dictionary, runs_: Array) -> Array:
 		var f := Vector2(-sin(b.yaw), -cos(b.yaw)) * float(BoatCatalog.ALL[b.kind].long) * 0.5
 		_take_place(b.at - f, b.at + f, float(BoatCatalog.ALL[b.kind].wide) * 0.5)
 	_find_special()
+	for car: Dictionary in res.get("vulvalean", {}).get("waiting", []):
+		var rng := _rng(car.at, 1806)
+		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
 	_at_houses()
 	_at_pumps(res.get("gas", {}).get("pumps", []))
 	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()))
@@ -374,7 +377,7 @@ func _find_special() -> void:
 			"police": special.append([c, "police", 55.0])
 			"fire_station": special.append([c, "ambulance", 35.0])
 			"clinic": special.append([c, "clinic", 30.0])
-			"mechanic", "auto_service": special.append([c, "shop", 34.0])
+			"mechanic", "auto_service": special.append([c, "shop", 34.0, "%d_%d_%d" % [t.i, t.j, bi]])
 			"hotel", "lobby": special.append([c, "taxi", 40.0])
 			"warehouse": special.append([c, "parcels", 45.0])
 			_:
@@ -383,7 +386,8 @@ func _find_special() -> void:
 	for p: Dictionary in t.vec.get("places", []):
 		var k := String(p.k)
 		if k.contains("auto_dealer") or k.contains("car_dealer") or k == "vehicle_dealer":
-			special.append([Vector2(p.p[0], p.p[1]), "dealer", 60.0])
+			var bi := _shop_near(Vector2(p.p[0], p.p[1]))
+			special.append([Vector2(p.p[0], p.p[1]), "dealer", 60.0, "%d_%d_%d" % [t.i, t.j, bi] if bi >= 0 else ""])
 		elif k.contains("shipping") or k.contains("post_office"):
 			special.append([Vector2(p.p[0], p.p[1]), "parcels", 40.0])
 
@@ -394,6 +398,27 @@ func _what(p: Vector2) -> String:
 		if p.distance_squared_to(s[0]) < s[2] * s[2]:
 			return s[1]
 	return ""
+
+
+## The mechanic or dealer who has the keys of the cars before the shop: a building, or "".
+func _keeper(p: Vector2) -> String:
+	for s: Array in special:
+		if s.size() > 3 and p.distance_squared_to(s[0]) < s[2] * s[2]:
+			return s[3]
+	return ""
+
+
+func _shop_near(p: Vector2) -> int:
+	var best := -1
+	var far := 45.0
+	for bi in plans.size():
+		if plans[bi].is_empty() or plans[bi].kind == "house":
+			continue
+		var d := p.distance_to(plans[bi].c)
+		if d < far:
+			far = d
+			best = bi
+	return best
 
 
 func _kind(p: Vector2, rng: RandomNumberGenerator) -> String:
@@ -651,7 +676,8 @@ func _stalls(a: Vector2, b: Vector2, off: float, doors: Dictionary, corrals: Pac
 			var kind := _kind(p, rng)
 			var half: float = CarCatalog.shape(kind).long * 0.5
 			var how := "new" if what == "dealer" else "shop" if what == "shop" and rng.randf() < 0.7 else "lot"
-			_put(kind, p + o * (STALL_LONG * 0.5 - half - 0.15) + e * rng.randf_range(-0.12, 0.12), (o if rng.randf() < 0.8 else -o).rotated(rng.randf_range(-0.04, 0.04)), how, "", rng, 0.25)
+			_put(kind, p + o * (STALL_LONG * 0.5 - half - 0.15) + e * rng.randf_range(-0.12, 0.12), (o if rng.randf() < 0.8 else -o).rotated(rng.randf_range(-0.04, 0.04)), how,
+				_keeper(p) if how in ["shop", "new"] else "", rng, 0.25)
 
 
 func _paved(p: Vector2) -> bool:

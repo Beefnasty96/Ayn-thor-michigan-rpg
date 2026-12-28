@@ -283,7 +283,8 @@ func _draw_all(here: Vector2) -> void:
 		var look := state_of(r).shows()
 		var c: Color = look[0]
 		var u: Color = look[1]
-		(lists[r.kind][0 if d.length_squared() < NEAR * NEAR else 1] as PackedFloat32Array).append_array(PackedFloat32Array([
+		# (No `as PackedFloat32Array` here: a cast makes a copy, and what is added to it is lost.)
+		lists[r.kind][0 if d.length_squared() < NEAR * NEAR else 1].append_array(PackedFloat32Array([
 			b.x.x, b.y.x, b.z.x, d.x, b.x.y, b.y.y, b.z.y, r.y, b.x.z, b.y.z, b.z.z, -d.y, c.r, c.g, c.b, c.a, u.r, u.g, u.b, u.a]))
 	var at := world.to_scene(here, 0.0)
 	for kind: String in _drawn:

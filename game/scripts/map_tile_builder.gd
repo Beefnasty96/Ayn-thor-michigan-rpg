@@ -159,6 +159,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["bridges"] = br.get("mesh")
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
+		GasStations.settle(t, occ, plans)
 		var cars := CarSpots.new(t, occ, plans)
 		cars.drives()
 		var edges := StreetEdges.plan(t, occ)
@@ -193,7 +194,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
-		out["gas"] = GasStations.plan(t, occ, plans)
+		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
 		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
 			if out[chain].has("tris"):

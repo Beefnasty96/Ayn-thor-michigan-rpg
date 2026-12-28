@@ -72,7 +72,8 @@ var touched := false                 ## something was done to it, so it has to b
 var learned := {}                    ## parts somebody learned from already
 
 
-## A car as it was left. how: "house", "lot", "road" (left behind in the middle of it), "wreck", "shop" (waiting for repair), "new".
+## A car as it was left. how: "house", "lot", "road" (left behind in the middle of it), "wreck", "shop" (waiting for repair), "bent" (the same,
+## after an accident), "new".
 static func found(id_: String, kind_: String, look_: int, how: String) -> CarState:
 	var c := CarState.new()
 	c.id = id_
@@ -81,6 +82,9 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(id_ + "/car")
 	var base := clampf(rng.randfn(66.0, 18.0), 12.0, 96.0)
+	var bent := how == "bent"        # brought to a body shop
+	if bent:
+		how = "shop"
 	match how:
 		"wreck":
 			base = rng.randf_range(4.0, 30.0)
@@ -127,9 +131,9 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 		c.locked = c.locked and rng.randf() < 0.3
 	c.rust = clampf((70.0 - base) / 70.0 * rng.randf_range(0.5, 1.2), 0.0, 1.0)
 	c.dust = 0.0 if how == "new" else rng.randf_range(0.25, 0.75)
-	if how in ["wreck", "road"]:
+	if how in ["wreck", "road"] or bent:
 		for k in 4:
-			if rng.randf() < (0.65 if how == "wreck" else 0.22):
+			if rng.randf() < (0.65 if how != "road" else 0.22):
 				c.dents[k] = rng.randf_range(1.0, 4.0 if how == "wreck" else 2.6)
 		if rng.randf() < 0.2:
 			c.blood = rng.randf_range(0.2, 0.6)

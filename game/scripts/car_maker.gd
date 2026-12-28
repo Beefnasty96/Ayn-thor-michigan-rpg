@@ -87,7 +87,7 @@ static func of(kind_: String) -> Dictionary:
 	shade.c = solid.c
 	shade.uv2 = solid.uv2
 	for v in solid.v:
-		shade.v.append(Vector3(v.x * 0.93, (v.y - 0.3) * 0.94 + 0.3, v.z * 0.97))
+		shade.v.append(Vector3(v.x * 0.86, (v.y - 0.3) * 0.89 + 0.3, v.z * 0.95))
 	have["shade"] = _mesh([shade])
 	m = CarMaker.new()
 	m._take(kind_)
