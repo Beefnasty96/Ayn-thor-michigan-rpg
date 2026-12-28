@@ -31,9 +31,16 @@ static func prepare(t: Dictionary) -> void:
 		return
 	t["sky"] = true
 	var buildings: Array = t.vec.get("buildings", [])
-	for e: Dictionary in on_tile(t.i, t.j):
+	var here := on_tile(t.i, t.j)
+	# Real buildings that are put together from wings of their own (see Hospital) stay as they are on the map until then.
+	var kept := {}
+	if not here.is_empty():
+		for e: Array in Hospital.on_tile(Vector2i(t.i, t.j)):
+			var at: Array = e[0].bld[e[1]].at
+			kept[McFatface._building_at(buildings, Hospital._local(t, e[0], Vector2(at[0], at[1])))] = true
+	for e: Dictionary in here:
 		var bi := _at(buildings, Vector2(e.at[0], e.at[1]))
-		if bi < 0:
+		if bi < 0 or kept.has(bi):
 			continue
 		var old: Dictionary = buildings[bi]
 		var made := []

@@ -37,7 +37,7 @@ static func enclose(t: Dictionary, yards: Dictionary) -> void:
 				list[0].append(PackedVector2Array([at - x - n * list[1], at + x - n * list[1], at + x + n * list[1], at - x + n * list[1]]))
 			if tile.has_point(at):
 				_gate(yards, h, holes.size(), at, e, float(g[3]))
-		for bi: int in t.hosp.values():
+		for bi: int in t.get("hosp", {}).values():      # (none on open water)
 			if t.vec.buildings[bi].hosp.h.key == h.key:
 				behind.append(InteriorBuilder._ring(t.vec.buildings[bi]))
 		var middle := Hospital._local(t, h, (h.box as Rect2).get_center() - Vector2(h.x, h.y0))

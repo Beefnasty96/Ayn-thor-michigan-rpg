@@ -262,6 +262,8 @@ func _gun_tower(h: Dictionary, n: int) -> void:
 	var ground := on if on != -INF else _low(_land, p, DECK)
 	var y := 3.4 if on != -INF else TOWER + (1.6 if Justice.is_old(h) else 0.0) + maxf(MapTileBuilder.height_at(_land, p.x, p.y) - ground - 0.3, 0.0)
 	var into := Hospital._way(h.guns[n][2])
+	if on == -INF:
+		into = _ladder_side(h, p, into)
 	_face(p, ground, into)
 	var old := Justice.is_old(h)
 	var stone := Color(0.62, 0.60, 0.55, K.PAINT / 255.0) if not old else Color((Justice.LOOKS[h.l[0]][0][1] as Color).lightened(0.12), K.PAINT / 255.0)
@@ -341,6 +343,36 @@ func _gun_tower(h: Dictionary, n: int) -> void:
 	ladders.append({"p": at2, "in": into, "off": off, "body": at2 + back * RoofAccess.HANG, "low": foot, "top": ground + y, "rail": ground + y, "wall_top": ground + y,
 		"land": Vector3(p.x + back.x * (DECK - 0.62), ground + y, p.y + back.y * (DECK - 0.62)), "hatch": false, "tint": Color(0.80, 0.62, 0.10) if not old else Color(0.44, 0.40, 0.36),
 		"bi": -1000 - absi(hash([h.key, n])) % 1000000})
+
+
+## The way a tower looks: the ladder is at its back, where one needs room to stand between fences and walls.
+func _ladder_side(h: Dictionary, p: Vector2, into: Vector2) -> Vector2:
+	var middle := Hospital._local(_land, h, (h.box as Rect2).get_center() - Vector2(h.x, h.y0))
+	var lines := []
+	for line: Array in h.fence:
+		var pts := PackedVector2Array()
+		for q in range(1, line.size() - 1, 2):
+			pts.append(Hospital._local(_land, h, Vector2(line[q], line[q + 1])))
+		lines.append(pts)
+		if line[0] == 2:
+			lines.append(JusticeGrounds._behind(pts, middle))
+	var best := into
+	var most := 0.0
+	for turn: float in [0.0, PI * 0.5, -PI * 0.5, PI]:
+		var way := into.rotated(turn)
+		var foot := p - way * (DECK + 0.65)
+		var room := 1.3
+		for pts: PackedVector2Array in lines:
+			for q in pts.size() - 1:
+				room = minf(room, foot.distance_to(Geometry2D.get_closest_point_to_segment(foot, pts[q], pts[q + 1])))
+		for q in 8:
+			for far: float in [0.45, 0.9]:
+				if InteriorBuilder.neighbour_top(_occ, foot + Vector2.from_angle(TAU * q / 8.0) * far, -1) != -INF:
+					room = minf(room, far - 0.1)
+		if room > most + 0.05:
+			most = room
+			best = way
+	return best
 
 
 ## Small letters on what is being drawn.
