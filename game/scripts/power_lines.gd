@@ -20,6 +20,7 @@ const PHONE := 6.3
 const REACH := 36.0              ## from a pole to a house
 const TILE := 1000.0
 const PIECES := 4
+const PERCH := 40.0              ## the grid in which birds look for a wire
 
 
 ## {"poles": [{"at", "z", "side": along its crossarm, "arm": bool, "can": bool}], "spans": [[pole, pole], ...]}
@@ -365,6 +366,15 @@ static func add(parts: TrimKit.Parts, lines: Dictionary, t: Dictionary, looks: A
 			# Trees keep out of the wires.
 			fences[FenceKit.cell(a.at.lerp(b.at, minf(e * 1.2 / long, 1.0)))] = true
 	t["fence_cells"] = fences
+	# Birds sit on the lowest two wires.
+	var perches := {}
+	for s: Array in lines.spans:
+		var a: Dictionary = lines.poles[s[0]]
+		var b: Dictionary = lines.poles[s[1]]
+		var sag: float = Vector3(a.at.x, a.z, a.at.y).distance_squared_to(Vector3(b.at.x, b.z, b.at.y)) * 0.00045
+		var cell := Vector2i((((a.at as Vector2) + b.at) * 0.5 / PERCH).floor())
+		perches[cell] = perches.get(cell, []) + [[_beside(a, NEUTRAL), _beside(b, NEUTRAL), sag * 1.15], [_beside(a, PHONE), _beside(b, PHONE), sag * 1.3]]
+	t["wire_cells"] = perches
 	_to_houses(parts, all, lines, t, looks, plans, occ)
 	return all.values().map(func(w): return w.mesh())
 

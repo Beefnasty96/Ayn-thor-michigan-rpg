@@ -35,6 +35,15 @@ const STUBBLE := 29
 const HAY := 30
 const ASPHALT := 31
 const PAVING := 32
+const ALFALFA := 33
+const PASTURE := 34
+const BEANS := 35
+const BEETS := 36
+const POTATOES := 37
+const VINES := 38
+const OATS := 39
+const BERRIES := 40
+const ORCHARD := 41
 
 ## What each looks like from afar (sRGB).
 const COLORS := [
@@ -63,12 +72,21 @@ const COLORS := [
 	Color(0.466, 0.436, 0.399),
 	Color(0.300, 0.244, 0.174),
 	Color(0.444, 0.330, 0.226),
-	Color(0.380, 0.297, 0.214),
-	Color(0.370, 0.334, 0.212),
-	Color(0.367, 0.324, 0.212),
+	Color(0.379, 0.297, 0.214),
+	Color(0.366, 0.354, 0.212),
+	Color(0.288, 0.377, 0.191),
 	Color(0.657, 0.558, 0.336),
 	Color(0.525, 0.448, 0.303),
-	Color(0.392, 0.452, 0.233),
+	Color(0.391, 0.450, 0.232),
 	Color(0.350, 0.350, 0.355),
 	Color(0.521, 0.516, 0.495),
+	Color(0.304, 0.416, 0.219),
+	Color(0.385, 0.444, 0.234),
+	Color(0.395, 0.406, 0.224),
+	Color(0.269, 0.344, 0.180),
+	Color(0.289, 0.329, 0.190),
+	Color(0.338, 0.391, 0.217),
+	Color(0.575, 0.573, 0.363),
+	Color(0.366, 0.398, 0.213),
+	Color(0.374, 0.431, 0.228),
 ]

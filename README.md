@@ -28,15 +28,18 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
   campgrounds.py  lays out every state campground site for site (osm_pick.py gets the mapped sites for it out of OpenStreetMap)
+  farms.py        every farm field of the state and what grows on it (USDA Crop Sequence Boundaries)
+  farm_prints.py  draws the stone, shingles, hay and quilts of the barns
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
   make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
   make_capitol_textures.py  draws the paintings, carpets, flags and patterns of the State Capitol
-  make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
+  make_ground.py    draws the 42 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   trees/            draws the leaves and bark of Michigan's 134 trees and 21 shrubs and grows 1,165 models of them
+  wildlife/         models, paints and animates the 51 animals and makes their voices
   texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
@@ -46,6 +49,8 @@ game/             Godot 4.8 project
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
                   streets/{ri}_{rj}.bin: towns and mapped fences of the whole state
+                  farms/{ri}_{rj}.bin: the fields of the whole state
+                  wildlife.bin, wildlife_sounds.bin: the animals and their voices
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
 docs/screenshots  renders from the game
@@ -85,6 +90,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
+| Pick up small game, field dress a deer | X | E |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Go to an address or a town | Select | T |
@@ -548,6 +554,43 @@ and in through the back doors. Pictures: `-- --trim=views --shot=PREFIX [--what=
 ![Before and after](docs/screenshots/trees/before_after.jpg)
 ![All kinds](docs/screenshots/trees/all_kinds.jpg)
 
+## Farmland and barns
+
+![Fields](docs/screenshots/farmland/fields.jpg)
+![Barns](docs/screenshots/farmland/barns.jpg)
+
+* **Fields:** all 430,000 real fields of Michigan with what grew on them in 2023, from the U.S. Department of Agriculture: corn, soybeans, wheat, sugar beets, dry beans,
+  potatoes, cabbage, cucumbers, pumpkins, sunflowers, sorghum, blueberries, grapes, Christmas trees, orchards of apples, cherries, peaches and pears, hay and pasture. Plants and trees
+  stand in rows along the longest side of their field. It is the end of July: wheat is ripe, cut or already straw, hay is standing, cut or baled.
+* `tools/farms.py` packs them (9 MB), `farm_data.gd` lays them over the land cover, `ground_cover.gd` plants what is near, `field_tops.gd` draws tall crops and bales farther off.
+* **Barns:** the map hardly ever says that a building is a barn. A group of buildings with fields around it is a farm (`farmyards.gd`): the one by the road is the house, the others get their kind from
+  size and shape: old barns with a gambrel, gable or round roof on a stone foundation, pole barns, dairy barns, long chicken or pig houses, coops, sheds and corn cribs. Beside them stand silos,
+  grain bins, windpumps, tractors, wagons, plows, bales and paddocks. A round building is a round barn or a silo.
+* **Inside** (`barn_inside.gd`): the frame with its braces, a hay loft with a ladder, stalls, milking stanchions, pens, nest boxes, machines and things to search. All doors stand open or can be walked through.
+* **Check:** `--headless -- --radius=0 --far=0 --farm=scan --at=LON,LAT --tiles=9` lists them, and says where to stand for a picture. `--headless --fixed-fps 60 -- --radius=0 --far=0 --farm=1 --at=LON,LAT` walks into every barn
+  of a tile through all its doors and up its ladders. `--farm=cost` for how long tiles take to build.
+
+## Wildlife
+
+![Animals](docs/screenshots/wildlife/animals.jpg)
+
+51 low poly animals, all made by `tools/wildlife` from rounded shapes, with 4 to 8 moves each.
+
+* **Who lives where** (`habitat.gd`): the state is divided into patches of 80 m. What the map says about one (woods, fields, brush, yards, pavement, wetland, water, how many houses) says who may be there; the same patch
+  always has the same animals. White-tailed deer (does with fawns, bucks) most where woods meet fields; gray, black, fox and red squirrels in trees; cottontail rabbits in brush and yards;
+  wild turkeys, pheasants and grouse; robins, jays, cardinals, chickadees and others in yards; pigeons and sparrows in town; geese, mallards, loons, herons and gulls at the water; hawks, vultures and eagles circle overhead;
+  geese pass over in a V. Butterflies are rare.
+* **Chickens** (five colors, roosters, chicks): 5 to 26 at farms with a coop, some of them inside; in about one of 80 patches with yards in town and one of 25 in the country somebody keeps a few in the back yard.
+* **What they do** (`wildlife.gd`, `animal.gd`): graze, look up, wander, peck, sit on power lines and in the crowns. They notice who runs from farther off than who walks slowly. Deer raise their heads, then all bound off to the nearest woods and jump fences on the way;
+  rabbits freeze, then dart off in zigzags; squirrels run up the nearest trunk and keep to its far side; turkeys run, pheasants and grouse fly up at your feet; flocks rise together. Shots are heard over 200 m, chopping and
+  breaking glass much less far.
+* **Hunting:** bullets and tools hit head, neck, heart and lungs, belly, hindquarters or legs. In the brain or neck a deer drops at once, in the heart it runs a few seconds, elsewhere longer, and leaves drops of blood to follow. Small game dies from any hit; birds fall out of the air.
+  X field dresses a deer (3.5 seconds, 16 to 70 lb of venison) or picks up small game; the message shows what is in the game bag. Whoever was killed doesn't come back while the game runs.
+* Drawn as one batch per kind with the bones in a texture: about 0.5 ms of a frame for 140 animals in the test container.
+* **Check:** `--headless -- --radius=0 --far=0 --wildlife=scan --at=LON,LAT` counts who lives on a tile. `--headless --fixed-fps 60 -- --radius=0 --far=0 --wildlife=1 --at=LON,LAT [--kinds=doe,rabbit]` leaves each kind alone, walks up to it, shoots it and takes its meat.
+  `--wildlife=cost`, and `--wildlife=views --shot=out.png --kinds=doe,buck --move=graze` for pictures. In other tests there are animals only with `--animals=1`.
+* `python3 tools/wildlife/build.py` and `tools/wildlife/sounds.py` make the models and the voices again.
+
 ## Tree houses
 
 ![Tree houses](docs/screenshots/treehouses/overview.jpg)
@@ -645,7 +688,7 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
 
   ![Water depths](docs/screenshots/water-depths/depth-map.jpg)
 * **The ground is what the map says it is** (`tools/ground.py`, `game/scripts/ground_paint.gd`,
-  `game/shaders/terrain.gdshader`): 33 textures drawn by `tools/make_ground.py`, chosen every 4 m from
+  `game/shaders/terrain.gdshader`): 42 textures drawn by `tools/make_ground.py`, chosen every 4 m from
   satellite land cover plus mapped parks, parking lots, sports fields, golf courses, orchards,
   quarries, beaches and dunes. Forest floors change between leaves, ferns, needles and moss together
   with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.

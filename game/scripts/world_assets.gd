@@ -10,6 +10,7 @@ var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
 var water_far_material: ShaderMaterial
 var bale_material: ShaderMaterial
+var field_material: ShaderMaterial
 var sign_material: ShaderMaterial
 var interior_material: ShaderMaterial
 var glass_material: ShaderMaterial
@@ -61,6 +62,11 @@ func _init() -> void:
 	bale_material = ShaderMaterial.new()
 	bale_material.shader = load("res://shaders/bale.gdshader")
 
+	field_material = ShaderMaterial.new()
+	field_material.shader = load("res://shaders/field_tops.gdshader")
+	field_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	field_material.set_shader_parameter("detail_noise", detail)
+
 	sign_material = ShaderMaterial.new()
 	sign_material.shader = load("res://shaders/sign.gdshader")
 	sign_material.set_shader_parameter("letters", preload("res://textures/signs.png"))
@@ -105,6 +111,7 @@ static var _mcfatface: ShaderMaterial
 static var _camp: ShaderMaterial
 static var _camp_room: ShaderMaterial
 static var _capitol: Array[ShaderMaterial] = []
+static var _roofed: ShaderMaterial
 
 
 static func furniture_material() -> ShaderMaterial:
@@ -142,6 +149,15 @@ static func camp_room_material() -> ShaderMaterial:
 		_camp_room.shader = Shader.new()
 		_camp_room.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CAMP_ROOM")
 	return _camp_room
+
+
+## The same under the roof of a barn, where the sky doesn't shine.
+static func roofed_material() -> ShaderMaterial:
+	if _roofed == null:
+		_roofed = mcfatface_material().duplicate()
+		_roofed.shader = Shader.new()
+		_roofed.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define ROOFED")
+	return _roofed
 
 
 ## The names over the stores of a mall, see MallBuilder.Quads.
@@ -249,9 +265,11 @@ func set_window_states(states: Texture2D) -> void:
 		m.set_shader_parameter("window_states", states)
 
 
-func terrain_material_for(layers: Texture2D, near := true) -> ShaderMaterial:
+## `rows`: which way the fields of the tile lie, see FarmData.across().
+func terrain_material_for(layers: Texture2D, rows: Vector4, near := true) -> ShaderMaterial:
 	var m: ShaderMaterial = (terrain_material if near else terrain_far_material).duplicate()
 	m.set_shader_parameter("layers", layers)
+	m.set_shader_parameter("rows", rows)
 	return m
 
 
@@ -259,6 +277,7 @@ func terrain_material_for(layers: Texture2D, near := true) -> ShaderMaterial:
 func compile_ahead() -> void:
 	dug_material_for(terrain_material)
 	cellar_materials({})
+	roofed_material()
 
 
 ## The same ground where somebody dug (see Digs).

@@ -32,6 +32,15 @@ const int G_STUBBLE = 29;
 const int G_HAY = 30;
 const int G_ASPHALT = 31;
 const int G_PAVING = 32;
+const int G_ALFALFA = 33;
+const int G_PASTURE = 34;
+const int G_BEANS = 35;
+const int G_BEETS = 36;
+const int G_POTATOES = 37;
+const int G_VINES = 38;
+const int G_OATS = 39;
+const int G_BERRIES = 40;
+const int G_ORCHARD = 41;
 // Meters after which they repeat, and how light each is on the whole.
 const float GROUND_SIZE = 4.0;
 const float L_MEADOW = 0.408;
@@ -60,10 +69,28 @@ const float L_GRAVEL = 0.441;
 const float L_MUD = 0.253;
 const float L_CHIPS = 0.353;
 const float L_TILLED = 0.313;
-const float L_CORN = 0.331;
-const float L_SOY = 0.324;
+const float L_CORN = 0.342;
+const float L_SOY = 0.330;
 const float L_WHEAT = 0.563;
 const float L_STUBBLE = 0.455;
-const float L_HAY = 0.410;
+const float L_HAY = 0.408;
 const float L_ASPHALT = 0.350;
 const float L_PAVING = 0.515;
+const float L_ALFALFA = 0.361;
+const float L_PASTURE = 0.403;
+const float L_BEANS = 0.383;
+const float L_BEETS = 0.304;
+const float L_POTATOES = 0.302;
+const float L_VINES = 0.356;
+const float L_OATS = 0.551;
+const float L_BERRIES = 0.368;
+const float L_ORCHARD = 0.391;
+
+float ground_size(int layer) {
+	return layer == G_ORCHARD ? 8.0 : GROUND_SIZE;
+}
+
+// Its rows follow the fields (FarmData.across()).
+bool in_rows(int layer) {
+	return layer >= 25 && layer <= 30 || layer == 33 || layer >= 35 && layer <= 41;
+}

@@ -139,7 +139,7 @@ static func bays(ground: int, upper: int, seg: float) -> Array:
 ## plan as "facade" for InteriorBuilder.
 static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, occ: Dictionary) -> Dictionary:
 	var ring := InteriorBuilder._ring(b)
-	if ring.size() < 3:
+	if ring.size() < 3 or b.has("farm"):
 		return {}
 	if b.has("cap"):
 		return Capitol.look(ring, door_plan, building_id(t.i, t.j, bi))

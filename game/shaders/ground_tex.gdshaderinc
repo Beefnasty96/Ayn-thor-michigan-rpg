@@ -9,6 +9,6 @@ const float SHARP = 0.5;
 
 // p in meters, dx and dy how it changes from pixel to pixel.
 vec3 ground_at(int layer, vec2 p, vec2 dx, vec2 dy) {
-	const float K = 1.0 / GROUND_SIZE;
-	return textureGrad(ground_color, vec3(p * K, float(layer)), dx * (K * SHARP), dy * (K * SHARP)).rgb;
+	float k = 1.0 / ground_size(layer);
+	return textureGrad(ground_color, vec3(p * k, float(layer)), dx * (k * SHARP), dy * (k * SHARP)).rgb;
 }

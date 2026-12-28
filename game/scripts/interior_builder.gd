@@ -203,7 +203,7 @@ static func floor_level(ring: PackedVector2Array, t: Dictionary) -> float:
 ## `listings`: places inside the building, [{"n": name, "k": category, "u": Vector2}].
 static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listings: Array,
 		occ := {}, self_bi := -1) -> Dictionary:
-	if not (b.i as Array).is_empty() or String(b.c) in NO_DOOR:
+	if not (b.i as Array).is_empty() or String(b.c) in NO_DOOR or b.has("farm"):
 		return {}
 	var ring := _ring(b)
 	if ring.size() < 3:
