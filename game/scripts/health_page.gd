@@ -167,6 +167,9 @@ func _say_part(id: String) -> String:
 		elif w.needs_cleaning():
 			text += ", dirty"
 		words.append(text)
+	var sore := BodyHealth._step(p.strain, BodyHealth.STRAINS.map(func(s): return s[0]))
+	if sore > 0:
+		words.append(BodyHealth.STRAINS[sore - 1][1])
 	if words.is_empty():
 		words.append("Sore" if p.left < 80.0 else "Almost healed")
 	if _health.bleeding_of(id) > BodyHealth.SEEPS:
@@ -192,6 +195,9 @@ func paint() -> void:
 	var pain := SurvivorHud._level(_health.pain(), SurvivorHud.PAINS)
 	if pain > 0:
 		facts.append(SurvivorHud.PAINS[pain - 1][1])
+	var sore := BodyHealth._step(_health.strain(), BodyHealth.STRAINS.map(func(s): return s[0]))
+	if sore > 0:
+		facts.append(BodyHealth.STRAINS[sore - 1][1])
 	if _health.soiled() > 1:
 		facts.append(SurvivorHud.GERMS[_health.soiled() - 1])
 	if _health.sickness() > 0:
@@ -236,7 +242,7 @@ func paint() -> void:
 			_line(n, -1, "Clean a wound before you bandage it, or it can get infected.", "", false, DIM)
 			n += 1
 		if _choices.is_empty():
-			_line(n, -1, "Nothing more to do: it needs time.", "", false, PLAIN)
+			_line(n, -1, "Nothing more to do: it needs time." if _health.parts[choosing].strain < float(BodyHealth.STRAINS[0][0]) or _health.parts[choosing].left < 99.5 else "Sore muscles need rest: stop fighting for a while.", "", false, PLAIN)
 			n += 1
 		_more.text = ""
 	else:

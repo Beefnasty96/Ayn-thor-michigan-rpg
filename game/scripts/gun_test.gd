@@ -348,6 +348,13 @@ func _pad() -> void:
 			e.pressed = down
 			Input.parse_input_event(e)
 			await _wait(0.08)
+	var hold := func(b: JoyButton):
+		for down in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = b
+			e.pressed = down
+			Input.parse_input_event(e)
+			await _wait(0.7)
 	gun.rounds = 7
 	gun.chamber = true
 	player.set_look(player.rotation.y, 0.5)
@@ -403,11 +410,10 @@ func _pad() -> void:
 	for i in 7:
 		await press.call(JOY_BUTTON_DPAD_DOWN)
 	_say("%d zombies after 7 presses" % main.zombies.size(), main.zombies.size() == 6)
-	await press.call(JOY_BUTTON_LEFT_SHOULDER)
-	await _wait(0.1)
+	await hold.call(JOY_BUTTON_DPAD_LEFT)
 	var views: Array = main.zombie.find_children("*", "BoneView", true, false)
-	_say("L1 shows bones", BoneView.shown and views.size() == 1 and views[0].visible)
-	await press.call(JOY_BUTTON_LEFT_SHOULDER)
+	_say("D-pad left held shows bones", BoneView.shown and views.size() == 1 and views[0].visible)
+	await hold.call(JOY_BUTTON_DPAD_LEFT)
 	player.set_flying(true)
 	await _wait(0.4)
 	_say("no gun while flying", not gun.arms.visible and not gun.shoot())

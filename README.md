@@ -116,7 +116,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
 | Reload | B | R |
-| See the zombies' bones and what is damaged | L1 | X |
+| Shove a zombie away; stomp on one that lies in front of you | L1 (RT too with empty hands) | Q (left click) |
+| See the zombies' bones and what is damaged | hold D-pad left | X |
 | Pistol / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
 | Flashlight on / off (on foot) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
@@ -268,11 +269,12 @@ weights, and reshapes it for each character. Coarser versions for farther away a
 share one skeleton of 37 bones (Unreal-style names; the hand is a mitten and a thumb), so an animation made for one fits the others.
 Textures are 1024 px for the players and 512 px for the zombies. The flat facets come from the shader.
 
-* **Moves so far.** People: idle, walk, run, fall, punch, and holding, aiming and reloading a pistol. Zombies: idle, walk, run, attack, hit, die.
+* **Moves so far.** People: idle, walk, run, limp, fall, climb, swim, tread water, catch their breath, punch, shove (bare hands, pistol, axe, shovel), stomp, be hit, die, and all
+  that goes with the pistol, the axe and the shovel. Zombies: five ways to stand, wander and hunt, limp, crawl, attack, bite, bang on doors, stagger, fall on the back or the face,
+  lie there, get up from both, tumble over a sill, and four ways to die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
   and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
-  The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet,
-  but it goes for whoever comes within reach (see [Health](#health-stamina-and-skills)).
+  What a zombie does with them is under [Zombies](#zombies).
 * **A horde to test the limits** (`zombie_horde.gd`): hold D-pad down for 200 more, as often as you like. Half of them go into the
   buildings around you (those within about 40 m, on all floors) as long as there is room, the rest stand outside. As you walk, some of those
   out of sight move into the buildings you come to. The screen then shows how many
@@ -283,6 +285,32 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
   `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
 
 Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views --shot=out.png` for pictures.
+
+## Zombies
+
+![They come](docs/screenshots/zombies/1_pack.jpg)
+![A shove](docs/screenshots/zombies/2_shove.jpg)
+![A stomp](docs/screenshots/zombies/3_stomp.jpg)
+
+Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: what they share; `zombie_paths.gd`: ways).
+
+* **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. A shot carries 75 m, sprinting 14 m, walking 6.5 m, slow steps 2.5 m;
+  an engine, breaking glass and banging on doors are heard too.
+* **What they do.** Stand about, wander in loose groups, go and look where a noise came from, hunt whoever they see (1.3 to 2.3 m/s, slower than a walk). A groan calls those within 9 m.
+  Out of sight they go on to where they saw you last, look around there and give up after a while.
+* **Doors, windows, fences, cars.** They find the way around and through what is open. Shut doors they bang on until they burst (four of them: about 15 seconds; a burst door never closes again),
+  windows they break and fall in through, low fences they fall over. In a car they beat the side windows in and reach through.
+* **Close up.** They grab, scratch and bite as before; from four around you on they may drag you down.
+* **Shoving** (L1, `player_hands.gd`): up to three in front of you stagger back, and some fall: about one in seven for somebody weak, more than half for the strongest, more from behind.
+  It does no harm. With a weapon in the hands it is done with that.
+* **Lying there** a zombie gets up again after 3 to 6 seconds, unless it is **stomped on** (L1 again): one to six times on the head ends it, faster with strength and good boots. Without shoes one can hurt the foot.
+  Heavy blows and slow cars knock them down as well.
+* **It all costs breath, and muscles get sore**: swinging, shoving, stomping, shooting. Whoever has little strength and fitness strains the arm after some 17 swings of the axe, somebody average after
+  about 40, the strongest never. Strained muscles hurt and do less: weaker, slower blows, for the legs slower steps. Rest cures it in a few minutes, four times slower while fighting. The health page lists it.
+* **Cost:** 200 of them that all hunt take about 2.5 ms of a physics step in the test container. Beyond 150 m they stand still.
+
+**Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`; pictures with
+`--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`.
 
 ## Health, stamina and skills
 
@@ -368,7 +396,7 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
   leg), and the limb comes off where it was hit. Blunt ones only break what is inside. A zombie without a head is dead.
 
   ![Cut limbs](docs/screenshots/pistol/9_cut_limbs.jpg)
-* **Bones:** L1 shows the zombies' skeletons through their bodies, from white to red with damage and black once destroyed.
+* **Bones:** holding D-pad left shows the zombies' skeletons through their bodies, from white to red with damage and black once destroyed.
 
   ![Bones](docs/screenshots/pistol/6_bones.jpg)
 

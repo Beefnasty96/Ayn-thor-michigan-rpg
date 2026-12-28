@@ -219,7 +219,9 @@ func pick(id: String) -> void:
 				bullets.noise("rattle", _door_middle(t), -4.0)
 				say("It's locked. You need a key, or another way in.")
 		"close_door":
-			if openings.doorway_taken(t.key, t.n):
+			if openings.is_burst(t.key, t.n):
+				say("They broke it down. It won't close any more.")
+			elif openings.doorway_taken(t.key, t.n):
 				say("Something is in the doorway.")
 			else:
 				openings.set_door(t.key, t.n, false)

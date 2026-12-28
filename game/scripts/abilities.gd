@@ -99,6 +99,25 @@ func swing_cost(skill: String) -> float:
 	return 1.0 - 0.02 * skills.level(skill)
 
 
+## Shoving and stomping: how hard, ...
+func push() -> float:
+	return along(TIRED_ARMS, _used()) * along(TIRED_BLOWS, _used() * 0.6) * _spirit() * lerpf(0.4, 1.0, arms())
+
+
+## ... and how fast.
+func push_rate() -> float:
+	return clampf(along(TIRED_ARMS, _used()) * lerpf(0.6, 1.0, arms()), 0.55, 1.0)
+
+
+## Strength and fitness together (0 to 10) -> how sore muscles get from fighting.
+const UNTRAINED := [[0.0, 2.0], [3.0, 1.45], [5.0, 0.8], [7.0, 0.35], [8.0, 0.12], [10.0, 0.0]]
+
+## What fighting does to the muscles, against what it would do to somebody of level 4 or so.
+func strain(skill := "") -> float:
+	var body := 0.6 * skills.level("strength") + 0.4 * skills.level("fitness")
+	return along(UNTRAINED, body) * (1.0 - 0.05 * (skills.level(skill) if Skills.LIST.has(skill) else 0)) * (1.0 + clampf(_used() / 100.0 - 0.4, 0.0, 0.6))
+
+
 ## Digging and prying: how fast.
 func work_rate() -> float:
 	return clampf((1.0 + 0.04 * (skills.level("strength") - 5)) * along(TIRED_ARMS, _used()) * lerpf(0.5, 1.0, arms()), 0.45, 1.3)

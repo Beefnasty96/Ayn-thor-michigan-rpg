@@ -80,6 +80,7 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	main.bullets.body_hit.connect(_on_shot)
 	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar]:
 		tool.landed.connect(_on_blow)
+	player.hands.landed.connect(_on_blow)
 	grabs.tried.connect(_on_grabbed)
 	player.health.changed.connect(func(): _marked = null)
 	player.health.infected_now.connect(func(part: String): hud.toast("%s: the wound is infected" % BodyHealth.PARTS[part].name, SurvivorHud.BAD))
@@ -128,6 +129,7 @@ func _mark() -> void:
 	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar]:
 		bodies.append(tool.arms)
 	bodies.append(player.gun.arms)
+	bodies.append(player.hands.arms)
 	for b in bodies:
 		if not marks.is_empty() or b.marked():
 			b.show_wounds(marks)
@@ -200,6 +202,7 @@ func _on_grabbed(z: ZombieShow, part: String, kind: String) -> void:
 	main.bullets.noise("flesh" if kind != "" else "swish", z.global_position + Vector3.UP, -5.0 if kind != "" else -9.0)
 	if kind == "":
 		hud.toast("Your clothes held")
+	player.hands.struck()
 	# Being held slows them, and turns the head.
 	player.velocity *= 0.35
 	player.nudge(Vector2(_rng.randf_range(-0.09, 0.09), _rng.randf_range(-0.03, 0.05)) * (1.0 if kind != "" else 0.5))
@@ -251,10 +254,16 @@ func _on_died(_cause: String) -> void:
 		player.ladder.leave()
 	player._end_climb()
 	_was_third = player.third_person
-	player.set_third_person(false)
-	player.body.visible = false
-	for tool: Node in [player.gun, player.axe, player.shovel, player.pry_bar]:
+	if not _was_third:
+		player.set_third_person(false)
+	player.body.visible = _was_third
+	if _was_third:                       # it goes down where they see it
+		player.body.process_mode = Node.PROCESS_MODE_ALWAYS
+		player.body.act("die")
+	for tool: Node in [player.gun, player.axe, player.shovel, player.pry_bar, player.hands]:
 		tool.arms.visible = false
+	player.hands.leg.visible = false
+	player.hands.move = ""
 	player.velocity = Vector3.ZERO
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	_turned = {} if player.health.ill < 0.0 else {"at": player.global_position, "yaw": player.rotation.y, "wears": player.body.outfit.duplicate(),
@@ -280,6 +289,8 @@ func start_over() -> void:
 	player.camera.position = Player.EYE
 	player.set_look(player.rotation.y, 0.0)
 	player.camera.rotation.z = 0.0
+	player.body.process_mode = Node.PROCESS_MODE_INHERIT
+	player.body.play("idle", 0.0)
 	player.set_third_person(_was_third)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	if not _turned.is_empty():

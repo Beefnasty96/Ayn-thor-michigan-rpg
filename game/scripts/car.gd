@@ -628,8 +628,8 @@ func _run_over(delta: float) -> void:
 
 func _strike(z: ZombieShow, p: Vector3, v: float) -> void:
 	state.touched = true
-	var at := z.global_position + Vector3.UP * (0.25 if z.down or z.dead else 0.8)
-	if z.dead or z.down:
+	var at := z.global_position + Vector3.UP * (0.25 if z.low() else 0.8)
+	if z.low():
 		# Over it: a bump, and that was that.
 		apply_impulse(Vector3.UP * mass * 0.5, to_global(Vector3(p.x, 0, p.z)) - global_position)
 		linear_velocity *= 0.97
@@ -650,6 +650,8 @@ func _strike(z: ZombieShow, p: Vector3, v: float) -> void:
 		z.react(true)
 	else:
 		z.react(false)
+		if z.mind != null and v > 2.0:
+			z.fall(linear_velocity, linear_velocity.dot(-z.global_basis.z) > 0.0)
 	bullets.puff(at, -global_basis.z + Vector3.UP * 0.4, Color(0.30, 0.02, 0.02), 10 + int(12 * amount), 1.5 + v * 0.3)
 	bullets.noise("flesh", at, 2.0)
 	noise("crash", clampf(-24.0 + v, -24.0, -8.0), Vector3(p.x, 0.7, p.z))

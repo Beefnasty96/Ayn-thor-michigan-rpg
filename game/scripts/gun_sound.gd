@@ -8,38 +8,55 @@ static var _made := {}
 
 static func get_sound(which: String) -> AudioStreamWAV:
 	if not _made.has(which):
-		match which:
-			"shot": _made[which] = _shot()
-			"swish": _made[which] = _swish()
-			"chop": _made[which] = _chop()
-			"knock": _made[which] = _knock()
-			"dry": _made[which] = _clicks([[0.0, 0.5, 2600.0]], 0.08)
-			"mag_out": _made[which] = _clicks([[0.0, 0.5, 1500.0], [0.05, 0.35, 900.0]], 0.2)
-			"mag_in": _made[which] = _clicks([[0.0, 0.45, 800.0], [0.045, 0.9, 1250.0]], 0.2)
-			"slide": _made[which] = _clicks([[0.0, 1.0, 1700.0], [0.012, 0.7, 2900.0]], 0.2)
-			"flesh": _made[which] = _thud(90.0, 0.35, 0.16)
-			"glass": _made[which] = _glass(1.3, 70, 1.0)
-			"bits": _made[which] = _glass(1.5, 26, 0.0)
-			"door": _made[which] = _door()
-			"latch": _made[which] = _clicks([[0.0, 0.5, 700.0], [0.06, 0.9, 1100.0]], 0.2)
-			"rattle": _made[which] = _clicks([[0.0, 0.8, 420.0], [0.09, 0.9, 520.0], [0.16, 0.6, 380.0], [0.26, 0.9, 470.0]], 0.42)
-			"sash": _made[which] = _sash()
-			"dig": _made[which] = _earth(0.52, 1.0)
-			"dirt": _made[which] = _earth(0.60, 0.0)
-			"clang": _made[which] = _clang()
-			"lamp": _made[which] = _clicks([[0.0, 0.7, 2100.0], [0.03, 0.4, 3300.0]], 0.09)
-			"rung": _made[which] = _clicks([[0.0, 0.8, 310.0], [0.02, 0.4, 740.0]], 0.16)
-			"hatch": _made[which] = _clicks([[0.0, 0.6, 240.0], [0.11, 0.9, 170.0], [0.13, 0.5, 520.0]], 0.4)
-			"scrape": _made[which] = _scrape()
-			"lever": _made[which] = _clicks([[0.0, 0.5, 620.0], [0.28, 0.3, 410.0], [0.62, 0.7, 380.0], [0.95, 0.5, 520.0]], 1.2)
-			"paddle": _made[which] = _splash()
-			"drag": _made[which] = _drag()
-			"drip": _made[which] = _drip()
-			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
-			"heart": _made[which] = _heart()
-			"breath": _made[which] = _breath()
-			"gauze": _made[which] = _gauze()
+		_made[which] = _make(which)
 	return _made[which]
+
+
+## Makes them while the game goes on: 20 to 35 ms each would be a hitch at the moment they are heard first.
+static func prepare(those: Array) -> void:
+	WorkerThreadPool.add_task(func() -> void:
+		for which: String in those:
+			var s := _make(which)
+			(func() -> void: _made.get_or_add(which, s)).call_deferred())
+
+
+static func _make(which: String) -> AudioStreamWAV:
+	match which:
+		"shot": return _shot()
+		"swish": return _swish()
+		"chop": return _chop()
+		"knock": return _knock()
+		"dry": return _clicks([[0.0, 0.5, 2600.0]], 0.08)
+		"mag_out": return _clicks([[0.0, 0.5, 1500.0], [0.05, 0.35, 900.0]], 0.2)
+		"mag_in": return _clicks([[0.0, 0.45, 800.0], [0.045, 0.9, 1250.0]], 0.2)
+		"slide": return _clicks([[0.0, 1.0, 1700.0], [0.012, 0.7, 2900.0]], 0.2)
+		"flesh": return _thud(90.0, 0.35, 0.16)
+		"glass": return _glass(1.3, 70, 1.0)
+		"bits": return _glass(1.5, 26, 0.0)
+		"door": return _door()
+		"latch": return _clicks([[0.0, 0.5, 700.0], [0.06, 0.9, 1100.0]], 0.2)
+		"rattle": return _clicks([[0.0, 0.8, 420.0], [0.09, 0.9, 520.0], [0.16, 0.6, 380.0], [0.26, 0.9, 470.0]], 0.42)
+		"sash": return _sash()
+		"dig": return _earth(0.52, 1.0)
+		"dirt": return _earth(0.60, 0.0)
+		"clang": return _clang()
+		"lamp": return _clicks([[0.0, 0.7, 2100.0], [0.03, 0.4, 3300.0]], 0.09)
+		"rung": return _clicks([[0.0, 0.8, 310.0], [0.02, 0.4, 740.0]], 0.16)
+		"hatch": return _clicks([[0.0, 0.6, 240.0], [0.11, 0.9, 170.0], [0.13, 0.5, 520.0]], 0.4)
+		"scrape": return _scrape()
+		"lever": return _clicks([[0.0, 0.5, 620.0], [0.28, 0.3, 410.0], [0.62, 0.7, 380.0], [0.95, 0.5, 520.0]], 1.2)
+		"paddle": return _splash()
+		"drag": return _drag()
+		"drip": return _drip()
+		"wall": return _thud(260.0, 0.8, 0.14)
+		"heart": return _heart()
+		"breath": return _breath()
+		"gauze": return _gauze()
+		"groan0", "groan1", "groan2", "groan3": return _groan(int(which.right(1)))
+		"thump": return _thump()
+		"shove": return _thud(120.0, 0.6, 0.20)
+		"stomp": return _stomp()
+	return null
 
 
 static func _wav(mix: PackedFloat32Array, loud := 1.0) -> AudioStreamWAV:
@@ -377,3 +394,68 @@ static func _sash() -> AudioStreamWAV:
 		if t > 0.42:
 			mix[k] += (sin(TAU * 170.0 * t) + low) * exp(-(t - 0.42) * 45.0)
 	return _wav(mix, 0.55)
+
+
+## A dead throat: a low, broken voice that rises, holds and sinks. Four of them.
+static func _groan(n: int) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 60 + n
+	var long: float = [1.5, 2.1, 1.2, 1.8][n]
+	var hz: float = [92.0, 74.0, 118.0, 84.0][n]
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * long))
+	var turn := 0.0
+	var low := 0.0
+	var drift := 0.0
+	# Two resonances: the mouth, half open.
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	for k in mix.size():
+		var t := float(k) / RATE
+		var u := t / long
+		var noise := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, 0.2)
+		drift = lerpf(drift, noise, 0.002)
+		turn += hz * (0.85 + 0.35 * sin(PI * pow(u, 0.7)) + drift * 5.0 + 0.03 * sin(TAU * 5.3 * t)) / RATE
+		# The folds rattle: every other beat is weaker.
+		var beat := fposmod(turn, 1.0)
+		var voice := (1.0 - 2.0 * beat) * (0.65 + 0.35 * signf(sin(PI * floorf(turn) + 0.5))) + low * 0.9
+		var f1: float = lerpf(380.0, 620.0, sin(PI * u)) / RATE * TAU
+		var f2: float = [1050.0, 880.0, 1250.0, 960.0][n] / RATE * TAU
+		a = Vector2(a.x + f1 * a.y, a.y + f1 * (voice - a.x - 0.22 * a.y))
+		b = Vector2(b.x + f2 * b.y, b.y + f2 * (voice - b.x - 0.16 * b.y))
+		mix[k] = (a.y + b.y * 0.45) * smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.65, u)
+	return _wav(mix, 0.8)
+
+
+## Fists on a door.
+static func _thump() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.34))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.15)
+		mix[k] = sin(TAU * (88.0 + 50.0 * exp(-t * 60.0)) * t) * exp(-t * 19.0) + low * 1.6 * exp(-t * 34.0)
+		if t > 0.05:
+			mix[k] += low * 1.2 * exp(-(t - 0.05) * 26.0) * absf(sin(TAU * 23.0 * t))      # it rattles in its frame
+	return _wav(mix, 0.85)
+
+
+## A boot that comes down, and what gives way under it.
+static func _stomp() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 72
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.32))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.22)
+		mix[k] = sin(TAU * (66.0 + 70.0 * exp(-t * 45.0)) * t) * exp(-t * 20.0) * 1.2 + low * 1.3 * exp(-t * 28.0)
+		if t > 0.02 and rng.randf() < 0.012 * exp(-t * 9.0):
+			mix[k] += n * 1.4                # cracks
+	return _wav(mix, 0.9)

@@ -26,6 +26,7 @@ const DOOR_THICK := 0.06
 const FAR_VIEW := 150.0              ## broken windows show this far away
 
 var world: WorldStreamer
+var turns := 0                       ## goes up with every door and window that is opened, closed or broken
 var _known := {}                     ## "i_j_b" -> {"doors": {n: {"open", "locked", "tried"}}, "windows": {id: state}, "latches": {id: false}}
 var _swinging: Array = []            ## [key, n]
 var _image: Image
@@ -112,8 +113,23 @@ func try_door(key: String, n: int, inside: bool) -> bool:
 	return true
 
 
+## Broken down: it stays open for good.
+func burst(key: String, n: int) -> void:
+	var d := _door(key, n)
+	d["burst"] = true
+	d.locked = false
+	set_door(key, n, true)
+
+
+func is_burst(key: String, n: int) -> bool:
+	return _door(key, n).get("burst", false)
+
+
 func set_door(key: String, n: int, open: bool) -> void:
+	if not open and is_burst(key, n):
+		return
 	_door(key, n).open = open
+	turns += 1
 	var it: Dictionary = world._interiors.get(key, {})
 	if it.is_empty():
 		return
@@ -148,6 +164,7 @@ func dress(key: String, it: Dictionary) -> void:
 	var body := StaticBody3D.new()
 	body.name = "Doors"
 	body.add_to_group("doors")
+	body.set_meta("key", key)            # its shapes are the doors, by number
 	it["door_shapes"] = []
 	var mm: MultiMesh = world._loaded[it.k].door_mm
 	var doors := InteriorBuilder.all_doors(world.door_of(it.k, it.bi))
@@ -209,6 +226,7 @@ func state(w: Dictionary) -> int:
 
 func set_state(w: Dictionary, to: int) -> void:
 	_of(w.key).windows[w.id] = to
+	turns += 1
 	_dirty = true
 
 
