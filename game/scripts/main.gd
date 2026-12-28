@@ -46,6 +46,7 @@ var hatches: Hatches
 var boats: Boats                     ## canoes and kayaks
 var cars: Cars
 var carry: Carry                     ## what the player has on them
+var worn_looks: WornLooks            ## ... and what of it is seen on their back and belt
 var kept: ThingsKept                 ## things on the disk
 var placer: Placer                   ## puts things down
 var car_menu: CarMenu
@@ -153,6 +154,10 @@ func _ready() -> void:
 	carry.player = player
 	add_child(carry)
 	cars.carry = carry
+	worn_looks = WornLooks.new()
+	worn_looks.name = "WornLooks"
+	worn_looks.setup(player, carry)
+	add_child(worn_looks)
 	player.said.connect(func(what: String):
 		shot_note.text = what
 		_note_left = 2.5)

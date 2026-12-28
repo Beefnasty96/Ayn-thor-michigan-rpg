@@ -139,7 +139,7 @@ func bags() -> Array:
 
 ## Why something from `from` can't go in here, or "".
 func why_not(it: Dictionary, from: ItemPlace) -> String:
-	if carried() and not from.carried() and not stash.carry.room_for(it):
+	if carried() and not from.carried() and not stash.carry.room_for(it, bag):
 		return "That is too heavy to carry with all the rest."
 	match kind:
 		AROUND:

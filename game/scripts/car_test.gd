@@ -324,7 +324,7 @@ func _work() -> void:
 	_check("trunk", main.searcher.is_open() and main.searcher.lists.there.size() == 6, main.searcher._title.text)
 	for n in 6:
 		await _press(JOY_BUTTON_A)
-	_check("taken", s.trunk.is_empty() and carry.list.size() == 6 + Carry.BELT.size(), "%.1f lb, %d left in the trunk" % [carry.weight(), s.trunk.size()])
+	_check("taken", s.trunk.is_empty() and carry.list.size() == 6 + Carry.TOOLS.size(), "%.1f lb, %d left in the trunk" % [carry.weight(), s.trunk.size()])
 	await _press(JOY_BUTTON_B)
 	await _wait(0.3)
 	_check("trunk shut", not main.searcher.is_open() and player.process_mode != Node.PROCESS_MODE_DISABLED)

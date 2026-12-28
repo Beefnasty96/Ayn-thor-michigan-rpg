@@ -212,6 +212,7 @@ const ALL := {
 	"ammo_shells": {"n": "Box of shotgun shells", "lb": 2.4, "shelf": "gp_ammo", "look": ["box", 0.11, 0.065, 0.11, "red"]},
 	"ammo_22": {"n": "Box of .22 rounds", "lb": 0.4, "shelf": "gp_ammo", "look": ["box", 0.07, 0.03, 0.04, "blue"]},
 	"hunting_knife": {"n": "Hunting knife", "lb": 0.6, "shelf": "gp_hunt", "look": ["tool", 0.26, 0, 0.012, "brown"]},
+	"hatchet": {"n": "Hatchet", "lb": 1.6, "shelf": "gp_hunt", "lay": true, "look": ["hatchet", 0.36]},
 	"deer_call": {"n": "Deer call", "lb": 0.2, "shelf": "gp_hunt", "look": ["can", 0.02, 0.11, 0, "brown"]},
 	"camo_cap": {"n": "Camouflage cap", "lb": 0.2, "shelf": "gp_hunt", "look": ["ball", 0.09, 0, 0, "green"]},
 	"hand_warmers": {"n": "Hand warmers", "lb": 0.2, "shelf": "gp_hunt", "look": ["box", 0.09, 0.12, 0.015, "orange"]},
@@ -449,7 +450,7 @@ const GOODS := {
 	"g_toys": [0.17, ["toy", 2.0], ["toy_car", 2.0], ["doll", 1.0], ["stuffed_bear", 1.0], ["board_game", 1.0], ["puzzle", 1.0]],
 	"g_games": [0.03, ["video_game", 2.0], ["movie", 2.0], ["music_cd", 1.0]],
 	"g_gadgets": [0.12, ["headphones", 1.5], ["phone_charger", 2.0], ["batteries", 2.0], ["small_radio", 1.0], ["alarm_clock", 1.0], ["light_bulbs", 1.0], ["phone_case", 1.0]],
-	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6]],
+	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7]],
 	"g_paint": [0.17, ["paint_can", 2.0], ["spray_paint", 1.5], ["paint_brush", 1.5], ["paint_thinner", 0.7]],
 	"g_oil": [0.11, ["motor_oil", 3.0], ["antifreeze", 1.0], ["washer_fluid", 1.0], ["car_wax", 0.6]],
 	"g_kitchen": [0.24, ["pot", 1.5], ["frying_pan", 1.5], ["plate_set", 1.0], ["mug_set", 1.0], ["kitchen_knife", 1.0], ["can_opener", 1.0], ["food_boxes", 1.0], ["kettle", 0.7]],
@@ -491,7 +492,7 @@ const GOODS := {
 	"w_feed": [0.11, ["plant_feed", 1.0]],
 	"gp_optics": [0.14, ["rifle_scope", 1.5], ["binoculars", 1.0], ["red_dot", 1.0], ["range_finder", 0.6]],
 	"gp_ammo": [0.1, ["ammo_45", 2.0], ["ammo_9mm", 2.0], ["ammo_rifle", 1.5], ["ammo_shells", 1.5], ["ammo_22", 1.0]],
-	"gp_hunt": [0.13, ["hunting_knife", 1.0], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6]],
+	"gp_hunt": [0.13, ["hunting_knife", 1.0], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6], ["hatchet", 0.7]],
 	"gp_used": [0.16, ["old_phone", 1.5], ["wristwatch", 1.0], ["power_drill", 1.0], ["old_camera", 1.0], ["game_console", 1.0], ["small_radio", 1.0], ["hand_tools", 1.0]],
 	"gp_rings": [0.05, ["gold_ring", 2.0], ["necklace", 1.0], ["earrings", 1.0]],
 	"gp_watches": [0.06, ["wristwatch", 1.0]],
@@ -511,6 +512,15 @@ const HOLDS := {
 	"storage_box": [20.0, 0.45], "backpack": [30.0, 0.55], "gear_bag": [45.0, 0.90], "handbag": [10.0, 0.35], "shopping_bag": [15.0, 0.50],
 	"lunch_box": [5.0, 0.28], "tool_case": [30.0, 0.55], "ammo_can": [30.0, 0.30], "hat_box": [8.0, 0.38], "canister": [4.0, 0.20],
 }
+
+## Bags somebody can wear on their back: the share of the weight of what is in them that they take off whoever wears them, as the
+## weight reduction of Project Zomboid's bags.
+const PACKS := {"backpack": 0.60, "gear_bag": 0.65, "handbag": 0.30}
+## Long weapons and tools that hang on the back, one at a time ...
+const ON_BACK := ["fire_axe", "shovel", "pry_bar", "baseball_bat", "hockey_stick", "pool_cue", "hunting_rifle", "tactical_rifle", "shotgun", "black_rifle",
+	"lever_rifle", "musket"]
+## ... and small ones that hang on the belt or sit in a holster there, two of them.
+const ON_BELT := ["pistol", "handgun", "hammer", "hatchet", "hunting_knife", "kitchen_knife", "screwdriver", "wrench", "baton", "flashlight"]
 
 ## Things that hold a liquid: [how many fluid ounces, what is in it when it is found ("": nothing), what it is called without that].
 ## Their "lb" is the weight as they are found.
