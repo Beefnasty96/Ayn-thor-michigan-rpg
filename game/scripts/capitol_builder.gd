@@ -75,7 +75,7 @@ static func build(_b: Dictionary, _t: Dictionary, _plan: Dictionary) -> Dictiona
 		var m: ArrayMesh = (p[0] as Part).mesh()
 		if m != null:
 			meshes.append([m, 0.0 if p[1] <= 0.0 else p[1] + m.get_aabb().size.length() * 0.5])
-	return {"mesh": null, "capitol": meshes, "shape": shape, "glass": null, "floors": FL.size(), "homes": [], "windows": []}
+	return {"mesh": null, "capitol": meshes, "shape": shape, "glass": null, "floors": FL.size(), "homes": CapitolFurnish.entries(x), "over": null, "windows": []}
 
 
 func all() -> void:
@@ -109,6 +109,7 @@ func all() -> void:
 	_dome()
 	begin()
 	_climb()
+	rooms.append({"poly": circle(2.9, 12), "z": PLATFORM, "top": PLATFORM + 5.0, "level": FL.size(), "use": "cp_dome", "ways": [], "outer": []})
 
 
 ## What is drawn from here on goes into meshes of its own.
@@ -463,6 +464,8 @@ func _east(level: int) -> void:
 				room(mir(PackedVector2Array([Vector2(19.65, 4.5), Vector2(26.9, 4.5), Vector2(26.9, 7.8), Vector2(25.9, 7.8), Vector2(25.9, 16.2), Vector2(19.65, 16.2)]), 1, s), level, "gov", {"use": "cp_governor" if s > 0 else "cp_parlor"})
 				_lamps([Vector2(22.8, s * 10.6)], level, 0.7)
 				_fireplace(Vector2(19.65, s * 8.4), Vector2(1, 0), FL[2])
+				for m: float in [-1.0, 1.0]:
+					_flag(Vector2(22.8 + m * 1.55, s * 15.75), Vector2(0, -s), FL[2], P.FLAG_USA if m < 0.0 else P.FLAG_STATE)
 		3:
 			room(rect(10.4, 14.2, -7.8, 7.8), level, "hall", {"use": "cp_lobby"})
 			_lamps([Vector2(12.3, -4.6), Vector2(12.3, 0), Vector2(12.3, 4.6)], level, 0.5)
@@ -980,6 +983,8 @@ func _court() -> void:
 	box(c - Vector2(0, 0.30), Vector2.RIGHT, 8.2, 0.60, z + 4.3, z + 4.75, WOOD, false, true)
 	tri(p3(c + Vector2(-2.2, -0.45), z + 4.75), p3(c + Vector2(2.2, -0.45), z + 4.75), p3(c + Vector2(0, -0.45), z + 5.65), d3(Vector2(0, -1)), WOOD, Vector2(-2.2, 0), Vector2(2.2, 0), Vector2(0, 0.9))
 	picture(c + Vector2(-0.85, -0.14), c + Vector2(0.85, -0.14), z + 2.2, z + 3.9, Vector2(0, -1), P.ARMS)
+	for m: float in [-1.0, 1.0]:
+		_flag(c + Vector2(m * 4.55, -0.55), Vector2(0, -1), z, P.FLAG_USA if m < 0.0 else P.FLAG_STATE)
 	# The bar between the court and the public.
 	for x: Array in [[14.7, 19.8], [21.6, 26.8]]:
 		slope_rail(Vector2(x[0], -1.9), z, Vector2(x[1], -1.9), z, 0.95, GOLD)
@@ -1191,13 +1196,13 @@ func _rostrum(s: float, end: float, z: float, metal: Color) -> void:
 	# Turns that look into the room: from west over the middle to east.
 	var from := 0.5 if h else 0.0
 	var to := from + 0.5
-	for q: Array in [[4.6, 0.0, 0.20], [3.3, 0.20, 0.62]]:
+	for q: Array in [[4.6, 0.0, 0.20], [3.3, 0.20, 0.56]]:
 		hang(P.PANEL, 1.0, z + q[2], q[2] - q[1])
 		turned(c, [Vector2(q[0], z + q[1]), Vector2(q[0], z + q[2])], 20, WHITE, false, from, to, true)
 		hang()
 		turned(c, [Vector2(q[0] + 0.04, z + q[2] - 0.03), Vector2(q[0] + 0.04, z + q[2]), Vector2(0.0, z + q[2])], 20, STYLES["house" if h else "senate"].floor, false, from, to, true)
 	# The clerks' desk, curved, and the high desk behind it.
-	for q: Array in [[3.95, 3.40, 0.20, 1.10, 0.08], [2.35, 1.75, 0.62, 1.75, 0.10]]:
+	for q: Array in [[3.95, 3.40, 0.20, 1.10, 0.08], [2.35, 1.75, 0.56, 1.75, 0.10]]:
 		var a := from + q[4] as float
 		var b := to - q[4] as float
 		hang(P.PANEL, 1.0, z + q[3], q[3] - q[2])
@@ -1211,9 +1216,9 @@ func _rostrum(s: float, end: float, z: float, metal: Color) -> void:
 	# The gate with the coat of arms, and the boards that show how everybody voted.
 	var out := Vector2(0, -s)
 	for x: float in [-1.75, 1.75]:
-		column(c + Vector2(x, -s * 0.35), z + 0.62, z + 4.6, 0.19, "corinthian", WOOD, metal, 12)
+		column(c + Vector2(x, -s * 0.35), z + 0.56, z + 4.6, 0.19, "corinthian", WOOD, metal, 12)
 	hang(P.PANEL, 1.3, z + 4.6, 1.4)
-	face(c + Vector2(-2.0, -s * 0.10), c + Vector2(2.0, -s * 0.10), z + 0.62, z + 4.6, out, WHITE)
+	face(c + Vector2(-2.0, -s * 0.10), c + Vector2(2.0, -s * 0.10), z + 0.56, z + 4.6, out, WHITE)
 	hang()
 	box(c + out * 0.35, Vector2.RIGHT, 4.4, 0.70, z + 4.6, z + 5.05, WOOD, false, true)
 	tri(p3(c + out * 0.60 + Vector2(-2.2, 0), z + 5.05), p3(c + out * 0.60 + Vector2(2.2, 0), z + 5.05), p3(c + out * 0.60, z + 5.95), d3(out), WOOD, Vector2(-2.2, 0), Vector2(2.2, 0), Vector2(0, 0.9))
@@ -1228,14 +1233,19 @@ func _rostrum(s: float, end: float, z: float, metal: Color) -> void:
 		var q := c + out * 0.06 + Vector2(m * 3.0, 0)
 		box(q, Vector2.RIGHT, 1.16, 0.10, z + 3.1, z + 4.7, GOLD, false, true)
 		picture(q + out * 0.055 - Vector2(0.53, 0), q + out * 0.055 + Vector2(0.53, 0), z + 3.17, z + 4.63, out, P.PORTRAIT_1 + (0 if m < 0.0 else 2) + (0 if h else 5))
-		# Flags on either side.
-		var f := c + out * 0.55 + Vector2(m * 2.75, 0)
-		rod(p3(f, z + 0.2), p3(f, z + 3.0), 0.022, GOLD, 6)
-		turned(f, [Vector2(0.0, z + 3.0), Vector2(0.05, z + 3.05), Vector2(0.0, z + 3.12)], 6, GOLD)
-		for i in 3:
-			var x := f + Vector2((i - 1) * 0.13, 0) + out * (0.05 + 0.04 * (i % 2))
-			quad(p3(x - Vector2(0.10, 0), z + 1.0), p3(x + Vector2(0.10, 0), z + 0.95), p3(f + Vector2((i - 1) * 0.04 + 0.03, 0) + out * 0.04, z + 2.9), p3(f + Vector2((i - 1) * 0.04 - 0.03, 0) + out * 0.04, z + 2.9), d3(out), Color.WHITE,
-				Vector2(i / 3.0, 1), Vector2((i + 1) / 3.0, 1), Vector2((i + 1) / 3.0, 0), Vector2(i / 3.0, 0), P.FLAG_USA if m < 0.0 else P.FLAG_STATE)
+		_flag(c + out * 0.55 + Vector2(m * 2.75, 0), out, z + 0.2, P.FLAG_USA if m < 0.0 else P.FLAG_STATE)
+
+
+## A flag on a staff that stands on the floor, hanging down in folds.
+func _flag(f: Vector2, out: Vector2, y: float, pic: int) -> void:
+	var e := out.orthogonal()
+	turned(f, [Vector2(0.15, y), Vector2(0.15, y + 0.03), Vector2(0.03, y + 0.07)], 10, GOLD)
+	rod(p3(f, y), p3(f, y + 2.8), 0.022, GOLD, 6)
+	turned(f, [Vector2(0.0, y + 2.8), Vector2(0.05, y + 2.85), Vector2(0.0, y + 2.92)], 6, GOLD)
+	for i in 3:
+		var x := f + e * (i - 1) * 0.13 + out * (0.05 + 0.04 * (i % 2))
+		quad(p3(x - e * 0.10, y + 0.80), p3(x + e * 0.10, y + 0.75), p3(f + e * ((i - 1) * 0.04 + 0.03) + out * 0.04, y + 2.7), p3(f + e * ((i - 1) * 0.04 - 0.03) + out * 0.04, y + 2.7), d3(out), Color.WHITE,
+			Vector2(i / 3.0, 1), Vector2((i + 1) / 3.0, 1), Vector2((i + 1) / 3.0, 0), Vector2(i / 3.0, 0), pic)
 
 
 # ------------------------------------------------------------------ the dome

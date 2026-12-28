@@ -1474,7 +1474,7 @@ func _typewriter(x: float, z: float) -> void:
 
 
 func _phone(x: float, z: float) -> void:
-	var c := St.colour(St.pick(rng, ["black_plastic", "black_plastic", "beige_plastic", "red_plastic" if _l.style == "disco" else "grey_plastic"]))
+	var c := St.colour(St.pick(rng, ["black_plastic", "black_plastic", "beige_plastic", "red_plastic" if _l.get("style", "") == "disco" else "grey_plastic"]))
 	inside(Transform3D(Basis(Vector3.RIGHT, 0.20), Vector3(x, 0.045, z - 0.09)), func():
 		soft(-0.10, 0.10, -0.035, 0.0, 0, 0.19, 0.010, c)
 		print_top(-0.02, 0.085, 0.06, 0.17, 0.0008, Color(c.lightened(0.25), K.KEYBOARD / 255.0))
