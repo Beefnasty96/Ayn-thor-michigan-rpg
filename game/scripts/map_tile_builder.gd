@@ -721,6 +721,19 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 						Facade.attributes(look, w, pc[4], heights, uv2s, custom)
 						_add_tri(idx, verts, i0, i0 + 1, i0 + 2, outward)
 						_add_tri(idx, verts, i0, i0 + 2, i0 + 3, outward)
+				for cover: Array in InteriorBuilder.slot_covers(occ, p0, p1, Vector2(outward.x, outward.z), bi, spans, base, wall_top) \
+						if spans.size() > 1 or spans[0][2] != -INF else []:
+					var i0 := verts.size()
+					var paint: Color = roof if cover[4] == Vector3.UP and not gable else wall
+					for k in 4:
+						verts.append(cover[k])
+						norms.append(cover[4])
+						cols.append(paint)
+						uvs.append(Vector2(cover[k].distance_to(cover[0]) if cover[4] == Vector3.UP else (0.0 if k in [0, 3] else 0.3), cover[k].y - floor0))
+						uv2s.append(Vector2(0.0, -1000.0))
+						custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(800.0, 0.0)])
+					_add_tri(idx, verts, i0, i0 + 1, i0 + 2, cover[4])
+					_add_tri(idx, verts, i0, i0 + 2, i0 + 3, cover[4])
 		if gable:
 			var from := verts.size()
 			_gable_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx, rings if with_collision else [])

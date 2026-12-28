@@ -95,25 +95,84 @@ static func neighbour_top(occ: Dictionary, p: Vector2, self_bi: int) -> float:
 	return found
 
 
+const TOUCH := 0.3               ## buildings this close hide each other's walls
+
+
 ## Which parts of a wall from a to b (outward normal `out`) are hidden by the buildings against
 ## it: [[from, to, height it is hidden up to (-INF: open air)], ...] in meters along the wall.
 static func party_spans(occ: Dictionary, a: Vector2, b: Vector2, out: Vector2, self_bi: int) -> Array:
 	var length := a.distance_to(b)
 	var open := [[0.0, length, -INF]]
 	var any := false
-	for f: float in [0.5, 0.12, 0.88, 0.3, 0.7]:
-		any = any or neighbour_top(occ, a.lerp(b, f) + out * 0.3, self_bi) > -INF
+	for f: float in [0.5, 0.12, 0.88, 0.3, 0.7, 0.01, 0.99]:
+		any = any or neighbour_top(occ, a.lerp(b, f) + out * TOUCH, self_bi) > -INF
 	if not any:
 		return open
 	var n := clampi(ceili(length / 0.5), 3, 80)
 	var spans := []
-	for k in n:
-		var top := neighbour_top(occ, a.lerp(b, (k + 0.5) / n) + out * 0.3, self_bi)
-		if spans.is_empty() or absf(float(spans.back()[2]) - top) > 0.01 and spans.back()[2] != top:
-			spans.append([length * k / n, length * (k + 1) / n, top])
-		else:
-			spans.back()[1] = length * (k + 1) / n
+	var before := 0.0
+	for k in n + 2:
+		var x := clampf((k - 0.5) / n * length, 0.01, length - 0.01)
+		var top := neighbour_top(occ, a.lerp(b, x / length) + out * TOUCH, self_bi)
+		if spans.is_empty():
+			spans.append([0.0, length, top])
+		elif absf(float(spans.back()[2]) - top) > 0.01 and spans.back()[2] != top:
+			# Exactly where the neighbor begins or ends: a few centimeters off, and one looks in past the end of the wall.
+			var x0 := before
+			var x1 := x
+			for _t in 7:
+				var mid := (x0 + x1) * 0.5
+				if absf(neighbour_top(occ, a.lerp(b, mid / length) + out * TOUCH, self_bi) - float(spans.back()[2])) < 0.011 \
+						or neighbour_top(occ, a.lerp(b, mid / length) + out * TOUCH, self_bi) == spans.back()[2]:
+					x0 = mid
+				else:
+					x1 = mid
+			var at := x1 + 0.01 if top > float(spans.back()[2]) else x0 - 0.01
+			at = clampf(at, float(spans.back()[0]), length)
+			spans.back()[1] = at
+			spans.append([at, length, top])
+		before = x
 	return spans
+
+
+## Buildings that touch are often a hand's breadth apart in the map. What closes the slot between them, as both leave out their
+## walls there: [[four corners, normal], ...]. `base`: how far down.
+static func slot_covers(occ: Dictionary, a: Vector2, b: Vector2, out: Vector2, self_bi: int, spans: Array, base: float, wall_top: float) -> Array:
+	var covers := []
+	var e := (b - a).normalized()
+	var inset := 0.004 * (self_bi % 5)          # the neighbor makes them too
+	for q in spans.size():
+		var sp: Array = spans[q]
+		if sp[2] == -INF or float(sp[1]) - float(sp[0]) < 0.06:
+			continue
+		var top := minf(sp[2], wall_top) - inset
+		var ends := []
+		for side in 2:
+			var x: float = sp[side] + (0.02 + inset) * (1.0 if side == 0 else -1.0)
+			var p := a + e * x
+			var wide := 0.0
+			if neighbour_top(occ, p + out * 0.004, self_bi) == -INF:
+				var x0 := 0.0
+				wide = TOUCH
+				for _t in 6:
+					var mid := (x0 + wide) * 0.5
+					if neighbour_top(occ, p + out * mid, self_bi) == -INF:
+						x0 = mid
+					else:
+						wide = mid
+			ends.append([p, p + out * (wide + 0.01 if wide > 0.0 else 0.0)])
+			if wide == 0.0:
+				continue
+			var next: float = -INF if q + side * 2 - 1 < 0 or q + side * 2 - 1 >= spans.size() else spans[q + side * 2 - 1][2]
+			var from := maxf(base, next)
+			if from < top - 0.02:
+				var c: Vector2 = ends[side][1]
+				var way := e * (-1.0 if side == 0 else 1.0)
+				covers.append([Vector3(p.x, from, p.y), Vector3(c.x, from, c.y), Vector3(c.x, top, c.y), Vector3(p.x, top, p.y), Vector3(way.x, 0, way.y)])
+		if ends[0][0] != ends[0][1] or ends[1][0] != ends[1][1]:
+			var c := [ends[0][0], ends[1][0], ends[1][1], ends[0][1]].map(func(p): return Vector3(p.x, top, p.y))
+			covers.append(c + [Vector3.UP])
+	return covers
 
 
 static func _ring(b: Dictionary) -> PackedVector2Array:
