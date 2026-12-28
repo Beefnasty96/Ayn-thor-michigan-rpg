@@ -537,7 +537,8 @@ func _back() -> void:
 			if gates.has(q[0]):
 				# Over the gate.
 				var over: float = float(_s.floor) + 2.5
-				_curb(rest, q[1], q[2], -o, over, over, minf(over, q[3]), minf(over, q[3]), q[5], q[5], outer, inner, along)
+				var up: float = q[5] if not bridged.has(q[0]) else maxf(q[3], over + 0.1)
+				_curb(rest, q[1], q[2], -o, over, over, minf(over, q[3]), minf(over, q[3]), up, up, outer, inner, along)
 				rest.quad(Vector3(q[1].x, over, q[1].y), Vector3(q[2].x, over, q[2].y), Vector3(q[2].x - o.x * THICK, over, q[2].y - o.y * THICK), Vector3(q[1].x - o.x * THICK, over, q[1].y - o.y * THICK), Vector3.DOWN, inner, Vector2.ZERO, Vector2(1, 0), Vector2(1, 0.2), Vector2(0, 0.2))
 			else:
 				rest.wall(q[1], q[2], q[4] - 0.6, q[3], q[4] - 0.6, q[3], o, outer, 0.0, along)
@@ -836,7 +837,10 @@ func _legs() -> void:
 func _columns() -> void:
 	var col := Color(0.70, 0.68, 0.64, S.CONCRETE_PANEL / 255.0)
 	rest.light = 0.55 if indoor else 1.0
+	var gates := (_s.get("gates", []) as Array).map(func(g): return int(g[0]))
 	for i in range(0, _count, 1 if _f[0].distance_to(_f[1]) > 6.0 else 2):
+		if gates.has(i):
+			continue
 		for t: float in [0.30, 0.86]:
 			var p := at(i, t)
 			if not column.call(p):

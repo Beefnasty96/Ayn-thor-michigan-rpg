@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from pyproj import Transformer
+from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.ops import unary_union
 
@@ -256,6 +257,34 @@ def measure(st, hs, closed):
     return np.array(out)
 
 
+STEEP = {"bench": (0.18, 0.52), "chair": (0.18, 0.60), "deck": (0.40, 0.72)}      # meters up per meter back: least, most
+
+
+def tidy(st, z, kind):
+    """One can sit and climb on what comes out: where the laser met a press box, a wall or a tree instead of the seats, the
+    stand goes on as it does beside that."""
+    d = np.hypot(*(st[:, 2:4] - st[:, :2]).T)
+    least, most = STEEP[kind]
+    up = (z[:, 4] - z[:, 0]) / d
+    usual = float(np.median(up))
+    usual = 0.43 if usual > 1.4 * most else float(np.clip(usual, least, most))
+    good = np.abs(up - usual) < 0.3 * usual
+    k = np.arange(len(z))
+    front = np.array([np.median(z[max(q - 2, 0): q + 3, 0]) for q in k])
+    if good.any():
+        up, front = np.interp(k, k[good], up[good]), np.interp(k, k[good], front[good])
+        part = np.median(np.diff(z[good], axis=1) / (z[good, 4] - z[good, 0])[:, None], axis=0) * 4
+    else:
+        up, part = np.full(len(z), usual), np.ones(4)
+    part = np.clip(part, 0.7, 1.2)
+    part /= part.mean()
+    up = np.clip(up, least, most)
+    out = front[:, None] + np.concatenate([[0.0], np.cumsum(part) / 4])[None, :] * (up * d)[:, None]
+    if np.abs(out - z).max() > 1.0:
+        print(f"    put right by up to {np.abs(out - z).max():.1f} m, {int((~good).sum())} of {len(z)} stations")
+    return out
+
+
 def stand(s, hs, field_z, name, closed=False):
     f, b = list(map(tuple, s["f"])), list(map(tuple, s["b"]))
     st = stations(f, b, closed)
@@ -281,10 +310,21 @@ def stand(s, hs, field_z, name, closed=False):
         if np.median(z[:, 4] - z[:, 0]) / n < 0.12:
             low = float(np.clip(np.median(z[:, 0]) - field_z, 0.5, 1.2))
             z = np.tile(field_z + low + 0.26 * n * AT, (len(st), 1))
+    if not closed:
+        z = tidy(st, z, "deck" if s["base"] == "deck" else s["seat"])
+    base = s["base"]
+    if base == "open" and hs is not None:
+        # On a hill the rows lie on the ground.
+        behind = np.array([hs.ground(*(q[2:4] + unit(q[2:4] - q[:2]) * 1.5), 2.0) for q in st])
+        if np.median(behind - z[:, 4]) > -0.6:
+            base = "bank"
+            up = np.clip((behind + 0.1 - z[:, 0]) / np.hypot(*(st[:, 2:4] - st[:, :2]).T), *STEEP[s["seat"]])
+            z = z[:, :1] + (up * np.hypot(*(st[:, 2:4] - st[:, :2]).T))[:, None] * AT[None, :]
+            print("    on a hill")
     rise = np.median(z[:, 4] - z[:, 0]) / n
     print(f"    {name:<12} {s['base']:<5} {s['seat']:<5} rows {n:3d}  {len(st):3d} stations  first +{np.median(z[:, 0]) - field_z:5.2f}"
           f"  last +{np.median(z[:, 4]) - field_z:5.2f}  rise {rise:.2f}" + (f"  roof +{roof - field_z:.1f}" if roof else ""))
-    return {"p": [[*map(float, a), *map(float, h)] for a, h in zip(st, z)], "n": int(n), "seat": s["seat"], "base": s["base"], "roof": roof,
+    return {"p": [[*map(float, a), *map(float, h)] for a, h in zip(st, z)], "n": int(n), "seat": s["seat"], "base": base, "roof": roof,
             "closed": closed, "tunnels": s.get("tunnels", [])}
 
 
@@ -653,6 +693,8 @@ def stands_rooms(v, s, ground, z0, rooms, flights, shut=None):
     if s["base"] != "solid" or top - ground < 3.4:
         return
     z = ground + 0.12
+    if 0.0 < z0 - 0.12 - z < 1.0:
+        z = z0 - 0.12                                        # level with the field, where the ways come out
     k = spread(count - 1, 3.2) if count > 3 else [count // 2]
     for q in k:
         g = gap(s, q, z, 2.0)
@@ -728,6 +770,8 @@ def deck_ways(s, ground, flights, every=5):
             a, b = mid + e * (1.1 + run), mid + e * 1.1
             inside = outline(s).buffer(0.1)
             if not inside.contains(LineString([a + o * 0.9, a - o * 0.9, b - o * 0.9])):
+                continue
+            if any(LineString([a + e * 1.5, mid - e * 1.4]).buffer(1.3, cap_style="flat").intersects(LineString([f["a"], f["b"]]).buffer(1.0)) for f in flights):
                 continue
             flights.append({"a": list(map(float, a)), "b": list(map(float, b)), "w": 1.8, "z0": ground, "z1": z,
                             "land": [list(map(float, c)) for c in (mid - o * 1.0 - e * 1.1, mid - o * 1.0 + e * 1.1, mid + o * 1.0 + e * 1.1, mid + o * 1.0 - e * 1.1)]})
@@ -944,7 +988,12 @@ def lay_out(key):
         wall = Polygon(hall["ring"])
         built = unary_union([g for g, _, _ in mapped]).difference(wall.buffer(0.12, join_style="mitre")).buffer(-1.6, join_style="mitre").buffer(1.6, join_style="mitre")
         doors, alleys = entrances(v, hall["ring"], built)
-        alleys = unary_union(alleys) if alleys else Polygon()
+        edge = np.array(hall["ring"])
+        for q, _, m in doors:
+            e = unit(edge[(q + 1) % len(edge)] - edge[q])
+            o = np.array([-e[1], e[0]])
+            alleys.append(LineString([m - o * 0.5, m + o * 6.0]).buffer(3.4, cap_style="flat"))
+        alleys = unary_union(alleys)
         for g, b, i in mapped:
             if g.intersection(wall).area < 3.0 and not g.intersects(alleys):
                 continue
@@ -985,7 +1034,7 @@ def lay_out(key):
                 continue
             left = g.difference(all_.buffer(0.3))
             # (What is left of a building that reaches under the seats, see below.)
-            shut.append(left if g.intersection(all_).area < max(12.0, 0.12 * g.area) else unary_union(parts_of(left.buffer(-2.2, join_style="mitre").buffer(2.2, join_style="mitre"), 110.0)))
+            shut.append(left if g.intersection(all_).area < min(max(6.0, 0.12 * g.area), 12.0) else unary_union(parts_of(left.buffer(-2.2, join_style="mitre").buffer(2.2, join_style="mitre"), 110.0)))
         shut = unary_union(shut).difference(all_.buffer(0.3))
         for s in stands:
             q = np.array(s["p"])
@@ -1012,7 +1061,7 @@ def lay_out(key):
             if any(g.contains(q) for q in keep):
                 continue
             hit = any(g.contains(q) for q in drops)
-            if not hit and over < max(12.0, 0.12 * g.area) and not any(g.intersection(h).area > 0.3 * g.area for h, _ in fix):
+            if not hit and over < min(max(6.0, 0.12 * g.area), 12.0) and not any(g.intersection(h).area > 0.3 * g.area for h, _ in fix):
                 if over > 4.0:
                     print(f"    ! {b['c'] or 'building'} at {g.centroid.x:.0f}, {g.centroid.y:.0f} reaches {over:.0f} m2 into the seats")
                 continue
@@ -1039,6 +1088,12 @@ def lay_out(key):
             print(f"    house {k} {g.area:.0f} m2 at {g.centroid.x:.0f}, {g.centroid.y:.0f}  +{top - low:.1f}")
         for quad, floors in v.get("boxes", []):
             boxes.append(press_box(quad, floors, stands, fields, z))
+            for h in houses:
+                # A house that is higher than the box's floor leaves room for it.
+                if h["t"] > boxes[-1]["z"] - 0.3:
+                    left = max(parts_of(Polygon(h["o"]).buffer(0).difference(Polygon(boxes[-1]["p"]).buffer(0.25, join_style="mitre"))), key=lambda g: g.area, default=None)
+                    if left is not None:
+                        h["o"] = ringlist(left, 0.1)
         out["boards"] = [board(b, hs, ground, stands, fields) for b in v.get("boards", [])]
         out["lights"] = towers(v, x, y, fields, stands, houses, mapped, ground, whole)
     if not out.get("drop"):
@@ -1090,6 +1145,17 @@ def press_box(quad, floors, stands, fields, z):
     q = np.roll(q, -k, axis=0)
     m = q.mean(axis=0)
     top = max((float(np.interp(1.0, AT, a[4:9])) for s in stands for a in s["p"] if np.hypot(a[2] - m[0], a[3] - m[1]) < 26), default=z + 4.0)
+    # It stands right behind the last row, so that one can walk in from there.
+    e, out = unit(q[1] - q[0]), unit((q[0] + q[1]) / 2 - (q[2] + q[3]) / 2)
+    wide = np.hypot(*(q[1] - q[0]))
+    into = [-np.dot(np.array(a[2:4]) - q[0], out) for s in stands for a in s["p"] if -0.5 < np.dot(np.array(a[2:4]) - q[0], e) < wide + 0.5 and abs(a[8] - top) < 2.5]
+    into = [d for d in into if -3 < d < 10]
+    if into and max(into) > 0:
+        print(f"    press box {max(into) + 0.05:.1f} m back")
+        q = q - out * (max(into) + 0.05)
+    front = [a[8] for s in stands for a in s["p"] if 0.9 < np.dot(np.array(a[2:4]) - q[0], e) < wide - 0.9 and abs(np.dot(np.array(a[2:4]) - q[0], out)) < 3 and abs(a[8] - top) < 2.5]
+    if front:
+        top = max(front)
     return {"p": [[round(float(a), 2), round(float(b), 2)] for a, b in q], "z": round(top + 0.15, 2), "n": floors}
 
 
@@ -1275,6 +1341,32 @@ def start(cache):
     CACHE = Path(cache)
 
 
+def share(places):
+    """Two halls in one building of the map: what each made of the rest of it leaves out the other hall and is there once."""
+    def there(v, ring):
+        return Polygon([(a + v["at"][0], b + v["at"][1]) for a, b in ring]).buffer(0)
+
+    halls = {v["key"]: there(v, v["hall"]["ring"]) for v in places if "hall" in v}
+    done = []
+    for v in places:
+        near = [h for k, h in halls.items() if k != v["key"] and h.distance(Point(v["at"])) < 400]
+        near += [h for k, h in done if k != v["key"] and h.distance(Point(v["at"])) < 400]
+        houses = []
+        for h in v["houses"]:
+            g = there(v, h["o"])
+            if h["k"] == "annex" and any(g.intersection(o).area > 1.0 for o in near):
+                left = g.difference(unary_union(near).buffer(0.12, join_style="mitre"))
+                for part in parts_of(left.buffer(-1.6, join_style="mitre").buffer(1.6, join_style="mitre").intersection(left), 45.0):
+                    for one in no_holes(part):
+                        houses.append({**h, "o": ringlist(affinity.translate(one, -v["at"][0], -v["at"][1]), 0.1)})
+                        done.append((v["key"], one))
+                print(f"{v['key']}: a house of {g.area:.0f} m2 now {sum(there(v, q['o']).area for q in houses):.0f} m2 in {len(houses)}")
+            else:
+                houses.append(h)
+                done.append((v["key"], g))
+        v["houses"] = houses
+
+
 def main():
     what, cache, keys = sys.argv[1], sys.argv[2], sys.argv[3:]
     start(cache)
@@ -1290,6 +1382,7 @@ def main():
         old = {q["key"]: q for q in json.loads(OUT.read_text())["places"]}
         got = [q for k, q in {**old, **{g["key"]: g for g in got}}.items() if k in VENUES]
         got.sort(key=lambda q: list(VENUES).index(q["key"]))
+    share(got)
     OUT.write_text(json.dumps({"places": got}, separators=(",", ":")))
     print(len(got), "places", OUT.stat().st_size // 1024, "KB")
     if bad:

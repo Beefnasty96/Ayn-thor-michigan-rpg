@@ -41,7 +41,22 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	for y: Dictionary in yards:
 		_fence(out, w, y, done)
 	_free_gates(out)
+	_leave_out(out, Stadium.grounds(t))
 	return out
+
+
+## No fences through a stadium.
+static func _leave_out(out: Dictionary, areas: Array) -> void:
+	if areas.is_empty():
+		return
+	var kept := []
+	for run: Dictionary in out.runs:
+		for part: PackedVector2Array in _open(run.pts, areas):
+			var piece := run.duplicate()
+			piece.pts = part
+			kept.append(piece)
+	out.runs = kept
+	out.gates = (out.gates as Array).filter(func(g): return not areas.any(func(r): return Geometry2D.is_point_in_polygon((g.a + g.b) * 0.5, r)))
 
 
 ## Fences that were made longer to meet another one may run across a gate: takes that part out of them.

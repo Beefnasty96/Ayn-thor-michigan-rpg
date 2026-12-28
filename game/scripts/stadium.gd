@@ -404,6 +404,24 @@ static func holds(t: Dictionary, p: Vector2, beside := false) -> bool:
 	return false
 
 
+## Outlines of everything that is built at the places on a tile, with `grow` meters round it.
+static func grounds(t: Dictionary, grow := 0.7) -> Array:
+	var k := Vector2i(t.i, t.j)
+	var out := []
+	for v: Dictionary in near(k):
+		var o := shift(v, k)
+		var rings := (v.stands as Array).map(func(s): return outline(s, o))
+		rings.append_array((v.cut as Array).map(func(r): return local(v, k, r)))
+		rings.append_array((v.fields as Array).map(func(f): return local(v, k, f.pad)))
+		if v.has("hall"):
+			rings.append(local(v, k, v.hall.ring))
+		for ring: PackedVector2Array in rings:
+			for r: PackedVector2Array in Geometry2D.offset_polygon(ring, grow):
+				if not Geometry2D.is_polygon_clockwise(r):
+					out.append(r)
+	return out
+
+
 ## Roads and paths end where a place begins.
 static func clear_roads(t: Dictionary) -> void:
 	if not t.vec.has("roads") or t.has("stadium_roads"):

@@ -33,8 +33,8 @@ static func prepare(t: Dictionary) -> void:
 	var buildings: Array = t.vec.get("buildings", [])
 	for e: Dictionary in on_tile(t.i, t.j):
 		var bi := _at(buildings, Vector2(e.at[0], e.at[1]))
-		if bi < 0:
-			continue
+		if bi < 0 or buildings[bi].has("stadium") or buildings[bi].has("venue"):
+			continue  # (Stadium has its own, better shape for it.)
 		var old: Dictionary = buildings[bi]
 		var made := []
 		for n: Dictionary in e.new:

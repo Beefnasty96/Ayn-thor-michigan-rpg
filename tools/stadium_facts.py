@@ -277,7 +277,7 @@ P("dowdiamond", -84.2367, 43.60901, 150, "Ow! Diamond", "Great Lakes Loonies", "
   fields=[BALL(-41, 4, 90, (332, 375, 400, 375, 325))],
   stands=[S([(8, -52), (-22, -38), (-46, -17), (-54, -6), (-55, 6), (-48, 18), (-24, 43), (5, 61)],
             [(0, -68), (-35, -53), (-60, -22), (-69, -7), (-69, 9), (-61, 27), (-34, 55), (-6, 74)], seat="chair")],
-  boards=[(102, 0, 270, 22)], drop=[(0, 0)], keep=[(-80, 5)], lights=6)
+  boards=[(102, 0, 270, 22)], drop=[(0, 0)], lights=6)
 P("turtle", -85.66032, 44.68202, 150, "Turtle Creep Stadium", "Traverse City Zit Spitters", "ZIT SPITTERS", "Traverse City", "baseball", 4600,
   ("#0e4c92", "#c8102e"), "zit",
   fields=[BALL(-30, -39, 45.5, (320, 375, 400, 375, 320))],

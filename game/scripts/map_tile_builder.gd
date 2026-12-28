@@ -118,6 +118,7 @@ static func raw_height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	Stadium.prepare(t)                    # first: it takes buildings away, and the others remember numbers
 	Skywalks.prepare(t)
 	AllMart.level(t)
 	Hospital.level(t)
@@ -139,7 +140,6 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.uncover(t)
 	Hospital.uncover(t)
 	Mall.uncover(t)
-	Stadium.prepare(t)                    # first: it takes buildings away, and the others remember numbers
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	Mall.prepare(t)

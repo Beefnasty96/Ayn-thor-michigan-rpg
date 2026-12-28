@@ -130,6 +130,13 @@ func start(t: Dictionary, v_: Dictionary, occ: Dictionary) -> void:
 	for n in v.stands.size():
 		var ring := Stadium.outline(v.stands[n], _o)
 		_stands.append([ring, Stadium.box_of(ring), n])
+	for f: Dictionary in v.flights:
+		# Free-standing stairs, with room to walk up to them and off them.
+		var a := at(f.a)
+		var b := at(f.b)
+		var e := (b - a).normalized()
+		var w := e.orthogonal() * (float(f.w) * 0.5 + 0.1)
+		keep.append(PackedVector2Array([a - e * 1.2 - w, a - e * 1.2 + w, b + e * 2.4 + w, b + e * 2.4 - w]))
 
 
 func place() -> void:
@@ -1061,7 +1068,18 @@ func _bridge(g: Transform3D, x: float, door: Dictionary, z: float) -> void:
 	var w := Vector3(0.70, 0, 0)
 	rest.face(b - w, b + w, a + w, a - w, Vector3.UP, StadiumStands.PLANK)
 	rest.face(b - w - Vector3(0, 0.14, 0), b + w - Vector3(0, 0.14, 0), a + w - Vector3(0, 0.14, 0), a - w - Vector3(0, 0.14, 0), Vector3.DOWN, StadiumStands.PLANK_RISER)
-	StadiumMesh.solid_quad(solid, g * (a - w - Vector3(0, 0, 0.25)), g * (a + w - Vector3(0, 0, 0.25)), g * (b + w + Vector3(0, 0, 0.3)), g * (b - w + Vector3(0, 0, 0.3)))
+	# One walks on a slope over the rows, see StadiumStands: from there up to the last row and over, or straight to the door.
+	var p_: Array = s.p[i]
+	var deep := Vector2(p_[0], p_[1]).distance_to(Vector2(p_[2], p_[3]))
+	var on := minf(2.0, deep * 0.4)
+	var foot := Vector3(x, StadiumBuilder.seat_z(s, i, 1.0 - (on - minf(float(door.far), 0.0)) / deep) - z - 0.08, far + on)
+	var sill := a - Vector3(0, 0, 0.25)
+	if far < 1.3:
+		StadiumMesh.solid_quad(solid, g * (sill - w), g * (sill + w), g * (a + w), g * (a - w))
+		StadiumMesh.solid_quad(solid, g * (a - w), g * (a + w), g * (foot + w), g * (foot - w))
+	else:
+		StadiumMesh.solid_quad(solid, g * (sill - w), g * (sill + w), g * (b + w + Vector3(0, 0, 0.3)), g * (b - w + Vector3(0, 0, 0.3)))
+		StadiumMesh.solid_quad(solid, g * (b - w + Vector3(0, 0, 0.3)), g * (b + w + Vector3(0, 0, 0.3)), g * (foot + w), g * (foot - w))
 	if far < 0.6:
 		return
 	for side: float in [-1.0, 1.0]:

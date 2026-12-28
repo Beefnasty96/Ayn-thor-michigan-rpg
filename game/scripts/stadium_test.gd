@@ -55,6 +55,26 @@ static func _tris(what: Variant) -> int:
 	return 0
 
 
+## What else of the map stands where a place is.
+func _in_the_way(v: Dictionary, k: Vector2i, t: Dictionary) -> Array:
+	var out := []
+	var o := Stadium.shift(v, k)
+	var rings := (v.stands as Array).map(func(s): return Stadium.outline(s, o))
+	if v.has("hall"):
+		rings = [Stadium.local(v, k, v.hall.ring)]
+	for bi: int in t.vec.buildings.size():
+		var b: Dictionary = t.vec.buildings[bi]
+		if b.has("stadium") or b.has("sky"):
+			continue
+		var over := 0.0
+		for ring: PackedVector2Array in rings:
+			for part: PackedVector2Array in Geometry2D.intersect_polygons(ring, InteriorBuilder._ring(b)):
+				over += absf(InteriorBuilder._signed_area(part))
+		if over > 7.0:
+			out.append("building %d (%s, %.0f to %.0f m) stands in it with %.0f m2" % [bi, b.get("c", ""), b.b, b.t, over])
+	return out
+
+
 func _check(catalog: MapCatalog, v: Dictionary, shared: Dictionary, args: Dictionary) -> Array:
 	var k := Stadium.tile_of(v)
 	var t: Dictionary = WorldStreamer._source(catalog, k)
@@ -67,6 +87,7 @@ func _check(catalog: MapCatalog, v: Dictionary, shared: Dictionary, args: Dictio
 	var tile_ms := Time.get_ticks_msec() - before
 	if _tris(tile.stadium) == 0:
 		trouble.append("nothing outside")
+	trouble.append_array(_in_the_way(v, k, t))
 	var parts := 0
 	var rooms := 0
 	var inside := 0
@@ -170,6 +191,7 @@ func _go(main: Node, v: Dictionary) -> Array:
 func _settle(world: WorldStreamer, frames := 20) -> bool:
 	var since := Time.get_ticks_msec()
 	var calm := 0
+	world.update_interiors_now()
 	while Time.get_ticks_msec() - since < 25000:
 		await get_tree().process_frame
 		var here := world.tile_of(world.to_world(world.target.global_position))
@@ -209,6 +231,11 @@ func _paths(v: Dictionary, count: int, rng: RandomNumberGenerator) -> Array:
 			var b: Vector2 = mid.call(s, i, 1.0)
 			var l := a.distance_to(b)
 			var go := minf(l - 2.4, 14.0)
+			# (Some press boxes stand over the last rows.)
+			for box: Dictionary in v.boxes:
+				var ring := PackedVector2Array((box.p as Array).map(func(p): return _p(p)))
+				while go > 0.0 and Geometry2D.is_point_in_polygon(a.lerp(b, (go + 2.9) / l), Geometry2D.offset_polygon(ring, 0.6)[0]):
+					go -= 0.3
 			if go < 1.0:
 				continue
 			var t0 := 1.3 / l
@@ -321,6 +348,13 @@ func _walk(main: Node, args: Dictionary, list: Array) -> void:
 				continue
 			var hit := player.get_last_slide_collision()
 			var at := world.to_world(player.global_position) - _at(v, Vector2.ZERO)
+			var ahead := []
+			for high: float in [0.05, 0.2, 0.5, 1.0, 1.6, 2.1]:
+				var p := player.global_position + Vector3(0, high, 0)
+				var ray := PhysicsRayQueryParameters3D.create(p, p + Vector3(way.x, 0, -way.y) * 3.0, player.collision_mask, [player.get_rid()])
+				var there := player.get_world_3d().direct_space_state.intersect_ray(ray)
+				ahead.append(snappedf(p.distance_to(there.position), 0.01) if not there.is_empty() else INF)
+			print("    ahead at 0.05, 0.2, 0.5, 1.0, 1.6, 2.1 m: ", ahead)
 			print("  %s stuck: %s at %s, %.2f of %.2f m, %.2f up instead of %.2f, now %s%s" % [v.key, e.what, (e.from as Vector2).snappedf(0.1), best, e.far, y, e.up, at.snappedf(0.1),
 				"" if hit == null else ", against %s normal %s" % [str(hit.get_collider().get_path()).right(48), hit.get_normal().snappedf(0.01)]])
 		all_ok += ok
@@ -387,6 +421,7 @@ func _spots(v: Dictionary, looks: PackedStringArray, skip: int) -> Array:
 					var o := Vector2(u.y, -u.x) if area > 0.0 else Vector2(-u.y, u.x)
 					var p := a + u * float(e[1])
 					out.append([look, p + o.rotated(0.4) * 24.0, float(v.hall.street) + 1.8, p, float(v.hall.street) + 4.5])
+					out.append(["door", p + o * 6.0 - u * 1.0, float(v.hall.street) + 1.7, p, float(v.hall.street) + 1.5])
 					out.append(["entry", p - o * 9.0 + u * 2.0, float(v.hall.street) + 1.7, p, float(v.hall.street) + 1.7])
 				else:
 					for s: Dictionary in v.stands:
