@@ -15,7 +15,7 @@ varying flat vec4 v_state;    // rust, blood, lights, dust
 varying vec4 v_at;            // place on the car, how far from the eye
 varying vec3 v_uv;            // on the face it belongs to; z = how badly it is dented
 
-#define INDOORS max(step(6.5, v_col.a), step(5.5, v_col.a) * step(v_at.y, 1.35))
+#define IN_VEHICLE max(step(6.5, v_col.a), step(5.5, v_col.a) * step(v_at.y, 1.35))
 #include "res://shaders/sunlight.gdshaderinc"
 
 vec3 linear(vec3 c) {

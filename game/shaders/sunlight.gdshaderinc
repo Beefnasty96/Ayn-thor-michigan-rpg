@@ -4,13 +4,13 @@
 // that already goes wrong some pixels away: a black square on whatever hides the sun.
 //
 // Before #include: #define SHINE x for a surface that shines (what SPECULAR is, a number or a varying), #define WRAP for light
-// that goes a little round the edges (diffuse_lambert_wrap), #define INDOORS x where x is 1.0 for what is inside a vehicle: it
+// that goes a little round the edges (diffuse_lambert_wrap), #define IN_VEHICLE x where x is 1.0 for what is inside a vehicle: it
 // gets a little of the sun evenly, as shadows in such a small room only flicker.
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
-#ifdef INDOORS
-	float there = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 0.14, INDOORS) : ATTENUATION;
+#ifdef IN_VEHICLE
+	float there = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 0.14, IN_VEHICLE) : ATTENUATION;
 #else
 	float there = ATTENUATION;
 #endif
