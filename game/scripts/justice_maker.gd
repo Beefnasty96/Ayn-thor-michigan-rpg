@@ -8,7 +8,7 @@ const PAD := Color(0.24, 0.34, 0.30, K.LEATHER / 255.0)
 const FOAM_PAD := Color(0.16, 0.28, 0.46, K.LEATHER / 255.0)
 const WOOL := Color(0.46, 0.45, 0.42, K.KNIT / 255.0)
 const PRISON := Color(0.86, 0.36, 0.08, K.CLOTH / 255.0)
-const GUNMETAL := Color(0.13, 0.135, 0.145, K.PLASTIC / 255.0)
+const GUN_BLACK := Color(0.13, 0.135, 0.145, K.PLASTIC / 255.0)
 const KEVLAR := Color(0.09, 0.10, 0.13, K.CLOTH / 255.0)
 const SHELL := Color(0.09, 0.10, 0.12, K.ENAMEL / 255.0)
 const HIVIS := Color(0.80, 0.86, 0.16, K.CLOTH / 255.0)
@@ -369,7 +369,7 @@ func _pd_mugcam() -> void:
 		rod(Vector3(m, 0.75, m), Vector3(m + cos(a) * 0.24, 0.01, m + sin(a) * 0.24), 0.013, BLACK, 5)
 	rod(Vector3(m, 0.65, m), Vector3(m, 1.40, m), 0.018, DARK_STEEL, 6)
 	soft(m - 0.08, m + 0.08, 1.38, 1.50, m - 0.06, m + 0.04, 0.012, BLACK)
-	rod(Vector3(m, 1.44, m + 0.04), Vector3(m, 1.44, m + 0.13), 0.042, GUNMETAL, 9)
+	rod(Vector3(m, 1.44, m + 0.04), Vector3(m, 1.44, m + 0.13), 0.042, GUN_BLACK, 9)
 	rod(Vector3(m, 1.44, m + 0.13), Vector3(m, 1.44, m + 0.132), 0.034, MURKY, 9)
 	soft(m - 0.16, m + 0.16, 1.54, 1.62, m - 0.03, m + 0.02, 0.01, LIT)
 
@@ -420,7 +420,7 @@ func _pd_restraint() -> void:
 ## Rows of small steel doors, each with its number and lock. "grid": how many across and up.
 func _pd_lockers() -> void:
 	var grid: Array = _d.grid
-	var c := _paint(K.STEEL) if String(_d.id) != "pd_gunbox" else GUNMETAL
+	var c := _paint(K.STEEL) if String(_d.id) != "pd_gunbox" else GUN_BLACK
 	var foot := 0.08 if not _d.has("hang") else 0.0
 	box(0, _w, foot, _h, 0, _dp - 0.02, c, ALL & ~FRONT)
 	if foot > 0.0:
@@ -537,7 +537,7 @@ func _pd_camera() -> void:
 
 ## A long gun that stands at x, its butt at y. kind: 0 a patrol rifle, 1 a shotgun, 2 one with a scope.
 func _long_gun(x: float, y: float, z: float, kind: int) -> void:
-	var g := GUNMETAL
+	var g := GUN_BLACK
 	if kind == 1:
 		var wood := _tone(Color(0.36, 0.22, 0.13), K.WALNUT) if rng.randf() < 0.5 else g
 		soft(x - 0.022, x + 0.022, y, y + 0.30, z - 0.05, z + 0.055, 0.015, wood)
@@ -579,8 +579,8 @@ func _pd_rifles() -> void:
 		if rng.randf() < 0.35:
 			continue
 		var x := 0.12 + q * 0.22
-		soft(x - 0.09, x + 0.09, 1.70, 1.735, 0.03, 0.055, 0.006, GUNMETAL)
-		soft(x + 0.035, x + 0.08, 1.60, 1.71, 0.03, 0.055, 0.008, GUNMETAL)
+		soft(x - 0.09, x + 0.09, 1.70, 1.735, 0.03, 0.055, 0.006, GUN_BLACK)
+		soft(x + 0.035, x + 0.08, 1.60, 1.71, 0.03, 0.055, 0.008, GUN_BLACK)
 	for q in int((_w - 0.1) / 0.16):
 		if rng.randf() < 0.7:
 			soft(0.05 + q * 0.16, 0.18 + q * 0.16, 1.38, 1.46, 0.08, _dp - 0.10, 0.008, _tone(St.pick(rng, [Color(0.60, 0.20, 0.14), Color(0.20, 0.30, 0.50), Color(0.62, 0.52, 0.32)]), K.CARDBOARD))
@@ -637,8 +637,8 @@ func _pd_riot() -> void:
 		var x := 0.06 + (_w - 0.12) * (q + 0.5) / n
 		if rng.randf() < 0.85:
 			inside(Transform3D(Basis(Vector3.RIGHT, -0.08), Vector3(x, 0.14, _dp - 0.06)), func():
-				soft(-0.17, 0.17, 0.0, 1.25, -0.03, 0.0, 0.014, _tone(Color(0.52, 0.62, 0.68), K.ENAMEL) if q % 3 else GUNMETAL)
-				box(-0.15, 0.15, 0.66, 0.80, 0.0, 0.003, GUNMETAL, FRONT)
+				soft(-0.17, 0.17, 0.0, 1.25, -0.03, 0.0, 0.014, _tone(Color(0.52, 0.62, 0.68), K.ENAMEL) if q % 3 else GUN_BLACK)
+				box(-0.15, 0.15, 0.66, 0.80, 0.0, 0.003, GUN_BLACK, FRONT)
 				box(-0.12, 0.12, 0.70, 0.76, 0.003, 0.005, PAPER, FRONT)
 				box(-0.15, 0.15, 0.95, 1.05, 0.0, 0.003, MURKY, FRONT))
 		if rng.randf() < 0.85:
@@ -690,7 +690,7 @@ func _pd_radios() -> void:
 		detail(false)
 		if gone:
 			continue
-		soft(x - 0.03, x + 0.03, 0.10, 0.27, 0.08, 0.13, 0.008, GUNMETAL)
+		soft(x - 0.03, x + 0.03, 0.10, 0.27, 0.08, 0.13, 0.008, GUN_BLACK)
 		rod(Vector3(x - 0.018, 0.27, 0.105), Vector3(x - 0.018, 0.44, 0.105), 0.007, BLACK, 5)
 
 
@@ -969,7 +969,7 @@ func _pd_history() -> void:
 					turned(x, _dp * 0.5, [Vector2(0.05, y), Vector2(0.05, y + 0.05), Vector2(0.015, y + 0.07), Vector2(0.015, y + 0.12), Vector2(0.06, y + 0.17), Vector2(0.07, y + 0.26), Vector2(0.0, y + 0.18)], 9, GILDED)
 				2: print_front(x - 0.12, x + 0.12, y + 0.04, y + 0.28, 0.03, _pic(_l.get("emblem", "PD_BADGE")))
 				_:
-					soft(x - 0.12, x + 0.12, y + 0.10, y + 0.13, 0.10, 0.13, 0.008, GUNMETAL)
+					soft(x - 0.12, x + 0.12, y + 0.10, y + 0.13, 0.10, 0.13, 0.008, GUN_BLACK)
 					soft(x + 0.05, x + 0.10, y + 0.01, y + 0.11, 0.10, 0.13, 0.010, _tone(Color(0.40, 0.24, 0.14), K.WALNUT))
 	detail(true)
 	print_front(_w * 0.5 - 0.22, _w * 0.5 + 0.22, 0.10, 0.54, _dp + 0.002, _pic(_l.get("emblem", "PD_BADGE")))
