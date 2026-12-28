@@ -18,6 +18,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
   mcfatface.py    where every McFatface, Clown Bitch, Taco Shell and Burger Queen stands (Overture Maps and OpenStreetMap)
   weed_shops.py   where every 420 Blaze It and Pothead Express stands, the same way
+  gun_pawn.py     where every gun store and pawn shop of the eight parody chains stands, the same way
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
@@ -610,6 +611,7 @@ godot --headless --path game -- --homes=scan --to=4      # furnishes real homes:
 godot --headless --path game -- --homes=scan --kind=office --to=4        # the same for offices
 godot --headless --path game -- --homes=scan --kind=mcfatface --to=2     # ... for McFatface (--real=all: the real ones in the downloaded packs)
 godot --headless --path game -- --homes=scan --kind=weed --to=2          # ... for 420 Blaze It and Pothead Express, likewise
+godot --headless --path game -- --homes=scan --kind=gunpawn --to=2       # ... for the gun stores and pawn shops, likewise
 godot --headless --path game -- --allmart=scan           # builds every All-Mart in the downloaded packs, says what is missing (--draw=DIR: floor plans)
 godot --headless --path game -- --enter=allmart --at=-85.632646,44.728112 --search=1     # walks through a whole store, searches everything
 godot --headless --path game -- --enter=house --search=9 # walks through a house and 8 homes near it, searches everything
@@ -761,6 +763,32 @@ the state and writes `game/data/weed_shops.json`. No map rebuild.
 * A quarter of them share a building with other shops: those get their part of the row, a door and a sign.
 * The prints are on a sheet of their own, `weed_color.jpg`, drawn by `tools/make_weed_textures.py`. A vertex color with alpha 1
   shows one of them (`WeedSkins.of()`), so everything else needs an alpha below that.
+
+## Gun stores and pawn shops
+![The eight chains](docs/screenshots/gunpawn/outside.jpg)
+![Inside](docs/screenshots/gunpawn/inside.jpg)
+
+Every gun store and pawn shop in Michigan belongs to one of eight chains: 284 gun stores and 175 pawn shops.
+`tools/gun_pawn.py` finds the real ones in Overture Maps and OpenStreetMap, deals the names out evenly over the state and
+writes `game/data/gun_pawn.json`. No map rebuild.
+
+| Sells guns | | Lends money | |
+|---|---|---|---|
+| **Right to Bare Arms** | a log lodge run by a bear with very big arms | **The Prawn Shop** | a harbor shack, the prawn wears a monocle |
+| **Granny Get Your Gun** | a pink cottage, cookies with every gun | **Pawn of the Dead** | a haunted house, they buy from anybody |
+| **The Second Amendmint** | mint green and candy stripes | **Pawnography** | red curtains, and behind them lawn mowers |
+| **The Compensator** | black, chrome and flames, a tiny man with a huge gun | **Hock-a-Loogie** | a saloon, mind the spittoons |
+
+* **Outside** each has its own front, mascot, road sign and, on some roofs, a giant of what it is known for. Windows only by
+  the door (`gun_pawn.gd` plans a shop, `gun_pawn_exterior.gd` builds what stands outside).
+* **The big hunting stores** (Cabela's, Bass Pro and the like) are all a Right to Bare Arms, with departments, tents, boats,
+  trophies and a stuffed bear on a rock.
+* **Inside** a glass counter with guns or pledges behind it, shelves, tables, and one thing no other chain has: the bear's
+  weight bench, an open coffin, the largest revolver in the state. Behind that a gunsmith or a repair shop, a shooting range,
+  the vault, ammo or other people's things up to the ceiling, a classroom or a loan office, crew room, office and restrooms.
+  82 designs of their own (`furniture_gun_pawn.gd`, `gun_pawn_maker.gd`, `gun_pawn_furnish.gd`), 56 can be searched.
+* Shops in a row or a strip mall get their part of the building, a door and a sign, like the weed shops.
+* The prints are on the weed shops' sheet, drawn by `tools/gun_pawn_prints.py`. Chain n's print is `W.of(layer + 12 * n)`.
 
 ## Weijer
 ![A Weijer outside](docs/screenshots/weijer/outside.jpg)

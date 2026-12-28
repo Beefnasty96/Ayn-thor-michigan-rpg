@@ -112,6 +112,8 @@ func _make(role: String, use: String) -> Dictionary:
 			_burgers(f, role)
 		"wd_sales", "wd_lounge", "wd_back", "wd_vault", "wd_grow", "wd_dry", "wd_stock", "wd_crew", "wd_office", "wd_restroom":
 			_weed(f, role)
+		"gp_sales", "gp_hall", "gp_smith", "gp_armory", "gp_ammo", "gp_range", "gp_class", "gp_bench", "gp_pledges", "gp_odd", "gp_loans", "gp_crew", "gp_office", "gp_restroom":
+			_gun_pawn(f, role, theme - GunPawn.FIRST)
 		"vv_bay", "vv_paint", "vv_store", "vv_lobby", "vv_office", "vv_restroom":
 			_mechanic(f, role)
 		"am_sales", "am_stock", "am_back", "am_cooler", "am_crew", "am_office", "am_restroom":
@@ -575,6 +577,80 @@ func _burgers(f: Dictionary, role: String) -> void:
 		_:
 			f.wall = _t(S.PAINT, pick(PALE))
 			f.floor = _t(S.VCT, pick(VCT))
+
+
+## A gun store or a pawn shop: the sales floor of each chain is its own world, the back is a back.
+func _gun_pawn(f: Dictionary, role: String, chain: int) -> void:
+	f.skirt = SKIRT_NONE
+	match role:
+		"gp_sales", "gp_hall", "gp_loans", "gp_class":
+			f.skirt = SKIRT_DARK
+			match chain:
+				GunPawn.BARE_ARMS:
+					f.wall = _t(S.KNOTTY_PINE, Color(0.80, 0.58, 0.38))
+					_low(f, S.FIELDSTONE if role != "gp_loans" else S.WOOD_PANEL, Color(0.60, 0.56, 0.52), 0.95)
+					f.floor = _t(S.WIDE_PLANK, Color(0.56, 0.38, 0.24))
+					f.ceiling = _t(S.CEILING_BOARDS, Color(0.66, 0.46, 0.30))
+				GunPawn.GRANNY:
+					f.wall = _t(S.WP_ROSES, Color(0.98, 0.84, 0.88))
+					_low(f, S.BEADBOARD, Color(0.96, 0.94, 0.93), 1.0)
+					f.floor = _t(S.CARPET_HOTEL, Color(0.86, 0.54, 0.64))
+					f.ceiling = _t(S.PAINT, Color(0.97, 0.93, 0.94))
+				GunPawn.MINT:
+					f.wall = _t(S.WP_STRIPE, Color(0.72, 0.94, 0.84))
+					_low(f, S.RAISED_PANEL, Color(0.95, 0.97, 0.95), 1.0)
+					f.floor = _t(S.CHECKER, Color(0.80, 1.0, 0.90))
+					f.ceiling = _t(S.TIN, Color(0.94, 0.97, 0.95))
+				GunPawn.COMPENSATOR:
+					f.wall = _t(S.PAINT, Color(0.24, 0.23, 0.23))
+					_low(f, S.DIAMOND_PLATE, Color(0.60, 0.61, 0.63), 1.15)
+					f.floor = _t(S.EPOXY, Color(0.30, 0.30, 0.31))
+					f.ceiling = _t(S.METAL_DECK, Color(0.30, 0.30, 0.31))
+				GunPawn.PRAWN:
+					f.wall = _t(S.BEADBOARD, Color(0.62, 0.84, 0.86))
+					_low(f, S.SHIPLAP, Color(0.92, 0.94, 0.93), 1.0)
+					f.floor = _t(S.OLD_PLANKS, Color(0.66, 0.60, 0.52))
+					f.ceiling = _t(S.CEILING_BOARDS, Color(0.86, 0.90, 0.90))
+				GunPawn.DEAD:
+					f.wall = _t(S.WP_DAMASK, Color(0.44, 0.34, 0.54))
+					_low(f, S.RAISED_PANEL, Color(0.24, 0.18, 0.24), 1.1)
+					f.floor = _t(S.FLAGSTONE if role != "gp_loans" else S.OLD_PLANKS, Color(0.48, 0.48, 0.52))
+					f.ceiling = _t(S.PLASTER_CRACKED, Color(0.44, 0.44, 0.46))
+				GunPawn.PAWNO:
+					f.wall = _t(S.WP_DECO, Color(0.62, 0.16, 0.34))
+					_low(f, S.PAINT, Color(0.16, 0.09, 0.13), 1.0)
+					f.floor = _t(S.CARPET_ARCADE, Color(0.84, 0.50, 0.74))
+					f.ceiling = _t(S.PAINT, Color(0.16, 0.12, 0.16))
+				_:
+					f.wall = _t(S.BARN_BOARD, Color(0.76, 0.58, 0.42))
+					_low(f, S.WOOD_PANEL, Color(0.52, 0.34, 0.22), 1.0)
+					f.floor = _t(S.OLD_PLANKS, Color(0.58, 0.43, 0.29))
+					f.ceiling = _t(S.CEILING_BOARDS, Color(0.60, 0.44, 0.30))
+		"gp_smith", "gp_bench":
+			f.wall = _t(S.CMU_PAINTED, Color(0.80, 0.80, 0.76))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.56, 0.55, 0.52))
+			f.ceiling = _t(S.METAL_DECK, Color(0.72, 0.72, 0.70))
+		"gp_armory", "gp_pledges":
+			f.wall = _t(S.METAL_PANEL, Color(0.52, 0.54, 0.56))
+			f.floor = _t(S.DIAMOND_PLATE, Color(0.52, 0.53, 0.55))
+			f.ceiling = _t(S.METAL_DECK, Color(0.60, 0.61, 0.62))
+		"gp_ammo", "gp_odd":
+			f.wall = _t(S.CMU, Color(0.70, 0.69, 0.66))
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.52, 0.51, 0.48))
+			f.ceiling = _t(S.METAL_DECK, Color(0.62, 0.62, 0.60))
+		"gp_range":
+			# Foam on everything, and what the bullets left.
+			f.wall = _t(S.ACOUSTIC, Color(0.30, 0.31, 0.32))
+			_low(f, S.CMU_PAINTED, Color(0.50, 0.50, 0.48), 1.0)
+			f.floor = _t(S.RUBBER, Color(0.32, 0.32, 0.33))
+			f.ceiling = _t(S.ACOUSTIC, Color(0.26, 0.26, 0.27))
+		"gp_restroom":
+			_low(f, S.TILE_SQUARE, [Color(0.60, 0.48, 0.36), Color(0.94, 0.66, 0.76), Color(0.60, 0.88, 0.76), Color(0.24, 0.24, 0.26), Color(0.36, 0.66, 0.70), Color(0.42, 0.52, 0.36), Color(0.74, 0.22, 0.46), Color(0.70, 0.56, 0.36)][posmod(chain, 8)], 2.1)
+			f.floor = _t(S.TILE_MOSAIC, pick(TILES))
+		_:
+			f.floor = _t(S.CARPET_TILES if role == "gp_office" else S.VCT, Color(0.60, 0.58, 0.55))
+			if role == "gp_office":
+				_low(f, S.WOOD_PANEL, Color(0.50, 0.34, 0.22), 1.1)
 
 
 ## The rooms of a 420 Blaze It or a Pothead Express.

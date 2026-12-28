@@ -11,7 +11,7 @@ const NO_VEG := 128
 
 const RAMP_LIFT := 0.0205
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic", Mall.KIND]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -131,6 +131,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.prepare(t)
 	Mall.prepare(t)
 	WeedShop.prepare(t)
+	GunPawn.prepare(t)
 	Hospital.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
@@ -138,6 +139,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	McFatface.rename(buildings, listings)
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
+	GunPawn.rename(buildings, listings)
 	Hospital.rename(buildings, listings)
 	Mall.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
@@ -187,11 +189,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
+		out["gunpawn"] = GunPawnExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		var fittings := []
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "gunpawn", "vulvalean", "hospital", "mall"]:
 			if out[chain].has("tris"):
 				fittings.append(out[chain].tris)
 				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
