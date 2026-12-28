@@ -5,6 +5,8 @@ extends RefCounted
 ## game. Safe on worker threads.
 
 const TILE := 1000.0
+const FEW := 0.2                       ## of the cars that would stand at a military base elsewhere
+const NEAR_BASE := 60.0                ## so far around its buildings
 const STREETS := ["motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street"]
 const CELL := 16.0
 const LANE := 2.9                    ## width of a new driveway, meters
@@ -39,6 +41,7 @@ var edges := {}                      ## the curbs and sidewalks, see StreetEdges
 var in_bay := false                  ## the car that is put now goes in a marked spot at the curb
 var trunks := {}
 var runs: Array = []
+var bases := []                        ## boxes around the buildings of military bases, see _at_a_base()
 var fences := {}                     ## CELL -> [a, b, ...]
 var roads := {}                      ## CELL -> [[a, b, half width, is it a street, number of the road], ...]
 var lanes := []                      ## the new driveways: {"line": from the street to its end, "bi", "road", "garage": building or -1}
@@ -403,6 +406,17 @@ func _engines() -> void:
 				out[-1]["floor"] = float(plans[bi].floor)
 
 
+## Beside a building of a base? There are only a few cars.
+func _at_a_base(p: Vector2) -> bool:
+	if bases.is_empty():
+		bases.append(Rect2())
+		for h: Dictionary in Hospital.near(Vector2i(t.i, t.j), NEAR_BASE, Military.SET):
+			if h.k != "g":
+				var b: Rect2 = h.box
+				bases.append(Rect2(b.position.x - t.i * TILE, (t.j + 1) * TILE - b.end.y, b.size.x, b.size.y).grow(NEAR_BASE))
+	return bases.any(func(b: Rect2): return b.has_point(p))
+
+
 ## Rows of army trucks in the yards of a base (Military), and what else stands on its ground.
 func _on_base() -> void:
 	for h: Dictionary in Military.grounds(Vector2i(t.i, t.j)):
@@ -536,6 +550,8 @@ func _put(kind: String, at: Vector2, way: Vector2, how: String, home: String, rn
 	var s := CarCatalog.shape(kind)
 	var half := float(s.long) * 0.5
 	var wide := float(s.wide) * 0.5
+	if how != "fleet" and _at_a_base(at) and rng.randf() > FEW:
+		return false
 	if not _room(at, way, half, wide, more, on_street, tight):
 		return false
 	_take_place(at - way * half, at + way * half, wide)

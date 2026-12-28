@@ -37,8 +37,8 @@ const BLIND := ["ammo", "warehouse", "storage", "boats", "hangar"]
 const HIGH := ["drill", "motor", "gym"]
 ## What parks behind the big doors: [how many of the doors, at most, kinds].
 const PARKED := {
-	"motor": [0.55, 4, ["dumvee", "oshgosh", "dumvee_cargo", "dumvee_gun", "blast_buggy", "dumvee"]], "drill": [1.0, 1, ["dumvee", "dumvee_cargo", "dumvee_gun"]],
-	"warehouse": [0.22, 1, ["dumvee_cargo", "oshgosh"]], "hangar": [0.0, 0, []], "boats": [0.5, 1, ["silveradont_wt", "f_minus"]]}
+	"motor": [0.15, 1, ["bumvee", "oshgosh", "bumvee_cargo", "bumvee_gun", "blast_buggy", "bumvee"]], "drill": [0.25, 1, ["bumvee", "bumvee_cargo", "bumvee_gun"]],
+	"warehouse": [0.05, 1, ["bumvee_cargo", "oshgosh"]], "hangar": [0.0, 0, []], "boats": [0.15, 1, ["silveradont_wt", "f_minus"]]}
 
 
 static func is_base(b: Dictionary) -> bool:

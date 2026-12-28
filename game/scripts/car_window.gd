@@ -403,7 +403,11 @@ func _draw_car() -> void:
 	piece.call("battery", c0 * 0.66, c0 * 0.90, 0.36, 0.60)
 	piece.call("windshield", c0, maxf(c1, c0 + 0.3) - 0.03, -half + 0.22, half - 0.22)
 	piece.call("back_glass", minf(b0 + 0.03, float(sh.long) - 0.40), maxf(b1, b0 + 0.25), -half + 0.24, half - 0.24)
-	piece.call("trunk", maxf(b1, b0 + 0.25) + 0.05 if not sh.has("cargo") else float(sh.long) - 0.50, float(sh.long) - 0.24, -half + 0.22, half - 0.22)
+	if sh.has("camper"):
+		var g: Rect2 = sh.camper.gate
+		piece.call("trunk", g.position.x, g.end.x, half - 0.16, half)
+	else:
+		piece.call("trunk", maxf(b1, b0 + 0.25) + 0.05 if not sh.has("cargo") else float(sh.long) - 0.50, float(sh.long) - 0.24, -half + 0.22, half - 0.22)
 	piece.call("gas_tank", b0 - 0.75, b0 - 0.15, -0.42, 0.10)
 	piece.call("muffler", b0 - 0.75, b0 - 0.15, 0.20, 0.42)
 	piece.call("head_l", 0.03, 0.22, -half + 0.04, -half + 0.42)

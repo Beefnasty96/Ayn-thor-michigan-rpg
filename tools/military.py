@@ -507,8 +507,10 @@ def walls(s, top, luck):
 
 AIRCRAFT = {"warthog": (17.5, 16.3), "tanker": (39.9, 41.5), "hawk": (16.4, 19.8), "rescue": (16.4, 19.8)}
 # What stands on the apron of which base: kind, how many.
-ON_APRON = {"Selfridge Air National Guard Base": [("warthog", 11), ("tanker", 5), ("hawk", 3)], "Alpena Combat Readiness Training Center": [("warthog", 4), ("hawk", 2)], "Battle Creek Air National Guard Base": [("hawk", 2)],
-            "Grayling Army Airfield": [("hawk", 5)], "Grand Ledge Army Aviation Support Facility": [("hawk", 5)], "Coast Guard Air Station Traverse City": [("rescue", 2)], "Coast Guard Air Station Detroit": [("rescue", 1)],
+# Few: Chris wants about a fifth of what would stand on a full one.
+FEW = 0.16
+ON_APRON = {"Selfridge Air National Guard Base": [("warthog", 2), ("tanker", 1), ("hawk", 1)], "Alpena Combat Readiness Training Center": [("warthog", 1)], "Battle Creek Air National Guard Base": [("hawk", 1)],
+            "Grayling Army Airfield": [("hawk", 1)], "Grand Ledge Army Aviation Support Facility": [("hawk", 1)], "Coast Guard Air Station Traverse City": [("rescue", 1)], "Coast Guard Air Station Detroit": [("rescue", 1)],
             "Coast Guard Air Facility Muskegon": [("rescue", 1)]}
 
 
@@ -554,7 +556,7 @@ def row_of_cars(lots, blocked, polys, kinds, many, luck, reach=70.0):
             e = ht.frame(q)[3] if q is not None else e0
             for e in (e, np.array([-e[1], e[0]])):
                 n = np.array([-e[1], e[0]])
-                for want in (many, max(3, many // 2)):
+                for want in (many,):
                     long_ = want * pitch + 1
                     area = q if q is not None else p.buffer(34)
                     x0, y0, x1, y1 = area.bounds
@@ -619,11 +621,12 @@ def outside(places, sites, polys, fences, gates, roads, aprons, taxi, lots, wate
     taken = [shapely.Point(t[1], t[2]).buffer(AIRCRAFT[t[0]][1] * 0.6) for t in things]
     # Vehicles beside those who repair them, the armories, and some on every base.
     if a in "afn" or a == "c":
-        green = {"a": ["dumvee", "dumvee_cargo", "dumvee", "dumvee_gun", "oshgosh", "oshgosh", "blast_buggy"], "f": ["dumvee", "dumvee_cargo", "oshgosh", "dumvee"], "n": ["dumvee_gun", "dumvee", "dumvee_cargo", "oshgosh"], "c": ["silveradont_wt", "silveradont_wt", "f_minus"]}[a]
+        green = {"a": ["bumvee", "bumvee_cargo", "bumvee", "bumvee_gun", "oshgosh", "oshgosh", "blast_buggy"], "f": ["bumvee", "bumvee_cargo", "oshgosh", "bumvee"], "n": ["bumvee_gun", "bumvee", "bumvee_cargo", "oshgosh"], "c": ["silveradont_wt", "silveradont_wt", "f_minus"]}[a]
         for s in sorted(sites, key=lambda s: ({"motor": 0, "armory": 0, "reserve": 0, "station": 0, "hq": 1}.get(s["k"], 2), sc.luck("cars", s["x"]))):
-            if len(cars) >= 64:
+            if len(cars) >= 13:
                 break
-            many = {"motor": 9, "armory": 7, "reserve": 6, "warehouse": 4, "barracks": 0, "hq": 3, "station": 2, "ops": 3}.get(s["k"], 0)
+            many = {"motor": 9, "armory": 7, "reserve": 6, "warehouse": 4, "barracks": 0, "hq": 3, "station": 2, "ops": 3}.get(s["k"], 0) * FEW
+            many = int(many + sc.luck("few", s["x"]))
             p = [polys[k] for q in places if q.get("site") is s for k in q["b"][:1]]
             if not many or not p or s["k"] in ("warehouse",) and sc.luck("cars", s["x"]) < 0.55:
                 continue

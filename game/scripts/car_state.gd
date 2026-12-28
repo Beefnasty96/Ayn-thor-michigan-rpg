@@ -229,6 +229,8 @@ func could_have(part: String) -> bool:
 
 ## What a part is called on this car.
 func called(part: String) -> String:
+	if part == "trunk" and CarCatalog.shape(kind).has("camper"):
+		return "Camper door"
 	return "Back door" if part == "trunk" and CarCatalog.walk_in(kind) else PARTS[part].n
 
 

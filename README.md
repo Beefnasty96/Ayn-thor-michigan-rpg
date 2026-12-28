@@ -1438,7 +1438,7 @@ more share their building with the police; those have a hall for the engines too
   (pictures with the big doors up), see `fire_test.gd`.
 
 ## Military bases
-![Battle Creek Air National Guard Base](docs/screenshots/military/base.jpg)
+![Selfridge and Fort Custer](docs/screenshots/military/base.jpg)
 ![Humvees that are not called that](docs/screenshots/military/vehicles.jpg)
 ![Aircraft, a tank, a howitzer and a response boat](docs/screenshots/military/aircraft.jpg)
 ![Hangar, barracks, arms room and drill floor](docs/screenshots/military/rooms.jpg)
@@ -1451,9 +1451,11 @@ Headquarters in Lansing and the Coast Guard's air stations. Then every armory, r
 - **Outside**: real names on the walls and on the sign at the road, a number on every building of a base, flags, the control tower at Selfridge,
   ammunition bunkers under grass, and where the map knows a fence, that fence with razor wire, its gates and warnings. Camp Grayling and Fort
   Custer are open, as they are.
-- **Vehicles**: the Dumvee (with four doors, with a gun turret, with a canvas bed), the Oshgosh six-wheel truck, the Blast Buggy, and the Bummer, the one people
-  bought to drive to the mall. They stand in rows in the motor pools and in the repair bays, they drive, have parts, and army
+- **Vehicles**: the Bum Vee (with four doors, with a gun turret, with a canvas bed), the Oshgosh six-wheel truck, the Blast Buggy, and the Bummer, the one people
+  bought to drive to the mall. About 145 army vehicles stand on all bases together, mostly alone or in pairs. They drive, have parts, and army
   things in the back. The turret guns are decoration.
+- **The Bum Vee Camper** is the rarest vehicle in the game: 3 among 47,700 cars in a test around Lansing, Detroit and Grand Rapids, likelier in
+  the country and on open roads. Its door is at the side, with steps. One walks in, places furniture, sleeps over the cab, and drives off with all of it.
 - **On the ground and in the hangars**: attack jets, tankers, army and Coast Guard helicopters, tanks and howitzers on their slabs. One can't fly them.
 - **Inside**, 41 kinds of rooms: drill floors, repair bays, hangars, open bays with bunks and footlockers, arms rooms, supply, operations with the map
   table, radio rooms, mess halls, gyms, chapels, clinics, exchanges, classrooms. 32 new pieces of furniture, no new textures.

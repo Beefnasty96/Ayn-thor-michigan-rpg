@@ -166,7 +166,8 @@ func _small_things() -> void:
 	# Shackles to tow it by.
 	for side: float in [-1.0, 1.0]:
 		var o := side * m.hw * 0.30
-		m.tube(m._v(o - 0.05, m.b0 + 0.12, -0.13), m._v(o + 0.05, m.b0 + 0.12, -0.13), 0.035, CarMaker.SOLID, CarMaker.STEEL * 0.5, 6, true)
+		if not s.has("hull"):
+			m.tube(m._v(o - 0.05, m.b0 + 0.12, -0.13), m._v(o + 0.05, m.b0 + 0.12, -0.13), 0.035, CarMaker.SOLID, CarMaker.STEEL * 0.5, 6, true)
 		# Two whips that swing when it drives.
 		if side < 0.0 or how == "gun":
 			var z := m.L - 0.35 if not truck else float(s.s_back) - 0.10
@@ -181,15 +182,19 @@ func _small_things() -> void:
 	var words: String = m.look.get("words", "U.S. ARMY")
 	var d: Array = s.s_door
 	var on := (float(d[0]) + float(d[1])) * 0.5
-	for side: float in [-1.0, 1.0]:
+	for side: float in ([] if s.has("hull") else [-1.0, 1.0]):
 		var right := Vector3(0, 0, -side)
 		var turn := Basis(right, Vector3.UP, right.cross(Vector3.UP))
 		var y := (m.crease + m.shoulder(on)) * 0.5
 		m.part = CarMaker.DOOR_FL if side < 0.0 else CarMaker.DOOR_FR
 		m.write(words, Transform3D(turn, m._v(side * (m.half(on, y) + 0.012), y, on)), 0.085, CarMaker.SOLID, STENCIL, float(d[1]) - float(d[0]) - 0.24)
 		m.part = CarMaker.NONE
-	var flip := Transform3D(Basis(Vector3.UP, PI), m._v(m.hw * 0.62, (m.b0 + m.b1) * 0.5, -0.094))
+	var flip := Transform3D(Basis(Vector3.UP, PI), m._v(m.hw * 0.62 if not s.has("hull") else 0.0, (m.b0 + m.b1) * 0.5 - (0.02 if s.has("hull") else 0.0), -0.094 if not s.has("hull") else -0.112))
 	m.write("%d MI" % (120 + absi(hash(m.kind)) % 60), flip, 0.07, CarMaker.SOLID, CANVAS_TAN if not m.look.has("tan") else STENCIL, 0.42)
+	if s.has("hull"):
+		if s.hull == "slant":
+			_can(-m.hw * 0.66, m.b0 + 0.18, m.L + 0.10)
+		return
 	# The windshield is two panes.
 	var y := m.shoulder(s.s_cowl)
 	var a := m._v(0, y, float(s.s_cowl) - 0.012)
