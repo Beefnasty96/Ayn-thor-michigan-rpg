@@ -22,6 +22,10 @@ func _ways() -> Array:
 	return ["main", "gym"]
 
 
+func _exterior() -> HospitalExterior:
+	return SchoolExterior.new()
+
+
 ## Also its fields, one of each kind.
 func _spots(h: Dictionary) -> Array:
 	var spots := []

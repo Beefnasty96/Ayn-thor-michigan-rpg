@@ -788,7 +788,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0) if not b.has("sky") else 0.0)
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
 				if Hospital.is_wing(b):
-					pieces = Hospital.open_links(pieces, plans[bi], q, floor0)
+					pieces = Facade.below_roof(Hospital.open_links(pieces, plans[bi], q, floor0), look)
 				if (b.has("amt") or b.has("vv") or b.has("mall") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
 					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
 					for pc: Array in pieces:

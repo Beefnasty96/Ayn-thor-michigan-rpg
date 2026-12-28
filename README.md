@@ -1102,7 +1102,8 @@ real outline and height, measured like the hospitals', which they share the code
 - Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --justice=scan [--only=ionia] [--part=0/3] [--furnish=1 --pieces=1]`,
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --justice=walk --only=ionia`, the same with `--justice=cells` (up the stairs, into the
   cells), `--roof=1 --kind=tower` (up the gun towers), `--fences=gates --kind=12`, and with a display `--justice=views`,
-  `--justice=blocks` and `--justice=outside` (see `justice_test.gd`).
+  `--justice=blocks` and `--justice=outside` (see `justice_test.gd`). `--justice=names` looks for names on walls that cover windows (also for
+  `--hospital` and `--school`).
 
 ## Shopping malls
 ![Somerset Collection, three floors round a fountain](docs/screenshots/malls/somerset.jpg)

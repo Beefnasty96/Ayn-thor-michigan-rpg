@@ -315,6 +315,19 @@ static func is_glass(style: int) -> bool:
 	return not style in [NONE, GARAGE, DECK, BARN, TRUCK]
 
 
+## Where a wall has windows or garage doors: Rect2s, meters along the wall and above the ground floor. `look`: from plan().
+static func openings(look: Dictionary, w: Dictionary) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for level in range(int(w.from), int(look.floors)):
+		var style: int = w.g if level == 0 else w.u
+		if style == NONE:
+			continue
+		var size := window_size(style, w.bw, look.storey)
+		for bay in int(w.n):
+			out.append(Rect2(MARGIN + (bay + 0.5) * float(w.bw) - size.x * 0.5, level * float(look.storey) + size.y, size.x, size.z - size.y))
+	return out
+
+
 ## Doors wide enough for a car or a truck, in facade.gdshaderinc: [widest, bay minus this].
 const BIG_DOOR := {GARAGE: [2.7, 0.4], BARN: [3.4, 0.4], TRUCK: [3.8, 0.5]}
 
@@ -388,6 +401,24 @@ static func pieces(w: Dictionary, gaps: Array, z_low: float, floor0: float, stor
 		x = b
 	out.append([x, seg, z_low, z_top, true])
 	return out.filter(func(p): return p[1] - p[0] > 0.005 and p[3] - p[2] > 0.005)
+
+
+## Pieces of a wall without windows over the top floor: the shader would draw another row where the wall goes on for more than half
+## a storey, with no room behind it.
+static func below_roof(cut: Array, look: Dictionary) -> Array:
+	var high := float(look.floors) * float(look.storey)
+	if float(look.top) - 0.02 < high + float(look.storey) * 0.5:
+		return cut
+	var z := float(look.floor) + high
+	var out := []
+	for pc: Array in cut:
+		if pc[4] and pc[3] > z:
+			if pc[2] < z:
+				out.append([pc[0], pc[1], pc[2], z, true])
+			out.append([pc[0], pc[1], maxf(pc[2], z), pc[3], false])
+		else:
+			out.append(pc)
+	return out
 
 
 ## Vertex data for the shaders: UV2 and CUSTOM0 (see facade.gdshaderinc).
