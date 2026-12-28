@@ -152,6 +152,7 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 	var fences: Dictionary = t.get("fence_cells", {})
 	var pipes: Array = t.get("bunkers", []).filter(func(b): return b.has("pipe"))
 	var houses: Array = t.get("tree_houses", [])
+	var camps: Dictionary = t.get("camps", {}).get("keep", {})
 	var out := {"at": PackedVector3Array(), "model": PackedInt32Array(), "size": PackedFloat32Array(), "own": PackedFloat32Array(), "cells": {}}
 	var buffers := []
 	buffers.resize(CHUNKS * CHUNKS)
@@ -228,6 +229,8 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 		if tight:
 			size = minf(size, 4.4 / TreeModels.half[k_model])
 		if houses.any(func(h): return TreeHouses.crowds(h, Vector2(u, v), TreeModels.half[k_model] * size)):
+			continue
+		if not camps.is_empty() and Campgrounds.crowds(camps, Vector2(u, v), TreeModels.half[k_model] * size):
 			continue
 		# In the woods the shadows lie on top of each other: half of the tall trees and all small ones do without.
 		var shadow := alone or not below and rng.randf() < 0.5

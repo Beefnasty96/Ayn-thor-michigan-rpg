@@ -115,6 +115,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.pave(t)
 	Mall.level(t)
 	Mall.pave(t)
+	Campgrounds.plan(t, lod == LOD_NEAR)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -183,6 +184,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
+		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)

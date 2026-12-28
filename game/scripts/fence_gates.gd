@@ -1,6 +1,6 @@
 class_name FenceGates
 extends Node
-## Gates in fences: look at one from close by and X (E on a keyboard) opens or closes it. And getting over
+## Gates in fences, and the doors of tents, campers and cabins on campgrounds: look at one from close by and X (E on a keyboard) opens or closes it. And getting over
 ## fences: way_over() finds the way, Player climbs it (A / Space in front of a fence).
 ## What is open stays open until the game closes. Gates only stop somebody while the player is near.
 
@@ -31,7 +31,7 @@ func setup(player_: Player, world_: WorldStreamer, searcher_: Searcher, entry_: 
 func prompt(pad: bool) -> String:
 	if target.is_empty():
 		return ""
-	return "%s   %s the gate" % ["X" if pad else "E", "Close" if opened.has(target.id) else "Open"]
+	return "%s   %s the %s" % ["X" if pad else "E", "Close" if opened.has(target.id) else "Open", target.get("word", "gate")]
 
 
 func _process(delta: float) -> void:
@@ -68,8 +68,9 @@ func _gather() -> void:
 		body.add_child(shape)
 		body.collision_layer = FenceKit.OPEN_LAYER if g.kind in FenceKit.OPEN else FenceKit.SOLID_LAYER
 		body.collision_mask = 0
-		body.add_to_group("fences")
-		if g.kind in FenceKit.BOARDS:
+		if not g.has("swing"):
+			body.add_to_group("fences")
+		if g.kind in FenceKit.BOARDS or g.get("roll", false):
 			body.add_to_group("boards")
 		(g.node as Node3D).add_child(body)
 		_live[g.id] = {"g": g, "body": body, "at": 1.0 if opened.has(g.id) else 0.0}
@@ -90,6 +91,12 @@ func _drop(id: int) -> void:
 
 func _place(it: Dictionary) -> void:
 	var g: Dictionary = it.g
+	if g.has("swing"):
+		# The door of a cabin, camper or tent (Campgrounds): in nobody's way while it is open.
+		(g.mm as MultiMesh).set_instance_transform(g.index, Campgrounds.door_place(g, smoothstep(0.0, 1.0, it.at)))
+		it.body.transform = Campgrounds.door_place(g, it.at if not g.roll else 0.0) * Transform3D(Basis.IDENTITY, Vector3(g.a.distance_to(g.b) * 0.5, float(g.high) * 0.5, 0.0))
+		it.body.get_child(0).disabled = it.at > 0.0
+		return
 	var at := FenceKit.gate_place(g, smoothstep(0.0, 1.0, it.at))
 	(g.mm as MultiMesh).set_instance_transform(g.index, at)
 	it.body.transform = Transform3D(at.basis.orthonormalized(), at * Vector3(0.5, 0.5, 0.0))
@@ -108,6 +115,10 @@ func look(eye: Vector3, dir: Vector3) -> Dictionary:
 		var from := -size * 0.5
 		size.y = maxf(size.y, 2.2)                # looking straight ahead over a low one counts too
 		var hit: Variant = AABB(from, size).intersects_segment(back * eye, back * (eye + dir * FAR))
+		if hit == null and it.g.has("swing") and opened.has(id):
+			# The empty doorway counts as well as the leaf.
+			back = ((it.g.node as Node3D).global_transform * (it.g.at as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(size.x * 0.5 - 0.05, size.y * 0.5 - 0.25, 0.0))).affine_inverse()
+			hit = AABB(from, size).intersects_segment(back * eye, back * (eye + dir * FAR))
 		if hit == null:
 			continue
 		var at := (back * eye).distance_to(hit)

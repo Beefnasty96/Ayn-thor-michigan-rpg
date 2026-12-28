@@ -25,6 +25,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
+  campgrounds.py  lays out every state campground site for site (osm_pick.py gets the mapped sites for it out of OpenStreetMap)
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
@@ -158,7 +159,7 @@ The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each
   known addresses, 74 % of estimates are on the same street, and half of those are within 22 of the real number. The search says
   when a number is estimated. 7 % have none: mostly garages and sheds behind houses, and buildings far from any street with numbers.
 * **Going there** (`travel_screen.gd`, `address_book.gd`): with letters on the screen for the buttons or a finger, or a real keyboard.
-  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work. If a number doesn't exist, the nearest one on that street comes up.
+  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work, and so do the names of [state campgrounds](#state-campgrounds). If a number doesn't exist, the nearest one on that street comes up.
 * **More real addresses:** any list of address points can be added with `--points`.
 
 Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=find` (also `go`, `plates`; see `address_test.gd`).
@@ -580,6 +581,34 @@ The world is a low poly, stylized version of the real one: the same map, in flat
 * **Walls, floors, roofs and furniture** keep their patterns, but drawn in a few flat colors: the tools run every texture through `flat()` in `tools/lowpoly.py`.
   There are no relief textures any more; the alpha of a texture says how much of the game's tint applies.
 * **In shaders:** `surface_at(layer, size, tint, uv, dx, dy)` gives the color of a surface, `facet_normal(at)` a flat normal for each triangle.
+
+## State campgrounds
+
+![Campgrounds of Traverse City, the Porcupine Mountains, Waterloo and Twin Lakes](docs/screenshots/campgrounds/1_outside.jpg)
+
+![Inside campers, cabins, a yurt, a tent and a bathhouse](docs/screenshots/campgrounds/2_inside.jpg)
+
+Every campground in Michigan's state parks, recreation areas and state forests: 299 of them with 15,717 numbered sites. 141 are rustic,
+84 modern or semi-modern, 36 for groups, 22 for people with horses, 16 are reached on foot or by canoe.
+* **Like the real ones** (`tools/campgrounds.py`): which there are, what they offer, and where their bathhouses, vault toilets, cabins, yurts, offices, shelters,
+  water taps and pumps stand comes from the open data of the Michigan DNR. The loop roads are the real ones.
+* **The sites:** 2,768 sites are where OpenStreetMap or the DNR has mapped them. Nobody has published a place for the others: they are lined up along their campground's
+  own loop roads, as many as there really are, with the numbers printed on the DNR's campground maps where it has one. So the number of a site fits its loop, but
+  it can be some places off.
+* **On a site** there is a pad (paved, gravel, sand or dirt, as the DNR describes the campground), a fire ring, a picnic table, a post with the number, and electricity where
+  the real one has it. About two thirds of the sites in modern campgrounds and half of those in rustic ones still have somebody's camp on them.
+* **Campers, tents and huts** (`camp_trailers.gd`, `camp_kit.gd`, `camp_huts.gd`): 50 models, among them two travel trailers, a fifth wheel, a pop-up, an old "canned ham", a
+  teardrop, a horse trailer, seven kinds of tents, log, mini and camper cabins, a yurt, a camp store and two sizes of bathhouses. X opens their doors and flaps. One can go into
+  all that are big enough to stand in, and search beds, benches, cupboards, refrigerators, coolers, packs and dumpsters.
+* **Going there:** type a name on the address screen (Select), like "Porcupine Union Bay" or just "campground" for the nearest ones.
+* **Code:** `campgrounds.gd` puts them on the map while a tile loads: it levels huts, turns the roads of rustic campgrounds into dirt, and keeps trees off pads and tables. All of a
+  kind within 62 m is one MultiMesh. From about 95 m on, and for shadows, there is a version of everything with about an eighth of the triangles, in one mesh for each 62 m.
+  No new textures and no new map packs.
+* **Cost:** the biggest one, Traverse City with 342 sites, adds about 150,000 triangles and 150 draw calls to a picture from its middle, and about 0.2 s to loading its tile
+  in the background (measured on a PC without a graphics chip, not on a Thor).
+* **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --campground=walk --camp="South Higgins"` goes into one of each kind with the Thor's buttons and searches it,
+  `--campground=scan` looks for things in the wrong place on every tile that is there, `--campground=views --camp=NAME --only=site,air,sign,yurt --inside=1 --shot=out.png` takes pictures,
+  `--campground=cost` measures. See `campground_test.gd`.
 
 ## How the world works
 
