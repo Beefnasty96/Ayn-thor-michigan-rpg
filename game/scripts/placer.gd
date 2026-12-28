@@ -231,8 +231,10 @@ func _spot(eye: Vector3, to: Vector3) -> Dictionary:
 	var p := _off_walls(hit.position, Basis(Vector3.UP, yaw), box)
 	if p != hit.position:
 		var again := meet(p + Vector3.UP * 0.1, p + Vector3.DOWN * 0.3)
-		if not again.is_empty():
-			p = again.position
+		if again.is_empty() or (again.normal as Vector3).y < 0.64:
+			why = "There is no room for it there"
+			return {}
+		p = again.position
 	return _there(Transform3D(Laid.tilt(n if hit.get("ground", false) else Vector3.UP, yaw), p), hit)
 
 
@@ -262,7 +264,7 @@ func _off_walls(p: Vector3, b: Basis, box: AABB) -> Vector3:
 func meet(from: Vector3, to: Vector3) -> Dictionary:
 	var best := {}
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [player.get_rid()])
-	q.hit_back_faces = false
+	q.hit_back_faces = true              # (the floors of basements are seen from behind)
 	for _k in 12:
 		var r := player.get_world_3d().direct_space_state.intersect_ray(q)
 		if r.is_empty():

@@ -132,6 +132,7 @@ func _go_in(kind: String) -> Dictionary:
 	await _until(func(): return world._interiors.get(key, {}).has("props") and world.interiors_pending() == 0, 60.0)
 	var it: Dictionary = world._interiors.get(key, {})
 	if not it.has("props"):
+		print("nothing to take in %s: %s" % [key, it.keys()])
 		return {}
 	it["key"] = key
 	await get_tree().physics_frame
@@ -143,6 +144,18 @@ func _things(it: Dictionary) -> Array:
 	var out := []
 	for p: Props in it.props:
 		out.append_array(p.things)
+	return out
+
+
+## How many things lie in each part of a building. (Big shops are built in parts, only those near the player.)
+func _counts(it: Dictionary) -> Dictionary:
+	var out := {}
+	if it.has("mart"):
+		for n: int in it.mart:
+			if it.mart[n] is Dictionary and it.mart[n].props != null:
+				out[n] = (it.mart[n].props as Props).things.size()
+	else:
+		out[-1] = _things(it).size()
 	return out
 
 
@@ -256,24 +269,30 @@ func _all(it: Dictionary) -> void:
 	var put := 0
 	var on := {"floor": 0, "above": 0, "wall": 0}
 	var off := []
+	var miss := []
 	for k in range(carry.list.size() - 1, Carry.BELT.size() - 1, -1):
 		var item: Dictionary = carry.list[k]
 		var s: Vector3 = mids[(k * 37) % mids.size()]
 		await _stand(s)
 		placer.begin(item)
 		var there := {}
+		var good := 0
 		for q in 24:
 			player.set_look(q * TAU / 12.0, -0.45 - 0.35 * (q / 12))
 			placer._aim()
 			if not placer.where.is_empty():
 				there = placer.where
+				good = q
 				if (there.at as Transform3D).origin.y > s.y + 0.1:
 					break
 		if there.is_empty():
+			miss.append("%s: %s" % [item.id, placer.why])
 			placer.stop()
 			continue
+		player.set_look(good * TAU / 12.0, -0.45 - 0.35 * (good / 12))
 		placer._aim()
 		if placer.where.is_empty():
+			miss.append("%s: %s" % [item.id, placer.why])
 			placer.stop()
 			continue
 		there = placer.where
@@ -288,7 +307,7 @@ func _all(it: Dictionary) -> void:
 				if under.is_empty():
 					off.append("%s at %s" % [item.id, (o - s).snappedf(0.01)])
 		placer.stop()
-	_check("puts down", put >= things * 0.8 and off.size() == 0, "%d of %d: %s; hanging in the air: %s" % [put, things, on, off])
+	_check("puts down", put >= things * 0.8 and off.size() == 0, "%d of %d: %s; hanging in the air: %s; not: %s" % [put, things, on, off, miss])
 	_check("hands", not player.placing and carry.list.size() == Carry.BELT.size() + things - put)
 	# And take one of those.
 	var found := 0
@@ -379,7 +398,7 @@ func _around(it: Dictionary, spots: Array) -> void:
 func _back_again(it: Dictionary) -> void:
 	var key: String = it.key
 	var took: int = stash.gone[key].size()
-	var all := _things(it).size()
+	var all := _counts(it)
 	var lay := stash.laid.count()
 	var here := player.global_position
 	var w := world.to_world(here)
@@ -390,7 +409,11 @@ func _back_again(it: Dictionary) -> void:
 	player.global_position = world.to_scene(w, here.y)
 	await _until(func(): return world._interiors.get(key, {}).has("props") and world.interiors_pending() == 0, 60.0)
 	var again: Dictionary = world._interiors.get(key, {})
-	_check("back", again.has("props") and _things(again).size() == all and stash.gone[key].size() == took, "%d things, %d before" % [_things(again).size() if again.has("props") else -1, all])
+	var now := _counts(again) if again.has("props") else {}
+	var same := 0
+	for n: int in now:
+		same += int(now[n] == all.get(n, now[n]))
+	_check("back", same > 0 and same == now.size() and stash.gone[key].size() == took, "%d parts with as many things as before, of %d" % [same, now.size()])
 	await get_tree().create_timer(1.0).timeout
 	var shown := 0
 	for k: Vector2i in stash.laid.list:
@@ -471,9 +494,15 @@ func _views(it: Dictionary, path: String) -> void:
 		carry.list.append(item)
 	carry.tell()
 	await _save(path, "2_after")
+	# One of those left, looked at: its corners and what the button does.
+	var left: Array = near[-1]
+	await _look(left[1] * (left[0].box as AABB).get_center())
+	main.hud.visible = true
 	searcher._timer = 0.0
 	await get_tree().create_timer(0.3).timeout
 	await _save(path, "3_look")
+	main.hud.visible = false
+	await _look(mid)
 	main.survivor.screen.open(CharacterScreen.THINGS)
 	await _save(path, "4_page")
 	main.survivor.screen.close()

@@ -37,8 +37,7 @@ const ALL := {
 	"rice": {"n": "Bag of rice", "lb": 2.0, "shelf": "pantry", "look": ["bag", 0.15, 0.21, 0.07, "white"]}, "flour": {"n": "Bag of flour", "lb": 5.0, "shelf": "pantry", "look": ["bag", 0.14, 0.24, 0.10, "white"]}, "crackers": {"n": "Box of crackers", "lb": 0.9, "shelf": "pantry", "look": ["box", 0.12, 0.20, 0.07, "orange"]},
 	"chips": {"n": "Bag of chips", "lb": 0.3, "shelf": "snacks", "look": ["bag", 0.20, 0.27, 0.08, "bright"]}, "candy_bar": {"n": "Candy bar", "lb": 0.1, "shelf": "snacks", "look": ["candy", 0.14, 0.016, 0.045, "bright"]}, "cookies": {"n": "Pack of cookies", "lb": 0.6, "shelf": "snacks", "look": ["box", 0.20, 0.06, 0.09, "bright"]},
 	"soda_can": {"n": "Can of soda", "lb": 0.8, "shelf": "soda", "look": ["can", 0.033, 0.12, 0, "bright"]}, "soda_bottle": {"n": "Bottle of soda", "lb": 1.4, "shelf": "soda", "look": ["bottle", 0.036, 0.23, 0, "bright"]},
-	# >>> made by a list
-	# In shops. (This block is written by a list: see the pull request that brought it.)
+	# In shops, and what lies about in them, in hospitals, police stations, stadiums and schools.
 	"oatmeal": {"n": "Can of oatmeal", "lb": 1.2, "shelf": "g_cereal", "look": ["can", 0.055, 0.19, 0, "bright"]},
 	"canned_tuna": {"n": "Can of tuna", "lb": 0.4, "shelf": "g_cans", "look": ["can", 0.042, 0.035, 0, "blue"]},
 	"canned_fruit": {"n": "Can of peaches", "lb": 1.0, "shelf": "g_cans", "look": ["can", 0.037, 0.11, 0, "orange"]},
@@ -421,7 +420,6 @@ const ALL := {
 	"barbell": {"n": "Barbell", "lb": 95.0},
 	"kickboard": {"n": "Kickboard", "lb": 0.4},
 	"bucket": {"n": "Bucket", "lb": 2.0},
-	# <<<
 }
 
 ## What a row of goods is made of: [how wide one of them is in meters, [name, how often], ...].
@@ -430,7 +428,6 @@ const GOODS := {
 	"pantry": [0.085, ["canned_soup", 2.0], ["canned_beans", 1.5], ["canned_corn", 1.5], ["cereal", 1.2], ["pasta", 1.2], ["jar_sauce", 1.0], ["rice", 0.6], ["flour", 0.5], ["crackers", 0.8]],
 	"folded": [0.10, ["towel", 2.0], ["blanket", 0.7], ["sweater", 1.5]], "binders": [0.065, ["binder", 1.0]], "folders": [0.03, ["folder", 1.0]],
 	"magazines": [0.07, ["magazine", 1.0]], "snacks": [0.07, ["chips", 2.0], ["candy_bar", 2.0], ["cookies", 1.0]], "soda": [0.07, ["soda_can", 2.0], ["soda_bottle", 1.0]],
-	# >>> goods by a list
 	# In shops.
 	"g_cereal": [0.11, ["cereal", 2.0], ["crackers", 1.0], ["cookies", 1.0], ["oatmeal", 1.0]],
 	"g_cans": [0.08, ["canned_soup", 2.0], ["canned_beans", 1.5], ["canned_corn", 1.5], ["canned_tuna", 1.0], ["canned_fruit", 1.0]],
@@ -507,12 +504,10 @@ const GOODS := {
 	"pd_uniforms": [0.12, ["uniform_shirt", 2.0], ["uniform_pants", 2.0], ["duty_belt", 0.6]],
 	"pd_evidence": [0.2, ["evidence_bag", 1.0]],
 	"picture_books": [0.03, ["picture_book", 1.0]],
-	# <<<
 }
 
 const K = preload("res://scripts/skins.gd")
 ## What the pictures of goods on shops' shelves show: number of the picture -> name in GOODS.
-# >>> skins
 const SKINS := {
 	K.G_CEREAL: "g_cereal", K.G_CANS: "g_cans", K.G_SODA: "g_soda", K.G_CHIPS: "g_chips", K.G_CANDY: "g_candy", K.G_BREAD: "g_bread", K.G_JARS: "g_jars",
 	K.G_PASTA: "g_pasta", K.G_WATER: "g_water", K.G_COFFEE: "g_coffee", K.G_PETS: "g_pets", K.G_CLEAN: "g_clean", K.G_PAPER: "g_paper", K.G_BABY: "g_baby",
@@ -524,7 +519,6 @@ const SKINS := {
 	K.MF_CUPS: "paper_cups", K.TS_CANS: "big_cans", K.BOOKS: "books", K.PAPERBACKS: "paperbacks", K.CASES: "cases", K.MAGAZINES: "magazines", K.SNACKS: "snacks",
 	K.HP_LINEN: "folded",
 }
-# <<<
 
 
 ## What a row of goods with this picture on it is made of.
