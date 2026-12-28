@@ -229,7 +229,7 @@ static func build(plan: Dictionary, planner: FloorPlanner, furn: Furnish, ring: 
 				f.wall = f.outer
 			g.partition(p0 + e * float(s[0]), p0 + e * float(s[1]), s[0], z, floor0 if not rooms.has(s[2]) else top.call(s[2]), z, inward, f, true)
 	for w: Dictionary in solved.walls:
-		InteriorBuilder._partition(g, planner, w, fins, finish, z, maxf(top.call(w.ra), top.call(w.rb)))
+		InteriorBuilder._partition(g, planner, solved.walls, w, fins, finish, z, maxf(top.call(w.ra), top.call(w.rb)))
 	InteriorBuilder._flight(g, fr, stair, z, depth)
 	_handrail(g, fr, stair, z, depth)
 

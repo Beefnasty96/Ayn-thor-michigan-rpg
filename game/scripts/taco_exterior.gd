@@ -292,7 +292,9 @@ func _over_door(d: Dictionary) -> void:
 		box(x - 0.05, x + 0.05, 0.02, 2.40, 0.0, 0.06, _t("metal"))
 	box(-0.72, 0.72, 2.40, 2.50, 0.0, 0.08, LIME)
 	for _q in 7:
-		_packet(rng.randf_range(-1.5, 1.5), 0.02, rng.randf_range(0.3, 1.7), 0.045)
+		var x := rng.randf_range(-1.5, 1.5)
+		var z := rng.randf_range(0.3, 1.7)
+		_packet(x, _under(d, x, z) + 0.02, z, 0.045)
 	detail(false)
 
 

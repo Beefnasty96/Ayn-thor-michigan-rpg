@@ -135,6 +135,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Stadium.level(t)
 	Stadium.cut(t, 1 if lod == LOD_NEAR else 4)
 	Stadium.clear_roads(t)
+	BridgeEnds.prepare(t)
 	Stadium.sink(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
@@ -258,7 +259,28 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 				taken.append(b.p)
 			out["tree_houses"] = TreeHouses.plan(t, yards, occ, taken)
 			t["tree_houses"] = out.tree_houses
-			out["woods"] = Woods.plant(t, out.trunks)
+			# Trunks are solid: none before a door, a gate, a ladder or steps.
+			var ways := []
+			for plan: Dictionary in plans:
+				for d: Dictionary in InteriorBuilder.all_doors(plan):
+					var wide := InteriorBuilder.door_w(d) * 0.5
+					ways.append([d.c - d["in"] * (wide + 0.5), wide + 0.9])
+					ways.append([d.c - d["in"] * (wide + 2.0), wide + 0.7])
+			for g: Dictionary in yards.gates:
+				ways.append([(g.a + g.b) * 0.5, g.a.distance_to(g.b) * 0.5 + 0.9])
+			for list: Array in out.ladders.get("cells", {}).values():
+				for l: Dictionary in list:
+					ways.append([l.p, 1.3])
+					ways.append([l.body - l["in"] * 0.8, 1.3])
+			for d: Dictionary in decks + stoops:
+				var mid := Vector2.ZERO
+				for p: Vector2 in d.way:
+					mid += p / d.way.size()
+				var far := 0.0
+				for p: Vector2 in d.way:
+					far = maxf(far, p.distance_to(mid))
+				ways.append([mid, far + 0.6])
+			out["woods"] = Woods.plant(t, out.trunks, occ, Woods.ways(ways))
 			for h: Dictionary in out.tree_houses:
 				TreeHouseKit.build(h, t)
 				for p: Vector2 in [h.p] + Array(h.roots):
@@ -273,6 +295,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ground_rest"] = Stadium.rest_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
+		out["parking"] = edges.parking
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
 		out["cars"] = cars.park(out, yards.runs)
 		Stadium.add_insides(t, plans)
@@ -799,6 +822,19 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 						Facade.attributes(look, w, pc[4], heights, uv2s, custom)
 						_add_tri(idx, verts, i0, i0 + 1, i0 + 2, outward)
 						_add_tri(idx, verts, i0, i0 + 2, i0 + 3, outward)
+				for cover: Array in InteriorBuilder.slot_covers(occ, p0, p1, Vector2(outward.x, outward.z), bi, spans, base, wall_top) \
+						if spans.size() > 1 or spans[0][2] != -INF else []:
+					var i0 := verts.size()
+					var paint: Color = roof if cover[4] == Vector3.UP and not gable else wall
+					for k in 4:
+						verts.append(cover[k])
+						norms.append(cover[4])
+						cols.append(paint)
+						uvs.append(Vector2(cover[k].distance_to(cover[0]) if cover[4] == Vector3.UP else (0.0 if k in [0, 3] else 0.3), cover[k].y - floor0))
+						uv2s.append(Vector2(0.0, -1000.0))
+						custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(800.0, 0.0)])
+					_add_tri(idx, verts, i0, i0 + 1, i0 + 2, cover[4])
+					_add_tri(idx, verts, i0, i0 + 2, i0 + 3, cover[4])
 		if gable:
 			var from := verts.size()
 			_gable_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx, rings if with_collision else [])

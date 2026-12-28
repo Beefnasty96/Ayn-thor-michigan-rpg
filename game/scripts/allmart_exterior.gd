@@ -12,7 +12,6 @@ const STALL_LONG := 5.4
 const TILE := AllMart.TILE
 
 var _amt: Dictionary
-var _land: Dictionary
 var _occ: Dictionary
 var _ring_: PackedVector2Array
 

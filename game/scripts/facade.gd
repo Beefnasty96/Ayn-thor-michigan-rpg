@@ -14,8 +14,9 @@ const VERTEX_FLAGS := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_
 const MARGIN := 0.5          ## meters of plain wall at each corner
 const STOREY := 3.2          ## typical storey, floor to floor
 ## Bay width aimed for, per style (0: no windows).
-## Real buildings are mostly wall: about 15 % of a house's walls is window, 15 to 30 % of an office, a school or flats.
-const BAY := [0.0, 4.2, 4.6, 4.6, 4.4, 3.8, 5.6, 4.4, 9.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 3.6, 2.4, 4.0]
+## Buildings are mostly wall: about a tenth of a house, an office or flats is window. More looks busy and costs time.
+## SHOP is all glass and only for entrances of malls, big stores and hospitals. The fronts of shops are FRONT.
+const BAY := [0.0, 4.2, 4.6, 6.0, 6.4, 5.4, 7.4, 5.6, 12.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 5.2, 2.4, 4.0]
 ## Narrowest wall that still gets one.
 const MIN_WALL := [0.0, 2.6, 3.0, 2.8, 2.8, 2.6, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2.4, 4.0, 4.0, 5.0, 2.8, 2.2, 2.6]
 
@@ -24,11 +25,13 @@ const SHOPS := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", 
 ## The same in every other low one of these.
 const SOME_SHOPS := ["office", "bank", "clinic", "commercial"]
 ## Shares of the walls without a door that have no windows at all, by kind: [short ones, long ones].
-const PLAIN_WALLS := {"house": [0.5, 0.1], "apartment": [0.6, 0.0], "hotel": [0.6, 0.0], "school": [0.5, 0.1], "church": [0.0, 0.0],
+const PLAIN_WALLS := {"house": [0.5, 0.1], "apartment": [0.7, 0.2], "hotel": [0.7, 0.2], "school": [0.6, 0.25], "church": [0.0, 0.0],
 	"greenhouse": [0.0, 0.0], "skywalk": [0.0, 0.0], "parking": [0.0, 0.0]}
-const LOW_PLAIN := [0.65, 0.35]      ## shops, offices and so on up to LOW storeys
-const HIGH_PLAIN := [0.4, 0.0]
+const LOW_PLAIN := [0.8, 0.5]      ## shops, offices and so on up to LOW storeys
+const HIGH_PLAIN := [0.6, 0.25]
+const TOWER_PLAIN := [0.5, 0.1]    ## from TOWER storeys
 const LOW := 2
+const TOWER := 10
 const SHORT := {"house": 4.6, "apartment": 16.0, "hotel": 18.0, "school": 14.0}
 ## Kinds with no more than a strip of high windows in the side and back walls at street level.
 const BLANK_SIDES := ["store", "grocery", "convenience", "gym", "theater"]
@@ -92,7 +95,7 @@ static func styles(kind: String, masonry: bool, floors: int, storey: float, fron
 			return [HIGH if storey >= 4.4 else NONE, over]
 	# Mostly walls with windows in them. All glass is for a few towers.
 	var up: int = PUNCHED if masonry or rnd % 5 < 2 else OFFICE
-	if floors >= 7 and not masonry and rnd % 4 == 0:
+	if floors >= TOWER and not masonry and rnd % 8 == 0:
 		up = CURTAIN
 	if front and (kind in SHOPS or kind in SOME_SHOPS and floors <= 3 and rnd % 2 == 0):
 		return [FRONT, up]
@@ -106,9 +109,9 @@ static func window_width(style: int, bw: float) -> float:
 	match style:
 		HOUSE, SHUTTERS: return 1.0
 		APARTMENT: return minf(1.8, bw - 0.7)
-		OFFICE: return minf(2.2, bw - 0.7)
+		OFFICE: return minf(1.9, bw - 0.7)
 		PUNCHED: return 1.15
-		SCHOOL: return minf(3.2, bw - 1.0)
+		SCHOOL: return minf(2.6, bw - 1.0)
 		ARCHED, BARRED: return 1.3
 		HIGH: return 2.2
 		SHOP: return bw - 0.16
@@ -117,7 +120,7 @@ static func window_width(style: int, bw: float) -> float:
 		CURTAIN: return bw - 0.1
 		DECK: return bw - 0.6
 		BARN: return minf(3.4, bw - 0.4)
-		FRONT: return minf(2.3, bw - 0.5)
+		FRONT: return minf(2.2, bw - 0.6)
 		SLIT: return 0.24
 	return minf(3.8, bw - 0.5)
 
@@ -189,7 +192,11 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
 	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
 	out["walls"] = walls
-	if (door_plan.get("units", []) as Array).is_empty():
+	if not (door_plan.get("units", []) as Array).is_empty():
+		# Shops side by side: their doors are where they are, and glass runs right up to them.
+		for w: Dictionary in walls:
+			w["run"] = int(w.g) == FRONT
+	else:
 		for d: Dictionary in doors:
 			var w: Dictionary = walls[int(d.q)]
 			var s := fit_door(w, float(d.s)) if not d.has("back") else float(d.s)
@@ -225,7 +232,8 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 		if q < glass.size() and glass[q] is Array:
 			st = glass[q]                 # a hospital
 		elif q < glass.size():
-			st = [glass[q] if glass[q] is int else (SHOP if glass[q] else NONE), st[1] if floors > 1 else NONE]      # a McFatface or a weed shop: windows round the dining room; an All-Mart: at its entrances
+			# A restaurant or a weed shop: windows round the dining room. An All-Mart: all glass at its entrances.
+			st = [glass[q] if glass[q] is int else ((SHOP if kind == "allmart" and storey > 4.0 else FRONT) if glass[q] else NONE), st[1] if floors > 1 else NONE]
 		var from := 0
 		if seg > 0.5 and not front and not occ.is_empty():
 			var e := (p1 - p0) / seg
@@ -243,16 +251,40 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 		var b := bays(st[0], st[1], seg)
 		if front and not own and st[0] in [HOUSE, SHUTTERS, APARTMENT, OFFICE, PUNCHED, SCHOOL, FRONT] and int(b[0]) in [1, 2]:
 			# The door takes the place of one window: another beside it, or one on both sides.
-			var n := clampi(int((seg - 2.0 * MARGIN) / 2.3), 1, 3)
+			var n := clampi(int((seg - 2.0 * MARGIN) / (2.3 if kind == "house" else 2.9)), 1, 3)
 			b = [n, (seg - 2.0 * MARGIN) / n]
+		elif front and own and st[0] in [FRONT, OFFICE, PUNCHED, CURTAIN]:
+			b = _bays_for_doors(b, seg, doors.filter(func(d): return int(d.q) == q))
 		out.append({"n": b[0], "bw": b[1], "g": st[0], "u": st[1], "seg": seg, "from": from, "first": first})
 		first += int(b[0])
 	return out
 
 
+## A number of bays that lets the doors of a chain or a hospital stay close to where they are planned, each in a bay of its own.
+static func _bays_for_doors(b: Array, seg: float, doors: Array) -> Array:
+	var room := seg - 2.0 * MARGIN
+	var best := b
+	var least := INF
+	for n in range(maxi(1, int(b[0]) - 2), int(b[0]) + 4):
+		var bw := room / n
+		if bw < 2.7 and n > 1:
+			break
+		var taken := {}
+		var cost := 0.5 * absi(n - maxi(int(b[0]), 3))
+		for d: Dictionary in doors:
+			var s := float(d.s) + InteriorBuilder.door_w(d) * 0.5 - MARGIN
+			var bay := clampi(floori(s / bw), 0, n - 1)
+			cost += absf(s - (bay + 0.5) * bw) + (100.0 if taken.has(bay) else 0.0)
+			taken[bay] = true
+		if cost < least:
+			least = cost
+			best = [n, bw]
+	return best
+
+
 ## Is this a wall without windows, like most sides and backs of shops?
 static func _is_plain(kind: String, seg: float, floors: int, rnd: int, q: int) -> bool:
-	var share: Array = PLAIN_WALLS.get(kind, LOW_PLAIN if floors <= LOW else HIGH_PLAIN)
+	var share: Array = PLAIN_WALLS.get(kind, LOW_PLAIN if floors <= LOW else (HIGH_PLAIN if floors < TOWER else TOWER_PLAIN))
 	return absi(hash(Vector2i(rnd, q))) % 100 < 100.0 * float(share[0 if seg < float(SHORT.get(kind, 10.0)) else 1])
 
 
@@ -308,6 +340,11 @@ static func fit_door(w: Dictionary, s: float) -> float:
 	return MARGIN + (bay + 0.5) * bw - dw * 0.5
 
 
+## Do the windows at street level go right up to the doors?
+static func runs(w: Dictionary) -> bool:
+	return int(w.g) == SHOP or w.get("run", false)
+
+
 ## Two doors belong together, `off` to the left and right (< 0) of `mid` meters along a wall whose bays are wider than that: on
 ## either side of the pier between two bays, whose windows make way.
 static func fit_pair(w: Dictionary, mid: float, off: float) -> float:
@@ -320,13 +357,13 @@ static func fit_pair(w: Dictionary, mid: float, off: float) -> float:
 
 ## Cut a wall around its doors (InteriorBuilder.door_gaps): [x0, x1, z0, z1, has windows] rectangles, meters along the
 ## wall and absolute heights. A door takes the place of its bay's street-level window; glass
-## shop fronts run right up to the door.
+## that runs() goes right up to the door.
 static func pieces(w: Dictionary, gaps: Array, z_low: float, floor0: float, storey: float, z_top: float) -> Array:
 	var seg: float = w.seg
 	if gaps.is_empty():
 		return [[0.0, seg, z_low, z_top, true]]
 	var out := []
-	var shop := int(w.g) in [SHOP, FRONT] or int(w.n) == 0 or BIG_DOOR.has(int(w.g))   # nothing to take out
+	var shop := runs(w) or int(w.n) == 0 or BIG_DOOR.has(int(w.g))   # nothing to take out
 	var level := minf(floor0 + storey, z_top)
 	var x := 0.0
 	gaps.sort_custom(func(p, q): return p[0] < q[0])

@@ -317,7 +317,7 @@ static func _build_walls(t: Dictionary, buildings: Array, bi: int, ring: PackedV
 		o.append_array([a.x, a.y, m.x, m.y])
 		main_wall = vv.glass.size() + int(turned)
 		bay_wall = vv.glass.size() + int(not turned)
-		vv.glass.append_array([Facade.NONE, Facade.SHOP] if turned else [Facade.SHOP, Facade.NONE])
+		vv.glass.append_array([Facade.NONE, Facade.FRONT] if turned else [Facade.FRONT, Facade.NONE])
 	b.o = o
 	var changed := InteriorBuilder._ring(b)
 	for d: Array in lay.doors:

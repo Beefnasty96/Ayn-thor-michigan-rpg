@@ -663,7 +663,7 @@ func _scan(around: int) -> void:
 	var all := 0
 	var hows := {}
 	var kinds := {}
-	var inside := 0                          # of a silo, a tractor, a tent
+	var inside := 0                          # of a silo, a tractor, a tent, a stadium
 	for j in range(-around, around + 1):
 		for i in range(-around, around + 1):
 			var k := c + Vector2i(i, j)
@@ -685,6 +685,11 @@ func _scan(around: int) -> void:
 					if Geometry2D.get_closest_point_to_segment(o[0], car.at - Vector2(sin(car.yaw), cos(car.yaw)) * 1.8, car.at + Vector2(sin(car.yaw), cos(car.yaw)) * 1.8).distance_to(o[0]) < float(o[1]) + 0.7:
 						inside += 1
 						print("   %s in something at %s" % [car.kind, streamer.catalog.world_to_lonlat(Cars.world_of(k, car.at))])
+			for g: Array in CarSpots.grounds_of(res.data):
+				for car: Dictionary in list:
+					if Geometry2D.is_point_in_polygon(car.at, g[1]):
+						inside += 1
+						print("   %s on a field or in a stadium at %s" % [car.kind, streamer.catalog.world_to_lonlat(Cars.world_of(k, car.at))])
 			all += list.size()
 			var drives := (res.data.vec.get("roads", []) as Array).filter(func(r): return r.has("drive")).size()
 			var houses := (res.doors as Array).filter(func(p): return not p.is_empty() and p.kind == "house").size()
@@ -693,7 +698,7 @@ func _scan(around: int) -> void:
 				print("   pump of %s at %s" % [p.station, streamer.catalog.world_to_lonlat(Cars.world_of(k, p.at))])
 	print("all: %d %s\n%s" % [all, hows, kinds])
 	_check("cars there", all > 0)
-	_check("none in a silo, a tractor or a tent", inside == 0)
+	_check("none in a silo, a tractor, a tent or a stadium", inside == 0)
 
 
 ## The middle of everything on farms and campgrounds, and how far it reaches at least.

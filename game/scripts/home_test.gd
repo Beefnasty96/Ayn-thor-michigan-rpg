@@ -153,7 +153,7 @@ func _scan() -> void:
 		tiles = _real_tiles(catalog)
 	var catalog_: Array = _chain()[1] if chain else (FurnitureOffice.DESIGNS if offices else FurnitureCatalog.DESIGNS)
 	var roles := {}
-	var trouble := {"overlap": 0, "outside": 0, "doorway": 0, "cut off": 0, "out of reach": 0}
+	var trouble := {"overlap": 0, "outside": 0, "doorway": 0, "cut off": 0, "out of reach": 0, "over the stairs": 0}
 	var shown := 0
 	var ms := []
 	var verts := []
@@ -224,6 +224,8 @@ static func _trouble(h: HomeFurnish, list: Array) -> Array:
 		var r: Rect2 = p.at
 		if p.on < 0 and not s.holds(_shrink(r, 0.03)):
 			out.append(["outside", p.d.id])
+		if p.on < 0 and _shrink(s.flight if minf(p.s.z, p.s.y) < 0.1 else s.landings, 0.02).intersects(r):
+			out.append(["over the stairs", p.d.id])
 		if p.solid:
 			solid.append(HomeFurnish._turned(r, p.turn))
 			for b: Rect2 in s.blocked:

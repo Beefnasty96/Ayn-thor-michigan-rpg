@@ -1,7 +1,8 @@
 class_name BridgeBuilder
 extends RefCounted
 ## Bridges of one tile: decks, girders, railings and piers from the "br" roads, and the
-## towers and cables of Michigan's landmark bridges ("lm"). See tools/bridges.py for the data.
+## towers and cables of Michigan's landmark bridges ("lm"). See tools/bridges.py for the data and
+## BridgeEnds for how they meet the ground.
 ## Drawn with the road material (vertex colour, road paint on the deck). Worker-thread safe.
 
 const CONCRETE := Color(0.60, 0.59, 0.56, 0.0)
@@ -33,104 +34,149 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 	var style: Array = MapTileBuilder.ROAD_STYLE.get(cls, [Color(0.28, 0.28, 0.29), 0.0, 0.16])
 	var foot := cls in FOOT
 	var big := rd.has("lm")
-	var walk := rd.has("sw")
 	var half: float = rd.w * 0.5
 	var lift := MapTileBuilder.road_lift(rd, style)
-	var edge := half + (MapTileBuilder.SIDEWALK_W if walk else (0.15 if foot else 0.45))
 	var depth := 0.35 if foot else (2.6 if big else 1.0)
 	var paint: Color = style[0]
 	paint.a = MapTileBuilder.road_marks(rd, style)
 	if cls == "footway" or cls == "path" or cls == "cycleway":
 		paint = Color(PLANKS, 0.0)
 	var side_col := TIMBER if foot else (GREEN if big else CONCRETE_DARK)
+	# On top of the ground road where the deck begins. (See road.gdshader.)
+	var layer := roundf((lift - 0.008) / 0.002) + 2.0
+	var tex := Vector2(layer, half) if not foot else Vector2.ZERO
+	var walk_tex := Vector2(layer, MapTileBuilder.CONCRETE + 1.0)
 
-	var p: Array = rd.p
-	var cnt := p.size() / 3
+	var line := BridgeEnds.line_of(rd)
+	var pts: PackedVector2Array = line.pts
+	var z: PackedFloat32Array = line.z
+	var first: int = line.first
+	var last: int = line.last
+	var cnt := pts.size()
 	var keep := PackedInt32Array()
 	for q in cnt:
 		# Far away every third point is plenty.
-		if near or q == 0 or q == cnt - 1 or q % 3 == 0:
+		if near or q <= first or q >= last or (q - first) % 3 == 0:
 			keep.append(q)
-	var pts := PackedVector2Array()
-	for q in cnt:
-		pts.append(Vector2(p[q * 3], p[q * 3 + 1]))
 	var fr := MapTileBuilder._frame(pts)
 	var sides: PackedVector2Array = fr[0]
 	var along: PackedFloat32Array = fr[1]
-	var a0: float = rd.get("a", 0.0)
+	var a0: float = float(rd.get("a", 0.0)) - along[first]
 	var rails := [String(rd.get("rl", "")), String(rd.get("rr", ""))]
+	var at := func(q: int, off: float, dz: float) -> Vector3:
+		var c: Vector2 = pts[q] + sides[q] * off
+		return Vector3(c.x, z[q] + dz, c.y)
 	for n in keep.size() - 1:
 		var i := keep[n]
 		var j := keep[n + 1]
 		if pts[i].distance_to(pts[j]) < 0.02:
 			continue
-		var at := func(q: int, off: float, dz: float) -> Vector3:
-			var c: Vector2 = pts[q] + sides[q] * off
-			return Vector3(c.x, float(p[q * 3 + 2]) + dz, c.y)
+		var slab: bool = i < first or j > last or line.slab
 		var va := a0 + along[i]
 		var vb := a0 + along[j]
 		# Deck, girders and underside.
 		g.quad(at.call(i, -half, lift), at.call(i, half, lift), at.call(j, half, lift), at.call(j, -half, lift), Vector3.UP,
-			paint, false, PackedVector2Array([Vector2(-half, va), Vector2(half, va), Vector2(half, vb), Vector2(-half, vb)]))
-		g.quad(at.call(i, -edge, lift - depth), at.call(i, edge, lift - depth), at.call(j, edge, lift - depth),
-			at.call(j, -edge, lift - depth), Vector3.DOWN, side_col, false)
+			paint, false, PackedVector2Array([Vector2(-half, va), Vector2(half, va), Vector2(half, vb), Vector2(-half, vb)]), tex)
+		if not slab:
+			g.quad(at.call(i, -line.el[i], lift - depth), at.call(i, line.er[i], lift - depth), at.call(j, line.er[j], lift - depth),
+				at.call(j, -line.el[j], lift - depth), Vector3.DOWN, side_col, false)
 		if near:
 			# Walkable surface, level with the ground roads' collision (paint floats a little above).
-			var c0: Vector3 = at.call(i, -edge, 0.0)
-			var c1: Vector3 = at.call(i, edge, 0.0)
-			var c2: Vector3 = at.call(j, edge, 0.0)
-			var c3: Vector3 = at.call(j, -edge, 0.0)
+			var c0: Vector3 = at.call(i, -line.el[i], 0.0)
+			var c1: Vector3 = at.call(i, line.er[i], 0.0)
+			var c2: Vector3 = at.call(j, line.er[j], 0.0)
+			var c3: Vector3 = at.call(j, -line.el[j], 0.0)
 			g.col.append_array([c0, c1, c2, c0, c2, c3])
 		for s in 2:
 			var sg := -1.0 if s == 0 else 1.0
+			var wide: PackedFloat32Array = line.el if s == 0 else line.er
 			var out := Vector3(sides[i].x, 0, sides[i].y) * sg
-			g.quad(at.call(i, sg * edge, lift - depth), at.call(j, sg * edge, lift - depth), at.call(j, sg * edge, lift + 0.12),
-				at.call(i, sg * edge, lift + 0.12), out, side_col, false)
+			var walk := not foot and minf(wide[i], wide[j]) > half + 1.0
+			# Down to the ground where the deck lies on it.
+			var low_i := lift - depth
+			var low_j := lift - depth
+			if slab:
+				low_i = minf(_ground(t, at.call(i, sg * wide[i], 0.0)) - z[i], 0.0) - 0.4
+				low_j = minf(_ground(t, at.call(j, sg * wide[j], 0.0)) - z[j], 0.0) - 0.4
 			# Sidewalk, or a narrow shoulder, up to the railing.
 			var top := lift + (MapTileBuilder.CURB_H if walk else 0.0)
-			g.quad(at.call(i, sg * half, top), at.call(i, sg * edge, top), at.call(j, sg * edge, top), at.call(j, sg * half, top),
-				Vector3.UP, CONCRETE if not foot else side_col, false)
-			if walk and near:
-				g.quad(at.call(i, sg * half, lift - 0.05), at.call(j, sg * half, lift - 0.05), at.call(j, sg * half, top),
-					at.call(i, sg * half, top), -out, CONCRETE, false)
+			var rim := top if slab else maxf(top, lift + 0.12)
+			g.quad(at.call(i, sg * wide[i], low_i), at.call(j, sg * wide[j], low_j), at.call(j, sg * wide[j], rim),
+				at.call(i, sg * wide[i], rim), out, side_col if not slab or foot else CONCRETE, false)
+			if walk:
+				g.quad(at.call(i, sg * half, top), at.call(i, sg * wide[i], top), at.call(j, sg * wide[j], top), at.call(j, sg * half, top),
+					Vector3.UP, Color(StreetEdges.WALK_COLOR, StreetEdges.SQUARES), false,
+					PackedVector2Array([Vector2(half, va), Vector2(wide[i], va), Vector2(wide[j], vb), Vector2(half, vb)]), walk_tex)
+				if near:
+					g.quad(at.call(i, sg * half, lift - 0.05), at.call(j, sg * half, lift - 0.05), at.call(j, sg * half, top),
+						at.call(i, sg * half, top), -out, StreetEdges.CURB_COLOR, false)
+			else:
+				g.quad(at.call(i, sg * half, top), at.call(i, sg * wide[i], top), at.call(j, sg * wide[j], top), at.call(j, sg * half, top),
+					Vector3.UP, CONCRETE if not foot else side_col, false)
+			if slab:
+				# On a wall above a lower road beside it.
+				var drop := minf(-low_i, -low_j)
+				if near and drop > 0.8:
+					g.col.append_array([at.call(i, sg * wide[i], low_i), at.call(j, sg * wide[j], low_j), at.call(j, sg * wide[j], 0.0),
+						at.call(i, sg * wide[i], low_i), at.call(j, sg * wide[j], 0.0), at.call(i, sg * wide[i], 0.0)])
+				if drop < 1.3 or foot or cls == "rail":
+					continue
 			var mask: String = rails[s]
-			if mask != "" and (mask[i] == "0" or mask[mini(j, mask.length() - 1)] == "0"):
+			if mask != "" and (mask[mini(i - first, mask.length() - 1)] == "0" or mask[mini(j - first, mask.length() - 1)] == "0"):
 				continue
 			if foot or cls == "rail":
 				if near:
-					_handrail(g, at, i, j, sg * edge, lift, out, TIMBER if foot else STEEL)
+					_handrail(g, at, i, j, sg * wide[i], sg * wide[j], lift, TIMBER if foot else STEEL)
 			else:
-				_parapet(g, at, i, j, sg, edge, top, out, big)
+				_parapet(g, at, i, j, sg, wide[i], wide[j], top, out, big)
 			if near:
-				var r0: Vector3 = at.call(i, sg * edge, -0.2)
-				var r1: Vector3 = at.call(j, sg * edge, -0.2)
+				var r0: Vector3 = at.call(i, sg * wide[i], -0.2)
+				var r1: Vector3 = at.call(j, sg * wide[j], -0.2)
 				var up := Vector3.UP * 1.4
 				g.col.append_array([r0, r1, r1 + up, r0, r1 + up, r0 + up])
-	for q in rd.get("pi", []):
-		_pier(g, t, pts[int(q)], sides[int(q)], float(p[int(q) * 3 + 2]) + lift - depth, edge, foot, big)
+	# A wall under each end that lies on the ground, towards what the bridge crosses.
+	for e in 2:
+		var q := first if e == 0 else last
+		if foot or (first == 0 if e == 0 else last == cnt - 1):
+			continue
+		var way := pts[mini(first + 1, last)] - pts[first] if e == 0 else pts[maxi(last - 1, first)] - pts[last]
+		var a: Vector3 = at.call(q, -line.el[q], lift - 0.1)
+		var b: Vector3 = at.call(q, line.er[q], lift - 0.1)
+		var low := minf(minf(_ground(t, a), _ground(t, b)), _ground(t, (a + b) * 0.5)) - 1.5
+		if low < a.y - 0.4:
+			g.quad(Vector3(a.x, low, a.z), Vector3(b.x, low, b.z), b, a, Vector3(way.x, 0, way.y).normalized(), CONCRETE_DARK, near)
+	for q: int in rd.get("pi", []):
+		var i := first + q
+		var mid: float = (line.er[i] - line.el[i]) * 0.5
+		_pier(g, t, pts[i] + sides[i] * mid, sides[i], z[i] + lift - depth, (line.er[i] + line.el[i]) * 0.5, foot, big)
+
+
+static func _ground(t: Dictionary, p: Vector3) -> float:
+	return MapTileBuilder.height_at(t, p.x, p.z)
 
 
 ## Solid concrete barrier with a steel rail on top.
-static func _parapet(g: InteriorBuilder.Geo, at: Callable, i: int, j: int, sg: float, edge: float, z: float,
+static func _parapet(g: InteriorBuilder.Geo, at: Callable, i: int, j: int, sg: float, edge_i: float, edge_j: float, z: float,
 		out: Vector3, big: bool) -> void:
 	var col := GREEN if big else CONCRETE
 	var h := 0.55 if big else 0.75
-	var inner := sg * (edge - 0.28)
-	var outer := sg * edge
-	g.quad(at.call(i, inner, z), at.call(j, inner, z), at.call(j, inner, z + h), at.call(i, inner, z + h), -out, col, false)
-	g.quad(at.call(i, outer, z), at.call(j, outer, z), at.call(j, outer, z + h), at.call(i, outer, z + h), out, col, false)
-	g.quad(at.call(i, inner, z + h), at.call(i, outer, z + h), at.call(j, outer, z + h), at.call(j, inner, z + h), Vector3.UP, col, false)
-	var mid := sg * (edge - 0.14)
-	_bar(g, at.call(i, mid, z + h + 0.28), at.call(j, mid, z + h + 0.28), 0.05, STEEL)
+	var inner := sg * (edge_i - 0.28)
+	var outer := sg * edge_i
+	var inner_j := sg * (edge_j - 0.28)
+	var outer_j := sg * edge_j
+	g.quad(at.call(i, inner, z), at.call(j, inner_j, z), at.call(j, inner_j, z + h), at.call(i, inner, z + h), -out, col, false)
+	g.quad(at.call(i, outer, z), at.call(j, outer_j, z), at.call(j, outer_j, z + h), at.call(i, outer, z + h), out, col, false)
+	g.quad(at.call(i, inner, z + h), at.call(i, outer, z + h), at.call(j, outer_j, z + h), at.call(j, inner_j, z + h), Vector3.UP, col, false)
+	var mid := sg * (edge_i - 0.14)
+	_bar(g, at.call(i, mid, z + h + 0.28), at.call(j, sg * (edge_j - 0.14), z + h + 0.28), 0.05, STEEL)
 	_bar(g, at.call(i, mid, z + h), at.call(i, mid, z + h + 0.3), 0.045, STEEL)
 
 
-static func _handrail(g: InteriorBuilder.Geo, at: Callable, i: int, j: int, off: float, z: float, _out: Vector3,
-		col: Color) -> void:
+static func _handrail(g: InteriorBuilder.Geo, at: Callable, i: int, j: int, off_i: float, off_j: float, z: float, col: Color) -> void:
 	for h in [0.55, 1.05]:
-		_bar(g, at.call(i, off, z + h), at.call(j, off, z + h), 0.04, col)
-	var a: Vector3 = at.call(i, off, z - 0.1)
-	var b: Vector3 = at.call(j, off, z - 0.1)
+		_bar(g, at.call(i, off_i, z + h), at.call(j, off_j, z + h), 0.04, col)
+	var a: Vector3 = at.call(i, off_i, z - 0.1)
+	var b: Vector3 = at.call(j, off_j, z - 0.1)
 	var n := maxi(1, roundi(a.distance_to(b) / 2.0))
 	for q in n:
 		var c := a.lerp(b, float(q) / n)

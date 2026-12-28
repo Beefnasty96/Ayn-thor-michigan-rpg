@@ -97,25 +97,84 @@ static func neighbour_top(occ: Dictionary, p: Vector2, self_bi: int) -> float:
 	return found
 
 
+const TOUCH := 0.3               ## buildings this close hide each other's walls
+
+
 ## Which parts of a wall from a to b (outward normal `out`) are hidden by the buildings against
 ## it: [[from, to, height it is hidden up to (-INF: open air)], ...] in meters along the wall.
 static func party_spans(occ: Dictionary, a: Vector2, b: Vector2, out: Vector2, self_bi: int) -> Array:
 	var length := a.distance_to(b)
 	var open := [[0.0, length, -INF]]
 	var any := false
-	for f: float in [0.5, 0.12, 0.88, 0.3, 0.7]:
-		any = any or neighbour_top(occ, a.lerp(b, f) + out * 0.3, self_bi) > -INF
+	for f: float in [0.5, 0.12, 0.88, 0.3, 0.7, 0.01, 0.99]:
+		any = any or neighbour_top(occ, a.lerp(b, f) + out * TOUCH, self_bi) > -INF
 	if not any:
 		return open
 	var n := clampi(ceili(length / 0.5), 3, 80)
 	var spans := []
-	for k in n:
-		var top := neighbour_top(occ, a.lerp(b, (k + 0.5) / n) + out * 0.3, self_bi)
-		if spans.is_empty() or absf(float(spans.back()[2]) - top) > 0.01 and spans.back()[2] != top:
-			spans.append([length * k / n, length * (k + 1) / n, top])
-		else:
-			spans.back()[1] = length * (k + 1) / n
+	var before := 0.0
+	for k in n + 2:
+		var x := clampf((k - 0.5) / n * length, 0.01, length - 0.01)
+		var top := neighbour_top(occ, a.lerp(b, x / length) + out * TOUCH, self_bi)
+		if spans.is_empty():
+			spans.append([0.0, length, top])
+		elif absf(float(spans.back()[2]) - top) > 0.01 and spans.back()[2] != top:
+			# Exactly where the neighbor begins or ends: a few centimeters off, and one looks in past the end of the wall.
+			var x0 := before
+			var x1 := x
+			for _t in 7:
+				var mid := (x0 + x1) * 0.5
+				if absf(neighbour_top(occ, a.lerp(b, mid / length) + out * TOUCH, self_bi) - float(spans.back()[2])) < 0.011 \
+						or neighbour_top(occ, a.lerp(b, mid / length) + out * TOUCH, self_bi) == spans.back()[2]:
+					x0 = mid
+				else:
+					x1 = mid
+			var at := x1 + 0.01 if top > float(spans.back()[2]) else x0 - 0.01
+			at = clampf(at, float(spans.back()[0]), length)
+			spans.back()[1] = at
+			spans.append([at, length, top])
+		before = x
 	return spans
+
+
+## Buildings that touch are often a hand's breadth apart in the map. What closes the slot between them, as both leave out their
+## walls there: [[four corners, normal], ...]. `base`: how far down.
+static func slot_covers(occ: Dictionary, a: Vector2, b: Vector2, out: Vector2, self_bi: int, spans: Array, base: float, wall_top: float) -> Array:
+	var covers := []
+	var e := (b - a).normalized()
+	var inset := 0.004 * (self_bi % 5)          # the neighbor makes them too
+	for q in spans.size():
+		var sp: Array = spans[q]
+		if sp[2] == -INF or float(sp[1]) - float(sp[0]) < 0.06:
+			continue
+		var top := minf(sp[2], wall_top) - inset
+		var ends := []
+		for side in 2:
+			var x: float = sp[side] + (0.02 + inset) * (1.0 if side == 0 else -1.0)
+			var p := a + e * x
+			var wide := 0.0
+			if neighbour_top(occ, p + out * 0.004, self_bi) == -INF:
+				var x0 := 0.0
+				wide = TOUCH
+				for _t in 6:
+					var mid := (x0 + wide) * 0.5
+					if neighbour_top(occ, p + out * mid, self_bi) == -INF:
+						x0 = mid
+					else:
+						wide = mid
+			ends.append([p, p + out * (wide + 0.01 if wide > 0.0 else 0.0)])
+			if wide == 0.0:
+				continue
+			var next: float = -INF if q + side * 2 - 1 < 0 or q + side * 2 - 1 >= spans.size() else spans[q + side * 2 - 1][2]
+			var from := maxf(base, next)
+			if from < top - 0.02:
+				var c: Vector2 = ends[side][1]
+				var way := e * (-1.0 if side == 0 else 1.0)
+				covers.append([Vector3(p.x, from, p.y), Vector3(c.x, from, c.y), Vector3(c.x, top, c.y), Vector3(p.x, top, p.y), Vector3(way.x, 0, way.y)])
+		if ends[0][0] != ends[0][1] or ends[1][0] != ends[1][1]:
+			var c := [ends[0][0], ends[1][0], ends[1][1], ends[0][1]].map(func(p): return Vector3(p.x, top, p.y))
+			covers.append(c + [Vector3.UP])
+	return covers
 
 
 static func _ring(b: Dictionary) -> PackedVector2Array:
@@ -1405,12 +1464,12 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 			for s in stretches:
 				var x0 := maxf(pc[0], s[0])
 				var x1 := minf(pc[1], s[1])
-				if x1 - x0 > 0.004:
+				if x1 - x0 > 0.0003:
 					g.outer_wall(look, w, p0 + e * x0, p0 + e * x1, [x0, x1, pc[2], pc[3], pc[4]], z, Vector3(inward.x, 0, inward.y),
 						fins.get(s[2], plain))
 
 	for w: Dictionary in solved.walls:
-		_partition(g, planner, w, fins, finish, z, z_top)
+		_partition(g, planner, solved.walls, w, fins, finish, z, z_top)
 	if cellar and k == 0:
 		var well := planner.stair()
 		Cellar.enclose(g, fr, well, floor0, storey, nfl > 1, fins.get(planner.room_at((well.flight as Rect2).get_center()), plain).wall, finish.trim)
@@ -1453,6 +1512,17 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 			furn.room(m)
 
 
+## Are there walls to both sides of where wall w ends?
+static func _goes_on(walls: Array, w: Dictionary, end: float) -> bool:
+	var before := false
+	var after := false
+	for o: Dictionary in walls:
+		if int(o.axis) != int(w.axis) and absf(float(o.at) - end) < 0.02 and not (o.gaps as Array).any(func(gap): return gap.kind == "none"):
+			before = before or float(o.t0) < float(w.at) - 0.1 and float(o.t1) > float(w.at) - 0.02
+			after = after or float(o.t1) > float(w.at) + 0.1 and float(o.t0) < float(w.at) + 0.02
+	return before and after
+
+
 ## The rooms of a chain's shop that fills `part`, see McFatface.rooms().
 static func _shop_rooms(store: Dictionary, part: Rect2, to: Vector2, lane: Vector2, front: float, unit: int) -> Array:
 	match String(store.get("kind", "")):
@@ -1462,7 +1532,7 @@ static func _shop_rooms(store: Dictionary, part: Rect2, to: Vector2, lane: Vecto
 
 
 ## A wall between two rooms, with its doorways.
-static func _partition(g: Geo, planner: FloorPlanner, w: Dictionary, fins: Dictionary, finish: RoomFinish, z: float, z_top: float) -> void:
+static func _partition(g: Geo, planner: FloorPlanner, walls: Array, w: Dictionary, fins: Dictionary, finish: RoomFinish, z: float, z_top: float) -> void:
 	var fr := g.fr
 	var a := 0 if int(w.axis) == 0 else 1        # the wall stands across this axis
 	var t0: float = w.t0
@@ -1472,11 +1542,15 @@ static func _partition(g: Geo, planner: FloorPlanner, w: Dictionary, fins: Dicti
 		var end := t0 if s < 0.0 else t1
 		var inside := Geometry2D.is_point_in_polygon(FloorPlanner.wall_point(w, end + s * 0.12, 0.05), planner.ring) \
 			and Geometry2D.is_point_in_polygon(FloorPlanner.wall_point(w, end + s * 0.12, -0.05), planner.ring)
+		var on := 0.12           # to the outside wall, wall_inside() cuts off the rest
 		if inside:
-			if s < 0.0:
-				t0 -= PARTITION * 0.5 - 0.002
-			else:
-				t1 += PARTITION * 0.5 - 0.002
+			# Around a corner right up to the face of the other wall, or a line stays open there. Where that wall goes on past this
+			# one, the end stays just inside it.
+			on = PARTITION * 0.5 + (-0.002 if _goes_on(walls, w, end) else 0.0003)
+		if s < 0.0:
+			t0 -= on
+		else:
+			t1 += on
 	var iv := [[t0, t1]]
 	for gap: Dictionary in w.gaps:
 		if gap.kind == "none":
@@ -1582,6 +1656,18 @@ static func ramp_length(up: float) -> float:
 
 
 ## Front steps when a door is above the ground outside.
+## Plain steps in front of a door `up` meters over the ground: half as wide, how far they come out, how many.
+const STEPS_HALF := 0.8
+
+
+static func steps_long(up: float) -> float:
+	return clampf(up / 0.45, 0.6, 5.0)
+
+
+static func steps_count(up: float) -> int:
+	return maxi(1, ceili(up / 0.18))
+
+
 static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	var step_up := floor0 - float(d.ground)
 	if step_up <= 0.06 or d.has("stoop"):       # FrontSteps made them with the tile
@@ -1592,9 +1678,9 @@ static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	if d.has("bay"):
 		_ramp(g, d, floor0)
 		return
-	var half := 0.8
-	var length := clampf(step_up / 0.45, 0.6, 5.0)
-	var n := maxi(1, ceili(step_up / 0.18))
+	var half := STEPS_HALF
+	var length := steps_long(step_up)
+	var n := steps_count(step_up)
 	for st in n:
 		var d0 := length * st / n
 		var zt := floor0 - step_up * st / n

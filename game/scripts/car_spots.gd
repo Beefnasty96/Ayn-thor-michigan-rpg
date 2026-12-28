@@ -39,6 +39,7 @@ var lanes := []                      ## the new driveways: {"line": from the str
 var on_map := []                     ## those that the map has, the same way
 var taken := {}                      ## CELL -> [[a, b, half width], ...] of the cars and boats
 var owners := {}                     ## building -> cars its people have
+var grounds := []                    ## [box, outline] of the places where nobody parks
 var special := []                    ## [place, what] of police stations, mechanics, dealers...
 var out: Array = []
 
@@ -350,6 +351,7 @@ func park(res: Dictionary, runs_: Array) -> Array:
 		var f := Vector2(-sin(b.yaw), -cos(b.yaw)) * float(BoatCatalog.ALL[b.kind].long) * 0.5
 		_take_place(b.at - f, b.at + f, float(BoatCatalog.ALL[b.kind].wide) * 0.5)
 	_stands_about()
+	grounds = grounds_of(t)
 	_find_special()
 	for car: Dictionary in res.get("vulvalean", {}).get("waiting", []):
 		var rng := _rng(car.at, 1806)
@@ -388,6 +390,23 @@ func _stands_about() -> void:
 				half = Vector2(half.y, half.x)
 			var along := x * maxf(half.x - half.y, 0.05)
 			_take_place(it[0] - along, it[0] + along, half.y)
+
+
+## Stadiums, and what schools have to play on: [box, outline], tile-local.
+static func grounds_of(t: Dictionary) -> Array:
+	var rings := Stadium.grounds(t, 0.5)
+	for e: Array in Schools.fields_on(Vector2i(t.i, t.j)):
+		var f: Array = e[1]                    # [kind, x, y, degrees, length, width, ...], a diamond from home plate
+		var c := Hospital._local(t, e[0], Vector2(f[1], f[2]))
+		var d := Hospital._way(f[3])
+		var side := d.orthogonal()
+		if f[0] == "ball":
+			rings.append(PackedVector2Array([c, c + (d + side) * 14.0, c + d * 28.0, c + (d - side) * 14.0]))
+			continue
+		d *= float(f[4]) * 0.5
+		side *= float(f[5]) * 0.5
+		rings.append(PackedVector2Array([c - d - side, c + d - side, c + d + side, c - d + side]))
+	return rings.map(func(ring): return [Stadium.box_of(ring), ring])
 
 
 ## How the people of a place drive: 0 town, 1 suburbs, 2 country.
@@ -501,6 +520,9 @@ func _room(at: Vector2, way: Vector2, half: float, wide: float, more: float, on_
 			var p := at + way * (half + 0.1) * k * 0.5 + side * (wide + 0.12) * q
 			if InteriorBuilder._inside_other(occ, p, -1) or not on_street and _on_road(p, -0.1, 1):
 				return false
+			for g: Array in grounds:
+				if (g[0] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, g[1]):
+					return false
 			if q != 0:
 				var h := MapTileBuilder.height_at(t, p.x, p.y)
 				lo = minf(lo, h)

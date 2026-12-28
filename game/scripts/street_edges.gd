@@ -6,6 +6,7 @@ extends RefCounted
 ##   * Which streets: where StreetData says that it is a town.
 ##   * Sidewalks that are on the map stay where they are, and the raised ground reaches past them. Where
 ##     there are none, they are made, except in loose suburbs, on medians and at building fronts without room.
+##   * Downtown it steps back for parking spots where the pavement is wide (StreetParking).
 ##   * The curb comes down where driveways and alleys meet the street, and in ramps where a path crosses it.
 ##     The driveway of a house has an apron there, wider at the street, and the sidewalk goes on level across it.
 ## plan() works it out, draw() makes the meshes, lift_at() is the height for wheels and feet.
@@ -51,11 +52,12 @@ const APRON := [Color(0.655, 0.64, 0.605), Color(0.60, 0.59, 0.565), Color(0.68,
 
 # ------------------------------------------------------------------ the plan
 
-## {"runs", "patches", "islands", "seg", "grid", "town", "blocks", "lanes"}, see below.
+## {"runs", "patches", "islands", "seg", "grid", "town", "blocks", "lanes"}, see below, and the parking bays:
+## {"bays", "parking"}, see StreetParking.
 static func plan(t: Dictionary, occ: Dictionary) -> Dictionary:
 	var town := StreetData.town(t.i, t.j)
 	var out := {"runs": [], "patches": [], "islands": [], "medians": [], "seg": PackedFloat32Array(), "grid": {}, "town": town,
-		"blocks": [], "lines": [], "squares": [], "on": {}}
+		"blocks": [], "lines": [], "squares": [], "on": {}, "bays": [], "parking": []}
 	if t.get("open_water", false):
 		return out
 	var lines := _lines(t)
@@ -75,8 +77,30 @@ static func plan(t: Dictionary, occ: Dictionary) -> Dictionary:
 	var edges := _run_grid(out.runs)
 	_cut(out.runs, edges, lines)
 	var walks := _walk_cells(lines)
+	var poles := PackedVector2Array()
+	var lanes := lines.filter(func(l): return l.lane and not l.bridge)
+	for rd: Dictionary in t.vec.get("roads", []):
+		if rd.has("br") and rd.p.size() >= 6:
+			var deck := BridgeEnds.line_of(rd)
+			var wide := float(rd.w) * 0.5
+			for q in deck.pts.size():
+				wide = maxf(wide, maxf(deck.el[q], deck.er[q]))
+			lanes.append({"pts": deck.pts, "half": wide, "bridge": true})
+	for l: Dictionary in lanes:
+		l["around"] = _box(l.pts).grow(l.half)
+	var signs := StreetSigns.read(t.i, t.j)
+	for post: Dictionary in signs.posts:
+		poles.append(post.at)
+	for set_: Dictionary in signs.lights:
+		poles.append_array(set_.poles)
 	for run: Dictionary in out.runs:
-		_dress(run, t, town, walks, occ)
+		_dress(run, t, town, walks, occ, poles, lanes, out.bays)
+		if not run.bays.is_empty():
+			StreetParking.lay_out(out, run, _along.bind(run))
+	if not out.bays.is_empty():
+		for run: Dictionary in out.runs:
+			run["box"] = _box(run.at.p)
+		StreetParking.clear(out)
 	for run: Dictionary in out.runs:
 		if not run.median and run.fill == 0.0:
 			_squares(out, run, occ)
@@ -278,7 +302,8 @@ static func _curbed(l: Dictionary, p: Vector2, town: StreetData.Town) -> bool:
 
 
 ## Follows the edge of a block: rounds its corners and collects the stretches that get a curb.
-## A run: {"pts" (the block is to their left), "street": per piece, "corner": per piece, "closed", "median",
+## A run: {"pts" (the block is to their right on the map), "street": per piece, "corner": per piece, "go": per piece, does
+## the traffic beside it go the same way, "closed", "median", "bays": parking,
 ## "keep": [curb goes on over a bridge at the start, at the end], "fill": meters across, for small islands}.
 static func _outline(out: Dictionary, t: Dictionary, block: PackedVector2Array, streets: Array, near: Dictionary) -> void:
 	var town: StreetData.Town = out.town
@@ -364,6 +389,7 @@ static func _outline(out: Dictionary, t: Dictionary, block: PackedVector2Array, 
 	var fine := PackedVector2Array()
 	var fine_side := PackedInt32Array()
 	var fine_corner := PackedByteArray()
+	var fine_go := PackedByteArray()
 	var curb := PackedByteArray()
 	cnt = pts.size()
 	var left := 0
@@ -373,11 +399,13 @@ static func _outline(out: Dictionary, t: Dictionary, block: PackedVector2Array, 
 		var b := pts[(q + 1) % cnt]
 		var steps := maxi(1, ceili(a.distance_to(b) / 24.0))
 		var s := side[q]
+		var go := 1
 		if s >= 0 and streets[s].ow != 0:
 			# Is the block to the left of the traffic?
 			var way := _way_at((a + b) * 0.5, streets[s])
 			if way.dot(b - a) * streets[s].ow < 0.0:
 				left += steps
+				go = 0
 			else:
 				right += steps
 		elif s >= 0:
@@ -386,6 +414,7 @@ static func _outline(out: Dictionary, t: Dictionary, block: PackedVector2Array, 
 			fine.append(a.lerp(b, float(e) / steps))
 			fine_side.append(s)
 			fine_corner.append(corner[q])
+			fine_go.append(go)
 			curb.append(1 if s >= 0 and _curbed(streets[s], a.lerp(b, (e + 0.5) / steps), town) else 0)
 	cnt = fine.size()
 	var median := left > right * 6 and across < 14.0
@@ -405,7 +434,8 @@ static func _outline(out: Dictionary, t: Dictionary, block: PackedVector2Array, 
 			k += 1
 			continue
 		var run := {"pts": PackedVector2Array(), "street": PackedInt32Array(), "corner": PackedByteArray(), "closed": closed,
-			"median": median, "keep": [false, false], "fill": fill, "cuts": [], "lift": PackedFloat32Array(), "class": []}
+			"median": median, "keep": [false, false], "fill": fill, "cuts": [], "lift": PackedFloat32Array(), "class": [], "go": PackedByteArray(),
+			"bays": []}
 		var before := fine_side[(q - 1 + cnt) % cnt]
 		run.keep[0] = before >= 0 and streets[before].bridge and streets[before].sw
 		var total := 0.0
@@ -414,8 +444,10 @@ static func _outline(out: Dictionary, t: Dictionary, block: PackedVector2Array, 
 			run.pts.append(fine[q])
 			run.street.append(fine_side[q])
 			run.corner.append(fine_corner[q])
+			run.go.append(fine_go[q])
 			run.lift.append(streets[fine_side[q]].lift)
 			run.class.append(streets[fine_side[q]].c)
+			run["color"] = streets[fine_side[q]].color
 			total += fine[q].distance_to(fine[(q + 1) % cnt])
 			k += 1
 		q = (start + k) % cnt
@@ -547,7 +579,8 @@ static func _walk_cells(lines: Array) -> Dictionary:
 ## Gives a run its stations: places along the curb with everything that changes along it. "s" (meters
 ## along), "p", "n" (into the block), "deep": the raised ground, "lawn": 0 paved from the curb on,
 ## else where the sidewalk begins, "walk": is one made here, "low" and "back": heights, see _index.
-static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks: Dictionary, occ: Dictionary) -> void:
+static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks: Dictionary, occ: Dictionary, poles: PackedVector2Array,
+		lanes: Array, taken: Array) -> void:
 	var pts: PackedVector2Array = run.pts
 	var along: PackedFloat32Array = run.along
 	var total := along[along.size() - 1]
@@ -663,6 +696,8 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 			info.walk = 1 if made[at] else 2 if mapped_at[at] > 0.0 else 0
 			info.to = LAWN if made[at] else maxf(mapped_at[at], 1.0) if info.walk == 2 else deep[at]
 			c[3] = info.walk == 0
+	var bays := StreetParking.choose(run, normals, hard, total, town, occ, poles, lanes, taken)
+	run.bays = bays
 	# The stations: the points, where ramps begin and end, and every so often in between.
 	var stops := along.duplicate()
 	for c: Array in run.cuts:
@@ -676,6 +711,8 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 	for k in range(1, looks):
 		if made[k] != made[k - 1] or hard[k] != hard[k - 1] or absf(deep[k] - deep[k - 1]) > 0.05:
 			stops.append(float(k) / looks * total)
+	for b: Dictionary in bays:
+		stops.append_array([b.from, b.from + b.taper, b.to - b.taper, b.to])
 	for k in looks:
 		if hard[k]:                      # the fronts of buildings aren't as straight as the curb
 			stops.append((k + 0.5) / looks * total)
@@ -691,7 +728,8 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 	var st := {"s": PackedFloat32Array(), "p": PackedVector2Array(), "n": PackedVector2Array(), "deep": PackedFloat32Array(),
 		"low": PackedFloat32Array(), "back": PackedFloat32Array(), "walk": PackedByteArray(), "hard": PackedByteArray(),
 		"corner": PackedByteArray(), "lift": PackedFloat32Array(), "tight": PackedByteArray(), "in": PackedByteArray(),
-		"apron": PackedFloat32Array(), "cot": PackedFloat32Array(), "drive": [], "path": PackedByteArray()}
+		"apron": PackedFloat32Array(), "cot": PackedFloat32Array(), "drive": [], "path": PackedByteArray(),
+		"old": PackedVector2Array(), "bay": PackedFloat32Array()}
 	q = 0
 	var before := -1.0
 	for s in stops:
@@ -735,10 +773,12 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 			k1 = (k0 + 1) % looks
 		var d := lerpf(deep[k0], deep[k1], clampf(x - floorf(x), 0.0, 1.0))
 		var tight := 0
+		var shift := StreetParking.shift_at(bays, s)
 		if run.fill == 0.0 and Rect2(0, 0, TILE, TILE).has_point(p):
 			# Up to the wall of a building, and downtown also where that is farther away.
 			var y := 0.5
 			var most := (PLAZA if town.at(p) > DOWNTOWN else 13.0) if hard[clampi(int((s + 0.05) / total * looks), 0, looks - 1)] else d + BACK
+			most += 0.8 if shift > 0.0 else 0.0
 			while y < most:
 				if InteriorBuilder._inside_other(occ, p + n * y, -1):
 					var y0 := y - 0.4
@@ -752,6 +792,12 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 					tight = 1
 					break
 				y += 0.4
+		st.old.append(p)
+		st.bay.append(shift)
+		if shift > 0.0:
+			p += n * shift
+			if tight:
+				d = maxf(d - shift, 0.3)
 		st.s.append(s)
 		st.p.append(p)
 		st.n.append(n)
@@ -775,6 +821,7 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 	for c: Array in run.cuts:
 		if c.size() > 4:
 			c[4].deep = st.deep[clampi(st.s.bsearch(c[0]), 0, st.s.size() - 1)]
+	st["line"] = _stone_ways(st, closed)
 	run["at"] = st
 	run.erase("cuts")
 
@@ -792,6 +839,37 @@ static func _before_a_home(t: Dictionary, occ: Dictionary, p: Vector2, n: Vector
 	return false
 
 
+## The ways across the curb stone at the stations: st.n, except where the curb steps back for parking.
+static func _stone_ways(st: Dictionary, closed: bool) -> PackedVector2Array:
+	var out: PackedVector2Array = st.n.duplicate()
+	var last: int = st.s.size() - 1
+	for k in st.s.size():
+		if st.bay[k] == 0.0 and (k == 0 or st.bay[k - 1] == 0.0) and (k == last or st.bay[k + 1] == 0.0):
+			continue
+		var sum := Vector2.ZERO
+		var one := Vector2.ZERO
+		for q: int in [k - 1, k]:
+			if q >= 0 and q < last and st.p[q].distance_to(st.p[q + 1]) > 0.01:
+				var d: Vector2 = (st.p[q + 1] - st.p[q]).normalized()
+				one = Vector2(-d.y, d.x)
+				sum += one
+		if sum != Vector2.ZERO:
+			sum = sum.normalized()
+			out[k] = sum / maxf(sum.dot(one), 0.6)
+	return out
+
+
+## `s` meters along a run's curb, as it is without parking: [place, into the block, height of the street, 1 if the traffic
+## beside it goes the way of the run, else -1].
+static func _along(s: float, run: Dictionary) -> Array:
+	var along: PackedFloat32Array = run.along
+	var q := clampi(along.bsearch(s) - 1, 0, along.size() - 2)
+	var a: Vector2 = run.pts[q]
+	var b: Vector2 = run.pts[q + 1]
+	var d := (b - a).normalized()
+	return [a.lerp(b, (s - along[q]) / maxf(along[q + 1] - along[q], 1e-4)), Vector2(-d.y, d.x), run.lift[q], 1.0 if run.go[q] else -1.0]
+
+
 ## The pavement at the corners downtown. The strips of both streets would lie over each other there, with
 ## gaps in between, so from the ramps on it is a single piece: out.squares, {"ring", "lift", "at" (where its
 ## joints start), "way" (along the first street), "skirt": the edges where it falls off to the ground}. Pieces of
@@ -803,7 +881,7 @@ static func _squares(out: Dictionary, run: Dictionary, occ: Dictionary) -> void:
 		return
 	var closed: bool = run.closed
 	var fits := func(k: int) -> bool:
-		return st.hard[k] and minf(st.back[k], st.back[k + 1]) > 0.98 and minf(st.deep[k], st.deep[k + 1]) > RISE + 0.1
+		return st.hard[k] and maxf(st.bay[k], st.bay[k + 1]) == 0.0 and minf(st.back[k], st.back[k + 1]) > 0.98 and minf(st.deep[k], st.deep[k + 1]) > RISE + 0.1
 	for first in cnt:
 		if not st.corner[first] or (st.corner[first - 1] if first > 0 else (closed and st.corner[cnt - 1])):
 			continue
@@ -849,6 +927,15 @@ static func _squares(out: Dictionary, run: Dictionary, occ: Dictionary) -> void:
 			box = box.expand(quad[2]).expand(quad[3])
 			bands.append(Geometry2D.convex_hull(PackedVector2Array([st.p[e] - st.n[e] * 4.0, st.p[e + 1] - st.n[e + 1] * 4.0,
 				st.p[e + 1] + st.n[e + 1] * (RISE - 0.03), st.p[e] + st.n[e] * (RISE - 0.03)])))
+		for b: Dictionary in out.bays:
+			if not is_same(b.of, st) and (b.box as Rect2).intersects(box):
+				bands.append(b.ring)
+		var bays := bands.size()
+		for e: int in [pieces[0] - 1, pieces[0] - 2, pieces[-1] + 1, pieces[-1] + 2]:
+			e = posmod(e, cnt) if closed else clampi(e, 0, cnt - 1)
+			if maxf(st.bay[e], st.bay[e + 1]) > 0.0:
+				bands.append(Geometry2D.convex_hull(PackedVector2Array([st.old[e] - st.n[e] * 4.0, st.old[e + 1] - st.n[e + 1] * 4.0,
+					st.p[e + 1] + st.n[e + 1] * (RISE - 0.03), st.p[e] + st.n[e] * (RISE - 0.03)])))
 		var houses := _houses(occ, box.grow(4.0))
 		for house in houses:
 			shapes = _merged(shapes, house.duplicate())    # so that gaps before their walls close too
@@ -887,9 +974,17 @@ static func _squares(out: Dictionary, run: Dictionary, occ: Dictionary) -> void:
 				var b := shape[(q + 1) % shape.size()]
 				var n := (b - a).normalized()
 				n = Vector2(n.y, -n.x)                # away from it
-				var by := (a + b) * 0.5 + n * 0.3
-				if a.distance_to(b) > 0.05 and not (bands + houses).any(func(p): return Geometry2D.is_point_in_polygon(by, p)):
-					square.skirt.append([a, b, n])
+				if a.distance_to(b) < 0.05:
+					continue
+				# (Beside parking spots only where it doesn't reach over the curb.)
+				var parts := ceili(a.distance_to(b) / 0.5) if bands.size() > bays else 1
+				for part in parts:
+					var from := a.lerp(b, float(part) / parts)
+					var to := a.lerp(b, (part + 1.0) / parts)
+					var by := (from + to) * 0.5 + n * 0.3
+					var end := (from + to) * 0.5 + n * BACK
+					if not (bands + houses).any(func(p): return Geometry2D.is_point_in_polygon(by, p)) and not bands.slice(bays).any(func(p): return Geometry2D.is_point_in_polygon(end, p)):
+						square.skirt.append([from, to, n])
 			out.squares.append(square)
 			var o := _box(shape)
 			for y in range(floori(o.position.y / CELL), floori(o.end.y / CELL) + 1):
@@ -1090,6 +1185,12 @@ static func path_lines(edges: Dictionary, pts: PackedVector2Array, half: float, 
 				for part: PackedVector2Array in parts:
 					next.append_array(Geometry2D.clip_polyline_with_polygon(part, shape))
 				parts = next
+	for b: Dictionary in edges.bays:
+		if (b.box as Rect2).intersects(box, true):
+			var next := []
+			for part: PackedVector2Array in parts:
+				next.append_array(Geometry2D.clip_polyline_with_polygon(part, b.ring))
+			parts = next
 	var out := []
 	for part: PackedVector2Array in parts:
 		out.append_array(_path_line(edges, part, half, lift))
@@ -1215,7 +1316,12 @@ static func draw(edges: Dictionary, ground: GroundDrape) -> Dictionary:
 			var s1: float = st.s[k + 1]
 			var low0: float = st.low[k]
 			var low1: float = st.low[k + 1]
-			ground.curb(out.curbs[piece], p0, p1, n0, n1, s0, s1, lift, lift + HIGH * low0 + 0.004, lift + HIGH * low1 + 0.004, layer)
+			if maxf(st.bay[k], st.bay[k + 1]) > 0.0:
+				# The ground of parking spots, from over the dusty edge of the street to the curb.
+				ground.strip(out.walks[piece], st.old[k], st.old[k + 1], n0, n1, -0.7, -0.7, st.bay[k] + 0.03, st.bay[k + 1] + 0.03, lift + 0.002, lift + 0.002,
+					lift + 0.002, lift + 0.002, s0, s1, Color(run.color, 0.0), Vector2(layer + 0.8, MapTileBuilder.ASPHALT + 50.0))
+			var over := 1.0 if maxf(st.bay[k], st.bay[k + 1]) > 0.0 else 0.0      # its gutter lies on that ground
+			ground.curb(out.curbs[piece], p0, p1, st.line[k], st.line[k + 1], s0, s1, lift + 0.004 * over, lift + HIGH * low0 + 0.004, lift + HIGH * low1 + 0.004, layer + 1.6 * over, over > 0.0)
 			if run.fill > 0.0:
 				continue
 			var back0: float = st.back[k]
@@ -1274,15 +1380,19 @@ static func draw(edges: Dictionary, ground: GroundDrape) -> Dictionary:
 				var e: Array = strips[q]
 				var more := 0.03 if q < strips.size() - 1 else 0.0
 				if e[4]:
-					var over := 0.006 if drive else 0.0
-					ground.strip(walks, q0, q1, n0, n1, e[0], e[1], e[2] + more, e[3] + more, h.call(e[0], true) + over, h.call(e[1], false) + over,
-						h.call(e[2], true) + over, h.call(e[3], false) + over, s0, s1, Color(WALK_COLOR, SQUARES if st.hard[k] else 0.0), conc)
+					var up := 0.006 if drive else 0.0
+					ground.strip(walks, q0, q1, n0, n1, e[0], e[1], e[2] + more, e[3] + more, h.call(e[0], true) + up, h.call(e[1], false) + up,
+						h.call(e[2], true) + up, h.call(e[3], false) + up, s0, s1, Color(WALK_COLOR, SQUARES if st.hard[k] else 0.0), conc)
 				else:
 					ground.strip(verge, q0, q1, n0, n1, e[0], e[1], e[2] + more, e[3] + more, h.call(e[0], true) - 0.012, h.call(e[1], false) - 0.012,
 						h.call(e[2], true) - 0.012, h.call(e[3], false) - 0.012, s0, s1, Color.WHITE, Vector2.ZERO)
 			if not square and not (st.tight[k] and st.tight[k + 1]) and maxf(back0, back1) > 0.02:
 				ground.strip(verge, p0, p1, n0, n1, deep0 - 0.02, deep1 - 0.02, deep0 + BACK, deep1 + BACK, lift + HIGH * back0 - 0.006,
 					lift + HIGH * back1 - 0.006, -0.03, -0.03, s0, s1, Color.WHITE, Vector2.ZERO)
+		for e: Array in run.get("lines", []):
+			var fr := MapTileBuilder._frame(PackedVector2Array(e))
+			ground.ribbon(out.walks[_piece(e[0])], GroundDrape.line(PackedVector2Array(e), fr[0], fr[1]), -StreetParking.LINE_HALF, StreetParking.LINE_HALF,
+				run.lift[0] + 0.006, run.lift[0] + 0.006, run.lift[0], StreetParking.LINE, Vector2(18.0, MapTileBuilder.PAINT + StreetParking.LINE_HALF))
 	var whole := PackedVector2Array([Vector2.ZERO, Vector2(TILE, 0), Vector2(TILE, TILE), Vector2(0, TILE)])
 	for q: Dictionary in edges.squares:
 		var layer := roundf((float(q.lift) - 0.008) / 0.002)
@@ -1379,6 +1489,13 @@ static func paint(edges: Dictionary, t: Dictionary) -> void:
 						if not st.hard[k]:
 							layers[c] = GroundLayers.LAWN if (int(at.x) * 7 + int(at.y) * 3) % 5 > 0 else GroundLayers.LAWN_WILD
 					x += 1.6
+				x = -0.8
+				while x > -maxf(st.bay[k], st.bay[k + 1]) + 0.4:      # parking
+					var at: Vector2 = (p + st.n[k] * x) / TILE * m
+					if at.x >= 0.0 and at.y >= 0.0 and at.x < m and at.y < m:
+						lc[int(at.y) * m + int(at.x)] |= GroundPaint.NO_VEG
+						layers[int(at.y) * m + int(at.x)] = GroundLayers.ASPHALT
+					x -= 1.6
 		# Downtown no asphalt is left between the pavement and the paths at a corner.
 		for k in st.s.size() - 1:
 			if not st.corner[k] or not st.hard[k]:
