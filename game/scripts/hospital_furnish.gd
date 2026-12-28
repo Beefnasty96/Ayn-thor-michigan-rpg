@@ -29,9 +29,10 @@ static func hue(h: Dictionary) -> Color:
 
 
 func _taste(e: Dictionary) -> Dictionary:
-	_hosp = int(e.get("hosp", 0))
+	var h: Dictionary = e.hosp
+	_hosp = int(h.i)
 	_store = {"style": _hosp % 4, "seed": _hosp, "front": 0, "lane": Vector2.ZERO, "restrooms": []}
-	_color = hue(Hospital.all()[_hosp])
+	_color = hue(h)
 	var out := company(hash([_hosp, "hospital"]), "hospital")
 	var r := RandomNumberGenerator.new()
 	r.seed = _hosp

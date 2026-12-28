@@ -22,6 +22,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
+  justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
@@ -981,6 +982,34 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
 - Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --hospital=scan [--only=hurley] [--part=0/4] [--furnish=1 --pieces=1]`,
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --hospital=walk --only=hurley`, and with a display `--hospital=views` and `--hospital=outside`
   (see `hospital_test.gd`).
+
+## Police stations, jails and prisons
+![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
+![A gun tower of the Ionia Correctional Facility](docs/screenshots/justice/tower.jpg)
+![Booking in a police station](docs/screenshots/justice/booking.jpg)
+
+Every real police station, sheriff's office, State Police post, jail, juvenile home and prison in Michigan, 715 places with
+their real names, the closed ones that still stand too. `game/data/justice` has about 2,600 wings of 1,164 buildings with their
+real outline and height, measured like the hospitals', which they share the code with.
+
+- **Prisons** have their real fences with razor wire (or the walls of the oldest ones), with gates where the drives go through,
+  gun towers one can climb, light masts and yards. Nobody climbs over the wire or the walls: one gets in by a gate or a building.
+- **Cell blocks** are one hall from the floor to the roof, with galleries, steel stairs and a cell behind every window. Old ones
+  have bars, new ones steel doors. About a quarter of the doors are locked, there are no keys yet.
+- **Inside**: lobby, dispatch, booking, holding cells, interview rooms, evidence, armory, squad room, lockers, crime lab, visiting
+  booths, chow hall, kitchen, laundry, infirmary, workshops, chapel and more, 77 new pieces of furniture, 38 of them can be searched.
+  Prisoners are driven in through a roll-up door at the back.
+- **Least certain**: room plans, the material and color of the walls, which door is the main one, where the towers, yards, flags and
+  some gates are. About 60 buildings were picked by hand because the map doesn't say which one it is. Four have no building on
+  the map and got a simple one.
+- `tools/justice_facts.py` is the list by hand with its sources, `tools/justice.py` measures, `tools/justice_prints.py` draws the
+  posters, badges, flags and signs.
+- Code: `justice.gd` (kinds, looks, doors), `cell_block.gd`, `justice_rooms.gd`, `justice_furnish.gd`, `justice_maker.gd`,
+  `furniture_justice.gd`, `justice_exterior.gd`, `justice_grounds.gd` (fences and gates).
+- Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --justice=scan [--only=ionia] [--part=0/3] [--furnish=1 --pieces=1]`,
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --justice=walk --only=ionia`, the same with `--justice=cells` (up the stairs, into the
+  cells), `--roof=1 --kind=tower` (up the gun towers), `--fences=gates --kind=12`, and with a display `--justice=views`,
+  `--justice=blocks` and `--justice=outside` (see `justice_test.gd`).
 
 ## Shopping malls
 ![Somerset Collection, three floors round a fountain](docs/screenshots/malls/somerset.jpg)

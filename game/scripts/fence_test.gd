@@ -4,6 +4,8 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --fences=1 [--at=LON,LAT] [--count=8]
 ##       walks against gates and through them, climbs over every kind of fence around, shoots at them,
 ##       steps up on curbs, and rides the ATV up curbs and against fences
+##   godot --headless --fixed-fps 60 -- --fences=gates [--kind=12] [--at=LON,LAT]
+##       only the gates, all or of one kind of fence (12 = razor wire); --fences=over: only climbing over them
 ##   godot --headless -- --radius=0 --far=0 --fences=border [--at=LON,LAT]
 ##       do the fences and curbs of a tile and its neighbours fit together, and how long do they take
 
@@ -21,6 +23,14 @@ func run(game: Node3D, args: Dictionary) -> void:
 	gates = main.gates
 	if args.fences == "border":
 		_border()
+	elif args.fences == "over":
+		player.set_flying(false)
+		await _wait(0.5)
+		await _over(int(args.get("count", 8)), int(args.get("kind", -1)))
+	elif args.fences == "gates":
+		player.set_flying(false)
+		await _wait(0.5)
+		await _gates(int(args.get("count", 8)), int(args.get("kind", -1)))
 	else:
 		player.set_flying(false)
 		await _wait(0.5)
@@ -122,7 +132,7 @@ func _curbs(count: int) -> void:
 
 # ------------------------------------------------------------------ gates
 
-func _gates(count: int) -> void:
+func _gates(count: int, only := -1) -> void:
 	var all := []
 	for k: Vector2i in world._loaded:
 		for list: Array in world._loaded[k].gates.values():
@@ -132,7 +142,7 @@ func _gates(count: int) -> void:
 	var done := {}
 	var tried := 0
 	for g: Dictionary in all:
-		if tried >= count or done.get(g.kind, 0) >= 2 or not is_instance_valid(g.node) or g.a.distance_to(g.b) < 0.85:
+		if tried >= count or done.get(g.kind, 0) >= 2 or only >= 0 and g.kind != only or not is_instance_valid(g.node) or g.a.distance_to(g.b) < 0.85:
 			continue
 		var d: Vector2 = (g.b - g.a).normalized()
 		var n := Vector3(-d.y, 0, d.x)
@@ -166,7 +176,8 @@ func _gates(count: int) -> void:
 					var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
 					if not hit.is_empty():
 						print("  %.1f m up and %.1f m along it: %s, %.2f m before it" % [y, x, hit.collider.name, (hit.position - mid).dot(n)])
-		_stand(mid - n * 1.5, n)
+		# (Out of the way of a broad leaf.)
+		_stand(mid - n * maxf(1.5, g.a.distance_to(g.b) + 0.5), n)
 		await _wait(0.3)
 		var near: bool = not gates.target.is_empty()
 		gates.toggle(g)
@@ -198,7 +209,7 @@ func _room(mid: Vector3, n: Vector3) -> bool:
 
 # ------------------------------------------------------------------ over fences, and bullets
 
-func _over(count: int) -> void:
+func _over(count: int, only := -1) -> void:
 	var by := {}
 	var k := world.tile_of(world.to_world(player.global_position))
 	var tile := _tile(k)
@@ -216,6 +227,8 @@ func _over(count: int) -> void:
 			by[run.kind].append([node.to_global(Vector3(mid.x, 0, mid.y)), Vector3(-d.y, 0, d.x), run.high])
 	var here := player.global_position
 	for kind: int in by:
+		if only >= 0 and kind != only:
+			continue
 		var list: Array = by[kind]
 		list.sort_custom(func(a, b): return a[0].distance_to(here) < b[0].distance_to(here))
 		var tried := 0
@@ -256,12 +269,14 @@ func _over(count: int) -> void:
 			await _wait(1.7)
 			var gone := (player.global_position - mid).dot(n) < -0.2 and player.is_on_floor() and not player.climbing()
 			over += 1 if gone else 0
-			if not gone:
+			if not gone and not kind in [FenceKit.RAZOR, FenceKit.RAMPART]:
 				print("  not over at %s along %s in tile %s: %.2f before it, %.2f above the ground, climbing %s" % [node.to_local(mid), -n, k, (player.global_position - mid).dot(n),
 					player.global_position.y - _ground(player.global_position), player.climbing()])
 		if tried > 0:
+			# (Nobody gets over those of a prison.)
+			var can := 0 if kind in [FenceKit.RAZOR, FenceKit.RAMPART] else tried
 			_say("fence of kind %d, %.1f m: %d of %d stop somebody walking, got over %d, bullets right %d" % [kind, high, blocked, tried, over, shots],
-				blocked == tried and over == tried and shots == tried)
+				blocked == tried and over == can and shots == tried)
 
 
 # ------------------------------------------------------------------ on the ATV
@@ -352,6 +367,8 @@ func _tile(k: Vector2i) -> Dictionary:
 	AllMart.prepare(t)
 	WeedShop.prepare(t)
 	GunPawn.prepare(t)
+	Hospital.prepare(t)
+	Justice.prepare(t)
 	var buildings: Array = t.vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(t.vec.get("roads", []))
 	var listings := MapTileBuilder._listings_by_building(buildings, t.vec.get("places", []))
@@ -373,6 +390,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	var t1 := Time.get_ticks_msec()
 	t["decks"] = YardDecks.plan(t, plans).map(func(d): return d.way)
 	var yards := YardFences.plan(t, occ, plans, edges)
+	JusticeGrounds.enclose(t, yards)
 	return {"t": t, "edges": edges, "yards": yards, "ms": [t1 - t0, Time.get_ticks_msec() - t1]}
 
 

@@ -13,7 +13,7 @@ enum { SHUT, OPEN, BROKEN, CLEARED }
 
 const OPENS := [Facade.HOUSE, Facade.SHUTTERS, Facade.PUNCHED, Facade.APARTMENT]     ## the others have fixed panes
 ## Of a hundred doors, how many are locked. Never one of a building you couldn't get into another way.
-const LOCKED := {"house": 75, "garage": 75, "shed": 75, "hospital": 20, "capitol": 20}
+const LOCKED := {"house": 75, "garage": 75, "shed": 75, "hospital": 20, "capitol": 20, "police": 35}
 const LOCKED_ELSE := 60
 const LATCHED := 55                  ## of a hundred windows that open, how many are latched on the inside
 const WIDE := 1024                   ## pixels of the texture: bays counted per building
@@ -298,10 +298,10 @@ static func holes(w: Dictionary, now: int, at := 0.0) -> Array:
 	var y0 := size.y + FRAME
 	var y1 := size.z - FRAME
 	var style: int = w.style
-	if style == Facade.ARCHED:
+	if style in [Facade.ARCHED, Facade.BARRED]:
 		y1 = size.z - size.x * 0.5
 	var spans := [[-half, half]]
-	if now == SHUT:
+	if now == SHUT or style == Facade.BARRED:
 		return []
 	if now == OPEN:
 		if style == Facade.APARTMENT:

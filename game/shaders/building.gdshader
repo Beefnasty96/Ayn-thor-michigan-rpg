@@ -111,11 +111,11 @@ void fragment() {
 				c = paint(hash3(own, 5.0, 1.0)) * (1.0 - 0.3 * detail * step(0.6, fract(w.p.y / 0.07)));
 			}
 			// Surround: boards on siding, stone sill and lintel on brick.
-			bool framed = siding || w.style == W_ARCHED;
+			bool framed = siding || w.style == W_ARCHED || w.style == W_BARRED;
 			if (framed && w.d > 0.0 && w.d < 0.10) c = trim;
 			if (w.style != W_CURTAIN && w.style != W_SHOP && w.style != W_FRONT && w.style != W_GLASSHOUSE && w.size.y > 0.1) {
 				if (abs(w.p.x) < hw + 0.12 && w.p.y < w.size.y && w.p.y > w.size.y - 0.12) c = trim;
-				if (masonry && w.style != W_ARCHED && abs(w.p.x) < hw + 0.15 && w.p.y > w.size.z && w.p.y < w.size.z + 0.2) c = trim;
+				if (masonry && w.style != W_ARCHED && w.style != W_BARRED && abs(w.p.x) < hw + 0.15 && w.p.y > w.size.z && w.p.y < w.size.z + 0.2) c = trim;
 			}
 			if (w.d < 0.0) {
 				vec3 n = normalize(wnrm);
