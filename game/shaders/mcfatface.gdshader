@@ -47,4 +47,10 @@ void fragment() {
 	EMISSION = c * v_glow;
 	ROUGHNESS = clamp(v_skin.z + 0.15, 0.3, 1.0);
 	SPECULAR = 0.3;
+#ifdef ROOFED
+	// In a barn: little of the sky gets in, and what does has been thrown back by straw and wood.
+	AO = 0.40;
+	AO_LIGHT_AFFECT = 0.0;
+	EMISSION += c * vec3(0.060, 0.042, 0.020);
+#endif
 }

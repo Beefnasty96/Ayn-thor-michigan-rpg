@@ -9,8 +9,8 @@ extends RefCounted
 ##
 ## A farm: {"id", "p": its middle, "reach", "house": a building or -1, "barns": [...], "silos": [...], "props": [...], "coops": [...]}
 ## A barn (also as `farm` in its building): {"bi", "type", "parts": rectangles, the biggest first, "floor", "low": the lowest ground
-##   round it, "doors", "wall", "trim", "roof": colours, "metal": sheet metal instead of boards and shingles, "old": 0 to 1, "seed"}
-## A rectangle: {"c": middle, "u": along its long side, "hl", "hw": half its length and width}. In the space of a barn x runs
+##   round it, "wall", "trim", "roof": colours, "metal": sheet metal instead of boards and shingles, "old": 0 to 1, "seed"}
+## A rectangle: {"c": middle, "u": along its long side, "hl", "hw": half its length and width, "in", "out": sides with doors, see _place}. In the space of a barn x runs
 ## along the ridge, y up from its floor, z to the front.
 
 const COUNTRY := 0.5             ## StreetData.town: from here on nobody farms
@@ -24,9 +24,10 @@ const NOT_ROADS := ["service", "track", "path", "footway", "cycleway", "steps", 
 const RED := [Color(0.47, 0.12, 0.09), Color(0.52, 0.16, 0.11), Color(0.42, 0.13, 0.10), Color(0.55, 0.20, 0.14)]
 const WHITE := [Color(0.84, 0.83, 0.79), Color(0.78, 0.77, 0.72)]
 const BARE := [Color(0.50, 0.46, 0.41), Color(0.44, 0.40, 0.36), Color(0.56, 0.50, 0.42)]
-const OTHER_PAINT := [Color(0.30, 0.38, 0.26), Color(0.36, 0.24, 0.16), Color(0.72, 0.60, 0.30)]
+const OTHER_PAINT := [Color(0.28, 0.35, 0.25), Color(0.36, 0.24, 0.16), Color(0.60, 0.52, 0.34)]
 const SHEETS := [Color(0.82, 0.83, 0.81), Color(0.82, 0.83, 0.81), Color(0.72, 0.65, 0.52), Color(0.60, 0.62, 0.62), Color(0.50, 0.15, 0.12), Color(0.38, 0.47, 0.42), Color(0.34, 0.42, 0.52)]
-const SHEET_ROOFS := [Color(0.62, 0.64, 0.64), Color(0.82, 0.83, 0.82), Color(0.20, 0.33, 0.24), Color(0.44, 0.15, 0.12), Color(0.34, 0.28, 0.23), Color(0.22, 0.30, 0.42)]
+const OLD_ROOFS := [Color(0.50, 0.51, 0.50), Color(0.50, 0.51, 0.50), Color(0.44, 0.44, 0.43), Color(0.38, 0.22, 0.17), Color(0.24, 0.31, 0.25), Color(0.28, 0.32, 0.37)]
+const SHEET_ROOFS := [Color(0.62, 0.64, 0.64), Color(0.82, 0.83, 0.82), Color(0.20, 0.33, 0.24), Color(0.44, 0.15, 0.12), Color(0.34, 0.28, 0.23), Color(0.25, 0.31, 0.40)]
 
 
 # ------------------------------------------------------------------ which buildings
@@ -245,12 +246,14 @@ static func _farm(t: Dictionary, group: Array, buildings: Array, occ: Dictionary
 			wall = RED[rng.randi() % RED.size()] if roll < 0.56 else WHITE[rng.randi() % 2] if roll < 0.74 else BARE[rng.randi() % 3] if roll < 0.93 else OTHER_PAINT[rng.randi() % 3]
 		var barn := {"bi": x.bi, "type": type, "parts": rectangles(InteriorBuilder._ring(b), x), "metal": not made, "old": worn, "seed": rng.randi(), "area": x.area,
 			"wall": wall, "bare": made and roll >= 0.74 and roll < 0.93, "trim": WHITE[0] if not made or roll < 0.56 or roll >= 0.93 else BARE[0] if roll >= 0.74 else [WHITE[0], Color(0.24, 0.33, 0.25), RED[0]][rng.randi() % 3],
-			"tin": not made or rng.randf() < 0.45, "roof": sheet_roof if not made else SHEET_ROOFS[rng.randi() % SHEET_ROOFS.size()], "id": "%s_%d" % [f.id, n]}
+			"tin": not made or rng.randf() < 0.45, "roof": sheet_roof if not made else OLD_ROOFS[rng.randi() % OLD_ROOFS.size()], "id": "%s_%d" % [f.id, n]}
 		_place(t, barn, home, occ)
 		b["farm"] = barn
 		f.barns.append(barn)
 	if f.barns.is_empty():
 		return
+	if house >= 0 and buildings[f.house].c == "":
+		buildings[f.house].c = "house"
 	(t.farms as Array).append(f)
 	_silos(t, f, occ, roads, rng)
 	_trodden(t, f)
@@ -297,43 +300,50 @@ static func sides(r: Dictionary) -> Array:
 	return [[w, r.hl, r.hw], [-w, r.hl, r.hw], [u, r.hw, r.hl], [-u, r.hw, r.hl]]
 
 
+## The floor, and which sides the doors are on: r.in and r.out (-1: none) as in sides().
 static func _place(t: Dictionary, barn: Dictionary, home: Vector2, occ: Dictionary) -> void:
-	var r: Dictionary = barn.parts[0]
-	var u: Vector2 = r.u
-	var w := Vector2(-u.y, u.x)
 	var high := -INF
 	var low := INF
-	for a in range(-3, 4):
-		for b in range(-2, 3):
-			var p: Vector2 = (r.c as Vector2) + u * (r.hl * a / 3.0) + w * (r.hw * b / 2.0)
-			var h := MapTileBuilder.height_at(t, p.x, p.y)
-			high = maxf(high, h)
-			low = minf(low, h)
+	for r: Dictionary in barn.parts:
+		var u: Vector2 = r.u
+		var w := Vector2(-u.y, u.x)
+		# (Close together: no hump of the ground may come up through the floor.)
+		var na := maxi(ceili(r.hl / 1.6), 2)
+		var nb := maxi(ceili(r.hw / 1.6), 2)
+		for a in range(-na, na + 1):
+			for b in range(-nb, nb + 1):
+				var p: Vector2 = (r.c as Vector2) + u * (r.hl * a / na) + w * (r.hw * b / nb)
+				var h := MapTileBuilder.height_at(t, p.x, p.y)
+				high = maxf(high, h)
+				low = minf(low, h)
 	barn["floor"] = high + 0.05
 	barn["low"] = low
-	var long: bool = barn.type in ["long", "cows"]
-	var order := []
-	var all := sides(r)
-	for s in 4:
-		var out: Vector2 = all[s][0]
-		var at: Vector2 = (r.c as Vector2) + out * (float(all[s][2]) + 2.5)
-		var cost := (float(barn.floor) - MapTileBuilder.height_at(t, at.x, at.y)) * 2.2 - (home - (r.c as Vector2)).normalized().dot(out) * 1.2
-		if InteriorBuilder._inside_other(occ, at, -1) or InteriorBuilder._inside_other(occ, at + out * 2.5, -1):
-			cost += 20.0
-		if barn.parts.size() > 1 and barn.parts.slice(1).any(func(o): return inside(o, at)):
-			cost += 20.0
-		if long and s < 2:
-			cost += 8.0
-		elif barn.type in ["gambrel", "gable"] and s >= 2:
-			cost += 1.0
-		elif barn.type in ["pole", "round"] and s < 2:
-			cost += 0.7
-		order.append([cost, s])
-	order.sort_custom(func(a, b): return a[0] < b[0])
-	barn["way_in"] = order[0][1]
-	barn["way_out"] = order[1][1] if order[1][0] < 10.0 else -1
-	if long:
-		barn.way_out = (barn.way_in as int) ^ 1
+	for n in barn.parts.size():
+		var r: Dictionary = barn.parts[n]
+		var type: String = barn.type if n == 0 else "wing"
+		var all := sides(r)
+		var order := []
+		for s in 4:
+			var out: Vector2 = all[s][0]
+			var at: Vector2 = (r.c as Vector2) + out * (float(all[s][2]) + 2.5)
+			var cost := (float(barn.floor) - MapTileBuilder.height_at(t, at.x, at.y)) * 2.2 - (home - (r.c as Vector2)).normalized().dot(out) * 1.2
+			for far: float in [0.6, 2.5, 5.0]:
+				for side: float in [0.0, -1.8, 1.8]:
+					var there: Vector2 = (r.c as Vector2) + out * (float(all[s][2]) + far) + out.orthogonal() * minf(absf(side), float(all[s][1]) - 0.5) * signf(side)
+					if InteriorBuilder._inside_other(occ, there, -1) or range(barn.parts.size()).any(func(k): return k != n and inside(barn.parts[k], there)):
+						cost += 20.0 if side == 0.0 else 8.0
+			if type in ["long", "cows", "crib"] and s < 2:
+				cost += 80.0
+			elif type in ["gambrel", "gable"] and s >= 2:
+				cost += 1.0
+			elif type in ["pole", "round"] and s < 2:
+				cost += 0.7
+			order.append([cost, s])
+		order.sort_custom(func(a, b): return a[0] < b[0])
+		r["in"] = order[0][1]
+		r["out"] = order[1][1] if order[1][0] < 10.0 and type != "wing" else -1
+		if type in ["long", "cows", "crib"]:
+			r["out"] = int(r["in"]) ^ 1
 
 
 static func inside(r: Dictionary, p: Vector2, more := 0.0) -> bool:
@@ -366,7 +376,7 @@ static func _silos(t: Dictionary, f: Dictionary, occ: Dictionary, roads: Array, 
 			var rad := rng.randf_range(2.1, 3.1) if main.type != "cows" else rng.randf_range(2.8, 3.7)
 			for q in 4:
 				var s: Array = sides(r)[(side + q) % 4]
-				if (side + q) % 4 == main.way_in or (side + q) % 4 == main.way_out and main.type == "cows":
+				if (side + q) % 4 == r["in"] or (side + q) % 4 == r["out"] and main.type == "cows":
 					continue
 				var along := (s[0] as Vector2).orthogonal()
 				var p: Vector2 = (r.c as Vector2) + (s[0] as Vector2) * (float(s[2]) + rad + 0.6) + along * (float(s[1]) * rng.randf_range(-0.7, 0.7))
@@ -416,7 +426,7 @@ static func _clear(t: Dictionary, f: Dictionary, occ: Dictionary, roads: Array, 
 			return false
 	for b: Dictionary in f.barns:
 		# Not before a door either.
-		for way: int in [b.way_in, b.way_out]:
+		for way: int in [b.parts[0]["in"], b.parts[0]["out"]]:
 			if way >= 0:
 				var s: Array = sides(b.parts[0])[way]
 				if ((b.parts[0].c as Vector2) + (s[0] as Vector2) * (float(s[2]) + 4.0)).distance_to(p) < r + 3.5:
@@ -460,13 +470,17 @@ static func _trodden(t: Dictionary, f: Dictionary) -> void:
 	for b: Dictionary in f.barns:
 		if b.type in ["coop", "hut", "crib"]:
 			continue
-		for way: int in [b.way_in, b.way_out]:
+		# No farmer paves the yard with slabs, whatever the map takes for paving.
+		_cells(t, b.parts[0].c, float(b.parts[0].hl) + 24.0, func(c: Array) -> void:
+			if (int(c[0]) & 127) == GroundPaint.PAVING:
+				c[1] = GroundPaint.G.GRAVEL)
+		for way: int in [b.parts[0]["in"], b.parts[0]["out"]]:
 			if way < 0:
 				continue
 			var s: Array = sides(b.parts[0])[way]
 			var door: Vector2 = (b.parts[0].c as Vector2) + (s[0] as Vector2) * (float(s[2]) + 3.5)
 			spots.append([door, 6.5])
-			if way == b.way_in and f.house >= 0:
+			if way == b.parts[0]["in"] and f.house >= 0:
 				# Towards the house, but not up to it.
 				var to: Vector2 = f.home
 				var far := door.distance_to(to)
@@ -479,3 +493,209 @@ static func _trodden(t: Dictionary, f: Dictionary) -> void:
 			if (int(c[0]) & 127) in soft and not int(c[0]) & GroundPaint.NO_VEG:
 				c[0] = GroundPaint.YARD
 				c[1] = GroundPaint.G.DIRT if (int(s[0].x) + int(s[0].y)) % 3 else GroundPaint.G.GRAVEL)
+
+
+# ------------------------------------------------------------------ what stands about
+
+## Where no fence may run: the ways into the barns.
+static func doorsteps(t: Dictionary) -> Array:
+	var out := []
+	for f: Dictionary in t.get("farms", []):
+		for b: Dictionary in f.barns:
+			for r: Dictionary in b.parts:
+				out.append(ring_of(r, 0.4))
+				for way: int in [r["in"], r["out"]]:
+					if way >= 0:
+						var s: Array = sides(r)[way]
+						var w: Vector2 = (s[0] as Vector2).orthogonal() * minf(float(s[1]), 3.4)
+						var c: Vector2 = (r.c as Vector2) + (s[0] as Vector2) * float(s[2])
+						if float(s[1]) > 6.5:
+							w = (s[0] as Vector2).orthogonal() * float(s[1])          # the door may be anywhere on a long side
+						out.append(PackedVector2Array([c - w, c + w, c + w + (s[0] as Vector2) * 5.0, c - w + (s[0] as Vector2) * 5.0]))
+	return out
+
+
+static func ring_of(r: Dictionary, more := 0.0) -> PackedVector2Array:
+	var u: Vector2 = r.u * (float(r.hl) + more)
+	var w: Vector2 = (r.u as Vector2).orthogonal() * (float(r.hw) + more)
+	return PackedVector2Array([r.c - u - w, r.c + u - w, r.c + u + w, r.c - u + w])
+
+
+## Paddocks, machines, bales. `yards`: the fences so far, from YardFences.plan().
+static func furnish(t: Dictionary, yards: Dictionary, occ: Dictionary) -> void:
+	var roads: Array = t.vec.get("roads", [])
+	# Where fences are, in cells of 4 m.
+	var fenced := {}
+	for run: Dictionary in yards.runs:
+		for q in run.pts.size() - 1:
+			var a: Vector2 = run.pts[q]
+			var b: Vector2 = run.pts[q + 1]
+			for k in int(a.distance_to(b) / 2.0) + 2:
+				fenced[Vector2i((a.move_toward(b, k * 2.0) / 4.0).floor())] = true
+	for f: Dictionary in t.farms:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([f.seed, "yard"])
+		var old: Array = f.barns.filter(func(b): return b.type in ["gambrel", "gable", "round"])
+		var pole: Array = f.barns.filter(func(b): return b.type in ["pole", "cows"])
+		var cows: Array = f.barns.filter(func(b): return b.type == "cows")
+		var coops: Array = f.barns.filter(func(b): return b.type == "coop")
+		var alone: bool = f.house < 0 and f.barns.size() == 1
+		if (old + cows).size() > 0 and rng.randf() < (0.62 if not alone else 0.15):
+			_paddock(t, f, (old + cows)[0], yards, fenced, occ, roads, rng)
+		var beside := func(b: Dictionary, kind: String, near: float, far: float) -> bool:
+			return _stand(t, f, b, kind, near, far, fenced, occ, roads, rng)
+		if alone:
+			if rng.randf() < 0.4:
+				beside.call(f.barns[0], ["plow", "disc", "wagon", "rake"][rng.randi() % 4], 2.0, 8.0)
+			continue
+		for b: Dictionary in pole + old:
+			if rng.randf() < 0.55:
+				beside.call(b, ["tractor", "gravity", "wagon", "disc", "plow", "spreader", "rake"][rng.randi() % 7], 2.5, 12.0)
+			if rng.randf() < 0.25:
+				beside.call(b, "tractor", 3.0, 14.0)
+			if rng.randf() < 0.22:
+				beside.call(b, "pallet", 0.6, 4.0)
+		if not pole.is_empty() and rng.randf() < 0.55:
+			beside.call(pole[0], "tank", 1.0, 5.0)
+		if not (old + cows).is_empty():
+			if rng.randf() < 0.24:
+				beside.call((old + cows)[0], "windpump", 4.0, 18.0)
+			if rng.randf() < 0.30:
+				beside.call((old + cows)[0], "manure", 3.0, 12.0)
+			if rng.randf() < 0.5:
+				for n in rng.randi_range(1, 4):
+					beside.call((old + cows)[0], "round_bales" if rng.randf() < 0.8 else "bales", 2.0, 16.0)
+		# Where the chickens live: at their coop, else in the yard behind the house.
+		for b: Dictionary in coops:
+			f.coops.append({"p": b.parts[0].c, "n": rng.randi_range(5, 14)})
+		for b: Dictionary in f.barns:
+			if b.type == "long" and int(b.seed) % 5 < 3:
+				f.coops.append({"p": b.parts[0].c, "n": rng.randi_range(12, 26), "barn": b.id})
+		if f.coops.is_empty() and f.house >= 0 and rng.randf() < 0.55:
+			f.coops.append({"p": (f.barns[0].parts[0].c as Vector2).lerp(f.home, 0.3), "n": rng.randi_range(3, 9)})
+
+
+## Puts something beside a barn, along one of its walls.
+static func _stand(t: Dictionary, f: Dictionary, b: Dictionary, kind: String, near: float, far: float, fenced: Dictionary, occ: Dictionary, roads: Array, rng: RandomNumberGenerator) -> bool:
+	var size: Vector2 = FarmMachines.SIZES[kind]
+	var r: Dictionary = b.parts[0]
+	var reach := size.length() * 0.5
+	for _try in 14:
+		var s: Array = sides(r)[rng.randi() % 4]
+		var along := (s[0] as Vector2).orthogonal()
+		var p: Vector2 = (r.c as Vector2) + (s[0] as Vector2) * (float(s[2]) + size.y * 0.5 + rng.randf_range(near, far)) + along * rng.randf_range(-1.1, 1.1) * float(s[1])
+		if not _clear(t, f, occ, roads, p, reach) or fenced.has(Vector2i((p / 4.0).floor())) or FarmData.at(t, p) in [FarmData.CORN, FarmData.SUNFLOWERS]:
+			continue
+		if range(6).any(func(q): return fenced.has(Vector2i(((p + Vector2.from_angle(q * TAU / 6.0) * reach) / 4.0).floor()))):
+			continue
+		f.props.append({"kind": kind, "p": p, "r": reach, "turn": along.angle() + rng.randf_range(-0.14, 0.14) + (PI if rng.randf() < 0.5 else 0.0), "seed": rng.randi()})
+		f.reach = maxf(f.reach, p.distance_to(f.p) + reach)
+		_cells(t, p, reach + 0.8, func(c: Array) -> void: c[0] = c[0] | GroundPaint.NO_VEG)
+		return true
+	return false
+
+
+## A meadow with a fence round it, at a barn. Nobody has let the animals out in time.
+static func _paddock(t: Dictionary, f: Dictionary, b: Dictionary, yards: Dictionary, fenced: Dictionary, occ: Dictionary, roads: Array, rng: RandomNumberGenerator) -> void:
+	var r: Dictionary = b.parts[0]
+	for q in 8:
+		var way := (int(r["out"]) if q == 0 and r["out"] >= 0 else rng.randi() % 4)
+		if way == r["in"]:
+			continue
+		var s: Array = sides(r)[way]
+		var out: Vector2 = s[0]
+		var along := out.orthogonal()
+		var wide := rng.randf_range(9.0, 16.0) if q < 5 else 7.0
+		var deep := rng.randf_range(20.0, 38.0) if q < 5 else 15.0
+		var c: Vector2 = (r.c as Vector2) + out * (float(s[2]) + 0.6)
+		var mid := c + out * deep * 0.5
+		var free := true
+		for x in range(-4, 5):
+			for y in range(0, 9):
+				var p := c + along * wide * x / 4.0 + out * (0.4 + deep * y / 8.0)
+				free = free and p.x > 3.0 and p.y > 3.0 and p.x < 997.0 and p.y < 997.0 and not fenced.has(Vector2i((p / 4.0).floor())) and not InteriorBuilder._inside_other(occ, p, -1) \
+					and not Bunkers._cover_at(t, p) in [GroundPaint.WATER, GroundPaint.BANK, GroundPaint.WETLAND, GroundPaint.TREE] and not f.silos.any(func(o): return (o.p as Vector2).distance_to(p) < float(o.r) + 1.0)
+			if not free:
+				break
+		if not free or Bunkers._road_near(roads, mid, 0.5 * maxf(deep, wide * 2.0) + 6.0):
+			continue
+		var kind: int = [FenceKit.RAIL, FenceKit.RAIL, FenceKit.WIRE][rng.randi() % 3]
+		var tint_ := YardFences.tint(kind, rng.randi() & 0xffff)
+		var high := 1.25
+		var a := c - along * wide
+		var e := c + along * wide
+		var gate := wide * 0.35
+		var far0 := a + out * deep
+		var far1 := e + out * deep
+		var m := (a + e) * 0.5 - along * wide * 0.0 + out * deep
+		for pts: PackedVector2Array in [PackedVector2Array([m - along * 1.7, far0, a]), PackedVector2Array([m + along * 1.7, far1, e])]:
+			yards.runs.append({"kind": kind, "high": high, "tint": tint_, "pts": pts})
+			for k in pts.size() - 1:
+				for i in int(pts[k].distance_to(pts[k + 1]) / 2.0) + 2:
+					fenced[Vector2i((pts[k].move_toward(pts[k + 1], i * 2.0) / 4.0).floor())] = true
+		# On both sides of the barn too, where the wall is shorter than the paddock.
+		for side: float in [-1.0, 1.0]:
+			if wide > float(s[1]) + 0.5:
+				yards.runs.append({"kind": kind, "high": high, "tint": tint_, "pts": PackedVector2Array([c + along * side * wide, c + along * side * (float(s[1]) + 0.1)])})
+		yards.gates.append({"kind": kind, "high": high, "tint": tint_, "a": m - along * 1.65, "b": m + along * 1.65, "side": 1, "id": hash([t.i, t.j, f.seed])})
+		_cells(t, mid, minf(wide, deep * 0.5) * 1.35, func(cell: Array) -> void:
+			if not int(cell[0]) & GroundPaint.NO_VEG and (int(cell[0]) & 127) in [GroundPaint.CROP, GroundPaint.MEADOW, GroundPaint.YARD, GroundPaint.LAWN, GroundPaint.SHRUB]:
+				cell[0] = GroundPaint.MEADOW
+				cell[1] = GroundPaint.G.PASTURE)
+		_cells(t, c + out * 3.5, 5.0, func(cell: Array) -> void: cell[1] = GroundPaint.G.DIRT)
+		for e2: Array in [["trough", c + out * 2.4 + along * wide * 0.65], ["ring", c + out * deep * 0.55 - along * wide * 0.3]]:
+			var size: Vector2 = FarmMachines.SIZES[e2[0]]
+			if e2[0] == "trough" or rng.randf() < 0.7:
+				f.props.append({"kind": e2[0], "p": e2[1], "r": size.length() * 0.5, "turn": along.angle(), "seed": rng.randi()})
+		f["paddock"] = {"c": mid, "out": out, "wide": wide, "deep": deep}
+		f.reach = maxf(f.reach, far0.distance_to(f.p))
+		f.reach = maxf(f.reach, far1.distance_to(f.p))
+		return
+
+
+# ------------------------------------------------------------------ in the world
+
+## Main thread: the shells of a tile's farms (BarnKit.shells).
+static func show(node: Node3D, parts: Dictionary) -> void:
+	var meshes := [[parts.get("all"), "all", 0.0]]
+	for f: Dictionary in parts.get("each", []):
+		meshes.append([f.near, "near", 0.0])
+		meshes.append([f.fine, "fine", BarnKit.FINE + float(f.reach)])
+		meshes.append([f.props, "props", 380.0 + float(f.reach)])
+		meshes.append([f.small, "small", BarnKit.FINE + float(f.reach)])
+		meshes.append([f.shadow, "shadow", BarnKit.FINE + float(f.reach)])
+		for s: Dictionary in f.signs:
+			node.add_child(FarmStreamer.letters(s))
+		for w: Transform3D in f.wheels:
+			var wheel := MeshInstance3D.new()
+			wheel.name = "WindWheel"
+			wheel.add_to_group("wind_wheels")
+			wheel.mesh = FarmStreamer.wind_wheel()
+			wheel.material_override = WorldAssets.mcfatface_material()
+			wheel.visibility_range_end = 700.0
+			wheel.transform = w
+			node.add_child(wheel)
+	for part: Array in meshes:
+		if part[0] == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = "Farm_" + part[1]
+		mi.mesh = part[0]
+		mi.material_override = WorldAssets.mcfatface_material() if part[1] != "shadow" else WorldAssets.furniture_shadow_material()
+		mi.visibility_range_end = part[2]
+		if not part[1] in ["near", "props"]:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(mi)
+	for part: String in ["boards", "hard"]:
+		if not parts.has(part):
+			continue
+		var body := StaticBody3D.new()
+		body.name = "Farms_" + part
+		body.collision_layer = FenceKit.SOLID_LAYER
+		body.collision_mask = 0
+		if part == "boards":
+			body.add_to_group("boards")
+		var cs := CollisionShape3D.new()
+		cs.shape = parts[part]
+		body.add_child(cs)
+		node.add_child(body)

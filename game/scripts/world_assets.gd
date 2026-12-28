@@ -115,6 +115,7 @@ static var _furniture_shadow: ShaderMaterial
 static var _mall_sign: ShaderMaterial
 static var _mall_pane: ShaderMaterial
 static var _mcfatface: ShaderMaterial
+static var _roofed: ShaderMaterial
 
 
 static func furniture_material() -> ShaderMaterial:
@@ -134,6 +135,15 @@ static func mcfatface_material() -> ShaderMaterial:
 		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
 		_mcfatface.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _mcfatface
+
+
+## The same under the roof of a barn, where the sky doesn't shine.
+static func roofed_material() -> ShaderMaterial:
+	if _roofed == null:
+		_roofed = mcfatface_material().duplicate()
+		_roofed.shader = Shader.new()
+		_roofed.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define ROOFED")
+	return _roofed
 
 
 ## The names over the stores of a mall, see MallBuilder.Quads.
@@ -186,6 +196,7 @@ func terrain_material_for(layers: Texture2D, rows: Vector4) -> ShaderMaterial:
 func compile_ahead() -> void:
 	dug_material_for(terrain_material)
 	cellar_materials({})
+	roofed_material()
 
 
 ## The same ground where somebody dug (see Digs).

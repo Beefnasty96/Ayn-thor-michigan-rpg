@@ -136,7 +136,7 @@ static func bays(ground: int, upper: int, seg: float) -> Array:
 ## plan as "facade" for InteriorBuilder.
 static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, occ: Dictionary) -> Dictionary:
 	var ring := InteriorBuilder._ring(b)
-	if ring.size() < 3:
+	if ring.size() < 3 or b.has("farm"):
 		return {}
 	var area := InteriorBuilder._signed_area(ring)
 	var wall_top: float = b.e if b.has("g") else b.t

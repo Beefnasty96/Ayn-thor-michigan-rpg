@@ -199,10 +199,11 @@ static func place(rows: Vector4, q: Vector2) -> Vector2:
 	return Vector2(e * rows.x + s * rows.y, -e * rows.y + s * rows.x)
 
 
-## What grows at a place in a tile that was built, without TURNED.
+## What grows at a place in a tile that was built, without TURNED. (Only every other cell: from afar the others are empty,
+## and farms have to be the same from everywhere.)
 static func at(t: Dictionary, p: Vector2) -> int:
 	var crops: PackedByteArray = t.get("crops", PackedByteArray())
 	if crops.is_empty():
 		return NONE
 	var m: int = t.m
-	return crops[clampi(int(p.y / 1000.0 * m), 0, m - 1) * m + clampi(int(p.x / 1000.0 * m), 0, m - 1)] & 127
+	return crops[(clampi(int(p.y / 1000.0 * m), 0, m - 1) & ~1) * m + (clampi(int(p.x / 1000.0 * m), 0, m - 1) & ~1)] & 127

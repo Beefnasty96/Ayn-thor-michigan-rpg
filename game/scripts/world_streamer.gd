@@ -46,6 +46,7 @@ var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
 var under: Underground                 ## sewers and bunkers
+var farms := FarmStreamer.new(self)    ## the insides of barns
 var trees := NearTrees.new()           ## the trees around the camera
 
 
@@ -143,6 +144,7 @@ func ladders_near(p: Vector3, reach: float) -> Array:
 			var at := to_tile(k, p)
 			var here := Vector2(at.x, at.z)
 			out.append_array(TreeHouses.ladders_near(_loaded[k].tree_houses, here, reach, _loaded[k].node))
+			out.append_array(farms.ladders_near(k, here, reach))
 			if _loaded[k].ladders.is_empty():
 				continue
 			var lo := Vector2i(((here - Vector2(reach, reach)) / 32.0).floor())
@@ -245,7 +247,10 @@ func _process(_delta: float) -> void:
 		_int_timer = 0.3
 		_update_interiors()
 		_furnish()
+		farms.update(target.global_position)
 	_collect_interiors()
+	farms.collect()
+	farms.turn(_delta)
 	furniture.collect(_interiors, under.rooms)
 	digs.update()
 	under.update(_delta)
@@ -424,6 +429,7 @@ func _attach(res: Dictionary) -> void:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Farmyards.show(node, res.get("farms", {}))
 	var names := _add_mesh(node, res.get("mall", {}).get("logos"), WorldAssets.mall_sign_material(), "MallNames")
 	if names != null:
 		names.visibility_range_end = 1800.0
@@ -632,6 +638,8 @@ func update_interiors_now() -> void:
 	_int_timer = 0.3
 	_update_interiors()
 	_furnish()
+	if target != null:
+		farms.update(target.global_position)
 
 
 func _furnish() -> void:
@@ -640,12 +648,12 @@ func _furnish() -> void:
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + under.pending()
+	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + under.pending() + farms.pending()
 
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
 func containers_near(at: Vector3, within: float) -> Array:
-	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_tree_houses_near(at), at, within)
+	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_tree_houses_near(at), at, within) + furniture.containers_near(farms.near(), at, within)
 
 
 ## The tree houses of the tiles around a place, as FurnitureStreamer has buildings.
@@ -842,6 +850,7 @@ func _exit_tree() -> void:
 	for id in _int_tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
 	furniture.finish()
+	farms.finish()
 	digs.finish()
 	if under != null:
 		under.finish()

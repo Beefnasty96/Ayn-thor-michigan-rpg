@@ -142,6 +142,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
+	Farmyards.prepare(t, listings, occ)
 	var plans := []
 	for bi in buildings.size():
 		plans.append(InteriorBuilder.plan_building(buildings[bi], t, grid, listings.get(bi, []), occ, bi))
@@ -154,6 +155,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["door_mm"] = InteriorBuilder.door_multimesh(plans, assets.get("door"))
 	if lod == LOD_NEAR:
 		out["signs"] = _signs(plans)
+	if lod != LOD_NEAR:
+		out["farms"] = FarmMachines.shells(t.farms, t, true)
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
 	if lod == LOD_NEAR:
@@ -176,6 +179,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
+		Farmyards.furnish(t, yards, occ)
+		out["farms"] = FarmMachines.shells(t.farms, t, false)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
