@@ -27,6 +27,7 @@ var window: CarWindow
 var _menu: PanelContainer
 var _title: Label
 var _note: Label
+var _finds: Label
 var _list: VBoxContainer
 var _hint: Label
 var _message: Label
@@ -134,7 +135,7 @@ func offers() -> Array:
 
 
 func tank() -> float:
-	return car.state.info().tank
+	return car.state.tank()
 
 
 func open(c: Car, note := "") -> void:
@@ -151,6 +152,9 @@ func open(c: Car, note := "") -> void:
 	_title.text = c.title
 	_note.text = note if note != "" else o[1]
 	_note.visible = _note.text != ""
+	var finds := c.state.finds() if not inside() else ""
+	_finds.text = "Premium parts: " + finds
+	_finds.visible = finds != ""
 	for l in _list.get_children():
 		_list.remove_child(l)
 		l.queue_free()
@@ -328,7 +332,7 @@ func _fill_can() -> void:
 
 
 static func tank_of(s: CarState) -> float:
-	return s.info().tank
+	return s.tank()
 
 
 func _tanked(c: Car) -> void:
@@ -544,6 +548,9 @@ func _build() -> void:
 	_menu.add_child(col)
 	_title = label(col, 30, Color(0.97, 0.95, 0.90))
 	_note = label(col, 22, NOTE)
+	_finds = label(col, 22, CarState.TINTS[CarState.PREMIUM])
+	_finds.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_finds.custom_minimum_size.x = 400
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
 	col.add_child(_list)

@@ -6,6 +6,9 @@ extends RefCounted
 enum { STANDARD, HEAVY, SPORT }              ## parts only fit cars of the same class
 const CLASSES := ["standard", "heavy-duty", "sport"]
 
+const FLEET := ["police", "trooper", "sheriff", "ambulance"]                 ## looked after at somebody else's cost
+const BASIC := ["fiasco", "crapalier", "peon", "taxi", "upset", "silveradont_wt"]      ## nobody ever spent much on these
+
 const MPH := 0.44704
 const HP := 745.7
 const KG := 0.45359                          ## to a pound

@@ -367,6 +367,10 @@ func park(res: Dictionary, runs_: Array) -> Array:
 		var rng := _rng(spot.at, 1805)
 		if rng.randf() < IN_BAY:
 			var kind := _kind(spot.at, rng)
+			for _try in 3:
+				if float(CarCatalog.shape(kind).long) < float(spot.get("long", 6.0)) + 0.4:
+					break
+				kind = _kind(spot.at, rng)
 			if float(CarCatalog.shape(kind).long) < float(spot.get("long", 6.0)) + 0.4:
 				_put(kind, spot.at, Vector2(-sin(spot.yaw), -cos(spot.yaw)) * (1.0 if rng.randf() < 0.8 else -1.0), "lot", "", rng, 0.3)
 	_along_roads()
@@ -475,7 +479,7 @@ func _shop_near(p: Vector2) -> int:
 func _kind(p: Vector2, rng: RandomNumberGenerator) -> String:
 	var r := rng.randf()
 	match _what(p):
-		"police": if r < 0.6: return "police" if r < 0.42 else "trooper"
+		"police": if r < 0.6: return "police" if r < 0.28 else "sheriff" if r < 0.45 else "trooper"
 		"ambulance": if r < 0.22: return "ambulance"
 		"clinic": if r < 0.04: return "ambulance"
 		"taxi": if r < 0.14: return "taxi"
@@ -671,6 +675,10 @@ func _in_drive(line: PackedVector2Array, bi: int) -> void:
 	var back := 0.5 + rng.randf() * 1.2
 	for n in 2 if rng.randf() < SECOND * (1.8 if country else 1.0) else 1:
 		var kind := CarCatalog.pick(_where(end), rng.randf())
+		for _try in 3:                           # nobody buys a truck that is longer than the driveway
+			if back + float(CarCatalog.shape(kind).long) <= straight - 3.6:
+				break
+			kind = CarCatalog.pick(_where(end), rng.randf())
 		if town.at(end) > 0.4 and rng.randf() < 0.008:
 			kind = "police"                      # somebody took it home
 		var long: float = CarCatalog.shape(kind).long

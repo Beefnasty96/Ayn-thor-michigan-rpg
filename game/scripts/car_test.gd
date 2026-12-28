@@ -5,6 +5,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --cars=1 [--at=...]     with the Thor's buttons: in, starting, driving, crashing, zombies
 ##   godot --headless --fixed-fps 60 -- --cars=kinds            every kind: top speed, brakes, turning
 ##   godot --headless --fixed-fps 60 -- --cars=work             mechanics, hotwiring, siphoning, trunk
+##   godot --headless --fixed-fps 60 -- --cars=parts            how well parts are made: how common, what it does, from one car into another, saving
 ##   godot --headless --fixed-fps 60 -- --cars=house            the key of a car in the house it stands at
 ##   godot --headless --fixed-fps 60 -- --cars=pump --at=...    gas from a pump, into a can and into a car
 ##   godot --headless --fixed-fps 60 -- --cars=wild             off the road, into water, bullets, tipped over
@@ -30,6 +31,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 		"1": await _way()
 		"kinds": await _kinds(args.get("kinds", ""))
 		"work": await _work()
+		"parts": await _parts()
 		"house": await _house()
 		"pump": await _pump()
 		"wild": await _wild()
@@ -388,6 +390,155 @@ func _work() -> void:
 	await _wait(1.0)
 	_check("somebody new", player.process_mode != Node.PROCESS_MODE_DISABLED and player.is_on_floor(), "mode %d, %.2f m above the ground, flying %s, physics %s" % [player.process_mode,
 		player.global_position.y - float(streamer.surface_at(streamer.to_world(player.global_position), INF)[0]), player.flying, player.is_physics_processing()])
+
+
+## Seconds from 0 to 30 mph, meters it takes to stop from there, and how far it turns, with all parts of one quality.
+func _drive_with(q: int, road: Array, kind: String) -> Array:
+	var d: Vector2 = road[1]
+	var c := _put(kind, road[0] + d * 12.0, d)
+	for p: String in c.state.parts:
+		c.state.parts[p] = 100.0
+		c.state.quality[p] = q
+	c.state.fuel = 5.0
+	c.refresh()
+	player.global_position = c.global_position + Vector3.UP
+	player.get_on(c)
+	c.running = true
+	await _wait(0.4)
+	var t := await _until(func(): return c.speed > 45.0 * CarCatalog.MPH, Vector2(0, -1), 20.0)
+	var from := streamer.to_world(c.global_position)
+	await _until(func(): return c.speed < 1.0, Vector2(0, 1), 10.0)
+	var stop := from.distance_to(streamer.to_world(c.global_position))
+	c.place(road[0] + d * 12.0, _yaw(d))
+	await _until(func(): return c.speed > 35.0 * CarCatalog.MPH, Vector2(0, -1), 20.0)
+	var yaw := c.heading()
+	var tilt := 0.0
+	for _i in 60:
+		player.auto_move = Vector2(1, -0.5)
+		await get_tree().physics_frame
+		tilt = maxf(tilt, _tilt(c))
+	var turned := absf(rad_to_deg(angle_difference(yaw, c.heading())))
+	player.auto_move = Vector2.ZERO
+	var out := [t, stop, turned, tilt, c.state.tank(), c.state.heard(), c.state.shine()]
+	player.get_off()
+	cars.live.erase(c.state.id)
+	cars._remove(c.state.id)
+	c.queue_free()
+	await _wait(0.2)
+	return out
+
+
+func _parts() -> void:
+	cars.no_gift = true
+	player.skills.still = false
+	await _wait(1.0)
+	# How common they are.
+	for how: String in ["house", "wreck", "new"]:
+		var n := [0, 0, 0]
+		var whole := [0.0, 0.0, 0.0]
+		var none := 0
+		for k in 1500:
+			var s := CarState.found("%s%d" % [how, k], CarCatalog.pick(k % 4, fposmod(k * 0.618, 1.0)), k, how)
+			none += int(s.finds() == "")
+			for p: String in s.parts:
+				n[s.made(p)] += 1
+				whole[s.made(p)] += maxf(s.parts[p], 0.0)
+		var all: float = n[0] + n[1] + n[2]
+		_check("%s: cheap, factory, premium" % how, n[2] > 0.05 * all and n[2] < 0.40 * all and n[1] > 0.45 * all, "%.0f %% %.0f %% %.0f %%, left of them %.0f %.0f %.0f, %.0f %% of the cars have nothing premium to take" % [n[0] * 100.0 / all, n[1] * 100.0 / all,
+			n[2] * 100.0 / all, whole[0] / maxf(n[0], 1), whole[1] / maxf(n[1], 1), whole[2] / maxf(n[2], 1), none / 15.0])
+	# What they do.
+	var road := _road(200.0)
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	for kind: String in ["impaler", "silveradont", "discharger"]:
+		var by := []
+		for q in 3:
+			by.append(await _drive_with(q, road, kind))
+			print("AUTOTEST cars %s with %s parts: 0-45 mph %.1f s, stops in %.0f m, turns %.0f deg, tilt %.0f, tank %.1f gal, heard %.2f, lights %.2f" % ([kind, CarState.QUALITY[q]] + by[q]))
+		_check(kind + ": better parts drive better", by[0][0] > by[1][0] and by[1][0] > by[2][0] and by[0][1] > by[1][1] and by[1][1] > by[2][1] and by[0][2] < by[1][2] and by[1][2] < by[2][2] and by[2][3] < 25.0
+			and by[2][5] < by[1][5] and by[1][5] < by[0][5])
+	var a := CarState.found("wear", "impaler", 0, "house")
+	var worn := []
+	for q in 3:
+		a.parts.tire_fl = 100.0
+		a.quality.tire_fl = q
+		a.wear("tire_fl", 10.0)
+		worn.append(100.0 - a.parts.tire_fl)
+	_check("wear", worn[0] > worn[1] and worn[1] > worn[2], str(worn))
+	# From one car into another beside it: a premium battery, and a tire that is still good.
+	var menu: CarMenu = main.car_menu
+	var carry: Carry = main.carry
+	var o := d.orthogonal()
+	var from := _put("impaler", road[0] + d * 30.0, d)
+	var to := _put("less_10", road[0] + d * 30.0 + o * 3.6, d)
+	_check("two cars", from != null and to != null)
+	for t: String in ["screwdriver", "wrench", "lug_wrench", "jack"]:
+		carry.take(Items.make(t))
+	player.skills.points.mechanics = 30000.0
+	for p: String in ["battery", "tire_fl", "head_l"]:
+		from.state.quality[p] = CarState.PREMIUM
+		from.state.parts[p] = 88.0
+		to.state.quality[p] = CarState.CHEAP
+		to.state.parts[p] = 31.0
+	from.state.charge = 0.8
+	to.state.charge = 0.1
+	_beside(from)
+	await _wait(0.4)
+	menu.open(from)
+	_check("says what is worth taking", menu._finds.visible and menu._finds.text.contains("battery 88%"), menu._finds.text)
+	menu.pick("work")
+	for p: String in ["battery", "tire_fl", "head_l"]:
+		await _do(p, JOY_BUTTON_A, func(): return not from.state.has(p))
+	print("AUTOTEST cars window: %s | %s | %s" % [menu.window._what.text, menu.window._made.text, menu.window._act.text.replace("\n", " / ")])
+	await _press(JOY_BUTTON_B)
+	await _wait(0.3)
+	var had := carry.list.filter(func(it): return it.has("cond")).map(func(it): return "%s %s" % [Items.title(it), Items.note(it)])
+	print("AUTOTEST cars taken along: %s, on the ground %d" % [had, main.searcher.stash.laid.count()])
+	_beside(to)
+	await _wait(0.4)
+	menu.open(to)
+	menu.pick("work")
+	menu.window.picked = menu.window.order.find("battery")
+	menu.window.paint()
+	print("AUTOTEST cars window: %s | %s | %s | %s" % [menu.window._what.text, menu.window._made.text, menu.window._says.text, menu.window._act.text.replace("\n", " / ")])
+	for p: String in ["battery", "tire_fl", "head_l"]:
+		var tries := await _do(p, JOY_BUTTON_Y, func(): return to.state.made(p) == CarState.PREMIUM)
+		_check("swapped: " + p, tries > 0 and to.state.parts[p] > 60.0, "%d tries, now %s %.0f%%" % [tries, CarState.QUALITY[to.state.made(p)], to.state.parts[p]])
+	_check("charge comes along", to.state.charge > 0.7, "%.2f" % to.state.charge)
+	var old: Array = main.searcher.stash.laid.near(to.global_position, 6.0).map(func(e): return e[0].it) + carry.list
+	_check("the old ones are left", old.filter(func(it): return it.has("cond") and CarState.made_of(it) == CarState.CHEAP).size() == 3, str(old.filter(func(it): return it.has("cond")).map(func(it): return Items.title(it))))
+	# Which of several goes in.
+	carry.take(Items.make("bulb", {"q": 0, "cond": 100}))
+	carry.take(Items.make("bulb", {"q": 1, "cond": 50}))
+	menu.window.picked = menu.window.order.find("head_r")
+	to.state.parts.head_r = -1.0
+	menu.window.which = 0
+	menu.window.paint()
+	var first := menu.window.chosen("head_r")
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	var second := menu.window.chosen("head_r")
+	_check("another one with R1", not is_same(first, second) and CarState.worth(first.cond, CarState.made_of(first)) >= CarState.worth(second.cond, CarState.made_of(second)), "%s %s, then %s %s" % [Items.title(first), Items.note(first), Items.title(second), Items.note(second)])
+	await _press(JOY_BUTTON_B)
+	await _wait(0.3)
+	# Saved and brought back, also from a game that knew nothing of this.
+	var keep: ThingsKept = main.kept
+	var file := keep.file
+	keep.file = "user://test_parts.dat"
+	keep.save()
+	var f := FileAccess.open(keep.file, FileAccess.READ)
+	var data: Dictionary = f.get_var()
+	f.close()
+	var saved: Array = data.cars.filter(func(r): return r.id == to.state.id)
+	_check("saved", saved.size() == 1 and int(saved[0].state.quality.battery) == CarState.PREMIUM)
+	var before := CarState.found("x", "less_10", 0, "house")
+	var older: Dictionary = saved[0].duplicate(true)
+	(older.state as Dictionary).erase("quality")
+	for name_: String in ThingsKept.CAR:
+		if older.state.has(name_):
+			before.set(name_, older.state[name_])
+	_check("an older game", before.parts.battery == to.state.parts.battery and before.made("battery") in [0, 1, 2] and Items.title({"id": "tire", "class": 1, "cond": 50}) == "Factory heavy-duty tire", Items.title({"id": "tire", "class": 1, "cond": 50}))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keep.file))
+	keep.file = file
 
 
 func _house() -> void:
