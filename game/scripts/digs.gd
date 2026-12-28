@@ -197,9 +197,9 @@ func refusal_of(hit: Dictionary) -> String:
 
 ## How much of the sky a point of the scene sees, 0 to 1, with only dug ground in the way.
 func sky_over(at: Vector3) -> float:
-	if not is_open(at):
-		return 1.0
 	var k := world.tile_of(world.to_world(at))
+	if not is_open(at) or not world.is_loaded(k):
+		return 1.0
 	var p := world.to_tile(k, at)
 	var seen := 0.0
 	var all := 0.0

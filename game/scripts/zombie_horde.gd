@@ -15,6 +15,8 @@ const TRIES := 40                    ## places looked at in a frame for one zomb
 
 var world: WorldStreamer
 var player: Player
+var residents: Residents             ## those who live here. They are written down here too, but Residents looks after them.
+var settled := {}                    ## ZombieShow -> who it is, only of those
 var asked := 0                       ## still to come
 var _all := {}                       ## ZombieShow -> {"spot": its place in _taken, "key": of the building, or ""}
 var _taken := {}                     ## Vector3i -> zombies standing there, in cells of APART meters
@@ -43,10 +45,21 @@ func add(count := MORE) -> void:
 
 ## Some from farther off come to a noise: they appear out of sight, as far away as `from` to `to` meters.
 func come(count_: int, at: Vector3, from := 45.0, to := 80.0) -> int:
+	if residents != null and residents.on and not residents.away:
+		return residents.come(count_, at)
 	var came := 0
-	for _i in count_ * 12:
-		if came >= count_:
+	for _i in count_:
+		var spot := spot_near(at, from, to)
+		if spot.is_empty():
 			break
+		_put(spot)
+		came += 1
+	return came
+
+
+## A free place in the open as far away from `at` as `from` to `to` meters, or {}.
+func spot_near(at: Vector3, from := 45.0, to := 80.0) -> Dictionary:
+	for _i in TRIES:
 		var w := world.to_world(at) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(from, to)
 		if not world.has_surface(w) or not world.water_at(w).is_empty() or in_building(w):
 			continue
@@ -55,9 +68,8 @@ func come(count_: int, at: Vector3, from := 45.0, to := 80.0) -> int:
 			continue
 		var spot := world.to_scene(w, float(ground[0]))
 		if spot.distance_to(player.global_position) > from * 0.7 and _free(spot):
-			_put({"at": spot, "key": ""})
-			came += 1
-	return came
+			return {"at": spot, "key": ""}
+	return {}
 
 
 ## Takes away every zombie there is, also those put down one by one.
@@ -69,6 +81,7 @@ func clear() -> void:
 	_taken.clear()
 	_in.clear()
 	_seen.clear()
+	settled.clear()
 	_measure(false)
 
 
@@ -124,14 +137,15 @@ func _process(delta: float) -> void:
 		asked -= 1
 
 
-func _put(spot: Dictionary) -> void:
+func _put(spot: Dictionary, kind := "") -> ZombieShow:
 	var z := ZombieShow.new()
 	get_parent().add_child(z)
-	z.setup(world, Character.ZOMBIES[_rng.rand_weighted([2, 2, 1])])
+	z.setup(world, kind if kind != "" else Character.ZOMBIES[_rng.rand_weighted([2, 2, 1])])
 	_all[z] = {}
 	_place(z, spot)
 	z.join_in(_rng)
 	z.tree_exiting.connect(_gone.bind(z))
+	return z
 
 
 func _place(z: ZombieShow, spot: Dictionary) -> void:
@@ -162,6 +176,7 @@ func _gone(z: ZombieShow) -> void:
 	if _all.has(z):
 		_lift(z)
 		_all.erase(z)
+	settled.erase(z)
 
 
 ## Cells count from the corner of Michigan, not of the scene, which moves.
@@ -277,7 +292,7 @@ func _tidy() -> void:
 		return
 	for z: ZombieShow in _all.keys():
 		var d := z.global_position - player.global_position
-		if Vector2(d.x, d.z).length() > LEFT_BEHIND:
+		if Vector2(d.x, d.z).length() > LEFT_BEHIND and not settled.has(z):
 			z.queue_free()
 	var houses := _houses()
 	_follow(houses)
@@ -299,7 +314,7 @@ func _tidy() -> void:
 			var spot := _spot_in(h)
 			if spot.is_empty():
 				z.queue_free()           # another one comes elsewhere
-				asked += 1
+				asked += 0 if settled.has(z) else 1
 			else:
 				_lift(z)
 				_place(z, spot)
@@ -340,12 +355,12 @@ func _move_in(houses: Array) -> void:
 	var inside := 0
 	for key: String in _in:
 		inside += _in[key] if here.has(key) else 0
-	var want := mini(MOVE_IN, int(INSIDE * count()) - inside)
+	var want := mini(MOVE_IN, int(INSIDE * count()) - inside) if settled.size() < count() else 0
 	var cam := get_viewport().get_camera_3d()
 	if want <= 0 or houses.is_empty() or cam == null:
 		return
 	for z: ZombieShow in _all.keys():
-		if here.has(_all[z].key) or z.low() or _after_something(z) or z.is_queued_for_deletion():
+		if here.has(_all[z].key) or settled.has(z) or z.low() or _after_something(z) or z.is_queued_for_deletion():
 			continue
 		var at := z.global_position + Vector3.UP
 		if at.distance_to(cam.global_position) < 60.0 and cam.is_position_in_frustum(at):

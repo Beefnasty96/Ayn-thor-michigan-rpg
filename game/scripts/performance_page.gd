@@ -180,6 +180,8 @@ static func _miles(v: float) -> String:
 
 func _say(id: String) -> String:
 	var v: float = settings.values[id]
+	if id == "zombies":
+		return "%d" % roundi(v) if v > 0.0 else "none"
 	if id != "resolution":
 		return _miles(v)
 	var full: Vector2i = get_window().size if is_inside_tree() else Vector2i(1920, 1080)

@@ -8,7 +8,7 @@ signal changed(id: String)
 const FILE := "user://performance.json"
 const MILE := 1609.344
 
-## In miles, but for the resolution, which is a part of the screen's. "step": from one notch to the next.
+## In miles, but for the resolution, which is a part of the screen's, and the number of zombies. "step": from one notch to the next.
 const LIST := {
 	"render": {"name": "Render distance", "low": 0.25, "high": 10.0, "step": 0.25, "default": 2.0,
 		"does": "How far you see at all. Beyond 2 miles: hills, fields, lakes and big buildings. The farther, the more of the map has to be downloaded."},
@@ -22,6 +22,8 @@ const LIST := {
 		"does": "Clear air up to here. The fog is thickest at the render distance and hides where the world ends. Costs nothing."},
 	"resolution": {"name": "Resolution", "low": 0.3, "high": 1.0, "step": 0.05, "default": 1.0,
 		"does": "How sharp the world is drawn. Menus and text stay sharp. Lower helps most when the graphics chip is too slow."},
+	"zombies": {"name": "Zombies at once", "low": 0.0, "high": 600.0, "step": 25.0, "default": 200.0,
+		"does": "The nearest so many walk about, the others wait until there is room. Everybody who lived here is there in any case. Costs processor time."},
 }
 ## What the game did before there were settings, in meters: the defaults mean exactly this.
 const METERS := {"render": 3200.0, "detail": 1000.0, "trees": 900.0, "small": 600.0, "fog": 900.0}
