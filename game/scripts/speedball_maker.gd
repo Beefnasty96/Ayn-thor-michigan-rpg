@@ -116,7 +116,9 @@ func _sb_counter() -> void:
 				var h := rng.randf_range(0.12, 0.24)
 				match rng.randi() % 4:
 					0:      # a jar of eggs, or something that was eggs
+						thing("egg_jar")
 						turned(x + w * 0.5, z, [Vector2(0.09, _h), Vector2(0.10, _h + 0.02), Vector2(0.10, _h + 0.18), Vector2(0.07, _h + 0.21), Vector2(0.075, _h + 0.24), Vector2(0.0, _h + 0.245)], 10, Color(0.80, 0.78, 0.60, K.CONFETTI / 255.0))
+						done()
 					1:
 						box(x, x + w, _h, _h + 0.06, z - 0.12, z + 0.14, FLAME)
 						row_of(x + 0.01, x + w - 0.01, _h + 0.04, _h + 0.04 + h, z + 0.10, K.G_CANDY)
@@ -127,7 +129,9 @@ func _sb_counter() -> void:
 					_:
 						box(x, x + w, _h, _h + 0.10, z - 0.10, z + 0.10, BLACK, SIDES)
 						for k in 5:
+							thing("lighter")
 							rod(Vector3(x + w * (k + 0.5) / 5.0, _h + 0.02, z), Vector3(x + w * (k + 0.5) / 5.0, _h + 0.17, z), 0.013, Color(TOYS[rng.randi() % TOYS.size()], K.PLASTIC / 255.0), 6)
+							done()
 						flat(x, x + w, z - 0.1, z + 0.1, _h + 0.09, BLACK)
 				x += w + rng.randf_range(0.03, 0.16)
 
@@ -139,7 +143,9 @@ func _sb_smokes() -> void:
 		box(x, x + 0.03, 0.80, _h, 0, _dp - 0.14, TAR)
 	box(0, _w, _h - 0.26, _h, 0, _dp - 0.08, FLAME)
 	print_front(_w * 0.5 - 0.13, _w * 0.5 + 0.13, _h - 0.26, _h, _dp - 0.078, print_of(K.SB_BALL))
+	var since := _b.v.size()
 	patch(0.03, _w - 0.03, 0.84, _h - 0.28, _dp - 0.18, print_of(K.SB_SMOKES), 0.0, (_w - 0.06) / 0.9, 0.0, 1.0)
+	goods("smokes", since, 0.03, _w - 0.03, 60, 1.0 / 0.9)
 	detail(true)
 	for q in 3:
 		var x := _w * (q + 0.5) / 3.0
@@ -175,7 +181,9 @@ func _sb_coffeebar() -> void:
 		var x := 1.62 + (q % 3) * 0.12
 		var tall := rng.randf_range(0.18, 0.42)
 		if x < _w - 0.08:
+			thing("cup_stack")
 			turned(x, 0.22 + 0.14 * (q / 3), [Vector2(0.035, _h), Vector2(0.046, _h + tall), Vector2(0.0, _h + tall)], 9, [FOAM, FLAME, FOAM][q % 3])
+			done()
 	box(1.55, _w - 0.06, _h, _h + 0.14, 0.44, 0.60, TAR, SIDES)
 	flat(1.55, _w - 0.06, 0.44, 0.60, _h + 0.10, Color(0.94, 0.93, 0.90, K.CONFETTI / 255.0))
 	# The board behind.
@@ -211,7 +219,9 @@ func _sb_roller() -> void:
 				if rng.randf() < 0.5:
 					var x := 0.24 + q * 0.17
 					var h := y + 0.205 - k * 0.0165
+					thing("hot_dog")
 					rod(Vector3(x - 0.065, h, z + 0.02 + k * 0.095), Vector3(x + 0.065, h, z + 0.02 + k * 0.095), 0.016, [Color(0.60, 0.24, 0.14, K.PLASTIC / 255.0), Color(0.42, 0.16, 0.10, K.PLASTIC / 255.0), Color(0.24, 0.12, 0.09, K.PLASTIC / 255.0)][rng.randi() % 3], 6)
+					done()
 	# A roof of glass over it, and buns in a drawer under a sign.
 	for x: float in [0.11, _w - 0.125]:
 		box(x, x + 0.015, y + 0.08, y + 0.44, 0.10, 0.58, Color(0.62, 0.74, 0.77, K.ENAMEL / 255.0), FRONT | TOP)
@@ -247,7 +257,9 @@ func _sb_donuts() -> void:
 			for z: float in ([_dp - 0.12, _dp - 0.27] if not far else [_dp - 0.12]):
 				if rng.randf() < 0.62:
 					var c: Color = [BUN, MANE, Color(0.92, 0.62, 0.72, K.CONFETTI / 255.0), Color(0.96, 0.92, 0.84, K.PLASTIC / 255.0)][rng.randi() % 4]
+					thing("donut")
 					turned(0.09 + q * 0.13, z, [Vector2(0.045, y), Vector2(0.056, y + 0.02), Vector2(0.035, y + 0.042), Vector2(0.012, y + 0.022)], 8, c)
+					done()
 	detail(true)
 	box(_w * 0.5 - 0.01, _w * 0.5 + 0.01, 0.42, _h - 0.10, _dp - 0.02, _dp, STEEL, FRONT)
 	detail(false)
@@ -313,6 +325,7 @@ func _sb_microwave() -> void:
 # ------------------------------------------------------------------ cold
 
 func _sb_icecream() -> void:
+	holds("ice_cream_bars", 18)
 	soft(0, _w, 0.05, _h, 0, _dp, 0.04, WHITE)
 	box(0.04, _w - 0.04, 0, 0.06, 0.05, _dp - 0.05, TAR, SIDES)
 	box(0.06, _w - 0.06, _h - 0.02, _h + 0.004, 0.06, _dp - 0.06, STEEL, TOP | SIDES)
@@ -334,7 +347,9 @@ func _sb_barrel() -> void:
 	for k in (12 if not far else 4):
 		var a := k * 2.4
 		var r := c * 0.75 * sqrt((k + 0.5) / 12.0)
+		thing("soda_bottle")
 		turned(c + cos(a) * r, c + sin(a) * r, [Vector2(0.032, _h - 0.09), Vector2(0.034, _h + 0.03), Vector2(0.012, _h + 0.07), Vector2(0.0, _h + 0.09)], 7, Color(FRESH[rng.randi() % 6], K.ENAMEL / 255.0))
+		done()
 
 
 # ------------------------------------------------------------------ racks
@@ -373,11 +388,13 @@ func _sb_shades() -> void:
 			if rng.randf() < 0.18:
 				continue
 			var c := Color([Color(0.08, 0.08, 0.09), Color(0.40, 0.18, 0.08), Color(0.86, 0.14, 0.20), Color(0.14, 0.34, 0.66), Color(0.94, 0.60, 0.14)][rng.randi() % 5], K.ENAMEL / 255.0)
+			thing("sunglasses")
 			for s: float in [-1.0, 1.0]:
 				soft(s * 0.042 - 0.032, s * 0.042 + 0.032, y, y + 0.05, 0.125, 0.15, 0.012, c)
 			detail(true)
 			rod(Vector3(-0.012, y + 0.035, 0.145), Vector3(0.012, y + 0.035, 0.145), 0.005, c, 4)
-			detail(false))
+			detail(false)
+			done())
 
 
 func _sb_trees() -> void:
@@ -389,8 +406,10 @@ func _sb_trees() -> void:
 				var x := -0.055 + q * 0.11
 				var y := 0.46 + k * 0.17
 				var c := Color(FRESH[rng.randi() % 6], K.PAPER_EDGES / 255.0)
+				thing("air_freshener")
 				for e: Array in [[0.0, 0.045, 0.055], [0.04, 0.038, 0.05], [0.08, 0.028, 0.05]]:
-					quad(Vector3(x - e[1], y + e[0], 0.135), Vector3(x + e[1], y + e[0], 0.135), Vector3(x, y + e[0] + e[2], 0.135), Vector3(x, y + e[0] + e[2], 0.135), Vector3.BACK, c, Vector2.ZERO, Vector2(1, 0), Vector2(0.5, 1), Vector2(0.5, 1)))
+					quad(Vector3(x - e[1], y + e[0], 0.135), Vector3(x + e[1], y + e[0], 0.135), Vector3(x, y + e[0] + e[2], 0.135), Vector3(x, y + e[0] + e[2], 0.135), Vector3.BACK, c, Vector2.ZERO, Vector2(1, 0), Vector2(0.5, 1), Vector2(0.5, 1))
+				done())
 
 
 func _sb_papers() -> void:
@@ -420,11 +439,13 @@ func _sb_caps() -> void:
 			var x := _w * (0.25 + q * 0.5)
 			var y := 0.16 + k * 0.37
 			var c := Color([Color(0.90, 0.36, 0.10), Color(0.14, 0.14, 0.16), Color(0.30, 0.36, 0.22), Color(0.80, 0.76, 0.66)][rng.randi() % 4], K.CLOTH / 255.0)
+			thing("ball_cap")
 			turned(x, 0.17, [Vector2(0.095, y), Vector2(0.097, y + 0.06), Vector2(0.065, y + 0.12), Vector2(0.0, y + 0.14)], 10, c)
 			soft(x - 0.075, x + 0.075, y - 0.012, y + 0.012, 0.24, 0.35, 0.011, c.darkened(0.1))
 			detail(true)
 			print_front(x - 0.035, x + 0.035, y + 0.02, y + 0.09, 0.272, print_of(K.SB_BALL))
 			detail(false)
+			done()
 
 
 # ------------------------------------------------------------------ machines
@@ -487,12 +508,14 @@ func _sb_firewood() -> void:
 			var x := 0.06 + (_w - 0.12) * (q + 0.5) / n
 			var y := 0.13 + k * 0.23
 			# A bundle: seven logs and a wrap.
+			thing("firewood")
 			for e: Array in ([[-0.10, 0.05], [0.0, 0.05], [0.10, 0.05], [-0.05, 0.12], [0.05, 0.12], [-0.09, 0.18], [0.02, 0.19]] if not far else [[-0.07, 0.10], [0.07, 0.10]]):
 				var r := (rng.randf_range(0.038, 0.055) if not far else 0.09)
 				rod(Vector3(x + e[0], y + e[1], 0.07), Vector3(x + e[0], y + e[1], _dp - 0.07 + rng.randf_range(-0.03, 0.03)), r, Color(0.42, 0.31, 0.22, K.OAK / 255.0).darkened(rng.randf() * 0.25), 6)
 				detail(true)
 				inside(Transform3D(Basis.IDENTITY, Vector3(x + e[0], y + e[1], _dp - 0.035)), func(): front(-r * 0.7, r * 0.7, -r * 0.7, r * 0.7, 0.0, Color(0.80, 0.64, 0.42, K.PINE / 255.0)))
 				detail(false)
+			done()
 	box(0, _w, _h - 0.03, _h + 0.02, 0, _dp, FLAME)
 
 
@@ -510,8 +533,10 @@ func _sb_propane() -> void:
 		for q in n:
 			var x := (_w - n * 0.36) * 0.5 + (q + 0.5) * 0.36
 			if rng.randf() < 0.75:
+				thing("propane_tank")
 				turned(x, _dp * 0.55, [Vector2(0.11, y), Vector2(0.155, y + 0.06), Vector2(0.155, y + 0.27), Vector2(0.10, y + 0.35), Vector2(0.03, y + 0.37)], 12, WHITE if rng.randf() < 0.7 else LEMON)
 				turned(x, _dp * 0.55, [Vector2(0.09, y + 0.36), Vector2(0.09, y + 0.46), Vector2(0.075, y + 0.46), Vector2(0.075, y + 0.36)], 10, WHITE)
+				done()
 	# Bars instead of a net, so that you can see the tanks.
 	var bars := int(_w / 0.12)
 	for q in range(1, bars):
@@ -526,6 +551,7 @@ func _sb_propane() -> void:
 
 
 func _sb_icebox() -> void:
+	holds("ice", 16)
 	soft(0, _w, 0.05, _h, 0, _dp, 0.04, WHITE)
 	box(0.04, _w - 0.04, 0, 0.06, 0.05, _dp - 0.05, TAR, SIDES)
 	var h := _w * 0.25

@@ -125,6 +125,16 @@ func _add(id: String, kind: String, look: int, how: String, home: String, w: Vec
 	return r
 
 
+## A car somebody did something to in an earlier game (ThingsKept).
+func bring_back(it: Dictionary, s: CarState) -> void:
+	if records.has(it.id):
+		return
+	var r := _add(it.id, it.kind, it.look, it.how, it.home, it.w, it.yaw)
+	r.state = s
+	r.y = it.y
+	r.basis = it.basis
+
+
 func _cell(w: Vector2) -> Vector2i:
 	return Vector2i((w / CELL).floor())
 
@@ -535,6 +545,11 @@ func gift(here: Vector2) -> Car:
 		return null
 	var best := {}
 	for r: Dictionary in around(here, 180.0):
+		if r.state != null and r.state.touched:
+			if (r.state.key_in or r.state.wired) and r.state.fuel > 1.0:
+				_gave = true                 # the one from last time is still good
+				return null
+			continue
 		if r.basis != null and r.how in ["house", "lot", "street", "road"] and not live.has(r.id) and (best.is_empty() or here.distance_to(r.w) < here.distance_to(best.w)):
 			best = r
 	if best.is_empty():

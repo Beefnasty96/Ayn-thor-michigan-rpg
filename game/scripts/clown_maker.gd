@@ -217,15 +217,19 @@ func _glass_case(x0: float, x1: float, y0: float, y1: float, z0: float, z1: floa
 
 ## A pie of whipped cream, to be thrown.
 func _pie(x: float, y: float, z: float, r: float) -> void:
+	thing("cream_pie")
 	turned(x, z, [Vector2(r * 0.75, y), Vector2(r, y + r * 0.30), Vector2(r * 1.05, y + r * 0.32)], 8, STEEL)
 	turned(x, z, [Vector2(r * 0.96, y + r * 0.30), Vector2(r * 0.80, y + r * 0.60), Vector2(r * 0.35, y + r * 0.85), Vector2(0.0, y + r * 1.05)], 8, CHALK)
+	done()
 
 
 ## A horn with a rubber ball, to be honked.
 func _horn(x: float, y: float, z: float) -> void:
+	thing("clown_horn")
 	_ball(Vector3(x, y, z - 0.08), 0.035, _party())
 	rod(Vector3(x, y, z - 0.05), Vector3(x, y, z + 0.04), 0.012, St.BRASS, 6)
 	inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, y, z + 0.03)), func(): turned(0.0, 0.0, [Vector2(0.012, 0.0), Vector2(0.022, 0.05), Vector2(0.048, 0.09)], 7, St.BRASS))
+	done()
 
 
 func _cb_frost() -> void:
@@ -247,8 +251,10 @@ func _cb_frost() -> void:
 
 
 func _frostbitch(x: float, y: float, z: float) -> void:
+	thing("frozen_dessert")
 	turned(x, z, [Vector2(0.026, y), Vector2(0.038, y + 0.08)], 8, TEAL)
 	turned(x, z, [Vector2(0.040, y + 0.08), Vector2(0.030, y + 0.105), Vector2(0.0, y + 0.14)], 8, Color(0.46, 0.29, 0.20, K.PLASTIC / 255.0))
+	done()
 
 
 ## Wells of chili, their lids, and a tower of cups.
@@ -268,8 +274,10 @@ func _cb_chili() -> void:
 			rod(Vector3(x + 0.03, _h + 0.08, _dp * 0.5), Vector3(x + 0.13, _h + 0.34, _dp * 0.62), 0.009, STEEL, 5)
 			detail(false)
 	detail(true)
+	thing("cup_stack")
 	for k in 8:
 		turned(_w - 0.10, _dp * 0.5, [Vector2(0.040, _h + 0.028 * k), Vector2(0.052, _h + 0.028 * k + 0.05)], 9, PINK if k % 2 else CHALK)
+	done()
 	detail(false)
 	box(0.05, _w - 0.05, _h + 0.0, _h + 0.34, 0.0, 0.02, STEEL)
 
@@ -767,7 +775,9 @@ func _cb_saladtable() -> void:
 	detail(true)
 	for q in 3:
 		var x := _w * (0.2 + 0.28 * q)
+		thing("lettuce")
 		_ball(Vector3(x, _h + 0.07, _dp * 0.82), 0.055, Color(0.42, 0.66, 0.24, K.QUILT / 255.0))
+		done()
 	detail(false)
 
 
@@ -799,7 +809,9 @@ func _cb_spuds() -> void:
 	print_top(0.03, _w - 0.03, 0.03, _dp - 0.03, _h - 0.235, Color(0.8, 0.8, 0.8, K.P_POTATOES / 255.0))
 	detail(true)
 	for q in 9:
+		thing("potato")
 		_ball(Vector3(rng.randf_range(0.10, _w - 0.10), _h - 0.22, rng.randf_range(0.10, _dp - 0.10)), rng.randf_range(0.04, 0.06), Color(0.62, 0.43, 0.26, K.PEBBLED / 255.0))
+		done()
 	detail(false)
 
 
@@ -824,6 +836,7 @@ func _cb_vanity() -> void:
 	var x := 0.10
 	while x < _w - 0.08:
 		var z := rng.randf_range(0.12, _dp - 0.12)
+		thing("stage_makeup")
 		match rng.randi() % 4:
 			0: turned(x, z, [Vector2(0.035, _h), Vector2(0.035, _h + 0.03), Vector2(0.0, _h + 0.03)], 9, _party())
 			1: rod(Vector3(x, _h, z), Vector3(x, _h + 0.08, z), 0.012, _party(), 6)
@@ -832,6 +845,7 @@ func _cb_vanity() -> void:
 				turned(x, z, [Vector2(0.03, _h), Vector2(0.03, _h + 0.07), Vector2(0.015, _h + 0.09)], 8, CHALK)
 				for k in 3:
 					rod(Vector3(x, _h + 0.08, z), Vector3(x - 0.02 + 0.02 * k, _h + 0.17, z), 0.004, BLACK, 4)
+		done()
 		x += rng.randf_range(0.08, 0.15)
 	detail(false)
 
@@ -869,10 +883,12 @@ func _cb_wigs() -> void:
 			if rng.randf() < 0.14:
 				continue
 			var x := _w * (k + 0.5) / m
+			thing("clown_wig")
 			var c := Color(PARTY[rng.randi() % PARTY.size()], K.PEBBLED / 255.0)
 			turned(x, _dp * 0.5, [Vector2(0.03, y + 0.025), Vector2(0.03, y + 0.09), Vector2(0.065, y + 0.13), Vector2(0.07, y + 0.21), Vector2(0.0, y + 0.27)], 8, CHALK)
 			for e: Vector3 in [Vector3(-0.07, 0.21, 0.0), Vector3(0.07, 0.21, 0.0), Vector3(0.0, 0.27, -0.01)]:
 				turned(x + e.x, _dp * 0.5 + e.z, [Vector2(0.03, y + e.y - 0.055), Vector2(0.066, y + e.y - 0.01), Vector2(0.050, y + e.y + 0.045), Vector2(0.0, y + e.y + 0.065)], 7, c)
+			done()
 
 
 func _cb_shoes() -> void:
@@ -888,9 +904,11 @@ func _cb_shoes() -> void:
 				var c := _party()
 				for s: float in [-0.066, 0.066]:
 					var x := _w * (k + 0.5) / m + s
+					thing("clown_shoe")
 					soft(x - 0.055, x + 0.055, 0.02, 0.12, 0.03, _dp - 0.12, 0.045, c)
 					_ball(Vector3(x, 0.075, _dp - 0.15), 0.066, c)
-					soft(x - 0.045, x + 0.045, 0.10, 0.17, 0.03, 0.15, 0.03, CHALK))
+					soft(x - 0.045, x + 0.045, 0.10, 0.17, 0.03, 0.15, 0.03, CHALK)
+					done())
 
 
 func _cb_lockers() -> void:
@@ -932,6 +950,7 @@ func _cb_unicycles() -> void:
 		var x := _w * (0.2 + 0.3 * q)
 		var c := _party(q + 1)
 		inside(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(x, 0.0, _dp * 0.55)), func():
+			thing("unicycle")
 			var ring := []
 			for k in 13:
 				var a := TAU * k / 12.0
@@ -945,7 +964,8 @@ func _cb_unicycles() -> void:
 			soft(-0.055, 0.055, _h - 0.12, _h - 0.05, -0.14, 0.14, 0.03, c)
 			for s: float in [-1.0, 1.0]:
 				rod(Vector3(s * 0.05, 0.24, 0.0), Vector3(s * 0.06, 0.24 + s * 0.12, 0.05), 0.010, STEEL, 5)
-				soft(s * 0.10 - 0.04, s * 0.10 + 0.04, 0.23 + s * 0.12, 0.25 + s * 0.12, 0.02, 0.08, 0.005, BLACK))
+				soft(s * 0.10 - 0.04, s * 0.10 + 0.04, 0.23 + s * 0.12, 0.25 + s * 0.12, 0.02, 0.08, 0.005, BLACK)
+			done())
 
 
 # ------------------------------------------------------------------ the stock room and the cooler
@@ -965,7 +985,9 @@ func _cb_shelf() -> void:
 				while x < _w - 0.05:
 					for z: float in [_dp * 0.32, _dp * 0.72]:
 						if rng.randf() < 0.85:
+							thing("whipped_cream")
 							turned(x, z, [Vector2(0.030, y), Vector2(0.030, y + 0.17), Vector2(0.008, y + 0.23)], 5, [PINK, TEAL, CHALK][(q + int(x * 3.0)) % 3])
+							done()
 					x += 0.075
 			"pies":
 				x = 0.14
@@ -977,16 +999,22 @@ func _cb_shelf() -> void:
 				while x < _w - 0.22:
 					match rng.randi() % 4:
 						0:
+							thing("party_box")
 							box(x, x + 0.22, y, y + 0.22, 0.05, _dp - 0.05, K.of(K.CB_STRIPES, WHITE))
+							done()
 						1:
 							_patty_box(x, x + 0.22, y, y + 0.26, 0.04, _dp - 0.04)
 						2:
+							thing("nose_box")
 							soft(x, x + 0.21, y, y + 0.12, 0.06, _dp - 0.06, 0.01, _party())
 							for k in 6:
 								_ball(Vector3(x + 0.04 + 0.065 * (k % 3), y + 0.13, _dp * (0.35 + 0.28 * (k / 3))), 0.035, NOSE)
+							done()
 						_:
+							thing("party_hats")
 							for k in 3:
 								turned(x + 0.10, _dp * 0.5, [Vector2(0.09, y + 0.05 * k), Vector2(0.0, y + 0.05 * k + 0.24)], 9, _party())
+							done()
 					x += 0.25
 
 

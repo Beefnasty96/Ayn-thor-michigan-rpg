@@ -21,7 +21,7 @@ const DESIGNS := [
 	{"id": "ml_trash", "n": "mall trash can", "k": "ml_trash", "g": ["mall"], "w": [0.62, 0.68], "h": [1.10, 1.15], "d": [0.48, 0.50], "lb": 45, "plain": true},
 	{"id": "ml_payphone", "n": "pay phone", "k": "ml_payphone", "g": ["mall"], "w": [0.75, 0.75], "h": [1.70, 1.70], "d": [0.42, 0.42], "lb": 3, "plain": true},
 	{"id": "ml_table", "n": "food court table", "k": "ml_table", "g": ["mall"], "w": [0.85, 0.85], "h": [0.74, 0.74], "d": [0.85, 0.85], "plain": true},
-	{"id": "ml_chair", "n": "food court chair", "k": "ml_chair", "g": ["mall"], "w": [0.45, 0.45], "h": [0.84, 0.84], "d": [0.48, 0.48], "plain": true},
+	{"id": "ml_chair", "n": "food court chair", "k": "ml_chair", "g": ["mall"], "w": [0.45, 0.45], "h": [0.84, 0.84], "d": [0.48, 0.48], "plain": true, "item": 10},
 	# ---- food
 	{"id": "ml_foodcounter", "n": "food counter", "k": "ml_foodcounter", "g": ["mall"], "w": [2.40, 2.40], "h": [1.05, 1.05], "d": [0.80, 0.80], "lb": 90, "tall": 1.45, "plain": true},
 	{"id": "ml_menu", "n": "menu board", "k": "ml_menu", "g": ["mall"], "w": [2.40, 2.40], "h": [0.80, 0.80], "d": [0.10, 0.10], "hang": 2.15, "plain": true},

@@ -674,6 +674,20 @@ func containers_near(at: Vector3, within: float) -> Array:
 	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_outdoors_near(at), at, within) + furniture.containers_near(farms.near(), at, within)
 
 
+## The small things within reach that can be picked up, and where a line meets furniture as it is drawn. See FurnitureStreamer.
+func things_near(at: Vector3, within: float) -> Array:
+	return furniture.things_near(_interiors, at, within) + furniture.things_near(under.rooms, at, within) + furniture.things_near(_outdoors_near(at), at, within) + furniture.things_near(farms.near(), at, within)
+
+
+func furniture_at(from: Vector3, to: Vector3) -> Dictionary:
+	var best := {}
+	for all: Dictionary in [_interiors, under.rooms, _outdoors_near(from), farms.near()]:
+		var hit := furniture.surface(all, from, to)
+		if not hit.is_empty() and (best.is_empty() or from.distance_squared_to(hit.position) < from.distance_squared_to(best.position)):
+			best = hit
+	return best
+
+
 ## The tree houses and campsites of the tiles around a place, as FurnitureStreamer has buildings.
 func _outdoors_near(p: Vector3) -> Dictionary:
 	var out := {}

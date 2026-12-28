@@ -174,10 +174,12 @@ func _hp_bed() -> void:
 
 ## A bag of fluid that hangs from p. what: 0 saline, 1 blood, 2 something yellow.
 func _drip(p: Vector3, what: int) -> void:
+	thing("blood_bag" if what == 1 else "iv_bag")
 	var col := Color(0.86, 0.91, 0.93, K.PLASTIC / 255.0) if what == 0 else (Color(0.50, 0.04, 0.06, K.PLASTIC / 255.0) if what == 1 else Color(0.92, 0.80, 0.36, K.PLASTIC / 255.0))
 	soft(p.x - 0.06, p.x + 0.06, p.y - 0.23, p.y - 0.02, p.z - 0.012, p.z + 0.022, 0.014, col)
 	box(p.x - 0.04, p.x + 0.04, p.y - 0.17, p.y - 0.08, p.z + 0.023, p.z + 0.024, PAPER, FRONT)
 	rod(p + Vector3(0, -0.23, 0.005), p + Vector3(0, -0.34, 0.005), 0.008, CLEAR, 5)
+	done()
 
 
 func _hp_crib() -> void:
@@ -209,6 +211,7 @@ func _hp_crib() -> void:
 
 ## A teddy bear that sits at p.
 func _bear(p: Vector3, h: float) -> void:
+	thing("stuffed_bear")
 	var c: Color = _tone(St.pick(rng, [Color(0.55, 0.36, 0.22), Color(0.80, 0.66, 0.48), Color(0.86, 0.60, 0.66), Color(0.50, 0.62, 0.78)]), K.VELVET)
 	turned(p.x, p.z, [Vector2(h * 0.20, p.y), Vector2(h * 0.27, p.y + h * 0.18), Vector2(h * 0.20, p.y + h * 0.46), Vector2(0, p.y + h * 0.5)], 9, c)
 	_ball(p + Vector3.UP * h * 0.68, h * 0.22, c)
@@ -218,6 +221,7 @@ func _bear(p: Vector3, h: float) -> void:
 		_ball(p + Vector3(s * h * 0.27, h * 0.33, h * 0.08), h * 0.09, c)
 		_ball(p + Vector3(s * h * 0.07, h * 0.72, h * 0.20), h * 0.025, BLACK)
 	_ball(p + Vector3(0, h * 0.63, h * 0.19), h * 0.08, c.lightened(0.3))
+	done()
 
 
 func _hp_platform() -> void:
@@ -390,22 +394,28 @@ func _hp_bedside() -> void:
 		2: _jug(Vector3(_w * 0.35, _h, _dp * 0.45))
 		_:
 			_jug(Vector3(_w * 0.3, _h, _dp * 0.35))
+			thing("tissues")
 			soft(_w * 0.55, _w * 0.9, _h, _h + 0.08, _dp * 0.3, _dp * 0.7, 0.01, _tone(St.pick(rng, TOYS), K.CARDBOARD))    # tissues
+			done()
 	detail(false)
 
 
 func _jug(p: Vector3) -> void:
+	thing("water_pitcher")
 	turned(p.x, p.z, [Vector2(0.045, p.y), Vector2(0.055, p.y + 0.17), Vector2(0.058, p.y + 0.18), Vector2(0.0, p.y + 0.19)], 10, _tone(Color(0.62, 0.78, 0.86), K.PLASTIC))
 	turned(p.x + 0.13, p.z + 0.03, [Vector2(0.026, p.y), Vector2(0.034, p.y + 0.09)], 8, WHITE)
+	done()
 
 
 func _vase(p: Vector3, big := 1.0) -> void:
+	thing("vase")
 	turned(p.x, p.z, [Vector2(0.03 * big, p.y), Vector2(0.05 * big, p.y + 0.07 * big), Vector2(0.03 * big, p.y + 0.14 * big), Vector2(0.036 * big, p.y + 0.15 * big)], 9, _tone(St.pick(rng, TOYS), K.ENAMEL))
 	for q in 8:
 		var a := q * 2.4
 		var tip := p + Vector3(cos(a) * 0.09, 0.26 + 0.05 * sin(q * 1.7), sin(a) * 0.08) * big
 		rod(p + Vector3.UP * 0.13 * big, tip, 0.004, Color(0.22, 0.44, 0.20, K.PLASTIC / 255.0), 4)
 		_ball(tip, 0.032 * big, _tone(St.pick(rng, [Color(0.90, 0.30, 0.40), Color(0.96, 0.78, 0.22), Color(0.94, 0.92, 0.90), Color(0.68, 0.40, 0.78), Color(0.95, 0.55, 0.30)]), K.VELVET))
+	done()
 
 
 func _hp_overbed() -> void:
@@ -426,6 +436,7 @@ func _hp_overbed() -> void:
 
 ## A tray with what they call lunch.
 func _meal(p: Vector3) -> void:
+	thing("meal_tray")
 	soft(p.x - 0.21, p.x + 0.21, p.y, p.y + 0.014, p.z - 0.15, p.z + 0.15, 0.006, _hue().lightened(0.2))
 	turned(p.x - 0.04, p.z + 0.02, [Vector2(0.06, p.y + 0.014), Vector2(0.105, p.y + 0.03), Vector2(0.0, p.y + 0.026)], 14, WHITE)
 	soft(p.x - 0.10, p.x - 0.02, p.y + 0.028, p.y + 0.05, p.z - 0.03, p.z + 0.05, 0.012, Color(0.55, 0.34, 0.19, K.PLASTIC / 255.0))
@@ -434,6 +445,7 @@ func _meal(p: Vector3) -> void:
 		_ball(Vector3(p.x - 0.05 + q * 0.018, p.y + 0.036, p.z + 0.075), 0.009, Color(0.30, 0.54, 0.20, K.PLASTIC / 255.0))
 	turned(p.x + 0.13, p.z - 0.07, [Vector2(0.026, p.y + 0.014), Vector2(0.034, p.y + 0.06), Vector2(0.0, p.y + 0.06)], 8, Color(0.86, 0.20, 0.16, K.PLASTIC / 255.0))    # Jell-O
 	turned(p.x + 0.14, p.z + 0.06, [Vector2(0.026, p.y + 0.014), Vector2(0.032, p.y + 0.10), Vector2(0.0, p.y + 0.10)], 8, WHITE)
+	done()
 
 
 func _hp_curtain() -> void:
@@ -651,7 +663,9 @@ func _hp_cart() -> void:
 			soft(_w * 0.5 - 0.03, _w * 0.5 + 0.03, _h - 0.02, _h + 0.12, _dp * 0.25, _dp * 0.33, 0.01, BLACK)
 			soft(_w * 0.5 - 0.17, _w * 0.5 + 0.17, _h - 0.02, _h, _dp * 0.55, _dp * 0.80, 0.006, BLACK)
 			for q in 4:
+				thing("medicine_vial")
 				turned(0.08, _dp * 0.3 + q * 0.055, [Vector2(0.018, _h - 0.02), Vector2(0.022, _h + 0.03 + 0.03 * (q % 2)), Vector2(0, _h + 0.03 + 0.03 * (q % 2))], 7, WHITE)
+				done()
 		"iso":
 			for q in 3:
 				soft(0.05 + q * 0.19, 0.21 + q * 0.19, _h - 0.02, _h + 0.09, 0.08, 0.34, 0.006, _tone([Color(0.62, 0.80, 0.90), Color(0.94, 0.94, 0.92), Color(0.70, 0.86, 0.72)][q], K.CARDBOARD))
@@ -795,8 +809,10 @@ func _tools(n: int, y: float) -> void:
 	for q in n:
 		var x := lerpf(0.10, _w - 0.10, (q + 0.5) / n)
 		var z := _dp * 0.5 + rng.randf_range(-0.04, 0.04)
+		thing("surgical_tool")
 		rod(Vector3(x - 0.012, y + 0.008, z - 0.08), Vector3(x + 0.012, y + 0.008, z + 0.06), 0.004, St.CHROME, 4)
 		rod(Vector3(x + 0.012, y + 0.010, z - 0.08), Vector3(x - 0.012, y + 0.010, z + 0.06), 0.004, St.CHROME, 4)
+		done()
 
 
 func _hp_backtable() -> void:
@@ -846,11 +862,13 @@ func _hp_oxygen() -> void:
 	soft(0, _w, 0.0, 0.05, 0, _dp, 0.01, STEEL)
 	for q in n:
 		var x := _w * (q + 0.5) / n
+		thing("oxygen_tank")
 		turned(x, _dp * 0.5, [Vector2(0.078, 0.05), Vector2(0.08, _h - 0.28), Vector2(0.05, _h - 0.18), Vector2(0.024, _h - 0.14), Vector2(0.024, _h - 0.08), Vector2(0, _h - 0.08)], 12, GREEN if rng.randf() < 0.75 else STEEL)
 		box(x - 0.05, x + 0.05, _h * 0.5, _h * 0.62, _dp * 0.5 + 0.075, _dp * 0.5 + 0.082, WHITE, FRONT | LEFT | RIGHT | TOP)
 		detail(true)
 		rod(Vector3(x - 0.04, _h - 0.06, _dp * 0.5), Vector3(x + 0.04, _h - 0.06, _dp * 0.5), 0.012, St.CHROME, 6)
 		detail(false)
+		done()
 	for y: float in [0.45, 0.85]:
 		rod(Vector3(0, y, _dp * 0.5 + 0.09), Vector3(_w, y, _dp * 0.5 + 0.09), 0.006, STEEL, 4)
 	box(0, _w, 0.05, 0.95, 0, 0.02, STEEL)
@@ -1102,8 +1120,10 @@ func _hp_aprons() -> void:
 	for q in n:
 		var x := lerpf(0.12, _w - 0.12, (q + 0.5) / n)
 		var c := _tone(St.pick(rng, [Color(0.16, 0.26, 0.52), Color(0.14, 0.40, 0.42), Color(0.52, 0.16, 0.30), Color(0.30, 0.30, 0.34), Color(0.34, 0.24, 0.52)]), K.LEATHER)
+		thing("lead_apron")
 		soft(x - 0.032, x + 0.032, _h - 1.05 + rng.randf_range(0.0, 0.10), _h - 0.06, 0.02, _dp - 0.02, 0.028, c)
 		rod(Vector3(x, _h - 0.06, _dp * 0.5), Vector3(x, _h, _dp * 0.5), 0.006, St.CHROME, 4)
+		done()
 
 
 # ------------------------------------------------------------------ nurses, doctors, visitors
@@ -1543,7 +1563,9 @@ func _hp_labbench() -> void:
 			break
 		var y := 1.62 if x < _w * 0.5 else 1.34
 		var c := _tone(St.pick(rng, [Color(0.44, 0.24, 0.10), Color(0.80, 0.86, 0.90), Color(0.30, 0.50, 0.76)]), K.PLASTIC)
+		thing("reagent_bottle")
 		turned(x, 0.16, [Vector2(0.04, y), Vector2(0.04, y + 0.12), Vector2(0.016, y + 0.16), Vector2(0.018, y + 0.19), Vector2(0, y + 0.19)], 8, c)
+		done()
 	_tubes(Vector3(_w * 0.25, _h, _dp * 0.45))
 	_tubes(Vector3(_w * 0.42, _h, _dp * 0.40))
 	# A centrifuge.
@@ -1554,6 +1576,7 @@ func _hp_labbench() -> void:
 
 
 func _microscope(p: Vector3) -> void:
+	thing("microscope")
 	soft(p.x - 0.09, p.x + 0.09, p.y, p.y + 0.05, p.z - 0.12, p.z + 0.12, 0.02, IVORY)
 	soft(p.x - 0.035, p.x + 0.035, p.y + 0.04, p.y + 0.30, p.z - 0.11, p.z - 0.05, 0.02, IVORY)
 	soft(p.x - 0.07, p.x + 0.07, p.y + 0.14, p.y + 0.16, p.z - 0.05, p.z + 0.09, 0.005, BLACK)
@@ -1562,16 +1585,19 @@ func _microscope(p: Vector3) -> void:
 	for s: float in [-1.0, 1.0]:
 		rod(Vector3(p.x + s * 0.030, p.y + 0.32, p.z + 0.02), Vector3(p.x + s * 0.032, p.y + 0.40, p.z + 0.12), 0.016, BLACK, 8)
 		rod(Vector3(p.x + s * 0.04, p.y + 0.10, p.z - 0.08), Vector3(p.x + s * 0.06, p.y + 0.10, p.z - 0.08), 0.022, BLACK, 9)
+	done()
 
 
 ## A rack of tubes with blood in them.
 func _tubes(p: Vector3) -> void:
+	thing("blood_samples")
 	soft(p.x - 0.11, p.x + 0.11, p.y, p.y + 0.05, p.z - 0.04, p.z + 0.04, 0.006, BLUE)
 	for q in 10:
 		var x := p.x - 0.09 + (q % 5) * 0.045
 		var z := p.z - 0.02 + (q / 5) * 0.04
 		rod(Vector3(x, p.y + 0.03, z), Vector3(x, p.y + 0.09, z), 0.008, _tone(St.pick(rng, [Color(0.52, 0.04, 0.06), Color(0.60, 0.08, 0.08), Color(0.88, 0.76, 0.36)]), K.PLASTIC), 5)
 		rod(Vector3(x, p.y + 0.09, z), Vector3(x, p.y + 0.11, z), 0.010, _tone(TOYS[(q * 5 + 4) % 6], K.PLASTIC), 5)
+	done()
 
 
 func _hp_analyzer() -> void:
@@ -1611,6 +1637,7 @@ func _hp_biohood() -> void:
 
 
 func _hp_glassfridge() -> void:
+	holds("hp_blood" if _d.which[0] == "HP_BLOOD" else "hp_drugs", 18)
 	box(0, _w, 0.12, _h, 0, _dp - 0.05, WHITE)
 	box(0.03, _w - 0.03, 0, 0.12, 0.05, _dp - 0.10, BLACK, SIDES)
 	for e: Array in [[0.0, 0.07, 0.14, _h - 0.16], [_w - 0.07, _w, 0.14, _h - 0.16], [0.07, _w - 0.07, 0.14, 0.22], [0.07, _w - 0.07, _h - 0.24, _h - 0.16]]:
@@ -1631,6 +1658,7 @@ func _hp_goodsshelf() -> void:
 	var wire: bool = _opt("wire", false)
 	var frame := STEEL if wire else (Color(0.66, 0.50, 0.34, K.MAPLE / 255.0) if _opt("wood", false) else WHITE)
 	var pic: String = _d.which[0]
+	holds({"HP_PILLS": "g_meds", "HP_SUPPLIES": "hp_supplies", "HP_LINEN": "folded", "HP_BOTTLES": "g_meds"}.get(pic, "g_toys"), 30)
 	for x: float in [0.0, _w - 0.03]:
 		for z: float in ([0.0, _dp - 0.03] if wire else [0.0]):
 			box(x, x + 0.03, 0, _h, z, z + (0.03 if wire else _dp), frame)
@@ -1667,18 +1695,26 @@ func _ware(pic: String, x: float, y: float, room: float) -> void:
 	var z := _dp - 0.06
 	match pic:
 		"HP_PILLS":
+			thing("pill_bottle")
 			turned(x, z, [Vector2(0.026, y), Vector2(0.026, y + minf(0.085, room * 0.6)), Vector2(0.0, y + minf(0.085, room * 0.6))], 8, Color(0.86, 0.44, 0.10, K.PLASTIC / 255.0))
 			turned(x, z, [Vector2(0.029, y + minf(0.085, room * 0.6)), Vector2(0.029, y + minf(0.11, room * 0.75)), Vector2(0.0, y + minf(0.11, room * 0.75))], 8, WHITE)
+			done()
 		"HP_SUPPLIES":
+			thing("medical_supplies")
 			soft(x, x + 0.15, y, y + minf(room * 0.8, 0.14), z - 0.03, z + 0.05, 0.005, _tone(St.pick(rng, [Color(0.36, 0.56, 0.84), Color(0.92, 0.93, 0.92), Color(0.46, 0.74, 0.72), Color(0.92, 0.62, 0.24)]), K.CARDBOARD))
+			done()
 		"HP_LINEN":
 			for k in rng.randi_range(2, 4):
+				thing("blanket")
 				soft(x, x + 0.22, y + k * 0.045, y + k * 0.045 + 0.042, z - 0.04, z + 0.05, 0.018, _tone(St.pick(rng, BLANKETS), K.CLOTH))
+				done()
 		_:
 			if rng.randf() < 0.3:
 				_bear(Vector3(x + 0.06, y, z), minf(room, 0.24))
 			else:
+				thing("toy")
 				soft(x, x + 0.12, y, y + minf(room * 0.8, 0.16), z - 0.03, z + 0.05, 0.006, _tone(TOYS[rng.randi() % 6], K.CARDBOARD))
+				done()
 
 
 func _hp_pillcounter() -> void:
@@ -1692,8 +1728,10 @@ func _hp_pillcounter() -> void:
 		_ball(Vector3(_w * 0.50 + rng.randf_range(0.03, 0.19), _h + 0.02, _dp * rng.randf_range(0.5, 0.8)), 0.007, _tone(St.pick(rng, [Color(0.95, 0.95, 0.95), Color(0.90, 0.30, 0.30), Color(0.95, 0.80, 0.30)]), K.PLASTIC))
 	for q in 7:
 		var x := _w * 0.72 + (q % 4) * 0.07
+		thing("pill_bottle")
 		turned(x, 0.14 + (q / 4) * 0.08, [Vector2(0.025, _h), Vector2(0.025, _h + 0.08), Vector2(0.0, _h + 0.08)], 8, Color(0.86, 0.44, 0.10, K.PLASTIC / 255.0))
 		turned(x, 0.14 + (q / 4) * 0.08, [Vector2(0.028, _h + 0.08), Vector2(0.028, _h + 0.10), Vector2(0.0, _h + 0.10)], 8, WHITE)
+		done()
 	for q in 3:
 		box(_w * 0.86 + q * 0.015, _w * 0.86 + 0.10 + q * 0.015, _h, _h + 0.16, _dp * 0.55 + q * 0.03, _dp * 0.55 + q * 0.03 + 0.02, WHITE)
 	detail(false)
@@ -1712,6 +1750,7 @@ func _hp_drugsafe() -> void:
 
 
 func _hp_linencart() -> void:
+	holds("folded", 20)
 	_casters(0.08, 0.07)
 	soft(0, _w, 0.14, 0.18, 0, _dp, 0.01, STEEL)
 	var c := _tone(St.pick(rng, [Color(0.26, 0.44, 0.62), Color(0.34, 0.52, 0.48), Color(0.52, 0.54, 0.58)]), K.CLOTH)
@@ -1824,7 +1863,9 @@ func _hp_ballrack() -> void:
 		while x < _w - 0.20 and y < _h - 0.3:
 			var rad := rng.randf_range(0.20, 0.28)
 			var c := _tone(TOYS[rng.randi() % 6], K.PLASTIC)
+			thing("exercise_ball")
 			turned(x, _dp * 0.5, [Vector2(0.0, y), Vector2(rad * 0.6, y + rad * 0.2), Vector2(rad * 0.96, y + rad * 0.72), Vector2(rad, y + rad), Vector2(rad * 0.87, y + rad * 1.5), Vector2(rad * 0.5, y + rad * 1.87), Vector2(0, y + rad * 2.0)], 14, c)
+			done()
 			x += rad * 2.0 + 0.06
 
 

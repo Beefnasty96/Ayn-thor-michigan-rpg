@@ -19,6 +19,9 @@ const SHEET_STEEL := Color(0.72, 0.73, 0.74, K.BRUSHED / 255.0)
 const HOSE := Color(0.10, 0.12, 0.13, K.PLASTIC / 255.0)
 const PIPES := [Color(0.24, 0.62, 0.86), Color(0.36, 0.78, 0.44), Color(0.90, 0.44, 0.66), Color(0.96, 0.66, 0.22), Color(0.60, 0.42, 0.84), Color(0.86, 0.26, 0.24), Color(0.80, 0.88, 0.90)]
 const PRODUCTS := [W.G_FLOWER, W.G_EDIBLE, W.G_PREROLL, W.G_VAPE, W.G_WAX, W.G_DRINK, W.G_GEAR]
+## What the prints of packages are made of: a name in ItemKinds.GOODS.
+const PACKS := {W.G_FLOWER: "w_flower", W.G_EDIBLE: "w_edibles", W.G_PREROLL: "w_prerolls", W.G_VAPE: "w_vapes", W.G_WAX: "w_wax", W.G_DRINK: "w_drinks", W.G_GEAR: "w_gear",
+	W.G_FEED: "w_feed", W.GP_OPTICS: "gp_optics", W.GP_AMMO_A: "gp_ammo", W.GP_AMMO_B: "gp_ammo", W.GP_HUNT: "gp_hunt", W.GP_USED: "gp_used", W.GP_PLEDGES: "gp_used"}
 
 ## As McFatMaker.THEMES, for the four looks. "line" is the bright colour of edges and letters.
 const WEED_LOOKS := [
@@ -76,7 +79,9 @@ func dept(n: int, x0: float, x1: float, y0: float, y1: float, z: float) -> void:
 ## A shelf's worth of packages, y1 the top of the tallest. The print shows them four times as wide as high.
 func packs(x0: float, x1: float, y0: float, y1: float, z: float, layer: int, bright := 1.0) -> void:
 	var u := rng.randf()
+	var since := _b.v.size()
 	patch(x0, x1, y0, y1, z, W.of(layer, bright), u, u + (x1 - x0) / (y1 - y0) * 0.25, 0.0, 1.0)
+	goods(PACKS.get(layer, "wares"), since, minf(x0, x1), maxf(x0, x1), 0, 0.25 / (y1 - y0))
 
 
 ## Packages with a body behind them, so that they are not flat from the side.
@@ -88,8 +93,10 @@ func stock(x0: float, x1: float, y: float, room: float, z0: float, z1: float, la
 
 ## Jars of buds in a row: real ones, for where you get close.
 func jar(x: float, y: float, z: float, r: float, h: float, lid := SOOT) -> void:
+	thing("bud_jar")
 	turned(x, z, [Vector2(r, y), Vector2(r, y + h * 0.80)], 8, W.of(W.BUDS))
 	turned(x, z, [Vector2(r * 1.04, y + h * 0.80), Vector2(r * 1.0, y + h), Vector2(0.0, y + h)], 8, lid)
+	done()
 
 
 ## A flat leaf of seven fingers lying in the plane of x and y, its stem at (x, y), r long. back: also seen from behind.
@@ -197,6 +204,7 @@ func shop_mascot(x: float, z: float, h: float) -> void:
 
 ## A water pipe of blown glass.
 func _pipe(x: float, y: float, z: float, h: float) -> void:
+	thing("water_pipe")
 	var c := _tone(St.pick(rng, PIPES), K.ENAMEL)
 	var r := h * 0.17
 	match rng.randi() % 3:
@@ -205,6 +213,7 @@ func _pipe(x: float, y: float, z: float, h: float) -> void:
 		_: turned(x, z, [Vector2(r, y), Vector2(r * 0.55, y + h * 0.05), Vector2(r * 0.55, y + h * 0.45), Vector2(r * 0.85, y + h * 0.52), Vector2(r * 0.55, y + h * 0.60), Vector2(r * 0.55, y + h)], 7, c)
 	rod(Vector3(x, y + h * 0.14, z + r * 0.4), Vector3(x, y + h * 0.34, z + r * 1.9), r * 0.16, c.darkened(0.2), 4)
 	turned(x, z + r * 1.9, [Vector2(r * 0.12, y + h * 0.32), Vector2(r * 0.42, y + h * 0.42)], 5, c.lightened(0.2))
+	done()
 
 
 ## A pink lamp over plants, y its underside.
@@ -421,7 +430,9 @@ func _wd_island() -> void:
 					var a := TAU * k / (7 - q * 2)
 					_pipe(x + cos(a) * r * 0.75, _h + 0.24 * q + 0.02, z + sin(a) * r * 0.75, rng.randf_range(0.13, 0.19))
 		_:
+			thing("weed_plant")
 			weed_plant(x, _h + 0.16, z, 0.62, 0.30)
+			done()
 			turned(x, z, [Vector2(0.13, _h), Vector2(0.18, _h + 0.20), Vector2(0.0, _h + 0.18)], 14, TERRACOTTA)
 			# Under glass, they say. It is a rope.
 			for q in 4:
@@ -641,8 +652,10 @@ func _wd_bench() -> void:
 		_:
 			for q in 4:
 				var a := _w * (0.12 + 0.22 * q)
+				thing("shopping_bag")
 				soft(a - 0.09, a + 0.09, _h, _h + 0.24, _dp * 0.45, _dp * 0.45 + 0.10, 0.004, Color(0.80, 0.66, 0.46, K.CARDBOARD / 255.0) if _brand() == 1 else SOOT)
 				print_front(a - 0.08, a + 0.08, _h + 0.03, _h + 0.20, _dp * 0.45 + 0.102, _own(W.BZ_BAG))
+				done()
 			_pile(_w * 0.08, _w * 0.08 + 0.2, _h, 0.08, 0.30, 0.05)
 	detail(false)
 
@@ -657,11 +670,13 @@ func patch_top(x0: float, x1: float, z0: float, z1: float, y: float, col: Color,
 
 ## A plastic tub, open and full of buds, or shut.
 func _tub_of(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, full: bool) -> void:
+	thing("bud_tub")
 	box(x0, x1, y0, y1, z0, z1, Color(0.24, 0.26, 0.28, K.PLASTIC / 255.0), SIDES)
 	if full:
 		patch_top(x0, x1, z0, z1, y1 - 0.03, W.of(W.BUDS), (x1 - x0) * 1.6, (z1 - z0) * 1.6)
 	else:
 		soft(x0 - 0.01, x1 + 0.01, y1 - 0.02, y1 + 0.02, z0 - 0.01, z1 + 0.01, 0.01, _t("line"))
+	done()
 
 
 ## Racks: of tubs, jars, boxes, or bottles of plant food.
@@ -696,7 +711,9 @@ func _wd_rack() -> void:
 				while x < _w - 0.16:
 					if rng.randf() < 0.85:
 						for r in rng.randi_range(2, 6):
+							thing("cash_bundle")
 							soft(x, x + 0.16, y + 0.022 * r, y + 0.022 * r + 0.020, _dp * 0.42, _dp * 0.42 + 0.075, 0.004, CASH)
+							done()
 					x += 0.19
 			_:
 				var x := 0.03
@@ -709,9 +726,11 @@ func _wd_rack() -> void:
 
 ## A carton with the shop's name.
 func _shop_box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> void:
+	thing("carton")
 	box(x0, x1, y0, y1, z0, z1, Color(0.72, 0.57, 0.39, K.CARDBOARD / 255.0), ALL & ~BOTTOM)
 	var s := minf(x1 - x0, y1 - y0) * 0.38
 	print_front((x0 + x1) * 0.5 - s, (x0 + x1) * 0.5 + s, (y0 + y1) * 0.5 - s, (y0 + y1) * 0.5 + s, z1 + 0.002, _own(W.BZ_BAG))
+	done()
 
 
 func _wd_boxes() -> void:
@@ -754,7 +773,9 @@ func _wd_count() -> void:
 	box(_w * 0.5 - 0.08, _w * 0.5 + 0.08, _h + 0.16, _h + 0.21, 0.42, 0.424, W.of(W.GLOW_GREEN), FRONT)
 	for q in 12:
 		var x := _w * (0.10 + 0.075 * (q % 3)) + (_w * 0.60 if q > 5 else 0.0)
+		thing("cash_bundle")
 		soft(x, x + 0.15, _h + 0.02 * (q % 4), _h + 0.02 * (q % 4) + 0.018, 0.14 + 0.10 * (q % 4), 0.215 + 0.10 * (q % 4), 0.004, CASH)
+		done()
 	detail(false)
 
 
@@ -773,7 +794,9 @@ func _wd_growbed() -> void:
 	for q in nx:
 		for r in nz:
 			var h := tall * rng.randf_range(0.80, 1.0)
+			thing("weed_plant")
 			weed_plant(_w * (q + 0.5) / nx, y - 0.03, _dp * (r + 0.5) / nz, h, 0.29, float(_opt("flower", 1.0)), true)
+			done()
 	for x: float in [0.06, _w - 0.06]:
 		rod(Vector3(x, y, 0.04), Vector3(x, _h, 0.04), 0.014, SHEET_STEEL, 6)
 		rod(Vector3(x, _h - 0.02, 0.04), Vector3(x, _h - 0.02, _dp * 0.8), 0.012, SHEET_STEEL, 5)
@@ -818,7 +841,9 @@ func _wd_tent() -> void:
 	for q in 2:
 		var x := _w * (0.33 + 0.34 * q)
 		turned(x, _dp * 0.5, [Vector2(0.13, 0.05), Vector2(0.16, 0.34), Vector2(0.0, 0.33)], 10, SOOT)
+		thing("weed_plant")
 		weed_plant(x, 0.33, _dp * 0.5, _h - 0.95, _w * 0.22, 1.0, true)
+		done()
 	rod(Vector3(_w * 0.17, 0.15, _dp + 0.005), Vector3(_w * 0.17, _h - 0.24, _dp + 0.005), 0.02, c.lightened(0.10), 6)
 
 
@@ -858,7 +883,9 @@ func _wd_drying() -> void:
 			var x := 0.10 + 0.05 * r
 			while x < _w - 0.06:
 				var l := rng.randf_range(0.34, _h * 0.42)
+				thing("drying_branch")
 				turned(x, z, [Vector2(0.0, y1 - l), Vector2(0.045, y1 - l * 0.85), Vector2(0.075, y1 - l * 0.55), Vector2(0.05, y1 - l * 0.18), Vector2(0.008, y1)], 6, W.of(W.COLA, rng.randf_range(0.55, 0.85)))
+				done()
 				x += rng.randf_range(0.13, 0.19)
 	# A cloth with more of them at the back.
 	patch(0.02, _w - 0.02, 0.10, _h - 0.02, 0.012, W.of(W.DRYING, 0.9), 0.0, maxf(1.0, _w / _h), 0.0, 1.0)
@@ -882,7 +909,9 @@ func _wd_soil() -> void:
 	var n := 0
 	while y < _h - 0.08:
 		var o := rng.randf_range(-0.02, 0.02)
+		thing("soil_bag")
 		soft(0.03 + o, _w - 0.03 + o, y, y + 0.13, 0.02, _dp - 0.02, 0.05, Color(0.30, 0.24, 0.20, K.PLASTIC / 255.0) if n % 2 == 0 else Color(0.22, 0.42, 0.24, K.PLASTIC / 255.0))
 		front(0.14 + o, _w - 0.14 + o, y + 0.04, y + 0.09, _dp - 0.018, _t("line"))
+		done()
 		y += 0.125
 		n += 1

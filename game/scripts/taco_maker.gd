@@ -107,8 +107,10 @@ func _some_sauce() -> Color:
 func _packet(x: float, y: float, z: float, s := 0.04) -> void:
 	var c := _some_sauce()
 	inside(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(x, y, z)), func():
+		thing("sauce_packet")
 		box(-s, s, 0.0, 0.008, -s * 0.6, s * 0.6, c, ALL & ~BOTTOM)
-		flat(-s * 0.45, s * 0.45, -s * 0.28, s * 0.28, 0.0085, MASA))
+		flat(-s * 0.45, s * 0.45, -s * 0.28, s * 0.28, 0.0085, MASA)
+		done())
 
 
 ## A bin of them, seen from above.
@@ -243,7 +245,10 @@ func _burger(x: float, y: float, z: float, r := 0.05) -> void:
 	if brand != McFatface.TACO:
 		super(x, y, z, r)
 		return
-	inside(Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, 1.25), Vector3(x, y + r * 0.55, z)), func(): taco(r * 1.5, false, 6))
+	inside(Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, 1.25), Vector3(x, y + r * 0.55, z)), func():
+		thing("taco")
+		taco(r * 1.5, false, 6)
+		done())
 
 
 # ------------------------------------------------------------------ the counter
@@ -568,8 +573,10 @@ func _ts_table() -> void:
 				var short := 0.03 if p.x < x and p.y > z else 0.0
 				rod(Vector3(p.x, short, p.y), Vector3(p.x, _h - 0.03, p.y), 0.018, _t("metal"), 6)
 			detail(true)
+			thing("napkins")
 			for q in 3:
 				box(0.02, 0.10, 0.01 * q, 0.01 * q + 0.008, _dp - 0.11, _dp - 0.02, WHITE)
+			done()
 			detail(false)
 	detail(true)
 	for _q in rng.randi_range(0, 3):
@@ -815,9 +822,11 @@ func _ts_line() -> void:
 
 
 func _pail(x: float, y: float, z: float, r: float, h: float, c: Color, open_ := -1) -> void:
+	thing("food_pail")
 	turned(x, z, [Vector2(r * 0.86, y), Vector2(r * 0.98, y + h * 0.92), Vector2(r, y + h * 0.92), Vector2(r, y + h)] + ([Vector2(0.0, y + h)] if open_ < 0 else [Vector2(r * 0.92, y + h), Vector2(r * 0.90, y + h * 0.86)]), 12, c)
 	if open_ >= 0:
 		turned(x, z, [Vector2(r * 0.92, y + h * 0.86), Vector2(r * 0.4, y + h * 0.93), Vector2(0.0, y + h * 0.95)], 12, _skin_of(open_))
+	done()
 
 
 func _ts_pails() -> void:
@@ -827,10 +836,12 @@ func _ts_pails() -> void:
 		var n := 3 - q
 		var h := (_h - 0.02) / 3.0
 		for k in n:
+			thing("food_pail")
 			_pail(x + rng.randf_range(-0.01, 0.01), h * k, _dp * 0.5, r, h, [MASA, LIME, CORN][(k + q) % 3], [K.TS_MEAT, K.TS_BEANS][q] if k == n - 1 else -1)
 			detail(true)
 			print_front(x - r * 0.5, x + r * 0.5, h * k + h * 0.18, h * k + h * 0.18 + r, _dp * 0.5 + r * 0.985, print_of(K.TS_BOXES))
 			detail(false)
+			done()
 
 
 ## Balls of dough go in. Something flat comes out.
@@ -865,7 +876,9 @@ func _ts_shellrack() -> void:
 		var x := 0.10
 		while x < _w - 0.08:
 			if rng.randf() < 0.86:
+				thing("taco_shell")
 				inside(Transform3D(Basis(Vector3.UP, PI * 0.5).scaled(Vector3(1.0, 1.0, 2.0)), Vector3(x, y + 0.022, _dp * 0.5)), func(): taco(0.095, false, 5, false))
+				done()
 			x += 0.075
 
 
@@ -878,6 +891,7 @@ func _ts_microwaves() -> void:
 		var h := (_h - 0.10) / n
 		var c: Color = [WHITE, BLACK, Color(0.80, 0.74, 0.58, K.PLASTIC / 255.0), GREASY][(q + rng.randi() % 2) % 4]
 		var o := rng.randf_range(0.0, 0.03)
+		thing("microwave")
 		soft(o, _w - 0.03 + o, y, y + h - 0.004, 0.02, _dp - 0.02, 0.012, c)
 		box(o + 0.03, _w * 0.68, y + 0.04, y + h - 0.04, _dp - 0.02, _dp - 0.012, SCREEN)
 		detail(true)
@@ -887,6 +901,7 @@ func _ts_microwaves() -> void:
 		detail(false)
 		if q == 1:
 			note(_w * 0.36, y + h * 0.5, _dp - 0.011, h * 0.62, BROKEN, 0.12)
+		done()
 		y += h
 
 
@@ -939,7 +954,7 @@ func _ts_lockers() -> void:
 # ------------------------------------------------------------------ the stock room and the cooler
 
 func _ts_shelf() -> void:
-	var goods: String = _opt("goods", "cans")
+	var stocked: String = _opt("goods", "cans")
 	for p in _corners(0.02):
 		rod(Vector3(p.x, 0.0, p.y), Vector3(p.x, _h, p.y), 0.013, GREASY, 6)
 	for q in 4:
@@ -951,31 +966,37 @@ func _ts_shelf() -> void:
 			room = 0.16
 		var a := 0.02 + rng.randf_range(0.0, 0.10)
 		var b := _w - 0.02 - rng.randf_range(0.0, 0.16)
-		match goods:
+		match stocked:
 			"cans":
 				var h := minf(room, 0.24)
 				var c := _skin_of(K.TS_CANS)
 				var s := shift
 				shift = Vector2.ZERO
+				var since := _b.v.size()
 				quad(Vector3(a, y, _dp - 0.04), Vector3(b, y, _dp - 0.04), Vector3(b, y + h, _dp - 0.04), Vector3(a, y + h, _dp - 0.04), Vector3.BACK, c, Vector2(0.2 * q, 0.0), Vector2(0.2 * q + (b - a), 0.0), Vector2(0.2 * q + (b - a), 0.8), Vector2(0.2 * q, 0.8))
 				shift = s
 				for x: float in [a, b]:
 					side(x, y, y + h, 0.05, _dp - 0.04, STEEL, x == b)
 				flat(a, b, 0.05, _dp - 0.04, y + h, STEEL)
+				goods("big_cans", since, a, b)
 			"shells":
 				var h := minf(room, 0.25)
 				for k in 2:
+					thing("shell_carton")
 					box(lerpf(a, b, k * 0.5) + 0.01, lerpf(a, b, k * 0.5 + 0.5) - 0.01, y, y + h, 0.04, _dp - 0.05, KRAFT, ALL & ~FRONT)
 					var u := 0.25 * ((q + k) % 4)
 					patch(lerpf(a, b, k * 0.5) + 0.01, lerpf(a, b, k * 0.5 + 0.5) - 0.01, y, y + h, _dp - 0.05, print_of(K.TS_SHELLS), 0.0, 1.0, u, u + 0.25)
+					done()
 			"packets":
 				var n := maxi(2, int((b - a) / 0.36))
 				for k in n:
 					var x0 := lerpf(a, b, float(k) / n) + 0.01
 					var x1 := lerpf(a, b, float(k + 1) / n) - 0.01
 					var h := minf(room, 0.20)
+					thing("packet_box")
 					box(x0, x1, y, y + h, 0.04, _dp - 0.04, Color(SAUCES[(q + k) % 4], K.PLASTIC / 255.0), SIDES)
 					flat(x0 + 0.008, x1 - 0.008, 0.05, _dp - 0.05, y + h - 0.02, _skin_of(K.TS_PACKETS))
+					done()
 			_:
 				var n := maxi(2, int((b - a) / 0.34))
 				for k in n:
