@@ -27,6 +27,7 @@ const DEEP_UNDER := 0.0110
 const IN_WOODS := [0.10, 0.34, 0.64, 0.92, 1.0]
 const ALONE := [0.32, 0.76, 1.0]
 const ASHES := ["white_ash", "green_ash", "black_ash", "blue_ash", "pumpkin_ash"]
+const OPEN := {"yard": true, "scrub": true, "wet_scrub": true}          ## where trees stand alone
 const SMALL := ["yard", "under", "orchard"]
 const ROW := 8.0                ## meters between the rows of an orchard, as in the ORCHARD ground, and between its trees
 const IN_ROW := 6.0
@@ -152,8 +153,13 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 	for k: int in CHANCE:
 		chance[k] = CHANCE[k] * s * s
 	var under := UNDER * s * s
-	var deep := _deep(lc, m)
 	var step := maxi(m / GROVES, 1)
+	var chances := _deep(lc, m)          # of a tree, and of something small below them, by squares
+	var lows := chances.duplicate()
+	for q in chances.size():
+		lows[q] = lerpf(under, DEEP_UNDER * s * s, chances[q])
+		chances[q] = lerpf(chance[GroundPaint.TREE], DEEP * s * s, chances[q])
+	var walls := _walls(occ)
 	var fences: Dictionary = t.get("fence_cells", {})
 	var pipes: Array = t.get("bunkers", []).filter(func(b): return b.has("pipe"))
 	var houses: Array = t.get("tree_houses", [])
@@ -174,9 +180,9 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 		var here := chance[k]
 		var small := under
 		if k == GroundPaint.TREE:
-			var inside := deep[mini(q / m / step, GROVES - 1) * GROVES + mini(q % m / step, GROVES - 1)]
-			here = lerpf(here, DEEP * s * s, inside)
-			small = lerpf(under, DEEP_UNDER * s * s, inside)
+			var grove := mini(q / m / step, GROVES - 1) * GROVES + mini(q % m / step, GROVES - 1)
+			here = chances[grove]
+			small = lows[grove]
 		if rng.randf() >= here:
 			if k != GroundPaint.TREE or rng.randf() >= small:
 				continue
@@ -191,7 +197,7 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 			v = clampf(v + (1.6 if rng.randf() < 0.5 else -1.6), 0.0, TILE)
 			if fences.has(FenceKit.cell(Vector2(u, v))):
 				continue
-		if pipes.any(func(b): return minf(b.p.distance_to(Vector2(u, v)), b.pipe.distance_to(Vector2(u, v))) < 2.6):
+		if not pipes.is_empty() and pipes.any(func(b): return minf(b.p.distance_to(Vector2(u, v)), b.pipe.distance_to(Vector2(u, v))) < 2.6):
 			continue
 		var x := x0 + u
 		var y := y0 - v
@@ -212,7 +218,7 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 		else:
 			sp = _pick(shares, rng.randf())
 		var tight := what == "yard" and _is_tight(lc, m, c, r)
-		var alone := what in ["yard", "scrub", "wet_scrub"] or (not below and _is_edge(lc, m, c, r) and rng.randf() < 0.6)
+		var alone := OPEN.has(what) or (not below and _is_edge(lc, m, c, r) and rng.randf() < 0.6)
 		var size := rng.randf_range(0.92, 1.08)
 		var info: Dictionary = TreeModels.species[sp]
 		var own := rng.randf()
@@ -238,7 +244,7 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 			k_model = list[form]
 		if tight:
 			size = minf(size, 4.4 / TreeModels.half[k_model])
-		if houses.any(func(h): return TreeHouses.crowds(h, Vector2(u, v), TreeModels.half[k_model] * size)):
+		if not houses.is_empty() and houses.any(func(h): return TreeHouses.crowds(h, Vector2(u, v), TreeModels.half[k_model] * size)):
 			continue
 		if not camps.is_empty() and Campgrounds.crowds(camps, Vector2(u, v), TreeModels.half[k_model] * size):
 			continue
@@ -248,14 +254,16 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 		if TreeModels.is_tree(k_model):
 			if ways.has(Vector2i(int(u / WAY), int(v / WAY))) and ways[Vector2i(int(u / WAY), int(v / WAY))].any(func(w): return Vector2(w.x, w.y).distance_to(Vector2(u, v)) < w.z):
 				continue
-			if _reaches_in(occ, Vector2(u, v), TreeModels.half[k_model] * size):
+			if walls.has(Vector2i(int(u / 16.0), int(v / 16.0))) and _reaches_in(occ, Vector2(u, v), TreeModels.half[k_model] * size):
 				out.by_wall[out.at.size()] = true
 		# In the woods the shadows lie on top of each other: half of the tall trees and all small ones do without.
 		var shadow := alone or not below and rng.randf() < 0.5
 		_put(out, buffers, k_model, Vector3(u, ground, v), size, own + (0.0 if shadow else 2.0) + (4.0 if below else 0.0))
 		if not info.shrub:
 			var cell := Vector2i(int(u / t.s), int(v / t.s))
-			trunks[cell] = trunks.get(cell, []) + [Vector2(u, v)]
+			if not trunks.has(cell):
+				trunks[cell] = []
+			trunks[cell].append(Vector2(u, v))
 	_planted(t, occ, out, buffers, trunks)
 	if lc.has(GroundPaint.ORCHARD):
 		_orchards(t, region, rng, out, buffers, trunks)
@@ -330,6 +338,20 @@ static func ways(points: Array) -> Dictionary:
 			for x in range(floori((at.x - p[1]) / WAY), floori((at.x + p[1]) / WAY) + 1):
 				var cell := Vector2i(x, y)
 				out[cell] = out.get(cell, []) + [Vector3(at.x, at.y, p[1])]
+	return out
+
+
+## The squares of 16 m with a building in them or in the next one: only there a crown can reach into one.
+static func _walls(occ: Dictionary) -> Dictionary:
+	var out := {}
+	for c: Vector2i in occ.get("cells", {}):
+		var at := Vector2i(floori(c.x * 0.5), floori(c.y * 0.5))
+		if out.get(at, 0) == 2:
+			continue
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				out[at + Vector2i(x, y)] = maxi(out.get(at + Vector2i(x, y), 1), 1)
+		out[at] = 2
 	return out
 
 

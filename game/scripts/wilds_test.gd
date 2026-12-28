@@ -4,8 +4,10 @@ extends CampgroundTest
 ##   godot --headless -- --radius=0 --far=0 --wilds=scan [--tiles=60]
 ##       plans tiles from all over the map that is there: how many cabins, finds and boulders, whether any stands on a road or in a
 ##       building, whether the cabins stand level, and what it takes
+##   ... --wilds=time [--tiles=20]       how long whole tiles take to build
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --wilds=walk [--what=wild_stone]
 ##       goes to a cabin of each kind (or that one), opens its door, walks in, looks whether everything can be searched
+##   ... --wilds=trails --at=LON,LAT [--count=40]      walks along the wooden trails there from one end to the other
 ##   ... --wilds=views --what=wild_stone,boulders --shot=DIR       pictures of it from outside and from inside
 
 func run(game: Node3D, args: Dictionary) -> void:
@@ -21,6 +23,12 @@ func run(game: Node3D, args: Dictionary) -> void:
 		main.atv = null
 	if args.wilds == "scan":
 		_scan_wilds(int(args.get("tiles", 60)))
+	elif args.wilds == "trails":
+		await _stroll(int(args.get("count", 40)))
+	elif args.wilds == "over":
+		_over(String(args.get("tile", "")))
+	elif args.wilds == "time":
+		_time(int(args.get("tiles", 20)))
 	else:
 		var wanted: Array = String(args.get("what", ",".join(Wilds.CABINS.keys()))).split(",")
 		var places := _places(wanted)
@@ -28,6 +36,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 			if not places.has(name):
 				_wrong("no %s on the map that is here" % name)
 				continue
+			print("  %s at %s" % [name, places[name]])
 			await _go_to(places[name])
 			if args.wilds == "walk":
 				await _walk_in(0)
@@ -118,7 +127,112 @@ func _look_at(name: String, at: Vector2, path: String) -> void:
 	_wrong("%s isn't where it was planned" % name)
 
 
+## Along the boards: does anything stop somebody, or let them fall through?
+func _stroll(most: int) -> void:
+	await _go_to(world.to_world(player.global_position))
+	var done := 0
+	var long := 0.0
+	var stuck := 0
+	var fell := 0
+	for k: Vector2i in [world.tile_of(world.to_world(player.global_position))]:
+		var t: Dictionary = world._loaded[k].data
+		var occ := InteriorBuilder.building_grid(t.vec.get("buildings", []))
+		for l: Dictionary in t.get("walks", {}).get("lines", []):
+			var pts: PackedVector2Array = l.pts
+			if not l.own or done >= most or pts[0].distance_to(pts[-1]) < 8.0:
+				continue
+			var at := func(q: int) -> Vector3: return (world._loaded[k].node as Node3D).to_global(Vector3(pts[q].x, l.z[q], pts[q].y))
+			await _stand((at.call(0) as Vector3).move_toward(at.call(1), 0.6) + Vector3.UP * 0.15, at.call(1))
+			done += 1
+			for q in range(1, pts.size()):
+				var goal: Vector3 = at.call(q)
+				var by := 0.35 if q < pts.size() - 1 else 0.8        # (there may be a railing across the end)
+				long += pts[q].distance_to(pts[q - 1])
+				var left := pts[q].distance_to(pts[q - 1]) / 1.2 + 1.5
+				while left > 0.0:
+					var d := goal - player.global_position
+					if Vector2(d.x, d.z).length() < by:
+						break
+					player.set_look(atan2(-d.x, -d.z), 0.0)
+					player.auto_move = Vector2(0, -1.0)
+					await get_tree().physics_frame
+					left -= 1.0 / 60.0
+				player.auto_move = Vector2.ZERO
+				var off := player.global_position.y - goal.y
+				if left <= 0.0:
+					stuck += 1
+					if InteriorBuilder._inside_other(occ, pts[q], -1) or InteriorBuilder._inside_other(occ, pts[q - 1], -1):
+						stuck -= 1                   # the map leads this one through a building
+					else:
+						print("  %s stuck on the way to %s, %.1f m to go, boards %.2f, feet %.2f, ground %.2f, %s wide, %s" % [k, pts[q], Vector2(goal.x - player.global_position.x, goal.z - player.global_position.z).length(),
+							goal.y, player.global_position.y, world.height_at(world.to_world(goal)), l.half * 2.0, _ahead(goal)])
+					await _stand(goal + Vector3.UP * 0.15, goal + Vector3.FORWARD)
+				elif off < -0.45:
+					fell += 1
+					print("  %s %.2f m below the boards at %s, from %s, %.1f m above the ground there" % [k, -off, pts[q], pts[q - 1], goal.y - world.height_at(world.to_world(goal))])
+					await _stand(goal + Vector3.UP * 0.15, goal + Vector3.FORWARD)
+	_failed += stuck + fell
+	print("AUTOTEST wilds: %d trails, %.0f m walked, stuck %d times, fell %d times" % [done, long, stuck, fell])
+
+
+## Are there wooden trails lying partly over others, too low to walk under and too high to step up?
+func _over(only: String) -> void:
+	var sums := {"tiles": 0, "long": 0.0, "bad": 0}
+	for k: Vector2i in _tiles():
+		if only != "" and only != "%d_%d" % [k.x, k.y]:
+			continue
+		var t := WorldStreamer._source(world.catalog, k)
+		if t.is_empty() or t.get("open_water", false):
+			continue
+		_planned(t)
+		if not t.has("walks"):
+			continue
+		sums.tiles += 1
+		var lines: Array = t.walks.lines
+		for a in lines.size():
+			var la: Dictionary = lines[a]
+			if only != "":
+				print("  line %d%s%s %.1f wide: " % [a, " own" if la.own else "", " stairs" if la.stairs else "", la.half * 2.0], range(la.pts.size()).map(func(q): return "%.1f,%.1f %.2f" % [la.pts[q].x, la.pts[q].y, la.z[q]]))
+			if not la.own:
+				continue
+			var told := false
+			for q in la.pts.size():
+				if q > 0:
+					sums.long += la.pts[q].distance_to(la.pts[q - 1])
+				for b in lines.size():
+					var lb: Dictionary = lines[b]
+					if a == b or not (lb.box as Rect2).grow(lb.half + 0.3).has_point(la.pts[q]):
+						continue
+					var on := BridgeEnds._nearest(lb.pts, la.pts[q])
+					var dz: float = lerpf(lb.z[on.q], lb.z[on.q + 1], on.f) - la.z[q]
+					if on.d < lb.half + 0.2 and dz > 0.25 and dz < 2.1:
+						sums.bad += 1
+						if not told or only != "":
+							told = true
+							print("  %s line %d at %s, %.2f high, %.1f wide%s: line %d, %.1f wide%s, is %.2f m higher, %.1f m aside" % [k, a, la.pts[q], la.z[q], la.half * 2.0, ", stairs" if la.stairs else "", b, lb.half * 2.0, ", stairs" if lb.stairs else "", dz, on.d])
+	_failed += int(sums.bad)
+	print("AUTOTEST wilds: %d tiles with wooden trails, %.0f m, %d points under another trail" % [sums.tiles, sums.long, sums.bad])
+
+
 # ------------------------------------------------------------------ all over
+
+func _time(most: int) -> void:
+	var ms := []
+	for k: Vector2i in _tiles():
+		if ms.size() >= most:
+			break
+		var t := WorldStreamer._source(world.catalog, k)
+		if t.is_empty() or t.get("open_water", false):
+			continue
+		var from := Time.get_ticks_usec()
+		MapTileBuilder.build(t, MapTileBuilder.LOD_NEAR, world.assets.shared)
+		ms.append((Time.get_ticks_usec() - from) / 1000.0)
+	var sum := 0.0
+	for x: float in ms:
+		sum += x
+	ms.sort()
+	print("AUTOTEST wilds: %d tiles, %.0f ms each, middle %.0f, slowest %.0f" % [ms.size(), sum / ms.size(), ms[ms.size() / 2], ms[-1]])
+
 
 func _scan_wilds(most: int) -> void:
 	var tally := {}

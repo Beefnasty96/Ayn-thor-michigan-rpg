@@ -18,7 +18,7 @@ const PIECE := 2.5               ## meters between the points of a line
 const OVER_GROUND := 0.10
 const OVER_WATER := 0.55
 const ON_GROUND := 0.03          ## an end that lies on the ground
-const SAME := 1.2                ## lines closer in height than this belong together where they cross
+const SAME := 1.9                ## lines closer in height than this belong together where they cross: nobody fits between
 const TILE := 1000.0
 const GROUND_STAIRS := 0.45      ## steps on the ground that go up at least this much become real ones
 
@@ -295,13 +295,18 @@ func _joint(p: Vector2, height: float) -> int:
 	return at.size() - 1
 
 
-## Where three or more ways meet, the walk is level as far as its width goes: a point there on each of them.
+## Where three or more ways meet and where it turns sharply, the walk is level as far as its width goes: a point there on each
+## of them.
 func _landings() -> void:
 	var wide := {}
 	for l: Dictionary in lines:
 		for n: int in l.node:
 			if count[n] > 2:
 				wide[n] = maxf(wide.get(n, 0.0), l.half)
+		for q in range(1, l.pts.size() - 1):
+			var a: Vector2 = (l.pts[q] - l.pts[q - 1]).normalized()
+			if a.dot((l.pts[q + 1] - l.pts[q]).normalized()) <= BoardwalkKit.SHARP:
+				wide[l.node[q]] = maxf(wide.get(l.node[q], 0.0), l.half)
 	if wide.is_empty():
 		return
 	for l: Dictionary in lines:
@@ -341,6 +346,7 @@ func _solve() -> void:
 	for list: PackedFloat32Array in [cap, fixed, goal]:
 		list.resize(cnt)
 		list.fill(INF)
+	_dig()
 	for l: Dictionary in lines:
 		_look(l, free, hard, cap)
 	_ends(goal, fixed)
@@ -439,6 +445,48 @@ func _relax_far(h: PackedFloat32Array) -> void:
 			h[from[e]] = minf(h[from[e]], h[to[e]] + long[e])
 
 
+## Where a walk goes below a bridge and the bank comes up too far: the ground is lowered, so that one can walk upright.
+func _dig() -> void:
+	var side: float = t.s
+	var n := int(t.n)
+	var h: PackedFloat32Array = t.h
+	var to_ := {}
+	for l: Dictionary in lines:
+		if l.stairs:
+			continue
+		var box := (l.box as Rect2).grow(l.half + 1.0)
+		for o: Dictionary in ways:
+			if not o.br or o.kind == WALKS or not (o.box as Rect2).grow(o.half).intersects(box):
+				continue
+			for q in l.pts.size():
+				var p: Vector2 = l.pts[q]
+				if not (o.box as Rect2).grow(o.half + 1.0).has_point(p):
+					continue
+				var on := BridgeEnds._nearest(o.pts, p)
+				var deck: float = lerpf(o.z[on.q], o.z[on.q + 1], on.f)
+				if on.d > o.half + 1.0 or deck - l.z[q] < 1.8:
+					continue
+				var most := deck - (4.6 if o.lm else 3.0) - OVER_GROUND - 0.05
+				var c := Vector2i((p / side).floor())
+				for y in range(c.y, c.y + 2):
+					for x in range(c.x, c.x + 2):
+						if x > 0 and y > 0 and x < n and y < n:
+							var i := y * (n + 1) + x
+							if h[i] > most and h[i] < most + 2.5:
+								to_[i] = minf(to_.get(i, INF), most)
+	for i: int in to_:
+		var p := Vector2(i % (n + 1), i / (n + 1)) * side
+		var free := true
+		for o: Dictionary in ways:
+			if free and not o.br and o.kind != WALKS and (o.box as Rect2).grow(o.half + 2.0).has_point(p):
+				# (Right behind the bridge there is a slab.)
+				var on := BridgeEnds._nearest(o.pts, p)
+				free = on.d > o.half + 1.5 or minf(on.p.distance_to(o.pts[0]), on.p.distance_to(o.pts[-1])) < 3.0
+		if free:
+			h[i] = to_[i]
+	t.h = h
+
+
 ## The ground, water and other ways under and over a line.
 func _look(l: Dictionary, free: PackedFloat32Array, hard: PackedFloat32Array, cap: PackedFloat32Array) -> void:
 	var box := (l.box as Rect2).grow(l.half + 12.0)
@@ -474,7 +522,7 @@ func _look(l: Dictionary, free: PackedFloat32Array, hard: PackedFloat32Array, ca
 			if over > 1.8 and over < 20.0 and not l.stairs:
 				hard[n] = maxf(hard[n], l.z[q])
 			elif over < -1.8 and o.br:
-				cap[n] = minf(cap[n], l.z[q] - over - 2.4)
+				cap[n] = minf(cap[n], l.z[q] - over - (4.6 if o.lm else 2.4 if o.kind == WALKS else 3.0))   # (its girders)
 
 
 static func _at_edge(p: Vector2) -> bool:

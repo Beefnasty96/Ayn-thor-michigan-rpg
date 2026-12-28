@@ -6,6 +6,7 @@ extends RefCounted
 
 const TILE := 1000.0
 const PIECES := 4                ## a tile has 4 x 4 pieces with their own meshes
+const SHARP := 0.72               ## lines that turn more than this (cosine) get a round piece at the bend
 const VIEW_RAILS := 260.0        ## railings and benches are hidden farther away (from the middle of a piece: more)
 const CELL := 6.0
 const LEVEL := 0.8               ## surfaces closer in height than this are one deck
@@ -127,7 +128,7 @@ func _line(l: Dictionary) -> void:
 		var na := Vector2(-a.y, a.x)
 		var nb := Vector2(-b.y, b.x)
 		var c := a.dot(b)
-		if c > 0.72:
+		if c > SHARP:
 			var n := (na + nb).normalized()
 			n /= maxf(n.dot(nb), 0.5)
 			before.append(n)
@@ -736,7 +737,8 @@ static func _simpler(line: PackedVector3Array) -> PackedVector3Array:
 func _bench(b: Dictionary) -> void:
 	var out: Vector2 = b.out
 	var way := Vector2(-out.y, out.x)
-	var p: Vector2 = b.p + out * (0.35 if not b.end else 0.2)
+	# At the end of a walk it stands across from it, at the far railing: one comes in from this side.
+	var p: Vector2 = b.p + out * (0.35 if not b.end else b.size.y - 0.95)
 	var m := _mesher(rails, p)
 	var z: float = b.z + LIFT
 	var tone := _tone(p, false).lightened(0.05)
