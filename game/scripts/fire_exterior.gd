@@ -45,6 +45,7 @@ func _site_near(h: Dictionary, wings: Array, plans: Array) -> void:
 
 
 func _site_tall(h: Dictionary, wings: Array, plans: Array) -> void:
+	_find_lanes(wings, plans)
 	_wall_names(h, wings, plans)
 	for bi: int in wings:
 		var b: Dictionary = _land.vec.buildings[bi]

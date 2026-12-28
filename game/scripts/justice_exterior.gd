@@ -51,7 +51,22 @@ func _paint_of(h: Dictionary) -> Color:
 	return list[int(h.i) % list.size()]
 
 
+var _lanes := []                   ## where engines and patrol cars come out: [middle of the door, way out, half as wide as the door]
+const LANE := 14.0
+
+
+func _find_lanes(wings: Array, plans: Array) -> void:
+	_lanes.clear()
+	for bi: int in wings:
+		if (plans[bi] as Dictionary).is_empty():
+			continue
+		for d: Dictionary in InteriorBuilder.all_doors(plans[bi]):
+			if d.get("use", "") == "bays":
+				_lanes.append([d.c, -(d["in"] as Vector2), float(d.w) * 0.5])
+
+
 func _site_tall(h: Dictionary, wings: Array, plans: Array) -> void:
+	_find_lanes(wings, plans)
 	super(h, wings, plans)
 	if h.has("fence"):
 		for n in h.guns.size():
@@ -60,6 +75,7 @@ func _site_tall(h: Dictionary, wings: Array, plans: Array) -> void:
 
 
 func _site_near(h: Dictionary, wings: Array, plans: Array) -> void:
+	_find_lanes(wings, plans)
 	super(h, wings, plans)
 	if h.main is Array:
 		_flags(h)
@@ -75,6 +91,13 @@ func _inside_tile(p: Vector2, rim := 0.0) -> bool:
 
 ## Nothing in the way there?
 func _is_free(p: Vector2, road := 0.8) -> bool:
+	for l: Array in _lanes:
+		var way: Vector2 = l[1]
+		var from: Vector2 = p - l[0]
+		var far := from.dot(way)
+		# The posts that guard a door stand right beside it.
+		if far > -0.5 and far < LANE and absf(from.dot(Vector2(way.y, -way.x))) < float(l[2]) + (0.1 if far < 1.0 else 0.7):
+			return false
 	return _inside_tile(p, 0.5) and not _on_road(_land, p, road) and not InteriorBuilder._inside_other(_occ, p, -1)
 
 
@@ -94,6 +117,14 @@ func _over_door_text(h: Dictionary) -> String:
 func _canopy_main(h: Dictionary, c: Vector2, out: Vector2, right: Vector2, half: float, deep: float, shut: bool) -> void:
 	half = minf(half, 3.4)
 	deep = minf(deep, 3.0)
+	for l: Array in _lanes:
+		# No post where an engine comes out, also not one of the wing beside this.
+		var there: Vector2 = l[0] - c
+		if out.dot(l[1]) > 0.9 and absf(there.dot(out)) < 3.5:
+			half = minf(half, absf(there.dot(right)) - float(l[2]) - 0.35)
+	if half < 1.3:
+		half = maxf(half, 0.8)
+		deep = minf(deep, 1.4)
 	var y := 2.78
 	var top := y + 0.62
 	var band := _of(_paint_, K.STEEL) if not shut else Color(0.50, 0.48, 0.45, K.STEEL / 255.0)
