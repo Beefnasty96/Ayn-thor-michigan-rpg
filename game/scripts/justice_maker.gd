@@ -23,7 +23,7 @@ func _flat(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3, c: Co
 	quad(p0, p1, p2, p3, n, c, Vector2(0, h), Vector2(w, h), Vector2(w, 0), Vector2.ZERO)
 
 
-func _paint(skin := K.ENAMEL) -> Color:
+func _enamel(skin := K.ENAMEL) -> Color:
 	return _tone(_l.get("hue", Color(0.34, 0.42, 0.48)), skin)
 
 
@@ -66,7 +66,7 @@ func _cuffs(p: Vector3) -> void:
 
 func _pd_bunk() -> void:
 	var one: bool = _opt("one", false)
-	var col := _paint(K.STEEL)
+	var col := _enamel(K.STEEL)
 	for y: float in ([0.42] if one else [0.42, 1.32]):
 		box(0, _w, y - 0.05, y - 0.03, 0, _dp, col)
 		box(0, _w, y - 0.05, y + 0.04, _dp - 0.02, _dp, col, FRONT | BACK | TOP)
@@ -111,7 +111,7 @@ func _pd_combi() -> void:
 
 
 func _pd_celldesk() -> void:
-	var col := _paint(K.STEEL)
+	var col := _enamel(K.STEEL)
 	soft(0, _w, _h - 0.03, _h, 0, 0.46, 0.008, col)
 	for x: float in [0.04, _w - 0.04]:
 		_flat(Vector3(x, _h - 0.03, 0.40), Vector3(x, _h - 0.34, 0.01), Vector3(x, _h - 0.03, 0.01), Vector3(x, _h - 0.03, 0.40), Vector3.RIGHT if x > 0.3 else Vector3.LEFT, col)
@@ -142,7 +142,7 @@ func _things(x0: float, x1: float, y: float, z0: float, z1: float, n: int) -> vo
 
 
 func _pd_cellshelf() -> void:
-	var col := _paint(K.STEEL)
+	var col := _enamel(K.STEEL)
 	soft(0, _w, 0.0, 0.02, 0, _dp, 0.006, col)
 	box(0, _w, 0.02, 0.05, _dp - 0.01, _dp, col, FRONT | BACK | TOP)
 	for x: float in [0.0, _w - 0.012]:
@@ -176,7 +176,7 @@ func _pd_mirror() -> void:
 func _pd_daytable() -> void:
 	var m := _w * 0.5
 	turned(m, m, [Vector2(0.0, _h - 0.04), Vector2(0.44, _h - 0.035), Vector2(0.46, _h - 0.015), Vector2(0.45, _h), Vector2(0.0, _h)], 8, BARE)
-	_bolted(m, m, _h - 0.03, 0.06, _paint(K.STEEL))
+	_bolted(m, m, _h - 0.03, 0.06, _enamel(K.STEEL))
 	for q in 4:
 		var a := TAU * (q + 0.5) / 4.0
 		var d := Vector3(cos(a), 0, sin(a))
@@ -201,13 +201,13 @@ func _pd_chowtable() -> void:
 	soft(0, _w, _h - 0.04, _h, m - 0.38, m + 0.38, 0.012, BARE)
 	var legs := maxi(2, roundi(_w / 1.4))
 	for q in legs:
-		_bolted(_w * (q + 0.5) / legs, m, _h - 0.03, 0.045, _paint(K.STEEL))
+		_bolted(_w * (q + 0.5) / legs, m, _h - 0.03, 0.045, _enamel(K.STEEL))
 	var n := maxi(2, roundi(_w / 0.60))
 	for q in n:
 		var x := _w * (q + 0.5) / n
 		for s: float in [-1.0, 1.0]:
 			_stool_at(x, m + s * 0.66, 0.45, Vector3(x, 0.24, m + s * 0.06))
-	rod(Vector3(0.1, 0.24, m), Vector3(_w - 0.1, 0.24, m), 0.035, _paint(K.STEEL), 6)
+	rod(Vector3(0.1, 0.24, m), Vector3(_w - 0.1, 0.24, m), 0.035, _enamel(K.STEEL), 6)
 	detail(true)
 	for q in rng.randi_range(0, n):
 		var x := rng.randf_range(0.25, _w - 0.25)
@@ -223,7 +223,7 @@ func _pd_chowtable() -> void:
 
 func _pd_phones() -> void:
 	var n := maxi(2, roundi(_w / 0.7))
-	box(0, _w, 0.05, 0.75, 0, 0.012, _paint(K.STEEL))
+	box(0, _w, 0.05, 0.75, 0, 0.012, _enamel(K.STEEL))
 	for q in n:
 		var x := _w * (q + 0.5) / n
 		_handset(x, 0.22, 0.012)
@@ -237,7 +237,7 @@ func _pd_phones() -> void:
 
 ## Where the officer of a block sits: a ring of counters with screens, higher than the floor of the others.
 func _pd_booth() -> void:
-	var c := _paint(K.ENAMEL)
+	var c := _enamel(K.ENAMEL)
 	var top := _tone(Color(0.30, 0.31, 0.33), K.FORMICA)
 	for r: Array in [[0.0, _w, _dp - 0.55, _dp], [0.0, 0.52, 0.0, _dp - 0.55], [_w - 0.52, _w, 0.0, _dp - 0.55]]:
 		box(r[0] + 0.02, r[1] - 0.02, 0.0, _h - 0.04, r[2] + 0.02, r[3] - 0.02, c, SIDES)
@@ -288,7 +288,7 @@ func _pd_jugs() -> void:
 
 
 func _pd_shower() -> void:
-	var c := _paint(K.ENAMEL).lightened(0.25)
+	var c := _enamel(K.ENAMEL).lightened(0.25)
 	box(0, _w, 0, _h, 0, 0.03, c, FRONT | TOP | BACK)
 	for x: float in [0.0, _w - 0.03]:
 		box(x, x + 0.03, 0.12, _h, 0.0, _dp, c)
@@ -312,7 +312,7 @@ const CINDER_ := Color(0.60, 0.60, 0.57, K.TERRAZZO / 255.0)
 
 ## (The side towards whoever sits behind it is z = 0.)
 func _pd_bookdesk() -> void:
-	var c := _paint(K.ENAMEL)
+	var c := _enamel(K.ENAMEL)
 	box(0.02, _w - 0.02, 0.08, 0.86, 0.10, _dp - 0.14, _tone(Color(0.70, 0.68, 0.62), K.FORMICA), SIDES)
 	box(0.05, _w - 0.05, 0.0, 0.08, 0.14, _dp - 0.18, BLACK, SIDES)
 	soft(0, _w, 0.74, 0.78, 0, _dp - 0.24, 0.01, _tone(Color(0.36, 0.37, 0.39), K.FORMICA))
@@ -336,7 +336,7 @@ func _pd_bookdesk() -> void:
 
 
 func _hue_dark() -> Color:
-	return _paint(K.ENAMEL).darkened(0.4)
+	return _enamel(K.ENAMEL).darkened(0.4)
 
 
 func _keys_at(x: float, y: float, z: float) -> void:
@@ -420,7 +420,7 @@ func _pd_restraint() -> void:
 ## Rows of small steel doors, each with its number and lock. "grid": how many across and up.
 func _pd_lockers() -> void:
 	var grid: Array = _d.grid
-	var c := _paint(K.STEEL) if String(_d.id) != "pd_gunbox" else GUN_BLACK
+	var c := _enamel(K.STEEL) if String(_d.id) != "pd_gunbox" else GUN_BLACK
 	var foot := 0.08 if not _d.has("hang") else 0.0
 	box(0, _w, foot, _h, 0, _dp - 0.02, c, ALL & ~FRONT)
 	if foot > 0.0:
@@ -788,7 +788,7 @@ func _pd_watertank() -> void:
 
 ## Behind glass that stops bullets, with a hole to talk through and a tray for papers. (z = 0: who sits there.)
 func _pd_front() -> void:
-	var c := _paint(K.ENAMEL)
+	var c := _enamel(K.ENAMEL)
 	var wood := _tone(Color(0.52, 0.36, 0.22), K.OAK)
 	box(0, _w, 0.0, _h - 0.04, _dp - 0.10, _dp - 0.04, wood, SIDES)
 	box(0, _w, 0.0, 0.10, _dp - 0.04, _dp - 0.03, BLACK, FRONT)
@@ -821,7 +821,7 @@ func _pd_front() -> void:
 
 ## A desk with screens in a half circle round whoever takes the calls.
 func _pd_console() -> void:
-	var c := _paint(K.PLASTIC)
+	var c := _enamel(K.PLASTIC)
 	soft(0, _w, _h - 0.04, _h, 0.20, _dp, 0.012, _tone(Color(0.42, 0.42, 0.42), K.FORMICA))
 	soft(0, _w, _h - 0.04, _h + 0.02, 0, 0.24, 0.012, BLACK)
 	for x: float in [0.0, _w - 0.05]:
@@ -846,7 +846,7 @@ func _pd_console() -> void:
 
 ## Every door of the block on a sloping board, the cameras over it.
 func _pd_control() -> void:
-	var c := _paint(K.STEEL)
+	var c := _enamel(K.STEEL)
 	box(0.03, _w - 0.03, 0.0, _h - 0.05, 0.05, _dp - 0.34, c, SIDES)
 	soft(0, _w, _h - 0.05, _h, 0.0, _dp, 0.012, _tone(Color(0.34, 0.35, 0.37), K.FORMICA))
 	for x: float in [0.04, _w - 0.08]:
@@ -1003,7 +1003,7 @@ func _pd_dummy() -> void:
 
 
 func _pd_powerrack() -> void:
-	var c := _paint(K.STEEL)
+	var c := _enamel(K.STEEL)
 	var x0 := 0.42
 	var x1 := _w - 0.42
 	for x: float in [x0, x1]:
@@ -1086,7 +1086,7 @@ func _pd_bleachers() -> void:
 
 ## One of a row: glass to the other side, where nobody comes any more, a phone, a stool.
 func _pd_visitbooth() -> void:
-	var c := _paint(K.STEEL)
+	var c := _enamel(K.STEEL)
 	box(0, _w, 0, 0.80, 0, 0.05, c, FRONT | BACK)
 	box(0, _w, 1.62, _h, 0, 0.05, c, FRONT | TOP | BACK | BOTTOM)
 	front(0.03, _w - 0.03, 0.80, 1.62, 0.02, MURKY)
