@@ -332,7 +332,7 @@ static func tipped(h: HomeFurnish, sack_: Ransack, list: Array, n: int, there: T
 	var p: Dictionary = list[n]
 	if not ("_" + String(p.d.k)) in TIPS or int(p.on) >= 0 or p.d.has("lb") or float(p.y) > 0.02 or Ransack._roll([p.seed, "tipped"]) > 0.38 * sack_.mess:
 		return there
-	if list.any(func(o): return int(o.on) == n):
+	if h.s.reach == null or list.any(func(o): return int(o.on) == n):
 		return there
 	var size: Vector3 = p.s
 	var fall := there * Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(size.x * 0.5 - size.y * 0.5, size.x, 0.0))
