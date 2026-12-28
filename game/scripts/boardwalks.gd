@@ -467,6 +467,9 @@ func _dig() -> void:
 				if on.d > o.half + 1.0 or deck - l.z[q] < 1.8:
 					continue
 				var most := deck - (4.6 if o.lm else 3.0) - OVER_GROUND - 0.05
+				# (Not below the river beside it.)
+				for k in 17:
+					most = maxf(most, waters.level(p + Vector2.from_angle(TAU * k / 8.0) * (0.0 if k == 16 else 5.0 if k < 8 else 12.0)) + OVER_WATER)
 				var c := Vector2i((p / side).floor())
 				for y in range(c.y, c.y + 2):
 					for x in range(c.x, c.x + 2):
@@ -575,7 +578,7 @@ func _ends(goal: PackedFloat32Array, fixed: PackedFloat32Array) -> void:
 		if l.ground:
 			for n: int in [l.node[0], l.node[-1]]:
 				if count[n] == 1 or goal[n] < INF:
-					goal[n] = _h(at[n]) + ON_GROUND
+					goal[n] = maxf(_h(at[n]) + ON_GROUND, waters.level(at[n]) + OVER_WATER * 0.6)
 
 
 ## Points of different lines side by side on one deck go up and down together.
@@ -613,7 +616,11 @@ func _get_down(goal: PackedFloat32Array, fixed: PackedFloat32Array) -> void:
 	for n in at.size():
 		var ground := _h(at[n].clamp(Vector2.ZERO, Vector2(TILE, TILE)))
 		var up := z[n] - ground - ON_GROUND
-		if up < 0.12 or goal[n] == INF and not _at_edge(at[n]):
+		if count[n] == 1 and goal[n] == INF and fixed[n] == INF or count[n] == 1 and _at_edge(at[n]):
+			if up > 0.5 and up < 14.0 and _needs_way(n, goal, fixed):
+				_flight(n, streets)
+			continue
+		if up < 0.12 or goal[n] == INF and not _at_edge(at[n]) or waters.level(at[n]) > ground:
 			continue
 		var some := false
 		for rd: Dictionary in roads.duplicate():
@@ -641,6 +648,76 @@ func _get_down(goal: PackedFloat32Array, fixed: PackedFloat32Array) -> void:
 			_stairs_at(n, ground + ON_GROUND)
 
 
+## A lone end high above dry land: does a path go on below it, or is there no other way up to this walk? (Else it is a place
+## to look out from.)
+func _needs_way(n: int, goal: PackedFloat32Array, fixed: PackedFloat32Array) -> bool:
+	var p := at[n]
+	if not Rect2(2.0, 2.0, TILE - 4.0, TILE - 4.0).has_point(p) or open.has(BridgeEnds._key(p)) or waters.level(p) > _h(p):
+		return false
+	if not lines.any(func(l): return l.own and not l.node.is_empty() and (l.node[0] == n or l.node[-1] == n)):
+		return false
+	for w: Dictionary in ways:
+		if w.kind == WALKS and not w.br and w.c != "steps" and (w.box as Rect2).grow(1.0).has_point(p) and BridgeEnds._nearest(w.pts, p).d < 1.0:
+			return true
+	var seen := {n: true}
+	var next := [n]
+	while not next.is_empty():
+		var a: int = next.pop_back()
+		if a != n and (goal[a] < INF or fixed[a] < INF or z[a] - _h(at[a].clamp(Vector2.ZERO, Vector2(TILE, TILE))) < 0.5 and waters.level(at[a]) < z[a] - 0.5):
+			return false
+		for e in from.size():
+			var b := to[e] if from[e] == a else from[e] if to[e] == a else -1
+			if b >= 0 and not seen.has(b):
+				seen[b] = true
+				next.append(b)
+	return true
+
+
+## Stairs from a lone end down to the ground: straight on, or to the side where a street, a building or water is in the way.
+func _flight(n: int, streets: Array) -> void:
+	var l: Dictionary = lines.filter(func(o): return o.own and not o.node.is_empty() and (o.node[0] == n or o.node[-1] == n))[0]
+	var p := at[n]
+	var first: bool = l.node[0] == n
+	var way: Vector2 = (p - l.pts[1 if first else l.pts.size() - 2]).normalized()
+	var half: float = minf(l.half, 1.5)
+	var flat: float = l.half + 0.15
+	if get_meta("occ", {}).is_empty():
+		set_meta("occ", InteriorBuilder.building_grid(t.vec.get("buildings", [])))
+	var occ: Dictionary = get_meta("occ")
+	var beside: Array = t.get("around", {}).get("buildings", []).filter(func(b): return StreetEdges._box(b.ring).grow(1.0).intersects(Rect2(p, Vector2.ZERO).grow(34.0)))
+	if InteriorBuilder._inside_other(occ, p + way * 0.5, -1):
+		return                                       # (it leads into a building)
+	for turn: float in [0.0, 90.0, -90.0, 45.0, -45.0]:
+		var d := way.rotated(deg_to_rad(turn))
+		var side := Vector2(-d.y, d.x) * (half + 0.3)
+		var s := 0.5
+		var free := true
+		var down := false
+		while free and not down and s < 32.0:
+			var c := p + d * s
+			for q: Vector2 in [c - side, c, c + side]:
+				if not Rect2(0.6, 0.6, TILE - 1.2, TILE - 1.2).has_point(q) or waters.level(q) > _h(q) or InteriorBuilder._inside_other(occ, q, -1) or beside.any(func(b): return Geometry2D.is_point_in_polygon(q, b.ring)) \
+						or streets.any(func(o): return o[1].has_point(q) and BridgeEnds._nearest(o[0], q).d < o[2]):
+					free = false
+			down = z[n] - maxf(s - flat, 0.0) * STAIRS <= _h(c) + ON_GROUND
+			s += 0.25
+		if not free or not down:
+			continue
+		s = maxf(s - 0.25, flat + 0.5)
+		var pts := PackedVector2Array([p, p + d * flat])
+		var zs := PackedFloat32Array([z[n], z[n]])
+		var end_z := _h(p + d * s) + ON_GROUND
+		var steps := maxi(ceili((s - flat) / 1.5), 1)
+		for k in range(1, steps + 1):
+			var c := p + d * lerpf(flat, s, float(k) / steps)
+			pts.append(c)
+			zs.append(maxf(lerpf(z[n], end_z, float(k) / steps), _h(c) + ON_GROUND))
+		var piece := {"c": "steps", "w": half * 2.0, "br": 1, "a": 0.0, "p": []}
+		t.vec.roads.append(piece)
+		lines.append({"c": "steps", "half": half, "pts": pts, "z": zs, "own": true, "rd": piece, "stairs": true, "stone": false, "ground": false, "box": StreetEdges._box(pts), "down": true, "node": PackedInt32Array()})
+		return
+
+
 ## The walk goes on from joint n along a path that starts (end 0) or ends (1) there. false: no room.
 func _along(rd: Dictionary, end: int, n: int, streets: Array) -> bool:
 	var pts := PackedVector2Array()
@@ -655,7 +732,7 @@ func _along(rd: Dictionary, end: int, n: int, streets: Array) -> bool:
 		var k := 0.0
 		while k < far:
 			var p := pts[q].lerp(pts[q + 1], minf((k + 1.0) / far, 1.0))
-			if not Rect2(0.5, 0.5, TILE - 1.0, TILE - 1.0).has_point(p) or streets.any(func(s): return s[1].has_point(p) and BridgeEnds._nearest(s[0], p).d < s[2]):
+			if not Rect2(0.5, 0.5, TILE - 1.0, TILE - 1.0).has_point(p) or waters.level(p) > _h(p) or streets.any(func(s): return s[1].has_point(p) and BridgeEnds._nearest(s[0], p).d < s[2]):
 				stop = true
 				break
 			k += 1.0

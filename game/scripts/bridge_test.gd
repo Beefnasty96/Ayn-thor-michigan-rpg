@@ -204,7 +204,7 @@ static func _walks(t: Dictionary, sums: Array) -> Array:
 				if absf(o - z) > 0.05 and absf(o - z) < 1.5:
 					out.append([absf(o - z), p, l.c, "a step of %.2f m" % absf(o - z)])
 			at[BridgeEnds._key(p)] = at.get(BridgeEnds._key(p), []) + [z]
-			if ground.get(BridgeEnds._key(p), -INF) > z - 1.6 and z - h > 0.12 and water.level(p) < h:
+			if ground.get(BridgeEnds._key(p), -INF) > z - 1.6 and z - h > 0.12 and water.level(p) < h and not own.any(func(o): return o != l and (o.pts[0].distance_to(p) < 0.2 or o.pts[-1].distance_to(p) < 0.2)):
 				out.append([z - h, p, l.c, "%.2f m over the path that goes on" % (z - h)])
 			if q > 0:
 				var far := p.distance_to(l.pts[q - 1])
