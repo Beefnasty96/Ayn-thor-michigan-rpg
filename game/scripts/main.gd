@@ -578,7 +578,8 @@ func _arrive() -> void:
 			look = front[1]
 			at = _standing_place(k, front[0], front[1])
 	else:
-		at = _standing_place(k, at, Vector2(0, -1))
+		look = place.get("look", look)
+		at = _standing_place(k, at, look if look != Vector2.ZERO else Vector2(0, -1))
 	var w := Vector2(k.x * WorldStreamer.TILE + at.x, (k.y + 1) * WorldStreamer.TILE - at.y)
 	var ground := streamer.height_at(w)
 	var top := streamer.surface_at(w, (streamer.height_at(place.w) if is_nan(ground) else ground) + 1.5)

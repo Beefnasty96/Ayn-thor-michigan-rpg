@@ -137,7 +137,7 @@ func _changed(wait := WAIT) -> void:
 		results = []
 		for k in towns.size():
 			results.append({"title": towns[k], "place": "", "note": "", "flags": 0, "town": k})
-		_status.text = "Type an address, like 415 E Front St, Traverse City"
+		_status.text = "Type an address, like 415 E Front St, or a state campground"
 	else:
 		busy = true
 		_due = wait
@@ -360,7 +360,7 @@ func _paint() -> void:
 		var place: Label = row.get_child(0).get_child(1)
 		title.text = r.title
 		var notes := [r.place, r.note, "estimated number" if int(r.flags) & AddressBook.ESTIMATED and r.note != "street" else "",
-			"no building on the map" if int(r.flags) & AddressBook.NO_BUILDING and r.note != "street" else ""].filter(func(s): return s != "")
+			"no building on the map" if int(r.flags) & AddressBook.NO_BUILDING and not r.note in ["street", "campground"] else ""].filter(func(s): return s != "")
 		place.text = "   ".join(notes)
 		place.visible = place.text != ""
 		title.add_theme_color_override("font_color", PICKED if on else PLAIN)
@@ -402,6 +402,7 @@ func _build() -> void:
 	head.add_child(field)
 	_field = _label(field, "|", 44, GOLD)
 	_field.clip_text = true
+	_field.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_small(head, "Close")
 	var both := HBoxContainer.new()
 	both.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -439,6 +440,7 @@ func _build() -> void:
 	both.add_child(right)
 	_status = _label(right, "", 26, DIM)
 	_status.clip_text = true
+	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for q in LINES:
 		var row := PanelContainer.new()
 		row.custom_minimum_size.y = 90
@@ -448,7 +450,9 @@ func _build() -> void:
 		two.add_theme_constant_override("separation", -4)
 		row.add_child(two)
 		_label(two, "", 32, PLAIN).clip_text = true
+		_label(two, "", 32, PLAIN).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_label(two, "", 23, DIM).clip_text = true
+		_label(two, "", 23, DIM).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		right.add_child(row)
 		_rows.append(row)
 	var pages := HBoxContainer.new()

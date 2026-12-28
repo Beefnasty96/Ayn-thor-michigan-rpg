@@ -63,6 +63,34 @@ static func load_list() -> void:
 	_lock.unlock()
 
 
+## Campgrounds by name, for the search of AddressBook, in the same form: the nearest to `here` (world meters) first.
+## Each word may be only the start of one ("inter camp"), and "state park" and the like need not be in the name.
+## One stands before the sign, or at the first site if there is none.
+static func find(words: PackedStringArray, here: Vector2) -> Array:
+	load_list()
+	var out := []
+	var telling := Array(words).filter(func(w: String) -> bool: return not w in ["state", "park", "recreation", "area", "forest", "campground", "campsite", "camp", "camping"])
+	if telling.is_empty():
+		telling = Array(words)
+	for camp: Dictionary in camps:
+		var name := String(camp.n)
+		var own := name.to_lower().replace("-", " ").replace("'", "").split(" ", false)
+		if not telling.all(func(w: String) -> bool: return Array(own).any(func(o: String) -> bool: return o.begins_with(w.replace("'", "")))):
+			continue
+		var s: Array = camp.sites[0]
+		var w := Vector2(s[0], s[1])
+		var look := _way(s[2])
+		for e: Array in camp.things:
+			if e[0] == "sign":
+				w = Vector2(e[1], e[2])
+				look = -_way(e[3])
+		var k := Vector2i((w / TILE).floor())
+		out.append({"title": name, "place": "%d site%s" % [(camp.sites as Array).size(), "" if (camp.sites as Array).size() == 1 else "s"], "note": "campground", "w": w, "k": k, "at": Vector2(w.x - k.x * TILE, (k.y + 1) * TILE - w.y), "flags": AddressBook.NO_BUILDING,
+			"look": look, "rank": w.distance_to(here)})
+	out.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.rank < q.rank)
+	return out
+
+
 static func _file(into: Dictionary, at: Vector2, what: Array) -> void:
 	var k := Vector2i((at / TILE).floor())
 	if not into.has(k):
