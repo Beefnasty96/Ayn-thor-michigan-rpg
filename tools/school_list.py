@@ -478,7 +478,9 @@ def place(schools, usgs, grounds, named, places):
 # Not a school from first to twelfth grade, or no more than a hut.
 OTHER = re.compile(r"college|universit|nursing|driving|beauty|cosmet|barber|bible|museum|early (childhood|learning|education)|pre-?k\b|pre-?school|nursery|day ?care|kinder ?care|head ?start|child(ren'?s)? (care|center|development)|administrat|office|community center|"
                    r"court ?house|county|city hall|township hall|adult|training|biological|school-? ?house|districts?\b|academy of art|music|dance|karate|martial|swim|police|church$|chapel|bus |garage|transport|maintenance|storage|stadium|heavy equip|field ?house|gymnasium|press box|concession|"
-                   r"recreation|public schools|community schools|area schools|robotics|learning center$|\bdnr\b|camp\b|detention|juvenile|" + HOMES + r"|hospital|virtual|online|cyber|credit union|medical|psychology|trade and commerce|manufactur|apartment|lofts|condo|senior living|club|library", re.I)
+                   r"recreation|public schools|community schools|area schools|robotics|learning center$|\bdnr\b|camp\b|detention|juvenile|" + HOMES + r"|hospital|virtual|online|cyber|credit union|medical|psychology|trade and commerce|manufactur|apartment|lofts|condo|senior living|club|library|"
+                   r"law school|school of medicine|ballet|gymnastics|boat building|jewish institute|\.com\b|holy cross services|semi academy|resource center|consolidated schools|center programs|student services|job corps|"
+                   r"primrose school|goddard school|planet kids|early impressions", re.I)
 
 
 def leftovers(schools, usgs, grounds, named, places):
