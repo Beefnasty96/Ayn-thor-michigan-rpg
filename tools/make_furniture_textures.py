@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
 and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell and
-Burger Queen, and of the hospitals (hospital_prints.py), the police and prisons (justice_prints.py) and the schools (school_prints.py).
+Burger Queen, and of the hospitals (hospital_prints.py), the police and prisons (justice_prints.py), the schools (school_prints.py)
+and of vegetables and fruit (food_prints.py).
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to license.
 (Only Burger Queen's lettering is somebody's: Lobster, SIL Open Font License, in tools/fonts.) Furniture
 has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.webp   an 8 x 58 grid of 256 px layers in flat colours (lowpoly.py); alpha = how much the tint applies
+  game/textures/furniture_color.webp   an 8 x 59 grid of 256 px layers in flat colours (lowpoly.py); alpha = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
 
@@ -24,6 +25,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 import farm_prints
+import food_prints
 import hospital_prints
 import justice_prints
 import lowpoly
@@ -32,7 +34,7 @@ import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 58
+GRID, ROWS = 8, 59
 PAGE2 = 256                  # the first layer of SKINS2
 ROOT = mt.ROOT
 
@@ -5152,6 +5154,8 @@ SKINS2 = [
     *farm_prints.SKINS,
     # Schools, the first three glow.
     *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in school_prints.PRINTS),
+    # Vegetables and fruit, with the P_ ones of the first page.
+    *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in food_prints.PRINTS),
 ]
 
 

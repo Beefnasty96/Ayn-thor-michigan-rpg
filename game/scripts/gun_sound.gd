@@ -59,6 +59,9 @@ static func _make(which: String) -> AudioStreamWAV:
 		"pry": return _pry()
 		"shutter": return _shutter()
 		"siren": return _siren()
+		"munch": return _munch()
+		"gulp": return _gulp()
+		"can": return _can()
 	return null
 
 
@@ -94,6 +97,51 @@ static func _shot() -> AudioStreamWAV:
 		v += lower * 3.2 * (exp(-t * 14.0) * 0.8 + 0.28 * exp(-t * 4.2))
 		mix[k] = tanh(v * 1.7) * minf(t * 4000.0, 1.0) * smoothstep(1.1, 0.8, t)
 	return _wav(mix)
+
+
+## Teeth in something crisp: three or four little crunches.
+static func _munch() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.5))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.24)
+		for bite: Array in [[0.0, 1.0], [0.05, 0.5], [0.24, 0.8], [0.30, 0.4]]:
+			var s := t - float(bite[0])
+			if s > 0.0:
+				mix[k] += low * exp(-s * 34.0) * minf(s * 500.0, 1.0) * float(bite[1])
+	return _wav(mix, 0.7)
+
+
+## Swallowing: a low note that slides up, twice.
+static func _gulp() -> AudioStreamWAV:
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.5))
+	for k in mix.size():
+		var t := float(k) / RATE
+		for one: float in [0.0, 0.25]:
+			var s := t - one
+			if s > 0.0 and s < 0.14:
+				mix[k] += sin(TAU * (150.0 * s + 900.0 * s * s)) * sin(s / 0.14 * PI)
+	return _wav(mix, 0.6)
+
+
+## A blade that works its way round the lid of a can.
+static func _can() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.5))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.5)
+		var saw := absf(sin(TAU * 3.0 * t))
+		mix[k] = (low * 0.6 + sin(TAU * 2350.0 * t) * 0.16 + sin(TAU * 1480.0 * t) * 0.22) * saw * sin(t / 0.5 * PI)
+	return _wav(mix, 0.6)
 
 
 ## Two dull beats, felt more than heard.

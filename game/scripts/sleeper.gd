@@ -29,6 +29,7 @@ var _text: Label
 var _hint: Label
 var _was_ill := 0.0
 var _was_well := 100.0
+var _was_fed := 0
 var _hurt := false
 var _stands := Vector3.ZERO
 
@@ -100,6 +101,7 @@ func lie_down() -> void:
 	_at = 0.0
 	_was_ill = player.health.ill
 	_was_well = player.health.health()
+	_was_fed = player.food.step()
 	_hurt = false
 	player.velocity = Vector3.ZERO
 	player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -141,6 +143,7 @@ func _process(delta: float) -> void:
 	while left > 0.001 and not player.health.dead:
 		var some := minf(left, STEP)
 		player.health.pass_time(some)
+		survivor.feed(some, Nourishment.SLEEP)
 		survivor.lived += some
 		left -= some
 	if player.health.dead:
@@ -152,6 +155,8 @@ func _process(delta: float) -> void:
 	var well := player.health.health()
 	if well < 45.0 and well < _was_well - 8.0:
 		wake("You wake up feeling terrible.")
+	elif player.food.step() == 4 and _was_fed < 4:
+		wake("You wake up starving.")
 	elif player.health.ill > 0.85 and _was_ill <= 0.85:
 		wake("You wake up burning with fever.")
 	elif slept >= most - 1.0:

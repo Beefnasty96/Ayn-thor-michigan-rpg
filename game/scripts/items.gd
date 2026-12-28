@@ -5,10 +5,11 @@ extends RefCounted
 ##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks),
 ##    "holds": the things in it, if it is a box or a bag (ItemKinds.HOLDS), "liq" and "oz": what liquid is in it and how many fluid
 ##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found),
+##    "left", "open" and "born": what is left of food, when it was opened or picked (Foods),
 ##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
 ##    which Stash knows what is in it, and "inside" how many pounds that is,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
-## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, and furniture light enough
+## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Foods for most cans, vegetables and fruit, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
 
 const FUEL_LB := 6.1                 ## a gallon of gasoline
@@ -53,6 +54,8 @@ static func info(id: String) -> Dictionary:
 		return ALL[id]
 	if ItemKinds.ALL.has(id):
 		return ItemKinds.ALL[id]
+	if Foods.kinds.has(id):
+		return Foods.kinds[id]
 	if FurnitureCatalog.has(id):
 		var d := FurnitureCatalog.design(id)
 		if d.has("item"):
@@ -62,7 +65,7 @@ static func info(id: String) -> Dictionary:
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or ItemKinds.ALL.has(id) or FurnitureCatalog.has(id)
+	return ALL.has(id) or ItemKinds.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:
@@ -88,6 +91,8 @@ static func weight(it: Dictionary) -> float:
 	if ItemKinds.VESSELS.has(it.id):
 		var l := liquid(it)
 		sum = dry(it.id) + float(l.oz) * per_oz(l.k)
+	if it.has("left"):
+		sum = maxf(sum - Foods.eaten(it), 0.02)
 	if it.has("holds"):
 		sum += weight_of(it.holds)
 	return sum
@@ -146,7 +151,11 @@ static func _note(it: Dictionary) -> String:
 		if float(l.oz) < 0.05:
 			return "empty"
 		var much := amount(l.oz, v[0])
+		if Foods.drink(it):
+			much += "   " + Foods.note(it)
 		return much if l.k == v[1] else "%s   %s" % [ItemKinds.LIQUIDS[l.k].n, much]
+	if Foods.has(it.id):
+		return Foods.note(it)
 	if it.has("holds") and not (it.holds as Array).is_empty():
 		return "%s / %d lb" % [_short(weight_of(it.holds)), int(cap(it.id))]
 	if cap(it.id) > 0.0:

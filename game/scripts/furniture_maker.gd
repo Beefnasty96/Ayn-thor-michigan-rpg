@@ -1972,9 +1972,10 @@ func _gadget() -> void:
 			for q in 5:
 				var a := TAU * q / 5.0
 				var r := 0.036
-				thing("fruit")
+				var which: int = rng.randi() % 4
+				thing(["apple", "orange", "pear", "lemon"][which])
 				turned(_w * 0.5 + cos(a) * _w * 0.2, _dp * 0.5 + sin(a) * _w * 0.2, [Vector2(0.0, _h * 0.5), Vector2(r, _h * 0.5 + r), Vector2(r * 0.8, _h * 0.5 + r * 1.7), Vector2(0, _h * 0.5 + r * 1.9)], 8,
-					Color(St.pick(rng, [Color(0.72, 0.14, 0.10), Color(0.85, 0.50, 0.12), Color(0.52, 0.64, 0.18), Color(0.86, 0.74, 0.22)]), K.PLASTIC / 255.0))
+					Color([Color(0.72, 0.14, 0.10), Color(0.85, 0.50, 0.12), Color(0.62, 0.68, 0.20), Color(0.86, 0.74, 0.22)][which], K.PLASTIC / 255.0))
 				done()
 
 
@@ -2541,6 +2542,7 @@ func _dehumidifier() -> void:
 func _canning() -> void:
 	const FOOD := [Color(0.62, 0.12, 0.07), Color(0.62, 0.12, 0.07), Color(0.30, 0.40, 0.14), Color(0.86, 0.52, 0.16), Color(0.90, 0.72, 0.36), Color(0.42, 0.08, 0.16),
 		Color(0.76, 0.70, 0.48), Color(0.28, 0.12, 0.20), Color(0.80, 0.36, 0.10)]
+	const JARS := ["jar_tomatoes", "jar_tomatoes", "jar_beans", "jar_peaches", "canned_jar", "jar_beets", "jar_kraut", "jar_cherries", "jar_carrots"]
 	var c: Color = _l.body
 	for x: float in [0.0, _w - 0.028]:
 		box(x, x + 0.028, 0, _h, 0, _dp, c, ALL & ~BOTTOM, true)
@@ -2563,12 +2565,12 @@ func _canning() -> void:
 				x += 0.09
 				continue
 			var z := _dp - 0.055 - rng.randf_range(0.0, 0.03)
-			thing("canned_jar")
+			thing(JARS[FOOD.find(food)])
 			_jar(x + 0.040, y, z, tall, food)
 			done()
 			detail(true)
 			if rng.randf() < 0.75:
-				thing("canned_jar")
+				thing(JARS[FOOD.find(food)])
 				_jar(x + 0.045, y, z - 0.095, tall, food)
 				done()
 			detail(false)

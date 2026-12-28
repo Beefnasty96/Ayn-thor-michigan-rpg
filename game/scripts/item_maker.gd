@@ -1,6 +1,6 @@
 class_name ItemMaker
 extends HotelMaker
-## Models of items that are not part of any furniture: what comes out of rows on shelves, tools, parts of cars. "look" in ItemKinds and
+## Models of items that are not part of any furniture: what comes out of rows on shelves, food, tools, parts of cars. "look" in ItemKinds and
 ## Items says which shape and how big, "v" of the item which color. It knows all furniture, too, to make things once more (ItemLooks).
 
 const COLORS := {
@@ -14,7 +14,7 @@ const COLORS := {
 	"red": [Color(0.72, 0.11, 0.08)], "yellow": [Color(0.92, 0.72, 0.10)], "green": [Color(0.16, 0.42, 0.24)], "blue": [Color(0.14, 0.30, 0.58)], "orange": [Color(0.88, 0.42, 0.10)],
 	"brown": [Color(0.40, 0.26, 0.15), Color(0.34, 0.21, 0.12)], "gold": [Color(0.80, 0.62, 0.24)], "pink": [Color(0.86, 0.48, 0.58)], "rust": [Color(0.36, 0.20, 0.12)],
 	"meat": [Color(0.62, 0.18, 0.15), Color(0.70, 0.28, 0.24), Color(0.80, 0.52, 0.44)], "veg": [Color(0.26, 0.46, 0.18), Color(0.80, 0.22, 0.12), Color(0.88, 0.52, 0.14), Color(0.84, 0.74, 0.24), Color(0.40, 0.56, 0.22)],
-	"bread": [Color(0.72, 0.50, 0.26), Color(0.62, 0.40, 0.20), Color(0.80, 0.62, 0.36)], "glass": [Color(0.30, 0.42, 0.34), Color(0.42, 0.26, 0.12), Color(0.60, 0.66, 0.66)],
+	"bread": [Color(0.72, 0.50, 0.26), Color(0.62, 0.40, 0.20), Color(0.80, 0.62, 0.36)], "wine": [Color(0.42, 0.08, 0.16), Color(0.34, 0.08, 0.18)], "glass": [Color(0.30, 0.42, 0.34), Color(0.42, 0.26, 0.12), Color(0.60, 0.66, 0.66)],
 }
 
 
@@ -298,3 +298,531 @@ func _look_shoes(l: Array, _it: Dictionary) -> void:
 		soft(s * 0.06 - 0.045, s * 0.06 + 0.045, 0.012, 0.06, -0.13, 0.13, 0.022, c)
 		soft(s * 0.06 - 0.04, s * 0.06 + 0.04, 0.05, l[2], -0.13, 0.0, 0.02, c)
 		box(s * 0.06 - 0.046, s * 0.06 + 0.046, 0, 0.014, -0.132, 0.132, Color(0.86, 0.85, 0.80, K.PLASTIC / 255.0))
+
+
+# ------------------------------------------------------------------ food
+
+const LEAF := Color(0.24, 0.48, 0.18, K.PLASTIC / 255.0)
+const STALK := Color(0.42, 0.34, 0.18, K.PLASTIC / 255.0)
+const P := K.PLASTIC / 255.0
+
+
+## A can of food: steel with a paper label that shows what is in it. l: see Foods.MORE. An open one has its lid bent up.
+func _look_tin(l: Array, it: Dictionary) -> void:
+	var r: float = l[1]
+	var h: float = l[2]
+	var sz: float = float(l[3]) / r if l[3] > 0.0 else 1.0
+	var square := 4.0 if l[3] > 0.0 else 2.0
+	var n := 12 if l[3] == 0.0 else 16
+	var tin := Color(0.70, 0.71, 0.72, K.BRUSHED / 255.0)
+	var food := Color(l[5], P)
+	# Two makers: one prints on the color of the label, the other has only a band of it.
+	var plain: bool = int(it.get("v", 0)) % 3 == 2
+	var paper := Color(Color(0.92, 0.89, 0.80) if plain else l[4], K.PAINT / 255.0)
+	var ink := Color(l[4] if plain else (Color(0.94, 0.90, 0.78) if (l[4] as Color).get_luminance() < 0.6 else Color(0.62, 0.12, 0.09)), K.PAINT / 255.0)
+	var low := h < r * 1.3
+	turned(0, 0, [Vector2(r * 0.96, 0), Vector2(r, h * 0.04), Vector2(r, h * 0.09)], n, tin, 1.0, sz, square)
+	turned(0, 0, [Vector2(r, h * 0.09), Vector2(r, h * 0.92)], n, paper, 1.0, sz, square)
+	turned(0, 0, [Vector2(r * 1.004, h * 0.10), Vector2(r * 1.004, h * (0.18 if not low else 0.24))], n, ink, 1.0, sz, square)
+	turned(0, 0, [Vector2(r, h * 0.92), Vector2(r, h * 0.96), Vector2(r * 0.97, h), Vector2(r * 0.93, h), Vector2(r * 0.92, h * 0.96)], n, tin, 1.0, sz, square)
+	if it.has("open"):
+		var left := clampf(float(Foods.portions(it)) / float(Foods.of(it.id)[2]), 0.3, 1.0)
+		var y := h * 0.86 * left
+		turned(0, 0, [Vector2(r * 0.92, h * 0.96), Vector2(r * 0.92, y), Vector2(0, y + 0.002)], n, food, 1.0, sz, square)
+		inside(Transform3D(Basis(Vector3.RIGHT, -1.2), Vector3(0, h, -r * sz * 0.94)), func():
+			turned(0, r * 0.86 * sz, [Vector2(0, 0), Vector2(r * 0.90, 0), Vector2(r * 0.90, 0.0012), Vector2(0, 0.0012)], n, tin, 1.0, sz, square))
+	else:
+		turned(0, 0, [Vector2(r * 0.92, h * 0.96), Vector2(r * 0.62, h * 0.96), Vector2(r * 0.58, h * 0.975), Vector2(0, h * 0.975)], n, tin, 1.0, sz, square)
+	# What the label shows, on two sides: a name over a picture.
+	var w := r * (0.62 if l[3] == 0.0 else 0.74)
+	for turn: float in [0.0, PI]:
+		inside(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO), func():
+			var z := r * sz * 1.02
+			front(-w, w, h * 0.68, h * 0.84, z, ink)
+			front(-w * 0.72, w * 0.72, h * 0.73, h * 0.79, z + 0.0008, paper)
+			_shown(String(l[6]), w, h * (0.28 if low else 0.22), h * 0.64, z, food))
+
+
+## The picture on a label: from -w to w, y0 to y1.
+func _shown(what: String, w: float, y0: float, y1: float, z: float, c: Color) -> void:
+	var dark := Color(c.darkened(0.25), P)
+	var light := Color(c.lightened(0.25), P)
+	var mid := (y0 + y1) * 0.5
+	var r := minf((y1 - y0) * 0.5, w * 0.95)
+	match what:
+		"dots":
+			for q in 9:
+				var p := Vector2((q % 3 - 1) * r * 0.62 + (q / 3 % 2) * r * 0.2, (q / 3 - 1) * r * 0.60)
+				_dot(p.x, mid + p.y, r * 0.30, z, [c, light, dark][q % 3 if q % 2 else 0])
+		"rings":
+			for q in 3:
+				var x := (q - 1) * r * 0.70
+				_dot(x, mid + (q % 2) * r * 0.42 - r * 0.2, r * 0.52, z + q * 0.0004, c if q % 2 else light)
+				_dot(x, mid + (q % 2) * r * 0.42 - r * 0.2, r * 0.17, z + q * 0.0004 + 0.0003, dark)
+		"slices":
+			for q in 4:
+				var p := Vector2((q % 2) * 2 - 1, q / 2 * 2 - 1) * r * 0.42
+				_dot(p.x, mid + p.y, r * 0.42, z + q * 0.0003, c)
+				_dot(p.x, mid + p.y, r * 0.20, z + q * 0.0003 + 0.0002, light)
+		"sticks":
+			for q in 5:
+				var x := (q - 2) * r * 0.36
+				_four(Vector3(x - r * 0.22, y0, z), Vector3(x - r * 0.02, y0, z), Vector3(x + r * 0.24, y1, z), Vector3(x + r * 0.04, y1, z), Vector3.BACK, [c, light, dark][q % 3])
+		"mixed":
+			for q in 9:
+				_dot((q % 3 - 1) * r * 0.62, mid + (q / 3 - 1) * r * 0.60, r * 0.28, z, Color([LEAF.lightened(0.15), c.lightened(0.0), Color(0.96, 0.82, 0.34), Color(0.82, 0.20, 0.14)][(q * 2 + q / 3) % 4], P))
+		"leaf":
+			for q in 3:
+				var x := (q - 1) * r * 0.62
+				_four(Vector3(x, y0, z), Vector3(x + r * 0.36, mid, z), Vector3(x, y1, z), Vector3(x - r * 0.36, mid, z), Vector3.BACK, [c, light, dark][q])
+		"fish":
+			_dot(-r * 0.12, mid, r * 0.62, z, c, 0.48)
+			_four(Vector3(r * 0.36, mid, z), Vector3(r * 0.95, mid - r * 0.42, z), Vector3(r * 0.80, mid, z), Vector3(r * 0.95, mid + r * 0.42, z), Vector3.BACK, dark)
+			_dot(-r * 0.48, mid + r * 0.08, r * 0.07, z + 0.0004, Color(0.08, 0.08, 0.09, P))
+		"block":
+			front(-r * 0.80, r * 0.80, mid - r * 0.50, mid + r * 0.42, z, c)
+			for q in 3:
+				front(-r * 0.80 + r * 0.52 * q, -r * 0.80 + r * 0.52 * q + r * 0.08, mid - r * 0.50, mid + r * 0.42, z + 0.0004, dark)
+			front(-r * 0.80, r * 0.80, mid + r * 0.28, mid + r * 0.42, z + 0.0006, light)
+		"bowl":
+			_dot(0, mid + r * 0.22, r * 0.86, z + 0.0004, c, 0.42)
+			for q in 3:
+				_dot((q - 1) * r * 0.40, mid + r * (0.30 - 0.14 * (q % 2)), r * 0.12, z + 0.0008, light if q % 2 else dark)
+			_four(Vector3(-r * 0.44, mid - r * 0.78, z), Vector3(r * 0.44, mid - r * 0.78, z), Vector3(r * 0.94, mid + r * 0.24, z), Vector3(-r * 0.94, mid + r * 0.24, z), Vector3.BACK, Color(0.95, 0.94, 0.90, P))
+		_:
+			_dot(-r * 0.36, mid - r * 0.10, r * 0.60, z, dark)
+			_dot(r * 0.26, mid, r * 0.72, z + 0.0004, c)
+			_dot(r * 0.06, mid + r * 0.24, r * 0.17, z + 0.0008, light)
+
+
+## Four corners and nothing printed on them.
+func _four(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col: Color) -> void:
+	quad(a, b, c, d, n, col, Vector2.ZERO, Vector2(0.03, 0), Vector2(0.03, 0.03), Vector2(0, 0.03))
+
+
+## A flat round spot on the front. high: against how wide it is.
+func _dot(x: float, y: float, r: float, z: float, c: Color, high := 1.0) -> void:
+	var p := []
+	for q in 8:
+		p.append(Vector3(x + cos(TAU * (q + 0.5) / 8.0) * r, y + sin(TAU * (q + 0.5) / 8.0) * r * high, z))
+	_four(p[0], p[1], p[2], p[3], Vector3.BACK, c)
+	_four(p[0], p[3], p[4], p[7], Vector3.BACK, c)
+	_four(p[4], p[5], p[6], p[7], Vector3.BACK, c)
+
+
+## Vegetables and fruit: l[5] says how they are made.
+func _look_veg(l: Array, it: Dictionary) -> void:
+	var c := Color((l[4] as Color).lightened(rng.randf_range(0.0, 0.10)).darkened(rng.randf_range(0.0, 0.10)), P)
+	call("_veg_" + String(l[5]), float(l[1]), float(l[2]), float(l[3]), c, it)
+
+
+## Something round of eight or so sides. flat_: against a ball. dent: how deep the top is.
+func _round(x: float, y: float, z: float, r: float, c: Color, flat_ := 1.0, sides := 9, dent := 0.0) -> void:
+	turned(x, z, [Vector2(0, y), Vector2(r * 0.66, y + r * flat_ * 0.22), Vector2(r, y + r * flat_ * 0.92), Vector2(r * 0.74, y + r * flat_ * 1.70), Vector2(r * 0.28, y + r * flat_ * 2.0), Vector2(0, y + r * flat_ * (2.0 - dent))], sides, c)
+
+
+## Lying along x: profile is [how far along, radius], ...
+func _lying(profile: Array, sides: int, c: Color, up := -1.0, at_ := Vector3.ZERO, turn := 0.0, squash := 1.0) -> void:
+	var r := 0.0
+	var pts := []
+	for p: Vector2 in profile:
+		r = maxf(r, p.y)
+		pts.append(Vector2(p.y, p.x))
+	var y := up if up >= 0.0 else r * squash
+	inside(Transform3D(Basis(Vector3.UP, turn), at_) * Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0, y, 0)), func(): turned(0, 0, pts, sides, c, 1.0, squash))
+
+
+## A few leaves out of one point.
+func _tuft(foot: Vector3, n: int, long: float, wide: float, rise: float, c: Color, droop := 0.6, shape := IndoorPlants.LANCE) -> void:
+	var a := rng.randf() * TAU
+	for q in n:
+		IndoorPlants.leaf(self, foot, a + TAU * q / n, long * rng.randf_range(0.8, 1.1), wide, rise + rng.randf_range(-0.15, 0.15), droop, shape, c, Color(0, 0, 0, 0), 0.35, true)
+
+
+func _veg_tomato(r: float, _h: float, _k: float, c: Color, _it: Dictionary) -> void:
+	_round(0, 0, 0, r, c, 0.86, 10, 0.16)
+	_tuft(Vector3(0, r * 1.60, 0), 5, r * 0.75, r * 0.30, 0.25, LEAF, 1.0)
+	rod(Vector3(0, r * 1.55, 0), Vector3(0.002, r * 1.95, 0), 0.0025, LEAF, 5)
+
+
+func _veg_apple(r: float, _h: float, _k: float, c: Color, it: Dictionary) -> void:
+	if int(it.get("v", 0)) % 4 == 3:
+		c = Color(0.56, 0.70, 0.22, P)
+	turned(0, 0, [Vector2(0, 0.003), Vector2(r * 0.46, 0), Vector2(r * 0.90, r * 0.62), Vector2(r, r * 1.12), Vector2(r * 0.80, r * 1.62), Vector2(r * 0.36, r * 1.80), Vector2(0, r * 1.52)], 10, c)
+	rod(Vector3(0, r * 1.52, 0), Vector3(0.004, r * 2.05, 0), 0.0018, STALK, 5)
+	if rng.randf() < 0.5:
+		IndoorPlants.leaf(self, Vector3(0.003, r * 1.9, 0), 0.4, r * 0.8, r * 0.42, 0.4, 0.8, IndoorPlants.OVAL, LEAF)
+
+
+func _veg_citrus(r: float, _h: float, _k: float, c: Color, _it: Dictionary) -> void:
+	_round(0, 0, 0, r, c, 0.96, 10, 0.04)
+	turned(0, 0, [Vector2(r * 0.13, r * 1.90), Vector2(0, r * 1.95)], 6, LEAF)
+
+
+## Peaches, apricots and plums: a ball with a seam.
+func _veg_stone(r: float, _h: float, _k: float, c: Color, _it: Dictionary) -> void:
+	_round(0, 0, 0, r, c, 0.96, 10, 0.18)
+	var pts := []
+	for q in 6:
+		var a := -0.5 + q * 0.42
+		pts.append(Vector3(0, r * 0.97 + sin(a) * r * 0.985, cos(a) * r * 0.985))
+	bar(pts, r * 0.045, c.darkened(0.22), 4)
+	if c.r > 0.6:                                        # red where the sun was
+		turned(0, 0, [Vector2(r * 0.90, r * 1.27), Vector2(r * 0.76, r * 1.64), Vector2(r * 0.30, r * 1.935), Vector2(0, r * 1.76)], 10, Color(c.lerp(Color(0.80, 0.22, 0.16), 0.5), P))
+	rod(Vector3(0, r * 1.7, 0), Vector3(0.003, r * 2.1, 0), 0.0016, STALK, 5)
+
+
+func _veg_pear(r: float, h: float, k: float, c: Color, _it: Dictionary) -> void:
+	turned(0, 0, [Vector2(0, 0.002), Vector2(r * 0.52, 0), Vector2(r * 0.96, h * 0.20), Vector2(r, h * 0.38), Vector2(r * 0.62, h * 0.66), Vector2(r * 0.46, h * 0.86), Vector2(r * 0.22, h * 0.97), Vector2(0, h * 0.95)], 10, c, 1.0, 1.0)
+	if k == 0.0:
+		rod(Vector3(0, h * 0.95, 0), Vector3(0.006, h * 1.16, 0), 0.0018, STALK, 5)
+
+
+## Carrots and parsnips.
+func _veg_root(l: float, r: float, _k: float, c: Color, _it: Dictionary) -> void:
+	_lying([Vector2(-l, 0), Vector2(-l * 0.96, r * 0.72), Vector2(-l * 0.80, r), Vector2(0.0, r * 0.70), Vector2(l * 0.70, r * 0.30), Vector2(l, 0.001)], 8, c)
+	for q in 3:
+		var x := -l * 0.55 + q * l * 0.36
+		rod(Vector3(x, r * (1.90 - q * 0.22), -r * 0.35), Vector3(x + 0.002, r * (1.90 - q * 0.22), r * 0.30), r * 0.05, c.darkened(0.25), 4)
+	if c.g < 0.65:
+		for q in 5:
+			IndoorPlants.leaf(self, Vector3(-l * 0.97, r, 0), PI + (q - 2) * 0.28, l * rng.randf_range(0.45, 0.65), r * 0.55, 0.15 + 0.2 * (q % 2), 0.4, IndoorPlants.LANCE, LEAF, Color(0, 0, 0, 0), 0.35, true)
+
+
+## Cucumbers (0), zucchini (1), eggplants (2).
+func _veg_long(l: float, r: float, k: float, c: Color, _it: Dictionary) -> void:
+	if k == 2.0:
+		_lying([Vector2(-l, r * 0.30), Vector2(-l * 0.72, r * 0.56), Vector2(-l * 0.1, r * 0.78), Vector2(l * 0.55, r), Vector2(l * 0.88, r * 0.72), Vector2(l, 0)], 10, c)
+		_lying([Vector2(-l * 1.32, r * 0.10), Vector2(-l * 1.02, r * 0.16), Vector2(-l * 0.98, r * 0.44), Vector2(-l * 0.70, r * 0.64)], 7, LEAF, r)
+		return
+	_lying([Vector2(-l, 0), Vector2(-l * 0.93, r * 0.66), Vector2(-l * 0.6, r * 0.95), Vector2(l * 0.5, r), Vector2(l * 0.9, r * 0.74), Vector2(l, 0)], 8, c)
+	if k == 1.0:
+		_lying([Vector2(-l * 1.18, r * 0.30), Vector2(-l * 0.94, r * 0.50)], 6, Color(0.62, 0.66, 0.40, P), r)
+		return
+	for q in 5:                                          # paler stripes at the tip
+		var a := PI * q / 4.0
+		rod(Vector3(l * 0.25, r + sin(a) * r, cos(a) * r), Vector3(l * 0.9, r + sin(a) * r * 0.75, cos(a) * r * 0.75), r * 0.07, c.lightened(0.22), 4)
+
+
+func _veg_pepper(r: float, h: float, _k: float, c: Color, it: Dictionary) -> void:
+	c = [c, Color(0.78, 0.12, 0.08, P), Color(0.94, 0.72, 0.14, P), c][int(it.get("v", 0)) % 4]
+	for q in 4:
+		var a := TAU * (q + 0.5) / 4.0
+		turned(cos(a) * r * 0.42, sin(a) * r * 0.42, [Vector2(r * 0.22, 0.001), Vector2(r * 0.46, h * 0.08), Vector2(r * 0.58, h * 0.55), Vector2(r * 0.56, h * 0.78), Vector2(r * 0.30, h * 0.90), Vector2(0, h * 0.86)], 7, c)
+	turned(0, 0, [Vector2(r * 0.42, h * 0.84), Vector2(r * 0.10, h * 0.88), Vector2(r * 0.09, h * 1.08), Vector2(0, h * 1.09)], 6, LEAF)
+
+
+func _veg_chili(l: float, r: float, _k: float, c: Color, _it: Dictionary) -> void:
+	bar([Vector3(-l, r, 0), Vector3(-l * 0.4, r, 0.004), Vector3(l * 0.2, r, 0.002)], r, c, 7)
+	_lying([Vector2(l * 0.18, r * 0.98), Vector2(l * 0.7, r * 0.5), Vector2(l, 0)], 7, c, r)
+	_lying([Vector2(-l * 1.5, r * 0.22), Vector2(-l * 1.06, r * 0.3), Vector2(-l, r * 1.08), Vector2(-l * 0.88, r * 1.04)], 6, LEAF, r)
+
+
+## A heap of beans or pods, or stalks side by side (few of them).
+func _veg_sticks(l: float, r: float, k: float, c: Color, _it: Dictionary) -> void:
+	var n := int(k)
+	for q in n:
+		var y := r + (q % 3) * r * 1.5
+		var z := (q - n * 0.5) * r * (0.9 if n > 6 else 2.1)
+		var a := rng.randf_range(-0.35, 0.35) if n > 6 else 0.0
+		var d := Vector3(cos(a), 0, sin(a)) * l
+		var m := Vector3(rng.randf_range(-0.01, 0.01), y, z)
+		if n <= 6:                                       # rhubarb: red below, green above, a leaf cut short
+			rod(m - d, m + d * 0.4, r, c, 6)
+			rod(m + d * 0.4, m + d, r * 0.95, c.lerp(LEAF, 0.6), 6)
+			continue
+		var bow := Vector3(0, 0, rng.randf_range(-0.008, 0.008))
+		bar([m - d, m + bow, m + d], r, c.lightened(rng.randf_range(0.0, 0.15)), 5)
+
+
+## Asparagus: spears in a bundle, with a band round it.
+func _veg_spears(l: float, r: float, k: float, c: Color, _it: Dictionary) -> void:
+	for q in int(k):
+		var a := q * 2.4
+		var d := sqrt(q / k) * r * 4.2
+		var y := r * 4.6 + sin(a) * d
+		_lying([Vector2(-l + (q % 3) * 0.004, r * 0.9), Vector2(l * 0.62, r), Vector2(l * 0.80, r * 1.2), Vector2(l * 1.02 + (q % 4) * 0.004, 0)], 5, c.lightened(0.06 * (q % 3)), y, Vector3(0, 0, cos(a) * d))
+	for x: float in [-l * 0.5, l * 0.3]:
+		_lying([Vector2(x, r * 5.3), Vector2(x + 0.012, r * 5.3)], 10, Color(0.36, 0.30, 0.66, P), r * 4.6)
+
+
+## Potatoes, sweet potatoes, lemons, limes, kiwis and mangos: l: half its length.
+func _veg_tuber(l: float, r: float, k: float, c: Color, it: Dictionary) -> void:
+	var nose: bool = it.id in ["lemon", "lime"]
+	var tip := l * 1.0
+	_lying([Vector2(-tip, 0), Vector2(-l * 0.86, r * (0.30 if nose else 0.52)), Vector2(-l * 0.5, r * 0.90), Vector2(l * 0.12, r), Vector2(l * 0.66, r * 0.80), Vector2(l * 0.88, r * (0.30 if nose else 0.46)), Vector2(tip, 0)], 8, c, -1.0, Vector3.ZERO, 0.0, 0.88 if not nose else 1.0)
+	if k == 1.0:                                         # a mango blushes
+		_lying([Vector2(-tip * 1.01, 0), Vector2(-l * 0.87, r * 0.54), Vector2(-l * 0.5, r * 0.92), Vector2(-l * 0.1, r * 0.975)], 8, Color(c.lerp(Color(0.74, 0.16, 0.14), 0.6), P), r * 0.88, Vector3.ZERO, 0.0, 0.88)
+	if it.id in ["potato", "sweet_potato"]:
+		for q in 4:
+			var a := 0.6 + q * 0.6
+			var x := l * (-0.5 + q * 0.32)
+			rod(Vector3(x, r * 0.88 + sin(a) * r * 0.84, cos(a) * r * 0.90), Vector3(x + 0.004, r * 0.88 + sin(a) * r * 0.85, cos(a) * r * 0.90), 0.0022, c.darkened(0.35), 4)
+
+
+## Garlic (0) and onions (1).
+func _veg_bulb(r: float, h: float, k: float, c: Color, it: Dictionary) -> void:
+	if k == 1.0 and int(it.get("v", 0)) % 4 == 3:
+		c = Color(0.46, 0.14, 0.28, P)                   # a red one
+	turned(0, 0, [Vector2(r * 0.30, 0), Vector2(r * 0.85, h * 0.18), Vector2(r, h * 0.40), Vector2(r * 0.72, h * 0.68), Vector2(r * 0.18, h * 0.88), Vector2(r * 0.12, h * 1.06), Vector2(0, h * 1.06)], 8 if k == 0.0 else 10, c)
+	if k == 0.0:
+		for q in 6:
+			var a := TAU * q / 6.0
+			bar([Vector3(cos(a) * r * 0.86, h * 0.18, sin(a) * r * 0.86), Vector3(cos(a) * r * 1.0, h * 0.40, sin(a) * r * 1.0), Vector3(cos(a) * r * 0.70, h * 0.68, sin(a) * r * 0.70), Vector3(cos(a) * r * 0.18, h * 0.88, sin(a) * r * 0.18)], 0.0014, Color(0.78, 0.66, 0.72, P), 4)
+	else:
+		for q in 5:
+			var a := TAU * q / 5.0
+			bar([Vector3(cos(a) * r * 0.86, h * 0.18, sin(a) * r * 0.86), Vector3(cos(a) * r * 1.0, h * 0.40, sin(a) * r * 1.0), Vector3(cos(a) * r * 0.72, h * 0.68, sin(a) * r * 0.72)], 0.0012, c.darkened(0.18), 4)
+		_tuft(Vector3(0, 0.002, 0), 5, r * 0.35, 0.003, -0.05, Color(0.80, 0.72, 0.54, P), 0.1)
+
+
+## Beets (0) and turnips (1), with short leaves.
+func _veg_turnip(r: float, h: float, k: float, c: Color, _it: Dictionary) -> void:
+	inside(Transform3D(Basis(Vector3.FORWARD, -1.15), Vector3(-r * 0.3, r * 0.92, 0)), func():
+		if k == 1.0:
+			turned(0, 0, [Vector2(r, h * 0.02), Vector2(r * 0.84, h * 0.30), Vector2(r * 0.24, h * 0.42), Vector2(0, h * 0.38)], 10, Color(0.58, 0.24, 0.48, P))
+			turned(0, 0, [Vector2(0, -h * 0.98), Vector2(r * 0.10, -h * 0.66), Vector2(r * 0.68, -h * 0.34), Vector2(r, h * 0.02)], 10, c)
+		else:
+			turned(0, 0, [Vector2(0, -h * 0.98), Vector2(r * 0.10, -h * 0.66), Vector2(r * 0.68, -h * 0.34), Vector2(r, 0), Vector2(r * 0.80, h * 0.32), Vector2(r * 0.22, h * 0.44), Vector2(0, h * 0.40)], 10, c)
+		for q in 6:
+			var a := TAU * q / 6.0
+			var foot := Vector3(cos(a) * r * 0.10, h * 0.40, sin(a) * r * 0.10)
+			var top := foot + Vector3(cos(a) * r * 0.35, h * 0.55, sin(a) * r * 0.35)
+			rod(foot, top, 0.0026, c if k == 0.0 else Color(0.66, 0.76, 0.44, P), 5)
+			IndoorPlants.leaf(self, top, a, r * 1.3, r * 0.75, 1.1, 0.7, IndoorPlants.OVAL, LEAF, Color(0, 0, 0, 0), 0.35, true))
+
+
+## Radishes, held together at their leaves.
+func _veg_bunch(r: float, h: float, k: float, c: Color, _it: Dictionary) -> void:
+	for q in int(k):
+		var a := (q - (k - 1) * 0.5) * 0.30
+		var d := Vector3(cos(a), 0, sin(a))
+		var m := d * (0.050 + 0.018 * (q % 2)) + Vector3.UP * (r + 0.016 * (q % 2))
+		_round(m.x, m.y - r, m.z, r, c.lightened(0.06 * (q % 3)), 0.95, 7)
+		rod(m + d * r * 0.8, m + d * (r + h * 0.7), 0.0016, Color(0.94, 0.90, 0.88, P), 4)
+		rod(Vector3(-0.012, 0.014, a * 0.02), m - d * r * 0.8, 0.0018, LEAF, 4)
+		IndoorPlants.leaf(self, Vector3(-0.010, 0.012 + 0.004 * (q % 3), a * 0.02), PI + a * 1.6, 0.095, 0.038, 0.25 + 0.12 * (q % 3), 0.7, IndoorPlants.OVAL, LEAF, Color(0, 0, 0, 0), 0.35, true)
+	_lying([Vector2(-0.016, 0.012), Vector2(-0.006, 0.012)], 8, Color(0.24, 0.40, 0.72, P), 0.014)
+
+
+## Broccoli (0) and cauliflower (1): a stem and a crown of knobs.
+func _veg_florets(r: float, _h: float, k: float, c: Color, _it: Dictionary) -> void:
+	var stem := Color(0.58, 0.70, 0.40, P)
+	turned(0, 0, [Vector2(r * 0.30, 0), Vector2(r * 0.28, r * 0.62), Vector2(r * 0.62, r * 1.05)], 8, stem)
+	_round(0, r * 0.90, 0, r * 0.62, c, 0.72, 8)
+	for q in 13:
+		var a := q * 2.4
+		var d := sqrt((q + 0.5) / 13.0)
+		var y := r * (1.0 + 0.62 * sqrt(1.0 - d * d * 0.9))
+		_round(cos(a) * r * d * 0.80, y - r * 0.12, sin(a) * r * d * 0.80, r * rng.randf_range(0.24, 0.32), c.lightened(0.05 * (q % 3)), 0.80, 6)
+	if k == 1.0:
+		for q in 6:
+			IndoorPlants.leaf(self, Vector3(cos(q * 1.05) * r * 0.30, r * 0.30, sin(q * 1.05) * r * 0.30), q * 1.05, r * 1.35, r * 0.95, 0.95, -0.35, IndoorPlants.OVAL, Color(0.42, 0.60, 0.30, P), Color(0, 0, 0, 0), 0.35, true)
+
+
+## Heads of cabbage (0) and lettuce (1).
+func _veg_head(r: float, _h: float, k: float, c: Color, _it: Dictionary) -> void:
+	_round(0, r * 0.10, 0, r * 0.84, c.lightened(0.16), 0.98, 9)
+	for ring in 2:
+		var n := 5 + ring
+		for q in n:
+			var a := TAU * (q + ring * 0.5) / n
+			IndoorPlants.leaf(self, Vector3(cos(a) * r * 0.20, r * 0.04 + ring * 0.004, sin(a) * r * 0.20), a, r * (2.15 - ring * 0.25), r * (1.25 if k == 0.0 else 1.05), 0.18 + 0.12 * ring, -1.9 + 0.75 * ring + (0.35 if k == 1.0 else 0.0), IndoorPlants.OVAL,
+				c.darkened(0.06 + 0.10 * ring), Color(c.lightened(0.14)) if k == 1.0 else Color(0, 0, 0, 0), 0.25)
+	turned(0, 0, [Vector2(r * 0.20, 0), Vector2(r * 0.26, r * 0.12)], 7, Color(0.86, 0.88, 0.70, P))
+
+
+## A bunch of spinach (0) or kale (1), lying.
+func _veg_leaves(r: float, h: float, k: float, c: Color, _it: Dictionary) -> void:
+	var pale := Color(0.62, 0.72, 0.42, P)
+	for q in 11:
+		var a := (q - 5) * 0.13 + rng.randf_range(-0.05, 0.05)
+		var d := Vector3(cos(a), 0, sin(a))
+		var y := 0.012 + (q % 3) * 0.013
+		var from := Vector3(-h * 0.5, y, (q - 5) * 0.0035)
+		rod(from, from + d * h * 0.42, 0.003, pale, 4)
+		IndoorPlants.leaf(self, from + d * h * 0.40, a, h * rng.randf_range(0.55, 0.68), r * (0.75 if k == 0.0 else 0.95), 0.14 + 0.16 * (q % 3), 0.45, IndoorPlants.OVAL, c.lightened(0.05 * (q % 3)), Color(c.lightened(0.20)) if k == 1.0 else Color(0, 0, 0, 0), 0.4)
+	_lying([Vector2(-h * 0.36, 0.024), Vector2(-h * 0.36 + 0.010, 0.024)], 9, Color(0.76, 0.16, 0.14, P), 0.024)
+
+
+func _veg_celery(r: float, h: float, _k: float, c: Color, _it: Dictionary) -> void:
+	for q in 7:
+		var a := TAU * q / 7.0
+		var d := Vector2(cos(a), sin(a)) * r * (0.62 if q > 0 else 0.0)
+		var from := Vector3(-h * 0.5, r + d.x, d.y)
+		var to := Vector3(h * 0.26, r + d.x * 1.5, d.y * 1.6)
+		rod(from, to, r * 0.36, c.lightened(0.07 * (q % 3)), 6)
+		for t in 3:
+			IndoorPlants.leaf(self, to, (t - 1) * 0.6 + d.y * 6.0, h * 0.22, r * 0.75, 0.3 + d.x * 9.0, 0.6, IndoorPlants.OVAL, LEAF, Color(0, 0, 0, 0), 0.35, true)
+	_lying([Vector2(-h * 0.52, r * 0.70), Vector2(-h * 0.44, r * 1.02), Vector2(-h * 0.36, r * 0.98)], 9, Color(0.86, 0.90, 0.70, P), r)
+
+
+## A leek (0), or a bunch of green onions (how many).
+func _veg_leek(l: float, r: float, k: float, c: Color, _it: Dictionary) -> void:
+	var n := maxi(int(k), 1)
+	var white := Color(0.94, 0.94, 0.86, P)
+	for q in n:
+		var z := (q - (n - 1) * 0.5) * r * 2.1
+		var y := r * (1.25 + 1.6 * (q % 2)) if n > 1 else r * 1.25
+		_lying([Vector2(-l, 0), Vector2(-l * 0.97, r * 0.9), Vector2(-l * 0.90, r * 1.22), Vector2(-l * 0.80, r), Vector2(-l * 0.2, r)], 7, white, y, Vector3(0, 0, z))
+		_lying([Vector2(-l * 0.2, r), Vector2(l * 0.15, r * 1.02)], 7, white.lerp(c, 0.5), y, Vector3(0, 0, z))
+		_lying([Vector2(l * 0.15, r * 1.02), Vector2(l * 0.35, r * 0.9)], 7, c, y, Vector3(0, 0, z))
+		for t in (5 if n == 1 else 2):
+			IndoorPlants.leaf(self, Vector3(l * 0.30, y, z), (t - (2.0 if n == 1 else 0.5)) * 0.22, l * rng.randf_range(0.65, 0.85), r * 2.0, 0.12 * (t % 3), 0.3, IndoorPlants.STRAP, c, Color(0, 0, 0, 0), 0.4, true)
+	if n > 1:
+		_lying([Vector2(-l * 0.1, r * n * 0.62), Vector2(-l * 0.1 + 0.008, r * n * 0.62)], 9, Color(0.24, 0.40, 0.72, P), r * 2.1, Vector3.ZERO, 0.0, 0.55)
+
+
+## Brussels sprouts in a net.
+func _veg_net(r: float, h: float, _k: float, c: Color, _it: Dictionary) -> void:
+	for q in 26:
+		var layer_ := q / 10
+		var a := q * 2.4
+		var d := sqrt(((q % 10) + 0.4) / 10.0) * (0.066 - layer_ * 0.014)
+		_round(cos(a) * d, layer_ * r * 1.5, sin(a) * d, r * rng.randf_range(0.9, 1.1), c.lightened(0.07 * (q % 3)), 1.0, 6)
+	turned(0, 0, [Vector2(0.020, h * 0.86), Vector2(0.006, h * 0.98), Vector2(0.016, h * 1.10)], 7, Color(0.80, 0.16, 0.14, P))
+	for q in 8:
+		var a := TAU * q / 8.0
+		bar([Vector3(cos(a) * 0.080, 0.002, sin(a) * 0.080), Vector3(cos(a) * 0.080, h * 0.36, sin(a) * 0.080), Vector3(cos(a) * 0.050, h * 0.74, sin(a) * 0.050), Vector3(cos(a) * 0.008, h * 0.96, sin(a) * 0.008)], 0.0012, Color(0.86, 0.22, 0.18, P), 4)
+
+
+func _veg_butternut(l: float, r: float, _k: float, c: Color, _it: Dictionary) -> void:
+	_lying([Vector2(-l, r * 0.30), Vector2(-l * 0.95, r * 0.58), Vector2(-l * 0.2, r * 0.62), Vector2(l * 0.15, r * 0.80), Vector2(l * 0.55, r), Vector2(l * 0.88, r * 0.74), Vector2(l, 0)], 10, c)
+	_lying([Vector2(-l * 1.14, r * 0.13), Vector2(-l * 0.98, r * 0.20)], 6, STALK, r)
+
+
+## Something ribbed: acorn squash (0), pumpkins (1).
+func _veg_acorn(r: float, h: float, k: float, c: Color, _it: Dictionary) -> void:
+	var n := 8 if k == 0.0 else 9
+	for q in n:
+		var a := TAU * q / n
+		turned(cos(a) * r * 0.50, sin(a) * r * 0.50, [Vector2(r * 0.10, h * 0.04), Vector2(r * 0.38, h * 0.12), Vector2(r * 0.52, h * 0.52), Vector2(r * 0.40, h * 0.84), Vector2(0, h * (0.93 if k == 0.0 else 0.90))], 7, c.lightened(0.05 * (q % 2)))
+	if k == 0.0 and rng.randf() < 0.6:
+		_round(r * 0.72, h * 0.30, r * 0.35, r * 0.30, Color(0.86, 0.50, 0.14, P), 1.0, 7)
+	turned(0, 0, [Vector2(r * 0.17, h * 0.80), Vector2(r * 0.10, h * 0.98), Vector2(r * 0.13, h * 1.12), Vector2(0, h * 1.12)], 6, Color(0.44, 0.46, 0.24, P) if k == 1.0 else STALK)
+
+
+## An open box full of small ones. h: how high. k: 0 berries, 1 cherries with stalks, 2 strawberries with leaves.
+func _veg_box(r: float, h: float, k: float, c: Color, _it: Dictionary) -> void:
+	var w := 0.052 + h * 0.40
+	var crate := Color(0.86, 0.90, 0.88, P) if c.b > 0.15 and c.r < 0.7 else Color(0.36, 0.58, 0.34, P)
+	for turn in 4:
+		inside(Transform3D(Basis(Vector3.UP, PI * 0.5 * turn), Vector3.ZERO), func():
+			box(-w, w, 0, h * 0.72, w - 0.0025, w, crate)
+			box(-w * 1.03, w * 1.03, h * 0.66, h * 0.76, w - 0.004, w * 1.03, crate.lightened(0.15)))
+	flat(-w + 0.003, w - 0.003, -w + 0.003, w - 0.003, h * 0.55, c.darkened(0.45))
+	var n := clampi(roundi(w / r / 1.02), 2, 7)
+	for q in n * n:
+		var x := (q % n - (n - 1) * 0.5) * (2.0 * w - r * 2.2) / maxf(n - 1, 1) + rng.randf_range(-r, r) * 0.2
+		var z := (q / n - (n - 1) * 0.5) * (2.0 * w - r * 2.2) / maxf(n - 1, 1) + rng.randf_range(-r, r) * 0.2
+		var y := h * 0.62 - r * 0.9 + rng.randf_range(0.0, r * 0.9)
+		var shade_ := Color(c.lightened(rng.randf_range(0.0, 0.14)), P)
+		if k == 2.0:
+			turned(x, z, [Vector2(0, y), Vector2(r * 0.72, y + r * 0.7), Vector2(r * 0.92, y + r * 1.35), Vector2(r * 0.4, y + r * 1.9), Vector2(0, y + r * 1.85)], 6, shade_)
+			_tuft(Vector3(x, y + r * 1.85, z), 4, r * 0.7, r * 0.35, 0.1, LEAF, 0.6)
+		elif c.r > 0.85 and c.g > 0.75:                  # mushrooms: caps on stems
+			turned(x, z, [Vector2(r * 0.36, y), Vector2(r * 0.34, y + r * 0.8)], 6, c.lightened(0.3))
+			turned(x, z, [Vector2(r * 0.5, y + r * 0.78), Vector2(r, y + r * 0.86), Vector2(r * 0.84, y + r * 1.5), Vector2(0, y + r * 1.82)], 8, shade_)
+		else:
+			_round(x, y, z, r, shade_, 1.0, 6 if r < 0.012 else 7)
+			if k == 1.0 and q % 2 == 0:
+				rod(Vector3(x, y + r * 1.9, z), Vector3(x + rng.randf_range(-0.01, 0.01), y + r * 4.2, z + rng.randf_range(-0.01, 0.01)), 0.0009, LEAF, 4)
+
+
+func _veg_grapes(r: float, _h: float, _k: float, c: Color, it: Dictionary) -> void:
+	if int(it.get("v", 0)) % 2 == 1:
+		c = Color(0.62, 0.72, 0.32, P)
+	var n := 0
+	for row in 9:
+		var wide_: int = [2, 4, 5, 6, 5, 5, 4, 3, 1][row]
+		for q in wide_:
+			var x := (row - 4) * r * 1.65
+			var z := (q - (wide_ - 1) * 0.5) * r * 1.55 + rng.randf_range(-0.2, 0.2) * r
+			var top := sqrt(maxf(1.0 - pow(absf(z) / (r * 5.0), 2.0), 0.0))
+			_round(x, 0.0, z, r, Color(c.lightened(rng.randf_range(0.0, 0.14)), P), 1.0, 6)
+			if absf(z) < r * 3.2 and row > 0 and row < 8:
+				_round(x + r * 0.8, r * 1.35 * top, z + r * 0.3, r, Color(c.lightened(rng.randf_range(0.0, 0.18)), P), 1.0, 6)
+			n += 1
+	bar([Vector3(-r * 4.2, r * 1.2, 0), Vector3(-r * 8.0, r * 1.6, 0), Vector3(-r * 9.0, r * 1.3, r * 1.6)], 0.0026, STALK, 5)
+
+
+func _veg_bananas(l: float, r: float, _k: float, c: Color, it: Dictionary) -> void:
+	var n := Foods.portions(it) + (1 if not it.has("left") else 0)
+	for q in n:
+		var side_ := (q - (n - 1) * 0.5)
+		var pts := []
+		for t in 7:
+			var a := -0.95 + 1.9 * t / 6.0
+			pts.append(Vector3(sin(a) * l, 0.0, 0.0) + Vector3(0, r + 0.010 + (1.0 - cos(a)) * l * 0.75, side_ * r * 1.75 * (0.35 + 0.65 * minf(t / 3.0, 1.0))))
+		for t in 6:
+			var thick: float = r * [0.62, 0.95, 1.0, 1.0, 0.92, 0.66][t]
+			rod(pts[t], pts[t + 1] + (pts[t + 1] - pts[t]).normalized() * r * 0.22, thick, c.darkened(0.03 * (q % 2)), 6)
+		rod(pts[6], pts[6] + (pts[6] - pts[5]).normalized() * 0.010, r * 0.30, Color(0.20, 0.14, 0.08, P), 5)
+		rod(pts[0], Vector3(-l * 1.02, l * 0.62, side_ * r * 0.4), r * 0.42, Color(0.62, 0.60, 0.22, P), 5)
+	_lying([Vector2(-l * 1.08, r * 0.7), Vector2(-l * 0.96, r * 0.8)], 6, Color(0.40, 0.32, 0.14, P), l * 0.62)
+
+
+## An ear of corn, half out of its husk.
+func _veg_corn(l: float, r: float, _k: float, c: Color, _it: Dictionary) -> void:
+	_lying([Vector2(-l * 0.8, r * 0.7), Vector2(-l * 0.3, r), Vector2(l * 0.35, r * 0.94), Vector2(l * 0.85, r * 0.5), Vector2(l, 0)], 10, c)
+	for q in 9:                                          # rows of kernels
+		var x := -l * 0.12 + q * l * 0.105
+		var w := r * (1.012 - maxf(q - 4.0, 0.0) * 0.07)
+		_lying([Vector2(x, w), Vector2(x + l * 0.018, w)], 10, c.darkened(0.16), r)
+	for q in 6:
+		var a := TAU * q / 6.0
+		var d := Vector3(0, sin(a), cos(a))
+		var from := Vector3(-l * 0.96, r, 0) + d * r * 0.35
+		var mid := Vector3(-l * 0.35, r, 0) + d * r * 1.10
+		var to := Vector3(l * (0.15 + 0.2 * (q % 2)), r, 0) + d * r * (1.25 if q % 2 else 1.6)
+		var w := Vector3(0, cos(a), -sin(a)) * r * 0.62
+		if to.y < 0.003:
+			to.y = 0.003
+		var husk := Color(0.56, 0.70, 0.32, P).lightened(0.08 * (q % 2))
+		for out: float in [1.0, -1.0]:
+			_four(from - w * 0.4, from + w * 0.4, mid + w, mid - w, d * out, husk)
+			_four(mid - w, mid + w, to + w * 0.12, to - w * 0.12, d * out, husk.lightened(0.06))
+	_lying([Vector2(-l * 1.12, r * 0.30), Vector2(-l * 0.90, r * 0.42)], 7, Color(0.72, 0.78, 0.50, P), r)
+
+
+## Watermelons (0) with stripes, cantaloupes (1) with a net.
+func _veg_melon(l: float, r: float, k: float, c: Color, _it: Dictionary) -> void:
+	var out := []
+	for q in 9:
+		var a := -PI * 0.5 + PI * q / 8.0
+		out.append(Vector2(sin(a) * l, maxf(cos(a), 0.0) * r))
+	_lying(out, 16 if k == 0.0 else 12, c)
+	if k == 0.0:
+		for s in 8:
+			var a := TAU * (s + 0.5) / 8.0
+			for q in 7:
+				var p: Vector2 = out[q + (1 if q < 7 else 0)]
+				var o: Vector2 = out[q + 2] if q + 2 < 9 else out[8]
+				if q == 6:
+					continue
+				var off := (0.05 if q % 2 else -0.05)
+				var d0 := Vector3(0, sin(a - off), cos(a - off))
+				var d1 := Vector3(0, sin(a + off), cos(a + off))
+				var w0 := Vector3(0, cos(a), -sin(a)) * p.y * 0.13
+				var w1 := Vector3(0, cos(a), -sin(a)) * o.y * 0.13
+				var m0 := Vector3(p.x, r, 0) + d0 * p.y * 1.012
+				var m1 := Vector3(o.x, r, 0) + d1 * o.y * 1.012
+				var way := (Vector3(0, sin(a), cos(a)) + Vector3(p.x + o.x, 0, 0) * 1.2 / l * 0.5).normalized()
+				_four(m0 - w0, m0 + w0, m1 + w1, m1 - w1, way, Color(0.10, 0.24, 0.10, P))
+	else:
+		for s in 6:
+			_lying([Vector2(lerpf(-0.75, 0.70, s / 5.0) * l, sqrt(1.0 - pow(lerpf(-0.75, 0.70, s / 5.0), 2.0)) * r * 1.012), Vector2(lerpf(-0.75, 0.70, s / 5.0) * l + 0.003, sqrt(1.0 - pow(lerpf(-0.75, 0.70, s / 5.0), 2.0)) * r * 1.012)], 12, c.lightened(0.24), r)
+	rod(Vector3(-l * 0.98, r, 0), Vector3(-l * 1.10, r * 1.05, 0.004), 0.004, STALK, 5)
+
+
+func _veg_pineapple(r: float, h: float, _k: float, c: Color, _it: Dictionary) -> void:
+	turned(0, 0, [Vector2(r * 0.62, 0), Vector2(r * 0.94, h * 0.14), Vector2(r, h * 0.45), Vector2(r * 0.90, h * 0.80), Vector2(r * 0.50, h), Vector2(0, h)], 11, c)
+	for row in 6:                                        # the eyes, each a small point
+		for q in 9:
+			var a := TAU * (q + 0.5 * (row % 2)) / 9.0
+			var y := h * (0.12 + row * 0.148)
+			var e: float = r * [0.92, 0.98, 1.0, 0.99, 0.94, 0.82][row]
+			var d := Vector3(cos(a), 0, sin(a))
+			turned(d.x * e * 0.96, d.z * e * 0.96, [Vector2(0.0, y - 0.008), Vector2(0.0085, y), Vector2(0.0, y + 0.008)], 4, c.darkened(0.30) if (q + row) % 2 else c.darkened(0.16))
+	for ring in 3:
+		_tuft(Vector3(0, h * 0.98, 0), 7 - ring, h * (0.55 + 0.20 * ring), r * 0.42, 0.75 + 0.30 * ring, Color(0.30, 0.48, 0.28, P), 0.35 - 0.1 * ring, IndoorPlants.SWORD)

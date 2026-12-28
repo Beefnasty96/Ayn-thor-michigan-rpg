@@ -15,7 +15,8 @@ const RACK_BLUE := Color(0.12, 0.26, 0.48, K.STEEL / 255.0)
 const WOOD := Color(0.72, 0.56, 0.36, K.PINE / 255.0)
 const DARK_WOOD := Color(0.40, 0.27, 0.18, K.OAK / 255.0)
 const WIRE := Color(0.72, 0.73, 0.74, K.MESH / 255.0)
-const FRUIT := [K.P_APPLES, K.P_ORANGES, K.P_LEMONS, K.P_POTATOES, K.P_GREENS, K.P_BANANAS]
+const FRUIT := [K.P_APPLES, K.P_ORANGES, K.P_LEMONS, K.P_POTATOES, K.P_GREENS, K.P_BANANAS, K.P_TOMATOES, K.P_CARROTS, K.P_PEPPERS, K.P_CUCUMBERS, K.P_CORN, K.P_SQUASH, K.P_ROOTS,
+	K.P_PEARS, K.P_PEACHES, K.P_BERRIES, K.P_GRAPES, K.P_MELONS]
 const DEALS := [K.AM_DEAL_A, K.AM_DEAL_B, K.AM_DEAL_C, K.AM_DEAL_D]
 const COLOURS := [Color(0.80, 0.16, 0.14), Color(0.14, 0.36, 0.72), Color(0.92, 0.68, 0.14), Color(0.20, 0.52, 0.28), Color(0.12, 0.13, 0.15), Color(0.86, 0.42, 0.12)]
 
@@ -276,7 +277,7 @@ func _am_opencooler() -> void:
 		_ledge(0, _w, y, 0.08, z)
 		if fruit:
 			for q in 3:
-				heap(_w * q / 3.0 + 0.01, _w * (q + 1) / 3.0 - 0.01, y + 0.03, y + 0.24, 0.10, z - 0.02, [K.P_GREENS, K.P_GREENS, K.P_LEMONS, K.P_APPLES][rng.randi() % 4])
+				heap(_w * q / 3.0 + 0.01, _w * (q + 1) / 3.0 - 0.01, y + 0.03, y + 0.24, 0.10, z - 0.02, [K.P_GREENS, K.P_GREENS, K.P_CARROTS, K.P_ROOTS, K.P_PEPPERS, K.P_CUCUMBERS, K.P_BERRIES, K.P_GRAPES][rng.randi() % 8])
 		else:
 			_fill_shelf(0.01, _w - 0.01, y + 0.012, 0.30, 0.08, z - 0.01, goods + [K.G_DELI, K.G_DAIRY])
 

@@ -46,6 +46,8 @@ signal said(what: String)            ## something to tell the player
 var skills := Skills.new()           ## how well they do things, player.skills.level("axe")
 var health := BodyHealth.new()       ## each limb and its wounds
 var stamina := Stamina.new(skills, health)       ## breath, and what they carry
+var food: Nourishment:               ## what they ate, and how heavy they are
+	get: return stamina.food
 var able := Abilities.new(skills, health, stamina)       ## what all that lets them do now
 var sprinting := false
 var hands_off := false               ## a menu is open while riding: nobody steers

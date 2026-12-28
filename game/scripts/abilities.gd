@@ -1,6 +1,6 @@
 class_name Abilities
 extends RefCounted
-## What the player can do right now: skills, breath, load, pain and every single injury put together, as factors for what
+## What the player can do right now: skills, breath, load, hunger, weight, pain and every single injury put together, as factors for what
 ## moves and hits. With the skills of a new survivor, unhurt and rested, nearly all of them are 1.
 ## This is the one place where these effects are weighed. The steps are Project Zomboid's, but without its jumps.
 
@@ -60,11 +60,11 @@ func can_sprint() -> bool:
 
 ## Factor for the speed on foot.
 func walk() -> float:
-	return clampf(legs() * _spirit() * along(TIRED_LEGS, _used()) * LOADED[stamina.burden()], 0.18, 1.0)
+	return clampf(legs() * _spirit() * along(TIRED_LEGS, _used()) * LOADED[stamina.burden()] * (0.5 + 0.5 * stamina.food.fast()), 0.18, 1.0)
 
 
 func sprint() -> float:
-	return walk() * along(TIRED_SPRINT, _used()) * (1.0 + 0.02 * skills.level("sprinting"))
+	return walk() * along(TIRED_SPRINT, _used()) * stamina.food.fast() * (1.0 + 0.02 * skills.level("sprinting"))
 
 
 ## What a second of sprinting costs.
@@ -79,16 +79,16 @@ func aim_walk() -> float:
 
 ## How high they jump.
 func jump() -> float:
-	return clampf(sqrt(legs() * LOADED[stamina.burden()]) * along(TIRED_ARMS, _used()), 0.35, 1.0)
+	return clampf(sqrt(legs() * LOADED[stamina.burden()] * stamina.food.fast()) * along(TIRED_ARMS, _used()), 0.35, 1.0)
 
 
 func climb() -> float:
-	return clampf((1.0 + 0.04 * skills.level("nimble") + 0.02 * (skills.level("strength") - 5)) * _spirit() * along(TIRED_ARMS, _used()) * sqrt(arms() * legs()), 0.3, 1.6)
+	return clampf((1.0 + 0.04 * skills.level("nimble") + 0.02 * (skills.level("strength") - 5)) * _spirit() * along(TIRED_ARMS, _used()) * sqrt(arms() * legs()) * stamina.food.fast() * stamina.food.strong(), 0.3, 1.6)
 
 
 ## Factor for the joules of a blow. `skill`: "axe" or "long_blunt".
 func blow(skill: String) -> float:
-	return (0.75 + 0.05 * skills.level("strength")) * (1.0 + 0.03 * skills.level(skill)) * along(TIRED_BLOWS, _used()) * _spirit() * arms()
+	return (0.75 + 0.05 * skills.level("strength")) * (1.0 + 0.03 * skills.level(skill)) * along(TIRED_BLOWS, _used()) * _spirit() * arms() * stamina.food.strong()
 
 
 func swing_rate(skill: String) -> float:
@@ -101,7 +101,7 @@ func swing_cost(skill: String) -> float:
 
 ## Shoving and stomping: how hard, ...
 func push() -> float:
-	return along(TIRED_ARMS, _used()) * along(TIRED_BLOWS, _used() * 0.6) * _spirit() * lerpf(0.4, 1.0, arms())
+	return along(TIRED_ARMS, _used()) * along(TIRED_BLOWS, _used() * 0.6) * _spirit() * stamina.food.strong() * lerpf(0.4, 1.0, arms())
 
 
 ## ... and how fast.
@@ -120,12 +120,12 @@ func strain(skill := "") -> float:
 
 ## Digging and prying: how fast.
 func work_rate() -> float:
-	return clampf((1.0 + 0.04 * (skills.level("strength") - 5)) * along(TIRED_ARMS, _used()) * lerpf(0.5, 1.0, arms()), 0.45, 1.3)
+	return clampf((1.0 + 0.04 * (skills.level("strength") - 5)) * stamina.food.strong() * along(TIRED_ARMS, _used()) * lerpf(0.5, 1.0, arms()), 0.45, 1.3)
 
 
 ## Pulling a boat, paddling.
 func pull() -> float:
-	return clampf((1.0 + 0.04 * (skills.level("strength") - 5)) * along(TIRED_LEGS, _used()) * _spirit() * lerpf(0.35, 1.0, arms()), 0.3, 1.25)
+	return clampf((1.0 + 0.04 * (skills.level("strength") - 5)) * stamina.food.strong() * along(TIRED_LEGS, _used()) * _spirit() * lerpf(0.35, 1.0, arms()), 0.3, 1.25)
 
 
 ## How much the gun wanders, and how far shots spread: over 1 is worse.

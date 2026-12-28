@@ -143,6 +143,10 @@ func use_stash(s: Stash) -> void:
 	lists.placing.connect(func(it: Dictionary):
 		close()
 		placer.begin(it))
+	lists.looked.connect(func():
+		_hints()
+		if _refused_left <= 0.0:
+			_tell())
 	lists.refused.connect(func(why: String):
 		_where.text = why
 		_refused_left = 2.5)
@@ -369,11 +373,15 @@ func open(c: Dictionary) -> void:
 	else:
 		lists.show_around(stash, c)
 	_weigh()
-	var pad := not Input.get_connected_joypads().is_empty()
-	_hint.text = "%s%s   Close" % ["" if lists == null else LootLists.hint(pad) + "      ", "X or B" if pad else "E or Esc"]
+	_hints()
 	_menu.visible = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	opened.emit(c)
+
+
+func _hints() -> void:
+	var pad := not Input.get_connected_joypads().is_empty()
+	_hint.text = "%s%s   Close" % ["" if lists == null else lists.hint(pad) + "      ", "X or B" if pad else "E or Esc"]
 
 
 func _place(c: Dictionary) -> String:
@@ -386,8 +394,17 @@ func _shown() -> void:
 		return
 	var p := lists.place
 	_title.text = p.title
-	_where.text = _place(p.c) if p.kind == ItemPlace.FURNITURE else "What lies within reach" if p.kind == ItemPlace.AROUND else ""
+	_tell()
 	_weigh()
+
+
+## Under the name: which room it is in, or, with food picked, what to know about that.
+func _tell() -> void:
+	if current.is_empty() or lists.place == null:
+		return
+	var p := lists.place
+	var food := lists.about()
+	_where.text = food if food != "" else _place(p.c) if p.kind == ItemPlace.FURNITURE else "What lies within reach" if p.kind == ItemPlace.AROUND else ""
 
 
 func _weigh() -> void:

@@ -6,12 +6,13 @@ extends HBoxContainer
 ## As in Project Zomboid each side can be one of several places: on the left what lies around and every piece of furniture, box and
 ## bag within reach, on the right what the player carries and each bag among it. LT goes to the next place of the side one is on.
 ## R3 puts the picked thing on: a pack on the back, a long weapon across the back, a small one on the belt (Carry.put_on()), or takes
-## it off again. What is worn is at the top of what they carry.
+## it off again. What is worn is at the top of what they carry. With food it opens, eats or drinks it (Eater).
 
 signal moved                         ## something changed hands
 signal refused(why: String)
 signal placing(it: Dictionary)       ## the player wants to put this down: it is on them now
 signal turned                        ## another place is shown
+signal looked                        ## the lists were drawn anew: about() and hints() may say something else
 
 const ROWS := 8                      ## lines to see at once
 const PLAIN := Color(0.93, 0.91, 0.86)
@@ -83,10 +84,18 @@ func set_rows(n: int) -> void:
 		(_cols[k][1] as Control).custom_minimum_size.y = rows * 46
 
 
-## What to press for what.
-static func hint(pad: bool) -> String:
-	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   Put on, take off" if pad
-		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   Put on, take off")
+## What to press for what. With food picked R3 is for that.
+func hint(pad: bool) -> String:
+	var g := picked()
+	var food := "" if g.is_empty() or g.all.is_empty() else Foods.verb(g.all[-1])
+	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   %s" if pad
+		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   %s") % (food if food != "" else "Put on, take off")
+
+
+## A line about the picked thing, if it is food: calories, how fresh it is, what it needs.
+func about() -> String:
+	var g := picked()
+	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""
 
 
 ## One place on the left: a trunk, a single piece of furniture.
@@ -235,6 +244,7 @@ func paint() -> void:
 		var from := _from(k)
 		for i in range(from, mini(from + rows, list.size())):
 			_row(box, list[i].title, list[i].note, k == side and i == at[k], FAINT if list[i].all.is_empty() else PLAIN)
+	looked.emit()
 
 
 ## The names of the places of a side in a row, the one that is shown marked: as many as there is room for, those around it.
@@ -447,6 +457,9 @@ func wear() -> void:
 	if _nothing(g):
 		return
 	var it: Dictionary = g.all[-1]
+	if carry.eater != null and Foods.edible(it):
+		_eat(it)
+		return
 	if _spot(side).kind == ItemPlace.CARRY and it.has("on"):
 		carry.take_off(it)
 		_after()
@@ -462,6 +475,38 @@ func wear() -> void:
 	if why != "":
 		refused.emit(why)
 	_after()
+
+
+## A portion of the picked food. What only lies around is taken into the hands first; out of a cupboard or a bag one can eat.
+func _eat(it: Dictionary) -> void:
+	var from := _spot(side)
+	var why := Foods.why_not(it)
+	if why == "" and from.kind == ItemPlace.AROUND:
+		if Foods.shut(it) and Foods.opener(carry.every()).is_empty():
+			refused.emit("You need a can opener or a knife to open it.")
+			return
+		it = _pass(it, spots[1][0])
+		if it.is_empty():
+			return
+		from = spots[1][0]
+		_after()
+		_pick(it)
+	if why == "":
+		why = carry.eater.use(it, from, self)
+	if why != "":
+		refused.emit(why)
+
+
+## Marks a thing the player carries.
+func _pick(it: Dictionary) -> void:
+	on[1] = 0
+	paint()
+	for q in _groups[1].size():
+		if (_groups[1][q].all as Array).any(func(o): return is_same(o, it)):
+			side = 1
+			at[1] = q
+			paint()
+			return
 
 
 ## One thing to the place on the other side. (A handful that is one thing, like spare parts, goes as one.) Returns it as it is

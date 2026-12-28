@@ -33,8 +33,20 @@ static func of(it: Dictionary) -> Dictionary:
 	buf.v = turn * buf.v
 	for q in buf.n.size():
 		buf.n[q] = turn.basis * buf.n[q]
+	if Foods.has(it.id) and Foods.stage(it) == 2:
+		_rot(buf)
 	_kept[key] = {"mesh": buf.mesh(), "box": _box(buf.v), "buf": buf, "mat": null, "turn": Transform3D.IDENTITY}
 	return _kept[key]
+
+
+## Rotten food is brown. (Pictures of the second page are told by their tint: those stay.)
+static func _rot(buf: FurnitureKit.Buf) -> void:
+	for q in buf.c.size():
+		var c := buf.c[q]
+		if c.r > 0.99 and c.g < 0.01 and c.b > 0.99:
+			continue
+		var grey := c.get_luminance()
+		buf.c[q] = Color(lerpf(c.r, 0.10 + grey * 0.42, 0.72), lerpf(c.g, 0.08 + grey * 0.32, 0.72), lerpf(c.b, 0.05 + grey * 0.18, 0.72), c.a)
 
 
 ## A whole piece of furniture. "turn" brings the left back corner of its foot, from where it is made, to its place.
@@ -120,9 +132,15 @@ static func _only(from: PackedScene) -> Mesh:
 static func key_of(it: Dictionary) -> String:
 	if it.has("made"):
 		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
+	# Food changes: it is opened, it gets less, it rots.
+	var state := ""
+	if Foods.has(it.id):
+		state = " rotten" if Foods.stage(it) == 2 else ""
+		if it.has("open") or it.id == "bananas":
+			state += " open %d" % Foods.portions(it)
 	if it.has("of"):
-		return "%s %d" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n])]
-	return "%s %s %s" % [it.id, it.get("v", 0), it.get("class", 0)]
+		return "%s %d%s" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n]), state]
+	return "%s %s %s%s" % [it.id, it.get("v", 0), it.get("class", 0), state]
 
 
 ## A thing as it was made with the furniture; empty if the furniture is made differently now.

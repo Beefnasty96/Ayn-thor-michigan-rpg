@@ -28,14 +28,16 @@ func setup(survivor: Survivor) -> void:
 	_why.custom_minimum_size.y = 32
 	_hint = CharacterScreen.label(self, "", 22, CharacterScreen.DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_why.clip_text = true
 	lists.refused.connect(func(why: String):
 		_why.text = why
+		_why.add_theme_color_override("font_color", CharacterScreen.BAD)
 		_left = WARN)
+	lists.looked.connect(_about)
 
 
 func start() -> void:
-	_why.text = ""
-	_hint.text = LootLists.hint(not Input.get_connected_joypads().is_empty())
+	_left = 0.0
 	lists.show_around(stash, _searcher.looked_at())
 
 
@@ -47,4 +49,12 @@ func _process(delta: float) -> void:
 	if _left > 0.0:
 		_left -= delta
 		if _left <= 0.0:
-			_why.text = ""
+			_about()
+
+
+## What to know about the picked food, where the warnings are else, and what the buttons do with it.
+func _about() -> void:
+	_hint.text = lists.hint(not Input.get_connected_joypads().is_empty())
+	if _left <= 0.0:
+		_why.text = lists.about()
+		_why.add_theme_color_override("font_color", CharacterScreen.DIM)

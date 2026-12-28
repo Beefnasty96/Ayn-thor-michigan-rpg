@@ -3,7 +3,7 @@ extends HBoxContainer
 ## The first page of the character screen: the body with every part in the color of its damage, how the player is as a
 ## whole, and the list of parts that are hurt, the most urgent first. A on one of them shows what can be done for it.
 
-const LINES := 9                     ## parts that are seen at once
+const LINES := 8                     ## parts that are seen at once
 const KIND := {"bandage": "Bandaging", "unwrap": "Taking off the bandage", "clean": "Cleaning the wound", "redo": "Cleaning it and changing the bandage", "stitch": "Stitching", "pull": "Taking it out", "splint": "Putting on a splint",
 	"unsplint": "Taking off the splint", "pills": "Taking painkillers", "antibiotics": "Taking antibiotics"}
 const PLAIN := CharacterScreen.PLAIN
@@ -21,6 +21,7 @@ var _figure: BodyFigure
 var _state: Label
 var _bar: ProgressBar
 var _facts: Label
+var _food: Label
 var _title: Label
 var _list: VBoxContainer
 var _more: Label
@@ -212,6 +213,11 @@ func paint() -> void:
 	# (Lines break between them, not within.)
 	_facts.text = "   ·   ".join(Array(facts).map(func(f): return f.replace(" ", "\u00a0")))
 
+	var food := player.food
+	_food.text = "   ·   ".join([food.say_hunger(), "%d calories left to use" % roundi(food.fuel), "In 24 h eaten %d, used %d" % [roundi(food.ate_today()), roundi(food.used_today())]])
+	_food.text += "\n%d lb, %s%s" % [roundi(food.pounds()), food.say_weight().to_lower(), ["", ", gaining", ", losing"][food.trend()]]
+	_food.add_theme_color_override("font_color", BAD if food.step() > 2 else DIM)
+
 	var hurt := _health.hurt_parts()
 	var was: String = _rows[picked] if picked < _rows.size() else ""
 	_rows = hurt.map(func(p): return p.id)
@@ -319,6 +325,8 @@ func _build() -> void:
 	_facts = CharacterScreen.label(right, "", 24, DIM)
 	_facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_facts.custom_minimum_size.y = 68
+	_food = CharacterScreen.label(right, "", 24, DIM)
+	_food.custom_minimum_size.y = 68
 	var head := HBoxContainer.new()
 	right.add_child(head)
 	_title = CharacterScreen.label(head, "", 32, Color(0.86, 0.72, 0.46))

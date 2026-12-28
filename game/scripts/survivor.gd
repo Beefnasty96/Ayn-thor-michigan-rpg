@@ -1,8 +1,8 @@
 class_name Survivor
 extends Node
 ## The life of the player: lets time work on the body, breath come and go, and gives experience for what they do. Brings
-## in what hurts (zombies, falls, glass), keeps it all on the disk, and starts over with somebody new when they die.
-## The rules themselves are in BodyHealth, Stamina, Skills and Abilities.
+## in what hurts (zombies, falls, glass) and what uses up calories, keeps it all on the disk, and starts over with somebody new when they die.
+## The rules themselves are in BodyHealth, Stamina, Nourishment, Skills and Abilities.
 
 const FILE := "user://survivor.json"
 const KEEP_EVERY := 30.0             ## seconds
@@ -28,6 +28,7 @@ var hud: SurvivorHud
 var screen: CharacterScreen
 var end: DeathScreen
 var sleeper: Sleeper
+var eater: Eater
 var lived := 0.0                     ## seconds
 var kills := 0
 var live := true                     ## things hurt and teach (not in tests of other things)
@@ -35,6 +36,8 @@ var keeps := true                    ## on the disk
 var file := FILE
 var _beat := 0.0
 var _since := 0.0
+var _worked := 0.0                   ## what they did since the last beat, times seconds: see Nourishment.STAND
+var _weighed := ""                   ## what was last said about their weight
 var _turned := {}                    ## what the dead one wore and where, if the illness was in them
 var _was_third := false
 var _marked: Character               ## the body whose wounds are drawn as they are now
@@ -52,6 +55,7 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 		player.health.safe = true
 		player.stamina.endless = true
 		player.skills.still = true
+		player.food.endless = true
 	grabs = ZombieGrabs.new()
 	grabs.name = "Grabs"
 	add_child(grabs)
@@ -77,6 +81,11 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	sleeper.woke.connect(func(_hours: float):
 		if keeps:
 			save())
+	eater = Eater.new()                  # after the screens it works in: it hears of the buttons before them
+	eater.name = "Eater"
+	add_child(eater)
+	eater.setup(self)
+	main.carry.eater = eater
 	player.landed.connect(_on_landed)
 	player.health.died.connect(_on_died)
 	player.skills.rose.connect(func(id: String, level: int):
@@ -110,7 +119,9 @@ func _process(delta: float) -> void:
 	lived += _beat
 	_since += _beat
 	player.health.pass_time(_beat)
+	feed(_beat, _worked / _beat)
 	_beat = 0.0
+	_worked = 0.0
 	_weigh()
 	if _marked != player.body and live:
 		_marked = player.body
@@ -121,6 +132,28 @@ func _process(delta: float) -> void:
 
 func _weigh() -> void:
 	player.stamina.loads["clothes"] = Wardrobe.pounds(player.body.outfit) * WORN
+
+
+## Hunger, and what it does. how: what they did meanwhile, see Nourishment.
+func feed(seconds: float, how: float) -> void:
+	if not live:
+		return
+	var food := player.food
+	food.woman = Wardrobe.is_woman(player.body.kind)
+	food.pass_time(seconds, how, player.stamina.carried(), player.stamina.spent)
+	player.stamina.spent = 0.0
+	Foods.clock += seconds
+	player.health.starving = food.takes()
+	player.health.heals = food.heals()
+	if player.body.show_weight(food.bmi):
+		player.dress_arms()
+	var says := food.say_weight()
+	if says != _weighed:
+		if _weighed != "":
+			hud.toast("Your weight now: %s" % says.to_lower(), SurvivorHud.GOOD if says.begins_with("Healthy") else SurvivorHud.BAD)
+		_weighed = says
+	if food.starved():
+		player.health.starve()
 
 
 ## Wounds and bandages on the player's own body, and on the arms they see.
@@ -150,6 +183,9 @@ func _breathe(delta: float) -> void:
 	var fast := Vector2(player.velocity.x, player.velocity.z).length()
 	var busy := player.process_mode == Node.PROCESS_MODE_DISABLED        # a menu is open: they stand there
 	var arms: float = s.loads.get("furniture", 0.0)
+	_worked += delta * (Nourishment.SIT if player.vehicle != null or player.flying else Nourishment.STAND if busy
+		else Nourishment.CLIMB if player.climbing() and absf(player.velocity.y) > 0.1 else Nourishment.SWIM if player.swimming() and fast > 0.3
+		else lerpf(Nourishment.STAND, Nourishment.SNEAK if player.sneaking else Nourishment.WALK, clampf(fast / (1.6 if player.sneaking else 4.0), 0.0, 1.0)))
 	if player.vehicle != null or player.flying:
 		s.rest(Stamina.SIT, delta)
 	elif arms > 0.0 and not busy and fast > 0.3:
@@ -295,6 +331,8 @@ func start_over() -> void:
 	player.health.skill = player.skills.level("first_aid")
 	player.stamina.left = 100.0
 	player.stamina.winded = false
+	player.food.begin()
+	_weighed = ""
 	lived = 0.0
 	sleeper.awake = Sleeper.RESTED * 3600.0
 	kills = 0
@@ -344,7 +382,7 @@ func save() -> void:
 	var f := FileAccess.open(file, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"version": 1, "lived": lived, "kills": kills, "breath": player.stamina.left, "awake": sleeper.awake,
-			"skills": player.skills.save(), "health": player.health.save()}))
+			"skills": player.skills.save(), "health": player.health.save(), "food": player.food.save()}))
 
 
 func restore() -> void:
@@ -358,6 +396,8 @@ func restore() -> void:
 	sleeper.awake = float(was.get("awake", Sleeper.RESTED * 3600.0))
 	player.skills.restore(was.skills)
 	player.health.restore(was.health)
+	if was.get("food") is Dictionary:
+		player.food.restore(was.food)
 	player.health.skill = player.skills.level("first_aid")
 	player.stamina.left = clampf(float(was.get("breath", 100.0)), 0.0, 100.0)
 

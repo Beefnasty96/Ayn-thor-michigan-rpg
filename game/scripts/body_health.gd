@@ -134,6 +134,8 @@ var blood := 0.0                     ## how far an infected wound has poisoned t
 var gut := 0.0                       ## how sick spoiled food has made them: 1 is one rotten meal
 var eaten := 0.0                     ## what of it is still to come ...
 var eaten_in := 0.0                  ## ... and in how many minutes
+var starving := 0.0                  ## health that hunger takes, and how much slower wounds heal for it (Nourishment)
+var heals := 1.0
 var dead := false
 var cause := ""                      ## of death
 var safe := false                    ## nothing can hurt them (other automated tests)
@@ -165,6 +167,8 @@ func begin() -> void:
 	eaten_in = 0.0
 	dead = false
 	cause = ""
+	starving = 0.0
+	heals = 1.0
 	_last = ""
 	_fought = 0.0
 	changed.emit()
@@ -197,7 +201,7 @@ func use_seed(seed_: int) -> void:
 func health() -> float:
 	if dead:
 		return 0.0
-	var h := 100.0 - lost - fever() * 100.0 - blood * BLOOD_TAKES - gut * FOOD_TAKES
+	var h := 100.0 - lost - fever() * 100.0 - blood * BLOOD_TAKES - gut * FOOD_TAKES - starving
 	for id: String in parts:
 		h -= (100.0 - parts[id].left) * float(PARTS[id].share)
 	return clampf(h, 0.0, 100.0)
@@ -563,7 +567,7 @@ func pass_time(seconds: float) -> void:
 		return
 	var min_ := seconds / 60.0
 	var flowing := bleeding()
-	lost = lost + flowing * min_ if flowing > SEEPS else maxf(lost - BLOOD_BACK * min_, 0.0)
+	lost = lost + flowing * min_ if flowing > SEEPS else maxf(lost - BLOOD_BACK * heals * min_, 0.0)
 	if flowing > SEEPS:
 		_last = _last if _last.begins_with("blood loss") else "blood loss (%s)" % _last if _last != "" else "blood loss"
 	pills = maxf(pills - min_, 0.0)
@@ -595,7 +599,7 @@ func pass_time(seconds: float) -> void:
 			changed.emit()
 		var most := maxf(100.0 - held, 4.0)
 		if p.left < most:
-			p.left = minf(p.left + COMES_BACK * (0.4 if feverish else 1.0) * min_, most)
+			p.left = minf(p.left + COMES_BACK * (0.4 if feverish else 1.0) * heals * min_, most)
 	_sicken(min_)
 	if ill >= 0.0:
 		ill = minf(ill + min_ / turning, 1.0)
@@ -645,7 +649,7 @@ func _heal(p: Part, w: Wound, min_: float, feverish: bool) -> void:
 		pace *= 0.5
 	if feverish:
 		pace *= 0.3
-	w.left -= min_ * pace
+	w.left -= min_ * pace * heals
 	if not k.open:
 		return
 	# Dirt gets in as long as it can, and germs with it.
@@ -669,6 +673,9 @@ func _see_if_dead() -> void:
 			_die(_last)
 			return
 	if health() <= 0.0:
+		if starving > 30.0 and starving > maxf(lost, maxf(gut * FOOD_TAKES, blood * BLOOD_TAKES)):
+			_die("hunger")
+			return
 		# Of what took the most.
 		var by_food := gut * FOOD_TAKES
 		var by_germs := blood * BLOOD_TAKES
@@ -679,6 +686,12 @@ func _see_if_dead() -> void:
 func drag_down() -> void:
 	if not dead and not safe:
 		_die("a crowd of zombies that dragged you down")
+
+
+## Nothing is left of them.
+func starve() -> void:
+	if not dead and not safe:
+		_die("hunger")
 
 
 func _die(of: String) -> void:
