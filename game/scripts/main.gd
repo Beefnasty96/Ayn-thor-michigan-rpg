@@ -764,6 +764,16 @@ func _arrive() -> void:
 	var k: Vector2i = place.k
 	var tile: Dictionary = streamer._loaded[k]
 	var at: Vector2 = place.at
+	if place.has("lighthouse"):
+		var there := Lighthouses.arrive(tile, place.lighthouse, streamer)
+		if not there.is_empty():
+			player.set_flying(false)
+			player.velocity = Vector3.ZERO
+			player.global_position = there[0]
+			var up: Vector3 = there[1] - (there[0] + Player.EYE)
+			player.set_look(atan2(-up.x, -up.z), clampf(atan2(up.y, Vector2(up.x, up.z).length()), -0.5, 0.9))
+			_last_good = streamer.to_world(there[0])
+			return
 	var look := Vector2.ZERO            # from where the player stands to the building
 	var bi := AddressPlates.building_at(tile.occ, at) if not int(place.flags) & AddressBook.NO_BUILDING else -1
 	if bi >= 0:

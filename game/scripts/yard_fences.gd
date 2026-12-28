@@ -34,6 +34,7 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 			for q in pts.size() - 1:
 				_enter(done, pts[q], pts[q + 1], true)
 	if edges.town.most < 0.02 and t.vec.get("buildings", []).is_empty():
+		_leave_out(out, Lighthouses.grounds(t))
 		return out
 	var w := World.new(t, occ, plans, edges)
 	out["world"] = w
@@ -41,11 +42,11 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	for y: Dictionary in yards:
 		_fence(out, w, y, done)
 	_free_gates(out)
-	_leave_out(out, Stadium.grounds(t))
+	_leave_out(out, Stadium.grounds(t) + Lighthouses.grounds(t))
 	return out
 
 
-## No fences through a stadium.
+## No fences through a stadium or a lighthouse.
 static func _leave_out(out: Dictionary, areas: Array) -> void:
 	if areas.is_empty():
 		return

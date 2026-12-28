@@ -7,6 +7,7 @@ extends Node
 ##   ... --lighthouse=place [--part=0/3]      builds their tiles: does it stand on level ground, on a road, in the water, in a building?
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --lighthouse=walk --only=NAME
 ##       the player opens the door, walks up, climbs the ladder into the lantern, goes out on the gallery and comes down again
+##   ... --lighthouse=arrive --only=NAME      types its name into the address search and goes there
 ##   ... --lighthouse=views --only=NAME[,NAME] --look=out,far,air,stairs,lantern,gallery,rooms --shot=x.png [--alone=1]
 ##       --alone=1 shows the models without the map: all of them in a few minutes
 
@@ -42,6 +43,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 		"walk":
 			for n: int in some:
 				await _climb(n)
+		"arrive":
+			for n: int in some:
+				await _arrival(n)
 		"views":
 			for n: int in some:
 				await _views(n, args)
@@ -191,7 +195,7 @@ func _reach(m: LighthouseKit.Light, origin: Vector3) -> Dictionary:
 			if o.begins_with("--at="):
 				var f := o.get_slice("=", 1).split_floats(",")
 				q.transform = Transform3D(Basis.IDENTITY, origin + Vector3(f[0], f[1] + Player.TALL * 0.5 + 0.1, f[2]))
-				print("    at ", f, " hits ", (space.collide_shape(q, 12) as Array).map(func(h): return h - origin))
+				print("    at ", f, ", floor ", ground.call(Vector3(f[0], f[1], f[2]), 0.6, 1.0), ", hits ", (space.collide_shape(q, 12) as Array).map(func(h): return h - origin))
 			if o.begins_with("--map="):
 				# A floor from above: . reached, o free but not reached, # in the way.
 				var y := o.get_slice("=", 1).to_float()
@@ -309,6 +313,14 @@ func _go(n: int) -> Dictionary:
 	return {}
 
 
+func _hits(g: Dictionary) -> String:
+	var hits := []
+	for q in player.get_slide_collision_count():
+		var c := player.get_slide_collision(q)
+		hits.append([g.there.affine_inverse() * c.get_position(), g.there.basis.inverse() * c.get_normal(), c.get_collider().name])
+	return "at %s, in the way: %s" % [g.there.affine_inverse() * player.global_position, hits]
+
+
 func _press(b: JoyButton) -> void:
 	for down in [true, false]:
 		var e := InputEventJoypadButton.new()
@@ -349,11 +361,13 @@ func _through(g: Dictionary, q: int, inwards: bool) -> bool:
 	var prompt: String = main.gates.prompt(true)
 	if prompt.contains("Open"):
 		await _press(JOY_BUTTON_X)
-		await _wait(0.8)
+		await _wait(1.4)
 	elif not prompt.contains("Close"):
 		_wrong("%s door %d: the prompt is '%s'" % [g.m.name, q, prompt])
 		return false
-	if not await _walk(mid - out * 0.75, 3.0):
+	# (The gallery is narrow.)
+	if not await _walk(mid - out * (0.75 if inwards else 0.45), 3.0):
+		print("    ", _hits(g), " door ", g.there.affine_inverse() * mid)
 		_wrong("%s door %d: can't get %s" % [g.m.name, q, "in" if inwards else "out"])
 		return false
 	return true
@@ -400,13 +414,25 @@ func _climb(n: int) -> void:
 	if tower >= 0:
 		var p: Vector3 = (m.doors[tower].at as Transform3D) * Vector3(m.doors[tower].size.x * 0.5, 0.0, 0.0)
 		var out := Vector3(p.x, 0.0, p.z).normalized()
-		player.global_position = g.there * (p + out * 1.15 + Vector3.UP * 0.3)
+		# (Out of the way of the door where there is room.)
+		var room := PhysicsShapeQueryParameters3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.36
+		cap.height = Player.TALL
+		room.shape = cap
+		room.exclude = [player.get_rid()]
+		for far: float in [1.45, 1.3, 1.15]:
+			player.global_position = g.there * (p + out * far + Vector3.UP * 0.12)
+			room.transform = Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * Player.TALL * 0.5)
+			if player.get_world_3d().direct_space_state.intersect_shape(room, 1).is_empty():
+				break
 		player.set_flying(false)
 		await _wait(0.4)
 		if not await _through(g, tower, true):
 			return
 		for s in range(0, m.stairs.size(), 1):
 			if not await _walk(g.there * m.stairs[s], 2.0, 0.3):
+				print("    ", _hits(g), " on the way to ", m.stairs[s])
 				_wrong("%s: stuck on the stairs at %.1f m, step %d of %d" % [m.name, player.global_position.y - g.there.origin.y, s, m.stairs.size()])
 				return
 	else:
@@ -432,6 +458,28 @@ func _climb(n: int) -> void:
 	await _walk(g.there * (m.ladders[last].land as Vector3), 3.0)
 	if await _on_ladder(g, last, false) and _failed == start:
 		print("  %s: up and down again" % m.name)
+
+
+## The search finds it by its name, and one stands on firm ground looking at it.
+func _arrival(n: int) -> void:
+	var l: Dictionary = Lighthouses.all[n]
+	var found := AddressBook.find(String(l.n).replace("(", "").replace(")", ""), Vector2(l.at[0], l.at[1]))
+	var place: Array = found.filter(func(p): return p.get("lighthouse", -1) == n)
+	if place.is_empty():
+		_wrong("%s: the search doesn't find it" % l.n)
+		return
+	main.go_to_address(place[0])
+	var left := 60.0
+	while not main._going.is_empty() and left > 0.0:
+		left -= 0.05
+		OS.delay_msec(2)
+		await _wait(0.05)
+	await _wait(1.0)
+	var there := world.to_scene(Vector2(l.at[0], l.at[1]), 0.0)
+	var far := Vector2(player.global_position.x - there.x, player.global_position.z - there.z).length()
+	print("  %s: found as number %d, %.1f m from it, %s, %.1f m over the water" % [l.n, found.find(place[0]) + 1, far, "standing" if player.is_on_floor() else "NOT standing", player.global_position.y - float(l.water)])
+	if left <= 0.0 or not player.is_on_floor() or far > 30.0 or player.global_position.y < float(l.water) - 0.3:
+		_wrong("%s: arrives badly" % l.n)
 
 
 func _off(m: LighthouseKit.Light, q: int) -> float:

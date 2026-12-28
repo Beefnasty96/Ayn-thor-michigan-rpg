@@ -630,7 +630,7 @@ func _tower(t: Dictionary) -> void:
 	var a1 := PI * 0.5
 	if not straight:
 		up_from = deck_y - WATCH
-		a1 = _wind(FLOOR, up_from, way_of(door, _n).angle() + deg_to_rad(38.0))
+		a1 = _wind(FLOOR, up_from, way_of(door, _n).angle() + deg_to_rad(31.0))
 	else:
 		a1 = way_of(door, _n).angle() + PI - deg_to_rad(20.0)
 	if not plain and h == null and rin(1.0) > 1.3:
@@ -641,7 +641,7 @@ func _tower(t: Dictionary) -> void:
 	_top(t, up_from, a1, bare)
 
 
-## Winding stairs from y0 to y1, starting at the angle a0. Returns where they arrive; from there a landing goes on.
+## Winding stairs from y0 to y1, their foot at the angle a0. Returns where they arrive; from there a landing goes on.
 func _wind(y0: float, y1: float, a0: float) -> float:
 	var rise := y1 - y0
 	var mid := (rin(y0) + rin(y1)) * 0.5
@@ -650,6 +650,7 @@ func _wind(y0: float, y1: float, a0: float) -> float:
 	var steps := ceili(rise / 0.18)
 	var high := rise / steps
 	var da := TAU * high / pitch
+	a0 += da          # (the slope to the first step begins before it)
 	# (Where the walls lean in, they need the room at the height of the head.)
 	var room_ := func(y: float) -> float: return minf(rin(y), rin(minf(y + 1.8, deck_y)) + 0.05)
 	var core := func(y: float) -> float: return maxf(room_.call(y) - 1.30, 0.11) if well > 0.0 else 0.09
@@ -682,8 +683,14 @@ func _wind(y0: float, y1: float, a0: float) -> float:
 			var a := a0 + q * da
 			var ya := y0 + (q + 1) * high
 			var i: float = core.call(ya)
-			var p := [spot.call(a, i, ya), spot.call(a, reach(a, ya) + 0.05, ya), spot.call(a + da, reach(a + da, ya) + 0.05, minf(ya + high, y1)), spot.call(a + da, i, minf(ya + high, y1))]
-			firm(p)
+			# (In rings: a single piece from the middle to the wall is so twisted that one sticks at its edges.)
+			var rs := [i, 0.55, 0.85, 1.15, 1.6, 9.0] if well > 0.0 else [0.24, 0.55, 0.85, 1.15, 1.6, 9.0]
+			var yb := minf(ya + high, y1)
+			for k in rs.size() - 1:
+				var ra := [clampf(rs[k], i, reach(a, ya) + 0.05), clampf(rs[k + 1], i, reach(a, ya) + 0.05)]
+				var rb := [clampf(rs[k], i, reach(a + da, ya) + 0.05), clampf(rs[k + 1], i, reach(a + da, ya) + 0.05)]
+				if ra[1] - ra[0] > 0.01 and rb[1] - rb[0] > 0.01:
+					firm([spot.call(a, ra[0], ya), spot.call(a, ra[1], ya), spot.call(a + da, rb[1], yb), spot.call(a + da, rb[0], yb)])
 			stairway.append(spot.call(a, (maxf(i, 0.27) + rin(ya)) * 0.5 if well <= 0.0 else room_.call(ya) - 0.62, ya))
 			if well > 0.0:
 				var r := i + 0.05
@@ -693,7 +700,7 @@ func _wind(y0: float, y1: float, a0: float) -> float:
 	if plain:
 		return a1 + span * 0.62
 	if well <= 0.0:
-		_pole(0.25, y0, deck_y)
+		_pole(0.12, y0, deck_y)
 	# The landing.
 	var many := 6
 	var i: float = core.call(y1)
@@ -852,7 +859,7 @@ func _lantern(r: float, y: float, col: Color, roof: Color, door: float, none: bo
 			quad(Vector3(-half, y + LANTERN - 0.16, -0.03), Vector3(half, y + LANTERN - 0.16, -0.03), Vector3(half, y + LANTERN, -0.03), Vector3(-half, y + LANTERN, -0.03), Vector3.FORWARD, WHITEWASH, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN)
 			flat(-half, half, -0.03, 0.0, y + LANTERN - 0.16, col, false)
 			if is_door:
-				var d := minf(0.76, half * 2.0 - 0.08)
+				var d := minf(0.86, half * 2.0 - 0.08)
 				_hang_door({"x0": -d * 0.5, "x1": d * 0.5, "y0": y, "y1": y + 1.90, "door": "lantern"}, 0.03)
 				for s: float in [-1.0, 1.0]:
 					box(minf(s * d * 0.5, s * half), maxf(s * d * 0.5, s * half), y, y + LANTERN - 0.16, -0.03, 0.0, col, FRONT | BACK)
@@ -1021,7 +1028,7 @@ func _pipe(t: Dictionary, half: float, r1: float) -> void:
 		on_facet(0, _n, half, func(): _steps(-0.6, 0.6, FLOOR, 0.0, 0.0, CEMENT))
 	walks.append(Vector2(0.0, half + 1.0))
 	var up := deck_y - WATCH
-	var a := _wind(FLOOR, up, way_of(door, _n).angle() + deg_to_rad(38.0))
+	var a := _wind(FLOOR, up, way_of(door, _n).angle() + deg_to_rad(31.0))
 	_prof[-1].y = half
 	var keep := t.duplicate()
 	keep["lr"] = maxf(1.3, half + 0.12)

@@ -58,7 +58,7 @@ func _house(h: Dictionary, t: Dictionary) -> void:
 	var ridge: String = h.get("ridge", "x")
 	var twin: bool = h.get("twin", 0)
 	var span := (_z1 - _z0) if ridge == "x" else (_x1 - _x0)
-	var rise := span * 0.5 * (1.12 if h.get("gothic", 0) else 0.95 if half else 0.68)
+	var rise := _rise(h, span)
 	if hip:
 		rise = minf(_x1 - _x0, _z1 - _z0) * 0.5 * 0.55
 	for side_: String in ["front", "back", "right", "left"]:
@@ -327,6 +327,14 @@ func _roof(planes: Array, shaft: Array, col: Color, under: Color) -> void:
 			quad(Vector3(a.x, y.call(a) - 0.06, a.y), Vector3(b.x, y.call(b) - 0.06, b.y), Vector3(b.x, y.call(b) + thick, b.y), Vector3(a.x, y.call(a) + thick, a.y), n, color("white"), Vector2.ZERO, Vector2(1, 0), Vector2(1, 0.16), Vector2(0, 0.16))
 
 
+## How high a gable is over the eaves. Never through the gallery of the tower that stands in it.
+func _rise(h: Dictionary, span: float) -> float:
+	var rise := span * 0.5 * (1.12 if h.get("gothic", 0) else 0.95 if h.get("half", 0) else 0.68)
+	if h.at is String and h.at in ["in", "front"]:
+		rise = minf(rise, float(it.tower.h) - (1.2 if it.tower.get("bare", 0) else LANTERN + HEAD) - 0.2 - _eave)
+	return rise
+
+
 func _flat_roof(h: Dictionary, all: PackedVector2Array, shaft: Array) -> void:
 	var c := color(h.roof)
 	var shape := rect(_x0 - 0.12, _x1 + 0.12, _z0 - 0.12, _z1 + 0.12)
@@ -497,7 +505,7 @@ func _divide(x0: float, x1: float, z: float, y: float, q: int, h: Dictionary) ->
 	if h.get("half", 0) and q == _floors - 1:
 		# Under the slopes of the roof.
 		var ridge: String = h.get("ridge", "x")
-		var rise := ((_z1 - _z0) if ridge == "x" else (_x1 - _x0)) * 0.5 * (1.12 if h.get("gothic", 0) else 0.95)
+		var rise := _rise(h, (_z1 - _z0) if ridge == "x" else (_x1 - _x0))
 		if ridge == "z":
 			var m := (_x0 + _x1) * 0.5
 			var k := rise / (m - _x0)

@@ -68,6 +68,43 @@ static func find(words: PackedStringArray, here: Vector2) -> Array:
 	return out
 
 
+## Where somebody stands who asked for light n, and what they look at: [feet, goal] in the scene. On land some steps away from it, else
+## on its crib at the ladder. Empty if it isn't there.
+static func arrive(tile: Dictionary, n: int, world: WorldStreamer) -> Array:
+	for e: Dictionary in tile.get("lighthouses", []):
+		if e.n != n:
+			continue
+		var there: Transform3D = (tile.node as Node3D).global_transform * (e.at as Transform3D)
+		var l: Dictionary = all[n]
+		var m := model(n)
+		var goal := there * Vector3(0.0, m.deck * 0.6, 0.0)
+		if l.has("roofed"):
+			return [there * Vector3(0.0, 0.1, float(l.tower.r[0]) + 1.0), goal]
+		if l.has("base") and not l.base.has("land"):
+			return [there * (m.ladders[0].land as Vector3), goal]
+		var space := world.get_world_3d().direct_space_state
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.4
+		cap.height = Player.TALL
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = cap
+		q.collision_mask = 1 | FenceKit.SOLID_LAYER
+		for far: float in [13.0, 10.0, 17.0, 7.0, 5.0, 3.5]:
+			for turn: float in [35.0, -35.0, 0.0, 60.0, -60.0, 90.0, -90.0]:
+				var a := deg_to_rad(turn)
+				var p := there * Vector3(sin(a) * (far + m.foot[0][1] * 0.5), 0.0, cos(a) * far)
+				var w := world.to_world(p)
+				var ground := world.height_at(w)
+				if is_nan(ground) or ground < float(l.water) + 0.15 or absf(ground - there.origin.y) > 4.0:
+					continue
+				var top := world.surface_at(w, ground + 1.0)
+				p.y = (float(top[0]) if not top.is_empty() else ground) + 0.15
+				q.transform = Transform3D(Basis.IDENTITY, p + Vector3.UP * (Player.TALL * 0.5 + 0.1))
+				if space.intersect_shape(q, 1).is_empty() and not world.trees.in_the_way(p, 0.6):
+					return [p, goal]
+	return []
+
+
 # ------------------------------------------------------------------ the plan of a tile
 
 ## Where the lights of a tile stand: t.lighthouses = [{"n", "at": Transform3D, "rings": what they cover}]. Takes the map's buildings
@@ -204,6 +241,18 @@ static func _clear(t: Dictionary, rings: Array) -> void:
 				if lc[r * n + c] & 127 != GroundPaint.WATER:
 					lc[r * n + c] |= GroundPaint.NO_VEG
 	t.lc = lc
+
+
+## Where no fence may run: the lights and a step around them.
+static func grounds(t: Dictionary) -> Array:
+	var out := []
+	for l: Dictionary in t.get("lighthouses", []):
+		for r: PackedVector2Array in l.rings:
+			var ring := r.duplicate()
+			if Geometry2D.is_polygon_clockwise(ring):
+				ring.reverse()
+			out.append_array(Geometry2D.offset_polygon(ring, 1.2))
+	return out
 
 
 ## Where no tree may stand: for Woods.ways().
