@@ -347,6 +347,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	AllMart.pave(t)
 	t["layers"] = GroundPaint.layers(t, 1)
 	AllMart.uncover(t)
+	GasStations.clear(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	WeedShop.prepare(t)
@@ -363,6 +364,8 @@ func _tile(k: Vector2i) -> Dictionary:
 		plans.append(InteriorBuilder.plan_building(buildings[bi], t, grid, listings.get(bi, []), occ, bi))
 	for bi in plans.size():              # it moves the doors
 		Facade.plan(buildings[bi], t, plans[bi], bi, occ)
+	GasStations.settle(t, occ, plans)
+	CarSpots.new(t, occ, plans).drives()
 	var t0 := Time.get_ticks_msec()
 	var edges := StreetEdges.plan(t, occ)
 	var t1 := Time.get_ticks_msec()
