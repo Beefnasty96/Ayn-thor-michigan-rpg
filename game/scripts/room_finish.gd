@@ -517,6 +517,11 @@ func _school(f: Dictionary, role: String) -> void:
 			_low(f, S.WOOD_PANEL if not old else S.RAISED_PANEL, Color(0.44, 0.30, 0.20), 1.2)
 			f.floor = _t(S.CARPET, hue.lerp(Color(0.24, 0.20, 0.20), 0.55))
 			f.ceiling = _t(S.PAINT, Color(0.44, 0.42, 0.40)) if not old else _t(S.COFFERED, Color(0.90, 0.85, 0.74))
+		"stage":
+			f.wall = _t(S.BLOCK_SMOOTH, Color(0.26, 0.26, 0.28))
+			f.floor = _t(S.WIDE_PLANK, Color(0.34, 0.25, 0.18))
+			f.ceiling = _t(S.METAL_DECK, Color(0.30, 0.30, 0.32))
+			f.skirt = SKIRT_DARK
 		"cafe":
 			_low(f, S.TILE_SQUARE if n % 2 else S.BLOCK_SMOOTH, hue.lerp(Color(0.86, 0.84, 0.78), 0.35), 1.2)
 			f.floor = _t(S.CHECKER, hue.lerp(WHITE, 0.72)) if n % 4 == 0 else tiles

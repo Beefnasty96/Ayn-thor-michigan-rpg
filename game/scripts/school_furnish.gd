@@ -91,6 +91,7 @@ func _fill(e: Dictionary) -> void:
 		"gym": _gymnasium()
 		"aud": _auditorium()
 		"pool": _swimming()
+		"stage": _backstage()
 		_: _cupboard("storage")
 	var must: String = SCHOOL_MUST.get(e.use, "")
 	if must != "" and not pieces.any(func(p): return must in p.d.g):
@@ -1122,3 +1123,22 @@ func _auditorium() -> void:
 	_hang("sc_mascot", 1, false)
 	_hang("sc_clock", 1, false)
 	_hang("sc_posterteens", 2, false)
+
+
+## Behind an auditorium: costumes, scenery being built, everything that the last play left.
+func _backstage() -> void:
+	for id: String in ["ml_wallrack", "ml_wallrack", "ml_dummies", "ml_drums" if rng.randf() < 0.4 else "ml_wallrack"]:
+		if s.area > 45.0 or rng.randf() < 0.5:
+			_piece(Cat.design(id))
+	if s.area > 110.0:
+		_rows(_side_wall(rng.randi() % 4), "sc_bench", 2.6, 1.4, 1.6, 1, 2.0, 1, 1.6)
+	for _n in clampi(int(s.area / 60.0), 1, 4):
+		_add("sc_lumber", 0.8)
+	_add_all([["sc_supplies", 1.0], ["piano", 0.6], ["olocker", 0.9], ["sc_chairstack", 1.0], ["toolchest", 0.8], ["sc_riser", 0.7 if s.area > 90.0 else 0.0], ["sc_lectern", 0.6], ["osofa", 0.6], ["sc_timpani", 0.3], ["paperbox", 0.8], ["bigbin", 1.0], ["sc_easel", 0.5], ["sc_chairstack", 0.7],
+		["sc_janitorshelf", 0.6], ["paperbox", 0.6]])
+	for _n in clampi(int(s.area / 40.0), 0, 4):
+		_loose("paperbox")
+	_hang("mf_mirror", clampi(int(s.area / 40.0), 1, 3), false)
+	_hang("extinguisher", 1, false)
+	_hang("sc_posterteens", 3, false)
+	_hang("sc_clock", 1, false)

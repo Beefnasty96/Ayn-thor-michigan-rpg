@@ -8,10 +8,10 @@ extends RefCounted
 ## The data of a school, beside what every set has: "k" kind: e elementary, m middle, h high, c all grades, t trades, s special
 ## education, a another way to a diploma; "g" lowest and highest grade (0 kindergarten, -1 before that), "c" how many pupils,
 ## "y" since when, "t" team, "tc" its two colors, "gym" the way in to the gym, "f" its fields (SchoolExterior).
-## A wing's "u" is for each floor "lowest:highest grade,room,room,...", or the hall it is: "gym", "aud", "cafe", "pool".
+## A wing's "u" is for each floor "lowest:highest grade,room,room,...", or the hall it is: "gym", "aud", "cafe", "pool", "stage" (the tower over one).
 
 const KIND := "school"
-const HALLS := ["gym", "aud", "cafe", "pool"]
+const HALLS := ["gym", "aud", "cafe", "pool", "stage"]
 
 ## How it is built, "l" in the data, as Hospital.LOOKS: walls, their foot, how high that goes, windows.
 const LOOKS := {
@@ -42,7 +42,7 @@ static var _on_fields := {}        ## Vector2i -> [[school, field], ...]: those 
 static var _lock := Mutex.new()
 
 
-## What hall a wing is: "gym", "aud", "cafe", "pool", or "".
+## What hall a wing is: "gym", "aud", "cafe", "pool", "stage", or "".
 static func hall_of(b: Dictionary) -> String:
 	var u := String(b.hosp.w.u[0])
 	return u if u in HALLS else ""
@@ -102,7 +102,7 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 		var st := up
 		match what:
 			"gym": st = Facade.NONE if luck < 55 or seg < 12.0 else (Facade.ARCHED if is_old(h) else Facade.HIGH)
-			"aud": st = Facade.NONE
+			"aud", "stage": st = Facade.NONE
 			"pool": st = Facade.HIGH if luck < 50 and seg > 10.0 else Facade.NONE
 			"cafe": st = up if luck < 70 else Facade.NONE
 			_:

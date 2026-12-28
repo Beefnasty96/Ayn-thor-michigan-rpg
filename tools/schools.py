@@ -370,6 +370,63 @@ def halls(kind, n, polys, tops, names, main_group):
     return out
 
 
+def more_halls(kind, n, polys, tops, use):
+    """What stands out above a school is no block of classrooms on five floors but the tower over a stage ("stage"), another gym
+    or an auditorium. Adds them to use."""
+    rest = [i for i in range(len(polys)) if i not in use]
+    if not rest:
+        return
+    size = np.array([p.area for p in polys])
+    order = sorted(rest, key=lambda i: tops[i])
+    usual = tops[order[int(np.searchsorted(np.cumsum(size[order]), size[order].sum() * 0.5))]]
+    if usual > 10.8:
+        return
+    for i in sorted(rest, key=lambda i: -tops[i]):
+        h, p = tops[i], polys[i]
+        if floors(h) < 2 or h < usual + 2.5:
+            continue
+        long, wide, full = breadth(p)
+        has = Counter(use.values())
+        beside = {use[j] for j in use if polys[j].distance(p) < 0.4}
+        square = long < wide * 1.65 and full > 0.68
+        if "aud" in beside and size[i] < 900 and h > max(tops[j] for j in use if use[j] == "aud") - 1.0:
+            use[i] = "stage"
+        elif h < 10.9 and not (square and wide >= 15.0 and 380 < size[i] < 2300) or h < 14.9 and usual > 7.4 and not square and size[i] > 700:
+            continue                           # two floors on a school of one, three on one of two
+        elif size[i] > 3000:
+            continue
+        elif size[i] < 330 or wide < 13.0 or h > 17.0:
+            use[i] = "stage"
+        elif kind in ("h", "c") and not has["aud"] and size[i] > 450 and h > 8.4:
+            use[i] = "aud"
+        elif kind == "h" and n > 1000 and not has["pool"] and size[i] > 480 and h < 11.0:
+            use[i] = "pool"
+        elif kind in ("e", "a", "s") and not has["cafe"] and h < 10.0:
+            use[i] = "cafe"
+        elif has["gym"] < (4 if kind == "h" else 2):
+            use[i] = "gym"
+        elif h > 10.9:
+            use[i] = "stage"
+
+
+def at_necks(wings):
+    """Wings that are two pieces with a strip between them narrower than a corridor become two. The strip goes to its neighbor."""
+    out, strips = [], []
+    for w in wings:
+        parts = [q for q in wg.parts(w.buffer(-1.25, join_style="mitre").buffer(1.25, join_style="mitre").intersection(w)) if q.area > 40]
+        if len(parts) < 2:
+            out.append(w)
+            continue
+        out += parts
+        strips += [q for q in wg.parts(w.difference(shapely.union_all(parts))) if q.area > 1.0]
+    for q in strips:
+        i = max(range(len(out)), key=lambda i: out[i].buffer(0.05).intersection(q.exterior).length)
+        both = shapely.union_all([out[i].buffer(0.02, join_style="mitre"), q.buffer(0.02, join_style="mitre")]).buffer(-0.02, join_style="mitre")
+        if both.geom_type == "Polygon" and not both.interiors:
+            out[i] = both
+    return out
+
+
 def spot(road_names, street):
     """Words that tell a street from others."""
     t = [w for w in sl.tokens(street) if not w.isdigit()]
@@ -434,7 +491,7 @@ def _plan(job):
     for q, name, main, p in todo:
         h0 = heights.of(p) if heights else None
         flat = h0 is None or h0 < 2.4              # not there yet when it was scanned
-        ps = wg.wings(p, None if flat else heights)
+        ps = at_necks(wg.wings(p, None if flat else heights))
         k = len(out_b)
         c, ct = p.representative_point(), p.centroid
         out_b.append({"at": [round(c.x - x0, 1), round(c.y - y0, 1)], "tile": [int(ct.x // TILE), int(ct.y // TILE)], "n": name, "main": int(main), "w": []})
@@ -469,6 +526,7 @@ def _plan(job):
                 free.append((i, a, b, n, o))
     group = hp.groups(len(rings), list(meet))
     use = halls(kind, s["n"] or 300, polys, tops, names, None)
+    more_halls(kind, s["n"] or 300, polys, tops, use)
     for i, (k, j) in enumerate(where):
         w = out_b[k]["w"][j]
         w["d"] = hp.run_of(rings[i])
@@ -504,7 +562,7 @@ def _plan(job):
         if o["name"] not in also and o["name"] != s["name"]:
             also.append(o["name"])
     out = {"n": s["name"], "o": s["district"] if not s["private"] else "", "k": kind, "g": s["g"], "c": s["n"], "y": s["since"] or near["since"], "pr": int(s["private"] and s["id"][0] != "M"), "sh": int(bool(s.get("shut"))),
-           "t": s.get("team") or "", "tc": s.get("colors") or 0, "also": also, "l": look(s, kind, polys, tops, use, near), "x": x0, "y0": y0,
+           "t": s.get("team") or "", "tc": s.get("colors") or 0, "also": also, "l": "metal" if s.get("place") == "shop" else "", "x": x0, "y0": y0,
            "main": [*rel(main[0]), main[1]] if main else 0, "gym": [*rel(gym[0]), gym[1]] if gym else 0,
            "sign": near["sign"] and [*rel(near["sign"][:2]), near["sign"][2]], "links": [[*k[:4], *rel(k[4:6]), *k[6:]] for k in links], "bld": out_b,
            "f": [[f[0], *rel(f[1:3]), round(f[3], 1), round(f[4], 1), round(f[5], 1), f[6]] for f in near["fields"]]}
@@ -652,23 +710,34 @@ def rooms(s, kind, out_b, where, polys, main, use, links):
             w["u"] = [",".join([t[4], *t[3]]) for t in sorted((t for t in slots if t[0] == index[k, j]), key=lambda t: t[1])]
 
 
+HALLS = ("gym", "aud", "cafe", "pool", "stage")
 ROOMY = {"cafe": 2, "library": 2}
 
 
-def look(s, kind, polys, tops, use, near):
+# When a building was built, where the year in the data is that of the school's first one: (name, district) -> year, by hand.
+BUILT = {("Pioneer High School", "Ann Arbor"): 1956, ("Cass Technical High School", "Detroit"): 2005, ("Martin Luther King Junior Senior High School", "Detroit"): 2011, ("Fordson High School", "Dearborn"): 1928,
+         ("Muskegon High School", "Muskegon"): 1926, ("Western International High School", "Detroit"): 1937, ("East Lansing High School", "East Lansing"): 1956, ("Marquette Senior High School", "Marquette"): 1964,
+         ("Central High School", "Traverse City"): 1959, ("Farmington High School", "Farmington"): 1953, ("Dearborn High School", "Dearborn"): 1957}
+
+
+def look(f):
     """How it is built. The year if it is known, else what its shape tells: until the war schools were compact
     and had several floors, after it low and wide."""
-    y = s["since"] or near["since"]
-    r = luck("look", s["id"])
-    size = sum(p.area for p in polys)
-    high = max([t for i, t in enumerate(tops) if i not in use], default=4.0)
-    foot = shapely.union_all(polys)
+    if f["l"] == "metal" and f["k"] != "t":
+        return "metal"                         # a school in a shop
+    y = next((y for (n, o), y in BUILT.items() if n == f["n"] and f["o"].startswith(o)), f["y"])
+    polys = [(w, shapely.Polygon(np.array(w["o"]).reshape(-1, 2)).buffer(0)) for b in f["bld"] for w in b["w"]]
+    rest = [w["h"] for w, _ in polys if w["u"][0] not in HALLS]
+    r = luck("look", f["n"], f["x"], f["y0"])
+    size = sum(p.area for _, p in polys)
+    # As high as most of its classrooms.
+    high = float(np.percentile(rest, 70)) if rest else 4.0
+    foot = shapely.union_all([p for _, p in polys])
     dense = foot.area / max(shapely.convex_hull(foot).area, 1.0)
-    if s.get("place") == "shop":
-        return "metal"
-    if high >= 10.5 or high >= 8 and dense > 0.72 and size < 3500 or y and y < 1940 and high > 7:
-        return "old" if r < 0.72 else "stone" if r < 0.86 else "gothic"
-    if kind == "t":
+    old = y < 1945 and high > 7.0 and size < 21000 if y > 1905 else high >= 10.5 and size < 12000 or high >= 8 and dense > 0.72 and size < 3500
+    if old:
+        return "old" if r < 0.72 else "stone" if r < 0.84 else "gothic"
+    if f["k"] == "t":
         return "metal" if r < 0.6 else "new"
     if high >= 6.9:
         return ["new", "red", "band", "tan", "glass", "brown"][min(int(r * 6), 5)]
@@ -744,6 +813,8 @@ def main():
             if n % 200 == 0:
                 mf.log(f"{n} done, {failed} failed")
     share(out)
+    for f in out:
+        f["l"] = look(f)
     report(out)
     write(out, a.out)
 
