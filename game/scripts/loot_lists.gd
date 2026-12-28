@@ -242,32 +242,20 @@ func move() -> bool:
 	return true
 
 
-## One thing to the other side. Of several that lie as one it is only one, too.
-func _pass(it: Dictionary, whole := false) -> bool:
-	var one := it
-	if int(it.get("n", 1)) > 1 and not whole:
-		one = it.duplicate()
-		one["n"] = 1
+## One thing to the other side. (A handful that is one thing, like spare parts, goes as one.)
+func _pass(it: Dictionary) -> bool:
 	if side == 0:
-		if not carry.room_for(one):
+		if not carry.room_for(it):
 			refused.emit("That is too heavy to carry with all the rest.")
 			return false
-		if is_same(one, it):
-			place.give(it)
-		else:
-			it.n = int(it.n) - 1
-			place.fewer()
-		carry.take(one)
+		place.give(it)
+		carry.take(it)
 	else:
-		var why := place.put(one)
+		var why := place.put(it)
 		if why != "":
 			refused.emit(why)
 			return false
-		if is_same(one, it):
-			carry.drop(it)
-		else:
-			it.n = int(it.n) - 1
-			carry.tell()
+		carry.drop(it)
 	return true
 
 
@@ -277,7 +265,7 @@ func move_all() -> void:
 	for it: Dictionary in _list(side).duplicate():
 		if side == 1 and it.id in Carry.BELT:
 			continue
-		if not _pass(it, true):
+		if not _pass(it):
 			if side == 1:
 				continue                         # something smaller may still fit
 			break

@@ -73,7 +73,8 @@ func _container(part: String, share: float, box_: AABB) -> void:
 ## What was just drawn into the current mesh (since its corner `from`) is a row of things from x0 to x1 that lie in the container they
 ## are drawn in: ItemKinds.GOODS[kind] says what things. The row gets shorter as they are taken, see Props. n: how many, or 0 to
 ## go by the width. per: how far the picture goes on with each meter.
-func goods(kind: String, from: int, x0: float, x1: float, n := 0, per := 1.0) -> void:
+## also: what was drawn belongs to the row registered just before (the dark sides of a lot of goods), and goes with it.
+func goods(kind: String, from: int, x0: float, x1: float, n := 0, per := 1.0, also := false) -> void:
 	if _deep > 0 or _b.v.size() <= from:
 		return
 	var best := {}
@@ -85,11 +86,17 @@ func goods(kind: String, from: int, x0: float, x1: float, n := 0, per := 1.0) ->
 			best = c
 	if best.is_empty():
 		return
-	if n <= 0:
-		n = maxi(1, roundi((x1 - x0) / ItemKinds.wide(kind)))
 	if not best.has("goods"):
+		if also:
+			return
 		best["goods"] = []
-	best.goods.append({"k": kind, "n": n, "at": at, "x": [x0, x1], "part": 1 if _b == fine else 0, "v": [from, _b.v.size()], "per": per})
+	if also:
+		kind = best.goods[-1].k
+	elif n <= 0:
+		n = maxi(1, roundi((x1 - x0) / ItemKinds.wide(kind)))
+	best.goods.append({"k": kind, "n": n if not also else int(best.goods[-1].n), "at": at, "x": [x0, x1], "part": 1 if _b == fine else 0, "v": [from, _b.v.size()], "per": per})
+	if also:
+		best.goods[-1]["also"] = true
 
 
 func _opt(key: String, other: Variant) -> Variant:

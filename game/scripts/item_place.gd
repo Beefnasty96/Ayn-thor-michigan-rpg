@@ -65,12 +65,6 @@ func give(it: Dictionary) -> void:
 			return
 
 
-## Of several that lie as one somebody took some.
-func fewer() -> void:
-	if not c.is_empty():
-		stash.changed(c)
-
-
 static func _strike(list: Array, it: Dictionary) -> void:
 	for q in list.size():
 		if is_same(list[q], it):

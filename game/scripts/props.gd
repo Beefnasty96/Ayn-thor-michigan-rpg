@@ -129,9 +129,11 @@ func show_goods(c: Dictionary, left: Dictionary) -> void:
 static func _shorter(c: Dictionary, left: Dictionary) -> Array:
 	var out := []
 	var have := left.duplicate()
+	var n := 0
 	for g: Dictionary in c.goods:
-		var n := mini(int(have.get(g.k, 0)), int(g.n))
-		have[g.k] = int(have.get(g.k, 0)) - n
+		if not g.get("also", false):
+			n = mini(int(have.get(g.k, 0)), int(g.n))
+			have[g.k] = int(have.get(g.k, 0)) - n
 		var pos: PackedVector3Array = g.pos.duplicate()
 		var uv: PackedVector2Array = g.uv.duplicate()
 		var at: Transform3D = g.at

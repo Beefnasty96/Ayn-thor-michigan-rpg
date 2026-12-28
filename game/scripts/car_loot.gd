@@ -5,8 +5,8 @@ extends RefCounted
 const TOOLS := ["screwdriver", "wrench", "lug_wrench", "jack", "gas_can", "duct_tape", "engine_parts", "bulb"]
 const LOOSE := ["battery", "tire", "brake", "suspension", "muffler", "window"]
 ## What a workshop has whole racks of: [name of the furniture, what, from how many, to how many].
-const STOCK := [["battery rack", "battery", 1, 4], ["tire rack", "tire", 1, 4], ["stack of tires", "tire", 2, 4], ["rack of wheels", "tire", 1, 3], ["stack of wheels", "tire", 1, 3],
-	["new tires", "tire", 2, 4], ["rack of car doors", "door", 1, 3], ["exhaust pipes", "muffler", 1, 3], ["brake lathe", "brake", 1, 2], ["parts shelves", "engine_parts", 0, 2],
+## (The tires, batteries and exhausts on their racks are things one sees and takes: see `thing()` in VulvaleanMaker.)
+const STOCK := [["rack of car doors", "door", 1, 3], ["brake lathe", "brake", 1, 2], ["parts shelves", "engine_parts", 0, 2],
 	["parts bench", "engine_parts", 0, 2], ["bolt bins", "engine_parts", 0, 1]]
 
 

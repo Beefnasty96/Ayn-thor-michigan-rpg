@@ -816,26 +816,42 @@ func _loose_tools(x0: float, x1: float, y: float, z0: float, z1: float, n: int) 
 func _loose_tool() -> void:
 	match rng.randi() % 8:
 		0:       # wrench
+			thing("wrench")
 			box(-0.09, 0.09, 0.0, 0.010, -0.010, 0.010, CHROME_)
 			turned(0.10, 0.0, [Vector2(0.022, 0.0), Vector2(0.022, 0.012), Vector2(0.0, 0.012)], 8, CHROME_)
+			done()
 		1:       # impact gun
+			thing("impact_gun")
 			inside(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.06, 0.05, 0)), func(): turned(0.0, 0.0, [Vector2(0.02, -0.05), Vector2(0.042, 0.0), Vector2(0.046, 0.13), Vector2(0.0, 0.14)], 9, _some([RED, BLACK, YELLOW])))
 			box(-0.05, 0.0, 0.0, 0.05, 0.02, 0.17, BLACK)
+			done()
 		2:       # can of spray
+			thing("spray_lube")
 			turned(0.0, 0.0, [Vector2(0.032, 0.0), Vector2(0.032, 0.17), Vector2(0.014, 0.19), Vector2(0.012, 0.21), Vector2(0.0, 0.21)], 9, Color(_some(TOYS), K.ENAMEL / 255.0))
+			done()
 		3:       # a rag
+			thing("rag")
 			soft(-0.09, 0.09, 0.0, 0.03, -0.07, 0.07, 0.014, Color(0.62, 0.12, 0.10, K.CLOTH / 255.0))
+			done()
 		4:       # coffee, cold
+			thing("mug")
 			turned(0.0, 0.0, [Vector2(0.035, 0.0), Vector2(0.040, 0.10), Vector2(0.034, 0.10), Vector2(0.0, 0.075)], 9, _c("second"))
+			done()
 		5:       # sockets
+			thing("socket_set")
 			box(-0.12, 0.12, 0.0, 0.012, -0.02, 0.02, RED)
 			for q in 7:
 				turned(-0.10 + q * 0.033, 0.0, [Vector2(0.010 + q * 0.001, 0.012), Vector2(0.010 + q * 0.001, 0.045), Vector2(0.0, 0.045)], 6, CHROME_)
+			done()
 		6:       # box of parts
+			thing("engine_parts")
 			box(-0.08, 0.08, 0.0, 0.08, -0.05, 0.05, KRAFT)
+			done()
 		7:       # screwdriver
+			thing("screwdriver")
 			rod(Vector3(-0.02, 0.014, 0), Vector3(-0.12, 0.014, 0), 0.014, RED, 6)
 			rod(Vector3(-0.02, 0.014, 0), Vector3(0.10, 0.010, 0), 0.004, CHROME_, 4)
+			done()
 
 
 ## An open cart on wheels.
@@ -854,7 +870,9 @@ func _vv_cart() -> void:
 		if k == 2:
 			_loose_tools(0.08, _w - 0.08, y + 0.012, 0.08, _dp - 0.08, 5)
 		elif k == 1:
+			thing("tool_case")
 			soft(0.06, 0.34, y + 0.012, y + 0.16, 0.08, _dp - 0.10, 0.01, RED)
+			done()
 		else:
 			row_of(0.04, _w - 0.04, y + 0.01, y + 0.27, _dp - 0.10, K.G_OIL)
 	bar([Vector3(_w, _h - 0.05, 0.06), Vector3(_w + 0.07, _h + 0.02, 0.06), Vector3(_w + 0.07, _h + 0.02, _dp - 0.06), Vector3(_w, _h - 0.05, _dp - 0.06)], 0.012, CHROME_, 6)
@@ -940,12 +958,14 @@ func _belts(x0: float, x1: float, y: float, most: float) -> void:
 	while x < x1:
 		var h := most * rng.randf_range(0.55, 1.0)
 		var w := rng.randf_range(0.025, 0.05)
+		thing("fan_belt")
 		rod(Vector3(x, y, 0.0), Vector3(x, y + 0.01, 0.06), 0.004, CHROME_, 4)
 		var pts := []
 		for k in 13:
 			var a := TAU * k / 12.0
 			pts.append(Vector3(x + sin(a) * w * (0.75 - 0.35 * cos(a)), y - h * 0.5 + cos(a) * h * 0.5, 0.045))
 		bar(pts, 0.007, RUBBER, 4)
+		done()
 		x += w * 2.0 + 0.045
 	detail(false)
 
@@ -973,7 +993,9 @@ func _vv_tirestack() -> void:
 	var y := 0.0
 	var wide := minf(0.23, r * 0.7)
 	while y + wide <= _h + 0.02:
+		thing("tire", {"class": int(r * 1000.0) % 3, "cond": 70})
 		flat_tire(r + rng.randf_range(-0.02, 0.02), y, r + rng.randf_range(-0.02, 0.02), r * rng.randf_range(0.93, 0.99), wide, _d.get("rims", false))
+		done()
 		y += wide
 
 
@@ -996,7 +1018,9 @@ func _vv_tirerack() -> void:
 		var rr := minf(r, room * 0.50)
 		while x + 0.20 < _w - 0.05:
 			if rng.randf() < 0.88:
+				thing("tire", {"class": k % 3, "cond": 100})
 				wheel(Vector3(x + 0.10, y + rr * 0.93, _dp * 0.5), rr * rng.randf_range(0.94, 1.0), 0.19, _d.get("rims", false))
+				done()
 			x += 0.215
 
 
@@ -1058,11 +1082,13 @@ func _vv_tiretank() -> void:
 # ------------------------------------------------------------------ on the floor of the shop
 
 func _jackstand(x: float, z: float, h: float) -> void:
+	thing("jack_stand")
 	for q in 4:
 		var s := Vector2(1 if q % 2 == 0 else -1, 1 if q < 2 else -1)
 		rod(Vector3(x + s.x * 0.11, 0.0, z + s.y * 0.11), Vector3(x + s.x * 0.03, h * 0.62, z + s.y * 0.03), 0.014, _c("second"), 5)
 	box(x - 0.022, x + 0.022, h * 0.35, h, z - 0.022, z + 0.022, IRON)
 	box(x - 0.055, x + 0.055, h, h + 0.02, z - 0.03, z + 0.03, IRON)
+	done()
 
 
 func _vv_stands() -> void:
@@ -1072,6 +1098,7 @@ func _vv_stands() -> void:
 
 ## Low, on four wheels, with a long handle.
 func _vv_jack() -> void:
+	thing("jack")
 	var c: Color = _some([RED, _c("second"), Color(0.16, 0.34, 0.62, K.ENAMEL / 255.0), Color(0.70, 0.70, 0.70, K.BRUSHED / 255.0)])
 	for x: float in [0.03, _w - 0.06]:
 		box(x, x + 0.03, 0.05, 0.16, 0.25, _dp - 0.02, c)
@@ -1081,6 +1108,7 @@ func _vv_jack() -> void:
 	turned(_w * 0.5, _dp - 0.12, [Vector2(0.05, 0.14), Vector2(0.06, 0.19), Vector2(0.0, 0.19)], 10, RUBBER)
 	rod(Vector3(_w * 0.5, 0.16, 0.34), Vector3(_w * 0.5, _h, 0.05), 0.018, CHROME_, 7)
 	rod(Vector3(_w * 0.5, _h - 0.02, 0.055), Vector3(_w * 0.5, _h - 0.16, 0.10), 0.024, BLACK, 7)
+	done()
 
 
 func _vv_drain() -> void:
@@ -1264,7 +1292,9 @@ func _vv_shelf() -> void:
 		if k == 0 and rng.randf() < 0.4 and _d.get("goods", "mix") != "oil":
 			var x := 0.30
 			while x < _w - 0.25:
+				thing("tire", {"class": 0, "cond": 100})
 				flat_tire(x, y + 0.025, _dp * 0.5, minf(0.25, _dp * 0.45), 0.15)
+				done()
 				x += 0.55
 			continue
 		var x := 0.05
@@ -1274,7 +1304,9 @@ func _vv_shelf() -> void:
 				x += w * 0.5
 				continue
 			if rng.randf() < 0.28:
+				thing("carton")
 				box(x + 0.01, x + minf(w, 0.42), y + 0.025, y + 0.025 + room * rng.randf_range(0.5, 0.9), 0.06, _dp - 0.05, KRAFT)
+				done()
 				x += minf(w, 0.42) + 0.03
 				continue
 			var skin: int = _some(goods)
@@ -1347,9 +1379,11 @@ func _vv_exhausts() -> void:
 			if z > _dp - 0.08:
 				break
 			var a := rng.randf_range(-0.08, 0.04)
+			thing("muffler", {"class": k % 3, "cond": 100})
 			bar([Vector3(a, y + 0.03, z), Vector3(_w * 0.55, y + 0.03, z), Vector3(_w * 0.65, y + 0.10, z), Vector3(_w - a, y + 0.10, z)], 0.028, _some([CHROME_, RUST, IRON]), 7)
 			if q == 1:
 				inside(Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(_w * 0.15, y + 0.09, z)), func(): turned(0.0, 0.0, [Vector2(0.0, 0.0), Vector2(0.085, 0.01), Vector2(0.085, 0.44), Vector2(0.0, 0.45)], 10, IRON))
+			done()
 
 
 ## Turns brake discs. Mostly it turns money.
@@ -1382,6 +1416,7 @@ func _vv_batteries() -> void:
 	for y: float in [0.16, _h - 0.28]:
 		var x := 0.05
 		while x + 0.26 < _w:
+			thing("battery", {"class": int(x * 3.6) % 3, "cond": 100})
 			soft(x, x + 0.25, y, y + 0.19, 0.10, _dp - 0.10, 0.012, _some([BLACK, BLACK, Color(0.30, 0.32, 0.34, K.PLASTIC / 255.0)]))
 			soft(x, x + 0.25, y + 0.17, y + 0.20, 0.10, _dp - 0.10, 0.008, _some([_c("second"), RED, Color(0.16, 0.36, 0.60, K.PLASTIC / 255.0)]))
 			detail(true)
@@ -1390,6 +1425,7 @@ func _vv_batteries() -> void:
 			if rng.randf() < 0.4:
 				bar([Vector3(x + 0.05, y + 0.22, _dp * 0.5), Vector3(x + 0.10, y + 0.32, _dp * 0.4), Vector3(_w - 0.1, _h - 0.05, 0.1)] if y > 0.3 else [Vector3(x + 0.05, y + 0.22, _dp * 0.5), Vector3(x + 0.06, y + 0.26, _dp * 0.45)], 0.008, RED, 5)
 			detail(false)
+			done()
 			x += 0.28
 
 
@@ -1415,8 +1451,10 @@ func _vv_converters() -> void:
 	flat(0.0, _w, 0.0, _dp, 0.34, BLACK)
 	for k in 14:
 		var p := Vector3(rng.randf_range(0.16, _w - 0.16), 0.36 + (k / 5) * 0.09, rng.randf_range(0.14, _dp - 0.14))
+		thing("catalytic_converter")
 		inside(Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, PI * 0.5 + rng.randf_range(-0.2, 0.2)), p), func():
 			turned(0.0, 0.0, [Vector2(0.026, -0.20), Vector2(0.028, -0.13), Vector2(0.075, -0.09), Vector2(0.075, 0.09), Vector2(0.028, 0.13), Vector2(0.026, 0.20)], 8, _some([RUST, IRON, RUST]), 1.2, 0.8))
+		done()
 	detail(true)
 	box(_w * 0.5 - 0.24, _w * 0.5 + 0.24, 0.10, 0.28, _dp, _dp + 0.006, IVORY_V)
 	strip(_w * 0.5 - 0.22, _w * 0.5 + 0.22, 0.13, 0.25, _dp + 0.008, K.FS_OUT if shop == 1 else K.VV_OUT, 0)
@@ -1428,10 +1466,12 @@ func _vv_radios() -> void:
 	box(0.0, _w, 0.0, _h - 0.02, 0.0, _dp, KRAFT, SIDES)
 	flat(0.0, _w, 0.0, _dp, _h - 0.10, BLACK)
 	for k in 7:
+		thing("car_radio")
 		inside(Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.5, 0.5)), Vector3(rng.randf_range(0.14, _w - 0.14), _h - 0.05, rng.randf_range(0.12, _dp - 0.12))), func():
 			box(-0.09, 0.09, 0.0, 0.05, -0.07, 0.07, IRON)
 			box(-0.09, 0.09, 0.0, 0.05, 0.07, 0.085, BLACK)
 			box(-0.05, 0.05, 0.02, 0.04, 0.085, 0.087, Color(0.25, 0.75, 0.55, K.ENAMEL / 255.0)))
+		done()
 
 
 # ------------------------------------------------------------------ body work
@@ -1483,8 +1523,10 @@ func _vv_mixing() -> void:
 		box(0.0, _w, y, y + 0.02, 0.0, 0.22, STEEL)
 		var x := 0.08
 		while x < _w - 0.06:
+			thing("paint_can")
 			turned(x, 0.12, [Vector2(0.055, y + 0.02), Vector2(0.055, y + 0.20), Vector2(0.045, y + 0.21), Vector2(0.0, y + 0.21)], 9, Color(0.72, 0.74, 0.76, K.STEEL / 255.0))
 			turned(x, 0.12, [Vector2(0.057, y + 0.07), Vector2(0.057, y + 0.16)], 9, Color(_some(CAR_PAINTS + TOYS), K.ENAMEL / 255.0))
+			done()
 			x += 0.13
 	for x: float in [0.0, _w - 0.02]:
 		box(x, x + 0.02, 0.92, _h, 0.0, 0.22, STEEL)
@@ -1501,9 +1543,11 @@ func _vv_mixing() -> void:
 
 
 func _spraygun(x: float, y: float, z: float) -> void:
+	thing("spray_gun")
 	rod(Vector3(x, y + 0.02, z), Vector3(x, y + 0.12, z + 0.02), 0.013, CHROME_, 6)
 	rod(Vector3(x, y + 0.12, z - 0.05), Vector3(x, y + 0.12, z + 0.07), 0.016, CHROME_, 7)
 	turned(x, z + 0.02, [Vector2(0.015, y + 0.135), Vector2(0.035, y + 0.15), Vector2(0.038, y + 0.23), Vector2(0.0, y + 0.235)], 9, _some([Color(0.75, 0.77, 0.80, K.ENAMEL / 255.0), RED]))
+	done()
 
 
 ## Rolls of paper and tape on a stand.
@@ -1560,11 +1604,13 @@ func _vv_hubcaps() -> void:
 				var x := _w * (i + 0.5) / n + rng.randf_range(-0.02, 0.02)
 				var y := _h * (j + 0.5) / m + rng.randf_range(-0.02, 0.02)
 				var c: Color = _some([CHROME_, STEEL, Color(0.55, 0.57, 0.60, K.STEEL / 255.0), RUST])
+				thing("hubcap")
 				inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.UP, rng.randf() * TAU), Vector3(x, y, 0.0)), func():
 					turned(0.0, 0.0, [Vector2(0.20, 0.0), Vector2(0.19, 0.03), Vector2(0.11, 0.045), Vector2(0.09, 0.03), Vector2(0.05, 0.05), Vector2(0.0, 0.055)], 14, c)
 					for k in 6:
 						var a := TAU * k / 6.0
 						box(cos(a) * 0.15 - 0.012, cos(a) * 0.15 + 0.012, 0.036, 0.040, sin(a) * 0.15 - 0.012, sin(a) * 0.15 + 0.012, BLACK, TOP))
+				done()
 
 
 func _vv_plates() -> void:
@@ -1673,8 +1719,10 @@ func _vv_keys() -> void:
 			var y := _h - 0.05 - r * 0.13
 			rod(Vector3(x, y, 0.025), Vector3(x, y + 0.008, 0.05), 0.003, CHROME_, 4)
 			if rng.randf() < 0.6:
+				thing("old_car_key")
 				box(x - 0.012, x + 0.012, y - 0.035, y - 0.005, 0.040, 0.046, Color(_some(TOYS), K.PLASTIC / 255.0))
 				box(x - 0.005, x + 0.005, y - 0.075, y - 0.03, 0.041, 0.045, CHROME_)
+				done()
 	detail(false)
 
 
@@ -1727,7 +1775,9 @@ func _vv_tireshow() -> void:
 		for j in m:
 			var x := _w * (i + 0.5) / n
 			var y := 0.12 + (_h - 0.12) * (j + 0.5) / m
+			thing("tire", {"class": (i + j) % 3, "cond": 100})
 			inside(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(x, y, 0.15)), func(): wheel(Vector3.ZERO, 0.32, 0.20, (i + j) % 2 == 0))
+			done()
 			detail(true)
 			box(x - 0.11, x + 0.11, y - 0.36, y - 0.29, 0.24, 0.25, _c("second"))
 			detail(false)

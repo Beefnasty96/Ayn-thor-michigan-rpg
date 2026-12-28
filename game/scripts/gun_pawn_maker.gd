@@ -232,7 +232,9 @@ func any_gun(l: float, sides := 6) -> void:
 		stock = St.pick(rng, [MINTY, CANDY_WHITE, CANDY_RED])
 	elif c == GunPawn.COMPENSATOR and rng.randf() < 0.5:
 		stock = St.pick(rng, [SHINY, Color(0.80, 0.10, 0.07, K.ENAMEL / 255.0), REAL_GOLD])
+	thing(["hunting_rifle", "shotgun", "black_rifle", "lever_rifle", "musket"][kind])
 	long_gun(l, kind, stock, kind in [0, 2] and rng.randf() < 0.6, sides)
+	done()
 
 
 ## A revolver with its muzzle towards +x: from the back of the frame at 0 to the muzzle at l, the
@@ -659,6 +661,7 @@ func pistol(c: Vector3, l: float, turn := 0.0) -> void:
 	var metal: Color = GUNMETAL if not flashy else St.pick(rng, [SHINY, REAL_GOLD, Color(0.92, 0.52, 0.68, K.ENAMEL / 255.0), MINTY])
 	var grip: Color = POLYMER if rng.randf() < 0.6 else St.pick(rng, GUN_WOODS)
 	var t := l * 0.055
+	thing("handgun")
 	inside(Transform3D(Basis(Vector3.BACK, turn), c), func():
 		if rng.randf() < 0.35:
 			inside(Transform3D(Basis.IDENTITY, Vector3(-l * 0.5, l * 0.1, 0)), revolver.bind(l, metal, grip, 6))
@@ -667,6 +670,7 @@ func pistol(c: Vector3, l: float, turn := 0.0) -> void:
 		box(-l * 0.44, l * 0.42, -l * 0.02, l * 0.05, -t * 0.9, t * 0.9, grip if rng.randf() < 0.3 else metal.darkened(0.15))
 		post(Vector3(-l * 0.28, 0.0, 0), Vector2(l * 0.115, t), Vector3(-l * 0.38, -l * 0.46, 0), Vector2(l * 0.115, t), grip)
 		bar([Vector3(-l * 0.14, -l * 0.02, 0), Vector3(-l * 0.10, -l * 0.16, 0), Vector3(l * 0.06, -l * 0.15, 0), Vector3(l * 0.09, -l * 0.02, 0)], l * 0.016, metal, 4))
+	done()
 
 
 ## Something somebody needed money more than. On a shelf at (x, y, z), no wider than w and no higher than h.
@@ -680,64 +684,88 @@ func _one_thing(which: int, s: float, w: float, h: float) -> void:
 	var c := _tone(TOYS[rng.randi() % TOYS.size()], K.PLASTIC)
 	match which:
 		0: # a toaster
+			thing("toaster")
 			soft(-s * 0.42, s * 0.42, 0.01, s * 0.52, -s * 0.24, s * 0.24, s * 0.09, SHINY)
 			for q in 2:
 				box(-s * 0.28, s * 0.28, s * 0.515, s * 0.53, -s * 0.13 + s * 0.17 * q, -s * 0.05 + s * 0.17 * q, SOOT, TOP)
 			box(s * 0.42, s * 0.48, s * 0.28, s * 0.36, -s * 0.05, s * 0.05, SOOT)
+			done()
 		1: # a trumpet standing on its bell
+			thing("trumpet")
 			turned(0.0, 0.0, [Vector2(s * 0.24, 0.0), Vector2(s * 0.12, s * 0.10), Vector2(s * 0.045, s * 0.30), Vector2(s * 0.035, s * 0.96), Vector2(s * 0.06, s * 1.0)], 10, REAL_GOLD)
 			bar([Vector3(s * 0.04, s * 0.36, 0), Vector3(s * 0.19, s * 0.40, 0), Vector3(s * 0.19, s * 0.80, 0), Vector3(s * 0.04, s * 0.84, 0)], s * 0.03, REAL_GOLD, 5)
 			for q in 3:
 				rod(Vector3(s * 0.05, s * (0.48 + 0.10 * q), 0), Vector3(s * 0.26, s * (0.48 + 0.10 * q), 0), s * 0.022, St.BRASS, 5)
+			done()
 		2: # a lamp, once grand
+			thing("old_lamp")
 			turned(0.0, 0.0, [Vector2(s * 0.18, 0.0), Vector2(s * 0.16, s * 0.06), Vector2(s * 0.05, s * 0.14), Vector2(s * 0.13, s * 0.28), Vector2(s * 0.04, s * 0.50)], 10, REAL_GOLD.darkened(0.15))
 			turned(0.0, 0.0, [Vector2(s * 0.32, s * 0.50), Vector2(s * 0.18, s * 0.92), Vector2(0.0, s * 0.92)], 12, Color(0.92, 0.84, 0.66, K.CLOTH / 255.0))
+			done()
 		3: # a stereo
+			thing("stereo")
 			soft(-s * 0.48, s * 0.48, 0.0, s * 0.46, -s * 0.18, s * 0.18, s * 0.03, SOOT)
 			for e: float in [-1.0, 1.0]:
 				disc(Vector3(e * s * 0.28, s * 0.22, s * 0.18), s * 0.15, 0.006, DARK_STEEL, 12)
 			bar([Vector3(-s * 0.36, s * 0.46, 0), Vector3(-s * 0.34, s * 0.60, 0), Vector3(s * 0.34, s * 0.60, 0), Vector3(s * 0.36, s * 0.46, 0)], s * 0.02, SHINY, 4)
+			done()
 		4: # a bowling ball in its bag, or without
+			thing("bowling_ball")
 			orb(Vector3(0, s * 0.33, 0), Vector3.ONE * s * 0.33, _tone(TOYS[rng.randi() % TOYS.size()], K.ENAMEL), 14, 8)
 			for q in 3:
 				orb(Vector3(-0.05 * s + 0.05 * s * q, s * 0.60, s * 0.14 + 0.04 * s * (q % 2)), Vector3.ONE * s * 0.026, SOOT, 5, 4)
+			done()
 		5: # a trophy for second place
+			thing("trophy_cup")
 			box(-s * 0.18, s * 0.18, 0.0, s * 0.18, -s * 0.18, s * 0.18, SOOT)
 			turned(0.0, 0.0, [Vector2(s * 0.07, s * 0.18), Vector2(s * 0.03, s * 0.40), Vector2(s * 0.10, s * 0.50), Vector2(s * 0.20, s * 0.68), Vector2(s * 0.22, s * 0.88), Vector2(s * 0.17, s * 0.86)], 12, REAL_GOLD)
 			for e: float in [-1.0, 1.0]:
 				bar([Vector3(e * s * 0.20, s * 0.82, 0), Vector3(e * s * 0.34, s * 0.78, 0), Vector3(e * s * 0.30, s * 0.62, 0), Vector3(e * s * 0.15, s * 0.58, 0)], s * 0.02, REAL_GOLD, 4)
+			done()
 		6: # a drill
+			thing("power_drill")
 			soft(-s * 0.36, s * 0.24, s * 0.52, s * 0.80, -s * 0.11, s * 0.11, s * 0.05, c)
 			rod(Vector3(s * 0.24, s * 0.66, 0), Vector3(s * 0.52, s * 0.66, 0), s * 0.035, SHINY, 6)
 			post(Vector3(-s * 0.16, s * 0.14, 0), Vector2(s * 0.09, s * 0.08), Vector3(-s * 0.12, s * 0.54, 0), Vector2(s * 0.09, s * 0.08), SOOT)
 			soft(-s * 0.32, s * 0.06, 0.0, s * 0.18, -s * 0.12, s * 0.12, s * 0.03, SOOT)
+			done()
 		7: # a gnome
+			thing("garden_gnome")
 			turned(0.0, 0.0, [Vector2(s * 0.20, 0.0), Vector2(s * 0.22, s * 0.20), Vector2(s * 0.14, s * 0.44)], 10, Color(0.20, 0.36, 0.66, K.PLASTIC / 255.0))
 			orb(Vector3(0, s * 0.50, 0), Vector3.ONE * s * 0.13, PEACH, 9, 6)
 			orb(Vector3(0, s * 0.40, s * 0.08), Vector3(s * 0.13, s * 0.15, s * 0.08), WHITE, 9, 6)
 			turned(0.0, 0.0, [Vector2(s * 0.15, s * 0.56), Vector2(s * 0.07, s * 0.82), Vector2(0.0, s * 1.0)], 10, CANDY_RED)
+			done()
 		8: # books
 			_goods("books", -w * 0.42, w * 0.42, 0.0, h, -0.12, 0.10)
 		9: # a skull. Plastic, probably
+			thing("plastic_skull")
 			orb(Vector3(0, s * 0.46, 0), Vector3(s * 0.26, s * 0.28, s * 0.32), IVORY_PAWN, 12, 8)
 			soft(-s * 0.14, s * 0.14, s * 0.04, s * 0.26, -s * 0.05, s * 0.24, s * 0.04, IVORY_PAWN)
 			for e: float in [-1.0, 1.0]:
 				orb(Vector3(e * s * 0.11, s * 0.45, s * 0.25), Vector3.ONE * s * 0.075, SOOT, 7, 5)
 			box(-s * 0.11, s * 0.11, s * 0.14, s * 0.155, s * 0.24, s * 0.243, SOOT, FRONT)
+			done()
 		10: # a radio of the forties
+			thing("old_radio")
 			soft(-s * 0.40, s * 0.40, 0.0, s * 0.56, -s * 0.18, s * 0.18, s * 0.10, Color(0.40, 0.24, 0.13, K.WALNUT / 255.0))
 			box(-s * 0.30, s * 0.04, s * 0.12, s * 0.44, s * 0.18, s * 0.185, Color(0.76, 0.64, 0.42, K.TWEED / 255.0), FRONT)
 			disc(Vector3(s * 0.20, s * 0.32, s * 0.18), s * 0.11, 0.008, IVORY_PAWN, 12)
+			done()
 		11: # a helmet for a motorcycle somebody else pawned
+			thing("motorcycle_helmet")
 			orb(Vector3(0, s * 0.34, 0), Vector3(s * 0.32, s * 0.34, s * 0.36), _tone(TOYS[rng.randi() % TOYS.size()], K.ENAMEL), 14, 8)
 			orb(Vector3(0, s * 0.36, s * 0.14), Vector3(s * 0.24, s * 0.13, s * 0.24), SOOT, 12, 6)
+			done()
 		_: # a box with the rest
 			_carton_of(s)
 
 
 func _carton_of(s: float) -> void:
+	thing("carton")
 	box(-s * 0.45, s * 0.45, 0.0, s * 0.55, -s * 0.30, s * 0.30, Color(0.72, 0.56, 0.38, K.CARTON / 255.0))
 	print_front(-s * 0.20, s * 0.20, s * 0.08, s * 0.48, s * 0.302, W.of(W.GP_TICKET))
+	done()
 
 
 ## Something behind glass, or on a shelf at y0 with room up to y1.
@@ -747,8 +775,10 @@ func gp_show(what: String, x0: float, x1: float, y0: float, y1: float, z0: float
 		var deep := z1 - z0
 		var rise := minf(y1 - y0, deep * 0.45)
 		var n := Vector3(0, deep, rise).normalized()
+		var since := _b.v.size()
 		quad(Vector3(x0, y0 + 0.01, z1), Vector3(x1, y0 + 0.01, z1), Vector3(x1, y0 + 0.01 + rise, z0), Vector3(x0, y0 + 0.01 + rise, z0), n, W.of(layer),
 			Vector2(0, 0), Vector2((x1 - x0) / tile, 0), Vector2((x1 - x0) / tile, count), Vector2(0, count))
+		goods({W.GP_RINGS: "gp_rings", W.GP_WATCHES: "gp_watches", W.GP_COINS: "gp_coins", W.GP_PHONES: "gp_phones", W.GP_KNIVES: "gp_knives"}[layer], since, x0, x1, 0, 1.0 / tile)
 	match what:
 		"rings": lean.call(W.GP_RINGS, 0.50, 1.0)
 		"watches": lean.call(W.GP_WATCHES, 0.50, 1.0)
@@ -773,7 +803,10 @@ func gp_show(what: String, x0: float, x1: float, y0: float, y1: float, z0: float
 		"hunt": stock(x0, x1, y0, y1 - y0, z0, z1, W.GP_HUNT)
 		"used": stock(x0, x1, y0, y1 - y0, z0, z1, W.GP_USED)
 		"pledges": stock(x0, x1, y0, y1 - y0, z0, z1, W.GP_PLEDGES)
-		"games": patch(x0, x1, y0, y0 + minf(y1 - y0, 0.30), z1, print_of(K.G_GAMES), 0.0, maxf(0.5, roundf((x1 - x0) / 0.6) * 0.5), 0.0, 0.5)
+		"games":
+			var since := _b.v.size()
+			patch(x0, x1, y0, y0 + minf(y1 - y0, 0.30), z1, print_of(K.G_GAMES), 0.0, maxf(0.5, roundf((x1 - x0) / 0.6) * 0.5), 0.0, 0.5)
+			goods("g_games", since, x0, x1, 0, maxf(0.5, roundf((x1 - x0) / 0.6) * 0.5) / (x1 - x0))
 		"cans":
 			var n := maxi(2, int((x1 - x0) / 0.20))
 			for q in n:
@@ -782,11 +815,13 @@ func gp_show(what: String, x0: float, x1: float, y0: float, y1: float, z0: float
 				var a := lerpf(x0, x1, float(q) / n) + 0.01
 				var b := lerpf(x0, x1, float(q + 1) / n) - 0.01
 				var c := Color(0.27, 0.31, 0.19, K.ENAMEL / 255.0).lightened(rng.randf() * 0.08)
+				thing("ammo_can")
 				box(a, b, y0, y0 + 0.17, z0, z1, c, ALL & ~BOTTOM)
 				box(a - 0.004, b + 0.004, y0 + 0.155, y0 + 0.185, z0 - 0.004, z1 + 0.004, c.darkened(0.12))
 				detail(true)
 				box(a + 0.03, b - 0.03, y0 + 0.05, y0 + 0.07, z1, z1 + 0.002, YELLOW, FRONT)
 				detail(false)
+				done()
 		_:
 			var x := x0
 			while x < x1 - 0.12:
@@ -881,8 +916,10 @@ func _impulse(x: float, y: float, z: float) -> void:
 				bar([Vector3(x + 0.05 * cos(q * 1.26), y + 0.06, z + 0.05 * sin(q * 1.26)), Vector3(x + 0.09 * cos(q * 1.26 + 0.4), y + 0.08, z + 0.09 * sin(q * 1.26 + 0.4)), Vector3(x + 0.09 * cos(q * 1.26 + 0.8), y + 0.05, z + 0.09 * sin(q * 1.26 + 0.8))], 0.013, SHRIMP, 5)
 		_:
 			# A box of single shells.
+			thing("ammo_shells")
 			box(x - 0.09, x + 0.09, y, y + 0.07, z - 0.07, z + 0.07, _t("line"))
 			print_top(x - 0.082, x + 0.082, z - 0.062, z + 0.062, y + 0.071, W.of(W.GP_BRASS))
+			done()
 
 
 ## The boards over the counter, side by side.
@@ -1086,23 +1123,33 @@ func _hand_tool(x: float, y: float, z: float) -> void:
 	var c: Color = St.pick(rng, [Color(0.80, 0.14, 0.10, K.PLASTIC / 255.0), Color(0.92, 0.68, 0.12, K.PLASTIC / 255.0), Color(0.14, 0.36, 0.62, K.PLASTIC / 255.0), Color(0.52, 0.34, 0.20, K.OAK / 255.0)])
 	match rng.randi() % 5:
 		0: # hammer
+			thing("hammer")
 			rod(Vector3(x, y - 0.14, z), Vector3(x, y + 0.12, z), 0.013, c, 5)
 			box(x - 0.055, x + 0.055, y + 0.10, y + 0.135, z - 0.016, z + 0.016, STEEL)
+			done()
 		1: # wrench
+			thing("wrench")
 			box(x - 0.012, x + 0.012, y - 0.11, y + 0.09, z - 0.006, z + 0.006, SHINY)
 			hoop(Vector3(x, y + 0.11, z), 0.024, 0.008, SHINY, 8, 4)
 			hoop(Vector3(x, y - 0.13, z), 0.020, 0.008, SHINY, 8, 4)
+			done()
 		2: # saw
+			thing("handsaw")
 			quad(Vector3(x - 0.02, y - 0.17, z), Vector3(x + 0.03, y - 0.17, z), Vector3(x + 0.06, y + 0.08, z), Vector3(x - 0.05, y + 0.08, z), Vector3.BACK, STEEL, Vector2.ZERO, Vector2(0.1, 0), Vector2(0.1, 0.3), Vector2(0, 0.3))
 			soft(x - 0.055, x + 0.065, y + 0.07, y + 0.17, z - 0.012, z + 0.012, 0.01, c)
+			done()
 		3: # pliers
+			thing("pliers")
 			for s: float in [-1.0, 1.0]:
 				rod(Vector3(x + s * 0.035, y - 0.11, z), Vector3(x - s * 0.004, y + 0.04, z), 0.011, c, 5)
 				rod(Vector3(x - s * 0.004, y + 0.04, z), Vector3(x + s * 0.010, y + 0.11, z), 0.011, STEEL, 5)
+			done()
 		_: # a drill with its cord
+			thing("power_drill")
 			soft(x - 0.08, x + 0.05, y + 0.02, y + 0.09, z - 0.028, z + 0.028, 0.014, c)
 			rod(Vector3(x + 0.05, y + 0.055, z), Vector3(x + 0.12, y + 0.055, z), 0.008, STEEL, 5)
 			box(x - 0.055, x - 0.015, y - 0.09, y + 0.03, z - 0.02, z + 0.02, SOOT)
+			done()
 
 
 ## Televisions of every age, all on.
@@ -1372,6 +1419,7 @@ func _gp_mascot_stand() -> void:
 
 ## A bicycle along z, its front wheel at the front, r the wheels' radius.
 func bicycle(r: float, c: Color) -> void:
+	thing("bicycle")
 	var back := Vector3(0, r, r)
 	var front_ := Vector3(0, r, r * 4.1)
 	for p: Vector3 in [back, front_]:
@@ -1393,6 +1441,7 @@ func bicycle(r: float, c: Color) -> void:
 	soft(-0.06, 0.06, r * 2.48, r * 2.60, r * 1.45, r * 2.10, 0.02, SOOT)
 	rod(seat, seat + Vector3(0, r * 0.18, 0), 0.012, SHINY, 5)
 	disc_side(crank, r * 0.28, DARK_STEEL)
+	done()
 
 
 ## A thin wheel seen from the side.
@@ -1439,11 +1488,13 @@ func _gp_leafblower() -> void:
 
 
 func leaf_blower(c: Vector3, s: float) -> void:
+	thing("leaf_blower")
 	inside(Transform3D(Basis(Vector3.UP, 0.5), c), func():
 		soft(-s * 0.42, s * 0.12, 0.0, s * 0.50, -s * 0.20, s * 0.20, s * 0.10, HUNTER)
 		disc(Vector3(-s * 0.15, s * 0.25, s * 0.19), s * 0.17, s * 0.04, SOOT, 14)
 		limb(Vector3(s * 0.10, s * 0.20, 0), Vector3(s * 0.85, s * 0.10, 0), s * 0.095, s * 0.075, SOOT, 9)
 		bar([Vector3(-s * 0.36, s * 0.48, 0), Vector3(-s * 0.26, s * 0.68, 0), Vector3(s * 0.02, s * 0.66, 0), Vector3(s * 0.10, s * 0.46, 0)], s * 0.045, SOOT, 6))
+	done()
 
 
 func _gp_spittoon() -> void:
@@ -1716,10 +1767,12 @@ func _gp_booth() -> void:
 
 
 func _muffs(x: float, y: float, z: float) -> void:
+	thing("ear_muffs")
 	var c := _tone(TOYS[rng.randi() % TOYS.size()], K.PLASTIC)
 	for s: float in [-1.0, 1.0]:
 		orb(Vector3(x + s * 0.075, y + 0.045, z), Vector3(0.032, 0.045, 0.040), c, 8, 6)
 	bar([Vector3(x - 0.075, y + 0.07, z), Vector3(x - 0.055, y + 0.15, z), Vector3(x, y + 0.175, z), Vector3(x + 0.055, y + 0.15, z), Vector3(x + 0.075, y + 0.07, z)], 0.009, SOOT, 5)
+	done()
 
 
 ## Paper on a frame; the light behind it comes through where it was hit.
@@ -1918,12 +1971,14 @@ func _gp_crates() -> void:
 			if row == 0 or rng.randf() < 0.75:
 				var c := Color(0.42, 0.40, 0.24, K.PLANKS / 255.0) if rng.randf() < 0.6 else Color(0.62, 0.48, 0.32, K.PLANKS / 255.0)
 				var i := rng.randf_range(0.0, 0.03)
+				thing("ammo_crate")
 				box(x + 0.01 + i, x + w - 0.01 - i, y, y + 0.27, 0.02, _dp - 0.03, c)
 				for e: float in [x + 0.05 + i, x + w - 0.11 - i]:
 					box(e, e + 0.06, y, y + 0.275, 0.015, _dp - 0.022, c.darkened(0.2))
 				detail(true)
 				patch(x + w * 0.28, x + w * 0.28 + 0.36, y + 0.06, y + 0.21, _dp - 0.027, W.of(W.GP_AMMO_B, 0.8), 0.0, 0.6, 0.0, 1.0)
 				detail(false)
+				done()
 			x += w
 		y += 0.28
 		row += 1

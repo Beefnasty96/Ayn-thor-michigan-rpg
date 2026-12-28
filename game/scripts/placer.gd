@@ -183,7 +183,8 @@ func put() -> bool:
 func _aim() -> void:
 	var eye := player.eyes()
 	where = _spot(eye, eye - player.camera.global_transform.basis.z * REACH)
-	_ghost.visible = true
+	# Something big that can't go anywhere would only be in the way of the eyes.
+	_ghost.visible = not where.is_empty() or (_look.box as AABB).get_longest_axis_size() < 0.6
 	if where.is_empty():
 		_ghost.global_transform = Transform3D(Basis(Vector3.UP, player.rotation.y + PI + turn), eye - player.camera.global_transform.basis.z * 1.1 - Vector3.UP * (_look.box as AABB).size.y * 0.5) * (_look.turn as Transform3D)
 	else:

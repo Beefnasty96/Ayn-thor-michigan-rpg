@@ -16,6 +16,7 @@ var searcher: Searcher
 var placer: Placer
 var good := 0
 var bad := 0
+var asked := {}
 
 
 func _check(what: String, ok: bool, more := "") -> void:
@@ -28,6 +29,7 @@ func _check(what: String, ok: bool, more := "") -> void:
 
 func run(main_: Node, args: Dictionary) -> void:
 	main = main_
+	asked = args
 	world = main.streamer
 	player = main.player
 	carry = main.carry
@@ -38,7 +40,8 @@ func run(main_: Node, args: Dictionary) -> void:
 	if what == "list":
 		_all_looks()
 	else:
-		await get_tree().create_timer(2.0).timeout
+		await _until(func(): return world.pending_count() == 0, 30.0)
+		await get_tree().create_timer(1.0).timeout
 		var it := await _go_in(args.get("in", "house"))
 		if it.is_empty():
 			_check("somewhere to go in", false)
@@ -55,8 +58,10 @@ func run(main_: Node, args: Dictionary) -> void:
 ## Waits until something is so, in real time: what worker threads do takes as long as it takes.
 func _until(so: Callable, seconds: float) -> void:
 	var t0 := Time.get_ticks_msec()
-	while not so.call() and Time.get_ticks_msec() - t0 < seconds * 1000.0:
+	RenderingServer.render_loop_enabled = false          # nobody sees these frames, and drawing them without a graphics card takes long
+	while not so.call() and Time.get_ticks_msec() - t0 < seconds * 4000.0:
 		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
 
 
 # ------------------------------------------------------------------ what there is
@@ -84,6 +89,30 @@ func _all_looks() -> void:
 		for e: Array in ItemKinds.GOODS[kind].slice(1):
 			if not Items.known(e[0]):
 				_check("goods " + kind, false, e[0])
+	# Every piece of furniture there is, three of each: what lies on it and in it must be things the game knows.
+	var met := {}
+	var rows := {}
+	var rng := RandomNumberGenerator.new()
+	for d: Dictionary in FurnitureCatalog.all():
+		for k in 3:
+			rng.seed = 77 + k
+			var m := SchoolMaker.new()
+			m.make(d, FurnitureCatalog.size(rng, d), FurnitureTest._look(rng, d, FurnitureCatalog.styles(d)[k % FurnitureCatalog.styles(d).size()]), Transform3D.IDENTITY, rng.randi())
+			for t: Dictionary in m.things:
+				met[t.id] = int(met.get(t.id, 0)) + 1
+				if not Items.known(t.id):
+					_check("a thing nobody knows: %s on %s" % [t.id, d.id], false)
+			for c: Dictionary in m.containers:
+				for g: Dictionary in c.get("goods", []):
+					rows[g.k] = int(rows.get(g.k, 0)) + 1
+					if not ItemKinds.GOODS.has(g.k):
+						_check("goods nobody knows: %s in %s" % [g.k, d.id], false)
+	_check("every piece of furniture", bad == 0, "%d kinds of loose things on them, %d kinds of goods" % [met.size(), rows.size()])
+	if asked.has("which"):
+		var names := met.keys()
+		names.sort()
+		print("THINGS ", names)
+		print("NEVER ", ItemKinds.ALL.keys().filter(func(id): return not met.has(id) and not ItemKinds.ALL[id].has("shelf")))
 
 
 # ------------------------------------------------------------------ getting there
@@ -451,15 +480,19 @@ func _views(it: Dictionary, path: String) -> void:
 	for _k in 8:
 		await get_tree().physics_frame
 	# Everything in a row on the floor, and one still in the hands.
-	var n := 0
-	while carry.list.size() > Carry.BELT.size() + 1:
-		var item: Dictionary = carry.list[-1]
-		carry.drop(item)
-		stash.put_down(item, player.global_position)
-		n += 1
 	var down := player.global_position - player.global_basis.z * 1.1
+	var small := {}
+	var n := 0
+	for item: Dictionary in carry.list.slice(Carry.BELT.size()):
+		if small.is_empty() and (ItemLooks.of(item).box as AABB).get_longest_axis_size() < 0.4:
+			small = item
+			continue
+		carry.drop(item)
+		if n < 9 and (ItemLooks.of(item).box as AABB).get_longest_axis_size() < 0.5:
+			stash.put_down(item, down - player.global_basis.z * 0.5)
+			n += 1
 	await _look(down)
-	placer.begin(carry.list[-1])
+	placer.begin(small)
 	await _save(path, "5_placing")
 	placer.put()
 	await _save(path, "6_floor")

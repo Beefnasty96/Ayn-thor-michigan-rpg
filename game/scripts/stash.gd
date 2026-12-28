@@ -61,6 +61,8 @@ func _stock(c: Dictionary, list: Array) -> void:
 	var room := float(c.lb) * 0.95 - Items.weight_of(list)
 	full[c.key] = {}
 	for g: Dictionary in c.goods:
+		if g.get("also", false):
+			continue
 		for _k in int(g.n):
 			var id := ItemKinds.one_of(g.k, rng)
 			var it := Items.make(id, {"v": rng.randi() % 8})
@@ -84,7 +86,8 @@ func changed(c: Dictionary) -> void:
 		have[kind] = int(have.get(kind, 0)) + int(it.get("n", 1))
 	var most := {}
 	for g: Dictionary in c.goods:
-		most[g.k] = int(most.get(g.k, 0)) + int(g.n)
+		if not g.get("also", false):
+			most[g.k] = int(most.get(g.k, 0)) + int(g.n)
 	var left := {}
 	for kind: String in most:
 		var part := float(have.get(kind, 0)) / maxf(float(full[c.key].get(kind, 0)), 1.0)

@@ -114,7 +114,9 @@ func _wj_bottlebin() -> void:
 		var x := rng.randf_range(0.12, _w - 0.12)
 		var z := rng.randf_range(0.12, _dp - 0.12)
 		var tip := Vector3(x + rng.randf_range(-0.1, 0.1), _h + rng.randf_range(0.0, 0.10), z + rng.randf_range(-0.1, 0.1))
+		thing("empty_bottle")
 		rod(Vector3(x, _h - 0.12, z), tip, 0.035, Color([Color(0.20, 0.42, 0.22), Color(0.42, 0.24, 0.12), Color(0.80, 0.82, 0.84), Color(0.76, 0.16, 0.14)][k % 4], K.PLASTIC / 255.0), 7)
+		done()
 
 
 func _wj_coffeebar() -> void:
@@ -149,6 +151,7 @@ func _wj_coffeebar() -> void:
 
 
 func _wj_beans() -> void:
+	holds("g_coffee", 12)
 	box(0, _w, 0, 0.62, 0, _dp, DARK_WOOD, SIDES | TOP)
 	box(0, _w, 0.62, _h, 0, 0.04, DARK_WOOD)
 	var n := int(_w / 0.24)
@@ -192,7 +195,9 @@ func _wj_cards() -> void:
 		var z := _dp - 0.06 - k * 0.065
 		box(0.03, _w - 0.03, y - 0.02, y, 0.04, z, CREAM, FRONT | TOP)
 		var u := rng.randf()
+		var since := _b.v.size()
 		patch(0.04, _w - 0.04, y, y + 0.17, z - 0.03, print_of(K.MAGAZINES if k % 3 == 2 else K.G_GAMES), u, u + _w, 0.0, 0.17)
+		goods("cards", since, 0.04, _w - 0.04, 0, _w / (_w - 0.08))
 	box(0, _w, _h - 0.02, _h + 0.02, 0, 0.24, PINE)
 
 
@@ -207,7 +212,9 @@ func _wj_magazines() -> void:
 		var z := _dp - 0.04 - k * 0.07
 		box(0.01, _w - 0.01, y - 0.02, y + 0.03, z, z + 0.02, WINE, FRONT | TOP)
 		var u := rng.randf()
+		var since := _b.v.size()
 		patch(0.02, _w - 0.02, y, y + 0.26, z - 0.01, print_of(K.MAGAZINES), u, u + _w, 0.0, 0.30)
+		goods("magazines", since, 0.02, _w - 0.02, 0, _w / (_w - 0.04))
 
 
 func _wj_balloons() -> void:
@@ -219,10 +226,12 @@ func _wj_balloons() -> void:
 		var a := k * 2.4
 		var p := Vector3(_w * 0.4 + cos(a) * (0.12 + 0.05 * k), 2.05 + (k * 37 % 9) * 0.06, _dp * 0.5 + sin(a) * (0.08 + 0.04 * k))
 		var c := Color(TOYS[k % TOYS.size()], K.ENAMEL / 255.0)
+		thing("balloon")
 		turned(p.x, p.z, [Vector2(0.01, p.y - 0.17), Vector2(0.10, p.y - 0.08), Vector2(0.14, p.y + 0.03), Vector2(0.10, p.y + 0.13), Vector2(0.0, p.y + 0.17)], 9, c)
 		detail(true)
 		rod(Vector3(_w * 0.4, _h, _dp * 0.5), Vector3(p.x, p.y - 0.17, p.z), 0.003, WHITE, 3)
 		detail(false)
+		done()
 
 
 # ------------------------------------------------------------------ the fresh market
@@ -270,12 +279,16 @@ func _wj_pumpkins() -> void:
 		var x := _w * (0.16 + 0.68 * (k % 4) / 3.0) + rng.randf_range(-0.03, 0.03)
 		var z := _dp * (0.16 + 0.68 * (k / 4) / 3.0) + rng.randf_range(-0.03, 0.03)
 		if corn:
+			thing("corn_cob")
 			rod(Vector3(x - 0.10, _h - 0.16, z), Vector3(x + 0.10, _h - 0.10, z + rng.randf_range(-0.1, 0.1)), 0.035, Color(0.52, 0.66, 0.28, K.PLASTIC / 255.0) if k % 3 != 0 else YELLOW, 6)
+			done()
 			continue
 		var y := _h - 0.27 + rng.randf_range(0.0, 0.05)
 		var r := rng.randf_range(0.115, 0.145)
+		thing("pumpkin")
 		turned(x, z, [Vector2(r * 0.5, y), Vector2(r, y + r * 0.6), Vector2(r * 0.95, y + r * 1.1), Vector2(r * 0.4, y + r * 1.45), Vector2(0.02, y + r * 1.38)], 9, Color(0.88, rng.randf_range(0.38, 0.50), 0.10, K.PLASTIC / 255.0))
 		turned(x, z, [Vector2(0.018, y + r * 1.35), Vector2(0.012, y + r * 1.8), Vector2(0.0, y + r * 1.8)], 5, Color(0.34, 0.40, 0.18, K.PLASTIC / 255.0))
+		done()
 
 
 func _wj_cheese() -> void:
@@ -294,12 +307,16 @@ func _wj_cheese() -> void:
 				var z := mid + s * (mid * 0.62)
 				if rng.randf() < 0.55:
 					var r := rng.randf_range(0.09, 0.13)
+					thing("cheese_wheel")
 					turned(x, z, [Vector2(r, y), Vector2(r, y + 0.09), Vector2(0.0, y + 0.092)], 12, c)
 					if rng.randf() < 0.5:
 						turned(x, z, [Vector2(r * 0.9, y + 0.09), Vector2(r * 0.9, y + 0.17), Vector2(0.0, y + 0.172)], 12, c.darkened(0.1))
+					done()
 				else:
 					for q in 3:
+						thing("cheese")
 						box(x - 0.10, x + 0.10, y + q * 0.055, y + q * 0.055 + 0.05, z - 0.06, z + 0.06, Color(kinds[(q + rng.randi()) % 5], K.PLASTIC / 255.0), ALL & ~BOTTOM)
+						done()
 				detail(true)
 				box(x - 0.05, x + 0.05, y + 0.18, y + 0.25, z - 0.002, z + 0.002, WHITE)
 				detail(false)
@@ -348,6 +365,7 @@ func _wj_samples() -> void:
 
 
 func _wj_bulk() -> void:
+	holds("g_candy", 24)
 	box(0, _w, 0, 0.36, 0, _dp, DARK_WOOD, SIDES | TOP)
 	box(0, _w, 0.36, _h, 0, 0.05, DARK_WOOD, ALL)
 	for x: float in [0.0, _w]:
@@ -412,7 +430,9 @@ func _wj_barrel() -> void:
 	for k in (11 if not far else 4):
 		var a := k * TAU / (11 if not far else 4)
 		var g := Color([Color(0.12, 0.22, 0.14), Color(0.30, 0.06, 0.10), Color(0.74, 0.70, 0.46), Color(0.12, 0.12, 0.10)][rng.randi() % 4], K.PLASTIC / 255.0)
+		thing("wine")
 		turned(c.x + cos(a) * _w * 0.38, c.y + sin(a) * _w * 0.38, [Vector2(0.038, 0.87), Vector2(0.038, 1.05), Vector2(0.014, 1.11), Vector2(0.014, 1.17), Vector2(0.0, 1.17)], 7, g)
+		done()
 	for turn: float in [0.0, PI]:
 		inside(Transform3D(Basis(Vector3.UP, turn), Vector3(c.x, 0, c.y)), func(): _deal(0.0, 0.88, 0.02, 0.30))
 
@@ -443,10 +463,14 @@ func _wj_fishcase() -> void:
 			var y := 0.745 + 0.07 + row * 0.07
 			if rng.randf() < 0.7:
 				var c := Color([Color(0.56, 0.62, 0.68), Color(0.80, 0.42, 0.34), Color(0.46, 0.52, 0.40), Color(0.72, 0.68, 0.62)][rng.randi() % 4], K.HAMMERED / 255.0)
+				thing("fresh_fish")
 				soft(x - 0.12, x + 0.12, y - 0.03, y + 0.03, z - 0.045, z + 0.045, 0.03, c)
 				box(x + 0.11, x + 0.19, y - 0.005, y + 0.01, z - 0.06, z + 0.06, c.darkened(0.2), ALL & ~BOTTOM)
+				done()
 			else:
+				thing("fish_fillet")
 				soft(x - 0.13, x + 0.13, y - 0.02, y + 0.03, z - 0.07, z + 0.07, 0.02, Color(0.95, 0.52, 0.36, K.PLASTIC / 255.0))     # a fillet
+				done()
 			x += rng.randf_range(0.34, 0.42)
 	box(0, _w, _h - 0.07, _h, 0.0, 0.50, STEEL)
 	box(0.03, _w - 0.03, _h - 0.08, _h - 0.07, 0.10, 0.46, LAMP, BOTTOM)
@@ -501,11 +525,15 @@ func _wj_sleds() -> void:
 		var x := 0.10 + q * 0.17
 		var c := Color(TOYS[rng.randi() % TOYS.size()], K.PLASTIC / 255.0)
 		if q % 3 == 2:
+			thing("saucer_sled")
 			inside(Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(x, 0.40, _dp * 0.5)), func(): turned(0, 0, [Vector2(0.0, 0.03), Vector2(0.24, 0.02), Vector2(0.33, 0.07), Vector2(0.33, 0.09), Vector2(0.0, 0.05)], 14, c))
+			done()
 			continue
+		thing("sled")
 		inside(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(x, 0.03, _dp * 0.62)), func():
 			soft(-0.02, 0.02, 0.0, 1.20, -0.21, 0.21, 0.018, c)
 			soft(-0.02, 0.06, 1.14, 1.32, -0.20, 0.20, 0.018, c))
+		done()
 
 
 func _wj_tent() -> void:
