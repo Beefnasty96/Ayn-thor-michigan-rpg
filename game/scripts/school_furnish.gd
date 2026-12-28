@@ -189,7 +189,8 @@ func _teacher(w: Dictionary) -> int:
 		var cs := Cat.size(rng, c)
 		_seat(c, cs, _look(c), S.strip(w, t + size.x * 0.5 - cs.x * 0.5, t + size.x * 0.5 + cs.x * 0.5, 0.98 - cs.z, 0.98), int(w.side), rng.randf_range(-0.4, 0.4))
 		return n
-	return _add("sc_teacherdesk", 1.0, "corner")
+	var there := _add("sc_teacherdesk", 1.0, "corner")
+	return there if there >= 0 else _loose("sc_teacherdesk")
 
 
 ## On wall w, its middle at t, y over the floor, if nothing is there. room: how much of the wall it may cover beside others.
@@ -410,6 +411,7 @@ func _kindergarten() -> void:
 	var d := _choose("sc_rug")
 	var size := Cat.size(rng, d)
 	size.x = minf(size.x, float(w.t1) - float(w.t0) - 1.2)
+	size.z = minf(size.z, (s.box.size.y if int(w.side) in [0, 2] else s.box.size.x) * 0.36)
 	var rug := S.strip(w, clampf(m - size.x * 0.5, float(w.t0) + 0.3, float(w.t1) - size.x - 0.3), clampf(m - size.x * 0.5, float(w.t0) + 0.3, float(w.t1) - size.x - 0.3) + size.x, 0.6, 0.6 + size.z)
 	if s.holds(rug):
 		_put(d, size, _look(d), rug, int(w.side))
@@ -417,7 +419,10 @@ func _kindergarten() -> void:
 	_add("sc_cubbies", 1.0)
 	_add("sc_cubbies", 0.9)
 	_add("sc_sinkcab", 0.9)
-	_rows(w, "sc_kidtable", 0.9 + size.z, 0.75, 0.75, 1, 0.6, 3, 0.7)
+	if _rows(w, "sc_kidtable", 0.9 + size.z, 0.75, 0.75, 1, 0.6, 3, 0.7) == 0:
+		# Narrow or crooked: wherever one fits.
+		for _n in clampi(int(s.area / 14.0), 1, 3):
+			_loose("sc_kidtable")
 	_teacher(w)
 	_add("sc_playkitchen", 0.95, "corner")
 	for _n in clampi(int(s.area / 18.0), 1, 4):
@@ -868,7 +873,10 @@ func _cafeteria() -> void:
 	# Tables in rows across the room.
 	var long := _side_wall(3 if s.box.size.x > s.box.size.y else 0)
 	var round := _hosp % 4 == 0
-	_rows(long, "sc_lunchround" if round else "sc_lunch", 1.5, 0.85, 1.0, 1 if s.area < 260.0 else 2, 1.5, 14, 1.35)
+	if _rows(long, "sc_lunchround" if round else "sc_lunch", 1.5, 0.85, 1.0, 1 if s.area < 260.0 else 2, 1.5, 14, 1.35) == 0:
+		for _n in clampi(int(s.area / 14.0), 1, 4):
+			if _loose("sc_lunch") < 0:
+				_loose("sc_lunchround")
 	_add_all([["bigbin", 1.0], ["sc_chairstack", 0.8], ["oplant", 0.4], ["bigbin", 0.7], ["sc_scrubber", 0.3]])
 	_hang("sc_menu", 2, false)
 	_hang("sc_mascot", 1, false)

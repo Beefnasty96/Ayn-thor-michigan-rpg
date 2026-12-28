@@ -106,6 +106,8 @@ func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary
 			slowest = maxi(slowest, ms)
 			no_stairs += int(int(r.get("floors", 0)) < mini(int(b.hosp.w.f), InteriorBuilder.MAX_FLOORS))
 			closed += int(r.get("closed", 0))
+			if int(r.get("closed", 0)) > 0:
+				print("     %d closed rooms in %s, %s, %d floors" % [r.closed, b.hosp.id, b.hosp.w.u, b.hosp.w.f])
 			for d: Dictionary in InteriorBuilder.all_doors(plan):
 				if absf(float(d.floor) - float(d.ground)) > 0.9 and d.get("use", "") in _ways() + ["side"]:
 					print("     %s door of %s is %.2f m over the ground" % [d.use, b.hosp.id, float(d.floor) - float(d.ground)])
