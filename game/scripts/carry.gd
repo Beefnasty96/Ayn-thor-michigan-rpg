@@ -13,6 +13,7 @@ const SLOTS := ["pack", "back", "belt1", "belt2"]
 const WORN := 0.3                    ## of its weight, for what is worn or hangs on somebody
 
 var player: Player
+var eater: Eater                     ## eats and opens what is in the lists
 var list: Array = []
 
 

@@ -1,0 +1,100 @@
+class_name FoodLoot
+extends RefCounted
+## What there is to eat behind the doors of kitchens: refrigerators, freezers, pantries, cupboards and cellar bins, and in the drawers
+## what opens a can. The same things in every game, and fewer where others have been before (Ransack). What stands on open
+## shelves is not from here: see Stash._stock().
+
+## How much is left where nobody was, where some took what they needed, and where everybody did.
+const LEFT := {Ransack.SPARED: 1.0, Ransack.PICKED: 0.45, Ransack.LOOTED: 0.16}
+const FRIDGE := {"milk_jug": 0.6, "juice": 0.5, "eggs": 0.6, "butter": 0.6, "cheese": 0.7, "yogurt": 0.6, "lunch_meat": 0.5, "hot_dogs": 0.4, "bacon": 0.35, "chicken": 0.3, "ground_beef": 0.35,
+	"lettuce": 0.4, "carrot": 0.8, "celery": 0.3, "apple": 0.5, "bell_pepper": 0.4, "tomato": 0.5, "cucumber": 0.35, "broccoli": 0.3, "strawberries": 0.25, "grapes": 0.25, "blueberries": 0.15, "lemon": 0.25,
+	"mushrooms": 0.15, "green_onions": 0.15, "jam": 0.35, "pickles": 0.35, "soda_can": 0.9, "beer_bottle": 0.6, "water_small": 0.5, "cream": 0.2, "potato_salad": 0.15, "whipped_cream": 0.12, "jar_sauce": 0.15}
+const MINI := {"soda_can": 1.5, "beer_bottle": 0.8, "water_small": 1.0, "yogurt": 0.5, "cheese": 0.3, "lunch_meat": 0.2, "energy_drink": 0.5, "juice": 0.2, "apple": 0.3}
+const FREEZER := {"frozen_pizza": 0.9, "frozen_vegetables": 0.8, "frozen_dinner": 1.0, "ice_cream": 0.5, "fish_sticks": 0.4, "ground_beef": 0.5, "chicken": 0.5, "pork_chops": 0.2, "ice_cream_bar": 0.6, "steak": 0.2}
+## Also in pantries and cupboards, next to what the row "pantry" of ItemKinds.GOODS says.
+const DRY := {"chips": 0.4, "cookies": 0.4, "peanut_butter": 0.5, "jam": 0.2, "bread": 0.5, "sugar": 0.3, "mac_cheese": 0.6, "oatmeal": 0.3, "candy_bar": 0.3, "tea": 0.2, "coffee": 0.3, "potato": 0.9, "onion": 0.6,
+	"garlic": 0.2, "sweet_potato": 0.3, "bagels": 0.2, "popcorn_bag": 0.2, "pretzels": 0.2, "can_condensed_milk": 0.15}
+const KEEP_OUT := ["morgue", "blood", "lab", "medicine", "vaccine", "specimen"]
+
+
+static func put_in(c: Dictionary, list: Array) -> void:
+	var n := String(c.name).to_lower()
+	var room: String = c.get("room", "")
+	var kitchen := room in ["kitchen", "dining", "break"] or room == ""
+	if KEEP_OUT.any(func(w): return n.contains(w)):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(c.key) + "/food")
+	var much := left_in(c)
+	var cans := 0
+	var from := {}
+	var times := 0.0
+	if n.contains("mini fridge"):
+		from = MINI
+		times = 0.7
+	elif n.contains("freezer") or String(c.get("part", "")) == "freezer":
+		from = FREEZER
+		times = 1.6 if n.contains("chest") or n.contains("upright") else 0.7
+	elif n.contains("refrigerator"):
+		from = FRIDGE
+		times = 1.0
+	elif n.contains("potato bin"):
+		from = {"potato": 14.0, "onion": 4.0, "sweet_potato": 2.0, "carrot": 3.0}
+		times = 1.0
+	elif n.contains("apple crate"):
+		from = {"apple": 16.0, "pear": 3.0}
+		times = 1.0
+	elif n.contains("pickling crock"):
+		from = {"jar_kraut": 3.0}
+		times = 1.0
+	elif n.contains("pantry") or n.contains("hoosier") or n.contains("jelly cupboard"):
+		from = DRY
+		times = 1.1
+		cans = rng.randi_range(6, 16)
+	elif kitchen and room != "dining" and n.contains("drawers") and not n.contains("file"):
+		_drawer(rng, c, list)
+		return
+	elif room == "kitchen" and n.contains("cabinet") and not _no_food(n):
+		# Dishes are in the others.
+		if rng.randf() < 0.45:
+			from = DRY
+			times = 0.25
+			cans = rng.randi_range(1, 7)
+	else:
+		return
+	for id: String in from:
+		var most: float = from[id] * times * much
+		var some := int(most) + int(rng.randf() < fmod(most, 1.0))
+		if most < 1.0 and some > 0 and id in ["carrot", "soda_can", "beer_bottle", "potato", "apple", "yogurt", "onion"]:
+			some = rng.randi_range(1, 5)
+		for _k in some:
+			_put(c, list, id, rng)
+	for _k in roundi(cans * much * rng.randf_range(0.8, 1.2)):
+		_put(c, list, ItemKinds.one_of("pantry", rng), rng)
+
+
+## A can opener or a knife is what everybody needs now: not all of them are gone.
+static func _drawer(rng: RandomNumberGenerator, c: Dictionary, list: Array) -> void:
+	var much := lerpf(0.45, 1.0, left_in(c))
+	if rng.randf() < 0.50 * much:
+		_put(c, list, "can_opener", rng)
+	if rng.randf() < 0.60 * much:
+		_put(c, list, "kitchen_knife", rng)
+
+
+static func _no_food(n: String) -> bool:
+	return ["sink", "stove", "medicine", "file", "filing", "bath", "toilet", "linen", "first aid", "key"].any(func(w): return n.contains(w))
+
+
+## 0 to 1. A box or a cupboard with no known fate had some visitors, too.
+static func left_in(c: Dictionary) -> float:
+	var props: Props = (c.props as WeakRef).get_ref() if c.has("props") else null
+	if props == null or not c.has("piece") or int(c.piece) >= props.made.size():
+		return LEFT[Ransack.PICKED]
+	return LEFT.get(props.made[c.piece].get("fate", Ransack.SPARED), LEFT[Ransack.PICKED])
+
+
+static func _put(c: Dictionary, list: Array, id: String, rng: RandomNumberGenerator) -> void:
+	var it := Items.make(id, {"v": rng.randi() % 8})
+	if Items.weight_of(list) + Items.weight(it) <= float(c.lb) * 0.95:
+		Items.add(list, it)

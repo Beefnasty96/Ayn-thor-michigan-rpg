@@ -98,6 +98,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | ... put the picked thing on your back or your belt, or take it off | R3 | F |
+| ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
 | The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
 | Menu of the door or window you look at | X | E |
@@ -1053,14 +1054,14 @@ falls or rolls: it stays where and how you put it.
 * **Bottles, jugs and cups** (`ItemKinds.VESSELS`, 48 kinds). Each holds so many fluid ounces of one liquid: a bottle of water
   16.9, a mug 12, a gallon jug 128, a bucket 3 gallons, a gas can 5 gallons. The list says what is in it and how much, and
   it weighs what is in it. A bottle of soda with something else in it, or nothing, is a plastic bottle. Gas from a car's tank
-  or a pump goes into whatever you carry that is empty or has gas in it, a gas can first. Filling with water, drinking,
-  pouring from one to another and boiling are still to come.
+  or a pump goes into whatever you carry that is empty or has gas in it, a gas can first. Filling with water, pouring from
+  one to another and boiling are still to come.
 * **Putting down** (`placer.gd`). Y in a list: the thing shows where you look, green where it can go: on the floor, a table,
   a shelf, another box, or on a wall if it can hang. L1 and R1 turn it. A puts it there.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
   saved (`user://things.dat`), and so are the cars you did something to. A new survivor finds the things of the one before
   where they died.
-* **Not yet:** food can't be eaten and medical supplies in the world aren't the ones the health page uses; guns other than
+* **Not yet:** medical supplies in the world aren't the ones the health page uses; guns other than
   the pistol and boxes of ammunition are only things; barns, tree houses, campgrounds and bunkers keep their old loot.
 
 **Code.** `furniture_kit.gd` `thing()` ... `done()` mark what a maker draws in between as one thing; `goods()` in
@@ -1073,6 +1074,32 @@ Automated checks (`item_test.gd`), with `godot --headless --fixed-fps 60 --path 
 `--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, bags, bottles, the inventory button, what is worn, walks away
 and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
 `--items=reach`. Pictures: `--items=views --shot=out.png` without `--headless`.
+
+## Food, hunger and weight
+
+What you eat is counted in calories, as in reality, and so is all you do. Hunger runs in real time, and weight comes and goes
+ten times faster than in reality.
+
+* **Food** (`foods.gd`). 207 kinds with weight, calories and portions as in reality: 61 of them in cans, and 47 fresh
+  vegetables and fruits that have a model of their own (`_look_veg` in `item_maker.gd`). Shelves, produce stands and crates of the
+  stores hold them, and in kitchens the refrigerators, freezers, pantries, cupboards and potato bins (`food_loot.gd`), fewer
+  where others have been before. The lists show the calories of all food.
+* **Eating** (`eater.gd`). R3 (F on a keyboard) in the inventory or a searched cupboard eats or drinks a portion of the picked food. It takes
+  a few seconds. A stomach holds 3.5 lb of food. Raw meat, dough and the like have to be cooked first, which can't be done yet.
+* **Cans** need a can opener (3 seconds) or a knife (8 seconds). A knife slips 15 times in 100 and cuts the left hand, unless a glove
+  stops it. Half of the kitchens' drawers have an opener, a few more a knife.
+* **Fresh food spoils**, ten times faster than in reality: a tomato is rotten after a day or two of play, a potato keeps for more than a week.
+  A shut can keeps forever, an open one some hours. Rotten and raw food make you sick; the first press only warns.
+  Only time in the game counts (`Foods.clock`, kept in `things.dat`).
+* **Hunger** (`nourishment.gd`). A day of standing, walking and sleeping uses 2,400 to 3,000 calories; running, fighting and heavy loads use
+  more, and so does a heavy body. Without food you are peckish after four hours, hungry after seven, very hungry after ten and starving
+  after a day: weaker, sooner out of breath, and wounds hardly heal.
+* **Weight.** What is eaten beyond 1,500 calories in reserve becomes weight, and with nothing left the body lives off itself: about 3 lb a day
+  for 1,200 calories too many or too few. Thin people are weak, heavy ones slow and out of breath. It shows on the body, and the page Health says
+  how much you weigh. Who never eats dies after some twelve days of play.
+
+Automated checks (`food_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--food=rules` or `--food=1`.
+Pictures: `--food=sheet`, `--food=body` or `--food=views` with `--shot=out.png`, without `--headless`.
 
 ## Moving furniture, and a truck as a base
 

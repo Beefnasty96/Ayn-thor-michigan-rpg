@@ -414,7 +414,7 @@ func _bags() -> void:
 	Items.pour_out(soda, 99.0)
 	var none := [Items.title(soda), Items.note(soda), Items.weight(soda)]
 	var went := Items.pour_in(soda, "gas", 99.0)
-	_check("a bottle", absf(full - 1.4) < 0.05 and some[0] == "Bottle of soda" and some[1] == "12 / 20 oz" and some[2] < full - 0.4 and none[0] == "Plastic bottle"
+	_check("a bottle", absf(full - 1.4) < 0.05 and some[0] == "Bottle of soda" and some[1] == "12 / 20 oz   140 cal" and some[2] < full - 0.4 and none[0] == "Plastic bottle"
 		and none[1] == "empty" and none[2] < 0.2 and went == 20.0 and Items.room(soda, "water") == 0.0 and Items.note(soda) == "gasoline   20 oz",
 		"%s; %s; %s, then %s" % [some, none, Items.note(soda), Items.title(soda)])
 	var can := Items.make("gas_can", {"fuel": 2.5})

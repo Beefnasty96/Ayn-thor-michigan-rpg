@@ -35,6 +35,7 @@ func of(c: Dictionary) -> Array:
 	var key: String = c.key
 	if not contents.has(key):
 		contents[key] = CarLoot.in_container(c)
+		FoodLoot.put_in(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]
@@ -86,7 +87,13 @@ func changed(c: Dictionary) -> void:
 		return
 	var have := {}
 	for it: Dictionary in contents[c.key]:
+		# (A can of soup may stand in a kitchen as well as in a shop.)
 		var kind: String = Items.info(it.id).get("shelf", "")
+		if not full[c.key].has(kind):
+			for k: String in full[c.key]:
+				if ItemKinds.in_row(k, it.id):
+					kind = k
+					break
 		have[kind] = int(have.get(kind, 0)) + int(it.get("n", 1))
 	var most := {}
 	for g: Dictionary in c.goods:
