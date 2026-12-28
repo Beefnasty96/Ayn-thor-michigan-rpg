@@ -131,6 +131,8 @@ func loaded() -> int:
 func put(in_hands: bool) -> void:
 	out = in_hands
 	reloading = false
+	_near_hold.rate = 1.0
+	_far_hold.rate = 1.0
 
 
 func reload() -> void:
@@ -144,12 +146,17 @@ func _start_reload() -> void:
 	_new_mag = false
 	_near_hold.hold("pistol_reload", 0.05)
 	_far_hold.hold("pistol_reload", 0.15)
+	_near_hold.rate = player.able.reload_rate()
+	_far_hold.rate = _near_hold.rate
 	_say("mag_out")
 
 
 func _end_reload() -> void:
 	reloading = false
 	_near_hold.hold("pistol_aim", 0.05)
+	_near_hold.rate = 1.0
+	_far_hold.rate = 1.0
+	player.skills.gain("reloading", 5.0)
 
 
 ## Pull the trigger once. False if nothing left the barrel.
@@ -168,7 +175,7 @@ func shoot() -> bool:
 	var from := muzzle()
 	var way := _barrel(from.origin)
 	# No two rounds or squeezes are the same.
-	var loose := Ballistics.GROUPING + (1.0 - aim) * 0.007 + (0.0025 if player.third_person else 0.0)
+	var loose := Ballistics.GROUPING + ((1.0 - aim) * 0.007 + (0.0025 if player.third_person else 0.0)) * player.able.shaking()
 	var side := way.cross(Vector3.UP).normalized()
 	way = way.rotated(side, randfn(0.0, loose)).rotated(side.cross(way), randfn(0.0, loose))
 	var speed := randfn(Ballistics.MUZZLE, Ballistics.MUZZLE_SPREAD)
@@ -234,7 +241,7 @@ func _on_screen() -> Transform3D:
 	var moving := Vector2(player.velocity.x, player.velocity.z).length() if player.is_on_floor() else 0.0
 	var bob := clampf(moving / Player.SPRINT_SPEED, 0.0, 1.0) * lerpf(1.0, 0.18, ads)
 	at += Vector3(sin(_step) * 0.012, -absf(cos(_step)) * 0.014, 0) * bob
-	if Input.is_action_pressed("sprint") and _since > 0.4:
+	if player.sprinting and _since > 0.4:
 		at += Vector3(-0.02, -0.03, 0.03) * bob
 		turn += Vector3(-0.25, 0.2, 0.05) * bob
 	turn.x += _kick.x
@@ -250,7 +257,7 @@ func _process(delta: float) -> void:
 	var fps := can and not player.third_person
 	_raise = move_toward(_raise, 1.0 if out and can else 0.0, delta * 4.5)
 	var want := out and can and not reloading and Input.is_action_pressed("aim")
-	aim = move_toward(aim, 1.0 if want else 0.0, delta * 6.0)
+	aim = move_toward(aim, 1.0 if want else 0.0, delta * 6.0 * player.able.aim_rate())
 	if can:
 		player.camera.fov = lerpf(FOV, FOV_AIM, smoothstep(0.0, 1.0, aim))
 		var trigger := Input.is_action_pressed("fire")
@@ -261,7 +268,7 @@ func _process(delta: float) -> void:
 	_reload_steps()
 
 	# The hands are never quite still.
-	var calm := lerpf(0.010, 0.0016, aim) * (1.0 + 1.5 * minf(player.velocity.length() / 5.0, 1.0))
+	var calm := lerpf(0.010, 0.0016, aim) * (1.0 + 1.5 * minf(player.velocity.length() / 5.0, 1.0)) * player.able.shaking()
 	_sway = Vector2(sin(_time * 0.9) + 0.6 * sin(_time * 2.3 + 1.0), sin(_time * 1.3 + 2.0) + 0.5 * sin(_time * 2.9)) * calm * 0.6
 	_step += Vector2(player.velocity.x, player.velocity.z).length() * delta * 1.9
 

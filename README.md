@@ -90,8 +90,9 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
 | First / third person | R3 | V |
 | Play as the man / the woman | D-pad left | C |
-| Change clothes / close | START | K |
-| In that menu: which part / next piece / next kind / something at random | D-pad up, down / left, right / L1 R1 / X | arrows / arrows / PgUp PgDn / X |
+| Health, skills and clothes / close | START | K |
+| There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
+| On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
 | Take all zombies away | hold D-pad up | hold G |
@@ -190,7 +191,8 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
 * **Moves so far.** People: idle, walk, run, fall, punch, and holding, aiming and reloading a pistol. Zombies: idle, walk, run, attack, hit, die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
   and `go(speed)`, which picks the walk or run and matches it to the speed (`game/scripts/character.gd`).
-  The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet.
+  The zombie you can call up (`zombie_show.gd`) goes through its moves until it is shot dead: it doesn't hunt yet,
+  but it goes for whoever comes within reach (see [Health](#health-stamina-and-skills)).
 * **A horde to test the limits** (`zombie_horde.gd`): hold D-pad down for 200 more, as often as you like. Half of them go into the
   buildings around you (those within about 40 m, on all floors) as long as there is room, the rest stand outside. As you walk, some of those
   out of sight move into the buildings you come to. The screen then shows how many
@@ -202,13 +204,51 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
 
 Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views --shot=out.png` for pictures.
 
+## Health, stamina and skills
+
+![Hurt: the figure, the bars and the warnings](docs/screenshots/health/1_hurt.jpg)
+![The health page](docs/screenshots/health/2_health_page.jpg)
+![What can be done for a wound](docs/screenshots/health/3_treating.jpg)
+![The skills page](docs/screenshots/health/4_skills_page.jpg)
+
+Made after Project Zomboid. Its numbers are used where they are known (shares of damage, odds of zombies, healing times, experience for each
+level); its days are minutes of play here.
+
+* **17 parts of the body**, each with its own health, wounds and bandage: head, neck, chest, belly, groin, and left and right upper arm, forearm,
+  hand, thigh, lower leg and foot. Nine kinds of wounds: scratch, laceration, deep wound, bite, glass in the wound, bullet wound, burn, broken bone, bruise.
+  They bleed, hurt, get infected and heal in 7 minutes (scratch) to 80 (broken bone with a splint).
+* **Treating them one by one** on the health page (START): take out glass or a bullet, clean and disinfect, stitch, put on a clean bandage, splint;
+  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. All of it is endless until
+  there are things to find.
+* **Every wound starts out dirty**, and what is dirty gets infected: about half of the cuts within 12 minutes, also under a bandage that went on without cleaning.
+  Cleaned first and then bandaged none do, as long as the bandage is changed when it is dirty. An infection hurts, keeps the wound from healing and
+  after about 10 minutes gets into the blood: sick, feverish, up to 45 % of the health gone. Cleaning stops it early, later it takes antibiotics as well.
+* **Spoiled food** (`player.health.eat_spoiled(how)`, 0 fresh to 1 rotten): felt after 3 minutes, sick and throwing up for a quarter of an hour, up to a
+  third of the health gone; three rotten meals kill. Nothing calls it yet: there is no food in the game so far.
+* **What is hurt can do less.** A bad leg limps and can't sprint, a bad arm swings weaker and slower, shakes when aiming and takes longer to reload.
+  Pain, weakness, being out of breath and a heavy load slow everything. `abilities.gd` is the one place that weighs all this.
+* **What hurts:** zombies within reach (`zombie_grabs.gd`: scratch, laceration or bite; clothes can keep them out, by their weight and by what they cover),
+  falls (from 2 m on; 6 m breaks legs, 8 m is mostly deadly), crashes with a vehicle, broken glass.
+* **The illness:** 7 % of scratches, 25 % of lacerations and every bite carry it. The first signs come after about 40 minutes, the end after 2 to 3 hours. There is
+  no cure. Whoever dies with it gets up again, in the same clothes.
+* **Breath:** sprinting, fighting, digging, climbing, paddling and swimming use it up, standing still brings it back. Somebody new sprints for a minute.
+* **Ten skills**, 0 to 10: strength, fitness, sprinting, nimble, axe, long blunt, aiming, reloading, first aid, mechanics (for the cars to come). One gets better at a thing by doing it.
+* **Dying** ends that survivor: A begins with a new one nearby, with skills from the start. Health, breath and skills are kept when the game closes (`user://survivor.json`).
+
+For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player.exert(breath, strength, fitness)`, `player.skills.gain("mechanics", 4.0)`,
+`player.skills.level("mechanics")`, `player.stamina.loads["tools"] = 12.0` for what is carried.
+
+**Check:** `--headless --fixed-fps 60 -- --health=1` (the rules many times over, then the game with the Thor's buttons), `--health=rules` (only the rules),
+`--health=walk --at=LON,LAT` (does running about there hurt?); pictures with `--health=views --shot=out.png`.
+
 ## Clothes
 
 ![The menu](docs/screenshots/clothes/1_menu.jpg)
 ![300 zombies, each dressed differently](docs/screenshots/clothes/2_crowd_of_300.jpg)
 
 583 pieces for nine parts of the body (hat, face, neck, shirt, jacket, pants, shoes, gloves, bag) and ten hair styles, worn by the player and
-the zombies. START opens the menu; everything is there to try until it can be found in the world.
+the zombies. START opens the character screen, where clothes are the third page (L1 / R1); everything is there to try until it can be
+found in the world.
 
 * **Made light for crowds.** A dressed person is still one mesh with one material: `wardrobe.gd` sews the pieces onto the body, leaves out
   the skin nobody sees below them, and keeps what it sewed for the next zombie that looks the same. All pieces share one picture
@@ -219,7 +259,7 @@ the zombies. START opens the menu; everything is there to try until it can be fo
 * **Damage** goes through: bullets and blades meet the bare body, and wounds and cut limbs show on the clothes.
 * **Adding some:** a piece is one line in `tools/characters/catalog.py` (shape, colors, print, who wears it), a new shape a few lines in
   `garments.py`. `python3 tools/characters/wardrobe.py --out game` makes them all in about a minute; `--sheet DIR` also saves
-  pictures to look through. Every piece already has a weight and a warmth, which nothing uses yet.
+  pictures to look through. Every piece has a weight, which slows and protects (see [Health](#health-stamina-and-skills)), and a warmth, which nothing uses yet.
 
 Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
 `--clothes=views --count=300 --shot=out.png` for pictures.
@@ -323,7 +363,7 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
   window that somebody can reach, fit through and stand behind.
 * **Windows:** open, close, break, clear the glass, climb through. House, apartment and older town windows open, but about half
   of them are latched on the inside; shop fronts, offices and church windows only break. Climbing through a broken
-  window without clearing the glass cuts you, which is only a red flash for now: there is no health yet (`EntryMenu.cut_by_glass`).
+  window without clearing the glass cuts you (`EntryMenu.cut_by_glass`), unless your clothes hold; so can breaking one with the bare hand.
 * **Bullets and the axe** break windows too, and bullets fly on through the hole.
 * What was opened, unlocked or broken stays that way until the game is closed (there are no saves yet).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.

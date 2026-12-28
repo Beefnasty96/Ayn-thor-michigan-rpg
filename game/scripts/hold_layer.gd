@@ -9,6 +9,7 @@ var moves: AnimationPlayer
 var move := ""
 var time := 0.0
 var pause := 0.0                     ## seconds to stand still, as when an axe bites
+var rate := 1.0                      ## how fast the move goes
 var _tracks := {}                    ## move -> {bone: track}
 var _bones: PackedInt32Array         ## the chest and everything on it, parents first
 var _chest := -1
@@ -108,7 +109,7 @@ func _process(delta: float) -> void:
 	if pause > 0.0:
 		pause -= delta
 		return
-	time += delta
+	time += delta * rate
 	var a := moves.get_animation(move)
 	time = fmod(time, a.length) if a.loop_mode != Animation.LOOP_NONE else minf(time, a.length)
 	_fade = minf(_fade + delta * _fade_rate, 1.0)

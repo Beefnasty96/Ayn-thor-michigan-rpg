@@ -1,9 +1,9 @@
 class_name ClothesMenu
 extends CanvasLayer
-## What the player wears: START (K on a keyboard) shows them from the front, with a list of what is on each part of
-## the body. All clothes are there to try until they can be found in the world.
+## What the player wears, the third page of the character screen (CharacterScreen, START or K): shows them from the front,
+## with a list of what is on each part of the body. All clothes are there to try until they can be found in the world.
 ##   D-pad or left stick   up and down: which part, left and right: the next piece (hold to go on)
-##   L1 / R1   the next kind of piece      X   something at random      B or START   close
+##   LT / RT   the next kind of piece      X   something at random      B or START   close
 
 const ROWS := [["hair", "Hair"], ["hair_color", "Hair color"], ["hat", "Hat"], ["face", "Face"], ["neck", "Neck"], ["top", "Shirt"], ["outer", "Jacket"], ["bottom", "Pants"],
 	["feet", "Shoes"], ["hands", "Gloves"], ["back", "Bag"]]
@@ -30,11 +30,10 @@ func setup(player_: Player, others: Array) -> void:
 	player = player_
 	rivals = others
 	layer = 6
-	Player._bind("clothes", [Player._key(KEY_K), Player._btn(JOY_BUTTON_START)])
 	Player._bind("menu_left", [Player._key(KEY_LEFT), Player._key(KEY_A), Player._btn(JOY_BUTTON_DPAD_LEFT), Player._axis(JOY_AXIS_LEFT_X, -1)])
 	Player._bind("menu_right", [Player._key(KEY_RIGHT), Player._key(KEY_D), Player._btn(JOY_BUTTON_DPAD_RIGHT), Player._axis(JOY_AXIS_LEFT_X, 1)])
-	Player._bind("menu_before", [Player._key(KEY_PAGEUP), Player._btn(JOY_BUTTON_LEFT_SHOULDER)])
-	Player._bind("menu_after", [Player._key(KEY_PAGEDOWN), Player._btn(JOY_BUTTON_RIGHT_SHOULDER)])
+	Player._bind("menu_before", [Player._key(KEY_PAGEUP), Player._axis(JOY_AXIS_TRIGGER_LEFT, 1)])
+	Player._bind("menu_after", [Player._key(KEY_PAGEDOWN), Player._axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
 	Player._bind("menu_any", [Player._key(KEY_X), Player._btn(JOY_BUTTON_X)])
 
 
@@ -77,7 +76,8 @@ func open() -> void:
 	player.body.process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-func close() -> void:
+## `stays`: another page comes next, so the player keeps standing there.
+func close(stays := false) -> void:
 	if not is_open():
 		return
 	_menu.visible = false
@@ -86,7 +86,7 @@ func close() -> void:
 	player.set_third_person(_was_third)
 	player.camera.make_current()
 	player.dress_arms()
-	_asleep = 3                          # or the button that closed it would do something else, too
+	_asleep = 0 if stays else 3          # or the button that closed it would do something else, too
 
 
 ## In front of the player, closer if there is a wall.
@@ -173,6 +173,10 @@ func _process(delta: float) -> void:
 		return
 	_turn += Input.get_axis("look_left", "look_right") * delta * 2.5
 	_place_camera()
+	if Input.is_action_just_pressed("menu_before"):
+		step(-1, true)
+	elif Input.is_action_just_pressed("menu_after"):
+		step(1, true)
 	var dir := ""
 	for d in ["menu_up", "menu_down", "menu_left", "menu_right"]:
 		if Input.is_action_pressed(d, true) and (not d in ["menu_left", "menu_right"] or Input.get_action_strength(d) > 0.6):
@@ -207,20 +211,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
 		if not event.pressed:
 			_tap(event.position)
-	elif event.is_action_pressed("menu_no") or event.is_action_pressed("clothes"):
+	elif event.is_action_pressed("menu_no"):
 		close()
 	elif event.is_action_pressed("menu_any"):
 		surprise()
-	elif event.is_action_pressed("menu_before"):
-		step(-1, true)
-	elif event.is_action_pressed("menu_after"):
-		step(1, true)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("clothes") and _asleep == 0 and can_open():
-		open()
-		get_viewport().set_input_as_handled()
 
 
 ## On the touch screen: a line's left half goes back, its right half on.
@@ -300,7 +294,7 @@ func _build() -> void:
 		_list.add_child(line)
 	_sum = _label(col, 22, Color(0.86, 0.72, 0.46))
 	var pad := not Input.get_connected_joypads().is_empty()
-	_label(col, 20, Color(0.75, 0.73, 0.68)).text = "L1 / R1   Next kind      X   Surprise me      B   Close" if pad else "PgUp / PgDn   Next kind      X   Surprise me      Esc   Close"
+	_label(col, 20, Color(0.75, 0.73, 0.68)).text = "LT / RT   Next kind      X   Surprise me      B   Close" if pad else "PgUp / PgDn   Next kind      X   Surprise me      Esc   Close"
 
 
 func _label(to: Node, size: int, color: Color) -> Label:

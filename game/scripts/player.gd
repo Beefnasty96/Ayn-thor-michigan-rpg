@@ -38,6 +38,12 @@ var streamer: WorldStreamer
 var vehicle: Vehicle                 ## what we are riding, or null
 var hauling: Boat                    ## the boat whose rope we hold, or null
 signal said(what: String)            ## something to tell the player
+var skills := Skills.new()           ## how well they do things, player.skills.level("axe")
+var health := BodyHealth.new()       ## each limb and its wounds
+var stamina := Stamina.new(skills, health)       ## breath, and what they carry
+var able := Abilities.new(skills, health, stamina)       ## what all that lets them do now
+var sprinting := false
+var hands_off := false               ## a menu is open while riding: nobody steers
 var third_person := false
 var outfits := {}                    ## kind of body -> what it wears
 var _pitch := 0.0
@@ -69,14 +75,20 @@ var ladder: Ladders                  ## ways up to the roofs, and being on one
 var fences: FenceGates                ## knows the way over a fence
 var _lift := 0.0                     ## what we stand on is drawn this much above what we collide with
 var _solid_in := 0                   ## physics steps until we collide again after getting off
+var _softly := false                 ## out of the fly mode: the first landing doesn't hurt
+var _paces := 0.0                    ## walked, for the limp
+var _limp := 0.0                     ## how much lower the head is on the bad leg
 
 const EYE := Vector3(0, 1.65, 0)
 const TALL := 1.8
 const STOOP := 0.60                  ## how far down the player ducks in a low tunnel
 const SWIM_DEPTH := 1.25             ## deeper than this you float
 const BEHIND := Vector3(0.45, 0.15, 2.7)   ## the camera in third person, from the eyes
+const HARD_LANDING := 6.5            ## m/s: from this on it is worth telling
 ## Went through a window.
 signal climbed
+## Came down on the ground, so many m/s fast.
+signal landed(fast: float)
 
 
 
@@ -278,6 +290,7 @@ func dress_arms() -> void:
 func set_flying(on: bool) -> void:
 	_end_climb()
 	flying = on
+	_softly = true
 	velocity = Vector3.ZERO
 	# No collision while flying so you can cross the map freely.
 	collision_mask = 0 if on else 1 | FenceKit.OPEN_LAYER
@@ -358,7 +371,22 @@ func get_on(v: Vehicle) -> void:
 	_ride_tilt = Quaternion.IDENTITY
 	_chase_yaw = v.heading()
 	v.mount_rider(self)
+	if not v.crashed.is_connected(_on_crash):
+		v.crashed.connect(_on_crash)
 	set_third_person(third_person)
+
+
+func _on_crash(change: float) -> void:
+	if vehicle != null:
+		health.crash(change, vehicle.belted, "a crash with the %s" % vehicle.title.get_slice(" (", 0))
+
+
+## Physical work: costs so much breath (of 100) and trains the body, unless there is none left.
+func exert(breath: float, strength := 0.0, fitness := 0.0) -> void:
+	if stamina.step() < 4:
+		skills.gain("strength", strength)
+		skills.gain("fitness", fitness)
+	stamina.spend(breath)
 
 
 ## Step off beside the vehicle, on whichever side has room.
@@ -433,7 +461,7 @@ func _show_body() -> void:
 	_lift = lerpf(_lift, lift, 0.3)
 	if not body.visible:
 		if vehicle == null:
-			camera.position = EYE + Vector3.UP * (_lift - stoop)
+			camera.position = EYE + Vector3.UP * (_lift - stoop - _limp)
 		return
 	var local := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
 	var speed := local.length()
@@ -469,11 +497,17 @@ func _ride(delta: float) -> void:
 	v.lean = Input.get_action_strength("lean_forward") - Input.get_action_strength("lean_back")
 	v.handbrake = Input.is_action_pressed("handbrake")
 	if v is Boat:
-		(v as Boat).hard = Input.is_action_pressed("sprint")
+		(v as Boat).hard = Input.is_action_pressed("sprint") and not stamina.winded
 	if auto_move != Vector2.ZERO:
 		v.gas = maxf(-auto_move.y, 0.0)
 		v.brake = maxf(auto_move.y, 0.0)
 		v.steer_input = -auto_move.x
+	if hands_off:
+		v.gas = 0.0
+		v.brake = 0.0
+		v.steer_input = 0.0
+		v.lean = 0.0
+		v.handbrake = true
 	# Look straight ahead again a moment after the player stops looking around.
 	_look_idle += delta
 	if _look_idle > v.look_back and v.speed > 2.0:
@@ -536,6 +570,8 @@ func climb(way: Dictionary) -> void:
 		"path": [global_position + EYE, hole - dir * 0.30, hole + dir * 0.25, feet + EYE + Vector3.UP * 0.02]}
 	velocity = Vector3.ZERO
 	_shape.disabled = true
+	exert(4.0, 12.0, 8.0)
+	skills.gain("nimble", 2.0)
 	if streamer != null and not streamer.origin_shifted.is_connected(_shift_climb):
 		streamer.origin_shifted.connect(_shift_climb)
 
@@ -665,16 +701,31 @@ func _physics_process(delta: float) -> void:
 	if ladder != null and ladder.on:
 		ladder.move(delta)
 	elif climbing():
-		_climb_on(delta)
+		_climb_on(delta * able.climb())
 	else:
 		_move(delta)
 	if vehicle == null:
 		camera.rotation.x = _pitch + view_kick
+		_hobble(delta)
 	_see_daylight(delta)
 	_show_body()
 
 
+## The head sinks with every step on a leg that hurts.
+func _hobble(delta: float) -> void:
+	var bad := 1.0 - minf(health.leg("l"), health.leg("r"))
+	var fast := Vector2(velocity.x, velocity.z).length()
+	var sink := 0.0
+	if bad > 0.12 and fast > 0.4 and is_on_floor() and not climbing():
+		_paces += fast * delta / 1.25
+		sink = maxf(sin(_paces * TAU), 0.0) * minf(bad, 0.7) * 0.11
+	_limp = lerpf(_limp, sink, 1.0 - exp(-delta * 12.0))
+	if _climb.is_empty():
+		camera.rotation.z = _limp * (0.35 if health.leg("l") < health.leg("r") else -0.35)
+
+
 func _move(delta: float) -> void:
+	sprinting = false
 	if vehicle != null:
 		_ride(delta)
 		return
@@ -694,12 +745,14 @@ func _move(delta: float) -> void:
 		velocity = dir.limit_length(1.0) * speed
 		global_position += velocity * delta
 		return
-	var speed := SPRINT_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
+	var aiming := gun != null and gun.aim > 0.5
+	sprinting = Input.is_action_pressed("sprint") and move.length() > 0.3 and not aiming and hauling == null and able.can_sprint()
+	var speed := SPRINT_SPEED * able.sprint() if sprinting else WALK_SPEED * able.walk() * (able.aim_walk() if aiming else 1.0)
 	_hold_left = 0.2 if is_on_floor() or is_on_wall() else _hold_left - delta
 	var depth := _water_depth(delta)
 	speed *= lerpf(1.0, 0.5, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
 	if hauling != null:
-		speed = minf(speed, lerpf(3.2, WALK_SPEED, hauling.afloat))
+		speed = minf(speed, lerpf(3.2, WALK_SPEED, hauling.afloat) * able.pull())
 	var wish := (transform.basis * Vector3(move.x, 0, move.y)) * speed + _current * clampf(depth - 0.3, 0.0, 1.0)
 	if hauling != null:
 		# Not farther than the rope lets us, if the boat is stuck.
@@ -723,12 +776,20 @@ func _move(delta: float) -> void:
 			if not way.is_empty():
 				climb(way)
 				return
-			velocity.y = JUMP
+			velocity.y = JUMP * able.jump()
+			exert(1.5, 1.0, 2.0)
 	else:
 		velocity.y -= GRAVITY * delta * (0.25 if depth > SWIM_DEPTH - 0.25 else 1.0)
 	var before := global_position
 	var free := _whole(before)
+	var fall := velocity if not is_on_floor() else Vector3.ZERO
 	move_and_slide()
+	if is_on_floor():
+		# What counts is how fast they go into the ground: sliding down a dune into its foot is no fall.
+		var fell := -fall.dot(get_floor_normal())
+		if fell > HARD_LANDING and not _softly and _water_level - global_position.y < 0.9:
+			landed.emit(fell)
+		_softly = false
 	if is_on_wall() and velocity.y < 1.0 and move != Vector2.ZERO and streamer != null and (streamer.digs.is_open(global_position) or underground()):
 		_step_up(Vector3(wish.x, 0, wish.z).normalized() * 0.10)
 	if free:
