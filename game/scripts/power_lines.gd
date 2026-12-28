@@ -47,6 +47,7 @@ class Site:
 	var rings: Array
 	var small := PackedFloat32Array()    ## square meters of houses per BLOCK x BLOCK
 	var big := PackedFloat32Array()      ## and of tall buildings that aren't houses
+	var stadiums := []               ## outlines of what is built at stadiums
 	var signs := {}                  ## 4 m cell of a street sign or a mast of traffic lights
 
 	func _init(tile: Dictionary, occ: Dictionary, edges: Dictionary) -> void:
@@ -56,6 +57,7 @@ class Site:
 		near = StreetEdges._segment_grid(lines)
 		cells = occ.cells
 		rings = occ.rings
+		stadiums = Stadium.grounds(t, 1.0)
 		small.resize(64)
 		big.resize(64)
 		for b: Dictionary in t.vec.get("buildings", []):
@@ -83,6 +85,8 @@ class Site:
 			for o: Vector2 in [Vector2.ZERO, Vector2(0.9, 0), Vector2(-0.9, 0), Vector2(0, 0.9), Vector2(0, -0.9)]:
 				if Geometry2D.is_point_in_polygon(p + o, rings[bi]):
 					return false
+		if stadiums.any(func(r): return Geometry2D.is_point_in_polygon(p, r)):
+			return false
 		var home := Vector2i((p / 16.0).floor())
 		for y in range(-1, 2):
 			for x in range(-1, 2):

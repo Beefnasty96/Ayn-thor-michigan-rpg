@@ -196,7 +196,7 @@ P("atwood", -83.70229, 43.01718, 140, "Nitwood Stadium", "Flint City Broke Bucks
   fields=[F("football", 0, -3)],
   stands=[S([(-36, -66), (-69, -16), (-72, -6), (-70, 3), (-62, 12), (-25, 36), (10, 57), (22, 62), (30, 61), (38, 55), (50, 40), (72, 5)],
             [(-48, -73), (-80, -23), (-85, -7), (-81, 9), (-70, 22), (-32, 47), (4, 69), (22, 76), (38, 73), (49, 63), (61, 47), (83, 13)])],
-  boxes=[(rect(-31, 48, 14, 5, 58), 1)], drop=[(-10, 20), (-31, 48)], boards=[(48, -28, 325, 14)], lights=4)
+  boxes=[(rect(-31, 48, 14, 5, -31), 1)], drop=[(-10, 20), (-31, 48)], boards=[(48, -28, 325, 14)], lights=4)
 P("bahlke", -84.67001, 43.38202, 150, "Balky Field", "Alma Butterscotch", "BUTTERSCOTCH", "Alma", "football", 4000,
   ("#7c2529", "#e3e4e5"), "candy",
   fields=[F("football", 0, 0)], stands="sides", boards="end", lights=4)

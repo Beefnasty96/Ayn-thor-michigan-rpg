@@ -413,6 +413,7 @@ static func grounds(t: Dictionary, grow := 0.7) -> Array:
 		var rings := (v.stands as Array).map(func(s): return outline(s, o))
 		rings.append_array((v.cut as Array).map(func(r): return local(v, k, r)))
 		rings.append_array((v.fields as Array).map(func(f): return local(v, k, f.pad)))
+		rings.append_array((v.boxes as Array).map(func(b): return local(v, k, b.p)))
 		if v.has("hall"):
 			rings.append(local(v, k, v.hall.ring))
 		for ring: PackedVector2Array in rings:

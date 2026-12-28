@@ -1088,6 +1088,13 @@ def lay_out(key):
             print(f"    house {k} {g.area:.0f} m2 at {g.centroid.x:.0f}, {g.centroid.y:.0f}  +{top - low:.1f}")
         for quad, floors in v.get("boxes", []):
             boxes.append(press_box(quad, floors, stands, fields, z))
+            b = boxes[-1]
+            up = max(map_height(x + a, y + o) or 0.0 for a, o in along(np.array(b["p"] + b["p"][:1]), 24))
+            if up > b["z"] - 0.2:
+                # Dug into the hill behind the seats.
+                hollow = unary_union([Polygon(b["p"]).buffer(-0.05), LineString(b["p"][:2]).buffer(0.4), *cut])
+                cut = [Polygon(q.exterior) for q in parts_of(hollow, 20)]
+                print(f"    press box {up - b['z']:.1f} m in the ground")
             for h in houses:
                 # A house that is higher than the box's floor leaves room for it.
                 if h["t"] > boxes[-1]["z"] - 0.3:

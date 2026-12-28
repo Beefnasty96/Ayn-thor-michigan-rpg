@@ -1116,6 +1116,13 @@ func _name_outside() -> void:
 	var places := [s.p.size() / 2]
 	if s.closed:
 		places = [0, s.p.size() / 4, s.p.size() / 2, s.p.size() * 3 / 4]
+	elif not v.boxes.is_empty():
+		# Beside the press box, not in front of it: that one has the name on it already.
+		var free := range(1, s.p.size() - 1).filter(func(i):
+			var b := Vector2(s.p[i][2], s.p[i][3])
+			return v.boxes.all(func(q): return Mall.away(b, PackedVector2Array((q.p as Array).map(func(c): return Vector2(c[0], c[1])))) > clampf(sqrt(float(v.seats)) * 0.055, 3.0, 12.0) + 1.5))
+		free.sort_custom(func(a, b): return absi(a - s.p.size() / 2) < absi(b - s.p.size() / 2))
+		places = free.slice(0, 1)
 	for i: int in places:
 		var a := at([s.p[i][0], s.p[i][1]])
 		var b := at([s.p[i][2], s.p[i][3]])
