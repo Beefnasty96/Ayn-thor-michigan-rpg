@@ -212,6 +212,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 					var cell := Vector2i((p / float(t.s)).floor())
 					out.trunks[cell] = out.trunks.get(cell, []) + [p]
 			out["bales"] = _bales(t, assets)
+			out["field_tops"] = FieldTops.build(t)
 		out["occ"] = occ
 		out["building_shape"] = bld[1]
 		out["street"] = StreetSigns.build(t, occ)
@@ -967,25 +968,36 @@ static func _beside_walls(rect: Array, rings: Array) -> Array:
 
 # ------------------------------------------------------------------ hay
 
-## Round bales on fields of hay and stubble. The trees are in Woods.
+const BALE_ROWS := 24.0         ## meters between the lines of bales, and between two in a line
+const BALE_GAP := 46.0
+
+## Round bales on fields of hay and straw, in the lines in which the baler dropped them. The trees are in Woods.
 static func _bales(t: Dictionary, assets: Dictionary) -> MultiMesh:
 	var n: int = t.m
 	var s := TILE / n
 	var lc: PackedByteArray = t.lc
-	var layers: PackedByteArray = t.layers
+	var crops: PackedByteArray = t.crops
+	var kinds := [FarmData.STRAW, FarmData.BALED, FarmData.STRAW + FarmData.TURNED, FarmData.BALED + FarmData.TURNED].filter(func(k): return crops.has(k))
+	if kinds.is_empty():
+		return null
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2i(t.i, t.j))
+	var mid := FarmData.across(t.rows, Vector2(500.0, 500.0))
 	var xf := []
-	for q in n * n:
-		if lc[q] != GroundPaint.CROP:
-			continue
-		var crop := layers[q] & 63
-		if crop != GroundLayers.HAY and crop != GroundLayers.STUBBLE or rng.randf() > 0.0001 * s * s:
-			continue
-		var u := (q % n + rng.randf()) * s
-		var v := (q / n + rng.randf()) * s
-		var sc := rng.randf_range(0.75, 1.3)
-		xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(u, height_at(t, u, v) - 0.3, v)))
+	for turned in 2:
+		for row in range(floori((mid.x if not turned else mid.y) / BALE_ROWS) - 22, floori((mid.x if not turned else mid.y) / BALE_ROWS) + 23):
+			var along := (mid.y if not turned else mid.x) - 530.0 + rng.randf() * BALE_GAP
+			while along < (mid.y if not turned else mid.x) + 530.0:
+				var a := (row + 0.5) * BALE_ROWS + rng.randf_range(-1.0, 1.0)
+				var p := FarmData.place(t.rows, Vector2(along, a) if turned else Vector2(a, along))
+				along += BALE_GAP * rng.randf_range(0.75, 1.3)
+				if p.x < 1.0 or p.y < 1.0 or p.x >= TILE - 1.0 or p.y >= TILE - 1.0:
+					continue
+				var q := int(p.y / s) * n + int(p.x / s)
+				if not crops[q] in kinds or int(crops[q] >= FarmData.TURNED) != turned or lc[q] != GroundPaint.CROP:
+					continue
+				var yaw := (0.0 if turned else PI * 0.5) + rng.randf_range(-0.25, 0.25)
+				xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * rng.randf_range(0.82, 1.0)), Vector3(p.x, height_at(t, p.x, p.y) - 0.12, p.y)))
 	if xf.is_empty():
 		return null
 	var mm := MultiMesh.new()

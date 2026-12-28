@@ -35,8 +35,17 @@ const STUBBLE := 29
 const HAY := 30
 const ASPHALT := 31
 const PAVING := 32
+const ALFALFA := 33
+const PASTURE := 34
+const BEANS := 35
+const BEETS := 36
+const POTATOES := 37
+const VINES := 38
+const OATS := 39
+const BERRIES := 40
+const ORCHARD := 41
 
-## Per layer: meters after which it repeats, mean lightness, 1 if its pattern has a direction, the share of the layer that a repeat takes.
+## Per layer: meters after which it repeats, mean lightness, 1 if its pattern has a direction, 2 if these are the rows of a field, the share of the layer that a repeat takes.
 const INFO := [
 	[2.5, 0.372, 0, 0.767578],
 	[2.5, 0.327, 0, 0.767578],
@@ -63,12 +72,21 @@ const INFO := [
 	[2, 0.445, 0, 0.613281],
 	[2.5, 0.227, 0, 0.767578],
 	[1.25, 0.398, 0, 0.382812],
-	[4, 0.288, 1, 1.000000],
-	[4, 0.342, 1, 1.000000],
-	[4, 0.296, 1, 1.000000],
-	[4, 0.545, 1, 1.000000],
-	[4, 0.457, 1, 1.000000],
-	[8, 0.322, 1, 1.000000],
+	[4, 0.288, 2, 1.000000],
+	[4, 0.372, 2, 1.000000],
+	[4, 0.305, 2, 1.000000],
+	[4, 0.545, 2, 1.000000],
+	[4, 0.457, 2, 1.000000],
+	[8, 0.322, 2, 1.000000],
 	[5, 0.327, 0, 1.000000],
 	[5, 0.478, 1, 1.000000],
+	[4, 0.276, 2, 1.000000],
+	[4, 0.312, 0, 1.000000],
+	[4, 0.360, 2, 1.000000],
+	[4, 0.276, 2, 1.000000],
+	[4, 0.275, 2, 1.000000],
+	[4, 0.314, 2, 1.000000],
+	[4, 0.522, 2, 1.000000],
+	[4, 0.294, 2, 1.000000],
+	[8, 0.293, 2, 1.000000],
 ]

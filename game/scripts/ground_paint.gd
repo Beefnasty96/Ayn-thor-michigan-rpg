@@ -2,7 +2,7 @@ class_name GroundPaint
 extends RefCounted
 ## Chooses a ground texture (GroundLayers) for every land cover cell of a tile: what the map says
 ## the ground is (tools/ground.py), varied the way it varies outside. Forests change between
-## leaf litter, ferns, needles and moss; farm land is cut into fields with a crop each.
+## leaf litter, ferns, needles and moss; on farm land grows what FarmData knows of the real fields.
 ## The terrain shader blends between the cells.
 
 const G = preload("res://scripts/ground_layers.gd")
@@ -33,9 +33,9 @@ const GARDEN_TREE := 24
 
 const NO_VEG := 128
 const TURNED := 64              ## added to a layer whose rows run east to west
-const FIELD := 400.0            ## farm land is divided on this grid (a quarter-quarter section)
-const CROPS := [G.CORN, G.CORN, G.CORN, G.SOY, G.SOY, G.SOY, G.WHEAT, G.HAY, G.HAY, G.STUBBLE, G.TILLED, G.TILLED]
+const PLOT := 200.0             ## farm land that is in no field of FarmData is divided on this grid
 
+static var GROUND := PackedByteArray()      ## FarmData.GROUND, quicker
 static var _wide: FastNoiseLite
 static var _fine: FastNoiseLite
 
@@ -50,6 +50,10 @@ static func _static_init() -> void:
 	_fine.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_fine.frequency = 1.0 / 34.0
 	_fine.fractal_octaves = 2
+	GROUND.resize(128)
+	GROUND.fill(G.MEADOW)
+	for crop: int in FarmData.GROUND:
+		GROUND[crop] = FarmData.GROUND[crop]
 
 
 ## What grows in a forest around a world point (EPSG:3078 meters): below -0.12 conifers over
@@ -58,23 +62,32 @@ static func woods(x: float, y: float) -> float:
 	return _wide.get_noise_2d(x, y)
 
 
-## The crop of the field at a world point, as a layer (+ TURNED).
-static func field(x: float, y: float) -> int:
-	var bx := floori(x / FIELD)
-	var by := floori(y / FIELD)
-	var h := hash(Vector2i(bx, by))
-	var along := h & 1
-	var strips := 1 + ((h >> 1) & 3)
-	var f := (y / FIELD - by) if along else (x / FIELD - bx)
-	var s := int(f * strips)
-	var crop: int = CROPS[hash(Vector3i(bx, by, s)) % CROPS.size()]
-	return crop + (TURNED if along else 0)
+## What grows on small farm land that FarmData doesn't know (+ FarmData.TURNED).
+static func plot(x: float, y: float) -> int:
+	var h := hash(Vector2i(floori(x / PLOT), floori(y / PLOT)))
+	return FarmData.PLOTS[(h >> 3) % FarmData.PLOTS.size()] + (FarmData.TURNED if h & 1 else 0)
 
 
-## One byte per cell of the land cover grid. `step` 2 looks at every second cell only.
+## The field that a cell of farm land outside all outlines belongs to: they are up to 30 m off. 0: none.
+static func _beside(crops: PackedByteArray, m: int, r: int, c: int, step: int) -> int:
+	for d: int in [2, 4, 7]:
+		d = maxi(d / step, 1) * step
+		for q in 4:
+			var y := r + (d if q == 0 else -d if q == 1 else 0)
+			var x := c + (d if q == 2 else -d if q == 3 else 0)
+			if x >= 0 and y >= 0 and x < m and y < m and crops[y * m + x] and not (crops[y * m + x] & 127) in FarmData.FRUIT:
+				return crops[y * m + x]
+	return 0
+
+
+## One byte per cell of the land cover grid. `step` 2 looks at every second cell only. Leaves in t.crops what grows
+## on the farm land.
 static func layers(t: Dictionary, step: int) -> PackedByteArray:
+	FarmData.paint(t, step)
 	var m: int = t.m
 	var lc: PackedByteArray = t.lc
+	var known: PackedByteArray = t.crops
+	var crops := known.duplicate()
 	var out := PackedByteArray()
 	out.resize(m * m)
 	var cell := 1000.0 / m
@@ -109,7 +122,21 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 						var w := _wide.get_noise_2d(x, y)
 						g = G.FLOWERS if f > 0.30 else G.COARSE_GRASS if f < -0.32 else G.DRY_GRASS if w > 0.28 else G.MEADOW
 				CROP:
-					g = G.DRY_GRASS if code & NO_VEG else field(x, y)
+					if code & NO_VEG:
+						g = G.DRY_GRASS
+						crops[row + c] = 0
+					elif step == 1 and (c > 0 and lc[row + c - 1] & NO_VEG or c < m - 1 and lc[row + c + 1] & NO_VEG or r > 0 and lc[row + c - m] & NO_VEG or r < m - 1 and lc[row + c + m] & NO_VEG):
+						# Along roads and round buildings a strip of grass stays.
+						g = G.COARSE_GRASS if _fine.get_noise_2d(x, y) < 0.1 else G.DRY_GRASS
+						crops[row + c] = 0
+					else:
+						var crop := known[row + c]
+						if crop == 0:
+							crop = _beside(known, m, r, c, step)
+							if crop == 0:
+								crop = plot(x, y)
+							crops[row + c] = crop
+						g = GROUND[crop & 127] + (TURNED if crop >= FarmData.TURNED else 0)
 				LAWN, GARDEN_TREE:
 					var f := _fine.get_noise_2d(x, y)
 					g = G.LAWN_WILD if f > 0.05 else G.YARD if f < -0.42 else G.LAWN
@@ -138,7 +165,7 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 				GRAVEL:
 					g = G.DIRT if _fine.get_noise_2d(x, y) > 0.1 else G.GRAVEL
 				ORCHARD:
-					g = G.LAWN_WILD
+					g = G.ORCHARD + (TURNED if known[row + c] >= FarmData.TURNED else 0)
 				ROCK:
 					g = G.SHINGLE if _fine.get_noise_2d(x, y) > 0.15 else G.ROCK
 				BANK:
@@ -153,4 +180,5 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 				out[row + c + 1] = g
 				out[row + m + c] = g
 				out[row + m + c + 1] = g
+	t["crops"] = crops
 	return out

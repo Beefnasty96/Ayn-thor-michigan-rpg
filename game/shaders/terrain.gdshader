@@ -7,8 +7,9 @@ render_mode cull_back, diffuse_burley, specular_disabled;
 #include "res://shaders/ground_tex.gdshaderinc"
 
 uniform sampler2D layers : filter_nearest, repeat_disable;
-uniform sampler2D layer_info : filter_nearest, repeat_disable;       // 1 / meters of a repeat, mean lightness, has rows, its share of the layer
+uniform sampler2D layer_info : filter_nearest, repeat_disable;       // 1 / meters of a repeat, mean lightness, has rows (2: of a field), its share of the layer
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
+uniform vec4 rows = vec4(1.0, 0.0, 0.0, 0.0);                        // FarmData.across()
 
 varying vec3 local_pos;
 varying vec3 up;
@@ -32,6 +33,12 @@ float lightness(vec3 c) {
 vec3 ground(int code, vec2 p, vec2 dx, vec2 dy, out float height) {
 	int layer = code & 63;
 	vec4 info = texelFetch(layer_info, ivec2(layer, 0), 0);
+	if (info.b > 1.5) {
+		mat2 turn = mat2(vec2(rows.x, rows.y), vec2(-rows.y, rows.x));
+		p = turn * p + rows.zw;
+		dx = turn * dx;
+		dy = turn * dy;
+	}
 	if (code >= 64) {
 		p = p.yx;
 		dx = dx.yx;

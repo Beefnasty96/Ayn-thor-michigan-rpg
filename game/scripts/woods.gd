@@ -24,6 +24,8 @@ const IN_WOODS := [0.10, 0.34, 0.64, 0.92, 1.0]
 const ALONE := [0.32, 0.76, 1.0]
 const ASHES := ["white_ash", "green_ash", "black_ash", "blue_ash", "pumpkin_ash"]
 const SMALL := ["yard", "under", "orchard"]
+const ROW := 8.0                ## meters between the rows of an orchard, as in the ORCHARD ground, and between its trees
+const IN_ROW := 6.0
 
 static var _wet: FastNoiseLite
 static var _kind: FastNoiseLite
@@ -87,8 +89,6 @@ static func community(k: int, x: float, y: float, r: int, rise: float, water: bo
 	match k:
 		GroundPaint.GARDEN_TREE:
 			return "yard"
-		GroundPaint.ORCHARD:
-			return "orchard"
 		GroundPaint.SHRUB, GroundPaint.SCRUB:
 			return "wet_scrub" if water or rise < -2.5 else "scrub"
 	var needles := GroundPaint.woods(x, y) < -0.12
@@ -147,7 +147,6 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 	chance.resize(256)
 	for k: int in CHANCE:
 		chance[k] = CHANCE[k] * s * s
-	chance[GroundPaint.ORCHARD] = 1.0
 	var under := UNDER * s * s
 	var fences: Dictionary = t.get("fence_cells", {})
 	var pipes: Array = t.get("bunkers", []).filter(func(b): return b.has("pipe"))
@@ -170,12 +169,6 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 		var r := q / m
 		var u := (c + rng.randf()) * s
 		var v := (r + rng.randf()) * s
-		if k == GroundPaint.ORCHARD:
-			# Fruit trees in rows.
-			if (c % 2) == 1 or (r % 2) == 1:
-				continue
-			u = (c + 0.5) * s
-			v = (r + 0.5) * s
 		if fences.has(FenceKit.cell(Vector2(u, v))):
 			# Beside a fence, not in it.
 			u = clampf(u + (1.6 if rng.randf() < 0.5 else -1.6), 0.0, TILE)
@@ -195,22 +188,20 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 		var ground := MapTileBuilder.height_at(t, u, v)
 		var what := "under" if below else community(k, x, y, reg, ground - rise[b], water[b] == 1)
 		var shares: Array = _shares[what][reg]
-		# Patches of a kind; an orchard and often a street has only one.
+		# Patches of a kind; often a street has only one.
 		var sp: int
-		if what == "orchard":
-			sp = _pick(shares, _chance(x, y, 260.0, 5))
-		elif rng.randf() < (0.42 if what != "yard" else 0.28):
+		if rng.randf() < (0.42 if what != "yard" else 0.28):
 			var patch := STAND if what != "yard" else 90.0
 			sp = _pick(shares, _chance(x + 14.0 * sin(y * 0.05), y + 14.0 * sin(x * 0.05), patch, 7 if rng.randf() < 0.65 else 8))
 		else:
 			sp = _pick(shares, rng.randf())
 		var tight := what == "yard" and _is_tight(lc, m, c, r)
-		var alone := what in ["yard", "orchard", "scrub", "wet_scrub"] or (not below and _is_edge(lc, m, c, r) and rng.randf() < 0.6)
+		var alone := what in ["yard", "scrub", "wet_scrub"] or (not below and _is_edge(lc, m, c, r) and rng.randf() < 0.6)
 		var size := rng.randf_range(0.86, 1.14)
 		var info: Dictionary = TreeModels.species[sp]
 		var own := rng.randf()
 		var k_model: int
-		if not alone and _dying.has(sp) and rng.randf() < _dying[sp] or not below and what != "yard" and what != "orchard" and rng.randf() < 0.02:
+		if not alone and _dying.has(sp) and rng.randf() < _dying[sp] or not below and what != "yard" and rng.randf() < 0.02:
 			k_model = TreeModels.species[_snag].first + rng.randi() % int(TreeModels.species[_snag].count)
 		elif info.count < 8:
 			k_model = info.first + rng.randi() % int(info.count)
@@ -235,12 +226,50 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 		if not info.shrub:
 			var cell := Vector2i(int(u / t.s), int(v / t.s))
 			trunks[cell] = trunks.get(cell, []) + [Vector2(u, v)]
+	if lc.has(GroundPaint.ORCHARD):
+		_orchards(t, region, rng, out, buffers, trunks)
 	var far := []
 	for q in buffers.size():
 		if not buffers[q].is_empty():
 			far.append(_pictures(buffers[q]))
 	out["far"] = far
 	return out
+
+
+## Fruit trees on the rows of their fields (FarmData), one kind to a field.
+static func _orchards(t: Dictionary, region: PackedFloat32Array, rng: RandomNumberGenerator, out: Dictionary, buffers: Array, trunks: Dictionary) -> void:
+	var m: int = t.m
+	var s := TILE / m
+	var lc: PackedByteArray = t.lc
+	var crops: PackedByteArray = t.crops
+	var fences: Dictionary = t.get("fence_cells", {})
+	var middle := FarmData.across(t.rows, Vector2(500.0, 500.0))
+	var kinds := {}
+	for turned in 2:
+		var mid := Vector2(middle.y, middle.x) if turned else middle
+		for row in range(floori((mid.x - 530.0) / ROW), ceili((mid.x + 530.0) / ROW)):
+			for q in range(floori((mid.y - 530.0) / IN_ROW), ceili((mid.y + 530.0) / IN_ROW)):
+				var a := (row + 0.5) * ROW
+				var b := (q + 0.5) * IN_ROW
+				var p := FarmData.place(t.rows, Vector2(b, a) if turned else Vector2(a, b))
+				if p.x < 0.0 or p.y < 0.0 or p.x >= TILE or p.y >= TILE:
+					continue
+				var cell := int(p.y / s) * m + int(p.x / s)
+				if lc[cell] != GroundPaint.ORCHARD or int(crops[cell] >= FarmData.TURNED) != turned:
+					continue
+				var crop := crops[cell] & 127
+				if fences.has(FenceKit.cell(p)) or rng.randf() < 0.03:        # some have died
+					continue
+				if not kinds.has(crop):
+					var luck := _chance(t.i * TILE + 500.0, t.j * TILE + 500.0, TILE, 5 + crop)
+					kinds[crop] = TreeModels.by_key["apple"] if crop == FarmData.APPLES else TreeModels.by_key["sweet_cherry" if luck < 0.3 else "tart_cherry"] if crop == FarmData.CHERRIES \
+						else TreeModels.by_key["peach"] if crop == FarmData.PEACHES else TreeModels.by_key["pear"] if crop == FarmData.PEARS else _pick(_shares["orchard"][1 if region[1] > 0.5 else 0], luck)
+				var info: Dictionary = TreeModels.species[kinds[crop]]
+				var k: int = info.open[1 if rng.randf() < 0.9 else 0] if info.count >= 8 else info.first + rng.randi() % int(info.count)
+				var size := minf(1.0, IN_ROW * 0.58 / TreeModels.half[k]) * rng.randf_range(0.90, 1.08)
+				_put(out, buffers, k, Vector3(p.x, MapTileBuilder.height_at(t, p.x, p.y), p.y), size, rng.randf())
+				var at := Vector2i(int(p.x / t.s), int(p.y / t.s))
+				trunks[at] = trunks.get(at, []) + [p]
 
 
 static func _put(out: Dictionary, buffers: Array, k: int, at: Vector3, size: float, own: float) -> void:

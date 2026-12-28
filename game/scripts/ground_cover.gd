@@ -1,7 +1,7 @@
 class_name GroundCover
 extends Node3D
 ## Grass, flowers, ferns, reeds, crops, stones and logs around the player. What grows follows
-## the ground texture (GroundPaint). Built in 20 m chunks on worker threads and dropped again
+## the ground texture (GroundPaint) and, on farm land, the crop of the field (FarmData). Built in 20 m chunks on worker threads and dropped again
 ## once the player has moved on; always the same plants at the same place.
 
 const G = preload("res://scripts/ground_layers.gd")
@@ -10,6 +10,7 @@ const RADIUS := 62.0            ## chunks whose middle is this close are kept
 const MAX_JOBS := 2
 const SHORT_VIEW := 36.0        ## meters at which low plants have faded out
 const TALL_VIEW := 60.0
+const CROP_VIEW := 48.0         ## the crops that FieldTops draws from there on
 
 const GREENS := [Color(0.40, 0.52, 0.22), Color(0.33, 0.46, 0.18), Color(0.47, 0.56, 0.27)]
 const DARK := [Color(0.26, 0.40, 0.16), Color(0.31, 0.45, 0.18), Color(0.22, 0.35, 0.14)]
@@ -21,7 +22,8 @@ const PETALS := [Color(0.95, 0.95, 0.92), Color(0.96, 0.82, 0.22), Color(0.62, 0
 const STONE := [Color(0.55, 0.53, 0.50), Color(0.45, 0.42, 0.39), Color(0.62, 0.56, 0.49), Color(0.40, 0.41, 0.43)]
 const BARK := [Color(0.36, 0.29, 0.22), Color(0.42, 0.36, 0.29)]
 const GOLD := [Color(0.84, 0.72, 0.42), Color(0.78, 0.66, 0.36), Color(0.88, 0.78, 0.50)]
-const CORN := [Color(0.33, 0.48, 0.17), Color(0.38, 0.53, 0.21), Color(0.29, 0.43, 0.15)]
+const PALE := [Color(0.72, 0.70, 0.42), Color(0.63, 0.65, 0.37), Color(0.78, 0.74, 0.50)]
+const OWN := [Color(0.92, 0.92, 0.92), Color(1.0, 1.0, 1.0), Color(0.84, 0.86, 0.84)]          ## CropPlants have theirs
 
 ## Per ground layer: [kind, plants per square meter, smallest, biggest, colours]
 const GROWS := {
@@ -48,16 +50,36 @@ const GROWS := {
 	G.DIRT: [["grass", 0.08, 0.6, 1.0, DRY], ["stone", 0.03, 0.4, 1.0, STONE]],
 	G.MUD: [["tall", 0.35, 0.6, 1.1, REED], ["stone", 0.06, 0.5, 1.2, STONE]],
 	G.WHEAT: [["wheat", 2.2, 0.85, 1.1, GOLD]],
+	G.OATS: [["wheat", 2.2, 0.80, 1.05, PALE]],
+	G.ALFALFA: [["alfalfa", 1.9, 0.75, 1.15, OWN]],
+	G.PASTURE: [["grass", 0.5, 0.35, 0.6, GREENS], ["grass", 0.12, 0.9, 1.3, DARK], ["flower", 0.03, 0.4, 0.6, PETALS]],
+	G.BERRIES: [["grass", 0.5, 0.3, 0.55, GREENS]],
+	G.ORCHARD: [["grass", 0.7, 0.3, 0.6, GREENS], ["flower", 0.03, 0.4, 0.6, PETALS]],
+	G.TILLED: [["grass", 0.05, 0.5, 0.9, GREENS]],
 	G.HAY: [["grass", 1.0, 0.5, 0.8, GREENS]],
 	G.STUBBLE: [["grass", 0.15, 0.4, 0.7, DRY]],
 }
 const MOST := 2.4               ## no layer grows more plants per square meter
-## Crops stand on the rows of their ground texture: kind, between rows, between plants, colours.
+## Crops stand on the rows of their ground texture: kind, between rows, between plants, smallest, biggest, and
+## whether they stand along the row instead of any way round.
 const ROWS := {
-	G.CORN: ["corn", 0.8, 0.55, CORN],
-	G.SOY: ["soy", 0.5, 0.75, DARK],
+	FarmData.CORN: ["corn", 0.8, 0.50, 0.85, 1.1, false],
+	FarmData.SUNFLOWERS: ["sunflower", 0.8, 0.70, 0.85, 1.1, true],
+	FarmData.SORGHUM: ["sorghum", 0.8, 0.40, 0.85, 1.1, false],
+	FarmData.SOY: ["soy", 0.5, 0.75, 0.85, 1.1, false],
+	FarmData.BEANS: ["bean", 0.8, 0.50, 0.70, 0.90, false],
+	FarmData.BEETS: ["beet", 4.0 / 7.0, 0.42, 0.85, 1.15, false],
+	FarmData.CABBAGE: ["cabbage", 4.0 / 7.0, 0.60, 0.85, 1.15, false],
+	FarmData.POTATOES: ["potato", 1.0, 0.45, 0.85, 1.1, false],
+	FarmData.VINES: ["vine", 2.0, 0.75, 0.8, 1.2, false],
+	FarmData.PUMPKINS: ["vine", 2.0, 0.75, 0.9, 1.3, false],
+	FarmData.BLUEBERRIES: ["blueberry", 4.0, 1.25, 0.85, 1.15, false],
+	FarmData.GRAPES: ["grape", 4.0, 2.4, 0.98, 1.02, true],
+	FarmData.CHRISTMAS: ["fir", 2.0, 1.9, 0.8, 1.2, false],
 }
-const TALL := ["tall", "corn", "wheat", "log"]
+const PUMPKINS_PER_VINE := 0.45
+const TALL := ["tall", "wheat", "log"]
+const FAR_TOPS := ["corn", "sunflower", "sorghum", "blueberry", "grape", "fir"]
 
 var streamer: WorldStreamer
 var _meshes := {}
@@ -77,10 +99,12 @@ func setup(world: WorldStreamer) -> void:
 	streamer.digs.changed.connect(_dug)
 	var low := _material(SHORT_VIEW)
 	var high := _material(TALL_VIEW)
+	var crop := _material(CROP_VIEW)
 	_meshes = {"grass": _blades(7, 0.34, 0.022, 0.20), "tall": _blades(8, 1.25, 0.022, 0.22), "wheat": _wheat(),
-		"fern": _fern(), "flower": _flower(), "stone": _stone(), "log": _log(), "corn": _corn(), "soy": _soy()}
+		"fern": _fern(), "flower": _flower(), "stone": _stone(), "log": _log()}
+	_meshes.merge(CropPlants.all())
 	for k: String in _meshes:
-		_meshes[k].surface_set_material(0, high if k in TALL else low)
+		_meshes[k].surface_set_material(0, high if k in TALL else crop if k in FAR_TOPS else low)
 
 
 func _process(_delta: float) -> void:
@@ -195,7 +219,7 @@ func _collect() -> void:
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = res[1][kind]
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mmi.visibility_range_end = (TALL_VIEW if kind in TALL else SHORT_VIEW) + CHUNK * 0.75
+			mmi.visibility_range_end = (TALL_VIEW if kind in TALL else CROP_VIEW if kind in FAR_TOPS else SHORT_VIEW) + CHUNK * 0.75
 			node.add_child(mmi)
 		add_child(node)
 		if _chunks.get(c) != null:
@@ -234,27 +258,38 @@ static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary, bare := {}) -> 
 			if pick < 0.0:
 				_add(buffers, g[0], t, u, v, u0, v0, rng.randf_range(g[2], g[3]), rng.randf() * TAU, g[4][rng.randi() % g[4].size()], rng)
 				break
-	# Crops: along the rows, which run north to south, or east to west where the field is turned.
-	var crops := {}
-	for r in range(int(v0 / cell), mini(int((v0 + CHUNK) / cell) + 1, m)):
+	# Crops: along the rows, which run north to south as the survey has it, or east to west where the field is turned.
+	var here := {}
+	var on: PackedByteArray = t.get("crops", PackedByteArray())
+	for r in range(int(v0 / cell), mini(int((v0 + CHUNK) / cell) + 1, m)) if not on.is_empty() else []:
 		for k in range(int(u0 / cell), mini(int((u0 + CHUNK) / cell) + 1, m)):
-			var code := layers[r * m + k]
-			if ROWS.has(code & 63):
-				crops[code] = true
-	for code: int in crops:
-		var crop: Array = ROWS[code & 63]
-		var turned := code >= GroundPaint.TURNED
-		var a0 := v0 if turned else u0         # across the rows
-		var b0 := u0 if turned else v0         # along them
-		for row in range(ceili(a0 / crop[1] - 0.5), ceili((a0 + CHUNK) / crop[1] - 0.5)):
-			for q in int(CHUNK / crop[2]):
-				var a: float = (row + 0.5) * crop[1] + rng.randf_range(-0.05, 0.05)
-				var b: float = b0 + (q + rng.randf()) * crop[2]
-				var u := b if turned else a
-				var v := a if turned else b
-				var at := clampi(int(v / cell), 0, m - 1) * m + clampi(int(u / cell), 0, m - 1)
-				if layers[at] == code and not (lc[at] & GroundPaint.NO_VEG) and not (not bare.is_empty() and _is_bare(bare, t, u, v)):
-					_add(buffers, crop[0], t, u, v, u0, v0, rng.randf_range(0.85, 1.1), rng.randf() * TAU, crop[3][rng.randi() % crop[3].size()], rng)
+			if ROWS.has(on[r * m + k] & 127):
+				here[on[r * m + k]] = true
+	for code: int in here:
+		var crop: Array = ROWS[code & 127]
+		var turned := code >= FarmData.TURNED
+		var rows: Vector4 = t.rows
+		var mid := FarmData.across(rows, Vector2(u0, v0) + Vector2.ONE * CHUNK * 0.5)
+		var half := CHUNK * 0.5 * (absf(rows.x) + absf(rows.y))
+		if turned:
+			mid = Vector2(mid.y, mid.x)
+		var lean := atan2(rows.y, rows.x) + (PI * 0.5 if turned else 0.0)
+		var first := roundf((mid.y - half) / crop[2])
+		for row in range(ceili((mid.x - half) / crop[1] - 0.5), ceili((mid.x + half) / crop[1] - 0.5)):
+			for q in ceili(half * 2.0 / crop[2]) + 1:
+				var a: float = (row + 0.5) * crop[1] + (0.0 if crop[5] else rng.randf_range(-0.05, 0.05))
+				var b: float = (first + q + (0.0 if crop[5] else rng.randf())) * crop[2]
+				var p := FarmData.place(rows, Vector2(b, a) if turned else Vector2(a, b))
+				if p.x < u0 or p.y < v0 or p.x >= u0 + CHUNK or p.y >= v0 + CHUNK:
+					continue
+				var at := clampi(int(p.y / cell), 0, m - 1) * m + clampi(int(p.x / cell), 0, m - 1)
+				if on[at] != code or lc[at] & GroundPaint.NO_VEG or not bare.is_empty() and _is_bare(bare, t, p.x, p.y):
+					continue
+				var yaw := (lean if crop[0] != "sunflower" else rng.randf_range(-0.35, 0.35)) if crop[5] else rng.randf() * TAU
+				_add(buffers, crop[0], t, p.x, p.y, u0, v0, rng.randf_range(crop[3], crop[4]), yaw, OWN[rng.randi() % OWN.size()], rng)
+				if code & 127 == FarmData.PUMPKINS and rng.randf() < PUMPKINS_PER_VINE:
+					p = (p + Vector2.from_angle(rng.randf() * TAU) * 0.45).clamp(Vector2(u0, v0), Vector2(u0 + CHUNK, v0 + CHUNK))
+					_add(buffers, "pumpkin", t, p.x, p.y, u0, v0, rng.randf_range(0.6, 1.4), rng.randf() * TAU, OWN[rng.randi() % OWN.size()], rng)
 	for kind: String in buffers:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -352,31 +387,6 @@ static func _fern() -> ArrayMesh:
 	for q in 7:
 		var a := TAU * q / 7.0 + (q % 2) * 0.2
 		_leaf(st, Vector3.ZERO, Vector3(cos(a), 0, sin(a)), 0.55 + 0.1 * (q % 3), 0.34 + 0.08 * (q % 2), 0.16, 0.10, 0.95)
-	return st.commit()
-
-
-static func _corn() -> ArrayMesh:
-	var st := _begin()
-	for q in 3:
-		var a := TAU * q / 3.0
-		var b := TAU * (q + 1) / 3.0
-		_tri(st, Vector3(cos(a), 0, sin(a)) * 0.02, Vector3(cos(b), 0, sin(b)) * 0.02, Vector3(0, 2.1, 0), [0.6, 0.6, 1.0], [0.0, 0.0, 0.7])
-	for q in 9:
-		var a := q * 2.75
-		var y := 0.35 + q * 0.19
-		_leaf(st, Vector3(0, y, 0), Vector3(cos(a), 0, sin(a)), 0.66 - 0.03 * absf(q - 4), 0.24, 0.30, 0.042, 0.75 + 0.05 * q)
-	for q in 3:
-		var a := TAU * q / 3.0
-		var way := Vector3(cos(a), 0, sin(a))
-		_tri(st, Vector3(-way.z * 0.015, 2.05, way.x * 0.015), Vector3(way.z * 0.015, 2.05, -way.x * 0.015), way * 0.14 + Vector3.UP * 2.38, [1.6, 1.6, 1.8], [0.7, 0.7, 0.9])
-	return st.commit()
-
-
-static func _soy() -> ArrayMesh:
-	var st := _begin()
-	for q in 10:
-		var a := q * 2.4
-		_leaf(st, Vector3(0, 0.08 + 0.05 * q, 0), Vector3(cos(a), 0, sin(a)), 0.36 - 0.012 * q, 0.10, 0.05, 0.085, 0.75 + 0.05 * q)
 	return st.commit()
 
 

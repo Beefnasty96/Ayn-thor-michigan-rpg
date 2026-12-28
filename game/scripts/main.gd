@@ -807,6 +807,7 @@ func _take_screenshots(file: String) -> void:
 		var w := _lonlat_to_world(Vector2(float(a[1]), float(a[2])))
 		player.global_position = streamer.to_scene(w, 500.0)
 		player.set_look(-deg_to_rad(float(a[3])), deg_to_rad(float(a[4])))
+		RenderingServer.render_loop_enabled = false       # nobody sees these frames
 		for _f in 2:
 			await get_tree().process_frame
 		while streamer.pending_count() > 0:
@@ -820,6 +821,7 @@ func _take_screenshots(file: String) -> void:
 			await get_tree().process_frame
 			while streamer.interiors_pending() > 0:
 				await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
 		for _f in 4:
 			await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png(a[0])

@@ -345,7 +345,7 @@ func _attach(res: Dictionary) -> void:
 	var node := Node3D.new()
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
-	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground)
+	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground, res.data.rows)
 	_add_mesh(node, res.terrain, ground_mat, "Terrain")
 	var wm := _add_mesh(node, res.get("water"),
 		assets.water_material if res.lod == MapTileBuilder.LOD_NEAR else assets.water_far_material, "Water")
@@ -379,6 +379,10 @@ func _attach(res: Dictionary) -> void:
 		bales.multimesh = res.bales
 		bales.visibility_range_end = 800.0
 		node.add_child(bales)
+	var tops := _add_mesh(node, res.get("field_tops"), assets.field_material, "FieldTops")
+	if tops != null:
+		tops.visibility_range_end = FieldTops.VIEW
+		tops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if res.get("door_mm"):
 		var dmi := MultiMeshInstance3D.new()
 		dmi.name = "Doors"

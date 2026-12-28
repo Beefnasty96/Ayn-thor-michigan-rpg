@@ -3,7 +3,7 @@
 
 Like make_textures.py, everything is generated (nothing downloaded) and tiles seamlessly. Output:
 
-  game/textures/ground.jpg            6 x 6 grid of 512 px layers, at most 48 pixels per foot (texel.py)
+  game/textures/ground.jpg            6 x 7 grid of 512 px layers, at most 48 pixels per foot (texel.py)
   game/scripts/ground_layers.gd       layer numbers, sizes and lightness for GDScript
   game/shaders/ground_layers.gdshaderinc  layer numbers for the shaders
 
@@ -20,7 +20,7 @@ from scipy import ndimage
 import texel
 from make_textures import N, ROOT, Tex, step, voronoi
 
-COLS, ROWS = 6, 6
+COLS, ROWS = 6, 7
 UP = 2                                       # strokes are drawn at twice the size, then reduced
 
 
@@ -361,14 +361,14 @@ def tilled(t):
 def corn(t):
     soil(t, 0.8, 0.10)
     d, n = rows_of(t, 0.8)
-    on = 0.10 - d + 0.04 * t.noise(0.2, 1.0)
+    on = 0.19 - d + 0.05 * t.noise(0.2, 1.0)
     strokes(t, 60000, (0.16, 0.40), (0.018, 0.034), [(0.30, 0.44, 0.15), (0.36, 0.51, 0.19), (0.25, 0.38, 0.13), (0.42, 0.55, 0.22)], where=on, bend=0.4, dark=0.4)
 
 
 def soy(t):
     soil(t, 0.5, 0.10)
     d, n = rows_of(t, 0.5)
-    leaves(t, 26000, (0.035, 0.06), [(0.31, 0.45, 0.16), (0.37, 0.51, 0.20), (0.27, 0.39, 0.14)], 1.25, 0.4, 0.30 - d + 0.06 * t.noise(0.2, 1.0), dark=0.45)
+    leaves(t, 26000, (0.035, 0.06), [(0.31, 0.45, 0.16), (0.37, 0.51, 0.20), (0.27, 0.39, 0.14)], 1.25, 0.4, 0.39 - d + 0.06 * t.noise(0.2, 1.0), dark=0.45)
 
 
 def stubble(t):
@@ -390,6 +390,112 @@ def hay(t):
     strokes(t, 24000, (0.05, 0.13), (0.006, 0.012), GREEN + [(0.50, 0.52, 0.26)], 0.7, np.pi / 2, dark=0.55)
     d, _ = rows_of(t, 4.0)
     strokes(t, 7000, (0.08, 0.2), (0.005, 0.010), STRAW, 0.6, np.pi / 2, where=0.14 - d + 0.05 * t.noise(0.4, 1.2), dark=0.7)
+
+
+def alfalfa(t):
+    """Knee-high alfalfa in bloom, sown close."""
+    base(t, (0.17, 0.25, 0.10), 0.14)
+    leaves(t, 30000, (0.018, 0.034), [(0.25, 0.42, 0.17), (0.31, 0.48, 0.20), (0.21, 0.36, 0.15), (0.37, 0.52, 0.25)], 1.7, 0.35, dark=0.45)
+    leaves(t, 1500, (0.016, 0.030), [(0.50, 0.38, 0.68), (0.42, 0.32, 0.62), (0.60, 0.50, 0.74)], 1.2, 0.2, t.noise(0.7, 1.5) + 0.1)
+    d, _ = rows_of(t, 0.2)
+    t.shade(-0.07 * step(0.3, 0.5, d))
+
+
+def pasture(t):
+    """Grass bitten short, with the tufts that the animals leave round their droppings."""
+    base(t, (0.27, 0.31, 0.13), 0.14, 0.7)
+    strokes(t, 22000, (0.03, 0.07), (0.005, 0.009), GREEN + [(0.50, 0.52, 0.27)], dark=0.55)
+    ids, d = voronoi(t, 26, 0.6, 0)
+    tuft = d - 0.17 + 0.04 * t.noise(0.2, 1.2)
+    strokes(t, 9000, (0.10, 0.20), (0.006, 0.011), [(0.27, 0.40, 0.15), (0.32, 0.45, 0.18), (0.23, 0.35, 0.13)], where=tuft, dark=0.5)
+    leaves(t, 240, (0.014, 0.024), [(0.92, 0.80, 0.20), (0.90, 0.90, 0.84)], 1.0, 0.3, t.noise(0.8, 1.6) - 0.3)
+
+
+def beans(t):
+    """Dry beans: lighter than soybeans, turning yellow in places, with soil between the rows."""
+    soil(t, 0.8, 0.12)
+    d, _ = rows_of(t, 0.8)
+    leaves(t, 26000, (0.030, 0.052), [(0.42, 0.52, 0.20), (0.48, 0.57, 0.24), (0.36, 0.46, 0.18), (0.62, 0.60, 0.26)], 1.3, 0.4, 0.37 - d + 0.06 * t.noise(0.2, 1.0), dark=0.45)
+
+
+def beets(t):
+    """Sugar beets: rosettes of long glossy leaves that nearly close the rows."""
+    soil(t, 4 / 7, 0.10)
+    d, n = rows_of(t, 4 / 7)
+    s = N * UP
+    im = Image.fromarray((np.clip(t.c, 0, 1) * 255).astype(np.uint8)).resize((s, s), Image.BILINEAR)
+    dr = ImageDraw.Draw(im)
+    k = s / t.w
+    col = np.array([(0.17, 0.33, 0.12), (0.21, 0.39, 0.14), (0.26, 0.44, 0.17), (0.14, 0.28, 0.10)])
+    for row in range(n):
+        for q in range(20):
+            x = (row + 0.5) / n * s + t.rng.normal(0, 0.012) * k
+            y = (q + t.rng.uniform(-0.15, 0.15)) / 20 * s
+            for f in range(11):
+                a = f * 2.4 + t.rng.normal(0, 0.2)
+                L, w = t.rng.uniform(0.22, 0.32) * k * (1 - 0.035 * f), 0.058 * k
+                c = np.clip(col[t.rng.integers(4)] * (0.62 + 0.055 * f) * t.rng.normal(1, 0.07), 0, 1)
+                ax, ay = np.cos(a), np.sin(a)
+                leaf = [(x, y)] + [(x + ax * L * v - ay * w * b, y + ay * L * v + ax * w * b)
+                                   for v, b in ((0.45, 0.55), (0.75, 0.8), (1.0, 0.25), (1.0, -0.25), (0.75, -0.8), (0.45, -0.55))]
+                rib = [(x, y), (x + ax * L * 0.9, y + ay * L * 0.9)]
+                for ox in (0, s, -s):
+                    for oy in (0, s, -s):
+                        if -L < x + ox < s + L and -L < y + oy < s + L:
+                            dr.polygon([(px + ox, py + oy) for px, py in leaf], fill=tuple((c * 255).astype(int)))
+                            dr.line([(px + ox, py + oy) for px, py in rib], fill=tuple((np.clip(c * 1.35 + 0.05, 0, 1) * 255).astype(int)), width=3)
+    t.c = np.asarray(im.resize((N, N), Image.LANCZOS)).astype(float) / 255
+
+
+def potatoes(t):
+    """Bushy plants on ridges, in flower."""
+    soil(t, 1.0, 0.20)
+    d, _ = rows_of(t, 1.0)
+    on = 0.37 - d + 0.08 * t.noise(0.25, 1.0)
+    leaves(t, 26000, (0.030, 0.055), [(0.24, 0.37, 0.15), (0.29, 0.43, 0.18), (0.20, 0.32, 0.13), (0.34, 0.47, 0.22)], 1.5, 0.4, on, dark=0.45)
+    leaves(t, 700, (0.022, 0.034), [(0.92, 0.91, 0.90), (0.80, 0.72, 0.90)], 1.0, 0.3, on - 0.12)
+
+
+def vines(t):
+    """Cucumbers, squash and pumpkins: broad leaves on vines that creep over the soil."""
+    soil(t, 2.0, 0.05)
+    d, _ = rows_of(t, 2.0)
+    on = 0.42 - d + 0.10 * t.noise(0.5, 1.2)
+    strokes(t, 500, (0.3, 0.8), (0.010, 0.016), [(0.36, 0.44, 0.20), (0.42, 0.48, 0.25)], where=on + 0.06, bend=0.5, taper=False, dark=0.7)
+    leaves(t, 5200, (0.09, 0.17), [(0.27, 0.42, 0.16), (0.32, 0.48, 0.19), (0.23, 0.36, 0.14), (0.38, 0.52, 0.24)], 1.05, 0.45, on, dark=0.45)
+    leaves(t, 90, (0.05, 0.08), [(0.94, 0.72, 0.16), (0.96, 0.80, 0.26)], 1.1, 0.3, on)
+
+
+def oats(t):
+    """Grain that is still turning: pale green and straw."""
+    base(t, (0.40, 0.40, 0.21), 0.12)
+    strokes(t, 30000, (0.08, 0.2), (0.006, 0.012), [(0.66, 0.65, 0.38), (0.58, 0.61, 0.33), (0.74, 0.70, 0.45), (0.50, 0.56, 0.29)], 0.9, np.pi / 2, dark=0.5)
+    d, _ = rows_of(t, 0.2)
+    t.shade(-0.14 * step(0.35, 0.5, d))
+
+
+def alley(t, period, bed, mulch):
+    """Mown grass with a strip under each row where nothing else may grow."""
+    base(t, (0.23, 0.31, 0.11), 0.14)
+    strokes(t, 30000, (0.03, 0.08), (0.006, 0.011), GREEN + [(0.48, 0.52, 0.25)], dark=0.55)
+    d, _ = rows_of(t, period)
+    d = d * period + 0.12 * t.noise(0.5, 1.4)
+    t.shade(-0.10 * step(0.22, 0.10, np.abs(d - 0.27 * period)))        # where the tractor runs
+    m = step(bed + 0.07, bed - 0.07, d)
+    keep = t.c.copy()
+    base(t, mulch, 0.13, 0.6)
+    leaves(t, 5000, (0.015, 0.045), [tuple(np.array(mulch) * q) for q in (1.25, 0.8, 1.5, 1.05)], 1.9, 0.4, dark=0.6)
+    strokes(t, 900, (0.04, 0.12), (0.005, 0.010), GREEN, where=t.noise(0.4, 1.4) - 1.0)
+    t.c = keep * (1 - m[..., None]) + t.c * m[..., None]
+
+
+def berries(t):
+    alley(t, 4.0, 0.62, (0.34, 0.24, 0.15))
+
+
+def orchard(t):
+    alley(t, 8.0, 0.95, (0.37, 0.31, 0.20))
+    leaves(t, 260, (0.05, 0.08), [(0.56, 0.24, 0.14), (0.62, 0.50, 0.20)], 1.0, 0.4, 0.17 - rows_of(t, 8.0)[0])
 
 
 # ------------------------------------------------------------------ paved
@@ -424,8 +530,12 @@ LAYERS = [
     ("SAND", sand, 2.5), ("DUNE", dune, 4), ("SHINGLE", shingle, 2), ("RIVERBED", riverbed, 2.5), ("ROCK", rock, 5), ("DIRT", dirt, 2.5),
     ("GRAVEL", gravel, 2), ("MUD", mud, 2.5), ("CHIPS", chips, 1.25), ("TILLED", tilled, 4), ("CORN", corn, 4), ("SOY", soy, 4),
     ("WHEAT", wheat, 4), ("STUBBLE", stubble, 4), ("HAY", hay, 8), ("ASPHALT", asphalt, 5), ("PAVING", paving, 5),
+    ("ALFALFA", alfalfa, 4), ("PASTURE", pasture, 4), ("BEANS", beans, 4), ("BEETS", beets, 4), ("POTATOES", potatoes, 4), ("VINES", vines, 4),
+    ("OATS", oats, 4), ("BERRIES", berries, 4), ("ORCHARD", orchard, 8),
 ]
-ROWS_RUN = {"TURF", "TILLED", "CORN", "SOY", "WHEAT", "STUBBLE", "HAY", "PAVING"}      # patterns with a direction
+ROWS_RUN = {"TURF", "PAVING"}                # patterns with a direction
+# Fields: their rows follow the survey (GroundPaint), which leans a little against the map's grid. Their repeats divide 8 m.
+FIELD_ROWS = {"TILLED", "CORN", "SOY", "WHEAT", "STUBBLE", "HAY", "ALFALFA", "BEANS", "BEETS", "POTATOES", "VINES", "OATS", "BERRIES", "ORCHARD"}
 
 
 def draw(job):
@@ -470,8 +580,8 @@ def main():
     Image.fromarray(sheet).save(ROOT / "textures/ground.jpg", quality=90, subsampling=0)
     gd = ["class_name GroundLayers", "extends RefCounted", "## Layers of the ground textures. Written by tools/make_ground.py: don't edit.", ""]
     gd += [f"const {j[0]} := {k}" for k, j in enumerate(LAYERS)]
-    gd += ["", "## Per layer: meters after which it repeats, mean lightness, 1 if its pattern has a direction, the share of the layer that a repeat takes.", "const INFO := ["]
-    gd += [f"\t[{j[2]}, {(out[j[0]] / 255.0 @ [0.3, 0.59, 0.11]).mean():.3f}, {int(j[0] in ROWS_RUN)}, {pixels(j[2]) / N:.6f}]," for j in LAYERS] + ["]"]
+    gd += ["", "## Per layer: meters after which it repeats, mean lightness, 1 if its pattern has a direction, 2 if these are the rows of a field, the share of the layer that a repeat takes.", "const INFO := ["]
+    gd += [f"\t[{j[2]}, {(out[j[0]] / 255.0 @ [0.3, 0.59, 0.11]).mean():.3f}, {2 if j[0] in FIELD_ROWS else int(j[0] in ROWS_RUN)}, {pixels(j[2]) / N:.6f}]," for j in LAYERS] + ["]"]
     (ROOT / "scripts/ground_layers.gd").write_text("\n".join(gd) + "\n")
     sh = ["// Ground textures. Written by tools/make_ground.py: don't edit."]
     sh += [f"const int G_{j[0]} = {k};" for k, j in enumerate(LAYERS)]

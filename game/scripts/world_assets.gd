@@ -9,6 +9,7 @@ var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
 var water_far_material: ShaderMaterial
 var bale_material: ShaderMaterial
+var field_material: ShaderMaterial
 var sign_material: ShaderMaterial
 var interior_material: ShaderMaterial
 var glass_material: ShaderMaterial
@@ -70,6 +71,11 @@ func _init() -> void:
 	bale_material = ShaderMaterial.new()
 	bale_material.shader = load("res://shaders/bale.gdshader")
 	bale_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+
+	field_material = ShaderMaterial.new()
+	field_material.shader = load("res://shaders/field_tops.gdshader")
+	field_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	field_material.set_shader_parameter("detail_noise", detail)
 
 	sign_material = ShaderMaterial.new()
 	sign_material.shader = load("res://shaders/sign.gdshader")
@@ -168,9 +174,11 @@ func set_window_states(states: Texture2D) -> void:
 		m.set_shader_parameter("window_states", states)
 
 
-func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
+## `rows`: which way the fields of the tile lie, see FarmData.across().
+func terrain_material_for(layers: Texture2D, rows: Vector4) -> ShaderMaterial:
 	var m: ShaderMaterial = terrain_material.duplicate()
 	m.set_shader_parameter("layers", layers)
+	m.set_shader_parameter("rows", rows)
 	return m
 
 
