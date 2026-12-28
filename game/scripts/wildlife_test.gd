@@ -8,7 +8,7 @@ extends Node
 ##   godot --headless -- --radius=1 --far=0 --wildlife=cost --at=LON,LAT
 ##       milliseconds per frame with as many as there may be
 ##   godot -- --radius=0 --far=0 --wildlife=views --shot=x.png --at=LON,LAT --kinds=doe,buck [--move=graze] [--away=5] [--yaw=0] [--look=left] [--at_m=X,Y] [--alt=1.7] [--scatter=1]
-##       [--on=wire or bark: they sit on the nearest one]
+##       [--on=wire or bark: they sit on the nearest one] [--over=40: geese pass over, so many meters before one]
 ##       a picture of some of them in a row
 
 const EACH := ["doe", "buck", "fawn", "rabbit", "gray_squirrel", "red_squirrel", "hen_red", "rooster", "turkey", "pheasant", "grouse", "robin", "dove", "crow", "goose", "mallard", "woodpecker", "hawk", "monarch"]
@@ -421,6 +421,12 @@ func _view(args: Dictionary) -> void:
 		n.think = 1e9
 		n.silent = 1e9
 		wild.animals.append(n)
+	if args.has("over"):
+		wild.fly_over()
+		for n in wild.animals:
+			if n.leaves:
+				n.p += n.v.normalized() * (330.0 - float(args.over))
+				player.set_look(atan2(player.global_position.x - n.p.x, player.global_position.z - n.p.z), deg_to_rad(float(args.get("pitch", 25))))
 	if args.has("on"):
 		_sit(args.on, away)
 	main.prompt.visible = false
