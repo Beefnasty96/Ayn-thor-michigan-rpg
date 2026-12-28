@@ -87,6 +87,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 		f.wall = S.tint(look[0][0], look[0][1])
 		_base(f, look[1][0], look[1][1], look[2])
 		f.roof = S.tint(S.TPO, Color(0.70, 0.70, 0.68)) if b.hosp.h.i % 3 != 0 else S.tint(S.GRAVEL, Color(0.47, 0.45, 0.41))
+		if pitched:
+			f.roof = Hotels.roof(b)
 		f.gable = f.wall
 		return f
 	match kind:

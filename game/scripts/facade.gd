@@ -249,11 +249,13 @@ static func layout(ring: PackedVector2Array, area: float, kind: String, masonry:
 		if not front and not own and _is_plain(kind, seg, floors, rnd, q):
 			st = [NONE if is_glass(st[0]) else st[0], NONE if is_glass(st[1]) else st[1]]
 		var b := bays(st[0], st[1], seg)
+		if st.size() > 2:
+			b = [st[2], (seg - 2.0 * MARGIN) / float(st[2])]       # a motel: so many for each room
 		if front and not own and st[0] in [HOUSE, SHUTTERS, APARTMENT, OFFICE, PUNCHED, SCHOOL, FRONT] and int(b[0]) in [1, 2]:
 			# The door takes the place of one window: another beside it, or one on both sides.
 			var n := clampi(int((seg - 2.0 * MARGIN) / (2.3 if kind == "house" else 2.9)), 1, 3)
 			b = [n, (seg - 2.0 * MARGIN) / n]
-		elif front and own and st[0] in [FRONT, OFFICE, PUNCHED, CURTAIN]:
+		elif front and own and st.size() < 3 and st[0] in [FRONT, OFFICE, PUNCHED, CURTAIN]:
 			b = _bays_for_doors(b, seg, doors.filter(func(d): return int(d.q) == q))
 		out.append({"n": b[0], "bw": b[1], "g": st[0], "u": st[1], "seg": seg, "from": from, "first": first})
 		first += int(b[0])

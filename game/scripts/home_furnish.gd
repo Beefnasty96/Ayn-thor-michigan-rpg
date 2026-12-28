@@ -109,7 +109,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
 static func build(rooms: Array, gone := {}, less := {}) -> Dictionary:
-	var maker := SchoolMaker.new()
+	var maker := HotelMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)
@@ -169,6 +169,7 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 	if Hospital.own_room(String(e.get("use", ""))):
 		match String(e.hosp.set):
 			"school": return SchoolFurnish.new()
+			Hotels.KIND: return HotelFurnish.new()
 			Justice.KIND: return JusticeFurnish.new()
 			_: return HospitalFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
