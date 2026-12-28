@@ -24,6 +24,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
   hotels.py       every real hotel and motel: wings, heights, motel doors, chains as parodies
+  fire_stations.py  every real fire station: wings, heights, the hall for the engines
   stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
@@ -1404,6 +1405,35 @@ name, from the Grand Hotel and the Amway Grand Plaza to the mom-and-pop motels o
   `hospital.gd`'s. Each floor of a motel is a wing of its own, one on the other.
 - Tests as for the hospitals with `--hotel=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, and `motel`, which climbs the stairs and walks into the
   rooms (see `hotel_test.gd`).
+
+## Fire stations
+![A station with its engines](docs/screenshots/firehouses/station.jpg)
+![Engines in the hall](docs/screenshots/firehouses/hall.jpg)
+![A volunteer station in Copper City](docs/screenshots/firehouses/volunteer.jpg)
+![The five fire engines](docs/screenshots/firehouses/engines.jpg)
+![Where the crew sleeps, eats and dresses](docs/screenshots/firehouses/rooms.jpg)
+
+Every real fire station in Michigan that the map or the business listings know, 1,345 of them, on its real spot with its real name,
+outline, wings and height from the laser scans: 446 of cities, 885 of townships and villages, most of those volunteers, and 14 of airports. 147
+more share their building with the police; those have a hall for the engines too now.
+
+- **Outside**: 4,924 big doors with a number over each, posts, concrete before them, the name on the wall, the cross of the fire service by the front
+  door, flags, a sign by the road, and at many township stations a siren on a pole and a board with today's fire danger. Brick,
+  block or stone in town, metal with a pitched roof in the country. The big doors open and shut like all others.
+- **Engines**: a pumper, a ladder truck, a water tanker, a rescue and a brush truck, parodies as all cars. They stand behind the doors that are long
+  and high enough for them, and they drive. Most keys are in the pocket of somebody's turnout gear. Airports have lime ones.
+- **Inside**, 19 kinds of rooms: the hall with racks of turnout gear, air packs, hoses and tools, and a pole where people sleep above it; kitchen with
+  the long table, day room with recliners, bunks, showers, watch room with the radio, gym, classroom, hose tower, meeting hall. 52 new
+  pieces of furniture, 25 new textures (the dispatch screen, the chore list, maps, shift calendars) and air packs, bottles, hoses and trauma bags to carry.
+- **Left out**: museums, training towers, offices without engines, and stations that closed.
+- **Least certain**: all room plans, the material of the walls, how many doors there are and which wall they are in (the longest front to the
+  street), and which engines a station has. Some small stations may be gone by now.
+- `tools/fire_list.py` puts the list together, `tools/fire_stations.py` measures and plans (half a minute once the scans are there),
+  `tools/fire_prints.py` draws the textures. Run it again after `tools/justice.py`: it gives the shared stations their halls.
+- Code: `firehouse.gd`, `fire_rooms.gd`, `fire_furnish.gd`, `fire_maker.gd`, `furniture_fire.gd`, `fire_exterior.gd`; the engines are in
+  `car_catalog.gd` and `car_rigs.gd`, where they stand in `car_spots.gd`.
+- Tests as for the hospitals with `--fire=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, `engines` (is each inside its hall?) and `hall`
+  (pictures with the big doors up), see `fire_test.gd`.
 
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)

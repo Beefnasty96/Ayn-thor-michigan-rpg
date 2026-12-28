@@ -300,7 +300,7 @@ func _count(e: Dictionary) -> void:
 	if not have.has(e.use):
 		have[e.use] = [0, 0, 0]
 	have[e.use][0] += 1
-	var fine: bool = not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g or p.d.k == _must()[e.use] or (e.use == "fs_kitchen" and p.d.k == "fs_table"))
+	var fine: bool = not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g or p.d.k == _must()[e.use] or (e.use == "fs_kitchen" and p.d.k == "fs_table") or (e.use == "fs_rest" and "toilet" in p.d.g))
 	have[e.use][1] += int(fine)
 	if not fine:
 		print("     no %s in a %s of %.0f m2, %.1f x %.1f m, %d pieces" % [_must()[e.use], e.use, e.room.area, e.room.box.size.x, e.room.box.size.y, list.size()])

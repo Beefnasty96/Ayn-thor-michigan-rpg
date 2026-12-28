@@ -122,7 +122,7 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 				if drop < 1.3 or foot or cls == "rail":
 					continue
 			var mask: String = rails[s]
-			if mask != "" and (mask[mini(i - first, mask.length() - 1)] == "0" or mask[mini(j - first, mask.length() - 1)] == "0"):
+			if mask != "" and (mask[clampi(i - first, 0, mask.length() - 1)] == "0" or mask[clampi(j - first, 0, mask.length() - 1)] == "0"):
 				continue
 			if foot or cls == "rail":
 				if near:

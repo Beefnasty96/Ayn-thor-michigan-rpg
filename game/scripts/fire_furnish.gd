@@ -59,7 +59,7 @@ func _fill(e: Dictionary) -> void:
 		"lobby": _station_lobby()
 		"hall": _station_hall()
 		"watch": _watch_room()
-		"rest": _guests_restroom()
+		"rest": _crew_restroom()
 		"office": _chief()
 		"kitchen": _crew_kitchen()
 		"day": _day_room()
@@ -76,6 +76,8 @@ func _fill(e: Dictionary) -> void:
 		"store": _station_store()
 		_: _chief()
 	var must: String = FIRE_MUST.get(e.use, "")
+	if must == "mf_stall" and pieces.any(func(p): return "toilet" in p.d.g):
+		return
 	if must != "" and not pieces.any(func(p): return must in p.d.g or p.d.k == must or (must == "breaktable" and p.d.k == "fs_table")):
 		if _add(must, 1.0, "any", [], {}, 0.3) < 0 and _loose(must) < 0:
 			_middle(must, 0.3)
@@ -270,13 +272,13 @@ func _day_room() -> void:
 					had += 1
 		if had > 0:
 			screen = w
-			if _mount(w, mid, "tvwall", 1.10) < 0:
+			if _mount(w, mid, "wallscreen", 1.15) < 0:
 				_add("tv", 1.0, "middle", [w], {}, 0.4)
 			break
 	if screen.is_empty():
 		_add("fs_recliner", 1.0, "corner")
 		_add("fs_recliner", 1.0, "any")
-		_hang("tvwall", 1)
+		_hang("wallscreen", 1)
 	_add_all([["obook", 0.6], ["endtable", 0.7], ["cl_foosball", 0.0], ["fs_dogbed", 0.5], ["fs_chili", 0.5], ["fs_tableshort", 0.0], ["vending", 0.3], ["otrash", 0.7]])
 	_hang("fs_photos", 1, false)
 	_hang("fs_patches", 1 if rng.randf() < 0.6 else 0, false)
@@ -297,6 +299,18 @@ func _bunks() -> void:
 	_hang("fs_callscreen", 1 if rng.randf() < 0.25 else 0, false)
 	_hang("wallclock", 1 if rng.randf() < 0.6 else 0, false)
 	_hang("fs_poster", 1 if rng.randf() < 0.35 else 0, false)
+
+
+## Where no stall fits there is a toilet in the open, as at home.
+func _crew_restroom() -> void:
+	if s.area < 6.5 or minf(s.box.size.x, s.box.size.y) < 1.9:
+		_add("toilet", 1.0, "corner")
+		_add("mf_washstand", 1.0)
+		_add_all([["mf_restbin", 0.9]])
+		return
+	_guests_restroom()
+	if not pieces.any(func(p): return p.d.g[0] == "mf_stall"):
+		_add("toilet", 1.0, "corner")
 
 
 func _showers() -> void:

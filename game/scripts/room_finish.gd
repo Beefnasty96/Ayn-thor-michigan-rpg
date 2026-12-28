@@ -866,7 +866,7 @@ func _justice(f: Dictionary, role: String) -> void:
 ## wall in the color of the engines.
 func _fire(f: Dictionary, role: String) -> void:
 	var n := absi(hash([ward.x, ward.y0, "rooms"])) % 5040
-	var tin: bool = String(ward.get("l", "")).begins_with("metal")
+	var tin: bool = str(ward.get("l", "")).begins_with("metal")
 	var pale := [Color(0.90, 0.88, 0.82), Color(0.86, 0.87, 0.84), Color(0.88, 0.84, 0.75), Color(0.84, 0.86, 0.87)][n % 4] as Color
 	var band := [Color(0.60, 0.16, 0.13), Color(0.56, 0.18, 0.14), Color(0.42, 0.44, 0.46), Color(0.24, 0.30, 0.40)][n / 4 % 4] as Color
 	f.wall = _t(S.CMU_PAINTED if n / 16 % 3 == 0 else S.PAINT, pale)
