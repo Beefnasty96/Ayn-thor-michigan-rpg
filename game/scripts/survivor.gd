@@ -1,0 +1,330 @@
+class_name Survivor
+extends Node
+## The life of the player: lets time work on the body, breath come and go, and gives experience for what they do. Brings
+## in what hurts (zombies, falls, glass), keeps it all on the disk, and starts over with somebody new when they die.
+## The rules themselves are in BodyHealth, Stamina, Skills and Abilities.
+
+const FILE := "user://survivor.json"
+const KEEP_EVERY := 30.0             ## seconds
+const BEAT := 0.25                   ## seconds: how often the body moves on
+const WORN := 0.3                    ## clothes on the body count for so much of their weight, as in Project Zomboid
+const WEAPONS := 17.6                ## pounds: pistol, magazines, axe, shovel and pry bar
+const GRACE := 8.0                   ## seconds in which zombies leave a new survivor alone
+const NEAR := 26.0                   ## meters from where the last one died the new one starts, if there is room
+## Where glass in a window frame catches somebody who climbs through, and how often.
+const GLASS := {"hand_l": 3, "hand_r": 3, "forearm_l": 2, "forearm_r": 2, "thigh_l": 2, "thigh_r": 2, "lower_leg_l": 2, "lower_leg_r": 2, "foot_l": 1, "foot_r": 1, "belly": 1}
+const HIT := 3.0                     ## experience for a blow that lands on a zombie, ...
+const KILL := 3.0                    ## ... and more for one that ends it or takes a limb off
+const SHOT := 2.7                    ## for a hit with a gun, up to level 5, then 1
+const SHOT_KILL := 2.0
+
+const STAINS := {"scratch": 0.022, "cut": 0.040, "deep": 0.055, "bite": 0.055, "bullet": 0.055, "glass": 0.045, "burn": 0.050}       ## meters, on the skin and clothes
+
+signal began                         ## a new survivor
+
+var main: Node
+var player: Player
+var grabs: ZombieGrabs
+var hud: SurvivorHud
+var screen: CharacterScreen
+var end: DeathScreen
+var lived := 0.0                     ## seconds
+var kills := 0
+var live := true                     ## things hurt and teach (not in tests of other things)
+var keeps := true                    ## on the disk
+var file := FILE
+var _beat := 0.0
+var _since := 0.0
+var _turned := {}                    ## what the dead one wore and where, if the illness was in them
+var _was_third := false
+var _marked: Character               ## the body whose wounds are drawn as they are now
+var _rng := RandomNumberGenerator.new()
+
+
+## `live_`: the player can be hurt. `keeps_`: their state is loaded and saved.
+func setup(main_: Node, live_: bool, keeps_: bool) -> void:
+	main = main_
+	player = main.player
+	live = live_
+	keeps = keeps_
+	_rng.randomize()
+	if not live:
+		player.health.safe = true
+		player.stamina.endless = true
+		player.skills.still = true
+	grabs = ZombieGrabs.new()
+	grabs.name = "Grabs"
+	add_child(grabs)
+	grabs.setup(player)
+	hud = SurvivorHud.new()
+	hud.name = "Hud"
+	add_child(hud)
+	hud.setup(self)
+	screen = CharacterScreen.new()
+	screen.name = "CharacterScreen"
+	add_child(screen)
+	screen.setup(self, main.wardrobe)
+	end = DeathScreen.new()
+	end.name = "DeathScreen"
+	add_child(end)
+	end.setup(self)
+	end.again.connect(start_over)
+	player.landed.connect(_on_landed)
+	player.health.died.connect(_on_died)
+	player.skills.rose.connect(func(id: String, level: int):
+		if id == "first_aid":
+			player.health.skill = level
+		hud.toast("%s is now level %d" % [Skills.LIST[id].name, level], SurvivorHud.GOOD))
+	main.entry.cut_by_glass.connect(_on_glass)
+	main.entry.broke_by_hand.connect(_on_punched)
+	main.bullets.body_hit.connect(_on_shot)
+	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar]:
+		tool.landed.connect(_on_blow)
+	grabs.tried.connect(_on_grabbed)
+	player.health.changed.connect(func(): _marked = null)
+	if keeps:
+		restore()
+	_weigh()
+	ClothesGuard.parts_of_body()         # takes a moment: not when the first zombie strikes
+
+
+func _process(delta: float) -> void:
+	if player == null or player.health.dead:
+		return
+	_breathe(delta)
+	_beat += delta
+	if _beat < BEAT:
+		return
+	lived += _beat
+	_since += _beat
+	player.health.pass_time(_beat)
+	_beat = 0.0
+	_weigh()
+	if _marked != player.body and live:
+		_marked = player.body
+		_mark()
+	if keeps and _since > KEEP_EVERY:
+		save()
+
+
+func _weigh() -> void:
+	player.stamina.loads["clothes"] = Wardrobe.pounds(player.body.outfit) * WORN
+	player.stamina.loads["weapons"] = WEAPONS
+
+
+## Wounds and bandages on the player's own body, and on the arms they see.
+func _mark() -> void:
+	var marks: Array[Vector4] = []
+	for id: String in player.health.parts:
+		var p: BodyHealth.Part = player.health.parts[id]
+		var size := 0.0
+		for w in p.wounds:
+			size = maxf(size, float(STAINS.get(w.kind, 0.0)) * sqrt(w.size) * (0.4 + 0.6 * w.open_part()))
+		if (size > 0.0 or p.bandaged) and marks.size() < 12:
+			var at := BodyFigure.spot(player.body.kind, id)
+			marks.append(Vector4(at.x, at.y, -at.z if p.dirty() else at.z, -clampf(size, 0.022, 0.045) if p.bandaged else size))
+	var bodies: Array[Character] = [player.body]
+	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar]:
+		bodies.append(tool.arms)
+	bodies.append(player.gun.arms)
+	for b in bodies:
+		if not marks.is_empty() or b.marked():
+			b.show_wounds(marks)
+
+
+## Breath for moving, and what moving teaches.
+func _breathe(delta: float) -> void:
+	var s := player.stamina
+	var fast := Vector2(player.velocity.x, player.velocity.z).length()
+	var busy := player.process_mode == Node.PROCESS_MODE_DISABLED        # a menu is open: they stand there
+	if player.vehicle != null or player.flying:
+		s.rest(Stamina.SIT, delta)
+	elif player.climbing():
+		if player.ladder != null and player.ladder.on and absf(player.velocity.y) < 0.1:
+			s.rest(Stamina.WALK, delta)
+	elif busy or fast < 0.3:
+		s.rest(Stamina.STAND, delta)
+	elif player.swimming():
+		s.spend(Stamina.SWIM * (2.0 if player.sprinting else 1.0) * delta)
+		player.skills.gain("fitness", 5.0 * delta)
+	elif player.sprinting:
+		s.spend(player.able.sprint_cost() * delta)
+		player.skills.gain("sprinting", 0.5 * delta)
+		player.skills.gain("fitness", 6.0 * delta)
+		player.skills.gain("strength", delta)
+	else:
+		if player.hauling != null:
+			s.spend(0.35 * (1.0 - player.hauling.afloat) * delta)
+			player.skills.gain("strength", 6.0 * (1.0 - player.hauling.afloat) * delta)
+		else:
+			s.rest(Stamina.WALK, delta)
+		if player.gun.aim > 0.5:
+			player.skills.gain("nimble", 0.5 * delta)
+		if s.carried() > s.carry_limit() * 0.5:
+			player.skills.gain("strength", 3.0 * delta)
+
+
+# ------------------------------------------------------------------ what hurts
+
+func _on_landed(fast: float) -> void:
+	var high := fast * fast / (2.0 * Player.GRAVITY)
+	if high < 2.0:
+		return
+	main.bullets.noise("wall", player.global_position, -4.0)
+	player.health.fall(high)
+
+
+func _on_glass() -> void:
+	var part: String = GLASS.keys()[_rng.rand_weighted(PackedFloat32Array(GLASS.values()))]
+	_glass(part, 0.55, 0.25)
+
+
+func _on_punched() -> void:
+	if _rng.randf() < 0.45:
+		_glass("hand_r" if _rng.randf() < 0.75 else "forearm_r", 0.40, 0.20)
+
+
+## Glass gets to a part of the body, if the clothes let it.
+func _glass(part: String, cuts: float, stays: float) -> void:
+	if _rng.randf() < ClothesGuard.stops(player.body.outfit, part):
+		hud.toast("Your clothes kept the glass out")
+		return
+	var roll := _rng.randf()
+	player.health.hurt(part, 0.0, "cut" if roll < cuts else "glass" if roll < cuts + stays else "scratch", "broken glass")
+
+
+func _on_grabbed(z: ZombieShow, part: String, kind: String) -> void:
+	if part == "":
+		return
+	main.bullets.noise("flesh" if kind != "" else "swish", z.global_position + Vector3.UP, -5.0 if kind != "" else -9.0)
+	if kind == "":
+		hud.toast("Your clothes held")
+	# Being held slows them, and turns the head.
+	player.velocity *= 0.35
+	player.nudge(Vector2(_rng.randf_range(-0.09, 0.09), _rng.randf_range(-0.03, 0.05)) * (1.0 if kind != "" else 0.5))
+
+
+# ------------------------------------------------------------------ what teaches
+
+func _on_blow(r: Dictionary) -> void:
+	if r.has("wall") or r.get("corpse", false) or not live:
+		return
+	player.skills.gain(r.get("skill", ""), HIT + (KILL if r.killed or r.severed != "" else 0.0))
+	if r.killed:
+		kills += 1
+
+
+func _on_shot(r: Dictionary) -> void:
+	if r.get("corpse", false) or not live:
+		return
+	player.skills.gain("aiming", (SHOT if player.skills.level("aiming") < 5 else 1.0) + (SHOT_KILL if r.killed else 0.0))
+	if r.killed:
+		kills += 1
+
+
+# ------------------------------------------------------------------ the end, and somebody new
+
+func _on_died(_cause: String) -> void:
+	for menu in [main.entry, main.searcher, main.travel, screen]:
+		if menu.is_open():
+			menu.close()
+	if not main.entry.busy.is_empty():
+		main.entry._free()
+	player.let_go()
+	player.get_off()
+	if player.ladder != null and player.ladder.on:
+		player.ladder.leave()
+	player._end_climb()
+	_was_third = player.third_person
+	player.set_third_person(false)
+	player.body.visible = false
+	for tool: Node in [player.gun, player.axe, player.shovel, player.pry_bar]:
+		tool.arms.visible = false
+	player.velocity = Vector3.ZERO
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	_turned = {} if player.health.ill < 0.0 else {"at": player.global_position, "yaw": player.rotation.y, "wears": player.body.outfit.duplicate(),
+		"kind": "zombie_woman" if Wardrobe.is_woman(player.body.kind) else "zombie_man"}
+	if keeps and FileAccess.file_exists(file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	end.show_end()
+
+
+## Someone new, close by. Only what they wear stays.
+func start_over() -> void:
+	player.health.begin()
+	player.skills.begin()
+	player.health.skill = player.skills.level("first_aid")
+	player.stamina.left = 100.0
+	player.stamina.winded = false
+	lived = 0.0
+	kills = 0
+	grabs.wait = GRACE
+	var from := player.global_position
+	player.global_position = _somewhere(from)
+	player.camera.position = Player.EYE
+	player.set_look(player.rotation.y, 0.0)
+	player.camera.rotation.z = 0.0
+	player.set_third_person(_was_third)
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	if not _turned.is_empty():
+		var z := ZombieShow.new()
+		main.add_child(z)
+		z.setup(main.streamer, _turned.kind)
+		z.actor.wear(_turned.wears, 0.5)
+		z.stand(from + Vector3.UP * 0.2, _turned.yaw)
+		_turned = {}
+	hud.fresh()
+	began.emit()
+
+
+## A free place in the open around there, or the same one.
+func _somewhere(from: Vector3) -> Vector3:
+	var world: WorldStreamer = main.streamer
+	for k in 40:
+		var w := world.to_world(from) + Vector2.from_angle(_rng.randf() * TAU) * NEAR * (1.0 if k < 20 else 0.5)
+		if not world.has_surface(w) or not world.water_at(w).is_empty() or main.horde.in_building(w):
+			continue
+		var ground := world.surface_at(w, INF)
+		if ground.is_empty() or ground[1].y < 0.8:
+			continue
+		var at := world.to_scene(w, float(ground[0]) + 0.1)
+		if player.fits(at) and not get_tree().get_nodes_in_group("zombies").any(func(z): return z.global_position.distance_to(at) < 4.0):
+			return at
+	return from
+
+
+# ------------------------------------------------------------------ on the disk
+
+func save() -> void:
+	_since = 0.0
+	if player.health.dead:
+		return
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"version": 1, "lived": lived, "kills": kills, "breath": player.stamina.left,
+			"skills": player.skills.save(), "health": player.health.save()}))
+
+
+func restore() -> void:
+	if not FileAccess.file_exists(file):
+		return
+	var was: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if not was is Dictionary or not was.get("health") is Dictionary or not was.get("skills") is Dictionary:
+		return
+	lived = float(was.get("lived", 0.0))
+	kills = int(was.get("kills", 0))
+	player.skills.restore(was.skills)
+	player.health.restore(was.health)
+	player.health.skill = player.skills.level("first_aid")
+	player.stamina.left = clampf(float(was.get("breath", 100.0)), 0.0, 100.0)
+
+
+func _notification(what: int) -> void:
+	if keeps and player != null and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
+		save()
+
+
+## "2 h 14 min"
+static func say_time(seconds: float) -> String:
+	var m := int(seconds / 60.0)
+	return "%d min" % m if m < 60 else "%d h %02d min" % [m / 60, m % 60]
