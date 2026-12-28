@@ -401,6 +401,7 @@ func _attach(res: Dictionary) -> void:
 		RoofKit.show_part(node, part)
 	for h: Dictionary in res.get("tree_houses", []):
 		TreeHouses.show(node, h)
+	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -474,7 +475,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "tree_houses": res.get("tree_houses", [])}
+		"boats": res.get("boats", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {})}
 	digs.attach(k)
 	under.attach(k)
 
@@ -641,11 +642,11 @@ func interiors_pending() -> int:
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
 func containers_near(at: Vector3, within: float) -> Array:
-	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_tree_houses_near(at), at, within)
+	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_outdoors_near(at), at, within)
 
 
-## The tree houses of the tiles around a place, as FurnitureStreamer has buildings.
-func _tree_houses_near(p: Vector3) -> Dictionary:
+## The tree houses and campsites of the tiles around a place, as FurnitureStreamer has buildings.
+func _outdoors_near(p: Vector3) -> Dictionary:
 	var out := {}
 	var c := tile_of(to_world(p))
 	for dj in range(-1, 2):
@@ -654,6 +655,9 @@ func _tree_houses_near(p: Vector3) -> Dictionary:
 			if _loaded.has(k):
 				for h: Dictionary in _loaded[k].tree_houses:
 					out[h.id] = {"k": k, "bb": Rect2(h.p, Vector2.ZERO).grow(h.reach), "node": _loaded[k].node, "containers": h.containers}
+				if not _loaded[k].camps.is_empty():
+					var here := to_tile(k, p)
+					Campgrounds.near(out, _loaded[k].camps, k, _loaded[k].node, Vector2(here.x, here.z))
 	return out
 
 

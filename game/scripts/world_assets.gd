@@ -109,6 +109,7 @@ static var _furniture_shadow: ShaderMaterial
 static var _mall_sign: ShaderMaterial
 static var _mall_pane: ShaderMaterial
 static var _mcfatface: ShaderMaterial
+static var _camp: ShaderMaterial
 
 
 static func furniture_material() -> ShaderMaterial:
@@ -128,6 +129,16 @@ static func mcfatface_material() -> ShaderMaterial:
 		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
 		_mcfatface.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _mcfatface
+
+
+## The same for what stands on campgrounds: every face shows only from its front. So window panes that are drawn from
+## outside only are dark glass from there and clear from inside (CampKit.wall).
+static func camp_material() -> ShaderMaterial:
+	if _camp == null:
+		_camp = mcfatface_material().duplicate()
+		_camp.shader = Shader.new()
+		_camp.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define ONE_SIDED")
+	return _camp
 
 
 ## The names over the stores of a mall, see MallBuilder.Quads.

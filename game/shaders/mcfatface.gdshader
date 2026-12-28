@@ -1,8 +1,13 @@
 // The outside of McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics and the weed shops (McFatExterior and what extends it): the
 // furniture's textures in the sun, and signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
 // or 1 for the weed shops' own sheet, see furniture.gdshader.
+// ONE_SIDED (see WorldAssets.camp_material): faces show only from the front, for what is on campgrounds.
 shader_type spatial;
+#ifdef ONE_SIDED
+render_mode cull_back;
+#else
 render_mode cull_disabled;
+#endif
 
 #include "res://shaders/skins.gdshaderinc"
 #include "res://shaders/weed_skins.gdshaderinc"
