@@ -47,6 +47,23 @@ func leave_out(rings: Array) -> void:
 			_cellars[cell].append(ring)
 
 
+## Nor over large ones, which can be wider than a piece of a road: stadiums.
+func leave_out_large(rings: Array) -> void:
+	for ring: PackedVector2Array in rings:
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p in ring:
+			box = box.expand(p)
+		for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+			for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+				var o := Vector2(x, y) * 8.0
+				if Geometry2D.intersect_polygons(PackedVector2Array([o, o + Vector2(8, 0), o + Vector2(8, 8), o + Vector2(0, 8)]), ring).is_empty():
+					continue
+				var cell := Vector2i(x, y)
+				if not _cellars.has(cell):
+					_cellars[cell] = []
+				_cellars[cell].append(ring)
+
+
 func _in_cellar(p: Vector2) -> bool:
 	return _cellars.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []).any(func(ring): return Geometry2D.is_point_in_polygon(p, ring))
 
