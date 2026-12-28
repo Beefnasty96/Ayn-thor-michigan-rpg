@@ -246,12 +246,13 @@ static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary, bare := {}) -> 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(c)
 	var buffers := {}
+	var keep: Dictionary = t.get("yard_keep", {})
 	for q in int(CHUNK * CHUNK * MOST):
 		var u := u0 + rng.randf() * CHUNK
 		var v := v0 + rng.randf() * CHUNK
 		var at := mini(int(v / cell), m - 1) * m + mini(int(u / cell), m - 1)
 		var pick := rng.randf() * MOST
-		if lc[at] & GroundPaint.NO_VEG or not bare.is_empty() and _is_bare(bare, t, u, v):
+		if lc[at] & GroundPaint.NO_VEG or not bare.is_empty() and _is_bare(bare, t, u, v) or FrontYards.crowded(keep, Vector2(u, v), 0.06):
 			continue
 		for g: Array in GROWS.get(layers[at] & 63, []):
 			pick -= g[1]

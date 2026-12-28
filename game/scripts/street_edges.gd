@@ -8,6 +8,7 @@ extends RefCounted
 ##     there are none, they are made, except in loose suburbs, on medians and at building fronts without room.
 ##   * Downtown it steps back for parking spots where the pavement is wide (StreetParking).
 ##   * The curb comes down where driveways and alleys meet the street, and in ramps where a path crosses it.
+##     The driveway of a house has an apron there, wider at the street, and the sidewalk goes on level across it.
 ## plan() works it out, draw() makes the meshes, lift_at() is the height for wheels and feet.
 ## Blocks and heights are the same seen from both sides of a tile's edge. Safe on worker threads.
 
@@ -41,10 +42,12 @@ const WALK_COLOR := Color(0.64, 0.63, 0.60, 0.0)
 
 ## Per piece of curb in `seg`, STRIDE floats each: ax ay bx by, how deep the raised ground is at a and b,
 ## curb height at a and b (0 to 1), height behind the ramp at a and b, height of the street, slope behind (1) or not,
-## paved right to the curb (1) or not
-const STRIDE := 13
+## paved right to the curb (1) or not, sidewalk: 1 made here, 2 on the map, 0 none
+const STRIDE := 14
 const CELL := 8.0
 const OUT := 2.0
+const FLARE := 0.8                   ## the apron of a driveway is this much wider at the curb, on both sides
+const APRON := [Color(0.655, 0.64, 0.605), Color(0.60, 0.59, 0.565), Color(0.68, 0.655, 0.61)]
 
 
 # ------------------------------------------------------------------ the plan
@@ -536,7 +539,22 @@ static func _cut(runs: Array, edges: Dictionary, lines: Array) -> void:
 						continue
 					var s: float = run.along[id.y] + c.distance_to(hit)
 					if l.lane:
-						run.cuts.append([s, l.half / slant + 0.35, 1.2, true])
+						var drive: Dictionary = l.way.get("dw", {}) if l.way != null else {}
+						if drive.is_empty() or run.median or run.fill > 0.0:
+							run.cuts.append([s, l.half / slant + 0.35, 1.2, true])
+							continue
+						var along := (d - c).normalized()
+						var way := (b - a).normalized()
+						var into := Vector2(-along.y, along.x)
+						if way.dot(into) < 0.0:
+							way = -way
+						# How the driveway crosses it, for FrontYards too: {"s", "half" along the curb, "cot": how far it goes along
+						# it per meter into the block, "p", "n", "lift", "walk": the sidewalk there is 1 made here, 2 on the map,
+						# 0 none, "to": where the apron ends, "deep": the raised ground, "hard": all is paved}.
+						var info := {"s": s, "half": l.half / slant, "cot": clampf(way.dot(along) / way.dot(into), -1.2, 1.2), "p": hit, "n": into,
+							"lift": run.lift[id.y], "walk": 0, "to": 0.0, "deep": 0.0, "hard": false, "look": drive.get("look", 0)}
+						run.cuts.append([s, l.half / slant + FLARE, 0.6, true, info])
+						drive.cuts.append(info)
 					else:
 						run.cuts.append([s, clampf(l.half * 0.8, 0.75, 1.6) / slant, 0.9, false])
 
@@ -610,7 +628,10 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 				stone = 0
 		paved.append(stone if not run.median else 0)
 		walk.append(1 if not run.median and run.fill == 0.0 and town.at(p) >= (WALKS if run.class[q] != "living_street" else 9.0) else 0)
+		if paved[k] and _before_a_home(t, occ, p, n):
+			paved[k] = 0
 	var reach := maxi(1, roundi(14.0 * looks / total))
+	var mapped_at := PackedFloat32Array()
 	var deep := PackedFloat32Array()
 	var made := PackedByteArray()
 	var hard := PackedByteArray()
@@ -633,6 +654,7 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 		var h: bool = stone * 2 > count and run.fill == 0.0
 		made.append(1 if walk[k] and not mapped else 0)
 		hard.append(1 if h else 0)
+		mapped_at.append(most if most < 8.0 and run.fill == 0.0 else 0.0)
 		if run.fill > 0.0:
 			deep.append(run.fill + 0.6)
 		elif most > 0.0:
@@ -662,11 +684,27 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 				run.cuts.append([mid, 0.8, 1.0, false])
 			q = e
 		q += 1
+	for c: Array in run.cuts:
+		if c.size() > 4:
+			var at := clampi(int(c[0] / total * looks), 0, looks - 1)
+			var info: Dictionary = c[4]
+			info.hard = hard[at] == 1
+			if info.hard:
+				c[1] = info.half + 0.35
+				c[2] = 1.2
+				continue
+			info.walk = 1 if made[at] else 2 if mapped_at[at] > 0.0 else 0
+			info.to = LAWN if made[at] else maxf(mapped_at[at], 1.0) if info.walk == 2 else deep[at]
+			c[3] = info.walk == 0
 	var bays := StreetParking.choose(run, normals, hard, total, town, occ, poles, lanes, taken)
 	run.bays = bays
 	# The stations: the points, where ramps begin and end, and every so often in between.
 	var stops := along.duplicate()
 	for c: Array in run.cuts:
+		if c.size() > 4 and not c[4].hard:
+			for x: float in [c[0] - c[4].half, c[0] + c[4].half]:
+				if x > 0.0 and x < total:
+					stops.append(x)
 		for x: float in [c[0] - c[1] - c[2], c[0] - c[1], c[0] + c[1], c[0] + c[1] + c[2]]:
 			if x > 0.0 and x < total:
 				stops.append(x)
@@ -690,6 +728,7 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 	var st := {"s": PackedFloat32Array(), "p": PackedVector2Array(), "n": PackedVector2Array(), "deep": PackedFloat32Array(),
 		"low": PackedFloat32Array(), "back": PackedFloat32Array(), "walk": PackedByteArray(), "hard": PackedByteArray(),
 		"corner": PackedByteArray(), "lift": PackedFloat32Array(), "tight": PackedByteArray(), "in": PackedByteArray(),
+		"apron": PackedFloat32Array(), "cot": PackedFloat32Array(), "drive": [], "path": PackedByteArray(),
 		"old": PackedVector2Array(), "bay": PackedFloat32Array()}
 	q = 0
 	var before := -1.0
@@ -711,6 +750,8 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 		var p := pts[q].lerp(pts[q + 1], f)
 		var low := 1.0
 		var back := 1.0
+		var apron := 0.0
+		var drive := {}
 		for c: Array in run.cuts:
 			var off := absf(s - float(c[0]))
 			if closed:
@@ -719,6 +760,11 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 			low = minf(low, up)
 			if c[3]:
 				back = minf(back, up)
+			if c.size() > 4 and not c[4].hard:
+				var on := clampf((float(c[1]) - off) / FLARE, 0.0, 1.0)
+				if on > apron or off < float(c[1]) + 0.05 and drive.is_empty():
+					apron = on
+					drive = c[4]
 		var x := s / total * looks - 0.5
 		var k0 := clampi(floori(x), 0, looks - 1)
 		var k1 := mini(k0 + 1, looks - 1)
@@ -758,9 +804,13 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 		st.deep.append(d)
 		st.low.append(low)
 		st.back.append(back)
+		st.apron.append(apron)
+		st.cot.append(float(drive.get("cot", 0.0)) * minf(apron, 1.0))
+		st.drive.append(drive)
 		st.tight.append(tight)
 		var mid := clampi(int((s + 0.05) / total * looks), 0, looks - 1)
 		st.walk.append(made[mid])
+		st.path.append(1 if mapped_at[mid] > 0.0 else 0)
 		st.hard.append(hard[mid])
 		st.corner.append(run.corner[q])
 		st.lift.append(run.lift[q])
@@ -768,9 +818,25 @@ static func _dress(run: Dictionary, t: Dictionary, town: StreetData.Town, walks:
 		st.in.append(1 if Rect2(0, 0, TILE, TILE).has_point((st.p[k] + st.p[k + 1]) * 0.5) else 0)
 	st["square"] = PackedByteArray()
 	st.square.resize(st.s.size())
+	for c: Array in run.cuts:
+		if c.size() > 4:
+			c[4].deep = st.deep[clampi(st.s.bsearch(c[0]), 0, st.s.size() - 1)]
 	st["line"] = _stone_ways(st, closed)
 	run["at"] = st
 	run.erase("cuts")
+
+
+## Is the next building behind the curb somebody's home? Before it is a yard, not a square, whatever the land cover says.
+static func _before_a_home(t: Dictionary, occ: Dictionary, p: Vector2, n: Vector2) -> bool:
+	var homes: PackedByteArray = t.get("homes", PackedByteArray())
+	if homes.is_empty():
+		return false
+	for k in 9:
+		var at := p + n * (1.5 + k * 3.0)
+		for bi: int in occ.cells.get(Vector2i(floori(at.x / 8.0), floori(at.y / 8.0)), []):
+			if Geometry2D.is_point_in_polygon(at, occ.rings[bi]):
+				return homes[bi] == 1
+	return false
 
 
 ## The ways across the curb stone at the stations: st.n, except where the curb steps back for parking.
@@ -990,7 +1056,8 @@ static func _index(out: Dictionary) -> void:
 			var id := seg.size() / STRIDE
 			seg.append_array([a.x, a.y, b.x, b.y, st.deep[k], st.deep[k + 1], st.low[k], st.low[k + 1], st.back[k], st.back[k + 1],
 				st.lift[k], 0.0 if st.tight[k] and st.tight[k + 1] else 1.0,
-				1.0 if st.hard[k] and not run.median and minf(st.back[k], st.back[k + 1]) > 0.98 else 0.0])
+				1.0 if st.hard[k] and not run.median and minf(st.back[k], st.back[k + 1]) > 0.98 else 0.0,
+				1.0 if st.walk[k] else 2.0 if st.path[k] else 0.0])
 			# Also a bit out on the street, or a curb farther away would count there.
 			var mid := (wide - OUT) * 0.5
 			_mark(out.grid, a + (st.n[k] as Vector2) * mid, b + (st.n[k + 1] as Vector2) * mid, (wide + OUT) * 0.5, [id])
@@ -1001,6 +1068,38 @@ static func _index(out: Dictionary) -> void:
 ## `ease`: over how many meters wheels climb the curb.
 static func lift_at(edges: Dictionary, p: Vector2, ease := 0.0) -> float:
 	return _look(edges, p, ease).x
+
+
+## Where the raised ground behind a curb begins, going from p along `dir` out to the street: {"far": meters from p, "at", "n": from
+## the street into the block, "deep": how far from the curb, "lift": height of the street, "back": 1 if it is as high as the curb there,
+## "walk": the sidewalk on it, see `seg`}, or {}.
+static func edge_ahead(edges: Dictionary, p: Vector2, dir: Vector2, far: float) -> Dictionary:
+	var seg: PackedFloat32Array = edges.seg
+	var out := {}
+	var best := far
+	var seen := {}
+	var d := 0.0
+	while d < best + CELL:
+		var home := Vector2i(((p + dir * d) / CELL).floor())
+		d += 5.0
+		for id: int in edges.grid.get(home, PackedInt32Array()):
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var o := id * STRIDE
+			var a := Vector2(seg[o], seg[o + 1])
+			var b := Vector2(seg[o + 2], seg[o + 3])
+			var way := (b - a).normalized()
+			var n := Vector2(-way.y, way.x)
+			if n.dot(dir) > -0.35:
+				continue
+			var hit: Variant = Geometry2D.segment_intersects_segment(p, p + dir * far, a + n * seg[o + 4] - way * 0.05, b + n * seg[o + 5] + way * 0.05)
+			if hit != null and p.distance_to(hit) < best:
+				best = p.distance_to(hit)
+				var g := clampf(((hit as Vector2) - a).dot(way) / maxf(a.distance_to(b), 0.01), 0.0, 1.0)
+				out = {"far": best, "at": hit, "n": n, "deep": lerpf(seg[o + 4], seg[o + 5], g), "lift": seg[o + 10], "back": lerpf(seg[o + 8], seg[o + 9], g),
+					"walk": int(seg[o + 13]), "soft": seg[o + 11] > 0.0}
+	return out
 
 
 ## lift_at() and whether it is paved there from the curb on.
@@ -1248,7 +1347,14 @@ static func draw(edges: Dictionary, ground: GroundDrape) -> Dictionary:
 			var square: bool = st.square[k]
 			var ramp := absf(low0 - back0) > 0.01 or absf(low1 - back1) > 0.01
 			var first := STONE - 0.03
-			if square:
+			if maxf(st.apron[k], st.apron[k + 1]) > 0.01 and not square and not st.hard[k]:
+				var from := _apron(ground, st, k, verge, walks, h, layer)
+				if from > 0.0 and st.walk[k] and minf(deep0, deep1) > from + 0.3:
+					strips.append([from, from, deep0, deep1, true])
+				elif from > 0.0:
+					strips.append([from, from, deep0, deep1, false])
+				drive = false
+			elif square:
 				strips.append([first, first, RISE, RISE, true])
 			elif made and lawn == 0.0:
 				if ramp and minf(deep0, deep1) > RISE:
@@ -1314,6 +1420,47 @@ static func draw(edges: Dictionary, ground: GroundDrape) -> Dictionary:
 					acc.uv[q] = Vector2(acc.v[q].x, acc.v[q].z) / TILE
 			out[kind][k] = acc.mesh()
 	return out
+
+
+## The apron of a driveway between the curb and the sidewalk, and the grass beside it, for the piece of curb from station k on. It
+## narrows from the curb on and then goes the way of the driveway. -> how far from the curb the rest begins, 0 if there is none.
+static func _apron(ground: GroundDrape, st: Dictionary, k: int, verge: MapTileBuilder.Acc, walks: MapTileBuilder.Acc, h: Callable, layer: float) -> float:
+	var on0: float = st.apron[k]
+	var on1: float = st.apron[k + 1]
+	var drive: Dictionary = st.drive[k] if on0 > on1 else st.drive[k + 1]
+	var deep := minf(st.deep[k], st.deep[k + 1])
+	var to := minf(drive.to, deep)
+	var first := STONE - 0.03
+	var bend := minf(RISE, to)
+	var p0: Vector2 = st.p[k]
+	var p1: Vector2 = st.p[k + 1]
+	var way := (p1 - p0).normalized()
+	var n0: Vector2 = st.n[k] + way * float(st.cot[k])
+	var n1: Vector2 = st.n[k + 1] + way * float(st.cot[k + 1])
+	var s0: float = st.s[k] - float(drive.s)
+	var s1: float = st.s[k + 1] - float(drive.s)
+	var tone: Color = APRON[int(drive.look) % APRON.size()]
+	tone.a = 0.06 + 0.09 * (int(drive.look) / 3 % 5)
+	var style: int = [FrontYards.PLAIN, FrontYards.PLAIN, FrontYards.CRACKED, FrontYards.PLAIN, FrontYards.PLAIN, FrontYards.PLAIN, FrontYards.MENDED, FrontYards.CRACKED][int(drive.look) / 7 % 8]
+	var half := Vector2(layer + 1.0 + (style + 16 * (int(drive.look) % 16) + 0.5) / 256.0, MapTileBuilder.DRIVE + 3.0)
+	var e0 := lerpf(first, bend, on0)
+	var e1 := lerpf(first, bend, on1)
+	var pave := func(a0: float, a1: float, b0: float, b1: float) -> void:
+		ground.strip(walks, p0, p1, n0, n1, a0, a1, b0, b1, h.call(a0, true) + 0.004, h.call(a1, false) + 0.004, h.call(b0, true) + 0.004, h.call(b1, false) + 0.004,
+			s0, s1, tone, half)
+	var grass := func(a0: float, a1: float, b0: float, b1: float) -> void:
+		ground.strip(verge, p0, p1, n0, n1, a0, a1, b0, b1, h.call(a0, true) - 0.012, h.call(a1, false) - 0.012, h.call(b0, true) - 0.012, h.call(b1, false) - 0.012,
+			s0, s1, Color.WHITE, Vector2.ZERO)
+	pave.call(first, first, e0, e1)
+	var whole := minf(on0, on1) > 0.99
+	if whole:
+		if to > bend + 0.02:
+			pave.call(bend, bend, to, to)
+	else:
+		grass.call(e0, e1, bend, bend)
+		if to > bend + 0.02:
+			grass.call(bend, bend, to, to)
+	return to if deep > to + 0.05 else 0.0
 
 
 static func _piece(p: Vector2) -> int:

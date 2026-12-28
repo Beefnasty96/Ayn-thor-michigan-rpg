@@ -1,4 +1,5 @@
-// Roads, sidewalks, paths and railways. COLOR.rgb = surface, COLOR.a = 0.5 centre line, 1.0 railway,
+// Roads, paths and railways; driveways, sidewalks and front yards: yard_ground.gdshader.
+//   COLOR.rgb = surface, COLOR.a = 0.5 centre line, 1.0 railway,
 //   one way: 0.3 lane lines, 0.1 / 0.2 highway along / against the line: lane and edge lines
 //   UV  = meters from the centre line, meters along the road
 //   UV2 = drawing order where roads cross, 100 * surface + half width
@@ -8,27 +9,7 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 
-#include "res://shaders/ground_tex.gdshaderinc"
-#include "res://shaders/facets.gdshaderinc"
-
-varying vec2 ground;
-
-void vertex() {
-	ground = VERTEX.xz;
-	// Roads lie only centimeters above the ground. Far away the depth buffer can't tell them
-	// apart, so give them the depth of a point slightly nearer (same place on the screen).
-	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	float d = length(view.xyz);
-	float pull = min(UV2.x * (2e-4 * d + 1e-6 * d * d), 6.0);
-	vec4 at = PROJECTION_MATRIX * view;
-	// (Not nearer to the sun: bridges would throw a shadow on themselves.)
-	if (at.w > 0.5 && !IN_SHADOW_PASS) {
-		vec4 near = PROJECTION_MATRIX * vec4(view.xyz * (1.0 - pull / d), 1.0);
-		at.z = near.z / near.w * at.w;
-	}
-	POSITION = at;
-}
-
+#include "res://shaders/laid.gdshaderinc"
 #include "res://shaders/sunlight.gdshaderinc"
 
 void fragment() {
@@ -50,10 +31,8 @@ void fragment() {
 		vec3 grit = f.z > 0.5 ? ground_at(G_GRAVEL, ground, gx, gy) / L_GRAVEL : ground_at(G_DIRT, ground, gx, gy) / L_DIRT;
 		c *= 0.92 * mix(vec3(dot(grit, vec3(0.30, 0.59, 0.11))), grit, 0.3);
 	} else if (surface > 0.5) {
-		c *= 0.94;
-		float joint = step(fract(UV.y / 1.5), 0.02);              // between slabs
-		if (COLOR.a > 0.01) joint = max(joint, step(fract(UV.x / 1.5), 0.02));   // pavement downtown
-		c *= 1.0 - 0.28 * detail * joint;
+		bool square = COLOR.a > 0.01;                             // pavement downtown
+		c *= (square ? 0.96 : 0.90) * slabs(vec2(square ? UV.x : UV.x + 40.0, UV.y), vec2(square ? 1.5 : 100.0, 1.5), square ? 0.12 : 0.40, detail);
 	} else {
 		c *= 1.16;
 		if (px < 0.5) c *= ground_at(G_ASPHALT, ground, gx, gy) / L_ASPHALT;
@@ -79,7 +58,7 @@ void fragment() {
 			c = mix(c, vec3(0.85, 0.68, 0.18), centre);
 		}
 	}
-	if (COLOR.a > 0.75) {
+	if (surface < 0.5 && COLOR.a > 0.75) {
 		// Two steel rails on gravel with sleepers.
 		float rail = 1.0 - step(0.06, abs(abs(UV.x) - 0.72));
 		float sleeper = step(0.6, fract(UV.y / 0.65)) * (1.0 - step(1.25, abs(UV.x)));
