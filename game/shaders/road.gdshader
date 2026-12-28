@@ -1,10 +1,10 @@
-// Roads, paths and railways; driveways, sidewalks and front yards: yard_ground.gdshader.
+// Roads, paths, railways and sidewalks. Driveways and front yards: yard_ground.gdshader.
 //   COLOR.rgb = surface, COLOR.a = 0.5 centre line, 1.0 railway,
 //   one way: 0.3 lane lines, 0.1 / 0.2 highway along / against the line: lane and edge lines
 //   UV  = meters from the centre line, meters along the road
 //   UV2 = drawing order where roads cross, 100 * surface + half width
 //         (surface 0 asphalt, 1 concrete slabs, 2 dirt or gravel with uneven edges,
-//         COLOR.a > 0.01 on concrete: slabs are square,
+//         COLOR.a > 0.01 on concrete: slabs are square, the pavement downtown,
 //         3 crosswalk paint: bars where COLOR.a < 0.5, else two lines)
 shader_type spatial;
 render_mode cull_back, specular_disabled;

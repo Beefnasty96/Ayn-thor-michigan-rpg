@@ -166,7 +166,6 @@ func dress(key: String, it: Dictionary) -> void:
 	body.add_to_group("doors")
 	body.set_meta("key", key)            # its shapes are the doors, by number
 	it["door_shapes"] = []
-	var mm: MultiMesh = world._loaded[it.k].door_mm
 	var doors := InteriorBuilder.all_doors(world.door_of(it.k, it.bi))
 	for n in doors.size():
 		var d: Dictionary = doors[n]
@@ -181,8 +180,7 @@ func dress(key: String, it: Dictionary) -> void:
 		body.add_child(cs)
 		it.door_shapes.append(cs)
 		d.open = 1.0 if open else 0.0
-		if mm != null and d.has("mm"):
-			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, d.open))
+		InteriorBuilder.swing(d, d.open)
 	it.node.add_child(body)
 	_dirty = true
 
@@ -191,13 +189,10 @@ func dress(key: String, it: Dictionary) -> void:
 func undress(k: Vector2i, bi: int) -> void:
 	if not world.is_loaded(k):
 		return
-	var mm: MultiMesh = world._loaded[k].door_mm
-	if mm == null:
-		return
 	for d: Dictionary in InteriorBuilder.all_doors(world.door_of(k, bi)):
 		if d.has("mm") and d.open != 0.0:
 			d.open = 0.0
-			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, 0.0))
+			InteriorBuilder.swing(d, 0.0)
 
 
 func animate(delta: float) -> void:
@@ -211,9 +206,7 @@ func animate(delta: float) -> void:
 		var d: Dictionary = InteriorBuilder.all_doors(plan)[n]
 		var want := 1.0 if is_open(key, n) else 0.0
 		d.open = move_toward(d.open, want, delta * (2.8 if not d.has("bay") else 0.7))
-		var mm: MultiMesh = world._loaded[world._interiors[key].k].door_mm
-		if mm != null and d.has("mm"):
-			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, smoothstep(0.0, 1.0, d.open)))
+		InteriorBuilder.swing(d, smoothstep(0.0, 1.0, d.open))
 		if is_equal_approx(d.open, want):
 			_swinging.remove_at(i)
 

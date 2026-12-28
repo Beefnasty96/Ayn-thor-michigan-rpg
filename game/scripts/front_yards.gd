@@ -1105,7 +1105,8 @@ func _streets() -> void:
 
 # ------------------------------------------------------------------ the meshes
 
-## {"drives": mesh or null, "ways": [mesh or null], "parts", "solid"}
+## {"drives": mesh or null, "ways": [mesh or null], "paths": [mesh or null], "parts", "solid"}. The paths are the walks of
+## plain concrete and the stepping stones: the road shader draws them, like the sidewalks (see StreetEdges.draw()).
 func draw(ground: GroundDrape) -> Dictionary:
 	var drive := MapTileBuilder.Acc.new()
 	for l: Dictionary in drives_of.values():
@@ -1120,7 +1121,12 @@ func draw(ground: GroundDrape) -> Dictionary:
 		ground.patch(pieces[StreetEdges._piece(ring[0])], ring, 0.022, b[1], Vector2(3.0, MapTileBuilder.BED + 50.0))
 	for w: Dictionary in ways:
 		_draw_walk(pieces[StreetEdges._piece(w.pts[0])], ground, w)
-	out["ways"] = pieces.map(func(a): return a.mesh())
+	out["ways"] = []
+	out["paths"] = []
+	for acc: MapTileBuilder.Acc in pieces:
+		var parts := acc.split(MapTileBuilder.DRIVE)
+		out.paths.append((parts[0] as MapTileBuilder.Acc).mesh())
+		out.ways.append((parts[1] as MapTileBuilder.Acc).mesh())
 	return out
 
 
@@ -1400,16 +1406,17 @@ static func _band(acc: MapTileBuilder.Acc, ground: GroundDrape, secs: Array, col
 
 
 ## Adds all of it to the node of a tile.
-static func show(node: Node3D, made: Dictionary, material: Material) -> void:
+static func show(node: Node3D, made: Dictionary, material: Material, plain: Material) -> void:
 	if made.is_empty():
 		return
-	for m: ArrayMesh in [made.drives] + made.ways:
+	var paths: Array = made.get("paths", [])
+	for m: ArrayMesh in [made.drives] + made.ways + paths:
 		if m == null:
 			continue
 		var mi := MeshInstance3D.new()
 		mi.name = "Yard_ways"
 		mi.mesh = m
-		mi.material_override = material
+		mi.material_override = plain if m in paths else material
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = VIEW if m != made.drives else 0.0
 		node.add_child(mi)

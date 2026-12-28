@@ -1,7 +1,7 @@
-// Driveways, sidewalks and what else is paved in front of houses, laid by FrontYards and StreetEdges.
+// Driveways and what else is paved in front of houses, laid by FrontYards and StreetEdges. (Sidewalks, plain walks and
+// stepping stones: road.gdshader. Here they lost the sunlight on the graphics chip of the AYN Thor, see StreetEdges.draw().)
 //   COLOR.rgb = surface, UV = meters from the middle, meters along
 //   UV2.y = 100 * surface + half width. Surfaces:
-//     1 sidewalk; COLOR.a > 0.01: pavement downtown, square slabs
 //     4 poured driveway, COLOR.a: how old (0 to 0.45), + 0.5: only two strips for the wheels, grass between them
 //     5 bricks or paving stones, COLOR.a: how long one is
 //     6 flower bed, COLOR.a: 0 bark, 0.25 earth, 0.5 pebbles, 0.75 gravel
@@ -281,9 +281,6 @@ void fragment() {
 		c *= mix(vec3(1.0), vec3(0.90, 0.91, 0.82), patches(UV, half_w, id + 50, 3.1, 0.7, 0.9 * old));
 		c *= 1.0 - 0.14 * oil(UV, id) * (1.0 - two);
 		c *= 1.0 - 0.05 * old * wheels(UV.x);
-	} else {
-		bool square = COLOR.a > 0.01;
-		c *= (square ? 0.96 : 0.90) * slabs(vec2(square ? UV.x : UV.x + 40.0, UV.y), vec2(square ? 1.5 : 100.0, 1.5), square ? 0.12 : 0.40, detail);
 	}
 	NORMAL = facet_normal(VERTEX);
 	ALBEDO = pow(c, vec3(2.2));  // palette is written in sRGB

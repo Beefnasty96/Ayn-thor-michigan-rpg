@@ -828,7 +828,11 @@ func _make_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = Underground.AMBIENT
+	# In the shade the light comes from the sky, but also from every sunny wall and lawn around. The sky alone
+	# made the shadows on pavement bright blue.
+	env.ambient_light_color = Underground.SHADE
+	env.ambient_light_sky_contribution = Underground.SKY_SHARE
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH

@@ -1,6 +1,6 @@
 class_name CarSpots
 extends RefCounted
-## Where cars stand: in driveways, on parking lots, along the curbs of towns, at gas pumps, at mechanics, dealers and police
+## Where cars stand: in driveways, in the spaces of parking lots, along the curbs of towns, at gas pumps, at mechanics, dealers and police
 ## stations, and left behind or wrecked on the roads. Houses without a driveway on the map get one first. The same in every
 ## game. Safe on worker threads.
 
@@ -23,8 +23,11 @@ const IN_YARD := 0.65                ## there, without a driveway
 const IN_LOT := 0.13
 const AT_CURB := 0.030
 const BESIDE := 11.0                 ## from a car at the curb to the middle of a marked spot, at least
-const IN_BAY := 0.20                 ## in the marked spots of business streets
+const IN_BAY := 0.26                 ## in the marked spots of business streets
 ## Cars left on the road per 100 m of it.
+const CRASH := 0.030                 ## of the crossings in a town have two cars in each other, half as many in the country,
+const AT_EXIT := 0.07                ## of the ways out of a parking lot have one or two that didn't make it out,
+const ON_RAMP := 0.45                ## and per 100 m of a highway ramp there is this often a line of cars that got stuck
 const LEFT := {"motorway": 0.30, "trunk": 0.26, "primary": 0.24, "secondary": 0.16, "tertiary": 0.14, "residential": 0.06, "unclassified": 0.05, "living_street": 0.05}
 
 var t: Dictionary
@@ -32,6 +35,8 @@ var occ: Dictionary
 var plans: Array
 var town: StreetData.Town
 var ride := {}
+var edges := {}                      ## the curbs and sidewalks, see StreetEdges
+var in_bay := false                  ## the car that is put now goes in a marked spot at the curb
 var trunks := {}
 var runs: Array = []
 var fences := {}                     ## CELL -> [a, b, ...]
@@ -343,10 +348,11 @@ func _make_lane(line: PackedVector2Array, bi: int, how: float, rng: RandomNumber
 
 ## After everything else is in its place. res: what the tile has so far. Returns [{"id", "kind", "look", "at": tile-local, "yaw",
 ## "how": see CarState.found(), "home": building or ""}, ...]
-func park(res: Dictionary, runs_: Array) -> Array:
+func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 	if t.get("open_water", false):
 		return []
 	ride = res.ride
+	edges = ride.get("edges", {})
 	trunks = res.get("trunks", {})
 	runs = runs_
 	for b: Dictionary in res.get("boats", []):
@@ -360,7 +366,7 @@ func park(res: Dictionary, runs_: Array) -> Array:
 		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
 	_at_houses()
 	_at_pumps(res.get("gas", {}).get("pumps", []))
-	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()))
+	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()), lots)
 	for spot: Dictionary in res.get("parking", []):
 		var cell := _cell(spot.at)
 		marked[cell] = marked.get(cell, []) + [spot.at]
@@ -368,8 +374,11 @@ func park(res: Dictionary, runs_: Array) -> Array:
 		if rng.randf() < IN_BAY:
 			var kind := _kind(spot.at, rng)
 			if float(CarCatalog.shape(kind).long) < float(spot.get("long", 6.0)) + 0.4:
+				in_bay = true
 				_put(kind, spot.at, Vector2(-sin(spot.yaw), -cos(spot.yaw)) * (1.0 if rng.randf() < 0.8 else -1.0), "lot", "", rng, 0.3)
+				in_bay = false
 	_along_roads()
+	_crashes(lots)
 	return out
 
 
@@ -484,11 +493,13 @@ func _kind(p: Vector2, rng: RandomNumberGenerator) -> String:
 
 
 ## Puts a car there if there is room. way: where it looks. more: free space it wants around it.
-func _put(kind: String, at: Vector2, way: Vector2, how: String, home: String, rng: RandomNumberGenerator, more := 0.35, on_street := false) -> bool:
+## tight: it may touch what stands there already (after a crash).
+func _put(kind: String, at: Vector2, way: Vector2, how: String, home: String, rng: RandomNumberGenerator, more := 0.35, on_street := false,
+		tight := false) -> bool:
 	var s := CarCatalog.shape(kind)
 	var half := float(s.long) * 0.5
 	var wide := float(s.wide) * 0.5
-	if not _room(at, way, half, wide, more, on_street):
+	if not _room(at, way, half, wide, more, on_street, tight):
 		return false
 	_take_place(at - way * half, at + way * half, wide)
 	out.append({"id": "%d_%d_c%d" % [t.i, t.j, out.size()], "kind": kind, "look": rng.randi() % 60, "at": at, "yaw": atan2(-way.x, -way.y), "how": how, "home": home})
@@ -502,7 +513,12 @@ func _take_place(a: Vector2, b: Vector2, wide: float) -> void:
 	taken[c].append([a, b, wide])
 
 
-func _room(at: Vector2, way: Vector2, half: float, wide: float, more: float, on_street: bool) -> bool:
+static func _box(a: Vector2, b: Vector2, wide: float) -> PackedVector2Array:
+	var side := (b - a).normalized().orthogonal() * wide
+	return PackedVector2Array([a + side, b + side, b - side, a - side])
+
+
+func _room(at: Vector2, way: Vector2, half: float, wide: float, more: float, on_street: bool, tight := false) -> bool:
 	var a := at - way * half
 	var b := at + way * half
 	if not Rect2(4, 4, TILE - 8, TILE - 8).has_point(at):
@@ -511,6 +527,11 @@ func _room(at: Vector2, way: Vector2, half: float, wide: float, more: float, on_
 	for y in range(-1, 2):
 		for x in range(-1, 2):
 			for o: Array in taken.get(cell + Vector2i(x, y), []):
+				if tight:
+					# Bumper to door is fine, as long as the two aren't in each other.
+					if not Geometry2D.intersect_polygons(_box(a, b, wide + 0.03), _box(o[0], o[1], float(o[2]) + 0.03)).is_empty():
+						return false
+					continue
 				if Geometry2D.segment_intersects_segment(a, b, o[0], o[1]) != null:
 					return false
 				var near := Geometry2D.get_closest_points_between_segments(a, b, o[0], o[1])
@@ -522,7 +543,7 @@ func _room(at: Vector2, way: Vector2, half: float, wide: float, more: float, on_
 	for k in range(-2, 3):
 		for q in range(-1, 2):
 			var p := at + way * (half + 0.1) * k * 0.5 + side * (wide + 0.12) * q
-			if InteriorBuilder._inside_other(occ, p, -1) or not on_street and _on_road(p, -0.1, 1):
+			if InteriorBuilder._inside_other(occ, p, -1) or not on_street and (_on_road(p, -0.1, 1) or not in_bay and _on_pavement(p)):
 				return false
 			for g: Array in grounds:
 				if (g[0] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, g[1]):
@@ -546,6 +567,11 @@ func _room(at: Vector2, way: Vector2, half: float, wide: float, more: float, on_
 				if Geometry2D.get_closest_point_to_segment(tree, a, b).distance_to(tree) < wide + 0.35:
 					return false
 	return not _fenced(a, b, wide + 0.1)
+
+
+## On the pavement that a street has from its curb to the buildings? Nobody parks there: beside it are spots.
+func _on_pavement(p: Vector2) -> bool:
+	return not edges.is_empty() and StreetEdges.paved_at(edges, p) and StreetParking.lift_at(edges, p) < 0.0
 
 
 func _fenced(a: Vector2, b: Vector2, near: float) -> bool:
@@ -694,19 +720,42 @@ func _at_pumps(pumps: Array) -> void:
 		_put(kind, p.at + e.orthogonal() * (1.0 + float(CarCatalog.shape(kind).wide) * 0.5 + rng.randf() * 0.3) + e * rng.randf_range(-0.6, 0.6), e.rotated(rng.randf_range(-0.05, 0.05)), "lot", "", rng, 0.2)
 
 
-## Beside the lanes of parking lots, where the ground is paved. The stalls are where AllMartExterior paints them.
-func _on_lots(corrals: PackedVector2Array) -> void:
+## In the spaces of parking lots (ParkingLots). All-Marts, Weijers and malls paint their own, beside their lanes.
+func _on_lots(corrals: PackedVector2Array, lots: Dictionary) -> void:
 	var doors := {}
 	for plan: Dictionary in plans:
 		for d: Dictionary in InteriorBuilder.all_doors(plan):
 			var c := _cell(d.c)
 			doors[c] = doors.get(c, []) + [d]
 	for r: Dictionary in t.vec.get("roads", []):
-		if String(r.c) != "service" or r.has("br") or r.has("drive") or r.has("mcf"):
+		if not ParkingLots.is_lane(r):
 			continue
 		for l: Array in _straights(r.p):
-			if (l[0] as Vector2).distance_to(l[1]) > 14.0:
+			if (l[0] as Vector2).distance_to(l[1]) > 14.0 and lots.own.get(l[0], Vector2.INF) == l[1]:
 				_stalls(l[0], l[1], maxf(float(r.w) * 0.5, 2.6) + 0.35, doors, corrals)
+	for row: Dictionary in lots.rows:
+		var rng := _rng(row.a, 1804)
+		var lot := IN_LOT * rng.randf_range(0.35, 1.9)
+		for id in row.stalls:
+			var s: Dictionary = lots.stalls[id]
+			var r := rng.randf()
+			if r > 0.65 or s.kind == ParkingLots.AISLE:
+				continue
+			_in_stall(s.at, s.e, s.o, r / (0.35 if s.kind == ParkingLots.DISABLED else 1.0), lot, rng)
+
+
+## A car in the space at p, if the people of the place have that many. r: 0 to 1, the lower the sooner.
+func _in_stall(p: Vector2, e: Vector2, o: Vector2, r: float, lot: float, rng: RandomNumberGenerator) -> void:
+	if not Rect2(6, 6, TILE - 12, TILE - 12).has_point(p):
+		return
+	var what := _what(p)
+	if r > {"dealer": 0.62, "shop": 0.36, "police": 0.40}.get(what, lot):
+		return
+	var kind := _kind(p, rng)
+	var half: float = CarCatalog.shape(kind).long * 0.5
+	var how := "new" if what == "dealer" else "shop" if what == "shop" and rng.randf() < 0.7 else "lot"
+	_put(kind, p + o * (STALL_LONG * 0.5 - half - 0.15) + e * rng.randf_range(-0.12, 0.12), (o if rng.randf() < 0.8 else -o).rotated(rng.randf_range(-0.04, 0.04)), how,
+		_keeper(p) if how in ["shop", "new"] else "", rng, 0.25)
 
 
 ## The pieces of a road that go straight on, as AllMart.lanes() finds them: [[a, b], ...]
@@ -741,12 +790,7 @@ func _stalls(a: Vector2, b: Vector2, off: float, doors: Dictionary, corrals: Pac
 			if r > 0.65:
 				continue
 			var p := a + e * (from + (k + 0.5) * STALL) + o * (off + STALL_LONG * 0.5)
-			if not Rect2(6, 6, TILE - 12, TILE - 12).has_point(p) or not _paved(p + o * 2.2) or not _paved(p - o * 1.5):
-				continue
-			var what := _what(p)
-			if r > {"dealer": 0.62, "shop": 0.36, "police": 0.40}.get(what, lot):
-				continue
-			if _on_road(p + o * 2.3, 0.3) or _on_road(p, 1.2, 0):
+			if not _paved(p + o * 2.2) or not _paved(p - o * 1.5) or _on_road(p + o * 2.3, 0.3) or _on_road(p, 1.2, 0):
 				continue
 			var way_free := true
 			for c in corrals:
@@ -755,13 +799,8 @@ func _stalls(a: Vector2, b: Vector2, off: float, doors: Dictionary, corrals: Pac
 				for x in range(-1, 2):
 					for d: Dictionary in doors.get(_cell(p) + Vector2i(x, y), []):
 						way_free = way_free and p.distance_to(d.c) > 6.0
-			if not way_free:
-				continue
-			var kind := _kind(p, rng)
-			var half: float = CarCatalog.shape(kind).long * 0.5
-			var how := "new" if what == "dealer" else "shop" if what == "shop" and rng.randf() < 0.7 else "lot"
-			_put(kind, p + o * (STALL_LONG * 0.5 - half - 0.15) + e * rng.randf_range(-0.12, 0.12), (o if rng.randf() < 0.8 else -o).rotated(rng.randf_range(-0.04, 0.04)), how,
-				_keeper(p) if how in ["shop", "new"] else "", rng, 0.25)
+			if way_free:
+				_in_stall(p, e, o, r, lot, rng)
 
 
 func _paved(p: Vector2) -> bool:
@@ -776,10 +815,13 @@ func _along_roads() -> void:
 	for number in list.size():
 		var r: Dictionary = list[number]
 		var cls := String(r.c)
-		if not cls in STREETS or r.has("br") or r.has("lk"):
+		if not cls in STREETS or r.has("br"):
 			continue
 		var half := float(r.w) * 0.5
 		var ow := int(r.get("ow", 0))
+		if r.has("lk"):
+			_on_ramp(r, half, ow)
+			continue
 		for l: Array in _straights(r.p):
 			var a: Vector2 = l[0]
 			var b: Vector2 = l[1]
@@ -808,6 +850,7 @@ func _along_roads() -> void:
 			if rng.randf() < many:
 				var d := rng.randf() * long
 				var pile := rng.randf() < 0.14 and half > 3.5
+				var before := out.size()
 				for n in rng.randi_range(2, 5) if pile else 1:
 					var s := 1.0 if rng.randf() < 0.65 else -1.0
 					var at := a + e * (d + n * rng.randf_range(4.0, 7.5)) + right * s * half * rng.randf_range(0.2, 0.85)
@@ -818,7 +861,117 @@ func _along_roads() -> void:
 					way = way.rotated(rng.randfn(0.0, 0.7 if bad else 0.12))
 					if rng.randf() < 0.18:
 						at = a + e * d + right * s * (half + 1.6)          # half in the ditch
-					_put(_kind(at, rng) if cls != "motorway" else CarCatalog.pick(3, rng.randf()), at, way, "wreck" if bad else "road", "", rng, 0.05, true)
+					var kind := _kind(at, rng) if cls != "motorway" else CarCatalog.pick(3, rng.randf())
+					# In a pile the next one often went into the one before.
+					if out.size() > before and rng.randf() < 0.55 and _into(out[-1], kind, rng.randf() < 0.5, rng):
+						continue
+					_put(kind, at, way, "wreck" if bad else "road", "", rng, 0.05, true)
+
+
+# ------------------------------------------------------------------ crashes
+
+## Puts a car that ran into `car`, which stands already: into its back, or (side) into its side. Is it there now?
+func _into(car: Dictionary, kind: String, side: bool, rng: RandomNumberGenerator) -> bool:
+	var s := CarCatalog.shape(car.kind)
+	var mine := CarCatalog.shape(kind)
+	var half := float(mine.long) * 0.5
+	var ahead := Vector2(-sin(car.yaw), -cos(car.yaw))
+	var across := ahead.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0)
+	var turn := rng.randf_range(-0.22, 0.22)
+	var along := rng.randf_range(-0.55, 0.55) * float(s.long) * 0.5
+	# A little farther away each time, until the two don't touch.
+	for gap: float in [0.07, 0.22, 0.45, 0.8]:
+		var way := (-across if side else ahead).rotated(turn)
+		var nose: Vector2 = car.at + across * (float(s.wide) * 0.5 + gap) + ahead * along if side else car.at - ahead * (float(s.long) * 0.5 + gap) + across * rng.randf_range(-0.5, 0.5)
+		# (Turned, a corner of it comes first.)
+		var at := nose - way * (half + absf(sin(turn)) * float(mine.wide) * 0.5)
+		if _put(kind, at, way, "wreck", "", rng, 0.0, true, true):
+			return true
+	return false
+
+
+## Two cars in each other at crossings, and at the ways out of parking lots; behind them sometimes a third.
+func _crashes(lots: Dictionary) -> void:
+	var legs := {}                       # a point of a street -> [ways from there along the streets, half width]
+	for r: Dictionary in t.vec.get("roads", []):
+		if not String(r.c) in STREETS or r.has("br") or r.has("lk") or String(r.c) == "motorway":
+			continue
+		var p: Array = r.p
+		var n := p.size() / 3
+		for q in n:
+			var at := Vector2(p[q * 3], p[q * 3 + 1])
+			var key := Vector2i((at * 4.0).round())
+			if not legs.has(key):
+				legs[key] = [at]
+			for other: int in [q - 1, q + 1]:
+				if other >= 0 and other < n:
+					var to := Vector2(p[other * 3], p[other * 3 + 1]) - at
+					if to.length() > 0.5:
+						legs[key].append([to.normalized(), float(r.w) * 0.5])
+	for key: Vector2i in legs:
+		var here: Array = legs[key]
+		if here.size() < 4 or not Rect2(14, 14, TILE - 28, TILE - 28).has_point(here[0]):
+			continue
+		var at: Vector2 = here[0]
+		var rng := _rng(at, 1811)
+		if rng.randf() > CRASH * (1.0 if town.at(at) > 0.9 else 0.5):
+			continue
+		# One came along the first street, the other from the side.
+		var first: Array = here[1 + rng.randi() % (here.size() - 1)]
+		var e: Vector2 = first[0]
+		var from_side := []
+		for k in range(1, here.size()):
+			if absf((here[k][0] as Vector2).dot(e)) < 0.6:
+				from_side.append(here[k])
+		if from_side.is_empty():
+			continue
+		at += e * rng.randf_range(-1.0, 1.0) + e.orthogonal() * rng.randf_range(-1.0, 1.0)
+		if not _put(_kind(at, rng), at, e.rotated(rng.randf_range(-0.5, 0.5)), "wreck", "", rng, 0.3, true):
+			continue
+		var hit: Dictionary = out[-1]
+		if _into(hit, _kind(at, rng), true, rng) and rng.randf() < 0.35:
+			_into(out[-1], _kind(at, rng), false, rng)
+	for m: Dictionary in lots.get("marks", []):
+		if String(m.what) != "bar":
+			continue
+		var rng := _rng(m.a, 1812)
+		if rng.randf() > AT_EXIT:
+			continue
+		# Stopped at the bar, on the right: the other half of the lane stays free.
+		var right: Vector2 = (m.b - m.a).normalized()
+		var way := right.orthogonal()                       # out of the lot (z goes south)
+		var kind := _kind(m.a, rng)
+		var at: Vector2 = (m.a as Vector2).lerp(m.b, 0.5) - way * (float(CarCatalog.shape(kind).long) * 0.5 + rng.randf_range(-1.5, 0.6))
+		if _put(kind, at, way.rotated(rng.randf_range(-0.2, 0.2)), "wreck" if rng.randf() < 0.6 else "road", "", rng, 0.1, true) and rng.randf() < 0.6:
+			_into(out[-1], _kind(m.a, rng), false, rng)
+
+
+## A highway ramp: now and then a line of cars that got stuck on it, some of them in the one before.
+func _on_ramp(r: Dictionary, half: float, ow: int) -> void:
+	for l: Array in _straights(r.p):
+		var a: Vector2 = l[0]
+		var b: Vector2 = l[1]
+		var long := a.distance_to(b)
+		if long < 18.0:
+			continue
+		var rng := _rng(a, 1813)
+		if rng.randf() > long / 100.0 * ON_RAMP:
+			continue
+		var e := (b - a) / long * (1.0 if ow >= 0 else -1.0)
+		var right := Vector2(-e.y, e.x)
+		var d := rng.randf_range(6.0, long - 8.0)
+		var from := a if ow >= 0 else b
+		var before := out.size()
+		for n in rng.randi_range(2, 4):
+			var kind := CarCatalog.pick(3, rng.randf()) if rng.randf() < 0.3 else _kind(from, rng)
+			if out.size() > before and rng.randf() < 0.45 and _into(out[-1], kind, false, rng):
+				continue
+			# On the right, so that the left of the ramp stays free.
+			var at := from + e * d + right * (half - 0.5 - float(CarCatalog.shape(kind).wide) * 0.5) * rng.randf_range(0.5, 1.0)
+			if _put(kind, at, e.rotated(rng.randfn(0.0, 0.10)), "wreck" if rng.randf() < 0.3 else "road", "", rng, 0.1, true):
+				d -= rng.randf_range(6.5, 11.0)
+			if d < 4.0:
+				break
 
 
 ## Marked spots beside this place? Then nobody stops in front of them.
