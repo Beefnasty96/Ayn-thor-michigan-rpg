@@ -49,6 +49,7 @@ var grounds := []                    ## [box, outline] of the places where nobod
 var marked := {}                     ## CELL -> [middle of each marked spot of business streets]
 var special := []                    ## [place, what] of police stations, mechanics, dealers...
 var out: Array = []
+var dealt := {}                      ## the numbers of the spaces that are a car dealer's: nobody else parks there
 
 
 func _init(tile: Dictionary, occ_: Dictionary, plans_: Array) -> void:
@@ -364,6 +365,7 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 	for car: Dictionary in res.get("vulvalean", {}).get("waiting", []):
 		var rng := _rng(car.at, 1806)
 		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
+	_at_dealers(lots)
 	_at_houses()
 	_haulers(res.get("allmart", {}).get("trailers", PackedVector2Array()))
 	_at_pumps(res.get("gas", {}).get("pumps", []))
@@ -450,10 +452,7 @@ func _find_special() -> void:
 					special.append([c, "ambulance", 60.0])
 	for p: Dictionary in t.vec.get("places", []):
 		var k := String(p.k)
-		if k.contains("auto_dealer") or k.contains("car_dealer") or k == "vehicle_dealer":
-			var bi := _shop_near(Vector2(p.p[0], p.p[1]))
-			special.append([Vector2(p.p[0], p.p[1]), "dealer", 60.0, "%d_%d_%d" % [t.i, t.j, bi] if bi >= 0 else ""])
-		elif k.contains("shipping") or k.contains("post_office"):
+		if k.contains("shipping") or k.contains("post_office"):
 			special.append([Vector2(p.p[0], p.p[1]), "parcels", 40.0])
 
 
@@ -465,7 +464,7 @@ func _what(p: Vector2) -> String:
 	return ""
 
 
-## The mechanic or dealer who has the keys of the cars before the shop: a building, or "".
+## The mechanic who has the keys of the cars before the shop: a building, or "".
 func _keeper(p: Vector2) -> String:
 	for s: Array in special:
 		if s.size() > 3 and p.distance_squared_to(s[0]) < s[2] * s[2]:
@@ -748,7 +747,7 @@ func _on_lots(corrals: PackedVector2Array, lots: Dictionary) -> void:
 		for id in row.stalls:
 			var s: Dictionary = lots.stalls[id]
 			var r := rng.randf()
-			if r > 0.65 or s.kind == ParkingLots.AISLE:
+			if r > 0.65 or s.kind == ParkingLots.AISLE or dealt.has(id):
 				continue
 			_in_stall(s.at, s.e, s.o, r / (0.35 if s.kind == ParkingLots.DISABLED else 1.0), lot, rng)
 
@@ -758,13 +757,114 @@ func _in_stall(p: Vector2, e: Vector2, o: Vector2, r: float, lot: float, rng: Ra
 	if not Rect2(6, 6, TILE - 12, TILE - 12).has_point(p):
 		return
 	var what := _what(p)
-	if r > {"dealer": 0.62, "shop": 0.36, "police": 0.40}.get(what, lot):
+	if r > {"shop": 0.36, "police": 0.40}.get(what, lot):
 		return
 	var kind := _kind(p, rng)
 	var half: float = CarCatalog.shape(kind).long * 0.5
-	var how := "new" if what == "dealer" else "shop" if what == "shop" and rng.randf() < 0.7 else "lot"
+	var how := "shop" if what == "shop" and rng.randf() < 0.7 else "lot"
 	_put(kind, p + o * (STALL_LONG * 0.5 - half - 0.15) + e * rng.randf_range(-0.12, 0.12), (o if rng.randf() < 0.8 else -o).rotated(rng.randf_range(-0.04, 0.04)), how,
-		_keeper(p) if how in ["shop", "new"] else "", rng, 0.25)
+		_keeper(p) if how == "shop" else "", rng, 0.25)
+
+
+## What the car dealerships have for sale (Dealer): 2 to 10 cars each. Some stand inside, some hang on hoists (DealerFurnish), and at
+## least two are outside: in the spaces nearest to it, in a row before it, or wherever there is room.
+func _at_dealers(lots: Dictionary) -> void:
+	for mcf: Dictionary in t.get("dls", []):
+		var bi: int = mcf.bi
+		if plans[bi].is_empty():
+			continue
+		var ring: PackedVector2Array = occ.rings[bi]
+		var c := _middle(ring)
+		var rng := _rng(c, 1811)
+		var brand := int(mcf.brand) - Dealer.FIRST
+		var home := "%d_%d_%d" % [t.i, t.j, bi]
+		var how := "new" if brand < Dealer.MAKES else "used"
+		for e: Array in mcf.get("things", []):
+			_take_place(e[0] - Vector2(0.05, 0.0), e[0] + Vector2(0.05, 0.0), e[1])
+		# Nobody can get in or out if a car stands there.
+		for d: Dictionary in InteriorBuilder.all_doors(plans[bi]):
+			_take_place(d.c - d["in"] * 0.3, d.c - d["in"] * (6.5 if d.has("bay") else 2.0), InteriorBuilder.door_w(d) * 0.5 - 0.1)
+		var got := 0
+		for e: Array in mcf.stand:
+			var kind := _for_sale(brand, rng, Dealer.SHOW_LONG)
+			if kind == "":
+				continue
+			out.append({"id": "%d_%d_c%d" % [t.i, t.j, out.size()], "kind": kind, "look": rng.randi() % 60, "at": e[0], "yaw": atan2(-e[1].x, -e[1].y), "how": how, "home": home,
+				"floor": float(plans[bi].floor)})
+			got += 1
+		var want := int(mcf.count) - got - int(mcf.raised)
+		var first := out.size()
+		var to: Vector2 = mcf.to
+		var side := McFatface.right_of(to)
+		var ext := McFatface.extent(ring, to)
+		var before: Vector2 = plans[bi].c - plans[bi]["in"] * 11.0
+		var spots := []                  # [how far, place, way it looks, wiggle]
+		for id in lots.stalls.size():
+			var s: Dictionary = lots.stalls[id]
+			var far := _from_ring(s.at, ring)
+			if far > 42.0 or _others_nearer(s.at, bi, far):
+				continue
+			dealt[id] = true
+			if s.kind == ParkingLots.PLAIN:
+				spots.append([far + (s.at as Vector2).distance_to(before) * 0.6, s.at, (s.o as Vector2) * (1.0 if (s.o as Vector2).dot(to) > 0.3 else -1.0 if (s.o as Vector2).dot(to) < -0.3 else 1.0), true])
+		# In a row before the front, looking at whoever drives by: before the lots of old cars it comes first.
+		for row in 2:
+			var x := float(ext[1][0]) - 6.0
+			while x < float(ext[1][1]) + 6.0:
+				for far: float in [8.5 + row * 7.5]:
+					var p := to * (float(ext[0][1]) + far) + side * x
+					spots.append([(30.0 if brand < Dealer.MAKES else -30.0) + row * 20.0 + p.distance_to(before) * 0.5, p, to.rotated(0.32 if brand >= Dealer.MAKES else 0.0), false])
+				x += 3.4
+		spots.sort_custom(func(a, b): return a[0] < b[0])
+		for e: Array in spots:
+			if out.size() - first >= want:
+				break
+			var kind := _for_sale(brand, rng, 6.0)
+			_put(kind, e[1], (e[2] as Vector2).rotated(rng.randf_range(-0.03, 0.03)), how, home, rng, 0.45)
+		# Behind it, beside it, across the grass.
+		var least := mini(want, Dealer.FEWEST)
+		for far: float in [2.2, 4.5, 8.0, 12.0, 17.0, 24.0, 32.0]:
+			for q in 24:
+				if out.size() - first >= (want if far < 20.0 else least):
+					break
+				var d := to.rotated(TAU * q / 24.0 * (1.0 if q % 2 == 0 else -1.0))
+				var e2 := McFatface.extent(ring, d)
+				var p := d * (float(e2[0][1]) + far) + d.orthogonal() * d.orthogonal().dot(c)
+				var way := d.orthogonal() if far < 4.0 else d
+				_put(_for_sale(brand, rng, 5.6), p, way, how, home, rng, 0.3)
+		mcf["cars"] = got + out.size() - first
+
+
+## A kind of car that a dealer has, no longer than that: "" if none is.
+func _for_sale(brand: int, rng: RandomNumberGenerator, longest: float) -> String:
+	for _try in 14:
+		var kind := Dealer.sells(brand, rng.randf())
+		var s := CarCatalog.shape(kind)
+		if float(s.long) < longest and float(s.high) < 2.2 and not s.has("cargo"):
+			return kind
+	return ""
+
+
+static func _from_ring(p: Vector2, ring: PackedVector2Array) -> float:
+	var out_ := INF
+	for q in ring.size():
+		out_ = minf(out_, Geometry2D.get_closest_point_to_segment(p, ring[q], ring[(q + 1) % ring.size()]).distance_to(p))
+	return out_
+
+
+## Is a building that people use nearer to p than building `but`?
+func _others_nearer(p: Vector2, but: int, far: float) -> bool:
+	var home := Vector2i((p / 8.0).floor())
+	var r := ceili(far / 8.0)
+	var seen := {}
+	for y in range(-r, r + 1):
+		for x in range(-r, r + 1):
+			for bi: int in occ.cells.get(home + Vector2i(x, y), []):
+				if bi != but and not seen.has(bi) and not plans[bi].is_empty():
+					seen[bi] = true
+					if _from_ring(p, occ.rings[bi]) < far:
+						return true
+	return false
 
 
 ## The pieces of a road that go straight on, as AllMart.lanes() finds them: [[a, b], ...]

@@ -387,7 +387,7 @@ const St = preload("res://scripts/furniture_styles.gd")
 
 ## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics, the weed shops, the gun stores and the pawn shops, for basements, for bunkers, malls, the police and the State Capitol.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureDealer.DESIGNS
 
 
 static func _index() -> Dictionary:
@@ -484,7 +484,7 @@ const FIXED := ["tub", "tub_sink", "toilet", "pedestal_sink", "boiler", "furnace
 	"sc_pool", "sc_fountain", "sc_shower", "sc_fumehood", "sc_mopsink", "sc_swing", "sc_labwall", "sc_sinkcab", "sc_riser", "pd_combi", "pd_shower", "pd_oneway", "pd_wallscreens",
 	"pd_hoop", "pd_bleachers", "pd_visitbooth", "pd_booth", "pd_mats", "mf_sink3", "mf_handsink", "mf_stall", "mf_urinal", "mf_washstand", "mf_hood", "mf_play", "mf_menu", "mf_name",
 	"mf_drivetill", "mf_chute", "ml_fountain", "ml_carousel", "bq_stall", "bq_washstand", "bq_stage", "bq_carpet", "cb_stage", "sb_pump", "sb_air", "cp_dais", "sc_name", "vv_name",
-	"wd_name", "gp_sign", "ho_pool", "ho_tub", "ho_slide", "ho_bar", "ho_counter", "ho_countersmall", "ho_cage", "ho_name", "ho_fire", "ho_buffet", "ho_ptac", "ho_rail", "rug", "ladder", "stairs"]
+	"wd_name", "gp_sign", "dl_counter", "dl_partscounter", "dl_rims", "dl_name", "dl_emblem", "dl_mascot", "ho_pool", "ho_tub", "ho_slide", "ho_bar", "ho_counter", "ho_countersmall", "ho_cage", "ho_name", "ho_fire", "ho_buffet", "ho_ptac", "ho_rail", "rug", "ladder", "stairs"]
 const FIXED_GROUPS := ["sink", "vanity"]
 const LONGEST := 2.75                ## nobody gets anything longer round a corner
 

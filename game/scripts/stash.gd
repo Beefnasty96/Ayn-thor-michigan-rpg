@@ -223,7 +223,7 @@ func take_piece(hit: Dictionary) -> Dictionary:
 		n += 1
 	hit.home["containers"] = (hit.home.containers as Array).filter(func(c): return not mine.any(func(o): return is_same(o, c)))
 	# So do the small things that belong to it, except for those somebody took.
-	var again := HotelMaker.new()
+	var again := DealerMaker.new()
 	again.sack = Ransack.again(m)
 	again.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	for t in again.things:

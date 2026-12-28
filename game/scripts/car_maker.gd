@@ -32,12 +32,19 @@ const TILE := 0.05                   ## foot of the side glass, same scale as RA
 const FONT := {"A": 0x2BED, "B": 0x6BAE, "C": 0x3923, "D": 0x6B6E, "E": 0x79A7, "F": 0x79A4, "G": 0x396B, "H": 0x5BED, "I": 0x7497, "J": 0x126A, "K": 0x5BAD,
 	"L": 0x4927, "M": 0x5FED, "N": 0x6B6D, "O": 0x2B6A, "P": 0x6BA4, "Q": 0x2B73, "R": 0x6BAD, "S": 0x388E, "T": 0x7492, "U": 0x5B6F, "V": 0x5B6A, "W": 0x5BFD,
 	"X": 0x5AAD, "Y": 0x5A92, "Z": 0x72A7, "0": 0x7B6F, "1": 0x2C97, "2": 0x62A7, "3": 0x628E, "4": 0x5BC9, "5": 0x79AE, "6": 0x39EF, "7": 0x7292, "8": 0x7BEF, "9": 0x7BCE, "-": 0x01C0, ".": 0x0002, "'": 0x2400}
+## Makes with a round sign and its color. All others that show one wear Chevrolame's bow tie.
+const SIGNS := {"GMSick": Color(0.62, 0.06, 0.06), "Puick": Color(0.10, 0.16, 0.42), "Cadaverlac": Color(0.05, 0.05, 0.06), "Toyoyo": Color(0.62, 0.05, 0.06), "Hondon't": Color(0.62, 0.05, 0.06), "Missan": Color(0.09, 0.09, 0.10),
+	"Hyundie": Color(0.08, 0.17, 0.42), "Killa": Color(0.62, 0.05, 0.06), "Volkswreck": Color(0.08, 0.20, 0.50), "Subarude": Color(0.08, 0.17, 0.48), "Mazdumb": Color(0.09, 0.09, 0.10),
+	"BMWhy": Color(0.12, 0.35, 0.70), "Mercedeath-Bends": Color(0.09, 0.09, 0.10), "Porschlub": Color(0.75, 0.55, 0.10), "Land": Color(0.05, 0.24, 0.12)}
 const PLATES := {"fiasco": "OH N0", "crapalier": "LEMON", "grand_scam": "SC4M", "lesobber": "N0T ME", "devile": "HE11", "roadmonster": "BUS M0M", "rustang": "RU5T", "corrodette": "MID1IFE",
 	"exploder": "B00M", "scarokee": "SC4RED", "deranger": "NUTS", "f_minus": "D MINUS", "ramshackle": "HEMI1SH", "scaravan": "6 KIDS", "econo_lie": "FREE", "police": "D0NUT", "trooper": "TICKET",
 	"taxi": "TIPS", "ambulance": "0UCH", "upset": "LATE", "fedup": "LATER",
 	"silveradont": "MY BED", "silveradont_wt": "W0RK", "tahoax": "H0AX", "slumburban": "2 MPG", "trailblunder": "WR0NG", "less_10": "LESS", "scamaro": "SCAM", "impaler": "DRAC", "malibooze": "HICCUP",
 	"disastro": "0H DEAR", "discharger": "N0 JUMP", "unchallenged": "B0RED", "magnumb": "NUMB", "wiper": "SQUEAK", "durangone": "G0NE", "dakoma": "ZZZZ", "peon": "SERF", "tepid": "MEH", "sheriff": "C0UNTY",
-	"u_howl": "0W 0W 0W", "u_howl_big": "AW00", "penskunk": "PEW", "allmart_truck": "CHEAP", "weijer_truck": "W0NKY", "blunder": "STALE", "postal": "L0ST", "scamazon": "2 DAYS", "poomaster": "N0 2"}
+	"u_howl": "0W 0W 0W", "u_howl_big": "AW00", "penskunk": "PEW", "allmart_truck": "CHEAP", "weijer_truck": "W0NKY", "blunder": "STALE", "postal": "L0ST", "scamazon": "2 DAYS", "poomaster": "N0 2",
+	"nevermore": "CAW CAW", "yuckon": "EW", "escalate": "HOLD ME", "scamry": "BEIGE", "corolled": "200K", "tacoma_tose": "ZZZ", "civic_doody": "PLOP", "discord": "MODS", "cr_vomit": "BLEH",
+	"altercation": "SQU4RE", "rogue_state": "N0 LAW", "elantrash": "RAC00N", "sonotta": "ME", "soulless": "666", "sorrynto": "MY BAD", "jettison": "ABAND0N", "rabid": "WOOF", "outburst": "AAARGH",
+	"forlorner": "ALONE", "mazdumb3": "DUH", "me_ouch_a": "0UCH", "bmwhy": "Y ME", "mercedeath": "RIP", "porschlub": "MID L1FE", "land_roller": "TOW ME"}
 
 static var _built := {}              ## kind -> {"near", "far", "wheel": ArrayMesh, "arrays"}
 static var _lock := Mutex.new()
@@ -617,13 +624,13 @@ func _front() -> void:
 			var long := w0 - 0.04 if eyes == "stacked" else g
 			var metal := bright if look.has("chrome") else Color.WHITE if look.has("bumper") else STEEL
 			quad(on.call(-long, 0.46, 0.028), on.call(long, 0.46, 0.028), on.call(long, 0.60, 0.028), on.call(-long, 0.60, 0.028), Vector3(0, 0, -1), PAINT if metal == Color.WHITE else SOLID, metal)
-			_bow_tie(on.call(0.0, 0.53, 0.034), 0.15)
+			_badge(on.call(0.0, 0.53, 0.034), 0.15)
 		"band":
 			var rim := CHROME * 0.9
 			for h: float in [h0 - 0.10, h1 - 0.04]:
 				quad(on.call(-g, h, 0.018), on.call(g, h, 0.018), on.call(g, h + 0.045, 0.018), on.call(-g, h + 0.045, 0.018), Vector3(0, 0, -1), SOLID, rim)
 			quad(on.call(-g, 0.44, 0.014), on.call(g, 0.44, 0.014), on.call(g, 0.50, 0.014), on.call(-g, 0.50, 0.014), Vector3(0, 0, -1), SOLID, STEEL)
-			_bow_tie(on.call(0.0, 0.48, 0.022), 0.10)
+			_badge(on.call(0.0, 0.48, 0.022), 0.10)
 		"tall":
 			for k in 9:
 				var x := lerpf(-g, g, k / 8.0)
@@ -643,6 +650,8 @@ func _front() -> void:
 			for k in 3:
 				var h := lerpf(h0, h1 - 0.12, k / 2.0)
 				quad(on.call(-g, h, 0.016), on.call(g, h, 0.016), on.call(g, h + 0.05, 0.016), on.call(-g, h + 0.05, 0.016), Vector3(0, 0, -1), SOLID, bright)
+	if SIGNS.has(_make()) and not grille in ["split", "band"]:
+		_badge(on.call(0.0, 0.50, 0.034), 0.10)
 	for side: float in [-1.0, 1.0]:
 		var x0 := side * (g + 0.03)
 		var x1 := side * (w0 - 0.02)
@@ -681,6 +690,27 @@ func _front() -> void:
 			box(x - 0.03, x + 0.03, b0, nose - 0.02, -0.17, -0.12, SOLID, BLACK)
 		for y: float in [b0 + 0.10, (b0 + nose) * 0.5 + 0.05, nose - 0.08]:
 			box(-0.52, 0.52, y - 0.02, y + 0.02, -0.16, -0.12, SOLID, BLACK)
+
+
+func _make() -> String:
+	return String(CarCatalog.ALL[kind].n).get_slice(" ", 0)
+
+
+## What a car wears on its nose. wide: half of it, meters.
+func _badge(at: Vector3, wide: float) -> void:
+	if not SIGNS.has(_make()):
+		_bow_tie(at, wide)
+		return
+	var col: Color = SIGNS[_make()]
+	var r := wide * 0.72
+	_disc(at, r, SOLID, CHROME)
+	_disc(at + Vector3(0, 0, -0.003), r * 0.78, SOLID, col)
+	if _make() == "Toyoyo":              # a yo-yo
+		_disc(at + Vector3(0, 0, -0.006), r * 0.45, SOLID, CHROME)
+		_disc(at + Vector3(0, 0, -0.009), r * 0.20, SOLID, col)
+	else:
+		var a := at + Vector3(0, 0, -0.006)
+		quad(a + Vector3(-r * 0.70, -r * 0.12, 0), a + Vector3(r * 0.70, -r * 0.12, 0), a + Vector3(r * 0.70, r * 0.16, 0), a + Vector3(-r * 0.70, r * 0.16, 0), Vector3(0, 0, -1), SOLID, CHROME)
 
 
 ## The sign of Chevrolame: the kind of bow tie one wears, a little crooked. wide: half of it, meters.

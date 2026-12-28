@@ -106,7 +106,7 @@ func _tiles_come_and_go() -> void:
 		for item: Dictionary in world._loaded[k].cars:
 			ids.append(item.id)
 			if not records.has(item.id):
-				_add(item.id, item.kind, item.look, item.how, item.get("home", ""), world_of(k, item.at), item.yaw)
+				_add(item.id, item.kind, item.look, item.how, item.get("home", ""), world_of(k, item.at), item.yaw)["floor"] = item.get("floor", NAN)
 		_tiles[k] = ids
 	# Those whose ground wasn't there yet: again from time to time.
 	_again -= 1
@@ -212,6 +212,8 @@ func _stand(r: Dictionary) -> bool:
 		var g := world.surface_at(r.w + side * q.x + f * q.y, INF)
 		if g.is_empty():
 			return false
+		if not is_nan(r.get("floor", NAN)):
+			g = [r.floor]                        # in the showroom of a dealer
 		h.append(float(g[0]))
 	var wet := world.water_at(r.w)
 	if not wet.is_empty() and float(wet[0]) > minf(minf(h[0], h[1]), minf(h[2], h[3])) + 0.15 and not (r.state != null and r.state.touched):

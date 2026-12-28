@@ -30,7 +30,7 @@ const ONE_SIDE := {"school": 14.2}
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
 const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
-	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
+	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "dl_restroom", "dl_office", "dl_finance", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
 ## The sales floor of a big store comes in pieces like these, with nothing between them.
 const ONE_HALL := ["gp_sales", "gp_hall"]
 ## Rooms joined by an opening instead of a door.
@@ -42,7 +42,7 @@ const OPEN_PLAN := ["house"]       ## where a wall may go that would end in a wi
 
 const STEP_DEEP := 0.95        ## how far from the outside wall a wall steps aside for a window
 const STUB := 0.5
-const OWN_ROOMS := ["mcfatface", "mechanic", "allmart", "weed", "gunpawn", "mall", "capitol", "stadium"]
+const OWN_ROOMS := ["mcfatface", "mechanic", "allmart", "weed", "gunpawn", "dealer", "mall", "capitol", "stadium"]
 
 var ring: PackedVector2Array   ## footprint
 var lo := Vector2(INF, INF)

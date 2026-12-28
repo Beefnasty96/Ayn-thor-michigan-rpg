@@ -52,6 +52,8 @@ static func storeys(kind: String, area: float, avail: float) -> Array:
 		# The walls go on above the ceiling, up to the edge of the roof.
 		if kind == GunPawn.KIND and avail > McFatface.HEIGHT + 1.0 and avail < McFatface.TALL:
 			return [1, GunPawn.BIG_CEILING]
+		if kind == Dealer.KIND and avail < Dealer.TALLEST:
+			return [1, Dealer.ceiling(avail)]
 		if avail < McFatface.TALL:
 			return [1, minf(avail, McFatface.CEILING)]
 		var n := maxi(2, roundi(avail / STOREY))

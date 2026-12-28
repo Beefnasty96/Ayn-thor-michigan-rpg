@@ -35,7 +35,7 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.glove.append(Items.make("screwdriver"))
 	if rng.randf() < 0.08:
 		c.glove.append(_part("bulb", rng))
-	if how == "new":
+	if how in ["new", "used"]:
 		return
 	if CARGO.has(c.kind):
 		_cargo(c, 0.4 if how == "wreck" else 1.0, rng)
@@ -103,7 +103,7 @@ static func in_container(c: Dictionary) -> Array:
 	elif _any(n, ["garage", "heavy-duty shelving", "homemade shelves", "utility shel", "pegboard"]) or room in ["cl_workshop", "garage"]:
 		odds = 0.16
 		parts = 0.10
-	elif room.begins_with("vv_") and _any(n, ["shel", "bench", "cabinet", "bin"]):
+	elif (room.begins_with("vv_") or room in ["dl_service", "dl_parts", "dl_store"]) and _any(n, ["shel", "bench", "cabinet", "bin"]):
 		odds = 0.14
 		parts = 0.16
 	elif room in ["cl_utility", "cl_storage", "cl_main", "storage", "supply", "janitor"]:

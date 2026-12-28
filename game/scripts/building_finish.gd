@@ -125,6 +125,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 			_weed(f, b.mcf.style, b.mcf.get("tall", false))
 		"gunpawn":
 			_gun_pawn(f, int(b.mcf.style) - GunPawn.FIRST, b.mcf.get("tall", false))
+		"dealer":
+			_dealer(f, b.mcf)
 		"mcfatface":
 			_burgers(f, b.mcf.style + int({McFatface.CLOWN: 4, McFatface.TACO: 8, McFatface.QUEEN: 12}.get(int(b.mcf.brand), 0)), b.mcf.get("tall", false))
 		"mechanic":
@@ -480,6 +482,26 @@ func _burgers(f: Dictionary, style: int, tall: bool) -> void:
 		f.base = f.wall
 		f.base_h = -1.0
 		f.wall = _any(CITY_BRICK, BRICKS)
+
+
+## A car dealership (see DealerExterior): smooth and pale where they sell new cars, whatever was cheap where they don't.
+func _dealer(f: Dictionary, mcf: Dictionary) -> void:
+	var who := int(mcf.brand) - Dealer.FIRST
+	var look: int = int(mcf.seed) / 31
+	f.roof = S.tint(S.TPO, Color(0.66, 0.66, 0.65))
+	if who < Dealer.MAKES:
+		f.wall = [S.tint(S.METAL_PANEL, Color(0.84, 0.85, 0.86)), S.tint(S.STUCCO_JOINTS, Color(0.86, 0.85, 0.82)), S.tint(S.CMU_SPLIT, Color(0.72, 0.71, 0.68)), S.tint(S.PORCELAIN, Color(0.88, 0.88, 0.88))][look % 4]
+		_base(f, S.CMU_SPLIT, Color(0.44, 0.44, 0.45), 0.7)
+	elif who == Dealer.CARMESS:
+		f.wall = S.tint([S.BOX_RIB, S.CMU_PAINTED][look % 2], Color(0.86, 0.87, 0.89))
+		_base(f, S.CMU_PAINTED, Color(0.12, 0.26, 0.52), 1.1)
+	else:
+		var tint: Color = [Color(0.90, 0.88, 0.70), Color(0.88, 0.80, 0.66), Color(0.70, 0.78, 0.80)][who - Dealer.LEMON]
+		f.wall = S.tint([S.CMU_PAINTED, S.LAP_WIDE, S.LAP_PEELING, S.BOX_RIB][look % 4], tint)
+		_base(f, S.CMU_PAINTED, Color(DealerArt.first(who).lerp(Color(0.4, 0.4, 0.4), 0.3), 1.0), 0.9)
+	if mcf.tall:
+		f.base = f.wall
+		f.base_h = -1.0
 
 
 ## A gun store or a pawn shop (see GunPawnExterior for what is on its walls).

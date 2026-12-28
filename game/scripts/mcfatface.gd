@@ -76,6 +76,7 @@ static func title(mcf: Dictionary) -> String:
 	match String(mcf.get("kind", "")):
 		WeedShop.KIND: return WeedShop.NAMES[mcf.brand]
 		GunPawn.KIND: return GunPawn.title(mcf)
+		Dealer.KIND: return Dealer.title(mcf)
 	return NAMES[mcf.get("brand", 0)]
 
 

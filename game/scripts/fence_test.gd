@@ -367,6 +367,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	AllMart.prepare(t)
 	WeedShop.prepare(t)
 	GunPawn.prepare(t)
+	Dealer.prepare(t)
 	Hospital.prepare(t)
 	Justice.prepare(t)
 	var buildings: Array = t.vec.get("buildings", [])
@@ -376,6 +377,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
 	GunPawn.rename(buildings, listings)
+	Dealer.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []

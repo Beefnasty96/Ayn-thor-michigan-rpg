@@ -363,7 +363,7 @@ func _keep_free(m: Dictionary) -> void:
 			# A clear walkway straight in from the front door.
 			var side := Vector2(-inward.y, inward.x) * 0.9
 			var depth := clampf(minf(_box.size.x, _box.size.y) * 0.4, 1.4, 4.5)
-			if String(m.role).begins_with("vv_bay") or String(m.role) == "vv_paint":
+			if String(m.role).begins_with("vv_bay") or String(m.role) in ["vv_paint", "dl_service"] or d.get("use", "") == "show":
 				# A car stands right behind it.
 				side *= maxf(1.0, float(d.bay) * 0.5 / 0.9)
 				depth = 1.15
