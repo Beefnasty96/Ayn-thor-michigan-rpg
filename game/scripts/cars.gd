@@ -44,7 +44,9 @@ func setup(world_: WorldStreamer, bullets_: Bullets, player_: Player) -> void:
 	world = world_
 	bullets = bullets_
 	player = player_
-	_noise = world.assets.water_material.get_shader_parameter("detail_noise")
+	_noise = world.assets.get("detail_noise")
+	if _noise == null:
+		_noise = world.assets.water_material.get_shader_parameter("detail_noise")
 	solid.shader = preload("res://shaders/car.gdshader")
 	glass.shader = preload("res://shaders/car_glass.gdshader")
 	plain.shader = solid.shader
