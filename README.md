@@ -880,7 +880,8 @@ Harbor), Grand Traverse Mall (Traverse City), Delta Plaza Mall (Escanaba), Midto
 ## Stadiums, arenas and ballparks
 ![The ballpark in downtown Detroit](docs/screenshots/stadiums/ballpark.jpg)
 ![Hockey night in Grand Rapids](docs/screenshots/stadiums/ice.jpg)
-![The football stadium in East Lansing from above](docs/screenshots/stadiums/football.jpg)
+![The Pig House in Ann Arbor](docs/screenshots/stadiums/football.jpg)
+![Basketball in East Lansing](docs/screenshots/stadiums/basketball.jpg)
 ![A locker room](docs/screenshots/stadiums/locker_room.jpg)
 
 93 places where Michigan's college and professional teams play, each modeled on its real counterpart, with parody names for the
