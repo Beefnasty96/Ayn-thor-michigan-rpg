@@ -47,12 +47,14 @@ class Site:
 	var rings: Array
 	var small := PackedFloat32Array()    ## square meters of houses per BLOCK x BLOCK
 	var big := PackedFloat32Array()      ## and of tall buildings that aren't houses
+	var bays := []                   ## parking along the curb
 	var signs := {}                  ## 4 m cell of a street sign or a mast of traffic lights
 
 	func _init(tile: Dictionary, occ: Dictionary, edges: Dictionary) -> void:
 		t = tile
 		town = edges.town
 		lines = edges.lines
+		bays = edges.bays
 		near = StreetEdges._segment_grid(lines)
 		cells = occ.cells
 		rings = occ.rings
@@ -92,6 +94,9 @@ class Site:
 					var gap: float = l.half + (0.45 if l.street else 0.25)
 					if Geometry2D.get_closest_point_to_segment(p, l.pts[list[e + 1]], l.pts[list[e + 1] + 1]).distance_to(p) < gap:
 						return false
+		for b: Dictionary in bays:
+			if (b.box as Rect2).grow(0.5).has_point(p) and Geometry2D.is_point_in_polygon(p, b.ring):
+				return false
 		home = Vector2i((p / 4.0).floor())
 		for y in range(-1, 2):
 			for x in range(-1, 2):

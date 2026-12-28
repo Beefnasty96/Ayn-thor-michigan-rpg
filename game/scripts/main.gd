@@ -221,6 +221,11 @@ func _ready() -> void:
 		add_child(depth_test)
 		depth_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("parking"):
+		var parking_test := ParkingTest.new()
+		add_child(parking_test)
+		parking_test.run.call_deferred(self, _shot)
+
 	elif _shot.has("bridges"):
 		var bridge_test := BridgeTest.new()
 		add_child(bridge_test)
@@ -812,9 +817,12 @@ func _process(delta: float) -> void:
 ## Several screenshots in one run: --shots=FILE, each line "out.png lon lat yaw pitch alt". --hud=0 without text.
 func _take_screenshots(file: String) -> void:
 	hud.visible = _shot.get("hud", "1") != "0"
+	streamer.max_jobs = 4
 	for line in FileAccess.get_file_as_string(file).split("\n", false):
 		var a := line.split(" ", false)
 		var w := _lonlat_to_world(Vector2(float(a[1]), float(a[2])))
+		# (Nothing is drawn while things load: without a graphics card that takes longer than the loading.)
+		RenderingServer.render_loop_enabled = false
 		player.global_position = streamer.to_scene(w, 500.0)
 		player.set_look(-deg_to_rad(float(a[3])), deg_to_rad(float(a[4])))
 		for _f in 2:
@@ -830,7 +838,8 @@ func _take_screenshots(file: String) -> void:
 			await get_tree().process_frame
 			while streamer.interiors_pending() > 0:
 				await get_tree().process_frame
-		for _f in 4:
+		RenderingServer.render_loop_enabled = true
+		for _f in 5:
 			await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png(a[0])
 	get_tree().quit()

@@ -219,6 +219,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["numbers"] = AddressPlates.build(t, plans, looks, occ, grid)
 		out["ground_shape"] = _heightmap_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
+		out["parking"] = edges.parking
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
 	out["ground"] = ImageTexture.create_from_image(Image.create_from_data(t.m, t.m, false, Image.FORMAT_R8, t.layers))
 	return out

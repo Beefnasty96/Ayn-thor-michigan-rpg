@@ -138,6 +138,10 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 			continue
 		var reach := MapTileBuilder.SHOULDER_W if edge == EDGE_SHOULDER else RAMP
 		lift = maxf(lift, up * (1.0 - minf(over / reach, 1.0)))
+	var bay := StreetParking.lift_at(ride.edges, here)
+	if bay >= 0.0:                       # (A path that crosses one ends at its curb.)
+		lift = bay
+		on_road = true
 	# Paths too lie on the raised ground behind a curb.
 	lift = maxf(lift, StreetEdges.lift_at(ride.edges, here, 0.15))
 	if deck > ground + lift:
