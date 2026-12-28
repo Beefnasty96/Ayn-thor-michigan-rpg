@@ -219,6 +219,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		var decks := YardDecks.plan(t, plans)
 		var stoops := FrontSteps.plan(t, plans, looks, occ)
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
+		t["planks"] = (decks + stoops.filter(func(s): return s.wood)).map(func(d): return d.way)
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
 		JusticeGrounds.enclose(t, yards)

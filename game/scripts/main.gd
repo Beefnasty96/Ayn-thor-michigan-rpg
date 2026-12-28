@@ -248,7 +248,7 @@ func _ready() -> void:
 	var playing := _shot.keys().all(func(k): return k in ["data", "at", "radius", "far", "alt"])
 	performance.changed.connect(func(_id): _apply_performance())
 	survivor.setup(self, playing or _shot.has("health") or _shot.has("zombies"), playing)
-	crowd.live = playing or _shot.has("zombies") or _shot.has("ransack")
+	crowd.live = playing or _shot.has("footing") or _shot.has("zombies") or _shot.has("ransack")
 	kept = ThingsKept.new()
 	kept.name = "ThingsKept"
 	add_child(kept)
@@ -472,6 +472,11 @@ func _ready() -> void:
 		var zombie_test := ZombieTest.new()
 		add_child(zombie_test)
 		zombie_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("footing"):
+		var footing_test := FootingTest.new()
+		add_child(footing_test)
+		footing_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("ransack"):
 		var ransack_test := RansackTest.new()

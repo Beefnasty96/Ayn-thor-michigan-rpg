@@ -807,6 +807,7 @@ class Geo:
 	var glass_custom := PackedFloat32Array()
 	var glass_idx := PackedInt32Array()
 	var fr: Frame
+	var treads := []                 ## floors: [height, surface, polygon, ...], see Footing.layer_at()
 
 	func _init(frame: Frame = null) -> void:
 		fr = frame
@@ -869,6 +870,8 @@ class Geo:
 				col.append(Vector3(poly[k].x, z, poly[k].y))
 		if not draw:
 			return
+		if up:
+			treads.append_array([z, roundi(color.a * 255.0), poly])
 		var i0 := v.size()
 		for p in poly:
 			v.append(Vector3(p.x, z, p.y))
@@ -951,6 +954,7 @@ class Geo:
 		arr[Mesh.ARRAY_INDEX] = idx
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Facade.VERTEX_FLAGS)
+		mesh.set_meta("treads", treads)
 		var glass: ArrayMesh = null
 		if not glass_idx.is_empty():
 			var ga := []

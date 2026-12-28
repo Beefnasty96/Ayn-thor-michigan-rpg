@@ -9,7 +9,6 @@ const SNEAKS := 0.40                 ## so much of that somebody who sneaks, ...
 const STILL := 0.75                  ## ... and somebody who doesn't move
 const FEELS := 1.3                   ## this close it notices them behind its back too
 const SHOT := 75.0                   ## how far a shot is heard. Other noises say how loud they are against it.
-const STEPS := [[6.5, 14.0], [3.0, 7.0], [1.2, 3.0]]          ## faster than so many m/s: heard so far, half of it through walls. Sneaking: not at all.
 const ENGINE := 38.0
 const CALLS := 9.0                   ## how far a groan calls others
 const THUMPS := 0.20                 ## how loud banging on a door is, against a shot
@@ -233,11 +232,8 @@ func listen(m: ZombieMind) -> void:
 	var far := 0.0
 	if player.vehicle != null:
 		far = 0.0 if player.vehicle is Boat else ENGINE if not player.vehicle is Car else ENGINE * (player.vehicle as Car).state.heard() if (player.vehicle as Car).running else 0.0
-	elif player.is_on_floor() and not player.sneaking:
-		for s: Array in STEPS:
-			if _pace > float(s[0]):
-				far = s[1]
-				break
+	else:
+		far = player.footing.heard()         # by the ground and how fast they go
 	var d := m.z.global_position.distance_to(prey)
 	if d < far and rng.randf() < 0.5:
 		if d > far * 0.5 and not clear_sight(m.z.global_position + Vector3.UP * 1.5, eyes):
