@@ -88,6 +88,9 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Push a cover aside from below, at the top of a ladder | X | E |
 | On a ladder: climb / faster / let go | left stick / L3 / A | W S / Shift / Space |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
+| Move the furniture you look at, with everything in it | hold X | hold E |
+| With furniture in your arms: put it there / turn it / place it freely or lined up / only the mattress of a bed / put it back | A or RT / L1 and R1 / Y / LT / B | click / Q and Tab / P / C / Esc |
+| Sleep on the bed or mattress you look at / wake up | B / any button | R / any key |
 | Take the thing you look at (a mug, a lamp, a can on a shelf, a light chair) | X | E |
 | In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
@@ -1002,6 +1005,33 @@ Automated checks (`item_test.gd`), with `godot --headless --fixed-fps 60 --path 
 `--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, bags, bottles, the inventory button, what is worn, walks away
 and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
 `--items=reach`. Pictures: `--items=views --shot=out.png` without `--headless`.
+
+## Moving furniture, and a truck as a base
+
+![Placing a cabinet](docs/screenshots/moving/placing.jpg)
+![A mattress and a cabinet in a pickup](docs/screenshots/moving/truck.jpg)
+
+* **Moving** (`placer.gd`). Hold X on a piece of furniture and you have it in your arms, with everything that is in it. What
+  stood on top of it stays there, on the floor. It shows where it would go: its back to the wall, flush with what is beside
+  it, and only where there is room. Y places it freely instead. B puts it back.
+* **What moves.** Weights come from the kind and size of a piece. You can lift five times what you can carry for long (210 lb
+  at first, more with strength), so take heavy things out first. What is built in (sinks, tubs, furnaces, counters, shop
+  shelving) stays. LT takes only the mattress off a bed and leaves the frame.
+* **In a pickup.** Furniture, boxes and anything else can stand in the bed. It counts toward what the truck can carry and
+  makes it heavier to drive. It rides along, stays when you walk away, and can be searched there as at home.
+* **Sleeping** (`sleeper.gd`). On any bed, or a mattress on the floor or in a truck. Up to 8 hours go by for your body only:
+  breath, wounds and illness. The world's clock doesn't jump, because game time is real time. An hour awake earns four hours
+  of sleep. You can't sleep with zombies within 12 m or while you bleed, and a zombie coming near wakes you.
+* **Kept** with everything else in `user://things.dat`.
+
+**Code.** A piece of furniture is made by code from its design, size, look and seed, so a moved one is an item with those four
+(`"made"`) and a name of its own, under which `stash.gd` keeps what is in it. It lies in `laid.gd` by map tile, or in
+`CarState.load` in the car's own frame. `CarCatalog.hold()` is the room in the back of a kind of car,
+`FurnitureCatalog.heft()` and `fixed()` say what a piece weighs and why it can't be moved.
+
+Automated checks (`move_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--move=1` (moves
+a cabinet, takes a mattress off a bed, loads a pickup, drives, walks away, saves, sleeps, dies) or `--move=pieces` (what can be moved
+in a house, and its weight). Pictures: `--move=views --shot=out.png` without `--headless`.
 
 ## McFatface
 

@@ -72,7 +72,8 @@ static func _tint(c: Color) -> StandardMaterial3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = c
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.grow = true                        # (just over what it colors, or the two flicker through each other)
+	m.grow_amount = 0.004
 	return m
 
 

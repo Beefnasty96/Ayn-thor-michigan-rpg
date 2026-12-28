@@ -210,6 +210,10 @@ func _all(path: String) -> void:
 	var m: Dictionary = (e[0] as Props).made[e[1]]
 	await _stand(e[2][0])
 	await _look(e[2][1])
+	var t0 := Time.get_ticks_usec()
+	for _k in 50:
+		searcher._find_piece(player.eyes(), -player.camera.global_transform.basis.z)
+	print("looking for furniture: %.2f ms" % ((Time.get_ticks_usec() - t0) / 50000.0))
 	_check("prompt", main.prompt.text.contains("Hold") and main.prompt.text.contains("Move"), main.prompt.text)
 	var box: Dictionary = searcher.target
 	if box.is_empty() or int(box.get("piece", -1)) != int(e[1]):
