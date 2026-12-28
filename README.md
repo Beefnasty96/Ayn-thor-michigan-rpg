@@ -91,6 +91,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Take the thing you look at (a mug, a lamp, a can on a shelf, a light chair) | X | E |
 | In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
+| ... put the picked thing on your back or your belt, or take it off | R3 | F |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
 | The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
 | Menu of the door or window you look at | X | E |
@@ -907,8 +908,17 @@ falls or rolls: it stays where and how you put it.
   small tables, pictures, rugs, plants) can be carried, too.
 * **Shop shelves.** The rows of goods on shelves are pictures, and what the shelf holds is what the picture shows: a meter of
   cans is about twelve cans. Take some and the row gets shorter. Closed cupboards hold things you only see in the list.
-* **Carrying** (`carry.gd`). By weight: how much depends on your strength. The pistol and the tools you start with hang on your
-  belt: they weigh on your stamina but take no room.
+* **Carrying** (`carry.gd`). By weight: how much depends on your strength.
+* **Worn and hung** (`Carry.SLOTS`, `worn_looks.gd`). As in Project Zomboid there are four places on you: a pack on your back,
+  one long weapon across your back, and two small ones on your belt. R3 in the inventory (F on a keyboard) puts the picked
+  thing on or takes it off; what is worn is at the top of what you carry, and a line says which places are free. A worn pack
+  takes a share of the weight off what is in it: a backpack 60 %, a gear bag 65 %, a handbag 30 % (`ItemKinds.PACKS`).
+  Whatever is worn or hangs on you weighs three tenths of its weight. On the back go the fire axe, shovel, pry bar, a bat, a
+  hockey stick, a pool cue and the long guns; on the belt the pistol in its holster, a handgun, hammer, hatchet, knife,
+  screwdriver, wrench, baton or flashlight. You start with the axe on your back and the pistol on your belt. Others see it
+  all on you, and a weapon that is in your hands is not on your back meanwhile. D-pad right still goes through pistol, axe,
+  shovel and pry bar wherever on you they are, as long as they are not in a bag. RT, move all, leaves what is worn and
+  those tools with you.
 * **The inventory** (Y, or I on a keyboard; `loot_lists.gd`). As in Project Zomboid it shows your things on the right and
   what is around you on the left, and each side can be one of several places. On the left: what lies around, then every piece
   of furniture, box and bag within reach, the nearest first. On the right: what you carry, and each bag you carry. LT goes to
@@ -917,8 +927,8 @@ falls or rolls: it stays where and how you put it.
   with that piece shown.
 * **Boxes and bags** (`ItemKinds.HOLDS`). A storage basket, backpack, gear bag, handbag, shopping bag, lunch box, tool case,
   ammo can, hat box or kitchen canister holds things of its own: so many pounds (5 for a lunch box, 20 for a basket, 45 for
-  a gear bag), nothing longer than itself, and no bag as big as itself. What is in a bag you carry weighs as much as in your
-  hands, and tools, keys and gas in it can be used from there. A box keeps what is in it when you put it down, store it or
+  a gear bag), nothing longer than itself, and no bag as big as itself. What is in a bag you carry in your hands weighs as
+  much as without the bag, and tools, keys and gas in it can be used from there. A box keeps what is in it when you put it down, store it or
   carry it off; one that still stands where you found it can be filled as it stands.
 * **Bottles, jugs and cups** (`ItemKinds.VESSELS`, 48 kinds). Each holds so many fluid ounces of one liquid: a bottle of water
   16.9, a mug 12, a gallon jug 128, a bucket 3 gallons, a gas can 5 gallons. The list says what is in it and how much, and
@@ -940,7 +950,7 @@ falls or rolls: it stays where and how you put it.
 `loot_lists.gd`, `item_place.gd` and `things_page.gd` (menus), `placer.gd`, `things_kept.gd`.
 
 Automated checks (`item_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
-`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, bags, bottles, the inventory button, walks away
+`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, bags, bottles, the inventory button, what is worn, walks away
 and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
 `--items=reach`. Pictures: `--items=views --shot=out.png` without `--headless`.
 
