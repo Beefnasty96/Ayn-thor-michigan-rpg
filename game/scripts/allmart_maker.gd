@@ -479,8 +479,11 @@ func _am_flowers() -> void:
 			var x := _w * (q + 0.5) / 5.0
 			thing("bouquet")
 			turned(x, z, [Vector2(0.07, y), Vector2(0.09, y + 0.20)], 8, Color(0.16, 0.17, 0.18, K.PLASTIC / 255.0))
-			turned(x, z, [Vector2(0.08, y + 0.20), Vector2(0.14, y + 0.32)], 8, Color(0.30, 0.52, 0.24, K.PLASTIC / 255.0))
-			turned(x, z, [Vector2(0.14, y + 0.32), Vector2(0.12, y + 0.39), Vector2(0.0, y + 0.42)], 8, Color(TOYS[rng.randi() % TOYS.size()].lightened(0.15), K.CONFETTI / 255.0))
+			# Wrapped in paper, with leaves between the flowers.
+			turned(x, z, [Vector2(0.03, y + 0.12), Vector2(0.10, y + 0.29)], 8, Color(St.pick(rng, [Color(0.94, 0.92, 0.86), Color(0.92, 0.76, 0.80), Color(0.66, 0.54, 0.38)]), K.PAINT / 255.0))
+			IndoorPlants.bunch(self, rng, Vector3(x, y + 0.14, z), 0.115, 0.27, 4 if far else 9, Color(0, 0, 0, 0) if rng.randf() < 0.4 else IndoorPlants.PETALS[rng.randi() % IndoorPlants.PETALS.size()], true)
+			for a in 5:
+				IndoorPlants.leaf(self, Vector3(x, y + 0.22, z), a * 1.257 + q, 0.15, 0.06, 1.0, 0.5, IndoorPlants.LANCE, Color(0.28, 0.48, 0.22), Color(0, 0, 0, 0), 0.3, true)
 			done()
 
 
@@ -1108,14 +1111,6 @@ func _am_soil() -> void:
 			done()
 
 
-func _leaves(x: float, y: float, z: float, r: float, c: Color) -> void:
-	for q in 6:
-		var a := TAU * q / 6.0 + x * 9.0
-		var tip := Vector3(cos(a) * r, r * rng.randf_range(0.5, 1.4), sin(a) * r)
-		var s := Vector3(-sin(a), 0, cos(a)) * r * 0.28
-		quad(Vector3(x, y, z), Vector3(x, y, z) + tip * 0.6 - s, Vector3(x, y, z) + tip, Vector3(x, y, z) + tip * 0.6 + s, Vector3.UP, c, Vector2(0, 0), Vector2(0.1, 0), Vector2(0.1, 0.1), Vector2(0, 0.1))
-
-
 func _am_plants() -> void:
 	for x: float in [0.05, _w - 0.10]:
 		box(x, x + 0.05, 0, _h - 0.05, 0.05, _dp - 0.05, WOOD, SIDES)
@@ -1128,9 +1123,8 @@ func _am_plants() -> void:
 			var z := 0.17 + (_dp - 0.34) * j / 2.0
 			thing("potted_flower")
 			turned(x, z, [Vector2(0.055, _h), Vector2(0.075, _h + 0.11)], 6, Color(0.60, 0.32, 0.22, K.PLASTIC / 255.0))
-			_leaves(x, _h + 0.10, z, rng.randf_range(0.12, 0.18), Color(0.22, 0.46, 0.18, K.PLASTIC / 255.0).lightened(rng.randf() * 0.15))
-			if rng.randf() < 0.6:
-				_ball(Vector3(x, _h + 0.24, z), 0.05, Color(TOYS[rng.randi() % TOYS.size()].lightened(0.2), K.CONFETTI / 255.0))
+			turned(x, z, [Vector2(0.072, _h + 0.10), Vector2(0.0, _h + 0.10)], 6, Color(0.17, 0.12, 0.09, K.CARDBOARD / 255.0))
+			IndoorPlants.grow(self, rng, "flowers" if rng.randf() < 0.7 else St.pick(rng, ["pothos", "spider", "aloe", "lily"]), Vector3(x, _h + 0.10, z), 0.14, rng.randf_range(0.20, 0.28), true)
 			done()
 
 

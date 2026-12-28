@@ -1442,7 +1442,8 @@ func _deskset() -> void:
 				"plant":
 					thing("small_plant")
 					turned(x, 0.12, [Vector2(0.035, 0), Vector2(0.05, 0.08), Vector2(0.045, 0.08)], 10, St.colour(St.pick(rng, ["coral", "white", "charcoal"])))
-					turned(x, 0.12, [Vector2(0.04, 0.075), Vector2(0.055, 0.13), Vector2(0.03, 0.17), Vector2(0, 0.18)], 8, Color(0.30, 0.44, 0.26, K.KNIT / 255.0))
+					turned(x, 0.12, [Vector2(0.046, 0.074), Vector2(0, 0.074)], 8, Color(0.17, 0.12, 0.09, K.CARDBOARD / 255.0))
+					IndoorPlants.grow(self, rng, St.pick(rng, ["succulent", "cactus", "aloe", "pothos"]), Vector3(x, 0.072, 0.12), 0.075, 0.12, true)
 					done()
 				"lamp": _arm_lamp(x, 0.10)
 				"files":

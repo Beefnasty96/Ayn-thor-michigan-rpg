@@ -253,7 +253,7 @@ func _kit(args: Dictionary) -> void:
 	await _look(at + Vector3(5.0, 2.6, 12.8), at + Vector3(4.6, 0.6, 5.6), String(args.get("path", "kit.png")).get_basename() + "_d.jpg")
 
 
-## Plants on a table in the sky: a row of each garden kind with all its choices, then wild plants and crops.
+## Plants on a table in the sky: a row of each garden kind with all its choices, indoor plants, wild plants and crops.
 func _plants(args: Dictionary) -> void:
 	var at := _table(80.0)
 	var prefix: String = String(args.get("path", "plants")).get_basename()
@@ -288,6 +288,22 @@ func _plants(args: Dictionary) -> void:
 	holder.add_child(hedge)
 	var wild := GroundCover.show_all(holder, Vector3(500, 0, 508))
 	var shots := {}
+	# Indoors: big ones, small ones, cut flowers.
+	var pots := SchoolMaker.new()
+	for q in 2:
+		var kinds: Array = [IndoorPlants.BIG, IndoorPlants.SMALL][q]
+		var size: float = [0.9, 0.36][q]
+		for k in kinds.size():
+			var p := Vector3(500.0 + (k - (kinds.size() - 1) * 0.5) * size, size * 0.2, 488.0 - q * 4.0)
+			pots.turned(p.x, p.z, [Vector2(size * 0.15, 0), Vector2(size * 0.2, p.y), Vector2(0, p.y)], 12, Color(0.80, 0.74, 0.66, Skins.PLASTIC / 255.0))
+			IndoorPlants.grow(pots, pots.rng, kinds[k], p, size * 0.42, size * [1.3, 0.8][q])
+		shots["indoor%d" % q] = [Vector3(500, size * 0.4, 488.0 - q * 4.0), kinds.size() * size * 0.42]
+	for k in 5:
+		pots.at = Transform3D(Basis.IDENTITY, Vector3(499.2 + k * 0.4, 0, 480.0))
+		pots._vase(Vector3.ZERO)
+	pots.at = Transform3D.IDENTITY
+	shots["indoor2"] = [Vector3(500, 0, 480), 0.8]
+	FurnitureTest.add_meshes(pots, holder)
 	for q in rows.size():
 		shots["garden%d" % q] = [Vector3(spots[q][0], 0, 500), maxf(spots[q][1] * 0.40, 0.7)]
 	shots["hedge"] = [Vector3(503, 0.4, 495), 2.8]
