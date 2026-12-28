@@ -97,14 +97,19 @@ func _go() -> bool:
 
 
 ## Wait for the inside, and for what stands round the player.
-func _settle(frames := 8, longest := 60000) -> bool:
+func _settle(quiet := 150, longest := 60000) -> bool:
 	var since := Time.get_ticks_msec()
-	var calm := 0
+	var busy := since                                           # (when it last was; the world looks for more only now and then)
+	var calm := 0                                               # (frames since; some take a second)
 	while Time.get_ticks_msec() - since < longest:
 		await get_tree().process_frame
 		var it: Dictionary = world._interiors.get(key, {})
-		calm = calm + 1 if it.get("node") != null and world.furniture._tasks.is_empty() and not it.get("mart", {}).values().has("asked") and not it.get("far", {}).values().has(null) else 0
-		if calm > frames:
+		if it.get("node") == null or world.furniture.pending() > 0 or it.get("mart", {}).values().has("asked") or it.get("far", {}).values().has(null):
+			busy = Time.get_ticks_msec()
+			calm = 0
+			continue
+		calm += 1
+		if calm > 8 and Time.get_ticks_msec() - busy > quiet:
 			return true
 		OS.delay_msec(2)
 	return false
@@ -453,7 +458,7 @@ func _views(main: Node, args: Dictionary) -> void:
 		player.velocity = Vector3.ZERO
 		player.global_position = eye - Vector3.UP * 1.6
 		var outside := Vector2(VIEWS[name_][0][0], VIEWS[name_][0][1]).length() > 60.0
-		if not await _settle(60, 4000 if outside else 40000) and not outside:
+		if not await _settle(1200, 4000 if outside else 40000) and not outside:
 			print("  %s: the inside did not come" % name_)
 		cam.current = true
 		cam.global_position = eye
