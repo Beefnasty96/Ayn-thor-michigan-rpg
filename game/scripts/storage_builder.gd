@@ -57,6 +57,7 @@ func _build() -> Dictionary:
 	res["floors"] = 1
 	res["closed"] = 0
 	res["homes"] = homes
+	res["over"] = null                      # (each unit is furnished by itself: FurnitureStreamer)
 	res["windows"] = []
 	if plan.has("roof"):
 		res["ladder"] = plan.roof.instead
@@ -249,7 +250,7 @@ func _homes() -> void:
 				var u: Dictionary = sto.units[m.n]
 				id = m.n
 				more = {"unit": m.n, "theme": u.theme, "state": u.state, "ways": u.ways, "n": u.n, "in": u["in"],
-					"fate": {"lock": Ransack.SEALED, "up": Ransack.LOOTED}.get(u.state, Ransack.SPARED if int(u.seed) % 5 < 2 else Ransack.PICKED)}
+					"car": u.get("car"), "fate": {"lock": Ransack.SEALED, "up": Ransack.LOOTED}.get(u.state, Ransack.SPARED if int(u.seed) % 5 < 2 else Ransack.PICKED)}
 			"office":
 				if int(sto.kind) == SelfStorage.STORE or int(sto.site.brand) == SelfStorage.U_HOWL and r.get_area() > 45.0:
 					use = "su_store"
@@ -273,7 +274,9 @@ func _homes() -> void:
 		s.box = r.grow(-HALF - 0.01)
 		s.area = s.box.get_area()
 		s.height = m.top
-		var e := {"room": s, "k": 0, "z": z, "c": fr.to_uv(r.get_center()), "of": SelfStorage.KIND, "use": use, "brand": sto.site.brand, "open": open,
+		var e := {"room": s, "k": 0, "z": z, "c": fr.to_uv(r.get_center()), "of": SelfStorage.KIND, "use": use, "brand": sto.site.brand, "open": open, "ex": fr.ex, "half": r.size * 0.5,
 			"home": sto.seed, "seed": sto.units[m.n].seed if m.n >= 0 else hash([sto.seed, use, id])}
 		e.merge(more, true)
+		if e.get("car") == null:
+			e.erase("car")
 		homes.append(e)

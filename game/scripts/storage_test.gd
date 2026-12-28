@@ -205,9 +205,202 @@ func _look(main: Node, args: Dictionary) -> void:
 			print("Saved ", file, " ", SelfStorage.name_of(int(s.n)))
 
 
+## Units as they are, in every size, with a wall like in the real ones. --theme=store and --theme=office: those of a U-Howl or --brand.
 func _units(main: Node, args: Dictionary) -> void:
-	pass
+	RenderingServer.render_loop_enabled = false
+	var cam := Camera3D.new()
+	cam.fov = 72
+	add_child(cam)
+	cam.current = true
+	main.hud.visible = false
+	var themes: Array = SelfStorage.THEMES.keys()
+	if args.has("theme"):
+		themes = Array(String(args.theme).split(","))
+	var assets := WorldAssets.new()
+	var made := {}
+	for theme: String in themes:
+		for n in int(args.get("each", "1")):
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([theme, n, args.get("seed", "1")])
+			var size: Vector2 = [Vector2(3.05, 6.1), Vector2(3.05, 3.05), Vector2(1.52, 3.05), Vector2(4.6, 9.1), Vector2(3.05, 9.1), Vector2(6.1, 9.1)][(n + 0) % 6]
+			if theme == "vehicle":
+				size.y = maxf(size.y, 6.1)
+				size.x = maxf(size.x, 3.05)
+			var room := theme in ["store", "office"]
+			if room:
+				size = Vector2(11.0, 9.0) if theme == "store" else Vector2(5.0, 6.0)
+			var brand := int(args.get("brand", str(rng.randi() % SelfStorage.BRANDS.size() if theme != "store" else 0)))
+			var it := StorageBuilder.new()
+			it.sto = {"o": Vector2.ZERO, "ex": Vector2(1, 0), "ey": Vector2(0, 1), "long": 90.0, "wide": 90.0, "site": {"brand": brand, "seed": rng.randi() % 9999}, "seed": n, "kind": SelfStorage.ROW,
+				"units": [], "halls": [], "office": Rect2(), "load": Rect2()}
+			it.fr = SelfStorage.frame(it.sto)
+			it.g = InteriorBuilder.Geo.new(it.fr)
+			it.plan = {"floor": 0.0}
+			var r := Rect2(Vector2(20, 20), size)
+			var door := [0, r.get_center().x, minf(size.x - 0.34, 2.7), 2.3]
+			var u := {"r": r, "ways": [door], "in": false, "top": 2.6, "n": 100 + n, "theme": theme, "state": "lock", "seed": rng.randi()}
+			if theme == "vehicle":
+				u["car"] = SelfStorage._car_for(u, size.y, rng)
+				if u.car.is_empty():
+					u.erase("car")
+			it.sto.units = [u] if not room else []
+			it.gaps = [{"a": 0, "line": r.position.y, "t0": door[1] - door[2] * 0.5, "t1": door[1] + door[2] * 0.5, "h": door[3]}]
+			if room:            # its front is side 3
+				r = Rect2(Vector2(20, 20), Vector2(size.y, size.x))
+				it.gaps = [{"a": 1, "line": r.position.x, "t0": r.get_center().y - 0.95, "t1": r.get_center().y + 0.95, "h": 2.2}]
+				if theme == "store":
+					it.sto.kind = SelfStorage.STORE
+				it.sto.office = r
+			it.rooms = [{"r": r, "what": "office" if room else "unit", "top": 3.2 if room else 2.6, "n": 0 if not room else -1}]
+			it._room(it.rooms[0])
+			it._homes()
+			var e: Dictionary = it.homes[0]
+			e.erase("fate")
+			if u.has("car"):
+				e["car"] = u.car
+			var h := HomeFurnish.furnisher(e)
+			var list := h.furnish(e)
+			var out := HomeFurnish.build([e])
+			made[theme] = made.get(theme, []) + [list.size()]
+			print("%-12s %.1f x %.1f %2d pieces, %d vertices, %d containers, %d things: %s" % [theme, size.x, size.y, list.size(), out.get("vertices", 0), out.get("containers", []).size(),
+				out.props.things.size() if out.has("props") else 0, ", ".join(list.map(func(p): return p.d.id))])
+			if not args.has("path") or DisplayServer.get_name() == "headless":
+				continue
+			var node := Node3D.new()
+			node.position = Vector3(0, 900, 0)
+			add_child(node)
+			var mi := MeshInstance3D.new()
+			mi.mesh = it.g.result().mesh
+			mi.material_override = assets.interior_material
+			node.add_child(mi)
+			node.add_child(FurnitureStreamer._node(out))
+			if room:
+				cam.position = Vector3(r.position.x + 0.3, 901.8, r.position.y + 1.0)
+				cam.look_at(Vector3(r.end.x - 1.5, 901.0, r.get_center().y + 1.0))
+			else:
+				cam.position = Vector3(r.get_center().x + 0.2, 901.75, r.position.y - 0.9)
+				cam.look_at(Vector3(r.get_center().x, 900.95, r.get_center().y))
+			RenderingServer.render_loop_enabled = true
+			for _f in 3:
+				await RenderingServer.frame_post_draw
+			RenderingServer.render_loop_enabled = false
+			get_viewport().get_texture().get_image().save_jpg("%s_%s_%d.jpg" % [String(args.path).replace(".png", ""), theme, n], 0.92)
+			node.queue_free()
 
 
+## Up to --count=6 units of a place, one of each theme first: stands before the door, pries the padlock off, rolls it up and walks in. With --shot also
+## a picture of each, from outside, once it is open. --theme=... only those.
 func _enter(main: Node, args: Dictionary) -> void:
-	pass
+	var world: WorldStreamer = main.streamer
+	var player: Player = main.player
+	var shots: bool = args.has("path") and DisplayServer.get_name() != "headless"
+	RenderingServer.render_loop_enabled = false
+	var cam := Camera3D.new()
+	cam.fov = 70
+	add_child(cam)
+	if shots:
+		cam.current = true
+		main.hud.visible = false
+	for _f in 10:
+		await get_tree().process_frame
+	var good := 0
+	var tried := 0
+	for n: int in _numbers(args):
+		var s: Dictionary = SelfStorage._sites[n]
+		player.set_flying(true)
+		player.global_position = world.to_scene(Vector2(s.x, s.y), 400.0)
+		var todo := []
+		for k: Vector2i in _tiles_of(n):
+			world.load_now(Vector2(k) * 1000.0 + Vector2.ONE * 500.0, 0)
+			var plans: Array = world._loaded[k].doors
+			for bi in plans.size():
+				var leaves := InteriorBuilder.leaves(plans[bi]) if not plans[bi].is_empty() else []
+				for d in leaves.size():
+					if leaves[d].has("unit") and not leaves[d].has("bolted"):
+						todo.append([k, bi, d, leaves[d]])
+		todo.sort_custom(func(a, b): return hash([a[1], a[2]]) < hash([b[1], b[2]]))
+		var seen := {}
+		for q: Array in todo:
+			if seen.size() >= int(args.get("count", "6")):
+				break
+			var k: Vector2i = q[0]
+			var d: Dictionary = q[3]
+			var key := Openings.key_of(k, q[1])
+			var c := Vector2(k.x * 1000.0 + d.c.x, (k.y + 1) * 1000.0 - d.c.y)
+			var out := Vector2(-d["in"].x, d["in"].y)
+			player.set_flying(true)
+			player.velocity = Vector3.ZERO
+			player.global_position = world.to_scene(c + out * 1.3, float(d.floor) + 0.2)
+			var since := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - since < 20000 and (world._interiors.get(key, {}).get("node") == null or world._interiors[key].get("homes", []).is_empty()):
+				await get_tree().process_frame
+			var it: Dictionary = world._interiors.get(key, {})
+			if it.get("homes", []).is_empty():
+				print("  no inside: ", key)
+				tried += 1
+				seen[key] = true
+				continue
+			var home := -1
+			for h in it.homes.size():
+				if int(it.homes[h].get("unit", -1)) == int(d.unit):
+					home = h
+			var theme: String = it.homes[home].theme
+			if seen.has(theme) or args.has("theme") and not theme in String(args.theme).split(","):
+				continue
+			seen[theme] = true
+			tried += 1
+			var trouble := []
+			var was: bool = world.openings.is_open(key, q[2])
+			if not was and it.mart.get(home) is Dictionary:
+				trouble.append("filled behind a shut door")
+			if d.has("padlock"):
+				if world.openings.try_door(key, q[2], false):
+					trouble.append("opens with its padlock on")
+				for _p in SelfStorage.STEPS:
+					world.openings.pry(key, q[2])
+			if not was and not world.openings.try_door(key, q[2], false):
+				trouble.append("does not open")
+			since = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - since < 20000 and not it.mart.get(home) is Dictionary:
+				await get_tree().process_frame
+			if not it.mart.get(home) is Dictionary:
+				trouble.append("stays empty")
+			var waited := Time.get_ticks_msec() - since
+			if shots:
+				for _f in 40:
+					await get_tree().process_frame
+					OS.delay_msec(20)
+				cam.global_position = world.to_scene(c + out * 3.4 + out.orthogonal() * 0.5, float(d.floor) + 1.75)
+				cam.look_at(world.to_scene(c - out * 2.0, float(d.floor) + 0.9))
+				RenderingServer.render_loop_enabled = true
+				for _f in 3:
+					await RenderingServer.frame_post_draw
+				RenderingServer.render_loop_enabled = false
+				get_viewport().get_texture().get_image().save_jpg("%s_%d_%s.jpg" % [String(args.path).replace(".png", ""), n, theme], 0.92)
+			player.global_position = world.to_scene(c + out * 1.1, float(d.floor) + 0.15)
+			player.set_look(atan2(-d["in"].x, -d["in"].y), 0.0)
+			player.set_flying(false)
+			player.velocity = Vector3.ZERO
+			for _f in 15:
+				await get_tree().physics_frame
+			player.auto_move = Vector2(0, -1)
+			for _f in 60:
+				await get_tree().physics_frame
+			player.auto_move = Vector2.ZERO
+			var far := (world.to_world(player.global_position) - c).dot(-out)
+			var up: float = player.global_position.y - world.to_scene(c, float(d.floor)).y
+			if far < (0.25 if theme != "vehicle" else -0.3):
+				trouble.append("stuck %.2f m from the door" % far)
+			if absf(up) > 0.35:
+				trouble.append("%.2f m above the floor" % up)
+			var car := "%s_u%d_%d" % ["%d_%d" % [k.x, k.y], q[1], int(d.unit)]
+			if theme == "vehicle" and it.homes[home].has("car"):
+				var r: Dictionary = main.cars.records.get(car, {}) if "cars" in main else {}
+				if r.is_empty() or r.basis == null:
+					trouble.append("no car")
+				elif absf(float(r.y) - float(d.floor)) > 0.1:
+					trouble.append("car %.2f m above the floor" % (float(r.y) - float(d.floor)))
+			good += int(trouble.is_empty())
+			print("  %d %s unit %d, %s%s: %.1f m in, filled after %d ms, %d containers, step %.2f%s" % [n, key, d.no, theme, " (padlock)" if d.has("padlock") else "", far, waited,
+				it.mart[home].containers.size() if it.mart.get(home) is Dictionary else 0, float(d.floor) - float(d.ground), "" if trouble.is_empty() else "   TROUBLE: " + ", ".join(trouble)])
+	print("STORAGE WALK %d of %d units are fine" % [good, tried])

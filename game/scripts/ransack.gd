@@ -17,7 +17,7 @@ const MESS := {SEALED: 0.0, SPARED: 0.12, PICKED: 0.6, LOOTED: 1.0}
 ## The part of the gun stores with a building of their own that nobody got into.
 const LOCKED_UP := 0.28
 const CELL := 0.42                   ## goods on a shelf are taken in steps this wide, meters
-const SHOP_ROOMS := ["am_", "gp_", "wd_", "mf_", "ml_", "sb_", "vv_", "wj_"]
+const SHOP_ROOMS := ["am_", "gp_", "wd_", "mf_", "ml_", "sb_", "vv_", "wj_", "su_"]
 
 ## How much is left of what everybody was after in a place that was picked through. By rows of goods and by things.
 const WANTED := {
@@ -29,7 +29,7 @@ const KINDS := {
 	"optics": ["gp_optics", "gp_hunt", "gp_knives", "riot_helmet", "police_radio", "handcuffs", "shortwave_radio"],
 	"meds": ["g_meds", "hp_supplies", "hp_drugs", "hp_blood", "pill_bottle", "medical_supplies", "medicine_vial", "iv_bag", "blood_bag"],
 	"water": ["g_water", "water_bottle", "water_jug", "ice"],
-	"food": ["pantry", "snacks", "g_cereal", "g_cans", "g_chips", "g_candy", "g_bread", "g_jars", "g_pasta", "g_coffee", "g_baby", "g_milk", "g_dairy", "g_meat", "g_deli", "g_frozen",
+	"food": ["pantry", "su_prep", "snacks", "g_cereal", "g_cans", "g_chips", "g_candy", "g_bread", "g_jars", "g_pasta", "g_coffee", "g_baby", "g_milk", "g_dairy", "g_meat", "g_deli", "g_frozen",
 		"p_apples", "p_oranges", "p_lemons", "p_potatoes", "p_greens", "p_bananas", "g_jerky", "popcorn", "big_cans", "ice_cream_bars", "big_can", "ration_carton", "canned_jar", "fruit",
 		"bun_bag", "food_carton", "food_pan", "food_tub", "food_pail", "milk_crate", "bread_crate", "burger", "fries", "pie", "taco", "meal_box", "lunch_tray", "cream_pie", "cake", "muffin",
 		"corn_cob", "pumpkin", "cheese_wheel", "fresh_fish", "fish_fillet", "egg_jar", "hot_dog", "donut", "onion_rings", "frozen_dessert", "meal_tray", "milk_carton", "ring_box", "shell_carton", "taco_shell"],
@@ -37,13 +37,13 @@ const KINDS := {
 	"smokes": ["smokes"],
 	"weed": ["w_flower", "w_edibles", "w_prerolls", "w_vapes", "w_wax", "w_drinks", "bud_jar", "bud_tub", "drying_branch", "weed_plant"],
 	"fuel": ["propane_tank", "gas_can", "firewood", "g_oil", "lantern", "gas_cylinder"],
-	"tools": ["g_tools", "g_garden", "hammer", "hatchet", "handsaw", "impact_gun", "socket_set", "tool_case", "power_drill", "jack_stand", "tire", "battery", "muffler", "extension_cord", "rope", "bicycle"],
+	"tools": ["g_tools", "su_tools", "g_garden", "hammer", "hatchet", "handsaw", "impact_gun", "socket_set", "tool_case", "power_drill", "jack_stand", "tire", "battery", "muffler", "extension_cord", "rope", "bicycle"],
 	"gadgets": ["g_gadgets", "g_games", "gp_used", "gp_phones", "laptop", "new_tv", "car_radio", "stereo", "leaf_blower"],
-	"valuables": ["gp_rings", "gp_watches", "gp_coins", "cash_bundle"],
-	"clothes": ["hung_clothes", "folded", "g_shoes", "g_sports", "pd_uniforms", "hung_shirt", "folded_clothes", "coat", "shirt", "fire_coat", "fire_boots", "fire_helmet", "dress_shoes", "sports_shoes", "handbag",
+	"valuables": ["su_money", "gp_rings", "gp_watches", "gp_coins", "cash_bundle"],
+	"clothes": ["hung_clothes", "su_clothes", "folded", "g_shoes", "g_sports", "pd_uniforms", "hung_shirt", "folded_clothes", "coat", "shirt", "fire_coat", "fire_boots", "fire_helmet", "dress_shoes", "sports_shoes", "handbag",
 		"comforter", "gear_bag"],
-	"house": ["g_pets", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
-	"leisure": ["g_toys", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "plush_toy", "guitar", "jersey"],
+	"house": ["g_pets", "su_home", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
+	"leisure": ["g_toys", "su_weird", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "plush_toy", "guitar", "jersey"],
 }
 
 static var all_sealed := false       ## for tests: every gun store was locked up
@@ -84,6 +84,8 @@ static func again(made: Dictionary) -> Ransack:
 
 
 static func fate_of(e: Dictionary) -> int:
+	if e.has("fate"):                     # (a storage unit knows it by its padlock)
+		return int(e.fate)
 	if (e.get("mcf", {}) as Dictionary).get("sealed", false):
 		return SEALED
 	var use: String = e.get("use", "")

@@ -384,7 +384,29 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 				in_bay = false
 	_along_roads()
 	_crashes(lots)
+	_in_units()
 	return out
+
+
+## The cars people keep in storage units (SelfStorage). They have numbers of their own, so that all others keep theirs.
+func _in_units() -> void:
+	for s: Dictionary in t.get("sto", []):
+		for bi: int in s.bis:
+			var sto: Dictionary = t.vec.buildings[bi].sto
+			for n in (sto.units as Array).size():
+				var u: Dictionary = sto.units[n]
+				if not u.has("car"):
+					continue
+				var side: int = u.ways[0][0]
+				var into := RoomSurvey.inward(side)
+				var c := (u.r as Rect2).get_center()
+				var at := Vector2(float(u.ways[0][1]), u.r.position.y if side == 0 else u.r.end.y) if side in [0, 2] else Vector2(u.r.end.x if side == 1 else u.r.position.x, float(u.ways[0][1]))
+				at += into * (SelfStorage.WALL * 0.5 + float(u.car.gap) + float(u.car.long) * 0.5)
+				if not (u.r as Rect2).has_point(at):
+					at = c
+				var way: Vector2 = (sto.ex * into.x + sto.ey * into.y) * (-1.0 if u.car.nose else 1.0)
+				out.append({"id": "%d_%d_u%d_%d" % [t.i, t.j, bi, n], "kind": u.car.kind, "look": int(u.car.look) % 60, "at": SelfStorage.frame(sto).to_uv(at), "yaw": atan2(-way.x, -way.y),
+					"how": "stored", "home": "", "floor": float(sto.z)})
 
 
 ## Silos and machines of farms, tents and huts of campgrounds: no building, but in the way.

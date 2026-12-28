@@ -553,7 +553,7 @@ func _sign_of(s: Dictionary) -> void:
 	var style := int(s.seed) / 5 % 3
 	if tall_:
 		for x: float in ([-1.2, 1.2] if style != 1 else [0.0]):
-			rod(Vector3(x, -0.6, 0), Vector3(x, foot + 0.4, 0), 0.13 if style != 1 else 0.2, POST, 8)
+			rod(Vector3(x, -0.6, 0), Vector3(x, foot + 0.4 if style != 1 else foot - 0.1, 0), 0.13 if style != 1 else 0.2, POST, 8)
 			bump(x - 0.14, x + 0.14, 0.0, foot, -0.14, 0.14)
 	else:
 		box(-w - 0.15, w + 0.15, -0.5, foot - 0.1, -0.35, 0.35, Color(0.62, 0.56, 0.48, K.GRANITE / 255.0) if style else CONCRETE, ALL & ~BOTTOM)

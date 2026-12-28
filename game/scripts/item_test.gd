@@ -100,7 +100,7 @@ func _all_looks() -> void:
 	for d: Dictionary in FurnitureCatalog.all():
 		for k in 3:
 			rng.seed = 77 + k
-			var m := HotelMaker.new()
+			var m := StorageMaker.new()
 			m.make(d, FurnitureCatalog.size(rng, d), FurnitureTest._look(rng, d, FurnitureCatalog.styles(d)[k % FurnitureCatalog.styles(d).size()]), Transform3D.IDENTITY, rng.randi())
 			for t: Dictionary in m.things:
 				met[t.id] = int(met.get(t.id, 0)) + 1

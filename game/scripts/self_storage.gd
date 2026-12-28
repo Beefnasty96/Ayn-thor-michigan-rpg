@@ -53,6 +53,9 @@ const THEMES := {"empty": 11.0, "boxes": 15.0, "home": 15.0, "junk": 9.0, "cloth
 	# strange ones
 	"mannequins": 1.6, "taxidermy": 1.5, "gnomes": 1.1, "clown": 0.9, "shrine": 0.8, "coffins": 1.0, "still": 1.3, "ducks": 0.8, "dolls": 1.1, "statue": 0.9,
 	"toilets": 0.8, "cage": 0.8, "wall": 1.1, "machine": 0.7, "alien": 0.6, "wax": 0.6, "grow": 1.0, "money": 0.5, "pigeons": 0.6}
+## Which cars people keep in a unit: the ones that are too good for the street, or that don't run.
+const CARS := ["wiper", "corrodette", "scamaro", "rustang", "unchallenged", "discharger", "rustang", "corrodette", "fiasco", "crapalier", "grand_scam", "deranger", "scarokee", "less_10", "peon", "malibooze", "exploder", "magnumb", "lesobber",
+	"devile", "roadmonster", "f_minus"]
 ## Nobody pays for a padlock on these, or they live in it.
 const OPEN_ONES := ["empty", "lived"]
 const PADLOCKED := 0.62             ## of the units with something in them; the others are shut or stand open, and somebody was there
@@ -483,9 +486,31 @@ static func _choose(sto: Dictionary, u: Dictionary, rng: RandomNumberGenerator) 
 		u["state"] = "lock"
 	else:
 		u["state"] = "up" if rng.randf() < (LEFT_UP if theme != "lived" else 0.12) else "shut"
+	if theme == "vehicle":
+		var car := _car_for(u, deep, rng)
+		if car.is_empty():
+			u.theme = "boxes"
+		else:
+			u["car"] = car
 	# Who stands open was robbed first: a good car would be gone.
 	if u.state == "up" and theme in ["vehicle", "money"]:
 		u.theme = "junk"
+		u.erase("car")
+
+
+## What stands in a unit with a vehicle: {"kind", "long", "wide", "gap": from the door to its end, "nose": does it look to the door?}
+static func _car_for(u: Dictionary, deep: float, rng: RandomNumberGenerator) -> Dictionary:
+	var wide: float = (u.r as Rect2).size[0 if int(u.ways[0][0]) in [0, 2] else 1] - WALL
+	var fits := []
+	for kind: String in CARS:
+		var c := CarCatalog.shape(kind)
+		if float(c.long) < deep - 0.55 and float(c.wide) < minf(float(u.ways[0][2]) - 0.25, wide - 0.95) and float(c.high) < float(u.ways[0][3]) - 0.08:
+			fits.append(kind)
+	if fits.is_empty():
+		return {}
+	var kind: String = fits[rng.randi() % fits.size()]
+	var shape := CarCatalog.shape(kind)
+	return {"kind": kind, "long": shape.long, "wide": shape.wide, "gap": minf(0.45, (deep - float(shape.long)) * 0.5), "nose": rng.randf() < 0.35, "look": rng.randi()}
 
 
 # ------------------------------------------------------------------ doors
