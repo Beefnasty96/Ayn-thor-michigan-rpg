@@ -1015,13 +1015,15 @@ func _views(what: PackedStringArray) -> void:
 					var at := 12.0
 					for kind: String in half:
 						var long: float = CarCatalog.shape(kind).long
-						made.append(_put(kind, road[0] + d * (at + long * 0.5), (-d).rotated(0.16)))
+						made.append(_put(kind, road[0] + d * (at + long * 0.5), (-d).rotated(0.16)).state.id)
 						at += long + 1.1
 					await _look_from(cam, road[0] + d * at * 0.42, Vector3(-d.x * 13.0 + d.y * 10.5, 4.4, -d.y * 13.0 - d.x * 10.5), 1.4)
 					await _save("trucks%d" % int(half.has(kinds[-1])))
-					for c: Variant in made:
-						if is_instance_valid(c):
-							await _take_away(c)
+					for id: String in made:             # (far ones may sleep already)
+						if is_instance_valid(cars.live.get(id)):
+							await _take_away(cars.live[id])
+						else:
+							cars._remove(id)
 			"ramp", "hold", "loft", "door", "hatch", "cab", "cargo", "load":
 				var kind: String = {"hold": "u_howl_big", "loft": "u_howl", "ramp": "u_howl", "door": "scamazon", "hatch": "upset", "cab": "u_howl_big", "cargo": "u_howl", "load": "blunder"}[v]
 				var road := _road()
