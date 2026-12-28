@@ -164,6 +164,9 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		st = [1, avail]
 	if b.has("sky"):
 		st = [1, avail]
+	if b.get("tower", false):              # high floors, at a stadium
+		st[0] = clampi(roundi(avail / 5.0), 1, 14)
+		st[1] = avail / float(st[0])
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)
@@ -177,6 +180,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	if b.has("stadium"):
 		glass.resize(ring.size())
 		glass.fill(NONE)
+	if b.get("tower", false):
+		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
 	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():

@@ -1289,6 +1289,12 @@ func _entrance(d: Array, n: int, ring: PackedVector2Array, area: float, taken: D
 		rest.box(x - 0.4, x + 0.4, -0.4, top, 0.0, 1.0, pier, M.ALL & ~M.BOTTOM)
 		_box_solid(f, x - 0.4, x + 0.4, -0.4, 3.0, 0.0, 1.0)
 	rest.box(-half, half, top - 0.6, top, 0.0, 1.15, Color(_team, S.METAL_PANEL / 255.0))
+	# The ground lies a little below the floor: up to the doors over a slope.
+	var w := half - 0.8
+	var foot := -Stadium.LOW - 0.02
+	var slope := [f * Vector3(-w, foot, 1.0), f * Vector3(w, foot, 1.0), f * Vector3(w, 0.0, -0.02), f * Vector3(-w, 0.0, -0.02)]
+	rest.quad(slope[0], slope[1], slope[2], slope[3], Vector3.UP, Color(0.68, 0.67, 0.64, S.CONCRETE_FLOOR / 255.0), Vector2(-w, 1.0), Vector2(w, 1.0), Vector2(w, 0.0), Vector2(-w, 0.0))
+	StadiumMesh.solid_quad(solid, slope[0], slope[1], slope[2], slope[3])
 	# Glass over the doors, and a roof against the rain.
 	rest.box(-half + 0.8, half - 0.8, 2.95, top - 0.6, 0.0, 0.14, PANE, M.FRONT, M.PLAIN)
 	var many := maxi(2, roundi((half - 0.8) * 2.0 / 1.5))

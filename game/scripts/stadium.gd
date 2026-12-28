@@ -471,11 +471,11 @@ static func _with(rd: Dictionary, p: Array) -> Dictionary:
 # ------------------------------------------------------------------ the buildings
 
 ## Take the map's own buildings away where the places are, and put theirs there: the arenas and what is built onto them,
-## press towers. Before the buildings are given numbers.
+## press towers. Before anybody gives the buildings numbers.
 static func prepare(t: Dictionary) -> void:
 	if t.has("stadiums") or t.get("open_water", false):
 		return
-	t["stadiums"] = []
+	t["stadiums"] = true
 	var k := Vector2i(t.i, t.j)
 	var here := near(k, 150.0)
 	if here.is_empty():
@@ -503,10 +503,9 @@ static func prepare(t: Dictionary) -> void:
 			var cls := String(h.c)
 			if cls in ["", "stadium", "grandstand", "stadium_house", "roof", "public", "civic", "sports_centre", "entertainment"]:
 				cls = "office"
-			t.vec.buildings.append({"o": _flat(ring), "i": [], "c": cls, "b": float(h.b), "t": float(h.t), "r": McFatface._flat_roof(ring), "venue": v})
+			t.vec.buildings.append({"o": _flat(ring), "i": [], "c": cls, "b": float(h.b), "t": float(h.t), "r": McFatface._flat_roof(ring), "venue": v, "tower": h.k == "press" or not v.has("hall") and float(h.t) - float(h.b) > 12.0})
 		if v.has("hall") and tile_of(v) == k:
 			var ring := local(v, k, v.hall.ring)
-			t.stadiums.append(t.vec.buildings.size())
 			t.vec.buildings.append({"o": _flat(ring), "i": [], "c": "arena", "b": float(v.hall.street) - 1.0, "t": float(v.hall.roof.eave), "r": [], "stadium": v})
 
 
@@ -521,6 +520,29 @@ static func rename(buildings: Array, listings: Dictionary) -> void:
 	for bi in buildings.size():
 		if buildings[bi].has("stadium"):
 			listings.erase(bi)
+
+
+## The windows of a press tower, a style of Facade's at street level and above for every wall: bands of glass toward the field,
+## few to the street.
+static func windows(b: Dictionary, k: Vector2i, floors: int) -> Array:
+	var ring := InteriorBuilder._ring(b)
+	var area := InteriorBuilder._signed_area(ring)
+	var v: Dictionary = b.venue
+	var o := shift(v, k)
+	var f: Array = v.fields[0].c if not v.fields.is_empty() else [0.0, 0.0]
+	var c := Vector2(o.x + float(f[0]), o.y - float(f[1]))
+	var out := []
+	for q in ring.size():
+		var a := ring[q]
+		var e := (ring[(q + 1) % ring.size()] - a).normalized()
+		var away := Vector2(e.y, -e.x) if area > 0.0 else Vector2(-e.y, e.x)
+		if away.dot((c - a).normalized()) > 0.55:
+			out.append([Facade.CURTAIN if floors == 1 else Facade.NONE, Facade.CURTAIN])
+		elif absi(hash([v.key, q])) % 5 < 2:
+			out.append([Facade.FRONT, Facade.PUNCHED])
+		else:
+			out.append([Facade.NONE, Facade.NONE])
+	return out
 
 
 ## {"wall", "base", "base_h", "roof"} for BuildingFinish.

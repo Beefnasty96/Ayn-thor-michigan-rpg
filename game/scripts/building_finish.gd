@@ -164,6 +164,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 			f.wall = _any(RAW_CONCRETE + [S.CONCRETE_OLD], CONCRETE)
 		_:
 			_commercial(f, kind, height, old)
+	if b.get("tower", false):              # like the stadium it stands at
+		f.merge(Stadium.finish(b.venue), true)
 	if f.gable == null:
 		f.gable = f.wall
 	return f

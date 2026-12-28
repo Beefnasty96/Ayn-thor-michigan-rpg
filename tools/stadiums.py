@@ -595,6 +595,7 @@ def pods(line, inner, walk, kinds, z, h, taken, gates=(), most=8.0, least=3.2, w
     out, kinds, turn = [], list(kinds), 0
     keep = inner.buffer(walk)
     ring = np.array(line)
+    free, fronts = Polygon(ring).buffer(0.05), []
     for q in range(len(ring)):
         a, b = ring[q], ring[(q + 1) % len(ring)]
         long_ = np.hypot(*(b - a))
@@ -616,8 +617,14 @@ def pods(line, inner, walk, kinds, z, h, taken, gates=(), most=8.0, least=3.2, w
                     continue
                 if any(poly.buffer(1.0).intersects(g) for g in gates):
                     continue
+                # Nobody's door opens into another room.
+                m, half = a + e * (at + w / 2) + n * deep, min(w / 2 - 0.2, 1.3)
+                door = Polygon([m - e * half + n * 0.05, m + e * half + n * 0.05, m + e * half + n * 1.5, m - e * half + n * 1.5])
+                if any(door.intersection(o).area > 0.05 for o in taken) or any(poly.intersection(o).area > 0.05 for o in fronts) or not free.contains(door):
+                    continue
                 out.append({"k": kind, "p": [[float(c[0]), float(c[1])] for c in p], "z": z, "h": h})
                 taken.append(poly)
+                fronts.append(door)
                 turn += 1
                 at += w + 0.25
                 done = True
@@ -633,8 +640,9 @@ FRONT = ["concession", "restroom", "store", "concession", "restroom", "bar", "fi
 BELOW = ["locker", "locker", "trainer", "officials", "equipment", "laundry", "media", "weights", "mascot", "locker", "office", "janitor"]
 
 
-def stands_rooms(v, s, ground, z0, rooms, flights):
-    """Under a stand with walls: a way along its back with rooms between it and the seats, or rooms alone."""
+def stands_rooms(v, s, ground, z0, rooms, flights, shut=None):
+    """Under a stand with walls: a way along its back with rooms between it and the seats, or rooms alone. Where something
+    `shut`s its back there is no gate."""
     p = np.array(s["p"])
     count = len(p)
     n = s["n"]
@@ -661,6 +669,23 @@ def stands_rooms(v, s, ground, z0, rooms, flights):
     hall = room >= 6.4                                       # there is a way along the back
     s["walk"] = 3.0 if hall else 0.0
     s["gates"] = [[g[0], 2.4] for g in s["gaps"]] or [[count // 2, 2.4]]
+    if shut is not None:
+        def is_open(q):
+            a, o = p[q, 2:4], unit(p[q, 2:4] - p[q, :2])
+            return not LineString([a + o * 0.3, a + o * 4.0]).buffer(1.1, cap_style="flat").intersects(shut)
+
+        s["gates"] = [g for g in s["gates"] if is_open(g[0])]
+        if hall and len(s["gates"]) < 2:
+            have = {g[0] for g in s["gates"]}
+            s["gates"] += [[q, 2.4] for q in spread(count - 2, 3.0) if q > 0 and q not in have and is_open(q)]
+        if not s["gates"]:
+            print("    ! no way under the seats")
+            for k_ in ("clear", "floor", "walk"):
+                del s[k_]
+            s["gaps"] = []
+            return
+        if not hall:
+            s["gaps"] = [g for g in s["gaps"] if g[0] in {q[0] for q in s["gates"]}]
     cut = {g[0] for g in s["gaps"]} | {g[0] for g in s["gates"]}
     t0, t1 = clear / n, 1 - (s["walk"] + 0.15) / deep if hall else 1 - 0.3 / deep
     kinds = (["restroom", "concession", "locker", "restroom", "concession", "locker", "equipment", "store", "firstaid", "concession", "janitor", "trainer", "tickets"])
@@ -953,6 +978,15 @@ def lay_out(key):
         flat = unary_union(cut).difference(unary_union(solid)) if solid else unary_union(cut)
         pad = [r for q in parts_of(flat, 0.5) for r in no_holes(q)]
         seated = unary_union([outline(s) for s in stands]) if stands else Polygon()
+        all_ = unary_union([seated, *cut])
+        shut = [Polygon(o).buffer(0) for o, _ in v.get("houses", [])]
+        for g, _, _ in mapped:
+            if any(g.contains(q) for q in drops):
+                continue
+            left = g.difference(all_.buffer(0.3))
+            # (What is left of a building that reaches under the seats, see below.)
+            shut.append(left if g.intersection(all_).area < max(12.0, 0.12 * g.area) else unary_union(parts_of(left.buffer(-2.2, join_style="mitre").buffer(2.2, join_style="mitre"), 110.0)))
+        shut = unary_union(shut).difference(all_.buffer(0.3))
         for s in stands:
             q = np.array(s["p"])
             back = [ground(*(np.array(a[2:4]) + unit(np.array(a[2:4]) - np.array(a[:2])) * 4.0)) for a in s["p"]]
@@ -961,7 +995,7 @@ def lay_out(key):
             if s["base"] == "deck":
                 deck_ways(s, low, flights)
             else:
-                stands_rooms(v, s, low, z, rooms, flights)
+                stands_rooms(v, s, low, z, rooms, flights, shut)
             if s["base"] == "bowl":
                 s["gaps"], s["gates"] = [], []
             for t in s["tunnels"]:

@@ -494,8 +494,8 @@ func _outer_wall(ring: PackedVector2Array, inner: PackedVector2Array, area: floa
 	for pair: Array in pairs:
 		var x0 := from + float(pair[0][0])
 		var x1 := from + float(pair[-1][1])
-		g.partition(a + e * at_, a + e * x0, at_, z, top, z, n, look, true)
-		g.partition(a + e * x0, a + e * x1, x0, up, top, z, n, look, true)
+		_tall(a + e * at_, a + e * x0, at_, z, z, top, n, look)
+		_tall(a + e * x0, a + e * x1, x0, z, up, top, n, look)
 		at_ = x1
 		var p := ring[q] + e * float(pair[0][0])
 		var r := ring[q] + e * float(pair[-1][1])
@@ -507,7 +507,19 @@ func _outer_wall(ring: PackedVector2Array, inner: PackedVector2Array, area: floa
 			var c := ring[q] + e * float(pair[m][1])
 			var d := ring[q] + e * float(pair[m + 1][0])
 			g.partition(c, d, 0.0, z, up, z, n, look, true)
-	g.partition(a + e * at_, b, at_, z, top, z, n, look, true)
+	_tall(a + e * at_, b, at_, z, z, top, n, look)
+
+
+## A wall of an arena from `from` up to the roof: light where people are, a stripe in the team's color, dark above.
+func _tall(a: Vector2, b: Vector2, along: float, z: float, from: float, top: float, n: Vector3, look: Dictionary) -> void:
+	if top - z < 6.0:
+		g.partition(a, b, along, from, top, z, n, look, true)
+		return
+	var paint := {"wall": S.tint(S.PAINT, team.lerp(Color(0.4, 0.4, 0.4), 0.15)), "low": PALE, "low_h": 0.0, "skirt": RoomFinish.SKIRT_NONE}
+	var dark := {"wall": S.tint(S.CMU_PAINTED, Color(0.42, 0.42, 0.44).lerp(team, 0.12)), "low": PALE, "low_h": 0.0, "skirt": RoomFinish.SKIRT_NONE}
+	g.partition(a, b, along, from, z + 4.2, z, n, look, true)
+	g.partition(a, b, along, z + 4.2, z + 4.8, z, n, paint, true)
+	g.partition(a, b, along, z + 4.8, top, z, n, dark, true)
 
 
 ## Just inside the doors.
@@ -600,9 +612,9 @@ func _overhead(ring: PackedVector2Array, _area: float, low: float, top: float) -
 	var mid := Vector2.ZERO
 	for p in ring:
 		mid += p / ring.size()
-	var under_ := S.tint(S.METAL_DECK, Color(0.62, 0.62, 0.60)) if not tent else S.tint(S.F_FABRIC, Color(0.93, 0.92, 0.88))
+	var under_ := S.tint(S.METAL_DECK, Color(0.50, 0.50, 0.50)) if not tent else S.tint(S.F_FABRIC, Color(0.93, 0.92, 0.88))
 	x.rest.light = 0.55 if not tent else 0.95
-	StadiumExterior.roof(x.rest, h.roof, ring, false, DROP, under_, S.tint(S.CMU_PAINTED, PALE))
+	StadiumExterior.roof(x.rest, h.roof, ring, false, DROP, under_, S.tint(S.CMU_PAINTED, Color(0.42, 0.42, 0.44).lerp(team, 0.12)))
 	# The highest seat decides how deep the trusses may be.
 	var most := low
 	for s: Dictionary in v.stands:
