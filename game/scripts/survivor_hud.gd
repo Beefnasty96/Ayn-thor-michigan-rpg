@@ -15,7 +15,8 @@ const PAINS := [[10.0, "Minor pain"], [25.0, "Pain"], [50.0, "Severe pain"], [75
 const BLEEDS := [[BodyHealth.SEEPS, "Minor bleeding"], [2.5, "Bleeding"], [6.0, "Severe bleeding"], [12.0, "Massive bleeding"]]
 const HURTS := [[80.0, "Minor injuries"], [60.0, "Injured"], [40.0, "Severe injuries"], [20.0, "Critical"]]
 const SICK := ["Queasy", "Nauseous", "Sick", "Fever"]
-const WARNINGS := ["blood", "hurt", "pain", "sick", "breath", "load"]
+const GERMS := ["Dirty wound", "Infected wound", "Badly infected wound", "Blood poisoning"]
+const WARNINGS := ["blood", "hurt", "pain", "germs", "sick", "breath", "load"]
 
 var player: Player
 var _survivor: Survivor
@@ -113,6 +114,7 @@ func _process(delta: float) -> void:
 	_warn("blood", _level(h.bleeding(), BLEEDS), BLEEDS)
 	_warn("hurt", HURTS.filter(func(s): return h.health() < float(s[0])).size(), HURTS)
 	_warn("pain", _level(h.pain(), PAINS), PAINS)
+	_warn("germs", h.soiled(), GERMS.map(func(s): return [0.0, s]))
 	_warn("sick", h.sickness(), SICK.map(func(s): return [0.0, s]))
 	_warn("breath", player.stamina.step(), Stamina.STEPS)
 	_warn("load", player.stamina.burden(), Stamina.LOADS)

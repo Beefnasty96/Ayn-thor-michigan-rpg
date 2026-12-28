@@ -13,6 +13,8 @@ const SHAPES := {
 	"hurt": "<path d='M24 41 C8 30 7 22 7 18 A8.6 8.6 0 0 1 24 14 A8.6 8.6 0 0 1 41 18 C41 22 40 30 24 41 Z' fill='INK'/><path d='M25 13 L20 21 L28 25 L22 33' fill='none' stroke='#5b120e' stroke-width='3' stroke-linejoin='round'/>",
 	"heart": "<path d='M24 41 C8 30 7 22 7 18 A8.6 8.6 0 0 1 24 14 A8.6 8.6 0 0 1 41 18 C41 22 40 30 24 41 Z' fill='INK'/>",
 	"lungs": "<path d='M24 7 V22 M24 20 L18 25 M24 20 L30 25' fill='none' stroke='INK' stroke-width='3.4' stroke-linecap='round'/><path d='M20 17 C12 17 7 28 7 37 C7 42 12 42 16 40 C20 38 20.5 35 20.5 30 Z M28 17 C36 17 41 28 41 37 C41 42 36 42 32 40 C28 38 27.5 35 27.5 30 Z' fill='INK'/>",
+	# A germ.
+	"germs": "<g stroke='INK' stroke-width='3.4' stroke-linecap='round'><path d='M24 24 L24 5 M24 24 L24 43 M24 24 L5 24 M24 24 L43 24 M24 24 L11 11 M24 24 L37 37 M24 24 L37 11 M24 24 L11 37'/></g><circle cx='24' cy='24' r='12.5' fill='INK'/><circle cx='20' cy='21' r='3' fill='#2f3a16'/><circle cx='28.5' cy='23' r='2.2' fill='#2f3a16'/><circle cx='23' cy='29.5' r='2.4' fill='#2f3a16'/>",
 	"sick": "<circle cx='24' cy='24' r='17' fill='INK'/><path d='M14 19 L20 21 M34 19 L28 21' stroke='#26341a' stroke-width='3' stroke-linecap='round'/><path d='M14 32 Q17 28 20.5 31 T27 31 T34 31' fill='none' stroke='#26341a' stroke-width='3' stroke-linecap='round'/>",
 }
 

@@ -82,6 +82,8 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 		tool.landed.connect(_on_blow)
 	grabs.tried.connect(_on_grabbed)
 	player.health.changed.connect(func(): _marked = null)
+	player.health.infected_now.connect(func(part: String): hud.toast("%s: the wound is infected" % BodyHealth.PARTS[part].name, SurvivorHud.BAD))
+	player.health.threw_up.connect(_on_threw_up)
 	if keeps:
 		restore()
 	_weigh()
@@ -202,6 +204,14 @@ func _on_grabbed(z: ZombieShow, part: String, kind: String) -> void:
 	# Being held slows them, and turns the head.
 	player.velocity *= 0.35
 	player.nudge(Vector2(_rng.randf_range(-0.09, 0.09), _rng.randf_range(-0.03, 0.05)) * (1.0 if kind != "" else 0.5))
+
+
+func _on_threw_up() -> void:
+	hud.toast("You threw up", SurvivorHud.BAD)
+	player.stamina.spend(12.0)
+	if player.process_mode != Node.PROCESS_MODE_DISABLED and player.vehicle == null:
+		player.velocity *= 0.2
+		player.nudge(Vector2(_rng.randf_range(-0.05, 0.05), -0.35))
 
 
 # ------------------------------------------------------------------ what teaches

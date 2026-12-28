@@ -103,12 +103,18 @@ func _rules() -> void:
 		b.parts.forearm_l.left, b.health(), b.pain(), b.bleeding(), can.blow("axe"), can.walk()],
 		b.parts.forearm_l.left < 70.0 and b.parts.forearm_r.left == 100.0 and b.arm("l") < 0.8 and b.arm("r") == 1.0 and can.blow("axe") < 0.85 and can.walk() > 0.9)
 	var names := func(id: String) -> Array: return b.treatments(id).map(func(t): return t[0])
-	_say("it needs %s" % [names.call("forearm_l")], names.call("forearm_l")[0] == "bandage" and "stitch" in names.call("forearm_l") and b.treatments("forearm_r").is_empty())
+	_say("it needs %s" % [names.call("forearm_l")], names.call("forearm_l") == ["clean", "stitch", "bandage"] and "stitch" in names.call("forearm_l") and b.treatments("forearm_r").is_empty())
 	var flow := b.bleeding()
 	b.treat("forearm_l", "bandage")
-	_say("a bandage slows the bleeding from %.1f to %.2f" % [flow, b.bleeding()], b.bleeding() < flow * 0.1)
-	b.treat("forearm_l", "stitch")
-	_say("stitched and bandaged there is nothing left to do", b.todo("forearm_l").is_empty())
+	_say("a bandage slows the bleeding from %.1f to %.2f; to clean and stitch it has to come off: %s" % [flow, b.bleeding(), b.todo("forearm_l")], b.bleeding() < flow * 0.1 and b.todo("forearm_l")[0][0] == "unwrap")
+	for what: String in ["unwrap", "clean", "stitch", "bandage"]:
+		b.treat("forearm_l", what)
+	_say("cleaned, stitched and bandaged there is nothing left to do", b.todo("forearm_l").is_empty())
+	b.hurt("hand_r", 0.0, "scratch")
+	b.treat("hand_r", "bandage")
+	var needs := b.todo("hand_r").map(func(t): return t[0])
+	b.treat("hand_r", "redo")
+	_say("bandaged without cleaning it needs %s, then nothing" % [needs], needs == ["redo"] and b.todo("hand_r").is_empty())
 
 	# How long things take.
 	var heal := func(part: String, kind: String, what: Array, care: bool) -> float:
@@ -120,11 +126,11 @@ func _rules() -> void:
 				one.treat(part, t)
 			times.append(_pass(one, 400.0, func():
 				if care and one.parts[part].dirty():
-					one.treat(part, "bandage")
+					one.treat(part, "redo")
 				return one.parts[part].wounds.is_empty()) if not one.dead else 999.0)
 		return _middle(times)
-	var t := {"scratch": heal.call("hand_l", "scratch", ["bandage"], true), "cut": heal.call("hand_l", "cut", ["bandage"], true), "cut, left alone": heal.call("hand_l", "cut", [], false),
-		"deep, stitched": heal.call("thigh_l", "deep", ["stitch", "bandage"], true), "bullet": heal.call("thigh_l", "bullet", ["pull", "stitch", "bandage"], true),
+	var t := {"scratch": heal.call("hand_l", "scratch", ["clean", "bandage"], true), "cut": heal.call("hand_l", "cut", ["clean", "bandage"], true), "cut, left alone": heal.call("hand_l", "cut", [], false),
+		"deep, stitched": heal.call("thigh_l", "deep", ["clean", "stitch", "bandage"], true), "bullet": heal.call("thigh_l", "bullet", ["pull", "clean", "stitch", "bandage"], true),
 		"fracture, splint": heal.call("lower_leg_l", "fracture", ["splint"], false), "fracture": heal.call("lower_leg_l", "fracture", [], false), "bruise": heal.call("chest", "bruise", [], false)}
 	_say("minutes to heal: %s" % [t.keys().map(func(k): return "%s %d" % [k, roundi(t[k])])], t.scratch > 5.0 and t.scratch < 16.0 and t["cut, left alone"] > t.cut * 1.6 and t["deep, stitched"] < 25.0
 		and t.bullet < 28.0 and t["fracture, splint"] > 45.0 and t.fracture > t["fracture, splint"] * 2.0 and t.bruise < 10.0)
@@ -139,22 +145,71 @@ func _rules() -> void:
 		return _middle(times)
 	var d := {"cut arm": last.call("forearm_r", "cut", []), "deep leg": last.call("thigh_l", "deep", []), "deep leg, bandaged": last.call("thigh_l", "deep", ["bandage"]),
 		"bullet in the belly": last.call("belly", "bullet", []), "cut neck": last.call("neck", "cut", []), "bite in the neck": last.call("neck", "bite", []), "bite in the neck, bandaged": last.call("neck", "bite", ["bandage"])}
-	_say("minutes to live after one wound (60: it doesn't kill): %s" % [d.keys().map(func(k): return "%s %.1f" % [k, d[k]])], d["cut arm"] >= 60.0 and d["deep leg"] < 14.0 and d["deep leg, bandaged"] >= 60.0
+	_say("minutes to live after one wound (60: it doesn't kill): %s" % [d.keys().map(func(k): return "%s %.1f" % [k, d[k]])], d["cut arm"] >= 60.0 and d["deep leg"] < 14.0 and d["deep leg, bandaged"] >= 30.0
 		and d["bite in the neck"] < 3.0 and d["bite in the neck, bandaged"] >= 30.0)
 
 	# Germs, and what helps against them.
-	var got := [0, 0, 0]
-	for n in 200:
-		for way in 3:
-			var one := _body(n * 3 + way)
+	var ways := {"left alone": [], "bandaged dirty": ["bandage"], "cleaned": ["clean"], "cleaned and bandaged": ["clean", "bandage"], "a dirty rag": ["clean", "rag"]}
+	var got := {}
+	for way: String in ways:
+		got[way] = 0
+		for n in 200:
+			var one := _body(n)
 			one.hurt("hand_l", 0.0, "cut")
-			if way == 1:
-				one.treat("hand_l", "bandage")
-			elif way == 2:
-				one.treat("hand_l", "clean")
-			_pass(one, 7.0)
-			got[way] += 1 if one.infected() else 0
-	_say("infected after 7 minutes, of 200 cuts: %d left alone, %d bandaged, %d disinfected" % got, got[0] > got[1] * 2 and got[2] <= 1 and got[0] > 8 and got[0] < 60)
+			for what: String in ways[way]:
+				one.treat("hand_l", "bandage" if what == "rag" else what, 0.0 if what == "rag" else 1.0)
+			_pass(one, 12.0, func():
+				if way == "cleaned and bandaged" and one.parts.hand_l.dirty():
+					one.treat("hand_l", "redo")
+				return one.infected())
+			got[way] += 0.5 if one.infected() else 0.0
+	_say("percent of cuts infected within 12 minutes: %s" % [got], got["left alone"] > 35.0 and got["bandaged dirty"] > 30.0 and got["cleaned"] < got["left alone"] * 0.4 and got["cleaned and bandaged"] == 0.0 and got["a dirty rag"] > got["cleaned"])
+	var sick := func(care: Callable) -> Array:
+		var one := _body(3)
+		one.hurt("hand_l", 0.0, "cut")
+		one.parts.hand_l.wounds[0].germs = 0.05
+		one.parts.hand_l.wounds[0].whole = 1000.0
+		one.parts.hand_l.wounds[0].left = 1000.0
+		var worst := [0, 100.0, 0.0]
+		worst[2] = _pass(one, 90.0, func():
+			worst[0] = maxi(worst[0], one.sickness())
+			worst[1] = minf(worst[1], one.health())
+			care.call(one)
+			return not one.infected() and one.blood <= 0.0)
+		return worst
+	var alone: Array = sick.call(func(_one): return)
+	var early: Array = sick.call(func(one):
+		if one.parts.hand_l.wounds[0].germs > 0.2 and one.parts.hand_l.wounds[0].needs_cleaning():
+			one.treat("hand_l", "clean"))
+	var cared := [false]
+	var late: Array = sick.call(func(one):
+		cared[0] = cared[0] or one.blood > 0.5
+		if cared[0]:
+			if one.antibiotics <= 0.0:
+				one.treat("", "antibiotics")
+			for what: Array in one.todo("hand_l"):
+				one.treat("hand_l", what[0]))
+	_say("an infected cut left alone: sick to step %d of 4, health down to %d; cleaned early: step %d, over in %d minutes; antibiotics and care when already sick: step %d, over in %d minutes" % [alone[0], alone[1], early[0], early[2], late[0], late[2]],
+		alone[0] == 4 and alone[1] < 55.0 and alone[1] > 5.0 and early[0] == 0 and early[2] < 15.0 and late[0] < 4 and late[2] < 60.0)
+
+	# Spoiled food.
+	var meals := {}
+	for how: Array in [["fresh", 0.0, 1], ["a little off", 0.5, 1], ["rotten", 1.0, 1], ["three rotten ones", 1.0, 3]]:
+		var one := _body(2)
+		var up := [0]
+		one.threw_up.connect(func(): up[0] += 1)
+		for _k in how[2]:
+			one.eat_spoiled(how[1])
+		var out := [0, 100.0, 0.0, 0]
+		_pass(one, 2.0)
+		var soon := one.sickness()
+		out[2] = 2.0 + _pass(one, 120.0, func():
+			out[0] = maxi(out[0], one.sickness())
+			out[1] = minf(out[1], one.health())
+			return one.gut <= 0.0 and one.eaten <= 0.0)
+		meals[how[0]] = [out[0], roundi(out[1]) if not one.dead else 0, roundi(out[2]), up[0], one.cause, soon]
+	_say("food, [how sick of 4, health down to, minutes, threw up, died of]: %s" % [meals], meals.fresh[0] == 0 and meals["a little off"][0] in [1, 2] and meals.rotten[0] == 3 and meals.rotten[1] > 50 and meals.rotten[5] == 0 and meals.rotten[3] >= 1
+		and meals["three rotten ones"][4] == "spoiled food")
 
 	# The bite.
 	var ends := []
@@ -166,10 +221,14 @@ func _rules() -> void:
 			turned[kind] += 1 if one.catch_illness(kind) else 0
 		if n < 7:
 			one.hurt("forearm_l", 0.0, "bite")
+			one.treat("forearm_l", "clean")
 			one.treat("forearm_l", "bandage")
 			one.catch_illness("bite")
-			var sick := _pass(one, 300.0, func(): return one.sickness() == 1)
-			ends.append([sick, sick + _pass(one, 300.0), one.cause])
+			var queasy := _pass(one, 300.0, func():
+				if not one.todo("forearm_l").is_empty():
+					one.treat("forearm_l", "redo")
+				return one.ill >= 0.25)
+			ends.append([queasy, queasy + _pass(one, 300.0), one.cause])
 	_say("ill after 300 scratches %d, tears %d, bites %d; a bite: queasy after %d minutes, dead after %d (%s)" % [turned.scratch, turned.cut, turned.bite, ends[0][0], ends[0][1], ends[0][2]],
 		turned.bite == 300 and absi(turned.cut - 75) < 25 and absi(turned.scratch - 21) < 15 and ends.all(func(e): return e[1] > 115.0 and e[1] < 185.0 and e[0] > 20.0))
 
@@ -371,18 +430,21 @@ func _play() -> void:
 	h.hurt("foot_r", 0.0, "fracture")
 	await _wait(0.4)
 	var signs: Array = life.hud._signs.keys().filter(func(k): return life.hud._signs[k].line.visible)
-	_say("warnings on the screen: %s" % [signs], "blood" in signs and "pain" in signs)
+	_say("warnings on the screen: %s" % [signs], "blood" in signs and "pain" in signs and life.hud._signs.germs.text.text == "Dirty wound")
 	var screen := life.screen
 	await _press(JOY_BUTTON_START)
 	var list: Array = screen.health_page._rows.duplicate()
 	_say("START opens the health page: %s" % [list], screen.is_open() and screen.page == CharacterScreen.HEALTH and list[0] == "forearm_l" and "foot_r" in list and "pills" in list and player.process_mode == Node.PROCESS_MODE_DISABLED)
 	await _press(JOY_BUTTON_A)
-	_say("A on it: %s" % [screen.health_page._choices.map(func(c): return c[1])], screen.health_page.choosing == "forearm_l" and screen.health_page._choices[0][0] == "bandage")
+	_say("A on it: %s" % [screen.health_page._choices.map(func(c): return c[1])], screen.health_page.choosing == "forearm_l" and screen.health_page._choices.map(func(c): return c[0]) == ["clean", "bandage"])
 	was = player.skills.points.first_aid
 	await _press(JOY_BUTTON_A)
-	var busy: bool = not screen.health_page.doing.is_empty() and not h.parts.forearm_l.bandaged
+	var busy: bool = not screen.health_page.doing.is_empty() and h.parts.forearm_l.wounds[0].dirt > 0.5
+	await _wait(2.6)
+	_say("A cleans it, which takes its time; the bandage is next", busy and h.parts.forearm_l.wounds[0].dirt == 0.0 and not h.parts.forearm_l.bandaged and screen.health_page._choices[screen.health_page.choice][0] == "bandage")
+	await _press(JOY_BUTTON_A)
 	await _wait(3.2)
-	_say("A again takes a bandage, which takes its time, and teaches first aid", busy and h.parts.forearm_l.bandaged and h.bleeding() < 0.5 and player.skills.points.first_aid > was)
+	_say("A puts it on; both teach first aid", h.parts.forearm_l.bandaged and h.bleeding() < 0.5 and player.skills.points.first_aid > was + 5.0)
 	_say("the next one is %s" % screen.health_page._rows[screen.health_page.picked], screen.health_page.choosing == "" and screen.health_page._rows[screen.health_page.picked] == "foot_r")
 	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_A)
@@ -659,7 +721,9 @@ func _views(path: String) -> void:
 	h.hurt("thigh_l", 0.0, "glass")
 	h.hurt("chest", 16.0, "bruise")
 	h.hurt("upper_arm_r", 0.0, "bite", "a zombie")
+	h.treat("upper_arm_r", "clean")
 	h.treat("upper_arm_r", "bandage")
+	h.parts.hand_l.wounds[0].germs = 0.3
 	player.stamina.left = 41.0
 	await _wait(0.8)
 	await _snap(path, "hud")

@@ -8,6 +8,8 @@ extends RefCounted
 
 signal hurt_now(part: String, kind: String, much: float)
 signal healed(part: String, kind: String)
+signal infected_now(part: String)    ## germs got into a wound
+signal threw_up
 signal died(cause: String)
 signal changed                       ## something to draw anew: a wound, a bandage
 
@@ -46,6 +48,8 @@ const KINDS := {
 	"scratch": {"name": "Scratch", "time": [7.0, 15.0], "harm": 8.0, "holds": 5.0, "bleeds": 1.2, "clots": 1.0, "pain": 8.0, "stops": 0.04, "open": true, "order": 7},
 	"bruise": {"name": "Bruise", "time": [4.0, 8.0], "harm": 14.0, "holds": 0.0, "bleeds": 0.0, "clots": 0.0, "pain": 12.0, "stops": 0.10, "open": false, "order": 8},
 }
+## How dirty a wound is when it is made, 0 to 1. Only what is dirty gets infected.
+const DIRT := {"bite": 1.0, "scratch": 0.8, "cut": 0.8, "deep": 0.8, "bullet": 0.7, "glass": 0.7, "burn": 0.5}
 ## Chance that the illness gets in through what a zombie did, percent.
 const TURNS := {"scratch": 7.0, "cut": 25.0, "bite": 100.0}
 const TURNING := [120.0, 180.0]      ## minutes from the bite to the end: two to three days there
@@ -54,11 +58,19 @@ const STATES := [[99.5, "OK"], [90.0, "Slightly hurt"], [80.0, "Lightly injured"
 
 const COMES_BACK := 5.0              ## what a part gets back a minute, up to what its wounds allow
 const BLOOD_BACK := 1.5              ## and blood, once nothing bleeds
-const GERMS := 0.02                  ## chance a minute that an open wound gets infected: without a bandage, ...
-const GERMS_CLEAN := 0.003           ## ... with a clean one
-const GERMS_DIRTY := 0.06            ## ... and with a dirty one
+const GERMS := 0.07                  ## chance a minute that a wound that is all dirty gets infected
+const SOILS := 0.05                  ## how much dirtier an open wound gets a minute without a bandage ...
+const SOILS_DIRTY := 0.15            ## ... and under a dirty one. Under a clean one it stays as it is.
+const SPREADS := 0.07                ## how fast an infection gets worse a minute (all the way is 1), ...
+const SPREADS_BANDAGED := 0.04       ## ... with a clean bandage ...
+const FIGHTS_CLEAN := 0.07           ## ... and how much of it goes away while the disinfectant works, ...
+const FIGHTS_PILLS := 0.12           ## ... and with antibiotics
+const IN_BLOOD := 0.6                ## an infection worse than this gets into the blood
+const BLOOD_TAKES := 45.0            ## health that blood poisoning takes at its worst
+const FOOD_WAITS := 3.0              ## minutes until spoiled food is felt
+const FOOD_TAKES := 40.0             ## health that one all rotten meal takes
 const BANDAGE_LASTS := 8.0           ## minutes until it is dirty, without any first aid skill
-const SAFE := 10.0                   ## minutes that disinfecting keeps germs away
+const SAFE := 10.0                   ## minutes that disinfecting keeps dirt and germs away
 const SEEPS := 0.3                   ## less blood than this a minute isn't worth a word, and stays in the body
 const PILLS := 8.0                   ## minutes painkillers work
 const PILLS_TAKE := 40.0             ## and how much pain they take away
@@ -74,11 +86,15 @@ class Wound:
 	var stitched := false
 	var splinted := false
 	var safe := 0.0                      ## minutes in which no germs get in
+	var dirt := 0.0                      ## how dirty it is, 0 to 1
 	var germs := 0.0                     ## how infected it is, 0 to 1
 	var sore := 0.0                      ## pain from being treated, wears off
 
 	func open_part() -> float:
 		return clampf(left / maxf(whole, 0.01), 0.0, 1.0)
+
+	func needs_cleaning() -> bool:
+		return safe <= 0.0 and (dirt > 0.1 or germs > 0.0)
 
 	func needs_stitches() -> bool:
 		return kind in ["deep", "bullet", "glass"] and not stitched
@@ -107,6 +123,10 @@ var pills := 0.0                     ## minutes painkillers still work
 var antibiotics := 0.0
 var ill := -1.0                      ## how far the zombies' illness has got, 0 to 1, or -1
 var turning := 150.0                 ## minutes it takes in all
+var blood := 0.0                     ## how far an infected wound has poisoned the blood, 0 to 1
+var gut := 0.0                       ## how sick spoiled food has made them: 1 is one rotten meal
+var eaten := 0.0                     ## what of it is still to come ...
+var eaten_in := 0.0                  ## ... and in how many minutes
 var dead := false
 var cause := ""                      ## of death
 var safe := false                    ## nothing can hurt them (other automated tests)
@@ -131,6 +151,10 @@ func begin() -> void:
 	pills = 0.0
 	antibiotics = 0.0
 	ill = -1.0
+	blood = 0.0
+	gut = 0.0
+	eaten = 0.0
+	eaten_in = 0.0
 	dead = false
 	cause = ""
 	_last = ""
@@ -164,7 +188,7 @@ func use_seed(seed_: int) -> void:
 func health() -> float:
 	if dead:
 		return 0.0
-	var h := 100.0 - lost - fever() * 100.0
+	var h := 100.0 - lost - fever() * 100.0 - blood * BLOOD_TAKES - gut * FOOD_TAKES
 	for id: String in parts:
 		h -= (100.0 - parts[id].left) * float(PARTS[id].share)
 	return clampf(h, 0.0, 100.0)
@@ -251,9 +275,24 @@ func fever() -> float:
 	return 0.0 if ill < 0.0 else smoothstep(0.70, 1.0, ill)
 
 
-## 0 well, 1 queasy, 2 nauseous, 3 sick, 4 fever.
+## 0 well, 1 queasy, 2 nauseous, 3 sick, 4 fever: from whatever is worst, and nobody tells the player which.
 func sickness() -> int:
-	return 0 if ill < 0.25 else 1 if ill < 0.45 else 2 if ill < 0.65 else 3 if ill < 0.82 else 4
+	return maxi(_step(ill, [0.25, 0.45, 0.65, 0.82]), maxi(_step(blood, [0.12, 0.35, 0.60, 0.85]), _step(gut, [0.10, 0.30, 0.60, 1.30])))
+
+
+static func _step(x: float, steps: Array) -> int:
+	return steps.filter(func(s): return x >= float(s)).size()
+
+
+## How wounds are cared for: 0 fine, 1 one is dirty, 2 infected, 3 badly infected, 4 it is in the blood.
+func soiled() -> int:
+	if blood > 0.12:
+		return 4
+	var worst := 0
+	for p: Part in parts.values():
+		for w in p.wounds:
+			worst = maxi(worst, 3 if w.germs > 0.5 else 2 if w.germs > 0.0 else 1 if w.dirt > 0.3 and w.safe <= 0.0 else 0)
+	return worst
 
 
 ## The hurt ones, first what needs help most.
@@ -292,6 +331,8 @@ func hurt(id: String, much := 0.0, kind := "bruise", by := "") -> void:
 		w.stitched = false
 	w.bleeding = maxf(w.bleeding, float(k.bleeds) * size) + minf(w.bleeding, float(k.bleeds) * size) * 0.5
 	w.lodged = w.lodged or kind in ["glass", "bullet"]
+	w.dirt = maxf(w.dirt, float(DIRT.get(kind, 0.0)))
+	w.safe = 0.0
 	if float(k.bleeds) > 0.0 and p.bandaged:
 		p.clean = 0.0                    # torn and soaked
 	# What a part can't take any more, the rest of the body does.
@@ -311,6 +352,16 @@ func catch_illness(kind: String) -> bool:
 	ill = 0.0
 	turning = _rng.randf_range(TURNING[0], TURNING[1])
 	return true
+
+
+## Eating what isn't good any more. `how`: 0 fresh, 0.5 raw meat or a little off, 1 rotten. It takes a while to be felt.
+## One rotten meal makes somebody sick for a quarter of an hour; three of them can kill.
+func eat_spoiled(how: float) -> void:
+	if dead or safe or how <= 0.2:
+		return
+	if eaten <= 0.0 and gut <= 0.0:
+		eaten_in = FOOD_WAITS
+	eaten += clampf(how, 0.0, 1.0) * _rng.randf_range(0.8, 1.0)
 
 
 ## Landing after a fall from so many meters. Up to 2 m does nothing, 6 m (two floors) can break both legs, and hardly
@@ -354,55 +405,64 @@ func crash(change: float, belted := false, by := "a crash") -> void:
 
 # ------------------------------------------------------------------ treating it
 
-## What can be done for a part now: [[id, text], ...], first what it needs most. Bandages, needles and splints are
-## endless until there are things to find: whoever makes those asks here for what they cost.
+## What can be done for a part now: [[id, text], ...], in the order it should be done: take out what is in there, clean it,
+## stitch it, and put a clean bandage on. Under a bandage nothing can be done. All supplies are endless until there are
+## things to find: whoever makes those asks here for what they cost.
 func treatments(id: String) -> Array:
 	var p: Part = parts[id]
 	var out := []
-	var open := p.wounds.any(func(w): return KINDS[w.kind].open)
-	for w in p.wounds:
-		if w.lodged:
-			out.append(["pull", "Take out the bullet" if w.kind == "bullet" else "Take out the glass"])
-			break
-	for w in p.wounds:
-		if w.needs_stitches() and not w.lodged:
-			out.append(["stitch", "Stitch the wound"])
-			break
-	for w in p.wounds:
-		if w.kind == "fracture" and not w.splinted and PARTS[id].get("splint", false):
-			out.append(["splint", "Put on a splint"])
-	if open:
-		if not p.bandaged:
-			out.append(["bandage", "Bandage"])
-		elif p.dirty():
-			out.append(["bandage", "Change the bandage"])
-		if p.wounds.any(func(w): return KINDS[w.kind].open and w.safe < SAFE * 0.5):
-			out.append(["clean", "Disinfect"])
+	var open := p.wounds.filter(func(w): return KINDS[w.kind].open)
+	var below := p.wounds.any(func(w): return w.lodged or w.needs_stitches())
 	if p.bandaged:
-		out.append(["unwrap", "Take off the bandage"])
+		if below:
+			out.append(["unwrap", "Take off the bandage"])
+		if not open.is_empty():
+			out.append(["redo", "Clean it and put on a new bandage"])
+		if not below:
+			out.append(["unwrap", "Take off the bandage"])
+	elif not open.is_empty():
+		for w: Wound in open:
+			if w.lodged:
+				out.append(["pull", "Take out the bullet" if w.kind == "bullet" else "Take out the glass"])
+				break
+		if open.any(func(w): return w.safe < SAFE * 0.5):
+			out.append(["clean", "Clean and disinfect"])
+		if open.any(func(w): return w.needs_stitches() and not w.lodged):
+			out.append(["stitch", "Stitch the wound"])
+		out.append(["bandage", "Put on a clean bandage"])
 	for w in p.wounds:
-		if w.splinted:
-			out.append(["unsplint", "Take off the splint"])
-	# With blood running, the bandage comes first.
-	if bleeding_of(id) > 0.4 and not p.bandaged:
-		out.sort_custom(func(a, b): return a[0] == "bandage" and b[0] != "bandage")
+		if w.kind == "fracture" and PARTS[id].get("splint", false):
+			out.append(["unsplint", "Take off the splint"] if w.splinted else ["splint", "Put on a splint"])
 	return out
 
 
 ## Those of them that are needed, not only possible.
 func todo(id: String) -> Array:
 	var p: Part = parts[id]
-	return treatments(id).filter(func(t): return t[0] in ["pull", "stitch", "splint", "bandage"] or (t[0] == "clean" and p.wounds.any(func(w): return w.germs > 0.0)))
+	var dirty := p.wounds.any(func(w): return KINDS[w.kind].open and w.needs_cleaning())
+	var below := p.wounds.any(func(w): return w.lodged or w.needs_stitches())
+	return treatments(id).filter(func(t):
+		match t[0]:
+			"pull", "stitch", "splint", "bandage":
+				return true
+			"clean":
+				return dirty
+			"redo":
+				return not below and (dirty or p.dirty())
+			"unwrap":
+				return below
+		return false)
 
 
 ## Seconds each takes without any skill.
-const TAKES := {"bandage": 3.0, "unwrap": 1.2, "clean": 2.5, "stitch": 7.0, "pull": 5.0, "splint": 6.0, "unsplint": 1.5, "pills": 1.2, "antibiotics": 1.2}
+const TAKES := {"bandage": 3.0, "unwrap": 1.2, "clean": 2.5, "redo": 6.0, "stitch": 7.0, "pull": 5.0, "splint": 6.0, "unsplint": 1.5, "pills": 1.2, "antibiotics": 1.2}
 ## Experience for it, as in Project Zomboid.
-const TEACHES := {"bandage": 5.0, "clean": 5.0, "stitch": 15.0, "pull": 15.0, "splint": 15.0}
+const TEACHES := {"bandage": 5.0, "clean": 5.0, "redo": 8.0, "stitch": 15.0, "pull": 15.0, "splint": 15.0}
 
 
 ## Does it, all at once: the time it takes has passed already. Returns the first aid experience it was worth.
-func treat(id: String, what: String) -> float:
+## `cloth`: how clean what goes around it is, 1 a sterile bandage, 0 a dirty rag: that stops the blood, but brings dirt.
+func treat(id: String, what: String, cloth := 1.0) -> float:
 	var worth: float = TEACHES.get(what, 0.0)
 	if what == "pills":
 		pills = PILLS
@@ -417,18 +477,19 @@ func treat(id: String, what: String) -> float:
 		return 0.0
 	match what:
 		"bandage":
-			p.bandaged = true
-			p.clean = BANDAGE_LASTS * (1.0 + 0.15 * skill)
+			_wrap(p, cloth)
 		"unwrap":
 			p.bandaged = false
 			p.clean = 0.0
 		"clean":
 			if not p.wounds.any(func(w): return KINDS[w.kind].open and w.safe <= 0.0):
 				worth = 0.0
-			for w in p.wounds:
-				if KINDS[w.kind].open:
-					w.safe = SAFE
-					w.sore = maxf(w.sore, 8.0)
+			_wash(p)
+		"redo":
+			if not todo(id).any(func(t): return t[0] == "redo"):
+				worth = 0.0
+			_wash(p)
+			_wrap(p, cloth)
 		"stitch":
 			for w in p.wounds:
 				if w.needs_stitches() and not w.lodged:
@@ -448,6 +509,22 @@ func treat(id: String, what: String) -> float:
 					w.splinted = what == "splint"
 	changed.emit()
 	return worth
+
+
+func _wash(p: Part) -> void:
+	for w in p.wounds:
+		if KINDS[w.kind].open:
+			w.dirt = 0.0
+			w.safe = SAFE
+			w.sore = maxf(w.sore, 8.0)
+
+
+func _wrap(p: Part, cloth: float) -> void:
+	p.bandaged = true
+	p.clean = BANDAGE_LASTS * (1.0 + 0.15 * skill) * cloth
+	if cloth < 0.5:
+		for w in p.wounds:
+			w.dirt = maxf(w.dirt, 1.0 - cloth)
 
 
 # ------------------------------------------------------------------ time
@@ -489,12 +566,33 @@ func pass_time(seconds: float) -> void:
 		var most := maxf(100.0 - held, 4.0)
 		if p.left < most:
 			p.left = minf(p.left + COMES_BACK * (0.4 if feverish else 1.0) * min_, most)
+	_sicken(min_)
 	if ill >= 0.0:
 		ill = minf(ill + min_ / turning, 1.0)
 		if ill >= 1.0:
 			_die("the bite" if has("bite") else "the zombies' infection")
 			return
 	_see_if_dead()
+
+
+## What infected wounds and spoiled food do to the whole body.
+func _sicken(min_: float) -> void:
+	var flows := 0.0
+	for p: Part in parts.values():
+		for w in p.wounds:
+			flows += maxf(w.germs - IN_BLOOD, 0.0) / (1.0 - IN_BLOOD)
+	blood = clampf(blood + (minf(flows, 1.5) / 12.0 - (0.10 if antibiotics > 0.0 else 0.0 if flows > 0.0 else 0.06)) * min_, 0.0, 1.0)
+	if eaten > 0.0:
+		eaten_in -= min_
+		if eaten_in <= 0.0:
+			var now := minf(eaten, 0.35 * min_)
+			eaten -= now
+			gut += now
+	elif gut > 0.0:
+		gut = maxf(gut - 0.055 * min_, 0.0)
+	if gut > 0.3 and _rng.randf() < 0.7 * min_:
+		gut = maxf(gut - 0.06, 0.0)          # that helps a little
+		threw_up.emit()
 
 
 func _heal(p: Part, w: Wound, min_: float, feverish: bool) -> void:
@@ -520,15 +618,17 @@ func _heal(p: Part, w: Wound, min_: float, feverish: bool) -> void:
 	w.left -= min_ * pace
 	if not k.open:
 		return
-	# Germs.
-	var fought := w.safe > 0.0 or antibiotics > 0.0
+	# Dirt gets in as long as it can, and germs with it.
+	if w.safe <= 0.0 and (not p.bandaged or p.dirty()):
+		w.dirt = minf(w.dirt + (SOILS_DIRTY if p.dirty() else SOILS) * min_, 1.0)
 	if w.germs > 0.0:
-		w.germs = clampf(w.germs + (-0.20 if fought else 0.08) * min_, 0.0, 1.0)
-	elif not fought:
-		var chance := (GERMS_DIRTY if p.dirty() else GERMS_CLEAN if p.bandaged else GERMS) * (0.3 if w.kind == "scratch" else 1.0)
-		if _rng.randf() < 1.0 - pow(1.0 - chance, min_):
-			w.germs = 0.05
-			changed.emit()
+		var fought := (FIGHTS_CLEAN if w.safe > 0.0 else 0.0) + (FIGHTS_PILLS if antibiotics > 0.0 else 0.0)
+		var spreads := SPREADS_BANDAGED if p.bandaged and not p.dirty() else SPREADS
+		w.germs = clampf(w.germs + (-fought if fought > 0.0 else spreads) * min_, 0.0, 1.0)
+	elif w.safe <= 0.0 and antibiotics <= 0.0 and _rng.randf() < GERMS * w.dirt * (0.3 if w.kind == "scratch" else 1.0) * min_:
+		w.germs = 0.05
+		infected_now.emit(p.id)
+		changed.emit()
 
 
 func _see_if_dead() -> void:
@@ -539,7 +639,10 @@ func _see_if_dead() -> void:
 			_die(_last)
 			return
 	if health() <= 0.0:
-		_die(_last)
+		# Of what took the most.
+		var by_food := gut * FOOD_TAKES
+		var by_germs := blood * BLOOD_TAKES
+		_die("spoiled food" if by_food > maxf(lost, by_germs) and by_food > 30.0 else "an infected wound" if by_germs > lost and by_germs > 20.0 else _last)
 
 
 func _die(of: String) -> void:
@@ -551,14 +654,15 @@ func _die(of: String) -> void:
 # ------------------------------------------------------------------ keeping it
 
 func save() -> Dictionary:
-	var out := {"lost": lost, "pills": pills, "antibiotics": antibiotics, "ill": ill, "turning": turning, "last": _last, "parts": {}}
+	var out := {"lost": lost, "pills": pills, "antibiotics": antibiotics, "ill": ill, "turning": turning, "last": _last, "parts": {},
+		"blood": blood, "gut": gut, "eaten": eaten, "eaten_in": eaten_in}
 	for id: String in parts:
 		var p: Part = parts[id]
 		if p.wounds.is_empty() and not p.bandaged and p.left >= 100.0:
 			continue
 		out.parts[id] = {"left": p.left, "bandaged": p.bandaged, "clean": p.clean, "wounds": p.wounds.map(func(w):
 			return {"kind": w.kind, "whole": w.whole, "left": w.left, "size": w.size, "bleeding": w.bleeding, "lodged": w.lodged,
-				"stitched": w.stitched, "splinted": w.splinted, "safe": w.safe, "germs": w.germs, "sore": w.sore})}
+				"stitched": w.stitched, "splinted": w.splinted, "safe": w.safe, "dirt": w.dirt, "germs": w.germs, "sore": w.sore})}
 	return out
 
 
@@ -570,6 +674,10 @@ func restore(from: Dictionary) -> void:
 	ill = clampf(float(from.get("ill", -1.0)), -1.0, 1.0)
 	turning = maxf(float(from.get("turning", 150.0)), 1.0)
 	_last = String(from.get("last", ""))
+	blood = clampf(float(from.get("blood", 0.0)), 0.0, 1.0)
+	gut = clampf(float(from.get("gut", 0.0)), 0.0, 2.5)
+	eaten = clampf(float(from.get("eaten", 0.0)), 0.0, 5.0)
+	eaten_in = float(from.get("eaten_in", 0.0))
 	var kept: Dictionary = from.get("parts", {})
 	for id: String in kept:
 		if not parts.has(id):

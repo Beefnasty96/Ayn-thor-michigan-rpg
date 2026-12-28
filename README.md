@@ -217,9 +217,14 @@ level); its days are minutes of play here.
 * **17 parts of the body**, each with its own health, wounds and bandage: head, neck, chest, belly, groin, and left and right upper arm, forearm,
   hand, thigh, lower leg and foot. Nine kinds of wounds: scratch, laceration, deep wound, bite, glass in the wound, bullet wound, burn, broken bone, bruise.
   They bleed, hurt, get infected and heal in 7 minutes (scratch) to 80 (broken bone with a splint).
-* **Treating them one by one** on the health page (START): bandage, disinfect, take out glass or a bullet, stitch, splint, painkillers, antibiotics.
-  Each takes its time while the world goes on. The list begins with what is most urgent. Bandages get dirty and have to be changed. All of it is endless until
+* **Treating them one by one** on the health page (START): take out glass or a bullet, clean and disinfect, stitch, put on a clean bandage, splint;
+  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. All of it is endless until
   there are things to find.
+* **Every wound starts out dirty**, and what is dirty gets infected: about half of the cuts within 12 minutes, also under a bandage that went on without cleaning.
+  Cleaned first and then bandaged none do, as long as the bandage is changed when it is dirty. An infection hurts, keeps the wound from healing and
+  after about 10 minutes gets into the blood: sick, feverish, up to 45 % of the health gone. Cleaning stops it early, later it takes antibiotics as well.
+* **Spoiled food** (`player.health.eat_spoiled(how)`, 0 fresh to 1 rotten): felt after 3 minutes, sick and throwing up for a quarter of an hour, up to a
+  third of the health gone; three rotten meals kill. Nothing calls it yet: there is no food in the game so far.
 * **What is hurt can do less.** A bad leg limps and can't sprint, a bad arm swings weaker and slower, shakes when aiming and takes longer to reload.
   Pain, weakness, being out of breath and a heavy load slow everything. `abilities.gd` is the one place that weighs all this.
 * **What hurts:** zombies within reach (`zombie_grabs.gd`: scratch, laceration or bite; clothes can keep them out, by their weight and by what they cover),

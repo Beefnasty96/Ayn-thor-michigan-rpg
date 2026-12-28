@@ -4,7 +4,7 @@ extends HBoxContainer
 ## whole, and the list of parts that are hurt, the most urgent first. A on one of them shows what can be done for it.
 
 const LINES := 9                     ## parts that are seen at once
-const KIND := {"bandage": "Bandaging", "unwrap": "Taking off the bandage", "clean": "Disinfecting", "stitch": "Stitching", "pull": "Taking it out", "splint": "Putting on a splint",
+const KIND := {"bandage": "Bandaging", "unwrap": "Taking off the bandage", "clean": "Cleaning the wound", "redo": "Cleaning it and changing the bandage", "stitch": "Stitching", "pull": "Taking it out", "splint": "Putting on a splint",
 	"unsplint": "Taking off the splint", "pills": "Taking painkillers", "antibiotics": "Taking antibiotics"}
 const PLAIN := CharacterScreen.PLAIN
 const DIM := CharacterScreen.DIM
@@ -110,7 +110,7 @@ func tap(at: Vector2) -> void:
 func _begin(id: String, what: String) -> void:
 	var takes: float = BodyHealth.TAKES[what] / _survivor.player.able.treat_rate()
 	doing = {"id": id, "what": what, "left": takes, "whole": takes}
-	if what in ["bandage", "unwrap"]:
+	if what in ["bandage", "unwrap", "redo"]:
 		_survivor.main.bullets.noise("gauze", _survivor.player.eyes(), -10.0)
 
 
@@ -163,7 +163,9 @@ func _say_part(id: String) -> String:
 		if w.splinted:
 			text += ", splinted"
 		if w.germs > 0.0:
-			text += ", infected"
+			text += ", badly infected" if w.germs > 0.5 else ", infected"
+		elif w.needs_cleaning():
+			text += ", dirty"
 		words.append(text)
 	if words.is_empty():
 		words.append("Sore" if p.left < 80.0 else "Almost healed")
@@ -190,6 +192,8 @@ func paint() -> void:
 	var pain := SurvivorHud._level(_health.pain(), SurvivorHud.PAINS)
 	if pain > 0:
 		facts.append(SurvivorHud.PAINS[pain - 1][1])
+	if _health.soiled() > 1:
+		facts.append(SurvivorHud.GERMS[_health.soiled() - 1])
 	if _health.sickness() > 0:
 		facts.append(SurvivorHud.SICK[_health.sickness() - 1])
 	if player.stamina.step() > 0:
@@ -199,14 +203,15 @@ func paint() -> void:
 	if _health.antibiotics > 0.0:
 		facts.append("Antibiotics for %d min" % ceili(_health.antibiotics))
 	facts.append("Carrying %d of %d lb" % [roundi(player.stamina.carried()), roundi(player.stamina.carry_limit())])
-	_facts.text = "   ·   ".join(facts)
+	# (Lines break between them, not within.)
+	_facts.text = "   ·   ".join(Array(facts).map(func(f): return f.replace(" ", "\u00a0")))
 
 	var hurt := _health.hurt_parts()
 	var was: String = _rows[picked] if picked < _rows.size() else ""
 	_rows = hurt.map(func(p): return p.id)
 	if _health.pain() > 1.0 and _health.pills <= 0.0:
 		_rows.append("pills")
-	if _health.infected() and _health.antibiotics <= 0.0:
+	if (_health.infected() or _health.blood > 0.05) and _health.antibiotics <= 0.0:
 		_rows.append("antibiotics")
 	if was in _rows and (choosing != "" or not doing.is_empty()):
 		picked = _rows.find(was)             # the order changes while somebody is being treated
@@ -226,6 +231,9 @@ func paint() -> void:
 		n += 1
 		for k in _choices.size():
 			_line(n, k, _choices[k][1], "%d s" % ceili(BodyHealth.TAKES[_choices[k][0]] / player.able.treat_rate()), k == choice, PLAIN if _choices[k][0] in needed else DIM)
+			n += 1
+		if "clean" in needed or "redo" in needed:
+			_line(n, -1, "Clean a wound before you bandage it, or it can get infected.", "", false, DIM)
 			n += 1
 		if _choices.is_empty():
 			_line(n, -1, "Nothing more to do: it needs time.", "", false, PLAIN)
