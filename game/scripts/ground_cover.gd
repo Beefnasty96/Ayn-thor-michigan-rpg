@@ -15,7 +15,7 @@ const CROP_VIEW := 48.0         ## the crops that FieldTops draws from there on
 
 ## On screen a plant is about 0.8 times this colour: that is what its ground has to look like (GroundPaint, ground.jpg).
 const GREENS := [Color(0.54, 0.65, 0.30), Color(0.46, 0.59, 0.25), Color(0.61, 0.69, 0.36)]
-const LAWN := [Color(0.50, 0.66, 0.28), Color(0.45, 0.61, 0.25), Color(0.55, 0.69, 0.32)]
+const LAWN := [Color(0.42, 0.58, 0.25), Color(0.38, 0.54, 0.22), Color(0.47, 0.61, 0.28)]
 const DARK := [Color(0.38, 0.51, 0.23), Color(0.43, 0.56, 0.26), Color(0.34, 0.47, 0.21)]
 const DRY := [Color(0.80, 0.72, 0.47), Color(0.72, 0.65, 0.41), Color(0.66, 0.64, 0.37)]
 const REED := [Color(0.51, 0.61, 0.30), Color(0.62, 0.64, 0.36), Color(0.44, 0.56, 0.26)]

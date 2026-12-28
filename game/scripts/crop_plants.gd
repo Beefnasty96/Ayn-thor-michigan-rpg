@@ -17,7 +17,7 @@ static var _tool: SurfaceTool
 
 ## Kind -> mesh.
 static func all() -> Dictionary:
-	return {"corn": _corn(), "sunflower": _sunflower(), "sorghum": _sorghum(), "soy": _soy(Color(0.40, 0.55, 0.21)), "bean": _soy(Color(0.48, 0.58, 0.24)), "beet": _beet(),
+	return {"corn": _corn(), "sunflower": _sunflower(), "sorghum": _sorghum(), "soy": _soy(Color(0.36, 0.53, 0.26)), "bean": _soy(Color(0.42, 0.56, 0.29)), "beet": _beet(),
 		"potato": _potato(), "vine": _vine(), "pumpkin": _pumpkin(), "cabbage": _cabbage(), "alfalfa": _alfalfa(), "blueberry": _blueberry(),
 		"grape": _grape(), "fir": _fir()}
 
@@ -117,7 +117,7 @@ static func _potato() -> ArrayMesh:
 ## Pumpkins and melons: big leaves on stalks, all along the ground.
 static func _vine(far := false) -> ArrayMesh:
 	var m := _plant(47, 0.30, 0.55, 0.12)
-	m.paint(Color(0.33, 0.49, 0.19)).use(P.LEAF_LOBED)
+	m.paint(Color(0.30, 0.47, 0.23)).use(P.LEAF_LOBED)
 	var n := 7 if far else 12
 	for q in n:
 		var a := q * 2.4
@@ -131,7 +131,7 @@ static func _vine(far := false) -> ArrayMesh:
 		m.paint(Color(0.97, 0.72, 0.13)).use(P.CABBAGE)
 		for k in 3:
 			var a := TAU * k / 3.0
-			m.card(Vector3(0.28, 0.23, -0.22), PlantKit.way(a) + Vector3.UP * 0.9, PlantKit.way(a + PI * 0.5), 0.11, 0.11, 1.2)
+			m.card(Vector3(0.28, 0.23, -0.22), PlantKit.way(a) + Vector3.UP * 0.9, PlantKit.way(a + PI * 0.5), 0.09, 0.09, 1.1)
 	return m.mesh()
 
 
@@ -220,20 +220,20 @@ static func _fir(far := false) -> ArrayMesh:
 	var m := _plant(52, 1.7, 0.6, 0.02)
 	m.middle = Vector3(0, 0.7, 0)
 	m.up = 0.35
-	var green := Color(0.22, 0.37, 0.20)
+	var green := Color(0.33, 0.51, 0.31)
 	m.paint(Color(0.36, 0.28, 0.21)).stem(Vector3(0, -0.02, 0), Vector3(0, 0.4, 0), 0.045)
-	m.paint(green).use(P.YEW_IN).body([Vector2(0.20, 0.16), Vector2(0.46, 0.24), Vector2(0.26, 0.90), Vector2(0.0, 1.62)], 7, 0.75, 0.9, 0.05)
+	m.paint(green.darkened(0.25)).use(P.YEW_IN).body([Vector2(0.24, 0.16), Vector2(0.54, 0.20), Vector2(0.30, 0.86), Vector2(0.0, 1.62)], 7, 0.75, 0.9, 0.05)
 	m.paint(green).use(P.SPRUCE)
 	var n := 30 if far else 72
 	for q in n:
 		var t := pow((q + 0.5) / n, 1.3)
 		var d := PlantKit.way(q * PlantKit.GOLDEN)
-		var along := (d * (1.0 if q % 3 == 0 else 0.5) + Vector3.UP * lerpf(0.45, 1.2, t) + Vector3(-d.z, 0, d.x) * m.rng.randf_range(-0.4, 0.4)).normalized()
-		var long := lerpf(0.44, 0.28, t) * (1.35 if far else 1.0)
-		var tip := Vector3(0, 0.30 + 1.28 * t, 0) + d * (0.56 * (1.0 - t) + 0.03)
+		var along := (d * (1.0 if q % 3 == 0 else 0.5) + Vector3.UP * lerpf(0.10, 1.2, t) + Vector3(-d.z, 0, d.x) * m.rng.randf_range(-0.4, 0.4)).normalized()
+		var long := lerpf(0.46, 0.26, t) * (1.35 if far else 1.0)
+		var tip := Vector3(0, 0.20 + 1.38 * t, 0) + d * (0.74 * (1.0 - t) + 0.03)
 		m.card(tip - along * long * 0.9, along, Vector3(-d.z, 0, d.x).rotated(along, m.rng.randf_range(-0.6, 0.6)), long, long, m.rng.randf_range(0.82, 1.08))
 	for q in 2:
-		m.card(Vector3(0, 1.42, 0), Vector3.UP, PlantKit.way(PI * 0.5 * q), 0.40, 0.20, 1.05)
+		m.card(Vector3(0, 1.40, 0), Vector3.UP, PlantKit.way(PI * 0.5 * q), 0.42, 0.20, 1.05)
 	return m.mesh()
 
 
