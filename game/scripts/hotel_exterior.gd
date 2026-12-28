@@ -37,6 +37,8 @@ func _site_tall(h: Dictionary, wings: Array, plans: Array) -> void:
 			_roof(h, b)
 	if h.k == "h" and int(h.br) < 0:
 		_roof_letters(h, wings)
+	if h.n == "Grand Hotel" and h.main is Array and not wings.is_empty():
+		_grand_porch(h, wings)
 	_road_sign(h)
 
 
@@ -96,6 +98,76 @@ func _name_on_wall(h: Dictionary, f: Array, _shut: bool) -> void:
 
 
 ## An old city hotel has its name in tall red letters on the roof.
+## The porch of the Grand Hotel on Mackinac Island, the longest in the world: white columns over three floors along its whole front.
+func _grand_porch(h: Dictionary, wings: Array) -> void:
+	const HIGH := 10.6
+	const EVERY := 4.4
+	var out := Hospital._way(h.main[2])
+	var right := Vector2(out.y, -out.x)
+	var fronts := []                           # [from, to, how far out]
+	var fl := INF
+	for bi: int in wings:
+		var ring := InteriorBuilder._ring(_land.vec.buildings[bi])
+		var turn := 1.0 if InteriorBuilder._signed_area(ring) > 0.0 else -1.0
+		for q in ring.size():
+			var a := ring[q]
+			var b := ring[(q + 1) % ring.size()]
+			if a.distance_to(b) > 4.0 and (Vector2(b.y - a.y, a.x - b.x).normalized() * turn).dot(out) > 0.96:
+				fronts.append([minf(a.dot(right), b.dot(right)), maxf(a.dot(right), b.dot(right)), (a + b).dot(out) * 0.5, bi])
+	var far: float = fronts.map(func(f): return f[2]).max()
+	fronts = fronts.filter(func(f): return f[2] > far - 6.5)
+	for f: Array in fronts:
+		fl = minf(fl, float(_land.vec.buildings[f[3]].hosp.z))
+	var x0: float = fronts.map(func(f): return f[0]).min()
+	var x1: float = fronts.map(func(f): return f[1]).max()
+	var deep := 3.8
+	var mid := right * (x0 + x1) * 0.5 + out * far
+	var half := (x1 - x0) * 0.5
+	while deep > 2.2 and range(9).any(func(k): return _on_road(_land, mid + right * half * (k / 4.0 - 1.0) + out * deep, 0.2)):
+		deep -= 0.4
+	_face(mid, fl, out)
+	var white := Color(0.95, 0.95, 0.92, K.PAINT / 255.0)
+	var gold := Color(0.93, 0.72, 0.22, K.PAINT / 255.0)
+	for f: Array in fronts:
+		# Its floor and its roof, as deep as the wall there stands back.
+		var a: float = f[0] - (x0 + x1) * 0.5
+		var b: float = f[1] - (x0 + x1) * 0.5
+		var z0: float = f[2] - far
+		var low := 0.0
+		for k in 7:
+			low = minf(low, _ground(mid + right * lerpf(a, b, k / 6.0) + out * deep) - fl - 0.2)
+		box(a, b, maxf(low, -5.0), -0.04, z0, deep, Color(0.55, 0.56, 0.54, K.PAINT / 255.0), ALL & ~BACK & ~BOTTOM)
+		bump(a, b, maxf(low, -5.0), -0.04, z0, deep)
+		box(a, b, HIGH, HIGH + 0.55, z0, deep + 0.35, white, ALL & ~BACK)
+		bump(a, b, HIGH, HIGH + 0.55, z0, deep + 0.35)
+	box(-half - 0.05, half + 0.05, HIGH - 0.18, HIGH + 0.02, deep + 0.05, deep + 0.38, gold, ALL)
+	var n := maxi(2, roundi(half * 2.0 / EVERY))
+	var door := (_door_at(h) - mid).dot(right)
+	for k in n + 1:
+		var x := lerpf(-half + 0.35, half - 0.35, float(k) / n)
+		var z := deep - 0.40
+		turned(x, z, [Vector2(0.42, -0.04), Vector2(0.42, 0.24), Vector2(0.30, 0.34), Vector2(0.26, HIGH - 0.5), Vector2(0.44, HIGH - 0.16), Vector2(0.44, HIGH)], 10, white)
+		bump(x - 0.28, x + 0.28, -0.04, HIGH, z - 0.28, z + 0.28)
+		if k == n:
+			break
+		var to := lerpf(-half + 0.35, half - 0.35, (k + 1.0) / n)
+		if door > x - 0.5 and door < to + 0.5 or k % 9 == 4:
+			# A way down to the street.
+			var drop := -0.04 - (_ground(mid + right * (x + to) * 0.5 + out * (deep + 0.8)) - fl)
+			if drop > 0.2 and drop < 3.5:
+				var m := ceili(drop / RISE)
+				for i in range(1, m):
+					box(x + 0.5, to - 0.5, -0.04 - drop - 0.2, -0.04 - drop * i / m, deep + TREAD * (i - 1), deep + TREAD * i, CONCRETE, ALL & ~BACK & ~BOTTOM)
+				_ramp(x + 0.5, to - 0.5, Vector2(deep, -0.04), Vector2(deep + TREAD * m, -0.04 - drop))
+			continue
+		_guard(Vector3(x + 0.28, 0, z), Vector3(to - 0.28, 0, z), white)
+
+
+## Where on this tile its main door is.
+func _door_at(h: Dictionary) -> Vector2:
+	return Vector2(float(h.x) + float(h.main[0]) - _land.i * Hospital.TILE, (_land.j + 1) * Hospital.TILE - float(h.y0) - float(h.main[1]))
+
+
 func _roof_letters(h: Dictionary, wings: Array) -> void:
 	var best := []
 	var to := Hospital._way(h.main[2]) if h.main is Array else Vector2.DOWN
@@ -165,7 +237,7 @@ func _bands(b: Dictionary, bi: int) -> void:
 
 ## Under the windows of guest rooms: the grille of the machine that heats and cools them.
 func _coolers(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
-	if h.k in ["i", "c"] or Hotels.hall_of(b) != "" or int(b.hosp.w.f) > 9:
+	if h.k in ["i", "c"] or h.n == "Grand Hotel" or Hotels.hall_of(b) != "" or int(b.hosp.w.f) > 9:
 		return
 	var look: Dictionary = plan.get("facade", {})
 	if look.is_empty():

@@ -877,7 +877,7 @@ func _hotel(f: Dictionary, role: String) -> void:
 	f.skirt = SKIRT_WOOD if lodge or n % 2 else SKIRT_WHITE
 	match role.trim_prefix("ho_"):
 		"motel", "king", "queens", "suite", "innroom", "guest", "front":
-			f.floor = _t([S.CARPET, S.CARPET_LOOP, S.CARPET_HOTEL][n / 4 % 3], [hue.lightened(0.22), Color(0.42, 0.36, 0.29), Color(0.30, 0.36, 0.38), Color(0.46, 0.26, 0.24)][n / 12 % 4])
+			f.floor = _t([S.CARPET, S.CARPET_LOOP, S.CARPET_HOTEL][n / 4 % 3], [hue.lightened(0.3), Color(0.64, 0.56, 0.45), Color(0.50, 0.59, 0.61), Color(0.66, 0.41, 0.37)][n / 12 % 4])
 			if lodge:
 				f.wall = pine
 				f.ceiling = _t(S.PAINT, WHITE)

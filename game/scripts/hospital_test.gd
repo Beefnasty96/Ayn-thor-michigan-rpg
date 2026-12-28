@@ -462,7 +462,7 @@ func _outside(main: Node, args: Dictionary) -> void:
 	var looks: PackedStringArray = args.get("look", "er,main,sign,pad,whole").split(",")
 	for name: String in String(args.only).split(","):
 		for h: Dictionary in _sites():
-			if not String(h.n).to_lower().contains(name.to_lower()):
+			if not _fits(h, {"only": name}):
 				continue
 			var tiles := _tiles(h)
 			main.player.global_position = world.to_scene(Vector2(h.x, h.y0), 300.0)

@@ -1173,6 +1173,7 @@ of the state like the hospitals, their grades and number of students, team, colo
   `--every=100` takes every hundredth school only.
 
 ## Hotels and motels
+![The Grand Hotel on Mackinac Island](docs/screenshots/hotels/grand-hotel.jpg)
 ![A two-storey motel](docs/screenshots/hotels/motel.jpg)
 ![A chain hotel](docs/screenshots/hotels/chain.jpg)
 ![A guest room](docs/screenshots/hotels/room.jpg)
@@ -1186,7 +1187,7 @@ name, from the Grand Hotel and the Amway Grand Plaza to the mom-and-pop motels o
 - **Motels** (557, with 16,390 rooms): each room has its own numbered door outside, on a walkway or on a gallery upstairs with real stairs, one lamp and maybe
   a chair by the door, the office at the end toward the street, and a sign by the road that still says whether there is a vacancy.
 - **Hotels**: a roof over the drive, the name on the wall, the chain's colors, hallways with rooms on both sides of all floors, letters on the
-  roof of old downtown hotels. Lodges are of logs, inns and bed and breakfasts are houses.
+  roof of old downtown hotels. The Grand Hotel has its porch, 200 m of white columns. Lodges are of logs, inns and bed and breakfasts are houses.
 - **Inside**, 29 kinds of rooms: guest rooms with one bed or two and a bathroom, suites, lobby with the front desk, breakfast with
   the waffle iron, bar, restaurant and kitchen, pool, gym, laundry, ballroom, casino floor, water park. 44 new pieces of furniture, and 15
   new things to pick up, from room keys to the ice bucket.
