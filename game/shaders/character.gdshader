@@ -15,7 +15,7 @@ const int MOST = 12;
 uniform int wound_count = 0;
 uniform vec4 wounds[MOST];
 
-// Which layer of the clothes (1023 is skin), whether it hangs free of the skin, how worn, and a number of its own.
+// Which layer of the clothes (4095 is skin), whether it hangs free of the skin, how worn, and a number of its own.
 // See Wardrobe._sew().
 varying flat vec4 piece;
 
@@ -23,8 +23,8 @@ varying flat vec4 piece;
 
 void vertex() {
 	float high = floor(COLOR.g * 255.0 + 0.5);
-	float loose = step(3.5, high);
-	piece = vec4(floor(COLOR.r * 255.0 + 0.5) + (high - loose * 4.0) * 256.0, loose, COLOR.b, COLOR.a);
+	float loose = step(15.5, high);
+	piece = vec4(floor(COLOR.r * 255.0 + 0.5) + (high - loose * 16.0) * 256.0, loose, COLOR.b, COLOR.a);
 	POSITION = place(PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)));
 }
 
@@ -39,7 +39,7 @@ varying float shine;            // SPECULAR, for the sun
 
 void fragment() {
 	vec3 body = texture(skin, UV).rgb;
-	vec3 cloth = texture(clothes, vec3(UV2, min(piece.x, 1022.0))).rgb;
+	vec3 cloth = texture(clothes, vec3(UV2, min(piece.x, 2047.0))).rgb;
 	// Holes show the skin, so what hangs free only gets dirty.
 	vec3 old = texture(wear, (piece.y > 0.5 ? UV2 : UV * 3.0) + vec2(piece.w, piece.w * 7.0)).rgb;
 	float worn = piece.z;
@@ -47,7 +47,7 @@ void fragment() {
 	cloth = mix(cloth, vec3(0.075, 0.008, 0.007), smoothstep(1.02 - worn * 0.24, 1.08 - worn * 0.22, old.g) * 0.85);
 	float torn = old.r - (1.01 - worn * 0.13);
 	cloth *= 1.0 - 0.55 * smoothstep(-0.05, 0.0, torn) * (1.0 - piece.y);
-	float is_skin = max(step(1022.5, piece.x), step(0.0, torn) * (1.0 - piece.y) * step(0.01, worn));
+	float is_skin = max(step(4094.5, piece.x), step(0.0, torn) * (1.0 - piece.y) * step(0.01, worn));
 	vec3 c = mix(cloth, body, is_skin);
 	float wet = 0.0;
 	for (int i = 0; i < wound_count; i++) {
