@@ -6,6 +6,9 @@ extends RefCounted
 enum { STANDARD, HEAVY, SPORT }              ## parts only fit cars of the same class
 const CLASSES := ["standard", "heavy-duty", "sport"]
 
+const FLEET := ["police", "trooper", "sheriff", "ambulance"]                 ## looked after at somebody else's cost
+const BASIC := ["fiasco", "crapalier", "peon", "taxi", "upset", "silveradont_wt", "u_howl", "u_howl_big", "penskunk"]      ## nobody ever spent much on these
+
 const MPH := 0.44704
 const HP := 745.7
 const KG := 0.45359                          ## to a pound
@@ -17,6 +20,13 @@ const KG := 0.45359                          ## to a pound
 ##   s_cowl, s_roof, s_back, s_glass   foot and top of the windshield, end of the roof, foot of the rear window
 ##   s_door             the gaps between the doors: 2 numbers for a two-door, 3 for a four-door
 ##   seat               the driver's hips [s, height]
+## Those with a back one can walk into have more:
+##   cargo              the room in the back: from, to (along the car), floor, top, half (its width), lintel (top of the door), door
+##                      ("roll" goes up, "barn" are two leaves), shelves [side, from, to, how deep, heights above the floor]
+##   head, brow, lean   the cab is only so high, what is above it starts so much farther back; how much the sides lean in
+##   form "truck"       a cab like that of a van or a pickup (`like`), `cab` long and `cab_wide` wide, and behind it a box; `long`, `wide`
+##                      and `high` are all of it. box: from, and with a part over the cab where that begins (attic) and its lower edge
+##                      (sole). loft: what one can put things on up there
 const SHAPES := {
 	"hatch": {"form": "hatch", "long": 3.76, "wide": 1.63, "high": 1.42, "low": 0.21, "axle": 0.70, "base": 2.33, "r": 0.285, "nose": 0.70, "cowl": 0.93, "deck": 0.94, "tail": 0.88,
 		"s_cowl": 1.10, "s_roof": 1.72, "s_back": 3.18, "s_glass": 3.60, "s_door": [1.16, 2.34], "seat": [2.02, 0.48]},
@@ -46,8 +56,64 @@ const SHAPES := {
 		"s_cowl": 1.02, "s_roof": 1.86, "s_back": 4.18, "s_glass": 4.44, "s_door": [1.30, 2.28, 3.30], "seat": [2.06, 0.66]},
 	"van": {"form": "van", "long": 5.38, "wide": 2.02, "high": 2.08, "low": 0.34, "axle": 0.86, "base": 3.50, "r": 0.37, "nose": 1.02, "cowl": 1.28, "deck": 1.30, "tail": 1.20,
 		"s_cowl": 0.86, "s_roof": 1.52, "s_back": 5.22, "s_glass": 5.32, "s_door": [1.06, 2.10], "seat": [1.86, 0.92]},
-	"step_van": {"form": "van", "long": 6.20, "wide": 2.14, "high": 2.78, "low": 0.42, "axle": 0.94, "base": 3.70, "r": 0.41, "nose": 1.12, "cowl": 1.32, "deck": 1.40, "tail": 1.30,
-		"s_cowl": 0.52, "s_roof": 0.86, "s_back": 6.10, "s_glass": 6.16, "s_door": [0.98, 1.92], "seat": [1.70, 1.02], "square": true},
+	# --- with a back one can walk into: see `cargo` above
+	"step_van": {"form": "van", "long": 6.20, "wide": 2.14, "high": 2.92, "low": 0.42, "axle": 0.94, "base": 3.70, "r": 0.41, "nose": 1.12, "cowl": 1.32, "deck": 1.40, "tail": 1.38,
+		"s_cowl": 0.52, "s_roof": 0.86, "s_back": 6.17, "s_glass": 6.17, "s_door": [0.98, 1.92], "seat": [1.70, 1.02], "square": true, "head": 2.24, "lean": 0.04, "brow": 0.05,
+		"cargo": {"from": 2.24, "to": 6.14, "floor": 0.76, "top": 2.85, "half": 0.97, "lintel": 2.74, "door": "roll", "shelves": [[-1, 2.30, 4.05, 0.42, [0.62, 1.24]]]}},
+	"long_step_van": {"form": "van", "long": 7.50, "wide": 2.24, "high": 3.00, "low": 0.44, "axle": 0.94, "base": 4.70, "r": 0.42, "nose": 1.12, "cowl": 1.32, "deck": 1.40, "tail": 1.38,
+		"s_cowl": 0.52, "s_roof": 0.86, "s_back": 7.47, "s_glass": 7.47, "s_door": [0.98, 1.92], "seat": [1.70, 1.02], "square": true, "head": 2.26, "lean": 0.04, "brow": 0.05,
+		"cargo": {"from": 2.24, "to": 7.44, "floor": 0.80, "top": 2.93, "half": 1.02, "lintel": 2.80, "door": "roll"}},
+	"tall_van": {"form": "van", "long": 5.99, "wide": 2.05, "high": 2.66, "low": 0.24, "axle": 0.95, "base": 4.04, "r": 0.345, "nose": 1.00, "cowl": 1.22, "deck": 1.24, "tail": 1.22,
+		"s_cowl": 0.90, "s_roof": 1.62, "s_back": 5.96, "s_glass": 5.96, "s_door": [1.10, 2.16], "seat": [1.92, 0.86], "square": true, "head": 1.98, "lean": 0.08, "brow": 0.62,
+		"cargo": {"from": 2.30, "to": 5.93, "floor": 0.53, "top": 2.59, "half": 0.92, "lintel": 2.51, "door": "barn"}},
+	"moving_truck": {"form": "truck", "like": "van", "long": 7.42, "wide": 2.44, "high": 3.12, "low": 0.36, "axle": 0.86, "base": 4.01, "r": 0.38, "nose": 1.02, "cowl": 1.28, "deck": 1.30, "tail": 1.26,
+		"s_cowl": 0.86, "s_roof": 1.52, "s_back": 2.48, "s_glass": 2.50, "s_door": [1.06, 2.10], "seat": [1.86, 0.92], "head": 2.06, "cab": 2.54, "cab_wide": 2.02,
+		"box": {"from": 2.62, "attic": 1.52, "sole": 2.15}, "loft": {"from": 1.58, "floor": 2.21},
+		"cargo": {"from": 2.68, "to": 7.36, "floor": 0.84, "top": 3.05, "half": 1.17, "lintel": 2.84, "door": "roll"}},
+	"big_moving_truck": {"form": "truck", "like": "pickup", "long": 10.60, "wide": 2.56, "high": 3.52, "low": 0.52, "axle": 1.02, "base": 6.30, "r": 0.43, "nose": 1.36, "cowl": 1.54, "deck": 1.55, "tail": 1.52,
+		"s_cowl": 1.62, "s_roof": 2.16, "s_back": 3.00, "s_glass": 3.06, "s_door": [1.72, 2.84], "seat": [2.52, 1.12], "square": true, "head": 2.36, "cab": 3.10, "cab_wide": 2.20,
+		"box": {"from": 3.18, "attic": 2.14, "sole": 2.45}, "loft": {"from": 2.20, "floor": 2.51},
+		"cargo": {"from": 3.24, "to": 10.54, "floor": 0.92, "top": 3.45, "half": 1.23, "lintel": 3.02, "door": "roll"}},
+	"box_truck": {"form": "truck", "like": "pickup", "long": 8.60, "wide": 2.52, "high": 3.32, "low": 0.52, "axle": 1.02, "base": 4.95, "r": 0.43, "nose": 1.36, "cowl": 1.54, "deck": 1.55, "tail": 1.52,
+		"s_cowl": 1.62, "s_roof": 2.16, "s_back": 3.00, "s_glass": 3.06, "s_door": [1.72, 2.84], "seat": [2.52, 1.12], "square": true, "head": 2.36, "cab": 3.10, "cab_wide": 2.20,
+		"box": {"from": 3.18}, "cargo": {"from": 3.24, "to": 8.54, "floor": 0.92, "top": 3.25, "half": 1.21, "lintel": 3.00, "door": "roll"}},
+	# --- Chevrolame and Dodgy, after the real ones: lengths, widths, heights and wheelbases to the inch
+	"crew_pickup": {"form": "pickup", "long": 5.84, "wide": 1.99, "high": 1.87, "low": 0.42, "axle": 0.94, "base": 3.645, "r": 0.395, "nose": 1.06, "cowl": 1.22, "deck": 1.23, "tail": 1.20,
+		"s_cowl": 1.50, "s_roof": 2.06, "s_back": 3.92, "s_glass": 4.04, "s_door": [1.56, 2.66, 3.70], "seat": [2.42, 0.86], "square": true},
+	"work_pickup": {"form": "pickup", "long": 5.64, "wide": 1.99, "high": 1.80, "low": 0.38, "axle": 0.94, "base": 3.378, "r": 0.38, "nose": 1.03, "cowl": 1.19, "deck": 1.20, "tail": 1.16,
+		"s_cowl": 1.50, "s_roof": 2.04, "s_back": 2.96, "s_glass": 3.08, "s_door": [1.56, 2.80], "seat": [2.40, 0.82], "square": true},
+	"long_pickup": {"form": "pickup", "long": 5.16, "wide": 1.73, "high": 1.61, "low": 0.30, "axle": 0.83, "base": 3.12, "r": 0.335, "nose": 0.86, "cowl": 1.04, "deck": 1.05, "tail": 1.00,
+		"s_cowl": 1.40, "s_roof": 1.92, "s_back": 3.10, "s_glass": 3.22, "s_door": [1.48, 2.60], "seat": [2.24, 0.66], "rear_side": [2.66, 3.04]},
+	"mid_pickup": {"form": "pickup", "long": 5.46, "wide": 1.82, "high": 1.71, "low": 0.36, "axle": 0.90, "base": 3.327, "r": 0.365, "nose": 0.98, "cowl": 1.14, "deck": 1.15, "tail": 1.10,
+		"s_cowl": 1.46, "s_roof": 2.00, "s_back": 3.64, "s_glass": 3.76, "s_door": [1.52, 2.54, 3.44], "seat": [2.34, 0.76]},
+	"big_suv": {"form": "wagon", "long": 5.05, "wide": 2.00, "high": 1.88, "low": 0.38, "axle": 0.93, "base": 2.946, "r": 0.39, "nose": 1.06, "cowl": 1.21, "deck": 1.22, "tail": 1.08,
+		"s_cowl": 1.48, "s_roof": 2.04, "s_back": 4.78, "s_glass": 4.96, "s_door": [1.54, 2.60, 3.56], "seat": [2.38, 0.86], "square": true},
+	"huge_suv": {"form": "wagon", "long": 5.57, "wide": 2.00, "high": 1.91, "low": 0.38, "axle": 0.93, "base": 3.302, "r": 0.39, "nose": 1.06, "cowl": 1.21, "deck": 1.22, "tail": 1.08,
+		"s_cowl": 1.48, "s_roof": 2.04, "s_back": 5.30, "s_glass": 5.48, "s_door": [1.54, 2.60, 3.70], "seat": [2.38, 0.86], "square": true},
+	"round_suv": {"form": "wagon", "long": 4.87, "wide": 1.895, "high": 1.78, "low": 0.34, "axle": 0.90, "base": 2.87, "r": 0.375, "nose": 0.96, "cowl": 1.14, "deck": 1.16, "tail": 1.02,
+		"s_cowl": 1.42, "s_roof": 2.08, "s_back": 4.42, "s_glass": 4.76, "s_door": [1.52, 2.54, 3.48], "seat": [2.32, 0.78]},
+	"tall_suv": {"form": "wagon", "long": 4.91, "wide": 1.82, "high": 1.82, "low": 0.37, "axle": 0.90, "base": 2.95, "r": 0.375, "nose": 0.98, "cowl": 1.14, "deck": 1.16, "tail": 1.03,
+		"s_cowl": 1.46, "s_roof": 1.98, "s_back": 4.64, "s_glass": 4.80, "s_door": [1.52, 2.54, 3.50], "seat": [2.34, 0.78]},
+	"wedge": {"form": "sedan", "long": 4.915, "wide": 1.88, "high": 1.30, "low": 0.17, "axle": 1.06, "base": 2.568, "r": 0.325, "nose": 0.58, "cowl": 0.87, "deck": 0.95, "tail": 0.94,
+		"s_cowl": 1.62, "s_roof": 2.56, "s_back": 3.20, "s_glass": 4.30, "s_door": [1.84, 3.16], "seat": [2.80, 0.38]},
+	"muscle": {"form": "sedan", "long": 5.02, "wide": 1.92, "high": 1.45, "low": 0.20, "axle": 0.94, "base": 2.946, "r": 0.36, "nose": 0.82, "cowl": 1.01, "deck": 1.07, "tail": 1.05,
+		"s_cowl": 1.74, "s_roof": 2.42, "s_back": 3.34, "s_glass": 4.10, "s_door": [1.86, 3.18], "seat": [2.68, 0.50], "square": true},
+	"brawler": {"form": "sedan", "long": 5.08, "wide": 1.89, "high": 1.48, "low": 0.20, "axle": 0.94, "base": 3.048, "r": 0.36, "nose": 0.83, "cowl": 1.02, "deck": 1.08, "tail": 1.07,
+		"s_cowl": 1.62, "s_roof": 2.34, "s_back": 3.46, "s_glass": 4.28, "s_door": [1.70, 2.78, 3.78], "seat": [2.52, 0.52], "square": true},
+	"low_wagon": {"form": "wagon", "long": 5.02, "wide": 1.88, "high": 1.48, "low": 0.20, "axle": 0.94, "base": 3.048, "r": 0.36, "nose": 0.83, "cowl": 1.02, "deck": 1.09, "tail": 0.98,
+		"s_cowl": 1.62, "s_roof": 2.34, "s_back": 4.52, "s_glass": 4.88, "s_door": [1.70, 2.78, 3.78], "seat": [2.52, 0.52]},
+	"family": {"form": "sedan", "long": 5.08, "wide": 1.855, "high": 1.455, "low": 0.20, "axle": 0.99, "base": 2.807, "r": 0.325, "nose": 0.72, "cowl": 0.97, "deck": 1.01, "tail": 0.99,
+		"s_cowl": 1.50, "s_roof": 2.22, "s_back": 3.46, "s_glass": 4.10, "s_door": [1.58, 2.64, 3.60], "seat": [2.42, 0.49]},
+	"rental": {"form": "sedan", "long": 4.84, "wide": 1.76, "high": 1.43, "low": 0.20, "axle": 0.93, "base": 2.718, "r": 0.31, "nose": 0.70, "cowl": 0.95, "deck": 0.99, "tail": 0.97,
+		"s_cowl": 1.42, "s_roof": 2.12, "s_back": 3.28, "s_glass": 3.90, "s_door": [1.50, 2.50, 3.42], "seat": [2.30, 0.47]},
+	"cab_forward": {"form": "sedan", "long": 5.17, "wide": 1.90, "high": 1.42, "low": 0.19, "axle": 0.98, "base": 2.87, "r": 0.325, "nose": 0.64, "cowl": 0.95, "deck": 1.02, "tail": 1.01,
+		"s_cowl": 1.26, "s_roof": 2.24, "s_back": 3.44, "s_glass": 4.42, "s_door": [1.52, 2.62, 3.66], "seat": [2.40, 0.46]},
+	"bubble": {"form": "sedan", "long": 4.365, "wide": 1.71, "high": 1.39, "low": 0.19, "axle": 0.84, "base": 2.642, "r": 0.29, "nose": 0.64, "cowl": 0.91, "deck": 0.97, "tail": 0.95,
+		"s_cowl": 1.14, "s_roof": 2.00, "s_back": 3.08, "s_glass": 3.74, "s_door": [1.36, 2.36, 3.26], "seat": [2.14, 0.45]},
+	"long_nose": {"form": "sedan", "long": 4.49, "wide": 1.92, "high": 1.19, "low": 0.14, "axle": 0.95, "base": 2.443, "r": 0.335, "nose": 0.58, "cowl": 0.86, "deck": 0.92, "tail": 0.88,
+		"s_cowl": 1.90, "s_roof": 2.48, "s_back": 2.96, "s_glass": 3.86, "s_door": [2.00, 3.00], "seat": [2.82, 0.33]},
+	"small_van": {"form": "wagon", "long": 4.82, "wide": 1.97, "high": 1.90, "low": 0.30, "axle": 0.80, "base": 2.824, "r": 0.35, "nose": 0.92, "cowl": 1.16, "deck": 1.17, "tail": 1.06,
+		"s_cowl": 1.08, "s_roof": 1.70, "s_back": 4.64, "s_glass": 4.76, "s_door": [1.24, 2.26, 3.34], "seat": [2.04, 0.84], "square": true},
 }
 
 ## All kinds. mass kg with the driver, hp, top mph, tank gallons, mpg, trunk / glove pounds, cyl cylinders, rough = how well
@@ -84,7 +150,47 @@ const ALL := {
 		"wild": ["teal", "maroon", "white", "navy", "beige", "green"], "look": {"rack": true}, "lot": [8, 14, 7, 8]},
 	"econo_lie": {"n": "Fjord Econo-Lie", "shape": "van", "class": HEAVY, "mass": 2310, "hp": 200, "top": 96, "tank": 35.0, "mpg": 14, "trunk": 1500, "glove": 10, "seats": 2, "cyl": 8, "rough": 0.6, "driven": "r",
 		"wild": ["white", "white", "white", "navy", "beige"], "look": {}, "lot": [3, 2, 3, 5]},
+	# --- Chevrolame
+	"silveradont": {"n": "Chevrolame Silveradon't 1500", "shape": "crew_pickup", "class": HEAVY, "mass": 2330, "hp": 285, "top": 104, "tank": 26.0, "mpg": 15, "trunk": 1000, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.92, "driven": "4",
+		"wild": ["silver", "black", "red", "white", "navy", "gold", "maroon"], "look": {"grille": "split", "eyes": "stacked", "chrome": true, "steps": true}, "lot": [7, 10, 18, 12]},
+	"silveradont_wt": {"n": "Chevrolame Silveradon't Work Truck", "shape": "work_pickup", "class": HEAVY, "mass": 2010, "hp": 200, "top": 98, "tank": 34.0, "mpg": 17, "trunk": 1300, "glove": 12, "seats": 3, "cyl": 6, "rough": 0.84, "driven": "r",
+		"wild": ["white", "white", "white", "silver", "blue"], "look": {"grille": "split", "eyes": "stacked", "toolbox": true}, "lot": [4, 3, 9, 7]},
+	"tahoax": {"n": "Chevrolame Tahoax", "shape": "big_suv", "class": HEAVY, "mass": 2420, "hp": 285, "top": 108, "tank": 26.0, "mpg": 15, "trunk": 540, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.88, "driven": "4",
+		"wild": ["black", "white", "silver", "gold", "maroon", "green"], "look": {"grille": "split", "eyes": "stacked", "chrome": true, "rack": true, "steps": true}, "lot": [5, 11, 7, 7]},
+	"slumburban": {"n": "Chevrolame Slumburban", "shape": "huge_suv", "class": HEAVY, "mass": 2590, "hp": 285, "top": 104, "tank": 31.0, "mpg": 14, "trunk": 720, "glove": 12, "seats": 8, "cyl": 8, "rough": 0.84, "driven": "4",
+		"wild": ["navy", "beige", "black", "white", "maroon"], "look": {"grille": "split", "eyes": "stacked", "chrome": true, "rack": true, "steps": true, "two": "silver"}, "lot": [2, 9, 6, 5]},
+	"trailblunder": {"n": "Chevrolame Trailblunder", "shape": "round_suv", "class": HEAVY, "mass": 2110, "hp": 270, "top": 110, "tank": 18.7, "mpg": 17, "trunk": 430, "glove": 10, "seats": 5, "cyl": 6, "rough": 0.84, "driven": "4",
+		"wild": ["silver", "red", "blue", "black", "beige", "green"], "look": {"grille": "split", "cladding": true, "rack": true}, "lot": [7, 11, 8, 8]},
+	"less_10": {"n": "Chevrolame Less-10", "shape": "long_pickup", "class": STANDARD, "mass": 1590, "hp": 180, "top": 104, "tank": 18.5, "mpg": 20, "trunk": 650, "glove": 7, "seats": 2, "cyl": 6, "rough": 0.76, "driven": "r",
+		"wild": ["black", "red", "green", "white", "teal", "silver"], "look": {"grille": "split", "bumper": "paint"}, "lot": [6, 6, 10, 7]},
+	"scamaro": {"n": "Chevrolame Scamaro Z-Two-Late", "shape": "wedge", "class": SPORT, "mass": 1590, "hp": 305, "top": 155, "tank": 16.8, "mpg": 19, "trunk": 110, "glove": 6, "seats": 4, "cyl": 8, "rough": 0.40, "driven": "r",
+		"wild": ["red", "black", "navy", "white", "silver", "yellow"], "look": {"grille": "none", "bumper": "paint", "slit": true, "scoop": true, "spoiler": true}, "lot": [4, 4, 4, 4]},
+	"impaler": {"n": "Chevrolame Impaler", "shape": "family", "class": STANDARD, "mass": 1650, "hp": 200, "top": 118, "tank": 17.0, "mpg": 22, "trunk": 210, "glove": 9, "seats": 6, "cyl": 6, "rough": 0.52, "driven": "f",
+		"wild": ["silver", "white", "maroon", "black", "blue", "gold"], "look": {"grille": "band", "bumper": "paint", "tail": "round"}, "lot": [9, 10, 6, 9]},
+	"malibooze": {"n": "Chevrolame Malibooze", "shape": "rental", "class": STANDARD, "mass": 1450, "hp": 155, "top": 112, "tank": 15.0, "mpg": 24, "trunk": 180, "glove": 8, "seats": 5, "cyl": 6, "rough": 0.52, "driven": "f",
+		"wild": ["beige", "white", "green", "silver", "maroon", "navy"], "look": {"grille": "band", "bumper": "paint"}, "lot": [9, 8, 5, 7]},
+	"disastro": {"n": "Chevrolame Disastro", "shape": "small_van", "class": HEAVY, "mass": 2060, "hp": 190, "top": 98, "tank": 25.0, "mpg": 16, "trunk": 560, "glove": 9, "seats": 8, "cyl": 6, "rough": 0.66, "driven": "r",
+		"wild": ["teal", "white", "maroon", "beige", "blue", "white"], "look": {"grille": "split", "two": "silver", "barn_doors": true}, "lot": [5, 5, 5, 5]},
+	# --- Dodgy
+	"discharger": {"n": "Dodgy Discharger R/T", "shape": "brawler", "class": SPORT, "mass": 1920, "hp": 340, "top": 145, "tank": 19.0, "mpg": 18, "trunk": 200, "glove": 8, "seats": 5, "cyl": 8, "rough": 0.44, "driven": "r",
+		"wild": ["black", "silver", "red", "orange", "white", "navy"], "look": {"grille": "cross", "eyes": "angry", "bumper": "paint", "slit": true}, "lot": [5, 6, 4, 6]},
+	"unchallenged": {"n": "Dodgy Unchallenged", "shape": "muscle", "class": SPORT, "mass": 1960, "hp": 425, "top": 165, "tank": 19.0, "mpg": 15, "trunk": 200, "glove": 7, "seats": 4, "cyl": 8, "rough": 0.42, "driven": "r",
+		"wild": ["orange", "plum", "black", "yellow", "green", "red"], "look": {"grille": "none", "eyes": "twin", "bumper": "paint", "scoop": true, "slit": true, "tail": "wide", "stripes": "black"}, "lot": [2, 3, 2, 3]},
+	"magnumb": {"n": "Dodgy Magnumb", "shape": "low_wagon", "class": SPORT, "mass": 1980, "hp": 250, "top": 128, "tank": 18.0, "mpg": 19, "trunk": 380, "glove": 8, "seats": 5, "cyl": 6, "rough": 0.46, "driven": "r",
+		"wild": ["silver", "black", "maroon", "blue", "white"], "look": {"grille": "cross", "bumper": "paint", "slit": true}, "lot": [2, 4, 2, 3]},
+	"wiper": {"n": "Dodgy Wiper GTS", "shape": "long_nose", "class": SPORT, "mass": 1620, "hp": 450, "top": 180, "tank": 19.0, "mpg": 14, "trunk": 80, "glove": 5, "seats": 2, "cyl": 10, "rough": 0.34, "driven": "r",
+		"wild": ["blue", "red", "black"], "look": {"grille": "none", "eyes": "angry", "bumper": "paint", "slit": true, "vents": true, "stripes": "white", "scoop": true}, "lot": [0.4, 1, 0.4, 0.5]},
+	"durangone": {"n": "Dodgy Durangone", "shape": "tall_suv", "class": HEAVY, "mass": 2190, "hp": 245, "top": 108, "tank": 25.0, "mpg": 14, "trunk": 480, "glove": 10, "seats": 7, "cyl": 8, "rough": 0.90, "driven": "4",
+		"wild": ["green", "black", "maroon", "silver", "white", "red"], "look": {"grille": "cross", "chrome": true, "flares": true, "rack": true, "steps": true}, "lot": [5, 9, 8, 7]},
+	"dakoma": {"n": "Dodgy Dakoma", "shape": "mid_pickup", "class": HEAVY, "mass": 2050, "hp": 235, "top": 104, "tank": 24.0, "mpg": 16, "trunk": 820, "glove": 9, "seats": 5, "cyl": 8, "rough": 0.88, "driven": "4",
+		"wild": ["red", "black", "navy", "white", "beige", "green"], "look": {"grille": "cross", "bumper": "paint", "flares": true}, "lot": [4, 5, 10, 7]},
+	"peon": {"n": "Dodgy Peon", "shape": "bubble", "class": STANDARD, "mass": 1190, "hp": 132, "top": 116, "tank": 12.5, "mpg": 30, "trunk": 140, "glove": 6, "seats": 5, "cyl": 4, "rough": 0.50, "driven": "f",
+		"wild": ["plum", "yellow", "green", "red", "white", "sky", "black"], "look": {"grille": "none", "eyes": "round", "bumper": "paint", "slit": true}, "lot": [10, 6, 5, 8]},
+	"tepid": {"n": "Dodgy Tepid", "shape": "cab_forward", "class": STANDARD, "mass": 1620, "hp": 200, "top": 118, "tank": 17.0, "mpg": 22, "trunk": 230, "glove": 9, "seats": 5, "cyl": 6, "rough": 0.50, "driven": "f",
+		"wild": ["maroon", "silver", "white", "gold", "black", "navy"], "look": {"grille": "cross", "bumper": "paint"}, "lot": [7, 7, 5, 6]},
 	# --- not at houses
+	"sheriff": {"n": "Chevrolame Tahoax", "shape": "big_suv", "class": HEAVY, "mass": 2480, "hp": 320, "top": 122, "tank": 26.0, "mpg": 14, "trunk": 480, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.88, "driven": "4",
+		"wild": ["white", "black"], "look": {"grille": "split", "eyes": "stacked", "bar": true, "stripe": "gold", "push": true, "words": "SHERIFF"}, "lot": [0, 0, 0, 1]},
 	"police": {"n": "Fjord Crown Defeatoria", "shape": "big", "class": HEAVY, "mass": 1830, "hp": 210, "top": 130, "tank": 20.0, "mpg": 17, "trunk": 240, "glove": 10, "seats": 5, "cyl": 8, "rough": 0.56, "driven": "r",
 		"wild": ["white"], "look": {"bar": true, "stripe": "navy", "push": true, "words": "POLICE"}, "lot": [0, 0, 0, 1]},
 	"trooper": {"n": "Fjord Crown Defeatoria", "shape": "big", "class": HEAVY, "mass": 1830, "hp": 210, "top": 130, "tank": 20.0, "mpg": 17, "trunk": 240, "glove": 10, "seats": 5, "cyl": 8, "rough": 0.56, "driven": "r",
@@ -93,10 +199,29 @@ const ALL := {
 		"wild": ["taxi"], "look": {"sign": true, "stripe": "black", "words": "TAXI"}, "lot": [0, 0, 0, 1]},
 	"ambulance": {"n": "Fjord Ambulame", "shape": "van", "class": HEAVY, "mass": 2650, "hp": 210, "top": 96, "tank": 35.0, "mpg": 13, "trunk": 900, "glove": 10, "seats": 2, "cyl": 8, "rough": 0.6, "driven": "r",
 		"wild": ["white"], "look": {"bar": true, "stripe": "orange", "words": "AMBULANCE"}, "lot": [0, 0, 0, 1]},
-	"upset": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 2400, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r",
+	"upset": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 5000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r",
 		"wild": ["brown"], "look": {"words": "UPSet"}, "lot": [0, 0, 0, 2]},
-	"fedup": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 2400, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r",
+	"fedup": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 5000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r",
 		"wild": ["white"], "look": {"stripe": "plum", "words": "FedUp"}, "lot": [0, 0, 0, 2]},
+	# --- to move a household in, or into: sizes, weights and loads of the real ones
+	"u_howl": {"n": "U-Howl 15 Foot Moving Truck", "shape": "moving_truck", "class": HEAVY, "mass": 3760, "hp": 305, "top": 80, "tank": 40.0, "mpg": 10, "trunk": 6385, "glove": 12, "seats": 2, "cyl": 8, "rough": 0.52, "driven": "r",
+		"wild": ["white"], "look": {"two": "orange"}, "lot": [0.7, 0.8, 0.4, 2]},
+	"u_howl_big": {"n": "U-Howl 26 Foot Super Howler", "shape": "big_moving_truck", "class": HEAVY, "mass": 6040, "hp": 320, "top": 72, "tank": 60.0, "mpg": 9, "trunk": 12859, "glove": 14, "seats": 2, "cyl": 10, "rough": 0.50, "driven": "r",
+		"wild": ["white"], "look": {"two": "orange"}, "lot": [0.2, 0.4, 0.2, 1.2]},
+	"penskunk": {"n": "Penskunk Rental Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+		"wild": ["skunk"], "look": {"fairing": true}, "lot": [0.4, 0.5, 0.2, 1.5]},
+	"allmart_truck": {"n": "All-Mart Delivery Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+		"wild": ["white"], "look": {"fairing": true, "two": "blue"}, "lot": [0, 0, 0, 1]},
+	"weijer_truck": {"n": "Weijer Delivery Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+		"wild": ["white"], "look": {"fairing": true, "two": "red"}, "lot": [0, 0, 0, 1]},
+	"blunder": {"n": "Blunder Bread Truck", "shape": "long_step_van", "class": HEAVY, "mass": 4200, "hp": 200, "top": 74, "tank": 40.0, "mpg": 10, "trunk": 7000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.52, "driven": "r",
+		"wild": ["white"], "look": {}, "lot": [0, 0, 0, 1]},
+	"postal": {"n": "Postal Disservice Truck", "shape": "long_step_van", "class": HEAVY, "mass": 4200, "hp": 200, "top": 74, "tank": 40.0, "mpg": 10, "trunk": 7000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.52, "driven": "r",
+		"wild": ["white"], "look": {}, "lot": [0, 0, 0, 1]},
+	"scamazon": {"n": "Dodgy PooMaster", "shape": "tall_van", "class": HEAVY, "mass": 2290, "hp": 280, "top": 98, "tank": 24.0, "mpg": 15, "trunk": 3880, "glove": 10, "seats": 2, "cyl": 6, "rough": 0.55, "driven": "f",
+		"wild": ["slate"], "look": {"grille": "cross"}, "lot": [0.8, 1.2, 0.3, 3]},
+	"poomaster": {"n": "Dodgy PooMaster", "shape": "tall_van", "class": HEAVY, "mass": 2290, "hp": 280, "top": 98, "tank": 24.0, "mpg": 15, "trunk": 3880, "glove": 10, "seats": 2, "cyl": 6, "rough": 0.55, "driven": "f",
+		"wild": ["white", "white", "silver", "navy", "white", "red"], "look": {"grille": "cross"}, "lot": [1.6, 1.6, 1.6, 3]},
 }
 
 ## Flat, a little faded paint (sRGB).
@@ -106,12 +231,37 @@ const COLORS := {
 	"green": Color(0.15, 0.29, 0.21), "teal": Color(0.14, 0.42, 0.42), "sky": Color(0.42, 0.57, 0.68), "blue": Color(0.17, 0.29, 0.52),
 	"navy": Color(0.13, 0.17, 0.30), "plum": Color(0.35, 0.18, 0.42), "orange": Color(0.78, 0.34, 0.10), "brown": Color(0.29, 0.19, 0.12),
 	"trooper": Color(0.12, 0.27, 0.58), "taxi": Color(0.84, 0.60, 0.08),
+	"skunk": Color(0.86, 0.70, 0.10), "slate": Color(0.15, 0.20, 0.25),
 }
-const SAID := {"trooper": "blue", "taxi": "yellow", "sky": "light blue", "navy": "dark blue"}
+const SAID := {"trooper": "blue", "taxi": "yellow", "sky": "light blue", "navy": "dark blue", "skunk": "yellow", "slate": "dark gray"}
 
 
 static func shape(kind: String) -> Dictionary:
 	return SHAPES[ALL[kind].shape]
+
+
+## The room in the back of a kind, in the frame of the car (forward is -Z, y from the street), its floor at the bottom. Nothing for
+## those without.
+static func hold(kind: String) -> AABB:
+	var s := shape(kind)
+	if not s.has("cargo"):
+		return AABB()
+	var c: Dictionary = s.cargo
+	return AABB(Vector3(-float(c.half), c.floor, float(c.from) - float(s.long) * 0.5), Vector3(float(c.half) * 2.0, float(c.top) - float(c.floor), float(c.to) - float(c.from)))
+
+
+## And the shelf over the cab that some trucks have. It is open to the room behind it.
+static func loft(kind: String) -> AABB:
+	var s := shape(kind)
+	if not s.has("loft"):
+		return AABB()
+	var c: Dictionary = s.cargo
+	return AABB(Vector3(-float(c.half), s.loft.floor, float(s.loft.from) - float(s.long) * 0.5), Vector3(float(c.half) * 2.0, float(c.top) - float(s.loft.floor), float(c.from) - float(s.loft.from)))
+
+
+## Can one walk into its back?
+static func walk_in(kind: String) -> bool:
+	return shape(kind).has("cargo")
 
 
 ## Two, or four?
@@ -128,7 +278,7 @@ static func paint(kind: String, look: int) -> Color:
 static func title(kind: String, look: int) -> String:
 	var list: Array = ALL[kind].wild
 	var c: String = list[posmod(look, list.size())]
-	return "%s %s" % [String(SAID.get(c, c)).capitalize().replace("Light Blue", "Light blue").replace("Dark Blue", "Dark blue"), ALL[kind].n]
+	return "%s %s" % [String(SAID.get(c, c)).capitalize().replace("Light Blue", "Light blue").replace("Dark Blue", "Dark blue").replace("Dark Gray", "Dark gray"), ALL[kind].n]
 
 
 ## A kind for a place: 0 a house in town, 1 the suburbs, 2 the country, 3 the open road. r from 0 to 1.

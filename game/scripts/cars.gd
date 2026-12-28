@@ -9,6 +9,7 @@ const NEAR := 40.0                   ## and with everything on them up to here
 const SHADOWS := 90.0                ## they cast a shadow up to here
 const SOLID := 65.0                  ## something to bump into up to here
 const LIVE := 8.5                    ## a real car up to here, farther ahead of somebody who drives
+const AJAR := 45.0                   ## and one with an open back up to here: one sees into it
 const CELL := 100.0
 const TIRES := 32                    ## collision layer (bit) of the wheels of cars: only bullets ask for it
 const POSE_TIME := 1500              ## microseconds a frame for finding out how they stand
@@ -23,6 +24,7 @@ var glass := ShaderMaterial.new()
 var plain := ShaderMaterial.new()    ## for single pieces: wheels, steering wheels
 var records := {}                    ## id -> see _add()
 var live := {}                       ## id -> Car
+var _open := {}                      ## ids of those whose back is open
 var _cells := {}                     ## Vector2i -> {id: true}
 var _tiles := {}                     ## the tiles whose cars are here
 var _to_pose: Array = []             ## ids
@@ -133,6 +135,8 @@ func bring_back(it: Dictionary, s: CarState) -> void:
 	r.state = s
 	r.y = it.y
 	r.basis = it.basis
+	if s.open:
+		_open[it.id] = true
 
 
 func _cell(w: Vector2) -> Vector2i:
@@ -342,12 +346,15 @@ func _wake(here: Vector2) -> void:
 			continue
 		if menu != null and menu.car == c:
 			continue
-		if far > reach + 5.0:
+		if far > (AJAR if c.roomy and c.state.open else reach) + 5.0 + _longer(c.state.kind):
 			_sleep(c)
-	for r: Dictionary in around(ahead, reach + 1.0):
-		if live.has(r.id) or r.basis == null or not _model(r.kind):
+	for r: Dictionary in around(ahead, reach + 4.0):
+		if live.has(r.id) or r.basis == null or ahead.distance_to(r.w) > reach + 1.0 + _longer(r.kind) or not _model(r.kind):
 			continue
 		make_live(r)
+	for id: String in _open:
+		if not live.has(id) and records.has(id) and records[id].basis != null and here.distance_to(records[id].w) < AJAR and _model(records[id].kind):
+			make_live(records[id])
 	# Whatever something fast is about to hit has to be free to move.
 	if fast > 2.5:
 		var mine := player.vehicle.global_position
@@ -357,6 +364,19 @@ func _wake(here: Vector2) -> void:
 				c.freeze = false
 				c._still = -0.6
 				c.state.touched = true
+
+
+## How much farther than with a car its ends are from its middle.
+static func _longer(kind: String) -> float:
+	return maxf(float(CarCatalog.shape(kind).long) * 0.5 - 2.8, 0.0)
+
+
+## Somebody opened or shut the back of one.
+func opened(c: Car) -> void:
+	if c.state.open:
+		_open[c.state.id] = true
+	else:
+		_open.erase(c.state.id)
 
 
 func make_live(r: Dictionary) -> Car:
@@ -415,6 +435,10 @@ func _make_solid(here: Vector2) -> void:
 			var cs := CollisionShape3D.new()
 			cs.shape = s
 			body.add_child(cs)
+		if CarCatalog.walk_in(r.kind) and state_of(r).has("trunk"):
+			var gate := CollisionShape3D.new()
+			gate.shape = Car.gate_of(r.kind)
+			body.add_child(gate)
 		body.set_meta("car", r.id)
 		body.add_child(Car.tires_of(r.kind, r.id))
 		body.transform = Transform3D(r.basis, world.to_scene(r.w, r.y))
@@ -437,7 +461,7 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 	if r.is_empty():
 		return
 	var s := state_of(r)
-	var node := collider as Node3D
+	var node: Node3D = live.get(r.id, collider)
 	var p := node.to_local(at)
 	var sh := CarCatalog.shape(r.kind)
 	var from_front := p.z + float(sh.long) * 0.5
@@ -445,6 +469,21 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 	var out := []
 	s.touched = true
 	r.erase("shown")
+	if sh.has("cargo") and from_front > float(sh.get("cab", sh.cargo.from)):
+		# The walls of the back take it, or what is under and behind them.
+		if from_front > float(sh.long) - 0.15:
+			if p.y < float(sh.cargo.floor) + 0.55 and absf(p.x) > float(sh.wide) * 0.5 - 0.36:
+				out = s.hurt("tail_" + side, 100.0)
+			else:
+				s.hurt("trunk", 3.0 * hard)
+		elif p.y < float(sh.cargo.floor) - 0.1:
+			if Vector2(from_front - float(sh.axle) - float(sh.base), p.y - float(sh.r)).length() < float(sh.r):
+				out = s.hurt("tire_r" + side, 100.0 * hard)
+			else:
+				s.hurt("gas_tank", 12.0 * hard)
+		_struck(r, out, at, way)
+		return
+	var tall := float(sh.get("head", sh.high))
 	var belt := lerpf(sh.cowl, sh.deck, clampf((from_front - float(sh.s_cowl)) / (float(sh.s_glass) - float(sh.s_cowl)), 0.0, 1.0))
 	if p.y > belt + 0.03 and from_front > float(sh.s_cowl) - 0.05:
 		var which := ""
@@ -456,7 +495,7 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 			which = "win_f" + side
 		else:
 			which = "win_r" + side
-		if s.has(which) and p.y < float(sh.high) - 0.12:
+		if s.has(which) and p.y < tall - 0.12:
 			out = s.hurt(which, 60.0 * hard)
 	else:
 		for k in 2:
@@ -481,6 +520,10 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 				s.hurt("door_%s%s" % ["f" if from_front < float(sh.s_door[1]) else "r", side], 7.0 * hard)
 			else:
 				s.hurt("gas_tank", 12.0 * hard)
+	_struck(r, out, at, way)
+
+
+func _struck(r: Dictionary, out: Array, at: Vector3, way: Vector3) -> void:
 	if "glass" in out:
 		bullets.noise("glass", at, 0.0)
 		bullets.puff(at, -way.normalized(), Color(0.75, 0.82, 0.85), 18, 2.5)
@@ -564,7 +607,7 @@ func gift(here: Vector2) -> Car:
 static func make_good(s: CarState) -> void:
 	for p: String in s.parts:
 		s.parts[p] = maxf(s.parts[p], 72.0)
-	s.fuel = float(s.info().tank) * 0.6
+	s.fuel = s.tank() * 0.6
 	s.charge = 0.9
 	s.locked = false
 	s.key_at = "ignition"
@@ -574,7 +617,7 @@ static func make_good(s: CarState) -> void:
 	s.blood = 0.0
 	s.glove = s.glove.filter(func(it): return it.id != "car_key")
 	s.trunk = [Items.make("screwdriver"), Items.make("wrench"), Items.make("lug_wrench"), Items.make("jack"), Items.make("gas_can", {"fuel": 2.5}),
-		Items.make("tire", {"class": s.info()["class"], "cond": 80}), Items.make("duct_tape", {"n": 2})]
+		Items.make("tire", {"class": s.info()["class"], "cond": 80, "q": CarState.FACTORY}), Items.make("duct_tape", {"n": 2})]
 	s.touched = true
 
 

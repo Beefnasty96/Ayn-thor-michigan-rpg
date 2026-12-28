@@ -11,6 +11,8 @@ const CHARGING := 1.0 / 240.0
 const CRANK := 1.05                  ## seconds one try to start takes
 const KILLS := 9.0                   ## m/s: a zombie hit faster than this dies, 20 mph
 const BREAKS := 3.6                  ## and this breaks its legs
+const STEEP := 0.34                  ## how steep a ramp is on level ground, radians
+const RAMP := 0.90                   ## and how wide
 
 signal said(what: String)
 signal banged(dv: float)            ## speed it lost in one blow, m/s
@@ -46,7 +48,15 @@ var _hit := {}                       ## zombie -> seconds until it can be hit ag
 var _turned := 0.0
 var _r := 0.3
 var _limp := 0.0
-var _doors := {}                     ## what stands open: name -> {"node", "at", "to", "axis"}
+var _tuned := 0.0                    ## seconds since its numbers were made to fit the wear
+var _doors := {}                     ## what stands open: name -> {"nodes": [[node, how far it turns], ...], "at", "to", "axis", "roll"}
+var roomy := false                   ## one can walk into its back
+var hold := AABB()                   ## the room there and the shelf over the cab, see CarCatalog.hold()
+var loft := AABB()
+var _gate: CollisionShape3D          ## its door, while it is shut
+var _ramp: StaticBody3D
+var _slid := 0.0                     ## how far the ramp is out, 0 to 1
+var _dome: OmniLight3D
 
 
 func make(s: CarState, manager: Cars) -> void:
@@ -58,6 +68,9 @@ func make(s: CarState, manager: Cars) -> void:
 	long = sh.long
 	half = float(sh.wide) * 0.5
 	high = sh.high
+	roomy = CarCatalog.walk_in(s.kind)
+	hold = CarCatalog.hold(s.kind)
+	loft = CarCatalog.loft(s.kind)
 	_r = sh.r
 	wheelbase = sh.base
 	travel = 0.20 if float(sh.low) < 0.3 else 0.26
@@ -69,14 +82,14 @@ func make(s: CarState, manager: Cars) -> void:
 	hold_view = 0.8
 	step_off = half + 0.55
 	reach = 1.25
-	max_steer = deg_to_rad(33)
+	max_steer = deg_to_rad(33 if long < 7.0 else 42)       # or a long truck would never get around a corner
 	top_speed = float(i.top) * CarCatalog.MPH
 	power = float(i.hp) * CarCatalog.HP * 0.82
 	grip_dirt = 0.46 + 0.34 * float(i.rough)
 	chase = Vector3(0, high * 0.80 + 0.25, long * 0.95 + 2.3)
 	var hips := CarMaker.seat_of(s.kind, 0)
 	seat = Vector3(hips.x, 0.0, hips.z)
-	eye = Vector3(hips.x, minf(hips.y + 0.66, high - 0.17), hips.z - 0.06)
+	eye = Vector3(hips.x, minf(hips.y + 0.66, float(sh.get("head", high)) - 0.17), hips.z - 0.06)
 	center_of_mass = Vector3(0, lerpf(_r, float(sh.cowl), 0.36), 0)
 	for k in 4:
 		var w := Wheel.new()
@@ -87,15 +100,22 @@ func make(s: CarState, manager: Cars) -> void:
 	refresh()
 
 
-## Everything that follows from the state of its parts: how it is sprung, holds the road, pulls and stops.
+## Everything that follows from the state of its parts: how it is sprung, holds the road, pulls and stops, and how it shows.
 func refresh() -> void:
+	_tune()
+	if is_inside_tree():
+		_look_right(true)
+
+
+func _tune() -> void:
+	_tuned = 0.0
 	var i := state.info()
 	var sh := CarCatalog.shape(state.kind)
 	mass = float(i.mass) + state.weight_in() * CarCatalog.KG
 	drive_force = mass * clampf(2.6 + float(i.hp) / float(i.mass) * 17.0, 3.4, 6.2) * state.power()
 	power = float(i.hp) * CarCatalog.HP * 0.82 * state.power()
 	brake_force = mass * 9.0
-	corner_g = 7.6
+	corner_g = 0.0
 	var g := 9.8 * gravity_scale
 	var front := float(sh.axle) - long * 0.5
 	var rear := front + float(sh.base)
@@ -109,14 +129,13 @@ func refresh() -> void:
 		wh.spring = load / sag
 		wh.damping = 2.0 * lerpf(0.10, 0.42, good) * sqrt(wh.spring * load / g)
 		wh.grip = state.grip(name_)
+		corner_g += 7.6 * maxf(wh.grip, 1.0) * (0.80 + 0.20 * good) * 0.25
 		wh.brake = state.brakes(name_)
 		var tire: float = state.parts.get("tire_" + name_, -1.0)
 		wh.radius = _r if tire > 0.0 else _r * (0.86 if tire == 0.0 else 0.62)
-		wh.mount = Vector3((-1.0 if k % 2 == 0 else 1.0) * CarMaker.track_of(state.kind), _r + travel - sag, front if k < 2 else rear)
+		wh.mount = Vector3((-1.0 if k % 2 == 0 else 1.0) * CarMaker.track_of(state.kind, k > 1), _r + travel - sag, front if k < 2 else rear)
 		if wh.drop == 0.0:
 			wh.drop = travel - sag
-	if is_inside_tree():
-		_look_right(true)
 
 
 func _ready() -> void:
@@ -128,6 +147,10 @@ func _ready() -> void:
 		var cs := CollisionShape3D.new()
 		cs.shape = shape
 		add_child(cs)
+	if roomy:
+		_gate = CollisionShape3D.new()
+		_gate.shape = gate_of(state.kind)
+		add_child(_gate)
 	add_child(tires_of(state.kind, state.id))
 	var m := CarMaker.of(state.kind)
 	_show = _one(m.near)
@@ -147,6 +170,10 @@ func _ready() -> void:
 		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(w)
 		_wheel_nodes.append(w)
+		if k > 1 and CarCatalog.shape(state.kind).form == "truck":
+			var twin := w.duplicate() as MeshInstance3D
+			twin.position.x = -CarMaker.TWIN
+			w.add_child(twin)
 	_steer_at = CarMaker.wheel_of(state.kind)
 	_steering = Node3D.new()
 	add_child(_steering)
@@ -158,6 +185,8 @@ func _ready() -> void:
 	_steering.position = _steer_at.origin
 	_look_right(true)
 	_animate(0.0)
+	if roomy and state.open:
+		_open_back.call_deferred(true)       # once it stands where it belongs
 
 
 ## A mesh as one of many: only those have custom data.
@@ -174,9 +203,11 @@ static func _one(mesh: Mesh) -> MultiMesh:
 	return mm
 
 
-## Hull of the body and of the cabin, for one kind. Shared.
+## Hull of the body and of the cabin, for one kind; those with a room in the back are hollow there. Shared.
 static var _shapes := {}
 static func shapes_of(kind: String) -> Array:
+	if not _shapes.has(kind) and CarCatalog.walk_in(kind):
+		_shapes[kind] = _hollow(kind)
 	if not _shapes.has(kind):
 		var s := CarCatalog.shape(kind)
 		var l: float = float(s.long) * 0.5
@@ -201,6 +232,78 @@ static func shapes_of(kind: String) -> Array:
 	return _shapes[kind]
 
 
+static func _hull(points: Array) -> ConvexPolygonShape3D:
+	var h := ConvexPolygonShape3D.new()
+	h.points = PackedVector3Array(points)
+	return h
+
+
+static func _slab(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> ConvexPolygonShape3D:
+	return _hull([Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x0, y1, z1), Vector3(x1, y1, z1)])
+
+
+## The door of the back.
+static func gate_of(kind: String) -> Shape3D:
+	var s := CarCatalog.shape(kind)
+	var c: Dictionary = s.cargo
+	var l := float(s.long) * 0.5
+	return _slab(-float(c.half), c.half, c.floor, c.lintel, float(c.to) - 0.04 - l, float(s.long) - 0.07 - l)
+
+
+static func _hollow(kind: String) -> Array:
+	var s := CarCatalog.shape(kind)
+	var c: Dictionary = s.cargo
+	var l := float(s.long) * 0.5
+	var truck: bool = s.form == "truck"
+	var w: float = float(s.get("cab_wide", s.wide)) * 0.5 - 0.03
+	var low := float(s.low) + 0.07
+	var head: float = s.head
+	var end: float = float(s.cab) if truck else float(c.from) - 0.05
+	var out := []
+	# The front of it: body and cabin.
+	var body := []
+	var cabin := []
+	for side: float in [-1.0, 1.0]:
+		body.append_array([Vector3(side * (w - 0.05), low, -l + float(s.axle) - 0.1), Vector3(side * (w - 0.05), low, end - l), Vector3(side * (w - 0.08), low + 0.18, -l), Vector3(side * w, low + 0.25, -l + 0.4),
+			Vector3(side * (w - 0.10), s.nose, -l + 0.05), Vector3(side * (w - 0.06), s.cowl, float(s.s_cowl) - l), Vector3(side * (w - 0.04), s.cowl, end - l)])
+		cabin.append_array([Vector3(side * (w - 0.06), float(s.cowl) - 0.1, float(s.s_cowl) - l), Vector3(side * (w - 0.06), float(s.cowl) - 0.1, end - l),
+			Vector3(side * (w - 0.12), head - 0.02, float(s.s_roof) - l), Vector3(side * (w - 0.12), head - 0.02, end - l)])
+	out.append_array([_hull(body), _hull(cabin)])
+	var x: float = c.half
+	var wide := float(s.wide) * 0.5 - (0.0 if truck else 0.03)
+	var z0 := float(c.from) - l
+	var z1 := l - 0.03
+	var f: float = c.floor
+	var t: float = c.top
+	var top: float = s.high
+	var up: float = s.loft.floor if s.has("loft") else top
+	out.append_array([_slab(-wide, wide, f - 0.13, f, z0 - 0.05, z1), _slab(-wide, -x, f - 0.13, top, z0 - 0.05, z1), _slab(x, wide, f - 0.13, top, z0 - 0.05, z1),
+		_slab(-wide, wide, t, top, z0 - 0.05, z1), _slab(-x, x, c.lintel, t + 0.02, float(c.to) - l, z1), _slab(-wide, wide, f - 0.13, up, z0 - 0.06, z0)])
+	if truck:
+		out.append(_slab(-0.5, 0.5, f - 0.34, f - 0.12, end - l - 0.2, z1))
+	else:
+		out.append(_slab(-wide + 0.05, wide - 0.05, low, f - 0.10, z0 - 0.1, z1))
+		# What is over the cabin of a van.
+		var above := []
+		for side: float in [-1.0, 1.0]:
+			above.append_array([Vector3(side * (wide - 0.05), head - 0.05, float(s.s_roof) - l), Vector3(side * (wide - 0.05), head - 0.05, z0), Vector3(side * (wide - 0.08), top - 0.03, float(s.s_roof) + float(s.brow) - l), Vector3(side * (wide - 0.08), top - 0.03, z0)])
+		out.append(_hull(above))
+		if f < float(s.r) * 2.0 + 0.10:
+			var well := CarMaker.well(kind)
+			var at := float(s.axle) + float(s.base) - l
+			for side: float in [-1.0, 1.0]:
+				out.append(_slab(well.x if side > 0.0 else -x, x if side > 0.0 else -well.x, f, well.y, at - well.z, at + well.z))
+	if s.has("loft"):
+		var a := float(s.loft.from) - l
+		var sole: float = s.loft.floor
+		out.append_array([_slab(-wide, wide, sole - 0.06, sole, a - 0.06, z0), _slab(-wide, wide, sole - 0.06, top, a - 0.06, a), _slab(-wide, -x, sole, top, a, z0), _slab(x, wide, sole, top, a, z0), _slab(-wide, wide, t, top, a - 0.06, z0)])
+	for e: Array in c.get("shelves", []):
+		for h: float in e[4]:
+			var x0 := float(e[0]) * (x - float(e[3]))
+			out.append(_slab(minf(x0, float(e[0]) * x), maxf(x0, float(e[0]) * x), f + h - 0.03, f + h, float(e[1]) - l, float(e[2]) - l))
+	return out
+
+
 ## The wheels, for bullets only: the body stands clear of the ground without them.
 static func tires_of(kind: String, id: String) -> StaticBody3D:
 	var s := CarCatalog.shape(kind)
@@ -216,7 +319,7 @@ static func tires_of(kind: String, id: String) -> StaticBody3D:
 		var cs := CollisionShape3D.new()
 		cs.shape = disc
 		cs.rotation.z = PI * 0.5
-		cs.position = Vector3((float(s.wide) * 0.5 - 0.14) * (-1.0 if k % 2 == 0 else 1.0), s.r, float(s.axle) - float(s.long) * 0.5 + (float(s.base) if k > 1 else 0.0))
+		cs.position = Vector3((CarMaker.track_of(kind, k > 1) + 0.005) * (-1.0 if k % 2 == 0 else 1.0), s.r, float(s.axle) - float(s.long) * 0.5 + (float(s.base) if k > 1 else 0.0))
 		body.add_child(cs)
 	return body
 
@@ -252,6 +355,8 @@ func mount_rider(who: Node3D) -> void:
 	if who is Player:
 		add_collision_exception_with(who as Player)
 	noise("door", -8.0)
+	if state.open:
+		open_back(false)
 	shut_all()
 
 
@@ -295,7 +400,7 @@ func start() -> void:
 			said.emit("There is no battery in it." if not state.has("battery") else "Click. The battery is dead.")
 			return
 	state.touched = true
-	state.charge = maxf(state.charge - CarState.START, 0.0)
+	state.charge = maxf(state.charge - CarState.START * float(CarState.DRAINS[state.made("battery")]), 0.0)
 	cranking = CRANK
 	_sound_on()
 	_motor.stream = CarSound.get_sound("starter")
@@ -488,14 +593,7 @@ func _burn(delta: float) -> void:
 		state.fuel -= (miles / float(state.info().mpg) * hard + IDLE_GPH / 3600.0 * delta / THIRST) * THIRST * lerpf(1.35, 1.0, clampf(state.good("engine") / 70.0, 0.0, 1.0))
 		if state.has("battery"):
 			state.charge = minf(state.charge + CHARGING * delta * clampf(state.good("battery") / 40.0, 0.1, 1.0), 1.0)
-		# Wear: tires on the road, a little of everything else.
-		var worn := absf(speed) * delta
-		for k in 4:
-			var t: String = "tire_" + String(CarState.WHEELS[k])
-			if state.parts.get(t, -1.0) > 0.0:
-				state.parts[t] = maxf(state.parts[t] - worn * (0.00012 + 0.004 * wheels[k].slip * float(on_road)), 0.0)
-				if state.parts[t] == 0.0:
-					_flat()
+		_wear(delta)
 		if not (state.has("battery") and state.has("gas_tank")):
 			state.fuel = minf(state.fuel, 0.0) if not state.has("gas_tank") else state.fuel
 		if state.fuel <= 0.0:
@@ -503,11 +601,28 @@ func _burn(delta: float) -> void:
 			_run(false)
 			said.emit("Out of gas.")
 	elif lights and state.charge > 0.0:
-		state.charge = maxf(state.charge - LAMPS * delta, 0.0)
+		state.charge = maxf(state.charge - LAMPS * float(CarState.DRAINS[state.made("battery")]) * delta, 0.0)
 	# A holed tank drips.
 	if state.fuel > 0.0 and state.good("gas_tank") < 15.0:
 		state.fuel = maxf(state.fuel - delta * 0.004, 0.0)
 		state.touched = true
+
+
+## Use wears a car: the tires on the road, the brakes when it stops, the rest slowly.
+func _wear(delta: float) -> void:
+	var meters := absf(speed) * delta
+	for k in 4:
+		var w: String = CarState.WHEELS[k]
+		if state.wear("tire_" + w, meters * (float(CarState.WEAR_ROLL.tire) + CarState.WEAR_SLIDE * wheels[k].slip * float(on_road))):
+			_flat()
+		if brake > 0.05 and speed > 0.8:
+			state.wear("brake_" + w, meters * CarState.WEAR_BRAKE * brake)
+		state.wear("susp_" + w, meters * float(CarState.WEAR_ROLL.susp) * (1.0 if on_road else 3.0))
+	for p: String in CarState.WEAR_RUN:
+		state.wear(p, delta * float(CarState.WEAR_RUN[p]) * (0.5 + gas if p == "engine" else 1.0))
+	_tuned += delta
+	if _tuned > 4.0:
+		_tune()
 
 
 func _flat() -> void:
@@ -564,7 +679,7 @@ func _feel_crash(delta: float) -> void:
 	var flat := Vector3(dv.x, 0, dv.z)
 	if dv.y > 6.5 and _was.y < -6.0:
 		for w: String in CarState.WHEELS:
-			state.hurt("susp_" + w, (dv.y - 5.0) * randf_range(3.0, 7.0))
+			state.bang("susp_" + w, (dv.y - 5.0) * randf_range(3.0, 7.0))
 		noise("crash", -8.0, Vector3(0, 0.2, 0))
 		banged.emit(dv.y)
 		refresh()
@@ -662,13 +777,13 @@ func _strike(z: ZombieShow, p: Vector3, v: float) -> void:
 	state.blood = minf(state.blood + 0.05 + 0.03 * amount, 1.0)
 	var ahead := p.z < 0.0
 	if v > 3.0:
-		state.hurt("hood" if ahead else "trunk", v * randf_range(0.12, 0.42))
+		state.bang("hood" if ahead else "trunk", v * randf_range(0.12, 0.42))
 		if randf() < 0.05 * v * 0.3:
-			state.hurt(["head_l", "head_r"][randi() % 2] if ahead else ["tail_l", "tail_r"][randi() % 2], v * 4.0)
+			state.bang(["head_l", "head_r"][randi() % 2] if ahead else ["tail_l", "tail_r"][randi() % 2], v * 4.0)
 		if ahead and state.good("hood") <= 0.0:
-			state.hurt("engine", v * randf_range(0.1, 0.35))
+			state.bang("engine", v * randf_range(0.1, 0.35))
 		if randf() < v * 0.006:
-			for w in state.hurt("windshield", v * 3.0):
+			for w in state.bang("windshield", v * 3.0):
 				bullets.noise("glass", at, -2.0)
 		state.dents[0 if ahead else 1] = minf(state.dents[0 if ahead else 1] + v * 0.008, 3.0)
 	_look_right(true)
@@ -710,8 +825,20 @@ func _look_right(all := false) -> void:
 		add_child(_lamp)
 	if _lamp != null:
 		_lamp.visible = burn
-		_lamp.light_energy = 6.0 if state.has("head_l") and state.has("head_r") else 3.2
+		_lamp.light_energy = 6.0 * state.shine()
+		_lamp.spot_range = 48.0 * sqrt(clampf(state.shine() * (1.0 if state.has("head_l") and state.has("head_r") else 2.0), 0.3, 2.0))
 		_lamp.position.x = 0.0 if state.has("head_l") and state.has("head_r") else (-half * 0.7 if state.has("head_l") else half * 0.7)
+	if roomy and shining() != (_dome != null and _dome.visible):
+		if _dome == null:
+			_dome = OmniLight3D.new()
+			_dome.light_color = Color(1.0, 0.95, 0.84)
+			_dome.light_specular = 0.0
+			_dome.omni_range = hold.size.z * 0.5 + 1.6
+			_dome.omni_attenuation = 0.9
+			_dome.light_energy = 1.5
+			_dome.position = hold.get_center() + Vector3.UP * (hold.size.y * 0.5 - 0.12)
+			add_child(_dome)
+		_dome.visible = shining()
 
 
 func _pose(delta: float) -> void:
@@ -789,7 +916,9 @@ func swing(part: String, open: bool) -> void:
 			hinge = Vector3(0, float(s.cowl), float(s.s_cowl) - 0.1 - l)
 			wide = 1.0
 		"trunk":
-			if s.form == "sedan":
+			if roomy:
+				hinge = Vector3(0, s.cargo.lintel, l - 0.08)
+			elif s.form == "sedan":
 				hinge = Vector3(0, float(s.deck), float(s.s_glass) + 0.05 - l)
 				wide = -1.15
 			elif s.form == "pickup":
@@ -811,12 +940,26 @@ func swing(part: String, open: bool) -> void:
 			which.erase(w)
 	if which.is_empty():
 		return
+	var nodes := []
+	if roomy and part == "trunk" and s.cargo.door == "barn":
+		for side: float in [-1.0, 1.0]:
+			var at := Vector3(side * (float(s.cargo.half) - 0.05), 0.6, l - 0.05)
+			nodes.append([_leaf(which, at, side), 1.9 * side])
+		axis = Vector3.UP
+	else:
+		nodes.append([_leaf(which, hinge), wide])
+	_doors[part] = {"nodes": nodes, "at": 0.0, "to": 1.0, "axis": axis, "roll": roomy and part == "trunk" and s.cargo.door == "roll"}
+	_look_right(true)
+
+
+## A part of the model on its own, that turns about a place on the car.
+func _leaf(which: Array, hinge: Vector3, side := 0.0) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.use_custom_data = true
-	mm.mesh = CarMaker.piece(state.kind, which, hinge)
+	mm.mesh = CarMaker.piece(state.kind, which, hinge, side)
 	mm.mesh.surface_set_material(0, cars.solid)
 	if mm.mesh.get_surface_count() > 1:
 		mm.mesh.surface_set_material(1, cars.glass)
@@ -829,27 +972,187 @@ func swing(part: String, open: bool) -> void:
 	node.position = hinge
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
-	_doors[part] = {"node": node, "at": 0.0, "to": 1.0, "axis": axis, "wide": wide}
-	_look_right(true)
+	return node
 
 
 func _swing(delta: float) -> void:
 	for part: String in _doors.keys():
 		var d: Dictionary = _doors[part]
-		d.at = move_toward(d.at, d.to, delta * 2.6)
-		(d.node as Node3D).basis = Basis(d.axis, smoothstep(0.0, 1.0, float(d.at)) * float(d.wide))
+		if d.at != d.to:
+			d.at = move_toward(d.at, d.to, delta * (1.6 if d.roll else 2.6))
+			var f := smoothstep(0.0, 1.0, float(d.at))
+			for e: Array in d.nodes:
+				# (A door that rolls up becomes ever shorter.)
+				(e[0] as Node3D).basis = Basis.from_scale(Vector3(1.0, lerpf(1.0, 0.03, f), 1.0)) if d.roll else Basis(d.axis, f * float(e[1]))
 		if d.at == 0.0 and d.to == 0.0:
 			_drop_leaf(part)
 			noise("door", -10.0)
+	if _ramp != null:
+		_slide(delta)
 
 
 func _drop_leaf(part: String) -> void:
 	if _doors.has(part):
-		(_doors[part].node as Node).queue_free()
+		for e: Array in _doors[part].nodes:
+			(e[0] as Node).queue_free()
 		_doors.erase(part)
 	_look_right(true)
 
 
 func shut_all() -> void:
 	for part: String in _doors:
-		_doors[part].to = 0.0
+		if part != "trunk" or not (roomy and state.open):
+			_doors[part].to = 0.0
+
+
+# ------------------------------------------------------------------ the room in the back
+
+## Is this place (of the world) in there?
+func aboard(p: Vector3) -> bool:
+	return roomy and (hold.grow(0.04).has_point(to_local(p)) or loft.size.x > 0.0 and loft.grow(0.04).has_point(to_local(p)))
+
+
+## Is there a door from the seats to the back? Not in trucks, where that is a box of its own.
+func has_hatch() -> bool:
+	return roomy and CarCatalog.shape(state.kind).form != "truck"
+
+
+## A place in there where somebody can stand, in the world: the first with room behind the seats.
+func standing_room() -> Vector3:
+	var p := Vector3(0.3, hold.position.y + 0.06, hold.position.z + 0.55)
+	for z: float in [0.55, 0.95, 1.4, 1.9, 2.5, 3.2]:
+		for x: float in [0.32, 0.0, -0.3]:
+			var at := Vector3(x, hold.position.y + 0.06, hold.position.z + z)
+			if z < hold.size.z - 0.4 and cars.player.fits(to_global(at)):
+				return to_global(at)
+	return to_global(p)
+
+
+## Stand still at once: somebody gets up from the wheel to walk about in it.
+func settle() -> void:
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	freeze = true
+
+
+## Is there nothing between it and the street?
+func gapes() -> bool:
+	return roomy and (state.open or not state.has("trunk"))
+
+
+## The closed truck in whose back somebody stands, or null.
+static func shut_in(who: Node3D) -> Car:
+	for c: Car in who.get_tree().get_nodes_in_group("cars"):
+		if c.roomy and not c.gapes() and c.aboard(who.global_position + Vector3.UP * 0.3):
+			return c
+	return null
+
+
+## Why its door can't be shut, "" if it can.
+func why_open() -> String:
+	if state.has("trunk") and state.good("trunk") <= 0.0:
+		return "The door is broken. Mend it first."
+	if cars == null or cars.player == null or cars.player.vehicle == self:
+		return ""
+	var p := to_local(cars.player.global_position)
+	if absf(p.x) < half and absf(p.z - long * 0.5) < 0.42 and p.y > -0.5:
+		return "You stand in the way."
+	return ""
+
+
+## The door in the back goes up and the ramp comes out, or the other way round.
+func open_back(on: bool) -> void:
+	if not roomy or state.open == on:
+		return
+	state.open = on
+	state.touched = true
+	_open_back(on)
+	noise("door", -4.0, Vector3(0, 1.2, long * 0.5))
+	if streamer != null:
+		streamer.openings.turns += 1             # there is a way in now, or none
+	if cars != null:
+		cars.opened(self)
+
+
+func _open_back(on: bool) -> void:
+	swing("trunk", on)
+	if on and _ramp == null and is_inside_tree():
+		_lay_ramp()
+	_mind_gate()
+	_look_right(true)
+
+
+func _mind_gate() -> void:
+	if _gate != null:
+		_gate.set_deferred("disabled", gapes())
+
+
+## It reaches from the edge of the floor to the ground behind, wherever that is.
+func _lay_ramp() -> void:
+	var from := Vector3(0, hold.position.y - 0.005, long * 0.5 - 0.02)
+	var far := hold.position.y / tan(STEEP)
+	var y := 0.0
+	# The ground where it will end.
+	var q := PhysicsRayQueryParameters3D.create(to_global(from + Vector3(0, 0.6, far)), to_global(from + Vector3(0, -hold.position.y - 1.6, far)), 1, [get_rid()])
+	if cars != null and cars.player != null:
+		q.exclude = [get_rid(), cars.player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		y = to_local(hit.position).y
+	var w := streamer.surface_at(streamer.to_world(to_global(from + Vector3(0, 0, far))), global_position.y + 1.0) if streamer != null else []
+	if not w.is_empty():
+		y = maxf(y, to_local(Vector3(global_position.x, w[0], global_position.z)).y) if not hit.is_empty() else to_local(Vector3(global_position.x, w[0], global_position.z)).y
+	var way := Vector3(0, y - from.y, far)
+	var size := way.length() + 0.12
+	_ramp = StaticBody3D.new()
+	_ramp.name = "Ramp"
+	_ramp.set_meta("car", state.id)
+	_ramp.add_collision_exception_with(self)
+	var plate := CollisionShape3D.new()
+	plate.shape = _slab(-RAMP * 0.5, RAMP * 0.5, -0.05, 0.0, 0.0, size)
+	_ramp.add_child(plate)
+	var show := MeshInstance3D.new()
+	show.mesh = CarMaker.ramp(RAMP, size)
+	show.material_override = cars.plain
+	show.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ramp.add_child(show)
+	_ramp.position = from
+	_ramp.rotation.x = -atan2(way.y, way.z)
+	add_child(_ramp)
+	_slid = 0.0
+	_slide(0.0)
+
+
+func _slide(delta: float) -> void:
+	var to := 1.0 if state.open else 0.0
+	if _slid == to and delta > 0.0:
+		if to == 0.0:
+			_ramp.queue_free()
+			_ramp = null
+		return
+	_slid = move_toward(_slid, to, delta * 1.8)
+	(_ramp.get_child(1) as Node3D).scale.z = maxf(_slid, 0.02)
+	(_ramp.get_child(0) as CollisionShape3D).disabled = _slid < 1.0
+	if _slid == 1.0 and streamer != null:
+		streamer.openings.turns += 1
+
+
+## What keeps those out who stand there (a place of the world): a part of it, "wall", or "" for nothing.
+func barrier(p: Vector3) -> String:
+	var at := to_local(p)
+	if rider == null:
+		return "wall" if at.z < long * 0.5 - 0.3 else "" if gapes() else "trunk"
+	var sh := CarCatalog.shape(state.kind)
+	if at.z < -long * 0.5 + 0.3:
+		return "windshield" if state.has("windshield") else ""
+	if at.z > float(sh.s_door[1]) - long * 0.5 + 0.4:
+		return "wall"
+	var win := "win_fl" if at.x < 0.0 else "win_fr"
+	return win if state.has(win) else ""
+
+
+## The door in the back was beaten in.
+func give_in() -> void:
+	state.parts["trunk"] = 0.0
+	open_back(true)
+	said.emit("They broke the back open.")

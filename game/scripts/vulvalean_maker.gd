@@ -993,7 +993,7 @@ func _vv_tirestack() -> void:
 	var y := 0.0
 	var wide := minf(0.23, r * 0.7)
 	while y + wide <= _h + 0.02:
-		thing("tire", {"class": int(r * 1000.0) % 3, "cond": 70})
+		thing("tire", {"class": int(r * 1000.0) % 3, "cond": 70, "q": int(r * 7000.0) % 2})
 		flat_tire(r + rng.randf_range(-0.02, 0.02), y, r + rng.randf_range(-0.02, 0.02), r * rng.randf_range(0.93, 0.99), wide, _d.get("rims", false))
 		done()
 		y += wide
@@ -1018,7 +1018,7 @@ func _vv_tirerack() -> void:
 		var rr := minf(r, room * 0.50)
 		while x + 0.20 < _w - 0.05:
 			if rng.randf() < 0.88:
-				thing("tire", {"class": k % 3, "cond": 100})
+				thing("tire", {"class": k % 3, "cond": 100, "q": [1, 0, 1, 2, 1, 0, 2, 1][int(x * 40.0) % 8]})
 				wheel(Vector3(x + 0.10, y + rr * 0.93, _dp * 0.5), rr * rng.randf_range(0.94, 1.0), 0.19, _d.get("rims", false))
 				done()
 			x += 0.215
@@ -1292,7 +1292,7 @@ func _vv_shelf() -> void:
 		if k == 0 and rng.randf() < 0.4 and _d.get("goods", "mix") != "oil":
 			var x := 0.30
 			while x < _w - 0.25:
-				thing("tire", {"class": 0, "cond": 100})
+				thing("tire", {"class": 0, "cond": 100, "q": 0})
 				flat_tire(x, y + 0.025, _dp * 0.5, minf(0.25, _dp * 0.45), 0.15)
 				done()
 				x += 0.55
@@ -1379,7 +1379,7 @@ func _vv_exhausts() -> void:
 			if z > _dp - 0.08:
 				break
 			var a := rng.randf_range(-0.08, 0.04)
-			thing("muffler", {"class": k % 3, "cond": 100})
+			thing("muffler", {"class": k % 3, "cond": 100, "q": q % 3})
 			bar([Vector3(a, y + 0.03, z), Vector3(_w * 0.55, y + 0.03, z), Vector3(_w * 0.65, y + 0.10, z), Vector3(_w - a, y + 0.10, z)], 0.028, _some([CHROME_, RUST, IRON]), 7)
 			if q == 1:
 				inside(Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(_w * 0.15, y + 0.09, z)), func(): turned(0.0, 0.0, [Vector2(0.0, 0.0), Vector2(0.085, 0.01), Vector2(0.085, 0.44), Vector2(0.0, 0.45)], 10, IRON))
@@ -1416,7 +1416,7 @@ func _vv_batteries() -> void:
 	for y: float in [0.16, _h - 0.28]:
 		var x := 0.05
 		while x + 0.26 < _w:
-			thing("battery", {"class": int(x * 3.6) % 3, "cond": 100})
+			thing("battery", {"class": int(x * 3.6) % 3, "cond": 100, "q": 1 if y < 0.5 else int(x * 11.0) % 3})
 			soft(x, x + 0.25, y, y + 0.19, 0.10, _dp - 0.10, 0.012, _some([BLACK, BLACK, Color(0.30, 0.32, 0.34, K.PLASTIC / 255.0)]))
 			soft(x, x + 0.25, y + 0.17, y + 0.20, 0.10, _dp - 0.10, 0.008, _some([_c("second"), RED, Color(0.16, 0.36, 0.60, K.PLASTIC / 255.0)]))
 			detail(true)
@@ -1775,7 +1775,7 @@ func _vv_tireshow() -> void:
 		for j in m:
 			var x := _w * (i + 0.5) / n
 			var y := 0.12 + (_h - 0.12) * (j + 0.5) / m
-			thing("tire", {"class": (i + j) % 3, "cond": 100})
+			thing("tire", {"class": (i + j) % 3, "cond": 100, "q": [1, 2, 0, 1][(i + j * 2) % 4]})
 			inside(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(x, y, 0.15)), func(): wheel(Vector3.ZERO, 0.32, 0.20, (i + j) % 2 == 0))
 			done()
 			detail(true)
