@@ -443,6 +443,12 @@ func _spots(v: Dictionary, looks: PackedStringArray, skip: int) -> Array:
 					var e := Vector2(lerpf(s.p[j][0], s.p[j][2], 0.80), lerpf(s.p[j][1], s.p[j][3], 0.80))
 					out.append([look, b, float(s.floor) + 1.65, e, float(s.floor) + 1.4])
 					break
+			"stairs":
+				if not v.flights.is_empty():
+					var way: Dictionary = v.flights[skip % v.flights.size()]
+					var foot := _p(way.a)
+					var up := (_p(way.b) - foot).normalized()
+					out.append([look, foot - up.rotated(0.5) * 13.0, float(way.z0) + 1.8, foot + up * 3.0, float(way.z0) + 3.5])
 			"press", "press_out":
 				if not v.boxes.is_empty():
 					var b: Dictionary = v.boxes[skip % v.boxes.size()]
@@ -514,3 +520,6 @@ func _views(main: Node, args: Dictionary, list: Array) -> void:
 			var file := "%s_%s_%s.jpg" % [String(args.path).replace(".png", ""), v.key, s[0]]
 			get_viewport().get_texture().get_image().save_jpg(file, 0.92)
 			print("Saved ", file, "  draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), ", triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	RenderingServer.render_loop_enabled = true          # or it hangs while it quits
+	for _f in 3:
+		await get_tree().process_frame

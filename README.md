@@ -21,6 +21,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
+  stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
@@ -835,6 +836,62 @@ Harbor), Grand Traverse Mall (Traverse City), Delta Plaza Mall (Escanaba), Midto
 - Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --mall=scan [--only=lansing] [--part=0/4] [--furnish=1]`,
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --mall=walk --only=lansing`, and with a display `--mall=inside` and `--mall=outside`
   (see `mall_test.gd`).
+
+## Stadiums, arenas and ballparks
+![The ballpark in downtown Detroit](docs/screenshots/stadiums/ballpark.jpg)
+![Hockey night in Grand Rapids](docs/screenshots/stadiums/ice.jpg)
+![The football stadium in East Lansing from above](docs/screenshots/stadiums/football.jpg)
+![A locker room](docs/screenshots/stadiums/locker_room.jpg)
+
+93 places where Michigan's college and professional teams play, each modeled on its real counterpart, with parody names for the
+buildings and the teams:
+
+- **Football** (25): The Pig House (Ann Arbor), Spartan't Stadium (East Lansing), Smelly/Shorts Stadium (Mount Pleasant),
+  Rhino-arson Stadium (Ypsilanti), Where's Waldo Stadium (Kalamazoo), Landlubbers Stadium (Allendale), Top Ramen Field (Big
+  Rapids), Wicked Stadium (University Center), Tom Atoms Field (Detroit), Muddy Boots Stadium (Hillsdale), Nearly Stadium
+  (Houghton), Pantz Stadium (Midland), Couch Stadium (Caledonia), Clog Dance Stadium (Holland), Sprinkle-Sprinkle Stadium
+  (Albion), Boat Docking Stadium (Adrian), Olive Pit Field (Olivet), O'Toughluck Stadium (Adrian), Fallen Angell Field
+  (Kalamazoo), Outhouseman Field (Grand Rapids), Nitwood Stadium (Flint), Balky Field (Alma), Error 404 Stadium (Southfield),
+  Fraud Field (Detroit), Inferior Dome (Marquette).
+- **Ballparks** (24): Comatose Park (Detroit), LMAO Ballpark (Comstock Park), Jackass Field (Lansing), Ow! Diamond (Midland),
+  Turtle Creep Stadium (Traverse City), Slimy John's Field (Utica), C.O. Brownout Stadium (Battle Creek), Homer Strikeout
+  Field (Kalamazoo), Swamp Field (Muskegon), The Cornered Ballpark (Detroit), Hamsandwich Stadium (Hamtramck), The Fissure
+  (Ann Arbor), Clutchins Stadium (Ann Arbor), McPlane Stadium (East Lansing), Seccotine Stadium (East Lansing), The Unison
+  Stadium (Mount Pleasant), Margarita Stadium (Mount Pleasant), Ostrich Stadium (Ypsilanti), Robert Bobbed Stadium
+  (Kalamazoo), The Lucky Smarms (Royal Oak), Harebell Field (Detroit), Beef Stadium (Holland), Nickel-Any Field (Adrian),
+  Didn't Baseball Field (Grand Rapids).
+- **Soccer, lacrosse and field hockey** (7): Keyworthless Stadium (Hamtramck), Unbreakable Shin Field (Ann Arbor),
+  Lackadaisical Field (Ann Arbor), Ouch! Er, Field (Ann Arbor), Da Martian Soccer Stadium (East Lansing), Golden Drizzle
+  Field (Rochester), Van Handle Soccer Stadium (Holland).
+- **Hockey and basketball arenas and gyms** (36): Little Sneezers Arena (Detroit), Van Handle Arena (Grand Rapids), Wrestlin'
+  Center (East Lansing), Crisper Center (Ann Arbor), Toast Ice Arena (Ann Arbor), Munchies Ice Arena (East Lansing), McQuirk
+  Arena (Mount Pleasant), GameBelow Center (Ypsilanti), Unread Fieldhouse (Kalamazoo), Outlawson Arena (Kalamazoo), The Smell
+  O'rena (Rochester), Shenanigan Hall (Detroit), Dowdy Event Center (Saginaw), Dork Financial Center (Flint), Hot Wings Event
+  Center (Kalamazoo), Trinity Wealth Arena (Muskegon), U.S. Eh? Hockey Arena (Plymouth), Smellogg Arena (Battle Creek),
+  McMoron Place (Port Huron), Cliff Hanger Arena (Ann Arbor), Tennis Ball Field House (East Lansing), MacMittens Ice Arena
+  (Houghton), Berry Cold Events Center (Marquette), Salt Water Taffy Arena (Sault Ste. Marie), Wiggle-Bin Ice Arena (Big
+  Rapids), Wink Wink Arena (Big Rapids), Snoozehouse Arena (Allendale), James E. O'Kneel Arena (University Center), Hairy
+  Potter Arena (Hillsdale), Reaper Arena (Midland), DeLost Fieldhouse (Holland), Van Snored Arena (Grand Rapids), Arring-Done
+  Ice Arena (Adrian), The Pitt (Olivet), Wane State Doghouse (Detroit), Ho-Hum Center (Alma).
+- **Racing**: Michigan International Slowway (Brooklyn), with the whole two-mile oval.
+
+- **Like the real ones**: where the stands are, how many rows they have, how steep they are, the height of walls, roofs and press
+  boxes and the size of the field were measured in the public laser scans. Buildings of the map that stood in their place are
+  taken out or cut back.
+- **Outside**: every row of seats, stairs, ways in under the seats, upper decks with stairs up to them, scoreboards, light towers,
+  goals, dugouts, nets, running tracks, team logos on the field and signs over the gates.
+- **Inside**: ice rinks and courts with seats all round, wide hallways and 1,286 rooms: snack stands, restrooms, bars, team stores, locker
+  rooms with jerseys in the stalls, weight rooms, laundries, press boxes, first aid, the Zamphoney garage and the mascot's
+  dressing room. Everything in them can be searched like other furniture.
+- **Least certain**: which room is behind which door, the colors of walls and seats, and what has been rebuilt since the scans.
+  Junior colleges, schools and private training centers aren't in.
+- `tools/stadium_facts.py` has the plans read by hand and the parodies. `python3 tools/stadiums.py pull CACHE` fetches the sources
+  and `python3 tools/stadiums.py build CACHE [keys]` writes `game/data/stadiums.json`; `tools/make_stadium_signs.py` draws logos and signs.
+- Code: `stadium.gd` (where they stand, ground, what is taken out), `stadium_exterior.gd`, `stadium_stands.gd` (rows, stairs, ways in),
+  `stadium_builder.gd` (insides), `stadium_furnish.gd`, `stadium_maker.gd`, `furniture_stadium.gd` (designs, ids `st_`).
+- Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --stadium=scan [--only=spartan] [--part=0/4] [--furnish=1]`,
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --stadium=walk [--only=spartan]` (a robot player tries gates, doors, aisles, stairs, rooms
+  and press boxes), and with a display `--stadium=views --shot=out.png --look=air,seats,gate,hall` (see `stadium_test.gd`).
 
 ## Build more of Michigan
 
