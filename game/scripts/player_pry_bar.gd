@@ -13,6 +13,8 @@ func _taken(p: Player) -> void:
 	p.pry_bar = self
 	force = HITS
 	sharp = false
+	breath = {"axe_swing": 1.6, "axe_back": 1.6, "axe_chop": 2.5}
+	skill = "long_blunt"
 
 
 func _model() -> PackedScene:
@@ -37,6 +39,7 @@ func pry() -> void:
 	_prying = true
 	_near_hold.hold("shovel_dig", 0.15, true)
 	_far_hold.hold("shovel_dig", 0.15, true)
+	_effort(4.0, player.able.work_rate())
 
 
 func _act(can: bool) -> void:

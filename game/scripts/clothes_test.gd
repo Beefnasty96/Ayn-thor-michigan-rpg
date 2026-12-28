@@ -113,12 +113,18 @@ func _check() -> void:
 	_say("the player starts in %s" % [before], before.has("top") and before.has("bottom"))
 	var menu: ClothesMenu = main.wardrobe
 	await _press(JOY_BUTTON_START)
-	_say("START opens the menu, seen from the front", menu.is_open() and get_viewport().get_camera_3d() == menu._camera and player.body.visible)
+	await _press(JOY_BUTTON_LEFT_SHOULDER)
+	_say("START, then L1 opens the menu, seen from the front", menu.is_open() and get_viewport().get_camera_3d() == menu._camera and player.body.visible)
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	var next: String = player.body.outfit.top
 	_say("right: %s" % next, next != before.top)
-	await _press(JOY_BUTTON_RIGHT_SHOULDER)
-	_say("R1: %s, another kind" % player.body.outfit.top, Wardrobe.items[player.body.outfit.top].shape != Wardrobe.items[next].shape)
+	for pulled: float in [1.0, 0.0]:
+		var e := InputEventJoypadMotion.new()
+		e.axis = JOY_AXIS_TRIGGER_RIGHT
+		e.axis_value = pulled
+		Input.parse_input_event(e)
+		await _wait(0.1)
+	_say("RT: %s, another kind" % player.body.outfit.top, Wardrobe.items[player.body.outfit.top].shape != Wardrobe.items[next].shape)
 	await _press(JOY_BUTTON_DPAD_RIGHT, 1.0)
 	_say("held: goes on to %s" % player.body.outfit.top, true)
 	await _press(JOY_BUTTON_DPAD_DOWN)
