@@ -49,6 +49,9 @@ float patches(vec2 p) {
 }
 
 #define SHINE 0.15
+#ifndef INDOORS
+#define BOUNCE vec3(0.27, 0.20, 0.11)
+#endif
 #include "res://shaders/sunlight.gdshaderinc"
 
 void fragment() {

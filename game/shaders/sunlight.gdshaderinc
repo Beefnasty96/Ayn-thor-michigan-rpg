@@ -4,10 +4,16 @@
 // that already goes wrong some pixels away: a black square on whatever hides the sun.
 //
 // Before #include: #define SHINE x for a surface that shines (what SPECULAR is, a number or a varying), #define WRAP for light
-// that goes a little round the edges (diffuse_lambert_wrap).
+// that goes a little round the edges (diffuse_lambert_wrap), #define BOUNCE vec3(..) for what sunny ground sends back to the
+// sides in the shade.
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
+#ifdef BOUNCE
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += BOUNCE * (0.5 - 0.5 * nl) * LIGHT_COLOR / PI;
+	}
+#endif
 #ifdef WRAP
 	float wrap = ROUGHNESS;
 	DIFFUSE_LIGHT += max(0.0, (nl + wrap) / ((1.0 + wrap) * (1.0 + wrap))) * ATTENUATION * LIGHT_COLOR / PI;
