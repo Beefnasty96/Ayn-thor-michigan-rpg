@@ -540,6 +540,34 @@ the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks
 `--headless -- --radius=1 --far=1 --parking=scan [--at=LON,LAT]` checks every parking spot: in its bay, on even ground, off the lanes, clear of
 buildings, poles and other spots.
 
+## Driveways and front yards
+
+![Before and now](docs/screenshots/front-yards/before-after.jpg)
+![Kinds of driveways](docs/screenshots/front-yards/driveways.jpg)
+
+No open data says what a front yard looks like, so `front_yards.gd` works it out for every house in the state: the same in every game, and
+alike among neighbors. A number per house says how well somebody looks after it, and that decides most of the rest.
+
+- **Driveways** are blacktop, concrete, two concrete strips, bricks, gravel or dirt. The shares for cities, suburbs and the country are `IN_CITY`,
+  `IN_SUBURB` and `IN_COUNTRY`. Each comes in several states: blacktop with new sealcoat, with sealcoat worn off under the wheels, with cracks
+  filled with tar, or broken up with patches and holes; gravel of eight colors, fresh, with wheel tracks, with grass between them, or with
+  puddle holes; concrete that is smooth, pebbled, mended or cracked. `yard_ground.gdshader` draws them all without a picture of their own.
+- **Weeds** (`YardKit.WEED`, `DANDELION`) stand in the cracks that the shader paints: `_roll()` and `_cracks()` in `front_yards.gd` are the same
+  whole number arithmetic as `roll()` and `cracks()` in the shader. Change both or neither.
+- **Sidewalks** stay level across driveways, with a flared apron at the curb, and their slabs differ in tone, crack, and have weeds in the joints.
+- **Walks** lead from the front door to the sidewalk, the curb or the driveway, through the gate if there is a fence.
+- **Beds** along the front wall have seven kinds of planting, five kinds of border, and mulch, earth or pebbles. Trees stand on lawns and
+  along streets (`woods.gd` gives them trunks one can't walk through).
+- **Things** (`yard_kit.gd`): mailboxes where mail comes by car, trash carts, hydrants, lamps, flags, benches, chairs, gnomes, flamingos,
+  basketball hoops, yard signs, propane tanks and more, 40 kinds. Most of what is bigger than a gnome is solid.
+
+**Cost** (software renderer, dense blocks in Lansing and Detroit): 0 to 4 % more time per frame, 7 to 9 % more triangles, about 60 to 90 more draw
+calls. Building a tile takes 10 to 20 % longer on the worker thread.
+
+**Check:** `--headless --fixed-fps 60 -- --yards=1 --radius=0 --far=0 [--at=LON,LAT] [--count=12]` looks that nothing stands in walls or on driveways and
+walks to front doors, opening gates. Pictures: `-- --yards=views --what=home,air,top,close:2,drive:4 --shot=PREFIX`, `-- --yards=drives --shot=PREFIX` (every kind
+of driveway side by side) and `-- --yards=kit --shot=FILE`.
+
 ## Decks, gutters and power lines
 
 ![Decks behind houses](docs/screenshots/trim/decks.jpg)
