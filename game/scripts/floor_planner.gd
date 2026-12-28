@@ -1536,6 +1536,11 @@ func behind(q: int) -> Array:
 		var s0: float = cuts[k]
 		var s1: float = cuts[k + 1]
 		if s1 - s0 < 0.01:
+			# Too little to ask for: it goes with its neighbor.
+			if k < cuts.size() - 2:
+				cuts[k + 1] = s0
+			elif not out.is_empty():
+				out[-1][1] = s1
 			continue
 		var mid := p + e * ((s0 + s1) * 0.5)
 		var r := room_at(mid + inward * 0.05)

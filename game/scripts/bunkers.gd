@@ -247,7 +247,7 @@ static func build(b: Dictionary) -> Dictionary:
 		for s: Array in stretches:
 			g.partition(ring[q] + e * float(s[0]), ring[q] + e * float(s[1]), s[0], z, z + high, z, Vector3(-e.y, 0, e.x), fins.get(s[2], f), true)
 	for w: Dictionary in solved.walls:
-		InteriorBuilder._partition(g, planner, w, fins, finish, z, z + high)
+		InteriorBuilder._partition(g, planner, solved.walls, w, fins, finish, z, z + high)
 	_shaft(g, b, f)
 	_pipes(g, fr, b, planner, main)
 	var furn := Furnish.new(g, fr, planner, rng)

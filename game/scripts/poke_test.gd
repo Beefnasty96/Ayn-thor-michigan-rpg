@@ -595,8 +595,8 @@ static func _cracks(mesh: ArrayMesh, ring: PackedVector2Array, plan: Dictionary,
 					var p := a.lerp(b, (z - a.y) / (b.y - a.y))
 					cut.append(Vector2(p.x, p.z))
 			if cut.size() == 2 and (cut[0] as Vector2).distance_to(cut[1]) > 1e-4:
-				var lo: Vector2 = (cut[0] as Vector2).min(cut[1])
-				var up: Vector2 = (cut[0] as Vector2).max(cut[1])
+				var lo := (cut[0] as Vector2).min(cut[1]) - Vector2(0.1, 0.1)
+				var up := (cut[0] as Vector2).max(cut[1]) + Vector2(0.1, 0.1)
 				for x in range(floori(lo.x / 2.0), floori(up.x / 2.0) + 1):
 					for y in range(floori(lo.y / 2.0), floori(up.y / 2.0) + 1):
 						if not cells.has(Vector2i(x, y)):
@@ -616,14 +616,20 @@ static func _cracks(mesh: ArrayMesh, ring: PackedVector2Array, plan: Dictionary,
 					if not Geometry2D.is_point_in_polygon(eye, ring) or _hit(segs, cells, eye, p - away * 0.004) < eye.distance_to(p - away * 0.004) - 0.003:
 						continue
 					var wide := 0.0
+					var run := 0.0
 					for x in 24:
 						var at := p + away * (x + 0.5) * 0.0005
 						var d := eye.distance_to(at)
-						if _hit(segs, cells, eye, eye + (at - eye) * 6.0) > d + 0.02:
-							wide += 0.0005
-					if wide > 0.0002 and wide < 0.0115:
-						# (A doorway or the free end of a wall is wider.)
+						if _hit(segs, cells, eye, eye + (at - eye) * 6.0) > d + 0.04:
+							run += 0.0005
+						else:
+							wide = maxf(wide, run)
+							run = 0.0
+					if wide > 0.0002:
+						# (What stays open to the last step is a doorway or the free end of a wall.)
 						told[Vector2i(p * 50.0)] = true
+						if OS.has_environment("DBG") and out.size() < 12:
+							print("DBG %s wide %.4f p %s away %s n %s eye %s; near: %s" % [turn, wide, p, away, s[2], eye, segs.filter(func(o): return p.distance_to(Geometry2D.get_closest_point_to_segment(p, o[0], o[1])) < 0.02)])
 						out.append([wide, p, "%.1f mm open on floor %d" % [wide * 1000.0, level]])
 						break
 	return out
@@ -634,15 +640,24 @@ static func _hit(segs: Array, cells: Dictionary, a: Vector2, b: Vector2) -> floa
 	var found := INF
 	var long := a.distance_to(b)
 	var looked := {}
-	for m in ceili(long) + 1:
-		var c := Vector2i((a.lerp(b, m / ceilf(long)) / 2.0).floor())
+	var many := ceili(long * 6.0)
+	for m in many + 1:
+		var c := Vector2i((a.lerp(b, float(m) / many) / 2.0).floor())
 		for q: int in cells.get(c, []):
 			if looked.has(q):
 				continue
 			looked[q] = true
 			var s: Array = segs[q]
 			if (s[2] as Vector2).dot(b - a) < 0.0:
-				var x: Variant = Geometry2D.segment_intersects_segment(a, b, s[0], s[1])
-				if x != null:
-					found = minf(found, a.distance_to(x))
+				# (Geometry2D.segment_intersects_segment() misses what goes through close to an end.)
+				var d := b - a
+				var e: Vector2 = (s[1] as Vector2) - (s[0] as Vector2)
+				var to: Vector2 = (s[0] as Vector2) - a
+				var under := d.cross(e)
+				if absf(under) > 1e-9:
+					var t := to.cross(e) / under
+					var u := to.cross(d) / under
+					var spare := 0.00012 / e.length()          # what the numbers of a mesh are good for
+					if t >= 0.0 and t <= 1.0 and u >= -spare and u <= 1.0 + spare:
+						found = minf(found, t * long)
 	return found

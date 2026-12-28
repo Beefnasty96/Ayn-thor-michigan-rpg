@@ -1435,12 +1435,12 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 			for s in stretches:
 				var x0 := maxf(pc[0], s[0])
 				var x1 := minf(pc[1], s[1])
-				if x1 - x0 > 0.004:
+				if x1 - x0 > 0.0003:
 					g.outer_wall(look, w, p0 + e * x0, p0 + e * x1, [x0, x1, pc[2], pc[3], pc[4]], z, Vector3(inward.x, 0, inward.y),
 						fins.get(s[2], plain))
 
 	for w: Dictionary in solved.walls:
-		_partition(g, planner, w, fins, finish, z, z_top)
+		_partition(g, planner, solved.walls, w, fins, finish, z, z_top)
 	if cellar and k == 0:
 		var well := planner.stair()
 		Cellar.enclose(g, fr, well, floor0, storey, nfl > 1, fins.get(planner.room_at((well.flight as Rect2).get_center()), plain).wall, finish.trim)
@@ -1483,8 +1483,19 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 			furn.room(m)
 
 
+## Are there walls to both sides of where wall w ends?
+static func _goes_on(walls: Array, w: Dictionary, end: float) -> bool:
+	var before := false
+	var after := false
+	for o: Dictionary in walls:
+		if int(o.axis) != int(w.axis) and absf(float(o.at) - end) < 0.02 and not (o.gaps as Array).any(func(gap): return gap.kind == "none"):
+			before = before or float(o.t0) < float(w.at) - 0.1 and float(o.t1) > float(w.at) - 0.02
+			after = after or float(o.t1) > float(w.at) + 0.1 and float(o.t0) < float(w.at) + 0.02
+	return before and after
+
+
 ## A wall between two rooms, with its doorways.
-static func _partition(g: Geo, planner: FloorPlanner, w: Dictionary, fins: Dictionary, finish: RoomFinish, z: float, z_top: float) -> void:
+static func _partition(g: Geo, planner: FloorPlanner, walls: Array, w: Dictionary, fins: Dictionary, finish: RoomFinish, z: float, z_top: float) -> void:
 	var fr := g.fr
 	var a := 0 if int(w.axis) == 0 else 1        # the wall stands across this axis
 	var t0: float = w.t0
@@ -1494,11 +1505,15 @@ static func _partition(g: Geo, planner: FloorPlanner, w: Dictionary, fins: Dicti
 		var end := t0 if s < 0.0 else t1
 		var inside := Geometry2D.is_point_in_polygon(FloorPlanner.wall_point(w, end + s * 0.12, 0.05), planner.ring) \
 			and Geometry2D.is_point_in_polygon(FloorPlanner.wall_point(w, end + s * 0.12, -0.05), planner.ring)
+		var on := 0.12           # to the outside wall, wall_inside() cuts off the rest
 		if inside:
-			if s < 0.0:
-				t0 -= PARTITION * 0.5 - 0.002
-			else:
-				t1 += PARTITION * 0.5 - 0.002
+			# Around a corner right up to the face of the other wall, or a line stays open there. Where that wall goes on past this
+			# one, the end stays just inside it.
+			on = PARTITION * 0.5 + (-0.002 if _goes_on(walls, w, end) else 0.0003)
+		if s < 0.0:
+			t0 -= on
+		else:
+			t1 += on
 	var iv := [[t0, t1]]
 	for gap: Dictionary in w.gaps:
 		if gap.kind == "none":
