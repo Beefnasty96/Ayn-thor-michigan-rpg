@@ -765,6 +765,8 @@ func _update_ride_hud() -> void:
 			prompt.text = "" if absf(v.speed) > 1.5 else (
 				"Left stick paddle and turn   A stop   L3 harder   R3 view   X get out" if pad
 				else "W S paddle   A D turn   Space stop   Shift harder   V view   E get out")
+			if wildlife.prompt(pad) != "":
+				prompt.text = wildlife.prompt(pad)          # a duck that lies beside the boat
 			return
 		prompt.text = "" if absf(v.speed) > 3.0 else (
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad

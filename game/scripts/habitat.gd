@@ -32,7 +32,10 @@ static func look(world: WorldStreamer, c: Vector2i) -> Dictionary:
 			if not world._loaded.has(k):
 				continue
 			known += 1
-			var what := cover(world._loaded[k].data, Vector2(w.x - k.x * 1000.0, (k.y + 1) * 1000.0 - w.y))
+			var u := Vector2(w.x - k.x * 1000.0, (k.y + 1) * 1000.0 - w.y)
+			if in_building(world._loaded[k].occ, u):
+				continue
+			var what := cover(world._loaded[k].data, u)
 			for q: Array in [["woods", WOODS], ["open", OPEN], ["brush", BRUSH], ["yard", YARDS], ["paved", PAVED], ["wet", WET]]:
 				if what in q[1]:
 					out[q[0]].append(w)

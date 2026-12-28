@@ -859,7 +859,7 @@ func _mind_bird(n: Animal) -> void:
 	if n.bolts:
 		if n.left <= 0.0:
 			n.bolts = false
-			_take_off(n, n.tree if n.tree.has("on") else _perch(n, g[1], 60.0), 0.0)
+			_take_off(n, n.tree if n.tree.has("on") else _refuge(n, g[1]), 0.0)
 		return
 	# High up it feels safe.
 	var near: float = g[0] * (1.0 if n.state != Animal.SIT else 1.7)
@@ -867,13 +867,13 @@ func _mind_bird(n: Animal) -> void:
 		if n.manner == "flock":
 			_flock_up(n, g[1])
 		else:
-			_take_off(n, _perch(n, g[1], 55.0), 0.0)
+			_take_off(n, _refuge(n, g[1]), 0.0)
 		return
 	if n.left <= 0.0:
 		if n.state == Animal.SIT:
 			# Down to eat, or on to the next tree.
 			if n.key == "woodpecker" or n.rng.randf() < 0.4:
-				_take_off(n, _perch(n, Vector3.INF, 45.0), 0.0)
+				_flit(n)
 			else:
 				var home: Vector3 = n.herd.home
 				var at := home + Vector3(n.rng.randf_range(-6, 6), 0, n.rng.randf_range(-6, 6))
@@ -884,9 +884,32 @@ func _mind_bird(n: Animal) -> void:
 					at.y = y
 					_take_off(n, {"p": at, "on": "ground"}, 0.0)
 		elif n.manner == "song" and n.rng.randf() < 0.15:
-			_take_off(n, _perch(n, Vector3.INF, 45.0), 0.0)
+			_flit(n)
 		else:
 			_rest(n)
+
+
+## On to another tree or wire, if there is one.
+func _flit(n: Animal) -> void:
+	var spot := _perch(n, Vector3.INF, 45.0)
+	if spot.is_empty():
+		n.left = n.rng.randf_range(4.0, 12.0)
+	else:
+		_take_off(n, spot, 0.0)
+
+
+## Where a small bird goes when somebody comes: up somewhere, else to the ground farther off.
+func _refuge(n: Animal, from: Vector3) -> Dictionary:
+	var spot := _perch(n, from, 55.0)
+	var away := Vector2(n.p.x - from.x, n.p.z - from.z).normalized()
+	for _q in 6 if spot.is_empty() else 0:
+		var way := away.rotated(n.rng.randf_range(-1.1, 1.1)) * n.rng.randf_range(22.0, 55.0)
+		var at := n.p + Vector3(way.x, 0.0, way.y)
+		var y := world.height_at(world.to_world(at))
+		if not is_nan(y) and not _in_house(at) and _cover_at(at) not in [GroundPaint.WATER, -1]:
+			at.y = y
+			return {"p": at, "on": "ground"}
+	return spot
 
 
 ## All of them rise, one after the other, and come down together somewhere else, or are gone.
@@ -1232,9 +1255,27 @@ func _fly(n: Animal, dt: float, d: float) -> void:
 			return
 	# In a bow: up first, then down onto the place.
 	var aim := n.goal + Vector3.UP * (clampf(flat * 0.24, 0.0, 9.0 if n.manner != "game" else 5.0) if not n.leaves else 0.0)
+	if n.think <= 0.0:
+		# Over the houses and the hills in between.
+		n.think = 0.2
+		n.over = -INF
+		for f: float in [0.0, 0.7, 1.4]:
+			var t := _tile(n.p + n.v * f)
+			if not t.is_empty():
+				n.over = maxf(n.over, MapTileBuilder.height_at(t[0].data, t[1].x, t[1].y) + (1.2 if flat > 14.0 else 0.2))
+				if flat > 9.0 and Habitat.in_building(t[0].occ, t[1]):
+					n.over = maxf(n.over, InteriorBuilder.neighbour_top(t[0].occ, t[1], -1) + 1.5)
+	if n.p.y < n.over:
+		aim.y = maxf(aim.y, n.over + 6.0)
+		n.v.y = maxf(n.v.y, 2.5)
+	else:
+		aim.y = maxf(aim.y, n.over)
 	var want := (aim - n.p).normalized() * fast * clampf(to.length() / 7.0, 0.30, 1.0)
 	n.v = n.v.move_toward(want, dt * fast * (1.7 if flat > 8.0 else 3.0))
 	n.p += n.v * dt
+	var low := world.height_at(world.to_world(n.p))
+	if not is_nan(low):
+		n.p.y = maxf(n.p.y, low + 0.05)
 	var heading := atan2(n.v.x, n.v.z)
 	var turn := angle_difference(n.yaw, heading)
 	n.yaw = rotate_toward(n.yaw, heading, dt * 5.0)
@@ -1533,9 +1574,9 @@ func _aim(delta: float) -> void:
 		return
 	_look = 0.1
 	target = null
-	if player.vehicle != null or player.flying or player.climbing():
+	if player.vehicle != null and not (player.vehicle is Boat) or player.flying or player.climbing():
 		return
-	var eye := player.eyes()
+	var eye := player.eyes() if player.vehicle == null else player.camera.global_position
 	var dir := -player.camera.global_basis.z
 	var best := 0.80
 	for n in animals:
@@ -1582,7 +1623,7 @@ func bag_text() -> String:
 	for what: String in bag:
 		sum += float(bag[what][1])
 		parts.append("venison" if what == "venison" else "%d %s" % [bag[what][0], what])
-	return "%.0f lb (%s)" % [sum, ", ".join(parts)]
+	return ("%.0f lb (%s)" if sum >= 10.0 else "%.1f lb (%s)") % [sum, ", ".join(parts)]
 
 
 # ------------------------------------------------------------------ voices

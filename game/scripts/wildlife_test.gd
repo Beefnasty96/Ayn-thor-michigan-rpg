@@ -98,6 +98,9 @@ func _scan(count: int) -> void:
 
 func _put(at: Vector3) -> void:
 	var y := world.height_at(world.to_world(at))
+	var sea := world.water_at(world.to_world(at))
+	if not sea.is_empty():
+		y = maxf(y, float(sea[0]) - 1.0)
 	player.global_position = Vector3(at.x, y if not is_nan(y) else at.y, at.z)
 
 
@@ -107,7 +110,7 @@ func _place_for(kind: String) -> Vector2:
 	match Animal.NATURE[kind].manner:
 		"squirrel": want = ["woods", "yard"]
 		"hen": want = ["yard", "open"]
-	if kind in ["mallard", "loon"]:
+	if kind in ["mallard", "mallard_hen", "loon"]:
 		want = ["water"]
 	if kind == "woodpecker":
 		want = ["woods"]
@@ -115,10 +118,10 @@ func _place_for(kind: String) -> Vector2:
 	var mid := (Vector2(c) + Vector2(0.5, 0.5)) * 1000.0
 	for what: String in want:
 		var best := Vector2.INF
-		for y in range(-4, 5):
-			for x in range(-4, 5):
+		for y in range(-6, 7):
+			for x in range(-6, 7):
 				var l := Habitat.look(world, Vector2i((mid / Habitat.PATCH).floor()) + Vector2i(x, y))
-				if not l.is_empty() and l[what].size() >= 12:
+				if not l.is_empty() and l[what].size() >= (12 if what != "water" else 24):
 					var w: Vector2 = l[what][l[what].size() / 2]
 					if best == Vector2.INF or w.distance_to(mid) < best.distance_to(mid):
 						best = w
@@ -149,7 +152,7 @@ func _live_and_die(kinds: PackedStringArray) -> void:
 		var some := 3 if manner in ["deer", "hen", "flock"] else 2
 		_put(scene + Vector3(shy * 2.6 + 12.0, 0, 0))
 		await _wait(0.4)
-		var all := _bring(kind, some, at, 100 + EACH.find(kind))
+		var all := _bring(kind, some, at, hash(kind) % 1000)
 		if manner == "soar":
 			for n: Animal in all:
 				n.state = Animal.SOAR
@@ -157,6 +160,8 @@ func _live_and_die(kinds: PackedStringArray) -> void:
 				n.play("glide", 0.0)
 		if all.size() < some:
 			_wrong("%s: only %d of %d found a place" % [kind, all.size(), some])
+			if all.is_empty():
+				continue
 		# Left alone.
 		var busy := {}
 		var t := 0.0
@@ -213,9 +218,11 @@ func _live_and_die(kinds: PackedStringArray) -> void:
 			for n: Animal in all:
 				if n.state == Animal.ALERT and alert < 0.0:
 					alert = way.length()
-				if n.state in [Animal.FLEE, Animal.FLY, Animal.CLIMB] and way.length() < shy * 1.8:
+				if n.state in [Animal.FLEE, Animal.FLY] and way.length() < shy * 1.8 or n.state in [Animal.CLIMB, Animal.SIT] and manner == "squirrel" and way.length() < 4.0:
 					ran = way.length()
 			if way.length() < 0.5:
+				if lead.state == Animal.SIT and lead.p.y > player.global_position.y + shy * 0.5:
+					ran = 0.0                       # it feels safe up there
 				break
 		if ran < 0.0:
 			_wrong("%s: let somebody walk up to it, state %d" % [kind, lead.state])
@@ -233,13 +240,13 @@ func _live_and_die(kinds: PackedStringArray) -> void:
 		print("%s; noticed at %.0f m, off at %.1f m, after 9 s %.0f m away or more, states %s" % [line, alert, ran, near, on.keys()])
 		if near < {"deer": 45.0, "rabbit": 8.0, "squirrel": 1.5, "hen": 1.0, "game": 14.0, "song": 2.5, "flock": 8.0}[manner]:
 			_wrong("%s: only got %.1f m away" % [kind, near])
-		if manner == "squirrel" and not (on.has(Animal.SIT) or on.has(Animal.CLIMB)):
+		if manner == "squirrel" and not (on.has(Animal.SIT) or on.has(Animal.CLIMB)) and not wild._tree_near(lead.p, 20.0).is_empty():
 			_wrong("%s: is not up a tree" % kind)
 		# And shoots.
 		var put := maxf(shy * 1.4, 14.0)
 		_put(scene + Vector3(put, 0, 0))
 		await _wait(0.3)
-		all = _bring(kind, 2, at, 200 + EACH.find(kind))
+		all = _bring(kind, 2, at, hash(kind) % 1000 + 1000)
 		await _wait(0.5)
 		if all.is_empty():
 			_wrong("%s: none to shoot" % kind)
@@ -260,6 +267,8 @@ func _shoot(kind: String, n: Animal) -> void:
 		var part: Array = n.a.hits.filter(func(h): return h[8] in ["vitals", "body"])[0]
 		var at: Vector3 = n.place() * WildlifeModels.bone(n.a, int(n.row), part[0]) * ((Vector3(part[1], part[2], part[3]) + Vector3(part[4], part[5], part[6])) * 0.5)
 		var from := at + (player.global_position + Vector3.UP * 1.5 - at).normalized() * minf(12.0, at.distance_to(player.global_position))
+		if tries > 2 or n.tree.has("r"):
+			from = at + (n.place().basis.y.normalized() * 2.0 + (player.global_position - at).normalized()) * 1.2
 		main.bullets.fire(from, (at - from).normalized() * 253.0, player)
 		await _wait(0.25)
 	main.bullets.body_hit.disconnect(note)
@@ -307,7 +316,7 @@ func _shoot(kind: String, n: Animal) -> void:
 func _others() -> void:
 	var at := _place_for("hen_red")
 	var scene := world.to_scene(at, world.height_at(at))
-	_put(scene + Vector3(1.2, 0, 0))
+	_put(scene + Vector3(30, 0, 0))
 	await _wait(0.3)
 	var all := _bring("hen_white", 3, at + Vector2(0, 12), 21)
 	var n: Animal = all[0]

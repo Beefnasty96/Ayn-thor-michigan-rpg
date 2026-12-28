@@ -92,6 +92,7 @@ var leaves := false              ## flies away for good
 var bolts := false               ## runs as soon as `left` is over
 var fright := Vector3.INF        ## where something loud was
 var ahead := 0.0                 ## seconds until it looks where it is going
+var over := -INF                 ## as high it has to fly here
 var swell := 0.0                 ## how fast what it stands on rises, for its pitch
 var circle := 40.0               ## how far around `goal` it soars
 var silent := 0.0
