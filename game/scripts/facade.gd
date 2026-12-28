@@ -15,9 +15,9 @@ const MARGIN := 0.5          ## meters of plain wall at each corner
 const STOREY := 3.2          ## typical storey, floor to floor
 ## Bay width aimed for, per style (0: no windows).
 ## Real buildings are mostly wall: about 15 % of a house's walls is window, 15 to 30 % of an office, a school or flats.
-const BAY := [0.0, 4.2, 4.6, 4.6, 4.4, 3.8, 5.6, 4.4, 9.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 3.6, 2.4]
+const BAY := [0.0, 4.2, 4.6, 4.6, 4.4, 3.8, 5.6, 4.4, 9.0, 3.0, 4.2, 1.6, 1.8, 6.0, 4.6, 5.2, 3.6, 2.4, 4.0]
 ## Narrowest wall that still gets one.
-const MIN_WALL := [0.0, 2.6, 3.0, 2.8, 2.8, 2.6, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2.4, 4.0, 4.0, 5.0, 2.8, 2.2]
+const MIN_WALL := [0.0, 2.6, 3.0, 2.8, 2.8, 2.6, 3.4, 3.0, 3.6, 2.4, 3.6, 1.8, 2.4, 4.0, 4.0, 5.0, 2.8, 2.2, 2.6]
 
 ## Businesses with a shop front on the street. (The chains bring their own windows, see plan().)
 const SHOPS := ["store", "grocery", "convenience", "restaurant", "cafe", "bar", "salon", "lobby", "gym"]

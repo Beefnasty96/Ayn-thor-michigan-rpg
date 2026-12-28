@@ -99,6 +99,12 @@ func _build() -> Dictionary:
 	res["closed"] = 0
 	res["homes"] = homes
 	res["windows"] = []                # (nobody gets through these)
+	# [foot, head, floor at the foot, step] of every flight of stairs (for JusticeTest)
+	res["flights"] = []
+	for s: Dictionary in stairs:
+		for k in tiers - 1:
+			var at := func(x: float) -> Vector2: return fr.to_uv((s.row.o as Vector2) + s.row.a * (float(s.s0) + x) + s.row.n * (DEEP + GALLERY + STAIR * 0.5))
+			res.flights.append([at.call(-LANDING * 0.5), at.call(float(s.run) + LANDING * 0.5), floor0 + k * step, step])
 	if plan.has("roof"):
 		res["ladder"] = plan.roof.instead
 	return res
@@ -220,6 +226,11 @@ func _inside(r: Rect2) -> bool:
 func _place_stairs() -> void:
 	var steps := ceili(step / RISE)
 	var run := steps * RUN
+	# The floor behind every door.
+	var clear := []
+	for d: Dictionary in plan.get("links", []) + InteriorBuilder.all_doors(plan):
+		var p := fr.to_f(d.c)
+		clear.append(Rect2(p, Vector2.ZERO).expand(p + (fr.to_f((d.c as Vector2) + (d["in"] as Vector2) * 1.8) - p)).grow(0.7))
 	for r: Dictionary in rows:
 		var long: float = float(r.to) - float(r.from)
 		var spots := [0.6, 1.8, 3.0, 5.0, 8.0, 12.0, long * 0.4]
@@ -234,7 +245,7 @@ func _place_stairs() -> void:
 				var all := _rect(r.o, r.a, r.n, s0, s0 + run + LANDING * 2.0, DEEP + GALLERY, DEEP + GALLERY + STAIR)
 				var free := _rect(r.o, r.a, r.n, s0 - 0.9, s0 + run + LANDING * 2.0 + 0.9, DEEP + GALLERY, DEEP + GALLERY + STAIR + 0.95)
 				if not _inside(all) or taken.any(func(o): return o.intersects(free)) or decks.any(func(o): return not is_same(o, r.deck) and o != r.deck and o.intersects(all.grow(0.05))) \
-						or stairs.any(func(o): return o.all.grow(0.9).intersects(all)):
+						or stairs.any(func(o): return o.all.grow(0.9).intersects(all)) or clear.any(func(o): return o.intersects(all)):
 					continue
 				# Nobody has to climb over them on the way in.
 				if r.cells.any(func(c): return c.way and float(c.s1) > s0 - 0.2 and float(c.s0) < s0 + run + LANDING * 2.0 + 0.2):
