@@ -168,6 +168,11 @@ func show_wounds(wounds: Array[Vector4]) -> void:
 	_own.set_shader_parameter("wound_count", wounds.size())
 
 
+## Does it have any, or had it?
+func marked() -> bool:
+	return _own != null
+
+
 ## What the player sees of their own body in first person: the arms alone, always in front of the world.
 func only_arms() -> void:
 	moves.active = false

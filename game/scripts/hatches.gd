@@ -112,7 +112,7 @@ func use(o: Dictionary) -> bool:
 		if not player.pry_bar.out:
 			return false
 		_work = o
-		_left = PRY
+		_left = PRY / player.able.work_rate()
 		player.pry_bar.pry()
 		_noise("lever", o, -6.0)
 		return true

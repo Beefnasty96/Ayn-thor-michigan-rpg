@@ -610,6 +610,8 @@ func _row(delta: float) -> void:
 		var push := want * _thrust() * (1.75 if hard else 1.0) + (0.25 if want == 0.0 else 0.0)
 		if want < 0.0:
 			push *= 0.7
+		if rider is Player:
+			push *= (rider as Player).able.pull()
 		linear_velocity += fwd * push * beat * minf(afloat * 1.6, 1.0) * delta
 		if afloat < 0.75 and afloat > 0.01 and want != 0.0 and absf(speed) < 0.9:
 			linear_velocity += fwd * signf(want) * 5.5 * delta          # push off the bottom
@@ -704,6 +706,8 @@ func _blades(_delta: float) -> void:
 		var t: Vector3 = tips[maxi(now, 0)] if tips.size() == 1 or now >= 0 else tips[1 if sn > 0.0 else 0]
 		var at := global_transform * Vector3(t.x, water, t.z)
 		if _wet:
+			if rider is Player:
+				(rider as Player).exert(0.45 if hard else 0.12, 2.5, 3.5)
 			_drops(at, 1.0 if hard else 0.65)
 			_noise("paddle", at, -9.0 if hard else -13.0)
 		elif ripples != null:
