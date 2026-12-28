@@ -1100,6 +1100,37 @@ and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of 
 Automated checks (`move_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--move=1` (moves
 a cabinet, takes a mattress off a bed, loads a pickup, drives, walks away, saves, sleeps, dies), `--move=truck --kinds=u_howl,upset` (the same in walk-in trucks) or `--move=pieces` (what can be moved
 in a house, and its weight). Pictures: `--move=views --shot=out.png` without `--headless`.
+## A ransacked world
+
+![Stores after everybody was there](docs/screenshots/ransack/stores.jpg)
+![A gun store that was locked up in time](docs/screenshots/ransack/locked-gun-store.jpg)
+![Homes](docs/screenshots/ransack/homes.jpg)
+
+Other people were here first. Every home, shop and office has a fate, the same in every game: spared, picked through or looted
+(shops: 7, 55 and 38 of 100; homes: 27, 47 and 26).
+
+* **Shelves have gaps**, and what is gone can't be found either. What everybody wanted is scarcest: about a tenth of the guns and
+  ammunition is left in a place that was picked through, a sixth of the medicine, a quarter of the food, four tenths of the clothes,
+  most of the books. Some shelves are bare, others were walked past. Big stores still hold a lot, if you search.
+* **On the floors** lie goods that fell down (to pick up), clothes before wardrobes, and emptied drawers, paper, boxes and broken glass.
+  Chairs are knocked over, shopping carts left in the aisles.
+* **Doors and windows**: looted places have doors that were kicked in and smashed windows, some still with glass in the frame.
+* **Ordinary stores, warehouses and libraries** (the simple interiors) look the same way, but as before there is nothing in them to take.
+* **Some gun stores were locked up in time**: 28 of 100 of those with a building of their own (about 50 in the state, no pawn shops)
+  have steel over their windows and a steel shutter before the door, and everything is still inside. The pry bar opens it: some 45
+  seconds of loud, hard work that can be interrupted (B). Halfway through, an alarm goes off for a minute and a half, which every zombie
+  within 150 m hears, and 14 more come from farther off. Bullets, zombies and the hatch in the roof are no way in. A shutter
+  that was opened stays open (`user://things.dat`).
+* Secret bunkers stay full: nobody ever found them. Barns, tree houses, campgrounds and cars are as they were.
+
+**Code.** `ransack.gd` (fates and how much is left of what), `FurnitureMaker.goods()`, `still()` and `_is_gone()` (leave things out
+while a piece is drawn), `litter.gd` (the floors), `furnish.gd` (simple interiors), `break_ins.gd` (doors, windows, shutters),
+`Openings.is_sealed()` and `pry()`, `EntryMenu._pry()`, `store_alarm.gd`, `GunPawnExterior._plates()`.
+
+Automated checks (`ransack_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
+`--ransack=1 --sealed=1 --at=-85.578544,44.732951` (pries a gun store open; needs its map pack), `--ransack=doors --count=40`;
+`--homes=scan --robbed=1 [--kind=gunpawn]` (everything can still be reached). Pictures, without `--headless`: `--ransack=views` with the
+same place, and `--ransack=tour --kind=store --count=2`, each with `--shot=out.png`.
 
 ## McFatface
 

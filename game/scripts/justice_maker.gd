@@ -478,7 +478,6 @@ func _pd_bagrail() -> void:
 
 ## Shelves whose goods are a picture: uniforms, evidence bags.
 func _pd_printshelf() -> void:
-	holds("pd_uniforms" if _d.which[0] == "PD_SUITS" else "pd_evidence", 24)
 	var c := _tone(Color(0.46, 0.48, 0.50), K.STEEL)
 	for x: float in [0.0, _w - 0.03]:
 		box(x, x + 0.03, 0.0, _h, 0.0, _dp, c)
@@ -489,7 +488,7 @@ func _pd_printshelf() -> void:
 	for k in n:
 		var y := y0 + k * each
 		box(0.03, _w - 0.03, y, y + each - 0.02, 0.02, _dp - 0.06, _tone(Color(0.40, 0.42, 0.44), K.STEEL), TOP | LEFT | RIGHT)
-		print_front(0.03, _w - 0.03, y, y + each - 0.02, _dp - 0.055, _pic(_d.which[0]))
+		printed("pd_uniforms" if _d.which[0] == "PD_SUITS" else "pd_evidence", 12, 0.03, _w - 0.03, y, y + each - 0.02, _dp - 0.055, _pic(_d.which[0]))
 		for q in 4:
 			box(0.02, _w - 0.02, y + each * q / 3.0 - 0.025, y + each * q / 3.0, _dp - 0.058, _dp, c, FRONT | TOP | BOTTOM)
 

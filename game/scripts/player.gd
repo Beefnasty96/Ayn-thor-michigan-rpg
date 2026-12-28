@@ -287,6 +287,12 @@ func next_weapon() -> void:
 		all[q][1].put(q == to)
 
 
+## This tool into the hands, and what was in them away.
+func take(tool: Node) -> void:
+	for a: Array in _arms():
+		a[1].put(a[1] == tool)
+
+
 func _jumps() -> bool:
 	return not placing and Input.is_action_just_pressed("jump")
 

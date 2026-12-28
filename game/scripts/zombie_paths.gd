@@ -401,6 +401,8 @@ func _gate(n: Vector3i, d: Vector2i, here: Vector3) -> Dictionary:
 		if what == null:
 			break
 		if what.is_in_group("doors") and what.has_meta("key"):
+			if world.openings.is_sealed(what.get_meta("key"), int(low.shape)):
+				break                    # steel: they don't get through that
 			out = {"type": "door", "key": what.get_meta("key"), "n": int(low.shape), "cost": SHUT_DOOR}
 			out["id"] = "%s:%d" % [out.key, out.n]
 		elif what.is_in_group("fences"):

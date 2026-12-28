@@ -99,6 +99,7 @@ func _start_far(key: String, n: int, e: Dictionary) -> void:
 	var id := WorkerThreadPool.add_task(func():
 		var maker := SchoolMaker.new()
 		maker.far = true
+		maker.sack = Ransack.of(e)
 		for p: Dictionary in HomeFurnish.furnisher(e).furnish(e):
 			maker.make(p.d, p.s, p.l, HomeFurnish.place(e.room.frame, p, float(e.z)), int(p.seed))
 		_mutex.lock()
@@ -111,10 +112,10 @@ func _start(key: String, part: String, rooms: Array) -> void:
 	var taken: Dictionary = gone.get(key, {}).duplicate()
 	var left: Dictionary = less.get(key, {}).duplicate(true)
 	var id := WorkerThreadPool.add_task(func():
-		var r := HomeFurnish.build(rooms.filter(func(e): return int(e.k) >= 0), taken, left)
+		var r := HomeFurnish.build(rooms.filter(func(e): return int(e.k) >= 0), taken, left, true)
 		var below := rooms.filter(func(e): return int(e.k) < 0)
 		if not below.is_empty():
-			r["below"] = HomeFurnish.build(below, taken, left)        # it has its own light
+			r["below"] = HomeFurnish.build(below, taken, left, true)        # it has its own light
 		_mutex.lock()
 		_done.append([key, part, r])
 		_mutex.unlock())

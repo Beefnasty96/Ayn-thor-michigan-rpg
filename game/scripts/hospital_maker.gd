@@ -1635,14 +1635,14 @@ func _hp_biohood() -> void:
 
 
 func _hp_glassfridge() -> void:
-	holds("hp_blood" if _d.which[0] == "HP_BLOOD" else "hp_drugs", 18)
+	var kind := "hp_blood" if _d.which[0] == "HP_BLOOD" else "hp_drugs"
 	box(0, _w, 0.12, _h, 0, _dp - 0.05, WHITE)
 	box(0.03, _w - 0.03, 0, 0.12, 0.05, _dp - 0.10, BLACK, SIDES)
 	for e: Array in [[0.0, 0.07, 0.14, _h - 0.16], [_w - 0.07, _w, 0.14, _h - 0.16], [0.07, _w - 0.07, 0.14, 0.22], [0.07, _w - 0.07, _h - 0.24, _h - 0.16]]:
 		box(e[0], e[1], e[2], e[3], _dp - 0.05, _dp, PALE)
 	var m := (_h - 0.02) * 0.5
-	print_front(0.07, _w - 0.07, 0.22, m, _dp - 0.03, _pic(_d.which[0]))
-	print_front(0.07, _w - 0.07, m, _h - 0.24, _dp - 0.03, _pic(_d.which[0]))
+	for e: Array in [[0.22, m], [m, _h - 0.24]]:
+		printed(kind, 9, 0.07, _w - 0.07, e[0], e[1], _dp - 0.03, _pic(_d.which[0]))
 	soft(0, _w, _h - 0.15, _h, _dp - 0.05, _dp - 0.02, 0.01, _hue(K.ENAMEL) if _d.which[0] != "HP_BLOOD" else ALARM)
 	detail(true)
 	box(_w * 0.5 - 0.09, _w * 0.5 + 0.09, _h - 0.11, _h - 0.04, _dp - 0.02, _dp - 0.017, BLACK, FRONT)
@@ -1656,7 +1656,7 @@ func _hp_goodsshelf() -> void:
 	var wire: bool = _opt("wire", false)
 	var frame := STEEL if wire else (Color(0.66, 0.50, 0.34, K.MAPLE / 255.0) if _opt("wood", false) else WHITE)
 	var pic: String = _d.which[0]
-	holds({"HP_PILLS": "g_meds", "HP_SUPPLIES": "hp_supplies", "HP_LINEN": "folded", "HP_BOTTLES": "g_meds"}.get(pic, "g_toys"), 30)
+	var kind: String = {"HP_PILLS": "g_meds", "HP_SUPPLIES": "hp_supplies", "HP_LINEN": "folded", "HP_BOTTLES": "g_meds"}.get(pic, "g_toys")
 	for x: float in [0.0, _w - 0.03]:
 		for z: float in ([0.0, _dp - 0.03] if wire else [0.0]):
 			box(x, x + 0.03, 0, _h, z, z + (0.03 if wire else _dp), frame)
@@ -1675,7 +1675,7 @@ func _hp_goodsshelf() -> void:
 		for q in n:
 			var a := lerpf(0.03, _w - 0.03, float(q) / n)
 			var b := lerpf(0.03, _w - 0.03, float(q + 1) / n)
-			print_front(a, b, y0 + sheet * s, y0 + sheet * (s + 1), back, _pic(pic))
+			printed(kind, maxi(1, 15 / n), a, b, y0 + sheet * s, y0 + sheet * (s + 1), back, _pic(pic))
 	detail(true)
 	for s in sheets * rows:
 		var y := y0 + sheet * s / rows + 0.012

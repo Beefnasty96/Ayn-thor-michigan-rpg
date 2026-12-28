@@ -195,6 +195,7 @@ func _show(k: Vector2i, r: Dictionary) -> void:
 func _furnish(k: Vector2i, r: Dictionary) -> void:
 	var it: Dictionary = r.it
 	var m := SchoolMaker.new()
+	m.sack = Ransack.again(it.made)
 	m.make(FurnitureCatalog.design(it.made.d), it.made.s, it.made.l, Transform3D.IDENTITY, it.made.r)
 	for n in m.containers.size():
 		m.containers[n].merge({"key": str(n), "room": "", "owner": it}, true)

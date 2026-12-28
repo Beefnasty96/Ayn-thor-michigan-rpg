@@ -1,0 +1,173 @@
+class_name Ransack
+extends RefCounted
+## Everybody was here before you. How much is left in a building, what they took and what they left lying about.
+##
+## Every home, shop and office has a fate, the same in every game. Whoever came first took what they needed: guns, medicine,
+## water and food are nearly gone, clothes and tools less so, books and toys hardly. FurnitureMaker asks here while it draws a
+## shelf (left(), spans()), so what is gone is neither drawn nor to be found, and Litter drops some of it on the floors.
+## Some gun stores were locked up in time: nobody got in, see Openings.is_sealed(). Secret bunkers were never found.
+## Safe on worker threads.
+
+enum { SEALED, SPARED, PICKED, LOOTED }
+
+## How likely each fate is for somebody's home, a shop, and everything else, of 1: SPARED, PICKED (the rest is LOOTED).
+const CHANCES := {"home": [0.27, 0.47], "shop": [0.07, 0.55], "other": [0.24, 0.50]}
+## How much mess people made, 0 to 1.
+const MESS := {SEALED: 0.0, SPARED: 0.12, PICKED: 0.6, LOOTED: 1.0}
+## The part of the gun stores with a building of their own that nobody got into.
+const LOCKED_UP := 0.28
+const CELL := 0.42                   ## goods on a shelf are taken in steps this wide, meters
+const SHOP_ROOMS := ["am_", "gp_", "wd_", "mf_", "ml_", "sb_", "vv_", "wj_"]
+
+## How much is left of what everybody was after in a place that was picked through. By rows of goods and by things.
+const WANTED := {
+	"guns": 0.10, "ammo": 0.12, "optics": 0.28, "meds": 0.17, "water": 0.20, "food": 0.27, "drinks": 0.24, "smokes": 0.14, "weed": 0.24, "fuel": 0.30,
+	"tools": 0.33, "gadgets": 0.36, "valuables": 0.34, "clothes": 0.42, "house": 0.50, "leisure": 0.66, "office": 0.72}
+const KINDS := {
+	"guns": ["hunting_rifle", "tactical_rifle", "shotgun", "black_rifle", "lever_rifle", "musket", "handgun", "riot_shield", "bulletproof_vest", "baton"],
+	"ammo": ["gp_ammo", "ammo_can", "ammo_crate", "ammo_shells"],
+	"optics": ["gp_optics", "gp_hunt", "gp_knives", "riot_helmet", "police_radio", "handcuffs", "shortwave_radio"],
+	"meds": ["g_meds", "hp_supplies", "hp_drugs", "hp_blood", "pill_bottle", "medical_supplies", "medicine_vial", "iv_bag", "blood_bag"],
+	"water": ["g_water", "water_bottle", "water_jug", "ice"],
+	"food": ["pantry", "snacks", "g_cereal", "g_cans", "g_chips", "g_candy", "g_bread", "g_jars", "g_pasta", "g_coffee", "g_baby", "g_milk", "g_dairy", "g_meat", "g_deli", "g_frozen",
+		"p_apples", "p_oranges", "p_lemons", "p_potatoes", "p_greens", "p_bananas", "g_jerky", "popcorn", "big_cans", "ice_cream_bars", "big_can", "ration_carton", "canned_jar", "fruit",
+		"bun_bag", "food_carton", "food_pan", "food_tub", "food_pail", "milk_crate", "bread_crate", "burger", "fries", "pie", "taco", "meal_box", "lunch_tray", "cream_pie", "cake", "muffin",
+		"corn_cob", "pumpkin", "cheese_wheel", "fresh_fish", "fish_fillet", "egg_jar", "hot_dog", "donut", "onion_rings", "frozen_dessert", "meal_tray", "milk_carton", "ring_box", "shell_carton", "taco_shell"],
+	"drinks": ["soda", "g_soda", "g_wine", "g_beer", "g_energy", "wine", "soda_cup", "drink_cooler"],
+	"smokes": ["smokes"],
+	"weed": ["w_flower", "w_edibles", "w_prerolls", "w_vapes", "w_wax", "w_drinks", "bud_jar", "bud_tub", "drying_branch", "weed_plant"],
+	"fuel": ["propane_tank", "gas_can", "firewood", "g_oil", "lantern", "gas_cylinder"],
+	"tools": ["g_tools", "g_garden", "hammer", "hatchet", "handsaw", "impact_gun", "socket_set", "tool_case", "power_drill", "jack_stand", "tire", "battery", "muffler", "extension_cord", "rope", "bicycle"],
+	"gadgets": ["g_gadgets", "g_games", "gp_used", "gp_phones", "laptop", "new_tv", "car_radio", "stereo", "leaf_blower"],
+	"valuables": ["gp_rings", "gp_watches", "gp_coins", "cash_bundle"],
+	"clothes": ["hung_clothes", "folded", "g_shoes", "g_sports", "pd_uniforms", "hung_shirt", "folded_clothes", "coat", "shirt", "fire_coat", "fire_boots", "fire_helmet", "dress_shoes", "sports_shoes", "handbag",
+		"comforter", "gear_bag"],
+	"house": ["g_pets", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
+	"leisure": ["g_toys", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "plush_toy", "guitar", "jersey"],
+}
+
+static var all_sealed := false       ## for tests: every gun store was locked up
+static var _want := {}               ## what -> how much is left, from the two above
+
+var fate := PICKED
+var mess := 0.6                      ## how much lies on the floors, 0 to 1
+var _more := 1.0                     ## the piece of furniture being made: did they stop at it, or walk past?
+var _seed := 0
+
+
+static func _roll(what: Variant) -> float:
+	return float(hash(what) & 0xFFFFF) / 1048576.0
+
+
+## What happened to a room and the home or shop it belongs to (an entry of "homes", see HomeFurnish.assign()), or null if
+## nobody has been there.
+static func of(e: Dictionary) -> Ransack:
+	var role: String = (e.room as RoomSurvey).role
+	if role.begins_with("bk_") or not e.has("home"):
+		return null
+	var f := fate_of(e)
+	if f == SEALED:
+		return null
+	return with(f)
+
+
+static func with(fate_: int) -> Ransack:
+	var r := Ransack.new()
+	r.fate = fate_
+	r.mess = MESS[fate_]
+	return r
+
+
+## For a piece of furniture that is made again somewhere else: what was left on it when it was found. made: see FurnitureMaker.made.
+static func again(made: Dictionary) -> Ransack:
+	return with(int(made.fate)) if made.has("fate") else null
+
+
+static func fate_of(e: Dictionary) -> int:
+	if (e.get("mcf", {}) as Dictionary).get("sealed", false):
+		return SEALED
+	var use: String = e.get("use", "")
+	var kind := "other"
+	if use.left(3) in SHOP_ROOMS:
+		kind = "shop"
+	elif use == "":
+		kind = "home"
+	# (A mall is one building, but its stores were not all robbed alike.)
+	return _fate(e.seed if e.get("of", "") == "mall" else e.home, kind)
+
+
+static func _fate(id: int, kind: String) -> int:
+	var x := _roll([id, "fate"])
+	var c: Array = CHANCES[kind]
+	return SPARED if x < c[0] else (PICKED if x < c[0] + c[1] else LOOTED)
+
+
+## The fate of a whole building, as its doors and windows show it. homes: the rooms in it, key: its name in the world.
+static func of_building(homes: Array, key: String) -> int:
+	for e: Dictionary in homes:
+		if int(e.k) == 0 and e.has("home") and e.get("of", "") != "mall":
+			return fate_of(e)
+	return _fate(hash(key), "other")
+
+
+## Was this gun store locked up before anybody could rob it? seed_: of the shop.
+static func locked_up(seed_: int) -> bool:
+	return all_sealed or _roll([seed_, "locked up"]) < LOCKED_UP
+
+
+# ------------------------------------------------------------------ what is left
+
+## The next piece of furniture. seed_: of the piece.
+func piece(seed_: int) -> void:
+	_seed = seed_
+	var x := _roll([seed_, "piece"])
+	_more = 0.12 if x < 0.28 else (0.75 if x < 0.58 else (1.3 if x < 0.85 else 2.1))
+
+
+static func wanted(what: String) -> float:
+	if _want.is_empty():
+		var all := {}
+		for k: String in KINDS:
+			for id: String in KINDS[k]:
+				all[id] = WANTED[k]
+		_want = all
+	return _want.get(what, WANTED.office)
+
+
+## How much is left of a kind of things on this piece of furniture, 0 to 1.
+func share(what: String) -> float:
+	var k := wanted(what)
+	match fate:
+		SPARED: return 1.0 - (1.0 - k) * 0.35 * (2.0 - minf(_more, 1.6))
+		LOOTED: k *= 0.5
+	return clampf(k * _more, 0.0, 0.96)
+
+
+## Is this one still here? n: tells it from the others of its kind.
+func left(what: String, n: Variant) -> bool:
+	return _roll([_seed, what, n]) < share(what)
+
+
+## The parts of a row of goods from x0 to x1 that are still there: [[from, to], ...]. row: which row it is. Two rows in the
+## same place have the same gaps, however long they are: the picture of a shelf from afar fits the shelf.
+func spans(what: String, row: Variant, x0: float, x1: float) -> Array:
+	var p := share(what) * 1.12
+	var out := []
+	var c0 := floori(x0 / CELL)
+	var c1 := ceili(x1 / CELL)
+	for c in range(c0, c1):
+		if _roll([_seed, row, c]) >= p:
+			continue
+		var a := c * CELL
+		var b := a + CELL
+		if _roll([_seed, row, c - 1]) >= p:
+			a += _roll([_seed, row, c, "a"]) * CELL * 0.45
+		if _roll([_seed, row, c + 1]) >= p:
+			b -= _roll([_seed, row, c, "b"]) * CELL * 0.45
+		a = maxf(a, x0)
+		b = minf(b, x1)
+		if not out.is_empty() and a - float(out[-1][1]) < 0.002:
+			out[-1][1] = b
+		elif b - a > minf(0.05, (x1 - x0) * 0.5):
+			out.append([a, b])
+	return out

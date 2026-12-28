@@ -199,6 +199,8 @@ func take_piece(hit: Dictionary) -> Dictionary:
 	var props: Props = hit.props
 	var m: Dictionary = props.made[hit.piece]
 	var it := {"id": m.d, "f": _name(), "made": {"d": m.d, "s": m.s, "l": (m.l as Dictionary).duplicate(), "r": m.r}}
+	if m.has("fate"):
+		it.made["fate"] = m.fate
 	var house: String = hit.house
 	# What is in it comes along under its new name.
 	var n := 0
@@ -222,6 +224,7 @@ func take_piece(hit: Dictionary) -> Dictionary:
 	hit.home["containers"] = (hit.home.containers as Array).filter(func(c): return not mine.any(func(o): return is_same(o, c)))
 	# So do the small things that belong to it, except for those somebody took.
 	var again := SchoolMaker.new()
+	again.sack = Ransack.again(m)
 	again.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	for t in again.things:
 		var new_key := Props.key_of(t)

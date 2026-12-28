@@ -40,6 +40,7 @@ static func of(it: Dictionary) -> Dictionary:
 ## A whole piece of furniture. "turn" brings the left back corner of its foot, from where it is made, to its place.
 static func _whole(m: Dictionary) -> Dictionary:
 	var maker := SchoolMaker.new()
+	maker.sack = Ransack.again(m)
 	maker.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	var b := maker.main
 	var first := b.v.size()
@@ -118,7 +119,7 @@ static func _only(from: PackedScene) -> Mesh:
 
 static func key_of(it: Dictionary) -> String:
 	if it.has("made"):
-		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r])]
+		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
 	if it.has("of"):
 		return "%s %d" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n])]
 	return "%s %s %s" % [it.id, it.get("v", 0), it.get("class", 0)]

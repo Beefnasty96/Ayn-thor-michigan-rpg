@@ -325,7 +325,7 @@ func _sb_microwave() -> void:
 # ------------------------------------------------------------------ cold
 
 func _sb_icecream() -> void:
-	holds("ice_cream_bars", 18)
+	holds("ice_cream_bars", 18, int(_w / 0.14))
 	soft(0, _w, 0.05, _h, 0, _dp, 0.04, WHITE)
 	box(0.04, _w - 0.04, 0, 0.06, 0.05, _dp - 0.05, TAR, SIDES)
 	box(0.06, _w - 0.06, _h - 0.02, _h + 0.004, 0.06, _dp - 0.06, STEEL, TOP | SIDES)
@@ -335,6 +335,8 @@ func _sb_icecream() -> void:
 		flat(0.08 + q * (_w - 0.16) * 0.5, 0.08 + (q + 1) * (_w - 0.16) * 0.5 - 0.01, 0.08, _dp - 0.08, _h + 0.008 + q * 0.006, Color(0.72, 0.82, 0.88, K.ENAMEL / 255.0))
 	detail(true)
 	for q in int(_w / 0.14):
+		if not still("ice_cream_bars", 1000 + q):
+			continue
 		flat(0.11 + q * 0.13, 0.20 + q * 0.13, 0.14, _dp - 0.16, _h + 0.016, Color([Color(0.86, 0.60, 0.70), Color(0.56, 0.36, 0.24), Color(0.60, 0.78, 0.86)][q % 3], K.ENAMEL / 255.0))
 	detail(false)
 

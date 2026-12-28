@@ -108,23 +108,31 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
-static func build(rooms: Array, gone := {}, less := {}) -> Dictionary:
+## robbed: other people were here first (Ransack).
+static func build(rooms: Array, gone := {}, less := {}, robbed := false) -> Dictionary:
 	var maker := SchoolMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
+		maker.sack = Ransack.of(e) if robbed else null
 		var list := h.furnish(e)
 		var fr := h.s.frame
 		var first := maker.containers.size()
-		for p: Dictionary in list:
+		for q in list.size():
+			var p: Dictionary = list[q]
+			var there := place(fr, p, float(e.z))
+			if maker.sack != null:
+				there = Litter.tipped(h, maker.sack, list, q, there)
 			var one := maker.containers.size()
 			var ends := [maker.main.v.size(), maker.fine.v.size(), maker.shadow.v.size(), maker.solid.size()]
 			var loose := maker.things.size()
-			maker.make(p.d, p.s, p.l, place(fr, p, float(e.z)), int(p.seed))
+			maker.make(p.d, p.s, p.l, there, int(p.seed))
 			_push_in(maker, h.s, ends, one, loose)
 			for n in range(one, maker.containers.size()):
 				maker.containers[n]["room"] = p.place if p.get("place") is String else e.get("use", h.s.role)
 		for n in range(first, maker.containers.size()):
 			maker.containers[n]["key"] = "%d_%d_%d" % [e.k, h.s.id, n - first]    # the same every time the room is built
+		if maker.sack != null:
+			Litter.strew(maker, maker.sack, e, h.s, list, first)
 
 	if maker.pieces == 0:
 		return {}
