@@ -66,9 +66,9 @@ vec3 window_size(int st, float bw, float storey) {
 	float top = storey - 0.35;
 	if (st == W_HOUSE || st == W_SHUTTERS) return vec3(1.0, 0.85, min(2.15, top));
 	if (st == W_APARTMENT) return vec3(min(1.8, bw - 0.7), 0.75, min(2.2, top));
-	if (st == W_OFFICE) return vec3(min(2.2, bw - 0.7), 0.85, min(2.55, top));
+	if (st == W_OFFICE) return vec3(min(1.9, bw - 0.7), 0.85, min(2.55, top));
 	if (st == W_PUNCHED) return vec3(1.15, 0.75, min(2.45, top));
-	if (st == W_SCHOOL) return vec3(min(3.2, bw - 1.0), 0.9, min(2.75, top));
+	if (st == W_SCHOOL) return vec3(min(2.6, bw - 1.0), 0.9, min(2.75, top));
 	if (st == W_ARCHED) return vec3(1.3, 1.3, clamp(storey - 1.4, 2.4, 5.6));
 	if (st == W_HIGH) return vec3(2.2, storey - 1.7, storey - 0.8);
 	if (st == W_SHOP) return vec3(bw - 0.16, 0.4, min(2.6, top));
@@ -77,7 +77,7 @@ vec3 window_size(int st, float bw, float storey) {
 	if (st == W_CURTAIN) return vec3(bw - 0.1, 0.25, storey - 0.55);
 	if (st == W_DECK) return vec3(bw - 0.6, 1.05, storey - 0.5);
 	if (st == W_BARN) return vec3(min(3.4, bw - 0.4), 0.0, min(3.2, top));
-	if (st == W_FRONT) return vec3(min(2.3, bw - 0.5), 0.65, min(2.5, top));
+	if (st == W_FRONT) return vec3(min(2.2, bw - 0.6), 0.65, min(2.5, top));
 	return vec3(min(3.8, bw - 0.5), 0.0, min(3.7, top));  // W_TRUCK
 }
 

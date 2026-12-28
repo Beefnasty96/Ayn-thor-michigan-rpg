@@ -8,7 +8,6 @@ const CONCRETE := Color(0.62, 0.61, 0.58, K.TERRAZZO / 255.0)
 
 var _vv: Dictionary
 var _lay: Dictionary
-var _land: Dictionary
 var _occ: Dictionary
 
 

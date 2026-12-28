@@ -1619,6 +1619,18 @@ static func ramp_length(up: float) -> float:
 
 
 ## Front steps when a door is above the ground outside.
+## Plain steps in front of a door `up` meters over the ground: half as wide, how far they come out, how many.
+const STEPS_HALF := 0.8
+
+
+static func steps_long(up: float) -> float:
+	return clampf(up / 0.45, 0.6, 5.0)
+
+
+static func steps_count(up: float) -> int:
+	return maxi(1, ceili(up / 0.18))
+
+
 static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	var step_up := floor0 - float(d.ground)
 	if step_up <= 0.06 or d.has("stoop"):       # FrontSteps made them with the tile
@@ -1629,9 +1641,9 @@ static func _front_steps(g: Geo, d: Dictionary, floor0: float) -> void:
 	if d.has("bay"):
 		_ramp(g, d, floor0)
 		return
-	var half := 0.8
-	var length := clampf(step_up / 0.45, 0.6, 5.0)
-	var n := maxi(1, ceili(step_up / 0.18))
+	var half := STEPS_HALF
+	var length := steps_long(step_up)
+	var n := steps_count(step_up)
 	for st in n:
 		var d0 := length * st / n
 		var zt := floor0 - step_up * st / n
