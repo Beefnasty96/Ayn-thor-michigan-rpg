@@ -21,7 +21,7 @@ const PLATES := {"r": Color(0.62, 0.07, 0.07), "b": Color(0.06, 0.06, 0.06), "y"
 ## {"paved": mesh, "paint": mesh, "lights": [meshes], "signs": [meshes], "set": what stands there, for Campgrounds}
 static func build(t: Dictionary, near: bool, ground: GroundDrape, gates: Dictionary) -> Dictionary:
 	var data: Dictionary = t.get("airfield", {})
-	if data.is_empty():
+	if data.is_empty() and t.get("airfield_plan", {}).get("items", []).is_empty():
 		return {}
 	var out := {"lights": [], "signs": []}
 	if not near:

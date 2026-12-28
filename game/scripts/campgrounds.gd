@@ -9,6 +9,8 @@ extends RefCounted
 const FILE := "res://data/campgrounds.json"
 const TILE := 1000.0
 const PIECE := 62.5              ## a MultiMesh covers so many meters of a tile
+const TOWERS := 100000            ## added to the number of a piece: what is in it stands alone, at this place in meters
+const INSIDE := 1000             ## added to it: what is in it is inside a building
 const CELL := 16.0               ## for what the player can search
 const NUMBERS := 60.0            ## how far away the numbers on the posts are drawn
 const NAMES := 260.0
@@ -120,6 +122,8 @@ class Item:
 	var tint := Color.WHITE
 	var id: String                   ## the same in every game
 	var room := "campsite"
+	var within := false              ## in a building: nobody sees it from afar
+	var tower := false               ## so high that it is a piece of its own
 
 
 ## Decides what stands where on a decoded tile, levels the ground under the huts and paints the ground of the sites. Before the
@@ -805,12 +809,16 @@ static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary, plan_: 
 		var m := CampModels.of(it.name)
 		var p := Vector2(it.at.origin.x, it.at.origin.z)
 		var c := Vector2i((p / PIECE).floor())
+		if it.tower:
+			c = Vector2i(TOWERS + roundi(p.x), roundi(p.y))
+		elif it.within:
+			c.x += INSIDE
 		if not pieces.has(c):
 			pieces[c] = [FurnitureKit.Buf.new(), INF, -INF]
 		var piece: Array = pieces[c]
 		piece[1] = minf(piece[1], it.at.origin.y - 1.5)
-		piece[2] = maxf(piece[2], it.at.origin.y + 6.0)
-		if not it.name in CampModels.SMALL:
+		piece[2] = maxf(piece[2], it.at.origin.y + (6.0 if not it.tower else m.box.end.y + 1.0))
+		if not it.name in CampModels.SMALL and not it.within:
 			_add_far(piece[0], m, it)
 		if m.main != null:
 			drop.call([it.name, "main", c], m.main, it.at, it.tint)
@@ -886,6 +894,10 @@ static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary, plan_: 
 
 
 static func _box(c: Vector2i, piece: Array) -> AABB:
+	if c.x >= TOWERS:
+		return AABB(Vector3(c.x - TOWERS - 8.0, piece[1], c.y - 8.0), Vector3(16.0, piece[2] - piece[1], 16.0))
+	if c.x >= INSIDE:
+		c.x -= INSIDE
 	return AABB(Vector3(c.x * PIECE - 8.0, piece[1], c.y * PIECE - 8.0), Vector3(PIECE + 16.0, piece[2] - piece[1], PIECE + 16.0))
 
 

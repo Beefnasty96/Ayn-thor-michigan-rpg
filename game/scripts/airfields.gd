@@ -57,7 +57,8 @@ static func plan(t: Dictionary, near: bool) -> void:
 	if t.has("airfield") or t.get("open_water", false):
 		return
 	var data := of(Vector2i(t.i, t.j))
-	if data.is_empty():
+	var k := Vector2i(t.i, t.j)
+	if data.is_empty() and Airports.towers(k).is_empty() and (not near or Hospital.near(k, 0.0, Airports.SET).is_empty()):
 		return
 	t["airfield"] = data
 	_ground(t, data.get("l", {}))
@@ -84,6 +85,7 @@ static func plan(t: Dictionary, near: bool) -> void:
 					look = 2 if e.size() > 5 and int(e[5]) == 1 else 0 if look == 5 else 1
 				var it := Campgrounds._put(t, out, "air_%s_%d" % [e[0], look], p, way(e[3]), id, true)
 				it.room = "airfield"
+	Airports.stand(t, out, near)
 
 
 ## A large plane stands level, on the highest ground under its wheels.

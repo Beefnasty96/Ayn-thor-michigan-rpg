@@ -679,7 +679,7 @@ func _cabin(o: Dictionary, a: Array, x1: float, x0: float, da: float, db: float,
 		turn(front_x - 0.302, 0, 0, -90.0, func():
 			for q in 4:
 				var z := -w2 * 0.78 + q * w2 * 0.52
-				print_front(z - 0.17, z + 0.17, fl + 0.62, fl + 0.95, 0.004, print_of(K.PD_CAD if q % 3 == 0 else K.HP_VITALS))
+				print_front(z - 0.17, z + 0.17, fl + 0.62, fl + 0.95, 0.004, print_of(K.AP_PANEL))
 			front(-0.13, 0.13, fl + 0.30, fl + 0.58, 0.004, print_of(K.CONTROLS)))
 		box(front_x - 0.95, front_x - 0.3, fl, fl + 0.52, -0.14, 0.14, Color(0.20, 0.21, 0.23, K.PAINT / 255.0), ALL)
 		for z: float in [-0.05, 0.05]:

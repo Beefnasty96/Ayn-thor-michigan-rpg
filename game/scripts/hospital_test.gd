@@ -191,6 +191,8 @@ func _what(args: Dictionary) -> String:
 ## Is it one of those --only asks for: with this in its name, or with exactly this name after a ":".
 static func _fits(h: Dictionary, args: Dictionary) -> bool:
 	var only := String(args.only).to_lower()
+	if only.begins_with("@"):                    # an airport, and what kind of building there
+		return String(h.get("c", "")).to_lower() == only.substr(1).get_slice(":", 0) and (not ":" in only or String(h.k) == only.get_slice(":", 1))
 	var name_ := String(h.n).to_lower()
 	return name_ == only.substr(1) if only.begins_with(":") else name_.contains(only)
 
@@ -524,7 +526,8 @@ func _walk(main: Node, args: Dictionary) -> void:
 		for k: Vector2i in tiles:
 			for bi in world._loaded[k].doors.size():
 				for l: Dictionary in world._loaded[k].doors[bi].get("links", []):
-					links.append([k, bi, l])
+					if not l.has("gate"):          # (see TerminalTest)
+						links.append([k, bi, l])
 		rng.seed = 7
 		for n in range(links.size() - 1, 0, -1):
 			var o := rng.randi() % (n + 1)

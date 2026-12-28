@@ -32,6 +32,8 @@ const ROOFS := {"metalwhite": Color(0.62, 0.64, 0.65), "metaltan": Color(0.42, 0
 	"metalred": Color(0.66, 0.66, 0.64), "block": Color(0.46, 0.47, 0.47), "brickhangar": Color(0.40, 0.41, 0.41)}
 const SHINGLES := [Color(0.36, 0.33, 0.31), Color(0.42, 0.35, 0.29), Color(0.30, 0.31, 0.33), Color(0.28, 0.36, 0.33)]
 
+const SIGNS := [Color(0.10, 0.22, 0.44), Color(0.12, 0.34, 0.40), Color(0.44, 0.12, 0.14), Color(0.14, 0.34, 0.22), Color(0.22, 0.24, 0.28), Color(0.16, 0.30, 0.52)]
+
 static var _towers := {}           ## tile -> [as in the file, ...]
 static var _read := false
 static var _lock := Mutex.new()
@@ -56,6 +58,22 @@ static func look(b: Dictionary) -> Array:
 	out[0][1] = Color.from_hsv(fposmod(c.h + (n % 7 - 3) * 0.005, 1.0), clampf(c.s * (0.85 + (n / 7 % 5) * 0.08), 0.0, 1.0), clampf(c.v * (0.93 + (n / 35 % 6) * 0.025), 0.0, 1.0))
 	if String(h.l).begins_with("metal") and n % 3 == 0:
 		out[1] = out[0]                # painted in one color down to the ground
+	return out
+
+
+## The colors of its signs: [the first, the second].
+static func colors(h: Dictionary) -> Array:
+	return [SIGNS[absi(hash([h.c, "sign"])) % SIGNS.size()], Color(0.86, 0.86, 0.82)]
+
+
+## Who flies from here: numbers in PlaneKit.AIRLINES. One at small airports, more where there are more gates.
+static func airlines(h: Dictionary) -> Array:
+	var all := [0, 3, 4, 5, 6, 7]
+	var n: int = {"DTW": 6, "GRR": 6, "FNT": 3, "LAN": 3, "TVC": 4, "AZO": 2, "MBS": 2, "MQT": 2}.get(String(h.c), 1)
+	var first := 0 if h.c == "DTW" else absi(hash([h.c, "airline"])) % all.size()
+	var out := []
+	for q in n:
+		out.append(all[(first + q) % all.size()])
 	return out
 
 
@@ -191,6 +209,7 @@ static func stand(t: Dictionary, out: Dictionary, near: bool) -> void:
 		var p := McFatface._local(t, e[0], e[1])
 		var it := Campgrounds._put(t, out, "air_tower_%d_%d" % [roundi(float(e[3]) * 10.0), roundi(float(e[4]) * 10.0)], p, Hospital._way(e[2]), "tower/%s" % e[7], true)
 		it.room = "control tower"
+		it.tower = true
 	if not near:
 		return
 	for h: Dictionary in Hospital.near(k, 0.0, SET):
