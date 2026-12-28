@@ -360,12 +360,17 @@ func _attach(res: Dictionary) -> void:
 	var roads := _add_mesh(node, res.get("roads"), assets.road_material, "Roads")
 	if roads != null:
 		roads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.yard_material, 0.0], ["verges", ground_mat, CURB_VIEW]]:
+	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.road_material, 0.0], ["aprons", assets.yard_material, 0.0],
+			["verges", ground_mat, CURB_VIEW]]:
 		for m: ArrayMesh in res.get("edges", {}).get(part[0], []):
 			var flat := _add_mesh(node, m, part[1], part[0])
 			if flat != null:
 				flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				flat.visibility_range_end = part[2]
+	for m: ArrayMesh in res.get("lots", []):
+		var paint := _add_mesh(node, m, assets.road_material, "LotPaint")
+		paint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		paint.visibility_range_end = ParkingLots.VIEW + 180.0        # (to the middle of a 250 m piece of a tile)
 	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
 	var b := _add_mesh(node, res.get("buildings"),
 		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
@@ -388,12 +393,12 @@ func _attach(res: Dictionary) -> void:
 	if tops != null:
 		tops.visibility_range_end = FieldTops.VIEW
 		tops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if res.get("door_mm"):
+	for mm: MultiMesh in res.get("door_mm", []):
 		var dmi := MultiMeshInstance3D.new()
 		dmi.name = "Doors"
-		dmi.multimesh = res.door_mm
-		dmi.visibility_range_end = 600.0
-		node.add_child(dmi)
+		dmi.multimesh = mm
+		dmi.visibility_range_end = InteriorBuilder.DOOR_VIEW + float(mm.get_meta("reach")) + 2.0     # (it counts from the middle of them all)
+		node.add_child(dmi, true)
 	for sign: Dictionary in res.get("signs", []):
 		_add_sign(node, sign)
 	var fences: Dictionary = res.get("fences", {})
@@ -406,7 +411,7 @@ func _attach(res: Dictionary) -> void:
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
 	TrimKit.show(node, res.get("trim", {}))
-	FrontYards.show(node, res.get("front", {}), assets.yard_material)
+	FrontYards.show(node, res.get("front", {}), assets.yard_material, assets.road_material)
 	for part: MultiMesh in res.get("ladders", {}).get("parts", []):
 		RoofKit.show_part(node, part)
 	for h: Dictionary in res.get("tree_houses", []):
@@ -500,7 +505,7 @@ func _attach(res: Dictionary) -> void:
 		g["node"] = node
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
-		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
+		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
 		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {})}
 	digs.attach(k)

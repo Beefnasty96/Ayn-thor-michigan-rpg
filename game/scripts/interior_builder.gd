@@ -681,27 +681,56 @@ static func door_box(d: Dictionary, open: float) -> Array:
 	return [Transform3D(x.basis.orthonormalized(), x.origin), Vector3(DOOR_W, DOOR_H, 1.0) * x.basis.get_scale()]
 
 
-## All door leaves of a tile in one MultiMesh. Sets "mm" (instance index) on each door.
-static func door_multimesh(plans: Array, leaf: Mesh) -> MultiMesh:
-	var doors := []
-	var looks := []
+const DOOR_VIEW := 600.0             ## every leaf is drawn at least this far
+const DOOR_PIECES := 4               ## a tile's leaves are in 4 x 4 pieces
+
+## The door leaves of a tile, one MultiMesh for each piece of the tile that has doors. A piece is drawn or
+## hidden as a whole, by how far its middle is: with all leaves in one MultiMesh the doors in the corners
+## of a tile went missing. Sets "mm" (its MultiMesh) and "slot" (the instance in it) on each door, and on
+## the MultiMesh the meta "reach": from its middle to its farthest leaf.
+static func door_multimeshes(plans: Array, leaf: Mesh) -> Array:
+	var out := []
+	if leaf == null:
+		return out
+	var pieces := {}
 	for p: Dictionary in plans:
 		for d: Dictionary in all_doors(p):
-			doors.append(d)
-			looks.append(leaf_look(d, p))
-	if doors.is_empty() or leaf == null:
-		return null
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = leaf
-	mm.instance_count = doors.size()
-	for n in doors.size():
-		var d: Dictionary = doors[n]
-		d["mm"] = n
-		mm.set_instance_transform(n, door_xform(d, 0.0))
-		mm.set_instance_color(n, looks[n])
-	return mm
+			var at := Vector2i((d.c as Vector2) / (1000.0 / DOOR_PIECES)).clampi(0, DOOR_PIECES - 1)
+			if not pieces.has(at):
+				pieces[at] = [[], []]
+			pieces[at][0].append(d)
+			pieces[at][1].append(leaf_look(d, p))
+	for at: Vector2i in pieces:
+		var doors: Array = pieces[at][0]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = leaf
+		mm.instance_count = doors.size()
+		var places := PackedVector3Array()
+		for n in doors.size():
+			var d: Dictionary = doors[n]
+			d["mm"] = mm
+			d["slot"] = n
+			var x := door_xform(d, 0.0)
+			places.append(x.origin)
+			mm.set_instance_transform(n, x)
+			mm.set_instance_color(n, pieces[at][1][n])
+		var box := AABB(places[0], Vector3.ZERO)
+		for place in places:
+			box = box.expand(place)
+		var reach := 0.0
+		for place in places:
+			reach = maxf(reach, place.distance_to(box.get_center()))
+		mm.set_meta("reach", reach)
+		out.append(mm)
+	return out
+
+
+## Puts a door's leaf where it is when the door is `open` (0 to 1) of the way open.
+static func swing(d: Dictionary, open: float) -> void:
+	if d.has("mm"):
+		(d.mm as MultiMesh).set_instance_transform(d.slot, door_xform(d, open))
 
 
 static func leaf_look(d: Dictionary, plan: Dictionary) -> Color:

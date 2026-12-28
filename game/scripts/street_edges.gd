@@ -1291,11 +1291,13 @@ static func crossings(edges: Dictionary) -> Array:
 
 # ------------------------------------------------------------------ the meshes
 
-## {"curbs", "walks", "verges": [mesh or null] * PIECES * PIECES}: curb stones and gutters, sidewalks (both
-## for the road shader), and raised grass (for the terrain shader).
+## {"curbs", "walks", "aprons", "verges": [mesh or null] * PIECES * PIECES}: curb stones and gutters, sidewalks with the
+## parking bays and their lines (all for the road shader), the aprons of driveways (for the yard shader), and raised
+## grass (for the terrain shader).
 static func draw(edges: Dictionary, ground: GroundDrape) -> Dictionary:
 	var out := {"curbs": [], "walks": [], "verges": []}
 	if edges.runs.is_empty():
+		out["aprons"] = []
 		return out
 	for kind: String in out:
 		for k in PIECES * PIECES:
@@ -1412,13 +1414,21 @@ static func draw(edges: Dictionary, ground: GroundDrape) -> Dictionary:
 		var acc: MapTileBuilder.Acc = (out.walks if i.paved else out.verges)[_piece(mid)]
 		ground.patch(acc, i.ring, float(i.lift) + HIGH - 0.004, WALK_COLOR if i.paved else Color.WHITE,
 			Vector2(roundf((float(i.lift) - 0.008) / 0.002) + 1.0, MapTileBuilder.CONCRETE + 50.0) if i.paved else Vector2.ZERO)
+	var aprons := []
 	for kind: String in out:
 		for k in out[kind].size():
 			var acc: MapTileBuilder.Acc = out[kind][k]
 			if kind == "verges":         # they take their colours from the terrain shader, by position in the tile
 				for q in acc.v.size():
 					acc.uv[q] = Vector2(acc.v[q].x, acc.v[q].z) / TILE
+			elif kind == "walks":
+				# Sidewalks are drawn like the curbs and the roads. The yard shader, with all it knows about driveways, loses
+				# the sunlight on the graphics chip of the AYN Thor wherever it draws plain slabs.
+				var parts := acc.split(MapTileBuilder.DRIVE)
+				acc = parts[0]
+				aprons.append((parts[1] as MapTileBuilder.Acc).mesh())
 			out[kind][k] = acc.mesh()
+	out["aprons"] = aprons
 	return out
 
 

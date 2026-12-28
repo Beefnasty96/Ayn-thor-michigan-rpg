@@ -208,6 +208,19 @@ the same place in every game. The first car you find near where you start runs, 
 
 ![Cars in a lot](docs/screenshots/cars/lot.jpg)
 
+**Parking lots** have paint (`parking_lots.gd`): the small roads of the map that cross paved ground are the lanes of a lot,
+and on both sides of every straight piece go rows of spaces, wherever three or more fit side by side. The space nearest to
+the front door of a shop, an office or a church is blue, for the disabled, with a hatched strip beside it. Arrows show the way
+in the lanes, a bar is painted where a lot comes out onto a street, and long rows end in a yellow hatched tip. Cars park in
+the spaces, never on the pavement or the sidewalk of a street; downtown they use the marked spots along the curb.
+All-Mart, Weijer and the malls paint their own lots.
+
+![A painted parking lot](docs/screenshots/cars/lot-paint.jpg)
+
+**Crashes.** The outbreak left cars in each other: at about 3 % of the crossings in towns, at some of the ways out of
+parking lots, in piles on wide roads and in short lines on highway ramps. One half of the road stays free
+(`CarSpots._crashes()`, `_on_ramp()`, `_into()`; how often is at the top of `car_spots.gd`).
+
 **Getting one going.** Many are locked. The key can be in the ignition, in the glove box, or in the furniture of the house
 or shop the car stands at. Without a key, smash the driver's window (bare hands get cut) and hotwire it, which gets easier
 with the mechanics skill. It also takes gas, a charged battery and an engine that still turns.
@@ -237,6 +250,9 @@ Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --pa
 `--cars=1` (getting in, driving, crashing), `--cars=kinds` (speed, brakes and turning of every kind), `--cars=work`
 (mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
 bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
+`godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots
+(none in a building, on a street or its sidewalk, or over another) and the cars (none parked on the pavement of a street, no
+two in each other) and lists where cars have crashed.
 Pictures: `--cars=views --what=lot,drive,seat --shot=out.jpg` without `--headless`.
 
 ## Canoes and kayaks
@@ -477,6 +493,11 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+* **Drawing:** the leaves of the doors are boxes drawn many at once, one group for each 250 m piece of a tile
+  (`InteriorBuilder.door_multimeshes()`). Godot hides such a group by the distance to its middle, so a group must stay small:
+  when a whole tile's doors were one group, every door near the corners of a tile was missing and one looked into the house.
+  `--headless -- --radius=0 --far=0 --poke=leaves --tiles=9 --at=LON,LAT` checks that every door has a leaf in a wall of its
+  building that is drawn from at least 600 m away.
 
 ## Sewers and secret bunkers
 
@@ -584,6 +605,9 @@ alike among neighbors. A number per house says how well somebody looks after it,
   `IN_SUBURB` and `IN_COUNTRY`. Each comes in several states: blacktop with new sealcoat, with sealcoat worn off under the wheels, with cracks
   filled with tar, or broken up with patches and holes; gravel of eight colors, fresh, with wheel tracks, with grass between them, or with
   puddle holes; concrete that is smooth, pebbled, mended or cracked. `yard_ground.gdshader` draws them all without a picture of their own.
+  (Sidewalks, the pavement downtown and the marked parking spots are drawn by `road.gdshader`, like curbs and roads. While
+  the big yard shader drew them they were bright blue on the Thor, as if no sunlight reached them. The software renderer
+  never showed that, so whether driveways have it too can only be seen on the device.)
 - **Weeds** (`YardKit.WEED`, `DANDELION`) stand in the cracks that the shader paints: `_roll()` and `_cracks()` in `front_yards.gd` are the same
   whole number arithmetic as `roll()` and `cracks()` in the shader. Change both or neither.
 - **Sidewalks** stay level across driveways, with a flared apron at the curb, and their slabs differ in tone, crack, and have weeds in the joints.
