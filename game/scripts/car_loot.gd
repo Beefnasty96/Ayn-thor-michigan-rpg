@@ -9,6 +9,23 @@ const LOOSE := ["battery", "tire", "brake", "suspension", "muffler", "window"]
 const STOCK := [["rack of car doors", "door", 1, 3], ["brake lathe", "brake", 1, 2], ["parts shelves", "engine_parts", 0, 2],
 	["parts bench", "engine_parts", 0, 2], ["bolt bins", "engine_parts", 0, 1]]
 
+## What trucks and vans carry: [how many have anything, share of what they can carry (at most), what: rows of goods (see ItemKinds.GOODS)
+## and things, each as often as it is here].
+const PARCELS := ["carton", "carton", "packaged_goods", "packaged_goods", "shoe_box", "g_gadgets", "g_toys", "g_games", "g_makeup", "book", "g_meds", "g_school", "folded_clothes", "g_kitchen", "power_drill", "laptop"]
+const MOVING := ["carton", "carton", "archive_box", "comforter", "table_lamp", "rolled_rug", "new_tv", "microwave", "toaster", "stereo", "g_kitchen", "g_kitchen", "book", "board_game", "folded_clothes", "coat",
+	"bicycle", "guitar", "old_lamp", "small_radio", "rope", "duct_tape", "vase", "g_clean", "backpack", "hand_tools", "small_plant"]
+const GROCERIES := ["carton", "g_cans", "g_cans", "g_cereal", "g_pasta", "g_jars", "g_water", "water_case", "g_soda", "g_chips", "g_pets", "g_clean", "g_paper", "g_paper", "g_baby", "g_shampoo", "g_meds", "g_tools", "g_oil",
+	"g_garden", "g_coffee", "flat_pack", "new_tv"]
+const CARGO := {
+	"upset": [0.85, 0.10, PARCELS], "fedup": [0.85, 0.10, PARCELS], "scamazon": [0.90, 0.14, PARCELS],
+	"postal": [0.80, 0.06, ["carton", "packaged_goods", "packaged_goods", "greeting_card", "magazine", "flyer", "book", "seed_packets", "g_meds", "g_games"]],
+	"blunder": [0.90, 0.05, ["g_bread", "g_bread", "g_bread", "bread_crate", "donut", "muffin"]],
+	"allmart_truck": [0.90, 0.12, GROCERIES], "weijer_truck": [0.90, 0.12, GROCERIES],
+	"u_howl": [0.45, 0.10, MOVING], "u_howl_big": [0.55, 0.08, MOVING], "penskunk": [0.60, 0.09, MOVING + ["flat_pack", "flat_pack", "carton", "carton"]],
+	"poomaster": [0.55, 0.10, ["hand_tools", "tool_case", "power_drill", "g_tools", "g_tools", "g_paint", "rope", "work_gloves", "trash_bags", "propane_tank", "drink_cooler", "socket_set", "g_oil"]],
+}
+const MOST := 60                             ## things
+
 
 ## Trunk and glove box.
 static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
@@ -18,7 +35,11 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.glove.append(Items.make("screwdriver"))
 	if rng.randf() < 0.08:
 		c.glove.append(_part("bulb", rng))
-	if how in ["new", "wreck"]:
+	if how == "new":
+		return
+	if CARGO.has(c.kind):
+		_cargo(c, 0.4 if how == "wreck" else 1.0, rng)
+	if how == "wreck":
 		return
 	# Most drive around with a spare tire and what it takes to change it.
 	if rng.randf() < 0.42:
@@ -32,6 +53,25 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.trunk.append(Items.make("wrench"))
 	if rng.randf() < 0.07:
 		c.trunk.append(Items.make("duct_tape", {"n": rng.randi_range(1, 3)}))
+
+
+## The load of a truck or van. Somebody may have been at it before.
+static func _cargo(c: CarState, left: float, rng: RandomNumberGenerator) -> void:
+	var how: Array = CARGO[c.kind]
+	if rng.randf() > how[0]:
+		return
+	var most: float = c.info().trunk * how[1] * rng.randf_range(0.25, 1.0) * left
+	var lb := 0.0
+	var things := []
+	while lb < most and things.size() < MOST:
+		var what: String = how[2][rng.randi() % how[2].size()]
+		var row := ItemKinds.GOODS.has(what)
+		for _k in rng.randi_range(2, 7) if row or what in ["carton", "packaged_goods", "shoe_box"] else 1:
+			var it := Items.make(ItemKinds.one_of(what, rng) if row else what)
+			lb += Items.weight(it)
+			things.append(it)
+	for it: Dictionary in things:
+		Items.add(c.trunk, it)
 
 
 static func key(c: CarState) -> Dictionary:

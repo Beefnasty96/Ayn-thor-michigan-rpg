@@ -204,12 +204,12 @@ Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough
 
 ![The Chevrolame and Dodgy trucks, SUVs, sedans and sports cars](docs/screenshots/cars/new_kinds.jpg)
 
-40 kinds, all parodies. Chevrolame builds the Silveradon't 1500 (crew cab or work truck), Tahoax, Slumburban, Trailblunder,
+49 kinds, all parodies. Chevrolame builds the Silveradon't 1500 (crew cab or work truck), Tahoax, Slumburban, Trailblunder,
 Less-10, Scamaro Z-Two-Late, Impaler, Malibooze and Disastro, and sheriffs drive a Tahoax. Dodgy builds the Discharger R/T,
 Unchallenged, Magnumb, Wiper GTS (ten cylinders), Durangone, Dakoma, Peon and Tepid. Then there are the Fjord Fiasco, Chevrolame Crapalier, Phonytiac Grand Scam, Puick LeSobber and Roadmonster,
 Cadaverlac DeVile, Fjord Rustang, Chevrolame Corrodette, Fjord Exploder, Creep Scarokee, Fjord Deranger and F-Minus 150,
 Dodgy Ramshackle 2500 and Scaravan, Fjord Econo-Lie, the Crown Defeatoria for police, troopers and taxis, an ambulance and
-the step vans of UPSET and FEDUP. Each has the size, seats, tank, power and weight of its model. They look simple on purpose and have matte paint without reflections.
+11 trucks and vans for deliveries (see below). Each has the size, seats, tank, power and weight of its model. They look simple on purpose and have matte paint without reflections.
 
 ![The other kinds](docs/screenshots/cars/kinds.jpg)
 
@@ -263,6 +263,26 @@ comes first and L1 / R1 go through the others. The engine's quality counts as we
 
 What was done to a car is kept with the things (`things_kept.gd`), so it is the same the next time you play.
 
+**Trucks and vans to live in.** The U-Howl 15 Foot Moving Truck (6,385 lb of cargo), the 26 Foot Super Howler (12,859 lb), the
+Penskunk, All-Mart and Weijer box trucks (9,600 lb), the step vans of UPSet, FedUp, Blunder Bread and the Postal Disservice
+(5,000 to 7,000 lb) and the Dodgy PooMaster, plain or for Scamazon (3,880 lb), have a back one walks into. The sizes, weights and loads are those
+of the real ones.
+
+![Trucks and vans for deliveries](docs/screenshots/cars/delivery.jpg)
+![The back of a U-Howl](docs/screenshots/cars/walk_in.jpg)
+
+* X beside the truck opens its menu: open or shut the back, look through the cargo, get in. The box trucks and step vans have a door that rolls up,
+  the PooMasters two that swing, and a ramp slides out. It opens from inside, too.
+* In the vans one gets from the driver's seat right into the back and to the wheel again, without going outside. A box truck's back is only
+  reached through its door, as in real life. The U-Howls have a loft over the cab.
+* What is on the floor or on the walls stops bullets, zombies and the player: the back is a real room, and it stays one while the truck stands. A truck that is
+  left open stays open. Driving off shuts it. With the headlights on there is light in the back.
+* With the back shut zombies can't reach you. If they know that you are in there they bang on the door until it gives in; a door
+  in good condition holds longer, and it can be repaired or replaced like every other part. With the back open they come up the ramp.
+* U-Howls stand at the real U-Haul dealers, Penskunks at the real Penske rentals, mail trucks at the post offices, the trucks of All-Mart
+  and Weijer behind their stores, the others at warehouses, shops and on the streets. The key may be in the building they stand at.
+  Most have cargo: parcels, groceries, bread, tools, or half a household.
+
 **Code.** `car_catalog.gd` (all numbers of the kinds), `car_maker.gd` (models), `car_state.gd` (parts, fuel, damage, the rules
 of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `cars.gd` (all cars around the player: far ones are only
 drawn, many at once), `car_spots.gd` (where they stand, made with the tiles), `gas_stations.gd` and `gas_pumps.gd`,
@@ -272,12 +292,13 @@ they lie). A new kind is one more entry in the catalog.
 Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
 `--cars=1` (getting in, driving, crashing), `--cars=kinds` (speed, brakes and turning of every kind), `--cars=work`
 (mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=parts` (the three qualities, wear, swapping between
-cars, saving), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
+cars, saving), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
+(zombies at a truck, shut and open), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
 bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
 `godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots
 (none in a building, on a street or its sidewalk, or over another) and the cars (none parked on the pavement of a street, no
 two in each other) and lists where cars have crashed.
-Pictures: `--cars=views --what=lot,drive,seat --shot=out.jpg` without `--headless`.
+Pictures: `--cars=views --what=lot,drive,seat,trucks,hold --shot=out.jpg` without `--headless`.
 
 ## Canoes and kayaks
 

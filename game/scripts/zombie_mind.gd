@@ -242,6 +242,10 @@ func _ponder() -> void:
 		SEEK:
 			if crowd.time > _until:
 				_rest()
+			elif _at_the_truck():
+				state = THUMP            # they went in there, and it is shut
+				gate = {"type": "car", "car": crowd.shelter}
+				_until = maxf(_until, crowd.time + 60.0)
 			elif _wait <= 0.0 and (_flat(goal - here) < 0.6 or _flat(goal - here) < _arrives and crowd.paths.is_clear(here, goal)):
 				_look_around()
 			elif _wait <= 0.0:
@@ -271,6 +275,12 @@ func _ponder() -> void:
 			elif crowd.time > _until:
 				gate = {}
 				_rest()
+
+
+## Does it stand at the shut truck that it saw or heard somebody in?
+func _at_the_truck() -> bool:
+	var c := crowd.shelter as Car
+	return c != null and c.roomy and not z.down and c.gap(_at) < ARMS + 0.35 and c.aboard(goal + Vector3.UP * 0.3) and not crowd.shelter_open(_at)
 
 
 ## Nobody here. It goes on the way they went, looks around, tries near by, and in the end forgets.

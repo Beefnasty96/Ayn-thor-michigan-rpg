@@ -14,6 +14,7 @@ const EARNS := 4.0                   ## hours of sleep for each hour awake
 const RESTED := 2.0                  ## hours a new survivor has been up
 const STEP := 5.0                    ## seconds the body moves on at a time
 const DANGER := 12.0                 ## no sleep with zombies this close, meters
+const SHUT := 3.0                    ## ... but behind the shut door of a truck only when they are right at it
 const FALLS := 1.2                   ## seconds until it is dark
 
 var survivor: Survivor
@@ -83,7 +84,8 @@ func why_not() -> String:
 
 
 func _zombie_near() -> bool:
-	return get_tree().get_nodes_in_group("zombies").any(func(z): return z.global_position.distance_to(player.global_position) < DANGER and not z.get("dead"))
+	var truck := Car.shut_in(player)
+	return get_tree().get_nodes_in_group("zombies").any(func(z): return (z.global_position.distance_to(player.global_position) < DANGER if truck == null else truck.beside(z.global_position) < SHUT) and not z.get("dead"))
 
 
 func lie_down() -> void:

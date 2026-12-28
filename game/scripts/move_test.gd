@@ -4,6 +4,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --move=1       with the Thor's buttons: takes up furniture in a house, puts it
 ##       elsewhere, takes a mattress and a chest of drawers to a pickup, drives off, sleeps there, closes the game and starts again
 ##   ... --move=pieces                   every piece of furniture in the houses near by: how many can be moved, and what the others are
+##   ... --move=truck [--kinds=a,b] [--shot=out.png]    a mattress, a dresser and a box in the back of trucks one walks into: ride, sleep, keep
 ##   ... --move=views --shot=out.png     pictures
 
 var main: Node
@@ -39,6 +40,8 @@ func run(main_: Node, args: Dictionary) -> void:
 	match args.move:
 		"pieces":
 			await _pieces()
+		"truck":
+			await _trucks(String(args.get("kinds", "u_howl")).split(","), args.get("path", ""))
 		"views":
 			await _all(args.get("path", "move.png"))
 		_:
@@ -433,7 +436,7 @@ func _the(it: Dictionary) -> Dictionary:
 
 
 ## A pickup on a straight road near by, and nobody else on it.
-func _truck(w: Vector2) -> Car:
+func _truck(w: Vector2, kind := "f_minus") -> Car:
 	player.set_flying(true)
 	var road := CarTest.new()
 	road.main = main
@@ -444,18 +447,149 @@ func _truck(w: Vector2) -> Car:
 	road.free()
 	if e.is_empty():
 		return null
+	for id: String in cars.records.keys():
+		if id.begins_with("put") and not cars.live.has(id):
+			cars._remove(id)
 	player.global_position = world.to_scene(e[0], 0.0) + Vector3.UP * (float(world.height_at(e[0])) + 1.0)
 	await _until(func(): return world.pending_count() == 0 and world.interiors_pending() == 0, 30.0)
 	for r: Dictionary in cars.around(e[0], 150.0):
 		if not cars.live.has(r.id):
 			cars._remove(r.id)
-	var c := cars.put("f_minus", 0, e[0] + e[1] * 8.0, atan2(-e[1].x, e[1].y))
+	var c := cars.put(kind, 0, e[0] + e[1] * 8.0, atan2(-e[1].x, e[1].y))
 	if c != null:
 		Cars.make_good(c.state)
 		c.refresh()
 		player.global_position = c.to_global(Vector3(-1.9, 0.4, 0.0))
 	await _steps(30)
 	return c
+
+
+## Goes about in the back until what is in the arms fits somewhere, and puts it there. up: on the shelf over the cab.
+func _stow(truck: Car, up := false) -> bool:
+	var room := truck.hold
+	var goal := truck.loft if up else room
+	player.set_flying(false)
+	for from: float in ([0.9, 1.3, 1.7] if up else [2.0, 2.8, 1.4, 3.6]):
+		if from > room.size.z - 0.4:
+			continue
+		for x: float in [0.0, 0.4, -0.4]:
+			player.global_position = truck.to_global(Vector3(x, room.position.y + 0.04, room.position.z + from))
+			player.velocity = Vector3.ZERO
+			await _steps(6)
+			for to: Vector3 in [Vector3(0.5, 0, 0.5), Vector3(0.15, 0, 0.1), Vector3(0.85, 0, 0.1), Vector3(0.15, 0, 0.35), Vector3(0.85, 0, 0.35), Vector3(0.1, 0, 0.8), Vector3(0.9, 0, 0.8)]:
+				var at := goal.position + goal.size * to
+				await _look(truck.to_global(at + Vector3.UP * 0.02))
+				if placer.where.get("car", "") == truck.state.id:
+					var many := truck.state.load.size()
+					await _button(JOY_BUTTON_A)
+					return truck.state.load.size() == many + 1
+	return false
+
+
+func _trucks(kinds: PackedStringArray, path: String) -> void:
+	for kind in kinds:
+		await _in_truck(kind, path)
+
+
+func _in_truck(kind: String, path: String) -> void:
+	var truck := await _truck(world.to_world(player.global_position), kind)
+	_check(kind, truck != null)
+	if truck == null:
+		return
+	var id := truck.state.id
+	truck.state.trunk = []
+	truck.open_back(true)
+	await _steps(80)
+	var rng := RandomNumberGenerator.new()
+	var made := func(d: String, s: Vector3) -> Dictionary:
+		return {"id": d, "f": stash._name(), "inside": 0.0, "made": {"d": d, "s": s, "l": FurnitureTest._look(rng, FurnitureCatalog.design(d), "farmhouse"), "r": 3}}
+	var chest: String = "file_wood"
+	var pieces := [made.call("mattress", Vector3(0.98, 0.22, 1.9)), made.call(chest, Vector3(0.45, 0.75, 0.55))]
+	for it: Dictionary in pieces:
+		placer._hold_up(it)
+		await _steps(20)
+		if path != "" and it.id == chest:
+			await _picture(path, kind + "_empty")
+		_check("%s: %s goes in" % [kind, it.id], await _stow(truck), placer.why)
+	if truck.loft.has_volume():
+		var up: Dictionary = made.call("mattress", Vector3(0.98, 0.22, 1.9))
+		placer._hold_up(up)
+		await _steps(20)
+		var there := await _stow(truck, true)
+		var r := _the(up)
+		_check(kind + ": a mattress over the cab", there and absf((r.at as Transform3D).origin.y - truck.loft.position.y) < 0.12, placer.why)
+	placer._empty_arms()
+	var box := Items.make("wrench")
+	stash.carry.take(box)
+	placer.begin(box)
+	await _steps(20)
+	_check(kind + ": a small thing, too", await _stow(truck), placer.why)
+	var load: Array = truck.state.load
+	# From inside, with the back shut.
+	player.global_position = truck.standing_room()
+	player.velocity = Vector3.ZERO
+	await _steps(10)
+	truck.open_back(false)
+	await _steps(80)
+	_check(kind + ": shut in", Car.shut_in(player) == truck)
+	var stowed := _the(pieces[1])
+	var seen := await _see_in(truck, stowed, "Search")
+	_check(kind + ": the drawers can be searched", seen and searcher.target.get("owner", {}).get("f", "") == pieces[1].f, main.prompt.text)
+	_check(kind + ": sleep is offered", await _see_in(truck, _the(pieces[0]), "Sleep"), main.prompt.text)
+	if path != "":
+		await _picture(path, kind + "_base")
+	var sleeper: Sleeper = main.survivor.sleeper
+	sleeper.awake = 7200.0
+	await _button(JOY_BUTTON_B)
+	await _steps(200)
+	_check(kind + ": asleep in there", sleeper.on and sleeper.slept > 600.0, Survivor.say_time(sleeper.slept))
+	await _button(JOY_BUTTON_A)
+	_check(kind + ": still in there", Car.shut_in(player) == truck)
+	# Driving.
+	var places := load.map(func(r): return r.at)
+	player.global_position = truck.to_global(Vector3(-truck.half - 0.6, 0.4, -1.0))
+	await _steps(5)
+	stash.carry.take(CarLoot.key(truck.state))
+	var from := truck.global_position
+	player.get_on(truck)
+	truck.toggle_engine_with(stash.carry)
+	await _steps(120)
+	player.auto_move = Vector2(0, -1)
+	await _steps(360)
+	var far := truck.global_position.distance_to(from)
+	_check(kind + ": it drives with the load", far > 12.0 and truck.global_basis.y.y > 0.95, "%.0f m, %d mph" % [far, roundi(absf(truck.speed) * 2.237)])
+	_check(kind + ": and all of it is in its place", range(load.size()).all(func(k): return load[k].at == places[k] and is_instance_valid(load[k].node) and truck.global_position.distance_to(load[k].node.global_position) < truck.long))
+	player.auto_move = Vector2(0, 1)
+	for _k in 900:
+		await get_tree().physics_frame
+		if truck.speed < 0.5:
+			break
+	player.auto_move = Vector2.ZERO
+	await _steps(120)
+	truck.toggle_engine_with(stash.carry)
+	player.get_off()
+	await _steps(60)
+	await _keep(id)
+	player.global_position = truck.global_position + Vector3(70, 3, 0) if is_instance_valid(truck) else player.global_position + Vector3(70, 3, 0)
+	await _until(func(): return not cars.live.has(id), 10.0)
+
+
+## Looks at a piece in the back from wherever that works, until the prompt says `word`.
+func _see_in(truck: Car, r: Dictionary, word: String) -> bool:
+	if r.is_empty():
+		return false
+	for from: float in [1.4, 2.2, 3.0, 0.8, 3.8]:
+		if from > truck.hold.size.z - 0.3:
+			continue
+		for x: float in [0.0, 0.5, -0.5]:
+			player.global_position = truck.to_global(Vector3(x, truck.hold.position.y + 0.3, truck.hold.position.z + from))
+			player.velocity = Vector3.ZERO
+			await _steps(15)
+			for q: Vector3 in [Vector3(0, 0.6, 0.5), Vector3(0, 0.95, 0), Vector3(0, 0.95, 0.35), Vector3(0, 0.95, -0.35)]:
+				await _look(stash.laid.place_of(r) * ((r.it.made.s as Vector3) * q))
+				if main.prompt.text.contains(word):
+					return true
+	return false
 
 
 ## Looks into the bed from beside it until what is in the hands fits, and puts it down.

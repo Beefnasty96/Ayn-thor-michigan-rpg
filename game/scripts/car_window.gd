@@ -205,7 +205,7 @@ func act(n: int) -> void:
 	var c := car
 	var level := menu.level()
 	var odds := CarState.chance(level, a.level)
-	var name_: String = CarState.PARTS[p].n
+	var name_: String = car.state.called(p)
 	if n == 0 or a.id == "salvage":
 		menu.player.exert(float(a.secs) * 0.6, float(a.secs) * 0.5, float(a.secs) * 0.3)
 	var points := 8.0 + 5.0 * float(a.level)
@@ -310,7 +310,7 @@ func paint() -> void:
 		var row := HBoxContainer.new()
 		line.add_child(row)
 		var name_ := CarMenu.label(row, 24, CarMenu.PICKED if on else CarMenu.PLAIN)
-		name_.text = CarState.PARTS[order[i]].n
+		name_.text = car.state.called(order[i])
 		name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v: float = s.parts[order[i]]
 		var q := s.made(order[i])
@@ -389,7 +389,11 @@ func _draw_car() -> void:
 				_top.draw_rect(r.grow(-1.0), CarState.TINTS[s.made(name_)] if s.made(name_) == CarState.PREMIUM else Color(0.42, 0.28, 0.18), false, 3.0)
 		if name_ == part():
 			_top.draw_rect(r.grow(4.0), Color.WHITE, false, 3.0)
-	_top.draw_rect(Rect2(o + Vector2(0, -half) * k, Vector2(float(sh.long), half * 2.0) * k), Color(0.16, 0.165, 0.17))
+	if sh.has("cab"):
+		_top.draw_rect(Rect2(o + Vector2(0, -float(sh.cab_wide) * 0.5) * k, Vector2(sh.cab, sh.cab_wide) * k), Color(0.16, 0.165, 0.17))
+		_top.draw_rect(Rect2(o + Vector2(sh.box.from, -half) * k, Vector2(float(sh.long) - float(sh.box.from), half * 2.0) * k), Color(0.16, 0.165, 0.17))
+	else:
+		_top.draw_rect(Rect2(o + Vector2(0, -half) * k, Vector2(float(sh.long), half * 2.0) * k), Color(0.16, 0.165, 0.17))
 	var c0: float = sh.s_cowl
 	var c1: float = sh.s_roof
 	var b0: float = sh.s_back
@@ -399,7 +403,7 @@ func _draw_car() -> void:
 	piece.call("battery", c0 * 0.66, c0 * 0.90, 0.36, 0.60)
 	piece.call("windshield", c0, maxf(c1, c0 + 0.3) - 0.03, -half + 0.22, half - 0.22)
 	piece.call("back_glass", minf(b0 + 0.03, float(sh.long) - 0.40), maxf(b1, b0 + 0.25), -half + 0.24, half - 0.24)
-	piece.call("trunk", maxf(b1, b0 + 0.25) + 0.05, float(sh.long) - 0.24, -half + 0.22, half - 0.22)
+	piece.call("trunk", maxf(b1, b0 + 0.25) + 0.05 if not sh.has("cargo") else float(sh.long) - 0.50, float(sh.long) - 0.24, -half + 0.22, half - 0.22)
 	piece.call("gas_tank", b0 - 0.75, b0 - 0.15, -0.42, 0.10)
 	piece.call("muffler", b0 - 0.75, b0 - 0.15, 0.20, 0.42)
 	piece.call("head_l", 0.03, 0.22, -half + 0.04, -half + 0.42)
@@ -511,4 +515,4 @@ func _show_place() -> void:
 	var p := part()
 	if not car.state.locked:
 		car.swing("hood", p in ["engine", "battery", "hood"])
-		car.swing("trunk", p in ["trunk"] and CarCatalog.shape(car.state.kind).form != "pickup")
+		car.swing("trunk", p in ["trunk"] and CarCatalog.shape(car.state.kind).form != "pickup" and not car.roomy)

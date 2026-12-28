@@ -366,6 +366,7 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
 	_at_houses()
 	_at_pumps(res.get("gas", {}).get("pumps", []))
+	_haulers(res.get("allmart", {}).get("trailers", PackedVector2Array()))
 	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()), lots)
 	for spot: Dictionary in res.get("parking", []):
 		var cell := _cell(spot.at)
@@ -492,7 +493,7 @@ func _kind(p: Vector2, rng: RandomNumberGenerator) -> String:
 		"ambulance": if r < 0.22: return "ambulance"
 		"clinic": if r < 0.04: return "ambulance"
 		"taxi": if r < 0.14: return "taxi"
-		"parcels": if r < 0.30: return "upset" if r < 0.16 else "fedup"
+		"parcels": if r < 0.24: return ["upset", "fedup", "scamazon", "poomaster"][int(r / 0.06)]
 	return CarCatalog.pick(_where(p), rng.randf())
 
 
@@ -999,3 +1000,107 @@ func _crossing(at: Vector2, e: Vector2, number: int) -> bool:
 		if _on_road(p, 2.5, 1, number) or absf(d) < 4.0 and _on_road(p, 0.6, 2):
 			return true
 	return false
+
+
+# ------------------------------------------------------------------ trucks for deliveries
+
+## Who has some, by the name of the place (as the map has it, in lower case): [words, how likely, from how many, to how many, which].
+const FLEETS := [
+	[["u-haul", "uhaul"], 1.0, 2, 5, ["u_howl", "u_howl", "u_howl_big"]],
+	[["penske truck", "ryder truck", "truck rental"], 1.0, 2, 5, ["penskunk"]],
+	[["postal service", "post office", "usps"], 1.0, 1, 3, ["postal"]],
+	[["ups customer", "ups lan", "ups freight", "united parcel"], 1.0, 2, 5, ["upset"]],
+	[["ups store", "ups access", "ups authorized", "ups drop", "ups alliance"], 0.30, 1, 1, ["upset"]],
+	[["fedex"], 0.75, 1, 3, ["fedup"]],
+	[["amazon"], 0.40, 1, 2, ["scamazon"]],
+	[["moving", "movers"], 0.8, 1, 2, ["u_howl", "penskunk"]],
+	[["bakery", "bread"], 0.35, 1, 1, ["blunder"]],
+	[["storage", "stor-it"], 0.45, 1, 2, ["u_howl", "u_howl", "u_howl_big", "penskunk"]],
+]
+## And by the kind of the place, if the name says nothing.
+const HAULING := ["shipping", "transportation_and_storage", "distributor", "wholesaler"]
+const ANY_HAULER := ["penskunk", "poomaster", "poomaster", "blunder", "upset", "scamazon", "fedup"]
+
+
+## Moving trucks at those who rent them out, vans at post offices and warehouses, the trucks of the big stores behind them.
+## trailers: [from, to, ...] of those that stand at the docks already.
+func _haulers(trailers: PackedVector2Array) -> void:
+	for k in trailers.size() / 2:
+		_take_place(trailers[k * 2], trailers[k * 2 + 1], 1.3)
+	var served := {}                       # building -> true
+	for p: Dictionary in t.vec.get("places", []):
+		var at := Vector2(p.p[0], p.p[1])
+		var fleet := _fleet(String(p.n).to_lower(), String(p.k))
+		var bi := -1
+		if not fleet.is_empty():
+			bi = McFatface._building_at(t.vec.buildings, at)
+			if bi < 0 or plans[bi].is_empty() or plans[bi].kind == "house":
+				bi = _shop_near(at)
+		if bi < 0 or served.has(bi) or t.vec.buildings[bi].has("mcf") or int(t.vec.buildings[bi].get("amt", {}).get("brand", 9)) < 2:
+			continue
+		var rng := _rng(at, 1808)
+		if rng.randf() < fleet[1]:
+			served[bi] = true
+			_beside(bi, fleet[4], rng.randi_range(fleet[2], fleet[3]), Vector2.ZERO, rng)
+	for bi in plans.size():
+		if plans[bi].is_empty() or served.has(bi):
+			continue
+		var b: Dictionary = t.vec.buildings[bi]
+		var rng := _rng(plans[bi].c, 1809)
+		if b.has("amt") and int(b.amt.brand) < 2:
+			_beside(bi, ["weijer_truck" if int(b.amt.brand) == 1 else "allmart_truck"], rng.randi_range(2, 3), b.amt.to, rng)
+		elif plans[bi].kind == "grocery" and rng.randf() < 0.16:
+			_beside(bi, ["blunder"], 1, Vector2.ZERO, rng)
+		elif plans[bi].kind == "warehouse" and rng.randf() < 0.30 and absf(InteriorBuilder._signed_area(InteriorBuilder._ring(b))) > 300.0:
+			_beside(bi, ANY_HAULER, rng.randi_range(1, 2), Vector2.ZERO, rng)
+
+
+static func _fleet(n: String, k: String) -> Array:
+	for f: Array in FLEETS:
+		if (f[0] as Array).any(func(w): return n.contains(w)):
+			return f
+	return [[], 0.5, 1, 2, ANY_HAULER] if HAULING.any(func(w): return k.contains(w)) else []
+
+
+## Up to `many` trucks along the walls of a building, side by side or behind one another, with room to open the back.
+## front: where its entrance looks, none stand there. Its keys are in the building.
+func _beside(bi: int, kinds: Array, many: int, front: Vector2, rng: RandomNumberGenerator) -> void:
+	var ring := InteriorBuilder._ring(t.vec.buildings[bi])
+	var turn := 1.0 if InteriorBuilder._signed_area(ring) > 0.0 else -1.0
+	var doors := InteriorBuilder.all_doors(plans[bi])
+	var walls := []
+	for q in ring.size():
+		var a := ring[q]
+		var b := ring[(q + 1) % ring.size()]
+		var e := (b - a).normalized()
+		var o := Vector2(e.y, -e.x) * turn
+		if a.distance_to(b) > 5.0 and o.dot(front) < 0.5:
+			walls.append([a, b, e, o, rng.randf() + o.dot(front) * 0.6])
+	walls.sort_custom(func(x, y): return x[4] < y[4])
+	for w: Array in walls:
+		var long: float = (w[0] as Vector2).distance_to(w[1])
+		var e: Vector2 = w[2]
+		var o: Vector2 = w[3]
+		var nose := rng.randf() < 0.5              # to the wall
+		var across := rng.randf() < 0.65
+		var d := rng.randf_range(1.5, maxf(1.6, long * 0.4))
+		while d < long and many > 0:
+			var kind: String = kinds[rng.randi() % kinds.size()]
+			var half: float = CarCatalog.shape(kind).long * 0.5
+			var wide: float = CarCatalog.shape(kind).wide * 0.5
+			var there := false
+			for side: bool in [across, not across]:
+				var at := (w[0] as Vector2) + e * (d + (wide if side else half)) + o * ((half + (1.2 if nose else 4.4)) if side else wide + 1.0)
+				var way := (-o if nose else o) if side else (e if nose else -e)
+				var far := half + 0.3
+				if not _paved(at) or not _paved(at + way * far) or not _paved(at - way * far) or _on_road(at, 0.4, 0):
+					continue
+				if doors.any(func(x): return Geometry2D.get_closest_point_to_segment(x.c, at - way * half, at + way * half).distance_to(x.c) < wide + 1.6):
+					continue
+				if _put(kind, at, way.rotated(rng.randf_range(-0.03, 0.03)), "fleet", "%d_%d_%d" % [t.i, t.j, bi], rng, 0.7):
+					there = true
+					many -= 1
+					d += (wide if side else half) * 2.0 + rng.randf_range(0.9, 1.6) + (0.0 if side else 3.4)
+					break
+			if not there:
+				d += 2.0

@@ -50,6 +50,7 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 		shape.set_faces(solid_)
 		out["shape"] = shape
 	out["corrals"] = PackedVector2Array(near._posts[1])      # no cars there
+	out["trailers"] = near._trailers
 	return out
 
 
@@ -437,6 +438,7 @@ func _trailer(p: Vector2, out: Vector2) -> void:
 	var white := Color(0.88, 0.88, 0.87, K.RIBBED / 255.0)
 	box(-1.28, 1.28, 1.15, 4.0, 0.0, 13.2, white)
 	bump(-1.28, 1.28, 0.0, 4.0, 0.0, 13.2)
+	_trailers.append_array(PackedVector2Array([p, p + out * 13.2]))
 	for s: float in [-1.0, 1.0]:
 		inside(Transform3D(Basis(Vector3.UP, s * PI * 0.5), Vector3(s * 1.30, 0, 6.6)), func(): _name_and_face(0.0, 2.7, 9.0, -0.2))
 		for z: float in [1.6, 2.8]:
@@ -512,6 +514,7 @@ func _stalls(a: Vector2, b: Vector2, off: float, long: float) -> void:
 var carts := true                ## Shopping carts on the lot?
 var _taken := {}
 var _doors := []                 ## [middle, way out, along the wall] of the entrances
+var _trailers := PackedVector2Array()        ## from, to of each one at a dock
 var _posts := [[], []]           ## where lamps and corrals are
 
 

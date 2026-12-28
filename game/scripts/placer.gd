@@ -448,7 +448,7 @@ func _no_ride(car: String, p: Vector3) -> String:
 
 ## The places in a kind of car where things can stand.
 static func _rooms(kind: String) -> Array:
-	return [CarCatalog.hold(kind)].filter(func(b): return (b as AABB).has_volume())
+	return [CarCatalog.hold(kind), CarCatalog.loft(kind)].filter(func(b): return (b as AABB).has_volume())
 
 
 ## A piece of furniture on the floor at `hit`: against the wall, up to its neighbors, and with room for it. yaw: as the player looks.
@@ -472,6 +472,9 @@ func _stand(hit: Dictionary, yaw: float, car: String) -> Dictionary:
 			yaw = way + roundf(wrapf(yaw - way, -PI, PI) / (PI * 0.5)) * PI * 0.5
 		else:
 			yaw = player.rotation.y + PI + turn
+		# What is too long to lie across a van lies along it.
+		if car != "" and not _fits(yaw, box, frame, p, car) and _fits(yaw + PI * 0.5, box, frame, p, car):
+			yaw += PI * 0.5
 	var b := Laid.tilt(up, yaw)
 	for _round in (2 if snap else 1):
 		p = _flush(p, b, box, FLUSH if snap else 0.0)
@@ -494,6 +497,15 @@ func _stand(hit: Dictionary, yaw: float, car: String) -> Dictionary:
 				return {"at": at, "light": "out", "car": car}
 			return _there(at, hit)
 	return {}
+
+
+## Is the back of a car, at this place, wide and long enough for a piece turned like this?
+func _fits(yaw: float, box: AABB, frame: Transform3D, p: Vector3, car: String) -> bool:
+	var way := wrapf(yaw - atan2(frame.basis.z.x, frame.basis.z.z), -PI, PI)
+	var wide := absf(cos(way)) * box.size.x + absf(sin(way)) * box.size.z
+	var deep := absf(sin(way)) * box.size.x + absf(cos(way)) * box.size.z
+	var q := frame.affine_inverse() * p
+	return _rooms(stash.cars.records[car].kind).any(func(r): return (r as AABB).grow(0.05).has_point(q) and wide <= r.size.x + 0.01 and deep <= r.size.z + 0.01)
 
 
 ## The way out of the nearest wall (or side of a truck) around a place, or zero.

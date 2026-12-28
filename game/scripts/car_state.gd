@@ -85,6 +85,7 @@ var charge := 0.0                    ## of the battery, 0 to 1
 var locked := true
 var key_at := ""                     ## where its key was put: "ignition", "glove", "house", or ""
 var key_in := false                  ## it is in the ignition
+var open := false                    ## the back one can walk into is open, and its ramp out
 var wired := false                   ## somebody hotwired it
 var rust := 0.0                      ## 0 to 1, as all of these
 var dust := 0.0
@@ -151,6 +152,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 			c.key_at = "ignition" if r < 0.20 else "glove" if r < 0.30 else "house" if r < 0.75 else ""
 		"new":
 			c.key_at = "house" if r < 0.85 else ""
+		"fleet":                             # of a store, a post office, a place that rents them out
+			c.key_at = "ignition" if r < 0.14 else "glove" if r < 0.22 else "house" if r < 0.80 else ""
 		_:
 			c.key_at = "ignition" if r < 0.12 else "glove" if r < 0.18 else ""
 	if c.key_at == "ignition":
@@ -221,7 +224,12 @@ func _made_of(how: String) -> void:
 func could_have(part: String) -> bool:
 	if part in ["door_rl", "door_rr", "win_rl", "win_rr"]:
 		return CarCatalog.doors(kind) == 4
-	return part != "back_glass" or not kind in ["upset", "fedup"]
+	return part != "back_glass" or not CarCatalog.walk_in(kind)
+
+
+## What a part is called on this car.
+func called(part: String) -> String:
+	return "Back door" if part == "trunk" and CarCatalog.walk_in(kind) else PARTS[part].n
 
 
 func info() -> Dictionary:
@@ -288,7 +296,7 @@ func shows(lights := false, braking := false, apart := false) -> Array:
 	for k in MODEL.size():
 		var p: String = MODEL[k]
 		var lost := not has(p) and could_have(p)
-		if p.begins_with("win_") and not has("door_" + p.right(2)):
+		if p.begins_with("win_") and not has("door_" + p.right(2)) or p == "trunk" and open:
 			lost = true
 		if lost:
 			gone[k / 10] |= 1 << (k % 10)

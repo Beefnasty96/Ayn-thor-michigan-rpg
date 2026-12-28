@@ -458,15 +458,15 @@ func strain(much: float, parts: Dictionary, skill := "") -> void:
 		health.tire(part, much * float(parts[part]))
 
 
-## Step off beside the vehicle, on whichever side has room.
-func get_off() -> void:
+## Step off beside the vehicle, on whichever side has room, or to a place in it.
+func get_off(to := Vector3.INF) -> void:
 	var v := vehicle
 	if v == null:
 		return
 	var yaw := v.heading()
 	var side := Basis(Vector3.UP, yaw)
 	var spot := v.global_position + Vector3.UP * 1.2
-	for off: Vector3 in v.step_offs():
+	for off: Vector3 in (v.step_offs() if to == Vector3.INF else []):
 		var p := v.global_position + side * off
 		var s := v.streamer.surface_at(v.streamer.to_world(p), v.global_position.y + 0.6)
 		var floor_y: float = maxf(s[0], v.global_position.y - 0.4) if not s.is_empty() else v.global_position.y
@@ -474,6 +474,8 @@ func get_off() -> void:
 		if fits(p) and _clear_path(v.global_position + Vector3.UP * 0.9, p + Vector3.UP * 0.9, v):
 			spot = p
 			break
+	if to != Vector3.INF:
+		spot = to
 	vehicle = null
 	v.release_rider()
 	_solid_in = 3
@@ -482,7 +484,7 @@ func get_off() -> void:
 	body.transform = Transform3D.IDENTITY
 	camera.fov = 75.0
 	camera.position = EYE
-	set_look(yaw + _ride_yaw, _pitch)
+	set_look(yaw + _ride_yaw if to == Vector3.INF else yaw + PI, _pitch if to == Vector3.INF else 0.0)
 
 
 ## Is there room to stand?
