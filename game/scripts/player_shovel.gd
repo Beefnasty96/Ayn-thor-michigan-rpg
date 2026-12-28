@@ -13,6 +13,7 @@ const DEPTH := 0.40                  ## and how far the blade goes in
 const LOAD := 0.25                   ## cubic meters that count as one shovelful of dirt
 const MOST := 200                    ## shovelfuls: what is dug after that is thrown aside
 const SMACK := 92.0                  ## joules, blunt
+const COSTS := {"shovel_dig": 1.3, "shovel_fill": 0.9, "shovel_hit": 2.0}         ## breath, of 100
 const DUST := Color(0.27, 0.19, 0.12)
 
 ## Something to tell the player.
@@ -26,6 +27,7 @@ var _told := 0.0
 
 func setup(p: Player, b: Bullets) -> void:
 	ready_move = "shovel_ready"
+	skill = "long_blunt"
 	super(p, b)
 	b.streamer.digs.changed.connect(_on_changed)
 
@@ -111,6 +113,10 @@ func swing(move: String) -> bool:
 	var over := 0.14 if swinging() else 0.08
 	_near_hold.hold(move, over, true)
 	_far_hold.hold(move, over, true)
+	if move == "shovel_hit":
+		_effort(COSTS[move] * player.able.swing_cost(skill), player.able.swing_rate(skill))
+	else:
+		_effort(COSTS[move], player.able.work_rate())
 	return true
 
 
@@ -181,7 +187,7 @@ func _smack() -> void:
 	var across := look.cross(side).normalized()
 	for off: Vector2 in [Vector2.ZERO, Vector2(-6, 0), Vector2(6, 0), Vector2(0, -7), Vector2(0, 7), Vector2(-13, 0), Vector2(13, 0)]:
 		var way := look.rotated(across, deg_to_rad(off.x)).rotated(side, deg_to_rad(off.y))
-		if _hit_body(eye, way, side, 1.95, SMACK * randf_range(0.93, 1.07), false):
+		if _hit_body(eye, way, side, 1.95, SMACK * player.able.blow(skill) * randf_range(0.93, 1.07), false):
 			return
 
 

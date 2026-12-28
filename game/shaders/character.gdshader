@@ -9,7 +9,8 @@ uniform sampler2D skin : source_color, filter_linear_mipmap;
 uniform sampler2DArray clothes : source_color, filter_linear_mipmap, repeat_enable;
 // How clothes get old: red says where they tear, green where blood dried, blue where dirt sticks. All values equally often.
 uniform sampler2D wear : filter_linear_mipmap, repeat_enable;
-// Bullet holes: xy where on the skin's picture, z picture per meter, w size of the stain in meters.
+// Bullet holes and wounds: xy where on the skin's picture, z picture per meter, w size of the stain in meters.
+// With w below 0 it is a gauze pad of that size taped over a wound, a dirty one if z is below 0, too. Clothes hide it.
 const int MOST = 12;
 uniform int wound_count = 0;
 uniform vec4 wounds[MOST];
@@ -50,7 +51,18 @@ void fragment() {
 	vec3 c = mix(cloth, body, is_skin);
 	float wet = 0.0;
 	for (int i = 0; i < wound_count; i++) {
-		vec2 d = (UV - wounds[i].xy) / wounds[i].z;
+		vec2 d = (UV - wounds[i].xy) / abs(wounds[i].z);
+		if (wounds[i].w < 0.0) {
+			vec2 off = abs(d) / -wounds[i].w;
+			float pad = step(max(off.x, off.y), 1.0);
+			float tape = step(off.x, 1.55) * step(0.62, off.y) * step(off.y, 0.90);
+			float weave = 0.90 + 0.10 * sin(d.x * 1900.0) * sin(d.y * 1900.0);
+			float old_blood = step(wounds[i].z, 0.0) * (1.0 - smoothstep(0.25, 0.85, length(off) * (1.0 + 0.2 * rough_edge(d))));
+			vec3 gauze = mix(vec3(0.80, 0.78, 0.72) * weave, vec3(0.24, 0.05, 0.03), old_blood * 0.85);
+			c = mix(c, gauze, pad * is_skin);
+			c = mix(c, vec3(0.86, 0.80, 0.68), tape * is_skin * 0.85);
+			continue;
+		}
 		float r = length(d) * (1.0 + 0.28 * rough_edge(d));
 		float stain = 1.0 - smoothstep(wounds[i].w * 0.45, wounds[i].w, r);
 		c = mix(c, vec3(0.17, 0.012, 0.012), stain * 0.88);
