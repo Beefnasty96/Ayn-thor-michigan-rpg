@@ -1031,6 +1031,7 @@ and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of 
 
 ![Placing a cabinet](docs/screenshots/moving/placing.jpg)
 ![A mattress and a cabinet in a pickup](docs/screenshots/moving/truck.jpg)
+![The same in the back of a box truck](docs/screenshots/moving/box_truck.jpg)
 
 * **Moving** (`placer.gd`). Hold X on a piece of furniture and you have it in your arms, with everything that is in it. What
   stood on top of it stays there, on the floor. It shows where it would go: its back to the wall, flush with what is beside
@@ -1040,6 +1041,8 @@ and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of 
   does anything longer than 9 feet. LT takes only the mattress off a bed and leaves the frame.
 * **In a pickup.** Furniture, boxes and anything else can stand in the bed. It counts toward what the truck can carry and
   makes it heavier to drive. It rides along, stays when you walk away, and can be searched there as at home.
+* **In a truck or van one can walk into** it goes the same way, standing in the back; in moving trucks also onto the shelf over the
+  cab, where a mattress fits. With the back shut you can sleep there while zombies are about, until they are right at the truck.
 * **Sleeping** (`sleeper.gd`). On any bed, or a mattress on the floor or in a truck. Up to 8 hours go by for your body only:
   breath, wounds and illness. The world's clock doesn't jump, because game time is real time. An hour awake earns four hours
   of sleep. You can't sleep with zombies within 12 m or while you bleed, and a zombie coming near wakes you.
@@ -1051,7 +1054,7 @@ and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of 
 `FurnitureCatalog.heft()` and `fixed()` say what a piece weighs and why it can't be moved.
 
 Automated checks (`move_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--move=1` (moves
-a cabinet, takes a mattress off a bed, loads a pickup, drives, walks away, saves, sleeps, dies) or `--move=pieces` (what can be moved
+a cabinet, takes a mattress off a bed, loads a pickup, drives, walks away, saves, sleeps, dies), `--move=truck --kinds=u_howl,upset` (the same in walk-in trucks) or `--move=pieces` (what can be moved
 in a house, and its weight). Pictures: `--move=views --shot=out.png` without `--headless`.
 
 ## McFatface

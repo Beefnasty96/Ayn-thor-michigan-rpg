@@ -36,6 +36,7 @@ func run(main_: Node, args: Dictionary) -> void:
 	placer = main.placer
 	cars = main.cars
 	cars.no_gift = true
+	RenderingServer.render_loop_enabled = false          # nothing is drawn but the pictures (this needs --fixed-fps)
 	await _until(func(): return world.pending_count() == 0, 60.0)
 	match args.move:
 		"pieces":
