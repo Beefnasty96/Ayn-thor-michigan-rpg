@@ -17,12 +17,12 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if rng.randf() < 0.10:
 		c.glove.append(Items.make("screwdriver"))
 	if rng.randf() < 0.08:
-		c.glove.append(Items.make("bulb"))
+		c.glove.append(_part("bulb", rng))
 	if how in ["new", "wreck"]:
 		return
 	# Most drive around with a spare tire and what it takes to change it.
 	if rng.randf() < 0.42:
-		c.trunk.append(Items.make("tire", {"class": c.info()["class"], "cond": rng.randi_range(35, 95)}))
+		c.trunk.append(Items.make("tire", {"class": c.info()["class"], "cond": rng.randi_range(35, 95), "q": _quality(rng)}))
 	if rng.randf() < 0.45:
 		c.trunk.append(Items.make("jack"))
 		c.trunk.append(Items.make("lug_wrench"))
@@ -86,8 +86,12 @@ static func in_container(c: Dictionary) -> Array:
 				Items.pour_in(it, "gas", (snappedf(rng.randf_range(0.5, Items.GALLONS), 0.1) if rng.randf() < 0.45 else 0.0) * Items.OZ)
 			"engine_parts":
 				it.n = rng.randi_range(2, 7)
-			"duct_tape", "bulb":
+			"duct_tape":
 				it.n = rng.randi_range(1, 4)
+			"bulb":
+				for _k in rng.randi_range(0, 3):
+					_put(out, _part(t, rng), lb)
+				it = _part(t, rng)
 		_put(out, it, lb)
 	for t: String in LOOSE:
 		if rng.randf() < parts:
@@ -96,12 +100,20 @@ static func in_container(c: Dictionary) -> Array:
 
 
 static func _part(id: String, rng: RandomNumberGenerator) -> Dictionary:
+	if id == "bulb":
+		return Items.make(id, {"q": _quality(rng), "cond": 100})
 	if not Items.fits_a_class(id):
 		return Items.make(id, {"n": rng.randi_range(3, 9)} if id == "engine_parts" else {})
-	var it := Items.make(id, {"class": [0, 0, 0, 1, 1, 2][rng.randi() % 6], "cond": rng.randi_range(25, 100)})
+	var it := Items.make(id, {"class": [0, 0, 0, 1, 1, 2][rng.randi() % 6], "cond": rng.randi_range(25, 100), "q": _quality(rng)})
 	if id == "battery":
 		it["charge"] = snappedf(rng.randf(), 0.01)
 	return it
+
+
+## How well a loose part was made.
+static func _quality(rng: RandomNumberGenerator) -> int:
+	var r := rng.randf()
+	return CarState.CHEAP if r < 0.30 else CarState.PREMIUM if r > 0.84 else CarState.FACTORY
 
 
 static func _put(list: Array, it: Dictionary, most: float) -> void:

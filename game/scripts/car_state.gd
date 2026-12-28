@@ -42,20 +42,44 @@ const PARTS := {
 ## Their numbers in the model (CarMaker), from 1.
 const MODEL := ["hood", "trunk", "door_fl", "door_fr", "door_rl", "door_rr", "windshield", "back_glass", "win_fl", "win_fr", "win_rl", "win_rr",
 	"head_l", "head_r", "tail_l", "tail_r", "tire_fl", "tire_fr", "tire_rl", "tire_rr"]
+const BODY := ["hood", "trunk", "door_fl", "door_fr", "door_rl", "door_rr", "windshield", "back_glass", "win_fl", "win_fr", "win_rl", "win_rr"]
 const GLASS := ["windshield", "back_glass", "win_fl", "win_fr", "win_rl", "win_rr"]
 const WHEELS := ["fl", "fr", "rl", "rr"]
 const HARDER := [0, 1, 1]                    ## levels more for heavy-duty and sports cars, except bulbs, batteries and tires
+
+## How well a part was made: 0, 1 or 2. The same for all three classes of cars, and for good: wear changes how much of a part is
+## left, never what it is. Numbers against a part from the factory.
+enum { CHEAP, FACTORY, PREMIUM }
+const QUALITY := ["cheap", "factory", "premium"]
+const TINTS := [Color(0.72, 0.58, 0.46), Color(0.70, 0.78, 0.85), Color(0.95, 0.76, 0.30)]
+const WEARS := [1.7, 1.0, 0.55]              ## how fast it wears
+const TOUGH := [1.4, 1.0, 0.65]              ## what a crash does to it
+const WORTH := [0.78, 1.0, 1.28]             ## which of two worn ones is better
+const POWER := [0.92, 1.0, 1.12]             ## engine
+const STARTS := [65.0, 55.0, 42.0]           ## an engine at least this good always starts
+const GRIP := [0.88, 1.0, 1.10]              ## tires
+const STOPS := [0.80, 1.0, 1.20]             ## brakes
+const RIDE := [0.72, 1.0, 1.20]              ## suspension
+const LOUD := [0.22, 0.0, -0.30]             ## muffler
+const HOLDS := [0.85, 1.0, 1.25]             ## gas tank
+const DRAINS := [1.6, 1.0, 0.6]              ## battery
+const SHINES := [0.70, 1.0, 1.40]            ## lights
+## What wears by itself, percent of a part from the factory.
+const WEAR_ROLL := {"tire": 0.00012, "susp": 0.00005}          ## a meter
+const WEAR_RUN := {"engine": 0.0010, "muffler": 0.0016, "battery": 0.0010}      ## a second with the engine on
+const WEAR_SLIDE := 0.004                    ## tires, a meter they slide
+const WEAR_BRAKE := 0.0022                   ## brakes, a meter with the foot on them
 const TAPED := ["hood", "trunk", "door_fl", "door_fr", "door_rl", "door_rr", "muffler", "gas_tank"]
 const TAPE := 12.0                           ## what a strip of duct tape mends, up to TAPE_BEST
 const TAPE_BEST := 50.0
 const SIPHON := 0.15                         ## gallons a second
 const START := 0.02                          ## what one try takes out of the battery
-const GOOD_START := 55.0                     ## an engine at least this good always starts
 
 var kind := ""
 var look := 0
 var id := ""
 var parts := {}                      ## name -> 0 to 100, or -1 if it isn't there
+var quality := {}                    ## name -> CHEAP, FACTORY or PREMIUM
 var fuel := 0.0                      ## gallons
 var charge := 0.0                    ## of the battery, 0 to 1
 var locked := true
@@ -113,6 +137,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 	if c.has("gas_tank") and c.parts.gas_tank < 12.0:
 		c.fuel *= 0.1
 	c.charge = clampf(rng.randf_range(0.15, 1.0), 0.0, 1.0) if rng.randf() > (0.22 if how != "new" else 0.05) else 0.0
+	c._made_of(how)
+	c.fuel = minf(c.fuel, c.tank())
 	c.locked = rng.randf() < {"road": 0.25, "wreck": 0.2, "shop": 0.35}.get(how, 0.68)
 	var r := rng.randf()
 	match how:
@@ -143,6 +169,53 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 	return c
 
 
+## How well each of its parts was made. (With luck of its own, so that all the rest stays as it always was.)
+func _made_of(how: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id + "/made")
+	var odds: Array = {"new": [0.0, 0.74, 0.26], "wreck": [0.34, 0.57, 0.09], "shop": [0.24, 0.52, 0.24], "bent": [0.24, 0.52, 0.24]}.get(how, [0.29, 0.62, 0.09])
+	var cheap: float = odds[0]
+	var best: float = odds[2]
+	if kind in CarCatalog.FLEET:
+		cheap *= 0.3                             # somebody else paid
+		best += 0.22
+	elif info()["class"] == CarCatalog.SPORT:
+		best += 0.13
+	elif kind in CarCatalog.BASIC:
+		cheap += 0.18
+	# Some people only buy the best, and some never do.
+	var who := rng.randf()
+	if who < 0.13:
+		best = minf(best * 5.0, 0.75)
+		cheap *= 0.3
+	elif who < 0.32 and how != "new":
+		cheap = minf(cheap * 2.0, 0.7)
+		best *= 0.3
+	var one := func(more := 1.0) -> int:
+		var r := rng.randf()
+		return CHEAP if r < cheap * more else PREMIUM if r > 1.0 - best * more else FACTORY
+	# Tires are bought four at a time, brakes and what is under the car two at a time. Hardly anybody ever changes a door.
+	var four: int = one.call()
+	var twos := {}
+	for p: String in parts:
+		var q: int
+		if p.begins_with("tire_"):
+			q = four if rng.randf() < 0.86 else one.call()
+		elif p.begins_with("brake_") or p.begins_with("susp_") or p.begins_with("head_") or p.begins_with("tail_"):
+			var pair := p.get_slice("_", 0) + (p[-2] if p[-2] in ["f", "r"] else "")
+			if not twos.has(pair):
+				twos[pair] = one.call()
+			q = twos[pair]
+		elif p in BODY:
+			q = one.call(0.42)
+		else:
+			q = one.call()
+		quality[p] = q
+		# What was made well lasts, and what wasn't doesn't.
+		if parts[p] > 20.0:
+			parts[p] = minf(parts[p] + (100.0 - parts[p]) * 0.25, 100.0) if q == PREMIUM else parts[p] * 0.92 if q == CHEAP else parts[p]
+
+
 ## Two-door cars have no rear doors, vans no rear side windows.
 func could_have(part: String) -> bool:
 	if part in ["door_rl", "door_rr", "win_rl", "win_rr"]:
@@ -160,6 +233,34 @@ func title() -> String:
 
 func has(part: String) -> bool:
 	return parts.get(part, -1.0) >= 0.0
+
+
+## CHEAP, FACTORY or PREMIUM.
+func made(part: String) -> int:
+	return clampi(int(quality.get(part, FACTORY)), CHEAP, PREMIUM)
+
+
+## Of a thing to carry.
+static func made_of(it: Dictionary) -> int:
+	return clampi(int(it.get("q", FACTORY)), CHEAP, PREMIUM)
+
+
+## How much good a part does, for telling which of two is better: how much of it is left, and what it is.
+static func worth(cond: float, q: int) -> float:
+	return cond * float(WORTH[q]) if cond > 0.0 else cond
+
+
+## Gallons that go into the tank.
+func tank() -> float:
+	return roundf(float(info().tank) * float(HOLDS[made("gas_tank")]) * 10.0) / 10.0
+
+
+## Use takes something off a part. Returns true if that was all there was left of it.
+func wear(part: String, amount: float) -> bool:
+	if parts.get(part, -1.0) <= 0.0:
+		return false
+	parts[part] = maxf(float(parts[part]) - amount * float(WEARS[made(part)]), 0.0)
+	return parts[part] == 0.0
 
 
 ## How good a part is, 0 if it is gone.
@@ -203,29 +304,80 @@ func shows(lights := false, braking := false, apart := false) -> Array:
 ## How likely the engine starts at one try, if there is current and fuel.
 func start_chance() -> float:
 	var e := good("engine")
-	return 1.0 if e >= GOOD_START else clampf(0.04 + e / GOOD_START * 0.9, 0.04, 0.94) if e > 0.0 else 0.0
+	var enough: float = STARTS[made("engine")]
+	return 1.0 if e >= enough else clampf(0.04 + e / enough * 0.9, 0.04, 0.94) if e > 0.0 else 0.0
 
 
 func power() -> float:
-	return lerpf(0.42, 1.0, clampf(good("engine") / 70.0, 0.0, 1.0))
+	return lerpf(0.42, 1.0, clampf(good("engine") / 70.0, 0.0, 1.0)) * float(POWER[made("engine")])
 
 
-## 0 quiet to 1 as loud as it gets.
+## 0 quiet to 1 as loud as it gets; a premium muffler is quieter than what the factory puts in.
 func loud() -> float:
-	return clampf(1.0 - good("muffler") / 80.0, 0.0, 1.0)
+	return minf(maxf(1.0 - good("muffler") / 80.0, 0.0) + (float(LOUD[made("muffler")]) if has("muffler") else 0.0), 1.0)
+
+
+## How far the engine is heard, against one with a good muffler from the factory.
+func heard() -> float:
+	return 1.0 + loud() * 0.8
 
 
 func grip(wheel: String) -> float:
 	var t: float = parts.get("tire_" + wheel, -1.0)
-	return 0.30 if t < 0.0 else 0.42 if t <= 0.0 else lerpf(0.62, 1.0, clampf(t / 60.0, 0.0, 1.0))
+	return 0.30 if t < 0.0 else 0.42 if t <= 0.0 else lerpf(0.62, 1.0, clampf(t / 60.0, 0.0, 1.0)) * float(GRIP[made("tire_" + wheel)])
 
 
 func brakes(wheel: String) -> float:
-	return lerpf(0.12, 1.0, clampf(good("brake_" + wheel) / 65.0, 0.0, 1.0)) if has("tire_" + wheel) else 0.1
+	return lerpf(0.12, 1.0, clampf(good("brake_" + wheel) / 65.0, 0.0, 1.0)) * float(STOPS[made("brake_" + wheel)]) if has("tire_" + wheel) else 0.1
 
 
+## How well it is sprung there: 1 is good, a premium suspension is better than that.
 func ride(wheel: String) -> float:
-	return clampf(good("susp_" + wheel) / 60.0, 0.0, 1.0)
+	return clampf(good("susp_" + wheel) / 60.0, 0.0, 1.0) * float(RIDE[made("susp_" + wheel)])
+
+
+## How bright the headlights are.
+func shine() -> float:
+	var sum := 0.0
+	for p: String in ["head_l", "head_r"]:
+		if has(p):
+			sum += float(SHINES[made(p)]) * lerpf(0.55, 1.0, clampf(good(p) / 60.0, 0.0, 1.0)) * 0.5
+	return sum
+
+
+## In a few words, what a part of this quality does for the car. "" for one from the factory.
+static func says(part: String, q: int) -> String:
+	if q == FACTORY:
+		return "Made for this kind of car. Nothing wrong with it."
+	var good_ := q == PREMIUM
+	match part.get_slice("_", 0):
+		"engine": return "12% more power, and it starts even when it is worn." if good_ else "8% less power, and it starts badly once it is worn."
+		"battery": return "Starts the engine more often before it is empty." if good_ else "Empty after a few starts."
+		"tire": return "10% more grip." if good_ else "12% less grip."
+		"brake": return "Stops 20% harder." if good_ else "Stops 20% less."
+		"susp": return "Steadier in turns and over bumps." if good_ else "Leans and bounces, and turns wider."
+		"muffler": return "Quieter: fewer of them hear the car." if good_ else "Louder: more of them hear the car."
+		"gas": return "Holds 25% more gas." if good_ else "Holds 15% less gas."
+		"head", "tail": return "Brighter." if good_ else "Dim."
+	return "Takes more before it breaks." if good_ else "Breaks sooner in a crash."
+
+
+## What is worth taking off it, for whoever only walks by: "4 tires 91%, battery 88%". Premium parts with some life in them.
+func finds() -> String:
+	var by := {}
+	for p: String in parts:
+		if made(p) == PREMIUM and parts[p] >= 40.0 and PARTS[p].item != "":
+			var what: String = PARTS[p].item
+			var have: Array = by.get(what, [0, 0.0])
+			by[what] = [have[0] + 1, maxf(have[1], parts[p])]
+	var all := by.keys()
+	all.sort_custom(func(a, b): return by[a][1] > by[b][1])
+	var out := []
+	for what: String in all.slice(0, 3):
+		var n: int = by[what][0]
+		var name_: String = String(Items.ALL[what].n).trim_prefix("car ").replace("Car light bulb", "light")
+		out.append("%s %d%%" % [name_ if n == 1 else "%d %s" % [n, name_ if name_.ends_with("s") or name_ == "suspension" else name_ + "s"], roundi(by[what][1])])
+	return ", ".join(out) + (" and more" if all.size() > 3 else "")
 
 
 func weight_in() -> float:
@@ -233,6 +385,11 @@ func weight_in() -> float:
 
 
 # ------------------------------------------------------------------ damage
+
+## What a blow does to a part: less if it was made well.
+func bang(part: String, amount: float) -> Array:
+	return hurt(part, amount * float(TOUGH[made(part)]))
+
 
 ## Something hit it at `dv` meters a second. side: 0 front, 1 rear, 2 left, 3 right. Returns what broke: "glass", "lamp", "part".
 func crash(side: int, dv: float) -> Array:
@@ -247,10 +404,10 @@ func crash(side: int, dv: float) -> Array:
 		{"door_fr": 0.8, "door_rr": 0.8, "win_fr": 0.9, "win_rr": 0.9, "tire_fr": 0.3, "tire_rr": 0.3, "susp_fr": 0.2, "susp_rr": 0.2}]
 	var out := []
 	for p: String in lists[side]:
-		out.append_array(hurt(p, d * float(lists[side][p]) * randf_range(0.5, 1.3)))
+		out.append_array(bang(p, d * float(lists[side][p]) * randf_range(0.5, 1.3)))
 	if side == 0:
 		# The hood takes most of it, as long as there is one.
-		out.append_array(hurt("engine", d * (0.18 if good("hood") > 0.0 else 0.8) * randf_range(0.6, 1.2)))
+		out.append_array(bang("engine", d * (0.18 if good("hood") > 0.0 else 0.8) * randf_range(0.6, 1.2)))
 	return out
 
 
@@ -305,9 +462,10 @@ func in_the_way(part: String, out: bool, carry: Carry) -> String:
 ## The part as a thing to carry.
 func as_item(part: String) -> Dictionary:
 	var it := Items.make(PARTS[part].item)
+	it["q"] = made(part)
+	it["cond"] = roundf(good(part))
 	if Items.fits_a_class(it.id):
 		it["class"] = info()["class"]
-		it["cond"] = roundf(good(part))
 		if it.id == "battery":
 			it["charge"] = charge
 	return it
@@ -326,6 +484,7 @@ func take_out(part: String) -> Dictionary:
 
 func put_in(part: String, it: Dictionary) -> void:
 	parts[part] = float(it.get("cond", 100.0))
+	quality[part] = made_of(it)
 	touched = true
 	if part == "battery":
 		charge = it.get("charge", 0.5)

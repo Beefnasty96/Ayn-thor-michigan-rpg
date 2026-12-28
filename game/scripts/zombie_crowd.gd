@@ -230,7 +230,7 @@ func listen(m: ZombieMind) -> void:
 		return
 	var far := 0.0
 	if player.vehicle != null:
-		far = 0.0 if player.vehicle is Boat else ENGINE if not player.vehicle is Car or (player.vehicle as Car).running else 0.0
+		far = 0.0 if player.vehicle is Boat else ENGINE if not player.vehicle is Car else ENGINE * (player.vehicle as Car).state.heard() if (player.vehicle as Car).running else 0.0
 	elif player.is_on_floor() and not player.sneaking:
 		for s: Array in STEPS:
 			if _pace > float(s[0]):

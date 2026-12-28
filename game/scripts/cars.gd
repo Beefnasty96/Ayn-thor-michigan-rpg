@@ -564,7 +564,7 @@ func gift(here: Vector2) -> Car:
 static func make_good(s: CarState) -> void:
 	for p: String in s.parts:
 		s.parts[p] = maxf(s.parts[p], 72.0)
-	s.fuel = float(s.info().tank) * 0.6
+	s.fuel = s.tank() * 0.6
 	s.charge = 0.9
 	s.locked = false
 	s.key_at = "ignition"
@@ -574,7 +574,7 @@ static func make_good(s: CarState) -> void:
 	s.blood = 0.0
 	s.glove = s.glove.filter(func(it): return it.id != "car_key")
 	s.trunk = [Items.make("screwdriver"), Items.make("wrench"), Items.make("lug_wrench"), Items.make("jack"), Items.make("gas_can", {"fuel": 2.5}),
-		Items.make("tire", {"class": s.info()["class"], "cond": 80}), Items.make("duct_tape", {"n": 2})]
+		Items.make("tire", {"class": s.info()["class"], "cond": 80, "q": CarState.FACTORY}), Items.make("duct_tape", {"n": 2})]
 	s.touched = true
 
 

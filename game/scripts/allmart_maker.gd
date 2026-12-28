@@ -1066,7 +1066,7 @@ func _am_tires() -> void:
 			if rng.randf() < 0.1:
 				continue
 			var x := 0.06 + (_w - 0.12) * q / n
-			thing("tire", {"class": q % 3, "cond": 100})
+			thing("tire", {"class": q % 3, "cond": 100, "q": [0, 1, 0, 1, 2][(q / 3 + int(y * 3.0)) % 5]})
 			inside(Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(x, y + 0.36, _dp * 0.5)), func():
 				turned(0, 0, [Vector2(0.19, 0.01), Vector2(0.30, 0.0), Vector2(0.325, 0.03), Vector2(0.325, 0.17), Vector2(0.30, 0.20), Vector2(0.19, 0.19)], 12 if not far else 8, print_of(K.AM_TIRE))
 				if not far:
@@ -1084,7 +1084,7 @@ func _am_batteries() -> void:
 			if rng.randf() < 0.08:
 				continue
 			var x := 0.04 + q * 0.30
-			thing("battery", {"class": q % 3, "cond": 100})
+			thing("battery", {"class": q % 3, "cond": 100, "q": [0, 1, 2][k]})
 			box(x, x + 0.25, y + 0.01, y + 0.20, 0.10, _dp - 0.05 - 0.04 * k, BLACK, ALL & ~BOTTOM)
 			front(x + 0.02, x + 0.23, y + 0.04, y + 0.15, _dp - 0.048 - 0.04 * k, AM_SUN if q % 3 != 1 else RED)
 			detail(true)

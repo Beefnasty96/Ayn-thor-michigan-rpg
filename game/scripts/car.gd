@@ -46,6 +46,7 @@ var _hit := {}                       ## zombie -> seconds until it can be hit ag
 var _turned := 0.0
 var _r := 0.3
 var _limp := 0.0
+var _tuned := 0.0                    ## seconds since its numbers were made to fit the wear
 var _doors := {}                     ## what stands open: name -> {"node", "at", "to", "axis"}
 
 
@@ -87,15 +88,22 @@ func make(s: CarState, manager: Cars) -> void:
 	refresh()
 
 
-## Everything that follows from the state of its parts: how it is sprung, holds the road, pulls and stops.
+## Everything that follows from the state of its parts: how it is sprung, holds the road, pulls and stops, and how it shows.
 func refresh() -> void:
+	_tune()
+	if is_inside_tree():
+		_look_right(true)
+
+
+func _tune() -> void:
+	_tuned = 0.0
 	var i := state.info()
 	var sh := CarCatalog.shape(state.kind)
 	mass = float(i.mass) + state.weight_in() * CarCatalog.KG
 	drive_force = mass * clampf(2.6 + float(i.hp) / float(i.mass) * 17.0, 3.4, 6.2) * state.power()
 	power = float(i.hp) * CarCatalog.HP * 0.82 * state.power()
 	brake_force = mass * 9.0
-	corner_g = 7.6
+	corner_g = 0.0
 	var g := 9.8 * gravity_scale
 	var front := float(sh.axle) - long * 0.5
 	var rear := front + float(sh.base)
@@ -109,14 +117,13 @@ func refresh() -> void:
 		wh.spring = load / sag
 		wh.damping = 2.0 * lerpf(0.10, 0.42, good) * sqrt(wh.spring * load / g)
 		wh.grip = state.grip(name_)
+		corner_g += 7.6 * maxf(wh.grip, 1.0) * (0.80 + 0.20 * good) * 0.25
 		wh.brake = state.brakes(name_)
 		var tire: float = state.parts.get("tire_" + name_, -1.0)
 		wh.radius = _r if tire > 0.0 else _r * (0.86 if tire == 0.0 else 0.62)
 		wh.mount = Vector3((-1.0 if k % 2 == 0 else 1.0) * CarMaker.track_of(state.kind), _r + travel - sag, front if k < 2 else rear)
 		if wh.drop == 0.0:
 			wh.drop = travel - sag
-	if is_inside_tree():
-		_look_right(true)
 
 
 func _ready() -> void:
@@ -295,7 +302,7 @@ func start() -> void:
 			said.emit("There is no battery in it." if not state.has("battery") else "Click. The battery is dead.")
 			return
 	state.touched = true
-	state.charge = maxf(state.charge - CarState.START, 0.0)
+	state.charge = maxf(state.charge - CarState.START * float(CarState.DRAINS[state.made("battery")]), 0.0)
 	cranking = CRANK
 	_sound_on()
 	_motor.stream = CarSound.get_sound("starter")
@@ -488,14 +495,7 @@ func _burn(delta: float) -> void:
 		state.fuel -= (miles / float(state.info().mpg) * hard + IDLE_GPH / 3600.0 * delta / THIRST) * THIRST * lerpf(1.35, 1.0, clampf(state.good("engine") / 70.0, 0.0, 1.0))
 		if state.has("battery"):
 			state.charge = minf(state.charge + CHARGING * delta * clampf(state.good("battery") / 40.0, 0.1, 1.0), 1.0)
-		# Wear: tires on the road, a little of everything else.
-		var worn := absf(speed) * delta
-		for k in 4:
-			var t: String = "tire_" + String(CarState.WHEELS[k])
-			if state.parts.get(t, -1.0) > 0.0:
-				state.parts[t] = maxf(state.parts[t] - worn * (0.00012 + 0.004 * wheels[k].slip * float(on_road)), 0.0)
-				if state.parts[t] == 0.0:
-					_flat()
+		_wear(delta)
 		if not (state.has("battery") and state.has("gas_tank")):
 			state.fuel = minf(state.fuel, 0.0) if not state.has("gas_tank") else state.fuel
 		if state.fuel <= 0.0:
@@ -503,11 +503,28 @@ func _burn(delta: float) -> void:
 			_run(false)
 			said.emit("Out of gas.")
 	elif lights and state.charge > 0.0:
-		state.charge = maxf(state.charge - LAMPS * delta, 0.0)
+		state.charge = maxf(state.charge - LAMPS * float(CarState.DRAINS[state.made("battery")]) * delta, 0.0)
 	# A holed tank drips.
 	if state.fuel > 0.0 and state.good("gas_tank") < 15.0:
 		state.fuel = maxf(state.fuel - delta * 0.004, 0.0)
 		state.touched = true
+
+
+## Use wears a car: the tires on the road, the brakes when it stops, the rest slowly.
+func _wear(delta: float) -> void:
+	var meters := absf(speed) * delta
+	for k in 4:
+		var w: String = CarState.WHEELS[k]
+		if state.wear("tire_" + w, meters * (float(CarState.WEAR_ROLL.tire) + CarState.WEAR_SLIDE * wheels[k].slip * float(on_road))):
+			_flat()
+		if brake > 0.05 and speed > 0.8:
+			state.wear("brake_" + w, meters * CarState.WEAR_BRAKE * brake)
+		state.wear("susp_" + w, meters * float(CarState.WEAR_ROLL.susp) * (1.0 if on_road else 3.0))
+	for p: String in CarState.WEAR_RUN:
+		state.wear(p, delta * float(CarState.WEAR_RUN[p]) * (0.5 + gas if p == "engine" else 1.0))
+	_tuned += delta
+	if _tuned > 4.0:
+		_tune()
 
 
 func _flat() -> void:
@@ -564,7 +581,7 @@ func _feel_crash(delta: float) -> void:
 	var flat := Vector3(dv.x, 0, dv.z)
 	if dv.y > 6.5 and _was.y < -6.0:
 		for w: String in CarState.WHEELS:
-			state.hurt("susp_" + w, (dv.y - 5.0) * randf_range(3.0, 7.0))
+			state.bang("susp_" + w, (dv.y - 5.0) * randf_range(3.0, 7.0))
 		noise("crash", -8.0, Vector3(0, 0.2, 0))
 		banged.emit(dv.y)
 		refresh()
@@ -662,13 +679,13 @@ func _strike(z: ZombieShow, p: Vector3, v: float) -> void:
 	state.blood = minf(state.blood + 0.05 + 0.03 * amount, 1.0)
 	var ahead := p.z < 0.0
 	if v > 3.0:
-		state.hurt("hood" if ahead else "trunk", v * randf_range(0.12, 0.42))
+		state.bang("hood" if ahead else "trunk", v * randf_range(0.12, 0.42))
 		if randf() < 0.05 * v * 0.3:
-			state.hurt(["head_l", "head_r"][randi() % 2] if ahead else ["tail_l", "tail_r"][randi() % 2], v * 4.0)
+			state.bang(["head_l", "head_r"][randi() % 2] if ahead else ["tail_l", "tail_r"][randi() % 2], v * 4.0)
 		if ahead and state.good("hood") <= 0.0:
-			state.hurt("engine", v * randf_range(0.1, 0.35))
+			state.bang("engine", v * randf_range(0.1, 0.35))
 		if randf() < v * 0.006:
-			for w in state.hurt("windshield", v * 3.0):
+			for w in state.bang("windshield", v * 3.0):
 				bullets.noise("glass", at, -2.0)
 		state.dents[0 if ahead else 1] = minf(state.dents[0 if ahead else 1] + v * 0.008, 3.0)
 	_look_right(true)
@@ -710,7 +727,8 @@ func _look_right(all := false) -> void:
 		add_child(_lamp)
 	if _lamp != null:
 		_lamp.visible = burn
-		_lamp.light_energy = 6.0 if state.has("head_l") and state.has("head_r") else 3.2
+		_lamp.light_energy = 6.0 * state.shine()
+		_lamp.spot_range = 48.0 * sqrt(clampf(state.shine() * (1.0 if state.has("head_l") and state.has("head_r") else 2.0), 0.3, 2.0))
 		_lamp.position.x = 0.0 if state.has("head_l") and state.has("head_r") else (-half * 0.7 if state.has("head_l") else half * 0.7)
 
 
