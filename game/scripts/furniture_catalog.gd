@@ -387,7 +387,7 @@ const St = preload("res://scripts/furniture_styles.gd")
 
 ## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics, the weed shops, the gun stores and the pawn shops, for basements, for bunkers, malls, the police, the State Capitol, schools, hotels, fire stations and military bases.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureFire.DESIGNS + FurnitureMilitary.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureFire.DESIGNS + FurnitureMilitary.DESIGNS + FurnitureGear.DESIGNS
 
 
 static func _index() -> Dictionary:
@@ -493,6 +493,8 @@ const LONGEST := 2.75                ## nobody gets anything longer round a corn
 static func heft(d: Dictionary, s: Vector3) -> float:
 	if d.has("item"):
 		return float(d.item)
+	if d.has("pack"):
+		return float(Items.info(d.pack).lb)          # (Gear: set up or folded, it weighs the same)
 	var high := minf(s.y, float(d.get("solid_h", s.y)))
 	var sides := 2.0 * (s.x * high + s.x * s.z + s.z * high)
 	return maxf(roundf(sides * float(LB.get(d.k, LB_CASE))), 1.0)
@@ -509,7 +511,7 @@ static func fixed(d: Dictionary, s: Vector3) -> String:
 
 ## Is it something to sleep on?
 static func sleeps(d: Dictionary) -> bool:
-	return String(d.k) in ["bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "fs_bunk", "mb_bunk", "mb_rack", "mb_cot", "hp_recliner", "hp_gurney"] or (String(d.k) in ["sofa", "wd_couch"] and float(d.w[0]) >= 1.3) or bool(d.get("reclines", false))
+	return String(d.k) in ["bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "fs_bunk", "mb_bunk", "mb_rack", "mb_cot", "cg_bag", "cg_pad", "cg_cot", "cg_solo", "cg_dome", "cg_pup", "cg_tunnel", "cg_house", "cg_round", "cg_blind", "hp_recliner", "hp_gurney"] or (String(d.k) in ["sofa", "wd_couch"] and float(d.w[0]) >= 1.3) or bool(d.get("reclines", false))
 
 
 ## What to call it: "Honey oak 6-drawer dresser", "White freezer".

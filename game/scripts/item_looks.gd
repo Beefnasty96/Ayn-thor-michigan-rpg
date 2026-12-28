@@ -51,7 +51,7 @@ static func _rot(buf: FurnitureKit.Buf) -> void:
 
 ## A whole piece of furniture. "turn" brings the left back corner of its foot, from where it is made, to its place.
 static func _whole(m: Dictionary) -> Dictionary:
-	var maker := MilitaryMaker.new()
+	var maker := GearMaker.new()
 	maker.sack = Ransack.again(m)
 	maker.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	var b := maker.main
@@ -132,8 +132,8 @@ static func _only(from: PackedScene) -> Mesh:
 static func key_of(it: Dictionary) -> String:
 	if it.has("made"):
 		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
-	# Food changes: it is opened, it gets less, it rots.
-	var state := ""
+	# Food changes: it is opened, it gets less, it rots. Lamps go on.
+	var state := "" if Gear.light(it).is_empty() else " on"
 	if Foods.has(it.id):
 		state = " rotten" if Foods.stage(it) == 2 else ""
 		if it.has("open") or it.id == "bananas":

@@ -55,7 +55,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := MilitaryMaker.new()
+		var maker := GearMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -136,7 +136,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := MilitaryMaker.new()
+	var maker := GearMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -222,7 +222,7 @@ func _check() -> void:
 	for d: Dictionary in _designs():
 		var styles := FurnitureCatalog.styles(d)
 		for style: String in styles:
-			var m := MilitaryMaker.new()
+			var m := GearMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
 			var look := _look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())

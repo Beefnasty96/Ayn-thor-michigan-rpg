@@ -110,7 +110,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
 ## robbed: other people were here first (Ransack).
 static func build(rooms: Array, gone := {}, less := {}, robbed := false) -> Dictionary:
-	var maker := MilitaryMaker.new()
+	var maker := GearMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		maker.sack = Ransack.of(e) if robbed else null

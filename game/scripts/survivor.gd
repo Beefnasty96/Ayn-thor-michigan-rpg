@@ -239,7 +239,7 @@ func _on_punched() -> void:
 
 ## Glass gets to a part of the body, if the clothes let it.
 func _glass(part: String, cuts: float, stays: float) -> void:
-	if _rng.randf() < ClothesGuard.stops(player.body.outfit, part, false):
+	if _rng.randf() < maxf(ClothesGuard.stops(player.body.outfit, part, false), float(player.armor.call(part))):
 		hud.toast("Your clothes kept the glass out")
 		return
 	var roll := _rng.randf()

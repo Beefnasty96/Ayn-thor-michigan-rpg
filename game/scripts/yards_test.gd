@@ -289,7 +289,7 @@ func _plants(args: Dictionary) -> void:
 	var wild := GroundCover.show_all(holder, Vector3(500, 0, 508))
 	var shots := {}
 	# Indoors: big ones, small ones, cut flowers.
-	var pots := MilitaryMaker.new()
+	var pots := GearMaker.new()
 	for q in 2:
 		var kinds: Array = [IndoorPlants.BIG, IndoorPlants.SMALL][q]
 		var size: float = [0.9, 0.36][q]

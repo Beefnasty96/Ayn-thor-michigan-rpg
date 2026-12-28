@@ -280,6 +280,9 @@ func _build() -> void:
 	things_page.lists.placing.connect(func(it: Dictionary):
 		close()
 		survivor.main.placer.begin(it))
+	things_page.lists.setting.connect(func(it: Dictionary):
+		close()
+		survivor.main.placer.unpack(it))
 
 
 static func box(color: Color, round_ := 5) -> StyleBoxFlat:

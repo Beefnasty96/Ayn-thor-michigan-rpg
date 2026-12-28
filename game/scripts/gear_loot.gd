@@ -1,0 +1,151 @@
+class_name GearLoot
+extends RefCounted
+## Where camping gear and army gear lies out of sight: in the tents and campers of campgrounds, in totes in garages, attics and basements, in
+## lockers and crates of the armed forces, in bunkers, with the police, in the stock of shops, and now and then in the trunk of a car. The
+## same things in every game, fewer where others have been before (Ransack). What hangs on racks for all to see is not from here, but
+## from GearMaker (cg_rack, cg_surplus, cg_heap, mb_rucks).
+
+const FILLED := {
+	"first_aid_kit": [["bandage_box", 1.0, 1], ["antiseptic", 0.5, 1], ["pill_bottle", 0.4, 1]],
+	"army_first_aid": [["bandage_box", 1.0, 2]],
+	"tackle_box": [["fishing_line", 1.0, 2], ["pocket_knife", 0.35, 1]],
+	"day_pack": [["trail_bottle", 0.25, 1], ["energy_bar", 0.3, 3], ["trail_mix", 0.2, 1], ["trail_map", 0.12, 1]],
+	"hiking_pack": [["sleeping_bag", 0.18, 1], ["trail_meal", 0.25, 3], ["headlamp", 0.2, 1], ["trail_bottle", 0.25, 1]],
+	"trekking_pack": [["mummy_bag", 0.35, 1], ["solo_tent", 0.2, 1], ["trail_meal", 0.4, 5], ["pack_stove", 0.3, 1], ["water_filter", 0.3, 1]],
+	"alice_pack": [["mre", 0.35, 3], ["poncho_liner", 0.3, 1], ["army_canteen", 0.3, 1], ["field_manual", 0.15, 1]],
+	"molle_ruck": [["mre", 0.4, 4], ["sleep_system", 0.25, 1], ["army_mat", 0.25, 1], ["angle_light", 0.2, 1]],
+	"assault_pack": [["mre", 0.3, 2], ["glow_stick", 0.25, 3], ["army_first_aid", 0.2, 1]],
+	"medic_bag": [["bandage_box", 1.0, 4], ["antiseptic", 0.7, 2], ["pill_bottle", 0.5, 2], ["army_first_aid", 0.5, 2]],
+	"web_gear": [["army_canteen", 0.0, 1], ["combat_knife", 0.15, 1], ["energy_bar", 0.2, 1]],
+}
+
+## id: how often it is there (over 1: several).
+const TENT := {"sleeping_bag": 1.0, "mummy_bag": 0.4, "kids_bag": 0.2, "foam_pad": 0.8, "air_mattress": 0.3, "camp_pillow": 0.7, "headlamp": 0.35, "led_lantern": 0.35, "glow_stick": 0.25, "trail_bottle": 0.45,
+	"day_pack": 0.35, "hiking_pack": 0.22, "trekking_pack": 0.08, "first_aid_kit": 0.15, "matches": 0.2, "energy_bar": 0.6, "trail_mix": 0.3, "trail_map": 0.15, "bug_spray": 0.35, "camp_chair": 0.2, "blanket": 0.3,
+	"fanny_pack": 0.1, "whistle": 0.08, "compass": 0.12, "bear_spray": 0.07, "survival_knife": 0.05, "multitool": 0.08, "fishing_rod": 0.12}
+const CAMPER := {"sleeping_bag": 0.35, "camp_chair": 0.3, "propane_lantern": 0.12, "led_lantern": 0.12, "canteen": 0.06, "camp_stove": 0.07, "first_aid_kit": 0.08, "matches": 0.12, "thermos": 0.10, "fishing_rod": 0.10,
+	"tackle_box": 0.08, "trail_map": 0.12, "storm_lantern": 0.05, "hydration_pack": 0.03, "walkie_talkie": 0.06}
+const COOKING := {"mess_kit": 0.9, "pack_stove": 0.35, "matches": 0.6, "thermos": 0.4, "camp_stove_gas": 0.6, "trail_meal": 1.2, "water_filter": 0.3, "tin_cup": 0.8, "canteen": 0.2}
+const TOTE := {"sleeping_bag": 0.9, "kids_bag": 0.35, "foam_pad": 0.5, "air_mattress": 0.4, "dome_tent": 0.35, "big_dome": 0.10, "tunnel_tent": 0.08, "frame_tent": 0.08, "propane_lantern": 0.45, "led_lantern": 0.35,
+	"storm_lantern": 0.15, "candle_lantern": 0.10, "camp_stove": 0.30, "mess_kit": 0.5, "canteen": 0.4, "tarp": 0.45, "matches": 0.5, "headlamp": 0.4, "paracord": 0.3, "compass": 0.2, "camp_pillow": 0.4, "bug_spray": 0.5,
+	"thermos": 0.25, "first_aid_kit": 0.2, "camp_stool": 0.2, "folding_saw": 0.1, "glow_stick": 0.4}
+## In any garage, attic or storage room: somebody there went camping once.
+const HOME := {"sleeping_bag": 0.05, "dome_tent": 0.03, "frame_tent": 0.015, "cabin_tent": 0.012, "tipi_tent": 0.003, "canopy": 0.02, "hunting_blind": 0.012, "tarp": 0.07, "ice_chest": 0.02, "camp_chair": 0.06, "camp_table": 0.02,
+	"camp_cot": 0.015, "propane_lantern": 0.03, "storm_lantern": 0.02, "camp_stove": 0.02, "canteen": 0.02, "thermos": 0.03, "frame_pack": 0.015, "hiking_pack": 0.015, "canoe_pack": 0.006, "day_pack": 0.03, "dry_bag": 0.008,
+	"fishing_rod": 0.05, "tackle_box": 0.02, "fishing_vest": 0.01, "hunting_vest": 0.03, "hunting_pack": 0.012, "headlamp": 0.03, "compass": 0.015, "folding_saw": 0.02, "machete": 0.012, "paracord": 0.02,
+	# From somebody's service, or their grandfather's.
+	"army_duffel": 0.020, "wool_blanket": 0.015, "alice_pack": 0.010, "army_canteen": 0.012, "haversack": 0.006, "web_gear": 0.006, "gas_mask_bag": 0.005, "pup_tent": 0.005, "folding_shovel": 0.015, "bayonet": 0.004, "field_manual": 0.006}
+const CLOSET := {"backpack": 0.05, "day_pack": 0.05, "fanny_pack": 0.03, "sling_bag": 0.02, "gear_bag": 0.03, "sleeping_bag": 0.04, "hiking_pack": 0.01, "headlamp": 0.01, "hydration_pack": 0.01, "army_duffel": 0.008, "first_aid_kit": 0.02}
+
+const FOOTLOCKER := {"wool_blanket": 0.35, "poncho_liner": 0.35, "army_canteen": 0.35, "big_canteen": 0.12, "mess_kit": 0.2, "angle_light": 0.3, "combat_knife": 0.18, "bayonet": 0.10, "folding_shovel": 0.2, "army_compass": 0.12,
+	"field_manual": 0.2, "army_first_aid": 0.2, "mre": 0.5, "web_gear": 0.18, "pistol_belt": 0.18, "butt_pack": 0.12, "army_duffel": 0.3, "glow_stick": 0.25, "multitool": 0.12, "paracord": 0.25, "headlamp": 0.12, "energy_bar": 0.3}
+const LOCKER := {"assault_pack": 0.16, "alice_pack": 0.14, "molle_ruck": 0.10, "army_duffel": 0.3, "chest_rig": 0.08, "plate_carrier": 0.05, "web_gear": 0.12, "pistol_belt": 0.12, "sleep_system": 0.14, "army_mat": 0.18, "bivy": 0.10,
+	"poncho_liner": 0.2, "gas_mask_bag": 0.15, "army_canteen": 0.2, "angle_light": 0.15, "mre": 0.4, "thermos": 0.08}
+const SUPPLY := {"mre": 2.2, "wool_blanket": 0.35, "sleep_system": 0.3, "army_mat": 0.4, "army_cot": 0.18, "pup_tent": 0.25, "crew_tent": 0.10, "arctic_tent": 0.08, "camo_net": 0.18, "water_can": 0.35, "folding_shovel": 0.35, "glow_stick": 0.8,
+	"field_radio": 0.08, "alice_pack": 0.18, "molle_ruck": 0.15, "medic_bag": 0.06, "chest_rig": 0.15, "plate_carrier": 0.10, "web_gear": 0.25, "army_canteen": 0.5, "big_canteen": 0.2, "water_tablets": 0.4, "army_first_aid": 0.4,
+	"paracord": 0.4, "angle_light": 0.35, "gas_mask_bag": 0.2, "tarp": 0.2, "hardtack": 0.2, "matches": 0.3}
+const RUCKS := {"mre": 1.0, "poncho_liner": 0.5, "army_mat": 0.5, "sleep_system": 0.25, "army_canteen": 0.6, "web_gear": 0.3, "chest_rig": 0.15, "folding_shovel": 0.3, "butt_pack": 0.2}
+const MEDIC := {"medic_bag": 0.35, "army_first_aid": 0.8}
+const BUNKER := {"mre": 1.6, "hardtack": 0.8, "wool_blanket": 0.5, "gas_mask_bag": 0.35, "storm_lantern": 0.2, "candle_lantern": 0.3, "army_cot": 0.12, "water_tablets": 0.5, "water_can": 0.2, "matches": 0.5, "glow_stick": 0.5, "folding_shovel": 0.2,
+	"army_canteen": 0.3, "field_manual": 0.35, "field_radio": 0.06, "first_aid_kit": 0.35, "machete": 0.12, "tomahawk": 0.06, "sleeping_bag": 0.25, "alice_pack": 0.10, "plate_carrier": 0.04, "trail_meal": 0.7, "headlamp": 0.2, "water_filter": 0.25,
+	"camo_net": 0.05, "combat_knife": 0.12, "pistol_belt": 0.1}
+const POLICE := {"tactical_vest": 0.12, "gear_bag": 0.08, "first_aid_kit": 0.08, "multitool": 0.05, "headlamp": 0.04, "thermos": 0.08, "glow_stick": 0.08, "assault_pack": 0.03}
+const FIRE := {"headlamp": 0.08, "first_aid_kit": 0.12, "gear_bag": 0.08, "thermos": 0.06, "glow_stick": 0.1, "rope": 0.1, "tarp": 0.1, "folding_saw": 0.04}
+const OUTFITTER := {"sleeping_bag": 0.8, "mummy_bag": 0.5, "winter_bag": 0.25, "foam_pad": 0.7, "solo_tent": 0.35, "dome_tent": 0.6, "big_dome": 0.25, "tunnel_tent": 0.2, "tipi_tent": 0.12, "bell_tent": 0.06, "wall_tent": 0.06, "cabin_tent": 0.25,
+	"hunting_blind": 0.25, "canopy": 0.12, "tarp": 0.5, "camp_cot": 0.2, "camp_chair": 0.4, "camp_table": 0.2, "hiking_pack": 0.35, "trekking_pack": 0.2, "hunting_pack": 0.35, "dry_bag": 0.25, "pack_stove": 0.5, "camp_stove": 0.2, "trail_meal": 2.0,
+	"headlamp": 0.6, "propane_lantern": 0.4, "candle_lantern": 0.3, "water_filter": 0.5, "trail_bottle": 0.6, "machete": 0.3, "tomahawk": 0.15, "hunting_vest": 0.4, "fishing_vest": 0.2, "chest_rig": 0.1, "fishing_rod": 0.4, "signal_mirror": 0.2,
+	"whistle": 0.3, "carabiner": 0.5, "field_manual": 0.15}
+const TRUNK := {"tarp": 0.04, "camp_chair": 0.06, "sleeping_bag": 0.025, "dome_tent": 0.012, "day_pack": 0.04, "ice_chest": 0.03, "first_aid_kit": 0.05, "headlamp": 0.02, "thermos": 0.03, "canopy": 0.006, "fishing_rod": 0.02, "tackle_box": 0.015,
+	"hunting_vest": 0.01, "folding_shovel": 0.015, "gear_bag": 0.03, "glow_stick": 0.02, "canteen": 0.01, "walkie_talkie": 0.008}
+
+
+static func put_in(c: Dictionary, list: Array) -> void:
+	if c.has("owner"):
+		return                               # somebody set it up or moved it: it has what they left in it
+	var from := table(c)
+	if from.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(c.key) + "/gear")
+	_fill(from, list, float(c.lb), lerpf(0.30, 1.0, FoodLoot.left_in(c)), rng)
+
+
+## What could be in a container, or {}.
+static func table(c: Dictionary) -> Dictionary:
+	var n := String(c.name).to_lower()
+	var room: String = c.get("room", "")
+	var design: String = c.get("design", "")
+	if n.contains("camp stove"):
+		return COOKING
+	if n.contains("tent on show") or n.contains("camping display") or design in ["cg_rack", "gp_shelf_hunt", "gp_island_hunt"]:
+		return OUTFITTER
+	if design == "cg_surplus":
+		return SUPPLY
+	if n.contains("camping tote"):
+		return TOTE
+	if room == "tent" or n.ends_with(" tent"):
+		return TENT if not _any(n, ["cooler", "groc"]) else {}
+	if design == "suitcase" and n in ["backpack", "duffel bag"]:
+		return TENT
+	if room == "camper":
+		return CAMPER if not _any(n, ["fridge", "refrig", "freezer", "sink", "stove", "medicine"]) else {}
+	if room.begins_with("mb_") or design.begins_with("mb_"):
+		if _any(n, ["fridge", "refrig", "freezer", "file", "sink", "washer", "vending", "desk", "ammunition"]):
+			return {}
+		if n.contains("footlocker"):
+			return FOOTLOCKER
+		if n.contains("locker"):
+			return LOCKER
+		if design == "mb_rucks" or design == "mb_helmets":
+			return RUCKS
+		if room == "mb_medic":
+			return MEDIC
+		return SUPPLY if design == "mb_crates" or room in ["mb_supply", "mb_storage", "mb_warehouse", "mb_gear", "mb_motor"] else {}
+	if design.begins_with("bk_"):
+		return BUNKER if not _any(n, ["gun", "ammunition", "drum"]) else {}
+	if room.begins_with("pd_") and n.contains("locker"):
+		return POLICE
+	if room.begins_with("fs_") and n.contains("locker"):
+		return FIRE
+	if room in ["garage", "attic", "shed", "cl_storage", "cl_utility", "cl_main", "cl_workshop", "barn"] and not _any(n, ["fridge", "refrig", "freezer", "washer", "dryer", "sink", "toolbox", "tool c", "trash", "christmas", "halloween", "file", "bin"]):
+		return HOME
+	if n.contains("closet") or n.contains("wardrobe") or n.contains("armoire") or (room in ["mudroom", "entry", "closet"] and _any(n, ["locker", "cabinet", "bench"])):
+		return CLOSET
+	return {}
+
+
+## Now and then something in the trunk of a parked car.
+static func in_trunk(c: CarState) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(c.id) + "/gear")
+	_fill(TRUNK, c.trunk, float(c.info().trunk) - 60.0, 1.0, rng)
+
+
+static func _fill(from: Dictionary, list: Array, most: float, much: float, rng: RandomNumberGenerator) -> void:
+	for id: String in from:
+		var odds: float = from[id] * much
+		var some := int(odds) + int(rng.randf() < fmod(odds, 1.0))
+		if some > 0 and id in ["glow_stick", "energy_bar", "mre", "trail_meal", "matches"]:
+			some = rng.randi_range(some, some + 3)
+		var look := rng.randi()
+		for _k in some:
+			var it := filled(id, look % 8, rng)
+			if Items.weight_of(list) + Items.weight(it) <= most * 0.95:
+				Items.add(list, it)
+
+
+## A bag may have something in it already: a first aid kit always has.
+static func filled(id: String, v: int, rng: RandomNumberGenerator) -> Dictionary:
+	var it := Items.make(id, {"v": v})
+	for e: Array in FILLED.get(id, []):
+		if not Items.known(e[0]) or rng.randf() >= float(e[1]):
+			continue
+		for _k in rng.randi_range(1, int(e[2])):
+			var one := Items.make(e[0], {"v": rng.randi() % 8})
+			if Items.no_room(it, one) == "":
+				Items.add(Items.inside(it), one)
+	return it
+
+
+static func _any(text: String, words: Array) -> bool:
+	return words.any(func(w): return text.contains(w))

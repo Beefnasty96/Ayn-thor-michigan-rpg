@@ -9,7 +9,7 @@ extends RefCounted
 ##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
 ##    which Stash knows what is in it, and "inside" how many pounds that is,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
-## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Foods for most cans, vegetables and fruit, and furniture light enough
+## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Foods for most cans, vegetables and fruit, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
 
 const FUEL_LB := 6.1                 ## a gallon of gasoline
@@ -54,6 +54,8 @@ static func info(id: String) -> Dictionary:
 		return ALL[id]
 	if ItemKinds.ALL.has(id):
 		return ItemKinds.ALL[id]
+	if Gear.ALL.has(id):
+		return Gear.ALL[id]
 	if Foods.kinds.has(id):
 		return Foods.kinds[id]
 	if FurnitureCatalog.has(id):
@@ -65,7 +67,7 @@ static func info(id: String) -> Dictionary:
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or ItemKinds.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
+	return ALL.has(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:
@@ -128,9 +130,10 @@ static func title(it: Dictionary) -> String:
 	return n
 
 
-## Where on somebody it goes: "pack" (a bag on the back), "back" (a long weapon), "belt" (a small one), or "".
+## Where on somebody it goes: "pack" (a bag on the back), "back" (a long weapon), "belt" (a small one), "waist" and "chest"
+## (Gear: bags on a belt, vests with pockets), or "".
 static func slot(id: String) -> String:
-	return "pack" if ItemKinds.PACKS.has(id) else "back" if id in ItemKinds.ON_BACK else "belt" if id in ItemKinds.ON_BELT else ""
+	return "pack" if ItemKinds.PACKS.has(id) else "back" if id in ItemKinds.ON_BACK else "belt" if id in ItemKinds.ON_BELT else "waist" if Gear.WAIST.has(id) else "chest" if Gear.CHEST.has(id) else ""
 
 
 ## What there is to know about it: where it is worn, how good it is, how full, how many.
@@ -138,11 +141,20 @@ static func note(it: Dictionary) -> String:
 	var n := _note(it)
 	if not it.has("on"):
 		return n
-	var where := "on your back" if it.on == "back" else "on your belt" if it.on != "pack" else "worn   weight -%d %%" % roundi(float(ItemKinds.PACKS.get(it.id, 0.0)) * 100.0)
+	var where := "on your back" if it.on == "back" else "on your belt" if String(it.on).begins_with("belt") else "worn"
+	if where == "worn" and less(it.id) > 0.0:
+		where = "worn   weight -%d %%" % roundi(less(it.id) * 100.0)
 	return where if n == "" or n.begins_with("holds") else "%s   %s" % [where, n]
 
 
+## The share of the weight of what is in it that a pack, a belt or a vest takes off who wears it.
+static func less(id: String) -> float:
+	return float(ItemKinds.PACKS.get(id, Gear.WAIST.get(id, Gear.CHEST.get(id, 0.0))))
+
+
 static func _note(it: Dictionary) -> String:
+	if it.has("shines"):
+		return "used up" if Gear.burnt(it) else "on"
 	if it.id == "pistol":
 		return "%d + %d rounds" % [int(it.get("rounds", 0)), int(it.get("chamber", 0))]
 	if ItemKinds.VESSELS.has(it.id):

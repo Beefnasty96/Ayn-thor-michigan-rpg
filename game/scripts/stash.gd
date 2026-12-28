@@ -36,6 +36,7 @@ func of(c: Dictionary) -> Array:
 	if not contents.has(key):
 		contents[key] = CarLoot.in_container(c)
 		FoodLoot.put_in(c, contents[key])
+		GearLoot.put_in(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]
@@ -230,7 +231,7 @@ func take_piece(hit: Dictionary) -> Dictionary:
 		n += 1
 	hit.home["containers"] = (hit.home.containers as Array).filter(func(c): return not mine.any(func(o): return is_same(o, c)))
 	# So do the small things that belong to it, except for those somebody took.
-	var again := MilitaryMaker.new()
+	var again := GearMaker.new()
 	again.sack = Ransack.again(m)
 	again.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	for t in again.things:

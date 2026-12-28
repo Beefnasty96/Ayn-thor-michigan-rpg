@@ -8,7 +8,7 @@ const DESIGNS := [
 	# ---- where they sleep
 	{"id": "mb_bunk", "n": "army bunk bed", "k": "mb_bunk", "g": ["mb_bunk"], "w": [0.96, 0.98], "h": [1.62, 1.62], "d": [2.05, 2.05], "plain": true},
 	{"id": "mb_rack", "n": "army bed", "k": "mb_rack", "g": ["mb_rack"], "w": [0.96, 0.98], "h": [0.86, 0.86], "d": [2.05, 2.05], "plain": true},
-	{"id": "mb_cot", "n": "folding cot", "k": "mb_cot", "g": ["mb_cot"], "w": [0.72, 0.76], "h": [0.44, 0.44], "d": [1.95, 1.95], "plain": true},
+	{"id": "mb_cot", "n": "folding cot", "k": "mb_cot", "pack": "army_cot", "g": ["mb_cot"], "w": [0.72, 0.76], "h": [0.44, 0.44], "d": [1.95, 1.95], "plain": true},
 	{"id": "mb_footlocker", "n": "footlocker", "k": "mb_footlocker", "g": ["mb_footlocker"], "w": [0.80, 0.84], "h": [0.42, 0.42], "d": [0.42, 0.44], "lb": 70, "plain": true},
 	{"id": "mb_wallocker", "n": "wall locker", "k": "mb_wallocker", "g": ["mb_wallocker"], "w": [0.90, 0.94], "h": [1.92, 1.92], "d": [0.56, 0.56], "lb": 180, "plain": true},
 	# ---- gear and supplies

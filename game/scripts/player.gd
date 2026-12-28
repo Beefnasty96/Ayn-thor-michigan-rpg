@@ -68,6 +68,7 @@ var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
 var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
+var armor := func(_part: String) -> float: return 0.0      ## what a vest over the clothes stops: see Carry.armor()
 var _belt := {"pistol": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
@@ -309,6 +310,14 @@ func keep_only(what: Carry) -> void:
 	for id: String in Carry.TOOLS:
 		if what.has(id):
 			_belt[id] = true
+	armor = what.armor
+	# Others do as well: a folding shovel digs, a headlamp shines.
+	for id: String in Gear.DIGS:
+		if Items.has(what.list, id):
+			_belt["shovel"] = true
+	for id: String in Gear.TORCHES:
+		if Items.has(what.list, id):
+			_belt["flashlight"] = true
 	for a: Array in _arms():
 		if a[1].out and not _belt.has(a[0]):
 			a[1].put(false)
