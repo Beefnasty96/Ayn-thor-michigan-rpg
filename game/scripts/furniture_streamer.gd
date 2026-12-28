@@ -95,7 +95,7 @@ static func _rooms(homes: Array, part: String) -> Array:
 ## Make the picture of a store from afar, as part "far <number>".
 func _start_far(key: String, n: int, e: Dictionary) -> void:
 	var id := WorkerThreadPool.add_task(func():
-		var maker := JusticeMaker.new()
+		var maker := StadiumMaker.new()
 		maker.far = true
 		for p: Dictionary in HomeFurnish.furnisher(e).furnish(e):
 			maker.make(p.d, p.s, p.l, HomeFurnish.place(e.room.frame, p, float(e.z)), int(p.seed))
@@ -200,7 +200,7 @@ func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
 					it.far.erase(n)
 			elif dist < FAR[0] and inside:
 				want.append([dist + 20.0, n, true])        # (what is close comes first)
-		if mall and absf(float(e.z) - p.y) > FLOOR:
+		if e.of in ["mall", "stadium"] and absf(float(e.z) - p.y) > FLOOR:
 			dist = INF
 		if it.mart.has(n):
 			if dist > blocks_at[1] and it.mart[n] is Dictionary:

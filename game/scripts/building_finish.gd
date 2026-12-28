@@ -127,6 +127,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 			_burgers(f, b.mcf.style + int({McFatface.CLOWN: 4, McFatface.TACO: 8, McFatface.QUEEN: 12}.get(int(b.mcf.brand), 0)), b.mcf.get("tall", false))
 		"mechanic":
 			_mechanic(f, b.get("vv", {}), height)
+		"stadium":
+			f.merge(Stadium.finish(b.stadium), true)
 		"mall":
 			f.merge(Mall.finish(b.mall, -1), true)
 			f.roof = S.tint(S.TPO, Color(0.70, 0.70, 0.67))
@@ -164,6 +166,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 			f.wall = _any(RAW_CONCRETE + [S.CONCRETE_OLD], CONCRETE)
 		_:
 			_commercial(f, kind, height, old)
+	if b.get("tower", false):              # like the stadium it stands at
+		f.merge(Stadium.finish(b.venue), true)
 	if f.gable == null:
 		f.gable = f.wall
 	return f

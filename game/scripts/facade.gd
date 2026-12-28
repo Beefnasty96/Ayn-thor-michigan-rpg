@@ -164,8 +164,14 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		st = Hospital.storeys(b, avail)
 	if b.has("mall"):
 		st = [1, 4.6]
+	if b.has("stadium"):
+		kind = Stadium.KIND
+		st = [1, avail]
 	if b.has("sky"):
 		st = [1, avail]
+	if b.get("tower", false):              # high floors, at a stadium
+		st[0] = clampi(roundi(avail / 5.0), 1, 14)
+		st[1] = avail / float(st[0])
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)
@@ -176,6 +182,11 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var glass: Array = b.get("amt", b.get("mcf", b.get("vv", {}))).get("glass", []) if not Hospital.is_wing(b) else Hospital.windows(b, door_plan)
 	if b.has("mall"):
 		glass = Mall.windows(b)
+	if b.has("stadium"):
+		glass.resize(ring.size())
+		glass.fill(NONE)
+	if b.get("tower", false):
+		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
 	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():

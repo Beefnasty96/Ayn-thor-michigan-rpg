@@ -225,7 +225,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -291,6 +291,10 @@ func _ready() -> void:
 		var capitol_test := CapitolTest.new()
 		add_child(capitol_test)
 		capitol_test.run.call_deferred(self, _shot)
+	elif _shot.has("stadium"):
+		var stadium_test := StadiumTest.new()
+		add_child(stadium_test)
+		stadium_test.run.call_deferred(self, _shot)
 	elif _shot.has("mall"):
 		var mall_test := MallTest.new()
 		add_child(mall_test)
@@ -736,7 +740,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -876,6 +880,7 @@ func _process(delta: float) -> void:
 
 
 ## Several screenshots in one run: --shots=FILE, each line "out.png lon lat yaw pitch alt". --hud=0 without text.
+## The height "alt" is over the ground, or over the sea when it is written "=alt".
 func _take_screenshots(file: String) -> void:
 	hud.visible = _shot.get("hud", "1") != "0"
 	for line in FileAccess.get_file_as_string(file).split("\n", false):
@@ -888,7 +893,7 @@ func _take_screenshots(file: String) -> void:
 		while streamer.pending_count() > 0:
 			await get_tree().process_frame
 		var g := streamer.height_at(w)
-		player.global_position = streamer.to_scene(w, (200.0 if is_nan(g) else g) + float(a[5]))
+		player.global_position = streamer.to_scene(w, float(a[5].substr(1)) if a[5].begins_with("=") else (200.0 if is_nan(g) else g) + float(a[5]))
 		cover.grow_now()
 		streamer.trees.grow_now()
 		for _round in 2:                  # the rooms, then what stands in them

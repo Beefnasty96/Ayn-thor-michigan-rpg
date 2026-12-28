@@ -164,6 +164,8 @@ func refusal(at: Vector3) -> String:
 	var wet := RideSurface.water_at(here.ride, p.x, p.z)
 	if not wet.is_empty() and wet[0] > p.y - 0.3:
 		return WET
+	if Stadium.holds(here.data, Vector2(p.x, p.z), true):
+		return "That is too hard to dig"
 	if world.under.in_the_way(k, p):
 		return "There is a shaft here"
 	var h := MapTileBuilder.height_at(here.data, p.x, p.z)
@@ -498,7 +500,7 @@ func _cut(k: Vector2i) -> void:
 	data.resize(h.size())
 	for q in h.size():
 		data[q] = h[q] / S
-	var faces := PackedVector3Array()
+	var faces := Stadium.open_shape(t, data)
 	var done := {}
 	for c: Vector2i in now:
 		data[c.y * (CELLS + 1) + c.x + 1] = NAN

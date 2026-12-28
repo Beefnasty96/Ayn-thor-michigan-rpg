@@ -15,7 +15,7 @@ const RAMP_LIFT := 0.0205
 const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "justice": [700.0, 90.0],
 	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND, Stadium.KIND]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -89,8 +89,17 @@ static func water_tile(i: int, j: int, level: float) -> Dictionary:
 		"vec": {"water": [{"z": level, "t": tri, "k": "g"}]}, "open_water": true}
 
 
-## Bilinear terrain height at tile-local (u, v) meters.
+## Height of what one stands on at tile-local (u, v) meters: the terrain, or a stadium's floor where that was taken out.
 static func height_at(t: Dictionary, u: float, v: float) -> float:
+	if t.has("holes"):
+		var z := Stadium.floor_at(t, u, v)
+		if not is_nan(z):
+			return z
+	return raw_height_at(t, u, v)
+
+
+## Bilinear terrain height at tile-local (u, v) meters.
+static func raw_height_at(t: Dictionary, u: float, v: float) -> float:
 	# Interpolates on the same two triangles per cell that the terrain mesh draws
 	# (split along the NE-SW diagonal), so objects sit exactly on the visible ground.
 	var n: int = t.n
@@ -113,6 +122,7 @@ static func height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
+	Stadium.prepare(t)                    # first: it takes buildings away, and the others remember numbers
 	Skywalks.prepare(t)
 	AllMart.level(t)
 	Hospital.level(t)
@@ -121,6 +131,10 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.pave(t)
 	Campgrounds.plan(t, lod == LOD_NEAR)
 	Capitol.level(t)
+	Stadium.level(t)
+	Stadium.cut(t, 1 if lod == LOD_NEAR else 4)
+	Stadium.clear_roads(t)
+	Stadium.sink(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -153,6 +167,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Hospital.rename(buildings, listings)
 	Mall.rename(buildings, listings)
 	Capitol.rename(buildings, listings)
+	Stadium.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
@@ -171,6 +186,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["signs"] = _signs(plans)
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
+	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
 		GasStations.settle(t, occ, plans)
@@ -214,7 +230,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["mall"] = MallExterior.build(t, plans, occ)
 		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
-		for chain: String in FITTINGS:
+		for chain: String in FITTINGS.keys() + ["stadium"]:
 			if out[chain].has("tris"):
 				fittings.append(out[chain].tris)
 				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
@@ -240,9 +256,11 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["street"] = StreetSigns.build(t, occ)
 		out["numbers"] = AddressPlates.build(t, plans, looks, occ, grid)
 		out["ground_shape"] = _heightmap_shape(t)
+		out["ground_rest"] = Stadium.rest_shape(t)
 		out["ride"] = RideSurface.build(t, edges)
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
 		out["cars"] = cars.park(out, yards.runs)
+		Stadium.add_insides(t, plans)
 	out["ground"] = ImageTexture.create_from_image(GroundPaint.picture(t.layers, t.m))
 	return out
 
@@ -284,6 +302,10 @@ static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array)
 			var e := d + 1
 			idx.append_array([a, b, d, b, e, d])
 	normals.append_array(norms)
+	var holes: Dictionary = t.get("big_holes" if step > 1 else "holes", {})
+	for g: Vector2i in holes:
+		for q in 6:
+			idx[(g.y * (cols - 1) + g.x) * 6 + q] = 0
 	# Skirts hide cracks between tiles of different detail.
 	var skirt := 6.0 * step
 	var edges := [
@@ -296,6 +318,7 @@ static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array)
 		var start: int = e[0]
 		var stride: int = e[1]
 		var outward: Vector3 = e[2]
+		var inner := Vector2i(int(-outward.x), int(-outward.z))
 		var base := verts.size()
 		for q in cols:
 			var src := start + q * stride
@@ -305,8 +328,19 @@ static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array)
 		for q in cols - 1:
 			var a := start + q * stride
 			var b := start + (q + 1) * stride
+			if not holes.is_empty() and holes.has(Vector2i(q if inner.x == 0 else (0 if inner.x > 0 else cols - 2), q if inner.y == 0 else (0 if inner.y > 0 else cols - 2))):
+				continue
 			_add_tri(idx, verts, a, b, base + q, outward)
 			_add_tri(idx, verts, b, base + q + 1, base + q, outward)
+	if t.has("rest"):
+		# What is left of the ground round a stadium.
+		var from := verts.size()
+		for p: Vector3 in t.rest.v:
+			verts.append(p)
+			uvs.append(Vector2(p.x, p.z) / TILE)
+		norms.append_array(t.rest.n)
+		for q: int in t.rest.idx:
+			idx.append(from + q)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -337,6 +371,7 @@ static func _heightmap_shape(t: Dictionary) -> HeightMapShape3D:
 	data.resize(h.size())
 	for k in h.size():
 		data[k] = h[k] / s
+	Stadium.open_shape(t, data)
 	var shape := HeightMapShape3D.new()
 	shape.map_width = n + 1
 	shape.map_depth = n + 1

@@ -261,6 +261,10 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = Capitol.KIND
 		name = Capitol.NAME
 		plan = Capitol.plan_doors(t, ring, area)
+	elif b.has("stadium"):
+		kind = Stadium.KIND
+		name = b.stadium.name
+		plan = Stadium.plan_doors(b, t, ring, area)
 	if not plan.is_empty():
 		if store.get("share", false):
 			# The restaurant in its front keeps its own door.
@@ -316,7 +320,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		up = up.max(p)
 	plan["bb"] = Rect2(lo, up - lo)
 	YardDecks.choose(plan, b, t, ring, area, fl, occ, grid, self_bi)
-	if not Hospital.is_wing(b) and not b.has("mall") and not b.has("cap"):
+	if not Hospital.is_wing(b) and not b.has("mall") and not b.has("cap") and not b.has("stadium"):
 		Cellar.choose(plan, b, ring, absf(area), wall_top - fl < 4.4)
 	return plan
 
@@ -1015,6 +1019,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		return CapitolBuilder.build(b, t, plan)
 	if Justice.is_block(b):
 		return CellBlock.build(b, t, plan)
+	if b.has("stadium"):
+		return StadiumBuilder.build(b, t, plan)
 	var doors := all_doors(plan)
 	var ring := _ring(b)
 	var area := _signed_area(ring)

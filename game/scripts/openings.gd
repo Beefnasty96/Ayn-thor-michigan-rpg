@@ -341,7 +341,8 @@ func _walls(key: String) -> Array:
 		var plan := _plan(key)
 		var ring := InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi])
 		var area := InteriorBuilder._signed_area(ring)
-		it["walls"] = range(ring.size()).map(func(q): return _wall(key, it.k, plan, ring, area, q))
+		# (What is under the seats of a stadium has no windows of its own.)
+		it["walls"] = [] if plan.facade.walls.is_empty() else range(ring.size()).map(func(q): return _wall(key, it.k, plan, ring, area, q))
 	return it.walls
 
 

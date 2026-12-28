@@ -40,8 +40,8 @@ static func prepare(t: Dictionary) -> void:
 			kept[McFatface._building_at(buildings, Hospital._local(t, e[0], Vector2(at[0], at[1])))] = true
 	for e: Dictionary in here:
 		var bi := _at(buildings, Vector2(e.at[0], e.at[1]))
-		if bi < 0 or kept.has(bi):
-			continue
+		if bi < 0 or kept.has(bi) or buildings[bi].has("stadium") or buildings[bi].has("venue"):
+			continue  # (Stadium has its own, better shape for it.)
 		var old: Dictionary = buildings[bi]
 		var made := []
 		for n: Dictionary in e.new:

@@ -433,6 +433,7 @@ func _attach(res: Dictionary) -> void:
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if res.has("capitol"):
 		_add_capitol(node, k, res.capitol)
+	StadiumExterior.show_parts(node, res.get("stadium", {}), false)
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -451,12 +452,16 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in MapTileBuilder.FITTINGS.keys() + ["capitol", "gas"]:
+		for chain: String in MapTileBuilder.FITTINGS.keys() + ["capitol", "gas", "stadium"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
 				walls.shape = parts.shape
 				body.add_child(walls)
+		if res.get("ground_rest") != null:
+			var round_ := CollisionShape3D.new()
+			round_.shape = res.ground_rest
+			body.add_child(round_)
 		for part: String in ["solid", "boards", "open"]:
 			if fences.get(part) != null:
 				var fence := StaticBody3D.new()
@@ -761,6 +766,8 @@ func _collect_interiors() -> void:
 		for part: Array in [["logos", WorldAssets.mall_sign_material()], ["panes", WorldAssets.mall_pane_material()]]:
 			if r.get(part[0]) != null:
 				_add_mesh(node, r[part[0]], part[1], part[0].capitalize()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if r.has("stadium"):
+			StadiumExterior.show_parts(node, r.stadium, true)
 		if r.has("cellar"):
 			_open_cellar(key, it, r.cellar)
 		it.windows = r.get("windows", [])
