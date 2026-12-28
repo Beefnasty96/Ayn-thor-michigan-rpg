@@ -1175,6 +1175,9 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	var upper_finish := finish if upper_kind == kind else RoomFinish.new(upper_kind, rng)
 	var furn := Furnish.new(g, fr, planner, rng)
 	furn.focus = door_f
+	var fate := Ransack._fate(hash([plan.c, plan.get("kind", "")]), "shop")
+	if not b.has("hosp") and not (b.get("mcf", {}) as Dictionary).get("sealed", false):
+		furn.sack = Ransack.with(fate)
 
 	var solved := {}
 	var closed := 0
@@ -1303,6 +1306,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 			res["over"] = over.over
 		res["homes"] = homes
 		res["windows"] = windows
+		if furn.robbed:
+			res["fate"] = fate              # the way its doors and windows are left, see BreakIns
 		if not cellar.is_empty():
 			res["cellar"] = cellar
 		if nfl > 1 and not stair.is_empty():

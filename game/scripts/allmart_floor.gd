@@ -773,7 +773,20 @@ func _blocks(b: Dictionary, z: float) -> Array:
 		for p: Dictionary in cells[c]:
 			box = box.merge(p.at)
 		out.append({"room": s, "k": 0, "z": z, "c": fr.to_uv(box.get_center()), "half": box.size * 0.5, "ex": fr.ex, "of": "allmart", "use": "am_block",
-			"home": b.amt.seed, "seed": hash([b.amt.seed, c]), "pieces": cells[c]})
+			"home": b.amt.seed, "seed": hash([b.amt.seed, c]), "pieces": cells[c], "floor": _bare(c)})
+	return out
+
+
+## Places on the floor of a block, clear of the walls, for what people dropped (Litter).
+func _bare(c: Vector2i) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(c)
+	for _q in 150:
+		var p := (Vector2(c) + Vector2(dice.randf(), dice.randf())) * BLOCK
+		var room := _room_at(p)
+		if _box.grow(-0.5).has_point(p) and [Vector2(0.35, 0), Vector2(-0.35, 0), Vector2(0, 0.35), Vector2(0, -0.35)].all(func(d): return _room_at(p + d) == room):
+			out.append(p)
 	return out
 
 
@@ -782,6 +795,7 @@ static func draw_far(blocks: Array) -> void:
 	for e: Dictionary in blocks:
 		var maker := SpeedballMaker.new()
 		maker.far = true
+		maker.sack = Ransack.of(e)
 		for p: Dictionary in e.pieces:
 			if p.place != "stock":
 				maker.make(p.d, p.s, p.l, HomeFurnish.place(e.room.frame, p, float(e.z)), int(p.seed))

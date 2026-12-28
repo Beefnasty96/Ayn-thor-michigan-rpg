@@ -965,15 +965,13 @@ func _vending() -> void:
 	box(0, _w, 0.07, _h, 0, z, c, ALL & ~FRONT)
 	soft(0, _w, 0.07, _h, z, _dp, 0.012, c)
 	var px := _w * 0.76          # the column with the coin slot
-	if type in ["snacks", "combo"]:
-		holds("snacks", 36 if type == "snacks" else 20)
 	if type in ["drinks", "combo"]:
 		holds("soda", 30 if type == "drinks" else 16)
 	match type:
 		"snacks", "combo":
 			var y0 := _h * (0.28 if type == "snacks" else 0.44)
 			front(0.05, px, y0 - 0.012, _h - 0.08, _dp + 0.001, BLACK)
-			print_front(0.062, px - 0.012, y0, _h - 0.092, _dp + 0.0016, print_of(K.SNACKS))
+			printed("snacks", 36 if type == "snacks" else 20, 0.062, px - 0.012, y0, _h - 0.092, _dp + 0.0016, print_of(K.SNACKS))
 			if type == "combo":
 				print_front(0.05, px, 0.34, y0 - 0.03, _dp + 0.0012, print_of(K.COLD_DRINKS))
 			soft(0.08, px - 0.03, 0.13, 0.13 + _h * 0.10, _dp - 0.01, _dp + 0.008, 0.006, BLACK)

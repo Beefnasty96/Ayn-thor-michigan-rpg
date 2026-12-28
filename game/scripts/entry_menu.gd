@@ -8,6 +8,8 @@ extends CanvasLayer
 const FAR := 2.3                     ## from the eyes, meters
 const CLEAR_TIME := 1.8              ## seconds to pick the glass out of a frame
 const OPEN_TIME := 0.45
+const PRY_TIME := 4.5                ## seconds for one of Openings.PRYING steps with a steel shutter, for somebody of middling strength
+const ALARM_AT := 4                  ## the step that sets off the alarm
 const PLAIN := Color(0.93, 0.91, 0.86)
 const PICKED := Color(0.13, 0.11, 0.08)
 
@@ -15,6 +17,8 @@ const PICKED := Color(0.13, 0.11, 0.08)
 signal cut_by_glass
 ## They broke one with nothing in their hands.
 signal broke_by_hand
+## An alarm went off at a gun store. at: in the scene.
+signal alarmed(at: Vector3)
 
 var player: Player
 var world: WorldStreamer
@@ -26,6 +30,7 @@ var current := {}                    ## the one whose menu is open, or {}
 var choices := []                    ## ids of the lines in the menu
 var picked := 0
 var busy := {}                       ## what the hands are doing: {"what", "left", "whole", "done"}, or {}
+var _stopped := false                ## they let go of the pry bar
 var _way := {}                       ## how to climb through `current`
 var _menu: PanelContainer
 var _title: Label
@@ -79,6 +84,8 @@ func prompt(pad: bool) -> String:
 func _name(t: Dictionary) -> String:
 	if t.type == "door":
 		var bay := openings.is_bay(t.key, t.n)
+		if openings.is_sealed(t.key, t.n):
+			return "Steel shutter"
 		if openings.is_locked(t.key, t.n) and openings.is_tried(t.key, t.n) and not openings.is_open(t.key, t.n):
 			return "Locked bay door" if bay else "Locked door"
 		return "Bay door" if bay else "Door"
@@ -122,6 +129,13 @@ func offers(t: Dictionary) -> Array:
 	_way = {}
 	if t.type == "door":
 		var locked := openings.is_locked(t.key, t.n)
+		if openings.is_sealed(t.key, t.n):
+			if t.inside:
+				return [[["open_door", "Unlock the shutter"]], ""]
+			var done: int = openings.pried.get("%s:%d" % [t.key, t.n], 0)
+			if not _has_pry_bar():
+				return [[], "A steel shutter with padlocks. It takes a pry bar."]
+			return [[["pry", "Pry it open" if done == 0 else "Keep prying (%d %%)" % (done * 100 / Openings.PRYING)]], "Nobody got in here. It is hard work, and loud."]
 		if openings.is_open(t.key, t.n):
 			return [[["close_door", "Close door"]], ""]
 		list.append(["open_door", "Open door"])
@@ -226,6 +240,9 @@ func pick(id: String) -> void:
 			else:
 				openings.set_door(t.key, t.n, false)
 				bullets.noise("door", _door_middle(t), -6.0)
+		"pry":
+			_stopped = false
+			_pry(t)
 		"lock", "unlock":
 			openings.set_locked(t.key, t.n, id == "lock")
 			bullets.noise("latch", _door_middle(t), -8.0)
@@ -256,6 +273,42 @@ func pick(id: String) -> void:
 			_do("Clearing the glass", CLEAR_TIME, func(): openings.set_state(t, Openings.CLEARED))
 		"climb":
 			_climb(t, way)
+
+
+func _has_pry_bar() -> bool:
+	var carry: Carry = searcher.stash.carry if searcher.stash != null else null
+	return player.pry_bar != null and (player.pry_bar.out or carry == null or carry.has("pry_bar"))
+
+
+## One step after the other, until it gives way or they let go: B, a wound, or no breath left.
+func _pry(t: Dictionary) -> void:
+	if player.stamina.left < 12.0:
+		say("You are out of breath. Rest a moment.")
+		return
+	if not player.pry_bar.out:
+		player.take(player.pry_bar)
+	var at := _door_middle(t)
+	var health := player.health.health()
+	bullets.noise("pry", at, -2.0)
+	_do("Prying the shutter open   %d %%   %s   Let go" % [int(openings.pried.get("%s:%d" % [t.key, t.n], 0)) * 100 / Openings.PRYING, "B" if _pad() else "Esc"], PRY_TIME / player.able.work_rate(), func():
+		if _stopped or player.health.dead:
+			return
+		player.exert(7.0, 40.0, 25.0)
+		player.strain(3.0, {"upper_arm_r": 1.0, "upper_arm_l": 0.8, "forearm_r": 0.6, "forearm_l": 0.5})
+		get_tree().call_group("ears", "hear", at, 0.45)
+		bullets.noise("clang", at, -5.0)
+		var open_now := openings.pry(t.key, t.n)
+		if int(openings.pried["%s:%d" % [t.key, t.n]]) == ALARM_AT:
+			StoreAlarm.start(world._loaded[t.k].node, at + Vector3.UP * 1.75)
+			alarmed.emit(at)
+		if open_now:
+			bullets.noise("shutter", at, 0.0)
+			openings.set_door(t.key, t.n, true)
+			say("It gives way.")
+		elif player.health.health() < health:
+			say("You let go.")
+		else:
+			_pry(t))
 
 
 func _door_middle(t: Dictionary) -> Vector3:
@@ -300,6 +353,10 @@ func say(text: String, seconds := 3.0) -> void:
 func _input(event: InputEvent) -> void:
 	if not busy.is_empty() and busy.what != "":
 		get_viewport().set_input_as_handled()
+		if event.is_action_pressed("menu_no") and String(busy.what).begins_with("Prying"):
+			_stopped = true
+			_free()
+			say("You let go.", 1.5)
 		return
 	if not is_open():
 		return
@@ -393,6 +450,8 @@ func _build() -> void:
 	_message.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_message.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_message.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_message.offset_left = 0             # (or it stays at the left edge of the screen)
+	_message.offset_right = 0
 	_message.offset_top = -210
 	_message.offset_bottom = -210
 	_progress = ProgressBar.new()

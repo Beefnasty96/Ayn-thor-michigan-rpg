@@ -18,6 +18,14 @@ class Buf:
 	var uv := PackedVector2Array()
 	var idx := PackedInt32Array()
 
+	## Forget what was drawn since: from is a number of a corner, tri the number of an index.
+	func cut(from: int, tri: int) -> void:
+		v.resize(from)
+		n.resize(from)
+		c.resize(from)
+		uv.resize(from)
+		idx.resize(tri)
+
 	func mesh() -> ArrayMesh:
 		if idx.is_empty():
 			return null
@@ -46,6 +54,7 @@ static var _soft_idx := _soft_table()
 var things: Array[Dictionary] = []
 var _deep := 0
 var _now := {}
+var _count := 0                        ## things made so far with this piece
 
 
 ## What is drawn from here to done() is a thing of its own that the player can pick up: `id` is what it is in Items, `more`
@@ -64,6 +73,19 @@ func done() -> void:
 	var to := PackedInt32Array([main.v.size(), main.idx.size(), fine.v.size(), fine.idx.size(), shadow.v.size(), solid.size()])
 	if to[0] == from[0] and to[2] == from[2]:
 		return
+	_now["n"] = _count
+	_count += 1
+	if _is_gone(_now, from):
+		main.cut(from[0], from[1])
+		fine.cut(from[2], from[3])
+		shadow.v.resize(from[4])
+		shadow.n.resize(from[4])
+		shadow.c.resize(from[4])
+		shadow.uv.resize(from[4])
+		while not shadow.idx.is_empty() and shadow.idx[-1] >= from[4]:
+			shadow.idx.resize(shadow.idx.size() - 1)
+		solid.resize(from[5])
+		return
 	var back: Transform3D = (_now.at as Transform3D).affine_inverse()
 	var lo := Vector3(INF, INF, INF)
 	var hi := -lo
@@ -76,6 +98,11 @@ func done() -> void:
 	_now["box"] = AABB(lo, hi - lo)
 	_now.v = from + to
 	things.append(_now)
+
+
+## Did somebody take the thing just drawn before the player came? See Ransack. from: where it begins in the buffers.
+func _is_gone(_t: Dictionary, _from: PackedInt32Array) -> bool:
+	return false
 
 
 ## Draw into the detail mesh (true) or the main one.

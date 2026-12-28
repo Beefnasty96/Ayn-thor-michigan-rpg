@@ -43,6 +43,14 @@ static func meshes() -> Array:
 	return _meshes
 
 
+## Painted steel of some color, for what is made with _box().
+static func steel(color: Color) -> ShaderMaterial:
+	meshes()
+	var m := _paint.duplicate() as ShaderMaterial
+	m.set_shader_parameter("tint", color)
+	return m
+
+
 static func _done(s: SurfaceTool) -> ArrayMesh:
 	s.set_material(_paint)
 	return s.commit()
@@ -158,8 +166,7 @@ static func add_hatch(node: Node3D, l: Dictionary) -> Node3D:
 	lid.mesh = _done(s)
 	hinge.add_child(lid)
 	rim.add_child(hinge)
-	var gray := _paint.duplicate() as ShaderMaterial
-	gray.set_shader_parameter("tint", paint)
+	var gray := steel(paint)
 	rim.material_override = gray
 	lid.material_override = gray
 	return hinge

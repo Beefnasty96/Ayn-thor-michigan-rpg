@@ -45,7 +45,7 @@ func save() -> void:
 	for key: String in stash.touched:
 		inside[key] = stash.contents[key]
 	var data := {"version": VERSION, "alive": not main.player.health.dead, "carry": carry.list, "laid": laid, "gone": stash.gone, "less": stash.less,
-		"full": stash.full, "inside": inside, "cars": _cars()}
+		"full": stash.full, "inside": inside, "cars": _cars(), "pried": main.streamer.openings.pried}
 	# First beside the old one: whoever loses power meanwhile still has that.
 	var f := FileAccess.open(file + ".new", FileAccess.WRITE)
 	if f == null:
@@ -90,6 +90,7 @@ func restore() -> void:
 	for key: String in was.inside:
 		stash.contents[key] = was.inside[key].filter(func(it): return Items.known(it.id))
 		stash.touched[key] = true
+	main.streamer.openings.pried.merge(was.get("pried", {}), true)
 	if was.alive:
 		main.carry.wear(was.carry.filter(func(it): return Items.known(it.id)))
 	var cars: Cars = main.cars

@@ -151,7 +151,7 @@ func _wj_coffeebar() -> void:
 
 
 func _wj_beans() -> void:
-	holds("g_coffee", 12)
+	holds("g_coffee", 12, 2 * int(_w / 0.24))
 	box(0, _w, 0, 0.62, 0, _dp, DARK_WOOD, SIDES | TOP)
 	box(0, _w, 0.62, _h, 0, 0.04, DARK_WOOD)
 	var n := int(_w / 0.24)
@@ -161,7 +161,7 @@ func _wj_beans() -> void:
 		for q in n:
 			var x := (_w - n * 0.24) * 0.5 + q * 0.24
 			var z := _dp - 0.10 - row * 0.14
-			box(x + 0.02, x + 0.22, y + 0.02, y + 0.34, 0.06, z, Color(Color(0.26, 0.15, 0.09).lerp(Color(0.44, 0.28, 0.16), rng.randf()), K.CONFETTI / 255.0), ALL & ~BOTTOM)
+			box(x + 0.02, x + 0.22, y + 0.02, y + 0.34, 0.06, z, Color(Color(0.26, 0.15, 0.09).lerp(Color(0.44, 0.28, 0.16), rng.randf()), K.CONFETTI / 255.0) if still("g_coffee", 1000 + row * n + q) else Color(0.62, 0.66, 0.66, K.PLASTIC / 255.0), ALL & ~BOTTOM)
 			box(x + 0.02, x + 0.22, y + 0.34, y + 0.38, 0.05, z + 0.01, BLACK)
 			detail(true)
 			box(x + 0.07, x + 0.17, y + 0.03, y + 0.08, z, z + 0.04, BLACK)
@@ -365,7 +365,7 @@ func _wj_samples() -> void:
 
 
 func _wj_bulk() -> void:
-	holds("g_candy", 24)
+	holds("g_candy", 24, 12)
 	box(0, _w, 0, 0.36, 0, _dp, DARK_WOOD, SIDES | TOP)
 	box(0, _w, 0.36, _h, 0, 0.05, DARK_WOOD, ALL)
 	for x: float in [0.0, _w]:
@@ -379,8 +379,12 @@ func _wj_bulk() -> void:
 		var u := 0.3 * rng.randi_range(0, 3)
 		var v := 0.4 * (k % 2)
 		var c := print_of(K.WJ_BULK)
-		quad(Vector3(0.02, y0, z0), Vector3(_w - 0.02, y0, z0), Vector3(_w - 0.02, y1, z0 - 0.05), Vector3(0.02, y1, z0 - 0.05), Vector3(0, 0.1, 1).normalized(), c,
-			Vector2(u, v) - shift, Vector2(u + 2.4, v) - shift, Vector2(u + 2.4, v + 0.4) - shift, Vector2(u, v + 0.4) - shift)
+		for q in 4:
+			var x0 := lerpf(0.02, _w - 0.02, q / 4.0)
+			var x1 := lerpf(0.02, _w - 0.02, (q + 1) / 4.0)
+			var full := still("g_candy", 1000 + k * 4 + q)
+			quad(Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y1, z0 - 0.05), Vector3(x0, y1, z0 - 0.05), Vector3(0, 0.1, 1).normalized(), c if full else Color(0.60, 0.64, 0.64, K.PLASTIC / 255.0),
+				Vector2(u + q * 0.6, v) - shift, Vector2(u + q * 0.6 + 0.6, v) - shift, Vector2(u + q * 0.6 + 0.6, v + 0.4) - shift, Vector2(u + q * 0.6, v + 0.4) - shift)
 		box(0.0, _w, y1, y1 + 0.03, 0.05, z0, DARK_WOOD, FRONT | TOP | BOTTOM)
 	box(0, _w, _h - 0.06, _h, 0, 0.24, PINE)
 

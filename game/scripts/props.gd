@@ -27,7 +27,7 @@ static func of(kit: FurnitureKit, gone := {}, less := {}) -> Props:
 			for part in 3:
 				_shut(bufs[part].v, t.v, part)
 			_bury(kit.solid, t.v[5], t.v[11])
-			if kit is FurnitureMaker:
+			if kit is FurnitureMaker and t.has("of"):
 				_mark(kit.made[t.of], t)
 			continue
 		t["props"] = weakref(out)

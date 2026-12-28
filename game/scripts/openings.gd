@@ -23,10 +23,12 @@ const FRAME := 0.055
 const PASS := 0.45                   ## the smallest hole somebody fits through, meters
 const CLIMB := 1.75                  ## the highest sill somebody gets over, from their feet
 const DOOR_THICK := 0.06
+const PRYING := 10                   ## steps until a steel shutter gives way, see EntryMenu
 const FAR_VIEW := 150.0              ## broken windows show this far away
 
 var world: WorldStreamer
 var turns := 0                       ## goes up with every door and window that is opened, closed or broken
+var pried := {}                      ## "key:door" -> how far the player got with a steel shutter, 0 to PRYING. ThingsKept saves it.
 var _known := {}                     ## "i_j_b" -> {"doors": {n: {"open", "locked", "tried"}}, "windows": {id: state}, "latches": {id: false}}
 var _swinging: Array = []            ## [key, n]
 var _image: Image
@@ -106,6 +108,10 @@ func set_locked(key: String, n: int, on: bool) -> void:
 func try_door(key: String, n: int, inside: bool) -> bool:
 	var d := _door(key, n)
 	d.tried = true
+	if is_sealed(key, n):
+		if not inside:
+			return false
+		unseal(key, n)
 	if d.locked and not inside and way_in(key, n):
 		return false
 	d.locked = false
@@ -113,8 +119,41 @@ func try_door(key: String, n: int, inside: bool) -> bool:
 	return true
 
 
+## Was this gun store locked up before anybody got in? Steel over its windows then, and before each door that wasn't pried open.
+func is_store_sealed(key: String) -> bool:
+	var it: Dictionary = world._interiors.get(key, {})
+	var a := key.split("_")
+	var k: Vector2i = it.k if not it.is_empty() else Vector2i(int(a[0]), int(a[1]))
+	return world.is_loaded(k) and (world.building_of(k, int(a[2])).get("mcf", {}) as Dictionary).get("sealed", false)
+
+
+func is_sealed(key: String, n: int) -> bool:
+	return int(pried.get("%s:%d" % [key, n], 0)) < PRYING and is_store_sealed(key)
+
+
+## One step of prying. True when that was the last one.
+func pry(key: String, n: int) -> bool:
+	var id := "%s:%d" % [key, n]
+	pried[id] = int(pried.get(id, 0)) + 1
+	if int(pried[id]) < PRYING:
+		return false
+	unseal(key, n)
+	return true
+
+
+## The shutter goes up, and the door behind it was never locked.
+func unseal(key: String, n: int) -> void:
+	pried["%s:%d" % [key, n]] = PRYING
+	_door(key, n).locked = false
+	turns += 1
+	if not [key, n] in _swinging:
+		_swinging.append([key, n])
+
+
 ## Broken down: it stays open for good.
 func burst(key: String, n: int) -> void:
+	if is_sealed(key, n):
+		return
 	var d := _door(key, n)
 	d["burst"] = true
 	d.locked = false
@@ -166,6 +205,9 @@ func dress(key: String, it: Dictionary) -> void:
 	body.add_to_group("doors")
 	body.set_meta("key", key)            # its shapes are the doors, by number
 	it["door_shapes"] = []
+	it["shutters"] = {}
+	var closed := is_store_sealed(key)
+	BreakIns.leave(self, key, it, world.door_of(it.k, it.bi), _of(key))
 	var mm: MultiMesh = world._loaded[it.k].door_mm
 	var doors := InteriorBuilder.all_doors(world.door_of(it.k, it.bi))
 	for n in doors.size():
@@ -183,6 +225,9 @@ func dress(key: String, it: Dictionary) -> void:
 		d.open = 1.0 if open else 0.0
 		if mm != null and d.has("mm"):
 			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, d.open))
+		if closed and not d.get("up", false):
+			it.shutters[n] = BreakIns.shutter(d, not is_sealed(key, n))
+			it.node.add_child(it.shutters[n])
 	it.node.add_child(body)
 	_dirty = true
 
@@ -214,7 +259,12 @@ func animate(delta: float) -> void:
 		var mm: MultiMesh = world._loaded[world._interiors[key].k].door_mm
 		if mm != null and d.has("mm"):
 			mm.set_instance_transform(d.mm, InteriorBuilder.door_xform(d, smoothstep(0.0, 1.0, d.open)))
-		if is_equal_approx(d.open, want):
+		var roll: Node3D = (world._interiors[key].get("shutters", {}) as Dictionary).get(n)
+		var rolling := false
+		if roll != null and is_instance_valid(roll) and not is_sealed(key, n) and float(roll.get_meta("roll")) < 1.0:
+			BreakIns.roll(roll, move_toward(roll.get_meta("roll"), 1.0, delta * 1.1))
+			rolling = true
+		if is_equal_approx(d.open, want) and not rolling:
 			_swinging.remove_at(i)
 
 
@@ -410,7 +460,7 @@ func find(eye: Vector3, dir: Vector3, reach: float, skip: Array[RID]) -> Diction
 					best_at = at
 					# An open doorway only counts when there is nothing better to do there.
 					best = {"type": "door", "key": key, "k": it.k, "n": n, "door": d, "inside": side > 0.0, "weak": is_open(key, n) and open == 0.0}
-		for wall: Dictionary in _walls(key):
+		for wall: Dictionary in ([] if is_store_sealed(key) else _walls(key)):
 			if int(wall.w.n) == 0:
 				continue
 			var inward := _flat(wall.in)
@@ -516,7 +566,7 @@ func way_in(key: String, n: int) -> bool:
 ## Such a window, with "from" (where to stand outside) and "way" (see way_through()), or {}.
 func entry_window(key: String, n: int) -> Dictionary:
 	var it: Dictionary = world._interiors.get(key, {})
-	if it.is_empty() or not _built(it):
+	if it.is_empty() or not _built(it) or is_store_sealed(key):
 		return {}
 	var plan := _plan(key)
 	var unit := -1
@@ -569,6 +619,8 @@ func window_near(at: Vector3) -> Dictionary:
 			var w := window_at(wall, x, p3.y - float(plan.facade.floor))
 			if w.is_empty():
 				continue
+			if is_store_sealed(wall.key):
+				return {}                # behind steel
 			w.x = x - float(w.axis)
 			w.y = at.y - place(w, 0.0, 0.0).y
 			return w

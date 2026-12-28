@@ -324,12 +324,16 @@ func _am_meatcase() -> void:
 	for x: float in [0.0, _w]:
 		side(x, 0.0, 0.62, 0.0, _dp, CASE_WHITE, x > 0.0)
 	# Trays on a slope, a second shelf behind.
+	var meat := ItemKinds.of_skin(goods[0])
+	quad(Vector3(0, 0.50, _dp - 0.02), Vector3(_w, 0.50, _dp - 0.02), Vector3(_w, 0.72, 0.11), Vector3(0, 0.72, 0.11), Vector3(0, 1, 0.25).normalized(), STEEL, Vector2.ZERO, Vector2(_w, 0), Vector2(_w, 0.8), Vector2(0, 0.8))
 	for q in 4:
 		var x0 := _w * q / 4.0 + 0.01
 		var u := rng.randf()
+		if not still(meat, 1000 + q):
+			continue
 		quad(Vector3(x0, 0.52, _dp - 0.03), Vector3(x0 + _w / 4.0 - 0.02, 0.52, _dp - 0.03), Vector3(x0 + _w / 4.0 - 0.02, 0.74, 0.12), Vector3(x0, 0.74, 0.12), Vector3(0, 1, 0.25).normalized(), print_of(goods[0]),
 			Vector2(u, 0), Vector2(u + 0.6, 0), Vector2(u + 0.6, 0.60), Vector2(u, 0.60))
-	holds(ItemKinds.of_skin(goods[0]), 16)
+	holds(meat, 16, 4)
 	_ledge(0, _w, 1.05, 0.10, 0.52)
 	_fill_shelf(0.01, _w - 0.01, 1.062, 0.28, 0.10, 0.50, [goods[0], K.G_DELI])
 	box(0, _w, _h - 0.08, _h, 0.0, 0.60, RED)
@@ -346,8 +350,15 @@ func _am_coffin() -> void:
 		box(x, x + 0.05, _h - 0.06, _h, 0.05, _dp - 0.05, STEEL)
 	for q in 2:
 		var x := q * _w * 0.5
-		print_top(x + 0.05, x + _w * 0.5 - 0.025, 0.05, _dp - 0.05, _h - 0.055, print_of(K.G_FROZEN))
-	holds("g_frozen", 30)
+		if sack != null:
+			box(x + 0.05, x + _w * 0.5 - 0.025, _h - 0.057, _h - 0.056, 0.05, _dp - 0.05, DEEP, TOP)
+		for k in 3:
+			if still("g_frozen", 1000 + q * 3 + k):
+				var z := 0.05 + (_dp - 0.10) * k / 3.0
+				var z1 := z + (_dp - 0.10) / 3.0
+				quad(Vector3(x + 0.05, _h - 0.055, z), Vector3(x + _w * 0.5 - 0.025, _h - 0.055, z), Vector3(x + _w * 0.5 - 0.025, _h - 0.055, z1), Vector3(x + 0.05, _h - 0.055, z1), Vector3.UP, print_of(K.G_FROZEN),
+					Vector2(0, 1.0 - k / 3.0) - shift, Vector2(1, 1.0 - k / 3.0) - shift, Vector2(1, (2 - k) / 3.0) - shift, Vector2(0, (2 - k) / 3.0) - shift)
+	holds("g_frozen", 30, 6)
 
 
 func _am_icechest() -> void:
@@ -396,7 +407,12 @@ func _am_produce_round() -> void:
 	var c := Vector2(_w, _dp) * 0.5
 	turned(c.x, c.y, [Vector2(_w * 0.42, 0.0), Vector2(_w * 0.46, 0.55), Vector2(_w * 0.5, 0.56), Vector2(_w * 0.5, 0.68)], 14, DARK_WOOD)
 	var fruit: int = FRUIT[rng.randi() % FRUIT.size()]
-	turned(c.x, c.y, [Vector2(_w * 0.48, 0.66), Vector2(_w * 0.36, 0.84), Vector2(_w * 0.18, 0.97), Vector2(0.0, _h)], 14, print_of(fruit))
+	var much := heaped(ItemKinds.of_skin(fruit), 40)
+	if much < 1.0:
+		turned(c.x, c.y, [Vector2(_w * 0.48, 0.66), Vector2(0.0, 0.67)], 14, WOOD)
+	if much > 0.0:
+		var r := _w * sqrt(much)
+		turned(c.x, c.y, [Vector2(r * 0.48, 0.66), Vector2(r * 0.36, lerpf(0.68, 0.84, much)), Vector2(r * 0.18, lerpf(0.72, 0.97, much)), Vector2(0.0, lerpf(0.73, _h, much))], 14, print_of(fruit))
 	holds(ItemKinds.of_skin(fruit), 40)
 
 
@@ -755,6 +771,8 @@ func _am_roundrack() -> void:
 	var s := shift
 	shift = Vector2.ZERO
 	for k in n:
+		if not still("hung_clothes", 1000 + k):
+			continue
 		var a := TAU * k / n
 		var b := TAU * (k + 1) / n
 		var p := Vector3(c.x + cos(a) * r, 0, c.y + sin(a) * r)
@@ -765,7 +783,11 @@ func _am_roundrack() -> void:
 		quad(p + Vector3(0, _h - 0.10, 0), q + Vector3(0, _h - 0.10, 0), Vector3(c.x + cos(b) * r * 0.5, _h - 0.05, c.y + sin(b) * r * 0.5), Vector3(c.x + cos(a) * r * 0.5, _h - 0.05, c.y + sin(a) * r * 0.5), Vector3.UP, print_of(K.AM_CLOTHES), Vector2(u + k * l, 0.3), Vector2(u + (k + 1) * l, 0.3), Vector2(u + (k + 1) * l, 0.6), Vector2(u + k * l, 0.6))
 	shift = s
 	turned(c.x, c.y, [Vector2(0.22, 0.0), Vector2(0.22, 0.03), Vector2(0.025, 0.04), Vector2(0.025, _h), Vector2(0.0, _h)], 8, STEEL)
-	holds("hung_clothes", 24)
+	if sack != null:
+		turned(c.x, c.y, [Vector2(r - 0.02, _h - 0.09), Vector2(r, _h - 0.08), Vector2(r - 0.02, _h - 0.07), Vector2(r - 0.04, _h - 0.08), Vector2(r - 0.02, _h - 0.09)], 14, STEEL)
+		for k in 2:
+			inside(Transform3D(Basis(Vector3.UP, PI * 0.5 * k), Vector3(c.x, _h - 0.08, c.y)), func(): box(0.02 - r, r - 0.02, -0.01, 0.01, -0.01, 0.01, STEEL, SIDES | TOP | BOTTOM))
+	holds("hung_clothes", 24, n)
 	_deal(c.x, _h, c.y, 0.26)
 
 

@@ -56,6 +56,9 @@ static func _make(which: String) -> AudioStreamWAV:
 		"thump": return _thump()
 		"shove": return _thud(120.0, 0.6, 0.20)
 		"stomp": return _stomp()
+		"pry": return _pry()
+		"shutter": return _shutter()
+		"siren": return _siren()
 	return null
 
 
@@ -459,3 +462,49 @@ static func _stomp() -> AudioStreamWAV:
 		if t > 0.02 and rng.randf() < 0.012 * exp(-t * 9.0):
 			mix[k] += n * 1.4                # cracks
 	return _wav(mix, 0.9)
+
+
+## Steel bent with a pry bar: it creaks, and slips with a bang.
+static func _pry() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 83
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 1.1))
+	var turn := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		turn += lerpf(170.0, 310.0, t) * (1.0 + 0.10 * sin(TAU * 7.0 * t)) / RATE
+		var grip := 0.4 + 0.6 * absf(sin(TAU * 13.0 * t))
+		mix[k] = (fposmod(turn, 1.0) - 0.5) * 0.7 * grip * smoothstep(0.0, 0.1, t) * smoothstep(0.80, 0.70, t)
+		if t > 0.78:
+			var u := t - 0.78
+			mix[k] += (sin(TAU * 118.0 * u) + 0.5 * sin(TAU * 433.0 * u) + 0.35 * sin(TAU * 1270.0 * u) + rng.randf_range(-0.7, 0.7) * exp(-u * 60.0)) * exp(-u * 13.0)
+	return _wav(mix, 0.8)
+
+
+## A steel shutter that rattles up.
+static func _shutter() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 89
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 1.2))
+	var since := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		since += 1.0 / RATE
+		if since > lerpf(0.075, 0.04, minf(t, 1.0)):
+			since = 0.0
+		mix[k] = (rng.randf_range(-1.0, 1.0) * exp(-since * 160.0) + 0.6 * sin(TAU * 620.0 * since) * exp(-since * 70.0) + 0.5 * sin(TAU * 150.0 * since) * exp(-since * 45.0)) * smoothstep(1.2, 1.05, t)
+	return _wav(mix, 0.8)
+
+
+## An alarm that goes up and down, once.
+static func _siren() -> AudioStreamWAV:
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 1.0))
+	var turn := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		turn += lerpf(760.0, 1450.0, 0.5 - 0.5 * cos(TAU * t)) / RATE
+		mix[k] = clampf(sin(TAU * turn) * 2.2, -1.0, 1.0) * 0.8 + 0.2 * sin(TAU * turn * 2.0)
+	return _wav(mix, 0.7)

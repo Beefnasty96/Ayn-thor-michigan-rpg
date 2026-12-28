@@ -803,6 +803,8 @@ func _collect_interiors() -> void:
 		if r.has("cellar"):
 			_open_cellar(key, it, r.cellar)
 		it.windows = r.get("windows", [])
+		if r.has("fate"):
+			it.fate = r.fate
 		openings.dress(key, it)
 	if not batch.is_empty():
 		_open_windows()
