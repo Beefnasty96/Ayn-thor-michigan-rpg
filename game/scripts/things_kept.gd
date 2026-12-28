@@ -100,5 +100,6 @@ func restore() -> void:
 		for name_: String in CAR:
 			if it.state.has(name_):
 				s.set(name_, it.state[name_])
+		s.fuel = minf(s.fuel, s.tank())          # kept before tanks came in three qualities
 		s.touched = true
 		cars.bring_back(it, s)
