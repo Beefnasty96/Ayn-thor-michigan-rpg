@@ -1000,6 +1000,8 @@ func _enter_test(kind: String) -> void:
 	var from_ := 3.5 if not d.has("court") else float(d.court.deep) + 5.5
 	var start: Vector2 = d.c - inward * from_
 	var sw: Vector2 = to_w.call(start)
+	if atv != null:
+		atv.queue_free()   # it may stand before the door
 	player.global_position = streamer.to_scene(sw, streamer.height_at(sw) + 1.0)
 	player.velocity = Vector3.ZERO
 	player.set_look(atan2(-inward.x, -inward.y), -0.15)
@@ -1012,6 +1014,10 @@ func _enter_test(kind: String) -> void:
 	if _shot.has("path"):
 		await _save_view(_shot.path.replace(".png", "_entering.png"))
 	await get_tree().create_timer(1.1 + (from_ - 3.5) / 4.5).timeout
+	for q in player.get_slide_collision_count():
+		var hit := player.get_slide_collision(q)
+		if hit.get_normal().y < 0.5:
+			print("AUTOTEST enter: against %s at %s" % [(hit.get_collider() as Node).get_path(), hit.get_position() - player.global_position])
 	player.auto_move = Vector2.ZERO
 	await get_tree().create_timer(0.6).timeout
 	var p := streamer.to_world(player.global_position)

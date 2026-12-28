@@ -5,7 +5,7 @@ extends Node
 ##       how many buildings nobody lives in have a way up, by kind, on tiles around there
 ##   godot --headless --fixed-fps 60 -- --roof=1 --at=LON,LAT [--count=40] [--kind=office] [--inside=1] [--fallback=1]
 ##       goes up and down them with the buttons of the Thor
-##   ... --roof=chains --chain=mcfatface|clownbitch|tacoshell|burgerqueen|allmart|weijer|speedball|vulvalean|weed_shops [--count=8]
+##   ... --roof=chains --chain=mcfatface|clownbitch|tacoshell|burgerqueen|allmart|weijer|speedball|vulvalean|weed_shops|gun_pawn [--count=8]
 ##       the same at the stores of a chain, spread over the map data on this machine
 ##   ... --roof=views --kind=KIND [--skip=N] [--inside=1] --shot=out.png       pictures
 

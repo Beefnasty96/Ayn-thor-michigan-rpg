@@ -152,6 +152,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("wd_"):
 		return WeedFurnish.new()
+	if String(e.get("use", "")).begins_with("gp_"):
+		return GunPawnFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):

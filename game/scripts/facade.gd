@@ -47,6 +47,8 @@ const BLANK := ["roof", "carport", "silo", "storage_tank", "tank", "bunker", "tr
 static func storeys(kind: String, area: float, avail: float) -> Array:
 	if kind in InteriorBuilder.SHOP_PARTS:
 		# The walls go on above the ceiling, up to the edge of the roof.
+		if kind == GunPawn.KIND and avail > McFatface.HEIGHT + 1.0 and avail < McFatface.TALL:
+			return [1, GunPawn.BIG_CEILING]
 		if avail < McFatface.TALL:
 			return [1, minf(avail, McFatface.CEILING)]
 		var n := maxi(2, roundi(avail / STOREY))
