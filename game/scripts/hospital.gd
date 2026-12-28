@@ -496,7 +496,9 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 		var mid: float = hosp.use[use][1]
 		for x: float in ([-1.7, 1.7] if seg > 8.0 and SETS[hosp.h.set].has("pairs") else [0.0]):
 			var s := clampf(clampf(mid, 2.6, maxf(seg - 2.6, 2.6)) + x - InteriorBuilder.DOOR_W * 0.5, 0.3, maxf(seg - 1.3, 0.3))
-			var d := InteriorBuilder._door_at(ring, area, q, s, fl, t)
+			var d := Justice.bay(b, t, ring, area, q, mid, use) if hosp.h.set == Justice.KIND else {}
+			if d.is_empty():
+				d = InteriorBuilder._door_at(ring, area, q, s, fl, t)
 			d["use"] = use
 			out.append(d)
 		_forecourt(out.filter(func(d): return d.use == use), fl, t, occ, bi)

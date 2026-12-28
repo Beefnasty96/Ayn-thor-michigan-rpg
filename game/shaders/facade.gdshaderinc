@@ -22,6 +22,7 @@ const int W_BARN = 14;
 const int W_TRUCK = 15;
 const int W_FRONT = 16;
 const int W_SLIT = 17;
+const int W_BARRED = 18;     // as W_ARCHED, but with clear glass behind iron bars
 
 // What was done to a window, as in scripts/openings.gd.
 const int WIN_SHUT = 0;
@@ -70,7 +71,7 @@ vec3 window_size(int st, float bw, float storey) {
 	if (st == W_OFFICE) return vec3(min(2.2, bw - 0.7), 0.85, min(2.55, top));
 	if (st == W_PUNCHED) return vec3(1.15, 0.75, min(2.45, top));
 	if (st == W_SCHOOL) return vec3(min(3.2, bw - 1.0), 0.9, min(2.75, top));
-	if (st == W_ARCHED) return vec3(1.3, 1.3, clamp(storey - 1.4, 2.4, 5.6));
+	if (st == W_ARCHED || st == W_BARRED) return vec3(1.3, 1.3, clamp(storey - 1.4, 2.4, 5.6));
 	if (st == W_HIGH) return vec3(2.2, storey - 1.7, storey - 0.8);
 	if (st == W_SHOP) return vec3(bw - 0.16, 0.4, min(2.6, top));
 	if (st == W_GARAGE) return vec3(min(2.7, bw - 0.4), 0.0, min(2.15, top));
@@ -109,7 +110,7 @@ Win find_window(vec2 uv, vec2 uv2, float storey, int packed, float top) {
 	w.size = window_size(st, bw, storey);
 	float hw = w.size.x * 0.5;
 	w.d = max(abs(w.p.x) - hw, max(w.size.y - w.p.y, w.p.y - w.size.z));
-	if (st == W_ARCHED && w.p.y > w.size.z - hw) {
+	if ((st == W_ARCHED || st == W_BARRED) && w.p.y > w.size.z - hw) {
 		w.d = length(vec2(w.p.x, w.p.y - (w.size.z - hw))) - hw;
 	}
 	// Glazing bars: half widths in meters.
@@ -125,6 +126,8 @@ Win find_window(vec2 uv, vec2 uv2, float storey, int packed, float top) {
 		if (st == W_SCHOOL) w.bar = max(w.bar, step(abs(w.p.y - w.size.z + 0.55), 0.02));
 	} else if (st == W_ARCHED) {
 		w.bar = max(step(abs(w.p.x), 0.02), step(abs(fract(w.p.y / 0.7) - 0.5) * 0.7, 0.012));
+	} else if (st == W_BARRED) {
+		w.bar = max(step(abs(fract((w.p.x + hw) / 0.1625) - 0.5) * 0.1625, 0.013), step(abs(fract(w.p.y / 0.55) - 0.5) * 0.55, 0.018));
 	} else if (st == W_HIGH || st == W_GLASSHOUSE) {
 		w.bar = step(abs(fract((w.p.x + hw) / 0.73) - 0.5) * 0.73, 0.018);
 	}

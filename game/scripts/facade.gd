@@ -7,7 +7,7 @@ extends RefCounted
 
 ## Window styles, shared with facade.gdshaderinc.
 enum { NONE, HOUSE, SHUTTERS, APARTMENT, OFFICE, PUNCHED, SCHOOL, ARCHED, HIGH, SHOP, GARAGE, GLASSHOUSE,
-	CURTAIN, DECK, BARN, TRUCK, FRONT, SLIT }
+	CURTAIN, DECK, BARN, TRUCK, FRONT, SLIT, BARRED }
 
 ## Extra vertex data: CUSTOM0 holds four floats.
 const VERTEX_FLAGS := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
@@ -107,7 +107,7 @@ static func window_width(style: int, bw: float) -> float:
 		OFFICE: return minf(2.2, bw - 0.7)
 		PUNCHED: return 1.15
 		SCHOOL: return minf(3.2, bw - 1.0)
-		ARCHED: return 1.3
+		ARCHED, BARRED: return 1.3
 		HIGH: return 2.2
 		SHOP: return bw - 0.16
 		GARAGE: return minf(2.7, bw - 0.4)
@@ -249,7 +249,7 @@ static func window_size(style: int, bw: float, storey: float) -> Vector3:
 		OFFICE: return Vector3(w, 0.85, minf(2.55, top))
 		PUNCHED: return Vector3(w, 0.75, minf(2.45, top))
 		SCHOOL: return Vector3(w, 0.9, minf(2.75, top))
-		ARCHED: return Vector3(w, 1.3, clampf(storey - 1.4, 2.4, 5.6))
+		ARCHED, BARRED: return Vector3(w, 1.3, clampf(storey - 1.4, 2.4, 5.6))
 		HIGH: return Vector3(w, storey - 1.7, storey - 0.8)
 		SHOP: return Vector3(w, 0.4, minf(2.6, top))
 		GARAGE: return Vector3(w, 0.0, minf(2.15, top))

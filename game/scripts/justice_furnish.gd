@@ -57,7 +57,7 @@ func _taste(e: Dictionary) -> Dictionary:
 func _look(d: Dictionary, own := false) -> Dictionary:
 	if not String(d.id).begins_with("pd_"):
 		return super(d, own)
-	return {"title": "", "hue": _paint_, "emblem": _badge, "theme": _hosp}
+	return {"title": "", "hue": _paint_, "emblem": _badge, "theme": _hosp, "style": "corporate"}
 
 
 func _stays(d: Dictionary) -> bool:
@@ -381,7 +381,7 @@ func _detectives() -> void:
 		_things_on(n)
 		_beside(n, "guest", 0.4)
 	_hang("pd_case", 2 if s.area > 24.0 else 1, false)
-	_add_all([["vfile", 1.0], ["vfile", 0.8], ["filebox", 0.8], ["archive", 0.8], ["ocoats", 0.8], ["ocooler", 0.4], ["osofasmall", 0.35], ["otrash", 1.0], ["pd_vests", 0.4]])
+	_add_all([["vfile", 1.0], ["vfile", 0.8], ["archive", 0.8], ["ocoats", 0.8], ["ocooler", 0.4], ["osofasmall", 0.35], ["otrash", 1.0], ["pd_vests", 0.4]])
 	_hang("pd_wanted", 1 if rng.randf() < 0.5 else 0, false)
 	_hang("wallclock", 1, false)
 
@@ -398,7 +398,7 @@ func _watch() -> void:
 func _case_room() -> void:
 	_hang("pd_case", 2, false)
 	_table(["conf", "confsmall"], "stackchair", 0.45)
-	_add_all([["archive", 1.0], ["filebox", 1.0], ["vfile", 0.9], ["easel", 0.7], ["pd_bags", 0.4], ["otrash", 0.9]])
+	_add_all([["archive", 1.0], ["archive", 1.0], ["vfile", 0.9], ["easel", 0.7], ["pd_bags", 0.4], ["otrash", 0.9]])
 	_hang("wallscreen", 1 if rng.randf() < 0.5 else 0, false)
 
 

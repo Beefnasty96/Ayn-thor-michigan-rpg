@@ -12,14 +12,15 @@ const COLORS := {"hp_hall": Color(0.75, 0.75, 0.72), "hp_ward": Color(0.45, 0.65
 
 
 func run(main: Node, args: Dictionary) -> void:
-	if args.hospital in ["views", "outside"]:
-		if args.hospital == "views":
+	var what := _what(args)
+	if what in ["views", "outside"]:
+		if what == "views":
 			await _views(main, args)
 		else:
 			await _outside(main, args)
 		get_tree().quit()
 		return
-	if args.hospital == "walk":
+	if what == "walk":
 		await _walk(main, args)
 		get_tree().quit()
 		return
@@ -27,7 +28,7 @@ func run(main: Node, args: Dictionary) -> void:
 	var part: PackedStringArray = args.get("part", "0/1").split("/")
 	var bad := 0
 	var done := 0
-	var list := Hospital.all()
+	var list := _sites()
 	for hi in list.size():
 		var h: Dictionary = list[hi]
 		if hi < int(args.get("from", "0")) or hi % int(part[1]) != int(part[0]) or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
@@ -38,9 +39,22 @@ func run(main: Node, args: Dictionary) -> void:
 		done += 1
 		bad += int(not _check(main.streamer.catalog, h, tiles.keys(), shared, args).is_empty())
 	for use: String in have:
-		print("  %-12s %4d rooms, %3d%% with %s, %.1f pieces" % [use, have[use][0], 100 * have[use][1] / have[use][0], HospitalFurnish.MUST.get(use, "-"), float(have[use][2]) / have[use][0]])
-	print("HOSPITALS done=%d bad=%d" % [done, bad])
+		print("  %-12s %4d rooms, %3d%% with %s, %.1f pieces" % [use, have[use][0], 100 * have[use][1] / have[use][0], _must().get(use, "-"), float(have[use][2]) / have[use][0]])
+	print("SITES done=%d bad=%d" % [done, bad])
 	get_tree().quit()
+
+
+func _what(args: Dictionary) -> String:
+	return args.hospital
+
+
+func _sites() -> Array:
+	return Hospital.all()
+
+
+## What a kind of room is there for.
+func _must() -> Dictionary:
+	return HospitalFurnish.MUST
 
 
 func _check(catalog: MapCatalog, h: Dictionary, tiles: Array, shared: Dictionary, args: Dictionary) -> Array:
@@ -137,7 +151,7 @@ func _count(e: Dictionary) -> void:
 	if not have.has(e.use):
 		have[e.use] = [0, 0, 0]
 	have[e.use][0] += 1
-	have[e.use][1] += int(not HospitalFurnish.MUST.has(e.use) or list.any(func(p): return HospitalFurnish.MUST[e.use] in p.d.g))
+	have[e.use][1] += int(not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g))
 	have[e.use][2] += list.size()
 
 
@@ -195,7 +209,7 @@ func _views(main: Node, args: Dictionary) -> void:
 	add_child(cam)
 	cam.current = true
 	var had := {}
-	for h: Dictionary in Hospital.all():
+	for h: Dictionary in _sites():
 		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
 			continue
 		var tiles := {}
@@ -241,7 +255,7 @@ func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D,
 		var mid := s.box.get_center()
 		var big := 0.0
 		for p: Dictionary in h.pieces:
-			if HospitalFurnish.MUST.get(e.use, "") in p.d.g and float(p.s.x * p.s.z) > big:
+			if _must().get(e.use, "") in p.d.g and float(p.s.x * p.s.z) > big:
 				big = p.s.x * p.s.z
 				mid = (p.at as Rect2).get_center().lerp(mid, 0.4)
 		if spots.is_empty():
@@ -255,10 +269,25 @@ func _look_into(r: Dictionary, rooms: Array, assets: WorldAssets, cam: Camera3D,
 		for _f in 3:
 			await RenderingServer.frame_post_draw
 		RenderingServer.render_loop_enabled = false
-		var file := "%s_%s_%d.jpg" % [path, String(e.use).trim_prefix("hp_"), hash(e.seed) % 1000]
+		var file := "%s_%s_%d.jpg" % [path, String(e.use).substr(3), hash(e.seed) % 1000]
 		get_viewport().get_texture().get_image().save_jpg(file, 0.9)
 		print("Saved ", file, "  ", h.pieces.map(func(p): return p.d.id))
 	node.queue_free()
+
+
+## Where to look at one from.
+func _spots(h: Dictionary) -> Array:
+	var spots := []           # [what, point, way it faces, height to look at, how far, how high the eye]
+	for what: String in ["er", "main", "sign"]:
+		if h[what] is Array:
+			var d := Vector2.from_angle(deg_to_rad(h[what][2] + 24.0))
+			spots.append([what, Vector2(h[what][0], h[what][1]), d, 2.6 if what != "sign" else 1.8, {"er": 24.0, "main": 26.0, "sign": 9.0}[what], {"er": 2.2, "main": 3.0, "sign": 1.7}[what]])
+	if not h.get("pads", []).is_empty():
+		spots.append(["pad", Vector2(h.pads[0][0], h.pads[0][1]), Vector2.from_angle(0.7), 0.0, 20.0, 9.0])
+	var c := (h.box as Rect2).get_center() - Vector2(h.x, h.y0)
+	var way := Vector2.from_angle(deg_to_rad(h.main[2] + 20.0)) if h.main is Array else Vector2.RIGHT
+	spots.append(["whole", c, way, 10.0, 60.0 + (h.box as Rect2).size.length() * 0.62, 60.0])
+	return spots
 
 
 func _outside(main: Node, args: Dictionary) -> void:
@@ -272,7 +301,7 @@ func _outside(main: Node, args: Dictionary) -> void:
 	var world: WorldStreamer = main.streamer
 	var looks: PackedStringArray = args.get("look", "er,main,sign,pad,whole").split(",")
 	for name: String in String(args.only).split(","):
-		for h: Dictionary in Hospital.all():
+		for h: Dictionary in _sites():
 			if not String(h.n).to_lower().contains(name.to_lower()):
 				continue
 			var tiles := {}
@@ -283,16 +312,7 @@ func _outside(main: Node, args: Dictionary) -> void:
 				world.load_now(Vector2(k) * Hospital.TILE + Vector2.ONE * 500.0, 0)
 			for _f in 5:
 				await get_tree().process_frame          # (the world's origin moves along)
-			var spots := []           # [what, point, way it faces, height to look at, how far, how high the eye]
-			for what: String in ["er", "main", "sign"]:
-				if h[what] is Array:
-					var d := Vector2.from_angle(deg_to_rad(h[what][2] + 24.0))
-					spots.append([what, Vector2(h[what][0], h[what][1]), d, 2.6 if what != "sign" else 1.8, {"er": 24.0, "main": 26.0, "sign": 9.0}[what], {"er": 2.2, "main": 3.0, "sign": 1.7}[what]])
-			if not h.pads.is_empty():
-				spots.append(["pad", Vector2(h.pads[0][0], h.pads[0][1]), Vector2.from_angle(0.7), 0.0, 20.0, 9.0])
-			var c := (h.box as Rect2).get_center() - Vector2(h.x, h.y0)
-			var way := Vector2.from_angle(deg_to_rad(h.main[2] + 20.0)) if h.main is Array else Vector2.RIGHT
-			spots.append(["whole", c, way, 10.0, 60.0 + (h.box as Rect2).size.length() * 0.62, 60.0])
+			var spots := _spots(h)
 			for s: Array in spots:
 				if not s[0] in looks:
 					continue
@@ -332,7 +352,7 @@ func _walk(main: Node, args: Dictionary) -> void:
 	for _f in 10:
 		await get_tree().process_frame
 	var rng := RandomNumberGenerator.new()
-	for h: Dictionary in Hospital.all():
+	for h: Dictionary in _sites():
 		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
 			continue
 		player.set_flying(true)

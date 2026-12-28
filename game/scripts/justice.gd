@@ -24,11 +24,11 @@ const LOOKS := {
 	"panel": [[Surfaces.CONCRETE_PANEL, Color(0.80, 0.78, 0.73)], [Surfaces.CMU_SPLIT, Color(0.60, 0.57, 0.52)], 1.0, Facade.OFFICE],
 	"white": [[Surfaces.CONCRETE_PANEL, Color(0.86, 0.86, 0.83)], [Surfaces.GRANITE, Color(0.44, 0.45, 0.46)], 0.9, Facade.OFFICE],
 	"glass": [[Surfaces.METAL_PANEL, Color(0.60, 0.67, 0.73)], [Surfaces.GRANITE, Color(0.36, 0.37, 0.40)], 0.9, Facade.OFFICE],
-	"oldred": [[Surfaces.BRICK_OLD, Color(0.54, 0.32, 0.25)], [Surfaces.RUSTICATED, Color(0.62, 0.57, 0.50)], 1.3, Facade.ARCHED],
-	"sandstone": [[Surfaces.SANDSTONE, Color(0.56, 0.38, 0.31)], [Surfaces.RUSTICATED, Color(0.48, 0.34, 0.28)], 1.3, Facade.ARCHED],
+	"oldred": [[Surfaces.BRICK_OLD, Color(0.54, 0.32, 0.25)], [Surfaces.RUSTICATED, Color(0.62, 0.57, 0.50)], 1.3, Facade.PUNCHED],
+	"sandstone": [[Surfaces.SANDSTONE, Color(0.56, 0.38, 0.31)], [Surfaces.RUSTICATED, Color(0.48, 0.34, 0.28)], 1.3, Facade.PUNCHED],
 }
 ## Buildings of a prison ("r"): the windows of each, and whether it is one big room.
-const BUILT := {"A": Facade.PUNCHED, "C": Facade.SLIT, "S": Facade.SLIT, "D": Facade.PUNCHED, "B": Facade.ARCHED, "F": Facade.PUNCHED, "G": Facade.HIGH, "E": Facade.PUNCHED, "I": Facade.HIGH,
+const BUILT := {"A": Facade.PUNCHED, "C": Facade.SLIT, "S": Facade.SLIT, "D": Facade.PUNCHED, "B": Facade.BARRED, "F": Facade.PUNCHED, "G": Facade.HIGH, "E": Facade.PUNCHED, "I": Facade.HIGH,
 	"H": Facade.PUNCHED, "L": Facade.HIGH, "R": Facade.PUNCHED, "T": Facade.PUNCHED, "W": Facade.HIGH, "M": Facade.SLIT}
 ## One room from wall to wall: unit -> its role and what is behind it.
 const HALLS := {"gym": ["pd_gym", ["pd_locker", "pd_store", "pd_restroom"]], "dorm": ["pd_dorm", []], "factory": ["pd_factory", ["pd_store", "office", "pd_restroom"]],
@@ -88,7 +88,7 @@ static func look(b: Dictionary) -> Array:
 	var r := part(b)
 	var windows: int = out[3]
 	if is_block(b):
-		windows = Facade.SLIT if not is_island(b) else Facade.ARCHED
+		windows = Facade.SLIT if not is_island(b) else Facade.BARRED
 	elif BUILT.has(r):
 		windows = BUILT[r] if not (is_old(h) and BUILT[r] == Facade.PUNCHED) else Facade.PUNCHED
 	elif String(b.hosp.w.u[0]).contains("pods"):
@@ -97,6 +97,20 @@ static func look(b: Dictionary) -> Array:
 	if r in ["D", "I", "W"] and not is_old(h):
 		out = [[Surfaces.METAL_PANEL, [Color(0.76, 0.72, 0.62), Color(0.70, 0.70, 0.68), Color(0.80, 0.77, 0.70)][int(h.i) % 3]], [Surfaces.CMU_SPLIT, Color(0.58, 0.54, 0.48)], 1.2, windows]
 	return [out[0], out[1], out[2], windows]
+
+
+## The door that rolls up for the cars with prisoners, if there is a garage behind it and no step before it, else {}.
+static func bay(b: Dictionary, t: Dictionary, ring: PackedVector2Array, area: float, q: int, mid: float, use: String) -> Dictionary:
+	var long := ring[q].distance_to(ring[(q + 1) % ring.size()])
+	if use != "er" or is_block(b) or long < 4.4:
+		return {}
+	var wide := minf(3.6, long - 1.4)
+	var d := InteriorBuilder._door_at(ring, area, q, clampf(mid - wide * 0.5, 0.6, long - wide - 0.6), b.hosp.z, t, wide)
+	if float(b.hosp.z) - float(d.ground) > 0.8:
+		return {}
+	var paint: Color = [Color(0.84, 0.84, 0.81), Color(0.60, 0.62, 0.64), Color(0.36, 0.30, 0.24), Color(0.20, 0.26, 0.36)][int(b.hosp.h.i) % 4]
+	d.merge({"w": wide, "h": minf(3.0, Hospital.storey(b) - 0.55), "bay": true, "look": Color(paint, InteriorBuilder.DOOR_SECTIONS / 16.0), "up": absi(hash([b.hosp.h.key, "up"])) % 3 == 0})
+	return d
 
 
 ## The windows of each wall, for Facade.layout. A police station has none low down where the street isn't: at the lobby they are wide.
@@ -129,3 +143,16 @@ static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int
 ## What the map calls such a building.
 static func class_of(h: Dictionary) -> String:
 	return "prison" if h.k in JAILS else "police"
+
+
+## The small buildings within a prison's fences that aren't in the data: stores and sheds. (The map takes them for homes.)
+static func prepare(t: Dictionary) -> void:
+	for h: Dictionary in JusticeGrounds.near(Vector2i(t.i, t.j)):
+		for q in range(0, h.others.size(), 2):
+			var p := Hospital._local(t, h, Vector2(h.others[q], h.others[q + 1]))
+			if not Rect2(0, 0, Hospital.TILE, Hospital.TILE).has_point(p):
+				continue
+			for b: Dictionary in t.vec.get("buildings", []):
+				if not Hospital.is_wing(b) and Geometry2D.is_point_in_polygon(p, InteriorBuilder._ring(b)):
+					b.c = "warehouse" if absf(InteriorBuilder._signed_area(InteriorBuilder._ring(b))) > 90.0 else "shed"
+					break

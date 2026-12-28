@@ -991,7 +991,7 @@ func _grid() -> void:
 			for poly in Geometry2D.intersect_polygons(ring, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y),
 					r.end, Vector2(r.position.x, r.end.y)])):
 				var area := absf(InteriorBuilder._signed_area(poly))
-				if area > 0.02:
+				if area > minf(0.02, 0.4 * minf(r.size.x, r.size.y)):       # (a strip a finger wide still joins the rooms beside it)
 					parts.append(poly)
 					var box := Rect2(poly[0], Vector2.ZERO)
 					for p in poly:
@@ -1067,6 +1067,8 @@ func _join() -> Array:
 		for l in range(1, lines.size() - 1):
 			var x := lines[l]
 			var row := []
+			var near_ := minf(0.03, (x - lines[l - 1]) * 0.5)
+			var far_ := minf(0.03, (lines[l + 1] - x) * 0.5)
 			for s in steps.size() - 1:
 				var k0 := (s * _nx + l - 1) if a == 0 else ((l - 1) * _nx + s)
 				var k1 := (s * _nx + l) if a == 0 else (l * _nx + s)
@@ -1084,9 +1086,9 @@ func _join() -> Array:
 					if absf(t1 - t0) < 0.02:
 						continue
 					var mid := (pc[0] + pc[pc.size() - 1]) * 0.5
-					var off := Vector2(0.03, 0) if a == 0 else Vector2(0, 0.03)
-					var n0 := _node_at(k0, mid - off)
-					var n1 := _node_at(k1, mid + off)
+					var way := Vector2.RIGHT if a == 0 else Vector2.DOWN
+					var n0 := _node_at(k0, mid - way * near_)
+					var n1 := _node_at(k1, mid + way * far_)
 					if n0 >= 0 and n1 >= 0:
 						found.append([a, x, minf(t0, t1), maxf(t0, t1), n0, n1])
 				found.sort_custom(func(m, n): return m[2] < n[2])

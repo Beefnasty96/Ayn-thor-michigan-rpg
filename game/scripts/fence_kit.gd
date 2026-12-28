@@ -7,21 +7,21 @@ extends RefCounted
 ## meters from the start of the fence, 1 at the end of one).
 ## Tiles are built on worker threads: meshes() must have run on the main thread before.
 
-## As in tools/streets.py.
-enum {CHAIN, PRIVACY, PICKET, IRON, RAIL, WIRE, VINYL, WALL, STONE, HEDGE, GUARD, JERSEY}
-const KINDS := 12
-const LENGTH := [3.0, 2.4, 2.4, 2.4, 3.0, 3.6, 2.4, 3.0, 2.4, 2.0, 3.8, 3.0]
+## As in tools/streets.py; the last ones are only round prisons (JusticeGrounds).
+enum {CHAIN, PRIVACY, PICKET, IRON, RAIL, WIRE, VINYL, WALL, STONE, HEDGE, GUARD, JERSEY, RAZOR, RAMPART}
+const KINDS := 14
+const LENGTH := [3.0, 2.4, 2.4, 2.4, 3.0, 3.6, 2.4, 3.0, 2.4, 2.0, 3.8, 3.0, 3.0, 6.0]
 ## Hidden farther away than this (meters, and half a piece of a tile).
-const VIEW := [190.0, 380.0, 230.0, 200.0, 230.0, 150.0, 380.0, 420.0, 300.0, 380.0, 420.0, 420.0]
+const VIEW := [190.0, 380.0, 230.0, 200.0, 230.0, 150.0, 380.0, 420.0, 300.0, 380.0, 420.0, 420.0, 420.0, 1100.0]
 ## Bullets, looks and hands go through these.
-const OPEN := [CHAIN, PICKET, IRON, RAIL, WIRE]
+const OPEN := [CHAIN, PICKET, IRON, RAIL, WIRE, RAZOR]
 ## Thin wood and plastic: bullets go through and lose some speed.
 const BOARDS := [PRIVACY, VINYL]
 const PIECES := 4                ## a tile has 4 x 4
 const SOLID_LAYER := 1
 const OPEN_LAYER := 16           ## collision layer (bit) of the fences in OPEN: only who walks or drives asks for it
 const SINK := 0.12               ## how far panels reach into the ground
-const GATE_OF := [CHAIN, PRIVACY, PICKET, IRON, RAIL, WIRE, VINYL, IRON, IRON, IRON, RAIL, RAIL]
+const GATE_OF := [CHAIN, PRIVACY, PICKET, IRON, RAIL, WIRE, VINYL, IRON, IRON, IRON, RAIL, RAIL, CHAIN, IRON]
 
 static var _panels: Array = []
 static var _gates: Array = []
@@ -123,6 +123,22 @@ class Shape:
 			var i := a + k * 2
 			idx.append_array([i, i + 2, i + 3, i, i + 3, i + 1])
 
+	## A coil of razor wire along the fence: a tube whose UV is the way round it (fence_mesh.gdshader draws the loops).
+	func coil(y: Vector2, z: float, r: float, sides: int) -> void:
+		var a := v.size()
+		part = 3.0
+		for k in sides + 1:
+			var w := TAU * k / sides
+			var d := Vector3(0, sin(w), cos(w))
+			layer = float(k) / sides
+			at(Vector2.ZERO, y + Vector2(0, d.y * r), z + d.z * r, d)
+			at(Vector2(1, 0), y + Vector2(0, d.y * r), z + d.z * r, d)
+		for k in sides:
+			var i := a + k * 2
+			idx.append_array([i, i + 2, i + 3, i, i + 3, i + 1])
+		part = 0.0
+		layer = 0.0
+
 	func into(mesh: ArrayMesh, mat: Material) -> void:
 		if idx.is_empty():
 			return
@@ -199,6 +215,32 @@ static func _panel(kind: int, gate: bool) -> ArrayMesh:
 				for c: Array in [[a, low], [a, top], [b, top], [b, low]]:
 					g.at(c[0], c[1], 0.0, Vector3(0, 0, 1))
 				g.quad()
+		RAZOR:
+			posts.call(0.045, 0.0, 0.05, 6, Surfaces.F_METAL)
+			s.layer = Surfaces.F_METAL
+			s.part = RAILS
+			s.bar(a, b, top + _m(-0.02), 0.0, 0.024, 4)
+			for c: Array in [[a, low], [a, top], [b, top], [b, low]]:
+				g.at(c[0], c[1], 0.0, Vector3(0, 0, 1))
+			g.quad()
+			# Coils on top, half way up and on the ground.
+			g.coil(top + _m(0.26), 0.0, 0.32, 8)
+			g.coil(_m(0.30), 0.0, 0.36, 8)
+		RAMPART:
+			# The wall of an old prison: a foot, buttresses, and a coping.
+			s.part = 0.0
+			s.box(a, b, _m(-0.6), top + _m(-0.10), -0.30, 0.30, "fb")
+			s.box(a, b, _m(-0.6), _m(0.9), -0.42, 0.42, "fbt")
+			for end in 2:
+				s.part = LAST if end == 1 else 0
+				s.box(Vector2(end, -0.42), Vector2(end, 0.42), _m(-0.6), top + _m(-0.10), -0.46, 0.46, "fblr")
+				s.part += STONE_PART
+				s.layer = Surfaces.CONCRETE_OLD
+				s.box(Vector2(end, -0.50), Vector2(end, 0.50), top + _m(-0.10), top + _m(0.22), -0.54, 0.54, "fblrtu")
+				s.layer = 0
+			s.part = STONE_PART
+			s.layer = Surfaces.CONCRETE_OLD
+			s.box(a, b, top + _m(-0.10), top + _m(0.08), -0.40, 0.40, "fbtu")
 		PRIVACY, VINYL:
 			var wood := kind == PRIVACY
 			var layer := 0 if wood else Surfaces.F_PLASTIC
@@ -377,7 +419,7 @@ static func _mesh_material(kind: int) -> ShaderMaterial:
 	if not _sheets.has(kind):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/fence_mesh.gdshader")
-		m.set_shader_parameter("pattern", {CHAIN: 0, IRON: 1, WIRE: 2}.get(kind, 0))
+		m.set_shader_parameter("pattern", {CHAIN: 0, RAZOR: 0, IRON: 1, WIRE: 2}.get(kind, 0))
 		_sheets[kind] = m
 	return _sheets[kind]
 
@@ -400,7 +442,7 @@ static func build(runs: Array, gates: Array, t: Dictionary) -> Dictionary:
 		var wall := 2 if kind in OPEN else 1 if kind in BOARDS else 0
 		var faces: PackedVector3Array = walls[wall]
 		var start := 0.0
-		var thick: float = {HEDGE: 0.32, STONE: 0.2}.get(kind, 0.0)
+		var thick: float = {HEDGE: 0.32, STONE: 0.2, RAMPART: 0.30}.get(kind, 0.0)
 		for q in pts.size() - 1:
 			var a := pts[q]
 			var b := pts[q + 1]

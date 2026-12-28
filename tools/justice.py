@@ -16,7 +16,9 @@ region of 32 x 32 tiles, "{ri}_{rj}.json", by the site's own x, y0:
         "w": [{"o", "z", "h", "f", "d", "u", "p": as for hospitals, "s": from floor to floor,
            "b": 1 if it is one block of cells from the floor to the roof (CellBlock)}]}],
      "fence": [[what: 0 chain-link with razor wire, 1 a wall, 2 the same fence with a second one inside it, x, y, ...], ...],
-     "gates": [[x, y, degrees, width], ...] where a road goes through a fence, "guns": [[x, y, degrees], ...] gun towers}]}
+     "gates": [[x, y, degrees, width], ...] where a road goes through a fence, "guns": [[x, y, degrees], ...] gun towers,
+     "yards": [[x, y, degrees, radius], ...] open places inside,
+     "others": [x, y, ...] a point in each of the other buildings within the fences: sheds and stores, nobody's home}]}
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+import shapely.ops as so
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hospitals as ho  # noqa: E402
@@ -178,11 +181,10 @@ def _plan(f, near, cache, packs):
             out_b[k]["new"] = 1
         # The barns with dormitories, the gyms and the factories are one room from wall to wall.
         ps = [p] if role in ("D", "G", "I", "W") and p.area / shapely.oriented_envelope(p).area > 0.72 else pieces(p, None if flat else heights)
-        for q, w in enumerate(ps):
-            w = shapely.set_precision(w, 0.01)
-            w = wg.without_fins(max(wg.parts(w), key=lambda x: x.area))
+        ps = [wg.without_fins(max(wg.parts(shapely.set_precision(w, 0.01)), key=lambda x: x.area)) for w in ps]
+        for q, w in enumerate([part for w in ps for part in no_necks(w)]):
             h = guess if flat else heights.of(w) or h0
-            h = max(h, 3.4)
+            h = max(h if h == h else h0, 3.4)
             r = ho.corners(w)
             rings.append(r if shapely.Polygon(r).exterior.is_ccw else r[::-1])
             out_b[k]["w"].append({"h": round(h, 1), "f": ho.floors(h), "p": heights.plant(w, h) if not flat and not role else None})
@@ -235,8 +237,13 @@ def _plan(f, near, cache, packs):
            "main": [*rel(main[0]), main[1]] if main else 0, "er": [*rel(er[0]), er[1]] if er else 0,
            "sign": near["sign"] and [*rel(near["sign"][:2]), near["sign"][2]], "links": [[*k[:4], *rel(k[4:6]), *k[6:]] for k in links], "bld": out_b}
     if prison:
+        body = shapely.union_all(polys)
+        let_in(near["fences"], near["gates"], body.buffer(0.4), shapely.union_all(near["roads"]) if near["roads"] else body.centroid)
+        near["yards"] = yards(near["fences"], near["inside"], polys, near["roads"])
         out |= {"fence": [[kind, *(v for xy in line for v in rel(xy))] for kind, line in near["fences"]],
-                "gates": [[*rel(g[:2]), *g[2:]] for g in near["gates"]], "guns": [[*rel(t[:2]), t[2]] for t in near["guns"]]}
+                "gates": [[*rel(g[:2]), *g[2:]] for g in near["gates"]], "guns": [[*rel(t[:2]), t[2]] for t in near["guns"]],
+                "yards": [[*rel(t[:2]), *t[2:]] for t in near["yards"]],
+                "others": [v for q in near["others"] for v in rel(q)]}
     if new and prison:
         raise ValueError(f'{f["name"]}: no buildings')
     out["scan"], out["new"] = bool(heights), new
@@ -251,6 +258,21 @@ def pieces(p, heights):
         except shapely.errors.GEOSException:
             pass
     return [p]
+
+
+def no_necks(p):
+    """The parts of a wing, if it is so narrow between them that nobody gets from one to the other. What is too narrow for a room goes."""
+    parts = sorted((q for q in wg.parts(p.buffer(-0.5, join_style="mitre")) if q.area > 6), key=lambda q: -q.area)
+    if len(parts) < 2:
+        return [p]
+    out, rest = [], p
+    for q in parts:
+        q = shapely.set_precision(q.buffer(0.52, join_style="mitre").intersection(rest), 0.01)
+        q = max(wg.parts(q), key=lambda x: x.area, default=None)
+        if q and q.area > 20 and not q.buffer(-1).is_empty and not q.buffer(-1.5).is_empty:
+            out.append(wg.without_fins(q))
+            rest = shapely.make_valid(rest - q.buffer(0.01))
+    return out or [p]
 
 
 def own_name(n, site):
@@ -451,7 +473,16 @@ def fences(f, lines, roads, polys):
         rest = shapely.LineString(q).difference(body)
         for p in getattr(rest, "geoms", [rest]):
             if p.length > 3:
-                keep.append([kind, [(round(x, 2), round(y, 2)) for x, y in p.coords]])
+                keep.append([kind, list(p.coords)])
+    # Nobody gets through between the end of a fence and the wall or the fence it is meant to end at.
+    for n, (kind, q) in enumerate(keep):
+        if math.dist(q[0], q[-1]) > 0.1:
+            rest = shapely.union_all([body.buffer(-0.35), *(shapely.LineString(o) for m, (_, o) in enumerate(keep) if m != n)])
+            for end in (0, -1):
+                to = so.nearest_points(rest, shapely.Point(q[end]))[0]
+                if 0.02 < to.distance(shapely.Point(q[end])) < 5:
+                    q.insert(0 if end == 0 else len(q), (to.x, to.y))
+    keep = [[kind, [(round(x, 2), round(y, 2)) for x, y in q]] for kind, q in keep]
     loops = [shapely.Polygon(q) for _, q in out if len(q) > 3 and np.hypot(q[0][0] - q[-1][0], q[0][1] - q[-1][1]) < 90]
     hull = [p for q in loops for p in wg.parts(shapely.make_valid(q))]
     inside = shapely.union_all(hull) if hull else shapely.union_all(polys).convex_hull
@@ -468,6 +499,65 @@ def fences(f, lines, roads, polys):
                 if min(s, line.length - s) > 3.6:
                     gates.append([p.x, p.y, round(math.degrees(math.atan2(b.y - a.y, b.x - a.x)), 1), 5.6])
     return keep, gates, inside
+
+
+def let_in(keep, gates, body, roads):
+    """More gates, so that one can get from outside to every piece of ground between fences and buildings: nobody climbs over razor wire."""
+    lines = [shapely.LineString(q) for _, q in keep]
+    if not lines:
+        return
+    world = shapely.union_all([shapely.Polygon(p.exterior) for p in wg.parts(shapely.union_all([body, *lines]).buffer(30))])
+    holes = shapely.union_all([shapely.Point(g[:2]).buffer(g[3] / 2) for g in gates]) if gates else shapely.Point()
+    parts = [p for p in wg.parts(world - body - (shapely.union_all(lines) - holes).buffer(0.5)) if p.area > 60]
+    reached = {k for k, p in enumerate(parts) if p.distance(world.boundary) < 0.01}
+    tree, ways = shapely.STRtree(parts), []
+    for line in lines:
+        s = np.arange(2.0, line.length - 1.9, 3.0)
+        at, a, b = (shapely.get_coordinates(line.interpolate(t)) for t in (s, s - 1, s + 1))
+        e = b - a
+        n = np.stack([-e[:, 1], e[:, 0]], 1) / 2 * 1.4
+        side = []
+        for q in (at + n, at - n):
+            hit = np.full(len(q), -1)
+            k, part = tree.query(shapely.points(q), "within")
+            hit[k] = part
+            side.append(hit)
+        far = shapely.distance(shapely.points(at), roads)
+        for k in range(len(s)):
+            if side[0][k] >= 0 and side[1][k] >= 0 and side[0][k] != side[1][k] and np.hypot(*e[k]) > 1.99:
+                big = min(parts[side[0][k]].area, parts[side[1][k]].area) > 2500
+                wide = 5.6 if big and min(s[k], line.length - s[k]) > 3.6 else 1.3
+                ways.append((far[k] + (40 if big and wide < 5 else 0), int(side[0][k]), int(side[1][k]), [*map(float, at[k]), round(math.degrees(math.atan2(e[k][1], e[k][0])), 1), wide]))
+    ways.sort(key=lambda w: w[0])
+    while True:
+        way = next((w for w in ways if (w[1] in reached) != (w[2] in reached)), None)
+        if way is None:
+            break
+        reached |= {way[1], way[2]}
+        gates.append(way[3])
+    left = sum(p.area for k, p in enumerate(parts) if k not in reached)
+    if left > 0:
+        print(f"   {left:.0f} m2 behind fences without a gate", file=sys.stderr)
+
+
+def yards(keep, inside, polys, roads):
+    """[[x, y, degrees, radius], ...]: up to two open places within a prison's fences, where people go for some air."""
+    if not keep:
+        return []
+    free = inside - shapely.union_all(polys).buffer(5) - shapely.union_all([shapely.LineString(q) for _, q in keep]).buffer(7)
+    if roads:
+        free -= shapely.union_all(roads).buffer(6)
+    out = []
+    while len(out) < 2 and not free.is_empty:
+        c = shapely.maximum_inscribed_circle(free, 0.5)
+        if c.length < 15:
+            break
+        x, y = c.coords[0]
+        wall = min(polys, key=lambda p: p.distance(shapely.Point(x, y))).minimum_rotated_rectangle.exterior.coords
+        a, b = max(zip(wall, wall[1:]), key=lambda e: math.dist(*e))
+        out.append([x, y, round(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), 1), round(min(c.length, 60.0), 1)])
+        free -= shapely.Point(x, y).buffer(max(c.length, 45) + 20)
+    return out
 
 
 # ------------------------------------------------------------------ all of them
@@ -523,6 +613,9 @@ def main():
                     "street": shapely.MultiLineString(street), "drive": shapely.MultiLineString([town.lines[k] for k in close] or street), "sign": town.sign(body.convex_hull, -1, 300.0)}
             if f["kind"] == "x":
                 near["fences"], near["gates"], near["inside"] = fences(f, fence, [town.lines[k] for k in close], [g[k] for k, _ in mine])
+                near["roads"] = [town.lines[k] for k in close]
+                near["others"] = [g[int(k)].representative_point().coords[0] for k in tree.query(near["inside"], "intersects")
+                                  if rows[int(k)]["id"] not in used and near["inside"].contains(g[int(k)].representative_point())]
                 c = body.centroid
                 near["guns"] = [[x, y, round(math.degrees(math.atan2(c.y - y, c.x - x)), 1)] for x, y in f["towers"]]
             if not a.only or a.only.lower() in f["name"].lower():

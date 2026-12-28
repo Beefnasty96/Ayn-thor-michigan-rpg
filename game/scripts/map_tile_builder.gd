@@ -12,7 +12,7 @@ const NO_VEG := 128
 const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
-const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0],
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "justice": [700.0, 90.0],
 	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
 const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic", Mall.KIND]
@@ -136,6 +136,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.prepare(t)
 	WeedShop.prepare(t)
 	Hospital.prepare(t)
+	Justice.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
@@ -180,6 +181,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
+		JusticeGrounds.enclose(t, yards)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
@@ -193,6 +195,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
+		out["justice"] = JusticeExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		var fittings := []
 		for chain: String in FITTINGS:
@@ -201,7 +204,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 				fittings.append([out[chain].walls, PackedInt32Array(range(out[chain].walls.size()))])
 				out[chain].erase("tris")
 				out[chain].erase("walls")
-		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings))
+		out["ladders"] = RoofKit.build(RoofAccess.plan(t, plans, looks, listings, occ, grid, fittings) + out.justice.get("ladders", []))
 		if not open_water:
 			out["trunks"] = {}
 			var taken: Array = (out.sewers.get("covers", []) as Array).map(func(c): return c.p)
