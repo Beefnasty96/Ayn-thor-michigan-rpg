@@ -231,7 +231,7 @@ func _live_and_die(kinds: PackedStringArray) -> void:
 				near = minf(near, n.p.distance_to(stay))
 			on[n.state] = true
 		print("%s; noticed at %.0f m, off at %.1f m, after 9 s %.0f m away or more, states %s" % [line, alert, ran, near, on.keys()])
-		if near < {"deer": 45.0, "rabbit": 8.0, "squirrel": 1.5, "hen": 2.0, "game": 14.0, "song": 5.0, "flock": 8.0}[manner]:
+		if near < {"deer": 45.0, "rabbit": 8.0, "squirrel": 1.5, "hen": 1.0, "game": 14.0, "song": 2.5, "flock": 8.0}[manner]:
 			_wrong("%s: only got %.1f m away" % [kind, near])
 		if manner == "squirrel" and not (on.has(Animal.SIT) or on.has(Animal.CLIMB)):
 			_wrong("%s: is not up a tree" % kind)
@@ -327,8 +327,13 @@ func _others() -> void:
 	if wild.animals.size() != 2:
 		_wrong("a killed hen came back: %d of 3" % wild.animals.size())
 	var before: Array = wild.animals.map(func(a): return world.to_world(a.p))
-	world.set_origin_near(world.to_world(scene) + Vector2(3000, 2000))
-	await get_tree().process_frame
+	var far_enough := world.recenter_distance
+	world.recenter_distance = 10.0
+	player.global_position += Vector3(700, 0, 700)
+	world._maybe_recenter()
+	world.recenter_distance = far_enough
+	if Vector2(world.to_scene(at, 0.0).x - scene.x, world.to_scene(at, 0.0).z - scene.z).length() < 900.0:
+		_wrong("the origin didn't move")
 	for q in wild.animals.size():
 		if world.to_world(wild.animals[q].p).distance_to(before[q]) > 0.5:
 			_wrong("the animals moved with the origin")

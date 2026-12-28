@@ -9,15 +9,18 @@ const HEAD := Vector3(0, 0.415, -0.15)         ## the middle of the edge, from t
 const FORCE := {"axe_swing": 110.0, "axe_back": 110.0, "axe_chop": 195.0}
 const LANDS := {"axe_swing": 0.46, "axe_back": 0.42, "axe_chop": 0.52}   ## how far through the move, as in moves.py
 const NEXT := {"axe_swing": 0.72, "axe_back": 0.70, "axe_chop": 0.80}    ## when another may follow
+const BREATH := {"axe_swing": 2.2, "axe_back": 2.2, "axe_chop": 3.4}      ## what each costs, of 100
 const REACH := 1.75                  ## from the eyes, meters
 const STOOP := 0.45                  ## and this much more when striking at the ground
 const EYES := Vector3(0, 0.13, 0.02) ## from between the shoulders, right, up and back, for someone 1.75 m tall
 
-## What the last blow did: ZombieShow.blow()'s report, or {"wall": true}.
+## What the last blow did: ZombieShow.blow()'s report with the "skill" it took, or {"wall": true}.
 signal landed(report: Dictionary)
 
 var ready_move := "axe_ready"
 var force := FORCE
+var breath := BREATH
+var skill := "axe"                   ## the one it takes, see Skills
 var sharp := true                    ## it cuts
 var player: Player
 var bullets: Bullets                 ## for puffs, noises and marks
@@ -130,6 +133,18 @@ func _rest(over: float) -> void:
 	_landed = true
 	_near_hold.hold(ready_move, over)
 	_far_hold.hold(ready_move, over)
+	_pace(1.0)
+
+
+func _pace(rate: float) -> void:
+	_near_hold.rate = rate
+	_far_hold.rate = rate
+
+
+## Pays for a move with breath, and makes it as fast as the player can.
+func _effort(cost: float, rate: float) -> void:
+	_pace(rate)
+	player.exert(cost, cost * 6.0, cost * 5.0)
 
 
 ## Start a swing: "axe_swing" from the right, "axe_back" from the left or "axe_chop" from overhead.
@@ -140,6 +155,7 @@ func swing(move: String) -> bool:
 	var over := 0.16 if swinging() else 0.08
 	_near_hold.hold(move, over, true)
 	_far_hold.hold(move, over, true)
+	_effort(breath[move] * player.able.swing_cost(skill), player.able.swing_rate(skill))
 	return true
 
 
@@ -213,7 +229,7 @@ func _strike(move: String) -> void:
 	var across := look.cross(side).normalized()
 	for off: Vector2 in [Vector2.ZERO, Vector2(-6, 0), Vector2(6, 0), Vector2(0, -7), Vector2(0, 7), Vector2(-13, 0), Vector2(13, 0), Vector2(-21, 0), Vector2(21, 0)]:
 		var way := look.rotated(across, deg_to_rad(off.x)).rotated(side, deg_to_rad(off.y))
-		if _hit_body(eye, way, side, reach, force[move] * randf_range(0.93, 1.07), sharp):
+		if _hit_body(eye, way, side, reach, force[move] * player.able.blow(skill) * randf_range(0.93, 1.07), sharp):
 			return
 	var wall := bullets.sight(eye, eye + look * reach, [player.get_rid()])
 	var pane: Dictionary = {} if wall.is_empty() else bullets.streamer.openings.pane_at(wall.position)
@@ -265,6 +281,7 @@ func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: 
 	_kick = -0.025
 	_near_hold.pause = 0.07              # it bites
 	_far_hold.pause = 0.07
+	report["skill"] = skill
 	landed.emit(report)
 	return true
 

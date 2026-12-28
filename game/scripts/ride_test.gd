@@ -53,6 +53,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 	await _wait(0.3)
 	print("AUTOTEST ride in reach: ", player.vehicle_in_reach() == atv)
 	_to_road()
+	atv.crashed.connect(func(change: float): print("AUTOTEST ride felt: a bump of %.1f m/s" % change))
 	player.get_on(atv)
 	await _wait(0.5)
 
@@ -244,6 +245,7 @@ func _portraits() -> void:
 
 ## Cross country flat out on changing headings, then a building, then the nearest lake.
 func _rough() -> void:
+	atv.crashed.connect(func(change: float): print("AUTOTEST ride felt: a bump of %.1f m/s" % change))
 	player.get_on(atv)
 	var worst := 0.0
 	var air := 0.0

@@ -53,6 +53,7 @@ var searcher: Searcher
 var wildlife: Wildlife
 var wardrobe: ClothesMenu            ## what the player wears
 var entry: EntryMenu                 ## doors and windows
+var survivor: Survivor               ## the player's body, breath and skills, and what they show of it
 var gates: FenceGates
 var ladders: Ladders
 var travel: TravelScreen
@@ -163,8 +164,7 @@ func _ready() -> void:
 	wildlife = Wildlife.new()
 	wildlife.name = "Wildlife"
 	add_child(wildlife)
-	wildlife.setup(player, streamer, bullets, [searcher, entry, gates, ladders, hatches, wardrobe])
-	wildlife.settle = _shot.is_empty() or _shot.has("wildlife") or _shot.has("animals")      # other tests want nobody in the way
+	wildlife.setup(player, streamer, bullets, [searcher, entry, gates, ladders, hatches])
 	wildlife.said.connect(func(what: String):
 		shot_note.text = what
 		_note_left = 4.0)
@@ -181,6 +181,15 @@ func _ready() -> void:
 	travel.town_picked.connect(fast_travel)
 	travel.picked.connect(go_to_address)
 	wardrobe.rivals.append(travel)
+
+	survivor = Survivor.new()            # after the other menus: its own hears of the buttons first
+	survivor.name = "Survivor"
+	add_child(survivor)
+	# Automated checks of other things aren't hurt, tired or taught by anything, and nothing of them stays on the disk.
+	var playing := _shot.keys().all(func(k): return k in ["data", "at", "radius", "far", "alt"])
+	survivor.setup(self, playing or _shot.has("health"), playing)
+	wildlife.rivals.append(survivor.screen)
+	wildlife.settle = playing or _shot.has("wildlife") or _shot.has("animals")      # other tests want nobody in the way
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
@@ -199,7 +208,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats") and not _shot.has("farm") and not _shot.has("wildlife"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -245,6 +254,11 @@ func _ready() -> void:
 		var clothes_test := ClothesTest.new()
 		add_child(clothes_test)
 		clothes_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("health"):
+		var health_test := HealthTest.new()
+		add_child(health_test)
+		health_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("axe"):
 		var axe_test := AxeTest.new()
@@ -538,8 +552,9 @@ func _on_axe_landed(r: Dictionary) -> void:
 func _update_gun_hud(delta: float) -> void:
 	_note_left -= delta
 	shot_note.visible = _note_left > 0.0
-	var shown := gun.usable() and gun.out and not wardrobe.is_open()
-	var tool := not wardrobe.is_open() and ((axe.out and axe.usable()) or (shovel.out and shovel.usable()) or (pry_bar.out and pry_bar.usable()))
+	var busy := survivor.screen.is_open() or player.health.dead
+	var shown := gun.usable() and gun.out and not busy
+	var tool := not busy and ((axe.out and axe.usable()) or (shovel.out and shovel.usable()) or (pry_bar.out and pry_bar.usable()))
 	ammo.visible = shown or tool
 	ammo.text = "Fire axe" if axe.out else "Pry bar" if pry_bar.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
 	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or tool
@@ -697,7 +712,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("boats") and not _shot.has("farm") and not _shot.has("wildlife")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("boats") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -755,7 +770,10 @@ func _update_ride_hud() -> void:
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
 		return
-	prompt.text = hatches.prompt(pad) if not wardrobe.is_open() else ""
+	if player.health.dead:
+		prompt.text = ""
+		return
+	prompt.text = hatches.prompt(pad) if not survivor.screen.is_open() else ""
 	if prompt.text != "":
 		return
 	prompt.text = ladders.prompt(pad)
@@ -764,9 +782,9 @@ func _update_ride_hud() -> void:
 	prompt.text = searcher.prompt(pad)
 	if prompt.text == "":
 		prompt.text = entry.prompt(pad)
-	if wardrobe.is_open():
+	if survivor.screen.is_open():
 		prompt.text = ""
-	if prompt.text != "" or searcher.is_open() or wardrobe.is_open() or entry.is_open() or not entry.busy.is_empty():
+	if prompt.text != "" or searcher.is_open() or survivor.screen.is_open() or entry.is_open() or not entry.busy.is_empty():
 		return
 	prompt.text = gates.prompt(pad)
 	if prompt.text == "":
@@ -808,7 +826,7 @@ func _process(delta: float) -> void:
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nFlashlight: %s   See zombies' bones: %s   Clothes: %s" % (
+		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nFlashlight: %s   See zombies' bones: %s   Health, skills, clothes: %s" % (
 			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "R1", "L1", "START"] if not Input.get_connected_joypads().is_empty()
 			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "L", "X", "K"])
 	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])
