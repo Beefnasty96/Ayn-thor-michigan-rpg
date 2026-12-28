@@ -10,8 +10,8 @@ const FILLED := {
 	"army_first_aid": [["bandage_box", 1.0, 2]],
 	"tackle_box": [["fishing_line", 1.0, 2], ["pocket_knife", 0.35, 1]],
 	"day_pack": [["trail_bottle", 0.25, 1], ["energy_bar", 0.3, 3], ["trail_mix", 0.2, 1], ["trail_map", 0.12, 1]],
-	"hiking_pack": [["sleeping_bag", 0.18, 1], ["trail_meal", 0.25, 3], ["headlamp", 0.2, 1], ["trail_bottle", 0.25, 1]],
-	"trekking_pack": [["mummy_bag", 0.35, 1], ["solo_tent", 0.2, 1], ["trail_meal", 0.4, 5], ["pack_stove", 0.3, 1], ["water_filter", 0.3, 1]],
+	"hiking_pack": [["sleeping_bag", 0.18, 1], ["fd_chili_mac", 0.25, 3], ["headlamp", 0.2, 1], ["trail_bottle", 0.25, 1]],
+	"trekking_pack": [["mummy_bag", 0.35, 1], ["solo_tent", 0.2, 1], ["fd_chili_mac", 0.4, 5], ["pack_stove", 0.3, 1], ["water_filter", 0.3, 1]],
 	"alice_pack": [["mre", 0.35, 3], ["poncho_liner", 0.3, 1], ["army_canteen", 0.3, 1], ["field_manual", 0.15, 1]],
 	"molle_ruck": [["mre", 0.4, 4], ["sleep_system", 0.25, 1], ["army_mat", 0.25, 1], ["angle_light", 0.2, 1]],
 	"assault_pack": [["mre", 0.3, 2], ["glow_stick", 0.25, 3], ["army_first_aid", 0.2, 1]],
@@ -25,7 +25,7 @@ const TENT := {"sleeping_bag": 1.0, "mummy_bag": 0.4, "kids_bag": 0.2, "foam_pad
 	"fanny_pack": 0.1, "whistle": 0.08, "compass": 0.12, "bear_spray": 0.07, "survival_knife": 0.05, "multitool": 0.08, "fishing_rod": 0.12}
 const CAMPER := {"sleeping_bag": 0.35, "camp_chair": 0.3, "propane_lantern": 0.12, "led_lantern": 0.12, "canteen": 0.06, "camp_stove": 0.07, "first_aid_kit": 0.08, "matches": 0.12, "thermos": 0.10, "fishing_rod": 0.10,
 	"tackle_box": 0.08, "trail_map": 0.12, "storm_lantern": 0.05, "hydration_pack": 0.03, "walkie_talkie": 0.06}
-const COOKING := {"mess_kit": 0.9, "pack_stove": 0.35, "matches": 0.6, "thermos": 0.4, "camp_stove_gas": 0.6, "trail_meal": 1.2, "water_filter": 0.3, "tin_cup": 0.8, "canteen": 0.2}
+const COOKING := {"mess_kit": 0.9, "pack_stove": 0.35, "matches": 0.6, "thermos": 0.4, "camp_stove_gas": 0.6, "fd_chili_mac": 0.6, "fd_stew": 0.6, "water_filter": 0.3, "tin_cup": 0.8, "canteen": 0.2}
 const TOTE := {"sleeping_bag": 0.9, "kids_bag": 0.35, "foam_pad": 0.5, "air_mattress": 0.4, "dome_tent": 0.35, "big_dome": 0.10, "tunnel_tent": 0.08, "frame_tent": 0.08, "propane_lantern": 0.45, "led_lantern": 0.35,
 	"storm_lantern": 0.15, "candle_lantern": 0.10, "camp_stove": 0.30, "mess_kit": 0.5, "canteen": 0.4, "tarp": 0.45, "matches": 0.5, "headlamp": 0.4, "paracord": 0.3, "compass": 0.2, "camp_pillow": 0.4, "bug_spray": 0.5,
 	"thermos": 0.25, "first_aid_kit": 0.2, "camp_stool": 0.2, "folding_saw": 0.1, "glow_stick": 0.4}
@@ -46,13 +46,13 @@ const SUPPLY := {"mre": 2.2, "wool_blanket": 0.35, "sleep_system": 0.3, "army_ma
 	"paracord": 0.4, "angle_light": 0.35, "gas_mask_bag": 0.2, "tarp": 0.2, "hardtack": 0.2, "matches": 0.3}
 const RUCKS := {"mre": 1.0, "poncho_liner": 0.5, "army_mat": 0.5, "sleep_system": 0.25, "army_canteen": 0.6, "web_gear": 0.3, "chest_rig": 0.15, "folding_shovel": 0.3, "butt_pack": 0.2}
 const MEDIC := {"medic_bag": 0.35, "army_first_aid": 0.8}
-const BUNKER := {"mre": 1.6, "hardtack": 0.8, "wool_blanket": 0.5, "gas_mask_bag": 0.35, "storm_lantern": 0.2, "candle_lantern": 0.3, "army_cot": 0.12, "water_tablets": 0.5, "water_can": 0.2, "matches": 0.5, "glow_stick": 0.5, "folding_shovel": 0.2,
-	"army_canteen": 0.3, "field_manual": 0.35, "field_radio": 0.06, "first_aid_kit": 0.35, "machete": 0.12, "tomahawk": 0.06, "sleeping_bag": 0.25, "alice_pack": 0.10, "plate_carrier": 0.04, "trail_meal": 0.7, "headlamp": 0.2, "water_filter": 0.25,
+const BUNKER := {"mre": 0.6, "hardtack": 0.3, "wool_blanket": 0.5, "gas_mask_bag": 0.35, "storm_lantern": 0.2, "candle_lantern": 0.3, "army_cot": 0.12, "water_tablets": 0.5, "water_can": 0.2, "matches": 0.5, "glow_stick": 0.5, "folding_shovel": 0.2,
+	"army_canteen": 0.3, "field_manual": 0.35, "field_radio": 0.06, "first_aid_kit": 0.35, "machete": 0.12, "tomahawk": 0.06, "sleeping_bag": 0.25, "alice_pack": 0.10, "plate_carrier": 0.04, "fd_chili_mac": 0.1, "fd_stew": 0.1, "headlamp": 0.2, "water_filter": 0.25,
 	"camo_net": 0.05, "combat_knife": 0.12, "pistol_belt": 0.1}
 const POLICE := {"tactical_vest": 0.12, "gear_bag": 0.08, "first_aid_kit": 0.08, "multitool": 0.05, "headlamp": 0.04, "thermos": 0.08, "glow_stick": 0.08, "assault_pack": 0.03}
 const FIRE := {"headlamp": 0.08, "first_aid_kit": 0.12, "gear_bag": 0.08, "thermos": 0.06, "glow_stick": 0.1, "rope": 0.1, "tarp": 0.1, "folding_saw": 0.04}
 const OUTFITTER := {"sleeping_bag": 0.8, "mummy_bag": 0.5, "winter_bag": 0.25, "foam_pad": 0.7, "solo_tent": 0.35, "dome_tent": 0.6, "big_dome": 0.25, "tunnel_tent": 0.2, "tipi_tent": 0.12, "bell_tent": 0.06, "wall_tent": 0.06, "cabin_tent": 0.25,
-	"hunting_blind": 0.25, "canopy": 0.12, "tarp": 0.5, "camp_cot": 0.2, "camp_chair": 0.4, "camp_table": 0.2, "hiking_pack": 0.35, "trekking_pack": 0.2, "hunting_pack": 0.35, "dry_bag": 0.25, "pack_stove": 0.5, "camp_stove": 0.2, "trail_meal": 2.0,
+	"hunting_blind": 0.25, "canopy": 0.12, "tarp": 0.5, "camp_cot": 0.2, "camp_chair": 0.4, "camp_table": 0.2, "hiking_pack": 0.35, "trekking_pack": 0.2, "hunting_pack": 0.35, "dry_bag": 0.25, "pack_stove": 0.5, "camp_stove": 0.2, "fd_chili_mac": 1, "fd_stew": 1,
 	"headlamp": 0.6, "propane_lantern": 0.4, "candle_lantern": 0.3, "water_filter": 0.5, "trail_bottle": 0.6, "machete": 0.3, "tomahawk": 0.15, "hunting_vest": 0.4, "fishing_vest": 0.2, "chest_rig": 0.1, "fishing_rod": 0.4, "signal_mirror": 0.2,
 	"whistle": 0.3, "carabiner": 0.5, "field_manual": 0.15}
 const TRUNK := {"tarp": 0.04, "camp_chair": 0.06, "sleeping_bag": 0.025, "dome_tent": 0.012, "day_pack": 0.04, "ice_chest": 0.03, "first_aid_kit": 0.05, "headlamp": 0.02, "thermos": 0.03, "canopy": 0.006, "fishing_rod": 0.02, "tackle_box": 0.015,
@@ -125,7 +125,7 @@ static func _fill(from: Dictionary, list: Array, most: float, much: float, rng: 
 	for id: String in from:
 		var odds: float = from[id] * much
 		var some := int(odds) + int(rng.randf() < fmod(odds, 1.0))
-		if some > 0 and id in ["glow_stick", "energy_bar", "mre", "trail_meal", "matches"]:
+		if some > 0 and id in ["glow_stick", "energy_bar", "mre", "fd_chili_mac", "matches"]:
 			some = rng.randi_range(some, some + 3)
 		var look := rng.randi()
 		for _k in some:

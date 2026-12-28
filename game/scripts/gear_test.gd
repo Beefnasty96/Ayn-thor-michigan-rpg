@@ -12,7 +12,7 @@ const SHEETS := {
 	"vests": [["fishing_vest", "hunting_vest", "tactical_vest", "plate_carrier", "chest_rig", "web_gear"], ["fanny_pack", "butt_pack", "pistol_belt", "gas_mask_bag", "army_first_aid", "first_aid_kit"]],
 	"sleep": [["sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "air_mattress"], ["foam_pad", "army_mat", "sleep_system", "bivy", "wool_blanket", "poncho_liner", "camp_pillow"], ["camp_cot", "army_cot"]],
 	"tents": [["solo_tent", "dome_tent", "big_dome", "tunnel_tent", "tipi_tent", "frame_tent"], ["cabin_tent", "bell_tent", "wall_tent"], ["pup_tent", "arctic_tent", "crew_tent", "camo_net"], ["hunting_blind", "canopy", "tarp", "camp_chair", "camp_stool", "camp_table"]],
-	"kitchen": [["camp_stove", "pack_stove", "mess_kit", "ice_chest", "water_can"], ["canteen", "army_canteen", "big_canteen", "thermos", "trail_bottle", "water_filter", "water_tablets"], ["mre", "trail_meal", "trail_mix", "energy_bar", "hardtack"]],
+	"kitchen": [["camp_stove", "pack_stove", "ice_chest", "water_can"], ["canteen", "army_canteen", "big_canteen", "thermos", "trail_bottle", "water_filter", "water_tablets"], ["mre", "mess_kit", "trail_mix", "energy_bar", "fd_chili_mac", "hardtack"]],
 	"light": [["propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "matches", "fire_steel"], ["compass", "army_compass", "trail_map", "field_manual", "paracord", "carabiner", "whistle", "signal_mirror", "bear_spray", "walkie_talkie"]],
 	"tools": [["field_radio", "tackle_box", "tomahawk", "folding_shovel"]],
 	"blades": [["machete", "combat_knife", "bayonet", "survival_knife", "folding_saw", "multitool"]],
@@ -73,7 +73,7 @@ func run(main_: Node, args: Dictionary) -> void:
 
 # ------------------------------------------------------------------ rules
 
-const FOODS := ["mre", "trail_meal", "trail_mix", "energy_bar", "hardtack"]
+const FOODS := ["trail_mix", "energy_bar"]
 
 
 func _things() -> void:

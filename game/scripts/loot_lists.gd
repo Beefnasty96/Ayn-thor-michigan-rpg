@@ -95,9 +95,11 @@ func hint(pad: bool) -> String:
 		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   %s") % (food if food != "" else "Put on, take off")
 
 
-## A line about the picked thing: of food its calories, how fresh it is, what it needs, of gear what it is good for.
+## A line about the picked thing: of food its calories, how fresh it is, what it needs, of a pot what it is for, of gear what it is good for.
 func about() -> String:
 	var g := picked()
+	if not g.is_empty() and not g.all.is_empty() and ItemKinds.COOKWARE.has(g.all[-1].id):
+		return ItemKinds.about_pot(g.all[-1].id)
 	if not g.is_empty() and not g.all.is_empty() and not Foods.edible(g.all[-1]):
 		return Gear.about(g.all[-1])
 	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""

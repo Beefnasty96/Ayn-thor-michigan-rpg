@@ -75,6 +75,7 @@ func _stores(army: bool) -> void:
 	for chance: float in [1.0, 1.0, 0.8, 0.7 if army else 0.4]:
 		_add("bk_rations", chance)
 	_add_all([["bk_water", 1.0], ["cl_canning", 0.8 if not army else 0.2], ["bk_water", 0.8], ["bigfreezer", 0.3], ["shelving", 0.6], ["bk_water", 0.5], ["tote", 0.8], ["box", 0.8]])
+	_add("bk_buckets", 0.9 if not army else 0.3)
 	if s.area < 12.0:
 		return
 	_clutter(["bk_rations", "tote", "box", "bk_water", "shelving"], int(s.area / 9.0))

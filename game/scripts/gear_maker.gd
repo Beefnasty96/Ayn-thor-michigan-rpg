@@ -878,14 +878,6 @@ func _g_pack_stove(v: int) -> void:
 	rod(Vector3(0.01, 0.092, 0), Vector3(0.055, 0.092, 0.01), 0.004, ALU, 5)
 
 
-func _g_mess_kit(v: int) -> void:
-	var c: Color = ALU if posmod(v, 3) != 2 else _look_as(DRAB, K.ENAMEL)
-	turned(0, 0, [Vector2(0, 0), Vector2(0.084, 0), Vector2(0.095, 0.012), Vector2(0.097, 0.040), Vector2(0.100, 0.042), Vector2(0.097, 0.044), Vector2(0.090, 0.066), Vector2(0.066, 0.072), Vector2(0, 0.072)], 14, c)
-	box(-0.012, 0.012, 0.072, 0.080, -0.105, 0.105, _dim(c, 0.86))
-	box(-0.012, 0.012, 0.036, 0.080, 0.100, 0.107, _dim(c, 0.86))
-	box(-0.012, 0.012, 0.036, 0.080, -0.107, -0.100, _dim(c, 0.86))
-
-
 func _g_ice_chest(v: int) -> void:
 	var c := _look_as([Color(0.74, 0.14, 0.12), Color(0.12, 0.32, 0.62), Color(0.18, 0.40, 0.28)][posmod(v, 3)], K.PLASTIC)
 	soft(-0.27, 0.27, 0, 0.29, -0.17, 0.17, 0.03, c)
@@ -1292,32 +1284,6 @@ func _g_tackle_box(v: int) -> void:
 
 # ---- to eat
 
-## A brown bag with a plain label. The army has many menus; all of them taste of the bag.
-func _g_mre(v: int) -> void:
-	var c := _look_as(Color(0.44, 0.33, 0.21), K.PLASTIC)
-	soft(-0.10, 0.10, 0.0, 0.048, -0.145, 0.145, 0.018, c)
-	for s: float in [-1.0, 1.0]:
-		flat(-0.10, 0.10, minf(s * 0.140, s * 0.165), maxf(s * 0.140, s * 0.165), 0.024, _dim(c, 0.80))
-	inside(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.0486, 0)), func():
-		_word("MRE", 0, 0.045, 0.034, 0, GUM, 0.11)
-		_word("MENU %d" % (posmod(v, 8) * 3 + 1), 0, 0.012, 0.014, 0, GUM, 0.10)
-		_word(["CHILI", "BEEF STEW", "PASTA", "OMELET", "CHICKEN", "RAVIOLI", "MEATBALLS", "PIZZA"][posmod(v, 8)], 0, -0.030, 0.018, 0, GUM, 0.14))
-
-
-## A pouch that stands: mountains on it, and what it is.
-func _g_trail_meal(v: int) -> void:
-	var c := _civil(v, K.PLASTIC)
-	post(Vector3(0, 0, 0), Vector2(0.075, 0.030), Vector3(0, 0.19, 0), Vector2(0.080, 0.006), c)
-	flat(-0.075, 0.075, -0.03, 0.03, 0.0, c, false)
-	soft(-0.080, 0.080, 0.185, 0.215, -0.006, 0.006, 0.002, _dim(c, 0.8))
-	inside(Transform3D(Basis(Vector3.RIGHT, -0.126), Vector3(0, 0, 0.0305)), func():
-		front(-0.060, 0.060, 0.020, 0.085, 0.001, _look_as(Color(0.93, 0.90, 0.80), K.PAINT))
-		_word(["BEEF STEW", "CHILI MAC", "LASAGNA", "RICE", "NOODLES", "BREAKFAST", "PAD THAI", "STROGANOFF"][posmod(v, 8)], 0, 0.045, 0.015, 0.002, GUM, 0.105)
-		for q in 3:
-			var x := -0.035 + q * 0.035
-			_tri(Vector3(x - 0.032, 0.095, 0.002 + q * 0.0006), Vector3(x + 0.032, 0.095, 0.002 + q * 0.0006), Vector3(x, 0.140 + 0.018 * (q % 2), 0.002 + q * 0.0006), Vector3.BACK, _dim(c, 0.55 + 0.12 * q)))
-
-
 func _g_trail_mix(v: int) -> void:
 	var c := _look_as([Color(0.80, 0.56, 0.24), Color(0.36, 0.52, 0.26), Color(0.70, 0.30, 0.18)][posmod(v, 3)], K.PLASTIC)
 	turned(0, 0, [Vector2(0.6, 0), Vector2(0.96, 0.02), Vector2(1, 0.08), Vector2(0.86, 0.15)], 11, c, 0.068, 0.036, 4.0)
@@ -1332,14 +1298,6 @@ func _g_energy_bar(v: int) -> void:
 	for s: float in [-1.0, 1.0]:
 		flat(minf(s * 0.053, s * 0.068), maxf(s * 0.053, s * 0.068), -0.022, 0.022, 0.008, _dim(c, 0.7))
 	flat(-0.035, 0.035, -0.010, 0.010, 0.0165, _look_as(Color(0.95, 0.90, 0.76), K.PAINT))
-
-
-## Crackers that outlive everybody, in a tin.
-func _g_hardtack(_v: int) -> void:
-	soft(-0.075, 0.075, 0, 0.10, -0.055, 0.055, 0.008, _look_as(Color(0.34, 0.36, 0.24), K.ENAMEL))
-	soft(-0.077, 0.077, 0.094, 0.108, -0.057, 0.057, 0.004, _look_as(Color(0.28, 0.30, 0.20), K.ENAMEL))
-	_word("BISCUIT", 0, 0.050, 0.020, 0.0556, STENCIL, 0.12)
-	_word("1962", 0, 0.024, 0.014, 0.0556, STENCIL, 0.06)
 
 
 # ------------------------------------------------------------------ set up (corner at 0, front at z = _dp)
@@ -1986,7 +1944,7 @@ func _cg_surplus() -> void:
 		x += 0.56
 	x = 0.14
 	while x < _w - 0.10:
-		_stands(_pick(["army_canteen", "big_canteen", "angle_light", "army_first_aid", "mess_kit", "mre", "army_compass", "field_manual", "folding_shovel", "combat_knife", "butt_pack"]), rng.randi() % 8, x, 1.44, _dp * 0.55, 0.0 if rng.randf() < 0.5 else 0.3)
+		_stands(_pick(["army_canteen", "big_canteen", "angle_light", "army_first_aid", "army_compass", "field_manual", "folding_shovel", "combat_knife", "butt_pack"]), rng.randi() % 8, x, 1.44, _dp * 0.55, 0.0 if rng.randf() < 0.5 else 0.3)
 		x += 0.46
 
 

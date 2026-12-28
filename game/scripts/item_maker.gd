@@ -343,6 +343,69 @@ func _look_tin(l: Array, it: Dictionary) -> void:
 			_shown(String(l[6]), w, h * (0.28 if low else 0.22), h * 0.64, z, food))
 
 
+## A cardboard box with a picture. l: as for cans, but width, height and depth.
+func _look_pack(l: Array, _it: Dictionary) -> void:
+	var w: float = l[1] * 0.5
+	var h: float = l[2]
+	var d: float = l[3] * 0.5
+	var paper := Color(l[4], K.PAINT / 255.0)
+	box(-w, w, 0, h, -d, d, paper)
+	if h < w * 0.8 and h < 0.08:                         # bars are seen from above
+		inside(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, h, 0)), func(): _printed(l, w, -d, d, 0.0006))
+	else:
+		_printed(l, w, 0.0, h, d + 0.0006)
+
+
+## A bag of plastic or foil that stands on its foot, with a picture.
+func _look_pouch(l: Array, _it: Dictionary) -> void:
+	var w: float = l[1] * 0.5
+	var h: float = l[2]
+	var d: float = l[3] * 0.5
+	var c := Color(l[4], P)
+	turned(0, 0, [Vector2(0.86, 0), Vector2(0.98, h * 0.07), Vector2(1, h * 0.20), Vector2(1, h * 0.74), Vector2(0.96, h * 0.86)], 12, c, w, d, 5.0)
+	post(Vector3(0, h * 0.86, 0), Vector2(w * 0.93, d * 0.90), Vector3(0, h * 0.95, 0), Vector2(w * 0.97, 0.0022), c.darkened(0.05))
+	box(-w * 0.97, w * 0.97, h * 0.945, h, -0.0022, 0.0022, c.darkened(0.12))
+	_printed(l, w * 0.84, h * 0.12, h * 0.84, d + 0.0006)
+
+
+func _look_cup(l: Array, _it: Dictionary) -> void:
+	var r: float = l[1]
+	var h: float = l[2]
+	var white := Color(0.94, 0.93, 0.89, P)
+	turned(0, 0, [Vector2(r * 0.72, 0), Vector2(r * 0.76, h * 0.18)], 12, white)
+	turned(0, 0, [Vector2(r * 0.76, h * 0.18), Vector2(r * 0.94, h * 0.86)], 12, Color(l[4], K.PAINT / 255.0))
+	turned(0, 0, [Vector2(r * 0.94, h * 0.86), Vector2(r * 0.96, h * 0.95), Vector2(r, h * 0.96), Vector2(r, h * 0.985), Vector2(r * 0.96, h), Vector2(0, h)], 12, white)
+	_shown(String(l[6]), r * 0.5, h * 0.30, h * 0.80, r * 0.97, Color(l[5], P))
+
+
+func _look_pail(l: Array, _it: Dictionary) -> void:
+	_food_pail(l[1], l[2], l[4])
+	_shown(String(l[6]), l[1] * 0.5, l[2] * 0.20, l[2] * 0.48, l[1] * 0.93, Color(l[5], P))
+
+
+func _look_cook(_l_: Array, it: Dictionary) -> void:
+	_cookware(it.id, int(it.get("v", 0)))
+
+
+## The front of a pack: the name over a picture, or only letters ("!MRE").
+func _printed(l: Array, w: float, y0: float, y1: float, z: float) -> void:
+	var paper := Color(l[4], K.PAINT / 255.0)
+	var food := Color(l[5], P)
+	var h := y1 - y0
+	if String(l[6]).begins_with("!"):
+		_word(String(l[6]).substr(1), 0, y0 + h * 0.50, minf(h * 0.24, w * 0.44), z, food, w * 1.6)
+		for q in 3:
+			front(-w * 0.62, w * [0.62, 0.40, 0.52][q], y0 + h * (0.34 - q * 0.10), y0 + h * (0.38 - q * 0.10), z, food)
+		return
+	var ink := Color(Color(0.94, 0.90, 0.78) if paper.get_luminance() < 0.55 else Color(0.62, 0.12, 0.09), paper.a)
+	front(-w * 0.80, w * 0.80, y0 + h * 0.72, y0 + h * 0.92, z, ink)
+	front(-w * 0.58, w * 0.58, y0 + h * 0.785, y0 + h * 0.855, z + 0.0006, paper)
+	# (White food on a white pack can't be seen.)
+	if absf(food.get_luminance() - paper.get_luminance()) < 0.12:
+		front(-w * 0.80, w * 0.80, y0 + h * 0.10, y0 + h * 0.66, z, Color(paper.darkened(0.45), paper.a))
+	_shown(String(l[6]), w * 0.86, y0 + h * 0.12, y0 + h * 0.64, z + 0.0008, food)
+
+
 ## The picture on a label: from -w to w, y0 to y1.
 func _shown(what: String, w: float, y0: float, y1: float, z: float, c: Color) -> void:
 	var dark := Color(c.darkened(0.25), P)
@@ -354,6 +417,21 @@ func _shown(what: String, w: float, y0: float, y1: float, z: float, c: Color) ->
 			for q in 9:
 				var p := Vector2((q % 3 - 1) * r * 0.62 + (q / 3 % 2) * r * 0.2, (q / 3 - 1) * r * 0.60)
 				_dot(p.x, mid + p.y, r * 0.30, z, [c, light, dark][q % 3 if q % 2 else 0])
+		"grains":
+			for q in 14:
+				var a := q * 2.4
+				var p := Vector2(cos(a), sin(a)) * r * 0.86 * sqrt((q + 0.5) / 14.0)
+				var t := Vector2(cos(a * 1.7), sin(a * 1.7)) * r * 0.17
+				var s := Vector2(-t.y, t.x) * 0.42
+				_four(Vector3(p.x - t.x - s.x, mid + p.y - t.y - s.y, z), Vector3(p.x + t.x - s.x, mid + p.y + t.y - s.y, z), Vector3(p.x + t.x + s.x, mid + p.y + t.y + s.y, z), Vector3(p.x - t.x + s.x, mid + p.y - t.y + s.y, z), Vector3.BACK, [c, light, dark][q % 3])
+		"bows":
+			for q in 3:
+				var o := Vector2([-0.40, 0.40, 0.0][q], [0.42, 0.42, -0.42][q]) * r
+				for s: float in [-1.0, 1.0]:
+					var p := [Vector3(o.x, mid + o.y - r * 0.07, z), Vector3(o.x + s * r * 0.42, mid + o.y - r * 0.28, z), Vector3(o.x + s * r * 0.42, mid + o.y + r * 0.28, z), Vector3(o.x, mid + o.y + r * 0.07, z)]
+					if s < 0.0:
+						p.reverse()
+					_four(p[0], p[1], p[2], p[3], Vector3.BACK, [c, light, dark][q])
 		"rings":
 			for q in 3:
 				var x := (q - 1) * r * 0.70

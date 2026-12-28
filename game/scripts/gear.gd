@@ -73,7 +73,6 @@ const ALL := {
 	# ---- cooking and water
 	"camp_stove": {"n": "Two-burner camp stove", "lb": 11.0, "look": ["gear", "camp_stove"]},
 	"pack_stove": {"n": "Backpacking stove", "lb": 0.9, "look": ["gear", "pack_stove"]},
-	"mess_kit": {"n": "Mess kit", "lb": 1.0, "look": ["gear", "mess_kit"]},
 	"ice_chest": {"n": "Cooler", "lb": 9.0, "look": ["gear", "ice_chest"]},
 	"canteen": {"n": "Camping canteen", "lb": 0.8, "look": ["gear", "canteen"]},
 	"army_canteen": {"n": "Army canteen", "lb": 0.9, "look": ["gear", "army_canteen"]},

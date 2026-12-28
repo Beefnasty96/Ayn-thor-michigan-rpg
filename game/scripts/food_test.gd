@@ -65,6 +65,11 @@ func _foods() -> void:
 		var it := Items.make(id)
 		cans += int(Foods.is_a(id, "c"))
 		fresh += int(float(f[3]) > 0.0 and String(f[4]) == "")
+		if Foods.pack(it):
+			# A pack weighs at least what comes out of it.
+			if f.size() != 5 or Foods.calories(it) < 1000.0 or Items.weight_of(Foods.parts(it)) > Items.weight(it) + 0.01:
+				wrong.append("%s %d cal, %.2f lb in %.2f" % [id, Foods.calories(it), Items.weight_of(Foods.parts(it)), Items.weight(it)])
+			continue
 		if not Items.known(id) or f.size() != 5 or float(f[1]) < 5.0 or float(f[1]) > 905.0 or int(f[2]) < 1 or Foods.calories(it) < 1.0:
 			wrong.append(id)
 		# Nothing weighs less than what is in it.
@@ -110,6 +115,19 @@ func _foods() -> void:
 	var tool := Items.make("can_opener")
 	_check("what opens a can", Foods.opener([]).is_empty() and Foods.opener([Items.make("hammer")]).is_empty() and Foods.opener([knife]).id == "pocket_knife" and Foods.opener([knife, tool]).id == "can_opener"
 		and Foods.FOOD.keys().all(func(id): return not id.begins_with("canned_") or id == "canned_jar" or Foods.is_a(id, "c")) and Foods.MORE.keys().all(func(id): return not id.begins_with("can_") or Foods.is_a(id, "c")))
+	# MREs: about 1,250 calories, and a case has each menu once.
+	var mres := Foods.parts(Items.make("ration_carton"))
+	var names := {}
+	var kcal := []
+	for m: Dictionary in mres:
+		names[Items.title(m)] = true
+		kcal.append(Foods.calories(m))
+		if Items.weight_of(Foods.parts(m)) > Items.weight(m) + 0.01 or Foods.parts(m).any(func(p): return not Items.known(p.id) or Foods.why_not(p) != ""):
+			_check("menu " + Items.title(m), false)
+	_check("a case of MREs", mres.size() == 12 and names.size() == 12 and kcal.min() > 800.0 and kcal.max() < 1450.0 and Foods.verb(mres[0]) == "Open" and Foods.why_not(Items.make("rice")) != "" and Foods.why_not(Items.make("ramen")) == "",
+		"%d to %d calories: %s" % [kcal.min(), kcal.max(), Foods.about(mres[1])])
+	var lines := ItemKinds.COOKWARE.keys().map(func(id): return ItemKinds.about_pot(id))
+	_check("pots and pans", ItemKinds.COOKWARE.size() >= 12 and ItemKinds.COOKWARE.keys().all(func(id): return Items.known(id) and (ItemLooks.of(Items.make(id)).box as AABB).size.length() > 0.12), "%d kinds. %s" % [lines.size(), " / ".join(lines)])
 	# (All cans, also those that were there before.)
 	for id: String in ["canned_soup", "canned_beans", "canned_corn", "canned_tuna", "canned_peaches"]:
 		if Items.known(id) and not Foods.shut(Items.make(id)):
@@ -353,6 +371,21 @@ func _eating() -> void:
 	lists.wear()
 	await _until_done()
 	_check("an apple from the floor", lying and absf(food.ate_today() - ate - Foods.calories(Items.make("apple"))) < 1.0, "%d calories; %s" % [food.ate_today() - ate, refused])
+	# An MRE is opened, and its parts are there instead.
+	var mre := Items.make("mre", {"v": 2})
+	carry.list.append(mre)
+	carry.tell()
+	var weighs := carry.weight()
+	_pick(lists, mre)
+	var line := page._why.text
+	lists.wear()
+	await _until_done()
+	_check("an MRE is opened", not carry.has("mre") and carry.has("mre_ravioli") and carry.has("mre_crackers") and carry.weight() <= weighs + 0.01, line)
+	ate = food.ate_today()
+	_pick(lists, carry.list.filter(func(o): return o.id == "mre_ravioli")[0])
+	lists.wear()
+	await _until_done()
+	_check("and eaten", not carry.has("mre_ravioli") and food.ate_today() > ate + 200.0)
 	# Milk is a drink with calories, water has none.
 	var milk := Items.make("milk_jug", {"born": Foods.clock})
 	carry.list.append(milk)
@@ -487,11 +520,16 @@ func _sheet(path: String) -> void:
 	for a: Array in player._arms():
 		a[1].put(false)
 	var cans := Foods.MORE.keys().filter(func(id): return id.begins_with("can_"))
-	var fresh := Foods.MORE.keys().filter(func(id): return not id.begins_with("can_") and not id.begins_with("jar_"))
+	var fresh := Foods.MORE.keys().filter(func(id): return Foods.MORE[id][3][0] == "veg" or Foods.MORE[id][3][0] == "veg_box")
 	fresh.append_array(Foods.FOOD.keys().filter(func(id): return ItemKinds.ALL.get(id, {}).get("look", [""])[0] == "veg"))
 	fresh.sort_custom(func(a, b): return _large(a) < _large(b))
+	var only: PackedStringArray = str(main._shot.get("only", "")).split(",", false)
 	var jars := Foods.MORE.keys().filter(func(id): return id.begins_with("jar_"))
-	for e: Array in [["cans", cans + jars, 13], ["fresh1", fresh.slice(0, fresh.size() / 2), 8], ["fresh2", fresh.slice(fresh.size() / 2), 8]]:
+	for e: Array in [["cans", cans + jars, 13], ["fresh1", fresh.slice(0, fresh.size() / 2), 8], ["fresh2", fresh.slice(fresh.size() / 2), 8],
+			["mre", ["mre"] + Foods.MORE.keys().filter(func(id): return id.begins_with("mre_")), 11], ["preps", Foods.MORE.keys().filter(func(id): return Foods.MORE[id][2] == "preps" and not id.begins_with("mre")), 12],
+			["pasta", ItemKinds.GOODS.g_pasta.slice(1).map(func(e): return e[0]).filter(func(id): return id != "rice_sack"), 10], ["pots", ItemKinds.COOKWARE.keys(), 6]]:
+		if not only.is_empty() and not e[0] in only:
+			continue
 		var rows := []
 		for k in range(0, e[1].size(), e[2]):
 			rows.append(e[1].slice(k, k + e[2]).map(func(id): return Items.make(id, {"v": 1, "born": Foods.clock})))

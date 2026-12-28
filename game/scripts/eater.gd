@@ -10,7 +10,7 @@ signal done(it: Dictionary, what: String)
 
 var survivor: Survivor
 var player: Player
-var doing := {}                      ## {"it", "place", "lists", "what": "open" or "eat", "tool", "left", "whole"}, or {}
+var doing := {}                      ## {"it", "place", "lists", "what": "open", "unpack" or "eat", "tool", "left", "whole"}, or {}
 var _dared := {}                     ## what they were warned of
 var _dares := 0.0
 var _box: PanelContainer
@@ -68,6 +68,9 @@ func use(it: Dictionary, place: ItemPlace, lists: LootLists) -> String:
 		return why
 	var name_ := Items.title(it).to_lower()
 	var able := maxf(player.able.arms(), 0.4)
+	if Foods.pack(it):
+		_start({"it": it, "place": place, "lists": lists, "what": "unpack", "tool": "", "whole": 2.0 / able}, "Opening the %s ..." % name_)
+		return ""
 	if Foods.shut(it):
 		var tool := Foods.opener(survivor.main.carry.every())
 		if tool.is_empty():
@@ -106,8 +109,8 @@ func _process(delta: float) -> void:
 	_bar.value = 100.0 * (1.0 - float(doing.left) / float(doing.whole))
 	_bites -= delta
 	if _bites <= 0.0:
-		_bites = 0.55 if doing.what == "open" else 0.75
-		survivor.main.bullets.noise("can" if doing.what == "open" else "gulp" if Foods.drink(doing.it) else "munch", player.eyes(), -14.0)
+		_bites = 0.55 if doing.what != "eat" else 0.75
+		survivor.main.bullets.noise("can" if doing.what == "open" else "rustle" if doing.what == "unpack" else "gulp" if Foods.drink(doing.it) else "munch", player.eyes(), -14.0)
 	if doing.left <= 0.0:
 		_finish()
 
@@ -121,6 +124,11 @@ func _finish() -> void:
 		_changed(was.place)
 		if was.tool in Foods.KNIVES and _rng.randf() < Foods.SLIPS:
 			slip(was.tool)
+	elif was.what == "unpack":
+		var place: ItemPlace = was.place
+		it = place.give(it)
+		for p: Dictionary in Foods.parts(it):
+			place.add(p)
 	else:
 		var b := Foods.bite(it)
 		player.food.eat(b.kcal, b.lb)
