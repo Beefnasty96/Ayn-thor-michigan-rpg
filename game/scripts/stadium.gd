@@ -422,6 +422,31 @@ static func grounds(t: Dictionary, grow := 0.7) -> Array:
 	return out
 
 
+## The ground is lower now in places: walls that end over it go down to it.
+static func sink(t: Dictionary) -> void:
+	var k := Vector2i(t.i, t.j)
+	var places := near(k, 90.0)
+	if places.is_empty() or t.get("open_water", false):
+		return
+	for b: Dictionary in t.vec.get("buildings", []):
+		var ring := InteriorBuilder._ring(b)
+		if ring.size() < 3 or b.has("stadium"):
+			continue
+		var box := box_of(ring)
+		var there := Rect2(k.x * TILE + box.position.x, (k.y + 1) * TILE - box.end.y, box.size.x, box.size.y)
+		if not places.any(func(v): return (v.box as Rect2).grow(90.0).intersects(there)):
+			continue
+		var low := INF
+		for q in ring.size():
+			var a := ring[q]
+			var c := ring[(q + 1) % ring.size()]
+			var many := maxi(1, ceili(a.distance_to(c) / 3.0))
+			for n in many:
+				var p := a.lerp(c, float(n) / many)
+				low = minf(low, MapTileBuilder.height_at(t, p.x, p.y))
+		b.b = minf(float(b.b), low - 0.4)
+
+
 ## Roads and paths end where a place begins.
 static func clear_roads(t: Dictionary) -> void:
 	if not t.vec.has("roads") or t.has("stadium_roads"):

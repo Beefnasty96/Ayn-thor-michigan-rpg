@@ -700,11 +700,11 @@ func _cube(f: Dictionary, c: Vector2, y: float, over: float, w: float) -> void:
 		x.rest.box(-w * 0.52, w * 0.52, h, h + w * 0.24, -0.2, 0.12, Color(team, M.PLAIN / 255.0), M.ALL, M.PLAIN)
 		x.rest.box(-w * 0.44, w * 0.44, -w * 0.16, 0.0, -0.6, -0.1, Color(team, M.PLAIN / 255.0), M.ALL, M.PLAIN)
 		x.rest.at = Transform3D.IDENTITY
-		x.show(StadiumExterior.FACE, fr, 0.0, h * 0.5, 0.02, h * 0.92)
-		x.show(StadiumExterior.LOGO, fr, -w * 0.39, h * 0.5, 0.02, w * 0.19)
-		x.show(StadiumExterior.LOGO, fr, w * 0.39, h * 0.5, 0.02, w * 0.19)
-		x.show(StadiumExterior.NAME, fr, 0.0, h + w * 0.12, 0.14, w * 0.90)
-		x.show(StadiumExterior.WORD, fr, 0.0, -w * 0.08, -0.08, w * 0.58)
+		x.show(StadiumExterior.FACE, fr, 0.0, h * 0.5, 0.06, h * 0.92)
+		x.show(StadiumExterior.LOGO, fr, -w * 0.39, h * 0.5, 0.06, w * 0.19)
+		x.show(StadiumExterior.LOGO, fr, w * 0.39, h * 0.5, 0.06, w * 0.19)
+		x.show(StadiumExterior.NAME, fr, 0.0, h + w * 0.12, 0.18, w * 0.90)
+		x.show(StadiumExterior.WORD, fr, 0.0, -w * 0.08, -0.03, w * 0.58)
 	var low := PackedVector2Array()
 	for q in 4:
 		low.append(c + d.rotated(PI * 0.5 * q + PI * 0.25) * w * 0.70)
@@ -724,10 +724,10 @@ func _hung_board(f: Dictionary, way: float, y: float, over: float) -> void:
 		x.rest.box(-15.0, 15.0, 0.0, 6.6, -0.35, 0.0, Color(0.11, 0.12, 0.13, M.PLAIN / 255.0), M.ALL, M.PLAIN)
 		x.rest.box(-15.2, 15.2, 6.6, 7.1, -0.35, 0.15, Color(team, M.PLAIN / 255.0), M.ALL, M.PLAIN)
 		x.rest.at = Transform3D.IDENTITY
-		x.show(StadiumExterior.FACE, fr, 0.0, 3.3, 0.03, 6.2)
+		x.show(StadiumExterior.FACE, fr, 0.0, 3.3, 0.08, 6.2)
 		for s: float in [-1.0, 1.0]:
-			x.show(StadiumExterior.LOGO, fr, s * 6.0, 3.3, 0.03, 5.2)
-			x.show(StadiumExterior.WORD, fr, s * 11.8, 3.3, 0.03, 5.8)
+			x.show(StadiumExterior.LOGO, fr, s * 6.0, 3.3, 0.08, 5.2)
+			x.show(StadiumExterior.WORD, fr, s * 11.8, 3.3, 0.08, 5.8)
 	var e := n.orthogonal()
 	for s: float in [-12.0, -4.0, 4.0, 12.0]:
 		var q := p + e * s

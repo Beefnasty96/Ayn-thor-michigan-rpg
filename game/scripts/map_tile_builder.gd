@@ -128,6 +128,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Stadium.level(t)
 	Stadium.cut(t, 1 if lod == LOD_NEAR else 4)
 	Stadium.clear_roads(t)
+	Stadium.sink(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
