@@ -1015,8 +1015,8 @@ and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of 
   stood on top of it stays there, on the floor. It shows where it would go: its back to the wall, flush with what is beside
   it, and only where there is room. Y places it freely instead. B puts it back.
 * **What moves.** Weights come from the kind and size of a piece. You can lift five times what you can carry for long (210 lb
-  at first, more with strength), so take heavy things out first. What is built in (sinks, tubs, furnaces, counters, shop
-  shelving) stays. LT takes only the mattress off a bed and leaves the frame.
+  at first, more with strength), so take heavy things out first. What is built in (sinks, tubs, furnaces, worktops) stays, and so
+  does anything longer than 9 feet. LT takes only the mattress off a bed and leaves the frame.
 * **In a pickup.** Furniture, boxes and anything else can stand in the bed. It counts toward what the truck can carry and
   makes it heavier to drive. It rides along, stays when you walk away, and can be searched there as at home.
 * **Sleeping** (`sleeper.gd`). On any bed, or a mattress on the floor or in a truck. Up to 8 hours go by for your body only:
