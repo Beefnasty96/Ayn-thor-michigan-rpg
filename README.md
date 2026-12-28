@@ -767,6 +767,7 @@ the state and writes `game/data/weed_shops.json`. No map rebuild.
 ## Gun stores and pawn shops
 ![The eight chains](docs/screenshots/gunpawn/outside.jpg)
 ![Inside](docs/screenshots/gunpawn/inside.jpg)
+![A giant hunting store with its shooting range and ammo, and what a pawn shop keeps in the back](docs/screenshots/gunpawn/hunting_store.jpg)
 
 Every gun store and pawn shop in Michigan belongs to one of eight chains: 284 gun stores and 175 pawn shops.
 `tools/gun_pawn.py` finds the real ones in Overture Maps and OpenStreetMap, deals the names out evenly over the state and
@@ -789,6 +790,11 @@ writes `game/data/gun_pawn.json`. No map rebuild.
   82 designs of their own (`furniture_gun_pawn.gd`, `gun_pawn_maker.gd`, `gun_pawn_furnish.gd`), 56 can be searched.
 * Shops in a row or a strip mall get their part of the building, a door and a sign, like the weed shops.
 * The prints are on the weed shops' sheet, drawn by `tools/gun_pawn_prints.py`. Chain n's print is `W.of(layer + 12 * n)`.
+* The sales floor of a big store is several rooms without walls between them (`FloorPlanner.ONE_HALL`), so that each can be a
+  department. `RoomSurvey` leaves those walls out, or posters would hang in the air.
+* **Check:** `--headless -- --homes=scan --kind=gunpawn --real=all` (every real one in the downloaded map packs: is anything
+  blocked or out of reach), `--enter=gunpawn --at=LON,LAT --search=1` (walks in and searches everything). Pictures of one room:
+  `--homes=gunpawn --real=all --tile=758,236 --building=63 --only=gp_hall3 --full=1 --shot=out.png`.
 
 ## Weijer
 ![A Weijer outside](docs/screenshots/weijer/outside.jpg)
