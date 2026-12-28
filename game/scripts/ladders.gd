@@ -218,8 +218,12 @@ func move(delta: float) -> void:
 		leave()
 		return
 	var high := float(l.top) - float(l.low)
-	var speed := (FAST if Input.is_action_pressed("sprint") else SPEED) * clampf(high / 14.0, 1.0, 1.8)
+	var hurry := Input.is_action_pressed("sprint") and not player.stamina.winded
+	var speed := (FAST if hurry else SPEED) * clampf(high / 14.0, 1.0, 1.8) * player.able.climb()
 	_y += stick * speed * delta
+	if stick > 0.0:
+		var rise := stick * speed * delta
+		player.exert(rise * (1.1 if hurry else 0.7), rise * 5.0, rise * 4.0)
 	player.velocity.y = stick * speed
 	if _shut() and _y > float(l.rail) - COVER:
 		_y = float(l.rail) - COVER
