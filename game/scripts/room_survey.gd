@@ -202,9 +202,11 @@ func _find_windows(ring: PackedVector2Array, look: Dictionary) -> void:
 		var half := Facade.window_width(style, bw) * 0.5
 		for wall: Dictionary in walls:
 			var is_a := 0 if int(wall.side) in [0, 2] else 1
-			if is_a != a or absf(float(wall.at) - p0[1 - a]) > 0.2:
+			if is_a != a:
 				continue
+			# (The outside wall can be a little crooked: `at` is where it reaches in farthest.)
+			var off := 0.2 + absf(e[1 - a]) * (float(wall.t1) - float(wall.t0))
 			for k in n:
 				var c := p0 + e * (Facade.MARGIN + (k + 0.5) * bw)
-				if c[a] + half > float(wall.t0) and c[a] - half < float(wall.t1):
+				if absf(float(wall.at) - c[1 - a]) < off and c[a] + half > float(wall.t0) and c[a] - half < float(wall.t1):
 					wall.windows.append([c[a] - half, c[a] + half, size[0], minf(size[1], height)])

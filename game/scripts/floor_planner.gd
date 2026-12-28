@@ -1103,9 +1103,10 @@ func _join() -> Array:
 					if absf(t1 - t0) < 0.02:
 						continue
 					var mid := (pc[0] + pc[pc.size() - 1]) * 0.5
-					var off := Vector2(0.03, 0) if a == 0 else Vector2(0, 0.03)
-					var n0 := _node_at(k0, mid - off)
-					var n1 := _node_at(k1, mid + off)
+					# (Cells can be as narrow as 1 cm.)
+					var to := Vector2(1, 0) if a == 0 else Vector2(0, 1)
+					var n0 := _node_at(k0, mid - to * minf(0.03, (x - lines[l - 1]) * 0.4))
+					var n1 := _node_at(k1, mid + to * minf(0.03, (lines[l + 1] - x) * 0.4))
 					if n0 >= 0 and n1 >= 0:
 						found.append([a, x, minf(t0, t1), maxf(t0, t1), n0, n1])
 				found.sort_custom(func(m, n): return m[2] < n[2])
