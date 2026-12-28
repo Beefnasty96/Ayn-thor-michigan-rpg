@@ -11,6 +11,9 @@ const ARMY_MUST := {"mb_office": "smalldesk", "mb_rest": "mf_stall", "mb_brief":
 	"mb_messhall": "sc_lunch", "mb_exchange": "am_shelf", "mb_clubhall": "ho_bar", "mb_drill": "mb_colors", "mb_motor": "workbench"}
 const ARMY_SET := ["mb_bunk", "mb_rack", "mb_cot", "mb_footlocker", "mb_wallocker", "mb_warthog", "mb_hawk", "mb_rescue", "mb_boat", "mb_maptable", "mb_sandtable", "mb_crates", "mb_pallet", "mb_bombs", "mb_jet", "mb_stand"]
 
+const NOT_FIRE := {"fs_photos": "mb_command", "fs_patches": "mb_emblem", "fs_spot": "mb_slogan", "fs_hats": "mb_emblem", "fs_emblem": "mb_emblem", "fs_poster": "mb_slogan", "fs_callscreen": "mb_warning", "fs_lesson": "mb_slogan",
+	"fs_runs": "mb_warning", "fs_notes": "mb_slogan", "sc_mascot": "mb_emblem", "sc_mascotsmall": "mb_emblem", "sc_posterteens": "mb_slogan", "sc_slogan": "mb_slogan"}
+
 var _pupils := {}                  ## _site as the furniture of schools reads it
 
 
@@ -50,6 +53,11 @@ func _fixed(group: String) -> bool:
 
 func _stays(d: Dictionary) -> bool:
 	return super(d) or ARMY_MUST.values().has(d.g[0]) or d.g[0] in ARMY_SET
+
+
+## Rooms set out as those of a fire station have the army's things on the walls.
+func _hang(group: String, count: int, over := true) -> void:
+	super(NOT_FIRE.get(group, group), count, over)
 
 
 func _fill(e: Dictionary) -> void:
@@ -145,15 +153,46 @@ func _drill_floor() -> void:
 	for _n in clampi(int(s.area / 130.0), 1, 4):
 		_add("mb_crates", 0.8, "any", [], {}, 0.6)
 	_add_all([["mb_tents", 0.8], ["mb_rucks", 0.7], ["sc_chairstack", 1.0], ["sc_chairstack", 0.7], ["bigbin", 1.0], ["mb_cans", 0.4], ["ocooler", 0.6], ["vending", 0.5], ["pd_front", 0.0], ["mb_uniform", 0.35]])
-	# Cots and a table for whoever sheltered here, in one corner.
-	if s.area > 160.0:
-		for _n in rng.randi_range(2, 7):
-			_loose("mb_cot")
+	if s.area > 110.0:
+		_cots()
+	if s.area > 300.0:
+		_loose("mb_maptable")
+		_loose("mb_sandtable")
 	_hang("mb_emblem", 1, false)
 	_hang("mb_name", 1, false)
 	_hang("mb_command", 1, false)
 	_signs(3)
 	_hang("extinguisher", 1, false)
+
+
+## Rows of cots for whoever sheltered here, at one end of the hall, with a footlocker at some. The other end stays free.
+func _cots() -> void:
+	var d := _choose("mb_cot")
+	var size := Cat.size(rng, d)
+	var a := 0 if s.box.size.x >= s.box.size.y else 1      # the hall is long this way, the cots lie across it
+	var side := 0 if a == 0 else 1
+	var most := clampi(int(s.area / 13.0), 6, 28)
+	var step := Vector2(1.7, 2.9) if a == 0 else Vector2(2.9, 1.7)
+	var sz := Vector2(size.x, size.z) if a == 0 else Vector2(size.z, size.x)
+	var free := s.box.grow(-1.9)
+	var ranks := clampi(int(free.size[1 - a] / 2.9), 1, 4)
+	var from_far := rng.randf() < 0.5
+	var edge := (s.box.size[1 - a] - ranks * 2.9 + 0.95) * 0.5
+	var set_up := 0
+	for i in int(free.size[a] * 0.62 / 1.7):
+		for j in ranks:
+			if set_up >= most:
+				return
+			var at := free.position
+			at[a] += i * step[a] if not from_far else free.size[a] - sz[a] - i * step[a]
+			at[1 - a] = s.box.position[1 - a] + edge + j * 2.9
+			var r := Rect2(at, sz)
+			if rng.randf() < 0.1 or not _clear(r.grow(0.1)) or not _way_past(r):
+				continue
+			var n := _put(d, size, _look(d), r, side)
+			set_up += 1
+			if rng.randf() < 0.3:
+				_by(n, "mb_footlocker", 0.0, size.z * 0.5 + 0.26)
 
 
 func _motor_bay() -> void:

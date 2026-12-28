@@ -7,7 +7,12 @@ extends FireTest
 ## `--base=flight --only=BASE --shot=out.jpg --from=X,Y,HIGH --look=X,Y,HIGH`: a picture of a base with everything on its ground, in map meters.
 
 
+## What pictures of drill halls look at (--heart=mb_cot), instead of the flags.
+var _heart := ""
+
+
 func run(main: Node, args: Dictionary) -> void:
+	_heart = String(args.get("heart", ""))
 	match _what(args):
 		"ground": await _ground_of(main, args)
 		"flight": await _flight(main, args)
@@ -31,7 +36,7 @@ func _word() -> String:
 
 
 func _must() -> Dictionary:
-	return MilitaryFurnish.ARMY_MUST
+	return MilitaryFurnish.ARMY_MUST if _heart == "" else MilitaryFurnish.ARMY_MUST.merged({"mb_drill": _heart}, true)
 
 
 func _exterior() -> HospitalExterior:
@@ -40,7 +45,7 @@ func _exterior() -> HospitalExterior:
 
 ## Rows of vehicles, fences and gates: does what the data has come out in the tiles?
 func _ground_of(main: Node, args: Dictionary) -> void:
-	var world: WorldStreamer = main.streamer
+	var shared: Dictionary = WorldAssets.new().shared
 	var part := String(args.get("part", "0/1")).split("/")
 	var n := -1
 	var sum := {}
@@ -51,8 +56,11 @@ func _ground_of(main: Node, args: Dictionary) -> void:
 		if n % int(part[1]) != int(part[0]):
 			continue
 		var k := Vector2i(floori(float(h.x) / Hospital.TILE), floori(float(h.y0) / Hospital.TILE))
-		world.load_now(Vector2(k) * Hospital.TILE + Vector2.ONE * 500.0, 0)
-		var got: Dictionary = world._loaded.get(k, {})
+		var t: Dictionary = WorldStreamer._source(main.streamer.catalog, k)
+		if t.is_empty():
+			print("GROUND no map of %s" % k)
+			continue
+		var got := MapTileBuilder.build(t, MapTileBuilder.LOD_NEAR, shared)
 		var army: int = got.get("cars", []).filter(func(c): return CarCatalog.ARMY.has(c.kind) and not c.has("floor")).size()
 		var row := [h.get("cars", []).size(), army, h.get("fence", []).size(), h.get("gates", []).size(), h.get("things", []).size()]
 		print("GROUND %s %s: %d vehicles planned, %d there, %d fences, %d gates, %d things" % ([h.base, k] + row))
