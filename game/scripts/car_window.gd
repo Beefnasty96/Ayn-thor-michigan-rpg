@@ -114,7 +114,7 @@ func acts() -> Array:
 		out.append({"id": "off", "text": "Take it off" if p.begins_with("tire") or p.begins_with("door") or p in ["hood", "trunk"] else "Take it out", "level": need, "secs": rule.secs, "why": s.in_the_way(p, true, carry)})
 		var it := chosen(p)
 		if not it.is_empty() and (not p in CarState.TAPED or CarState.worth(it.get("cond", 100.0), CarState.made_of(it)) > CarState.worth(s.good(p), s.made(p))):
-			out.append({"id": "swap", "text": "Swap it for: %s   %s" % [Items.title(it).to_lower(), left(it.get("cond", 100.0))], "level": need, "secs": float(rule.secs) * 1.7, "why": s.in_the_way(p, true, carry)})
+			out.append({"id": "swap", "text": "Swap it", "new": it, "level": need, "secs": float(rule.secs) * 1.7, "why": s.in_the_way(p, true, carry)})
 		elif not p in CarState.TAPED:
 			out.append({"id": "swap", "text": "Swap it for another", "level": need, "secs": 0.0, "why": "You have no other %s at hand." % _item_name(p)})
 		else:
@@ -122,7 +122,7 @@ func acts() -> Array:
 				"why": "Duct tape makes it no better than it is." if s.good(p) >= CarState.TAPE_BEST else "You need duct tape." if not carry.has("duct_tape") else ""})
 	else:
 		var it := chosen(p)
-		out.append({"id": "on", "text": "Put in: %s   %s" % [Items.title(it).to_lower(), left(it.get("cond", 100.0))] if not it.is_empty() else "Put one in", "level": need, "secs": rule.secs,
+		out.append({"id": "on", "text": "Put it in" if not it.is_empty() else "Put one in", "new": it, "level": need, "secs": rule.secs,
 			"why": "You have no %s that fits." % _item_name(p) if it.is_empty() else s.in_the_way(p, false, carry)})
 	return out
 
@@ -333,17 +333,21 @@ func paint() -> void:
 	_says.text = CarState.says(p, its) if s.has(p) else ""
 	var need := s.level_for(p)
 	_needs.text = "Needs: %s.%s" % [", ".join(rule.tools.map(func(t): return String(Items.ALL[t].n).to_lower())),
-		"" if need == 0 else "   Best with mechanics level %d." % need]
+		"" if need == 0 else "   Best from level %d." % need]
 	var lines := []
 	var pad := EntryMenu._pad()
 	var list := acts()
 	for n in list.size():
 		var a: Dictionary = list[n]
 		var button: String = [["A", "Y"], ["E", "F"]][0 if pad else 1][n]
-		lines.append("%s   %s%s" % [button, a.text, ("   %d%%" % roundi(CarState.chance(menu.level(), a.level) * 100.0)) if a.why == "" and a.id != "tape" else ("\n      " + String(a.why)) if a.why != "" else ""])
+		lines.append("%s   %s%s" % [button, a.text, "   (%d%% chance)" % roundi(CarState.chance(menu.level(), a.level) * 100.0) if a.why == "" and a.id != "tape" else ""])
+		if not (a.get("new", {}) as Dictionary).is_empty():
+			lines.append("      %s, %s" % [Items.title(a.new), left(a.new.get("cond", 100.0))])
+		if a.why != "":
+			lines.append("      " + String(a.why))
 	var some := at_hand(p).size() if p != "engine" else 0
 	if some > 1:
-		lines.append("%s   Another part you have (%d of %d)" % ["L1  R1" if pad else "Q  Tab", posmod(which, some) + 1, some])
+		lines.append("%s   Another one you have (%d of %d)" % ["L1  R1" if pad else "Q  Tab", posmod(which, some) + 1, some])
 	_act.text = "\n".join(lines)
 	_hint.text = "%s   Close" % ("B" if pad else "Esc")
 	_top.queue_redraw()

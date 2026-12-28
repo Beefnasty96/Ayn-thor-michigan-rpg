@@ -153,7 +153,7 @@ func open(c: Car, note := "") -> void:
 	_note.text = note if note != "" else o[1]
 	_note.visible = _note.text != ""
 	var finds := c.state.finds() if not inside() else ""
-	_finds.text = "Premium parts: " + finds
+	_finds.text = "Premium parts worth taking:\n" + finds
 	_finds.visible = finds != ""
 	for l in _list.get_children():
 		_list.remove_child(l)
@@ -549,8 +549,6 @@ func _build() -> void:
 	_title = label(col, 30, Color(0.97, 0.95, 0.90))
 	_note = label(col, 22, NOTE)
 	_finds = label(col, 22, CarState.TINTS[CarState.PREMIUM])
-	_finds.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_finds.custom_minimum_size.x = 400
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
 	col.add_child(_list)

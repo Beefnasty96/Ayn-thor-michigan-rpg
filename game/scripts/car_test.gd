@@ -770,7 +770,7 @@ func _views(what: PackedStringArray) -> void:
 					var road := _road()
 					_sweep(road[0], road[1], road[2])
 					await _look_from(cam, road[0] + road[1] * 30.0, Vector3(6, 2, 6))
-					c = _put("exploder", road[0] + road[1] * 14.0, road[1])
+					c = _put("silveradont", road[0] + road[1] * 14.0, road[1])
 				if v in ["third", "seat"]:
 					player.get_on(c)
 					c.running = true
@@ -787,6 +787,7 @@ func _views(what: PackedStringArray) -> void:
 					player.set_third_person(false)
 					c.state.parts.tire_fl = 21.0
 					c.state.parts.head_r = -1.0
+					c.state.quality.merge({"tire_fl": 0, "tire_fr": 0, "battery": 2, "brake_fl": 2, "brake_fr": 2, "muffler": 2, "hood": 1, "susp_fl": 0}, true)
 					c.refresh()
 					_beside(c)
 					if v == "trunk":
@@ -799,7 +800,11 @@ func _views(what: PackedStringArray) -> void:
 						main.carry.list = [Items.make("screwdriver"), Items.make("gas_can", {"fuel": 3.4}), CarLoot.key(c.state)]
 						main.car_menu.pick("trunk")
 					elif v != "menu":
+						main.carry.list = [Items.make("lug_wrench"), Items.make("jack"), Items.make("tire", {"class": 1, "q": 2, "cond": 82}), Items.make("tire", {"class": 1, "q": 1, "cond": 96})]
 						main.car_menu.pick("work")
+						if v == "window":
+							main.car_menu.window.picked = main.car_menu.window.order.find("tire_fl")
+							main.car_menu.window.paint()
 					await _wait(1.2)
 					await _save(v)
 					main.car_menu.close()
