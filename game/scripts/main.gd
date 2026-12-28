@@ -869,6 +869,8 @@ func _take_screenshots(file: String) -> void:
 			await get_tree().process_frame
 			while streamer.interiors_pending() > 0:
 				await get_tree().process_frame
+		if wildlife.settle:
+			wildlife.settle_now()
 		RenderingServer.render_loop_enabled = true
 		for _f in 4:
 			await get_tree().process_frame

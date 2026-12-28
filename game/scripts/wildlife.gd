@@ -28,7 +28,8 @@ var busy := {}                           ## {"n", "left", "of"} while somebody i
 var settle := true                       ## false: nobody new comes (tests)
 var cost := [0.0, 0.0, 0.0]              ## milliseconds of the last frame: places, life, drawing
 
-var _patches := {}                       ## Vector2i -> {"groups": [...]}
+var _patches := {}                       ## Vector2i -> {"groups": [...], "near": are the small ones there}
+var _flocks := {}                        ## the chickens of farms and who circles in the sky: [what, which] -> {"at"}
 var _killed := {}                        ## [patch, group, number] -> true
 var _crowds := {}                        ## number of the kind -> MultiMeshInstance3D
 var _scares: Array = []                  ## [place, how loud: 1 is somebody who walks]
@@ -53,6 +54,7 @@ func setup(player_: Player, world_: WorldStreamer, bullets_: Bullets, rivals_ :=
 	rivals = rivals_
 	_rng.randomize()
 	WildlifeModels.load_all()
+	WildlifeSound.names()
 	add_to_group("wildlife")
 	world.origin_shifted.connect(_shift)
 	_blood = MultiMesh.new()
@@ -118,6 +120,11 @@ func _process(delta: float) -> void:
 	if _flyover <= 0.0 and settle:
 		_flyover = _rng.randf_range(170.0, 420.0)
 		fly_over()
+	if _crowds.size() < WildlifeModels.all.size():
+		for k in WildlifeModels.all.size():              # one per frame, before anybody is there
+			if not _crowds.has(k):
+				_crowd(k)
+				break
 	var t1 := Time.get_ticks_usec()
 	var cam := get_viewport().get_camera_3d()
 	var eye := cam.global_position if cam != null else player.global_position
@@ -160,6 +167,7 @@ func settle_now() -> void:
 func clear() -> void:
 	animals.clear()
 	_patches.clear()
+	_flocks.clear()
 	_queue.clear()
 
 
@@ -188,6 +196,9 @@ func _plan() -> void:
 	_queue = list.map(func(e): return e[1])
 	_farm_people(here)
 	_sky_people(here)
+	for n in animals:                                    # somebody travelled across the state
+		if n.p.distance_squared_to(player.global_position) > 2.6e6:
+			n.gone = true
 
 
 func _open(c: Vector2i) -> void:
@@ -208,7 +219,7 @@ func _open(c: Vector2i) -> void:
 
 
 ## The animals of a patch go, but not those that lie there dead.
-func _close(c: Variant, only_near: bool) -> void:
+func _close(c: Vector2i, only_near: bool) -> void:
 	for n in animals:
 		if n.herd.patch is Array and n.herd.patch[0] is Vector2i and n.herd.patch[0] == c and n.alive() and (not only_near or n.herd.near):
 			n.gone = true
@@ -235,8 +246,12 @@ func bring(group: Dictionary, id: Array) -> Dictionary:
 		if group.kinds.size() > 8:
 			spread *= 1.7
 		herd.roam = {"deer": 22.0, "squirrel": 11.0, "rabbit": 9.0, "hen": 7.5, "game": 18.0, "song": 9.0, "flock": 12.0, "flutter": 8.0}.get(n.manner, 10.0)
-		var found := false
-		for w in 7:
+		var found := group.has("floor")
+		if found:
+			herd.roam = group.roam
+			n.floor_y = group.floor
+			n.p = Vector3(at.x + sin(angle) * far * herd.roam, n.floor_y, at.z + cos(angle) * far * herd.roam)
+		for w in 7 if not found else 0:
 			n.p = at + Vector3(sin(angle + w * 1.9), 0, cos(angle + w * 1.9)) * spread * far * (1.0 - w * 0.12)
 			if n.p.distance_to(Vector3(player.global_position.x, n.p.y, player.global_position.z)) < 9.0:
 				continue
@@ -245,9 +260,6 @@ func bring(group: Dictionary, id: Array) -> Dictionary:
 				break
 		if not found:
 			continue
-		if group.has("floor"):
-			n.floor_y = group.floor
-			n.p.y = n.floor_y
 		n.left = n.rng.randf_range(0.0, 6.0)
 		n.goal = n.p
 		match n.manner:
@@ -325,15 +337,31 @@ func _farm_people(here: Vector2) -> void:
 					var coop: Dictionary = f.coops[q]
 					var at := Vector2(k.x * 1000.0 + coop.p.x, (k.y + 1) * 1000.0 - coop.p.y)
 					var id := ["farm", k, f.seed, q]
-					var there := _patches.has(id)
+					var there := _flocks.has(id)
 					var d := at.distance_to(here)
 					if d < Habitat.NEAR + 20.0 and not there:
 						var rng := RandomNumberGenerator.new()
 						rng.seed = hash([k.x, k.y, f.seed, q])
-						_patches[id] = {"at": at}
+						_flocks[id] = {"at": at}
 						# In front of the door and around it, in groups of their own.
 						var left: int = coop.n
 						var part := 0
+						if coop.has("barn"):
+							# Some of them are inside: in the pens of a long house, else on the floor of the coop.
+							var r: Dictionary = coop.barn.parts[0]
+							var pens: bool = coop.barn.type == "long"
+							var deep: float = (r.hw - 0.95) * 0.5 if pens else minf(r.hl, r.hw)
+							var inside: int = mini(left, coop["in"])
+							left -= inside
+							while inside > 0:
+								var some := mini(inside, 4)
+								inside -= some
+								var many := maxi(2, roundi(r.hl * 2.0 / 4.6))
+								var q2 := Vector2((rng.randi() % many + 0.5) * r.hl * 2.0 / many - r.hl, (0.95 + deep) * (1.0 if rng.randf() < 0.5 else -1.0)) if pens else Vector2.ZERO
+								var u: Vector2 = coop.p + r.u * q2.x + (r.u as Vector2).orthogonal() * q2.y
+								bring({"kinds": range(some).map(func(_q): return Habitat.HENS[rng.randi() % Habitat.HENS.size()]), "at": Vector2(k.x * 1000.0 + u.x, (k.y + 1) * 1000.0 - u.y),
+									"near": true, "seed": rng.randi(), "floor": coop.barn.floor, "roam": clampf(deep - 0.45, 0.5, 1.8)}, [id, part])
+								part += 1
 						while left > 0:
 							var some := mini(left, rng.randi_range(3, 6))
 							left -= some
@@ -341,20 +369,20 @@ func _farm_people(here: Vector2) -> void:
 							bring({"kinds": Habitat.hens(rng, some) if part == 0 else range(some).map(func(_q): return Habitat.HENS[rng.randi() % Habitat.HENS.size()]), "at": at + out, "near": true, "seed": rng.randi()}, [id, part])
 							part += 1
 					elif d > Habitat.NEAR + KEEP and there:
-						_patches.erase(id)
+						_flocks.erase(id)
 						for n in animals:
 							if n.herd.id is Array and n.herd.id[0] is Array and n.herd.id[0] == id and n.alive():
 								n.gone = true
-	for id: Variant in _patches.keys():
-		if id is Array and id[0] == "farm" and (_patches[id].at as Vector2).distance_to(here) > 400.0:
-			_patches.erase(id)
+	for id: Variant in _flocks.keys():
+		if id is Array and id[0] == "farm" and (_flocks[id].at as Vector2).distance_to(here) > 400.0:
+			_flocks.erase(id)
 
 
 func _sky_people(here: Vector2) -> void:
 	var c := world.tile_of(here)
-	for id: Variant in _patches.keys():
-		if id is Array and id[0] == "sky" and (_patches[id].at as Vector2).distance_to(here) > Habitat.ALOFT + 500.0:
-			_patches.erase(id)
+	for id: Variant in _flocks.keys():
+		if id is Array and id[0] == "sky" and (_flocks[id].at as Vector2).distance_to(here) > Habitat.ALOFT + 500.0:
+			_flocks.erase(id)
 			for n in animals:
 				if n.herd.id == id and n.alive():
 					n.gone = true
@@ -362,14 +390,14 @@ func _sky_people(here: Vector2) -> void:
 		for di in range(-1, 2):
 			var k := c + Vector2i(di, dj)
 			var id := ["sky", k]
-			if _patches.has(id) or not world._loaded.has(k):
+			if _flocks.has(id) or not world._loaded.has(k):
 				continue
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash([k.x, k.y, "sky"])
 			var at := Vector2(k.x + rng.randf_range(0.15, 0.85), k.y + rng.randf_range(0.15, 0.85)) * 1000.0
 			if at.distance_to(here) > Habitat.ALOFT:
 				continue
-			_patches[id] = {"at": at}
+			_flocks[id] = {"at": at}
 			var ground := world.height_at(at)
 			if is_nan(ground):
 				continue
@@ -1440,14 +1468,14 @@ func _bleed(n: Animal, dt: float) -> void:
 		_stain(n.p + Vector3(n.rng.randf_range(-0.12, 0.12), 0.0, n.rng.randf_range(-0.12, 0.12)), n.rng.randf_range(0.05, 0.13) * (1.0 + n.bleeds))
 
 
-func _stain(at: Vector3, wide: float) -> void:
+func _stain(at: Vector3, wide: float, level := NAN) -> void:
 	var w := world.to_world(at)
-	var y := world.height_at(w)
+	var y := world.height_at(w) if is_nan(level) else level
 	if is_nan(y):
 		return
 	var s := world.surface_at(w, at.y + 0.5)
 	var up := Vector3.UP
-	if not s.is_empty():
+	if not s.is_empty() and is_nan(level):
 		y = s[0]
 		up = s[1]
 	var side := up.cross(Vector3.FORWARD.rotated(Vector3.UP, _rng.randf() * TAU)).normalized()
@@ -1649,16 +1677,19 @@ func _in_view(planes: Array[Plane], n: Animal, d: float) -> bool:
 	return true
 
 
+func _crowd(k: int) -> MultiMeshInstance3D:
+	if not _crowds.has(k):
+		_crowds[k] = WildlifeModels.crowd(k, 16)
+		add_child(_crowds[k])
+	return _crowds[k]
+
+
 func _draw(shown: Array) -> void:
 	var count := {}
 	for n: Animal in shown:
 		var k: int = n.a.n
 		var c: int = count.get(k, 0)
-		var g: MultiMeshInstance3D = _crowds.get(k)
-		if g == null:
-			g = WildlifeModels.crowd(k, 16)
-			_crowds[k] = g
-			add_child(g)
+		var g := _crowd(k)
 		if c >= g.multimesh.instance_count:
 			g.multimesh.instance_count = c * 2           # empties it: the next frame has them all
 			count[k] = 0

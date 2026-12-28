@@ -7,7 +7,8 @@ extends RefCounted
 ## instead of MapTileBuilder, BarnInside what is in them (FarmStreamer). Always the same ones at the same places.
 ## Safe on worker threads.
 ##
-## A farm: {"id", "p": its middle, "reach", "house": a building or -1, "barns": [...], "silos": [...], "props": [...], "coops": [...]}
+## A farm: {"id", "p": its middle, "reach", "house": a building or -1, "barns": [...], "silos": [...], "props": [...],
+##   "coops": where chickens live [{"p", "n": how many, "barn": the one they live in, "in": how many of them are in there}]}
 ## A barn (also as `farm` in its building): {"bi", "type", "parts": rectangles, the biggest first, "floor", "low": the lowest ground
 ##   round it, "wall", "trim", "roof": colours, "metal": sheet metal instead of boards and shingles, "old": 0 to 1, "seed"}
 ## A rectangle: {"c": middle, "u": along its long side, "hl", "hw": half its length and width, "in", "out": sides with doors, see _place}. In the space of a barn x runs
@@ -567,10 +568,10 @@ static func furnish(t: Dictionary, yards: Dictionary, occ: Dictionary) -> void:
 					beside.call((old + cows)[0], "round_bales" if rng.randf() < 0.8 else "bales", 2.0, 16.0)
 		# Where the chickens live: at their coop, else in the yard behind the house.
 		for b: Dictionary in coops:
-			f.coops.append({"p": b.parts[0].c, "n": rng.randi_range(5, 14)})
+			f.coops.append({"p": b.parts[0].c, "n": rng.randi_range(5, 14), "barn": b, "in": 3})
 		for b: Dictionary in f.barns:
 			if b.type == "long" and int(b.seed) % 5 < 3:
-				f.coops.append({"p": b.parts[0].c, "n": rng.randi_range(12, 26), "barn": b.id})
+				f.coops.append({"p": b.parts[0].c, "n": rng.randi_range(14, 26), "barn": b, "in": 12})
 		if f.coops.is_empty() and f.house >= 0 and rng.randf() < 0.55:
 			f.coops.append({"p": (f.barns[0].parts[0].c as Vector2).lerp(f.home, 0.3), "n": rng.randi_range(3, 9)})
 
