@@ -7,10 +7,11 @@ extends RefCounted
 ## each corner says in its color which piece's picture it takes. All pictures are layers of one small texture.
 ## Bodies that look the same share their mesh. Zombies' looks are sewn ahead, on another thread.
 
-const SLOTS := ["hat", "face", "neck", "top", "outer", "bottom", "feet", "hands", "back"]
-const SLOT_NAMES := {"hat": "Hat", "face": "Face", "neck": "Neck", "top": "Shirt", "outer": "Jacket", "bottom": "Pants", "feet": "Shoes", "hands": "Gloves", "back": "Bag"}
-const SKIN := 1023                   ## in place of a layer: the body's own picture
-const LOOKS := 40                    ## so many for each kind of zombie; after that they come round again
+## Where a piece goes: "arms" and "legs" are guards and warmers over the sleeves and the pants.
+const SLOTS := ["hat", "face", "neck", "under", "top", "outer", "arms", "hands", "bottom", "legs", "feet", "back"]
+const SKIN := 4095                   ## in place of a layer: the body's own picture
+const LOOSE := 16                    ## added to the high byte of a layer: this corner hangs free. character.gdshader knows both
+const LOOKS := 40                    ## so many for each kind of zombie; then the first come again, or a new one if there was time to make it
 const STOCK := 3                     ## looks sewn before they are needed, for each kind
 const KEEP := 150                    ## meshes kept for the next one who wears the same
 const SINK := 0.010                  ## what lies under cloth moves in this far, or it would poke through in a bend
@@ -19,10 +20,15 @@ const START := {
 	"woman": {"top": "gray_hoodie", "bottom": "slim_black_jeans", "feet": "red_canvas_high_tops", "hair": "long", "hair_color": "dark brown"},
 }
 ## Too thick to wear a close jacket over.
-const THICK := ["sweater", "hoodie", "turtleneck", "long_dress", "gown"]
+const THICK := ["sweater", "hoodie", "turtleneck", "long_dress", "gown", "quarter_zip", "big_jersey", "sweater_dress", "ball_gown", "maxi_dress", "tunic", "coveralls"]
 ## How much farther out bags hang over these, meters.
-const BULK := {"tee": 0.006, "tee_long": 0.006, "tee_v": 0.006, "polo": 0.006, "shirt": 0.008, "shirt_short": 0.008, "sweater": 0.016, "hoodie": 0.020, "shirt_open": 0.018, "jacket": 0.024, "jacket_open": 0.026, "zip_hoodie": 0.022, "blazer": 0.022, "coat": 0.034, "short_coat": 0.034, "puffer": 0.050, "puffer_vest": 0.046}
-const ROOMY := ["puffer", "puffer_vest", "coat", "short_coat", "vest_open"]
+const BULK := {"tee": 0.006, "tee_long": 0.006, "tee_v": 0.006, "polo": 0.006, "shirt": 0.008, "shirt_short": 0.008, "sweater": 0.016, "hoodie": 0.020, "shirt_open": 0.018, "jacket": 0.024, "jacket_open": 0.026, "zip_hoodie": 0.022, "blazer": 0.022, "coat": 0.034, "short_coat": 0.034, "puffer": 0.050, "puffer_vest": 0.046,
+	"tunic": 0.008, "big_jersey": 0.022, "quarter_zip": 0.018, "sweater_dress": 0.014, "coveralls": 0.020, "bomber": 0.030, "cardigan": 0.022, "sweater_vest": 0.014, "long_puffer": 0.050, "fur_coat": 0.048, "robe": 0.034, "poncho": 0.050,
+	"big_suit": 0.040, "shoulder_pads": 0.050, "heavy_vest": 0.040, "cuirass": 0.034, "chest_guard": 0.012, "snow_bibs": 0.024}
+const ROOMY := ["puffer", "puffer_vest", "coat", "short_coat", "vest_open", "long_puffer", "fur_coat", "robe", "poncho", "big_suit", "shoulder_pads", "chest_guard", "heavy_vest", "cuirass"]
+const BIBS := ["overalls", "snow_bibs"]        ## pants with a front: only something roomy goes over them
+const NO_HAIR := ["hood", "balaclava", "full_helmet", "head_scarf", "veil", "do_rag", "shower_cap", "cage_helmet"]      ## nothing of it shows
+const OVER_HAIR := ["headband", "animal_ears", "bunny_ears", "antlers", "earmuffs", "head_lamp", "visor"]                ## it isn't pressed flat
 
 
 ## What one piece is made of. Numbers of corners and triangles are its own.
@@ -41,8 +47,9 @@ class Shape:
 	var firm := 0                        ## corners from here on hang free: hair, skirts, bags, brims
 
 
-static var items := {}               ## id -> {name, shape, slot, over, layer, lb, warm, tags, sex}
+static var items := {}               ## id -> {name, shape, slot, over, layer, lb, made, r, bite, scratch, tags, sex}
 static var _all := {}                ## the whole catalog
+static var _by_slot := {}            ## slot -> its pieces
 static var _data: PackedByteArray
 static var _shapes := {}
 static var _made := {}               ## look -> mesh
@@ -60,14 +67,16 @@ static func catalog() -> Dictionary:
 			i.layer = int(i.layer)
 			i.over = int(i.over)
 			items[i.id] = i
+			(_by_slot.get_or_add(i.slot, []) as Array).append(i)
 	return _all
 
 
 ## Pieces for a slot that this kind of body would wear, in the catalog's order. With `tags`, only those with one of them.
 static func pieces(slot: String, woman: bool, tags := PackedStringArray()) -> Array:
 	var out := []
-	for i: Dictionary in catalog().items:
-		if i.slot == slot and (i.sex == "" or (i.sex == "w") == woman) and (tags.is_empty() or i.tags.any(func(t): return t in tags)):
+	catalog()
+	for i: Dictionary in _by_slot.get(slot, []):
+		if (i.sex == "" or (i.sex == "w") == woman) and (tags.is_empty() or i.tags.any(func(t): return t in tags)):
 			out.append(i)
 	return out
 
@@ -81,11 +90,6 @@ static func pounds(outfit: Dictionary) -> float:
 	return SLOTS.reduce(func(sum, s): return sum + (float(items[outfit[s]].lb) if outfit.has(s) else 0.0), 0.0)
 
 
-static func warmth(outfit: Dictionary) -> float:
-	catalog()
-	return SLOTS.reduce(func(sum, s): return sum + (float(items[outfit[s]].warm) if outfit.has(s) else 0.0), 0.0)
-
-
 ## Clothes someone could have had on that day.
 static func random_outfit(kind: String, rng: RandomNumberGenerator, theme := "") -> Dictionary:
 	var c := catalog()
@@ -96,7 +100,7 @@ static func random_outfit(kind: String, rng: RandomNumberGenerator, theme := "")
 		theme = names[rng.rand_weighted(PackedFloat32Array(names.map(func(t): return float(c.themes[t].weight))))]
 	var t: Dictionary = c.themes[theme]
 	var out := {}
-	for slot: String in ["top", "bottom", "feet", "outer", "hat", "face", "neck", "hands", "back"]:
+	for slot: String in ["top", "bottom", "under", "feet", "outer", "hat", "face", "neck", "hands", "arms", "legs", "back"]:
 		if not t.has(slot) or rng.randf() > float(t[slot][0]):
 			continue
 		var from := pieces(slot, woman, String(t[slot][1]).split(" "))
@@ -110,10 +114,13 @@ static func random_outfit(kind: String, rng: RandomNumberGenerator, theme := "")
 					var same := from.filter(func(i): return String(i.name).begins_with(color))
 					from = same if not same.is_empty() else from
 			"outer":
-				if top.get("shape", "") in THICK or items.get(out.get("bottom", ""), {}).get("shape", "") == "overalls":
+				if top.get("shape", "") in THICK or items.get(out.get("bottom", ""), {}).get("shape", "") in BIBS:
 					from = from.filter(func(i): return i.shape in ROOMY)
 			"neck":
 				if top.get("shape", "") in ["hoodie", "turtleneck"]:
+					continue
+			"face":                                                     # a helmet with a visor leaves no room
+				if items.get(out.get("hat", ""), {}).get("shape", "") in ["full_helmet", "cage_helmet"]:
 					continue
 		if not from.is_empty():
 			out[slot] = from[rng.randi() % from.size()].id
@@ -171,6 +178,10 @@ static func stock_up(kind: String) -> void:
 	_lock.lock()
 	var have: int = (_looks.get_or_add(kind, []) as Array).size() + _sewing.get(kind, 0)
 	var want := mini(_next.get(kind, 0) + STOCK, LOOKS) - have
+	var again := -1                      # with all of them made, the one just worn gives way to a new one
+	if have >= LOOKS and _sewing.get(kind, 0) < 2:
+		again = posmod(int(_next.get(kind, 0)) - 1, LOOKS)
+		want = 1
 	if want > 0:
 		_sewing[kind] = _sewing.get(kind, 0) + want
 	_lock.unlock()
@@ -179,7 +190,10 @@ static func stock_up(kind: String) -> void:
 			var look := _think_up(kind)
 			mesh(kind, look.outfit, look.worn, look.seed)
 			_lock.lock()
-			_looks[kind].append(look)
+			if again >= 0 and again < _looks[kind].size():
+				_looks[kind][again] = look
+			else:
+				_looks[kind].append(look)
 			_sewing[kind] -= 1
 			_lock.unlock())
 
@@ -239,11 +253,12 @@ static func _sew(kind: String, outfit: Dictionary, worn: float, seed_: int) -> A
 	for slot: String in SLOTS:
 		if outfit.has(slot):
 			var i: Dictionary = items[outfit[slot]]
-			var w := worn * rng.randf_range(0.45, 1.0) * (0.35 if slot in ["feet", "hat", "face", "back", "hands"] else 1.0)
+			var w := worn * rng.randf_range(0.45, 1.0) * (0.35 if slot in ["feet", "hat", "face", "back", "hands", "arms", "legs"] else 1.0)
 			on.append([i.over, i.shape, i.layer, w, bulk if slot == "back" else 0.0])
 	on.sort_custom(func(a, b): return a[0] < b[0])
-	if outfit.has("hair") and c.hair.has(outfit.hair):
-		on.push_front([0, "hair_%s%s" % [outfit.hair, "_hat" if outfit.has("hat") and items[outfit.hat].shape != "headband" else ""], int(c.hair_colors[outfit.hair_color]), 0.0, 0.0])
+	var hat: String = items[outfit.hat].shape if outfit.has("hat") else ""
+	if outfit.has("hair") and c.hair.has(outfit.hair) and not hat in NO_HAIR:
+		on.push_front([0, "hair_%s%s" % [outfit.hair, "_hat" if hat != "" and not hat in OVER_HAIR else ""], int(c.hair_colors[outfit.hair_color]), 0.0, 0.0])
 	on.push_front([0, "body", SKIN, 0.0, 0.0])
 	var hidden := PackedByteArray()      # triangles of the skin that something farther out covers
 	hidden.resize(int(c.shapes.body.tris))
@@ -262,8 +277,9 @@ static func _sew(kind: String, outfit: Dictionary, worn: float, seed_: int) -> A
 		var layer: int = on[q][2]
 		var p: PackedVector3Array = s.points[body]
 		var out: float = on[q][4]
+		var tight := 0.016 if outfit.has("outer") and on[q][1] in BIBS else 0.0      # straps lie flat below a jacket
 		var look := Color((layer & 255) / 255.0, (layer >> 8) / 255.0, on[q][3], fposmod(seed_ * 0.137 + layer * 0.31, 1.0))
-		var free := Color(look.r, ((layer >> 8) + 4) / 255.0, look.b, look.a)
+		var free := Color(look.r, ((layer >> 8) + LOOSE) / 255.0, look.b, look.a)
 		var number := PackedInt32Array()
 		number.resize(p.size())
 		number.fill(-1)
@@ -276,7 +292,7 @@ static func _sew(kind: String, outfit: Dictionary, worn: float, seed_: int) -> A
 				if number[i] < 0:
 					number[i] = v.size()
 					var loose := i >= s.firm
-					v.append(p[i] + s.normals[i] * (-SINK if not loose and deep[s.skin[i]] == 1 else out))
+					v.append(p[i] + s.normals[i] * (-SINK if not loose and deep[s.skin[i]] == 1 else out - (tight if loose else 0.0)))
 					n.append(s.normals[i])
 					uv.append(s.uv[i])
 					uv2.append(s.uv2[i])

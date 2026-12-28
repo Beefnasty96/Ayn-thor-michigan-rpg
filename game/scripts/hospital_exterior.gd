@@ -141,7 +141,7 @@ func _name_places(h: Dictionary, wings: Array, plans: Array) -> Array:
 			continue
 		var ring := InteriorBuilder._ring(b)
 		var area := InteriorBuilder._signed_area(ring)
-		var wall := float(b.t) - float(b.hosp.z)
+		var wall := _wall_top(b) - float(b.hosp.z)
 		var ground := float(plans[bi].get("facade", {}).get("floor", b.hosp.z))
 		for q in ring.size():
 			var a := ring[q]
@@ -179,7 +179,7 @@ func _name_places(h: Dictionary, wings: Array, plans: Array) -> Array:
 					var mid: float = (free[0] + free[1]) * 0.5
 					# Large, high up, to the front, in one line; over windows only if there is no other place.
 					var score := size * 11.0 + minf(wall, 46.0) * 0.5 + 9.0 * facing + (1.5 if lines.size() == 1 else 0.0) \
-						- maxf(float(b.t) - 0.30 - tall * 0.5 - y, 0.0) * 0.5 - (40.0 if covers else 0.0)
+						- maxf(_wall_top(b) - 0.30 - tall * 0.5 - y, 0.0) * 0.5 - (40.0 if covers else 0.0)
 					found.append([score, a + e * mid, out, y, size, lines, most, tall, bi, q, mid, covers])
 	found.sort_custom(func(a, b): return a[0] > b[0])
 	var done := []
@@ -195,7 +195,7 @@ func _name_places(h: Dictionary, wings: Array, plans: Array) -> Array:
 ## Heights at which a name could be on a wall: [height of its letters at most, height, whether that is its upper edge or its middle,
 ## whether it covers windows there]. Under the roof, there between two columns of windows, or in a strip of wall over a row of them.
 func _strips(b: Dictionary, plan: Dictionary, q: int, high: float, rows: float) -> Array:
-	var top := float(b.t) - 0.30
+	var top := _wall_top(b) - 0.30
 	var look: Dictionary = plan.get("facade", {})
 	if look.is_empty() or int(look.walls[q].n) == 0:
 		return [[high, top, true, false]]
@@ -235,6 +235,11 @@ func _taken(plan: Dictionary, q: int) -> Array[Rect2]:
 
 ## Roofs and signs over the entrances: how far they go to both sides, and how high.
 const OVER_DOORS := {"main": [4.7, 4.1], "er": [6.1, 4.8]}
+
+
+## Up to where the walls of a building go: under a pitched roof to its lower edge.
+static func _wall_top(b: Dictionary) -> float:
+	return float(b.e) if b.has("g") else float(b.t)
 
 
 ## The longest piece of a stretch of wall [from, to] that has none of these between two heights.

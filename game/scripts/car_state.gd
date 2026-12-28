@@ -91,6 +91,7 @@ var rust := 0.0                      ## 0 to 1, as all of these
 var dust := 0.0
 var blood := 0.0
 var dents := [0.0, 0.0, 0.0, 0.0]    ## front, rear, left, right: 0 to 4
+var load: Array = []                 ## what stands in the bed or in the back: {"it", "at": where, in the space of the car}, see Laid
 var trunk: Array = []
 var glove: Array = []
 var touched := false                 ## something was done to it, so it has to be remembered
@@ -388,8 +389,13 @@ func finds() -> String:
 	return ", ".join(out) + (" and more" if all.size() > 3 else "")
 
 
+## Pounds of what stands in the back.
+func load_weight() -> float:
+	return load.reduce(func(sum, r): return sum + Items.weight(r.it), 0.0)
+
+
 func weight_in() -> float:
-	return Items.weight_of(trunk) + Items.weight_of(glove) + fuel * Items.FUEL_LB
+	return Items.weight_of(trunk) + load_weight() + Items.weight_of(glove) + fuel * Items.FUEL_LB
 
 
 # ------------------------------------------------------------------ damage

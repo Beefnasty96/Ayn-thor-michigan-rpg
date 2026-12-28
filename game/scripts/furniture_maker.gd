@@ -21,7 +21,14 @@ const St = preload("res://scripts/furniture_styles.gd")
 var containers: Array = []
 var rng := RandomNumberGenerator.new()
 var pieces := 0
-## What was made: {"d": design, "s": size, "l": look, "r": seed, "at", "box"}: enough to make it again (ItemLooks).
+## What others left of the goods and things (null: all of it). Set for a room before its furniture is made.
+var sack: Ransack
+var _whole := false                  ## the piece being made is a thing itself
+var _held := 0                       ## containers there were when the last thing was begun
+var _holes: Array[AABB] = []         ## where things were taken from this piece: what lay on them went, too
+var _stretches: Array = []                ## what the last row of goods became: [[from, to, its entry in "goods" or null], ...]
+## What was made: {"d": design, "s": size, "l": look, "r": seed, "at", "box", and "fate" if others were here first}: enough to make it again (ItemLooks), and "v", where it is
+## in the buffers.
 var made: Array[Dictionary] = []
 var _d: Dictionary                   ## design being built
 var _l: Dictionary                   ## its look
@@ -44,6 +51,14 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 	pieces += 1
 	made.append({"d": String(design.id), "s": size, "l": look, "r": seed_, "at": where, "box": AABB(Vector3.ZERO, size).grow(0.12)})
 	var first := things.size()
+	var from := _ends()
+	_count = 0
+	_whole = design.has("item")
+	_holes = []
+	_stretches = []
+	if sack != null:
+		sack.piece(seed_)
+		made[-1]["fate"] = sack.fate
 	detail(false)
 	if design.has("item"):
 		thing(design.id)                 # all of it can be carried away
@@ -54,14 +69,19 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 	call("_" + String(design.k))
 	detail(false)
 	if design.get("bump", true) and not design.get("own", false) and not (design.has("hang") and size.z < 0.27):
-		bump(0, _w, 0, minf(_h, 2.2) if not design.has("solid_h") else float(design.solid_h), 0, _dp)
+		bump(0, _w, 0, minf(_h, 2.2) if not design.has("solid_h") else 0.30 if look.has("bare") else float(design.solid_h), 0, _dp)
 	if not design.has("hang") and design.get("shade", true):
 		shade(0, _w, 0, _dp)
 	if design.has("item"):
 		done()
 	for n in range(first, things.size()):
-		things[n]["n"] = n - first
 		things[n]["of"] = made.size() - 1
+	made[-1]["v"] = from + _ends()
+
+
+## How much there is in the buffers, in the order of FurnitureKit.things' "v".
+func _ends() -> PackedInt32Array:
+	return PackedInt32Array([main.v.size(), main.idx.size(), fine.v.size(), fine.idx.size(), shadow.v.size(), solid.size()])
 
 
 ## Register a container. part: "freezer" ... (from the design's `parts`), share: of the design's pounds.
@@ -77,6 +97,8 @@ func _container(part: String, share: float, box_: AABB) -> void:
 func goods(kind: String, from: int, x0: float, x1: float, n := 0, per := 1.0, also := false) -> void:
 	if _deep > 0 or _b.v.size() <= from:
 		return
+	if not also and n <= 0:
+		n = maxi(1, roundi((x1 - x0) / ItemKinds.wide(kind)))
 	var best := {}
 	for q in range(containers.size() - 1, -1, -1):
 		var c: Dictionary = containers[q]
@@ -84,19 +106,120 @@ func goods(kind: String, from: int, x0: float, x1: float, n := 0, per := 1.0, al
 			break
 		if best.is_empty() or (c.box as AABB).grow(0.05).has_point((c.at as Transform3D).affine_inverse() * _b.v[from]):
 			best = c
-	if best.is_empty():
+	if sack != null:
+		_leftovers(best, kind, from, x0, x1, n, per, also)
+		return
+	if best.is_empty() or (also and not best.has("goods")):
 		return
 	if not best.has("goods"):
-		if also:
-			return
 		best["goods"] = []
 	if also:
 		kind = best.goods[-1].k
-	elif n <= 0:
-		n = maxi(1, roundi((x1 - x0) / ItemKinds.wide(kind)))
 	best.goods.append({"k": kind, "n": n if not also else int(best.goods[-1].n), "at": at, "x": [x0, x1], "part": 1 if _b == fine else 0, "v": [from, _b.v.size()], "per": per})
 	if also:
 		best.goods[-1]["also"] = true
+
+
+## goods() where others have been: of what was drawn since `from` only some stretches stay, each a row of its own.
+func _leftovers(best: Dictionary, kind: String, from: int, x0: float, x1: float, n: int, per: float, also: bool) -> void:
+	var b := _b
+	if not also:
+		var home: Transform3D = made[-1].at
+		var y := (home.affine_inverse() * b.v[from]).y
+		_stretches = sack.spans(kind, [roundi(y * 20.0), at.basis.z.dot(home.basis.z) > 0.0], x0, x1)
+		if not best.is_empty():
+			if not best.has("goods"):
+				best["goods"] = []
+				best["sold"] = []
+			if not kind in best.sold:
+				best.sold.append(kind)               # some of it may lie on the floor
+	var tri := b.idx.size()
+	while tri > 0 and b.idx[tri - 1] >= from:
+		tri -= 1
+	var v := b.v.slice(from)
+	var nrm := b.n.slice(from)
+	var c := b.c.slice(from)
+	var uv := b.uv.slice(from)
+	var idx := b.idx.slice(tri)
+	b.cut(from, tri)
+	var back := at.affine_inverse()
+	for r: Array in _stretches:
+		var first := b.v.size()
+		for q in v.size():
+			var p := back * v[q]
+			var x := clampf(p.x, r[0], r[1])
+			b.uv.append(uv[q] + Vector2((x - p.x) * per, 0.0))
+			p.x = x
+			b.v.append(at * p)
+		b.n.append_array(nrm)
+		b.c.append_array(c)
+		for q in idx:
+			b.idx.append(q - from + first)
+		if best.is_empty():
+			continue
+		var e := {"k": kind, "at": at, "x": [r[0], r[1]], "part": 1 if b == fine else 0, "v": [first, b.v.size()], "per": per}
+		if not also:
+			e["n"] = maxi(1, roundi(n * (float(r[1]) - float(r[0])) / maxf(x1 - x0, 0.01)))
+			best.goods.append(e)
+			r.append(e)
+		elif r.size() > 2:
+			e.k = r[2].k
+			e["n"] = r[2].n
+			e["also"] = true
+			best.goods.insert(best.goods.find(r[2]) + 1, e)
+
+
+## Is this part of something still there? For what is drawn full of things without being a row of goods. what: as in goods().
+func still(what: String, n: Variant) -> bool:
+	return sack == null or sack.left(what, n)
+
+
+## A shelf that is one flat picture: n things of a kind side by side.
+func printed(what: String, n: int, x0: float, x1: float, y0: float, y1: float, z: float, col: Color) -> void:
+	var since := _b.v.size()
+	print_front(x0, x1, y0, y1, z, col)
+	goods(what, since, x0, x1, n, 1.0 / maxf(x1 - x0, 0.01))
+
+
+## How much of a heap that holds(what, n) is still there, 0 to 1.
+func heaped(what: String, n: int) -> float:
+	if sack == null:
+		return 1.0
+	var some := 0
+	for q in n:
+		some += 1 if sack.left(what, q) else 0
+	return float(some) / n
+
+
+func thing(id: String, more := {}) -> void:
+	if _deep == 0:
+		_held = containers.size()
+	super(id, more)
+
+
+func _is_gone(t: Dictionary, from: PackedInt32Array) -> bool:
+	if sack == null or _whole or containers.size() != _held:
+		return false
+	var v := main.v if main.v.size() > from[0] else fine.v
+	var back: Transform3D = (made[-1].at as Transform3D).affine_inverse()
+	var here := AABB(back * v[from[0] if main.v.size() > from[0] else from[2]], Vector3.ZERO)
+	for q in range(from[0], main.v.size()):
+		here = here.expand(back * main.v[q])
+	for q in range(from[2], fine.v.size()):
+		here = here.expand(back * fine.v[q])
+	var gone := not sack.left(t.id, t.n)
+	for o in _holes:
+		if gone:
+			break
+		# It stood on something that is gone.
+		var mid := here.get_center()
+		gone = absf(here.position.y - o.end.y) < 0.03 and mid.x > o.position.x and mid.x < o.end.x and mid.z > o.position.z and mid.z < o.end.z
+	if gone:
+		_holes.append(here)
+		if not made[-1].has("lost"):
+			made[-1]["lost"] = {}
+		made[-1].lost[int(t.n)] = true
+	return gone
 
 
 func _opt(key: String, other: Variant) -> Variant:
@@ -589,11 +712,22 @@ func _goods(kind: String, x0: float, x1: float, y: float, room: float, z0: float
 
 
 ## So many things of a kind are in the container made last, where they can't be seen one by one. See goods().
-func holds(kind: String, n: int) -> void:
+## parts: they are drawn in so many parts, each there as long as still(kind, 1000 + its number) says so.
+func holds(kind: String, n: int, parts := 0) -> void:
 	if containers.is_empty() or containers[-1].piece != made.size() - 1 or n <= 0:
 		return
 	if not containers[-1].has("goods"):
 		containers[-1]["goods"] = []
+	if sack != null:
+		if not containers[-1].has("sold"):
+			containers[-1]["sold"] = []
+		containers[-1].sold.append(kind)
+		var some := 0
+		for q in n:
+			some += 1 if sack.left(kind, q if parts == 0 else 1000 + q * parts / n) else 0
+		n = some
+		if n == 0:
+			return
 	containers[-1].goods.append({"k": kind, "n": n, "at": at, "x": [0.0, 1.0], "part": 0, "v": [0, 0]})
 
 
@@ -1573,6 +1707,12 @@ func _bed() -> void:
 		_carcass(0, _w, 0, _h, 0, z0 - 0.02, String(_d.shelves))
 	else:
 		_headboard(head, c)
+	if _l.has("bare"):
+		# Somebody took the mattress: slats.
+		for q in 9:
+			var z := lerpf(z0 + 0.10, _dp - 0.12, q / 8.0)
+			box(0.03, _w - 0.03, y1 - 0.05, y1 - 0.03, z - 0.045, z + 0.045, Color(0.74, 0.60, 0.42, K.PINE / 255.0))
+		return
 	# Mattress, covers, pillows.
 	var w1 := _w - 0.03
 	soft(0.03, w1, y1 - 0.08, 0.52, z0 + 0.01, _dp - 0.03, 0.05, sheet)
@@ -1585,6 +1725,20 @@ func _bed() -> void:
 		inside(Transform3D(Basis(Vector3.RIGHT, 0.22), Vector3(0, 0.50, z0 + 0.06)), func(): soft(a, b, 0.0, 0.15, 0.0, 0.40, 0.065, sheet.lightened(0.08)))
 	if rng.randf() < 0.45:
 		soft(0.0 - 0.008, _w + 0.008, 0.26, 0.58, _dp - 0.62, _dp - 0.14, 0.055, _cloth())
+
+
+## Only the mattress, with its sheet, blanket and pillows: to lay on any floor, or in the back of a truck.
+func _loose_mattress() -> void:
+	var bedding: Color = _l.bedding
+	var sheet: Color = _l.sheet
+	soft(0.02, _w - 0.02, 0.0, _h, 0.0, _dp - 0.02, 0.05, sheet)
+	soft(0.0, _w, 0.05, _h + 0.03, 0.58, _dp, 0.05, bedding)
+	soft(0.0, _w, _h - 0.05, _h + 0.045, 0.50, 0.72, 0.04, sheet.lightened(0.05))
+	var n := 1 if _w < 1.25 else 2
+	for q in n:
+		var a := lerpf(0.04, _w - 0.04, float(q) / n) + 0.02
+		var b := lerpf(0.04, _w - 0.04, float(q + 1) / n) - 0.02
+		soft(a, b, _h - 0.01, _h + 0.12, 0.05, 0.44, 0.06, sheet.lightened(0.08))
 
 
 func _headboard(head: String, c: Color) -> void:
@@ -1741,21 +1895,8 @@ func _plant() -> void:
 	var pr := _w * 0.30
 	turned(x, z, [Vector2(pr * 0.72, 0), Vector2(pr, ph), Vector2(pr * 1.06, ph), Vector2(pr * 1.06, ph * 0.92)], 12, pot)
 	turned(x, z, [Vector2(pr, ph * 0.93), Vector2(0, ph * 0.93)], 12, Color(0.16, 0.11, 0.08, K.CARDBOARD / 255.0))
-	var green := Color(St.pick(rng, [Color(0.24, 0.40, 0.20), Color(0.32, 0.46, 0.24), Color(0.20, 0.34, 0.24), Color(0.42, 0.50, 0.26), Color(0.52, 0.44, 0.26)]), K.PAINT / 255.0)
-	var leaves := 14 if _h > 0.6 else 9
-	var up := rng.randf() < 0.4
-	for q in leaves:
-		var a := TAU * q * 0.382
-		var r := _w * 0.5 * rng.randf_range(0.6, 1.0) * (0.45 if up else 1.0)
-		var top := lerpf(ph, _h, rng.randf_range(0.45, 1.0))
-		var d := Vector3(cos(a), 0, sin(a))
-		var s := Vector3(-d.z, 0, d.x) * (_w * (0.05 if up else 0.10))
-		var o := Vector3(x, ph * 0.9, z)
-		var m := o + d * r * 0.45 + Vector3.UP * (top - ph) * 0.85
-		var tip := o + d * r + Vector3.UP * (top - ph) * (1.0 if up else 0.62)
-		var c := green.lightened(rng.randf_range(0.0, 0.14))
-		quad(o - s * 0.25, o + s * 0.25, m + s, m - s, d.cross(s).normalized(), c, Vector2.ZERO, Vector2(0.05, 0), Vector2(0.05, 0.2), Vector2(0, 0.2))
-		quad(m - s, m + s, tip + s * 0.1, tip - s * 0.1, (Vector3.UP + d * 0.4).normalized(), c, Vector2.ZERO, Vector2(0.05, 0), Vector2(0.05, 0.2), Vector2(0, 0.2))
+	var kind: String = St.pick(rng, IndoorPlants.BIG if _h > 0.6 else IndoorPlants.SMALL)
+	IndoorPlants.grow(self, rng, kind, Vector3(x, ph * 0.93, z), _w * 0.5, _h - ph * 0.93)
 
 
 ## Framed prints, mirrors and clocks.

@@ -2,11 +2,17 @@ class_name ClothesMenu
 extends CanvasLayer
 ## What the player wears, the third page of the character screen (CharacterScreen, START or K): shows them from the front,
 ## with a list of what is on each part of the body. All clothes are there to try until they can be found in the world.
+## Below the list: what the picked piece is made of, how warm it is and what it keeps out, and what all of them do together.
 ##   D-pad or left stick   up and down: which part, left and right: the next piece (hold to go on)
 ##   LT / RT   the next kind of piece      X   something at random      B or START   close
 
-const ROWS := [["hair", "Hair"], ["hair_color", "Hair color"], ["hat", "Hat"], ["face", "Face"], ["neck", "Neck"], ["top", "Shirt"], ["outer", "Jacket"], ["bottom", "Pants"],
-	["feet", "Shoes"], ["hands", "Gloves"], ["back", "Bag"]]
+const ROWS := [["hair", "Hair"], ["hair_color", "Hair color"], ["hat", "Hat"], ["face", "Face"], ["neck", "Neck"], ["top", "Shirt"], ["outer", "Jacket"], ["under", "Underwear"],
+	["arms", "Arm guards"], ["hands", "Gloves"], ["bottom", "Pants"], ["legs", "Leg guards"], ["feet", "Shoes"], ["back", "Bag"]]
+## The table of the body: heading, parts.
+const BODY := [["Head", ["head"]], ["Neck", ["neck"]], ["Chest", ["chest"]], ["Belly", ["belly"]], ["Groin", ["groin"]], ["Arm", ["upper_arm_l", "upper_arm_r"]], ["Forearm", ["forearm_l", "forearm_r"]],
+	["Hand", ["hand_l", "hand_r"]], ["Thigh", ["thigh_l", "thigh_r"]], ["Shin", ["lower_leg_l", "lower_leg_r"]], ["Foot", ["foot_l", "foot_r"]]]
+const BARE := Color(0.80, 0.42, 0.34)
+const SAFE := Color(0.55, 0.80, 0.46)
 const PLAIN := Color(0.93, 0.91, 0.86)
 const PICKED := Color(0.13, 0.11, 0.08)
 const AWAY := 2.35                   ## the camera, from the player, meters
@@ -20,7 +26,9 @@ var _camera: Camera3D
 var _turn := 0.0
 var _menu: PanelContainer
 var _list: VBoxContainer
-var _sum: Label
+var _piece: Label                    ## about the picked piece
+var _sum: Label                      ## about all of them
+var _table := []                     ## [warm, bites, scratches], each a label for every column of BODY
 var _held := ""                      ## the direction that is held, and how long until it goes on
 var _again := 0.0
 var _asleep := 0
@@ -241,8 +249,8 @@ func _paint() -> void:
 		box.set_corner_radius_all(5)
 		box.content_margin_left = 14
 		box.content_margin_right = 14
-		box.content_margin_top = 4
-		box.content_margin_bottom = 4
+		box.content_margin_top = 2
+		box.content_margin_bottom = 2
 		line.add_theme_stylebox_override("panel", box)
 		var parts := line.get_child(0).get_children()
 		var text := "None"
@@ -254,7 +262,29 @@ func _paint() -> void:
 		for p: Label in parts:
 			p.add_theme_color_override("font_color", PICKED if i == picked else PLAIN)
 		(parts[1] as Label).modulate.a = 1.0 if id != "" or i == picked else 0.45
-	_sum.text = "%.1f lb     warmth %d" % [Wardrobe.pounds(player.body.outfit), roundi(Wardrobe.warmth(player.body.outfit))]
+	_paint_numbers()
+
+
+func _paint_numbers() -> void:
+	var o: Dictionary = player.body.outfit
+	var row: String = ROWS[picked][0]
+	_piece.text = " "
+	if row in Wardrobe.SLOTS:
+		_piece.text = "Nothing there"
+		if o.has(row):
+			var i: Dictionary = Wardrobe.items[o[row]]
+			_piece.text = "%s, %.1f lb     R %.2f     stops %d %% of bites, %d %% of scratches" % [Wardrobe.catalog().materials[i.made], i.lb, i.r, i.bite, i.scratch]
+	_sum.text = "All together: %.1f lb,  R %.1f,  warm enough down to %d °F" % [Wardrobe.pounds(o), ClothesGuard.insulation(o), roundi(ClothesGuard.warm_to(o))]
+	for k in BODY.size():
+		var parts: Array = BODY[k][1]
+		var mean := func(f: Callable) -> float: return parts.reduce(func(sum, p): return sum + float(f.call(p)), 0.0) / parts.size()
+		var r: float = mean.call(func(p): return ClothesGuard.insulation(o, p))
+		var bites: float = mean.call(func(p): return ClothesGuard.stops(o, p, true))
+		var claws: float = mean.call(func(p): return ClothesGuard.stops(o, p, false))
+		for n in 3:
+			var l: Label = _table[n][k]
+			l.text = "%.1f" % r if n == 0 else "%d" % roundi(100.0 * [r, bites, claws][n])
+			l.add_theme_color_override("font_color", BARE.lerp(SAFE, clampf([r / 2.5, bites / 0.6, claws / 0.8][n], 0.0, 1.0)))
 
 
 func _build() -> void:
@@ -267,7 +297,7 @@ func _build() -> void:
 	style.set_corner_radius_all(8)
 	style.set_content_margin_all(18)
 	_menu.add_theme_stylebox_override("panel", style)
-	_menu.custom_minimum_size = Vector2(720, 0)
+	_menu.custom_minimum_size = Vector2(860, 0)
 	_menu.anchor_left = 0.985
 	_menu.anchor_right = 0.985
 	_menu.anchor_top = 0.5
@@ -280,19 +310,37 @@ func _build() -> void:
 	_menu.add_child(col)
 	_label(col, 30, Color(0.97, 0.95, 0.90)).text = "Clothes"
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 4)
+	_list.add_theme_constant_override("separation", 3)
 	col.add_child(_list)
 	for r in ROWS:
 		var line := PanelContainer.new()
 		var row := HBoxContainer.new()
 		line.add_child(row)
-		_label(row, 26, PLAIN).custom_minimum_size.x = 150
+		_label(row, 26, PLAIN).custom_minimum_size.x = 170
 		var what := _label(row, 26, PLAIN)
 		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		what.clip_text = true
 		_label(row, 20, PLAIN)
 		_list.add_child(line)
+	_piece = _label(col, 22, Color(0.97, 0.95, 0.90))
 	_sum = _label(col, 22, Color(0.86, 0.72, 0.46))
+	var grid := GridContainer.new()
+	grid.columns = BODY.size() + 1
+	grid.add_theme_constant_override("h_separation", 0)
+	grid.add_theme_constant_override("v_separation", 0)
+	col.add_child(grid)
+	var cell := func(text: String, size: int, wide: float, side: HorizontalAlignment) -> Label:
+		var l := _label(grid, size, Color(0.75, 0.73, 0.68))
+		l.text = text
+		l.custom_minimum_size.x = wide
+		l.horizontal_alignment = side
+		return l
+	cell.call("", 18, 116.0, HORIZONTAL_ALIGNMENT_LEFT)
+	for b: Array in BODY:
+		cell.call(b[0], 17, 64.0, HORIZONTAL_ALIGNMENT_CENTER)
+	for text: String in ["R-value", "Bites %", "Scratches %"]:
+		cell.call(text, 18, 116.0, HORIZONTAL_ALIGNMENT_LEFT)
+		_table.append(BODY.map(func(_b): return cell.call("", 20, 64.0, HORIZONTAL_ALIGNMENT_CENTER)))
 	var pad := not Input.get_connected_joypads().is_empty()
 	_label(col, 20, Color(0.75, 0.73, 0.68)).text = "LT / RT   Next kind      X   Surprise me      B   Close" if pad else "PgUp / PgDn   Next kind      X   Surprise me      Esc   Close"
 

@@ -332,7 +332,10 @@ func _work() -> void:
 	_check("trunk", main.searcher.is_open() and main.searcher.lists.there.size() == 6, main.searcher._title.text)
 	for n in 6:
 		await _press(JOY_BUTTON_A)
-	_check("taken", s.trunk.is_empty() and carry.list.size() == 6 + Carry.BELT.size(), "%.1f lb, %d left in the trunk" % [carry.weight(), s.trunk.size()])
+	_check("taken", s.trunk.is_empty() and carry.list.size() == 6 + Carry.TOOLS.size(), "%.1f lb, %d left in the trunk" % [carry.weight(), s.trunk.size()])
+	# (Without the tools everybody starts with: this is about a tire, which is as much as one can carry.)
+	for own: Dictionary in carry.list.filter(func(o): return o.id in Carry.TOOLS):
+		carry.drop(own)
 	await _press(JOY_BUTTON_B)
 	await _wait(0.3)
 	_check("trunk shut", not main.searcher.is_open() and player.process_mode != Node.PROCESS_MODE_DISABLED)
@@ -362,7 +365,7 @@ func _work() -> void:
 	await _choose("siphon")
 	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 30.0)
 	var can := carry.can(true)
-	_check("siphoned", not can.is_empty() and absf(had - s.fuel - float(can.fuel)) < 0.01 and float(can.fuel) > 4.9, "%.2f left, can %s" % [s.fuel, can])
+	_check("siphoned", not can.is_empty() and absf(had - s.fuel - Items.gas(can)) < 0.01 and Items.gas(can) > 4.9, "%.2f left, can %s" % [s.fuel, can])
 	await _wait(0.3)
 	await _press(JOY_BUTTON_X)
 	await _choose("pour")
@@ -826,7 +829,7 @@ func _pump() -> void:
 	_check("prompt", main.prompt.text.contains("Fill the gas can"), main.prompt.text)
 	await _press(JOY_BUTTON_X)
 	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 12.0)
-	_check("can full", float(can.fuel) > 4.9 and absf(menu.pumps._tanks[best.station] - 35.0) < 0.1, "%s, %.1f left" % [can, menu.pumps._tanks[best.station]])
+	_check("can full", Items.gas(main.carry.can(true)) > 4.9 and absf(menu.pumps._tanks[best.station] - 35.0) < 0.1, "%s, %.1f left" % [main.carry.can(true), menu.pumps._tanks[best.station]])
 	var c := _put("fiasco", best.w + o * 2.1, e)
 	_check("car at the pump", c != null)
 	c.state.fuel = 1.0

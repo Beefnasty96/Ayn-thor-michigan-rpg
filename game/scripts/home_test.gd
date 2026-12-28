@@ -167,7 +167,7 @@ func _scan() -> void:
 			var here: Dictionary = home.r.homes[home.r.homes.size() / 2]
 			var part := FurnitureStreamer._part(home.r.homes, Vector3(here.c.x, float(here.z) + 1.0, here.c.y))
 			var t0 := Time.get_ticks_usec()
-			var built := HomeFurnish.build(FurnitureStreamer._rooms(home.r.homes, part))
+			var built := HomeFurnish.build(FurnitureStreamer._rooms(home.r.homes, part), {}, {}, _args.has("robbed"))
 			ms.append((Time.get_ticks_usec() - t0) / 1000.0)
 			verts.append(int(built.get("vertices", 0)))
 			searchable.append(built.get("containers", []).size())
@@ -633,7 +633,7 @@ func _picture(home: Dictionary, cam: Camera3D, path: String) -> void:
 		if not _args.has("only") or title in String(_args.only).split(","):
 			chosen[title] = e
 	# Furnishing all of a big building takes a while.
-	var built := HomeFurnish.build(chosen.values() if _args.has("only") and not _args.has("full") else r.homes)
+	var built := HomeFurnish.build(chosen.values() if _args.has("only") and not _args.has("full") else r.homes, {}, {}, _args.has("robbed"))
 	node.add_child(FurnitureStreamer._node(built))
 	var levels := {}
 	for e: Dictionary in r.homes:

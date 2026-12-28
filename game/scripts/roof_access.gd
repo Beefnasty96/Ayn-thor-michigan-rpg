@@ -162,6 +162,9 @@ class Site:
 	func way_up(bi: int) -> Dictionary:
 		var b: Dictionary = t.vec.buildings[bi]
 		var plan: Dictionary = plans[bi]
+		# A motel's floors are buildings of their own: only the highest has a roof, and no room has a hatch.
+		if Hotels.is_motel(b):
+			return {} if Hotels.has_over(b) else outside(bi, false)
 		var out := outside(bi, false)
 		var high := (float(b.e) if b.has("g") else float(b.t)) - (float(out.low) if not out.is_empty() else float(b.b) + 0.3)
 		# The chains' own stores are one storey high, and full.
@@ -194,6 +197,8 @@ class Site:
 			var seg := p0.distance_to(p1)
 			if seg < 0.75 or (b.has("mall") and (int(b.mall.who[q]) >= 0 or int(b.mall.ent[q]) >= 0)):
 				continue
+			if Hotels.is_motel(b) and b.hosp.w.m.any(func(row): return int(row[0]) == q):
+				continue                      # the doors, and the gallery along them
 			var e := (p1 - p0) / seg
 			var inward := Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)
 			var off := 0.16

@@ -12,7 +12,7 @@ const NO_VEG := 128
 const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
-const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "justice": [700.0, 90.0], "school": [700.0, 90.0],
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
 	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
 const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND, Stadium.KIND]
@@ -184,7 +184,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["doors"] = plans
 	if t.has("cap"):
 		out["capitol"] = CapitolExterior.build(t, lod == LOD_NEAR)
-	out["door_mm"] = InteriorBuilder.door_multimesh(plans, assets.get("door"))
+	out["door_mm"] = InteriorBuilder.door_multimeshes(plans, assets.get("door"))
 	if lod == LOD_NEAR:
 		out["signs"] = _signs(plans)
 	if lod != LOD_NEAR:
@@ -213,6 +213,9 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["roads"] = _road_mesh(vec.get("roads", []), ground, edges)
 		out["edges"] = StreetEdges.draw(edges, ground)
 		StreetEdges.paint(edges, t)
+		var lots := ParkingLots.plan(t, occ, plans, edges, cars)
+		out["lots"] = ParkingLots.draw(lots, ground)
+		out["lot_plan"] = lots
 		var decks := YardDecks.plan(t, plans)
 		var stoops := FrontSteps.plan(t, plans, looks, occ)
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
@@ -242,6 +245,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		out["justice"] = JusticeExterior.build(t, plans, occ)
+		out["hotel"] = HotelExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
@@ -297,7 +301,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["ride"] = RideSurface.build(t, edges)
 		out["parking"] = edges.parking
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
-		out["cars"] = cars.park(out, yards.runs)
+		out["cars"] = cars.park(out, yards.runs, lots)
 		Stadium.add_insides(t, plans)
 	out["ground"] = ImageTexture.create_from_image(GroundPaint.picture(t.layers, t.m))
 	return out
@@ -435,6 +439,26 @@ class Acc:
 		uv.append(tex)
 		uv2.append(tex2)
 
+	## The triangles whose surface (UV2.y / 100, see below) is under `limit`, and the others: [Acc, Acc].
+	func split(limit: float) -> Array:
+		var parts := [Acc.new(), Acc.new()]
+		var to := [PackedInt32Array(), PackedInt32Array()]
+		for part in 2:
+			to[part].resize(v.size())
+			to[part].fill(-1)
+		for q in range(0, idx.size(), 3):
+			var part := 0 if uv2[idx[q]].y < limit else 1
+			var acc: Acc = parts[part]
+			var map: PackedInt32Array = to[part]
+			for e in 3:
+				var i := idx[q + e]
+				if map[i] < 0:
+					map[i] = acc.v.size()
+					acc.add(v[i], n[i], c[i], uv[i], uv2[i])
+				acc.idx.append(map[i])
+			to[part] = map
+		return parts
+
 	func mesh() -> ArrayMesh:
 		if idx.is_empty():
 			return null
@@ -454,7 +478,7 @@ class Acc:
 const SIDEWALK_W := 1.8      ## on bridges; for the others see StreetEdges
 const CURB_H := 0.13
 const SHOULDER_W := 1.2
-## Surfaces in road.gdshader and yard_ground.gdshader (UV2.y = 100 * surface + half width).
+## Surfaces in road.gdshader (up to PAINT) and yard_ground.gdshader (from DRIVE on): UV2.y = 100 * surface + half width.
 const ASPHALT := 0.0
 const CONCRETE := 100.0
 const DIRT := 200.0

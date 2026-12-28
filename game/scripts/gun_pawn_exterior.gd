@@ -23,6 +23,7 @@ const ROPE := Color(0.80, 0.68, 0.46, K.KNIT / 255.0)
 const COFFIN := Color(0.20, 0.14, 0.20, K.OLD_WOOD / 255.0)
 const EAVES := 0.42              ## how far gable roofs come out over the walls, and a bit
 const WROUGHT := Color(0.10, 0.10, 0.11, K.HAMMERED / 255.0)
+const SHUTTER := Color(0.47, 0.49, 0.51, K.RIBBED / 255.0)
 const MARQUEE := Color(0.13, 0.05, 0.10, K.ENAMEL / 255.0)
 const FRONTIER := Color(0.62, 0.41, 0.25, K.BARN / 255.0)
 const FRONTIER_DARK := Color(0.36, 0.23, 0.14, K.OLD_WOOD / 255.0)
@@ -137,6 +138,31 @@ func _store(t: Dictionary, mcf: Dictionary, plan: Dictionary, occ: Dictionary) -
 	_high = mcf.high if not mcf.tall else 3.62
 	_pitched = t.vec.buildings[mcf.bi].has("g")
 	super(t, mcf, plan, occ)
+	if mcf.get("sealed", false):
+		_plates(t, mcf, plan)
+
+
+## Sheets of steel over the windows of a store that was locked up in time (see BreakIns for its doors).
+func _plates(t: Dictionary, mcf: Dictionary, plan: Dictionary) -> void:
+	var look: Dictionary = plan.get("facade", {})
+	var ring := InteriorBuilder._ring(t.vec.buildings[mcf.bi])
+	var area := InteriorBuilder._signed_area(ring)
+	if look.is_empty():
+		return
+	for q in ring.size():
+		var w: Dictionary = look.walls[q]
+		var p0 := ring[q]
+		var e := (ring[(q + 1) % ring.size()] - p0).normalized()
+		for bay in int(w.n):
+			var axis := Facade.MARGIN + (bay + 0.5) * float(w.bw)
+			var size := Facade.window_size(int(w.g), float(w.bw), look.storey)
+			if Openings.window_at({"w": w, "look": look, "plan": plan, "q": q}, axis, (size.y + size.z) * 0.5).is_empty():
+				continue
+			_face(p0 + e * axis, float(look.floor), Vector2(e.y, -e.x) if area > 0.0 else Vector2(-e.y, e.x))
+			var x := size.x * 0.5 + 0.10
+			box(-x, x, size.y - 0.10, size.z + 0.10, 0.01, 0.07, SHUTTER)
+			for y: float in [size.y + 0.12, size.z - 0.22]:
+				box(-x - 0.08, x + 0.08, y, y + 0.10, 0.07, 0.105, WROUGHT)
 
 
 func _roof_edge(ring: PackedVector2Array, area: float, walls: Array, _high_: float, tall: bool) -> void:
@@ -648,10 +674,8 @@ func _thing_on_wall(x: float, y: float) -> void:
 ## Flowers under a window that isn't there.
 func _flower_box(x: float, y: float) -> void:
 	box(x - 0.62, x + 0.62, y - 0.24, y, 0.0, 0.26, TRIM_WHITE, ALL & ~BACK)
-	for q in 9:
-		var p := Vector3(x - 0.54 + 0.135 * q, y + 0.05 + 0.06 * sin(q * 2.1), 0.13 + 0.06 * sin(q * 3.7))
-		orb(p, Vector3(0.09, 0.09, 0.08), LEAF_GREEN, 6, 4)
-		orb(p + Vector3(0.02, 0.09, 0.04), Vector3(0.055, 0.045, 0.055), _tone(PARTY[q % 4], K.PLASTIC), 6, 4)
+	for q in 7:
+		IndoorPlants.grow(self, rng, "flowers", Vector3(x - 0.51 + 0.17 * q, y - 0.02, 0.13), 0.13, 0.24, true)
 
 
 # ------------------------------------------------------------------ one in a row of shops

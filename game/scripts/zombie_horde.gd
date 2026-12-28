@@ -41,6 +41,25 @@ func add(count := MORE) -> void:
 	_measure(true)
 
 
+## Some from farther off come to a noise: they appear out of sight, as far away as `from` to `to` meters.
+func come(count_: int, at: Vector3, from := 45.0, to := 80.0) -> int:
+	var came := 0
+	for _i in count_ * 12:
+		if came >= count_:
+			break
+		var w := world.to_world(at) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(from, to)
+		if not world.has_surface(w) or not world.water_at(w).is_empty() or in_building(w):
+			continue
+		var ground := world.surface_at(w, INF)
+		if ground.is_empty() or ground[1].y < 0.8:
+			continue
+		var spot := world.to_scene(w, float(ground[0]))
+		if spot.distance_to(player.global_position) > from * 0.7 and _free(spot):
+			_put({"at": spot, "key": ""})
+			came += 1
+	return came
+
+
 ## Takes away every zombie there is, also those put down one by one.
 func clear() -> void:
 	asked = 0

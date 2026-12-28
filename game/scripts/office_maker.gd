@@ -965,15 +965,13 @@ func _vending() -> void:
 	box(0, _w, 0.07, _h, 0, z, c, ALL & ~FRONT)
 	soft(0, _w, 0.07, _h, z, _dp, 0.012, c)
 	var px := _w * 0.76          # the column with the coin slot
-	if type in ["snacks", "combo"]:
-		holds("snacks", 36 if type == "snacks" else 20)
 	if type in ["drinks", "combo"]:
 		holds("soda", 30 if type == "drinks" else 16)
 	match type:
 		"snacks", "combo":
 			var y0 := _h * (0.28 if type == "snacks" else 0.44)
 			front(0.05, px, y0 - 0.012, _h - 0.08, _dp + 0.001, BLACK)
-			print_front(0.062, px - 0.012, y0, _h - 0.092, _dp + 0.0016, print_of(K.SNACKS))
+			printed("snacks", 36 if type == "snacks" else 20, 0.062, px - 0.012, y0, _h - 0.092, _dp + 0.0016, print_of(K.SNACKS))
 			if type == "combo":
 				print_front(0.05, px, 0.34, y0 - 0.03, _dp + 0.0012, print_of(K.COLD_DRINKS))
 			soft(0.08, px - 0.03, 0.13, 0.13 + _h * 0.10, _dp - 0.01, _dp + 0.008, 0.006, BLACK)
@@ -1442,7 +1440,8 @@ func _deskset() -> void:
 				"plant":
 					thing("small_plant")
 					turned(x, 0.12, [Vector2(0.035, 0), Vector2(0.05, 0.08), Vector2(0.045, 0.08)], 10, St.colour(St.pick(rng, ["coral", "white", "charcoal"])))
-					turned(x, 0.12, [Vector2(0.04, 0.075), Vector2(0.055, 0.13), Vector2(0.03, 0.17), Vector2(0, 0.18)], 8, Color(0.30, 0.44, 0.26, K.KNIT / 255.0))
+					turned(x, 0.12, [Vector2(0.046, 0.074), Vector2(0, 0.074)], 8, Color(0.17, 0.12, 0.09, K.CARDBOARD / 255.0))
+					IndoorPlants.grow(self, rng, St.pick(rng, ["succulent", "cactus", "aloe", "pothos"]), Vector3(x, 0.072, 0.12), 0.075, 0.12, true)
 					done()
 				"lamp": _arm_lamp(x, 0.10)
 				"files":

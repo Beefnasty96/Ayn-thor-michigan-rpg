@@ -107,6 +107,7 @@ func _make(role: String, use: String) -> Dictionary:
 	if not ward.is_empty():
 		match String(ward.set):
 			"school": _school(f, role)
+			Hotels.KIND: _hotel(f, role)
 			Justice.KIND: _justice(f, role)
 			_: _hospital(f, role)
 		return f
@@ -856,3 +857,93 @@ func _justice(f: Dictionary, role: String) -> void:
 		"clinic", "meds", "dentist", "infirmary", "lab":
 			f.wall = _t(S.PAINT, Color(0.88, 0.90, 0.89))
 			f.floor = _t(S.VCT, Color(0.74, 0.77, 0.77))
+
+
+## A hotel: carpets that hide everything, paper on the walls, one look for all its guest rooms. Motels have paneling or paint
+## that was a bargain, lodges pine.
+func _hotel(f: Dictionary, role: String) -> void:
+	var n := absi(hash([ward.x, ward.y0, "rooms"])) % 5040
+	var c := Hotels.colors(ward)
+	var second: Color = c[2]
+	var lodge: bool = ward.l in ["log", "knotty", "alpine"]
+	var motel: bool = ward.k == "m"
+	var pale := [Color(0.90, 0.87, 0.79), Color(0.86, 0.84, 0.79), Color(0.84, 0.86, 0.83), Color(0.91, 0.86, 0.76)][n % 4] as Color
+	var hue := (c[0] as Color).lerp(Color(0.50, 0.45, 0.42), 0.6)
+	var pine := _t(S.KNOTTY_PINE, Color(0.74, 0.54, 0.33))
+	var dark := Color(0.40, 0.26, 0.17)
+	f.ceiling = _t(S.POPCORN if motel or n % 3 == 0 else S.PAINT, WHITE)
+	f.wall = _t(S.PAINT if n % 2 else S.KNOCKDOWN, pale)
+	f.floor = _t(S.CARPET_HOTEL if n % 3 else S.CARPET_LOOP, hue)
+	f.skirt = SKIRT_WOOD if lodge or n % 2 else SKIRT_WHITE
+	match role.trim_prefix("ho_"):
+		"motel", "king", "queens", "suite", "innroom", "guest", "front":
+			f.floor = _t([S.CARPET, S.CARPET_LOOP, S.CARPET_HOTEL][n / 4 % 3], [hue.lightened(0.3), Color(0.64, 0.56, 0.45), Color(0.50, 0.59, 0.61), Color(0.66, 0.41, 0.37)][n / 12 % 4])
+			if lodge:
+				f.wall = pine
+				f.ceiling = _t(S.PAINT, WHITE)
+			elif motel:
+				f.wall = [_t(S.WOOD_PANEL, Color(0.56, 0.38, 0.23)), _t(S.PAINT, pale), _t(S.WP_STRIPE, pale), _t(S.CMU_PAINTED, pale), _t(S.KNOCKDOWN, pale), pine][n / 48 % 6]
+			elif ward.k == "i":
+				f.wall = pick([_t(S.WP_ROSES, pick(PAPERS)), _t(S.WP_STRIPE, pick(PAPERS)), _t(S.WP_DAMASK, pick(PAPERS)), _t(S.PAINT, pick(PAINTS))])
+				f.floor = _t(wood_floor, wood)
+			elif n / 48 % 3 == 0:
+				f.wall = _t(S.WP_GRASSCLOTH, pale)
+			if role == "ho_front":
+				f.floor = _t(S.LINOLEUM if n % 2 else S.VCT, Color(0.70, 0.64, 0.53))
+		"bath", "rest":
+			f.floor = [_t(S.TILE_MOSAIC, Color(0.72, 0.72, 0.68)), _t(S.TILE_SQUARE, Color(0.80, 0.77, 0.70)), _t(S.CHECKER, Color(0.90, 0.90, 0.88)), _t(S.TILE_LARGE, Color(0.66, 0.62, 0.55))][n / 7 % 4]
+			f.wall = _t(S.PAINT, pale)
+			_low(f, S.TILE_SQUARE if n % 2 else S.TILE_SUBWAY, [Color(0.90, 0.89, 0.85), Color(0.86, 0.74, 0.68), Color(0.66, 0.78, 0.76), Color(0.88, 0.84, 0.72)][(n / 28 % 4) if motel else 0], 1.5)
+			f.ceiling = _t(S.PAINT, WHITE)
+		"hall":
+			f.wall = pine if lodge else _t([S.WP_STRIPE, S.WP_GRASSCLOTH, S.PAINT, S.WP_DAMASK][n / 9 % 4], pale)
+			f.floor = _t(S.CARPET_HOTEL if n % 4 else S.CARPET_GEO, hue)
+			if n % 3 == 0 and not lodge:
+				_low(f, S.RAISED_PANEL, dark if n % 2 else WHITE, 0.95)
+		"lobby", "parlor", "bar":
+			f.floor = [_t(S.TILE_LARGE, Color(0.72, 0.66, 0.57)), _t(S.MARBLE, Color(0.84, 0.80, 0.73)), _t(S.CARPET_HOTEL, hue), _t(S.LAMINATE, dark.lightened(0.2)), _t(S.TERRAZZO, Color(0.76, 0.72, 0.65))][n / 11 % 5]
+			f.ceiling = _t(S.COFFERED, WHITE) if ward.k in ["h", "r"] and n % 2 else _t(S.PAINT, WHITE)
+			f.wall = [_t(S.PAINT, pale), _t(S.WOOD_SLATS, Color(0.60, 0.44, 0.30)), _t(S.WP_GRASSCLOTH, pale.darkened(0.08)), _t(S.LEDGESTONE, Color(0.64, 0.59, 0.51))][n / 55 % 4]
+			if ward.k == "i" or role == "ho_parlor":
+				f.floor = _t(wood_floor, wood)
+				f.wall = _t(S.WP_DAMASK, pick(PAPERS))
+				_low(f, S.RAISED_PANEL, dark if n % 2 else WHITE, 0.95)
+			elif role == "ho_bar":
+				f.wall = _t(S.WOOD_PANEL, dark.lightened(0.05))
+				f.floor = _t(wood_floor, dark.lightened(0.12))
+			if lodge:
+				f.wall = pine
+				f.ceiling = _t(S.WIDE_PLANK, Color(0.60, 0.44, 0.29))
+		"breakfast", "market":
+			f.floor = _t(S.TILE_LARGE if n % 2 else S.VCT, Color(0.76, 0.71, 0.62))
+			f.wall = _t(S.PAINT, second.lerp(pale, 0.72))
+		"restaurant", "dining", "ballroom", "meeting":
+			f.floor = _t(S.CARPET_HOTEL if n % 3 else S.CARPET_GEO, hue)
+			f.wall = [_t(S.WP_DAMASK, pale), _t(S.PAINT, pale), _t(S.WP_GRASSCLOTH, pale.darkened(0.06))][n / 13 % 3]
+			_low(f, S.RAISED_PANEL, dark if n % 2 else WHITE, 1.0)
+			f.ceiling = _t(S.COFFERED if n % 2 else S.CEILING_2X2, WHITE)
+		"casino":
+			f.floor = _t(S.CARPET_ARCADE if n % 2 else S.CARPET_HOTEL, [Color(0.56, 0.20, 0.25), Color(0.30, 0.27, 0.56), Color(0.62, 0.34, 0.18)][n / 5 % 3])
+			f.wall = _t(S.WP_DECO if n % 2 else S.WP_DAMASK, Color(0.62, 0.40, 0.35) if n % 3 else Color(0.42, 0.36, 0.56))
+			f.ceiling = _t(S.CEILING_2X2, Color(0.56, 0.50, 0.50))
+			f.skirt = SKIRT_DARK
+		"arcade":
+			f.floor = _t(S.CARPET_ARCADE, Color(0.16, 0.15, 0.30))
+			f.wall = _t(S.PAINT, Color(0.24, 0.20, 0.40))
+			f.ceiling = _t(S.CEILING_2X4, Color(0.26, 0.26, 0.30))
+		"pool", "water":
+			_low(f, S.TILE_SQUARE, Color(0.52, 0.74, 0.80), 1.5)
+			f.wall = _t(S.PAINT, Color(0.86, 0.90, 0.90)) if not lodge else _t(S.WIDE_PLANK, Color(0.74, 0.66, 0.54))
+			f.floor = _t(S.TILE_MOSAIC, Color(0.72, 0.70, 0.64))
+			f.ceiling = _t(S.METAL_DECK if role == "ho_water" else S.PAINT, Color(0.88, 0.90, 0.90))
+		"kitchen", "laundry", "linen", "ice", "nook", "luggage", "security":
+			f.floor = _t(S.VCT if role != "ho_kitchen" else S.TERRACOTTA_FLOOR, Color(0.72, 0.70, 0.65) if role != "ho_kitchen" else Color(0.52, 0.34, 0.27))
+			f.wall = _t(S.TILE_SQUARE if role == "ho_kitchen" else S.PAINT, Color(0.88, 0.88, 0.85))
+			f.ceiling = _t(S.CEILING_2X4, WHITE)
+			f.skirt = SKIRT_DARK
+		"gym":
+			f.floor = _t(S.RUBBER, Color(0.30, 0.31, 0.33))
+			f.ceiling = _t(S.CEILING_2X2, WHITE)
+		_:
+			f.floor = _t(S.CARPET_TILES, Color(0.42, 0.42, 0.44))
+			f.ceiling = _t(S.CEILING_2X4, WHITE)

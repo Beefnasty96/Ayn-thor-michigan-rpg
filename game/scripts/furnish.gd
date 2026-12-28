@@ -26,6 +26,10 @@ const TRUCK_RED := Color(0.74, 0.07, 0.05, S.F_METAL / 255.0)
 const HAY := Color(0.82, 0.70, 0.36, S.DIRT_FLOOR / 255.0)
 const PLANT := Color(0.31, 0.45, 0.26, S.F_FABRIC / 255.0)
 const SHELF_GOODS := Color(1.0, 1.0, 1.0, S.F_PRODUCTS / 255.0)   ## drawn in the texture's own colours
+const PAPERS := Color(0.88, 0.87, 0.83, S.F_PLASTIC / 255.0)
+const SPILLED := [Color(0.72, 0.28, 0.25, S.F_PLASTIC / 255.0), Color(0.86, 0.72, 0.34, S.F_PLASTIC / 255.0), Color(0.32, 0.46, 0.68, S.F_PLASTIC / 255.0), Color(0.36, 0.55, 0.38, S.F_PLASTIC / 255.0)]
+## Rooms where nobody left a mess.
+const UNTIDY_NOT := ["garage", "shed", "barn", "stair", "closet", "cells", "vault"]
 const SHELF_BOOKS := Color(1.0, 1.0, 1.0, S.F_BOOKS / 255.0)
 const FABRICS := [Color(0.34, 0.42, 0.56, S.F_FABRIC / 255.0), Color(0.56, 0.34, 0.30, S.F_FABRIC / 255.0),
 	Color(0.40, 0.50, 0.38, S.F_STRIPE / 255.0), Color(0.58, 0.54, 0.46, S.F_FABRIC / 255.0),
@@ -80,6 +84,13 @@ var placed: Array = []           # what was put down for good
 var home := false                # HomeFurnish does the furniture
 var W := 0.0
 var D := 0.0
+# After others went through the place (null: nobody did).
+var sack: Ransack = null
+var robbed := false              # there was something to take
+var _down: Array = []            # what stands on the floor of this room
+var _stock := 2200               # stretches of goods still to be drawn in this building
+
+
 
 
 func _init(geo: InteriorBuilder.Geo, frame: InteriorBuilder.Frame, plan: FloorPlanner, random: RandomNumberGenerator) -> void:
@@ -143,9 +154,11 @@ func fits(u0: float, v0: float, u1: float, v1: float) -> bool:
 
 ## Like put, but a long item (counter, pew, shelf run) is cut into the pieces that fit,
 ## around doorways, stairs and the building outline, instead of being left out whole.
-func put_run(u0: float, v0: float, u1: float, v1: float, h0: float, h1: float, col: Color, collide := true) -> void:
+## Returns those pieces: [[from, to], ...]
+func put_run(u0: float, v0: float, u1: float, v1: float, h0: float, h1: float, col: Color, collide := true) -> Array:
+	var out := []
 	if u1 - u0 < 0.02 or v1 - v0 < 0.02:
-		return
+		return out
 	var along_u := (u1 - u0) >= (v1 - v0)
 	var a := u0 if along_u else v0
 	var b := u1 if along_u else v1
@@ -160,12 +173,14 @@ func put_run(u0: float, v0: float, u1: float, v1: float, h0: float, h1: float, c
 		if (not ok or x1 >= b - 1e-4) and start_at >= 0.0:
 			var e := x1 if ok else x
 			if e - start_at >= 0.6:
+				out.append([start_at, e])
 				if along_u:
 					put(start_at, v0, e, v1, h0, h1, col, collide)
 				else:
 					put(u0, start_at, u1, e, h0, h1, col, collide)
 			start_at = -1.0
 		x = x1
+	return out
 
 
 ## A block from (u0, v0) to (u1, v1), heights h0..h1 above this floor.
@@ -182,6 +197,8 @@ func put(u0: float, v0: float, u1: float, v1: float, h0: float, h1: float, col: 
 			_solid.append(r)
 		return true
 	budget -= 1
+	if h0 < 0.3 and h1 > 0.06:
+		_down.append(r)
 	if home and collide and h0 < 1.7:
 		placed.append(r)
 	var c := fr.rect_uv(r)
@@ -230,6 +247,7 @@ func room(m: Dictionary) -> void:
 	if off or _box.size.x < 1.2 or _box.size.y < 1.2 or budget <= 0:
 		return
 	_id = m.id
+	_down = []
 	_keep_free(m)
 	_trial = false
 	_flip = false
@@ -252,6 +270,7 @@ func room(m: Dictionary) -> void:
 	if rect.get_area() > CHECK_AREA:
 		_use(rect, front)
 		_fill(role)
+		_strew(rect, role)
 		return
 	var ways := [[front, false]]
 	if rect.get_area() <= TURN_AREA:
@@ -287,6 +306,7 @@ func room(m: Dictionary) -> void:
 	_use(rect, choice[0])
 	_flip = choice[1]
 	_fill(role)
+	_strew(rect, role)
 
 
 ## Go through the motions of furnishing; returns the floor area of what doesn't fit.
@@ -706,8 +726,10 @@ func _storage() -> void:
 			for lvl in 4:
 				put(side, v, side + 0.6, v + 1.8, 0.12 + lvl * 0.7, 0.16 + lvl * 0.7, STEEL.darkened(0.1), lvl == 1)
 			for lvl in 3:
-				put(side + 0.05, v + 0.1, side + 0.55, v + 0.8, 0.2 + lvl * 0.7, 0.55 + lvl * 0.7, CARDBOARD, false)
-				put(side + 0.05, v + 0.95, side + 0.55, v + 1.7, 0.2 + lvl * 0.7, 0.5 + lvl * 0.7, CARDBOARD.darkened(0.1), false)
+				if _left("carton", [lvl, side > 1.0, roundi(v)]):
+					put(side + 0.05, v + 0.1, side + 0.55, v + 0.8, 0.2 + lvl * 0.7, 0.55 + lvl * 0.7, CARDBOARD, false)
+				if _left("carton", [lvl, side > 1.0, roundi(v), 2]):
+					put(side + 0.05, v + 0.95, side + 0.55, v + 1.7, 0.2 + lvl * 0.7, 0.5 + lvl * 0.7, CARDBOARD.darkened(0.1), false)
 			v += 2.0
 	if W > 3.4 and fits(W / 2 - 0.5, D - 1.05, W / 2 + 0.5, D - 0.05):
 		put(W / 2 - 0.5, D - 1.05, W / 2 + 0.5, D - 0.05, 0.0, 0.15, WOOD_LIGHT)               # pallet
@@ -731,11 +753,121 @@ func _vault() -> void:
 # ------------------------------------------------------------------ shops and food
 
 ## Shelving stocked on all sides: `goods` is SHELF_GOODS or SHELF_BOOKS.
-func _shelf(u0: float, v0: float, u1: float, v1: float, h: float, base: Color, goods: Color) -> void:
+func _shelf(u0: float, v0: float, u1: float, v1: float, h: float, base: Color, goods: Color, what := "wares") -> void:
+	if sack != null:
+		_picked_shelf(u0, v0, u1, v1, h, base, goods, what)
+		return
 	put_run(u0, v0, u1, v1, 0.0, h, base)
 	var row := 0.9 if goods == SHELF_GOODS else 0.32        # height of the drawn shelves
 	var n := maxi(1, int((h - 0.2) / row))
 	put_run(u0 - 0.03, v0 + 0.03, u1 + 0.03, v1 - 0.03, 0.14, 0.14 + n * row, goods, false)
+
+
+## The same after people took what they wanted: boards on both sides of a back wall, with some of the goods still on them.
+func _picked_shelf(u0: float, v0: float, u1: float, v1: float, h: float, base: Color, goods: Color, what: String) -> void:
+	robbed = true
+	var deep := minf(0.30, (u1 - u0) * 0.42)
+	var row := 0.30 if goods == SHELF_GOODS else 0.32
+	var n := maxi(1, int((h - 0.2) / row))
+	# Everything else only where the whole width fits.
+	var runs := put_run(u0, v0, u1, v1, 0.0, 0.14, base)
+	for run: Array in runs:
+		put(u0 + deep, run[0], u1 - deep, run[1], 0.14, h, base)
+		for r in range(1, n + 1):
+			put(u0, run[0], u1, run[1], 0.115 + r * row, 0.14 + r * row, base.lightened(0.15), r == 2 or r == 4)
+	if _trial:
+		return
+	for run: Array in runs:
+		var parts := maxi(1, roundi((float(run[1]) - float(run[0])) / 3.6))
+		for q in parts:
+			var a := lerpf(run[0], run[1], float(q) / parts) + 0.02
+			var b := lerpf(run[0], run[1], float(q + 1) / parts) - 0.02
+			sack.piece(hash([_id, roundi(u0 * 10.0), roundi(a * 10.0)]))
+			for side in 2:
+				for r in n:
+					for s: Array in sack.spans(what, [side, r], a, b):
+						if side == 0:
+							_goods(u0 + 0.02, s[0], u0 + deep, s[1], 0.142 + r * row, row, goods)
+						else:
+							_goods(u1 - deep, s[0], u1 - 0.02, s[1], 0.142 + r * row, row, goods)
+
+
+## A stretch of goods on a shelf, h above the floor, one row of the picture high.
+func _goods(u0: float, v0: float, u1: float, v1: float, h: float, row: float, col: Color) -> void:
+	if _stock <= 0 or h + row > _h - 0.1:
+		return
+	_stock -= 1
+	var r := _rect(u0, v0, u1, v1)
+	var c := fr.rect_uv(r)
+	var z0 := _z + h
+	var high := row * 0.93 if col == SHELF_GOODS else 0.27
+	var u := float(hash([roundi(r.position.x * 50.0), roundi(r.position.y * 50.0), roundi(h * 20.0)]) & 1023) * 0.013
+	var v := float(hash([roundi(h * 20.0), roundi(r.position.x), roundi(r.position.y)]) % 3) * 0.30 if col == SHELF_GOODS else 0.0
+	var middle := (c[0] + c[2]) * 0.5
+	g.quad(Vector3(c[0].x, z0 + high, c[0].y), Vector3(c[1].x, z0 + high, c[1].y), Vector3(c[2].x, z0 + high, c[2].y), Vector3(c[3].x, z0 + high, c[3].y),
+		Vector3.UP, CARDBOARD.darkened(0.25), false, InteriorBuilder.Geo._uvs(r.position.x, r.end.x, r.position.y, r.end.y))
+	for q in 4:
+		var a := c[q]
+		var b := c[(q + 1) % 4]
+		var m := (a + b) * 0.5 - middle
+		g.quad(Vector3(a.x, z0, a.y), Vector3(b.x, z0, b.y), Vector3(b.x, z0 + high, b.y), Vector3(a.x, z0 + high, a.y), Vector3(m.x, 0, m.y).normalized(), col, false,
+			InteriorBuilder.Geo._uvs(u, u + a.distance_to(b), v, v + high))
+
+
+## Paper, boxes and single goods on the floor of a room that people went through.
+func _strew(rect: Rect2, role: String) -> void:
+	if sack == null or home or role in UNTIDY_NOT:
+		return
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([_id, roundi(rect.position.x * 10.0), roundi(rect.position.y * 10.0), roundi(_z)])
+	var shop := role in ["store", "grocery", "convenience", "warehouse", "storage"]
+	var many := mini(int(rect.get_area() * (0.30 if shop else 0.14) * sack.mess * dice.randf_range(0.7, 1.3)), 160 if shop else 40)
+	for q in many:
+		var p := rect.position + rect.size * Vector2(dice.randf(), dice.randf())
+		var x := dice.randf()
+		var r := 0.30 if x > 0.50 else 0.15
+		if planner.room_at(p) != _id or planner.room_at(p + Vector2(r, r)) != _id or planner.room_at(p - Vector2(r, r)) != _id or _down.any(func(o): return o.grow(r).has_point(p)):
+			continue
+		var turn := dice.randf() * TAU
+		if x < 0.50:
+			for k in dice.randi_range(1, 3):
+				_drop(p + Vector2(dice.randf_range(-0.12, 0.12), dice.randf_range(-0.12, 0.12)) * mini(k, 1), turn + k, Vector2(0.11, 0.14), 0.008 + 0.0004 * q + 0.0002 * k, 0.0, PAPERS.darkened(dice.randf() * 0.15))
+		elif x < 0.68:
+			_drop(p, turn, Vector2(dice.randf_range(0.18, 0.30), dice.randf_range(0.14, 0.24)), 0.0, 0.018 + 0.0003 * q, CARDBOARD.darkened(dice.randf() * 0.2))
+		elif x < 0.80:
+			_drop(p, turn, Vector2(dice.randf_range(0.14, 0.24), dice.randf_range(0.12, 0.18)), 0.0, dice.randf_range(0.14, 0.28), CARDBOARD.darkened(dice.randf() * 0.2))
+		elif shop:
+			for k in dice.randi_range(1, 4):
+				_drop(p + Vector2(dice.randf_range(-0.3, 0.3), dice.randf_range(-0.3, 0.3)) * mini(k, 1), dice.randf() * TAU, Vector2(dice.randf_range(0.04, 0.09), dice.randf_range(0.09, 0.14)), 0.0, dice.randf_range(0.04, 0.08), SPILLED[dice.randi() % SPILLED.size()])
+
+
+## Something flat or a box on the floor. half: half its size.
+func _drop(p: Vector2, turn: float, half: Vector2, z0: float, high: float, col: Color) -> void:
+	var c := []
+	for o: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		c.append(fr.to_uv(p + (o * half).rotated(turn)))
+	var z := _z + z0
+	var y := z + high
+	g.quad(Vector3(c[0].x, y, c[0].y), Vector3(c[1].x, y, c[1].y), Vector3(c[2].x, y, c[2].y), Vector3(c[3].x, y, c[3].y), Vector3.UP, col, false,
+		InteriorBuilder.Geo._uvs(p.x, p.x + half.x * 2.0, p.y, p.y + half.y * 2.0))
+	if high < 0.01:
+		return
+	var middle: Vector2 = (c[0] + c[2]) * 0.5
+	for q in 4:
+		var a: Vector2 = c[q]
+		var b: Vector2 = c[(q + 1) % 4]
+		var m := (a + b) * 0.5 - middle
+		g.quad(Vector3(a.x, z, a.y), Vector3(b.x, z, b.y), Vector3(b.x, y, b.y), Vector3(a.x, y, a.y), Vector3(m.x, 0, m.y).normalized(), col.darkened(0.12), false,
+			InteriorBuilder.Geo._uvs(0.0, a.distance_to(b), 0.0, high))
+
+
+## Is something still where it was? For what is no row of goods. n: which one.
+func _left(what: String, n: Variant) -> bool:
+	if sack == null:
+		return true
+	robbed = true
+	sack.piece(hash([_id, what, n]))
+	return sack.left(what, 0)
 
 
 func _hall_lockers() -> void:
@@ -762,20 +894,29 @@ func _store(grocery: bool, small: bool) -> void:
 		while u + 1.2 < W - 0.2:
 			if fits(u, D - 0.88, u + 1.2, D - 0.05):
 				put(u, D - 0.85, u + 1.2, D - 0.05, 0.0, 2.1, WHITE)                           # cooler
-				put(u + 0.06, D - 0.87, u + 1.14, D - 0.1, 0.18, 1.98, SHELF_GOODS, false)
+				if sack == null:
+					put(u + 0.06, D - 0.87, u + 1.14, D - 0.1, 0.18, 1.98, SHELF_GOODS, false)
+				else:
+					robbed = true
+					put(u + 0.06, D - 0.86, u + 1.14, D - 0.1, 0.18, 1.98, DARK, false)
+					sack.piece(hash([_id, "cooler", roundi(u * 10.0)]))
+					for r in (0 if _trial else 6):
+						for s: Array in sack.spans("drinks" if not grocery else "g_dairy", r, u + 0.07, u + 1.13):
+							_goods(s[0], D - 0.885, s[1], D - 0.80, 0.18 + r * 0.3, 0.30, SHELF_GOODS)
 			u += 1.25
 		back = 1.9
 	var pitch := 2.6
 	var u2 := 1.0
 	while u2 + 1.0 < W - 0.8:
-		_shelf(u2, front_zone, u2 + 0.95, D - back - 1.4, 1.3 if small else 2.1, STEEL, SHELF_GOODS)
+		_shelf(u2, front_zone, u2 + 0.95, D - back - 1.4, 1.3 if small else 2.1, STEEL, SHELF_GOODS, "g_cans" if grocery or small else "wares")
 		u2 += pitch
 	if grocery and W > 8.0:
 		for n in 3:
 			var cu := W * 0.2 + n * 1.8
 			put(cu - 0.6, front_zone - 1.2, cu + 0.6, front_zone - 0.3, 0.0, 0.8, WOOD)       # produce
-			put(cu - 0.55, front_zone - 1.15, cu + 0.55, front_zone - 0.35, 0.8, 0.95,
-				pick([Color(0.3, 0.62, 0.22, S.COBBLE / 255.0), Color(0.85, 0.20, 0.15, S.COBBLE / 255.0), Color(0.95, 0.65, 0.15, S.COBBLE / 255.0)]), false)
+			var heap := pick([Color(0.3, 0.62, 0.22, S.COBBLE / 255.0), Color(0.85, 0.20, 0.15, S.COBBLE / 255.0), Color(0.95, 0.65, 0.15, S.COBBLE / 255.0)])
+			if _left("p_apples", n):
+				put(cu - 0.55, front_zone - 1.15, cu + 0.55, front_zone - 0.35, 0.8, 0.95, heap, false)
 
 
 func _dining() -> void:
@@ -870,7 +1011,7 @@ func _gym() -> void:
 func _library() -> void:
 	var u := 0.6
 	while u + 0.6 < W * 0.65:
-		_shelf(u, 2.0, u + 0.5, D - 1.2, 2.1, WOOD_DARK, SHELF_BOOKS)
+		_shelf(u, 2.0, u + 0.5, D - 1.2, 2.1, WOOD_DARK, SHELF_BOOKS, "books")
 		u += 1.9
 	var v := 1.5
 	while v < D - 2.0:
@@ -912,7 +1053,7 @@ func _warehouse() -> void:
 				put_run(u, v0, u + 1.1, v1, z, z + 0.1, RACK_ORANGE, lvl > 0)                           # beams
 				var vv := v0 + 0.1
 				while vv + 1.0 < v1:
-					if rng.randf() < 0.8:
+					if rng.randf() < 0.8 and _left("carton", [lvl, roundi(u), roundi(vv * 2.0)]):
 						put(u + 0.1, vv, u + 1.0, vv + 1.1, z + 0.1, z + 1.2, CARDBOARD.darkened(rng.randf() * 0.2), false)
 					vv += 1.3
 			v0 = v1 + 2.4

@@ -127,6 +127,8 @@ func busy() -> bool:
 
 ## Falls, lies there, gets up, staggers. False when it is over all that.
 func _fallen(delta: float) -> bool:
+	if low() or not _over.is_empty():    # (it leaned away from a wall)
+		actor.position = actor.position.move_toward(Vector3.ZERO, delta * 1.5)
 	if not _over.is_empty():
 		_over.t = float(_over.t) + delta / TUMBLE
 		var t := clampf(_over.t, 0.0, 1.0)
@@ -250,7 +252,14 @@ func _lie(side: String, seconds: float) -> void:
 func tumble(edge: Vector3, feet: Vector3) -> void:
 	var way := Vector3(feet.x - edge.x, 0, feet.z - edge.z).normalized()
 	rotation.y = atan2(-way.x, -way.z)
-	_over = {"t": 0.0, "low": edge.y - 0.12, "path": [global_position, edge - way * 0.55, feet - way * 0.25]}
+	# It comes to lie with its feet clear of the wall, if there is room ahead of it.
+	var on := 0.45
+	var q := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.4, feet + Vector3.UP * 0.4 + way * (on + 1.0), 1)
+	q.hit_back_faces = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		on = clampf(feet.distance_to(hit.position) - 1.0, -0.25, on)
+	_over = {"t": 0.0, "low": edge.y - 0.12, "path": [global_position, edge - way * 0.55, feet + way * on]}
 	actor.act("tumble", 0.15)
 
 

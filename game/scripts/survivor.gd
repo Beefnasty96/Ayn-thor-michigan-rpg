@@ -27,6 +27,7 @@ var grabs: ZombieGrabs
 var hud: SurvivorHud
 var screen: CharacterScreen
 var end: DeathScreen
+var sleeper: Sleeper
 var lived := 0.0                     ## seconds
 var kills := 0
 var live := true                     ## things hurt and teach (not in tests of other things)
@@ -68,6 +69,14 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	add_child(end)
 	end.setup(self)
 	end.again.connect(start_over)
+	sleeper = Sleeper.new()
+	sleeper.name = "Sleeper"
+	add_child(sleeper)
+	sleeper.setup(self)
+	main.searcher.sleeper = sleeper
+	sleeper.woke.connect(func(_hours: float):
+		if keeps:
+			save())
 	player.landed.connect(_on_landed)
 	player.health.died.connect(_on_died)
 	player.skills.rose.connect(func(id: String, level: int):
@@ -92,7 +101,7 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	if player == null or player.health.dead:
+	if player == null or player.health.dead or sleeper.on:
 		return
 	_breathe(delta)
 	_beat += delta
@@ -140,8 +149,13 @@ func _breathe(delta: float) -> void:
 	var s := player.stamina
 	var fast := Vector2(player.velocity.x, player.velocity.z).length()
 	var busy := player.process_mode == Node.PROCESS_MODE_DISABLED        # a menu is open: they stand there
+	var arms: float = s.loads.get("furniture", 0.0)
 	if player.vehicle != null or player.flying:
 		s.rest(Stamina.SIT, delta)
+	elif arms > 0.0 and not busy and fast > 0.3:
+		# With a piece of furniture in the arms.
+		s.spend((0.10 + arms / 60.0) * delta)
+		player.skills.gain("strength", 4.0 * delta)
 	elif player.climbing():
 		if player.ladder != null and player.ladder.on and absf(player.velocity.y) < 0.1:
 			s.rest(Stamina.WALK, delta)
@@ -189,7 +203,7 @@ func _on_punched() -> void:
 
 ## Glass gets to a part of the body, if the clothes let it.
 func _glass(part: String, cuts: float, stays: float) -> void:
-	if _rng.randf() < ClothesGuard.stops(player.body.outfit, part):
+	if _rng.randf() < ClothesGuard.stops(player.body.outfit, part, false):
 		hud.toast("Your clothes kept the glass out")
 		return
 	var roll := _rng.randf()
@@ -282,6 +296,7 @@ func start_over() -> void:
 	player.stamina.left = 100.0
 	player.stamina.winded = false
 	lived = 0.0
+	sleeper.awake = Sleeper.RESTED * 3600.0
 	kills = 0
 	grabs.wait = GRACE
 	var from := player.global_position
@@ -328,7 +343,7 @@ func save() -> void:
 		return
 	var f := FileAccess.open(file, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"version": 1, "lived": lived, "kills": kills, "breath": player.stamina.left,
+		f.store_string(JSON.stringify({"version": 1, "lived": lived, "kills": kills, "breath": player.stamina.left, "awake": sleeper.awake,
 			"skills": player.skills.save(), "health": player.health.save()}))
 
 
@@ -340,6 +355,7 @@ func restore() -> void:
 		return
 	lived = float(was.get("lived", 0.0))
 	kills = int(was.get("kills", 0))
+	sleeper.awake = float(was.get("awake", Sleeper.RESTED * 3600.0))
 	player.skills.restore(was.skills)
 	player.health.restore(was.health)
 	player.health.skill = player.skills.level("first_aid")

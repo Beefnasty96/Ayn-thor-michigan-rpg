@@ -1,13 +1,20 @@
 class_name Items
 extends RefCounted
 ## Things to carry. An item is a dictionary:
-##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "q": how well it is made (CarState.CHEAP ...), "cond": 0 to 100, "fuel": gallons in it, "n": how many, "car": what a key opens,
-##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks)}
+##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "q": how well it is made (CarState.CHEAP ...), "cond": 0 to 100, "n": how many, "car": what a key opens,
+##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks),
+##    "holds": the things in it, if it is a box or a bag (ItemKinds.HOLDS), "liq" and "oz": what liquid is in it and how many fluid
+##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found),
+##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
+##    which Stash knows what is in it, and "inside" how many pounds that is,
+##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
 ## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
 
 const FUEL_LB := 6.1                 ## a gallon of gasoline
 const GALLONS := 5.0                 ## in a gas can
+const OZ := 128.0                    ## fluid ounces in a gallon
+const WATER_LB := 8.34               ## a gallon of water
 
 ## lb: [for a standard, a heavy-duty, a sports car] or one number. tool: it is kept, not used up. stack: several lie as one.
 const ALL := {
@@ -21,7 +28,7 @@ const ALL := {
 	"duct_tape": {"n": "Duct tape", "lb": 0.5, "stack": true, "look": ["ring", 0.06, 0.05, 0, "steel"]},
 	"engine_parts": {"n": "Spare engine parts", "lb": 0.8, "stack": true, "look": ["parts"]},
 	"bulb": {"n": "Car light bulb", "lb": 0.2, "look": ["bulb"]},
-	# What the player starts with, see Carry.BELT.
+	# What the player starts with, see Carry.TOOLS.
 	"pistol": {"n": "Pistol, .45", "lb": 2.4, "tool": true}, "fire_axe": {"n": "Fire axe", "lb": 5.9, "tool": true}, "shovel": {"n": "Shovel", "lb": 4.4, "tool": true},
 	"pry_bar": {"n": "Pry bar", "lb": 4.1, "tool": true}, "flashlight": {"n": "Flashlight", "lb": 0.8, "tool": true, "look": ["flashlight"]},
 	# Parts, which fit one class of cars.
@@ -50,16 +57,18 @@ static func info(id: String) -> Dictionary:
 		var d := FurnitureCatalog.design(id)
 		if d.has("item"):
 			return {"n": String(d.n)[0].to_upper() + String(d.n).substr(1), "lb": float(d.item), "piece": true, "wall": d.has("hang")}
+		return {"n": String(d.n)[0].to_upper() + String(d.n).substr(1), "lb": 60.0, "wall": d.has("hang")}
 	return {"n": id.capitalize(), "lb": 1.0}
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or ItemKinds.ALL.has(id) or (FurnitureCatalog.has(id) and FurnitureCatalog.design(id).has("item"))
+	return ALL.has(id) or ItemKinds.ALL.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:
 	var it := {"id": id}
 	it.merge(more)
+	mend(it)
 	if info(id).get("stack", false) and not it.has("n"):
 		it["n"] = 1
 	return it
@@ -69,10 +78,19 @@ static func fits_a_class(id: String) -> bool:
 	return info(id).lb is Array
 
 
+## With everything that is in it.
 static func weight(it: Dictionary) -> float:
+	if it.has("made"):
+		return FurnitureCatalog.heft(FurnitureCatalog.design(it.made.d), it.made.s) + float(it.get("inside", 0.0))
 	var w: Variant = info(it.id).lb
 	var one: float = w[it.get("class", 0)] if w is Array else w
-	return one * int(it.get("n", 1)) + float(it.get("fuel", 0.0)) * FUEL_LB
+	var sum := one * int(it.get("n", 1))
+	if ItemKinds.VESSELS.has(it.id):
+		var l := liquid(it)
+		sum = dry(it.id) + float(l.oz) * per_oz(l.k)
+	if it.has("holds"):
+		sum += weight_of(it.holds)
+	return sum
 
 
 static func weight_of(list: Array) -> float:
@@ -85,6 +103,8 @@ static func weight_of(list: Array) -> float:
 static func title(it: Dictionary) -> String:
 	var what := info(it.id)
 	var n: String = what.n
+	if it.has("made"):
+		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.made.l) + (", no mattress" if it.made.l.has("bare") else "")
 	if what.get("piece", false) and it.has("of"):
 		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.of.l)
 	if fits_a_class(it.id):
@@ -95,21 +115,179 @@ static func title(it: Dictionary) -> String:
 		n = "Key: %s" % it.title
 	elif it.has("title"):
 		n = it.title
+	elif it.has("oz") and ItemKinds.VESSELS.has(it.id):
+		# A bottle of soda with something else in it, or nothing, is only a bottle.
+		var v: Array = ItemKinds.VESSELS[it.id]
+		if v[1] != "" and liquid(it).k != v[1]:
+			n = v[2]
 	return n
 
 
-## What there is to know about it: how good it is, how full, how many.
+## Where on somebody it goes: "pack" (a bag on the back), "back" (a long weapon), "belt" (a small one), or "".
+static func slot(id: String) -> String:
+	return "pack" if ItemKinds.PACKS.has(id) else "back" if id in ItemKinds.ON_BACK else "belt" if id in ItemKinds.ON_BELT else ""
+
+
+## What there is to know about it: where it is worn, how good it is, how full, how many.
 static func note(it: Dictionary) -> String:
+	var n := _note(it)
+	if not it.has("on"):
+		return n
+	var where := "on your back" if it.on == "back" else "on your belt" if it.on != "pack" else "worn   weight -%d %%" % roundi(float(ItemKinds.PACKS.get(it.id, 0.0)) * 100.0)
+	return where if n == "" or n.begins_with("holds") else "%s   %s" % [where, n]
+
+
+static func _note(it: Dictionary) -> String:
 	if it.id == "pistol":
 		return "%d + %d rounds" % [int(it.get("rounds", 0)), int(it.get("chamber", 0))]
-	if it.id == "gas_can":
-		var g: float = it.get("fuel", 0.0)
-		return "empty" if g < 0.05 else "%.1f gal" % g
+	if ItemKinds.VESSELS.has(it.id):
+		var v: Array = ItemKinds.VESSELS[it.id]
+		var l := liquid(it)
+		if float(l.oz) < 0.05:
+			return "empty"
+		var much := amount(l.oz, v[0])
+		return much if l.k == v[1] else "%s   %s" % [ItemKinds.LIQUIDS[l.k].n, much]
+	if it.has("holds") and not (it.holds as Array).is_empty():
+		return "%s / %d lb" % [_short(weight_of(it.holds)), int(cap(it.id))]
+	if cap(it.id) > 0.0:
+		return "holds %d lb" % int(cap(it.id))
 	if it.has("cond"):
 		return "%d%%" % roundi(it.cond)
 	if int(it.get("n", 1)) > 1:
 		return "x %d" % int(it.n)
 	return ""
+
+
+# ------------------------------------------------------------------ boxes and bags
+
+## How many pounds of things go into it, 0 if it is no box or bag.
+static func cap(id: String) -> float:
+	return float(ItemKinds.HOLDS[id][0]) if ItemKinds.HOLDS.has(id) else 0.0
+
+
+## The things in a box or a bag: its own list, to change.
+static func inside(it: Dictionary) -> Array:
+	if not it.has("holds"):
+		it["holds"] = []
+	return it.holds
+
+
+## Why something can't go into a box or bag, "" if it can.
+static func no_room(bag: Dictionary, it: Dictionary) -> String:
+	var name_ := title(bag).to_lower()
+	if is_same(bag, it) or within(it, bag):
+		return "It can't go into itself."
+	if cap(it.id) >= cap(bag.id):
+		return "The %s is too small for that." % name_
+	if weight_of(inside(bag)) + weight(it) > cap(bag.id) + 0.01:
+		return "There is no room for it in the %s." % name_
+	if (ItemLooks.of(it).box as AABB).get_longest_axis_size() > float(ItemKinds.HOLDS[bag.id][1]) + 0.005:
+		return "It is too big for the %s." % name_
+	return ""
+
+
+## Is `it` somewhere inside `bag`?
+static func within(bag: Dictionary, it: Dictionary) -> bool:
+	for o: Dictionary in bag.get("holds", []):
+		if is_same(o, it) or within(o, it):
+			return true
+	return false
+
+
+## A list and all that is in the boxes and bags in it.
+static func all_in(list: Array) -> Array:
+	var out := []
+	for it: Dictionary in list:
+		out.append(it)
+		if it.has("holds"):
+			out.append_array(all_in(it.holds))
+	return out
+
+
+# ------------------------------------------------------------------ bottles, jugs and cups
+
+## What is in a bottle: {"k": which of ItemKinds.LIQUIDS or "", "oz": fluid ounces}.
+static func liquid(it: Dictionary) -> Dictionary:
+	if not ItemKinds.VESSELS.has(it.id):
+		return {"k": "", "oz": 0.0}
+	var v: Array = ItemKinds.VESSELS[it.id]
+	if it.has("oz"):
+		return {"k": String(it.get("liq", "")) if float(it.oz) > 0.005 else "", "oz": float(it.oz)}
+	return {"k": v[1], "oz": float(v[0]) if v[1] != "" else 0.0}
+
+
+## How many fluid ounces of this still go in: none if something else is in it.
+static func room(it: Dictionary, kind: String) -> float:
+	if not ItemKinds.VESSELS.has(it.id):
+		return 0.0
+	var l := liquid(it)
+	return 0.0 if l.k != "" and l.k != kind else float(ItemKinds.VESSELS[it.id][0]) - float(l.oz)
+
+
+## Pours in as much of `oz` as goes; returns how much that was.
+static func pour_in(it: Dictionary, kind: String, oz: float) -> float:
+	var goes := clampf(oz, 0.0, room(it, kind))
+	if goes > 0.0:
+		it["oz"] = float(liquid(it).oz) + goes
+		it["liq"] = kind
+	return goes
+
+
+## Pours out up to `oz`; returns how much came.
+static func pour_out(it: Dictionary, oz: float) -> float:
+	var l := liquid(it)
+	var comes := clampf(oz, 0.0, float(l.oz))
+	if comes > 0.0 or not it.has("oz"):
+		it["liq"] = l.k
+		it["oz"] = float(l.oz) - comes
+	return comes
+
+
+## Gallons of gasoline in it.
+static func gas(it: Dictionary) -> float:
+	var l := liquid(it)
+	return float(l.oz) / OZ if l.k == "gas" else 0.0
+
+
+## Something with this much of a liquid in it, in gallons.
+static func filled(id: String, kind: String, gallons: float) -> Dictionary:
+	var it := make(id, {"oz": 0.0})
+	pour_in(it, kind, gallons * OZ)
+	return it
+
+
+## What it weighs with nothing in it.
+static func dry(id: String) -> float:
+	var v: Array = ItemKinds.VESSELS[id]
+	var lb: float = info(id).lb
+	return lb if v[1] == "" else maxf(lb - float(v[0]) * per_oz(v[1]), maxf(lb * 0.06, 0.02))
+
+
+## Pounds of a fluid ounce.
+static func per_oz(kind: String) -> float:
+	return float(ItemKinds.LIQUIDS.get(kind, {}).get("lb", WATER_LB)) / OZ
+
+
+## "12 / 20 oz", "2.5 / 5 gal", or only how much if it is full.
+static func amount(oz: float, most: float) -> String:
+	var gal := most >= OZ - 0.5
+	var have := _short(oz / OZ if gal else oz)
+	var full := _short(most / OZ if gal else most)
+	return "%s%s %s" % [have, "" if oz >= most - 0.05 else " / " + full, "gal" if gal else "oz"]
+
+
+static func _short(x: float) -> String:
+	return ("%.1f" % x).trim_suffix(".0")
+
+
+## Things written down by an earlier version of the game: gas was "fuel", in gallons.
+static func mend(it: Dictionary) -> void:
+	if it.has("fuel"):
+		it["liq"] = "gas"
+		it["oz"] = float(it.fuel) * OZ
+		it.erase("fuel")
+	for o: Dictionary in it.get("holds", []):
+		mend(o)
 
 
 ## Adds one to a list. Things that stack lie together.

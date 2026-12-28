@@ -46,11 +46,13 @@ var hatches: Hatches
 var boats: Boats                     ## canoes and kayaks
 var cars: Cars
 var carry: Carry                     ## what the player has on them
+var worn_looks: WornLooks            ## ... and what of it is seen on their back and belt
 var kept: ThingsKept                 ## things on the disk
 var placer: Placer                   ## puts things down
 var car_menu: CarMenu
 var car_hud: CarHud
 var _env: Environment
+var performance := PerformanceSettings.new()
 var ammo: Label
 var shot_note: Label
 var crosshair: Control
@@ -93,6 +95,7 @@ func _ready() -> void:
 	add_child(catalog)
 	streamer = WorldStreamer.new()
 	streamer.name = "World"
+	Ransack.all_sealed = _shot.has("sealed")
 	add_child(streamer)
 	streamer.setup(catalog)
 	streamer.under.env = _env
@@ -153,6 +156,10 @@ func _ready() -> void:
 	carry.player = player
 	add_child(carry)
 	cars.carry = carry
+	worn_looks = WornLooks.new()
+	worn_looks.name = "WornLooks"
+	worn_looks.setup(player, carry)
+	add_child(worn_looks)
 	player.said.connect(func(what: String):
 		shot_note.text = what
 		_note_left = 2.5)
@@ -222,6 +229,9 @@ func _ready() -> void:
 	horde.name = "Horde"
 	add_child(horde)
 	horde.setup(player, streamer)
+	entry.alarmed.connect(func(at: Vector3):
+		if crowd.live:
+			horde.come(StoreAlarm.COMING, at))
 
 	travel = TravelScreen.new()
 	travel.name = "TravelScreen"
@@ -236,8 +246,9 @@ func _ready() -> void:
 	add_child(survivor)
 	# Automated checks of other things aren't hurt, tired or taught by anything, and nothing of them stays on the disk.
 	var playing := _shot.keys().all(func(k): return k in ["data", "at", "radius", "far", "alt"])
+	performance.changed.connect(func(_id): _apply_performance())
 	survivor.setup(self, playing or _shot.has("health") or _shot.has("zombies"), playing)
-	crowd.live = playing or _shot.has("zombies")
+	crowd.live = playing or _shot.has("zombies") or _shot.has("ransack")
 	kept = ThingsKept.new()
 	kept.name = "ThingsKept"
 	add_child(kept)
@@ -246,8 +257,13 @@ func _ready() -> void:
 	wildlife.settle = playing or _shot.has("wildlife") or _shot.has("animals")      # other tests want nobody in the way
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
+	performance.begin(playing)
+	for id: String in PerformanceSettings.LIST:             # --set_render=10 and so on, in miles
+		if _shot.has("set_" + id):
+			performance.put(id, float(_shot["set_" + id]))
+	_apply_performance()
 	if _shot.has("far"):
-		streamer.far_radius = int(_shot.far)
+		streamer.see = float(_shot.far) * WorldStreamer.TILE
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
 	var ground := streamer.height_at(spawn)
 	if is_nan(ground):
@@ -262,7 +278,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("zombies"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("ransack"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -270,6 +286,7 @@ func _ready() -> void:
 		_take_screenshot.call_deferred()
 
 	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
+	Player._bind("pad_things", [Player._btn(JOY_BUTTON_Y)])
 	Player._bind("show_zombie", [Player._key(KEY_H), Player._btn(JOY_BUTTON_DPAD_DOWN)])
 	Player._bind("show_bones", [Player._key(KEY_X)])
 
@@ -319,6 +336,11 @@ func _ready() -> void:
 		add_child(item_test)
 		item_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("move"):
+		var move_test := MoveTest.new()
+		add_child(move_test)
+		move_test.run.call_deferred(self, _shot)
+
 	elif _shot.has("cast"):
 		var cast := CastTest.new()
 		add_child(cast)
@@ -328,6 +350,11 @@ func _ready() -> void:
 		var clothes_test := ClothesTest.new()
 		add_child(clothes_test)
 		clothes_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("perf"):
+		var perf_test := PerformanceTest.new()
+		add_child(perf_test)
+		perf_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("health"):
 		var health_test := HealthTest.new()
@@ -355,6 +382,10 @@ func _ready() -> void:
 		var hospital_test := HospitalTest.new()
 		add_child(hospital_test)
 		hospital_test.run.call_deferred(self, _shot)
+	elif _shot.has("hotel"):
+		var hotel_test := HotelTest.new()
+		add_child(hotel_test)
+		hotel_test.run.call_deferred(self, _shot)
 	elif _shot.has("school"):
 		var school_test := SchoolTest.new()
 		add_child(school_test)
@@ -441,6 +472,11 @@ func _ready() -> void:
 		var zombie_test := ZombieTest.new()
 		add_child(zombie_test)
 		zombie_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("ransack"):
+		var ransack_test := RansackTest.new()
+		add_child(ransack_test)
+		ransack_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("gun"):
 		var range_test := GunTest.new()
@@ -563,11 +599,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_held["show_zombie" if event.is_action_pressed("show_zombie") else "bring_vehicle"] = 0.0
 	elif event.is_action_pressed("switch_body"):
 		_held["switch_body"] = 0.0
+	elif event.is_action_pressed("pad_things"):
+		if player.vehicle == null and not player.climbing():
+			_held["pad_things"] = 0.0
 	elif event.is_action_pressed("show_bones"):
 		BoneView.shown = not BoneView.shown
 
 
-## The zombie, the ATV and the man-or-woman button do one thing when tapped and another when held.
+## The zombie, the ATV, the man-or-woman button and Y do one thing when tapped and another when held.
 func _hold(delta: float) -> void:
 	for action: String in _held.keys():
 		_held[action] += delta
@@ -575,6 +614,9 @@ func _hold(delta: float) -> void:
 			_held.erase(action)
 			if action == "show_zombie":
 				horde.add()
+			elif action == "pad_things":
+				if player.vehicle == null and not player.climbing():
+					player.set_flying(not player.flying)
 			elif action == "switch_body":
 				BoneView.shown = not BoneView.shown
 			else:
@@ -584,6 +626,13 @@ func _hold(delta: float) -> void:
 			if action == "switch_body":
 				if not player.climbing():
 					player.set_body(Character.PEOPLE[1 - Character.PEOPLE.find(player.body.kind)])
+				continue
+			if action == "pad_things":
+				# Y: the inventory. Whoever flies lands with it, as before.
+				if player.flying:
+					player.set_flying(false)
+				elif player.vehicle == null:
+					survivor.screen.open(CharacterScreen.THINGS)
 				continue
 			if player.vehicle != null:
 				continue
@@ -814,7 +863,11 @@ func _make_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = Underground.AMBIENT
+	# In the shade the light comes from the sky, but also from every sunny wall and lawn around. The sky alone
+	# made the shadows on pavement bright blue.
+	env.ambient_light_color = Underground.SHADE
+	env.ambient_light_sky_contribution = Underground.SKY_SHARE
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -841,8 +894,19 @@ func _make_environment() -> void:
 	Vehicle.sun_way = sun.global_basis.z
 
 
+## The settings of the Performance page.
+func _apply_performance() -> void:
+	var see := performance.meters("render")
+	streamer.set_reach(see, performance.meters("detail"), performance.meters("trees"), performance.meters("small"))
+	_env.fog_depth_begin = performance.fog_begin()
+	_env.fog_depth_end = see
+	player.sight = maxf(6000.0, see + 2000.0) if see >= PerformanceSettings.METERS.render else see * 1.1 + 100.0
+	player.camera.far = player.sight
+	get_viewport().scaling_3d_scale = performance.values.resolution
+
+
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("zombies")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("ransack")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -908,7 +972,7 @@ func _update_ride_hud() -> void:
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
 		return
-	if player.health.dead or placer.is_open():
+	if player.health.dead or placer.is_open() or survivor.sleeper.on:
 		prompt.text = ""
 		return
 	prompt.text = hatches.prompt(pad) if not survivor.screen.is_open() else ""
@@ -958,7 +1022,7 @@ func _process(delta: float) -> void:
 	var ground := streamer.height_at(w)
 	var text := "%.5f, %.5f   elev %.0f m\ntile %d_%d   %s   %d fps\ntiles %d (+%d loading)" % [
 		ll.y, ll.x, ground if not is_nan(ground) else 0.0, t.x, t.y,
-		"FLY (Y)" if player.flying else "WALK", Engine.get_frames_per_second(),
+		"FLY (%s)" % ("Y" if not Input.get_connected_joypads().is_empty() else "F") if player.flying else "WALK", Engine.get_frames_per_second(),
 		streamer.loaded_count(), streamer.pending_count()]
 	var wet := streamer.water_at(w)
 	if not wet.is_empty() and wet[0] - ground > 0.05:
@@ -968,9 +1032,9 @@ func _process(delta: float) -> void:
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K"])
+		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nSneak: %s   Third person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes, performance: %s\nInventory: %s   Fly: %s" % (
+			["D-pad up", "D-pad down", "R3", "hold R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START", "Y", "hold Y"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "Ctrl", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K", "I", "F"])
 	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])
 	if horde.report() != "":
 		text += "\n" + horde.report()
@@ -1002,7 +1066,8 @@ func _take_screenshots(file: String) -> void:
 		RenderingServer.render_loop_enabled = false       # nobody sees these frames
 		for _f in 2:
 			await get_tree().process_frame
-		while streamer.pending_count() > 0:
+		streamer.distant.hurry()
+		while streamer.pending_count() > 0 or streamer.distant.busy():
 			await get_tree().process_frame
 		var g := streamer.height_at(w)
 		player.global_position = streamer.to_scene(w, float(a[5].substr(1)) if a[5].begins_with("=") else (200.0 if is_nan(g) else g) + float(a[5]))
@@ -1026,7 +1091,7 @@ func _take_screenshot() -> void:
 	# Let streaming settle and shaders compile, then grab the frame.
 	for _f in 90:
 		await get_tree().process_frame
-	while streamer.pending_count() > 0:
+	while streamer.pending_count() > 0 or streamer.distant.busy():
 		await get_tree().process_frame
 	cover.grow_now()
 	streamer.trees.grow_now()

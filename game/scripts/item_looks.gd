@@ -23,6 +23,9 @@ static func of(it: Dictionary) -> Dictionary:
 		var turn := _settle((arm[0] as Mesh).get_aabb(), true)
 		_kept[key] = {"mesh": arm[0], "mat": arm[1], "turn": turn, "box": turn * (arm[0] as Mesh).get_aabb(), "buf": null}
 		return _kept[key]
+	if it.has("made"):
+		_kept[key] = _whole(it.made)
+		return _kept[key]
 	var buf := _again(it.of, it.id) if it.has("of") else FurnitureKit.Buf.new()
 	if buf.idx.is_empty():
 		buf = ItemMaker.model(it)
@@ -32,6 +35,28 @@ static func of(it: Dictionary) -> Dictionary:
 		buf.n[q] = turn.basis * buf.n[q]
 	_kept[key] = {"mesh": buf.mesh(), "box": _box(buf.v), "buf": buf, "mat": null, "turn": Transform3D.IDENTITY}
 	return _kept[key]
+
+
+## A whole piece of furniture. "turn" brings the left back corner of its foot, from where it is made, to its place.
+static func _whole(m: Dictionary) -> Dictionary:
+	var maker := HotelMaker.new()
+	maker.sack = Ransack.again(m)
+	maker.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
+	var b := maker.main
+	var first := b.v.size()
+	b.v.append_array(maker.fine.v)
+	b.n.append_array(maker.fine.n)
+	b.c.append_array(maker.fine.c)
+	b.uv.append_array(maker.fine.uv)
+	for q in maker.fine.idx:
+		b.idx.append(q + first)
+	var turn := foot_of(m)
+	return {"mesh": b.mesh(), "box": turn * AABB(Vector3.ZERO, Vector3(m.s.x, maxf(m.s.y, 0.05), m.s.z)), "buf": b, "mat": null, "turn": turn}
+
+
+## From the corner a piece of furniture is made from to the middle of its foot.
+static func foot_of(m: Dictionary) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(-m.s.x * 0.5, 0.0, -m.s.z * 0.5))
 
 
 static func _box(v: PackedVector3Array) -> AABB:
@@ -93,6 +118,8 @@ static func _only(from: PackedScene) -> Mesh:
 
 
 static func key_of(it: Dictionary) -> String:
+	if it.has("made"):
+		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
 	if it.has("of"):
 		return "%s %d" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n])]
 	return "%s %s %s" % [it.id, it.get("v", 0), it.get("class", 0)]

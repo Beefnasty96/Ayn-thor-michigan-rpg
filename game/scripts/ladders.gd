@@ -144,6 +144,10 @@ func grab(it: Dictionary) -> bool:
 	if on or not is_instance_valid(it.get("node")):
 		return false
 	var l: Dictionary = it.l
+	if it.from_top and l.hatch and world.openings.is_store_sealed(it.id) and world.openings.is_sealed(it.id, 0):
+		_noise("rattle", player.global_position, -4.0)
+		player.said.emit("The hatch is bolted from the inside.")
+		return true
 	_it = it
 	on = true
 	target = {}

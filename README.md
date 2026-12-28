@@ -23,6 +23,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
+  hotels.py       every real hotel and motel: wings, heights, motel doors, chains as parodies
   stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
@@ -88,14 +89,19 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Push a cover aside from below, at the top of a ladder | X | E |
 | On a ladder: climb / faster / let go | left stick / L3 / A | W S / Shift / Space |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
+| Move the furniture you look at, with everything in it | hold X | hold E |
+| With furniture in your arms: put it there / turn it / place it freely or lined up / only the mattress of a bed / put it back | A or RT / L1 and R1 / Y / LT / B | click / Q and Tab / P / C / Esc |
+| Sleep on the bed or mattress you look at / wake up | B / any button | R / any key |
 | Take the thing you look at (a mug, a lamp, a can on a shelf, a light chair) | X | E |
-| In the lists of a search or of the Things page: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
+| In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
+| ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
+| ... put the picked thing on your back or your belt, or take it off | R3 | F |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
-| The Things page: what you carry and what lies around you | START, then R1 | I |
+| The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
 | Pick up small game, field dress a deer | X | E |
-| Fly mode (explore the map) | Y | F |
+| Fly mode (explore the map) | hold Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
@@ -106,10 +112,12 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
-| First / third person | R3 | V |
+| Sneak: crouch, slow and quiet / stand up again | R3 (click the right stick) | Ctrl |
+| First / third person (on foot) | hold R3 | V |
 | Play as the man / the woman | D-pad left | C |
-| Health, skills and clothes / close | START | K |
+| Health, skills, things, clothes and performance settings / close | START | K |
 | There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
+| On the performance page: which slider / move it / back to its default | D-pad up, down / left, right (or a finger) / X | arrows / arrows / R |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
@@ -213,6 +221,19 @@ the same place in every game. The first car you find near where you start runs, 
 
 ![Cars in a lot](docs/screenshots/cars/lot.jpg)
 
+**Parking lots** have paint (`parking_lots.gd`): the small roads of the map that cross paved ground are the lanes of a lot,
+and on both sides of every straight piece go rows of spaces, wherever three or more fit side by side. The space nearest to
+the front door of a shop, an office or a church is blue, for the disabled, with a hatched strip beside it. Arrows show the way
+in the lanes, a bar is painted where a lot comes out onto a street, and long rows end in a yellow hatched tip. Cars park in
+the spaces, never on the pavement or the sidewalk of a street; downtown they use the marked spots along the curb.
+All-Mart, Weijer and the malls paint their own lots.
+
+![A painted parking lot](docs/screenshots/cars/lot-paint.jpg)
+
+**Crashes.** The outbreak left cars in each other: at about 3 % of the crossings in towns, at some of the ways out of
+parking lots, in piles on wide roads and in short lines on highway ramps. One half of the road stays free
+(`CarSpots._crashes()`, `_on_ramp()`, `_into()`; how often is at the top of `car_spots.gd`).
+
 **Getting one going.** Many are locked. The key can be in the ignition, in the glove box, or in the furniture of the house
 or shop the car stands at. Without a key, smash the driver's window (bare hands get cut) and hotwire it, which gets easier
 with the mechanics skill. It also takes gas, a charged battery and an engine that still turns.
@@ -276,6 +297,9 @@ Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --pa
 cars, saving), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
 (zombies at a truck, shut and open), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
 bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
+`godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots
+(none in a building, on a street or its sidewalk, or over another) and the cars (none parked on the pavement of a street, no
+two in each other) and lists where cars have crashed.
 Pictures: `--cars=views --what=lot,drive,seat,trucks,hold --shot=out.jpg` without `--headless`.
 
 ## Canoes and kayaks
@@ -308,7 +332,7 @@ weights, and reshapes it for each character. Coarser versions for farther away a
 share one skeleton of 37 bones (Unreal-style names; the hand is a mitten and a thumb), so an animation made for one fits the others.
 Textures are 1024 px for the players and 512 px for the zombies. The flat facets come from the shader.
 
-* **Moves so far.** People: idle, walk, run, limp, fall, climb, swim, tread water, catch their breath, punch, shove (bare hands, pistol, axe, shovel), stomp, be hit, die, and all
+* **Moves so far.** People: idle, walk, run, crouch, creep, limp, fall, climb, swim, tread water, catch their breath, punch, shove (bare hands, pistol, axe, shovel), stomp, be hit, die, and all
   that goes with the pistol, the axe and the shovel. Zombies: five ways to stand, wander and hunt, limp, crawl, attack, bite, bang on doors, stagger, fall on the back or the face,
   lie there, get up from both, tumble over a sill, and four ways to die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
@@ -328,15 +352,21 @@ Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views 
 ## Zombies
 
 ![They come](docs/screenshots/zombies/1_pack.jpg)
+![Sneaking up from behind](docs/screenshots/zombies/4_sneak.jpg)
 ![A shove](docs/screenshots/zombies/2_shove.jpg)
 ![A stomp](docs/screenshots/zombies/3_stomp.jpg)
 
 Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: what they share; `zombie_paths.gd`: ways).
 
-* **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. A shot carries 75 m, sprinting 14 m, walking 6.5 m, slow steps 2.5 m;
-  an engine, breaking glass and banging on doors are heard too.
-* **What they do.** Stand about, wander in loose groups, go and look where a noise came from, hunt whoever they see (1.3 to 2.3 m/s, slower than a walk). A groan calls those within 9 m.
-  Out of sight they go on to where they saw you last, look around there and give up after a while.
+* **They shamble.** 0.7 to 1.1 m/s when they are after somebody, each at its own speed; the player walks at 4.5. None of them runs.
+* **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. Seeing takes a moment: about a second close by, almost three at 18 m;
+  before that they stop and stare. A shot carries 75 m, sprinting 14 m, walking 7 m, slow steps 3 m, half as far through walls; an engine, breaking glass and banging on doors are heard too.
+* **Sneaking** (R3 or Ctrl, 1.7 m/s): makes no sound and is much harder to see. Up to the back of one that looks the other way it works every time; from the front they notice at some 6 m, not at 11.
+* **Memory.** A zombie knows where it saw you last, not where you are. Out of sight for 0.7 seconds, it goes to that place, looks a bit farther the way you went, searches around there two to four times
+  and then forgets you: 20 to 40 seconds in all. Its groan sends others within 9 m to the same place, not to you.
+* **Ways** (`zombie_paths.gd`): one search (A*) for all that go to the same place, around buildings and fences up to about 70 m and through open doors, a few cells a frame.
+  One that finds no way doesn't push its face into the wall but gives up sooner.
+* **Walls.** Every step is checked, also after a push from the others. Close to a wall, the body leans back so far that hands and head stay on its own side. Only one that climbs in through a window is in it for a moment.
 * **Doors, windows, fences, cars.** They find the way around and through what is open. Shut doors they bang on until they burst (four of them: about 15 seconds; a burst door never closes again),
   windows they break and fall in through, low fences they fall over. In a car they beat the side windows in and reach through.
 * **Close up.** They grab, scratch and bite as before; from four around you on they may drag you down.
@@ -346,10 +376,10 @@ Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: w
   Heavy blows and slow cars knock them down as well.
 * **It all costs breath, and muscles get sore**: swinging, shoving, stomping, shooting. Whoever has little strength and fitness strains the arm after some 17 swings of the axe, somebody average after
   about 40, the strongest never. Strained muscles hurt and do less: weaker, slower blows, for the legs slower steps. Rest cures it in a few minutes, four times slower while fighting. The health page lists it.
-* **Cost:** 200 of them that all hunt take about 2.5 ms of a physics step in the test container. Beyond 150 m they stand still.
+* **Cost:** 200 of them that all hunt take about 3.4 ms of a physics step in the test container. Beyond 150 m they stand still.
 
-**Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`; pictures with
-`--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`.
+**Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`, `sneak`, `walls` (200 at a building: does any of them go through or stick out? also with `--at=LON,LAT`); pictures with
+`--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`, `sneak`, `inside`.
 
 ## Health, stamina and skills
 
@@ -374,7 +404,7 @@ level); its days are minutes of play here.
   third of the health gone; three rotten meals kill. Nothing calls it yet: there is no food in the game so far.
 * **What is hurt can do less.** A bad leg limps and can't sprint, a bad arm swings weaker and slower, shakes when aiming and takes longer to reload.
   Pain, weakness, being out of breath and a heavy load slow everything. `abilities.gd` is the one place that weighs all this.
-* **What hurts:** zombies within reach (`zombie_grabs.gd`: scratch, laceration or bite; clothes can keep them out, by their weight and by what they cover),
+* **What hurts:** zombies within reach (`zombie_grabs.gd`: scratch, laceration or bite; clothes can keep them out, by what they are made of and what they cover),
   falls (from 2 m on; 6 m breaks legs, 8 m is mostly deadly), crashes with a vehicle, broken glass.
 * **The illness:** 7 % of scratches, 25 % of lacerations and every bite carry it. The first signs come after about 40 minutes, the end after 2 to 3 hours. There is
   no cure. Whoever dies with it gets up again, in the same clothes.
@@ -388,28 +418,62 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 **Check:** `--headless --fixed-fps 60 -- --health=1` (the rules many times over, then the game with the Thor's buttons), `--health=rules` (only the rules),
 `--health=walk --at=LON,LAT` (does running about there hurt?); pictures with `--health=views --shot=out.png`.
 
+## Performance settings
+
+START, last page (`performance_page.gd`, `performance_settings.gd`): six sliders, each with a mark at its default. They work at once,
+and are kept in `user://performance.json`.
+
+| Slider | From, to | Default | What it does |
+|---|---|---|---|
+| Render distance | 0.25 to 10 miles | 2 | how far there is land; the fog is thickest there |
+| Full detail | 0.25 to 2 miles | 0.6 | streets, trees, fences, solid ground: `WorldStreamer.near` |
+| Trees | 0.1 to 2 miles | 0.55 | how far trees are drawn, within full detail |
+| Small things | 0.1 to 1.5 miles | 0.35 | street signs; whatever else is seen from less than 1200 m changes in proportion |
+| Fog begins | 0.1 to 10 miles | 0.55 | at most 70 % of the render distance |
+| Resolution | 30 to 100 % | 100 % | of the 3D picture; menus stay sharp |
+
+![The page](docs/screenshots/performance/page.jpg)
+
+**Land up to 10 miles away** (`distant_land.gd`): up to 2 miles the tiles are as before. Beyond, each is one small mesh with one color per
+point and no texture: ground every 31 m (62 m from 5 miles on), water, and buildings that are big enough to be seen. Around Detroit
+10 miles are about 590 such tiles with 1.4 million points, about 36 MB, and 15 ms each to build. The map packs for it are downloaded
+after those that are needed nearby: at Detroit about 210 MB more.
+
+![2 and 10 miles](docs/screenshots/performance/2_and_10_miles.jpg)
+
+Checks: `--headless --fixed-fps 60 -- --perf=1`, `--headless -- --perf=cost --at=LON,LAT --set_render=10`, and pictures of the page with
+`--perf=views --shot=out.png`. `--set_render=10` (or `detail`, `trees`, `small`, `fog`, `resolution`) also works with `--shots`.
+
 ## Clothes
 
 ![The menu](docs/screenshots/clothes/1_menu.jpg)
 ![300 zombies, each dressed differently](docs/screenshots/clothes/2_crowd_of_300.jpg)
+![Someone of thirteen themes](docs/screenshots/clothes/3_themes.jpg)
 
-583 pieces for nine parts of the body (hat, face, neck, shirt, jacket, pants, shoes, gloves, bag) and ten hair styles, worn by the player and
-the zombies. START opens the character screen, where clothes are the third page (L1 / R1); everything is there to try until it can be
+1,930 pieces in 193 shapes for twelve places (hat, face, neck, shirt, jacket, underwear, arm guards, gloves, pants, leg guards, shoes, bag) and ten
+hair styles, worn by the player and the zombies. START opens the character screen, where clothes are the third page (L1 / R1); everything is there to try until it can be
 found in the world.
 
+* **Every piece has numbers:** an R value (insulation), and how many percent of bites and of scratches it stops. They come from what it is made of
+  and how thick that is (`tools/characters/stuff.py`: 1 is one layer of the usual cloth), so a new piece gets them by itself. How much of each part of the body a shape covers is
+  measured on the model when the clothes are built. `clothes_guard.gd` puts them together: layers add up, bare skin counts as bare, nothing stops everything. The clothes page shows
+  the piece, the whole outfit, and a table for every part of the body. Zombies' teeth and hands and broken glass use the percentages; the R value and "warm enough down to" have
+  no effect yet, since the game has no weather.
 * **Made light for crowds.** A dressed person is still one mesh with one material: `wardrobe.gd` sews the pieces onto the body, leaves out
   the skin nobody sees below them, and keeps what it sewed for the next zombie that looks the same. All pieces share one picture
   (`game/textures/clothes.jpg`), 128 x 128 pixels each. A dressed zombie has about 4,800 triangles close by, half of that from a few
   meters on and a quarter or less farther out.
-* **Zombies** get clothes that belong together (nurse, hunter, office, farm, beach ...), torn, dirty and bloody by a second small texture
+* **Zombies** get clothes that belong together (nurse, hunter, office, farm, beach, hockey player, santa, knight ..., 91 themes in `catalog.py` and `who_wears.py`), torn, dirty and bloody by a second small texture
   that is the same for all. Their looks are sewn ahead in the background, 40 for each kind of zombie. Far away or out of view they move in coarser steps.
 * **Damage** goes through: bullets and blades meet the bare body, and wounds and cut limbs show on the clothes.
-* **Adding some:** a piece is one line in `tools/characters/catalog.py` (shape, colors, print, who wears it), a new shape a few lines in
-  `garments.py`. `python3 tools/characters/wardrobe.py --out game` makes them all in about a minute; `--sheet DIR` also saves
-  pictures to look through. Every piece has a weight, which slows and protects (see [Health](#health-stamina-and-skills)), and a warmth, which nothing uses yet.
+* **Adding some:** a piece is one line in `tools/characters/catalog.py`, `catalog_more.py`, `catalog_outer.py` or `catalog_gear.py` (shape, colors, print, who wears it), a new shape a few lines in
+  `garments_more.py`. `python3 tools/characters/wardrobe.py --out game` makes them all in about three minutes; `--sheet DIR` also saves
+  pictures to look through. Every piece also has a weight, which slows (see [Health](#health-stamina-and-skills)). A picture array holds at most 2,048 pictures, so there is
+  room for about 110 more pieces; after new rows of pictures, `slices/vertical` in `clothes.jpg.import` has to match.
 
 Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
-`--clothes=views --count=300 --shot=out.png` for pictures.
+`--clothes=views --count=300 --shot=out.png` for pictures. `--fixed-fps 60 -- --clothes=rack --shot=out.png` shows every shape on a body from the front and the
+back (`--which=cape,robe` only some, `--of=theme` one person of each theme).
 
 ## The pistol
 
@@ -516,6 +580,11 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+* **Drawing:** the leaves of the doors are boxes drawn many at once, one group for each 250 m piece of a tile
+  (`InteriorBuilder.door_multimeshes()`). Godot hides such a group by the distance to its middle, so a group must stay small:
+  when a whole tile's doors were one group, every door near the corners of a tile was missing and one looked into the house.
+  `--headless -- --radius=0 --far=0 --poke=leaves --tiles=9 --at=LON,LAT` checks that every door has a leaf in a wall of its
+  building that is drawn from at least 600 m away.
 
 ## Sewers and secret bunkers
 
@@ -623,6 +692,9 @@ alike among neighbors. A number per house says how well somebody looks after it,
   `IN_SUBURB` and `IN_COUNTRY`. Each comes in several states: blacktop with new sealcoat, with sealcoat worn off under the wheels, with cracks
   filled with tar, or broken up with patches and holes; gravel of eight colors, fresh, with wheel tracks, with grass between them, or with
   puddle holes; concrete that is smooth, pebbled, mended or cracked. `yard_ground.gdshader` draws them all without a picture of their own.
+  (Sidewalks, the pavement downtown and the marked parking spots are drawn by `road.gdshader`, like curbs and roads. While
+  the big yard shader drew them they were bright blue on the Thor, as if no sunlight reached them. The software renderer
+  never showed that, so whether driveways have it too can only be seen on the device.)
 - **Weeds** (`YardKit.WEED`, `DANDELION`) stand in the cracks that the shader paints: `_roll()` and `_cracks()` in `front_yards.gd` are the same
   whole number arithmetic as `roll()` and `cracks()` in the shader. Change both or neither.
 - **Sidewalks** stay level across driveways, with a flared apron at the curb, and their slabs differ in tone, crack, and have weeds in the joints.
@@ -775,7 +847,7 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   centimeter precision), a 128×128 land cover grid, and vectors for roads, buildings, water and
   places in tile-local meters. Format is documented at the top of `tools/build_tiles.py`.
 * **Streaming:** tiles within 1 km get full detail (terrain, roads, trees, collision); tiles out
-  to 3 km get coarse terrain + buildings; tiles are built on background threads.
+  to 2 miles get coarse terrain + buildings; tiles are built on background threads.
 * **Floating origin:** the scene is re-centred every 1.5 km so precision stays perfect anywhere
   in the state.
 * The pipeline also flattens terrain under roads, sinks lake beds below the water surface (with a
@@ -804,6 +876,15 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.
 * **Plants near you** (`game/scripts/ground_cover.gd`): grass, flowers, ferns, reeds, crops in rows,
   stones and logs within 60 m, matching the ground they stand on and swaying in the wind.
+* **How plants are made** (`plant_kit.gd`, `plant.gdshader`, `tools/plants`): like the trees, out of pictures of twigs, leaves, flowers
+  and grass on cards, lit like the trees. `python3 tools/plants/draw.py` draws all 64 pictures in six seconds with the trees' brushes
+  (`textures/plants.webp`, `plant_pics.gd`); what is grey in them takes the color of the plant. Garden shrubs, hostas, flowers and
+  hedges, wild plants and crops (`crop_plants.gd`) all come from there. One model holds several kinds (five shrubs, six flowers),
+  so a mixed bed is still drawn at once. Plants on the ground need about its color (`GREENS`, `DRY` ... in `ground_cover.gd`).
+* **Indoor plants** (`indoor_plants.gd`): palms, monsteras, rubber trees, snake plants, peace lilies, spider plants, cacti and more, and
+  cut flowers. Furniture has no pictures with gaps, so every leaf is a folded strip.
+* **Look at them:** `-- --yards=plants --radius=0 --far=0 --shot=PREFIX [--what=garden,hedge,indoor,wild_corn]` shows every plant close up,
+  `-- --yards=views --what=plants:3 --shot=PREFIX` a bed of the third kind of planting (0 to 6).
 * **Trees** (`tools/trees`, `game/scripts/woods.gd`, `near_trees.gd`, `tree_models.gd`): 134 kinds of trees and 21 shrubs
   of Michigan, native ones and what people plant. Each tree has 8 models (young, forest-grown, open-grown, old, leaning;
   a few small ones 5), each shrub 5, and there are 12 dead ones. Region, wetness and the map's land cover decide what grows
@@ -939,15 +1020,39 @@ gun store's wall. You can take it, carry it, put it into any furniture or trunk,
 falls or rolls: it stays where and how you put it.
 
 * **Taking.** Look at a thing from close by: its corners light up and X takes it. Looking at the furniture itself and
-  pressing X searches it, as before. START and R1 (I on a keyboard) open the Things page: on the left everything within
-  reach, on the right what you carry.
+  pressing X searches it, as before. Y (I on a keyboard) opens the inventory.
 * **What there is.** 492 kinds, in homes, offices, restaurants, shops, mechanics, hospitals, police stations, stadiums,
   schools, malls and the Capitol. They are the models that were furniture decoration before. Light furniture (chairs, lamps,
   small tables, pictures, rugs, plants) can be carried, too.
 * **Shop shelves.** The rows of goods on shelves are pictures, and what the shelf holds is what the picture shows: a meter of
   cans is about twelve cans. Take some and the row gets shorter. Closed cupboards hold things you only see in the list.
-* **Carrying** (`carry.gd`). By weight: how much depends on your strength. The pistol and the tools you start with hang on your
-  belt: they weigh on your stamina but take no room.
+* **Carrying** (`carry.gd`). By weight: how much depends on your strength.
+* **Worn and hung** (`Carry.SLOTS`, `worn_looks.gd`). As in Project Zomboid there are four places on you: a pack on your back,
+  one long weapon across your back, and two small ones on your belt. R3 in the inventory (F on a keyboard) puts the picked
+  thing on or takes it off; what is worn is at the top of what you carry, and a line says which places are free. A worn pack
+  takes a share of the weight off what is in it: a backpack 60 %, a gear bag 65 %, a handbag 30 % (`ItemKinds.PACKS`).
+  Whatever is worn or hangs on you weighs three tenths of its weight. On the back go the fire axe, shovel, pry bar, a bat, a
+  hockey stick, a pool cue and the long guns; on the belt the pistol in its holster, a handgun, hammer, hatchet, knife,
+  screwdriver, wrench, baton or flashlight. You start with the axe on your back and the pistol on your belt. Others see it
+  all on you, and a weapon that is in your hands is not on your back meanwhile. D-pad right still goes through pistol, axe,
+  shovel and pry bar wherever on you they are, as long as they are not in a bag. RT, move all, leaves what is worn and
+  those tools with you.
+* **The inventory** (Y, or I on a keyboard; `loot_lists.gd`). As in Project Zomboid it shows your things on the right and
+  what is around you on the left, and each side can be one of several places. On the left: what lies around, then every piece
+  of furniture, box and bag within reach, the nearest first. On the right: what you carry, and each bag you carry. LT goes to
+  the next place of the side you are on; A moves the picked thing to the place on the other side. Your own bags are on the
+  left as well, so that what is in your hands can go into them. Searching a piece of furniture with X opens the same lists
+  with that piece shown.
+* **Boxes and bags** (`ItemKinds.HOLDS`). A storage basket, backpack, gear bag, handbag, shopping bag, lunch box, tool case,
+  ammo can, hat box or kitchen canister holds things of its own: so many pounds (5 for a lunch box, 20 for a basket, 45 for
+  a gear bag), nothing longer than itself, and no bag as big as itself. What is in a bag you carry in your hands weighs as
+  much as without the bag, and tools, keys and gas in it can be used from there. A box keeps what is in it when you put it down, store it or
+  carry it off; one that still stands where you found it can be filled as it stands.
+* **Bottles, jugs and cups** (`ItemKinds.VESSELS`, 48 kinds). Each holds so many fluid ounces of one liquid: a bottle of water
+  16.9, a mug 12, a gallon jug 128, a bucket 3 gallons, a gas can 5 gallons. The list says what is in it and how much, and
+  it weighs what is in it. A bottle of soda with something else in it, or nothing, is a plastic bottle. Gas from a car's tank
+  or a pump goes into whatever you carry that is empty or has gas in it, a gas can first. Filling with water, drinking,
+  pouring from one to another and boiling are still to come.
 * **Putting down** (`placer.gd`). Y in a list: the thing shows where you look, green where it can go: on the floor, a table,
   a shelf, another box, or on a wall if it can hang. L1 and R1 turn it. A puts it there.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
@@ -963,9 +1068,70 @@ falls or rolls: it stays where and how you put it.
 `loot_lists.gd`, `item_place.gd` and `things_page.gd` (menus), `placer.gd`, `things_kept.gd`.
 
 Automated checks (`item_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
-`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, walks away and comes back,
-saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
+`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, bags, bottles, the inventory button, what is worn, walks away
+and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
 `--items=reach`. Pictures: `--items=views --shot=out.png` without `--headless`.
+
+## Moving furniture, and a truck as a base
+
+![Placing a cabinet](docs/screenshots/moving/placing.jpg)
+![A mattress and a cabinet in a pickup](docs/screenshots/moving/truck.jpg)
+![The same in the back of a box truck](docs/screenshots/moving/box_truck.jpg)
+
+* **Moving** (`placer.gd`). Hold X on a piece of furniture and you have it in your arms, with everything that is in it. What
+  stood on top of it stays there, on the floor. It shows where it would go: its back to the wall, flush with what is beside
+  it, and only where there is room. Y places it freely instead. B puts it back.
+* **What moves.** Weights come from the kind and size of a piece. You can lift five times what you can carry for long (210 lb
+  at first, more with strength), so take heavy things out first. What is built in (sinks, tubs, furnaces, worktops) stays, and so
+  does anything longer than 9 feet. LT takes only the mattress off a bed and leaves the frame.
+* **In a pickup.** Furniture, boxes and anything else can stand in the bed. It counts toward what the truck can carry and
+  makes it heavier to drive. It rides along, stays when you walk away, and can be searched there as at home.
+* **In a truck or van one can walk into** it goes the same way, standing in the back; in moving trucks also onto the shelf over the
+  cab, where a mattress fits. With the back shut you can sleep there while zombies are about, until they are right at the truck.
+* **Sleeping** (`sleeper.gd`). On any bed, or a mattress on the floor or in a truck. Up to 8 hours go by for your body only:
+  breath, wounds and illness. The world's clock doesn't jump, because game time is real time. An hour awake earns four hours
+  of sleep. You can't sleep with zombies within 12 m or while you bleed, and a zombie coming near wakes you.
+* **Kept** with everything else in `user://things.dat`.
+
+**Code.** A piece of furniture is made by code from its design, size, look and seed, so a moved one is an item with those four
+(`"made"`) and a name of its own, under which `stash.gd` keeps what is in it. It lies in `laid.gd` by map tile, or in
+`CarState.load` in the car's own frame. `CarCatalog.hold()` is the room in the back of a kind of car,
+`FurnitureCatalog.heft()` and `fixed()` say what a piece weighs and why it can't be moved.
+
+Automated checks (`move_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--move=1` (moves
+a cabinet, takes a mattress off a bed, loads a pickup, drives, walks away, saves, sleeps, dies), `--move=truck --kinds=u_howl,upset` (the same in walk-in trucks) or `--move=pieces` (what can be moved
+in a house, and its weight). Pictures: `--move=views --shot=out.png` without `--headless`.
+## A ransacked world
+
+![Stores after everybody was there](docs/screenshots/ransack/stores.jpg)
+![A gun store that was locked up in time](docs/screenshots/ransack/locked-gun-store.jpg)
+![Homes](docs/screenshots/ransack/homes.jpg)
+
+Other people were here first. Every home, shop and office has a fate, the same in every game: spared, picked through or looted
+(shops: 7, 55 and 38 of 100; homes: 27, 47 and 26).
+
+* **Shelves have gaps**, and what is gone can't be found either. What everybody wanted is scarcest: about a tenth of the guns and
+  ammunition is left in a place that was picked through, a sixth of the medicine, a quarter of the food, four tenths of the clothes,
+  most of the books. Some shelves are bare, others were walked past. Big stores still hold a lot, if you search.
+* **On the floors** lie goods that fell down (to pick up), clothes before wardrobes, and emptied drawers, paper, boxes and broken glass.
+  Chairs are knocked over, shopping carts left in the aisles.
+* **Doors and windows**: looted places have doors that were kicked in and smashed windows, some still with glass in the frame.
+* **Ordinary stores, warehouses and libraries** (the simple interiors) look the same way, but as before there is nothing in them to take.
+* **Some gun stores were locked up in time**: 28 of 100 of those with a building of their own (about 50 in the state, no pawn shops)
+  have steel over their windows and a steel shutter before the door, and everything is still inside. The pry bar opens it: some 45
+  seconds of loud, hard work that can be interrupted (B). Halfway through, an alarm goes off for a minute and a half, which every zombie
+  within 150 m hears, and 14 more come from farther off. Bullets, zombies and the hatch in the roof are no way in. A shutter
+  that was opened stays open (`user://things.dat`).
+* Secret bunkers stay full: nobody ever found them. Barns, tree houses, campgrounds and cars are as they were.
+
+**Code.** `ransack.gd` (fates and how much is left of what), `FurnitureMaker.goods()`, `still()` and `_is_gone()` (leave things out
+while a piece is drawn), `litter.gd` (the floors), `furnish.gd` (simple interiors), `break_ins.gd` (doors, windows, shutters),
+`Openings.is_sealed()` and `pry()`, `EntryMenu._pry()`, `store_alarm.gd`, `GunPawnExterior._plates()`.
+
+Automated checks (`ransack_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
+`--ransack=1 --sealed=1 --at=-85.578544,44.732951` (pries a gun store open; needs its map pack), `--ransack=doors --count=40`;
+`--homes=scan --robbed=1 [--kind=gunpawn]` (everything can still be reached). Pictures, without `--headless`: `--ransack=views` with the
+same place, and `--ransack=tour --kind=store --count=2`, each with `--shot=out.png`.
 
 ## McFatface
 
@@ -1210,6 +1376,35 @@ of the state like the hospitals, their grades and number of students, team, colo
 - Tests as for the hospitals with `--school=` in place of `--hospital=`: `scan`, `walk`, `views`, `outside` (see `school_test.gd`).
   `--every=100` takes every hundredth school only.
 
+## Hotels and motels
+![The Grand Hotel on Mackinac Island](docs/screenshots/hotels/grand-hotel.jpg)
+![A two-storey motel](docs/screenshots/hotels/motel.jpg)
+![A chain hotel](docs/screenshots/hotels/chain.jpg)
+![A guest room](docs/screenshots/hotels/room.jpg)
+![A casino](docs/screenshots/hotels/casino.jpg)
+
+Every real hotel, motel and inn in Michigan that the map or the business listings know, 2,318 of them, on its real spot with its real
+outline, wings and height from the laser scans. They are a mix: the 1,002 that belong to a chain are parodies (Horriday Inn, Worst
+Western, Motel 6 Feet Under, Super Ate, Hellton Garbage Inn, the Scarriotts and so on, with a slogan each), and all others keep their real
+name, from the Grand Hotel and the Amway Grand Plaza to the mom-and-pop motels on US-2.
+
+- **Motels** (557, with 16,390 rooms): each room has its own numbered door outside, on a walkway or on a gallery upstairs with real stairs, one lamp and maybe
+  a chair by the door, the office at the end toward the street, and a sign by the road that still says whether there is a vacancy.
+- **Hotels**: a roof over the drive, the name on the wall, the chain's colors, hallways with rooms on both sides of all floors, letters on the
+  roof of old downtown hotels. The Grand Hotel has its porch, 200 m of white columns. Lodges are of logs, inns and bed and breakfasts are houses.
+- **Inside**, 29 kinds of rooms: guest rooms with one bed or two and a bathroom, suites, lobby with the front desk, breakfast with
+  the waffle iron, bar, restaurant and kitchen, pool, gym, laundry, ballroom, casino floor, water park. 44 new pieces of furniture, and 15
+  new things to pick up, from room keys to the ice bucket.
+- **Left out**: cabins and homes for rent, camps, and hotels that closed.
+- **Least certain**: all room plans, the material of most walls, which walls of a motel have the doors, and which hall is the casino or
+  ballroom. 71 have no laser scan. The listings are not free of mistakes, some small places may be gone by now.
+- `tools/hotel_list.py` puts the list together, `hotel_brands.py` has the chains, `hotel_facts.py` what is known of the famous ones,
+  `tools/hotels.py` measures and plans (about a minute once the scans are there). All lettering is geometry, no textures were added.
+- Code: `hotels.gd`, `hotel_rooms.gd`, `hotel_furnish.gd`, `hotel_maker.gd`, `furniture_hotel.gd`, `hotel_exterior.gd`; wings and ways in are
+  `hospital.gd`'s. Each floor of a motel is a wing of its own, one on the other.
+- Tests as for the hospitals with `--hotel=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, and `motel`, which climbs the stairs and walks into the
+  rooms (see `hotel_test.gd`).
+
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
 ![A gun tower of the Ionia Correctional Facility](docs/screenshots/justice/tower.jpg)
@@ -1404,7 +1599,7 @@ tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km
   `index --plan plan.json --meta packs/ --out packs/index.json`. Copy the packs and index into the
   game's `user://map4/` to test without downloading.
 
-Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show past 3 km.
+Hills, coastlines and big buildings past 2 miles are there when the render distance is turned up, see Performance settings.
 
 ## Known limits of this pilot (and upgrades worth doing)
 

@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from paint import Noise, mix, smooth
 
 BLACK, WHITE = (0.055, 0.055, 0.062), (0.86, 0.85, 0.82)
+STAR_STEEL = (0.60, 0.63, 0.65)
 
 
 def rgb(h):
@@ -196,8 +197,9 @@ def buttons(c, color=WHITE, line=None, step=0.075, top=1.44, low=0.86):
 
 
 def zipper(c, color=(0.55, 0.56, 0.58), top=1.5, low=0.0, wide=0.0045):
-    c.on(c.front & (c.ax < wide + 0.004) & (c.y < top) & (c.y > low), np.array(color) * 0.45)
-    c.on(c.front & (c.ax < wide) & (c.y < top) & (c.y > low), color)
+    f = c.front & (c.y < top) & (c.y > low) & ~((c.y < 0.87) & (c.kind == 0))      # down a coat, but not down the inside of a suit's legs
+    c.on(f & (c.ax < wide + 0.004), np.array(color) * 0.45)
+    c.on(f & (c.ax < wide), color)
 
 
 def pocket(c, x=0.085, y=1.27, wide=0.075, high=0.085, color=None, line=None, both=True, flap=False):

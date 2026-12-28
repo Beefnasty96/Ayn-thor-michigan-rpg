@@ -446,12 +446,14 @@ def loose(J, sleeves=None, legs=None, trunk=None, extra=None):
                     want *= smooth(0.88, 0.74, at[1]) if at[1] > 0.74 else 1.0
                 if r < want:
                     p = q + d * want / max(r, 1e-6)
+                if name == "leg" and at[0] * p[0] < abs(at[0]) * 0.003:      # wide legs meet in the middle and don't cross
+                    p = np.array([np.sign(at[0]) * 0.003, p[1], p[2]])
         if trunk and part[:3] not in ("arm",):
             ys, xs, zs = (np.array(c) for c in zip(*trunk))
             w, d = np.interp(p[1], ys, xs), np.interp(p[1], ys, zs)
             z0 = -0.015
             r = ((abs(p[0]) / w) ** 2.6 + (abs(p[2] - z0) / d) ** 2.6) ** (1 / 2.6)
-            fade = smooth(1.36, 1.26, at[1])
+            fade = smooth(1.36, 1.26, at[1]) * (smooth(0.79, 0.89, at[1]) if legs else 1.0)      # legs have their own width
             if 0.05 < r < 1:
                 k = lerp(1, 1 / r, fade)
                 p = np.array([p[0] * k, p[1], z0 + (p[2] - z0) * k])

@@ -4,12 +4,19 @@ extends Node
 ##   godot --headless -- --radius=1 --far=1 --parking=scan --at=LON,LAT
 ## Every spot has to lie in its bay, off the lanes of the street, clear of buildings, poles and other spots, with
 ## a sidewalk left behind it, and on even ground.
+##   godot --headless -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]
+## The painted spaces of parking lots (ParkingLots) in the tiles around: none in a building, on a street or its
+## sidewalk, or over another; and the cars: those of lots in a space, none parked on the pavement of a street,
+## no two in each other (crashed ones touch).
 
 const ROOM := 2.4                    ## of sidewalk between a spot's bay and a building
 
 
 func run(game: Node3D, _args: Dictionary) -> void:
 	var streamer: WorldStreamer = game.streamer
+	if String(_args.get("parking", "")) == "lots":
+		_lots(game, int(_args.get("around", "1")))
+		return
 	await get_tree().create_timer(0.5).timeout
 	while streamer.pending_count() > 0:
 		await get_tree().process_frame
@@ -76,3 +83,95 @@ func run(game: Node3D, _args: Dictionary) -> void:
 		print("AUTOTEST parking: %d %s, such as %s" % [bad[what].size(), what, " ".join(bad[what].slice(0, 4))])
 	print("AUTOTEST parking: %d spots (%d slanted) in %d bays: %s" % [spots, slanted, bays, "OK" if bad.is_empty() else "bad"])
 	get_tree().quit(0 if bad.is_empty() else 1)
+
+
+static func _car_box(car: Dictionary, more: float) -> PackedVector2Array:
+	var shape := CarCatalog.shape(car.kind)
+	var way := Vector2(-sin(car.yaw), -cos(car.yaw)) * (float(shape.long) * 0.5 + more)
+	var side := way.normalized().orthogonal() * (float(shape.wide) * 0.5 + more)
+	return PackedVector2Array([car.at + way + side, car.at - way + side, car.at - way - side, car.at + way - side])
+
+
+func _lots(game: Node3D, around: int) -> void:
+	var streamer: WorldStreamer = game.streamer
+	var c := streamer.tile_of(streamer.to_world(game.player.global_position))
+	while streamer.catalog.status(c) == MapCatalog.NEED_PACK:
+		await get_tree().process_frame
+	var bad := {}
+	var count := {"spaces": 0, "with lines": 0, "rows": 0, "for the disabled": 0, "arrows": 0, "bars": 0, "tips": 0, "triangles": 0,
+		"cars": 0, "in a space": 0, "touching": 0}
+	var hows := {}
+	var touching := []
+	for j in range(-around, around + 1):
+		for i in range(-around, around + 1):
+			var k := c + Vector2i(i, j)
+			if streamer.catalog.status(k) != MapCatalog.TILE:
+				continue
+			var src := WorldStreamer._source(streamer.catalog, k)
+			if src.is_empty():
+				continue
+			var res := MapTileBuilder.build(src, MapTileBuilder.LOD_NEAR, streamer.assets.shared)
+			var lots: Dictionary = res.get("lot_plan", {})
+			var edges: Dictionary = res.ride.edges
+			var tell := func(what: String, at: Vector2) -> void:
+				var ll := streamer.catalog.world_to_lonlat(Vector2(k.x * 1000.0 + at.x, (k.y + 1) * 1000.0 - at.y))
+				if not bad.has(what):
+					bad[what] = []
+				bad[what].append("%.5f,%.5f" % [ll.x, ll.y])
+			var cells := {}
+			for s: Dictionary in lots.get("stalls", []):
+				count["spaces"] += 1
+				count["with lines"] += int(s.paint)
+				count["for the disabled"] += int(s.kind == ParkingLots.DISABLED)
+				var shape := ParkingLots.corners(s.at, s.e, s.o, ParkingLots.STALL - 0.2, ParkingLots.STALL_LONG - 0.2)
+				for p in shape:
+					if InteriorBuilder._inside_other(res.occ, p, -1):
+						tell.call("space in a building", s.at)
+						break
+				for p in shape:
+					if StreetEdges.lift_at(edges, p) >= 0.0 or StreetParking.lift_at(edges, p) >= 0.0:
+						tell.call("space on the sidewalk or in a bay of a street", s.at)
+						break
+				var cell := Vector2i((s.at as Vector2) / 8.0)
+				for y in range(-1, 2):
+					for x in range(-1, 2):
+						for other: PackedVector2Array in cells.get(cell + Vector2i(x, y), []):
+							if not Geometry2D.intersect_polygons(shape, other).is_empty():
+								tell.call("space over another", s.at)
+				cells[cell] = cells.get(cell, []) + [shape]
+			count["rows"] += (lots.get("rows", []) as Array).size()
+			for m: Dictionary in lots.get("marks", []):
+				count[{"arrow": "arrows", "bar": "bars", "tip": "tips"}[m.what]] += 1
+			for m: ArrayMesh in res.get("lots", []):
+				count["triangles"] += m.get_faces().size() / 3
+			var boxes := {}
+			for car: Dictionary in res.get("cars", []):
+				count["cars"] += 1
+				hows[car.how] = int(hows.get(car.how, 0)) + 1
+				var shape := _car_box(car, -0.02)
+				if car.how in ["lot", "shop", "new", "house"]:
+					for p: Vector2 in [car.at, shape[0], shape[1], shape[2], shape[3]]:
+						if StreetEdges.paved_at(edges, p) and StreetParking.lift_at(edges, p) < 0.0:
+							tell.call("%s car parked on the pavement of a street" % car.how, car.at)
+							break
+				if not ParkingLots.stall_at(lots, car.at).is_empty():
+					count["in a space"] += 1
+					if ParkingLots.stall_at(lots, car.at).kind == ParkingLots.AISLE and car.how in ["lot", "shop", "new", "house"]:
+						tell.call("%s car parked on the hatched strip of a space for the disabled" % car.how, car.at)
+				var cell := Vector2i((car.at as Vector2) / 8.0)
+				var near := _car_box(car, 0.15)
+				for y in range(-1, 2):
+					for x in range(-1, 2):
+						for other: Array in boxes.get(cell + Vector2i(x, y), []):
+							if not Geometry2D.intersect_polygons(shape, other[0]).is_empty():
+								tell.call("cars in each other", car.at)
+							elif not Geometry2D.intersect_polygons(near, other[1]).is_empty():
+								count["touching"] += 1
+								var ll := streamer.catalog.world_to_lonlat(Vector2(k.x * 1000.0 + car.at.x, (k.y + 1) * 1000.0 - car.at.y))
+								touching.append("%.5f,%.5f" % [ll.x, ll.y])
+				boxes[cell] = boxes.get(cell, []) + [[shape, near]]
+	for what: String in bad:
+		print("AUTOTEST lots: %d %s, such as %s" % [bad[what].size(), what, " ".join(bad[what].slice(0, 5))])
+	print("  crashed at %s" % " ".join(touching.slice(0, 12)))
+	print("AUTOTEST lots: %s; cars %s: %s" % [count, hows, "OK" if bad.is_empty() and count["spaces"] > 0 else "bad"])
+	get_tree().quit(0 if bad.is_empty() and count["spaces"] > 0 else 1)

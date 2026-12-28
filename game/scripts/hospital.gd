@@ -22,6 +22,7 @@ const SETS := {
 	"hospital": {"file": "res://data/hospitals.json", "uses": ["main", "er"], "pairs": true},
 	"police": {"dir": "res://data/justice", "uses": ["main", "er"]},
 	"school": {"dir": "res://data/schools", "uses": ["main", "gym"], "pairs": true},
+	"hotel": {"dir": "res://data/hotels", "uses": ["main"], "pairs": true},
 }
 const REGION := 32                 ## tiles to a side of a region
 const TILE := MapTileBuilder.TILE
@@ -210,7 +211,7 @@ static func step(plan: Dictionary) -> float:
 # ------------------------------------------------------------------ what each set does its own way
 
 ## Rooms that start with these are furnished by the set's own arranger (HomeFurnish.furnisher).
-const ROOMS := ["hp_", "pd_", "sc_"]
+const ROOMS := ["hp_", "pd_", "sc_", "ho_"]
 
 
 static func own_room(role: String) -> bool:
@@ -221,6 +222,7 @@ static func own_room(role: String) -> bool:
 static func kind_of(b: Dictionary) -> String:
 	match set_of(b):
 		"school": return Schools.KIND
+		"hotel": return Hotels.KIND
 		Justice.KIND: return Justice.KIND
 		_: return KIND
 
@@ -229,6 +231,7 @@ static func kind_of(b: Dictionary) -> String:
 static func class_of(h: Dictionary, bld: Dictionary) -> String:
 	match String(h.set):
 		"school": return Schools.class_of(bld)
+		"hotel": return Hotels.class_of(bld)
 		Justice.KIND: return Justice.class_of(h)
 		_: return "hospital" if int(bld.main) == 1 else "clinic"
 
@@ -237,6 +240,7 @@ static func class_of(h: Dictionary, bld: Dictionary) -> String:
 static func look(b: Dictionary) -> Array:
 	match set_of(b):
 		"school": return Schools.look(b)
+		"hotel": return Hotels.look(b)
 		Justice.KIND: return Justice.look(b)
 		_: return LOOKS.get(b.hosp.h.l[1 if b.hosp.tower else 0], LOOKS.tan)
 
@@ -245,6 +249,7 @@ static func look(b: Dictionary) -> Array:
 static func style(b: Dictionary, region: Rect2, area: float) -> String:
 	match set_of(b):
 		"school": return Schools.style(b, region, area)
+		"hotel": return Hotels.style(b, region, area)
 		Justice.KIND: return Justice.style(b, region, area)
 		_: return InteriorBuilder._style(KIND, region, area)
 
@@ -253,6 +258,7 @@ static func style(b: Dictionary, region: Rect2, area: float) -> String:
 static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int, door: Vector2, stair: Dictionary, _k: int) -> Array:
 	match set_of(b):
 		"school": return Schools.hall(b, region, front)
+		"hotel": return Hotels.hall(b, planner, region, front)
 		Justice.KIND: return Justice.hall(b, planner, region, front, door, stair)
 	return planner.hall_layout("storage", [], region, front, door, stair)
 
@@ -261,6 +267,7 @@ static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int
 static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlanner) -> Array:
 	match set_of(b):
 		"school": return SchoolRooms.cells(layout, k, b, planner)
+		"hotel": return HotelRooms.cells(layout, k, b, planner)
 		Justice.KIND: return HospitalRooms.cells(layout, k, b, planner, JusticeRooms.BOOK)
 		_: return HospitalRooms.cells(layout, k, b, planner)
 
@@ -269,6 +276,7 @@ static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlann
 static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, k: int) -> void:
 	match set_of(b):
 		"school": SchoolRooms.name_rooms(rooms, planner, b, k)
+		"hotel": HotelRooms.name_rooms(rooms, planner, b, k)
 		Justice.KIND: HospitalRooms.name_rooms(rooms, planner, b, k, JusticeRooms.BOOK)
 		_: HospitalRooms.name_rooms(rooms, planner, b, k)
 
@@ -277,6 +285,7 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	match set_of(b):
 		"school": return Schools.windows(b, plan)
+		"hotel": return Hotels.windows(b, plan)
 		Justice.KIND: return Justice.windows(b, plan)
 		_: return _windows(b, plan)
 
@@ -455,7 +464,32 @@ static func _wing(t: Dictionary, h: Dictionary, bi: int, wi: int) -> Dictionary:
 		var to: Dictionary = h.bld[l.to[0]]
 		hosp.links.append({"q": q, "s": s, "w": wide, "e": e, "in": Vector2(-e.y, e.x) if turn else Vector2(e.y, -e.x), "c": a + e * (s + wide * 0.5), "k": l.k, "n": l.n,
 			"first": l.first, "to": "%s_%d_%d" % [h.key, l.to[0], l.to[1]], "tile": Vector2i(int(to.tile[0]), int(to.tile[1]))})
-	return {"o": o, "i": [], "c": class_of(h, bld), "b": minf(low, z) - 0.4, "t": z + float(w.h), "r": McFatface._flat_roof(ring), "hosp": hosp}
+	var out := {"o": o, "i": [], "c": class_of(h, bld), "b": minf(low, z) - 0.4, "t": z + float(w.h), "r": McFatface._flat_roof(ring), "hosp": hosp}
+	if int(w.get("up", 0)) > 0:
+		out.b = z - 0.26                   # it stands on the floor below (Hotels)
+	if int(w.get("g", 0)) == 1:
+		_pitch(out, ring, float(w.f) * float(w.s))
+	return out
+
+
+## A pitched roof over a wing that is nearly a rectangle, as the map's houses have them.
+static func _pitch(b: Dictionary, ring: PackedVector2Array, high: float) -> void:
+	var along: Vector2 = b.hosp.dir
+	var across := Vector2(-along.y, along.x)
+	var lo := Vector2(INF, INF)
+	var up := -lo
+	for p in ring:
+		var q := Vector2(p.dot(along), p.dot(across))
+		lo = lo.min(q)
+		up = up.max(q)
+	b["g"] = []
+	for q: Vector2 in [lo, Vector2(up.x, lo.y), up, Vector2(lo.x, up.y), lo]:
+		var p := along * q.x + across * q.y
+		b.g.append_array([p.x, p.y])
+	var narrow := minf(up.x - lo.x, up.y - lo.y)
+	b["e"] = float(b.hosp.z) + high + 0.12
+	b.t = float(b.e) + clampf(narrow * 0.21, 1.0, 3.4)
+	b.erase("r")
 
 
 ## Nobody else has their name on these: the hospital's own is on them.
@@ -524,6 +558,13 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 				d["off"] = x
 			out.append(d)
 		_forecourt(out.filter(func(d): return d.use == use), fl, t, occ, bi)
+	if hosp.w.has("m"):
+		# (The office is one of them.)
+		out = Hotels.motel_doors(b, t, ring, area)
+		for d: Dictionary in out:
+			if d.use == "main":
+				_forecourt([d], fl, t, occ, bi)
+		out.sort_custom(func(p, q): return p.use == "main" and q.use != "main")
 	if out.is_empty():
 		var d := InteriorBuilder._best_door(t, grid, ring, area, fl, occ, bi)
 		if not d.is_empty() and absf(fl - float(d.ground)) < 2.4:

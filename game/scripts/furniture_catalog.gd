@@ -347,6 +347,7 @@ const DESIGNS := [
 	{"id": "bed_queen", "n": "queen bed", "k": "bed", "g": ["bed"], "w": [1.56, 1.66], "h": [0.95, 1.30], "d": [2.08, 2.16], "solid_h": 0.55},
 	{"id": "bed_king", "n": "king bed", "k": "bed", "g": ["bigbed"], "w": [1.93, 2.02], "h": [1.00, 1.35], "d": [2.08, 2.16], "solid_h": 0.55},
 	{"id": "bed_twin", "n": "twin bed", "k": "bed", "g": ["smallbed"], "w": [0.99, 1.06], "h": [0.85, 1.15], "d": [1.98, 2.06], "solid_h": 0.55},
+	{"id": "mattress", "n": "mattress", "k": "loose_mattress", "g": ["mattress"], "w": [0.95, 1.98], "h": [0.20, 0.24], "d": [1.88, 2.04], "plain": true},      # (off a bed: Placer)
 	{"id": "bed_queen_drawers", "n": "queen storage bed", "k": "bed", "g": ["bed"], "w": [1.58, 1.66], "h": [0.95, 1.20], "d": [2.08, 2.14], "drawers": true, "solid_h": 0.55, "lb": 200, "rare": 0.5},
 	{"id": "bed_twin_drawers", "n": "twin storage bed", "k": "bed", "g": ["smallbed"], "w": [1.00, 1.06], "h": [0.90, 1.10], "d": [1.98, 2.04], "drawers": true, "solid_h": 0.55, "lb": 130, "rare": 0.6},
 	{"id": "bed_shelves", "n": "bookcase bed", "k": "bed", "g": ["bed"], "w": [1.58, 1.66], "h": [1.00, 1.15], "d": [2.24, 2.32], "shelves": "ooo", "levels": 2, "fill": ["paperbacks", "books", "vase", ""], "solid_h": 0.55, "lb": 90, "rare": 0.5},
@@ -386,7 +387,7 @@ const St = preload("res://scripts/furniture_styles.gd")
 
 ## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics, the weed shops, the gun stores and the pawn shops, for basements, for bunkers, malls, the police and the State Capitol.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS
 
 
 static func _index() -> Dictionary:
@@ -463,6 +464,52 @@ static func pounds(d: Dictionary, s: Vector3, share := 1.0) -> int:
 	var mid := (float(d.w[0]) + float(d.w[1])) * (float(d.h[0]) + float(d.h[1])) * (float(d.d[0]) + float(d.d[1])) / 8.0
 	var lb := float(d.lb) * share * s.x * s.y * s.z / mid
 	return maxi(1, roundi(lb)) if lb < 20.0 else roundi(lb / 5.0) * 5
+
+
+# ------------------------------------------------------------------ moving it
+
+## Pounds of a piece with nothing in it for each square meter of its six sides, by builder. Wood and steel cases are LB_CASE.
+const LB_CASE := 27.0
+const LB := {"bed": 14.0, "ho_bed": 14.0, "loose_mattress": 7.5, "sofa": 13.0, "wd_couch": 13.0, "table": 12.0, "desk": 17.0, "workdesk": 20.0, "bin": 5.0, "tote": 4.5, "carton": 5.0,
+	"crate": 9.0, "rack": 14.0, "chest": 18.0, "wall_shelf": 9.0, "fridge": 36.0, "stove": 38.0, "washer": 40.0, "dishwasher": 30.0, "oven_box": 25.0, "safe": 160.0,
+	"filebox": 12.0, "wheelie": 7.0, "suitcase": 7.0, "briefcase": 5.0, "garment_rack": 5.0, "hall_tree": 14.0, "bunk_bed": 11.0, "sc_cot": 6.0, "camp_bench": 8.0,
+	"meeting_table": 16.0, "pool": 75.0, "pingpong": 15.0, "foosball": 24.0, "piano": 80.0, "weights": 24.0, "treadmill": 45.0, "generator": 50.0, "keg": 60.0,
+	"mf_table": 14.0, "office_cart": 9.0, "vending": 65.0, "server_rack": 50.0, "copier": 40.0, "vv_toolbox": 45.0, "gun_rack": 12.0, "litrack": 10.0, "tall_clock": 18.0,
+	"wine": 12.0, "canning": 12.0, "hp_bed": 26.0, "hp_gurney": 18.0, "pd_bunk": 20.0, "sc_desk": 9.0, "sc_matstack": 7.0, "am_shelf": 16.0, "jars": 6.0}
+## What is a part of the building, or bolted to it.
+const FIXED := ["tub", "tub_sink", "toilet", "pedestal_sink", "boiler", "furnace", "octopus", "big_boiler", "softener", "pressure", "breakers", "sump", "hood", "worktop",
+	"partition", "vv_twopost", "vv_fourpost", "vv_inground", "vv_scissor", "vv_frame", "vv_car", "vv_jacked", "vv_blocks", "vv_wreck", "vv_masked", "vv_boothlight", "vv_boothfilter",
+	"vv_heater", "hp_platform", "hp_headwall", "hp_curtain", "hp_sink", "hp_scrubsink", "hp_grabbar", "hp_orlight", "hp_ct", "hp_mri", "hp_linac", "hp_xray", "hp_tube",
+	"hp_pool2", "hp_hyper", "hp_whirlpool", "sc_court", "sc_hoop", "sc_bleachers", "sc_bleachershut", "sc_scoreboard", "sc_wallmats", "sc_volley", "sc_cage", "sc_seats", "sc_stage",
+	"sc_pool", "sc_fountain", "sc_shower", "sc_fumehood", "sc_mopsink", "sc_swing", "sc_labwall", "sc_sinkcab", "sc_riser", "pd_combi", "pd_shower", "pd_oneway", "pd_wallscreens",
+	"pd_hoop", "pd_bleachers", "pd_visitbooth", "pd_booth", "pd_mats", "mf_sink3", "mf_handsink", "mf_stall", "mf_urinal", "mf_washstand", "mf_hood", "mf_play", "mf_menu", "mf_name",
+	"mf_drivetill", "mf_chute", "ml_fountain", "ml_carousel", "bq_stall", "bq_washstand", "bq_stage", "bq_carpet", "cb_stage", "sb_pump", "sb_air", "cp_dais", "sc_name", "vv_name",
+	"wd_name", "gp_sign", "ho_pool", "ho_tub", "ho_slide", "ho_bar", "ho_counter", "ho_countersmall", "ho_cage", "ho_name", "ho_fire", "ho_buffet", "ho_ptac", "ho_rail", "rug", "ladder", "stairs"]
+const FIXED_GROUPS := ["sink", "vanity"]
+const LONGEST := 2.75                ## nobody gets anything longer round a corner
+
+
+## What a piece weighs with nothing in it.
+static func heft(d: Dictionary, s: Vector3) -> float:
+	if d.has("item"):
+		return float(d.item)
+	var high := minf(s.y, float(d.get("solid_h", s.y)))
+	var sides := 2.0 * (s.x * high + s.x * s.z + s.z * high)
+	return maxf(roundf(sides * float(LB.get(d.k, LB_CASE))), 1.0)
+
+
+## Why nobody can carry it off, however strong they are, or "".
+static func fixed(d: Dictionary, s: Vector3) -> String:
+	if String(d.k) in FIXED or (d.g as Array).any(func(g): return g in FIXED_GROUPS):
+		return "It is built in."
+	if maxf(s.x, maxf(s.y, s.z)) > LONGEST:
+		return "It is too big to move."
+	return ""
+
+
+## Is it something to sleep on?
+static func sleeps(d: Dictionary) -> bool:
+	return String(d.k) in ["bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "hp_recliner", "hp_gurney"] or (String(d.k) in ["sofa", "wd_couch"] and float(d.w[0]) >= 1.3) or bool(d.get("reclines", false))
 
 
 ## What to call it: "Honey oak 6-drawer dresser", "White freezer".
@@ -557,7 +604,7 @@ static func look(rng: RandomNumberGenerator, d: Dictionary, style: String, finis
 		l.cloth.a = K.CLOTH / 255.0       # only office chairs have seats of net
 	if String(d.k) in ["swivel", "guest_chair", "beam_seat", "partition"]:
 		l.title = ""
-	if String(d.k) == "bed":
+	if String(d.k) in ["bed", "loose_mattress"]:
 		l.head = St.pick(rng, {"industrial": ["metal"], "rustic": ["log", "slats"], "colonial": ["sleigh", "panel"], "victorian": ["panel", "metal"], "modern": ["soft", "panel"],
 			"mission": ["slats"], "contemporary": ["soft", "panel"], "deco": ["soft", "panel"], "kids": ["panel", "slats", "metal"]}.get(style, ["panel", "slats", "soft", "metal", "sleigh"]))
 		l.bedding = Color(St.pick(rng, FurnitureMaker.FABRIC_COLOURS), int(St.pick(rng, [K.QUILT, K.QUILT, K.CLOTH, K.PLAID, K.STRIPED, K.FLOWERS, K.DAMASK, K.KNIT])) / 255.0).lightened(0.10)

@@ -24,6 +24,9 @@ extends CharacterBody3D
 
 const WALK_SPEED := 4.5
 const SPRINT_SPEED := 8.0
+const SNEAK_SPEED := 1.7
+const SNEAK_LOW := 0.55              ## how much lower the head is then
+const VIEW_HOLD := 0.35              ## seconds on R3 until it changes the view instead
 const FLY_SPEED := 40.0
 const FLY_FAST := 400.0
 const JUMP := 5.0
@@ -35,6 +38,7 @@ var flying := false
 ## Scripted movement for automated tests (stick-style vector, zero = use input).
 var auto_move := Vector2.ZERO
 var camera: Camera3D
+var sight := 6000.0                 ## the camera sees this far, meters
 var streamer: WorldStreamer
 var vehicle: Vehicle                 ## what we are riding, or null
 var hauling: Boat                    ## the boat whose rope we hold, or null
@@ -65,6 +69,8 @@ var lamp: SpotLight3D                ## the flashlight
 var _belt := {"pistol": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
+var sneaking := false                ## crouched: harder to see and not to be heard
+var _view_held := -1.0               ## seconds R3 has been down, or -1
 var stoop := 0.0                     ## how much lower the head is than when standing up
 var _low_for := 0                     ## physics steps under something low
 var _low_shape: CapsuleShape3D        ## the player when ducking, see _way_ducked()
@@ -110,7 +116,7 @@ func _ready() -> void:
 	camera.position = EYE
 	camera.fov = 75.0
 	camera.near = 0.1
-	camera.far = 6000.0
+	camera.far = sight
 	add_child(camera)
 	lamp = SpotLight3D.new()
 	lamp.position = Vector3(0.18, -0.16, 0.0)
@@ -174,7 +180,7 @@ func _setup_input() -> void:
 	_bind("look_down", [_axis(JOY_AXIS_RIGHT_Y, 1)])
 	_bind("jump", [_key(KEY_SPACE), _btn(JOY_BUTTON_A)])
 	_bind("sprint", [_key(KEY_SHIFT), _btn(JOY_BUTTON_LEFT_STICK)])
-	_bind("toggle_fly", [_key(KEY_F), _btn(JOY_BUTTON_Y)])
+	_bind("toggle_fly", [_key(KEY_F)])           # (on a gamepad: hold Y, see main.gd)
 	_bind("fly_up", [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
 	_bind("fly_down", [_key(KEY_Q), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("fly_fast", [_key(KEY_CTRL), _btn(JOY_BUTTON_RIGHT_SHOULDER)])
@@ -186,6 +192,7 @@ func _setup_input() -> void:
 	_bind("handbrake", [_key(KEY_SPACE), _btn(JOY_BUTTON_A)])
 	_bind("toggle_view", [_key(KEY_V), _btn(JOY_BUTTON_RIGHT_STICK)])
 	_bind("bring_vehicle", [_key(KEY_G), _btn(JOY_BUTTON_DPAD_UP)])
+	_bind("sneak", [_key(KEY_CTRL)])     # (and a tap on R3)
 	_bind("switch_body", [_key(KEY_C), _btn(JOY_BUTTON_DPAD_LEFT)])
 	_bind("fire", [_mouse(MOUSE_BUTTON_LEFT), _axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
 	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
@@ -226,6 +233,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var v := vehicle_in_reach()
 			if v != null:
 				v.approach(self)
+	elif event.is_action_pressed("sneak"):
+		sneak(not sneaking)
+	elif event is InputEventJoypadButton and event.is_action_pressed("toggle_view") and vehicle == null and not flying and not climbing():
+		_view_held = 0.0
 	elif event.is_action_pressed("toggle_view"):
 		set_third_person(not third_person)
 	elif event.is_action_pressed("reload") and hauling != null:
@@ -244,6 +255,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			gun.bullets.noise("lamp", camera.global_position, -12.0)
 
 
+## Crouches, or stands up again.
+func sneak(on: bool) -> void:
+	sneaking = on and vehicle == null and not flying and not climbing() and not swimming() and hauling == null
+
+
+## R3: a tap crouches, holding it changes the view.
+func _tap_or_hold(delta: float) -> void:
+	if _view_held < 0.0:
+		return
+	_view_held += delta
+	if _view_held >= VIEW_HOLD:
+		_view_held = -1.0
+		set_third_person(not third_person)
+	elif not Input.is_action_pressed("toggle_view"):
+		_view_held = -1.0
+		sneak(not sneaking)
+
+
 ## Pistol, axe, shovel, pry bar, empty hands: what of these they have on them.
 func next_weapon() -> void:
 	var all := _arms()
@@ -258,6 +287,12 @@ func next_weapon() -> void:
 		all[q][1].put(q == to)
 
 
+## This tool into the hands, and what was in them away.
+func take(tool: Node) -> void:
+	for a: Array in _arms():
+		a[1].put(a[1] == tool)
+
+
 func _jumps() -> bool:
 	return not placing and Input.is_action_just_pressed("jump")
 
@@ -269,7 +304,7 @@ func _arms() -> Array:
 ## What they no longer have can't be in their hands.
 func keep_only(what: Carry) -> void:
 	_belt = {}
-	for id: String in Carry.BELT:
+	for id: String in Carry.TOOLS:
 		if what.has(id):
 			_belt[id] = true
 	for a: Array in _arms():
@@ -521,7 +556,12 @@ func _show_body() -> void:
 			body.play("tread", 0.3)
 	elif on_ground or _water_level > global_position.y:
 		var bad := "l" if health.leg("l") < health.leg("r") else "r"
-		if speed < 0.15 and stamina.winded:
+		if stoop > 0.3:
+			if speed < 0.15:
+				body.play("sneak", 0.25)
+			else:
+				body.pace("creep", speed)
+		elif speed < 0.15 and stamina.winded:
 			body.play("winded", 0.35)
 		elif speed >= 0.15 and speed < 3.2 and health.leg(bad) < 0.7 and local.z < 0.3 * speed:
 			body.pace("limp_" + bad, speed)
@@ -534,7 +574,7 @@ func _show_body() -> void:
 	if not _climb.is_empty():
 		# The head is as low as the window; the feet go over the sill.
 		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
-	body.position.y = lerpf(body.position.y, lift - stoop * 0.6, 0.4)
+	body.position.y = lerpf(body.position.y, lift - (0.0 if body.moves.assigned_animation in ["sneak", "creep"] else stoop * 0.6), 0.4)
 	# With empty hands the body turns to where it goes when it goes sideways.
 	var turned := 0.0
 	if on_ground and speed > 0.4 and hands != null and hands._in_hands() == null and not hands.busy():
@@ -760,6 +800,9 @@ func _physics_process(delta: float) -> void:
 		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
 	if hauling != null and (not is_instance_valid(hauling) or flying or climbing()):
 		let_go()
+	_tap_or_hold(delta)
+	if sneaking and (vehicle != null or flying or climbing() or swimming() or hauling != null):
+		sneaking = false
 	_duck(delta)
 	if ladder != null and ladder.on:
 		ladder.move(delta)
@@ -809,8 +852,10 @@ func _move(delta: float) -> void:
 		global_position += velocity * delta
 		return
 	var aiming := gun != null and gun.aim > 0.5
-	sprinting = Input.is_action_pressed("sprint") and move.length() > 0.3 and not aiming and hauling == null and able.can_sprint()
-	var speed := SPRINT_SPEED * able.sprint() if sprinting else WALK_SPEED * able.walk() * (able.aim_walk() if aiming else 1.0)
+	if sneaking and move.length() > 0.3 and Input.is_action_just_pressed("sprint"):
+		sneaking = false
+	sprinting = Input.is_action_pressed("sprint") and not sneaking and move.length() > 0.3 and not aiming and hauling == null and able.can_sprint()
+	var speed := SPRINT_SPEED * able.sprint() if sprinting else (SNEAK_SPEED if sneaking else WALK_SPEED) * able.walk() * (able.aim_walk() if aiming else 1.0)
 	if hands != null:
 		speed *= hands.slows()
 	_hold_left = 0.2 if is_on_floor() or is_on_wall() else _hold_left - delta
@@ -842,6 +887,9 @@ func _move(delta: float) -> void:
 			var way := fences.way_over() if fences != null else {}
 			if not way.is_empty():
 				climb(way)
+				return
+			if sneaking:
+				sneaking = false         # up first
 				return
 			velocity.y = JUMP * able.jump()
 			exert(1.5, 1.0, 2.0)
@@ -922,6 +970,8 @@ func _duck(delta: float) -> void:
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP, 1, [get_rid()]))
 			if not hit.is_empty() and (hit.normal as Vector3).y < 0.0 and not (hit.collider as Node).is_in_group("furniture"):
 				want = maxf(want, TALL + 0.06 - 0.9 - from.distance_to(hit.position))
+	if sneaking:
+		want = maxf(want, SNEAK_LOW)
 	want = clampf(want, 0.0, STOOP)
 	# (Not for what is there only for a moment, when brushing past the end of something.)
 	_low_for = _low_for + 1 if want > stoop else 0

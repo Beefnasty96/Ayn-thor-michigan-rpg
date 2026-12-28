@@ -21,13 +21,29 @@ var _bare := {}                      ## number of a piece -> TriangleMesh, see s
 static func of(kit: FurnitureKit, gone := {}, less := {}) -> Props:
 	var out := Props.new()
 	var bufs := [kit.main, kit.fine, kit.shadow]
+	if kit is FurnitureMaker:
+		for n in kit.made.size():
+			var m: Dictionary = kit.made[n]
+			if gone.is_empty() or not gone.has(piece_key(m)):
+				continue
+			# Somebody carried off all of it.
+			m["gone"] = true
+			for part in 3:
+				_shut(bufs[part].v, m.v, part)
+			_bury(kit.solid, m.v[5], m.v[11])
+		if kit.made.any(func(m): return m.has("gone")):
+			kit.containers.assign(kit.containers.filter(func(c): return not kit.made[c.piece].has("gone")))
+		for c: Dictionary in kit.containers:
+			c["props"] = weakref(out)
 	for t in kit.things:
 		t["key"] = key_of(t)
+		if t.has("of") and kit is FurnitureMaker and kit.made[t.of].has("gone"):
+			continue
 		if gone.has(t.key):
 			for part in 3:
 				_shut(bufs[part].v, t.v, part)
 			_bury(kit.solid, t.v[5], t.v[11])
-			if kit is FurnitureMaker:
+			if kit is FurnitureMaker and t.has("of"):
 				_mark(kit.made[t.of], t)
 			continue
 		t["props"] = weakref(out)
@@ -40,7 +56,6 @@ static func of(kit: FurnitureKit, gone := {}, less := {}) -> Props:
 			if not c.has("goods"):
 				continue
 			out.goods.append(c)
-			c["props"] = weakref(out)
 			for g: Dictionary in c.goods:
 				g["pos"] = bufs[g.part].v.slice(g.v[0], g.v[1])
 				g["uv"] = bufs[g.part].uv.slice(g.v[0], g.v[1])
@@ -56,6 +71,11 @@ static func of(kit: FurnitureKit, gone := {}, less := {}) -> Props:
 static func key_of(t: Dictionary) -> String:
 	var p: Vector3 = (t.at as Transform3D) * (t.box as AABB).get_center() * PLACE
 	return "%s@%d,%d,%d" % [t.id, roundi(p.x), roundi(p.y), roundi(p.z)]
+
+
+static func piece_key(m: Dictionary) -> String:
+	var p: Vector3 = (m.at as Transform3D).origin * PLACE
+	return "piece %s@%d,%d,%d" % [m.d, roundi(p.x), roundi(p.y), roundi(p.z)]
 
 
 static func _shut(v: PackedVector3Array, range_: PackedInt32Array, part: int) -> void:
@@ -98,6 +118,28 @@ func take(t: Dictionary) -> Dictionary:
 		_mark(made[t.of], t)
 		_bare.erase(t.of)
 	return item(t)
+
+
+## Takes a whole piece of furniture out of the meshes, with the small things that belong to it.
+func take_piece(n: int) -> void:
+	var m := made[n]
+	m["gone"] = true
+	things.assign(things.filter(func(t): return int(t.get("of", -1)) != n))
+	goods.assign(goods.filter(func(c): return int(c.piece) != n))
+	for part in 3:
+		var from: int = m.v[part * 2]
+		var many: int = m.v[6 + part * 2] - from
+		if many <= 0 or meshes.size() <= part or meshes[part] == null:
+			continue
+		var p := PackedVector3Array()
+		p.resize(many)
+		p.fill((m.at as Transform3D).origin)
+		(meshes[part] as ArrayMesh).surface_update_vertex_region(0, from * 12, p.to_byte_array())
+	if shape != null and m.v[11] > m.v[5]:
+		var faces := shape.get_faces()
+		_bury(faces, m.v[5], m.v[11])
+		shape.set_faces(faces)
+	_bare.erase(n)
 
 
 func item(t: Dictionary) -> Dictionary:
@@ -170,11 +212,14 @@ func near(p: Vector3, within: float) -> Array:
 	return out
 
 
-## Where a line meets the furniture itself, boards of shelves and all, in the space of the tile: {"position", "normal"} or {}.
+## Where a line meets the furniture itself, boards of shelves and all, in the space of the tile: {"position", "normal", "piece": number of
+## the piece in `made`} or {}.
 func surface(from: Vector3, to: Vector3) -> Dictionary:
 	var best := {}
 	for n in made.size():
 		var m := made[n]
+		if m.has("gone"):
+			continue
 		var back := (m.at as Transform3D).affine_inverse()
 		var a := back * from
 		var b := back * to
@@ -190,7 +235,7 @@ func surface(from: Vector3, to: Vector3) -> Dictionary:
 		var p: Vector3 = (m.at as Transform3D) * (hit.position as Vector3)
 		if best.is_empty() or p.distance_squared_to(from) < (best.position as Vector3).distance_squared_to(from):
 			var nrm: Vector3 = ((m.at as Transform3D).basis * (hit.normal as Vector3)).normalized()
-			best = {"position": p, "normal": nrm if nrm.dot(to - from) < 0.0 else -nrm}
+			best = {"position": p, "normal": nrm if nrm.dot(to - from) < 0.0 else -nrm, "piece": n}
 	return best
 
 

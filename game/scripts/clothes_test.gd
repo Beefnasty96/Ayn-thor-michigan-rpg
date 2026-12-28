@@ -4,6 +4,8 @@ extends Node
 ##   godot --headless -- --clothes=1                       prints AUTOTEST clothes lines
 ##   godot --headless -- --clothes=crowd --count=300       how long a crowd of dressed zombies takes
 ##   godot -- --clothes=views --shot=out.png [--count=60]  saves pictures: the menu, sleeves, a crowd
+##   godot -- --clothes=rack --shot=out.png [--which=hood,cape] [--of=theme|all]
+##       everyone wears one shape (or with --of=theme someone of each theme, with --of=all every piece), from the front and the back
 
 var main: Node3D
 var player: Player
@@ -14,8 +16,12 @@ func run(game: Node3D, args: Dictionary) -> void:
 	main = game
 	player = main.player
 	player.set_flying(false)
+	RenderingServer.render_loop_enabled = not args.has("path")
 	await _wait(1.5)
-	if args.has("path"):
+	RenderingServer.render_loop_enabled = true
+	if args.has("path") and args.clothes == "rack":
+		await _rack(args.path, String(args.get("which", "")), String(args.get("of", "shape")))
+	elif args.has("path"):
 		await _views(args.path, int(args.get("count", "60")))
 	elif args.clothes == "crowd":
 		await _crowd_time(int(args.get("count", "300")))
@@ -51,6 +57,26 @@ func _check() -> void:
 	var tex: TextureLayered = load("res://textures/clothes.jpg")
 	_say("%d pictures of %d pixels" % [tex.get_layers(), tex.get_width()], tex.get_width() == 128 and tex.get_layers() >= c.items.size() + c.hair_colors.size())
 
+	# Every piece has its numbers, and they make sense for what one wears.
+	var without: Array = c.items.filter(func(i): return not (float(i.get("r", -1)) >= 0.0 and i.has("bite") and i.has("scratch") and c.materials.has(i.get("made", "")) and float(i.bite) <= float(i.scratch) and float(i.scratch) <= 100.0)).map(func(i): return i.id)
+	_say("R value, bite and scratch protection on every piece, missing on %s" % [without.slice(0, 5)], without.is_empty())
+	var summer := {"top": "gray_t_shirt", "bottom": "khaki_shorts", "feet": "white_sneakers"}
+	var winter := {"under": "white_long_johns", "top": "gray_hoodie", "outer": "black_puffer_coat", "bottom": "blue_jeans", "hands": "black_winter_gloves", "feet": "tan_work_boots", "neck": "red_scarf", "hat": "gray_beanie"}
+	for o: Dictionary in [summer, winter]:
+		for slot: String in o.keys():
+			if not Wardrobe.items.has(o[slot]):
+				var same: Array = c.items.filter(func(i): return i.slot == slot)
+				print("no ", o[slot], ", instead ", same[0].id)
+				o[slot] = same[0].id
+	var knight := {}
+	var rng_ := RandomNumberGenerator.new()
+	rng_.seed = 3
+	knight = Wardrobe.random_outfit("man", rng_, "knight")
+	var told := []
+	for o: Dictionary in [{}, summer, winter, knight]:
+		told.append("R %.2f, down to %d F, bites on the chest %d %%, forearm %d %%" % [ClothesGuard.insulation(o), roundi(ClothesGuard.warm_to(o)), roundi(100.0 * ClothesGuard.stops(o, "chest", true)), roundi(100.0 * ClothesGuard.stops(o, "forearm_l", true))])
+	_say("nothing, summer, winter, knight: %s" % [told], ClothesGuard.insulation({}) < 0.01 and ClothesGuard.insulation(winter) > 2.0 * ClothesGuard.insulation(summer) and ClothesGuard.stops(knight, "chest", true) > ClothesGuard.stops(winter, "chest", true))
+
 	# Every shape on every body: whole, where the body is, and hung on the right bones.
 	var bad := []
 	var most := 0
@@ -79,11 +105,11 @@ func _check() -> void:
 			var tris: int = (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 			most = maxi(most, tris)
 			for p: Vector3 in a[Mesh.ARRAY_VERTEX]:
-				if not p.is_finite() or not box.grow(0.35).has_point(p):
+				if not p.is_finite() or not box.grow(0.75).has_point(p):
 					bad.append("%s on %s at %s" % [i.shape, kind, p])
 					break
 		who.free()
-	_say("77 shapes on 5 bodies, at most %d triangles with one piece on %s" % [most, bad], bad.is_empty())
+	_say("%d shapes on 5 bodies, at most %d triangles with one piece on %s" % [c.shapes.keys().filter(func(n): return n != "body" and not n.begins_with("hair_")).size(), most, bad], bad.is_empty())
 
 	# Random outfits.
 	var rng := RandomNumberGenerator.new()
@@ -114,7 +140,8 @@ func _check() -> void:
 	var menu: ClothesMenu = main.wardrobe
 	await _press(JOY_BUTTON_START)
 	await _press(JOY_BUTTON_LEFT_SHOULDER)
-	_say("START, then L1 opens the menu, seen from the front", menu.is_open() and get_viewport().get_camera_3d() == menu._camera and player.body.visible)
+	await _press(JOY_BUTTON_LEFT_SHOULDER)       # (past the page of the performance settings)
+	_say("START, then L1 twice opens the menu, seen from the front", menu.is_open() and get_viewport().get_camera_3d() == menu._camera and player.body.visible)
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	var next: String = player.body.outfit.top
 	_say("right: %s" % next, next != before.top)
@@ -221,9 +248,69 @@ func _views(path: String, count: int) -> void:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 
 
+## Pictures of 13 at a time, high in the air.
+func _rack(path: String, which: String, of: String) -> void:
+	main.hud.visible = false
+	var c := Wardrobe.catalog()
+	var wanted := which.split(",", false)
+	var looks := []                      # [kind, outfit, what it is]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	if of == "theme":
+		for t: String in c.themes:
+			if wanted.is_empty() or t in wanted:
+				var kind := "woman" if c.themes[t].get("sex", "m") == "w" or rng.randf() < 0.4 else "man"
+				looks.append([kind, Wardrobe.random_outfit(kind, rng, t), t])
+	else:
+		var done := {}
+		for i: Dictionary in c.items:
+			if (of != "all" and done.has(i.shape)) or not (wanted.is_empty() or i.shape in wanted):
+				continue
+			done[i.shape] = true
+			var kind := "woman" if i.sex == "w" else "man"
+			var o := {"top": "gray_t_shirt", "bottom": "blue_jeans", "hair": "long" if kind == "woman" else "short", "hair_color": "brown"}
+			if i.slot in ["under"]:
+				o = {"hair": o.hair, "hair_color": "brown"}
+			if i.get("whole", false):
+				o.erase("bottom")
+			o[i.slot] = i.id
+			looks.append([kind, o, i.shape])
+	var side := Basis(Vector3.UP, deg_to_rad(-23.0))       # with the sun behind the camera
+	var spot := player.global_position + Vector3.UP * 40.0
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 4.15
+	main.add_child(camera)
+	camera.global_transform = Transform3D(side, spot + side * Vector3(0.0, 0.0, 8.0))
+	camera.make_current()
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	for page in ceili(looks.size() / 13.0):
+		var all := []
+		for k in mini(13, looks.size() - page * 13):
+			var look: Array = looks[page * 13 + k]
+			for back: bool in [false, true]:
+				var who := Character.create(look[0], look[1])
+				main.add_child(who)
+				who.global_transform = Transform3D(side * Basis(Vector3.UP, PI if not back else 0.0) * Basis(Vector3.UP, 0.35), spot + side * Vector3((k - 6) * 0.56, -2.02 if back else 0.04, 0.0))
+				who.play("idle", 0.0)
+				all.append(who)
+			var l := Label3D.new()
+			l.text = look[2]
+			l.font_size = 40
+			l.pixel_size = 0.0022
+			main.add_child(l)
+			l.global_transform = Transform3D(side, spot + side * Vector3((k - 6) * 0.56, -0.02, 0.5))
+			all.append(l)
+		await _shoot(path.replace(".png", "_%02d.png" % page), 0.3)
+		for n: Node in all:
+			n.free()
+
+
 func _shoot(path: String, after: float) -> void:
+	RenderingServer.render_loop_enabled = false       # nothing to see while waiting; quicker with --fixed-fps 60
 	await _wait(after)
-	for _f in 3:
-		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+	for _f in 4:
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	print("Saved screenshot ", path)

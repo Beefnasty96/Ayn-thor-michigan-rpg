@@ -4,10 +4,11 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --yards=1 --radius=0 --far=0 [--at=LON,LAT] [--count=12]
 ##       counts what the tile has, checks that nothing stands in a wall, on a driveway or before a door, and walks from streets to
 ##       front doors
-##   godot -- --yards=views --shot=PREFIX --radius=0 --far=0 [--at=LON,LAT] [--what=home,air,top,drive:3,close:2,walk:1,bed:4,thing:9,way:12] [--count=3] [--skip=0]
+##   godot -- --yards=views --shot=PREFIX --radius=0 --far=0 [--at=LON,LAT] [--what=home,air,top,drive:3,close:2,walk:1,bed:4,plants:4,thing:9,way:12] [--count=3] [--skip=0]
 ##       pictures of the nearest homes: any, from above, with a driveway (close: right before it) or a walk of a kind (FrontYards.SLABS...), with plants of a
-##       kind, or of a thing (YardKit), or one walk by its number (as in "stuck"). PREFIX_home0.png ...
+##       kind (plants: right before them), or of a thing (YardKit), or one walk by its number (as in "stuck"). PREFIX_home0.png ...
 ##   godot -- --yards=kit --shot=FILE.png     all things there are, side by side
+##   godot -- --yards=plants --shot=PREFIX    all kinds of garden plants, wild plants and crops, close
 ##   godot -- --yards=drives --shot=PREFIX    all kinds of driveways, side by side
 
 var main: Node3D
@@ -36,6 +37,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 	homes = data.get("front_homes", [])
 	if args.yards == "kit":
 		await _kit(args)
+	elif args.yards == "plants":
+		await _plants(args)
 	elif args.yards == "drives":
 		await _drives(args)
 	elif args.yards == "views":
@@ -189,13 +192,16 @@ func _views(args: Dictionary) -> void:
 			for p: Vector3 in _things_of(which):
 				places.append([p + Vector3(0, 0.4, 0), Vector2(p.x, p.z) + Vector2(2.2, 2.6), 1.5])
 		else:
-			for h: Dictionary in homes.filter(func(h): return h.room > 4.0 and (a.size() < 2 or h["drive" if a[0] == "close" else a[0]] == which)):
+			for h: Dictionary in homes.filter(func(h): return h.room > 4.0 and (a.size() < 2 or h[{"close": "drive", "plants": "bed"}.get(a[0], a[0])] == which)):
 				var x := Vector2(h.f.y, -h.f.x)
 				var g: Vector2 = h.mid + h.f * h.wall
 				var y := MapTileBuilder.height_at(data, g.x, g.y)
 				if a[0] == "close":
 					var on: Vector2 = g + x * h.side
 					places.append([_local3(on + h.f * (h.room - 4.2)), on + h.f * (h.room - 0.2) + x * 0.5, 1.75])
+				elif a[0] == "plants":
+					var near: Vector2 = h.mid + h.f * h.wall - x * 2.0
+					places.append([_local3(near) + Vector3(0, 0.55, 0), near + h.f * 3.4 + x * 1.6, 1.6])
 				elif a[0] == "top":
 					places.append([Vector3(g.x, y, g.y) + Vector3(h.f.x, 0, h.f.y) * h.room * 0.7, g + h.f * h.room * 0.72, 13.0])
 				elif a[0] == "air":
@@ -245,6 +251,70 @@ func _kit(args: Dictionary) -> void:
 	await _look(at + Vector3(5.0, 2.6, 7.6), at + Vector3(4.6, 0.6, 0.0), String(args.get("path", "kit.png")).get_basename() + "_b.jpg")
 	await _look(at + Vector3(-5.0, 2.6, 12.8), at + Vector3(-4.6, 0.6, 5.6), String(args.get("path", "kit.png")).get_basename() + "_c.jpg")
 	await _look(at + Vector3(5.0, 2.6, 12.8), at + Vector3(4.6, 0.6, 5.6), String(args.get("path", "kit.png")).get_basename() + "_d.jpg")
+
+
+## Plants on a table in the sky: a row of each garden kind with all its choices, indoor plants, wild plants and crops.
+func _plants(args: Dictionary) -> void:
+	var at := _table(80.0)
+	var prefix: String = String(args.get("path", "plants")).get_basename()
+	var parts := YardKit.Parts.new()
+	var rows := [[YardKit.BUSH, PlantKit.SHRUBS, 1.3, FrontYards.GREEN], [YardKit.BOX, 5, 0.85, [FrontYards.GREEN[1]]], [YardKit.CONE, 2, 1.4, [FrontYards.GREEN[3]]],
+		[YardKit.TALL_GRASS, PlantKit.GRASSES, 1.4, FrontYards.GRASSES], [YardKit.HOSTA, 3, 1.0, FrontYards.HOSTAS], [YardKit.FLOWERS, PlantKit.FLOWERS, 0.8, FrontYards.PETALS],
+		[YardKit.POT, PlantKit.FLOWERS, 0.8, FrontYards.PETALS], [YardKit.WEED, 3, 0.5, FrontYards.WEEDS], [YardKit.DANDELION, 1, 0.5, FrontYards.WEEDS]]
+	var x := 500.0
+	var spots := []
+	for r: Array in rows:
+		var x0 := x
+		for k: int in r[1]:
+			parts.put(r[0], Vector3(x, 0, 500.0), Vector2(0.0, 1.0) if r[0] == YardKit.BOX else Vector2.from_angle(k * 1.3), r[3][k % r[3].size()], 1.0, 1.0, 1.0, (k + 0.5) / r[1] if r[0] != YardKit.BOX else 0.5)
+			x += r[2]
+		spots.append([(x0 + x - r[2]) * 0.5, x - x0])
+		x += 1.2
+	var holder := Node3D.new()
+	main.add_child(holder)
+	holder.global_position = at - Vector3(500.0 + (x - 500.0) * 0.5, 0, 500)
+	YardKit.show(holder, parts.done())
+	var hedge := MultiMeshInstance3D.new()
+	hedge.multimesh = MultiMesh.new()
+	hedge.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	hedge.multimesh.use_colors = true
+	hedge.multimesh.use_custom_data = true
+	hedge.multimesh.mesh = FenceKit.meshes()[FenceKit.HEDGE]
+	hedge.multimesh.instance_count = 3
+	for k in 3:
+		hedge.multimesh.set_instance_transform(k, Transform3D(Vector3(2, 0, 0), Vector3(0, 1.4, 0), Vector3(0, 0, 1), Vector3(500.0 + k * 2.0, 0, 495.0)))
+		hedge.multimesh.set_instance_color(k, YardFences.tint(FenceKit.HEDGE, 3))
+		hedge.multimesh.set_instance_custom_data(k, Color(2.0, 1.4, k * 2.0, 1.0 if k == 2 else 0.0))
+	holder.add_child(hedge)
+	var wild := GroundCover.show_all(holder, Vector3(500, 0, 508))
+	var shots := {}
+	# Indoors: big ones, small ones, cut flowers.
+	var pots := HotelMaker.new()
+	for q in 2:
+		var kinds: Array = [IndoorPlants.BIG, IndoorPlants.SMALL][q]
+		var size: float = [0.9, 0.36][q]
+		for k in kinds.size():
+			var p := Vector3(500.0 + (k - (kinds.size() - 1) * 0.5) * size, size * 0.2, 488.0 - q * 4.0)
+			pots.turned(p.x, p.z, [Vector2(size * 0.15, 0), Vector2(size * 0.2, p.y), Vector2(0, p.y)], 12, Color(0.80, 0.74, 0.66, Skins.PLASTIC / 255.0))
+			IndoorPlants.grow(pots, pots.rng, kinds[k], p, size * 0.42, size * [1.3, 0.8][q])
+		shots["indoor%d" % q] = [Vector3(500, size * 0.4, 488.0 - q * 4.0), kinds.size() * size * 0.42]
+	for k in 5:
+		pots.at = Transform3D(Basis.IDENTITY, Vector3(499.2 + k * 0.4, 0, 480.0))
+		pots._vase(Vector3.ZERO)
+	pots.at = Transform3D.IDENTITY
+	shots["indoor2"] = [Vector3(500, 0, 480), 0.8]
+	FurnitureTest.add_meshes(pots, holder)
+	for q in rows.size():
+		shots["garden%d" % q] = [Vector3(spots[q][0], 0, 500), maxf(spots[q][1] * 0.40, 0.7)]
+	shots["hedge"] = [Vector3(503, 0.4, 495), 2.8]
+	for w: Array in wild:
+		shots[w[0]] = [w[1], w[2] * 0.6]
+	for name_: String in shots:
+		if args.has("what") and not Array(String(args.what).split(",")).any(func(e): return name_.begins_with(e)):
+			continue
+		var c: Vector3 = holder.global_position + shots[name_][0] + Vector3(0, 0.25, 0)
+		var far: float = shots[name_][1]
+		await _look(c + Vector3(-far * 0.15, far * 0.55, far * 1.0), c, "%s_%s.png" % [prefix, name_])
 
 
 func _table(wide: float) -> Vector3:

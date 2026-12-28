@@ -4,6 +4,10 @@ extends Node
 ## by map tile, so it is there again when one comes back.
 ## Each is {"it": the item, "at": where in its tile, "light": see light_at(), "lit": how bright it is there, "home": key of the building
 ## whose basement it is in} and, while somebody is near, "node".
+## What lies in the back of a truck or in the bed of a pickup belongs to that car (CarState.load), "car" says which, and "at" is where it is
+## in the car. It rides along on a node of its own that follows the car, whether that is real or only drawn (Cars).
+## Whole pieces of furniture (items with "made") lie here, too: those have "props" and "containers", so that they can be searched, and
+## things taken from them or put on them, like any other furniture. They are something to bump into.
 
 const SHOW := 34.0                   ## seen from this far, and three times that for big things
 const NEAR := 110.0                  ## has a node up to here
@@ -14,6 +18,8 @@ signal changed
 var world: WorldStreamer
 var player: Player
 var list := {}                       ## Vector2i -> Array of what lies there
+var stash: Stash
+var riding := {}                     ## id of a car -> the node its load is on
 var _timer := 0.0
 
 
@@ -26,8 +32,57 @@ func count() -> int:
 	return list.values().reduce(func(sum, l): return sum + l.size(), 0)
 
 
+## Everything there is around here: what lies in tiles, and in cars.
+func _all() -> Array:
+	var out := []
+	for k: Vector2i in list:
+		out.append_array(list[k])
+	for id: String in riding:
+		out.append_array(load_of(id))
+	return out
+
+
+func load_of(car: String) -> Array:
+	var r: Dictionary = stash.cars.records.get(car, {})
+	return [] if r.is_empty() or r.state == null else r.state.load
+
+
+## Where a car is in the scene, or null.
+func frame_of(car: String) -> Variant:
+	var cars := stash.cars
+	if cars.live.has(car) and is_instance_valid(cars.live[car]):
+		return (cars.live[car] as Car).global_transform
+	var r: Dictionary = cars.records.get(car, {})
+	return null if r.is_empty() or r.basis == null else Transform3D(r.basis, world.to_scene(r.w, r.y))
+
+
+## Where the foot of something is in the scene.
+func place_of(r: Dictionary) -> Transform3D:
+	if r.has("car"):
+		return (frame_of(r.car) as Transform3D) * (r.at as Transform3D)
+	for k: Vector2i in list:
+		if world.is_loaded(k) and list[k].any(func(o): return is_same(o, r)):
+			return (world._loaded[k].node as Node3D).global_transform * (r.at as Transform3D)
+	return r.at
+
+
 ## Puts it somewhere in the scene: its foot is at the origin of `where`, its front looks along its z.
-func put(it: Dictionary, where: Transform3D) -> Dictionary:
+## car: it goes into the back of this one.
+func put(it: Dictionary, where: Transform3D, car := "") -> Dictionary:
+	if car != "":
+		var frame: Variant = frame_of(car)
+		if frame == null:
+			return {}
+		var s := stash.cars.state_of(stash.cars.records[car])
+		var here := {"it": it, "at": (frame as Transform3D).affine_inverse() * where, "car": car}
+		here.merge(_light_in(s.kind))
+		s.load.append(here)
+		s.touched = true
+		_holder(car)
+		_show(Vector2i.ZERO, here)
+		stash.cars.changed(car)
+		changed.emit()
+		return here
 	var k := world.tile_of(world.to_world(where.origin))
 	if not world.is_loaded(k):
 		return {}
@@ -42,8 +97,23 @@ func put(it: Dictionary, where: Transform3D) -> Dictionary:
 	return r
 
 
+## A bed is open, the back of a van is not.
+static func _light_in(kind: String) -> Dictionary:
+	return {"light": "out", "lit": 1.0} if CarCatalog.shape(kind).form == "pickup" else {"light": "roof", "lit": 0.55}
+
+
 ## Takes it up again.
 func take(r: Dictionary) -> Dictionary:
+	if r.has("car"):
+		var here := load_of(r.car)
+		for q in here.size():
+			if is_same(here[q], r):
+				here.remove_at(q)
+				_hide(r)
+				stash.cars.changed(r.car)
+				changed.emit()
+				return r.it
+		return {}
 	for k: Vector2i in list:
 		for q in list[k].size():
 			if is_same(list[k][q], r):
@@ -96,6 +166,9 @@ func _dark(home: String) -> Material:
 
 
 func _show(k: Vector2i, r: Dictionary) -> void:
+	if r.it.has("made"):
+		_furnish(k, r)
+		return
 	var look := ItemLooks.of(r.it)
 	var mi := MeshInstance3D.new()
 	var dark: Material = _dark(r.get("home", "")) if r.light == "dark" else null
@@ -113,9 +186,46 @@ func _show(k: Vector2i, r: Dictionary) -> void:
 			mi.set_instance_shader_parameter("lit", r.lit)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if r.light == "out" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = SHOW * clampf((look.box as AABB).size.length() / 0.4, 0.6, 3.0)
-	world._loaded[k].node.add_child(mi)
+	(riding[r.car] if r.has("car") else world._loaded[k].node).add_child(mi)
 	r["node"] = mi
 	r["lamps"] = dark
+
+
+## A piece of furniture is made here the way a room full of it is (HomeFurnish.build).
+func _furnish(k: Vector2i, r: Dictionary) -> void:
+	var it: Dictionary = r.it
+	var m := HotelMaker.new()
+	m.sack = Ransack.again(it.made)
+	m.make(FurnitureCatalog.design(it.made.d), it.made.s, it.made.l, Transform3D.IDENTITY, it.made.r)
+	for n in m.containers.size():
+		m.containers[n].merge({"key": str(n), "room": "", "owner": it}, true)
+	var props := Props.of(m, stash.gone.get(it.f, {}), stash.less.get(it.f, {}))
+	for c: Dictionary in m.containers:
+		c["key"] = "%s/%s" % [it.f, c.key]
+	var shape: ConcavePolygonShape3D = null
+	if not m.solid.is_empty():
+		shape = ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(m.solid)
+	props.meshes = [m.main.mesh(), m.fine.mesh(), m.shadow.mesh() if r.light in ["room", "dark"] else null]
+	props.shape = shape
+	var node := FurnitureStreamer._node({"main": props.meshes[0], "fine": props.meshes[1], "shadow": props.meshes[2], "shape": shape})
+	var far := SHOW * clampf((it.made.s as Vector3).length() / 0.4, 0.6, 3.0)
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", false, false):
+		if mi.name == "Main":
+			mi.visibility_range_end = far
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if r.light == "out" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.name != "Shadow" and r.light != "room":
+			mi.material_override = WorldAssets.loose_material()
+			mi.set_instance_shader_parameter("lit", 0.6 if r.light == "dark" else r.lit)
+	node.transform = (r.at as Transform3D) * ItemLooks.foot_of(it.made)
+	(riding[r.car] if r.has("car") else world._loaded[k].node).add_child(node)
+	r["node"] = node
+	r["lamps"] = null
+	r["props"] = props
+	r["containers"] = m.containers
+	if r.has("car"):
+		_loosen(r.car)
 
 
 static func material(look: Dictionary, light: String) -> Material:
@@ -129,49 +239,188 @@ func _hide(r: Dictionary) -> void:
 		if is_instance_valid(r.node):
 			r.node.queue_free()
 		r.erase("node")
+	r.erase("props")
+	r.erase("containers")
 
 
 ## Nodes come and go with the tiles and the player.
 func _process(delta: float) -> void:
 	_timer -= delta
-	if _timer > 0.0 or world == null or list.is_empty():
+	if world == null or stash == null:
+		return
+	for id: String in riding:
+		_follow(id)
+	if _timer > 0.0:
 		return
 	_timer = 0.3
 	var made := 0
+	_loads(made)
 	for k: Vector2i in list:
 		if not world.is_loaded(k):
 			for r: Dictionary in list[k]:
 				r.erase("node")
+				r.erase("props")
+				r.erase("containers")
 			continue
 		var p := world.to_tile(k, player.global_position)
 		for r: Dictionary in list[k]:
 			var far := (r.at as Transform3D).origin.distance_to(p)
 			var there: bool = r.has("node") and is_instance_valid(r.node) and not r.node.is_queued_for_deletion()
-			if there and (far > NEAR * 1.2 or (r.light == "dark" and r.lamps != _dark(r.home))):
+			if there and (far > NEAR * 1.2 or (r.light == "dark" and not r.it.has("made") and r.lamps != _dark(r.home))):
 				_hide(r)
 			elif not there and far < NEAR and made < 8:
 				_show(k, r)
 				made += 1 if r.has("node") else 0
 
 
+# ------------------------------------------------------------------ riding along
+
+func _holder(car: String) -> Node3D:
+	if not riding.has(car):
+		var n := Node3D.new()
+		n.name = "Load_" + car.replace(":", "_").replace(".", "_")
+		n.top_level = true
+		add_child(n)
+		riding[car] = n
+		_follow(car)
+	return riding[car]
+
+
+## The load goes where its car goes.
+func _follow(car: String) -> void:
+	var frame: Variant = frame_of(car)
+	if frame != null:
+		(riding[car] as Node3D).global_transform = frame
+
+
+## A car must not bump into its own load, and the load is only in the way of others while the car stands.
+func _loosen(car: String) -> void:
+	var c: Car = stash.cars.live.get(car)
+	var stands: bool = c == null or not is_instance_valid(c) or (c.rider == null and c.linear_velocity.length() < 0.3)
+	if c != null and is_instance_valid(c):
+		c.load_bodies.clear()
+	for r: Dictionary in load_of(car):
+		if not r.has("node") or not is_instance_valid(r.node) or not r.it.has("made"):
+			continue
+		for b: StaticBody3D in (r.node as Node).find_children("*", "StaticBody3D", false, false):
+			b.collision_layer = 1 if stands else 0
+			if c != null and is_instance_valid(c):
+				c.add_collision_exception_with(b)
+				c.load_bodies.append(b.get_rid())
+
+
+## The loads of the cars around come and go with the player.
+func _loads(made: int) -> void:
+	var cars := stash.cars
+	for id: String in riding.keys():
+		if load_of(id).is_empty():
+			(riding[id] as Node).queue_free()
+			riding.erase(id)
+	for id: String in cars.records:
+		var s: CarState = cars.records[id].state
+		if s == null or s.load.is_empty():
+			continue
+		var frame: Variant = frame_of(id)
+		var far: float = INF if frame == null else (frame as Transform3D).origin.distance_to(player.global_position)
+		if far > NEAR * 1.2:
+			if riding.has(id):
+				for r: Dictionary in s.load:
+					_hide(r)
+				(riding[id] as Node).queue_free()
+				riding.erase(id)
+			continue
+		if far > NEAR and not riding.has(id):
+			continue
+		_holder(id)
+		for r: Dictionary in s.load:
+			if made < 4 and not (r.has("node") and is_instance_valid(r.node)):
+				r["car"] = id
+				_show(Vector2i.ZERO, r)
+				made += 1
+		_loosen(id)
+
+
+## What is in a moved piece of furniture got heavier or lighter.
+func heavier(it: Dictionary) -> void:
+	for id: String in riding:
+		if load_of(id).any(func(r): return is_same(r.it, it)):
+			stash.cars.changed(id)
+			return
+
+
+## Pounds a car carries in the back, and how many it can.
+static func room_in(s: CarState) -> Array:
+	return [Items.weight_of(s.trunk) + s.load_weight(), float(s.info().trunk)]
+
+
+# ------------------------------------------------------------------ furniture among it, for WorldStreamer
+
+## The moved pieces of furniture that are there, near a point: [[it here, Transform3D of its left back corner in the scene], ...]
+func pieces_near(at: Vector3, within: float) -> Array:
+	var out := []
+	for r: Dictionary in _all():
+		if r.has("props") and r.has("node") and is_instance_valid(r.node):
+			var there: Transform3D = (r.node as Node3D).global_transform
+			var q := there.affine_inverse() * at
+			if q.distance_to(q.clamp(Vector3.ZERO, r.it.made.s)) < within + 0.15:
+				out.append([r, there])
+	return out
+
+
+func containers_near(at: Vector3, within: float) -> Array:
+	var out := []
+	for e: Array in pieces_near(at, within):
+		for c: Dictionary in e[0].containers:
+			var q := (e[1] as Transform3D).affine_inverse() * at
+			if q.distance_to(q.clamp((c.box as AABB).position, (c.box as AABB).end)) < within:
+				out.append([c, e[1] * (c.at as Transform3D)])
+	return out
+
+
+func things_near(at: Vector3, within: float) -> Array:
+	var out := []
+	for e: Array in pieces_near(at, within):
+		for t: Array in (e[0].props as Props).near((e[1] as Transform3D).affine_inverse() * at, within):
+			out.append([t[0], e[1] * (t[0].at as Transform3D), e[0].it.f])
+	return out
+
+
+## Where a line meets it: as FurnitureStreamer.surface(), with "laid" instead of "home", and "car".
+func surface(from: Vector3, to: Vector3) -> Dictionary:
+	var best := {}
+	for e: Array in pieces_near(from, from.distance_to(to)):
+		var back := (e[1] as Transform3D).affine_inverse()
+		var hit := (e[0].props as Props).surface(back * from, back * to)
+		if hit.is_empty():
+			continue
+		var p: Vector3 = e[1] * (hit.position as Vector3)
+		if best.is_empty() or from.distance_squared_to(p) < from.distance_squared_to(best.position):
+			best = {"position": p, "normal": (e[1] as Transform3D).basis * (hit.normal as Vector3), "laid": e[0], "car": e[0].get("car", "")}
+	return best
+
+
 # ------------------------------------------------------------------ finding it
 
-## [[what lies there, where its foot is in the scene], ...] within reach of a point.
+## [[what lies there, where its foot is in the scene], ...] within reach of a point. Without the pieces of furniture.
 func near(at: Vector3, within: float) -> Array:
 	var out := []
 	var c := world.tile_of(world.to_world(at))
+	var groups := []
 	for k: Vector2i in list:
-		if absi(k.x - c.x) > 1 or absi(k.y - c.y) > 1 or not world.is_loaded(k):
-			continue
-		var p := world.to_tile(k, at)
-		for r: Dictionary in list[k]:
+		if absi(k.x - c.x) <= 1 and absi(k.y - c.y) <= 1 and world.is_loaded(k):
+			groups.append([list[k], (world._loaded[k].node as Node3D).global_transform])
+	for id: String in riding:
+		groups.append([load_of(id), (riding[id] as Node3D).global_transform])
+	for g: Array in groups:
+		var p := (g[1] as Transform3D).affine_inverse() * at
+		for r: Dictionary in g[0]:
 			var there: Transform3D = r.at
-			if there.origin.distance_squared_to(p) > (within + 2.0) * (within + 2.0):
+			if r.it.has("made") or there.origin.distance_squared_to(p) > (within + 2.0) * (within + 2.0):
 				continue
 			var box: AABB = ItemLooks.of(r.it).box
 			var q := there.affine_inverse() * p
 			if q.distance_to(q.clamp(box.position, box.end)) < within:
-				out.append([r, world._loaded[k].node.global_transform * there])
+				out.append([r, (g[1] as Transform3D) * there])
 	return out
 
 
@@ -195,7 +444,7 @@ func drop(it: Dictionary, feet: Vector3, yaw := 0.0) -> bool:
 				continue
 			var down := PhysicsRayQueryParameters3D.create(to + Vector3.UP * 0.5, to + Vector3.DOWN * 1.2, 1, [player.get_rid()])
 			var g := space.intersect_ray(down)
-			if g.is_empty() or (g.normal as Vector3).y < 0.7 or g.collider is Vehicle:
+			if g.is_empty() or (g.normal as Vector3).y < 0.7 or g.collider is Vehicle or Cars.id_of(g.collider) != "":
 				continue
 			var p: Vector3 = on_ground(g.position) if light_at(g.position).light == "out" else g.position
 			var free := there.all(func(o): return Vector2(o[1].origin.x - p.x, o[1].origin.z - p.z).length() > half * 0.8 + maxf(ItemLooks.of(o[0].it).box.size.x, ItemLooks.of(o[0].it).box.size.z) * 0.4 or absf(o[1].origin.y - p.y) > 0.5)

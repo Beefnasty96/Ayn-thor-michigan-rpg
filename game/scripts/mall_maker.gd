@@ -5,7 +5,6 @@ extends GunPawnMaker
 
 const STONY := Color(0.72, 0.67, 0.59, K.GRANITE / 255.0)
 const SOIL := Color(0.24, 0.17, 0.12, K.CONFETTI / 255.0)
-const LEAF := Color(0.24, 0.42, 0.20, K.PLASTIC / 255.0)
 const GILDED := Color(0.84, 0.64, 0.24, K.HAMMERED / 255.0)
 const SNOW := Color(0.94, 0.95, 0.97, K.CLOTH / 255.0)
 const LAMPS := Color(1.0, 0.86, 0.52, K.AM_LAMP / 255.0)
@@ -188,27 +187,24 @@ func _ml_santa() -> void:
 	bump(0, _w, 0, 0.12, 0, _dp)
 
 
-func _leaves_at(p: Vector3, h: float, n: int) -> void:
-	for q in n:
-		var a := rng.randf() * TAU
-		var lean := rng.randf_range(0.15, 0.55)
-		var t := p + Vector3(cos(a) * lean * h, h * rng.randf_range(0.6, 1.0), sin(a) * lean * h)
-		var side_ := Vector3(-sin(a), 0, cos(a)) * h * 0.10
-		var mid := p.lerp(t, 0.55) + Vector3.UP * h * 0.08
-		var c := LEAF.lightened(rng.randf() * 0.18).darkened(rng.randf() * 0.2)
-		quad(p, mid - side_, t, mid + side_, Vector3(cos(a) * 0.4, 0.9, sin(a) * 0.4).normalized(), c, Vector2(0, 0), Vector2(0.1, 0.5), Vector2(0, 1), Vector2(-0.1, 0.5))
+## A plant `h` high out of the earth at p.
+func _green(p: Vector3, h: float, kinds := ["lily", "snake", "monstera", "palm", "fiddle"]) -> void:
+	IndoorPlants.grow(self, rng, St.pick(rng, kinds), p, h * 0.52, h, far)
 
 
+## A palm with a trunk.
 func _palm(p: Vector3, h: float) -> void:
-	rod(p, p + Vector3(0.05, h * 0.6, 0.02), 0.045, _tone(Color(0.46, 0.36, 0.25), K.BARN), 6)
-	_leaves_at(p + Vector3(0.05, h * 0.55, 0.02), h * 0.55, 13 if not far else 6)
+	var head := p + Vector3(0.05, h * 0.56, 0.02)
+	rod(p, head, 0.055, _tone(Color(0.46, 0.36, 0.25), K.BARN), 7)
+	for q in 1 if far else 2:
+		IndoorPlants.grow(self, rng, "palm", head - Vector3.UP * 0.05, h * (0.44 - 0.08 * q), h * (0.44 - 0.12 * q), far)
 
 
 func _ml_planter() -> void:
 	soft(0, _w, 0, _h, 0, _dp, 0.04, STONY)
 	flat(0.08, _w - 0.08, 0.08, _dp - 0.08, _h + 0.004, SOIL)
 	for q in 4:
-		_leaves_at(Vector3(_w * (q + 0.5) / 4.0, _h, _dp * rng.randf_range(0.35, 0.65)), rng.randf_range(0.45, 0.95), 9 if not far else 4)
+		_green(Vector3(_w * (q + 0.5) / 4.0, _h, _dp * rng.randf_range(0.40, 0.60)), rng.randf_range(0.55, 0.95))
 
 
 func _ml_planter_big() -> void:
@@ -220,7 +216,7 @@ func _ml_planter_big() -> void:
 	_palm(Vector3(c.x, _h, c.y), 3.0)
 	for q in 7:
 		var a := TAU * q / 7.0
-		_leaves_at(Vector3(c.x + cos(a) * 0.55, _h + 0.1, c.y + sin(a) * 0.55), rng.randf_range(0.5, 0.8), 7 if not far else 3)
+		_green(Vector3(c.x + cos(a) * 0.55, _h + 0.1, c.y + sin(a) * 0.55), rng.randf_range(0.5, 0.75), ["lily", "snake", "flowers"])
 
 
 ## Two benches back to back.

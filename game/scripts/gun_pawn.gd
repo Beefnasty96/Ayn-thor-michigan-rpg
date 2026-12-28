@@ -120,6 +120,7 @@ static func make_shop(t: Dictionary, buildings: Array, bi: int, p: Vector2, shar
 		"style": FIRST + brand, "seed": seed_, "at": p, "sign": sign, "bi": bi, "tall": false, "high": McFatface.HEIGHT}
 	b["mcf"] = mcf
 	t.gps.append(mcf)
+	mcf["sealed"] = not share and brand < PRAWN and Ransack.locked_up(seed_)
 	if String(b.c) in InteriorBuilder.NO_DOOR:
 		b.c = "retail"
 	if share:

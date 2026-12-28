@@ -1,39 +1,66 @@
 class_name ClothesGuard
 extends RefCounted
-## How well clothes protect each part of the body. It follows from the pieces themselves: what a piece covers is known
-## from the skin that is left out below it, and how much it stops from its weight for its size. So a leather jacket
-## saves an arm where a t-shirt doesn't, and new pieces need no numbers for this.
+## What clothes do for the body: how well they keep teeth, claws and glass out of each part of it, and how warm they are.
+## Every piece has its numbers from what it is made of (tools/characters/stuff.py): an R-value and how many percent of the
+## bites and of the scratches it stops where it is. Which parts it is over was measured on the model, so a t-shirt
+## does nothing for a forearm, and a skirt something for the thighs.
 
-## How soon weight makes a piece hard to get through: small pieces need little.
-const DENSE := {"top": 0.22, "outer": 0.22, "bottom": 0.22, "feet": 0.25, "hands": 1.2, "hat": 0.6, "neck": 0.6, "face": 0.5}
-const TEETH := 0.6                   ## of that against a bite
+const AIR := 0.61                    ## the R-value of the still air around a bare body, ft2 F h / BTU
+const METRIC := 0.176                ## from those to m2 K / W
+const SKIN_WARM := 33.0              ## at this skin temperature, C, people feel well
+const WALKING := 85.0                ## heat to get rid of through the clothes on a walk, W / m2
 
-static var _of := {}                 ## shape -> {part: how much of it is covered, 0 to 1}
 static var _parts := PackedStringArray()       ## the part of every triangle of the body
-static var _count := {}
 
 
-## Chance, 0 to 1, that what these clothes have over the part keeps claws out.
-static func stops(outfit: Dictionary, part: String) -> float:
+## Chance, 0 to 1, that what these clothes have over the part keeps out a bite, or else claws or glass.
+static func stops(outfit: Dictionary, part: String, bite: bool) -> float:
 	Wardrobe.catalog()
 	var through := 1.0
-	for slot: String in DENSE:
+	for slot: String in Wardrobe.SLOTS:
 		if outfit.has(slot) and Wardrobe.items.has(outfit[slot]):
 			var i: Dictionary = Wardrobe.items[outfit[slot]]
-			through *= 1.0 - (1.0 - exp(-float(i.lb) * float(DENSE[slot]))) * float(covered(i.shape).get(part, 0.0))
-	return 1.0 - through
+			through *= 1.0 - float(i.bite if bite else i.scratch) / 100.0 * over(i.shape, part)
+	return minf(1.0 - through, 0.99)
 
 
-static func covered(shape: String) -> Dictionary:
-	if not _of.has(shape):
-		var n := {}
-		var parts := parts_of_body()
-		for t in Wardrobe._shape(shape).covers:
-			n[parts[t]] = int(n.get(parts[t], 0)) + 1
-		for part: String in n:           # (its edge doesn't count as covered)
-			n[part] = clampf(1.25 * float(n[part]) / float(_count[part]), 0.0, 1.0)
-		_of[shape] = n
-	return _of[shape]
+## How much of the part a shape is over, 0 to 1.
+static func over(shape: String, part: String) -> float:
+	return float((Wardrobe.catalog().shapes[shape].over as Dictionary).get(part, 0.0))
+
+
+## The R-value over a part, or over the whole body with "". The skin loses its heat where it is bare: a heavy coat alone
+## doesn't make up for bare legs.
+static func insulation(outfit: Dictionary, part := "") -> float:
+	var skin: Dictionary = Wardrobe.catalog().shapes.body.over
+	var lost := 0.0
+	var all := 0.0
+	for p: String in skin:
+		if part != "" and p != part:
+			continue
+		var on := []                     # [how much of it, R], what is over the most of it first
+		for slot: String in Wardrobe.SLOTS:
+			if outfit.has(slot) and Wardrobe.items.has(outfit[slot]):
+				var i: Dictionary = Wardrobe.items[outfit[slot]]
+				if over(i.shape, p) > 0.0:
+					on.append([over(i.shape, p), float(i.r)])
+		on.sort_custom(func(a, b): return a[0] > b[0])
+		var share := float(skin[p])
+		var r := AIR
+		var from := 1.0
+		for o: Array in on:
+			lost += share * (from - o[0]) / r
+			from = o[0]
+			r += o[1]
+		lost += share * from / r
+		all += share
+	return maxf(all / lost - AIR, 0.0)
+
+
+## Down to what temperature, F, someone who walks around in these stays warm.
+static func warm_to(outfit: Dictionary) -> float:
+	var c := SKIN_WARM - WALKING * (insulation(outfit) + AIR) * METRIC
+	return c * 1.8 + 32.0
 
 
 ## Triangle of the bare body -> id of the part it is on.
@@ -55,6 +82,5 @@ static func parts_of_body() -> PackedStringArray:
 					if part == "" or share[p] > share[part]:
 						part = p
 			out.append(part)
-			_count[part] = int(_count.get(part, 0)) + 1
 		_parts = out
 	return _parts
