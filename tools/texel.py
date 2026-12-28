@@ -1,10 +1,11 @@
-"""How sharp the game's textures may be: 48 pixels per foot, on everything the world is made of.
+"""How sharp the game's textures may be: at most 48 pixels per foot (TEXEL in texel.gdshaderinc), on everything the
+world is made of. Walls, roofs and floors are flat shapes (lowpoly.py) and need only half of that.
 
 A sheet's layers must all be the same size, but a texture repeats after whatever length suits it
 (0.6 m of wallpaper, 2.4 m of shingles). So each is drawn large, reduced to the pixels its length may have,
 and laid over its layer again and again. The shaders cut one repeat out of the middle, so what is
-around it only serves the filtering (surface_tex.gdshaderinc, ground_tex.gdshaderinc).
-What repeats after more than a layer can hold at 48 per foot fills the layer and has fewer.
+around it only serves the filtering (surface_tex.gdshaderinc).
+What repeats after more than a layer can hold fills the layer and has fewer.
 
 Prints and furniture are stretched to many sizes: texel.gdshaderinc blurs them to 48 per foot where they
 have more.
@@ -12,7 +13,7 @@ have more.
 import numpy as np
 from PIL import Image
 
-PER_FOOT = 48
+PER_FOOT = 24
 PER_METER = PER_FOOT / 0.3048
 
 

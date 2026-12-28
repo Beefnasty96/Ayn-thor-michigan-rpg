@@ -55,8 +55,7 @@ func make_ready() -> void:
 	_iron.shader = preload("res://shaders/cover.gdshader")
 	_walls = ShaderMaterial.new()
 	_walls.shader = preload("res://shaders/sewer.gdshader")
-	for key: String in ["surface_color", "surface_relief"]:
-		_walls.set_shader_parameter(key, world.assets.interior_material.get_shader_parameter(key))
+	_walls.set_shader_parameter("surface_color", world.assets.interior_material.get_shader_parameter("surface_color"))
 	_meshes = {"rim": _rim(), "frame": _rim(7.0), "manhole": _disc(0.405, 0.034, -0.030, 0.0), "grate": _disc(0.47, 0.030, 0.0, 1.0), "trap": _plate(1.0, 2.0), "hatch": _plate(0.98, 3.0), "pipe": _vent()}
 
 

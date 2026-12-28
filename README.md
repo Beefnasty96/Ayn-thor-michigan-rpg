@@ -31,7 +31,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
   make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
-  make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
+  make_ground.py    draws the 42 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   trees/            draws the leaves and bark of Michigan's 134 trees and 21 shrubs and grows 1,165 models of them
   wildlife/         models, paints and animates the 51 animals and makes their voices
@@ -546,6 +546,22 @@ Few back yards have a tree house, and now and then there is one out in the woods
   --radius=0 --far=0 --treehouse=1 --at=LON,LAT --count=40` builds 40 of all kinds and climbs, walks and searches them. `--treehouse=real|views --shot=out.png` for pictures,
   `--treehouse=cost` for what one costs to draw.
 
+## The look: low poly
+
+![Before and after: streets and woods](docs/screenshots/lowpoly/streets_and_woods.jpg)
+![Before and after: water and town](docs/screenshots/lowpoly/water_and_town.jpg)
+![Ground textures](docs/screenshots/lowpoly/ground.jpg)
+
+The world is a low poly, stylized version of the real one: the same map, in flat colors and plain shapes. New things should follow this.
+
+* **Ground** has drawn textures (`tools/make_ground.py`): every blade, leaf and stone is a small flat shape with a light and a dark side.
+  Kinds of ground meet in a crisp, uneven line, and far away only their color is drawn (`game/shaders/terrain.gdshader`).
+* **Water** is made of flat triangles (`facet()` in `game/shaders/facets.gdshaderinc`).
+* **Trees** are not low poly: the detailed ones looked better.
+* **Walls, floors, roofs and furniture** keep their patterns, but drawn in a few flat colors: the tools run every texture through `flat()` in `tools/lowpoly.py`.
+  There are no relief textures any more; the alpha of a texture says how much of the game's tint applies.
+* **In shaders:** `surface_at(layer, size, tint, uv, dx, dy)` gives the color of a surface, `facet_normal(at)` a flat normal for each triangle.
+
 ## How the world works
 
 * **One coordinate system for the whole state.** Everything is in EPSG:3078 (NAD83 / Michigan
@@ -578,7 +594,7 @@ Few back yards have a tree house, and now and then there is one out in the woods
 
   ![Water depths](docs/screenshots/water-depths/depth-map.jpg)
 * **The ground is what the map says it is** (`tools/ground.py`, `game/scripts/ground_paint.gd`,
-  `game/shaders/terrain.gdshader`): 33 textures drawn by `tools/make_ground.py`, chosen every 4 m from
+  `game/shaders/terrain.gdshader`): 42 textures drawn by `tools/make_ground.py`, chosen every 4 m from
   satellite land cover plus mapped parks, parking lots, sports fields, golf courses, orchards,
   quarries, beaches and dunes. Forest floors change between leaves, ferns, needles and moss together
   with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.
@@ -615,7 +631,7 @@ Few back yards have a tree house, and now and then there is one out in the woods
 * Small houses, garages and barns get pitched roofs.
 * **190 surface textures** drawn by `tools/make_textures.py` (nothing downloaded, nothing to license):
   sidings, bricks, stone, stucco, concrete, metal, roofing, wallpapers, tiles, floors, carpets,
-  ceilings and furniture, each with relief and tinted by the game. `game/scripts/building_finish.gd`
+  ceilings and furniture, in a few flat colors and tinted by the game. `game/scripts/building_finish.gd`
   picks walls, gables, base and roof from the kind of building, its height and its neighborhood;
   `game/scripts/room_finish.gd` gives each building a style and each room walls, floor and ceiling
   that suit its use.
@@ -624,7 +640,7 @@ Few back yards have a tree house, and now and then there is one out in the woods
   in a style that fits the building (double-hung with shutters, shop fronts, office bands, arched
   church windows, curtain walls ...), with frames, sills, blinds and curtains. Buildings whose
   inside is built have **real see-through glass**, from the street and from indoors; farther ones
-  show a painted room behind reflecting glass.
+  have plain blue glass.
 * **Every building can be entered.** Each gets a front door on the side facing the street
   (with steps if it sits above the ground), in place of a window. Insides are generated
   for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real

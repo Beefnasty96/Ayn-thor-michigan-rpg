@@ -22,12 +22,11 @@ void vertex() {
 
 void fragment() {
 	int layer = int(look.x + 0.5);
-	vec2 p = UV / 4.0;
-	vec2 dx = dFdx(p);
-	vec2 dy = dFdy(p);
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
 	// Twice, the second time between the rows: from above one sees no soil.
-	vec3 c = ground_grad(layer, 1.0, p, dx, dy);
-	vec3 c2 = ground_grad(layer, 1.0, p + vec2(look.y * 0.125, 0.37), dx, dy);
+	vec3 c = ground_at(layer, UV, dx, dy);
+	vec3 c2 = ground_at(layer, UV + vec2(look.y * 0.5, 1.48), dx, dy);
 	c = max(c, c2);
 	float n1 = texture(detail_noise, place / 50.0).r;
 	float n3 = texture(detail_noise, place / 250.0).r;

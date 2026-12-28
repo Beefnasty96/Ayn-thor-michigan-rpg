@@ -92,15 +92,15 @@ def staves(t):
 
 def straw(t):
     """Loose straw over a barn's floor."""
-    plain(t, (0.36, 0.29, 0.19), 0.09)
-    straws(t, 5200, (0.05, 0.22), (0.003, 0.006), HAY, dark=0.5)
+    plain(t, (0.50, 0.42, 0.24), 0.03)
+    straws(t, 1500, (0.10, 0.26), (0.014, 0.022), HAY, dark=0.72)
 
 
 def dirt(t):
     """Trodden earth with bits of straw."""
     plain(t, (0.40, 0.32, 0.23), 0.08)
     t.shade(0.05 * t.noise(0.012, 0.6))
-    straws(t, 420, (0.03, 0.12), (0.003, 0.005), HAY, dark=0.7)
+    straws(t, 150, (0.06, 0.16), (0.012, 0.018), HAY, dark=0.8)
     ids, d = voronoi(t, 700)
     few = (t.rng.random(700) < 0.05)[ids]
     t.paint(few * step(0.004, 0.012, d), (0.50, 0.46, 0.41))
@@ -109,8 +109,8 @@ def dirt(t):
 def bale(t):
     """The long side of a small bale with its two strings."""
     plain(t, (0.50, 0.43, 0.24), 0.08)
-    straws(t, 2400, (0.04, 0.16), (0.003, 0.005), HAY, 0.5, math.pi / 2, 0.55)
-    straws(t, 700, (0.05, 0.16), (0.003, 0.005), HAY, 0.6, 0.0, 0.8)
+    straws(t, 620, (0.05, 0.16), (0.007, 0.011), HAY, 0.35, math.pi / 2, 0.70)
+    straws(t, 60, (0.05, 0.14), (0.007, 0.010), HAY, 0.6, 0.0, 0.9)
     flake = np.abs((X * 9 + 0.12 * t.noise(0.2, 1.2)) % 1.0 - 0.5)
     t.shade(-0.30 * step(0.10, 0.0, flake))
     e = np.minimum(np.minimum(X, 1 - X) * t.w, np.minimum(Y, 1 - Y) * t.hm)
@@ -118,7 +118,7 @@ def bale(t):
     for y in (0.27, 0.73):
         q = np.abs(Y - y) * t.hm
         t.shade(-0.25 * step(0.018, 0.004, q))
-        t.paint((q < 0.0045).astype(float), (0.80, 0.50, 0.22))
+        t.paint((q < 0.0065).astype(float), (0.80, 0.50, 0.22))
 
 
 def spiral(t):
@@ -272,6 +272,9 @@ def sack(t):
     t.shade(0.06 * fold + 0.03 * np.sin(X * 2 * np.pi * 60) * np.sin(Y * 2 * np.pi * 60))
     grime(t, 0.08, 0.4)
 
+
+# Pictures of several colours: make_furniture_textures.py keeps more than four of them, although they take a tint.
+PRINTS = {"FM_STONE", "FM_DIRT", "FM_STRAW", "FM_BALE", "FM_SPIRAL", "FM_EARS", "FM_QUILT_A", "FM_QUILT_B", "FM_MURAL", "FM_SACK"}
 
 # name, function, meters covered (x, y), roughness
 SKINS = [

@@ -3,8 +3,8 @@
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
 uid="uid://5dtuiyqxt7l8"
-path.bptc="res://.godot/imported/furniture_color.jpg-ef1f1b91d9e3c5f8b49eab1ca5b03b37.bptc.ctexarray"
-path.astc="res://.godot/imported/furniture_color.jpg-ef1f1b91d9e3c5f8b49eab1ca5b03b37.astc.ctexarray"
+path.bptc="res://.godot/imported/furniture_color.webp-92938a194b2fe09e0b4623c9f22b68a7.bptc.ctexarray"
+path.astc="res://.godot/imported/furniture_color.webp-92938a194b2fe09e0b4623c9f22b68a7.astc.ctexarray"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://textures/furniture_color.jpg"
-dest_files=["res://.godot/imported/furniture_color.jpg-ef1f1b91d9e3c5f8b49eab1ca5b03b37.bptc.ctexarray", "res://.godot/imported/furniture_color.jpg-ef1f1b91d9e3c5f8b49eab1ca5b03b37.astc.ctexarray"]
+source_file="res://textures/furniture_color.webp"
+dest_files=["res://.godot/imported/furniture_color.webp-92938a194b2fe09e0b4623c9f22b68a7.bptc.ctexarray", "res://.godot/imported/furniture_color.webp-92938a194b2fe09e0b4623c9f22b68a7.astc.ctexarray"]
 
 [params]
 

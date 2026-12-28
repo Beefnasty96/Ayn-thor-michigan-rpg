@@ -182,3 +182,20 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 				out[row + m + c + 1] = g
 	t["crops"] = crops
 	return out
+
+
+## layers() for the terrain shader: the colour of each cell from afar, and its number in alpha.
+static func picture(layers: PackedByteArray, m: int) -> Image:
+	var paint := PackedInt32Array()
+	paint.resize(256)
+	for k in 256:
+		var c: Color = G.COLORS[mini(k & 63, G.COLORS.size() - 1)]
+		c.a8 = k
+		paint[k] = c.to_abgr32()
+	var out := PackedInt32Array()
+	out.resize(layers.size())
+	for q in layers.size():
+		out[q] = paint[layers[q]]
+	var im := Image.create_from_data(m, m, false, Image.FORMAT_RGBA8, out.to_byte_array())
+	im.generate_mipmaps()
+	return im

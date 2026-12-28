@@ -14,7 +14,7 @@ static var _tool: SurfaceTool
 
 ## Kind -> mesh.
 static func all() -> Dictionary:
-	return {"corn": _corn(), "sunflower": _sunflower(), "sorghum": _sorghum(), "soy": _soy(LEAF), "bean": _soy(Color(0.50, 0.58, 0.25)), "beet": _beet(),
+	return {"corn": _corn(), "sunflower": _sunflower(), "sorghum": _sorghum(), "soy": _soy(Color(0.42, 0.56, 0.23)), "bean": _soy(Color(0.50, 0.58, 0.25)), "beet": _beet(),
 		"potato": _potato(), "vine": _vine(), "pumpkin": _pumpkin(), "cabbage": _cabbage(), "alfalfa": _alfalfa(), "blueberry": _blueberry(),
 		"grape": _grape(), "fir": _fir()}
 
