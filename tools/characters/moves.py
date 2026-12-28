@@ -925,6 +925,36 @@ def winded(t):
     return p
 
 
+def low(p):
+    """Bent down behind something: knees and hips folded, the head up."""
+    p.hips = p.hips + np.array([0, -0.33, -0.08])
+    p.turn = {"pelvis": turn(34), "spine_01": turn(12), "spine_02": turn(6), "spine_03": turn(6), "neck_01": turn(-18), "head": turn(-26)}
+    p.arm = {"l": arm(16, 26, 74, 24), "r": arm(16, 20, 80, 24)}
+    p.curl = {"l": 34.0, "r": 34.0}
+    return p
+
+
+def sneak(t):
+    """Crouched, looking about."""
+    p = low(standing(t))
+    s = np.sin(TAU * t)
+    p.hips = p.hips + np.array([0, 0.005 * s, 0])
+    p.turn["head"] = turn(-26, 14 * s)
+    p.foot = {"l": foot(0.20, yaw=8, out=0.04), "r": foot(-0.22, pitch=34, yaw=18, out=0.04)}
+    return p
+
+
+def creep(t):
+    """The same on the way: long, low and careful."""
+    c, s = np.cos(TAU * t), np.sin(TAU * t)
+    p = low(walk(t))
+    p.turn["pelvis"] = turn(34, -8 * c, 3 * s)
+    p.turn["spine_03"] = turn(6, 9 * c)
+    p.arm = {"l": arm(16, 24 - 12 * c, 74, 24), "r": arm(16, 24 + 12 * c, 78, 24)}
+    p.foot = {"l": stride(t, 0.85, 0.62, 0.11, 8, 34, out=0.03), "r": stride(t + 0.5, 0.85, 0.62, 0.11, 8, 34, out=0.03)}
+    return p
+
+
 def hobble(t, side):
     """Walking with one leg that hurts: short on that one, and off it again."""
     p = walk(t)
@@ -1008,7 +1038,8 @@ MOVES = {
                "shove": (shove, 0.62, False), "pistol_shove": (pistol_shove, 0.62, False), "axe_shove": (axe_shove, 0.66, False), "shovel_shove": (shovel_shove, 0.66, False),
                "stomp": (stomp, 0.85, False), "struck": (struck, 0.5, False), "winded": (winded, 3.0, True),
                "limp_l": (lambda t: hobble(t, "l"), 1.05, True), "limp_r": (lambda t: hobble(t, "r"), 1.05, True),
-               "vault": (vault, 1.3, False), "swim": (swim, 1.6, True), "tread": (tread, 1.7, True), "die": (collapse, 1.6, False)},
+               "vault": (vault, 1.3, False), "swim": (swim, 1.6, True), "tread": (tread, 1.7, True), "die": (collapse, 1.6, False),
+               "sneak": (sneak, 4.0, True), "creep": (creep, 0.85, True)},
     "zombie": {"idle": (dead_idle, 4.4, True), "walk": (shamble, 1.7, True), "run": (chase, 0.72, True),
                "attack": (claw, 1.25, False), "hit": (flinch, 0.5, False), "die": (die, 1.9, False),
                "limp_l": (lambda t: limp(t, "l"), 1.9, True), "limp_r": (lambda t: limp(t, "r"), 1.9, True),

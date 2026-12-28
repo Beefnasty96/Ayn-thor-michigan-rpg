@@ -1,17 +1,26 @@
 class_name ZombieMind
 extends RefCounted
 ## What one zombie wants. They stand about and wander in loose groups until they see somebody or hear something. Then they
-## come, through doors, windows and over low fences, remember for a while where they saw them last, look around there and
-## forget. ZombieCrowd lets them think and step and knows what there is to see and hear; the body is ZombieShow's.
+## come, through doors, windows and over low fences. What they don't see they don't know: whoever gets out of sight is looked
+## for where they were seen last, then a little farther the way they went, then around there, and is forgotten.
+## ZombieCrowd lets them think and step and knows what there is to see and hear; the body is ZombieShow's.
 
 enum { IDLE, WANDER, SEEK, HUNT, THUMP }
 
-const REMEMBERS := 4.0               ## seconds it still knows where somebody is who went out of sight
-const GIVES_UP := 40.0               ## seconds after it saw somebody last
+const KNOWS := 0.7                   ## seconds it can still tell where somebody is who went out of sight
+const SLOWEST := 0.72                ## m/s when it is after somebody. They shamble, all of them ...
+const FASTEST := 1.12                ## ... and nobody runs.
+const DOUBTS := 0.35                 ## this wary it stops and stares
+const LOOKS := 0.70                  ## and this wary it goes to look what that was
 const CLOSE := 0.85                  ## how near it goes to whoever it hunts, meters
 const ARMS := 1.05                   ## and how near it stands to what it bangs on
 const BLOWS := 0.55                  ## seconds between two blows, as in the move "thump"
 const WANDERS := 0.44                ## m/s
+const REACHES := 0.88                ## how far its hands and face are ahead of it when it is after somebody ...
+const HITS := 1.00                   ## ... when it bangs on something ...
+const ELBOWS := 0.44                 ## ... to the sides ...
+const BACK := 0.27                   ## ... behind it ...
+const STANDS := 0.36                 ## ... and when it isn't: so far it stays from walls, or leans back
 const GROUP := 20                    ## at most so many follow one another
 
 var z: ZombieShow
@@ -21,7 +30,11 @@ var goal := Vector3.ZERO             ## where it wants to be
 var step_to := Vector3.INF           ## the next bit of the way there
 var gate := {}                       ## what it bangs on: see ZombiePaths._gate(), or {"type": "car", "car"}
 var seen := -INF                     ## when it saw somebody last
-var fast := 1.7                      ## m/s when it hunts: every one has its own
+var spot := Vector3.ZERO             ## where that was ...
+var heading := Vector3.ZERO          ## ... and which way they went, m/s
+var wary := 0.0                      ## 0 to 1: at 1 it is sure that there is somebody
+var keen := false                    ## it lost somebody and looks for them, rather than for what made a noise
+var fast := 0.9                      ## m/s when it hunts: every one has its own
 var gait := "hunt"
 var leader: ZombieMind
 var followers := 0
@@ -30,12 +43,18 @@ var next := 0.0                      ## when it moves again
 var last := 0.0
 var _think := 0.0
 var _until := 0.0                    ## when it gives up
+var _trail := PackedVector3Array()   ## the rest of the way as it was found last
+var _around_until := 0.0             ## until then it doesn't walk straight there: something is in the way that doesn't show
+var _arrives := 1.3                  ## how near the goal is near enough: they don't all want the same spot
+var _pondered := 0.0
 var _wait := 0.0                     ## seconds it still stands there
 var _searches := 0
 var _side := 1.0                     ## to which side it tries to get around things
 var _stuck := 0.0
 var _hits := 0.0
 var _speed := 0.0
+var _lean := Vector3.ZERO            ## how far its body is drawn beside where it is, not to stick through a wall
+var _more := Vector3.ZERO                     ## and how much more than thought that has to be
 var _drop := 0.0                     ## how fast it falls
 var _from := Vector3.ZERO            ## it is drawn on the way from here to _at
 var _at := Vector3.ZERO
@@ -48,8 +67,9 @@ var _stands := "idle"
 func _init(who: ZombieShow, crowd_: ZombieCrowd) -> void:
 	z = who
 	crowd = crowd_
-	fast = crowd.rng.randf_range(1.3, 2.3) * (0.88 if z.actor.kind == "zombie_big" else 1.0)
-	gait = "run" if fast > 2.05 else "lurch" if crowd.rng.randf() < 0.4 else "hunt"
+	fast = crowd.rng.randf_range(SLOWEST, FASTEST) * (0.88 if z.actor.kind == "zombie_big" else 1.0)
+	gait = "walk" if fast < 0.82 else "lurch" if crowd.rng.randf() < 0.5 else "hunt"
+	_pondered = crowd.time
 	_stands = "idle" if crowd.rng.randf() < 0.6 else "stare"
 	_side = 1.0 if crowd.rng.randf() < 0.5 else -1.0
 	_wait = crowd.rng.randf_range(1.0, 22.0)
@@ -67,6 +87,7 @@ func stand() -> void:
 	_speed = 0.0
 	_drop = 0.0
 	step_to = Vector3.INF
+	_trail.clear()
 	strayed = true
 
 
@@ -74,6 +95,8 @@ func shift(by: Vector3) -> void:
 	_at -= by
 	_from -= by
 	goal -= by
+	spot -= by
+	_trail.clear()
 	if step_to != Vector3.INF:
 		step_to -= by
 	gate = {}
@@ -98,6 +121,7 @@ func show(delta: float) -> void:
 		_t = minf(_t + delta / _over, 1.0)
 		z.global_position = _from.lerp(_at, _t)
 	z.rotation.y = rotate_toward(z.rotation.y, _yaw, delta * (3.8 if state >= HUNT else 1.7) * (0.45 if z.down else 1.0))
+	z.actor.position = z.actor.position.move_toward(_lean, delta * 3.0)
 	_move_body()
 
 
@@ -115,8 +139,8 @@ func _move_body() -> void:
 		a.play("stare" if state == SEEK else _stands, 0.35)
 	elif not z.injuries.works("ankle", "l") or not z.injuries.works("ankle", "r"):
 		a.pace("limp_l" if not z.injuries.works("ankle", "l") else "limp_r", _speed)
-	elif _speed > 0.75:
-		a.pace(gait if _speed > 1.0 or gait != "run" else "hunt", _speed)
+	elif state >= SEEK and _speed > 0.3:
+		a.pace(gait, _speed)
 	else:
 		a.pace("plod" if _stands == "stare" else "walk", _speed)
 
@@ -125,13 +149,16 @@ func _move_body() -> void:
 
 ## A noise. `sure`: it goes there as fast as it can.
 func hear(at: Vector3, sure := false) -> void:
-	if z.dead or (state == HUNT and crowd.time - seen < REMEMBERS):
-		return
-	if state == THUMP or (state == HUNT and not sure):
+	if z.dead or state >= HUNT or (keen and state == SEEK and not sure):
 		return                           # it has something better to do
+	if state == SEEK and _flat(goal - at) < 1.5 and _wait <= 0.0:
+		return                           # on its way there
 	goal = at
+	keen = false
+	heading = Vector3.ZERO
+	_arrives = crowd.rng.randf_range(1.0, 4.5)
 	state = SEEK
-	_until = crowd.time + 15.0 + _flat(at - _at) / 0.7
+	_until = crowd.time + 20.0 + _flat(at - _at) / 0.4
 	gate = {}
 	step_to = Vector3.INF
 	_searches = 2
@@ -140,11 +167,11 @@ func hear(at: Vector3, sure := false) -> void:
 
 
 func notice() -> void:
-	seen = crowd.time
-	_until = seen + GIVES_UP
+	var fresh := state != THUMP and crowd.time - seen > 6.0
+	wary = 1.0
+	_keep_in_sight()
 	if state == HUNT:
 		return
-	var fresh := state != THUMP
 	state = HUNT
 	gate = {}
 	_wait = 0.0
@@ -153,17 +180,56 @@ func notice() -> void:
 		crowd.groan(self)
 
 
+func _keep_in_sight() -> void:
+	seen = crowd.time
+	spot = crowd.prey
+	heading = crowd.prey_goes
+	goal = spot
+
+
+## Nobody to be seen any more: to where they were last.
+func _lose() -> void:
+	state = SEEK
+	keen = true
+	gate = {}
+	step_to = Vector3.INF
+	goal = crowd.last_seen(spot)
+	_arrives = crowd.rng.randf_range(0.7, 1.8)
+	_searches = crowd.rng.randi_range(2, 4)
+	_wait = 0.0
+	_until = crowd.time + 25.0 + _flat(goal - _at) / 0.4
+
+
+func _look() -> void:
+	var gone_by := crowd.time - _pondered
+	_pondered = crowd.time
+	var plain := crowd.sees(self)
+	if plain <= 0.0:
+		if state in [IDLE, WANDER] and wary > LOOKS:
+			hear(crowd.last_seen(spot))
+		wary = maxf(wary - gone_by * 0.2, 0.0)
+		if state <= SEEK:
+			crowd.listen(self)
+		return
+	if state < HUNT:
+		wary += minf(gone_by, 1.0) * (0.22 + 3.5 * plain * plain) * (2.0 if state == SEEK else 1.0)
+		spot = crowd.prey
+		if wary < 1.0:
+			if wary > DOUBTS and state != SEEK:
+				state = IDLE             # it stares
+				step_to = Vector3.INF
+				_wait = maxf(_wait, 2.0)
+				_yaw = atan2(_at.x - spot.x, _at.z - spot.z)
+			return
+	if state != THUMP or (gate.get("type", "") != "car" and crowd.paths.is_clear(_at, crowd.prey)):
+		notice()                         # (through a window it sees them too, and goes on banging)
+	_keep_in_sight()
+
+
 func _ponder() -> void:
 	_think = crowd.rng.randf_range(0.28, 0.50)
+	_look()
 	var here := _at
-	if crowd.sees(self):
-		if state != THUMP or (gate.get("type", "") != "car" and crowd.paths.is_clear(here, crowd.prey)):
-			notice()                     # (through a window it sees them too, and goes on banging)
-		seen = crowd.time
-		_until = seen + GIVES_UP
-		goal = crowd.prey
-	elif state in [IDLE, WANDER, SEEK]:
-		crowd.listen(self)
 	match state:
 		IDLE:
 			if _wait <= 0.0:
@@ -174,18 +240,19 @@ func _ponder() -> void:
 			else:
 				step_to = goal
 		SEEK:
-			if _flat(goal - here) < 1.3 and crowd.paths.is_clear(here, goal) or crowd.time > _until:
+			if crowd.time > _until:
+				_rest()
+			elif _wait <= 0.0 and (_flat(goal - here) < 0.6 or _flat(goal - here) < _arrives and crowd.paths.is_clear(here, goal)):
 				_look_around()
 			elif _wait <= 0.0:
 				_find_way()
 		HUNT:
-			if crowd.time - seen < REMEMBERS and crowd.present:
-				goal = crowd.prey
-			elif _flat(goal - here) < 1.2 or crowd.time > _until or not crowd.present:
-				state = SEEK
-				_searches = 3
-				_look_around()
+			if crowd.time - seen > KNOWS or not crowd.present:
+				_lose()
+				_find_way()
 				return
+			spot = crowd.prey            # (they just went around the corner)
+			goal = spot
 			if crowd.shelter != null and crowd.shelter.gap(here) < ARMS + 0.35 and not crowd.shelter_open(here) and not z.down:
 				state = THUMP
 				gate = {"type": "car", "car": crowd.shelter}
@@ -193,25 +260,41 @@ func _ponder() -> void:
 			_find_way()
 		THUMP:
 			if not _still_shut():
-				state = HUNT if crowd.time - seen < REMEMBERS else SEEK
 				gate = {}
 				step_to = Vector3.INF
+				if crowd.time - seen < KNOWS:
+					state = HUNT
+				else:
+					state = SEEK
+					_wait = 0.0
+					_until = crowd.time + 25.0 + _flat(goal - here) / 0.4
 			elif crowd.time > _until:
-				state = IDLE
 				gate = {}
 				_rest()
 
 
-## Nobody here. It looks around, then tries near by, and in the end forgets.
+## Nobody here. It goes on the way they went, looks around, tries near by, and in the end forgets.
 func _look_around() -> void:
-	_searches -= 1
 	step_to = Vector3.INF
-	if _searches <= 0 or crowd.time > _until:
+	_trail.clear()
+	if heading.length() > 0.5:
+		var on := _at + heading.normalized() * 6.0
+		heading = Vector3.ZERO
+		var ground := crowd.ground(on)
+		if not is_nan(ground):
+			on.y = ground
+			if crowd.paths.is_free(on):
+				goal = crowd.last_seen(on)
+				_yaw = atan2(_at.x - on.x, _at.z - on.z)
+				_wait = crowd.rng.randf_range(0.2, 1.2)
+				return
+	_searches -= 1
+	if _searches <= 0:
 		_rest()
 		return
-	state = SEEK
 	_wait = crowd.rng.randf_range(1.5, 4.5)
-	_yaw += crowd.rng.randf_range(-1.6, 1.6)
+	_yaw += crowd.rng.randf_range(0.6, 2.4) * (1.0 if crowd.rng.randf() < 0.5 else -1.0)
+	_arrives = 0.7
 	var off := Vector2.from_angle(crowd.rng.randf() * TAU) * crowd.rng.randf_range(2.5, 7.0)
 	var to := _at + Vector3(off.x, 0, off.y)
 	goal = to if crowd.paths.is_clear(_at, to) else _at
@@ -219,7 +302,10 @@ func _look_around() -> void:
 
 func _rest() -> void:
 	state = IDLE
+	keen = false
+	wary = minf(wary, DOUBTS)
 	step_to = Vector3.INF
+	_trail.clear()
 	_wait = crowd.rng.randf_range(5.0, 32.0)
 
 
@@ -248,15 +334,27 @@ func _stroll() -> void:
 ## The next bit of the way to the goal.
 func _find_way() -> void:
 	var paths := crowd.paths
-	step_to = goal
-	if _flat(goal - _at) < 30.0 and paths.is_clear(_at, goal):
+	var far := _flat(goal - _at)
+	if far > ZombiePaths.FAR - 2.0 or (crowd.time > _around_until and far < 30.0 and paths.is_clear(_at, goal)):
+		step_to = goal                   # (very far away it goes by the direction alone)
+		_trail.clear()
 		return
-	if _flat(goal - _at) > ZombiePaths.FAR - 1.0:
-		return                           # that far it goes by the direction alone
 	var way := paths.way(_at, goal)
 	if not way.has("to"):
+		# Not found yet: on along the way it knew before, or toward the goal if there is none.
+		var on := _trail.size() - 1
+		while on >= 0 and not paths.is_clear(_at, _trail[on]):
+			on -= 1
+		step_to = _trail[on] if on >= 0 else goal
+		if on < 0 and far > 0.5:
+			var toward := (goal - _at) * Vector3(1, 0, 1) / far
+			if not paths.is_clear(_at, _at + toward * 0.9):
+				step_to = Vector3.INF    # it doesn't push its face into the wall
+				_yaw = atan2(-toward.x, -toward.z)
+				_until -= 0.5            # and gives up earlier
 		return
 	step_to = way.to
+	_trail = way.trail
 	if way.has("gate") and _flat((way.gate.from as Vector3) - _at) < 1.0:
 		_come_to(way.gate)
 
@@ -324,7 +422,7 @@ func step(dt: float, interval: float) -> void:
 		WANDER:
 			want = WANDERS
 		SEEK:
-			want = maxf(fast * 0.6, 0.8) if _wait <= 0.0 else 0.0
+			want = fast * (1.0 if keen else 0.85) if _wait <= 0.0 else 0.0
 		HUNT:
 			want = fast
 		THUMP:
@@ -333,15 +431,15 @@ func step(dt: float, interval: float) -> void:
 			to = _stand_at_gate()
 	if z.down:
 		want = 0.32 if (z.injuries.arm_works("l") or z.injuries.arm_works("r")) and state != IDLE else 0.0
-	elif want > 0.7 and not (z.injuries.works("ankle", "l") and z.injuries.works("ankle", "r")):
-		want = 0.6
+	elif state >= SEEK and not (z.injuries.works("ankle", "l") and z.injuries.works("ankle", "r")):
+		want *= 0.6
 	if to == Vector3.INF:
 		want = 0.0
 	var way := Vector3(to.x - _at.x, 0, to.z - _at.z) if want > 0.0 else Vector3.ZERO
 	var far := way.length()
 	if state == HUNT:
 		var gap := _flat(crowd.prey - _at)
-		if crowd.present and gap < CLOSE and absf(crowd.prey.y - _at.y) < 1.2:
+		if crowd.present and crowd.time - seen < KNOWS and gap < CLOSE and absf(crowd.prey.y - _at.y) < 1.2:
 			want = 0.0                   # there
 			_yaw = atan2(_at.x - crowd.prey.x, _at.z - crowd.prey.z)
 	if far < 0.08:
@@ -365,6 +463,60 @@ func step(dt: float, interval: float) -> void:
 			var toward := Vector3(crowd.prey.x - _at.x, 0, crowd.prey.z - _at.z) / apart
 			move -= toward * maxf(move.dot(toward) - maxf(apart - CLOSE * 0.8, 0.0), 0.0)
 	_go(move, dt, interval, want * dt)
+	_mind_walls()
+
+
+## A wall, a shut door or a corner is nearer than its hands and elbows reach: the body leans away from there.
+func _mind_walls() -> void:
+	_lean = Vector3.ZERO
+	if z.down or crowd.player.global_position.distance_squared_to(_at) > 2500.0 or crowd.paths.is_free(_at, true):
+		return
+	var after := state >= SEEK
+	for turn: float in [0.0, 0.5, -0.5, 1.2, -1.2]:
+		var reach := (HITS if state == THUMP else REACHES if after else STANDS) if absf(turn) < 1.0 else ELBOWS
+		var way := Vector3.FORWARD.rotated(Vector3.UP, turn)
+		for up: float in [0.95, 1.4]:
+			var from := _at + Vector3.UP * up
+			var hit := crowd.paths.ray(from, from + z.global_basis * way * reach, 1)
+			if hit.is_empty():
+				continue
+			var much := reach - Vector2(hit.position.x - _at.x, hit.position.z - _at.z).length()
+			if much > -_lean.dot(way):   # (what the other rays asked for may do for this one)
+				_lean -= way * (much + _lean.dot(way))
+	# Fists that swing out farther than that show it themselves.
+	_more = _more.move_toward(Vector3.ZERO, 0.003)
+	for hand: String in ["hand_l", "hand_r"]:
+		var at := z.actor.bone_place(hand).origin
+		var out := (at - _at) * Vector3(1, 0, 1)
+		var from := _at + Vector3.UP * (at.y - _at.y)
+		var tip := at + out.normalized() * 0.12
+		var hit := crowd.paths.ray(from, tip, 1)
+		if not hit.is_empty():
+			var n := (hit.normal as Vector3) * Vector3(1, 0, 1)
+			n = (n if n.dot(out) < 0.0 else -n).normalized()
+			_more += n * z.global_basis * maxf((hit.position - tip).dot(n), 0.0)
+	_more = _more.limit_length(0.35)
+	_lean = (_lean + _more).limit_length(0.7)
+	# And not with its back through the wall behind it.
+	var far := _lean.length()
+	if far > 0.02:
+		var back := _lean / far
+		for up: float in [0.6, 1.3]:
+			var hit := crowd.paths.ray(_at + Vector3.UP * up, _at + Vector3.UP * up + z.global_basis * back * (far + BACK), 1)
+			if not hit.is_empty():
+				far = minf(far, maxf(Vector2(hit.position.x - _at.x, hit.position.z - _at.z).length() - BACK, 0.0))
+		_lean = back * far
+
+
+## It got into a wall or a piece of furniture that wasn't there before: to the nearest free place on the same side.
+func _get_out() -> void:
+	var paths := crowd.paths
+	for far: float in [0.12, 0.25, 0.4, 0.6]:
+		for k in 8:
+			var there := _at + Vector3(far, 0, 0).rotated(Vector3.UP, k * TAU / 8.0)
+			if paths.is_free(there + Vector3.UP * 0.05) and paths.ray(_at + Vector3.UP * 0.9, there + Vector3.UP * 0.9).is_empty() and paths.ray(there + Vector3.UP * 0.9, _at + Vector3.UP * 0.9).is_empty():
+				_at = there
+				return
 
 
 func _stand_at_gate() -> Vector3:
@@ -398,15 +550,18 @@ func _go(move: Vector3, dt: float, interval: float, wanted: float) -> void:
 	if long > 0.004:
 		var paths := crowd.paths
 		var stood := paths.is_free(_at)
+		if not stood:
+			_get_out()
+			stood = paths.is_free(_at)
 		for turn: float in [0.0, 0.6 * _side, -0.6 * _side, 1.2 * _side, -1.2 * _side]:
 			var d := move.rotated(Vector3.UP, turn) * (1.0 if turn == 0.0 else 0.75)
 			var there := _at + d
-			if long > 0.3 and not paths.ray(_at + Vector3.UP * 0.7, there + Vector3.UP * 0.7 + d.normalized() * 0.2).is_empty():
+			if (long > 0.3 or not stood) and not paths.ray(_at + Vector3.UP * 0.7, there + Vector3.UP * 0.7 + d.normalized() * 0.2).is_empty():
 				continue
 			if stood and not paths.is_free(there + Vector3.UP * 0.05):
 				continue
 			var ground := crowd.ground(there)
-			if is_nan(ground) or ground - _at.y > ZombiePaths.UP + 0.1 or (state < HUNT and _at.y - ground > 0.7) or paths.deep(Vector3(there.x, ground, there.z)):
+			if is_nan(ground) or ground - _at.y > ZombiePaths.UP + 0.1 or (state < SEEK and _at.y - ground > 0.7) or paths.deep(Vector3(there.x, ground, there.z)):
 				continue
 			if turn != 0.0:
 				_side = signf(turn)
@@ -426,6 +581,7 @@ func _go(move: Vector3, dt: float, interval: float, wanted: float) -> void:
 		if state == WANDER:
 			_rest()
 		elif _stuck <= 0.0:
+			_around_until = crowd.time + 6.0
 			_side = -_side if crowd.rng.randf() < 0.4 else _side
 			_stuck = crowd.rng.randf_range(0.4, 1.1)
 

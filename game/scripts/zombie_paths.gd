@@ -1,23 +1,28 @@
 class_name ZombiePaths
 extends RefCounted
-## Ways for zombies around walls, furniture and fences to one place. The place is flooded outward in small cells, so any
-## number of zombies can ask for the way to it. Closed doors, windows and low fences are part of the ways: whoever comes
-## to one has to break it or tumble over it first (see ZombieMind). A flood is worked on a little in every frame.
+## Ways for zombies around walls, furniture and fences to one place. The search begins at the place and spreads in small cells
+## toward whoever asked (A*, the wrong way around), so what it found serves everybody else who goes there too. Closed doors,
+## windows and low fences are part of the ways: whoever comes to one has to break it or tumble over it first (see
+## ZombieMind). The searches are worked on a little in every frame.
 
 const CELL := 0.4                    ## meters
-const ROOM := 0.22                   ## half of what a zombie needs
-const FAR := 20.0                    ## from the place
+const ROOM := 0.27                   ## half of what a zombie needs
+const ASIDE := 0.13                  ## in a narrow place it may stand so far from the middle of a cell
+const FAR := 70.0                    ## from the place
+const TIRES := 7000                  ## cells looked at for one who asks: then there is no way
+const AHEAD := [28, 20, 14, 10, 7, 5, 3, 2, 1, 0]             ## cells further on that it tries to walk to straight
 const UP := 0.5                      ## a step it gets up
 const FALL := 1.3                    ## and one it gets down
 const HIGHEST := 1.3                 ## fence it falls over
 const OLD := 20.0                    ## seconds: then everything is looked at anew, furniture may have moved
-const MOST := 3                      ## places at a time
+const MOST := 7                      ## places at a time
 const BAND := 0.7                    ## floors less than this apart are one
 ## What it costs, in fifths of a cell, to get through.
 const SHUT_DOOR := 90
 const SHUT_WINDOW := 110
 const OPEN_WINDOW := 45
 const OVER := 35
+const ASIDES := [Vector2.ZERO, Vector2(ASIDE, 0), Vector2(-ASIDE, 0), Vector2(0, ASIDE), Vector2(0, -ASIDE), Vector2(ASIDE, ASIDE), Vector2(-ASIDE, ASIDE), Vector2(ASIDE, -ASIDE), Vector2(-ASIDE, -ASIDE)]
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 class Flood:
@@ -25,22 +30,82 @@ class Flood:
 	var cost := {}                   ## cell -> cost from here to the place
 	var next := {}                   ## cell -> the cell one goes to from it
 	var gate := {}                   ## cell -> what is in between, see _gate()
-	var y := {}                      ## cell -> the ground's height there
-	var queue := {}                  ## cost -> cells
-	var at := 0                      ## the cost it has got to
-	var done := false
+	var spot := {}                   ## cell -> where in it one stands: Vector3(aside, height, aside)
+	var queue := {}                  ## cost so far and at least still to come -> cells
+	var at := 0                      ## where in the queue it has got to
+	var done := false                ## nobody waits, or there is nothing left to look at
 	var used := 0.0
+	var asks := []                   ## cells of those who wait for a way
+	var spent := 0                   ## cells looked at for the first of them
+	var hopeless := {}               ## cells from which there is none
+	var shut := {}                   ## cells that are finished
+
+	func ask(c: Vector3i) -> void:
+		if hopeless.has(c) or queue.is_empty():
+			return
+		for a: Vector3i in asks:
+			if absi(a.x - c.x) <= 2 and absi(a.z - c.z) <= 2:
+				return
+		if asks.size() >= 24:
+			return
+		asks.append(c)
+		done = false
+		if asks.size() == 1:
+			aim()
+
+	## Sorts what is still to be looked at by the first who waits.
+	func aim() -> void:
+		spent = 0
+		var all := []
+		for c: int in queue:
+			all.append_array(queue[c])
+		queue.clear()
+		at = 1 << 30
+		for n: Vector3i in all:
+			put(n)
+
+	func put(n: Vector3i) -> void:
+		if shut.has(n):
+			return
+		var c: int = cost[n]
+		if not asks.is_empty():
+			var x := absi(n.x - asks[0].x)
+			var z := absi(n.z - asks[0].z)
+			c += 5 * maxi(x, z) + 2 * mini(x, z)
+		if queue.has(c):
+			queue[c].append(n)
+		else:
+			queue[c] = [n]
+		at = mini(at, c)
+
+	func answered() -> void:
+		asks.pop_front()
+		while not asks.is_empty() and near(asks[0]):
+			asks.pop_front()
+		if asks.is_empty():
+			done = true
+		else:
+			aim()
+
+	func near(c: Vector3i) -> bool:
+		for x in range(-1, 2):
+			for z in range(-1, 2):
+				for b in range(-1, 2):
+					if shut.has(Vector3i(c.x + x, c.y + b, c.z + z)):
+						return true
+		return false
 
 var world: WorldStreamer
 var space: PhysicsDirectSpaceState3D
 var skip: Array[RID] = []            ## the player
 var floods: Array[Flood] = []
-var _spots := {}                     ## cell -> Vector2(height, 1 if there is room), as looked at from about that height
+var _spots := {}                     ## cell -> Vector4(height, 1 if there is room, how far aside from the middle), as looked at from about that height
 var _gates := {}                     ## [cell, direction] -> gate or {}
 var _banned := {}                    ## id of a gate -> until when nobody tries it
 var _age := 0.0
 var _time := 0.0
 var _body := CylinderShape3D.new()
+var _arms := CylinderShape3D.new()
 var _shape := PhysicsShapeQueryParameters3D.new()
 
 
@@ -48,6 +113,8 @@ func _init(streamer: WorldStreamer) -> void:
 	world = streamer
 	_body.radius = ROOM
 	_body.height = 1.15
+	_arms.radius = 1.0
+	_arms.height = 0.6
 	_shape.shape = _body
 	_shape.collision_mask = 1 | FenceKit.OPEN_LAYER
 
@@ -107,35 +174,46 @@ func flood_to(goal: Vector3, near := 1.2) -> Flood:
 			if s.y > 0.0:
 				var n := Vector3i(c.x + off.x, roundi(s.x / BAND), c.z + off.y)
 				best.cost[n] = 0
-				best.y[n] = s.x
+				best.spot[n] = Vector3(s.z, s.x, s.w)
 				best.queue[0] = [n]
 				break
-		best.done = best.queue.is_empty()
+		best.done = true
 		floods.append(best)
 	best.used = _time
 	return best
 
 
 ## The next place to go to from `from` on the way to the goal: {"to": Vector3}, or with "gate" what has to be got through
-## there, or {} if there is no way (or none was found yet: "wait").
+## there, or {} if there is no way (or none was found yet: "wait"). "trail": the places on the way after that one.
 func way(from: Vector3, goal: Vector3) -> Dictionary:
 	var f := flood_to(goal)
 	if f == null:
 		return {"wait": true}
 	var n: Variant = _nearest(f, from)
 	if n == null:
-		return {} if f.done else {"wait": true}
+		var c := _cell(from)
+		if f.hopeless.has(c) or f.queue.is_empty():
+			return {}
+		f.ask(c)
+		return {"wait": true}
 	var chain := [n]
-	for _i in 7:
+	for _i in 40:
 		if f.gate.has(n) or not f.next.has(n):
 			break
 		n = f.next[n]
 		chain.append(n)
-	for i in range(chain.size() - 1, -1, -1):
-		var p := _place(chain[i], f)
-		if i > 0 and not is_clear(from, p):
+	for i: int in [chain.size() - 1] + AHEAD:
+		if i >= chain.size() or (i == chain.size() - 1 and i > AHEAD[0]):
 			continue
-		var out := {"to": p}
+		var p := _place(chain[i], f)
+		if i > 0:
+			# (Where the way takes a detour around something that doesn't show, water or a hole, not straight across.)
+			if (int(f.cost[chain[0]]) - int(f.cost[chain[i]])) * CELL / 5.0 > from.distance_to(p) * 1.4 + 1.2 or not is_clear(from, p):
+				continue
+		var trail := PackedVector3Array()
+		for k in range(i, chain.size(), 2):
+			trail.append(_place(chain[k], f))
+		var out := {"to": p, "trail": trail}
 		if f.gate.has(chain[i]):
 			out["gate"] = f.gate[chain[i]]
 		elif i == 0 and f.next.has(chain[0]):
@@ -164,9 +242,10 @@ func ray(a: Vector3, b: Vector3, mask := 1 | FenceKit.OPEN_LAYER) -> Dictionary:
 	return space.intersect_ray(q)
 
 
-## Room for somebody standing here?
-func is_free(at: Vector3) -> bool:
-	_shape.transform.origin = at + Vector3.UP * 1.0
+## Room for somebody standing here? `wide`: with the arms stretched out.
+func is_free(at: Vector3, wide := false) -> bool:
+	_shape.shape = _arms if wide else _body
+	_shape.transform.origin = at + Vector3.UP * (1.2 if wide else 1.0)
 	_shape.exclude = skip
 	return space.intersect_shape(_shape, 1).is_empty()
 
@@ -176,7 +255,7 @@ static func _cell(p: Vector3) -> Vector3i:
 
 
 static func _place(n: Vector3i, f: Flood) -> Vector3:
-	return Vector3((n.x + 0.5) * CELL, f.y[n], (n.z + 0.5) * CELL)
+	return Vector3((n.x + 0.5) * CELL, 0.0, (n.z + 0.5) * CELL) + f.spot[n]
 
 
 func _nearest(f: Flood, p: Vector3) -> Variant:
@@ -188,7 +267,7 @@ func _nearest(f: Flood, p: Vector3) -> Variant:
 			for z in range(-r, r + 1):
 				for b in [0, -1, 1]:
 					var n := Vector3i(c.x + x, c.y + b, c.z + z)
-					if not f.cost.has(n) or absf(f.y[n] - p.y) > 0.8:
+					if not f.cost.has(n) or absf(f.spot[n].y - p.y) > 0.8:
 						continue
 					var at := _place(n, f)
 					var d := at.distance_to(p) + 0.02 * float(f.cost[n])
@@ -201,19 +280,23 @@ func _nearest(f: Flood, p: Vector3) -> Variant:
 
 
 ## The ground in a column, looked for from about the height y, and whether one can stand there.
-func _spot(x: int, z: int, y: float) -> Vector2:
+func _spot(x: int, z: int, y: float) -> Vector4:
 	var key := Vector3i(x, roundi(y / BAND), z)
 	if _spots.has(key):
 		return _spots[key]
 	var p := Vector3((x + 0.5) * CELL, y, (z + 0.5) * CELL)
-	var out := Vector2(y, 0.0)
+	var out := Vector4(y, 0.0, 0.0, 0.0)
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.0, p + Vector3.DOWN * (FALL + 0.2), 1, skip)
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty() and (hit.normal as Vector3).y > 0.55:
 		p.y = hit.position.y
 		out.x = p.y
-		if is_free(p) and not deep(p):
-			out.y = 1.0
+		for aside: Vector2 in ASIDES:
+			var at := p + Vector3(aside.x, 0, aside.y)
+			if is_free(at):
+				if not deep(at):
+					out = Vector4(p.y, 1.0, aside.x, aside.y)
+				break
 	_spots[key] = out
 	return out
 
@@ -225,57 +308,74 @@ func deep(p: Vector3) -> bool:
 
 
 func _spread(f: Flood) -> void:
-	while not f.queue.has(f.at):
+	if f.queue.is_empty() or f.spent > TIRES:
+		f.hopeless[f.asks[0]] = true
 		if f.queue.is_empty():
+			for c: Vector3i in f.asks:
+				f.hopeless[c] = true
+			f.asks.clear()
 			f.done = true
-			return
+		else:
+			f.answered()
+		return
+	while not f.queue.has(f.at):
 		f.at += 1
 	var list: Array = f.queue[f.at]
 	if list.is_empty():
 		f.queue.erase(f.at)
 		return
 	var n: Vector3i = list.pop_back()
-	if f.cost[n] < f.at:
+	if f.shut.has(n):
 		return                           # reached another way meanwhile
-	var y: float = f.y[n]
+	f.shut[n] = true
+	f.spent += 1
+	var y: float = f.spot[n].y
 	var here := _place(n, f)
 	if Vector2(here.x - f.goal.x, here.z - f.goal.z).length() > FAR:
 		return
 	var open := {}
 	for d: Vector2i in DIRS:
 		var s := _spot(n.x + d.x, n.z + d.y, y)
-		if s.y > 0.0 and _steps(s.x, y):
-			open[d] = s.x
-			_reach(f, n, Vector3i(n.x + d.x, roundi(s.x / BAND), n.z + d.y), s.x, 5, {})
+		if s.y > 0.0 and _steps(s.x, y) and _joined(here, n.x + d.x, n.z + d.y, s):
+			open[d] = true
+			_reach(f, n, Vector3i(n.x + d.x, roundi(s.x / BAND), n.z + d.y), Vector3(s.z, s.x, s.w), 5, {})
 			continue
 		var g := _gate(n, d, here)
 		if not g.is_empty():
-			_reach(f, n, g.cell, (g.from as Vector3).y, int(g.cost), g)
+			_reach(f, n, g.cell, g.spot, int(g.cost), g)
 	for d: Vector2i in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
 		if open.has(Vector2i(d.x, 0)) and open.has(Vector2i(0, d.y)):
 			var s := _spot(n.x + d.x, n.z + d.y, y)
-			if s.y > 0.0 and _steps(s.x, y):
-				_reach(f, n, Vector3i(n.x + d.x, roundi(s.x / BAND), n.z + d.y), s.x, 7, {})
+			if s.y > 0.0 and _steps(s.x, y) and _joined(here, n.x + d.x, n.z + d.y, s):
+				_reach(f, n, Vector3i(n.x + d.x, roundi(s.x / BAND), n.z + d.y), Vector3(s.z, s.x, s.w), 7, {})
+	if absi(n.x - f.asks[0].x) <= 1 and absi(n.z - f.asks[0].z) <= 1 and absi(n.y - f.asks[0].y) <= 1:
+		f.answered()
+
+
+## Two that stand aside may have a thin wall between them.
+func _joined(here: Vector3, x: int, z: int, s: Vector4) -> bool:
+	var there := Vector3((x + 0.5) * CELL + s.z, s.x, (z + 0.5) * CELL + s.w)
+	if Vector2(there.x - here.x, there.z - here.z).length() < CELL * 1.05:
+		return true
+	return ray(here + Vector3.UP * 0.9, there + Vector3.UP * 0.9).is_empty()
 
 
 static func _steps(from: float, to: float) -> bool:
 	return to - from < UP and from - to < FALL
 
 
-func _reach(f: Flood, n: Vector3i, m: Vector3i, y: float, more: int, g: Dictionary) -> void:
+func _reach(f: Flood, n: Vector3i, m: Vector3i, spot: Vector3, more: int, g: Dictionary) -> void:
 	var c: int = int(f.cost[n]) + more
-	if f.cost.has(m) and int(f.cost[m]) <= c:
+	if f.shut.has(m) or (f.cost.has(m) and int(f.cost[m]) <= c):
 		return
 	f.cost[m] = c
 	f.next[m] = n
-	f.y[m] = y
+	f.spot[m] = spot
 	if g.is_empty():
 		f.gate.erase(m)
 	else:
 		f.gate[m] = g
-	if not f.queue.has(c):
-		f.queue[c] = []
-	f.queue[c].append(m)
+	f.put(m)
 
 
 ## A door, a window or a low fence between this cell and one a little farther in that direction, or {}. Zombies come from
@@ -296,7 +396,7 @@ func _gate(n: Vector3i, d: Vector2i, here: Vector3) -> Dictionary:
 		var s := _spot(x, z, here.y)
 		if s.y == 0.0:
 			continue
-		there.y = s.x
+		there += Vector3(s.z, s.x - there.y, s.w)
 		var what := low.collider as Node
 		if what == null:
 			break
@@ -327,6 +427,7 @@ func _gate(n: Vector3i, d: Vector2i, here: Vector3) -> Dictionary:
 			out = {}
 			break
 		out["from"] = there
+		out["spot"] = Vector3(s.z, s.x, s.w)
 		out["to"] = here
 		out["cell"] = Vector3i(x, roundi(there.y / BAND), z)
 		out.cost += 5 * far

@@ -4,9 +4,12 @@ extends Node
 ## step, so that hundreds of them don't cost too much. As in Project Zomboid they see badly and in front of them only,
 ## hear steps, shots, engines and breaking glass, call each other, and take doors and windows apart together.
 
-const SEES := 32.0                   ## meters, in daylight
+const SEES := 32.0                   ## meters, in daylight, somebody who stands up and walks
+const SNEAKS := 0.40                 ## so much of that somebody who sneaks, ...
+const STILL := 0.75                  ## ... and somebody who doesn't move
+const FEELS := 1.3                   ## this close it notices them behind its back too
 const SHOT := 75.0                   ## how far a shot is heard. Other noises say how loud they are against it.
-const STEPS := [[6.5, 14.0], [3.0, 6.5], [1.2, 2.5]]          ## faster than so many m/s: heard so far
+const STEPS := [[6.5, 14.0], [3.0, 7.0], [1.2, 3.0]]          ## faster than so many m/s: heard so far, half of it through walls. Sneaking: not at all.
 const ENGINE := 38.0
 const CALLS := 9.0                   ## how far a groan calls others
 const THUMPS := 0.20                 ## how loud banging on a door is, against a shot
@@ -29,6 +32,7 @@ var time := 0.0
 var present := false                 ## there is somebody to hunt ...
 var prey := Vector3.ZERO             ## ... whose feet are here
 var eyes := Vector3.ZERO
+var prey_goes := Vector3.ZERO        ## m/s along the ground
 var shelter: Vehicle                 ## the closed car they sit in, or null
 var broke := []                      ## for tests: what they got through
 var _pace := 0.0                     ## m/s
@@ -41,6 +45,7 @@ var _harm := {}                      ## id of a gate -> blows it has taken
 var _turns := 0
 var _groans := 0.0
 var _bangs := 0.0
+var _sightings := []                 ## [place, time], see last_seen()
 var _climbs := {}                    ## id of a gate -> until when somebody is on it
 
 
@@ -56,8 +61,14 @@ func setup(player_: Player, world_: WorldStreamer, bullets_: Bullets) -> void:
 	GunSound.prepare(["groan0", "groan1", "groan2", "groan3", "thump", "shove", "stomp", "glass", "door", "wall", "flesh"])
 	add_to_group("crowd")
 	add_to_group("ears")
-	world.origin_shifted.connect(func(_by): paths.forget())
+	world.origin_shifted.connect(_shift)
 	world.digs.changed.connect(func(_at, _much, _added): paths.forget())
+
+
+func _shift(by: Vector3) -> void:
+	paths.forget()
+	for s: Array in _sightings:
+		s[0] -= by
 
 
 func adopt(z: ZombieShow) -> void:
@@ -118,7 +129,8 @@ func _look_at_player(delta: float) -> void:
 	eyes = player.eyes()
 	var v := player.vehicle
 	shelter = v if v != null and v.shelters else null
-	_pace = v.linear_velocity.length() if v != null else Vector2(player.velocity.x, player.velocity.z).length()
+	prey_goes = (v.linear_velocity if v != null else player.velocity) * Vector3(1, 0, 1)
+	_pace = prey_goes.length()
 
 
 func _sort() -> void:
@@ -153,26 +165,45 @@ func near(at: Vector3, reach: float) -> Array:
 
 # ------------------------------------------------------------------ seeing and hearing
 
-func sees(m: ZombieMind) -> bool:
+## How plainly it sees somebody: 0 not at all, 1 right in front of its eyes.
+func sees(m: ZombieMind) -> float:
 	if not present:
-		return false
+		return 0.0
 	var z := m.z
 	var head := z.global_position + Vector3.UP * (0.45 if z.down else 1.5)
 	var to := eyes - head
 	var d := to.length()
 	var hunts := m.state >= ZombieMind.HUNT
-	var far := SEES * (0.35 + 0.65 * _light) * (1.3 if _pace > 5.5 else 1.0 if _pace > 0.8 else 0.7) * (1.25 if hunts else 1.0)
+	var far := SEES * (0.35 + 0.65 * _light) * (1.3 if _pace > 5.5 else 1.0 if _pace > 0.8 else STILL)
 	if player.vehicle != null:
 		far *= 1.3
+	elif player.sneaking:
+		far *= SNEAKS
+	if hunts:
+		far = maxf(far * 1.25, 6.0)
 	if d > far:
-		return false
-	if not hunts:
-		var ahead := to.normalized().dot(-z.global_basis.z)
-		if ahead < 0.2 and d > 1.2:
-			return false                 # behind its back
-		if rng.randf() > clampf(1.5 * (1.0 - d / far), 0.05, 0.9):
-			return false
-	return clear_sight(head, eyes)
+		return 0.0
+	var ahead := Vector2(to.x, to.z).normalized().dot(Vector2(-z.global_basis.z.x, -z.global_basis.z.z).normalized())
+	var close := FEELS * (0.6 if player.sneaking else 1.0)
+	if ahead < (-0.1 if hunts else 0.25) and d > close:
+		return 0.0                       # behind its back
+	if not clear_sight(head, eyes) and (player.sneaking or player.vehicle != null or not clear_sight(head, eyes + Vector3.DOWN * 0.6)):
+		return 0.0
+	if d < close:
+		return 1.0
+	return clampf(1.0 - d / far, 0.02, 1.0) * lerpf(0.5, 1.0, clampf(ahead, 0.0, 1.0))
+
+
+## The place where somebody was seen last. Those who lose them at about the same time all go to the same one, so that one
+## search for the way there serves them all.
+func last_seen(at: Vector3) -> Vector3:
+	for s: Array in _sightings:
+		if time - float(s[1]) < 3.0 and (s[0] as Vector3).distance_to(at) < 2.5:
+			return s[0]
+	_sightings.push_front([at, time])
+	if _sightings.size() > 6:
+		_sightings.pop_back()
+	return at
 
 
 ## Nothing in between that hides somebody? Window panes don't.
@@ -200,24 +231,23 @@ func listen(m: ZombieMind) -> void:
 	var far := 0.0
 	if player.vehicle != null:
 		far = 0.0 if player.vehicle is Boat else ENGINE if not player.vehicle is Car or (player.vehicle as Car).running else 0.0
-	elif player.is_on_floor():
+	elif player.is_on_floor() and not player.sneaking:
 		for s: Array in STEPS:
 			if _pace > float(s[0]):
 				far = s[1]
 				break
 	var d := m.z.global_position.distance_to(prey)
 	if d < far and rng.randf() < 0.5:
-		if m.state == ZombieMind.SEEK and m.goal.distance_to(prey) < 2.0:
-			m.seen = time
+		if d > far * 0.5 and not clear_sight(m.z.global_position + Vector3.UP * 1.5, eyes):
 			return
-		m.hear(prey + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * d * 0.12, true)
+		m.hear(last_seen(prey), true)
 
 
 ## A noise at a place in the scene. loud: 1 is a shot.
 func hear(at: Vector3, loud: float) -> void:
 	for m in minds:
 		if is_instance_valid(m.z) and m.z.global_position.distance_to(at) < SHOT * loud * rng.randf_range(0.7, 1.0):
-			m.hear(at + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)), loud >= 0.2)
+			m.hear(at, loud >= 0.2)
 
 
 ## It has seen somebody, and lets the others know.
@@ -226,7 +256,7 @@ func groan(m: ZombieMind) -> void:
 	_say(m)
 	for o in minds:
 		if o != m and is_instance_valid(o.z) and o.state < ZombieMind.HUNT and o.z.global_position.distance_to(at) < CALLS:
-			o.hear(prey, true)
+			o.hear(m.goal, true)
 
 
 func _say(m: ZombieMind) -> void:

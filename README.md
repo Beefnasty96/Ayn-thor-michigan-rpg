@@ -105,7 +105,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
-| First / third person | R3 | V |
+| Sneak: crouch, slow and quiet / stand up again | R3 (click the right stick) | Ctrl |
+| First / third person (on foot) | hold R3 | V |
 | Play as the man / the woman | D-pad left | C |
 | Health, skills and clothes / close | START | K |
 | There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
@@ -269,7 +270,7 @@ weights, and reshapes it for each character. Coarser versions for farther away a
 share one skeleton of 37 bones (Unreal-style names; the hand is a mitten and a thumb), so an animation made for one fits the others.
 Textures are 1024 px for the players and 512 px for the zombies. The flat facets come from the shader.
 
-* **Moves so far.** People: idle, walk, run, limp, fall, climb, swim, tread water, catch their breath, punch, shove (bare hands, pistol, axe, shovel), stomp, be hit, die, and all
+* **Moves so far.** People: idle, walk, run, crouch, creep, limp, fall, climb, swim, tread water, catch their breath, punch, shove (bare hands, pistol, axe, shovel), stomp, be hit, die, and all
   that goes with the pistol, the axe and the shovel. Zombies: five ways to stand, wander and hunt, limp, crawl, attack, bite, bang on doors, stagger, fall on the back or the face,
   lie there, get up from both, tumble over a sill, and four ways to die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
@@ -289,15 +290,21 @@ Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views 
 ## Zombies
 
 ![They come](docs/screenshots/zombies/1_pack.jpg)
+![Sneaking up from behind](docs/screenshots/zombies/4_sneak.jpg)
 ![A shove](docs/screenshots/zombies/2_shove.jpg)
 ![A stomp](docs/screenshots/zombies/3_stomp.jpg)
 
 Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: what they share; `zombie_paths.gd`: ways).
 
-* **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. A shot carries 75 m, sprinting 14 m, walking 6.5 m, slow steps 2.5 m;
-  an engine, breaking glass and banging on doors are heard too.
-* **What they do.** Stand about, wander in loose groups, go and look where a noise came from, hunt whoever they see (1.3 to 2.3 m/s, slower than a walk). A groan calls those within 9 m.
-  Out of sight they go on to where they saw you last, look around there and give up after a while.
+* **They shamble.** 0.7 to 1.1 m/s when they are after somebody, each at its own speed; the player walks at 4.5. None of them runs.
+* **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. Seeing takes a moment: about a second close by, almost three at 18 m;
+  before that they stop and stare. A shot carries 75 m, sprinting 14 m, walking 7 m, slow steps 3 m, half as far through walls; an engine, breaking glass and banging on doors are heard too.
+* **Sneaking** (R3 or Ctrl, 1.7 m/s): makes no sound and is much harder to see. Up to the back of one that looks the other way it works every time; from the front they notice at some 6 m, not at 11.
+* **Memory.** A zombie knows where it saw you last, not where you are. Out of sight for 0.7 seconds, it goes to that place, looks a bit farther the way you went, searches around there two to four times
+  and then forgets you: 20 to 40 seconds in all. Its groan sends others within 9 m to the same place, not to you.
+* **Ways** (`zombie_paths.gd`): one search (A*) for all that go to the same place, around buildings and fences up to about 70 m and through open doors, a few cells a frame.
+  One that finds no way doesn't push its face into the wall but gives up sooner.
+* **Walls.** Every step is checked, also after a push from the others. Close to a wall, the body leans back so far that hands and head stay on its own side. Only one that climbs in through a window is in it for a moment.
 * **Doors, windows, fences, cars.** They find the way around and through what is open. Shut doors they bang on until they burst (four of them: about 15 seconds; a burst door never closes again),
   windows they break and fall in through, low fences they fall over. In a car they beat the side windows in and reach through.
 * **Close up.** They grab, scratch and bite as before; from four around you on they may drag you down.
@@ -307,10 +314,10 @@ Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: w
   Heavy blows and slow cars knock them down as well.
 * **It all costs breath, and muscles get sore**: swinging, shoving, stomping, shooting. Whoever has little strength and fitness strains the arm after some 17 swings of the axe, somebody average after
   about 40, the strongest never. Strained muscles hurt and do less: weaker, slower blows, for the legs slower steps. Rest cures it in a few minutes, four times slower while fighting. The health page lists it.
-* **Cost:** 200 of them that all hunt take about 2.5 ms of a physics step in the test container. Beyond 150 m they stand still.
+* **Cost:** 200 of them that all hunt take about 3.4 ms of a physics step in the test container. Beyond 150 m they stand still.
 
-**Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`; pictures with
-`--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`.
+**Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`, `sneak`, `walls` (200 at a building: does any of them go through or stick out? also with `--at=LON,LAT`); pictures with
+`--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`, `sneak`, `inside`.
 
 ## Health, stamina and skills
 
