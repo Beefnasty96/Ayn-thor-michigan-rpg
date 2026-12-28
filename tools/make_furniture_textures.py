@@ -24,12 +24,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+import farm_prints
 import hospital_prints
 import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 49
+GRID, ROWS = 8, 51
 PAGE2 = 256                  # the first layer of SKINS2
 ROOT = mt.ROOT
 
@@ -5143,6 +5144,8 @@ SKINS2 = [
     ("BQ_CURTAIN", bq_curtain, 1.2, 1.2, .90), ("BQ_CROWNS", bq_crowns, .8, .8, .80), ("BQ_JEWELS", bq_jewels, .5, .5, .20), ("BQ_MASK", bq_mask, 1, 1, .45),
     # Hospitals, up to the stained glass they glow.
     *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in hospital_prints.PRINTS),
+    # Barns and farmyards.
+    *farm_prints.SKINS,
 ]
 
 
@@ -5154,7 +5157,7 @@ def small(a, n):
 def draw(name):
     """[colour, relief] of a layer at 256 px."""
     c, r = mt.draw(next(j for j in SKINS + SKINS2 if j[0] == name))
-    return small(c.astype(float), SIZE), r
+    return small(c.astype(float), SIZE), small(r.astype(float), SIZE)
 
 
 # Layers that the shaders ask for by name.
