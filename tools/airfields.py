@@ -481,7 +481,8 @@ class Field:
                 self.on_grass(theirs)
             return
         lanes = [g.buffer(9.5 if a["kind"] != "c" else 13) for g, _, _ in self.ways]
-        shut = shapely.union_all(lanes + [r.box(35, 60) for r in a["runways"]] + [shapely.buffer(g, 5.0) for g in w.houses(self.apron, 6.0)] + [u.buffer(5) for u in used] + ([theirs] if theirs is not None else []) + w.ways_near(self.apron, 5.0))
+        # (No small planes among the airliners.)
+        shut = shapely.union_all(lanes + [r.box(35, 60) for r in a["runways"]] + [shapely.buffer(g, 5.0) for g in w.houses(self.apron, 6.0)] + [u.buffer(5) for u in used] + [g["g"].centroid.buffer(95) for g in a["gates"]] + ([theirs] if theirs is not None else []) + w.ways_near(self.apron, 5.0))
         free = self.apron.buffer(-1.0).difference(shut)
         homes = [h for h in w.houses(self.apron, 60.0) if h.area > 90]
         by_house = free.intersection(shapely.union_all([h.buffer(75.0) for h in homes])) if homes else free

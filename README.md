@@ -25,6 +25,8 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
   hotels.py       every real hotel and motel: wings, heights, motel doors, chains as parodies
   fire_stations.py  every real fire station: wings, heights, the hall for the engines
+  airfields.py    every airport and airstrip: runways, taxiways, markings, lights, signs, parked planes (airport_list.py finds them)
+  airports.py     the terminals, hangars, museums and control towers of the airports: wings, heights, hangar doors, jet bridges
   stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
@@ -1435,6 +1437,35 @@ more share their building with the police; those have a hall for the engines too
   `car_catalog.gd` and `car_rigs.gd`, where they stand in `car_spots.gd`.
 - Tests as for the hospitals with `--fire=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, `engines` (is each inside its hall?) and `hall`
   (pictures with the big doors up), see `fire_test.gd`.
+
+## Airports
+![Detroit's McNamara Terminal](docs/screenshots/airports/detroit.jpg)
+![A gate at Traverse City](docs/screenshots/airports/gate.jpg)
+![Check-in, security, gates and baggage claim](docs/screenshots/airports/rooms.jpg)
+![In the cab of a control tower](docs/screenshots/airports/tower.jpg)
+![A hangar and an air museum](docs/screenshots/airports/hangars.jpg)
+
+Every airport and airstrip in Michigan that the map or the FAA's list knows, 415 of them, on its real spot with its real name: 17 where airlines fly, 121 with
+paved runways for small planes and 277 strips, most of them grass. And 194 places for helicopters, with their painted circles.
+
+- **Outside**: real runways, taxiways and aprons with their markings, numbers, lights, signs with the real letters, windsocks, approach lights,
+  radio aids and 108 rotating beacons. Grass strips are mown strips with cones, as in reality. No house, tree, pole or parked car stands on them.
+- **Buildings**: 1,532 terminals, hangars, rows of small hangars, freight halls, museums and offices at 127 airports, with the outline, wings and height
+  from the laser scans. 4,276 big hangar doors roll up. All 16 control towers have their real height and stairs up to the cab.
+- **Planes**: 19 kinds, from an ultralight to a wide-body, 5,700 of them parked on aprons, at gates and in hangars. The airlines are parodies
+  (Dulltah, Untied, American't, Spearit, FedUp ...). Airliners at a gate can be entered through the jet bridge: cabin, galley and cockpit. No plane flies.
+- **165 jet bridges** that one walks through, from the gate to the plane or down the stairs to the apron.
+- **Inside**, 27 kinds of rooms: check-in, security with scanners, gates, baggage claim with carousels, food court, bars, shops, lounges, the bag room under the
+  gates, pilots' lounges, flight schools, offices and hangars with tools. 60 new pieces of furniture that can be searched and 14 new textures.
+- **Guessed**: room plans, which wall has the hangar doors, the width of many runways, what is parked where, and the place of 22 grass strips that are only on the
+  FAA's list. Two more were left out: there is no room for a strip where the list has them. Inner fences are missing.
+- Military buildings at Selfridge, Grayling, Battle Creek and Alpena are not part of this, only the pavement there.
+- `tools/airport_list.py` finds them, `tools/airfields.py` lays out the ground (40 seconds), then `tools/airports.py` measures and plans the buildings (40 seconds once the scans
+  are there), `tools/airport_prints.py` draws the textures. Run `tools/justice.py` before: the airport police of Lansing and Flint are in the terminals now, not stations of their own.
+- Code: `airfields.gd` (ground, signs, planes), `airfield_kit.gd`, `plane_kit.gd` (planes), `airport_kit.gd` (control towers), `airports.gd`, `airport_rooms.gd`, `airport_furnish.gd`,
+  `airport_maker.gd`, `furniture_airport.gd`, `airport_exterior.gd` (jet bridges, names, canopies).
+- Tests: `--terminal=` as for the hospitals (`scan`, `walk`, `views`, `outside`, `overlaps`, `names`) and `gates` (walks through every jet bridge), see `terminal_test.gd`;
+  `--airport=` `fields` (planes stand on the ground, clear of buildings and each other), `aboard` (cabins and towers), `models` and `air` (pictures), see `airport_test.gd`.
 
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
