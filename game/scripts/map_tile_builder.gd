@@ -123,6 +123,7 @@ static func raw_height_at(t: Dictionary, u: float, v: float) -> float:
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Stadium.prepare(t)                    # first: it takes buildings away, and the others remember numbers
+	Lighthouses.plan(t)                   # (this one, too)
 	Skywalks.prepare(t)
 	AllMart.level(t)
 	Hospital.level(t)
@@ -189,6 +190,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["signs"] = _signs(plans)
 	if lod != LOD_NEAR:
 		out["farms"] = FarmMachines.shells(t.farms, t, true)
+		out["lighthouses"] = Lighthouses.build(t, false, {})
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
 	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
@@ -228,6 +230,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		yards.runs.append_array(out.school.get("runs", []))              # round their courts and diamonds
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
+		out["lighthouses"] = Lighthouses.build(t, true, out.fences.gate_cells)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
@@ -261,10 +264,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 			var taken: Array = (out.sewers.get("covers", []) as Array).map(func(c): return c.p)
 			for b: Dictionary in out.bunkers:
 				taken.append(b.p)
+			for l: Dictionary in t.get("lighthouses", []):
+				taken.append(Vector2(l.at.origin.x, l.at.origin.z))
 			out["tree_houses"] = TreeHouses.plan(t, yards, occ, taken)
 			t["tree_houses"] = out.tree_houses
 			# Trunks are solid: none before a door, a gate, a ladder or steps.
-			var ways := []
+			var ways := Lighthouses.ways(t)
 			for plan: Dictionary in plans:
 				for d: Dictionary in InteriorBuilder.all_doors(plan):
 					var wide := InteriorBuilder.door_w(d) * 0.5
