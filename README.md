@@ -930,9 +930,9 @@ saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every
 
 ## A ransacked world
 
-![An All-Mart after everybody was there](docs/screenshots/ransack/allmart.jpg)
-![A shop on the main street](docs/screenshots/ransack/street.jpg)
-![A gun store that was locked up in time](docs/screenshots/ransack/gun-store.jpg)
+![Stores after everybody was there](docs/screenshots/ransack/stores.jpg)
+![A gun store that was locked up in time](docs/screenshots/ransack/locked-gun-store.jpg)
+![Homes](docs/screenshots/ransack/homes.jpg)
 
 Other people were here first. Every home, shop and office has a fate, the same in every game: spared, picked through or looted
 (shops: 7, 55 and 38 of 100; homes: 27, 47 and 26).
@@ -947,7 +947,7 @@ Other people were here first. Every home, shop and office has a fate, the same i
 * **Some gun stores were locked up in time**: 28 of 100 of those with a building of their own (about 50 in the state, no pawn shops)
   have steel over their windows and a steel shutter before the door, and everything is still inside. The pry bar opens it: some 45
   seconds of loud, hard work that can be interrupted (B). Halfway through, an alarm goes off for a minute and a half, which every zombie
-  within 200 m hears, and 14 more come from farther off. Bullets, zombies and the hatch in the roof are no way in. A shutter
+  within 150 m hears, and 14 more come from farther off. Bullets, zombies and the hatch in the roof are no way in. A shutter
   that was opened stays open (`user://things.dat`).
 * Secret bunkers stay full: nobody ever found them. Barns, tree houses, campgrounds and cars are as they were.
 

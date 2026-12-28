@@ -111,6 +111,9 @@ func _store(shots: String) -> void:
 		for g: Dictionary in c.get("goods", []):
 			goods[Ransack.wanted(g.k)] = int(goods.get(Ransack.wanted(g.k), 0)) + int(g.n)
 	print("  goods in it, by how much others would have left: %s" % goods)
+	var rooms: Array = world._interiors[key].homes.filter(func(h): return h.has("mcf"))
+	_say("nobody took anything: every one of %d rooms is as it was" % rooms.size(), not rooms.is_empty() and rooms.all(func(h): return Ransack.of(h) == null))
+	_say("%d rows and boxes of ammunition" % int(goods.get(Ransack.WANTED.ammo, 0)), int(goods.get(Ransack.WANTED.ammo, 0)) > 60)
 	_say("everybody walks past: no way in by a window", openings.entry_window(key, 0).is_empty())
 	if shots != "":
 		await _look(middle - inward * 9.0 + Vector3.UP * 0.6, middle, shots.replace(".png", "_shut.png"))

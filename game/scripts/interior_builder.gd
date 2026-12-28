@@ -1511,7 +1511,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 							if o.role in ["mf_dining", "wd_sales", "gp_sales"]:
 								to = o.front
 					# (Weed shops, gun stores and pawn shops know theirs by the style.)
-					homes[-1]["mcf"] = {"brand": 0 if store.get("kind", "") in SELLERS else store.brand, "style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share,
+					homes[-1]["mcf"] = {"brand": 0 if store.get("kind", "") in SELLERS else store.brand, "style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share, "sealed": store.get("sealed", false),
 						"restrooms": rooms.values().filter(func(o): return o.role in ["mf_restroom", "wd_restroom", "gp_restroom"]).map(func(o): return o.box)}
 		else:
 			furn.room(m)
