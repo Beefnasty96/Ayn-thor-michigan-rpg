@@ -15,6 +15,7 @@ const OPENS := [Facade.HOUSE, Facade.SHUTTERS, Facade.PUNCHED, Facade.APARTMENT]
 ## Of a hundred doors, how many are locked. Never one of a building you couldn't get into another way.
 const LOCKED := {"house": 75, "garage": 75, "shed": 75, "hospital": 20, "capitol": 20, "police": 35}
 const LOCKED_ELSE := 60
+const LOCKED_GARAGE := 50            ## the doors for cars of garages, halls and fire stations
 const LATCHED := 55                  ## of a hundred windows that open, how many are latched on the inside
 const WIDE := 1024                   ## pixels of the texture: bays counted per building
 const SLOTS := 16                    ## buildings in it, as in the shaders
@@ -70,8 +71,10 @@ func _door(key: String, n: int) -> Dictionary:
 	var doors: Dictionary = _of(key).doors
 	if not doors.has(n):
 		var kind: String = _plan(key).get("kind", "")
-		var up: bool = is_bay(key, n) and InteriorBuilder.all_doors(_plan(key))[n].get("up", false)         # nobody closed it
-		doors[n] = {"open": up, "tried": false, "locked": not up and _chance([key, n, "lock"]) < int(LOCKED.get(kind, LOCKED_ELSE))}
+		var all := InteriorBuilder.all_doors(_plan(key))
+		var up: bool = n < all.size() and all[n].has("bay") and all[n].get("up", false)         # nobody closed it
+		var share: int = LOCKED_GARAGE if n < all.size() and all[n].has("rolls") else int(LOCKED.get(kind, LOCKED_ELSE))
+		doors[n] = {"open": up, "tried": false, "locked": not up and _chance([key, n, "lock"]) < share}
 	return doors[n]
 
 
@@ -551,8 +554,12 @@ func _landing(w: Dictionary, middle: Vector3, way: Vector3, inward: bool, skip: 
 	return second
 
 
-## Could somebody standing outside get in through some window, to the rooms behind door n? A door is only locked if so.
+## Could somebody standing outside get in another way, to the rooms behind door n? A door is only locked if so: through some
+## window, or for a door for cars through the door for people, which has to let them in if no window does.
 func way_in(key: String, n: int) -> bool:
+	var plan := _plan(key)
+	if is_bay(key, n) and (plan.get("units", []) as Array).is_empty() and InteriorBuilder.all_doors(plan).any(func(d): return not d.has("bay")):
+		return true
 	return not entry_window(key, n).is_empty()
 
 

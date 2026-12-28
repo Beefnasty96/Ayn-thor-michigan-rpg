@@ -144,6 +144,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var ring := InteriorBuilder._ring(b)
 	if ring.size() < 3 or b.has("farm"):
 		return {}
+	if door_plan.has("extra"):               # laid out before
+		door_plan["extra"] = (door_plan.extra as Array).filter(func(d): return not d.has("rolls"))
 	if b.has("cap"):
 		return Capitol.look(ring, door_plan, building_id(t.i, t.j, bi))
 	var area := InteriorBuilder._signed_area(ring)
@@ -210,8 +212,48 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 					moved.erase("ground")
 				d.merge(moved, true)
 	if not door_plan.is_empty():
+		_big_doors(door_plan, ring, area, out, t, occ, bi)
 		door_plan["facade"] = out
 	return out
+
+
+## The doors for cars and trucks in a wall (GARAGE, TRUCK) are real ones, like those of a mechanic: they roll up. They
+## become "extra" doors of the plan ("bay", "rolls"), and the wall is plain where they were painted on.
+static func _big_doors(plan: Dictionary, ring: PackedVector2Array, area: float, look: Dictionary, t: Dictionary, occ: Dictionary, bi: int) -> void:
+	for q in ring.size():
+		var w: Dictionary = look.walls[q]
+		var style: int = w.g
+		if not style in [GARAGE, TRUCK]:
+			continue
+		var bw: float = w.bw
+		var many: int = w.n
+		w.g = NONE
+		if w.u == NONE:
+			w.n = 0
+		if int(w.from) > 0 or many == 0:
+			continue
+		var size := window_size(style, bw, look.storey)
+		var paint := big_door_look(style, int(look.rnd))
+		var others := InteriorBuilder.all_doors(plan).filter(func(d): return int(d.q) == q)
+		for n in many:
+			var s := MARGIN + (n + 0.5) * bw - size.x * 0.5
+			if others.any(func(d): return s < float(d.s) + InteriorBuilder.door_w(d) and s + size.x > float(d.s)):
+				continue
+			var d := InteriorBuilder._door_at(ring, area, q, s, look.floor, t, size.x)
+			if InteriorBuilder._inside_other(occ, d.c - (d.in as Vector2) * 0.8, bi):
+				continue
+			d.merge({"w": size.x, "h": size.z, "bay": true, "rolls": true, "use": "garage", "look": paint})
+			plan.extra.append(d)
+
+
+## Color and style of the doors of a garage (panels) or a hall for trucks (panels or slats), for door.gdshader.
+static func big_door_look(style: int, rnd: int) -> Color:
+	var r := rnd / 7
+	var paint: Color = BIG_PAINTS[r % BIG_PAINTS.size()] if r / 16 % 100 < 45 else BIG_PAINTS[0]
+	return Color(paint, (InteriorBuilder.DOOR_ROLL if style == TRUCK and r / 3 % 2 == 0 else InteriorBuilder.DOOR_SECTIONS) / 16.0)
+
+
+const BIG_PAINTS := [Color(0.84, 0.84, 0.82), Color(0.76, 0.70, 0.60), Color(0.36, 0.28, 0.23), Color(0.42, 0.46, 0.50), Color(0.55, 0.36, 0.22)]
 
 
 ## Layout of every outside wall: per ring edge {"n": bays, "bw": bay width, "g", "u": styles at

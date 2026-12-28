@@ -69,6 +69,8 @@ static func take(furn: Furnish, m: Dictionary, ring: PackedVector2Array, look: D
 		if d.get("no_wall", false):
 			s._open_up(d)
 	s._find_windows(ring, look)
+	if level_ == 0:
+		s._find_garage_doors(planner)
 	return s
 
 
@@ -210,6 +212,19 @@ func _open_up(d: Dictionary) -> void:
 				rest.t1 = part[1]
 				out.append(rest)
 	walls = out
+
+
+## Nothing hangs where a door for cars rolls up.
+func _find_garage_doors(planner: FloorPlanner) -> void:
+	for d: Dictionary in planner.doors:
+		if d.get("use", "") != "garage":
+			continue
+		var side := FloorPlanner.side_of(d.in)
+		var a := 0 if side in [0, 2] else 1
+		var half := float(d.bay) * 0.5
+		for wall: Dictionary in walls:
+			if int(wall.side) == side and absf(float(wall.at) - d.c[1 - a]) < 0.4 and d.c[a] + half > float(wall.t0) and d.c[a] - half < float(wall.t1):
+				wall.windows.append([d.c[a] - half, d.c[a] + half, 0.0, minf(d.h, height)])
 
 
 func _find_windows(ring: PackedVector2Array, look: Dictionary) -> void:
