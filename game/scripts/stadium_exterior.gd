@@ -1023,8 +1023,9 @@ func _press_box(b: Dictionary, door: Dictionary) -> void:
 					for k in range(-1, 2):
 						rest.box(k * half * 0.6 - 0.7, k * half * 0.6 + 0.7, y + 1.1, y + 2.2, -0.02, 0.03, PANE, M.ALL & ~M.BACK_, M.PLAIN)
 		if q == 0:
-			show(NAME, g, 0.0, high - 0.05, 0.12, minf(half * 1.5, 9.0))
-			rest.box(-minf(half * 0.8, 4.7), minf(half * 0.8, 4.7), high - 1.2, high + 1.1, -0.1, 0.1, Color(0.12, 0.13, 0.14, PLAIN), M.ALL, M.PLAIN)
+			# (In front of the edge of the roof.)
+			show(NAME, g, 0.0, high - 0.05, 0.75, minf(half * 1.5, 9.0))
+			rest.box(-minf(half * 0.8, 4.7), minf(half * 0.8, 4.7), high - 1.2, high + 1.1, 0.5, 0.7, Color(0.12, 0.13, 0.14, PLAIN), M.ALL, M.PLAIN)
 		elif q == 2:
 			show(NAME, g, 0.0, high - 0.75, 0.05, minf(half * 1.7, 14.0))
 		if q == 0 and not door.is_empty():

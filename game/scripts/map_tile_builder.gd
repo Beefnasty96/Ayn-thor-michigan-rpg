@@ -206,6 +206,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		for m: Dictionary in Mall.near(Vector2i(t.i, t.j)):
 			if m.has("base"):
 				ground.leave_out((m.base.cut as Array).map(func(r): return Mall.local(m, Vector2i(t.i, t.j), r)))
+		ground.leave_out_large(Stadium.cuts(t).map(func(c): return c[0]))
 		out["roads"] = _road_mesh(vec.get("roads", []), ground, edges)
 		out["edges"] = StreetEdges.draw(edges, ground)
 		StreetEdges.paint(edges, t)

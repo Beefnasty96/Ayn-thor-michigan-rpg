@@ -456,7 +456,7 @@ func _spots(v: Dictionary, looks: PackedStringArray, skip: int) -> Array:
 					var e := _p(b.p[1]) - a
 					var into := (_p(b.p[3]) - a).normalized()
 					if look == "press":
-						out.append([look, a + e * 0.42 + into * ((_p(b.p[3]) - a).length() - 0.8), float(b.z) + 1.65, a + e * 0.55, float(b.z) + 0.7])
+						out.append([look, a + e * 0.12 + into * ((_p(b.p[3]) - a).length() * 0.5), float(b.z) + 1.65, a + e * 0.8 + into * 1.0, float(b.z) + 1.0])
 					else:
 						out.append([look, a + e * 0.3 - into * 26.0, float(b.z) + 2.0, a + e * 0.5, float(b.z) + 1.5])
 			"hall":
