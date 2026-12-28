@@ -22,10 +22,12 @@ ships these tiles must show these credits (for example on a credits screen).
 | Schools: where they stand | U.S. Geological Survey, National Structures Dataset; school grounds and buildings of © OpenStreetMap contributors and Overture Maps | Public domain; ODbL 1.0 |
 | Schools: teams and colors | Michigan High School Athletic Association's list of schools (June 2020), facts only; no school's own logo is used, the animals are drawn by `tools/school_mascots.py` | Facts |
 | Shapes of the schools | U.S. Geological Survey, 3D Elevation Program lidar point clouds | Public domain |
+| Hotels and motels: which there are and where | Places and buildings of Overture Maps (Meta, Microsoft, Foursquare and others) and © OpenStreetMap contributors | CDLA Permissive 2.0, Apache 2.0; ODbL 1.0 |
+| Shapes of the hotels | U.S. Geological Survey, 3D Elevation Program lidar point clouds | Public domain |
 | Shapes of the malls and of the State Capitol | U.S. Geological Survey, 3D Elevation Program lidar point clouds | Public domain |
 | Lettering of the mall signs | Poppins, Crimson Text, Pacifico, Oranienbaum, Bebas Neue, Archivo Black, Varela Round, Alfa Slab One, Great Vibes, Rye, Creepster, Stardos Stencil, Racing Sans One, Patrick Hand, Courier Prime, Audiowide and Knewave, © their project authors | SIL Open Font License 1.1 (`tools/fonts/*-OFL.txt`) |
 | Body of the people and zombies | ["Low poly basic male (Roblox character)"](https://sketchfab.com/3d-models/low-poly-basic-male-roblox-character-c039e053d2134ac1893147c3b021b211) by [adhamasalah](https://sketchfab.com/adhamAsalah). Changed here: the parts joined into one skin, given a skeleton, reshaped into a woman and three zombies, painted and animated | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-**Share-alike note:** the generated tiles in `game/data/tiles`, `game/data/signs`, `game/data/malls.json`, `game/data/campgrounds.json`, `game/data/justice`, `game/data/schools`, `game/data/addresses`, `game/data/depths` and `game/data/streets` are a derived database of
+**Share-alike note:** the generated tiles in `game/data/tiles`, `game/data/signs`, `game/data/malls.json`, `game/data/campgrounds.json`, `game/data/justice`, `game/data/schools`, `game/data/hotels`, `game/data/addresses`, `game/data/depths` and `game/data/streets` are a derived database of
 OpenStreetMap. The game itself can be under any license (it is a "Produced Work"), but if
 the game is distributed publicly the tile data must also be offered under ODbL 1.0.

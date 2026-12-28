@@ -111,7 +111,7 @@ func _motels(main: Node, args: Dictionary) -> void:
 	var every := int(args.get("every", "1"))
 	var total := [0, 0, 0, 0]
 	for h: Dictionary in _sites():
-		if not String(args.get("kinds", "m")).contains(h.k) or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if not String(args.get("kinds", "m")).contains(h.k) or args.has("only") and not _fits(h, args):
 			continue
 		n += 1
 		if n % every != 0:

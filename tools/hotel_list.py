@@ -33,7 +33,7 @@ BIG = re.compile(r"grand traverse resort|boyne mountain|boyne highlands|^the hig
                  r"zehnder|great wolf|soaring eagle|little river casino|odawa|fire ?keepers|four winds|island resort|kewadin|northern waters|ojibwa casino|turtle creek|bay mills|gun lake casino|"
                  r"double jj|grand hotel|mgm grand|motor ?city casino|greektown|sugar loaf|the homestead|evergreen resort|terry peak|indianhead|big powderhorn|marywood|kettunen|mccamly|"
                  r"shorelin|water ?street inn|drummond island resort|lakewood shores|tamarack lodge|otsego (club|resort)|schuss|bear river|the henry\b|townsend|daxton|book cadillac|shinola|atheneum|siren|foundation hotel", re.I)
-NOT = re.compile(r"\bmoose\b|\belks?\b(?! (inn|motel|lodge motel))|\beagles?\b.*(aerie|club)|mason(ic|s)|\bvfw\b|legion|f ?& ?a\.? ?m|odd ?fellow|knights of|\biota\b|\bfop\b|fraternal|sorority|\blocal \d|police|"
+NOT = re.compile(r"\bmoose\b|\belks?\b(?! (inn|motel|lodge motel))|\beagles?\b.*(aerie|club)|mason(ic|s)|\bvfw\b|legion|f\.? ?& ?a\.? ?m|cox.s bazar|odd ?fellow|knights of|\biota\b|\bfop\b|fraternal|sorority|\blocal \d|police|"
                  r"\bllc\b|\binc\b\.?|\bcorp|\bltd\b|\bl\.?p\.?$|hospitality|management|associates|properties|investment|holdings|\bgroup\b|supply|furniture|"
                  r"apartment|senior|manor\b|village (of|green|apart)|condo|\brentals?\b|\bcabins?\b|cottages?\b|chalets?|\bcamp|\brv\b|trailer|mobile home|airbnb|vrbo|vacation|getaway|\bhome\b|\bhouse on\b|"
                  r"\bhall\b|\bbar\b|grill|restaurant|\bpub\b|tavern|bistro|saloon|brew|pizza|caf[eé]|coffee|diner|lounge|kitchen|steak|sushi|bakery|\bfood|catering|banquet|salon\b|\bspa\b|barber|nails|"
@@ -68,7 +68,9 @@ def tidy(n):
     n = re.sub(r"(?<=[a-z])(inn|motel|hotel)$", lambda m: " " + m[0].capitalize(), n) if " " not in n and len(n) > 9 else n
     n = re.sub(r"\band\b(?= Suites?| Cottages?)", "&", n)
     n = re.sub(r",? (llc|inc)\.?$| (&|and) (the )?[\w' ]*(restaurant|lounge|tavern|grill)$", "", n, flags=re.I)
-    return n.strip(" -,")
+    n = re.sub(r"[ ,]+(l\.?l\.?c\.?|limited partnership)$| \d{3}-\d{3}-\d{4}$| by capital o\b.*$|, the$", "", n, flags=re.I)
+    n = re.sub(r"(?<=\w)( -|,) [A-Z][\w.'-]*( [A-Z][\w.'-]*){0,2}$", lambda m: "" if m.start() > 10 and re.search(r"motel|hotel|\binn\b|lodge", n[:m.start()], re.I) and not re.search(r"motel|inn\b|mountain|creek|village|shop", m[0], re.I) else m[0], n)
+    return n.strip(" -,.")
 
 
 def sure(p, k):

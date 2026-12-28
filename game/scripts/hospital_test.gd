@@ -57,7 +57,7 @@ func run(main: Node, args: Dictionary) -> void:
 	var list := _sites()
 	for hi in list.size():
 		var h: Dictionary = list[hi]
-		if hi < int(args.get("from", "0")) or hi >= int(args.get("to", "99999")) or hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if hi < int(args.get("from", "0")) or hi >= int(args.get("to", "99999")) or hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not _fits(h, args):
 			continue
 		var tiles := {}
 		for b: Dictionary in h.bld:
@@ -75,7 +75,7 @@ func _overlaps(catalog: MapCatalog, args: Dictionary) -> void:
 	var count := 0
 	var list := _sites()
 	for h: Dictionary in list:
-		if args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if args.has("only") and not _fits(h, args):
 			continue
 		var tiles := {}
 		for b: Dictionary in h.bld:
@@ -128,7 +128,7 @@ func _names(catalog: MapCatalog, args: Dictionary) -> void:
 	var list := _sites()
 	for hi in list.size():
 		var h: Dictionary = list[hi]
-		if hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if hi % int(part[1]) != int(part[0]) or hi % int(args.get("every", "1")) != 0 or args.has("only") and not _fits(h, args):
 			continue
 		count.sites += 1
 		var names := 0
@@ -186,6 +186,13 @@ func _exterior() -> HospitalExterior:
 
 func _what(args: Dictionary) -> String:
 	return args[_word()]
+
+
+## Is it one of those --only asks for: with this in its name, or with exactly this name after a ":".
+static func _fits(h: Dictionary, args: Dictionary) -> bool:
+	var only := String(args.only).to_lower()
+	var name_ := String(h.n).to_lower()
+	return name_ == only.substr(1) if only.begins_with(":") else name_.contains(only)
 
 
 func _sites() -> Array:
@@ -355,7 +362,7 @@ func _views(main: Node, args: Dictionary) -> void:
 	cam.current = true
 	var had := {}
 	for h: Dictionary in _sites():
-		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if not _fits(h, args):
 			continue
 		var tiles := {}
 		for b: Dictionary in h.bld:
@@ -504,7 +511,7 @@ func _walk(main: Node, args: Dictionary) -> void:
 		await get_tree().process_frame
 	var rng := RandomNumberGenerator.new()
 	for h: Dictionary in _sites():
-		if not String(h.n).to_lower().contains(String(args.only).to_lower()):
+		if not _fits(h, args):
 			continue
 		player.set_flying(true)
 		player.global_position = world.to_scene(Vector2(h.x, h.y0), 400.0)
