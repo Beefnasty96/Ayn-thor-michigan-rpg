@@ -13,6 +13,7 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"engine4": _made[which] = _engine(4)
 			"engine6": _made[which] = _engine(6)
 			"engine8": _made[which] = _engine(8)
+			"engine10": _made[which] = _engine(10)
 			"starter": _made[which] = _starter()
 			"screech": _made[which] = _screech()
 			"horn": _made[which] = _horn()
@@ -51,8 +52,8 @@ static func _engine(cylinders: int) -> AudioStreamWAV:
 	rng.seed = cylinders * 7
 	var strong := []
 	for k in cylinders:
-		strong.append(rng.randf_range(0.65, 1.0) if cylinders == 8 else rng.randf_range(0.88, 1.0))
-	var deep := {4: 96.0, 6: 82.0, 8: 62.0}[cylinders] as float
+		strong.append(rng.randf_range(0.65, 1.0) if cylinders >= 8 else rng.randf_range(0.88, 1.0))
+	var deep := {4: 96.0, 6: 82.0, 8: 62.0, 10: 56.0}[cylinders] as float
 	for f in firings:
 		var low := 0.0
 		var amount: float = strong[f % cylinders]

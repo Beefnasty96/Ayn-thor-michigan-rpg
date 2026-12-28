@@ -6,7 +6,7 @@ extends Node
 const FILE := "user://things.dat"
 const VERSION := 1
 const EVERY := 30.0                  ## seconds
-const CAR := ["parts", "fuel", "charge", "locked", "key_at", "key_in", "wired", "rust", "dust", "blood", "dents", "trunk", "glove", "learned"]
+const CAR := ["parts", "quality", "fuel", "charge", "locked", "key_at", "key_in", "wired", "rust", "dust", "blood", "dents", "trunk", "glove", "learned", "open"]
 
 var file := FILE
 var main: Node
@@ -100,5 +100,6 @@ func restore() -> void:
 		for name_: String in CAR:
 			if it.state.has(name_):
 				s.set(name_, it.state[name_])
+		s.fuel = minf(s.fuel, s.tank())          # kept before tanks came in three qualities
 		s.touched = true
 		cars.bring_back(it, s)
