@@ -16,6 +16,7 @@ const POINTS := [Vector2(0, -0.72), Vector2(0, 0.72), Vector2(-0.80, 0), Vector2
 enum { UPRIGHT, OVER, RACK }
 
 var id := "rec"
+var name_id := ""                     ## which one of all the boats, see Boats.live
 var look := 0
 var number := 0                      ## makes it different from others of its kind
 var wear := 0.3
@@ -42,7 +43,8 @@ var _dip := Vector2.ONE              ## how deep the blades go in, left and righ
 var _wet := false
 var _moor := Vector2.INF             ## where an empty boat stays
 var _flip := {}
-var _paddle: MeshInstance3D
+var _paddle: MeshInstance3D          ## null in a boat with a motor
+var _paint: ShaderMaterial
 var _rope: Array[MeshInstance3D] = []
 var _rope_end := -1.0                ## which end is pulled: -1 the bow
 var _pose_: RowPose
@@ -64,6 +66,8 @@ static func key_of(id_: String, look_: int, number_: int) -> String:
 
 ## Builds what it looks like, near and far. Safe on a worker thread; hand it to keep().
 static func build(id_: String, look_: int, number_: int) -> Array:
+	if BoatCatalog.has_motor(id_):
+		return MotorBoatMaker.all(id_, look_, number_)
 	return [BoatMaker.boat(id_, look_, number_), BoatMaker.boat(id_, look_, number_, false)]
 
 
@@ -103,11 +107,10 @@ func _ready() -> void:
 	continuous_cd = false
 	angular_damp = 0.4
 	physics_material_override = PhysicsMaterial.new()
-	var cs := CollisionShape3D.new()
-	var hull := ConvexPolygonShape3D.new()
-	hull.points = BoatMaker.corners(id)
-	cs.shape = hull
-	add_child(cs)
+	for shape: Shape3D in _solid():
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		add_child(cs)
 	var key := key_of(id, look, number)
 	if not _meshes.has(key):
 		keep(key, build(id, look, number))
@@ -124,9 +127,21 @@ func _ready() -> void:
 		g.visibility_range_begin = 0.0 if k == 0 else 42.0
 		g.visibility_range_end = 42.0 if k == 0 else 380.0
 		add_child(g)
+	_paint = m
+	_fit_out(_meshes[key])
+
+
+func _solid() -> Array:
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = BoatMaker.corners(id)
+	return [hull]
+
+
+## What is in it, once its hull is there. made: from build().
+func _fit_out(_made: Array) -> void:
 	_paddle = MeshInstance3D.new()
 	_paddle.mesh = _paddle_mesh()
-	_paddle.material_override = m
+	_paddle.material_override = _paint
 	_paddle.visibility_range_end = 80.0
 	add_child(_paddle)
 	_stow()
@@ -204,7 +219,8 @@ func lay(world_xy: Vector2, yaw: float, how := UPRIGHT, lift := 0.0) -> void:
 	angular_velocity = Vector3.ZERO
 	freeze = true
 	global_transform = rest(world_xy, yaw, how, lift)
-	_paddle.visible = how == UPRIGHT
+	if _paddle != null:
+		_paddle.visible = how == UPRIGHT
 	_sample(true)
 
 
@@ -356,7 +372,7 @@ func take_rope(who: Player) -> void:
 	for k in 9:
 		var g := MeshInstance3D.new()
 		g.mesh = _twine
-		g.material_override = _paddle.material_override
+		g.material_override = _paint
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		g.top_level = true
 		add_child(g)
@@ -519,7 +535,7 @@ func _float() -> void:
 		var level := _level_at(p.y)
 		if level == -INF:
 			continue
-		var deep := level + _wave(streamer.to_world(at)) - at.y
+		var deep := level + _wave(streamer.to_world(at)) - at.y + _rise(p)
 		if deep <= 0.0:
 			continue
 		water_depth = maxf(water_depth, deep)
@@ -528,6 +544,11 @@ func _float() -> void:
 		var v := linear_velocity + angular_velocity.cross(at - com)
 		up -= v.y * mass * 1.6
 		apply_force(Vector3.UP * up, at - global_position)
+
+
+## How much higher than at rest it wants to lie at one of the POINTS: boats with a motor get on top of the water.
+func _rise(_p: Vector2) -> float:
+	return 0.0
 
 
 ## Water along the hull and across it.
@@ -739,7 +760,7 @@ func _trail() -> void:
 	var stern := global_transform * Vector3(0, 0, half * 0.88 * way)
 	bow.y = global_position.y + y
 	stern.y = bow.y
-	ripples.wake.trace(bow, stern, right, fast, float(s.wide) * 0.5, _current)
+	ripples.wake.trace(bow, stern, right, minf(fast, 7.0), float(s.wide) * 0.5, _current)
 
 
 func _noise(which: String, at: Vector3, db: float) -> void:

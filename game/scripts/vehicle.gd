@@ -24,6 +24,7 @@ class Wheel:
 	var brake := 1.0
 
 # --- what a subclass sets
+var tow: Vehicle                 ## the trailer it pulls, or null
 var load_bodies: Array[RID] = []          ## bodies of what rides in the back: the wheels don't stand on it
 var title := "Vehicle"
 var wheels: Array[Wheel] = []
@@ -97,11 +98,16 @@ func _init() -> void:
 
 func setup(world: WorldStreamer) -> void:
 	streamer = world
-	streamer.origin_shifted.connect(func(shift: Vector3): global_position -= shift)
+	streamer.origin_shifted.connect(_recenter)
 	streamer.digs.changed.connect(func(at: Vector3, _volume: float, _added: bool):
 		if freeze and not _waiting and at.distance_to(global_position) < 4.0:
 			_still = 0.0             # somebody dug under the parked wheels
 			freeze = false)
+
+
+## The scene has a new middle.
+func _recenter(by: Vector3) -> void:
+	global_position -= by
 
 
 func _ready() -> void:
@@ -156,6 +162,16 @@ func approach(who: Player) -> void:
 ## Where the rider can step off, best first, seen from the vehicle.
 func step_offs() -> Array:
 	return [Vector3(-step_off, 0, 0.1), Vector3(step_off, 0, 0.1), Vector3(0, 0, 1.5), Vector3(0, 0, -1.6)]
+
+
+## Where a trailer is hitched to it, INF if none can be.
+func ball() -> Vector3:
+	return Vector3.INF
+
+
+## A place (of the world) to get up to, if there is a better one than beside it: INF if not.
+func way_out() -> Vector3:
+	return Vector3.INF
 
 
 ## Moves the player's body along, if it shows_player.

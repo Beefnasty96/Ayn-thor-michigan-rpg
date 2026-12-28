@@ -461,7 +461,7 @@ func _find_scares(over: float) -> void:
 	_pace = 0.0 if _was == Vector3.INF else minf(Vector2(here.x - _was.x, here.z - _was.z).length() / over, 40.0)
 	_was = here
 	if player.vehicle != null:
-		_scares.append([here, 2.1 if absf(player.vehicle.speed) > 1.0 and not player.vehicle is Boat else 0.8, true])
+		_scares.append([here, 2.1 if absf(player.vehicle.speed) > 1.0 and (not player.vehicle is Boat or player.vehicle is MotorBoat and player.vehicle.running) else 0.8, true])
 	elif not player.flying:
 		_scares.append([here, remap(clampf(_pace, 0.0, 8.0), 0.0, 8.0, 0.50, 1.5) * (0.7 if player.sneaking else 1.0), true])
 	var list := []

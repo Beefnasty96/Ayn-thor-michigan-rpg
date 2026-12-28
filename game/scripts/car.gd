@@ -367,6 +367,10 @@ static func tires_of(kind: String, id: String) -> StaticBody3D:
 	return body
 
 
+func ball() -> Vector3:
+	return Vector3(0, 0.46, long * 0.5 + 0.10)
+
+
 ## From the side of the body, not from its middle.
 func gap(p: Vector3) -> float:
 	var q := to_local(p)
@@ -577,7 +581,7 @@ func _physics_process(delta: float) -> void:
 func _drive(delta: float) -> void:
 	if not running:
 		gas = 0.0
-	reverse_speed = 7.0 if running else 0.0
+	reverse_speed = 0.0 if not running else 7.0 if tow == null else 3.6
 	# An engine in a bad way misses now and then.
 	if running and state.good("engine") < 30.0:
 		_limp -= delta
@@ -585,6 +589,8 @@ func _drive(delta: float) -> void:
 			_limp = randf_range(0.3, 2.6)
 		if _limp < 0.22:
 			gas = 0.0
+	if tow != null and rider != null and (speed < -0.15 or brake > 0.05 and speed < 0.3):
+		_back_up()
 	super(delta)
 	if on_ground > 0:
 		var v := linear_velocity.slide(global_basis.y)
@@ -595,6 +601,14 @@ func _drive(delta: float) -> void:
 			if wheels[k].radius < _r - 0.001:
 				drag += 0.55                         # on the rim
 		apply_central_force(-v.normalized() * drag * mass)
+
+
+## Backing up with a trailer: the stick says where its tail goes, and the car steers so that it does.
+func _back_up() -> void:
+	var want := clampf(steer_input, -1.0, 1.0) * 0.55
+	var off := angle_difference(want, (tow as Trailer).bent() * -1.0)
+	var rate := angular_velocity.y - tow.angular_velocity.y         # (turns `off` the same way)
+	steer_input = clampf(off * 2.6 + rate * 0.9 + want * 0.25, -1.0, 1.0)
 
 
 func _assist(delta: float) -> void:
@@ -632,7 +646,7 @@ func _update_water(w: Vector2, ground: float, delta: float) -> void:
 func _burn(delta: float) -> void:
 	if running:
 		var miles := absf(speed) * delta / 1609.34
-		var hard := 0.6 + 0.9 * absf(gas)
+		var hard := (0.6 + 0.9 * absf(gas)) * (1.0 + 0.7 * tow.mass / mass if tow != null else 1.0)
 		state.fuel -= (miles / float(state.info().mpg) * hard + IDLE_GPH / 3600.0 * delta / THIRST) * THIRST * lerpf(1.35, 1.0, clampf(state.good("engine") / 70.0, 0.0, 1.0))
 		if state.has("battery"):
 			state.charge = minf(state.charge + CHARGING * delta * clampf(state.good("battery") / 40.0, 0.1, 1.0), 1.0)

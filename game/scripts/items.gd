@@ -17,6 +17,8 @@ const OZ := 128.0                    ## fluid ounces in a gallon
 const WATER_LB := 8.34               ## a gallon of water
 
 ## lb: [for a standard, a heavy-duty, a sports car] or one number. tool: it is kept, not used up. stack: several lie as one.
+const GRADED := ["bulb", "spark_plugs", "fuel_filter", "bilge_pump"]      ## parts of any class that come in three qualities
+const OUTBOARD := ["propeller", "impeller", "lower_unit"]                  ## these fit boats
 const ALL := {
 	"car_key": {"n": "Car key", "lb": 0.1, "tool": true, "look": ["key"]},
 	# Tools.
@@ -27,11 +29,19 @@ const ALL := {
 	"gas_can": {"n": "Gas can", "lb": 2.0, "tool": true, "look": ["gascan"]},
 	"duct_tape": {"n": "Duct tape", "lb": 0.5, "stack": true, "look": ["ring", 0.06, 0.05, 0, "steel"]},
 	"engine_parts": {"n": "Spare engine parts", "lb": 0.8, "stack": true, "look": ["parts"]},
+	"spark_plugs": {"n": "spark plugs", "lb": 0.4, "look": ["box", 0.11, 0.05, 0.08, "bright"]},
+	"fuel_filter": {"n": "fuel filter", "lb": 0.3, "look": ["bottle", 0.035, 0.11, 0, "white"]},
+	"bilge_pump": {"n": "bilge pump", "lb": 1.6, "look": ["bottle", 0.055, 0.14, 0, "blue"]},
+	"hull_patch": {"n": "Hull patch kit", "lb": 2.0, "stack": true, "look": ["box", 0.17, 0.06, 0.22, "bright"]},
 	"bulb": {"n": "Car light bulb", "lb": 0.2, "look": ["bulb"]},
 	# What the player starts with, see Carry.TOOLS.
 	"pistol": {"n": "Pistol, .45", "lb": 2.4, "tool": true}, "fire_axe": {"n": "Fire axe", "lb": 5.9, "tool": true}, "shovel": {"n": "Shovel", "lb": 4.4, "tool": true},
 	"pry_bar": {"n": "Pry bar", "lb": 4.1, "tool": true}, "flashlight": {"n": "Flashlight", "lb": 0.8, "tool": true, "look": ["flashlight"]},
 	# Parts, which fit one class of cars.
+	# Of outboard motors: small ones, big ones.
+	"propeller": {"n": "propeller", "lb": [2.2, 8.0], "look": ["cross", 0.30]},
+	"impeller": {"n": "water pump", "lb": [0.8, 1.8], "look": ["bottle", 0.05, 0.08, 0, "dark"]},
+	"lower_unit": {"n": "lower unit", "lb": [18.0, 38.0], "look": ["box", 0.16, 0.42, 0.20, "steel"]},
 	"battery": {"n": "car battery", "lb": [33.0, 44.0, 37.0], "look": ["battery"]},
 	"tire": {"n": "tire", "lb": [21.0, 34.0, 24.0], "look": ["tire"]},
 	"brake": {"n": "brakes", "lb": [7.0, 11.0, 8.0], "look": ["brake"]},
@@ -108,8 +118,8 @@ static func title(it: Dictionary) -> String:
 	if what.get("piece", false) and it.has("of"):
 		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.of.l)
 	if fits_a_class(it.id):
-		n = "%s %s %s" % [String(CarState.QUALITY[CarState.made_of(it)]).capitalize(), CarCatalog.CLASSES[it.get("class", 0)], n]
-	elif it.id == "bulb":
+		n = "%s %s %s" % [String(CarState.QUALITY[CarState.made_of(it)]).capitalize(), (["small outboard", "big outboard"] if it.id in OUTBOARD else CarCatalog.CLASSES)[it.get("class", 0)], n]
+	elif it.id in GRADED:
 		n = "%s %s" % [String(CarState.QUALITY[CarState.made_of(it)]).capitalize(), n.to_lower()]
 	elif it.id == "car_key" and it.has("title"):
 		n = "Key: %s" % it.title

@@ -384,7 +384,98 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 				in_bay = false
 	_along_roads()
 	_crashes(lots)
+	res["trailers"] = _trailers()
 	return out
+
+
+# ------------------------------------------------------------------ boats on trailers
+
+## Next to the driveways and in the yards of people who have a boat, the sooner the more water there is around, and at marinas and ramps.
+## Last of all, so that the cars stand where they always did.
+func _trailers() -> Array:
+	var list := []
+	var water := 0.0
+	for wb: Dictionary in ride.get("water", []):
+		water += 1.0 if wb.k in ["l", "g"] else 0.4
+	water = minf(water, 2.0)
+	for l: Dictionary in lanes + on_map:
+		var line: PackedVector2Array = l.line
+		var end := line[-1]
+		var rng := _rng(end, 1811)
+		if rng.randf() > (0.075 if town.at(end) <= COUNTRY else 0.028) * (1.0 + water):
+			continue
+		var e := (end - line[-2]).normalized()
+		var one := _boat_on(rng)
+		var back := rng.randf() < 0.75                 # backed in, its tongue to the street
+		for off: Vector2 in [Vector2(-1.0, 3.1), Vector2(-1.0, -3.1), Vector2(1.5, 3.4), Vector2(1.5, -3.4), Vector2(-4.5, 3.2), Vector2(-4.5, -3.2), Vector2(6.0, 4.5), Vector2(6.0, -4.5)]:
+			var flip := 1.0 if rng.randf() < 0.5 else -1.0
+			var way := (-e if back else e).rotated(rng.randf_range(-0.12, 0.12))
+			if _put_trailer(list, one, end - e * (3.0 - off.x) + e.orthogonal() * off.y * flip, way, "%d_%d_%d" % [t.i, t.j, l.bi]):
+				break
+	for p: Dictionary in t.vec.get("places", []):
+		var k := String(p.k)
+		if not (k.contains("marina") or k.contains("boat")) or k.contains("tour") or k.contains("charter"):
+			continue
+		var c := Vector2(p.p[0], p.p[1])
+		var rng := _rng(c, 1812)
+		var way := Vector2.from_angle(rng.randf() * TAU)
+		var left := rng.randi_range(1, 2) if k.contains("ramp") else rng.randi_range(3, 7)
+		for trial in 50:
+			if left <= 0:
+				break
+			# In rows, all the same way.
+			var at := c + way * ((trial / 10) * 9.5 - 19.0) + way.orthogonal() * ((trial % 10) * 3.4 - 15.3)
+			if not _on_road(at, 0.4) and rng.randf() < 0.6 and _put_trailer(list, _boat_on(rng), at, way.rotated(rng.randf_range(-0.06, 0.06)), "", "lot"):
+				left -= 1
+	return list
+
+
+## A trailer and what is on it, if anything.
+func _boat_on(rng: RandomNumberGenerator) -> Dictionary:
+	var kind := BoatCatalog.pick_motor("l" if rng.randf() < 0.75 else "r", rng.randf())
+	var one := {"kind": BoatCatalog.ALL[kind].trailer}
+	var boat := {"kind": kind, "look": BoatCatalog.pick_look(kind, rng.randf()), "number": rng.randi() % 100000, "wear": rng.randf() * rng.randf() * 0.85 + 0.06, "from": "trailer"}
+	if rng.randf() > 0.15:
+		one["boat"] = boat
+	return one
+
+
+## What people walk on to the doors of a house: [door, some meters before it], ...
+func _walks(home: String) -> Array:
+	if home == "":
+		return []
+	var plan: Dictionary = plans[int(home.get_slice("_", 2))]
+	return InteriorBuilder.all_doors(plan).map(func(d): return [d.c, d.c - (plan["in"] as Vector2) * 9.0])
+
+
+func _put_trailer(list: Array, one: Dictionary, at: Vector2, way: Vector2, home: String, from := "trailer") -> bool:
+	var k: Dictionary = Trailer.KINDS[one.kind]
+	var front: float = Trailer.TONGUE - float(k.winch)
+	var back: float = k.tail
+	var wide := float(k.track) + 0.15
+	if one.has("boat"):
+		var s: Dictionary = BoatCatalog.ALL[one.boat.kind]
+		back = maxf(back, float(k.winch) + 0.12 + float(s.long) + 0.45)
+		wide = maxf(wide, float(s.wide) * 0.5)
+	var half := (front + back) * 0.5
+	var mid := at + way * (front - back) * 0.5
+	if not _room(mid, way, half, wide, 0.45, false):
+		return false
+	for q in 5:
+		if _on_road(at + way * lerpf(-back, front, q / 4.0), wide * 0.6):
+			return false                         # nor in the driveway
+	for d: Array in _walks(home):
+		var near := Geometry2D.get_closest_points_between_segments(mid - way * half, mid + way * half, d[0], d[1])
+		if near[0].distance_to(near[1]) < wide + 0.8:
+			return false                         # nor across the way to the door
+	_take_place(mid - way * half, mid + way * half, wide)
+	var item := one.duplicate(true)
+	item.merge({"id": "%d_%d_t%d" % [t.i, t.j, list.size()], "at": at, "yaw": atan2(-way.x, -way.y), "home": home})
+	if item.has("boat"):
+		item.boat["home"] = home
+		item.boat["from"] = from
+	list.append(item)
+	return true
 
 
 ## Silos and machines of farms, tents and huts of campgrounds: no building, but in the way.

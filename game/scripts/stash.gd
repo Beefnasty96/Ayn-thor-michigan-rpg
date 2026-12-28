@@ -52,6 +52,12 @@ func _keys(c: Dictionary, list: Array) -> void:
 			list.append(CarLoot.key(s))
 			s.key_at = "found"
 			s.touched = true
+	for b: MotorBoat in world.get_tree().get_nodes_in_group("motor_boats"):
+		if b.state.home == house and house != "" and b.state.key_at == "house" \
+				and CarLoot.place_of_key(b.state.id, world._interiors.get(house, {}).get("containers", [])) == c.key:
+			list.append(CarLoot.key(b.state))
+			b.state.key_at = "found"
+			b.state.touched = true
 
 
 ## What stands on its open shelves for everybody to see is really in there, as far as it can hold it.

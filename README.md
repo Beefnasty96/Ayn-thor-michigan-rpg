@@ -112,6 +112,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
+| Menu of the motorboat or trailer you stand at: get in, mechanics, gas, bail; hitch, launch, winch on | X | E |
 | Sneak: crouch, slow and quiet / stand up again | R3 (click the right stick) | Ctrl |
 | First / third person (on foot) | hold R3 | V |
 | Play as the man / the woman | D-pad left | C |
@@ -163,6 +164,17 @@ In a canoe or kayak:
 | Turn | left stick left / right | A / D |
 | Paddle harder | L3 | Shift |
 | Hold the paddle in the water to stop | A | Space |
+
+In a boat with a motor:
+
+| | Thor / gamepad | Keyboard |
+|---|---|---|
+| Start / stop the engine | Y | N |
+| Throttle / reverse | RT / LT | W / S |
+| Steer | left stick | A / D |
+| Lights | R1 | L |
+| Its menu: mechanics, gas, bailing, winching it on the trailer | B | R |
+| Get up: onto the dock, the shore, or into the boat | X | E |
 
 The HUD shows real latitude/longitude, elevation, tile id, FPS and map download progress.
 Select opens a screen to type in any address in Michigan, or pick one of 15 towns; you hover until that
@@ -321,6 +333,34 @@ Pictures: `--cars=views --what=lot,drive,seat,trucks,hold --shot=out.jpg` withou
 
 Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--at=LON,LAT]` (from a yard onto the water with the Thor's buttons), `--boats=kinds` (paddles all 19),
 `--headless -- --radius=0 --far=0 --boats=scan` (where they lie); `-- --boats=views|lying --shot=out.jpg` for pictures. See `boat_test.gd`.
+
+## Motorboats, pontoon boats and trailers
+
+![The 8 boats with motors](docs/screenshots/boats/motorboats.jpg)
+![Docks on Walled Lake](docs/screenshots/boats/dock.jpg)
+![Under way in a pontoon boat](docs/screenshots/boats/pontoon.jpg)
+![A bass boat behind a pickup](docs/screenshots/boats/towing.jpg)
+![The mechanics window of an outboard](docs/screenshots/boats/mechanics.jpg)
+
+* **8 kinds** (`boat_catalog.gd`, `motor_boat_maker.gd`): Lunk 14 jon boat (9.9 hp, 18 mph), Aluminacrap 16 fishing boat (25 hp, 27 mph), Crustliner 17 (75 hp, 40 mph),
+  Bass Slacker 18 (150 hp, 62 mph), Sea Rage 18 runabout (135 hp, 44 mph), Boston Failer 16 center console (70 hp, 38 mph), Bendoverton 20 pontoon boat (40 hp, 21 mph)
+  and Harass 24 party pontoon (115 hp, 32 mph). The two smallest are steered by the tiller and started with a cord, the others have a wheel, a battery and a key.
+* **Driving** (`motor_boat.gd`): they climb onto the water with speed, lean into turns (pontoon boats hardly do), slide on for a while without gas, and turn badly without it.
+  Shallow water stops them, and the propeller and the lower unit pay for it. One that ran aground can be pushed off if the water is close, or winched on a trailer.
+* **Gas and wear** (`boat_state.gd`): a jon boat burns 1 gallon in an hour of full throttle, a bass boat 14. Oil, spark plugs, fuel filter and water pump wear with the hours.
+  Old oil eats the engine, a dead water pump cooks it (watch TEMP on the gauges), bad plugs and a bad filter cost power and starts. Sand and rocks wear the pump and the propeller.
+  A hull below 45 % leaks; the bilge pump keeps up with a little of that as long as the battery lasts, the rest has to be bailed out.
+* **Repairs** use the mechanics skill and the window of the cars (`car_window.gd`): oil change, plugs, filter, propeller, lower unit, water pump (under the lower unit), battery,
+  bilge pump, light, hull patches out of the water and tape anywhere. Parts come cheap, factory and premium, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
+* **Trailers** (`trailer.gd`, `boat_chores.gd`): small, medium and pontoon. Back a car up to one, choose "Hitch" and drive. Pickups and other big ones pull all of them, small cars and the ATV
+  only light ones. Backing up, the stick says where the trailer's tail goes and the car steers for that. At the shore, back in until the end of the trailer is under water, then
+  "Let the boat into the water"; to get it out, bring the boat close behind the trailer and choose "Get it on the trailer".
+* **Where they are**: docks with a boat at nearly half of the houses on a lake that have a shore of their own, fewer on rivers and the Great Lakes (`boat_spots.gd`), jon boats on the shore where it is too
+  shallow. Boats on trailers stand beside driveways, more of them near water and in the country, and at marinas and boat ramps (`car_spots.gd`). Keys are in the boat, in the house, or nowhere.
+* What was used is saved with everything else: place, parts, gas, water in the boat, what lies in it, and which car a trailer is hitched to.
+
+Automated checks: `godot --headless --fixed-fps 60 --path game -- --radius=1 --far=0 --at=-85.5935,44.7755 --boats=motor` (drives all 8), `--boats=motorcare` (engine, wear, leaks, repairs, running
+aground), `--boats=motortow [--which=ramp]`, `--boats=motorkept` (saving), `--boats=motorscan --at=-83.48,42.538` (what stands where); pictures `--boats=motorviews --what=pontoon,dock,house,tow,window`. See `motor_test.gd`.
 
 ## People and zombies
 
@@ -1613,7 +1653,7 @@ Hills, coastlines and big buildings past 2 miles are there when the render dista
   listed in the data fall back to a guess from their map type and size.
 * Curbs, sidewalks that aren't mapped and nearly all yard fences are worked out, not surveyed. The Gordie Howe bridge is
   missing because the open data does not have it yet.
-* Which houses have canoes or kayaks is made up. A house whose shore is only in the neighboring map tile gets none.
+* Which houses have canoes, kayaks, docks, motorboats or trailers is made up. A house whose shore is only in the neighboring map tile gets none.
 * Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
   other products. Everything here comes from openly licensed sources.
 * Only the Michigan side is built (no Ontario / Wisconsin / Ohio across the borders).

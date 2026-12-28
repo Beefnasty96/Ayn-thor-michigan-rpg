@@ -473,7 +473,10 @@ func get_off(to := Vector3.INF) -> void:
 	var yaw := v.heading()
 	var side := Basis(Vector3.UP, yaw)
 	var spot := v.global_position + Vector3.UP * 1.2
-	for off: Vector3 in (v.step_offs() if to == Vector3.INF else []):
+	var up := v.way_out() if to == Vector3.INF else Vector3.INF
+	if up != Vector3.INF:
+		spot = up
+	for off: Vector3 in (v.step_offs() if to == Vector3.INF and up == Vector3.INF else []):
 		var p := v.global_position + side * off
 		var s := v.streamer.surface_at(v.streamer.to_world(p), v.global_position.y + 0.6)
 		var floor_y: float = maxf(s[0], v.global_position.y - 0.4) if not s.is_empty() else v.global_position.y
@@ -640,8 +643,14 @@ func follow_vehicle(delta: float) -> void:
 	_chase_yaw = lerp_angle(_chase_yaw, yaw, 1.0 - exp(-delta * 4.5))
 	var dir := Basis.from_euler(Vector3(_pitch - 0.16, _chase_yaw + _ride_yaw, 0))
 	var from := xf.origin + Vector3.UP * (v.chase.y + 0.2)
-	var to := from + dir * Vector3(0, 0, v.chase.z + 1.2 * fast)
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid(), v.get_rid()])
+	var skip: Array[RID] = [get_rid(), v.get_rid()]
+	var far := v.chase.z + 1.2 * fast
+	if v.tow != null:
+		skip.append(v.tow.get_rid())
+		from.y += 0.9
+		far += 3.6                       # over what it pulls
+	var to := from + dir * Vector3(0, 0, far)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1, skip)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		to = from.lerp(hit.position, 0.9)
