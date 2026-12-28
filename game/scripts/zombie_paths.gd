@@ -233,6 +233,19 @@ func is_clear(a: Vector3, b: Vector3) -> bool:
 	for off: Vector3 in [Vector3.UP * 0.5 + side, Vector3.UP * 0.5 - side, Vector3.UP * 1.3]:
 		if not ray(a + off, b + off).is_empty():
 			return false
+	return absf(a.y - b.y) < UP or way_.length() > 8.0 or _climbs(a, b)
+
+
+## Does the ground between two places near each other rise and fall gently enough to walk? (Not up onto a ramp from its side.)
+func _climbs(a: Vector3, b: Vector3) -> bool:
+	var parts := ceili(Vector2(b.x - a.x, b.z - a.z).length() / 0.3)
+	var y := a.y
+	for k in range(1, parts + 1):
+		var p := a.lerp(b, float(k) / parts)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, maxf(y, p.y) + 1.0, p.z), Vector3(p.x, y - FALL, p.z), 1, skip))
+		if hit.is_empty() or not _steps(y, hit.position.y):
+			return false
+		y = hit.position.y
 	return true
 
 
@@ -267,7 +280,7 @@ func _nearest(f: Flood, p: Vector3) -> Variant:
 			for z in range(-r, r + 1):
 				for b in [0, -1, 1]:
 					var n := Vector3i(c.x + x, c.y + b, c.z + z)
-					if not f.cost.has(n) or absf(f.spot[n].y - p.y) > 0.8:
+					if not f.cost.has(n) or absf(f.spot[n].y - p.y) > UP + 0.05:
 						continue
 					var at := _place(n, f)
 					var d := at.distance_to(p) + 0.02 * float(f.cost[n])

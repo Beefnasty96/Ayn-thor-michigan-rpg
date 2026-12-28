@@ -527,6 +527,10 @@ func _get_out() -> void:
 			if paths.is_free(there + Vector3.UP * 0.05) and paths.ray(_at + Vector3.UP * 0.9, there + Vector3.UP * 0.9).is_empty() and paths.ray(there + Vector3.UP * 0.9, _at + Vector3.UP * 0.9).is_empty():
 				_at = there
 				return
+	# The ramp of a truck came down on it: it is on top of that.
+	var hit := paths.ray(_at + Vector3.UP * 1.2, _at + Vector3.UP * 0.05, 1)
+	if not hit.is_empty() and String(hit.collider.name).begins_with("Ramp") and (hit.normal as Vector3).y > 0.55 and paths.is_free(hit.position + Vector3.UP * 0.05):
+		_at = hit.position
 
 
 func _stand_at_gate() -> Vector3:

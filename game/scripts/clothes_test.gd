@@ -140,7 +140,8 @@ func _check() -> void:
 	var menu: ClothesMenu = main.wardrobe
 	await _press(JOY_BUTTON_START)
 	await _press(JOY_BUTTON_LEFT_SHOULDER)
-	_say("START, then L1 opens the menu, seen from the front", menu.is_open() and get_viewport().get_camera_3d() == menu._camera and player.body.visible)
+	await _press(JOY_BUTTON_LEFT_SHOULDER)       # (past the page of the performance settings)
+	_say("START, then L1 twice opens the menu, seen from the front", menu.is_open() and get_viewport().get_camera_3d() == menu._camera and player.body.visible)
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	var next: String = player.body.outfit.top
 	_say("right: %s" % next, next != before.top)
