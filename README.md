@@ -844,6 +844,7 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
 ## Schools
 ![East Lansing High School's field](docs/screenshots/schools/football.jpg)
 ![A main entrance](docs/screenshots/schools/entrance.jpg)
+![A playground](docs/screenshots/schools/playground.jpg)
 ![A classroom](docs/screenshots/schools/classroom.jpg)
 
 Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,962 of them,
