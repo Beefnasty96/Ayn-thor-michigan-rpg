@@ -5,7 +5,7 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://shaders/surface_tex.gdshaderinc"
-#include "res://shaders/ground_tex.gdshaderinc"
+#include "res://shaders/facets.gdshaderinc"
 
 
 const int POST = 1;          // the grain runs up
@@ -16,8 +16,6 @@ const int BOARDS = 5;
 
 varying vec3 pos;
 varying vec3 side;
-varying vec3 right;
-varying vec3 up;
 varying flat vec3 v_tint;
 varying flat int v_layer;
 varying flat int v_part;
@@ -48,11 +46,6 @@ void vertex() {
 		v_tint = v_layer == S_CONCRETE_OLD ? vec3(0.62, 0.61, 0.58) : vec3(0.16, 0.16, 0.17);
 	}
 	v_size = SURFACE[v_layer];
-	mat3 m = mat3(MODELVIEW_MATRIX);
-	vec3 along = side.x > max(side.y, side.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-	vec3 rise = side.y > max(side.x, side.z) ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-	right = normalize(m * along);
-	up = normalize(m * rise);
 }
 
 #define SHINE 0.25
@@ -63,24 +56,19 @@ void fragment() {
 	vec3 c;
 	float rough = v_size.z;
 	if (v_part == LEAVES) {
-		vec3 pat = ground_at(G_FERNS, M_FERNS, uv);
-		float l = dot(pat, vec3(0.30, 0.59, 0.11)) * 2.84;
-		c = v_tint * (0.22 + 0.78 * l) * (0.55 + 0.45 * smoothstep(0.0, 0.9, pos.y));
+		// A hedge: facets of leaves.
+		c = v_tint * (0.62 + 0.34 * facet(uv, 0.28).z) * (0.70 + 0.30 * step(0.35, pos.y));
 		NORMAL = normalize(NORMAL + 0.35 * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 		rough = 1.0;
 	} else {
 		if (v_part == POST) uv = uv.yx;
-		vec3 relief;
-		c = surface_at(v_layer, v_size.xy, v_tint, uv, dFdx(uv), dFdy(uv), relief);
+		c = surface_at(v_layer, v_size.xy, v_tint, uv, dFdx(uv), dFdy(uv));
 		if (v_part == BOARDS && v_layer == S_F_PLASTIC) {
 			// Tongue and groove.
 			float w = fwidth(uv.x);
 			float groove = abs(fract(uv.x / 0.15) - 0.5) * 0.15;
 			c *= 1.0 - 0.30 * (1.0 - smoothstep(0.004, 0.004 + w, 0.075 - groove)) * clamp(0.02 / w, 0.0, 1.0);
 		}
-		NORMAL = normalize(NORMAL - (relief.x * right + relief.y * up) * 0.55);
-		// Dirt and splashes near the ground.
-		c *= mix(0.68, 1.0, smoothstep(-0.05, 0.30, pos.y));
 	}
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * 0.85;
 	ROUGHNESS = rough;

@@ -367,9 +367,7 @@ static func material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = load("res://shaders/fence.gdshader")
-		_material.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.jpg"))
-		_material.set_shader_parameter("surface_relief", preload("res://textures/surfaces_relief.jpg"))
-		_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+		_material.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.webp"))
 	return _material
 
 

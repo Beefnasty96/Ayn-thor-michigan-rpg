@@ -113,7 +113,7 @@ func _ready() -> void:
 		keep(key, build(id, look, number))
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/boat.gdshader")
-	m.set_shader_parameter("detail_noise", assets.water_material.get_shader_parameter("detail_noise"))
+	m.set_shader_parameter("detail_noise", assets.detail_noise)
 	m.set_shader_parameter("draft", s.draft)
 	m.set_shader_parameter("wear", wear)
 	m.set_shader_parameter("salt", float(number) * 0.137)

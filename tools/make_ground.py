@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Draws the game's ground textures: grass, forest floor, fields, sand, rock, mud, asphalt ...
+"""Finds the colours of the game's grounds: grass, forest floor, fields, sand, rock, mud, asphalt ...
 
-Like make_textures.py, everything is generated (nothing downloaded) and tiles seamlessly. Output:
+The ground is low poly like everything else (lowpoly.py): flat triangles without a texture. Each kind is still drawn here
+as it looks from close by, and the game gets the colour this has on the whole. Output:
 
-  game/textures/ground.jpg            6 x 6 grid of 512 px layers, at most 48 pixels per foot (texel.py)
-  game/scripts/ground_layers.gd       layer numbers, sizes and lightness for GDScript
-  game/shaders/ground_layers.gdshaderinc  layer numbers for the shaders
+  game/scripts/ground_layers.gd       layer numbers and colours for GDScript
+  game/shaders/ground_layers.gdshaderinc  the same for the shaders
 
   python3 tools/make_ground.py [--sheet sheet.jpg] [--only name,name]
 """
@@ -14,13 +14,12 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
-import texel
 from make_textures import N, ROOT, Tex, step, voronoi
 
-COLS, ROWS = 6, 6
+COLS = 6
 UP = 2                                       # strokes are drawn at twice the size, then reduced
 
 
@@ -425,21 +424,21 @@ LAYERS = [
     ("GRAVEL", gravel, 2), ("MUD", mud, 2.5), ("CHIPS", chips, 1.25), ("TILLED", tilled, 4), ("CORN", corn, 4), ("SOY", soy, 4),
     ("WHEAT", wheat, 4), ("STUBBLE", stubble, 4), ("HAY", hay, 8), ("ASPHALT", asphalt, 5), ("PAVING", paving, 5),
 ]
-ROWS_RUN = {"TURF", "TILLED", "CORN", "SOY", "WHEAT", "STUBBLE", "HAY", "PAVING"}      # patterns with a direction
+ROWS_RUN = {"TILLED", "CORN", "SOY"}      # drawn in rows
 
 
 def draw(job):
     name, fn, size = job
     t = Tex("ground " + name, size, size)
     fn(t)
-    p = pixels(size)
-    a = np.pad(texel.reduce((np.clip(t.c, 0.01, 1) * 255 + 0.5).astype(np.uint8), p, p), ((4, 4), (4, 4), (0, 0)), mode="wrap")
-    return np.asarray(Image.fromarray(a).filter(ImageFilter.UnsharpMask(1.0, 60, 0)))[4:-4, 4:-4]
+    return (np.clip(t.c, 0.01, 1) * 255 + 0.5).astype(np.uint8)
 
 
-def pixels(size):
-    """Pixels of one repeat. Not in round steps as elsewhere: here the length has to be just so, for the map's tiles to meet."""
-    return min(int(size * texel.PER_METER), N)
+def colour(a):
+    """The mean, a little stronger: it has to do without the play of light and shade between the blades."""
+    c = a.reshape(-1, 3).mean(0) / 255
+    grey = c @ [0.3, 0.59, 0.11]
+    return np.clip((grey + (c - grey) * 1.10) * 1.04, 0, 1)
 
 
 def main():
@@ -461,22 +460,16 @@ def main():
         im.save(a.sheet, quality=88)
     if only:
         return
-    assert len(LAYERS) <= COLS * ROWS
-    sheet = np.zeros((ROWS * N, COLS * N, 3), np.uint8)
-    for k, j in enumerate(LAYERS):
-        y, x = divmod(k, COLS)
-        sheet[y * N:(y + 1) * N, x * N:(x + 1) * N] = texel.fill(out[j[0]], N)
-    # JPEG: its 8 px blocks keep neighbouring layers from bleeding into each other.
-    Image.fromarray(sheet).save(ROOT / "textures/ground.jpg", quality=90, subsampling=0)
-    gd = ["class_name GroundLayers", "extends RefCounted", "## Layers of the ground textures. Written by tools/make_ground.py: don't edit.", ""]
+    assert len(LAYERS) <= 64
+    gd = ["class_name GroundLayers", "extends RefCounted", "## The kinds of ground. Written by tools/make_ground.py: don't edit.", ""]
     gd += [f"const {j[0]} := {k}" for k, j in enumerate(LAYERS)]
-    gd += ["", "## Per layer: meters after which it repeats, mean lightness, 1 if its pattern has a direction, the share of the layer that a repeat takes.", "const INFO := ["]
-    gd += [f"\t[{j[2]}, {(out[j[0]] / 255.0 @ [0.3, 0.59, 0.11]).mean():.3f}, {int(j[0] in ROWS_RUN)}, {pixels(j[2]) / N:.6f}]," for j in LAYERS] + ["]"]
+    gd += ["", "## The colour of each (sRGB), and 1 if it has rows.", "const COLORS := ["]
+    gd += ["\tColor({:.3f}, {:.3f}, {:.3f}, {}),".format(*colour(out[j[0]]), int(j[0] in ROWS_RUN)) for j in LAYERS] + ["]"]
     (ROOT / "scripts/ground_layers.gd").write_text("\n".join(gd) + "\n")
-    sh = ["// Ground textures. Written by tools/make_ground.py: don't edit."]
+    sh = ["// The kinds of ground. Written by tools/make_ground.py: don't edit."]
     sh += [f"const int G_{j[0]} = {k};" for k, j in enumerate(LAYERS)]
-    sh += ["// Meters after which each repeats, and the share of its layer that this takes (ground_tex.gdshaderinc)."]
-    sh += [f"const vec2 M_{j[0]} = vec2({float(j[2])}, {pixels(j[2]) / N:.6f});" for j in LAYERS]
+    sh += ["// Their colours (sRGB)."]
+    sh += ["const vec3 C_{} = vec3({:.3f}, {:.3f}, {:.3f});".format(j[0], *colour(out[j[0]])) for j in LAYERS]
     (ROOT / "shaders/ground_layers.gdshaderinc").write_text("\n".join(sh) + "\n")
     print(len(LAYERS), "layers")
 

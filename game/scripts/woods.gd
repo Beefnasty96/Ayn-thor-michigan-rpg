@@ -257,12 +257,11 @@ static func _put(out: Dictionary, buffers: Array, k: int, at: Vector3, size: flo
 	buffers[q].append_array(_picture(k, at, size, own))
 
 
-## The place in a MultiMesh of the picture of a tree.
+## The place of a far tree in a MultiMesh. The transform only says how much room it takes (for what is out of sight).
 static func _picture(k: int, at: Vector3, size: float, own: float) -> PackedFloat32Array:
 	var w := TreeModels.half[k] * size
 	var low := TreeModels.low[k] * size
-	var strip := TreeModels.strips[k]
-	return PackedFloat32Array([w, 0.0, 0.0, at.x, 0.0, TreeModels.top[k] * size - low, 0.0, at.y + low, 0.0, 0.0, w, at.z, k, strip.x, strip.y, own])
+	return PackedFloat32Array([w, 0.0, 0.0, at.x, 0.0, TreeModels.top[k] * size - low, 0.0, at.y + low, 0.0, 0.0, w, at.z, k, size, -low, own])
 
 
 ## The same for one tree alone.
