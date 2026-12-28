@@ -114,8 +114,9 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Sneak: crouch, slow and quiet / stand up again | R3 (click the right stick) | Ctrl |
 | First / third person (on foot) | hold R3 | V |
 | Play as the man / the woman | D-pad left | C |
-| Health, skills and clothes / close | START | K |
+| Health, skills, things, clothes and performance settings / close | START | K |
 | There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
+| On the performance page: which slider / move it / back to its default | D-pad up, down / left, right (or a finger) / X | arrows / arrows / R |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
@@ -415,6 +416,32 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 **Check:** `--headless --fixed-fps 60 -- --health=1` (the rules many times over, then the game with the Thor's buttons), `--health=rules` (only the rules),
 `--health=walk --at=LON,LAT` (does running about there hurt?); pictures with `--health=views --shot=out.png`.
+
+## Performance settings
+
+START, last page (`performance_page.gd`, `performance_settings.gd`): six sliders, each with a mark at its default. They work at once,
+and are kept in `user://performance.json`.
+
+| Slider | From, to | Default | What it does |
+|---|---|---|---|
+| Render distance | 0.25 to 10 miles | 2 | how far there is land; the fog is thickest there |
+| Full detail | 0.25 to 2 miles | 0.6 | streets, trees, fences, solid ground: `WorldStreamer.near` |
+| Trees | 0.1 to 2 miles | 0.55 | how far trees are drawn, within full detail |
+| Small things | 0.1 to 1.5 miles | 0.35 | street signs; whatever else is seen from less than 1200 m changes in proportion |
+| Fog begins | 0.1 to 10 miles | 0.55 | at most 70 % of the render distance |
+| Resolution | 30 to 100 % | 100 % | of the 3D picture; menus stay sharp |
+
+![The page](docs/screenshots/performance/page.jpg)
+
+**Land up to 10 miles away** (`distant_land.gd`): up to 2 miles the tiles are as before. Beyond, each is one small mesh with one color per
+point and no texture: ground every 31 m (62 m from 5 miles on), water, and buildings that are big enough to be seen. Around Detroit
+10 miles are about 590 such tiles with 1.4 million points, about 36 MB, and 15 ms each to build. The map packs for it are downloaded
+after those that are needed nearby: at Detroit about 210 MB more.
+
+![2 and 10 miles](docs/screenshots/performance/2_and_10_miles.jpg)
+
+Checks: `--headless --fixed-fps 60 -- --perf=1`, `--headless -- --perf=cost --at=LON,LAT --set_render=10`, and pictures of the page with
+`--perf=views --shot=out.png`. `--set_render=10` (or `detail`, `trees`, `small`, `fog`, `resolution`) also works with `--shots`.
 
 ## Clothes
 
@@ -811,7 +838,7 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   centimeter precision), a 128×128 land cover grid, and vectors for roads, buildings, water and
   places in tile-local meters. Format is documented at the top of `tools/build_tiles.py`.
 * **Streaming:** tiles within 1 km get full detail (terrain, roads, trees, collision); tiles out
-  to 3 km get coarse terrain + buildings; tiles are built on background threads.
+  to 2 miles get coarse terrain + buildings; tiles are built on background threads.
 * **Floating origin:** the scene is re-centred every 1.5 km so precision stays perfect anywhere
   in the state.
 * The pipeline also flattens terrain under roads, sinks lake beds below the water surface (with a
@@ -1494,7 +1521,7 @@ tiles within 1.5 km of the state line, grouped into **299 regions of 32 × 32 km
   `index --plan plan.json --meta packs/ --out packs/index.json`. Copy the packs and index into the
   game's `user://map4/` to test without downloading.
 
-Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show past 3 km.
+Hills, coastlines and big buildings past 2 miles are there when the render distance is turned up, see Performance settings.
 
 ## Known limits of this pilot (and upgrades worth doing)
 

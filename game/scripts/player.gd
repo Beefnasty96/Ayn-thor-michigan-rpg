@@ -38,6 +38,7 @@ var flying := false
 ## Scripted movement for automated tests (stick-style vector, zero = use input).
 var auto_move := Vector2.ZERO
 var camera: Camera3D
+var sight := 6000.0                 ## the camera sees this far, meters
 var streamer: WorldStreamer
 var vehicle: Vehicle                 ## what we are riding, or null
 var hauling: Boat                    ## the boat whose rope we hold, or null
@@ -115,7 +116,7 @@ func _ready() -> void:
 	camera.position = EYE
 	camera.fov = 75.0
 	camera.near = 0.1
-	camera.far = 6000.0
+	camera.far = sight
 	add_child(camera)
 	lamp = SpotLight3D.new()
 	lamp.position = Vector3(0.18, -0.16, 0.0)

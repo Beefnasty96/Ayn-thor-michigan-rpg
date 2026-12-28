@@ -28,6 +28,7 @@ var _mutex := Mutex.new()
 
 ## Downloads: one at a time, nearest first.
 var _queue: Array[Vector2i] = []
+var far_packs: Array[Vector2i] = []      ## for the land miles away (DistantLand), once nothing nearer is missing
 var _http: HTTPRequest
 var _current := Vector2i(-1, -1)
 var _index_http: HTTPRequest
@@ -276,6 +277,12 @@ func request_pack(r: Vector2i) -> void:
 	_pump()
 
 
+## The packs that only the distant land needs now, the nearest first. Those that it wanted before are forgotten.
+func want_far(regions: Array) -> void:
+	far_packs.assign(regions.filter(func(r): return not _regions.has(r) and r != _current and not r in _queue))
+	_pump()
+
+
 func clear_queue_except(keep: Array) -> void:
 	_queue = _queue.filter(func(r): return r in keep)
 
@@ -285,13 +292,13 @@ func download_progress() -> Dictionary:
 		return {}
 	var total: int = _index_packs[_current].bytes
 	return {"region": _current, "done": _http.get_downloaded_bytes(), "total": total,
-		"queued": _queue.size()}
+		"queued": _queue.size() + far_packs.size()}
 
 
 func _pump() -> void:
-	if _current != Vector2i(-1, -1) or _queue.is_empty():
+	if _current != Vector2i(-1, -1) or _queue.is_empty() and (far_packs.is_empty() or download_error != ""):
 		return
-	_current = _queue.pop_front()
+	_current = _queue.pop_front() if not _queue.is_empty() else far_packs.pop_front()
 	var entry: Dictionary = _index_packs[_current]
 	_http.download_file = PACK_DIR + "/" + entry.file + ".part"
 	var err := _http.request(PACK_URL + entry.file)

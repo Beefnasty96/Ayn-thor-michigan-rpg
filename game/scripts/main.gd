@@ -52,6 +52,7 @@ var placer: Placer                   ## puts things down
 var car_menu: CarMenu
 var car_hud: CarHud
 var _env: Environment
+var performance := PerformanceSettings.new()
 var ammo: Label
 var shot_note: Label
 var crosshair: Control
@@ -241,6 +242,7 @@ func _ready() -> void:
 	add_child(survivor)
 	# Automated checks of other things aren't hurt, tired or taught by anything, and nothing of them stays on the disk.
 	var playing := _shot.keys().all(func(k): return k in ["data", "at", "radius", "far", "alt"])
+	performance.changed.connect(func(_id): _apply_performance())
 	survivor.setup(self, playing or _shot.has("health") or _shot.has("zombies"), playing)
 	crowd.live = playing or _shot.has("zombies")
 	kept = ThingsKept.new()
@@ -251,8 +253,13 @@ func _ready() -> void:
 	wildlife.settle = playing or _shot.has("wildlife") or _shot.has("animals")      # other tests want nobody in the way
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
+	performance.begin(playing)
+	for id: String in PerformanceSettings.LIST:             # --set_render=10 and so on, in miles
+		if _shot.has("set_" + id):
+			performance.put(id, float(_shot["set_" + id]))
+	_apply_performance()
 	if _shot.has("far"):
-		streamer.far_radius = int(_shot.far)
+		streamer.see = float(_shot.far) * WorldStreamer.TILE
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
 	var ground := streamer.height_at(spawn)
 	if is_nan(ground):
@@ -267,7 +274,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -339,6 +346,11 @@ func _ready() -> void:
 		var clothes_test := ClothesTest.new()
 		add_child(clothes_test)
 		clothes_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("perf"):
+		var perf_test := PerformanceTest.new()
+		add_child(perf_test)
+		perf_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("health"):
 		var health_test := HealthTest.new()
@@ -869,8 +881,19 @@ func _make_environment() -> void:
 	Vehicle.sun_way = sun.global_basis.z
 
 
+## The settings of the Performance page.
+func _apply_performance() -> void:
+	var see := performance.meters("render")
+	streamer.set_reach(see, performance.meters("detail"), performance.meters("trees"), performance.meters("small"))
+	_env.fog_depth_begin = performance.fog_begin()
+	_env.fog_depth_end = see
+	player.sight = maxf(6000.0, see + 2000.0) if see >= PerformanceSettings.METERS.render else see * 1.1 + 100.0
+	player.camera.far = player.sight
+	get_viewport().scaling_3d_scale = performance.values.resolution
+
+
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -996,7 +1019,7 @@ func _process(delta: float) -> void:
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nSneak: %s   Third person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes: %s\nInventory: %s   Fly: %s" % (
+		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nSneak: %s   Third person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes: %s\nInventory: %s   Fly: %s""\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes, performance: %s" % (
 			["D-pad up", "D-pad down", "R3", "hold R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START", "Y", "hold Y"] if not Input.get_connected_joypads().is_empty()
 			else ["G", "H", "Ctrl", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K", "I", "F"])
 	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])
@@ -1030,7 +1053,8 @@ func _take_screenshots(file: String) -> void:
 		RenderingServer.render_loop_enabled = false       # nobody sees these frames
 		for _f in 2:
 			await get_tree().process_frame
-		while streamer.pending_count() > 0:
+		streamer.distant.hurry()
+		while streamer.pending_count() > 0 or streamer.distant.busy():
 			await get_tree().process_frame
 		var g := streamer.height_at(w)
 		player.global_position = streamer.to_scene(w, float(a[5].substr(1)) if a[5].begins_with("=") else (200.0 if is_nan(g) else g) + float(a[5]))
@@ -1054,7 +1078,7 @@ func _take_screenshot() -> void:
 	# Let streaming settle and shaders compile, then grab the frame.
 	for _f in 90:
 		await get_tree().process_frame
-	while streamer.pending_count() > 0:
+	while streamer.pending_count() > 0 or streamer.distant.busy():
 		await get_tree().process_frame
 	cover.grow_now()
 	streamer.trees.grow_now()
