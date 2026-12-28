@@ -305,6 +305,9 @@ func _range() -> void:
 		bs.x = minf((width - RANGE_GATE - 0.1) / lanes, 1.6)
 		var t := s.box.position[a] + (width - lanes * bs.x - 0.05 if gate_first else 0.05)
 		var look := _look(booth)
+		# Nothing before the gate, on either side of it.
+		var gate := s.box.position[a] if gate_first else t + lanes * bs.x
+		_zones.append(S.strip(far, gate, gate + width - lanes * bs.x, z - 1.2, z + bs.z + 1.3))
 		for q in lanes:
 			var r := S.strip(far, t, t + bs.x, z, z + bs.z)
 			if _clear(r) and _way_past(r):

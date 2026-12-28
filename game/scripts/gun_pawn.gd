@@ -186,7 +186,7 @@ static func _openings(b: Dictionary, ring: PackedVector2Array) -> void:
 
 ## Whoever is listed in these buildings: the eight chains, and no other gun store or pawn shop any more.
 static func rename(buildings: Array, listings: Dictionary) -> void:
-	var real := RegEx.create_from_string("(?i)(?<!s)pawn|firearm|\\bguns?\\b|\\bammo\\b|armory|\\barms\\b|cabela|bass pro|sportsman.?s warehouse|jay.?s sporting|gander (mountain|outdoor)")
+	var real := RegEx.create_from_string("(?i)(?<!s)pawn|firearm|\\bguns?\\b|\\bammo\\b|shooting (center|range|sports)|armory|\\barms\\b|cabela|bass pro|sportsman.?s warehouse|jay.?s sporting|gander (mountain|outdoor)")
 	for bi: int in listings:
 		var ours := bi < buildings.size() and is_shop(buildings[bi])
 		listings[bi] = (listings[bi] as Array).filter(func(p):
