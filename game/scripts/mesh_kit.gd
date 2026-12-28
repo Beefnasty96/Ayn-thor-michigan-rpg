@@ -11,24 +11,17 @@ const METAL := "metal"
 const RUBBER := "rubber"
 const CLOTH := "cloth"
 
-static var _materials := {}
-var _tools := {}      ## material name -> SurfaceTool
+static var _matte: ShaderMaterial
+var _tool: SurfaceTool
 var _group := 0       ## smooth group: every curved part gets its own
 
 
-static func material(kind: String) -> ShaderMaterial:
-	if _materials.has(kind):
-		return _materials[kind]
-	match kind:
-		PLASTIC:
-			_materials[kind] = paint(0.38, 0.0, 0.5)
-		METAL:
-			_materials[kind] = paint(0.42, 0.65, 0.5)
-		RUBBER:
-			_materials[kind] = paint(0.95, 0.0, 0.2)
-		_:
-			_materials[kind] = paint(0.85, 0.0, 0.3)
-	return _materials[kind]
+## What all vehicles are painted with: dull, whatever they are made of.
+static func matte() -> ShaderMaterial:
+	if _matte == null:
+		_matte = ShaderMaterial.new()
+		_matte.shader = preload("res://shaders/vehicle.gdshader")
+	return _matte
 
 
 ## A material that takes the colors of the mesh. (Not a StandardMaterial3D: see sunlight.gdshaderinc.)
@@ -42,12 +35,11 @@ static func paint(rough: float, metal: float, gloss: float, srgb := true) -> Sha
 	return m
 
 
-func _st(mat: String) -> SurfaceTool:
-	if not _tools.has(mat):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_tools[mat] = st
-	return _tools[mat]
+func _st(_mat: String) -> SurfaceTool:
+	if _tool == null:
+		_tool = SurfaceTool.new()
+		_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return _tool
 
 
 ## One triangle facing away from `inside`. smooth = false gives a hard-edged face.
@@ -232,12 +224,11 @@ func panel(mat: String, cols: Variant, rows: Array, up: Vector3, thick := 0.012)
 
 func commit() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	for kind in _tools:
-		var st: SurfaceTool = _tools[kind]
-		st.generate_normals()
-		st.index()
-		st.set_material(material(kind))
-		st.commit(mesh)
+	if _tool != null:
+		_tool.generate_normals()
+		_tool.index()
+		_tool.set_material(matte())
+		_tool.commit(mesh)
 	return mesh
 
 

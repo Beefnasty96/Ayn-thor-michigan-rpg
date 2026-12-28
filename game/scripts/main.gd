@@ -268,6 +268,16 @@ func _ready() -> void:
 		add_child(depth_test)
 		depth_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("parking"):
+		var parking_test := ParkingTest.new()
+		add_child(parking_test)
+		parking_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("bridges"):
+		var bridge_test := BridgeTest.new()
+		add_child(bridge_test)
+		bridge_test.run.call_deferred(self, _shot)
+
 	elif _shot.has("boats"):
 		var boat_test := BoatTest.new()
 		add_child(boat_test)
@@ -341,6 +351,10 @@ func _ready() -> void:
 		var dig_test := DigTest.new()
 		add_child(dig_test)
 		dig_test.run.call_deferred(self, _shot)
+	elif _shot.has("stairs"):
+		var stairs_test := StairsTest.new()
+		add_child(stairs_test)
+		stairs_test.run.call_deferred(self, _shot)
 	elif _shot.has("roof"):
 		var roof_test := RoofTest.new()
 		add_child(roof_test)
@@ -768,6 +782,7 @@ func _make_environment() -> void:
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
 	RenderingServer.global_shader_parameter_set("sun_way", sun.global_basis.z)
+	Vehicle.sun_way = sun.global_basis.z
 
 
 func _physics_process(_delta: float) -> void:
@@ -918,6 +933,7 @@ func _process(delta: float) -> void:
 ## The height "alt" is over the ground, or over the sea when it is written "=alt".
 func _take_screenshots(file: String) -> void:
 	hud.visible = _shot.get("hud", "1") != "0"
+	streamer.max_jobs = 4
 	for line in FileAccess.get_file_as_string(file).split("\n", false):
 		var a := line.split(" ", false)
 		var w := Vector2(float(a[1]), float(a[2]))

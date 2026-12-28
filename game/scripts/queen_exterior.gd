@@ -327,9 +327,27 @@ func _over_door(d: Dictionary) -> void:
 		box(x - 0.06, x + 0.06, 0.02, 2.40, 0.0, 0.07, GILT)
 		_ball(Vector3(x, 2.50, 0.05), 0.09, GILT)
 	box(-0.74, 0.74, 2.40, 2.48, 0.0, 0.08, GILT)
-	flat(-0.62, 0.62, 0.05, 1.75, 0.022, Color(0.70, 0.06, 0.16, K.VELVET / 255.0))
-	for x: float in [-0.62, 0.62]:
-		box(x - 0.03, x + 0.03, 0.005, 0.026, 0.05, 1.75, GILT, ALL & ~BOTTOM)
+	# A red carpet, down the steps if there are any.
+	var red := Color(0.70, 0.06, 0.16, K.VELVET / 255.0)
+	var up := _floor - float(d.get("ground", _floor))
+	var parts := [[0.05, 1.75]]
+	if up > 0.06 and not d.has("stoop"):
+		var n := InteriorBuilder.steps_count(up)
+		var run := InteriorBuilder.steps_long(up) / n
+		parts = range(n).map(func(k): return [run * k + (0.05 if k == 0 else 0.0), run * (k + 1)])
+		parts.append([run * n, maxf(run * n + 0.5, 1.75)])
+	for part: Array in parts:
+		var z0: float = part[0]
+		var z1: float = part[1]
+		var y := _under(d, 0.0, (z0 + z1) * 0.5)
+		if part == parts[-1]:
+			y += 0.02                          # (the ground isn't as even)
+		flat(-0.62, 0.62, z0, z1, y + 0.022, red)
+		var under := y if part == parts[-1] else _under(d, 0.0, z1 + 0.01)
+		if y - under > 0.03:
+			front(-0.62, 0.62, under, y + 0.022, z1 + 0.004, red)
+		for x: float in [-0.62, 0.62]:
+			box(x - 0.03, x + 0.03, y + 0.005, y + 0.026, z0, z1, GILT, ALL & ~BOTTOM)
 	detail(false)
 
 

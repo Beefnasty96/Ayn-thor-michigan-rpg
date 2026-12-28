@@ -11,6 +11,7 @@ const POLE := Color(0.62, 0.62, 0.60, K.STEEL / 255.0)
 
 var _floor := 0.0                 ## of the store being drawn
 var _style := 0
+var _land: Dictionary             ## the tile
 
 
 ## {"near": ArrayMesh, "fine": ArrayMesh (small things), "tall": ArrayMesh (signs seen from afar), "shape"} or {}.
@@ -27,6 +28,7 @@ static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictiona
 		# (Weed shops, gun stores and pawn shops know theirs by the style.)
 		near.brand = 0 if mcf.get("kind", "") in InteriorBuilder.SELLERS else int(mcf.brand)
 		tall.brand = near.brand
+		near._land = t
 		near.rng.seed = int(mcf.seed)
 		tall.rng.seed = int(mcf.seed)
 		if not mcf.sign.is_empty():
@@ -52,6 +54,18 @@ static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictiona
 ## at: a point of the wall, out: the way it faces.
 func _face(p: Vector2, y: float, out: Vector2) -> void:
 	at = Transform3D(Basis(Vector3(out.y, 0, -out.x), Vector3.UP, Vector3(out.x, 0, out.y)), Vector3(p.x, y, p.y))
+
+
+## Height of what is under a place in front of a door, over the floor inside (mostly below it): the ground, or the
+## steps InteriorBuilder makes. x, z as after _face(d.c, ...).
+func _under(d: Dictionary, x: float, z: float) -> float:
+	var p := at * Vector3(x, 0, z)
+	var ground := _low(_land, Vector2(p.x, p.z), 0.2) - _floor
+	var up := _floor - float(d.get("ground", _floor))
+	if up <= 0.06 or d.has("stoop") or absf(x) > InteriorBuilder.STEPS_HALF or z > InteriorBuilder.steps_long(up):
+		return ground
+	var n := InteriorBuilder.steps_count(up)
+	return maxf(ground, -up * floorf(z / InteriorBuilder.steps_long(up) * n) / n)
 
 
 ## The colours of the chain, and its version of a print. (WeedExterior has others.)

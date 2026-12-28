@@ -480,7 +480,10 @@ static func _windows(b: Dictionary, plan: Dictionary) -> Array:
 		out.append([look_[3], look_[3]])
 	for d: Dictionary in InteriorBuilder.all_doors(plan):
 		if d.get("use", "") in ["main", "er"]:
-			out[d.q][0] = Facade.SHOP
+			# All glass if it is no longer than an entrance.
+			var o := Vector2(b.o[d.q * 2], b.o[d.q * 2 + 1])
+			var next: int = (int(d.q) + 1) % out.size()
+			out[d.q][0] = Facade.SHOP if o.distance_to(Vector2(b.o[next * 2], b.o[next * 2 + 1])) < 14.0 else Facade.FRONT
 	return out
 
 

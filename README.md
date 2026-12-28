@@ -181,7 +181,11 @@ road and dirt, mounting, floating in deep water, and parking (an empty vehicle s
 (`mesh_kit.gd`, `engine_sound.gd`), so a new vehicle is one more file like it. Roads have no
 collision, so wheels get the height of roads, sidewalks and bridge decks from `ride_surface.gd`.
 
-Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
+All vehicles are matte: `MeshKit.matte()` puts every part of one into a single surface of `vehicle.gdshader`, without shine or
+reflections. A vehicle doesn't take its own shadow (that flickered while driving), only that of other things, which
+`Vehicle._find_sun()` looks up.
+
+Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`, and `flicker` with a display; see
 `ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
 
 ## Cars
@@ -512,6 +516,10 @@ No open data says which streets have curbs. `tools/streets.py` therefore works o
 is, from its streets, buildings and mapped sidewalks. `StreetEdges.CURBS` and `StreetEdges.WALKS` are the numbers from which a
 street gets curbs, and sidewalks where the map has none. Sidewalks that are on the map stay where they are.
 
+**Parking along the street** (`street_parking.gd`): where the pavement between the curb and the shops is much wider than a sidewalk, the
+curb steps back and there are marked spots, slanted ones where four or more fit, otherwise along the curb. A sidewalk stays along the
+buildings, and the curb comes out again at corners, driveways, crosswalks and signs. A loaded tile lists its spots in `"parking"`.
+
 **Fences** (`yard_fences.gd`, `fence_kit.gd`): fences, walls, hedges and guard rails that OpenStreetMap has stand where they really are.
 Yards are hardly ever mapped, so the game works them out: every house gets a lot, with side lines in the middle between it and its
 neighbors and a back line in the middle of the block or at the alley.
@@ -529,6 +537,8 @@ neighbors and a back line in the middle of the block or at the alley.
 
 **Check:** `--headless --fixed-fps 60 -- --fences=1 [--at=LON,LAT] [--count=8]` steps up on curbs, walks through gates, climbs, shoots and rides
 the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks whether curbs and fences of neighboring tiles fit together.
+`--headless -- --radius=1 --far=1 --parking=scan [--at=LON,LAT]` checks every parking spot: in its bay, on even ground, off the lanes, clear of
+buildings, poles and other spots.
 
 ## Decks, gutters and power lines
 
@@ -710,6 +720,9 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   railings, piers, ground cleared underneath, solid to walk and ride on. The Mackinac, Ambassador,
   Blue Water and Houghton–Hancock lift bridges have their towers, cables and arches. Ditches and
   drains pass under roads in culverts, as they do in reality.
+* **Where bridges begin** (`game/scripts/bridge_ends.gd`): the map's bridges and streets rarely meet at the same height. When a tile
+  is built, the road is led smoothly from the street onto the deck, on raised banks and slabs, sidewalks go on as part of the deck, and
+  boardwalks come down to the ground. `--headless -- --radius=0 --far=0 --bridges=scan [--around=2] [--worst=10] --at=LON,LAT` measures the steps.
 * **Highway interchanges:** the elevation data has no bridges in it, so `clear_crossings` in
   `tools/bridges.py` checks every place where one road passes over another and makes room: at least
   5.4 m over a road and 6.8 m over a railway. Flyovers are raised with ramps of about 5 %, and roads
@@ -734,7 +747,8 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   in a style that fits the building (double-hung with shutters, shop fronts, office bands, arched
   church windows, curtain walls ...), with frames, sills, blinds and curtains. Buildings whose
   inside is built have **real see-through glass**, from the street and from indoors; farther ones
-  have plain blue glass.
+  have plain blue glass. Most of a building is wall, as in real life: many sides have no windows at all, and
+  only the entrances of malls, big stores and hospitals are all glass.
 * **Every building can be entered.** Each gets a front door on the side facing the street
   (with steps if it sits above the ground), in place of a window. Insides are generated
   for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real

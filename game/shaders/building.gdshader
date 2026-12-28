@@ -101,10 +101,13 @@ void fragment() {
 		if (w.style != W_NONE) {
 			float hw = w.size.x * 0.5;
 			if (w.style == W_SHOP || w.style == W_FRONT) {
-				// Panelled base, and a dark band over the glass for the name.
-				if (w.p.y < w.size.y) c = trim * 0.55;
+				// Panelled base, and a dark band over the glass for the name. On a wall with windows in it, only at
+				// the window (and no band at the chains, which have no style for windows upstairs: they bring their own).
+				bool at = w.style == W_SHOP || abs(w.p.x) < hw + 0.10;
+				if (at && w.p.y < w.size.y) c = trim * 0.55;
 				float over = w.p.y - w.size.z;
-				if (over > 0.0 && over < 0.75) {
+				at = w.style == W_SHOP ? over < 0.75 : abs(w.p.x) < hw + 0.22 && over < 0.42 && ((v_packed >> 5) & 31) != 0;
+				if (at && over > 0.0) {
 					c = paint(hash3(own, 2.0, 1.0) * 0.89);
 				}
 			} else if (w.style == W_SHUTTERS && w.p.y > w.size.y && w.p.y < w.size.z && abs(w.p.x) > hw + 0.09 && abs(w.p.x) < hw + 0.50) {

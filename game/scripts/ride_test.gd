@@ -7,6 +7,7 @@ extends Node
 ##   godot --headless -- --ride=pad                  the same buttons as on the Thor
 ##   godot -- --ride=look --shot=out.png [--at=...]  saves views of the parked ATV
 ##   godot -- --ride=views --shot=out.png            saves views of riding it
+##   godot -- --ride=flicker --shot=out.png          saves 6 pictures in a row at 10 m/s, in 4 directions: nothing but the world behind it may change
 
 var main: Node3D
 var player: Player
@@ -32,6 +33,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 	if _shot != "":
 		if args.ride == "look":
 			await _portraits()
+		elif args.ride == "flicker":
+			await _flicker()
 		else:
 			await _ride_views()
 		get_tree().quit()
@@ -222,6 +225,28 @@ func _ride_views() -> void:
 	await _wait(0.2)
 	player._ride_yaw = 2.2
 	await _view("_air", true)
+
+
+func _flicker() -> void:
+	_to_road()
+	player.get_on(atv)
+	await _wait(1.0)
+	main.hud.visible = false
+	main.prompt.modulate.a = 0.0
+	atv.freeze = true
+	await _wait(0.5)
+	atv.set_physics_process(false)
+	var start := atv.global_transform
+	for third: bool in [false, true]:
+		player.set_third_person(third)
+		atv._pose(0.1)
+		for turn in 4:
+			atv.global_transform = Transform3D(Basis(Vector3.UP, turn * PI * 0.5 + 0.3) * start.basis, start.origin)
+			for n in 6:
+				atv.global_position -= atv.global_transform.basis.z * 0.167
+				await get_tree().process_frame
+				await get_tree().process_frame
+				_save("_%s%d_%d" % ["3rd" if third else "1st", turn, n])
 
 
 func _portraits() -> void:
