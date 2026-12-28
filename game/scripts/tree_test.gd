@@ -44,7 +44,7 @@ func _go(w: Vector2, yaw: float, pitch: float, alt: float) -> void:
 	var streamer: WorldStreamer = main.streamer
 	var player: Player = main.player
 	if not streamer.has_surface(w):
-		streamer.load_now(w, streamer.far_radius)
+		streamer.load_now(w, 3)
 	player.global_position = streamer.to_scene(w, streamer.height_at(w) + alt)
 	player.set_look(-deg_to_rad(yaw), deg_to_rad(pitch))
 	await get_tree().process_frame

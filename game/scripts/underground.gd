@@ -722,7 +722,7 @@ func _mood(player: Node3D, delta: float) -> void:
 			_glow = move_toward(_glow, light_at(player.global_position + Vector3.UP * 1.5) * 0.45, delta)
 		env.ambient_light_energy = _glow if deep >= 1.0 else lerpf(AMBIENT, 0.05, deep)
 	if player is Player and (player as Player).camera != null:
-		(player as Player).camera.far = FAR if deep >= 1.0 else 6000.0
+		(player as Player).camera.far = FAR if deep >= 1.0 else (player as Player).sight
 		_darkness(player as Player, deep >= 1.0)
 	if deep >= 1.0:
 		_drip -= delta

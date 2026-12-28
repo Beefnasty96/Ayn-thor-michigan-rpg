@@ -14,8 +14,11 @@ const SIGN_VIEW := 600.0     ## stop signs and traffic lights
 const CURB_VIEW := 420.0     ## curbs and the grass behind them
 const PLATE_VIEW := 320.0    ## street names (both to the middle of a 250 m piece of a tile)
 
-@export var near_radius := 1     ## tiles (Chebyshev) with full detail and collision
-@export var far_radius := 3      ## tiles with coarse terrain and buildings
+const OWN := 3200.0          ## farther away the land is DistantLand's
+const SMALL_END := 1200.0    ## what is seen from farther away than this isn't a small thing
+
+@export var near := 1000.0       ## meters: tiles that begin closer than this have full detail and collision
+@export var see := 3200.0        ## meters: how far there is land; up to OWN with coarse terrain and buildings
 @export var max_jobs := 3        ## concurrent background builds
 @export var recenter_distance := 1500.0
 
@@ -48,6 +51,12 @@ var digs := Digs.new(self)             ## holes in the ground
 var under: Underground                 ## sewers and bunkers
 var farms := FarmStreamer.new(self)    ## the insides of barns
 var trees := NearTrees.new()           ## the trees around the camera
+var distant := DistantLand.new()       ## the land beyond OWN
+var tree_view := TREE_VIEW
+var small := 1.0                       ## how far small things are seen: times what they are made for
+var _slack := 1000.0                   ## tiles stay until they are this much too far away
+var _speed := 0.0                      ## of the target, m/s
+var _was := Vector2.INF
 
 
 func setup(map_catalog: MapCatalog) -> void:
@@ -59,7 +68,78 @@ func setup(map_catalog: MapCatalog) -> void:
 	trees.name = "NearTrees"
 	trees.setup(self)
 	add_child(trees)
+	distant.name = "DistantLand"
+	distant.setup(self)
+	add_child(distant)
 	assets.compile_ahead()
+
+
+## How far a world point is from a tile, in meters; 0 inside.
+static func away(k: Vector2i, w: Vector2) -> float:
+	return _outside(k, w).length()
+
+
+static func _outside(k: Vector2i, w: Vector2) -> Vector2:
+	return Vector2(maxf(maxf(k.x * TILE - w.x, w.x - (k.x + 1) * TILE), 0.0), maxf(maxf(k.y * TILE - w.y, w.y - (k.y + 1) * TILE), 0.0))
+
+
+## Up to here the tiles are this node's, beyond it DistantLand's.
+func own_reach() -> float:
+	return minf(see, OWN)
+
+
+## What the player chose (PerformanceSettings), all in meters.
+func set_reach(see_: float, near_: float, tree_view_: float, small_view: float) -> void:
+	see = see_
+	near = near_
+	_slack = clampf(see * 0.35, 200.0, 1000.0)
+	if tree_view_ != tree_view:
+		tree_view = tree_view_
+		for k: Vector2i in _loaded:
+			_set_tree_view(_loaded[k].node)
+	if small_view / SIGN_VIEW != small:
+		small = small_view / SIGN_VIEW
+		for k: Vector2i in _loaded:
+			_set_small(_loaded[k].small)
+	distant.hurry()
+
+
+func _set_tree_view(tile: Node3D) -> void:
+	for mmi: Node in tile.find_children("*", "MultiMeshInstance3D", true, false):
+		if mmi.is_in_group("tree_pictures"):
+			(mmi as MultiMeshInstance3D).visibility_range_end = maxf(tree_view, mmi.visibility_range_begin + 1.0)
+
+
+## What a new tile shows only from nearby: [[what, seen from, seen up to], ...]
+static func _small_things(tile: Node3D) -> Array:
+	var out := []
+	for g: GeometryInstance3D in tile.find_children("*", "GeometryInstance3D", true, false):
+		var from := g.visibility_range_begin
+		var to := g.visibility_range_end
+		if not g.is_in_group("tree_pictures") and (from > 0.0 and from <= SMALL_END or to > 0.0 and to <= SMALL_END):
+			out.append([g, from, to])
+	return out
+
+
+func _set_small(things: Array) -> void:
+	for s: Array in things:
+		if is_instance_valid(s[0]):
+			(s[0] as GeometryInstance3D).visibility_range_begin = s[1] * (small if s[1] <= SMALL_END else 1.0)
+			(s[0] as GeometryInstance3D).visibility_range_end = s[2] * (small if s[2] <= SMALL_END else 1.0)
+
+
+## Full detail, coarse, or nothing (-1) for a tile. Whoever is fast needs solid ground farther ahead.
+func _lod_for(k: Vector2i, w: Vector2) -> int:
+	var out := _outside(k, w)
+	var reach := minf(maxf(near, minf(_speed * 12.0, 1000.0)), own_reach())
+	if out != Vector2.ZERO and out.length() >= own_reach() and maxf(out.x, out.y) >= reach:
+		return -1
+	if out == Vector2.ZERO or maxf(out.x, out.y) < reach:
+		return MapTileBuilder.LOD_NEAR
+	# Once it is there in full it stays a little longer, or it would come and go with every step.
+	if _loaded.has(k) and _loaded[k].lod == MapTileBuilder.LOD_NEAR and maxf(out.x, out.y) < reach + 100.0:
+		return MapTileBuilder.LOD_NEAR
+	return MapTileBuilder.LOD_FAR
 
 
 func set_origin_near(world_xy: Vector2) -> void:
@@ -217,7 +297,8 @@ func load_now(world_xy: Vector2, radius: int) -> void:
 	var wanted := []
 	for dj in range(-radius, radius + 1):
 		for di in range(-radius, radius + 1):
-			wanted.append([c + Vector2i(di, dj), MapTileBuilder.LOD_NEAR if maxi(absi(di), absi(dj)) <= near_radius else MapTileBuilder.LOD_FAR])
+			var out := _outside(c + Vector2i(di, dj), world_xy)
+			wanted.append([c + Vector2i(di, dj), MapTileBuilder.LOD_NEAR if maxf(out.x, out.y) < maxf(near, 1.0) else MapTileBuilder.LOD_FAR])
 	var built := {}
 	var cat := catalog
 	var shared := assets.shared
@@ -240,8 +321,14 @@ func _process(_delta: float) -> void:
 	if target == null:
 		return
 	_maybe_recenter()
+	var w := to_world(target.global_position)
+	var fast := w.distance_to(_was) / maxf(_delta, 0.001) if _was != Vector2.INF else 0.0
+	_was = w
+	if fast < 200.0:                     # otherwise somebody was put elsewhere
+		_speed = lerpf(_speed, fast, minf(_delta * (2.0 if fast > _speed else 0.05), 1.0))
 	_collect_finished()
 	_schedule()
+	distant.update(_delta)
 	_int_timer -= _delta
 	if _int_timer <= 0.0:
 		_int_timer = 0.3
@@ -273,13 +360,18 @@ func _maybe_recenter() -> void:
 
 
 func _schedule() -> void:
-	var c := tile_of(to_world(target.global_position))
+	var w0 := to_world(target.global_position)
+	var c := tile_of(w0)
+	var n := ceili(own_reach() / TILE)
 	# Wanted tiles, nearest first.
 	var wanted := []
 	var need_regions: Array = []
-	for dj in range(-far_radius, far_radius + 1):
-		for di in range(-far_radius, far_radius + 1):
+	for dj in range(-n, n + 1):
+		for di in range(-n, n + 1):
 			var k := c + Vector2i(di, dj)
+			var lod := _lod_for(k, w0)
+			if lod < 0:
+				continue
 			var st := catalog.status(k)
 			if st == MapCatalog.NEED_PACK:
 				var r := MapCatalog.region_of(k)
@@ -289,7 +381,6 @@ func _schedule() -> void:
 			if st == MapCatalog.NONE:
 				continue
 			var ring := maxi(absi(di), absi(dj))
-			var lod := MapTileBuilder.LOD_NEAR if ring <= near_radius else MapTileBuilder.LOD_FAR
 			wanted.append([ring, k, lod])
 	wanted.sort_custom(func(a, b): return a[0] < b[0])
 	# Map packs for the area around the player, the player's own region first.
@@ -318,12 +409,12 @@ func _schedule() -> void:
 			_done.append(res)
 			_mutex.unlock())
 		_tasks[id] = k
-	# Unload tiles that drifted out of range (one ring of hysteresis).
+	# Unload tiles that drifted out of range.
 	for k: Vector2i in _loaded.keys():
-		var d := k - c
-		if maxi(absi(d.x), absi(d.y)) > far_radius + 1:
+		if away(k, w0) > own_reach() + _slack:
 			_loaded[k].node.queue_free()
 			_loaded.erase(k)
+			distant.give_way(k, false)
 
 
 func _collect_finished() -> void:
@@ -375,8 +466,9 @@ func _attach(res: Dictionary) -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Trees"
 		mmi.multimesh = mm
-		mmi.visibility_range_end = TREE_VIEW
+		mmi.visibility_range_end = tree_view
 		mmi.add_to_group("trees")
+		mmi.add_to_group("tree_pictures")
 		node.add_child(mmi)
 	if res.get("bales") != null:
 		var bales := MultiMeshInstance3D.new()
@@ -498,8 +590,14 @@ func _attach(res: Dictionary) -> void:
 		node.add_child(body)
 	for g: Dictionary in fences.get("gates", []):
 		g["node"] = node
+	var things := _small_things(node)
+	if small != 1.0:
+		_set_small(things)
+	if tree_view != TREE_VIEW:
+		_set_tree_view(node)
 	add_child(node)
-	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
+	distant.give_way(k, true)
+	_loaded[k] = {"node": node, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
 		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {})}

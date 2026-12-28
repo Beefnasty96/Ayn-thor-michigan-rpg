@@ -550,6 +550,7 @@ static func show(node: Node3D, h: Dictionary) -> void:
 	tree.transform = h.tree.at
 	tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tree.visibility_range_end = TREE
+	tree.add_to_group("tree_pictures")           # not a small thing: its picture takes over there
 	tree.set_instance_shader_parameter("own", h.tree.own)
 	hold.add_child(tree)
 	var wood := TreeModels.solid_body(TreeModels.shapes(h.tree.wood))
@@ -560,6 +561,7 @@ static func show(node: Node3D, h: Dictionary) -> void:
 		mmi.name = "Far" if far else "Shade"
 		mmi.multimesh = h.tree.picture
 		mmi.visibility_range_end = WorldStreamer.TREE_VIEW
+		mmi.add_to_group("tree_pictures")
 		if far:
 			mmi.visibility_range_begin = TREE
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
