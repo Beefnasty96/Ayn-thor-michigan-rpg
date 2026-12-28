@@ -565,6 +565,18 @@ func _take_away(c: Car) -> void:
 
 func _back(only: String) -> void:
 	cars.no_gift = true
+	for kind: String in CarLoot.CARGO:
+		var many := 0
+		var most := 0
+		var lb := 0.0
+		var bad := []
+		for k in 60:
+			var c := CarState.found("cargo%d" % k, kind, 0, "fleet")
+			many += int(c.trunk.size() > 4)
+			most = maxi(most, c.trunk.size())
+			lb = maxf(lb, Items.weight_of(c.trunk))
+			bad.append_array(c.trunk.filter(func(it): return Items.info(it.id).is_empty() or Items.title(it) == "").map(func(it): return it.id))
+		_check(kind + " cargo", many > 15 and lb < CarCatalog.ALL[kind].trunk * 0.5 and bad.is_empty(), "%d of 60 have some, up to %d things and %.0f lb %s" % [many, most, lb, bad])
 	await _wait(1.0)
 	var road := _road(60.0)
 	var d: Vector2 = road[1]
@@ -915,9 +927,9 @@ func _views(what: PackedStringArray) -> void:
 	for v in what:
 		main.crosshair.visible = false
 		match v:
-			"lot", "drive", "street", "road", "wreck", "new", "shop":
+			"lot", "drive", "street", "road", "wreck", "new", "shop", "fleet":
 				var how: String = {"drive": "house"}.get(v, v)
-				var r := _crowd(how, 25.0 if v in ["lot", "drive", "new", "shop"] else 60.0)
+				var r := _crowd(how, 25.0 if v in ["lot", "drive", "new", "shop", "fleet"] else 60.0)
 				if r.is_empty():
 					print("none ", v)
 					continue
@@ -992,8 +1004,8 @@ func _views(what: PackedStringArray) -> void:
 						at += long + 1.1
 					await _look_from(cam, road[0] + d * at * 0.42, Vector3(-d.x * 13.0 + d.y * 10.5, 4.4, -d.y * 13.0 - d.x * 10.5), 1.4)
 					await _save("trucks%d" % int(half.has(kinds[-1])))
-					for c: Car in made:
-						if c != null:
+					for c: Variant in made:
+						if is_instance_valid(c):
 							await _take_away(c)
 			"ramp", "hold", "loft", "door", "hatch", "cab", "cargo", "load":
 				var kind: String = {"hold": "u_howl_big", "loft": "u_howl", "ramp": "u_howl", "door": "scamazon", "hatch": "upset", "cab": "u_howl_big", "cargo": "u_howl", "load": "blunder"}[v]
@@ -1020,12 +1032,13 @@ func _views(what: PackedStringArray) -> void:
 						stand = Vector3(1.9, 0.1, c.long * 0.5 + 4.6)
 						turn = 0.36
 					elif v == "cargo":
-						stand = Vector3(0.0, 0.1, c.long * 0.5 + 3.4)
-						turn = 0.0
+						stand = Vector3(1.25, 0.1, c.long * 0.5 + 0.9)
+						turn = 0.25
 					player.global_position = c.to_global(stand)
 					player.set_look(c.heading() + turn, 0.10 if v == "loft" else -0.05)
 					if v == "cargo":
-						await _press(JOY_BUTTON_X)
+						await _wait(0.2)
+						main.car_menu.open(c)
 					await _wait(0.5)
 				await _save(v)
 				if v == "cargo":
@@ -1111,6 +1124,8 @@ func _scan(around: int) -> void:
 				here[car.how] = here.get(car.how, 0) + 1
 				hows[car.how] = hows.get(car.how, 0) + 1
 				kinds[car.kind] = kinds.get(car.kind, 0) + 1
+				if car.how == "fleet":
+					print("   %s at %s" % [car.kind, streamer.catalog.world_to_lonlat(Cars.world_of(k, car.at))])
 				for o: Array in _stands_about(res.data):
 					if Geometry2D.get_closest_point_to_segment(o[0], car.at - Vector2(sin(car.yaw), cos(car.yaw)) * 1.8, car.at + Vector2(sin(car.yaw), cos(car.yaw)) * 1.8).distance_to(o[0]) < float(o[1]) + 0.7:
 						inside += 1

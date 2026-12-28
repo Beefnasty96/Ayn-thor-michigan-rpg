@@ -104,7 +104,7 @@ func offers() -> Array:
 		elif s.key_in or s.wired or carry.key_for(s.id):
 			list.append(["engine", "Start the engine"])
 		else:
-			note = "You have no key." + (" It may be somewhere in the house it stands at." if s.key_at == "house" and cars.records[s.id].home != "" else "")
+			note = "You have no key." + (" It may be somewhere in the %s it stands at." % _home(s) if s.key_at == "house" and cars.records[s.id].home != "" else "")
 			list.append(["hotwire", "Hotwire it   %d%%" % roundi(CarState.chance(level(), HOTWIRE_LEVEL) * 100.0)])
 		list.append(["glove", "Look in the glove box"])
 		list.append(["lights", "Lights off" if car.lights else "Lights on"])
@@ -124,7 +124,7 @@ func offers() -> Array:
 	if open_:
 		list.append(["in", "Get in"])
 	else:
-		note = "Locked. The key may be in the house." if s.key_at == "house" and cars.records[s.id].home != "" else "Locked, and no key in sight."
+		note = "Locked. The key may be in the %s." % _home(s) if s.key_at == "house" and cars.records[s.id].home != "" else "Locked, and no key in sight."
 		list.append(["smash", "Smash the driver's window"])
 	var bed: bool = CarCatalog.shape(s.kind).form == "pickup"
 	if car.roomy:
@@ -612,3 +612,8 @@ func _build() -> void:
 	_tool = AudioStreamPlayer.new()
 	_tool.volume_db = -12.0
 	add_child(_tool)
+
+
+## What its key's building is called: people's cars stand at houses, trucks at stores, post offices, warehouses.
+func _home(s: CarState) -> String:
+	return "building" if cars.records[s.id].how == "fleet" else "house"

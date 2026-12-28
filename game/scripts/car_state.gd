@@ -151,6 +151,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 			c.key_at = "ignition" if r < 0.20 else "glove" if r < 0.30 else "house" if r < 0.75 else ""
 		"new":
 			c.key_at = "house" if r < 0.85 else ""
+		"fleet":                             # of a store, a post office, a place that rents them out
+			c.key_at = "ignition" if r < 0.14 else "glove" if r < 0.22 else "house" if r < 0.80 else ""
 		_:
 			c.key_at = "ignition" if r < 0.12 else "glove" if r < 0.18 else ""
 	if c.key_at == "ignition":
