@@ -18,7 +18,6 @@ const KINDS := {"m": "OUTPATIENT CENTER", "p": "PSYCHIATRIC HOSPITAL", "r": "REH
 
 var labels := []                   ## {"text", "at": Transform3D, "h": of a letter, "w": at most, "col", "far"}
 var _paint_ := Color.WHITE
-var _land: Dictionary
 var _occ: Dictionary
 var _court := {}                   ## of the entrance being built, see Hospital._forecourt
 

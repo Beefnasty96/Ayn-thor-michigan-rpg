@@ -162,6 +162,8 @@ func _free(at: Vector3) -> bool:
 
 
 func _fits(at: Vector3) -> bool:
+	if world.trees.in_the_way(at, 0.4):
+		return false                     # (trees farther away have no bodies)
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = _room
 	q.transform.origin = at + Vector3.UP * 1.05

@@ -227,7 +227,12 @@ func _wheels(w: Dictionary, doors: Array) -> void:
 		var p: Vector2 = (w.a as Vector2).lerp(w.b, (k + 0.5) / n)
 		if k % 4 > 1 or not free.call(k):
 			continue
-		_face(p, _floor, w.out)
+		# On the ground, two and two at the same height.
+		var y := INF
+		for n_ in [k - k % 4, k - k % 4 + 1]:
+			var o: Vector2 = (w.a as Vector2).lerp(w.b, (minf(n_, n - 1) + 0.5) / n)
+			y = minf(y, MapTileBuilder.height_at(_land, o.x + w.out.x * 0.1, o.y + w.out.y * 0.1))
+		_face(p, minf(y + 0.32, _floor), w.out)
 		inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.12, 0)), func():
 			turned(0.0, 0.0, [Vector2(0.44, 0.0), Vector2(0.44, 0.07), Vector2(0.36, 0.10), Vector2(0.34, 0.05), Vector2(0.12, 0.05), Vector2(0.10, 0.12), Vector2(0.0, 0.12)], 18, DARK_STEEL))
 		if k % 4 == 0 and k + 1 < n and free.call(k + 1):
@@ -272,12 +277,13 @@ func _over_door(d: Dictionary) -> void:
 			box(x, x + 0.04, 0.02, 2.50, 0.0, 0.05, W.of(W.GLOW_GREEN))
 		box(-0.76, 0.76, 2.50, 2.54, 0.0, 0.05, W.of(W.GLOW_GREEN))
 	detail(false)
-	# A pot at each side of the door, of what they sell.
+	# A pot at each side of the door, of what they sell. On the ground, however high the door is.
 	for x: float in [-1.15, 1.15]:
 		if rng.randf() < 0.75:
-			turned(x, 0.42, [Vector2(0.17, -0.3), Vector2(0.20, 0.0), Vector2(0.27, 0.42), Vector2(0.27, 0.48), Vector2(0.0, 0.46)], 12, TERRACOTTA if _brand() == WeedShop.EXPRESS else _second())
-			weed_plant(x, 0.46, 0.42, 1.05, 0.36, 1.0, true)
-			bump(x - 0.25, x + 0.25, 0.0, 1.0, 0.17, 0.67)
+			var y := _under(d, x, 0.42)
+			turned(x, 0.42, [Vector2(0.17, y - 0.3), Vector2(0.20, y), Vector2(0.27, y + 0.42), Vector2(0.27, y + 0.48), Vector2(0.0, y + 0.46)], 12, TERRACOTTA if _brand() == WeedShop.EXPRESS else _second())
+			weed_plant(x, y + 0.46, 0.42, 1.05, 0.36, 1.0, true)
+			bump(x - 0.25, x + 0.25, y, y + 1.0, 0.17, 0.67)
 
 
 func _statue() -> void:

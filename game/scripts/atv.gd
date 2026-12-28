@@ -111,6 +111,7 @@ func _part(mesh: String, parent: Node3D) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _meshes[mesh]
 	mi.visibility_range_end = 500.0
+	painted.append(mi)
 	parent.add_child(mi)
 	return mi
 

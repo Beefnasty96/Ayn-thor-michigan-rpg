@@ -9,6 +9,8 @@ import math
 
 import numpy as np
 
+import girth
+
 # Which models a species has: name, share of the full height (from, to), crown from which share of the height, share of the full width.
 STAND, OPEN = 0, 1              # grew between others, stood alone
 FORMS = [
@@ -106,8 +108,8 @@ def outline(kind, t):
     raise KeyError(kind)
 
 
-def broadleaf(tree, kind, H, W, base, form, size, density, stems, spur):
-    """`size`: length of a branch tip, `density`: more or fewer of them, `spur`: how thick the trunk is."""
+def broadleaf(tree, kind, H, W, base, form, size, density, stems, r0):
+    """`size`: length of a branch tip, `density`: more or fewer of them, `r0`: how thick the trunk is (girth.py)."""
     rng = tree.rng
     stand = form[1] == STAND
     old = form[0] == "old"
@@ -128,7 +130,6 @@ def broadleaf(tree, kind, H, W, base, form, size, density, stems, spur):
     lead = {"pyramid": .95, "column": .9, "oval": .80, "egg": .78, "aspen": .93, "tiered": .90}.get(kind, .58)
     if stand:
         lead = max(lead, .80)
-    r0 = (.0125 * H + .012 * R + .02) * spur * (1.25 if old else 1.0)
     lean = around(rng.uniform(0, math.tau)) * H * (rng.uniform(.10, .16) if form[0] == "leaning" else rng.uniform(0, .025))
     offs = [vec(0, 0, 0)]
     n_st = 1
@@ -264,7 +265,7 @@ def broadleaf(tree, kind, H, W, base, form, size, density, stems, spur):
 def snag(tree, H, conifer):
     """A dead tree: grey wood, a few limbs, often without its top."""
     rng = tree.rng
-    r0 = .011 * H + .06
+    r0 = .009 * H + .03
     t = np.linspace(0, 1, 6)
     lean = around(rng.uniform(0, 6.3)) * H * rng.uniform(0, .09)
     pts = np.array([vec(0, H * q, 0) + lean * q ** 1.3 for q in t]) + rng.normal(0, .010 * H, (6, 3)) * (1, 0, 1) * np.sin(np.pi * t)[:, None]
@@ -350,13 +351,13 @@ SPIRE = {   # how the branches of a conifer stand: shape of the cone, slope of t
 }
 
 
-def conifer(tree, kind, H, W, form, density, spur, size):
+def conifer(tree, kind, H, W, form, density, r0, size):
     rng = tree.rng
     power, low, high, step, n, broad, base_open, base_stand, uneven = SPIRE[kind]
     stand = form[1] == STAND
     base = base_stand if stand and form[0] != "sapling" else base_open
     R = W / 2
-    axis = trunk_straight(tree, H, (.0105 * H + .02) * spur)
+    axis = trunk_straight(tree, H, r0)
     tree.height, tree.radius = H, R
     tree.middle, tree.round, tree.up = H * .5, 0.0, .55
     y = H * base
@@ -405,7 +406,7 @@ def conifer(tree, kind, H, W, form, density, spur, size):
             tree.tube([p, p + around(a, rng.uniform(-.3, .1)) * R * rng.uniform(.25, .5)], [.016 * scale, .004], 3)
 
 
-def pine(tree, kind, H, W, form, density, spur, size):
+def pine(tree, kind, H, W, form, density, spur, r0, size):
     rng = tree.rng
     stand = form[1] == STAND
     R = W / 2
@@ -413,7 +414,7 @@ def pine(tree, kind, H, W, form, density, spur, size):
     base = {"white_pine": (.18, .42), "red_pine": (.34, .60), "jack_pine": (.20, .42), "irregular_pine": (.32, .50)}[kind][1 if stand else 0]
     if young:
         base = .08 if not stand else .16
-    axis = trunk_straight(tree, H, (.0115 * H + .025) * spur, {"white_pine": .003, "red_pine": .002}.get(kind, .012), 7)
+    axis = trunk_straight(tree, H, r0, {"white_pine": .003, "red_pine": .002}.get(kind, .012), 7)
     tree.height, tree.radius = H, R
     tree.middle, tree.round, tree.up = H * (base * .5 + .5), .25, .50
     gap = {"white_pine": 1.55, "red_pine": 1.15, "jack_pine": .95, "irregular_pine": 1.25}[kind] * float(np.clip(H / 20, .40, 1.2))
@@ -468,6 +469,7 @@ def pine(tree, kind, H, W, form, density, spur, size):
 
 # ----------------------------------------------------------------
 
+# How stout a kind gets when it stands alone, next to others of its height.
 THICK = {"beech": 1.1, "white_oak": 1.25, "bur_oak": 1.3, "sycamore": 1.25, "cottonwood": 1.3, "weeping_willow": 1.35, "silver_maple": 1.2, "white_pine": 1.2,
          "white_cedar": 1.35, "black_willow": 1.25, "catalpa": 1.15, "hemlock": 1.1, "bald_cypress": 1.35, "dawn_redwood": 1.35, "quaking_aspen": .8,
          "northern_pin_oak": .9, "black_spruce": .85, "honeylocust": .9, "apple": 1.5, "crack_willow": 1.3}
@@ -497,6 +499,7 @@ def grow(s, k, seed):
     W = W * form[4] * rng.uniform(.92, 1.08)
     size = tip_size(s)
     spur = THICK.get(s["key"], 1.0)
+    r0 = girth.trunk(s["key"], H, form[0], kind in CONIFERS or kind in PINES, spur)
     airy = 1 / s["leaves"].get("airy", 1.0) if kind not in CONIFERS else 1.0
     if kind in ("shrub", "mat"):
         shrub(tree, H, W, form, size, airy * (1 if form[1] == OPEN else .7), s["stems"], kind == "mat")
@@ -504,12 +507,12 @@ def grow(s, k, seed):
         W *= 1.18 if form[1] == STAND else 1.0
         if kind == "pencil":
             W = max(W, s["crown"][2] * .7)
-        conifer(tree, kind, H, W, form, airy, spur, size)
+        conifer(tree, kind, H, W, form, airy, r0, size)
     elif kind in PINES:
         W *= 1.1 if form[1] == STAND else 1.0
-        pine(tree, kind, H, W, form, airy, spur, size)
+        pine(tree, kind, H, W, form, airy, spur, r0, size)
     else:
-        broadleaf(tree, kind, H, W, form[3], form, size, airy, s["stems"], spur)
+        broadleaf(tree, kind, H, W, form[3], form, size, airy, s["stems"], r0)
     return tree
 
 

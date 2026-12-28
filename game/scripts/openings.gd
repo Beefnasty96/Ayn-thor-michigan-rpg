@@ -263,7 +263,7 @@ static func window_at(wall: Dictionary, x: float, y: float, pad := 0.0) -> Dicti
 			if int(d.q) != int(wall.q):
 				continue
 			var s: float = d.s
-			if style in [Facade.SHOP, Facade.FRONT]:
+			if Facade.runs(wall.w):
 				if x > s and x < s + InteriorBuilder.door_w(d) and up < InteriorBuilder.door_h(d):
 					return {}
 			elif axis + bw * 0.5 > s + 0.002 and axis - bw * 0.5 < s + InteriorBuilder.door_w(d) - 0.002:

@@ -234,22 +234,25 @@ func _rim(k: Vector2i) -> Dictionary:
 			# Only the stretches near an edge.
 			var p: Array = r.p
 			var run := PackedVector2Array()
+			var z := PackedFloat32Array()
 			var near := false
 			for q in range(0, p.size(), 3):
 				var at := Vector2(p[q], p[q + 1])
 				var deep := inner.has_point(at)
 				near = near or not deep
 				run.append(at)
+				z.append(p[q + 2])
 				if deep or q + 3 >= p.size():
 					if near and run.size() > 1:
-						var part := {"c": r.c, "w": r.w, "pts": run, "box": Rect2(run[0], Vector2.ZERO)}
+						var part := {"c": r.c, "w": r.w, "pts": run, "z": z, "box": Rect2(run[0], Vector2.ZERO)}
 						for e in run:
 							part.box = part.box.expand(e)
-						for more: String in ["br", "sw", "ow", "lk"]:
+						for more: String in ["br", "sw", "ow", "lk", "lm", "n"]:
 							if r.has(more):
 								part[more] = r[more]
 						out.roads.append(part)
 					run = PackedVector2Array([at])
+					z = PackedFloat32Array([p[q + 2]])
 					near = false
 		for b: Dictionary in vec.get("buildings", []):
 			if b.o.size() >= 6 and not inner.has_point(Vector2(b.o[0], b.o[1])):

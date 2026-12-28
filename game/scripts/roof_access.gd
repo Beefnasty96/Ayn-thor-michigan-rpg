@@ -312,7 +312,7 @@ class Site:
 				low = maxf(low, MapTileBuilder.height_at(t, p.x, p.y) - 0.15)
 			if fences.has(FenceKit.cell(body)) or fences.has(FenceKit.cell(at - inward * off)):
 				return {}
-			if eave - low < 1.0 or (chain and not (_free(body, low) and _free(body - inward * 0.4, low))):
+			if eave - low < 1.0 or (chain and not (_free(body, low, inward) and _free(body - inward * 0.4, low, inward))):
 				return {}
 		# Where to step off.
 		var land := Vector3.INF
@@ -321,7 +321,7 @@ class Site:
 			if not RoofAccess.ring_has(ring, holes, p, 0.4) or _covered(p, bi, eave):
 				continue
 			var z := RoofAccess.roof_at(b, p)
-			if chain and not _free(p, z):
+			if chain and not _free(p, z, inward):
 				continue
 			land = Vector3(p.x, z, p.y)
 			break
@@ -408,9 +408,10 @@ class Site:
 			return {}                    # a tower or a sign
 		return {"out": out, "top": top}
 
-	## Room to stand at p, as far as the chains' things go?
-	func _free(p: Vector2, z: float) -> bool:
-		for box: AABB in _things(p, Vector2.RIGHT, Vector2.DOWN):
+	## Room to stand at p, as far as the chains' things go? Seen along the wall: the box round a long band on the edge of a
+	## roof that stands at an angle to the map would cover all of the roof.
+	func _free(p: Vector2, z: float, inward: Vector2) -> bool:
+		for box: AABB in _things(p, Vector2(-inward.y, inward.x), -inward):
 			if box.grow(0.36).has_point(Vector3(0, clampf(z + 1.0, box.position.y, box.end.y), 0)) and box.end.y > z + 0.12 and box.position.y < z + 1.8:
 				return false
 		return true

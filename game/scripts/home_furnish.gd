@@ -491,6 +491,9 @@ func _spans(w: Dictionary, depth: float, y0: float, y1: float, front: float) -> 
 		var list: Array = [_blocked, _solids, _zones][q]
 		if not on_floor:
 			list = _blocked.filter(func(b): return S.seen_from(w, b)[2] < 0.12) if y0 < 1.2 else []
+			# Nothing over a flight of stairs, and nothing thick where people get on and off.
+			if s.flight.has_area():
+				list = list + [s.flight.grow(0.05) if depth < 0.1 else s.landings.grow(0.05)]
 		for r: Rect2 in list:
 			var o := S.seen_from(w, r)
 			if o[3] > 0.01 and o[2] < (depth + front if q == 1 else depth) - 0.005:
@@ -709,7 +712,7 @@ func _rug(group: String, c: Vector2, long_x: bool) -> void:
 	for f: float in [1.0, 0.8, 0.62]:
 		var sz := Vector2(size.x, size.z) * f
 		var r := Rect2(c - (sz if long_x else Vector2(sz.y, sz.x)) * 0.5, sz if long_x else Vector2(sz.y, sz.x))
-		if s.holds(r):
+		if s.holds(r) and not s.flight.intersects(r):
 			_put(d, Vector3(sz.x, size.y, sz.y), _look(d), r, 0 if long_x else 3)
 			return
 

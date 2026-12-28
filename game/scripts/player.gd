@@ -64,6 +64,8 @@ var _belt := {"pistol": true, "fire_axe": true, "shovel": true, "pry_bar": true,
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var stoop := 0.0                     ## how much lower the head is than when standing up
+var _low_for := 0                     ## physics steps under something low
+var _low_shape: CapsuleShape3D        ## the player when ducking, see _way_ducked()
 var _heading := Vector3.ZERO        ## where the stick wants to go, m/s
 var daylight := 1.0                  ## how much of it there is around the player
 var _dim := 1.0                      ## what it is becoming
@@ -620,8 +622,12 @@ func climb_out(way: Vector3) -> bool:
 		var top := feet + way * (off + 0.1)
 		top.y = float(s[0]) + 0.06
 		var over_head := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.9, feet + Vector3.UP * (top.y - feet.y + 1.0), 1, [get_rid()])
-		if _room_at(top) and get_world_3d().direct_space_state.intersect_ray(over_head).is_empty():
-			climb({"way": way, "hole": feet + way * (off - 0.25) + Vector3.UP * (top.y - feet.y + 0.7), "feet": top, "low": top.y + 0.25})
+		var hole := feet + way * (off - 0.25) + Vector3.UP * (top.y - feet.y + 0.7)
+		# (Not through the wall or the floor of a house: a basement is a hole in the ground too.)
+		var free := _clear(feet + Vector3.UP * 0.9, hole - way * 0.3) and _clear(hole - way * 0.3, hole + way * 0.25) and _clear(hole + way * 0.25, top + EYE) \
+			and _clear(feet + Vector3.UP * 0.9, Vector3(feet.x, hole.y, feet.z)) and _clear(Vector3(feet.x, hole.y, feet.z), top + Vector3.UP * 0.75)
+		if free and _room_at(top) and get_world_3d().direct_space_state.intersect_ray(over_head).is_empty():
+			climb({"way": way, "hole": hole, "feet": top, "low": top.y + 0.25})
 			return true
 	return false
 
@@ -801,6 +807,8 @@ func _move(delta: float) -> void:
 			exert(1.5, 1.0, 2.0)
 	else:
 		velocity.y -= GRAVITY * delta * (0.25 if depth > SWIM_DEPTH - 0.25 else 1.0)
+	var before := global_position
+	var free := _whole(before)
 	var fall := velocity if not is_on_floor() else Vector3.ZERO
 	move_and_slide()
 	if is_on_floor():
@@ -811,6 +819,41 @@ func _move(delta: float) -> void:
 		_softly = false
 	if is_on_wall() and velocity.y < 1.0 and move != Vector2.ZERO and streamer != null and (streamer.digs.is_open(global_position) or underground()):
 		_step_up(Vector3(wish.x, 0, wish.z).normalized() * 0.10)
+	if free:
+		_not_through(before)
+
+
+## Walls and floors are thin sheets: squeezed between two of them (jumping on a stairway, say) the
+## physics may push somebody out on the wrong side. Back to where they were, then.
+func _not_through(before: Vector3) -> void:
+	var now := global_position
+	if now.is_equal_approx(before) or _went(before, now):
+		return
+	velocity.y = minf(velocity.y, 0.0)
+	for to: Vector3 in [Vector3(before.x, now.y, before.z), Vector3(now.x, before.y, now.z)]:
+		if _went(before, to):
+			global_position = to
+			return
+	global_position = before
+
+
+## Can somebody get from a to b with nothing between, neither on the way nor in them then?
+func _went(a: Vector3, b: Vector3) -> bool:
+	var middle := Vector3.UP * (TALL - stoop) * 0.5
+	return _clear(a + middle, b + middle) and _whole(b)
+
+
+## Is there no wall and no floor in the middle of somebody who stands at p?
+func _whole(p: Vector3) -> bool:
+	return _clear(p + Vector3.UP * 0.25, p + Vector3.UP * (TALL - stoop - 0.08))
+
+
+func _clear(a: Vector3, b: Vector3) -> bool:
+	if a.is_equal_approx(b):
+		return true
+	var q := PhysicsRayQueryParameters3D.create(a, b, collision_mask, [get_rid()])
+	q.hit_back_faces = true
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 ## The bottom of a hole or tunnel is never even: get over lumps no higher than a step.
@@ -831,16 +874,18 @@ func _step_up(way: Vector3) -> void:
 func _duck(delta: float) -> void:
 	var want := 0.0
 	if streamer != null and vehicle == null and not flying and not climbing() and streamer.digs.is_open(global_position):
-		var ahead := _heading.limit_length(0.5)      # (not the velocity: a low ceiling has stopped that)
-		var side := ahead.cross(Vector3.UP).normalized() * 0.25
+		var ahead := _way_ducked(_heading.limit_length(0.5))      # (not the velocity: a low ceiling has stopped that)
+		var side := ahead.cross(Vector3.UP).normalized() * 0.2
 		var space := get_world_3d().direct_space_state
-		for off: Vector3 in [Vector3.ZERO, ahead, ahead + side, ahead - side]:
+		for off: Vector3 in ([Vector3.ZERO, ahead, ahead + side, ahead - side] if ahead.length_squared() > 0.0004 else [Vector3.ZERO]):
 			var from := global_position + off + Vector3.UP * 0.9
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP, 1, [get_rid()]))
-			if not hit.is_empty() and (hit.normal as Vector3).y < 0.0:
+			if not hit.is_empty() and (hit.normal as Vector3).y < 0.0 and not (hit.collider as Node).is_in_group("furniture"):
 				want = maxf(want, TALL + 0.06 - 0.9 - from.distance_to(hit.position))
 	want = clampf(want, 0.0, STOOP)
-	if want == stoop:
+	# (Not for what is there only for a moment, when brushing past the end of something.)
+	_low_for = _low_for + 1 if want > stoop else 0
+	if want == stoop or (want > stoop and _low_for < 4):
 		return
 	if want < stoop and test_move(global_transform, Vector3.UP * minf(stoop - want, 0.05)):
 		return
@@ -848,6 +893,43 @@ func _duck(delta: float) -> void:
 	var cap: CapsuleShape3D = _shape.shape
 	cap.height = TALL - stoop
 	_shape.position.y = cap.height * 0.5
+
+
+## How far on somebody who ducks gets: not into walls and furniture, whose insides look like low ceilings.
+func _way_ducked(way: Vector3) -> Vector3:
+	if way.length_squared() < 0.0004:
+		return Vector3.ZERO
+	if _low_shape == null:
+		_low_shape = CapsuleShape3D.new()
+		_low_shape.radius = 0.22
+		_low_shape.height = TALL - STOOP - 0.25
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _low_shape
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	var gone := Vector3.ZERO
+	# (Twice: along a wall if there is one in the way.)
+	for n in 2:
+		# (Its feet are 0.2 m up: the ground in tunnels is uneven.)
+		q.transform = Transform3D(Basis.IDENTITY, global_position + gone + Vector3.UP * (0.2 + _low_shape.height * 0.5))
+		q.motion = way
+		var part := space.cast_motion(q)
+		if part.is_empty():
+			return gone
+		gone += way * part[0]
+		if part[0] >= 1.0 or n == 1:
+			break
+		q.transform.origin += way * part[1]
+		q.motion = Vector3.ZERO
+		var rest := space.get_rest_info(q)
+		if rest.is_empty():
+			break
+		var nrm := Vector3(rest.normal.x, 0.0, rest.normal.z)
+		if nrm.length_squared() < 0.01:
+			break
+		way = (way * (1.0 - part[0])).slide(nrm.normalized())
+	return gone
 
 
 ## How deep the feet are under water. Also keeps the current, which carries swimmers along.

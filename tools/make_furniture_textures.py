@@ -5155,6 +5155,9 @@ SKINS2 = [
 ]
 
 
+DRAWN = {j[0] for j in justice_prints.PRINTS}
+
+
 def small(a, n):
     q = a.shape[0] // n
     return (a.reshape(n, q, n, q, 3).mean((1, 3)) + 0.5).astype(np.uint8)
@@ -5164,6 +5167,9 @@ def draw(name):
     """Red, green, blue and how much the tint applies, of a layer at 256 px."""
     c, r = mt.draw(next(j for j in SKINS + SKINS2 if j[0] == name))
     c = small(c.astype(float), SIZE)
+    # Drawn in flat colours already: lettering this small would be torn.
+    if name in DRAWN:
+        return np.dstack([c, small(r.astype(float), SIZE)[..., 2]])
     # Plain materials take the tint and become few flat colours; prints keep enough of them to be read.
     plain = r[..., 2].mean() > 200 and name not in farm_prints.PRINTS
     c = lowpoly.flat(c, 4, 1.0, 0.9) if plain else lowpoly.flat(c, 14, 0.25, 1.0, 9)
