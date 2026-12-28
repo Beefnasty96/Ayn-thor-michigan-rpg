@@ -110,6 +110,7 @@ static var _mall_sign: ShaderMaterial
 static var _mall_pane: ShaderMaterial
 static var _mcfatface: ShaderMaterial
 static var _camp: ShaderMaterial
+static var _camp_room: ShaderMaterial
 
 
 static func furniture_material() -> ShaderMaterial:
@@ -139,6 +140,15 @@ static func camp_material() -> ShaderMaterial:
 		_camp.shader = Shader.new()
 		_camp.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define ONE_SIDED")
 	return _camp
+
+
+## And for the inside of campers, tents and cabins.
+static func camp_room_material() -> ShaderMaterial:
+	if _camp_room == null:
+		_camp_room = mcfatface_material().duplicate()
+		_camp_room.shader = Shader.new()
+		_camp_room.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define INDOORS")
+	return _camp_room
 
 
 ## The names over the stores of a mall, see MallBuilder.Quads.

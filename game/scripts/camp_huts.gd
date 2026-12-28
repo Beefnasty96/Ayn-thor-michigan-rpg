@@ -24,7 +24,12 @@ func hut(x0: float, x1: float, z0: float, z1: float, f: float, high: float, rise
 			wall(gabled(w[3], w[4], f, top, rise) if w[5] else oblong(w[3], w[4], f, top), holes.get(w[0], []), thick, outside, within, trim, up))
 	box(x0 + 0.03, x1 - 0.03, -DEEP, f, z0 + 0.03, z1 - 0.03, CEMENT, SIDES)
 	bump(x0, x1, -DEEP * 0.5, f, z0, z1)
-	indoor(func(): flat(x0, x1, z0, z1, f, floor_))
+	indoor(func():
+		flat(x0, x1, z0, z1, f, floor_)
+		if ridge == "x":
+			ceiling(x0, x1, z0, z1, top, rise, within)
+		elif ridge == "z":
+			turn(0, 0, 0, 90.0, func(): ceiling(-z1, -z0, x0, x1, top, rise, within)))
 
 
 ## Round logs up a wall, in the same space as wall(), left out where the holes are.
@@ -270,7 +275,7 @@ func _c_cabin_mini() -> void:
 		_gas_lamp(-1.70, f + 0.75, 0.25)
 		_bulb(0.0, f + 3.2, -0.7)
 		box(-1.95, -1.90, f + 1.35, f + 1.75, -0.2, 0.2, Color(0.85, 0.84, 0.80, K.PAINT / 255.0)))
-	piece("chair", -1.25, f, 0.35, 90.0)
+	indoor(func(): piece("chair", -1.25, f, 0.35, 90.0))
 
 
 ## Two rooms and a screened porch, with a small kitchen and heat.
@@ -313,9 +318,9 @@ func _c_cabin_camper() -> void:
 		_gas_lamp(1.75, f + 0.76, 0.5)
 		for z: float in [0.3, -2.6]:
 			_bulb(0.0, f + 3.4, z))
-	piece("bk_footlocker", 0.75, f, -3.84, 0.0)
-	piece("wall_shelf", -1.2, f, 1.66, 180.0)
-	piece("trash_open", -2.2, f, 1.5, 180.0)
+	indoor(func(): piece("bk_footlocker", 0.75, f, -3.84, 0.0))
+	indoor(func(): piece("wall_shelf", -1.2, f, 1.66, 180.0))
+	indoor(func(): piece("trash_open", -2.2, f, 1.5, 180.0))
 
 
 ## Logs, a wood stove, bunks and a table, far from any wire.
@@ -362,8 +367,8 @@ func _c_cabin_log() -> void:
 			for q in 6:
 				turned(-0.8 + q * 0.31, 0.13, [Vector2(0.05, 1.661), Vector2(0.05, 1.80), Vector2(0.0, 1.80)], 8, _skin(FABRICS[q % 6], K.ENAMEL))
 			hold("kitchen shelf", 20, -0.95, 0.95, 1.6, 1.85, 0.0, 0.28, "wall_shelf")))
-	piece("crate_wood", -3.4, f, -0.35, 90.0)
-	piece("slat_box", 2.3, f, 2.44, 180.0)
+	indoor(func(): piece("crate_wood", -3.4, f, -0.35, 90.0))
+	indoor(func(): piece("slat_box", 2.3, f, 2.44, 180.0))
 
 
 ## A round tent with a wooden floor, a lattice wall and a clear dome on top.
@@ -390,12 +395,13 @@ func _c_yurt() -> void:
 		turn(sin(deg_to_rad(way)) * r, 0, cos(deg_to_rad(way)) * r, way, func():
 			wall(oblong(-wide * 0.5, wide * 0.5, f, f + high), holes, 0.06, cloth, Color(0.78, 0.74, 0.64, K.CANE / 255.0), PINE, false, 0.05))
 	# The roof, and its poles.
+	var out := r / cos(PI / n)           # where two walls meet
 	turned(0, 0, [Vector2(r + 0.32, f + high - 0.18), Vector2(r + 0.30, f + high + 0.02), Vector2(0.62, f + high + 1.32)], n, Color(0.76, 0.72, 0.62, K.CLOTH / 255.0))
 	turned(0, 0, [Vector2(0.62, f + high + 1.32), Vector2(0.40, f + high + 1.50), Vector2(0.0, f + high + 1.56)], n, Color(0.66, 0.74, 0.78, K.PLASTIC / 255.0))
 	for q in n:
 		var a := TAU * (q + 0.5) / n
 		var b := TAU * (q + 1.5) / n
-		var p := [Vector3(cos(a) * r, f + high, sin(a) * r), Vector3(cos(b) * r, f + high, sin(b) * r), Vector3(cos(b) * 0.6, f + high + 1.28, sin(b) * 0.6), Vector3(cos(a) * 0.6, f + high + 1.28, sin(a) * 0.6)]
+		var p := [Vector3(cos(a) * out, f + high, sin(a) * out), Vector3(cos(b) * out, f + high, sin(b) * out), Vector3(cos(b) * 0.6, f + high + 1.28, sin(b) * 0.6), Vector3(cos(a) * 0.6, f + high + 1.28, sin(a) * 0.6)]
 		var m := (a + b) * 0.5
 		indoor(func():
 			quad(p[0], p[1], p[2], p[3], Vector3(-cos(m) * 0.5, -1.0, -sin(m) * 0.5).normalized(), Color(0.82, 0.79, 0.70, K.CLOTH / 255.0), Vector2.ZERO, Vector2(1.3, 0), Vector2(0.9, 2.7), Vector2(0.4, 2.7))
@@ -411,7 +417,7 @@ func _c_yurt() -> void:
 		_stove_wood(-1.75, f, -1.75, 45.0, 0.62)
 		_table_in(-0.35, 0.25, f, 0.0)
 		_gas_lamp(-0.1, f + 0.76, 0.3))
-	piece("footlocker", -2.35, f, 0.95, 105.0)
+	indoor(func(): piece("footlocker", -2.35, f, 0.95, 105.0))
 
 
 # ------------------------------------------------------------------ at the entrance
@@ -449,9 +455,9 @@ func _c_office() -> void:
 		print_front(-2.3, -1.0, 1.0, 2.0, -w + 0.12, print_of(K.MAP))
 		print_front(1.0, 2.2, 1.2, 2.0, -w + 0.12, print_of(K.PINBOARD))
 		_bulb(0, top - 0.01, 0))
-	piece("file_4", 0.35, f, -w + 0.13, 0.0)
-	piece("key_cabinet", -0.7, f, -w + 0.13, 0.0)
-	piece("office_chair", 0.9, f, 0.9, 200.0)
+	indoor(func(): piece("file_4", 0.35, f, -w + 0.13, 0.0))
+	indoor(func(): piece("key_cabinet", -0.7, f, -w + 0.13, 0.0))
+	indoor(func(): piece("office_chair", 0.9, f, 0.9, 200.0))
 
 
 ## The camp store: ice, firewood, marshmallows.
@@ -503,7 +509,7 @@ func _c_store() -> void:
 			hold("cash register", 12, -0.2, 0.25, 0.96, 1.28, 0.1, 0.44, "file_box"))
 		for x: float in [-2.0, 2.0]:
 			_bulb(x, top - 0.01, 0.2))
-	piece("fridge_drinks", 3.5, f, -2.86, 0.0)
+	indoor(func(): piece("fridge_drinks", 3.5, f, -2.86, 0.0))
 
 
 ## A roof on posts over tables.

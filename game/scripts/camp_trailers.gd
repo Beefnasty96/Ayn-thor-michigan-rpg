@@ -369,7 +369,7 @@ func _c_popup() -> void:
 		# The beds pulled out at both ends, under slopes of cloth.
 		box(minf(s * 1.80, s * 3.15), maxf(s * 1.80, s * 3.15), 1.06, 1.12, -half + 0.04, half - 0.04, TRIM)
 		bump(minf(s * 1.80, s * 3.15), maxf(s * 1.80, s * 3.15), 1.02, 1.12, -half, half)
-		var outline := [Vector2(1.80, 1.12), Vector2(3.15, 1.12), Vector2(2.98, 1.78), Vector2(1.80, 2.62)]
+		var outline := [Vector2(1.72, 1.12), Vector2(3.15, 1.12), Vector2(2.98, 1.78), Vector2(1.72, 2.66)]
 		for z: float in [half - 0.03, -half + 0.03]:
 			var points := outline.map(func(p): return Vector3(p.x * s, p.y, z))
 			var uv := outline.map(func(p): return p)
@@ -397,6 +397,8 @@ func _c_popup() -> void:
 		var z := -half + T_WALL
 		flat(-1.78, 1.78, -half, half, f, FLOORING)
 		flat(-1.8, 1.8, -half, half, 2.59, LINING, false)
+		for s: float in [-1.0, 1.0]:
+			flat(-1.8, 1.8, minf(s * half, s * (half - T_WALL)), maxf(s * half, s * (half - T_WALL)), 1.12, TRIM)
 		for s: float in [-1.0, 1.0]:
 			_mattress(minf(s * 1.74, s * 3.05), maxf(s * 1.74, s * 3.05), 1.12, -half + 0.08, half - 0.08, 2, false, _skin(FABRICS[1] if s > 0.0 else FABRICS[2], K.QUILT))
 		_built_in(-0.45, 1.00, f, f + 0.84, z, z + 0.50, 3, "camper kitchen cupboard", 80)

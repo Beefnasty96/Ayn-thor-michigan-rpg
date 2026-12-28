@@ -478,6 +478,14 @@ func _views(c: int, args: Dictionary) -> void:
 		var box := CampModels.of(it.name).box
 		var far := box.size.length() * 0.75 + 1.2
 		await _view(there * (Vector3(box.get_center().x + far * 0.45, 1.75, box.end.z + far * 0.8)), there * box.get_center(), "%s_%s.png" % [path, it.name])
+		if args.has("inside") and not CampModels.of(it.name).doors.is_empty():
+			# From just inside the door to the farther end.
+			var d: Dictionary = CampModels.of(it.name).doors[0]
+			var door: Vector3 = (d.at as Transform3D) * Vector3(d.size.x * 0.5, 0.0, 0.0)
+			var mid := box.get_center()
+			var end := box.position.x if door.x > mid.x else box.end.x
+			var eye := door + Vector3(signf(door.x - end) * 0.3, 1.62, -0.45)
+			await _view(there * eye, there * Vector3(end, eye.y - 0.75, lerpf(door.z, box.position.z, 0.6)), "%s_%s_inside.png" % [path, it.name])
 
 
 ## With and without the campground, by turns.

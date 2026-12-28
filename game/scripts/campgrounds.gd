@@ -959,7 +959,7 @@ static func show(node: Node3D, made: Dictionary, road_material: Material, sign_m
 		var mi := MeshInstance3D.new()
 		mi.mesh = r[0]
 		mi.transform = r[1]
-		mi.material_override = look
+		mi.material_override = WorldAssets.camp_room_material()
 		mi.visibility_range_end = CampModels.ROOM
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hold.add_child(mi)

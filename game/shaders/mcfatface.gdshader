@@ -2,8 +2,11 @@
 // furniture's textures in the sun, and signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
 // or 1 for the weed shops' own sheet, see furniture.gdshader.
 // ONE_SIDED (see WorldAssets.camp_material): faces show only from the front, for what is on campgrounds.
+// INDOORS: the same for the inside of campers, tents and cabins, lit like the rooms of houses and not by the sun.
 shader_type spatial;
-#ifdef ONE_SIDED
+#ifdef INDOORS
+render_mode cull_back, ambient_light_disabled;
+#elif defined(ONE_SIDED)
 render_mode cull_back;
 #else
 render_mode cull_disabled;
@@ -19,8 +22,14 @@ uniform sampler2DArray weed_color : filter_linear_mipmap_anisotropic, repeat_ena
 varying flat int v_layer;
 varying flat vec3 v_skin;
 varying flat float v_glow;
+#ifdef INDOORS
+varying vec3 v_way;                 // which way the surface faces in the world
+#endif
 
 void vertex() {
+#ifdef INDOORS
+	v_way = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+#endif
 	v_layer = layer_of(COLOR);
 	if (COLOR.a > 0.998) {
 		v_layer = WEED_SHEET + min(int(COLOR.r * 255.0 + 0.5), WEED.length() - 1);
@@ -34,6 +43,9 @@ void vertex() {
 }
 
 #define SHINE 0.3
+#ifdef INDOORS
+#define NO_SUN
+#endif
 #include "res://shaders/sunlight.gdshaderinc"
 
 void fragment() {
@@ -50,6 +62,12 @@ void fragment() {
 	c = pow(c, vec3(2.2));
 	ALBEDO = c;
 	EMISSION = c * v_glow;
+#ifdef INDOORS
+	// The room light of furniture.gdshader.
+	vec3 n = normalize(v_way);
+	float base = n.y > 0.0 ? mix(0.76, 1.0, n.y) : mix(0.76, 0.42, -n.y);
+	EMISSION += c * vec3(1.0, 0.93, 0.82) * base * (1.0 + 0.16 * dot(n, normalize(vec3(0.8, 0.0, 0.5))));
+#endif
 	ROUGHNESS = clamp(v_skin.z + 0.15, 0.3, 1.0);
 	SPECULAR = 0.3;
 }

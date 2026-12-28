@@ -409,6 +409,17 @@ func gable(x0: float, x1: float, z0: float, z1: float, y: float, rise: float, ov
 		solid.append_array([at * p[0], at * p[1], at * p[2], at * p[0], at * p[2], at * p[3]])
 
 
+## What one sees of such a roof from the room under it.
+func ceiling(x0: float, x1: float, z0: float, z1: float, y: float, rise: float, col: Color) -> void:
+	var mid := (z0 + z1) * 0.5
+	var half := (z1 - z0) * 0.5
+	var slope := Vector2(half, rise).length()
+	for s: float in [-1.0, 1.0]:
+		var low := y - 0.012
+		quad(Vector3(x0, low, mid + s * half), Vector3(x1, low, mid + s * half), Vector3(x1, low + rise, mid), Vector3(x0, low + rise, mid), Vector3(0.0, -half, -s * rise).normalized(), col,
+			Vector2(0.0, x0), Vector2(0.0, x1), Vector2(slope, x1), Vector2(slope, x0))
+
+
 ## A roof that slopes to all four sides.
 func hip(x0: float, x1: float, z0: float, z1: float, y: float, rise: float, over: float, col: Color, under: Color) -> void:
 	var a := Vector2(x0 - over, z0 - over)
@@ -845,7 +856,9 @@ func _cabin_tent(half: Vector2, walls: float, rise: float, door_x: float, cloth:
 		turn(s * half.x, 0, 0, s * 90.0, func(): wall(oblong(-half.y, half.y, 0.0, walls), [{"x0": -0.45, "x1": 0.45, "y0": 0.95, "y1": 1.55}], t, _dim(cloth, 0.94), within, _dim(cloth, 0.6), false, 0.03))
 	# The roof runs from front to back.
 	turn(0, 0, 0, 90.0, func(): gable(-half.y, half.y, -half.x, half.x, walls, rise, 0.18, _dim(cloth, 1.12), within, 0.22, 0.015))
-	flat(-half.x, half.x, -half.y, half.y, 0.025, Color(0.32, 0.36, 0.34, K.CLOTH / 255.0))
+	indoor(func():
+		flat(-half.x, half.x, -half.y, half.y, 0.025, Color(0.32, 0.36, 0.34, K.CLOTH / 255.0))
+		turn(0, 0, 0, 90.0, func(): ceiling(-half.y, half.y, -half.x, half.x, walls, rise, _dim(within, 1.08))))
 	bump(-half.x, half.x, -0.05, 0.025, -half.y, half.y)
 	detail(true)
 	for x: float in [-half.x, half.x]:
@@ -949,7 +962,7 @@ func _c_tent_wall() -> void:
 		_duffel(1.45, 0.45, 90.0, FABRICS[2])
 		_gas_lamp(0.0, 0.03, -2.05))
 	rod(Vector3(-1.42, 1.0, 1.55), Vector3(-1.42, 3.1, 1.55), 0.06, IRON, 8)
-	piece("footlocker", 1.55, 0.025, 1.6, -90.0)
+	indoor(func(): piece("footlocker", 1.55, 0.025, 1.6, -90.0))
 
 
 ## What a storm or somebody in a hurry left of a tent.
