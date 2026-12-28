@@ -479,6 +479,7 @@ and in through the back doors. Pictures: `-- --trim=views --shot=PREFIX [--what=
 
 ## Trees
 
+![Before and after](docs/screenshots/trees/before_after.jpg)
 ![All kinds](docs/screenshots/trees/all_kinds.jpg)
 
 ## Tree houses
@@ -506,11 +507,14 @@ Few back yards have a tree house, and now and then there is one out in the woods
 
 ![Before and after: streets and woods](docs/screenshots/lowpoly/streets_and_woods.jpg)
 ![Before and after: water and town](docs/screenshots/lowpoly/water_and_town.jpg)
+![Ground textures](docs/screenshots/lowpoly/ground.jpg)
 
 The world is a low poly, stylized version of the real one: the same map, in flat colors and plain shapes. New things should follow this.
 
-* **Ground and water** have no textures. They are drawn as triangles of one color each (`facet()` in `game/shaders/facets.gdshaderinc`); the colors come from `tools/make_ground.py`.
-* **Trees** are solid shapes, near and far (`tools/trees/crowns.py`). Nothing on them is cut out of a picture, which is what made woods expensive.
+* **Ground** has drawn textures (`tools/make_ground.py`): every blade, leaf and stone is a small flat shape with a light and a dark side.
+  Kinds of ground meet in a crisp, uneven line, and far away only their color is drawn (`game/shaders/terrain.gdshader`).
+* **Water** is made of flat triangles (`facet()` in `game/shaders/facets.gdshaderinc`).
+* **Trees** are not low poly: the detailed ones looked better.
 * **Walls, floors, roofs and furniture** keep their patterns, but drawn in a few flat colors: the tools run every texture through `flat()` in `tools/lowpoly.py`.
   There are no relief textures any more; the alpha of a texture says how much of the game's tint applies.
 * **In shaders:** `surface_at(layer, size, tint, uv, dx, dy)` gives the color of a surface, `facet_normal(at)` a flat normal for each triangle.
@@ -558,7 +562,7 @@ The world is a low poly, stylized version of the real one: the same map, in flat
   a few small ones 5), each shrub 5, and there are 12 dead ones. Region, wetness and the map's land cover decide what grows
   where: oaks and hickories in the dry south, maple, beech and hemlock farther north, spruce, fir and cedar in the wet
   Upper Peninsula, aspen stands, floodplains, bogs, orchards with one fruit, streets with one kind. Most ashes and a quarter of the elms in the woods are dead.
-  Within 36 m a tree has branches with solid clumps of leaves on them; farther away it is one closed shape of 36 triangles.
+  Within 36 m a tree is a real model with leaves on branch tips; farther away it is a picture of the same model on 6 triangles.
   `cd tools/trees && python3 build.py` makes everything again in two minutes (needs numpy, numba, scipy, pillow).
   `-- --trees=cost --views=FILE` measures what they cost, `-- --trees=views --views=FILE --shot=DIR` takes pictures (see `tree_test.gd`).
 * **Roads lie flush in the ground** (`game/scripts/ground_drape.gd`): roads, sidewalks and paths are

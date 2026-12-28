@@ -1,9 +1,9 @@
 class_name GroundPaint
 extends RefCounted
-## Chooses the kind of ground (GroundLayers) for every land cover cell of a tile: what the map says
+## Chooses a ground texture (GroundLayers) for every land cover cell of a tile: what the map says
 ## the ground is (tools/ground.py), varied the way it varies outside. Forests change between
 ## leaf litter, ferns, needles and moss; farm land is cut into fields with a crop each.
-## The terrain shader draws them as flat triangles.
+## The terrain shader blends between the cells.
 
 const G = preload("res://scripts/ground_layers.gd")
 
@@ -156,13 +156,13 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 	return out
 
 
-## The colours of layers(), for the terrain shader. Alpha: has rows, see there.
+## layers() for the terrain shader: the colour of each cell from afar, and its number in alpha.
 static func picture(layers: PackedByteArray, m: int) -> Image:
 	var paint := PackedInt32Array()
 	paint.resize(256)
 	for k in 256:
 		var c: Color = G.COLORS[mini(k & 63, G.COLORS.size() - 1)]
-		c.a = 0.0 if c.a < 0.5 else 1.0 if k & TURNED else 0.5
+		c.a8 = k
 		paint[k] = c.to_abgr32()
 	var out := PackedInt32Array()
 	out.resize(layers.size())

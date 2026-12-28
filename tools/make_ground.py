@@ -1,444 +1,449 @@
 #!/usr/bin/env python3
-"""Finds the colours of the game's grounds: grass, forest floor, fields, sand, rock, mud, asphalt ...
+"""Draws the game's ground textures: grass, forest floor, fields, sand, rock, mud, asphalt ...
 
-The ground is low poly like everything else (lowpoly.py): flat triangles without a texture. Each kind is still drawn here
-as it looks from close by, and the game gets the colour this has on the whole. Output:
+In the look of the game (lowpoly.py) nothing here is grain or noise: every blade, leaf and stone is a small flat shape
+with a light and a dark side, a few times larger than life, on ground of one or two plain colours. All tile seamlessly.
 
+  game/textures/ground.jpg            6 x 6 grid of 512 px layers, at most 48 pixels per foot
   game/scripts/ground_layers.gd       layer numbers and colours for GDScript
   game/shaders/ground_layers.gdshaderinc  the same for the shaders
 
   python3 tools/make_ground.py [--sheet sheet.jpg] [--only name,name]
 """
 import argparse
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy import ndimage
+from scipy.spatial import Delaunay
 
-from make_textures import N, ROOT, Tex, step, voronoi
-
-COLS = 6
-UP = 2                                       # strokes are drawn at twice the size, then reduced
-
-
-# ------------------------------------------------------------------ helpers
-
-def base(t, color, light=0.10, size=0.6, hue=0.018):
-    """Plain ground: soft patches and fine grain around a colour."""
-    a, b, g = t.noise(size, 1.6), t.noise(size * 1.7, 1.8), t.noise(0.03, 0.8)
-    t.c = np.array(color)[None, None] * (1 + light * a + light * 0.8 * g)[..., None]
-    t.c[..., 0] *= 1 + hue * b
-    t.c[..., 2] *= 1 - hue * b
-    t.h = a * 0.01 + g * 0.002
+ROOT = Path(__file__).resolve().parent.parent / "game"
+N = 512
+COLS, ROWS = 6, 6
+SIZE = 4                                     # meters that a layer covers; 1000 is a multiple, so tiles of the map meet without a seam
+UP = 3                                       # drawn at three times the size, then reduced
+CALM = 0.80                                  # large lit areas look stronger than the same colour in small
+SUN = np.array([-0.6, -0.8])                 # where the light comes from in the picture
 
 
-def strokes(t, count, length, width, colors, spread=np.pi, way=0.0, bend=0.5, where=None, taper=True, dark=0.55):
-    """Blades, needles, twigs: `count` bent strokes. Later ones lie on top and are lighter.
-    length, width: (low, high) in meters. where: keep only strokes starting where this is > 0."""
-    s = N * UP
-    im = Image.fromarray((np.clip(t.c, 0, 1) * 255).astype(np.uint8)).resize((s, s), Image.BILINEAR)
-    d = ImageDraw.Draw(im)
-    k = s / t.w
-    rng = t.rng
-    p = rng.random((count, 2)) * s
-    if where is not None:
-        i = (p / UP).astype(int) % N
-        p = p[where[i[:, 1], i[:, 0]] > 0]
-        count = len(p)
-    ang = way + rng.uniform(-spread, spread, count)
-    ln = rng.uniform(*length, count) * k
-    wd = np.maximum(rng.uniform(*width, count) * k, 1.0)
-    cv = rng.normal(0, bend, count)
-    pal = np.array(colors, float)
-    col = pal[rng.integers(0, len(pal), count)] * rng.normal(1.0, 0.10, (count, 1))
-    col *= np.linspace(dark, 1.12, count)[:, None]
-    col = (np.clip(col, 0, 1) * 255).astype(int)
-    for q in range(count):
-        x, y = p[q]
-        a, L, w = ang[q], ln[q], wd[q]
-        m = (x + np.cos(a) * L * 0.5, y + np.sin(a) * L * 0.5)
-        a2 = a + cv[q]
-        e = (m[0] + np.cos(a2) * L * 0.5, m[1] + np.sin(a2) * L * 0.5)
-        c = tuple(col[q])
-        nx, ny = -np.sin(a) * w / 2, np.cos(a) * w / 2
-        lo_x, hi_x = min(x, e[0], m[0]) - w, max(x, e[0], m[0]) + w
-        lo_y, hi_y = min(y, e[1], m[1]) - w, max(y, e[1], m[1]) + w
-        for ox in ([0, s] if lo_x < 0 else [0, -s] if hi_x > s else [0]):
-            for oy in ([0, s] if lo_y < 0 else [0, -s] if hi_y > s else [0]):
-                if taper:
-                    d.polygon([(x + nx + ox, y + ny + oy), (m[0] + nx * .8 + ox, m[1] + ny * .8 + oy), (e[0] + ox, e[1] + oy),
-                               (m[0] - nx * .8 + ox, m[1] - ny * .8 + oy), (x - nx + ox, y - ny + oy)], fill=c)
-                else:
-                    d.line([(x + ox, y + oy), (m[0] + ox, m[1] + oy), (e[0] + ox, e[1] + oy)], fill=c, width=int(w + 0.5))
-    t.c = np.asarray(im.resize((N, N), Image.LANCZOS)).astype(float) / 255
+class Ground:
+    """A square of ground, `size` meters wide. Everything drawn over one edge comes in again at the other."""
+
+    def __init__(self, name, size, color):
+        self.size, self.k = size, N * UP / size
+        self.rng = np.random.default_rng(zlib.crc32(name.encode()))
+        self.im = Image.new("RGB", (N * UP, N * UP), rgb(color))
+        self.d = ImageDraw.Draw(self.im)
+
+    def shape(self, p, color):
+        """A polygon (meters) of one colour."""
+        lo, hi = p.min(0), p.max(0)
+        for ox in (-self.size, 0, self.size):
+            for oy in (-self.size, 0, self.size):
+                if hi[0] + ox > 0 and lo[0] + ox < self.size and hi[1] + oy > 0 and lo[1] + oy < self.size:
+                    self.d.polygon([((x + ox) * self.k, (y + oy) * self.k) for x, y in p], fill=rgb(color))
+
+    def spots(self, count, where=None):
+        """Places all over it, about as far from each other. where: function of (x, y) that says how likely."""
+        n = max(1, round(count ** 0.5))
+        p = (np.stack(np.meshgrid(np.arange(n), np.arange(n)), -1).reshape(-1, 2) + self.rng.uniform(0.02, 0.98, (n * n, 2))) * self.size / n
+        self.rng.shuffle(p)
+        return p if where is None else p[[self.rng.random() < where(*q) for q in p]]
+
+    def patches(self, share, across, seed=0):
+        """-> function for spots(): 1 in clumps about `across` meters wide that cover `share` of the ground, else 0."""
+        rng = np.random.default_rng(seed + 7)
+        m = max(2, round(self.size / across))
+        g = rng.random((m, m))
+
+        def at(x, y):
+            u, v = x / self.size * m, y / self.size * m
+            i, j = int(u), int(v)
+            f, h = u - i, v - j
+            q = (g[j % m, i % m] * (1 - f) + g[j % m, (i + 1) % m] * f) * (1 - h) + (g[(j + 1) % m, i % m] * (1 - f) + g[(j + 1) % m, (i + 1) % m] * f) * h
+            return float(q > 1 - share * 0.6 - 0.2)
+        return at
+
+    # -------------------------------------------------------------- what lies and grows on it
+
+    def facets(self, colors, across, light=0.05):
+        """The ground itself: triangles that are turned a little to or from the light."""
+        p = self.spots((self.size / across) ** 2)
+        all_p = np.concatenate([p + (ox * self.size, oy * self.size) for ox in (-1, 0, 1) for oy in (-1, 0, 1)])
+        own = {}
+        for t in Delaunay(all_p).simplices:
+            q = all_p[t]
+            m = q.mean(0)
+            if not (-across < m[0] < self.size + across and -across < m[1] < self.size + across):
+                continue
+            key = tuple(np.round((m % self.size) * 1000).astype(int) // 3)
+            if key not in own:
+                own[key] = np.array(colors[self.rng.integers(len(colors))]) * (1 + self.rng.uniform(-light, light))
+            if (0 <= m[0] < self.size and 0 <= m[1] < self.size):
+                self.shape(q, own[key])
+
+    def tufts(self, count, length, width, colors, blades=(3, 6), where=None, lean=None, fan=0.65):
+        """Grass: blades that spread from one root, each half light and half dark."""
+        for q in self.spots(count, where):
+            way = self.rng.uniform(0, 2 * np.pi) if lean is None else lean + self.rng.normal(0, 0.25)
+            c = np.array(colors[self.rng.integers(len(colors))]) * self.rng.uniform(0.93, 1.07)
+            n = self.rng.integers(*blades)
+            for a in np.linspace(-fan, fan, n) if n > 1 else [0.0]:
+                a += way + self.rng.normal(0, 0.12)
+                self.blade(q, a, self.rng.uniform(*length) * (1 - 0.25 * abs(a - way) / max(fan, 0.1)), width, c)
+
+    def blade(self, q, a, long, width, c):
+        d, s = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+        lit = 1.0 + 0.14 * np.sign(s @ SUN)
+        mid = q + d * long * 0.35
+        self.shape(np.array([q, mid + s * width / 2, q + d * long]), c * lit)
+        self.shape(np.array([q, mid - s * width / 2, q + d * long]), c * (2 - lit))
+
+    def leaves(self, count, size, colors, where=None, wide=0.55):
+        """Fallen leaves: pointed at both ends, folded along the middle, with a shadow."""
+        for q in self.spots(count, where):
+            a, r = self.rng.uniform(0, 2 * np.pi), self.rng.uniform(*size)
+            d, s = np.array([np.cos(a), np.sin(a)]) * r, np.array([-np.sin(a), np.cos(a)]) * r * wide
+            c = np.array(colors[self.rng.integers(len(colors))]) * self.rng.uniform(0.92, 1.08)
+            lit = 1.0 + 0.12 * np.sign(s @ SUN)
+            half = lambda k: np.array([q - d, q - d * 0.35 + s * k, q + d * 0.35 + s * k * 0.85, q + d])
+            self.shade(np.concatenate([half(1), half(-1)[::-1]]), r * 0.22)
+            self.shape(half(1), c * lit)
+            self.shape(half(-1), c * (2 - lit))
+
+    def shade(self, p, far, dark=0.72):
+        """The shadow of a shape on what is drawn so far."""
+        p = p - SUN * far
+        q = np.round(p[len(p) // 2] % self.size * self.k).astype(int) % (N * UP)
+        self.shape(p, np.array(self.im.getpixel((int(q[0]), int(q[1])))) / 255 * dark)
+
+    def stones(self, count, size, colors, where=None):
+        """Stones with a lit top and a dark side."""
+        for q in self.spots(count, where):
+            n, r = self.rng.integers(5, 8), self.rng.uniform(*size)
+            a = np.sort(np.arange(n) + self.rng.uniform(-0.25, 0.25, n)) * 2 * np.pi / n + self.rng.uniform(0, 7)
+            p = np.stack([np.cos(a), np.sin(a) * self.rng.uniform(0.65, 1.0)], 1) * r * self.rng.uniform(0.85, 1.1, (n, 1))
+            c = np.array(colors[self.rng.integers(len(colors))]) * self.rng.uniform(0.92, 1.08)
+            self.shade(q + p, r * 0.25)
+            top = p * 0.55 + SUN * r * 0.12
+            for i in range(n):
+                j = (i + 1) % n
+                out = p[i] + p[j]
+                self.shape(q + np.array([p[i], p[j], top[j], top[i]]), c * (0.94 + 0.13 * (out @ SUN) / np.linalg.norm(out)))
+            self.shape(q + top, c * 1.06)
+
+    def flowers(self, count, size, colors, where=None):
+        for q in self.spots(count, where):
+            r = self.rng.uniform(*size)
+            a = np.arange(5) * 2 * np.pi / 5 + self.rng.uniform(0, 7)
+            c = np.array(colors[self.rng.integers(len(colors))])
+            self.shade(q + np.stack([np.cos(a), np.sin(a)], 1) * r, r * 0.3)
+            for i in range(5):
+                b = np.array([a[i] - 0.5, a[i], a[i] + 0.5])
+                self.shape(q + np.concatenate([[[0, 0]], np.stack([np.cos(b), np.sin(b)], 1) * r * np.array([[0.7], [1.0], [0.7]])]), c * (0.95 + 0.08 * (i % 2)))
+            self.shape(q + np.stack([np.cos(a), np.sin(a)], 1) * r * 0.28, (0.80, 0.62, 0.20))
+
+    def sticks(self, count, length, width, colors, where=None, way=None):
+        """Twigs, straw and needles."""
+        for q in self.spots(count, where):
+            a = self.rng.uniform(0, 2 * np.pi) if way is None else way + self.rng.normal(0, 0.2)
+            d = np.array([np.cos(a), np.sin(a)]) * self.rng.uniform(*length) / 2
+            s = np.array([-d[1], d[0]]) / np.linalg.norm(d) * width / 2
+            self.shape(np.array([q - d - s, q + d - s * 0.5, q + d + s * 0.5, q - d + s]), np.array(colors[self.rng.integers(len(colors))]) * self.rng.uniform(0.92, 1.08))
+
+    def ferns(self, count, length, colors, where=None):
+        for q in self.spots(count, where):
+            c = np.array(colors[self.rng.integers(len(colors))])
+            for a in np.arange(5) * 2 * np.pi / 5 + self.rng.uniform(0, 7):
+                long = self.rng.uniform(*length)
+                d, s = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+                lit = 1.0 + 0.13 * np.sign(s @ SUN)
+                for t in np.linspace(0.15, 0.9, 7):
+                    w = long * 0.30 * (1.05 - t)
+                    root = q + d * long * t
+                    for k in (1, -1):
+                        self.shape(np.array([root - d * long * 0.05, root + s * k * w + d * long * 0.07, root + d * long * 0.06]), c * (lit if k > 0 else 2 - lit))
+
+    def cracks(self, count, steps, stride, width, color):
+        for q in self.spots(count):
+            a = self.rng.uniform(0, 2 * np.pi)
+            for i in range(steps):
+                b = a + self.rng.normal(0, 0.6)
+                e = q + np.array([np.cos(b), np.sin(b)]) * stride * self.rng.uniform(0.6, 1.3)
+                s = np.array([q[1] - e[1], e[0] - q[0]]) / np.linalg.norm(e - q) * width / 2 * (1 - i / steps * 0.6)
+                self.shape(np.array([q - s, e - s * 0.8, e + s * 0.8, q + s]), color)
+                q = e
+
+    def rows(self, period, share, color, wave=0.0, step=0.25):
+        """Stripes from top to bottom, with an uneven edge."""
+        n, m = round(self.size / period), round(self.size / step)
+        for i in range(n):
+            l, r = self.rng.uniform(-wave, wave, m), self.rng.uniform(-wave, wave, m)
+            for j in range(m):
+                x, h = i * period, (j + 1) % m
+                self.shape(np.array([[x + l[j], j * step], [x + period * share + r[j], j * step], [x + period * share + r[h], (j + 1) * step], [x + l[h], (j + 1) * step]]), color)
 
 
-def leaves(t, count, size, colors, long=1.6, shadow=0.35, where=None, dark=0.7):
-    """Fallen leaves, petals, chips: small ellipses with a midrib and a shadow."""
-    s = N * UP
-    im = Image.fromarray((np.clip(t.c, 0, 1) * 255).astype(np.uint8)).resize((s, s), Image.BILINEAR)
-    d = ImageDraw.Draw(im, "RGBA")
-    k = s / t.w
-    rng = t.rng
-    pal = np.array(colors, float)
-    u = np.linspace(0, 2 * np.pi, 9)[:-1]
-    for q in range(count):
-        x, y = rng.random(2) * s
-        if where is not None and where[int(y / UP) % N, int(x / UP) % N] <= 0:
-            continue
-        r = rng.uniform(*size) * k / 2
-        a = rng.uniform(0, 2 * np.pi)
-        ex, ey = np.cos(u) * r * long, np.sin(u) * r
-        px, py = ex * np.cos(a) - ey * np.sin(a), ex * np.sin(a) + ey * np.cos(a)
-        c = pal[rng.integers(len(pal))] * rng.normal(1, 0.10) * (dark + (1.1 - dark) * q / count)
-        c = tuple((np.clip(c, 0, 1) * 255).astype(int))
-        for ox in ([0, s] if x < r * 2 else [0, -s] if x > s - r * 2 else [0]):
-            for oy in ([0, s] if y < r * 2 else [0, -s] if y > s - r * 2 else [0]):
-                if shadow:
-                    d.polygon(list(zip(px + x + ox + r * 0.25, py + y + oy + r * 0.35)), fill=(0, 0, 0, int(255 * shadow)))
-                d.polygon(list(zip(px + x + ox, py + y + oy)), fill=c)
-                d.line([(x + ox - np.cos(a) * r * long, y + oy - np.sin(a) * r * long), (x + ox + np.cos(a) * r * long, y + oy + np.sin(a) * r * long)],
-                       fill=tuple(int(v * 0.75) for v in c), width=1)
-    t.c = np.asarray(im.resize((N, N), Image.LANCZOS)).astype(float) / 255
+def rgb(c):
+    return tuple(int(v) for v in np.clip(np.asarray(c) * 255 + 0.5, 0, 255))
 
 
-def stones(t, count, colors, gap=0.12, light=0.10, cover=None, dark=(0.16, 0.13, 0.10)):
-    """Rounded stones, fitted together, shaded from the light and dark in between."""
-    ids, d = voronoi(t, count, relax=1)
-    r = np.sqrt(t.w * t.hm / count) / 2
-    pal = np.array(colors, float)
-    n = count
-    col = pal[t.rng.integers(0, len(pal), n)] * t.rng.normal(1, light, (n, 1))
-    inside = step(gap * r * 0.6, gap * r * 1.6, d + t.noise(0.03, 1.2) * r * 0.05)
-    if cover is not None:
-        inside = inside * (t.rng.random(n) < cover)[ids]
-    dome = np.sqrt(np.clip(np.minimum(d / r, 1), 0, 1))
-    gy, gx = np.gradient(ndimage.gaussian_filter(dome, 1.5, mode="wrap"))
-    lit = 1 + np.clip((-gx * 0.6 - gy * 0.8) * -6, -0.35, 0.30)
-    c = col[ids] * (0.62 + 0.42 * dome)[..., None] * lit[..., None] * (1 + 0.06 * t.noise(0.02, 0.8))[..., None]
-    under = t.c * (1 - 0.35 * step(gap * r * 2.5, 0, d) * (1 if cover is None else 0))[..., None] if cover is not None else np.array(dark) * np.ones_like(t.c)
-    t.c = under * (1 - inside[..., None]) + c * inside[..., None]
-    return inside
+# ------------------------------------------------------------------ colours
 
-
-def patches(t, size, lo, hi, beta=1.6):
-    return step(lo, hi, t.noise(size, beta))
-
-
-def mix(t, k, color):
-    t.c = t.c * (1 - k[..., None]) + (np.array(color) * np.ones_like(t.c)) * k[..., None]
-
-
-GREEN = [(0.33, 0.45, 0.17), (0.38, 0.50, 0.20), (0.29, 0.41, 0.15), (0.43, 0.52, 0.24)]
-STRAW = [(0.62, 0.56, 0.33), (0.55, 0.50, 0.29), (0.68, 0.61, 0.38)]
-LITTER = [(0.45, 0.33, 0.21), (0.52, 0.39, 0.25), (0.37, 0.27, 0.18), (0.57, 0.45, 0.30), (0.46, 0.30, 0.18), (0.44, 0.37, 0.28)]
+GREEN = [(0.34, 0.47, 0.17), (0.38, 0.52, 0.19), (0.31, 0.43, 0.16), (0.43, 0.55, 0.22)]
+STRAW = [(0.64, 0.57, 0.33), (0.57, 0.51, 0.29), (0.70, 0.62, 0.38)]
+LITTER = [(0.52, 0.36, 0.20), (0.60, 0.43, 0.24), (0.43, 0.29, 0.17), (0.66, 0.49, 0.29), (0.54, 0.31, 0.17)]
+PEBBLES = [(0.55, 0.53, 0.50), (0.64, 0.59, 0.52), (0.46, 0.45, 0.45), (0.57, 0.46, 0.38), (0.70, 0.67, 0.61)]
+EARTH = [(0.45, 0.34, 0.23), (0.48, 0.37, 0.25)]
 
 
 # ------------------------------------------------------------------ grass
 
-def meadow(t):
-    base(t, (0.24, 0.27, 0.12), 0.2)
-    strokes(t, 9000, (0.10, 0.26), (0.006, 0.012), GREEN + STRAW[:2] + [(0.47, 0.50, 0.24)], dark=0.45)
+def meadow(g):
+    g.facets([(0.33, 0.41, 0.16), (0.35, 0.43, 0.17)], 0.5)
+    g.tufts(900, (0.12, 0.24), 0.030, GREEN)
+    g.tufts(240, (0.14, 0.26), 0.028, STRAW + [(0.50, 0.55, 0.25)])
 
 
-def coarse_grass(t):
-    """Tussocks of sedge and reed grass."""
-    base(t, (0.24, 0.25, 0.12), 0.2)
-    ids, d = voronoi(t, 42)
-    strokes(t, 9000, (0.14, 0.34), (0.006, 0.013), [(0.40, 0.46, 0.21), (0.46, 0.49, 0.25), (0.34, 0.41, 0.17), (0.56, 0.52, 0.31)], where=d - 0.03, dark=0.45)
-    t.shade(-0.25 * step(0.07, 0.0, d))
+def coarse_grass(g):
+    g.facets([(0.29, 0.33, 0.15), (0.32, 0.35, 0.16)], 0.5)
+    g.tufts(420, (0.20, 0.36), 0.036, [(0.38, 0.45, 0.19), (0.44, 0.48, 0.23), (0.33, 0.41, 0.16)], (5, 9), fan=2.2)
+    g.tufts(110, (0.22, 0.36), 0.032, STRAW, (4, 7), fan=2.0)
 
 
-def lawn(t):
-    base(t, (0.23, 0.32, 0.11), 0.12)
-    strokes(t, 26000, (0.03, 0.07), (0.004, 0.008), GREEN, dark=0.6)
+def lawn(g):
+    g.facets([(0.33, 0.47, 0.16), (0.35, 0.49, 0.17)], 0.6, 0.035)
+    g.tufts(1100, (0.06, 0.11), 0.022, [(0.37, 0.52, 0.18), (0.40, 0.55, 0.20), (0.31, 0.45, 0.15)], (2, 5))
 
 
-def lawn_wild(t):
-    base(t, (0.23, 0.31, 0.11), 0.15)
-    strokes(t, 20000, (0.03, 0.09), (0.004, 0.009), GREEN + [(0.48, 0.52, 0.25)], dark=0.55)
-    clover = t.noise(0.5, 1.6) - 0.7
-    leaves(t, 5000, (0.014, 0.024), [(0.30, 0.46, 0.20), (0.35, 0.52, 0.23)], 1.1, 0.25, clover)
-    leaves(t, 60, (0.022, 0.034), [(0.92, 0.78, 0.16), (0.90, 0.88, 0.80)], 1.0, 0.3)
+def lawn_wild(g):
+    g.facets([(0.32, 0.44, 0.15), (0.35, 0.46, 0.17)], 0.5, 0.05)
+    g.tufts(1000, (0.07, 0.14), 0.024, GREEN, (3, 5))
+    g.leaves(260, (0.022, 0.034), [(0.33, 0.50, 0.21), (0.38, 0.56, 0.24)], g.patches(0.4, 1.0), 0.8)
+    g.flowers(34, (0.028, 0.038), [(0.95, 0.80, 0.18), (0.95, 0.80, 0.18), (0.93, 0.92, 0.86)])
 
 
-def turf(t):
-    base(t, (0.27, 0.40, 0.14), 0.05)
-    strokes(t, 42000, (0.03, 0.06), (0.007, 0.012), [(0.33, 0.49, 0.18), (0.36, 0.53, 0.20), (0.31, 0.46, 0.17)], 0.5, np.pi / 2, dark=0.75)
-    t.shade(0.055 * np.sign(np.sin(2 * np.pi * X4(t, 2.0))))
+def turf(g):
+    g.facets([(0.33, 0.51, 0.17)], 0.7, 0.02)
+    g.rows(2.0, 0.5, (0.36, 0.55, 0.19))
+    g.tufts(500, (0.05, 0.08), 0.020, [(0.38, 0.57, 0.20), (0.31, 0.48, 0.16)], (2, 4))
 
 
-def X4(t, period):
-    return t.x / period
+def flowers(g):
+    meadow(g)
+    g.flowers(110, (0.035, 0.055), [(0.93, 0.92, 0.87), (0.95, 0.79, 0.20), (0.62, 0.42, 0.72), (0.88, 0.48, 0.56)], g.patches(0.6, 1.0))
 
 
-def flowers(t):
-    meadow(t)
-    leaves(t, 260, (0.02, 0.04), [(0.93, 0.92, 0.86), (0.90, 0.74, 0.18), (0.62, 0.45, 0.72), (0.88, 0.86, 0.80), (0.80, 0.50, 0.20)], 1.1, 0.3, t.noise(0.8, 1.6) + 0.4)
+def dry_grass(g):
+    g.facets([(0.48, 0.42, 0.24), (0.51, 0.45, 0.26)], 0.5)
+    g.tufts(850, (0.12, 0.24), 0.028, STRAW)
+    g.tufts(140, (0.10, 0.20), 0.028, [(0.44, 0.48, 0.22)])
 
 
-def dry_grass(t):
-    base(t, (0.42, 0.35, 0.23), 0.14)
-    strokes(t, 7500, (0.08, 0.24), (0.005, 0.010), STRAW + [(0.47, 0.44, 0.24), (0.42, 0.45, 0.22)], dark=0.5, where=t.noise(0.35, 1.2) + 0.7)
-
-
-def yard(t):
-    base(t, (0.36, 0.30, 0.20), 0.14, 0.9)
-    bare = t.noise(1.1, 1.7)
-    strokes(t, 34000, (0.04, 0.10), (0.006, 0.011), GREEN + STRAW[:1], where=bare + 0.75, dark=0.6)
-    leaves(t, 500, (0.02, 0.05), LITTER, 1.4, 0.3)
+def yard(g):
+    g.facets([(0.34, 0.43, 0.17), (0.37, 0.44, 0.18), (0.43, 0.37, 0.22)], 0.5, 0.05)
+    g.tufts(720, (0.06, 0.13), 0.024, GREEN, (3, 5), g.patches(0.8, 0.8))
+    g.stones(50, (0.015, 0.035), PEBBLES)
 
 
 # ------------------------------------------------------------------ woods
 
-def leaf_litter(t):
-    base(t, (0.22, 0.16, 0.10), 0.2)
-    leaves(t, 6500, (0.035, 0.075), LITTER, 1.5, 0.45, dark=0.55)
-    strokes(t, 45, (0.10, 0.5), (0.006, 0.016), [(0.33, 0.26, 0.19), (0.42, 0.36, 0.29)], bend=0.25, taper=False, dark=0.8)
-    strokes(t, 700, (0.04, 0.12), (0.005, 0.010), GREEN, where=t.noise(0.4, 1.4) - 1.3)
+def leaf_litter(g):
+    g.facets([(0.42, 0.29, 0.17), (0.46, 0.32, 0.19)], 0.5)
+    g.leaves(1000, (0.045, 0.080), LITTER)
+    g.sticks(24, (0.2, 0.5), 0.020, [(0.34, 0.25, 0.17)])
 
 
-def needles(t):
-    base(t, (0.27, 0.18, 0.11), 0.18)
-    strokes(t, 20000, (0.05, 0.10), (0.002, 0.004), [(0.50, 0.34, 0.20), (0.44, 0.28, 0.16), (0.56, 0.41, 0.26), (0.38, 0.25, 0.15)], bend=0.2, dark=0.55)
-    moss = t.noise(0.6, 1.5)
-    strokes(t, 5000, (0.012, 0.03), (0.006, 0.012), [(0.32, 0.42, 0.16), (0.27, 0.37, 0.14)], where=moss - 1.1)
-    strokes(t, 60, (0.08, 0.45), (0.005, 0.014), [(0.36, 0.29, 0.22), (0.30, 0.24, 0.18)], bend=0.25, taper=False, dark=0.8)
-    leaves(t, 45, (0.035, 0.05), [(0.36, 0.24, 0.15)], 1.7, 0.45)      # cones
+def yellow_leaves(g):
+    g.facets([(0.45, 0.32, 0.17), (0.49, 0.35, 0.18)], 0.5)
+    g.leaves(950, (0.040, 0.070), LITTER[:2] + [(0.78, 0.60, 0.20), (0.83, 0.66, 0.25), (0.70, 0.52, 0.18)], wide=0.7)
 
 
-def yellow_leaves(t):
-    leaf_litter(t)
-    leaves(t, 1100, (0.03, 0.06), [(0.72, 0.58, 0.22), (0.66, 0.50, 0.20), (0.62, 0.36, 0.16), (0.58, 0.55, 0.26)], 1.3, 0.4)
+def needles(g):
+    g.facets([(0.39, 0.26, 0.15), (0.43, 0.29, 0.17)], 0.45)
+    g.sticks(1500, (0.09, 0.17), 0.012, [(0.52, 0.35, 0.19), (0.58, 0.40, 0.22), (0.33, 0.22, 0.13)])
+    g.leaves(34, (0.04, 0.06), [(0.40, 0.28, 0.18)], wide=0.75)                  # cones
 
 
-def ferns(t):
-    leaf_litter(t)
-    s = N * UP
-    im = Image.fromarray((np.clip(t.c, 0, 1) * 255).astype(np.uint8)).resize((s, s), Image.BILINEAR)
-    d = ImageDraw.Draw(im)
-    k = s / t.w
-    for q in range(46):
-        x, y = t.rng.random(2) * s
-        for f in range(t.rng.integers(5, 9)):                         # fronds of one plant
-            a = f * 2 * np.pi / 7 + t.rng.normal(0, 0.25)
-            L = t.rng.uniform(0.18, 0.36) * k
-            g = np.array([(0.30, 0.44, 0.16), (0.36, 0.50, 0.20), (0.27, 0.39, 0.15)][t.rng.integers(3)]) * t.rng.normal(0.95 + 0.004 * q, 0.06)
-            c = tuple((np.clip(g, 0, 1) * 255).astype(int))
-            for v in np.linspace(0.08, 1, 15):
-                bx, by = x + np.cos(a) * L * v, y + np.sin(a) * L * v
-                w = L * 0.24 * np.sin(np.pi * min(v * 0.85 + 0.15, 1))
-                for side in (-1, 1):
-                    b = a + side * 1.15
-                    pts = [(bx, by), (bx + np.cos(b) * w * .5 + np.cos(a) * w * .16, by + np.sin(b) * w * .5 + np.sin(a) * w * .16), (bx + np.cos(b) * w, by + np.sin(b) * w)]
-                    for ox in (0, s, -s):
-                        for oy in (0, s, -s):
-                            if -L < bx + ox < s + L and -L < by + oy < s + L:
-                                d.line([(px + ox, py + oy) for px, py in pts], fill=c, width=max(2, int(0.011 * k)))
-    t.c = np.asarray(im.resize((N, N), Image.LANCZOS)).astype(float) / 255
+def ferns(g):
+    leaf_litter(g)
+    g.ferns(75, (0.26, 0.46), [(0.34, 0.50, 0.19), (0.39, 0.55, 0.22), (0.29, 0.44, 0.17)])
 
 
-def scrub(t):
-    dry_grass(t)
-    leaves(t, 6000, (0.015, 0.035), [(0.33, 0.40, 0.18), (0.28, 0.35, 0.16), (0.40, 0.42, 0.22), (0.45, 0.33, 0.20)], 1.5, 0.4, t.noise(0.6, 1.5) - 0.1, dark=0.55)
+def scrub(g):
+    g.facets([(0.41, 0.36, 0.20), (0.38, 0.38, 0.19)], 0.5)
+    g.leaves(300, (0.035, 0.060), LITTER)
+    g.tufts(420, (0.12, 0.24), 0.030, GREEN + STRAW[:2])
 
 
-def heath(t):
-    """The jack pine barrens: sand, pale lichen, bearberry and wiry grass."""
-    base(t, (0.55, 0.47, 0.33), 0.10, 0.7)
-    leaves(t, 7000, (0.012, 0.03), [(0.62, 0.65, 0.55), (0.55, 0.59, 0.48), (0.68, 0.69, 0.60)], 1.1, 0.35, t.noise(0.4, 1.4) - 0.3, dark=0.65)
-    leaves(t, 7000, (0.014, 0.026), [(0.26, 0.34, 0.15), (0.33, 0.38, 0.18), (0.42, 0.28, 0.17)], 1.5, 0.4, t.noise(0.5, 1.4) - 0.4, dark=0.6)
-    strokes(t, 3000, (0.08, 0.2), (0.004, 0.008), STRAW + GREEN[:1], where=t.noise(0.4, 1.3) - 0.3)
+def heath(g):
+    g.facets([(0.53, 0.47, 0.31), (0.57, 0.51, 0.34)], 0.5)
+    g.tufts(420, (0.12, 0.26), 0.026, STRAW + [(0.47, 0.50, 0.26)], (4, 7), fan=1.8)
+    g.leaves(260, (0.030, 0.050), [(0.36, 0.44, 0.22), (0.50, 0.30, 0.24)], g.patches(0.5, 0.9), 0.7)
 
 
-def moss(t):
-    base(t, (0.22, 0.29, 0.11), 0.22, 0.4)
-    ids, d = voronoi(t, 130)
-    t.shade(0.35 * step(0, 0.07, d) - 0.18)
-    strokes(t, 26000, (0.010, 0.025), (0.005, 0.009), [(0.36, 0.47, 0.17), (0.42, 0.52, 0.20), (0.30, 0.41, 0.15), (0.48, 0.42, 0.20)], dark=0.6)
-    leaves(t, 180, (0.02, 0.05), LITTER, 1.5, 0.35)
+def moss(g):
+    g.facets([(0.30, 0.38, 0.13), (0.34, 0.43, 0.15), (0.27, 0.34, 0.12)], 0.22, 0.05)
+    g.tufts(420, (0.04, 0.08), 0.030, [(0.40, 0.50, 0.18), (0.36, 0.46, 0.16)], (4, 7), fan=2.6)
+    g.leaves(90, (0.035, 0.055), LITTER)
 
 
-def marsh(t):
-    base(t, (0.20, 0.17, 0.11), 0.2, 0.5)
-    pool = patches(t, 0.8, 0.7, 1.0)
-    mix(t, pool, (0.10, 0.12, 0.10))
-    strokes(t, 6500, (0.12, 0.34), (0.006, 0.013), [(0.34, 0.43, 0.18), (0.43, 0.47, 0.22), (0.55, 0.50, 0.29), (0.30, 0.38, 0.16)], where=0.9 - t.noise(0.5, 1.4) - pool * 9, dark=0.45)
+def marsh(g):
+    g.facets([(0.26, 0.27, 0.15), (0.29, 0.31, 0.15), (0.22, 0.26, 0.18)], 0.45)
+    g.tufts(520, (0.20, 0.38), 0.034, [(0.35, 0.44, 0.17), (0.41, 0.48, 0.20), (0.50, 0.47, 0.25)], (3, 6), fan=0.8)
 
 
 # ------------------------------------------------------------------ bare ground
 
-def sand(t):
-    base(t, (0.76, 0.69, 0.55), 0.03, 1.2, 0.008)
-    r = np.sin(2 * np.pi * (t.y / 0.143 * (t.hm / 0.143).__round__() * 0.143 / t.hm) + 1.6 * t.noise(1.4, 2.0))
-    t.shade(0.055 * r + 0.03 * t.noise(0.012, 0.5))
-    leaves(t, 260, (0.008, 0.022), [(0.55, 0.50, 0.44), (0.68, 0.60, 0.50), (0.42, 0.40, 0.38), (0.80, 0.76, 0.70)], 1.2, 0.35)
-    strokes(t, 14, (0.06, 0.3), (0.005, 0.012), [(0.55, 0.48, 0.38)], bend=0.3, taper=False, dark=0.9)
+def sand(g):
+    g.facets([(0.80, 0.72, 0.55), (0.82, 0.74, 0.57)], 0.55, 0.025)
+    for q in g.spots(110):                                                                     # ripples
+        long, high = g.rng.uniform(0.25, 0.6), g.rng.uniform(0.025, 0.045)
+        g.shape(q + np.array([[-long, 0.04], [-long * 0.3, -high * 0.4], [long * 0.3, -high * 0.5], [long, 0.02], [long * 0.3, high * 0.5], [-long * 0.3, high * 0.6]]),
+                [(0.775, 0.695, 0.53), (0.835, 0.76, 0.59)][g.rng.integers(2)])
+    g.stones(40, (0.015, 0.035), PEBBLES)
 
 
-def dune(t):
-    sand(t)
-    strokes(t, 1500, (0.12, 0.36), (0.004, 0.008), [(0.52, 0.55, 0.32), (0.62, 0.60, 0.38), (0.45, 0.50, 0.28)], where=t.noise(0.9, 1.6) - 0.9, dark=0.7)
+def dune(g):
+    sand(g)
+    g.tufts(60, (0.18, 0.34), 0.024, [(0.55, 0.57, 0.31), (0.66, 0.62, 0.38)], (4, 7), g.patches(0.45, 1.0), fan=1.6)
 
 
-PEBBLES = [(0.52, 0.50, 0.47), (0.62, 0.57, 0.50), (0.42, 0.41, 0.41), (0.55, 0.43, 0.36), (0.70, 0.67, 0.61), (0.47, 0.42, 0.34), (0.36, 0.37, 0.39)]
+def shingle(g):
+    g.facets([(0.42, 0.38, 0.33)], 0.4)
+    g.stones(1300, (0.05, 0.085), PEBBLES)
 
 
-def shingle(t):
-    stones(t, 900, PEBBLES, 0.10, 0.14)
+def riverbed(g):
+    g.facets([(0.42, 0.36, 0.25), (0.39, 0.34, 0.24)], 0.45)
+    g.stones(420, (0.04, 0.10), [np.array(c) * (0.85, 0.84, 0.76) for c in PEBBLES], g.patches(0.75, 0.8))
 
 
-def riverbed(t):
-    base(t, (0.40, 0.34, 0.24), 0.12, 0.7)
-    stones(t, 260, [(np.array(c) * (0.80, 0.80, 0.70)) for c in PEBBLES], 0.10, 0.14, cover=0.62)
-    mix(t, patches(t, 0.8, 0.4, 1.8) * 0.45, (0.24, 0.27, 0.14))
+def rock(g):
+    g.facets([(0.48, 0.46, 0.43), (0.52, 0.50, 0.46), (0.45, 0.43, 0.41)], 0.7, 0.07)
+    g.cracks(9, 5, 0.25, 0.022, (0.33, 0.31, 0.29))
+    g.leaves(60, (0.04, 0.10), [(0.37, 0.42, 0.21), (0.57, 0.58, 0.46)], g.patches(0.4, 1.0), 0.8)
 
 
-def rock(t):
-    base(t, (0.47, 0.45, 0.42), 0.09, 1.6, 0.012)
-    t.shade(0.10 * t.noise(1.2, 1.8, 0.25, 1.6))                       # beds
-    for count, w, k in ((26, 0.016, 0.62), (90, 0.007, 0.35)):
-        _, d = voronoi(t, count, 0.5, 0)
-        t.shade(-k * step(w, w * 0.25, d + t.noise(0.2, 1.5) * w * 0.5))
-    mix(t, patches(t, 0.35, 1.2, 2.2) * 0.55, (0.55, 0.56, 0.44))      # lichen
-    mix(t, patches(t, 0.5, 1.3, 2.4) * 0.6, (0.28, 0.33, 0.16))        # moss
+def dirt(g):
+    g.facets(EARTH + [(0.43, 0.32, 0.21)], 0.4, 0.05)
+    g.stones(130, (0.014, 0.040), PEBBLES + [(0.40, 0.31, 0.22)] * 3)
+    g.tufts(24, (0.08, 0.15), 0.024, GREEN[:2] + STRAW[:1])
 
 
-def dirt(t):
-    base(t, (0.43, 0.34, 0.24), 0.10, 0.9)
-    t.shade(0.06 * t.noise(0.015, 0.6))
-    leaves(t, 900, (0.006, 0.022), PEBBLES, 1.25, 0.35)
-    strokes(t, 700, (0.03, 0.09), (0.004, 0.008), GREEN + STRAW, where=t.noise(0.5, 1.4) - 1.2)
+def gravel(g):
+    g.facets([(0.46, 0.42, 0.37)], 0.4)
+    g.stones(2300, (0.028, 0.055), [(0.55, 0.51, 0.46), (0.51, 0.47, 0.42), (0.60, 0.56, 0.50), (0.48, 0.45, 0.41)])
 
 
-def gravel(t):
-    base(t, (0.46, 0.42, 0.36), 0.10, 0.6)
-    stones(t, 3600, [(0.58, 0.55, 0.50), (0.50, 0.47, 0.43), (0.66, 0.62, 0.56), (0.44, 0.42, 0.40), (0.60, 0.53, 0.44)], 0.12, 0.14, cover=0.88)
-    t.shade(0.07 * t.noise(0.7, 1.6))
+def mud(g):
+    g.facets([(0.31, 0.24, 0.15), (0.28, 0.21, 0.14), (0.34, 0.26, 0.17)], 0.35, 0.06)
+    g.stones(70, (0.015, 0.045), [(0.42, 0.37, 0.30), (0.36, 0.31, 0.25)])
+    g.tufts(30, (0.10, 0.20), 0.024, GREEN[:3])
 
 
-def mud(t):
-    base(t, (0.27, 0.21, 0.14), 0.13, 0.6)
-    h = t.noise(0.18, 1.7)
-    gy, gx = np.gradient(ndimage.gaussian_filter(h, 2, mode="wrap"))
-    t.shade(np.clip((gx + gy) * 1.8, -0.25, 0.25))
-    leaves(t, 320, (0.008, 0.04), [(0.42, 0.38, 0.32), (0.34, 0.31, 0.27), (0.50, 0.45, 0.38)], 1.25, 0.4)
-    strokes(t, 700, (0.06, 0.16), (0.005, 0.010), [(0.34, 0.42, 0.18), (0.45, 0.42, 0.24)], where=t.noise(0.5, 1.4) - 1.0)
-    strokes(t, 14, (0.1, 0.4), (0.007, 0.016), [(0.38, 0.32, 0.25)], bend=0.25, taper=False)
-
-
-def chips(t):
-    base(t, (0.32, 0.22, 0.13), 0.2)
-    leaves(t, 5200, (0.018, 0.034), [(0.62, 0.45, 0.28), (0.54, 0.37, 0.22), (0.70, 0.54, 0.36), (0.47, 0.32, 0.19)], 2.3, 0.45, dark=0.55)
+def chips(g):
+    g.facets([(0.42, 0.29, 0.17)], 0.3)
+    g.leaves(2200, (0.035, 0.060), [(0.64, 0.46, 0.28), (0.56, 0.38, 0.22), (0.70, 0.53, 0.35), (0.49, 0.33, 0.19)], wide=0.38)
 
 
 # ------------------------------------------------------------------ fields: rows run up and down
 
-def rows_of(t, period):
-    """Distance from the middle of the nearest row, in periods (0 .. 0.5)."""
-    n = round(t.w / period)
-    return np.abs((X * n) % 1.0 - 0.5), n
+def furrows(g, period=0.8, light=(0.44, 0.33, 0.21), dark=(0.35, 0.25, 0.16)):
+    g.d.rectangle((0, 0, N * UP, N * UP), fill=rgb(light))
+    g.rows(period, 0.45, dark, 0.05)
+    g.stones(260, (0.025, 0.055), [light, np.array(light) * 1.1, dark])
 
 
-X = (np.arange(N) + 0.5)[None, :] / N * np.ones((N, 1))
+def tilled(g):
+    furrows(g)
 
 
-def soil(t, period, depth=0.16):
-    base(t, (0.36, 0.27, 0.18), 0.12, 0.8)
-    d, _ = rows_of(t, period)
-    t.shade(depth * np.cos(2 * np.pi * d) + 0.10 * t.noise(0.04, 1.0))
-    leaves(t, 1500, (0.012, 0.05), [(0.42, 0.32, 0.22), (0.32, 0.24, 0.16), (0.47, 0.37, 0.26)], 1.2, 0.35)
+def plants(g, period, along, draw):
+    for i in range(round(g.size / period)):
+        for j in range(round(g.size / along)):
+            draw(np.array([(i + 0.72) * period + g.rng.normal(0, 0.02), (j + g.rng.uniform(0.3, 0.7)) * along]))
 
 
-def tilled(t):
-    soil(t, 0.5, 0.22)
-    strokes(t, 500, (0.03, 0.12), (0.004, 0.008), STRAW)
+def corn(g):
+    furrows(g)
+
+    def one(q):
+        c = np.array(GREEN[g.rng.integers(4)]) * (0.95, 1.05, 0.95)
+        for a in np.arange(5) * 2 * np.pi / 5 + g.rng.uniform(0, 7):
+            g.blade(q, a, g.rng.uniform(0.22, 0.36), 0.06, c)
+    plants(g, 0.8, 0.25, one)
 
 
-def corn(t):
-    soil(t, 0.8, 0.10)
-    d, n = rows_of(t, 0.8)
-    on = 0.10 - d + 0.04 * t.noise(0.2, 1.0)
-    strokes(t, 60000, (0.16, 0.40), (0.018, 0.034), [(0.30, 0.44, 0.15), (0.36, 0.51, 0.19), (0.25, 0.38, 0.13), (0.42, 0.55, 0.22)], where=on, bend=0.4, dark=0.4)
+def soy(g):
+    furrows(g)
+
+    def one(q):
+        for a in g.rng.uniform(0, 7, 6):
+            c = np.array([(0.33, 0.49, 0.18), (0.38, 0.54, 0.21), (0.29, 0.43, 0.16)][g.rng.integers(3)])
+            g.blade(q + g.rng.normal(0, 0.05, 2), a, g.rng.uniform(0.10, 0.17), 0.08, c)
+    plants(g, 0.8, 0.16, one)
 
 
-def soy(t):
-    soil(t, 0.5, 0.10)
-    d, n = rows_of(t, 0.5)
-    leaves(t, 26000, (0.035, 0.06), [(0.31, 0.45, 0.16), (0.37, 0.51, 0.20), (0.27, 0.39, 0.14)], 1.25, 0.4, 0.30 - d + 0.06 * t.noise(0.2, 1.0), dark=0.45)
+def wheat(g):
+    g.facets([(0.62, 0.50, 0.24), (0.66, 0.54, 0.27)], 0.5, 0.04)
+    g.tufts(1100, (0.14, 0.24), 0.028, [(0.76, 0.63, 0.32), (0.82, 0.69, 0.37), (0.69, 0.56, 0.27)], (2, 5), lean=np.pi / 2, fan=0.5)
 
 
-def stubble(t):
-    base(t, (0.50, 0.41, 0.26), 0.12, 0.8)
-    d, n = rows_of(t, 0.25)
-    strokes(t, 9000, (0.06, 0.18), (0.004, 0.009), STRAW + [(0.74, 0.66, 0.42)], dark=0.6)
-    strokes(t, 14000, (0.02, 0.05), (0.006, 0.010), [(0.72, 0.64, 0.41), (0.62, 0.53, 0.32)], where=0.12 - d, dark=0.6)
+def stubble(g):
+    g.facets([(0.52, 0.42, 0.25), (0.55, 0.45, 0.27)], 0.5, 0.04)
+    for i in range(20):
+        for y in np.arange(0, g.size, 0.10):
+            g.blade(np.array([(i + 0.5) * 0.2 + g.rng.normal(0, 0.012), y]), g.rng.uniform(0, 7), g.rng.uniform(0.05, 0.09), 0.024, np.array(STRAW[g.rng.integers(3)]))
+    g.sticks(220, (0.10, 0.24), 0.016, STRAW)
 
 
-def wheat(t):
-    base(t, (0.52, 0.42, 0.22), 0.12)
-    strokes(t, 30000, (0.08, 0.2), (0.006, 0.012), [(0.78, 0.66, 0.36), (0.70, 0.58, 0.30), (0.84, 0.73, 0.44), (0.62, 0.52, 0.28)], 0.9, np.pi / 2, dark=0.5)
-    d, _ = rows_of(t, 0.2)
-    t.shade(-0.16 * step(0.35, 0.5, d))
-
-
-def hay(t):
-    base(t, (0.27, 0.32, 0.13), 0.12)
-    strokes(t, 24000, (0.05, 0.13), (0.006, 0.012), GREEN + [(0.50, 0.52, 0.26)], 0.7, np.pi / 2, dark=0.55)
-    d, _ = rows_of(t, 4.0)
-    strokes(t, 7000, (0.08, 0.2), (0.005, 0.010), STRAW, 0.6, np.pi / 2, where=0.14 - d + 0.05 * t.noise(0.4, 1.2), dark=0.7)
+def hay(g):
+    g.facets([(0.35, 0.43, 0.17), (0.38, 0.46, 0.18)], 1.0, 0.04)
+    g.rows(4.0, 0.20, (0.50, 0.50, 0.25), 0.12, 0.5)
+    g.tufts(700, (0.09, 0.17), 0.030, GREEN[:3] + [(0.46, 0.50, 0.22)])
 
 
 # ------------------------------------------------------------------ paved
 
-def asphalt(t):
-    base(t, (0.33, 0.33, 0.33), 0.035, 1.6, 0.004)
-    t.shade(0.13 * t.noise(0.014, 0.4))
-    for q in range(2):
-        f = t.noise(2.2, 1.9)                     # cracks wander along the zero line of a noise
-        slope = np.hypot(np.roll(f, 1, 0) - f, np.roll(f, 1, 1) - f) + 1e-4
-        crack = step(1.6, 0.5, np.abs(f) / slope) * step(0.1, 0.5, t.noise(1.5, 1.8) - 0.2)
-        t.shade(-0.24 * crack)
-    mix(t, patches(t, 0.6, 1.7, 2.3) * 0.35, (0.17, 0.17, 0.17))       # oil stains
+def asphalt(g):
+    g.facets([(0.35, 0.35, 0.355)], 1.3, 0.012)
+    g.stones(100, (0.012, 0.024), [(0.43, 0.43, 0.43), (0.29, 0.29, 0.30)])
+    g.cracks(3, 6, 0.20, 0.016, (0.28, 0.28, 0.285))
 
 
-def paving(t):
-    base(t, (0.50, 0.495, 0.475), 0.05, 1.8, 0.012)
-    u, v = (t.x / 1.25) % 1, (t.y / 1.25) % 1
-    d = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) * 1.25
-    slab = (t.x // 1.25).astype(int) + 4 * (t.y // 1.25).astype(int)
-    t.tone(slab, 0.035)
-    t.shade(0.05 * t.noise(0.015, 0.5) - 0.45 * step(0.010, 0.004, d))
-    mix(t, patches(t, 0.5, 1.6, 2.4) * 0.3, (0.40, 0.38, 0.35))
+def paving(g):
+    s = 1.0
+    for i in range(4):
+        for j in range(4):
+            c = np.array((0.53, 0.525, 0.50)) * g.rng.uniform(0.965, 1.035)
+            q = np.array([i, j]) * s
+            g.shape(q + np.array([[0, 0], [s, 0], [s, s], [0, s]]), np.array((0.39, 0.385, 0.37)))
+            g.shape(q + np.array([[0.015, 0.015], [s - 0.015, 0.015], [s - 0.015, s - 0.015], [0.015, s - 0.015]]), c)
+    g.stones(40, (0.010, 0.020), [(0.45, 0.44, 0.42)])
+    g.cracks(2, 4, 0.2, 0.014, (0.41, 0.40, 0.38))
 
 
-# name, function, meters covered (1000 is a multiple of 5 times it, so tiles of the map meet
-# without a seam)
+# name, function
 LAYERS = [
-    ("MEADOW", meadow, 2.5), ("COARSE_GRASS", coarse_grass, 2.5), ("LAWN", lawn, 2), ("LAWN_WILD", lawn_wild, 2.5), ("TURF", turf, 4),
-    ("FLOWERS", flowers, 2.5), ("DRY_GRASS", dry_grass, 2.5), ("YARD", yard, 4), ("LEAVES", leaf_litter, 2.5), ("YELLOW_LEAVES", yellow_leaves, 2.5),
-    ("NEEDLES", needles, 2.5), ("FERNS", ferns, 2.5), ("SCRUB", scrub, 2.5), ("HEATH", heath, 2.5), ("MOSS", moss, 2), ("MARSH", marsh, 2.5),
-    ("SAND", sand, 2.5), ("DUNE", dune, 4), ("SHINGLE", shingle, 2), ("RIVERBED", riverbed, 2.5), ("ROCK", rock, 5), ("DIRT", dirt, 2.5),
-    ("GRAVEL", gravel, 2), ("MUD", mud, 2.5), ("CHIPS", chips, 1.25), ("TILLED", tilled, 4), ("CORN", corn, 4), ("SOY", soy, 4),
-    ("WHEAT", wheat, 4), ("STUBBLE", stubble, 4), ("HAY", hay, 8), ("ASPHALT", asphalt, 5), ("PAVING", paving, 5),
+    ("MEADOW", meadow), ("COARSE_GRASS", coarse_grass), ("LAWN", lawn), ("LAWN_WILD", lawn_wild), ("TURF", turf), ("FLOWERS", flowers),
+    ("DRY_GRASS", dry_grass), ("YARD", yard), ("LEAVES", leaf_litter), ("YELLOW_LEAVES", yellow_leaves), ("NEEDLES", needles), ("FERNS", ferns),
+    ("SCRUB", scrub), ("HEATH", heath), ("MOSS", moss), ("MARSH", marsh), ("SAND", sand), ("DUNE", dune),
+    ("SHINGLE", shingle), ("RIVERBED", riverbed), ("ROCK", rock), ("DIRT", dirt), ("GRAVEL", gravel), ("MUD", mud),
+    ("CHIPS", chips), ("TILLED", tilled), ("CORN", corn), ("SOY", soy), ("WHEAT", wheat), ("STUBBLE", stubble),
+    ("HAY", hay), ("ASPHALT", asphalt), ("PAVING", paving),
 ]
-ROWS_RUN = {"TILLED", "CORN", "SOY"}      # drawn in rows
 
 
 def draw(job):
-    name, fn, size = job
-    t = Tex("ground " + name, size, size)
-    fn(t)
-    return (np.clip(t.c, 0.01, 1) * 255 + 0.5).astype(np.uint8)
-
-
-def colour(a):
-    """The mean, a little stronger: it has to do without the play of light and shade between the blades."""
-    c = a.reshape(-1, 3).mean(0) / 255
+    name, fn = job
+    g = Ground(name, SIZE, (0.4, 0.4, 0.4))
+    fn(g)
+    c = np.asarray(g.im.resize((N, N), Image.BOX)).astype(float)
     grey = c @ [0.3, 0.59, 0.11]
-    return np.clip((grey + (c - grey) * 1.10) * 1.04, 0, 1)
+    return np.clip(grey[..., None] + (c - grey[..., None]) * CALM + 0.5, 0, 255).astype(np.uint8)
 
 
 def main():
@@ -456,20 +461,27 @@ def main():
         d = ImageDraw.Draw(im)
         for k, j in enumerate(todo):
             im.paste(Image.fromarray(out[j[0]]).resize((s, s), Image.LANCZOS), (k % cols * s, k // cols * (s + 14)))
-            d.text((k % cols * s + 2, k // cols * (s + 14) + s), f"{j[0]}  {j[2]} m", fill="black")
+            d.text((k % cols * s + 2, k // cols * (s + 14) + s), j[0], fill="black")
         im.save(a.sheet, quality=88)
     if only:
         return
-    assert len(LAYERS) <= 64
-    gd = ["class_name GroundLayers", "extends RefCounted", "## The kinds of ground. Written by tools/make_ground.py: don't edit.", ""]
+    assert len(LAYERS) <= COLS * ROWS
+    sheet = np.zeros((ROWS * N, COLS * N, 3), np.uint8)
+    for k, j in enumerate(LAYERS):
+        y, x = divmod(k, COLS)
+        sheet[y * N:(y + 1) * N, x * N:(x + 1) * N] = out[j[0]]
+    # JPEG: its 8 px blocks keep neighbouring layers from bleeding into each other.
+    Image.fromarray(sheet).save(ROOT / "textures/ground.jpg", quality=92, subsampling=0)
+    light = {n: (c / 255.0 @ [0.3, 0.59, 0.11]).mean() for n, c in out.items()}
+    gd = ["class_name GroundLayers", "extends RefCounted", "## Layers of the ground textures. Written by tools/make_ground.py: don't edit.", ""]
     gd += [f"const {j[0]} := {k}" for k, j in enumerate(LAYERS)]
-    gd += ["", "## The colour of each (sRGB), and 1 if it has rows.", "const COLORS := ["]
-    gd += ["\tColor({:.3f}, {:.3f}, {:.3f}, {}),".format(*colour(out[j[0]]), int(j[0] in ROWS_RUN)) for j in LAYERS] + ["]"]
+    gd += ["", "## What each looks like from afar (sRGB).", "const COLORS := ["]
+    gd += ["\tColor({:.3f}, {:.3f}, {:.3f}),".format(*out[j[0]].reshape(-1, 3).mean(0) / 255) for j in LAYERS] + ["]"]
     (ROOT / "scripts/ground_layers.gd").write_text("\n".join(gd) + "\n")
-    sh = ["// The kinds of ground. Written by tools/make_ground.py: don't edit."]
+    sh = ["// Ground textures. Written by tools/make_ground.py: don't edit."]
     sh += [f"const int G_{j[0]} = {k};" for k, j in enumerate(LAYERS)]
-    sh += ["// Their colours (sRGB)."]
-    sh += ["const vec3 C_{} = vec3({:.3f}, {:.3f}, {:.3f});".format(j[0], *colour(out[j[0]])) for j in LAYERS]
+    sh += ["// Meters after which they repeat, and how light each is on the whole.", f"const float GROUND_SIZE = {float(SIZE)};"]
+    sh += [f"const float L_{j[0]} = {light[j[0]]:.3f};" for j in LAYERS]
     (ROOT / "shaders/ground_layers.gdshaderinc").write_text("\n".join(sh) + "\n")
     print(len(LAYERS), "layers")
 

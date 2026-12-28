@@ -3,6 +3,7 @@ extends RefCounted
 ## Shared materials and procedural meshes. Built once on the main thread.
 
 var terrain_material: ShaderMaterial
+var terrain_far_material: ShaderMaterial
 var road_material: ShaderMaterial
 var building_material: ShaderMaterial
 var building_far_material: ShaderMaterial
@@ -31,9 +32,17 @@ func _init() -> void:
 
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = load("res://shaders/terrain.gdshader")
+	terrain_material.set_shader_parameter("detail_noise", detail)
+	terrain_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+
+	var distant := Shader.new()
+	distant.code = terrain_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define DISTANT")
+	terrain_far_material = terrain_material.duplicate()
+	terrain_far_material.shader = distant
 
 	road_material = ShaderMaterial.new()
 	road_material.shader = load("res://shaders/road.gdshader")
+	road_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	building_material = ShaderMaterial.new()
 	building_material.shader = load("res://shaders/building.gdshader")
@@ -147,9 +156,9 @@ func set_window_states(states: Texture2D) -> void:
 		m.set_shader_parameter("window_states", states)
 
 
-func terrain_material_for(colors: Texture2D) -> ShaderMaterial:
-	var m: ShaderMaterial = terrain_material.duplicate()
-	m.set_shader_parameter("colors", colors)
+func terrain_material_for(layers: Texture2D, near := true) -> ShaderMaterial:
+	var m: ShaderMaterial = (terrain_material if near else terrain_far_material).duplicate()
+	m.set_shader_parameter("layers", layers)
 	return m
 
 

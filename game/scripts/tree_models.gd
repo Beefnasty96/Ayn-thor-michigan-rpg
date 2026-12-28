@@ -1,13 +1,14 @@
 class_name TreeModels
 extends RefCounted
 ## The trees and shrubs of Michigan: 155 species with several models each, made by tools/trees. On disk a model is
-## its trunk, its limbs and its branch tips (trees.bin), and the solid lumps that stand for those (crowns.bin); the triangles
-## are worked out when somebody comes near. Farther away a tree is a trunk and five rings (far_mesh(), Woods, tree_far.gdshader).
+## its trunk, its limbs and its branch tips; the triangles are worked out when somebody comes near. Farther
+## away a tree is a picture on a single strip (Woods, tree_far.gdshader).
 ## Safe on worker threads once load_all() has run.
 
-const RINGS := 5                        ## of a crown seen from afar, see tools/trees/crowns.py
-const AROUND := 5                       ## its corners
-const THIN := 0.22                      ## limbs thinner than this share of the trunk are lost in the leaves
+const FAR_COLUMNS := 16
+const FAR_ROWS := 10
+const BARK_METERS := 1.6256             ## what a bark texture shows
+const ROWS := [0.0, 0.45, 1.0]          ## the edges of a branch tip, see tools/trees/solid.py
 const KEEP := 260                       ## meshes that stay ready
 
 static var species: Array = []          ## as in game/data/trees.json, with "stand", "open": their models by kind
@@ -19,18 +20,18 @@ static var count := 0
 static var of := PackedInt32Array()             ## species
 static var stands := PackedByteArray()          ## 1: grew up between other trees
 static var height := PackedFloat32Array()
-static var half := PackedFloat32Array()         ## how far it reaches to the side, in meters
-static var low := PackedFloat32Array()          ## where it begins and ends
+static var half := PackedFloat32Array()         ## half the width of its far picture, in meters
+static var low := PackedFloat32Array()          ## and where that begins and ends
 static var top := PackedFloat32Array()
+static var strips := PackedVector2Array()       ## how wide the strip is at four heights, packed for tree_far.gdshader
 static var _raw: PackedByteArray
-static var _tops: PackedByteArray               ## crowns.bin
-static var _top_at := PackedInt32Array()
 static var _at := PackedInt32Array()
 static var _meshes := {}                        ## model -> ArrayMesh, the last used one last
 static var _mutex := Mutex.new()
 
-static var near_material: ShaderMaterial
-static var host_material: ShaderMaterial        ## of a tree that never gives way to its far shape
+static var leaf_material: ShaderMaterial
+static var host_material: ShaderMaterial        ## leaves that never give way to the picture of their tree
+static var bark_material: ShaderMaterial
 static var far_material: ShaderMaterial
 
 
@@ -38,7 +39,6 @@ static func load_all() -> void:
 	if count > 0:
 		return
 	_raw = FileAccess.get_file_as_bytes("res://data/trees.bin")
-	_tops = FileAccess.get_file_as_bytes("res://data/crowns.bin")
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/trees.json"))
 	species = info.species
 	communities = info.communities
@@ -57,69 +57,43 @@ static func load_all() -> void:
 		half.append(_raw.decode_float(p + 26))
 		low.append(_raw.decode_float(p + 30))
 		top.append(_raw.decode_float(p + 34))
-		_top_at.append(_tops.decode_u32(8 + 4 * k))
+		# Two widths of four bits each per number: exact also where the renderer keeps 16 bit numbers.
+		var w := []
+		for q in 4:
+			w.append(mini(15, ceili(_raw[p + 38 + q] / 17.0)))
+		strips.append(Vector2(w[0] * 16 + w[1], w[2] * 16 + w[3]))
 		species[_raw[p]]["stand" if _raw[p + 1] == 1 else "open"].append(k)
-	near_material = ShaderMaterial.new()
-	near_material.shader = load("res://shaders/tree.gdshader")
+	leaf_material = ShaderMaterial.new()
+	leaf_material.shader = load("res://shaders/tree_leaves.gdshader")
+	leaf_material.set_shader_parameter("leaves", load("res://textures/tree_leaves.webp"))
 	var stays := Shader.new()
-	stays.code = near_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define STAYS")
-	host_material = ShaderMaterial.new()
+	stays.code = leaf_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define STAYS")
+	host_material = leaf_material.duplicate()
 	host_material.shader = stays
+	bark_material = ShaderMaterial.new()
+	bark_material.shader = load("res://shaders/tree_bark.gdshader")
+	bark_material.set_shader_parameter("bark", load("res://textures/tree_bark.jpg"))
 	far_material = ShaderMaterial.new()
 	far_material.shader = load("res://shaders/tree_far.gdshader")
-	far_material.set_shader_parameter("crowns", _crowns())
+	far_material.set_shader_parameter("pictures", load("res://textures/tree_far.webp"))
 
 
-## What tree_far.gdshader needs to know: a row per model.
-static func _crowns() -> ImageTexture:
-	var rows := PackedFloat32Array()
-	for k in count:
-		var p := _top_at[k]
-		for q in RINGS * 4:
-			rows.append(_tops.decode_s16(p + q * 2) / 800.0)
-		p += RINGS * 8
-		var sp: Dictionary = species[of[k]]
-		rows.append_array([sp.leaf[0], sp.leaf[1], sp.leaf[2], _tops.decode_u16(p) / 20000.0,
-			sp.wood[0], sp.wood[1], sp.wood[2], _tops.decode_s16(p + 2) / 800.0])
-	return ImageTexture.create_from_image(Image.create_from_data(RINGS + 2, count, false, Image.FORMAT_RGBAF, rows.to_byte_array()))
-
-
-## Every far tree: a crown (its lowest and highest ring are the points it ends in) and a trunk of three sides. The shader
-## puts the corners in place: UV = ring, share of a turn, UV2.x = 0 on the axis.
+## The strip every far tree is drawn on: x -1 to 1, y 0 to 1. The shader makes it as wide as the tree.
 static func far_mesh() -> ArrayMesh:
-	var uv := PackedVector2Array([Vector2(0, 0), Vector2(RINGS - 1, 0)])
-	var uv2 := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
-	var idx := PackedInt32Array()
-	for ring in range(1, RINGS - 1):
-		for q in AROUND:
-			uv.append(Vector2(ring, float(q) / AROUND))
-			uv2.append(Vector2.ONE)
-	for q in AROUND:
-		var a := 2 + q
-		var b := 2 + (q + 1) % AROUND
-		var last := (RINGS - 3) * AROUND
-		idx.append_array([0, a, b, 1, b + last, a + last])
-		for ring in RINGS - 3:
-			var o := ring * AROUND
-			idx.append_array([a + o, a + o + AROUND, b + o, b + o, a + o + AROUND, b + o + AROUND])
-	var foot := uv.size()
-	for q in 3:
-		uv.append_array([Vector2(RINGS, q / 3.0), Vector2(RINGS + 1, q / 3.0)])
-		uv2.append_array([Vector2.ONE, Vector2.ONE])
-		var a := foot + q * 2
-		var b := foot + (q + 1) % 3 * 2
-		idx.append_array([a, a + 1, b, b, a + 1, b + 1])
 	var v := PackedVector3Array()
-	v.resize(uv.size())
+	var idx := PackedInt32Array()
+	for q in 4:
+		v.append(Vector3(-1, q / 3.0, 0))
+		v.append(Vector3(1, q / 3.0, 0))
+	for q in 3:
+		idx.append_array([q * 2, q * 2 + 2, q * 2 + 1, q * 2 + 1, q * 2 + 2, q * 2 + 3])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
-	arr[Mesh.ARRAY_TEX_UV] = uv
-	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	m.custom_aabb = AABB(Vector3(-1, 0, -1), Vector3(2, 1, 2))      # Woods stretches it to the size of the tree
+	m.custom_aabb = AABB(Vector3(-1, 0, -1), Vector3(2, 1, 2))      # it turns to the camera
 	m.surface_set_material(0, far_material)
 	return m
 
@@ -147,8 +121,8 @@ static func mesh(k: int) -> ArrayMesh:
 	return m
 
 
-## One tree that carries something (TreeHouses): without the limbs and lumps of leaves that are in the way of it, nor what grew on
-## those (in_the_way()). It never turns into its far shape.
+## One tree that carries something (TreeHouses): without the limbs and branch tips that are in the way of it, nor what grew on
+## those (in_the_way()). It never turns into a picture.
 static func trimmed(k: int, without: Dictionary) -> ArrayMesh:
 	return _build(k, without)
 
@@ -252,7 +226,6 @@ static func _is_in(clear: Array, p: Vector3, r: float) -> bool:
 	return false
 
 
-## COLOR = the colour, alpha: how far it moves in the wind; UV = how light it is there, when it moves. Facets come from the shader.
 static func _build(k: int, without := {}) -> ArrayMesh:
 	var raw := _raw
 	var p := _at[k]
@@ -260,121 +233,112 @@ static func _build(k: int, without := {}) -> ArrayMesh:
 	var tubes := raw.decode_u16(p + 2)
 	var cards := raw.decode_u16(p + 4)
 	var tall := raw.decode_float(p + 6)
+	var middle := raw.decode_float(p + 14)
+	var round_ := raw.decode_float(p + 18)
+	var up := raw.decode_float(p + 22)
 	p += 42
+	var out := ArrayMesh.new()
+	# Wood. COLOR = the tint of the bark, UV2.x = which bark.
 	var v := PackedVector3Array()
+	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
-	var c := PackedColorArray()
 	var idx := PackedInt32Array()
-	var wood := Color(sp.wood[0], sp.wood[1], sp.wood[2], 0.0)
-	var thick := raw.decode_u16(p + 8) / 20000.0
 	for t in tubes:
-		var tube := _tube(p)
-		var sides := mini(raw[p], 6)
-		p += 2 + tube.size() * 8
-		if t > 0 and tube[0][1] < maxf(thick * (THIN if cards > 0 else 0.12), 0.012):
-			continue
+		var sides := raw[p]
+		var rings := raw[p + 1]
+		p += 2
 		if not without.is_empty() and without.limbs.has(t):
+			p += rings * 8
 			continue
-		if t > 0:
-			sides = mini(sides, 4)
-			if tube.size() > 3:
-				tube = [tube[0], tube[tube.size() / 2], tube[-1]]
-		var rings := tube.size()
-		var ref := Vector3.RIGHT if absf((tube[1][0] - tube[0][0]).normalized().x) < 0.8 else Vector3.BACK
+		var pts := PackedVector3Array()
+		var rad := PackedFloat32Array()
+		for _r in rings:
+			pts.append(Vector3(raw.decode_s16(p), raw.decode_s16(p + 2), raw.decode_s16(p + 4)) / 800.0)
+			rad.append(raw.decode_u16(p + 6) / 20000.0)
+			p += 8
+		# Half repeats around it, so that the seam is hardly seen.
+		var turns := maxf(1.0, roundf(2.0 * TAU * rad[0] / BARK_METERS)) / 2.0
+		var first := pts[1] - pts[0]
+		var ref := Vector3.RIGHT if absf(first.normalized().x) < 0.8 else Vector3.BACK
+		var along := 0.0
 		for q in rings:
-			var d: Vector3 = (tube[mini(q + 1, rings - 1)][0] - tube[maxi(q - 1, 0)][0]).normalized()
+			var d := (pts[mini(q + 1, rings - 1)] - pts[maxi(q - 1, 0)]).normalized()
 			var a := d.cross(ref).normalized()
 			var b := d.cross(a)
-			for s in sides:
-				var i := v.size()
-				if q < rings - 1:
-					var j := i - s + (s + 1) % sides
-					idx.append_array([i, j, i + sides, j, j + sides, i + sides])
+			if q > 0:
+				along += pts[q].distance_to(pts[q - 1]) / BARK_METERS
+			for s in sides + 1:
 				var ang := TAU * s / sides
-				v.append(tube[q][0] + (a * cos(ang) + b * sin(ang)) * tube[q][1])
-				uv.append(Vector2(0.66 + 0.12 * tube[q][0].y / tall, 0.0))
-				c.append(wood)
-	# The lumps. Those that lost too many of their branch tips go.
-	var o := _top_at[k] + RINGS * 8 + 4
-	var lumps := _tops[o]
-	var cone := _tops[o + 1] == 1
-	o += 2
-	var all := PackedInt32Array()
-	var gone := PackedInt32Array()
-	all.resize(lumps)
-	gone.resize(lumps)
-	if not without.is_empty():
-		for n in cards:
-			var on := _tops[o + lumps * 11 + n]
-			all[on] += 1
-			if without.tips.has(n):
-				gone[on] += 1
-	for n in lumps:
-		var q := o + n * 11
-		if gone[n] * 4 > all[n]:
+				var nn := a * cos(ang) + b * sin(ang)
+				if q < rings - 1:
+					var i := v.size()
+					idx.append_array([i, i + 1, i + sides + 1, i + 1, i + sides + 2, i + sides + 1])
+					if s == sides:
+						idx.resize(idx.size() - 6)
+				v.append(pts[q] + nn * rad[q])
+				n.append(nn)
+				uv.append(Vector2(turns * s / sides, -along))
+	var c := PackedColorArray()
+	c.resize(v.size())
+	c.fill(Color(sp.tint[0] * 0.5, sp.tint[1] * 0.5, sp.tint[2] * 0.5, 1.0))
+	var uv2 := PackedVector2Array()
+	uv2.resize(v.size())
+	uv2.fill(Vector2(sp.bark, 0))
+	_surface(out, v, n, uv, uv2, c, idx, bark_material)
+	if cards == 0 or (not without.is_empty() and without.tips.size() == cards):
+		return out
+	# Branch tips. COLOR.r = how light it is there, .g = how far it moves in the wind, .b = when; UV2.x = which picture.
+	v = PackedVector3Array()
+	n = PackedVector3Array()
+	uv = PackedVector2Array()
+	uv2 = PackedVector2Array()
+	c = PackedColorArray()
+	idx = PackedInt32Array()
+	var layer := raw[_at[k]] * 2
+	for card in cards:
+		if not without.is_empty() and without.tips.has(card):
+			p += 17
 			continue
-		var at := Vector3(_tops.decode_s16(q), _tops.decode_s16(q + 2), _tops.decode_s16(q + 4)) / 800.0
-		var r := _tops.decode_s16(q + 6) / 800.0
-		var h := _tops.decode_s16(q + 8) / 800.0
-		var light := _tops[q + 10] / 200.0
-		var tone := 0.94 + 0.12 * _dice(k, n, 1)
-		var paint := Color(sp.leaf[0] * tone, sp.leaf[1] * tone, sp.leaf[2] * tone, (0.3 + 0.7 * at.y / tall) * minf(r, 1.5))
-		var when := fposmod(at.x * 0.37 + at.z * 0.53, 1.0)
+		var foot := Vector3(raw.decode_s16(p), raw.decode_s16(p + 2), raw.decode_s16(p + 4)) / 800.0
+		var way := Vector3(raw.decode_s8(p + 6), raw.decode_s8(p + 7), raw.decode_s8(p + 8)) / 127.0
+		var across := Vector3(raw.decode_s8(p + 9), raw.decode_s8(p + 10), raw.decode_s8(p + 11)) / 127.0
+		var length := raw[p + 12] / 40.0
+		var wide := raw[p + 13] / 200.0 * length
+		var shade := raw[p + 14] / 200.0
+		var bend := across.cross(way) * (raw.decode_s8(p + 15) / 400.0 * length)
+		var pic := raw[p + 16]
+		p += 17
+		var shape: Array = sp.shapes[pic]
 		var i := v.size()
-		if cone:
-			const SIDES := 7
-			v.append(at + Vector3(0, h, 0))
-			uv.append(Vector2(light, when))
-			v.append(at + Vector3(0, h * 0.18, 0))
-			uv.append(Vector2(light * 0.55, when))
-			for s in SIDES:
-				var ang := TAU * (s + _dice(k, n, 2)) / SIDES
-				var out := r * (0.88 + 0.24 * _dice(k, n, 10 + s))
-				v.append(at + Vector3(cos(ang) * out, -h * 0.10 * _dice(k, n, 20 + s), sin(ang) * out))
-				uv.append(Vector2(light * 0.90, when))
-				var a := i + 2 + s
-				var b := i + 2 + (s + 1) % SIDES
-				idx.append_array([i, a, b, i + 1, b, a])
-			for s in SIDES + 2:
-				c.append(paint)
-		else:
-			var turn := Basis(Vector3.UP, TAU * _dice(k, n, 2))
-			for s in 12:
-				var way: Vector3 = turn * _BALL[s]
-				v.append(at + Vector3(way.x * r, way.y * h, way.z * r) * (0.86 + 0.30 * _dice(k, n, 10 + s)))
-				uv.append(Vector2(light * (0.88 + 0.12 * way.y), when))
-				c.append(paint)
-			for s: int in _FACES:
-				idx.append(i + s)
+		var sway := (0.35 + 0.65 * foot.y / tall) * minf(length, 2.0)
+		var when := fposmod(foot.x * 0.37 + foot.z * 0.53, 1.0)
+		for q in 3:
+			var mid: Vector3 = foot + way * (length * ROWS[q]) + (bend if q == 1 else Vector3.ZERO)
+			var w: float = shape[q]
+			var tone := Color(shade, sway * ROWS[q] * 0.5, when, 1.0)
+			for s: float in [-w, w]:
+				var at: Vector3 = mid + across * (s * wide)
+				var o := Vector3(at.x, (at.y - middle) * round_, at.z).normalized()
+				o.y += up
+				v.append(at)
+				n.append(o.normalized())
+				uv.append(Vector2(0.5 + s, 1.0 - ROWS[q]))
+				uv2.append(Vector2(layer + pic, 0))
+				c.append(tone)
+		idx.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2, i + 2, i + 3, i + 4, i + 3, i + 5, i + 4])
+	_surface(out, v, n, uv, uv2, c, idx, leaf_material if without.is_empty() else host_material)
+	return out
+
+
+static func _surface(out: ArrayMesh, v: PackedVector3Array, n: PackedVector3Array, uv: PackedVector2Array, uv2: PackedVector2Array,
+		c: PackedColorArray, idx: PackedInt32Array, material: ShaderMaterial) -> void:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
 	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_COLOR] = c
 	arr[Mesh.ARRAY_INDEX] = idx
-	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	out.surface_set_material(0, near_material if without.is_empty() else host_material)
-	return out
-
-
-static func _dice(k: int, n: int, salt: int) -> float:
-	return (hash(Vector3i(k, n, salt)) & 0xffff) / 65536.0
-
-
-## A ball of 20 triangles: a corner on top, five around, five below them, one at the bottom.
-static var _BALL := _ball()
-const _FACES := [
-	0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 1, 5,
-	1, 2, 6, 2, 7, 6, 2, 3, 7, 3, 8, 7, 3, 4, 8, 4, 9, 8, 4, 5, 9, 5, 10, 9, 5, 1, 10, 1, 6, 10,
-	11, 6, 7, 11, 7, 8, 11, 8, 9, 11, 9, 10, 11, 10, 6]
-
-
-static func _ball() -> PackedVector3Array:
-	var out := PackedVector3Array([Vector3.UP])
-	for row in 2:
-		for q in 5:
-			var a := TAU * (q + 0.5 * row) / 5.0
-			out.append(Vector3(cos(a) * 0.894, 0.447 - 0.894 * row, sin(a) * 0.894))
-	out.append(Vector3.DOWN)
-	return out
+	out.surface_set_material(out.get_surface_count() - 1, material)

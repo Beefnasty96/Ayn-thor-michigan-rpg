@@ -8,7 +8,7 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 
-#include "res://shaders/ground_layers.gdshaderinc"
+#include "res://shaders/ground_tex.gdshaderinc"
 #include "res://shaders/facets.gdshaderinc"
 
 varying vec2 ground;
@@ -35,16 +35,19 @@ void fragment() {
 	float surface = floor(UV2.y / 100.0 + 0.0001);
 	float half_w = UV2.y - surface * 100.0;
 	float edge = half_w - abs(UV.x);                          // meters to the edge
+	vec2 gx = dFdx(ground);
+	vec2 gy = dFdy(ground);
 	float px = fwidth(UV.x) + fwidth(UV.y);
 	float detail = 1.0 - smoothstep(0.03, 0.10, px);
 	if (surface > 2.5) {
 		float on = COLOR.a < 0.5 ? step(fract(UV.y / 1.22), 0.5) : step(edge, 0.3);
 		if (on < 0.5) discard;
 	} else if (surface > 1.5) {
-		// Dirt and gravel: triangles, some of which are missing at the edges. (The colour is in the vertices.)
+		// Dirt and gravel with uneven edges. (The colour is in the vertices.)
 		vec3 f = facet(ground, 1.25);
 		if (edge < (f.z - 0.35) * 0.6) discard;
-		c *= 0.86 + 0.13 * f.z;
+		vec3 grit = f.z > 0.5 ? ground_at(G_GRAVEL, ground, gx, gy) / L_GRAVEL : ground_at(G_DIRT, ground, gx, gy) / L_DIRT;
+		c *= 0.92 * mix(vec3(dot(grit, vec3(0.30, 0.59, 0.11))), grit, 0.3);
 	} else if (surface > 0.5) {
 		c *= 0.94;
 		float joint = step(fract(UV.y / 1.5), 0.02);              // between slabs
@@ -52,6 +55,7 @@ void fragment() {
 		c *= 1.0 - 0.28 * detail * joint;
 	} else {
 		c *= 1.16;
+		if (px < 0.5) c *= ground_at(G_ASPHALT, ground, gx, gy) / L_ASPHALT;
 		if (COLOR.a > 0.05 && COLOR.a < 0.4) {
 			// One-way: white dashes between lanes, on highways yellow left and white right edge lines.
 			float lanes = max(1.0, round((2.0 * half_w - 3.5) / 3.7));

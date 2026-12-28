@@ -1,8 +1,8 @@
 class_name NearTrees
 extends Node
-## Puts models in the place of the trees around the camera; all others are a few rings (Woods, tree_far.gdshader).
+## Puts models in the place of the trees around the camera; all others are pictures (Woods, tree_far.gdshader).
 ## Meshes are made on worker threads. The global shader value `tree_near` says up to where the models are
-## complete, so a tree never disappears between its far shape and its model.
+## complete, so a tree never disappears between its picture and its model.
 
 const REACH := 36.0             ## meters
 const AHEAD := 14.0             ## meshes are made ready this much earlier
@@ -77,7 +77,7 @@ func look() -> void:
 							missing[k] = minf(missing.get(k, INF), d)
 							complete = minf(complete, d - 0.5)
 						elif d < REACH + 1.5:
-							_shown[key] = _show(node, mesh, at, w.size[n], w.own[n])
+							_shown[key] = _show(node, mesh, at, p, w.size[n], w.own[n])
 							keep[key] = true
 	for key in _shown.keys():
 		if not keep.has(key):
@@ -98,12 +98,12 @@ func look() -> void:
 		RenderingServer.global_shader_parameter_set("tree_near", _near)
 
 
-func _show(node: Node3D, mesh: ArrayMesh, at: Vector3, size: float, own: float) -> MeshInstance3D:
+func _show(node: Node3D, mesh: ArrayMesh, at: Vector3, eye: Vector3, size: float, own: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	# Turned the way its far shape is, so that nothing jumps when the model takes its place.
-	mi.transform = Transform3D(Basis(Vector3.UP, own * TAU).scaled(Vector3.ONE * size), at)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # its far shape casts it
+	# The side in the picture faces the camera: nothing jumps when the model takes its place.
+	mi.transform = Transform3D(Basis(Vector3.UP, atan2(eye.x - at.x, eye.z - at.z)).scaled(Vector3.ONE * size), at)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # its picture casts it
 	mi.set_instance_shader_parameter("own", own)
 	mi.add_to_group("trees")
 	node.add_child(mi)

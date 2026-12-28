@@ -1,8 +1,8 @@
 """The look of the game (Chris, 2026-12-27): a low poly, stylized version of the real world. Textures are reduced to a few
 flat colours in plain shapes: no grain, no stains, no bumps. A brick wall is still a brick wall, but a drawn one.
 
-make_textures.py and make_furniture_textures.py run everything they draw through flat(). The ground has no texture at
-all, only a colour per kind (make_ground.py), and trees are solid shapes (trees/crowns.py).
+make_textures.py and make_furniture_textures.py run everything they draw through flat(). The ground is
+drawn in flat shapes from the start (make_ground.py).
 """
 import numpy as np
 from scipy import ndimage
