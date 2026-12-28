@@ -847,7 +847,7 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
 ![A playground](docs/screenshots/schools/playground.jpg)
 ![A classroom](docs/screenshots/schools/classroom.jpg)
 
-Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,962 of them,
+Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,943 of them,
 public and private. `game/data/schools/` has their wings with real outline and height, measured in the public laser scans
 of the state like the hospitals, their grades and number of students, team, colors, and everything they have to play on.
 
@@ -858,7 +858,7 @@ of the state like the hospitals, their grades and number of students, team, colo
 - **Inside**, 41 kinds of rooms by grade and size: classrooms from kindergarten to twelfth grade, science labs, art, band, shops,
   gym, pool, auditorium with the stage tower behind it, cafeteria, library, nurse, locker rooms. Career centers have auto, welding,
   nursing and salon classes. 130 pieces of furniture, 67 of them can be searched.
-- **Left out**: online schools, those in jails, hospitals and homes, preschools, and schools of fewer than 60 students in a church.
+- **Left out**: online schools, those inside jails, police buildings, hospitals and homes, preschools, and schools of fewer than 60 students in a church.
   There are no children in the game, neither alive nor as zombies.
 - **Least certain**: room plans are made up, and so is the material of most walls (from the year, if known, or the shape). Which high
   hall is the gym is a guess from its size where the map doesn't say. 46 schools have no laser scan. Teams named after Native

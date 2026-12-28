@@ -42,8 +42,10 @@ GRADES = {"PK": -1, "KG": 0, **{f"{k:02d}": k for k in range(1, 14)}, "UG": 13}
 SITE = ["school", "kindergarten", "education", "schoolyard", "college"]
 SPORT = ["pitch", "track", "playground", "stadium"]
 
+# Where young people live or are kept.
+HOMES = r"youth facility|secure treatment|(?:group|youth|girls|boys) home\b|\bhomes\b|\bhome for\b"
 # No building of its own to go to.
-AWAY = re.compile(r"virtual|online|cyber|e-?learning|home ?bound|home ?school|homebased|correction|\bjail|detention|prison|juvenile|youth center|hospital|onsite|on-site|"
+AWAY = re.compile(r"virtual|online|cyber|e-?learning|home ?bound|home ?school|homebased|correction|\bjail|detention|prison|juvenile|youth center|" + HOMES + r"|hospital|onsite|on-site|"
                   r"early childhood special|\bECSE\b|early on\b|non ?public|consortium|dual enroll|partnership|shared time|transition program|project search|distance|"
                   r"adult ed|\bPSN\b|work ?based|work skills|teleconsult|itinerant|community.based|\bdistrict.?wide", re.I)
 SHORT = {"elem": "elementary", "el": "elementary", "sch": "school", "schl": "school", "jr": "junior", "sr": "senior", "hs": "high", "ms": "middle", "st": "saint", "sts": "saint", "saints": "saint", "ste": "saint", "mt": "mount", "ctr": "center",
@@ -476,7 +478,7 @@ def place(schools, usgs, grounds, named, places):
 # Not a school from first to twelfth grade, or no more than a hut.
 OTHER = re.compile(r"college|universit|nursing|driving|beauty|cosmet|barber|bible|museum|early (childhood|learning|education)|pre-?k\b|pre-?school|nursery|day ?care|kinder ?care|head ?start|child(ren'?s)? (care|center|development)|administrat|office|community center|"
                    r"court ?house|county|city hall|township hall|adult|training|biological|school-? ?house|districts?\b|academy of art|music|dance|karate|martial|swim|police|church$|chapel|bus |garage|transport|maintenance|storage|stadium|heavy equip|field ?house|gymnasium|press box|concession|"
-                   r"recreation|public schools|community schools|area schools|robotics|learning center$|\bdnr\b|camp\b|detention|juvenile|hospital|virtual|online|cyber|credit union|medical|psychology|trade and commerce|manufactur|apartment|lofts|condo|senior living|club|library", re.I)
+                   r"recreation|public schools|community schools|area schools|robotics|learning center$|\bdnr\b|camp\b|detention|juvenile|" + HOMES + r"|hospital|virtual|online|cyber|credit union|medical|psychology|trade and commerce|manufactur|apartment|lofts|condo|senior living|club|library", re.I)
 
 
 def leftovers(schools, usgs, grounds, named, places):

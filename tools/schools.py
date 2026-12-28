@@ -81,12 +81,17 @@ def read_layers(cache: Path, xy):
 
 
 def taken(root: Path):
-    """Buildings that other real places of the game stand in: hospitals and malls."""
+    """Buildings that other real places of the game stand in: hospitals, and police stations, jails and youth homes where there
+    is data of them (some have a school inside)."""
     out = []
     d = json.loads((root / "hospitals.json").read_text())
     for h in d["hospitals"]:
         for b in h["bld"]:
             out.append((h["x"] + b["at"][0], h["y0"] + b["at"][1]))
+    for path in sorted((root / "justice").glob("*.json")):
+        for s in json.loads(path.read_text())["sites"]:
+            for b in s["bld"]:
+                out.append((s["x"] + b["at"][0], s["y0"] + b["at"][1]))
     return shapely.points(np.array(out))
 
 
@@ -165,7 +170,7 @@ def assign(schools, grounds, b, root):
     for q, s in enumerate(schools):
         inside = [int(i) for i in tree.query(pts[q], "within") if home[i]]
         if any(i in closed for i in inside):
-            why["in a hospital"] += 1
+            why["in a hospital or police building"] += 1
             continue
         named = [int(i) for i in tree.query(pts[q], "dwithin", 260.0) if name[i] and worth(i) and sl.alike(keys[q], sl.key(name[i])) > 0.8 and not NOT_NAMED.search(name[i])]
         if ground_of[q] is not None:
