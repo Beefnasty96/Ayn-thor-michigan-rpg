@@ -22,6 +22,7 @@ const PLACES := [
 	["12 mile rd warren", "12 Mile Rd", "Warren"],
 	["8 mile rd, detroit", "", ""],
 	["us 41, ishpeming", "US-41 W", "Ishpeming"],
+	["traverse city state park", "Traverse City Modern Campground", "sites"],
 	["no such street 5", "", ""],
 ]
 

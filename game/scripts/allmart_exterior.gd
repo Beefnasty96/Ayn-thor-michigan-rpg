@@ -12,7 +12,6 @@ const STALL_LONG := 5.4
 const TILE := AllMart.TILE
 
 var _amt: Dictionary
-var _land: Dictionary
 var _occ: Dictionary
 var _ring_: PackedVector2Array
 
@@ -50,6 +49,7 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 		shape.backface_collision = true
 		shape.set_faces(solid_)
 		out["shape"] = shape
+	out["corrals"] = PackedVector2Array(near._posts[1])      # no cars there
 	return out
 
 

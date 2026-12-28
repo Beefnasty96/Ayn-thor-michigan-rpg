@@ -4,7 +4,8 @@ extends RefCounted
 ## away again behind them. Small buildings are furnished whole; in a block of flats only the
 ## rooms round the player are. An All-Mart comes in blocks (AllMartFloor), each on its own; the others
 ## are flat pictures of their shelves. A mall comes store by store (MallFurnish), only on the player's floor; what
-## is farther away is made as a plain picture of itself first.
+## is farther away is made as a plain picture of itself first. The State Capitol (CapitolFurnish) comes like a mall, with
+## pictures ("afar") only of the big rooms.
 
 const SHOW := 30.0               ## furnish homes this close (meters)
 const KEEP := 45.0               ## and clear them out past this
@@ -94,7 +95,7 @@ static func _rooms(homes: Array, part: String) -> Array:
 ## Make the picture of a store from afar, as part "far <number>".
 func _start_far(key: String, n: int, e: Dictionary) -> void:
 	var id := WorkerThreadPool.add_task(func():
-		var maker := MallMaker.new()
+		var maker := SchoolMaker.new()
 		maker.far = true
 		for p: Dictionary in HomeFurnish.furnisher(e).furnish(e):
 			maker.make(p.d, p.s, p.l, HomeFurnish.place(e.room.frame, p, float(e.z)), int(p.seed))
@@ -155,7 +156,7 @@ func collect(interiors: Dictionary, more := {}) -> void:
 
 # ------------------------------------------------------------------ All-Mart
 
-## An All-Mart's or a mall's inside is there: its signs and lamps, and the shelves as they look from afar.
+## An All-Mart's, a mall's or the Capitol's inside is there: its signs and lamps, and the shelves as they look from afar.
 func open_mart(it: Dictionary, over: ArrayMesh) -> void:
 	var node := Node3D.new()
 	node.name = "Mart"
@@ -191,15 +192,15 @@ func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
 			var d := here - (e.c as Vector2)
 			var o := Vector2(absf(d.dot(e.ex)), absf(d.dot(Vector2(-e.ex.y, e.ex.x)))) - (e.half as Vector2)
 			dist = o.max(Vector2.ZERO).length()
-		var mall: bool = e.of == "mall"
-		if mall and int(e.k) >= 0:
+		var mall: bool = e.of in ["mall", "capitol"]
+		if mall and int(e.k) >= 0 and e.get("afar", true):
 			if it.far.has(n):
 				if dist > FAR[1] and it.far[n] != null:
 					it.far[n].queue_free()
 					it.far.erase(n)
 			elif dist < FAR[0] and inside:
 				want.append([dist + 20.0, n, true])        # (what is close comes first)
-		if mall and absf(float(e.z) - p.y) > FLOOR:
+		if e.of in ["mall", "stadium"] and absf(float(e.z) - p.y) > FLOOR:
 			dist = INF
 		if it.mart.has(n):
 			if dist > blocks_at[1] and it.mart[n] is Dictionary:

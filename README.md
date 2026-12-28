@@ -18,20 +18,28 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   ground.py       what the ground is made of: land cover refined with mapped land uses, 4 m cells
   mcfatface.py    where every McFatface, Clown Bitch, Taco Shell and Burger Queen stands (Overture Maps and OpenStreetMap)
   weed_shops.py   where every 420 Blaze It and Pothead Express stands, the same way
+  gun_pawn.py     where every gun store and pawn shop of the eight parody chains stands, the same way
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
+  justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
+  stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
+  campgrounds.py  lays out every state campground site for site (osm_pick.py gets the mapped sites for it out of OpenStreetMap)
+  farms.py        every farm field of the state and what grows on it (USDA Crop Sequence Boundaries)
+  farm_prints.py  draws the stone, shingles, hay and quilts of the barns
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
   sources.py      where the data comes from (USGS, ESA, Overture Maps)
   preview.py      top-down PNG of built tiles
   make_textures.py  draws the 190 building textures (siding, brick, wallpaper, floors ...)
   make_furniture_textures.py  draws the furniture textures (woods, paints, metals, cloth, books, server racks, burger menus, groceries ...)
-  make_ground.py    draws the 33 ground textures (grass, forest floor, crops, sand, asphalt ...)
+  make_capitol_textures.py  draws the paintings, carpets, flags and patterns of the State Capitol
+  make_ground.py    draws the 42 ground textures (grass, forest floor, crops, sand, asphalt ...)
   make_signs.py     draws the lettering of the road signs
   trees/            draws the leaves and bark of Michigan's 134 trees and 21 shrubs and grows 1,165 models of them
+  wildlife/         models, paints and animates the 51 animals and makes their voices
   texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
@@ -41,6 +49,8 @@ game/             Godot 4.8 project
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
                   streets/{ri}_{rj}.bin: towns and mapped fences of the whole state
+                  farms/{ri}_{rj}.bin: the fields of the whole state
+                  wildlife.bin, wildlife_sounds.bin: the animals and their voices
   scripts/        world streaming, tile mesh builder, player, main
   shaders/        terrain, roads, buildings, water
 docs/screenshots  renders from the game
@@ -80,11 +90,14 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
+| Pick up small game, field dress a deer | X | E |
 | Fly mode (explore the map) | Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
+| Menu of the car you stand at: get in, trunk, mechanics, gas, lock | X | E |
+| Fill the gas can at a pump | X | E |
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
@@ -115,6 +128,19 @@ Riding the ATV:
 | Tip the nose in the air | left stick up / down | Up / Down |
 | First / third person | R3 | V |
 
+Driving a car:
+
+| | Thor / gamepad | Keyboard |
+|---|---|---|
+| Start / stop the engine | Y | N |
+| Gas / brake, then reverse | RT / LT | W / S |
+| Steer | left stick | A / D |
+| Handbrake | A | Space |
+| Lights / horn | R1 / L1 | L / Q |
+| Keys, hotwiring, glove box | B | R |
+| Get out | X | E |
+| First / third person | R3 | V |
+
 In a canoe or kayak:
 
 | | Thor / gamepad | Keyboard |
@@ -142,7 +168,7 @@ The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each
   known addresses, 74 % of estimates are on the same street, and half of those are within 22 of the real number. The search says
   when a number is estimated. 7 % have none: mostly garages and sheds behind houses, and buildings far from any street with numbers.
 * **Going there** (`travel_screen.gd`, `address_book.gd`): with letters on the screen for the buttons or a finger, or a real keyboard.
-  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work. If a number doesn't exist, the nearest one on that street comes up.
+  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work, and so do the names of [state campgrounds](#state-campgrounds). If a number doesn't exist, the nearest one on that street comes up.
 * **More real addresses:** any list of address points can be added with `--points`.
 
 Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=find` (also `go`, `plates`; see `address_test.gd`).
@@ -155,8 +181,58 @@ road and dirt, mounting, floating in deep water, and parking (an empty vehicle s
 (`mesh_kit.gd`, `engine_sound.gd`), so a new vehicle is one more file like it. Roads have no
 collision, so wheels get the height of roads, sidewalks and bridge decks from `ride_surface.gd`.
 
-Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
+All vehicles are matte: `MeshKit.matte()` puts every part of one into a single surface of `vehicle.gdshader`, without shine or
+reflections. A vehicle doesn't take its own shadow (that flickered while driving), only that of other things, which
+`Vehicle._find_sun()` looks up.
+
+Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`, and `flicker` with a display; see
 `ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
+
+## Cars
+
+![All kinds of cars](docs/screenshots/cars/kinds.jpg)
+
+21 kinds, all parodies: Fjord Fiasco, Chevrolame Crapalier, Phonytiac Grand Scam, Puick LeSobber and Roadmonster,
+Cadaverlac DeVile, Fjord Rustang, Chevrolame Corrodette, Fjord Exploder, Creep Scarokee, Fjord Deranger and F-Minus 150,
+Dodgy Ramshackle 2500 and Scaravan, Fjord Econo-Lie, the Crown Defeatoria for police, troopers and taxis, an ambulance and
+the step vans of UPSET and FEDUP. They look simple on purpose and have matte paint without reflections.
+
+**Where they are.** In driveways (houses without one on the map get one), on farms, parking lots and along curbs, at gas
+pumps, mechanics, dealers, police stations and hospitals, and left behind or wrecked on the roads. The same car stands at
+the same place in every game. The first car you find near where you start runs, with the key in it and tools in the trunk.
+
+![Cars in a lot](docs/screenshots/cars/lot.jpg)
+
+**Getting one going.** Many are locked. The key can be in the ignition, in the glove box, or in the furniture of the house
+or shop the car stands at. Without a key, smash the driver's window (bare hands get cut) and hotwire it, which gets easier
+with the mechanics skill. It also takes gas, a charged battery and an engine that still turns.
+
+**Gas.** Every car has its own tank and mileage, and the gauge is real. About two in three gas stations still have some;
+drive up to a pump or fill a gas can there. Gas can be siphoned out of any other car.
+
+![A gas station](docs/screenshots/cars/gas_station.jpg)
+
+**Mechanics.** Up to 32 parts per car, each with its own condition: engine, battery, tires, brakes, suspension, muffler, gas
+tank, hood, trunk lid, doors, glass and lights. The mechanics window shows what is wrong, which tools and what skill a part
+takes and how likely it is to work out. A failed try damages the part. Parts fit standard, heavy-duty or sports cars. Worn
+parts show and are felt: less power, long braking, a pull to one side, a loud muffler, dark lights. Crashes and bullets
+break what they hit. Tools and parts lie in trunks, garages, basements, workshops and gas stations.
+
+![The mechanics window](docs/screenshots/cars/mechanics.jpg)
+
+What was done to a car is remembered until the game closes; there are no saved games yet.
+
+**Code.** `car_catalog.gd` (all numbers of the kinds), `car_maker.gd` (models), `car_state.gd` (parts, fuel, damage, the rules
+of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `cars.gd` (all cars around the player: far ones are only
+drawn, many at once), `car_spots.gd` (where they stand, made with the tiles), `gas_stations.gd` and `gas_pumps.gd`,
+`car_menu.gd` and `car_window.gd` (menus), `items.gd`, `carry.gd`, `stash.gd` and `car_loot.gd` (things to carry and where
+they lie). A new kind is one more entry in the catalog.
+
+Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
+`--cars=1` (getting in, driving, crashing), `--cars=kinds` (speed, brakes and turning of every kind), `--cars=work`
+(mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
+bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
+Pictures: `--cars=views --what=lot,drive,seat --shot=out.jpg` without `--headless`.
 
 ## Canoes and kayaks
 
@@ -440,6 +516,10 @@ No open data says which streets have curbs. `tools/streets.py` therefore works o
 is, from its streets, buildings and mapped sidewalks. `StreetEdges.CURBS` and `StreetEdges.WALKS` are the numbers from which a
 street gets curbs, and sidewalks where the map has none. Sidewalks that are on the map stay where they are.
 
+**Parking along the street** (`street_parking.gd`): where the pavement between the curb and the shops is much wider than a sidewalk, the
+curb steps back and there are marked spots, slanted ones where four or more fit, otherwise along the curb. A sidewalk stays along the
+buildings, and the curb comes out again at corners, driveways, crosswalks and signs. A loaded tile lists its spots in `"parking"`.
+
 **Fences** (`yard_fences.gd`, `fence_kit.gd`): fences, walls, hedges and guard rails that OpenStreetMap has stand where they really are.
 Yards are hardly ever mapped, so the game works them out: every house gets a lot, with side lines in the middle between it and its
 neighbors and a back line in the middle of the block or at the alley.
@@ -457,6 +537,8 @@ neighbors and a back line in the middle of the block or at the alley.
 
 **Check:** `--headless --fixed-fps 60 -- --fences=1 [--at=LON,LAT] [--count=8]` steps up on curbs, walks through gates, climbs, shoots and rides
 the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks whether curbs and fences of neighboring tiles fit together.
+`--headless -- --radius=1 --far=1 --parking=scan [--at=LON,LAT]` checks every parking spot: in its bay, on even ground, off the lanes, clear of
+buildings, poles and other spots.
 
 ## Decks, gutters and power lines
 
@@ -481,6 +563,44 @@ and in through the back doors. Pictures: `-- --trim=views --shot=PREFIX [--what=
 
 ![Before and after](docs/screenshots/trees/before_after.jpg)
 ![All kinds](docs/screenshots/trees/all_kinds.jpg)
+![Sizes](docs/screenshots/trees/sizes.jpg)
+
+## Farmland and barns
+
+![Fields](docs/screenshots/farmland/fields.jpg)
+![Barns](docs/screenshots/farmland/barns.jpg)
+
+* **Fields:** all 430,000 real fields of Michigan with what grew on them in 2023, from the U.S. Department of Agriculture: corn, soybeans, wheat, sugar beets, dry beans,
+  potatoes, cabbage, cucumbers, pumpkins, sunflowers, sorghum, blueberries, grapes, Christmas trees, orchards of apples, cherries, peaches and pears, hay and pasture. Plants and trees
+  stand in rows along the longest side of their field. It is the end of July: wheat is ripe, cut or already straw, hay is standing, cut or baled.
+* `tools/farms.py` packs them (9 MB), `farm_data.gd` lays them over the land cover, `ground_cover.gd` plants what is near, `field_tops.gd` draws tall crops and bales farther off.
+* **Barns:** the map hardly ever says that a building is a barn. A group of buildings with fields around it is a farm (`farmyards.gd`): the one by the road is the house, the others get their kind from
+  size and shape: old barns with a gambrel, gable or round roof on a stone foundation, pole barns, dairy barns, long chicken or pig houses, coops, sheds and corn cribs. Beside them stand silos,
+  grain bins, windpumps, tractors, wagons, plows, bales and paddocks. A round building is a round barn or a silo.
+* **Inside** (`barn_inside.gd`): the frame with its braces, a hay loft with a ladder, stalls, milking stanchions, pens, nest boxes, machines and things to search. All doors stand open or can be walked through.
+* **Check:** `--headless -- --radius=0 --far=0 --farm=scan --at=LON,LAT --tiles=9` lists them, and says where to stand for a picture. `--headless --fixed-fps 60 -- --radius=0 --far=0 --farm=1 --at=LON,LAT` walks into every barn
+  of a tile through all its doors and up its ladders. `--farm=cost` for how long tiles take to build.
+
+## Wildlife
+
+![Animals](docs/screenshots/wildlife/animals.jpg)
+
+51 low poly animals, all made by `tools/wildlife` from rounded shapes, with 4 to 8 moves each.
+
+* **Who lives where** (`habitat.gd`): the state is divided into patches of 80 m. What the map says about one (woods, fields, brush, yards, pavement, wetland, water, how many houses) says who may be there; the same patch
+  always has the same animals. White-tailed deer (does with fawns, bucks) most where woods meet fields; gray, black, fox and red squirrels in trees; cottontail rabbits in brush and yards;
+  wild turkeys, pheasants and grouse; robins, jays, cardinals, chickadees and others in yards; pigeons and sparrows in town; geese, mallards, loons, herons and gulls at the water; hawks, vultures and eagles circle overhead;
+  geese pass over in a V. Butterflies are rare.
+* **Chickens** (five colors, roosters, chicks): 5 to 26 at farms with a coop, some of them inside; in about one of 80 patches with yards in town and one of 25 in the country somebody keeps a few in the back yard.
+* **What they do** (`wildlife.gd`, `animal.gd`): graze, look up, wander, peck, sit on power lines and in the crowns. They notice who runs from farther off than who walks slowly. Deer raise their heads, then all bound off to the nearest woods and jump fences on the way;
+  rabbits freeze, then dart off in zigzags; squirrels run up the nearest trunk and keep to its far side; turkeys run, pheasants and grouse fly up at your feet; flocks rise together. Shots are heard over 200 m, chopping and
+  breaking glass much less far.
+* **Hunting:** bullets and tools hit head, neck, heart and lungs, belly, hindquarters or legs. In the brain or neck a deer drops at once, in the heart it runs a few seconds, elsewhere longer, and leaves drops of blood to follow. Small game dies from any hit; birds fall out of the air.
+  X field dresses a deer (3.5 seconds, 16 to 70 lb of venison) or picks up small game; the message shows what is in the game bag. Whoever was killed doesn't come back while the game runs.
+* Drawn as one batch per kind with the bones in a texture: about 0.5 ms of a frame for 140 animals in the test container.
+* **Check:** `--headless -- --radius=0 --far=0 --wildlife=scan --at=LON,LAT` counts who lives on a tile. `--headless --fixed-fps 60 -- --radius=0 --far=0 --wildlife=1 --at=LON,LAT [--kinds=doe,rabbit]` leaves each kind alone, walks up to it, shoots it and takes its meat.
+  `--wildlife=cost`, and `--wildlife=views --shot=out.png --kinds=doe,buck --move=graze` for pictures. In other tests there are animals only with `--animals=1`.
+* `python3 tools/wildlife/build.py` and `tools/wildlife/sounds.py` make the models and the voices again.
 
 ## Tree houses
 
@@ -502,6 +622,50 @@ Few back yards have a tree house, and now and then there is one out in the woods
 * **Check:** `--headless -- --radius=0 --far=0 --treehouse=scan --at=LON,LAT --tiles=9` says where there are some, with the nearest address. `--headless --fixed-fps 60 --
   --radius=0 --far=0 --treehouse=1 --at=LON,LAT --count=40` builds 40 of all kinds and climbs, walks and searches them. `--treehouse=real|views --shot=out.png` for pictures,
   `--treehouse=cost` for what one costs to draw.
+
+## The look: low poly
+
+![Before and after: streets and woods](docs/screenshots/lowpoly/streets_and_woods.jpg)
+![Before and after: water and town](docs/screenshots/lowpoly/water_and_town.jpg)
+![Ground textures](docs/screenshots/lowpoly/ground.jpg)
+
+The world is a low poly, stylized version of the real one: the same map, in flat colors and plain shapes. New things should follow this.
+
+* **Ground** has drawn textures (`tools/make_ground.py`): every blade, leaf and stone is a small flat shape with a light and a dark side.
+  Kinds of ground meet in a crisp, uneven line, and far away only their color is drawn (`game/shaders/terrain.gdshader`).
+* **Water** is made of flat triangles (`facet()` in `game/shaders/facets.gdshaderinc`).
+* **Trees** are not low poly: the detailed ones looked better.
+* **Walls, floors, roofs and furniture** keep their patterns, but drawn in a few flat colors: the tools run every texture through `flat()` in `tools/lowpoly.py`.
+  There are no relief textures any more; the alpha of a texture says how much of the game's tint applies.
+* **In shaders:** `surface_at(layer, size, tint, uv, dx, dy)` gives the color of a surface, `facet_normal(at)` a flat normal for each triangle.
+
+## State campgrounds
+
+![Campgrounds of Traverse City, the Porcupine Mountains, Waterloo and Twin Lakes](docs/screenshots/campgrounds/1_outside.jpg)
+
+![Inside campers, cabins, a yurt, a tent and a bathhouse](docs/screenshots/campgrounds/2_inside.jpg)
+
+Every campground in Michigan's state parks, recreation areas and state forests: 299 of them with 15,717 numbered sites. 141 are rustic,
+84 modern or semi-modern, 36 for groups, 22 for people with horses, 16 are reached on foot or by canoe.
+* **Like the real ones** (`tools/campgrounds.py`): which there are, what they offer, and where their bathhouses, vault toilets, cabins, yurts, offices, shelters,
+  water taps and pumps stand comes from the open data of the Michigan DNR. The loop roads are the real ones.
+* **The sites:** 2,768 sites are where OpenStreetMap or the DNR has mapped them. Nobody has published a place for the others: they are lined up along their campground's
+  own loop roads, as many as there really are, with the numbers printed on the DNR's campground maps where it has one. So the number of a site fits its loop, but
+  it can be some places off.
+* **On a site** there is a pad (paved, gravel, sand or dirt, as the DNR describes the campground), a fire ring, a picnic table, a post with the number, and electricity where
+  the real one has it. About two thirds of the sites in modern campgrounds and half of those in rustic ones still have somebody's camp on them.
+* **Campers, tents and huts** (`camp_trailers.gd`, `camp_kit.gd`, `camp_huts.gd`): 50 models, among them two travel trailers, a fifth wheel, a pop-up, an old "canned ham", a
+  teardrop, a horse trailer, seven kinds of tents, log, mini and camper cabins, a yurt, a camp store and two sizes of bathhouses. X opens their doors and flaps. One can go into
+  all that are big enough to stand in, and search beds, benches, cupboards, refrigerators, coolers, packs and dumpsters.
+* **Going there:** type a name on the address screen (Select), like "Porcupine Union Bay" or just "campground" for the nearest ones.
+* **Code:** `campgrounds.gd` puts them on the map while a tile loads: it levels huts, turns the roads of rustic campgrounds into dirt, and keeps trees off pads and tables. All of a
+  kind within 62 m is one MultiMesh. From about 95 m on, and for shadows, there is a version of everything with about an eighth of the triangles, in one mesh for each 62 m.
+  No new textures and no new map packs.
+* **Cost:** the biggest one, Traverse City with 342 sites, adds about 150,000 triangles and 150 draw calls to a picture from its middle, and about 0.2 s to loading its tile
+  in the background (measured on a PC without a graphics chip, not on a Thor).
+* **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --campground=walk --camp="South Higgins"` goes into one of each kind with the Thor's buttons and searches it,
+  `--campground=scan` looks for things in the wrong place on every tile that is there, `--campground=views --camp=NAME --only=site,air,sign,yurt --inside=1 --shot=out.png` takes pictures,
+  `--campground=cost` measures. See `campground_test.gd`.
 
 ## How the world works
 
@@ -535,7 +699,7 @@ Few back yards have a tree house, and now and then there is one out in the woods
 
   ![Water depths](docs/screenshots/water-depths/depth-map.jpg)
 * **The ground is what the map says it is** (`tools/ground.py`, `game/scripts/ground_paint.gd`,
-  `game/shaders/terrain.gdshader`): 33 textures drawn by `tools/make_ground.py`, chosen every 4 m from
+  `game/shaders/terrain.gdshader`): 42 textures drawn by `tools/make_ground.py`, chosen every 4 m from
   satellite land cover plus mapped parks, parking lots, sports fields, golf courses, orchards,
   quarries, beaches and dunes. Forest floors change between leaves, ferns, needles and moss together
   with the trees on them; farm land is cut into fields of corn, soy, wheat, hay, stubble and tilled soil.
@@ -547,8 +711,13 @@ Few back yards have a tree house, and now and then there is one out in the woods
   where: oaks and hickories in the dry south, maple, beech and hemlock farther north, spruce, fir and cedar in the wet
   Upper Peninsula, aspen stands, floodplains, bogs, orchards with one fruit, streets with one kind. Most ashes and a quarter of the elms in the woods are dead.
   Within 36 m a tree is a real model with leaves on branch tips; farther away it is a picture of the same model on 6 triangles.
+  Heights are those of grown Michigan trees. How thick a trunk is for its height comes from the curves the U.S. Forest Service fitted to measured
+  trees (`tools/trees/girth.py`); trees that stand alone are stouter. In the woods, neighbors are of about the same age.
+  Trunks and branches more than 5 cm thick are solid, for whoever walks, drives or shoots; leaves, twigs and bushes are not. Trees beyond 36 m have no bodies,
+  only their trunks stop bullets (`NearTrees.trunk_hit()`). Where a crown reaches into a building only the trunk is solid. No trunk stands before a door, gate, ladder or steps.
   `cd tools/trees && python3 build.py` makes everything again in two minutes (needs numpy, numba, scipy, pillow).
   `-- --trees=cost --views=FILE` measures what they cost, `-- --trees=views --views=FILE --shot=DIR` takes pictures (see `tree_test.gd`).
+  `--headless --fixed-fps 60 -- --trees=solid --at=LON,LAT` walks, drives and shoots at trunks and branches; `-- --trees=sizes --what=white_pine:2,apple:6 --shot=FILE` puts trees in a row beside people and a house.
 * **Roads lie flush in the ground** (`game/scripts/ground_drape.gd`): roads, sidewalks and paths are
   cut along the terrain's own triangles and sit 1–3 cm above them. Streets in towns have curbs and
   sidewalks (see Curbs, sidewalks and fences); rural roads get gravel shoulders that thin out into the grass.
@@ -557,6 +726,9 @@ Few back yards have a tree house, and now and then there is one out in the woods
   railings, piers, ground cleared underneath, solid to walk and ride on. The Mackinac, Ambassador,
   Blue Water and Houghton–Hancock lift bridges have their towers, cables and arches. Ditches and
   drains pass under roads in culverts, as they do in reality.
+* **Where bridges begin** (`game/scripts/bridge_ends.gd`): the map's bridges and streets rarely meet at the same height. When a tile
+  is built, the road is led smoothly from the street onto the deck, on raised banks and slabs, sidewalks go on as part of the deck, and
+  boardwalks come down to the ground. `--headless -- --radius=0 --far=0 --bridges=scan [--around=2] [--worst=10] --at=LON,LAT` measures the steps.
 * **Highway interchanges:** the elevation data has no bridges in it, so `clear_crossings` in
   `tools/bridges.py` checks every place where one road passes over another and makes room: at least
   5.4 m over a road and 6.8 m over a railway. Flyovers are raised with ramps of about 5 %, and roads
@@ -572,7 +744,7 @@ Few back yards have a tree house, and now and then there is one out in the woods
 * Small houses, garages and barns get pitched roofs.
 * **190 surface textures** drawn by `tools/make_textures.py` (nothing downloaded, nothing to license):
   sidings, bricks, stone, stucco, concrete, metal, roofing, wallpapers, tiles, floors, carpets,
-  ceilings and furniture, each with relief and tinted by the game. `game/scripts/building_finish.gd`
+  ceilings and furniture, in a few flat colors and tinted by the game. `game/scripts/building_finish.gd`
   picks walls, gables, base and roof from the kind of building, its height and its neighborhood;
   `game/scripts/room_finish.gd` gives each building a style and each room walls, floor and ceiling
   that suit its use.
@@ -581,7 +753,8 @@ Few back yards have a tree house, and now and then there is one out in the woods
   in a style that fits the building (double-hung with shutters, shop fronts, office bands, arched
   church windows, curtain walls ...), with frames, sills, blinds and curtains. Buildings whose
   inside is built have **real see-through glass**, from the street and from indoors; farther ones
-  show a painted room behind reflecting glass.
+  have plain blue glass. Most of a building is wall, as in real life: many sides have no windows at all, and
+  only the entrances of malls, big stores and hospitals are all glass.
 * **Every building can be entered.** Each gets a front door on the side facing the street
   (with steps if it sits above the ground), in place of a window. Insides are generated
   for the buildings within ~40 m of you (`game/scripts/interior_builder.gd`): floors at real
@@ -650,6 +823,7 @@ godot --headless --path game -- --homes=scan --to=4      # furnishes real homes:
 godot --headless --path game -- --homes=scan --kind=office --to=4        # the same for offices
 godot --headless --path game -- --homes=scan --kind=mcfatface --to=2     # ... for McFatface (--real=all: the real ones in the downloaded packs)
 godot --headless --path game -- --homes=scan --kind=weed --to=2          # ... for 420 Blaze It and Pothead Express, likewise
+godot --headless --path game -- --homes=scan --kind=gunpawn --to=2       # ... for the gun stores and pawn shops, likewise
 godot --headless --path game -- --allmart=scan           # builds every All-Mart in the downloaded packs, says what is missing (--draw=DIR: floor plans)
 godot --headless --path game -- --enter=allmart --at=-85.632646,44.728112 --search=1     # walks through a whole store, searches everything
 godot --headless --path game -- --enter=house --search=9 # walks through a house and 8 homes near it, searches everything
@@ -802,6 +976,38 @@ the state and writes `game/data/weed_shops.json`. No map rebuild.
 * The prints are on a sheet of their own, `weed_color.jpg`, drawn by `tools/make_weed_textures.py`. A vertex color with alpha 1
   shows one of them (`WeedSkins.of()`), so everything else needs an alpha below that.
 
+## Gun stores and pawn shops
+![The eight chains](docs/screenshots/gunpawn/outside.jpg)
+![Inside](docs/screenshots/gunpawn/inside.jpg)
+![A giant hunting store with its shooting range and ammo, and what a pawn shop keeps in the back](docs/screenshots/gunpawn/hunting_store.jpg)
+
+Every gun store and pawn shop in Michigan belongs to one of eight chains: 284 gun stores and 175 pawn shops.
+`tools/gun_pawn.py` finds the real ones in Overture Maps and OpenStreetMap, deals the names out evenly over the state and
+writes `game/data/gun_pawn.json`. No map rebuild.
+
+| Sells guns | | Lends money | |
+|---|---|---|---|
+| **Right to Bare Arms** | a log lodge run by a bear with very big arms | **The Prawn Shop** | a harbor shack, the prawn wears a monocle |
+| **Granny Get Your Gun** | a pink cottage, cookies with every gun | **Pawn of the Dead** | a haunted house, they buy from anybody |
+| **The Second Amendmint** | mint green and candy stripes | **Pawnography** | red curtains, and behind them lawn mowers |
+| **The Compensator** | black, chrome and flames, a tiny man with a huge gun | **Hock-a-Loogie** | a saloon, mind the spittoons |
+
+* **Outside** each has its own front, mascot, road sign and, on some roofs, a giant of what it is known for. Windows only by
+  the door (`gun_pawn.gd` plans a shop, `gun_pawn_exterior.gd` builds what stands outside).
+* **The big hunting stores** (Cabela's, Bass Pro and the like) are all a Right to Bare Arms, with departments, tents, boats,
+  trophies and a stuffed bear on a rock.
+* **Inside** a glass counter with guns or pledges behind it, shelves, tables, and one thing no other chain has: the bear's
+  weight bench, an open coffin, the largest revolver in the state. Behind that a gunsmith or a repair shop, a shooting range,
+  the vault, ammo or other people's things up to the ceiling, a classroom or a loan office, crew room, office and restrooms.
+  82 designs of their own (`furniture_gun_pawn.gd`, `gun_pawn_maker.gd`, `gun_pawn_furnish.gd`), 56 can be searched.
+* Shops in a row or a strip mall get their part of the building, a door and a sign, like the weed shops.
+* The prints are on the weed shops' sheet, drawn by `tools/gun_pawn_prints.py`. Chain n's print is `W.of(layer + 12 * n)`.
+* The sales floor of a big store is several rooms without walls between them (`FloorPlanner.ONE_HALL`), so that each can be a
+  department. `RoomSurvey` leaves those walls out, or posters would hang in the air.
+* **Check:** `--headless -- --homes=scan --kind=gunpawn --real=all` (every real one in the downloaded map packs: is anything
+  blocked or out of reach), `--enter=gunpawn --at=LON,LAT --search=1` (walks in and searches everything). Pictures of one room:
+  `--homes=gunpawn --real=all --tile=758,236 --building=63 --only=gp_hall3 --full=1 --shot=out.png`.
+
 ## Weijer
 ![A Weijer outside](docs/screenshots/weijer/outside.jpg)
 ![Inside a Weijer](docs/screenshots/weijer/inside.jpg)
@@ -841,6 +1047,63 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --hospital=walk --only=hurley`, and with a display `--hospital=views` and `--hospital=outside`
   (see `hospital_test.gd`).
 
+## Schools
+![East Lansing High School's field](docs/screenshots/schools/football.jpg)
+![A main entrance](docs/screenshots/schools/entrance.jpg)
+![A playground](docs/screenshots/schools/playground.jpg)
+![A classroom](docs/screenshots/schools/classroom.jpg)
+
+Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,924 of them,
+public and private. `game/data/schools/` has their wings with real outline and height, measured in the public laser scans
+of the state like the hospitals, their grades and number of students, team, colors, and everything they have to play on.
+
+- **Outside**: the name on the wall and on the sign by the road (its message board still says what was going on), a stone portal on the
+  old ones, a canopy or gable on the others, numbered doors, flags, bike racks, yellow buses, the team's animal on the gym.
+- **Fields** where they really are: football with the team's name in the end zones, tracks, diamonds, soccer, tennis, basketball,
+  playgrounds. Schools that share their grounds share the fields (`share()` in `tools/schools.py`).
+- **Inside**, 41 kinds of rooms by grade and size: classrooms from kindergarten to twelfth grade, science labs, art, band, shops,
+  gym, pool, auditorium with the stage tower behind it, cafeteria, library, nurse, locker rooms. Career centers have auto, welding,
+  nursing and salon classes. 130 pieces of furniture, 67 of them can be searched.
+- **Left out**: online schools, those inside jails, police buildings, hospitals and homes, preschools, and schools of fewer than 60 students in a church.
+  There are no children in the game, neither alive nor as zombies.
+- **Least certain**: room plans are made up, and so is the material of most walls (from the year, if known, or the shape). Which high
+  hall is the gym is a guess from its size where the map doesn't say. 46 schools have no laser scan. Teams named after Native
+  Americans have the school's letter instead.
+- `tools/school_list.py` puts the list together, `school_colors.txt` has the teams, `tools/schools.py` measures and plans (with `lidar.py`
+  and `wings.py`), `school_mascots.py` and `school_prints.py` draw animals, posters and boards.
+- Code: `schools.gd`, `school_rooms.gd`, `school_furnish.gd`, `school_maker.gd`, `furniture_school.gd`, `school_exterior.gd`,
+  `school_fields.gd`; wings, ways in and the ground are `hospital.gd`'s.
+- Tests as for the hospitals with `--school=` in place of `--hospital=`: `scan`, `walk`, `views`, `outside` (see `school_test.gd`).
+  `--every=100` takes every hundredth school only.
+
+## Police stations, jails and prisons
+![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
+![A gun tower of the Ionia Correctional Facility](docs/screenshots/justice/tower.jpg)
+![Booking in a police station](docs/screenshots/justice/booking.jpg)
+
+Every real police station, sheriff's office, State Police post, jail, juvenile home and prison in Michigan, 715 places with
+their real names, the closed ones that still stand too. `game/data/justice` has about 2,600 wings of 1,164 buildings with their
+real outline and height, measured like the hospitals', which they share the code with.
+
+- **Prisons** have their real fences with razor wire (or the walls of the oldest ones), with gates where the drives go through,
+  gun towers one can climb, light masts and yards. Nobody climbs over the wire or the walls: one gets in by a gate or a building.
+- **Cell blocks** are one hall from the floor to the roof, with galleries, steel stairs and a cell behind every window. Old ones
+  have bars, new ones steel doors. About a quarter of the doors are locked, there are no keys yet.
+- **Inside**: lobby, dispatch, booking, holding cells, interview rooms, evidence, armory, squad room, lockers, crime lab, visiting
+  booths, chow hall, kitchen, laundry, infirmary, workshops, chapel and more, 77 new pieces of furniture, 38 of them can be searched.
+  Prisoners are driven in through a roll-up door at the back.
+- **Least certain**: room plans, the material and color of the walls, which door is the main one, where the towers, yards, flags and
+  some gates are. About 60 buildings were picked by hand because the map doesn't say which one it is. Four have no building on
+  the map and got a simple one.
+- `tools/justice_facts.py` is the list by hand with its sources, `tools/justice.py` measures, `tools/justice_prints.py` draws the
+  posters, badges, flags and signs.
+- Code: `justice.gd` (kinds, looks, doors), `cell_block.gd`, `justice_rooms.gd`, `justice_furnish.gd`, `justice_maker.gd`,
+  `furniture_justice.gd`, `justice_exterior.gd`, `justice_grounds.gd` (fences and gates).
+- Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --justice=scan [--only=ionia] [--part=0/3] [--furnish=1 --pieces=1]`,
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --justice=walk --only=ionia`, the same with `--justice=cells` (up the stairs, into the
+  cells), `--roof=1 --kind=tower` (up the gun towers), `--fences=gates --kind=12`, and with a display `--justice=views`,
+  `--justice=blocks` and `--justice=outside` (see `justice_test.gd`).
+
 ## Shopping malls
 ![Somerset Collection, three floors round a fountain](docs/screenshots/malls/somerset.jpg)
 ![Its food court](docs/screenshots/malls/food_court.jpg)
@@ -875,6 +1138,91 @@ Harbor), Grand Traverse Mall (Traverse City), Delta Plaza Mall (Escanaba), Midto
 - Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --mall=scan [--only=lansing] [--part=0/4] [--furnish=1]`,
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --mall=walk --only=lansing`, and with a display `--mall=inside` and `--mall=outside`
   (see `mall_test.gd`).
+
+## The State Capitol
+![The Capitol in Lansing from the east lawn](docs/screenshots/capitol/front.jpg)
+![Looking up into the dome](docs/screenshots/capitol/dome.jpg)
+![The House of Representatives](docs/screenshots/capitol/house.jpg)
+![The Senate](docs/screenshots/capitol/senate.jpg)
+![The State Library](docs/screenshots/capitol/library.jpg)
+![Downtown Lansing from the lantern on top of the dome](docs/screenshots/capitol/outlook.jpg)
+
+The Michigan State Capitol stands in Lansing (42.7336, -84.5553) as Elijah E. Myers built it, outside and inside, with every room open.
+
+- **Outside**: outline, dome and all heights are measured in the public laser scan of Ingham County. Portico, stairs, balustrades,
+  chimneys, the statue of Austin Blair, cannons, flags and lamps (`capitol_exterior.gd`).
+- **Inside** (`capitol_builder.gd`), five floors, 142 rooms: the rotunda with its floor of 976 panes of glass, galleries on every
+  floor, the eight muses and the starry eye of the dome; House (110 desks) and Senate (38) with their public galleries, the old
+  Supreme Court, the State Library with its iron galleries, the Governor's rooms, committee rooms and offices, a gift shop and exhibits
+  on the ground floor. About 3,500 pieces of furniture, 1,874 of them can be searched.
+- **Up into the dome**: a door on the fourth floor's gallery says TO THE DOME. Behind it a stair goes to the attic (from there a door leads to the roof), round
+  the inner dome to the ring of columns, to a platform under the outer shell where somebody has camped, and by a winding stair
+  to the lantern, 62 m up, with a walk round it.
+- **Least certain**: which office is behind which door, and the way up between the two shells of the dome, are made up. The real paintings
+  are only hinted at. The visitor center under the north lawn (Heritage Hall) is missing, only its skylights are there. Windows
+  can't be opened or broken.
+- `capitol.gd` has the measures. `capitol_kit.gd` draws walls, arches, vaults and stairs, `capitol_furnish.gd` and `capitol_maker.gd` the furniture
+  (`furniture_capitol.gd`, ids `cp_`). The 89 pictures are on a sheet of their own, `capitol.jpg`, by `tools/make_capitol_textures.py`.
+- Tests, with Lansing's map pack downloaded: `--headless --fixed-fps 60 -- --radius=0 --far=0 --capitol=check` finds everything one can't
+  get to on foot, `--capitol=walk` lets the player walk from the lawn to 15 places up to the lantern, and with a display
+  `--capitol=views --shot=out.png` takes pictures (see `capitol_test.gd`).
+
+## Stadiums, arenas and ballparks
+![The ballpark in downtown Detroit](docs/screenshots/stadiums/ballpark.jpg)
+![Hockey night in Grand Rapids](docs/screenshots/stadiums/ice.jpg)
+![The Pig House in Ann Arbor](docs/screenshots/stadiums/football.jpg)
+![Basketball in East Lansing](docs/screenshots/stadiums/basketball.jpg)
+![A locker room](docs/screenshots/stadiums/locker_room.jpg)
+
+93 places where Michigan's college and professional teams play, each modeled on its real counterpart, with parody names for the
+buildings and the teams:
+
+- **Football** (25): The Pig House (Ann Arbor), Spartan't Stadium (East Lansing), Smelly/Shorts Stadium (Mount Pleasant),
+  Rhino-arson Stadium (Ypsilanti), Where's Waldo Stadium (Kalamazoo), Landlubbers Stadium (Allendale), Top Ramen Field (Big
+  Rapids), Wicked Stadium (University Center), Tom Atoms Field (Detroit), Muddy Boots Stadium (Hillsdale), Nearly Stadium
+  (Houghton), Pantz Stadium (Midland), Couch Stadium (Caledonia), Clog Dance Stadium (Holland), Sprinkle-Sprinkle Stadium
+  (Albion), Boat Docking Stadium (Adrian), Olive Pit Field (Olivet), O'Toughluck Stadium (Adrian), Fallen Angell Field
+  (Kalamazoo), Outhouseman Field (Grand Rapids), Nitwood Stadium (Flint), Balky Field (Alma), Error 404 Stadium (Southfield),
+  Fraud Field (Detroit), Inferior Dome (Marquette).
+- **Ballparks** (24): Comatose Park (Detroit), LMAO Ballpark (Comstock Park), Jackass Field (Lansing), Ow! Diamond (Midland),
+  Turtle Creep Stadium (Traverse City), Slimy John's Field (Utica), C.O. Brownout Stadium (Battle Creek), Homer Strikeout
+  Field (Kalamazoo), Swamp Field (Muskegon), The Cornered Ballpark (Detroit), Hamsandwich Stadium (Hamtramck), The Fissure
+  (Ann Arbor), Clutchins Stadium (Ann Arbor), McPlane Stadium (East Lansing), Seccotine Stadium (East Lansing), The Unison
+  Stadium (Mount Pleasant), Margarita Stadium (Mount Pleasant), Ostrich Stadium (Ypsilanti), Robert Bobbed Stadium
+  (Kalamazoo), The Lucky Smarms (Royal Oak), Harebell Field (Detroit), Beef Stadium (Holland), Nickel-Any Field (Adrian),
+  Didn't Baseball Field (Grand Rapids).
+- **Soccer, lacrosse and field hockey** (7): Keyworthless Stadium (Hamtramck), Unbreakable Shin Field (Ann Arbor),
+  Lackadaisical Field (Ann Arbor), Ouch! Er, Field (Ann Arbor), Da Martian Soccer Stadium (East Lansing), Golden Drizzle
+  Field (Rochester), Van Handle Soccer Stadium (Holland).
+- **Hockey and basketball arenas and gyms** (36): Little Sneezers Arena (Detroit), Van Handle Arena (Grand Rapids), Wrestlin'
+  Center (East Lansing), Crisper Center (Ann Arbor), Toast Ice Arena (Ann Arbor), Munchies Ice Arena (East Lansing), McQuirk
+  Arena (Mount Pleasant), GameBelow Center (Ypsilanti), Unread Fieldhouse (Kalamazoo), Outlawson Arena (Kalamazoo), The Smell
+  O'rena (Rochester), Shenanigan Hall (Detroit), Dowdy Event Center (Saginaw), Dork Financial Center (Flint), Hot Wings Event
+  Center (Kalamazoo), Trinity Wealth Arena (Muskegon), U.S. Eh? Hockey Arena (Plymouth), Smellogg Arena (Battle Creek),
+  McMoron Place (Port Huron), Cliff Hanger Arena (Ann Arbor), Tennis Ball Field House (East Lansing), MacMittens Ice Arena
+  (Houghton), Berry Cold Events Center (Marquette), Salt Water Taffy Arena (Sault Ste. Marie), Wiggle-Bin Ice Arena (Big
+  Rapids), Wink Wink Arena (Big Rapids), Snoozehouse Arena (Allendale), James E. O'Kneel Arena (University Center), Hairy
+  Potter Arena (Hillsdale), Reaper Arena (Midland), DeLost Fieldhouse (Holland), Van Snored Arena (Grand Rapids), Arring-Done
+  Ice Arena (Adrian), The Pitt (Olivet), Wane State Doghouse (Detroit), Ho-Hum Center (Alma).
+- **Racing**: Michigan International Slowway (Brooklyn), with the whole two-mile oval.
+
+- **Like the real ones**: where the stands are, how many rows they have, how steep they are, the height of walls, roofs and press
+  boxes and the size of the field were measured in the public laser scans. Buildings of the map that stood in their place are
+  taken out or cut back.
+- **Outside**: every row of seats, stairs, ways in under the seats, upper decks with stairs up to them, scoreboards, light towers,
+  goals, dugouts, nets, running tracks, team logos on the field and signs over the gates.
+- **Inside**: ice rinks and courts with seats all round, wide hallways and 1,286 rooms: snack stands, restrooms, bars, team stores, locker
+  rooms with jerseys in the stalls, weight rooms, laundries, press boxes, first aid, the Zamphoney garage and the mascot's
+  dressing room. Everything in them can be searched like other furniture.
+- **Least certain**: which room is behind which door, the colors of walls and seats, and what has been rebuilt since the scans.
+  Junior colleges, schools and private training centers aren't in.
+- `tools/stadium_facts.py` has the plans read by hand and the parodies. `python3 tools/stadiums.py pull CACHE` fetches the sources
+  and `python3 tools/stadiums.py build CACHE [keys]` writes `game/data/stadiums.json`; `tools/make_stadium_signs.py` draws logos and signs.
+- Code: `stadium.gd` (where they stand, ground, what is taken out), `stadium_exterior.gd`, `stadium_stands.gd` (rows, stairs, ways in),
+  `stadium_builder.gd` (insides), `stadium_furnish.gd`, `stadium_maker.gd`, `furniture_stadium.gd` (designs, ids `st_`).
+- Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --stadium=scan [--only=spartan] [--part=0/4] [--furnish=1]`,
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --stadium=walk [--only=spartan]` (a robot player tries gates, doors, aisles, stairs, rooms
+  and press boxes), and with a display `--stadium=views --shot=out.png --look=air,seats,gate,hall` (see `stadium_test.gd`).
 
 ## Build more of Michigan
 
@@ -927,7 +1275,7 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
 
 * Elevation is the 10 m national DEM. USGS also has **1 m lidar** for most of Michigan, which
   would give real ditches, embankments and riverbanks near the player.
-* Trees stand in the mapped woods, but which tree stands where is made up from region, soil and wetness. They can't be bumped into or cut down yet. The **Meta / WRI 1 m canopy height map** could
+* Trees stand in the mapped woods, but which tree stands where is made up from region, soil and wetness. They can't be cut down yet. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
 * Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
   building's kind, not its real floor plan (open data has no floor plans). Furniture in homes and offices can be searched but is empty. Every floor has an inside; only in buildings with more than

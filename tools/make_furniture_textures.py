@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
 and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell and
-Burger Queen, and of the hospitals (hospital_prints.py).
+Burger Queen, and of the hospitals (hospital_prints.py), the police and prisons (justice_prints.py) and the schools (school_prints.py).
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to license.
 (Only Burger Queen's lettering is somebody's: Lobster, SIL Open Font License, in tools/fonts.) Furniture
 has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.jpg    an 8 x 49 grid of 256 px layers: colour
-  game/textures/furniture_relief.jpg   the same grid: R, G = surface slope, B = how much the tint applies
+  game/textures/furniture_color.webp   an 8 x 58 grid of 256 px layers in flat colours (lowpoly.py); alpha = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
 
@@ -24,12 +23,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+import farm_prints
 import hospital_prints
+import justice_prints
+import lowpoly
+import school_prints
 import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 49
+GRID, ROWS = 8, 58
 PAGE2 = 256                  # the first layer of SKINS2
 ROOT = mt.ROOT
 
@@ -5143,7 +5146,16 @@ SKINS2 = [
     ("BQ_CURTAIN", bq_curtain, 1.2, 1.2, .90), ("BQ_CROWNS", bq_crowns, .8, .8, .80), ("BQ_JEWELS", bq_jewels, .5, .5, .20), ("BQ_MASK", bq_mask, 1, 1, .45),
     # Hospitals, up to the stained glass they glow.
     *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in hospital_prints.PRINTS),
+    # Police stations, jails and prisons, the first six glow.
+    *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in justice_prints.PRINTS),
+    # Barns and farmyards.
+    *farm_prints.SKINS,
+    # Schools, the first three glow.
+    *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in school_prints.PRINTS),
 ]
+
+
+DRAWN = {j[0] for j in justice_prints.PRINTS}
 
 
 def small(a, n):
@@ -5152,15 +5164,22 @@ def small(a, n):
 
 
 def draw(name):
-    """[colour, relief] of a layer at 256 px."""
+    """Red, green, blue and how much the tint applies, of a layer at 256 px."""
     c, r = mt.draw(next(j for j in SKINS + SKINS2 if j[0] == name))
-    return small(c.astype(float), SIZE), r
+    c = small(c.astype(float), SIZE)
+    # Drawn in flat colours already: lettering this small would be torn.
+    if name in DRAWN:
+        return np.dstack([c, small(r.astype(float), SIZE)[..., 2]])
+    # Plain materials take the tint and become few flat colours; prints keep enough of them to be read.
+    plain = r[..., 2].mean() > 200 and name not in farm_prints.PRINTS
+    c = lowpoly.flat(c, 4, 1.0, 0.9) if plain else lowpoly.flat(c, 14, 0.25, 1.0, 9)
+    return np.dstack([c, small(r.astype(float), SIZE)[..., 2]])
 
 
 # Layers that the shaders ask for by name.
 NAMED = ("VV_NAME_A", "FS_OUT", "VV_BITS", "TS_FACE", "TS_BOARD", "TS_KIOSK", "TS_TILL", "TS_TACOS",
          "BQ_FACE", "BQ_GLASS", "BQ_FOUNTAIN", "BQ_LIPSTICKS", "BQ_KIOSK", "BQ_TILL", "BQ_BURGERS",
-         "HP_VITALS", "HP_GLASS")
+         "HP_VITALS", "HP_GLASS", "PD_CCTV", "PD_SIM", "SC_SLIDE", "SC_SCREENS")
 
 
 def main():
@@ -5178,24 +5197,18 @@ def main():
         s, cols = SIZE, min(11, len(todo))
         im = Image.new("RGB", (cols * s, -(-len(todo) // cols) * (s + 14)), "white")
         d = ImageDraw.Draw(im)
-        light = np.array([-0.45, 0.6, 0.66])
         for k, j in enumerate(todo):
-            c, r = out[j[0]]
-            nx, ny = r[..., 0] / 127.5 - 1, r[..., 1] / 127.5 - 1
-            lit = np.clip(nx * light[0] + ny * light[1] + np.sqrt(np.clip(1 - nx ** 2 - ny ** 2, 0, 1)) * light[2], 0, 2) / light[2]
-            im.paste(Image.fromarray(np.clip(c * lit[..., None], 0, 255).astype(np.uint8)), (k % cols * s, k // cols * (s + 14)))
+            im.paste(Image.fromarray(out[j[0]][..., :3]), (k % cols * s, k // cols * (s + 14)))
             d.text((k % cols * s + 2, k // cols * (s + 14) + s), j[0], fill="black")
         im.save(a.sheet, quality=88)
     if only:
         return
-    color = np.full((ROWS * SIZE, GRID * SIZE, 3), 128, np.uint8)
-    relief = np.full((ROWS * SIZE, GRID * SIZE, 3), 128, np.uint8)
-    relief[..., 2] = 255
+    color = np.full((ROWS * SIZE, GRID * SIZE, 4), 128, np.uint8)
+    color[..., 3] = 255
     for k, j in jobs.items():
         y, x = k // GRID * SIZE, k % GRID * SIZE
-        color[y:y + SIZE, x:x + SIZE], relief[y:y + SIZE, x:x + SIZE] = out[j[0]]
-    Image.fromarray(color).save(ROOT / "textures/furniture_color.jpg", quality=92, subsampling=0)
-    Image.fromarray(relief).save(ROOT / "textures/furniture_relief.jpg", quality=94, subsampling=0)
+        color[y:y + SIZE, x:x + SIZE] = out[j[0]]
+    Image.fromarray(color).save(ROOT / "textures/furniture_color.webp", quality=92, exact=True, alpha_quality=100, method=4)
     gd = ["class_name Skins", "extends RefCounted", "## Layer numbers of the furniture textures. Written by tools/make_furniture_textures.py: don't edit.",
           "## A vertex colour's alpha holds the layer (see of()), its RGB the tint.", ""]
     gd += [f"const {j[0]} := {k}" for k, j in jobs.items()]

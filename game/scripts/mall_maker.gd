@@ -1,5 +1,5 @@
 class_name MallMaker
-extends HospitalMaker
+extends GunPawnMaker
 ## Builds the designs of FurnitureMall. Knows everything the makers before it do. The look has the colors of the
 ## store: "back" and "ink", and "goods", the textures of what it sells.
 

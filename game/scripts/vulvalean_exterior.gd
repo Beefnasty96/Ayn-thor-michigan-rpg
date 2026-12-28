@@ -8,8 +8,8 @@ const CONCRETE := Color(0.62, 0.61, 0.58, K.TERRAZZO / 255.0)
 
 var _vv: Dictionary
 var _lay: Dictionary
-var _land: Dictionary
 var _occ: Dictionary
+var _waiting := []                   ## cars before the doors: [{"at", "way", "bent"}, ...]
 
 
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
@@ -39,6 +39,7 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	var solid_ := near.solid
 	solid_.append_array(tall.solid)
 	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh(),
+		"waiting": near._waiting,                                             # cars, for CarSpots
 		"tris": [near.main.v, near.main.idx], "walls": solid_}               # for RoofAccess
 	if not solid_.is_empty():
 		var shape := ConcavePolygonShape3D.new()
@@ -206,10 +207,8 @@ func _yard(plan: Dictionary) -> void:
 	while not spots.is_empty() and cars < most:
 		var p: Vector2 = spots.pop_at(rng.randi() % spots.size())
 		if rng.randf() < 0.75 and _is_free(p, 2.6, 1.6) and p.distance_to(_vv.get("sign_at", Vector2.INF)) > 3.6 and _flat_enough(p, into, 2.2):
-			var o := {}
-			if int(_vv.type) == Vulvalean.BODY and rng.randf() < 0.6:
-				o["bent"] = rng.randf_range(0.5, 1.0)
-			_park(p, into if rng.randf() < 0.7 else -into, o)
+			var bent := int(_vv.type) == Vulvalean.BODY and rng.randf() < 0.6
+			_park(p, into if rng.randf() < 0.7 else -into, bent)
 			cars += 1
 			# The one behind it would stand in it.
 			spots = spots.filter(func(q): return q.distance_to(p) > 5.0 or absf((q - p).dot(into)) < 1.0 and q.distance_to(p) > 2.8)
@@ -254,13 +253,9 @@ func _flat_enough(p: Vector2, d: Vector2, r: float) -> bool:
 	return y.max() - y.min() < 0.55
 
 
-func _park(p: Vector2, nose: Vector2, o: Dictionary) -> void:
-	var y1 := MapTileBuilder.height_at(_land, p.x + nose.x * 1.4, p.y + nose.y * 1.4)
-	var y0 := MapTileBuilder.height_at(_land, p.x - nose.x * 1.4, p.y - nose.y * 1.4)
-	_face(p, (y0 + y1) * 0.5 + 0.01, nose.rotated(rng.randf_range(-0.08, 0.08)))
-	at = at * Transform3D(Basis(Vector3.RIGHT, -atan2(y1 - y0, 2.8)), Vector3.ZERO)
-	_any_car(o)
-	bump(-0.92, 0.92, 0.0, 1.4, -2.25, 2.25)
+## Somebody left a real car here: CarSpots puts it there.
+func _park(p: Vector2, nose: Vector2, bent: bool) -> void:
+	_waiting.append({"at": p, "way": nose.rotated(rng.randf_range(-0.08, 0.08)), "bent": bent})
 
 
 ## One of FurnitureVulvalean's designs with its back to a wall, if nothing is in the way there.

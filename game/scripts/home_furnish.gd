@@ -109,7 +109,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## Meshes, collision and containers of some rooms. {} if there is nothing.
 ## rooms: entries of assign(), each with "z", the height of its floor.
 static func build(rooms: Array) -> Dictionary:
-	var maker := MallMaker.new()
+	var maker := SchoolMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		var list := h.furnish(e)
@@ -136,7 +136,7 @@ static func build(rooms: Array) -> Dictionary:
 		"containers": maker.containers, "pieces": maker.pieces, "vertices": maker.main.v.size() + maker.fine.v.size()}
 
 
-## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart and hospitals have arrangers of their own.
+## Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart, malls, hospitals and the State Capitol have arrangers of their own.
 static func furnisher(e: Dictionary) -> HomeFurnish:
 	if (e.room as RoomSurvey).role.begins_with("bk_"):
 		return BunkerFurnish.new()
@@ -144,6 +144,10 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return CellarFurnish.new()
 	if String(e.get("use", "")).begins_with("ml_"):
 		return MallFurnish.new()
+	if String(e.get("use", "")).begins_with("cp_"):
+		return CapitolFurnish.new()
+	if String(e.get("use", "")).begins_with("st_"):
+		return StadiumFurnish.new()
 	if String(e.get("use", "")).begins_with("mf_"):
 		match int((e.get("mcf", {}) as Dictionary).get("brand", 0)):
 			McFatface.CLOWN: return ClownFurnish.new()
@@ -152,12 +156,17 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return McFatFurnish.new()
 	if String(e.get("use", "")).begins_with("wd_"):
 		return WeedFurnish.new()
+	if String(e.get("use", "")).begins_with("gp_"):
+		return GunPawnFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
-	if String(e.get("use", "")).begins_with("hp_"):
-		return HospitalFurnish.new()
+	if Hospital.own_room(String(e.get("use", ""))):
+		match String(e.hosp.set):
+			"school": return SchoolFurnish.new()
+			Justice.KIND: return JusticeFurnish.new()
+			_: return HospitalFurnish.new()
 	return OfficeFurnish.new() if e.has("use") else HomeFurnish.new()
 
 
@@ -473,6 +482,9 @@ func _spans(w: Dictionary, depth: float, y0: float, y1: float, front: float) -> 
 		var list: Array = [_blocked, _solids, _zones][q]
 		if not on_floor:
 			list = _blocked.filter(func(b): return S.seen_from(w, b)[2] < 0.12) if y0 < 1.2 else []
+			# Nothing over a flight of stairs, and nothing thick where people get on and off.
+			if s.flight.has_area():
+				list = list + [s.flight.grow(0.05) if depth < 0.1 else s.landings.grow(0.05)]
 		for r: Rect2 in list:
 			var o := S.seen_from(w, r)
 			if o[3] > 0.01 and o[2] < (depth + front if q == 1 else depth) - 0.005:
@@ -691,7 +703,7 @@ func _rug(group: String, c: Vector2, long_x: bool) -> void:
 	for f: float in [1.0, 0.8, 0.62]:
 		var sz := Vector2(size.x, size.z) * f
 		var r := Rect2(c - (sz if long_x else Vector2(sz.y, sz.x)) * 0.5, sz if long_x else Vector2(sz.y, sz.x))
-		if s.holds(r):
+		if s.holds(r) and not s.flight.intersects(r):
 			_put(d, Vector3(sz.x, size.y, sz.y), _look(d), r, 0 if long_x else 3)
 			return
 

@@ -18,38 +18,35 @@ const KINDS := {"m": "OUTPATIENT CENTER", "p": "PSYCHIATRIC HOSPITAL", "r": "REH
 
 var labels := []                   ## {"text", "at": Transform3D, "h": of a letter, "w": at most, "col", "far"}
 var _paint_ := Color.WHITE
-var _land: Dictionary
 var _occ: Dictionary
 var _court := {}                   ## of the entrance being built, see Hospital._forecourt
 
 
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
-	var around := Hospital.near(Vector2i(t.i, t.j), 420.0)
+	return _build_set(t, plans, occ, Hospital.near(Vector2i(t.i, t.j), 420.0, Hospital.KIND), HospitalExterior.new(), HospitalExterior.new())
+
+
+## The outside of the sites `around` a tile. `near` draws what is only seen from near by, `tall` the rest.
+static func _build_set(t: Dictionary, plans: Array, occ: Dictionary, around: Array, near: HospitalExterior, tall: HospitalExterior) -> Dictionary:
 	if around.is_empty() or t.get("open_water", false):
 		return {}
-	var near := HospitalExterior.new()
-	var tall := HospitalExterior.new()
 	for o: HospitalExterior in [near, tall]:
 		o._land = t
 		o._occ = occ
 	var by_h := {}
 	for id: String in t.hosp:
 		var bi: int = t.hosp[id]
-		var hi: int = t.vec.buildings[bi].hosp.h.i
-		if not by_h.has(hi):
-			by_h[hi] = []
-		by_h[hi].append(bi)
+		var key: String = t.vec.buildings[bi].hosp.h.key
+		if not by_h.has(key):
+			by_h[key] = []
+		by_h[key].append(bi)
 	for h: Dictionary in around:
 		for o: HospitalExterior in [near, tall]:
 			o.rng.seed = hash([h.i, t.i, t.j])
-			o._paint_ = HospitalFurnish.hue(h).darkened(0.12)
-		var wings: Array = by_h.get(h.i, [])
-		tall._wall_names(h, wings, plans)
-		for bi: int in wings:
-			tall._roof(h, t.vec.buildings[bi])
-			near._ways_in(h, t.vec.buildings[bi], plans[bi])
-		tall._pads(h, wings)
-		tall._road_sign(h)
+			o._paint_ = o._paint_of(h)
+		var wings: Array = by_h.get(h.key, [])
+		tall._site_tall(h, wings, plans)
+		near._site_near(h, wings, plans)
 	near.at = Transform3D.IDENTITY
 	var solid_ := near.solid
 	solid_.append_array(tall.solid)
@@ -67,6 +64,27 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 		shape.set_faces(solid_)
 		out["shape"] = shape
 	return out
+
+
+func _site_tall(h: Dictionary, wings: Array, plans: Array) -> void:
+	_wall_names(h, wings, plans)
+	for bi: int in wings:
+		_roof(h, _land.vec.buildings[bi])
+	_pads(h, wings)
+	_road_sign(h)
+
+
+func _site_near(h: Dictionary, wings: Array, plans: Array) -> void:
+	for bi: int in wings:
+		_ways_in(h, _land.vec.buildings[bi], plans[bi])
+
+
+func _paint_of(h: Dictionary) -> Color:
+	return HospitalFurnish.hue(h).darkened(0.12)
+
+
+func _is_shut(h: Dictionary) -> bool:
+	return String(h.k) == Hospital.SHUT
 
 
 func _of(c: Color, layer: int) -> Color:
@@ -99,7 +117,7 @@ static func _lines(text: String) -> Array:
 
 func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 	var text := String(h.n)
-	var shut := String(h.k) == Hospital.SHUT
+	var shut := _is_shut(h)
 	var two := _lines(text)
 	var to := []
 	if h.main is Array:
@@ -128,7 +146,7 @@ func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 				var most := 0
 				for l: String in lines:
 					most = maxi(most, l.length())
-				var high := clampf((float(b.t) - float(b.hosp.z)) * 0.085, 0.5, 1.9)
+				var high := _letter_height(float(b.t) - float(b.hosp.z))
 				var size := minf(high, (seg - 1.0) / (LETTER * most))
 				if size < 0.34:
 					continue
@@ -149,22 +167,36 @@ func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 	found.sort_custom(func(a, b): return a[0] > b[0])
 	var done := []
 	for f: Array in found:
-		if done.size() >= 3:
+		if done.size() >= _name_walls():
 			break
 		if done.any(func(o): return (o[2] as Vector2).dot(f[2]) > 0.5 and (done.size() > 1 or (o[1] as Vector2).distance_to(f[1]) < 120.0)) or not done.is_empty() and float(f[0]) < float(done[0][0]) * 0.45:
 			continue
 		done.append(f)
 		_face(f[1], f[3], f[2])
-		var half: float = f[4] * LETTER * f[6] * 0.5 + f[4] * 0.6
-		var light := int(h.i) % 3 != 0
-		var back := Color(0.90, 0.90, 0.88, K.STEEL / 255.0) if light else _of(_paint_, K.STEEL)
-		if shut:
-			back = Color(0.52, 0.50, 0.46, K.STEEL / 255.0)
-		box(-half, half, -float(f[7]) * 0.5, float(f[7]) * 0.5, 0.02, 0.16, back)
-		box(-half, half, -float(f[7]) * 0.5 - float(f[4]) * 0.12, -float(f[7]) * 0.5, 0.02, 0.18, _of(_paint_, K.PAINT) if light else CREAMY)
-		var n: int = f[5].size()
-		for k in n:
-			_letters(f[5][k], 0.0, (float(n - 1) * 0.5 - k) * f[4] * 1.55, 0.19, f[4], (_paint_.darkened(0.25) if light else Color(0.97, 0.97, 0.95)) if not shut else Color(0.32, 0.30, 0.28), half * 2.0 - f[4] * 0.5)
+		_name_on_wall(h, f, shut)
+
+
+## On at most how many walls the name is, and how high its letters are on a wall of a height.
+func _name_walls() -> int:
+	return 3
+
+
+func _letter_height(wall: float) -> float:
+	return clampf(wall * 0.085, 0.5, 1.9)
+
+
+## f: [how good the place is, where, the way out, height of its middle, height of the letters, lines, letters in the longest, height of all].
+func _name_on_wall(h: Dictionary, f: Array, shut: bool) -> void:
+	var half: float = f[4] * LETTER * f[6] * 0.5 + f[4] * 0.6
+	var light := int(h.i) % 3 != 0
+	var back := Color(0.90, 0.90, 0.88, K.STEEL / 255.0) if light else _of(_paint_, K.STEEL)
+	if shut:
+		back = Color(0.52, 0.50, 0.46, K.STEEL / 255.0)
+	box(-half, half, -float(f[7]) * 0.5, float(f[7]) * 0.5, 0.02, 0.16, back)
+	box(-half, half, -float(f[7]) * 0.5 - float(f[4]) * 0.12, -float(f[7]) * 0.5, 0.02, 0.18, _of(_paint_, K.PAINT) if light else CREAMY)
+	var n: int = f[5].size()
+	for k in n:
+		_letters(f[5][k], 0.0, (float(n - 1) * 0.5 - k) * f[4] * 1.55, 0.19, f[4], (_paint_.darkened(0.25) if light else Color(0.97, 0.97, 0.95)) if not shut else Color(0.32, 0.30, 0.28), half * 2.0 - f[4] * 0.5)
 
 
 ## The longest part of a wall with nothing before it at height y: [from, to].
@@ -198,7 +230,7 @@ func _ways_in(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
 			if not by.has(d.use):
 				by[d.use] = []
 			by[d.use].append(d)
-	var shut := String(h.k) == Hospital.SHUT
+	var shut := _is_shut(h)
 	for use: String in by:
 		var doors: Array = by[use]
 		var c := Vector2.ZERO
@@ -474,7 +506,7 @@ func _roof(h: Dictionary, b: Dictionary) -> void:
 				ok = ok and p.distance_to(Geometry2D.get_closest_point_to_segment(p, ring[e], ring[(e + 1) % ring.size()])) > 2.8
 			for e in plant.size():
 				ok = ok and p.distance_to(Geometry2D.get_closest_point_to_segment(p, plant[e], plant[(e + 1) % plant.size()])) > 2.4
-			for pad: Array in h.pads:
+			for pad: Array in h.get("pads", []):
 				ok = ok and Hospital._local(_land, h, Vector2(pad[0], pad[1])).distance_to(p) > PAD * 1.5 + 2.0
 			if not ok:
 				continue
@@ -488,7 +520,7 @@ func _roof(h: Dictionary, b: Dictionary) -> void:
 			bump(-l, l, 0.0, 1.65, -0.95, 0.95)
 			busy.append(_footprint(l, 0.95))
 			break
-	for pad: Array in h.pads:
+	for pad: Array in h.get("pads", []):
 		_face(Hospital._local(_land, h, Vector2(pad[0], pad[1])), top, dir)
 		busy.append(_footprint(PAD, PAD))
 	b.hosp["roof"] = busy              # no hatch there (RoofAccess)
@@ -534,7 +566,7 @@ func _machine_room(plant: PackedVector2Array, top: float, high: float, n: int) -
 # ------------------------------------------------------------------ helipads
 
 func _pads(h: Dictionary, wings: Array) -> void:
-	for pad: Array in h.pads:
+	for pad: Array in h.get("pads", []):
 		var p := Hospital._local(_land, h, Vector2(pad[0], pad[1]))
 		if not Rect2(0, 0, McFatface.TILE, McFatface.TILE).has_point(p):
 			continue
@@ -557,7 +589,7 @@ func _pads(h: Dictionary, wings: Array) -> void:
 				if Geometry2D.is_point_in_polygon(p, InteriorBuilder._ring(_land.vec.buildings[bi])):
 					dir = _land.vec.buildings[bi].hosp.dir
 		_face(p, y, dir)
-		_helipad(on != -INF, low, String(h.k) == Hospital.SHUT)
+		_helipad(on != -INF, low, _is_shut(h))
 
 
 func _helipad(on_roof: bool, low: float, shut: bool) -> void:
@@ -603,23 +635,10 @@ func _helipad(on_roof: bool, low: float, shut: bool) -> void:
 
 # ------------------------------------------------------------------ by the road
 
-func _road_sign(h: Dictionary) -> void:
-	if not h.sign is Array:
-		return
-	var p := Hospital._local(_land, h, Vector2(h.sign[0], h.sign[1]))
-	if not Rect2(2, 2, McFatface.TILE - 4, McFatface.TILE - 4).has_point(p) or InteriorBuilder._inside_other(_occ, p, -1):
-		return
-	var shut := String(h.k) == Hospital.SHUT
-	var y := _low(_land, p, 1.6)
-	_face(p, y, Hospital._way(h.sign[2]))
-	var half := 2.35
-	var stone := _stone(h)
-	var body := _of(_paint_, K.STEEL) if not shut else Color(0.48, 0.46, 0.43, K.STEEL / 255.0)
-	box(-half - 0.25, half + 0.25, -0.6, 0.75, -0.42, 0.42, stone, ALL & ~BOTTOM)
-	box(-half - 0.32, half + 0.32, 0.75, 0.85, -0.49, 0.49, CREAMY, ALL)
-	bump(-half - 0.25, half + 0.25, -0.3, 0.85, -0.42, 0.42)
-	var lines := []                 # [text, color of the letters, of the plate, height of the plate]
-	if shut:
+## [[text, color of the letters, of the plate], ...]
+func _sign_lines(h: Dictionary) -> Array:
+	var lines := []
+	if _is_shut(h):
 		lines.append(["PERMANENTLY CLOSED", Color(0.95, 0.93, 0.90), Color(0.42, 0.16, 0.13, K.PAINT / 255.0)])
 	elif h.er is Array:
 		lines.append(["EMERGENCY", Color(1.0, 0.98, 0.95), SIGNAL])
@@ -629,6 +648,29 @@ func _road_sign(h: Dictionary) -> void:
 		lines.append([KINDS[String(h.k)], Color(0.14, 0.16, 0.20), CREAMY])
 	if int(h.y) > 0 and lines.size() < 3:
 		lines.append(["SINCE %d" % int(h.y), Color(0.14, 0.16, 0.20), CREAMY])
+	return lines
+
+
+func _sign_print(_h: Dictionary) -> int:
+	return K.HP_H
+
+
+func _road_sign(h: Dictionary) -> void:
+	if not h.sign is Array:
+		return
+	var p := Hospital._local(_land, h, Vector2(h.sign[0], h.sign[1]))
+	if not Rect2(2, 2, McFatface.TILE - 4, McFatface.TILE - 4).has_point(p) or InteriorBuilder._inside_other(_occ, p, -1):
+		return
+	var shut := _is_shut(h)
+	var y := _low(_land, p, 1.6)
+	_face(p, y, Hospital._way(h.sign[2]))
+	var half := 2.35
+	var stone := _stone(h)
+	var body := _of(_paint_, K.STEEL) if not shut else Color(0.48, 0.46, 0.43, K.STEEL / 255.0)
+	box(-half - 0.25, half + 0.25, -0.6, 0.75, -0.42, 0.42, stone, ALL & ~BOTTOM)
+	box(-half - 0.32, half + 0.32, 0.75, 0.85, -0.49, 0.49, CREAMY, ALL)
+	bump(-half - 0.25, half + 0.25, -0.3, 0.85, -0.42, 0.42)
+	var lines := _sign_lines(h)
 	var plates := 0.52 * lines.size()
 	var top := 0.85 + plates + 1.55
 	box(-half, half, 0.85, top, -0.24, 0.24, body, ALL)
@@ -639,7 +681,7 @@ func _road_sign(h: Dictionary) -> void:
 		var keep := at
 		at = at * Transform3D(Basis(Vector3.UP, PI * turn), Vector3.ZERO)
 		var yy := top - 0.78
-		print_front(-half + 0.12, -half + 1.12, yy - 0.5, yy + 0.5, 0.245, print_of(K.HP_H))
+		print_front(-half + 0.12, -half + 1.12, yy - 0.5, yy + 0.5, 0.245, print_of(_sign_print(h)))
 		var room := half * 2.0 - 1.42
 		var most := 0
 		for l: String in name:

@@ -70,7 +70,7 @@ static func open_shops(t: Dictionary, grid: Dictionary, listings: Dictionary) ->
 		for s: Array in shops_near(Vector2i(t.i, t.j)):
 			var p := McFatface._local(t, s[0], s[1])
 			var bi := McFatface._building_at(buildings, p)
-			if bi >= 0 and not (buildings[bi].has("vv") or buildings[bi].has("mcf") or buildings[bi].has("amt") or buildings[bi].has("mall")):
+			if bi >= 0 and not (buildings[bi].has("vv") or buildings[bi].has("mcf") or buildings[bi].has("amt") or buildings[bi].has("mall") or Hospital.is_wing(buildings[bi]) or buildings[bi].has("stadium")):
 				_make_shop(t, buildings, bi, p, int(s[2]), int(s[3]), grid, listings.get(bi, []))
 	var old := RegEx.create_from_string("(?i)valvoline( instant oil change| express care)?")
 	for bi: int in listings:
@@ -317,7 +317,7 @@ static func _build_walls(t: Dictionary, buildings: Array, bi: int, ring: PackedV
 		o.append_array([a.x, a.y, m.x, m.y])
 		main_wall = vv.glass.size() + int(turned)
 		bay_wall = vv.glass.size() + int(not turned)
-		vv.glass.append_array([Facade.NONE, Facade.SHOP] if turned else [Facade.SHOP, Facade.NONE])
+		vv.glass.append_array([Facade.NONE, Facade.FRONT] if turned else [Facade.FRONT, Facade.NONE])
 	b.o = o
 	var changed := InteriorBuilder._ring(b)
 	for d: Array in lay.doors:

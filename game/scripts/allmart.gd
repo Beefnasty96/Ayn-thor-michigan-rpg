@@ -144,7 +144,7 @@ static func lanes(t: Dictionary, s: Array) -> Array:
 	var to := Vector2.from_angle(-deg_to_rad(float(s[3])))
 	var side := McFatface.right_of(to)
 	for r: Dictionary in t.vec.get("roads", []):
-		if String(r.c) != "service" or r.has("br"):
+		if String(r.c) != "service" or r.has("br") or r.has("drive"):
 			continue
 		var o: Array = r.p
 		var k := 0

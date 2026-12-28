@@ -57,7 +57,7 @@ static func plan(t: Dictionary, plans: Array, looks: Array, listings: Dictionary
 	var site := Site.new(t, plans, looks, occ, grid, tris)
 	var buildings: Array = t.vec.get("buildings", [])
 	for bi in buildings.size():
-		if (looks[bi] as Dictionary).is_empty() or not is_public(buildings[bi], plans[bi], listings.get(bi, [])):
+		if (looks[bi] as Dictionary).is_empty() or buildings[bi].has("cap") or not is_public(buildings[bi], plans[bi], listings.get(bi, [])):
 			continue
 		var way := site.way_up(bi)
 		if way.has("p"):
@@ -165,7 +165,7 @@ class Site:
 		var out := outside(bi, false)
 		var high := (float(b.e) if b.has("g") else float(b.t)) - (float(out.low) if not out.is_empty() else float(b.b) + 0.3)
 		# The chains' own stores are one storey high, and full.
-		var room: bool = not plan.is_empty() and not b.has("amt") and not b.has("mall") and not (b.has("mcf") and not b.mcf.share)
+		var room: bool = not plan.is_empty() and not b.has("amt") and not b.has("mall") and not b.has("stadium") and not (b.has("mcf") and not b.mcf.share)
 		if not out.is_empty() and (high < TALL or b.has("g") or not room) and not (out.front and room):
 			return out
 		if room:
@@ -186,7 +186,7 @@ class Site:
 		var is_gable: bool = b.has("g")
 		var g := RoofAccess.gable(b) if is_gable else {}
 		var eave: float = b.e if is_gable else b.t
-		var chain: bool = b.has("amt") or b.has("mcf") or b.has("vv") or b.has("hosp") or b.has("mall")
+		var chain: bool = b.has("amt") or b.has("mcf") or b.has("vv") or b.has("hosp") or b.has("mall") or b.has("stadium")
 		var found := []
 		for q in ring.size():
 			var p0 := ring[q]
@@ -312,7 +312,7 @@ class Site:
 				low = maxf(low, MapTileBuilder.height_at(t, p.x, p.y) - 0.15)
 			if fences.has(FenceKit.cell(body)) or fences.has(FenceKit.cell(at - inward * off)):
 				return {}
-			if eave - low < 1.0 or (chain and not (_free(body, low) and _free(body - inward * 0.4, low))):
+			if eave - low < 1.0 or (chain and not (_free(body, low, inward) and _free(body - inward * 0.4, low, inward))):
 				return {}
 		# Where to step off.
 		var land := Vector3.INF
@@ -321,7 +321,7 @@ class Site:
 			if not RoofAccess.ring_has(ring, holes, p, 0.4) or _covered(p, bi, eave):
 				continue
 			var z := RoofAccess.roof_at(b, p)
-			if chain and not _free(p, z):
+			if chain and not _free(p, z, inward):
 				continue
 			land = Vector3(p.x, z, p.y)
 			break
@@ -408,9 +408,10 @@ class Site:
 			return {}                    # a tower or a sign
 		return {"out": out, "top": top}
 
-	## Room to stand at p, as far as the chains' things go?
-	func _free(p: Vector2, z: float) -> bool:
-		for box: AABB in _things(p, Vector2.RIGHT, Vector2.DOWN):
+	## Room to stand at p, as far as the chains' things go? Seen along the wall: the box round a long band on the edge of a
+	## roof that stands at an angle to the map would cover all of the roof.
+	func _free(p: Vector2, z: float, inward: Vector2) -> bool:
+		for box: AABB in _things(p, Vector2(-inward.y, inward.x), -inward):
 			if box.grow(0.36).has_point(Vector3(0, clampf(z + 1.0, box.position.y, box.end.y), 0)) and box.end.y > z + 0.12 and box.position.y < z + 1.8:
 				return false
 		return true
@@ -454,8 +455,10 @@ static func _liking(role: String) -> float:
 		return 2.0
 	if role in ["bathroom", "restroom", "exam", "patient", "hotel_room", "apartment", "bedroom", "cells", "vault"]:
 		return 7.0
-	if role.begins_with("hp_"):
-		return 5.0                   # operating rooms and the like
+	if role in ["sc_hall", "sc_janitor", "sc_store"]:
+		return 1.5
+	if role.begins_with("hp_") or role.begins_with("sc_"):
+		return 5.0                   # operating rooms, classrooms and the like
 	return 4.0
 
 

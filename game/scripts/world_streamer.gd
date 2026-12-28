@@ -46,6 +46,7 @@ var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
 var under: Underground                 ## sewers and bunkers
+var farms := FarmStreamer.new(self)    ## the insides of barns
 var trees := NearTrees.new()           ## the trees around the camera
 
 
@@ -143,6 +144,7 @@ func ladders_near(p: Vector3, reach: float) -> Array:
 			var at := to_tile(k, p)
 			var here := Vector2(at.x, at.z)
 			out.append_array(TreeHouses.ladders_near(_loaded[k].tree_houses, here, reach, _loaded[k].node))
+			out.append_array(farms.ladders_near(k, here, reach))
 			if _loaded[k].ladders.is_empty():
 				continue
 			var lo := Vector2i(((here - Vector2(reach, reach)) / 32.0).floor())
@@ -245,7 +247,10 @@ func _process(_delta: float) -> void:
 		_int_timer = 0.3
 		_update_interiors()
 		_furnish()
+		farms.update(target.global_position)
 	_collect_interiors()
+	farms.collect()
+	farms.turn(_delta)
 	furniture.collect(_interiors, under.rooms)
 	digs.update()
 	under.update(_delta)
@@ -345,7 +350,7 @@ func _attach(res: Dictionary) -> void:
 	var node := Node3D.new()
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
-	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground)
+	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground, res.data.rows, res.lod == MapTileBuilder.LOD_NEAR)
 	_add_mesh(node, res.terrain, ground_mat, "Terrain")
 	var wm := _add_mesh(node, res.get("water"),
 		assets.water_material if res.lod == MapTileBuilder.LOD_NEAR else assets.water_far_material, "Water")
@@ -379,6 +384,10 @@ func _attach(res: Dictionary) -> void:
 		bales.multimesh = res.bales
 		bales.visibility_range_end = 800.0
 		node.add_child(bales)
+	var tops := _add_mesh(node, res.get("field_tops"), assets.field_material, "FieldTops")
+	if tops != null:
+		tops.visibility_range_end = FieldTops.VIEW
+		tops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if res.get("door_mm"):
 		var dmi := MultiMeshInstance3D.new()
 		dmi.name = "Doors"
@@ -401,6 +410,7 @@ func _attach(res: Dictionary) -> void:
 		RoofKit.show_part(node, part)
 	for h: Dictionary in res.get("tree_houses", []):
 		TreeHouses.show(node, h)
+	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -412,20 +422,33 @@ func _attach(res: Dictionary) -> void:
 		var plates := _add_mesh(node, m, assets.sign_material, "HouseNumbers")
 		plates.visibility_range_end = AddressPlates.VIEW
 		plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for chain: Array in [["mcfatface", 900.0, 90.0], ["allmart", 1500.0, 220.0], ["weed", 900.0, 90.0], ["vulvalean", 700.0, 80.0], ["hospital", 700.0, 90.0], ["mall", 1500.0, 220.0]]:
-		var parts: Dictionary = res.get(chain[0], {})
-		for part: Array in [["near", chain[1]], ["fine", chain[2]], ["tall", 2500.0]]:
-			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain[0], part[0]])
+	for chain: String in MapTileBuilder.FITTINGS:
+		var parts: Dictionary = res.get(chain, {})
+		var seen: Array = MapTileBuilder.FITTINGS[chain]
+		for part: Array in [["near", seen[0]], ["fine", seen[1]], ["tall", 2500.0]]:
+			var m := _add_mesh(node, parts.get(part[0]), WorldAssets.mcfatface_material(), "%s_%s" % [chain, part[0]])
 			if m != null:
 				m.visibility_range_end = part[1]
 				if part[0] == "fine":
 					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for part: Array in parts.get("parts", []):               # small things that lie far apart: each seen from its own distance
+			var m := _add_mesh(node, part[0], WorldAssets.mcfatface_material(), chain + "_part")
+			if m != null:
+				m.visibility_range_end = part[1]
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for l: Dictionary in parts.get("labels", []):
+			node.add_child(_letters(l))
+	var gas := _add_mesh(node, res.get("gas", {}).get("mesh"), GasStations.material(), "GasStations")
+	if gas != null:
+		gas.visibility_range_end = 900.0
+	Farmyards.show(node, res.get("farms", {}))
 	var names := _add_mesh(node, res.get("mall", {}).get("logos"), WorldAssets.mall_sign_material(), "MallNames")
 	if names != null:
 		names.visibility_range_end = 1800.0
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for l: Dictionary in res.get("hospital", {}).get("labels", []):
-		node.add_child(_letters(l))
+	if res.has("capitol"):
+		_add_capitol(node, k, res.capitol)
+	StadiumExterior.show_parts(node, res.get("stadium", {}), false)
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -444,12 +467,16 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
+		for chain: String in MapTileBuilder.FITTINGS.keys() + ["capitol", "gas", "stadium"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
 				walls.shape = parts.shape
 				body.add_child(walls)
+		if res.get("ground_rest") != null:
+			var round_ := CollisionShape3D.new()
+			round_.shape = res.ground_rest
+			body.add_child(round_)
 		for part: String in ["solid", "boards", "open"]:
 			if fences.get(part) != null:
 				var fence := StaticBody3D.new()
@@ -474,7 +501,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "tree_houses": res.get("tree_houses", [])}
+		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {})}
 	digs.attach(k)
 	under.attach(k)
 
@@ -504,7 +531,7 @@ func _add_sign(parent: Node3D, sign: Dictionary) -> void:
 	parent.add_child(label)
 
 
-## Letters on a hospital, see HospitalExterior.labels.
+## Letters on a hospital or another big place, see HospitalExterior.labels.
 static func _letters(l: Dictionary) -> Label3D:
 	const SIZE := 64
 	if _bold == null:
@@ -628,6 +655,8 @@ func update_interiors_now() -> void:
 	_int_timer = 0.3
 	_update_interiors()
 	_furnish()
+	if target != null:
+		farms.update(target.global_position)
 
 
 func _furnish() -> void:
@@ -636,16 +665,16 @@ func _furnish() -> void:
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + under.pending()
+	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + under.pending() + farms.pending()
 
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
 func containers_near(at: Vector3, within: float) -> Array:
-	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_tree_houses_near(at), at, within)
+	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_outdoors_near(at), at, within) + furniture.containers_near(farms.near(), at, within)
 
 
-## The tree houses of the tiles around a place, as FurnitureStreamer has buildings.
-func _tree_houses_near(p: Vector3) -> Dictionary:
+## The tree houses and campsites of the tiles around a place, as FurnitureStreamer has buildings.
+func _outdoors_near(p: Vector3) -> Dictionary:
 	var out := {}
 	var c := tile_of(to_world(p))
 	for dj in range(-1, 2):
@@ -654,7 +683,45 @@ func _tree_houses_near(p: Vector3) -> Dictionary:
 			if _loaded.has(k):
 				for h: Dictionary in _loaded[k].tree_houses:
 					out[h.id] = {"k": k, "bb": Rect2(h.p, Vector2.ZERO).grow(h.reach), "node": _loaded[k].node, "containers": h.containers}
+				if not _loaded[k].camps.is_empty():
+					var here := to_tile(k, p)
+					Campgrounds.near(out, _loaded[k].camps, k, _loaded[k].node, Vector2(here.x, here.z))
 	return out
+
+
+const CAPITOL_VIEW := 480.0          ## from here on it is drawn without its moldings, capitals and window frames
+
+## The State Capitol from outside: "far" from the next tiles on, or everything. Its windows open up once its inside is built.
+func _add_capitol(node: Node3D, k: Vector2i, parts: Dictionary) -> void:
+	for part: Array in [["far", 0, 0.0], ["near", 0, CAPITOL_VIEW], ["fine", 0, 170.0], ["glass", 2, CAPITOL_VIEW]]:
+		var m := _add_mesh(node, parts.get(part[0]), WorldAssets.capitol_materials()[part[1]], "Capitol_" + part[0])
+		if m == null:
+			continue
+		m.visibility_range_end = part[2]
+		if part[0] == "far" and parts.has("near"):
+			m.visibility_range_begin = CAPITOL_VIEW
+		if part[0] != "near":
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part[0] == "glass":
+			m.set_instance_shader_parameter("seen", 0.0)
+			for key: String in _interiors:
+				if _interiors[key].k == k and _interiors[key].has("capitol"):
+					m.set_instance_shader_parameter("seen", 1.0)
+
+
+## Its inside: a mesh per wing and floor. They come and go with `node`.
+func _add_capitol_inside(node: Node3D, it: Dictionary, r: Dictionary) -> void:
+	it["capitol"] = true
+	for part: Array in r.capitol:
+		var m := _add_mesh(node, part[0], WorldAssets.capitol_materials()[1], "Rooms")
+		if m != null:
+			m.visibility_range_end = part[1]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var glass: GeometryInstance3D = _loaded[it.k].node.get_node_or_null("Capitol_glass")
+	if glass != null:
+		var see := func(x: float): glass.set_instance_shader_parameter("seen", x)
+		glass.create_tween().tween_method(see, 0.0, 1.0, 1.5)
+		node.tree_exiting.connect(func(): if is_instance_valid(glass): see.call(0.0))
 
 
 func _collect_interiors() -> void:
@@ -683,6 +750,8 @@ func _collect_interiors() -> void:
 			mi.mesh = r.mesh
 			mi.material_override = assets.interior_material
 			node.add_child(mi)
+			if r.has("capitol"):
+				_add_capitol_inside(node, it, r)
 			if r.glass != null:
 				var gi := MeshInstance3D.new()
 				gi.mesh = r.glass
@@ -714,6 +783,8 @@ func _collect_interiors() -> void:
 		for part: Array in [["logos", WorldAssets.mall_sign_material()], ["panes", WorldAssets.mall_pane_material()]]:
 			if r.get(part[0]) != null:
 				_add_mesh(node, r[part[0]], part[1], part[0].capitalize()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if r.has("stadium"):
+			StadiumExterior.show_parts(node, r.stadium, true)
 		if r.has("cellar"):
 			_open_cellar(key, it, r.cellar)
 		it.windows = r.get("windows", [])
@@ -838,6 +909,7 @@ func _exit_tree() -> void:
 	for id in _int_tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
 	furniture.finish()
+	farms.finish()
 	digs.finish()
 	if under != null:
 		under.finish()

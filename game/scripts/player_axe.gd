@@ -240,6 +240,7 @@ func _strike(move: String) -> void:
 		landed.emit({"wall": true, "glass": true})
 	elif not wall.is_empty():
 		bullets.chop_mark(wall, side, look * force[move] * 0.2)
+		get_tree().call_group("wildlife", "hear", wall.position, 0.2)
 		_kick = -0.02
 		_near_hold.pause = 0.05
 		_far_hold.pause = 0.05
@@ -254,20 +255,22 @@ func _hit_body(eye: Vector3, way: Vector3, side: Vector3, reach: float, joules: 
 	var wall := bullets.sight(eye, to, [player.get_rid()])
 	if not wall.is_empty():
 		to = wall.position
-	var who: ZombieShow = null
+	var who: Node = null
+	var where := {}
 	var at := to
-	for z: ZombieShow in get_tree().get_nodes_in_group("zombies"):
+	for z: Node in get_tree().get_nodes_in_group("zombies") + get_tree().get_nodes_in_group("wildlife"):
 		for part in z.passes(eye, to):
 			if eye.distance_to(part.enter) < eye.distance_to(at) or who == null:
 				who = z
+				where = part
 				at = part.enter
 	if who == null:
 		return false
 	# The edge comes in from the side it is swung from, and from the front.
 	var p := at + way * 0.02
 	var edge := (side * 0.75 + way * 0.65).normalized()
-	var report := who.blow(p - edge * 0.12, p + edge * 0.45, joules, cuts)
-	if report.is_empty():
+	var report: Dictionary = who.strike(where, joules, cuts) if who is Wildlife else who.blow(p - edge * 0.12, p + edge * 0.45, joules, cuts)
+	if report.is_empty() and who is ZombieShow:
 		report = who.blow(eye, p + way * 0.4, joules, cuts)
 	if report.is_empty():
 		return false

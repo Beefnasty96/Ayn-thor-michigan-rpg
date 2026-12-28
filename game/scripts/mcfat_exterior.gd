@@ -1,5 +1,5 @@
 class_name McFatExterior
-extends HospitalMaker         # (so that the exteriors of all chains have it all)
+extends GunPawnMaker          # (so that the exteriors of all chains have it all)
 ## The outside of the McFatface restaurants on a tile: the roof edge and signs in one of four styles,
 ## the drive-through with its menu, windows and arrows, tables on the terrace, and the tall sign by
 ## the road. Drawn in the tile's coordinates with the furniture's textures (mcfatface.gdshader).
@@ -11,6 +11,7 @@ const POLE := Color(0.62, 0.62, 0.60, K.STEEL / 255.0)
 
 var _floor := 0.0                 ## of the store being drawn
 var _style := 0
+var _land: Dictionary             ## the tile
 
 
 ## {"near": ArrayMesh, "fine": ArrayMesh (small things), "tall": ArrayMesh (signs seen from afar), "shape"} or {}.
@@ -24,9 +25,10 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictionary, near: McFatExterior, tall: McFatExterior) -> Dictionary:
 	for mcf: Dictionary in stores:
 		var plan: Dictionary = plans[mcf.bi]
-		# (Weed shops know theirs by the style.)
-		near.brand = 0 if mcf.get("kind", "") == WeedShop.KIND else int(mcf.brand)
+		# (Weed shops, gun stores and pawn shops know theirs by the style.)
+		near.brand = 0 if mcf.get("kind", "") in InteriorBuilder.SELLERS else int(mcf.brand)
 		tall.brand = near.brand
+		near._land = t
 		near.rng.seed = int(mcf.seed)
 		tall.rng.seed = int(mcf.seed)
 		if not mcf.sign.is_empty():
@@ -52,6 +54,18 @@ static func _build_all(t: Dictionary, stores: Array, plans: Array, occ: Dictiona
 ## at: a point of the wall, out: the way it faces.
 func _face(p: Vector2, y: float, out: Vector2) -> void:
 	at = Transform3D(Basis(Vector3(out.y, 0, -out.x), Vector3.UP, Vector3(out.x, 0, out.y)), Vector3(p.x, y, p.y))
+
+
+## Height of what is under a place in front of a door, over the floor inside (mostly below it): the ground, or the
+## steps InteriorBuilder makes. x, z as after _face(d.c, ...).
+func _under(d: Dictionary, x: float, z: float) -> float:
+	var p := at * Vector3(x, 0, z)
+	var ground := _low(_land, Vector2(p.x, p.z), 0.2) - _floor
+	var up := _floor - float(d.get("ground", _floor))
+	if up <= 0.06 or d.has("stoop") or absf(x) > InteriorBuilder.STEPS_HALF or z > InteriorBuilder.steps_long(up):
+		return ground
+	var n := InteriorBuilder.steps_count(up)
+	return maxf(ground, -up * floorf(z / InteriorBuilder.steps_long(up) * n) / n)
 
 
 ## The colours of the chain, and its version of a print. (WeedExterior has others.)
@@ -97,7 +111,7 @@ func _store(t: Dictionary, mcf: Dictionary, plan: Dictionary, occ: Dictionary) -
 		_face(d.c, _floor, out)
 		_shopfront(minf(high, 5.4))
 		return
-	var high := 3.62 if mcf.tall else EDGE
+	var high: float = 3.62 if mcf.tall else mcf.get("high", EDGE)
 	_roof_edge(ring, area, walls, high, mcf.tall)
 	_signs(mcf, walls, high, plan)
 	for d: Dictionary in InteriorBuilder.all_doors(plan):

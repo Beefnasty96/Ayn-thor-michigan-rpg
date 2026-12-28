@@ -13,7 +13,7 @@ enum { SHUT, OPEN, BROKEN, CLEARED }
 
 const OPENS := [Facade.HOUSE, Facade.SHUTTERS, Facade.PUNCHED, Facade.APARTMENT]     ## the others have fixed panes
 ## Of a hundred doors, how many are locked. Never one of a building you couldn't get into another way.
-const LOCKED := {"house": 75, "garage": 75, "shed": 75, "hospital": 20}
+const LOCKED := {"house": 75, "garage": 75, "shed": 75, "hospital": 20, "capitol": 20, "police": 35}
 const LOCKED_ELSE := 60
 const LATCHED := 55                  ## of a hundred windows that open, how many are latched on the inside
 const WIDE := 1024                   ## pixels of the texture: bays counted per building
@@ -263,7 +263,7 @@ static func window_at(wall: Dictionary, x: float, y: float, pad := 0.0) -> Dicti
 			if int(d.q) != int(wall.q):
 				continue
 			var s: float = d.s
-			if style in [Facade.SHOP, Facade.FRONT]:
+			if Facade.runs(wall.w):
 				if x > s and x < s + InteriorBuilder.door_w(d) and up < InteriorBuilder.door_h(d):
 					return {}
 			elif axis + bw * 0.5 > s + 0.002 and axis - bw * 0.5 < s + InteriorBuilder.door_w(d) - 0.002:
@@ -298,10 +298,10 @@ static func holes(w: Dictionary, now: int, at := 0.0) -> Array:
 	var y0 := size.y + FRAME
 	var y1 := size.z - FRAME
 	var style: int = w.style
-	if style == Facade.ARCHED:
+	if style in [Facade.ARCHED, Facade.BARRED]:
 		y1 = size.z - size.x * 0.5
 	var spans := [[-half, half]]
-	if now == SHUT:
+	if now == SHUT or style == Facade.BARRED:
 		return []
 	if now == OPEN:
 		if style == Facade.APARTMENT:
@@ -341,7 +341,8 @@ func _walls(key: String) -> Array:
 		var plan := _plan(key)
 		var ring := InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi])
 		var area := InteriorBuilder._signed_area(ring)
-		it["walls"] = range(ring.size()).map(func(q): return _wall(key, it.k, plan, ring, area, q))
+		# (What is under the seats of a stadium has no windows of its own.)
+		it["walls"] = [] if plan.facade.walls.is_empty() else range(ring.size()).map(func(q): return _wall(key, it.k, plan, ring, area, q))
 	return it.walls
 
 

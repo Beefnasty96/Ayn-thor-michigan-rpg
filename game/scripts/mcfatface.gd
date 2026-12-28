@@ -71,6 +71,14 @@ static func is_store(b: Dictionary) -> bool:
 	return b.has("mcf")
 
 
+## The name of the shop of a plan, whichever chain it is.
+static func title(mcf: Dictionary) -> String:
+	match String(mcf.get("kind", "")):
+		WeedShop.KIND: return WeedShop.NAMES[mcf.brand]
+		GunPawn.KIND: return GunPawn.title(mcf)
+	return NAMES[mcf.get("brand", 0)]
+
+
 static func _local(t: Dictionary, x: float, y: float) -> Vector2:
 	return Vector2(x - t.i * TILE, (t.j + 1) * TILE - y)
 

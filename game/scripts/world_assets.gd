@@ -3,15 +3,18 @@ extends RefCounted
 ## Shared materials and procedural meshes. Built once on the main thread.
 
 var terrain_material: ShaderMaterial
+var terrain_far_material: ShaderMaterial
 var road_material: ShaderMaterial
 var building_material: ShaderMaterial
 var building_far_material: ShaderMaterial
 var water_material: ShaderMaterial
 var water_far_material: ShaderMaterial
 var bale_material: ShaderMaterial
+var field_material: ShaderMaterial
 var sign_material: ShaderMaterial
 var interior_material: ShaderMaterial
 var glass_material: ShaderMaterial
+var detail_noise: NoiseTexture2D         ## for boats and what they leave on the water
 ## Passed to MapTileBuilder.build() on worker threads (read-only there).
 var shared := {}
 
@@ -26,28 +29,20 @@ func _init() -> void:
 	fn.frequency = 0.02
 	fn.fractal_octaves = 4
 	detail.noise = fn
-
-	var waves := NoiseTexture2D.new()
-	waves.seamless = true
-	waves.as_normal_map = true
-	waves.bump_strength = 4.0
-	waves.width = 256
-	waves.height = 256
-	waves.generate_mipmaps = true
-	var wn := FastNoiseLite.new()
-	wn.frequency = 0.03
-	wn.fractal_octaves = 3
-	waves.noise = wn
+	detail_noise = detail
 
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = load("res://shaders/terrain.gdshader")
 	terrain_material.set_shader_parameter("detail_noise", detail)
 	terrain_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
-	terrain_material.set_shader_parameter("layer_info", _layer_info())
+
+	var distant := Shader.new()
+	distant.code = terrain_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define DISTANT")
+	terrain_far_material = terrain_material.duplicate()
+	terrain_far_material.shader = distant
 
 	road_material = ShaderMaterial.new()
 	road_material.shader = load("res://shaders/road.gdshader")
-	road_material.set_shader_parameter("detail_noise", detail)
 	road_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	building_material = ShaderMaterial.new()
@@ -63,13 +58,14 @@ func _init() -> void:
 	far.code = water_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FAR")
 	water_far_material = ShaderMaterial.new()
 	water_far_material.shader = far
-	for m: ShaderMaterial in [water_material, water_far_material]:
-		m.set_shader_parameter("wave_normals", waves)
-		m.set_shader_parameter("detail_noise", detail)
 
 	bale_material = ShaderMaterial.new()
 	bale_material.shader = load("res://shaders/bale.gdshader")
-	bale_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+
+	field_material = ShaderMaterial.new()
+	field_material.shader = load("res://shaders/field_tops.gdshader")
+	field_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	field_material.set_shader_parameter("detail_noise", detail)
 
 	sign_material = ShaderMaterial.new()
 	sign_material.shader = load("res://shaders/sign.gdshader")
@@ -85,8 +81,7 @@ func _init() -> void:
 	var door_material := ShaderMaterial.new()
 	door_material.shader = load("res://shaders/door.gdshader")
 	for m: ShaderMaterial in [building_material, building_far_material, interior_material, door_material]:
-		m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.jpg"))
-		m.set_shader_parameter("surface_relief", preload("res://textures/surfaces_relief.jpg"))
+		m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.webp"))
 
 	var door := BoxMesh.new()
 	door.size = InteriorBuilder.LEAF
@@ -108,15 +103,22 @@ static var _furniture: ShaderMaterial
 static var _furniture_shadow: ShaderMaterial
 static var _mall_sign: ShaderMaterial
 static var _mall_pane: ShaderMaterial
+static var _stadium: Array[ShaderMaterial] = []
+static var _stadium_shaders := {}
+static var _stadium_sign: ShaderMaterial
+static var _net: ShaderMaterial
 static var _mcfatface: ShaderMaterial
+static var _camp: ShaderMaterial
+static var _camp_room: ShaderMaterial
+static var _capitol: Array[ShaderMaterial] = []
+static var _roofed: ShaderMaterial
 
 
 static func furniture_material() -> ShaderMaterial:
 	if _furniture == null:
 		_furniture = ShaderMaterial.new()
 		_furniture.shader = load("res://shaders/furniture.gdshader")
-		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
-		_furniture.set_shader_parameter("skin_relief", preload("res://textures/furniture_relief.jpg"))
+		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.webp"))
 		_furniture.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _furniture
 
@@ -125,9 +127,37 @@ static func mcfatface_material() -> ShaderMaterial:
 	if _mcfatface == null:
 		_mcfatface = ShaderMaterial.new()
 		_mcfatface.shader = load("res://shaders/mcfatface.gdshader")
-		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
+		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.webp"))
 		_mcfatface.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _mcfatface
+
+
+## The same for what stands on campgrounds: every face shows only from its front. So window panes that are drawn from
+## outside only are dark glass from there and clear from inside (CampKit.wall).
+static func camp_material() -> ShaderMaterial:
+	if _camp == null:
+		_camp = mcfatface_material().duplicate()
+		_camp.shader = Shader.new()
+		_camp.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define ONE_SIDED")
+	return _camp
+
+
+## And for the inside of campers, tents and cabins.
+static func camp_room_material() -> ShaderMaterial:
+	if _camp_room == null:
+		_camp_room = mcfatface_material().duplicate()
+		_camp_room.shader = Shader.new()
+		_camp_room.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CAMP_ROOM")
+	return _camp_room
+
+
+## The same under the roof of a barn, where the sky doesn't shine.
+static func roofed_material() -> ShaderMaterial:
+	if _roofed == null:
+		_roofed = mcfatface_material().duplicate()
+		_roofed.shader = Shader.new()
+		_roofed.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define ROOFED")
+	return _roofed
 
 
 ## The names over the stores of a mall, see MallBuilder.Quads.
@@ -145,6 +175,73 @@ static func mall_pane_material() -> ShaderMaterial:
 		_mall_pane = ShaderMaterial.new()
 		_mall_pane.shader = load("res://shaders/mall_pane.gdshader")
 	return _mall_pane
+
+
+## The State Capitol: from outside, inside, and its windows.
+static func capitol_materials() -> Array[ShaderMaterial]:
+	if _capitol.is_empty():
+		var outside := ShaderMaterial.new()
+		outside.shader = load("res://shaders/capitol.gdshader")
+		var shader := Shader.new()
+		shader.code = outside.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CAPITOL_INSIDE")
+		var inside := ShaderMaterial.new()
+		inside.shader = shader
+		for m: ShaderMaterial in [outside, inside]:
+			m.set_shader_parameter("surface_color", load("res://textures/surfaces_color.webp"))
+			m.set_shader_parameter("pictures", load("res://textures/capitol.jpg"))
+		var glass := ShaderMaterial.new()
+		glass.shader = load("res://shaders/capitol_glass.gdshader")
+		_capitol = [outside, inside, glass]
+	return _capitol
+
+
+## Stadiums: walls and seats, in the sun or by their own lamps.
+static func stadium_material(indoor: bool) -> ShaderMaterial:
+	if _stadium.is_empty():
+		for inside in [false, true]:
+			var m := ShaderMaterial.new()
+			m.shader = _stadium_shader("stadium", inside)
+			m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.webp"))
+			_stadium.append(m)
+	return _stadium[1 if indoor else 0]
+
+
+static func _stadium_shader(name_: String, indoor: bool) -> Shader:
+	var key := name_ + ("_in" if indoor else "")
+	if not _stadium_shaders.has(key):
+		var shader: Shader = load("res://shaders/%s.gdshader" % name_)
+		if indoor:
+			var other := Shader.new()
+			other.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define INDOOR")
+			shader = other
+		_stadium_shaders[key] = shader
+	return _stadium_shaders[key]
+
+
+## What they play on: `look` holds the uniforms of field.gdshader.
+static func pitch_material(look: Dictionary, indoor: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _stadium_shader("field", indoor)
+	m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.webp"))
+	m.set_shader_parameter("signs", load("res://textures/stadium_signs.jpg"))
+	for key: String in look:
+		m.set_shader_parameter(key, look[key])
+	return m
+
+
+static func stadium_sign_material() -> ShaderMaterial:
+	if _stadium_sign == null:
+		_stadium_sign = ShaderMaterial.new()
+		_stadium_sign.shader = load("res://shaders/mall_sign.gdshader")
+		_stadium_sign.set_shader_parameter("signs", load("res://textures/stadium_signs.jpg"))
+	return _stadium_sign
+
+
+static func net_material() -> ShaderMaterial:
+	if _net == null:
+		_net = ShaderMaterial.new()
+		_net.shader = load("res://shaders/net.gdshader")
+	return _net
 
 
 static func furniture_shadow_material() -> ShaderMaterial:
@@ -168,9 +265,11 @@ func set_window_states(states: Texture2D) -> void:
 		m.set_shader_parameter("window_states", states)
 
 
-func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
-	var m: ShaderMaterial = terrain_material.duplicate()
+## `rows`: which way the fields of the tile lie, see FarmData.across().
+func terrain_material_for(layers: Texture2D, rows: Vector4, near := true) -> ShaderMaterial:
+	var m: ShaderMaterial = (terrain_material if near else terrain_far_material).duplicate()
 	m.set_shader_parameter("layers", layers)
+	m.set_shader_parameter("rows", rows)
 	return m
 
 
@@ -178,6 +277,7 @@ func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
 func compile_ahead() -> void:
 	dug_material_for(terrain_material)
 	cellar_materials({})
+	roofed_material()
 
 
 ## The same ground where somebody dug (see Digs).
@@ -206,16 +306,6 @@ func cellar_materials(light: Dictionary) -> Array:
 			m.set_shader_parameter(key, light[key])
 		out.append(m)
 	return out
-
-
-## GroundLayers.INFO as a texture: (1 / meters after which it repeats, mean lightness, has a direction,
-## the share of the layer that a repeat takes).
-static func _layer_info() -> ImageTexture:
-	var info: Array = GroundLayers.INFO
-	var im := Image.create_empty(info.size(), 1, false, Image.FORMAT_RGBAF)
-	for k in info.size():
-		im.set_pixel(k, 0, Color(1.0 / info[k][0], info[k][1], info[k][2], info[k][3]))
-	return ImageTexture.create_from_image(im)
 
 
 ## A round hay bale lying on its side.

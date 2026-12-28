@@ -10,6 +10,7 @@ const WATER_STOP := 0.03             ## how much of its speed a bullet keeps whe
 
 ## What the last bullet that hit a body did, for the HUD and the tests. See Zombie.shot().
 signal body_hit(report: Dictionary)
+signal car_hit(collider: Object, at: Vector3, way: Vector3, hard: float)     ## see Cars.shot()
 
 var streamer: WorldStreamer
 var last_ground := {}                ## the last hit on anything else: {at, speed, distance}
@@ -37,6 +38,7 @@ func setup(world: WorldStreamer) -> void:
 
 func fire(from: Vector3, velocity: Vector3, shooter: CollisionObject3D) -> void:
 	_flying.append({"p": from, "v": velocity, "from": from, "age": 0.0, "skip": [shooter.get_rid()] if shooter != null else []})
+	get_tree().call_group("wildlife", "hear", from, 1.0)
 
 
 func in_air() -> int:
@@ -59,6 +61,9 @@ func _advance(b: Dictionary, delta: float) -> bool:
 	var s := Ballistics.step(b.p, b.v, delta)
 	var a: Vector3 = b.p
 	var to: Vector3 = s[0]
+	var tree := streamer.trees.trunk_hit(a, to)          # far away trees have no bodies
+	if not tree.is_empty():
+		to = tree.position
 	var wall := ray(a, to, b.skip)
 	# Windows: through holes, and through the glass, which breaks if the bullet gets that far.
 	var panes := []
@@ -78,18 +83,20 @@ func _advance(b: Dictionary, delta: float) -> bool:
 			break
 		panes.append([a.distance_to(wall.position), pane, wall.position])
 		wall = ray(wall.position + (b.v as Vector3).normalized() * 0.02, to, b.skip)
+	if wall.is_empty():
+		wall = tree
 	if not wall.is_empty():
 		to = wall.position
 	# Bodies in the way, nearest first. A bullet that comes out the other side flies on.
 	var bodies := []
-	for z: ZombieShow in get_tree().get_nodes_in_group("zombies"):
+	for z: Node in get_tree().get_nodes_in_group("zombies") + get_tree().get_nodes_in_group("wildlife"):
 		for part in z.passes(a, to):
 			bodies.append([a.distance_to(part.enter), z, part])
 	bodies.sort_custom(func(x, y): return x[0] < y[0])
 	b.v = s[1]
 	var stop := INF
 	for hit in bodies:
-		var z: ZombieShow = hit[1]
+		var z: Node = hit[1]
 		var part: Dictionary = hit[2]
 		var speed: float = b.v.length()
 		var left := Ballistics.through_flesh(speed, (part.enter as Vector3).distance_to(part.exit))
@@ -98,7 +105,7 @@ func _advance(b: Dictionary, delta: float) -> bool:
 		if left > 0.0:
 			puff(part.exit, (b.v as Vector3) / speed, Color(0.30, 0.02, 0.02), 14, 2.6)
 		noise("flesh", part.enter, 0.0)
-		var report := z.shot(part, speed, left)
+		var report: Dictionary = z.shot(part, speed, left)
 		report["distance"] = far
 		report["seconds"] = b.age - delta + hit[0] / speed
 		body_hit.emit(report)
@@ -124,7 +131,7 @@ func _advance(b: Dictionary, delta: float) -> bool:
 
 
 func ray(a: Vector3, b: Vector3, skip: Array) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1 | Cars.TIRES)
 	q.exclude.assign(skip)
 	q.hit_back_faces = true
 	var except: Array[RID] = []
@@ -145,6 +152,7 @@ func sight(a: Vector3, b: Vector3, skip: Array) -> Dictionary:
 
 ## Break a window. `at`: where it was hit, `push`: which way the glass flies.
 func smash(window: Dictionary, at: Vector3, push: Vector3) -> void:
+	get_tree().call_group("wildlife", "hear", at, 0.25)
 	if not streamer.openings.smash(window):
 		return
 	noise("glass", at, 0.0)
@@ -220,7 +228,9 @@ func _strike(wall: Dictionary, b: Dictionary) -> void:
 	var ground := n.y > 0.7
 	puff(wall.position, n, Color(0.42, 0.36, 0.28) if ground else Color(0.62, 0.60, 0.57), 10, 2.2)
 	noise("wall", wall.position, -4.0)
-	if not ground and not wall.collider is RigidBody3D:
+	if Cars.id_of(wall.collider) != "":
+		car_hit.emit(wall.collider, wall.position, v, 1.0)
+	elif not ground and not wall.collider is RigidBody3D:
 		_hole(wall.position, n)
 
 
@@ -235,7 +245,9 @@ func chop_mark(wall: Dictionary, side: Vector3, push: Vector3) -> void:
 	if wall.collider is RigidBody3D:
 		var body: RigidBody3D = wall.collider
 		body.apply_impulse(push, wall.position - body.global_position)
-	elif not ground:
+	if Cars.id_of(wall.collider) != "":
+		car_hit.emit(wall.collider, wall.position, push, 0.8)
+	elif not ground and not wall.collider is RigidBody3D:
 		_hole(wall.position, n, side)
 
 

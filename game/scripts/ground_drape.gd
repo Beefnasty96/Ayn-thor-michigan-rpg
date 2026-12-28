@@ -47,6 +47,23 @@ func leave_out(rings: Array) -> void:
 			_cellars[cell].append(ring)
 
 
+## Nor over large ones, which can be wider than a piece of a road: stadiums.
+func leave_out_large(rings: Array) -> void:
+	for ring: PackedVector2Array in rings:
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p in ring:
+			box = box.expand(p)
+		for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+			for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+				var o := Vector2(x, y) * 8.0
+				if Geometry2D.intersect_polygons(PackedVector2Array([o, o + Vector2(8, 0), o + Vector2(8, 8), o + Vector2(0, 8)]), ring).is_empty():
+					continue
+				var cell := Vector2i(x, y)
+				if not _cellars.has(cell):
+					_cellars[cell] = []
+				_cellars[cell].append(ring)
+
+
 func _in_cellar(p: Vector2) -> bool:
 	return _cellars.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []).any(func(ring): return Geometry2D.is_point_in_polygon(p, ring))
 
@@ -365,25 +382,28 @@ func strip(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: V
 
 ## A piece of gutter and curb from p0 to p1. The curb is top0 and top1 over the ground, the street `lift`.
 func curb(acc: MapTileBuilder.Acc, p0: Vector2, p1: Vector2, n0: Vector2, n1: Vector2, s0: float, s1: float, lift: float,
-		top0: float, top1: float, layer: float) -> void:
-	_sample(p0)
-	var z0 := _z
-	_sample(p1)
-	var z1 := _z
+		top0: float, top1: float, layer: float, exact := false) -> void:
 	# Where the ground bends under it.
 	var stops := [0.0]
 	var bent := false
 	var cuts := []
-	for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
-		var x0 := p0.dot(axis) / s
-		var x1 := p1.dot(axis) / s
-		for k in range(ceili(minf(x0, x1)), floori(maxf(x0, x1)) + 1):
-			if absf(x1 - x0) > 1e-6:
-				var f := (k - x0) / (x1 - x0)
-				if f > 0.01 and f < 0.99:
-					cuts.append(f)
-					_sample(p0.lerp(p1, f))
-					bent = bent or absf(_z - lerpf(z0, z1, f)) > 0.003
+	for back: float in [0.0, StreetEdges.GUTTER] if exact else [0.0]:       # (exact: also under its gutter)
+		var a := p0 - n0 * back
+		var b := p1 - n1 * back
+		_sample(a)
+		var z0 := _z
+		_sample(b)
+		var z1 := _z
+		for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+			var x0 := a.dot(axis) / s
+			var x1 := b.dot(axis) / s
+			for k in range(ceili(minf(x0, x1)), floori(maxf(x0, x1)) + 1):
+				if absf(x1 - x0) > 1e-6:
+					var f := (k - x0) / (x1 - x0)
+					if f > 0.01 and f < 0.99:
+						cuts.append(f)
+						_sample(a.lerp(b, f))
+						bent = bent or absf(_z - lerpf(z0, z1, f)) > 0.003
 	if bent:
 		stops.append_array(cuts)
 	var hides := _by_cellar([p0 - n0 * StreetEdges.GUTTER, p0 + n0 * StreetEdges.STONE, p1 - n1 * StreetEdges.GUTTER, p1 + n1 * StreetEdges.STONE])

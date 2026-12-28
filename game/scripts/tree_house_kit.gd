@@ -84,7 +84,7 @@ func _build() -> void:
 		containers[n]["room"] = "tree house"
 	h.merge({"main": main.mesh(), "fine": fine.mesh(), "shadow": shadow.mesh(), "shapes": shapes, "containers": containers, "signs": signs, "roots": roots})
 	var foot := Vector3(h.p.x, h.y, h.p.y)
-	h["tree"] = {"mesh": TreeModels.trimmed(h.model, h.trim), "at": home * (h.tree as Transform3D), "own": h.own, "picture": Woods.picture(h.model, foot, h.size, h.own)}
+	h["tree"] = {"mesh": TreeModels.trimmed(h.model, h.trim), "wood": TreeModels.wood(h.model, h.trim), "at": home * (h.tree as Transform3D), "own": h.own, "picture": Woods.picture(h.model, foot, h.size, h.own)}
 
 
 ## What was made last is something to bump into, of this kind.

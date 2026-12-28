@@ -8,6 +8,8 @@ extends Node
 ##       --seams=1 also looks from inside at where walls and ceilings meet: does anything but the house show?
 ##   ... --poke=glass: how many windows each kind of building has, and how much of its walls they are.
 ##   ... --poke=tall --count=3: builds the insides of the highest buildings: how many floors, how long it takes, how big they are.
+##   ... --poke=cracks: do the walls inside meet everywhere, or is there a line between two of them that one sees through?
+##   ... --poke=gaps [--count=300]: where buildings touch, can anybody look into one from the street, past the end of a wall?
 ##   ... --poke=ways: can you walk from each opening between the pieces of a tall building (Skywalks) to the stairs and the doors outside?
 
 const MOST := 0.004          ## how far something may be out before anybody sees it (meters)
@@ -41,6 +43,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 		if args.poke == "glass":
 			_count_glass(t, tile)
 			continue
+		if args.poke == "gaps":
+			_look_between(k, t, tile, int(args.get("count", 100000)))
+			continue
 		if args.poke == "ways":
 			_walk_ways(t, tile)
 			continue
@@ -59,6 +64,13 @@ func run(game: Node3D, args: Dictionary) -> void:
 			if r.is_empty():
 				continue
 			var ring := InteriorBuilder._ring(b)
+			if args.poke == "cracks":
+				var cracks := _cracks(r.mesh, ring, plan, int(r.floors), tile.buildings)
+				gaps += 1 if not cracks.is_empty() else 0
+				for h: Array in cracks:
+					var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + h[1].x, (k.y + 1) * 1000.0 - h[1].y))
+					list.append([h[0], "%s of a %s, tile %s building %d at %.6f,%.6f" % [h[2], plan.kind, k, bi, ll.x, ll.y]])
+				continue
 			if rooms:
 				var hits := _in_windows(r.mesh, ring, plan, ends)
 				ends[2] += 1 if not hits.is_empty() else 0
@@ -97,12 +109,21 @@ func run(game: Node3D, args: Dictionary) -> void:
 					var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + at.x, (k.y + 1) * 1000.0 - at.z))
 					list.append([out[what][0], "%s of a %s, tile %s building %d, %.1f cm out at %.6f,%.6f, %.1f m up" % [what, plan.kind, k, bi, float(out[what][0]) * 100.0,
 						ll.x, ll.y, at.y - float(plan.floor)]])
-	if args.poke in ["glass", "tall", "ways"]:
+	if args.poke in ["glass", "tall", "ways", "gaps"]:
 		get_tree().quit()
 		return
 	list.sort_custom(func(a, b): return a[0] > b[0])
 	for l: Array in list.slice(0, int(args.get("list", 25))):
 		print("  ", l[1])
+	if args.poke == "cracks":
+		var how := {}
+		for l: Array in list:
+			var mm := roundi(float(l[0]) * 1000.0)
+			how[mm] = int(how.get(mm, 0)) + 1
+		how.sort()
+		print("AUTOTEST cracks: %d buildings, %d of them with %d cracks between walls; by mm: %s" % [clampi(seen - skip, 0, most), gaps, list.size(), how])
+		get_tree().quit(1 if not list.is_empty() else 0)
+		return
 	if rooms:
 		print("AUTOTEST rooms: %d buildings, %d walls end at an outside wall, %d of them in a window (%d buildings); ceilings with a gap: %d buildings %s" % [
 			clampi(seen - skip, 0, most), ends[0], ends[1], ends[2], gaps, kinds])
@@ -117,7 +138,7 @@ func _blame(homes: Array, ring: PackedVector2Array, plan: Dictionary) -> void:
 	for e: Dictionary in homes:
 		var h := HomeFurnish.furnisher(e)
 		for p: Dictionary in h.furnish(e):
-			var maker := MallMaker.new()
+			var maker := SchoolMaker.new()
 			maker.make(p.d, p.s, p.l, HomeFurnish.place(h.s.frame, p, float(e.z)), int(p.seed))
 			HomeFurnish._push_in(maker, h.s, [0, 0, 0, 0], 0)
 			for m: ArrayMesh in [maker.main.mesh(), maker.fine.mesh()]:
@@ -439,3 +460,204 @@ func _walk(r: Dictionary, plan: Dictionary) -> String:
 		if not been.has(Vector2i(((d.c + d.in * 0.6) / STEP).floor())):
 			return "no way to a door outside"
 	return "" if been.size() * STEP * STEP > 12.0 else "only %.0f m2" % (been.size() * STEP * STEP)
+
+
+## Looks from outside at every place where a wall begins to be hidden by the neighbor, or ends there: whoever gets
+## into a building's outline has to get through something drawn.
+func _look_between(k: Vector2i, t: Dictionary, tile: Dictionary, most: int) -> void:
+	tile["looks"] = range(tile.occ.buildings.size()).map(func(bi): return Facade.plan(tile.occ.buildings[bi], t, tile.doors[bi], bi, tile.occ))
+	var occ: Dictionary = tile.occ
+	var mesh: ArrayMesh = tile.buildings
+	var arr := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var faces := {}
+	for q in range(0, idx.size(), 3):
+		var a := v[idx[q]]
+		var b := v[idx[q + 1]]
+		var c := v[idx[q + 2]]
+		var lo := a.min(b).min(c)
+		var up := a.max(b).max(c)
+		for x in range(floori(lo.x / 8.0), floori(up.x / 8.0) + 1):
+			for y in range(floori(lo.z / 8.0), floori(up.z / 8.0) + 1):
+				if not faces.has(Vector2i(x, y)):
+					faces[Vector2i(x, y)] = []
+				faces[Vector2i(x, y)].append(q)
+	var places := 0
+	var holes := 0
+	var wide := 0.0
+	var worst := []
+	for bi in occ.buildings.size():
+		if places >= most:
+			break
+		var ring: PackedVector2Array = occ.rings[bi]
+		if ring.size() < 3 or tile.doors[bi].is_empty() and tile.looks[bi].is_empty():
+			continue
+		var turn := InteriorBuilder._signed_area(ring) > 0.0
+		var floor0: float = tile.looks[bi].floor
+		for q in ring.size():
+			var a := ring[q]
+			var b := ring[(q + 1) % ring.size()]
+			var long := a.distance_to(b)
+			var e := (b - a) / long
+			var out := Vector2(e.y, -e.x) if turn else Vector2(-e.y, e.x)
+			var n := ceili(long / 0.1)
+			var was := false
+			for m in n + 1:
+				var is_hidden := m < n and InteriorBuilder.neighbour_top(occ, a + e * (m + 0.5) * long / n + out * 0.3, bi) > floor0 + 2.0
+				if is_hidden == was:
+					continue
+				was = is_hidden
+				var p := a + e * m * long / n
+				places += 1
+				var open := 0.0
+				for high: float in [1.6, 4.6]:
+					for side: float in [-1.0, 1.0]:
+						var eye := p + out * 1.3 + e * side * 0.8
+						if InteriorBuilder._inside_other(occ, eye, -1):
+							eye = p - out * 1.3 + e * side * 1.3      # (the neighbor steps forward: from in front of that)
+						if InteriorBuilder._inside_other(occ, eye, -1):
+							continue
+						var free := 0.0
+						for x in range(-20, 21):
+							free += 0.02 if _sees_in(occ, tile, faces, v, nrm, idx, eye, p + e * x * 0.02 + out * 0.02, floor0 + high) else 0.0
+						open = maxf(open, free)
+				if open > 0.03:
+					holes += 1
+					wide += open
+					worst.append([open, bi, p])
+	worst.sort_custom(func(x, y): return x[0] > y[0])
+	for w: Array in worst.slice(0, 8):
+		var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + w[2].x, (k.y + 1) * 1000.0 - w[2].y))
+		print("GAPS %.2f m open at building %d, tile %s at %.6f,%.6f" % [w[0], w[1], k, ll.x, ll.y])
+	print("GAPS tile %s: %d places where buildings touch, %d open, %.1f m in all" % [k, places, holes, wide])
+
+
+func _sees_in(occ: Dictionary, tile: Dictionary, faces: Dictionary, v: PackedVector3Array, nrm: PackedVector3Array, idx: PackedInt32Array,
+		eye: Vector2, at: Vector2, z: float) -> bool:
+	const FAR := 5.0
+	var way := (at - eye).normalized()
+	var end := eye + way * FAR
+	var into := INF
+	var cells := {}
+	for m in 11:
+		var p := eye + way * FAR * m / 10.0
+		cells[Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))] = true
+	var who := {}
+	for c: Vector2i in cells:
+		for bi: int in occ.cells.get(c, []):
+			who[bi] = true
+	for bi: int in who:
+		var b: Dictionary = occ.buildings[bi]
+		if tile.looks[bi].is_empty() or z > (float(b.e) if b.has("g") else float(b.t)) - 0.1 or z < float(b.b):
+			continue
+		var ring: PackedVector2Array = occ.rings[bi]
+		for q in ring.size():
+			var x: Variant = Geometry2D.segment_intersects_segment(eye, end, ring[q], ring[(q + 1) % ring.size()])
+			if x != null and eye.distance_to(x) < into:
+				into = eye.distance_to(x)
+				for d: Dictionary in InteriorBuilder.all_doors(tile.doors[bi]):
+					if (d.c as Vector2).distance_to(x) < InteriorBuilder.door_w(d) * 0.5 + 0.2:
+						return false
+	if into == INF:
+		return false
+	var from := Vector3(eye.x, z, eye.y)
+	var to := from + Vector3(way.x, 0, way.y) * (into + 0.06)
+	for c: Vector2i in cells:
+		for q: int in faces.get(c, []):
+			if nrm[idx[q]].dot(to - from) < 0.0 and Geometry3D.segment_intersects_triangle(from, to, v[idx[q]], v[idx[q + 1]], v[idx[q + 2]]) != null:
+				return false
+	return true
+
+
+## Lines where two walls should meet, but don't: [[how wide, where, what], ...]
+static func _cracks(mesh: ArrayMesh, ring: PackedVector2Array, plan: Dictionary, floors: int, _outside: ArrayMesh) -> Array:
+	var out := []
+	var storey: float = plan.facade.storey
+	var arr := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for level in mini(floors, 3):
+		var z: float = float(plan.floor) + level * storey + 1.23
+		var segs := []           # [from, to, normal]
+		var cells := {}
+		for q in range(0, idx.size(), 3):
+			var n := nrm[idx[q]]
+			if absf(n.y) > 0.1:
+				continue
+			var cut := []
+			for m in 3:
+				var a := v[idx[q + m]]
+				var b := v[idx[q + (m + 1) % 3]]
+				if (a.y > z) != (b.y > z):
+					var p := a.lerp(b, (z - a.y) / (b.y - a.y))
+					cut.append(Vector2(p.x, p.z))
+			if cut.size() == 2 and (cut[0] as Vector2).distance_to(cut[1]) > 1e-4:
+				var lo := (cut[0] as Vector2).min(cut[1]) - Vector2(0.1, 0.1)
+				var up := (cut[0] as Vector2).max(cut[1]) + Vector2(0.1, 0.1)
+				for x in range(floori(lo.x / 2.0), floori(up.x / 2.0) + 1):
+					for y in range(floori(lo.y / 2.0), floori(up.y / 2.0) + 1):
+						if not cells.has(Vector2i(x, y)):
+							cells[Vector2i(x, y)] = []
+						cells[Vector2i(x, y)].append(segs.size())
+				segs.append([cut[0], cut[1], Vector2(n.x, n.z).normalized()])
+		var told := {}
+		for s: Array in segs:
+			for m in 2:
+				var p: Vector2 = s[m]
+				var away: Vector2 = (p - (s[1 - m] as Vector2)).normalized()
+				if told.has(Vector2i(p * 50.0)):
+					continue
+				# Slowly past the end of the wall, seen from three places in front of it.
+				for turn: float in [0.0, -0.6, 0.6]:
+					var eye: Vector2 = p + (s[2] as Vector2).rotated(turn) * 0.45
+					if not Geometry2D.is_point_in_polygon(eye, ring) or _hit(segs, cells, eye, p - away * 0.004) < eye.distance_to(p - away * 0.004) - 0.003:
+						continue
+					var wide := 0.0
+					var run := 0.0
+					for x in 24:
+						var at := p + away * (x + 0.5) * 0.0005
+						var d := eye.distance_to(at)
+						if _hit(segs, cells, eye, eye + (at - eye) * 6.0) > d + 0.04:
+							run += 0.0005
+						else:
+							wide = maxf(wide, run)
+							run = 0.0
+					if wide > 0.0002:
+						# (What stays open to the last step is a doorway or the free end of a wall.)
+						told[Vector2i(p * 50.0)] = true
+						if OS.has_environment("DBG") and out.size() < 12:
+							print("DBG %s wide %.4f p %s away %s n %s eye %s; near: %s" % [turn, wide, p, away, s[2], eye, segs.filter(func(o): return p.distance_to(Geometry2D.get_closest_point_to_segment(p, o[0], o[1])) < 0.02)])
+						out.append([wide, p, "%.1f mm open on floor %d" % [wide * 1000.0, level]])
+						break
+	return out
+
+
+## How far one sees from a towards b before a wall that faces them.
+static func _hit(segs: Array, cells: Dictionary, a: Vector2, b: Vector2) -> float:
+	var found := INF
+	var long := a.distance_to(b)
+	var looked := {}
+	var many := ceili(long * 6.0)
+	for m in many + 1:
+		var c := Vector2i((a.lerp(b, float(m) / many) / 2.0).floor())
+		for q: int in cells.get(c, []):
+			if looked.has(q):
+				continue
+			looked[q] = true
+			var s: Array = segs[q]
+			if (s[2] as Vector2).dot(b - a) < 0.0:
+				# (Geometry2D.segment_intersects_segment() misses what goes through close to an end.)
+				var d := b - a
+				var e: Vector2 = (s[1] as Vector2) - (s[0] as Vector2)
+				var to: Vector2 = (s[0] as Vector2) - a
+				var under := d.cross(e)
+				if absf(under) > 1e-9:
+					var t := to.cross(e) / under
+					var u := to.cross(d) / under
+					var spare := 0.00012 / e.length()          # what the numbers of a mesh are good for
+					if t >= 0.0 and t <= 1.0 and u >= -spare and u <= 1.0 + spare:
+						found = minf(found, t * long)
+	return found

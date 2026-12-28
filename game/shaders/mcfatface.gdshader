@@ -1,8 +1,16 @@
 // The outside of McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics and the weed shops (McFatExterior and what extends it): the
 // furniture's textures in the sun, and signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
 // or 1 for the weed shops' own sheet, see furniture.gdshader.
+// ONE_SIDED (see WorldAssets.camp_material): faces show only from the front, for what is on campgrounds.
+// CAMP_ROOM: the same for the inside of campers, tents and cabins, lit like the rooms of houses and not by the sun.
 shader_type spatial;
+#ifdef CAMP_ROOM
+render_mode cull_back, ambient_light_disabled;
+#elif defined(ONE_SIDED)
+render_mode cull_back;
+#else
 render_mode cull_disabled;
+#endif
 
 #include "res://shaders/skins.gdshaderinc"
 #include "res://shaders/weed_skins.gdshaderinc"
@@ -14,8 +22,14 @@ uniform sampler2DArray weed_color : filter_linear_mipmap_anisotropic, repeat_ena
 varying flat int v_layer;
 varying flat vec3 v_skin;
 varying flat float v_glow;
+#ifdef CAMP_ROOM
+varying vec3 v_way;                 // which way the surface faces in the world
+#endif
 
 void vertex() {
+#ifdef CAMP_ROOM
+	v_way = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+#endif
 	v_layer = layer_of(COLOR);
 	if (COLOR.a > 0.998) {
 		v_layer = WEED_SHEET + min(int(COLOR.r * 255.0 + 0.5), WEED.length() - 1);
@@ -24,11 +38,14 @@ void vertex() {
 	} else {
 		v_skin = SKIN[v_layer];
 		// The logo, the name, the menus and the letter boards have lamps inside.
-		v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 || (v_layer >= 256 && v_layer <= 265) || (v_layer >= TS_FACE && v_layer <= TS_BOARD) || (v_layer >= BQ_FACE && v_layer <= BQ_GLASS) || (v_layer >= VV_NAME_A && v_layer <= FS_OUT) || (v_layer >= HP_VITALS && v_layer <= HP_GLASS) ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) || (v_layer >= 216 && v_layer <= 220) ? 0.12 : 0.0);
+		v_glow = (v_layer >= 102 && v_layer <= 112) || v_layer == 189 || (v_layer >= 256 && v_layer <= 265) || (v_layer >= TS_FACE && v_layer <= TS_BOARD) || (v_layer >= BQ_FACE && v_layer <= BQ_GLASS) || (v_layer >= VV_NAME_A && v_layer <= FS_OUT) || (v_layer >= HP_VITALS && v_layer <= HP_GLASS) || (v_layer >= PD_CCTV && v_layer <= PD_SIM) ? 0.42 : ((v_layer >= 127 && v_layer <= 131) || (v_layer >= 190 && v_layer <= 194) || (v_layer >= 216 && v_layer <= 220) ? 0.12 : 0.0);
 	}
 }
 
 #define SHINE 0.3
+#ifdef CAMP_ROOM
+#define NO_SUN
+#endif
 #include "res://shaders/sunlight.gdshaderinc"
 
 void fragment() {
@@ -45,6 +62,18 @@ void fragment() {
 	c = pow(c, vec3(2.2));
 	ALBEDO = c;
 	EMISSION = c * v_glow;
+#ifdef CAMP_ROOM
+	// The room light of furniture.gdshader.
+	vec3 n = normalize(v_way);
+	float base = n.y > 0.0 ? mix(0.76, 1.0, n.y) : mix(0.76, 0.42, -n.y);
+	EMISSION += c * vec3(1.0, 0.93, 0.82) * base * (1.0 + 0.16 * dot(n, normalize(vec3(0.8, 0.0, 0.5))));
+#endif
 	ROUGHNESS = clamp(v_skin.z + 0.15, 0.3, 1.0);
 	SPECULAR = 0.3;
+#ifdef ROOFED
+	// In a barn: little of the sky gets in, and what does has been thrown back by straw and wood.
+	AO = 0.40;
+	AO_LIGHT_AFFECT = 0.0;
+	EMISSION += c * vec3(0.060, 0.042, 0.020);
+#endif
 }

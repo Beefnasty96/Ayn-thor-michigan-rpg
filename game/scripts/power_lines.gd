@@ -20,6 +20,7 @@ const PHONE := 6.3
 const REACH := 36.0              ## from a pole to a house
 const TILE := 1000.0
 const PIECES := 4
+const PERCH := 40.0              ## the grid in which birds look for a wire
 
 
 ## {"poles": [{"at", "z", "side": along its crossarm, "arm": bool, "can": bool}], "spans": [[pole, pole], ...]}
@@ -47,15 +48,19 @@ class Site:
 	var rings: Array
 	var small := PackedFloat32Array()    ## square meters of houses per BLOCK x BLOCK
 	var big := PackedFloat32Array()      ## and of tall buildings that aren't houses
+	var bays := []                   ## parking along the curb
+	var stadiums := []               ## outlines of what is built at stadiums
 	var signs := {}                  ## 4 m cell of a street sign or a mast of traffic lights
 
 	func _init(tile: Dictionary, occ: Dictionary, edges: Dictionary) -> void:
 		t = tile
 		town = edges.town
 		lines = edges.lines
+		bays = edges.bays
 		near = StreetEdges._segment_grid(lines)
 		cells = occ.cells
 		rings = occ.rings
+		stadiums = Stadium.grounds(t, 1.0)
 		small.resize(64)
 		big.resize(64)
 		for b: Dictionary in t.vec.get("buildings", []):
@@ -83,6 +88,8 @@ class Site:
 			for o: Vector2 in [Vector2.ZERO, Vector2(0.9, 0), Vector2(-0.9, 0), Vector2(0, 0.9), Vector2(0, -0.9)]:
 				if Geometry2D.is_point_in_polygon(p + o, rings[bi]):
 					return false
+		if stadiums.any(func(r): return Geometry2D.is_point_in_polygon(p, r)):
+			return false
 		var home := Vector2i((p / 16.0).floor())
 		for y in range(-1, 2):
 			for x in range(-1, 2):
@@ -92,6 +99,9 @@ class Site:
 					var gap: float = l.half + (0.45 if l.street else 0.25)
 					if Geometry2D.get_closest_point_to_segment(p, l.pts[list[e + 1]], l.pts[list[e + 1] + 1]).distance_to(p) < gap:
 						return false
+		for b: Dictionary in bays:
+			if (b.box as Rect2).grow(0.5).has_point(p) and Geometry2D.is_point_in_polygon(p, b.ring):
+				return false
 		home = Vector2i((p / 4.0).floor())
 		for y in range(-1, 2):
 			for x in range(-1, 2):
@@ -361,6 +371,15 @@ static func add(parts: TrimKit.Parts, lines: Dictionary, t: Dictionary, looks: A
 			# Trees keep out of the wires.
 			fences[FenceKit.cell(a.at.lerp(b.at, minf(e * 1.2 / long, 1.0)))] = true
 	t["fence_cells"] = fences
+	# Birds sit on the lowest two wires.
+	var perches := {}
+	for s: Array in lines.spans:
+		var a: Dictionary = lines.poles[s[0]]
+		var b: Dictionary = lines.poles[s[1]]
+		var sag: float = Vector3(a.at.x, a.z, a.at.y).distance_squared_to(Vector3(b.at.x, b.z, b.at.y)) * 0.00045
+		var cell := Vector2i((((a.at as Vector2) + b.at) * 0.5 / PERCH).floor())
+		perches[cell] = perches.get(cell, []) + [[_beside(a, NEUTRAL), _beside(b, NEUTRAL), sag * 1.15], [_beside(a, PHONE), _beside(b, PHONE), sag * 1.3]]
+	t["wire_cells"] = perches
 	_to_houses(parts, all, lines, t, looks, plans, occ)
 	return all.values().map(func(w): return w.mesh())
 

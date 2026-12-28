@@ -18,6 +18,10 @@ class Wheel:
 	var slip := 0.0               ## 0 gripping .. 1 sliding
 	var steer := 0.0
 	var center := Vector3.ZERO    ## wheel centre in body space
+	var spring := 0.0             ## its own numbers, 0 for those of the vehicle
+	var damping := 0.0
+	var grip := 1.0               ## how much of the vehicle's grip and brakes it has
+	var brake := 1.0
 
 # --- what a subclass sets
 var title := "Vehicle"
@@ -43,6 +47,7 @@ var reach := 2.6                 ## how close to stand to get on, see gap()
 var shows_player := false        ## the player's own body sits on it, see pose_player()
 var look_back := 1.2             ## seconds until the view goes back to straight ahead
 var hold_view := 1.0             ## and how firmly
+var rear_handbrake := false      ## it holds the wheels that don't steer, not the driven ones
 var belted := false              ## whoever rides wears a seat belt: a crash hurts them half as much
 var shelters := false            ## closed all around: zombies outside can't reach whoever sits in it
 
@@ -60,6 +65,12 @@ var on_ground := 0               ## wheels touching
 var on_road := false
 var air_time := 0.0
 var water_depth := 0.0
+
+static var sun_way := Vector3(0.43, 0.67, 0.61)      ## to the sun
+var painted: Array[GeometryInstance3D] = []          ## what vehicle.gdshader draws of it
+var sunlit := 1.0                ## 0: all of it is in the shade
+var _sun := 1.0
+var _sun_timer := 0.0
 
 var _steer := 0.0
 var _water_timer := 0.0
@@ -166,9 +177,59 @@ func release_rider() -> void:
 	handbrake = false
 
 
+## The shader of vehicles knows no shadows: is this one in the shade of a building, a hill or a tree?
+func _find_sun(delta: float) -> void:
+	if painted.is_empty():
+		return
+	_sun_timer -= delta
+	if _sun_timer <= 0.0:
+		_sun_timer = 0.6 if freeze else 0.08
+		var space := get_world_3d().direct_space_state
+		var seen := 0.0
+		var who: Array[RID] = [get_rid()]
+		if rider is CollisionObject3D:
+			who.append((rider as CollisionObject3D).get_rid())
+		for z: float in [-0.7, 0.0, 0.7]:
+			var from := global_transform * Vector3(0, 0.8, z)
+			var q := PhysicsRayQueryParameters3D.create(from, from + sun_way * 150.0, 1, who)
+			q.hit_back_faces = true
+			if space.intersect_ray(q).is_empty():
+				seen += 1.0 / 3.0
+		_sun = seen * _through_trees(global_position + Vector3.UP * 0.8) if seen > 0.0 else 0.0
+	if absf(_sun - sunlit) > 0.001:
+		sunlit = move_toward(sunlit, _sun, delta * 6.0)
+		for g in painted:
+			g.set_instance_shader_parameter("sunlit", sunlit)
+
+
+## How much sun the trees let through to p.
+func _through_trees(p: Vector3) -> float:
+	const FAR := 45.0
+	var k := streamer.tile_of(streamer.to_world(p))
+	if not streamer._loaded.has(k) or streamer._loaded[k].get("woods", {}).is_empty():
+		return 1.0
+	var w: Dictionary = streamer._loaded[k].woods
+	var at := streamer.to_tile(k, p)
+	var to := at + sun_way * FAR
+	var out := 1.0
+	for y in range(floori((minf(at.z, to.z) - 6.0) / Woods.CELL), floori((maxf(at.z, to.z) + 6.0) / Woods.CELL) + 1):
+		for x in range(floori((minf(at.x, to.x) - 6.0) / Woods.CELL), floori((maxf(at.x, to.x) + 6.0) / Woods.CELL) + 1):
+			for n: int in w.cells.get(Vector2i(x, y), PackedInt32Array()):
+				# Its crown as a ball.
+				var m: int = w.model[n]
+				var size: float = w.size[n]
+				var wide := TreeModels.half[m] * size * 0.75
+				var mid := (w.at[n] as Vector3) + Vector3.UP * maxf(TreeModels.top[m] * size - wide, TreeModels.top[m] * size * 0.55)
+				var way := (mid - at).dot(sun_way)
+				if way > 0.0 and mid.distance_to(at + sun_way * way) < wide:
+					out = minf(out, 0.3)
+	return out
+
+
 func _physics_process(delta: float) -> void:
 	if streamer == null:
 		return
+	_find_sun(delta)
 	if freeze and rider == null and not _waiting:
 		_animate(delta)
 		return
@@ -299,6 +360,7 @@ func _drive(delta: float) -> void:
 		if not s.is_empty():
 			gp = Vector3(top.x, s[0], top.z)
 			gn = s[1]
+			s[2] = _is_firm(s, top)
 			found = true
 		var q := PhysicsRayQueryParameters3D.create(top + up * 0.25, top - up * reach, 1, skip)
 		var hit := space.intersect_ray(q)
@@ -323,9 +385,10 @@ func _drive(delta: float) -> void:
 		var contact := top - up * dist
 		var vel := linear_velocity + angular_velocity.cross(contact - (xf * center_of_mass))
 		var squeeze := reach - dist
-		var load_n := spring * minf(squeeze, travel) - damping * vel.dot(gn)
+		var k := wh.spring if wh.spring > 0.0 else spring
+		var load_n := k * minf(squeeze, travel) - (wh.damping if wh.damping > 0.0 else damping) * vel.dot(gn)
 		if squeeze > travel:
-			load_n += (squeeze - travel) * 60000.0     # bump stop
+			load_n += (squeeze - travel) * maxf(60000.0, k * 3.0)     # bump stop
 		load_n = clampf(load_n, 0.0, mass * g * 2.5)
 		wh.drop = clampf(dist - wh.radius, 0.0, travel)
 		apply_force(gn * load_n, contact - xf.origin)
@@ -336,14 +399,15 @@ func _drive(delta: float) -> void:
 		var side := gn.cross(dir)
 		var v_long := vel.dot(dir)
 		var v_side := vel.dot(side)
-		var grip: float = (grip_road if s.size() > 0 and s[2] else grip_dirt) * load_n
-		if handbrake and wh.driven:
+		var grip: float = (grip_road if s.size() > 0 and s[2] else grip_dirt) * load_n * wh.grip
+		var held := handbrake and (not wh.steers if rear_handbrake else wh.driven)
+		if held:
 			grip *= 0.6
 		var f_long := 0.0
 		if wh.driven:
 			f_long += want / driven
-		var hold := stop / wheels.size()
-		if handbrake and wh.driven:
+		var hold := stop / wheels.size() * wh.brake
+		if held:
 			hold = maxf(hold, brake_force * 0.5)
 		hold += share * 0.12 * minf(absf(v_long), 1.0)     # rolling resistance
 		f_long -= clampf(v_long * share / delta * 0.5, -hold, hold)
@@ -364,10 +428,14 @@ func _drive(delta: float) -> void:
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.55)
 
 
+## Does a wheel at p stand on a road? s: from streamer.surface_at().
+func _is_firm(s: Array, _p: Vector3) -> bool:
+	return s[2]
+
+
 ## What a rider does with their weight: keeps it from rolling over, and tips it in the air.
 func _assist(delta: float) -> void:
 	var b := global_transform.basis
-	var tilt := acos(clampf(b.y.y, -1.0, 1.0))
 	if rider != null:
 		var roll := atan2(b.x.y, b.y.y)
 		var roll_rate := angular_velocity.dot(b.z)
@@ -379,7 +447,12 @@ func _assist(delta: float) -> void:
 			apply_torque(b.y * (steer_input * 60.0 - angular_velocity.dot(b.y) * 40.0))
 		else:
 			apply_torque(b.x * -lean * 160.0)
-	# On its side or roof and going nowhere: get it back on its wheels.
+	_get_up(delta)
+
+
+## On its side or roof and going nowhere: get it back on its wheels.
+func _get_up(delta: float) -> void:
+	var tilt := acos(clampf(global_transform.basis.y.y, -1.0, 1.0))
 	var drift := _current if water_depth > 0.15 else Vector3.ZERO
 	if tilt > deg_to_rad(60) and (linear_velocity - drift).length() < 1.5:
 		_stuck += delta
