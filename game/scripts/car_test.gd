@@ -1,0 +1,506 @@
+class_name CarTest
+extends Node
+## Checks of the cars, after `--` on the command line:
+##   godot --headless -- --radius=0 --far=0 --cars=scan [--at=LON,LAT] [--around=3]     where they stand, tile by tile
+##   godot --headless --fixed-fps 60 -- --cars=1 [--at=...]     with the Thor's buttons: in, starting, driving, crashing, zombies
+##   godot --headless --fixed-fps 60 -- --cars=kinds            every kind: top speed, brakes, turning
+##   godot --headless --fixed-fps 60 -- --cars=work             mechanics, hotwiring, siphoning, trunk
+##   godot --headless --fixed-fps 60 -- --cars=house            the key of a car in the house it stands at
+##   godot --headless --fixed-fps 60 -- --cars=pump --at=...    gas from a pump, into a can and into a car
+##   godot --headless --fixed-fps 60 -- --cars=wild             off the road, into water, bullets, tipped over
+##   godot -- --cars=views --shot=out.jpg --what=lot,drive,curb,road,pump,seat,window,menu     pictures
+
+var main: Node3D
+var player: Player
+var streamer: WorldStreamer
+var cars: Cars
+var _shot := ""
+var _bad := 0
+
+
+func run(game: Node3D, args: Dictionary) -> void:
+	main = game
+	player = main.player
+	streamer = main.streamer
+	cars = main.cars
+	_shot = args.get("path", "")
+	player.set_flying(false)
+	match String(args.cars):
+		"scan": _scan(int(args.get("around", "3")))
+		"1": await _way()
+		"kinds": await _kinds(args.get("kinds", ""))
+		"work": await _work()
+		"house": await _house()
+		"pump": await _pump()
+		"wild": await _wild()
+		_: _bad += 1
+	print("AUTOTEST cars: %s" % ("OK" if _bad == 0 else "%d FAILED" % _bad))
+	get_tree().quit(1 if _bad > 0 else 0)
+
+
+func _check(what: String, good: bool, more := "") -> void:
+	print("AUTOTEST cars %s: %s %s" % [what, "ok" if good else "FAILED", more])
+	if not good:
+		_bad += 1
+
+
+func _wait(s: float) -> void:
+	await get_tree().create_timer(s, true, true).timeout
+
+
+func _hold(stick: Vector2, s: float) -> void:
+	player.auto_move = stick
+	await _wait(s)
+
+
+## Holds the stick until something is true: seconds that took, or `most`.
+func _until(what: Callable, stick: Vector2, most: float) -> float:
+	player.auto_move = stick
+	var s := 0.0
+	while s < most and not what.call():
+		await get_tree().physics_frame
+		s += 1.0 / Engine.physics_ticks_per_second
+	return s
+
+
+func _press(b: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		e.pressed = down
+		e.pressure = 1.0 if down else 0.0
+		Input.parse_input_event(e)
+		await _wait(0.1)
+
+
+func _tilt(v: Vehicle) -> float:
+	return rad_to_deg(acos(clampf(v.global_basis.y.y, -1.0, 1.0)))
+
+
+## The longest straight road near by: [place, direction, meters], in the world.
+func _road(least := 60.0) -> Array:
+	var here := streamer.to_world(player.global_position)
+	var best := []
+	var score := -INF
+	for k: Vector2i in streamer._loaded:
+		if streamer._loaded[k].ride.is_empty():
+			continue
+		for rd: Dictionary in streamer._loaded[k].data.vec.get("roads", []):
+			if not String(rd.c) in ["residential", "tertiary", "secondary", "primary", "trunk"] or rd.has("br"):
+				continue
+			for l: Array in CarSpots._straights(rd.p):
+				var a := Cars.world_of(k, l[0])
+				var b := Cars.world_of(k, l[1])
+				var s := minf(a.distance_to(b), 420.0) - a.distance_to(here) * 0.05
+				if a.distance_to(b) > least and s > score:
+					score = s
+					best = [a, (b - a).normalized(), a.distance_to(b)]
+	return best
+
+
+## Takes the parked cars off a stretch of road.
+func _sweep(from: Vector2, d: Vector2, long: float) -> void:
+	for id: String in cars.records.keys():
+		var w: Vector2 = cars.records[id].w
+		if Geometry2D.get_closest_point_to_segment(w, from, from + d * long).distance_to(w) < 8.0 and not id.begins_with("put"):
+			if cars.live.has(id):
+				cars.live[id].queue_free()
+				cars.live.erase(id)
+			cars._remove(id)
+
+
+static func _yaw(d: Vector2) -> float:
+	return atan2(-d.x, d.y)
+
+
+func _put(kind: String, w: Vector2, d: Vector2, good := true) -> Car:
+	var c := cars.put(kind, 0, w, _yaw(d))
+	if c != null and good:
+		Cars.make_good(c.state)
+		c.refresh()
+	return c
+
+
+## Beside the driver's door.
+func _beside(c: Car) -> void:
+	player.velocity = Vector3.ZERO
+	player.global_position = c.to_global(Vector3(-c.half - 0.7, 0.3, c.seat.z))
+	player.set_look(c.heading() - PI * 0.5, -0.2)
+
+
+# ------------------------------------------------------------------ driving
+
+func _way() -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var road := _road()
+	_check("a road", not road.is_empty(), str(road))
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	var c := _put("grand_scam", road[0] + d * 14.0, d)
+	_check("put", c != null)
+	_beside(c)
+	await _wait(0.6)
+	_check("in reach", player.vehicle_in_reach() == c, "%s  prompt: %s" % [player.vehicle_in_reach(), main.prompt.text])
+	await _press(JOY_BUTTON_X)
+	_check("menu", main.car_menu.is_open(), str(main.car_menu.choices))
+	await _press(JOY_BUTTON_A)
+	await _wait(0.5)
+	_check("in", player.vehicle == c, main.prompt.text)
+	await _hold(Vector2(0, -1), 1.0)
+	_check("doesn't go with the engine off", absf(c.speed) < 0.3, "%.1f" % c.speed)
+	player.auto_move = Vector2.ZERO
+	await _press(JOY_BUTTON_Y)
+	await _until(func(): return c.running, Vector2.ZERO, 6.0)
+	_check("engine", c.running, main.prompt.text)
+	var gas := c.state.fuel
+	var at := c.global_position
+	var world_at := streamer.to_world(at)
+	var t30 := await _until(func(): return c.speed > 30.0 * CarCatalog.MPH, Vector2(0, -1), 12.0)
+	var t60 := t30 + await _until(func(): return c.speed > 55.0 * CarCatalog.MPH, Vector2(0, -1), 14.0)
+	var gone := world_at.distance_to(streamer.to_world(c.global_position))
+	_check("gas", t30 < 6.0 and c.speed > 15.0, "0-30 %.1f s, 0-55 %.1f s, %.0f m, %.0f mph, tilt %.0f, used %.3f gal, gear %d, rpm %.0f" % [t30, t60, gone, c.speed / CarCatalog.MPH, _tilt(c), gas - c.state.fuel, c.gear, c.rpm])
+	var from := c.speed
+	world_at = streamer.to_world(c.global_position)
+	var stop := await _until(func(): return c.speed < 0.5, Vector2(0, 1), 10.0)
+	_check("brake", stop < 6.0, "from %.0f mph %.1f s %.0f m, tilt %.0f" % [from / CarCatalog.MPH, stop, world_at.distance_to(streamer.to_world(c.global_position)), _tilt(c)])
+	await _hold(Vector2(0, 1), 1.5)
+	_check("reverse", c.speed < -2.0, "%.1f m/s" % c.speed)
+	await _hold(Vector2(1, -1), 2.0)
+	await _hold(Vector2.ZERO, 2.0)
+	_check("upright", _tilt(c) < 12.0, "%.0f" % _tilt(c))
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	_check("lights", c.lights and c.shining())
+	await _until(func(): return absf(c.speed) < 0.4, Vector2.ZERO, 5.0)
+	await _press(JOY_BUTTON_B)
+	_check("menu inside", main.car_menu.is_open(), str(main.car_menu.choices))
+	await _press(JOY_BUTTON_B)
+	_check("menu shut", not main.car_menu.is_open())
+	await _press(JOY_BUTTON_Y)
+	_check("engine off", not c.running)
+	await _press(JOY_BUTTON_X)
+	await _wait(0.5)
+	_check("out", player.vehicle == null, "%.1f m from it" % player.global_position.distance_to(c.global_position))
+	# Into another car, and into zombies.
+	c.place(road[0] + d * 14.0, _yaw(d))
+	var its := _put("lesobber", road[0] + d * 52.0, d).state          # (it goes back to a parked one until we come near)
+	for n in 3:
+		var z := ZombieShow.new()
+		main.add_child(z)
+		z.setup(streamer, Character.ZOMBIES[n % Character.ZOMBIES.size()])
+		var w: Vector2 = road[0] + d * (26.0 + n * 7.0) + Vector2(d.y, -d.x) * (n - 1) * 0.5
+		z.stand(streamer.to_scene(w, streamer.surface_at(w, INF)[0]), 0.0)
+		main.zombies.append(z)
+	player.get_on(c)
+	for _try in 8:
+		if not c.running:
+			c.toggle_engine_with(main.carry)
+			await _until(func(): return c.running or c.cranking <= 0.0, Vector2.ZERO, 3.0)
+	print("AUTOTEST cars started again: %s, chance %.2f, fuel %.1f, charge %.2f" % [c.running, c.state.start_chance(), c.state.fuel, c.state.charge])
+	var hits := [0.0]
+	c.banged.connect(func(v): hits[0] = maxf(hits[0], v))
+	var was: Vector2 = cars.records[its.id].w
+	await _until(func(): return hits[0] > 0.0, Vector2(0, -1), 8.0)
+	await _hold(Vector2(0, 1), 2.0)
+	var dead: int = main.zombies.filter(func(z): return z.dead or z.down).size()
+	_check("zombies", dead == 3, "%d of 3, blood %.2f" % [dead, c.state.blood])
+	var moved := was.distance_to(streamer.to_world((cars.live[its.id] as Car).global_position)) if cars.live.has(its.id) else -1.0
+	_check("crash", hits[0] > 3.0 and moved > 0.5, "%.1f m/s, the other moved %.1f m, dents %s and %s, hood %.0f, running %s" % [hits[0], moved, c.state.dents, its.dents, c.state.good("hood"), c.running])
+	player.auto_move = Vector2.ZERO
+	player.get_off()
+	# Far away it is only a drawing again, and still knows everything.
+	var id := c.state.id
+	c._run(false)
+	var dents := str(c.state.dents)
+	player.global_position = streamer.to_scene(road[0] - d * 30.0, streamer.surface_at(road[0] - d * 30.0, INF)[0] + 0.5)
+	await _wait(3.0)
+	_check("asleep", not cars.live.has(id) and str(cars.records[id].state.dents) == dents, "%d live, %d drawn kinds, %d solid" % [cars.live.size(), cars._drawn.size(), cars._bodies.size()])
+
+
+## Every kind on the longest road.
+func _kinds(only: String) -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var road := _road(200.0)
+	_check("a road", not road.is_empty(), str(road))
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	for kind: String in CarCatalog.ALL:
+		if only != "" and not kind in only.split(","):
+			continue
+		var c := _put(kind, road[0] + d * 12.0, d)
+		if c == null:
+			_check(kind, false, "no room")
+			continue
+		player.global_position = c.global_position + Vector3.UP
+		player.get_on(c)
+		c.running = true
+		await _wait(0.4)
+		var sag := []
+		for wh in c.wheels:
+			sag.append("%.2f" % wh.drop)
+		var t30 := await _until(func(): return c.speed > 30.0 * CarCatalog.MPH, Vector2(0, -1), 12.0)
+		var worst := 0.0
+		var from := streamer.to_world(c.global_position)
+		var t := 0.0
+		while t < 9.0 and from.distance_to(streamer.to_world(c.global_position)) < float(road[2]) - 120.0:
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		var top := c.speed
+		var brake_from := streamer.to_world(c.global_position)
+		var stop := await _until(func(): return c.speed < 12.0, Vector2(0, 1), 8.0)
+		# Hard to the side.
+		var yaw := c.heading()
+		for _i in 70:
+			player.auto_move = Vector2(1, -0.6)
+			await get_tree().physics_frame
+			worst = maxf(worst, _tilt(c))
+		var turned := absf(rad_to_deg(angle_difference(yaw, c.heading())))
+		_check(kind, t30 < 9.0 and worst < 25.0 and turned > 25.0, "0-30 %.1f s, %.0f mph after %.1f s, to 27 mph in %.1f s %.0f m, turned %.0f deg, worst tilt %.0f, wheels at %s, fuel %.1f" % [t30, top / CarCatalog.MPH, t30 + t, stop,
+			brake_from.distance_to(streamer.to_world(c.global_position)), turned, worst, sag, c.state.fuel])
+		player.auto_move = Vector2.ZERO
+		player.get_off()
+		cars.live.erase(c.state.id)
+		cars._remove(c.state.id)
+		c.queue_free()
+		await _wait(0.2)
+
+
+# ------------------------------------------------------------------ mechanics
+
+## Picks the line of the open menu that starts with id.
+func _choose(id: String) -> bool:
+	var menu: CarMenu = main.car_menu
+	for i in menu.choices.size():
+		if menu.choices[i][0] == id:
+			while menu.picked != i:
+				await _press(JOY_BUTTON_DPAD_DOWN)
+			await _press(JOY_BUTTON_A)
+			return true
+	return false
+
+
+## Does the first or second thing to a part until it works out.
+func _do(part: String, button: JoyButton, done: Callable) -> int:
+	var win: CarWindow = main.car_menu.window
+	win.picked = win.order.find(part)
+	win.paint()
+	for n in 30:
+		await _press(button)
+		await _until(func(): return main.car_menu.busy.is_empty(), Vector2.ZERO, 20.0)
+		if done.call():
+			return n + 1
+	return -1
+
+
+func _work() -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var menu: CarMenu = main.car_menu
+	var carry: Carry = main.carry
+	var road := _road()
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	var c := _put("crapalier", road[0] + d * 14.0, d, false)
+	Cars.make_good(c.state)
+	var s := c.state
+	s.key_in = false
+	s.key_at = ""
+	s.locked = true
+	s.trunk = [Items.make("screwdriver"), Items.make("wrench"), Items.make("lug_wrench"), Items.make("jack"), Items.make("gas_can", {"fuel": 0.0}), Items.make("engine_parts", {"n": 6})]
+	c.refresh()
+	_beside(c)
+	await _wait(0.5)
+	await _press(JOY_BUTTON_X)
+	_check("locked", menu.is_open() and menu.choices[0][0] == "smash", "%s %s" % [menu._note.text, menu.choices])
+	await _choose("smash")
+	await _wait(0.8)
+	_check("window smashed", not s.has("win_fl") and not s.locked)
+	await _press(JOY_BUTTON_X)
+	await _choose("trunk")
+	await _wait(0.4)
+	_check("trunk", main.searcher.is_open() and main.searcher.lists.there.size() == 6, main.searcher._title.text)
+	for n in 6:
+		await _press(JOY_BUTTON_A)
+	_check("taken", s.trunk.is_empty() and carry.list.size() == 6, "%.1f lb" % carry.weight())
+	await _press(JOY_BUTTON_B)
+	await _wait(0.3)
+	_check("trunk shut", not main.searcher.is_open() and player.process_mode != Node.PROCESS_MODE_DISABLED)
+	await _press(JOY_BUTTON_X)
+	await _choose("work")
+	_check("window", menu.window.visible, "%s | %s" % [menu.window._sub.text, menu.window._act.text.replace("\n", " / ")])
+	var off := await _do("tire_fl", JOY_BUTTON_A, func(): return not s.has("tire_fl"))
+	_check("tire off", off > 0 and carry.has("tire"), "%d tries, %.0f lb, radius %.2f" % [off, carry.weight(), c.wheels[0].radius])
+	off = await _do("brake_fl", JOY_BUTTON_A, func(): return not s.has("brake_fl"))
+	_check("brakes off", off > 0, "%d tries" % off)
+	off = await _do("brake_fl", JOY_BUTTON_A, func(): return s.has("brake_fl"))
+	off = await _do("tire_fl", JOY_BUTTON_A, func(): return s.has("tire_fl"))
+	_check("tire on", off > 0 and not carry.has("tire"), "%d tries, %.0f %%" % [off, s.good("tire_fl")])
+	off = await _do("battery", JOY_BUTTON_A, func(): return not s.has("battery"))
+	_check("battery out", off > 0, "%d tries, charge %.2f" % [off, s.charge])
+	off = await _do("battery", JOY_BUTTON_A, func(): return s.has("battery"))
+	_check("battery in", off > 0 and s.charge > 0.5, "%d tries, charge %.2f" % [off, s.charge])
+	s.parts.engine = 50.0
+	off = await _do("engine", JOY_BUTTON_A, func(): return s.good("engine") > 51.0)
+	_check("engine mended", off > 0, "%d tries, now %.0f %%, level %d, points %.0f" % [off, s.good("engine"), menu.level(), menu._points])
+	await _press(JOY_BUTTON_B)
+	await _wait(0.3)
+	_check("window shut", not menu.is_open() and player.process_mode != Node.PROCESS_MODE_DISABLED)
+	# Siphon it out and pour it back.
+	var had := s.fuel
+	await _press(JOY_BUTTON_X)
+	await _choose("siphon")
+	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 30.0)
+	var can := carry.can(true)
+	_check("siphoned", not can.is_empty() and absf(had - s.fuel - float(can.fuel)) < 0.01 and float(can.fuel) > 4.9, "%.2f left, can %s" % [s.fuel, can])
+	await _wait(0.3)
+	await _press(JOY_BUTTON_X)
+	await _choose("pour")
+	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 30.0)
+	_check("poured", absf(had - s.fuel) < 0.02, "%.2f" % s.fuel)
+	await _wait(0.3)
+	# No key: hotwire it.
+	await _press(JOY_BUTTON_X)
+	await _choose("in")
+	await _wait(0.4)
+	_check("no key", player.vehicle == c and c.why_not() == "no key", main.prompt.text)
+	var tries := 0
+	while not s.wired and tries < 25:
+		tries += 1
+		await _press(JOY_BUTTON_B)
+		await _choose("hotwire")
+		await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 10.0)
+		await _wait(0.2)
+	await _until(func(): return c.running, Vector2.ZERO, 4.0)
+	_check("hotwired", s.wired and c.running, "%d tries" % tries)
+	await _hold(Vector2(0, -1), 1.5)
+	_check("drives", c.speed > 3.0, "%.1f m/s" % c.speed)
+
+
+func _house() -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var here := streamer.to_world(player.global_position)
+	await _until(func(): return cars._to_pose.is_empty(), Vector2.ZERO, 8.0)
+	var list := cars.around(here, 700.0).filter(func(r): return r.home != "" and r.basis != null and cars.state_of(r).key_at == "house")
+	list.sort_custom(func(a, b): return here.distance_to(a.w) < here.distance_to(b.w))
+	_check("cars with the key in a house", not list.is_empty(), str(list.size()))
+	var good := 0
+	var things := {}
+	for r: Dictionary in list.slice(0, 6):
+		var bi := int(String(r.home).get_slice("_", 2))
+		var k := streamer.tile_of(r.w)
+		var plan: Dictionary = streamer._loaded[k].doors[bi]
+		var c: Vector2 = plan.c + plan.in * 1.5
+		player.velocity = Vector3.ZERO
+		player.global_position = streamer.to_scene(Cars.world_of(k, c), plan.floor + 0.2)
+		await _until(func(): return not streamer._interiors.get(r.home, {}).get("containers", []).is_empty(), Vector2.ZERO, 90.0)
+		var all: Array = streamer._interiors.get(r.home, {}).get("containers", [])
+		var found := ""
+		for box: Dictionary in all:
+			for it: Dictionary in main.searcher.stash.of(box):
+				things[it.id] = things.get(it.id, 0) + int(it.get("n", 1))
+				if it.id == "car_key" and it.car == r.id:
+					found = "%s in the %s" % [box.name, box.get("room", "")]
+		print("AUTOTEST cars key of %s: %s (%d containers, %s %s)" % [CarCatalog.title(r.kind, r.look), found if found != "" else "NOT FOUND", all.size(), r.home, plan.kind])
+		good += int(found != "")
+	_check("keys", good >= mini(list.size(), 6) - 1, "%d" % good)
+	print("AUTOTEST cars in these houses: %s" % things)
+
+
+func _pump() -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var here := streamer.to_world(player.global_position)
+	var best := {}
+	for k: Vector2i in streamer._loaded:
+		for p: Dictionary in streamer._loaded[k].get("pumps", []):
+			var w := Cars.world_of(k, p.at)
+			if best.is_empty() or here.distance_to(w) < here.distance_to(best.w):
+				best = {"w": w, "yaw": p.yaw, "station": p.station}
+	_check("a pump", not best.is_empty(), str(best))
+	if best.is_empty():
+		return
+	var menu: CarMenu = main.car_menu
+	menu.pumps._tanks[best.station] = 40.0
+	var e := Vector2(-sin(best.yaw), cos(best.yaw))
+	var o := e.orthogonal()
+	_sweep(best.w - e * 8.0, e, 16.0)
+	main.carry.take(Items.make("gas_can", {"fuel": 0.0}))
+	var spot: Vector2 = best.w + o * 1.3
+	player.velocity = Vector3.ZERO
+	player.global_position = streamer.to_scene(spot, streamer.surface_at(spot, INF)[0] + 0.3)
+	await _wait(0.8)
+	_check("prompt", main.prompt.text.contains("Fill the gas can"), main.prompt.text)
+	await _press(JOY_BUTTON_X)
+	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 12.0)
+	_check("can full", float(main.carry.list[0].fuel) > 4.9 and absf(menu.pumps._tanks[best.station] - 35.0) < 0.1, "%s, %.1f left" % [main.carry.list[0], menu.pumps._tanks[best.station]])
+	var c := _put("fiasco", best.w + o * 2.1, e)
+	_check("car at the pump", c != null)
+	c.state.fuel = 1.0
+	c.state.key_in = false
+	player.global_position = c.to_global(Vector3(-c.half - 0.7, 0.4, 1.0))
+	await _wait(0.5)
+	await _press(JOY_BUTTON_X)
+	_check("offered", await _choose("pump"), str(menu.choices))
+	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 30.0)
+	_check("tank full", c.state.fuel > 9.8, "%.1f, %.1f left" % [c.state.fuel, menu.pumps._tanks[best.station]])
+
+
+func _wild() -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var road := _road()
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	var c := _put("scarokee", road[0] + d * 14.0, d)
+	_beside(c)
+	# Bullets.
+	for shot: Array in [["windshield", Vector3(0.0, lerpf(1.10, 1.64, 0.5), -8.0), Vector3(0, -0.03, 1)], ["win_fl", Vector3(-6.0, 1.36, -0.25), Vector3(1, 0, 0)], ["tire_rr", Vector3(6.0, 0.37, 1.2), Vector3(-1, 0, 0)], ["head_l", Vector3(-0.6, 0.82, -8.0), Vector3(0, 0, 1)]]:
+		for _n in 2:
+			main.bullets.fire(c.to_global(shot[1]), c.global_basis * (shot[2] as Vector3).normalized() * 250.0, player)
+			await _wait(0.2)
+		_check("shot at the " + shot[0], c.state.parts[shot[0]] <= 0.0, "%.0f" % c.state.parts[shot[0]])
+	# Tipped over, it comes back.
+	player.global_position = c.global_position + Vector3.UP
+	player.get_on(c)
+	c.running = true
+	c.global_transform = Transform3D(c.global_basis * Basis(Vector3.BACK, PI), c.global_position + Vector3.UP * 2.0)
+	await _wait(6.0)
+	_check("back on its wheels", _tilt(c) < 20.0, "%.0f deg" % _tilt(c))
+	c.queue_free()
+	player.get_off()
+
+
+# ------------------------------------------------------------------ where they stand
+
+func _scan(around: int) -> void:
+	var c := streamer.tile_of(streamer.to_world(player.global_position))
+	var all := 0
+	var hows := {}
+	var kinds := {}
+	for j in range(-around, around + 1):
+		for i in range(-around, around + 1):
+			var k := c + Vector2i(i, j)
+			if streamer.catalog.status(k) != MapCatalog.TILE:
+				continue
+			var src := WorldStreamer._source(streamer.catalog, k)
+			if src.is_empty():
+				continue
+			var from := Time.get_ticks_msec()
+			var res := MapTileBuilder.build(src, MapTileBuilder.LOD_NEAR, streamer.assets.shared)
+			var whole := Time.get_ticks_msec() - from
+			var list: Array = res.get("cars", [])
+			var here := {}
+			for car: Dictionary in list:
+				here[car.how] = here.get(car.how, 0) + 1
+				hows[car.how] = hows.get(car.how, 0) + 1
+				kinds[car.kind] = kinds.get(car.kind, 0) + 1
+			all += list.size()
+			var drives := (res.data.vec.get("roads", []) as Array).filter(func(r): return r.has("drive")).size()
+			var houses := (res.doors as Array).filter(func(p): return not p.is_empty() and p.kind == "house").size()
+			print("tile %d_%d: %d cars %s, %d houses, %d new driveways, %d pumps, %d ms" % [k.x, k.y, list.size(), here, houses, drives, res.gas.pumps.size(), whole])
+			for p: Dictionary in res.gas.pumps:
+				print("   pump of %s at %s" % [p.station, streamer.catalog.world_to_lonlat(Cars.world_of(k, p.at))])
+	print("all: %d %s\n%s" % [all, hows, kinds])
+	_check("cars there", all > 0)

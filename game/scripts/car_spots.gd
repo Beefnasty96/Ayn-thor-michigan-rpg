@@ -1,0 +1,720 @@
+class_name CarSpots
+extends RefCounted
+## Where cars stand: in driveways, on parking lots, along the curbs of towns, at gas pumps, at mechanics, dealers and police
+## stations, and left behind or wrecked on the roads. Houses without a driveway on the map get one first. The same in every
+## game. Safe on worker threads.
+
+const TILE := 1000.0
+const STREETS := ["motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street"]
+const CELL := 16.0
+const LANE := 2.9                    ## width of a new driveway, meters
+const REACH := 42.0                  ## from the middle of a house in town to its street, at most,
+const FAR := 110.0                   ## and in the country
+const STALL := 2.75                  ## as AllMartExterior paints them
+const STALL_LONG := 5.4
+const TOWN := 1.35                   ## StreetData.Town from which on it is a town, below it are suburbs
+const COUNTRY := 0.55                ## and below this the country
+
+## How many of the places have a car.
+const AT_HOUSE := 0.55
+const SECOND := 0.24
+const IN_LOT := 0.13
+const AT_CURB := 0.030
+const IN_BAY := 0.20                 ## in the marked spots of business streets
+## Cars left on the road per 100 m of it.
+const LEFT := {"motorway": 0.30, "trunk": 0.26, "primary": 0.24, "secondary": 0.16, "tertiary": 0.14, "residential": 0.06, "unclassified": 0.05, "living_street": 0.05}
+
+var t: Dictionary
+var occ: Dictionary
+var plans: Array
+var town: StreetData.Town
+var ride := {}
+var trunks := {}
+var runs: Array = []
+var fences := {}                     ## CELL -> [a, b, ...]
+var roads := {}                      ## CELL -> [[a, b, half width, is it a street, number of the road], ...]
+var lanes := []                      ## the new driveways: {"line": from the street to its end, "bi"}
+var taken := {}                      ## CELL -> [[a, b, half width], ...] of the cars and boats
+var owners := {}                     ## building -> cars its people have
+var special := []                    ## [place, what] of police stations, mechanics, dealers...
+var out: Array = []
+
+
+func _init(tile: Dictionary, occ_: Dictionary, plans_: Array) -> void:
+	t = tile
+	occ = occ_
+	plans = plans_
+
+
+func _rng(p: Vector2, salt: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(roundi((t.i * TILE + p.x) * 4.0), roundi(((t.j + 1) * TILE - p.y) * 4.0), salt))
+	return rng
+
+
+static func _cell(p: Vector2) -> Vector2i:
+	return Vector2i((p / CELL).floor())
+
+
+# ------------------------------------------------------------------ driveways
+
+## Gives houses driveways: new roads in the tile. Before StreetEdges.plan(), which lowers the curbs for them.
+func drives() -> void:
+	if t.get("open_water", false):
+		return
+	town = StreetData.town(t.i, t.j)
+	var list: Array = t.vec.get("roads", [])
+	for r in list.size():
+		_know(list[r], r)
+	var garages := {}
+	for bi in plans.size():
+		if not plans[bi].is_empty() and plans[bi].kind == "house":
+			_drive(bi, garages)
+
+
+func _know(rd: Dictionary, number: int) -> void:
+	var cls := String(rd.c)
+	var street := cls in STREETS or cls == "rail"
+	if not street and not cls in ["service", "track"]:
+		return
+	var p: Array = rd.p
+	for q in range(0, p.size() - 3, 3):
+		var a := Vector2(p[q], p[q + 1])
+		var b := Vector2(p[q + 3], p[q + 4])
+		var piece := [a, b, float(rd.w) * 0.5, street, number, rd.has("br") or rd.has("lk") or cls in ["motorway", "rail"]]
+		var n := maxi(1, ceili(a.distance_to(b) / (CELL * 0.5)))
+		var last := {}
+		for k in n + 1:
+			var m := a.lerp(b, float(k) / n)
+			for d: Vector2 in [Vector2(-6, -6), Vector2(6, -6), Vector2(-6, 6), Vector2(6, 6)]:
+				last[_cell(m + d)] = true
+		for c: Vector2i in last:
+			if not roads.has(c):
+				roads[c] = []
+			roads[c].append(piece)
+
+
+## The nearest piece of a street to p: [distance to its middle, point, piece], or [].
+func _street(p: Vector2, far: float) -> Array:
+	var best := []
+	var near := far
+	var home := _cell(p)
+	var r := 0
+	while (r - 1) * CELL < near:
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				if maxi(absi(x), absi(y)) != r:
+					continue
+				for piece: Array in roads.get(home + Vector2i(x, y), []):
+					if not piece[3]:
+						continue
+					var q := Geometry2D.get_closest_point_to_segment(p, piece[0], piece[1])
+					var d := q.distance_to(p)
+					if d < near:
+						near = d
+						best = [d, q, piece]
+		r += 1
+	return best
+
+
+## Within `more` meters of a road at p? what: 0 any, 1 only streets, 2 only lanes. but: the number of a road that doesn't count.
+func _on_road(p: Vector2, more: float, what := 0, but := -1) -> bool:
+	for piece: Array in roads.get(_cell(p), []):
+		if what == 1 and not piece[3] or what == 2 and piece[3] or piece[4] == but:
+			continue
+		if Geometry2D.get_closest_point_to_segment(p, piece[0], piece[1]).distance_to(p) < float(piece[2]) + more:
+			return true
+	return false
+
+
+static func _middle(ring: PackedVector2Array) -> Vector2:
+	var c := Vector2.ZERO
+	for p in ring:
+		c += p
+	return c / ring.size()
+
+
+func _drive(bi: int, garages: Dictionary) -> void:
+	var ring: PackedVector2Array = occ.rings[bi]
+	var c := _middle(ring)
+	if not Rect2(0, 0, TILE, TILE).has_point(c):
+		return
+	var how := town.at(c)
+	var s := _street(c, REACH if how > COUNTRY else FAR)
+	if s.is_empty() or s[2][5]:
+		return
+	# The walls are square to each other: the way out is the one of them that looks most at the street.
+	var to: Vector2 = ((s[1] as Vector2) - c).normalized()
+	var e := Vector2.RIGHT
+	var longest := 0.0
+	for q in ring.size():
+		var d := ring[(q + 1) % ring.size()] - ring[q]
+		if d.length() > longest:
+			longest = d.length()
+			e = d.normalized()
+	var f := e
+	for d: Vector2 in [-e, e.orthogonal(), -e.orthogonal()]:
+		if d.dot(to) > f.dot(to):
+			f = d
+	var along: Vector2 = ((s[2][1] as Vector2) - (s[2][0] as Vector2)).normalized()
+	if absf(f.dot(along)) > 0.5:
+		return
+	var x := Vector2(-f.y, f.x)
+	var lo := Vector2(INF, INF)
+	var up := Vector2(-INF, -INF)
+	for p in ring:
+		var q := Vector2((p - c).dot(x), (p - c).dot(f))
+		lo = lo.min(q)
+		up = up.max(q)
+	# One on the map already?
+	for y in range(-2, 3):
+		for k in range(-2, 3):
+			for piece: Array in roads.get(_cell(c) + Vector2i(k, y), []):
+				if not piece[3]:
+					var q: Vector2 = Geometry2D.get_closest_point_to_segment(c, piece[0], piece[1]) - c
+					if Vector2(maxf(absf(q.dot(x) - (lo.x + up.x) * 0.5) - (up.x - lo.x) * 0.5, 0.0), maxf(absf(q.dot(f) - (lo.y + up.y) * 0.5) - (up.y - lo.y) * 0.5, 0.0)).length() < 5.0:
+						return
+	var rng := _rng(ring[0], 1801)
+	if rng.randf() > 0.86:
+		return
+	var tries := []                      # [x of the lane, how far it goes, garage: [x, y of its front] or []]
+	var garage := _garage(c, x, f, lo, up, garages)
+	if not garage.is_empty():
+		var gx: float = garage[0]
+		var side := 1.0 if gx > (lo.x + up.x) * 0.5 else -1.0
+		var by := (up.x + LANE * 0.5 + 0.35) if side > 0.0 else (lo.x - LANE * 0.5 - 0.35)
+		tries.append([maxf(gx, by) if side > 0.0 else minf(gx, by), garage[1] + 0.25, [gx, garage[1] + 0.25, garage[2]]])
+	var sides := [1.0, -1.0]
+	if rng.randf() < 0.5:
+		sides.reverse()
+	for side: float in sides:
+		tries.append([(up.x + LANE * 0.5 + 0.35) if side > 0.0 else (lo.x - LANE * 0.5 - 0.35), lerpf(up.y, lo.y, rng.randf_range(0.25, 0.75)), []])
+	var door := ((plans[bi].c as Vector2) - c).dot(x)
+	for side: float in sides:
+		var at := (up.x - LANE * 0.5 - 0.1) if side > 0.0 else (lo.x + LANE * 0.5 + 0.1)
+		if absf(at - door) > LANE * 0.5 + 0.9:
+			tries.append([at, up.y + 0.7, []])
+	for a: Array in tries:
+		var from: Vector2 = c + x * a[0] + f * up.y
+		var hit: Variant = Geometry2D.line_intersects_line(from, f, s[2][0], along)
+		if hit == null or (hit as Vector2).distance_to(Geometry2D.get_closest_point_to_segment(hit, s[2][0], s[2][1])) > 1.0:
+			hit = _street_ahead(from, f, FAR)
+			if hit == null:
+				continue
+		var line := PackedVector2Array([hit])
+		var end := float(a[1])
+		var start := ((hit as Vector2) - c).dot(f) - float(s[2][2])
+		if start - end < 6.2:
+			continue
+		if not a[2].is_empty() and absf(a[2][0] - a[0]) > 0.8:
+			if start - end < 9.0:
+				continue
+			line.append(c + x * a[0] + f * (end + 5.5))
+			line.append(c + x * a[2][0] + f * (end + 1.6))
+			line.append(c + x * a[2][0] + f * end)
+		else:
+			line.append(c + x * a[0] + f * end)
+		if not _is_free(line, float(s[2][2]), a[2][2] if not a[2].is_empty() else -1):
+			continue
+		if not a[2].is_empty():
+			garages[a[2][2]] = true
+		_make_lane(line, bi, how, rng)
+		return
+
+
+## Where the next street is, going from p along f.
+func _street_ahead(p: Vector2, f: Vector2, far: float) -> Variant:
+	var d := 1.0
+	while d < far:
+		var q := p + f * d
+		for piece: Array in roads.get(_cell(q), []):
+			if piece[3]:
+				if piece[5]:
+					return null
+				var hit: Variant = Geometry2D.segment_intersects_segment(q - f * 1.0, q + f * 4.0, piece[0], piece[1])
+				if hit != null and absf(f.dot(((piece[1] as Vector2) - (piece[0] as Vector2)).normalized())) < 0.5:
+					return hit
+		d += 4.0
+	return null
+
+
+## A garage that belongs to a house: [x of its middle, y of its front, building], or [].
+func _garage(c: Vector2, x: Vector2, f: Vector2, lo: Vector2, up: Vector2, used: Dictionary) -> Array:
+	var best := []
+	var least := 26.0
+	var home := Vector2i((c / 8.0).floor())
+	var seen := {}
+	for cy in range(-3, 4):
+		for cx in range(-3, 4):
+			for gi: int in occ.cells.get(home + Vector2i(cx, cy), []):
+				if seen.has(gi) or used.has(gi):
+					continue
+				seen[gi] = true
+				var cls := String(t.vec.buildings[gi].c)
+				if cls != "garage" and not (not plans[gi].is_empty() and plans[gi].kind == "garage"):
+					continue
+				var ring: PackedVector2Array = occ.rings[gi]
+				var m := _middle(ring) - c
+				var front := -INF
+				for p in ring:
+					front = maxf(front, (p - c).dot(f))
+				var d := m.length()
+				if d < least and absf(m.dot(x)) < maxf(-lo.x, up.x) + 9.0:
+					least = d
+					best = [m.dot(x), front, gi]
+	return best
+
+
+## Nothing in the way of a lane? half: of the street it starts on. to: the garage it may touch.
+func _is_free(line: PackedVector2Array, half: float, to: int) -> bool:
+	var gone := 0.0
+	var last := NAN
+	for q in line.size() - 1:
+		var long := line[q].distance_to(line[q + 1])
+		var e := (line[q + 1] - line[q]) / maxf(long, 0.01)
+		var o := e.orthogonal()
+		var n := maxi(1, ceili(long / 1.2))
+		for k in n + 1:
+			var p := line[q] + e * long * k / n
+			var on := gone + long * k / n
+			for x: float in [-LANE * 0.5 - 0.1, 0.0, LANE * 0.5 + 0.1]:
+				var a := p + o * x
+				if a.x < 1.0 or a.y < 1.0 or a.x > TILE - 1.0 or a.y > TILE - 1.0:
+					return false
+				if on < half + 0.5:
+					continue
+				if InteriorBuilder._inside_other(occ, a, to):
+					return false
+				if on > half + 2.5 and _on_road(a, 0.5):
+					return false
+			if on > half + 1.0:
+				var h := MapTileBuilder.height_at(t, p.x, p.y)
+				if not is_nan(last) and absf(h - last) > 0.34:
+					return false
+				last = h
+				var m: int = t.m
+				if (t.lc as PackedByteArray)[clampi(int(p.y / TILE * m), 0, m - 1) * m + clampi(int(p.x / TILE * m), 0, m - 1)] & 127 in [GroundPaint.WATER, GroundPaint.WETLAND]:
+					return false
+		gone += long
+	return true
+
+
+func _make_lane(line: PackedVector2Array, bi: int, how: float, rng: RandomNumberGenerator) -> void:
+	var p := []
+	var pts := PackedVector2Array()
+	for q in line.size() - 1:
+		var n := maxi(1, ceili(line[q].distance_to(line[q + 1]) / 9.0))
+		for k in n:
+			pts.append(line[q].lerp(line[q + 1], float(k) / n))
+	pts.append(line[-1])
+	for a in pts:
+		p.append_array([a.x, a.y, MapTileBuilder.height_at(t, a.x, a.y)])
+	var dirt := how < COUNTRY and rng.randf() < 0.55
+	var rd := {"c": "track" if dirt else "service", "w": LANE, "p": p, "drive": true}
+	if not t.vec.has("roads"):
+		t.vec["roads"] = []
+	t.vec.roads.append(rd)
+	_know(rd, t.vec.roads.size() - 1)
+	lanes.append({"line": line, "bi": bi})
+	# No trees and no tall grass on it.
+	var m: int = t.m
+	var lc: PackedByteArray = t.lc
+	var from := pts[0]
+	for q in range(1, pts.size()):
+		var n := maxi(1, ceili(from.distance_to(pts[q]) / 1.5))
+		var o := (pts[q] - from).normalized().orthogonal()
+		for k in n + 1:
+			for x: float in [-1.7, 0.0, 1.7]:
+				var a := (from.lerp(pts[q], float(k) / n) + o * x) / TILE * m
+				if a.x >= 0.0 and a.y >= 0.0 and a.x < m and a.y < m:
+					lc[int(a.y) * m + int(a.x)] |= GroundPaint.NO_VEG
+		from = pts[q]
+	t.lc = lc
+
+
+# ------------------------------------------------------------------ cars
+
+## After everything else is in its place. res: what the tile has so far. Returns [{"id", "kind", "look", "at": tile-local, "yaw",
+## "how": see CarState.found(), "home": building or ""}, ...]
+func park(res: Dictionary, runs_: Array) -> Array:
+	if t.get("open_water", false):
+		return []
+	ride = res.ride
+	trunks = res.get("trunks", {})
+	runs = runs_
+	for b: Dictionary in res.get("boats", []):
+		var f := Vector2(-sin(b.yaw), -cos(b.yaw)) * float(BoatCatalog.ALL[b.kind].long) * 0.5
+		_take_place(b.at - f, b.at + f, float(BoatCatalog.ALL[b.kind].wide) * 0.5)
+	_find_special()
+	_at_houses()
+	_at_pumps(res.get("gas", {}).get("pumps", []))
+	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()))
+	for spot: Dictionary in res.get("parking", []):
+		var rng := _rng(spot.at, 1805)
+		if rng.randf() < IN_BAY:
+			var kind := _kind(spot.at, rng)
+			if float(CarCatalog.shape(kind).long) < float(spot.get("long", 6.0)) + 0.4:
+				_put(kind, spot.at, Vector2(-sin(spot.yaw), -cos(spot.yaw)) * (1.0 if rng.randf() < 0.8 else -1.0), "lot", "", rng, 0.3)
+	_along_roads((res.get("parking", []) as Array).is_empty())
+	return out
+
+
+## How the people of a place drive: 0 town, 1 suburbs, 2 country.
+func _where(p: Vector2) -> int:
+	var how := town.at(p)
+	return 0 if how > TOWN else 1 if how > COUNTRY else 2
+
+
+func _find_special() -> void:
+	for bi in plans.size():
+		if plans[bi].is_empty():
+			continue
+		var c: Vector2 = plans[bi].c
+		match String(plans[bi].kind):
+			"police": special.append([c, "police", 55.0])
+			"fire_station": special.append([c, "ambulance", 35.0])
+			"clinic": special.append([c, "clinic", 30.0])
+			"mechanic", "auto_service": special.append([c, "shop", 34.0])
+			"hotel", "lobby": special.append([c, "taxi", 40.0])
+			"warehouse": special.append([c, "parcels", 45.0])
+			_:
+				if plans[bi].kind == Hospital.KIND:
+					special.append([c, "ambulance", 60.0])
+	for p: Dictionary in t.vec.get("places", []):
+		var k := String(p.k)
+		if k.contains("auto_dealer") or k.contains("car_dealer") or k == "vehicle_dealer":
+			special.append([Vector2(p.p[0], p.p[1]), "dealer", 60.0])
+		elif k.contains("shipping") or k.contains("post_office"):
+			special.append([Vector2(p.p[0], p.p[1]), "parcels", 40.0])
+
+
+## What a place is known for, or "".
+func _what(p: Vector2) -> String:
+	for s: Array in special:
+		if p.distance_squared_to(s[0]) < s[2] * s[2]:
+			return s[1]
+	return ""
+
+
+func _kind(p: Vector2, rng: RandomNumberGenerator) -> String:
+	var r := rng.randf()
+	match _what(p):
+		"police": if r < 0.6: return "police" if r < 0.42 else "trooper"
+		"ambulance": if r < 0.22: return "ambulance"
+		"clinic": if r < 0.04: return "ambulance"
+		"taxi": if r < 0.14: return "taxi"
+		"parcels": if r < 0.30: return "upset" if r < 0.16 else "fedup"
+	return CarCatalog.pick(_where(p), rng.randf())
+
+
+## Puts a car there if there is room. way: where it looks. more: free space it wants around it.
+func _put(kind: String, at: Vector2, way: Vector2, how: String, home: String, rng: RandomNumberGenerator, more := 0.35, on_street := false) -> bool:
+	var s := CarCatalog.shape(kind)
+	var half := float(s.long) * 0.5
+	var wide := float(s.wide) * 0.5
+	if not _room(at, way, half, wide, more, on_street):
+		return false
+	_take_place(at - way * half, at + way * half, wide)
+	out.append({"id": "%d_%d_c%d" % [t.i, t.j, out.size()], "kind": kind, "look": rng.randi() % 60, "at": at, "yaw": atan2(-way.x, -way.y), "how": how, "home": home})
+	return true
+
+
+func _take_place(a: Vector2, b: Vector2, wide: float) -> void:
+	var c := _cell((a + b) * 0.5)
+	if not taken.has(c):
+		taken[c] = []
+	taken[c].append([a, b, wide])
+
+
+func _room(at: Vector2, way: Vector2, half: float, wide: float, more: float, on_street: bool) -> bool:
+	var a := at - way * half
+	var b := at + way * half
+	if not Rect2(4, 4, TILE - 8, TILE - 8).has_point(at):
+		return false
+	var cell := _cell(at)
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			for o: Array in taken.get(cell + Vector2i(x, y), []):
+				if Geometry2D.segment_intersects_segment(a, b, o[0], o[1]) != null:
+					return false
+				var near := Geometry2D.get_closest_points_between_segments(a, b, o[0], o[1])
+				if near[0].distance_to(near[1]) < wide + float(o[2]) + more:
+					return false
+	var side := way.orthogonal()
+	var lo := INF
+	var up := -INF
+	for k in range(-2, 3):
+		for q in range(-1, 2):
+			var p := at + way * (half + 0.1) * k * 0.5 + side * (wide + 0.12) * q
+			if InteriorBuilder._inside_other(occ, p, -1) or not on_street and _on_road(p, -0.1, 1):
+				return false
+			if q != 0:
+				var h := MapTileBuilder.height_at(t, p.x, p.y)
+				lo = minf(lo, h)
+				up = maxf(up, h)
+	if up - lo > half * 0.36 or not RideSurface.water_at(ride, at.x, at.y).is_empty():
+		return false
+	for d: PackedVector2Array in t.get("decks", []):
+		if absf(d[0].x - at.x) < 14.0 and absf(d[0].y - at.y) < 14.0:
+			for k in range(-2, 3):
+				for q in range(-1, 2):
+					if Geometry2D.is_point_in_polygon(at + way * half * k * 0.5 + side * wide * q, d):
+						return false
+	var home := Vector2i((at / Digs.S).floor())
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			for tree: Vector2 in trunks.get(home + Vector2i(x, y), []):
+				if Geometry2D.get_closest_point_to_segment(tree, a, b).distance_to(tree) < wide + 0.35:
+					return false
+	return not _fenced(a, b, wide + 0.1)
+
+
+func _fenced(a: Vector2, b: Vector2, near: float) -> bool:
+	if fences.is_empty():
+		fences[Vector2i(-9, -9)] = []
+		for run: Dictionary in runs:
+			var pts: PackedVector2Array = run.pts
+			for q in pts.size() - 1:
+				var lo := _cell(pts[q].min(pts[q + 1]))
+				var up := _cell(pts[q].max(pts[q + 1]))
+				for y in range(lo.y, up.y + 1):
+					for x in range(lo.x, up.x + 1):
+						var cell := Vector2i(x, y)
+						if not fences.has(cell):
+							fences[cell] = []
+						fences[cell].append_array([pts[q], pts[q + 1]])
+	var from := _cell(a.min(b) - Vector2(near, near))
+	var to := _cell(a.max(b) + Vector2(near, near))
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var list: Array = fences.get(Vector2i(x, y), [])
+			for q in range(0, list.size(), 2):
+				if Geometry2D.segment_intersects_segment(a, b, list[q], list[q + 1]) != null:
+					return true
+				var two := Geometry2D.get_closest_points_between_segments(a, b, list[q], list[q + 1])
+				if two[0].distance_to(two[1]) < near:
+					return true
+	return false
+
+
+## At the end of the new driveways, and of those that the map has.
+func _at_houses() -> void:
+	for l: Dictionary in lanes:
+		_in_drive(l.line, l.bi)
+	for r: Dictionary in t.vec.get("roads", []):
+		if not String(r.c) in ["service", "track"] or r.has("drive") or r.has("mcf") or r.has("br") or r.p.size() < 6:
+			continue
+		var pts := PackedVector2Array()
+		for q in range(0, r.p.size(), 3):
+			pts.append(Vector2(r.p[q], r.p[q + 1]))
+		var number := -1
+		for turn in 2:
+			var end := pts[-1]
+			# A dead end at a house?
+			if Rect2(5, 5, TILE - 10, TILE - 10).has_point(end):
+				if number < 0:
+					number = _number_of(end, pts[-2])
+				if not _on_road(end, -float(r.w) * 0.5 + 0.6, 0, number):
+					var bi := _house_near(end)
+					if bi >= 0 and not owners.has(bi):
+						_in_drive(pts, bi)
+			pts.reverse()
+
+
+func _number_of(a: Vector2, b: Vector2) -> int:
+	for piece: Array in roads.get(_cell(a), []):
+		if not piece[3] and (piece[1] == a and piece[0] == b or piece[0] == a and piece[1] == b):
+			return piece[4]
+	return -1
+
+
+func _house_near(p: Vector2) -> int:
+	var home := Vector2i((p / 8.0).floor())
+	var best := -1
+	var least := 13.0
+	for y in range(-2, 3):
+		for x in range(-2, 3):
+			for bi: int in occ.cells.get(home + Vector2i(x, y), []):
+				if plans[bi].is_empty() or plans[bi].kind != "house":
+					continue
+				var ring: PackedVector2Array = occ.rings[bi]
+				for q in ring.size():
+					var d := Geometry2D.get_closest_point_to_segment(p, ring[q], ring[(q + 1) % ring.size()]).distance_to(p)
+					if d < least:
+						least = d
+						best = bi
+	return best
+
+
+func _in_drive(line: PackedVector2Array, bi: int) -> void:
+	var rng := _rng(line[-1], 1802)
+	owners[bi] = 1
+	if rng.randf() > AT_HOUSE:
+		return
+	var home := "%d_%d_%d" % [t.i, t.j, bi]
+	var end := line[-1]
+	var e := (end - line[-2]).normalized()
+	var straight := end.distance_to(line[-2])
+	var q := line.size() - 2
+	while q > 0 and (line[q] - line[q - 1]).normalized().dot(e) > 0.985:
+		q -= 1
+		straight += line[q].distance_to(line[q + 1])
+	var back := 0.5 + rng.randf() * 1.2
+	for n in 2 if rng.randf() < SECOND else 1:
+		var kind := CarCatalog.pick(_where(end), rng.randf())
+		if town.at(end) > 0.4 and rng.randf() < 0.008:
+			kind = "police"                      # somebody took it home
+		var long: float = CarCatalog.shape(kind).long
+		if back + long > straight - 3.6:
+			return
+		var skew := rng.randf_range(-0.05, 0.05)
+		var at := end - e * (back + long * 0.5) + e.orthogonal() * rng.randf_range(-0.2, 0.2)
+		if _put(kind, at, e.rotated(skew) * (1.0 if rng.randf() < 0.78 else -1.0), "house", home, rng, 0.3):
+			back += long + 0.7 + rng.randf()
+		else:
+			back += 2.5
+
+
+func _at_pumps(pumps: Array) -> void:
+	for p: Dictionary in pumps:
+		var rng := _rng(p.at, 1803)
+		if rng.randf() > 0.2:
+			continue
+		var e := Vector2(-sin(p.yaw), -cos(p.yaw)) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var kind := CarCatalog.pick(3, rng.randf())
+		_put(kind, p.at + e.orthogonal() * (1.0 + float(CarCatalog.shape(kind).wide) * 0.5 + rng.randf() * 0.3) + e * rng.randf_range(-0.6, 0.6), e.rotated(rng.randf_range(-0.05, 0.05)), "lot", "", rng, 0.2)
+
+
+## Beside the lanes of parking lots, where the ground is paved. The stalls are where AllMartExterior paints them.
+func _on_lots(corrals: PackedVector2Array) -> void:
+	var doors := {}
+	for plan: Dictionary in plans:
+		for d: Dictionary in InteriorBuilder.all_doors(plan):
+			var c := _cell(d.c)
+			doors[c] = doors.get(c, []) + [d]
+	for r: Dictionary in t.vec.get("roads", []):
+		if String(r.c) != "service" or r.has("br") or r.has("drive") or r.has("mcf"):
+			continue
+		for l: Array in _straights(r.p):
+			if (l[0] as Vector2).distance_to(l[1]) > 14.0:
+				_stalls(l[0], l[1], maxf(float(r.w) * 0.5, 2.6) + 0.35, doors, corrals)
+
+
+## The pieces of a road that go straight on, as AllMart.lanes() finds them: [[a, b], ...]
+static func _straights(o: Array) -> Array:
+	var out_ := []
+	var k := 0
+	while k < o.size() - 5:
+		var a := Vector2(o[k], o[k + 1])
+		var b := Vector2(o[k + 3], o[k + 4])
+		var e := (b - a).normalized()
+		k += 3
+		while k < o.size() - 5 and (Vector2(o[k + 3], o[k + 4]) - b).normalized().dot(e) > 0.995:
+			b = Vector2(o[k + 3], o[k + 4])
+			k += 3
+		out_.append([a, b])
+	return out_
+
+
+func _stalls(a: Vector2, b: Vector2, off: float, doors: Dictionary, corrals: PackedVector2Array) -> void:
+	var long := a.distance_to(b)
+	var e := (b - a) / long
+	var n := int((long - 5.0) / STALL)
+	if n < 4:
+		return
+	var from := (long - n * STALL) * 0.5
+	var rng := _rng(a, 1804)
+	var lot := IN_LOT * rng.randf_range(0.35, 1.9)
+	for s: float in [-1.0, 1.0]:
+		var o := Vector2(-e.y, e.x) * s
+		for k in n:
+			var r := rng.randf()
+			if r > 0.65:
+				continue
+			var p := a + e * (from + (k + 0.5) * STALL) + o * (off + STALL_LONG * 0.5)
+			if not Rect2(6, 6, TILE - 12, TILE - 12).has_point(p) or not _paved(p + o * 2.2) or not _paved(p - o * 1.5):
+				continue
+			var what := _what(p)
+			if r > {"dealer": 0.62, "shop": 0.36, "police": 0.40}.get(what, lot):
+				continue
+			if _on_road(p + o * 2.3, 0.3) or _on_road(p, 1.2, 0):
+				continue
+			var way_free := true
+			for c in corrals:
+				way_free = way_free and p.distance_to(c) > 2.7
+			for y in range(-1, 2):
+				for x in range(-1, 2):
+					for d: Dictionary in doors.get(_cell(p) + Vector2i(x, y), []):
+						way_free = way_free and p.distance_to(d.c) > 6.0
+			if not way_free:
+				continue
+			var kind := _kind(p, rng)
+			var half: float = CarCatalog.shape(kind).long * 0.5
+			var how := "new" if what == "dealer" else "shop" if what == "shop" and rng.randf() < 0.7 else "lot"
+			_put(kind, p + o * (STALL_LONG * 0.5 - half - 0.15) + e * rng.randf_range(-0.12, 0.12), (o if rng.randf() < 0.8 else -o).rotated(rng.randf_range(-0.04, 0.04)), how, "", rng, 0.25)
+
+
+func _paved(p: Vector2) -> bool:
+	var m: int = t.m
+	var g: int = (t.layers as PackedByteArray)[clampi(int(p.y / TILE * m), 0, m - 1) * m + clampi(int(p.x / TILE * m), 0, m - 1)] & 63
+	return g == GroundLayers.ASPHALT or g == GroundLayers.PAVING or g == GroundLayers.GRAVEL
+
+
+## Along the curbs of towns, and in the middle of the road.
+func _along_roads(downtown: bool) -> void:
+	var list: Array = t.vec.get("roads", [])
+	for number in list.size():
+		var r: Dictionary = list[number]
+		var cls := String(r.c)
+		if not cls in STREETS or r.has("br") or r.has("lk"):
+			continue
+		var half := float(r.w) * 0.5
+		var ow := int(r.get("ow", 0))
+		for l: Array in _straights(r.p):
+			var a: Vector2 = l[0]
+			var b: Vector2 = l[1]
+			var long := a.distance_to(b)
+			if long < 0.5:
+				continue
+			var e := (b - a) / long
+			var right := Vector2(-e.y, e.x)          # in the tile z goes south: the right hand side
+			var rng := _rng(a, 1806)
+			var how := town.at(a)
+			# At the curb.
+			if how > 0.9 and half >= 3.4 and cls in ["residential", "living_street", "unclassified", "tertiary", "secondary"] and (downtown or how < 1.5):
+				var chance := AT_CURB * (1.6 if how > 1.5 else 1.0) * (0.5 if cls in ["tertiary", "secondary"] else 1.0)
+				for s: float in [-1.0, 1.0]:
+					var d := 3.5 + rng.randf() * 3.0
+					while d < long - 3.0:
+						if rng.randf() < chance:
+							var kind := _kind(a, rng)
+							var at := a + e * d + right * s * (half - 0.35 - float(CarCatalog.shape(kind).wide) * 0.5)
+							if not _crossing(at, e, number):
+								var way := e * (s if ow == 0 else float(ow))
+								_put(kind, at, way.rotated(rng.randf_range(-0.03, 0.03)), "street", "", rng, 0.5, true)
+						d += 7.0
+			# Left behind.
+			var many := long / 100.0 * float(LEFT[cls]) * (1.0 if how > 0.1 else 0.55)
+			if rng.randf() < many:
+				var d := rng.randf() * long
+				var pile := rng.randf() < 0.14 and half > 3.5
+				for n in rng.randi_range(2, 5) if pile else 1:
+					var s := 1.0 if rng.randf() < 0.65 else -1.0
+					var at := a + e * (d + n * rng.randf_range(4.0, 7.5)) + right * s * half * rng.randf_range(0.2, 0.85)
+					var way := e * (s if ow == 0 else float(ow))
+					if at.x < 4.0 or at.y < 4.0 or _middle(PackedVector2Array([a, b])).distance_to(at) > long * 0.5 + half + 2.0:
+						continue
+					var bad := rng.randf() < (0.7 if pile else 0.34)
+					way = way.rotated(rng.randfn(0.0, 0.7 if bad else 0.12))
+					if rng.randf() < 0.18:
+						at = a + e * d + right * s * (half + 1.6)          # half in the ditch
+					_put(_kind(at, rng) if cls != "motorway" else CarCatalog.pick(3, rng.randf()), at, way, "wreck" if bad else "road", "", rng, 0.05, true)
+
+
+## Another road or a driveway right there?
+func _crossing(at: Vector2, e: Vector2, number: int) -> bool:
+	for d: float in [-6.5, -3.0, 0.0, 3.0, 6.5]:
+		var p := at + e * d
+		if _on_road(p, 2.5, 1, number) or absf(d) < 4.0 and _on_road(p, 0.6, 2):
+			return true
+	return false

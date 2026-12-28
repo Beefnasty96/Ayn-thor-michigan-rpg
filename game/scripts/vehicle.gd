@@ -18,6 +18,10 @@ class Wheel:
 	var slip := 0.0               ## 0 gripping .. 1 sliding
 	var steer := 0.0
 	var center := Vector3.ZERO    ## wheel centre in body space
+	var spring := 0.0             ## its own numbers, 0 for those of the vehicle
+	var damping := 0.0
+	var grip := 1.0               ## how much of the vehicle's grip and brakes it has
+	var brake := 1.0
 
 # --- what a subclass sets
 var title := "Vehicle"
@@ -43,6 +47,7 @@ var reach := 2.6                 ## how close to stand to get on, see gap()
 var shows_player := false        ## the player's own body sits on it, see pose_player()
 var look_back := 1.2             ## seconds until the view goes back to straight ahead
 var hold_view := 1.0             ## and how firmly
+var rear_handbrake := false      ## it holds the wheels that don't steer, not the driven ones
 
 # --- controls, -1..1 or 0..1
 var gas := 0.0
@@ -270,6 +275,7 @@ func _drive(delta: float) -> void:
 		if not s.is_empty():
 			gp = Vector3(top.x, s[0], top.z)
 			gn = s[1]
+			s[2] = _is_firm(s, top)
 			found = true
 		var q := PhysicsRayQueryParameters3D.create(top + up * 0.25, top - up * reach, 1, skip)
 		var hit := space.intersect_ray(q)
@@ -294,9 +300,10 @@ func _drive(delta: float) -> void:
 		var contact := top - up * dist
 		var vel := linear_velocity + angular_velocity.cross(contact - (xf * center_of_mass))
 		var squeeze := reach - dist
-		var load_n := spring * minf(squeeze, travel) - damping * vel.dot(gn)
+		var k := wh.spring if wh.spring > 0.0 else spring
+		var load_n := k * minf(squeeze, travel) - (wh.damping if wh.damping > 0.0 else damping) * vel.dot(gn)
 		if squeeze > travel:
-			load_n += (squeeze - travel) * 60000.0     # bump stop
+			load_n += (squeeze - travel) * maxf(60000.0, k * 3.0)     # bump stop
 		load_n = clampf(load_n, 0.0, mass * g * 2.5)
 		wh.drop = clampf(dist - wh.radius, 0.0, travel)
 		apply_force(gn * load_n, contact - xf.origin)
@@ -307,14 +314,15 @@ func _drive(delta: float) -> void:
 		var side := gn.cross(dir)
 		var v_long := vel.dot(dir)
 		var v_side := vel.dot(side)
-		var grip: float = (grip_road if s.size() > 0 and s[2] else grip_dirt) * load_n
-		if handbrake and wh.driven:
+		var grip: float = (grip_road if s.size() > 0 and s[2] else grip_dirt) * load_n * wh.grip
+		var held := handbrake and (not wh.steers if rear_handbrake else wh.driven)
+		if held:
 			grip *= 0.6
 		var f_long := 0.0
 		if wh.driven:
 			f_long += want / driven
-		var hold := stop / wheels.size()
-		if handbrake and wh.driven:
+		var hold := stop / wheels.size() * wh.brake
+		if held:
 			hold = maxf(hold, brake_force * 0.5)
 		hold += share * 0.12 * minf(absf(v_long), 1.0)     # rolling resistance
 		f_long -= clampf(v_long * share / delta * 0.5, -hold, hold)
@@ -335,10 +343,14 @@ func _drive(delta: float) -> void:
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.55)
 
 
+## Does a wheel at p stand on a road? s: from streamer.surface_at().
+func _is_firm(s: Array, _p: Vector3) -> bool:
+	return s[2]
+
+
 ## What a rider does with their weight: keeps it from rolling over, and tips it in the air.
 func _assist(delta: float) -> void:
 	var b := global_transform.basis
-	var tilt := acos(clampf(b.y.y, -1.0, 1.0))
 	if rider != null:
 		var roll := atan2(b.x.y, b.y.y)
 		var roll_rate := angular_velocity.dot(b.z)
@@ -350,7 +362,12 @@ func _assist(delta: float) -> void:
 			apply_torque(b.y * (steer_input * 60.0 - angular_velocity.dot(b.y) * 40.0))
 		else:
 			apply_torque(b.x * -lean * 160.0)
-	# On its side or roof and going nowhere: get it back on its wheels.
+	_get_up(delta)
+
+
+## On its side or roof and going nowhere: get it back on its wheels.
+func _get_up(delta: float) -> void:
+	var tilt := acos(clampf(global_transform.basis.y.y, -1.0, 1.0))
 	var drift := _current if water_depth > 0.15 else Vector3.ZERO
 	if tilt > deg_to_rad(60) and (linear_velocity - drift).length() < 1.5:
 		_stuck += delta

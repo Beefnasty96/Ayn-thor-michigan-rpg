@@ -42,6 +42,10 @@ var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
 var hatches: Hatches
 var boats: Boats                     ## canoes and kayaks
+var cars: Cars
+var carry: Carry                     ## what the player has on them
+var car_menu: CarMenu
+var car_hud: CarHud
 var _env: Environment
 var ammo: Label
 var shot_note: Label
@@ -127,6 +131,16 @@ func _ready() -> void:
 	boats.name = "Boats"
 	add_child(boats)
 	boats.setup(streamer, bullets, player)
+	cars = Cars.new()
+	cars.name = "Cars"
+	add_child(cars)
+	cars.setup(streamer, bullets, player)
+	bullets.car_hit.connect(cars.shot)
+	carry = Carry.new()
+	carry.name = "Carry"
+	carry.player = player
+	add_child(carry)
+	cars.carry = carry
 	player.said.connect(func(what: String):
 		shot_note.text = what
 		_note_left = 2.5)
@@ -138,6 +152,11 @@ func _ready() -> void:
 	searcher.name = "Searcher"
 	add_child(searcher)
 	searcher.setup(player, streamer)
+	var stash := Stash.new()
+	stash.name = "Stash"
+	add_child(stash)
+	stash.setup(streamer, cars, carry)
+	searcher.use_stash(stash)
 	entry = EntryMenu.new()
 	entry.name = "EntryMenu"
 	add_child(entry)
@@ -158,6 +177,15 @@ func _ready() -> void:
 	hatches.name = "Hatches"
 	add_child(hatches)
 	hatches.setup(player, streamer, searcher, entry, ladders)
+	car_menu = CarMenu.new()
+	car_menu.name = "CarMenu"
+	add_child(car_menu)
+	car_menu.setup(player, streamer, bullets, searcher, cars, carry)
+	car_menu.pumps = GasPumps.new(streamer)
+	car_hud = CarHud.new()
+	car_hud.name = "CarHud"
+	add_child(car_hud)
+	car_hud.setup(player, car_menu)
 
 	horde = ZombieHorde.new()
 	horde.name = "Horde"
@@ -170,7 +198,7 @@ func _ready() -> void:
 	travel.setup(player, DESTINATIONS.map(func(d): return d[0]), func(): return streamer.to_world(player.global_position))
 	travel.town_picked.connect(fast_travel)
 	travel.picked.connect(go_to_address)
-	wardrobe.rivals.append(travel)
+	wardrobe.rivals.append_array([travel, car_menu])
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	if _shot.has("far"):
@@ -189,7 +217,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats") and not _shot.has("cars"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -225,6 +253,11 @@ func _ready() -> void:
 		var boat_test := BoatTest.new()
 		add_child(boat_test)
 		boat_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("cars"):
+		var car_test := CarTest.new()
+		add_child(car_test)
+		car_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("cast"):
 		var cast := CastTest.new()
@@ -354,6 +387,11 @@ func _park_first_atv() -> void:
 		await get_tree().physics_frame
 	if atv == null:
 		bring_atv()
+	# And one of the parked cars near by is still in good shape.
+	for _i in 900:
+		if cars.no_gift or cars.gift(streamer.to_world(player.global_position)) != null:
+			break
+		await get_tree().process_frame
 
 
 ## Put the ATV in the nearest open spot in front of the player. False if there is no room.
@@ -671,7 +709,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("boats")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("boats") and not _shot.has("cars")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -717,7 +755,13 @@ func _keep_vehicle_in_michigan(v: Vehicle) -> void:
 func _update_ride_hud() -> void:
 	var pad := not Input.get_connected_joypads().is_empty()
 	var v := player.vehicle
-	speedo.visible = v != null
+	speedo.visible = v != null and not v is Car
+	if car_menu.is_open() or not car_menu.busy.is_empty():
+		prompt.text = ""
+		return
+	if v is Car:
+		prompt.text = car_hud.prompt(pad)
+		return
 	if v != null:
 		speedo.text = "%d mph" % roundi(absf(v.speed) * 2.23694)
 		if v is Boat:
@@ -743,6 +787,8 @@ func _update_ride_hud() -> void:
 	if prompt.text != "" or searcher.is_open() or wardrobe.is_open() or entry.is_open() or not entry.busy.is_empty():
 		return
 	prompt.text = gates.prompt(pad)
+	if prompt.text == "":
+		prompt.text = car_menu.prompt(pad)
 	if prompt.text != "":
 		return
 	if player.hauling != null:

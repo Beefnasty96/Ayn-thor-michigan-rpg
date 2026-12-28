@@ -1,0 +1,404 @@
+class_name CarWindow
+extends PanelContainer
+## The mechanics window: every part of a car with how good it is, a picture of the car from above in the same colors, and
+## what can be done to the picked part, with which tools and how likely that works out.
+##   D-pad or stick   pick a part      A / E   take it off, or put one in      Y / F   the other thing      B / Esc   close
+
+const ROWS := 15
+const GROUPS := [["Engine bay", ["engine", "battery", "hood", "head_l", "head_r", "windshield"]],
+	["Left side", ["door_fl", "win_fl", "door_rl", "win_rl", "tire_fl", "brake_fl", "susp_fl", "tire_rl", "brake_rl", "susp_rl"]],
+	["Right side", ["door_fr", "win_fr", "door_rr", "win_rr", "tire_fr", "brake_fr", "susp_fr", "tire_rr", "brake_rr", "susp_rr"]],
+	["Rear", ["trunk", "back_glass", "tail_l", "tail_r", "gas_tank", "muffler"]]]
+
+var menu: CarMenu
+var car: Car
+var order: Array[String] = []        ## the parts this car can have
+var picked := 0
+var _title: Label
+var _sub: Label
+var _rows: VBoxContainer
+var _top: Control
+var _what: Label
+var _needs: Label
+var _act: Label
+var _hint: Label
+var _stick := Vector2i.ZERO
+
+
+func _ready() -> void:
+	add_theme_stylebox_override("panel", CarMenu.panel())
+	custom_minimum_size = Vector2(1180, 760)
+	set_anchors_preset(Control.PRESET_CENTER)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	add_child(col)
+	_title = CarMenu.label(col, 34, Color(0.97, 0.95, 0.90))
+	_sub = CarMenu.label(col, 22, Color(0.75, 0.73, 0.68))
+	col.add_child(HSeparator.new())
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 30)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(row)
+	_rows = VBoxContainer.new()
+	_rows.add_theme_constant_override("separation", 3)
+	_rows.custom_minimum_size = Vector2(500, ROWS * 38)
+	row.add_child(_rows)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	row.add_child(right)
+	_top = Control.new()
+	_top.custom_minimum_size = Vector2(560, 330)
+	_top.draw.connect(_draw_car)
+	right.add_child(_top)
+	_what = CarMenu.label(right, 28, Color(0.97, 0.95, 0.90))
+	_needs = CarMenu.label(right, 22, Color(0.75, 0.73, 0.68))
+	_needs.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_needs.custom_minimum_size.x = 560
+	_act = CarMenu.label(right, 24, CarMenu.NOTE)
+	_act.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_act.custom_minimum_size.x = 560
+	_hint = CarMenu.label(col, 20, Color(0.75, 0.73, 0.68))
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func open(c: Car) -> void:
+	car = c
+	order = []
+	for g: Array in GROUPS:
+		for p: String in g[1]:
+			if c.state.parts.has(p):
+				order.append(p)
+	picked = 0
+	visible = true
+	if not c.state.locked:
+		c.swing("hood", true)
+	paint()
+
+
+func part() -> String:
+	return order[picked]
+
+
+# ------------------------------------------------------------------ what can be done
+
+## The two things that can be done to the picked part: [{"id", "text", "why": what is in the way or "", "level", "secs"}, ...]
+func acts() -> Array:
+	var p := part()
+	var s := car.state
+	var rule: Dictionary = CarState.PARTS[p]
+	var carry := menu.carry
+	var need := s.level_for(p)
+	var out := []
+	if p == "engine":
+		var spare := Items.count(carry.list, "engine_parts")
+		var why := s.in_the_way(p, true, carry)
+		if s.locked and s.has("hood"):
+			why = "The hood opens from inside, and the car is locked."
+		out.append({"id": "mend", "text": "Mend it with a spare part (you have %d)" % spare, "level": need, "secs": 4.0,
+			"why": why if why != "" else "It is as good as new." if s.good(p) >= 99.5 else "You need spare engine parts." if spare == 0 else ""})
+		var lv := s.salvage_level()
+		out.append({"id": "salvage", "text": "Take it apart for spare parts", "level": lv, "secs": 14.0,
+			"why": why if why != "" else "There is nothing left of it to use." if s.good(p) < 10.0 else "You need mechanics level %d." % lv if menu.level() < lv else ""})
+		return out
+	if s.has(p):
+		out.append({"id": "off", "text": "Take it off" if p.begins_with("tire") or p.begins_with("door") or p in ["hood", "trunk"] else "Take it out", "level": need, "secs": rule.secs, "why": s.in_the_way(p, true, carry)})
+		if p in CarState.TAPED:
+			out.append({"id": "tape", "text": "Patch it with duct tape", "level": 0, "secs": 4.0,
+				"why": "Duct tape makes it no better than it is." if s.good(p) >= CarState.TAPE_BEST else "You need duct tape." if not carry.has("duct_tape") else ""})
+	else:
+		var it := best(p)
+		out.append({"id": "on", "text": "Put in: %s %s" % [Items.title(it), Items.note(it)] if not it.is_empty() else "Put one in", "level": need, "secs": rule.secs,
+			"why": "You have no %s that fits." % _item_name(p) if it.is_empty() else s.in_the_way(p, false, carry)})
+	return out
+
+
+func _item_name(p: String) -> String:
+	var id: String = CarState.PARTS[p].item
+	var n := String(Items.ALL[id].n).to_lower()
+	if Items.fits_a_class(id):
+		n = "%s %s" % [CarCatalog.CLASSES[car.state.info()["class"]], n]
+	return n
+
+
+## The best one the player carries, or that lies in the trunk or beside the car.
+func best(p: String) -> Dictionary:
+	var out := {}
+	for list: Array in _lists():
+		for it: Dictionary in list:
+			if car.state.fits(it, p) and (out.is_empty() or float(it.get("cond", 100.0)) > float(out.get("cond", 100.0))):
+				out = it
+	return out
+
+
+func _lists() -> Array:
+	var lists := [menu.carry.list]
+	if not car.state.locked:
+		lists.append(car.state.trunk)
+	if menu.searcher.stash != null:
+		for e: Array in menu.searcher.stash.near(car.global_position, car.long * 0.5 + 2.5):
+			lists.append(e[0].items)
+	return lists
+
+
+func _take_from_lists(it: Dictionary) -> void:
+	for list: Array in _lists():
+		for have: Dictionary in list:
+			if is_same(have, it):
+				if int(it.get("n", 1)) > 1:
+					it.n = int(it.n) - 1
+				else:
+					list.erase(have)
+				menu.carry.tell()
+				return
+
+
+func act(n: int) -> void:
+	var list := acts()
+	if n >= list.size():
+		return
+	var a: Dictionary = list[n]
+	if a.why != "":
+		menu.say(a.why)
+		return
+	var p := part()
+	var s := car.state
+	var c := car
+	var level := menu.level()
+	var odds := CarState.chance(level, a.level)
+	var name_: String = CarState.PARTS[p].n
+	if n == 0 or a.id == "salvage":
+		menu._tire(float(a.secs) * 0.6)
+	var points := 8.0 + 5.0 * float(a.level)
+	menu.labor(name_, float(a.secs) * lerpf(1.0, 0.55, level / 10.0), func():
+		var good := randf() < odds
+		match a.id:
+			"mend":
+				menu.carry.use("engine_parts")
+				if good:
+					var more := s.mend_engine(level)
+					menu.say("The engine is %d%% better." % roundi(more))
+					menu.learn(3.0 + a.level)
+				else:
+					menu.say("That spare part is ruined.")
+					menu.learn(1.0)
+			"salvage":
+				var got := s.salvage(level) if good else maxi(s.salvage(level) / 3, 1)
+				_hand(c, Items.make("engine_parts", {"n": got}))
+				menu.say("%d spare engine parts." % got)
+				menu.learn(menu._worth(s, "salvage", 30.0))
+			"tape":
+				menu.carry.use("duct_tape")
+				s.parts[p] = minf(s.good(p) + CarState.TAPE, CarState.TAPE_BEST)
+				s.touched = true
+				menu.learn(1.0)
+			"off":
+				if not good:
+					s.parts[p] = maxf(s.good(p) - randf_range(4.0, 16.0), 1.0)
+					s.touched = true
+					menu.say("It won't come off. The %s got worse." % name_.to_lower())
+					menu.learn(menu._worth(s, "try " + p, points * 0.15))
+				else:
+					c._drop_leaf(p)
+					var it := s.take_out(p)
+					menu.learn(menu._worth(s, "off " + p, points))
+					_hand(c, it)
+			"on":
+				var it := best(p)
+				if it.is_empty():
+					return
+				if not good:
+					if it.has("cond"):
+						it.cond = maxf(float(it.cond) - randi_range(4, 14), 1.0)
+					menu.say("It doesn't fit yet. Try again.")
+					menu.learn(menu._worth(s, "try " + p, points * 0.15))
+				else:
+					_take_from_lists(it)
+					s.put_in(p, it)
+					menu.learn(menu._worth(s, "on " + p, points))
+					bullet_noise("latch", c)
+		menu.cars.changed(s.id))
+
+
+func bullet_noise(which: String, c: Car) -> void:
+	menu.bullets.noise(which, c.global_position + Vector3.UP * 0.7, -6.0)
+
+
+## Into the hands if it isn't too heavy, or else on the ground beside the car.
+func _hand(c: Car, it: Dictionary) -> void:
+	if menu.carry.take(it):
+		menu.say("You have the %s." % Items.title(it).to_lower())
+	elif menu.searcher.stash != null:
+		menu.searcher.stash.put_down(it, menu.player.global_position + menu.player.global_basis.x * 0.7)
+		menu.say("Too heavy to carry. You put it on the ground.")
+
+
+# ------------------------------------------------------------------ how it looks
+
+func paint() -> void:
+	if car == null or not is_instance_valid(car):
+		return
+	var s := car.state
+	_title.text = car.title
+	_sub.text = "%s, %d hp   ·   %.1f of %d gallons   ·   battery %d%%   ·   your mechanics level: %d" % [String(CarCatalog.CLASSES[s.info()["class"]]).capitalize().replace("Heavy Duty", "Heavy-duty"),
+		s.info().hp, s.fuel, roundi(s.info().tank), roundi(s.charge * 100.0), menu.level()]
+	for c in _rows.get_children():
+		_rows.remove_child(c)
+		c.queue_free()
+	var from := clampi(picked - ROWS / 2, 0, maxi(order.size() - ROWS, 0))
+	for i in range(from, mini(from + ROWS, order.size())):
+		var on := i == picked
+		var line := PanelContainer.new()
+		line.add_theme_stylebox_override("panel", CarMenu.line_box(on, 12, 2))
+		line.set_meta("i", i)
+		var row := HBoxContainer.new()
+		line.add_child(row)
+		var name_ := CarMenu.label(row, 24, CarMenu.PICKED if on else CarMenu.PLAIN)
+		name_.text = CarState.PARTS[order[i]].n
+		name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var v: float = s.parts[order[i]]
+		var how := CarMenu.label(row, 24, CarMenu.PICKED if on else CarState.color_of(v))
+		how.text = "missing" if v < 0.0 else "flat" if v == 0.0 and order[i].begins_with("tire") else "%d%%" % roundi(v)
+		_rows.add_child(line)
+	var p := part()
+	var rule: Dictionary = CarState.PARTS[p]
+	_what.text = "%s   %s" % [rule.n, "missing" if not s.has(p) else "%d%%" % roundi(s.good(p))]
+	var need := s.level_for(p)
+	_needs.text = "Needs: %s.%s" % [", ".join(rule.tools.map(func(t): return String(Items.ALL[t].n).to_lower())),
+		"" if need == 0 else "   Best with mechanics level %d." % need]
+	var lines := []
+	var pad := EntryMenu._pad()
+	var list := acts()
+	for n in list.size():
+		var a: Dictionary = list[n]
+		var button: String = [["A", "Y"], ["E", "F"]][0 if pad else 1][n]
+		lines.append("%s   %s%s" % [button, a.text, ("   %d%%" % roundi(CarState.chance(menu.level(), a.level) * 100.0)) if a.why == "" and a.id != "tape" else ("\n      " + String(a.why)) if a.why != "" else ""])
+	_act.text = "\n".join(lines)
+	_hint.text = "%s   Close" % ("B" if pad else "Esc")
+	_top.queue_redraw()
+
+
+## The car from above, its nose to the left.
+func _draw_car() -> void:
+	if car == null or not is_instance_valid(car):
+		return
+	var s := car.state
+	var sh := CarCatalog.shape(s.kind)
+	var size_ := _top.size
+	var k := minf((size_.x - 40.0) / float(sh.long), (size_.y - 60.0) / float(sh.wide)) * 0.92
+	var o := Vector2((size_.x - float(sh.long) * k) * 0.5, size_.y * 0.5)
+	var half := float(sh.wide) * 0.5
+	# A piece from s0 to s1 along the car and x0 to x1 across it (left is down).
+	var piece := func(name_: String, s0: float, s1: float, x0: float, x1: float) -> void:
+		if not s.parts.has(name_):
+			return
+		var r := Rect2(o + Vector2(s0, -x1) * k, Vector2(s1 - s0, x1 - x0) * k).abs().grow(-1.5)
+		var v: float = s.parts[name_]
+		if v < 0.0:
+			_top.draw_rect(r, Color(0.5, 0.5, 0.5, 0.35), false, 1.5)
+		else:
+			_top.draw_rect(r, CarState.color_of(v))
+		if name_ == part():
+			_top.draw_rect(r.grow(4.0), Color.WHITE, false, 3.0)
+	_top.draw_rect(Rect2(o + Vector2(0, -half) * k, Vector2(float(sh.long), half * 2.0) * k), Color(0.16, 0.165, 0.17))
+	var c0: float = sh.s_cowl
+	var c1: float = sh.s_roof
+	var b0: float = sh.s_back
+	var b1: float = sh.s_glass
+	piece.call("hood", 0.28, c0 - 0.05, -half + 0.22, half - 0.22)
+	piece.call("engine", c0 * 0.36, c0 * 0.72, -0.24, 0.24)
+	piece.call("battery", c0 * 0.66, c0 * 0.90, 0.36, 0.60)
+	piece.call("windshield", c0, maxf(c1, c0 + 0.3) - 0.03, -half + 0.22, half - 0.22)
+	piece.call("back_glass", minf(b0 + 0.03, float(sh.long) - 0.40), maxf(b1, b0 + 0.25), -half + 0.24, half - 0.24)
+	piece.call("trunk", maxf(b1, b0 + 0.25) + 0.05, float(sh.long) - 0.24, -half + 0.22, half - 0.22)
+	piece.call("gas_tank", b0 - 0.75, b0 - 0.15, -0.42, 0.10)
+	piece.call("muffler", b0 - 0.75, b0 - 0.15, 0.20, 0.42)
+	piece.call("head_l", 0.03, 0.22, -half + 0.04, -half + 0.42)
+	piece.call("head_r", 0.03, 0.22, half - 0.42, half - 0.04)
+	piece.call("tail_l", float(sh.long) - 0.20, float(sh.long) - 0.03, -half + 0.04, -half + 0.42)
+	piece.call("tail_r", float(sh.long) - 0.20, float(sh.long) - 0.03, half - 0.42, half - 0.04)
+	var d: Array = sh.s_door
+	for n in d.size() - 1:
+		for side: String in ["l", "r"]:
+			var w := ("f" if n == 0 else "r") + side
+			var sg := -1.0 if side == "l" else 1.0
+			piece.call("door_" + w, d[n], float(d[n + 1]), sg * half, sg * (half - 0.13))
+			piece.call("win_" + w, float(d[n]) + 0.08, float(d[n + 1]) - 0.08, sg * (half - 0.15), sg * (half - 0.24))
+	for w: String in CarState.WHEELS:
+		var at := float(sh.axle) + (0.0 if w[0] == "f" else float(sh.base))
+		var sg := -1.0 if w[1] == "l" else 1.0
+		var r: float = sh.r
+		piece.call("tire_" + w, at - r, at + r, sg * (half + 0.03), sg * (half + 0.20))
+		piece.call("brake_" + w, at - r, at - 0.03, sg * (half + 0.24), sg * (half + 0.36))
+		piece.call("susp_" + w, at + 0.03, at + r, sg * (half + 0.24), sg * (half + 0.36))
+
+
+# ------------------------------------------------------------------ buttons
+
+func hear(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion:
+		if event.axis == JOY_AXIS_LEFT_Y:
+			if absf(event.axis_value) < 0.35:
+				_stick.y = 0
+			elif absf(event.axis_value) > 0.6 and _stick.y == 0:
+				_stick.y = 1
+				_go(1 if event.axis_value > 0.0 else -1)
+	elif event is InputEventScreenTouch or event is InputEventMouseButton:
+		if not event.pressed:
+			for line in _rows.get_children():
+				if (line as Control).get_global_rect().has_point(event.position):
+					if picked == int(line.get_meta("i")):
+						act(0)
+					else:
+						picked = line.get_meta("i")
+						paint()
+					return
+			if not get_global_rect().has_point(event.position):
+				menu.close()
+	elif event.is_action_pressed("menu_no"):
+		menu.close()
+	elif event.is_action_pressed("menu_other"):
+		act(1)
+	elif event.is_action_pressed("menu_yes"):
+		act(0)
+	elif event.is_action_pressed("menu_down"):
+		_go(1)
+	elif event.is_action_pressed("menu_up"):
+		_go(-1)
+	elif event.is_action_pressed("menu_right"):
+		_jump(1)
+	elif event.is_action_pressed("menu_left"):
+		_jump(-1)
+
+
+func _go(by: int) -> void:
+	picked = posmod(picked + by, order.size())
+	_show_place()
+	paint()
+
+
+## To the next side of the car.
+func _jump(by: int) -> void:
+	var firsts := []
+	for g: Array in GROUPS:
+		for p: String in g[1]:
+			if p in order:
+				firsts.append(order.find(p))
+				break
+	var now := 0
+	for k in firsts.size():
+		if picked >= firsts[k]:
+			now = k
+	picked = firsts[posmod(now + by, firsts.size())]
+	_show_place()
+	paint()
+
+
+## Opens what one has to look into.
+func _show_place() -> void:
+	var p := part()
+	if not car.state.locked:
+		car.swing("hood", p in ["engine", "battery", "hood"])
+		car.swing("trunk", p in ["trunk"] and CarCatalog.shape(car.state.kind).form != "pickup")

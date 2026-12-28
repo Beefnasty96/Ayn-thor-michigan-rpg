@@ -1,0 +1,566 @@
+class_name Cars
+extends Node3D
+## All cars around the player. Where they are parked comes with the tiles of the map (CarSpots). Far cars are only drawn,
+## many at once; those near by can also be bumped into; and the ones next to the player are real (Car). What was done to a
+## car is remembered until the game closes.
+
+const VIEW := 340.0                  ## cars are drawn up to here, meters
+const NEAR := 40.0                   ## and with everything on them up to here
+const SOLID := 65.0                  ## something to bump into up to here
+const LIVE := 8.5                    ## a real car up to here, farther ahead of somebody who drives
+const CELL := 100.0
+const TIRES := 32                    ## collision layer (bit) of the wheels of cars: only bullets ask for it
+const POSE_TIME := 1500              ## microseconds a frame for finding out how they stand
+
+var world: WorldStreamer
+var bullets: Bullets
+var player: Player
+var menu: CarMenu                    ## if there is one
+var carry: Carry
+var solid := ShaderMaterial.new()    ## for many cars at once
+var glass := ShaderMaterial.new()
+var plain := ShaderMaterial.new()    ## for single pieces: wheels, steering wheels
+var records := {}                    ## id -> see _add()
+var live := {}                       ## id -> Car
+var _cells := {}                     ## Vector2i -> {id: true}
+var _tiles := {}                     ## the tiles whose cars are here
+var _to_pose: Array = []             ## ids
+var _drawn := {}                     ## kind -> {"near", "shade", "far": MultiMeshInstance3D}
+var _bodies := {}                    ## id -> StaticBody3D
+var _anchor := Vector2.INF           ## world place the drawn ones are measured from
+var _seen_from := Vector2.INF
+var _stale := true
+var _timer := 0.0
+var _again := 0
+var _tasks := {}                     ## task id -> kind being built
+var _thrown := []                    ## zombies in the air: [zombie, velocity]
+var _gave := false                   ## the first car was made a good one
+var no_gift := false
+var _noise: Texture2D
+
+
+func setup(world_: WorldStreamer, bullets_: Bullets, player_: Player) -> void:
+	world = world_
+	bullets = bullets_
+	player = player_
+	_noise = world.assets.water_material.get_shader_parameter("detail_noise")
+	solid.shader = preload("res://shaders/car.gdshader")
+	glass.shader = preload("res://shaders/car_glass.gdshader")
+	plain.shader = solid.shader
+	for m: ShaderMaterial in [solid, glass, plain]:
+		m.set_shader_parameter("detail_noise", _noise)
+	plain.set_shader_parameter("alone", true)
+	world.origin_shifted.connect(_shift)
+
+
+func _shift(by: Vector3) -> void:
+	for id: String in _bodies:
+		(_bodies[id] as Node3D).position -= by
+	for kind: String in _drawn:
+		for n: MultiMeshInstance3D in _drawn[kind].values():
+			n.position -= by
+
+
+static func world_of(k: Vector2i, at: Vector2) -> Vector2:
+	return Vector2(k.x * 1000.0 + at.x, (k.y + 1) * 1000.0 - at.y)
+
+
+# ------------------------------------------------------------------ which cars there are
+
+func _process(delta: float) -> void:
+	if world == null:
+		return
+	_collect()
+	_pose_some()
+	_fly(delta)
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	_timer = 0.15
+	_tiles_come_and_go()
+	var here := world.to_world(player.global_position)
+	_wake(here)
+	_make_solid(here)
+	if _stale or here.distance_to(_seen_from) > 10.0:
+		_draw_all(here)
+
+
+func _tiles_come_and_go() -> void:
+	for k: Vector2i in _tiles.keys():
+		if not world._loaded.has(k) or (world._loaded[k].get("cars", []) as Array).is_empty():
+			for id: String in _tiles[k]:
+				var r: Dictionary = records.get(id, {})
+				if not r.is_empty() and not live.has(id) and not (r.state != null and r.state.touched):
+					_remove(id)
+			_tiles.erase(k)
+			_stale = true
+	for k: Vector2i in world._loaded:
+		if _tiles.has(k) or (world._loaded[k].get("cars", []) as Array).is_empty():
+			continue
+		var ids := []
+		for item: Dictionary in world._loaded[k].cars:
+			ids.append(item.id)
+			if not records.has(item.id):
+				_add(item.id, item.kind, item.look, item.how, item.get("home", ""), world_of(k, item.at), item.yaw)
+		_tiles[k] = ids
+	# Those whose ground wasn't there yet: again from time to time.
+	_again -= 1
+	if _to_pose.is_empty() and _again < 0:
+		_again = 12
+		for id: String in records:
+			if records[id].basis == null:
+				_to_pose.append(id)
+
+
+## w: place in the world, y: height, basis: how it stands (null until the ground there is known), home: the building its
+## key may be in.
+func _add(id: String, kind: String, look: int, how: String, home: String, w: Vector2, yaw: float) -> Dictionary:
+	var r := {"id": id, "kind": kind, "look": look, "how": how, "home": home, "w": w, "yaw": yaw, "y": 0.0, "basis": null, "state": null, "asked": false}
+	records[id] = r
+	_put_in_cell(r)
+	_to_pose.append(id)
+	return r
+
+
+func _cell(w: Vector2) -> Vector2i:
+	return Vector2i((w / CELL).floor())
+
+
+func _put_in_cell(r: Dictionary) -> void:
+	var c := _cell(r.w)
+	r["cell"] = c
+	if not _cells.has(c):
+		_cells[c] = {}
+	_cells[c][r.id] = true
+
+
+func _remove(id: String) -> void:
+	var r: Dictionary = records[id]
+	(_cells[r.cell] as Dictionary).erase(id)
+	if (_cells[r.cell] as Dictionary).is_empty():
+		_cells.erase(r.cell)
+	records.erase(id)
+	if _bodies.has(id):
+		_bodies[id].queue_free()
+		_bodies.erase(id)
+	_stale = true
+
+
+## Everything within `far` meters of a place in the world.
+func around(w: Vector2, far: float) -> Array:
+	var out := []
+	var lo := _cell(w - Vector2(far, far))
+	var up := _cell(w + Vector2(far, far))
+	for y in range(lo.y, up.y + 1):
+		for x in range(lo.x, up.x + 1):
+			for id: String in _cells.get(Vector2i(x, y), {}):
+				var r: Dictionary = records[id]
+				if w.distance_squared_to(r.w) < far * far:
+					out.append(r)
+	return out
+
+
+func state_of(r: Dictionary) -> CarState:
+	if r.state == null:
+		r.state = CarState.found(r.id, r.kind, r.look, r.how)
+	return r.state
+
+
+## The nearest first, a few each frame: on what ground they stand, and in what shape they are.
+func _pose_some() -> void:
+	if _to_pose.is_empty():
+		return
+	var here := world.to_world(player.global_position)
+	if Engine.get_process_frames() % 30 == 0 or _to_pose.size() < 4:
+		_to_pose = _to_pose.filter(func(id): return records.has(id))
+		_to_pose.sort_custom(func(a, b): return here.distance_squared_to(records[a].w) > here.distance_squared_to(records[b].w))
+	var from := Time.get_ticks_usec()
+	while not _to_pose.is_empty() and Time.get_ticks_usec() - from < POSE_TIME:
+		var id: String = _to_pose.pop_back()
+		if records.has(id) and records[id].basis == null and _stand(records[id]):
+			state_of(records[id])
+			_stale = true
+
+
+## False if the ground isn't there (yet), or the place is no good.
+func _stand(r: Dictionary) -> bool:
+	var s := CarCatalog.shape(r.kind)
+	var f := Vector2(-sin(r.yaw), cos(r.yaw))
+	var side := Vector2(f.y, -f.x)
+	var half := float(s.wide) * 0.5 - 0.15
+	var front := float(s.long) * 0.5 - float(s.axle)
+	var rear := front - float(s.base)
+	var h := PackedFloat32Array()
+	for q: Vector2 in [Vector2(-half, front), Vector2(half, front), Vector2(-half, rear), Vector2(half, rear)]:
+		var g := world.surface_at(r.w + side * q.x + f * q.y, INF)
+		if g.is_empty():
+			return false
+		h.append(float(g[0]))
+	var wet := world.water_at(r.w)
+	if not wet.is_empty() and float(wet[0]) > minf(minf(h[0], h[1]), minf(h[2], h[3])) + 0.15 and not (r.state != null and r.state.touched):
+		_remove(r.id)
+		return false
+	var fwd := Vector3(f.x, 0, -f.y) * float(s.base) + Vector3.UP * ((h[0] + h[1] - h[2] - h[3]) * 0.5)
+	var right := Vector3(side.x, 0, -side.y) * half * 2.0 + Vector3.UP * ((h[1] + h[3] - h[0] - h[2]) * 0.5)
+	var up := right.cross(fwd).normalized()
+	fwd = fwd.normalized()
+	r.basis = Basis(fwd.cross(up), up, -fwd)
+	var mid := -(front + rear) * 0.5         # from the middle between the axles to the middle of the car
+	r.y = (h[0] + h[1] + h[2] + h[3]) * 0.25 + fwd.y * mid
+	return true
+
+
+# ------------------------------------------------------------------ drawing them
+
+func _collect() -> void:
+	for t: int in _tasks.keys():
+		if WorkerThreadPool.is_task_completed(t):
+			WorkerThreadPool.wait_for_task_completion(t)
+			_tasks.erase(t)
+			_stale = true
+
+
+func _exit_tree() -> void:
+	for t: int in _tasks:
+		WorkerThreadPool.wait_for_task_completion(t)
+
+
+## Is the model of a kind there? If not, somebody starts making it.
+func _model(kind: String) -> bool:
+	if CarMaker.is_built(kind):
+		return true
+	if not _tasks.values().has(kind):
+		_tasks[WorkerThreadPool.add_task(func(): CarMaker.of(kind), true)] = kind
+	return false
+
+
+## Gives the meshes of a kind their materials.
+func dress(kind: String) -> Dictionary:
+	var m := CarMaker.of(kind)
+	for part: String in ["near", "shade", "far"]:
+		var mesh: ArrayMesh = m[part]
+		if mesh.surface_get_material(0) == null:
+			mesh.surface_set_material(0, solid)
+			if mesh.get_surface_count() > 1:
+				mesh.surface_set_material(1, glass)
+	return m
+
+
+func _nodes(kind: String) -> Dictionary:
+	if not _drawn.has(kind):
+		var m := dress(kind)
+		var set_ := {}
+		for part: String in ["near", "shade", "far"]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.use_custom_data = true
+			mm.mesh = m[part]
+			var n := MultiMeshInstance3D.new()
+			n.multimesh = mm
+			n.cast_shadow = {"near": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "shade": GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
+				"far": GeometryInstance3D.SHADOW_CASTING_SETTING_ON}[part]
+			add_child(n)
+			set_[part] = n
+		_drawn[kind] = set_
+	return _drawn[kind]
+
+
+func _draw_all(here: Vector2) -> void:
+	_stale = false
+	_seen_from = here
+	_anchor = here
+	var lists := {}                          # kind -> [near, far]: buffers
+	for r: Dictionary in around(here, VIEW):
+		if r.basis == null or live.has(r.id):
+			continue
+		if not _model(r.kind):
+			continue
+		if not lists.has(r.kind):
+			lists[r.kind] = [PackedFloat32Array(), PackedFloat32Array()]
+		var d: Vector2 = r.w - here
+		var b: Basis = r.basis
+		var look := state_of(r).shows()
+		var c: Color = look[0]
+		var u: Color = look[1]
+		(lists[r.kind][0 if d.length_squared() < NEAR * NEAR else 1] as PackedFloat32Array).append_array(PackedFloat32Array([
+			b.x.x, b.y.x, b.z.x, d.x, b.x.y, b.y.y, b.z.y, r.y, b.x.z, b.y.z, b.z.z, -d.y, c.r, c.g, c.b, c.a, u.r, u.g, u.b, u.a]))
+	var at := world.to_scene(here, 0.0)
+	for kind: String in _drawn:
+		if not lists.has(kind):
+			for n: MultiMeshInstance3D in _drawn[kind].values():
+				n.multimesh.instance_count = 0
+				n.visible = false
+	for kind: String in lists:
+		var set_ := _nodes(kind)
+		for part: String in set_:
+			var buffer: PackedFloat32Array = lists[kind][1 if part == "far" else 0]
+			var n: MultiMeshInstance3D = set_[part]
+			n.visible = not buffer.is_empty()
+			n.position = at
+			if n.multimesh.instance_count != buffer.size() / 20:
+				n.multimesh.instance_count = buffer.size() / 20
+			if not buffer.is_empty():
+				n.multimesh.buffer = buffer
+
+
+# ------------------------------------------------------------------ near by
+
+func _wake(here: Vector2) -> void:
+	var fast := 0.0
+	var ahead := here
+	var driven := player.vehicle as Car
+	if player.vehicle != null:
+		var v := player.vehicle.linear_velocity
+		fast = v.length()
+		ahead += Vector2(v.x, -v.z) * 0.35
+	var reach := LIVE + minf(fast * 0.45, 22.0)
+	for id: String in live.keys():
+		var c: Car = live[id]
+		var w := world.to_world(c.global_position)
+		var far := w.distance_to(ahead)
+		if c.rider != null or c.running or c.honking or not c.freeze and world.has_surface(w):
+			if c.running and c.rider == null and w.distance_to(here) > 220.0:
+				c.stop_engine()
+			continue
+		if menu != null and menu.car == c:
+			continue
+		if far > reach + 5.0:
+			_sleep(c)
+	for r: Dictionary in around(ahead, reach + 1.0):
+		if live.has(r.id) or r.basis == null or not _model(r.kind):
+			continue
+		make_live(r)
+	# Whatever something fast is about to hit has to be free to move.
+	if fast > 2.5:
+		var mine := player.vehicle.global_position
+		for id: String in live:
+			var c: Car = live[id]
+			if c != driven and c.freeze and not c._waiting and c.global_position.distance_to(mine) < 5.5 + fast * 0.30:
+				c.freeze = false
+				c._still = -0.6
+				c.state.touched = true
+
+
+func make_live(r: Dictionary) -> Car:
+	if live.has(r.id):
+		return live[r.id]
+	dress(r.kind)
+	var c := Car.new()
+	c.name = "Car_" + String(r.id).replace(":", "_").replace(".", "_")
+	c.make(state_of(r), self)
+	c.bullets = bullets
+	c.setup(world)
+	c.freeze = true
+	add_child(c)
+	c.global_transform = Transform3D(r.basis, world.to_scene(r.w, r.y))
+	live[r.id] = c
+	c.said.connect(func(what: String):
+		if player.vehicle == c or menu != null and menu.car == c:
+			player.said.emit(what))
+	if _bodies.has(r.id):
+		_bodies[r.id].queue_free()
+		_bodies.erase(r.id)
+	_stale = true
+	return c
+
+
+## Back to a car that is only drawn.
+func _sleep(c: Car) -> void:
+	var id := c.state.id
+	var r: Dictionary = records[id]
+	(_cells[r.cell] as Dictionary).erase(id)
+	r.w = world.to_world(c.global_position)
+	r.y = c.global_position.y
+	r.yaw = c.heading()
+	r.basis = c.global_basis.orthonormalized()
+	_put_in_cell(r)
+	live.erase(id)
+	c.queue_free()
+	_stale = true
+
+
+func _make_solid(here: Vector2) -> void:
+	for id: String in _bodies.keys():
+		if not records.has(id) or here.distance_to(records[id].w) > SOLID + 15.0:
+			_bodies[id].queue_free()
+			_bodies.erase(id)
+	var more := 6
+	for r: Dictionary in around(here, SOLID):
+		if more <= 0:
+			break
+		if _bodies.has(r.id) or live.has(r.id) or r.basis == null:
+			continue
+		more -= 1
+		var body := StaticBody3D.new()
+		for s: Shape3D in Car.shapes_of(r.kind):
+			var cs := CollisionShape3D.new()
+			cs.shape = s
+			body.add_child(cs)
+		body.set_meta("car", r.id)
+		body.add_child(Car.tires_of(r.kind, r.id))
+		body.transform = Transform3D(r.basis, world.to_scene(r.w, r.y))
+		add_child(body)
+		_bodies[r.id] = body
+
+
+# ------------------------------------------------------------------ what happens to them
+
+## The car something ran into or a bullet hit, or "".
+static func id_of(collider: Object) -> String:
+	if collider is Car:
+		return (collider as Car).state.id
+	return collider.get_meta("car", "") if collider != null else ""
+
+
+## A bullet (or an axe) hit a car at `at`, flying along `way`. hard: 1 for a pistol.
+func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
+	var r: Dictionary = records.get(id_of(collider), {})
+	if r.is_empty():
+		return
+	var s := state_of(r)
+	var node := collider as Node3D
+	var p := node.to_local(at)
+	var sh := CarCatalog.shape(r.kind)
+	var from_front := p.z + float(sh.long) * 0.5
+	var side := "l" if p.x < 0.0 else "r"
+	var out := []
+	s.touched = true
+	var belt := lerpf(sh.cowl, sh.deck, clampf((from_front - float(sh.s_cowl)) / (float(sh.s_glass) - float(sh.s_cowl)), 0.0, 1.0))
+	if p.y > belt + 0.03 and from_front > float(sh.s_cowl) - 0.05:
+		var which := ""
+		if absf(p.x) < float(sh.wide) * 0.5 - 0.26 and from_front < float(sh.s_roof):
+			which = "windshield"
+		elif absf(p.x) < float(sh.wide) * 0.5 - 0.26 and from_front > float(sh.s_back):
+			which = "back_glass"
+		elif from_front < float(sh.s_door[1]):
+			which = "win_f" + side
+		else:
+			which = "win_r" + side
+		if s.has(which) and p.y < float(sh.high) - 0.12:
+			out = s.hurt(which, 60.0 * hard)
+	else:
+		for k in 2:
+			var axle := float(sh.axle) + (float(sh.base) if k == 1 else 0.0)
+			if Vector2(from_front - axle, p.y - float(sh.r)).length() < float(sh.r) and absf(p.x) > float(sh.wide) * 0.5 - 0.35:
+				out = s.hurt("tire_%s%s" % ["f" if k == 0 else "r", side], 100.0 * hard)
+		if out.is_empty():
+			if from_front < 0.35:
+				if absf(p.x) > float(sh.wide) * 0.22 and p.y > float(sh.nose) - 0.35:
+					out = s.hurt("head_" + side, 100.0)
+				else:
+					s.hurt("engine", 5.0 * hard)
+			elif from_front < float(sh.s_cowl):
+				s.hurt("hood", 5.0 * hard)
+				s.hurt("engine", 3.0 * hard)
+			elif from_front > float(sh.long) - 0.25:
+				if absf(p.x) > float(sh.wide) * 0.28:
+					out = s.hurt("tail_" + side, 100.0)
+				else:
+					s.hurt("trunk", 6.0 * hard)
+			elif from_front < float(sh.s_door[-1]):
+				s.hurt("door_%s%s" % ["f" if from_front < float(sh.s_door[1]) else "r", side], 7.0 * hard)
+			else:
+				s.hurt("gas_tank", 12.0 * hard)
+	if "glass" in out:
+		bullets.noise("glass", at, 0.0)
+		bullets.puff(at, -way.normalized(), Color(0.75, 0.82, 0.85), 18, 2.5)
+	elif "lamp" in out:
+		bullets.noise("bits", at, 0.0)
+	elif "flat" in out:
+		bullets.noise("shot", at, -18.0)
+	if live.has(r.id):
+		(live[r.id] as Car).refresh()
+	_stale = true
+
+
+## Something about a parked car changed.
+func changed(id: String) -> void:
+	if live.has(id):
+		(live[id] as Car).refresh()
+	_stale = true
+
+
+## Hit by a car: they fly a little way.
+func throw(z: ZombieShow, v: Vector3) -> void:
+	_thrown.append([z, Vector3(v.x, 0, v.z).limit_length(16.0)])
+
+
+func _fly(delta: float) -> void:
+	for i in range(_thrown.size() - 1, -1, -1):
+		var z: Variant = _thrown[i][0]
+		var v: Vector3 = _thrown[i][1]
+		if not is_instance_valid(z) or v.length() < 0.4:
+			_thrown.remove_at(i)
+			continue
+		var from: Vector3 = z.global_position + Vector3.UP * 0.6
+		var skip := []
+		if player.vehicle != null:
+			skip.append(player.vehicle.get_rid())
+		if not bullets.ray(from, from + v * delta + v.normalized() * 0.3, skip).is_empty():
+			_thrown.remove_at(i)
+			continue
+		z.global_position += v * delta
+		var g := world.surface_at(world.to_world(z.global_position), z.global_position.y + 0.8)
+		if not g.is_empty() and absf(float(g[0]) - z.global_position.y) < 1.2:
+			z.global_position.y = lerpf(z.global_position.y, g[0], 0.5)
+		_thrown[i][1] = v * exp(-delta * 3.2)
+
+
+## The cars whose keys are in a building ("i_j_n" as in WorldStreamer._interiors).
+func keys_in(building: String) -> Array:
+	var out := []
+	for r: Dictionary in around(world.to_world(player.global_position), 160.0):
+		if r.home == building and building != "" and state_of(r).key_at == "house":
+			out.append(r)
+	return out
+
+
+# ------------------------------------------------------------------ the first car, and more
+
+## Whoever starts the game finds one car near by that runs, with the key in it and the tools to look after it.
+func gift(here: Vector2) -> Car:
+	if _gave:
+		return null
+	var best := {}
+	for r: Dictionary in around(here, 180.0):
+		if r.basis != null and r.how in ["house", "lot", "street", "road"] and not live.has(r.id) and (best.is_empty() or here.distance_to(r.w) < here.distance_to(best.w)):
+			best = r
+	if best.is_empty():
+		return null
+	_gave = true
+	var s := state_of(best)
+	make_good(s)
+	_stale = true
+	return make_live(best)
+
+
+static func make_good(s: CarState) -> void:
+	for p: String in s.parts:
+		s.parts[p] = maxf(s.parts[p], 72.0)
+	s.fuel = float(s.info().tank) * 0.6
+	s.charge = 0.9
+	s.locked = false
+	s.key_at = "ignition"
+	s.key_in = true
+	s.dents = [0.0, 0.0, 0.0, 0.0]
+	s.rust = minf(s.rust, 0.15)
+	s.blood = 0.0
+	s.glove = s.glove.filter(func(it): return it.id != "car_key")
+	s.trunk = [Items.make("screwdriver"), Items.make("wrench"), Items.make("lug_wrench"), Items.make("jack"), Items.make("gas_can", {"fuel": 2.5}),
+		Items.make("tire", {"class": s.info()["class"], "cond": 80}), Items.make("duct_tape", {"n": 2})]
+	s.touched = true
+
+
+## Puts a car somewhere, for tests and for the start in places without any.
+func put(kind: String, look: int, w: Vector2, yaw: float, how := "house") -> Car:
+	var id := "put:%d" % records.size()
+	while records.has(id):
+		id += "+"
+	var r := _add(id, kind, look, how, "", w, yaw)
+	CarMaker.of(kind)
+	if not _stand(r):
+		if records.has(id):
+			_remove(id)
+		return null
+	return make_live(r)

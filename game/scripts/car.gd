@@ -1,0 +1,857 @@
+class_name Car
+extends Vehicle
+## A car one can walk around, work on and drive. Cars (the manager) makes one of these out of a parked car when somebody
+## comes near, and turns it back when they leave. What is true of it is in `state` (CarState); this is how it moves,
+## sounds and shows.
+
+const THIRST := 5.0                  ## cars use so many times the gas they really would, or one tank would do for good
+const IDLE_GPH := 1.6                ## gallons an hour standing still
+const LAMPS := 1.0 / 1500.0          ## of the battery, a second, with the engine off
+const CHARGING := 1.0 / 240.0
+const CRANK := 1.05                  ## seconds one try to start takes
+const KILLS := 9.0                   ## m/s: a zombie hit faster than this dies, 20 mph
+const BREAKS := 3.6                  ## and this breaks its legs
+
+signal said(what: String)
+signal banged(dv: float)            ## speed it lost in one blow, m/s
+signal broke(what: String)
+
+var state: CarState
+var cars: Cars
+var bullets: Bullets
+var running := false
+var cranking := 0.0                  ## seconds until this try is over
+var lights := false
+var honking := false
+var half := 0.9                      ## half as wide as it is
+var long := 4.5
+var high := 1.4
+var rpm := 0.0
+var gear := 1
+
+var _show: MultiMesh
+var _wheel_nodes: Array[MeshInstance3D] = []
+var _steering: Node3D
+var _steer_at := Transform3D.IDENTITY
+var _pose_: RowPose
+var _first := true
+var _lamp: SpotLight3D
+var _motor: AudioStreamPlayer3D
+var _tires: AudioStreamPlayer3D
+var _horn: AudioStreamPlayer3D
+var _was := Vector3.ZERO             ## velocity after the last step
+var _crash_wait := 0.0
+var _shown := []
+var _hit := {}                       ## zombie -> seconds until it can be hit again
+var _turned := 0.0
+var _r := 0.3
+var _limp := 0.0
+var _doors := {}                     ## what stands open: name -> {"node", "at", "to", "axis"}
+
+
+func make(s: CarState, manager: Cars) -> void:
+	state = s
+	cars = manager
+	var i := s.info()
+	var sh := CarCatalog.shape(s.kind)
+	title = s.title()
+	long = sh.long
+	half = float(sh.wide) * 0.5
+	high = sh.high
+	_r = sh.r
+	wheelbase = sh.base
+	travel = 0.20 if float(sh.low) < 0.3 else 0.26
+	rear_handbrake = true
+	shows_player = true
+	look_back = 1.6
+	set("belted", true)              # (once Vehicle has them, see Player.health)
+	set("shelters", true)
+	hold_view = 0.8
+	step_off = half + 0.55
+	reach = 1.25
+	max_steer = deg_to_rad(33)
+	top_speed = float(i.top) * CarCatalog.MPH
+	power = float(i.hp) * CarCatalog.HP * 0.82
+	grip_dirt = 0.46 + 0.34 * float(i.rough)
+	chase = Vector3(0, high * 0.80 + 0.25, long * 0.95 + 2.3)
+	var hips := CarMaker.seat_of(s.kind, 0)
+	seat = Vector3(hips.x, 0.0, hips.z)
+	eye = Vector3(hips.x, minf(hips.y + 0.66, high - 0.17), hips.z - 0.06)
+	center_of_mass = Vector3(0, lerpf(_r, float(sh.cowl), 0.36), 0)
+	for k in 4:
+		var w := Wheel.new()
+		w.radius = _r
+		w.steers = k < 2
+		w.driven = i.driven == "4" or (i.driven == "f") == (k < 2)
+		wheels.append(w)
+	refresh()
+
+
+## Everything that follows from the state of its parts: how it is sprung, holds the road, pulls and stops.
+func refresh() -> void:
+	var i := state.info()
+	var sh := CarCatalog.shape(state.kind)
+	mass = float(i.mass) + state.weight_in() * CarCatalog.KG
+	drive_force = mass * clampf(2.6 + float(i.hp) / float(i.mass) * 17.0, 3.4, 6.2) * state.power()
+	power = float(i.hp) * CarCatalog.HP * 0.82 * state.power()
+	brake_force = mass * 9.0
+	corner_g = 7.6
+	var g := 9.8 * gravity_scale
+	var front := float(sh.axle) - long * 0.5
+	var rear := front + float(sh.base)
+	var share := clampf((rear - center_of_mass.z) / float(sh.base), 0.3, 0.7)
+	for k in 4:
+		var wh := wheels[k]
+		var name_: String = CarState.WHEELS[k]
+		var load := mass * g * (share if k < 2 else 1.0 - share) * 0.5
+		var sag := travel * 0.5
+		var good := state.ride(name_)
+		wh.spring = load / sag
+		wh.damping = 2.0 * lerpf(0.10, 0.42, good) * sqrt(wh.spring * load / g)
+		wh.grip = state.grip(name_)
+		wh.brake = state.brakes(name_)
+		var tire: float = state.parts.get("tire_" + name_, -1.0)
+		wh.radius = _r if tire > 0.0 else _r * (0.86 if tire == 0.0 else 0.62)
+		wh.mount = Vector3((-1.0 if k % 2 == 0 else 1.0) * CarMaker.track_of(state.kind), _r + travel - sag, front if k < 2 else rear)
+		if wh.drop == 0.0:
+			wh.drop = travel - sag
+	if is_inside_tree():
+		_look_right(true)
+
+
+func _ready() -> void:
+	super()
+	add_to_group("vehicles")
+	add_to_group("cars")
+	collision_mask = 1 | FenceKit.OPEN_LAYER
+	for shape: ConvexPolygonShape3D in shapes_of(state.kind):
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		add_child(cs)
+	add_child(tires_of(state.kind, state.id))
+	var m := CarMaker.of(state.kind)
+	_show = _one(m.near)
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = _show
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	# Its shadow comes from the plain model: nothing on the body itself can flicker then.
+	var shade := MultiMeshInstance3D.new()
+	shade.multimesh = _one(m.shade)
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	add_child(shade)
+	for k in 4:
+		var w := MeshInstance3D.new()
+		w.mesh = m.wheel
+		w.material_override = cars.plain
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(w)
+		_wheel_nodes.append(w)
+	_steer_at = CarMaker.wheel_of(state.kind)
+	_steering = Node3D.new()
+	add_child(_steering)
+	var ring := MeshInstance3D.new()
+	ring.mesh = CarMaker.piece(state.kind, [CarMaker.STEERING], _steer_at.origin)
+	ring.material_override = cars.plain
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_steering.add_child(ring)
+	_steering.position = _steer_at.origin
+	_look_right(true)
+	_animate(0.0)
+
+
+## A mesh as one of many: only those have custom data.
+static func _one(mesh: Mesh) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D.IDENTITY)
+	mm.set_instance_color(0, Color.WHITE)
+	mm.set_instance_custom_data(0, Color(0, 0, 0, 0))
+	return mm
+
+
+## Hull of the body and of the cabin, for one kind. Shared.
+static var _shapes := {}
+static func shapes_of(kind: String) -> Array:
+	if not _shapes.has(kind):
+		var s := CarCatalog.shape(kind)
+		var l: float = float(s.long) * 0.5
+		var w: float = float(s.wide) * 0.5 - 0.03
+		var low := float(s.low) + 0.07
+		var body := ConvexPolygonShape3D.new()
+		var p := PackedVector3Array()
+		var top_front: float = s.nose
+		var top_back := maxf(s.tail, 0.0)
+		for side: float in [-1.0, 1.0]:
+			p.append_array([Vector3(side * (w - 0.05), low, -l + float(s.axle) - 0.1), Vector3(side * (w - 0.05), low, l - 0.75), Vector3(side * (w - 0.08), low + 0.18, -l), Vector3(side * (w - 0.08), low + 0.18, l),
+				Vector3(side * w, low + 0.25, -l + 0.4), Vector3(side * w, low + 0.25, l - 0.4), Vector3(side * (w - 0.10), top_front, -l + 0.05), Vector3(side * (w - 0.06), s.cowl, float(s.s_cowl) - l),
+				Vector3(side * (w - 0.06), s.deck, float(s.s_glass) - l), Vector3(side * (w - 0.10), top_back, l - 0.03)])
+		body.points = p
+		var cabin := ConvexPolygonShape3D.new()
+		p = PackedVector3Array()
+		for side: float in [-1.0, 1.0]:
+			p.append_array([Vector3(side * (w - 0.06), float(s.cowl) - 0.1, float(s.s_cowl) - l), Vector3(side * (w - 0.06), float(s.deck) - 0.1, float(s.s_glass) - l),
+				Vector3(side * (w - 0.22), float(s.high) - 0.02, float(s.s_roof) - l), Vector3(side * (w - 0.22), float(s.high) - 0.02, float(s.s_back) - l)])
+		cabin.points = p
+		_shapes[kind] = [body, cabin]
+	return _shapes[kind]
+
+
+## The wheels, for bullets only: the body stands clear of the ground without them.
+static func tires_of(kind: String, id: String) -> StaticBody3D:
+	var s := CarCatalog.shape(kind)
+	var body := StaticBody3D.new()
+	body.name = "Tires"
+	body.collision_layer = Cars.TIRES
+	body.collision_mask = 0
+	body.set_meta("car", id)
+	var disc := CylinderShape3D.new()
+	disc.radius = float(s.r) - 0.02
+	disc.height = 0.24
+	for k in 4:
+		var cs := CollisionShape3D.new()
+		cs.shape = disc
+		cs.rotation.z = PI * 0.5
+		cs.position = Vector3((float(s.wide) * 0.5 - 0.14) * (-1.0 if k % 2 == 0 else 1.0), s.r, float(s.axle) - float(s.long) * 0.5 + (float(s.base) if k > 1 else 0.0))
+		body.add_child(cs)
+	return body
+
+
+## From the side of the body, not from its middle.
+func gap(p: Vector3) -> float:
+	var q := to_local(p)
+	if q.y < -1.6 or q.y > high + 0.6:
+		return INF
+	return Vector2(maxf(absf(q.x) - half, 0.0), maxf(absf(q.z) - long * 0.5, 0.0)).length()
+
+
+func offer() -> String:
+	return title
+
+
+func approach(who: Player) -> void:
+	if cars.menu != null:
+		cars.menu.open(self)
+	else:
+		who.get_on(self)
+
+
+func step_offs() -> Array:
+	var z := seat.z
+	return [Vector3(-step_off, 0, z), Vector3(step_off, 0, z), Vector3(-step_off, 0, z + 1.2), Vector3(step_off, 0, z + 1.2), Vector3(0, 0, long * 0.5 + 0.7), Vector3(0, 0, -long * 0.5 - 0.7)]
+
+
+func mount_rider(who: Node3D) -> void:
+	super(who)
+	state.touched = true
+	_was = linear_velocity
+	if who is Player:
+		add_collision_exception_with(who as Player)
+	noise("door", -8.0)
+	shut_all()
+
+
+func release_rider() -> void:
+	if rider is Player:
+		remove_collision_exception_with(rider as Player)
+	super()
+	honking = false
+	cranking = 0.0
+	# The key goes along, unless the engine is left running.
+	if state.key_in and not running and cars.carry != null and cars.carry.take(CarLoot.key(state)):
+		state.key_in = false
+		state.key_at = "found"
+	if is_instance_valid(_pose_):
+		_pose_.queue_free()
+	_pose_ = null
+	noise("door", -8.0)
+
+
+# ------------------------------------------------------------------ engine
+
+## Can it be started? "" for yes.
+func why_not() -> String:
+	if not state.key_in and not state.wired:
+		return "no key"
+	if not state.has("battery") or state.charge < 0.04:
+		return "battery"
+	return ""
+
+
+## The key is turned, or the wires are held together.
+func start() -> void:
+	if running or cranking > 0.0:
+		return
+	match why_not():
+		"no key":
+			said.emit("You have no key for this car. Hotwire it, or look for the key.")
+			return
+		"battery":
+			bullets.noise("dry", to_global(_steer_at.origin), -6.0)
+			said.emit("There is no battery in it." if not state.has("battery") else "Click. The battery is dead.")
+			return
+	state.touched = true
+	state.charge = maxf(state.charge - CarState.START, 0.0)
+	cranking = CRANK
+	_sound_on()
+	_motor.stream = CarSound.get_sound("starter")
+	_motor.pitch_scale = lerpf(0.72, 1.0, clampf(state.charge * 2.5, 0.0, 1.0))
+	_motor.volume_db = -7.0
+	_motor.play()
+
+
+func _cranked() -> void:
+	_motor.stop()
+	if state.fuel <= 0.0:
+		said.emit("It turns over but doesn't start. The tank is empty.")
+	elif randf() < state.start_chance():
+		_run(true)
+	else:
+		said.emit("It doesn't start. Try again." if state.start_chance() > 0.12 else "The engine is worn out. It hardly turns.")
+
+
+func _run(on: bool) -> void:
+	running = on
+	rpm = 900.0 if on else 0.0
+	if on:
+		_sound_on()
+		_motor.stream = CarSound.get_sound("engine%d" % int(state.info().cyl))
+		_motor.play()
+	elif _motor != null:
+		_motor.stop()
+	_look_right(true)
+
+
+func stop_engine() -> void:
+	if running:
+		_run(false)
+		noise("dry", -14.0)
+
+
+func toggle_engine() -> void:
+	if running:
+		stop_engine()
+	else:
+		start()
+
+
+## As toggle_engine(), with the key if somebody carries it.
+func toggle_engine_with(carry: Carry) -> void:
+	if not running and not state.key_in and carry.key_for(state.id):
+		for it: Dictionary in carry.list:
+			if it.id == "car_key" and it.car == state.id:
+				carry.drop(it)
+				break
+		state.key_in = true
+	toggle_engine()
+
+
+func toggle_lights() -> void:
+	lights = not lights
+	bullets.noise("lamp", global_position + Vector3.UP, -10.0)
+	if lights and (not state.has("battery") or state.charge <= 0.0) and not running:
+		said.emit("The lights stay dark. The battery is dead.")
+	state.touched = true
+	_look_right(true)
+
+
+## Do the lights really burn?
+func shining() -> bool:
+	return lights and state.has("battery") and (state.charge > 0.0 or running)
+
+
+func _sound_on() -> void:
+	if _motor != null:
+		return
+	_motor = _speaker(-long * 0.32, 7.0)
+	_tires = _speaker(0.0, 6.0)
+	_tires.stream = CarSound.get_sound("screech")
+	_horn = _speaker(-long * 0.4, 16.0)
+	_horn.stream = CarSound.get_sound("horn")
+
+
+func _speaker(z: float, size: float) -> AudioStreamPlayer3D:
+	var a := AudioStreamPlayer3D.new()
+	a.unit_size = size
+	a.max_distance = 260.0
+	a.position = Vector3(0, 0.6, z)
+	add_child(a)
+	return a
+
+
+func noise(which: String, db: float, at := Vector3(0, 0.8, 0)) -> void:
+	if not is_inside_tree():
+		return
+	if which in ["door", "crash"]:
+		var s := AudioStreamPlayer3D.new()
+		s.stream = CarSound.get_sound(which)
+		s.volume_db = db
+		s.unit_size = 10.0
+		s.finished.connect(s.queue_free)
+		s.position = at
+		add_child(s)
+		s.play()
+	else:
+		bullets.noise(which, to_global(at), db)
+
+
+# ------------------------------------------------------------------ every step
+
+func _physics_process(delta: float) -> void:
+	if streamer == null:
+		return
+	if cranking > 0.0:
+		cranking -= delta
+		if cranking <= 0.0:
+			_cranked()
+	if freeze and rider == null and not _waiting:
+		if running or lights:
+			_burn(delta)
+			_hum(delta)
+			_look_right()
+		_swing(delta)
+		return
+	_feel_crash(delta)
+	super(delta)
+	_was = linear_velocity
+	if freeze:
+		_was = Vector3.ZERO
+	_burn(delta)
+	_hum(delta)
+	_run_over(delta)
+	_swing(delta)
+
+
+func _drive(delta: float) -> void:
+	if not running:
+		gas = 0.0
+	reverse_speed = 7.0 if running else 0.0
+	# An engine in a bad way misses now and then.
+	if running and state.good("engine") < 30.0:
+		_limp -= delta
+		if _limp < 0.0:
+			_limp = randf_range(0.3, 2.6)
+		if _limp < 0.22:
+			gas = 0.0
+	super(delta)
+	if on_ground > 0:
+		var v := linear_velocity.slide(global_basis.y)
+		var drag := 0.0
+		if not on_road:
+			drag += lerpf(1.9, 0.35, clampf(float(state.info().rough), 0.0, 1.0)) * clampf(v.length() / 9.0, 0.0, 1.0)
+		for k in 4:
+			if wheels[k].radius < _r - 0.001:
+				drag += 0.55                         # on the rim
+		apply_central_force(-v.normalized() * drag * mass)
+
+
+func _assist(delta: float) -> void:
+	var b := global_transform.basis
+	# Keeps a tall van on its wheels in a sharp turn, and the nose level over a crest.
+	apply_torque(-b.z * angular_velocity.dot(b.z) * mass * 0.7)
+	if on_ground == 0:
+		apply_torque(-angular_velocity * mass * 0.5)
+	_get_up(delta)
+
+
+## Cars don't float: they drive along the bottom as long as the engine gets air.
+func _update_water(w: Vector2, ground: float, delta: float) -> void:
+	_water_timer -= delta
+	if _water_timer <= 0.0:
+		_water_timer = 0.2
+		var wt := streamer.water_at(w)
+		_water_level = -INF if wt.is_empty() else wt[0]
+	water_depth = maxf(_water_level - maxf(global_position.y, ground), 0.0)
+	if water_depth <= 0.12:
+		return
+	var wet := minf(water_depth, 1.2)
+	apply_central_force(-linear_velocity * mass * wet * 1.5)
+	apply_torque(-angular_velocity * mass * wet)
+	apply_central_force(Vector3.UP * mass * 9.8 * clampf(water_depth / high, 0.0, 1.0) * 0.55)
+	if running and water_depth > float(CarCatalog.shape(state.kind).nose) * 0.82:
+		_run(false)
+		state.hurt("engine", randf_range(8.0, 20.0))
+		said.emit("Water got into the engine.")
+	if rider is Player and water_depth > high * 0.95:
+		(rider as Player).get_off()
+
+
+## Gas and battery.
+func _burn(delta: float) -> void:
+	if running:
+		var miles := absf(speed) * delta / 1609.34
+		var hard := 0.6 + 0.9 * absf(gas)
+		state.fuel -= (miles / float(state.info().mpg) * hard + IDLE_GPH / 3600.0 * delta / THIRST) * THIRST * lerpf(1.35, 1.0, clampf(state.good("engine") / 70.0, 0.0, 1.0))
+		if state.has("battery"):
+			state.charge = minf(state.charge + CHARGING * delta * clampf(state.good("battery") / 40.0, 0.1, 1.0), 1.0)
+		# Wear: tires on the road, a little of everything else.
+		var worn := absf(speed) * delta
+		for k in 4:
+			var t: String = "tire_" + String(CarState.WHEELS[k])
+			if state.parts.get(t, -1.0) > 0.0:
+				state.parts[t] = maxf(state.parts[t] - worn * (0.00012 + 0.004 * wheels[k].slip * float(on_road)), 0.0)
+				if state.parts[t] == 0.0:
+					_flat()
+		if not (state.has("battery") and state.has("gas_tank")):
+			state.fuel = minf(state.fuel, 0.0) if not state.has("gas_tank") else state.fuel
+		if state.fuel <= 0.0:
+			state.fuel = 0.0
+			_run(false)
+			said.emit("Out of gas.")
+	elif lights and state.charge > 0.0:
+		state.charge = maxf(state.charge - LAMPS * delta, 0.0)
+	# A holed tank drips.
+	if state.fuel > 0.0 and state.good("gas_tank") < 15.0:
+		state.fuel = maxf(state.fuel - delta * 0.004, 0.0)
+		state.touched = true
+
+
+func _flat() -> void:
+	noise("shot", -16.0, Vector3(0, 0.3, 0))
+	said.emit("A tire burst.")
+	broke.emit("flat")
+	refresh()
+
+
+## Revs and tire noise.
+func _hum(delta: float) -> void:
+	if _motor == null:
+		return
+	if running:
+		var v := absf(speed)
+		var spin := v / (TAU * _r) * 60.0
+		var ratios := [12.5, 7.4, 4.9, 3.5, 2.8] if top_speed > 40.0 else [15.0, 9.0, 6.0, 4.4, 3.6]
+		if spin * float(ratios[gear - 1]) > 2500.0 + 2300.0 * gas and gear < 5:
+			gear += 1
+		elif gear > 1 and spin * float(ratios[gear - 1]) < 1150.0 + 900.0 * gas:
+			gear -= 1
+		var want := maxf(spin * float(ratios[gear - 1]), 820.0 + 900.0 * gas * clampf(1.0 - v / 4.0, 0.0, 1.0))
+		if on_ground == 0:
+			want += 1800.0 * gas
+		rpm = lerpf(rpm, want, 1.0 - exp(-delta * 7.0))
+		_motor.pitch_scale = clampf(rpm / CarSound.IDLE, 0.45, 4.0)
+		var loud := state.loud()
+		var inside := -5.0 if rider != null and _first else 0.0
+		_motor.volume_db = lerpf(-17.0, -7.0, clampf(gas * 0.7 + rpm / 9000.0, 0.0, 1.0)) + loud * 9.0 + inside
+		if not _motor.playing:
+			_motor.play()
+	var slip := 0.0
+	if on_road and absf(speed) > 3.0 or (on_ground > 0 and gas > 0.8 and on_road):
+		for wh in wheels:
+			slip = maxf(slip, wh.slip)
+	_tires.volume_db = lerpf(_tires.volume_db, -12.0 if slip > 0.12 else -60.0, 1.0 - exp(-delta * 12.0))
+	if slip > 0.12 and not _tires.playing:
+		_tires.play(randf())
+	elif _tires.volume_db < -50.0 and _tires.playing:
+		_tires.stop()
+	if honking and (state.charge > 0.0 or running) and state.has("battery"):
+		if not _horn.playing:
+			_horn.play()
+	elif _horn.playing:
+		_horn.stop()
+
+
+# ------------------------------------------------------------------ hitting things
+
+## Speed lost in one step that neither brakes nor springs can take.
+func _feel_crash(delta: float) -> void:
+	_crash_wait -= delta
+	var dv := linear_velocity - _was
+	var flat := Vector3(dv.x, 0, dv.z)
+	if dv.y > 6.5 and _was.y < -6.0:
+		for w: String in CarState.WHEELS:
+			state.hurt("susp_" + w, (dv.y - 5.0) * randf_range(3.0, 7.0))
+		noise("crash", -8.0, Vector3(0, 0.2, 0))
+		banged.emit(dv.y)
+		refresh()
+	if flat.length() < 1.8 or _crash_wait > 0.0:
+		return
+	_crash_wait = 0.12
+	take_blow(flat)
+
+
+## dv: how its speed changed, m/s, in the world.
+func take_blow(dv: Vector3) -> void:
+	var d := global_basis.inverse() * dv
+	var side := (0 if d.z > 0.0 else 1) if absf(d.z) * half >= absf(d.x) * long * 0.35 else (2 if d.x > 0.0 else 3)
+	var hard := dv.length()
+	var out := state.crash(side, hard)
+	var at: Vector3 = [Vector3(0, 0.7, -long * 0.5), Vector3(0, 0.7, long * 0.5), Vector3(-half, 0.7, 0), Vector3(half, 0.7, 0)][side]
+	noise("crash", clampf(-16.0 + hard * 1.4, -16.0, 3.0), at)
+	if "glass" in out or "lamp" in out:
+		bullets.noise("glass" if "glass" in out else "bits", to_global(at), -2.0)
+		bullets.puff(to_global(at) + Vector3.UP * 0.3, -dv.normalized() + Vector3.UP, Color(0.75, 0.82, 0.85), 18, 3.5)
+	if "flat" in out:
+		_flat()
+	if running and (state.good("engine") <= 0.0 or hard > 11.0 and randf() < 0.6):
+		_run(false)
+		said.emit("The engine died." if state.good("engine") > 0.0 else "The engine is wrecked.")
+	for w in out:
+		broke.emit(w)
+	refresh()
+	banged.emit(hard)
+
+
+## Parking lots count as roads.
+func _is_firm(s: Array, p: Vector3) -> bool:
+	if s[2]:
+		return true
+	var w := streamer.to_world(p)
+	var k := streamer.tile_of(w)
+	var t: Dictionary = streamer._loaded[k].data
+	var m: int = t.m
+	var g: int = (t.layers as PackedByteArray)[clampi(int(((k.y + 1) - w.y / 1000.0) * m), 0, m - 1) * m + clampi(int((w.x / 1000.0 - k.x) * m), 0, m - 1)] & 63
+	return g == GroundLayers.ASPHALT or g == GroundLayers.PAVING
+
+
+func _run_over(delta: float) -> void:
+	for z: Variant in _hit.keys():
+		_hit[z] -= delta
+		if _hit[z] <= 0.0 or not is_instance_valid(z):
+			_hit.erase(z)
+	var v := linear_velocity.length()
+	if v < 1.2:
+		return
+	for z: ZombieShow in get_tree().get_nodes_in_group("zombies"):
+		if absf(z.global_position.x - global_position.x) > 6.0 or absf(z.global_position.z - global_position.z) > 6.0 or _hit.has(z):
+			continue
+		var p := to_local(z.global_position)
+		if absf(p.x) > half + 0.22 or absf(p.z) > long * 0.5 + 0.28 or p.y < -1.2 or p.y > high:
+			continue
+		_hit[z] = 0.7
+		_strike(z, p, v)
+
+
+func _strike(z: ZombieShow, p: Vector3, v: float) -> void:
+	state.touched = true
+	var at := z.global_position + Vector3.UP * (0.25 if z.down or z.dead else 0.8)
+	if z.dead or z.down:
+		# Over it: a bump, and that was that.
+		apply_impulse(Vector3.UP * mass * 0.5, to_global(Vector3(p.x, 0, p.z)) - global_position)
+		linear_velocity *= 0.97
+		if not z.dead and v > 2.0:
+			z.injuries.hurt("brain", 500.0)
+			z.react(true)
+		bullets.noise("flesh", at, 0.0)
+		return
+	var amount := clampf(v / KILLS, 0.0, 3.0)
+	if v >= KILLS:
+		z.injuries.hurt("brain", 500.0)
+		z.react(true)
+	elif v >= BREAKS:
+		for side: String in ["l", "r"]:
+			z.injuries.hurt("knee_" + side, 400.0)
+			z.injuries.hurt("hip_" + side, 160.0 * amount)
+		z.injuries.hurt("brain", 40.0 * amount)
+		z.react(true)
+	else:
+		z.react(false)
+	bullets.puff(at, -global_basis.z + Vector3.UP * 0.4, Color(0.30, 0.02, 0.02), 10 + int(12 * amount), 1.5 + v * 0.3)
+	bullets.noise("flesh", at, 2.0)
+	noise("crash", clampf(-24.0 + v, -24.0, -8.0), Vector3(p.x, 0.7, p.z))
+	cars.throw(z, linear_velocity * 0.85 + global_basis.x * signf(p.x) * v * 0.25)
+	# It costs speed, and the car.
+	linear_velocity *= 1.0 - clampf(85.0 / mass * 1.6, 0.02, 0.25)
+	_was = linear_velocity
+	state.blood = minf(state.blood + 0.05 + 0.03 * amount, 1.0)
+	var ahead := p.z < 0.0
+	if v > 3.0:
+		state.hurt("hood" if ahead else "trunk", v * randf_range(0.12, 0.42))
+		if randf() < 0.05 * v * 0.3:
+			state.hurt(["head_l", "head_r"][randi() % 2] if ahead else ["tail_l", "tail_r"][randi() % 2], v * 4.0)
+		if ahead and state.good("hood") <= 0.0:
+			state.hurt("engine", v * randf_range(0.1, 0.35))
+		if randf() < v * 0.006:
+			for w in state.hurt("windshield", v * 3.0):
+				bullets.noise("glass", at, -2.0)
+		state.dents[0 if ahead else 1] = minf(state.dents[0 if ahead else 1] + v * 0.008, 3.0)
+	_look_right(true)
+
+
+# ------------------------------------------------------------------ how it shows
+
+func _look_right(all := false) -> void:
+	if _show == null:
+		return
+	var s := state.shows(shining(), running and brake > 0.05 and speed > 0.3 and rider != null, true)
+	if all or s != _shown:
+		_shown = s
+		var gone := s[1] as Color
+		for d: String in _doors:                 # drawn apart
+			var n := CarState.MODEL.find(d)
+			if n < 10:
+				gone.r = float(int(gone.r) | 1 << n)
+				if d.begins_with("door_"):
+					var g := CarState.MODEL.find("win_" + d.right(2))
+					if g < 10:
+						gone.r = float(int(gone.r) | 1 << g)
+					else:
+						gone.g = float(int(gone.g) | 1 << (g - 10))
+				elif d == "trunk" and CarCatalog.shape(state.kind).form != "sedan":
+					gone.r = float(int(gone.r) | 1 << 7)
+		_show.set_instance_color(0, s[0])
+		_show.set_instance_custom_data(0, gone)
+	var burn := shining() and (state.has("head_l") or state.has("head_r"))
+	if burn and _lamp == null:
+		_lamp = SpotLight3D.new()
+		_lamp.light_color = Color(1.0, 0.94, 0.80)
+		_lamp.light_specular = 0.0
+		_lamp.spot_range = 48.0
+		_lamp.spot_angle = 36.0
+		_lamp.spot_attenuation = 0.8
+		_lamp.position = Vector3(0, float(CarCatalog.shape(state.kind).nose) - 0.05, -long * 0.5 - 0.10)
+		_lamp.rotation.x = deg_to_rad(-5.0)
+		add_child(_lamp)
+	if _lamp != null:
+		_lamp.visible = burn
+		_lamp.light_energy = 6.0 if state.has("head_l") and state.has("head_r") else 3.2
+		_lamp.position.x = 0.0 if state.has("head_l") and state.has("head_r") else (-half * 0.7 if state.has("head_l") else half * 0.7)
+
+
+func _pose(delta: float) -> void:
+	for k in _wheel_nodes.size():
+		var wh := wheels[k]
+		var left := k % 2 == 0
+		var there := state.has("tire_" + String(CarState.WHEELS[k]))
+		_wheel_nodes[k].visible = there
+		if there:
+			# The model of the wheel looks to the right.
+			var b := Basis(Vector3.UP, wh.steer + (PI if left else 0.0)) * Basis(Vector3.RIGHT, -wh.spin if left else wh.spin)
+			var squash := Vector3(1.12, 0.86, 1.0) if wh.radius < _r - 0.001 else Vector3.ONE
+			_wheel_nodes[k].transform = Transform3D(Basis.from_scale(squash) * b, wh.center)
+	_turned = lerpf(_turned, _steer * 9.0, 1.0 - exp(-delta * 14.0) if delta > 0.0 else 1.0)
+	_steering.basis = Basis(_steer_at.basis.z, _turned)
+	_look_right()
+
+
+func set_first_person(on: bool) -> void:
+	_first = on
+
+
+func pose_player(who: Player) -> void:
+	if not is_instance_valid(_pose_) or _pose_.get_skeleton() != who.body.skeleton:
+		if is_instance_valid(_pose_):
+			_pose_.queue_free()
+		_pose_ = RowPose.new()
+		who.body.skeleton.add_child(_pose_)
+	_pose_.on = true
+	_pose_.node = self
+	_pose_.weight = 1.0
+	_pose_.mode = RowPose.SIT
+	_pose_.headless = _first
+	var tall := who.body.tall()
+	var hips := CarMaker.seat_of(state.kind, 0)
+	who.body.play("idle", 0.2)
+	who.body.global_transform = global_transform * Transform3D(Basis.IDENTITY, Vector3(hips.x, hips.y + 0.08 - 0.942 * tall, hips.z + 0.02))
+	_pose_.lean = -0.16
+	_pose_.twist = 0.0
+	_pose_.knees = 0.12
+	for k in 2:
+		var side := -1.0 if k == 0 else 1.0
+		var press := (gas if k == 1 else brake) * 0.05
+		_pose_.feet[k] = Vector3(hips.x + side * 0.11, float(CarCatalog.shape(state.kind).low) + 0.13, hips.z - minf(0.80 * tall * 0.62, 0.86) - press)
+	# Ten and two; hand over hand looks better than wrists turned all the way.
+	var turn := clampf(_turned, -1.1, 1.1)
+	var at := global_transform.affine_inverse() * _steering.global_transform
+	for k in 2:
+		var a := (PI - 0.35 if k == 0 else 0.35) + turn
+		var p := _steer_at.origin + _steer_at.basis * Vector3(cos(a) * 0.185, sin(a) * 0.185, 0.03)
+		if k == 0:
+			_pose_.left = p
+		else:
+			_pose_.right = p
+
+
+# ------------------------------------------------------------------ doors, hood and trunk that stand open
+
+## Opens or shuts the hood, the trunk or a door, to see and to work.
+func swing(part: String, open: bool) -> void:
+	if not state.has(part):
+		_drop_leaf(part)
+		return
+	if not open:
+		if _doors.has(part):
+			_doors[part].to = 0.0
+		return
+	if _doors.has(part):
+		_doors[part].to = 1.0
+		return
+	var s := CarCatalog.shape(state.kind)
+	var l := long * 0.5
+	var hinge := Vector3.ZERO
+	var axis := Vector3.RIGHT
+	var wide := 1.0
+	var which := [CarState.MODEL.find(part) + 1]
+	match part:
+		"hood":
+			hinge = Vector3(0, float(s.cowl), float(s.s_cowl) - 0.1 - l)
+			wide = 1.0
+		"trunk":
+			if s.form == "sedan":
+				hinge = Vector3(0, float(s.deck), float(s.s_glass) + 0.05 - l)
+				wide = -1.15
+			elif s.form == "pickup":
+				hinge = Vector3(0, float(s.low) + 0.22, l - 0.03)
+				wide = 1.55
+			else:
+				hinge = Vector3(0, float(s.high) - 0.05, float(s.s_back) - l)
+				wide = -1.25
+				which.append(CarMaker.BACK_GLASS)
+		_:
+			var k := 0 if part[-2] == "f" else 1
+			var side := -1.0 if part[-1] == "l" else 1.0
+			hinge = Vector3(side * half, 0.6, float(s.s_door[k]) - l)
+			axis = Vector3.UP
+			wide = 1.05 * side
+			which.append(CarState.MODEL.find("win_" + part.right(2)) + 1)
+	for w: int in which.duplicate():
+		if not state.has(CarState.MODEL[w - 1]):
+			which.erase(w)
+	if which.is_empty():
+		return
+	var node := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = CarMaker.piece(state.kind, which, hinge)
+	mm.mesh.surface_set_material(0, cars.solid)
+	if mm.mesh.get_surface_count() > 1:
+		mm.mesh.surface_set_material(1, cars.glass)
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D.IDENTITY)
+	var look := state.shows()
+	mm.set_instance_color(0, look[0])
+	mm.set_instance_custom_data(0, Color(0, 0, (look[1] as Color).b, 0))
+	node.multimesh = mm
+	node.position = hinge
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	_doors[part] = {"node": node, "at": 0.0, "to": 1.0, "axis": axis, "wide": wide}
+	_look_right(true)
+
+
+func _swing(delta: float) -> void:
+	for part: String in _doors.keys():
+		var d: Dictionary = _doors[part]
+		d.at = move_toward(d.at, d.to, delta * 2.6)
+		(d.node as Node3D).basis = Basis(d.axis, smoothstep(0.0, 1.0, float(d.at)) * float(d.wide))
+		if d.at == 0.0 and d.to == 0.0:
+			_drop_leaf(part)
+			noise("door", -10.0)
+
+
+func _drop_leaf(part: String) -> void:
+	if _doors.has(part):
+		(_doors[part].node as Node).queue_free()
+		_doors.erase(part)
+	_look_right(true)
+
+
+func shut_all() -> void:
+	for part: String in _doors:
+		_doors[part].to = 0.0
