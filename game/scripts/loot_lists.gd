@@ -17,7 +17,7 @@ const FAINT := Color(0.62, 0.60, 0.56)
 const PICKED := Color(0.13, 0.11, 0.08)
 
 const CHIP := 20                     ## the size of the names of the places ...
-const CHIPS_WIDE := 440.0            ## ... and how much room they have in a row
+const CHIPS_WIDE := 430.0            ## ... and how much room they have in a row at least
 
 var carry: Carry
 var spots := [[], []]                ## the places of each side
@@ -66,6 +66,9 @@ func _init() -> void:
 		list.custom_minimum_size = Vector2(430, rows * 46)
 		col.add_child(list)
 		_cols.append([head, list, chips])
+		list.resized.connect(func():
+			if _spot(k) != null:
+				_chips(k))
 		if k == 0:
 			add_child(VSeparator.new())
 
@@ -233,7 +236,7 @@ func _chips(k: int) -> void:
 		row.remove_child(c)
 		c.queue_free()
 	var n: int = spots[k].size()
-	if n < 2:
+	if n < 2 or on[k] >= n:
 		return
 	var names := []
 	var wide := []
@@ -243,7 +246,7 @@ func _chips(k: int) -> void:
 		wide.append(get_theme_default_font().get_string_size(names[q], HORIZONTAL_ALIGNMENT_LEFT, -1, CHIP).x + 20.0)
 	var from: int = on[k]
 	var to: int = on[k]
-	var room: float = CHIPS_WIDE - 2.0 * 44.0 - float(wide[on[k]])
+	var room: float = maxf((_cols[k][1] as Control).size.x, CHIPS_WIDE) - 2.0 * 44.0 - float(wide[on[k]])
 	while true:
 		if to + 1 < n and float(wide[to + 1]) <= room:
 			to += 1
