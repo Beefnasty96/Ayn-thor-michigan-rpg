@@ -136,7 +136,7 @@ static func camp_room_material() -> ShaderMaterial:
 	if _camp_room == null:
 		_camp_room = mcfatface_material().duplicate()
 		_camp_room.shader = Shader.new()
-		_camp_room.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define INDOORS")
+		_camp_room.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CAMP_ROOM")
 	return _camp_room
 
 
