@@ -354,7 +354,7 @@ func _work() -> void:
 	await _choose("siphon")
 	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 30.0)
 	var can := carry.can(true)
-	_check("siphoned", not can.is_empty() and absf(had - s.fuel - float(can.fuel)) < 0.01 and float(can.fuel) > 4.9, "%.2f left, can %s" % [s.fuel, can])
+	_check("siphoned", not can.is_empty() and absf(had - s.fuel - Items.gas(can)) < 0.01 and Items.gas(can) > 4.9, "%.2f left, can %s" % [s.fuel, can])
 	await _wait(0.3)
 	await _press(JOY_BUTTON_X)
 	await _choose("pour")
@@ -447,7 +447,7 @@ func _pump() -> void:
 	_check("prompt", main.prompt.text.contains("Fill the gas can"), main.prompt.text)
 	await _press(JOY_BUTTON_X)
 	await _until(func(): return menu.busy.is_empty(), Vector2.ZERO, 12.0)
-	_check("can full", float(main.carry.list[0].fuel) > 4.9 and absf(menu.pumps._tanks[best.station] - 35.0) < 0.1, "%s, %.1f left" % [main.carry.list[0], menu.pumps._tanks[best.station]])
+	_check("can full", Items.gas(main.carry.can(true)) > 4.9 and absf(menu.pumps._tanks[best.station] - 35.0) < 0.1, "%s, %.1f left" % [main.carry.can(true), menu.pumps._tanks[best.station]])
 	var c := _put("fiasco", best.w + o * 2.1, e)
 	_check("car at the pump", c != null)
 	c.state.fuel = 1.0

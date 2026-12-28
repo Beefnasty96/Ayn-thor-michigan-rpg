@@ -1,7 +1,8 @@
 class_name Carry
 extends Node
 ## What the player has on them, by weight. The pistol and the tools they started with hang on their belt: one of each weighs on their
-## stamina, but takes no room from the rest.
+## stamina, but takes no room from the rest. Bags and boxes among it have things of their own in them (Items.inside()): those weigh as
+## much as anything else, and tools, keys and gas in them can be used from there.
 
 signal changed
 
@@ -64,38 +65,71 @@ func take(it: Dictionary) -> bool:
 
 func drop(it: Dictionary) -> void:
 	sync()
-	for k in list.size():
-		if is_same(list[k], it):
-			list.remove_at(k)
-			break
+	_out_of(list, it)
 	if it.id == "pistol" and has("pistol"):
 		_hand_gun(list[list.find_custom(func(o): return o.id == "pistol")])
 	tell()
 
 
+## Everything, also what is in the bags.
+func every() -> Array:
+	return Items.all_in(list)
+
+
+## What hangs on the belt must hang there; anything else may be in a bag.
 func has(id: String) -> bool:
-	return Items.has(list, id)
+	return Items.has(list if id in BELT else every(), id)
+
+
+func count(id: String) -> int:
+	return Items.count(every(), id)
 
 
 func use(id: String, n := 1) -> bool:
 	var did := Items.use(list, id, n)
+	for it: Dictionary in ([] if did else every()):
+		if it.has("holds") and Items.use(it.holds, id, n):
+			did = true
+			break
 	if did:
 		tell()
 	return did
 
 
 func key_for(car: String) -> bool:
-	return list.any(func(it): return it.id == "car_key" and it.get("car", "") == car)
+	return every().any(func(it): return it.id == "car_key" and it.get("car", "") == car)
 
 
-## The gas can with the most in it, or with the most room.
+## Takes something out of wherever it is on the player.
+func take_out(it: Dictionary) -> void:
+	sync()
+	_out_of(list, it)
+	tell()
+
+
+func _out_of(from: Array, it: Dictionary) -> bool:
+	for k in from.size():
+		if is_same(from[k], it):
+			from.remove_at(k)
+			return true
+		if from[k].has("holds") and _out_of(from[k].holds, it):
+			return true
+	return false
+
+
+## Something to carry gas in: the one with the most in it, or the one with the most room for it. A gas can before a bottle.
 func can(full: bool) -> Dictionary:
 	var best := {}
-	for it: Dictionary in list:
+	var most := 0.0
+	for it: Dictionary in every():
+		var g := Items.gas(it) if full else Items.room(it, "gas") / Items.OZ
+		if g < 0.01:
+			continue
 		if it.id == "gas_can":
-			var g: float = it.get("fuel", 0.0)
-			if (g > 0.01 if full else g < Items.GALLONS - 0.01) and (best.is_empty() or (g > float(best.get("fuel", 0.0))) == full):
-				best = it
+			g += 100.0
+		if g > most:
+			most = g
+			best = it
 	return best
 
 

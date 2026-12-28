@@ -89,13 +89,14 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | On a ladder: climb / faster / let go | left stick / L3 / A | W S / Shift / Space |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
 | Take the thing you look at (a mug, a lamp, a can on a shelf, a light chair) | X | E |
-| In the lists of a search or of the Things page: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
+| In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
+| ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
-| The Things page: what you carry and what lies around you | START, then R1 | I |
+| The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
 | Pick up small game, field dress a deer | X | E |
-| Fly mode (explore the map) | Y | F |
+| Fly mode (explore the map) | hold Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
@@ -907,8 +908,7 @@ gun store's wall. You can take it, carry it, put it into any furniture or trunk,
 falls or rolls: it stays where and how you put it.
 
 * **Taking.** Look at a thing from close by: its corners light up and X takes it. Looking at the furniture itself and
-  pressing X searches it, as before. START and R1 (I on a keyboard) open the Things page: on the left everything within
-  reach, on the right what you carry.
+  pressing X searches it, as before. Y (I on a keyboard) opens the inventory.
 * **What there is.** 492 kinds, in homes, offices, restaurants, shops, mechanics, hospitals, police stations, stadiums,
   schools, malls and the Capitol. They are the models that were furniture decoration before. Light furniture (chairs, lamps,
   small tables, pictures, rugs, plants) can be carried, too.
@@ -916,6 +916,22 @@ falls or rolls: it stays where and how you put it.
   cans is about twelve cans. Take some and the row gets shorter. Closed cupboards hold things you only see in the list.
 * **Carrying** (`carry.gd`). By weight: how much depends on your strength. The pistol and the tools you start with hang on your
   belt: they weigh on your stamina but take no room.
+* **The inventory** (Y, or I on a keyboard; `loot_lists.gd`). As in Project Zomboid it shows your things on the right and
+  what is around you on the left, and each side can be one of several places. On the left: what lies around, then every piece
+  of furniture, box and bag within reach, the nearest first. On the right: what you carry, and each bag you carry. LT goes to
+  the next place of the side you are on; A moves the picked thing to the place on the other side. Your own bags are on the
+  left as well, so that what is in your hands can go into them. Searching a piece of furniture with X opens the same lists
+  with that piece shown.
+* **Boxes and bags** (`ItemKinds.HOLDS`). A storage basket, backpack, gear bag, handbag, shopping bag, lunch box, tool case,
+  ammo can, hat box or kitchen canister holds things of its own: so many pounds (5 for a lunch box, 20 for a basket, 45 for
+  a gear bag), nothing longer than itself, and no bag as big as itself. What is in a bag you carry weighs as much as in your
+  hands, and tools, keys and gas in it can be used from there. A box keeps what is in it when you put it down, store it or
+  carry it off; one that still stands where you found it can be filled as it stands.
+* **Bottles, jugs and cups** (`ItemKinds.VESSELS`, 48 kinds). Each holds so many fluid ounces of one liquid: a bottle of water
+  16.9, a mug 12, a gallon jug 128, a bucket 3 gallons, a gas can 5 gallons. The list says what is in it and how much, and
+  it weighs what is in it. A bottle of soda with something else in it, or nothing, is a plastic bottle. Gas from a car's tank
+  or a pump goes into whatever you carry that is empty or has gas in it, a gas can first. Filling with water, drinking,
+  pouring from one to another and boiling are still to come.
 * **Putting down** (`placer.gd`). Y in a list: the thing shows where you look, green where it can go: on the floor, a table,
   a shelf, another box, or on a wall if it can hang. L1 and R1 turn it. A puts it there.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
@@ -931,8 +947,8 @@ falls or rolls: it stays where and how you put it.
 `loot_lists.gd`, `item_place.gd` and `things_page.gd` (menus), `placer.gd`, `things_kept.gd`.
 
 Automated checks (`item_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
-`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, walks away and comes back,
-saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
+`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, bags, bottles, the inventory button, walks away
+and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
 `--items=reach`. Pictures: `--items=views --shot=out.png` without `--headless`.
 
 ## McFatface

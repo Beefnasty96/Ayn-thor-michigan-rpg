@@ -179,7 +179,7 @@ func _setup_input() -> void:
 	_bind("look_down", [_axis(JOY_AXIS_RIGHT_Y, 1)])
 	_bind("jump", [_key(KEY_SPACE), _btn(JOY_BUTTON_A)])
 	_bind("sprint", [_key(KEY_SHIFT), _btn(JOY_BUTTON_LEFT_STICK)])
-	_bind("toggle_fly", [_key(KEY_F), _btn(JOY_BUTTON_Y)])
+	_bind("toggle_fly", [_key(KEY_F)])           # (on a gamepad: hold Y, see main.gd)
 	_bind("fly_up", [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
 	_bind("fly_down", [_key(KEY_Q), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("fly_fast", [_key(KEY_CTRL), _btn(JOY_BUTTON_RIGHT_SHOULDER)])

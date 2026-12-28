@@ -110,7 +110,43 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 	if not gone.has(house):
 		gone[house] = {}
 	gone[house][t.key] = true
-	return props.take(t)
+	var it := props.take(t)
+	# A box goes with what somebody put into it.
+	var key := _thing_key(house, t)
+	if contents.has(key):
+		if not (contents[key] as Array).is_empty():
+			it["holds"] = contents[key]
+		contents.erase(key)
+		touched.erase(key)
+	return it
+
+
+## A thing that is still where the furniture was made, as it will be in the hands: a box with what somebody put into it.
+func seen(t: Dictionary, house: String) -> Dictionary:
+	var props: Props = (t.props as WeakRef).get_ref()
+	if props == null:
+		return {}
+	var it := props.item(t)
+	var key := _thing_key(house, t)
+	if contents.has(key) and not (contents[key] as Array).is_empty():
+		it["holds"] = contents[key]
+	return it
+
+
+## The things in a box or bag that still stands where the furniture was made: a list to change.
+func in_thing(house: String, t: Dictionary) -> Array:
+	var key := _thing_key(house, t)
+	if not contents.has(key):
+		contents[key] = []
+	return contents[key]
+
+
+func thing_changed(house: String, t: Dictionary) -> void:
+	touched[_thing_key(house, t)] = true
+
+
+static func _thing_key(house: String, t: Dictionary) -> String:
+	return "%s//%s" % [house, t.key]
 
 
 ## Puts something on the floor beside somebody's feet.

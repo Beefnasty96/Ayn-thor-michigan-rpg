@@ -83,7 +83,7 @@ static func in_container(c: Dictionary) -> Array:
 		var it := Items.make(t)
 		match t:
 			"gas_can":
-				it["fuel"] = snappedf(rng.randf_range(0.5, Items.GALLONS), 0.1) if rng.randf() < 0.45 else 0.0
+				Items.pour_in(it, "gas", (snappedf(rng.randf_range(0.5, Items.GALLONS), 0.1) if rng.randf() < 0.45 else 0.0) * Items.OZ)
 			"engine_parts":
 				it.n = rng.randi_range(2, 7)
 			"duct_tape", "bulb":

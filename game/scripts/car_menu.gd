@@ -261,23 +261,21 @@ func pick(id: String) -> void:
 		"pour":
 			var can := carry.can(true)
 			var step := func(dt: float) -> bool:
-				var g := minf(minf(dt * 0.45, can.fuel), tank_of(s) - s.fuel)
-				can.fuel -= g
+				var g := Items.pour_out(can, minf(dt * 0.45, tank_of(s) - s.fuel) * Items.OZ) / Items.OZ
 				s.fuel += g
 				return g > 0.0001
 			s.touched = true
-			_work(c, "Pouring in gas", minf(can.fuel, tank_of(s) - s.fuel) / 0.45, _tanked.bind(c), step, "pour")
+			_work(c, "Pouring in gas", minf(Items.gas(can), tank_of(s) - s.fuel) / 0.45, _tanked.bind(c), step, "pour")
 		"siphon":
 			var can := carry.can(false)
 			var step := func(dt: float) -> bool:
-				var g := minf(minf(dt * 0.35, s.fuel), Items.GALLONS - float(can.get("fuel", 0.0)))
-				can["fuel"] = float(can.get("fuel", 0.0)) + g
+				var g := Items.pour_in(can, "gas", minf(dt * 0.35, s.fuel) * Items.OZ) / Items.OZ
 				s.fuel -= g
 				return g > 0.0001
 			s.touched = true
-			_work(c, "Siphoning gas", minf(s.fuel, Items.GALLONS - float(can.get("fuel", 0.0))) / 0.35, func():
+			_work(c, "Siphoning gas", minf(s.fuel, Items.room(can, "gas") / Items.OZ) / 0.35, func():
 				carry.tell()
-				say("%.1f gallons in the can." % float(can.fuel)), step, "pour")
+				say(_in_the_can(can)), step, "pour")
 		"pump":
 			var p := pumps.near(c.global_position, c.long * 0.5 + 4.0)
 			if p.is_empty():
@@ -298,7 +296,14 @@ func pick(id: String) -> void:
 			say("Locked." if s.locked else "Unlocked.")
 
 
-## The pump one stands at with a gas can that has room, or {}.
+## How much gas is in what somebody carries it in.
+static func _in_the_can(can: Dictionary) -> String:
+	if can.id == "gas_can":
+		return "%.1f gallons in the can." % Items.gas(can)
+	return "%s of gasoline in the %s." % [Items.amount(Items.liquid(can).oz, ItemKinds.VESSELS[can.id][0]), Items.title(can).to_lower()]
+
+
+## The pump one stands at with a gas can, or anything else that gas goes into, that has room, or {}.
 func _pump_here() -> Dictionary:
 	if pumps == null or player.vehicle != null or player.flying or player.hauling != null or carry.can(false).is_empty() or player.vehicle_in_reach() != null:
 		return {}
@@ -309,7 +314,7 @@ func _pump_here() -> Dictionary:
 func prompt(pad: bool) -> String:
 	if _pump_here().is_empty():
 		return ""
-	return "%s   Fill the gas can" % ("X" if pad else "E")
+	return "%s   Fill the %s" % ["X" if pad else "E", Items.title(carry.can(false)).to_lower()]
 
 
 func _fill_can() -> void:
@@ -319,12 +324,12 @@ func _fill_can() -> void:
 		return
 	var can := carry.can(false)
 	var step := func(dt: float) -> bool:
-		var g := pumps.draw_off(p, minf(dt * 1.0, Items.GALLONS - float(can.get("fuel", 0.0))))
-		can["fuel"] = float(can.get("fuel", 0.0)) + g
+		var g := pumps.draw_off(p, minf(dt * 1.0, Items.room(can, "gas") / Items.OZ))
+		Items.pour_in(can, "gas", g * Items.OZ)
 		return g > 0.0001
-	_work(null, "Filling the gas can", Items.GALLONS - float(can.get("fuel", 0.0)), func():
+	_work(null, "Filling the %s" % Items.title(can).to_lower(), Items.room(can, "gas") / Items.OZ, func():
 		carry.tell()
-		say("%.1f gallons in the can." % float(can.fuel)), step, "pour")
+		say(_in_the_can(can)), step, "pour")
 
 
 static func tank_of(s: CarState) -> float:

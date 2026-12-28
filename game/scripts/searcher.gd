@@ -1,7 +1,8 @@
 class_name Searcher
 extends CanvasLayer
 ## Searching furniture: look at something that can hold things from close by, and X (E on a keyboard) opens its menu. Nothing has
-## to swing open. Small things that lie about (Props, Laid) are picked up with the same button.
+## to swing open. Small things that lie about (Props, Laid) are picked up with the same button. The menu also has everything
+## else within reach in it, see LootLists.
 
 signal opened(container: Dictionary)
 signal closed
@@ -69,7 +70,15 @@ func prompt(pad: bool) -> String:
 	var what: String = target.name
 	if what.substr(1, 1) == what.substr(1, 1).to_lower():
 		what = what[0].to_lower() + what.substr(1)
-	return "%s   %s %s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what]
+	var more := "" if not target.has("it") or Items.cap(target.it.id) == 0.0 else "      %s   Look inside" % ("Y" if pad else "I")
+	return "%s   %s %s%s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what, more]
+
+
+## What is looked at, as LootLists.show_around() wants to know it: a piece of furniture, a box or a bag. {} for anything else.
+func looked_at() -> Dictionary:
+	if target.is_empty() or (target.has("it") and Items.cap(target.it.id) == 0.0):
+		return {}
+	return target.it if target.has("laid") else target.thing if target.has("thing") else target
 
 
 ## How far away what is looked at is, INF for nothing.
@@ -90,6 +99,7 @@ func use_stash(s: Stash) -> void:
 	_empty.queue_free()
 	_menu.custom_minimum_size = Vector2(1010, 600)
 	lists.moved.connect(_weigh)
+	lists.turned.connect(_shown)
 	lists.placing.connect(func(it: Dictionary):
 		close()
 		placer.begin(it))
@@ -104,7 +114,7 @@ func _process(delta: float) -> void:
 	if _refused_left > 0.0:
 		_refused_left -= delta
 		if _refused_left <= 0.0:
-			_where.text = _place(current)
+			_shown()
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -146,9 +156,9 @@ func find(eye: Vector3, dir: Vector3) -> Dictionary:
 		var e: Array = loose.e
 		var out := {"there": e[1], "hit": loose.hit, "box": loose.box}
 		if e.size() > 2:
-			var props: Props = (e[0].props as WeakRef).get_ref()
-			if props != null:
-				out.merge({"it": props.item(e[0]), "thing": e[0], "house": e[2]})
+			var it := stash.seen(e[0], e[2])
+			if not it.is_empty():
+				out.merge({"it": it, "thing": e[0], "house": e[2]})
 		else:
 			out.merge({"it": e[0].it, "laid": e[0]})
 		if out.has("it") and clear(player, loose.hit, eye):
@@ -282,8 +292,12 @@ func open(c: Dictionary) -> void:
 	_title.text = String(c.name)[0].to_upper() + String(c.name).substr(1)
 	_where.text = _place(c)
 	_bar.max_value = int(c.lb)
-	if lists != null:
-		lists.show_things(ItemPlace.inside(stash, c))
+	if lists == null:
+		pass
+	elif c.has("items"):
+		lists.show_things(ItemPlace.inside(stash, c))        # the trunk of a car
+	else:
+		lists.show_around(stash, c)
 	_weigh()
 	var pad := not Input.get_connected_joypads().is_empty()
 	_hint.text = "%s%s   Close" % ["" if lists == null else LootLists.hint(pad) + "      ", "X or B" if pad else "E or Esc"]
@@ -296,10 +310,24 @@ func _place(c: Dictionary) -> String:
 	return ROOMS.get(c.get("room", ""), AllMartFloor.PLACES.get(c.get("room", ""), String(c.get("room", "")).capitalize()))
 
 
+## The place on the left is another one: its name at the top.
+func _shown() -> void:
+	if current.is_empty() or lists.place == null:
+		return
+	var p := lists.place
+	_title.text = p.title
+	_where.text = _place(p.c) if p.kind == ItemPlace.FURNITURE else "What lies within reach" if p.kind == ItemPlace.AROUND else ""
+	_weigh()
+
+
 func _weigh() -> void:
-	var lb := Items.weight_of(lists.there) if lists != null else 0.0
-	_weight.text = "%d / %d lb" % [roundi(lb), int(current.lb)]
-	_bar.value = lb
+	var load: Array = lists.place.load() if lists != null and lists.place != null else [0.0, float(current.lb)]
+	_bar.visible = not load.is_empty()
+	_weight.visible = not load.is_empty()
+	if not load.is_empty():
+		_weight.text = "%d / %d lb" % [roundi(load[0]), int(load[1])]
+		_bar.max_value = int(load[1])
+		_bar.value = load[0]
 
 
 func close() -> void:
