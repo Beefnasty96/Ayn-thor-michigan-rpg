@@ -5,6 +5,8 @@ extends HBoxContainer
 ## the character screen. Things that are alike are one line.
 ## As in Project Zomboid each side can be one of several places: on the left what lies around and every piece of furniture, box and
 ## bag within reach, on the right what the player carries and each bag among it. LT goes to the next place of the side one is on.
+## R3 puts the picked thing on: a pack on the back, a long weapon across the back, a small one on the belt (Carry.put_on()), or takes
+## it off again. What is worn is at the top of what they carry.
 
 signal moved                         ## something changed hands
 signal refused(why: String)
@@ -46,6 +48,7 @@ func _init() -> void:
 	Player._bind("item_place", [Player._key(KEY_P), Player._btn(JOY_BUTTON_Y)])
 	Player._bind("item_all", [Player._key(KEY_R), Player._axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
 	Player._bind("item_next", [Player._key(KEY_C), Player._axis(JOY_AXIS_TRIGGER_LEFT, 1)])
+	Player._bind("item_wear", [Player._key(KEY_F), Player._btn(JOY_BUTTON_RIGHT_STICK)])
 	add_theme_constant_override("separation", 26)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for k in 2:
@@ -82,8 +85,8 @@ func set_rows(n: int) -> void:
 
 ## What to press for what.
 static func hint(pad: bool) -> String:
-	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container" if pad
-		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container")
+	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   Put on, take off" if pad
+		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   Put on, take off")
 
 
 ## One place on the left: a trunk, a single piece of furniture.
@@ -195,7 +198,7 @@ func _group(list: Array) -> Array:
 	for it: Dictionary in list:
 		var title := Items.title(it)
 		var note := Items.note(it)
-		var key := title + "|" + (note if not note.begins_with("x ") else "")
+		var key := title + "|" + (note if not note.begins_with("x ") else "") + "|" + String(it.get("on", ""))
 		if not by.has(key):
 			by[key] = {"title": title, "note": note, "all": []}
 			out.append(by[key])
@@ -213,6 +216,11 @@ func paint() -> void:
 	carry.sync()
 	for k in 2:
 		_groups[k] = _group(_list(k))
+		if _spot(k).kind == ItemPlace.CARRY:
+			# What is worn first, then which places are still free.
+			_groups[k] = _group(carry.in_order())
+			if carry.free_places() != "":
+				_groups[k].insert(carry.list.reduce(func(n, it): return n + int(it.has("on")), 0), {"title": "Free: " + carry.free_places(), "note": "", "all": []})
 		var list: Array = _groups[k]
 		at[k] = clampi(at[k], 0, maxi(list.size() - 1, 0))
 		var load := _spot(k).load()
@@ -226,7 +234,7 @@ func paint() -> void:
 			_row(box, "Nothing" if _spot(k).kind in [ItemPlace.AROUND, ItemPlace.CARRY] else "Empty", "", false, FAINT)
 		var from := _from(k)
 		for i in range(from, mini(from + rows, list.size())):
-			_row(box, list[i].title, list[i].note, k == side and i == at[k], PLAIN)
+			_row(box, list[i].title, list[i].note, k == side and i == at[k], FAINT if list[i].all.is_empty() else PLAIN)
 
 
 ## The names of the places of a side in a row, the one that is shown marked: as many as there is room for, those around it.
@@ -369,6 +377,8 @@ func hear(event: InputEvent) -> bool:
 		move_all()
 	elif event.is_action_pressed("item_next"):
 		next_place()
+	elif event.is_action_pressed("item_wear"):
+		wear()
 	elif event.is_action_pressed("jump") or event.is_action_pressed("ui_accept"):
 		move()
 	else:
@@ -418,10 +428,40 @@ func picked() -> Dictionary:
 ## One of the picked things changes sides. Returns whether it did.
 func move() -> bool:
 	var g := picked()
-	if g.is_empty() or _pass(g.all[-1]).is_empty():
+	if _nothing(g) or _pass(g.all[-1]).is_empty():
 		return false
 	_after()
 	return true
+
+
+## Is this no thing, but the line that says what is free?
+func _nothing(g: Dictionary) -> bool:
+	if not g.is_empty() and g.all.is_empty():
+		refused.emit("%s puts the thing you pick on your back or your belt." % ("R3" if not Input.get_connected_joypads().is_empty() else "F"))
+	return g.is_empty() or g.all.is_empty()
+
+
+## The picked thing goes on the back or the belt, or comes off. What is not in the hands yet is taken first.
+func wear() -> void:
+	var g := picked()
+	if _nothing(g):
+		return
+	var it: Dictionary = g.all[-1]
+	if _spot(side).kind == ItemPlace.CARRY and it.has("on"):
+		carry.take_off(it)
+		_after()
+		return
+	if carry.no_place(it.id) != "":
+		refused.emit(carry.no_place(it.id))
+		return
+	if _spot(side).kind != ItemPlace.CARRY:
+		it = _pass(it, spots[1][0])
+		if it.is_empty():
+			return
+	var why := carry.put_on(it)
+	if why != "":
+		refused.emit(why)
+	_after()
 
 
 ## One thing to the place on the other side. (A handful that is one thing, like spare parts, goes as one.) Returns it as it is
@@ -452,11 +492,11 @@ func _after() -> void:
 	moved.emit()
 
 
-## Everything to the other side, as far as it fits. What hangs on the belt stays there.
+## Everything to the other side, as far as it fits. What is worn stays on, and the tools for the hands stay with the player.
 func move_all() -> void:
 	var some := false
 	for it: Dictionary in _list(side).duplicate():
-		if _spot(side).kind == ItemPlace.CARRY and it.id in Carry.BELT:
+		if _spot(side).kind == ItemPlace.CARRY and (it.has("on") or it.id in Carry.TOOLS):
 			continue
 		if _pass(it).is_empty():
 			continue                             # something smaller may still fit
@@ -470,7 +510,7 @@ func move_all() -> void:
 ## Off to put the picked thing somewhere in the room.
 func put_down() -> void:
 	var g := picked()
-	if g.is_empty():
+	if _nothing(g):
 		return
 	var it: Dictionary = g.all[-1]
 	if _spot(side).kind != ItemPlace.CARRY:

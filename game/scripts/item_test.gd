@@ -6,6 +6,7 @@ extends Node
 ##   ... --items=reach --in=office       how many of the small things in a building somebody can get at
 ##   ... --items=list                    every kind of thing there is, and whether its model can be made
 ##   ... --items=views --in=house --shot=out.png      pictures: before and after taking, placing, menus
+##   ... --items=worn --shot=out.png                  pictures of what is worn on the back and the belt
 
 var main: Node
 var world: WorldStreamer
@@ -39,6 +40,9 @@ func run(main_: Node, args: Dictionary) -> void:
 	var what: String = args.items
 	if what == "list":
 		_all_looks()
+	elif what == "worn":
+		await _until(func(): return world.pending_count() == 0, 30.0)
+		await _worn_views(args.get("path", "items.png"))
 	else:
 		await _until(func(): return world.pending_count() == 0, 30.0)
 		await get_tree().create_timer(1.0).timeout
@@ -228,7 +232,9 @@ func _look(at: Vector3) -> void:
 func _all(it: Dictionary) -> void:
 	print(_census(it))
 	player.set_flying(false)
-	_check("starts with", carry.list.size() == Carry.BELT.size() and carry.weight() == 0.0, "%.1f lb on the belt" % carry.belt_weight())
+	# The axe on the back and the pistol on the belt weigh three tenths; shovel, pry bar and flashlight are in the hands.
+	_check("starts with", carry.list.size() == Carry.TOOLS.size() and absf(carry.weight() - (4.4 + 4.1 + 0.8 + 0.3 * (2.4 + 5.9))) < 0.01
+		and carry.worn("back").get("id", "") == "fire_axe" and carry.worn("belt1").get("id", "") == "pistol", "%.1f lb; free: %s" % [carry.weight(), carry.free_places()])
 	var spots := HomeTest._walk(it, player, 0.25, world.door_of(it.k, it.bi), InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi]))
 	# Pick up a few of everything.
 	var had := {}
@@ -258,10 +264,10 @@ func _all(it: Dictionary) -> void:
 		if carry.weight() > carry.limit() * 0.6:
 			# Too much to carry them all: these go on the floor at once.
 			await _stand(e[0])
-			for item: Dictionary in carry.list.slice(Carry.BELT.size() + 6):
+			for item: Dictionary in carry.list.slice(Carry.TOOLS.size() + 6):
 				carry.drop(item)
 				stash.put_down(item, player.global_position)
-	var things := carry.list.size() - Carry.BELT.size()
+	var things := carry.list.size() - Carry.TOOLS.size()
 	_check("picks up", things > 0 and refused.is_empty() and not _things(it).any(func(t): return took.any(func(o): return is_same(o, t))), "%d of %d kinds, %.1f lb, slowest %.1f ms; not: %s" % [took.size(), had.size(), carry.weight(), slowest / 1000.0, refused])
 	_check("remembered", (stash.gone.get(it.key, {}) as Dictionary).size() == took.size())
 	# Put them down again: on the floor, and on what stands there.
@@ -270,7 +276,7 @@ func _all(it: Dictionary) -> void:
 	var on := {"floor": 0, "above": 0, "wall": 0}
 	var off := []
 	var miss := []
-	for k in range(carry.list.size() - 1, Carry.BELT.size() - 1, -1):
+	for k in range(carry.list.size() - 1, Carry.TOOLS.size() - 1, -1):
 		var item: Dictionary = carry.list[k]
 		var s: Vector3 = mids[(k * 37) % mids.size()]
 		await _stand(s)
@@ -308,7 +314,7 @@ func _all(it: Dictionary) -> void:
 					off.append("%s at %s" % [item.id, (o - s).snappedf(0.01)])
 		placer.stop()
 	_check("puts down", put >= things * 0.8 and off.size() == 0, "%d of %d: %s; hanging in the air: %s; not: %s" % [put, things, on, off, miss])
-	_check("hands", not player.placing and carry.list.size() == Carry.BELT.size() + things - put)
+	_check("hands", not player.placing and carry.list.size() == Carry.TOOLS.size() + things - put)
 	# And take one of those.
 	var found := 0
 	var tried := 0
@@ -322,6 +328,7 @@ func _all(it: Dictionary) -> void:
 	await _boxes(it, spots)
 	await _around(it, spots)
 	await _bags()
+	await _worn()
 	await _back_again(it)
 	await _kept(it)
 	await _death()
@@ -359,7 +366,7 @@ func _boxes(it: Dictionary, _spots: Array) -> void:
 	_check("all of it", lists.there.is_empty() or carry.weight() > carry.limit() - 12.0, "%d left, %.1f lb carried of %.0f" % [lists.there.size(), carry.weight(), carry.limit()])
 	lists.side = 1
 	lists.move_all()
-	_check("and back", carry.list.size() == Carry.BELT.size() or absf(Items.weight_of(lists.there) - float(c.lb)) < 5.0, "%d things carried" % (carry.list.size() - Carry.BELT.size()))
+	_check("and back", carry.list.size() == Carry.TOOLS.size() or absf(Items.weight_of(lists.there) - float(c.lb)) < 5.0, "%d things carried" % (carry.list.size() - Carry.TOOLS.size()))
 	searcher.close()
 	await get_tree().physics_frame
 
@@ -443,7 +450,7 @@ func _bags() -> void:
 	var hear := func(why: String) -> void: refused.append(why)
 	lists.refused.connect(hear)
 	for id: String in ["soda_bottle", "screwdriver", "backpack"]:
-		lists.at[1] = lists._groups[1].find_custom(func(g): return g.all[-1].id == id)
+		lists.at[1] = lists._groups[1].find_custom(func(g): return not g.all.is_empty() and g.all[-1].id == id)
 		lists.paint()
 		lists.move()
 	_check("into the backpack", (pack.get("holds", []) as Array).size() == 2 and absf(carry.weight() - lb) < 0.01 and refused.size() == 1 and carry.list.has(pack)
@@ -451,7 +458,7 @@ func _bags() -> void:
 		"%s in it, %s, %.1f lb carried; refused: %s" % [pack.get("holds", []).map(func(o): return o.id), Items.note(pack), carry.weight(), refused])
 	# The backpack goes on the floor: there it is a place on the left, and what is in it comes out again.
 	lists.on[0] = 0
-	lists.at[1] = lists._groups[1].find_custom(func(g): return g.all[-1].id == "backpack")
+	lists.at[1] = lists._groups[1].find_custom(func(g): return not g.all.is_empty() and g.all[-1].id == "backpack")
 	lists.paint()
 	var lay := stash.laid.count()
 	lists.move()
@@ -463,12 +470,12 @@ func _bags() -> void:
 	lists.paint()
 	var seen := lists.there.size()
 	lists.move()
-	_check("on the floor", down and at_ > 0 and seen == 2 and (pack.holds as Array).size() == 1 and carry.list.size() == Carry.BELT.size() + 1,
+	_check("on the floor", down and at_ > 0 and seen == 2 and (pack.holds as Array).size() == 1 and carry.list.size() == Carry.TOOLS.size() + 1,
 		"%s; %d in it, then %s" % [names.call(0), seen, pack.holds.map(func(o): return o.id)])
 	# Up again with what is in it, and through LT to the next place.
 	lists.on[0] = 0
 	lists.paint()
-	lists.at[0] = lists._groups[0].find_custom(func(g): return g.all[-1].id == "backpack")
+	lists.at[0] = lists._groups[0].find_custom(func(g): return not g.all.is_empty() and g.all[-1].id == "backpack")
 	lists.paint()
 	lists.move()
 	var was: int = lists.on[0]
@@ -481,14 +488,14 @@ func _bags() -> void:
 		lists.side = 1
 		lists.on[1] = 0
 		lists.paint()
-		lists.at[1] = lists._groups[1].find_custom(func(g): return g.all[-1].id == "soda_bottle")
+		lists.at[1] = lists._groups[1].find_custom(func(g): return not g.all.is_empty() and g.all[-1].id == "soda_bottle")
 		lists.paint()
 		lists.move()
 		var in_it := lists.there.size()
 		lists.on[0] = 0
 		lists.side = 0
 		lists.paint()
-		lists.at[0] = lists._groups[0].find_custom(func(g): return g.all[-1].has("holds") and g.all[-1].id != "backpack")
+		lists.at[0] = lists._groups[0].find_custom(func(g): return not g.all.is_empty() and g.all[-1].has("holds") and g.all[-1].id != "backpack")
 		lists.paint()
 		var name_: String = lists.picked().get("title", "nothing")
 		lists.move()
@@ -509,6 +516,89 @@ func _bags() -> void:
 	var flew: bool = player.flying and not screen.is_open()
 	await _pad_y(0.1)
 	_check("the inventory button", opened and flew and not player.flying and not screen.is_open(), "opened %s, flew %s, flies %s" % [opened, flew, player.flying])
+	for _k in 8:
+		await get_tree().physics_frame
+
+
+## A pack on the back that makes what is in it lighter, a long weapon across the back, two small ones on the belt.
+func _worn() -> void:
+	for old: Dictionary in carry.list.filter(func(o): return o.id == "backpack"):
+		carry.drop(old)
+	var lunch := Items.make("lunch_box")
+	var pack := Items.make("backpack", {"holds": [Items.make("hammer"), Items.make("hatchet"), Items.make("canned_soup"), lunch]})
+	var bat := Items.make("baseball_bat")
+	carry.list.append(pack)
+	carry.list.append(bat)
+	carry.tell()
+	var screen: CharacterScreen = main.survivor.screen
+	screen.open(CharacterScreen.THINGS)
+	var lists := screen.things_page.lists
+	var refused := []
+	var hear := func(why: String) -> void: refused.append(why)
+	lists.refused.connect(hear)
+	# Picks a thing of a side by its name; in: the bag whose place to show there first.
+	var pick := func(k: int, id: String, in_ := {}, the := {}) -> void:
+		lists.side = k
+		lists.on[k] = maxi(lists.spots[k].find_custom(func(p): return p.kind == ItemPlace.BAG and is_same(p.bag, in_)), 0)
+		lists.paint()
+		lists.at[k] = maxi(lists._groups[k].find_custom(func(g): return not g.all.is_empty() and (g.all[-1].id == id if the.is_empty() else is_same(g.all[-1], the))), 0)
+		lists.paint()
+	var loose := carry.weight()
+	var inside := Items.weight_of(pack.holds)
+	var own := Items.weight(pack) - inside
+	pick.call(1, "backpack")
+	lists.wear()
+	var top: Dictionary = lists._groups[1][0]
+	_check("a pack on the back", is_same(carry.worn("pack"), pack) and absf(loose - carry.weight() - own * 0.7 - inside * 0.6) < 0.01 and Items.note(pack).begins_with("worn   weight -60 %")
+		and is_same(top.all[-1], pack) and absf(carry.eases(pack) - 0.4) < 0.001 and absf(carry.eases(lunch) - 0.4) < 0.001 and carry.eases(bat) == 1.0,
+		"%.1f lb, then %.1f: %s" % [loose, carry.weight(), Items.note(pack)])
+	# A hammer out of the pack onto the belt, but no third thing there.
+	pick.call(1, "hammer", pack)
+	lists.wear()
+	var hammer := carry.worn("belt2")
+	pick.call(1, "hatchet", pack)
+	lists.wear()
+	var full: bool = refused.size() == 1 and (pack.holds as Array).any(func(o): return o.id == "hatchet")
+	pick.call(1, "pistol")
+	lists.wear()
+	var off: bool = carry.worn("belt1").is_empty() and carry.has("pistol") and lists._groups[1].any(func(g): return g.title == "Free: belt")
+	pick.call(1, "hatchet", pack)
+	lists.wear()
+	_check("two on the belt", hammer.get("id", "") == "hammer" and not (pack.holds as Array).has(hammer) and full and off and carry.worn("belt1").get("id", "") == "hatchet"
+		and (pack.holds as Array).size() == 2, "%s and %s; refused: %s" % [carry.worn("belt1").get("id", ""), carry.worn("belt2").get("id", ""), refused])
+	# The bat takes the place of the axe, which is still there for the hands.
+	pick.call(1, "baseball_bat")
+	lists.wear()
+	_check("a bat on the back", is_same(carry.worn("back"), bat) and carry.has("fire_axe") and not carry.list.any(func(o): return o.id == "fire_axe" and o.has("on"))
+		and Items.note(bat) == "on your back" and carry.free_places() == "", "free: %s" % carry.free_places())
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var seen: Array = main.worn_looks.shown.map(func(s): return s[0])
+	_check("to be seen on the body", seen.size() == 4 and seen.has("backpack") and seen.has("baseball_bat") and seen.has("hammer") and seen.has("hatchet")
+		and main.worn_looks.shown.all(func(s): return (s[1] as Node3D).is_inside_tree()), "%s" % [seen])
+	# Everything else goes on the floor with RT; what is worn and the tools stay. Then the pack itself: it is no longer worn there.
+	lists.on[0] = 0
+	pick.call(1, "backpack")
+	lists.move_all()
+	var stays: bool = carry.list.all(func(o): return o.has("on") or o.id in Carry.TOOLS) and carry.list.size() == 4 + Carry.TOOLS.size()
+	pick.call(1, "backpack")
+	lists.move()
+	var down: bool = not pack.has("on") and carry.worn("pack").is_empty() and not carry.list.has(pack)
+	pick.call(0, "backpack", {}, pack)
+	lists.wear()
+	_check("off and on again", stays and down and is_same(carry.worn("pack"), pack) and carry.list.has(pack), "stays %s, down %s, %d things carried" % [stays, down, carry.list.size()])
+	lists.refused.disconnect(hear)
+	screen.close()
+	# Whoever played before there were such places has the pistol and the axe where everybody starts with them.
+	var old := Carry.new()
+	old.player = player
+	old.list = [Items.make("flashlight"), Items.make("fire_axe"), Items.make("pistol"), Items.make("backpack", {"on": "belt1"})]
+	old.wear(old.list)
+	var cleared: bool = not old.list[3].has("on")
+	old.hang_first()
+	_check("an old game", cleared and old.worn("back").get("id", "") == "fire_axe" and old.worn("belt1").get("id", "") == "pistol" and old.worn("pack").is_empty())
+	old.free()
+	carry.tell()
 	for _k in 8:
 		await get_tree().physics_frame
 
@@ -559,7 +649,7 @@ func _kept(it: Dictionary) -> void:
 	player.gun.rounds = 3
 	carry.take(Items.make("wrench"))
 	var before := [carry.list.size(), stash.laid.count(), stash.gone.duplicate(true), stash.less.duplicate(true), stash.touched.size(), stash.laid.list.duplicate(true)]
-	var packed := [Items.all_in(carry.list).size(), carry.weight()]
+	var packed := [Items.all_in(carry.list).size(), carry.weight(), Carry.SLOTS.map(func(s): return carry.worn(s).get("id", ""))]
 	var t0 := Time.get_ticks_usec()
 	kept.save()
 	var size := FileAccess.get_file_as_bytes(kept.file).size()
@@ -575,17 +665,24 @@ func _kept(it: Dictionary) -> void:
 	carry.begin()
 	kept.restore()
 	await get_tree().create_timer(1.0).timeout
+	# (A few of them are shown at a time.)
+	await _until(func(): return stash.laid.list.values().all(func(here): return here.all(func(r): return r.has("node"))), 10.0)
 	_check("kept", before[0] == carry.list.size() and before[1] == stash.laid.count() and before[2] == stash.gone and before[3] == stash.less and before[4] == stash.touched.size() and player.gun.rounds == 3,
 		"%d bytes, %.1f ms, %d cars" % [size, took / 1000.0, main.cars.records.values().filter(func(r): return r.state != null and r.state.touched).size()])
 	var same := true
+	var odd := []
 	for k: Vector2i in stash.laid.list:
 		for n in stash.laid.list[k].size():
 			var r: Dictionary = stash.laid.list[k][n]
 			var o: Dictionary = before[5][k][n]
-			same = same and r.at.is_equal_approx(o.at) and ItemLooks.key_of(r.it) == ItemLooks.key_of(o.it) and r.has("node")
-	_check("the same things", same)
+			var this: bool = r.at.is_equal_approx(o.at) and ItemLooks.key_of(r.it) == ItemLooks.key_of(o.it) and r.has("node")
+			if not this:
+				odd.append("%s (%s%s%s)" % [r.it.id, "" if r.at.is_equal_approx(o.at) else "moved ", "" if ItemLooks.key_of(r.it) == ItemLooks.key_of(o.it) else "another look ", "" if r.has("node") else "not shown"])
+			same = same and this
+	_check("the same things", same, ", ".join(odd))
 	_check("and what is in the bags and bottles", packed[0] == Items.all_in(carry.list).size() and absf(packed[1] - carry.weight()) < 0.01,
 		"%d things with those in bags, %.1f lb" % [Items.all_in(carry.list).size(), carry.weight()])
+	_check("and what is worn", packed[2] == Carry.SLOTS.map(func(s): return carry.worn(s).get("id", "")) and packed[2].count("") == 0, "%s" % [packed[2]])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(kept.file))
 
 
@@ -595,7 +692,7 @@ func _death() -> void:
 	main.survivor._on_died("a test")
 	_check("everything stays with the dead", carry.list.is_empty() and stash.laid.count() == lay + had, "%d things" % had)
 	main.survivor.start_over()
-	_check("somebody new has the tools", carry.list.size() == Carry.BELT.size())
+	_check("somebody new has the tools", carry.list.size() == Carry.TOOLS.size())
 	await get_tree().physics_frame
 
 
@@ -641,7 +738,7 @@ func _views(it: Dictionary, path: String) -> void:
 	Items.pour_out(water, 6.9)
 	for more: Dictionary in [pack, water, Items.make("soda_bottle"), Items.make("mug"), Items.make("gas_can", {"fuel": 2.5}), Items.make("storage_box")]:
 		carry.list.append(more)
-	carry.tell()
+	carry.put_on(pack)
 	main.survivor.screen.open(CharacterScreen.THINGS)
 	var lists: LootLists = main.survivor.screen.things_page.lists
 	lists.side = 1
@@ -661,7 +758,7 @@ func _views(it: Dictionary, path: String) -> void:
 	var down := player.global_position - player.global_basis.z * 1.1
 	var small := {}
 	var n := 0
-	for item: Dictionary in carry.list.slice(Carry.BELT.size()):
+	for item: Dictionary in carry.list.slice(Carry.TOOLS.size()):
 		if small.is_empty() and (ItemLooks.of(item).box as AABB).get_longest_axis_size() < 0.4:
 			small = item
 			continue
@@ -675,6 +772,34 @@ func _views(it: Dictionary, path: String) -> void:
 	placer.put()
 	await _save(path, "6_floor")
 	placer.stop()
+
+
+## The player from outside with a pack, the axe, the pistol and a hatchet on them.
+func _worn_views(path: String) -> void:
+	main.hud.visible = false
+	for a: Array in player._arms():
+		a[1].put(false)
+	for more: Dictionary in [Items.make("backpack"), Items.make("hatchet")]:
+		carry.list.append(more)
+		carry.put_on(more)
+	player.set_look(deg_to_rad(-23.0), -0.06)        # with the sun behind us
+	player.set_third_person(true)
+	for _k in 10:
+		await get_tree().physics_frame
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.fov = 50.0
+	var b := Basis(Vector3.UP, player.rotation.y)
+	for v: Array in [["behind", Vector3(0.6, 1.35, 2.3)], ["left", Vector3(-2.0, 1.2, 0.9)], ["right", Vector3(2.0, 1.2, 0.9)], ["woman", Vector3(-0.6, 1.35, 2.3)]]:
+		if v[0] == "woman":
+			player.set_body("woman" if player.body.kind == "man" else "man")
+			for _k in 10:
+				await get_tree().physics_frame
+		cam.global_position = player.global_position + b * v[1]
+		cam.look_at(player.global_position + Vector3.UP * 1.05)
+		cam.make_current()
+		await _save(path, "worn_" + v[0])
+	cam.queue_free()
 
 
 func _save(path: String, name_: String) -> void:

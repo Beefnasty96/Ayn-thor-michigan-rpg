@@ -154,6 +154,14 @@ func _look_tool(l: Array, _it: Dictionary) -> void:
 	rod(Vector3(-l[1] * 0.08, l[3], 0), Vector3(l[1] * 0.5, l[3], 0), l[3] * 0.42, St.NICKEL, 6)
 
 
+## A short wooden handle with an axe head, lying on its side.
+func _look_hatchet(l: Array, _it: Dictionary) -> void:
+	var w: float = l[1] * 0.5
+	rod(Vector3(-w, 0.014, 0), Vector3(w, 0.014, 0), 0.013, Color(0.52, 0.36, 0.20, K.PLASTIC / 255.0), 6)
+	box(w - 0.075, w - 0.02, 0.0, 0.028, -0.035, 0.020, St.NICKEL)
+	box(w - 0.068, w - 0.027, 0.008, 0.020, 0.020, 0.095, St.NICKEL)
+
+
 func _look_wrench(l: Array, _it: Dictionary) -> void:
 	var w: float = l[1] * 0.5
 	box(-w, w, 0, 0.007, -0.010, 0.010, St.NICKEL)

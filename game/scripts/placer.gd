@@ -166,7 +166,7 @@ func put() -> bool:
 		stash.carry.drop(it)
 		# Another one like it is next, so that one can put down a whole stack of plates.
 		for other: Dictionary in stash.carry.list:
-			if other.id == id and Items.title(other) == title and not id in Carry.BELT:
+			if other.id == id and Items.title(other) == title and not id in Carry.TOOLS:
 				var keep := turn
 				begin(other)
 				turn = keep

@@ -4,7 +4,8 @@ extends RefCounted
 ##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "q": how well it is made (CarState.CHEAP ...), "cond": 0 to 100, "n": how many, "car": what a key opens,
 ##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks),
 ##    "holds": the things in it, if it is a box or a bag (ItemKinds.HOLDS), "liq" and "oz": what liquid is in it and how many fluid
-##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found)}
+##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found),
+##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
 ## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
 
@@ -25,7 +26,7 @@ const ALL := {
 	"duct_tape": {"n": "Duct tape", "lb": 0.5, "stack": true, "look": ["ring", 0.06, 0.05, 0, "steel"]},
 	"engine_parts": {"n": "Spare engine parts", "lb": 0.8, "stack": true, "look": ["parts"]},
 	"bulb": {"n": "Car light bulb", "lb": 0.2, "look": ["bulb"]},
-	# What the player starts with, see Carry.BELT.
+	# What the player starts with, see Carry.TOOLS.
 	"pistol": {"n": "Pistol, .45", "lb": 2.4, "tool": true}, "fire_axe": {"n": "Fire axe", "lb": 5.9, "tool": true}, "shovel": {"n": "Shovel", "lb": 4.4, "tool": true},
 	"pry_bar": {"n": "Pry bar", "lb": 4.1, "tool": true}, "flashlight": {"n": "Flashlight", "lb": 0.8, "tool": true, "look": ["flashlight"]},
 	# Parts, which fit one class of cars.
@@ -115,8 +116,21 @@ static func title(it: Dictionary) -> String:
 	return n
 
 
-## What there is to know about it: how good it is, how full, how many.
+## Where on somebody it goes: "pack" (a bag on the back), "back" (a long weapon), "belt" (a small one), or "".
+static func slot(id: String) -> String:
+	return "pack" if ItemKinds.PACKS.has(id) else "back" if id in ItemKinds.ON_BACK else "belt" if id in ItemKinds.ON_BELT else ""
+
+
+## What there is to know about it: where it is worn, how good it is, how full, how many.
 static func note(it: Dictionary) -> String:
+	var n := _note(it)
+	if not it.has("on"):
+		return n
+	var where := "on your back" if it.on == "back" else "on your belt" if it.on != "pack" else "worn   weight -%d %%" % roundi(float(ItemKinds.PACKS.get(it.id, 0.0)) * 100.0)
+	return where if n == "" or n.begins_with("holds") else "%s   %s" % [where, n]
+
+
+static func _note(it: Dictionary) -> String:
 	if it.id == "pistol":
 		return "%d + %d rounds" % [int(it.get("rounds", 0)), int(it.get("chamber", 0))]
 	if ItemKinds.VESSELS.has(it.id):

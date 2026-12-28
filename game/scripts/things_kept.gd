@@ -44,7 +44,7 @@ func save() -> void:
 	var inside := {}
 	for key: String in stash.touched:
 		inside[key] = stash.contents[key]
-	var data := {"version": VERSION, "alive": not main.player.health.dead, "carry": carry.list, "laid": laid, "gone": stash.gone, "less": stash.less,
+	var data := {"version": VERSION, "alive": not main.player.health.dead, "carry": carry.list, "slots": true, "laid": laid, "gone": stash.gone, "less": stash.less,
 		"full": stash.full, "inside": inside, "cars": _cars()}
 	# First beside the old one: whoever loses power meanwhile still has that.
 	var f := FileAccess.open(file + ".new", FileAccess.WRITE)
@@ -104,6 +104,8 @@ func restore() -> void:
 		stash.touched[key] = true
 	if was.alive:
 		main.carry.wear(was.carry.filter(func(it): return Items.known(it.id)))
+		if not was.get("slots", false):
+			main.carry.hang_first()                  # (written down before there were places on the back and the belt)
 	var cars: Cars = main.cars
 	for it: Dictionary in was.cars:
 		if not CarCatalog.ALL.has(it.kind):

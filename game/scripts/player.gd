@@ -297,7 +297,7 @@ func _arms() -> Array:
 ## What they no longer have can't be in their hands.
 func keep_only(what: Carry) -> void:
 	_belt = {}
-	for id: String in Carry.BELT:
+	for id: String in Carry.TOOLS:
 		if what.has(id):
 			_belt[id] = true
 	for a: Array in _arms():
