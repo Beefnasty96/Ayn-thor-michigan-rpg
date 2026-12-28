@@ -574,7 +574,8 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
   window that somebody can reach, fit through and stand behind.
 * **Garage doors** and the big doors of warehouses, fire stations and repair halls roll up the same way (`Facade._big_doors()` makes them
   doors of the building; before, they were only painted on). Half of them are locked: those open from inside, and the door for people or
-  a window beside them always lets you in to do so. The ATV and cars fit through; in garages the floor behind the first door is kept free for them.
+  a window always lets you in to do so. The ATV and cars fit through; in garages the floor behind the first door is kept free for them.
+  Where the front of a garage is too narrow for both doors, the one for people is in a side wall (`Facade._door_aside()`).
 * **Windows:** open, close, break, clear the glass, climb through. House, apartment and older town windows open, but about half
   of them are latched on the inside; shop fronts, offices and church windows only break. Climbing through a broken
   window without clearing the glass cuts you (`EntryMenu.cut_by_glass`), unless your clothes hold; so can breaking one with the bare hand.

@@ -61,7 +61,7 @@ static func _leave_out(out: Dictionary, areas: Array) -> void:
 
 const BEFORE_GARAGE := 5.0           ## no fence this far in front of a garage door
 
-## The way out of every garage, as wide as its door.
+## The way out of every garage, as wide as its door, and to the door for people where that is at the side.
 static func _before_garages(plans: Array) -> Array:
 	var out := []
 	for plan: Dictionary in plans:
@@ -69,6 +69,10 @@ static func _before_garages(plans: Array) -> Array:
 			if d.has("rolls"):
 				var e: Vector2 = d.e * (InteriorBuilder.door_w(d) * 0.5 + 0.1)
 				var to: Vector2 = d.c - (d.in as Vector2) * BEFORE_GARAGE
+				out.append(PackedVector2Array([d.c - e, d.c + e, to + e, to - e]))
+			elif d.has("aside"):
+				var e: Vector2 = d.e * 0.6
+				var to: Vector2 = d.c - (d.in as Vector2) * 1.3
 				out.append(PackedVector2Array([d.c - e, d.c + e, to + e, to - e]))
 	return out
 

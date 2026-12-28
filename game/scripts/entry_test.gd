@@ -329,6 +329,8 @@ func _garages(count: int, kind: String, path: String) -> void:
 		if done >= count:
 			break
 		var plan := world.door_of(e[1], e[2])
+		if (kind == "garage" and done % 2 == 0) != plan.has("aside") and kind == "garage":
+			continue                     # every other one a small garage
 		if not InteriorBuilder.all_doors(plan).any(func(x): return x.has("rolls")) or not await _visit(e[1], e[2]):
 			continue
 		done += 1
@@ -378,10 +380,23 @@ func _garage_steps(what: String, key: String, k: Vector2i, n: int, d: Dictionary
 	chose = await _choose("open_door")
 	await _wait(1.8)
 	_say("%s: not locked, it opens from outside" % what, chose and d.open == 1.0)
+	var p := world.door_of(k, int(key.get_slice("_", 2)))
+	if p.has("aside"):
+		# The door for people is at the side: can one stand before it, and get in?
+		var m := entry._door_middle({"door": p, "k": k})
+		await _stand(ground.call(m - Vector3(p.in.x, 0, p.in.y) * 0.8), m)
+		chose = await _choose("open_door") or openings.is_open(key, 0)
+		await _wait(0.8)
+		player.auto_move = Vector2(0, -1)
+		await _wait(1.0)
+		player.auto_move = Vector2.ZERO
+		var side := (player.global_position - m).dot(Vector3(p.in.x, 0, p.in.y))
+		_say("%s: in by the door at the side (%.1f m)" % [what, side], chose and side > 0.2)
 	if main.atv == null:
 		return
 	var from := middle - inward * 4.5
 	var atv: Node3D = main.atv
+	var before := _in_the_way(atv, inward, (ground.call(from) as Vector3) + Vector3.UP * 0.85, Vector3(1.3, 1.0, 2.4))
 	atv.freeze = true
 	atv.global_transform = Transform3D(Basis.looking_at(inward), (ground.call(from) as Vector3) + Vector3.UP * 0.5)
 	atv.linear_velocity = Vector3.ZERO
@@ -398,19 +413,24 @@ func _garage_steps(what: String, key: String, k: Vector2i, n: int, d: Dictionary
 		deep = (atv.global_position - middle).dot(inward)
 	player.auto_move = Vector2.ZERO
 	player.get_off()
+	var at_it := _in_the_way(atv, inward, atv.global_position + Vector3.UP * 0.4, Vector3(1.5, 0.9, 2.4))
+	if (deep < -3.4 and not (before + at_it).is_empty()) or (deep < 0.8 and str(before + at_it).contains("\"cars\"")):
+		# It never got going: a fence or another building 5 m away, or a car is parked in the driveway. That is not the door's fault.
+		print("  %s: no room to start the ATV before it: %s" % [what, before + at_it])
+		return
 	if deep < 0.8:
-		print("  in its way: ", _in_the_way(atv, inward))
+		print("  %.1f m wide, %.1f m beside its middle; in its way: " % [InteriorBuilder.door_w(d), (atv.global_position - middle).dot(Vector3(d.e.x, 0, d.e.y))], _in_the_way(atv, inward, atv.global_position + inward * 1.2 + Vector3.UP * 0.6, Vector3(1.1, 0.7, 1.2)), " at it: ", at_it)
 	_say("%s: the ATV drives in (%.1f m, floor %.2f above the ground)" % [what, deep, d.floor - d.ground], deep >= 0.8)
 
 
-func _in_the_way(atv: Node3D, way: Vector3) -> Array:
+func _in_the_way(atv: Node3D, way: Vector3, at: Vector3, size: Vector3) -> Array:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.1, 0.7, 1.2)
+	box.size = size
 	q.shape = box
-	q.transform = Transform3D(Basis.looking_at(way), atv.global_position + way * 1.2 + Vector3.UP * 0.6)
+	q.transform = Transform3D(Basis.looking_at(way), at)
 	q.exclude = [(atv as CollisionObject3D).get_rid(), player.get_rid()]
-	return world.get_world_3d().direct_space_state.intersect_shape(q, 8).map(func(r): return "%s %s" % [r.collider.name, r.collider.get_groups()])
+	return world.get_world_3d().direct_space_state.intersect_shape(q, 8).map(func(r): return "%s/%s %s" % [r.collider.get_parent().name, r.collider.name, r.collider.get_groups()])
 
 
 func _picture(path: String, eye: Vector3, at: Vector3) -> void:

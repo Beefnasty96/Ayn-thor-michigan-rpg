@@ -192,7 +192,10 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		glass.fill(NONE)
 	if b.get("tower", false):
 		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
-	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
+	if kind == "garage" and float(st[1]) < 4.5 and not door_plan.is_empty():
+		_door_aside(door_plan, ring, area, floor0, t, occ, bi)
+	var fronts := doors if not door_plan.has("aside") else [{"q": door_plan.aside}]
+	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, fronts, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if not (door_plan.get("units", []) as Array).is_empty():
 		# Shops side by side: their doors are where they are, and glass runs right up to them.
@@ -215,6 +218,36 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		_big_doors(door_plan, ring, area, out, t, occ, bi)
 		door_plan["facade"] = out
 	return out
+
+
+## A front too narrow for a garage door beside the door for people: that one goes to the middle of another wall. "aside" is then
+## the wall it was in, which is still the front.
+static func _door_aside(plan: Dictionary, ring: PackedVector2Array, area: float, floor0: float, t: Dictionary, occ: Dictionary, bi: int) -> void:
+	if plan.has("aside") or not (plan.get("extra", []) as Array).is_empty() or not (plan.get("units", []) as Array).is_empty():
+		return
+	var front := int(plan.q)
+	var seg := ring[front].distance_to(ring[(front + 1) % ring.size()])
+	var b := bays(GARAGE, NONE, seg)
+	if int(b[0]) == 0 or fit_door({"n": b[0], "bw": b[1], "g": GARAGE}, -1.0) >= 0.0:
+		return                           # no room at all, or enough for both
+	var best := {}
+	var least := INF
+	for q in ring.size():
+		var long := ring[q].distance_to(ring[(q + 1) % ring.size()])
+		if q == front or long < InteriorBuilder.DOOR_W + 0.9:
+			continue
+		var d := InteriorBuilder._door_at(ring, area, q, (long - InteriorBuilder.DOOR_W) * 0.5, floor0, t)
+		var inward: Vector2 = d.in
+		if InteriorBuilder._inside_other(occ, d.c - inward * 0.8, bi) or InteriorBuilder._inside_other(occ, d.c - inward * 1.6, bi):
+			continue
+		# Rather in a side than in the back, and not high above the ground.
+		var cost := maxf(floor0 - float(d.ground) - 0.4, 0.0) * 3.0 + (1.0 if inward.dot(plan.in) < -0.7 else 0.0) - minf(long, 6.0) * 0.1
+		if cost < least:
+			least = cost
+			best = d
+	if not best.is_empty():
+		plan.merge(best, true)
+		plan["aside"] = front
 
 
 ## The doors for cars and trucks in a wall (GARAGE, TRUCK) are real ones, like those of a mechanic: they roll up. They
