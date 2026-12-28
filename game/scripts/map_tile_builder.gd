@@ -130,6 +130,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.level(t)
 	Mall.pave(t)
 	Schools.pave(t)
+	Airfields.plan(t, lod == LOD_NEAR)
 	Campgrounds.plan(t, lod == LOD_NEAR)
 	Capitol.level(t)
 	Stadium.level(t)
@@ -189,6 +190,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["signs"] = _signs(plans)
 	if lod != LOD_NEAR:
 		out["farms"] = FarmMachines.shells(t.farms, t, true)
+		out["airfield"] = AirfieldExterior.build(t, false, null, {})
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
 	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
@@ -226,8 +228,10 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["farms"] = FarmMachines.shells(t.farms, t, false)
 		out["school"] = SchoolExterior.build(t, plans, occ, ground)
 		yards.runs.append_array(out.school.get("runs", []))              # round their courts and diamonds
+		Airfields.enclose(t, yards)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
+		out["airfield"] = AirfieldExterior.build(t, true, ground, out.fences.gate_cells)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)

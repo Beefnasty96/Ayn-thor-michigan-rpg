@@ -786,8 +786,8 @@ static func _paint(t: Dictionary, out: Dictionary) -> void:
 # ------------------------------------------------------------------ from the plan to meshes
 
 ## Everything the plan of a tile has, ready for show(). `gates`: "gate_cells" of its fences, the doors go there too.
-static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary) -> Dictionary:
-	var plan_: Dictionary = t.get("camps", {})
+## `plan_`: what stands where, as plan() leaves it in the tile: also for others who put models of CampModels on the map (Airfields).
+static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary, plan_: Dictionary = t.get("camps", {})) -> Dictionary:
 	if plan_.is_empty():
 		return {}
 	var out := {"parts": [], "far": [], "rooms": [], "solid": [], "cloth": [], "doors": [], "cells": {}, "pads": null, "texts": []}
@@ -954,11 +954,11 @@ static func _plate(kit: StreetSigns.Kit, mid: Vector3, way: Vector3, size: Vecto
 # ------------------------------------------------------------------ in the scene
 
 ## Adds what build() made to the node of a tile. On the main thread.
-static func show(node: Node3D, made: Dictionary, road_material: Material, sign_material: Material) -> void:
+static func show(node: Node3D, made: Dictionary, road_material: Material, sign_material: Material, name := "Campground", far := CampModels.FAR) -> void:
 	if made.is_empty():
 		return
 	var hold := Node3D.new()
-	hold.name = "Campground"
+	hold.name = name
 	hold.add_to_group("campgrounds")
 	node.add_child(hold)
 	var look := WorldAssets.camp_material()
@@ -981,7 +981,7 @@ static func show(node: Node3D, made: Dictionary, road_material: Material, sign_m
 				mi.visibility_range_end = CampModels.NEAR
 			else:
 				mi.visibility_range_begin = CampModels.NEAR
-				mi.visibility_range_end = CampModels.FAR
+				mi.visibility_range_end = far
 			hold.add_child(mi)
 	for r: Array in made.rooms:
 		var mi := MeshInstance3D.new()
