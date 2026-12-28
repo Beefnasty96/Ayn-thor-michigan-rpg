@@ -35,6 +35,7 @@ func of(c: Dictionary) -> Array:
 	var key: String = c.key
 	if not contents.has(key):
 		contents[key] = CarLoot.in_container(c)
+		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]

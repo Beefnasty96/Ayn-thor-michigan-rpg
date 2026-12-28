@@ -38,6 +38,7 @@ var horde: ZombieHorde
 var crowd: ZombieCrowd               ## what the zombies want
 var bullets: Bullets
 var gun: PlayerGun
+var scope_view: ScopeView
 var axe: PlayerAxe
 var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
@@ -154,15 +155,17 @@ func _ready() -> void:
 	carry = Carry.new()
 	carry.name = "Carry"
 	carry.player = player
+	player.carry = carry
 	add_child(carry)
 	cars.carry = carry
 	worn_looks = WornLooks.new()
 	worn_looks.name = "WornLooks"
 	worn_looks.setup(player, carry)
 	add_child(worn_looks)
-	player.said.connect(func(what: String):
-		shot_note.text = what
-		_note_left = 2.5)
+	for who: Object in [player, gun]:
+		who.connect("said", func(what: String):
+			shot_note.text = what
+			_note_left = 2.5)
 	cover = GroundCover.new()
 	cover.name = "GroundCover"
 	add_child(cover)
@@ -478,6 +481,10 @@ func _ready() -> void:
 		add_child(ransack_test)
 		ransack_test.run.call_deferred(self, _shot)
 
+	elif _shot.get("gun", "") in ["all", "parts", "looks", "page"]:
+		var arsenal := ArsenalTest.new()
+		add_child(arsenal)
+		arsenal.run.call_deferred(self, _shot)
 	elif _shot.has("gun"):
 		var range_test := GunTest.new()
 		add_child(range_test)
@@ -494,6 +501,8 @@ func _ready() -> void:
 	prompt = _hud_label(layer, 30, Control.PRESET_CENTER_BOTTOM, Vector2(0, -90))
 	speedo = _hud_label(layer, 54, Control.PRESET_BOTTOM_RIGHT, Vector2(-40, -36))
 	ammo = _hud_label(layer, 40, Control.PRESET_BOTTOM_RIGHT, Vector2(-40, -36))
+	ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	scope_view = ScopeView.on(layer, gun)
 	shot_note = _hud_label(layer, 26, Control.PRESET_CENTER_BOTTOM, Vector2(0, -150))
 	crosshair = Control.new()
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
@@ -595,6 +604,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fast_travel"):
 		if entry.busy.is_empty() and not player.climbing():
 			travel.open()
+	elif gun.zoom > 1.0 and gun.aim > 0.5 and (event.is_action_pressed("show_zombie") or event.is_action_pressed("bring_vehicle")):
+		gun.change_zoom(1 if event.is_action_pressed("bring_vehicle") else -1)
 	elif event.is_action_pressed("show_zombie") or event.is_action_pressed("bring_vehicle"):
 		_held["show_zombie" if event.is_action_pressed("show_zombie") else "bring_vehicle"] = 0.0
 	elif event.is_action_pressed("switch_body"):
@@ -724,6 +735,33 @@ func _on_axe_landed(r: Dictionary) -> void:
 	_note_left = 3.0
 
 
+## What is in the gun, and what there is to load.
+func _gun_says() -> String:
+	var it := gun.item
+	var button := "B" if not Input.get_connected_joypads().is_empty() else "R"
+	var l := Guns.next_load(it)
+	var spare := 0
+	var mags := gun.spares()
+	for m: Dictionary in mags:
+		spare += Guns.left(m)
+	if gun.filling:
+		var f := gun.fill_state()
+		return "Filling magazines   %d / %d\n%d loose" % [f[0], f[1], gun.loose(gun.choice()) if gun.choice() != "" else 0]
+	if gun.reloading and not Guns.tube(it):
+		return "Reloading"
+	var c := gun.choice()
+	var left := gun.loose(c) if c != "" else 0
+	var top := "%d   %s" % [gun.loaded(), Guns.LOADS[l].say] if l != "" else "Empty: %s" % button if spare + left > 0 else "Empty, no %s rounds" % Guns.CALIBERS[Guns.ALL[it.id].cal].n
+	var modes: Array = Guns.ALL[it.id].modes
+	if modes.size() > 1:
+		top += "   " + {Guns.SEMI: "single", Guns.AUTO: "auto", Guns.BURST: "burst"}[Guns.mode(it)]
+	var under := []
+	if not Guns.tube(it):
+		under.append("%d in %d magazine%s" % [spare, mags.size(), "" if mags.size() == 1 else "s"])
+	under.append("%d loose" % left)
+	return top + "\n" + ", ".join(under)
+
+
 func _update_gun_hud(delta: float) -> void:
 	_note_left -= delta
 	shot_note.visible = _note_left > 0.0
@@ -731,8 +769,8 @@ func _update_gun_hud(delta: float) -> void:
 	var shown := gun.usable() and gun.out and not busy
 	var tool := not busy and ((axe.out and axe.usable()) or (shovel.out and shovel.usable()) or (pry_bar.out and pry_bar.usable()))
 	ammo.visible = shown or tool
-	ammo.text = "Fire axe" if axe.out else "Pry bar" if pry_bar.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else "Reloading" if gun.reloading else ("%d  .45 ACP" % gun.loaded() if gun.loaded() > 0 else "Empty: %s" % ("B" if not Input.get_connected_joypads().is_empty() else "R"))
-	crosshair.visible = (shown and not gun.reloading and (gun.aim < 0.5 or player.third_person)) or tool
+	ammo.text = "Fire axe" if axe.out else "Pry bar" if pry_bar.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else _gun_says() if shown else ""
+	crosshair.visible = (shown and not gun.reloading and not gun.filling and (gun.aim < 0.5 or player.third_person)) or tool
 	dot.visible = not crosshair.visible and not gun.out and not busy and player.vehicle == null and player.process_mode != Node.PROCESS_MODE_DISABLED
 
 
@@ -1032,7 +1070,7 @@ func _process(delta: float) -> void:
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nSneak: %s   Third person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes, performance: %s\nInventory: %s   Fly: %s" % (
+		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nSneak: %s   Third person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload or fill magazines: %s   Next weapon: %s   Single, burst, auto: hold it\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes, performance: %s\nInventory: %s   Fly: %s" % (
 			["D-pad up", "D-pad down", "R3", "hold R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START", "Y", "hold Y"] if not Input.get_connected_joypads().is_empty()
 			else ["G", "H", "Ctrl", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K", "I", "F"])
 	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])

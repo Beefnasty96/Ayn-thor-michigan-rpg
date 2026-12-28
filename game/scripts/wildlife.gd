@@ -1408,7 +1408,8 @@ static func _weight(zone: String) -> int:
 
 ## A bullet went through, see ZombieShow.shot().
 func shot(part: Dictionary, speed: float, left: float) -> Dictionary:
-	var joules := Ballistics.energy(speed) - Ballistics.energy(left)
+	var load_: String = part.get("load", Ballistics.COMMON)
+	var joules := (Ballistics.energy(speed, load_) - Ballistics.energy(left, load_)) * float(part.get("count", 1))
 	return _hurt(part, joules, speed, left, false)
 
 

@@ -332,9 +332,9 @@ func _work() -> void:
 	_check("trunk", main.searcher.is_open() and main.searcher.lists.there.size() == 6, main.searcher._title.text)
 	for n in 6:
 		await _press(JOY_BUTTON_A)
-	_check("taken", s.trunk.is_empty() and carry.list.size() == 6 + Carry.TOOLS.size(), "%.1f lb, %d left in the trunk" % [carry.weight(), s.trunk.size()])
-	# (Without the tools everybody starts with: this is about a tire, which is as much as one can carry.)
-	for own: Dictionary in carry.list.filter(func(o): return o.id in Carry.TOOLS):
+	_check("taken", s.trunk.is_empty() and carry.list.size() == 6 + Carry.TOOLS.size() + 3, "%.1f lb, %d left in the trunk" % [carry.weight(), s.trunk.size()])
+	# (Without the tools, magazines and rounds everybody starts with: this is about a tire, which is as much as one can carry.)
+	for own: Dictionary in carry.list.filter(func(o): return o.id in Carry.TOOLS or Guns.known(o.id)):
 		carry.drop(own)
 	await _press(JOY_BUTTON_B)
 	await _wait(0.3)

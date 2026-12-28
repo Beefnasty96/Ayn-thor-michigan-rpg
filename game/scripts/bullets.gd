@@ -4,7 +4,7 @@ extends Node3D
 ## real speed (see ballistics.gd), so far shots drop and take time to arrive.
 
 const LIFE := 6.0                    ## seconds
-const HOLES := 60                    ## bullet holes kept
+const HOLES := 90                    ## bullet holes kept
 const BOARD_SLOWS := 0.9             ## how much of its speed a bullet keeps through the boards of a fence
 const WATER_STOP := 0.03             ## how much of its speed a bullet keeps when it meets water
 
@@ -26,6 +26,7 @@ func setup(world: WorldStreamer) -> void:
 	streamer = world
 	add_to_group("effects")
 	_case_mesh = PistolModel.piece("casing")
+	GunModel._read()
 	streamer.origin_shifted.connect(func(shift: Vector3):
 		for b in _flying:
 			b.p -= shift
@@ -36,9 +37,16 @@ func setup(world: WorldStreamer) -> void:
 			(n as Node3D).global_position -= shift)
 
 
-func fire(from: Vector3, velocity: Vector3, shooter: CollisionObject3D) -> void:
-	_flying.append({"p": from, "v": velocity, "from": from, "age": 0.0, "skip": [shooter.get_rid()] if shooter != null else []})
-	get_tree().call_group("ears", "hear", from, 1.0)
+## load_: one of Guns.LOADS. loud: how far zombies and animals hear it, 1.0 is an ordinary pistol.
+func fire(from: Vector3, velocity: Vector3, shooter: CollisionObject3D, load_ := Ballistics.COMMON, loud := 1.0) -> void:
+	volley(from, [velocity], shooter, load_, loud)
+
+
+## Everything one shot sends out at once: a bullet, or many pellets.
+func volley(from: Vector3, velocities: Array, shooter: CollisionObject3D, load_: String, loud: float) -> void:
+	for v: Vector3 in velocities:
+		_flying.append({"p": from, "v": v, "from": from, "age": 0.0, "load": load_, "many": velocities.size(), "skip": [shooter.get_rid()] if shooter != null else []})
+	get_tree().call_group("ears", "hear", from, loud)
 
 
 func in_air() -> int:
@@ -58,7 +66,9 @@ func _physics_process(delta: float) -> void:
 ## Moves one bullet on. False when it is done.
 func _advance(b: Dictionary, delta: float) -> bool:
 	b.age += delta
-	var s := Ballistics.step(b.p, b.v, delta)
+	var load_: String = b.load
+	var few: bool = b.many < 4
+	var s := Ballistics.step(b.p, b.v, delta, load_)
 	var a: Vector3 = b.p
 	var to: Vector3 = s[0]
 	var tree := streamer.trees.trunk_hit(a, to)          # far away trees have no bodies
@@ -74,8 +84,9 @@ func _advance(b: Dictionary, delta: float) -> bool:
 			boards += 1
 			b.v = (b.v as Vector3) * BOARD_SLOWS
 			s[1] = (s[1] as Vector3) * BOARD_SLOWS
-			puff(wall.position, wall.normal, Color(0.55, 0.42, 0.28), 8, 1.8)
-			noise("wall", wall.position, -8.0)
+			puff(wall.position, wall.normal, Color(0.55, 0.42, 0.28), 8 if few else 2, 1.8)
+			if few or randf() < 0.15:
+				noise("wall", wall.position, -8.0)
 			wall = ray(wall.position + (b.v as Vector3).normalized() * 0.02, to, b.skip)
 			continue
 		var pane := streamer.openings.pane_at(wall.position)
@@ -99,12 +110,20 @@ func _advance(b: Dictionary, delta: float) -> bool:
 		var z: Node = hit[1]
 		var part: Dictionary = hit[2]
 		var speed: float = b.v.length()
-		var left := Ballistics.through_flesh(speed, (part.enter as Vector3).distance_to(part.exit))
+		var left := Ballistics.through_flesh(speed, (part.enter as Vector3).distance_to(part.exit), load_)
+		part["load"] = load_
+		part["count"] = (Guns.LOADS[load_].get("pellets", [1, 1]) as Array)[1]
+		if left <= 0.0:                  # it only does harm as far as it gets
+			var deep := Ballistics.depth(speed, load_)
+			if part.has("bone") and BodyHits.part_of(part.bone) == "head" and speed < float(Guns.LOADS[load_].skull) * Ballistics.FPS:
+				deep = 0.005             # stopped by the skull
+			part["exit"] = (part.enter as Vector3).lerp(part.exit, clampf(deep / maxf((part.enter as Vector3).distance_to(part.exit), 0.001), 0.0, 1.0))
 		var far: float = (b.from as Vector3).distance_to(part.enter)
-		puff(part.enter, part.normal, Color(0.30, 0.02, 0.02), 9, 1.4)
-		if left > 0.0:
+		puff(part.enter, part.normal, Color(0.30, 0.02, 0.02), 9 if few else 3, 1.4)
+		if left > 0.0 and few:
 			puff(part.exit, (b.v as Vector3) / speed, Color(0.30, 0.02, 0.02), 14, 2.6)
-		noise("flesh", part.enter, 0.0)
+		if few or randf() < 0.2:
+			noise("flesh", part.enter, 0.0)
 		var report: Dictionary = z.shot(part, speed, left)
 		report["distance"] = far
 		report["seconds"] = b.age - delta + hit[0] / speed
@@ -224,14 +243,17 @@ func _strike(wall: Dictionary, b: Dictionary) -> void:
 	last_ground = {"at": wall.position, "speed": v.length(), "distance": (b.from as Vector3).distance_to(wall.position), "seconds": b.age}
 	if wall.collider is RigidBody3D:
 		var body: RigidBody3D = wall.collider
-		body.apply_impulse(v * Ballistics.MASS, wall.position - body.global_position)
+		body.apply_impulse(v * Ballistics.mass(b.load) * float((Guns.LOADS[b.load].get("pellets", [1, 1]) as Array)[1]), wall.position - body.global_position)
 	var ground := n.y > 0.7
-	puff(wall.position, n, Color(0.42, 0.36, 0.28) if ground else Color(0.62, 0.60, 0.57), 10, 2.2)
-	noise("wall", wall.position, -4.0)
+	var few: bool = b.many < 4
+	puff(wall.position, n, Color(0.42, 0.36, 0.28) if ground else Color(0.62, 0.60, 0.57), 10 if few else 2, 2.2)
+	if few or randf() < 0.15:
+		noise("wall", wall.position, -4.0)
 	if Cars.id_of(wall.collider) != "":
-		car_hit.emit(wall.collider, wall.position, v, 1.0)
+		if few or randf() < 4.0 / float(b.many):
+			car_hit.emit(wall.collider, wall.position, v, 1.0 if few else 0.5)
 	elif not ground and not wall.collider is RigidBody3D:
-		_hole(wall.position, n)
+		_hole(wall.position, n, Vector3.ZERO, clampf(float(Guns.LOADS[b.load].mm) / 11.5, 0.35, 1.5))
 
 
 ## An axe hits something that isn't a body: `wall` is from ray(), `side` the way the edge moves across it.
@@ -252,10 +274,10 @@ func chop_mark(wall: Dictionary, side: Vector3, push: Vector3) -> void:
 
 
 ## `edge`: the cut of an axe instead of a bullet hole, lying across the way the edge moved.
-func _hole(at: Vector3, n: Vector3, edge := Vector3.ZERO) -> void:
+func _hole(at: Vector3, n: Vector3, edge := Vector3.ZERO, big := 1.0) -> void:
 	var g := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.07, 0.07) if edge == Vector3.ZERO else Vector2(0.05, 0.20)
+	quad.size = Vector2(0.07, 0.07) * big if edge == Vector3.ZERO else Vector2(0.05, 0.20)
 	quad.material = _dot("hole")
 	g.mesh = quad
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -345,11 +367,13 @@ func noise(which: String, at: Vector3, db: float) -> void:
 		s.play()
 
 
-## An empty case out of the pistol: falls, bounces and lies there a while.
-func eject(from: Transform3D, carry: Vector3) -> void:
+## An empty case out of a gun: falls, bounces and lies there a while. which: its mesh in guns.glb, "" is that of the 1911.
+func eject(from: Transform3D, carry: Vector3, which := "") -> void:
 	var g := MeshInstance3D.new()
-	g.mesh = _case_mesh
-	g.material_override = PistolModel.material(false)
+	g.mesh = _case_mesh if which == "" else GunModel.piece(which)
+	g.material_override = PistolModel.material(false) if which == "" else GunModel.material(false)
+	while _cases.size() >= 60:
+		_cases.pop_front().node.queue_free()
 	g.visibility_range_end = 30.0
 	add_child(g)
 	g.global_transform = from

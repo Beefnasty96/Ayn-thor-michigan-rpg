@@ -45,7 +45,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
-  weapons/        the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
+  weapons/        the guns with all their parts, the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
@@ -115,20 +115,23 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Sneak: crouch, slow and quiet / stand up again | R3 (click the right stick) | Ctrl |
 | First / third person (on foot) | hold R3 | V |
 | Play as the man / the woman | D-pad left | C |
-| Health, skills, things, clothes and performance settings / close | START | K |
+| Health, skills, things, guns, clothes and performance settings / close | START | K |
 | There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
 | On the performance page: which slider / move it / back to its default | D-pad up, down / left, right (or a finger) / X | arrows / arrows / R |
+| On the guns page: which part of the gun / another part / do it (take it in hand, empty the magazine) | D-pad up, down / left, right / A | arrows / arrows / E |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
 | Take all zombies away | hold D-pad up | hold G |
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
-| Reload | B | R |
+| Reload; again with no full magazine: fill an empty one | B | R |
+| Single shots / burst / full auto (M4A1, M16A2) | hold D-pad right | B |
+| Zoom of a scope, while aiming | D-pad up / down | G / H |
 | Shove a zombie away; stomp on one that lies in front of you | L1 (RT too with empty hands) | Q (left click) |
 | See the zombies' bones and what is damaged | hold D-pad left | X |
-| Pistol / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
-| Flashlight on / off (on foot) | R1 | L |
+| Each gun you carry / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
+| Flashlight on / off (on foot; the light on a gun in your hands, if it has one) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
 | Climb out of a hole you dug | A at its side | Space |
 
@@ -506,11 +509,50 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
 * Not done: bullets stop at the first wall whatever it is made of, never ricochet, and there is no wind.
 * **Check:** `--headless -- --gun=1`; `-- --gun=views --shot=out.png` and `--gun=injuries` for pictures.
 
+## Guns, parts and ammo
+
+![In the hands](docs/screenshots/guns/1_hands.jpg)
+
+Eight guns, each with the action of the real one: Glock 17 (9 mm), Glock 21 and the 1911 (.45 ACP), Ruger 10/22 (.22 LR),
+M4A1 (5.56, single shots or full auto), M16A2 (5.56, single shots or bursts of three), Remington 700 (.308, bolt action) and
+Remington 870 (12 gauge, pump).
+
+* **Parts** (`guns.gd` `PARTS`; the Guns page of START, `guns_page.gd`). Stock, grip, handguard, barrel, muzzle, sights, trigger,
+  light, laser, grip below, bolt, choke, magazine tube and color, about 100 parts. The AR parts fit both ARs, and scopes and dots fit
+  every long gun. A part goes on only where the real one would: a suppressor needs a threaded barrel, a vertical grip a
+  handguard with rails. The page shows what it does to kick, aiming speed, scatter, noise, energy and weight before it is on.
+  What comes off goes to your things. Nearly everything that matters follows from the parts: speed from the length of the barrel, kick from
+  the powder, the bullet and the weight of the gun, how fast it comes up from its weight and length.
+
+  ![The Guns page](docs/screenshots/guns/3_page.jpg)
+* **Ammo is no longer endless.** Rounds lie in boxes, go into magazines, and those into the gun. A half empty magazine keeps
+  what is in it, and goes back to your things. B puts in the fullest one you carry; without one it fills an empty one, round by
+  round. The 700 and the 870 are loaded round by round. Ball, hollow point, green tip, match, buckshot, slugs and birdshot each fly
+  and hurt differently (`Guns.LOADS`, `ballistics.gd`). You start with the 1911, two spare magazines and a box.
+* **Flight** within 1 % of what the makers publish, out to 300 yards: .45, 9 mm
+  ([SIG Sauer](https://www.sigsauer.com/media/sigsauer/resources/Ballistics_Data_2024.pdf)), .22 (CCI Mini-Mag), 5.56
+  ([Magtech M193](https://magtechammunition.com/products/ammunition/5-56x45mm-ball-m193/)), .308
+  ([Remington 150 grain](https://www.remington.com/rifle/core-lokt/29-27842.html),
+  [Federal 168 grain](https://www.federalpremium.com/rifle/gold-medal/gold-medal-sierra-matchking/11-GM308M.html)).
+* **Sights** (`scope_view.gd`, `reticle.gdshader`). Iron sights line up as on the real ones, dots and holographic sights show
+  their mark, scopes magnify from 1 to 16 times with their own crosshair.
+
+  ![Sights](docs/screenshots/guns/2_sights.jpg)
+* **Noise** goes by caliber, barrel and suppressor; zombies hear a 1911 at 75 m, an M4A1 at about 100 m and at 34 m with a suppressor.
+* **Where to find them** (`gun_loot.gd`, `ItemKinds.GOODS`, `Guns.FOUND`): gun and pawn shops, police stations and their cars,
+  gun safes and cabinets, bunkers, and now and then a nightstand, a glove box or a trunk. Every gun that hangs on a wall or lies in a
+  case is a real one now.
+* **Models:** `tools/weapons/guns/make.py` (Blender as a Python module) writes `game/weapons/guns.glb`, one mesh per part.
+* **For testing:** the last line of the Guns page puts down a crate with every gun, part and round.
+* Not done: guns don't wear or jam, and dropped brass can't be picked up.
+* **Check:** `--headless -- --gun=1`; with `--fixed-fps 60 -- --radius=0 --far=0`: `--gun=all` (each gun aimed, fired until empty and loaded, plain and
+  with other parts), `--gun=parts` (every part on every gun, saving, the page); `--gun=looks --shot=out.png` and `--gun=page` for pictures.
+
 ## The fire axe
 
 ![Fire axe](docs/screenshots/axe/2_swing.jpg)
 
-D-pad right (1 on a keyboard) goes from the pistol to the axe, the shovel, the pry bar and empty hands.
+D-pad right (1 on a keyboard) goes through your guns, then the axe, the shovel, the pry bar and empty hands.
 
 * **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
 * The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
@@ -1058,8 +1100,7 @@ falls or rolls: it stays where and how you put it.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
   saved (`user://things.dat`), and so are the cars you did something to. A new survivor finds the things of the one before
   where they died.
-* **Not yet:** food can't be eaten and medical supplies in the world aren't the ones the health page uses; guns other than
-  the pistol and boxes of ammunition are only things; barns, tree houses, campgrounds and bunkers keep their old loot.
+* **Not yet:** food can't be eaten and medical supplies in the world aren't the ones the health page uses; barns, tree houses, campgrounds and bunkers keep their old loot.
 
 **Code.** `furniture_kit.gd` `thing()` ... `done()` mark what a maker draws in between as one thing; `goods()` in
 `furniture_maker.gd` says which rows of a piece are goods. `item_kinds.gd` (all kinds, and what a row of goods is made of),

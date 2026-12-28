@@ -200,8 +200,6 @@ func add(it: Dictionary) -> void:
 			Items.add(items(), it)
 			stash.thing_changed(house, thing)
 		CARRY:
-			if it.id == "pistol" and not stash.carry.has("pistol"):
-				stash.carry._hand_gun(it)
 			Items.add(stash.carry.list, it)
 
 

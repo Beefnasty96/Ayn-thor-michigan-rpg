@@ -18,8 +18,8 @@ static func of(it: Dictionary) -> Dictionary:
 	if _kept.size() >= KEEP:
 		_kept.clear()
 	var long: bool = Items.info(it.id).get("lay", false)
-	if it.id in ["pistol", "fire_axe", "shovel", "pry_bar"]:
-		var arm := _weapon(it.id)
+	if it.id in ["fire_axe", "shovel", "pry_bar"] or Guns.known(it.id) and not Guns.is_ammo(it.id):
+		var arm := _weapon(it.id) if not Guns.known(it.id) or it.id in ["pistol", "mag_1911"] else _of_guns(it)
 		var turn := _settle((arm[0] as Mesh).get_aabb(), true)
 		_kept[key] = {"mesh": arm[0], "mat": arm[1], "turn": turn, "box": turn * (arm[0] as Mesh).get_aabb(), "buf": null}
 		return _kept[key]
@@ -103,11 +103,20 @@ static func _weapon(id: String) -> Array:
 					st.append_from(g.mesh, q, to)
 			scene.free()
 			return [st.commit(), PistolModel.material(false)]
+		"mag_1911":
+			return [PistolModel.piece("magazine"), PistolModel.material(false)]
 		"fire_axe":
 			return [_only(preload("res://weapons/fire_axe.glb")), PlayerAxe.material(false)]
 		"shovel":
 			return [_only(preload("res://weapons/shovel.glb")), PlayerShovel.paint_of(false)]
 	return [_only(preload("res://weapons/pry_bar.glb")), PlayerPryBar.paint_of(false)]
+
+
+## A gun with all that is on it, a magazine or a part.
+static func _of_guns(it: Dictionary) -> Array:
+	if Guns.is_gun(it.id):
+		return [GunModel.whole(it), GunModel.material(false, int(it.get("paint", 0)))]
+	return [GunModel.single(it.id), GunModel.material(false)]
 
 
 static func _only(from: PackedScene) -> Mesh:
@@ -122,6 +131,8 @@ static func key_of(it: Dictionary) -> String:
 		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
 	if it.has("of"):
 		return "%s %d" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n])]
+	if Guns.is_gun(it.id):
+		return "%s %d" % [it.id, hash([it.get("parts"), (it.get("mag", {}) as Dictionary).get("id", ""), it.get("paint", 0)])]
 	return "%s %s %s" % [it.id, it.get("v", 0), it.get("class", 0)]
 
 
