@@ -10,6 +10,7 @@ const FOR_SHOPS := ["workbench", "tool_chest", "steel_shelves", "wide_shelving",
 const FOR_SHEDS := ["potting_bench", "lumber_shelves", "bucket", "toolbox", "crate_wood", "plastic_shelves", "barrel", "crate_milk"]
 const MACHINES := ["tractor", "tractor", "wagon", "gravity", "plow", "disc", "spreader", "rake"]
 
+var _post_rows := []                   ## z of the rows of posts
 var taken: Array = []            ## what is full or has to stay free, seen from above (Rect2 of x and z)
 var ways := []                   ## ladders, as in RoofAccess
 var sheets := PackedVector3Array()       ## to bump into, bullets go through
@@ -337,6 +338,7 @@ func _old_barn() -> void:
 		lofts.append(Rect2(-hl if way == 2 else hl - long, -hw, long, hw * 2.0))
 	# The frame: posts in rows, beams over them.
 	var rows := [-hw * 0.40, hw * 0.40] if through else [bay.position.y - 0.12, bay.end.y + 0.12]
+	_post_rows = rows
 	var n := maxi(2, roundi(hl * 2.0 / 4.0))
 	for q in n + 1:
 		var x := lerpf(-hl + 0.16, hl - 0.16, float(q) / n)
@@ -396,6 +398,11 @@ func _loft(l: Rect2, y: float, bay: Rect2, through: bool) -> void:
 	# Where one gets off, the roof must be high enough to stand.
 	while absf(z) > 0.7 and roof_y(p, z + signf(z) * 0.3) < y + 2.25:
 		z -= signf(z) * 0.15
+	# And no post may stand in front of it.
+	for row: float in _post_rows:
+		if absf(z - row) < 0.55:
+			z = row - (signf(row) if absf(row) > 0.6 else -side) * 0.55
+			break
 	var x := edge + s * 0.09
 	var c2 := _timber(1.15)
 	for e: float in [-0.23, 0.23]:

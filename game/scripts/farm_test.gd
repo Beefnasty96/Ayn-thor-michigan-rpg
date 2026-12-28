@@ -114,6 +114,27 @@ func _scan(count: int, skip: int, only: String, inside: bool) -> void:
 
 # ------------------------------------------------------------------ on foot
 
+## Whoever goes away until the tile is gone and comes back finds the inside again.
+func _come_back(k: Vector2i, list: Array) -> void:
+	if list.is_empty():
+		return
+	var id: String = list[0].id
+	var at := Vector3(list[0].parts[0].c.x, float(list[0].floor) + 30.0, list[0].parts[0].c.y)
+	player.set_flying(true)
+	for there: Vector3 in [at + Vector3(5000, 0, 0), at]:
+		player.global_position = world.to_scene(Vector2(k.x * 1000.0 + there.x, (k.y + 1) * 1000.0 - there.z), there.y)
+		await _wait(0.2)
+		for _q in 3:
+			while world.pending_count() > 0 or world.farms.pending() > 0:
+				OS.delay_msec(2)
+				await get_tree().process_frame
+			world.update_interiors_now()
+			await _wait(0.1)
+		if there != at and world.is_loaded(k):
+			_wrong("the tile is still there from 5 km away")
+	if not world.farms.near().has(id):
+		_wrong("%s has no inside when one comes back" % id)
+
 func _visit(skip: int, count: int, only: String) -> void:
 	var k := world.tile_of(world.to_world(player.global_position))
 	if not world._loaded.has(k):
@@ -173,6 +194,7 @@ func _visit(skip: int, count: int, only: String) -> void:
 						found = found or player.fits(there * local) or player.fits(there * (local + Vector3(0, -0.5, 0)))
 			if not found:
 				print("  %s: %s can only be reached from the side" % [b.id, c.name])
+	await _come_back(k, list)
 	print("AUTOTEST farm visited: %d barns, %d doors, %d ladders, %d things to search" % [mini(list.size() - skip, count), doors, ladders, things])
 
 
@@ -269,7 +291,11 @@ func _up_and_down(node: Node3D, l: Dictionary) -> String:
 				return "leads to where one is stuck"
 			await _stand(player.global_position, node.to_global(Vector3(l.p.x, float(l.rail) + 0.2, l.p.y)))
 			if ladders.prompt(true) == "":
-				return "is not offered up there"
+				var eye := player.eyes()
+				var q := PhysicsRayQueryParameters3D.create(eye, node.to_global(Vector3(l.p.x, float(l.rail) + 0.9, l.p.y)), 1, [player.get_rid()])
+				q.hit_back_faces = true
+				var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+				return "is not offered up there, behind %s; feet %s from the landing, search %s, entry %s" % ["nothing" if hit.is_empty() else "%s at %s" % [hit.collider.name, node.to_local(hit.position) - (l.land as Vector3)], node.to_local(player.global_position) - (l.land as Vector3), main.searcher.target.get("name", main.searcher.target.keys()), main.entry.target.keys()]
 			await _press(JOY_BUTTON_X)
 			if not ladders.on:
 				return "can't be held up there"

@@ -22,7 +22,8 @@ func update(p: Vector3) -> void:
 	var c := world.tile_of(world.to_world(p))
 	for id: String in _barns.keys():
 		var it: Dictionary = _barns[id]
-		if it.node == null:
+		# (Not "node == null": that is also true once the node went away with its tile.)
+		if _tasks.has(id):
 			continue
 		var at := world.to_tile(it.k, p)
 		if not is_instance_valid(it.node) or not world.is_loaded(it.k) or it.tile != world._loaded[it.k].node or WorldStreamer._rect_dist(it.bb, Vector2(at.x, at.z)) > KEEP:
@@ -51,7 +52,7 @@ func update(p: Vector3) -> void:
 			var last := ""
 			var most: float = e[0] + 5.0
 			for id: String in _barns:
-				if _barns[id].node == null:
+				if _tasks.has(id):
 					continue
 				var there := world.to_tile(_barns[id].k, p)
 				var far := WorldStreamer._rect_dist(_barns[id].bb, Vector2(there.x, there.z))
