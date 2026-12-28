@@ -1,13 +1,15 @@
 class_name ThingsPage
 extends VBoxContainer
-## The third page of the character screen: what lies around the player and what they carry. A takes it or puts it down at their feet,
-## Y goes to put it where they want it.
+## The third page of the character screen, the inventory: on the right what the player carries and their bags, on the left what
+## lies around them and every piece of furniture, box and bag within reach (LootLists). A moves a thing over, Y goes to put it
+## where they want it.
 
 const WARN := 3.0                    ## seconds
 
 var lists: LootLists
 var stash: Stash
 var _player: Player
+var _searcher: Searcher
 var _why: Label
 var _hint: Label
 var _left := 0.0
@@ -15,7 +17,8 @@ var _left := 0.0
 
 func setup(survivor: Survivor) -> void:
 	_player = survivor.player
-	stash = survivor.main.searcher.stash
+	_searcher = survivor.main.searcher
+	stash = _searcher.stash
 	add_theme_constant_override("separation", 14)
 	lists = LootLists.new()
 	lists.carry = stash.carry
@@ -33,7 +36,7 @@ func setup(survivor: Survivor) -> void:
 func start() -> void:
 	_why.text = ""
 	_hint.text = LootLists.hint(not Input.get_connected_joypads().is_empty())
-	lists.show_things(ItemPlace.around(stash))
+	lists.show_around(stash, _searcher.looked_at())
 
 
 func hear(event: InputEvent) -> bool:

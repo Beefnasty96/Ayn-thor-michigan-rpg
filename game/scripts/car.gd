@@ -342,9 +342,9 @@ func toggle_engine() -> void:
 ## As toggle_engine(), with the key if somebody carries it.
 func toggle_engine_with(carry: Carry) -> void:
 	if not running and not state.key_in and carry.key_for(state.id):
-		for it: Dictionary in carry.list:
+		for it: Dictionary in carry.every():
 			if it.id == "car_key" and it.car == state.id:
-				carry.drop(it)
+				carry.take_out(it)
 				break
 		state.key_in = true
 	toggle_engine()

@@ -321,6 +321,7 @@ func _all(it: Dictionary) -> void:
 	_check("found again", found >= tried * 0.8, "%d of %d" % [found, tried])
 	await _boxes(it, spots)
 	await _around(it, spots)
+	await _bags()
 	await _back_again(it)
 	await _kept(it)
 	await _death()
@@ -394,6 +395,110 @@ func _around(it: Dictionary, spots: Array) -> void:
 	_check("walks on", player.process_mode == Node.PROCESS_MODE_INHERIT)
 
 
+## Boxes and bags have room of their own, bottles hold liquids, and the inventory shows every place within reach.
+func _bags() -> void:
+	# Bottles.
+	var soda := Items.make("soda_bottle")
+	var full := Items.weight(soda)
+	Items.pour_out(soda, 8.0)
+	var some := [Items.title(soda), Items.note(soda), Items.weight(soda)]
+	Items.pour_out(soda, 99.0)
+	var none := [Items.title(soda), Items.note(soda), Items.weight(soda)]
+	var went := Items.pour_in(soda, "gas", 99.0)
+	_check("a bottle", absf(full - 1.4) < 0.05 and some[0] == "Bottle of soda" and some[1] == "12 / 20 oz" and some[2] < full - 0.4 and none[0] == "Plastic bottle"
+		and none[1] == "empty" and none[2] < 0.2 and went == 20.0 and Items.room(soda, "water") == 0.0 and Items.note(soda) == "gasoline   20 oz",
+		"%s; %s; %s, then %s" % [some, none, Items.note(soda), Items.title(soda)])
+	var can := Items.make("gas_can", {"fuel": 2.5})
+	_check("a gas can", absf(Items.gas(can) - 2.5) < 0.001 and absf(Items.weight(can) - 2.0 - 2.5 * Items.FUEL_LB) < 0.01 and Items.note(can) == "gasoline   2.5 / 5 gal", Items.note(can))
+	for id: String in ItemKinds.VESSELS:
+		var v: Array = ItemKinds.VESSELS[id]
+		if not Items.known(id) or (v[1] != "" and not ItemKinds.LIQUIDS.has(v[1])) or Items.dry(id) > float(Items.info(id).lb) + 0.001:
+			_check("the bottle %s" % id, false)
+	for id: String in ItemKinds.HOLDS:
+		if not Items.known(id):
+			_check("the bag %s" % id, false)
+	# Bags.
+	var lunch := Items.make("lunch_box")
+	var pack := Items.make("backpack")
+	_check("what goes into what", Items.no_room(pack, Items.make("windshield")).contains("too big") and Items.no_room(lunch, Items.make("dumbbell")) != "" and Items.no_room(lunch, pack) != ""
+		and Items.no_room(pack, lunch) == "" and Items.no_room(pack, pack) != "" and Items.no_room(lunch, Items.make("apple")) == "",
+		Items.no_room(pack, Items.make("windshield")))
+	carry.take(pack)
+	carry.take(soda)
+	carry.take(Items.make("screwdriver"))
+	var screen: CharacterScreen = main.survivor.screen
+	screen.open(CharacterScreen.THINGS)
+	var lists := screen.things_page.lists
+	var names := func(k: int) -> Array: return lists.spots[k].map(func(p): return p.title)
+	_check("places", lists.spots[1].size() == 2 and lists.spots[0].size() >= 2 and lists.spots[0][0].kind == ItemPlace.AROUND and (lists.spots[0][-1] as ItemPlace).kind == ItemPlace.BAG,
+		"around: %s; on you: %s" % [names.call(0), names.call(1)])
+	# What is in the hands goes into the backpack, and weighs as much there.
+	lists.on[0] = lists.spots[0].size() - 1
+	lists.side = 1
+	lists.paint()
+	var lb := carry.weight()
+	var refused := []
+	var hear := func(why: String) -> void: refused.append(why)
+	lists.refused.connect(hear)
+	for id: String in ["soda_bottle", "screwdriver", "backpack"]:
+		lists.at[1] = lists._groups[1].find_custom(func(g): return g.all[-1].id == id)
+		lists.paint()
+		lists.move()
+	_check("into the backpack", (pack.get("holds", []) as Array).size() == 2 and absf(carry.weight() - lb) < 0.01 and refused.size() == 1 and carry.list.has(pack)
+		and not carry.list.any(func(o): return o.id == "screwdriver") and carry.has("screwdriver") and is_same(carry.can(true), soda) and Items.note(pack).ends_with("/ 30 lb"),
+		"%s in it, %s, %.1f lb carried; refused: %s" % [pack.get("holds", []).map(func(o): return o.id), Items.note(pack), carry.weight(), refused])
+	# The backpack goes on the floor: there it is a place on the left, and what is in it comes out again.
+	lists.on[0] = 0
+	lists.at[1] = lists._groups[1].find_custom(func(g): return g.all[-1].id == "backpack")
+	lists.paint()
+	var lay := stash.laid.count()
+	lists.move()
+	var down: bool = lists.spots[1].size() == 1 and not carry.has("screwdriver") and stash.laid.count() == lay + 1
+	var at_: int = lists.spots[0].find_custom(func(p): return p.kind == ItemPlace.BAG and is_same(p.bag, pack))
+	lists.on[0] = maxi(at_, 0)
+	lists.side = 0
+	lists.at[0] = 0
+	lists.paint()
+	var seen := lists.there.size()
+	lists.move()
+	_check("on the floor", down and at_ > 0 and seen == 2 and (pack.holds as Array).size() == 1 and carry.list.size() == Carry.BELT.size() + 1,
+		"%s; %d in it, then %s" % [names.call(0), seen, pack.holds.map(func(o): return o.id)])
+	# Up again with what is in it, and through LT to the next place.
+	lists.on[0] = 0
+	lists.paint()
+	lists.at[0] = lists._groups[0].find_custom(func(g): return g.all[-1].id == "backpack")
+	lists.paint()
+	lists.move()
+	var was: int = lists.on[0]
+	lists.next_place()
+	_check("up again", carry.list.has(pack) and (pack.holds as Array).size() == 1 and stash.laid.count() == lay and lists.on[0] != was, "%s" % [names.call(0)])
+	lists.refused.disconnect(hear)
+	screen.close()
+	for _k in 8:
+		await get_tree().physics_frame
+	# Y on the gamepad: a tap is the inventory, held it is flying, and whoever flies lands with a tap.
+	await _pad_y(0.1)
+	var opened: bool = screen.is_open() and screen.page == CharacterScreen.THINGS and not player.flying
+	screen.close()
+	for _k in 8:
+		await get_tree().physics_frame
+	await _pad_y(0.8)
+	var flew: bool = player.flying and not screen.is_open()
+	await _pad_y(0.1)
+	_check("the inventory button", opened and flew and not player.flying and not screen.is_open(), "opened %s, flew %s, flies %s" % [opened, flew, player.flying])
+	for _k in 8:
+		await get_tree().physics_frame
+
+
+func _pad_y(seconds: float) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = JOY_BUTTON_Y
+		e.pressed = down
+		Input.parse_input_event(e)
+		await get_tree().create_timer(seconds if down else 0.15).timeout
+
+
 ## Away and back: what was taken is gone, what was put down is there.
 func _back_again(it: Dictionary) -> void:
 	var key: String = it.key
@@ -431,6 +536,7 @@ func _kept(it: Dictionary) -> void:
 	player.gun.rounds = 3
 	carry.take(Items.make("wrench"))
 	var before := [carry.list.size(), stash.laid.count(), stash.gone.duplicate(true), stash.less.duplicate(true), stash.touched.size(), stash.laid.list.duplicate(true)]
+	var packed := [Items.all_in(carry.list).size(), carry.weight()]
 	var t0 := Time.get_ticks_usec()
 	kept.save()
 	var size := FileAccess.get_file_as_bytes(kept.file).size()
@@ -455,6 +561,8 @@ func _kept(it: Dictionary) -> void:
 			var o: Dictionary = before[5][k][n]
 			same = same and r.at.is_equal_approx(o.at) and ItemLooks.key_of(r.it) == ItemLooks.key_of(o.it) and r.has("node")
 	_check("the same things", same)
+	_check("and what is in the bags and bottles", packed[0] == Items.all_in(carry.list).size() and absf(packed[1] - carry.weight()) < 0.01,
+		"%d things with those in bags, %.1f lb" % [Items.all_in(carry.list).size(), carry.weight()])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(kept.file))
 
 
@@ -503,9 +611,27 @@ func _views(it: Dictionary, path: String) -> void:
 	await _save(path, "3_look")
 	main.hud.visible = false
 	await _look(mid)
+	# The inventory: a backpack with something in it, bottles, and the furniture within reach.
+	var pack := Items.make("backpack")
+	Items.inside(pack).append_array([Items.make("flashlight"), Items.make("canned_soup"), Items.make("bandage_box")])
+	var water := Items.make("water_small")
+	Items.pour_out(water, 6.9)
+	for more: Dictionary in [pack, water, Items.make("soda_bottle"), Items.make("mug"), Items.make("gas_can", {"fuel": 2.5}), Items.make("storage_box")]:
+		carry.list.append(more)
+	carry.tell()
 	main.survivor.screen.open(CharacterScreen.THINGS)
+	var lists: LootLists = main.survivor.screen.things_page.lists
+	lists.side = 1
+	lists.paint()
 	await _save(path, "4_page")
+	lists.side = 0
+	lists.next_place()
+	lists.side = 1
+	lists.next_place()
+	await _save(path, "4b_bag")
 	main.survivor.screen.close()
+	for more: Dictionary in carry.list.filter(func(o): return o.id in ["backpack", "storage_box", "gas_can", "mug", "soda_bottle", "water_small"]):
+		carry.drop(more)
 	for _k in 8:
 		await get_tree().physics_frame
 	# Everything in a row on the floor, and one still in the hands.

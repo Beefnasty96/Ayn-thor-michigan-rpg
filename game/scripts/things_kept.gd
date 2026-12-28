@@ -56,6 +56,17 @@ func save() -> void:
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(file + ".new"), ProjectSettings.globalize_path(file))
 
 
+## What an earlier version of the game wrote down another way.
+static func _mend(was: Dictionary) -> void:
+	var lists: Array = [was.carry] + was.inside.values() + was.laid.values().map(func(here): return here.map(func(r): return r.it))
+	for car: Dictionary in was.cars:
+		lists.append(car.state.get("trunk", []))
+		lists.append(car.state.get("glove", []))
+	for list: Array in lists:
+		for it: Dictionary in list:
+			Items.mend(it)
+
+
 func _cars() -> Array:
 	var out := []
 	var cars: Cars = main.cars
@@ -80,6 +91,7 @@ func restore() -> void:
 	var was: Variant = f.get_var() if f != null else null
 	if not was is Dictionary or int(was.get("version", 0)) != VERSION:
 		return
+	_mend(was)
 	for k: Vector2i in was.laid:
 		var here: Array = was.laid[k].filter(func(r): return Items.known(r.it.id))
 		if not here.is_empty():

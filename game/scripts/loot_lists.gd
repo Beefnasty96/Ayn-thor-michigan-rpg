@@ -3,20 +3,33 @@ extends HBoxContainer
 ## Two lists side by side: what is in the furniture (or trunk, or lies around) and what the player carries. The stick or D-pad picks,
 ## A puts one on the other side, Y goes to put it down somewhere in the room, RT moves everything. A part of Searcher's menu and of
 ## the character screen. Things that are alike are one line.
+## As in Project Zomboid each side can be one of several places: on the left what lies around and every piece of furniture, box and
+## bag within reach, on the right what the player carries and each bag among it. LT goes to the next place of the side one is on.
 
 signal moved                         ## something changed hands
 signal refused(why: String)
 signal placing(it: Dictionary)       ## the player wants to put this down: it is on them now
+signal turned                        ## another place is shown
 
 const ROWS := 8                      ## lines to see at once
 const PLAIN := Color(0.93, 0.91, 0.86)
 const FAINT := Color(0.62, 0.60, 0.56)
 const PICKED := Color(0.13, 0.11, 0.08)
 
+const CHIPS := 4                     ## names of places to see at once
+
 var carry: Carry
-var place: ItemPlace
-var there: Array:                    ## what is in it
+var spots := [[], []]                ## the places of each side
+var on := [0, 0]                     ## which of them is shown
+var place: ItemPlace:                ## the one on the left
+	get: return spots[0][on[0]] if on[0] < spots[0].size() else null
+var mine: ItemPlace:                 ## the one on the right
+	get: return spots[1][on[1]] if on[1] < spots[1].size() else null
+var there: Array:                    ## what is in the one on the left
 	get: return place.items() if place != null else []
+var _all_around := false             ## the left side is everything within reach, not one place
+var _squeezed := true                ## LT is down
+var _asked: ItemPlace                ## the piece of furniture somebody opened: it is there even if it is a little out of reach
 var side := 0                        ## 0 what is there, 1 what is carried
 var at := [0, 0]
 var rows := ROWS
@@ -31,6 +44,7 @@ var _again := 0.0
 func _init() -> void:
 	Player._bind("item_place", [Player._key(KEY_P), Player._btn(JOY_BUTTON_Y)])
 	Player._bind("item_all", [Player._key(KEY_R), Player._axis(JOY_AXIS_TRIGGER_RIGHT, 1)])
+	Player._bind("item_next", [Player._key(KEY_C), Player._axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	add_theme_constant_override("separation", 26)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for k in 2:
@@ -42,11 +56,15 @@ func _init() -> void:
 		head.add_theme_font_size_override("font_size", 24)
 		head.add_theme_color_override("font_color", Color(0.95, 0.85, 0.60))
 		col.add_child(head)
+		var chips := HBoxContainer.new()
+		chips.add_theme_constant_override("separation", 6)
+		chips.custom_minimum_size.y = 30
+		col.add_child(chips)
 		var list := VBoxContainer.new()
 		list.add_theme_constant_override("separation", 4)
 		list.custom_minimum_size = Vector2(430, rows * 46)
 		col.add_child(list)
-		_cols.append([head, list])
+		_cols.append([head, list, chips])
 		if k == 0:
 			add_child(VSeparator.new())
 
@@ -60,20 +78,111 @@ func set_rows(n: int) -> void:
 
 ## What to press for what.
 static func hint(pad: bool) -> String:
-	return "A   Take or put back      Y   Put down in the room      RT   Move all" if pad else "Enter   Take or put back      P   Put down in the room      R   Move all"
+	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container" if pad
+		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container")
 
 
+## One place on the left: a trunk, a single piece of furniture.
 func show_things(place_: ItemPlace) -> void:
-	place = place_
-	place.look()
-	side = 0 if not there.is_empty() or carry.list.is_empty() else 1
+	_all_around = false
+	_asked = null
+	spots = [[place_], []]
+	_begin()
+
+
+## On the left everything within reach of the player. first: the piece of furniture, or the box or bag (an item, or a thing of
+## Props with "key"), to show first.
+func show_around(stash: Stash, first := {}) -> void:
+	_all_around = true
+	_asked = ItemPlace.inside(stash, first) if first.has("lb") and first.has("key") else null
+	spots = [[ItemPlace.around(stash)], []]
+	_begin()
+	for k in spots[0].size():
+		var p: ItemPlace = spots[0][k]
+		if not first.is_empty() and ((p.kind == ItemPlace.FURNITURE and p.c.get("key", "") == first.get("key", "-")) or (p.kind == ItemPlace.BAG and is_same(p.bag, first))
+				or (p.kind == ItemPlace.THING and is_same(p.thing, first))):
+			on[0] = k
+			paint()
+			turned.emit()
+			return
+
+
+func _begin() -> void:
+	on = [0, 0]
 	at = [0, 0]
+	_places()
+	side = 0 if not there.is_empty() or carry.list.is_empty() else 1
 	_pulled = true                       # (whatever is held while it opens)
+	_squeezed = true
 	paint()
+	turned.emit()
+
+
+## Looks again at which places there are. The ones that are shown stay shown, if they are still there.
+func _places() -> void:
+	var was := [place, mine]
+	var stash := (spots[0][0] as ItemPlace).stash
+	var left: Array = [spots[0][0]]
+	if _all_around:
+		var around: ItemPlace = spots[0][0]
+		around.look()
+		var pieces := _furniture(stash)
+		if _asked != null and not pieces.any(func(p): return _asked.same(p)):
+			left.append(_asked)
+		left.append_array(pieces)
+		left.append_array(around.bags())
+	else:
+		left[0].look()
+	# The bags somebody carries are on both sides: to put into them what is around, and what is in the hands.
+	var right: Array = [ItemPlace.hands(stash)]
+	for it: Dictionary in carry.list:
+		if Items.cap(it.id) > 0.0:
+			right.append(ItemPlace.in_bag(stash, it))
+			left.append(ItemPlace.in_bag(stash, it))
+	spots = [left, right]
+	for k in 2:
+		on[k] = 0
+		for q in spots[k].size():
+			if (spots[k][q] as ItemPlace).same(was[k]):
+				on[k] = q
+
+
+## The furniture within reach that somebody standing here could open, the nearest first.
+func _furniture(stash: Stash) -> Array:
+	var player := carry.player
+	if player.vehicle != null:
+		return []
+	var out := []
+	var at_ := player.global_position + Vector3.UP * 0.9
+	for e: Array in stash.world.containers_near(at_, Searcher.AROUND):
+		var there_: Transform3D = e[1]
+		var local := there_.affine_inverse() * player.eyes()
+		var box: AABB = e[0].box
+		var near := there_ * local.clamp(box.position, box.end)
+		if Searcher.clear(player, near):
+			out.append([near.distance_squared_to(at_), ItemPlace.inside(stash, e[0])])
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out.map(func(e): return e[1])
+
+
+func _spot(k: int) -> ItemPlace:
+	return place if k == 0 else mine
 
 
 func _list(k: int) -> Array:
-	return there if k == 0 else carry.list
+	var p := _spot(k)
+	return p.items() if p != null else []
+
+
+## The next place of the side one is on.
+func next_place(step := 1) -> void:
+	var n: int = spots[side].size()
+	if n < 2:
+		return
+	on[side] = posmod(on[side] + step, n)
+	at[side] = 0
+	paint()
+	turned.emit()
 
 
 func _group(list: Array) -> Array:
@@ -102,16 +211,54 @@ func paint() -> void:
 		_groups[k] = _group(_list(k))
 		var list: Array = _groups[k]
 		at[k] = clampi(at[k], 0, maxi(list.size() - 1, 0))
-		(_cols[k][0] as Label).text = place.title if k == 0 else "You carry   %.0f / %.0f lb" % [carry.weight(), carry.limit()]
+		var load := _spot(k).load()
+		(_cols[k][0] as Label).text = _spot(k).title if load.is_empty() else "%s   %.0f / %.0f lb" % [_spot(k).title, load[0], load[1]]
+		_chips(k)
 		var box: VBoxContainer = _cols[k][1]
 		for c in box.get_children():
 			box.remove_child(c)
 			c.queue_free()
 		if list.is_empty():
-			_row(box, "Empty" if k == 0 and not place.c.is_empty() else "Nothing", "", false, FAINT)
+			_row(box, "Nothing" if _spot(k).kind in [ItemPlace.AROUND, ItemPlace.CARRY] else "Empty", "", false, FAINT)
 		var from := _from(k)
 		for i in range(from, mini(from + rows, list.size())):
 			_row(box, list[i].title, list[i].note, k == side and i == at[k], PLAIN)
+
+
+## The names of the places of a side in a row, the one that is shown marked.
+func _chips(k: int) -> void:
+	var row: HBoxContainer = _cols[k][2]
+	for c in row.get_children():
+		row.remove_child(c)
+		c.queue_free()
+	var n: int = spots[k].size()
+	if n < 2:
+		return
+	var from := clampi(on[k] - CHIPS / 2, 0, maxi(n - CHIPS, 0))
+	if from > 0:
+		_chip(row, "‹ %d" % from, false, -1)
+	for q in range(from, mini(from + CHIPS, n)):
+		var name_: String = (spots[k][q] as ItemPlace).title
+		_chip(row, name_ if name_.length() <= 16 else name_.left(15) + "…", q == on[k], q)
+	if from + CHIPS < n:
+		_chip(row, "%d ›" % (n - from - CHIPS), false, -1)
+
+
+func _chip(to: Control, text: String, shown: bool, which: int) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_color_override("font_color", PICKED if shown else FAINT)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.95, 0.85, 0.60) if shown else Color(1, 1, 1, 0.07 if which >= 0 else 0.0)
+	box.set_corner_radius_all(4)
+	box.content_margin_left = 7
+	box.content_margin_right = 7
+	box.content_margin_top = 1
+	box.content_margin_bottom = 1
+	l.add_theme_stylebox_override("normal", box)
+	l.set_meta("which", which)
+	to.add_child(l)
 
 
 func _from(k: int) -> int:
@@ -177,6 +324,12 @@ func hear(event: InputEvent) -> bool:
 				move_all()
 			_pulled = pulled
 			return true
+		if event.axis == JOY_AXIS_TRIGGER_LEFT:
+			var squeezed: bool = event.axis_value > 0.5
+			if squeezed and not _squeezed:
+				next_place()
+			_squeezed = squeezed
+			return true
 		return false
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
 		if event.pressed:
@@ -194,6 +347,8 @@ func hear(event: InputEvent) -> bool:
 		put_down()
 	elif event.is_action_pressed("item_all"):
 		move_all()
+	elif event.is_action_pressed("item_next"):
+		next_place()
 	elif event.is_action_pressed("jump") or event.is_action_pressed("ui_accept"):
 		move()
 	else:
@@ -213,6 +368,14 @@ func _go(d: Vector2i) -> void:
 
 func tap(where: Vector2) -> void:
 	for k in 2:
+		for chip: Control in (_cols[k][2] as Control).get_children():
+			if chip.get_global_rect().grow(6).has_point(where) and int(chip.get_meta("which")) >= 0:
+				side = k
+				on[k] = int(chip.get_meta("which"))
+				at[k] = 0
+				paint()
+				turned.emit()
+				return
 		var box: VBoxContainer = _cols[k][1]
 		var from := _from(k)
 		for i in box.get_child_count():
@@ -235,44 +398,53 @@ func picked() -> Dictionary:
 ## One of the picked things changes sides. Returns whether it did.
 func move() -> bool:
 	var g := picked()
-	if g.is_empty() or not _pass(g.all[-1]):
+	if g.is_empty() or _pass(g.all[-1]).is_empty():
 		return false
+	_after()
+	return true
+
+
+## One thing to the place on the other side. (A handful that is one thing, like spare parts, goes as one.) Returns it as it is
+## there, or {}.
+func _pass(it: Dictionary, to: ItemPlace = null) -> Dictionary:
+	var from := _spot(side)
+	if to == null:
+		to = _spot(1 - side)
+	if from.same(to):
+		refused.emit("It is in there already. LT shows another place." if not Input.get_connected_joypads().is_empty() else "It is in there already. C shows another place.")
+		return {}
+	var why := to.why_not(it, from)
+	if why != "":
+		refused.emit(why)
+		return {}
+	it = from.give(it)
+	if it.is_empty():
+		return {}
+	to.add(it)
+	return it
+
+
+## Something changed places: weights, and which bags are where.
+func _after() -> void:
+	carry.tell()
+	_places()
 	paint()
 	moved.emit()
-	return true
-
-
-## One thing to the other side. (A handful that is one thing, like spare parts, goes as one.)
-func _pass(it: Dictionary) -> bool:
-	if side == 0:
-		if not carry.room_for(it):
-			refused.emit("That is too heavy to carry with all the rest.")
-			return false
-		place.give(it)
-		carry.take(it)
-	else:
-		var why := place.put(it)
-		if why != "":
-			refused.emit(why)
-			return false
-		carry.drop(it)
-	return true
 
 
 ## Everything to the other side, as far as it fits. What hangs on the belt stays there.
 func move_all() -> void:
 	var some := false
 	for it: Dictionary in _list(side).duplicate():
-		if side == 1 and it.id in Carry.BELT:
+		if _spot(side).kind == ItemPlace.CARRY and it.id in Carry.BELT:
 			continue
-		if not _pass(it):
-			if side == 1:
-				continue                         # something smaller may still fit
-			break
+		if _pass(it).is_empty():
+			continue                             # something smaller may still fit
 		some = true
-	paint()
 	if some:
-		moved.emit()
+		_after()
+	else:
+		paint()
 
 
 ## Off to put the picked thing somewhere in the room.
@@ -281,12 +453,15 @@ func put_down() -> void:
 	if g.is_empty():
 		return
 	var it: Dictionary = g.all[-1]
-	if side == 0:
-		if not move():
+	if _spot(side).kind != ItemPlace.CARRY:
+		# Into the hands first.
+		var hands: ItemPlace = spots[1][0]
+		it = _pass(it, hands)
+		if it.is_empty():
 			return
-		it = carry.list[-1]
-		if it.id != g.all[-1].id:
+		if not carry.list.any(func(o): return is_same(o, it)):
 			for have: Dictionary in carry.list:
-				if have.id == g.all[-1].id:
-					it = have
+				if have.id == it.id:
+					it = have                    # (it went to others of its kind)
+		_after()
 	placing.emit(it)

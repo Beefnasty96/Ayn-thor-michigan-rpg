@@ -270,6 +270,7 @@ func _ready() -> void:
 		_take_screenshot.call_deferred()
 
 	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
+	Player._bind("pad_things", [Player._btn(JOY_BUTTON_Y)])
 	Player._bind("show_zombie", [Player._key(KEY_H), Player._btn(JOY_BUTTON_DPAD_DOWN)])
 	Player._bind("show_bones", [Player._key(KEY_X)])
 
@@ -563,11 +564,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_held["show_zombie" if event.is_action_pressed("show_zombie") else "bring_vehicle"] = 0.0
 	elif event.is_action_pressed("switch_body"):
 		_held["switch_body"] = 0.0
+	elif event.is_action_pressed("pad_things"):
+		if player.vehicle == null and not player.climbing():
+			_held["pad_things"] = 0.0
 	elif event.is_action_pressed("show_bones"):
 		BoneView.shown = not BoneView.shown
 
 
-## The zombie, the ATV and the man-or-woman button do one thing when tapped and another when held.
+## The zombie, the ATV, the man-or-woman button and Y do one thing when tapped and another when held.
 func _hold(delta: float) -> void:
 	for action: String in _held.keys():
 		_held[action] += delta
@@ -575,6 +579,9 @@ func _hold(delta: float) -> void:
 			_held.erase(action)
 			if action == "show_zombie":
 				horde.add()
+			elif action == "pad_things":
+				if player.vehicle == null and not player.climbing():
+					player.set_flying(not player.flying)
 			elif action == "switch_body":
 				BoneView.shown = not BoneView.shown
 			else:
@@ -584,6 +591,13 @@ func _hold(delta: float) -> void:
 			if action == "switch_body":
 				if not player.climbing():
 					player.set_body(Character.PEOPLE[1 - Character.PEOPLE.find(player.body.kind)])
+				continue
+			if action == "pad_things":
+				# Y: the inventory. Whoever flies lands with it, as before.
+				if player.flying:
+					player.set_flying(false)
+				elif player.vehicle == null:
+					survivor.screen.open(CharacterScreen.THINGS)
 				continue
 			if player.vehicle != null:
 				continue
@@ -958,7 +972,7 @@ func _process(delta: float) -> void:
 	var ground := streamer.height_at(w)
 	var text := "%.5f, %.5f   elev %.0f m\ntile %d_%d   %s   %d fps\ntiles %d (+%d loading)" % [
 		ll.y, ll.x, ground if not is_nan(ground) else 0.0, t.x, t.y,
-		"FLY (Y)" if player.flying else "WALK", Engine.get_frames_per_second(),
+		"FLY (%s)" % ("Y" if not Input.get_connected_joypads().is_empty() else "F") if player.flying else "WALK", Engine.get_frames_per_second(),
 		streamer.loaded_count(), streamer.pending_count()]
 	var wet := streamer.water_at(w)
 	if not wet.is_empty() and wet[0] - ground > 0.05:
@@ -968,9 +982,9 @@ func _process(delta: float) -> void:
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K"])
+		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes: %s\nInventory: %s   Fly: %s" % (
+			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START", "Y", "hold Y"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K", "I", "F"])
 	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])
 	if horde.report() != "":
 		text += "\n" + horde.report()
