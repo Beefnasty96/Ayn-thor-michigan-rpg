@@ -23,6 +23,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
   justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
+  hotels.py       every real hotel and motel: wings, heights, motel doors, chains as parodies
   stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
@@ -1374,6 +1375,35 @@ of the state like the hospitals, their grades and number of students, team, colo
   `school_fields.gd`; wings, ways in and the ground are `hospital.gd`'s.
 - Tests as for the hospitals with `--school=` in place of `--hospital=`: `scan`, `walk`, `views`, `outside` (see `school_test.gd`).
   `--every=100` takes every hundredth school only.
+
+## Hotels and motels
+![The Grand Hotel on Mackinac Island](docs/screenshots/hotels/grand-hotel.jpg)
+![A two-storey motel](docs/screenshots/hotels/motel.jpg)
+![A chain hotel](docs/screenshots/hotels/chain.jpg)
+![A guest room](docs/screenshots/hotels/room.jpg)
+![A casino](docs/screenshots/hotels/casino.jpg)
+
+Every real hotel, motel and inn in Michigan that the map or the business listings know, 2,318 of them, on its real spot with its real
+outline, wings and height from the laser scans. They are a mix: the 1,002 that belong to a chain are parodies (Horriday Inn, Worst
+Western, Motel 6 Feet Under, Super Ate, Hellton Garbage Inn, the Scarriotts and so on, with a slogan each), and all others keep their real
+name, from the Grand Hotel and the Amway Grand Plaza to the mom-and-pop motels on US-2.
+
+- **Motels** (557, with 16,390 rooms): each room has its own numbered door outside, on a walkway or on a gallery upstairs with real stairs, one lamp and maybe
+  a chair by the door, the office at the end toward the street, and a sign by the road that still says whether there is a vacancy.
+- **Hotels**: a roof over the drive, the name on the wall, the chain's colors, hallways with rooms on both sides of all floors, letters on the
+  roof of old downtown hotels. The Grand Hotel has its porch, 200 m of white columns. Lodges are of logs, inns and bed and breakfasts are houses.
+- **Inside**, 29 kinds of rooms: guest rooms with one bed or two and a bathroom, suites, lobby with the front desk, breakfast with
+  the waffle iron, bar, restaurant and kitchen, pool, gym, laundry, ballroom, casino floor, water park. 44 new pieces of furniture, and 15
+  new things to pick up, from room keys to the ice bucket.
+- **Left out**: cabins and homes for rent, camps, and hotels that closed.
+- **Least certain**: all room plans, the material of most walls, which walls of a motel have the doors, and which hall is the casino or
+  ballroom. 71 have no laser scan. The listings are not free of mistakes, some small places may be gone by now.
+- `tools/hotel_list.py` puts the list together, `hotel_brands.py` has the chains, `hotel_facts.py` what is known of the famous ones,
+  `tools/hotels.py` measures and plans (about a minute once the scans are there). All lettering is geometry, no textures were added.
+- Code: `hotels.gd`, `hotel_rooms.gd`, `hotel_furnish.gd`, `hotel_maker.gd`, `furniture_hotel.gd`, `hotel_exterior.gd`; wings and ways in are
+  `hospital.gd`'s. Each floor of a motel is a wing of its own, one on the other.
+- Tests as for the hospitals with `--hotel=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, and `motel`, which climbs the stairs and walks into the
+  rooms (see `hotel_test.gd`).
 
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)

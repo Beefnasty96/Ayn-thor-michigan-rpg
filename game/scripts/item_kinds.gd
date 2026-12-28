@@ -421,6 +421,11 @@ const ALL := {
 	"barbell": {"n": "Barbell", "lb": 95.0},
 	"kickboard": {"n": "Kickboard", "lb": 0.4},
 	"bucket": {"n": "Bucket", "lb": 2.0},
+	# Hotels.
+	"bedside_bible": {"n": "Bedside Bible", "lb": 1.2}, "ice_bucket": {"n": "Ice bucket", "lb": 1.5}, "iron": {"n": "Clothes iron", "lb": 3.0}, "desk_bell": {"n": "Desk bell", "lb": 0.5},
+	"room_key": {"n": "Motel room key", "lb": 0.1}, "old_register": {"n": "Guest book", "lb": 3.0}, "coffee_urn": {"n": "Coffee urn", "lb": 9.0}, "coffee_maker": {"n": "Coffee maker", "lb": 4.0},
+	"waffle_iron": {"n": "Waffle iron", "lb": 8.0}, "liquor": {"n": "Bottle of liquor", "lb": 2.8}, "glass_tumbler": {"n": "Glass", "lb": 0.5}, "soap_box": {"n": "Box of little soaps", "lb": 1.5},
+	"swim_ring": {"n": "Swim ring", "lb": 0.8}, "poker_chips": {"n": "Casino chips", "lb": 0.3}, "playing_cards": {"n": "Playing cards", "lb": 0.2},
 }
 
 ## What a row of goods is made of: [how wide one of them is in meters, [name, how often], ...].

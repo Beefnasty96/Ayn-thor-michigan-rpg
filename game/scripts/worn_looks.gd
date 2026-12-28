@@ -25,9 +25,13 @@ func setup(player_: Player, carry_: Carry) -> void:
 
 
 func _process(_delta: float) -> void:
+	if not is_instance_valid(player.body):
+		return
 	if player.body != _body:
 		dress()
 	for s: Array in shown:
+		if not is_instance_valid(s[1]):
+			continue
 		for a: Array in player._arms():
 			if a[0] == s[0]:
 				(s[1] as Node3D).visible = not a[1].out
@@ -40,7 +44,7 @@ func dress() -> void:
 			h.queue_free()
 	_holders = []
 	shown = []
-	_body = player.body
+	_body = player.body if is_instance_valid(player.body) else null
 	if _body == null or _body.skeleton == null:
 		return
 	var sk := _body.skeleton

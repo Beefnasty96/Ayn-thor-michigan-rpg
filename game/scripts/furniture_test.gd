@@ -6,7 +6,7 @@ extends Node3D
 ##   godot -- --furniture=poster --shot=out.png --ids=wardrobe_2,hutch/dresser_3x2,tv_low/trunk
 ##       one picture without names, a row for each part between slashes, the back row first;
 ##       --yaw=30 --pitch=10 --look=0.7: from where; --style=each gives every piece the next household's style
-##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, gunpawn, bunker, mall, capitol, police, stadium or school: only those
+##       --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, gunpawn, bunker, mall, capitol, police, stadium, school or hotel: only those
 ##       [--ids=dresser_3x2,wardrobe_2 | --group=dresser] [--style=rustic] [--seed=1] [--spin=20] [--pages=1-8]
 
 const PAGE_W := 7.4
@@ -55,7 +55,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := SchoolMaker.new()
+		var maker := HotelMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -136,7 +136,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := SchoolMaker.new()
+	var maker := HotelMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -178,15 +178,20 @@ func _poster() -> void:
 
 ## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, gunpawn, bunker, mall, capitol, police, stadium or school: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "hospital": FurnitureHospital.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS, "gunpawn": FurnitureGunPawn.DESIGNS, "bunker": FurnitureBunker.DESIGNS, "mall": FurnitureMall.DESIGNS, "capitol": FurnitureCapitol.DESIGNS, "police": FurnitureJustice.DESIGNS, "stadium": FurnitureStadium.DESIGNS, "school": FurnitureSchool.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "hospital": FurnitureHospital.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS, "gunpawn": FurnitureGunPawn.DESIGNS, "bunker": FurnitureBunker.DESIGNS, "mall": FurnitureMall.DESIGNS, "capitol": FurnitureCapitol.DESIGNS, "police": FurnitureJustice.DESIGNS, "stadium": FurnitureStadium.DESIGNS, "school": FurnitureSchool.DESIGNS, "hotel": FurnitureHotel.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
-## Like in a room: what is a weed shop's, a gun store's or a pawn shop's comes in one of its looks, what is a school's in the colors of some school.
+## Like in a room: what is a weed shop's, a gun store's or a pawn shop's comes in one of its looks, what is a school's or a hotel's in the colors of one.
 static func _look(rng: RandomNumberGenerator, d: Dictionary, style: String) -> Dictionary:
 	if String(d.id).begins_with("sc_"):
 		var some := {"i": rng.randi() % 40, "x": 1, "k": "h", "g": [9, 12], "l": ["red", "old", "new"][rng.randi() % 3], "n": "Test High School", "t": ["Eagles", "Trojans", "Wildcats", ""][rng.randi() % 4], "tc": 0}
 		var c := Schools.colors(some)
 		return {"title": "", "hue": c[0], "hue2": c[1], "theme": some.i, "site": some, "room": 6.0, "door": "", "pull": "", "feet": ""}
+	if String(d.id).begins_with("ho_"):
+		var br := rng.randi_range(-1, Hotels.BRANDS.size() - 1)
+		var hotel := {"i": rng.randi() % 40, "x": rng.randi() % 9999, "y0": 1, "k": ["m", "l", "h", "i", "c"][rng.randi() % 5], "br": br, "l": ["tan", "log", "brick"][rng.randi() % 3], "y": 0, "n": "Wagon Wheel Motel" if br < 0 else Hotels.BRANDS[br][0]}
+		var c := Hotels.colors(hotel)
+		return {"title": "", "hue": c[0], "ink": c[1], "hue2": c[2], "theme": hotel.i, "site": hotel, "room": 5.0, "taste": HotelMaker.taste(hotel), "door": "", "pull": "", "feet": ""}
 	var l := FurnitureCatalog.look(rng, d, style)
 	if String(d.id).begins_with("wd_"):
 		l["theme"] = rng.randi_range(WeedShop.NIGHT, WeedShop.RAILCAR)
@@ -210,7 +215,7 @@ func _check() -> void:
 	for d: Dictionary in _designs():
 		var styles := FurnitureCatalog.styles(d)
 		for style: String in styles:
-			var m := SchoolMaker.new()
+			var m := HotelMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
 			var look := _look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())
