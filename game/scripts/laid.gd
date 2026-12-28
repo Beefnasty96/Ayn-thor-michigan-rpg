@@ -297,7 +297,7 @@ func _loosen(car: String) -> void:
 	var c: Car = stash.cars.live.get(car)
 	var stands: bool = c == null or not is_instance_valid(c) or (c.rider == null and c.linear_velocity.length() < 0.3)
 	if c != null and is_instance_valid(c):
-		c.aboard.clear()
+		c.load_bodies.clear()
 	for r: Dictionary in load_of(car):
 		if not r.has("node") or not is_instance_valid(r.node) or not r.it.has("made"):
 			continue
@@ -305,7 +305,7 @@ func _loosen(car: String) -> void:
 			b.collision_layer = 1 if stands else 0
 			if c != null and is_instance_valid(c):
 				c.add_collision_exception_with(b)
-				c.aboard.append(b.get_rid())
+				c.load_bodies.append(b.get_rid())
 
 
 ## The loads of the cars around come and go with the player.

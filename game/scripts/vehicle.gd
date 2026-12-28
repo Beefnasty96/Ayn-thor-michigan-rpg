@@ -24,7 +24,7 @@ class Wheel:
 	var brake := 1.0
 
 # --- what a subclass sets
-var aboard: Array[RID] = []          ## bodies of what rides in the back: the wheels don't stand on it
+var load_bodies: Array[RID] = []          ## bodies of what rides in the back: the wheels don't stand on it
 var title := "Vehicle"
 var wheels: Array[Wheel] = []
 var travel := 0.26               ## suspension travel, m
@@ -347,7 +347,7 @@ func _drive(delta: float) -> void:
 	var share := mass / wheels.size()
 	var space := get_world_3d().direct_space_state
 	var skip: Array[RID] = [get_rid()]
-	skip.append_array(aboard)
+	skip.append_array(load_bodies)
 	if rider is CollisionObject3D:
 		skip.append(rider.get_rid())
 	for wh in wheels:
