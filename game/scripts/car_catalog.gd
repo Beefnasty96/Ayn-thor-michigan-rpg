@@ -223,7 +223,7 @@ const ALL := {
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white", "steps": true, "eyes": "stacked"}, "lot": [0, 0, 0, 0.25]},
 	"fire_ladder": {"n": "Flee-One Ladder Truck", "shape": "fire_ladder", "class": HEAVY, "mass": 24000, "hp": 500, "top": 64, "tank": 65.0, "mpg": 4, "trunk": 2600, "glove": 14, "seats": 6, "cyl": 6, "rough": 0.44, "driven": "r",
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white", "steps": true, "eyes": "stacked"}, "lot": [0, 0, 0, 0]},
-	"fire_tanker": {"n": "Freightloser Water Tanker", "shape": "fire_tank", "class": HEAVY, "mass": 19000, "hp": 350, "top": 65, "tank": 60.0, "mpg": 5, "trunk": 1100, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+	"fire_tanker": {"n": "Freightloser Water Tanker", "shape": "fire_tank", "class": HEAVY, "mass": 19000, "hp": 390, "top": 65, "tank": 60.0, "mpg": 5, "trunk": 1100, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white"}, "lot": [0, 0, 0, 0]},
 	"fire_rescue": {"n": "Fjord F-Minus 550 Rescue", "shape": "fire_box", "class": HEAVY, "mass": 7300, "hp": 325, "top": 76, "tank": 40.0, "mpg": 8, "trunk": 3800, "glove": 14, "seats": 2, "cyl": 8, "rough": 0.58, "driven": "r",
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white"}, "lot": [0, 0, 0, 0]},

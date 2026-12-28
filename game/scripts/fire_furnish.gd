@@ -10,6 +10,9 @@ const FIRE_MUST := {"fs_bay": "fs_gear", "fs_gear": "fs_gear", "fs_kitchen": "br
 const FIRE_SET := ["fs_gear", "fs_packs", "fs_fill", "fs_hoses", "fs_rolls", "fs_drying", "fs_pole", "fs_table", "fs_tableshort", "fs_bunk", "fs_recliner", "fs_handcart", "fs_bell", "fs_extractor"]
 
 
+var _folding := {}                  ## how its folding chairs look: all alike
+
+
 func _taste(e: Dictionary) -> Dictionary:
 	_site = e.hosp
 	_hosp = int(_site.i)
@@ -32,7 +35,13 @@ func _taste(e: Dictionary) -> Dictionary:
 func _look(d: Dictionary, own := false) -> Dictionary:
 	var id := String(d.id)
 	if id.begins_with("fs_") or id.begins_with("sc_") or id.begins_with("ho_"):
-		return {"title": "", "hue": _color, "hue2": _colors[1], "ink": _ink, "theme": _hosp, "site": _site, "room": s.height, "taste": {}}
+		return {"title": "", "hue": _color, "hue2": _colors[1], "ink": _ink, "theme": _hosp, "site": _site, "room": s.height}
+	if id.begins_with("pd_"):
+		return {"title": "", "hue": _color, "theme": _hosp, "emblem": "FD_BADGE", "site": _site, "room": s.height}
+	if (d.g as Array).has("stackchair"):
+		if not _folding.has(id):
+			_folding[id] = super(d, own)
+		return _folding[id]
 	return super(d, own)
 
 
@@ -67,7 +76,7 @@ func _fill(e: Dictionary) -> void:
 		"store": _station_store()
 		_: _chief()
 	var must: String = FIRE_MUST.get(e.use, "")
-	if must != "" and not pieces.any(func(p): return must in p.d.g or p.d.k == must):
+	if must != "" and not pieces.any(func(p): return must in p.d.g or p.d.k == must or (must == "breaktable" and p.d.k == "fs_table")):
 		if _add(must, 1.0, "any", [], {}, 0.3) < 0 and _loose(must) < 0:
 			_middle(must, 0.3)
 
@@ -115,7 +124,7 @@ func _pole() -> void:
 
 func _gear_room() -> void:
 	for _n in clampi(int(s.area / 5.5), 1, 7):
-		if _add("fs_gear", 1.0, "any", [], {}, 0.55) < 0:
+		if _add("fs_gear", 1.0, "any", [], {}, 0.55) < 0 and _add("fs_gearshort", 1.0, "any", [], {}, 0.4) < 0:
 			break
 	_add_all([["fs_packs", 0.7], ["fs_extractor", 0.6], ["fs_dryer", 0.5], ["sideseat", 0.8], ["fs_bottles", 0.3], ["bigbin", 0.5]])
 	_hang("fs_board", 1 if rng.randf() < 0.6 else 0, false)
@@ -206,7 +215,7 @@ func _chief() -> void:
 	var n := _add("desk" if s.area > 11.0 and Cat.in_group("desk").size() > 0 and rng.randf() < 0.0 else "smalldesk", 1.0)
 	_seat_at(n, "taskchair")
 	_things_on(n)
-	_add_all([["guest", 0.8], ["vfile", 0.9], ["obookcase", 0.8], ["lateral", 0.5], ["fs_chili", 0.12], ["otrash", 0.9]])
+	_add_all([["guest", 0.8], ["vfile", 0.9], ["obook", 0.8], ["lateral", 0.5], ["fs_chili", 0.12], ["otrash", 0.9]])
 	_add("oplant", 0.4, "corner")
 	_hang("fs_emblem", 1 if rng.randf() < 0.6 else 0, false)
 	_hang("fs_photos", 1 if rng.randf() < 0.7 else 0, false)
@@ -262,13 +271,13 @@ func _day_room() -> void:
 		if had > 0:
 			screen = w
 			if _mount(w, mid, "tvwall", 1.10) < 0:
-				_add("tvstand", 1.0, "middle", [w], {}, 0.4)
+				_add("tv", 1.0, "middle", [w], {}, 0.4)
 			break
 	if screen.is_empty():
 		_add("fs_recliner", 1.0, "corner")
 		_add("fs_recliner", 1.0, "any")
 		_hang("tvwall", 1)
-	_add_all([["obookcase", 0.6], ["endtable", 0.7], ["cl_foosball", 0.0], ["fs_dogbed", 0.5], ["fs_chili", 0.5], ["fs_tableshort", 0.0], ["vending", 0.3], ["otrash", 0.7]])
+	_add_all([["obook", 0.6], ["endtable", 0.7], ["cl_foosball", 0.0], ["fs_dogbed", 0.5], ["fs_chili", 0.5], ["fs_tableshort", 0.0], ["vending", 0.3], ["otrash", 0.7]])
 	_hang("fs_photos", 1, false)
 	_hang("fs_patches", 1 if rng.randf() < 0.6 else 0, false)
 	_hang("fs_spot", 1 if rng.randf() < 0.5 else 0, false)
@@ -293,8 +302,9 @@ func _bunks() -> void:
 func _showers() -> void:
 	for _n in clampi(int(s.area / 6.0), 1, 4):
 		_add("pd_shower", 1.0, "corner")
+	var stall := _look(_choose("mf_stall"))          # all of them alike
 	for _n in clampi(int(s.area / 9.0), 1, 3):
-		_add("mf_stall", 1.0, "corner")
+		_add("mf_stall", 1.0, "corner", [], stall)
 	for _n in clampi(int(s.area / 8.0), 1, 3):
 		var k := _add("mf_washstand", 1.0)
 		if k < 0:
@@ -332,7 +342,7 @@ func _classroom_() -> void:
 		_mount(w, m - 1.7, "fs_lesson", 1.15)
 		_mount(w, m + 1.7, "fs_lesson", 1.15)
 		break
-	_add_all([["pd_dummy", 0.7], ["pd_dummy", 0.4], ["fs_extinguishers", 0.6], ["ocoffee", 0.6], ["obookcase", 0.5], ["pd_flag", 0.7], ["fs_packs", 0.4], ["otrash", 0.7]])
+	_add_all([["pd_dummy", 0.7], ["pd_dummy", 0.4], ["fs_extinguishers", 0.6], ["ocoffee", 0.6], ["obook", 0.5], ["pd_flag", 0.7], ["fs_packs", 0.4], ["otrash", 0.7]])
 	_hang("fs_knots", 1, false)
 	_hang("fs_lesson", 2, false)
 	_hang("fs_scope", 1 if rng.randf() < 0.5 else 0, false)

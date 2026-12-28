@@ -1006,14 +1006,14 @@ func _views(what: PackedStringArray) -> void:
 				player.set_flying(true)
 				await _look_from(cam, w, Vector3(9.0, 2.4, -13.0), 1.6)
 				await _save(v)
-			"trucks":
-				# All with a back one can walk into, one behind the other along a road, in two pictures.
+			"trucks", "engines":
+				# All with a back one can walk into, or all fire engines, one behind the other along a road, in two pictures.
 				var road := _road(100.0)
 				var d: Vector2 = road[1]
 				_sweep(road[0], d, road[2])
 				await _look_from(cam, road[0] + d * 30.0, Vector3(6, 3, 6))
-				var kinds := CarCatalog.ALL.keys().filter(func(k): return CarCatalog.walk_in(k))
-				for half: Array in [kinds.slice(0, 5), kinds.slice(5)]:
+				var kinds := CarCatalog.ALL.keys().filter(func(k): return CarCatalog.walk_in(k) if v == "trucks" else String(k).begins_with("fire_"))
+				for half: Array in [kinds.slice(0, 5), kinds.slice(5)] if v == "trucks" else [kinds.slice(0, 2), kinds.slice(2)]:
 					var made := []
 					var at := 12.0
 					for kind: String in half:
@@ -1021,7 +1021,7 @@ func _views(what: PackedStringArray) -> void:
 						made.append(_put(kind, road[0] + d * (at + long * 0.5), (-d).rotated(0.16)).state.id)
 						at += long + 1.1
 					await _look_from(cam, road[0] + d * at * 0.42, Vector3(-d.x * 13.0 + d.y * 10.5, 4.4, -d.y * 13.0 - d.x * 10.5), 1.4)
-					await _save("trucks%d" % int(half.has(kinds[-1])))
+					await _save("%s%d" % [v, int(half.has(kinds[-1]))])
 					for id: String in made:             # (far ones may sleep already)
 						if is_instance_valid(cars.live.get(id)):
 							await _take_away(cars.live[id])

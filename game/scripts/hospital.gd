@@ -111,10 +111,16 @@ static func _get_ready(h: Dictionary, set_: String, file: String, n: int) -> voi
 			w["links"] = []
 			# (InteriorBuilder._ring() leaves out points that are the same as the one before: the walls would have other numbers.)
 			var o := []
+			var now := []                     # the numbers its walls get
 			for q in range(0, w.o.size(), 2):
 				var m := o.size()
+				now.append(m / 2)
 				if m == 0 or Vector2(o[m - 2], o[m - 1]).distance_to(Vector2(w.o[q], w.o[q + 1])) > 0.02:
 					o.append_array([w.o[q], w.o[q + 1]])
+				else:
+					now[-1] = m / 2 - 1
+			for e: Array in w.get("e", []):
+				e[0] = now[int(e[0])]
 			while o.size() > 6 and Vector2(o[0], o[1]).distance_to(Vector2(o[-2], o[-1])) <= 0.02:
 				o.resize(o.size() - 2)
 			w.o = o
@@ -376,7 +382,7 @@ static func level(t: Dictionary) -> void:
 static func _used_by(h: Dictionary, use: String) -> Array:
 	for b: Dictionary in h.bld:
 		for w: Dictionary in b.w:
-			if w.use.has(use):
+			if w.use.has(use) if use != "bays" else w.has("e"):
 				return [w]
 	return []
 

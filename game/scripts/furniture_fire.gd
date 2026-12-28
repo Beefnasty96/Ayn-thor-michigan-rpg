@@ -7,6 +7,7 @@ extends RefCounted
 const DESIGNS := [
 	# ---- the hall
 	{"id": "fs_gear", "n": "turnout gear rack", "k": "fs_gear", "g": ["fs_gear"], "w": [1.80, 2.60], "h": [2.00, 2.00], "d": [0.56, 0.56], "lb": 150, "plain": true},
+	{"id": "fs_gearshort", "n": "small turnout gear rack", "k": "fs_gear", "g": ["fs_gearshort"], "w": [1.24, 1.24], "h": [2.00, 2.00], "d": [0.56, 0.56], "lb": 80, "plain": true},
 	{"id": "fs_packs", "n": "rack of air packs", "k": "fs_packs", "g": ["fs_packs"], "w": [1.50, 2.10], "h": [1.75, 1.75], "d": [0.40, 0.40], "lb": 60, "plain": true},
 	{"id": "fs_bottles", "n": "rack of air bottles", "k": "fs_bottles", "g": ["fs_bottles"], "w": [1.10, 1.50], "h": [1.25, 1.25], "d": [0.62, 0.62], "lb": 40, "plain": true},
 	{"id": "fs_fill", "n": "air bottle filling station", "k": "fs_fill", "g": ["fs_fill"], "w": [1.50, 1.60], "h": [1.90, 1.90], "d": [0.90, 0.90], "lb": 30, "plain": true},

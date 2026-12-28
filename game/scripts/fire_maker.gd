@@ -24,7 +24,7 @@ func _hose_tone(n: int) -> Color:
 
 ## An open steel rack with a place for each of the crew, the name over it. Some went out and never hung theirs back.
 func _fs_gear() -> void:
-	var n := maxi(3, roundi(_w / 0.62))
+	var n := maxi(2, roundi(_w / 0.62))
 	var c := _hue(K.STEEL)
 	for x: float in range(n + 1).map(func(q): return clampf(_w * q / n, 0.015, _w - 0.015)):
 		for z: float in [0.02, _dp - 0.03]:
@@ -39,7 +39,7 @@ func _fs_gear() -> void:
 		var x := _w * (q + 0.5) / n
 		detail(true)
 		box(x - 0.16, x + 0.16, _h - 0.06, _h - 0.012, _dp, _dp + 0.003, WHITE)
-		_word(names[(int(_l.get("theme", 0)) + q + rng.randi() % 3) % 12], x, _h - 0.053, 0.034, _dp + 0.005, BLACK, 0.28)
+		_word(names[(int(_l.get("theme", 0)) * 3 + q) % 12], x, _h - 0.053, 0.034, _dp + 0.005, BLACK, 0.28)
 		detail(false)
 		if rng.randf() < 0.24:
 			continue
@@ -186,7 +186,7 @@ func _fs_rolls() -> void:
 			var r := rng.randf_range(0.185, 0.215)
 			thing("fire_hose")
 			inside(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, y + r, _dp * 0.5)), func():
-				_wheel(0, 0, [Vector2(0.03, -0.034), Vector2(r, -0.034), Vector2(r, 0.034), Vector2(0.03, 0.034)], _hose_tone(q / 2 + k), 14))
+				_wheel(0, 0, [Vector2(0.03, -0.034), Vector2(r, -0.034), Vector2(r, 0.034), Vector2(0.03, 0.034)], _hose_tone(q / 2 + k), 10))
 			done()
 			detail(true)
 			soft(x - 0.03, x + 0.03, y + 0.02, y + 0.09, _dp * 0.5 + r - 0.05, _dp * 0.5 + r + 0.02, 0.01, BRASS)
@@ -262,7 +262,7 @@ func _fs_irons() -> void:
 	var n := maxi(5, roundi(_w / 0.22))
 	for q in n:
 		var x := _w * (q + 0.5) / n
-		if rng.randf() < 0.30:
+		if rng.randf() < 0.20:
 			detail(true)
 			box(x - 0.012, x + 0.012, 0.10, _h - 0.12, 0.021, 0.023, BLACK, FRONT)          # its painted shape
 			detail(false)
@@ -428,16 +428,27 @@ func _fs_table() -> void:
 	box(_w * 0.14, _w * 0.86, 0.24, 0.32, _dp * 0.5 - 0.025, _dp * 0.5 + 0.025, PLANK.darkened(0.25))
 	var r := minf(_dp * 0.36, 0.38)
 	detail(true)
-	print_top(_w * 0.5 - r, _w * 0.5 + r, _dp * 0.5 - r, _dp * 0.5 + r, _h + 0.002, _pic("FD_BADGE"))
+	inside(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(_w * 0.5, _h + 0.003, _dp * 0.5)), func(): _round_print(r, _pic("FD_BADGE")))
 	detail(false)
 	bump(0, _w, 0, _h, 0, _dp)
 	for q in maxi(1, int(_w / 0.8)):
 		if rng.randf() < 0.55:
 			var x := _w * (q + rng.randf_range(0.3, 0.7)) / maxi(1, int(_w / 0.8))
-			var z: float = _dp * rng.pick_random([0.2, 0.8])
+			var z: float = _dp * [0.2, 0.8][rng.randi() % 2]
 			thing("mug")
 			turned(x, z, [Vector2(0.036, _h), Vector2(0.04, _h + 0.09), Vector2(0.034, _h + 0.09), Vector2(0.032, _h + 0.02)], 9, [RED, WHITE, BLACK][rng.randi() % 3])
 			done()
+
+
+## The middle of a picture, cut out as a disc of radius r round the origin that looks to the front.
+func _round_print(r: float, pic: Color) -> void:
+	var keep := shift
+	shift = Vector2.ZERO
+	for q in 20:
+		var a := Vector2.from_angle(TAU * q / 20.0)
+		var b := Vector2.from_angle(TAU * (q + 1) / 20.0)
+		quad(Vector3.ZERO, Vector3(a.x, a.y, 0) * r, Vector3(b.x, b.y, 0) * r, Vector3.ZERO, Vector3.BACK, pic, Vector2(0.5, 0.5), Vector2(0.5, 0.5) + a * 0.5, Vector2(0.5, 0.5) + b * 0.5, Vector2(0.5, 0.5))
+	shift = keep
 
 
 ## Big, brown, and nobody but the captain may sit in the middle one.

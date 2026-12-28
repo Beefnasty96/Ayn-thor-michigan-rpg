@@ -12,7 +12,7 @@ const DANGER := [Color(0.20, 0.50, 0.24), Color(0.20, 0.40, 0.70), Color(0.92, 0
 
 
 static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
-	return _build_set(t, plans, occ, Hospital.near(Vector2i(t.i, t.j), 420.0, Firehouse.KIND), FireExterior.new(), FireExterior.new())
+	return _build_set(t, plans, occ, Hospital.near(Vector2i(t.i, t.j), 420.0, Firehouse.SET), FireExterior.new(), FireExterior.new())
 
 
 ## What to write large and what under it: ["Station 5", "Grand Rapids"].
