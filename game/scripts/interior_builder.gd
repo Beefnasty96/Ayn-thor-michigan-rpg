@@ -276,6 +276,8 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		fl = b.hosp.z
 	elif b.has("ways"):
 		fl = b.ways.fl
+	elif b.has("sto"):
+		fl = b.sto.z
 	if wall_top - fl < 2.45:
 		return {}
 	var kind := BuildingKinds.classify(String(b.c), listings, absf(area), wall_top - float(b.b))
@@ -320,6 +322,12 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = Capitol.KIND
 		name = Capitol.NAME
 		plan = Capitol.plan_doors(t, ring, area)
+	elif b.has("sto"):
+		kind = SelfStorage.KIND
+		name = SelfStorage.title(b.sto.site.brand)
+		plan = SelfStorage.plan_doors(b, t, ring)
+		if plan.is_empty():
+			return {}
 	elif b.has("stadium"):
 		kind = Stadium.KIND
 		name = b.stadium.name
@@ -379,7 +387,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		up = up.max(p)
 	plan["bb"] = Rect2(lo, up - lo)
 	YardDecks.choose(plan, b, t, ring, area, fl, occ, grid, self_bi)
-	if not Hospital.is_wing(b) and not b.has("mall") and not b.has("cap") and not b.has("stadium"):
+	if not Hospital.is_wing(b) and not b.has("mall") and not b.has("cap") and not b.has("stadium") and not b.has("sto"):
 		Cellar.choose(plan, b, ring, absf(area), wall_top - fl < 4.4)
 	return plan
 
@@ -391,6 +399,11 @@ static func all_doors(plan: Dictionary) -> Array:
 	var out := [plan] if not plan.has("inner") else []        # (a hospital's wing between others has no door of its own)
 	out.append_array(plan.get("extra", []))
 	return out
+
+
+## All that have a leaf: also those inside, in the corridors of a self storage place (SelfStorage.plan_doors()). The outside ones come first.
+static func leaves(plan: Dictionary) -> Array:
+	return all_doors(plan) + plan.inside if plan.has("inside") else all_doors(plan)
 
 
 static func _street_dist(grid: Dictionary, mid: Vector2, inward: Vector2) -> float:
@@ -694,7 +707,7 @@ static func door_multimeshes(plans: Array, leaf: Mesh) -> Array:
 		return out
 	var pieces := {}
 	for p: Dictionary in plans:
-		for d: Dictionary in all_doors(p):
+		for d: Dictionary in leaves(p):
 			var at := Vector2i((d.c as Vector2) / (1000.0 / DOOR_PIECES)).clampi(0, DOOR_PIECES - 1)
 			if not pieces.has(at):
 				pieces[at] = [[], []]
@@ -1109,6 +1122,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		return CellBlock.build(b, t, plan)
 	if b.has("stadium"):
 		return StadiumBuilder.build(b, t, plan)
+	if b.has("sto"):
+		return StorageBuilder.build(b, t, plan)
 	var doors := all_doors(plan)
 	var ring := _ring(b)
 	var area := _signed_area(ring)
