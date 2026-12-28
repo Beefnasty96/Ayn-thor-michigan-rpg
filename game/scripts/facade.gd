@@ -159,6 +159,9 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		st = Hospital.storeys(b, avail)
 	if b.has("mall"):
 		st = [1, 4.6]
+	if b.has("stadium"):
+		kind = Stadium.KIND
+		st = [1, avail]
 	if b.has("sky"):
 		st = [1, avail]
 	var rnd := absi(hash(ring[0]))
@@ -171,6 +174,9 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var glass: Array = b.get("amt", b.get("mcf", b.get("vv", {}))).get("glass", []) if not Hospital.is_wing(b) else Hospital.windows(b, door_plan)
 	if b.has("mall"):
 		glass = Mall.windows(b)
+	if b.has("stadium"):
+		glass.resize(ring.size())
+		glass.fill(NONE)
 	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if (door_plan.get("units", []) as Array).is_empty():

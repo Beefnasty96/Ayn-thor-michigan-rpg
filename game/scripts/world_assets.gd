@@ -108,6 +108,10 @@ static var _furniture: ShaderMaterial
 static var _furniture_shadow: ShaderMaterial
 static var _mall_sign: ShaderMaterial
 static var _mall_pane: ShaderMaterial
+static var _stadium: Array[ShaderMaterial] = []
+static var _stadium_shaders := {}
+static var _stadium_sign: ShaderMaterial
+static var _net: ShaderMaterial
 static var _mcfatface: ShaderMaterial
 
 
@@ -145,6 +149,57 @@ static func mall_pane_material() -> ShaderMaterial:
 		_mall_pane = ShaderMaterial.new()
 		_mall_pane.shader = load("res://shaders/mall_pane.gdshader")
 	return _mall_pane
+
+
+## Stadiums: walls and seats, in the sun or by their own lamps.
+static func stadium_material(indoor: bool) -> ShaderMaterial:
+	if _stadium.is_empty():
+		for inside in [false, true]:
+			var m := ShaderMaterial.new()
+			m.shader = _stadium_shader("stadium", inside)
+			m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.jpg"))
+			m.set_shader_parameter("surface_relief", preload("res://textures/surfaces_relief.jpg"))
+			_stadium.append(m)
+	return _stadium[1 if indoor else 0]
+
+
+static func _stadium_shader(name_: String, indoor: bool) -> Shader:
+	var key := name_ + ("_in" if indoor else "")
+	if not _stadium_shaders.has(key):
+		var shader: Shader = load("res://shaders/%s.gdshader" % name_)
+		if indoor:
+			var other := Shader.new()
+			other.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define INDOOR")
+			shader = other
+		_stadium_shaders[key] = shader
+	return _stadium_shaders[key]
+
+
+## What they play on: `look` holds the uniforms of field.gdshader.
+static func field_material(look: Dictionary, indoor: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _stadium_shader("field", indoor)
+	m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.jpg"))
+	m.set_shader_parameter("surface_relief", preload("res://textures/surfaces_relief.jpg"))
+	m.set_shader_parameter("signs", load("res://textures/stadium_signs.jpg"))
+	for key: String in look:
+		m.set_shader_parameter(key, look[key])
+	return m
+
+
+static func stadium_sign_material() -> ShaderMaterial:
+	if _stadium_sign == null:
+		_stadium_sign = ShaderMaterial.new()
+		_stadium_sign.shader = load("res://shaders/mall_sign.gdshader")
+		_stadium_sign.set_shader_parameter("signs", load("res://textures/stadium_signs.jpg"))
+	return _stadium_sign
+
+
+static func net_material() -> ShaderMaterial:
+	if _net == null:
+		_net = ShaderMaterial.new()
+		_net.shader = load("res://shaders/net.gdshader")
+	return _net
 
 
 static func furniture_shadow_material() -> ShaderMaterial:
