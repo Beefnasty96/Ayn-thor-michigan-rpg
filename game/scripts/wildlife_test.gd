@@ -319,7 +319,7 @@ func _others() -> void:
 	var scene := world.to_scene(at, world.height_at(at))
 	_put(scene + Vector3(30, 0, 0))
 	await _wait(0.3)
-	var all := _bring("hen_white", 3, at + Vector2(0, 12), 21)
+	var all := _bring("hen_white", 3, at, 21)
 	var n: Animal = all[0]
 	_put(n.p + Vector3(1.1, 0, 0))
 	var eye := player.eyes()
@@ -333,7 +333,7 @@ func _others() -> void:
 	_put(scene + Vector3(30, 0, 0))
 	await _wait(0.2)
 	wild.clear()
-	wild.bring({"kinds": ["hen_white", "hen_white", "hen_white"], "at": at + Vector2(0, 12), "near": false, "seed": 21}, id)
+	wild.bring({"kinds": ["hen_white", "hen_white", "hen_white"], "at": at, "near": false, "seed": 21}, id)
 	if wild.animals.size() != 2:
 		_wrong("a killed hen came back: %d of 3" % wild.animals.size())
 	var before: Array = wild.animals.map(func(a): return world.to_world(a.p))

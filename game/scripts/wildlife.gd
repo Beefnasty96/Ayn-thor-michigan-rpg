@@ -1189,7 +1189,7 @@ func _sit_on_bark(n: Animal) -> void:
 	n.state = Animal.SIT
 	n.pitch = 1.0
 	n.play("alert", 0.15)
-	n.left = n.rng.randf_range(4.0, 20.0)
+	n.left = n.rng.randf_range(11.0, 30.0)
 	_on_bark(n)
 
 
