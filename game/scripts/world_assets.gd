@@ -3,6 +3,7 @@ extends RefCounted
 ## Shared materials and procedural meshes. Built once on the main thread.
 
 var terrain_material: ShaderMaterial
+var terrain_far_material: ShaderMaterial
 var road_material: ShaderMaterial
 var building_material: ShaderMaterial
 var building_far_material: ShaderMaterial
@@ -12,6 +13,7 @@ var bale_material: ShaderMaterial
 var sign_material: ShaderMaterial
 var interior_material: ShaderMaterial
 var glass_material: ShaderMaterial
+var detail_noise: NoiseTexture2D         ## for boats and what they leave on the water
 ## Passed to MapTileBuilder.build() on worker threads (read-only there).
 var shared := {}
 
@@ -26,28 +28,20 @@ func _init() -> void:
 	fn.frequency = 0.02
 	fn.fractal_octaves = 4
 	detail.noise = fn
-
-	var waves := NoiseTexture2D.new()
-	waves.seamless = true
-	waves.as_normal_map = true
-	waves.bump_strength = 4.0
-	waves.width = 256
-	waves.height = 256
-	waves.generate_mipmaps = true
-	var wn := FastNoiseLite.new()
-	wn.frequency = 0.03
-	wn.fractal_octaves = 3
-	waves.noise = wn
+	detail_noise = detail
 
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = load("res://shaders/terrain.gdshader")
 	terrain_material.set_shader_parameter("detail_noise", detail)
 	terrain_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
-	terrain_material.set_shader_parameter("layer_info", _layer_info())
+
+	var distant := Shader.new()
+	distant.code = terrain_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define DISTANT")
+	terrain_far_material = terrain_material.duplicate()
+	terrain_far_material.shader = distant
 
 	road_material = ShaderMaterial.new()
 	road_material.shader = load("res://shaders/road.gdshader")
-	road_material.set_shader_parameter("detail_noise", detail)
 	road_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	building_material = ShaderMaterial.new()
@@ -63,13 +57,9 @@ func _init() -> void:
 	far.code = water_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FAR")
 	water_far_material = ShaderMaterial.new()
 	water_far_material.shader = far
-	for m: ShaderMaterial in [water_material, water_far_material]:
-		m.set_shader_parameter("wave_normals", waves)
-		m.set_shader_parameter("detail_noise", detail)
 
 	bale_material = ShaderMaterial.new()
 	bale_material.shader = load("res://shaders/bale.gdshader")
-	bale_material.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 
 	sign_material = ShaderMaterial.new()
 	sign_material.shader = load("res://shaders/sign.gdshader")
@@ -85,8 +75,7 @@ func _init() -> void:
 	var door_material := ShaderMaterial.new()
 	door_material.shader = load("res://shaders/door.gdshader")
 	for m: ShaderMaterial in [building_material, building_far_material, interior_material, door_material]:
-		m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.jpg"))
-		m.set_shader_parameter("surface_relief", preload("res://textures/surfaces_relief.jpg"))
+		m.set_shader_parameter("surface_color", preload("res://textures/surfaces_color.webp"))
 
 	var door := BoxMesh.new()
 	door.size = InteriorBuilder.LEAF
@@ -115,8 +104,7 @@ static func furniture_material() -> ShaderMaterial:
 	if _furniture == null:
 		_furniture = ShaderMaterial.new()
 		_furniture.shader = load("res://shaders/furniture.gdshader")
-		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
-		_furniture.set_shader_parameter("skin_relief", preload("res://textures/furniture_relief.jpg"))
+		_furniture.set_shader_parameter("skin_color", preload("res://textures/furniture_color.webp"))
 		_furniture.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _furniture
 
@@ -125,7 +113,7 @@ static func mcfatface_material() -> ShaderMaterial:
 	if _mcfatface == null:
 		_mcfatface = ShaderMaterial.new()
 		_mcfatface.shader = load("res://shaders/mcfatface.gdshader")
-		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.jpg"))
+		_mcfatface.set_shader_parameter("skin_color", preload("res://textures/furniture_color.webp"))
 		_mcfatface.set_shader_parameter("weed_color", preload("res://textures/weed_color.jpg"))
 	return _mcfatface
 
@@ -168,8 +156,8 @@ func set_window_states(states: Texture2D) -> void:
 		m.set_shader_parameter("window_states", states)
 
 
-func terrain_material_for(layers: Texture2D) -> ShaderMaterial:
-	var m: ShaderMaterial = terrain_material.duplicate()
+func terrain_material_for(layers: Texture2D, near := true) -> ShaderMaterial:
+	var m: ShaderMaterial = (terrain_material if near else terrain_far_material).duplicate()
 	m.set_shader_parameter("layers", layers)
 	return m
 
@@ -206,16 +194,6 @@ func cellar_materials(light: Dictionary) -> Array:
 			m.set_shader_parameter(key, light[key])
 		out.append(m)
 	return out
-
-
-## GroundLayers.INFO as a texture: (1 / meters after which it repeats, mean lightness, has a direction,
-## the share of the layer that a repeat takes).
-static func _layer_info() -> ImageTexture:
-	var info: Array = GroundLayers.INFO
-	var im := Image.create_empty(info.size(), 1, false, Image.FORMAT_RGBAF)
-	for k in info.size():
-		im.set_pixel(k, 0, Color(1.0 / info[k][0], info[k][1], info[k][2], info[k][3]))
-	return ImageTexture.create_from_image(im)
 
 
 ## A round hay bale lying on its side.

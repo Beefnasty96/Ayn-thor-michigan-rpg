@@ -4,9 +4,8 @@
 Everything is generated here (no downloaded images), so there is nothing to license.
 Every texture tiles seamlessly and covers a known size in meters. Output:
 
-  game/textures/surfaces_color.jpg    a 12 x 16 grid of 448 px layers: colour, 48 pixels per foot (texel.py)
-  game/textures/surfaces_relief.jpg   the same grid at 224 px: R, G = surface slope,
-                                      B = how much the tint applies (mortar, for example, keeps
+  game/textures/surfaces_color.webp   a 12 x 16 grid of 224 px layers (texel.py) in a few flat colours each (lowpoly.py);
+                                      alpha = how much the tint applies (mortar, for example, keeps
                                       its own colour whatever the colour of the brick)
   game/scripts/surfaces.gd            layer numbers for GDScript
   game/shaders/surfaces.gdshaderinc   sizes and roughness for the shaders
@@ -25,10 +24,11 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+import lowpoly
 import texel
 
 N = 512                                        # drawn at this size, then reduced
-LAYER = 448                                    # pixels of a layer in the sheets: 2.84 m
+LAYER = 224                                    # pixels of a layer in the sheet: 2.84 m
 GRID, ROWS = 12, 16
 ROOT = Path(__file__).resolve().parent.parent / "game"
 Y, X = (np.mgrid[0:N, 0:N] + 0.5) / N          # v runs down the image, 0..1
@@ -2000,6 +2000,24 @@ GROUPS = [
 ]
 
 
+# How much of a texture may be edges before it counts as grit and becomes one plain colour (lowpoly.py). Never: what is
+# laid or nailed piece by piece. Always: what only has stains.
+BUSY = {j[0]: 9 for g, js in GROUPS for j in js if g == "MASONRY"}
+BUSY |= dict.fromkeys("FISH_SCALE WOOD_SLATS TILE_HEX TILE_MOSAIC CEMENT_TILE".split(), 9)
+BUSY |= dict.fromkeys("""STUCCO STUCCO_ROUGH STUCCO_CRACKED STUCCO_SWIRL STUCCO_STAINED PEBBLE_DASH AGGREGATE CONCRETE_OLD GALVANIZED ASHLAR
+    EPDM TPO GRAVEL ROOF_STAINED CARPET CARPET_LOOP CARPET_BERBER CONCRETE_FLOOR CONCRETE_CRACKED DIRT_FLOOR MARBLE PLASTER_CRACKED
+    PAINT ORANGE_PEEL KNOCKDOWN POPCORN CARPET_TILES BITUMEN F_PAINTED F_FABRIC F_PLASTIC F_METAL F_LEATHER F_COUNTER""".split(), -1)
+# These were made of bumps only: their light and shadow is drawn in instead.
+EMBOSSED = set("""BRICK_STACK CMU_FLUTED CONCRETE_RIBBED ROOF_CORRUGATED CORRUGATED ROOF_COPPER CORRUGATED_RUST ROOF_RUST BEADBOARD WOOD_PANEL TIN
+    DIAMOND_PLATE VCT WP_SCALLOP WP_DIAMONDS WP_PLAID WP_PINSTRIPE RUBBER""".split())
+BUSY |= dict.fromkeys(EMBOSSED, 9)
+# Only the joints of these count, not the clouds in between.
+JOINTS = set("CONCRETE_PANEL TILE_LARGE STUCCO_JOINTS METAL_PANEL MARBLE_SLAB GRANITE RUSTICATED ROOF_COPPER BEADBOARD".split())
+
+# Bricks, stones and shingles differ less from each other than in life: from afar that is only noise.
+LAID = {j[0] for g, js in GROUPS for j in js if g in ("MASONRY", "ROOF")} | {"SHAKES", "SHAKES_STAGGER", "INSULBRICK", "BRICK_FLOOR"}
+
+
 def draw(job):
     name, fn, w, h, _ = job
     t = Tex(name, w, h)
@@ -2026,9 +2044,24 @@ def covers(meters):
 
 
 def draw_layer(job):
-    """[colour, relief] at no more than 48 pixels per foot (relief: 24), laid out over a whole layer."""
+    """Red, green, blue and how much the tint applies, in flat colours (lowpoly.py), laid out over a whole layer."""
     w, h = (texel.pixels(m, LAYER) for m in job[2:4])
-    return [texel.fill(texel.reduce(a, w // s, h // s), LAYER // s) for a, s in zip(draw(job), (1, 2))]
+    color, relief = draw(job)
+    # Drawn at twice the size and then reduced: smooth edges.
+    if job[0] == "WOOD_PANEL":        # boards, no grain
+        color, relief = (ndimage.gaussian_filter(q, (40, 2, 0), mode="wrap") for q in (color, relief))
+    if job[0] in EMBOSSED:
+        light = (relief[..., 1].astype(np.float32) - relief[..., 0]) / 255
+        color = np.clip(color * (1 + np.clip(light * 0.8, -.16, .12))[..., None], 0, 255).astype(np.uint8)
+    if job[0] in JOINTS:
+        clouds = np.dstack([ndimage.median_filter(color[::8, ::8, k], 9, mode="wrap") for k in range(3)]).astype(np.float32)
+        clouds = ndimage.zoom(ndimage.gaussian_filter(clouds, (2, 2, 0), mode="wrap"), (8, 8, 1), order=1, mode="grid-wrap", grid_mode=True)
+        rest = ndimage.gaussian_filter(color - clouds, (1.5, 1.5, 0), mode="wrap")
+        rest *= np.abs(rest.mean(-1, keepdims=True)) > (18 if job[0] in ("CONCRETE_PANEL", "ROOF_COPPER") else 9)
+        color = np.clip(clouds.mean((0, 1)) + rest, 0, 255).astype(np.uint8)
+    color = texel.reduce(lowpoly.flat(texel.reduce(color, w * 2, h * 2), 3 if job[0] in JOINTS else 5, calm=0.6 if job[0] in LAID else 0.92, busy=BUSY.get(job[0], 0.34)), w, h)
+    tint = texel.reduce(relief, w, h)[..., 2:]
+    return texel.fill(np.concatenate([color, tint], -1), LAYER)
 
 
 def main():
@@ -2046,31 +2079,20 @@ def main():
         s, cols = 256, min(12, len(todo))
         im = Image.new("RGB", (cols * s, -(-len(todo) // cols) * (s + 14)), "white")
         d = ImageDraw.Draw(im)
-        light = np.array([-0.45, 0.6, 0.66])
         for k, j in enumerate(todo):
-            c, r = out[j[0]]
-            n = np.repeat(np.repeat(r, 2, 0), 2, 1) / 255.0
-            nx, ny = n[..., 0] * 2 - 1, n[..., 1] * 2 - 1
-            lit = np.clip(nx * light[0] + ny * light[1] + np.sqrt(np.clip(1 - nx ** 2 - ny ** 2, 0, 1)) * light[2], 0, 2) / light[2]
-            tile = Image.fromarray(np.clip(c * lit[..., None], 0, 255).astype(np.uint8)).resize((s, s), Image.LANCZOS)
+            tile = Image.fromarray(out[j[0]][..., :3]).resize((s, s), Image.LANCZOS)
             im.paste(tile, (k % cols * s, k // cols * (s + 14)))
             d.text((k % cols * s + 2, k // cols * (s + 14) + s), j[0], fill="black")
         im.save(a.sheet, quality=88)
     if only:
         return
-    color = np.zeros((ROWS * LAYER, GRID * LAYER, 3), np.uint8)
-    relief = np.full((ROWS * LAYER // 2, GRID * LAYER // 2, 3), 128, np.uint8)
+    color = np.zeros((ROWS * LAYER, GRID * LAYER, 4), np.uint8)
     for k, j in enumerate(jobs, 1):              # layer 0: plain (no pattern)
         y, x = k // GRID * LAYER, k % GRID * LAYER
-        color[y:y + LAYER, x:x + LAYER] = out[j[0]][0]
-        q = LAYER // 2
-        relief[y // 2:y // 2 + q, x // 2:x // 2 + q] = out[j[0]][1]
-    color[:LAYER, :LAYER] = 128
-    relief[:LAYER // 2, :LAYER // 2] = (128, 128, 255)
+        color[y:y + LAYER, x:x + LAYER] = out[j[0]]
+    color[:LAYER, :LAYER] = (128, 128, 128, 255)
     (ROOT / "textures").mkdir(exist_ok=True)
-    # JPEG: its 8 px blocks keep neighbouring layers from bleeding into each other.
-    Image.fromarray(color).save(ROOT / "textures/surfaces_color.jpg", quality=90, subsampling=0)
-    Image.fromarray(relief).save(ROOT / "textures/surfaces_relief.jpg", quality=94, subsampling=0)
+    Image.fromarray(color).save(ROOT / "textures/surfaces_color.webp", lossless=True, exact=True, method=4)
     gd = ["class_name Surfaces", "extends RefCounted", "## Layer numbers of the surface textures. Written by tools/make_textures.py: don't edit.",
           "## A vertex colour's alpha holds the layer (see tint()), its RGB the tint.", ""]
     sh = ["// Surface textures. Written by tools/make_textures.py: don't edit."]
@@ -2084,7 +2106,7 @@ def main():
             sh.append(f"const int S_{j[0]} = {k};")
             k += 1
     gd += ["", "", "## A colour with a surface texture.", "static func tint(layer: int, color: Color) -> Color:", "\treturn Color(color, layer / 255.0)", ""]
-    sh.append("// Meters a whole layer covers, at 48 pixels per foot.")
+    sh.append("// Meters a whole layer covers.")
     sh.append(f"const float SURFACE_LAYER = {LAYER / texel.PER_METER:.6f};")
     sh.append("// Meters after which each layer repeats (x, y), and its roughness.")
     sh.append(f"const vec3 SURFACE[{len(jobs) + 1}] = {{\n\tvec3(1.0, 1.0, 0.7),")

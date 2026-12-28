@@ -77,7 +77,7 @@ func setup(world: WorldStreamer) -> void:
 	streamer.digs.changed.connect(_dug)
 	var low := _material(SHORT_VIEW)
 	var high := _material(TALL_VIEW)
-	_meshes = {"grass": _blades(7, 0.34, 0.022, 0.20), "tall": _blades(8, 1.25, 0.022, 0.22), "wheat": _wheat(),
+	_meshes = {"grass": _blades(5, 0.34, 0.045, 0.24), "tall": _blades(6, 1.25, 0.045, 0.22), "wheat": _wheat(),
 		"fern": _fern(), "flower": _flower(), "stone": _stone(), "log": _log(), "corn": _corn(), "soy": _soy()}
 	for k: String in _meshes:
 		_meshes[k].surface_set_material(0, high if k in TALL else low)
@@ -288,7 +288,6 @@ func _material(view: float) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/ground_cover.gdshader")
 	mat.set_shader_parameter("fade_end", view)
-	mat.set_shader_parameter("detail_noise", streamer.assets.terrain_material.get_shader_parameter("detail_noise"))
 	return mat
 
 
@@ -305,7 +304,7 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, light: Arr
 		st.add_vertex([a, b, c][q])
 
 
-## Blades of grass that lean outwards, bent halfway up.
+## Blades of grass that lean outwards, a triangle each.
 static func _blades(count: int, height: float, width: float, lean: float) -> ArrayMesh:
 	var st := _begin()
 	var rng := RandomNumberGenerator.new()
@@ -316,11 +315,8 @@ static func _blades(count: int, height: float, width: float, lean: float) -> Arr
 		var side := Vector3(-way.z, 0, way.x) * width
 		var h := height * rng.randf_range(0.65, 1.1)
 		var root := way * rng.randf_range(0.0, 0.09)
-		var mid := root + way * h * lean * 0.5 + Vector3.UP * h * 0.6
 		var tip := root + way * h * lean * 1.8 + Vector3.UP * h
-		_tri(st, root - side, root + side, mid + side * 0.7, [0.55, 0.55, 0.95], [0.0, 0.0, h * 0.4])
-		_tri(st, root - side, mid + side * 0.7, mid - side * 0.7, [0.55, 0.95, 0.95], [0.0, h * 0.4, h * 0.4])
-		_tri(st, mid - side * 0.7, mid + side * 0.7, tip, [0.95, 0.95, 1.15], [h * 0.4, h * 0.4, h])
+		_tri(st, root - side, root + side, tip, [0.70, 0.70, 1.10], [0.0, 0.0, h])
 	return st.commit()
 
 

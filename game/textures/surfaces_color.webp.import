@@ -3,8 +3,8 @@
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
 uid="uid://ccv0mt7c8v7vb"
-path.bptc="res://.godot/imported/surfaces_color.jpg-047ee511324fe452bd767d6e17fc032e.bptc.ctexarray"
-path.astc="res://.godot/imported/surfaces_color.jpg-047ee511324fe452bd767d6e17fc032e.astc.ctexarray"
+path.bptc="res://.godot/imported/surfaces_color.webp-7c8a16747d5b61072def42e168ec4a63.bptc.ctexarray"
+path.astc="res://.godot/imported/surfaces_color.webp-7c8a16747d5b61072def42e168ec4a63.astc.ctexarray"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://textures/surfaces_color.jpg"
-dest_files=["res://.godot/imported/surfaces_color.jpg-047ee511324fe452bd767d6e17fc032e.bptc.ctexarray", "res://.godot/imported/surfaces_color.jpg-047ee511324fe452bd767d6e17fc032e.astc.ctexarray"]
+source_file="res://textures/surfaces_color.webp"
+dest_files=["res://.godot/imported/surfaces_color.webp-7c8a16747d5b61072def42e168ec4a63.bptc.ctexarray", "res://.godot/imported/surfaces_color.webp-7c8a16747d5b61072def42e168ec4a63.astc.ctexarray"]
 
 [params]
 

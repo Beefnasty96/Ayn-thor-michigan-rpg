@@ -345,7 +345,7 @@ func _attach(res: Dictionary) -> void:
 	var node := Node3D.new()
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
-	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground)
+	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground, res.lod == MapTileBuilder.LOD_NEAR)
 	_add_mesh(node, res.terrain, ground_mat, "Terrain")
 	var wm := _add_mesh(node, res.get("water"),
 		assets.water_material if res.lod == MapTileBuilder.LOD_NEAR else assets.water_far_material, "Water")

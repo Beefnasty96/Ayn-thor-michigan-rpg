@@ -49,9 +49,8 @@ float box(vec2 p, vec2 a, vec2 b) {
 void fragment() {
 	vec2 p = pos.xy;                       // from the middle of the leaf
 	float x = abs(p.x);
-	vec3 relief;
 	vec2 uv = v_wood == 1 ? p.yx : p;      // grain runs up
-	vec3 c = surface_at(v_wood == 1 ? S_F_WOOD : S_F_PAINTED, v_size, v_paint, uv, dFdx(uv), dFdy(uv), relief);
+	vec3 c = surface_at(v_wood == 1 ? S_F_WOOD : S_F_PAINTED, v_size, v_paint, uv, dFdx(uv), dFdy(uv));
 	float pane = 1.0;                      // distance to the glass
 	float panel = 1.0;                     // ... to a sunk panel
 	bool bay = v_style >= ROLL;
@@ -59,7 +58,7 @@ void fragment() {
 		// Meters from the middle and up from the lower edge: it moves up as it opens.
 		p = vec2(p.x * v_leaf.x / 0.96, (p.y / 2.13 + 0.5) * v_leaf.y);
 		uv = p;
-		c = surface_at(S_F_PAINTED, v_size, v_paint, uv, dFdx(uv), dFdy(uv), relief);
+		c = surface_at(S_F_PAINTED, v_size, v_paint, uv, dFdx(uv), dFdy(uv));
 	}
 	if (v_style == PANELS) {
 		panel = min(box(vec2(x, p.y), vec2(0.06, 0.62), vec2(0.36, 0.88)), min(box(vec2(x, p.y), vec2(0.06, -0.10), vec2(0.36, 0.50)),
