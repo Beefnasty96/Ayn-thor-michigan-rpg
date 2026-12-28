@@ -22,6 +22,7 @@ const AT_FARM := 0.85                ## in the country
 const IN_YARD := 0.65                ## there, without a driveway
 const IN_LOT := 0.13
 const AT_CURB := 0.030
+const BESIDE := 11.0                 ## from a car at the curb to the middle of a marked spot, at least
 const IN_BAY := 0.20                 ## in the marked spots of business streets
 ## Cars left on the road per 100 m of it.
 const LEFT := {"motorway": 0.30, "trunk": 0.26, "primary": 0.24, "secondary": 0.16, "tertiary": 0.14, "residential": 0.06, "unclassified": 0.05, "living_street": 0.05}
@@ -39,6 +40,7 @@ var lanes := []                      ## the new driveways: {"line": from the str
 var taken := {}                      ## CELL -> [[a, b, half width], ...] of the cars and boats
 var owners := {}                     ## building -> cars its people have
 var grounds := []                    ## [box, outline] of the places where nobody parks
+var marked := {}                     ## CELL -> [middle of each marked spot of business streets]
 var special := []                    ## [place, what] of police stations, mechanics, dealers...
 var out: Array = []
 
@@ -358,12 +360,14 @@ func park(res: Dictionary, runs_: Array) -> Array:
 	_at_pumps(res.get("gas", {}).get("pumps", []))
 	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()))
 	for spot: Dictionary in res.get("parking", []):
+		var cell := _cell(spot.at)
+		marked[cell] = marked.get(cell, []) + [spot.at]
 		var rng := _rng(spot.at, 1805)
 		if rng.randf() < IN_BAY:
 			var kind := _kind(spot.at, rng)
 			if float(CarCatalog.shape(kind).long) < float(spot.get("long", 6.0)) + 0.4:
 				_put(kind, spot.at, Vector2(-sin(spot.yaw), -cos(spot.yaw)) * (1.0 if rng.randf() < 0.8 else -1.0), "lot", "", rng, 0.3)
-	_along_roads((res.get("parking", []) as Array).is_empty())
+	_along_roads()
 	return out
 
 
@@ -753,7 +757,7 @@ func _paved(p: Vector2) -> bool:
 
 
 ## Along the curbs of towns, and in the middle of the road.
-func _along_roads(downtown: bool) -> void:
+func _along_roads() -> void:
 	var list: Array = t.vec.get("roads", [])
 	for number in list.size():
 		var r: Dictionary = list[number]
@@ -773,7 +777,7 @@ func _along_roads(downtown: bool) -> void:
 			var rng := _rng(a, 1806)
 			var how := town.at(a)
 			# At the curb.
-			if how > 0.9 and half >= 3.4 and cls in ["residential", "living_street", "unclassified", "tertiary", "secondary"] and (downtown or how < 1.5):
+			if how > 0.9 and half >= 3.4 and cls in ["residential", "living_street", "unclassified", "tertiary", "secondary"]:
 				var chance := AT_CURB * (1.6 if how > 1.5 else 1.0) * (0.5 if cls in ["tertiary", "secondary"] else 1.0)
 				for s: float in [-1.0, 1.0]:
 					var d := 3.5 + rng.randf() * 3.0
@@ -781,7 +785,7 @@ func _along_roads(downtown: bool) -> void:
 						if rng.randf() < chance:
 							var kind := _kind(a, rng)
 							var at := a + e * d + right * s * (half - 0.35 - float(CarCatalog.shape(kind).wide) * 0.5)
-							if not _crossing(at, e, number):
+							if not _crossing(at, e, number) and not _marked_near(at):
 								var way := e * (s if ow == 0 else float(ow))
 								_put(kind, at, way.rotated(rng.randf_range(-0.03, 0.03)), "street", "", rng, 0.5, true)
 						d += 7.0
@@ -801,6 +805,16 @@ func _along_roads(downtown: bool) -> void:
 					if rng.randf() < 0.18:
 						at = a + e * d + right * s * (half + 1.6)          # half in the ditch
 					_put(_kind(at, rng) if cls != "motorway" else CarCatalog.pick(3, rng.randf()), at, way, "wreck" if bad else "road", "", rng, 0.05, true)
+
+
+## Marked spots beside this place? Then nobody stops in front of them.
+func _marked_near(at: Vector2) -> bool:
+	var cell := _cell(at)
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if (marked.get(cell + Vector2i(x, y), []) as Array).any(func(p): return at.distance_to(p) < BESIDE):
+				return true
+	return false
 
 
 ## Another road or a driveway right there?
