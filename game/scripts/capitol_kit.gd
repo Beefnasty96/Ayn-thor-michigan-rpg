@@ -529,8 +529,8 @@ func winding(c: Vector2, path: Array, col: Color, under: Color, rise := 0.18, th
 	# Nobody can squeeze up to the post, where it is too steep.
 	if float(path[0][2]) < 0.3:
 		for k in 8:
-			var e0 := c + round_(k / 8.0, 0.20)
-			var e1 := c + round_((k + 1) / 8.0, 0.20)
+			var e0 := c + round_(k / 8.0, 0.27)
+			var e1 := c + round_((k + 1) / 8.0, 0.27)
 			block4(p3(e0, path[0][1]), p3(e1, path[0][1]), p3(e1, float(path[-1][1]) + 1.0), p3(e0, float(path[-1][1]) + 1.0))
 
 

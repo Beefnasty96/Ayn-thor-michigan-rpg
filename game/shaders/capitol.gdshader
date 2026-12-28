@@ -81,8 +81,8 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(bumped, 0.0)).xyz);
 	ROUGHNESS = rough;
 #ifdef INDOORS
-	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.80);
-	vec3 albedo = pow(clamp(c, 0.0, 1.0), vec3(2.2));
+	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.96);
+	vec3 albedo = pow(clamp(c, 0.0, 1.0), vec3(2.6));      // (deeper than painted: this light washes colors out)
 	ALBEDO = albedo;
 	float base = n.y > 0.5 ? 0.95 : (n.y < -0.5 ? 0.84 : 0.80);
 	vec3 lamp = normalize(vec3(0.35, 0.85, 0.25));
@@ -91,7 +91,7 @@ void fragment() {
 	float fres = pow(1.0 - clamp(-dot(v, bumped), 0.0, 1.0), 4.0);
 	float gloss = clamp((0.6 - rough) * 1.6, 0.0, 1.0);
 	vec3 shine = vec3(0.42, 0.40, 0.36) * gloss * step(0.5, n.y) * (0.04 + 0.5 * fres);
-	EMISSION = (albedo * vec3(1.0, 0.93, 0.82) * base * shape + shine) * v_light;
+	EMISSION = (albedo * vec3(1.0, 0.93, 0.82) * base * shape + shine) * v_light * 0.58;
 	SPECULAR = 0.04;
 #else
 	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.84);

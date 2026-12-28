@@ -3,14 +3,14 @@ extends MallMaker
 ## Builds the designs of FurnitureCapitol. Knows everything the makers before it do. The look has "back", the color of
 ## the leather, and "house": 1 in the House, -1 in the Senate.
 
-const WAL := Color(0.54, 0.38, 0.28, K.WALNUT / 255.0)
-const WAL_LOW := Color(0.42, 0.30, 0.22, K.WALNUT / 255.0)
-const WAL_TOP := Color(0.60, 0.44, 0.33, K.BURL / 255.0)
-const HIDE := Color(0.54, 0.28, 0.22, K.LEATHER / 255.0)
-const BRONZE_ := Color(0.48, 0.38, 0.27, K.HAMMERED / 255.0)
+const WAL := Color(0.38, 0.235, 0.15, K.WALNUT / 255.0)
+const WAL_LOW := Color(0.29, 0.18, 0.12, K.WALNUT / 255.0)
+const WAL_TOP := Color(0.42, 0.27, 0.18, K.BURL / 255.0)
+const HIDE := Color(0.42, 0.16, 0.12, K.LEATHER / 255.0)
+const BRONZE_ := Color(0.34, 0.25, 0.17, K.HAMMERED / 255.0)
 const STONE_ := Color(0.80, 0.78, 0.74, K.MARBLE / 255.0)
 const PLATE := Color(0.10, 0.09, 0.09, K.ENAMEL / 255.0)
-const UNION := Color(0.24, 0.30, 0.44, K.CLOTH / 255.0)
+const UNION := Color(0.14, 0.19, 0.33, K.CLOTH / 255.0)
 
 
 func _hide() -> Color:

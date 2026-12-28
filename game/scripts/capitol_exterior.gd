@@ -5,7 +5,7 @@ extends CapitolKit
 ## Safe on worker threads.
 
 const FL := Capitol.FLOORS
-const STONE := Color(0.95, 0.89, 0.78, CapitolPics.T_PLASTER / 255.0)      ## carved
+const STONE := Color(0.97, 0.89, 0.75, CapitolPics.T_PLASTER / 255.0)      ## carved
 const ASHLAR := Color(0.96, 0.90, 0.79, CapitolPics.T_ASHLAR / 255.0)      ## smooth blocks
 const RUSTIC := Color(0.96, 0.90, 0.80, CapitolPics.T_RUSTIC / 255.0)      ## with deep joints
 const LIMESTONE := Color(0.77, 0.74, 0.68, CapitolPics.T_RUSTIC / 255.0)

@@ -17,7 +17,7 @@ const GATES := [[3.0, 2.85, 0.5], [3.6, 4.9, 1.8], [3.6, 4.9, 1.8], [3.6, 4.9, 1
 const FINE := 26.0                                 ## how far small things are drawn
 const WHITE := Color(1, 1, 1, 0)
 
-const WOOD := Color(1.0, 1.0, 1.0, P.T_WOOD / 255.0)
+const WOOD := Color(0.84, 0.78, 0.74, P.T_WOOD / 255.0)
 const PALE_WOOD := Color(0.62, 0.46, 0.32, S.F_WOOD / 255.0)
 const CREAM := Color(0.97, 0.92, 0.80, P.T_PLASTER / 255.0)
 const MARBLE := Color(0.86, 0.84, 0.79, S.MARBLE / 255.0)
@@ -1407,9 +1407,9 @@ func _climb() -> void:
 	var y1 := Capitol.LANTERN
 	var turns := (y1 - PLATFORM) / 3.05 + 1.0
 	rod(p3(Vector2.ZERO, PLATFORM), p3(Vector2.ZERO, y1 + 1.0), 0.09, IRON, 8)
-	var three := [[-turns, PLATFORM, 0.09, 1.12], [-0.03, y1, 0.09, 1.12], [0.07, y1, 0.09, 1.24]]
+	var three := [[-turns, PLATFORM, 0.09, 1.18], [-0.03, y1, 0.09, 1.18], [0.07, y1, 0.09, 1.24]]
 	winding(Vector2.ZERO, three, CAST, IRON, 0.19, 0.06)
-	winding_rail(Vector2.ZERO, [[-turns + 0.06, PLATFORM + 0.2, 1.12], [-0.40, y1 - 1.13, 1.12]])
+	winding_rail(Vector2.ZERO, [[-turns + 0.06, PLATFORM + 0.2, 1.18], [-0.40, y1 - 1.13, 1.18]])
 	light = 0.9
 	ring(Vector2.ZERO, 1.2, 2.02, y1, true, 32, Color(0.60, 0.58, 0.54, S.CONCRETE_FLOOR / 255.0), true)
 	ring(Vector2.ZERO, 1.2, 2.32, y1 - 0.10, false, 32, BOARDS)

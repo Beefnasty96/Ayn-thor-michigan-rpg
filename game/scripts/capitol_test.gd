@@ -56,6 +56,8 @@ var _wide := 0
 func run(main: Node, args: Dictionary) -> void:
 	world = main.streamer
 	player = main.player
+	if args.capitol == "views":
+		RenderingServer.render_loop_enabled = false
 	for _f in 10:
 		await get_tree().process_frame
 	if not await _go():
@@ -95,10 +97,10 @@ func _go() -> bool:
 
 
 ## Wait for the inside, and for what stands round the player.
-func _settle(frames := 8) -> bool:
+func _settle(frames := 8, longest := 60000) -> bool:
 	var since := Time.get_ticks_msec()
 	var calm := 0
-	while Time.get_ticks_msec() - since < 60000:
+	while Time.get_ticks_msec() - since < longest:
 		await get_tree().process_frame
 		var it: Dictionary = world._interiors.get(key, {})
 		calm = calm + 1 if it.get("node") != null and world.furniture._tasks.is_empty() and not it.get("mart", {}).values().has("asked") and not it.get("far", {}).values().has(null) else 0
@@ -401,6 +403,14 @@ func _follow(goal: String, way: PackedVector3Array) -> bool:
 				at = q
 		var to := way[mini(at + (1 if stuck > 15 or absf(way[at].y - way[mini(at + 3, way.size() - 1)].y) > 0.1 else 3), way.size() - 1)]
 		var d := _e * (to.x - here.x) + _n * (to.z - here.z)
+		if stuck > 20 and stuck % 40 > 20:
+			# Step aside, as anybody would, from what is in the way.
+			for k in player.get_slide_collision_count():
+				var c := player.get_slide_collision(k)
+				for m in c.get_collision_count():
+					var w := c.get_normal(m)
+					if w.y < 0.6:
+						d = d.normalized() + Vector3(w.x, 0, w.z) * 1.2
 		player.set_look(atan2(-d.x, -d.z), 0.0)
 		player.auto_move = Vector2(0, -1)
 		await get_tree().physics_frame
@@ -426,21 +436,34 @@ func _follow(goal: String, way: PackedVector3Array) -> bool:
 # ------------------------------------------------------------------ pictures
 
 func _views(main: Node, args: Dictionary) -> void:
+	var cam := Camera3D.new()
+	cam.fov = float(args.get("fov", "74"))
+	cam.near = 0.05
+	cam.far = 4000.0
+	add_child(cam)
+	main.hud.visible = false
+	player.visible = false
 	var names := VIEWS.keys()
 	if args.has("look"):
 		names = String(args.look).split(",")
+	await get_tree().create_timer(1.6).timeout                  # (the windows turn clear)
 	for name_: String in names:
 		var eye := _scene(VIEWS[name_][0])
-		var to := _scene(VIEWS[name_][1])
 		player.set_flying(true)
 		player.velocity = Vector3.ZERO
-		player.global_position = eye - Vector3.UP * (player.camera.global_position.y - player.global_position.y)
-		var d := (to - eye).normalized()
-		player.set_look(atan2(-d.x, -d.z), asin(d.y))
-		await _settle(6)
-		for _f in 12:
-			await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		var path := "%s_%s.png" % [String(args.path).get_basename(), name_]
-		main.get_viewport().get_texture().get_image().save_png(path)
-		print("Saved %s" % path)
+		player.global_position = eye - Vector3.UP * 1.6
+		var outside := Vector2(VIEWS[name_][0][0], VIEWS[name_][0][1]).length() > 60.0
+		if not await _settle(60, 4000 if outside else 40000) and not outside:
+			print("  %s: the inside did not come" % name_)
+		cam.current = true
+		cam.global_position = eye
+		cam.look_at(_scene(VIEWS[name_][1]))
+		# Only what gets saved is drawn.
+		RenderingServer.render_loop_enabled = true
+		for _f in 3:
+			await RenderingServer.frame_post_draw
+		RenderingServer.render_loop_enabled = false
+		var file := "%s_%s.png" % [String(args.path).get_basename(), name_]
+		main.get_viewport().get_texture().get_image().save_png(file)
+		print("Saved %s  draw calls %d, triangles %d, after %.0f s" % [file, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), Time.get_ticks_msec() / 1000.0])

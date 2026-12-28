@@ -18,7 +18,7 @@ const CROWDED := ["cp_committee", "cp_office", "cp_press", "cp_parlor", "cp_brea
 const OPEN := ["cp_chamber", "cp_court", "cp_library", "cp_hall", "cp_entry", "cp_stairs", "cp_lobby"]
 
 var _style := "lawfirm"
-var _hide_color := Color(0.54, 0.28, 0.22)
+var _hide_color := Color(0.42, 0.16, 0.12)
 var _seats := {}
 
 
@@ -118,7 +118,7 @@ func furnish(e: Dictionary) -> Array:
 	_seats = {}
 	_view = {"theme": 1, "brand": 0, "tier": "u"}
 	_style = St.pick(rng, ["lawfirm", "executive", "schoolhouse", "government", "nineties"])
-	_hide_color = St.pick(rng, [Color(0.54, 0.28, 0.22), Color(0.50, 0.35, 0.25), Color(0.30, 0.40, 0.32)])
+	_hide_color = St.pick(rng, [Color(0.42, 0.16, 0.12), Color(0.36, 0.22, 0.14), Color(0.18, 0.27, 0.20)])
 	match String(e.use):
 		"cp_chamber": _chamber()
 		"cp_hall": _hall()
@@ -278,7 +278,7 @@ static func _side_of(d: Vector2) -> int:
 func _chamber() -> void:
 	var up: float = _e.s
 	var house := up > 0.0
-	_hide_color = Color(0.56, 0.32, 0.24) if house else Color(0.26, 0.34, 0.52)
+	_hide_color = Color(0.44, 0.19, 0.13) if house else Color(0.15, 0.22, 0.42)
 	var o := Vector2(0, -up * float(_e.end))
 	var out := func(a: float) -> Vector2: return Vector2(sin(a), up * cos(a))
 	var id := "cp_desk2" if house else "cp_desk1"
@@ -562,7 +562,7 @@ func _governor() -> void:
 	var box := _box_of()
 	var c := box.get_center()
 	_style = "executive"
-	_hide_color = Color(0.50, 0.25, 0.20)
+	_hide_color = Color(0.38, 0.14, 0.11)
 	if box.size.x > 12.0:
 		# The Speaker's and the majority leader's: two rooms' worth, a desk in the middle.
 		_workplace(c + Vector2(0, signf(c.y) * 1.2), _side_of(Vector2(0, signf(c.y))), true)
@@ -591,7 +591,7 @@ func _governor() -> void:
 
 ## Seven judges behind the bench (CapitolBuilder._court), the lawyers before it, and everybody else behind the bar.
 func _court() -> void:
-	_hide_color = Color(0.54, 0.26, 0.22)
+	_hide_color = Color(0.42, 0.14, 0.12)
 	var c := 20.7
 	_taken.append(Rect2(c - 4.4, -7.8, 8.8, 4.4))
 	_taken.append(Rect2(14.6, -6.1, 0.8, 1.0))                # the tall clock
@@ -617,7 +617,7 @@ func _court() -> void:
 ## Stacks along the windows, tables in the middle, the librarians' desk at the door.
 func _library() -> void:
 	_style = "schoolhouse"
-	_hide_color = Color(0.50, 0.37, 0.26)
+	_hide_color = Color(0.37, 0.25, 0.16)
 	# The stair up to the gallery, and the way in.
 	_taken.append(Rect2(-20.4, -14.6, 3.6, 3.4))
 	_taken.append(Rect2(-29.0, -0.9, 12.9, 1.8))
@@ -681,7 +681,7 @@ func _lounge() -> void:
 	var box := _box_of()
 	var c := box.get_center()
 	_style = "executive"
-	_hide_color = Color(0.56, 0.32, 0.24) if c.y < 0.0 else Color(0.26, 0.34, 0.52)
+	_hide_color = Color(0.44, 0.19, 0.13) if c.y < 0.0 else Color(0.15, 0.22, 0.42)
 	for q in 4:
 		var p := c + Vector2((q - 1.5) * 5.0, 0)
 		if _stand("o_wait_table", p, SOUTH):
