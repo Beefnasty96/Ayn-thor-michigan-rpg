@@ -61,6 +61,7 @@ func _check() -> void:
 			c.moves.seek(0.0, true)
 			var low := INF
 			var travel := 0.0
+			var floats := -INF               # the joint nearest to the ground, when it is farthest from it
 			var hand := c.skeleton.find_bone("hand_r")
 			var was := c.skeleton.get_bone_global_pose(hand).origin
 			var length := c.moves.get_animation(m).length
@@ -69,11 +70,14 @@ func _check() -> void:
 				var now := c.skeleton.get_bone_global_pose(hand).origin
 				travel += now.distance_to(was)
 				was = now
-				for b: String in ["ball_l", "ball_r", "pelvis", "head"]:
-					low = minf(low, c.skeleton.get_bone_global_pose(c.skeleton.find_bone(b)).origin.y)
+				var here := INF
+				for b: String in ["ball_l", "ball_r", "pelvis", "head", "spine_03", "hand_l", "hand_r"]:
+					here = minf(here, c.skeleton.get_bone_global_pose(c.skeleton.find_bone(b)).origin.y)
+				low = minf(low, here)
+				floats = maxf(floats, here)
 			var between: Array = ELSEWHERE.get(m, [-0.05, 0.25])
-			if travel < 0.005 or low < between[0] or low > between[1]:
-				_say("%s %s: hand moved %.2f m, lowest joint %.2f m" % [kind, m, travel, low], false)
+			if travel < 0.005 or low < between[0] or low > between[1] or (floats > 0.22 and not m in ELSEWHERE and m != "run"):
+				_say("%s %s: hand moved %.2f m, lowest joint %.2f to %.2f m" % [kind, m, travel, low, floats], false)
 		c.free()
 
 	player.rotation.y += PI              # the ATV is parked in front of us

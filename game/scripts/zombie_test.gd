@@ -2,8 +2,8 @@ class_name ZombieTest
 extends Node
 ## Automated check of what zombies do and of shoving, stomping and sore muscles.
 ##   godot --headless --fixed-fps 60 -- --zombies=1 --radius=0 --far=0 [--at=LON,LAT]       everything
-##   ... --zombies=mind | body | rules | cost                                                 only a part of it
-##   godot --fixed-fps 30 -- --zombies=views --shot=out.png                                   pictures
+##   ... --zombies=mind | indoors | body | rules | cost                                       only a part of it
+##   godot --fixed-fps 60 -- --zombies=hands | tools | stomp | sore | pack | house --shot=out.png    pictures
 
 var main: Node3D
 var player: Player
@@ -29,7 +29,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 		await _wait(0.2)
 	var what: String = args.zombies
 	if args.has("path"):
-		await _views(args.path)
+		await _views(what, args.path)
 	else:
 		if what in ["1", "rules"]:
 			_rules()
@@ -328,8 +328,8 @@ func _mind() -> void:
 	await _indoors()
 
 
-## Into a house, and the door shut behind the player.
-func _indoors() -> void:
+## Into the nearest house: {"key", "d": its plan, "at": place in the plan -> place in the scene}, {} if there is none.
+func _go_in() -> Dictionary:
 	_clear()
 	var here: Vector2 = world.to_world(player.global_position)
 	var h: Dictionary = {}
@@ -339,8 +339,7 @@ func _indoors() -> void:
 	if h.is_empty():
 		h = world.find_kind(here, "house")
 	if h.is_empty():
-		_say("no house near", false)
-		return
+		return {}
 	var d: Dictionary = world.door_of(h.k, h.bi)
 	var at := func(p: Vector2, up: float) -> Vector3: return world.to_scene(Vector2(h.k.x * 1000.0 + p.x, (h.k.y + 1) * 1000.0 - p.y), float(d.floor) + up)
 	player.global_position = at.call(Vector2(d.c) + Vector2(d.in) * 1.6, 0.1)
@@ -348,7 +347,18 @@ func _indoors() -> void:
 	while world.interiors_pending() > 0:
 		await _wait(0.2)
 	await _wait(1.0)
-	var key := Openings.key_of(h.k, h.bi)
+	return {"key": Openings.key_of(h.k, h.bi), "d": d, "at": at}
+
+
+## Behind a shut door, and beside a window.
+func _indoors() -> void:
+	var h := await _go_in()
+	if h.is_empty():
+		_say("no house near", false)
+		return
+	var d: Dictionary = h.d
+	var at: Callable = h.at
+	var key: String = h.key
 	print("ZOMBIES in the house at ", world.to_world(player.global_position), " doors ", InteriorBuilder.all_doors(d).size())
 	world.openings.set_door(key, 0, false)
 	var out: Vector2 = Vector2(d.c) - Vector2(d.in) * 5.0
@@ -423,5 +433,151 @@ func _cost() -> void:
 			used / 600000.0 < 4.0)
 
 
-func _views(_path: String) -> void:
-	pass
+## Pictures: `hands` and `tools` (shoving), `stomp` (falling, stomping), `sore` (muscle strain on the screen), `pack` (they come), `house` (door and window).
+func _views(what: String, path: String) -> void:
+	main.hud.visible = false
+	crowd.paths.space = player.get_world_3d().direct_space_state
+	player.health.hurt_now.connect(func(_p, _k, _m): player.health.lost = 0.0)
+	main.survivor.grabs.wait = 1000.0
+	var side := Camera3D.new()
+	side.fov = 60.0
+	main.add_child(side)
+	var shoot := func(name: String, from := Vector3.INF, to := Vector3.ZERO) -> void:
+		if from != Vector3.INF:
+			player.set_third_person(true)
+			side.look_at_from_position(from, to)
+			side.make_current()
+			for _f in 2:
+				await get_tree().process_frame   # (the arms before the eyes go)
+		get_tree().paused = true             # nothing moves on while it is drawn
+		RenderingServer.render_loop_enabled = true
+		for _f in 3:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(path.replace(".png", "_%s.png" % name))
+		RenderingServer.render_loop_enabled = false
+		get_tree().paused = false
+		if from != Vector3.INF:
+			player.camera.make_current()
+			player.set_third_person(false)
+		print("Saved ", name)
+	RenderingServer.render_loop_enabled = false
+	if what in ["house", "sore"]:
+		if what == "house":
+			await _views_house(shoot)
+		else:
+			await _views_sore(shoot)
+		return
+	var way := _open(12.0)
+	var here := player.global_position
+	var across := way.cross(Vector3.UP)
+	player.set_look(atan2(-way.x, -way.z), -0.12)
+	if what == "pack":
+		for k in 14:
+			_put(_on_ground(here + way * (5.0 + k * 0.6) + across * (fmod(k * 2.7, 6.0) - 3.0)), 0.0, Character.ZOMBIES[k % 3]).join_in(crowd.rng)
+		await _wait(1.6)
+		await shoot.call("coming")
+		await _wait(1.8)
+		await shoot.call("here")
+		await shoot.call("around", here + across * 3.5 - way * 2.0 + Vector3.UP * 2.6, here + way * 1.0 + Vector3.UP)
+		main.survivor.grabs.wait = 0.0
+		await _until(func(): return _grabs > 0, 5.0)
+		await _wait(0.15)
+		await shoot.call("grabbed", here - across * 3.0 + way * 0.5 + Vector3.UP * 1.7, here + way * 0.6 + Vector3.UP)
+		return
+	var hands := player.hands
+	var tools := {"hands": null, "gun": player.gun, "axe": player.axe, "shovel": player.shovel, "bar": player.pry_bar}
+	for tool: String in tools if what != "stomp" else {}:
+		if (tool in ["hands", "gun"]) != (what == "hands"):
+			continue
+		_clear()
+		for t: Node in [player.gun, player.axe, player.shovel, player.pry_bar]:
+			t.put(t == tools[tool])
+		var z := _put(_on_ground(here + way * 1.0))
+		await _wait(0.9)
+		for m: float in [0.12, PlayerHands.LANDS, 0.6]:
+			if hands.move == "":
+				hands.act()
+			await _until(func(): return hands._time >= m, 1.0)
+			await shoot.call("shove_%s_%d" % [tool, int(m * 100)])
+			if tool in ["hands", "axe", "gun"] and m == PlayerHands.LANDS:
+				await shoot.call("shove_%s_%d_side" % [tool, int(m * 100)], here + across * 2.6 + way * 0.5 + Vector3.UP * 1.3, here + way * 0.6 + Vector3.UP * 0.95)
+		z.queue_free()
+		await _wait(0.6)
+	for t: Node in [player.gun, player.axe, player.shovel, player.pry_bar]:
+		t.put(false)
+	if what != "stomp":
+		return
+	_clear()
+	var z := _put(_on_ground(here + way * 1.0))
+	await _wait(0.6)
+	z._push = way * 4.0
+	z.fall(way, false)
+	var from := here + across * 3.2 + way * 1.4 + Vector3.UP * 1.5
+	var to := here + way * 1.4 + Vector3.UP * 0.6
+	for k in 3:
+		await _wait(0.22)
+		await shoot.call("fall_%d" % k, from, to)
+	await _wait(0.8)
+	player.global_position = _on_ground(z.middle_of("head") - way * 0.7) + Vector3.UP * 0.05 if z.lying == "front" else _on_ground(z.middle_of("head") + across * 0.7) + Vector3.UP * 0.05
+	var look := z.middle_of("head") - player.eyes()
+	player.set_look(atan2(-look.x, -look.z), -0.9)
+	await _wait(0.2)
+	hands.act()
+	for m: float in [0.22, PlayerHands.STOMPS, 0.7]:
+		await _until(func(): return hands._time >= m, 1.0)
+		await shoot.call("stomp_%d" % int(m * 100))
+		var h := player.global_position
+		await shoot.call("stomp_%d_side" % int(m * 100), h - way * 2.4 + across * 1.2 + Vector3.UP * 1.3, h - across * 0.3 + Vector3.UP * 0.7)
+	await _wait(1.0)
+	if not z.dead:
+		z._rise = 0.0
+		for k in 3:
+			await _wait(0.45)
+			await shoot.call("up_%d" % k, from, to)
+
+
+## What fighting does to the body, on the screen.
+func _views_sore(shoot: Callable) -> void:
+	_clear()
+	for part: String in ["upper_arm_r", "upper_arm_l", "forearm_r", "chest"]:
+		player.health.tire(part, 55.0 if part.ends_with("_r") else 30.0)
+	player.stamina.left = 20.0
+	main.hud.visible = true
+	await _wait(0.5)
+	await shoot.call("sore")
+	main.survivor.screen.open()
+	await _wait(0.5)
+	await shoot.call("page")
+
+
+func _views_house(shoot: Callable) -> void:
+	var h := await _go_in()
+	var d: Dictionary = h.d
+	var into := Vector2(d.in)
+	world.openings.set_door(h.key, 0, false)
+	for k in 5:
+		_put(_on_ground(h.at.call(Vector2(d.c) - into * (2.0 + (k % 2) * 0.8) + into.orthogonal() * (k - 2.0) * 0.8, 0.3)), 0.0, Character.ZOMBIES[k % 3]).mind.hear(player.global_position, true)
+	crowd.paths.forget()
+	await _until(func(): return crowd.minds.any(func(m): return m.state == ZombieMind.THUMP and m._speed < 0.05), 15.0)
+	await _wait(1.0)
+	var door: Vector3 = h.at.call(Vector2(d.c), 1.0)
+	await shoot.call("door", h.at.call(Vector2(d.c) - into * 4.6 + into.orthogonal() * 2.6, 2.0), door)
+	await _until(func(): return not crowd.broke.is_empty(), 60.0)
+	await _wait(0.8)
+	await shoot.call("burst", h.at.call(Vector2(d.c) + into * 2.2 + into.orthogonal() * 0.5, 1.6), door)
+	_clear()
+	var w: Dictionary = world.openings.entry_window(h.key, 0)
+	if w.is_empty():
+		return
+	world.openings._door(h.key, 0)["burst"] = false
+	world.openings.set_door(h.key, 0, false)
+	await _wait(0.6)
+	crowd.paths.ban("%s:0" % h.key, 90.0)
+	var z := _put(w.from)
+	z.mind.hear(player.global_position, true)
+	await _until(func(): return "over_window" in crowd.broke, 40.0)
+	var out: Vector3 = w.from - (w.way.feet as Vector3)
+	out.y = 0.0
+	for k in 3:
+		await _wait(0.25)
+		await shoot.call("window_%d" % k, w.from + out.normalized() * 1.8 + out.normalized().cross(Vector3.UP) * 2.4 + Vector3.UP * 1.6, w.from + Vector3.UP * 0.9)

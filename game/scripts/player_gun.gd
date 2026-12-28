@@ -256,6 +256,9 @@ func _on_screen() -> Transform3D:
 	if player.sprinting and _since > 0.4:
 		at += Vector3(-0.02, -0.03, 0.03) * bob
 		turn += Vector3(-0.25, 0.2, 0.05) * bob
+	if pushing:                          # up to where one sees it: both hands are low in that move
+		var t := _near_hold.time / _near_hold.length()
+		at += Vector3(-0.05, 0.14, -0.10) * smoothstep(0.0, 0.16, t) * smoothstep(1.0, 0.75, t)
 	turn.x += _kick.x
 	at += Vector3(0, _kick.x * 0.05, _kick.y)
 	return Transform3D(Basis.from_euler(turn), at)

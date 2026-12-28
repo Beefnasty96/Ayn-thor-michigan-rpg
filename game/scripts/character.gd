@@ -201,7 +201,7 @@ func _cut_arms(g: MeshInstance3D) -> ArrayMesh:
 
 
 ## The mesh with nothing left but these parts of the body (BodyHits.part_of).
-func only(g: MeshInstance3D, parts: Array) -> ArrayMesh:
+func only(g: MeshInstance3D, parts: Array, side := "") -> ArrayMesh:
 	var a := g.mesh.surface_get_arrays(0)
 	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
 	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
@@ -213,7 +213,7 @@ func only(g: MeshInstance3D, parts: Array) -> ArrayMesh:
 		var n: String = g.skin.get_bind_name(i)
 		if n == "":
 			n = skeleton.get_bone_name(g.skin.get_bind_bone(i))
-		arm.append(BodyHits.part_of(n) in parts)
+		arm.append(BodyHits.part_of(n) in parts and n.ends_with(side))
 	var keep := PackedByteArray()
 	keep.resize(count)
 	for v in count:
@@ -223,13 +223,74 @@ func only(g: MeshInstance3D, parts: Array) -> ArrayMesh:
 				w += weights[v * per + k]
 		keep[v] = 1 if w > 0.5 else 0
 	var out := PackedInt32Array()
+	var off := PackedInt32Array()
 	for t in range(0, index.size(), 3):
-		if keep[index[t]] and keep[index[t + 1]] and keep[index[t + 2]]:
-			out.append_array([index[t], index[t + 1], index[t + 2]])
+		var stays := keep[index[t]] and keep[index[t + 1]] and keep[index[t + 2]]
+		(out if stays else off).append_array([index[t], index[t + 1], index[t + 2]])
 	a[Mesh.ARRAY_INDEX] = out
+	_close(a, off)
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
 	return m
+
+
+## Lids on what was cut open when the triangles `off` were taken away, one for each side of the body.
+static func _close(a: Array, off: PackedInt32Array) -> void:
+	var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var near := {}                       # corners at the cut: the rest needs no looking at
+	for i in off:
+		near[at[i].snappedf(0.0002)] = true
+	var gone := {}
+	for t in range(0, off.size(), 3):
+		for k in 3:
+			gone[[at[off[t + (k + 1) % 3]].snappedf(0.0002), at[off[t + k]].snappedf(0.0002)]] = true
+	var rims := {}                       # side -> [from, to, from, to, ...]
+	for t in range(0, index.size(), 3):
+		for k in 3:
+			var i := index[t + k]
+			var j := index[t + (k + 1) % 3]
+			var p := at[i].snappedf(0.0002)
+			if near.has(p) and gone.has([p, at[j].snappedf(0.0002)]):
+				rims.get_or_add(signf(at[i].x), []).append_array([i, j])
+	for side: float in rims:
+		var middle := Vector3.ZERO
+		for i: int in rims[side]:
+			middle += at[i] / rims[side].size()
+		var out := Vector3.ZERO
+		for e in range(0, rims[side].size(), 2):
+			out += (at[rims[side][e + 1]] - middle).cross(at[rims[side][e]] - middle)
+		out = -out.normalized()          # (front faces go around the other way here)
+		# In the color of what is worn a little further along the limb, not of the hem that hangs over it.
+		var like := 0
+		var best := INF
+		for i in index:
+			var d := at[i].distance_squared_to(middle - out * 0.2)
+			if d < best:
+				best = d
+				like = i
+		for e in range(0, rims[side].size(), 2):
+			var i: int = rims[side][e]
+			var j: int = rims[side][e + 1]
+			index.append_array([_twin(a, j, at[j], out, like), _twin(a, i, at[i], out, like), _twin(a, i, middle + out * 0.02, out, like)])
+	a[Mesh.ARRAY_INDEX] = index
+
+
+## One more corner that moves like corner `i` and looks like corner `like`. Returns its number.
+static func _twin(a: Array, i: int, at: Vector3, normal: Vector3, like: int) -> int:
+	var count: int = a[Mesh.ARRAY_VERTEX].size()
+	for what in Mesh.ARRAY_INDEX:
+		if a[what] == null:
+			continue
+		var list: Variant = a[what]
+		var each: int = list.size() / count
+		for k in each:
+			list.append(list[(i if what in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS] else like) * each + k])
+		a[what] = list
+	a[Mesh.ARRAY_VERTEX][count] = at
+	if a[Mesh.ARRAY_NORMAL] != null:
+		a[Mesh.ARRAY_NORMAL][count] = normal
+	return count
 
 
 func play(move: String, blend := 0.2, speed := 1.0) -> void:

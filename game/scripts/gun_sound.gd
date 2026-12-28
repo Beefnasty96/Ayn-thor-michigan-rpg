@@ -8,42 +8,55 @@ static var _made := {}
 
 static func get_sound(which: String) -> AudioStreamWAV:
 	if not _made.has(which):
-		match which:
-			"shot": _made[which] = _shot()
-			"swish": _made[which] = _swish()
-			"chop": _made[which] = _chop()
-			"knock": _made[which] = _knock()
-			"dry": _made[which] = _clicks([[0.0, 0.5, 2600.0]], 0.08)
-			"mag_out": _made[which] = _clicks([[0.0, 0.5, 1500.0], [0.05, 0.35, 900.0]], 0.2)
-			"mag_in": _made[which] = _clicks([[0.0, 0.45, 800.0], [0.045, 0.9, 1250.0]], 0.2)
-			"slide": _made[which] = _clicks([[0.0, 1.0, 1700.0], [0.012, 0.7, 2900.0]], 0.2)
-			"flesh": _made[which] = _thud(90.0, 0.35, 0.16)
-			"glass": _made[which] = _glass(1.3, 70, 1.0)
-			"bits": _made[which] = _glass(1.5, 26, 0.0)
-			"door": _made[which] = _door()
-			"latch": _made[which] = _clicks([[0.0, 0.5, 700.0], [0.06, 0.9, 1100.0]], 0.2)
-			"rattle": _made[which] = _clicks([[0.0, 0.8, 420.0], [0.09, 0.9, 520.0], [0.16, 0.6, 380.0], [0.26, 0.9, 470.0]], 0.42)
-			"sash": _made[which] = _sash()
-			"dig": _made[which] = _earth(0.52, 1.0)
-			"dirt": _made[which] = _earth(0.60, 0.0)
-			"clang": _made[which] = _clang()
-			"lamp": _made[which] = _clicks([[0.0, 0.7, 2100.0], [0.03, 0.4, 3300.0]], 0.09)
-			"rung": _made[which] = _clicks([[0.0, 0.8, 310.0], [0.02, 0.4, 740.0]], 0.16)
-			"hatch": _made[which] = _clicks([[0.0, 0.6, 240.0], [0.11, 0.9, 170.0], [0.13, 0.5, 520.0]], 0.4)
-			"scrape": _made[which] = _scrape()
-			"lever": _made[which] = _clicks([[0.0, 0.5, 620.0], [0.28, 0.3, 410.0], [0.62, 0.7, 380.0], [0.95, 0.5, 520.0]], 1.2)
-			"paddle": _made[which] = _splash()
-			"drag": _made[which] = _drag()
-			"drip": _made[which] = _drip()
-			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
-			"heart": _made[which] = _heart()
-			"breath": _made[which] = _breath()
-			"gauze": _made[which] = _gauze()
-			"groan0", "groan1", "groan2", "groan3": _made[which] = _groan(int(which.right(1)))
-			"thump": _made[which] = _thump()
-			"shove": _made[which] = _thud(120.0, 0.6, 0.20)
-			"stomp": _made[which] = _stomp()
+		_made[which] = _make(which)
 	return _made[which]
+
+
+## Makes them while the game goes on: 20 to 35 ms each would be a hitch at the moment they are heard first.
+static func prepare(those: Array) -> void:
+	WorkerThreadPool.add_task(func() -> void:
+		for which: String in those:
+			var s := _make(which)
+			(func() -> void: _made.get_or_add(which, s)).call_deferred())
+
+
+static func _make(which: String) -> AudioStreamWAV:
+	match which:
+		"shot": return _shot()
+		"swish": return _swish()
+		"chop": return _chop()
+		"knock": return _knock()
+		"dry": return _clicks([[0.0, 0.5, 2600.0]], 0.08)
+		"mag_out": return _clicks([[0.0, 0.5, 1500.0], [0.05, 0.35, 900.0]], 0.2)
+		"mag_in": return _clicks([[0.0, 0.45, 800.0], [0.045, 0.9, 1250.0]], 0.2)
+		"slide": return _clicks([[0.0, 1.0, 1700.0], [0.012, 0.7, 2900.0]], 0.2)
+		"flesh": return _thud(90.0, 0.35, 0.16)
+		"glass": return _glass(1.3, 70, 1.0)
+		"bits": return _glass(1.5, 26, 0.0)
+		"door": return _door()
+		"latch": return _clicks([[0.0, 0.5, 700.0], [0.06, 0.9, 1100.0]], 0.2)
+		"rattle": return _clicks([[0.0, 0.8, 420.0], [0.09, 0.9, 520.0], [0.16, 0.6, 380.0], [0.26, 0.9, 470.0]], 0.42)
+		"sash": return _sash()
+		"dig": return _earth(0.52, 1.0)
+		"dirt": return _earth(0.60, 0.0)
+		"clang": return _clang()
+		"lamp": return _clicks([[0.0, 0.7, 2100.0], [0.03, 0.4, 3300.0]], 0.09)
+		"rung": return _clicks([[0.0, 0.8, 310.0], [0.02, 0.4, 740.0]], 0.16)
+		"hatch": return _clicks([[0.0, 0.6, 240.0], [0.11, 0.9, 170.0], [0.13, 0.5, 520.0]], 0.4)
+		"scrape": return _scrape()
+		"lever": return _clicks([[0.0, 0.5, 620.0], [0.28, 0.3, 410.0], [0.62, 0.7, 380.0], [0.95, 0.5, 520.0]], 1.2)
+		"paddle": return _splash()
+		"drag": return _drag()
+		"drip": return _drip()
+		"wall": return _thud(260.0, 0.8, 0.14)
+		"heart": return _heart()
+		"breath": return _breath()
+		"gauze": return _gauze()
+		"groan0", "groan1", "groan2", "groan3": return _groan(int(which.right(1)))
+		"thump": return _thump()
+		"shove": return _thud(120.0, 0.6, 0.20)
+		"stomp": return _stomp()
+	return null
 
 
 static func _wav(mix: PackedFloat32Array, loud := 1.0) -> AudioStreamWAV:

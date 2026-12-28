@@ -89,7 +89,7 @@ func dress_leg() -> void:
 	if not _legs.has(player.body.look):
 		if _legs.size() > 12:
 			_legs.clear()
-		_legs[player.body.look] = player.body.only(player.body.body_mesh(), ["leg", "foot"])
+		_legs[player.body.look] = player.body.only(player.body.body_mesh(), ["leg", "foot"], "_r")
 	leg.body_mesh().mesh = _legs[player.body.look]
 
 
@@ -287,7 +287,7 @@ func _show(delta: float) -> void:
 	arms.visible = move in ["shove", "struck"] and empty and not player.third_person and usable()
 	if arms.visible:
 		var up := smoothstep(0.0, 0.14, _time) * smoothstep(1.0, 0.80, _time)
-		arms.global_transform = player.camera.global_transform * Transform3D(Basis.from_euler(Vector3(0.10, 0, 0)), Vector3(0, -0.45 * (1.0 - up) + 0.03, 0)) * Transform3D(Basis.IDENTITY, -_eyes)
+		arms.global_transform = player.camera.global_transform * Transform3D(Basis.from_euler(Vector3(0.10, 0, 0)), Vector3(0, -0.45 * (1.0 - up) - 0.02, 0.10)) * Transform3D(Basis.IDENTITY, -_eyes)
 	leg.visible = move == "stomp" and not player.third_person
 	if leg.visible:
 		leg.global_transform = player.global_transform.translated_local(Vector3(0.0, player._lift, -0.10))

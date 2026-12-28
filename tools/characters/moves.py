@@ -768,12 +768,12 @@ def get_up_back(t):
     """Sits up, gets its feet under it and rises, all of it badly."""
     sit = Pose()
     sit.turn = {"pelvis": turn(-34), "spine_01": turn(20), "spine_02": turn(16), "spine_03": turn(14), "neck_01": turn(-4), "head": turn(-4, 0, 12)}
-    sit.arm = {"l": arm(26, -46, 8), "r": arm(22, -34, 20)}
+    sit.arm = {"l": arm(30, -30, 52), "r": arm(26, -22, 60)}   # (straight ones would hold it off the ground)
     sit.curl = {"l": 12.0, "r": 12.0}
     sit.foot = {"l": foot(pitch=0, hang=(96, 104)), "r": foot(pitch=14, hang=(66, 28))}
     gather = Pose()  # both knees up to the chest, the weight coming over the feet
     gather.turn = {"pelvis": turn(8), "spine_01": turn(24), "spine_02": turn(18), "spine_03": turn(14), "neck_01": turn(-8), "head": turn(-8, 0, 12)}
-    gather.arm = {"l": arm(24, 10, 8), "r": arm(20, -20, 20)}
+    gather.arm = {"l": arm(24, 52, 30), "r": arm(20, 40, 44)}
     gather.curl = {"l": 16.0, "r": 16.0}
     gather.foot = {"l": foot(pitch=0, hang=(112, 128)), "r": foot(pitch=10, hang=(98, 122))}
     p = path(t, (0, supine(4, 6)), (0.08, supine(14, 30)), (0.32, sit), (0.48, gather), (0.62, crouched()), (0.80, half_up()), (1, upright(dead_idle(0))))
@@ -851,7 +851,7 @@ def shove(t):
     p.turn = {"pelvis": turn(4 - 4 * back + 7 * out), "spine_01": turn(3 - 4 * back + 7 * out), "spine_02": turn(2 * out), "spine_03": turn(3 - 4 * back + 7 * out),
               "neck_01": turn(2 - 4 * out), "head": turn(-5 - 14 * out)}
     p.shrug = {"l": -8 + 12 * out, "r": -8 + 12 * out}
-    p.arm = {k: arm(8 + 14 * back + 4 * out, 4 + 40 * back + 82 * out, 18 + 100 * back - 8 * out, 12 + 22 * up) for k in "lr"}
+    p.arm = {k: arm(8 + 14 * back - 21 * out, 4 + 40 * back + 98 * out, 18 + 100 * back - 4 * out, 12 + 22 * up) for k in "lr"}
     p.curl = {"l": 22.0 - 12 * up, "r": 22.0 - 12 * up}
     p.hand = {"l": turn(-62 * up), "r": turn(-62 * up)}
     p.foot = {"l": foot(0.13 + 0.12 * out, 0.0, yaw=8), "r": foot(-0.13, pitch=24 * out, yaw=22)}

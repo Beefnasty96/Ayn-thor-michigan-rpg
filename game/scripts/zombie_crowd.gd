@@ -53,6 +53,7 @@ func setup(player_: Player, world_: WorldStreamer, bullets_: Bullets) -> void:
 	paths.skip = [player.get_rid()]
 	player.crowd = self
 	rng.randomize()
+	GunSound.prepare(["groan0", "groan1", "groan2", "groan3", "thump", "shove", "stomp", "glass", "door", "wall", "flesh"])
 	add_to_group("crowd")
 	add_to_group("ears")
 	world.origin_shifted.connect(func(_by): paths.forget())
