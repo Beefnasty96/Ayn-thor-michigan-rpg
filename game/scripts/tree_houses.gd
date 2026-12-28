@@ -552,6 +552,9 @@ static func show(node: Node3D, h: Dictionary) -> void:
 	tree.visibility_range_end = TREE
 	tree.set_instance_shader_parameter("own", h.tree.own)
 	hold.add_child(tree)
+	var wood := TreeModels.solid_body(h.tree.wood)
+	if wood != null:
+		tree.add_child(wood)
 	for far: bool in [false, true]:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Far" if far else "Shade"

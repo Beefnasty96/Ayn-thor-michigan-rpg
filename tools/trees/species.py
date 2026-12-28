@@ -54,7 +54,7 @@ tree("black_maple", "Black maple", "Acer nigrum", leaf("maple", .14, (66, 104, 4
 tree("red_maple", "Red maple", "Acer rubrum", leaf("maple", .10, (96, 132, 56), depth=.42, teeth=3, pair=True, stalk=(150, 60, 50)),
      ("scaly", (.96, .96, .98)), ("oval", 22, 12), dict(mesic=8, dry_oak=8, swamp=18, aspen=8, pine=4, hemlock=6, boreal=3, cedar_swamp=3, yard=7))
 tree("silver_maple", "Silver maple", "Acer saccharinum", leaf("maple", .13, (112, 146, 78), depth=.72, teeth=3, pair=True, under=(190, 204, 186)),
-     ("shaggy", (.98, .98, 1.0)), ("vase", 27, 18), dict(floodplain=22, swamp=10, yard=6), (1.2, .7, .3, .2))
+     ("shaggy", (.98, .98, 1.0)), ("vase", 25, 18), dict(floodplain=22, swamp=10, yard=6), (1.2, .7, .3, .2))
 tree("norway_maple", "Norway maple", "Acer platanoides", leaf("maple", .14, (62, 100, 38), depth=.44, teeth=2, pair=True),
      ("ridged_fine", (.92, .92, .92)), ("round", 17, 14), dict(yard=16), (1.2, 1, .7, .5))
 tree("crimson_maple", "Crimson King maple", "Acer platanoides 'Crimson King'", leaf("maple", .14, (92, 44, 46), depth=.44, teeth=2, pair=True),

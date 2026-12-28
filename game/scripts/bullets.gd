@@ -59,6 +59,9 @@ func _advance(b: Dictionary, delta: float) -> bool:
 	var s := Ballistics.step(b.p, b.v, delta)
 	var a: Vector3 = b.p
 	var to: Vector3 = s[0]
+	var tree := streamer.trees.trunk_hit(a, to)          # far away trees have no bodies
+	if not tree.is_empty():
+		to = tree.position
 	var wall := ray(a, to, b.skip)
 	# Windows: through holes, and through the glass, which breaks if the bullet gets that far.
 	var panes := []
@@ -78,6 +81,8 @@ func _advance(b: Dictionary, delta: float) -> bool:
 			break
 		panes.append([a.distance_to(wall.position), pane, wall.position])
 		wall = ray(wall.position + (b.v as Vector3).normalized() * 0.02, to, b.skip)
+	if wall.is_empty():
+		wall = tree
 	if not wall.is_empty():
 		to = wall.position
 	# Bodies in the way, nearest first. A bullet that comes out the other side flies on.

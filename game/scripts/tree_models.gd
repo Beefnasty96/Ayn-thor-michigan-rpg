@@ -10,6 +10,8 @@ const FAR_ROWS := 10
 const BARK_METERS := 1.6256             ## what a bark texture shows
 const ROWS := [0.0, 0.45, 1.0]          ## the edges of a branch tip, see tools/trees/solid.py
 const KEEP := 260                       ## meshes that stay ready
+const BENDS := 0.025                    ## wood thinner than this radius (meters) gives way: nobody gets stuck on twigs
+const STURDY := 8.0                     ## up to this height trunks are solid through and through, for whatever drives into them
 
 static var species: Array = []          ## as in game/data/trees.json, with "stand", "open": their models by kind
 static var by_key := {}                 ## key -> number of the species
@@ -27,6 +29,7 @@ static var strips := PackedVector2Array()       ## how wide the strip is at four
 static var _raw: PackedByteArray
 static var _at := PackedInt32Array()
 static var _meshes := {}                        ## model -> ArrayMesh, the last used one last
+static var _woods := {}                         ## model -> [shapes of its trunk, shape of its limbs or null]
 static var _mutex := Mutex.new()
 
 static var leaf_material: ShaderMaterial
@@ -113,10 +116,14 @@ static func mesh(k: int) -> ArrayMesh:
 	var m := ready_mesh(k)
 	if m == null:
 		m = _build(k)
+		var solid := wood(k)
 		_mutex.lock()
 		_meshes[k] = m
+		_woods[k] = solid
 		if _meshes.size() > KEEP:
-			_meshes.erase(_meshes.keys()[0])
+			var oldest: int = _meshes.keys()[0]
+			_meshes.erase(oldest)
+			_woods.erase(oldest)
 		_mutex.unlock()
 	return m
 
@@ -125,6 +132,90 @@ static func mesh(k: int) -> ArrayMesh:
 ## those (in_the_way()). It never turns into a picture.
 static func trimmed(k: int, without: Dictionary) -> ArrayMesh:
 	return _build(k, without)
+
+
+## What of a model is solid: [[a shape per piece of its trunks up to STURDY], what is above and the limbs as one shape or null].
+## Leaves and thin twigs aren't, nor are bushes. `without`: as for trimmed().
+static func wood(k: int, without := {}) -> Array:
+	var trunks := []
+	var faces := PackedVector3Array()
+	if not is_tree(k):
+		return [trunks, null]
+	var all := limbs(k)
+	for n in all.size():
+		if not without.is_empty() and without.limbs.has(n):
+			continue
+		var tube: Array = all[n]
+		var stem: bool = (tube[0][0] as Vector3).y < -0.3
+		var sides := 7 if stem else 4
+		for q in tube.size() - 1:
+			var a: Vector3 = tube[q][0]
+			var b: Vector3 = tube[q + 1][0]
+			var ra: float = tube[q][1]
+			var rb: float = tube[q + 1][1]
+			if ra <= BENDS:
+				break
+			if rb < BENDS:
+				b = a.lerp(b, (ra - BENDS) / (ra - rb))
+				rb = BENDS
+			if a.distance_to(b) < 0.02:
+				continue
+			var low := _ring(a, b - a, ra, sides)
+			var high := _ring(b, b - a, rb, sides)
+			if stem and a.y < STURDY:
+				var piece := ConvexPolygonShape3D.new()
+				piece.points = low + high
+				trunks.append(piece)
+				continue
+			for s in sides:
+				var t := (s + 1) % sides
+				faces.append_array([low[s], high[s], low[t], low[t], high[s], high[t]])
+	if faces.is_empty():
+		return [trunks, null]
+	var rest := ConcavePolygonShape3D.new()
+	rest.backface_collision = true
+	rest.set_faces(faces)
+	return [trunks, rest]
+
+
+static func _ring(at: Vector3, along: Vector3, r: float, sides: int) -> PackedVector3Array:
+	var d := along.normalized()
+	var a := d.cross(Vector3.RIGHT if absf(d.x) < 0.8 else Vector3.BACK).normalized()
+	var b := d.cross(a)
+	var out := PackedVector3Array()
+	for s in sides:
+		var ang := TAU * s / sides
+		out.append(at + (a * cos(ang) + b * sin(ang)) * r)
+	return out
+
+
+## wood() of a model whose mesh is ready.
+static func ready_wood(k: int) -> Array:
+	_mutex.lock()
+	var w: Array = _woods.get(k, [[], null])
+	_mutex.unlock()
+	return w
+
+
+## A body of those shapes, or null if nothing of it is solid.
+static func solid_body(shapes: Array, limbs_too := true) -> StaticBody3D:
+	if shapes[0].is_empty():
+		return null
+	var body := StaticBody3D.new()
+	body.name = "Wood"
+	body.collision_layer = FenceKit.SOLID_LAYER
+	body.collision_mask = 0
+	for shape: Shape3D in shapes[0] + ([shapes[1]] if limbs_too and shapes[1] != null else []):
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+	return body
+
+
+## Has it a trunk, or is it a bush?
+static func is_tree(k: int) -> bool:
+	var info: Dictionary = species[of[k]]
+	return not info.shrub and (int(info.count) == 8 or info.key == "snag")
 
 
 ## The trunk (0) or a limb of a model: [[Vector3, radius], ...] from its foot up.

@@ -481,6 +481,7 @@ and in through the back doors. Pictures: `-- --trim=views --shot=PREFIX [--what=
 
 ![Before and after](docs/screenshots/trees/before_after.jpg)
 ![All kinds](docs/screenshots/trees/all_kinds.jpg)
+![Sizes](docs/screenshots/trees/sizes.jpg)
 
 ## Tree houses
 
@@ -563,8 +564,13 @@ The world is a low poly, stylized version of the real one: the same map, in flat
   where: oaks and hickories in the dry south, maple, beech and hemlock farther north, spruce, fir and cedar in the wet
   Upper Peninsula, aspen stands, floodplains, bogs, orchards with one fruit, streets with one kind. Most ashes and a quarter of the elms in the woods are dead.
   Within 36 m a tree is a real model with leaves on branch tips; farther away it is a picture of the same model on 6 triangles.
+  Heights are those of grown Michigan trees. How thick a trunk is for its height comes from the curves the U.S. Forest Service fitted to measured
+  trees (`tools/trees/girth.py`); trees that stand alone are stouter. In the woods, neighbors are of about the same age.
+  Trunks and branches more than 5 cm thick are solid, for whoever walks, drives or shoots; leaves, twigs and bushes are not. Trees beyond 36 m have no bodies,
+  only their trunks stop bullets (`NearTrees.trunk_hit()`). Where a crown reaches into a building only the trunk is solid. No trunk stands before a door, gate, ladder or steps.
   `cd tools/trees && python3 build.py` makes everything again in two minutes (needs numpy, numba, scipy, pillow).
   `-- --trees=cost --views=FILE` measures what they cost, `-- --trees=views --views=FILE --shot=DIR` takes pictures (see `tree_test.gd`).
+  `--headless --fixed-fps 60 -- --trees=solid --at=LON,LAT` walks, drives and shoots at trunks and branches; `-- --trees=sizes --what=white_pine:2,apple:6 --shot=FILE` puts trees in a row beside people and a house.
 * **Roads lie flush in the ground** (`game/scripts/ground_drape.gd`): roads, sidewalks and paths are
   cut along the terrain's own triangles and sit 1–3 cm above them. Streets in towns have curbs and
   sidewalks (see Curbs, sidewalks and fences); rural roads get gravel shoulders that thin out into the grass.
@@ -943,7 +949,7 @@ Still to do: a horizon LOD (16 km overview tiles) so hills and coastlines show p
 
 * Elevation is the 10 m national DEM. USGS also has **1 m lidar** for most of Michigan, which
   would give real ditches, embankments and riverbanks near the player.
-* Trees stand in the mapped woods, but which tree stands where is made up from region, soil and wetness. They can't be bumped into or cut down yet. The **Meta / WRI 1 m canopy height map** could
+* Trees stand in the mapped woods, but which tree stands where is made up from region, soil and wetness. They can't be cut down yet. The **Meta / WRI 1 m canopy height map** could
   place them where real trees are, at real heights.
 * Bigger buildings are flat-roofed with generated facades. Interiors are generated from the
   building's kind, not its real floor plan (open data has no floor plans). Furniture in homes and offices can be searched but is empty. Every floor has an inside; only in buildings with more than

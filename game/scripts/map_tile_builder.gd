@@ -205,7 +205,28 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 				taken.append(b.p)
 			out["tree_houses"] = TreeHouses.plan(t, yards, occ, taken)
 			t["tree_houses"] = out.tree_houses
-			out["woods"] = Woods.plant(t, out.trunks)
+			# Trunks are solid: none before a door, a gate, a ladder or steps.
+			var ways := []
+			for plan: Dictionary in plans:
+				for d: Dictionary in InteriorBuilder.all_doors(plan):
+					var wide := InteriorBuilder.door_w(d) * 0.5
+					ways.append([d.c - d["in"] * (wide + 0.5), wide + 0.9])
+					ways.append([d.c - d["in"] * (wide + 2.0), wide + 0.7])
+			for g: Dictionary in yards.gates:
+				ways.append([(g.a + g.b) * 0.5, g.a.distance_to(g.b) * 0.5 + 0.9])
+			for list: Array in out.ladders.get("cells", {}).values():
+				for l: Dictionary in list:
+					ways.append([l.p, 1.3])
+					ways.append([l.body - l["in"] * 0.8, 1.3])
+			for d: Dictionary in decks + stoops:
+				var mid := Vector2.ZERO
+				for p: Vector2 in d.way:
+					mid += p / d.way.size()
+				var far := 0.0
+				for p: Vector2 in d.way:
+					far = maxf(far, p.distance_to(mid))
+				ways.append([mid, far + 0.6])
+			out["woods"] = Woods.plant(t, out.trunks, occ, Woods.ways(ways))
 			for h: Dictionary in out.tree_houses:
 				TreeHouseKit.build(h, t)
 				for p: Vector2 in [h.p] + Array(h.roots):

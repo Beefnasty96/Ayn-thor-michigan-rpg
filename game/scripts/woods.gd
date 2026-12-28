@@ -129,9 +129,9 @@ static func _chance(x: float, y: float, size: float, salt: int) -> float:
 	return (hash(Vector3i(floori(x / size), floori(y / size), salt)) & 0xffff) / 65536.0
 
 
-## -> {"far": MultiMeshes, "at", "model", "size", "own", "cells"}: what NearTrees needs. `trunks` takes up where trees
+## -> {"far": MultiMeshes, "at", "model", "size", "own", "cells", "by_wall": those that reach into a building}: what NearTrees needs. `trunks` takes up where trees
 ## stand, terrain cell -> [Vector2].
-static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
+static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> Dictionary:
 	var m: int = t.m
 	var s := TILE / m
 	var lc: PackedByteArray = t.lc
@@ -152,7 +152,7 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 	var fences: Dictionary = t.get("fence_cells", {})
 	var pipes: Array = t.get("bunkers", []).filter(func(b): return b.has("pipe"))
 	var houses: Array = t.get("tree_houses", [])
-	var out := {"at": PackedVector3Array(), "model": PackedInt32Array(), "size": PackedFloat32Array(), "own": PackedFloat32Array(), "cells": {}}
+	var out := {"at": PackedVector3Array(), "model": PackedInt32Array(), "size": PackedFloat32Array(), "own": PackedFloat32Array(), "cells": {}, "by_wall": {}}
 	var buffers := []
 	buffers.resize(CHUNKS * CHUNKS)
 	for q in buffers.size():
@@ -206,7 +206,7 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 			sp = _pick(shares, rng.randf())
 		var tight := what == "yard" and _is_tight(lc, m, c, r)
 		var alone := what in ["yard", "orchard", "scrub", "wet_scrub"] or (not below and _is_edge(lc, m, c, r) and rng.randf() < 0.6)
-		var size := rng.randf_range(0.86, 1.14)
+		var size := rng.randf_range(0.92, 1.08)
 		var info: Dictionary = TreeModels.species[sp]
 		var own := rng.randf()
 		var k_model: int
@@ -217,6 +217,10 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 		else:
 			var list: PackedInt32Array = info.open if alone else info.stand
 			var roll := rng.randf() * (0.5 if below else 1.0)
+			if not alone and not below:
+				# Woods grew up together: here all are tall, there most are still young.
+				var age := clampf(0.5 + _kind.get_noise_2d(x * 1.7 + 9000.0, y * 1.7) * 1.2, 0.0, 1.0)
+				roll = pow(roll, lerpf(1.7, 0.5, age))
 			var form := 0
 			var odds: Array = ALONE if alone else IN_WOODS
 			while roll > odds[form]:
@@ -229,6 +233,11 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 			size = minf(size, 4.4 / TreeModels.half[k_model])
 		if houses.any(func(h): return TreeHouses.crowds(h, Vector2(u, v), TreeModels.half[k_model] * size)):
 			continue
+		if TreeModels.is_tree(k_model):
+			if ways.has(Vector2i(int(u / WAY), int(v / WAY))) and ways[Vector2i(int(u / WAY), int(v / WAY))].any(func(w): return Vector2(w.x, w.y).distance_to(Vector2(u, v)) < w.z):
+				continue
+			if _reaches_in(occ, Vector2(u, v), TreeModels.half[k_model] * size):
+				out.by_wall[out.at.size()] = true
 		# In the woods the shadows lie on top of each other: half of the tall trees and all small ones do without.
 		var shadow := alone or not below and rng.randf() < 0.5
 		_put(out, buffers, k_model, Vector3(u, ground, v), size, own + (0.0 if shadow else 2.0) + (4.0 if below else 0.0))
@@ -241,6 +250,29 @@ static func plant(t: Dictionary, trunks: Dictionary) -> Dictionary:
 			far.append(_pictures(buffers[q]))
 	out["far"] = far
 	return out
+
+
+const WAY := 4.0                ## the grid of ways()
+
+## Where no trunk may stand because people walk there: [[point, meters around it], ...] by cell, for plant().
+static func ways(points: Array) -> Dictionary:
+	var out := {}
+	for p: Array in points:
+		var at: Vector2 = p[0]
+		for y in range(floori((at.y - p[1]) / WAY), floori((at.y + p[1]) / WAY) + 1):
+			for x in range(floori((at.x - p[1]) / WAY), floori((at.x + p[1]) / WAY) + 1):
+				var cell := Vector2i(x, y)
+				out[cell] = out.get(cell, []) + [Vector3(at.x, at.y, p[1])]
+	return out
+
+
+## Does a crown this wide reach into a building?
+static func _reaches_in(occ: Dictionary, p: Vector2, half: float) -> bool:
+	for far: float in [half * 0.5, half]:
+		for q in 8:
+			if InteriorBuilder._inside_other(occ, p + Vector2.from_angle(TAU * q / 8.0) * far, -1):
+				return true
+	return false
 
 
 static func _put(out: Dictionary, buffers: Array, k: int, at: Vector3, size: float, own: float) -> void:
