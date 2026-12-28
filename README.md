@@ -335,7 +335,7 @@ level); its days are minutes of play here.
   third of the health gone; three rotten meals kill. Nothing calls it yet: there is no food in the game so far.
 * **What is hurt can do less.** A bad leg limps and can't sprint, a bad arm swings weaker and slower, shakes when aiming and takes longer to reload.
   Pain, weakness, being out of breath and a heavy load slow everything. `abilities.gd` is the one place that weighs all this.
-* **What hurts:** zombies within reach (`zombie_grabs.gd`: scratch, laceration or bite; clothes can keep them out, by their weight and by what they cover),
+* **What hurts:** zombies within reach (`zombie_grabs.gd`: scratch, laceration or bite; clothes can keep them out, by what they are made of and what they cover),
   falls (from 2 m on; 6 m breaks legs, 8 m is mostly deadly), crashes with a vehicle, broken glass.
 * **The illness:** 7 % of scratches, 25 % of lacerations and every bite carry it. The first signs come after about 40 minutes, the end after 2 to 3 hours. There is
   no cure. Whoever dies with it gets up again, in the same clothes.
@@ -353,24 +353,32 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 ![The menu](docs/screenshots/clothes/1_menu.jpg)
 ![300 zombies, each dressed differently](docs/screenshots/clothes/2_crowd_of_300.jpg)
+![Someone of thirteen themes](docs/screenshots/clothes/3_themes.jpg)
 
-583 pieces for nine parts of the body (hat, face, neck, shirt, jacket, pants, shoes, gloves, bag) and ten hair styles, worn by the player and
-the zombies. START opens the character screen, where clothes are the third page (L1 / R1); everything is there to try until it can be
+1,930 pieces in 193 shapes for twelve places (hat, face, neck, shirt, jacket, underwear, arm guards, gloves, pants, leg guards, shoes, bag) and ten
+hair styles, worn by the player and the zombies. START opens the character screen, where clothes are the third page (L1 / R1); everything is there to try until it can be
 found in the world.
 
+* **Every piece has numbers:** an R value (insulation), and how many percent of bites and of scratches it stops. They come from what it is made of
+  and how thick that is (`tools/characters/stuff.py`: 1 is one layer of the usual cloth), so a new piece gets them by itself. How much of each part of the body a shape covers is
+  measured on the model when the clothes are built. `clothes_guard.gd` puts them together: layers add up, bare skin counts as bare, nothing stops everything. The clothes page shows
+  the piece, the whole outfit, and a table for every part of the body. Zombies' teeth and hands and broken glass use the percentages; the R value and "warm enough down to" have
+  no effect yet, since the game has no weather.
 * **Made light for crowds.** A dressed person is still one mesh with one material: `wardrobe.gd` sews the pieces onto the body, leaves out
   the skin nobody sees below them, and keeps what it sewed for the next zombie that looks the same. All pieces share one picture
   (`game/textures/clothes.jpg`), 128 x 128 pixels each. A dressed zombie has about 4,800 triangles close by, half of that from a few
   meters on and a quarter or less farther out.
-* **Zombies** get clothes that belong together (nurse, hunter, office, farm, beach ...), torn, dirty and bloody by a second small texture
+* **Zombies** get clothes that belong together (nurse, hunter, office, farm, beach, hockey player, santa, knight ..., 91 themes in `catalog.py` and `who_wears.py`), torn, dirty and bloody by a second small texture
   that is the same for all. Their looks are sewn ahead in the background, 40 for each kind of zombie. Far away or out of view they move in coarser steps.
 * **Damage** goes through: bullets and blades meet the bare body, and wounds and cut limbs show on the clothes.
-* **Adding some:** a piece is one line in `tools/characters/catalog.py` (shape, colors, print, who wears it), a new shape a few lines in
-  `garments.py`. `python3 tools/characters/wardrobe.py --out game` makes them all in about a minute; `--sheet DIR` also saves
-  pictures to look through. Every piece has a weight, which slows and protects (see [Health](#health-stamina-and-skills)), and a warmth, which nothing uses yet.
+* **Adding some:** a piece is one line in `tools/characters/catalog.py`, `catalog_more.py`, `catalog_outer.py` or `catalog_gear.py` (shape, colors, print, who wears it), a new shape a few lines in
+  `garments_more.py`. `python3 tools/characters/wardrobe.py --out game` makes them all in about three minutes; `--sheet DIR` also saves
+  pictures to look through. Every piece also has a weight, which slows (see [Health](#health-stamina-and-skills)). A picture array holds at most 2,048 pictures, so there is
+  room for about 110 more pieces; after new rows of pictures, `slices/vertical` in `clothes.jpg.import` has to match.
 
 Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
-`--clothes=views --count=300 --shot=out.png` for pictures.
+`--clothes=views --count=300 --shot=out.png` for pictures. `--fixed-fps 60 -- --clothes=rack --shot=out.png` shows every shape on a body from the front and the
+back (`--which=cape,robe` only some, `--of=theme` one person of each theme).
 
 ## The pistol
 

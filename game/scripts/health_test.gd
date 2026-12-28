@@ -336,8 +336,8 @@ func _dangers() -> void:
 		parts[t] = parts.get(t, 0) + 1
 	_say("all parts are on the model: %s" % [parts], parts.size() == 17 and parts.values().all(func(n): return n > 8))
 	var guard := func(outfit: Dictionary) -> String:
-		return ", ".join(["neck", "chest", "upper_arm_l", "forearm_l", "hand_l", "thigh_l", "lower_leg_l", "foot_l"].map(func(p): return "%s %d" % [p, roundi(100.0 * ClothesGuard.stops(outfit, p))]))
-	var bare := ClothesGuard.stops({}, "chest")
+		return ", ".join(["neck", "chest", "upper_arm_l", "forearm_l", "hand_l", "thigh_l", "lower_leg_l", "foot_l"].map(func(p): return "%s %d" % [p, roundi(100.0 * ClothesGuard.stops(outfit, p, true))]))
+	var bare := ClothesGuard.stops({}, "chest", false)
 	var start: Dictionary = Wardrobe.START.man
 	says = ["nothing: %d" % bare, "to start with: " + guard.call(start)]
 	var find := func(shape: String) -> String:
@@ -349,8 +349,8 @@ func _dangers() -> void:
 			says.append("and %s: %s" % [o[more[0]], guard.call(o)])
 	var warm := start.duplicate()
 	warm.outer = find.call("jacket")
-	_say("percent that clothes stop: %s" % "; ".join(says), bare == 0.0 and ClothesGuard.stops(warm, "forearm_l") > ClothesGuard.stops(start, "forearm_l") + 0.1 and ClothesGuard.stops(start, "head") < 0.05
-		and ClothesGuard.stops(start, "thigh_l") > 0.1 and ClothesGuard.stops(warm, "chest") < 0.85)
+	_say("percent of bites that clothes stop: %s" % "; ".join(says), bare == 0.0 and ClothesGuard.stops(warm, "forearm_l", true) > ClothesGuard.stops(start, "forearm_l", true) + 0.1 and ClothesGuard.stops(start, "head", true) < 0.05
+		and ClothesGuard.stops(start, "thigh_l", true) > 0.1 and ClothesGuard.stops(start, "thigh_l", false) > ClothesGuard.stops(start, "thigh_l", true) and ClothesGuard.stops(warm, "chest", true) < 0.85)
 
 
 # ------------------------------------------------------------------ the game

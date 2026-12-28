@@ -2,30 +2,53 @@
 
 Add a line here and run wardrobe.py again to get a new one. The numbers of old pieces stay the same as long as new
 ones go at the end of the list (the game itself goes by id)."""
+import stuff
 from fabrics import (BLACK, WHITE, badge, bag, buttons, camo, cap_badge, cap_front, cargo, chest_band, cuff, denim, digital, dots, fade, flowers, frame, hat_band, hem,
                      knit, lapels, leather, nordic, panel, pants_front, part, plaid, plain, pocket, quilt, rgb, seam, shiny, side_stripe, sleeves, sole, stamp, stripes,
                      swoosh, tape, tie, tie_dye, yoke, zipper)
 
-# shape: (slot, layer from the skin out, pounds, warmth 0 to 10)
+# shape: (slot, layer from the skin out, pounds, what it is usually made of, how thick: 1 is one normal layer)
 SHAPE_FACTS = {
-    "tee": ("top", 3, 0.4, 1), "tee_v": ("top", 3, 0.4, 1), "tee_long": ("top", 3, 0.5, 2), "tank": ("top", 3, 0.3, 0), "polo": ("top", 3, 0.5, 1), "shirt": ("top", 3, 0.6, 2),
-    "shirt_short": ("top", 3, 0.5, 1), "shirt_open": ("top", 3, 0.7, 2), "shirt_tucked": ("top", 1, 0.6, 2), "sweater": ("top", 3, 1.3, 4), "turtleneck": ("top", 3, 1.0, 4),
-    "hoodie": ("top", 3, 1.6, 4), "scrubs": ("top", 3, 0.5, 1), "crop": ("top", 1, 0.2, 0), "camisole": ("top", 1, 0.2, 0), "blouse": ("top", 3, 0.4, 1), "sports_bra": ("top", 1, 0.2, 0),
-    "sundress": ("top", 3, 0.6, 1), "dress": ("top", 3, 0.8, 1), "long_dress": ("top", 3, 1.2, 3), "gown": ("top", 3, 0.5, 1),
-    "jeans": ("bottom", 2, 1.6, 2), "slim": ("bottom", 2, 1.3, 2), "baggy": ("bottom", 2, 1.7, 2), "bootcut": ("bottom", 2, 1.6, 2), "slacks": ("bottom", 2, 1.1, 2),
-    "sweatpants": ("bottom", 2, 1.2, 3), "leggings": ("bottom", 2, 0.5, 1), "shorts": ("bottom", 2, 0.7, 0), "long_shorts": ("bottom", 2, 0.8, 0), "short_shorts": ("bottom", 2, 0.5, 0),
-    "skirt": ("bottom", 2, 0.6, 0), "mini": ("bottom", 2, 0.4, 0), "long_skirt": ("bottom", 2, 1.0, 1), "overalls": ("bottom", 4, 2.2, 2),
-    "jacket": ("outer", 5, 2.8, 5), "jacket_open": ("outer", 5, 2.8, 4), "zip_hoodie": ("outer", 5, 1.7, 4), "puffer": ("outer", 5, 2.4, 8), "puffer_vest": ("outer", 5, 1.2, 4),
-    "blazer": ("outer", 5, 2.0, 3), "vest": ("outer", 5, 0.8, 1), "vest_open": ("outer", 5, 0.8, 1), "coat": ("outer", 5, 4.5, 8), "short_coat": ("outer", 5, 3.5, 7), "apron": ("outer", 5, 0.6, 0),
-    "sneakers": ("feet", 1, 1.6, 1), "high_tops": ("feet", 1, 2.0, 1), "shoes": ("feet", 1, 1.9, 1), "boots": ("feet", 1, 3.4, 3), "tall_boots": ("feet", 3, 4.2, 3), "slippers": ("feet", 1, 0.6, 2),
-    "socks": ("feet", 1, 0.1, 1), "gloves": ("hands", 4, 0.2, 2), "work_gloves": ("hands", 4, 0.3, 1), "fingerless": ("hands", 4, 0.1, 1),
-    "beanie": ("hat", 1, 0.2, 3), "cap": ("hat", 1, 0.2, 0), "cap_back": ("hat", 1, 0.2, 0), "bucket": ("hat", 1, 0.2, 0), "cowboy": ("hat", 1, 0.4, 1), "sun_hat": ("hat", 1, 0.3, 0),
-    "hard_hat": ("hat", 1, 0.9, 0), "helmet": ("hat", 1, 0.8, 1), "ear_flaps": ("hat", 1, 0.4, 5), "headband": ("hat", 1, 0.1, 1),
-    "glasses": ("face", 1, 0.1, 0), "sunglasses": ("face", 1, 0.1, 0), "goggles": ("face", 1, 0.2, 0), "mask": ("face", 1, 0.0, 0), "bandana": ("face", 1, 0.1, 1),
-    "scarf": ("neck", 6, 0.4, 3), "backpack": ("back", 7, 1.8, 0), "small_pack": ("back", 7, 1.0, 0), "hiking_pack": ("back", 7, 4.4, 0), "sling": ("back", 7, 0.8, 0), "waist_pack": ("back", 7, 0.5, 0),
+    "tee": ("top", 3, 0.4, "cotton", 1.0), "tee_v": ("top", 3, 0.4, "cotton", 0.9), "tee_long": ("top", 3, 0.5, "cotton", 1.2), "tank": ("top", 3, 0.3, "cotton", 0.8), "polo": ("top", 3, 0.5, "cotton", 1.2), "shirt": ("top", 3, 0.6, "cotton", 1.3),
+    "shirt_short": ("top", 3, 0.5, "cotton", 1.0), "shirt_open": ("top", 3, 0.7, "cotton", 1.3), "shirt_tucked": ("top", 1, 0.6, "cotton", 1.1), "sweater": ("top", 3, 1.3, "wool", 1.0), "turtleneck": ("top", 3, 1.0, "wool", 0.8),
+    "hoodie": ("top", 3, 1.6, "fleece", 1.0), "scrubs": ("top", 3, 0.5, "cotton", 0.9), "crop": ("top", 1, 0.2, "cotton", 0.8), "camisole": ("top", 1, 0.2, "silk", 0.8), "blouse": ("top", 3, 0.4, "cotton", 0.9), "sports_bra": ("top", 1, 0.2, "stretch", 1.0),
+    "sundress": ("top", 3, 0.6, "cotton", 0.8), "dress": ("top", 3, 0.8, "cotton", 1.0), "long_dress": ("top", 3, 1.2, "cotton", 1.2), "gown": ("top", 3, 0.5, "cotton", 0.8),
+    "jeans": ("bottom", 2, 1.6, "denim", 1.0), "slim": ("bottom", 2, 1.3, "denim", 0.9), "baggy": ("bottom", 2, 1.7, "denim", 1.0), "bootcut": ("bottom", 2, 1.6, "denim", 1.0), "slacks": ("bottom", 2, 1.1, "suiting", 1.0),
+    "sweatpants": ("bottom", 2, 1.2, "fleece", 0.8), "leggings": ("bottom", 2, 0.5, "stretch", 1.0), "shorts": ("bottom", 2, 0.7, "cotton", 1.3), "long_shorts": ("bottom", 2, 0.8, "cotton", 1.4), "short_shorts": ("bottom", 2, 0.5, "cotton", 1.2),
+    "skirt": ("bottom", 2, 0.6, "cotton", 1.0), "mini": ("bottom", 2, 0.4, "cotton", 1.0), "long_skirt": ("bottom", 2, 1.0, "cotton", 1.1), "overalls": ("bottom", 4, 2.2, "denim", 1.1),
+    "jacket": ("outer", 5, 2.2, "canvas", 1.1), "jacket_open": ("outer", 5, 2.2, "canvas", 1.0), "zip_hoodie": ("outer", 5, 1.7, "fleece", 1.0), "puffer": ("outer", 5, 2.4, "down", 1.0), "puffer_vest": ("outer", 5, 1.2, "down", 0.8),
+    "blazer": ("outer", 5, 2.0, "suiting", 1.4), "vest": ("outer", 5, 0.8, "suiting", 1.0), "vest_open": ("outer", 5, 0.8, "canvas", 0.8), "coat": ("outer", 5, 4.5, "heavy_wool", 1.1), "short_coat": ("outer", 5, 3.5, "heavy_wool", 1.0), "apron": ("outer", 5, 0.6, "canvas", 0.8),
+    "sneakers": ("feet", 1, 1.6, "canvas", 1.4), "high_tops": ("feet", 1, 2.0, "canvas", 1.5), "shoes": ("feet", 1, 1.9, "leather", 1.0), "boots": ("feet", 1, 3.4, "leather", 1.5), "tall_boots": ("feet", 3, 4.2, "leather", 1.3), "slippers": ("feet", 1, 0.6, "fleece", 1.2),
+    "socks": ("feet", 1, 0.1, "cotton", 1.4), "gloves": ("hands", 4, 0.2, "wool", 0.8), "work_gloves": ("hands", 4, 0.3, "leather", 1.0), "fingerless": ("hands", 4, 0.1, "wool", 0.7),
+    "beanie": ("hat", 1, 0.2, "wool", 1.0), "cap": ("hat", 1, 0.2, "cotton", 1.4), "cap_back": ("hat", 1, 0.2, "cotton", 1.4), "bucket": ("hat", 1, 0.2, "canvas", 0.7), "cowboy": ("hat", 1, 0.4, "felt", 1.2), "sun_hat": ("hat", 1, 0.3, "straw", 1.0),
+    "hard_hat": ("hat", 1, 0.9, "plastic", 1.0), "helmet": ("hat", 1, 0.8, "plastic", 1.1), "ear_flaps": ("hat", 1, 0.4, "fake_fur", 1.1), "headband": ("hat", 1, 0.1, "terry", 1.0),
+    "glasses": ("face", 1, 0.1, "plastic", 1.0), "sunglasses": ("face", 1, 0.1, "plastic", 1.0), "goggles": ("face", 1, 0.2, "plastic", 1.0), "mask": ("face", 1, 0.0, "paper", 1.0), "bandana": ("face", 1, 0.1, "cotton", 1.0),
+    "scarf": ("neck", 6, 0.4, "wool", 1.2), "backpack": ("back", 7, 1.8, "nylon", 1.6), "small_pack": ("back", 7, 1.0, "nylon", 1.3), "hiking_pack": ("back", 7, 4.4, "nylon", 2.0), "sling": ("back", 7, 0.8, "canvas", 0.8), "waist_pack": ("back", 7, 0.5, "nylon", 1.0),
+    # ---- the shapes of garments_more.py
+    "undershirt": ("under", 0, 0.2, "cotton", 0.7), "thermal_top": ("under", 0, 0.5, "thermal", 1.0), "long_johns": ("under", 0, 0.5, "thermal", 1.0), "union_suit": ("under", 0, 1.0, "thermal", 1.0), "boxers": ("under", 0, 0.2, "cotton", 0.8), "tights": ("under", 0, 0.1, "stretch", 0.5),
+    "tunic": ("top", 3, 0.6, "cotton", 1.0), "big_jersey": ("top", 3, 0.8, "mesh", 1.8), "quarter_zip": ("top", 3, 1.2, "fleece", 0.9), "sleeveless": ("top", 3, 0.3, "cotton", 0.9), "off_shoulder": ("top", 3, 0.3, "cotton", 0.9),
+    "mini_dress": ("top", 3, 0.5, "cotton", 0.9), "maxi_dress": ("top", 3, 0.9, "cotton", 0.9), "shirt_dress": ("top", 3, 0.8, "cotton", 1.1), "sweater_dress": ("top", 3, 1.6, "wool", 0.9), "ball_gown": ("top", 3, 3.5, "silk", 1.6), "coveralls": ("top", 3, 2.6, "canvas", 0.9), "wetsuit": ("top", 3, 3.6, "neoprene", 1.0),
+    "joggers": ("bottom", 2, 1.0, "fleece", 0.7), "wide_leg": ("bottom", 2, 1.0, "cotton", 1.1), "capris": ("bottom", 2, 0.7, "cotton", 1.3), "bike_shorts": ("bottom", 2, 0.3, "stretch", 1.1), "football_pants": ("bottom", 2, 1.4, "foam", 0.7), "hockey_pants": ("bottom", 2, 2.8, "foam", 1.3),
+    "snow_bibs": ("bottom", 4, 2.6, "insulated", 1.0), "pencil_skirt": ("bottom", 2, 0.6, "suiting", 1.0), "full_skirt": ("bottom", 2, 0.8, "cotton", 1.0), "tutu": ("bottom", 2, 0.4, "lace", 2.0), "kilt": ("bottom", 2, 1.6, "wool", 1.1),
+    "bomber": ("outer", 5, 2.2, "insulated", 0.7), "cardigan": ("outer", 5, 1.3, "wool", 1.0), "sweater_vest": ("outer", 5, 0.7, "wool", 0.9), "long_puffer": ("outer", 5, 3.6, "down", 1.1), "fur_coat": ("outer", 5, 5.5, "fake_fur", 1.2), "robe": ("outer", 5, 1.6, "cotton", 1.4), "poncho": ("outer", 5, 1.4, "wool", 1.0),
+    "big_suit": ("outer", 5, 4.5, "insulated", 1.0), "shoulder_pads": ("outer", 5, 4.0, "plastic", 0.9), "chest_guard": ("outer", 5, 1.8, "foam", 1.6), "heavy_vest": ("outer", 5, 7.0, "kevlar", 1.2), "cuirass": ("outer", 5, 11.0, "steel", 1.0),
+    "ankle_boots": ("feet", 1, 2.2, "leather", 1.1), "sandals": ("feet", 1, 0.8, "leather", 0.7), "flip_flops": ("feet", 1, 0.4, "rubber", 0.6), "clogs": ("feet", 1, 0.8, "rubber", 0.6), "moccasins": ("feet", 1, 0.8, "suede", 0.8), "mukluks": ("feet", 3, 2.8, "shearling", 1.0),
+    "ski_boots": ("feet", 3, 7.5, "plastic", 1.2), "hip_boots": ("feet", 3, 4.8, "rubber", 1.2),
+    "mittens": ("hands", 4, 0.3, "wool", 1.5), "gauntlets": ("hands", 4, 0.8, "leather", 1.4), "long_gloves": ("hands", 4, 0.1, "silk", 1.0), "hockey_gloves": ("hands", 4, 1.0, "foam", 1.6), "boxing_gloves": ("hands", 4, 1.2, "foam", 2.4),
+    "elbow_pads": ("arms", 4, 0.5, "plastic", 0.8), "forearm_guards": ("arms", 4, 0.7, "leather", 1.3), "arm_guards": ("arms", 4, 1.2, "leather", 1.2), "shoulder_guards": ("arms", 4, 2.4, "leather", 1.3), "arm_warmers": ("arms", 4, 0.2, "wool", 0.7), "wristbands": ("arms", 4, 0.1, "terry", 1.2),
+    "knee_pads": ("legs", 4, 0.7, "plastic", 0.8), "shin_guards": ("legs", 4, 0.9, "plastic", 0.8), "leg_guards": ("legs", 4, 2.6, "plastic", 1.0), "thigh_guards": ("legs", 4, 1.6, "leather", 1.3), "full_leg_guards": ("legs", 4, 4.0, "leather", 1.2), "leg_warmers": ("legs", 4, 0.3, "wool", 0.8), "gaiters": ("legs", 4, 0.6, "nylon", 1.5), "chaps": ("legs", 4, 3.4, "leather", 1.2),
+    "hood": ("hat", 1, 0.3, "fleece", 1.0), "head_scarf": ("hat", 1, 0.2, "cotton", 1.0), "veil": ("hat", 1, 0.4, "cotton", 1.1), "balaclava": ("hat", 1, 0.2, "wool", 0.8), "full_helmet": ("hat", 1, 3.4, "fiberglass", 1.4), "cage_helmet": ("hat", 1, 2.6, "plastic", 1.3), "horned_helmet": ("hat", 1, 3.0, "steel", 0.8),
+    "top_hat": ("hat", 1, 0.4, "felt", 1.2), "derby": ("hat", 1, 0.4, "felt", 1.3), "fedora": ("hat", 1, 0.3, "felt", 1.1), "flat_cap": ("hat", 1, 0.3, "wool", 0.9), "beret": ("hat", 1, 0.2, "wool", 0.9), "visor": ("hat", 1, 0.2, "cotton", 1.0), "sombrero": ("hat", 1, 0.7, "straw", 1.2), "cone_hat": ("hat", 1, 0.1, "cardboard", 0.5),
+    "wizard_hat": ("hat", 1, 0.3, "felt", 0.9), "santa_hat": ("hat", 1, 0.2, "fleece", 1.0), "chef_hat": ("hat", 1, 0.2, "cotton", 1.0), "crown": ("hat", 1, 1.2, "steel", 0.3), "mortarboard": ("hat", 1, 0.3, "cotton", 1.2), "animal_ears": ("hat", 1, 0.1, "fake_fur", 0.3), "bunny_ears": ("hat", 1, 0.1, "fake_fur", 0.3),
+    "antlers": ("hat", 1, 0.2, "felt", 0.5), "earmuffs": ("hat", 1, 0.2, "fake_fur", 1.0), "head_lamp": ("hat", 1, 0.2, "stretch", 1.0), "do_rag": ("hat", 1, 0.1, "cotton", 1.0), "shower_cap": ("hat", 1, 0.1, "vinyl", 0.4),
+    "face_mask": ("face", 1, 0.4, "plastic", 0.7), "gas_mask": ("face", 1, 1.6, "rubber", 1.4), "half_mask": ("face", 1, 0.5, "rubber", 1.0), "welding_mask": ("face", 1, 1.2, "plastic", 1.1), "clown_nose": ("face", 1, 0.1, "foam", 0.5), "fake_beard": ("face", 1, 0.2, "fake_fur", 0.8), "eye_patch": ("face", 1, 0.1, "leather", 0.6),
+    "neck_gaiter": ("neck", 6, 0.2, "fleece", 1.0), "neck_guard": ("neck", 6, 0.5, "foam", 1.3), "bow_tie": ("neck", 6, 0.1, "silk", 1.0), "necklace": ("neck", 6, 0.1, "steel", 0.1), "thick_chain": ("neck", 6, 0.6, "steel", 0.2), "lei": ("neck", 6, 0.1, "paper", 1.0), "stole": ("neck", 6, 0.4, "silk", 1.2), "cape": ("neck", 6, 1.2, "cotton", 1.2), "short_cape": ("neck", 6, 0.9, "wool", 1.0),
+    "duffel_bag": ("back", 7, 1.6, "canvas", 1.0), "guitar_case": ("back", 7, 6.5, "nylon", 2.0), "quiver": ("back", 7, 1.4, "leather", 1.0), "air_tank": ("back", 7, 18.0, "steel", 1.0), "wings": ("back", 7, 0.5, "lace", 1.0),
 }
-WHOLE = ("sundress", "dress", "long_dress", "gown")          # nothing is worn on the legs with these
-WOMENS = ("crop", "camisole", "blouse", "sports_bra", "leggings", "short_shorts", "skirt", "mini", "long_skirt", "sun_hat", *WHOLE[:3])
+SLOTS = ("under", "top", "outer", "bottom", "feet", "hands", "arms", "legs", "hat", "face", "neck", "back")
+WHOLE = ("sundress", "dress", "long_dress", "gown", "mini_dress", "maxi_dress", "shirt_dress", "sweater_dress", "ball_gown", "coveralls", "wetsuit")      # nothing is worn on the legs with these
+WOMENS = ("crop", "camisole", "blouse", "sports_bra", "leggings", "short_shorts", "skirt", "mini", "long_skirt", "sun_hat", *WHOLE[:3],
+          "tights", "tunic", "off_shoulder", "mini_dress", "maxi_dress", "shirt_dress", "sweater_dress", "ball_gown", "capris", "pencil_skirt", "full_skirt", "tutu", "long_gloves")
 
 COLORS = {
     "White": rgb("dcd9d0"), "Black": rgb("1b1b1e"), "Gray": rgb("7d7f82"), "Charcoal": rgb("3a3c40"), "Navy": rgb("1d2a47"), "Blue": rgb("2c5590"), "Sky blue": rgb("7fa9c9"), "Teal": rgb("1f6b6c"),
@@ -45,15 +68,17 @@ ITEMS = []
 _ids = set()
 
 
-def add(name, shape, paint, tags="casual", sex=None):
+def add(name, shape, paint, tags="casual", sex=None, made=None, thick=None):
+    """made: the material, if neither the paint nor the name tells (stuff.py). sex "": also for those who usually don't wear it."""
     key = "".join(ch if ch.isalnum() else "_" for ch in name.lower()).strip("_")
     while "__" in key:
         key = key.replace("__", "_")
     assert key not in _ids, name
     _ids.add(key)
-    slot, layer, lb, warm = SHAPE_FACTS[shape]
-    ITEMS.append({"id": key, "name": name, "shape": shape, "slot": slot, "layer": layer, "lb": lb, "warm": warm, "tags": tags.split(),
-                  "sex": sex or ("w" if shape in WOMENS else ""), "whole": shape in WHOLE, "paint": paint})
+    slot, layer, lb, usual, how = SHAPE_FACTS[shape]
+    material, how = (made, thick or how) if made else stuff.of(name, slot, getattr(paint, "cloth", ""), usual, thick or how)
+    ITEMS.append({"id": key, "name": name, "shape": shape, "slot": slot, "layer": layer, "made": material, **stuff.facts(material, how, lb, usual), "tags": tags.split(),
+                  "sex": ("w" if shape in WOMENS else "") if sex is None else sex, "whole": shape in WHOLE, "paint": paint})
 
 
 def do(*steps):
@@ -62,6 +87,7 @@ def do(*steps):
         for f, *a in steps:
             k = a.pop() if a and isinstance(a[-1], dict) else {}
             f(c, *a, **k)
+    paint.cloth = steps[0][0].__name__
     return paint
 
 
@@ -460,8 +486,15 @@ THEMES = {
     "rain": {"weight": 2, "top": (1, "plain"), "bottom": (1, "casual"), "feet": (0.95, "rain"), "outer": (1, "rain")},
     "undressed": {"weight": 3, "top": (0.35, "plain"), "bottom": (0.45, "home"), "feet": (0.3, "home")},
 }
-if __name__ == "__main__":
+if __name__ != "__main__":
+    import catalog_more  # noqa: F401: the other files of the catalog; they use what is above
+    import catalog_outer  # noqa: F401
+    import catalog_gear  # noqa: F401
+    import who_wears  # noqa: F401
+else:
     from collections import Counter
+
+    from catalog import ITEMS, THEMES        # the ones those files have filled, not this script's own
     print(len(ITEMS), "pieces", Counter(i["slot"] for i in ITEMS))
     print("shapes not used:", set(SHAPE_FACTS) - {i["shape"] for i in ITEMS})
     tags = {t for i in ITEMS for t in i["tags"]}

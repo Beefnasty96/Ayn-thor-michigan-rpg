@@ -152,10 +152,10 @@ def _overalls(T):
     return join(body, _straps(T, 0.030))
 
 
-def _coat(T, hem, trunk=COAT, sleeves=COAT_SLEEVE, puff=0.030, open_=0.045, flare=0.05):
+def _coat(T, hem, trunk=COAT, sleeves=COAT_SLEEVE, puff=0.030, open_=0.045, flare=0.05, v=0.20, slit=0.30):
     """A coat: the upper half like a jacket, the lower half a skirt that is open in front."""
-    return join(T.cut(top(0.955, 1.97, (0.080, 0.075), v=0.20, open_=open_), soft=5, puff=puff, fit=loose(T.b.joints, sleeves=sleeves, trunk=trunk)),
-                skirt(T, 0.985, hem, flare, slit=0.30, puff=puff + 0.018, legs=0.75), _collar(T, 1.520, 0.030, 0.045))
+    return join(T.cut(top(0.955, 1.97, (0.080, 0.075), v=v, open_=open_), soft=5, puff=puff, fit=loose(T.b.joints, sleeves=sleeves, trunk=trunk)),
+                skirt(T, 0.985, hem, flare, slit=slit, puff=puff + 0.018, legs=0.75), _collar(T, 1.520, 0.030, 0.045))
 
 
 def _jacket(T, hem=0.890, open_=0.004, trunk=COAT, sleeves=COAT_SLEEVE, puff=0.029, v=0.0, sleeve=1.97, neck=(0.080, 0.070), collar=(1.520, 0.027, 0.030)):
