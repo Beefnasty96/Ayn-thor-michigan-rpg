@@ -4,8 +4,8 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --yards=1 --radius=0 --far=0 [--at=LON,LAT] [--count=12]
 ##       counts what the tile has, checks that nothing stands in a wall, on a driveway or before a door, and walks from streets to
 ##       front doors
-##   godot -- --yards=views --shot=PREFIX --radius=0 --far=0 [--at=LON,LAT] [--what=home,air,top,drive:3,walk:1,bed:4,thing:9,way:12] [--count=3] [--skip=0]
-##       pictures of the nearest homes: any, from above, with a driveway or a walk of a kind (FrontYards.SLABS...), with plants of a
+##   godot -- --yards=views --shot=PREFIX --radius=0 --far=0 [--at=LON,LAT] [--what=home,air,top,drive:3,close:2,walk:1,bed:4,thing:9,way:12] [--count=3] [--skip=0]
+##       pictures of the nearest homes: any, from above, with a driveway (close: right before it) or a walk of a kind (FrontYards.SLABS...), with plants of a
 ##       kind, or of a thing (YardKit), or one walk by its number (as in "stuck"). PREFIX_home0.png ...
 ##   godot -- --yards=kit --shot=FILE.png     all things there are, side by side
 ##   godot -- --yards=drives --shot=PREFIX    all kinds of driveways, side by side
@@ -143,6 +143,9 @@ func _look(from: Vector3, to: Vector3, file: String) -> void:
 	var d := (to - from).normalized()
 	player.global_position = from - Vector3.UP * (player.camera.global_position.y - player.global_position.y)
 	player.set_look(atan2(-d.x, -d.z), asin(d.y))
+	var w := world.to_world(player.global_position)
+	if world.has_surface(w):                             # as TreeTest takes it
+		print("VIEW %s %.1f %.1f %.1f %.1f %.1f" % [file.get_file().get_basename(), w.x, w.y, -rad_to_deg(atan2(-d.x, -d.z)), rad_to_deg(asin(d.y)), player.global_position.y - world.height_at(w)])
 	for _f in 2:
 		await get_tree().process_frame
 	while world.pending_count() > 0:
@@ -186,11 +189,14 @@ func _views(args: Dictionary) -> void:
 			for p: Vector3 in _things_of(which):
 				places.append([p + Vector3(0, 0.4, 0), Vector2(p.x, p.z) + Vector2(2.2, 2.6), 1.5])
 		else:
-			for h: Dictionary in homes.filter(func(h): return h.room > 4.0 and (a.size() < 2 or h[a[0]] == which)):
+			for h: Dictionary in homes.filter(func(h): return h.room > 4.0 and (a.size() < 2 or h["drive" if a[0] == "close" else a[0]] == which)):
 				var x := Vector2(h.f.y, -h.f.x)
 				var g: Vector2 = h.mid + h.f * h.wall
 				var y := MapTileBuilder.height_at(data, g.x, g.y)
-				if a[0] == "top":
+				if a[0] == "close":
+					var on: Vector2 = g + x * h.side
+					places.append([_local3(on + h.f * (h.room - 4.2)), on + h.f * (h.room - 0.2) + x * 0.5, 1.75])
+				elif a[0] == "top":
 					places.append([Vector3(g.x, y, g.y) + Vector3(h.f.x, 0, h.f.y) * h.room * 0.7, g + h.f * h.room * 0.72, 13.0])
 				elif a[0] == "air":
 					places.append([Vector3(g.x, y, g.y) + Vector3(h.f.x, 0, h.f.y) * 3.0, g + h.f * 19.0 + x * 13.0, 15.0])

@@ -30,8 +30,9 @@ float weeds(float along, float off, float id, float many) {
 	float k = floor(along / 0.11);
 	float r = own(vec2(k, id));
 	many *= 0.2 + 1.5 * own(vec2(id, 7.0));                      // some joints are full of them, some have none
-	float tall = (0.02 + 0.09 * fract(r * 57.0)) * step(1.0 - many, r) * step(0.35, own(vec2(floor(along / 0.9), id + 3.0)));
-	return step(abs(off), tall * (1.0 - abs(fract(along / 0.11) * 2.0 - 1.0)));
+	float tall = (0.02 + 0.08 * fract(r * 57.0)) * step(1.0 - many, r) * step(0.35, own(vec2(floor(along / 0.9), id + 3.0)));
+	float wide = 0.25 + 0.30 * fract(r * 311.0);
+	return step(abs(off), tall * (1.0 - abs(fract(along / 0.11) - 0.5 - (0.5 - wide) * (2.0 * fract(r * 173.0) - 1.0)) / wide));
 }
 
 // Poured concrete in slabs of `size` (meters). Every slab has a tone of its own; some have cracked, some were poured again.

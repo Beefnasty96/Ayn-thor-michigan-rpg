@@ -206,15 +206,15 @@ void fragment() {
 				vec2 m = vec2((roll(spot, id + 20) < 0.5 ? -1.0 : 1.0) * (0.35 + 0.6 * roll(spot, id + 21)) * half_w * 0.8, (float(spot) + 0.35 + 0.3 * roll(spot, id + 22)) * 3.4);
 				float in_ = 0.30 + 0.75 * r - length((UV - m) * vec2(1.0, 0.72)) - 0.30 * facet(ground, 0.3).z;
 				if (r > 0.25 && in_ > 0.0) {
-					vec2 s = shards(UV, 0.24);
-					float gap = line(s.x, 0.022, px);
+					vec2 s = shards(UV, 0.15);
+					float gap = line(s.x, 0.015, px);
 					c *= 0.86 + 0.24 * s.y;
 					if (in_ > 0.42 && s.y > 0.35) {
 						vec3 bed = ground_at(G_GRAVEL, ground * 1.6, gx * 1.6, gy * 1.6) / L_GRAVEL;
 						c = vec3(0.43, 0.415, 0.385) * mix(vec3(dot(bed, vec3(0.30, 0.59, 0.11))), bed, 0.3);
 					}
 					c *= 1.0 - 0.55 * gap;
-					c = mix(c, WEED * (0.7 + 0.5 * f.z), detail * step(s.x, 0.022) * step(0.80, facet(ground, 0.19).z));
+					c = mix(c, WEED * (0.7 + 0.5 * f.z), detail * step(s.x, 0.014) * step(0.80, facet(ground, 0.13).z));
 					k.x = 9.0;
 				}
 				c *= 1.0 - 0.10 * line(k.x, 0.10, px);              // crumbled along the crack

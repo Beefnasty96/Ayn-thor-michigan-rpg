@@ -16,6 +16,7 @@ const PIECES := 4
 const MARGIN := 2.5              ## what is entered in `keep` is found from this far away
 const VIEW := 330.0              ## of walks and beds
 const CELL := 8.0
+const STEP := 0.45                ## meters between the places looked at along a wall
 
 enum {SLABS, STRIPS, BLACKTOP, BRICKS, GRAVEL, DIRT, STONES_}
 enum {DRIVE, WALK, BED, THING, STOOP}
@@ -68,6 +69,7 @@ var keep := {"grid": {}, "items": PackedFloat32Array()}    ## what lies where, s
 var poles := {}                      ## CELL -> [Vector2] of power poles, signs and street lights
 var paths := []                      ## those of the map
 var path_at := {}
+var decks := {}                      ## CELL -> [ring] of decks and steps
 var stoops := {}                     ## building -> what FrontSteps made at its door
 var drives_of := {}                  ## building -> its driveway, see CarSpots.lanes
 var ways := []                       ## the walks: {"pts", "half", "from", "to": heights at its ends, "fall": the last meters come down, "kind", "tone"}
@@ -219,10 +221,9 @@ func _ground(p: Vector2) -> float:
 
 
 func _pole_near(p: Vector2, far: float) -> bool:
-	var home := Vector2i((p / CELL).floor())
-	for y in range(-1, 2):
-		for x in range(-1, 2):
-			for o: Vector2 in poles.get(home + Vector2i(x, y), []):
+	for y in range(floori((p.y - far) / CELL), floori((p.y + far) / CELL) + 1):
+		for x in range(floori((p.x - far) / CELL), floori((p.x + far) / CELL) + 1):
+			for o: Vector2 in poles.get(Vector2i(x, y), []):
 				if o.distance_to(p) < far:
 					return true
 	return false
@@ -261,8 +262,8 @@ func _free(p: Vector2, r: float, curb := false) -> bool:
 			return false
 	if not curb and StreetEdges.lift_at(edges, p) > 0.0:
 		return false
-	for d: PackedVector2Array in t.get("decks", []):
-		if absf(d[0].x - p.x) < 14.0 and absf(d[0].y - p.y) < 14.0 and (Geometry2D.is_point_in_polygon(p, d) or r > 0.3 and Geometry2D.is_point_in_polygon(p + (d[0] - p).limit_length(r), d)):
+	for d: PackedVector2Array in decks.get(Vector2i((p / CELL).floor()), []):
+		if Geometry2D.is_point_in_polygon(p, d) or r > 0.3 and Geometry2D.is_point_in_polygon(p + (d[0] - p).limit_length(r), d):
 			return false
 	return not cars._fenced(p - Vector2(0.05, 0), p + Vector2(0.05, 0), r + 0.05)
 
@@ -290,6 +291,17 @@ func plan(edges_: Dictionary, yards: Dictionary, stoops_: Array, wires: Dictiona
 		if not poles.has(c):
 			poles[c] = []
 		poles[c].append(p)
+	for d: PackedVector2Array in t.get("decks", []):
+		var lo := d[0]
+		var up := d[0]
+		for p in d:
+			lo = lo.min(p)
+			up = up.max(p)
+		for y in range(floori((lo.y - 1.0) / CELL), floori((up.y + 1.0) / CELL) + 1):
+			for x in range(floori((lo.x - 1.0) / CELL), floori((up.x + 1.0) / CELL) + 1):
+				if not decks.has(Vector2i(x, y)):
+					decks[Vector2i(x, y)] = []
+				decks[Vector2i(x, y)].append(d)
 	for s: Dictionary in stoops_:
 		if t.homes[s.bi] == 0:
 			continue
@@ -580,7 +592,7 @@ func _clear(line: PackedVector2Array, half: float) -> PackedVector2Array:
 			continue
 		var d := (line[q + 1] - line[q]) / long
 		var o := d.orthogonal() * half
-		var n := ceili(long / 0.4)
+		var n := ceili(long / 0.65)
 		for k in range(1, n + 1):
 			var p := line[q] + d * long * k / n
 			var on := gone + long * k / n
@@ -591,7 +603,7 @@ func _clear(line: PackedVector2Array, half: float) -> PackedVector2Array:
 					return PackedVector2Array()
 				out.append(p + d * 0.35)
 				return out if not cars._fenced(line[0], p, half * 0.6) or out.size() > 2 else PackedVector2Array()
-			if _pole_near(p, half + 0.25) or on > 0.5 and [p, p + o, p - o].any(func(e): return InteriorBuilder._inside_other(occ, e, -1)):
+			if _pole_near(p, half + 0.25) or on > 0.5 and (InteriorBuilder._inside_other(occ, p, -1) or InteriorBuilder._inside_other(occ, p + o, -1) or InteriorBuilder._inside_other(occ, p - o, -1)):
 				return PackedVector2Array()
 			var h := MapTileBuilder.height_at(t, p.x, p.y)
 			if not is_nan(last) and absf(h - last) > 0.26:
@@ -621,6 +633,9 @@ func _beds(y: Dictionary) -> void:
 		"plants": _pick([[0, 0.15], [1, 0.19], [2, 0.12], [3, 0.16], [4, 0.17], [5, 0.21]], _share(rnd, 25)) if care > 0.3 else 6,
 		"green": _of(GREEN, rnd, 26), "petals": [_of(PETALS, rnd, 27), _of(PETALS, rnd, 28)], "deep": 0.85 + 0.65 * _share(rnd, 29)}
 	var ring: PackedVector2Array = y.ring
+	var doors := []                      # [place, how much of the wall it takes to each side]
+	for e: Dictionary in InteriorBuilder.all_doors(plans[y.bi]):
+		doors.append([e.c, InteriorBuilder.door_w(e) * 0.5 + 0.45])
 	for q in ring.size():
 		var a := ring[q]
 		var b := ring[(q + 1) % ring.size()]
@@ -635,32 +650,25 @@ func _beds(y: Dictionary) -> void:
 			continue
 		var deep: float = style.deep
 		# Where there is room for it along the wall.
-		var n := int(long / 0.3)
+		var n := int(long / STEP)
 		var from := -1
 		for k in n + 2:
-			var p := a + d * (k * 0.3)
-			var ok := k <= n and not crowded(keep, p + o * 0.3, 0.16) and not crowded(keep, p + o * deep, 0.10) and StreetEdges.lift_at(edges, p + o * (deep + 0.2)) <= 0.0 \
+			var p := a + d * (k * STEP)
+			var ok := k <= n and not doors.any(func(e): return (e[0] as Vector2).distance_to(p + o * 0.2) < e[1]) and not crowded(keep, p + o * 0.3, 0.16) and not crowded(keep, p + o * deep, 0.10) and StreetEdges.lift_at(edges, p + o * (deep + 0.2)) <= 0.0 \
 				and not InteriorBuilder._inside_other(occ, p + o * 0.35, -1) and not InteriorBuilder._inside_other(occ, p + o * (deep + 0.3), -1) and not cars._on_road(p + o * deep, 0.15) \
-				and not _by_a_door(y.bi, p + o * 0.2) and not cars._fenced(p + o * 0.2, p + o * deep, 0.16)
+				and not cars._fenced(p + o * 0.2, p + o * deep, 0.16)
 			if ok:
 				if from < 0:
 					from = k
 			elif from >= 0:
-				var s0 := from * 0.3
-				var s1 := minf((k - 1) * 0.3, long)
+				var s0 := from * STEP
+				var s1 := minf((k - 1) * STEP, long)
 				if s1 - s0 > 1.2:
 					_bed(y, style, a + d * s0, d, o, s1 - s0, deep, q * 100 + from)
 				from = -1
 
 
-func _by_a_door(bi: int, p: Vector2) -> bool:
-	for d: Dictionary in InteriorBuilder.all_doors(plans[bi]):
-		if (d.c as Vector2).distance_to(p) < InteriorBuilder.door_w(d) * 0.5 + 0.45:
-			return true
-	return false
-
-
-## One bed along a wall, from a on `long` meters along d, going out along o.
+## One bed along a wall, from a on `long` meters along d, going out along o. (Never on the raised ground beside a street.)
 func _bed(y: Dictionary, style: Dictionary, a: Vector2, d: Vector2, o: Vector2, long: float, deep: float, own: int) -> void:
 	var line := []                       # its outer edge: [along, out]
 	match int(style.shape):
@@ -693,12 +701,12 @@ func _bed(y: Dictionary, style: Dictionary, a: Vector2, d: Vector2, o: Vector2, 
 			for k in n:
 				var p := p0 + e * far * (k + 0.5) / n
 				var r := YardFences._hash(t, p, 5)
-				parts.put(YardKit.STONE, Vector3(p.x, _ground(p), p.y), Vector2.from_angle(_share(r, 0) * TAU), (_of(STONES, r, 1) as Color).lightened(0.12 * _share(r, 2)), 0.85 + 0.4 * _share(r, 3))
+				parts.put(YardKit.STONE, Vector3(p.x, MapTileBuilder.height_at(t, p.x, p.y), p.y), Vector2.from_angle(_share(r, 0) * TAU), (_of(STONES, r, 1) as Color).lightened(0.12 * _share(r, 2)), 0.85 + 0.4 * _share(r, 3))
 			continue
 		var n := maxi(1, ceili(far / 1.3))
 		for k in n:
 			var p := p0 + e * far * (k + 0.5) / n
-			parts.put(YardKit.EDGE, Vector3(p.x, _ground(p), p.y), e.orthogonal(), BORDERS[border], 1.0, far / n + (0.06 if border != 3 else 0.02), 1.0 if border != 3 else 0.75)
+			parts.put(YardKit.EDGE, Vector3(p.x, MapTileBuilder.height_at(t, p.x, p.y), p.y), e.orthogonal(), BORDERS[border], 1.0, far / n + (0.06 if border != 3 else 0.02), 1.0 if border != 3 else 0.75)
 	_plants(y, style, a, d, o, long, deep, own)
 
 
@@ -708,7 +716,7 @@ func _plants(y: Dictionary, style: Dictionary, a: Vector2, d: Vector2, o: Vector
 	var green: Color = style.green
 	var put := func(kind: int, s: float, out: float, size: float, tint: Color, wide := 1.0, tall := 1.0, turn := true) -> void:
 		var p: Vector2 = a + d * s + o * out
-		parts.put(kind, Vector3(p.x, _ground(p), p.y), Vector2.from_angle(rng.randf() * TAU) if turn else o, tint, size, wide, tall)
+		parts.put(kind, Vector3(p.x, MapTileBuilder.height_at(t, p.x, p.y), p.y), Vector2.from_angle(rng.randf() * TAU) if turn else o, tint, size, wide, tall)
 	var some := func(c: Color) -> Color:
 		var f := rng.randf_range(0.86, 1.14)
 		return Color(c.r * f, c.g * f, c.b * f)
@@ -939,7 +947,7 @@ func _things(y: Dictionary) -> void:
 				var at := _spot(y, 0.8, rng)
 				if at != Vector2.INF:
 					for k in 2 + rng.randi() % 3:
-						_stand(YardKit.FLAMINGO, at + Vector2.from_angle(k * 2.3) * 0.42 * k, Vector2.from_angle(rng.randf() * TAU), 0.2, Color.WHITE, rng.randf_range(0.9, 1.1))
+						_put(YardKit.FLAMINGO, at + Vector2.from_angle(k * 2.3) * 0.42 * k, Vector2.from_angle(rng.randf() * TAU), 0.2, Color.WHITE, rng.randf_range(0.9, 1.1))
 			3: _lawn_thing(y, YardKit.BIRDBATH, 0.45, rng)
 			4: _lawn_thing(y, YardKit.ORB, 0.35, rng, [Color(0.15, 0.32, 0.66), Color(0.50, 0.18, 0.50), Color(0.16, 0.48, 0.46), Color(0.72, 0.60, 0.24)][rng.randi() % 4])
 			5:
@@ -1193,8 +1201,8 @@ func _draw_drive(acc: MapTileBuilder.Acc, ground: GroundDrape, l: Dictionary) ->
 			e[4] = half
 	_band(acc, ground, secs, tex[0], tex[1])
 	for e: Array in _weeds(dw, pts, from + (level + StreetEdges.BACK if fall else 1.6 if flare else 0.3), to):
-		if Rect2(0, 0, TILE, TILE).has_point(e[1]) and not InteriorBuilder._inside_other(occ, e[1], -1):
-			parts.put(e[0], Vector3(e[1].x, _ground(e[1]) + 0.008, e[1].y), e[2], e[3], e[4])
+		if Rect2(0, 0, TILE, TILE).has_point(e[1]) and not InteriorBuilder._inside_other(occ, e[1], -1) and not _on_path(e[1], 0.0):
+			parts.put(e[0], Vector3(e[1].x, MapTileBuilder.height_at(t, e[1].x, e[1].y) + 0.008, e[1].y), e[2], e[3], e[4])
 	for pad: Array in l.get("pads", []):
 		# [middle of its end, along the driveway, half its width, how long]
 		var as_ := dw.duplicate()
