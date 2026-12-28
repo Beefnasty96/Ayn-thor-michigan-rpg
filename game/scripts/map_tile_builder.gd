@@ -116,6 +116,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.level(t)
 	Mall.pave(t)
 	Campgrounds.plan(t, lod == LOD_NEAR)
+	Capitol.level(t)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -128,6 +129,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.uncover(t)
 	Hospital.uncover(t)
 	Mall.uncover(t)
+	Capitol.uncover(t)
 	GasStations.clear(t)             # first: the others keep the numbers of buildings
 	McFatface.prepare(t)
 	AllMart.prepare(t)
@@ -135,6 +137,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	WeedShop.prepare(t)
 	GunPawn.prepare(t)
 	Hospital.prepare(t)
+	Capitol.prepare(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
@@ -144,6 +147,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	GunPawn.rename(buildings, listings)
 	Hospital.rename(buildings, listings)
 	Mall.rename(buildings, listings)
+	Capitol.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
@@ -155,6 +159,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var bld := _building_mesh(t, buildings, plans, looks, lod == LOD_NEAR, occ)
 	out["buildings"] = bld[0]
 	out["doors"] = plans
+	if t.has("cap"):
+		out["capitol"] = CapitolExterior.build(t, lod == LOD_NEAR)
 	out["door_mm"] = InteriorBuilder.door_multimesh(plans, assets.get("door"))
 	if lod == LOD_NEAR:
 		out["signs"] = _signs(plans)
@@ -661,7 +667,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 	for bi in buildings.size():
 		var b: Dictionary = buildings[bi]
 		var look: Dictionary = looks[bi]
-		if look.is_empty():
+		if look.is_empty() or b.has("cap"):      # (CapitolExterior draws the Capitol)
 			continue
 		var doors := InteriorBuilder.all_doors(plans[bi])
 		var base: float = b.b

@@ -5,12 +5,18 @@
 //
 // Before #include: #define SHINE x for a surface that shines (what SPECULAR is, a number or a varying), #define WRAP for light
 // that goes a little round the edges (diffuse_lambert_wrap), #define INDOORS x where x is 1.0 for what is inside a vehicle: it
-// gets a little of the sun evenly, as shadows in such a small room only flicker, #define NO_SUN for rooms with thin walls: lamps only.
+// gets a little of the sun evenly, as shadows in such a small room only flicker, #define NO_SUN for rooms with thin walls: lamps only,
+// #define BOUNCE vec3(..) for what sunny ground sends back to the sides in the shade.
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 #ifdef NO_SUN
 	nl = LIGHT_IS_DIRECTIONAL ? -1.0 : nl;
+#endif
+#ifdef BOUNCE
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += BOUNCE * (0.5 - 0.5 * nl) * LIGHT_COLOR / PI;
+	}
 #endif
 #ifdef INDOORS
 	float there = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 0.14, INDOORS) : ATTENUATION;

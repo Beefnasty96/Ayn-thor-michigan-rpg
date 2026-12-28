@@ -57,7 +57,7 @@ static func plan(t: Dictionary, plans: Array, looks: Array, listings: Dictionary
 	var site := Site.new(t, plans, looks, occ, grid, tris)
 	var buildings: Array = t.vec.get("buildings", [])
 	for bi in buildings.size():
-		if (looks[bi] as Dictionary).is_empty() or not is_public(buildings[bi], plans[bi], listings.get(bi, [])):
+		if (looks[bi] as Dictionary).is_empty() or buildings[bi].has("cap") or not is_public(buildings[bi], plans[bi], listings.get(bi, [])):
 			continue
 		var way := site.way_up(bi)
 		if way.has("p"):

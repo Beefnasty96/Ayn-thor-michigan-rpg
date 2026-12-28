@@ -39,7 +39,7 @@ const OPEN_PLAN := ["house"]       ## where a wall may go that would end in a wi
 
 const STEP_DEEP := 0.95        ## how far from the outside wall a wall steps aside for a window
 const STUB := 0.5
-const OWN_ROOMS := ["mcfatface", "mechanic", "allmart", "weed", "gunpawn", "mall"]
+const OWN_ROOMS := ["mcfatface", "mechanic", "allmart", "weed", "gunpawn", "mall", "capitol"]
 
 var ring: PackedVector2Array   ## footprint
 var lo := Vector2(INF, INF)
