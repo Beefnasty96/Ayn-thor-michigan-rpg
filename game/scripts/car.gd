@@ -64,8 +64,8 @@ func make(s: CarState, manager: Cars) -> void:
 	rear_handbrake = true
 	shows_player = true
 	look_back = 1.6
-	set("belted", true)              # (once Vehicle has them, see Player.health)
-	set("shelters", true)
+	belted = true
+	shelters = true
 	hold_view = 0.8
 	step_off = half + 0.55
 	reach = 1.25

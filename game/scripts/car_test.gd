@@ -296,6 +296,7 @@ func _do(part: String, button: JoyButton, done: Callable) -> int:
 
 func _work() -> void:
 	cars.no_gift = true
+	player.skills.still = false
 	await _wait(1.0)
 	var menu: CarMenu = main.car_menu
 	var carry: Carry = main.carry
@@ -343,7 +344,7 @@ func _work() -> void:
 	_check("battery in", off > 0 and s.charge > 0.5, "%d tries, charge %.2f" % [off, s.charge])
 	s.parts.engine = 50.0
 	off = await _do("engine", JOY_BUTTON_A, func(): return s.good("engine") > 51.0)
-	_check("engine mended", off > 0, "%d tries, now %.0f %%, level %d, points %.0f" % [off, s.good("engine"), menu.level(), menu._points])
+	_check("engine mended", off > 0, "%d tries, now %.0f %%, level %d, points %.0f" % [off, s.good("engine"), menu.level(), player.skills.points.mechanics])
 	await _press(JOY_BUTTON_B)
 	await _wait(0.3)
 	_check("window shut", not menu.is_open() and player.process_mode != Node.PROCESS_MODE_DISABLED)
@@ -376,6 +377,14 @@ func _work() -> void:
 	_check("hotwired", s.wired and c.running, "%d tries" % tries)
 	await _hold(Vector2(0, -1), 1.5)
 	_check("drives", c.speed > 3.0, "%.1f m/s" % c.speed)
+	# Whoever dies at the wheel is out of the car, and what they had lies there.
+	var had := carry.list.size()
+	player.health.died.emit("a test")
+	await _wait(0.5)
+	_check("dies in it", player.vehicle == null and carry.list.is_empty() and not menu.is_open() and main.searcher.stash.piles.any(func(p): return p.items.size() > 0), "%d things on the ground" % had)
+	main.survivor.end.again.emit()
+	await _wait(1.0)
+	_check("somebody new", player.process_mode != Node.PROCESS_MODE_DISABLED and player.is_on_floor())
 
 
 func _house() -> void:

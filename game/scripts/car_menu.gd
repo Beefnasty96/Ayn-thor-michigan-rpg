@@ -7,8 +7,10 @@ extends CanvasLayer
 const PLAIN := Color(0.93, 0.91, 0.86)
 const PICKED := Color(0.13, 0.11, 0.08)
 const NOTE := Color(0.86, 0.72, 0.46)
-const STEPS := [75, 150, 300, 750, 1500, 3000, 4500, 6000, 7500, 9000]   ## of the skill, as long as Player.skills isn't there
 const HOTWIRE_LEVEL := 2
+
+## They broke a window with nothing in their hands. Survivor decides what that does.
+signal broke_by_hand
 
 var player: Player
 var world: WorldStreamer
@@ -22,7 +24,6 @@ var choices := []                    ## [id, text] of each line
 var picked := 0
 var busy := {}                       ## {"what", "left", "whole", "each": Callable or null, "done": Callable}, or {}
 var window: CarWindow
-var _points := 0.0
 var _menu: PanelContainer
 var _title: Label
 var _note: Label
@@ -69,30 +70,11 @@ func is_open() -> bool:
 # ------------------------------------------------------------------ the skill
 
 func level() -> int:
-	var sk: Variant = player.get("skills")
-	if sk != null and sk.has_method("level"):
-		return int(sk.level("mechanics"))
-	var n := 0
-	while n < STEPS.size() and _points >= STEPS[n]:
-		n += 1
-	return n
+	return player.skills.level("mechanics")
 
 
 func learn(points: float) -> void:
-	var before := level()
-	var sk: Variant = player.get("skills")
-	if sk != null and sk.has_method("gain"):
-		sk.gain("mechanics", points)
-	else:
-		_points += points
-	if level() > before:
-		say("Mechanics is now level %d." % level(), 4.0)
-
-
-func _tire(points: float) -> void:
-	var st: Variant = player.get("stamina")
-	if st != null and st.has_method("spend"):
-		st.spend(points)
+	player.skills.gain("mechanics", points)
 
 
 # ------------------------------------------------------------------ the choices
@@ -206,6 +188,15 @@ func close() -> void:
 	_asleep = 3           # or the button that chose something would make them jump, too
 
 
+## Whatever they were doing, it isn't finished.
+func stop() -> void:
+	busy = {}
+	_tool.stop()
+	_progress.visible = false
+	_message_left = 0.0
+	close()
+
+
 func _physics_process(_delta: float) -> void:
 	if _asleep > 0:
 		_asleep -= 1
@@ -227,6 +218,10 @@ func pick(id: String) -> void:
 		"out":
 			player.get_off()
 		"smash":
+			# With what is in the hands, or else a fist.
+			var swung: bool = player.axe != null and player.axe.out and player.axe.swing("axe_swing")
+			if not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out):
+				broke_by_hand.emit()
 			_work(c, "", 0.35, func():
 				for w in s.hurt("win_fl", 500.0):
 					bullets.noise("glass", c.to_global(Vector3(-c.half, 1.0, c.seat.z)), 0.0)

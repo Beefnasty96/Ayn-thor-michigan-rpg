@@ -4,15 +4,12 @@ extends Node
 
 signal changed
 
-const LIMIT := 50.0                  ## pounds, as long as there is no strength (Player.stamina)
-
-var player: Node
+var player: Player
 var list: Array = []
 
 
 func limit() -> float:
-	var st: Variant = player.get("stamina") if player != null else null
-	return float(st.carry_limit()) if st != null and st.has_method("carry_limit") else LIMIT
+	return player.stamina.carry_limit()
 
 
 func weight() -> float:
@@ -64,7 +61,5 @@ func can(full: bool) -> Dictionary:
 
 ## After the weight changed: strength and stamina want to know.
 func tell() -> void:
-	var st: Variant = player.get("stamina") if player != null else null
-	if st != null and st.get("loads") is Dictionary:
-		st.loads["tools"] = weight()
+	player.stamina.loads["tools"] = weight()
 	changed.emit()

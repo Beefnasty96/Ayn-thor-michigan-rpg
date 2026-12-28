@@ -170,7 +170,7 @@ func act(n: int) -> void:
 	var odds := CarState.chance(level, a.level)
 	var name_: String = CarState.PARTS[p].n
 	if n == 0 or a.id == "salvage":
-		menu._tire(float(a.secs) * 0.6)
+		menu.player.exert(float(a.secs) * 0.6, float(a.secs) * 0.5, float(a.secs) * 0.3)
 	var points := 8.0 + 5.0 * float(a.level)
 	menu.labor(name_, float(a.secs) * lerpf(1.0, 0.55, level / 10.0), func():
 		var good := randf() < odds
