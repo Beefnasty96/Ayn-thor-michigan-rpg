@@ -6,7 +6,7 @@ extends Node
 const FILE := "user://things.dat"
 const VERSION := 1
 const EVERY := 30.0                  ## seconds
-const CAR := ["parts", "quality", "fuel", "charge", "locked", "key_at", "key_in", "wired", "rust", "dust", "blood", "dents", "trunk", "glove", "learned"]
+const CAR := ["parts", "quality", "fuel", "charge", "locked", "key_at", "key_in", "wired", "rust", "dust", "blood", "dents", "trunk", "glove", "learned", "open"]
 
 var file := FILE
 var main: Node

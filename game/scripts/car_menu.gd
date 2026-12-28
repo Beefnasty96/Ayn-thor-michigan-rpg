@@ -108,7 +108,17 @@ func offers() -> Array:
 			list.append(["hotwire", "Hotwire it   %d%%" % roundi(CarState.chance(level(), HOTWIRE_LEVEL) * 100.0)])
 		list.append(["glove", "Look in the glove box"])
 		list.append(["lights", "Lights off" if car.lights else "Lights on"])
+		if car.has_hatch():
+			list.append(["back", "Go in the back"])
 		list.append(["out", "Get out"])
+		return [list, note]
+	var move := ["shut", "Shut the back" if s.has("trunk") else "Pull the ramp in"] if s.open else ["raise", "Open the back" if s.has("trunk") else "Put the ramp out"]
+	if car.aboard(player.global_position + Vector3.UP * 0.3):
+		list.append(move)
+		if car.has_hatch():
+			list.append(["in", "Sit at the wheel"])
+		list.append(["trunk", "Look through the cargo"])
+		list.append(["lights", "Lights off" if car.lights else "Lights on"])
 		return [list, note]
 	var open_ := _way_in(s)
 	if open_:
@@ -117,7 +127,12 @@ func offers() -> Array:
 		note = "Locked. The key may be in the house." if s.key_at == "house" and cars.records[s.id].home != "" else "Locked, and no key in sight."
 		list.append(["smash", "Smash the driver's window"])
 	var bed: bool = CarCatalog.shape(s.kind).form == "pickup"
-	if open_ or bed or not s.has("trunk"):
+	if car.roomy:
+		if open_ or car.gapes():
+			list.append(move)
+		if car.gapes():
+			list.append(["trunk", "Look through the cargo"])
+	elif open_ or bed or not s.has("trunk"):
 		list.append(["trunk", "Look at the bed" if bed else "Open the trunk" if CarCatalog.shape(s.kind).form == "sedan" else "Open the back"])
 	list.append(["work", "Mechanics"])
 	if pumps != null and s.has("gas_tank") and s.fuel < tank() - 0.1:
@@ -221,6 +236,20 @@ func pick(id: String) -> void:
 			player.get_on(c)
 		"out":
 			player.get_off()
+		"back":
+			c.settle()
+			player.get_off(c.standing_room())
+		"raise":
+			if s.locked and not c.aboard(player.global_position + Vector3.UP * 0.3):
+				s.locked = false
+				bullets.noise("latch", c.global_position + Vector3.UP, -6.0)
+			c.open_back(true)
+		"shut":
+			var why := c.why_open()
+			if why != "":
+				say(why)
+			else:
+				c.open_back(false)
 		"smash":
 			# With what is in the hands, or else a fist.
 			var swung: bool = player.axe != null and player.axe.out and player.axe.swing("axe_swing")
@@ -234,10 +263,11 @@ func pick(id: String) -> void:
 				cars.changed(s.id))
 		"trunk":
 			var boxy := CarCatalog.shape(s.kind).form as String
-			c.swing("trunk", true)
+			if not c.roomy:
+				c.swing("trunk", true)
 			_in_trunk = true
 			car = c
-			_search("%s of the %s" % ["Bed" if boxy == "pickup" else "Trunk" if boxy == "sedan" else "Back", _short(c.title)], s.info().trunk, "trunk", s.trunk)
+			_search("%s of the %s" % ["Cargo" if c.roomy else "Bed" if boxy == "pickup" else "Trunk" if boxy == "sedan" else "Back", _short(c.title)], s.info().trunk, "trunk", s.trunk)
 		"glove":
 			car = c
 			_in_trunk = true

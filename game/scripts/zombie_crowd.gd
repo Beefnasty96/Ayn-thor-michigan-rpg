@@ -72,6 +72,8 @@ func _physics_process(delta: float) -> void:
 		return
 	paths.space = player.get_world_3d().direct_space_state
 	_look_at_player(delta)
+	if shelter == null and player.vehicle == null:
+		shelter = Car.shut_in(player)        # hidden in the back of a truck
 	_cells_timer -= delta
 	if _cells_timer <= 0.0:
 		_cells_timer = 0.15
@@ -316,6 +318,8 @@ func shelter_open(at: Vector3) -> bool:
 
 ## The window it can get at from there, or "" if that one is broken.
 static func _window_of(c: Car, at: Vector3) -> String:
+	if c.roomy:
+		return c.barrier(at)
 	var p := c.to_local(at)
 	var part := ("win_f" if p.z < 0.25 else "win_r") + ("l" if p.x < 0.0 else "r")
 	if not c.state.parts.has(part):
@@ -339,6 +343,13 @@ func blow_on(m: ZombieMind, g: Dictionary) -> void:
 	if g.type == "car":
 		var c: Car = g.car as Car
 		var part := _window_of(c, m.z.global_position) if c != null else ""
+		if part == "trunk":
+			if "part" in c.state.hurt(part, strong * 100.0 / BANGS.bay):
+				c.give_in()
+				bullets.noise("wall", at, 3.0)
+				get_tree().call_group("ears", "hear", at, 0.25)
+				broke.append("back")
+			return
 		if part != "" and c.state.hurt(part, strong * 100.0 / BANGS.car).has("glass"):
 			bullets.noise("glass", at, 0.0)
 			get_tree().call_group("ears", "hear", at, 0.25)

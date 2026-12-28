@@ -6,10 +6,13 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --cars=kinds            every kind: top speed, brakes, turning
 ##   godot --headless --fixed-fps 60 -- --cars=work             mechanics, hotwiring, siphoning, trunk
 ##   godot --headless --fixed-fps 60 -- --cars=parts            how well parts are made: how common, what it does, from one car into another, saving
+##   godot --headless --fixed-fps 60 -- --cars=back [--kinds=u_howl,upset]     up the ramp into the back of every delivery truck, and shut in there
+##   godot --headless --fixed-fps 60 -- --cars=base            the same as a home: seats to back, load, zombies at the door, asleep and awake, saving
+##   godot --headless --fixed-fps 60 -- --cars=siege                 zombies around a truck one hides in, and up its ramp
 ##   godot --headless --fixed-fps 60 -- --cars=house            the key of a car in the house it stands at
 ##   godot --headless --fixed-fps 60 -- --cars=pump --at=...    gas from a pump, into a can and into a car
 ##   godot --headless --fixed-fps 60 -- --cars=wild             off the road, into water, bullets, tipped over
-##   godot -- --cars=views --shot=out.jpg --what=lot,drive,curb,road,pump,seat,window,menu     pictures
+##   godot -- --cars=views --shot=out.jpg --what=lot,drive,curb,road,pump,seat,window,menu,trucks,ramp,hold,loft,door,hatch,cab,cargo     pictures
 
 var main: Node3D
 var player: Player
@@ -32,6 +35,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 		"kinds": await _kinds(args.get("kinds", ""))
 		"work": await _work()
 		"parts": await _parts()
+		"back": await _back(args.get("kinds", ""))
+		"base": await _base()
+		"siege": await _siege()
 		"house": await _house()
 		"pump": await _pump()
 		"wild": await _wild()
@@ -259,7 +265,7 @@ func _kinds(only: String) -> void:
 			await get_tree().physics_frame
 			worst = maxf(worst, _tilt(c))
 		var turned := absf(rad_to_deg(angle_difference(yaw, c.heading())))
-		_check(kind, t30 < 9.0 and worst < 25.0 and turned > 25.0, "0-30 %.1f s, %.0f mph after %.1f s, to 27 mph in %.1f s %.0f m, turned %.0f deg, worst tilt %.0f, wheels at %s, fuel %.1f" % [t30, top / CarCatalog.MPH, t30 + t, stop,
+		_check(kind, t30 < 9.0 and worst < 25.0 and turned > (25.0 if c.long < 7.0 else 18.0), "0-30 %.1f s, %.0f mph after %.1f s, to 27 mph in %.1f s %.0f m, turned %.0f deg, worst tilt %.0f, wheels at %s, fuel %.1f" % [t30, top / CarCatalog.MPH, t30 + t, stop,
 			brake_from.distance_to(streamer.to_world(c.global_position)), turned, worst, sag, c.state.fuel])
 		player.auto_move = Vector2.ZERO
 		player.get_off()
@@ -541,6 +547,215 @@ func _parts() -> void:
 	keep.file = file
 
 
+## Behind a truck, looking at its door.
+func _behind(c: Car, far := 4.2) -> void:
+	player.velocity = Vector3.ZERO
+	var p := c.to_global(Vector3(0.0, 0.0, c.long * 0.5 + far))
+	var g := streamer.surface_at(streamer.to_world(p), INF)
+	player.global_position = Vector3(p.x, float(g[0]) + 0.1 if not g.is_empty() else p.y, p.z)
+	player.set_look(c.heading(), -0.1)
+
+
+func _take_away(c: Car) -> void:
+	cars.live.erase(c.state.id)
+	cars._remove(c.state.id)
+	c.queue_free()
+	await _wait(0.1)
+
+
+func _back(only: String) -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var road := _road(60.0)
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	for kind: String in CarCatalog.ALL:
+		if not CarCatalog.walk_in(kind) or only != "" and not kind in only.split(","):
+			continue
+		var c := _put(kind, road[0] + d * 30.0, d)
+		if c == null:
+			_check(kind, false, "no room")
+			continue
+		_behind(c)
+		await _wait(0.3)
+		var floor_y := c.hold.position.y
+		# Shut: it is a wall.
+		await _hold(Vector2(0, -1), 1.6)
+		var outside := not c.aboard(player.global_position + Vector3.UP * 0.3)
+		player.auto_move = Vector2.ZERO
+		_behind(c)
+		await _wait(0.2)
+		c.open_back(true)
+		await _wait(1.2)
+		var slope := rad_to_deg(absf(c._ramp.rotation.x)) if c._ramp != null else -1.0
+		_behind(c)
+		var t := await _until(func(): return c.to_local(player.global_position).z < c.long * 0.5 - 1.4, Vector2(0, -1), 5.0)
+		var up := c.to_local(player.global_position)
+		var inside := c.aboard(player.global_position + Vector3.UP * 0.3) and absf(up.y - floor_y) < 0.06
+		# To the front, and against the walls.
+		await _hold(Vector2(0, -1), 2.2)
+		var front := c.to_local(player.global_position)
+		await _hold(Vector2(1, 0), 0.8)
+		await _hold(Vector2(-1, 0), 1.0)
+		var held := c.aboard(player.global_position + Vector3.UP * 0.3)
+		player.auto_move = Vector2.ZERO
+		player.global_position = c.to_global(Vector3(0, floor_y + 0.05, c.hold.position.z + c.hold.size.z * 0.5))
+		_check(kind + ": shuts", c.why_open() == "", c.why_open())
+		c.open_back(false)
+		await _wait(1.2)
+		player.set_look(c.heading() + PI, 0.0)
+		await _hold(Vector2(0, -1), 2.0)
+		var kept := c.aboard(player.global_position + Vector3.UP * 0.3) and Car.shut_in(player) == c and c._ramp == null
+		player.auto_move = Vector2.ZERO
+		_check(kind, outside and inside and held and kept and front.z < c.hold.position.z + 0.6, "door holds %s, up the ramp of %.0f degrees in %.1f s at %s, front %.2f of %.2f, stays in %s, shut in %s" % [outside, slope, t, up, front.z, c.hold.position.z, held, kept])
+		# How far down the street is on all sides: the floor may not be in the ground.
+		await _take_away(c)
+
+
+func _base() -> void:
+	cars.no_gift = true
+	await _wait(1.0)
+	var road := _road(100.0)
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	var menu: CarMenu = main.car_menu
+	# A van with a door from the seats to the back.
+	var c := _put("upset", road[0] + d * 15.0, d)
+	_beside(c)
+	await _wait(0.2)
+	await _press(JOY_BUTTON_X)
+	_check("menu beside it", menu.is_open() and menu.choices.any(func(e): return e[0] == "raise") and not menu.choices.any(func(e): return e[0] == "trunk"), str(menu.choices))
+	await _choose("in")
+	await _wait(0.3)
+	_check("at the wheel", player.vehicle == c)
+	await _press(JOY_BUTTON_Y)
+	await _wait(1.5)
+	await _until(func(): return c.speed > 9.0, Vector2(0, -1), 12.0)
+	await _until(func(): return absf(c.speed) < 0.4, Vector2(0, 1), 6.0)
+	player.auto_move = Vector2.ZERO
+	await _wait(0.5)
+	await _press(JOY_BUTTON_B)
+	await _choose("back")
+	await _wait(0.5)
+	_check("from the seat to the back", player.vehicle == null and c.aboard(player.global_position + Vector3.UP * 0.3) and Car.shut_in(player) == c, str(c.to_local(player.global_position)))
+	await _press(JOY_BUTTON_X)
+	_check("menu in there", menu.is_open() and menu.choices.any(func(e): return e[0] == "in") and menu.choices.any(func(e): return e[0] == "trunk"), str(menu.choices))
+	await _choose("raise")
+	c.stop_engine()
+	await _wait(1.4)
+	_check("opened from inside", c.state.open and c._gate.disabled and c._ramp != null and c.state.shows()[1].r == 2.0, str(c.state.shows()[1]))
+	# Down the ramp and up again.
+	player.set_look(c.heading() + PI, -0.1)
+	await _until(func(): return c.to_local(player.global_position).z > c.long * 0.5 + 2.6, Vector2(0, -1), 5.0)
+	player.auto_move = Vector2.ZERO
+	await _wait(0.2)
+	_check("down the ramp", absf(c.to_local(player.global_position).y) < 0.35, str(c.to_local(player.global_position)))
+	# Far away it sleeps, open, and is there again when one comes back.
+	var id := c.state.id
+	var home := player.global_position
+	var there := streamer.to_world(home)
+	player.global_position = home + Vector3(d.x, 0.0, -d.y) * 30.0 + Vector3.UP
+	await _wait(1.0)
+	_check("stays real as long as one can look into it", cars.live.has(id))
+	player.global_position = home + Vector3(d.x, 0.0, -d.y) * 75.0 + Vector3.UP
+	await _wait(1.0)
+	_check("sleeps far away", not cars.live.has(id) and cars._open.has(id))
+	player.global_position = streamer.to_scene(there, home.y + 0.1)
+	await _wait(1.5)
+	c = cars.live.get(id)
+	_check("open when one comes back", c != null and c.state.open and c._ramp != null and c._gate.disabled)
+	if c == null:
+		return
+	# Kept on the disk.
+	var out: Array = main.kept._cars().filter(func(e): return e.id == id)
+	_check("saved open", out.size() == 1 and out[0].state.get("open", false))
+	# A load is felt, and driving off shuts it.
+	var light := c.mass
+	for _n in 60:
+		c.state.trunk.append(Items.make("battery", {"class": CarCatalog.HEAVY, "cond": 90}))
+	c.refresh()
+	_check("a load weighs", c.mass > light + 500.0, "%.0f kg, then %.0f" % [light, c.mass])
+	player.get_on(c)
+	await _wait(1.5)
+	_check("shut before it drives", not c.state.open and not c._gate.disabled and c._ramp == null)
+	player.get_off()
+	await _wait(0.8)
+	# Broken in.
+	c.settle()
+	player.global_position = c.standing_room()
+	await _wait(0.2)
+	_check("shut in", Car.shut_in(player) == c and c.barrier(c.to_global(Vector3(0, 0, c.long * 0.5 + 0.5))) == "trunk" and c.barrier(c.to_global(Vector3(c.half + 0.5, 0, 0))) == "wall")
+	c.give_in()
+	await _wait(1.4)
+	_check("beaten open", c.gapes() and Car.shut_in(player) == null and c.why_open() != "", c.why_open())
+	player.auto_move = Vector2.ZERO
+
+
+func _zombie(at: Vector3, turn: float) -> ZombieShow:
+	var z := ZombieShow.new()
+	main.add_child(z)
+	z.setup(streamer, "zombie_man")
+	z.stand(at, turn)
+	return z
+
+
+func _siege() -> void:
+	cars.no_gift = true
+	var crowd: ZombieCrowd = main.crowd
+	crowd.live = true
+	player.health.safe = true
+	await _wait(1.0)
+	var road := _road(60.0)
+	var d: Vector2 = road[1]
+	_sweep(road[0], d, road[2])
+	var c := _put("u_howl", road[0] + d * 30.0, d)
+	player.global_position = c.standing_room()
+	player.set_look(c.heading() + PI, 0.0)
+	c.open_back(true)
+	await _wait(1.5)
+	# Open: they come up the ramp.
+	var all: Array[ZombieShow] = []
+	for k in 3:
+		var p := c.to_global(Vector3((k - 1) * 1.2, 0.1, c.long * 0.5 + 6.0 + k))
+		all.append(_zombie(p, c.heading()))
+	for z in all:
+		z.mind.notice()
+	var t := await _until(func(): return all.any(func(z): return c.aboard(z.global_position + Vector3.UP * 0.3)), Vector2.ZERO, 25.0)
+	_check("they come up the ramp", t < 25.0, "%.1f s, at %s" % [t, all.map(func(z): return c.to_local(z.global_position))])
+	for z in all:
+		z.queue_free()
+	await _wait(0.2)
+	# Shut: they bang on it, first in vain.
+	c.open_back(false)
+	await _wait(1.2)
+	all.clear()
+	for k in 6:
+		var p := c.to_global(Vector3((k % 3 - 1) * 0.9, 0.1, c.long * 0.5 + 1.2 + k * 0.4) if k < 4 else Vector3((c.half + 1.0) * (1.0 if k == 4 else -1.0), 0.1, 0.0))
+		all.append(_zombie(p, c.heading()))
+	for z in all:
+		z.mind.goal = player.global_position
+		z.mind.notice()
+	var was: float = c.state.parts.trunk
+	await _wait(6.0)
+	var bangs := all.filter(func(z): return z.mind.state == ZombieMind.THUMP).size()
+	_check("they bang on the truck", bangs >= 2 and not c.state.open and c.state.parts.trunk < was, "%d of them, the door from %.0f to %.0f" % [bangs, was, c.state.parts.trunk])
+	_check("nobody gets in", not all.any(func(z): return c.aboard(z.global_position + Vector3.UP * 0.3)), str(all.map(func(z): return c.to_local(z.global_position))))
+	var glass := 0
+	for w: String in CarState.GLASS:
+		glass += int(c.state.has(w))
+	c.state.parts.trunk = 3.0
+	for z in all:
+		z.mind.seen = crowd.time
+		z.mind._until = crowd.time + 40.0
+	t = await _until(func(): return c.state.open, Vector2.ZERO, 30.0)
+	_check("in the end it gives in", c.state.open and c.state.good("trunk") <= 0.0, "%.1f s" % t)
+	_check("and the windows are whole", glass == 3, str(glass))
+	t = await _until(func(): return all.any(func(z): return c.aboard(z.global_position + Vector3.UP * 0.3)), Vector2.ZERO, 25.0)
+	_check("then they come in", t < 25.0, "%.1f s" % t)
+	for z in all:
+		z.queue_free()
+
+
 func _house() -> void:
 	cars.no_gift = true
 	await _wait(1.0)
@@ -761,6 +976,64 @@ func _views(what: PackedStringArray) -> void:
 				player.set_flying(true)
 				await _look_from(cam, w, Vector3(9.0, 2.4, -13.0), 1.6)
 				await _save(v)
+			"trucks":
+				# All with a back one can walk into, one behind the other along a road, in two pictures.
+				var road := _road(100.0)
+				var d: Vector2 = road[1]
+				_sweep(road[0], d, road[2])
+				await _look_from(cam, road[0] + d * 30.0, Vector3(6, 3, 6))
+				var kinds := CarCatalog.ALL.keys().filter(func(k): return CarCatalog.walk_in(k))
+				for half: Array in [kinds.slice(0, 5), kinds.slice(5)]:
+					var made := []
+					var at := 12.0
+					for kind: String in half:
+						var long: float = CarCatalog.shape(kind).long
+						made.append(_put(kind, road[0] + d * (at + long * 0.5), (-d).rotated(0.16)))
+						at += long + 1.1
+					await _look_from(cam, road[0] + d * at * 0.42, Vector3(-d.x * 13.0 + d.y * 10.5, 4.4, -d.y * 13.0 - d.x * 10.5), 1.4)
+					await _save("trucks%d" % int(half.has(kinds[-1])))
+					for c: Car in made:
+						if c != null:
+							await _take_away(c)
+			"ramp", "hold", "loft", "door", "hatch", "cab", "cargo", "load":
+				var kind: String = {"hold": "u_howl_big", "loft": "u_howl", "ramp": "u_howl", "door": "scamazon", "hatch": "upset", "cab": "u_howl_big", "cargo": "u_howl", "load": "blunder"}[v]
+				var road := _road()
+				_sweep(road[0], road[1], road[2])
+				await _look_from(cam, road[0] + road[1] * 30.0, Vector3(6, 2, 6))
+				var c := _put(kind, road[0] + road[1] * 30.0, road[1])
+				player.set_flying(false)
+				player.set_third_person(false)
+				player.camera.make_current()
+				if v == "cab":
+					player.get_on(c)
+					await _wait(0.6)
+				else:
+					c.open_back(true)
+					await _wait(1.4)
+					var room := c.hold
+					var stand := Vector3(0.5, room.position.y + 0.05, room.position.z + 0.8)
+					var turn := PI - 0.12
+					if v in ["loft", "hatch"]:
+						stand = Vector3(-0.3, room.position.y + 0.05, room.position.z + 3.0)
+						turn = 0.0
+					elif v in ["ramp", "door"]:
+						stand = Vector3(1.9, 0.1, c.long * 0.5 + 4.6)
+						turn = 0.36
+					elif v == "cargo":
+						stand = Vector3(0.0, 0.1, c.long * 0.5 + 3.4)
+						turn = 0.0
+					player.global_position = c.to_global(stand)
+					player.set_look(c.heading() + turn, 0.10 if v == "loft" else -0.05)
+					if v == "cargo":
+						await _press(JOY_BUTTON_X)
+					await _wait(0.5)
+				await _save(v)
+				if v == "cargo":
+					main.car_menu.stop()
+				if player.vehicle != null:
+					player.get_off()
+				player.camera.clear_current()
+				await _take_away(c)
 			"third", "seat", "menu", "window", "trunk", "work":
 				player.set_flying(false)
 				var c: Car = null
