@@ -29,7 +29,7 @@ const KINDS := {
 	"optics": ["gp_optics", "gp_hunt", "gp_knives", "riot_helmet", "police_radio", "handcuffs", "shortwave_radio"],
 	"meds": ["g_meds", "hp_supplies", "hp_drugs", "hp_blood", "pill_bottle", "medical_supplies", "medicine_vial", "iv_bag", "blood_bag"],
 	"water": ["g_water", "water_bottle", "water_jug", "ice"],
-	"food": ["pantry", "snacks", "g_cereal", "g_cans", "g_chips", "g_candy", "g_bread", "g_jars", "g_pasta", "g_coffee", "g_baby", "g_milk", "g_dairy", "g_meat", "g_deli", "g_frozen",
+	"food": ["pantry", "snacks", "g_cereal", "g_cans", "g_chips", "g_candy", "g_bread", "g_jars", "g_pasta", "preps", "food_bucket", "bucket_rice", "bucket_beans", "bucket_wheat", "bucket_pasta", "bucket_oats", "g_coffee", "g_baby", "g_milk", "g_dairy", "g_meat", "g_deli", "g_frozen",
 		"p_apples", "p_oranges", "p_lemons", "p_potatoes", "p_greens", "p_bananas", "p_tomatoes", "p_carrots", "p_peppers", "p_cucumbers", "p_corn", "p_squash", "p_roots", "p_pears", "p_peaches",
 		"p_berries", "p_grapes", "p_melons", "g_jerky", "popcorn", "big_cans", "ice_cream_bars", "big_can", "ration_carton", "canned_jar", "jar_peaches", "jar_tomatoes", "jar_beans",
 		"jar_beets", "jar_cherries", "jar_kraut", "jar_carrots", "fruit", "apple", "orange", "pear", "lemon", "peach", "tomato",
@@ -44,7 +44,7 @@ const KINDS := {
 	"valuables": ["gp_rings", "gp_watches", "gp_coins", "cash_bundle"],
 	"clothes": ["hung_clothes", "folded", "g_shoes", "g_sports", "pd_uniforms", "hung_shirt", "folded_clothes", "coat", "shirt", "fire_coat", "fire_boots", "fire_helmet", "dress_shoes", "sports_shoes", "handbag",
 		"comforter", "gear_bag"],
-	"house": ["g_pets", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
+	"house": ["g_pets", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "camping", "saucepan", "cast_skillet", "frying_pan", "dutch_oven", "kettle", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
 	"leisure": ["g_toys", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "plush_toy", "guitar", "jersey"],
 }
 

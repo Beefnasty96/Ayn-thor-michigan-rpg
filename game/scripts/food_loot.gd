@@ -13,7 +13,14 @@ const MINI := {"soda_can": 1.5, "beer_bottle": 0.8, "water_small": 1.0, "yogurt"
 const FREEZER := {"frozen_pizza": 0.9, "frozen_vegetables": 0.8, "frozen_dinner": 1.0, "ice_cream": 0.5, "fish_sticks": 0.4, "ground_beef": 0.5, "chicken": 0.5, "pork_chops": 0.2, "ice_cream_bar": 0.6, "steak": 0.2}
 ## Also in pantries and cupboards, next to what the row "pantry" of ItemKinds.GOODS says.
 const DRY := {"chips": 0.4, "cookies": 0.4, "peanut_butter": 0.5, "jam": 0.2, "bread": 0.5, "sugar": 0.3, "mac_cheese": 0.6, "oatmeal": 0.3, "candy_bar": 0.3, "tea": 0.2, "coffee": 0.3, "potato": 0.9, "onion": 0.6,
-	"garlic": 0.2, "sweet_potato": 0.3, "bagels": 0.2, "popcorn_bag": 0.2, "pretzels": 0.2, "can_condensed_milk": 0.15}
+	"garlic": 0.2, "sweet_potato": 0.3, "spaghetti": 0.5, "macaroni": 0.3, "penne": 0.3, "egg_noodles": 0.2, "ramen": 0.9, "cup_noodles": 0.3, "rice_jasmine": 0.2, "rice_brown": 0.2, "rice_instant": 0.2, "rice_mix": 0.3,
+	"rice_pouch": 0.2, "lentils": 0.1, "dry_beans": 0.2, "honey": 0.2, "bagels": 0.2, "popcorn_bag": 0.2, "pretzels": 0.2, "can_condensed_milk": 0.15}
+## Seven homes in a hundred had somebody who was ready for this: in their basements, garages and closets.
+const READY := 7
+const PREPPER := ["shelving", "shelves", "tote", "box", "closet", "locker", "trunk", "chest", "cabinet", "pantry"]
+## In the cabinets with the dishes and under the stove.
+const POTS := {"pot": 0.45, "saucepan": 0.45, "frying_pan": 0.40, "cast_skillet": 0.22, "stock_pot": 0.15, "dutch_oven": 0.12, "wok": 0.10, "griddle": 0.06, "pressure_cooker": 0.07, "kettle": 0.10, "baking_dish": 0.25}
+const OVEN := {"baking_sheet": 0.60, "roasting_pan": 0.30, "baking_dish": 0.20, "cast_skillet": 0.25, "frying_pan": 0.25, "griddle": 0.10}
 const KEEP_OUT := ["morgue", "blood", "lab", "medicine", "vaccine", "specimen"]
 
 
@@ -26,6 +33,10 @@ static func put_in(c: Dictionary, list: Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(c.key) + "/food")
 	var much := left_in(c)
+	_ready(rng.seed, c, n, room, much, list)
+	if room in ["kitchen", ""] and (n.ends_with("stove") or n == "slide-in range") and not n.contains("cabinet"):
+		_some(rng, c, list, OVEN, lerpf(0.6, 1.0, much))
+		return
 	var cans := 0
 	var from := {}
 	var times := 0.0
@@ -60,17 +71,41 @@ static func put_in(c: Dictionary, list: Array) -> void:
 			from = DRY
 			times = 0.25
 			cans = rng.randi_range(1, 7)
+		else:
+			_some(rng, c, list, POTS, lerpf(0.6, 1.0, much))
+			return
 	else:
 		return
 	for id: String in from:
 		var most: float = from[id] * times * much
 		var some := int(most) + int(rng.randf() < fmod(most, 1.0))
-		if most < 1.0 and some > 0 and id in ["carrot", "soda_can", "beer_bottle", "potato", "apple", "yogurt", "onion"]:
+		if most < 1.0 and some > 0 and id in ["carrot", "soda_can", "beer_bottle", "potato", "apple", "yogurt", "onion", "ramen"]:
 			some = rng.randi_range(1, 5)
 		for _k in some:
 			_put(c, list, id, rng)
 	for _k in roundi(cans * much * rng.randf_range(0.8, 1.2)):
 		_put(c, list, ItemKinds.one_of("pantry", rng), rng)
+
+
+static func _some(rng: RandomNumberGenerator, c: Dictionary, list: Array, from: Dictionary, much: float) -> void:
+	for id: String in from:
+		if rng.randf() < float(from[id]) * much:
+			_put(c, list, id, rng)
+
+
+## Supplies for bad times: in bunkers, and in the homes of a few.
+static func _ready(seed_: int, c: Dictionary, n: String, room: String, much: float, list: Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_ + 1
+	var some := 0
+	if room.begins_with("bk_"):
+		some = rng.randi_range(4, 10) if n.contains("rations") else rng.randi_range(0, 5) if PREPPER.any(func(w): return n.contains(w)) else 0
+	elif (room.begins_with("cl_") or room in ["garage", "closet", "storage", "kitchen", "shed"]) and posmod(hash(String(c.key).get_slice("/", 0) + "/ready"), 100) < READY and PREPPER.any(func(w): return n.contains(w)):
+		some = roundi(rng.randi_range(2, 9) * lerpf(0.4, 1.0, much))
+	for _k in some:
+		_put(c, list, ItemKinds.one_of("preps", rng), rng)
+	if some > 2 and rng.randf() < 0.35:
+		_put(c, list, ItemKinds.one_of("camping", rng), rng)
 
 
 ## A can opener or a knife is what everybody needs now: not all of them are gone.

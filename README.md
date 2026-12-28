@@ -1078,7 +1078,7 @@ and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of 
 What you eat is counted in calories, as in reality, and so is all you do. Hunger runs in real time, and weight comes and goes
 ten times faster than in reality.
 
-* **Food** (`foods.gd`). 207 kinds with weight, calories and portions as in reality: 61 of them in cans, and 47 fresh
+* **Food** (`foods.gd`). More than 280 kinds with weight, calories and portions as in reality: some 75 of them in cans, 24 packs of pasta, noodles, rice and beans, and 47 fresh
   vegetables and fruits that have a model of their own (`_look_veg` in `item_maker.gd`). Shelves, produce stands and crates of the
   stores hold them, and in kitchens the refrigerators, freezers, pantries, cupboards and potato bins (`food_loot.gd`), fewer
   where others have been before. The lists show the calories of all food.
@@ -1086,6 +1086,12 @@ ten times faster than in reality.
   a few seconds. A stomach holds 3.5 lb of food. Raw meat, dough and the like have to be cooked first, which can't be done yet.
 * **Cans** need a can opener (3 seconds) or a knife (8 seconds). A knife slips 15 times in 100 and cuts the left hand, unless a glove
   stops it. Half of the kitchens' drawers have an opener, a few more a knife.
+* **MREs** come in twelve menus of 1,050 to 1,350 calories. R3 opens one: then its parts are there instead, the meal, crackers with cheese or peanut
+  butter, something sweet (`Foods.PACKS`). A case has one of each menu. Buckets of emergency meals and cases of instant noodles open the same way.
+* **Prepper food** (the row `preps` in `item_kinds.gd`): freeze dried meals, big cans with 25 years of shelf life, ration bars, crackers, and buckets
+  of rice, beans, wheat, oats and macaroni. In bunkers, in the basements, garages and closets of 7 homes in 100, at gun stores and among sporting goods.
+* **Pots and pans** (`ItemKinds.COOKWARE`): 16 kinds, on stoves and in kitchens, in stores, camping pots in bunkers and gun stores. The lists say what each is for:
+  a stove, an oven or an open fire; the game doesn't cook yet. Dry pasta, rice, beans and flour wait for that.
 * **Fresh food spoils**, ten times faster than in reality: a tomato is rotten after a day or two of play, a potato keeps for more than a week.
   A shut can keeps forever, an open one some hours. Rotten and raw food make you sick; the first press only warns.
   Only time in the game counts (`Foods.clock`, kept in `things.dat`).
@@ -1097,7 +1103,7 @@ ten times faster than in reality.
   how much you weigh. Who never eats dies after some twelve days of play.
 
 Automated checks (`food_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--food=rules` or `--food=1`.
-Pictures: `--food=sheet`, `--food=body` or `--food=views` with `--shot=out.png`, without `--headless`.
+Pictures: `--food=sheet [--only=mre,preps,pasta,pots]`, `--food=body` or `--food=views` with `--shot=out.png`, without `--headless`.
 
 ## Moving furniture, and a truck as a base
 

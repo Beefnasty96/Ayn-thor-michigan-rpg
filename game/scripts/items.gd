@@ -120,6 +120,8 @@ static func title(it: Dictionary) -> String:
 		n = "Key: %s" % it.title
 	elif it.has("title"):
 		n = it.title
+	elif Foods.PACKS.has(it.id) and Foods.menu(it)[0] != "":
+		n = "%s, %s" % [n, Foods.menu(it)[0]]
 	elif it.has("oz") and ItemKinds.VESSELS.has(it.id):
 		# A bottle of soda with something else in it, or nothing, is only a bottle.
 		var v: Array = ItemKinds.VESSELS[it.id]

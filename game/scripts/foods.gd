@@ -22,7 +22,7 @@ const OUNCE := 29.6                  ## grams of a fluid ounce
 
 ## The foods ItemKinds has: [grams one can eat, calories per 100 grams, portions, days it keeps (0: for years), kind].
 ## kind: "c" a can, needs a can opener or a knife, "j" a jar: both keep for years, and the days count from when it is opened;
-## "r" raw meat or eggs, "x" has to be cooked first, "d" to drink.
+## "r" raw meat or eggs, "x" has to be cooked first, "d" to drink, "k" a pack of several foods, see PACKS.
 const FOOD := {
 	# Cans and jars.
 	"canned_soup": [390, 47, 2, 3, "c"], "canned_beans": [440, 105, 2, 3, "c"], "canned_corn": [400, 64, 2, 3, "c"], "canned_tuna": [142, 116, 1, 3, "c"],
@@ -32,7 +32,7 @@ const FOOD := {
 	# Dry.
 	"cereal": [510, 384, 10, 0, ""], "crackers": [400, 418, 8, 0, ""], "oatmeal": [510, 371, 10, 0, ""], "chips": [130, 532, 3, 0, ""], "pretzels": [260, 384, 5, 0, ""],
 	"popcorn_bag": [170, 498, 4, 0, ""], "candy_bar": [45, 535, 1, 0, ""], "candy_bag": [215, 394, 5, 0, ""], "gum": [35, 268, 1, 0, ""], "cookies": [260, 480, 6, 0, ""],
-	"jerky": [105, 410, 3, 0, ""], "sugar": [1800, 387, 60, 0, ""], "pet_food_bag": [6700, 350, 60, 0, ""], "ration_carton": [7900, 192, 36, 0, ""],
+	"jerky": [105, 410, 3, 0, ""], "sugar": [1800, 387, 60, 0, ""], "pet_food_bag": [6700, 350, 60, 0, ""], "ration_carton": [7440, 0, 1, 0, "k"],
 	"gummies": [80, 396, 4, 0, ""], "weed_brownie": [80, 405, 1, 10, ""], "weed_chocolate": [85, 535, 4, 0, ""], "taco_shell": [26, 476, 1, 0, ""],
 	"shell_carton": [5100, 476, 100, 0, ""], "sauce_packet": [12, 109, 1, 0, ""],
 	"pasta": [454, 371, 4, 0, "x"], "rice": [900, 370, 10, 0, "x"], "flour": [2250, 364, 20, 0, "x"], "mac_cheese": [206, 360, 2, 0, "x"], "cocoa": [330, 228, 10, 0, "x"],
@@ -67,6 +67,8 @@ const BROWN := Color(0.40, 0.25, 0.15)
 const PURPLE := Color(0.42, 0.20, 0.46)
 const TEAL := Color(0.10, 0.44, 0.46)
 const PINK := Color(0.86, 0.46, 0.54)
+const ORANGE := Color(0.88, 0.44, 0.12)
+const TAN := Color(0.60, 0.48, 0.33)
 
 ## More canned goods, and what grows: [name, pounds, row of goods it belongs into, look (ItemMaker), then as in FOOD].
 ## The look of a can: ["tin", radius, height, depth if it isn't round, label, what is in it, what the label shows].
@@ -188,6 +190,111 @@ const MORE := {
 	"watermelon": ["Watermelon", 15.0, "p_melons", ["veg", 0.17, 0.125, 0, Color(0.24, 0.46, 0.20), "melon"], 4400, 30, 16, 20, ""],
 	"cantaloupe": ["Cantaloupe", 3.2, "p_melons", ["veg", 0.075, 0.075, 1, Color(0.80, 0.68, 0.44), "melon"], 750, 34, 4, 12, ""],
 	"fresh_pineapple": ["Pineapple", 3.3, "p_melons", ["veg", 0.058, 0.17, 0, Color(0.78, 0.54, 0.16), "pineapple"], 905, 50, 5, 8, ""],
+
+	# Pasta, noodles and rice.
+	"spaghetti": ["Box of spaghetti", 1.1, "g_pasta", ["pack", 0.075, 0.27, 0.045, BLUE, Color(0.94, 0.80, 0.46), "sticks"], 454, 371, 4, 0, "x"],
+	"penne": ["Bag of penne", 1.05, "g_pasta", ["pouch", 0.13, 0.22, 0.06, NAVY, Color(0.94, 0.80, 0.46), "grains"], 454, 371, 4, 0, "x"],
+	"macaroni": ["Box of macaroni", 1.1, "g_pasta", ["pack", 0.11, 0.18, 0.05, RED, Color(0.94, 0.80, 0.46), "rings"], 454, 371, 4, 0, "x"],
+	"rotini": ["Bag of rotini", 1.05, "g_pasta", ["pouch", 0.13, 0.22, 0.06, GREEN, Color(0.94, 0.80, 0.46), "grains"], 454, 371, 4, 0, "x"],
+	"bow_ties": ["Box of bow tie pasta", 1.1, "g_pasta", ["pack", 0.12, 0.2, 0.05, TEAL, Color(0.94, 0.80, 0.46), "bows"], 454, 371, 4, 0, "x"],
+	"fettuccine": ["Box of fettuccine", 1.1, "g_pasta", ["pack", 0.075, 0.27, 0.045, CREAM, Color(0.94, 0.80, 0.46), "sticks"], 454, 371, 4, 0, "x"],
+	"lasagna_noodles": ["Box of lasagna noodles", 1.1, "g_pasta", ["pack", 0.12, 0.27, 0.04, YELLOW, Color(0.90, 0.62, 0.30), "block"], 454, 371, 4, 0, "x"],
+	"egg_noodles": ["Bag of egg noodles", 0.8, "g_pasta", ["pouch", 0.18, 0.26, 0.09, YELLOW, Color(0.94, 0.80, 0.46), "sticks"], 340, 384, 4, 0, "x"],
+	"ramen": ["Pack of instant noodles", 0.2, "g_pasta", ["pouch", 0.13, 0.11, 0.03, ORANGE, Color(0.94, 0.80, 0.46), "sticks"], 85, 440, 1, 0, ""],
+	"cup_noodles": ["Cup of instant noodles", 0.18, "g_pasta", ["cup", 0.048, 0.105, 0, RED, Color(0.94, 0.80, 0.46), "bowl"], 64, 455, 1, 0, ""],
+	"ramen_case": ["Case of instant noodles", 2.6, "g_pasta", ["pack", 0.34, 0.13, 0.26, ORANGE, Color(0.94, 0.80, 0.46), "bowl"], 1020, 0, 1, 0, "k"],
+	"rice_brown": ["Bag of brown rice", 2.05, "g_pasta", ["pouch", 0.16, 0.22, 0.07, BROWN, Color(0.72, 0.54, 0.34), "grains"], 907, 367, 10, 0, "x"],
+	"rice_jasmine": ["Bag of jasmine rice", 2.05, "g_pasta", ["pouch", 0.16, 0.22, 0.07, GREEN, Color(0.95, 0.93, 0.86), "grains"], 907, 365, 10, 0, "x"],
+	"rice_basmati": ["Bag of basmati rice", 2.05, "g_pasta", ["pouch", 0.16, 0.22, 0.07, PURPLE, Color(0.95, 0.93, 0.86), "grains"], 907, 360, 10, 0, "x"],
+	"rice_wild": ["Bag of wild rice", 0.55, "g_pasta", ["pouch", 0.12, 0.17, 0.05, CREAM, Color(0.24, 0.16, 0.12), "grains"], 227, 357, 4, 0, "x"],
+	"rice_instant": ["Box of instant rice", 0.95, "g_pasta", ["pack", 0.14, 0.19, 0.055, RED, Color(0.95, 0.93, 0.86), "bowl"], 397, 375, 8, 0, "x"],
+	"rice_mix": ["Box of chicken flavored rice", 0.5, "g_pasta", ["pack", 0.12, 0.16, 0.035, ORANGE, Color(0.92, 0.76, 0.40), "bowl"], 196, 355, 3, 0, "x"],
+	"rice_pouch": ["Pouch of cooked rice", 0.6, "g_pasta", ["pouch", 0.14, 0.18, 0.035, BLUE, Color(0.95, 0.93, 0.86), "bowl"], 250, 150, 1, 0, ""],
+	"rice_sack": ["Big sack of rice", 20.3, "g_pasta", ["pouch", 0.36, 0.52, 0.15, CREAM, Color(0.74, 0.13, 0.10), "grains"], 9070, 365, 100, 0, "x"],
+	"lentils": ["Bag of lentils", 1.05, "g_pasta", ["pouch", 0.14, 0.18, 0.05, TEAL, Color(0.60, 0.44, 0.24), "grains"], 454, 352, 6, 0, "x"],
+	"dry_beans": ["Bag of dry beans", 2.05, "g_pasta", ["pouch", 0.16, 0.22, 0.07, NAVY, Color(0.80, 0.62, 0.46), "dots"], 907, 347, 12, 0, "x"],
+
+	# What preppers store: freeze dried meals, which can be eaten dry, ...
+	"fd_stew": ["Freeze dried beef stew", 0.36, "preps", ["pouch", 0.17, 0.22, 0.045, NAVY, Color(0.56, 0.28, 0.14), "bowl"], 135, 430, 2, 0, ""],
+	"fd_chili_mac": ["Freeze dried chili mac", 0.37, "preps", ["pouch", 0.17, 0.22, 0.045, RED, Color(0.80, 0.36, 0.14), "bowl"], 140, 420, 2, 0, ""],
+	"fd_lasagna": ["Freeze dried lasagna", 0.36, "preps", ["pouch", 0.17, 0.22, 0.045, GREEN, Color(0.84, 0.40, 0.18), "block"], 136, 450, 2, 0, ""],
+	"fd_chicken_rice": ["Freeze dried chicken and rice", 0.37, "preps", ["pouch", 0.17, 0.22, 0.045, YELLOW, Color(0.94, 0.86, 0.62), "bowl"], 142, 440, 2, 0, ""],
+	"fd_teriyaki": ["Freeze dried teriyaki chicken", 0.36, "preps", ["pouch", 0.17, 0.22, 0.045, TEAL, Color(0.52, 0.26, 0.12), "bowl"], 138, 410, 2, 0, ""],
+	"fd_eggs": ["Freeze dried eggs with bacon", 0.27, "preps", ["pouch", 0.17, 0.22, 0.045, BLUE, Color(0.96, 0.82, 0.34), "bowl"], 96, 540, 2, 0, ""],
+	"fd_granola": ["Granola with milk and blueberries", 0.35, "preps", ["pouch", 0.17, 0.22, 0.045, PURPLE, Color(0.74, 0.52, 0.28), "bowl"], 130, 460, 2, 0, ""],
+	"fd_ice_cream": ["Freeze dried ice cream sandwich", 0.1, "preps", ["pouch", 0.12, 0.1, 0.025, PINK, Color(0.40, 0.25, 0.15), "block"], 28, 500, 1, 0, ""],
+	# ... big cans, sealed for 25 years, ...
+	"bigcan_eggs": ["Big can of powdered eggs", 2.8, "preps", ["tin", 0.078, 0.175, 0, YELLOW, Color(0.97, 0.84, 0.36), "whole"], 1000, 592, 20, 90, "cx"],
+	"bigcan_milk": ["Big can of powdered milk", 4.3, "preps", ["tin", 0.078, 0.175, 0, BLUE, Color(0.95, 0.94, 0.90), "whole"], 1700, 362, 50, 90, "c"],
+	"bigcan_potatoes": ["Big can of potato flakes", 2.5, "preps", ["tin", 0.078, 0.175, 0, BROWN, Color(0.94, 0.88, 0.66), "leaf"], 850, 354, 24, 90, "cx"],
+	"bigcan_strawberries": ["Big can of freeze dried strawberries", 1.0, "preps", ["tin", 0.078, 0.175, 0, PINK, Color(0.80, 0.12, 0.14), "dots"], 200, 350, 10, 90, "c"],
+	"bigcan_beef": ["Big can of freeze dried beef", 2.5, "preps", ["tin", 0.078, 0.175, 0, RED, Color(0.46, 0.22, 0.14), "block"], 850, 480, 24, 90, "c"],
+	"bigcan_corn": ["Big can of freeze dried corn", 1.9, "preps", ["tin", 0.078, 0.175, 0, GREEN, Color(0.96, 0.80, 0.26), "dots"], 600, 370, 16, 90, "c"],
+	"bigcan_stew": ["Big can of freeze dried beef stew", 2.7, "preps", ["tin", 0.078, 0.175, 0, NAVY, Color(0.56, 0.28, 0.14), "bowl"], 950, 430, 14, 90, "c"],
+	"bigcan_rice": ["Big can of white rice", 6.0, "preps", ["tin", 0.078, 0.175, 0, CREAM, Color(0.74, 0.13, 0.10), "grains"], 2450, 365, 50, 90, "cx"],
+	"bigcan_wheat": ["Big can of wheat", 6.1, "preps", ["tin", 0.078, 0.175, 0, BROWN, Color(0.86, 0.66, 0.34), "grains"], 2500, 340, 50, 90, "cx"],
+	"bigcan_beans": ["Big can of pinto beans", 5.6, "preps", ["tin", 0.078, 0.175, 0, TEAL, Color(0.80, 0.60, 0.42), "dots"], 2250, 347, 46, 90, "cx"],
+	"bigcan_oats": ["Big can of rolled oats", 3.1, "preps", ["tin", 0.078, 0.175, 0, BLUE, Color(0.90, 0.80, 0.60), "grains"], 1150, 379, 25, 90, "c"],
+	"bigcan_crackers": ["Big can of pilot crackers", 3.9, "preps", ["tin", 0.078, 0.175, 0, GREEN, Color(0.88, 0.70, 0.42), "slices"], 1500, 420, 60, 90, "c"],
+	# ... bars and biscuits, ...
+	"ration_bar": ["Emergency ration bar", 1.65, "preps", ["pack", 0.13, 0.05, 0.1, Color(0.78, 0.79, 0.80), Color(0.88, 0.44, 0.12), "block"], 720, 500, 9, 0, ""],
+	"survival_crackers": ["Tin of survival crackers", 7.8, "preps", ["tin", 0.115, 0.34, 0.105, Color(0.36, 0.38, 0.24), Color(0.86, 0.66, 0.36), "slices"], 3180, 430, 40, 60, "c"],
+	"hardtack": ["Bag of hardtack", 0.55, "preps", ["pouch", 0.13, 0.17, 0.05, CREAM, Color(0.82, 0.64, 0.38), "slices"], 225, 390, 6, 0, ""],
+	"pemmican": ["Pemmican bar", 0.25, "preps", ["pack", 0.05, 0.03, 0.12, RED, Color(0.40, 0.18, 0.12), "block"], 100, 560, 2, 0, ""],
+	"protein_bar": ["Protein bar", 0.15, "preps", ["pack", 0.045, 0.025, 0.13, NAVY, Color(0.46, 0.28, 0.16), "block"], 60, 370, 1, 0, ""],
+	"honey": ["Jar of honey", 1.5, "g_jars", ["jar", 0.040, 0.14, 0, "gold"], 454, 304, 16, 0, "j"],
+	# ... and buckets.
+	"food_bucket": ["Bucket of emergency meals", 7.6, "preps", ["pail", 0.15, 0.37, 0, RED, Color(0.80, 0.50, 0.22), "bowl"], 2140, 0, 1, 0, "k"],
+	"bucket_rice": ["Bucket of rice", 26.6, "preps", ["pail", 0.15, 0.37, 0, BLUE, Color(0.95, 0.93, 0.86), "grains"], 11300, 365, 125, 0, "x"],
+	"bucket_beans": ["Bucket of dry beans", 25.8, "preps", ["pail", 0.15, 0.37, 0, TEAL, Color(0.80, 0.60, 0.42), "dots"], 10900, 347, 120, 0, "x"],
+	"bucket_wheat": ["Bucket of wheat", 26.6, "preps", ["pail", 0.15, 0.37, 0, BROWN, Color(0.86, 0.66, 0.34), "grains"], 11300, 340, 125, 0, "x"],
+	"bucket_pasta": ["Bucket of macaroni", 13.6, "preps", ["pail", 0.15, 0.37, 0, YELLOW, Color(0.94, 0.80, 0.46), "rings"], 5400, 371, 60, 0, "x"],
+	"bucket_oats": ["Bucket of rolled oats", 12.6, "preps", ["pail", 0.15, 0.37, 0, GREEN, Color(0.90, 0.80, 0.60), "grains"], 4900, 379, 110, 0, ""],
+
+	# MREs, and what is in them.
+	"mre": ["MRE", 1.65, "preps", ["pouch", 0.2, 0.29, 0.055, TAN, Color(0.16, 0.12, 0.09), "!MRE"], 620, 0, 1, 0, "k"],
+	"mre_chili": ["Pouch of chili with beans", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.46, 0.16, 0.08), "bowl"], 227, 112, 1, 0, ""],
+	"mre_stew": ["Pouch of beef stew", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.56, 0.28, 0.14), "bowl"], 227, 95, 1, 0, ""],
+	"mre_ravioli": ["Pouch of beef ravioli", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.88, 0.40, 0.16), "slices"], 227, 115, 1, 0, ""],
+	"mre_spaghetti": ["Pouch of spaghetti with beef", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.86, 0.34, 0.14), "bowl"], 227, 110, 1, 0, ""],
+	"mre_chicken_rice": ["Pouch of chicken and rice", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.94, 0.86, 0.62), "bowl"], 227, 108, 1, 0, ""],
+	"mre_tuna": ["Pouch of lemon pepper tuna", 0.28, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.84, 0.70, 0.58), "fish"], 113, 115, 1, 0, ""],
+	"mre_tortellini": ["Pouch of cheese tortellini", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.92, 0.72, 0.32), "rings"], 227, 112, 1, 0, ""],
+	"mre_meatballs": ["Pouch of meatballs", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.50, 0.24, 0.14), "dots"], 227, 135, 1, 0, ""],
+	"mre_burrito": ["Pouch of chicken burrito bowl", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.78, 0.50, 0.22), "bowl"], 227, 122, 1, 0, ""],
+	"mre_chili_mac": ["Pouch of chili and macaroni", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.84, 0.44, 0.16), "bowl"], 227, 128, 1, 0, ""],
+	"mre_pizza": ["Slice of pepperoni pizza", 0.28, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.86, 0.50, 0.20), "block"], 113, 290, 1, 0, ""],
+	"mre_hash": ["Pouch of hash browns with bacon", 0.53, "preps", ["pouch", 0.12, 0.18, 0.022, TAN, Color(0.82, 0.60, 0.30), "bowl"], 227, 130, 1, 0, ""],
+	"mre_crackers": ["Pack of MRE crackers", 0.11, "preps", ["pouch", 0.1, 0.1, 0.016, TAN, Color(0.88, 0.70, 0.42), "slices"], 38, 460, 1, 0, ""],
+	"mre_cheese": ["Cheese spread", 0.12, "preps", ["pouch", 0.05, 0.11, 0.012, TAN, Color(0.96, 0.66, 0.16), "block"], 43, 420, 1, 0, ""],
+	"mre_peanut_butter": ["Packet of peanut butter", 0.12, "preps", ["pouch", 0.05, 0.11, 0.012, TAN, Color(0.62, 0.38, 0.16), "block"], 43, 590, 1, 0, ""],
+	"mre_pound_cake": ["Pound cake", 0.19, "preps", ["pouch", 0.09, 0.11, 0.024, TAN, Color(0.92, 0.76, 0.44), "block"], 71, 410, 1, 0, ""],
+	"mre_cookies": ["MRE cookies", 0.16, "preps", ["pouch", 0.09, 0.11, 0.02, TAN, Color(0.62, 0.40, 0.20), "slices"], 57, 480, 1, 0, ""],
+	"mre_trail_mix": ["Pack of trail mix", 0.16, "preps", ["pouch", 0.09, 0.12, 0.02, TAN, Color(0.62, 0.38, 0.20), "grains"], 57, 500, 1, 0, ""],
+	"mre_fruit": ["Pouch of apple pieces", 0.31, "preps", ["pouch", 0.11, 0.15, 0.02, TAN, Color(0.92, 0.80, 0.44), "whole"], 127, 85, 1, 0, ""],
+	"mre_candy": ["Pack of candy", 0.11, "preps", ["pouch", 0.07, 0.09, 0.014, TAN, Color(0.78, 0.16, 0.16), "dots"], 36, 480, 1, 0, ""],
+}
+
+## What comes out of a pack: [name of the menu or "", [id, ...]] for each of its menus.
+const PACKS := {
+	"mre": [
+		["chili with beans", ["mre_chili", "mre_crackers", "mre_cheese", "mre_pound_cake", "mre_candy", "mre_fruit"]],
+		["beef stew", ["mre_stew", "mre_crackers", "mre_peanut_butter", "mre_cookies", "mre_trail_mix"]],
+		["beef ravioli", ["mre_ravioli", "mre_crackers", "mre_cheese", "mre_cookies", "mre_trail_mix"]],
+		["spaghetti", ["mre_spaghetti", "mre_crackers", "mre_cheese", "mre_pound_cake", "mre_candy", "mre_fruit"]],
+		["chicken and rice", ["mre_chicken_rice", "mre_crackers", "mre_peanut_butter", "mre_trail_mix", "mre_candy"]],
+		["lemon pepper tuna", ["mre_tuna", "mre_crackers", "mre_peanut_butter", "mre_pound_cake", "mre_trail_mix", "mre_fruit"]],
+		["cheese tortellini", ["mre_tortellini", "mre_crackers", "mre_peanut_butter", "mre_cookies", "mre_fruit"]],
+		["meatballs", ["mre_meatballs", "mre_crackers", "mre_cheese", "mre_cookies", "mre_candy"]],
+		["chicken burrito bowl", ["mre_burrito", "mre_crackers", "mre_cheese", "mre_trail_mix", "mre_pound_cake"]],
+		["chili and macaroni", ["mre_chili_mac", "mre_crackers", "mre_peanut_butter", "mre_pound_cake", "mre_candy"]],
+		["pepperoni pizza", ["mre_pizza", "mre_crackers", "mre_cheese", "mre_cookies", "mre_trail_mix", "mre_fruit"]],
+		["hash browns with bacon", ["mre_hash", "mre_crackers", "mre_peanut_butter", "mre_trail_mix", "mre_fruit"]],
+	],
+	"ration_carton": [["", ["mre", "mre", "mre", "mre", "mre", "mre", "mre", "mre", "mre", "mre", "mre", "mre"]]],
+	"food_bucket": [["", ["fd_stew", "fd_stew", "fd_chili_mac", "fd_chili_mac", "fd_lasagna", "fd_lasagna", "fd_chicken_rice", "fd_chicken_rice", "fd_teriyaki", "fd_teriyaki",
+		"fd_eggs", "fd_eggs", "fd_eggs", "fd_granola", "fd_granola", "fd_granola"]]],
+	"ramen_case": [["", ["ramen", "ramen", "ramen", "ramen", "ramen", "ramen", "ramen", "ramen", "ramen", "ramen", "ramen", "ramen"]]],
 }
 
 ## What a fluid ounce of a drink gives, and how many days it keeps (0: for years).
@@ -237,12 +344,36 @@ static func shut(it: Dictionary) -> bool:
 	return is_a(it.id, "c") and not it.has("open")
 
 
+## Several foods in one pack, which only has to be torn open.
+static func pack(it: Dictionary) -> bool:
+	return PACKS.has(it.id)
+
+
+## Which menu of its kind a pack is: [name, [id, ...]].
+static func menu(it: Dictionary) -> Array:
+	var all: Array = PACKS[it.id]
+	return all[posmod(_lot(it) if it.has("of") else int(it.get("v", 0)), all.size())]
+
+
+## The things in a pack. A carton of MREs has each menu once.
+static func parts(it: Dictionary) -> Array:
+	var ids: Array = menu(it)[1]
+	return range(ids.size()).map(func(q): return Items.make(ids[q], {"v": q} if PACKS.has(ids[q]) else {}))
+
+
+## A number of its own for each thing that was part of the furniture.
+static func _lot(it: Dictionary) -> int:
+	return hash([it.id, it.of.get("r", 0), it.of.get("n", 0)])
+
+
 static func portions(it: Dictionary) -> int:
 	return int(it.get("left", of(it.id)[2]))
 
 
 ## Calories in all that is left of it.
 static func calories(it: Dictionary) -> float:
+	if pack(it):
+		return parts(it).reduce(func(sum, p): return sum + calories(p), 0.0)
 	var f := of(it.id)
 	if f.is_empty():
 		var l := Items.liquid(it)
@@ -274,7 +405,7 @@ static func age(it: Dictionary) -> float:
 		return maxf(clock - float(it.open), 0.0) / DAY * PACE
 	if it.has("born"):
 		return maxf(clock - float(it.born), 0.0) / DAY * PACE
-	var n := hash([it.id, it.of.get("r", 0), it.of.get("n", 0)] if it.has("of") else [it.id, int(it.get("v", 0))])
+	var n := _lot(it) if it.has("of") else hash([it.id, int(it.get("v", 0))])
 	return lerpf(FOUND[0], FOUND[1], posmod(n, 997) / 996.0) + clock / DAY * PACE
 
 
@@ -308,6 +439,15 @@ static func note(it: Dictionary) -> String:
 ## A line about the food somebody looks at in the lists. can: what they have to open it with, "" for nothing.
 static func about(it: Dictionary, tool := "") -> String:
 	var out := "%s: %s" % [Items.title(it), say(calories(it)).replace(" cal", " calories")]
+	if pack(it):
+		var names := {}
+		for p: Dictionary in parts(it):
+			var n: String = Items.info(p.id).n
+			for word: String in ["Pouch of ", "Pack of ", "Packet of ", "Slice of ", "Freeze dried ", "MRE "]:
+				n = n.trim_prefix(word)
+			n = n if n == "MRE" else n.to_lower()
+			names[n] = int(names.get(n, 0)) + 1
+		return out + ".  In it: %s." % (("%d MREs, all different" % parts(it).size()) if names.has("MRE") else ", ".join(names.keys().map(func(n): return n if names[n] == 1 else "%d x %s" % [names[n], n])))
 	var f := of(it.id)
 	if not f.is_empty() and portions(it) > 1:
 		out += ", %d portions" % portions(it)
@@ -336,7 +476,7 @@ static func _time(days: float) -> String:
 
 ## What to press the button for: "Open", "Eat", "Drink" or "" for things that are no food.
 static func verb(it: Dictionary) -> String:
-	return "" if not edible(it) else "Open" if shut(it) else "Drink" if drink(it) else "Eat"
+	return "" if not edible(it) else "Open" if shut(it) or pack(it) else "Drink" if drink(it) else "Eat"
 
 
 ## What one of them carries to open a can with: a can opener before any knife. {} for nothing.

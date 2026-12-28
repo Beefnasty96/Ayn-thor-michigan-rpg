@@ -62,6 +62,7 @@ static func _make(which: String) -> AudioStreamWAV:
 		"munch": return _munch()
 		"gulp": return _gulp()
 		"can": return _can()
+		"rustle": return _rustle()
 	return null
 
 
@@ -142,6 +143,23 @@ static func _can() -> AudioStreamWAV:
 		var saw := absf(sin(TAU * 3.0 * t))
 		mix[k] = (low * 0.6 + sin(TAU * 2350.0 * t) * 0.16 + sin(TAU * 1480.0 * t) * 0.22) * saw * sin(t / 0.5 * PI)
 	return _wav(mix, 0.6)
+
+
+## A bag that is torn open.
+static func _rustle() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.45))
+	var loud := 0.0
+	var last := 0.0
+	for k in mix.size():
+		if k % 160 == 0:
+			loud = rng.randf() * rng.randf()
+		var x := rng.randf_range(-1.0, 1.0)
+		mix[k] = (x - last) * loud * sin(float(k) / mix.size() * PI)
+		last = x
+	return _wav(mix, 0.5)
 
 
 ## Two dull beats, felt more than heard.
