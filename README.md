@@ -1033,7 +1033,7 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
 ![A playground](docs/screenshots/schools/playground.jpg)
 ![A classroom](docs/screenshots/schools/classroom.jpg)
 
-Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,943 of them,
+Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,924 of them,
 public and private. `game/data/schools/` has their wings with real outline and height, measured in the public laser scans
 of the state like the hospitals, their grades and number of students, team, colors, and everything they have to play on.
 
