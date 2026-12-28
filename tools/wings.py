@@ -146,7 +146,7 @@ def _divide(p, xy, h, dirs, depth=0):
 
 def _join(p, q):
     g = shapely.union_all([x.buffer(0.02, join_style="mitre") for x in (p, q)]).buffer(-0.02, join_style="mitre")
-    return max(parts(shapely.set_precision(g, 0.001)), key=lambda x: x.area)
+    return max(parts(shapely.set_precision(g, 0.001)) or parts(g) or [p, q], key=lambda x: x.area)
 
 
 def _touch(p, q):

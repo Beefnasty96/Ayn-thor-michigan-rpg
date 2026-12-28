@@ -12,7 +12,7 @@ const NO_VEG := 128
 const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
-const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0],
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "school": [700.0, 90.0],
 	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
 const REAL_SIGNS := ["mcfatface", "allmart", "weed", "mechanic", Mall.KIND]
@@ -193,6 +193,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
+		out["school"] = SchoolExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		var fittings := []
 		for chain: String in FITTINGS:

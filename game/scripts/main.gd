@@ -249,6 +249,10 @@ func _ready() -> void:
 		var hospital_test := HospitalTest.new()
 		add_child(hospital_test)
 		hospital_test.run.call_deferred(self, _shot)
+	elif _shot.has("school"):
+		var school_test := SchoolTest.new()
+		add_child(school_test)
+		school_test.run.call_deferred(self, _shot)
 	elif _shot.has("allmart"):
 		var mart_test := AllMartTest.new()
 		add_child(mart_test)

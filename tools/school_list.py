@@ -133,6 +133,7 @@ def proper(name):
 def tidy(n):
     n = re.sub(r"\s*\((closed|former|historical).*?\)|^former ", "", n, flags=re.I)
     n = re.sub(r"(?<=\w) ?- ?(?=\w)", "-", re.sub(r"\s+", " ", n)).strip(" -")
+    n = re.sub(r"(?<=[a-z]-)([a-z])(?=[a-z]{3})", lambda m: m[1].upper(), n)
     return re.sub(r"\b(Saint|St)\b(?!\.)", "St.", n)
 
 
@@ -474,7 +475,7 @@ def place(schools, usgs, grounds, named, places):
 
 # Not a school from first to twelfth grade, or no more than a hut.
 OTHER = re.compile(r"college|universit|nursing|driving|beauty|cosmet|barber|bible|museum|early (childhood|learning|education)|pre-?k\b|pre-?school|nursery|day ?care|kinder ?care|head ?start|child(ren'?s)? (care|center|development)|administrat|office|community center|"
-                   r"adult|training|biological|school-? ?house|districts?\b|academy of art|music|dance|karate|martial|swim|police|church$|chapel|bus |garage|transport|maintenance|storage|stadium|heavy equip|field ?house|gymnasium|press box|concession|"
+                   r"court ?house|county|city hall|township hall|adult|training|biological|school-? ?house|districts?\b|academy of art|music|dance|karate|martial|swim|police|church$|chapel|bus |garage|transport|maintenance|storage|stadium|heavy equip|field ?house|gymnasium|press box|concession|"
                    r"recreation|public schools|community schools|area schools|robotics|learning center$|\bdnr\b|camp\b|detention|juvenile|hospital|virtual|online|cyber|credit union|medical|psychology|trade and commerce|manufactur|apartment|lofts|condo|senior living|club|library", re.I)
 
 

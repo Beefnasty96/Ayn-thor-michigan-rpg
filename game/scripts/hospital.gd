@@ -20,6 +20,7 @@ extends RefCounted
 const KIND := "hospital"
 const SETS := {
 	"hospital": {"file": "res://data/hospitals.json", "uses": ["main", "er"]},
+	"school": {"dir": "res://data/schools", "uses": ["main", "gym"]},
 }
 const REGION := 32                 ## tiles to a side of a region
 const TILE := MapTileBuilder.TILE
@@ -201,7 +202,7 @@ static func step(plan: Dictionary) -> float:
 # ------------------------------------------------------------------ what each set does its own way
 
 ## Rooms that start with these are furnished by the set's own arranger (HomeFurnish.furnisher).
-const ROOMS := ["hp_"]
+const ROOMS := ["hp_", "sc_"]
 
 
 static func own_room(role: String) -> bool:
@@ -211,47 +212,56 @@ static func own_room(role: String) -> bool:
 ## The kind of building, as BuildingKinds has them.
 static func kind_of(b: Dictionary) -> String:
 	match set_of(b):
+		"school": return Schools.KIND
 		_: return KIND
 
 
 ## What the map calls such a building.
 static func class_of(h: Dictionary, bld: Dictionary) -> String:
 	match String(h.set):
+		"school": return Schools.class_of(bld)
 		_: return "hospital" if int(bld.main) == 1 else "clinic"
 
 
 ## Walls and windows, as in LOOKS.
 static func look(b: Dictionary) -> Array:
 	match set_of(b):
+		"school": return Schools.look(b)
 		_: return LOOKS.get(b.hosp.h.l[1 if b.hosp.tower else 0], LOOKS.tan)
 
 
 ## How a storey is divided: "corridor", "rooms" or "hall" (one big room, see hall()).
 static func style(b: Dictionary, region: Rect2, area: float) -> String:
 	match set_of(b):
+		"school": return Schools.style(b, region, area)
 		_: return InteriorBuilder._style(KIND, region, area)
 
 
 ## The cells of a storey that is one hall (style() says so).
-static func hall(_b: Dictionary, planner: FloorPlanner, region: Rect2, front: int, door: Vector2, stair: Dictionary, _k: int) -> Array:
+static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int, door: Vector2, stair: Dictionary, _k: int) -> Array:
+	match set_of(b):
+		"school": return Schools.hall(b, region, front)
 	return planner.hall_layout("storage", [], region, front, door, stair)
 
 
 ## The cells of a storey with a corridor.
 static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlanner) -> Array:
 	match set_of(b):
+		"school": return SchoolRooms.cells(layout, k, b, planner)
 		_: return HospitalRooms.cells(layout, k, b, planner)
 
 
 ## Gives the rooms of floor k their use.
 static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, k: int) -> void:
 	match set_of(b):
+		"school": SchoolRooms.name_rooms(rooms, planner, b, k)
 		_: HospitalRooms.name_rooms(rooms, planner, b, k)
 
 
 ## The windows of each wall, for Facade.layout: [street level, above].
 static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	match set_of(b):
+		"school": return Schools.windows(b, plan)
 		_: return _windows(b, plan)
 
 
