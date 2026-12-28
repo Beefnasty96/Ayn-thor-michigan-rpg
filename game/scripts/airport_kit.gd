@@ -50,7 +50,7 @@ func _tower(high: float, wide: float) -> void:
 		return
 	_shaft(r, a, cab)
 	_stairs_up(a, cab)
-	_foot(r, a)
+	_foot(r, a, cab)
 	_cab(r, a, cab)
 	_on_roof(r, cab + HEAD + 0.38)
 
@@ -88,11 +88,37 @@ func _shaft(r: float, a: float, cab: float) -> void:
 	letters(Vector3(1.05, GROUND + 1.6, r + 0.02), "NO ADMITTANCE", 0.06, 0.8, Color(0.60, 0.12, 0.10))
 
 
+static func _flights(a: float, cab: float) -> int:
+	var total := cab - GROUND
+	return clampi(roundi(total / (a - LANDING)), 1, maxi(1, floori(total / 2.3)))
+
+
+## The way from the step before the door up into the cab, for tests.
+static func route(high: float, wide: float) -> PackedVector3Array:
+	var r := wide * 0.5
+	var a := r - WALL
+	var cab := high - CAB
+	var total := cab - GROUND
+	var n := _flights(a, cab)
+	var side := -1.0 if (n - 1) % 2 == 0 else 1.0
+	var zw := -a + 2.0 * LANE + 0.1
+	var out := PackedVector3Array([Vector3(0, GROUND, r + 0.7), Vector3(0, GROUND, a - 0.9), Vector3(side * (a - 0.55), GROUND, zw + 0.75), Vector3(side * (a - 0.55), GROUND, zw - 0.5)])
+	for q in n:
+		var at_wall := (n - 1 - q) % 2 == 0
+		var dir := 1.0 if at_wall else -1.0
+		var z := (-a if at_wall else -a + LANE + 0.1) + LANE * 0.5
+		out.append(Vector3(-dir * (a - 0.5), GROUND + total * q / n, z))
+		out.append(Vector3(dir * (a - 0.5), GROUND + total * (q + 1) / n, z))
+	out.append(Vector3(a - 0.6, cab, -a + LANE + 0.75))
+	out.append(Vector3(0.6, cab, 0.4))
+	return out
+
+
 ## Flights that go back and forth along the back wall. The last one ends in the cab.
 func _stairs_up(a: float, cab: float) -> void:
 	var run := 2.0 * (a - LANDING)
 	var total := cab - GROUND
-	var n := clampi(roundi(total / (run * 0.5)), 1, maxi(1, floori(total / 2.3)))
+	var n := _flights(a, cab)
 	var rise := total / n
 	var x := a - LANDING
 	for q in n:
@@ -138,7 +164,7 @@ func _stairs_up(a: float, cab: float) -> void:
 
 
 ## The room at the foot: radios, batteries, the lockers of the controllers.
-func _foot(r: float, a: float) -> void:
+func _foot(r: float, a: float, cab: float) -> void:
 	box(-r, r, -1.0, GROUND, -r, r, Color(0.52, 0.53, 0.52, K.PAINT / 255.0), TOP)
 	bump(-r, r, -0.6, GROUND, -r, r)
 	var zw := -a + 2.0 * LANE + 0.22
@@ -146,12 +172,15 @@ func _foot(r: float, a: float) -> void:
 	bump(-a, a, 3.1, 3.2, zw, a)
 	front(-0.6, 0.6, 3.085, 3.09, 0.0, LAMP)
 	var deep := a - zw
+	# (On the side where the stairs don't begin.)
+	var s := 1.0 if _flights(a, cab) % 2 == 1 else -1.0
 	for q in 3:
-		piece("o_rack_cabinet" if q != 1 else "o_rack_open", -a + 0.02, GROUND, zw + 0.45 + q * 0.72, 90.0)
-	piece("o_locker_staff", a - 0.02, GROUND, zw + deep * 0.35, -90.0)
+		piece("o_rack_cabinet" if q != 1 else "o_rack_open", (a - 0.02) * s, GROUND, zw + 0.45 + q * 0.72, -90.0 * s)
+	if deep > 3.4:
+		piece("o_locker_staff", (-a + 0.02) * s, GROUND, zw + deep * 0.62, 90.0 * s)
 	piece("o_ups", 0.25, GROUND, zw + 0.02, 0.0)
 	piece("o_print_map", 0.3, GROUND, zw + 0.02, 0.0)
-	piece("o_extinguisher", a - 0.01, GROUND, a - 0.6, -90.0)
+	piece("o_extinguisher", (-a + 0.01) * s, GROUND, a - 0.4, 90.0 * s)
 
 
 func _cab(r: float, a: float, cab: float) -> void:
@@ -220,9 +249,9 @@ func _cab(r: float, a: float, cab: float) -> void:
 	for s: float in [-1.0, 1.0]:
 		piece("o_chair_drafting", s * a * 0.36, cab, a - 2.0 + 0.2 * s, 180.0 + s * 25.0)
 	piece("o_chair_drafting", -a + 1.75, cab, 0.4, -70.0)
-	piece("o_cab_small", a - 0.02, cab, -a + 2.1, -90.0)
-	piece("coffee_maker", a - 0.12, cab + 0.72, -a + 2.1, -90.0)
-	piece("o_waste", a - 0.05, cab, -a + 2.75, -90.0)
+	piece("o_cab_small", -0.7, cab, hole[3] + 0.09, 0.0)
+	piece("coffee_maker", -0.7, cab + 0.72, hole[3] + 0.19, 0.0)
+	piece("o_waste", -0.05, cab, hole[3] + 0.12, 0.0)
 	# The lamp that says yes and no to planes whose radio is broken hangs from the ceiling.
 	rod(Vector3(0.5, cab + HEAD, a - 1.3), Vector3(0.5, cab + 2.15, a - 1.3), 0.012, IRON, 4)
 	pipe_z(0.5, cab + 2.05, a - 1.5, a - 1.15, 0.09, COWL)

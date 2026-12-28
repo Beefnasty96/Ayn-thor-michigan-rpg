@@ -210,9 +210,113 @@ func _from_above(a: Array, args: Dictionary) -> void:
 	await _view(world.to_scene(mid + Vector2(-d * 0.4, -d), world.height_at(mid) + d * 0.55), world.to_scene(mid, world.height_at(mid)), path + ".png")
 
 
+## Every tile of every airfield, as the game puts it together: nothing missing, planes on the ground, clear of each other and of buildings.
 func _fields(args: Dictionary) -> void:
-	pass
+	var tiles := {}
+	for a: Array in _some(args):
+		var c := Vector2i((Vector2(a[4], a[5]) / Hospital.TILE).floor())
+		for y in range(-4, 5):
+			for x in range(-4, 5):
+				var k := c + Vector2i(x, y)
+				if not Airfields.of(k).is_empty() and Vector2(k * 1000 + Vector2i(500, 500)).distance_to(Vector2(a[4], a[5])) < 4200.0:
+					tiles[k] = a[0]
+	var seen := {}
+	var planes := 0
+	var slow := 0
+	for k: Vector2i in tiles:
+		var t: Dictionary = WorldStreamer._source(world.catalog, k)
+		if t.is_empty():
+			continue                       # (its map pack isn't on this computer)
+		var where := "%s, tile %d_%d" % [tiles[k], k.x, k.y]
+		seen[tiles[k]] = true
+		var before := Time.get_ticks_msec()
+		var made := MapTileBuilder.build(t, MapTileBuilder.LOD_NEAR, world.assets.shared)
+		slow = maxi(slow, Time.get_ticks_msec() - before)
+		var data := Airfields.of(k)
+		if data.has("p") and not (made.has("airfield") or made.has("airfields")):
+			_wrong("%s: no pavement made" % where)
+		var stand := []
+		for it: Campgrounds.Item in t.airfield_plan.items:
+			var o := it.at.origin
+			if not it.at.is_finite():
+				_wrong("%s: %s stands nowhere" % [where, it.name])
+				continue
+			if it.room != "airplane":
+				continue
+			planes += 1
+			var kind := it.name.get_slice("_", 1)
+			var ground := MapTileBuilder.height_at(t, o.x, o.z)
+			if absf(o.y - ground) > (1.2 if it.within or not kind in PlaneKit.SMALL_ONES else 0.4):
+				_wrong("%s: %s at %d,%d is %.1f m over the ground" % [where, it.name, o.x, o.z, o.y - ground])
+			if not it.within:
+				for b: Dictionary in t.vec.get("buildings", []):
+					if not b.has("sky") and Geometry2D.is_point_in_polygon(Vector2(o.x, o.z), InteriorBuilder._ring(b)):
+						_wrong("%s: %s at %d,%d is in a building" % [where, it.name, o.x, o.z])
+			var m := CampModels.of(it.name)
+			var way := Vector2(it.at.basis.z.x, it.at.basis.z.z).normalized()
+			var line := [Vector2(o.x, o.z) + way * m.box.end.z, Vector2(o.x, o.z) + way * m.box.position.z]
+			for s: Array in stand:
+				var near := Geometry2D.get_closest_points_between_segments(line[0], line[1], s[0], s[1])
+				if near[0].distance_to(near[1]) < 0.4:
+					_wrong("%s: %s at %d,%d stands in %s, %.1f m" % [where, it.name, o.x, o.z, s[2], near[0].distance_to(near[1])])
+			stand.append(line + [it.name])
+	print("FIELDS airports=%d tiles=%d planes=%d slowest tile %d ms" % [seen.size(), tiles.size(), planes, slow])
 
 
+## Walks through the cabins of the airliners, and up into the cab of each control tower.
 func _aboard(args: Dictionary) -> void:
-	pass
+	var only := String(args.get("only", "")).split(",", false)
+	for kind: String in PlaneKit.AIRLINERS:
+		if not only.is_empty() and not kind in only:
+			continue
+		var e := _alone("air_%s_0_1" % kind)
+		var o := _cabin_of(e[1])
+		if o.is_empty():
+			_wrong("%s has no cabin" % kind)
+			continue
+		var f: float = o.floor
+		var z: float = o.door.z
+		var aisle := 1.24 if kind == "wide" else 0.0
+		await _walk(kind, e[0], [Vector3(float(o.door.x) - 0.3, f, z), Vector3(aisle, f, z), Vector3(aisle, f, float(o.back) + 0.8), Vector3(aisle, f, z), Vector3(0, f, z), Vector3(0, f, z + (0.9 if kind == "crj" else 1.4))], 0.09)
+	var done := {}
+	Airports._load_towers()
+	for list: Array in Airports._towers.values():
+		for t: Array in list:
+			if not only.is_empty() and not String(t[7]) in only or done.has([t[3], t[4]]):
+				continue
+			done[[t[3], t[4]]] = true
+			var high := roundi(float(t[3]) * 10.0) * 0.1
+			var wide := roundi(float(t[4]) * 10.0) * 0.1
+			var e := _alone("air_tower_%d_%d" % [roundi(high * 10.0), roundi(wide * 10.0)])
+			await _walk("tower of %s, %.1f m" % [t[7], high], e[0], AirportKit.route(high, wide))
+
+
+func _walk(what: String, node: Node3D, spots: Array, close := 0.25) -> void:
+	player.set_flying(true)
+	player.global_position = node.global_transform * (spots[0] as Vector3) + Vector3(0, 0.1, 0)
+	for _f in 8:
+		await get_tree().physics_frame
+	player.set_flying(false)
+	for q in range(1, spots.size()):
+		var goal: Vector3 = node.global_transform * (spots[q] as Vector3)
+		var last := Vector3.INF
+		var frames := 0
+		player.auto_move = Vector2(0, -1)
+		while Vector2(goal.x - player.global_position.x, goal.z - player.global_position.z).length() > close and frames < 2400:
+			if frames % 60 == 59:
+				if last.distance_to(player.global_position) < 0.12:
+					break
+				last = player.global_position
+			var d := goal - player.global_position
+			player.set_look(atan2(-d.x, -d.z), 0.0)
+			frames += 1
+			await get_tree().physics_frame
+		player.auto_move = Vector2.ZERO
+		var off := goal - player.global_position
+		if Vector2(off.x, off.z).length() > 0.45 or absf(off.y) > 0.5:
+			_wrong("%s: stuck on the way to point %d of %d (%s), %s off" % [what, q, spots.size() - 1, spots[q], off.snappedf(0.01)])
+			for n in player.get_slide_collision_count():
+				var c := player.get_slide_collision(n)
+				print("     touches at %s, normal %s" % [(node.global_transform.affine_inverse() * c.get_position()).snappedf(0.01), c.get_normal().snappedf(0.01)])
+			return
+	print("  %s: ok" % what)

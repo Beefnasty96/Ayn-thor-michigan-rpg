@@ -163,13 +163,14 @@ func pair(a: Vector3, ca: float, b: Vector3, cb: float, ta: float, tb: float, c:
 
 
 ## What one bumps into on such a wing: in steps along it, from the middle out.
-func _wing_solid(a: Vector3, ca: float, b: Vector3, cb: float, thick: float, steps := 3) -> void:
+func _wing_solid(a: Vector3, ca: float, b: Vector3, cb: float, thick: float, steps := 3, hull := 0.0) -> void:
 	if plain:
 		return
+	var from := hull / maxf(b.z, 0.01)          # (inside the body of an airliner is its cabin, not the wing)
 	for s: float in [1.0, -1.0]:
 		for q in steps:
-			var f0 := float(q) / steps
-			var f1 := float(q + 1) / steps
+			var f0 := lerpf(from, 1.0, float(q) / steps)
+			var f1 := lerpf(from, 1.0, float(q + 1) / steps)
 			var u := a.lerp(b, (f0 + f1) * 0.5)
 			var c := lerpf(ca, cb, (f0 + f1) * 0.5)
 			var z0 := lerpf(a.z, b.z, f0) * s
@@ -541,7 +542,7 @@ func _airliner(o: Dictionary) -> void:
 	var tip := Vector3(float(o.wx) - float(o.sweep), float(o.wy) + float(o.span) * 0.045, float(o.span) * 0.5)
 	var gray := Color(0.70, 0.71, 0.73, PAINTS)
 	pair(root, o.root, tip, o.tip, float(o.root) * 0.13, float(o.tip) * 0.1, gray, tail_c)
-	_wing_solid(root, o.root, tip, o.tip, float(o.root) * 0.12, 5)
+	_wing_solid(root, o.root, tip, o.tip, float(o.root) * 0.12, 5, hw - 0.05)
 	for s: float in [1.0, -1.0]:
 		foil(tip * Vector3(1, 1, s), o.tip, tip * Vector3(1, 1, s) + Vector3(-float(o.tip) * 0.7, float(o.tip) * 1.2, float(o.tip) * 0.25 * s), float(o.tip) * 0.45, 0.10, 0.05, Vector3(0, 0, -s), tail_c)
 		var r: float = o.er
@@ -687,16 +688,21 @@ func _cabin(o: Dictionary, a: Array, x1: float, x0: float, da: float, db: float,
 		hold("flight bag", 25, ends[0] + 0.10, ends[0] + 0.45, fl, fl + 0.45, w * 0.5, w * 0.5 + 0.4, "suitcase_old")
 		soft(ends[0] + 0.10, ends[0] + 0.45, fl, fl + 0.40, w * 0.5, w * 0.5 + 0.4, 0.04, Color(0.12, 0.11, 0.10, K.LEATHER / 255.0))
 		# The galley, across from the door.
-		var zg: float = zi.call(fl + 1.95)
-		box(db, da, fl, fl + 1.95, zg - 0.62, zg, SILVER, BACK | LEFT | RIGHT | TOP)
+		# (In a small one it is lower and not so deep, so that one gets past it.)
+		var gh := 1.95
+		while gh > 1.45 and float(zi.call(fl + gh)) < 0.98:
+			gh -= 0.1
+		var zg: float = zi.call(fl + gh)
+		var zf := maxf(zg - 0.62, 0.36)
+		box(db, da, fl, fl + gh, zf, zg, SILVER, BACK | LEFT | RIGHT | TOP)
 		for q in 3:
 			var xa := db + 0.03 + q * 0.335
-			box(xa, xa + 0.315, fl + 0.06, fl + 0.98, zg - 0.645, zg - 0.62, Color(0.60, 0.61, 0.63, K.BRUSHED / 255.0), BACK)
-			box(xa + 0.08, xa + 0.235, fl + 0.86, fl + 0.90, zg - 0.665, zg - 0.645, IRON, BACK | TOP)
-		box(db + 0.03, da - 0.03, fl + 1.06, fl + 1.40, zg - 0.64, zg - 0.62, HOLE, BACK)
-		bump(db, da, fl, fl + 1.95, zg - 0.64, zg)
-		hold("galley cart", 140, db, da, fl, fl + 1.0, zg - 0.66, zg, "cooler")
-		hold("galley cupboard", 80, db, da, fl + 1.0, fl + 1.95, zg - 0.66, zg, "utility_cabinet")
+			box(xa, xa + 0.315, fl + 0.06, fl + 0.98, zf - 0.025, zf, Color(0.60, 0.61, 0.63, K.BRUSHED / 255.0), BACK)
+			box(xa + 0.08, xa + 0.235, fl + 0.86, fl + 0.90, zf - 0.045, zf - 0.025, IRON, BACK | TOP)
+		box(db + 0.03, da - 0.03, fl + 1.06, fl + 1.40, zf - 0.02, zf, HOLE, BACK)
+		bump(db, da, fl, fl + gh, zf - 0.02, zg)
+		hold("galley cart", 140, db, da, fl, fl + 1.0, zf - 0.04, zg, "cooler")
+		hold("galley cupboard", 80, db, da, fl + 1.0, fl + gh, zf - 0.04, zg, "utility_cabinet")
 		# Seats and what is over them.
 		var across: Array = o.seats
 		var sw: float = o.seat
@@ -719,7 +725,7 @@ func _cabin(o: Dictionary, a: Array, x1: float, x0: float, da: float, db: float,
 					quad(Vector3(rx - 0.60, fl + 0.44, z + (q + 0.06) * sw), Vector3(rx - 0.60, fl + 0.44, z + (q + 0.94) * sw), Vector3(rx - 0.76, fl + 1.16, z + (q + 0.88) * sw), Vector3(rx - 0.76, fl + 1.16, z + (q + 0.12) * sw), Vector3(1, 0.2, 0).normalized(), seat, Vector2.ZERO, Vector2(0.4, 0), Vector2(0.4, 0.7), Vector2(0, 0.7))
 					quad(Vector3(rx - 0.72, fl + 0.34, z + (q + 0.06) * sw), Vector3(rx - 0.72, fl + 0.34, z + (q + 0.94) * sw), Vector3(rx - 0.84, fl + 1.16, z + (q + 0.88) * sw), Vector3(rx - 0.84, fl + 1.16, z + (q + 0.12) * sw), Vector3.LEFT, _dim(seat, 0.75), Vector2.ZERO, Vector2(0.4, 0), Vector2(0.4, 0.7), Vector2(0, 0.7))
 					quad(Vector3(rx - 0.76, fl + 1.16, z + (q + 0.12) * sw), Vector3(rx - 0.76, fl + 1.16, z + (q + 0.88) * sw), Vector3(rx - 0.84, fl + 1.16, z + (q + 0.88) * sw), Vector3(rx - 0.84, fl + 1.16, z + (q + 0.12) * sw), Vector3.UP, _dim(seat, 1.1), Vector2.ZERO, Vector2(0.4, 0), Vector2(0.4, 0.1), Vector2(0, 0.1))
-				bump(rx - 0.80, rx - 0.14, fl, fl + 1.05, z + 0.02, z1 - 0.02)
+				bump(rx - 0.80, rx - 0.14, fl, fl + 1.05, z + 0.09, z1 - 0.09)         # (so that one gets through easily)
 				z = z1 + aisle
 			row += 1
 			rx -= 0.86
@@ -733,7 +739,7 @@ func _cabin(o: Dictionary, a: Array, x1: float, x0: float, da: float, db: float,
 				box(xb + 0.02, xa - 0.02, fl + 1.60, fl + 1.98, zz[0], zz[1], LINER, (BACK if s > 0.0 else FRONT) | BOTTOM | LEFT | RIGHT)
 				box((xa + xb) * 0.5 - 0.1, (xa + xb) * 0.5 + 0.1, fl + 1.64, fl + 1.68, (out - 0.43) * s - 0.01, (out - 0.43) * s + 0.01, IRON, FRONT | BACK)
 				hold("overhead bin", 90, xb, xa, fl + 1.55, fl + 2.0, zz[0], zz[1], "suitcase")
-			bump(rx, from, fl + 1.60, fl + 2.0, minf((out - 0.40) * s, out * s), maxf((out - 0.40) * s, out * s))
+			bump(rx, from, fl + 1.60, fl + 2.0, minf(maxf(out - 0.40, 0.55) * s, maxf(out, 0.6) * s), maxf(maxf(out - 0.40, 0.55) * s, maxf(out, 0.6) * s))
 		if aisles == 2:
 			for q in bins:
 				var xa := lerpf(from, rx, float(q) / bins)
