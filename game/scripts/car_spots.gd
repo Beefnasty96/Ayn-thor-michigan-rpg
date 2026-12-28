@@ -18,6 +18,8 @@ const COUNTRY := 0.55                ## and below this the country
 ## How many of the places have a car.
 const AT_HOUSE := 0.55
 const SECOND := 0.24
+const AT_FARM := 0.85                ## in the country
+const IN_YARD := 0.65                ## there, without a driveway
 const IN_LOT := 0.13
 const AT_CURB := 0.030
 const IN_BAY := 0.20                 ## in the marked spots of business streets
@@ -544,6 +546,7 @@ func _at_houses() -> void:
 					if bi >= 0 and not owners.has(bi):
 						_in_drive(pts, bi)
 			pts.reverse()
+	_in_yards()
 
 
 func _number_of(a: Vector2, b: Vector2) -> int:
@@ -571,10 +574,29 @@ func _house_near(p: Vector2) -> int:
 	return best
 
 
+## In the country nobody lives without a car: where there is no driveway they park on the grass.
+func _in_yards() -> void:
+	for bi in plans.size():
+		if owners.has(bi) or plans[bi].is_empty() or plans[bi].kind != "house":
+			continue
+		var c: Vector2 = plans[bi].c
+		var rng := _rng(c, 1807)
+		if town.at(c) > COUNTRY or rng.randf() > IN_YARD:
+			continue
+		var kind := CarCatalog.pick(2, rng.randf())
+		var into: Vector2 = plans[bi]["in"]
+		var o := into.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0)
+		for off: Vector2 in [Vector2(-5.0, 4.5), Vector2(-5.0, -4.5), Vector2(-7.5, 7.0), Vector2(-7.5, -7.0), Vector2(-9.0, 2.0), Vector2(-11.0, -5.0)]:
+			var way := (into if rng.randf() < 0.5 else o).rotated(rng.randf_range(-0.4, 0.4))
+			if _put(kind, c + into * off.x + o * off.y, way, "house", "%d_%d_%d" % [t.i, t.j, bi], rng, 0.6):
+				break
+
+
 func _in_drive(line: PackedVector2Array, bi: int) -> void:
 	var rng := _rng(line[-1], 1802)
 	owners[bi] = 1
-	if rng.randf() > AT_HOUSE:
+	var country := town.at(line[-1]) <= COUNTRY
+	if rng.randf() > (AT_FARM if country else AT_HOUSE):
 		return
 	var home := "%d_%d_%d" % [t.i, t.j, bi]
 	var end := line[-1]
@@ -585,7 +607,7 @@ func _in_drive(line: PackedVector2Array, bi: int) -> void:
 		q -= 1
 		straight += line[q].distance_to(line[q + 1])
 	var back := 0.5 + rng.randf() * 1.2
-	for n in 2 if rng.randf() < SECOND else 1:
+	for n in 2 if rng.randf() < SECOND * (1.8 if country else 1.0) else 1:
 		var kind := CarCatalog.pick(_where(end), rng.randf())
 		if town.at(end) > 0.4 and rng.randf() < 0.008:
 			kind = "police"                      # somebody took it home

@@ -549,6 +549,36 @@ func _views(what: PackedStringArray) -> void:
 				player.set_flying(true)
 				await _look_from(cam, r.w, Vector3(e.x, 2.6, e.y))
 				await _save(v)
+			"cost":
+				# How much longer a frame takes with all the cars around.
+				var r := _crowd("lot", 60.0)
+				var f := Vector2(-sin(r.yaw), cos(r.yaw))
+				player.set_flying(true)
+				await _look_from(cam, r.w, Vector3(f.x * 7.0, 2.6, f.y * 7.0))
+				var now := streamer.to_world(player.global_position)
+				var from_ := Time.get_ticks_usec()
+				for _i in 10:
+					cars._draw_all(now)
+				print("cost: %.1f ms to put them in lists, every 10 m" % ((Time.get_ticks_usec() - from_) / 10000.0))
+				if DisplayServer.get_name() == "headless":
+					continue
+				RenderingServer.render_loop_enabled = true
+				var took := [0, 0]
+				var calls := [0, 0]
+				var tris := [0, 0]
+				for k in 48:
+					var on := k / 4 % 2
+					cars.visible = on == 1
+					var from := Time.get_ticks_usec()
+					await RenderingServer.frame_post_draw
+					if k % 4 > 1:
+						took[on] += Time.get_ticks_usec() - from
+						calls[on] = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+						tris[on] = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+				cars.visible = true
+				print("cost: %d cars within %d m; a frame takes %d ms without and %d ms with them, %d and %d draw calls, %d and %d triangles" % [cars.around(r.w, Cars.VIEW).size(), Cars.VIEW,
+					took[0] / 12000, took[1] / 12000, calls[0], calls[1], tris[0], tris[1]])
+				RenderingServer.render_loop_enabled = false
 			"air":
 				var r := _crowd("house", 60.0)
 				await _look_from(cam, r.w, Vector3(38.0, 34.0, -48.0))

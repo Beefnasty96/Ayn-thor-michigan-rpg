@@ -6,6 +6,7 @@ extends Node3D
 
 const VIEW := 340.0                  ## cars are drawn up to here, meters
 const NEAR := 40.0                   ## and with everything on them up to here
+const SHADOWS := 90.0                ## they cast a shadow up to here
 const SOLID := 65.0                  ## something to bump into up to here
 const LIVE := 8.5                    ## a real car up to here, farther ahead of somebody who drives
 const CELL := 100.0
@@ -25,7 +26,7 @@ var live := {}                       ## id -> Car
 var _cells := {}                     ## Vector2i -> {id: true}
 var _tiles := {}                     ## the tiles whose cars are here
 var _to_pose: Array = []             ## ids
-var _drawn := {}                     ## kind -> {"near", "shade", "far": MultiMeshInstance3D}
+var _drawn := {}                     ## kind -> {"near", "shade", "far", "away": MultiMeshInstance3D}
 var _bodies := {}                    ## id -> StaticBody3D
 var _anchor := Vector2.INF           ## world place the drawn ones are measured from
 var _seen_from := Vector2.INF
@@ -113,7 +114,7 @@ func _tiles_come_and_go() -> void:
 
 
 ## w: place in the world, y: height, basis: how it stands (null until the ground there is known), home: the building its
-## key may be in.
+## key may be in, shown: CarState.shows(), kept until something about it changes.
 func _add(id: String, kind: String, look: int, how: String, home: String, w: Vector2, yaw: float) -> Dictionary:
 	var r := {"id": id, "kind": kind, "look": look, "how": how, "home": home, "w": w, "yaw": yaw, "y": 0.0, "basis": null, "state": null, "asked": false}
 	records[id] = r
@@ -250,16 +251,16 @@ func _nodes(kind: String) -> Dictionary:
 	if not _drawn.has(kind):
 		var m := dress(kind)
 		var set_ := {}
-		for part: String in ["near", "shade", "far"]:
+		for part: String in ["near", "shade", "far", "away"]:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
 			mm.use_custom_data = true
-			mm.mesh = m[part]
+			mm.mesh = m["far" if part == "away" else part]
 			var n := MultiMeshInstance3D.new()
 			n.multimesh = mm
 			n.cast_shadow = {"near": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "shade": GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
-				"far": GeometryInstance3D.SHADOW_CASTING_SETTING_ON}[part]
+				"far": GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "away": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF}[part]
 			add_child(n)
 			set_[part] = n
 		_drawn[kind] = set_
@@ -270,21 +271,24 @@ func _draw_all(here: Vector2) -> void:
 	_stale = false
 	_seen_from = here
 	_anchor = here
-	var lists := {}                          # kind -> [near, far]: buffers
+	var lists := {}                          # kind -> [near, far, away]: buffers
 	for r: Dictionary in around(here, VIEW):
 		if r.basis == null or live.has(r.id):
 			continue
 		if not _model(r.kind):
 			continue
 		if not lists.has(r.kind):
-			lists[r.kind] = [PackedFloat32Array(), PackedFloat32Array()]
+			lists[r.kind] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 		var d: Vector2 = r.w - here
+		var far := d.length()
 		var b: Basis = r.basis
-		var look := state_of(r).shows()
+		if not r.has("shown"):
+			r["shown"] = state_of(r).shows()
+		var look: Array = r.shown
 		var c: Color = look[0]
 		var u: Color = look[1]
 		# (No `as PackedFloat32Array` here: a cast makes a copy, and what is added to it is lost.)
-		lists[r.kind][0 if d.length_squared() < NEAR * NEAR else 1].append_array(PackedFloat32Array([
+		lists[r.kind][0 if far < NEAR else 1 if far < SHADOWS else 2].append_array(PackedFloat32Array([
 			b.x.x, b.y.x, b.z.x, d.x, b.x.y, b.y.y, b.z.y, r.y, b.x.z, b.y.z, b.z.z, -d.y, c.r, c.g, c.b, c.a, u.r, u.g, u.b, u.a]))
 	var at := world.to_scene(here, 0.0)
 	for kind: String in _drawn:
@@ -295,7 +299,7 @@ func _draw_all(here: Vector2) -> void:
 	for kind: String in lists:
 		var set_ := _nodes(kind)
 		for part: String in set_:
-			var buffer: PackedFloat32Array = lists[kind][1 if part == "far" else 0]
+			var buffer: PackedFloat32Array = lists[kind][{"far": 1, "away": 2}.get(part, 0)]
 			var n: MultiMeshInstance3D = set_[part]
 			n.visible = not buffer.is_empty()
 			n.position = at
@@ -375,6 +379,7 @@ func _sleep(c: Car) -> void:
 	r.y = c.global_position.y
 	r.yaw = c.heading()
 	r.basis = c.global_basis.orthonormalized()
+	r.erase("shown")
 	_put_in_cell(r)
 	live.erase(id)
 	c.queue_free()
@@ -427,6 +432,7 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 	var side := "l" if p.x < 0.0 else "r"
 	var out := []
 	s.touched = true
+	r.erase("shown")
 	var belt := lerpf(sh.cowl, sh.deck, clampf((from_front - float(sh.s_cowl)) / (float(sh.s_glass) - float(sh.s_cowl)), 0.0, 1.0))
 	if p.y > belt + 0.03 and from_front > float(sh.s_cowl) - 0.05:
 		var which := ""
@@ -479,6 +485,8 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 func changed(id: String) -> void:
 	if live.has(id):
 		(live[id] as Car).refresh()
+	if records.has(id):
+		(records[id] as Dictionary).erase("shown")
 	_stale = true
 
 

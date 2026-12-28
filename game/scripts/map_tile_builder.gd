@@ -127,12 +127,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.uncover(t)
 	Hospital.uncover(t)
 	Mall.uncover(t)
+	GasStations.clear(t)             # first: the others keep the numbers of buildings
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	Mall.prepare(t)
 	WeedShop.prepare(t)
 	Hospital.prepare(t)
-	GasStations.clear(t)
 	var buildings: Array = vec.get("buildings", [])
 	var grid := InteriorBuilder.road_grid(vec.get("roads", []))
 	var listings := _listings_by_building(buildings, vec.get("places", []))
