@@ -37,6 +37,7 @@ func setup(world: WorldStreamer) -> void:
 
 func fire(from: Vector3, velocity: Vector3, shooter: CollisionObject3D) -> void:
 	_flying.append({"p": from, "v": velocity, "from": from, "age": 0.0, "skip": [shooter.get_rid()] if shooter != null else []})
+	get_tree().call_group("wildlife", "hear", from, 1.0)
 
 
 func in_air() -> int:
@@ -82,14 +83,14 @@ func _advance(b: Dictionary, delta: float) -> bool:
 		to = wall.position
 	# Bodies in the way, nearest first. A bullet that comes out the other side flies on.
 	var bodies := []
-	for z: ZombieShow in get_tree().get_nodes_in_group("zombies"):
+	for z: Node in get_tree().get_nodes_in_group("zombies") + get_tree().get_nodes_in_group("wildlife"):
 		for part in z.passes(a, to):
 			bodies.append([a.distance_to(part.enter), z, part])
 	bodies.sort_custom(func(x, y): return x[0] < y[0])
 	b.v = s[1]
 	var stop := INF
 	for hit in bodies:
-		var z: ZombieShow = hit[1]
+		var z: Node = hit[1]
 		var part: Dictionary = hit[2]
 		var speed: float = b.v.length()
 		var left := Ballistics.through_flesh(speed, (part.enter as Vector3).distance_to(part.exit))
@@ -98,7 +99,7 @@ func _advance(b: Dictionary, delta: float) -> bool:
 		if left > 0.0:
 			puff(part.exit, (b.v as Vector3) / speed, Color(0.30, 0.02, 0.02), 14, 2.6)
 		noise("flesh", part.enter, 0.0)
-		var report := z.shot(part, speed, left)
+		var report: Dictionary = z.shot(part, speed, left)
 		report["distance"] = far
 		report["seconds"] = b.age - delta + hit[0] / speed
 		body_hit.emit(report)
@@ -145,6 +146,7 @@ func sight(a: Vector3, b: Vector3, skip: Array) -> Dictionary:
 
 ## Break a window. `at`: where it was hit, `push`: which way the glass flies.
 func smash(window: Dictionary, at: Vector3, push: Vector3) -> void:
+	get_tree().call_group("wildlife", "hear", at, 0.25)
 	if not streamer.openings.smash(window):
 		return
 	noise("glass", at, 0.0)
