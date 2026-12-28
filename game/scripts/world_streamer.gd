@@ -424,6 +424,8 @@ func _attach(res: Dictionary) -> void:
 	if names != null:
 		names.visibility_range_end = 1800.0
 		names.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if res.has("capitol"):
+		_add_capitol(node, k, res.capitol)
 	for l: Dictionary in res.get("hospital", {}).get("labels", []):
 		node.add_child(_letters(l))
 	if res.has("ground_shape"):
@@ -444,7 +446,7 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
-		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall"]:
+		for chain: String in ["mcfatface", "allmart", "weed", "vulvalean", "hospital", "mall", "capitol"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
 				var walls := CollisionShape3D.new()
@@ -657,6 +659,41 @@ func _tree_houses_near(p: Vector3) -> Dictionary:
 	return out
 
 
+const CAPITOL_VIEW := 480.0          ## from here on it is drawn without its moldings, capitals and window frames
+
+## The State Capitol from outside: "far" from the next tiles on, or everything. Its windows open up once its inside is built.
+func _add_capitol(node: Node3D, k: Vector2i, parts: Dictionary) -> void:
+	for part: Array in [["far", 0, 0.0], ["near", 0, CAPITOL_VIEW], ["fine", 0, 170.0], ["glass", 2, CAPITOL_VIEW]]:
+		var m := _add_mesh(node, parts.get(part[0]), WorldAssets.capitol_materials()[part[1]], "Capitol_" + part[0])
+		if m == null:
+			continue
+		m.visibility_range_end = part[2]
+		if part[0] == "far" and parts.has("near"):
+			m.visibility_range_begin = CAPITOL_VIEW
+		if part[0] != "near":
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part[0] == "glass":
+			m.set_instance_shader_parameter("seen", 0.0)
+			for key: String in _interiors:
+				if _interiors[key].k == k and _interiors[key].has("capitol"):
+					m.set_instance_shader_parameter("seen", 1.0)
+
+
+## Its inside: a mesh per wing and floor. They come and go with `node`.
+func _add_capitol_inside(node: Node3D, it: Dictionary, r: Dictionary) -> void:
+	it["capitol"] = true
+	for part: Array in r.capitol:
+		var m := _add_mesh(node, part[0], WorldAssets.capitol_materials()[1], "Rooms")
+		if m != null:
+			m.visibility_range_end = part[1]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var glass: GeometryInstance3D = _loaded[it.k].node.get_node_or_null("Capitol_glass")
+	if glass != null:
+		var see := func(x: float): glass.set_instance_shader_parameter("seen", x)
+		glass.create_tween().tween_method(see, 0.0, 1.0, 1.5)
+		node.tree_exiting.connect(func(): if is_instance_valid(glass): see.call(0.0))
+
+
 func _collect_interiors() -> void:
 	for id in _int_tasks.keys():
 		if WorkerThreadPool.is_task_completed(id):
@@ -683,6 +720,8 @@ func _collect_interiors() -> void:
 			mi.mesh = r.mesh
 			mi.material_override = assets.interior_material
 			node.add_child(mi)
+			if r.has("capitol"):
+				_add_capitol_inside(node, it, r)
 			if r.glass != null:
 				var gi := MeshInstance3D.new()
 				gi.mesh = r.glass

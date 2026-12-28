@@ -109,6 +109,7 @@ static var _furniture_shadow: ShaderMaterial
 static var _mall_sign: ShaderMaterial
 static var _mall_pane: ShaderMaterial
 static var _mcfatface: ShaderMaterial
+static var _capitol: Array[ShaderMaterial] = []
 
 
 static func furniture_material() -> ShaderMaterial:
@@ -145,6 +146,25 @@ static func mall_pane_material() -> ShaderMaterial:
 		_mall_pane = ShaderMaterial.new()
 		_mall_pane.shader = load("res://shaders/mall_pane.gdshader")
 	return _mall_pane
+
+
+## The State Capitol: from outside, inside, and its windows.
+static func capitol_materials() -> Array[ShaderMaterial]:
+	if _capitol.is_empty():
+		var outside := ShaderMaterial.new()
+		outside.shader = load("res://shaders/capitol.gdshader")
+		var shader := Shader.new()
+		shader.code = outside.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define INDOORS")
+		var inside := ShaderMaterial.new()
+		inside.shader = shader
+		for m: ShaderMaterial in [outside, inside]:
+			m.set_shader_parameter("surface_color", load("res://textures/surfaces_color.jpg"))
+			m.set_shader_parameter("surface_relief", load("res://textures/surfaces_relief.jpg"))
+			m.set_shader_parameter("pictures", load("res://textures/capitol.jpg"))
+		var glass := ShaderMaterial.new()
+		glass.shader = load("res://shaders/capitol_glass.gdshader")
+		_capitol = [outside, inside, glass]
+	return _capitol
 
 
 static func furniture_shadow_material() -> ShaderMaterial:

@@ -138,6 +138,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var ring := InteriorBuilder._ring(b)
 	if ring.size() < 3:
 		return {}
+	if b.has("cap"):
+		return Capitol.look(ring, door_plan, building_id(t.i, t.j, bi))
 	var area := InteriorBuilder._signed_area(ring)
 	var wall_top: float = b.e if b.has("g") else b.t
 	var floor0: float = door_plan.floor if door_plan.has("floor") else InteriorBuilder.floor_level(ring, t)
