@@ -36,7 +36,7 @@ func _process(delta: float) -> void:
 	if _car == null:
 		return
 	_needle = lerpf(_needle, absf(_car.speed) * 2.23694, 1.0 - exp(-delta * 10.0))
-	_gas = lerpf(_gas, _car.state.fuel / float(_car.state.info().tank), 1.0 - exp(-delta * 4.0))
+	_gas = lerpf(_gas, _car.state.fuel / _car.state.tank(), 1.0 - exp(-delta * 4.0))
 	_dash.queue_redraw()
 
 

@@ -122,7 +122,7 @@ static func build(rooms: Array, gone := {}, less := {}) -> Dictionary:
 			maker.make(p.d, p.s, p.l, place(fr, p, float(e.z)), int(p.seed))
 			_push_in(maker, h.s, ends, one, loose)
 			for n in range(one, maker.containers.size()):
-				maker.containers[n]["room"] = p.get("place", e.get("use", h.s.role))
+				maker.containers[n]["room"] = p.place if p.get("place") is String else e.get("use", h.s.role)
 		for n in range(first, maker.containers.size()):
 			maker.containers[n]["key"] = "%d_%d_%d" % [e.k, h.s.id, n - first]    # the same every time the room is built
 

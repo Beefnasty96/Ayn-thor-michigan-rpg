@@ -1,7 +1,7 @@
 class_name Items
 extends RefCounted
 ## Things to carry. An item is a dictionary:
-##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "cond": 0 to 100, "fuel": gallons in it, "n": how many, "car": what a key opens,
+##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "q": how well it is made (CarState.CHEAP ...), "cond": 0 to 100, "fuel": gallons in it, "n": how many, "car": what a key opens,
 ##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks)}
 ## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
@@ -20,7 +20,7 @@ const ALL := {
 	"gas_can": {"n": "Gas can", "lb": 2.0, "tool": true, "look": ["gascan"]},
 	"duct_tape": {"n": "Duct tape", "lb": 0.5, "stack": true, "look": ["ring", 0.06, 0.05, 0, "steel"]},
 	"engine_parts": {"n": "Spare engine parts", "lb": 0.8, "stack": true, "look": ["parts"]},
-	"bulb": {"n": "Car light bulb", "lb": 0.2, "stack": true, "look": ["bulb"]},
+	"bulb": {"n": "Car light bulb", "lb": 0.2, "look": ["bulb"]},
 	# What the player starts with, see Carry.BELT.
 	"pistol": {"n": "Pistol, .45", "lb": 2.4, "tool": true}, "fire_axe": {"n": "Fire axe", "lb": 5.9, "tool": true}, "shovel": {"n": "Shovel", "lb": 4.4, "tool": true},
 	"pry_bar": {"n": "Pry bar", "lb": 4.1, "tool": true}, "flashlight": {"n": "Flashlight", "lb": 0.8, "tool": true, "look": ["flashlight"]},
@@ -88,7 +88,9 @@ static func title(it: Dictionary) -> String:
 	if what.get("piece", false) and it.has("of"):
 		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.of.l)
 	if fits_a_class(it.id):
-		n = "%s %s" % [String(CarCatalog.CLASSES[it.get("class", 0)]).capitalize().replace("Heavy Duty", "Heavy-duty"), n]
+		n = "%s %s %s" % [String(CarState.QUALITY[CarState.made_of(it)]).capitalize(), CarCatalog.CLASSES[it.get("class", 0)], n]
+	elif it.id == "bulb":
+		n = "%s %s" % [String(CarState.QUALITY[CarState.made_of(it)]).capitalize(), n.to_lower()]
 	elif it.id == "car_key" and it.has("title"):
 		n = "Key: %s" % it.title
 	elif it.has("title"):
