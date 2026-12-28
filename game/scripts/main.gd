@@ -486,7 +486,7 @@ func bring_atv() -> bool:
 			if s.is_empty() or s[1].y < 0.85 or not streamer.water_at(w).is_empty():
 				continue
 			q.transform = Transform3D(Basis(Vector3.UP, yaw + PI * 0.5), streamer.to_scene(w, float(s[0]) + 0.95))
-			if not space.intersect_shape(q, 1).is_empty():
+			if not space.intersect_shape(q, 1).is_empty() or streamer.trees.in_the_way(streamer.to_scene(w, float(s[0])), 1.3):
 				continue
 			# Walls are hollow shells, so also make sure none stands between here and there.
 			var sight := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP, q.transform.origin, q.collision_mask, q.exclude)
@@ -699,7 +699,8 @@ func _standing_place(k: Vector2i, door: Vector2, inward: Vector2) -> Vector2:
 			if not streamer.water_at(w).is_empty():
 				continue
 			var ground := streamer.surface_at(w, streamer.height_at(w) + 1.5)
-			if ground.is_empty() or not player.fits(streamer.to_scene(w, float(ground[0]) + 0.12)):
+			if ground.is_empty() or not player.fits(streamer.to_scene(w, float(ground[0]) + 0.12)) \
+					or streamer.trees.in_the_way(streamer.to_scene(w, float(ground[0])), 0.5):
 				continue
 			# Nothing between here and the door: a fence, a wall, the car wash.
 			var sight := PhysicsRayQueryParameters3D.create(streamer.to_scene(w, float(ground[0]) + 1.6),
