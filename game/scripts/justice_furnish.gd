@@ -9,8 +9,8 @@ const PAINTS_ := [Color(0.20, 0.28, 0.44), Color(0.34, 0.40, 0.46), Color(0.30, 
 ## The badge a kind of place has.
 const BADGES := {"p": "PD_BADGE", "b": "PD_BADGE", "m": "PD_TROOPER", "h": "PD_TROOPER", "a": "PD_TROOPER", "l": "PD_TROOPER", "s": "PD_STAR", "j": "PD_STAR", "c": "PD_STAR", "y": "PD_SEAL", "x": "PD_SEAL"}
 ## What a kind of room is there for: if nothing else fits, this does.
-const HAS := {"pd_booking": "pd_bookdesk", "pd_desk": "pd_front", "pd_armory": "pd_rifles", "pd_evidence": "pd_evidence", "pd_dispatch": "pd_console", "pd_control": "pd_control", "pd_cell": "pd_combi",
-	"pd_holding": "pd_combi", "pd_interview": "pd_inttable", "pd_day": "pd_daytable", "pd_chow": "pd_chowtable", "pd_bunk": "pd_bunk", "pd_dorm": "pd_bunk", "pd_visit": "pd_visitbooth", "pd_laundry": "hp_washer",
+const HAS := {"pd_booking": "pd_bookdesk", "pd_desk": "wdeskwall", "pd_armory": "pd_rifles", "pd_evidence": "pd_evidence", "pd_dispatch": "pd_console", "pd_control": "pd_control", "pd_cell": "pd_combi",
+	"pd_holding": "pd_combi", "pd_interview": "pd_inttable", "pd_day": "pd_daytable", "pd_chow": "pd_chowtable", "pd_dorm": "pd_bunk", "pd_visit": "pd_visitbooth", "pd_laundry": "hp_washer",
 	"pd_factory": "pd_press", "pd_shower": "pd_shower", "pd_restroom": "toilet", "pd_gear": "pd_gearlocker", "pd_council": "pd_dais", "pd_ballistics": "pd_watertank", "pd_dentist": "pd_dentchair",
 	"pd_simulator": "pd_sim", "pd_mats": "pd_mats", "pd_kitchen": "mf_grill", "pd_clinic": "hp_examtable", "pd_infirmary": "hp_bed", "pd_library": "obook", "pd_lawbooks": "lawbook", "pd_keys": "pd_keyboard",
 	"pd_squad": "wdeskwall", "pd_shop": "workbench", "pd_weights": "pd_powerrack", "pd_locker": "olocker", "pd_case": "pd_case", "pd_counter": "frontdesk", "pd_visitroom": "breaktable", "pd_lab": "hp_labbench"}
@@ -132,7 +132,7 @@ func _fill(e: Dictionary) -> void:
 		"store": _warehouse()
 		"chapel": _chapel()
 		_: _cupboard("storage")
-	if HAS.has(e.use) and not pieces.any(func(p): return HAS[e.use] in p.d.g):
+	if HAS.has(e.use) and not pieces.any(func(p): return HAS[e.use] in p.d.g or p.d.g[0] == "mf_stall"):
 		if _add(HAS[e.use], 1.0, "any", [], {}, 0.3) < 0:
 			_middle(HAS[e.use], 0.3)
 	if not e.use in ["pd_hall", "pd_restroom", "pd_shower", "pd_chapel", "pd_cell"]:
@@ -226,6 +226,21 @@ func _station_hall() -> void:
 
 
 func _toilets_of_steel() -> void:
+	if s.area > 11.0 and not (_kind in Justice.JAILS and rng.randf() < 0.3):
+		# A big one: stalls in a row.
+		var n := clampi(int(s.area / 5.5), 2, 9)
+		var done := 0
+		for _n in n:
+			done += int(_add("mf_stall", 1.0) >= 0)
+		if done > 0:
+			for _n in n / 2:
+				_add("mf_urinal")
+			for _n in maxi(1, n / 3):
+				_add("hp_sink")
+			_add_all([["bigbin", 0.8]])
+			_hang("mf_mirror", 2)
+			_hang("mf_dryer", 1, false)
+			return
 	if not _kind in Justice.JAILS or rng.randf() < 0.4:
 		_toilets()
 		return
@@ -658,7 +673,8 @@ func _chow_hall() -> void:
 	walls.sort_custom(func(a, b): return _from_door(a) > _from_door(b))
 	for _n in clampi(int(s.area / 40.0), 1, 3):
 		_add("hp_serving", 1.0, "any", walls.slice(0, 2))
-	_tables("pd_chowtable", 0.75, clampi(int(s.area / 8.0), 1, 40))
+	if _tables("pd_chowtable", 0.75, clampi(int(s.area / 8.0), 1, 40)) == 0 and _tables("pd_daytable", 0.6, clampi(int(s.area / 8.0), 1, 8)) == 0:
+		_add("breaktable", 1.0)
 	_add_all([["pd_jugs", 1.0], ["bigbin", 1.0], ["pd_jugs", 0.7], ["bigbin", 0.6], ["hp_foodcart", 0.6], ["vending", 0.3]])
 	_hang("pd_rules", 1, false)
 	_hang("wallclock", 1, false)
@@ -850,6 +866,11 @@ func _dormitory() -> void:
 						_put(b, bs, _look(b), f, w.side)
 			t += size.z + 0.95
 			n += 1
+	# (Too narrow or too full of doors for rows.)
+	if not pieces.any(func(p): return p.d.g[0] == "pd_bunk"):
+		for _n in clampi(int(s.area / 7.0), 1, 6):
+			if _add("pd_bunk", 1.0, "any", [], {}, 0.4) < 0 and _add("pd_cot", 1.0, "any", [], {}, 0.4) < 0:
+				break
 	_add_all([["olocker", 1.0], ["pd_jugs", 0.8], ["pd_booth", 0.6], ["bigbin", 1.0], ["olocker", 0.9]])
 	_hang("pd_phones", 2, false)
 	_hang("pd_tvbox", 1, false)

@@ -127,7 +127,8 @@ func _blocks(main: Node, args: Dictionary) -> void:
 					RenderingServer.render_loop_enabled = false
 					var file := "%s_%s_%s.jpg" % [String(args.path).replace(".png", ""), b.hosp.id, e[0]]
 					get_viewport().get_texture().get_image().save_jpg(file, 0.92)
-					print("Saved %s, from %s at %.1f towards %s" % [file, a, e[2], o])
+					print("Saved %s, from %s at %.1f towards %s, %d thousand triangles, %d draw calls" % [file, a, e[2], o,
+						RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 				node.queue_free()
 
 

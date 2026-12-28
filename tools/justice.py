@@ -329,15 +329,14 @@ def one_floor(out_b, where, links, rings):
     for i, (k, q) in enumerate(where):
         w, role = out_b[k]["w"][q], out_b[k].get("r", "")
         w["s"] = STOREY
-        if w.get("b") or role in ("G", "I", "D", "W"):
+        if w.pop("b", 0):
+            w["b"] = w["f"] = 1
+            w["s"] = round(max(w["h"] - 0.4, 3.0), 2)
+        elif role in ("G", "I", "D", "W"):
             w["f"] = 1
             w["s"] = round(min(max(w["h"] - 0.45, 3.0), {"D": 3.6, "W": 6.0}.get(role, 7.6)), 2)
         elif w["f"] == 1:
             w["s"] = round(min(max(w["h"] - 0.4, 2.9), STOREY), 2)
-        if not w.pop("b", 0):
-            continue
-        w["b"] = 1
-        w["s"] = round(max(w["h"] - 0.4, 3.0), 2)
     out = []
     for l in links:
         a, b = (out_b[l[p]]["w"][l[p + 1]] for p in (0, 2))
