@@ -66,6 +66,7 @@ func run(main_: Node, args: Dictionary) -> void:
 				_:
 					await _wearing()
 					await _outside()
+	RenderingServer.render_loop_enabled = true
 	print("GEAR %d ok, %d failed" % [good, bad])
 	get_tree().quit(1 if bad > 0 else 0)
 

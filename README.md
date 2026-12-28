@@ -1106,6 +1106,8 @@ Pictures: `--food=sheet`, `--food=body` or `--food=views` with `--shot=out.png`,
 ![Packs](docs/screenshots/gear/packs.jpg)
 ![Vests, belts and first aid](docs/screenshots/gear/vests.jpg)
 ![Tents](docs/screenshots/gear/tents.jpg)
+![Somebody who wears them](docs/screenshots/gear/worn.jpg)
+![Racks in shops](docs/screenshots/gear/racks.jpg)
 ![A family's camp](docs/screenshots/gear/camp_family.jpg)
 ![A camp of soldiers](docs/screenshots/gear/camp_army.jpg)
 
@@ -1133,7 +1135,7 @@ About a hundred things for people who sleep outside, half of them from outdoor s
 it is set up. `Placer.unpack()` and `pack_up()` set up and pack, `Sleeper.lie_down()` asks `Gear.comfort()`, `Laid` has the lights.
 
 Automated checks (`gear_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--gear=rules` or `--gear=1`.
-Pictures: `--gear=sheet [--part=packs,tents,up]`, `--gear=worn` or `--gear=camp` with `--shot=out.png`, without `--headless`.
+Pictures: `--gear=sheet [--part=packs,tents,up]`, `--gear=worn [--only=hiker]` or `--gear=camp [--only=army]` with `--shot=out.png`, without `--headless`.
 
 ## Moving furniture, and a truck as a base
 
