@@ -27,6 +27,9 @@ const CARGO := {
 ## What is in the lockers of fire engines: [thing, how often, at most how many].
 const ENGINE := [["fire_axe", 0.8, 2], ["pry_bar", 0.8, 2], ["fire_hose", 0.9, 5], ["air_pack", 0.7, 3], ["air_bottle", 0.7, 4], ["trauma_bag", 0.7, 2], ["fire_coat", 0.6, 3], ["fire_helmet", 0.6, 3], ["fire_boots", 0.4, 2],
 	["flashlight", 0.7, 2], ["rope", 0.8, 3], ["work_gloves", 0.6, 3], ["bandage_box", 0.6, 4], ["gas_can", 0.5, 1], ["bucket", 0.2, 1]]
+## The same in army trucks. "Issued to: nobody, for once."
+const ARMY := [["ration_carton", 0.45, 2], ["ammo_can", 0.4, 2], ["ammo_rifle", 0.35, 3], ["bulletproof_vest", 0.3, 2], ["army_helmet", 0.45, 2], ["backpack", 0.35, 2], ["gas_can", 0.35, 1], ["rope", 0.4, 1], ["trauma_bag", 0.2, 1],
+	["blanket", 0.35, 2], ["binoculars", 0.2, 1], ["flashlight", 0.4, 1], ["shovel", 0.45, 1], ["hatchet", 0.3, 1], ["bandage_box", 0.3, 2]]
 const MOST := 60                             ## things
 
 
@@ -40,8 +43,8 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.glove.append(_part("bulb", rng))
 	if how == "new":
 		return
-	if String(c.kind).begins_with("fire_"):
-		for e: Array in ENGINE:
+	if String(c.kind).begins_with("fire_") or CarCatalog.ARMY.has(c.kind):
+		for e: Array in ENGINE if String(c.kind).begins_with("fire_") else ARMY:
 			for _k in rng.randi_range(1, e[2]) if rng.randf() < float(e[1]) * (0.4 if how == "wreck" else 1.0) else 0:
 				_put(c.trunk, Items.make(e[0]), c.info().trunk)
 		return

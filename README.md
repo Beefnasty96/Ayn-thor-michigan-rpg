@@ -25,6 +25,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
   hotels.py       every real hotel and motel: wings, heights, motel doors, chains as parodies
   fire_stations.py  every real fire station: wings, heights, the hall for the engines
+  military.py     every military base, armory, reserve center and Coast Guard station: buildings, fences, rows of vehicles
   stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
@@ -1435,6 +1436,35 @@ more share their building with the police; those have a hall for the engines too
   `car_catalog.gd` and `car_rigs.gd`, where they stand in `car_spots.gd`.
 - Tests as for the hospitals with `--fire=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, `engines` (is each inside its hall?) and `hall`
   (pictures with the big doors up), see `fire_test.gd`.
+
+## Military bases
+![Battle Creek Air National Guard Base](docs/screenshots/military/base.jpg)
+![Humvees that are not called that](docs/screenshots/military/vehicles.jpg)
+![Aircraft, a tank, a howitzer and a response boat](docs/screenshots/military/aircraft.jpg)
+![Hangar, barracks, arms room and drill floor](docs/screenshots/military/rooms.jpg)
+
+Every military base in Michigan that is still one, with every building on it, on its real spot with its real outline and height: Selfridge,
+Alpena, Battle Creek, Fort Custer, Camp Grayling with its northern camp, its airfield and MATES, the Detroit Arsenal, the Joint Force
+Headquarters in Lansing and the Coast Guard's air stations. Then every armory, reserve center and Coast Guard station in the towns.
+1,173 buildings in all, and nearly every one can be walked through.
+
+- **Outside**: real names on the walls and on the sign at the road, a number on every building of a base, flags, the control tower at Selfridge,
+  ammunition bunkers under grass, and where the map knows a fence, that fence with razor wire, its gates and warnings. Camp Grayling and Fort
+  Custer are open, as they are.
+- **Vehicles**: the Dumvee (with four doors, with a gun turret, with a canvas bed), the Oshgosh six-wheel truck, the Blast Buggy, and the Bummer, the one people
+  bought to drive to the mall. They stand in rows in the motor pools and in the repair bays, they drive, have parts, and army
+  things in the back. The turret guns are decoration.
+- **On the ground and in the hangars**: attack jets, tankers, army and Coast Guard helicopters, tanks and howitzers on their slabs. One can't fly them.
+- **Inside**, 41 kinds of rooms: drill floors, repair bays, hangars, open bays with bunks and footlockers, arms rooms, supply, operations with the map
+  table, radio rooms, mess halls, gyms, chapels, clinics, exchanges, classrooms. 32 new pieces of furniture, no new textures.
+- **Left out**: closed bases (K. I. Sawyer, Wurtsmith, Kincheloe: airports today), museums, forts, recruiting offices, and armories that are something else now.
+- **Least certain**: what each building is for (the map rarely says; on a base the likely uses were shared out by size and place), the numbers on
+  most buildings, all room plans, the walls, and where exactly vehicles, aircraft and tanks stand.
+- `tools/military_list.py` is the list, `tools/military.py` measures and plans (half a minute once the scans are there).
+- Code: `military.gd`, `military_rooms.gd`, `military_furnish.gd`, `military_maker.gd`, `furniture_military.gd`, `military_exterior.gd`,
+  `military_things.gd` (aircraft, tanks), `car_army.gd` (vehicles). Fences are in `justice_grounds.gd`, rows of vehicles in `car_spots.gd`.
+- Tests as for the fire stations with `--base=`: `scan`, `walk`, `views`, `outside`, `hall`, `overlaps`, `names`, `ground` (vehicles, fences and gates of each tile) and
+  `flight` (pictures from anywhere), see `military_test.gd`. Vehicles: `--cars=kinds`.
 
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)

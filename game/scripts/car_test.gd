@@ -1006,14 +1006,14 @@ func _views(what: PackedStringArray) -> void:
 				player.set_flying(true)
 				await _look_from(cam, w, Vector3(9.0, 2.4, -13.0), 1.6)
 				await _save(v)
-			"trucks", "engines":
-				# All with a back one can walk into, or all fire engines, one behind the other along a road, in two pictures.
+			"trucks", "engines", "army":
+				# All with a back one can walk into, or all fire engines, or the army's, one behind the other along a road, in two pictures.
 				var road := _road(100.0)
 				var d: Vector2 = road[1]
 				_sweep(road[0], d, road[2])
 				await _look_from(cam, road[0] + d * 30.0, Vector3(6, 3, 6))
-				var kinds := CarCatalog.ALL.keys().filter(func(k): return CarCatalog.walk_in(k) if v == "trucks" else String(k).begins_with("fire_"))
-				for half: Array in [kinds.slice(0, 5), kinds.slice(5)] if v == "trucks" else [kinds.slice(0, 2), kinds.slice(2)]:
+				var kinds := CarCatalog.ALL.keys().filter(func(k): return CarCatalog.walk_in(k) if v == "trucks" else k in CarCatalog.ARMY or k == "bummer" if v == "army" else String(k).begins_with("fire_"))
+				for half: Array in [kinds.slice(0, 5), kinds.slice(5)] if v == "trucks" else [kinds.slice(0, 3 if v == "army" else 2), kinds.slice(3 if v == "army" else 2)]:
 					var made := []
 					var at := 12.0
 					for kind: String in half:

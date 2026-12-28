@@ -110,7 +110,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
 ## robbed: other people were here first (Ransack).
 static func build(rooms: Array, gone := {}, less := {}, robbed := false) -> Dictionary:
-	var maker := FireMaker.new()
+	var maker := MilitaryMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		maker.sack = Ransack.of(e) if robbed else null
@@ -174,6 +174,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
+	if String(e.get("use", "")).begins_with("mb_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Military.SET:
+		return MilitaryFurnish.new()
 	if String(e.get("use", "")).begins_with("fs_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Firehouse.SET:
 		return FireFurnish.new()
 	if Hospital.own_room(String(e.get("use", ""))):

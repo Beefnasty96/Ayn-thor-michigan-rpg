@@ -12,7 +12,7 @@ extends RefCounted
 ## Wings that meet are open to each other on every floor they share (Passages closes the way with fire doors until
 ## the next wing's inside is there).
 
-## Other places that are made of wings share all this: police stations, jails and prisons (Justice), schools, hotels, fire stations (Firehouse). Each such SET has data of
+## Other places that are made of wings share all this: police stations, jails and prisons (Justice), schools, hotels, fire stations (Firehouse), military bases (Military). Each such SET has data of
 ## the same form and says here where it is ("file": all of it in one; "dir": a file "{ri}_{rj}.json" for each region of 32 x 32
 ## tiles, by the site's own x, y0, read when somebody comes near) and which ways in its sites have ("uses": names of keys with [x, y,
 ## degrees] or 0; "pairs": two doors side by side in each). What a set does its own way is asked for in one place each, see "what each set does its own way".
@@ -24,6 +24,7 @@ const SETS := {
 	"school": {"dir": "res://data/schools", "uses": ["main", "gym"], "pairs": true},
 	"hotel": {"dir": "res://data/hotels", "uses": ["main"], "pairs": true},
 	"fire": {"dir": "res://data/fire", "uses": ["main", "bays"]},
+	"base": {"dir": "res://data/base", "uses": ["main", "bays"]},
 }
 const REGION := 32                 ## tiles to a side of a region
 const TILE := MapTileBuilder.TILE
@@ -218,7 +219,7 @@ static func step(plan: Dictionary) -> float:
 # ------------------------------------------------------------------ what each set does its own way
 
 ## Rooms that start with these are furnished by the set's own arranger (HomeFurnish.furnisher).
-const ROOMS := ["hp_", "pd_", "sc_", "ho_", "fs_"]
+const ROOMS := ["hp_", "pd_", "sc_", "ho_", "fs_", "mb_"]
 
 
 static func own_room(role: String) -> bool:
@@ -230,7 +231,7 @@ static func kind_of(b: Dictionary) -> String:
 	match set_of(b):
 		"school": return Schools.KIND
 		"hotel": return Hotels.KIND
-		Firehouse.SET: return Firehouse.KIND
+		Firehouse.SET, Military.SET: return Firehouse.KIND
 		Justice.KIND: return Justice.KIND
 		_: return KIND
 
@@ -241,6 +242,7 @@ static func class_of(h: Dictionary, bld: Dictionary) -> String:
 		"school": return Schools.class_of(bld)
 		"hotel": return Hotels.class_of(bld)
 		Firehouse.SET: return Firehouse.class_of(bld)
+		Military.SET: return Military.class_of(bld)
 		Justice.KIND: return Justice.class_of(h)
 		_: return "hospital" if int(bld.main) == 1 else "clinic"
 
@@ -251,12 +253,15 @@ static func look(b: Dictionary) -> Array:
 		"school": return Schools.look(b)
 		"hotel": return Hotels.look(b)
 		Firehouse.SET: return Firehouse.look(b)
+		Military.SET: return Military.look(b)
 		Justice.KIND: return Justice.look(b)
 		_: return LOOKS.get(b.hosp.h.l[1 if b.hosp.tower else 0], LOOKS.tan)
 
 
 ## How a storey (k: 0, or 1 for all above) is divided: "corridor", "rooms" or "hall" (one big room, see hall()).
 static func style(b: Dictionary, region: Rect2, area: float, k := 0) -> String:
+	if set_of(b) == Military.SET:
+		return Military.style(b, region, area, k)
 	if b.hosp.w.has("e"):
 		return Firehouse.style(b, region, area, k)
 	match set_of(b):
@@ -269,6 +274,8 @@ static func style(b: Dictionary, region: Rect2, area: float, k := 0) -> String:
 
 ## The cells of a storey that is one hall (style() says so).
 static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int, door: Vector2, stair: Dictionary, _k: int) -> Array:
+	if set_of(b) == Military.SET:
+		return Military.hall(b, region, front)
 	if b.hosp.w.has("e"):
 		return Firehouse.hall(region, front)
 	match set_of(b):
@@ -284,6 +291,7 @@ static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlann
 		"school": return SchoolRooms.cells(layout, k, b, planner)
 		"hotel": return HotelRooms.cells(layout, k, b, planner)
 		Firehouse.SET: return HospitalRooms.cells(layout, k, b, planner, FireRooms.BOOK)
+		Military.SET: return HospitalRooms.cells(layout, k, b, planner, MilitaryRooms.BOOK)
 		Justice.KIND: return HospitalRooms.cells(layout, k, b, planner, JusticeRooms.BOOK)
 		_: return HospitalRooms.cells(layout, k, b, planner)
 
@@ -294,6 +302,7 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 		"school": SchoolRooms.name_rooms(rooms, planner, b, k)
 		"hotel": HotelRooms.name_rooms(rooms, planner, b, k)
 		Firehouse.SET: HospitalRooms.name_rooms(rooms, planner, b, k, FireRooms.BOOK)
+		Military.SET: HospitalRooms.name_rooms(rooms, planner, b, k, MilitaryRooms.BOOK)
 		Justice.KIND: HospitalRooms.name_rooms(rooms, planner, b, k, JusticeRooms.BOOK)
 		_: HospitalRooms.name_rooms(rooms, planner, b, k)
 
@@ -304,6 +313,7 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 		"school": return Schools.windows(b, plan)
 		"hotel": return Hotels.windows(b, plan)
 		Firehouse.SET: return Firehouse.windows(b, plan)
+		Military.SET: return Military.windows(b, plan)
 		Justice.KIND: return Justice.windows(b, plan)
 		_: return _windows(b, plan)
 
@@ -627,7 +637,7 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 	plan["hosp"] = hosp.h
 	plan["step"] = storey(b)
 	if hosp.w.has("e"):
-		plan["engines"] = Firehouse.engines(b, out)
+		plan["engines"] = Firehouse.engines(b, out) if hosp.h.set != Military.SET else Military.parked(b, out)
 	return plan
 
 

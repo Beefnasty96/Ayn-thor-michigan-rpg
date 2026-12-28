@@ -194,7 +194,7 @@ const APRON := 9.0                 ## how far the concrete before the big doors 
 
 ## Before and over the doors for the engines: concrete, posts nobody drives into twice, a lamp and a number for each.
 func _big_doors(h: Dictionary, b: Dictionary, plan: Dictionary) -> void:
-	var own: bool = h.set == Firehouse.SET
+	var own: bool = h.set != Justice.KIND
 	var doors: Array = InteriorBuilder.all_doors(plan).filter(func(d): return d.get("bay", false) and d.get("use", "") in ["bays", "back"])
 	var trim := _of(_paint_, K.STEEL)
 	for d: Dictionary in doors:

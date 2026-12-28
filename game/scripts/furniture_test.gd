@@ -55,7 +55,7 @@ func _views() -> void:
 	while at < designs.size():
 		var holder := Node3D.new()
 		add_child(holder)
-		var maker := FireMaker.new()
+		var maker := MilitaryMaker.new()
 		var labels := []
 		for row in ROWS:
 			var x := 0.0
@@ -136,7 +136,7 @@ func _poster() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_args.get("seed", "1"))
 	var cam := _showroom()
-	var maker := FireMaker.new()
+	var maker := MilitaryMaker.new()
 	var rows := String(_args.ids).split("/")
 	var n := 0
 	var wide := 0.0
@@ -178,7 +178,7 @@ func _poster() -> void:
 
 ## --kind=home, office, mcfatface, allmart, weijer, speedball, clownbitch, tacoshell, burgerqueen, vulvalean, hospital, weed, gunpawn, bunker, mall, capitol, police, stadium or school: only those.
 func _designs() -> Array:
-	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "hospital": FurnitureHospital.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS, "gunpawn": FurnitureGunPawn.DESIGNS, "bunker": FurnitureBunker.DESIGNS, "mall": FurnitureMall.DESIGNS, "capitol": FurnitureCapitol.DESIGNS, "police": FurnitureJustice.DESIGNS, "stadium": FurnitureStadium.DESIGNS, "school": FurnitureSchool.DESIGNS, "hotel": FurnitureHotel.DESIGNS, "fire": FurnitureFire.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
+	return {"home": FurnitureCatalog.DESIGNS, "office": FurnitureOffice.DESIGNS, "mcfatface": FurnitureMcFatface.DESIGNS, "allmart": FurnitureAllMart.DESIGNS, "weijer": FurnitureWeijer.DESIGNS, "hospital": FurnitureHospital.DESIGNS, "speedball": FurnitureSpeedball.DESIGNS, "clownbitch": FurnitureClown.DESIGNS, "tacoshell": FurnitureTaco.DESIGNS, "burgerqueen": FurnitureQueen.DESIGNS, "vulvalean": FurnitureVulvalean.DESIGNS, "weed": FurnitureWeed.DESIGNS, "gunpawn": FurnitureGunPawn.DESIGNS, "bunker": FurnitureBunker.DESIGNS, "mall": FurnitureMall.DESIGNS, "capitol": FurnitureCapitol.DESIGNS, "police": FurnitureJustice.DESIGNS, "stadium": FurnitureStadium.DESIGNS, "school": FurnitureSchool.DESIGNS, "hotel": FurnitureHotel.DESIGNS, "fire": FurnitureFire.DESIGNS, "base": FurnitureMilitary.DESIGNS}.get(_args.get("kind", ""), FurnitureCatalog.all()).duplicate()
 
 
 ## Like in a room: what is a weed shop's, a gun store's or a pawn shop's comes in one of its looks, what is a school's or a hotel's in the colors of one.
@@ -192,6 +192,10 @@ static func _look(rng: RandomNumberGenerator, d: Dictionary, style: String) -> D
 		var hotel := {"i": rng.randi() % 40, "x": rng.randi() % 9999, "y0": 1, "k": ["m", "l", "h", "i", "c"][rng.randi() % 5], "br": br, "l": ["tan", "log", "brick"][rng.randi() % 3], "y": 0, "n": "Wagon Wheel Motel" if br < 0 else Hotels.BRANDS[br][0]}
 		var c := Hotels.colors(hotel)
 		return {"title": "", "hue": c[0], "ink": c[1], "hue2": c[2], "theme": hotel.i, "site": hotel, "room": 5.0, "taste": HotelMaker.taste(hotel), "door": "", "pull": "", "feet": ""}
+	if String(d.id).begins_with("mb_"):
+		var post := {"i": rng.randi() % 40, "x": rng.randi() % 9999, "y0": 1, "a": ["a", "f", "c", "n"][rng.randi() % 4], "k": "armory", "base": "", "n": "Pine Lake Armory", "set": Military.SET}
+		var c := Military.colors(post)
+		return {"title": "", "hue": c[0], "hue2": c[1], "ink": c[2], "theme": post.i, "site": post, "room": 4.4, "door": "", "pull": "", "feet": ""}
 	if String(d.id).begins_with("fs_"):
 		var fire := {"i": rng.randi() % 40, "x": rng.randi() % 9999, "y0": 1, "k": ["c", "t", "a"][rng.randi() % 3], "l": "red", "num": rng.randi() % 6, "n": "Pine Lake Township Fire Department", "set": Firehouse.SET}
 		return {"title": "", "hue": CarCatalog.COLORS[Firehouse.paint(fire)], "hue2": Color(0.9, 0.88, 0.82), "theme": fire.i, "site": fire, "room": 4.4, "door": "", "pull": "", "feet": ""}
@@ -218,7 +222,7 @@ func _check() -> void:
 	for d: Dictionary in _designs():
 		var styles := FurnitureCatalog.styles(d)
 		for style: String in styles:
-			var m := FireMaker.new()
+			var m := MilitaryMaker.new()
 			var size := FurnitureCatalog.size(rng, d)
 			var look := _look(rng, d, style)
 			m.make(d, size, look, Transform3D.IDENTITY, rng.randi())

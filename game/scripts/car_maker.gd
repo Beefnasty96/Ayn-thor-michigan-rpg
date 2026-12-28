@@ -38,7 +38,8 @@ const PLATES := {"fiasco": "OH N0", "crapalier": "LEMON", "grand_scam": "SC4M", 
 	"silveradont": "MY BED", "silveradont_wt": "W0RK", "tahoax": "H0AX", "slumburban": "2 MPG", "trailblunder": "WR0NG", "less_10": "LESS", "scamaro": "SCAM", "impaler": "DRAC", "malibooze": "HICCUP",
 	"disastro": "0H DEAR", "discharger": "N0 JUMP", "unchallenged": "B0RED", "magnumb": "NUMB", "wiper": "SQUEAK", "durangone": "G0NE", "dakoma": "ZZZZ", "peon": "SERF", "tepid": "MEH", "sheriff": "C0UNTY",
 	"fire_pumper": "H0T", "fire_ladder": "UPPITY", "fire_tanker": "S0AKED", "fire_rescue": "ST0P DR0P", "fire_brush": "SM0KEY",
-	"u_howl": "0W 0W 0W", "u_howl_big": "AW00", "penskunk": "PEW", "allmart_truck": "CHEAP", "weijer_truck": "W0NKY", "blunder": "STALE", "postal": "L0ST", "scamazon": "2 DAYS", "poomaster": "N0 2"}
+	"u_howl": "0W 0W 0W", "u_howl_big": "AW00", "penskunk": "PEW", "allmart_truck": "CHEAP", "weijer_truck": "W0NKY", "blunder": "STALE", "postal": "L0ST", "scamazon": "2 DAYS", "poomaster": "N0 2",
+	"dumvee": "SH00T", "dumvee_gun": "PEW PEW", "dumvee_cargo": "SURPLUS", "oshgosh": "BIB 0N", "blast_buggy": "KAB00M", "bummer": "3 MPG"}
 
 static var _built := {}              ## kind -> {"near", "far", "wheel": ArrayMesh, "arrays"}
 static var _lock := Mutex.new()
@@ -804,6 +805,8 @@ func _hood() -> void:
 	for x: float in ([-0.17, 0.17] if CarCatalog.ALL[kind].cyl > 4 else [0.0]):
 		box(x - 0.09, x + 0.09, top - 0.06, top, mid - long * 0.9, mid + long * 0.9, SOLID, [Color(0.35, 0.10, 0.08), Color(0.12, 0.18, 0.32), STEEL][absi(hash(kind)) % 3])
 	tube(_v(0.0, top - 0.01, mid), _v(0.0, top + 0.05, mid), 0.15, SOLID, BLACK * 1.2, 10, true)
+	if to < 0.6:
+		return                                 # (the driver sits over the engine)
 	box(w - 0.27, w - 0.05, bottom + 0.12, y - 0.10, to - 0.36, to - 0.16, SOLID, BLACK * 1.1)          # battery
 	box(w - 0.25, w - 0.21, y - 0.10, y - 0.07, to - 0.31, to - 0.27, SOLID, RED)
 	box(w - 0.12, w - 0.08, y - 0.10, y - 0.07, to - 0.31, to - 0.27, SOLID, STEEL)
@@ -1217,7 +1220,7 @@ func _seat(hips: Vector3, w: float, col: Color) -> void:
 ## Tire and rim. `side`: the way out.
 func _wheel(at: Vector3, side: float) -> void:
 	var r: float = s.r
-	var wide := 0.105 if hw < 0.95 else 0.12
+	var wide: float = s.get("tire", 0.105 if hw < 0.95 else 0.12)
 	var rim := r * (0.62 if not form_is("sedan") or hw > 0.9 else 0.66)
 	var n := 14
 	var ring := func(x: float, rr: float) -> Array:
@@ -1234,7 +1237,7 @@ func _wheel(at: Vector3, side: float) -> void:
 			quad(a[k], a[(k + 1) % n], b[(k + 1) % n], b[k], dir, SOLID, col)
 	disc.call(wide, r * 0.93, wide * 0.88, rim, out, TYRE)
 	disc.call(-wide, r * 0.93, -wide * 0.8, r * 0.3, -out, UNDER)
-	var metal := CHROME * 0.86 if look.has("chrome") or CarCatalog.ALL[kind]["class"] == CarCatalog.SPORT else STEEL * 1.15
+	var metal := CarArmy.RIM if look.has("army") else CHROME * 0.86 if look.has("chrome") or CarCatalog.ALL[kind]["class"] == CarCatalog.SPORT else STEEL * 1.15
 	disc.call(wide * 0.88, rim, wide * 0.52, rim * 0.88, out, metal)
 	disc.call(wide * 0.52, rim * 0.88, wide * 0.66, rim * 0.30, out, metal * 0.9)
 	disc.call(wide * 0.66, rim * 0.30, wide * 0.80, 0.0, out, metal * 1.1)
@@ -1308,6 +1311,8 @@ func _extras() -> void:
 			write("TAXI", Transform3D(Basis(Vector3.UP, turn), Vector3(0, high + 0.085, m - zero) + Basis(Vector3.UP, turn).z * 0.076), 0.11, SOLID, BLACK, 0.46)
 	if look.has("skid"):
 		CarRigs.skid(self)
+	if look.has("army"):
+		CarArmy.fit(self, true)
 	# What it says on the sides.
 	var words: String = look.get("words", "")
 	if words == "" or words == "TAXI" or is_truck() or s.has("cargo"):
@@ -1410,6 +1415,8 @@ func _far() -> void:
 	quad(_v(-roof_w, y1 + 0.02, s.s_roof), _v(roof_w, y1 + 0.02, s.s_roof), _v(roof_w, y1 + 0.02, s.s_back), _v(-roof_w, y1 + 0.02, s.s_back), Vector3.UP, PAINT if not look.has("vinyl") else SOLID, Color.WHITE if not look.has("vinyl") else TRIM)
 	var yd := shoulder(s.s_glass)
 	var wd := half(s.s_glass, yd)
+	if look.has("army"):
+		CarArmy.fit(self, false)
 	if s.has("cargo"):
 		_cargo_outside(false)
 		return

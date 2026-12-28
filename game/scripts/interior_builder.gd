@@ -1533,7 +1533,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 				if is_hosp:
 					homes[-1]["use"] = m.role
 					homes[-1]["hosp"] = plan.hosp
-					if m.role == "fs_bay":
+					if m.role == "fs_bay" or k == 0 and m.role.begins_with("mb_") and plan.has("engines") and m.role.trim_prefix("mb_") in Military.HALLS:
 						homes[-1]["lanes"] = Firehouse.lanes(plan, fr)
 						homes[-1]["over"] = nfl > 1
 				if is_shop:

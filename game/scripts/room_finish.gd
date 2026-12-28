@@ -105,6 +105,9 @@ func _make(role: String, use: String) -> Dictionary:
 	elif worn or rng.randf() < 0.3:
 		f.ceiling = _t(S.POPCORN if not worn else S.PLASTER_CRACKED, WHITE)
 	if not ward.is_empty():
+		if String(ward.set) == Military.SET:
+			_army(f, role)
+			return f
 		if role.begins_with("fs_") or String(ward.set) == Firehouse.SET:
 			_fire(f, role)
 			return f
@@ -911,6 +914,63 @@ func _fire(f: Dictionary, role: String) -> void:
 		"watch":
 			f.wall = _t(S.PAINT, Color(0.60, 0.66, 0.70))
 			f.floor = _t(S.CARPET_TILES, Color(0.30, 0.33, 0.38))
+
+
+## The armed forces: two colors of paint on every wall, floors to be waxed on Friday, bare steel over the halls.
+func _army(f: Dictionary, role: String) -> void:
+	var n := absi(hash([ward.base, ward.a, "rooms"] if String(ward.base) != "" else [ward.x, ward.y0, "rooms"])) % 5040
+	var tin: bool = str(ward.get("l", "")).begins_with("metal")
+	var pale := [Color(0.87, 0.85, 0.76), Color(0.84, 0.86, 0.82), Color(0.88, 0.86, 0.80), Color(0.80, 0.84, 0.80)][n % 4] as Color
+	var band := {"f": Color(0.36, 0.46, 0.58), "c": Color(0.30, 0.42, 0.56), "n": Color(0.36, 0.44, 0.52)}.get(String(ward.a), [Color(0.44, 0.50, 0.38), Color(0.58, 0.50, 0.36), Color(0.50, 0.55, 0.45)][n / 4 % 3]) as Color
+	f.wall = _t(S.BLOCK_SMOOTH if n % 3 or ward.k in ["barracks", "motor", "armory"] else S.PAINT, pale)
+	f.floor = _t(S.VCT, [Color(0.74, 0.71, 0.66), Color(0.62, 0.66, 0.60), Color(0.68, 0.70, 0.71)][n / 5 % 3])
+	f.skirt = SKIRT_GREY
+	match role.trim_prefix("mb_"):
+		"motor", "hangar", "boats", "warehouse", "storage", "ammo":
+			f.wall = _t(S.BOX_RIB, Color(0.84, 0.84, 0.80)) if tin else _t(S.BLOCK_SMOOTH, Color(0.86, 0.85, 0.79))
+			if not tin:
+				_low(f, S.BLOCK_SMOOTH, band, 1.25)
+			f.floor = _t(S.EPOXY, Color(0.74, 0.75, 0.75)) if role in ["mb_hangar", "mb_boats"] else _t(S.CONCRETE_FLOOR, Color(0.64, 0.63, 0.60))
+			f.ceiling = _t(S.METAL_DECK, Color(0.86, 0.86, 0.83))
+			f.skirt = SKIRT_NONE
+		"drill":
+			_low(f, S.BLOCK_SMOOTH, band, 1.6)
+			f.floor = _t(S.EPOXY, Color(0.66, 0.58, 0.46)) if n % 2 else _t(wood_floor, wood)
+			f.ceiling = _t(S.METAL_DECK, Color(0.86, 0.86, 0.83))
+			f.skirt = SKIRT_NONE
+		"gym":
+			_low(f, S.BLOCK_SMOOTH, band, 1.8)
+			f.floor = _t(wood_floor, Color(0.80, 0.62, 0.40))
+			f.ceiling = _t(S.METAL_DECK, Color(0.86, 0.86, 0.83))
+		"messhall", "kitchen", "galley", "pantry":
+			_low(f, S.TILE_SQUARE, [Color(0.86, 0.84, 0.76), band.lightened(0.3)][n / 7 % 2], 1.3)
+			f.floor = _t(S.TILE_LARGE, Color(0.60, 0.46, 0.38)) if role != "mb_galley" else _t(S.CHECKER, Color(0.88, 0.86, 0.80))
+		"openbay", "bunk", "locker", "laundry":
+			_low(f, S.BLOCK_SMOOTH, band, 1.25)
+			f.floor = _t(S.VCT, Color(0.60, 0.50, 0.40) if n % 2 else Color(0.66, 0.67, 0.64))
+			f.ceiling = _t(S.PAINT, WHITE)
+		"rest", "shower":
+			_low(f, S.TILE_SQUARE, [Color(0.86, 0.86, 0.80), Color(0.70, 0.76, 0.70)][n / 7 % 2], 1.8)
+			f.floor = _t(S.TILE_MOSAIC, Color(0.58, 0.59, 0.56))
+			f.ceiling = _t(S.PAINT, WHITE)
+		"arms", "supply", "gear", "shop", "lab", "store":
+			f.wall = _t(S.BLOCK_SMOOTH, pale)
+			f.floor = _t(S.CONCRETE_FLOOR, Color(0.62, 0.62, 0.59))
+			f.ceiling = _t(S.PAINT, WHITE) if n % 2 else f.ceiling
+		"chapel", "clubhall", "chaplain":
+			_low(f, S.WOOD_PANEL, Color(0.50, 0.34, 0.21), 1.1)
+			f.floor = _t(S.CARPET_LOOP, Color(0.46, 0.22, 0.19) if role != "mb_clubhall" else Color(0.32, 0.34, 0.30))
+		"lobby", "hall":
+			_low(f, S.BLOCK_SMOOTH if n % 2 else S.WOOD_PANEL, band if n % 2 else Color(0.46, 0.31, 0.19), 1.1)
+			f.floor = _t(S.TERRAZZO, Color(0.72, 0.69, 0.62)) if n / 3 % 2 else _t(S.VCT, Color(0.66, 0.62, 0.54))
+		"ops", "radio":
+			f.wall = _t(S.PAINT, Color(0.54, 0.60, 0.62))
+			f.floor = _t(S.CARPET_TILES, Color(0.27, 0.30, 0.33))
+		"day", "brief", "class", "office":
+			f.floor = _t(S.CARPET_TILES, [Color(0.38, 0.41, 0.36), Color(0.44, 0.38, 0.32), Color(0.34, 0.38, 0.44)][n / 9 % 3])
+		"weights":
+			_low(f, S.PAINT, band, 1.4)
+			f.floor = _t(S.EPOXY, Color(0.26, 0.27, 0.28))
 
 
 ## A hotel: carpets that hide everything, paper on the walls, one look for all its guest rooms. Motels have paneling or paint

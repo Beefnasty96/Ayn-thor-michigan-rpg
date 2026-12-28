@@ -85,10 +85,10 @@ static func pitch(b: Dictionary, t: Dictionary) -> void:
 # ------------------------------------------------------------------ the big doors
 
 ## Doors along one wall: [how far along the wall each starts, how wide they are, how high].
-static func openings(long: float, n: int, storey: float) -> Array:
+static func openings(long: float, n: int, storey: float, most := Vector2(3.75, 3.75)) -> Array:
 	var bw := (long - 2.0 * Facade.MARGIN) / n
-	var wide := minf(3.75, bw - 0.65) if n > 1 else minf(4.1, bw - 0.4)
-	return [range(n).map(func(i): return Facade.MARGIN + (i + 0.5) * bw - wide * 0.5), wide, minf(3.75, storey - 0.45)]
+	var wide := minf(most.x, bw - 0.65) if n > 1 else minf(most.x + 0.35, bw - 0.4)
+	return [range(n).map(func(i): return Facade.MARGIN + (i + 0.5) * bw - wide * 0.5), wide, minf(most.y, storey - 0.45)]
 
 
 ## All doors engines go through: those to the street, and at the back where they drive in.
@@ -98,13 +98,15 @@ static func engine_doors(b: Dictionary, t: Dictionary, ring: PackedVector2Array,
 	var fl: float = b.hosp.z
 	var police: bool = h.set == Justice.KIND
 	var colors := [Color(0.66, 0.11, 0.09), Color(0.66, 0.11, 0.09), Color(0.86, 0.85, 0.81), Color(0.58, 0.60, 0.62), Color(0.30, 0.10, 0.09), Color(0.22, 0.23, 0.25)]
+	if h.set == Military.SET:
+		colors = Military.DOORS
 	var leaf := Color(colors[luck(h, "doors") % 6], InteriorBuilder.DOOR_SECTIONS / 16.0)
 	var e: Array = b.hosp.w.e
 	for k in e.size():
 		var q := int(e[k][0])
 		if q >= ring.size():
 			continue
-		var o := openings(ring[q].distance_to(ring[(q + 1) % ring.size()]), int(e[k][1]), Hospital.storey(b))
+		var o := openings(ring[q].distance_to(ring[(q + 1) % ring.size()]), int(e[k][1]), Hospital.storey(b), Vector2(b.hosp.w.get("dw", 3.75), b.hosp.w.get("dh", 3.75)))
 		for i in int(e[k][1]):
 			var d := InteriorBuilder._door_at(ring, area, q, o[0][i], fl, t, o[1])
 			var behind: Vector2 = d.c - d["in"]
@@ -122,6 +124,19 @@ static func engine_doors(b: Dictionary, t: Dictionary, ring: PackedVector2Array,
 ## How many engines a station has: one to three, more where there are more doors, and one door may be left empty.
 static func count(h: Dictionary, doors: int) -> int:
 	return clampi(mini(doors, MOST) - (1 if luck(h, "engines") % 100 < 35 else 0), 1, MOST)
+
+
+## How far it is from a door to the wall across from it, INF if there is none.
+static func depth(ring: PackedVector2Array, d: Dictionary) -> float:
+	var into: Vector2 = d["in"]
+	var side := Vector2(into.y, -into.x)
+	var deep := INF
+	for x: float in [-1.3, 0.0, 1.3]:
+		for q in ring.size():
+			var hit: Variant = Geometry2D.segment_intersects_segment(d.c + side * x + into * 0.3, d.c + side * x + into * 80.0, ring[q], ring[(q + 1) % ring.size()])
+			if hit != null:
+				deep = minf(deep, (hit as Vector2).distance_to(d.c + side * x))
+	return deep
 
 
 ## What stands behind the doors to the street: [{"kind", "at": its middle, "to": the way it looks, "deep", "wide"}, ...], in the tile.
@@ -144,13 +159,7 @@ static func engines(b: Dictionary, doors: Array) -> Array:
 		var d: Dictionary = tries[i][0]
 		var nose: float = tries[i][1]
 		var into: Vector2 = d["in"]
-		var side := Vector2(into.y, -into.x)
-		var deep := INF
-		for x: float in [-1.3, 0.0, 1.3]:
-			for q in ring.size():
-				var hit: Variant = Geometry2D.segment_intersects_segment(d.c + side * x + into * 0.3, d.c + side * x + into * 80.0, ring[q], ring[(q + 1) % ring.size()])
-				if hit != null:
-					deep = minf(deep, (hit as Vector2).distance_to(d.c + side * x))
+		var deep := depth(ring, d)
 		if deep == INF:
 			continue
 		var kind := _which(h, out.size(), deep - nose - float(tries[i][2]), d, had)

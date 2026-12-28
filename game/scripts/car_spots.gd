@@ -365,6 +365,7 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 		var rng := _rng(car.at, 1806)
 		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
 	_engines()
+	_on_base()
 	_at_houses()
 	_haulers(res.get("allmart", {}).get("trailers", PackedVector2Array()))
 	_at_pumps(res.get("gas", {}).get("pumps", []))
@@ -396,10 +397,27 @@ func _engines() -> void:
 			_take_place(e.at - way * float(e.deep) * 0.5, e.at + way * float(e.deep) * 0.5, float(e.wide) * 0.5)
 			# (Whoever parks before a fire station is towed.)
 			_take_place(e.door.c + way * 1.0, e.door.c + way * 7.0, float(e.door.w) * 0.5)
-			out.append({"id": "%d_%d_f%d_%d" % [t.i, t.j, bi, int(e.n)], "kind": e.kind, "look": maxi(CarCatalog.ENGINES.find(Firehouse.paint(plans[bi].hosp)), 0), "at": e.at, "yaw": atan2(-way.x, -way.y),
+			out.append({"id": "%d_%d_f%d_%d" % [t.i, t.j, bi, int(e.n)], "kind": e.kind, "look": e.get("look", maxi(CarCatalog.ENGINES.find(Firehouse.paint(plans[bi].hosp)), 0)), "at": e.at, "yaw": atan2(-way.x, -way.y),
 				"how": "fleet", "home": "%d_%d_%d" % [t.i, t.j, bi]})
 			if not e.has("outside"):
 				out[-1]["floor"] = float(plans[bi].floor)
+
+
+## Rows of army trucks in the yards of a base (Military), and what else stands on its ground.
+func _on_base() -> void:
+	for h: Dictionary in Military.grounds(Vector2i(t.i, t.j)):
+		for th: Array in h.get("things", []):
+			var p := Hospital._local(t, h, Vector2(th[1], th[2]))
+			var way := Hospital._way(th[3])
+			var size: Array = MilitaryThings.ALL[th[0]]
+			_take_place(p - way * float(size[2]) * 0.5, p + way * float(size[2]) * 0.5, float(size[0]) * 0.5)
+		for c: Array in h.get("cars", []):
+			var p := Hospital._local(t, h, Vector2(c[1], c[2]))
+			if not Rect2(0, 0, MapTileBuilder.TILE, MapTileBuilder.TILE).has_point(p) or InteriorBuilder._inside_other(occ, p, -1):
+				continue
+			var rng := _rng(p, 1947)
+			if _put(c[0], p, Hospital._way(c[3]), "fleet", "", rng, 0.05):
+				out[-1]["look"] = Firehouse.luck(h, "color") % 3 if h.a != "f" else 1
 
 
 ## Silos and machines of farms, tents and huts of campgrounds: no building, but in the way.
