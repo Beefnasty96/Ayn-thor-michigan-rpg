@@ -67,11 +67,22 @@ func _signs(mcf: Dictionary, walls: Array, high: float, plan: Dictionary) -> voi
 	# How far the front goes to both sides of the door.
 	var lo := 0.0
 	var hi := 0.0
+	var jut := 0.0                 # how far parts of it stand out: the letters go before those
 	for w: Dictionary in walls:
 		if w.free and w.out.dot(out) > 0.99 and absf((w.mid - c).dot(out)) < 0.35:
+			jut = maxf(jut, (w.mid - c).dot(out))
 			for p: Vector2 in [w.a, w.b]:
 				lo = minf(lo, _along(c, out, p))
 				hi = maxf(hi, _along(c, out, p))
+	# As far as nothing stands out before it or lies back: that would hide the letters.
+	for w: Dictionary in walls:
+		if w.out.dot(out) > 0.7 and absf((w.mid - c).dot(out)) >= 0.35:
+			var a := _along(c, out, w.a)
+			var b := _along(c, out, w.b)
+			if maxf(a, b) < 0.5:
+				lo = maxf(lo, maxf(a, b))
+			elif minf(a, b) > -0.5:
+				hi = minf(hi, minf(a, b))
 	_face(c, _floor, out)
 	var front_ := at
 	var half := minf(clampf((hi - lo) * 0.22, 2.1, 4.4), (hi - lo) * 0.5)
@@ -109,7 +120,7 @@ func _signs(mcf: Dictionary, walls: Array, high: float, plan: Dictionary) -> voi
 	if absf(ink.get_luminance() - DealerArt.band(_who).get_luminance()) < 0.3:
 		letters = main_c if absf(main_c.get_luminance() - DealerArt.band(_who).get_luminance()) > 0.2 else CANDY_WHITE if DealerArt.band(_who).get_luminance() < 0.5 else SOOT
 	var by := (_band.x + _band.y) * 0.5 + 0.02
-	var z := 0.20 if not mcf.tall else 0.22
+	var z := (0.20 if not mcf.tall else 0.22) + jut
 	if beside > here * 1.1:
 		DealerArt.emblem(self, _who, cx, (y0 + y1) * 0.5 + (0.0 if under == "" else tall_ * 0.10), minf(tall_ * (0.40 if under == "" else 0.32), half * 0.8), deep, 0.14)
 		if under != "":
