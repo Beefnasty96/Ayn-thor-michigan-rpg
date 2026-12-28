@@ -378,13 +378,16 @@ func _work() -> void:
 	await _hold(Vector2(0, -1), 1.5)
 	_check("drives", c.speed > 3.0, "%.1f m/s" % c.speed)
 	# Whoever dies at the wheel is out of the car, and what they had lies there.
-	var had := carry.list.size()
+	var things: int = carry.list.size()
 	player.health.died.emit("a test")
 	await _wait(0.5)
-	_check("dies in it", player.vehicle == null and carry.list.is_empty() and not menu.is_open() and main.searcher.stash.piles.any(func(p): return p.items.size() > 0), "%d things on the ground" % had)
+	_check("dies in it", player.vehicle == null and carry.list.is_empty() and not menu.is_open() and main.searcher.stash.piles.any(func(p): return p.items.size() > 0), "%d things on the ground" % things)
+	main.survivor.end.on = false             # (as if A had been pressed)
+	main.survivor.end.visible = false
 	main.survivor.end.again.emit()
 	await _wait(1.0)
-	_check("somebody new", player.process_mode != Node.PROCESS_MODE_DISABLED and player.is_on_floor())
+	_check("somebody new", player.process_mode != Node.PROCESS_MODE_DISABLED and player.is_on_floor(), "mode %d, %.2f m above the ground, flying %s, physics %s" % [player.process_mode,
+		player.global_position.y - float(streamer.surface_at(streamer.to_world(player.global_position), INF)[0]), player.flying, player.is_physics_processing()])
 
 
 func _house() -> void:

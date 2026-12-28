@@ -85,6 +85,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
+| Menu of the car you stand at: get in, trunk, mechanics, gas, lock | X | E |
+| Fill the gas can at a pump | X | E |
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
@@ -113,6 +115,19 @@ Riding the ATV:
 | Steer | left stick | A / D |
 | Handbrake (slides the tail) | A | Space |
 | Tip the nose in the air | left stick up / down | Up / Down |
+| First / third person | R3 | V |
+
+Driving a car:
+
+| | Thor / gamepad | Keyboard |
+|---|---|---|
+| Start / stop the engine | Y | N |
+| Gas / brake, then reverse | RT / LT | W / S |
+| Steer | left stick | A / D |
+| Handbrake | A | Space |
+| Lights / horn | R1 / L1 | L / Q |
+| Keys, hotwiring, glove box | B | R |
+| Get out | X | E |
 | First / third person | R3 | V |
 
 In a canoe or kayak:
@@ -157,6 +172,52 @@ collision, so wheels get the height of roads, sidewalks and bridge decks from `r
 
 Automated checks: `godot --headless --path game -- --ride=1` (also `pad`, `rough`, `circle`; see
 `ride_test.gd`), and `--ride=look|views --shot=out.png` for pictures.
+
+## Cars
+
+![All kinds of cars](docs/screenshots/cars/kinds.jpg)
+
+21 kinds, all parodies: Fjord Fiasco, Chevrolame Crapalier, Phonytiac Grand Scam, Puick LeSobber and Roadmonster,
+Cadaverlac DeVile, Fjord Rustang, Chevrolame Corrodette, Fjord Exploder, Creep Scarokee, Fjord Deranger and F-Minus 150,
+Dodgy Ramshackle 2500 and Scaravan, Fjord Econo-Lie, the Crown Defeatoria for police, troopers and taxis, an ambulance and
+the step vans of UPSET and FEDUP. They look simple on purpose and have matte paint without reflections.
+
+**Where they are.** In driveways (houses without one on the map get one), on farms, parking lots and along curbs, at gas
+pumps, mechanics, dealers, police stations and hospitals, and left behind or wrecked on the roads. The same car stands at
+the same place in every game. The first car you find near where you start runs, with the key in it and tools in the trunk.
+
+![Cars in a lot](docs/screenshots/cars/lot.jpg)
+
+**Getting one going.** Many are locked. The key can be in the ignition, in the glove box, or in the furniture of the house
+or shop the car stands at. Without a key, smash the driver's window (bare hands get cut) and hotwire it, which gets easier
+with the mechanics skill. It also takes gas, a charged battery and an engine that still turns.
+
+**Gas.** Every car has its own tank and mileage, and the gauge is real. About two in three gas stations still have some;
+drive up to a pump or fill a gas can there. Gas can be siphoned out of any other car.
+
+![A gas station](docs/screenshots/cars/gas_station.jpg)
+
+**Mechanics.** Up to 32 parts per car, each with its own condition: engine, battery, tires, brakes, suspension, muffler, gas
+tank, hood, trunk lid, doors, glass and lights. The mechanics window shows what is wrong, which tools and what skill a part
+takes and how likely it is to work out. A failed try damages the part. Parts fit standard, heavy-duty or sports cars. Worn
+parts show and are felt: less power, long braking, a pull to one side, a loud muffler, dark lights. Crashes and bullets
+break what they hit. Tools and parts lie in trunks, garages, basements, workshops and gas stations.
+
+![The mechanics window](docs/screenshots/cars/mechanics.jpg)
+
+What was done to a car is remembered until the game closes; there are no saved games yet.
+
+**Code.** `car_catalog.gd` (all numbers of the kinds), `car_maker.gd` (models), `car_state.gd` (parts, fuel, damage, the rules
+of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `cars.gd` (all cars around the player: far ones are only
+drawn, many at once), `car_spots.gd` (where they stand, made with the tiles), `gas_stations.gd` and `gas_pumps.gd`,
+`car_menu.gd` and `car_window.gd` (menus), `items.gd`, `carry.gd`, `stash.gd` and `car_loot.gd` (things to carry and where
+they lie). A new kind is one more entry in the catalog.
+
+Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
+`--cars=1` (getting in, driving, crashing), `--cars=kinds` (speed, brakes and turning of every kind), `--cars=work`
+(mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
+bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
+Pictures: `--cars=views --what=lot,drive,seat --shot=out.jpg` without `--headless`.
 
 ## Canoes and kayaks
 
