@@ -627,10 +627,10 @@ func _lantern() -> void:
 	var y := Capitol.LANTERN
 	var k := 16 if not far else 8
 	# A ring one can walk on round its foot.
-	turned(Vector2.ZERO, [Vector2(2.75, 59.7), Vector2(2.75, 60.6), Vector2(3.2, 61.2), Vector2(3.45, 61.6), Vector2(3.45, y - 0.12), Vector2(3.35, y)], k, DOME, false, 0.0, 1.0, true)
-	ring(Vector2.ZERO, 0.0 if far else 2.0, 3.35, y, true, k, STEP, true)
+	turned(Vector2.ZERO, [Vector2(2.75, 59.7), Vector2(2.75, 60.6), Vector2(3.4, 61.2), Vector2(3.68, 61.6), Vector2(3.68, y - 0.12), Vector2(3.58, y)], k, DOME, false, 0.0, 1.0, true)
+	ring(Vector2.ZERO, 0.0 if far else 2.0, 3.58, y, true, k, STEP, true)
 	if not far:
-		var rail := circle(3.2, 16)
+		var rail := circle(3.42, 16)
 		rail.reverse()
 		for q in 16:
 			balustrade(PackedVector2Array([rail[q], rail[(q + 1) % 16]]), false, y, 1.05, 0.13, DOME, 3.0, 0.24, q % 2 == 0)
@@ -659,7 +659,7 @@ func _lantern() -> void:
 			var e := w.orthogonal().normalized() * 0.42
 			face(w - e, w + e, y, y + 2.6, w.normalized(), DARK)
 	for i in 8:
-		var w := round_((i + 0.5) / 8.0, 2.42)
+		var w := round_((i + 0.5) / 8.0, 2.30)
 		if far:
 			turned(w, [Vector2(0.17, y), Vector2(0.15, 65.6)], 5, DOME)
 		else:
@@ -763,7 +763,8 @@ func _stairs(foot: Vector2, way: Vector2, half: float, y0: float, y1: float, n: 
 		face(a - e * half, a + e * half, y - (0.3 if k == 0 else 0.0), y + up, -way, STEP)
 		quad(p3(a - e * half, y + up), p3(a + e * half, y + up), p3(b + e * half, y + up), p3(b - e * half, y + up), Vector3.UP, STEP, Vector2(0, 0), Vector2(half * 2.0, 0), Vector2(half * 2.0, tread), Vector2(0, tread))
 	var top := foot + way * n * tread
-	block4(p3(foot - e * half - way * tread * 0.6, y0), p3(foot + e * half - way * tread * 0.6, y0), p3(top + e * half - way * tread * 0.0, y1), p3(top - e * half, y1))
+	# (To walk on: a slope up to the very edge of what is above, which sticks out a little.)
+	block4(p3(foot - e * half - way * tread * 0.6, y0), p3(foot + e * half - way * tread * 0.6, y0), p3(top + e * half - way * 0.12, y1), p3(top - e * half - way * 0.12, y1))
 
 
 ## The wall beside the stairs, x0 to x1, from height y0 to y1.

@@ -14,6 +14,7 @@ const PLACES := {"cp_hall": "Capitol hall", "cp_entry": "Capitol entrance", "cp_
 	"cp_parlor": "Executive parlor", "cp_governor": "Governor's office", "cp_lobby": "Capitol lobby", "cp_court": "Old Supreme Court", "cp_library": "State Library", "cp_store": "Capitol storeroom", "cp_break": "Break room",
 	"cp_restroom": "Restroom", "cp_lounge": "Members' lounge", "cp_press": "Press room", "cp_stairs": "Grand staircase", "cp_chamber": "Chamber", "cp_dome": "Inside the dome"}
 ## Rooms one looks into from far away: they get pictures of themselves (FurnitureStreamer).
+const CROWDED := ["cp_committee", "cp_office", "cp_press", "cp_parlor", "cp_break", "cp_lounge", "cp_store", "cp_visitors"]
 const OPEN := ["cp_chamber", "cp_court", "cp_library", "cp_hall", "cp_entry", "cp_stairs", "cp_lobby"]
 
 var _style := "lawfirm"
@@ -139,8 +140,34 @@ func furnish(e: Dictionary) -> Array:
 		"cp_lounge": _lounge()
 		"cp_press": _press()
 		"cp_dome": _dome()
+	if e.use in CROWDED:
+		_open_up()
 	var cell: Rect2 = e.cell
 	return pieces.filter(func(p): return _in_cell(cell, (p.at as Rect2).get_center()))
+
+
+## Chairs that shut off a part of the room are taken out again, and then whatever nobody could get to and search.
+func _open_up() -> void:
+	var r := RoomReach.new()
+	for k in range(1, (_e.keep as Array).size(), 2):
+		r.points.append((_e.keep[k] as Rect2).get_center())
+	r.setup(_box_of(), false, func(p: Vector2): return Geometry2D.is_point_in_polygon(p, _poly))
+	for _round in 3:
+		var strips: Array = r.cut_off(pieces.filter(func(p): return float(p.y) < 1.6 and int(p.on) < 0 and p.d.get("bump", true)).map(func(p): return p.at))[1]
+		if strips.is_empty():
+			break
+		pieces = pieces.filter(func(p): return not _loose(p) or not strips.any(func(o): return (o as Rect2).grow(-0.05).intersects(p.at)))
+	var gone := {}
+	for n in pieces.size():
+		var p: Dictionary = pieces[n]
+		if gone.has(p.on) or (p.d.has("lb") and int(p.on) < 0 and not r.can_get_to(p.at, 0.65)):
+			gone[n] = true
+	pieces = range(pieces.size()).filter(func(n): return not gone.has(n)).map(func(n): return pieces[n])
+
+
+static func _loose(p: Dictionary) -> bool:
+	var id := String(p.d.id)
+	return id == "cp_seat" or (id.contains("chair") and id != "cp_highchair") or id.contains("stool") or id.contains("guest")
 
 
 ## A cell's own points: on the line between two cells they belong to one of them.
@@ -489,8 +516,8 @@ func _committee() -> void:
 		for m: float in [-0.45, 0.45]:
 			_face("cp_chair", head + axis * (t + 0.62) + across * m, -axis)
 		_taken.append(Rect2(head + axis * (t + 0.7), Vector2.ZERO).grow(0.7))
-	t += 2.0
-	var per := floori((wide - 2.2) / 0.62)
+	t += 2.45
+	var per := floori((wide - 3.0) / 0.62)
 	while t < long - 2.9:
 		for q in per:
 			var x := (q - (per - 1) * 0.5) * 0.62
@@ -669,12 +696,15 @@ func _press() -> void:
 	var box := _box_of()
 	var c := box.get_center()
 	_style = "nineties"
+	# Desks back to back, or one row of them where the room is narrow.
+	var deep := box.size.y > 6.0
+	var d := Vector2(0, -signf(_to_door().y) if absf(_to_door().y) > 0.5 else 1.0)
 	var n := floori((box.size.x - 3.0) / 1.34)
 	for q in n:
 		var x := c.x + (q - (n - 1) * 0.5) * 1.34
 		if q % 5 == 4:
 			continue
-		for m: float in [-1.0, 1.0]:
+		for m: float in [-1.0, 1.0] if deep else [d.y]:
 			if _stand("cp_pressdesk", Vector2(x, c.y + m * 0.34), _side_of(Vector2(0, m))):
 				_face("o_chair_task", Vector2(x + 0.1, c.y + m * 1.02), Vector2(0, -m).rotated(rng.randf_range(-0.6, 0.6)))
 	_try("cp_camera", c + Vector2(-9.6, 0.9), Vector2(1, 0), 0.4)

@@ -189,7 +189,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("boats"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -241,6 +241,10 @@ func _ready() -> void:
 		add_child(axe_test)
 		axe_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("capitol"):
+		var capitol_test := CapitolTest.new()
+		add_child(capitol_test)
+		capitol_test.run.call_deferred(self, _shot)
 	elif _shot.has("mall"):
 		var mall_test := MallTest.new()
 		add_child(mall_test)
@@ -671,7 +675,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("boats")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("boats")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)

@@ -1018,18 +1018,23 @@ func _library() -> void:
 		face(a, b, y, z, _right(a, b) * -1.0, GOLD)
 	# Railing, open where the stair comes up.
 	var top := Vector2(-17.65, 13.0)
-	for r: Array in [[hole[0], hole[1]], [hole[1], Vector2(hole[1].x, top.y - 1.1)], [Vector2(hole[2].x, top.y + 0.35), hole[2]], [hole[2], hole[3]], [hole[3], hole[0]]]:
+	for r: Array in [[hole[0], hole[1]], [hole[1], Vector2(hole[1].x, top.y - 0.50)], [Vector2(hole[2].x, top.y + 0.95), hole[2]], [hole[2], hole[3]], [hole[3], hole[0]]]:
 		slope_rail(r[0], z, r[1], z, 1.05, IRON)
 	# Iron columns under its edge.
 	for n: float in [-14.65, -9.8, -4.9, 0.0, 4.9, 9.8]:
 		for x: float in [-27.65, -17.65]:
 			column(Vector2(x, n), FL[2], y, 0.09, "corinthian", IRON, GOLD, 8)
-	# The stair winds once round its post.
-	var c := top + Vector2(-1.28, 0.0)
+	# The stair winds three times round its post: any steeper and nobody gets up.
+	var c := top + Vector2(-1.46, 0.0)
 	rod(p3(c, FL[2]), p3(c, z + 1.2), 0.09, IRON, 8)
-	winding(c, [[-1.17, FL[2], 0.09, 1.15], [-0.05, z - 0.02, 0.09, 1.15], [0.05, z - 0.02, 0.09, 1.28]], CAST, IRON, 0.20, 0.06)
-	winding_rail(c, [[-1.10, FL[2] + 0.3, 1.15], [-0.05, z, 1.15]])
-	# Shelves up there, on every wall between the windows.
+	winding(c, [[-2.67, FL[2], 0.09, 1.36], [-0.05, z - 0.02, 0.09, 1.36]], CAST, IRON, 0.20, 0.06)
+	winding_rail(c, [[-2.60, FL[2] + 0.2, 1.36], [-0.05, z, 1.36]])
+	var step := PackedVector2Array([c, c + round_(-0.05, 1.36), Vector2(top.x, c.y - 0.42), Vector2(top.x, c.y + 0.95)])         # (no farther round, or heads would bump into it from below)
+	flat(step, z - 0.02, true, CAST, true)
+	flat(step, z - 0.08, false, IRON, true)
+	for q in [1, 3]:
+		face(step[q], step[(q + 1) % 4], z - 0.08, z - 0.02, _right(step[q], step[(q + 1) % 4]), IRON)
+	slope_rail(Vector2(top.x, c.y + 0.95), z, c + Vector2(0.10, 0.07), z, 1.05, IRON)
 	var shelves := func(a: Vector2, b: Vector2, z0: float, high: float) -> void:
 		var out := -_right(a, b)
 		var e := (b - a).normalized()
@@ -1321,7 +1326,10 @@ func _climb() -> void:
 	var t1 := 0.186
 	var r0 := RING + 0.22
 	var r1 := 10.60
-	round_wall(Vector2.ZERO, RING + 0.20, z4, attic, false, n * 2, RAW, [[CLIMB_DOOR, 0.9, z4, z4 + 2.15, 0.0]], true)
+	var gaps_ := [[CLIMB_DOOR, 0.9, z4, z4 + 2.15, 0.0]]
+	for q in 4:
+		gaps_.append([q * 0.25, GATES[4][0] + 0.04, z4, z4 + GATES[4][1] + 0.02, GATES[4][2]])      # (the ways to the halls)
+	round_wall(Vector2.ZERO, RING + 0.20, z4, attic, false, n * 2, RAW, gaps_, true)
 	turned(Vector2.ZERO, [Vector2(r1, z4), Vector2(r1, attic + 0.02)], 12, RAW, true, 0.030, 0.200, true)
 	for t: float in [0.040, t1 + 0.004]:
 		var w := round_(t, 1.0)
@@ -1335,7 +1343,7 @@ func _climb() -> void:
 	# The attic: a floor of boards round the foot of the inner dome.
 	light = 0.72
 	ring(Vector2.ZERO, 6.95, r0 - 0.02, attic, true, n, BOARDS, true)
-	ring(Vector2.ZERO, r0 - 0.02, r1, attic, true, 40, BOARDS, true, t1 - 0.001, t0 + 1.0)
+	ring(Vector2.ZERO, r0 - 0.02, r1, attic, true, 40, BOARDS, true, t1, t0 + 1.0)
 	ring(Vector2.ZERO, RING, r1, attic - 0.05, false, 6, BOARDS, true, 0.03, t0)
 	winding_rail(Vector2.ZERO, [[t0 + 0.012, attic, r0 - 0.03], [t1 - 0.012, attic, r0 - 0.03]])
 	var roof_ := [0.25, 1.3, Capitol.HIGH_ROOF + 0.02, Capitol.HIGH_ROOF + 2.25, 0.0]
@@ -1377,14 +1385,14 @@ func _climb() -> void:
 			var a: Vector2 = shell[q]
 			var b: Vector2 = shell[q + 2]
 			rod(p3(w * (a.x - 0.08), a.y), p3(w * (b.x - 0.08), b.y), 0.05, IRON, 4)
-	var last := 1.07
+	var last := 1.12
 	var two := [[0.286, door, 5.80, 7.36], [0.60, 41.8, 5.80, 7.30], [0.82, 47.4, 5.72, 6.86], [0.94, 50.3, 4.75, 5.95], [last, PLATFORM, 3.10, 4.45]]
 	winding(Vector2.ZERO, two, BOARDS, BOARDS, 0.19, 0.08)
 	winding_rail(Vector2.ZERO, two.slice(1).map(func(p): return [p[0], p[1], float(p[3]) - 0.02]))
 	winding_rail(Vector2.ZERO, two.slice(2).map(func(p): return [p[0], p[1], float(p[2]) + 0.02]))
 	# The platform, open where the stair comes up.
 	ring(Vector2.ZERO, 0.0, 3.05, PLATFORM, true, 32, BOARDS, true)
-	ring(Vector2.ZERO, 3.05, 5.6, PLATFORM, true, 32, BOARDS, true, last - 0.004, last + 0.80)
+	ring(Vector2.ZERO, 3.05, 5.6, PLATFORM, true, 32, BOARDS, true, last, last + 0.80)
 	ring(Vector2.ZERO, 0.0, 3.05, PLATFORM - 0.12, false, 32, BOARDS)
 	ring(Vector2.ZERO, 3.05, 5.6, PLATFORM - 0.12, false, 32, BOARDS, false, last - 0.004, last + 0.80)
 	winding_rail(Vector2.ZERO, [[last + 0.80, PLATFORM, 3.05], [last + 0.995, PLATFORM, 3.05]])
@@ -1397,7 +1405,7 @@ func _climb() -> void:
 	box(Vector2(1.9, -1.2), Vector2.RIGHT, 0.6, 0.6, PLATFORM, PLATFORM + 0.74, BOARDS, true)
 	# Once more round, up to the lantern.
 	var y1 := Capitol.LANTERN
-	var turns := (y1 - PLATFORM) / 3.05
+	var turns := (y1 - PLATFORM) / 3.05 + 1.0
 	rod(p3(Vector2.ZERO, PLATFORM), p3(Vector2.ZERO, y1 + 1.0), 0.09, IRON, 8)
 	var three := [[-turns, PLATFORM, 0.09, 1.12], [-0.03, y1, 0.09, 1.12], [0.07, y1, 0.09, 1.24]]
 	winding(Vector2.ZERO, three, CAST, IRON, 0.19, 0.06)

@@ -508,8 +508,30 @@ func winding(c: Vector2, path: Array, col: Color, under: Color, rise := 0.18, th
 				var z: Vector2 = p[s[1]]
 				var out := ((x + z) * 0.5 - c).normalized() * float(s[2])
 				quad(p3(x, low), p3(z, low + up), p3(z, y), p3(x, y), d3(out), col, Vector2(0, low), Vector2(x.distance_to(z), low + up), Vector2(x.distance_to(z), y), Vector2(0, y))
+			# To walk on: a slope. Near the post it is steep, so it is cut finely, or half of every step would be too steep to climb.
 			var s0: float = y - up
-			block4(p3(p[0], s0), p3(p[1], s0), p3(p[2], y), p3(p[3], y))
+			var tight := float(a[2]) < 1.0
+			var deep := maxi(1, ceili(absf(t1 - t0) * 60.0)) if tight else 1
+			var strips := [0.0, 0.2, 0.45, 1.0] if tight else [0.0, 1.0]
+			for m in deep:
+				var g0 := lerpf(f0, f1, float(m) / deep)
+				var g1 := lerpf(f0, f1, float(m + 1) / deep)
+				var h0 := lerpf(s0, y, float(m) / deep)
+				var h1 := lerpf(s0, y, float(m + 1) / deep)
+				var from := round_(lerpf(a[0], b[0], g0), 1.0)
+				var to := round_(lerpf(a[0], b[0], g1), 1.0)
+				for r in strips.size() - 1:
+					var i0 := lerpf(lerpf(a[2], b[2], g0), lerpf(a[3], b[3], g0), strips[r])
+					var o0 := lerpf(lerpf(a[2], b[2], g0), lerpf(a[3], b[3], g0), strips[r + 1])
+					var i1 := lerpf(lerpf(a[2], b[2], g1), lerpf(a[3], b[3], g1), strips[r])
+					var o1 := lerpf(lerpf(a[2], b[2], g1), lerpf(a[3], b[3], g1), strips[r + 1])
+					block4(p3(c + from * i0, h0), p3(c + from * o0, h0), p3(c + to * o1, h1), p3(c + to * i1, h1))
+	# Nobody can squeeze up to the post, where it is too steep.
+	if float(path[0][2]) < 0.3:
+		for k in 8:
+			var e0 := c + round_(k / 8.0, 0.20)
+			var e1 := c + round_((k + 1) / 8.0, 0.20)
+			block4(p3(e0, path[0][1]), p3(e1, path[0][1]), p3(e1, float(path[-1][1]) + 1.0), p3(e0, float(path[-1][1]) + 1.0))
 
 
 ## A round bar.
