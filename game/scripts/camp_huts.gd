@@ -29,6 +29,10 @@ func hut(x0: float, x1: float, z0: float, z1: float, f: float, high: float, rise
 
 ## Round logs up a wall, in the same space as wall(), left out where the holes are.
 func logs(x0: float, x1: float, y0: float, y1: float, holes: Array, c: Color, beyond := 0.22) -> void:
+	if plain:
+		panel(oblong(x0 - beyond, x1 + beyond, y0, y1), [], 0.13, true, c)
+		_painted(holes, 0.14)
+		return
 	var r := 0.135
 	var n := roundi((y1 - y0) / (r * 1.75))
 	for q in n:

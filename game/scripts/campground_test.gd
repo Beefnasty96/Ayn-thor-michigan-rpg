@@ -484,19 +484,34 @@ func _views(c: int, args: Dictionary) -> void:
 func _cost(_c: int) -> void:
 	player.global_position += Vector3.UP * 0.8
 	var all := get_tree().get_nodes_in_group("campgrounds")
-	var most := [0.0, 0.0]
 	for turn in 4:
 		player.set_look(turn * PI * 0.5, -0.05)
 		var ms := [[], []]
 		var seen := [[], []]
-		for round_ in 8:
+		for round_ in 4:
 			for n: Node3D in all:
 				n.visible = round_ % 2 == 0
-			for _q in 3:
+			for _q in 2:
 				await get_tree().process_frame
 			var from := Time.get_ticks_usec()
-			for _q in 5:
+			for _q in 3:
 				await get_tree().process_frame
-			ms[round_ % 2].append((Time.get_ticks_usec() - from) / 5000.0)
+			ms[round_ % 2].append((Time.get_ticks_usec() - from) / 3000.0)
 			seen[round_ % 2] = [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
 		print("COST looking %d: with %.0f ms, %d triangles, %d draw calls; without %.0f ms, %d, %d" % [turn * 90, ms[0].min(), seen[0][0], seen[0][1], ms[1].min(), seen[1][0], seen[1][1]])
+	# Which models it is, all around.
+	var eye := get_viewport().get_camera_3d().global_position
+	var sums := {}
+	for n: Node3D in all:
+		for mmi: Node in n.get_children():
+			if mmi is MultiMeshInstance3D:
+				var mid: Vector3 = mmi.global_transform * mmi.get_aabb().get_center()
+				if mid.distance_to(eye) < mmi.visibility_range_end and mid.distance_to(eye) >= mmi.visibility_range_begin:
+					var what: String = mmi.get_meta("model")
+					var had: Array = sums.get(what, [0, 0, 0])
+					var mesh: Mesh = mmi.multimesh.mesh
+					sums[what] = [had[0] + mesh.get_faces().size() / 3 * mmi.multimesh.instance_count, had[1] + mmi.multimesh.instance_count, had[2] + 1]
+	var names := sums.keys()
+	names.sort_custom(func(p: String, q: String) -> bool: return sums[p][0] > sums[q][0])
+	for w: String in names.slice(0, 14):
+		print("COST %s: %d triangles, %d of them in %d parts" % [w, sums[w][0], sums[w][1], sums[w][2]])

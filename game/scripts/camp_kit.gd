@@ -28,14 +28,15 @@ const NET := Color(0.16, 0.17, 0.17, K.MESH / 255.0)
 const CANVAS := Color(0.84, 0.84, 0.84, K.CLOTH / 255.0)          ## cloth that gets its colour from its place in the MultiMesh
 const RUBBER := Color(0.10, 0.10, 0.10, K.PEBBLED / 255.0)
 const ALUMINUM := Color(0.70, 0.71, 0.72, K.BRUSHED / 255.0)
+const LEAVES := {"camper": Color(0.80, 0.80, 0.78, K.ENAMEL / 255.0), "flap": Color(0.62, 0.62, 0.62, K.CLOTH / 255.0), "steel": BROWN_PAINT, "screen": NET, "boards": Color(0.43, 0.30, 0.19, K.PLANKS / 255.0)}
 const FABRICS := [Color(0.62, 0.17, 0.14), Color(0.16, 0.30, 0.50), Color(0.19, 0.38, 0.25), Color(0.78, 0.46, 0.14), Color(0.42, 0.42, 0.43), Color(0.45, 0.24, 0.48)]
 
 
 ## A finished model.
 class Model:
 	var name := ""
-	var main: ArrayMesh                  ## seen from afar
-	var fine: ArrayMesh                  ## small parts, or null
+	var main: ArrayMesh                  ## its outside
+	var far: Buf                         ## all of it with few triangles, for far away and for shadows
 	var room: ArrayMesh                  ## what is inside, or null
 	var solid: PackedVector3Array        ## collision triangles
 	var containers: Array                ## as FurnitureMaker has them, places in the model's space
@@ -49,6 +50,8 @@ var room := Buf.new()
 var doors := []
 var words := []
 var indoors := false                     ## everything drawn now belongs to the inside
+var plain := false                       ## it is being built for far away: large faces only, holes painted on
+var _lost := Buf.new()                   ## where goes what nobody sees from there
 
 
 func _init() -> void:
@@ -56,12 +59,16 @@ func _init() -> void:
 
 
 func model(name_: String) -> Model:
+	var m := Model.new()
+	var other: CampKit = get_script().new()
+	other.plain = true
+	other.rng.seed = hash(name_)
+	other.call("_c_" + name_)
+	m.far = other.main
 	rng.seed = hash(name_)
 	call("_c_" + name_)
-	var m := Model.new()
 	m.name = name_
 	m.main = main.mesh()
-	m.fine = fine.mesh()
 	m.room = room.mesh()
 	m.solid = solid
 	if not solid.is_empty():
@@ -71,7 +78,7 @@ func model(name_: String) -> Model:
 	m.containers = containers
 	m.doors = doors
 	m.words = words
-	var points := main.v if not main.v.is_empty() else fine.v
+	var points := main.v
 	m.box = AABB(points[0], Vector3.ZERO)
 	for p in points:
 		m.box = m.box.expand(p)
@@ -80,18 +87,72 @@ func model(name_: String) -> Model:
 
 # ------------------------------------------------------------------ tools
 
+## (There is no separate mesh for the small parts here: what is small is left out of the simple version.)
 func detail(on: bool) -> void:
-	_b = room if indoors else (fine if on else main)
+	if plain:
+		_b = _lost if indoors or on else main
+	else:
+		_b = room if indoors else main
 
 
 ## Draw something into the mesh of the inside.
 func indoor(draw: Callable) -> void:
+	if plain:
+		return
 	var keep := indoors
 	indoors = true
 	detail(false)
 	draw.call()
 	indoors = keep
 	detail(false)
+
+
+# How the simple shapes look from afar: thin things and small faces are left out, round things have few corners.
+
+func box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, col: Color, faces := ALL, up := false) -> void:
+	if plain:
+		var x := x1 - x0
+		var y := y1 - y0
+		var z := z1 - z0
+		if x + y + z - maxf(x, maxf(y, z)) - minf(x, minf(y, z)) < 0.10:
+			return
+		faces &= ~BOTTOM
+		if x * y < 0.04:
+			faces &= ~(FRONT | BACK)
+		if y * z < 0.04:
+			faces &= ~(LEFT | RIGHT)
+		if x * z < 0.04:
+			faces &= ~TOP
+	super(x0, x1, y0, y1, z0, z1, col, faces, up)
+
+
+func soft(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, r: float, col: Color) -> void:
+	if plain:
+		box(x0, x1, y0, y1, z0, z1, col)
+	else:
+		super(x0, x1, y0, y1, z0, z1, r, col)
+
+
+func rod(a: Vector3, b: Vector3, r: float, col: Color, sides := 6) -> void:
+	if not plain:
+		super(a, b, r, col, sides)
+	elif r > 0.035:
+		super(a, b, r, col, 4)
+
+
+func turned(x: float, z: float, profile: Array, sides: int, col: Color, sx := 1.0, sz := 1.0, square := 2.0) -> void:
+	if plain:
+		if profile.all(func(p: Vector2) -> bool: return p.x * maxf(sx, sz) < 0.16):
+			return
+		sides = mini(sides, 8)
+		if profile.size() > 4:
+			profile = [profile[0], profile[int(profile.size() / 3.0)], profile[int(profile.size() * 0.6)], profile[-1]]
+	super(x, z, profile, sides, col, sx, sz, square)
+
+
+func bump(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> void:
+	if not plain:
+		super(x0, x1, y0, y1, z0, z1)
 
 
 static func _skin(c: Color, skin: int) -> Color:
@@ -109,6 +170,8 @@ func turn(x: float, y: float, z: float, degrees: float, draw: Callable) -> void:
 
 ## A design of the furniture catalog with the middle of its back at a place, its front turned by so many degrees from z.
 func piece(id: String, x: float, y: float, z: float, degrees := 0.0, wide := 0.0, style := "rustic") -> void:
+	if plain:
+		return
 	var d := FurnitureCatalog.design(id)
 	var size := FurnitureCatalog.size(rng, d)
 	if wide > 0.0:
@@ -217,6 +280,10 @@ func panel(shape: PackedVector2Array, holes: Array, z: float, out: bool, col: Co
 ## A wall in a space of its own: x along it, y up, its outside at z = 0 facing z. Holes: {"x0", "x1", "y0", "y1"}, and
 ## "door": which leaf (see _leaf), "right": hinges on that side, "in": opens inwards; "open": nothing in it; else a window ("bars": how many panes).
 func wall(shape: PackedVector2Array, holes: Array, thick: float, outside: Color, within: Color, trim: Color, up := false, frame := 0.055) -> void:
+	if plain:
+		panel(shape, [], 0.0, true, outside, up)
+		_painted(holes, 0.012)
+		return
 	panel(shape, holes, 0.0, true, outside, up)
 	indoor(func():
 		panel(shape, holes, -thick, false, within, up)
@@ -254,7 +321,16 @@ func wall(shape: PackedVector2Array, holes: Array, thick: float, outside: Color,
 		bump(lo.x, hi.x, lo.y, hi.y, -maxf(thick, 0.08), 0.0)
 
 
+## Windows and doors as they look from afar.
+func _painted(holes: Array, z: float) -> void:
+	for h: Dictionary in holes:
+		front(h.x0, h.x1, h.y0, h.y1, z, LEAVES.get(h.get("door", ""), DARK) if h.has("door") or h.has("open") else PANE)
+
+
 func _hang_door(h: Dictionary, thick: float) -> void:
+	if plain:
+		_painted([h], 0.0)
+		return
 	var wide: float = h.x1 - h.x0
 	var high: float = h.y1 - h.y0
 	var right: bool = h.get("right", false)
@@ -325,6 +401,8 @@ func gable(x0: float, x1: float, z0: float, z1: float, y: float, rise: float, ov
 		var up := Vector3(0.0, thick, 0.0)
 		quad(p[0] + up, p[1] + up, p[2] + up, p[3] + up, n, col, uv[0], uv[1], uv[2], uv[3])
 		quad(p[0], p[1], p[2], p[3], -n, under, uv[0], uv[1], uv[2], uv[3])
+		if plain:
+			continue
 		quad(p[0], p[1], p[1] + up, p[0] + up, Vector3(0, 0, s), _dim(under, 0.8), Vector2(a, 0), Vector2(b, 0), Vector2(b, thick), Vector2(a, thick))
 		for e: Array in [[0, 3, Vector3.LEFT], [1, 2, Vector3.RIGHT]]:
 			quad(p[e[0]], p[e[1]], p[e[1]] + up, p[e[0]] + up, e[2], _dim(under, 0.8), Vector2(0, 0), Vector2(slope, 0), Vector2(slope, thick), Vector2(0, thick))
@@ -364,6 +442,9 @@ func hip(x0: float, x1: float, z0: float, z1: float, y: float, rise: float, over
 ## Steps before a door, down to the ground: x0 to x1 wide, from `high` at z0 outwards. People walk up a slope.
 func stairs(x0: float, x1: float, high: float, z0: float, c: Color, run := 0.30) -> void:
 	var n := maxi(1, ceili(high / 0.20))
+	if plain:
+		box(x0, x1, 0.0, high, z0, z0 + run * (n + 1) * 0.5, c, FRONT | TOP | LEFT | RIGHT)
+		return
 	var each := high / n
 	for q in n:
 		box(x0, x1, 0.0 if q == 0 else each * q - 0.02, each * (q + 1), z0, z0 + run * (n - q), c, FRONT | TOP | LEFT | RIGHT)
@@ -382,6 +463,11 @@ func stairs(x0: float, x1: float, high: float, z0: float, c: Color, run := 0.30)
 ## A picnic table of boards on a frame, its length along x.
 func _picnic(frame: Color, boards: Color, long := 1.83) -> void:
 	var h := long * 0.5
+	if plain:
+		box(-h, h, 0.72, 0.76, -0.36, 0.36, boards)
+		for s: float in [-1.0, 1.0]:
+			box(-h, h, 0.42, 0.46, s * 0.69 - 0.14, s * 0.69 + 0.14, boards)
+		return
 	for q in 5:
 		box(-h, h, 0.72, 0.76, -0.36 + q * 0.145, -0.36 + q * 0.145 + 0.135, _dim(boards, 0.92 + 0.05 * (q % 3)))
 	for s: float in [-1.0, 1.0]:
@@ -845,9 +931,10 @@ func _c_tent_wall() -> void:
 	var cloth := Color(0.80, 0.76, 0.66, K.CLOTH / 255.0)
 	_cabin_tent(Vector2(1.85, 2.3), 1.98, 0.62, 0.0, cloth)
 	for z: float in [-2.45, 2.45]:
-		beam(Vector3(-0.55, 0, z), Vector3(0.06, 2.85, z), 0.07, 0.07, PINE)
-		beam(Vector3(0.55, 0, z), Vector3(-0.06, 2.85, z), 0.07, 0.07, PINE)
-		bump(-0.6, -0.35, 0.0, 1.2, z - 0.05, z + 0.05)
+		beam(Vector3(-1.05, 0, z), Vector3(0.08, 2.88, z), 0.07, 0.07, PINE)
+		beam(Vector3(1.05, 0, z), Vector3(-0.08, 2.88, z), 0.07, 0.07, PINE)
+		for s: float in [-1.0, 1.0]:
+			bump(s * 0.88 - 0.20, s * 0.88 + 0.20, 0.0, 0.9, z - 0.05, z + 0.05)
 	beam(Vector3(0, 2.72, -2.7), Vector3(0, 2.72, 2.7), 0.08, 0.08, PINE)
 	indoor(func():
 		for s: float in [-1.0, 1.0]:

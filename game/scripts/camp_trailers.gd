@@ -62,6 +62,11 @@ func shell(line: PackedVector2Array, half: float, holes: Array, back_holes: Arra
 ## Wheels on an axle, with a fender over them.
 func _axle(x: float, half: float, r: float) -> void:
 	for s: float in [-1.0, 1.0]:
+		if plain:
+			for e: Array in [[r, half + 0.002, RUBBER], [r * 0.5, half + 0.012, ALUMINUM]]:
+				var points := range(6).map(func(q: int) -> Vector3: return Vector3(x + cos(q * TAU / 6.0) * float(e[0]), r + sin(q * TAU / 6.0) * float(e[0]), s * float(e[1])))
+				fan(points, Vector3(0, 0, s), e[2], points.map(func(p: Vector3) -> Vector2: return Vector2(p.x, p.y)))
+			continue
 		inside(Transform3D(Basis(Vector3.RIGHT, s * PI * 0.5), Vector3(x, r, s * (half - 0.12))), func():
 			turned(0, 0, [Vector2(r, -0.10), Vector2(r, 0.09), Vector2(r * 0.86, 0.12), Vector2(r * 0.60, 0.12)], 14, RUBBER)
 			turned(0, 0, [Vector2(r * 0.60, 0.115), Vector2(r * 0.42, 0.085), Vector2(0.06, 0.13), Vector2(0.0, 0.13)], 10, ALUMINUM))

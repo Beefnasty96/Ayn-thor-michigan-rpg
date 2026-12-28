@@ -8,8 +8,7 @@ extends RefCounted
 
 const FILE := "res://data/campgrounds.json"
 const TILE := 1000.0
-const COARSE := 125.0            ## a MultiMesh covers so many meters of a tile
-const CLOSE := 62.5              ## the same for small parts
+const PIECE := 62.5              ## a MultiMesh covers so many meters of a tile
 const CELL := 16.0               ## for what the player can search
 const NUMBERS := 60.0            ## how far away the numbers on the posts are drawn
 const NAMES := 260.0
@@ -133,6 +132,8 @@ static func plan(t: Dictionary, near: bool) -> void:
 			p = _free_spot(t, out, occ, roads, p, _way(e[1][3]), CampModels.of(what).box)
 			if p == Vector2.INF:
 				continue
+		elif _taken(out, _corners(p, _way(e[1][3]), CampModels.of(what).box.grow(0.2))):
+			continue
 		var it := _put(t, out, what, p, _way(e[1][3]), "%s/%s/%d" % [what, camps[e[0]].n, hash(Vector2(e[1][1], e[1][2]))])
 		if what == "sign":
 			out.names.append([it.at, camps[e[0]].n])
@@ -220,16 +221,31 @@ static func _unpave(t: Dictionary, sites: Array) -> void:
 			starts.append(McFatface._local(t, s[0], s[1]))
 	if starts.is_empty():
 		return
+	var left := []                   # the other service roads near the sites: [road, its ends]
+	var ends := {}                   # where unpaved roads end
 	for r: Dictionary in t.vec.get("roads", []):
 		if r.c != "service" or r.has("br"):
 			continue
-		var p: Array = r.p
-		for q in range(0, p.size() - 5, 3):
-			var a := Vector2(p[q], p[q + 1])
-			var b := Vector2(p[q + 3], p[q + 4])
-			if starts.any(func(s: Vector2): return s.distance_to(Geometry2D.get_closest_point_to_segment(s, a, b)) < float(r.w) * 0.5 + 2.0):
-				r.c = "track"
-				break
+		var pts := PackedVector2Array()
+		for q in range(0, (r.p as Array).size(), 3):
+			pts.append(Vector2(r.p[q], r.p[q + 1]))
+		var at_site := false
+		for q in pts.size() - 1:
+			at_site = at_site or starts.any(func(s: Vector2): return s.distance_to(Geometry2D.get_closest_point_to_segment(s, pts[q], pts[q + 1])) < float(r.w) * 0.5 + 2.0)
+		var both := [Vector2i(pts[0].round()), Vector2i(pts[-1].round())]
+		if at_site:
+			r.c = "track"
+			ends[both[0]] = true
+			ends[both[1]] = true
+		elif Array(pts).all(func(p: Vector2): return starts.any(func(s: Vector2): return s.distance_to(p) < 180.0)):
+			left.append([r, both])
+	# And what joins them on the campground.
+	for _q in 4:
+		for e: Array in left:
+			if e[0].c == "service" and (ends.has(e[1][0]) or ends.has(e[1][1])):
+				e[0].c = "track"
+				ends[e[1][0]] = true
+				ends[e[1][1]] = true
 
 
 ## Map angles turn the other way: v runs south.
@@ -746,7 +762,7 @@ static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary) -> Dict
 	var plan_: Dictionary = t.get("camps", {})
 	if plan_.is_empty():
 		return {}
-	var out := {"parts": [], "rooms": [], "solid": [], "cloth": [], "doors": [], "cells": {}, "pads": null, "texts": []}
+	var out := {"parts": [], "far": [], "rooms": [], "solid": [], "cloth": [], "doors": [], "cells": {}, "pads": null, "texts": []}
 	var batches := {}
 	var drop := func(key: Array, mesh: Mesh, at: Transform3D, tint: Color) -> Array:
 		if not batches.has(key):
@@ -756,14 +772,20 @@ static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary) -> Dict
 		b[2] += 1
 		return b
 	var kits := {}
+	var pieces := {}                 # what stands on each: [its simple version, lowest, highest, colours]
 	for it: Item in plan_.items:
 		var m := CampModels.of(it.name)
 		var p := Vector2(it.at.origin.x, it.at.origin.z)
-		var far := Vector2i((p / COARSE).floor())
+		var c := Vector2i((p / PIECE).floor())
+		if not pieces.has(c):
+			pieces[c] = [FurnitureKit.Buf.new(), INF, -INF]
+		var piece: Array = pieces[c]
+		piece[1] = minf(piece[1], it.at.origin.y - 1.5)
+		piece[2] = maxf(piece[2], it.at.origin.y + 6.0)
+		if not it.name in CampModels.SMALL:
+			_add_far(piece[0], m, it)
 		if m.main != null:
-			drop.call([it.name, "main", far], m.main, it.at, it.tint)
-		if m.fine != null:
-			drop.call([it.name, "fine", Vector2i((p / CLOSE).floor())], m.fine, it.at, it.tint)
+			drop.call([it.name, "main", c], m.main, it.at, it.tint)
 		if m.room != null:
 			out.rooms.append([m.room, it.at])
 		if m.shape != null:
@@ -771,7 +793,7 @@ static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary) -> Dict
 		for q in m.doors.size():
 			var d: Dictionary = m.doors[q]
 			var at: Transform3D = it.at * (d.at as Transform3D)
-			var b: Array = drop.call([it.name, "door%d" % q, far], d.mesh, at, it.tint)
+			var b: Array = drop.call([it.name, "door%d" % q, c], d.mesh, at, it.tint)
 			var latch := at * Vector3(d.size.x, 0.0, 0.0)
 			var g := {"id": hash("%s/%d" % [it.id, q]), "kind": -1, "a": Vector2(at.origin.x, at.origin.z), "b": Vector2(latch.x, latch.z), "high": d.size.y, "side": 1,
 				"at": at, "swing": d.swing, "roll": d.roll, "word": d.word, "index": b[2] - 1, "batch": b}
@@ -794,10 +816,14 @@ static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary) -> Dict
 		mm.instance_count = b[2]
 		mm.buffer = b[1]
 		b[3] = mm
-		var fine: bool = key[1] == "fine"
-		# (Godot measures to the middle of the box round a MultiMesh.)
-		var spread := (CLOSE if fine else COARSE) * 0.6 if b[2] > 1 else 0.0
-		out.parts.append([mm, (CampModels.FINE if fine else CampModels.view(key[0])) + spread, not fine and not key[0] in CampModels.NO_SHADOW, key[0]])
+		# (Godot measures to the middle of its box. All parts of a piece have the same box, so they change at the same moment.)
+		mm.custom_aabb = _box(key[2], pieces[key[2]])
+		out.parts.append([mm, key[0]])
+	for c: Vector2i in pieces:
+		var mesh: ArrayMesh = pieces[c][0].mesh()
+		if mesh != null:
+			mesh.custom_aabb = _box(c, pieces[c])
+			out.far.append(mesh)
 	for g: Dictionary in out.doors:
 		g["mm"] = g.batch[3]
 		g.erase("batch")
@@ -827,12 +853,31 @@ static func build(t: Dictionary, ground: GroundDrape, gates: Dictionary) -> Dict
 	for key: Array in kits:
 		var mesh: ArrayMesh = kits[key].mesh()
 		if mesh != null:
-			out.texts.append([mesh, float(key[1]) + (COARSE if key[1] == NAMES else CLOSE) * 0.5])
+			out.texts.append([mesh, float(key[1]) + PIECE * 0.5])
 	return out
 
 
+static func _box(c: Vector2i, piece: Array) -> AABB:
+	return AABB(Vector3(c.x * PIECE - 8.0, piece[1], c.y * PIECE - 8.0), Vector3(PIECE + 16.0, piece[2] - piece[1], PIECE + 16.0))
+
+
+## Put the simple version of something into the mesh of its piece of the tile.
+static func _add_far(into: FurnitureKit.Buf, m: CampKit.Model, it: Item) -> void:
+	var from := into.v.size()
+	into.v.append_array(it.at * m.far.v)
+	into.n.append_array(Transform3D(it.at.basis, Vector3.ZERO) * m.far.n)
+	into.uv.append_array(m.far.uv)
+	if it.tint == Color.WHITE:
+		into.c.append_array(m.far.c)
+	else:
+		for c in m.far.c:
+			into.c.append(Color(c.r * it.tint.r, c.g * it.tint.g, c.b * it.tint.b, c.a))
+	for q in m.far.idx:
+		into.idx.append(from + q)
+
+
 static func _kit(kits: Dictionary, p: Vector2, far: float) -> StreetSigns.Kit:
-	var key := [Vector2i((p / (COARSE if far == NAMES else CLOSE)).floor()), far]
+	var key := [Vector2i((p / PIECE).floor()), far]
 	if not kits.has(key):
 		kits[key] = StreetSigns.Kit.new()
 	return kits[key]
@@ -891,13 +936,25 @@ static func show(node: Node3D, made: Dictionary, road_material: Material, sign_m
 	var look := WorldAssets.camp_material()
 	for part: Array in made.parts:
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = part[3]
 		mmi.multimesh = part[0]
 		mmi.material_override = look
-		mmi.visibility_range_end = part[1]
-		if not part[2]:
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = CampModels.NEAR
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.set_meta("model", part[1])
 		hold.add_child(mmi)
+	# The simple version is what one sees from afar, and what casts the shadows close by.
+	for mesh: ArrayMesh in made.far:
+		for near_ in 2:
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.material_override = look
+			if near_:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				mi.visibility_range_end = CampModels.NEAR
+			else:
+				mi.visibility_range_begin = CampModels.NEAR
+				mi.visibility_range_end = CampModels.FAR
+			hold.add_child(mi)
 	for r: Array in made.rooms:
 		var mi := MeshInstance3D.new()
 		mi.mesh = r[0]
