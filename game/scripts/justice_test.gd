@@ -22,8 +22,8 @@ func run(main: Node, args: Dictionary) -> void:
 	await super(main, args)
 
 
-func _what(args: Dictionary) -> String:
-	return args.justice
+func _word() -> String:
+	return "justice"
 
 
 func _sites() -> Array:

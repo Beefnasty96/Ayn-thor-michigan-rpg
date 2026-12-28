@@ -1027,6 +1027,35 @@ ambulances stop under a red roof at the emergency entrance. Helipads are where t
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --hospital=walk --only=hurley`, and with a display `--hospital=views` and `--hospital=outside`
   (see `hospital_test.gd`).
 
+## Schools
+![East Lansing High School's field](docs/screenshots/schools/football.jpg)
+![A main entrance](docs/screenshots/schools/entrance.jpg)
+![A playground](docs/screenshots/schools/playground.jpg)
+![A classroom](docs/screenshots/schools/classroom.jpg)
+
+Every real school in Michigan from elementary through high school stands where it really is, under its real name: 3,943 of them,
+public and private. `game/data/schools/` has their wings with real outline and height, measured in the public laser scans
+of the state like the hospitals, their grades and number of students, team, colors, and everything they have to play on.
+
+- **Outside**: the name on the wall and on the sign by the road (its message board still says what was going on), a stone portal on the
+  old ones, a canopy or gable on the others, numbered doors, flags, bike racks, yellow buses, the team's animal on the gym.
+- **Fields** where they really are: football with the team's name in the end zones, tracks, diamonds, soccer, tennis, basketball,
+  playgrounds. Schools that share their grounds share the fields (`share()` in `tools/schools.py`).
+- **Inside**, 41 kinds of rooms by grade and size: classrooms from kindergarten to twelfth grade, science labs, art, band, shops,
+  gym, pool, auditorium with the stage tower behind it, cafeteria, library, nurse, locker rooms. Career centers have auto, welding,
+  nursing and salon classes. 130 pieces of furniture, 67 of them can be searched.
+- **Left out**: online schools, those inside jails, police buildings, hospitals and homes, preschools, and schools of fewer than 60 students in a church.
+  There are no children in the game, neither alive nor as zombies.
+- **Least certain**: room plans are made up, and so is the material of most walls (from the year, if known, or the shape). Which high
+  hall is the gym is a guess from its size where the map doesn't say. 46 schools have no laser scan. Teams named after Native
+  Americans have the school's letter instead.
+- `tools/school_list.py` puts the list together, `school_colors.txt` has the teams, `tools/schools.py` measures and plans (with `lidar.py`
+  and `wings.py`), `school_mascots.py` and `school_prints.py` draw animals, posters and boards.
+- Code: `schools.gd`, `school_rooms.gd`, `school_furnish.gd`, `school_maker.gd`, `furniture_school.gd`, `school_exterior.gd`,
+  `school_fields.gd`; wings, ways in and the ground are `hospital.gd`'s.
+- Tests as for the hospitals with `--school=` in place of `--hospital=`: `scan`, `walk`, `views`, `outside` (see `school_test.gd`).
+  `--every=100` takes every hundredth school only.
+
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
 ![A gun tower of the Ionia Correctional Facility](docs/screenshots/justice/tower.jpg)

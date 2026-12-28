@@ -454,8 +454,10 @@ static func _liking(role: String) -> float:
 		return 2.0
 	if role in ["bathroom", "restroom", "exam", "patient", "hotel_room", "apartment", "bedroom", "cells", "vault"]:
 		return 7.0
-	if role.begins_with("hp_"):
-		return 5.0                   # operating rooms and the like
+	if role in ["sc_hall", "sc_janitor", "sc_store"]:
+		return 1.5
+	if role.begins_with("hp_") or role.begins_with("sc_"):
+		return 5.0                   # operating rooms, classrooms and the like
 	return 4.0
 
 

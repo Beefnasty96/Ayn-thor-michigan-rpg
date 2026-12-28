@@ -21,6 +21,7 @@ const KIND := "hospital"
 const SETS := {
 	"hospital": {"file": "res://data/hospitals.json", "uses": ["main", "er"], "pairs": true},
 	"police": {"dir": "res://data/justice", "uses": ["main", "er"]},
+	"school": {"dir": "res://data/schools", "uses": ["main", "gym"], "pairs": true},
 }
 const REGION := 32                 ## tiles to a side of a region
 const TILE := MapTileBuilder.TILE
@@ -53,7 +54,11 @@ static var _lock := Mutex.new()
 ## All sites of a set (one with a "file").
 static func all(set_ := KIND) -> Array:
 	_lock.lock()
-	_read(set_, String(SETS[set_].get("file", "")), set_)
+	if SETS[set_].has("file"):
+		_read(set_, SETS[set_].file, set_)
+	else:
+		for file: String in DirAccess.get_files_at(SETS[set_].dir):
+			_read(set_, "%s/%s" % [SETS[set_].dir, file], "%s_%s" % [set_, file.get_basename()])
 	var out: Array = _sites.get(set_, []).duplicate()
 	_lock.unlock()
 	return out
@@ -65,7 +70,8 @@ static func _read_around(k: Vector2i) -> void:
 		if SETS[set_].has("file"):
 			_read(set_, SETS[set_].file, set_)
 			continue
-		for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+		# (Two tiles: the playing fields of a school can be that far from it.)
+		for d: Vector2i in [Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, 2), Vector2i(2, 2)]:
 			var r := Vector2i(floori(float(k.x + d.x) / REGION), floori(float(k.y + d.y) / REGION))
 			_read(set_, "%s/%d_%d.json" % [SETS[set_].dir, r.x, r.y], "%s_%d_%d" % [set_, r.x, r.y])
 
@@ -114,6 +120,8 @@ static func _get_ready(h: Dictionary, set_: String, file: String, n: int) -> voi
 				var p := Vector2(w.o[q], w.o[q + 1])
 				box = Rect2(p, Vector2.ZERO) if box.size == Vector2.ZERO and box.position == Vector2.ZERO else box.expand(p)
 	h["box"] = Rect2(Vector2(h.x, h.y0) + box.position, box.size)
+	if h.has("f"):
+		Schools.place_fields(h)
 	for i in range(floori(h.box.position.x / TILE), floori(h.box.end.x / TILE) + 1):
 		for j in range(floori(h.box.position.y / TILE), floori(h.box.end.y / TILE) + 1):
 			if not _over.has(Vector2i(i, j)):
@@ -202,7 +210,7 @@ static func step(plan: Dictionary) -> float:
 # ------------------------------------------------------------------ what each set does its own way
 
 ## Rooms that start with these are furnished by the set's own arranger (HomeFurnish.furnisher).
-const ROOMS := ["hp_", "pd_"]
+const ROOMS := ["hp_", "pd_", "sc_"]
 
 
 static func own_room(role: String) -> bool:
@@ -212,6 +220,7 @@ static func own_room(role: String) -> bool:
 ## The kind of building, as BuildingKinds has them.
 static func kind_of(b: Dictionary) -> String:
 	match set_of(b):
+		"school": return Schools.KIND
 		Justice.KIND: return Justice.KIND
 		_: return KIND
 
@@ -219,6 +228,7 @@ static func kind_of(b: Dictionary) -> String:
 ## What the map calls such a building.
 static func class_of(h: Dictionary, bld: Dictionary) -> String:
 	match String(h.set):
+		"school": return Schools.class_of(bld)
 		Justice.KIND: return Justice.class_of(h)
 		_: return "hospital" if int(bld.main) == 1 else "clinic"
 
@@ -226,6 +236,7 @@ static func class_of(h: Dictionary, bld: Dictionary) -> String:
 ## Walls and windows, as in LOOKS.
 static func look(b: Dictionary) -> Array:
 	match set_of(b):
+		"school": return Schools.look(b)
 		Justice.KIND: return Justice.look(b)
 		_: return LOOKS.get(b.hosp.h.l[1 if b.hosp.tower else 0], LOOKS.tan)
 
@@ -233,20 +244,23 @@ static func look(b: Dictionary) -> Array:
 ## How a storey is divided: "corridor", "rooms" or "hall" (one big room, see hall()).
 static func style(b: Dictionary, region: Rect2, area: float) -> String:
 	match set_of(b):
+		"school": return Schools.style(b, region, area)
 		Justice.KIND: return Justice.style(b, region, area)
 		_: return InteriorBuilder._style(KIND, region, area)
 
 
 ## The cells of a storey that is one hall (style() says so).
 static func hall(b: Dictionary, planner: FloorPlanner, region: Rect2, front: int, door: Vector2, stair: Dictionary, _k: int) -> Array:
-	if set_of(b) == Justice.KIND:
-		return Justice.hall(b, planner, region, front, door, stair)
+	match set_of(b):
+		"school": return Schools.hall(b, region, front)
+		Justice.KIND: return Justice.hall(b, planner, region, front, door, stair)
 	return planner.hall_layout("storage", [], region, front, door, stair)
 
 
 ## The cells of a storey with a corridor.
 static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlanner) -> Array:
 	match set_of(b):
+		"school": return SchoolRooms.cells(layout, k, b, planner)
 		Justice.KIND: return HospitalRooms.cells(layout, k, b, planner, JusticeRooms.BOOK)
 		_: return HospitalRooms.cells(layout, k, b, planner)
 
@@ -254,6 +268,7 @@ static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlann
 ## Gives the rooms of floor k their use.
 static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, k: int) -> void:
 	match set_of(b):
+		"school": SchoolRooms.name_rooms(rooms, planner, b, k)
 		Justice.KIND: HospitalRooms.name_rooms(rooms, planner, b, k, JusticeRooms.BOOK)
 		_: HospitalRooms.name_rooms(rooms, planner, b, k)
 
@@ -261,6 +276,7 @@ static func name_rooms(rooms: Dictionary, planner: FloorPlanner, b: Dictionary, 
 ## The windows of each wall, for Facade.layout: [street level, above].
 static func windows(b: Dictionary, plan: Dictionary) -> Array:
 	match set_of(b):
+		"school": return Schools.windows(b, plan)
 		Justice.KIND: return Justice.windows(b, plan)
 		_: return _windows(b, plan)
 
@@ -500,6 +516,9 @@ static func plan_doors(b: Dictionary, t: Dictionary, grid: Dictionary, ring: Pac
 			if d.is_empty():
 				d = InteriorBuilder._door_at(ring, area, q, s, fl, t)
 			d["use"] = use
+			if x != 0.0 and hosp.h.set != KIND:
+				d["pair"] = clampf(mid, 2.6, maxf(seg - 2.6, 2.6))
+				d["off"] = x
 			out.append(d)
 		_forecourt(out.filter(func(d): return d.use == use), fl, t, occ, bi)
 	if out.is_empty():

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Draws the furniture textures: woods, paints, metals, weaves, cloth, books, pictures, office things,
 and the signs, goods and food of McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell and
-Burger Queen, and of the hospitals (hospital_prints.py) and the police and prisons (justice_prints.py).
+Burger Queen, and of the hospitals (hospital_prints.py), the police and prisons (justice_prints.py) and the schools (school_prints.py).
 
 Like make_textures.py (whose helpers it uses) everything is generated, so there is nothing to license.
 (Only Burger Queen's lettering is somebody's: Lobster, SIL Open Font License, in tools/fonts.) Furniture
 has its own, smaller set: 256 px per layer. Output:
 
-  game/textures/furniture_color.webp   an 8 x 54 grid of 256 px layers in flat colours (lowpoly.py); alpha = how much the tint applies
+  game/textures/furniture_color.webp   an 8 x 58 grid of 256 px layers in flat colours (lowpoly.py); alpha = how much the tint applies
   game/scripts/skins.gd                layer numbers for GDScript
   game/shaders/skins.gdshaderinc       sizes and roughness for the shader
 
@@ -27,11 +27,12 @@ import farm_prints
 import hospital_prints
 import justice_prints
 import lowpoly
+import school_prints
 import make_textures as mt
 from make_textures import N, X, Y, courses, grime, lines, spots, step, voronoi
 
 SIZE = 256
-GRID, ROWS = 8, 54
+GRID, ROWS = 8, 58
 PAGE2 = 256                  # the first layer of SKINS2
 ROOT = mt.ROOT
 
@@ -5149,6 +5150,8 @@ SKINS2 = [
     *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in justice_prints.PRINTS),
     # Barns and farmyards.
     *farm_prints.SKINS,
+    # Schools, the first three glow.
+    *((name, partial(picture, draw=go), w, h, rough) for name, go, w, h, rough in school_prints.PRINTS),
 ]
 
 
@@ -5170,7 +5173,7 @@ def draw(name):
 # Layers that the shaders ask for by name.
 NAMED = ("VV_NAME_A", "FS_OUT", "VV_BITS", "TS_FACE", "TS_BOARD", "TS_KIOSK", "TS_TILL", "TS_TACOS",
          "BQ_FACE", "BQ_GLASS", "BQ_FOUNTAIN", "BQ_LIPSTICKS", "BQ_KIOSK", "BQ_TILL", "BQ_BURGERS",
-         "HP_VITALS", "HP_GLASS", "PD_CCTV", "PD_SIM")
+         "HP_VITALS", "HP_GLASS", "PD_CCTV", "PD_SIM", "SC_SLIDE", "SC_SCREENS")
 
 
 def main():

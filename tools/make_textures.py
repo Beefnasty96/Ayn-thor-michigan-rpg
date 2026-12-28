@@ -1689,6 +1689,21 @@ def cmu_painted(t):
     grime(t, 0.03)
 
 
+def block_smooth(t):
+    """The painted block of every school corridor: many coats of gloss paint, so the pores are nearly filled."""
+    ids, d, _, _ = courses(t, 10, 0.2, even(t, 0.4), lambda q: (q % 2) * 0.2)
+    t.tone(ids, 0.022, 0.006)
+    n = t.noise(0.012, 0.8)
+    t.h += n * 0.00022
+    t.shade(n * 0.010 + t.noise(0.5, 1.6) * 0.018)
+    j = step(0.011, 0.002, d)
+    t.h -= j * 0.0035
+    t.shade(-0.15 * j)
+    pore = step(1.9, 2.5, t.noise(0.016, 0.9)) * (1 - j)
+    t.h -= pore * 0.0008
+    t.shade(-0.06 * pore)
+
+
 def cmu_fluted(t):
     ids, d, _, _ = courses(t, 10, 0.2, even(t, 0.4), lambda q: 0)
     u = (X * t.w / 0.1) % 1.0
@@ -1997,13 +2012,15 @@ GROUPS = [
         ("F_WOOD", f_wood, 1, 1, .5), ("F_WOOD_DARK", f_wood_dark, 1, 1, .4), ("F_PAINTED", f_painted, 1, 1, .5), ("F_FABRIC", f_fabric, .5, .5, 1), ("F_STRIPE", f_fabric_stripe, .8, .8, 1),
         ("F_LEATHER", f_leather, .6, .6, .45), ("F_METAL", f_metal, 1, 1, .3), ("F_CARDBOARD", f_cardboard, .5, .5, .9), ("F_PLASTIC", f_plastic, 1, 1, .4), ("F_COUNTER", f_countertop, .8, .8, .25),
         ("F_BOOKS", f_books, 1, .32, .8), ("F_PRODUCTS", f_products, 1, .9, .5), ("F_TUFTED", f_tufted, .8, .8, .6)]),
+    # Those of single kinds of buildings: new ones at the end, so that no number changes.
+    ("SCHOOL", [("BLOCK_SMOOTH", block_smooth, 2, 2, .45)]),
 ]
 
 
 # How much of a texture may be edges before it counts as grit and becomes one plain colour (lowpoly.py). Never: what is
 # laid or nailed piece by piece. Always: what only has stains.
 BUSY = {j[0]: 9 for g, js in GROUPS for j in js if g == "MASONRY"}
-BUSY |= dict.fromkeys("FISH_SCALE WOOD_SLATS TILE_HEX TILE_MOSAIC CEMENT_TILE".split(), 9)
+BUSY |= dict.fromkeys("FISH_SCALE WOOD_SLATS TILE_HEX TILE_MOSAIC CEMENT_TILE BLOCK_SMOOTH".split(), 9)
 BUSY |= dict.fromkeys("""STUCCO STUCCO_ROUGH STUCCO_CRACKED STUCCO_SWIRL STUCCO_STAINED PEBBLE_DASH AGGREGATE CONCRETE_OLD GALVANIZED ASHLAR
     EPDM TPO GRAVEL ROOF_STAINED CARPET CARPET_LOOP CARPET_BERBER CONCRETE_FLOOR CONCRETE_CRACKED DIRT_FLOOR MARBLE PLASTER_CRACKED
     PAINT ORANGE_PEEL KNOCKDOWN POPCORN CARPET_TILES BITUMEN F_PAINTED F_FABRIC F_PLASTIC F_METAL F_LEATHER F_COUNTER""".split(), -1)
@@ -2015,7 +2032,7 @@ BUSY |= dict.fromkeys(EMBOSSED, 9)
 JOINTS = set("CONCRETE_PANEL TILE_LARGE STUCCO_JOINTS METAL_PANEL MARBLE_SLAB GRANITE RUSTICATED ROOF_COPPER BEADBOARD".split())
 
 # Bricks, stones and shingles differ less from each other than in life: from afar that is only noise.
-LAID = {j[0] for g, js in GROUPS for j in js if g in ("MASONRY", "ROOF")} | {"SHAKES", "SHAKES_STAGGER", "INSULBRICK", "BRICK_FLOOR"}
+LAID = {j[0] for g, js in GROUPS for j in js if g in ("MASONRY", "ROOF")} | {"SHAKES", "SHAKES_STAGGER", "INSULBRICK", "BRICK_FLOOR", "BLOCK_SMOOTH"}
 
 
 def draw(job):

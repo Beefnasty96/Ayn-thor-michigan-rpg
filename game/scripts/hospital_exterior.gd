@@ -147,7 +147,7 @@ func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 				var most := 0
 				for l: String in lines:
 					most = maxi(most, l.length())
-				var high := clampf((float(b.t) - float(b.hosp.z)) * 0.085, 0.5, 1.9)
+				var high := _letter_height(float(b.t) - float(b.hosp.z))
 				var size := minf(high, (seg - 1.0) / (LETTER * most))
 				if size < 0.34:
 					continue
@@ -168,22 +168,36 @@ func _wall_names(h: Dictionary, wings: Array, plans: Array) -> void:
 	found.sort_custom(func(a, b): return a[0] > b[0])
 	var done := []
 	for f: Array in found:
-		if done.size() >= 3:
+		if done.size() >= _name_walls():
 			break
 		if done.any(func(o): return (o[2] as Vector2).dot(f[2]) > 0.5 and (done.size() > 1 or (o[1] as Vector2).distance_to(f[1]) < 120.0)) or not done.is_empty() and float(f[0]) < float(done[0][0]) * 0.45:
 			continue
 		done.append(f)
 		_face(f[1], f[3], f[2])
-		var half: float = f[4] * LETTER * f[6] * 0.5 + f[4] * 0.6
-		var light := int(h.i) % 3 != 0
-		var back := Color(0.90, 0.90, 0.88, K.STEEL / 255.0) if light else _of(_paint_, K.STEEL)
-		if shut:
-			back = Color(0.52, 0.50, 0.46, K.STEEL / 255.0)
-		box(-half, half, -float(f[7]) * 0.5, float(f[7]) * 0.5, 0.02, 0.16, back)
-		box(-half, half, -float(f[7]) * 0.5 - float(f[4]) * 0.12, -float(f[7]) * 0.5, 0.02, 0.18, _of(_paint_, K.PAINT) if light else CREAMY)
-		var n: int = f[5].size()
-		for k in n:
-			_letters(f[5][k], 0.0, (float(n - 1) * 0.5 - k) * f[4] * 1.55, 0.19, f[4], (_paint_.darkened(0.25) if light else Color(0.97, 0.97, 0.95)) if not shut else Color(0.32, 0.30, 0.28), half * 2.0 - f[4] * 0.5)
+		_name_on_wall(h, f, shut)
+
+
+## On at most how many walls the name is, and how high its letters are on a wall of a height.
+func _name_walls() -> int:
+	return 3
+
+
+func _letter_height(wall: float) -> float:
+	return clampf(wall * 0.085, 0.5, 1.9)
+
+
+## f: [how good the place is, where, the way out, height of its middle, height of the letters, lines, letters in the longest, height of all].
+func _name_on_wall(h: Dictionary, f: Array, shut: bool) -> void:
+	var half: float = f[4] * LETTER * f[6] * 0.5 + f[4] * 0.6
+	var light := int(h.i) % 3 != 0
+	var back := Color(0.90, 0.90, 0.88, K.STEEL / 255.0) if light else _of(_paint_, K.STEEL)
+	if shut:
+		back = Color(0.52, 0.50, 0.46, K.STEEL / 255.0)
+	box(-half, half, -float(f[7]) * 0.5, float(f[7]) * 0.5, 0.02, 0.16, back)
+	box(-half, half, -float(f[7]) * 0.5 - float(f[4]) * 0.12, -float(f[7]) * 0.5, 0.02, 0.18, _of(_paint_, K.PAINT) if light else CREAMY)
+	var n: int = f[5].size()
+	for k in n:
+		_letters(f[5][k], 0.0, (float(n - 1) * 0.5 - k) * f[4] * 1.55, 0.19, f[4], (_paint_.darkened(0.25) if light else Color(0.97, 0.97, 0.95)) if not shut else Color(0.32, 0.30, 0.28), half * 2.0 - f[4] * 0.5)
 
 
 ## The longest part of a wall with nothing before it at height y: [from, to].

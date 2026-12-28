@@ -193,6 +193,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		for d: Dictionary in doors:
 			var w: Dictionary = walls[int(d.q)]
 			var s := fit_door(w, float(d.s)) if not d.has("back") else float(d.s)
+			if d.has("pair"):
+				s = fit_pair(w, float(d.pair), float(d.off))
 			var moved := InteriorBuilder._door_at(ring, area, d.q, s, floor0, t, InteriorBuilder.door_w(d))
 			var c: Vector2 = moved.c
 			var inward: Vector2 = moved.in
@@ -304,6 +306,16 @@ static func fit_door(w: Dictionary, s: float) -> float:
 		return s
 	var bay := clampi(floori((s + dw * 0.5 - MARGIN) / bw), 0, n - 1)
 	return MARGIN + (bay + 0.5) * bw - dw * 0.5
+
+
+## Two doors belong together, `off` to the left and right (< 0) of `mid` meters along a wall whose bays are wider than that: on
+## either side of the pier between two bays, whose windows make way.
+static func fit_pair(w: Dictionary, mid: float, off: float) -> float:
+	var n: int = w.n
+	var bw: float = w.bw
+	if n < 2 or bw < 3.0 or BIG_DOOR.has(int(w.g)):
+		return fit_door(w, mid + off - InteriorBuilder.DOOR_W * 0.5)
+	return MARGIN + clampi(roundi((mid - MARGIN) / bw), 1, n - 1) * bw + off - InteriorBuilder.DOOR_W * 0.5
 
 
 ## Cut a wall around its doors (InteriorBuilder.door_gaps): [x0, x1, z0, z1, has windows] rectangles, meters along the

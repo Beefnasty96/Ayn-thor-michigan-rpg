@@ -38,7 +38,7 @@ const DESIGNS := [
 	{"id": "ml_plinth", "n": "display stand", "k": "ml_plinth", "g": ["mall"], "w": [0.45, 0.55], "h": [1.10, 1.30], "d": [0.45, 0.55], "lb": 8, "round": true, "plain": true},
 	{"id": "ml_demo", "n": "demo table", "k": "ml_demo", "g": ["mall"], "w": [2.40, 2.60], "h": [0.92, 0.92], "d": [1.10, 1.20], "lb": 25, "tall": 1.20, "round": true, "plain": true},
 	{"id": "ml_optical", "n": "wall of glasses", "k": "ml_optical", "g": ["mall"], "w": [2.00, 2.40], "h": [2.10, 2.10], "d": [0.16, 0.16], "lb": 15, "plain": true},
-	{"id": "ml_salonchair", "n": "styling station", "k": "ml_salonchair", "g": ["mall"], "w": [1.20, 1.30], "h": [2.00, 2.00], "d": [1.55, 1.55], "lb": 30, "plain": true, "bump": false},
+	{"id": "ml_salonchair", "n": "styling station", "k": "ml_salonchair", "g": ["mall", "ml_salonchair"], "w": [1.20, 1.30], "h": [2.00, 2.00], "d": [1.55, 1.55], "lb": 30, "plain": true, "bump": false},
 	{"id": "ml_nailtable", "n": "nail table", "k": "ml_nailtable", "g": ["mall"], "w": [1.10, 1.10], "h": [0.76, 0.76], "d": [1.50, 1.50], "lb": 12, "tall": 1.10, "round": true, "plain": true, "bump": false},
 	{"id": "ml_guitars", "n": "wall of guitars", "k": "ml_guitars", "g": ["mall"], "w": [2.40, 2.40], "h": [2.35, 2.35], "d": [0.22, 0.22], "lb": 60, "plain": true},
 	{"id": "ml_drums", "n": "drum kit", "k": "ml_drums", "g": ["mall"], "w": [1.70, 1.70], "h": [1.25, 1.25], "d": [1.40, 1.40], "lb": 20, "round": true, "plain": true},

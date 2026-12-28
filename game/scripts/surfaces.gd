@@ -209,6 +209,9 @@ const F_COUNTER := 187
 const F_BOOKS := 188
 const F_PRODUCTS := 189
 const F_TUFTED := 190
+const SCHOOL_FIRST := 191
+const SCHOOL_LAST := 191
+const BLOCK_SMOOTH := 191
 
 
 ## A colour with a surface texture.

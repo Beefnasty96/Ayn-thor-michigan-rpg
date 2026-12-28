@@ -18,10 +18,14 @@ ships these tiles must show these credits (for example on a credits screen).
 | Lettering of the road signs | Overpass typeface, © The Overpass Project Authors | SIL Open Font License 1.1 (`tools/fonts/Overpass-OFL.txt`) |
 | Which police stations, jails and prisons there are | Michigan Commission on Law Enforcement Standards, directory of agencies; Michigan State Police, list of posts; Michigan Department of Corrections, prison pages and jail statistics; Overture Maps and © OpenStreetMap contributors for the places | Public records; ODbL 1.0 (OpenStreetMap) |
 | Shapes of the police stations, jails and prisons | U.S. Geological Survey, 3D Elevation Program lidar point clouds | Public domain |
+| Schools: names, districts, grades, students | U.S. Department of Education, National Center for Education Statistics: Common Core of Data 2025-26 and Private School Survey 2023-24 (read from copies on Hugging Face: Nason/nces-ccd-database, robworks-software/us-k12-schools-directory, SchoolData/us-k12-schools) | Public domain; the copies CC0 and CC BY-SA 4.0 |
+| Schools: where they stand | U.S. Geological Survey, National Structures Dataset; school grounds and buildings of © OpenStreetMap contributors and Overture Maps | Public domain; ODbL 1.0 |
+| Schools: teams and colors | Michigan High School Athletic Association's list of schools (June 2020), facts only; no school's own logo is used, the animals are drawn by `tools/school_mascots.py` | Facts |
+| Shapes of the schools | U.S. Geological Survey, 3D Elevation Program lidar point clouds | Public domain |
 | Shapes of the malls and of the State Capitol | U.S. Geological Survey, 3D Elevation Program lidar point clouds | Public domain |
 | Lettering of the mall signs | Poppins, Crimson Text, Pacifico, Oranienbaum, Bebas Neue, Archivo Black, Varela Round, Alfa Slab One, Great Vibes, Rye, Creepster, Stardos Stencil, Racing Sans One, Patrick Hand, Courier Prime, Audiowide and Knewave, © their project authors | SIL Open Font License 1.1 (`tools/fonts/*-OFL.txt`) |
 | Body of the people and zombies | ["Low poly basic male (Roblox character)"](https://sketchfab.com/3d-models/low-poly-basic-male-roblox-character-c039e053d2134ac1893147c3b021b211) by [adhamasalah](https://sketchfab.com/adhamAsalah). Changed here: the parts joined into one skin, given a skeleton, reshaped into a woman and three zombies, painted and animated | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-**Share-alike note:** the generated tiles in `game/data/tiles`, `game/data/signs`, `game/data/malls.json`, `game/data/campgrounds.json`, `game/data/justice`, `game/data/addresses`, `game/data/depths` and `game/data/streets` are a derived database of
+**Share-alike note:** the generated tiles in `game/data/tiles`, `game/data/signs`, `game/data/malls.json`, `game/data/campgrounds.json`, `game/data/justice`, `game/data/schools`, `game/data/addresses`, `game/data/depths` and `game/data/streets` are a derived database of
 OpenStreetMap. The game itself can be under any license (it is a "Produced Work"), but if
 the game is distributed publicly the tile data must also be offered under ODbL 1.0.
