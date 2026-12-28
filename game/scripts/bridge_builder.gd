@@ -61,6 +61,7 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 			keep.append(q)
 	if not foot:
 		depth = minf(depth, maxf(_room_below(t, line) + lift, 0.4))
+	var gates := [] if foot else _walks_to(t, line)
 	var fr := MapTileBuilder._frame(pts)
 	var sides: PackedVector2Array = fr[0]
 	var along: PackedFloat32Array = fr[1]
@@ -127,6 +128,12 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 			var mask: String = rails[s]
 			if mask != "" and (mask[clampi(i - first, 0, mask.length() - 1)] == "0" or mask[clampi(j - first, 0, mask.length() - 1)] == "0"):
 				continue
+			if not gates.is_empty() and pts[i].distance_to(pts[j]) < 6.0:
+				# A wooden walk or stairs come up here.
+				var a: Vector2 = pts[i] + sides[i] * sg * wide[i]
+				var b: Vector2 = pts[j] + sides[j] * sg * wide[j]
+				if gates.any(func(e): return Geometry2D.get_closest_point_to_segment(e[0], a, b).distance_to(e[0]) < e[2] and absf(z[i] - e[1]) < 0.7):
+					continue
 			if foot or cls == "rail":
 				if near:
 					_handrail(g, at, i, j, sg * wide[i], sg * wide[j], lift, TIMBER if foot else STEEL)
@@ -154,6 +161,17 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 			continue
 		var mid: float = (line.er[i] - line.el[i]) * 0.5
 		_pier(g, t, pts[i] + sides[i] * mid, sides[i], z[i] + lift - depth, (line.er[i] + line.el[i]) * 0.5, foot, big)
+
+
+## Where wooden walks end near a deck: [place, height, how near the railing may not come].
+static func _walks_to(t: Dictionary, line: Dictionary) -> Array:
+	var out := []
+	var box := StreetEdges._box(line.pts).grow(15.0)
+	for l: Dictionary in t.get("walks", {}).get("lines", []):
+		for q: int in [0, l.pts.size() - 1]:
+			if box.has_point(l.pts[q]):
+				out.append([l.pts[q], l.z[q], l.half + 0.4])
+	return out
 
 
 ## How thick the deck may be, so that one can walk upright on the wooden walks below it.

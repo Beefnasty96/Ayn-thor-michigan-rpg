@@ -511,6 +511,8 @@ func _look(l: Dictionary, free: PackedFloat32Array, hard: PackedFloat32Array, ca
 		if not _at_edge(p):
 			top = maxf(ground, maxf(_h(p + side), _h(p - side)))
 		var here := top + (OVER_GROUND if not l.ground else ON_GROUND)
+		if l.stairs:
+			here = maxf(here, _floor(p, 1.7))
 		var water := waters.level(p)
 		if water > ground:
 			here = maxf(here, water + OVER_WATER)
@@ -555,7 +557,7 @@ func _ends(goal: PackedFloat32Array, fixed: PackedFloat32Array) -> void:
 			continue
 		if ground.get(BridgeEnds._key(p), -INF) > z[n] - 1.6:          # (else it passes below)
 			if waters.level(p) < here + 0.2:
-				goal[n] = here + ON_GROUND
+				goal[n] = _floor(p)
 			continue
 		if count[n] != 1:
 			continue
@@ -578,7 +580,29 @@ func _ends(goal: PackedFloat32Array, fixed: PackedFloat32Array) -> void:
 		if l.ground:
 			for n: int in [l.node[0], l.node[-1]]:
 				if count[n] == 1 or goal[n] < INF:
-					goal[n] = maxf(_h(at[n]) + ON_GROUND, waters.level(at[n]) + OVER_WATER * 0.6)
+					goal[n] = maxf(_floor(at[n]), waters.level(at[n]) + OVER_WATER * 0.6)
+
+
+## What one steps onto from the end of a walk: the ground, or the slab a street behind a bridge lies on.
+func _floor(p: Vector2, more := 0.3) -> float:
+	if not has_meta("slabs"):
+		var all := []
+		for rd: Dictionary in t.vec.get("roads", []):
+			if (rd.has("slab") or rd.has("s0") or rd.has("s1")) and not rd.c in BridgeEnds.FOOT:
+				var line := BridgeEnds.line_of(rd)
+				line["half"] = float(rd.w) * 0.5
+				line["box"] = StreetEdges._box(line.pts).grow(12.0)
+				all.append(line)
+		set_meta("slabs", all)
+	var here := _h(p)
+	var out := here + ON_GROUND
+	for s: Dictionary in get_meta("slabs"):
+		if (s.box as Rect2).has_point(p):
+			var on := BridgeEnds._nearest(s.pts, p)
+			var top: float = lerpf(s.z[on.q], s.z[on.q + 1], on.f) + (MapTileBuilder.CURB_H if on.d > s.half else 0.0)
+			if on.d < maxf(s.el[on.q], s.er[on.q]) + more and absf(top - here) < (1.2 if more < 1.0 else 2.5):
+				out = maxf(out, top)
+	return out
 
 
 ## Points of different lines side by side on one deck go up and down together.
@@ -615,7 +639,7 @@ func _get_down(goal: PackedFloat32Array, fixed: PackedFloat32Array) -> void:
 			streets.append([w.pts, (w.box as Rect2).grow(w.half + 0.3), w.half + 0.3])
 	for n in at.size():
 		var ground := _h(at[n].clamp(Vector2.ZERO, Vector2(TILE, TILE)))
-		var up := z[n] - ground - ON_GROUND
+		var up := z[n] - _floor(at[n].clamp(Vector2.ZERO, Vector2(TILE, TILE)))
 		if count[n] == 1 and goal[n] == INF and fixed[n] == INF or count[n] == 1 and _at_edge(at[n]):
 			if up > 0.5 and up < 14.0 and _needs_way(n, goal, fixed):
 				_flight(n, streets)
@@ -706,7 +730,7 @@ func _flight(n: int, streets: Array) -> void:
 		s = maxf(s - 0.25, flat + 0.5)
 		var pts := PackedVector2Array([p, p + d * flat])
 		var zs := PackedFloat32Array([z[n], z[n]])
-		var end_z := _h(p + d * s) + ON_GROUND
+		var end_z := _floor(p + d * s)
 		var steps := maxi(ceili((s - flat) / 1.5), 1)
 		for k in range(1, steps + 1):
 			var c := p + d * lerpf(flat, s, float(k) / steps)
@@ -759,7 +783,7 @@ func _along(rd: Dictionary, end: int, n: int, streets: Array) -> bool:
 		s = land.call(slope)
 		if s == INF:
 			s = room
-	var end_z := _h(_place(pts, s)) + ON_GROUND
+	var end_z := _floor(_place(pts, s))
 	var line := PackedVector2Array([at[n]])
 	var zs := PackedFloat32Array([z[n]])
 	var steps := maxi(ceili(s / 1.5), 1)
