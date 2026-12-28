@@ -8,10 +8,10 @@ const PEOPLE := ["man", "woman"]
 const ZOMBIES := ["zombie_man", "zombie_woman", "zombie_big"]
 ## Moves that repeat. The others play once and hold their last frame.
 const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim", "axe_ready", "shovel_ready",
-	"limp_l", "limp_r", "crawl", "lie", "stare", "plod", "hunt", "lurch", "thump", "lie_back", "winded", "swim", "tread"]
+	"limp_l", "limp_r", "crawl", "lie", "stare", "plod", "hunt", "lurch", "thump", "lie_back", "winded", "swim", "tread", "sneak", "creep"]
 ## Meters per second at which the feet of the walk and the run don't slide, for a
 ## person 1.75 m tall. Shorter legs take shorter steps.
-const PACE := {"person": {"walk": 1.12, "run": 3.61, "limp_l": 1.05, "limp_r": 1.05, "swim": 1.4}, "zombie": {"walk": 0.48, "run": 2.47, "plod": 0.38, "hunt": 1.32, "lurch": 1.12, "limp_l": 0.42, "limp_r": 0.42, "crawl": 0.30}}
+const PACE := {"person": {"walk": 1.12, "run": 3.61, "limp_l": 1.05, "limp_r": 1.05, "swim": 1.4, "creep": 1.40}, "zombie": {"walk": 0.48, "run": 2.47, "plod": 0.38, "hunt": 1.32, "lurch": 1.12, "limp_l": 0.42, "limp_r": 0.42, "crawl": 0.30}}
 const COARSE := 0.22                 ## zombies lose detail at this part of the usual distance: there may be hundreds
 const VIEW := 160.0                  ## not drawn farther away than this, meters
 

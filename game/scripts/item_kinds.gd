@@ -212,6 +212,7 @@ const ALL := {
 	"ammo_shells": {"n": "Box of shotgun shells", "lb": 2.4, "shelf": "gp_ammo", "look": ["box", 0.11, 0.065, 0.11, "red"]},
 	"ammo_22": {"n": "Box of .22 rounds", "lb": 0.4, "shelf": "gp_ammo", "look": ["box", 0.07, 0.03, 0.04, "blue"]},
 	"hunting_knife": {"n": "Hunting knife", "lb": 0.6, "shelf": "gp_hunt", "look": ["tool", 0.26, 0, 0.012, "brown"]},
+	"hatchet": {"n": "Hatchet", "lb": 1.6, "shelf": "gp_hunt", "lay": true, "look": ["hatchet", 0.36]},
 	"deer_call": {"n": "Deer call", "lb": 0.2, "shelf": "gp_hunt", "look": ["can", 0.02, 0.11, 0, "brown"]},
 	"camo_cap": {"n": "Camouflage cap", "lb": 0.2, "shelf": "gp_hunt", "look": ["ball", 0.09, 0, 0, "green"]},
 	"hand_warmers": {"n": "Hand warmers", "lb": 0.2, "shelf": "gp_hunt", "look": ["box", 0.09, 0.12, 0.015, "orange"]},
@@ -287,7 +288,7 @@ const ALL := {
 	"onion_rings": {"n": "Onion rings on a post", "lb": 2.0},
 	"candlestick": {"n": "Candlestick", "lb": 4.0},
 	"high_heel": {"n": "High-heeled shoe", "lb": 0.6},
-	"hat_box": {"n": "Hat box", "lb": 3.0},
+	"hat_box": {"n": "Hat box", "lb": 1.0},
 	"powder_puff": {"n": "Powder puff", "lb": 0.2},
 	"rouge_tin": {"n": "Tin of rouge", "lb": 0.1},
 	"plate": {"n": "Plate", "lb": 1.0},
@@ -335,7 +336,7 @@ const ALL := {
 	"rag": {"n": "Rag", "lb": 0.1},
 	"socket_set": {"n": "Socket set", "lb": 2.5},
 	"jack_stand": {"n": "Jack stand", "lb": 6.0},
-	"tool_case": {"n": "Tool case", "lb": 9.0},
+	"tool_case": {"n": "Tool case", "lb": 4.0},
 	"fan_belt": {"n": "Fan belt", "lb": 0.5},
 	"catalytic_converter": {"n": "Catalytic converter", "lb": 9.0},
 	"car_radio": {"n": "Car radio", "lb": 3.0},
@@ -393,7 +394,7 @@ const ALL := {
 	"ice_skates": {"n": "Ice skate", "lb": 2.0},
 	"sports_shoes": {"n": "Pair of sports shoes", "lb": 1.6},
 	"shoulder_pads": {"n": "Shoulder pads", "lb": 4.5},
-	"gear_bag": {"n": "Gear bag", "lb": 8.0},
+	"gear_bag": {"n": "Gear bag", "lb": 3.0},
 	"handcuffs": {"n": "Handcuffs", "lb": 0.7},
 	"drink_cooler": {"n": "Drink cooler", "lb": 40.0},
 	"property_bag": {"n": "Bag of somebody's property", "lb": 6.0},
@@ -449,7 +450,7 @@ const GOODS := {
 	"g_toys": [0.17, ["toy", 2.0], ["toy_car", 2.0], ["doll", 1.0], ["stuffed_bear", 1.0], ["board_game", 1.0], ["puzzle", 1.0]],
 	"g_games": [0.03, ["video_game", 2.0], ["movie", 2.0], ["music_cd", 1.0]],
 	"g_gadgets": [0.12, ["headphones", 1.5], ["phone_charger", 2.0], ["batteries", 2.0], ["small_radio", 1.0], ["alarm_clock", 1.0], ["light_bulbs", 1.0], ["phone_case", 1.0]],
-	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6]],
+	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7]],
 	"g_paint": [0.17, ["paint_can", 2.0], ["spray_paint", 1.5], ["paint_brush", 1.5], ["paint_thinner", 0.7]],
 	"g_oil": [0.11, ["motor_oil", 3.0], ["antifreeze", 1.0], ["washer_fluid", 1.0], ["car_wax", 0.6]],
 	"g_kitchen": [0.24, ["pot", 1.5], ["frying_pan", 1.5], ["plate_set", 1.0], ["mug_set", 1.0], ["kitchen_knife", 1.0], ["can_opener", 1.0], ["food_boxes", 1.0], ["kettle", 0.7]],
@@ -491,7 +492,7 @@ const GOODS := {
 	"w_feed": [0.11, ["plant_feed", 1.0]],
 	"gp_optics": [0.14, ["rifle_scope", 1.5], ["binoculars", 1.0], ["red_dot", 1.0], ["range_finder", 0.6]],
 	"gp_ammo": [0.1, ["ammo_45", 2.0], ["ammo_9mm", 2.0], ["ammo_rifle", 1.5], ["ammo_shells", 1.5], ["ammo_22", 1.0]],
-	"gp_hunt": [0.13, ["hunting_knife", 1.0], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6]],
+	"gp_hunt": [0.13, ["hunting_knife", 1.0], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6], ["hatchet", 0.7]],
 	"gp_used": [0.16, ["old_phone", 1.5], ["wristwatch", 1.0], ["power_drill", 1.0], ["old_camera", 1.0], ["game_console", 1.0], ["small_radio", 1.0], ["hand_tools", 1.0]],
 	"gp_rings": [0.05, ["gold_ring", 2.0], ["necklace", 1.0], ["earrings", 1.0]],
 	"gp_watches": [0.06, ["wristwatch", 1.0]],
@@ -504,6 +505,58 @@ const GOODS := {
 	"pd_uniforms": [0.12, ["uniform_shirt", 2.0], ["uniform_pants", 2.0], ["duty_belt", 0.6]],
 	"pd_evidence": [0.2, ["evidence_bag", 1.0]],
 	"picture_books": [0.03, ["picture_book", 1.0]],
+}
+
+## Things that hold other things: [how many pounds, the longest thing that goes in, in meters].
+const HOLDS := {
+	"storage_box": [20.0, 0.45], "backpack": [30.0, 0.55], "gear_bag": [45.0, 0.90], "handbag": [10.0, 0.35], "shopping_bag": [15.0, 0.50],
+	"lunch_box": [5.0, 0.28], "tool_case": [30.0, 0.55], "ammo_can": [30.0, 0.30], "hat_box": [8.0, 0.38], "canister": [4.0, 0.20],
+}
+
+## Bags somebody can wear on their back: the share of the weight of what is in them that they take off whoever wears them, as the
+## weight reduction of Project Zomboid's bags.
+const PACKS := {"backpack": 0.60, "gear_bag": 0.65, "handbag": 0.30}
+## Long weapons and tools that hang on the back, one at a time ...
+const ON_BACK := ["fire_axe", "shovel", "pry_bar", "baseball_bat", "hockey_stick", "pool_cue", "hunting_rifle", "tactical_rifle", "shotgun", "black_rifle",
+	"lever_rifle", "musket"]
+## ... and small ones that hang on the belt or sit in a holster there, two of them.
+const ON_BELT := ["pistol", "handgun", "hammer", "hatchet", "hunting_knife", "kitchen_knife", "screwdriver", "wrench", "baton", "flashlight"]
+
+## Things that hold a liquid: [how many fluid ounces, what is in it when it is found ("": nothing), what it is called without that].
+## Their "lb" is the weight as they are found.
+const VESSELS := {
+	"gas_can": [640.0, "", ""],
+	# Empty until somebody fills them.
+	"mug": [12.0, "", ""], "paper_cup": [12.0, "", ""], "tin_cup": [10.0, "", ""], "empty_bottle": [25.0, "", ""], "baby_bottle": [8.0, "", ""],
+	"flask": [8.0, "", ""], "kettle": [57.0, "", ""], "pot": [128.0, "", ""], "bowl": [40.0, "", ""], "watering_can": [256.0, "", ""],
+	"bucket": [384.0, "", ""],
+	# To drink.
+	"water_small": [16.9, "water", "Plastic bottle"], "water_gallon": [128.0, "water", "Plastic jug"], "water_jug": [640.0, "water", "Big water jug"],
+	"water_bottle": [640.0, "water", "Water cooler bottle"], "water_pitcher": [48.0, "water", "Pitcher and cup"], "drink_cooler": [640.0, "water", "Drink cooler"],
+	"soda_can": [12.0, "soda", "Soda can"], "soda_bottle": [20.0, "soda", "Plastic bottle"], "soda_cup": [20.0, "soda", "Paper cup with a lid"],
+	"energy_drink": [16.0, "energy", "Tall can"], "weed_soda": [12.0, "weed_soda", "Soda can"], "coupe_glass": [12.0, "shake", "Glass"],
+	"beer_bottle": [12.0, "beer", "Beer bottle"], "wine": [25.4, "wine", "Wine bottle"], "milk_jug": [128.0, "milk", "Plastic jug"],
+	"milk_carton": [8.0, "milk", "Small carton"], "juice": [59.0, "juice", "Juice carton"], "cream": [16.0, "cream", "Small carton"],
+	"syrup_box": [640.0, "syrup", "Syrup box"], "sauce_jug": [64.0, "sauce", "Plastic jug"],
+	# Not to drink.
+	"bleach": [121.0, "bleach", "Plastic jug"], "detergent": [92.0, "detergent", "Plastic jug"], "dish_soap": [20.0, "dish_soap", "Squeeze bottle"],
+	"shampoo": [13.0, "shampoo", "Squeeze bottle"], "spray_cleaner": [26.0, "cleaner", "Spray bottle"], "antiseptic": [8.0, "disinfectant", "Small bottle"],
+	"cough_syrup": [6.0, "cough_syrup", "Small bottle"], "antifreeze": [128.0, "antifreeze", "Plastic jug"], "washer_fluid": [128.0, "washer_fluid", "Plastic jug"],
+	"motor_oil": [32.0, "motor_oil", "Oil bottle"], "paint_thinner": [100.0, "thinner", "Metal can"], "paint_can": [128.0, "paint", "Paint can"],
+	"plant_feed": [32.0, "plant_food", "Plastic bottle"], "reagent_bottle": [16.0, "reagent", "Lab bottle"], "iv_bag": [33.8, "saline", "Drip bag"],
+	"blood_bag": [16.0, "blood", "Drip bag"],
+}
+
+## What can be in them: what it is called, and what a gallon of it weighs where that is not about the 8.3 lb of water.
+const LIQUIDS := {
+	"water": {"n": "water"}, "gas": {"n": "gasoline", "lb": 6.1}, "soda": {"n": "soda", "lb": 8.7}, "energy": {"n": "energy drink", "lb": 8.7},
+	"weed_soda": {"n": "weed soda", "lb": 8.7}, "shake": {"n": "shake", "lb": 9.0}, "beer": {"n": "beer"}, "wine": {"n": "wine"}, "milk": {"n": "milk", "lb": 8.6},
+	"juice": {"n": "orange juice", "lb": 8.7}, "cream": {"n": "cream"}, "syrup": {"n": "soda syrup", "lb": 10.5}, "sauce": {"n": "sauce", "lb": 9.0},
+	"bleach": {"n": "bleach", "lb": 9.0}, "detergent": {"n": "laundry detergent", "lb": 8.8}, "dish_soap": {"n": "dish soap", "lb": 8.6},
+	"shampoo": {"n": "shampoo", "lb": 8.5}, "cleaner": {"n": "cleaner"}, "disinfectant": {"n": "disinfectant", "lb": 7.3}, "cough_syrup": {"n": "cough syrup", "lb": 10.0},
+	"antifreeze": {"n": "antifreeze", "lb": 9.3}, "washer_fluid": {"n": "washer fluid", "lb": 7.9}, "motor_oil": {"n": "motor oil", "lb": 7.3},
+	"thinner": {"n": "paint thinner", "lb": 6.5}, "paint": {"n": "paint", "lb": 11.0}, "plant_food": {"n": "plant food", "lb": 9.0},
+	"reagent": {"n": "lab reagent"}, "saline": {"n": "saline"}, "blood": {"n": "blood", "lb": 8.8},
 }
 
 const K = preload("res://scripts/skins.gd")

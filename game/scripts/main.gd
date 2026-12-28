@@ -46,6 +46,7 @@ var hatches: Hatches
 var boats: Boats                     ## canoes and kayaks
 var cars: Cars
 var carry: Carry                     ## what the player has on them
+var worn_looks: WornLooks            ## ... and what of it is seen on their back and belt
 var kept: ThingsKept                 ## things on the disk
 var placer: Placer                   ## puts things down
 var car_menu: CarMenu
@@ -153,6 +154,10 @@ func _ready() -> void:
 	carry.player = player
 	add_child(carry)
 	cars.carry = carry
+	worn_looks = WornLooks.new()
+	worn_looks.name = "WornLooks"
+	worn_looks.setup(player, carry)
+	add_child(worn_looks)
 	player.said.connect(func(what: String):
 		shot_note.text = what
 		_note_left = 2.5)
@@ -262,7 +267,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("zombies"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -270,6 +275,7 @@ func _ready() -> void:
 		_take_screenshot.call_deferred()
 
 	Player._bind("fast_travel", [Player._key(KEY_T), Player._btn(JOY_BUTTON_BACK)])
+	Player._bind("pad_things", [Player._btn(JOY_BUTTON_Y)])
 	Player._bind("show_zombie", [Player._key(KEY_H), Player._btn(JOY_BUTTON_DPAD_DOWN)])
 	Player._bind("show_bones", [Player._key(KEY_X)])
 
@@ -318,6 +324,11 @@ func _ready() -> void:
 		var item_test := ItemTest.new()
 		add_child(item_test)
 		item_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("move"):
+		var move_test := MoveTest.new()
+		add_child(move_test)
+		move_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("cast"):
 		var cast := CastTest.new()
@@ -563,11 +574,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_held["show_zombie" if event.is_action_pressed("show_zombie") else "bring_vehicle"] = 0.0
 	elif event.is_action_pressed("switch_body"):
 		_held["switch_body"] = 0.0
+	elif event.is_action_pressed("pad_things"):
+		if player.vehicle == null and not player.climbing():
+			_held["pad_things"] = 0.0
 	elif event.is_action_pressed("show_bones"):
 		BoneView.shown = not BoneView.shown
 
 
-## The zombie, the ATV and the man-or-woman button do one thing when tapped and another when held.
+## The zombie, the ATV, the man-or-woman button and Y do one thing when tapped and another when held.
 func _hold(delta: float) -> void:
 	for action: String in _held.keys():
 		_held[action] += delta
@@ -575,6 +589,9 @@ func _hold(delta: float) -> void:
 			_held.erase(action)
 			if action == "show_zombie":
 				horde.add()
+			elif action == "pad_things":
+				if player.vehicle == null and not player.climbing():
+					player.set_flying(not player.flying)
 			elif action == "switch_body":
 				BoneView.shown = not BoneView.shown
 			else:
@@ -584,6 +601,13 @@ func _hold(delta: float) -> void:
 			if action == "switch_body":
 				if not player.climbing():
 					player.set_body(Character.PEOPLE[1 - Character.PEOPLE.find(player.body.kind)])
+				continue
+			if action == "pad_things":
+				# Y: the inventory. Whoever flies lands with it, as before.
+				if player.flying:
+					player.set_flying(false)
+				elif player.vehicle == null:
+					survivor.screen.open(CharacterScreen.THINGS)
 				continue
 			if player.vehicle != null:
 				continue
@@ -814,7 +838,11 @@ func _make_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = Underground.AMBIENT
+	# In the shade the light comes from the sky, but also from every sunny wall and lawn around. The sky alone
+	# made the shadows on pavement bright blue.
+	env.ambient_light_color = Underground.SHADE
+	env.ambient_light_sky_contribution = Underground.SKY_SHARE
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -842,7 +870,7 @@ func _make_environment() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("zombies")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -908,7 +936,7 @@ func _update_ride_hud() -> void:
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
 		return
-	if player.health.dead or placer.is_open():
+	if player.health.dead or placer.is_open() or survivor.sleeper.on:
 		prompt.text = ""
 		return
 	prompt.text = hatches.prompt(pad) if not survivor.screen.is_open() else ""
@@ -958,7 +986,7 @@ func _process(delta: float) -> void:
 	var ground := streamer.height_at(w)
 	var text := "%.5f, %.5f   elev %.0f m\ntile %d_%d   %s   %d fps\ntiles %d (+%d loading)" % [
 		ll.y, ll.x, ground if not is_nan(ground) else 0.0, t.x, t.y,
-		"FLY (Y)" if player.flying else "WALK", Engine.get_frames_per_second(),
+		"FLY (%s)" % ("Y" if not Input.get_connected_joypads().is_empty() else "F") if player.flying else "WALK", Engine.get_frames_per_second(),
 		streamer.loaded_count(), streamer.pending_count()]
 	var wet := streamer.water_at(w)
 	if not wet.is_empty() and wet[0] - ground > 0.05:
@@ -968,9 +996,9 @@ func _process(delta: float) -> void:
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
-		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nThird person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes: %s" % (
-			["D-pad up", "D-pad down", "R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START"] if not Input.get_connected_joypads().is_empty()
-			else ["G", "H", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K"])
+		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nSneak: %s   Third person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload: %s   Pistol / axe / shovel / pry bar: %s\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes: %s\nInventory: %s   Fly: %s" % (
+			["D-pad up", "D-pad down", "R3", "hold R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START", "Y", "hold Y"] if not Input.get_connected_joypads().is_empty()
+			else ["G", "H", "Ctrl", "V", "C", use[0], "left click", use[1], "right click", "R", "1", "Q", "L", "X", "K", "I", "F"])
 	text += "\n%d zombies around you: hold %s   Take all zombies away: hold %s" % ([ZombieHorde.MORE, "D-pad down", "D-pad up"] if not Input.get_connected_joypads().is_empty() else [ZombieHorde.MORE, "H", "G"])
 	if horde.report() != "":
 		text += "\n" + horde.report()

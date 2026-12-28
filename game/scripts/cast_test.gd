@@ -5,7 +5,7 @@ extends Node
 ##   godot -- --cast=views --shot=out.png         saves pictures of them in the world
 
 const MOVES := {
-	"person": ["idle", "walk", "run", "fall", "punch", "shove", "stomp", "struck", "winded", "limp_l", "limp_r", "vault", "swim", "tread", "die"],
+	"person": ["idle", "walk", "run", "fall", "punch", "shove", "stomp", "struck", "winded", "limp_l", "limp_r", "vault", "swim", "tread", "die", "sneak", "creep"],
 	"zombie": ["idle", "walk", "run", "attack", "hit", "die", "stare", "plod", "hunt", "lurch", "thump", "bite", "stagger", "stumble", "knock_back", "fall_down", "tumble",
 		"lie", "lie_back", "get_up_back", "get_up_front", "die_back", "die_down"]}
 ## Moves that aren't made on the ground: joint heights that are right for them.

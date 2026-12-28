@@ -305,7 +305,7 @@ func _panes(a: Vector2, e: Vector2, side: Vector2, h: Array) -> void:
 		box(o + e * cx, e, half * 2.0, 0.08, h[3] - h[4] - 0.03, h[3] - h[4] + 0.03, SASH, false, true)
 
 
-## Round a pair of doors: a frame, and glass over them. The leaves are InteriorBuilder.door_multimesh()'s.
+## Round a pair of doors: a frame, and glass over them. The leaves are InteriorBuilder.door_multimeshes()'s.
 func _door_hole(a: Vector2, b: Vector2, side: Vector2, h: Array, level: int) -> void:
 	var e := (b - a).normalized()
 	var o := a - side * (Capitol.GLASS + 0.05)

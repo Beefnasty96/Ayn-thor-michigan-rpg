@@ -100,7 +100,7 @@ func acts() -> Array:
 	var need := s.level_for(p)
 	var out := []
 	if p == "engine":
-		var spare := Items.count(carry.list, "engine_parts")
+		var spare := carry.count("engine_parts")
 		var why := s.in_the_way(p, true, carry)
 		if s.locked and s.has("hood"):
 			why = "The hood opens from inside, and the car is locked."

@@ -10,6 +10,7 @@ extends Node
 ##   ... --poke=tall --count=3: builds the insides of the highest buildings: how many floors, how long it takes, how big they are.
 ##   ... --poke=cracks: do the walls inside meet everywhere, or is there a line between two of them that one sees through?
 ##   ... --poke=gaps [--count=300]: where buildings touch, can anybody look into one from the street, past the end of a wall?
+##   ... --poke=leaves [--tiles=9]: has every door a leaf, in a wall of its building, that is drawn from everywhere near?
 ##   ... --poke=ways: can you walk from each opening between the pieces of a tall building (Skywalks) to the stairs and the doors outside?
 
 const MOST := 0.004          ## how far something may be out before anybody sees it (meters)
@@ -45,6 +46,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 			continue
 		if args.poke == "gaps":
 			_look_between(k, t, tile, int(args.get("count", 100000)))
+			continue
+		if args.poke == "leaves":
+			_check_leaves(k, t, tile, list)
 			continue
 		if args.poke == "ways":
 			_walk_ways(t, tile)
@@ -112,6 +116,12 @@ func run(game: Node3D, args: Dictionary) -> void:
 	if args.poke in ["glass", "tall", "ways", "gaps"]:
 		get_tree().quit()
 		return
+	if args.poke == "leaves":
+		for l: Array in list.slice(0, int(args.get("list", 25))):
+			print("  ", l[1])
+		print("AUTOTEST leaves: %d doors in %d groups, the farthest %.0f m from the middle of its group; wrong: %d" % [_leaves[0], _leaves[1], _leaves[2], list.size()])
+		get_tree().quit(1 if not list.is_empty() or _leaves[0] == 0 else 0)
+		return
 	list.sort_custom(func(a, b): return a[0] > b[0])
 	for l: Array in list.slice(0, int(args.get("list", 25))):
 		print("  ", l[1])
@@ -131,6 +141,59 @@ func run(game: Node3D, args: Dictionary) -> void:
 		return
 	print("AUTOTEST poke: %d buildings, through the wall: inside of %d, furniture of %d" % [clampi(seen - skip, 0, most), bad.inside, bad.furniture])
 	get_tree().quit(1 if not list.is_empty() else 0)
+
+
+var _leaves := [0, 0, 0.0]           ## doors, groups of leaves, how far the farthest leaf is from the middle of its group
+
+
+## Has every door a leaf, does it stand in a wall of its building, and is it drawn from everywhere near?
+## A leaf is shown and hidden with all of its MultiMesh, by how far the middle of that is from the eye:
+## when a tile's leaves were all one, every door in the corners of a tile was open to look through.
+func _check_leaves(k: Vector2i, t: Dictionary, tile: Dictionary, list: Array) -> void:
+	var boxes := {}                      # MultiMesh -> the box round the middles of its leaves
+	var all := []
+	for bi in tile.doors.size():
+		for d: Dictionary in InteriorBuilder.all_doors(tile.doors[bi]):
+			all.append([bi, d])
+			if d.has("mm"):
+				var at := InteriorBuilder.door_xform(d, 0.0).origin
+				boxes[d.mm] = (boxes[d.mm] as AABB).expand(at) if boxes.has(d.mm) else AABB(at, Vector3.ZERO)
+	_leaves[0] += all.size()
+	_leaves[1] += boxes.size()
+	if boxes.size() != (tile.door_mm as Array).size():
+		list.append([1000.0, "tile %s: %d groups of leaves are drawn, the doors are in %d" % [k, (tile.door_mm as Array).size(), boxes.size()]])
+	for e: Array in all:
+		var d: Dictionary = e[1]
+		var why := ""
+		var far := 0.0
+		if not d.has("mm") or int(d.slot) >= (d.mm as MultiMesh).instance_count:
+			why = "has no leaf"
+			far = 1000.0
+		else:
+			far = (boxes[d.mm] as AABB).get_center().distance_to(InteriorBuilder.door_xform(d, 0.0).origin)
+			_leaves[2] = maxf(_leaves[2], far)
+			# (The eye may be DOOR_VIEW from the leaf and that much farther from the middle.)
+			var reach := float((d.mm as MultiMesh).get_meta("reach", 0.0))
+			if far > reach + 0.01:
+				why = "is %.0f m from the middle of its group of leaves, which is drawn only %.0f m farther than a leaf has to be" % [far, reach]
+			elif reach > 260.0:
+				why = "is in a group of leaves that reaches %.0f m: too many are drawn from far away" % reach
+		if why == "":
+			# In a wall: both ends on the outline, the inside behind it.
+			var ring := InteriorBuilder._ring(t.vec.buildings[e[0]])
+			var c: Vector2 = d.c
+			var off := INF
+			for q in ring.size():
+				off = minf(off, c.distance_to(Geometry2D.get_closest_point_to_segment(c, ring[q], ring[(q + 1) % ring.size()])))
+			if off > 0.3:
+				why = "is %.1f m from the walls" % off
+				far = off
+			elif not Geometry2D.is_point_in_polygon(c + (d.in as Vector2) * 0.4, ring):
+				why = "opens to the outside on both sides"
+				far = 1.0
+		if why != "":
+			var ll: Vector2 = main._world_to_lonlat(Vector2(k.x * 1000.0 + d.c.x, (k.y + 1) * 1000.0 - d.c.y))
+			list.append([far, "a door of a %s %s, tile %s building %d, at %.6f,%.6f" % [(tile.doors[e[0]] as Dictionary).get("kind", "building"), why, k, e[0], ll.x, ll.y]])
 
 
 ## Which pieces it is (--what=1).

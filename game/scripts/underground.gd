@@ -19,6 +19,8 @@ const VIEW := 130.0              ## covers are drawn this far
 const LAYER := 2                 ## the sun doesn't shine on this one
 const TIME := 0.9                ## to put a cover aside
 const AMBIENT := 0.75
+const SHADE := Color(0.56, 0.57, 0.60)   ## the light in the shade above ground, where it isn't the sky's (main.gd)
+const SKY_SHARE := 0.22                  ## and how much of it is the sky's
 
 var world: WorldStreamer
 var env: Environment
@@ -717,7 +719,7 @@ func _mood(player: Node3D, delta: float) -> void:
 		# Ladders, tools and the names on the walls get what light there is; the rest is up to the shaders.
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if deep >= 1.0 else Environment.AMBIENT_SOURCE_SKY
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if deep >= 1.0 else Environment.REFLECTION_SOURCE_BG
-		env.ambient_light_color = Color(1.0, 0.86, 0.66)
+		env.ambient_light_color = Color(1.0, 0.86, 0.66) if deep >= 1.0 else SHADE
 		if deep >= 1.0:
 			_glow = move_toward(_glow, light_at(player.global_position + Vector3.UP * 1.5) * 0.45, delta)
 		env.ambient_light_energy = _glow if deep >= 1.0 else lerpf(AMBIENT, 0.05, deep)

@@ -8,6 +8,8 @@ extends Node3D
 
 signal origin_shifted(offset: Vector3)
 
+var laid: Laid                    ## what somebody put down: furniture among it can be searched like any other
+
 const TILE := 1000.0
 const TREE_VIEW := 900.0     ## trees are hidden beyond this distance (meters)
 const SIGN_VIEW := 600.0     ## stop signs and traffic lights
@@ -360,12 +362,17 @@ func _attach(res: Dictionary) -> void:
 	var roads := _add_mesh(node, res.get("roads"), assets.road_material, "Roads")
 	if roads != null:
 		roads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.yard_material, 0.0], ["verges", ground_mat, CURB_VIEW]]:
+	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.road_material, 0.0], ["aprons", assets.yard_material, 0.0],
+			["verges", ground_mat, CURB_VIEW]]:
 		for m: ArrayMesh in res.get("edges", {}).get(part[0], []):
 			var flat := _add_mesh(node, m, part[1], part[0])
 			if flat != null:
 				flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				flat.visibility_range_end = part[2]
+	for m: ArrayMesh in res.get("lots", []):
+		var paint := _add_mesh(node, m, assets.road_material, "LotPaint")
+		paint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		paint.visibility_range_end = ParkingLots.VIEW + 180.0        # (to the middle of a 250 m piece of a tile)
 	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
 	var b := _add_mesh(node, res.get("buildings"),
 		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
@@ -388,12 +395,12 @@ func _attach(res: Dictionary) -> void:
 	if tops != null:
 		tops.visibility_range_end = FieldTops.VIEW
 		tops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if res.get("door_mm"):
+	for mm: MultiMesh in res.get("door_mm", []):
 		var dmi := MultiMeshInstance3D.new()
 		dmi.name = "Doors"
-		dmi.multimesh = res.door_mm
-		dmi.visibility_range_end = 600.0
-		node.add_child(dmi)
+		dmi.multimesh = mm
+		dmi.visibility_range_end = InteriorBuilder.DOOR_VIEW + float(mm.get_meta("reach")) + 2.0     # (it counts from the middle of them all)
+		node.add_child(dmi, true)
 	for sign: Dictionary in res.get("signs", []):
 		_add_sign(node, sign)
 	var fences: Dictionary = res.get("fences", {})
@@ -406,7 +413,7 @@ func _attach(res: Dictionary) -> void:
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
 	TrimKit.show(node, res.get("trim", {}))
-	FrontYards.show(node, res.get("front", {}), assets.yard_material)
+	FrontYards.show(node, res.get("front", {}), assets.yard_material, assets.road_material)
 	for part: MultiMesh in res.get("ladders", {}).get("parts", []):
 		RoofKit.show_part(node, part)
 	for h: Dictionary in res.get("tree_houses", []):
@@ -500,7 +507,7 @@ func _attach(res: Dictionary) -> void:
 		g["node"] = node
 	add_child(node)
 	_loaded[k] = {"node": node, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
-		"door_mm": res.get("door_mm"), "ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
+		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
 		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {})}
 	digs.attach(k)
@@ -671,12 +678,12 @@ func interiors_pending() -> int:
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
 func containers_near(at: Vector3, within: float) -> Array:
-	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_outdoors_near(at), at, within) + furniture.containers_near(farms.near(), at, within)
+	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_outdoors_near(at), at, within) + furniture.containers_near(farms.near(), at, within) + (laid.containers_near(at, within) if laid != null else [])
 
 
 ## The small things within reach that can be picked up, and where a line meets furniture as it is drawn. See FurnitureStreamer.
 func things_near(at: Vector3, within: float) -> Array:
-	return furniture.things_near(_interiors, at, within) + furniture.things_near(under.rooms, at, within) + furniture.things_near(_outdoors_near(at), at, within) + furniture.things_near(farms.near(), at, within)
+	return furniture.things_near(_interiors, at, within) + furniture.things_near(under.rooms, at, within) + furniture.things_near(_outdoors_near(at), at, within) + furniture.things_near(farms.near(), at, within) + (laid.things_near(at, within) if laid != null else [])
 
 
 func furniture_at(from: Vector3, to: Vector3) -> Dictionary:
@@ -685,7 +692,22 @@ func furniture_at(from: Vector3, to: Vector3) -> Dictionary:
 		var hit := furniture.surface(all, from, to)
 		if not hit.is_empty() and (best.is_empty() or from.distance_squared_to(hit.position) < from.distance_squared_to(best.position)):
 			best = hit
+	var moved := laid.surface(from, to) if laid != null else {}
+	if not moved.is_empty() and (best.is_empty() or from.distance_squared_to(moved.position) < from.distance_squared_to(best.position)):
+		return moved
 	return best
+
+
+## The pieces of furniture a point is in, also those somebody moved: [[Transform3D of the left back corner, size], ...]
+func pieces_at(p: Vector3) -> Array:
+	var out := []
+	for all: Dictionary in [_interiors, under.rooms, farms.near()]:
+		out.append_array(furniture.pieces_at(all, p))
+	if laid != null:
+		for e: Array in laid.pieces_near(p, 0.0):
+			if AABB(Vector3.ZERO, e[0].it.made.s).has_point((e[1] as Transform3D).affine_inverse() * p):
+				out.append([e[1], e[0].it.made.s])
+	return out
 
 
 ## The tree houses and campsites of the tiles around a place, as FurnitureStreamer has buildings.

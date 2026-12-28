@@ -240,10 +240,19 @@ static func shape(kind: String) -> Dictionary:
 	return SHAPES[ALL[kind].shape]
 
 
-## The room in the back of a kind, in the frame of the car (forward is -Z, y from the street), its floor at the bottom. Nothing for
-## those without.
+## Height of the floor of a pickup's bed.
+static func bed_floor(s: Dictionary) -> float:
+	return maxf(float(s.low) + 0.22, float(s.r) * 1.75)
+
+
+## The room in the back of a kind, in the frame of the car (forward is -Z, y from the street), its floor at the bottom: the back of a
+## truck, or the open bed of a pickup. Nothing for those without.
 static func hold(kind: String) -> AABB:
 	var s := shape(kind)
+	if s.form == "pickup":
+		var half := float(s.wide) * 0.5 - 0.13                   # as CarMaker._bed()
+		var from := float(s.s_glass) + 0.04
+		return AABB(Vector3(-half, bed_floor(s), from - float(s.long) * 0.5), Vector3(half * 2.0, 2.4, float(s.long) - 0.06 - from))
 	if not s.has("cargo"):
 		return AABB()
 	var c: Dictionary = s.cargo

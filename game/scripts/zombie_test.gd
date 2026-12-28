@@ -2,7 +2,7 @@ class_name ZombieTest
 extends Node
 ## Automated check of what zombies do and of shoving, stomping and sore muscles.
 ##   godot --headless --fixed-fps 60 -- --zombies=1 --radius=0 --far=0 [--at=LON,LAT]       everything
-##   ... --zombies=mind | indoors | body | rules | cost                                       only a part of it
+##   ... --zombies=mind | sneak | walls [--at=-85.6210,44.7634] | indoors | body | rules | cost                                       only a part of it
 ##   godot --fixed-fps 60 -- --zombies=hands | tools | stomp | sore | pack | house --shot=out.png    pictures
 
 var main: Node3D
@@ -40,6 +40,10 @@ func run(game: Node3D, args: Dictionary) -> void:
 		if what == "indoors":
 			crowd.paths.space = player.get_world_3d().direct_space_state
 			await _indoors()
+		if what in ["1", "sneak"]:
+			await _sneak()
+		if what == "walls":
+			await _walls()
 		if what in ["1", "cost"]:
 			await _cost()
 	print("AUTOTEST zombies: %s" % ("FAILED" if _failed else "all ok"))
@@ -256,6 +260,207 @@ func _body() -> void:
 	main.survivor.grabs.wait = 0.0
 
 
+## Sneaking, getting out of sight, being looked for and forgotten.
+func _sneak() -> void:
+	crowd.paths.space = player.get_world_3d().direct_space_state
+	player.health.hurt_now.connect(func(_p, _k, _m): player.health.lost = 0.0)
+	var way := _open(18.0)
+	var here := player.global_position
+	player.set_look(atan2(-way.x, -way.z), 0.0)
+	# How long until one that looks this way is sure, standing about and sneaking.
+	var took := {}
+	for low: bool in [false, true]:
+		for far: float in [6.0, 11.0, 18.0]:
+			_clear()
+			player.global_position = here
+			player.sneak(low)
+			await _wait(0.6)
+			var z := _put(_on_ground(here + way * far))
+			z.mind.fast = 0.0            # it stays there
+			var t := await _until(func(): return z.mind.state == ZombieMind.HUNT, 12.0)
+			took["%s %d m" % ["sneaking" if low else "standing", far]] = snappedf(t, 0.1)
+	_say("seconds until they are noticed (-1: never): %s" % took, took["standing 6 m"] >= 0.0 and took["standing 18 m"] > took["standing 6 m"] and took["sneaking 11 m"] < 0.0 and took["sneaking 18 m"] < 0.0
+		and (took["sneaking 6 m"] < 0.0 or took["sneaking 6 m"] > took["standing 6 m"]))
+	# Up to its back.
+	for low: bool in [false, true]:
+		_clear()
+		player.global_position = here
+		player.sneak(low)
+		var z := _put(_on_ground(here + way * 10.0), PI)
+		z.mind._wait = 60.0
+		player.auto_move = Vector2(0, -1)
+		var t := await _until(func(): return z.mind.state >= ZombieMind.SEEK or player.global_position.distance_to(z.global_position) < 1.25, 12.0)
+		player.auto_move = Vector2.ZERO
+		var gap := player.global_position.distance_to(z.global_position)
+		_say("%s up to its back: %.1f m away after %.1f s, %s" % ["sneaking" if low else "walking", gap, t, "unnoticed" if z.mind.state < ZombieMind.SEEK else "heard"], (gap < 1.4 and z.mind.state < ZombieMind.SEEK) == low)
+	# Tap R3 and hold it.
+	player.sneak(false)
+	await _button(JOY_BUTTON_RIGHT_STICK)
+	var tapped := player.sneaking and not player.third_person
+	await _wait(0.4)
+	var down := player.stoop
+	await _button(JOY_BUTTON_RIGHT_STICK, 0.5)
+	_say("a tap on R3 crouches (%.2f m lower), holding it changes the view" % down, tapped and down > 0.4 and player.third_person and player.sneaking)
+	player.set_third_person(false)
+	player.sneak(false)
+
+	# Out of sight: behind a wall of its own.
+	_clear()
+	player.global_position = here
+	var across := way.cross(Vector3.UP)
+	var wall := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	(cs.shape as BoxShape3D).size = Vector3(7.0, 5.0, 0.3)
+	wall.add_child(cs)
+	main.add_child(wall)
+	wall.global_transform = Transform3D(Basis.looking_at(way), _on_ground(here + way * 5.0) + across * 3.2)
+	await _wait(0.3)
+	var z := _put(_on_ground(here + way * 11.0 - across * 3.0))
+	await _until(func(): return z.mind.state == ZombieMind.HUNT, 12.0)
+	var lost := here + across * 4.0 + way * 1.0
+	player.global_position = lost          # behind the wall now
+	var t := await _until(func(): return z.mind.state != ZombieMind.HUNT, 4.0)
+	var goal := z.mind.goal
+	_say("behind a wall they are lost after %.1f s; it goes to where they were: %.1f m from there" % [t, ZombieMind._flat(goal - here)], t >= 0.0 and ZombieMind._flat(goal - here) < 5.0 and z.mind.state == ZombieMind.SEEK)
+	# They are somewhere else by then, and it doesn't know.
+	player.global_position = lost - way * 30.0
+	await _wait(1.5)
+	_say("and it doesn't know where they went from there: still %.1f m from there, not %.1f" % [ZombieMind._flat(z.mind.goal - here), ZombieMind._flat(z.mind.goal - player.global_position)], z.mind.goal.distance_to(goal) < 0.5 or z.mind.state == ZombieMind.HUNT)
+	player.global_position = lost - way * 4.0 + across * 3.0
+	player.sneak(true)
+	t = await _until(func(): return z.mind.state == ZombieMind.HUNT or (z.mind.state == ZombieMind.IDLE and z.mind.wary < 0.5), 90.0)
+	print("ZOMBIES somebody who stays behind the wall: state %d after %.0f s, %.1f m from it" % [z.mind.state, t, z.global_position.distance_to(player.global_position)])
+	# Gone for good.
+	_clear()
+	player.sneak(false)
+	player.global_position = here
+	z = _put(_on_ground(here + way * 11.0 - across * 3.0))
+	await _until(func(): return z.mind.state == ZombieMind.HUNT, 12.0)
+	player.global_position = here - way * 70.0
+	player.set_flying(true)
+	t = await _until(func(): return z.mind.state == ZombieMind.IDLE, 90.0)
+	_say("somebody who got away is looked for %.0f s, then forgotten" % t, t > 8.0)
+	player.set_flying(false)
+	wall.free()
+	player.global_position = here
+
+	# Around a long wall.
+	_clear()
+	wall = StaticBody3D.new()
+	cs = CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	(cs.shape as BoxShape3D).size = Vector3(9.0, 5.0, 0.3)
+	wall.add_child(cs)
+	main.add_child(wall)
+	wall.global_transform = Transform3D(Basis.looking_at(way), _on_ground(here + way * 6.0))
+	await _wait(0.3)
+	crowd.paths.forget()
+	z = _put(_on_ground(here + way * 9.0))
+	z.mind.hear(here, true)
+	z.mind._arrives = 1.0
+	t = await _until(func(): return z.mind.state == ZombieMind.HUNT or z.global_position.distance_to(here) < 2.0, 40.0)
+	_say("around a wall 9 m long in %.1f s" % t, t > 0.0 and t < 25.0)
+	wall.free()
+
+
+func _what_at(at: Vector3) -> String:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = crowd.paths._body
+	q.transform.origin = at + Vector3.UP * 1.05
+	q.exclude = crowd.paths.skip
+	var out := []
+	for hit in player.get_world_3d().direct_space_state.intersect_shape(q):
+		out.append("%s/%s" % [hit.collider.get_parent().name, hit.collider.name])
+	return str(out)
+
+
+## Two hundred after somebody at a house wall: how often does one go through a wall, or stick out of it?
+func _walls() -> void:
+	_clear()
+	player.health.safe = true
+	main.survivor.grabs.wait = 1000.0
+	var here := player.global_position
+	await _wait(1.0)
+	main.horde._rng.seed = 5
+	main.horde.add(200)
+	while main.horde.asked > 0:
+		await get_tree().process_frame
+	var space := player.get_world_3d().direct_space_state
+	var was := {}
+	var fell := {}
+	var through := 0
+	var out := {}
+	var looked := 0
+	var inside := 0
+	var worst := {}
+	var stuck := {}
+	var fastest := 0.0
+	var ran := 0
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()]
+	# How far `b` is on the other side of something, seen from `a`.
+	var past := func(a: Vector3, b: Vector3) -> float:
+		var far := 0.0
+		for back: bool in [false, true]:
+			q.from = b if back else a
+			q.to = a if back else b
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				far = maxf(far, b.distance_to(hit.position))
+		return far
+	for round_ in 60:
+		if round_ % 10 == 0:             # now here, now there
+			for m in crowd.minds:
+				if m.state < ZombieMind.HUNT:
+					m.hear(here, true)
+		await _wait(0.5)
+		for m in crowd.minds.duplicate():
+			if not is_instance_valid(m.z) or m.z.dead:
+				continue
+			var z: ZombieShow = m.z
+			if z.global_position.distance_to(here) > 45.0:
+				continue
+			var at := world.to_world(z.global_position)
+			var p := Vector3(at.x, z.global_position.y, at.y)
+			if was.has(z) and z._over.is_empty() and not fell.has(z) and p.distance_to(was[z]) > 0.03 and p.distance_to(was[z]) < 2.0:
+				var a := world.to_scene(Vector2(was[z].x, was[z].z), was[z].y)
+				if past.call(a + Vector3.UP * 1.1, z.global_position + Vector3.UP * 1.1) > 0.0 and past.call(a + Vector3.UP * 1.5, z.global_position + Vector3.UP * 1.5) > 0.0:
+					through += 1
+					if through < 8:
+						print("  through: %s -> %s state %d lying %s" % [a, z.global_position, m.state, z.lying])
+			was[z] = p
+			if not z._over.is_empty():
+				fell[z] = true           # through a window, over a fence: that is what it is for
+				continue
+			fell.erase(z)
+			looked += 1
+			fastest = maxf(fastest, m.fast)
+			ran += 1 if z.actor.moves.assigned_animation == "run" else 0
+			if not z.low() and z._over.is_empty() and not crowd.paths.is_free(z.global_position + Vector3.UP * 0.05):
+				inside += 1
+				stuck[z] = "%s for %d looks, state %d, in %s" % [z.global_position, int(stuck.get(z, "for 0 looks").get_slice("for ", 1).get_slice(" looks", 0)) + 1, m.state, _what_at(z.global_position)]
+			for bone: String in ["head", "hand_l", "hand_r", "foot_l", "foot_r"]:
+				var b := z.middle_of(bone) if bone != "head" else z.actor.bone_place("head").origin
+				var from := z.global_position + Vector3.UP * (b.y - z.global_position.y)
+				if z.lying != "":
+					from = z.middle_of("pelvis") + Vector3.UP * 0.15
+				var deep: float = past.call(from, b)
+				if deep > 0.03:
+					var what := "%s %s%s" % [bone, ["idle", "wander", "seek", "hunt", "thump"][m.state], " " + z.lying if z.lying != "" else ""]
+					var w: Array = worst.get(what, [0, 0.0])
+					worst[what] = [w[0] + 1, snappedf(maxf(w[1], deep), 0.01)]
+					out[bone] = out.get(bone, 0) + 1
+					if bone == "head" and deep > 0.1:
+						print("  stuck head: %s at %s, %.2f deep, lying '%s', act %s, body %s aside, state %d, reel %.2f, rising %.2f" % [z.name, z.global_position, deep, z.lying, z.actor.moves.assigned_animation, z.actor.position, m.state, z._reel, z._rising])
+	print("ZOMBIES sticking out: ", worst)
+	_say("they shamble: the fastest at %.2f m/s, %d ran" % [fastest, ran], fastest < 1.2 and ran == 0 and looked > 1000)
+	for z: ZombieShow in stuck:
+		print("  stuck at ", stuck[z])
+	_say("%d looks at zombies within 45 m: %d went through a wall, %d stood in one, sticking out %s" % [looked, through, inside, out], through == 0 and inside < looked * 0.01 and out.get("head", 0) < looked * 0.0005 and out.values().reduce(func(a, b): return a + b, 0) < looked * 0.02)
+
+
 func _mind() -> void:
 	crowd.paths.space = player.get_world_3d().direct_space_state
 	player.health.hurt_now.connect(func(_p, _k, _m): player.health.begin.call_deferred())
@@ -299,7 +504,7 @@ func _mind() -> void:
 	await _until(func(): return z.mind.state == ZombieMind.HUNT, 8.0)
 	player.set_flying(true)
 	player.global_position = here + Vector3.UP * 30.0
-	t = await _until(func(): return z.mind.state == ZombieMind.IDLE, 60.0)
+	t = await _until(func(): return z.mind.state == ZombieMind.IDLE, 120.0)
 	_say("somebody who is gone is forgotten after %.0f s" % t, t > 4.0)
 	player.set_flying(false)
 	player.global_position = here
@@ -461,8 +666,10 @@ func _views(what: String, path: String) -> void:
 			player.set_third_person(false)
 		print("Saved ", name)
 	RenderingServer.render_loop_enabled = false
-	if what in ["house", "sore"]:
-		if what == "house":
+	if what in ["house", "sore", "inside"]:
+		if what == "inside":
+			await _views_inside(shoot)
+		elif what == "house":
 			await _views_house(shoot)
 		else:
 			await _views_sore(shoot)
@@ -483,6 +690,22 @@ func _views(what: String, path: String) -> void:
 		await _until(func(): return _grabs > 0, 5.0)
 		await _wait(0.15)
 		await shoot.call("grabbed", here - across * 3.0 + way * 0.5 + Vector3.UP * 1.7, here + way * 0.6 + Vector3.UP)
+		return
+	if what == "sneak":
+		for k in 5:
+			var z := _put(_on_ground(here + way * (5.5 + k * 0.9) + across * (fmod(k * 2.7, 6.0) - 2.4)), PI + (k - 2.0) * 0.25, Character.ZOMBIES[k % 3])
+			z.mind._wait = 60.0
+		main.hud.visible = true
+		player.sneak(true)
+		player.auto_move = Vector2(0, -1)
+		await _wait(1.3)
+		await shoot.call("eyes")
+		player.set_third_person(true)
+		await _wait(0.8)
+		main.hud.visible = false
+		await shoot.call("behind", player.global_position - way * 2.6 + across * 1.6 + Vector3.UP * 1.9, here + way * 5.0 + Vector3.UP * 0.8)
+		await shoot.call("side", player.global_position + across * 3.0 + way * 0.6 + Vector3.UP * 1.2, player.global_position + way * 0.6 + Vector3.UP * 0.7)
+		player.auto_move = Vector2.ZERO
 		return
 	var hands := player.hands
 	var tools := {"hands": null, "gun": player.gun, "axe": player.axe, "shovel": player.shovel, "bar": player.pry_bar}
@@ -548,6 +771,28 @@ func _views_sore(shoot: Callable) -> void:
 	main.survivor.screen.open()
 	await _wait(0.5)
 	await shoot.call("page")
+
+
+## A room full of them that want out to somebody in the street: nothing of them may show on the outside.
+func _views_inside(shoot: Callable) -> void:
+	var h := await _go_in()
+	var d: Dictionary = h.d
+	var into := Vector2(d.in)
+	world.openings.set_door(h.key, 0, false)
+	player.global_position = _on_ground(h.at.call(Vector2(d.c) - into * 7.0, 0.3))
+	await _wait(0.5)
+	var many := 0
+	for k in 60:
+		var at: Vector3 = h.at.call(Vector2(d.c) + into * (0.5 + (k % 5) * 0.5) + into.orthogonal() * ((k / 5) - 5.5) * 0.7, 0.05)
+		if many < 16 and crowd.paths.is_free(at) and not crowd.paths.ray(at + Vector3.UP, at + Vector3.UP * 5.0, 1).is_empty() and crowd.paths.ray(h.at.call(Vector2(d.c) + into * 0.6, 1.2), at + Vector3.UP * 1.2, 1).is_empty() and not crowd.minds.any(func(m): return ZombieMind._flat(m._at - at) < 0.5):
+			_put(at, 0.0, Character.ZOMBIES[k % 3]).mind.hear(player.global_position, true)
+			many += 1
+	print("ZOMBIES %d inside" % many)
+	crowd.paths.forget()
+	for k in 3:
+		await _wait(1.5)
+		var door: Vector3 = h.at.call(Vector2(d.c), 1.2)
+		await shoot.call(str(k), h.at.call(Vector2(d.c) - into * 4.5 + into.orthogonal() * (k - 1.0) * 3.0, 1.8), door)
 
 
 func _views_house(shoot: Callable) -> void:

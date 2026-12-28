@@ -88,14 +88,19 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Push a cover aside from below, at the top of a ladder | X | E |
 | On a ladder: climb / faster / let go | left stick / L3 / A | W S / Shift / Space |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
+| Move the furniture you look at, with everything in it | hold X | hold E |
+| With furniture in your arms: put it there / turn it / place it freely or lined up / only the mattress of a bed / put it back | A or RT / L1 and R1 / Y / LT / B | click / Q and Tab / P / C / Esc |
+| Sleep on the bed or mattress you look at / wake up | B / any button | R / any key |
 | Take the thing you look at (a mug, a lamp, a can on a shelf, a light chair) | X | E |
-| In the lists of a search or of the Things page: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
+| In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
+| ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
+| ... put the picked thing on your back or your belt, or take it off | R3 | F |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
-| The Things page: what you carry and what lies around you | START, then R1 | I |
+| The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
 | Pick up small game, field dress a deer | X | E |
-| Fly mode (explore the map) | Y | F |
+| Fly mode (explore the map) | hold Y | F |
 | Fly up / down / fast | RT / LT / R1 | E / Q / Ctrl |
 | Go to an address or a town | Select | T |
 | Get on / off the ATV | X | E |
@@ -106,7 +111,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
-| First / third person | R3 | V |
+| Sneak: crouch, slow and quiet / stand up again | R3 (click the right stick) | Ctrl |
+| First / third person (on foot) | hold R3 | V |
 | Play as the man / the woman | D-pad left | C |
 | Health, skills and clothes / close | START | K |
 | There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
@@ -213,6 +219,19 @@ the same place in every game. The first car you find near where you start runs, 
 
 ![Cars in a lot](docs/screenshots/cars/lot.jpg)
 
+**Parking lots** have paint (`parking_lots.gd`): the small roads of the map that cross paved ground are the lanes of a lot,
+and on both sides of every straight piece go rows of spaces, wherever three or more fit side by side. The space nearest to
+the front door of a shop, an office or a church is blue, for the disabled, with a hatched strip beside it. Arrows show the way
+in the lanes, a bar is painted where a lot comes out onto a street, and long rows end in a yellow hatched tip. Cars park in
+the spaces, never on the pavement or the sidewalk of a street; downtown they use the marked spots along the curb.
+All-Mart, Weijer and the malls paint their own lots.
+
+![A painted parking lot](docs/screenshots/cars/lot-paint.jpg)
+
+**Crashes.** The outbreak left cars in each other: at about 3 % of the crossings in towns, at some of the ways out of
+parking lots, in piles on wide roads and in short lines on highway ramps. One half of the road stays free
+(`CarSpots._crashes()`, `_on_ramp()`, `_into()`; how often is at the top of `car_spots.gd`).
+
 **Getting one going.** Many are locked. The key can be in the ignition, in the glove box, or in the furniture of the house
 or shop the car stands at. Without a key, smash the driver's window (bare hands get cut) and hotwire it, which gets easier
 with the mechanics skill. It also takes gas, a charged battery and an engine that still turns.
@@ -276,6 +295,9 @@ Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --pa
 cars, saving), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
 (zombies at a truck, shut and open), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
 bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
+`godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots
+(none in a building, on a street or its sidewalk, or over another) and the cars (none parked on the pavement of a street, no
+two in each other) and lists where cars have crashed.
 Pictures: `--cars=views --what=lot,drive,seat,trucks,hold --shot=out.jpg` without `--headless`.
 
 ## Canoes and kayaks
@@ -308,7 +330,7 @@ weights, and reshapes it for each character. Coarser versions for farther away a
 share one skeleton of 37 bones (Unreal-style names; the hand is a mitten and a thumb), so an animation made for one fits the others.
 Textures are 1024 px for the players and 512 px for the zombies. The flat facets come from the shader.
 
-* **Moves so far.** People: idle, walk, run, limp, fall, climb, swim, tread water, catch their breath, punch, shove (bare hands, pistol, axe, shovel), stomp, be hit, die, and all
+* **Moves so far.** People: idle, walk, run, crouch, creep, limp, fall, climb, swim, tread water, catch their breath, punch, shove (bare hands, pistol, axe, shovel), stomp, be hit, die, and all
   that goes with the pistol, the axe and the shovel. Zombies: five ways to stand, wander and hunt, limp, crawl, attack, bite, bang on doors, stagger, fall on the back or the face,
   lie there, get up from both, tumble over a sill, and four ways to die.
 * **In the game:** `Character.create("zombie_man")` gives a node with `play("walk")`, `act("attack")`
@@ -328,15 +350,21 @@ Automated checks: `godot --headless --path game -- --cast=1`, and `--cast=views 
 ## Zombies
 
 ![They come](docs/screenshots/zombies/1_pack.jpg)
+![Sneaking up from behind](docs/screenshots/zombies/4_sneak.jpg)
 ![A shove](docs/screenshots/zombies/2_shove.jpg)
 ![A stomp](docs/screenshots/zombies/3_stomp.jpg)
 
 Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: what they share; `zombie_paths.gd`: ways).
 
-* **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. A shot carries 75 m, sprinting 14 m, walking 6.5 m, slow steps 2.5 m;
-  an engine, breaking glass and banging on doors are heard too.
-* **What they do.** Stand about, wander in loose groups, go and look where a noise came from, hunt whoever they see (1.3 to 2.3 m/s, slower than a walk). A groan calls those within 9 m.
-  Out of sight they go on to where they saw you last, look around there and give up after a while.
+* **They shamble.** 0.7 to 1.1 m/s when they are after somebody, each at its own speed; the player walks at 4.5. None of them runs.
+* **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. Seeing takes a moment: about a second close by, almost three at 18 m;
+  before that they stop and stare. A shot carries 75 m, sprinting 14 m, walking 7 m, slow steps 3 m, half as far through walls; an engine, breaking glass and banging on doors are heard too.
+* **Sneaking** (R3 or Ctrl, 1.7 m/s): makes no sound and is much harder to see. Up to the back of one that looks the other way it works every time; from the front they notice at some 6 m, not at 11.
+* **Memory.** A zombie knows where it saw you last, not where you are. Out of sight for 0.7 seconds, it goes to that place, looks a bit farther the way you went, searches around there two to four times
+  and then forgets you: 20 to 40 seconds in all. Its groan sends others within 9 m to the same place, not to you.
+* **Ways** (`zombie_paths.gd`): one search (A*) for all that go to the same place, around buildings and fences up to about 70 m and through open doors, a few cells a frame.
+  One that finds no way doesn't push its face into the wall but gives up sooner.
+* **Walls.** Every step is checked, also after a push from the others. Close to a wall, the body leans back so far that hands and head stay on its own side. Only one that climbs in through a window is in it for a moment.
 * **Doors, windows, fences, cars.** They find the way around and through what is open. Shut doors they bang on until they burst (four of them: about 15 seconds; a burst door never closes again),
   windows they break and fall in through, low fences they fall over. In a car they beat the side windows in and reach through.
 * **Close up.** They grab, scratch and bite as before; from four around you on they may drag you down.
@@ -346,10 +374,10 @@ Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: w
   Heavy blows and slow cars knock them down as well.
 * **It all costs breath, and muscles get sore**: swinging, shoving, stomping, shooting. Whoever has little strength and fitness strains the arm after some 17 swings of the axe, somebody average after
   about 40, the strongest never. Strained muscles hurt and do less: weaker, slower blows, for the legs slower steps. Rest cures it in a few minutes, four times slower while fighting. The health page lists it.
-* **Cost:** 200 of them that all hunt take about 2.5 ms of a physics step in the test container. Beyond 150 m they stand still.
+* **Cost:** 200 of them that all hunt take about 3.4 ms of a physics step in the test container. Beyond 150 m they stand still.
 
-**Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`; pictures with
-`--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`.
+**Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`, `sneak`, `walls` (200 at a building: does any of them go through or stick out? also with `--at=LON,LAT`); pictures with
+`--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`, `sneak`, `inside`.
 
 ## Health, stamina and skills
 
@@ -516,6 +544,11 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+* **Drawing:** the leaves of the doors are boxes drawn many at once, one group for each 250 m piece of a tile
+  (`InteriorBuilder.door_multimeshes()`). Godot hides such a group by the distance to its middle, so a group must stay small:
+  when a whole tile's doors were one group, every door near the corners of a tile was missing and one looked into the house.
+  `--headless -- --radius=0 --far=0 --poke=leaves --tiles=9 --at=LON,LAT` checks that every door has a leaf in a wall of its
+  building that is drawn from at least 600 m away.
 
 ## Sewers and secret bunkers
 
@@ -623,6 +656,9 @@ alike among neighbors. A number per house says how well somebody looks after it,
   `IN_SUBURB` and `IN_COUNTRY`. Each comes in several states: blacktop with new sealcoat, with sealcoat worn off under the wheels, with cracks
   filled with tar, or broken up with patches and holes; gravel of eight colors, fresh, with wheel tracks, with grass between them, or with
   puddle holes; concrete that is smooth, pebbled, mended or cracked. `yard_ground.gdshader` draws them all without a picture of their own.
+  (Sidewalks, the pavement downtown and the marked parking spots are drawn by `road.gdshader`, like curbs and roads. While
+  the big yard shader drew them they were bright blue on the Thor, as if no sunlight reached them. The software renderer
+  never showed that, so whether driveways have it too can only be seen on the device.)
 - **Weeds** (`YardKit.WEED`, `DANDELION`) stand in the cracks that the shader paints: `_roll()` and `_cracks()` in `front_yards.gd` are the same
   whole number arithmetic as `roll()` and `cracks()` in the shader. Change both or neither.
 - **Sidewalks** stay level across driveways, with a flared apron at the curb, and their slabs differ in tone, crack, and have weeds in the joints.
@@ -939,15 +975,39 @@ gun store's wall. You can take it, carry it, put it into any furniture or trunk,
 falls or rolls: it stays where and how you put it.
 
 * **Taking.** Look at a thing from close by: its corners light up and X takes it. Looking at the furniture itself and
-  pressing X searches it, as before. START and R1 (I on a keyboard) open the Things page: on the left everything within
-  reach, on the right what you carry.
+  pressing X searches it, as before. Y (I on a keyboard) opens the inventory.
 * **What there is.** 492 kinds, in homes, offices, restaurants, shops, mechanics, hospitals, police stations, stadiums,
   schools, malls and the Capitol. They are the models that were furniture decoration before. Light furniture (chairs, lamps,
   small tables, pictures, rugs, plants) can be carried, too.
 * **Shop shelves.** The rows of goods on shelves are pictures, and what the shelf holds is what the picture shows: a meter of
   cans is about twelve cans. Take some and the row gets shorter. Closed cupboards hold things you only see in the list.
-* **Carrying** (`carry.gd`). By weight: how much depends on your strength. The pistol and the tools you start with hang on your
-  belt: they weigh on your stamina but take no room.
+* **Carrying** (`carry.gd`). By weight: how much depends on your strength.
+* **Worn and hung** (`Carry.SLOTS`, `worn_looks.gd`). As in Project Zomboid there are four places on you: a pack on your back,
+  one long weapon across your back, and two small ones on your belt. R3 in the inventory (F on a keyboard) puts the picked
+  thing on or takes it off; what is worn is at the top of what you carry, and a line says which places are free. A worn pack
+  takes a share of the weight off what is in it: a backpack 60 %, a gear bag 65 %, a handbag 30 % (`ItemKinds.PACKS`).
+  Whatever is worn or hangs on you weighs three tenths of its weight. On the back go the fire axe, shovel, pry bar, a bat, a
+  hockey stick, a pool cue and the long guns; on the belt the pistol in its holster, a handgun, hammer, hatchet, knife,
+  screwdriver, wrench, baton or flashlight. You start with the axe on your back and the pistol on your belt. Others see it
+  all on you, and a weapon that is in your hands is not on your back meanwhile. D-pad right still goes through pistol, axe,
+  shovel and pry bar wherever on you they are, as long as they are not in a bag. RT, move all, leaves what is worn and
+  those tools with you.
+* **The inventory** (Y, or I on a keyboard; `loot_lists.gd`). As in Project Zomboid it shows your things on the right and
+  what is around you on the left, and each side can be one of several places. On the left: what lies around, then every piece
+  of furniture, box and bag within reach, the nearest first. On the right: what you carry, and each bag you carry. LT goes to
+  the next place of the side you are on; A moves the picked thing to the place on the other side. Your own bags are on the
+  left as well, so that what is in your hands can go into them. Searching a piece of furniture with X opens the same lists
+  with that piece shown.
+* **Boxes and bags** (`ItemKinds.HOLDS`). A storage basket, backpack, gear bag, handbag, shopping bag, lunch box, tool case,
+  ammo can, hat box or kitchen canister holds things of its own: so many pounds (5 for a lunch box, 20 for a basket, 45 for
+  a gear bag), nothing longer than itself, and no bag as big as itself. What is in a bag you carry in your hands weighs as
+  much as without the bag, and tools, keys and gas in it can be used from there. A box keeps what is in it when you put it down, store it or
+  carry it off; one that still stands where you found it can be filled as it stands.
+* **Bottles, jugs and cups** (`ItemKinds.VESSELS`, 48 kinds). Each holds so many fluid ounces of one liquid: a bottle of water
+  16.9, a mug 12, a gallon jug 128, a bucket 3 gallons, a gas can 5 gallons. The list says what is in it and how much, and
+  it weighs what is in it. A bottle of soda with something else in it, or nothing, is a plastic bottle. Gas from a car's tank
+  or a pump goes into whatever you carry that is empty or has gas in it, a gas can first. Filling with water, drinking,
+  pouring from one to another and boiling are still to come.
 * **Putting down** (`placer.gd`). Y in a list: the thing shows where you look, green where it can go: on the floor, a table,
   a shelf, another box, or on a wall if it can hang. L1 and R1 turn it. A puts it there.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
@@ -963,9 +1023,39 @@ falls or rolls: it stays where and how you put it.
 `loot_lists.gd`, `item_place.gd` and `things_page.gd` (menus), `placer.gd`, `things_kept.gd`.
 
 Automated checks (`item_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
-`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, walks away and comes back,
-saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
+`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, bags, bottles, the inventory button, what is worn, walks away
+and comes back, saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
 `--items=reach`. Pictures: `--items=views --shot=out.png` without `--headless`.
+
+## Moving furniture, and a truck as a base
+
+![Placing a cabinet](docs/screenshots/moving/placing.jpg)
+![A mattress and a cabinet in a pickup](docs/screenshots/moving/truck.jpg)
+![The same in the back of a box truck](docs/screenshots/moving/box_truck.jpg)
+
+* **Moving** (`placer.gd`). Hold X on a piece of furniture and you have it in your arms, with everything that is in it. What
+  stood on top of it stays there, on the floor. It shows where it would go: its back to the wall, flush with what is beside
+  it, and only where there is room. Y places it freely instead. B puts it back.
+* **What moves.** Weights come from the kind and size of a piece. You can lift five times what you can carry for long (210 lb
+  at first, more with strength), so take heavy things out first. What is built in (sinks, tubs, furnaces, worktops) stays, and so
+  does anything longer than 9 feet. LT takes only the mattress off a bed and leaves the frame.
+* **In a pickup.** Furniture, boxes and anything else can stand in the bed. It counts toward what the truck can carry and
+  makes it heavier to drive. It rides along, stays when you walk away, and can be searched there as at home.
+* **In a truck or van one can walk into** it goes the same way, standing in the back; in moving trucks also onto the shelf over the
+  cab, where a mattress fits. With the back shut you can sleep there while zombies are about, until they are right at the truck.
+* **Sleeping** (`sleeper.gd`). On any bed, or a mattress on the floor or in a truck. Up to 8 hours go by for your body only:
+  breath, wounds and illness. The world's clock doesn't jump, because game time is real time. An hour awake earns four hours
+  of sleep. You can't sleep with zombies within 12 m or while you bleed, and a zombie coming near wakes you.
+* **Kept** with everything else in `user://things.dat`.
+
+**Code.** A piece of furniture is made by code from its design, size, look and seed, so a moved one is an item with those four
+(`"made"`) and a name of its own, under which `stash.gd` keeps what is in it. It lies in `laid.gd` by map tile, or in
+`CarState.load` in the car's own frame. `CarCatalog.hold()` is the room in the back of a kind of car,
+`FurnitureCatalog.heft()` and `fixed()` say what a piece weighs and why it can't be moved.
+
+Automated checks (`move_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--move=1` (moves
+a cabinet, takes a mattress off a bed, loads a pickup, drives, walks away, saves, sleeps, dies), `--move=truck --kinds=u_howl,upset` (the same in walk-in trucks) or `--move=pieces` (what can be moved
+in a house, and its weight). Pictures: `--move=views --shot=out.png` without `--headless`.
 
 ## McFatface
 

@@ -21,7 +21,8 @@ const St = preload("res://scripts/furniture_styles.gd")
 var containers: Array = []
 var rng := RandomNumberGenerator.new()
 var pieces := 0
-## What was made: {"d": design, "s": size, "l": look, "r": seed, "at", "box"}: enough to make it again (ItemLooks).
+## What was made: {"d": design, "s": size, "l": look, "r": seed, "at", "box"}: enough to make it again (ItemLooks), and "v", where it is
+## in the buffers.
 var made: Array[Dictionary] = []
 var _d: Dictionary                   ## design being built
 var _l: Dictionary                   ## its look
@@ -44,6 +45,7 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 	pieces += 1
 	made.append({"d": String(design.id), "s": size, "l": look, "r": seed_, "at": where, "box": AABB(Vector3.ZERO, size).grow(0.12)})
 	var first := things.size()
+	var from := _ends()
 	detail(false)
 	if design.has("item"):
 		thing(design.id)                 # all of it can be carried away
@@ -54,7 +56,7 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 	call("_" + String(design.k))
 	detail(false)
 	if design.get("bump", true) and not design.get("own", false) and not (design.has("hang") and size.z < 0.27):
-		bump(0, _w, 0, minf(_h, 2.2) if not design.has("solid_h") else float(design.solid_h), 0, _dp)
+		bump(0, _w, 0, minf(_h, 2.2) if not design.has("solid_h") else 0.30 if look.has("bare") else float(design.solid_h), 0, _dp)
 	if not design.has("hang") and design.get("shade", true):
 		shade(0, _w, 0, _dp)
 	if design.has("item"):
@@ -62,6 +64,12 @@ func make(design: Dictionary, size: Vector3, look: Dictionary, where: Transform3
 	for n in range(first, things.size()):
 		things[n]["n"] = n - first
 		things[n]["of"] = made.size() - 1
+	made[-1]["v"] = from + _ends()
+
+
+## How much there is in the buffers, in the order of FurnitureKit.things' "v".
+func _ends() -> PackedInt32Array:
+	return PackedInt32Array([main.v.size(), main.idx.size(), fine.v.size(), fine.idx.size(), shadow.v.size(), solid.size()])
 
 
 ## Register a container. part: "freezer" ... (from the design's `parts`), share: of the design's pounds.
@@ -1573,6 +1581,12 @@ func _bed() -> void:
 		_carcass(0, _w, 0, _h, 0, z0 - 0.02, String(_d.shelves))
 	else:
 		_headboard(head, c)
+	if _l.has("bare"):
+		# Somebody took the mattress: slats.
+		for q in 9:
+			var z := lerpf(z0 + 0.10, _dp - 0.12, q / 8.0)
+			box(0.03, _w - 0.03, y1 - 0.05, y1 - 0.03, z - 0.045, z + 0.045, Color(0.74, 0.60, 0.42, K.PINE / 255.0))
+		return
 	# Mattress, covers, pillows.
 	var w1 := _w - 0.03
 	soft(0.03, w1, y1 - 0.08, 0.52, z0 + 0.01, _dp - 0.03, 0.05, sheet)
@@ -1585,6 +1599,20 @@ func _bed() -> void:
 		inside(Transform3D(Basis(Vector3.RIGHT, 0.22), Vector3(0, 0.50, z0 + 0.06)), func(): soft(a, b, 0.0, 0.15, 0.0, 0.40, 0.065, sheet.lightened(0.08)))
 	if rng.randf() < 0.45:
 		soft(0.0 - 0.008, _w + 0.008, 0.26, 0.58, _dp - 0.62, _dp - 0.14, 0.055, _cloth())
+
+
+## Only the mattress, with its sheet, blanket and pillows: to lay on any floor, or in the back of a truck.
+func _loose_mattress() -> void:
+	var bedding: Color = _l.bedding
+	var sheet: Color = _l.sheet
+	soft(0.02, _w - 0.02, 0.0, _h, 0.0, _dp - 0.02, 0.05, sheet)
+	soft(0.0, _w, 0.05, _h + 0.03, 0.58, _dp, 0.05, bedding)
+	soft(0.0, _w, _h - 0.05, _h + 0.045, 0.50, 0.72, 0.04, sheet.lightened(0.05))
+	var n := 1 if _w < 1.25 else 2
+	for q in n:
+		var a := lerpf(0.04, _w - 0.04, float(q) / n) + 0.02
+		var b := lerpf(0.04, _w - 0.04, float(q + 1) / n) - 0.02
+		soft(a, b, _h - 0.01, _h + 0.12, 0.05, 0.44, 0.06, sheet.lightened(0.08))
 
 
 func _headboard(head: String, c: Color) -> void:
