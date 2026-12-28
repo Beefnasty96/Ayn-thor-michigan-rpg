@@ -13,6 +13,7 @@ func _taken(p: Player) -> void:
 	p.pry_bar = self
 	force = HITS
 	sharp = false
+	strains = 0.6
 	breath = {"axe_swing": 1.6, "axe_back": 1.6, "axe_chop": 2.5}
 	skill = "long_blunt"
 

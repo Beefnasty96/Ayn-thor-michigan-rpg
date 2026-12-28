@@ -34,6 +34,7 @@ func setup(p: Player, b: Bullets) -> void:
 
 func _taken(p: Player) -> void:
 	p.shovel = self
+	shove = "shovel_shove"
 
 
 func _model() -> PackedScene:
@@ -106,7 +107,7 @@ static func _soil(in_hand: bool) -> ShaderMaterial:
 
 ## Start a move. False if it can't be done now.
 func swing(move: String) -> bool:
-	if not out or not usable() or _raise < 0.9 or (swinging() and _through() < AFTER[_near_hold.move]):
+	if not out or not usable() or _pushing or _raise < 0.9 or (swinging() and _through() < AFTER[_near_hold.move]):
 		return false
 	_landed = false
 	_digging = false
@@ -115,6 +116,7 @@ func swing(move: String) -> bool:
 	_far_hold.hold(move, over, true)
 	if move == "shovel_hit":
 		_effort(COSTS[move] * player.able.swing_cost(skill), player.able.swing_rate(skill))
+		player.strain(0.75, MUSCLES, skill)
 	else:
 		_effort(COSTS[move], player.able.work_rate())
 	return true

@@ -8,10 +8,10 @@ const PEOPLE := ["man", "woman"]
 const ZOMBIES := ["zombie_man", "zombie_woman", "zombie_big"]
 ## Moves that repeat. The others play once and hold their last frame.
 const LOOPS := ["idle", "walk", "run", "fall", "pistol_ready", "pistol_aim", "axe_ready", "shovel_ready",
-	"limp_l", "limp_r", "crawl", "lie"]
+	"limp_l", "limp_r", "crawl", "lie", "stare", "plod", "hunt", "lurch", "thump", "lie_back", "winded", "swim", "tread"]
 ## Meters per second at which the feet of the walk and the run don't slide, for a
 ## person 1.75 m tall. Shorter legs take shorter steps.
-const PACE := {"person": {"walk": 1.12, "run": 3.61}, "zombie": {"walk": 0.48, "run": 2.47}}
+const PACE := {"person": {"walk": 1.12, "run": 3.61, "limp_l": 1.05, "limp_r": 1.05, "swim": 1.4}, "zombie": {"walk": 0.48, "run": 2.47, "plod": 0.38, "hunt": 1.32, "lurch": 1.12, "limp_l": 0.42, "limp_r": 0.42, "crawl": 0.30}}
 const COARSE := 0.22                 ## zombies lose detail at this part of the usual distance: there may be hundreds
 const VIEW := 160.0                  ## not drawn farther away than this, meters
 
@@ -197,6 +197,11 @@ func sleeves_of(who: Character) -> void:
 
 
 func _cut_arms(g: MeshInstance3D) -> ArrayMesh:
+	return only(g, ["arm", "hand"])
+
+
+## The mesh with nothing left but these parts of the body (BodyHits.part_of).
+func only(g: MeshInstance3D, parts: Array) -> ArrayMesh:
 	var a := g.mesh.surface_get_arrays(0)
 	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
 	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
@@ -208,7 +213,7 @@ func _cut_arms(g: MeshInstance3D) -> ArrayMesh:
 		var n: String = g.skin.get_bind_name(i)
 		if n == "":
 			n = skeleton.get_bone_name(g.skin.get_bind_bone(i))
-		arm.append(BodyHits.part_of(n) in ["arm", "hand"])
+		arm.append(BodyHits.part_of(n) in parts)
 	var keep := PackedByteArray()
 	keep.resize(count)
 	for v in count:
@@ -241,6 +246,11 @@ func act(move: String, blend := 0.12) -> void:
 		moves.stop()
 	moves.speed_scale = 1.0
 	moves.play(move, blend)
+
+
+## One of the moves that go somewhere, as fast as it goes.
+func pace(move: String, speed: float, blend := 0.25) -> void:
+	play(move, blend, clampf(speed / (float((PACE.zombie if is_zombie() else PACE.person)[move]) * _hips / 0.942), 0.55, 1.9))
 
 
 ## Stand, walk or run to match how fast it is going. Going backward plays the steps in reverse.

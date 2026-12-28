@@ -1,7 +1,8 @@
 class_name ZombieShow
 extends Node3D
-## A zombie to shoot at: stands where it is put and goes through its moves, as far as its injuries let it. Only a
-## destroyed brain stops it for good. It doesn't hunt yet, but it goes for whoever comes within reach (ZombieGrabs).
+## The body of a zombie: its moves, as far as its injuries let it, and what blows, bullets, shoves and boots do to it.
+## Only a destroyed brain stops it for good. What it wants is up to its ZombieMind; without one (in most automated tests)
+## it stands where it is put and goes through its moves.
 
 ## [move, seconds]. Which list it follows depends on what still works.
 const STANDING := [["idle", 4.4], ["walk", 5.1], ["idle", 2.2], ["attack", 1.5], ["run", 2.9]]
@@ -10,12 +11,22 @@ const CRAWLING := [["crawl", 7.2], ["crawl_attack", 1.4], ["crawl", 3.6], ["craw
 const HELPLESS := [["lie", 6.4]]
 const TOUGH := {"zombie_big": 1.35}  ## its joints and bones; the brain is no tougher than any other
 const LIE := 45.0                    ## seconds a body stays
+const DOWN_FOR := [2.4, 4.6]         ## seconds on the ground before it tries to get up
+const GET_UP := {"back": 2.1, "front": 1.9}
+const TUMBLE := 1.3                  ## seconds over a sill or a fence
 
 var actor: Character
 var streamer: WorldStreamer
 var injuries: Injuries
 var dead := false
 var down := false                    ## on the ground, for good
+var lying := ""                      ## "back" or "front" while it is knocked down. It gets up again.
+var mind: ZombieMind
+var _rise := 0.0                     ## seconds until it tries to get up
+var _rising := 0.0                   ## seconds until it stands
+var _reel := 0.0                     ## seconds it staggers
+var _push := Vector3.ZERO            ## and where to, m/s
+var _over := {}                      ## going over a sill or a fence, see tumble()
 var _act := -1
 var _left := 0.0
 var _gone := 0.0
@@ -32,10 +43,17 @@ func setup(world: WorldStreamer, kind: String) -> void:
 	actor.brain = BodyHits.of(actor).brain   # also works the body out now, not at the first shot
 	BoneView.on(self)
 	streamer.origin_shifted.connect(_shift)
+	var crowd: ZombieCrowd = get_tree().get_first_node_in_group("crowd")
+	if crowd != null and crowd.live:
+		crowd.adopt(self)
 
 
 func _shift(shift: Vector3) -> void:
 	global_position -= shift
+	if not _over.is_empty():
+		_over.path = (_over.path as Array).map(func(p): return p - shift)
+	if mind != null:
+		mind.shift(shift)
 	if actor.limp != null:
 		actor.limp.shift(shift)
 
@@ -50,10 +68,15 @@ func stand(at: Vector3, yaw: float) -> void:
 		at.y = maxf(at.y, float(s[0]))   # the road drawn just above it
 	global_position = at
 	rotation.y = yaw
+	if mind != null:
+		mind.stand()
 
 
 ## Start somewhere in the middle of its moves, so that a crowd doesn't move as one.
 func join_in(rng: RandomNumberGenerator) -> void:
+	if mind != null:
+		actor.moves.seek(rng.randf() * 4.0, true)
+		return
 	_act = rng.randi() % STANDING.size()
 	_left = rng.randf() * float(STANDING[_act][1])
 	var move: String = STANDING[_act][0]
@@ -67,12 +90,17 @@ func _process(delta: float) -> void:
 		if _gone > LIE:
 			queue_free()
 		return
+	if _fallen(delta):
+		return
 	_left -= delta
 	if _facing != INF:
 		rotation.y = rotate_toward(rotation.y, _facing, delta * (2.0 if down else 7.0))
 	if _left > 0.0:
 		return
 	_facing = INF
+	if mind != null:
+		mind.show(delta)
+		return
 	var acts := _acts()
 	_act = (_act + 1) % acts.size()
 	_left = acts[_act][1]
@@ -87,6 +115,187 @@ func _process(delta: float) -> void:
 		actor.act(move)
 
 
+## Is it on the ground, dead or alive?
+func low() -> bool:
+	return dead or down or lying != ""
+
+
+## Is its body doing something its mind has no say in: falling, lying, getting up, staggering, grabbing?
+func busy() -> bool:
+	return dead or lying != "" or _reel > 0.0 or not _over.is_empty() or _left > 0.0
+
+
+## Falls, lies there, gets up, staggers. False when it is over all that.
+func _fallen(delta: float) -> bool:
+	if not _over.is_empty():
+		_over.t = float(_over.t) + delta / TUMBLE
+		var t := clampf(_over.t, 0.0, 1.0)
+		var path: Array = _over.path
+		var p: Vector3 = (path[0] as Vector3).lerp(path[1], smoothstep(0.0, 0.50, t)) if t < 0.5 else (path[1] as Vector3).lerp(path[2], smoothstep(0.55, 1.0, t))
+		var y0: float = path[0].y
+		p.y = lerpf(y0, _over.low, smoothstep(0.22, 0.50, t)) if t < 0.55 else lerpf(_over.low, path[2].y, smoothstep(0.55, 0.92, t))
+		global_position = p
+		if t >= 1.0:
+			_over = {}
+			_lie("front", randf_range(0.8, 2.2))
+		return true
+	if _reel > 0.0 or _push != Vector3.ZERO:
+		_reel -= delta
+		_slide(delta)
+		if lying == "":
+			if _reel <= 0.0:
+				_push = Vector3.ZERO
+				_reel = 0.0
+				if mind != null:
+					mind.stand()
+			return true
+	if lying == "":
+		return false
+	if _rising > 0.0:
+		_rising -= delta
+		if _rising <= 0.0:
+			lying = ""
+			_act = -1
+			_left = 0.0
+			if mind != null:
+				mind.stand()
+		return true
+	_rise -= delta
+	if not actor.moves.is_playing():
+		actor.play("lie_back" if lying == "back" else "lie", 0.25)
+	if _rise <= 0.0:
+		_rising = GET_UP[lying]
+		actor.act("get_up_" + lying, 0.2)
+	return true
+
+
+## Pushed along the ground, as far as there is room.
+func _slide(delta: float) -> void:
+	var d := _push * delta
+	_push *= exp(-delta * 5.0)
+	if _push.length() < 0.15:
+		_push = Vector3.ZERO
+	if d.length() < 0.0005:
+		return
+	var from := global_position
+	var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.6, from + Vector3.UP * 0.6 + d + d.normalized() * 0.3, 1 | FenceKit.OPEN_LAYER)
+	q.hit_back_faces = true
+	var space := get_world_3d().direct_space_state
+	if not space.intersect_ray(q).is_empty():
+		_push = Vector3.ZERO
+		return
+	var under := space.intersect_ray(PhysicsRayQueryParameters3D.create(from + d + Vector3.UP * 0.6, from + d + Vector3.DOWN * 1.5, 1))
+	if under.is_empty():
+		return
+	var y: float = under.position.y
+	var s := streamer.surface_at(streamer.to_world(from + d), y + 0.5)
+	if not s.is_empty() and absf(float(s[0]) - y) < 0.3:
+		y = maxf(y, float(s[0]))
+	global_position = Vector3(from.x + d.x, move_toward(from.y, y, delta * 5.0), from.z + d.z)
+
+
+## Somebody pushes it: `way` is where to, `fast` in m/s. It staggers, or `falls`.
+func shoved(way: Vector3, fast: float, falls: bool) -> void:
+	if dead or not _over.is_empty():
+		return
+	way = Vector3(way.x, 0, way.z).normalized()
+	_facing = INF
+	_push = way * fast
+	if low():
+		_push *= 0.25
+		_rise = maxf(_rise, 0.6)
+		return
+	var from_behind := way.dot(-global_basis.z) > 0.25
+	if falls:
+		fall(way, from_behind)
+		return
+	_left = 0.0
+	_act = -1
+	_reel = 0.85 if from_behind else 0.8
+	actor.act("stumble" if from_behind else "stagger", 0.07)
+	if mind != null:
+		mind.stand()
+
+
+## Knocks it off its feet. With `forward` it lands on its face.
+func fall(way: Vector3, forward: bool) -> void:
+	if low():
+		return
+	way.y = 0.0
+	if way.length() > 0.1:
+		var yaw := atan2(-way.x, -way.z) + (0.0 if forward else PI)
+		rotation.y = rotate_toward(rotation.y, yaw, 0.7)
+	# Room to lie down: not with the head in the wall behind it.
+	var back := global_basis.z * (-1.0 if forward else 1.0)
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.UP * 0.5 + back * 1.75, 1)
+	q.hit_back_faces = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		_push = -back * minf(1.75 - global_position.distance_to(hit.position), 1.0) * 5.0
+	_lie("front" if forward else "back", randf_range(DOWN_FOR[0], DOWN_FOR[1]) + 1.0)
+	actor.act("fall_down" if forward else "knock_back", 0.08)
+
+
+func _lie(side: String, seconds: float) -> void:
+	lying = side
+	_rise = seconds
+	_rising = 0.0
+	_reel = 0.0
+	_left = 0.0
+	_act = -1
+	_facing = INF
+
+
+## Hangs over a sill or a fence and falls down behind it: `edge` is on top of it, `feet` on the ground behind.
+func tumble(edge: Vector3, feet: Vector3) -> void:
+	var way := Vector3(feet.x - edge.x, 0, feet.z - edge.z).normalized()
+	rotation.y = atan2(-way.x, -way.z)
+	_over = {"t": 0.0, "low": edge.y - 0.12, "path": [global_position, edge - way * 0.55, feet - way * 0.25]}
+	actor.act("tumble", 0.15)
+
+
+## A boot comes down on it, on the bone nearest to `at`. Returns what blow() returns, or {} if it got away.
+func stomped(at: Vector3, joules: float) -> Dictionary:
+	if not low():
+		return {}
+	var best := ""
+	var best_d := 0.42
+	for bone: String in ["head", "neck_01", "spine_03", "spine_01", "pelvis", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "hand_l", "hand_r",
+			"thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r"]:
+		var i := actor.skeleton.find_bone(bone)
+		if not actor.has_bone(i):
+			continue
+		var p := middle_of(bone)
+		var d := Vector2(p.x - at.x, p.z - at.z).length() - (0.12 if bone == "head" else 0.0)
+		if d < best_d:
+			best_d = d
+			best = bone
+	if best == "":
+		return {}
+	var p := middle_of(best)
+	var was_dead := dead
+	var did := injuries.strike(actor, best, p + Vector3.UP * 0.3, p + Vector3.DOWN * 0.3, joules)
+	for part: Dictionary in passes(p + Vector3.UP * 0.4, p + Vector3.DOWN * 0.3).slice(0, 1):
+		_mark(part.uv, part.uv_scale, 0.05)
+	react(did.destroyed)
+	if not dead:
+		_rise = maxf(_rise, 1.1)
+		if _rising > 0.0:
+			_rising = 0.0                # back down
+	return {"part": did.part, "damage": did.damage, "destroyed": did.destroyed, "severed": "", "killed": dead and not was_dead, "corpse": was_dead,
+		"bone": best, "at": p}
+
+
+## The middle of what a bone carries, in the world.
+func middle_of(bone: String) -> Vector3:
+	if bone == "head":
+		return actor.bone_place("head") * actor.brain
+	var side := bone.right(2) if bone.ends_with("_l") or bone.ends_with("_r") else ""
+	var next: String = {"upperarm": "lowerarm", "lowerarm": "hand", "hand": "middle_01", "thigh": "calf", "calf": "foot", "foot": "ball",
+		"neck_01": "head", "spine_03": "neck_01", "spine_01": "spine_02", "pelvis": "spine_01"}[bone.trim_suffix(side) if side != "" else bone]
+	return actor.bone_place(bone).origin.lerp(actor.bone_place(next + side).origin, 0.5)
+
+
 ## Goes for somebody within reach who stands at `at`. Returns the seconds until its hands get there.
 func lunge(at: Vector3) -> float:
 	_facing = atan2(global_position.x - at.x, global_position.z - at.z)
@@ -95,14 +304,14 @@ func lunge(at: Vector3) -> float:
 		actor.act("crawl_attack_r" if injuries.arm_works("r") else "crawl_attack_l")
 		_left = 1.4
 		return 0.71
-	actor.act("attack", 0.08)
+	actor.act("bite" if mind != null and randf() < 0.4 else "attack", 0.08)
 	_left = 1.35
 	return 0.63
 
 
 ## Is it still at it? A blow or a shot stops it.
 func lunging() -> bool:
-	return not dead and _facing != INF and String(actor.moves.assigned_animation) in ["attack", "crawl_attack_l", "crawl_attack_r"]
+	return not dead and _facing != INF and String(actor.moves.assigned_animation) in ["attack", "bite", "crawl_attack_l", "crawl_attack_r"]
 
 
 ## The stretches of this body a bullet flying from a to b goes through.
@@ -173,6 +382,10 @@ func blow(a: Vector3, b: Vector3, joules: float, sharp: bool) -> Dictionary:
 		if injuries.chop(bone, joules):
 			off = _sever(bone, hit.enter.lerp(hit.exit, 0.5), (b - a).normalized())
 	react(did.destroyed or off != "")
+	# Live ones are knocked off their feet by a hard blow now and then.
+	if mind != null and not low() and randf() < clampf((joules - 70.0) / 450.0, 0.0, 0.4):
+		var way := b - a
+		fall(way, way.dot(-global_basis.z) > 0.2)
 	return {"part": did.part, "damage": did.damage, "destroyed": did.destroyed, "severed": off, "killed": dead and not was_dead, "corpse": was_dead}
 
 
@@ -210,12 +423,27 @@ func react(destroyed: bool) -> void:
 		return
 	if injuries.dead():
 		dead = true
-		actor.act("die_down" if down else "die")
+		_over = {}
+		var back := lying == "back" and _rising < 1.2
+		actor.act("die_back" if back else "die_down" if down or (lying == "front" and _rising < 1.0) else "die")
+		if mind != null:
+			mind.gone()
 	elif not down and not injuries.can_stand():
 		down = true
 		_act = -1
 		_left = 1.5
+		_reel = 0.0
+		if lying != "":
+			_left = 0.3                  # it won't get up any more
+			lying = ""
+			_rising = 0.0
+			if mind != null:
+				mind.stand()
+			return
 		actor.act("fall_down")
+	elif lying != "":
+		if _rising <= 0.0:
+			actor.act("jolt_" + lying, 0.05)
 	elif destroyed:
 		_act = -1                        # it may have to move another way now
 		_left = 0.55 if not down else 0.0

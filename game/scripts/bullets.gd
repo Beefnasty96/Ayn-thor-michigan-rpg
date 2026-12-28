@@ -38,7 +38,7 @@ func setup(world: WorldStreamer) -> void:
 
 func fire(from: Vector3, velocity: Vector3, shooter: CollisionObject3D) -> void:
 	_flying.append({"p": from, "v": velocity, "from": from, "age": 0.0, "skip": [shooter.get_rid()] if shooter != null else []})
-	get_tree().call_group("wildlife", "hear", from, 1.0)
+	get_tree().call_group("ears", "hear", from, 1.0)
 
 
 func in_air() -> int:
@@ -152,7 +152,7 @@ func sight(a: Vector3, b: Vector3, skip: Array) -> Dictionary:
 
 ## Break a window. `at`: where it was hit, `push`: which way the glass flies.
 func smash(window: Dictionary, at: Vector3, push: Vector3) -> void:
-	get_tree().call_group("wildlife", "hear", at, 0.25)
+	get_tree().call_group("ears", "hear", at, 0.25)
 	if not streamer.openings.smash(window):
 		return
 	noise("glass", at, 0.0)

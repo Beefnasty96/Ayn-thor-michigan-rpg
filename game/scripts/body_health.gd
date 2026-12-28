@@ -71,6 +71,12 @@ const FOOD_WAITS := 3.0              ## minutes until spoiled food is felt
 const FOOD_TAKES := 40.0             ## health that one all rotten meal takes
 const BANDAGE_LASTS := 8.0           ## minutes until it is dirty, without any first aid skill
 const SAFE := 10.0                   ## minutes that disinfecting keeps dirt and germs away
+## How sore a muscle is, 0 to 100, when each step begins.
+const STRAINS := [[8.0, "Minor muscle strain"], [25.0, "Muscle strain"], [50.0, "Severe muscle strain"], [75.0, "Extreme muscle strain"]]
+const STRAIN_TAKES := 0.45           ## how much of what a part can do is gone at the worst
+const STRAIN_HURTS := 42.0           ## and how much it hurts
+const RESTS := 6.0                   ## what goes away a minute in somebody who doesn't fight ...
+const RESTS_FIGHTING := 1.5          ## ... and in the half minute after they did
 const SEEPS := 0.3                   ## less blood than this a minute isn't worth a word, and stays in the body
 const PILLS := 8.0                   ## minutes painkillers work
 const PILLS_TAKE := 40.0             ## and how much pain they take away
@@ -106,6 +112,7 @@ class Part:
 	var wounds: Array[Wound] = []
 	var bandaged := false
 	var clean := 0.0                     ## minutes until the bandage is dirty
+	var strain := 0.0                    ## how sore its muscles are, 0 to 100
 
 	func wound(kind: String) -> Wound:
 		for w in wounds:
@@ -130,6 +137,7 @@ var eaten_in := 0.0                  ## ... and in how many minutes
 var dead := false
 var cause := ""                      ## of death
 var safe := false                    ## nothing can hurt them (other automated tests)
+var _fought := 0.0                   ## minutes in which sore muscles don't rest yet
 var skill := 0                       ## first aid, 0 to 10
 var _last := ""                      ## what hurt them last, for the cause
 var _rng := RandomNumberGenerator.new()
@@ -158,6 +166,7 @@ func begin() -> void:
 	dead = false
 	cause = ""
 	_last = ""
+	_fought = 0.0
 	changed.emit()
 
 
@@ -220,6 +229,7 @@ func pain_of(id: String) -> float:
 		var much: float = KINDS[w.kind].pain * w.size * (0.25 + 0.75 * w.open_part())
 		much *= (1.0 + w.germs) * (0.75 if p.bandaged else 1.0) * (0.55 if w.splinted else 1.0) * (1.25 if w.lodged else 1.0)
 		calm *= 1.0 - clampf(much + w.sore, 0.0, 95.0) / 100.0
+	calm *= 1.0 - STRAIN_HURTS * clampf((p.strain - STRAINS[0][0]) / (100.0 - STRAINS[0][0]), 0.0, 1.0) / 100.0
 	return 100.0 * (1.0 - calm)
 
 
@@ -251,7 +261,25 @@ func use_of(id: String) -> float:
 		elif p.bandaged:
 			less *= 0.75
 		use *= 1.0 - clampf(less, 0.0, 0.85)
+	use *= 1.0 - STRAIN_TAKES * clampf((p.strain - STRAINS[0][0]) / (100.0 - STRAINS[0][0]), 0.0, 1.0)
 	return clampf(use, 0.12, 1.0)
+
+
+## The worst strain of any muscle, 0 to 100.
+func strain() -> float:
+	return parts.values().reduce(func(most, p): return maxf(most, p.strain), 0.0)
+
+
+## Hard work for the muscles of a part. It takes no health, but it hurts, and makes the part weaker until it has rested.
+func tire(id: String, much: float) -> void:
+	if dead or safe or much <= 0.0 or not parts.has(id):
+		return
+	var p: Part = parts[id]
+	var was := _step(p.strain, STRAINS.map(func(s): return s[0]))
+	p.strain = minf(p.strain + much, 100.0)
+	_fought = 0.5
+	if _step(p.strain, STRAINS.map(func(s): return s[0])) != was:
+		changed.emit()
 
 
 func arm(side: String) -> float:
@@ -297,9 +325,9 @@ func soiled() -> int:
 
 ## The hurt ones, first what needs help most.
 func hurt_parts() -> Array:
-	var out := parts.values().filter(func(p): return not p.wounds.is_empty() or p.bandaged or p.left < 99.5)
+	var out := parts.values().filter(func(p): return not p.wounds.is_empty() or p.bandaged or p.left < 99.5 or p.strain >= float(STRAINS[0][0]))
 	var worst := func(p: Part) -> float:
-		return bleeding_of(p.id) * 100.0 + (60.0 if not todo(p.id).is_empty() else 0.0) + (100.0 - p.left)
+		return bleeding_of(p.id) * 100.0 + (60.0 if not todo(p.id).is_empty() else 0.0) + (100.0 - p.left) + p.strain * 0.3
 	out.sort_custom(func(a, b): return worst.call(a) > worst.call(b))
 	return out
 
@@ -541,8 +569,10 @@ func pass_time(seconds: float) -> void:
 	pills = maxf(pills - min_, 0.0)
 	antibiotics = maxf(antibiotics - min_, 0.0)
 	var feverish := sickness() >= 3
+	_fought = maxf(_fought - min_, 0.0)
 	for id: String in parts:
 		var p: Part = parts[id]
+		p.strain = maxf(p.strain - (RESTS_FIGHTING if _fought > 0.0 else RESTS) * min_, 0.0)
 		if p.wounds.is_empty() and not p.bandaged and p.left >= 100.0:
 			continue
 		if p.bandaged:
@@ -645,6 +675,12 @@ func _see_if_dead() -> void:
 		_die("spoiled food" if by_food > maxf(lost, by_germs) and by_food > 30.0 else "an infected wound" if by_germs > lost and by_germs > 20.0 else _last)
 
 
+## Too many hands at once.
+func drag_down() -> void:
+	if not dead and not safe:
+		_die("a crowd of zombies that dragged you down")
+
+
 func _die(of: String) -> void:
 	dead = true
 	cause = of if of != "" else "your injuries"
@@ -658,9 +694,9 @@ func save() -> Dictionary:
 		"blood": blood, "gut": gut, "eaten": eaten, "eaten_in": eaten_in}
 	for id: String in parts:
 		var p: Part = parts[id]
-		if p.wounds.is_empty() and not p.bandaged and p.left >= 100.0:
+		if p.wounds.is_empty() and not p.bandaged and p.left >= 100.0 and p.strain <= 0.0:
 			continue
-		out.parts[id] = {"left": p.left, "bandaged": p.bandaged, "clean": p.clean, "wounds": p.wounds.map(func(w):
+		out.parts[id] = {"left": p.left, "strain": p.strain, "bandaged": p.bandaged, "clean": p.clean, "wounds": p.wounds.map(func(w):
 			return {"kind": w.kind, "whole": w.whole, "left": w.left, "size": w.size, "bleeding": w.bleeding, "lodged": w.lodged,
 				"stitched": w.stitched, "splinted": w.splinted, "safe": w.safe, "dirt": w.dirt, "germs": w.germs, "sore": w.sore})}
 	return out
@@ -686,6 +722,7 @@ func restore(from: Dictionary) -> void:
 		p.left = clampf(float(kept[id].get("left", 100.0)), 0.0, 100.0)
 		p.bandaged = bool(kept[id].get("bandaged", false))
 		p.clean = float(kept[id].get("clean", 0.0))
+		p.strain = clampf(float(kept[id].get("strain", 0.0)), 0.0, 100.0)
 		for was: Dictionary in kept[id].get("wounds", []):
 			if not KINDS.has(was.get("kind", "")):
 				continue

@@ -1,6 +1,6 @@
 class_name ZombieGrabs
 extends Node
-## Zombies don't hunt yet, but whoever comes within reach of one gets its hands and teeth. What it does then goes by the
+## Whoever a zombie gets within reach of gets its hands and teeth (one with a ZombieMind has to be after them). What it does then goes by the
 ## odds of Project Zomboid: where it gets hold of somebody, whether it scratches, tears or bites, what clothes keep out,
 ## and what gets into the blood.
 
@@ -20,6 +20,9 @@ const BITES_CROWD := 0.08
 const BITES_MOST := 0.50
 const TEARS := 0.35                  ## of the rest
 const STRONG := {"zombie_big": 1.3}
+const DRAG := 4                      ## so many at once pull somebody down ...
+const DRAGS := 0.10                  ## ... that often with each hold they get, less if the victim is strong
+const BREATH := 2.0                  ## what it costs to tear loose
 ## Where one that stands gets hold of somebody, and one that crawls.
 const HIGH_PARTS := ["hand_l", "hand_r", "forearm_l", "forearm_r", "upper_arm_l", "upper_arm_r", "chest", "belly", "head", "neck"]
 const LOW_PARTS := ["foot_l", "foot_r", "lower_leg_l", "lower_leg_r", "foot_l", "foot_r", "lower_leg_l", "lower_leg_r", "thigh_l", "thigh_r"]
@@ -48,7 +51,7 @@ func _open() -> bool:
 	if player.flying or player.health.dead or player.health.safe or wait > 0.0:
 		return false
 	var v := player.vehicle
-	return v == null or (not v.shelters and v.linear_velocity.length() < 2.0)
+	return v == null or ((not v.shelters or v is Car) and v.linear_velocity.length() < 2.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -87,6 +90,10 @@ func _gap(z: ZombieShow) -> float:
 
 func _look(z: ZombieShow) -> void:
 	if z.dead or z.is_queued_for_deletion() or float(_rest.get(z.get_instance_id(), 0.0)) > _time or _gap(z) > REACH:
+		return
+	if z.mind != null and not z.mind.wants() or z.lying != "":
+		return
+	if player.vehicle != null and player.vehicle.shelters and not (z.mind != null and z.mind.crowd.shelter_open(z.global_position)):
 		return
 	if z.down and not z.injuries.arm_works("l") and not z.injuries.arm_works("r"):
 		return
@@ -136,6 +143,11 @@ func bites(z: ZombieShow) -> float:
 	return minf(BITES + (BITES_BEHIND if behind else 0.0) + BITES_CROWD * others, BITES_MOST)
 
 
+## How many stand close enough to hold on.
+func around() -> int:
+	return _all.filter(func(o): return is_instance_valid(o) and not o.low() and _gap(o) < REACH + 0.15).size()
+
+
 ## It has the player by that part of the body.
 func strike(z: ZombieShow, part: String) -> void:
 	var kind := "bite" if _rng.randf() < bites(z) else "cut" if _rng.randf() < TEARS else "scratch"
@@ -145,5 +157,8 @@ func strike(z: ZombieShow, part: String) -> void:
 		return
 	var much: float = BodyHealth.KINDS[kind].harm * _rng.randf_range(0.8, 1.25) * float(STRONG.get(z.actor.kind, 1.0))
 	player.health.hurt(part, much, kind, "a zombie")
+	player.stamina.spend(BREATH)
+	if not z.low() and _rng.randf() < DRAGS * (1.5 - 0.1 * player.skills.level("strength")) and around() >= DRAG:
+		player.health.drag_down()
 	player.health.catch_illness(kind)
 	tried.emit(z, part, kind)

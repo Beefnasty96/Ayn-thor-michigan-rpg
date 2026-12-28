@@ -10,6 +10,7 @@ extends CharacterBody3D
 ##   X / E              get on or off a vehicle, search furniture, doors and windows (searcher.gd, entry_menu.gd)
 ##   R3 / V             first or third person       D-pad left / C      man or woman
 ##   D-pad right / 1    pistol, axe, shovel, pry bar or empty hands
+##   L1 / Q             shove a zombie away, or stomp on one that lies there (player_hands.gd)
 ##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd, player_pry_bar.gd
 ##   R1 / L             flashlight
 ##   A / Space at the side of a hole you dug climbs out of it
@@ -59,6 +60,7 @@ var gun: PlayerGun
 var axe: PlayerAxe
 var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
+var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var stoop := 0.0                     ## how much lower the head is than when standing up
@@ -71,6 +73,7 @@ var _dim_timer := 0.0
 var view_kick := 0.0                 ## radians the camera is thrown up by a shot, for a moment
 var body: Character                  ## what others see; drawn only in third person
 var _climb := {}                     ## going through a window, see climb()
+var crowd: ZombieCrowd               ## zombies that stand in the way
 var ladder: Ladders                  ## ways up to the roofs, and being on one
 var fences: FenceGates                ## knows the way over a fence
 var _lift := 0.0                     ## what we stand on is drawn this much above what we collide with
@@ -186,6 +189,7 @@ func _setup_input() -> void:
 	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("reload", [_key(KEY_R), _btn(JOY_BUTTON_B)])
 	_bind("next_weapon", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
+	_bind("shove", [_key(KEY_Q), _btn(JOY_BUTTON_LEFT_SHOULDER)])
 	_bind("flashlight", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_SHOULDER)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
 	# In menus. (Godot's own ui_ actions don't have the gamepad's buttons.)
@@ -234,8 +238,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		lamp.visible = not lamp.visible
 		if gun != null:
 			gun.bullets.noise("lamp", camera.global_position, -12.0)
-	elif event.is_action_pressed("switch_body"):
-		set_body(Character.PEOPLE[1 - Character.PEOPLE.find(body.kind)])
 
 
 ## Pistol, axe, shovel, pry bar, empty hands.
@@ -273,6 +275,8 @@ func set_body(kind: String) -> void:
 		shovel.dress()
 	if pry_bar != null:
 		pry_bar.dress()
+	if hands != null:
+		hands.dress()
 
 
 ## Puts on these clothes (see Wardrobe). Call dress_arms() afterward for first person.
@@ -282,9 +286,11 @@ func wear(outfit: Dictionary) -> void:
 
 
 func dress_arms() -> void:
-	for tool in [gun, axe, shovel, pry_bar]:
+	for tool in [gun, axe, shovel, pry_bar, hands]:
 		if tool != null:
 			tool.arms.sleeves_of(body)
+	if hands != null:
+		hands.dress_leg()
 
 
 func set_flying(on: bool) -> void:
@@ -389,6 +395,14 @@ func exert(breath: float, strength := 0.0, fitness := 0.0) -> void:
 	stamina.spend(breath)
 
 
+## What a fight does to the muscles that do the work: `parts` of the body, each with its share. Those who are strong and
+## fit, or know the weapon well (`skill`), feel little of it.
+func strain(much: float, parts: Dictionary, skill := "") -> void:
+	much *= able.strain(skill)
+	for part: String in parts:
+		health.tire(part, much * float(parts[part]))
+
+
 ## Step off beside the vehicle, on whichever side has room.
 func get_off() -> void:
 	var v := vehicle
@@ -468,9 +482,22 @@ func _show_body() -> void:
 	if ladder != null and ladder.on:
 		ladder.pose(body)
 	elif climbing():
-		body.play("run", 0.2, 0.6)
+		body.play("vault", 0.12, able.climb())
+	elif hands != null and hands.body_move() != "":
+		pass                                 # (PlayerHands began it)
+	elif swimming():
+		if speed > 0.5:
+			body.pace("swim", speed)
+		else:
+			body.play("tread", 0.3)
 	elif on_ground or _water_level > global_position.y:
-		body.go(speed, local.z > 0.3 * speed)
+		var bad := "l" if health.leg("l") < health.leg("r") else "r"
+		if speed < 0.15 and stamina.winded:
+			body.play("winded", 0.35)
+		elif speed >= 0.15 and speed < 3.2 and health.leg(bad) < 0.7 and local.z < 0.3 * speed:
+			body.pace("limp_" + bad, speed)
+		else:
+			body.go(speed, local.z > 0.3 * speed)
 	elif velocity.y > 1.0 or velocity.y < -3.0:
 		body.play("fall", 0.25)
 	if hauling != null:
@@ -479,6 +506,13 @@ func _show_body() -> void:
 		# The head is as low as the window; the feet go over the sill.
 		lift = maxf(float(_climb.low) - 0.25 - global_position.y, 0.0) * sin(clampf(float(_climb.at) / 1.3, 0.0, 1.0) * PI)
 	body.position.y = lerpf(body.position.y, lift - stoop * 0.6, 0.4)
+	# With empty hands the body turns to where it goes when it goes sideways.
+	var turned := 0.0
+	if on_ground and speed > 0.4 and hands != null and hands._in_hands() == null and not hands.busy():
+		var ahead := local if local.z < 0.3 * speed else -local
+		turned = clampf(atan2(-ahead.x, -ahead.z), -1.1, 1.1)
+	if hauling == null and not (ladder != null and ladder.on):
+		body.rotation.y = lerp_angle(body.rotation.y, turned, 0.2)
 	var from := eyes()
 	var to := from + camera.global_transform.basis * BEHIND
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
@@ -748,6 +782,8 @@ func _move(delta: float) -> void:
 	var aiming := gun != null and gun.aim > 0.5
 	sprinting = Input.is_action_pressed("sprint") and move.length() > 0.3 and not aiming and hauling == null and able.can_sprint()
 	var speed := SPRINT_SPEED * able.sprint() if sprinting else WALK_SPEED * able.walk() * (able.aim_walk() if aiming else 1.0)
+	if hands != null:
+		speed *= hands.slows()
 	_hold_left = 0.2 if is_on_floor() or is_on_wall() else _hold_left - delta
 	var depth := _water_depth(delta)
 	speed *= lerpf(1.0, 0.5, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
@@ -760,6 +796,8 @@ func _move(delta: float) -> void:
 		away.y = 0.0
 		if away.length() > Boat.ROPE + 0.8 and wish.dot(away) > 0.0:
 			wish -= away.normalized() * wish.dot(away.normalized()) * clampf((away.length() - Boat.ROPE - 0.8) / 2.0, 0.0, 0.85)
+	if crowd != null:
+		wish = crowd.press(wish)
 	_heading = Vector3(wish.x, 0, wish.z)
 	velocity.x = wish.x
 	velocity.z = wish.z

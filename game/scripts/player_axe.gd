@@ -12,6 +12,9 @@ const NEXT := {"axe_swing": 0.72, "axe_back": 0.70, "axe_chop": 0.80}    ## when
 const BREATH := {"axe_swing": 2.2, "axe_back": 2.2, "axe_chop": 3.4}      ## what each costs, of 100
 const REACH := 1.75                  ## from the eyes, meters
 const STOOP := 0.45                  ## and this much more when striking at the ground
+## Which muscles a blow takes, and how much: see Player.strain().
+const MUSCLES := {"upper_arm_l": 0.9, "upper_arm_r": 1.0, "forearm_l": 0.8, "forearm_r": 0.9, "chest": 0.25}
+const CHOPS := {"upper_arm_l": 1.4, "upper_arm_r": 1.5, "forearm_l": 1.1, "forearm_r": 1.2, "chest": 0.8, "belly": 0.4}
 const EYES := Vector3(0, 0.13, 0.02) ## from between the shoulders, right, up and back, for someone 1.75 m tall
 
 ## What the last blow did: ZombieShow.blow()'s report with the "skill" it took, or {"wall": true}.
@@ -21,6 +24,8 @@ var ready_move := "axe_ready"
 var force := FORCE
 var breath := BREATH
 var skill := "axe"                   ## the one it takes, see Skills
+var shove := "axe_shove"             ## the move that pushes a zombie away with it
+var strains := 0.85                  ## what a blow takes out of the muscles
 var sharp := true                    ## it cuts
 var player: Player
 var bullets: Bullets                 ## for puffs, noises and marks
@@ -34,6 +39,7 @@ var _far_hold: HoldLayer
 var _eyes := Vector3.ZERO            ## in the arms' own space
 var _raise := 0.0
 var _landed := true
+var _pushing := false
 var _time := 0.0
 var _step := 0.0
 var _kick := 0.0
@@ -141,6 +147,15 @@ func _pace(rate: float) -> void:
 	_far_hold.rate = rate
 
 
+## Pushes with it, see PlayerHands.
+func push(rate: float) -> void:
+	_landed = true
+	_pushing = true
+	_near_hold.hold(shove, 0.07, true)
+	_far_hold.hold(shove, 0.07, true)
+	_pace(rate)
+
+
 ## Pays for a move with breath, and makes it as fast as the player can.
 func _effort(cost: float, rate: float) -> void:
 	_pace(rate)
@@ -149,13 +164,14 @@ func _effort(cost: float, rate: float) -> void:
 
 ## Start a swing: "axe_swing" from the right, "axe_back" from the left or "axe_chop" from overhead.
 func swing(move: String) -> bool:
-	if not out or not usable() or _raise < 0.9 or (swinging() and _through() < NEXT[_near_hold.move]):
+	if not out or not usable() or _pushing or _raise < 0.9 or (swinging() and _through() < NEXT[_near_hold.move]):
 		return false
 	_landed = false
 	var over := 0.16 if swinging() else 0.08
 	_near_hold.hold(move, over, true)
 	_far_hold.hold(move, over, true)
 	_effort(breath[move] * player.able.swing_cost(skill), player.able.swing_rate(skill))
+	player.strain(strains, CHOPS if move == "axe_chop" else MUSCLES, skill)
 	return true
 
 
@@ -167,7 +183,12 @@ func _process(delta: float) -> void:
 	_time += delta
 	var can := usable()
 	_raise = move_toward(_raise, 1.0 if out and can else 0.0, delta * 4.5)
-	_act(can)
+	if _pushing:
+		if not out or not can or _through() >= 0.999:
+			_pushing = false
+			_rest(0.12)
+	else:
+		_act(can)
 	if blood > 0.0 and player.swimming():
 		blood = maxf(blood - delta * 0.5, 0.0)
 		_paint_blood()
@@ -240,7 +261,7 @@ func _strike(move: String) -> void:
 		landed.emit({"wall": true, "glass": true})
 	elif not wall.is_empty():
 		bullets.chop_mark(wall, side, look * force[move] * 0.2)
-		get_tree().call_group("wildlife", "hear", wall.position, 0.2)
+		get_tree().call_group("ears", "hear", wall.position, 0.2)
 		_kick = -0.02
 		_near_hold.pause = 0.05
 		_far_hold.pause = 0.05

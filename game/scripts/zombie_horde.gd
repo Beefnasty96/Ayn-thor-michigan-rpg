@@ -1,7 +1,7 @@
 class_name ZombieHorde
 extends Node
 ## Puts hundreds of zombies around the player, in the streets and in the buildings, to find out how many the
-## device can take. They go through their moves like the single zombie of ZombieShow: they don't hunt yet.
+## device can take. In the game they have a mind of their own (ZombieMind): here is only written down where they are.
 
 const MORE := 200                    ## so many with each press
 const INSIDE := 0.5                  ## part of them that goes into buildings, if there is room
@@ -117,11 +117,14 @@ func _put(spot: Dictionary) -> void:
 
 func _place(z: ZombieShow, spot: Dictionary) -> void:
 	z.stand(spot.at, _rng.randf() * TAU)
-	var cell := _cell(spot.at)
-	_all[z] = {"spot": cell, "key": spot.key}
+	_note(z, _cell(spot.at), spot.key)
+
+
+func _note(z: ZombieShow, cell: Vector3i, key: String) -> void:
+	_all[z] = {"spot": cell, "key": key}
 	_taken[cell] = _taken.get(cell, 0) + 1
-	if spot.key != "":
-		_in[spot.key] = _in.get(spot.key, 0) + 1
+	if key != "":
+		_in[key] = _in.get(key, 0) + 1
 
 
 ## It no longer stands where it stood.
@@ -258,6 +261,7 @@ func _tidy() -> void:
 		if Vector2(d.x, d.z).length() > LEFT_BEHIND:
 			z.queue_free()
 	var houses := _houses()
+	_follow(houses)
 	if asked == 0:
 		_move_in(houses)
 	for h: Dictionary in houses:
@@ -271,7 +275,7 @@ func _tidy() -> void:
 			continue
 		_seen[h.key] = now
 		for z: ZombieShow in _all.keys():
-			if _all[z].key != h.key or z.dead or z.down or _stands_free(z):
+			if _all[z].key != h.key or z.low() or _roams(z) or _stands_free(z):
 				continue
 			var spot := _spot_in(h)
 			if spot.is_empty():
@@ -280,6 +284,33 @@ func _tidy() -> void:
 			else:
 				_lift(z)
 				_place(z, spot)
+
+
+## Those that went somewhere on their own feet: where are they now?
+func _follow(houses: Array) -> void:
+	for z: ZombieShow in _all.keys():
+		if z.mind == null or not z.mind.strayed or z.is_queued_for_deletion():
+			continue
+		z.mind.strayed = false
+		var cell := _cell(z.global_position)
+		if cell == _all[z].spot:
+			continue
+		var key := ""
+		for h: Dictionary in houses:
+			var at := z.global_position - (world._loaded[h.it.k].node as Node3D).position
+			if Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), h.ring):
+				key = h.key
+				break
+		_lift(z)
+		_note(z, cell, key)
+
+
+func _roams(z: ZombieShow) -> bool:
+	return z.mind != null and z.mind.state != ZombieMind.IDLE
+
+
+func _after_something(z: ZombieShow) -> bool:
+	return z.mind != null and z.mind.state in [ZombieMind.SEEK, ZombieMind.HUNT, ZombieMind.THUMP]
 
 
 ## The buildings the player comes to get theirs from those who are out of sight, or in buildings left behind.
@@ -295,7 +326,7 @@ func _move_in(houses: Array) -> void:
 	if want <= 0 or houses.is_empty() or cam == null:
 		return
 	for z: ZombieShow in _all.keys():
-		if here.has(_all[z].key) or z.dead or z.down or z.is_queued_for_deletion():
+		if here.has(_all[z].key) or z.low() or _after_something(z) or z.is_queued_for_deletion():
 			continue
 		var at := z.global_position + Vector3.UP
 		if at.distance_to(cam.global_position) < 60.0 and cam.is_position_in_frustum(at):

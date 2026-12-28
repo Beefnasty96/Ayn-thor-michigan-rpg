@@ -77,9 +77,10 @@ func _process(delta: float) -> void:
 		return
 	_at += delta
 	var cam := _survivor.player.camera
-	var f := ease(clampf(_at / SINKS, 0.0, 1.0), 2.6)
-	cam.position = _from.lerp(Vector3(0.15, 0.24, 0.0), f)
-	cam.rotation = Vector3(lerpf(_tilt.x, 0.12, f), 0.0, lerpf(_tilt.z, 1.25, f))
+	var f := ease(clampf(_at / SINKS, 0.0, 1.0), 2.6) if not _survivor.player.third_person else 0.0      # (seen from behind, they fall themselves)
+	if f > 0.0:
+		cam.position = _from.lerp(Vector3(0.15, 0.24, 0.0), f)
+		cam.rotation = Vector3(lerpf(_tilt.x, 0.12, f), 0.0, lerpf(_tilt.z, 1.25, f))
 	_shade.color.a = smoothstep(SINKS * 0.6, SINKS + DARK, _at) * 0.90
 	_text.modulate.a = smoothstep(SINKS + DARK * 0.5, SINKS + DARK, _at)
 

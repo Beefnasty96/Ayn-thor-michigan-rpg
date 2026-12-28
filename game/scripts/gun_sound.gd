@@ -39,6 +39,10 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"heart": _made[which] = _heart()
 			"breath": _made[which] = _breath()
 			"gauze": _made[which] = _gauze()
+			"groan0", "groan1", "groan2", "groan3": _made[which] = _groan(int(which.right(1)))
+			"thump": _made[which] = _thump()
+			"shove": _made[which] = _thud(120.0, 0.6, 0.20)
+			"stomp": _made[which] = _stomp()
 	return _made[which]
 
 
@@ -377,3 +381,68 @@ static func _sash() -> AudioStreamWAV:
 		if t > 0.42:
 			mix[k] += (sin(TAU * 170.0 * t) + low) * exp(-(t - 0.42) * 45.0)
 	return _wav(mix, 0.55)
+
+
+## A dead throat: a low, broken voice that rises, holds and sinks. Four of them.
+static func _groan(n: int) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 60 + n
+	var long: float = [1.5, 2.1, 1.2, 1.8][n]
+	var hz: float = [92.0, 74.0, 118.0, 84.0][n]
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * long))
+	var turn := 0.0
+	var low := 0.0
+	var drift := 0.0
+	# Two resonances: the mouth, half open.
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	for k in mix.size():
+		var t := float(k) / RATE
+		var u := t / long
+		var noise := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, 0.2)
+		drift = lerpf(drift, noise, 0.002)
+		turn += hz * (0.85 + 0.35 * sin(PI * pow(u, 0.7)) + drift * 5.0 + 0.03 * sin(TAU * 5.3 * t)) / RATE
+		# The folds rattle: every other beat is weaker.
+		var beat := fposmod(turn, 1.0)
+		var voice := (1.0 - 2.0 * beat) * (0.65 + 0.35 * signf(sin(PI * floorf(turn) + 0.5))) + low * 0.9
+		var f1: float = lerpf(380.0, 620.0, sin(PI * u)) / RATE * TAU
+		var f2: float = [1050.0, 880.0, 1250.0, 960.0][n] / RATE * TAU
+		a = Vector2(a.x + f1 * a.y, a.y + f1 * (voice - a.x - 0.22 * a.y))
+		b = Vector2(b.x + f2 * b.y, b.y + f2 * (voice - b.x - 0.16 * b.y))
+		mix[k] = (a.y + b.y * 0.45) * smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.65, u)
+	return _wav(mix, 0.8)
+
+
+## Fists on a door.
+static func _thump() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.34))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.15)
+		mix[k] = sin(TAU * (88.0 + 50.0 * exp(-t * 60.0)) * t) * exp(-t * 19.0) + low * 1.6 * exp(-t * 34.0)
+		if t > 0.05:
+			mix[k] += low * 1.2 * exp(-(t - 0.05) * 26.0) * absf(sin(TAU * 23.0 * t))      # it rattles in its frame
+	return _wav(mix, 0.85)
+
+
+## A boot that comes down, and what gives way under it.
+static func _stomp() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 72
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.32))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.22)
+		mix[k] = sin(TAU * (66.0 + 70.0 * exp(-t * 45.0)) * t) * exp(-t * 20.0) * 1.2 + low * 1.3 * exp(-t * 28.0)
+		if t > 0.02 and rng.randf() < 0.012 * exp(-t * 9.0):
+			mix[k] += n * 1.4                # cracks
+	return _wav(mix, 0.9)

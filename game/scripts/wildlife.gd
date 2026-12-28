@@ -56,6 +56,7 @@ func setup(player_: Player, world_: WorldStreamer, bullets_: Bullets, rivals_ :=
 	WildlifeModels.load_all()
 	WildlifeSound.names()
 	add_to_group("wildlife")
+	add_to_group("ears")
 	world.origin_shifted.connect(_shift)
 	_blood = MultiMesh.new()
 	_blood.transform_format = MultiMesh.TRANSFORM_3D
