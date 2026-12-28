@@ -36,6 +36,9 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"drag": _made[which] = _drag()
 			"drip": _made[which] = _drip()
 			"wall": _made[which] = _thud(260.0, 0.8, 0.14)
+			"heart": _made[which] = _heart()
+			"breath": _made[which] = _breath()
+			"gauze": _made[which] = _gauze()
 	return _made[which]
 
 
@@ -71,6 +74,53 @@ static func _shot() -> AudioStreamWAV:
 		v += lower * 3.2 * (exp(-t * 14.0) * 0.8 + 0.28 * exp(-t * 4.2))
 		mix[k] = tanh(v * 1.7) * minf(t * 4000.0, 1.0) * smoothstep(1.1, 0.8, t)
 	return _wav(mix)
+
+
+## Two dull beats, felt more than heard.
+static func _heart() -> AudioStreamWAV:
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.5))
+	for k in mix.size():
+		var t := float(k) / RATE
+		for beat: Array in [[0.0, 1.0], [0.21, 0.7]]:
+			var s := t - float(beat[0])
+			if s > 0.0:
+				mix[k] += sin(TAU * (52.0 + 30.0 * exp(-s * 40.0)) * s) * exp(-s * 17.0) * minf(s * 300.0, 1.0) * float(beat[1])
+	return _wav(mix, 0.9)
+
+
+## Somebody out of breath: in, and out again.
+static func _breath() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.95))
+	var low := 0.0
+	var lower := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.30)
+		lower = lerpf(lower, low, 0.12)
+		var in_ := sin(clampf(t / 0.34, 0.0, 1.0) * PI)
+		var out := sin(pow(clampf((t - 0.42) / 0.50, 0.0, 1.0), 0.6) * PI)
+		mix[k] = (low - lower) * in_ * 0.55 + (lower * 2.2 + (low - lower) * 0.35) * out
+	return _wav(mix, 0.8)
+
+
+## Cloth that is wound around something.
+static func _gauze() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.55))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.25)
+		mix[k] = (n - low) * pow(maxf(sin(t / 0.55 * PI), 0.0), 1.5) * (0.55 + 0.45 * sin(t * 46.0 + 6.0 * sin(t * 7.0)))
+	return _wav(mix, 0.6)
 
 
 static func _clicks(clicks: Array, length: float) -> AudioStreamWAV:
