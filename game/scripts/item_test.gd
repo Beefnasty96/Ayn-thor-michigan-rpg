@@ -52,6 +52,13 @@ func run(main_: Node, args: Dictionary) -> void:
 	get_tree().quit(1 if bad > 0 else 0)
 
 
+## Waits until something is so, in real time: what worker threads do takes as long as it takes.
+func _until(so: Callable, seconds: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	while not so.call() and Time.get_ticks_msec() - t0 < seconds * 1000.0:
+		await get_tree().process_frame
+
+
 # ------------------------------------------------------------------ what there is
 
 func _all_looks() -> void:
@@ -68,7 +75,7 @@ func _all_looks() -> void:
 		if not d.has("item"):
 			continue
 		pieces += 1
-		var it := Items.make(id, {"of": {"d": id, "s": FurnitureCatalog.size(RandomNumberGenerator.new(), d), "l": FurnitureCatalog.look(RandomNumberGenerator.new(), d, FurnitureCatalog.styles(d)[0]), "r": 5, "n": -1}})
+		var it := Items.make(id, {"of": {"d": id, "s": FurnitureCatalog.size(RandomNumberGenerator.new(), d), "l": FurnitureTest._look(RandomNumberGenerator.new(), d, FurnitureCatalog.styles(d)[0]), "r": 5, "n": -1}})
 		var look := ItemLooks.of(it)
 		if look.mesh == null or (look.box as AABB).size.length() < 0.03 or absf((look.box as AABB).position.y) > 0.01:
 			_check("%s, %s" % [id, d.get("name", "")], false, str(look.box))
@@ -93,10 +100,7 @@ func _go_in(kind: String) -> Dictionary:
 	player.global_position = world.to_scene(w, float(d.floor) + 1.2)
 	player.velocity = Vector3.ZERO
 	var key := "%d_%d_%d" % [f.k.x, f.k.y, f.bi]
-	for _q in 300:
-		await get_tree().create_timer(0.1).timeout
-		if world._interiors.get(key, {}).has("props") and world.interiors_pending() == 0:
-			break
+	await _until(func(): return world._interiors.get(key, {}).has("props") and world.interiors_pending() == 0, 60.0)
 	var it: Dictionary = world._interiors.get(key, {})
 	if not it.has("props"):
 		return {}
@@ -187,6 +191,7 @@ func _all(it: Dictionary) -> void:
 	# Pick up a few of everything.
 	var had := {}
 	var took := []
+	var refused := []
 	var slowest := 0
 	for t: Dictionary in _things(it).duplicate():
 		if had.has(t.id):
@@ -197,14 +202,25 @@ func _all(it: Dictionary) -> void:
 			continue
 		had[t.id] = true
 		searcher.target = searcher.find(e[0] + Player.EYE - Vector3.UP * float(e[2]), (e[1] - e[0] - Player.EYE + Vector3.UP * float(e[2])).normalized())
+		if not searcher.target.has("it"):
+			continue
 		var before := carry.list.size()
+		var could := carry.room_for(searcher.target.it)
 		var t0 := Time.get_ticks_usec()
 		searcher.pick_up()
 		slowest = maxi(slowest, Time.get_ticks_usec() - t0)
 		if carry.list.size() > before:
 			took.append(t)
+		elif could:
+			refused.append(t.id)
+		if carry.weight() > carry.limit() * 0.6:
+			# Too much to carry them all: these go on the floor at once.
+			await _stand(e[0])
+			for item: Dictionary in carry.list.slice(Carry.BELT.size() + 6):
+				carry.drop(item)
+				stash.put_down(item, player.global_position)
 	var things := carry.list.size() - Carry.BELT.size()
-	_check("picks up", things > 0 and not _things(it).any(func(t): return took.any(func(o): return is_same(o, t))), "%d of %d kinds, %.1f lb, slowest %.1f ms" % [took.size(), had.size(), carry.weight(), slowest / 1000.0])
+	_check("picks up", things > 0 and refused.is_empty() and not _things(it).any(func(t): return took.any(func(o): return is_same(o, t))), "%d of %d kinds, %.1f lb, slowest %.1f ms; not: %s" % [took.size(), had.size(), carry.weight(), slowest / 1000.0, refused])
 	_check("remembered", (stash.gone.get(it.key, {}) as Dictionary).size() == took.size())
 	# Put them down again: on the floor, and on what stands there.
 	var mids := spots.filter(func(s): return absf(s.y - spots[0].y) < 0.2)
@@ -340,18 +356,11 @@ func _back_again(it: Dictionary) -> void:
 	var w := world.to_world(here)
 	player.set_flying(true)
 	player.global_position += Vector3(260, 40, 0)
-	for _k in 40:
-		await get_tree().create_timer(0.1).timeout
-		if not world._interiors.has(key):
-			break
+	await _until(func(): return not world._interiors.has(key), 20.0)
 	_check("left", not world._interiors.has(key))
 	player.global_position = world.to_scene(w, here.y)
-	var again := {}
-	for _q in 200:
-		await get_tree().create_timer(0.1).timeout
-		again = world._interiors.get(key, {})
-		if again.has("props") and world.interiors_pending() == 0:
-			break
+	await _until(func(): return world._interiors.get(key, {}).has("props") and world.interiors_pending() == 0, 60.0)
+	var again: Dictionary = world._interiors.get(key, {})
 	_check("back", again.has("props") and _things(again).size() == all and stash.gone[key].size() == took, "%d things, %d before" % [_things(again).size() if again.has("props") else -1, all])
 	await get_tree().create_timer(1.0).timeout
 	var shown := 0
