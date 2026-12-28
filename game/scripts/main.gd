@@ -268,6 +268,10 @@ func _ready() -> void:
 		var dig_test := DigTest.new()
 		add_child(dig_test)
 		dig_test.run.call_deferred(self, _shot)
+	elif _shot.has("stairs"):
+		var stairs_test := StairsTest.new()
+		add_child(stairs_test)
+		stairs_test.run.call_deferred(self, _shot)
 	elif _shot.has("roof"):
 		var roof_test := RoofTest.new()
 		add_child(roof_test)
