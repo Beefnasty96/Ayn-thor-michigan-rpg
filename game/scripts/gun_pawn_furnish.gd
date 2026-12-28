@@ -73,7 +73,7 @@ func _shop_floor() -> void:
 	var back := (int(_store.front) + 2) % 4
 	var behind := _on_side(back)
 	if not behind.is_empty():
-		_counter(behind[0])
+		_counter(_inside(behind[0]))
 	var others := s.walls.filter(func(w): return int(w.side) != back).map(_inside)
 	var sides := others.filter(func(w): return int(w.side) != int(_store.front))
 	if sides.is_empty():
@@ -83,13 +83,13 @@ func _shop_floor() -> void:
 		_special(sides)
 	if s.area > 45.0 and _add("gp_mascot", 1.0, "corner", others.map(_bare)) < 0:
 		_standing("gp_mascot", 0.9)
-	var full := clampi(int(s.area / 13.0), 2, 10)
+	var full := clampi(int(s.area / 7.0), 3, 20)
 	if _guns:
 		_add("gp_gunwall", 1.0, "any", sides)
 		_add("gp_gunsafe", 0.9, "corner", sides)
 		for n in full:
 			_add("gp_gunwall" if n % 3 == 2 else "gp_gunshelf", 0.95, "any", sides if rng.randf() < 0.6 else others)
-		_islands_of("gp_gunisland", 28.0, 15.0)
+		_islands_of("gp_gunisland", 20.0, 11.0)
 		_add_all([["gp_gunsafe", 0.9], ["gp_gunshelf", 0.8], ["mf_bin", 0.7], ["gp_crates", 0.5], ["gp_gunsafe", 0.6]])
 	else:
 		if s.area > 24.0:
@@ -99,7 +99,7 @@ func _shop_floor() -> void:
 		for n in full:
 			_add("gp_gunwall" if n % 5 == 4 else "gp_pawnshelf", 0.95, "any", sides if rng.randf() < 0.6 else others)
 		_yard_things(0.6)
-		_islands_of("gp_pawnisland", 28.0, 15.0)
+		_islands_of("gp_pawnisland", 20.0, 11.0)
 		_add_all([["gp_pawnshelf", 0.8], ["mf_bin", 0.7], ["gp_pawnshelf", 0.5]])
 		_chair_row("stackchair", 2 if s.area > 40.0 else 0)
 	_spittoons()
@@ -122,7 +122,7 @@ func _spittoons() -> void:
 
 ## Tables in the middle, with room to walk all round them: one for every `each` m2 beyond `from`.
 func _islands_of(group: String, from: float, each: float) -> void:
-	for _n in clampi(int((s.area - from) / each), 0, 9):
+	for _n in clampi(int((s.area - from) / each), 0, 12):
 		if _standing(group, 1.05) < 0:
 			break
 
@@ -158,7 +158,8 @@ func _signs_up(posters: int) -> void:
 	_hang("wallclock", 1 if rng.randf() < 0.4 else 0, false)
 
 
-## A part of a big store: what stands in the middle depends on the part, the walls are full everywhere.
+## A part of a big store: what stands in the middle depends on the part. The walls are full, where there are any: the parts
+## have none between them.
 func _department() -> void:
 	var back := (int(_store.front) + 2) % 4
 	var behind := _on_side(back)
@@ -166,53 +167,56 @@ func _department() -> void:
 		# The counter goes on, without its tills.
 		var till: String = _line.till
 		_line.till = _line.other
-		_counter(behind[0])
+		_counter(_inside(behind[0]))
 		_line.till = till
 	var walls := s.walls.filter(func(w): return int(w.side) != back or s.area <= 60.0).map(_inside)
 	var parts: Array = GUN_PARTS if _guns else PAWN_PARTS
 	var part: String = parts[(int(s.id) + int(_store.seed)) % parts.size()]
 	var many := clampi(int(s.area / 30.0), 1, 9)
+	var each := 24.0 if not walls.is_empty() else 15.0
 	match part:
 		"ammo": _rows_of("gp_shelf_ammo", 2.4)
 		"camo": _rows_of("gp_shelf_camo", 2.6)
 		"hunt": _rows_of("gp_shelf_hunt", 2.4)
 		"guns":
-			_islands_of("gp_gunisland", 10.0, 24.0)
+			_islands_of("gp_gunisland", 10.0, each)
 			_special(walls)
 		"camp":
 			for _n in mini(many, 5):
 				_standing("gp_tent", 1.1)
-			_islands_of("gp_gunisland", 40.0, 40.0)
+			_islands_of("gp_gunisland", 40.0, each * 1.4)
 		"show":
 			if s.height > 3.8:
 				_standing("gp_diorama", 1.3)
 			_standing("gp_mascot", 1.1)
-			_islands_of("gp_gunisland", 30.0, 30.0)
+			_islands_of("gp_gunisland", 30.0, each)
 		"tools": _rows_of("gp_shelf_used", 2.4)
 		"games": _rows_of("gp_shelf_games", 2.4)
 		"junk":
 			for _n in mini(many, 4):
 				_standing("gp_heap", 1.1)
-			_islands_of("gp_pawnisland", 10.0, 26.0)
+			_islands_of("gp_pawnisland", 10.0, each)
 		"music":
 			for _n in 2:
 				_standing("ml_drums", 1.0)
 			if s.height > 2.5 and not walls.is_empty():
 				for _n in 2:
 					_add("ml_guitars", 1.0, "any", walls)
-			_islands_of("gp_pawnisland", 10.0, 30.0)
+			_islands_of("gp_pawnisland", 10.0, each)
 		"screens":
-			_add("gp_tvwall", 1.0, "any", walls)
-			_add("gp_tvwall", 1.0, "any", walls)
-			_islands_of("gp_pawnisland", 10.0, 24.0)
+			for _n in (2 if not walls.is_empty() else 0):
+				_add("gp_tvwall", 1.0, "any", walls)
+			_islands_of("gp_pawnisland", 10.0, each)
 		"yard":
 			for _n in mini(many, 4):
 				_add("gp_bikes", 1.0)
 			for _n in many:
 				_standing("gp_mower", 0.8)
-			_islands_of("gp_pawnisland", 30.0, 40.0)
-	if not walls.is_empty():
-		for n in clampi(int(s.area / 16.0), 1, 14):
+			_islands_of("gp_pawnisland", 30.0, each)
+	if walls.is_empty():
+		_spittoons()
+	else:
+		for n in clampi(int(s.area / 9.0), 2, 24):
 			if _guns:
 				_add(["gp_gunshelf", "gp_gunwall", "gp_gunsafe", "gp_gunshelf"][n % 4], 0.95, "any", walls)
 			else:
@@ -232,11 +236,13 @@ func _rows_of(what: String, aisle: float) -> void:
 	var size := Cat.size(rng, d)
 	# Along the way in: one sees down the aisles from the door.
 	var a := 1 if int(_store.front) in [0, 2] else 0
+	if s.box.size[a] - 3.2 < size.x * 2.0 + WAY:
+		a = 1 - a
 	var cross := s.box.size[1 - a]
 	var from := s.box.position[a] + 1.6
 	var to := s.box.end[a] - 1.6
 	var back := (int(_store.front) + 2) % 4
-	if not _on_side(back).is_empty() and s.area > 60.0:
+	if not _on_side(back).is_empty() and s.area > 60.0 and (back in [0, 2]) == (a == 1):
 		# Nothing before the glass cases.
 		if back in [0, 3]:
 			from = s.box.position[a] + CREW_GAP + 2.4

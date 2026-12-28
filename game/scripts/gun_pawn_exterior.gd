@@ -21,6 +21,7 @@ const NIGHT_STEEL := Color(0.09, 0.09, 0.10, K.ENAMEL / 255.0)
 const DRIFTWOOD := Color(0.70, 0.66, 0.58, K.OLD_WOOD / 255.0)
 const ROPE := Color(0.80, 0.68, 0.46, K.KNIT / 255.0)
 const COFFIN := Color(0.20, 0.14, 0.20, K.OLD_WOOD / 255.0)
+const EAVES := 0.42              ## how far gable roofs come out over the walls, and a bit
 const WROUGHT := Color(0.10, 0.10, 0.11, K.HAMMERED / 255.0)
 const MARQUEE := Color(0.13, 0.05, 0.10, K.ENAMEL / 255.0)
 const FRONTIER := Color(0.62, 0.41, 0.25, K.BARN / 255.0)
@@ -28,6 +29,7 @@ const FRONTIER_DARK := Color(0.36, 0.23, 0.14, K.OLD_WOOD / 255.0)
 const FIRES := [Color(0.90, 0.18, 0.05, K.ENAMEL / 255.0), Color(0.98, 0.46, 0.07, K.ENAMEL / 255.0), Color(1.0, 0.78, 0.18, K.ENAMEL / 255.0)]
 const YARN := Color(0.72, 0.30, 0.52, K.KNIT / 255.0)
 
+var _pitched := false             ## is there a gable roof over it?
 var _high := EDGE                ## floor to the edge of the roof
 var _long := 0.0                 ## of the front with the door
 var _door_x := 0.0               ## where in it the door is, from its middle
@@ -133,6 +135,7 @@ func _spans(mcf: Dictionary, walls: Array) -> Dictionary:
 
 func _store(t: Dictionary, mcf: Dictionary, plan: Dictionary, occ: Dictionary) -> void:
 	_high = mcf.high if not mcf.tall else 3.62
+	_pitched = t.vec.buildings[mcf.bi].has("g")
 	super(t, mcf, plan, occ)
 
 
@@ -317,13 +320,13 @@ func _lodge_front(half: float, w: float, h: float, k: float) -> void:
 		limb(Vector3(s * (half - r), y - 0.95 * k, z), Vector3(s * (half - 1.0 * k), y - 0.05, z), r * 0.7, r * 0.7, LODGE.lightened(0.06), 7)
 	for q in 2:
 		limb(Vector3(-half - 0.25, y + q * r * 1.9, z), Vector3(half + 0.25, y + q * r * 1.9, z), r, r, LODGE.lightened(0.05 * q), 9)
-	box(-half, half, y + r, y + 0.02 + w * 0.2 + 0.5, 0.0, z - 0.05, LODGE, ALL & ~(BACK | FRONT))
+	box(-half, half, y + r, h - 0.16, 0.0, z - 0.05, LODGE, ALL & ~(BACK | FRONT))
 	var top := h + half * 0.62
 	_gable(half, h - 0.20, top, z - 0.02, LODGE.darkened(0.08), LODGE_ROOF, LODGE.darkened(0.3), 0.45)
-	_sign_box(0.0, h + w * 0.1 - 0.10, w * 0.90, w * 0.18, z, z + 0.12, false)
+	_sign_box(0.0, h + w * 0.1 - 0.10, w * 0.90, w * 0.18, z, z + 0.54, false)           # (before the rafters)
 	# The antlers of something that was here first.
 	var u := half * 0.13
-	inside(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * u), Vector3(0, h + w * 0.2 + 0.05, z + 0.35)), func(): antlers(4.2))
+	inside(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * u), Vector3(0, h + w * 0.2 + 0.05, z + 0.46)), func(): antlers(4.2))
 
 
 func _cottage_front(half: float, w: float, h: float, k: float) -> void:
@@ -337,7 +340,7 @@ func _cottage_front(half: float, w: float, h: float, k: float) -> void:
 		_scallop(lerpf(-half - 0.1, half + 0.1, (q + 0.5) / n), h - 0.95, half / n * 1.06, z + 0.18, LACE if q % 2 == 0 else Color(0.93, 0.70, 0.80, K.CLOTH / 255.0))
 	var top := h + half * 0.95
 	_gable(half, h - 0.30, top, z + 0.14, Color(0.95, 0.78, 0.84, K.BEAD / 255.0), COTTAGE_ROOF, TRIM_WHITE, 0.34)
-	_sign_box(0.0, h - 0.30 + w * 0.12, w * 0.92, w * 0.184, z + 0.14, z + 0.26, false)
+	_sign_box(0.0, h - 0.30 + w * 0.12, w * 0.92, w * 0.184, z + 0.14, z + 0.56, false)
 	# Her portrait in a round frame, like a plate on a wall.
 	var r := half * 0.24
 	disc(Vector3(0, h + half * 0.42, z + 0.12), r * 1.18, 0.10, TRIM_WHITE, 24)
@@ -448,7 +451,7 @@ func _harbor_front(half: float, w: float, h: float, k: float) -> void:
 	var top := h + half * 0.66
 	box(-half - 0.1, half + 0.1, h - 0.60, h - 0.20, -0.1, z + 0.22, DRIFTWOOD)
 	_gable(half, h - 0.20, top, z + 0.18, Color(0.90, 0.94, 0.94, K.PLANKS / 255.0), Color(0.12, 0.36, 0.42, K.RIBBED / 255.0), LAGOON, 0.40)
-	_sign_box(0.0, h - 0.02 + w * 0.08, w * 0.88, w * 0.176, z + 0.20, z + 0.32, false)
+	_sign_box(0.0, h - 0.02 + w * 0.08, w * 0.88, w * 0.176, z + 0.20, z + 0.66, false)
 	# A porthole with him in it.
 	var r := half * 0.17
 	var y := h + half * 0.36
@@ -482,9 +485,9 @@ func _haunted_front(half: float, w: float, h: float, k: float) -> void:
 		quad(Vector3(-r, y + r * 1.5, z + 0.13), Vector3(r, y + r * 1.5, z + 0.13), Vector3(0, y + r * 2.7, z + 0.13), Vector3(0, y + r * 2.7, z + 0.13), Vector3.BACK, _tube_of_light(), Vector2.ZERO, Vector2.RIGHT, Vector2(0.5, 1), Vector2(0.5, 1))
 		for q in 2:
 			inside(Transform3D(Basis(Vector3.BACK, [0.35, -0.22][q]), Vector3(0, y + r * [0.6, 1.4][q], z + 0.14)), func(): box(-r * 1.4, r * 1.4, -r * 0.16, r * 0.16, 0.0, 0.03, DRIFTWOOD.darkened(0.35), ALL & ~BACK)))
-	_sign_box(0.0, h - 0.15 + w * 0.11, w, w * 0.2, z + 0.18, z + 0.32, false)
+	_sign_box(0.0, h - 0.15 + w * 0.11, w, w * 0.2, z + 0.18, z + 0.60, false)
 	for q in 7:
-		_slime_drip(lerpf(-w * 0.47, w * 0.47, q / 6.0) + rng.randf_range(-0.1, 0.1), h - 0.10 + w * 0.012, z + 0.34, rng.randf_range(0.15, 0.62) * k, rng.randf_range(0.035, 0.06) * k)
+		_slime_drip(lerpf(-w * 0.47, w * 0.47, q / 6.0) + rng.randf_range(-0.1, 0.1), h - 0.10 + w * 0.012, z + 0.61, rng.randf_range(0.15, 0.62) * k, rng.randf_range(0.035, 0.06) * k)
 	rod(Vector3(half * 0.05, top - 0.2, z), Vector3(half * 0.05 + 0.12, top + 0.95 * k, z), 0.03 * k, WROUGHT, 5)
 	bat(Vector3(half * 0.05 + 0.14, top + 1.05 * k, z), 0.62 * k)
 
@@ -573,7 +576,10 @@ func _saloon_front(half: float, w: float, h: float, k: float) -> void:
 func _on_the_walls(mcf: Dictionary, walls: Array, plan: Dictionary) -> void:
 	var doors := InteriorBuilder.all_doors(plan)
 	var painted := 0
-	for w: Dictionary in walls:
+	# The paintings go where people drive by.
+	var sorted := walls.duplicate()
+	sorted.sort_custom(func(a, b): return (a.out as Vector2).dot(mcf.to) - a.q * 0.0001 > (b.out as Vector2).dot(mcf.to) - b.q * 0.0001)
+	for w: Dictionary in sorted:
 		if not w.free or mcf.doors[w.q] or float(w.seg) < 2.6:
 			continue
 		var clear := func(x: float, r: float) -> bool:
@@ -581,13 +587,17 @@ func _on_the_walls(mcf: Dictionary, walls: Array, plan: Dictionary) -> void:
 			return not doors.any(func(d): return (d.c as Vector2).distance_to(p) < r + 0.9)
 		_face(w.mid, _floor, w.out)
 		var l: float = w.seg
-		if l > 7.0 and painted < 2 and clear.call(0.0, minf(l * 0.42, 5.0)):
+		if l > 7.0 and painted < (2 if _high < 6.0 else 4) and clear.call(0.0, minf(l * 0.42, 5.0)):
 			# As large as the wall: the whole town has complained.
 			painted += 1
 			var h := 1.95 if _high < 6.0 else 3.4
+			var y0 := 0.75
+			if _high >= 6.0 and _chain() in [GunPawn.MINT, GunPawn.PAWNO]:
+				h = 2.7                       # (over the stripe that runs round the building)
+				y0 = 3.30
 			var half := minf(l * 0.42, h * 2.0)
-			patch(-half, half, 0.75, 0.75 + h, 0.012, _mine(W.GA_MURAL), 0.0, maxf(1.0, roundf(half * 2.0 / h * 0.5)), 0.0, 1.0)
-			for y: float in [0.70, 0.75 + h]:
+			patch(-half, half, y0, y0 + h, 0.012, _mine(W.GA_MURAL), 0.0, maxf(1.0, roundf(half * 2.0 / h * 0.5)), 0.0, 1.0)
+			for y: float in [y0 - 0.05, y0 + h]:
 				box(-half, half, y, y + 0.06, 0.0, 0.03, _second(), FRONT | TOP | BOTTOM)
 			continue
 		if _chain() == GunPawn.COMPENSATOR and clear.call(0.0, l * 0.5):
@@ -649,10 +659,28 @@ func _flower_box(x: float, y: float) -> void:
 func _shopfront(high: float) -> void:
 	_high = high
 	var y := clampf(high - 0.75, 2.66, 3.35)
+	if _pitched:
+		# A roof comes out over the door: the name hangs before its edge.
+		y = clampf(high - 0.05, 2.80, 3.60)
+		for x: float in [-2.6, 0.0, 2.6]:
+			rod(Vector3(x, 2.44, 0.0), Vector3(x, y - 0.36, EAVES), 0.025, DARK_STEEL, 5)
+		inside(Transform3D(Basis.IDENTITY, Vector3(0, 0, EAVES)), _name_board.bind(y))
+	else:
+		_name_board(y)
+	detail(true)
+	for x: float in [-1.45, 1.45]:
+		box(x - 0.36, x + 0.36, 0.95, 1.67, 0.02, 0.05, _t("metal"))
+		print_front(x - 0.34, x + 0.34, 0.97, 1.65, 0.052, _mine(W.GA_POSTER_A + rng.randi() % 2) if x < 0.0 else _mine(W.GA_HOURS))
+	detail(false)
+
+
+## The board with the name, its middle at y, and what the chain hangs on it.
+func _name_board(y: float) -> void:
+	var high := _high
 	var c := _chain()
-	box(-3.0, 3.0, y - 0.42, y + 0.42, 0.0, 0.16, _first(), ALL & ~BACK)
+	box(-3.0, 3.0, y - 0.42, y + 0.42, 0.0, 0.16, _first())
 	for e: float in [y - 0.48, y + 0.42]:
-		box(-3.0, 3.0, e, e + 0.06, 0.0, 0.20, _second() if c not in [GunPawn.COMPENSATOR, GunPawn.PAWNO, GunPawn.DEAD] else _tube_of_light(), ALL & ~BACK)
+		box(-3.0, 3.0, e, e + 0.06, 0.0, 0.20, _second() if c not in [GunPawn.COMPENSATOR, GunPawn.PAWNO, GunPawn.DEAD] else _tube_of_light())
 	_sign_box(-0.45, y, 3.7, 0.74, 0.16, 0.22, false)
 	_sign_box(2.25, y, 0.84, 0.84, 0.16, 0.28, true)
 	match c:
@@ -684,11 +712,6 @@ func _shopfront(high: float) -> void:
 	box(-3.01, -2.93, y - 0.78, y - 0.04, 0.26, 1.0, _second())
 	for turn in 2:
 		inside(Transform3D(Basis(Vector3.UP, PI * (0.5 + turn)), Vector3(-2.97, y - 0.41, 0.63)), func(): print_front(-0.35, 0.35, -0.35, 0.35, 0.043, _mine(W.GA_FACE)))
-	detail(true)
-	for x: float in [-1.45, 1.45]:
-		box(x - 0.36, x + 0.36, 0.95, 1.67, 0.02, 0.05, _t("metal"))
-		print_front(x - 0.34, x + 0.34, 0.97, 1.65, 0.052, _mine(W.GA_POSTER_A + rng.randi() % 2) if x < 0.0 else _mine(W.GA_HOURS))
-	detail(false)
 
 
 func _over_door(d: Dictionary) -> void:
@@ -945,9 +968,9 @@ func _roadside(t: Dictionary, mcf: Dictionary, occ: Dictionary) -> void:
 	var y := foot
 	if not high:
 		# Letters to change. Nobody has checked the spelling.
-		box(-w * 0.5, w * 0.5, y, y + 1.15, -d * 0.6, d * 0.6, DARK_STEEL)
-		_prints(w * 0.5 - 0.06, y + 0.06, y + 1.09, d * 0.6 + 0.004, [_mine(W.GA_BOARD)])
-		bump(-w * 0.5, w * 0.5, y, y + 1.15, -d * 0.6, d * 0.6)
+		box(-w * 0.5, w * 0.5, y - 0.35, y + 1.15, -d * 0.6, d * 0.6, DARK_STEEL)
+		_prints(w * 0.5 - 0.06, y - 0.28, y + 1.09, d * 0.6 + 0.004, [_mine(W.GA_BOARD)])
+		bump(-w * 0.5, w * 0.5, y - 0.35, y + 1.15, -d * 0.6, d * 0.6)
 		y += 1.22
 	var n := w * 1.3
 	box(-n * 0.5, n * 0.5, y, y + n * 0.24, -d, d, _second())

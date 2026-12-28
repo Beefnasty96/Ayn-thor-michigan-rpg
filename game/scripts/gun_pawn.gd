@@ -36,7 +36,9 @@ const BIG := 1500.0          ## m2, from here on it's a big hunting store (or a 
 const BIG_HIGH := 8.2        ## floor to the edge of their roof
 const BIG_CEILING := 5.4
 const TILE_OF_HALL := 17.0   ## the sales floor of a big one comes in pieces about this large
-const ENTRANCE := 13.0       ## a longer front has windows only in the middle, this wide
+const ENTRANCE := 12.0       ## a longer front has windows only in the middle, this wide: one on each side of the door
+## The kind of windows of each chain. Few and small: what they have inside is better not seen from everywhere.
+const WINDOWS := [Facade.HOUSE, Facade.SHUTTERS, Facade.HOUSE, Facade.PUNCHED, Facade.HOUSE, Facade.HOUSE, Facade.FRONT, Facade.HOUSE]
 
 static var _shops := {}      ## tile -> [[x, y, share, sign, build, brand], ...]
 static var _read := false
@@ -156,8 +158,7 @@ static func front_depth(length: float, width := 12.0) -> float:
 	return clampf(length * 0.52, minf(length, 6.0), minf(most, 19.0))
 
 
-## Windows and doors only in the street front, in a long one only round the entrance. What they have
-## inside is better not seen from everywhere.
+## Windows and doors only in the street front, in a long one only round the entrance.
 static func _openings(b: Dictionary, ring: PackedVector2Array) -> void:
 	var mcf: Dictionary = b.mcf
 	var area := InteriorBuilder._signed_area(ring)
@@ -170,13 +171,13 @@ static func _openings(b: Dictionary, ring: PackedVector2Array) -> void:
 		var out := Vector2(e.y, -e.x) if area > 0.0 else Vector2(-e.y, e.x)
 		var front := out.dot(mcf.to) > 0.8
 		var cuts := [0.0]
-		if front and seg > ENTRANCE + 9.0:
+		if front and seg > ENTRANCE + 2.5:
 			cuts = [0.0, (seg - ENTRANCE) * 0.5, (seg + ENTRANCE) * 0.5]
 		for n in cuts.size():
 			var p := p0 + e * float(cuts[n])
 			o.append_array([p.x, p.y])
 			var open: bool = front and (cuts.size() == 1 or n == 1)
-			mcf.glass.append(Facade.FRONT if open else Facade.NONE)
+			mcf.glass.append(WINDOWS[int(mcf.style) - FIRST] if open else Facade.NONE)
 			mcf.doors.append(open)
 	b.o = o
 

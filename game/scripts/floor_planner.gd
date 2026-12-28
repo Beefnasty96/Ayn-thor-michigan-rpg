@@ -1363,7 +1363,8 @@ func _open(w: Dictionary, rooms: Dictionary, into: int) -> void:
 	var a: Dictionary = rooms[w.ra]
 	var b: Dictionary = rooms[w.rb]
 	var gap := {}
-	if is_nan(w.spot) or a.role in ONE_HALL and b.role in ONE_HALL:
+	var one_hall: bool = a.role in ONE_HALL and b.role in ONE_HALL
+	if is_nan(w.spot) or one_hall:
 		gap = {"t": (float(w.t0) + float(w.t1)) * 0.5, "w": float(w.t1) - float(w.t0), "kind": "none"}
 	else:
 		gap = {"t": w.spot, "w": DOOR, "kind": "door"}
@@ -1374,8 +1375,8 @@ func _open(w: Dictionary, rooms: Dictionary, into: int) -> void:
 					gap = {"t": t, "w": width, "kind": "opening"}
 					break
 	w.gaps.append(gap)
-	a.doors.append({"p": wall_point(w, gap.t, -0.06), "side": 1 if int(w.axis) == 0 else 2, "w": gap.w})
-	b.doors.append({"p": wall_point(w, gap.t, 0.06), "side": 3 if int(w.axis) == 0 else 0, "w": gap.w})
+	a.doors.append({"p": wall_point(w, gap.t, -0.06), "side": 1 if int(w.axis) == 0 else 2, "w": gap.w, "no_wall": one_hall})
+	b.doors.append({"p": wall_point(w, gap.t, 0.06), "side": 3 if int(w.axis) == 0 else 0, "w": gap.w, "no_wall": one_hall})
 	if into >= 0:
 		var r: Dictionary = rooms[into]
 		if int(r.cell) >= 0 and not r.hub:
