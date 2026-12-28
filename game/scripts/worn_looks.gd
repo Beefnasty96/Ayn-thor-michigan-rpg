@@ -39,7 +39,7 @@ func _process(_delta: float) -> void:
 
 ## Again after something was put on or taken off, and for another body. (A body looks along +z, its left is +x.)
 func dress() -> void:
-	for h: Node in _holders:
+	for h in _holders:                    # (untyped: those of a body that is gone are gone, too)
 		if is_instance_valid(h):
 			h.queue_free()
 	_holders = []
