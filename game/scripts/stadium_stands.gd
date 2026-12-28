@@ -21,7 +21,7 @@ const RISER := Color(0.58, 0.57, 0.55, S.CONCRETE_FLOOR / 255.0)
 const DARK := Color(0.44, 0.44, 0.43, S.CONCRETE_PANEL / 255.0)
 const PLANK := Color(0.66, 0.68, 0.70, S.GALVANIZED / 255.0)
 const PLANK_RISER := Color(0.46, 0.48, 0.50, S.GALVANIZED / 255.0)
-const BENCH := Color(0.80, 0.82, 0.84, 1.0 / 255.0)
+const BENCH := Color(0.70, 0.72, 0.75, 1.0 / 255.0)
 const PIPE := Color(0.66, 0.68, 0.70, 1.0 / 255.0)
 const POST := Color(0.52, 0.54, 0.56, 1.0 / 255.0)
 const EDGE := Color(0.86, 0.70, 0.18, 1.0 / 255.0)
@@ -40,6 +40,7 @@ var base_at: Callable                        ## (Vector2) -> what the ground or 
 var is_free: Callable                           ## (Vector2, float) -> is there room for stairs?
 var open: Callable                           ## (Vector2) -> not where they play
 var column: Callable                         ## (Vector2) -> may a column stand there?
+var bridged := {}                            ## stations where a press box is entered over the back
 var doorways := []                           ## [middle, out, floor, width, height] of the gates in the back walls
 
 var _s: Dictionary
@@ -515,7 +516,7 @@ func _back() -> void:
 				rest.wall(a, b, za, maxf(ga, za), zb, maxf(gb, zb), -o, RISER)
 			along += l
 			continue
-		if kind == "deck" or (indoor and kind == "bowl"):
+		if kind == "deck" or (indoor and (kind == "bowl" or _s.has("floor"))):
 			_curb(rest, a, b, -o, _under(i, 1.0) - 0.1, _under(j, 1.0) - 0.1, za, zb, za + HIGH + 0.2, zb + HIGH + 0.2, outer, DARK.lightened(0.25), along)
 			along += l
 			continue
@@ -711,10 +712,15 @@ func _back_ways() -> void:
 					if g - z > 0.24:
 						steps(Vector3(_b[i].x, g, _b[i].y), -_o[i], (g - z) * 0.5, 0.3, 1.2, STONE, false, z - 0.1)
 		return
+	for i: int in bridged:
+		_back_open[i] = 0.75
 	if _s.base == "deck" or not _s.get("gates", []).is_empty():
 		return
 	var since := 9
 	for i in _count:
+		if bridged.has(i):
+			since = 0
+			continue
 		if not _aisle[i]:
 			continue
 		since += 1

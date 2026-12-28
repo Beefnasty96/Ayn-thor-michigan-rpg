@@ -17,14 +17,15 @@ const BLACK := Color(0.10, 0.10, 0.11, PLAIN)
 const GREEN := Color(0.10, 0.24, 0.15, PLAIN)
 const PANE := Color(0.20, 0.28, 0.33, PLAIN)
 const COPING := Color(0.74, 0.73, 0.70, S.METAL_PANEL / 255.0)
-const SEAT_VIEW := 130.0
-const FINE_VIEW := 160.0
+const SEAT_VIEW := 85.0
+const FINE_VIEW := 120.0
 enum {NAME, WORD, LOGO, FACE}                                  ## the team's prints, see tools/make_stadium_signs.py
 
 var rest := StadiumMesh.new()
 var fine := StadiumMesh.new()
 var signs := MallBuilder.Quads.new()
 var nets := StadiumMesh.new()
+var panes := MallBuilder.Quads.new()
 var parts := []
 var fields := []                       ## [mesh, for field.gdshader]
 var solid := PackedVector3Array()
@@ -40,6 +41,9 @@ var _stands := []                      ## [outline, box, number]
 var _now := -1                         ## the stand being built
 var _team: Color
 var _other: Color
+var indoor := false                    ## for StadiumBuilder: what is under a roof
+var way := PackedVector2Array()        ## in there: the edge of the floor at street level
+var keep := []                         ## and outlines where no column may stand
 
 
 static func build(t: Dictionary, occ: Dictionary, near_: bool) -> Dictionary:
@@ -50,15 +54,11 @@ static func build(t: Dictionary, occ: Dictionary, near_: bool) -> Dictionary:
 	if here.is_empty():
 		return {}
 	var e := StadiumExterior.new()
-	e._t = t
-	e._k = k
-	e._occ = occ
 	e.near = near_
 	for v_: Dictionary in here:
-		e.place(v_)
-	var out := {"rest": e.rest.mesh(), "fine": e.fine.mesh() if near_ else null, "signs": e.signs.mesh(), "nets": e.nets.mesh() if near_ else null, "fields": e.fields, "parts": []}
-	for p: Array in e.parts:
-		out.parts.append([p[0].mesh(), p[1].mesh()])
+		e.start(t, v_, occ)
+		e.place()
+	var out := e.made()
 	if near_ and not e.solid.is_empty():
 		out["tris"] = [e.rest.v, e.rest.idx]
 		out["walls"] = e.solid
@@ -102,7 +102,18 @@ static func show_parts(node: Node3D, made: Dictionary, indoor: bool) -> void:
 		put.call(p[1], walls, "SeatsFar", false, SEAT_VIEW, 0.0)
 
 
-func place(v_: Dictionary) -> void:
+## For show_parts().
+func made() -> Dictionary:
+	var out := {"rest": rest.mesh(), "fine": fine.mesh() if near else null, "signs": signs.mesh(), "nets": nets.mesh() if near else null, "panes": panes.mesh(), "fields": fields, "parts": []}
+	for p: Array in parts:
+		out.parts.append([p[0].mesh(), p[1].mesh()])
+	return out
+
+
+func start(t: Dictionary, v_: Dictionary, occ: Dictionary) -> void:
+	_t = t
+	_k = Vector2i(t.i, t.j)
+	_occ = occ
 	v = v_
 	_o = Stadium.shift(v, _k)
 	_team = Stadium.color(v, 0)
@@ -119,6 +130,9 @@ func place(v_: Dictionary) -> void:
 	for n in v.stands.size():
 		var ring := Stadium.outline(v.stands[n], _o)
 		_stands.append([ring, Stadium.box_of(ring), n])
+
+
+func place() -> void:
 	if v.has("hall"):
 		_hall()
 		return
@@ -131,8 +145,8 @@ func place(v_: Dictionary) -> void:
 		_board(b)
 	for l: Array in v.lights:
 		_light(l)
-	for b: Dictionary in v.boxes:
-		_press_box(b)
+	for n in v.boxes.size():
+		_press_box(v.boxes[n], StadiumBuilder.box_door(v, n))
 	_name_outside()
 
 
@@ -156,6 +170,8 @@ func base_at(p: Vector2) -> float:
 	for q: Array in _pads:
 		if (q[1] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, q[0]):
 			return q[2]
+	if indoor:
+		return Stadium.low(v) if way.size() > 2 and Geometry2D.is_point_in_polygon(p, way) else float(v.hall.street)
 	for q: Array in _cuts:
 		if (q[1] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, q[0]):
 			return Stadium.low(v)
@@ -173,7 +189,7 @@ func is_free(p: Vector2, r: float) -> bool:
 
 
 func column(p: Vector2) -> bool:
-	return is_free(p, 0.5)
+	return is_free(p, 0.5) and not keep.any(func(r): return Mall.away(p, r) < 0.5)
 
 
 ## Not where they play?
@@ -241,13 +257,18 @@ static func seats_for(v_: Dictionary, near_: bool, indoor: bool) -> StadiumStand
 
 
 func _seats() -> void:
-	var s := seats_for(v, near, false)
+	var s := seats_for(v, near, indoor)
 	s.base_at = base_at
 	s.is_free = is_free
 	s.open = open
 	s.column = column
+	var doors := range(v.boxes.size()).map(func(n): return StadiumBuilder.box_door(v, n))
 	for n in v.stands.size():
 		_now = n
+		s.bridged = {}
+		for d: Dictionary in doors:
+			if d.get("stand", -1) == n:
+				s.bridged[d.station] = true
 		s.stand(v.stands[n], _o)
 	for f: Dictionary in v.flights:
 		s.flight(f, _o)
@@ -347,6 +368,15 @@ func _field(f: Dictionary) -> void:
 				_goal(f, way, 3.66, 2.14, 1.2)
 		"baseball", "softball":
 			_ball_park(f)
+		"hockey":
+			_rink(f)
+		"basketball":
+			for way_: float in [-1.0, 1.0]:
+				_hoop(f, way_)
+			_court_side(f)
+		"volleyball":
+			_volley_net(f)
+			_court_side(f)
 
 
 func _rod(a: Vector3, b: Vector3, r: float, col: Color, sides := 5) -> void:
@@ -432,7 +462,7 @@ func _goal(f: Dictionary, way: float, wide: float, high: float, deep: float, fro
 		var g := from_field(f, q[0], q[1] * wide)
 		p.append(Vector3(g.x, z, g.y))
 	var up := Vector3(0, high, 0)
-	var col := WHITE if f.k != "lacrosse" else Color(0.95, 0.45, 0.12, PLAIN)
+	var col: Color = {"lacrosse": Color(0.95, 0.45, 0.12, PLAIN), "hockey": Color(0.80, 0.08, 0.08, PLAIN)}.get(f.k, WHITE)
 	_rod(p[0], p[0] + up, 0.06, col, 6)
 	_rod(p[1], p[1] + up, 0.06, col, 6)
 	_rod(p[0] + up, p[1] + up, 0.06, col, 6)
@@ -443,6 +473,217 @@ func _goal(f: Dictionary, way: float, wide: float, high: float, deep: float, fro
 	_net(p[3], p[2], p[1] + up, p[0] + up)
 	for q in 3:
 		StadiumMesh.solid_wall(solid, Vector2(p[q + 1 if q < 2 else 3].x, p[q + 1 if q < 2 else 3].z), Vector2(p[(q + 2) % 4].x, p[(q + 2) % 4].z), z, z + (0.4 if q == 1 else high), z, z + (0.4 if q == 1 else high))
+
+
+# ------------------------------------------------------------------ ice, courts
+
+## Points round a rink, n to a corner, as [point, the way in].
+func _rink_line(f: Dictionary, n := 6) -> Array:
+	var a := float(f.l) * 0.5
+	var b := float(f.w) * 0.5
+	var r := 8.53
+	var out := []
+	for q: Array in [[1.0, 1.0, 0.0], [-1.0, 1.0, 90.0], [-1.0, -1.0, 180.0], [1.0, -1.0, 270.0]]:
+		for k in n + 1:
+			var g := deg_to_rad(float(q[2]) + 90.0 * k / n)
+			var c := Vector2(q[0] * (a - r), q[1] * (b - r))
+			out.append(c + Vector2(cos(g), sin(g)) * r)
+	return out
+
+
+## The boards round the ice with glass on them, the benches behind them and the goals.
+func _rink(f: Dictionary) -> void:
+	var z: float = f.z
+	var line_ := _rink_line(f)
+	var half := float(f.l) * 0.5
+	var b := float(f.w) * 0.5
+	# Straight pieces are split where there are gates: [x0, x1] on the benches' side and across, and at both ends.
+	var walls := []
+	for q in line_.size():
+		var p: Vector2 = line_[q]
+		var e: Vector2 = line_[(q + 1) % line_.size()]
+		if p.distance_to(e) < 0.02:
+			continue
+		var cuts := []
+		if absf(p.y - e.y) < 0.01 and p.distance_to(e) > 20.0:
+			cuts = [[-6.4, -5.4, 1.4], [5.4, 6.4, 1.4]] if p.y > 0.0 else [[-0.5, 0.5, 1.4]]
+		elif absf(p.x - e.x) < 0.01 and p.distance_to(e) > 6.0:
+			cuts = [[-1.7, 1.7, 3.2]]                  # where the machine comes out
+		walls.append([p, e, cuts])
+	var board := Color(0.93, 0.93, 0.92, PLAIN)
+	var kick := Color(0.94, 0.78, 0.16, PLAIN)
+	var ads := 0
+	for one: Array in walls:
+		var a: Vector2 = one[0]
+		var c: Vector2 = one[1]
+		var l := a.distance_to(c)
+		var e := (c - a) / l
+		var axis := 0 if absf(e.x) > absf(e.y) else 1
+		var stops := []                                  # [from, to] along the piece, closed
+		var at_ := 0.0
+		var gates: Array = one[2].map(func(g): 
+			var s0: float = (float(g[0]) - a[axis]) / e[axis]
+			var s1: float = (float(g[1]) - a[axis]) / e[axis]
+			return [minf(s0, s1), maxf(s0, s1)])
+		gates.sort()
+		for g: Array in gates:
+			stops.append([at_, g[0]])
+			at_ = g[1]
+		stops.append([at_, l])
+		var high := 2.4 if axis == 1 or l < 6.0 else 1.5
+		for s: Array in stops:
+			var parts_ := maxi(1, roundi((float(s[1]) - float(s[0])) / 2.44))
+			var p0 := a + e * float(s[0])
+			var p1 := a + e * float(s[1])
+			var w0 := from_field(f, p0.x, p0.y)
+			var w1 := from_field(f, p1.x, p1.y)
+			var mid := (w0 + w1) * 0.5
+			var into := (from_field(f, 0.0, 0.0) - mid)
+			var n := (w1 - w0).normalized().orthogonal()
+			n = n if n.dot(into) > 0.0 else -n
+			var back := n * -0.09
+			var wide := w0.distance_to(w1)
+			for side: float in [1.0, -1.0]:
+				var off := Vector2.ZERO if side > 0.0 else back
+				rest.wall(w0 + off, w1 + off, z, z + 0.2, z, z + 0.2, n * side, kick, M.PLAIN)
+				rest.wall(w0 + off, w1 + off, z + 0.2, z + 1.03, z + 0.2, z + 1.03, n * side, board, M.PLAIN)
+				rest.wall(w0 + off, w1 + off, z + 1.03, z + 1.07, z + 1.03, z + 1.07, n * side, Color(_team, PLAIN), M.PLAIN)
+			rest.quad(Vector3(w0.x, z + 1.07, w0.y), Vector3(w1.x, z + 1.07, w1.y), Vector3(w1.x + back.x, z + 1.07, w1.y + back.y), Vector3(w0.x + back.x, z + 1.07, w0.y + back.y), Vector3.UP, Color(_team, PLAIN), Vector2.ZERO, Vector2(wide, 0), Vector2(wide, 0.1), Vector2(0, 0.1), M.PLAIN)
+			for w: Vector2 in [w0, w1]:
+				var q := (w1 - w0).normalized() * (-1.0 if w == w0 else 1.0)
+				rest.wall(w, w + back, z, z + 1.07, z, z + 1.07, q, board, M.PLAIN)
+			# No glass in front of the benches.
+			var bench: bool = axis == 0 and p0.y > 0.0 and l > 20.0 and absf((p0.x + p1.x) * 0.5) < 3.0
+			if not bench:
+				_glass(w0 + back * 0.5, w1 + back * 0.5, z + 1.07, z + 1.07 + high)
+				for k in parts_ + 1:
+					var q := w0.lerp(w1, float(k) / parts_) + back * 0.5
+					fine.rod(Vector3(q.x, z + 1.07, q.y), Vector3(q.x, z + 1.07 + high, q.y), 0.02, STEEL)
+			StadiumMesh.solid_wall(solid, w0, w1, z, z + (1.07 if bench else 1.07 + high), z, z + (1.07 if bench else 1.07 + high))
+			if wide > 5.0:
+				# Everybody advertises: themselves.
+				for k in maxi(1, floori(wide / 5.5)):
+					var q := w0.lerp(w1, (k + 0.5) / maxi(1, floori(wide / 5.5)))
+					show([NAME, WORD][ads % 2], facing(q, z, n), 0.0, 0.62, 0.012, 2.6)
+					ads += 1
+	for way_: float in [-1.0, 1.0]:
+		_goal(f, way_, 1.83, 1.22, 1.0, 3.35)
+	# The benches of both teams, and across from them the one of shame.
+	for q: Array in [[-9.6, 1.0, 4.4], [9.6, 1.0, 4.4], [-3.4, -1.0, 1.6], [3.4, -1.0, 1.6]]:
+		var p := from_field(f, q[0], float(q[1]) * (b + 1.0))
+		if absf(base_at(p) - z) > 0.05:
+			continue
+		var g := facing(p, z, (from_field(f, q[0], 0.0) - p).normalized())
+		fine.at = g
+		var h: float = q[2]
+		fine.box(-h, h, 0.38, 0.46, -0.30, 0.05, Color(0.62, 0.48, 0.30, S.F_WOOD / 255.0))
+		for x: float in [-h + 0.2, 0.0, h - 0.2]:
+			fine.box(x - 0.04, x + 0.04, 0.0, 0.38, -0.25, 0.0, STEEL, M.ALL & ~M.BOTTOM, M.PLAIN)
+		_box_solid(g, -h, h, 0.0, 0.46, -0.30, 0.05)
+		if float(q[1]) > 0.0:
+			for x in 5:
+				fine.rod(Vector3(lerpf(-h + 0.3, h - 0.3, x / 4.0), 0.47, 0.0), Vector3(lerpf(-h + 0.3, h - 0.3, x / 4.0) + 0.05, 1.55, 0.35), 0.018, Color(0.75, 0.62, 0.42, PLAIN) if x % 2 == 0 else BLACK)
+	fine.at = Transform3D.IDENTITY
+
+
+func _glass(a: Vector2, b: Vector2, y0: float, y1: float) -> void:
+	var n := (b - a).normalized().orthogonal()
+	var w := a.distance_to(b)
+	panes.add([Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y)], Vector3(n.x, 0, n.y), [Vector2(0, y0), Vector2(w, y0), Vector2(w, y1), Vector2(0, y1)])
+
+
+## A basket at one end of a court, on a stand with wheels.
+func _hoop(f: Dictionary, way_: float) -> void:
+	var z: float = f.z
+	var x := way_ * float(f.l) * 0.5
+	var out := (from_field(f, 0.0, 0.0) - from_field(f, way_, 0.0)).normalized()
+	var p := from_field(f, x + way_ * 2.4, 0.0)
+	var g := facing(p, z, out)
+	rest.at = g
+	# (z of the frame runs onto the court: the board hangs 3.6 m in front of the stand.)
+	rest.box(-0.9, 0.9, 0.05, 0.55, -0.9, 0.9, Color(_team, PLAIN), M.ALL & ~M.BOTTOM, M.PLAIN)
+	rest.box(-0.45, 0.45, 0.55, 1.9, 0.55, 0.9, Color(_team, PLAIN), M.ALL, M.PLAIN)
+	rest.rod(Vector3(0, 0.5, -0.5), Vector3(0, 2.6, 0.5), 0.13, STEEL, 6)
+	rest.rod(Vector3(0, 2.6, 0.5), Vector3(0, 3.35, 3.4), 0.11, STEEL, 6)
+	rest.rod(Vector3(0, 0.6, -0.8), Vector3(0, 2.9, 1.6), 0.05, STEEL, 5)
+	var bz := 3.62
+	for s: float in [-1.0, 1.0]:
+		rest.box(s * 0.915 - 0.025, s * 0.915 + 0.025, 2.90, 3.97, bz - 0.03, bz + 0.02, WHITE, M.ALL, M.PLAIN)
+		rest.box(s * 0.305 - 0.025, s * 0.305 + 0.025, 3.08, 3.53, bz - 0.005, bz + 0.012, WHITE, M.ALL, M.PLAIN)
+		rest.rod(Vector3(0, 3.0, 2.6), Vector3(s * 0.7, 3.2, bz - 0.03), 0.03, STEEL)
+	for y: float in [2.90, 3.94]:
+		rest.box(-0.94, 0.94, y, y + 0.05, bz - 0.03, bz + 0.02, WHITE, M.ALL, M.PLAIN)
+	for y: float in [3.05, 3.50]:
+		rest.box(-0.33, 0.33, y, y + 0.05, bz - 0.005, bz + 0.012, WHITE, M.ALL, M.PLAIN)
+	rest.box(-0.94, 0.94, 2.82, 2.90, bz - 0.05, bz + 0.05, Color(_team, PLAIN), M.ALL, M.PLAIN)
+	var a := g * Vector3(-0.9, 0, bz)
+	var b := g * Vector3(0.9, 0, bz)
+	_glass(Vector2(a.x, a.z), Vector2(b.x, b.z), z + 2.95, z + 3.94)
+	# The rim, and its net.
+	var c := Vector3(0, 3.05, bz + 0.38)
+	var orange := Color(0.93, 0.36, 0.08, PLAIN)
+	for k in 10:
+		var g0 := TAU * k / 10.0
+		var g1 := TAU * (k + 1) / 10.0
+		var d0 := Vector3(cos(g0), 0, sin(g0))
+		var d1 := Vector3(cos(g1), 0, sin(g1))
+		rest.rod(c + d0 * 0.23, c + d1 * 0.23, 0.016, orange, 4)
+		_net(g * (c + d0 * 0.13 - Vector3(0, 0.42, 0)), g * (c + d1 * 0.13 - Vector3(0, 0.42, 0)), g * (c + d1 * 0.23), g * (c + d0 * 0.23), 0.06, 0.004)
+	rest.box(-0.05, 0.05, 3.0, 3.06, bz, bz + 0.16, orange, M.ALL, M.PLAIN)
+	rest.at = Transform3D.IDENTITY
+	_box_solid(g, -0.9, 0.9, 0.0, 1.9, -0.9, 0.9)
+
+
+func _volley_net(f: Dictionary) -> void:
+	var z: float = f.z
+	var a := from_field(f, 0.0, -float(f.w) * 0.5 - 0.9)
+	var b := from_field(f, 0.0, float(f.w) * 0.5 + 0.9)
+	for p: Vector2 in [a, b]:
+		_rod(Vector3(p.x, z, p.y), Vector3(p.x, z + 2.5, p.y), 0.05, STEEL, 6)
+		rest.at = Transform3D(Basis(), Vector3(p.x, z, p.y))
+		rest.box(-0.14, 0.14, 0.0, 1.8, -0.14, 0.14, Color(_team, PLAIN), M.ALL & ~M.BOTTOM, M.PLAIN)
+		rest.at = Transform3D.IDENTITY
+		_pole_solid(p, z, 2.5, 0.14)
+	var low := Vector3(0, z + 1.43, 0)
+	var up := Vector3(0, z + 2.38, 0)
+	var p0 := Vector3(a.x, 0, a.y)
+	var p1 := Vector3(b.x, 0, b.y)
+	_net(p0 + low, p1 + low, p1 + up, p0 + up, 0.10, 0.004, Color(0.14, 0.14, 0.15))
+	for y: float in [2.35, 1.43]:
+		_rod(p0 + Vector3(0, z + y, 0), p1 + Vector3(0, z + y, 0), 0.03, WHITE)
+
+
+## The table where they keep the score, and chairs for both teams.
+func _court_side(f: Dictionary) -> void:
+	var z: float = f.z
+	var y := float(f.w) * 0.5 + 1.3
+	var c := from_field(f, 0.0, y)
+	if absf(base_at(c) - z) > 0.05:
+		return
+	var g := facing(c, z, (from_field(f, 0.0, 0.0) - c).normalized())
+	fine.at = g
+	rest.at = g
+	rest.box(-2.6, 2.6, 0.0, 0.76, -0.3, 0.3, Color(_team, PLAIN), M.ALL & ~M.BOTTOM, M.PLAIN)
+	rest.box(-2.65, 2.65, 0.76, 0.80, -0.36, 0.34, Color(0.88, 0.88, 0.86, PLAIN), M.ALL, M.PLAIN)
+	for x: float in [-1.4, 0.2, 1.5]:
+		fine.box(x - 0.24, x + 0.24, 0.80, 1.12, -0.10, -0.06, BLACK, M.ALL, M.PLAIN)
+		fine.box(x - 0.22, x + 0.22, 0.80, 0.82, -0.30, -0.12, BLACK, M.ALL, M.PLAIN)
+	_box_solid(g, -2.6, 2.6, 0.0, 0.8, -0.36, 0.34)
+	rest.at = Transform3D.IDENTITY
+	show(WORD, g, 0.0, 0.40, 0.31, 2.6)
+	var seat := Color(_other if _other.v < 0.9 or _other.s > 0.2 else _team, PLAIN)
+	for side: float in [-1.0, 1.0]:
+		for k in 7:
+			var x := side * (3.6 + k * 0.66)
+			if absf(x) > float(f.l) * 0.5 - 0.5:
+				break
+			fine.box(x - 0.23, x + 0.23, 0.42, 0.47, -0.25, 0.22, seat, M.ALL, M.PLAIN)
+			fine.box(x - 0.23, x + 0.23, 0.50, 0.88, -0.28, -0.24, seat, M.ALL, M.PLAIN)
+			for s: float in [-0.2, 0.2]:
+				fine.box(x + s - 0.015, x + s + 0.015, 0.0, 0.88, -0.27, -0.24, STEEL, M.ALL & ~M.BOTTOM, M.PLAIN)
+				fine.box(x + s - 0.015, x + s + 0.015, 0.0, 0.42, 0.17, 0.20, STEEL, M.ALL & ~M.BOTTOM, M.PLAIN)
+			_box_solid(g, x - 0.23, x + 0.23, 0.0, 0.47, -0.25, 0.22)
+	fine.at = Transform3D.IDENTITY
 
 
 # ------------------------------------------------------------------ ballparks
@@ -727,8 +968,9 @@ func _light(l: Array) -> void:
 	_pole_solid(p, z, high, r)
 
 
-## A press box on the last rows: walls, a long window toward the field, a door and a stair at one end.
-func _press_box(b: Dictionary) -> void:
+## A press box behind the last rows: walls, a long window toward the field, and in it the door, with a bridge from the seats.
+## What is inside: StadiumBuilder.
+func _press_box(b: Dictionary, door: Dictionary) -> void:
 	var p := Stadium.local(v, _k, b.p)
 	var z: float = b.z
 	var high := float(b.n) * 3.2
@@ -745,11 +987,28 @@ func _press_box(b: Dictionary) -> void:
 		for n in int(b.n):
 			var y := n * 3.2
 			if q == 0:
-				rest.box(-half, half, y - 0.25, y + 0.95, -0.2, 0.0, Color(_team, S.METAL_PANEL / 255.0))
+				var stretches := [[-half, half]]
+				var dx := INF
+				if n == 0 and not door.is_empty():
+					dx = (float(door.at) - half) * signf(g.basis.x.dot(Vector3(c.x - a.x, 0, c.y - a.y)))
+					stretches = [[-half, dx - 0.55], [dx + 0.55, half]]
+				for s: Array in stretches:
+					rest.box(s[0], s[1], y - 0.25, y + 0.95, -0.2, 0.0, Color(_team, S.METAL_PANEL / 255.0))
+					var p0 := g * Vector3(s[0], 0, -0.1)
+					var p1 := g * Vector3(s[1], 0, -0.1)
+					_glass(Vector2(p0.x, p0.z), Vector2(p1.x, p1.z), z + y + 0.95, z + y + 2.55)
+				if dx < INF:
+					rest.box(dx - 0.55, dx + 0.55, y - 0.25, y, -0.2, 0.0, Color(_team, S.METAL_PANEL / 255.0))
+					rest.box(dx - 0.55, dx + 0.55, y + 2.2, y + 2.55, -0.18, -0.02, Color(_team, PLAIN), M.ALL, M.PLAIN)
+					for e: float in [-0.55, 0.5]:
+						rest.box(dx + e, dx + e + 0.05, y, y + 2.55, -0.18, -0.02, Color(_team, PLAIN), M.ALL, M.PLAIN)
+					_bridge(g, dx, door, z)
 				rest.box(-half, half, y + 2.55, y + 3.0, -0.2, 0.0, wall_)
 				var many := maxi(2, roundi(half * 2.0 / 2.6))
 				for k in many + 1:
 					var x := clampf(lerpf(-half, half, float(k) / many), -half + 0.06, half - 0.06)
+					if absf(x - dx) < 0.62:
+						continue
 					rest.box(x - 0.06, x + 0.06, y + 0.95, y + 2.55, -0.16, -0.04, Color(0.82, 0.82, 0.80, PLAIN), M.ALL, M.PLAIN)
 			else:
 				rest.box(-half, half, y - 0.25, y + 3.0, -0.2, 0.0, wall_)
@@ -761,7 +1020,13 @@ func _press_box(b: Dictionary) -> void:
 			rest.box(-minf(half * 0.8, 4.7), minf(half * 0.8, 4.7), high - 1.2, high + 1.1, -0.1, 0.1, Color(0.12, 0.13, 0.14, PLAIN), M.ALL, M.PLAIN)
 		elif q == 2:
 			show(NAME, g, 0.0, high - 0.75, 0.05, minf(half * 1.7, 14.0))
-		StadiumMesh.solid_wall(solid, a, c, z - 0.25, z + high, z - 0.25, z + high)
+		if q == 0 and not door.is_empty():
+			var e := (c - a).normalized()
+			StadiumMesh.solid_wall(solid, a, a + e * (float(door.at) - 0.55), z - 0.25, z + high, z - 0.25, z + high)
+			StadiumMesh.solid_wall(solid, a + e * (float(door.at) + 0.55), c, z - 0.25, z + high, z - 0.25, z + high)
+			StadiumMesh.solid_wall(solid, a, c, z + 2.2, z + high, z + 2.2, z + high)
+		else:
+			StadiumMesh.solid_wall(solid, a, c, z - 0.25, z + high, z - 0.25, z + high)
 	rest.at = Transform3D.IDENTITY
 	for q in 4:
 		var f := p[q].lerp(mid, 0.12)
@@ -783,6 +1048,37 @@ func _press_box(b: Dictionary) -> void:
 		var o := ((roof[q] + roof[(q + 1) % 4]) * 0.5 - mid).normalized()
 		rest.wall(roof[q], roof[(q + 1) % 4], z + high - 0.12, z + high + 0.15, z + high - 0.12, z + high + 0.15, o, Color(_team, PLAIN), M.PLAIN)
 	StadiumMesh.solid_flat(solid, roof, z + high + 0.15)
+
+
+## From the last row to the door of a press box.
+func _bridge(g: Transform3D, x: float, door: Dictionary, z: float) -> void:
+	var s: Dictionary = v.stands[door.stand]
+	var i: int = door.station
+	var far := maxf(float(door.far), 0.0) + 0.1
+	var y := seat_top(s, i) - z
+	var a := Vector3(x, 0, 0.0)
+	var b := Vector3(x, y, far)
+	var w := Vector3(0.70, 0, 0)
+	rest.face(b - w, b + w, a + w, a - w, Vector3.UP, StadiumStands.PLANK)
+	rest.face(b - w - Vector3(0, 0.14, 0), b + w - Vector3(0, 0.14, 0), a + w - Vector3(0, 0.14, 0), a - w - Vector3(0, 0.14, 0), Vector3.DOWN, StadiumStands.PLANK_RISER)
+	StadiumMesh.solid_quad(solid, g * (a - w - Vector3(0, 0, 0.25)), g * (a + w - Vector3(0, 0, 0.25)), g * (b + w + Vector3(0, 0, 0.3)), g * (b - w + Vector3(0, 0, 0.3)))
+	if far < 0.6:
+		return
+	for side: float in [-1.0, 1.0]:
+		var p := a + w * side
+		var q := b + w * side
+		for h: float in [0.55, 1.05]:
+			rest.rod(p + Vector3(0, h, 0), q + Vector3(0, h, 0), 0.03, STEEL)
+		for k in maxi(1, roundi(far / 1.6)) + 1:
+			var e := p.lerp(q, float(k) / maxi(1, roundi(far / 1.6)))
+			rest.rod(e - Vector3(0, 0.14, 0), e + Vector3(0, 1.05, 0), 0.03, STEEL)
+		StadiumMesh.solid_quad(solid, g * p, g * q, g * (q + Vector3(0, 1.05, 0)), g * (p + Vector3(0, 1.05, 0)))
+		rest.rod(p.lerp(q, 0.5) - Vector3(0, 0.1, 0), p.lerp(q, 0.5) - Vector3(0, z + y - minf(base_at(Vector2((g * p.lerp(q, 0.5)).x, (g * p.lerp(q, 0.5)).z)), z - 0.3) + 0.3, 0), 0.06, STEEL)
+
+
+## The last row of a stand at a station.
+static func seat_top(s: Dictionary, i: int) -> float:
+	return StadiumBuilder.seat_z(s, i, (int(s.n) - 0.5) / float(s.n))
 
 
 ## The stadium's name for those who come: on the back of the largest stand.

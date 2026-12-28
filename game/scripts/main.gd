@@ -800,6 +800,7 @@ func _process(delta: float) -> void:
 
 
 ## Several screenshots in one run: --shots=FILE, each line "out.png lon lat yaw pitch alt". --hud=0 without text.
+## The height "alt" is over the ground, or over the sea when it is written "=alt".
 func _take_screenshots(file: String) -> void:
 	hud.visible = _shot.get("hud", "1") != "0"
 	for line in FileAccess.get_file_as_string(file).split("\n", false):
@@ -812,7 +813,7 @@ func _take_screenshots(file: String) -> void:
 		while streamer.pending_count() > 0:
 			await get_tree().process_frame
 		var g := streamer.height_at(w)
-		player.global_position = streamer.to_scene(w, (200.0 if is_nan(g) else g) + float(a[5]))
+		player.global_position = streamer.to_scene(w, float(a[5].substr(1)) if a[5].begins_with("=") else (200.0 if is_nan(g) else g) + float(a[5]))
 		cover.grow_now()
 		streamer.trees.grow_now()
 		for _round in 2:                  # the rooms, then what stands in them
