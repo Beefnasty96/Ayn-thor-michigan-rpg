@@ -8,6 +8,8 @@ extends Node3D
 
 signal origin_shifted(offset: Vector3)
 
+var laid: Laid                    ## what somebody put down: furniture among it can be searched like any other
+
 const TILE := 1000.0
 const TREE_VIEW := 900.0     ## trees are hidden beyond this distance (meters)
 const SIGN_VIEW := 600.0     ## stop signs and traffic lights
@@ -676,12 +678,12 @@ func interiors_pending() -> int:
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
 func containers_near(at: Vector3, within: float) -> Array:
-	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_outdoors_near(at), at, within) + furniture.containers_near(farms.near(), at, within)
+	return furniture.containers_near(_interiors, at, within) + furniture.containers_near(under.rooms, at, within) + furniture.containers_near(_outdoors_near(at), at, within) + furniture.containers_near(farms.near(), at, within) + (laid.containers_near(at, within) if laid != null else [])
 
 
 ## The small things within reach that can be picked up, and where a line meets furniture as it is drawn. See FurnitureStreamer.
 func things_near(at: Vector3, within: float) -> Array:
-	return furniture.things_near(_interiors, at, within) + furniture.things_near(under.rooms, at, within) + furniture.things_near(_outdoors_near(at), at, within) + furniture.things_near(farms.near(), at, within)
+	return furniture.things_near(_interiors, at, within) + furniture.things_near(under.rooms, at, within) + furniture.things_near(_outdoors_near(at), at, within) + furniture.things_near(farms.near(), at, within) + (laid.things_near(at, within) if laid != null else [])
 
 
 func furniture_at(from: Vector3, to: Vector3) -> Dictionary:
@@ -690,7 +692,22 @@ func furniture_at(from: Vector3, to: Vector3) -> Dictionary:
 		var hit := furniture.surface(all, from, to)
 		if not hit.is_empty() and (best.is_empty() or from.distance_squared_to(hit.position) < from.distance_squared_to(best.position)):
 			best = hit
+	var moved := laid.surface(from, to) if laid != null else {}
+	if not moved.is_empty() and (best.is_empty() or from.distance_squared_to(moved.position) < from.distance_squared_to(best.position)):
+		return moved
 	return best
+
+
+## The pieces of furniture a point is in, also those somebody moved: [[Transform3D of the left back corner, size], ...]
+func pieces_at(p: Vector3) -> Array:
+	var out := []
+	for all: Dictionary in [_interiors, under.rooms, farms.near()]:
+		out.append_array(furniture.pieces_at(all, p))
+	if laid != null:
+		for e: Array in laid.pieces_near(p, 0.0):
+			if AABB(Vector3.ZERO, e[0].it.made.s).has_point((e[1] as Transform3D).affine_inverse() * p):
+				out.append([e[1], e[0].it.made.s])
+	return out
 
 
 ## The tree houses and campsites of the tiles around a place, as FurnitureStreamer has buildings.

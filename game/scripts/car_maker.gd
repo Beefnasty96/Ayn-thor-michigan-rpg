@@ -975,7 +975,7 @@ func write(text: String, to: Transform3D, tall: float, mat: int, col: Color, mos
 
 
 func bed_floor() -> float:
-	return maxf(low + 0.22, float(s.r) * 1.75)
+	return CarCatalog.bed_floor(s)
 
 
 func _bed() -> void:

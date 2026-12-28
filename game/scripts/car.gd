@@ -205,7 +205,48 @@ static func shapes_of(kind: String) -> Array:
 				Vector3(side * (w - 0.22), float(s.high) - 0.02, float(s.s_roof) - l), Vector3(side * (w - 0.22), float(s.high) - 0.02, float(s.s_back) - l)])
 		cabin.points = p
 		_shapes[kind] = [body, cabin]
+		if s.form == "pickup":
+			_shapes[kind] = [_front(s, w, low), cabin] + _bed_shapes(kind)
 	return _shapes[kind]
+
+
+## The body of a pickup from the bumper to the end of the cab.
+static func _front(s: Dictionary, w: float, low: float) -> ConvexPolygonShape3D:
+	var l: float = float(s.long) * 0.5
+	var p := PackedVector3Array()
+	for side: float in [-1.0, 1.0]:
+		p.append_array([Vector3(side * (w - 0.05), low, -l + float(s.axle) - 0.1), Vector3(side * (w - 0.05), low, float(s.s_glass) - l), Vector3(side * (w - 0.08), low + 0.18, -l),
+			Vector3(side * w, low + 0.25, -l + 0.4), Vector3(side * w, low + 0.25, float(s.s_glass) - l), Vector3(side * (w - 0.10), s.nose, -l + 0.05),
+			Vector3(side * (w - 0.06), s.cowl, float(s.s_cowl) - l), Vector3(side * (w - 0.06), s.deck, float(s.s_glass) - l)])
+	var out := ConvexPolygonShape3D.new()
+	out.points = p
+	return out
+
+
+## The bed of a pickup: a floor, walls, a tailgate and the boxes over the wheels, so that there is room in it.
+static func _bed_shapes(kind: String) -> Array:
+	var s := CarCatalog.shape(kind)
+	var l: float = float(s.long) * 0.5
+	var w: float = float(s.wide) * 0.5 - 0.03
+	var room := CarCatalog.hold(kind)
+	var f := room.position.y
+	var from := float(s.s_glass) - l
+	var low := float(s.low) + 0.07
+	var rail := minf(s.deck, s.tail)
+	var axle := float(s.axle) + float(s.base) - l
+	var boxes := [AABB(Vector3(-w, low + 0.18, from), Vector3(w * 2.0, f - low - 0.18, l - from)), AABB(Vector3(-w + 0.05, low, from), Vector3(w * 2.0 - 0.1, 0.18, l - 0.75 - from)),
+		AABB(Vector3(-w, f, room.end.z), Vector3(w * 2.0, rail - f, l - room.end.z))]
+	for side: float in [-1.0, 1.0]:
+		var inner := room.end.x
+		boxes.append(AABB(Vector3(minf(side * inner, side * w), f, from), Vector3(w - inner, rail - f, l - from)))
+		boxes.append(AABB(Vector3(minf(side * inner, side * (inner - 0.20)), f, axle - 0.42), Vector3(0.20, 0.20, 0.84)))
+	return boxes.map(func(b: AABB) -> ConvexPolygonShape3D:
+		var out := ConvexPolygonShape3D.new()
+		var p := PackedVector3Array()
+		for q in 8:
+			p.append(b.get_endpoint(q))
+		out.points = p
+		return out)
 
 
 ## The wheels, for bullets only: the body stands clear of the ground without them.

@@ -22,6 +22,8 @@ func setup(world_: WorldStreamer, cars_: Cars, carry_: Carry) -> void:
 	laid.name = "Laid"
 	add_child(laid)
 	laid.setup(world, carry.player)
+	laid.stash = self
+	world.laid = laid
 	world.furniture.gone = gone
 	world.furniture.less = less
 
@@ -78,6 +80,8 @@ func changed(c: Dictionary) -> void:
 	if c.has("items"):
 		return                               # a car: CarMenu knows
 	touched[c.key] = true
+	if c.has("owner"):
+		weigh(c.owner)
 	if not c.has("goods") or not full.has(c.key):
 		return
 	var have := {}
@@ -153,3 +157,118 @@ static func _thing_key(house: String, t: Dictionary) -> String:
 func put_down(it: Dictionary, feet: Vector3) -> void:
 	carry.sync()
 	laid.drop(it, feet, carry.player.rotation.y)
+
+
+# ------------------------------------------------------------------ moving furniture
+
+## Adds up what is in a moved piece of furniture. What it stands on (a truck) feels it.
+func weigh(it: Dictionary) -> void:
+	var sum := 0.0
+	for key: String in contents:
+		if key.begins_with(String(it.f) + "/"):
+			sum += Items.weight_of(contents[key])
+	it["inside"] = sum
+	laid.heavier(it)
+
+
+## A name for a piece of furniture nobody has moved before.
+func _name() -> String:
+	_named += 1
+	return "f%d_%d" % [int(Time.get_unix_time_from_system() * 10.0), _named]
+
+
+var _named := 0
+
+
+## What a piece of furniture in a building weighs with all that is in it.
+func weight_of_piece(hit: Dictionary) -> float:
+	var m: Dictionary = (hit.props as Props).made[hit.piece]
+	var sum := FurnitureCatalog.heft(FurnitureCatalog.design(m.d), m.s)
+	for c: Dictionary in _containers_of(hit):
+		sum += Items.weight_of(of(c))
+	return sum
+
+
+func _containers_of(hit: Dictionary) -> Array:
+	return (hit.home.get("containers", []) as Array).filter(func(c): return int(c.piece) == int(hit.piece) and c.has("props") and (c.props as WeakRef).get_ref() == hit.props)
+
+
+## Takes a piece of furniture out of the building it was made in, for good, with everything in it. hit: from WorldStreamer.furniture_at().
+## Returns it as an item. What stood on it stands on the floor now.
+func take_piece(hit: Dictionary) -> Dictionary:
+	var props: Props = hit.props
+	var m: Dictionary = props.made[hit.piece]
+	var it := {"id": m.d, "f": _name(), "made": {"d": m.d, "s": m.s, "l": (m.l as Dictionary).duplicate(), "r": m.r}}
+	var house: String = hit.house
+	# What is in it comes along under its new name.
+	var n := 0
+	var mine := _containers_of(hit)
+	for c: Dictionary in mine:
+		var key := "%s/%d" % [it.f, n]
+		contents[key] = of(c)
+		touched[key] = true
+		if full.has(c.key):
+			full[key] = full[c.key]
+			full.erase(c.key)
+		var short := String(c.key).get_slice("/", String(c.key).get_slice_count("/") - 1)
+		if less.has(house) and less[house].has(short):
+			if not less.has(it.f):
+				less[it.f] = {}
+			less[it.f][str(n)] = less[house][short]
+			less[house].erase(short)
+		contents.erase(c.key)
+		touched.erase(c.key)
+		n += 1
+	hit.home["containers"] = (hit.home.containers as Array).filter(func(c): return not mine.any(func(o): return is_same(o, c)))
+	# So do the small things that belong to it, except for those somebody took.
+	var again := SchoolMaker.new()
+	again.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
+	for t in again.things:
+		var new_key := Props.key_of(t)
+		if (m.get("lost", {}) as Dictionary).has(int(t.n)):
+			if not gone.has(it.f):
+				gone[it.f] = {}
+			gone[it.f][new_key] = true
+			continue
+		for was in props.things:
+			if int(was.get("of", -1)) == int(hit.piece) and int(was.n) == int(t.n) and contents.has(_thing_key(house, was)):
+				contents["%s//%s" % [it.f, new_key]] = contents[_thing_key(house, was)]
+				touched["%s//%s" % [it.f, new_key]] = true
+				contents.erase(_thing_key(house, was))
+				touched.erase(_thing_key(house, was))
+	var here: Transform3D = hit.home.node.global_transform * (m.at as Transform3D)
+	_put_off(here, m.s, props, house, int(hit.piece), hit.home.node.global_transform)
+	if not gone.has(house):
+		gone[house] = {}
+	gone[house][Props.piece_key(m)] = true
+	props.take_piece(hit.piece)
+	weigh(it)
+	return it
+
+
+## Whatever stands on a piece of furniture (its left back corner at `here`) goes straight down to where the piece stood.
+func _put_off(here: Transform3D, size: Vector3, props: Props, house: String, piece: int, tile: Transform3D) -> void:
+	var back := here.affine_inverse()
+	var over := AABB(Vector3(0, 0.12, 0), Vector3(size.x, size.y + 0.5, size.z))
+	if props != null:
+		for t in props.things.duplicate():
+			var at: Transform3D = tile * (t.at as Transform3D)
+			var foot: Vector3 = back * (at * Vector3((t.box as AABB).get_center().x, (t.box as AABB).position.y, (t.box as AABB).get_center().z))
+			if int(t.get("of", -1)) != piece and over.has_point(foot) and not Items.info(t.id).get("wall", false):
+				var it := take_thing(t, house)
+				laid.put(it, Transform3D(at.basis.orthonormalized(), here * Vector3(foot.x, 0.0, foot.z)))
+	for e: Array in laid.near(here * (size * 0.5), size.length() * 0.5 + 0.3):
+		var foot: Vector3 = back * (e[1] as Transform3D).origin
+		if over.has_point(foot) and not Items.info(e[0].it.id).get("wall", false):
+			var car: String = e[0].get("car", "")
+			var it := laid.take(e[0])
+			laid.put(it, Transform3D((e[1] as Transform3D).basis, here * Vector3(foot.x, 0.0, foot.z)), car)
+
+
+## Takes up a piece of furniture somebody moved before. r: see Laid.
+func take_moved(r: Dictionary) -> Dictionary:
+	var here := laid.place_of(r) * ItemLooks.foot_of(r.it.made)
+	var it := laid.take(r)
+	_put_off(here, it.made.s, null, "", -1, Transform3D.IDENTITY)
+	weigh(it)
+	return it

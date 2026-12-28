@@ -194,6 +194,22 @@ static func shape(kind: String) -> Dictionary:
 	return SHAPES[ALL[kind].shape]
 
 
+## The free room in the back where things can be put down, in the space of the car: its floor is the floor there. Empty if there is none.
+static func hold(kind: String) -> AABB:
+	var s := shape(kind)
+	if s.form != "pickup":
+		return AABB()
+	var half := float(s.wide) * 0.5 - 0.13                       # as CarMaker._bed()
+	var from := float(s.s_glass) + 0.04
+	var to := float(s.long) - 0.06
+	return AABB(Vector3(-half, bed_floor(s), from - float(s.long) * 0.5), Vector3(half * 2.0, 2.4, to - from))
+
+
+## Height of the floor of a pickup's bed.
+static func bed_floor(s: Dictionary) -> float:
+	return maxf(float(s.low) + 0.22, float(s.r) * 1.75)
+
+
 ## Two, or four?
 static func doors(kind: String) -> int:
 	return 2 if (shape(kind).s_door as Array).size() == 2 else 4

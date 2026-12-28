@@ -1,7 +1,7 @@
 class_name Searcher
 extends CanvasLayer
 ## Searching furniture: look at something that can hold things from close by, and X (E on a keyboard) opens its menu. Nothing has
-## to swing open. Small things that lie about (Props, Laid) are picked up with the same button. The menu also has everything
+## to swing open. Holding the button instead takes the whole piece of furniture into the arms (Placer.lift), and B on a bed is sleep. Small things that lie about (Props, Laid) are picked up with the same button. The menu also has everything
 ## else within reach in it, see LootLists.
 
 signal opened(container: Dictionary)
@@ -11,6 +11,7 @@ signal took(it: Dictionary)          ## picked up from where it lay
 const AROUND := 2.1              ## what the character screen calls "around you", meters from the player's waist
 const THIN := 0.075              ## small things are at least this big to the aim
 const FAR := 2.3                 ## from the eyes to the thing, in meters
+const HOLD := 0.40               ## seconds on the button until it moves the furniture instead of searching it
 const PAD := 0.10                ## how much bigger than it is a thing is to the aim ...
 const SMALLEST := 0.34           ## ... and at least this big, so that small bins are easy to hit
 const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "dining": "Dining room", "office": "Spare room",
@@ -46,6 +47,9 @@ var _timer := 0.0
 var stash: Stash                 ## what is in all of them, and what lies about; without it they are all empty
 var lists: LootLists
 var placer: Placer
+var sleeper: Sleeper
+var piece := {}                  ## the piece of furniture looked at, see WorldStreamer.furniture_at(), or {}
+var _down := -1.0                ## seconds the button has been down on a piece of furniture, or -1
 var _frame: MeshInstance3D       ## the corners round the thing looked at
 var _empty: Label
 var _refused_left := 0.0
@@ -65,13 +69,47 @@ func _ready() -> void:
 
 ## What to write at the bottom of the screen, "" for nothing.
 func prompt(pad: bool) -> String:
-	if target.is_empty() or not current.is_empty() or (rival != null and rival.wins(distance())):
+	if (target.is_empty() and piece.is_empty()) or not current.is_empty() or (rival != null and rival.wins(distance())):
 		return ""
+	var move := ""
+	if not piece.is_empty() and not target.has("it"):
+		move = "%sHold %s   Move %s" % ["      " if not target.is_empty() else "", "X" if pad else "E", "it" if not target.is_empty() else "the " + _piece_name().to_lower()]
+		if _sleeps():
+			move += "      %s   Sleep" % ("B" if pad else "R")
+	if target.is_empty():
+		return move
 	var what: String = target.name
 	if what.substr(1, 1) == what.substr(1, 1).to_lower():
 		what = what[0].to_lower() + what.substr(1)
 	var more := "" if not target.has("it") or Items.cap(target.it.id) == 0.0 else "      %s   Look inside" % ("Y" if pad else "I")
-	return "%s   %s %s%s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what, more]
+	return "%s   %s %s%s%s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what, more, move]
+
+
+func _made() -> Dictionary:
+	return piece.laid.it.made if piece.has("laid") else (piece.props as Props).made[piece.piece]
+
+
+func _piece_name() -> String:
+	return String(FurnitureCatalog.design(_made().d).n)
+
+
+## Is it a bed one could lie down on?
+func _sleeps() -> bool:
+	return sleeper != null and FurnitureCatalog.sleeps(FurnitureCatalog.design(_made().d)) and not (_made().l as Dictionary).has("bare")
+
+
+## The piece of furniture in the middle of the view, if somebody could move it.
+func _find_piece(eye: Vector3, dir: Vector3) -> Dictionary:
+	if stash == null or placer == null:
+		return {}
+	var hit := world.furniture_at(eye, eye + dir * FAR)
+	if hit.is_empty() or not (hit.has("laid") or hit.has("home")):
+		return {}
+	var m: Dictionary = hit.laid.it.made if hit.has("laid") else (hit.props as Props).made[hit.piece]
+	var d := FurnitureCatalog.design(m.d)
+	if d.has("item") or (FurnitureCatalog.fixed(d, m.s) != "" and not FurnitureCatalog.sleeps(d)) or not clear(player, hit.position, eye):
+		return {}
+	return hit
 
 
 ## What is looked at, as LootLists.show_around() wants to know it: a piece of furniture, a box or a bag. {} for anything else.
@@ -83,7 +121,9 @@ func looked_at() -> Dictionary:
 
 ## How far away what is looked at is, INF for nothing.
 func distance() -> float:
-	return INF if target.is_empty() else player.eyes().distance_to(target.hit)
+	if target.is_empty():
+		return INF if piece.is_empty() else player.eyes().distance_to(piece.position)
+	return player.eyes().distance_to(target.hit)
 
 
 func is_open() -> bool:
@@ -115,14 +155,37 @@ func _process(delta: float) -> void:
 		_refused_left -= delta
 		if _refused_left <= 0.0:
 			_shown()
+	if _down >= 0.0:
+		_press(delta)
 	_timer -= delta
 	if _timer > 0.0:
 		return
 	_timer = 0.08
 	if is_open():
 		return
-	target = {} if player.vehicle != null or player.flying or player.climbing() or player.placing else find(player.eyes(), -player.camera.global_transform.basis.z)
+	var busy := player.vehicle != null or player.flying or player.climbing() or player.placing
+	target = {} if busy else find(player.eyes(), -player.camera.global_transform.basis.z)
+	piece = {} if busy or target.has("it") else _find_piece(player.eyes(), -player.camera.global_transform.basis.z)
 	_show_frame()
+
+
+## The button is down on furniture: a tap searches it, holding it takes the furniture up.
+func _press(delta: float) -> void:
+	if is_open() or player.process_mode == Node.PROCESS_MODE_DISABLED:
+		_down = -1.0
+		return
+	_down += delta
+	if not Input.is_action_pressed("interact"):
+		_down = -1.0
+		if not target.is_empty() and not target.has("it"):
+			open(target)
+	elif _down >= HOLD:
+		_down = -1.0
+		if not piece.is_empty():
+			var hit := piece
+			piece = {}
+			target = {}
+			placer.lift(hit)
 
 
 ## The container or thing somebody at `eye` looking along `dir` means, or {}. A thing has "it", what it is in the hands.
@@ -279,11 +342,18 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and not target.is_empty() and not (rival != null and rival.wins(distance())):
+	if rival != null and rival.wins(distance()):
+		return
+	if event.is_action_pressed("interact") and not (target.is_empty() and piece.is_empty()):
 		if target.has("it"):
 			pick_up()
-		else:
+		elif piece.is_empty():
 			open(target)
+		else:
+			_down = 0.0
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("reload") and not piece.is_empty() and _sleeps():
+		sleeper.lie_down()
 		get_viewport().set_input_as_handled()
 
 

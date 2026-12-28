@@ -5,6 +5,8 @@ extends RefCounted
 ##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks),
 ##    "holds": the things in it, if it is a box or a bag (ItemKinds.HOLDS), "liq" and "oz": what liquid is in it and how many fluid
 ##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found),
+##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
+##    which Stash knows what is in it, and "inside" how many pounds that is,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
 ## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
@@ -55,11 +57,12 @@ static func info(id: String) -> Dictionary:
 		var d := FurnitureCatalog.design(id)
 		if d.has("item"):
 			return {"n": String(d.n)[0].to_upper() + String(d.n).substr(1), "lb": float(d.item), "piece": true, "wall": d.has("hang")}
+		return {"n": String(d.n)[0].to_upper() + String(d.n).substr(1), "lb": 60.0, "wall": d.has("hang")}
 	return {"n": id.capitalize(), "lb": 1.0}
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or ItemKinds.ALL.has(id) or (FurnitureCatalog.has(id) and FurnitureCatalog.design(id).has("item"))
+	return ALL.has(id) or ItemKinds.ALL.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:
@@ -77,6 +80,8 @@ static func fits_a_class(id: String) -> bool:
 
 ## With everything that is in it.
 static func weight(it: Dictionary) -> float:
+	if it.has("made"):
+		return FurnitureCatalog.heft(FurnitureCatalog.design(it.made.d), it.made.s) + float(it.get("inside", 0.0))
 	var w: Variant = info(it.id).lb
 	var one: float = w[it.get("class", 0)] if w is Array else w
 	var sum := one * int(it.get("n", 1))
@@ -98,6 +103,8 @@ static func weight_of(list: Array) -> float:
 static func title(it: Dictionary) -> String:
 	var what := info(it.id)
 	var n: String = what.n
+	if it.has("made"):
+		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.made.l) + (", no mattress" if it.made.l.has("bare") else "")
 	if what.get("piece", false) and it.has("of"):
 		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.of.l)
 	if fits_a_class(it.id):

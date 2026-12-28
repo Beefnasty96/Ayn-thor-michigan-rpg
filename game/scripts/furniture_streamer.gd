@@ -355,7 +355,8 @@ func things_near(interiors: Dictionary, at: Vector3, within: float) -> Array:
 	return out
 
 
-## Where a line in the scene meets furniture as it is drawn: {"position", "normal"} or {}.
+## Where a line in the scene meets furniture as it is drawn: {"position", "normal", "props", "piece": which of its pieces, "house": key of the
+## building, "home": what WorldStreamer knows of it} or {}.
 func surface(interiors: Dictionary, from: Vector3, to: Vector3) -> Dictionary:
 	var best := {}
 	for key: String in interiors:
@@ -367,8 +368,24 @@ func surface(interiors: Dictionary, from: Vector3, to: Vector3) -> Dictionary:
 		for props: Props in it.props:
 			var hit := props.surface(back * from, back * to)
 			if not hit.is_empty() and (best.is_empty() or from.distance_squared_to(here * (hit.position as Vector3)) < from.distance_squared_to(best.position)):
-				best = {"position": here * (hit.position as Vector3), "normal": here.basis * (hit.normal as Vector3)}
+				best = {"position": here * (hit.position as Vector3), "normal": here.basis * (hit.normal as Vector3), "piece": hit.piece, "props": props, "house": key, "home": it}
 	return best
+
+
+## The pieces of furniture whose box a point is in: [[Transform3D of the left back corner in the scene, size], ...]
+func pieces_at(interiors: Dictionary, p: Vector3) -> Array:
+	var out := []
+	for key: String in interiors:
+		var it: Dictionary = interiors[key]
+		if not it.has("props") or it.node == null or not is_instance_valid(it.node) or not world.is_loaded(it.k):
+			continue
+		var here: Transform3D = it.node.global_transform
+		var q := here.affine_inverse() * p
+		for props: Props in it.props:
+			for m: Dictionary in props.made:
+				if not m.has("gone") and AABB(Vector3.ZERO, m.s).has_point((m.at as Transform3D).affine_inverse() * q):
+					out.append([here * (m.at as Transform3D), m.s])
+	return out
 
 
 ## Wait for everything still running (before the game ends).

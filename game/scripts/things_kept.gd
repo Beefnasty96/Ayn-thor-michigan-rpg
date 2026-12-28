@@ -41,6 +41,12 @@ func save() -> void:
 	var laid := {}
 	for k: Vector2i in stash.laid.list:
 		laid[k] = stash.laid.list[k].map(func(r): return {"it": r.it, "at": r.at, "light": r.light, "lit": r.lit, "home": r.get("home", "")})
+	# A piece of furniture in the hands lies at their feet, if the game ends now.
+	var held: Dictionary = main.placer.held()
+	if not held.is_empty():
+		var w: WorldStreamer = main.streamer
+		var k := w.tile_of(w.to_world(main.player.global_position))
+		laid[k] = laid.get(k, []) + [{"it": held, "at": Transform3D(Basis(Vector3.UP, main.player.rotation.y), w.to_tile(k, main.player.global_position)), "light": "out", "lit": 1.0, "home": ""}]
 	var inside := {}
 	for key: String in stash.touched:
 		inside[key] = stash.contents[key]
@@ -62,6 +68,7 @@ static func _mend(was: Dictionary) -> void:
 	for car: Dictionary in was.cars:
 		lists.append(car.state.get("trunk", []))
 		lists.append(car.state.get("glove", []))
+		lists.append(car.state.get("load", []).map(func(r): return r.it))
 	for list: Array in lists:
 		for it: Dictionary in list:
 			Items.mend(it)
@@ -80,6 +87,7 @@ func _cars() -> Array:
 			it.merge({"w": cars.world.to_world(c.global_position), "y": c.global_position.y, "yaw": c.heading(), "basis": c.global_basis.orthonormalized()}, true)
 		for name_: String in CAR:
 			it.state[name_] = r.state.get(name_)
+		it.state["load"] = r.state.load.map(func(e): return {"it": e.it, "at": e.at, "light": e.light, "lit": e.lit, "car": id})
 		out.append(it)
 	return out
 
@@ -114,6 +122,7 @@ func restore() -> void:
 		for name_: String in CAR:
 			if it.state.has(name_):
 				s.set(name_, it.state[name_])
+		s.load = (it.state.get("load", []) as Array).filter(func(r): return Items.known(r.it.id))
 		s.fuel = minf(s.fuel, s.tank())          # kept before tanks came in three qualities
 		s.touched = true
 		cars.bring_back(it, s)
