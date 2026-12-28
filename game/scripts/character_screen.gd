@@ -1,14 +1,15 @@
 class_name CharacterScreen
 extends CanvasLayer
-## START (K on a keyboard): everything about the player on three pages, health, skills and clothes. L1 and R1 turn them.
+## START (K on a keyboard): everything about the player on four pages, health, skills, things and clothes. L1 and R1 turn them.
 ## The world goes on meanwhile, as in Project Zomboid: whoever bleeds had better be quick.
 ##   D-pad or left stick   up and down      A   choose      B   back      START   close
 ## The clothes are ClothesMenu, which works as it did, only that this opens it and turns its page.
 
-const PAGES := ["Health", "Skills", "Clothes"]
+const PAGES := ["Health", "Skills", "Things", "Clothes"]
 const HEALTH := 0
 const SKILLS := 1
-const CLOTHES := 2
+const THINGS := 2
+const CLOTHES := 3
 const PLAIN := Color(0.93, 0.91, 0.86)
 const DIM := Color(0.70, 0.68, 0.63)
 const GOLD := Color(0.86, 0.70, 0.36)
@@ -21,6 +22,7 @@ var clothes: ClothesMenu
 var page := HEALTH
 var health_page: HealthPage
 var skills_page: SkillsPage
+var things_page: ThingsPage
 var _root: Control
 var _tabs: Array[PanelContainer] = []
 var _panel: PanelContainer
@@ -36,6 +38,7 @@ func setup(survivor_: Survivor, clothes_: ClothesMenu) -> void:
 	clothes = clothes_
 	layer = 7
 	Player._bind("character", [Player._key(KEY_K), Player._btn(JOY_BUTTON_START)])
+	Player._bind("things", [Player._key(KEY_I)])
 	Player._bind("page_before", [Player._key(KEY_Q), Player._btn(JOY_BUTTON_LEFT_SHOULDER)])
 	Player._bind("page_after", [Player._key(KEY_TAB), Player._btn(JOY_BUTTON_RIGHT_SHOULDER)])
 	_build()
@@ -90,6 +93,7 @@ func turn_to(which: int) -> void:
 	_panel.visible = which != CLOTHES
 	health_page.visible = which == HEALTH
 	skills_page.visible = which == SKILLS
+	things_page.visible = which == THINGS
 	for k in PAGES.size():
 		var on := k == page
 		(_tabs[k].get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GOLD if on else Color(0.07, 0.075, 0.08, 0.90)
@@ -99,6 +103,8 @@ func turn_to(which: int) -> void:
 		health_page.start()
 	elif which == SKILLS:
 		skills_page.paint()
+	elif which == THINGS:
+		things_page.start()
 
 
 func _turn(by: int) -> void:
@@ -125,6 +131,8 @@ func _process(delta: float) -> void:
 		if not clothes.is_open():
 			close()
 		return
+	if page == THINGS:
+		return                               # its lists look after that
 	var dir := ""
 	for d in ["menu_up", "menu_down", "menu_left", "menu_right"]:
 		if Input.is_action_pressed(d, true) and (not d in ["menu_left", "menu_right"] or Input.get_action_strength(d) > 0.6):
@@ -161,9 +169,12 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				turn_to(k)
 				return
-	if event.is_action_pressed("character"):
+	if event.is_action_pressed("character") or event.is_action_pressed("things"):
 		get_viewport().set_input_as_handled()
-		close()
+		if event.is_action_pressed("things") and page != THINGS:
+			turn_to(THINGS)
+		else:
+			close()
 	elif event.is_action_pressed("page_before") or event.is_action_pressed("page_after"):
 		get_viewport().set_input_as_handled()
 		_turn(1 if event.is_action_pressed("page_after") else -1)
@@ -174,6 +185,8 @@ func _input(event: InputEvent) -> void:
 				close()
 			elif page == HEALTH:
 				health_page.tap(event.position)
+			elif page == THINGS:
+				things_page.hear(event)
 			else:
 				skills_page.tap(event.position)
 		elif event.is_action_pressed("menu_no"):
@@ -181,12 +194,14 @@ func _input(event: InputEvent) -> void:
 				close()
 		elif event.is_action_pressed("menu_yes") and page == HEALTH:
 			health_page.choose()
+		elif page == THINGS:
+			things_page.hear(event)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("character") and _asleep == 0 and can_open():
+	if (event.is_action_pressed("character") or event.is_action_pressed("things")) and _asleep == 0 and can_open():
 		get_viewport().set_input_as_handled()
-		open()
+		open(THINGS if event.is_action_pressed("things") else -1)
 
 
 # ------------------------------------------------------------------ how it looks
@@ -238,6 +253,12 @@ func _build() -> void:
 	skills_page = SkillsPage.new()
 	skills_page.setup(survivor)
 	_panel.add_child(skills_page)
+	things_page = ThingsPage.new()
+	things_page.setup(survivor)
+	_panel.add_child(things_page)
+	things_page.lists.placing.connect(func(it: Dictionary):
+		close()
+		survivor.main.placer.begin(it))
 
 
 static func box(color: Color, round_ := 5) -> StyleBoxFlat:

@@ -1,12 +1,14 @@
 class_name Searcher
 extends CanvasLayer
-## Searching furniture: look at something that can hold things from close by, and X (E on a
-## keyboard) opens its menu. Nothing has to swing open. For now the menu shows what it is and how
-## much weight it holds; what is in it comes with the inventory.
+## Searching furniture: look at something that can hold things from close by, and X (E on a keyboard) opens its menu. Nothing has
+## to swing open. Small things that lie about (Props, Laid) are picked up with the same button.
 
 signal opened(container: Dictionary)
 signal closed
+signal took(it: Dictionary)          ## picked up from where it lay
 
+const AROUND := 2.1              ## what the character screen calls "around you", meters from the player's waist
+const THIN := 0.075              ## small things are at least this big to the aim
 const FAR := 2.3                 ## from the eyes to the thing, in meters
 const PAD := 0.10                ## how much bigger than it is a thing is to the aim ...
 const SMALLEST := 0.34           ## ... and at least this big, so that small bins are easy to hit
@@ -40,8 +42,10 @@ var _weight: Label
 var _bar: ProgressBar
 var _hint: Label
 var _timer := 0.0
-var stash: Stash                 ## what is in all of them; without it they are all empty
+var stash: Stash                 ## what is in all of them, and what lies about; without it they are all empty
 var lists: LootLists
+var placer: Placer
+var _frame: MeshInstance3D       ## the corners round the thing looked at
 var _empty: Label
 var _refused_left := 0.0
 
@@ -65,7 +69,7 @@ func prompt(pad: bool) -> String:
 	var what: String = target.name
 	if what.substr(1, 1) == what.substr(1, 1).to_lower():
 		what = what[0].to_lower() + what.substr(1)
-	return "%s   Search %s" % ["X" if pad else "E", what]
+	return "%s   %s %s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what]
 
 
 ## How far away what is looked at is, INF for nothing.
@@ -86,6 +90,9 @@ func use_stash(s: Stash) -> void:
 	_empty.queue_free()
 	_menu.custom_minimum_size = Vector2(1010, 600)
 	lists.moved.connect(_weigh)
+	lists.placing.connect(func(it: Dictionary):
+		close()
+		placer.begin(it))
 	lists.refused.connect(func(why: String):
 		_where.text = why
 		_refused_left = 2.5)
@@ -104,36 +111,68 @@ func _process(delta: float) -> void:
 	_timer = 0.08
 	if is_open():
 		return
-	target = {} if player.vehicle != null or player.flying or player.climbing() else find(player.eyes(), -player.camera.global_transform.basis.z)
+	target = {} if player.vehicle != null or player.flying or player.climbing() or player.placing else find(player.eyes(), -player.camera.global_transform.basis.z)
+	_show_frame()
 
 
-## The container somebody at `eye` looking along `dir` means, or {}.
+## The container or thing somebody at `eye` looking along `dir` means, or {}. A thing has "it", what it is in the hands.
 func find(eye: Vector3, dir: Vector3) -> Dictionary:
 	var best := {}
 	var best_at := FAR
-	for e: Array in world.containers_near(eye, FAR) + (stash.near(eye, FAR) if stash != null else []):
+	for e: Array in world.containers_near(eye, FAR):
 		var c: Dictionary = e[0]
 		var there: Transform3D = e[1]
-		var back := there.affine_inverse()
-		var box: AABB = c.box
-		for a in 3:
-			var more := maxf(PAD, (SMALLEST - box.size[a]) * 0.5)
-			box.position[a] -= more
-			box.size[a] += more * 2.0
-		var from := back * eye
-		var to := back * (eye + dir * FAR)
-		var hit: Variant = from if box.has_point(from) else box.intersects_segment(from, to)
-		if hit == null:
+		var hit := _met(eye, dir, there, c.box, PAD, SMALLEST)
+		if hit.is_empty():
 			continue
-		var at := from.distance_to(hit)
 		# Something small on or in front of something big is what you mean.
-		at += minf(c.box.get_volume(), 1.0) * 0.12
+		var at: float = hit.at + minf(c.box.get_volume(), 1.0) * 0.12
 		if at < best_at:
 			best_at = at
-			best = c.merged({"there": there, "hit": there * (hit as Vector3)}, true)
-	if best.is_empty() or _wall_between(eye, best):
+			best = c.merged({"there": there, "hit": hit.p}, true)
+	var behind := best
+	var loose := {}
+	var loose_at := FAR
+	for e: Array in (world.things_near(eye, FAR) if stash != null else []) + (stash.laid.near(eye, FAR) if stash != null else []):
+		var box: AABB = e[0].box if e[0].has("box") else ItemLooks.of(e[0].it).box
+		var hit := _met(eye, dir, e[1], box, 0.004, THIN)
+		if hit.is_empty():
+			continue
+		var at: float = hit.at + (0.04 if hit.beside else 0.0) + minf(box.get_volume(), 0.5) * 0.12
+		if at < loose_at and at < best_at + 0.45:
+			loose_at = at
+			loose = {"e": e, "hit": hit.p, "box": box}
+	if not loose.is_empty():
+		var e: Array = loose.e
+		var out := {"there": e[1], "hit": loose.hit, "box": loose.box}
+		if e.size() > 2:
+			var props: Props = (e[0].props as WeakRef).get_ref()
+			if props != null:
+				out.merge({"it": props.item(e[0]), "thing": e[0], "house": e[2]})
+		else:
+			out.merge({"it": e[0].it, "laid": e[0]})
+		if out.has("it") and clear(player, loose.hit, eye):
+			out["name"] = Items.title(out.it)
+			return out
+	if behind.is_empty() or _wall_between(eye, behind):
 		return {}
-	return best
+	return behind
+
+
+## Where the line from the eye meets a box: {"at": how far, "p": where, "beside": only the room round it} or {}.
+static func _met(eye: Vector3, dir: Vector3, there: Transform3D, box: AABB, pad: float, least: float) -> Dictionary:
+	var back := there.affine_inverse()
+	var from := back * eye
+	var to := back * (eye + dir * FAR)
+	var beside := box.intersects_segment(from, to) == null
+	for a in 3:
+		var more := maxf(pad, (least - box.size[a]) * 0.5)
+		box.position[a] -= more
+		box.size[a] += more * 2.0
+	var hit: Variant = from if box.has_point(from) else box.intersects_segment(from, to)
+	if hit == null:
+		return {}
+	return {"at": from.distance_to(hit), "p": there * (hit as Vector3), "beside": beside}
 
 
 ## Walls hide things. Other furniture in between does too, unless it is right at the thing.
@@ -147,6 +186,74 @@ func _wall_between(eye: Vector3, c: Dictionary) -> bool:
 	if r.is_empty():
 		return false
 	return not (r.collider as Node).is_in_group("furniture") or (r.position as Vector3).distance_to(to) > 0.30
+
+
+## Can somebody reach for a small thing from here? What one bumps into at furniture is a box round all of it, shelves and all, so
+## only what is far behind that counts.
+static func clear(player_: Player, to: Vector3, eye := Vector3.INF) -> bool:
+	if eye == Vector3.INF:
+		eye = player_.eyes()
+	var q := PhysicsRayQueryParameters3D.create(eye, to.move_toward(eye, 0.03), 1, [player_.get_rid()])
+	q.hit_back_faces = true
+	for _k in 3:
+		var r := player_.get_world_3d().direct_space_state.intersect_ray(q)
+		if r.is_empty():
+			return true
+		if not (r.collider as Node).is_in_group("furniture"):
+			return (r.position as Vector3).distance_to(to) < 0.05
+		if (r.position as Vector3).distance_to(to) > 0.75:
+			return false
+		q.exclude = q.exclude + [r.rid]
+	return true
+
+
+## The corners of a box round the thing looked at.
+func _show_frame() -> void:
+	if _frame == null:
+		_frame = MeshInstance3D.new()
+		_frame.mesh = ImmediateMesh.new()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.95, 0.78, 0.85)
+		_frame.material_override = m
+		_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_frame)
+	_frame.visible = target.has("it") and not (rival != null and rival.wins(distance()))
+	if not _frame.visible:
+		return
+	_frame.global_transform = target.there
+	var mesh: ImmediateMesh = _frame.mesh
+	var box := (target.box as AABB).grow(0.008)
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	for q in 8:
+		var p := box.get_endpoint(q)
+		for a in 3:
+			var o := p
+			o[a] = move_toward(p[a], box.get_center()[a], minf(box.size[a] * 0.3, 0.06))
+			mesh.surface_add_vertex(p)
+			mesh.surface_add_vertex(o)
+	mesh.surface_end()
+
+
+## Picks up what is looked at.
+func pick_up() -> void:
+	var it: Dictionary = target.it
+	if not stash.carry.room_for(it):
+		player.said.emit("The %s is too heavy to carry with all the rest." % Items.title(it).to_lower())
+		return
+	if target.has("laid"):
+		it = stash.laid.take(target.laid)
+	else:
+		it = stash.take_thing(target.thing, target.house)
+	target = {}
+	_timer = 0.0
+	if it.is_empty():
+		return
+	stash.carry.take(it)
+	took.emit(it)
+	player.said.emit("You have the %s." % Items.title(it).to_lower())
 
 
 # ------------------------------------------------------------------ the menu
@@ -163,7 +270,10 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not target.is_empty() and not (rival != null and rival.wins(distance())):
-		open(target)
+		if target.has("it"):
+			pick_up()
+		else:
+			open(target)
 		get_viewport().set_input_as_handled()
 
 
@@ -173,10 +283,10 @@ func open(c: Dictionary) -> void:
 	_where.text = _place(c)
 	_bar.max_value = int(c.lb)
 	if lists != null:
-		lists.show_things(stash.of(c), c.lb)
+		lists.show_things(ItemPlace.inside(stash, c))
 	_weigh()
 	var pad := not Input.get_connected_joypads().is_empty()
-	_hint.text = "%s%s   Close" % ["" if lists == null else "A   Take or put back      " if pad else "Enter   Take or put back      ", "X or B" if pad else "E or Esc"]
+	_hint.text = "%s%s   Close" % ["" if lists == null else LootLists.hint(pad) + "      ", "X or B" if pad else "E or Esc"]
 	_menu.visible = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	opened.emit(c)
@@ -193,8 +303,6 @@ func _weigh() -> void:
 
 
 func close() -> void:
-	if stash != null:
-		stash.tidy()
 	current = {}
 	_menu.visible = false
 	player.process_mode = Node.PROCESS_MODE_INHERIT

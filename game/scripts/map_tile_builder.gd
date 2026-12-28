@@ -197,6 +197,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		GasStations.settle(t, occ, plans)
 		var cars := CarSpots.new(t, occ, plans)
 		cars.drives()
+		var front := FrontYards.new(t, occ, plans, cars)
+		front.drives()
 		var edges := StreetEdges.plan(t, occ)
 		var ground := GroundDrape.new(t, normals)
 		ground.leave_out_cellars(occ, plans)
@@ -227,9 +229,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
 		FrontSteps.add(trim, stoops)
-		var wires := PowerLines.add(trim, PowerLines.plan(t, occ, edges), t, looks, plans, occ)
+		var lines := PowerLines.plan(t, occ, edges)
+		var wires := PowerLines.add(trim, lines, t, looks, plans, occ)
 		out["trim"] = trim.done()
 		out.trim["wires"] = wires
+		front.plan(edges, yards, stoops, lines)
+		out["front"] = front.draw(ground)
 		out["mcfatface"] = McFatExterior.build(t, plans, occ)
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
@@ -449,11 +454,16 @@ class Acc:
 const SIDEWALK_W := 1.8      ## on bridges; for the others see StreetEdges
 const CURB_H := 0.13
 const SHOULDER_W := 1.2
-## Surfaces in road.gdshader (UV2.y = 100 * surface + half width).
+## Surfaces in road.gdshader and yard_ground.gdshader (UV2.y = 100 * surface + half width).
 const ASPHALT := 0.0
 const CONCRETE := 100.0
 const DIRT := 200.0
 const PAINT := 300.0         ## crosswalks
+const DRIVE := 400.0         ## poured driveways
+const PAVERS := 500.0
+const BED := 600.0
+const BLACKTOP := 700.0      ## asphalt driveways
+const CRUSHED := 800.0       ## gravel and dirt driveways
 const CONCRETE_CLASSES := ["footway", "sidewalk", "pedestrian", "steps"]
 const DIRT_CLASSES := ["track", "path", "bridleway"]
 const SHOULDER_COLOR := Color(0.44, 0.40, 0.33)
@@ -523,7 +533,7 @@ static func _road_mesh(roads: Array, ground: GroundDrape, edges: Dictionary) -> 
 	var acc := Acc.new()
 	for rd in roads:
 		var cls: String = rd.c
-		if cls.begins_with("water_") or rd.has("br"):
+		if cls.begins_with("water_") or rd.has("br") or rd.has("dw"):          # (driveways: FrontYards)
 			continue
 		var p: Array = rd.p
 		if p.size() < 6:
@@ -788,7 +798,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0) if not b.has("sky") else 0.0)
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
 				if Hospital.is_wing(b):
-					pieces = Hospital.open_links(pieces, plans[bi], q, floor0)
+					pieces = Facade.below_roof(Hospital.open_links(pieces, plans[bi], q, floor0), look)
 				if (b.has("amt") or b.has("vv") or b.has("mall") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
 					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
 					for pc: Array in pieces:

@@ -137,13 +137,20 @@ func _lists() -> Array:
 	var lists := [menu.carry.list]
 	if not car.state.locked:
 		lists.append(car.state.trunk)
-	if menu.searcher.stash != null:
-		for e: Array in menu.searcher.stash.near(car.global_position, car.long * 0.5 + 2.5):
-			lists.append(e[0].items)
+	lists.append(_beside().map(func(e): return e[0].it))
 	return lists
 
 
+## What lies on the ground around the car.
+func _beside() -> Array:
+	return menu.searcher.stash.laid.near(car.global_position, car.long * 0.5 + 2.5) if menu.searcher.stash != null else []
+
+
 func _take_from_lists(it: Dictionary) -> void:
+	for e: Array in _beside():
+		if is_same(e[0].it, it):
+			menu.searcher.stash.laid.take(e[0])
+			return
 	for list: Array in _lists():
 		for have: Dictionary in list:
 			if is_same(have, it):

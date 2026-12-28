@@ -152,6 +152,7 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 	var pipes: Array = t.get("bunkers", []).filter(func(b): return b.has("pipe"))
 	var houses: Array = t.get("tree_houses", [])
 	var camps: Dictionary = t.get("camps", {}).get("keep", {})
+	var yards: Dictionary = t.get("yard_keep", {})
 	var out := {"at": PackedVector3Array(), "model": PackedInt32Array(), "size": PackedFloat32Array(), "own": PackedFloat32Array(), "cells": {}, "by_wall": {}}
 	var buffers := []
 	buffers.resize(CHUNKS * CHUNKS)
@@ -227,6 +228,8 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 			continue
 		if not camps.is_empty() and Campgrounds.crowds(camps, Vector2(u, v), TreeModels.half[k_model] * size):
 			continue
+		if FrontYards.crowded(yards, Vector2(u, v), 0.9 if not info.shrub else 1.3):
+			continue
 		if TreeModels.is_tree(k_model):
 			if ways.has(Vector2i(int(u / WAY), int(v / WAY))) and ways[Vector2i(int(u / WAY), int(v / WAY))].any(func(w): return Vector2(w.x, w.y).distance_to(Vector2(u, v)) < w.z):
 				continue
@@ -238,6 +241,7 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 		if not info.shrub:
 			var cell := Vector2i(int(u / t.s), int(v / t.s))
 			trunks[cell] = trunks.get(cell, []) + [Vector2(u, v)]
+	_planted(t, occ, out, buffers, trunks)
 	if lc.has(GroundPaint.ORCHARD):
 		_orchards(t, region, rng, out, buffers, trunks)
 	var far := []
@@ -246,6 +250,22 @@ static func plant(t: Dictionary, trunks: Dictionary, occ := {}, ways := {}) -> D
 			far.append(_pictures(buffers[q]))
 	out["far"] = far
 	return out
+
+
+## What people have planted along streets and in front of their houses (FrontYards.trees).
+static func _planted(t: Dictionary, occ: Dictionary, out: Dictionary, buffers: Array, trunks: Dictionary) -> void:
+	for a: Array in t.get("planted", []):
+		var p: Vector2 = a[1]
+		var info: Dictionary = TreeModels.species[TreeModels.by_key[a[0]]]
+		var own := YardFences._share(YardFences._hash(t, p, 53), 0)
+		var k: int = (info.open[a[3]] if a[3] < 10 else info.stand[a[3] - 10]) if info.count >= 8 else info.first + int(own * 97.0) % int(info.count)
+		var size := minf(minf(0.90 + 0.2 * own, a[2] / TreeModels.half[k]), a[4] / TreeModels.top[k])
+		if not info.shrub and _reaches_in(occ, p, TreeModels.half[k] * size):
+			out.by_wall[out.at.size()] = true
+		_put(out, buffers, k, Vector3(p.x, MapTileBuilder.height_at(t, p.x, p.y), p.y), size, own)
+		if not info.shrub:
+			var cell := Vector2i(int(p.x / t.s), int(p.y / t.s))
+			trunks[cell] = trunks.get(cell, []) + [p]
 
 
 ## Fruit trees on the rows of their fields (FarmData), one kind to a field.

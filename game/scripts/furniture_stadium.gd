@@ -7,7 +7,7 @@ const DESIGNS := [
 	# ---- those who play
 	{"id": "st_stalls", "n": "locker stalls", "k": "st_stalls", "g": ["stadium"], "w": [2.40, 2.40], "h": [2.10, 2.10], "d": [0.70, 0.70], "lb": 160, "plain": true},
 	{"id": "st_bench", "n": "locker room bench", "k": "st_bench", "g": ["stadium"], "w": [1.80, 2.20], "h": [0.45, 0.45], "d": [0.40, 0.40], "plain": true},
-	{"id": "st_playboard", "n": "playbook board", "k": "st_playboard", "g": ["stadium"], "w": [1.80, 1.80], "h": [1.10, 1.10], "d": [0.05, 0.05], "hang": 0.95, "plain": true},
+	{"id": "st_playboard", "n": "playbook board", "k": "st_playboard", "g": ["stadium"], "w": [1.80, 1.80], "h": [1.10, 1.10], "d": [0.05, 0.05], "hang": 0.95, "plain": true, "item": 18},
 	{"id": "st_cooler", "n": "barrel of Gator Tears", "k": "st_cooler", "g": ["stadium"], "w": [0.62, 0.62], "h": [1.25, 1.25], "d": [0.55, 0.55], "lb": 30, "plain": true},
 	{"id": "st_table", "n": "taping table", "k": "st_table", "g": ["stadium"], "w": [1.95, 1.95], "h": [0.82, 0.82], "d": [0.75, 0.75], "lb": 30, "plain": true},
 	{"id": "st_icebath", "n": "ice bath", "k": "st_icebath", "g": ["stadium"], "w": [1.60, 1.60], "h": [0.80, 0.80], "d": [0.85, 0.85], "plain": true},

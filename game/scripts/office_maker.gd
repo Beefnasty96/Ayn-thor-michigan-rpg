@@ -430,8 +430,10 @@ func _frontdesk() -> void:
 
 ## A pile of paper.
 func _pile(x0: float, x1: float, y: float, z0: float, z1: float, h: float, col := PAPER) -> void:
+	thing("paper_pile")
 	box(x0, x1, y, y + h, z0, z1, Color(col, K.PAPER_EDGES / 255.0) if h > 0.012 else col, SIDES)
 	flat(x0, x1, z0, z1, y + h, col)
+	done()
 
 
 # ------------------------------------------------------------------ partitions
@@ -963,6 +965,10 @@ func _vending() -> void:
 	box(0, _w, 0.07, _h, 0, z, c, ALL & ~FRONT)
 	soft(0, _w, 0.07, _h, z, _dp, 0.012, c)
 	var px := _w * 0.76          # the column with the coin slot
+	if type in ["snacks", "combo"]:
+		holds("snacks", 36 if type == "snacks" else 20)
+	if type in ["drinks", "combo"]:
+		holds("soda", 30 if type == "drinks" else 16)
 	match type:
 		"snacks", "combo":
 			var y0 := _h * (0.28 if type == "snacks" else 0.44)
@@ -1012,7 +1018,9 @@ func _cooler() -> void:
 		box(x - 0.014, x + 0.014, y1 * 0.80, y1 * 0.86, _dp, _dp + 0.045, St.colour("blue_plastic") if q == 0 else St.colour("red_plastic"))
 	if _opt("bottle", true):
 		var b := Color(0.46, 0.66, 0.82, K.ENAMEL / 255.0)
+		thing("water_bottle")
 		turned(_w * 0.5, _dp * 0.5, [Vector2(0.05, y1 - 0.01), Vector2(0.055, y1 + 0.03), Vector2(0.125, y1 + 0.09), Vector2(0.135, y1 + 0.12), Vector2(0.128, y1 + 0.16), Vector2(0.135, y1 + 0.20), Vector2(0.135, _h - 0.03), Vector2(0.11, _h), Vector2(0, _h)], 16, b)
+		done()
 
 
 ## Racks of computer equipment.
@@ -1186,11 +1194,13 @@ func _covers(x0: float, x1: float, y: float, h: float, z: float) -> void:
 		var w := minf(0.215 * n, x1 - x)
 		if rng.randf() < 0.88:
 			var from := 0.225 * (rng.randi() % 4)
+			var since := _b.v.size()
 			var s := shift
 			shift = Vector2.ZERO
 			quad(Vector3(x, y, z), Vector3(x + w - 0.01, y, z), Vector3(x + w - 0.01, y + h, z), Vector3(x, y + h, z), Vector3.BACK, print_of(K.MAGAZINES),
 				Vector2(from, 0), Vector2(from + 0.225 * n, 0), Vector2(from + 0.225 * n, 0.299), Vector2(from, 0.299))
 			shift = s
+			goods("magazines", since, x, x + w - 0.01, n * 3, 0.225 * n / (w - 0.01))
 		x += w
 
 
@@ -1324,9 +1334,11 @@ func _deskset() -> void:
 		"meeting":
 			# A phone for the whole table, and what people left.
 			var o := Vector2(_w * 0.5, _dp * 0.5)
+			thing("conference_phone")
 			for q in 3:
 				inside(Transform3D(Basis(Vector3.UP, TAU * q / 3.0), Vector3(o.x, 0, o.y)), func():
 					soft(-0.045, 0.045, 0.004, 0.035, -0.01, 0.14, 0.012, BLACK))
+			done()
 			for q in rng.randi_range(2, 5):
 				var x := rng.randf_range(0.15, _w - 0.15)
 				var z := _dp * (0.20 if q % 2 == 0 else 0.80)
@@ -1349,16 +1361,23 @@ func _deskset() -> void:
 				match rng.randi() % 3:
 					0: _mug(x, z)
 					1: _sheet(x, z, rng.randf_range(-1.5, 1.5))
-					_: turned(x, z, [Vector2(0.028, 0), Vector2(0.034, 0.10), Vector2(0.030, 0.10), Vector2(0.0, 0.03)], 10, PAPER)
+					_:
+						thing("paper_cup")
+						turned(x, z, [Vector2(0.028, 0), Vector2(0.034, 0.10), Vector2(0.030, 0.10), Vector2(0.0, 0.03)], 10, PAPER)
+						done()
 			return
 		"exec":
+			thing("desk_blotter")
 			print_top(mid - 0.28, mid + 0.28, z1 - 0.46, z1 - 0.06, 0.003, print_of(K.PAPERS)) if rng.randf() < 0.5 else flat(mid - 0.28, mid + 0.28, z1 - 0.46, z1 - 0.06, 0.003, Color(0.16, 0.24, 0.19, K.LEATHER / 255.0))
+			done()
 			spots.append([mid - 0.28, mid + 0.28])
 			if _w > 1.1:
 				_banker_lamp(mid - 0.45, 0.16)
 				spots.append([mid - 0.58, mid - 0.30])
 			_pens(mid + 0.10, 0.10)
+			thing("name_plate")
 			box(mid - 0.14, mid + 0.06, 0, 0.045, 0.05, 0.075, St.BRASS)
+			done()
 		_:
 			var typed := old and rng.randf() < 0.35
 			if typed:
@@ -1397,42 +1416,65 @@ func _deskset() -> void:
 				"pens": _pens(x, minf(z, 0.2))
 				"mug": _mug(x, z)
 				"sheet": _sheet(x, maxf(z, 0.18), rng.randf_range(-0.4, 0.4))
-				"books": _goods("books" if rng.randf() < 0.5 else "binders", x - 0.09, x + 0.09, 0.0, 0.3, 0.0, 0.26)
+				"books":
+					var bound := "books" if rng.randf() < 0.5 else "binders"
+					thing("few_" + bound)
+					_goods(bound, x - 0.09, x + 0.09, 0.0, 0.3, 0.0, 0.26)
+					done()
 				"photo":
+					thing("framed_photo")
 					inside(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.4, 0.4)) * Basis(Vector3.RIGHT, -0.25), Vector3(x, 0.004, 0.14)), func():
 						box(-0.075, 0.075, 0, 0.19, -0.01, 0.0, _l.metal)
 						print_front(-0.062, 0.062, 0.013, 0.177, 0.001, print_of(St.pick(rng, [K.FAMILY, K.FAMILY, K.DRAWING, K.LANDSCAPE]))))
+					done()
 				"calculator":
+					thing("calculator")
 					inside(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(x, 0.022, z - 0.05)), func():
 						soft(-0.055, 0.055, -0.016, 0.004, 0, 0.16, 0.004, St.colour("grey_plastic"))
 						print_top(-0.048, 0.048, 0.05, 0.155, 0.0046, Color(0.4, 0.4, 0.4, K.KEYBOARD / 255.0))
 						flat(-0.048, 0.048, 0.01, 0.04, 0.0046, Color(0.52, 0.60, 0.46, K.PLASTIC / 255.0)))
+					done()
 				"pad": _pad(x, z)
-				"stapler": soft(x - 0.02, x + 0.02, 0, 0.05, z - 0.07, z + 0.07, 0.012, St.colour(St.pick(rng, ["black_plastic", "red_plastic", "grey_plastic"])))
+				"stapler":
+					thing("stapler")
+					soft(x - 0.02, x + 0.02, 0, 0.05, z - 0.07, z + 0.07, 0.012, St.colour(St.pick(rng, ["black_plastic", "red_plastic", "grey_plastic"])))
+					done()
 				"plant":
+					thing("small_plant")
 					turned(x, 0.12, [Vector2(0.035, 0), Vector2(0.05, 0.08), Vector2(0.045, 0.08)], 10, St.colour(St.pick(rng, ["coral", "white", "charcoal"])))
 					turned(x, 0.12, [Vector2(0.04, 0.075), Vector2(0.055, 0.13), Vector2(0.03, 0.17), Vector2(0, 0.18)], 8, Color(0.30, 0.44, 0.26, K.KNIT / 255.0))
+					done()
 				"lamp": _arm_lamp(x, 0.10)
 				"files":
+					thing("file_folders")
 					for q in rng.randi_range(2, 5):
 						box(x - 0.13 + 0.004 * (q % 3), x + 0.12 + 0.004 * (q % 2), q * 0.012, q * 0.012 + 0.011, z - 0.10, z + 0.09, Color(0.84, 0.74, 0.52, K.PAINT / 255.0))
+					done()
 				"notes":
 					var y: Color = St.pick(rng, [Color(0.96, 0.88, 0.40), Color(0.95, 0.62, 0.68), Color(0.60, 0.82, 0.90)])
+					thing("sticky_notes")
 					box(x - 0.038, x + 0.038, 0, 0.014, z - 0.038, z + 0.038, Color(y, K.PAINT / 255.0))
-				"clips": turned(x, z, [Vector2(0.03, 0), Vector2(0.036, 0.03), Vector2(0.03, 0.03), Vector2(0, 0.015)], 10, BLACK)
+					done()
+				"clips":
+					thing("paper_clips")
+					turned(x, z, [Vector2(0.03, 0), Vector2(0.036, 0.03), Vector2(0.03, 0.03), Vector2(0, 0.015)], 10, BLACK)
+					done()
 			break
 
 
 func _monitor(x: float, z: float, w: float, slim: bool, turn := 0.0) -> void:
+	thing("monitor")
 	var h := w * 0.60
 	inside(Transform3D(Basis(Vector3.UP, turn), Vector3(x, 0, z + 0.04)), func():
 		soft(-0.11, 0.11, 0, 0.012, -0.04, 0.12, 0.004, BLACK)
 		box(-0.022, 0.022, 0.01, 0.16, 0.0, 0.025, BLACK, SIDES)
 		soft(-w * 0.5, w * 0.5, 0.11, 0.11 + h, 0.025, 0.055 if slim else 0.065, 0.005, BLACK)
 		front(-w * 0.5 + 0.012, w * 0.5 - 0.012, 0.126, 0.11 + h - 0.012, 0.056 if slim else 0.066, SCREEN))
+	done()
 
 
 func _tube_screen(x: float, z: float) -> void:
+	thing("old_computer")
 	var c := St.colour("beige_plastic")
 	inside(Transform3D(Basis.IDENTITY, Vector3(x, 0, z)), func():
 		if rng.randf() < 0.6:
@@ -1444,26 +1486,34 @@ func _tube_screen(x: float, z: float) -> void:
 		soft(-0.19, 0.19, 0.125, 0.45, 0.20, 0.38, 0.018, c)
 		soft(-0.14, 0.14, 0.15, 0.40, 0.0, 0.21, 0.05, c.darkened(0.08))
 		soft(-0.155, 0.155, 0.165, 0.415, 0.372, 0.388, 0.03, Color(0.10, 0.13, 0.12, K.ENAMEL / 255.0)))
+	done()
 
 
 func _keys(x: float, z: float) -> void:
 	var c := St.colour(St.pick(rng, ["black_plastic", "black_plastic", "beige_plastic", "grey_plastic"]))
+	thing("keyboard")
 	inside(Transform3D(Basis(Vector3.RIGHT, 0.06), Vector3(x, 0.012, z)), func():
 		soft(-0.22, 0.22, -0.010, 0.010, 0.0, 0.15, 0.004, c)
 		print_top(-0.212, 0.212, 0.008, 0.142, 0.0106, Color(c.lightened(0.05), K.KEYBOARD / 255.0)))
+	done()
+	thing("mouse")
 	soft(x + 0.27, x + 0.33, 0, 0.03, z + 0.02, z + 0.12, 0.014, c)
+	done()
 
 
 func _laptop(x: float, z: float) -> void:
+	thing("laptop")
 	var c := St.colour(St.pick(rng, ["silver_steel", "black_plastic", "grey_plastic"]))
 	soft(x - 0.17, x + 0.17, 0, 0.018, z, z + 0.24, 0.004, c)
 	print_top(x - 0.15, x + 0.15, z + 0.02, z + 0.13, 0.0186, Color(0.15, 0.15, 0.16, K.KEYBOARD / 255.0))
 	inside(Transform3D(Basis(Vector3.RIGHT, -0.30), Vector3(x, 0.014, z + 0.006)), func():
 		box(-0.17, 0.17, 0, 0.23, -0.010, 0.0, c)
 		front(-0.16, 0.16, 0.012, 0.22, 0.0008, SCREEN))
+	done()
 
 
 func _typewriter(x: float, z: float) -> void:
+	thing("typewriter")
 	var c := St.colour(St.pick(rng, ["black_steel", "mist_steel", "beige_plastic", "blue_plastic", "red_plastic"]))
 	inside(Transform3D(Basis.IDENTITY, Vector3(x, 0, z)), func():
 		soft(-0.19, 0.19, 0.01, 0.10, 0.0, 0.34, 0.02, c)
@@ -1471,30 +1521,38 @@ func _typewriter(x: float, z: float) -> void:
 		rod(Vector3(-0.22, 0.17, 0.05), Vector3(0.22, 0.17, 0.05), 0.02, BLACK, 8)
 		inside(Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(0, 0.125, 0.18)), func(): print_top(-0.14, 0.14, 0.0, 0.15, 0.0, Color(0.55, 0.55, 0.52, K.KEYBOARD / 255.0)))
 		inside(Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(0, 0.17, 0.045)), func(): front(-0.105, 0.105, 0.0, 0.15, 0.0, PAPER)))
+	done()
 
 
 func _phone(x: float, z: float) -> void:
+	thing("desk_phone")
 	var c := St.colour(St.pick(rng, ["black_plastic", "black_plastic", "beige_plastic", "red_plastic" if _l.get("style", "") == "disco" else "grey_plastic"]))
 	inside(Transform3D(Basis(Vector3.RIGHT, 0.20), Vector3(x, 0.045, z - 0.09)), func():
 		soft(-0.10, 0.10, -0.035, 0.0, 0, 0.19, 0.010, c)
 		print_top(-0.02, 0.085, 0.06, 0.17, 0.0008, Color(c.lightened(0.25), K.KEYBOARD / 255.0))
 		soft(-0.095, -0.045, 0.004, 0.04, -0.005, 0.195, 0.016, c.lightened(0.03)))
+	done()
 
 
 func _pens(x: float, z: float) -> void:
+	thing("pen_cup")
 	turned(x, z, [Vector2(0.036, 0), Vector2(0.038, 0.10), Vector2(0.032, 0.10), Vector2(0.03, 0.03)], 10, St.colour(St.pick(rng, ["black_plastic", "stainless", "white", "teal", "wicker"])))
 	for q in 4:
 		var a := TAU * q / 4.0 + 0.4
 		rod(Vector3(x + cos(a) * 0.01, 0.02, z + sin(a) * 0.01), Vector3(x + cos(a) * 0.035, 0.155, z + sin(a) * 0.035), 0.004, St.colour(St.pick(rng, ["blue_plastic", "yellow_plastic", "red_plastic", "black_plastic"])), 5)
+	done()
 
 
 func _mug(x: float, z: float) -> void:
+	thing("mug")
 	var c := St.colour(St.pick(rng, ["white", "app_red", "navy", "teal", "mustard", "black"]))
 	turned(x, z, [Vector2(0.036, 0), Vector2(0.040, 0.01), Vector2(0.040, 0.09), Vector2(0.035, 0.09), Vector2(0.034, 0.07), Vector2(0, 0.068)], 12, c)
 	bar([Vector3(x + 0.038, 0.074, z), Vector3(x + 0.064, 0.062, z), Vector3(x + 0.062, 0.030, z), Vector3(x + 0.038, 0.020, z)], 0.005, c, 5)
+	done()
 
 
 func _sheet(x: float, z: float, turn: float) -> void:
+	thing("papers")
 	inside(Transform3D(Basis(Vector3.UP, turn), Vector3(x, 0, z)), func():
 		var n := rng.randf_range(0.002, 0.03)
 		_pile(-0.105, 0.105, 0, -0.14, 0.14, n)
@@ -1504,26 +1562,33 @@ func _sheet(x: float, z: float, turn: float) -> void:
 		quad(Vector3(-0.10, n + 0.0008, -0.135), Vector3(0.10, n + 0.0008, -0.135), Vector3(0.10, n + 0.0008, 0.135), Vector3(-0.10, n + 0.0008, 0.135), Vector3.UP, print_of(K.PAPERS),
 			Vector2(0.18, 0.66), Vector2(0.52, 0.60), Vector2(0.50, 0.16), Vector2(0.16, 0.20))
 		shift = s)
+	done()
 
 
 func _pad(x: float, z: float) -> void:
+	thing("notepad")
 	inside(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), Vector3(x, 0, z)), func():
 		box(-0.075, 0.075, 0, 0.012, -0.10, 0.10, Color(St.pick(rng, [Color(0.94, 0.88, 0.50), Color(0.20, 0.20, 0.22), Color(0.55, 0.16, 0.15), Color(0.92, 0.92, 0.90)]), K.PAINT / 255.0))
 		rod(Vector3(-0.03, 0.017, -0.06), Vector3(0.05, 0.017, 0.05), 0.004, BLACK, 5))
+	done()
 
 
 func _banker_lamp(x: float, z: float) -> void:
+	thing("banker_lamp")
 	turned(x, z, [Vector2(0.085, 0), Vector2(0.085, 0.015), Vector2(0.03, 0.03), Vector2(0.012, 0.05), Vector2(0.010, 0.32)], 12, St.BRASS)
 	var green := Color(0.08, 0.34, 0.20, K.ENAMEL / 255.0)
 	inside(Transform3D(Basis(Vector3.RIGHT, 0.18), Vector3(x, 0.34, z + 0.02)), func():
 		soft(-0.13, 0.13, 0, 0.055, -0.06, 0.07, 0.026, green))
+	done()
 
 
 func _arm_lamp(x: float, z: float) -> void:
+	thing("desk_lamp")
 	var c := St.colour(St.pick(rng, ["black_steel", "red_steel", "white_steel", "stainless", "teal_steel"]))
 	turned(x, z, [Vector2(0.08, 0), Vector2(0.08, 0.02), Vector2(0.02, 0.03)], 12, c)
 	bar([Vector3(x, 0.02, z), Vector3(x - 0.02, 0.24, z - 0.04), Vector3(x + 0.01, 0.40, z + 0.12)], 0.006, c, 5)
 	turned(x + 0.01, z + 0.14, [Vector2(0.065, 0.33), Vector2(0.028, 0.41), Vector2(0.0, 0.42)], 12, c)
+	done()
 
 
 ## Trays, sorters and little drawers that stand on a desk and hold something.
@@ -1549,7 +1614,9 @@ func _desktray() -> void:
 				var x := lerpf(0.0, _w - 0.004, float(q) / n)
 				box(x, x + 0.004, 0.012, _h * (0.72 + 0.28 * float(q % 2)), 0, _dp, c)
 				if q < n and rng.randf() < 0.75:
+					thing("file_folders")
 					box(x + 0.012, x + 0.012 + _w / n * 0.5, 0.012, minf(_h + 0.05, 0.27), 0.01, _dp - 0.01, Color(St.pick(rng, [Color(0.84, 0.74, 0.52), Color(0.90, 0.90, 0.87), Color(0.40, 0.56, 0.46), Color(0.72, 0.36, 0.32)]), K.PAINT / 255.0))
+					done()
 		"magazine":
 			var n := maxi(1, int(_w / 0.10))
 			for q in n:
@@ -1634,16 +1701,22 @@ func _office_cart() -> void:
 			for y: float in [_h * 0.42, _h * 0.68, _h - 0.07]:
 				soft(_w * 0.42, _w * 0.98, y, y + 0.03, 0.01, _dp - 0.01, 0.01, p)
 			_goods("pantry", _w * 0.47, _w * 0.92, _h * 0.42 + 0.03, 0.22, 0.05, _dp - 0.04)
+			thing("towels")
 			soft(_w * 0.50, _w * 0.90, _h * 0.68 + 0.03, _h * 0.68 + 0.15, 0.05, _dp - 0.05, 0.03, PAPER)
+			done()
 			soft(0.02, _w * 0.40, y0 + 0.10, _h - 0.05, 0.04, _dp - 0.04, 0.05, St.colour("yellow_plastic"))
+			thing("broom")
 			rod(Vector3(_w * 0.36, y0 + 0.05, -0.0), Vector3(_w * 0.30, _h + 0.35, 0.03), 0.012, St.colour("honey_oak"), 6)
+			done()
 		"mop":
 			var p := St.colour("yellow_plastic")
 			var y0 := _feet("caster", 0.07)
 			turned(_w * 0.5, _dp * 0.5, [Vector2(0.0, y0), Vector2(0.8, y0), Vector2(1.0, _h * 0.72), Vector2(0.94, _h * 0.72), Vector2(0.7, y0 + 0.1), Vector2(0.0, y0 + 0.1)], 16, p, _w * 0.5, _dp * 0.42, 4.0)
 			soft(_w * 0.1, _w * 0.9, _h * 0.62, _h, _dp * 0.02, _dp * 0.38, 0.02, p.darkened(0.06))
+			thing("mop")
 			rod(Vector3(_w * 0.5, y0 + 0.15, _dp * 0.55), Vector3(_w * 0.72, _h + 0.75, _dp * 0.30), 0.013, St.colour("honey_oak"), 6)
 			turned(_w * 0.5, _dp * 0.56, [Vector2(0.09, _h * 0.45), Vector2(0.10, _h * 0.66), Vector2(0.03, _h * 0.86)], 10, Color(0.80, 0.78, 0.72, K.KNIT / 255.0))
+			done()
 		"av":
 			# A television, or an overhead projector, on a tall cart.
 			var y0 := _feet("caster", 0.09)
@@ -1652,16 +1725,22 @@ func _office_cart() -> void:
 			for q in 3:
 				var y := lerpf(y0 + 0.03, _h - 0.012, q / 2.0)
 				box(0, _w, y, y + 0.012, 0, _dp, c)
+			thing("video_recorder")
 			soft(_w * 0.12, _w * 0.88, lerpf(y0, _h, 0.5) + 0.02, lerpf(y0, _h, 0.5) + 0.13, 0.05, _dp - 0.06, 0.008, BLACK)
+			done()
 			if _h > 1.0:
+				thing("cart_tv")
 				soft(_w * 0.04, _w * 0.96, _h, _h + 0.52, _dp * 0.30, _dp * 0.95, 0.02, BLACK)
 				soft(_w * 0.14, _w * 0.86, _h + 0.04, _h + 0.44, 0.02, _dp * 0.34, 0.05, BLACK)
 				soft(_w * 0.09, _w * 0.91, _h + 0.06, _h + 0.46, _dp * 0.94, _dp * 0.965, 0.03, Color(0.13, 0.16, 0.16, K.ENAMEL / 255.0))
+				done()
 			else:
+				thing("overhead_projector")
 				soft(_w * 0.18, _w * 0.82, _h, _h + 0.20, _dp * 0.2, _dp * 0.8, 0.012, St.colour("beige_plastic"))
 				flat(_w * 0.24, _w * 0.76, _dp * 0.26, _dp * 0.74, _h + 0.2006, Color(0.86, 0.92, 0.94, K.ENAMEL / 255.0))
 				bar([Vector3(_w * 0.20, _h + 0.18, _dp * 0.22), Vector3(_w * 0.20, _h + 0.58, _dp * 0.22), Vector3(_w * 0.5, _h + 0.60, _dp * 0.5)], 0.010, BLACK, 6)
 				soft(_w * 0.5 - 0.06, _w * 0.5 + 0.06, _h + 0.55, _h + 0.66, _dp * 0.5 - 0.05, _dp * 0.5 + 0.06, 0.012, BLACK)
+				done()
 		_:
 			# Books, on shelves that slope to the middle.
 			var y0 := _feet("caster", 0.10)

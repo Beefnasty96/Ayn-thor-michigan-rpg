@@ -32,6 +32,7 @@ func _digits(no: int, x: float, y: float, z: float, h: float, col: Color) -> voi
 
 ## A jersey seen from the back, hanging: its middle at x, its shoulders at y.
 func _jersey(x: float, y: float, z: float, no: int, body: Color, ink: Color) -> void:
+	thing("jersey")
 	var c := _tone(body, K.CLOTH)
 	var i := _tone(ink, K.CLOTH)
 	box(x - 0.23, x + 0.23, y - 0.66, y - 0.04, z - 0.035, z + 0.035, c, ALL & ~TOP)
@@ -44,9 +45,11 @@ func _jersey(x: float, y: float, z: float, no: int, body: Color, ink: Color) -> 
 	_digits(no, x, y - 0.34, z + 0.038, 0.28, i)
 	front(x - 0.14, x + 0.14, y - 0.145, y - 0.105, z + 0.038, i)
 	detail(false)
+	done()
 
 
 func _headgear(p: Vector3, col: Color, stripe: Color, cage := true) -> void:
+	thing("sports_helmet")
 	turned(p.x, p.z, [Vector2(0.115, p.y), Vector2(0.135, p.y + 0.09), Vector2(0.12, p.y + 0.18), Vector2(0.07, p.y + 0.24), Vector2(0.0, p.y + 0.255)], 9, _tone(col, K.ENAMEL))
 	box(p.x - 0.018, p.x + 0.018, p.y + 0.10, p.y + 0.262, p.z - 0.12, p.z + 0.125, _tone(stripe, K.ENAMEL), FRONT | TOP | LEFT | RIGHT)
 	if cage:
@@ -54,10 +57,12 @@ func _headgear(p: Vector3, col: Color, stripe: Color, cage := true) -> void:
 		for y: float in [0.02, 0.07]:
 			bar([Vector3(p.x - 0.10, p.y + y, p.z + 0.08), Vector3(p.x, p.y + y - 0.01, p.z + 0.19), Vector3(p.x + 0.10, p.y + y, p.z + 0.08)], 0.008, STEEL, 4)
 		detail(false)
+	done()
 
 
 ## The ball they play with.
 func _game_ball(p: Vector3, r := 0.12) -> void:
+	thing({"football": "football", "basketball": "basketball", "baseball": "baseball", "softball": "baseball", "hockey": "hockey_puck"}.get(_sport(), "soccer_ball"))
 	match _sport():
 		"football":
 			var c := _tone(Color(0.46, 0.25, 0.13), K.LEATHER)
@@ -70,6 +75,7 @@ func _game_ball(p: Vector3, r := 0.12) -> void:
 			box(p.x - 0.04, p.x + 0.04, p.y - r, p.y - r + 0.05, p.z - 0.04, p.z + 0.04, RUBBER_)
 		_:
 			_ball(p, r * 0.9, _tone(Color(0.93, 0.93, 0.92), K.LEATHER))
+	done()
 
 
 # ------------------------------------------------------------------ those who play
@@ -216,15 +222,19 @@ func _st_sticks() -> void:
 		var x := 0.12 + q * (_w - 0.24) / 8.0
 		var tape := _tone(_l.get("ink", Color.WHITE), K.CLOTH)
 		if bats:
+			thing("baseball_bat")
 			rod(Vector3(x, 0.14, 0.26), Vector3(x, 0.60, 0.21), 0.033, _tone([Color(0.76, 0.56, 0.34), Color(0.14, 0.14, 0.15), Color(0.50, 0.24, 0.14)][q % 3], K.MAPLE), 7)
 			rod(Vector3(x, 0.60, 0.21), Vector3(x, 1.02, 0.17), 0.017, RINK_WOOD, 6)
 			turned(x, 0.165, [Vector2(0.028, 1.02), Vector2(0.028, 1.045), Vector2(0.0, 1.05)], 7, RINK_WOOD)
+			done()
 		else:
 			var c := _tone([Color(0.12, 0.12, 0.13), Color(0.74, 0.58, 0.38), Color(0.72, 0.12, 0.12)][q % 3], K.ENAMEL)
+			thing("hockey_stick")
 			box(x - 0.015, x + 0.015, 0.14, _h - 0.02, 0.17, 0.19, c, SIDES)
 			box(x - 0.017, x + 0.017, _h - 0.18, _h, 0.168, 0.192, tape)
 			quad(Vector3(x, 0.13, 0.18), Vector3(x + 0.02, 0.13, 0.42), Vector3(x + 0.02, 0.20, 0.42), Vector3(x, 0.24, 0.18), Vector3.RIGHT, tape if q % 2 else c, Vector2.ZERO, Vector2(0.2, 0), Vector2(0.2, 0.1), Vector2(0, 0.1))
 			quad(Vector3(x - 0.01, 0.13, 0.18), Vector3(x + 0.01, 0.13, 0.42), Vector3(x + 0.01, 0.20, 0.42), Vector3(x - 0.01, 0.24, 0.18), Vector3.LEFT, tape if q % 2 else c, Vector2.ZERO, Vector2(0.2, 0), Vector2(0.2, 0.1), Vector2(0, 0.1))
+			done()
 
 
 func _st_skates() -> void:
@@ -233,9 +243,11 @@ func _st_skates() -> void:
 	soft(0.12, 0.62, 0.90, 1.20, 0.10, 0.44, 0.03, _tone(Color(0.62, 0.12, 0.12), K.HAMMERED))
 	inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.37, 1.02, 0.47)), func(): turned(0, 0, [Vector2(0.0, -0.02), Vector2(0.11, -0.02), Vector2(0.11, 0.02), Vector2(0.0, 0.021)], 14, _tone(Color(0.55, 0.52, 0.50), K.PEBBLED)))
 	for x: float in [0.80, 1.02]:
+		thing("ice_skates")
 		soft(x - 0.05, x + 0.05, 0.96, 1.04, 0.16, 0.44, 0.03, _tone(Color(0.13, 0.13, 0.14), K.LEATHER))
 		soft(x - 0.05, x + 0.05, 1.00, 1.22, 0.16, 0.28, 0.03, _tone(Color(0.13, 0.13, 0.14), K.LEATHER))
 		box(x - 0.006, x + 0.006, 0.90, 0.95, 0.15, 0.46, STEEL)
+		done()
 
 
 func _st_gear() -> void:
@@ -249,7 +261,9 @@ func _st_gear() -> void:
 		box(0.0, _w, y, y + 0.025, 0, _dp, STEEL)
 		if q == 3:
 			for k in 4:
+				thing("gear_bag")
 				soft(0.08 + k * 0.42, 0.44 + k * 0.42, y + 0.025, y + 0.30, 0.08, _dp - 0.08, 0.06, _tone(team.lerp(Color(0.2, 0.2, 0.2), 0.3 * (k % 2)), K.CLOTH))
+				done()
 			continue
 		var n := 5
 		for k in n:
@@ -258,14 +272,18 @@ func _st_gear() -> void:
 			var x := 0.20 + k * (_w - 0.40) / (n - 1)
 			match (q + int(_sport() in ["basketball", "soccer", "volleyball"]) * 3) % 5:
 				0, 3:
+					thing("sports_shoes")
 					for s: float in [-0.05, 0.05]:      # shoes in pairs
 						soft(x + s - 0.045, x + s + 0.045, y + 0.03, y + 0.13, 0.10, 0.40, 0.03, _tone(ink if k % 2 else team, K.LEATHER))
+					done()
 				1:
 					_headgear(Vector3(x, y + 0.03, _dp * 0.5), team, ink, not _sport() in ["baseball", "softball"])
 				2:
+					thing("shoulder_pads")
 					soft(x - 0.16, x + 0.16, y + 0.03, y + 0.24, 0.10, _dp - 0.08, 0.08, _tone(Color(0.90, 0.90, 0.88), K.PLASTIC))
 					soft(x - 0.18, x - 0.04, y + 0.14, y + 0.28, 0.14, _dp - 0.12, 0.05, _tone(team, K.PLASTIC))
 					soft(x + 0.04, x + 0.18, y + 0.14, y + 0.28, 0.14, _dp - 0.12, 0.05, _tone(team, K.PLASTIC))
+					done()
 				_:
 					_game_ball(Vector3(x, y + 0.15, _dp * 0.5))
 
@@ -368,12 +386,14 @@ func _st_heads() -> void:
 # ------------------------------------------------------------------ glory
 
 func _trophy(x: float, y: float, z: float, h: float, col: Color, handles := true) -> void:
+	thing("trophy_cup")
 	var r := h * 0.24
 	box(x - r * 0.9, x + r * 0.9, y, y + h * 0.16, z - r * 0.9, z + r * 0.9, _tone(Color(0.26, 0.16, 0.10), K.WALNUT))
 	turned(x, z, [Vector2(r * 0.6, y + h * 0.16), Vector2(r * 0.16, y + h * 0.26), Vector2(r * 0.16, y + h * 0.42), Vector2(r * 0.7, y + h * 0.56), Vector2(r, y + h * 0.80), Vector2(r * 1.05, y + h), Vector2(r * 0.8, y + h * 0.92)], 10, col)
 	if handles:
 		for s: float in [-1.0, 1.0]:
 			bar([Vector3(x + s * r * 0.8, y + h * 0.62, z), Vector3(x + s * r * 1.7, y + h * 0.74, z), Vector3(x + s * r * 1.5, y + h * 0.92, z), Vector3(x + s * r, y + h * 0.92, z)], h * 0.022, col, 5)
+	done()
 
 
 func _st_trophies() -> void:
@@ -436,12 +456,15 @@ func _st_jerseys() -> void:
 			_jersey(x, y, 0.13, [69, 13, 88, 7, 99, 42, 1, 0][rng.randi() % 8], a if turn else b, b if turn else a)
 	for q in 5:
 		var x := 0.24 + q * (_w - 0.48) / 4.0
+		thing("folded_clothes")
 		soft(x - 0.13, x + 0.13, 0.08, 0.17, 0.05, 0.25, 0.04, _tone(a if q % 2 else b, K.CLOTH))
 		soft(x - 0.13, x + 0.13, 0.18, 0.27, 0.05, 0.25, 0.04, _tone(b if q % 2 else a, K.CLOTH))
+		done()
 
 
 ## A hand with one finger up. Which one is a question of the season.
 func _finger(p: Vector3, turn: float, tilt: float, col: Color, ink: Color) -> void:
+	thing("foam_finger")
 	inside(Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.BACK, tilt), p), func():
 		var c := _tone(col, K.PLASTIC)
 		soft(-0.13, 0.13, 0.0, 0.26, -0.03, 0.03, 0.03, c)
@@ -450,6 +473,7 @@ func _finger(p: Vector3, turn: float, tilt: float, col: Color, ink: Color) -> vo
 		detail(true)
 		_digits(1, 0.0, 0.12, 0.032, 0.14, _tone(ink, K.PLASTIC))
 		detail(false))
+	done()
 
 
 func _st_fingers() -> void:

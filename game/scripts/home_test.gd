@@ -455,7 +455,7 @@ static func _place_to_search(game: Node, it: Dictionary, c: Dictionary, spots: A
 				Vector3(0.1, 0.5, 0.9), Vector3(0.9, 0.5, 0.9)]:
 			var at := there * (box.position + box.size * aim)
 			var hit: Dictionary = game.searcher.find(eye, (at - eye).normalized())
-			if not hit.is_empty() and hit.key == c.key:
+			if not hit.is_empty() and hit.get("key", "") == c.key:
 				return [e[1], at]
 	return []
 

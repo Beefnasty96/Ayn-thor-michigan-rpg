@@ -324,7 +324,7 @@ func _work() -> void:
 	_check("trunk", main.searcher.is_open() and main.searcher.lists.there.size() == 6, main.searcher._title.text)
 	for n in 6:
 		await _press(JOY_BUTTON_A)
-	_check("taken", s.trunk.is_empty() and carry.list.size() == 6, "%.1f lb" % carry.weight())
+	_check("taken", s.trunk.is_empty() and carry.list.size() == 6 + Carry.BELT.size(), "%.1f lb, %d left in the trunk" % [carry.weight(), s.trunk.size()])
 	await _press(JOY_BUTTON_B)
 	await _wait(0.3)
 	_check("trunk shut", not main.searcher.is_open() and player.process_mode != Node.PROCESS_MODE_DISABLED)
@@ -381,7 +381,7 @@ func _work() -> void:
 	var things: int = carry.list.size()
 	player.health.died.emit("a test")
 	await _wait(0.5)
-	_check("dies in it", player.vehicle == null and carry.list.is_empty() and not menu.is_open() and main.searcher.stash.piles.any(func(p): return p.items.size() > 0), "%d things on the ground" % things)
+	_check("dies in it", player.vehicle == null and carry.list.is_empty() and not menu.is_open() and main.searcher.stash.laid.count() > 0, "%d things on the ground" % things)
 	main.survivor.end.on = false             # (as if A had been pressed)
 	main.survivor.end.visible = false
 	main.survivor.end.again.emit()

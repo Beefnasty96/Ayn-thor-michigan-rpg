@@ -18,7 +18,7 @@ const DESIGNS := [
 	{"id": "bk_generator", "n": "generator", "k": "generator", "g": ["bk_generator"], "w": [1.50, 1.80], "h": [1.05, 1.20], "d": [0.72, 0.82], "fin": ["green_steel", "yellow_steel", "grey_steel"], "plain": true},
 	{"id": "bk_filter", "n": "air filter with a crank", "k": "air_filter", "g": ["bk_filter"], "w": [0.62, 0.72], "h": [1.50, 1.62], "d": [0.52, 0.60], "fin": ["grey_steel", "green_steel", "beige_steel"], "plain": true},
 	{"id": "bk_batteries", "n": "battery bank", "k": "batteries", "g": ["bk_batteries"], "w": [1.10, 1.50], "h": [1.05, 1.15], "d": [0.38, 0.44], "fin": ["black_steel", "grey_steel"], "plain": true},
-	{"id": "bk_map", "n": "wall map", "k": "wall_map", "g": ["bk_wall"], "w": [0.95, 1.20], "h": [0.95, 1.20], "d": [0.02, 0.02], "hang": 1.00, "fin": ["raw_pine"], "plain": true},
-	{"id": "bk_table", "n": "folding table", "k": "camp_table", "g": ["bk_table"], "w": [1.20, 1.55], "h": [0.72, 0.75], "d": [0.62, 0.74], "fin": ["green_steel", "grey_steel", "beige_steel"], "plain": true},
-	{"id": "bk_bench", "n": "bench", "k": "camp_bench", "g": ["bk_bench"], "w": [1.00, 1.30], "h": [0.44, 0.46], "d": [0.30, 0.34], "fin": ["raw_pine", "old_pine", "green_steel"], "plain": true},
+	{"id": "bk_map", "n": "wall map", "k": "wall_map", "g": ["bk_wall"], "w": [0.95, 1.20], "h": [0.95, 1.20], "d": [0.02, 0.02], "hang": 1.00, "fin": ["raw_pine"], "plain": true, "item": 3},
+	{"id": "bk_table", "n": "folding table", "k": "camp_table", "g": ["bk_table"], "w": [1.20, 1.55], "h": [0.72, 0.75], "d": [0.62, 0.74], "fin": ["green_steel", "grey_steel", "beige_steel"], "plain": true, "item": 30},
+	{"id": "bk_bench", "n": "bench", "k": "camp_bench", "g": ["bk_bench"], "w": [1.00, 1.30], "h": [0.44, 0.46], "d": [0.30, 0.34], "fin": ["raw_pine", "old_pine", "green_steel"], "plain": true, "item": 18},
 ]

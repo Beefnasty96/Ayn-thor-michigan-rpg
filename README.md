@@ -88,6 +88,10 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Push a cover aside from below, at the top of a ladder | X | E |
 | On a ladder: climb / faster / let go | left stick / L3 / A | W S / Shift / Space |
 | Search the furniture you look at / close its menu | X / X or B | E / E or Esc |
+| Take the thing you look at (a mug, a lamp, a can on a shelf, a light chair) | X | E |
+| In the lists of a search or of the Things page: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
+| While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
+| The Things page: what you carry and what lies around you | START, then R1 | I |
 | Menu of the door or window you look at | X | E |
 | In that menu: choose / do it / close | D-pad or left stick / A or X / B | W S or arrows / E or Enter / Esc |
 | Pick up small game, field dress a deer | X | E |
@@ -220,7 +224,7 @@ break what they hit. Tools and parts lie in trunks, garages, basements, workshop
 
 ![The mechanics window](docs/screenshots/cars/mechanics.jpg)
 
-What was done to a car is remembered until the game closes; there are no saved games yet.
+What was done to a car is kept with the things (`things_kept.gd`), so it is the same the next time you play.
 
 **Code.** `car_catalog.gd` (all numbers of the kinds), `car_maker.gd` (models), `car_state.gd` (parts, fuel, damage, the rules
 of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `cars.gd` (all cars around the player: far ones are only
@@ -540,6 +544,34 @@ the ATV against fences. `--headless -- --radius=0 --far=0 --fences=border` looks
 `--headless -- --radius=1 --far=1 --parking=scan [--at=LON,LAT]` checks every parking spot: in its bay, on even ground, off the lanes, clear of
 buildings, poles and other spots.
 
+## Driveways and front yards
+
+![Before and now](docs/screenshots/front-yards/before-after.jpg)
+![Kinds of driveways](docs/screenshots/front-yards/driveways.jpg)
+
+No open data says what a front yard looks like, so `front_yards.gd` works it out for every house in the state: the same in every game, and
+alike among neighbors. A number per house says how well somebody looks after it, and that decides most of the rest.
+
+- **Driveways** are blacktop, concrete, two concrete strips, bricks, gravel or dirt. The shares for cities, suburbs and the country are `IN_CITY`,
+  `IN_SUBURB` and `IN_COUNTRY`. Each comes in several states: blacktop with new sealcoat, with sealcoat worn off under the wheels, with cracks
+  filled with tar, or broken up with patches and holes; gravel of eight colors, fresh, with wheel tracks, with grass between them, or with
+  puddle holes; concrete that is smooth, pebbled, mended or cracked. `yard_ground.gdshader` draws them all without a picture of their own.
+- **Weeds** (`YardKit.WEED`, `DANDELION`) stand in the cracks that the shader paints: `_roll()` and `_cracks()` in `front_yards.gd` are the same
+  whole number arithmetic as `roll()` and `cracks()` in the shader. Change both or neither.
+- **Sidewalks** stay level across driveways, with a flared apron at the curb, and their slabs differ in tone, crack, and have weeds in the joints.
+- **Walks** lead from the front door to the sidewalk, the curb or the driveway, through the gate if there is a fence.
+- **Beds** along the front wall have seven kinds of planting, four kinds of border or none, and mulch, earth or pebbles. Trees stand on lawns and
+  along streets (`woods.gd` gives them trunks one can't walk through).
+- **Things** (`yard_kit.gd`): mailboxes where mail comes by car, trash carts, hydrants, lamps, flags, benches, chairs, gnomes, flamingos,
+  basketball hoops, yard signs, propane tanks and more, 40 kinds. Most of what is bigger than a gnome is solid.
+
+**Cost** (software renderer, dense blocks in Lansing and Detroit): 0 to 4 % more time per frame, 7 to 9 % more triangles, about 60 to 90 more draw
+calls. Building a dense tile takes about 10 to 15 % longer, on a worker thread.
+
+**Check:** `--headless --fixed-fps 60 -- --yards=1 --radius=0 --far=0 [--at=LON,LAT] [--count=12]` looks that nothing stands in walls or on driveways and
+walks to front doors, opening gates. Pictures: `-- --yards=views --what=home,air,top,close:2,drive:4 --shot=PREFIX`, `-- --yards=drives --shot=PREFIX` (every kind
+of driveway side by side) and `-- --yards=kit --shot=FILE`.
+
 ## Decks, gutters and power lines
 
 ![Decks behind houses](docs/screenshots/trim/decks.jpg)
@@ -804,7 +836,7 @@ How it works:
   for a nightstand with two drawers, 105 to 205 lb for a six-drawer dresser and over 1,000 lb for heavy garage
   shelves. Refrigerators have a separate freezer.
 * **Searching** (`searcher.gd`): look at a piece from close by and press X. A menu shows its name and
-  what it holds, "0 / 150 lb". It is always empty for now: items and the inventory come later. Containers
+  what it holds beside what you carry (see "Things to pick up and put down"). Containers
   come from `WorldStreamer.containers_near()`; the `key` of each is the same every time its home is built.
 * **Homes make sense** (`home_furnish.gd`): each household has its own taste, kitchens have fitted cabinets
   with the sink at a window, sofas face the TV, and spare rooms become offices, libraries, playrooms, dens
@@ -832,6 +864,41 @@ godot --path game -- --furniture=views --shot=out.png --group=dresser    # showr
 godot --path game -- --homes=house --shot=out.png --skip=3               # plan and rooms of a house
 godot --path game -- --homes=office --shot=out.png --only=boss1,meeting1 # two rooms of an office building
 ```
+
+## Things to pick up and put down
+
+As in Project Zomboid, what lies about is real: the mug on the desk, the lamp, the cans on a shop's shelf, the rifle on a
+gun store's wall. You can take it, carry it, put it into any furniture or trunk, or put it down wherever you look. Nothing
+falls or rolls: it stays where and how you put it.
+
+* **Taking.** Look at a thing from close by: its corners light up and X takes it. Looking at the furniture itself and
+  pressing X searches it, as before. START and R1 (I on a keyboard) open the Things page: on the left everything within
+  reach, on the right what you carry.
+* **What there is.** 492 kinds, in homes, offices, restaurants, shops, mechanics, hospitals, police stations, stadiums,
+  schools, malls and the Capitol. They are the models that were furniture decoration before. Light furniture (chairs, lamps,
+  small tables, pictures, rugs, plants) can be carried, too.
+* **Shop shelves.** The rows of goods on shelves are pictures, and what the shelf holds is what the picture shows: a meter of
+  cans is about twelve cans. Take some and the row gets shorter. Closed cupboards hold things you only see in the list.
+* **Carrying** (`carry.gd`). By weight: how much depends on your strength. The pistol and the tools you start with hang on your
+  belt: they weigh on your stamina but take no room.
+* **Putting down** (`placer.gd`). Y in a list: the thing shows where you look, green where it can go: on the floor, a table,
+  a shelf, another box, or on a wall if it can hang. L1 and R1 turn it. A puts it there.
+* **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
+  saved (`user://things.dat`), and so are the cars you did something to. A new survivor finds the things of the one before
+  where they died.
+* **Not yet:** food can't be eaten and medical supplies in the world aren't the ones the health page uses; guns other than
+  the pistol and boxes of ammunition are only things; barns, tree houses, campgrounds and bunkers keep their old loot.
+
+**Code.** `furniture_kit.gd` `thing()` ... `done()` mark what a maker draws in between as one thing; `goods()` in
+`furniture_maker.gd` says which rows of a piece are goods. `item_kinds.gd` (all kinds, and what a row of goods is made of),
+`props.gd` (the things of a furnished room: taking one folds its corners into a point), `item_looks.gd` and `item_maker.gd`
+(the model of a thing once it is out of its furniture), `laid.gd` (what was put down, by map tile), `stash.gd` (what is where),
+`loot_lists.gd`, `item_place.gd` and `things_page.gd` (menus), `placer.gd`, `things_kept.gd`.
+
+Automated checks (`item_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
+`--items=1 [--in=house|office|allmart|school] [--at=LON,LAT]` (takes, places, moves between lists, walks away and comes back,
+saves, dies), `--items=list [--which=1]` (builds every piece of furniture: every thing on it must be a known kind),
+`--items=reach`. Pictures: `--items=views --shot=out.png` without `--headless`.
 
 ## McFatface
 
@@ -1102,7 +1169,8 @@ real outline and height, measured like the hospitals', which they share the code
 - Tests, with the map packs downloaded: `--headless -- --radius=0 --far=0 --justice=scan [--only=ionia] [--part=0/3] [--furnish=1 --pieces=1]`,
   `--headless --fixed-fps 60 -- --radius=0 --far=0 --justice=walk --only=ionia`, the same with `--justice=cells` (up the stairs, into the
   cells), `--roof=1 --kind=tower` (up the gun towers), `--fences=gates --kind=12`, and with a display `--justice=views`,
-  `--justice=blocks` and `--justice=outside` (see `justice_test.gd`).
+  `--justice=blocks` and `--justice=outside` (see `justice_test.gd`). `--justice=names` looks for names on walls that cover windows (also for
+  `--hospital` and `--school`).
 
 ## Shopping malls
 ![Somerset Collection, three floors round a fountain](docs/screenshots/malls/somerset.jpg)

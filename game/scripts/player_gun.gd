@@ -120,7 +120,7 @@ func _skeleton_in(c: Character) -> Transform3D:
 
 
 func usable() -> bool:
-	return player.vehicle == null and player.hauling == null and not player.flying and not player.climbing()
+	return player.vehicle == null and player.hauling == null and not player.flying and not player.climbing() and not player.placing
 
 
 func loaded() -> int:

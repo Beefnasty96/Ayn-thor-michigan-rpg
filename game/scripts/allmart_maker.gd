@@ -74,15 +74,21 @@ func store_sign(x0: float, x1: float, y0: float, y1: float, z: float) -> void:
 ## A row of goods standing on a shelf.
 func row_of(x0: float, x1: float, y0: float, y1: float, z: float, skin: int) -> void:
 	var u := rng.randf() * 1.2
+	var since := _b.v.size()
 	patch(x0, x1, y0, y1, z, print_of(skin), u, u + (x1 - x0), 0.0, 0.30)
+	var kind := ItemKinds.of_skin(skin)
+	goods(kind, since, x0, x1, ItemKinds.count(kind, x1 - x0))
 
 
 ## A heap seen from the front and above, higher at the back.
 func heap(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, skin: int) -> void:
 	var u := rng.randf()
 	var col := print_of(skin)
+	var since := _b.v.size()
 	quad(Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector3(0, z1 - z0, y1 - y0).normalized(), col,
 		Vector2(u, 0), Vector2(u + x1 - x0, 0), Vector2(u + x1 - x0, z1 - z0), Vector2(u, z1 - z0))
+	var kind := ItemKinds.of_skin(skin)
+	goods(kind, since, x0, x1, ItemKinds.count(kind, x1 - x0, z1 - z0))
 
 
 func _goods_list(other: Array) -> Array:
@@ -91,21 +97,23 @@ func _goods_list(other: Array) -> Array:
 
 
 ## Goods on a shelf at height y with `room` over it, in two or three lots, some further forward than others.
-func _fill_shelf(x0: float, x1: float, y: float, room: float, z0: float, z1: float, goods: Array, gaps := 0.07) -> void:
+func _fill_shelf(x0: float, x1: float, y: float, room: float, z0: float, z1: float, skins: Array, gaps := 0.07) -> void:
 	if far:
-		row_of(x0, x1, y, y + room, z1 - 0.05, goods[rng.randi() % goods.size()])
+		row_of(x0, x1, y, y + room, z1 - 0.05, skins[rng.randi() % skins.size()])
 		return
 	var n := clampi(roundi((x1 - x0) / 0.95), 1, 4)
 	var x := x0
 	for k in n:
 		var w := (x1 - x) if k == n - 1 else (x1 - x0) / n * rng.randf_range(0.8, 1.2)
-		var skin: int = goods[mini(k * goods.size() / n, goods.size() - 1)] if rng.randf() < 0.8 else goods[rng.randi() % goods.size()]
+		var skin: int = skins[mini(k * skins.size() / n, skins.size() - 1)] if rng.randf() < 0.8 else skins[rng.randi() % skins.size()]
 		if rng.randf() >= gaps:
 			var z := z1 - rng.randf_range(0.02, 0.11)
 			row_of(x + 0.005, x + w - 0.005, y, y + room, z, skin)
 			detail(true)
+			var since := _b.v.size()
 			for s: float in [x + 0.005, x + w - 0.005]:
 				side(s, y, y + room, z0, z, DEEP, s > x + 0.1)
+			goods("", since, x + 0.005, x + w - 0.005, 0, 1.0, true)
 			detail(false)
 		x += w
 
@@ -214,8 +222,10 @@ func _am_lampshelf() -> void:
 		var x := _w * (k + 0.5) / 4.0
 		var c := Color(COLOURS[rng.randi() % COLOURS.size()], K.ENAMEL / 255.0)
 		var h := rng.randf_range(0.18, 0.30)
+		thing("table_lamp")
 		turned(x, _dp * 0.5, [Vector2(0.07, 0.78), Vector2(0.03, 0.80), Vector2(0.06, 0.78 + h * 0.5), Vector2(0.015, 0.78 + h)], 8, c)
 		turned(x, _dp * 0.5, [Vector2(0.15, 0.80 + h), Vector2(0.09, 1.02 + h)], 10, Color(0.95, 0.90, 0.76, K.AM_LAMP / 255.0) if k % 2 == 0 else Color(0.90, 0.86, 0.76, K.CLOTH / 255.0))
+		done()
 
 
 func _am_bedding() -> void:
@@ -242,7 +252,9 @@ func _am_bedding() -> void:
 			var c := Color(COLOURS[rng.randi() % COLOURS.size()].lerp(Color(0.8, 0.8, 0.78), rng.randf_range(0.2, 0.8)), (K.QUILT if rng.randf() < 0.5 else K.CLOTH) / 255.0)
 			for j in 2:
 				var h := (_h - 0.15) / n * 0.86 / 2.0
+				thing("comforter")
 				soft(x + 0.03, x + _w / cols - 0.03, y + j * h, y + (j + 1) * h - 0.005, 0.04, _dp - 0.05, 0.05, c)
+				done()
 
 
 # ------------------------------------------------------------------ cold
@@ -317,6 +329,7 @@ func _am_meatcase() -> void:
 		var u := rng.randf()
 		quad(Vector3(x0, 0.52, _dp - 0.03), Vector3(x0 + _w / 4.0 - 0.02, 0.52, _dp - 0.03), Vector3(x0 + _w / 4.0 - 0.02, 0.74, 0.12), Vector3(x0, 0.74, 0.12), Vector3(0, 1, 0.25).normalized(), print_of(goods[0]),
 			Vector2(u, 0), Vector2(u + 0.6, 0), Vector2(u + 0.6, 0.60), Vector2(u, 0.60))
+	holds(ItemKinds.of_skin(goods[0]), 16)
 	_ledge(0, _w, 1.05, 0.10, 0.52)
 	_fill_shelf(0.01, _w - 0.01, 1.062, 0.28, 0.10, 0.50, [goods[0], K.G_DELI])
 	box(0, _w, _h - 0.08, _h, 0.0, 0.60, RED)
@@ -334,9 +347,11 @@ func _am_coffin() -> void:
 	for q in 2:
 		var x := q * _w * 0.5
 		print_top(x + 0.05, x + _w * 0.5 - 0.025, 0.05, _dp - 0.05, _h - 0.055, print_of(K.G_FROZEN))
+	holds("g_frozen", 30)
 
 
 func _am_icechest() -> void:
+	holds("ice", 14)
 	soft(0, _w, 0.05, _h, 0, _dp, 0.04, CASE_WHITE)
 	box(0.04, _w - 0.04, 0, 0.06, 0.05, _dp - 0.05, DEEP, SIDES)
 	box(0, _w, _h * 0.70, _h * 0.92, _dp, _dp + 0.004, AM_BLUE, FRONT)
@@ -380,7 +395,9 @@ func _am_produce() -> void:
 func _am_produce_round() -> void:
 	var c := Vector2(_w, _dp) * 0.5
 	turned(c.x, c.y, [Vector2(_w * 0.42, 0.0), Vector2(_w * 0.46, 0.55), Vector2(_w * 0.5, 0.56), Vector2(_w * 0.5, 0.68)], 14, DARK_WOOD)
-	turned(c.x, c.y, [Vector2(_w * 0.48, 0.66), Vector2(_w * 0.36, 0.84), Vector2(_w * 0.18, 0.97), Vector2(0.0, _h)], 14, print_of(FRUIT[rng.randi() % FRUIT.size()]))
+	var fruit: int = FRUIT[rng.randi() % FRUIT.size()]
+	turned(c.x, c.y, [Vector2(_w * 0.48, 0.66), Vector2(_w * 0.36, 0.84), Vector2(_w * 0.18, 0.97), Vector2(0.0, _h)], 14, print_of(fruit))
+	holds(ItemKinds.of_skin(fruit), 40)
 
 
 func _am_produce_tier() -> void:
@@ -419,11 +436,13 @@ func _am_caketable() -> void:
 				box(x - 0.18, x + 0.18, _h, _h + 0.15, z - 0.10, z + 0.09, Color(0.80, 0.62, 0.38, K.PLASTIC / 255.0), ALL & ~BOTTOM)
 				continue
 			var c := Color([Color(0.95, 0.92, 0.86), Color(0.36, 0.20, 0.13), Color(0.94, 0.62, 0.70), Color(0.62, 0.80, 0.92)][rng.randi() % 4], K.PLASTIC / 255.0)
+			thing("cake")
 			turned(x, z, [Vector2(0.17, _h), Vector2(0.17, _h + 0.015), Vector2(0.13, _h + 0.016), Vector2(0.13, _h + 0.11), Vector2(0.0, _h + 0.115)], 12, c)
 			detail(true)
 			for q in 6:
 				_ball(Vector3(x + cos(q * TAU / 6) * 0.10, _h + 0.125, z + sin(q * TAU / 6) * 0.10), 0.018, RED if q % 2 == 0 else AM_SUN)
 			detail(false)
+			done()
 
 
 func _am_bakerycase() -> void:
@@ -440,7 +459,9 @@ func _am_bakerycase() -> void:
 			var c := Color([Color(0.80, 0.52, 0.26), Color(0.92, 0.70, 0.78), Color(0.38, 0.22, 0.14), Color(0.94, 0.88, 0.72)][rng.randi() % 4], K.PLASTIC / 255.0)
 			for j in (3 if not far else 1):
 				var z := _dp - 0.16 - k * 0.12 - j * 0.15
+				thing("muffin")
 				turned(x + (_w - 0.1) / 10.0, z, [Vector2(0.10 if far else 0.055, y), Vector2(0.12 if far else 0.062, y + 0.03), Vector2(0.03, y + 0.055)], 8, c)
+				done()
 	detail(true)
 	for x: float in [0.03, _w * 0.5, _w - 0.04]:
 		box(x, x + 0.012, 0.45, _h - 0.04, _dp - 0.02, _dp, STEEL)
@@ -456,9 +477,11 @@ func _am_flowers() -> void:
 		box(0, _w, 0, y, z - _dp / 6.0, z + _dp / 6.0, Color(0.30, 0.42, 0.32, K.ENAMEL / 255.0), FRONT | LEFT | RIGHT | TOP)
 		for q in 5:
 			var x := _w * (q + 0.5) / 5.0
+			thing("bouquet")
 			turned(x, z, [Vector2(0.07, y), Vector2(0.09, y + 0.20)], 8, Color(0.16, 0.17, 0.18, K.PLASTIC / 255.0))
 			turned(x, z, [Vector2(0.08, y + 0.20), Vector2(0.14, y + 0.32)], 8, Color(0.30, 0.52, 0.24, K.PLASTIC / 255.0))
 			turned(x, z, [Vector2(0.14, y + 0.32), Vector2(0.12, y + 0.39), Vector2(0.0, y + 0.42)], 8, Color(TOYS[rng.randi() % TOYS.size()].lightened(0.15), K.CONFETTI / 255.0))
+			done()
 
 
 # ------------------------------------------------------------------ the front
@@ -476,7 +499,9 @@ func _am_checkout() -> void:
 		var x := _w * 0.68 + q * 0.38
 		box(x, x + 0.02, 0.90, 1.18, z0 + 0.08, z0 + 0.10, STEEL)
 		if rng.randf() < 0.75:
+			thing("shopping_bag")
 			soft(x + 0.03, x + 0.34, 0.90, 1.13, z0 + 0.12, z0 + 0.42, 0.07, Color(0.78, 0.80, 0.82, K.PLASTIC / 255.0) if rng.randf() < 0.6 else AM_BLUE)
+			done()
 	# Till, card reader, and what somebody left on the belt.
 	box(_w * 0.60, _w * 0.60 + 0.03, 0.9, 1.10, z0 + 0.02, z0 + 0.05, DEEP, SIDES)
 	soft(_w * 0.55, _w * 0.55 + 0.34, 1.08, 1.34, z0 + 0.0, z0 + 0.05, 0.01, BLACK)
@@ -486,7 +511,9 @@ func _am_checkout() -> void:
 	for q in rng.randi_range(0, 4):
 		var x := rng.randf_range(0.2, _w * 0.48)
 		var s := rng.randf_range(0.05, 0.10)
+		thing("packaged_goods")
 		box(x, x + s * 1.6, 0.906, 0.906 + s * 2.2, z0 + 0.3, z0 + 0.3 + s, Color(COLOURS[rng.randi() % COLOURS.size()], K.PLASTIC / 255.0), ALL & ~BOTTOM)
+		done()
 	detail(false)
 	# The number of the lane, lit when it is open.
 	var px := _w * 0.60
@@ -509,7 +536,9 @@ func _am_selfcheckout() -> void:
 		var x := _w * 0.45 + q * _w * 0.27
 		box(x, x + 0.015, 0.88, 1.15, 0.10, 0.12, STEEL)
 		if rng.randf() < 0.7:
+			thing("shopping_bag")
 			soft(x + 0.02, x + _w * 0.25, 0.88, 1.10, 0.14, 0.42, 0.06, Color(0.78, 0.80, 0.82, K.PLASTIC / 255.0))
+			done()
 	detail(true)
 	box(_w * 0.36 - 0.10, _w * 0.36, 0.92, 1.06, 0.22, 0.26, BLACK)
 	rod(Vector3(0.05, 1.52, 0.1), Vector3(0.05, 1.80, 0.1), 0.012, STEEL, 5)
@@ -606,7 +635,9 @@ func _am_watercooler() -> void:
 		for q in int(_w / 0.32):
 			if rng.randf() < 0.85:
 				var x := 0.19 + q * 0.32
+				thing("water_jug")
 				turned(x, _dp * 0.55, [Vector2(0.13, y), Vector2(0.135, y + 0.28), Vector2(0.04, y + 0.36), Vector2(0.04, y + 0.41), Vector2(0.0, y + 0.41)], 9, Color(0.55, 0.74, 0.88, K.PLASTIC / 255.0))
+				done()
 
 
 func _am_bench() -> void:
@@ -662,6 +693,7 @@ func _am_dumpbin() -> void:
 	for q in (14 if not far else 7):
 		var x := rng.randf_range(0.15, _w - 0.15)
 		var z := rng.randf_range(0.15, _dp - 0.15)
+		thing("movie" if movies else "plush_toy")
 		inside(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4))), Vector3(x, _h - 0.08 + rng.randf() * 0.05, z)), func():
 			var col := Color(COLOURS[rng.randi() % COLOURS.size()], K.PLASTIC / 255.0)
 			if movies:
@@ -670,6 +702,7 @@ func _am_dumpbin() -> void:
 				quad(Vector3(-0.07, 0.009, 0.095), Vector3(0.07, 0.009, 0.095), Vector3(0.07, 0.009, -0.095), Vector3(-0.07, 0.009, -0.095), Vector3.UP, print_of(K.G_GAMES), Vector2(u, 0), Vector2(u + 0.0925, 0), Vector2(u + 0.0925, 0.2), Vector2(u, 0.2))
 			else:
 				soft(-0.11, 0.11, -0.05, 0.05, -0.08, 0.08, 0.04, col))
+		done()
 
 
 func _am_stack() -> void:
@@ -709,7 +742,9 @@ func _am_promo() -> void:
 
 func _hung(x0: float, x1: float, y0: float, y1: float, z: float) -> void:
 	var u := rng.randf()
+	var since := _b.v.size()
 	patch(x0, x1, y0, y1, z, print_of(K.AM_CLOTHES), u, u + (x1 - x0), 0.0, 0.95)
+	goods("hung_clothes", since, x0, x1)
 
 
 func _am_roundrack() -> void:
@@ -730,6 +765,7 @@ func _am_roundrack() -> void:
 		quad(p + Vector3(0, _h - 0.10, 0), q + Vector3(0, _h - 0.10, 0), Vector3(c.x + cos(b) * r * 0.5, _h - 0.05, c.y + sin(b) * r * 0.5), Vector3(c.x + cos(a) * r * 0.5, _h - 0.05, c.y + sin(a) * r * 0.5), Vector3.UP, print_of(K.AM_CLOTHES), Vector2(u + k * l, 0.3), Vector2(u + (k + 1) * l, 0.3), Vector2(u + (k + 1) * l, 0.6), Vector2(u + k * l, 0.6))
 	shift = s
 	turned(c.x, c.y, [Vector2(0.22, 0.0), Vector2(0.22, 0.03), Vector2(0.025, 0.04), Vector2(0.025, _h), Vector2(0.0, _h)], 8, STEEL)
+	holds("hung_clothes", 24)
 	_deal(c.x, _h, c.y, 0.26)
 
 
@@ -745,9 +781,11 @@ func _am_fourway() -> void:
 			for z: float in [_w * 0.5 - 0.02]:
 				var col := Color(COLOURS[rng.randi() % COLOURS.size()].lerp(Color(0.75, 0.75, 0.75), rng.randf() * 0.6), K.CLOTH / 255.0)
 				# The first garment faces you.
+				thing("hung_shirt")
 				box(-0.20, 0.20, low, top - 0.08, z - 0.05, z, col)
 				box(-0.29, 0.29, top - 0.30, top - 0.08, z - 0.05, z - 0.01, col)
 				box(-0.07, 0.07, top - 0.09, top - 0.04, z - 0.045, z - 0.01, col.darkened(0.2))
+				done()
 			inside(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.20, 0, 0)), func(): _hung(-_w * 0.5 + 0.08, -0.06, low, top - 0.03, 0.0))
 			inside(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-0.20, 0, 0)), func(): _hung(0.06, _w * 0.5 - 0.08, low, top - 0.03, 0.0)))
 
@@ -778,7 +816,9 @@ func _am_foldtable() -> void:
 			var c := Color(COLOURS[rng.randi() % COLOURS.size()].lerp(Color(0.8, 0.8, 0.8), rng.randf() * 0.7), K.CLOTH / 255.0)
 			for k in (n if not far else 1):
 				var h := 0.035 if not far else 0.035 * n
+				thing("folded_clothes")
 				soft(x + 0.02, x + (_w - 0.1) / 4.0 - 0.02, _h + k * h, _h + (k + 1) * h - 0.002, z + 0.03, z + (_dp - 0.1) / 2.0 - 0.03, 0.012, c.lightened(0.06 * (k % 2)))
+				done()
 
 
 func _am_mannequin() -> void:
@@ -853,8 +893,10 @@ func _am_tvwall() -> void:
 			var w := rng.randf_range(0.95, 1.12)
 			var x := _w * (q + 0.5) / 2.0
 			var y := 0.68 + k * 0.80
+			thing("new_tv")
 			soft(x - w * 0.5, x + w * 0.5, y, y + w * 0.58, 0.08, 0.13, 0.008, BLACK)
 			print_front(x - w * 0.5 + 0.015, x + w * 0.5 - 0.015, y + 0.02, y + w * 0.58 - 0.015, 0.132, print_of(K.AM_TV))
+			done()
 	patch(0, _w, 0.56, 0.61, _dp + 0.003, print_of(K.AM_PRICE), 0, _w * 0.5, 0, 0.05)
 
 
@@ -868,8 +910,10 @@ func _boxes(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, la
 			var u0 := lerpf(x0, x1, float(q) / n) + 0.004
 			var u1 := lerpf(x0, x1, float(q + 1) / n) - 0.004
 			var tone := Color(0.72, 0.57, 0.39, K.CARDBOARD / 255.0).darkened(rng.randf() * 0.12)
+			thing("carton")
 			box(u0, u1, a + 0.003, b, z0 + j, z1 - j, tone, ALL & ~BOTTOM & ~FRONT)
 			print_front(u0, u1, a + 0.003, b, z1 - j, c)
+			done()
 
 
 func _pallet_wood(x0: float, x1: float, z0: float, z1: float) -> void:
@@ -885,9 +929,11 @@ func _am_furnbox() -> void:
 	while y < _h - 0.12:
 		var h := rng.randf_range(0.14, 0.26)
 		var j := rng.randf_range(0.0, 0.06)
+		thing("flat_pack")
 		box(j, _w - 0.06 + j, y, y + h - 0.004, 0.02, _dp - j, Color(0.74, 0.62, 0.46, K.CARDBOARD / 255.0), ALL & ~BOTTOM)
 		patch(j + 0.05, j + _w * 0.45, y + 0.02, y + h - 0.02, _dp - j + 0.002, print_of(K.G_KITCHEN), 0.0, 1.2, 0.0, 0.3)
 		strip(j + _w * 0.52, j + _w * 0.88, y + 0.03, y + h - 0.03, _dp - j + 0.002, K.AM_DEPT_E, 1)
+		done()
 		y += h
 	_deal(_w * 0.5, y, _dp * 0.5, 0.36)
 
@@ -900,7 +946,9 @@ func _am_rugs() -> void:
 		var x := 0.10 + q * 0.2
 		var c := Color(COLOURS[rng.randi() % COLOURS.size()].lerp(Color(0.6, 0.55, 0.48), rng.randf()), [K.TWEED, K.DAMASK, K.STRIPED, K.KNIT][rng.randi() % 4] / 255.0)
 		var h := rng.randf_range(_h * 0.8, _h)
+		thing("rolled_rug")
 		turned(x, _dp * 0.45, [Vector2(0.09, 0.12), Vector2(0.09, h), Vector2(0.0, h)], 8, c)
+		done()
 
 
 ## A bicycle standing along x, its wheels on the floor.
@@ -926,8 +974,10 @@ func _bicycle(s: float, c: Color) -> void:
 func _am_bikes() -> void:
 	box(0, _w, 0, 0.04, _dp * 0.5 - 0.2, _dp * 0.5 + 0.2, DARK_STEEL)
 	for q in 4:
+		thing("bicycle")
 		inside(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(_w * (q + 0.5) / 4.0, 0.0, _dp * 0.5)), func():
 			_bicycle([0.95, 0.78, 0.62, 0.9][(q + rng.randi()) % 4], Color(TOYS[rng.randi() % TOYS.size()], K.ENAMEL / 255.0)))
+		done()
 
 
 func _am_ballcage() -> void:
@@ -946,7 +996,9 @@ func _am_ballcage() -> void:
 				if (far and j == 0) or rng.randf() < 0.08:
 					continue
 				var col := Color(TOYS[rng.randi() % TOYS.size()], K.PEBBLED / 255.0)
+				thing("play_ball")
 				_ball(Vector3(0.15 + q * (_w - 0.3) / 3.0, 0.27 + k * (_h - 0.45) / 4.6, 0.17 + j * (_dp - 0.34)), 0.125, col)
+				done()
 
 
 func _am_kayaks() -> void:
@@ -974,9 +1026,11 @@ func _am_weights() -> void:
 		for q in int(_w / 0.24):
 			var x := 0.14 + q * 0.24
 			var r := 0.05 + 0.012 * (3 - k) + 0.003 * q
+			thing("dumbbell")
 			for e: float in [-0.10, 0.07]:
 				inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, y + r, z + e)), func(): turned(0, 0, [Vector2(0.0, 0.0), Vector2(r, 0.0), Vector2(r, 0.05), Vector2(0.0, 0.05)], 6, BLACK))
 			rod(Vector3(x, y + r, z - 0.08), Vector3(x, y + r, z + 0.08), 0.015, STEEL, 5)
+			done()
 
 
 func _am_paintdesk() -> void:
@@ -989,7 +1043,9 @@ func _am_paintdesk() -> void:
 	turned(_w * 0.5, 0.35, [Vector2(0.22, _h), Vector2(0.22, _h + 0.30), Vector2(0.05, _h + 0.33)], 12, CASE_WHITE)
 	for q in 10:
 		var a := TAU * q / 10.0
+		thing("paint_tint")
 		turned(_w * 0.5 + cos(a) * 0.18, 0.35 + sin(a) * 0.18, [Vector2(0.035, _h + 0.30), Vector2(0.035, _h + 0.44), Vector2(0.0, _h + 0.44)], 6, Color(TOYS[q % TOYS.size()], K.PLASTIC / 255.0))
+		done()
 	row_of(0.15, _w * 0.36, _h, _h + 0.30, 0.45, K.G_PAINT)
 	box(0.15, _w * 0.36, _h, _h + 0.28, 0.20, 0.44, DEEP, ALL & ~BOTTOM & ~FRONT)
 
@@ -1010,10 +1066,12 @@ func _am_tires() -> void:
 			if rng.randf() < 0.1:
 				continue
 			var x := 0.06 + (_w - 0.12) * q / n
+			thing("tire", {"class": q % 3, "cond": 100})
 			inside(Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(x, y + 0.36, _dp * 0.5)), func():
 				turned(0, 0, [Vector2(0.19, 0.01), Vector2(0.30, 0.0), Vector2(0.325, 0.03), Vector2(0.325, 0.17), Vector2(0.30, 0.20), Vector2(0.19, 0.19)], 12 if not far else 8, print_of(K.AM_TIRE))
 				if not far:
 					turned(0, 0, [Vector2(0.19, 0.19), Vector2(0.19, 0.01)], 10, DEEP))
+			done()
 
 
 func _am_batteries() -> void:
@@ -1026,12 +1084,14 @@ func _am_batteries() -> void:
 			if rng.randf() < 0.08:
 				continue
 			var x := 0.04 + q * 0.30
+			thing("battery", {"class": q % 3, "cond": 100})
 			box(x, x + 0.25, y + 0.01, y + 0.20, 0.10, _dp - 0.05 - 0.04 * k, BLACK, ALL & ~BOTTOM)
 			front(x + 0.02, x + 0.23, y + 0.04, y + 0.15, _dp - 0.048 - 0.04 * k, AM_SUN if q % 3 != 1 else RED)
 			detail(true)
 			for e: float in [0.05, 0.20]:
 				turned(x + e, _dp - 0.15 - 0.04 * k, [Vector2(0.014, y + 0.20), Vector2(0.012, y + 0.22), Vector2(0.0, y + 0.22)], 6, STEEL)
 			detail(false)
+			done()
 
 
 func _am_soil() -> void:
@@ -1041,9 +1101,11 @@ func _am_soil() -> void:
 		for q in 2:
 			var a := q * 0.5
 			var c := Color([Color(0.22, 0.44, 0.24), Color(0.80, 0.66, 0.22), Color(0.36, 0.24, 0.17)][k / 3 % 3], K.PLASTIC / 255.0)
+			thing("soil_bag")
 			soft(_w * a + 0.02, _w * (a + 0.5) - 0.01, 0.125 + k * 0.13, 0.27 + k * 0.13, 0.02 + 0.02 * (k % 2), _dp - 0.02 * (k % 2), 0.055, c.darkened(rng.randf() * 0.12))
 			if k % 2 == 0:
 				patch(_w * a + 0.08, _w * (a + 0.5) - 0.07, 0.15 + k * 0.13, 0.245 + k * 0.13, _dp + 0.002, print_of(K.G_GARDEN), 0.1, 0.5, 0.12, 0.28)
+			done()
 
 
 func _leaves(x: float, y: float, z: float, r: float, c: Color) -> void:
@@ -1064,10 +1126,12 @@ func _am_plants() -> void:
 				continue
 			var x := 0.17 + (_w - 0.34) * i / 5.0
 			var z := 0.17 + (_dp - 0.34) * j / 2.0
+			thing("potted_flower")
 			turned(x, z, [Vector2(0.055, _h), Vector2(0.075, _h + 0.11)], 6, Color(0.60, 0.32, 0.22, K.PLASTIC / 255.0))
 			_leaves(x, _h + 0.10, z, rng.randf_range(0.12, 0.18), Color(0.22, 0.46, 0.18, K.PLASTIC / 255.0).lightened(rng.randf() * 0.15))
 			if rng.randf() < 0.6:
 				_ball(Vector3(x, _h + 0.24, z), 0.05, Color(TOYS[rng.randi() % TOYS.size()].lightened(0.2), K.CONFETTI / 255.0))
+			done()
 
 
 func _am_grill() -> void:

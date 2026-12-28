@@ -30,16 +30,20 @@ func _field_of(x0: float, x1: float, y0: float, y1: float, z: float, c: Color, b
 
 ## A microphone on a goose neck.
 func _mic(x: float, y: float, z: float, lean := 0.10) -> void:
+	thing("microphone")
 	bar([Vector3(x, y, z), Vector3(x, y + 0.17, z + lean * 0.3), Vector3(x, y + 0.24, z + lean)], 0.005, BLACK, 4)
 	rod(Vector3(x, y + 0.235, z + lean * 0.95), Vector3(x, y + 0.27, z + lean * 1.45), 0.011, BLACK, 6)
 	box(x - 0.045, x + 0.045, y, y + 0.022, z - 0.04, z + 0.05, BLACK)
+	done()
 
 
 ## A name in brass on black, for whoever sits opposite.
 func _nameplate(x: float, y: float, z: float) -> void:
+	thing("name_plate")
 	quad(Vector3(x - 0.13, y, z), Vector3(x + 0.13, y, z), Vector3(x + 0.13, y + 0.065, z + 0.025), Vector3(x - 0.13, y + 0.065, z + 0.025), Vector3(0, 0.36, -0.93), PLATE, Vector2.ZERO, Vector2(0.26, 0), Vector2(0.26, 0.07), Vector2(0, 0.07))
 	quad(Vector3(x - 0.09, y + 0.022, z + 0.006), Vector3(x + 0.09, y + 0.022, z + 0.006), Vector3(x + 0.09, y + 0.044, z + 0.014), Vector3(x - 0.09, y + 0.044, z + 0.014), Vector3(0, 0.36, -0.93), GILDED, Vector2.ZERO, Vector2(0.18, 0), Vector2(0.18, 0.02), Vector2(0, 0.02))
 	quad(Vector3(x - 0.13, y, z + 0.05), Vector3(x + 0.13, y, z + 0.05), Vector3(x + 0.13, y + 0.065, z + 0.025), Vector3(x - 0.13, y + 0.065, z + 0.025), Vector3(0, 0.36, 0.93), WAL_LOW, Vector2.ZERO, Vector2(0.26, 0), Vector2(0.26, 0.07), Vector2(0, 0.07))
+	done()
 
 
 # ------------------------------------------------------------------ the chambers
@@ -537,8 +541,10 @@ func _row_of_books(x0: float, x1: float, y: float, high: float, z: float, back: 
 		var c := _tone(Color(0.92, 0.88, 0.84).lerp(_color(), rng.randf() * 0.22), K.BOOKS)
 		var u := rng.randf()
 		var n := Vector3.FORWARD if back else Vector3.BACK
+		var since := _b.v.size()
 		quad(Vector3(x, y, z), Vector3(x + l, y, z), Vector3(x + l, y + h, z), Vector3(x, y + h, z), n, c, Vector2(u, 0), Vector2(u + l, 0), Vector2(u + l, h), Vector2(u, h))
 		quad(Vector3(x, y + h, z), Vector3(x + l, y + h, z), Vector3(x + l, y + h, _dp * 0.5), Vector3(x, y + h, _dp * 0.5), Vector3.UP, PAPER.darkened(0.25), Vector2(0, 0), Vector2(l, 0), Vector2(l, 0.2), Vector2(0, 0.2))
+		goods("books", since, x, x + l)
 		x += l + (rng.randf_range(0.05, 0.16) if rng.randf() < 0.4 else 0.0)
 
 
