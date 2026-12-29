@@ -1377,13 +1377,25 @@ clothes, such as handcuffs, a tape measure or a deer call. Somebody in pajamas o
 * **House keys** have the address on them, and the list says how far that is and in which direction. They open and lock that building's doors from outside.
   Who died at home has the key of that home, who was at work mostly one of a home near by.
 * **Car keys** open and start one certain car: of their household, or one that stands around without a key anywhere else. A key is never in the house and in a pocket at once.
-* **Something sticks out of 1 in 20**: a kitchen knife mostly, a hunting knife, a screwdriver, a hatchet, a bayonet. One sees it while they still walk, and can take it once they are down.
+* **Something sticks out of 1 in 20**: a kitchen knife mostly, else a hunting or combat knife, a cleaver, a screwdriver, a hatchet. One sees it while they still walk, and can take it once they are down.
 * Bodies lie for 10 minutes (it was 45 seconds), at most 40 of them; then the oldest go.
 
 ![Searching a body](docs/screenshots/pockets/search.jpg)
 
-Automated checks (`pockets_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--pockets=rules` or `--pockets=1`.
+Automated checks (`pockets_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--pockets=rules` or `--pockets=1 [--only=bodies|knife|house|car|many]`.
 Pictures: `--pockets=sheet` or `--pockets=views [--only=stuck|body]` with `--shot=out.png`, without `--headless`.
+
+## Knives
+
+![21 knives](docs/screenshots/pockets/knives.jpg)
+
+Every one opens cans and all but the smallest go on the belt. One can't fight with them yet.
+
+* **Kitchen** (chef's, bread, carving, boning, paring, steak knife, cleaver): in kitchen drawers and the knife blocks on worktops, on store shelves with kitchen things.
+* **Camping** (pocket, folding, hunting, bushcraft, skinning, fillet, survival knife, multitool): in tents, campers, camping totes, garages, hunting and sporting goods stores.
+* **Combat** (combat knife, bayonet, tactical tanto, boot knife, trench knife, karambit): in footlockers and lockers of the army, bunkers, surplus and gun stores, now and then with the police.
+
+Some turn up in glove boxes, trucks and pockets. In a loot table `kn_kitchen`, `kn_camping` and `kn_combat` (rows of `ItemKinds.GOODS`) each stand for any knife of that kind.
 
 ## Moving furniture, and a truck as a base
 

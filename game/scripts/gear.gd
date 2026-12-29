@@ -94,6 +94,14 @@ const ALL := {
 	"machete": {"n": "Machete", "lb": 1.6, "lay": true, "look": ["gear", "machete"]},
 	"combat_knife": {"n": "Combat knife", "lb": 0.9, "lay": true, "look": ["gear", "combat_knife"]},
 	"bayonet": {"n": "Bayonet", "lb": 1.0, "lay": true, "look": ["gear", "bayonet"]},
+	"folding_knife": {"n": "Folding knife", "lb": 0.3, "look": ["gear", "folding_knife"]},
+	"bushcraft_knife": {"n": "Bushcraft knife", "lb": 0.5, "lay": true, "look": ["gear", "bushcraft_knife"]},
+	"skinning_knife": {"n": "Skinning knife", "lb": 0.4, "lay": true, "look": ["gear", "skinning_knife"]},
+	"fillet_knife": {"n": "Fillet knife", "lb": 0.3, "lay": true, "look": ["gear", "fillet_knife"]},
+	"boot_knife": {"n": "Boot knife", "lb": 0.3, "lay": true, "look": ["gear", "boot_knife"]},
+	"tanto_knife": {"n": "Tactical tanto", "lb": 0.6, "lay": true, "look": ["gear", "tanto_knife"]},
+	"trench_knife": {"n": "Trench knife", "lb": 1.1, "lay": true, "look": ["gear", "trench_knife"]},
+	"karambit": {"n": "Karambit", "lb": 0.4, "lay": true, "look": ["gear", "karambit"]},
 	"survival_knife": {"n": "Survival knife", "lb": 0.8, "lay": true, "look": ["gear", "survival_knife"]},
 	"multitool": {"n": "Multitool", "lb": 0.6, "look": ["gear", "multitool"]},
 	"tomahawk": {"n": "Tomahawk", "lb": 1.5, "lay": true, "look": ["gear", "tomahawk"]},
@@ -159,7 +167,7 @@ const GLOWS := [Color(0.35, 1.0, 0.30), Color(1.0, 0.55, 0.12), Color(0.25, 0.65
 const TORCHES := ["flashlight", "angle_light", "headlamp"]     ## with one of these the button for the flashlight works
 const DIGS := ["shovel", "folding_shovel"]                     ## ... and with one of these the shovel does
 
-const KNIVES := ["combat_knife", "bayonet", "survival_knife", "multitool", "machete"]
+const KNIVES := ["combat_knife", "bayonet", "survival_knife", "multitool", "machete", "folding_knife", "bushcraft_knife", "skinning_knife", "fillet_knife", "boot_knife", "tanto_knife", "trench_knife", "karambit"]
 
 
 static func has(id: String) -> bool:
@@ -293,7 +301,8 @@ static func about(it: Dictionary) -> String:
 	return "" if out.is_empty() else ".  ".join(out) + "."
 
 
-const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a pocket", "machete": "Opens cans, too", "combat_knife": "Opens cans, too", "bayonet": "Opens cans, too", "survival_knife": "Opens cans, too",
+const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a pocket", "machete": "Opens cans, too", "combat_knife": "Opens cans, too", "bayonet": "Opens cans, too", "survival_knife": "Opens cans, too", "folding_knife": "Opens cans, too", "bushcraft_knife": "Opens cans, too", "skinning_knife": "Opens cans, too", "fillet_knife": "Opens cans, too",
+	"boot_knife": "Opens cans, too", "tanto_knife": "Opens cans, too", "trench_knife": "Opens cans, too", "karambit": "Opens cans, too",
 	"multitool": "Opens cans, too", "headlamp": "Works like the flashlight", "angle_light": "Works like the flashlight", "fire_steel": "Lights a campfire"}
 
 

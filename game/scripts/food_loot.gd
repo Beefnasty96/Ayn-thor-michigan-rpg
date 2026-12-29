@@ -133,7 +133,8 @@ static func _drawer(rng: RandomNumberGenerator, c: Dictionary, list: Array) -> v
 	if rng.randf() < 0.50 * much:
 		_put(c, list, "can_opener", rng)
 	if rng.randf() < 0.60 * much:
-		_put(c, list, "kitchen_knife", rng)
+		for _k in rng.randi_range(1, 3):
+			_put(c, list, ItemKinds.one_of("kn_kitchen", rng), rng)
 
 
 static func _no_food(n: String) -> bool:

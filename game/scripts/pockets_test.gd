@@ -6,6 +6,12 @@ extends Node
 ##   ... --pockets=sheet --shot=out.png   pictures of the lighters and keys
 ##   ... --pockets=views --shot=out.png   pictures of zombies with something sticking out of them, of a body and what is on it  [--only=stuck|body|door]
 
+const KNIVES := {
+	"kitchen": [["kitchen_knife", "bread_knife", "carving_knife"], ["boning_knife", "cleaver", "paring_knife", "steak_knife"]],
+	"camping": [["pocket_knife", "folding_knife", "hunting_knife", "bushcraft_knife"], ["skinning_knife", "fillet_knife", "survival_knife", "multitool"]],
+	"combat": [["combat_knife", "bayonet", "tanto_knife"], ["boot_knife", "trench_knife", "karambit"]],
+}
+
 var main: Node
 var player: Player
 var world: WorldStreamer
@@ -40,6 +46,7 @@ func run(main_: Node, args: Dictionary) -> void:
 			_strike()
 			_buttons()
 			await _who_has_what()
+			_knives()
 		"sheet":
 			await _sheet(args.get("path", "pockets.png"))
 		_:
@@ -48,11 +55,11 @@ func run(main_: Node, args: Dictionary) -> void:
 				await _views(args.get("path", "pockets.png"), args.get("only", ""))
 			else:
 				_stand_free()
-				await _bodies()
-				await _knife()
-				await _house()
-				await _car()
-				await _many()
+				main.crowd.paths.space = player.get_world_3d().direct_space_state
+				# --only=house: one part of it
+				for part: String in ["bodies", "knife", "house", "car", "many"]:
+					if args.get("only", part) == part:
+						await call("_" + part)
 	RenderingServer.render_loop_enabled = true
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(main.residents.file))
 	print("POCKETS %d ok, %d failed" % [good, bad])
@@ -219,8 +226,39 @@ func _who_has_what() -> void:
 			_check("clothes for %s" % theme, false)
 	for m: Dictionary in [Pockets.DAILY, Pockets.WOMEN, Pockets.LIGHTS_WITH, Pockets.BLADES] + Pockets.TRADES.map(func(t): return t[1]):
 		for id: String in m:
-			if not Items.known(id):
+			if not Items.known(id) and not ItemKinds.GOODS.has(id):
 				_check("%s is a thing" % id, false)
+
+
+## Every kind of knife opens cans, hangs on the belt or fits a pocket, and is found where it belongs.
+func _knives() -> void:
+	var odd := []
+	for row: String in ["kn_kitchen", "kn_camping", "kn_combat"]:
+		for e: Array in ItemKinds.GOODS[row].slice(1):
+			var it := Items.make(e[0])
+			if not e[0] in Foods.KNIVES or (ItemLooks.of(it).box as AABB).size.x > 0.40 or Items.weight(it) > 1.7 or not (e[0] in ItemKinds.ON_BELT or Items.weight(it) < 0.35):
+				odd.append(e[0])
+	_check("knives are knives", odd.is_empty(), str(odd))
+	var kinds := {"kitchen drawers": ["kitchen", "drawers", "", "kn_kitchen"], "camping tote": ["garage", "tote", "", "kn_camping"], "footlocker": ["mb_bunks", "mb_footlocker", "", "kn_combat"],
+		"shelf": ["garage", "shelf", "", "kn_camping"], "tent": ["tent", "tent", "", "kn_camping"]}
+	for n: String in kinds:
+		var got := {}
+		var with := 0
+		for q in 400:
+			var c := {"key": "test_%d/%s" % [q, n], "name": n, "lb": 100.0, "room": kinds[n][0], "design": kinds[n][1]}
+			var list := []
+			FoodLoot.put_in(c, list)
+			GearLoot.put_in(c, list)
+			var mine := list.filter(func(it): return ItemKinds.in_row(kinds[n][3], it.id))
+			with += int(not mine.is_empty())
+			for it: Dictionary in mine:
+				got[it.id] = int(got.get(it.id, 0)) + 1
+		_check("knives in a %s" % n, with > 4 and got.size() >= 3, "%.0f of 100: %s" % [with / 4.0, got])
+	var blocks := {}
+	for q in 100:
+		for it: Dictionary in Stash._in_block("house_%d" % q):
+			blocks[it.id] = int(blocks.get(it.id, 0)) + 1
+	_check("a knife block has knives", blocks.size() == 6, str(blocks))
 
 
 # ------------------------------------------------------------------ in the game
@@ -304,7 +342,6 @@ func _press(b: JoyButton) -> void:
 
 
 func _bodies() -> void:
-	main.crowd.paths.space = player.get_world_3d().direct_space_state
 	var at := _open_place()
 	await _stand(at, at + Vector3(0, 1, -3))
 	var z := await _put(_ground(at + Vector3(0, 0, -1.6)))
@@ -551,6 +588,15 @@ func _sheet(path: String) -> void:
 		[Items.make("lighter_fluid"), Items.make("butane_can"), Items.make("matches"), Items.make("cigarettes"), Items.make("wallet"), Items.make("wallet", {"v": 3}), Items.make("house_key"), Items.make("house_key", {"v": 1})]])
 	await _save(path, "lighters")
 	cam.get_parent().queue_free()
+	var cook := CookTest.new()
+	add_child(cook)
+	cook.player = player
+	for k: String in KNIVES:
+		cam = cook._bench((KNIVES[k] as Array).map(func(row): return row.map(func(id): return Items.make(id, {"v": row.find(id)}))), 0.05)
+		cam.position = Vector3(0, 1.45, 0.38)
+		cam.rotation = Vector3(-1.32, 0, 0)
+		await _save(path, k)
+		cam.get_parent().queue_free()
 	cam = food._table([Pockets.BLADES.keys().map(func(id): return Items.make(id))])
 	await _save(path, "blades")
 
@@ -565,7 +611,6 @@ func _views(path: String, only: String) -> void:
 	var side := Camera3D.new()
 	side.fov = 45.0
 	main.add_child(side)
-	var ids := Pockets.BLADES.keys()
 	if only in ["", "stuck"]:
 		player.global_position = at + Vector3(0, 0, 30)
 		for back in [false, true]:
@@ -573,7 +618,7 @@ func _views(path: String, only: String) -> void:
 			for k in 5:
 				# Half of them turned so that one sees the place.
 				var where: int = [3, 4, 5, 6, 7][k] if not back else [0, 1, 2, 0, 1][k]
-				list.append(await _put(_ground(at + Vector3((k - 2) * 0.9, 0, 0)), ids[k if not back else (k + 3) % ids.size()], where, "zombie_man" if k % 2 == 0 else "zombie_woman", (0.0 if back else PI) + [0.0, 0.0, 0.0, 0.9, -0.9][k] * (0.0 if back else 1.0)))
+				list.append(await _put(_ground(at + Vector3((k - 2) * 0.9, 0, 0)), (["kitchen_knife", "steak_knife", "carving_knife", "tanto_knife", "hunting_knife"] if not back else ["hatchet", "boning_knife", "cleaver", "bushcraft_knife", "boot_knife"])[k], where, "zombie_man" if k % 2 == 0 else "zombie_woman", (0.0 if back else PI) + [0.0, 0.0, 0.0, 0.9, -0.9][k] * (0.0 if back else 1.0)))
 			side.look_at_from_position(at + Vector3(0, 1.45, 4.2), at + Vector3(0, 1.05, 0))
 			side.make_current()
 			await _save(path, "stuck_back" if back else "stuck_front")

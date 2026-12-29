@@ -134,6 +134,8 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 	if not gone.has(house):
 		gone[house] = {}
 	gone[house][t.key] = true
+	if t.id == "knife_block":
+		in_thing(house, t)
 	var it := props.take(t)
 	# A box goes with what somebody put into it.
 	var key := _thing_key(house, t)
@@ -150,6 +152,8 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 	var props: Props = (t.props as WeakRef).get_ref()
 	if props == null:
 		return {}
+	if t.id == "knife_block":
+		in_thing(house, t)
 	var it := props.item(t)
 	var key := _thing_key(house, t)
 	if contents.has(key) and not (contents[key] as Array).is_empty():
@@ -161,8 +165,19 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 func in_thing(house: String, t: Dictionary) -> Array:
 	var key := _thing_key(house, t)
 	if not contents.has(key):
-		contents[key] = []
+		contents[key] = [] if t.id != "knife_block" else _in_block(key)
 	return contents[key]
+
+
+## Most of its slots still have their knife.
+static func _in_block(key: String) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key + "/knives")
+	var out := []
+	for id: String in ["kitchen_knife", "bread_knife", "carving_knife", "boning_knife", "paring_knife", "steak_knife", "steak_knife"]:
+		if rng.randf() < 0.45:
+			out.append(Items.make(id, {"v": 0}))
+	return out
 
 
 func thing_changed(house: String, t: Dictionary) -> void:

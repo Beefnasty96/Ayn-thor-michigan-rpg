@@ -26,7 +26,7 @@ const WANTED := {
 const KINDS := {
 	"guns": ["hunting_rifle", "tactical_rifle", "shotgun", "black_rifle", "lever_rifle", "musket", "handgun", "riot_shield", "bulletproof_vest", "baton", "plate_carrier", "tactical_vest"],
 	"ammo": ["gp_ammo", "ammo_can", "ammo_crate", "ammo_shells"],
-	"optics": ["gp_optics", "gp_hunt", "gp_knives", "riot_helmet", "police_radio", "handcuffs", "shortwave_radio", "army_compass", "compass", "walkie_talkie", "field_radio", "combat_knife", "bayonet", "survival_knife", "machete", "tomahawk", "multitool", "bear_spray",
+	"optics": ["gp_optics", "gp_hunt", "gp_knives", "riot_helmet", "police_radio", "handcuffs", "shortwave_radio", "army_compass", "compass", "walkie_talkie", "field_radio", "combat_knife", "bayonet", "survival_knife", "folding_knife", "bushcraft_knife", "skinning_knife", "fillet_knife", "boot_knife", "tanto_knife", "trench_knife", "karambit", "hunting_knife", "pocket_knife", "machete", "tomahawk", "multitool", "bear_spray",
 		"chest_rig", "web_gear"],
 	"meds": ["g_meds", "hp_supplies", "hp_drugs", "hp_blood", "pill_bottle", "medical_supplies", "medicine_vial", "iv_bag", "blood_bag", "first_aid_kit", "army_first_aid", "medic_bag"],
 	"water": ["g_water", "water_bottle", "water_jug", "ice", "canteen", "army_canteen", "big_canteen", "water_can", "water_filter", "water_tablets", "trail_bottle", "thermos", "hydration_pack"],

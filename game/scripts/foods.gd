@@ -12,7 +12,8 @@ const OLD_AT := 1.0                  ## of the days it keeps ...
 const ROTTEN_AT := 1.6               ## ... and from here on nobody should eat it
 const FOUND := [1.0, 8.0]            ## days that food had been lying there when the game began
 const OPENER := "can_opener"
-const KNIVES := ["hunting_knife", "kitchen_knife", "pocket_knife", "multitool", "survival_knife", "combat_knife", "bayonet", "machete"]      ## these open a can, too, but the hand may slip
+const KNIVES := ["hunting_knife", "kitchen_knife", "pocket_knife", "multitool", "survival_knife", "combat_knife", "bayonet", "machete",
+	"folding_knife", "bushcraft_knife", "skinning_knife", "fillet_knife", "boot_knife", "tanto_knife", "trench_knife", "karambit", "steak_knife", "paring_knife", "boning_knife", "carving_knife", "bread_knife", "cleaver"]      ## these open a can, too, but the hand may slip
 const OPENS_IN := 3.0                ## seconds with a can opener ...
 const STABS_IN := 8.0                ## ... and with a knife
 const SLIPS := 0.15                  ## how often the knife cuts the hand

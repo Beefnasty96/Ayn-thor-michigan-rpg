@@ -14,7 +14,7 @@ const CLOTHES := 0.05                ## how far what they wear stands off the sk
 const LIMBS := [["pelvis", "spine_03"], ["spine_03", "head"], ["upperarm_l", "hand_l"], ["upperarm_r", "hand_r"], ["thigh_l", "calf_l"], ["calf_l", "foot_l"], ["thigh_r", "calf_r"], ["calf_r", "foot_r"]]
 
 ## thing: how many of a hundred have it. "w" and "m" only for women and men.
-const DAILY := {"wallet": 46, "old_phone": 38, "wristwatch": 9, "pocket_knife": 5, "multitool": 1, "gum": 9, "candy_bar": 4, "sunglasses": 4, "gold_ring": 5, "painkillers": 3, "vape_pen": 5, "phone_charger": 2,
+const DAILY := {"wallet": 46, "old_phone": 38, "wristwatch": 9, "pocket_knife": 3, "folding_knife": 3, "multitool": 1, "gum": 9, "candy_bar": 4, "sunglasses": 4, "gold_ring": 5, "painkillers": 3, "vape_pen": 5, "phone_charger": 2,
 	"batteries": 1, "sauce_packet": 2, "flask": 1, "paperback": 1, "playing_cards": 1, "energy_bar": 2, "old_coin": 1, "prerolls": 2, "gummies": 2}
 const WOMEN := {"lipstick": 9, "hairbrush": 6, "earrings": 5, "necklace": 4}
 const SMOKERS := 0.17
@@ -28,14 +28,14 @@ const TRADES := [
 	[["medical", "ems", "lab", "hazmat"], {"gauze": 30, "painkillers": 15, "face_masks": 15, "medicine_vial": 8, "surgical_tool": 6}],
 	[["patient"], {"pill_bottle": 35}],
 	[["construction", "mechanic", "painter", "miner", "lumberjack", "farm"], {"tape_measure": 16, "screwdriver": 14, "work_gloves": 22, "wrench": 8, "duct_tape": 6, "nails": 6, "pocket_knife": 10, "lighter": 8}],
-	[["hunter"], {"hunting_knife": 16, "deer_call": 18, "hand_warmers": 14, "matches": 12, "compass": 6}],
-	[["fisher"], {"fishing_line": 30, "pocket_knife": 16, "jerky": 8}],
-	[["army"], {"combat_knife": 8, "army_compass": 8, "energy_bar": 14, "matches": 8, "glow_stick": 8}],
-	[["ranger", "scout"], {"compass": 20, "whistle": 16, "matches": 12, "energy_bar": 14}],
-	[["food", "chef", "butcher"], {"sauce_packet": 28, "kitchen_knife": 4}],
+	[["hunter"], {"hunting_knife": 12, "skinning_knife": 8, "folding_knife": 10, "deer_call": 18, "hand_warmers": 14, "matches": 12, "compass": 6}],
+	[["fisher"], {"fishing_line": 30, "fillet_knife": 14, "pocket_knife": 12, "jerky": 8}],
+	[["army"], {"kn_combat": 16, "army_compass": 8, "energy_bar": 14, "matches": 8, "glow_stick": 8}],
+	[["ranger", "scout"], {"compass": 20, "bushcraft_knife": 8, "pocket_knife": 14, "whistle": 16, "matches": 12, "energy_bar": 14}],
+	[["food", "chef", "butcher"], {"sauce_packet": 28, "kn_kitchen": 9}],
 	[["student", "graduate"], {"pencils": 16, "notepad": 16, "gummies": 8}],
 	[["hippie"], {"prerolls": 28, "glass_pipe": 18, "rolling_papers": 24, "lighter": 40}],
-	[["biker", "rock"], {"zappo_lighter": 14, "cigarettes": 14, "flask": 6}],
+	[["biker", "rock"], {"zappo_lighter": 14, "cigarettes": 14, "flask": 6, "folding_knife": 8, "boot_knife": 6}],
 	[["homeless"], {"cigarettes": 25, "lighter": 30, "empty_bottle": 20}],
 	[["office", "formal", "judge"], {"wristwatch": 22, "notepad": 8}],
 	[["mail"], {"flyer": 50}],
@@ -46,7 +46,8 @@ const FEW_POCKETS := {"undressed": 0.10, "beach": 0.15, "diver": 0.10, "patient"
 	"wedding": 0.2, "prison": 0.15, "mascot": 0.4, "gladiator": 0.2, "knight": 0.3}
 
 ## What sticks out of them: [how often, how deep it is in, meters, which way it points: "x" its tip, "z" its edge (an axe)].
-const BLADES := {"kitchen_knife": [44, 0.12, "x"], "hunting_knife": [14, 0.09, "x"], "screwdriver": [14, 0.09, "x"], "hatchet": [9, 0.045, "z"], "combat_knife": [6, 0.11, "x"], "bayonet": [2, 0.12, "x"]}
+const BLADES := {"kitchen_knife": [20, 0.12, "x"], "steak_knife": [10, 0.08, "x"], "carving_knife": [7, 0.13, "x"], "bread_knife": [4, 0.13, "x"], "boning_knife": [4, 0.10, "x"], "cleaver": [5, 0.04, "z"], "bushcraft_knife": [4, 0.08, "x"], "boot_knife": [3, 0.08, "x"],
+	"tanto_knife": [3, 0.10, "x"], "trench_knife": [1, 0.11, "x"], "hunting_knife": [14, 0.09, "x"], "screwdriver": [14, 0.09, "x"], "hatchet": [9, 0.045, "z"], "combat_knife": [6, 0.11, "x"], "bayonet": [2, 0.12, "x"]}
 ## Where: [bone, from where on that bone one looks at it (x to its left, y up, z the way it faces), how far beside the bone].
 const PLACES := [["spine_03", Vector3(0.25, 0.45, -1.0), Vector3(0.07, 0.02, 0)], ["spine_03", Vector3(-0.25, 0.45, -1.0), Vector3(-0.07, 0.0, 0)], ["spine_02", Vector3(0.1, 0.35, -1.0), Vector3(-0.05, 0, 0)],
 	["spine_03", Vector3(0.2, 0.45, 1.0), Vector3(0.07, 0.0, 0)], ["spine_03", Vector3(-0.2, 0.40, 1.0), Vector3(-0.08, 0.02, 0)], ["spine_01", Vector3(0.15, 0.30, 1.0), Vector3(0.05, 0.02, 0)],
@@ -59,6 +60,9 @@ var stash: Stash
 var fallen: Array[ZombieShow] = []   ## the bodies that lie about, the oldest first
 var share := STUCK
 var _rng := RandomNumberGenerator.new()
+var _asked := []                     ## keys that want to know their address: [item, tile, walls of the building], ...
+var _job := []                       ## ... those a worker looks up now
+var _task := -1
 
 
 func setup(player_: Player, world_: WorldStreamer, cars_: Cars, stash_: Stash) -> void:
@@ -69,6 +73,38 @@ func setup(player_: Player, world_: WorldStreamer, cars_: Cars, stash_: Stash) -
 	stash.pockets = self
 	add_to_group("pockets")
 	_rng.randomize()
+
+
+func _process(_delta: float) -> void:
+	if _task >= 0:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
+		_read_tags()
+	if not _asked.is_empty():
+		_job = _asked
+		_asked = []
+		_task = WorkerThreadPool.add_task(_look_up.bind(_job))
+
+
+## In a worker: each gets its address as a fourth.
+static func _look_up(job: Array) -> void:
+	for e: Array in job:
+		e.append(AddressBook.of_building(e[1], e[2]))
+
+
+func _read_tags() -> void:
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	for e: Array in _job:
+		if e[3] != "":
+			e[0]["title"] = "%s: %s" % [e[0].title, e[3]]
+	_job = []
+
+
+## (A task nobody waits for keeps the game from closing.)
+func _exit_tree() -> void:
+	if _task >= 0:
+		_read_tags()
 
 
 func _dice(z: ZombieShow, what: String) -> RandomNumberGenerator:
@@ -109,6 +145,9 @@ func stick(z: ZombieShow, id := "", where := -1) -> void:
 		tip = Vector3(box.end.x - 0.05, box.get_center().y, box.end.z)
 		if basis.determinant() < 0.0:
 			basis.y = -basis.y
+		# The handle stands off, or it would be lost in the clothes.
+		var lean := basis.rotated(basis.y, 0.5)
+		basis = lean if lean.x.dot(out) < 0.0 else basis.rotated(basis.y, -0.5)
 	var at := Transform3D(basis, Vector3.ZERO)
 	at.origin = (met[0].enter as Vector3) - out * float(how[1]) - basis * tip
 	var on := BoneAttachment3D.new()
@@ -180,7 +219,7 @@ func _what(z: ZombieShow) -> Array:
 			odds[id] = float(odds.get(id, 0)) + float(m[id])
 	for id: String in odds:
 		if rng.randf() * 100.0 < float(odds[id]) * much:
-			out.append(Lighters.used(Items.make(id, {"v": rng.randi() % 8}), rng))
+			out.append(Lighters.used(Items.make(ItemKinds.one_of(id, rng) if ItemKinds.GOODS.has(id) else id, {"v": rng.randi() % 8}), rng))
 	return out
 
 
@@ -243,10 +282,7 @@ func _house_key(k: Vector2i, bi: int, rng: RandomNumberGenerator) -> Dictionary:
 	var it := Items.make("house_key", {"door": Openings.key_of(k, bi), "at": Vector2(k.x * WorldStreamer.TILE + m.x, (k.y + 1) * WorldStreamer.TILE - m.y), "v": rng.randi() % 8,
 		"title": "House key" if kind == "house" else "Apartment key" if kind == "apartment" else "Door key"})
 	# Its address takes a moment to look up: nobody reads the tag before they are down there.
-	WorkerThreadPool.add_task(func():
-		var where := AddressBook.of_building(k, ring)
-		if where != "":
-			(func(): it["title"] = "%s: %s" % [it.title, where]).call_deferred())
+	_asked.append([it, k, ring])
 	return it
 
 

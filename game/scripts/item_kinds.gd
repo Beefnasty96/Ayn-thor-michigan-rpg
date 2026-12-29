@@ -139,7 +139,13 @@ const ALL := {
 	"frying_pan": {"n": "Frying pan", "lb": 2.5, "shelf": "g_kitchen", "look": ["cook"]},
 	"plate_set": {"n": "Box of plates", "lb": 6.0, "shelf": "g_kitchen", "look": ["box", 0.28, 0.12, 0.28, "white"]},
 	"mug_set": {"n": "Box of mugs", "lb": 4.0, "shelf": "g_kitchen", "look": ["box", 0.26, 0.11, 0.18, "bright"]},
-	"kitchen_knife": {"n": "Kitchen knife", "lb": 0.4, "shelf": "g_kitchen", "look": ["gear", "kitchen_knife"]},
+	"kitchen_knife": {"n": "Chef's knife", "lb": 0.5, "shelf": "g_kitchen", "look": ["gear", "kitchen_knife"]},
+	"bread_knife": {"n": "Bread knife", "lb": 0.4, "shelf": "g_kitchen", "look": ["gear", "bread_knife"]},
+	"carving_knife": {"n": "Carving knife", "lb": 0.4, "shelf": "g_kitchen", "look": ["gear", "carving_knife"]},
+	"boning_knife": {"n": "Boning knife", "lb": 0.3, "shelf": "g_kitchen", "look": ["gear", "boning_knife"]},
+	"paring_knife": {"n": "Paring knife", "lb": 0.15, "shelf": "g_kitchen", "look": ["gear", "paring_knife"]},
+	"steak_knife": {"n": "Steak knife", "lb": 0.15, "shelf": "g_kitchen", "look": ["gear", "steak_knife"]},
+	"cleaver": {"n": "Meat cleaver", "lb": 1.5, "shelf": "g_kitchen", "look": ["gear", "cleaver"]},
 	"can_opener": {"n": "Can opener", "lb": 0.4, "shelf": "g_kitchen", "look": ["tool", 0.18, 0, 0.012, "red"]},
 	"food_boxes": {"n": "Set of food boxes", "lb": 1.2, "shelf": "g_kitchen", "look": ["box", 0.22, 0.12, 0.16, "blue"]},
 	"kettle": {"n": "Kettle", "lb": 2.2, "shelf": "g_kitchen", "look": ["cook"]},
@@ -261,7 +267,7 @@ const ALL := {
 	"earrings": {"n": "Pair of earrings", "lb": 0.1, "shelf": "gp_rings", "look": ["box", 0.03, 0.005, 0.03, "gold"]},
 	"old_coin": {"n": "Old coin", "lb": 0.1, "shelf": "gp_coins", "look": ["can", 0.018, 0.003, 0, "gold"]},
 	"silver_bar": {"n": "Bar of silver", "lb": 1.0, "shelf": "gp_coins", "look": ["box", 0.08, 0.012, 0.045, "steel"]},
-	"pocket_knife": {"n": "Pocket knife", "lb": 0.2, "shelf": "gp_knives", "look": ["tool", 0.10, 0, 0.012, "red"]},
+	"pocket_knife": {"n": "Pocket knife", "lb": 0.2, "shelf": "gp_knives", "look": ["gear", "pocket_knife"]},
 	"syringes": {"n": "Box of syringes", "lb": 0.6, "shelf": "hp_supplies", "look": ["box", 0.14, 0.08, 0.09, "white"]},
 	"gloves_box": {"n": "Box of rubber gloves", "lb": 0.8, "shelf": "hp_supplies", "look": ["box", 0.23, 0.07, 0.12, "blue"]},
 	"face_masks": {"n": "Box of face masks", "lb": 0.4, "shelf": "hp_supplies", "look": ["box", 0.19, 0.08, 0.10, "blue"]},
@@ -467,12 +473,12 @@ const ALL := {
 const GOODS := {
 	# What people keep in storage units.
 	"su_clothes": [0.10, ["hung_shirt", 2.0], ["hung_pants", 2.0], ["sweater", 2.0], ["hung_jacket", 1.0], ["coat", 1.0], ["hung_dress", 1.0], ["dress_shoes", 0.7], ["high_heel", 0.5], ["ball_cap", 0.7], ["handbag", 0.5], ["blanket", 0.7], ["backpack", 0.3]],
-	"su_home": [0.16, ["mug_set", 1.0], ["plate_set", 1.0], ["frying_pan", 0.7], ["pot", 0.7], ["table_lamp", 1.0], ["vase", 1.0], ["towel", 1.0], ["blanket", 1.0], ["toaster", 0.6], ["alarm_clock", 0.7], ["small_radio", 0.6], ["candle_jar", 1.0],
+	"su_home": [0.16, ["mug_set", 1.0], ["plate_set", 1.0], ["frying_pan", 0.7], ["pot", 0.7], ["kitchen_knife", 0.2], ["bread_knife", 0.15], ["steak_knife", 0.2], ["cleaver", 0.08], ["table_lamp", 1.0], ["vase", 1.0], ["towel", 1.0], ["blanket", 1.0], ["toaster", 0.6], ["alarm_clock", 0.7], ["small_radio", 0.6], ["candle_jar", 1.0],
 		["board_game", 0.8], ["book", 1.5], ["movie", 1.0], ["music_cd", 1.0], ["light_bulbs", 0.7], ["old_camera", 0.5], ["batteries", 0.4], ["duct_tape", 0.3]],
 	"su_weird": [0.16, ["plastic_skull", 1.0], ["garden_gnome", 1.0], ["clown_horn", 0.8], ["clown_wig", 0.8], ["clown_shoe", 0.6], ["bowling_ball", 0.8], ["trophy_cup", 1.0], ["velvet_cushion", 0.6], ["foam_finger", 0.8], ["doll", 1.0], ["rubber_duck", 1.5],
-		["old_phone", 1.0], ["old_radio", 0.8], ["bedside_bible", 0.6], ["necklace", 0.3], ["old_coin", 0.4], ["paper_crown", 0.5], ["trumpet", 0.4], ["hockey_puck", 0.5], ["pocket_knife", 0.4], ["flask", 0.5], ["bowl", 0.8], ["picture_book", 0.7]],
+		["old_phone", 1.0], ["old_radio", 0.8], ["bedside_bible", 0.6], ["necklace", 0.3], ["old_coin", 0.4], ["paper_crown", 0.5], ["trumpet", 0.4], ["hockey_puck", 0.5], ["pocket_knife", 0.3], ["trench_knife", 0.05], ["karambit", 0.05], ["flask", 0.5], ["bowl", 0.8], ["picture_book", 0.7]],
 	"su_prep": [0.10, ["canned_beans", 2.5], ["canned_soup", 2.0], ["canned_corn", 1.5], ["canned_tuna", 1.5], ["rice", 1.5], ["oatmeal", 1.0], ["jerky", 1.0], ["water_small", 2.0], ["water_gallon", 1.0], ["batteries", 1.0], ["duct_tape", 0.6], ["bandage_box", 1.0],
-		["antibiotics", 0.4], ["hand_warmers", 0.6], ["rope", 0.5], ["toilet_paper", 1.0], ["can_opener", 0.6], ["ammo_9mm", 0.3], ["ammo_45", 0.3], ["ammo_shells", 0.3], ["hunting_knife", 0.2], ["seed_packets", 0.6], ["camp_stove_gas", 0.6]],
+		["antibiotics", 0.4], ["hand_warmers", 0.6], ["rope", 0.5], ["toilet_paper", 1.0], ["can_opener", 0.6], ["ammo_9mm", 0.3], ["ammo_45", 0.3], ["ammo_shells", 0.3], ["hunting_knife", 0.15], ["survival_knife", 0.15], ["folding_knife", 0.15], ["combat_knife", 0.1], ["seed_packets", 0.6], ["camp_stove_gas", 0.6]],
 	"su_tools": [0.14, ["hammer", 1.0], ["screwdriver", 1.0], ["wrench", 0.8], ["pliers", 1.0], ["tape_measure", 1.0], ["nails", 1.2], ["work_gloves", 1.0], ["power_drill", 0.4], ["rope", 0.8], ["duct_tape", 0.6], ["phone_charger", 1.0], ["light_bulbs", 0.8], ["spray_paint", 0.6], ["hatchet", 0.2]],
 	"su_money": [0.10, ["cash_bundle", 1.0]],
 	"su_locks": [0.10, ["padlock", 1.0]],
@@ -522,11 +528,11 @@ const GOODS := {
 	"g_toys": [0.17, ["toy", 2.0], ["toy_car", 2.0], ["doll", 1.0], ["stuffed_bear", 1.0], ["board_game", 1.0], ["puzzle", 1.0]],
 	"g_games": [0.03, ["video_game", 2.0], ["movie", 2.0], ["music_cd", 1.0]],
 	"g_gadgets": [0.12, ["headphones", 1.5], ["phone_charger", 2.0], ["batteries", 2.0], ["small_radio", 1.0], ["alarm_clock", 1.0], ["light_bulbs", 1.0], ["phone_case", 1.0]],
-	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7], ["camp_stove_gas", 0.3]],
+	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["folding_knife", 0.4], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7], ["camp_stove_gas", 0.3]],
 	"g_paint": [0.17, ["paint_can", 2.0], ["spray_paint", 1.5], ["paint_brush", 1.5], ["paint_thinner", 0.7]],
 	"g_oil": [0.11, ["motor_oil", 3.0], ["antifreeze", 1.0], ["washer_fluid", 1.0], ["car_wax", 0.6]],
 	"g_kitchen": [0.24, ["pot", 1.0], ["frying_pan", 1.0], ["saucepan", 0.8], ["stock_pot", 0.4], ["dutch_oven", 0.4], ["cast_skillet", 0.7], ["griddle", 0.3], ["wok", 0.4], ["pressure_cooker", 0.3],
-		["roasting_pan", 0.4], ["baking_sheet", 0.7], ["baking_dish", 0.5], ["plate_set", 1.0], ["mug_set", 1.0], ["kitchen_knife", 1.0], ["can_opener", 1.0], ["food_boxes", 1.0], ["kettle", 0.7], ["matches", 0.4]],
+		["roasting_pan", 0.4], ["baking_sheet", 0.7], ["baking_dish", 0.5], ["plate_set", 1.0], ["mug_set", 1.0], ["kitchen_knife", 0.4], ["bread_knife", 0.25], ["paring_knife", 0.3], ["steak_knife", 0.3], ["carving_knife", 0.15], ["cleaver", 0.15], ["can_opener", 1.0], ["food_boxes", 1.0], ["kettle", 0.7], ["matches", 0.4]],
 	"g_milk": [0.15, ["milk_jug", 3.0], ["juice", 1.5], ["cream", 1.0]],
 	"g_dairy": [0.1, ["yogurt", 2.0], ["butter", 1.5], ["cheese", 2.0], ["eggs", 1.5]],
 	"g_meat": [0.21, ["ground_beef", 2.0], ["chicken", 1.5], ["steak", 1.0], ["pork_chops", 1.0], ["bacon", 1.0]],
@@ -534,7 +540,7 @@ const GOODS := {
 	"g_frozen": [0.22, ["frozen_pizza", 2.0], ["ice_cream", 1.5], ["frozen_vegetables", 1.5], ["frozen_dinner", 2.0], ["fish_sticks", 1.0]],
 	"g_garden": [0.15, ["seed_packets", 2.0], ["garden_trowel", 1.5], ["plant_food", 1.0], ["garden_gloves", 1.0], ["watering_can", 0.6], ["bug_spray", 1.0]],
 	"g_shoes": [0.21, ["shoe_box", 1.0]],
-	"g_sports": [0.21, ["baseball", 1.5], ["football", 1.0], ["basketball", 1.0], ["baseball_bat", 1.0], ["ball_cap", 1.5], ["fishing_line", 0.8], ["camp_stove_gas", 0.8], ["canteen", 0.7], ["trail_bottle", 0.9], ["glow_stick", 0.7], ["compass", 0.6], ["headlamp", 0.7], ["led_lantern", 0.5], ["energy_bar", 0.8], ["matches", 0.6], ["sleeping_bag", 0.4], ["foam_pad", 0.35], ["day_pack", 0.35], ["camp_pot", 0.4], ["mess_kit", 0.4], ["coffee_pot", 0.3], ["mre", 0.3], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_lasagna", 0.2], ["ration_bar", 0.3], ["coalman_stove", 0.3], ["jet_stove", 0.35], ["butane_can", 0.6]],
+	"g_sports": [0.21, ["baseball", 1.5], ["football", 1.0], ["basketball", 1.0], ["baseball_bat", 1.0], ["ball_cap", 1.5], ["fishing_line", 0.8], ["fillet_knife", 0.3], ["folding_knife", 0.5], ["bushcraft_knife", 0.2], ["camp_stove_gas", 0.8], ["canteen", 0.7], ["trail_bottle", 0.9], ["glow_stick", 0.7], ["compass", 0.6], ["headlamp", 0.7], ["led_lantern", 0.5], ["energy_bar", 0.8], ["matches", 0.6], ["sleeping_bag", 0.4], ["foam_pad", 0.35], ["day_pack", 0.35], ["camp_pot", 0.4], ["mess_kit", 0.4], ["coffee_pot", 0.3], ["mre", 0.3], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_lasagna", 0.2], ["ration_bar", 0.3], ["coalman_stove", 0.3], ["jet_stove", 0.35], ["butane_can", 0.6]],
 	"g_school": [0.12, ["notepad", 2.0], ["pencils", 2.0], ["crayons", 1.5], ["backpack", 0.7], ["glue", 1.0], ["scissors", 1.0], ["marker_set", 1.0]],
 	"p_apples": [0.09, ["apple", 1.0]],
 	"p_oranges": [0.09, ["orange", 4.0], ["grapefruit", 1.0]],
@@ -579,7 +585,7 @@ const GOODS := {
 	"gp_optics": [0.14, ["optic_hunting", 1.4], ["optic_combat", 0.7], ["optic_long", 0.5], ["optic_acog", 0.5], ["optic_dot", 1.3], ["optic_micro", 0.8], ["optic_holo", 0.8], ["g17_sights_tall", 0.3], ["g17_sights_fiber", 0.4], ["r22_sights_fiber", 0.3], ["r22_sights_peep", 0.3], ["g17_reflex", 0.8], ["ar_flip", 0.4], ["r870_ghost", 0.4], ["g17_sights_night", 0.5],
 		["pistol_light", 0.5], ["pistol_laser", 0.4], ["rail_light", 0.5], ["rail_laser", 0.4], ["binoculars", 1.0], ["range_finder", 0.6]],
 	"gp_ammo": [0.1, ["ammo_9mm", 2.0], ["ammo_9mm_hp", 1.0], ["ammo_45", 1.6], ["ammo_45_hp", 0.8], ["ammo_22", 1.6], ["ammo_rifle", 1.6], ["ammo_556_ap", 0.8], ["ammo_308", 1.2], ["ammo_308_match", 0.6], ["ammo_shells", 1.4], ["ammo_12_slug", 0.8], ["ammo_12_bird", 1.0]],
-	"gp_hunt": [0.13, ["hunting_knife", 1.0], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6], ["hatchet", 0.7], ["paracord", 0.7], ["fire_steel", 0.6], ["matches", 0.5], ["folding_saw", 0.5], ["survival_knife", 0.5], ["bear_spray", 0.5], ["water_filter", 0.4], ["water_tablets", 0.4], ["headlamp", 0.5], ["glow_stick", 0.4], ["compass", 0.4], ["mre", 1.0], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_teriyaki", 0.3], ["ration_bar", 0.5], ["pemmican", 0.3], ["camp_pot", 0.4], ["mess_kit", 0.4], ["cast_skillet", 0.2], ["jet_stove", 0.35], ["butane_can", 0.6], ["coalman_stove", 0.2], ["camp_stove_gas", 0.5],
+	"gp_hunt": [0.13, ["hunting_knife", 0.7], ["skinning_knife", 0.5], ["fillet_knife", 0.4], ["bushcraft_knife", 0.4], ["folding_knife", 0.5], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6], ["hatchet", 0.7], ["paracord", 0.7], ["fire_steel", 0.6], ["matches", 0.5], ["folding_saw", 0.5], ["survival_knife", 0.5], ["bear_spray", 0.5], ["water_filter", 0.4], ["water_tablets", 0.4], ["headlamp", 0.5], ["glow_stick", 0.4], ["compass", 0.4], ["mre", 1.0], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_teriyaki", 0.3], ["ration_bar", 0.5], ["pemmican", 0.3], ["camp_pot", 0.4], ["mess_kit", 0.4], ["cast_skillet", 0.2], ["jet_stove", 0.35], ["butane_can", 0.6], ["coalman_stove", 0.2], ["camp_stove_gas", 0.5],
 		# Magazines and parts hang among it.
 		["mag_1911", 0.9], ["mag_g17", 0.9], ["mag_g17_33", 0.9], ["mag_g17_50", 0.3], ["mag_g21", 0.9], ["mag_g21_26", 0.9], ["mag_22", 0.9], ["mag_22_25", 0.9], ["mag_ar_20", 0.9], ["mag_ar_30", 0.9], ["mag_ar_40", 0.9],
 		["mag_ar_60", 0.3], ["mag_ar_30p", 0.9], ["mag_ar_100", 0.15], ["mag_g17_19", 0.6], ["mag_g17_24", 0.5], ["mag_g21_15", 0.6], ["mag_22_15", 0.6], ["mag_22_50", 0.2], ["mag_r700_5", 0.9], ["mag_r700_10", 0.9], ["g17_barrel_threaded", 0.22], ["g21_barrel_threaded", 0.22], ["g17_barrel_long", 0.22], ["g21_barrel_long", 0.22], ["g17_trigger_race", 0.22],
@@ -597,7 +603,12 @@ const GOODS := {
 	"gp_watches": [0.06, ["wristwatch", 1.0]],
 	"gp_coins": [0.05, ["old_coin", 3.0], ["silver_bar", 0.3]],
 	"gp_phones": [0.09, ["old_phone", 1.0]],
-	"gp_knives": [0.07, ["pocket_knife", 2.0], ["hunting_knife", 1.0], ["multitool", 0.9], ["combat_knife", 0.5], ["survival_knife", 0.5], ["bayonet", 0.25]],
+	"gp_knives": [0.07, ["pocket_knife", 1.5], ["folding_knife", 1.5], ["hunting_knife", 0.9], ["skinning_knife", 0.6], ["multitool", 0.9], ["bushcraft_knife", 0.4], ["survival_knife", 0.5], ["combat_knife", 0.5], ["tanto_knife", 0.5], ["boot_knife", 0.5], ["karambit", 0.3],
+		["trench_knife", 0.15], ["bayonet", 0.25]],
+	# Any knife of a kind, for lists of what could lie somewhere (GearLoot, FoodLoot, CarLoot, Pockets).
+	"kn_kitchen": [0.05, ["kitchen_knife", 1.0], ["steak_knife", 1.2], ["paring_knife", 1.0], ["bread_knife", 0.7], ["carving_knife", 0.4], ["boning_knife", 0.3], ["cleaver", 0.25]],
+	"kn_camping": [0.05, ["pocket_knife", 1.0], ["folding_knife", 1.0], ["hunting_knife", 0.7], ["bushcraft_knife", 0.6], ["fillet_knife", 0.5], ["skinning_knife", 0.4], ["survival_knife", 0.4]],
+	"kn_combat": [0.05, ["combat_knife", 1.0], ["bayonet", 0.6], ["tanto_knife", 0.5], ["boot_knife", 0.5], ["trench_knife", 0.15], ["karambit", 0.12]],
 	"hp_supplies": [0.15, ["medical_supplies", 2.0], ["bandage_box", 2.0], ["gauze", 2.0], ["antiseptic", 1.0], ["syringes", 1.0], ["gloves_box", 1.5], ["face_masks", 1.0]],
 	"hp_blood": [0.12, ["blood_bag", 1.0]],
 	"hp_drugs": [0.06, ["medicine_vial", 2.0], ["antibiotics", 1.0], ["painkillers", 1.0], ["pill_bottle", 1.0]],
@@ -608,7 +619,7 @@ const GOODS := {
 
 ## Things that hold other things: [how many pounds, the longest thing that goes in, in meters].
 const HOLDS := {
-	"storage_box": [20.0, 0.45], "backpack": [30.0, 0.55], "gear_bag": [45.0, 0.90], "handbag": [10.0, 0.35], "shopping_bag": [15.0, 0.50],
+	"knife_block": [6.0, 0.40], "storage_box": [20.0, 0.45], "backpack": [30.0, 0.55], "gear_bag": [45.0, 0.90], "handbag": [10.0, 0.35], "shopping_bag": [15.0, 0.50],
 	"lunch_box": [5.0, 0.28], "tool_case": [30.0, 0.55], "ammo_can": [30.0, 0.30], "hat_box": [8.0, 0.38], "canister": [4.0, 0.20],
 	# Camping and the army (Gear). A bag goes into a bigger one.
 	"day_pack": [25.0, 0.52], "hiking_pack": [45.0, 0.72], "trekking_pack": [65.0, 0.95], "frame_pack": [60.0, 0.95], "hydration_pack": [9.0, 0.38], "sling_bag": [12.0, 0.40], "dry_bag": [35.0, 0.62],
@@ -640,7 +651,7 @@ const PACKS := {"backpack": 0.60, "gear_bag": 0.65, "handbag": 0.30,
 const ON_BACK := ["fire_axe", "shovel", "pry_bar", "baseball_bat", "hockey_stick", "pool_cue", "hunting_rifle", "tactical_rifle", "shotgun", "black_rifle",
 	"lever_rifle", "musket"]
 ## ... and small ones that hang on the belt or sit in a holster there, two of them.
-const ON_BELT := ["handgun", "hammer", "hatchet", "hunting_knife", "kitchen_knife", "screwdriver", "wrench", "baton", "flashlight",
+const ON_BELT := ["handgun", "hammer", "hatchet", "hunting_knife", "kitchen_knife", "bread_knife", "carving_knife", "boning_knife", "cleaver", "fillet_knife", "skinning_knife", "bushcraft_knife", "boot_knife", "trench_knife", "tanto_knife", "karambit", "screwdriver", "wrench", "baton", "flashlight",
 	"folding_shovel", "machete", "combat_knife", "bayonet", "survival_knife", "tomahawk", "folding_saw", "bear_spray", "angle_light"]
 
 ## Things that hold a liquid: [how many fluid ounces, what is in it when it is found ("": nothing), what it is called without that].
