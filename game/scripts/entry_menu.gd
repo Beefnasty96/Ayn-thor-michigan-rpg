@@ -87,8 +87,8 @@ func _name(t: Dictionary) -> String:
 		if openings.is_sealed(t.key, t.n):
 			return "Steel shutter"
 		if openings.is_locked(t.key, t.n) and openings.is_tried(t.key, t.n) and not openings.is_open(t.key, t.n):
-			return "Locked bay door" if bay else "Locked door"
-		return "Bay door" if bay else "Door"
+			return "Locked garage door" if bay else "Locked door"
+		return "Garage door" if bay else "Door"
 	return "Broken window" if openings.state(t) >= Openings.BROKEN else "Window"
 
 

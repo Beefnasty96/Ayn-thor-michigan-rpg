@@ -1131,6 +1131,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	for d in doors:
 		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"), d.get("w", 0.0))
 		planner.doors[-1]["use"] = d.get("use", "")
+		planner.doors[-1]["h"] = door_h(d)
 	if plan.has("inner"):
 		planner.add_door(fr.to_f(plan.c), fr.dir_f(plan.in).normalized())
 	if plan.has("links"):

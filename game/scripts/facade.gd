@@ -144,6 +144,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var ring := InteriorBuilder._ring(b)
 	if ring.size() < 3 or b.has("farm"):
 		return {}
+	if door_plan.has("extra"):               # laid out before
+		door_plan["extra"] = (door_plan.extra as Array).filter(func(d): return not d.has("rolls"))
 	if b.has("cap"):
 		return Capitol.look(ring, door_plan, building_id(t.i, t.j, bi))
 	var area := InteriorBuilder._signed_area(ring)
@@ -190,7 +192,10 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		glass.fill(NONE)
 	if b.get("tower", false):
 		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
-	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, doors, rnd, occ, bi, glass)
+	if kind == "garage" and float(st[1]) < 4.5 and not door_plan.is_empty():
+		_door_aside(door_plan, ring, area, floor0, t, occ, bi)
+	var fronts := doors if not door_plan.has("aside") else [{"q": door_plan.aside}]
+	var walls := layout(ring, area, kind, masonry, st[0], st[1], floor0, fronts, rnd, occ, bi, glass)
 	out["walls"] = walls
 	if not (door_plan.get("units", []) as Array).is_empty():
 		# Shops side by side: their doors are where they are, and glass runs right up to them.
@@ -210,8 +215,78 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 					moved.erase("ground")
 				d.merge(moved, true)
 	if not door_plan.is_empty():
+		_big_doors(door_plan, ring, area, out, t, occ, bi)
 		door_plan["facade"] = out
 	return out
+
+
+## A front too narrow for a garage door beside the door for people: that one goes to the middle of another wall. "aside" is then
+## the wall it was in, which is still the front.
+static func _door_aside(plan: Dictionary, ring: PackedVector2Array, area: float, floor0: float, t: Dictionary, occ: Dictionary, bi: int) -> void:
+	if plan.has("aside") or not (plan.get("extra", []) as Array).is_empty() or not (plan.get("units", []) as Array).is_empty():
+		return
+	var front := int(plan.q)
+	var seg := ring[front].distance_to(ring[(front + 1) % ring.size()])
+	var b := bays(GARAGE, NONE, seg)
+	if int(b[0]) == 0 or fit_door({"n": b[0], "bw": b[1], "g": GARAGE}, -1.0) >= 0.0:
+		return                           # no room at all, or enough for both
+	var best := {}
+	var least := INF
+	for q in ring.size():
+		var long := ring[q].distance_to(ring[(q + 1) % ring.size()])
+		if q == front or long < InteriorBuilder.DOOR_W + 0.9:
+			continue
+		var d := InteriorBuilder._door_at(ring, area, q, (long - InteriorBuilder.DOOR_W) * 0.5, floor0, t)
+		var inward: Vector2 = d.in
+		if InteriorBuilder._inside_other(occ, d.c - inward * 0.8, bi) or InteriorBuilder._inside_other(occ, d.c - inward * 1.6, bi):
+			continue
+		# Rather in a side than in the back, and not high above the ground.
+		var cost := maxf(floor0 - float(d.ground) - 0.4, 0.0) * 3.0 + (1.0 if inward.dot(plan.in) < -0.7 else 0.0) - minf(long, 6.0) * 0.1
+		if cost < least:
+			least = cost
+			best = d
+	if not best.is_empty():
+		plan.merge(best, true)
+		plan["aside"] = front
+
+
+## The doors for cars and trucks in a wall (GARAGE, TRUCK) are real ones, like those of a mechanic: they roll up. They
+## become "extra" doors of the plan ("bay", "rolls"), and the wall is plain where they were painted on.
+static func _big_doors(plan: Dictionary, ring: PackedVector2Array, area: float, look: Dictionary, t: Dictionary, occ: Dictionary, bi: int) -> void:
+	for q in ring.size():
+		var w: Dictionary = look.walls[q]
+		var style: int = w.g
+		if not style in [GARAGE, TRUCK]:
+			continue
+		var bw: float = w.bw
+		var many: int = w.n
+		w.g = NONE
+		if w.u == NONE:
+			w.n = 0
+		if int(w.from) > 0 or many == 0:
+			continue
+		var size := window_size(style, bw, look.storey)
+		var paint := big_door_look(style, int(look.rnd))
+		var others := InteriorBuilder.all_doors(plan).filter(func(d): return int(d.q) == q)
+		for n in many:
+			var s := MARGIN + (n + 0.5) * bw - size.x * 0.5
+			if others.any(func(d): return s < float(d.s) + InteriorBuilder.door_w(d) and s + size.x > float(d.s)):
+				continue
+			var d := InteriorBuilder._door_at(ring, area, q, s, look.floor, t, size.x)
+			if InteriorBuilder._inside_other(occ, d.c - (d.in as Vector2) * 0.8, bi):
+				continue
+			d.merge({"w": size.x, "h": size.z, "bay": true, "rolls": true, "use": "garage", "look": paint})
+			plan.extra.append(d)
+
+
+## Color and style of the doors of a garage (panels) or a hall for trucks (panels or slats), for door.gdshader.
+static func big_door_look(style: int, rnd: int) -> Color:
+	var r := rnd / 7
+	var paint: Color = BIG_PAINTS[r % BIG_PAINTS.size()] if r / 16 % 100 < 45 else BIG_PAINTS[0]
+	return Color(paint, (InteriorBuilder.DOOR_ROLL if style == TRUCK and r / 3 % 2 == 0 else InteriorBuilder.DOOR_SECTIONS) / 16.0)
+
+
+const BIG_PAINTS := [Color(0.84, 0.84, 0.82), Color(0.76, 0.70, 0.60), Color(0.36, 0.28, 0.23), Color(0.42, 0.46, 0.50), Color(0.55, 0.36, 0.22)]
 
 
 ## Layout of every outside wall: per ring edge {"n": bays, "bw": bay width, "g", "u": styles at

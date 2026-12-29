@@ -578,6 +578,10 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Doors:** about 75 % of the houses and 60 % of the other buildings are locked. From inside, any door can be unlocked and
   opened. A door is never locked if there is no other way in (garages and sheds without windows): `openings.gd` looks for a
   window that somebody can reach, fit through and stand behind.
+* **Garage doors** and the big doors of warehouses, fire stations and repair halls roll up the same way (`Facade._big_doors()` makes them
+  doors of the building; before, they were only painted on). Half of them are locked: those open from inside, and the door for people or
+  a window always lets you in to do so. The ATV and cars fit through; in garages the floor behind the first door is kept free for them.
+  Where the front of a garage is too narrow for both doors, the one for people is in a side wall (`Facade._door_aside()`).
 * **Windows:** open, close, break, clear the glass, climb through. House, apartment and older town windows open, but about half
   of them are latched on the inside; shop fronts, offices and church windows only break. Climbing through a broken
   window without clearing the glass cuts you (`EntryMenu.cut_by_glass`), unless your clothes hold; so can breaking one with the bare hand.
@@ -586,6 +590,7 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+  `--headless --fixed-fps 60 -- --entry=garage [--count=8] [--kind=garage]` tries doors for cars from both sides and drives the ATV in.
 * **Drawing:** the leaves of the doors are boxes drawn many at once, one group for each 250 m piece of a tile
   (`InteriorBuilder.door_multimeshes()`). Godot hides such a group by the distance to its middle, so a group must stay small:
   when a whole tile's doors were one group, every door near the corners of a tile was missing and one looked into the house.
