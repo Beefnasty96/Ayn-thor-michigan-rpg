@@ -142,7 +142,7 @@ static func _look(s: Dictionary, look: Dictionary, home: bool) -> void:
 	var rnd: int = s.rnd
 	var wall: Color = look.finish.wall
 	var layer := roundi(wall.a * 255.0)
-	var brick := layer >= Surfaces.BRICK and layer <= Surfaces.BRICK_GLAZED or layer >= Surfaces.BRICK_ENGLISH and layer <= Surfaces.BRICK_PEELING
+	var brick := layer >= Surfaces.BRICK and layer <= Surfaces.BRICK_GLAZED or layer >= Surfaces.BRICK_ENGLISH and layer <= Surfaces.BRICK_PEELING or layer in Apartments.BRICKWORK
 	var stone := not brick and layer >= Surfaces.MASONRY_FIRST and layer <= Surfaces.MASONRY_LAST
 	var pick := YardFences._share(rnd, 7)
 	var gray: Color = CONCRETE[rnd / 3 % CONCRETE.size()]

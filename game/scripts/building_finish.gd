@@ -97,7 +97,10 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 		"garage", "shed":
 			_outbuilding(f, kind)
 		"apartment", "hotel":
-			_flats(f, height, old)
+			if b.has("apt") and b.apt.own:
+				Apartments.finish(f, b.apt, pitched)
+			else:
+				_flats(f, height, old)
 		"barn":
 			f.wall = S.tint(pick([S.BARN_BOARD, S.BARN_BOARD, S.BARN_BOARD, S.BOARD_BATTEN, S.CEDAR_BOARDS]), pick(BARN))
 			if rng.randf() < 0.55:

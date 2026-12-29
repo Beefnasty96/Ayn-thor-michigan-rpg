@@ -208,10 +208,40 @@ const int S_F_TUFTED = 190;
 const int SCHOOL_FIRST = 191;
 const int SCHOOL_LAST = 191;
 const int S_BLOCK_SMOOTH = 191;
+const int SHABBY_FIRST = 192;
+const int SHABBY_LAST = 199;
+const int S_BRICK_PATCHED = 192;
+const int S_SIDING_BROKEN = 193;
+const int S_CONCRETE_SPALLED = 194;
+const int S_WALL_STAINED = 195;
+const int S_WP_PEELING = 196;
+const int S_CARPET_WORN = 197;
+const int S_LINO_TORN = 198;
+const int S_VCT_BROKEN = 199;
+const int ORDINARY_FIRST = 200;
+const int ORDINARY_LAST = 207;
+const int S_BRICK_SOLDIER = 200;
+const int S_VINYL_SHAKE = 201;
+const int S_STONE_VENEER = 202;
+const int S_WAINSCOT = 203;
+const int S_CARPET_FLECK = 204;
+const int S_CARPET_HALL = 205;
+const int S_PLANK_VINYL = 206;
+const int S_LINO_MOSAIC = 207;
+const int FANCY_FIRST = 208;
+const int FANCY_LAST = 215;
+const int S_PANEL_MIX = 208;
+const int S_BRICK_LONG = 209;
+const int S_METAL_FINS = 210;
+const int S_SLAT_WALL = 211;
+const int S_WP_BOTANIC = 212;
+const int S_TILE_MARBLE = 213;
+const int S_OAK_PALE = 214;
+const int S_CARPET_WAVES = 215;
 // Meters a whole layer covers.
 const float SURFACE_LAYER = 2.844800;
 // Meters after which each layer repeats (x, y), and its roughness.
-const vec3 SURFACE[192] = {
+const vec3 SURFACE[216] = {
 	vec3(1.0, 1.0, 0.7),
 	vec3(1.981200, 1.981200, 0.75), vec3(1.981200, 1.981200, 0.75), vec3(1.981200, 1.828800, 0.70), vec3(1.981200, 1.981200, 0.80), vec3(1.981200, 1.981200, 0.85),
 	vec3(1.981200, 1.981200, 0.90), vec3(1.498600, 1.498600, 0.80), vec3(1.981200, 1.981200, 0.85), vec3(1.981200, 1.981200, 0.92), vec3(1.981200, 1.930400, 0.75),
@@ -251,5 +281,9 @@ const vec3 SURFACE[192] = {
 	vec3(1.600200, 1.600200, 0.60), vec3(2.387600, 2.387600, 0.70), vec3(0.990600, 0.990600, 0.50), vec3(0.990600, 0.990600, 0.40), vec3(0.990600, 0.990600, 0.50),
 	vec3(0.508000, 0.508000, 1.00), vec3(0.787400, 0.787400, 1.00), vec3(0.609600, 0.609600, 0.45), vec3(0.990600, 0.990600, 0.30), vec3(0.508000, 0.508000, 0.90),
 	vec3(0.990600, 0.990600, 0.40), vec3(0.787400, 0.787400, 0.25), vec3(0.990600, 0.330200, 0.80), vec3(0.990600, 0.889000, 0.50), vec3(0.787400, 0.787400, 0.60),
-	vec3(1.981200, 1.981200, 0.45)
+	vec3(1.981200, 1.981200, 0.45), vec3(4.095000, 4.050000, 0.95), vec3(4.400000, 4.400000, 0.80), vec3(2.844800, 2.844800, 0.95), vec3(2.844800, 2.844800, 0.95),
+	vec3(2.387600, 2.387600, 0.95), vec3(2.844800, 2.844800, 1.00), vec3(2.844800, 2.844800, 0.70), vec3(1.828800, 1.828800, 0.60), vec3(1.676400, 1.625600, 0.90),
+	vec3(1.981200, 1.981200, 0.70), vec3(1.981200, 1.981200, 0.92), vec3(1.600200, 0.990600, 0.60), vec3(0.990600, 0.990600, 1.00), vec3(1.498600, 1.498600, 1.00),
+	vec3(2.387600, 2.387600, 0.50), vec3(1.193800, 1.193800, 0.45), vec3(2.844800, 2.844800, 0.60), vec3(2.184400, 1.981200, 0.80), vec3(1.600200, 1.600200, 0.40),
+	vec3(1.295400, 1.295400, 0.60), vec3(1.600200, 1.600200, 0.85), vec3(1.778000, 1.778000, 0.20), vec3(2.844800, 2.844800, 0.45), vec3(1.600200, 1.600200, 1.00)
 };

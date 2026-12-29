@@ -6,6 +6,7 @@ extends RefCounted
 ## All in the building's frame, in meters. Sides are numbered as in FloorPlanner.side_of().
 
 const GRID := 0.125
+const OWN_FLAT := 1000           ## rooms of a flat with several, see ApartmentRooms
 ## Window sizes per Facade style, as in facade.gdshaderinc: [sill, head]. Garage doors have no sill. Others: Facade.window_size().
 const WINDOWS := {Facade.HOUSE: [0.85, 2.15], Facade.SHUTTERS: [0.85, 2.15], Facade.APARTMENT: [0.75, 2.2], Facade.OFFICE: [0.85, 2.55],
 	Facade.PUNCHED: [0.75, 2.45], Facade.GARAGE: [0.0, 2.15], Facade.CURTAIN: [0.25, 3.0], Facade.SHOP: [0.4, 2.6], Facade.FRONT: [0.65, 2.5], Facade.SLIT: [1.0, 2.0]}
@@ -38,6 +39,8 @@ static func take(furn: Furnish, m: Dictionary, ring: PackedVector2Array, look: D
 	s.id = m.id
 	s.role = m.role
 	s.flat = int(m.of) if int(m.of) >= 0 else int(m.cell)
+	if int(m.get("flat", -1)) >= 0:
+		s.flat = OWN_FLAT + int(m.flat)
 	s.box = m.box
 	s.area = m.area
 	s.height = height_

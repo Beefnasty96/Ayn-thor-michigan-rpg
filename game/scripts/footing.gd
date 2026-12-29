@@ -33,6 +33,8 @@ const FLOORS := {
 	"OAK": "wood", "WIDE_PLANK": "wood", "PINE_FLOOR": "wood", "WALNUT": "wood", "LAMINATE": "wood", "OLD_PLANKS": "old_wood", "HERRINGBONE": "wood",
 	"PARQUET": "wood", "GYM_FLOOR": "wood", "CHEVRON_FLOOR": "wood", "CARPET": "carpet", "CARPET_LOOP": "carpet", "CARPET_BERBER": "carpet",
 	"CARPET_TILES": "carpet", "CARPET_HOTEL": "carpet", "CARPET_GEO": "carpet", "CARPET_ARCADE": "carpet", "CARPET_PERSIAN": "carpet",
+	"CARPET_WORN": "carpet", "CARPET_FLECK": "carpet", "CARPET_HALL": "carpet", "CARPET_WAVES": "carpet", "LINO_TORN": "rubber", "LINO_MOSAIC": "rubber",
+	"VCT_BROKEN": "rubber", "PLANK_VINYL": "rubber", "OAK_PALE": "wood",
 	"LINOLEUM": "rubber", "RUBBER": "rubber", "VCT": "rubber", "CONCRETE_FLOOR": "concrete", "CONCRETE_CRACKED": "concrete", "EPOXY": "concrete",
 	"CONCRETE_OLD": "concrete", "CONCRETE_PANEL": "concrete", "AGGREGATE": "concrete", "PAINT": "concrete", "BRICK_FLOOR": "rock", "DIRT_FLOOR": "dirt",
 	"DIAMOND_PLATE": "metal", "GALVANIZED": "metal", "METAL_DECK": "metal", "F_WOOD": "wood", "F_WOOD_DARK": "wood", "F_METAL": "metal",
