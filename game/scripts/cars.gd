@@ -589,11 +589,15 @@ func _fly(delta: float) -> void:
 		_thrown[i][1] = v * exp(-delta * 3.2)
 
 
+## Keys that are in the pockets of the dead (Pockets): id of the car -> true. They aren't in the house then.
+var on_bodies := {}
+
+
 ## The cars whose keys are in a building ("i_j_n" as in WorldStreamer._interiors).
 func keys_in(building: String) -> Array:
 	var out := []
 	for r: Dictionary in around(world.to_world(player.global_position), 160.0):
-		if r.home == building and building != "" and state_of(r).key_at == "house":
+		if r.home == building and building != "" and state_of(r).key_at == "house" and not on_bodies.has(r.id):
 			out.append(r)
 	return out
 

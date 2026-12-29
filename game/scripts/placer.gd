@@ -407,6 +407,7 @@ func put() -> bool:
 		it = item.duplicate()
 		it["n"] = 1
 	stash.carry.sync()
+	Lighters.let_go(it)
 	var burner: Array = stash.hearths.burner_at((where.at as Transform3D).origin, it) if stash.hearths != null else []
 	if not burner.is_empty():
 		stash.hearths.put_pot(burner[0], burner[1], it)

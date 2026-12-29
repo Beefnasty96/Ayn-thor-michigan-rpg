@@ -451,7 +451,7 @@ func turn_off(h: Dictionary, n: int) -> void:
 func light(h: Dictionary) -> String:
 	if float(h.s.wood) <= 0.0:
 		return "There is no wood in it."
-	if not Cooking.LIGHTS.any(func(id): return stash.carry.has(id)):
+	if not Lighters.strike(stash.carry):
 		return "You need a lighter, matches or a fire steel to light it."
 	h.s.lit = true
 	h.s["burnt"] = true

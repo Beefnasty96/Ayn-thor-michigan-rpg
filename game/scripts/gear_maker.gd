@@ -1051,6 +1051,174 @@ func _g_machete(_v: int) -> void:
 	_hilt(-0.255, -0.12, 0.016, GUM)
 
 
+## Handles of kitchen knives: black, wood or red, and three rivets.
+func _handle_riveted(x0: float, x1: float, v: int, half := 0.011) -> void:
+	var c: Color = [GUM, _look_as(Color(0.45, 0.28, 0.15), K.PLASTIC), _look_as(Color(0.70, 0.12, 0.10), K.PLASTIC)][posmod(v, 3)]
+	soft(x0, x1, 0.002, 0.018, -half, half, 0.004, c)
+	soft(x0, x0 + 0.018, 0.002, 0.018, -half, half + 0.004, 0.004, c)
+	for q in 3:
+		var x := lerpf(x0 + 0.016, x1 - 0.012, q / 2.0)
+		box(x - 0.0022, x + 0.0022, 0.0175, 0.0188, -0.0022, 0.0022, ALU)
+
+
+## The teeth of a bread knife or a saw: little points along the edge.
+func _teeth(x0: float, x1: float, z: float, n: int, c: Color, deep := 0.003) -> void:
+	for q in n:
+		var a := lerpf(x0, x1, float(q) / n)
+		var o := lerpf(x0, x1, float(q + 1) / n)
+		for s: float in [-1.0, 1.0]:
+			_tri(Vector3(a, 0.01 + s * 0.0012, z), Vector3((a + o) * 0.5, 0.01, z + deep), Vector3(o, 0.01 + s * 0.0012, z), Vector3(0, s, 0), c)
+
+
+## A blade of any outline. points: x and z, one after the other round it, bulging outward.
+func _outline_blade(points: Array, thick: float, c: Color, y := 0.01) -> void:
+	var mid := Vector2.ZERO
+	for p: Vector2 in points:
+		mid += p / points.size()
+	for q in points.size():
+		var a: Vector2 = points[q]
+		var b: Vector2 = points[(q + 1) % points.size()]
+		for s: float in [-1.0, 1.0]:
+			_tri(Vector3(mid.x, y + s * thick * 0.5, mid.y), Vector3(a.x, y + s * thick * 0.5, a.y), Vector3(b.x, y + s * thick * 0.5, b.y), Vector3(0, s, 0), c)
+		var n := Vector2(b.y - a.y, a.x - b.x).normalized()
+		if n.dot(a - mid) < 0.0:
+			n = -n
+		quad(Vector3(a.x, y - thick * 0.5, a.y), Vector3(b.x, y - thick * 0.5, b.y), Vector3(b.x, y + thick * 0.5, b.y), Vector3(a.x, y + thick * 0.5, a.y), Vector3(n.x, 0, n.y), _dim(c, 1.15), Vector2.ZERO, Vector2(0.1, 0), Vector2(0.1, 0.01), Vector2(0, 0.01))
+
+
+func _g_kitchen_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.016), Vector2(0.10, -0.016), Vector2(0.185, 0.008), Vector2(0.15, 0.022), Vector2(0.08, 0.029), Vector2(-0.015, 0.029)], 0.003, BLADE)
+	_handle_riveted(-0.145, -0.02, v)
+
+
+func _g_bread_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.013), Vector2(0.18, -0.013), Vector2(0.205, 0.002), Vector2(0.200, 0.013), Vector2(-0.015, 0.013)], 0.0025, BLADE)
+	_teeth(0.0, 0.195, 0.013, 16, BLADE, 0.0035)
+	_handle_riveted(-0.145, -0.02, v)
+
+
+func _g_carving_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.010), Vector2(0.17, -0.010), Vector2(0.225, 0.006), Vector2(0.17, 0.013), Vector2(-0.015, 0.014)], 0.0025, BLADE)
+	_handle_riveted(-0.145, -0.02, v)
+
+
+func _g_boning_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.010), Vector2(0.06, -0.006), Vector2(0.145, -0.007), Vector2(0.11, 0.006), Vector2(0.03, 0.008), Vector2(-0.015, 0.016)], 0.0025, BLADE)
+	_handle_riveted(-0.14, -0.02, v)
+
+
+func _g_paring_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.008), Vector2(0.045, -0.007), Vector2(0.085, 0.005), Vector2(0.055, 0.010), Vector2(-0.008, 0.011)], 0.0022, BLADE)
+	_handle_riveted(-0.105, -0.01, v, 0.009)
+
+
+func _g_steak_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.008), Vector2(0.09, -0.008), Vector2(0.120, -0.004), Vector2(0.095, 0.008), Vector2(-0.008, 0.008)], 0.0022, BLADE)
+	_teeth(0.015, 0.090, 0.008, 9, BLADE, 0.0022)
+	_handle_riveted(-0.115, -0.01, v + 1, 0.009)
+
+
+func _g_cleaver(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.030), Vector2(0.165, -0.030), Vector2(0.170, 0.055), Vector2(-0.005, 0.058)], 0.005, BLADE)
+	# The bright edge, and the hole to hang it by.
+	box(-0.004, 0.169, 0.0068, 0.0132, 0.046, 0.0545, ALU)
+	for y: float in [0.0070, 0.0130]:
+		turned(0.150, -0.014, [Vector2(0, y - 0.0003), Vector2(0.006, y - 0.0003), Vector2(0.006, y + 0.0003), Vector2(0, y + 0.0003)], 8, GUM)
+	_handle_riveted(-0.145, -0.01, v + 1, 0.013)
+
+
+func _g_pocket_knife(v: int) -> void:
+	var c := _look_as([Color(0.75, 0.10, 0.09), Color(0.10, 0.22, 0.42), Color(0.12, 0.30, 0.16), Color(0.45, 0.28, 0.15)][posmod(v, 4)], K.PLASTIC)
+	soft(-0.045, 0.045, 0.001, 0.008, -0.010, 0.010, 0.0035, c)
+	soft(-0.045, 0.045, 0.012, 0.019, -0.010, 0.010, 0.0035, c)
+	box(-0.041, 0.041, 0.008, 0.012, -0.0085, 0.0085, BLADE)
+	_outline_blade([Vector2(0.036, -0.007), Vector2(0.085, -0.006), Vector2(0.103, 0.002), Vector2(0.085, 0.007), Vector2(0.036, 0.007)], 0.0025, BLADE)
+	box(-0.012, 0.000, 0.0188, 0.0196, -0.0018, 0.0018, ALU)
+	box(-0.0078, -0.0042, 0.0188, 0.0196, -0.006, 0.006, ALU)
+
+
+func _g_folding_knife(v: int) -> void:
+	var c: Color = [RAWHIDE, GUM, _look_as(Color(0.28, 0.32, 0.20), K.PLASTIC), _look_as(Color(0.35, 0.36, 0.38), K.BRUSHED)][posmod(v, 4)]
+	soft(-0.115, 0.0, 0.003, 0.017, -0.012, 0.012, 0.004, c)
+	for x: float in [-0.121, -0.012]:
+		soft(x, x + 0.016, 0.0025, 0.0175, -0.0125, 0.0125, 0.003, ALU)
+	_outline_blade([Vector2(0.0, -0.010), Vector2(0.055, -0.009), Vector2(0.090, 0.002), Vector2(0.062, 0.011), Vector2(0.006, 0.012)], 0.003, BLADE)
+	box(0.020, 0.032, 0.0112, 0.0124, -0.0065, -0.0035, GUM)
+
+
+func _g_bushcraft_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.013), Vector2(0.095, -0.013), Vector2(0.118, 0.003), Vector2(0.090, 0.014), Vector2(-0.008, 0.014)], 0.0045, BLADE)
+	_hilt(-0.125, -0.01, 0.0155, [_look_as(Color(0.62, 0.42, 0.22), K.PLASTIC), ORANGE, _look_as(Color(0.28, 0.32, 0.20), K.PLASTIC)][posmod(v, 3)])
+	turned(-0.112, 0, [Vector2(0.003, 0.018), Vector2(0.006, 0.018), Vector2(0.006, 0.0215), Vector2(0.003, 0.0215)], 8, ALU)
+
+
+## A round belly to skin with, and a hook on the back to open the hide.
+func _g_skinning_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.012), Vector2(0.060, -0.014), Vector2(0.095, 0.002), Vector2(0.080, 0.021), Vector2(0.040, 0.026), Vector2(-0.008, 0.014)], 0.004, BLADE)
+	_outline_blade([Vector2(0.058, -0.013), Vector2(0.050, -0.025), Vector2(0.063, -0.022), Vector2(0.078, -0.007)], 0.004, BLADE)
+	_hilt(-0.115, -0.01, 0.0145, [RAWHIDE, _look_as(Color(0.76, 0.68, 0.52), K.PLASTIC), ORANGE][posmod(v, 3)])
+
+
+## Long, thin and bent up a little.
+func _g_fillet_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.009), Vector2(0.09, -0.006), Vector2(0.185, -0.015), Vector2(0.13, 0.004), Vector2(0.05, 0.009), Vector2(-0.008, 0.010)], 0.0018, BLADE)
+	box(-0.014, -0.008, 0.003, 0.017, -0.014, 0.017, ALU)
+	_hilt(-0.135, -0.014, 0.0145, [_look_as(Color(0.60, 0.40, 0.20), K.PLASTIC), _look_as(Color(0.10, 0.28, 0.55), K.PLASTIC), GUM][posmod(v, 3)])
+
+
+## Two edges and a point, small enough for a boot.
+func _g_boot_knife(_v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.010), Vector2(0.060, -0.010), Vector2(0.105, 0.0), Vector2(0.060, 0.010), Vector2(-0.01, 0.010)], 0.0045, DARK_BLADE)
+	box(-0.005, 0.085, 0.0072, 0.0128, -0.0012, 0.0012, BLADE)
+	box(-0.016, -0.009, 0.003, 0.017, -0.022, 0.022, DARK_BLADE)
+	_hilt(-0.098, -0.016, 0.0115, GUM)
+
+
+func _g_tanto_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.013), Vector2(0.150, -0.013), Vector2(0.158, -0.008), Vector2(0.128, 0.015), Vector2(-0.008, 0.015)], 0.005, DARK_BLADE)
+	box(-0.006, 0.126, 0.0070, 0.0130, 0.0105, 0.0148, BLADE)
+	box(-0.016, -0.009, 0.002, 0.018, -0.018, 0.022, DARK_BLADE)
+	_hilt(-0.135, -0.016, 0.0155, [GUM, _look_as(Color(0.55, 0.46, 0.32), K.PLASTIC), _look_as(Color(0.28, 0.32, 0.20), K.PLASTIC)][posmod(v, 3)])
+
+
+## From the first world war: brass knuckles with a dagger in them.
+func _g_trench_knife(_v: int) -> void:
+	var brass := Color(0.70, 0.54, 0.27, K.BRUSHED / 255.0)
+	_outline_blade([Vector2(-0.01, -0.012), Vector2(0.110, -0.012), Vector2(0.170, 0.0), Vector2(0.110, 0.012), Vector2(-0.01, 0.012)], 0.005, BLADE)
+	soft(-0.125, -0.008, 0.002, 0.018, -0.013, 0.010, 0.004, brass)
+	soft(-0.125, -0.008, 0.004, 0.016, 0.034, 0.042, 0.003, brass)
+	for q in 5:
+		var x := lerpf(-0.121, -0.012, q / 4.0)
+		soft(x - 0.004, x + 0.004, 0.004, 0.016, 0.008, 0.036, 0.002, brass)
+	for q in 4:
+		var x := lerpf(-0.121, -0.012, (q + 0.5) / 4.0)
+		_outline_blade([Vector2(x - 0.006, 0.041), Vector2(x, 0.049), Vector2(x + 0.006, 0.041)], 0.009, brass)
+	soft(-0.136, -0.124, 0.003, 0.017, -0.009, 0.006, 0.003, brass)
+
+
+## A claw with a ring for the finger.
+func _g_karambit(v: int) -> void:
+	var c: Color = [GUM, _look_as(Color(0.55, 0.46, 0.32), K.PLASTIC), _look_as(Color(0.60, 0.10, 0.10), K.PLASTIC)][posmod(v, 3)]
+	var last := [Vector2(0.0, -0.011), Vector2(0.0, 0.012)]
+	for q in 5:
+		# Along a bend that gets narrower.
+		var t := (q + 1) / 5.0
+		var mid := Vector2(0.086 * sin(t * 1.35), 0.055 * (1.0 - cos(t * 1.35)))
+		var across := Vector2(-sin(t * 1.35), cos(t * 1.35)) * 0.0115 * (1.0 - t * 0.96)
+		var next := [mid - across, mid + across]
+		_outline_blade([last[0], next[0], next[1], last[1]], 0.0035, DARK_BLADE)
+		last = next
+	soft(-0.052, 0.004, 0.003, 0.017, -0.012, 0.013, 0.004, c)
+	inside(Transform3D(Basis(Vector3.UP, 0.35), Vector3(-0.048, 0, 0)), func(): soft(-0.045, 0.004, 0.003, 0.017, -0.012, 0.012, 0.004, c))
+	turned(-0.102, 0.022, [Vector2(0.011, 0.006), Vector2(0.016, 0.006), Vector2(0.016, 0.014), Vector2(0.011, 0.014)], 12, DARK_BLADE)
+
+
+func _g_hunting_knife(_v: int) -> void:
+	_edge(-0.015, 0.115, 0.031, 0.004, BLADE, 0.045)
+	box(-0.021, -0.014, 0.002, 0.018, -0.022, 0.022, ALU)
+	_hilt(-0.130, -0.021, 0.0145, RAWHIDE)
+
+
 func _g_combat_knife(_v: int) -> void:
 	_edge(-0.02, 0.155, 0.030, 0.004, DARK_BLADE, 0.045)
 	box(-0.026, -0.019, 0.002, 0.018, -0.030, 0.030, DARK_BLADE)

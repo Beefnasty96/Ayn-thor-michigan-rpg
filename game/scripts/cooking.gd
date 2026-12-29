@@ -84,7 +84,7 @@ const VEGETABLES := ["carrot", "parsnip", "zucchini", "eggplant", "bell_pepper",
 const FUELS := {
 	"camp_stove_gas": [1.0, 21.0e6, "propane"], "propane_tank": [20.0, 21.0e6, "propane"], "butane_can": [0.5, 20.7e6, "butane"],
 }
-const LIGHTS := ["lighter", "matches", "fire_steel"]
+const LIGHTS := ["lighter", "torch_lighter", "zappo_lighter", "matches", "fire_steel"]      ## in the order they are used up, see Lighters
 const WOOD_LASTS := 600.0            ## seconds a bundle of firewood burns (nearly an hour in reality)
 const WOOD_MOST := 4.0               ## bundles
 

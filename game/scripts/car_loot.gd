@@ -52,6 +52,8 @@ static func _fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.glove.append(_part("bulb", rng))
 	if how in ["new", "used"]:
 		return
+	if rng.randf() < 0.04:
+		c.glove.append(Items.make(["pocket_knife", "folding_knife", "multitool"][rng.randi() % 3]))
 	if String(c.kind).begins_with("fire_") or CarCatalog.ARMY.has(c.kind):
 		for e: Array in ENGINE if String(c.kind).begins_with("fire_") else ARMY:
 			for _k in rng.randi_range(1, e[2]) if rng.randf() < float(e[1]) * (0.4 if how == "wreck" else 1.0) else 0:

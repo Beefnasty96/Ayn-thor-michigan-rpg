@@ -307,6 +307,7 @@ func _put(who: Vector3i, spot: Dictionary) -> void:
 	_in_vain.erase(who)
 	var z := horde._put(spot, kind_of(who))
 	horde.settled[z] = who
+	z.who = who
 	live[who] = z
 
 

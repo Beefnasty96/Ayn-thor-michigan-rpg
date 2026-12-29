@@ -388,6 +388,79 @@ func _look_key(_l_: Array, _it: Dictionary) -> void:
 	soft(-0.045, -0.012, 0, 0.005, -0.011, 0.011, 0.002, _item_hue(["", 0, 0, 0, "bright"], 4, K.PLASTIC))
 
 
+## Two keys on a ring, without the plastic of a car key.
+func _look_house_key(_l_: Array, it: Dictionary) -> void:
+	turned(0, 0, [Vector2(0.011, 0), Vector2(0.014, 0), Vector2(0.014, 0.003), Vector2(0.011, 0.003)], 12, St.NICKEL)
+	for q in 2:
+		inside(Transform3D(Basis(Vector3.UP, 0.35 - 0.8 * q), Vector3(0, 0.002 * q, 0)), func():
+			var c: Color = Color(0.76, 0.58, 0.24, K.BRUSHED / 255.0) if (q + int(it.get("v", 0))) % 2 == 0 else St.NICKEL
+			turned(0.022, 0, [Vector2(0.004, 0), Vector2(0.011, 0), Vector2(0.011, 0.0025), Vector2(0.004, 0.0025)], 8, c)
+			box(0.031, 0.058, 0.0, 0.0025, -0.004, 0.003, c)
+			for k in 3:
+				box(0.038 + k * 0.007, 0.041 + k * 0.007, 0.0, 0.0025, 0.003, 0.0055, c))
+
+
+func _look_wallet(_l_: Array, it: Dictionary) -> void:
+	var c: Color = [RAWHIDE, _look_as(Color(0.10, 0.09, 0.09), K.LEATHER), _look_as(Color(0.30, 0.16, 0.10), K.LEATHER), _look_as(Color(0.52, 0.14, 0.18), K.LEATHER)][int(it.get("v", 0)) % 4]
+	soft(-0.055, 0.055, 0, 0.010, -0.044, 0.044, 0.004, c)
+	soft(-0.055, 0.055, 0.0105, 0.020, -0.044, 0.044, 0.004, _dim(c, 0.85))
+	box(-0.050, 0.050, 0.0085, 0.0125, -0.040, 0.0420, _look_as(Color(0.62, 0.70, 0.56), K.PAPER_EDGES))
+
+
+## Lighters stand upright. A lit one has a flame on it.
+func _look_lighter(_l_: Array, it: Dictionary) -> void:
+	var c: Color = COLORS.bright[int(it.get("v", 0)) % COLORS.bright.size()]
+	turned(0, 0, [Vector2(0.0115, 0), Vector2(0.0125, 0.002), Vector2(0.0125, 0.058), Vector2(0.0118, 0.060), Vector2(0, 0.060)], 10, _look_as(c, K.PLASTIC), 1.0, 0.52)
+	turned(0, 0, [Vector2(0.0116, 0.060), Vector2(0.0116, 0.064), Vector2(0, 0.064)], 10, GUM, 1.0, 0.52)
+	box(-0.0110, 0.0015, 0.064, 0.079, -0.0055, 0.0055, St.NICKEL, ALL & ~TOP)
+	inside(Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3(0.0045, 0.072, 0)), func(): turned(0, 0, [Vector2(0, -0.0045), Vector2(0.0052, -0.0045), Vector2(0.0052, 0.0045), Vector2(0, 0.0045)], 9, DARK_BLADE))
+	box(0.0035, 0.0125, 0.063, 0.068, -0.0045, 0.0045, _look_as(Color(0.75, 0.12, 0.10), K.PLASTIC))
+	_flame(it, Vector3(-0.005, 0.076, 0), 0.030)
+
+
+func _look_zappo(_l_: Array, it: Dictionary) -> void:
+	var c: Color = [St.NICKEL, Color(0.76, 0.58, 0.24, K.BRUSHED / 255.0), _look_as(Color(0.09, 0.09, 0.10), K.ENAMEL), St.NICKEL][int(it.get("v", 0)) % 4]
+	soft(-0.019, 0.019, 0, 0.036, -0.0065, 0.0065, 0.003, c)
+	if Gear.light(it).is_empty():
+		soft(-0.019, 0.019, 0.0366, 0.057, -0.0065, 0.0065, 0.003, c)
+		box(0.0188, 0.0200, 0.030, 0.043, -0.003, 0.003, DARK_BLADE)
+		return
+	# The lid hangs open on its hinge.
+	inside(Transform3D(Basis(Vector3(0, 0, 1), -2.0), Vector3(0.019, 0.0366, 0)), func(): soft(-0.038, 0.0, 0, 0.0205, -0.0065, 0.0065, 0.003, c))
+	box(-0.012, 0.004, 0.036, 0.052, -0.0052, 0.0052, _dim(ALU, 0.8))
+	inside(Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3(0.0085, 0.044, 0)), func(): turned(0, 0, [Vector2(0, -0.0035), Vector2(0.0045, -0.0035), Vector2(0.0045, 0.0035), Vector2(0, 0.0035)], 9, DARK_BLADE))
+	_flame(it, Vector3(-0.004, 0.050, 0), 0.036)
+
+
+func _look_torch(_l_: Array, it: Dictionary) -> void:
+	var c := _look_as([Color(0.20, 0.21, 0.24), Color(0.12, 0.30, 0.50), Color(0.55, 0.12, 0.10), Color(0.62, 0.63, 0.65)][int(it.get("v", 0)) % 4], K.BRUSHED)
+	soft(-0.015, 0.015, 0, 0.058, -0.010, 0.010, 0.004, c)
+	soft(-0.013, 0.013, 0.058, 0.070, -0.009, 0.009, 0.003, GUM)
+	rod(Vector3(-0.006, 0.068, 0), Vector3(-0.006, 0.080, 0), 0.0055, St.NICKEL, 8)
+	box(0.002, 0.014, 0.070, 0.075, -0.006, 0.006, _dim(c, 0.8))
+	box(-0.0155, -0.0148, 0.012, 0.045, -0.003, 0.003, _look_as(Color(0.55, 0.75, 0.85), K.ENAMEL))
+	_flame(it, Vector3(-0.006, 0.080, 0), 0.034, Color(0.40, 0.62, 1.0), 0.0045)
+
+
+## A flat yellow can with a red spout.
+func _look_fluid(_l_: Array, _it: Dictionary) -> void:
+	soft(-0.029, 0.029, 0, 0.118, -0.0115, 0.0115, 0.005, _look_as(Color(0.93, 0.76, 0.16), K.PAINT))
+	front(-0.024, 0.024, 0.030, 0.092, 0.0121, _look_as(Color(0.12, 0.16, 0.42), K.PAINT))
+	front(-0.019, 0.019, 0.055, 0.070, 0.0127, _look_as(Color(0.94, 0.92, 0.86), K.PAINT))
+	turned(0, 0, [Vector2(0.009, 0.118), Vector2(0.009, 0.124), Vector2(0.004, 0.128), Vector2(0.003, 0.140), Vector2(0, 0.140)], 8, _look_as(Color(0.78, 0.14, 0.10), K.PLASTIC))
+
+
+## The flame of something that burns: two cones, the inner one paler.
+func _flame(it: Dictionary, foot: Vector3, high: float, c := Color(1.0, 0.56, 0.14), r := 0.006) -> void:
+	if Gear.light(it).is_empty():
+		return
+	for q in 2:
+		var w := r * (1.0 - 0.45 * q)
+		var h := high * (1.0 - 0.40 * q)
+		inside(Transform3D(Basis.IDENTITY, foot + Vector3(0, 0.002, w * 0.4 * q)), func():
+			turned(0, 0, [Vector2(w * 0.5, 0), Vector2(w, h * 0.25), Vector2(w * 0.7, h * 0.55), Vector2(0, h)], 7, Color(c.lightened(0.15 + 0.5 * q), K.AM_LAMP / 255.0)))
+
+
 ## A box of small parts.
 func _look_parts(_l_: Array, _it: Dictionary) -> void:
 	box(-0.11, 0.11, 0, 0.09, -0.08, 0.08, Color(COLORS.card[0], K.CARDBOARD / 255.0), ALL & ~TOP)

@@ -11,6 +11,8 @@ extends RefCounted
 ##    "uses": how often a bottle of pills or a roll of gauze can still be used (Medicine),
 ##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
 ##    which Stash knows what is in it, and "inside" how many pounds that is,
+##    "flame": how much is left in a lighter or a box of matches (Lighters), "door" and "at": the building a house key is for and where that is (Pockets),
+##    "stuck": it still sticks in a dead zombie,
 ##    guns, magazines and ammo have more, see Guns,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
 ## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Medicine for medical supplies and med kits, Foods for most cans, vegetables and fruit, and furniture light enough
@@ -213,6 +215,10 @@ static func _note(it: Dictionary) -> String:
 		return Books.note(it)
 	if PaperMaps.is_a(it):
 		return PaperMaps.note(it)
+	if it.get("stuck", false):
+		return "sticks out of the body"
+	if Lighters.has(it.id):
+		return Lighters.note(it)
 	if it.has("shines"):
 		return "used up" if Gear.burnt(it) else "on"
 	if Cooking.is_pot(it.id):

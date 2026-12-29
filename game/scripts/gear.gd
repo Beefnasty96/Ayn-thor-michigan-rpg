@@ -94,6 +94,14 @@ const ALL := {
 	"machete": {"n": "Machete", "lb": 1.6, "lay": true, "look": ["gear", "machete"]},
 	"combat_knife": {"n": "Combat knife", "lb": 0.9, "lay": true, "look": ["gear", "combat_knife"]},
 	"bayonet": {"n": "Bayonet", "lb": 1.0, "lay": true, "look": ["gear", "bayonet"]},
+	"folding_knife": {"n": "Folding knife", "lb": 0.3, "look": ["gear", "folding_knife"]},
+	"bushcraft_knife": {"n": "Bushcraft knife", "lb": 0.5, "lay": true, "look": ["gear", "bushcraft_knife"]},
+	"skinning_knife": {"n": "Skinning knife", "lb": 0.4, "lay": true, "look": ["gear", "skinning_knife"]},
+	"fillet_knife": {"n": "Fillet knife", "lb": 0.3, "lay": true, "look": ["gear", "fillet_knife"]},
+	"boot_knife": {"n": "Boot knife", "lb": 0.3, "lay": true, "look": ["gear", "boot_knife"]},
+	"tanto_knife": {"n": "Tactical tanto", "lb": 0.6, "lay": true, "look": ["gear", "tanto_knife"]},
+	"trench_knife": {"n": "Trench knife", "lb": 1.1, "lay": true, "look": ["gear", "trench_knife"]},
+	"karambit": {"n": "Karambit", "lb": 0.4, "lay": true, "look": ["gear", "karambit"]},
 	"survival_knife": {"n": "Survival knife", "lb": 0.8, "lay": true, "look": ["gear", "survival_knife"]},
 	"multitool": {"n": "Multitool", "lb": 0.6, "look": ["gear", "multitool"]},
 	"tomahawk": {"n": "Tomahawk", "lb": 1.5, "lay": true, "look": ["gear", "tomahawk"]},
@@ -152,13 +160,14 @@ const HIDDEN := 7.0                  ## meters: zombies this close wake somebody
 const LIGHTS := {
 	"propane_lantern": [13.0, 2.6, Color(1.0, 0.88, 0.66), 0.20, 0.0], "led_lantern": [11.0, 2.1, Color(0.92, 0.96, 1.0), 0.13, 0.0], "storm_lantern": [8.0, 1.5, Color(1.0, 0.70, 0.36), 0.15, 0.0],
 	"candle_lantern": [5.0, 0.9, Color(1.0, 0.66, 0.32), 0.08, 0.0], "lantern": [11.0, 2.1, Color(1.0, 0.84, 0.58), 0.18, 0.0], "headlamp": [5.0, 1.0, Color(0.92, 0.96, 1.0), 0.05, 0.0],
+	"lighter": [3.4, 0.55, Color(1.0, 0.68, 0.34), 0.08, 0.0], "zappo_lighter": [3.8, 0.65, Color(1.0, 0.66, 0.32), 0.06, 0.0], "torch_lighter": [3.0, 0.5, Color(0.45, 0.62, 1.0), 0.08, 0.0],
 	"angle_light": [5.0, 1.0, Color(1.0, 0.93, 0.80), 0.18, 0.0], "glow_stick": [4.5, 0.8, Color(0.35, 1.0, 0.30), 0.04, 28800.0],
 }
 const GLOWS := [Color(0.35, 1.0, 0.30), Color(1.0, 0.55, 0.12), Color(0.25, 0.65, 1.0), Color(1.0, 0.22, 0.18)]      ## a glow stick's, by its "v"
 const TORCHES := ["flashlight", "angle_light", "headlamp"]     ## with one of these the button for the flashlight works
 const DIGS := ["shovel", "folding_shovel"]                     ## ... and with one of these the shovel does
 
-const KNIVES := ["combat_knife", "bayonet", "survival_knife", "multitool", "machete"]
+const KNIVES := ["combat_knife", "bayonet", "survival_knife", "multitool", "machete", "folding_knife", "bushcraft_knife", "skinning_knife", "fillet_knife", "boot_knife", "tanto_knife", "trench_knife", "karambit"]
 
 
 static func has(id: String) -> bool:
@@ -264,6 +273,8 @@ static func light(it: Dictionary) -> Array:
 
 ## Is it used up? A glow stick lasts eight hours.
 static func burnt(it: Dictionary) -> bool:
+	if Lighters.has(it.id):
+		return it.has("shines") and Lighters.empty(it)
 	return it.has("shines") and LIGHTS.has(it.id) and float(LIGHTS[it.id][4]) > 0.0 and Foods.clock - float(it.shines) > float(LIGHTS[it.id][4]) * Stars.by(it, GLOWS_ON)
 
 
@@ -280,6 +291,8 @@ static func _left(it: Dictionary) -> float:
 
 ## On or off. Says why not, or "".
 static func switch(it: Dictionary) -> String:
+	if Lighters.has(it.id):
+		return Lighters.switch(it)
 	if burnt(it):
 		return "It is used up."
 	if ALL.has(it.id):
@@ -300,6 +313,8 @@ static func switch(it: Dictionary) -> String:
 ## One line about it for the lists, or "".
 static func about(it: Dictionary) -> String:
 	var id: String = it.id
+	if Lighters.has(id) or id == Lighters.FLUID:
+		return Lighters.about(it)
 	var out := []
 	if SLEEP.has(id):
 		if SLEEP[id][1] != null:
@@ -323,12 +338,15 @@ static func about(it: Dictionary) -> String:
 	return "" if out.is_empty() else ".  ".join(out) + "."
 
 
-const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a pocket", "machete": "Opens cans, too", "combat_knife": "Opens cans, too", "bayonet": "Opens cans, too", "survival_knife": "Opens cans, too",
+const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a pocket", "machete": "Opens cans, too", "combat_knife": "Opens cans, too", "bayonet": "Opens cans, too", "survival_knife": "Opens cans, too", "folding_knife": "Opens cans, too", "bushcraft_knife": "Opens cans, too", "skinning_knife": "Opens cans, too", "fillet_knife": "Opens cans, too",
+	"boot_knife": "Opens cans, too", "tanto_knife": "Opens cans, too", "trench_knife": "Opens cans, too", "karambit": "Opens cans, too",
 	"multitool": "Opens cans, too", "headlamp": "Works like the flashlight", "angle_light": "Works like the flashlight", "fire_steel": "Lights a campfire"}
 
 
 ## The word for what the button does with it in the lists, or "". id: also of a piece of furniture.
 static func does(it: Dictionary) -> String:
+	if Lighters.has(it.id):
+		return Lighters.does(it, [])
 	if lights(it.id):
 		return "Switch it off" if it.has("shines") else "Crack it" if it.id == "glow_stick" else "Light it" if it.id in ["storm_lantern", "candle_lantern", "propane_lantern"] else "Switch it on"
 	return String(SETS.get(it.id, ""))

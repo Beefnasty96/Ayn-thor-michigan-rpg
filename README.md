@@ -817,7 +817,7 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
   window without clearing the glass cuts you (`EntryMenu.cut_by_glass`), unless your clothes hold; so can breaking one with the bare hand.
 * **Bullets and the axe** break windows too, and bullets fly on through the hole.
 * What was opened, unlocked or broken stays that way until the game is closed (there are no saves yet).
-* **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
+* **Keys** are on the dead ([What zombies have on them](#what-zombies-have-on-them)). With one, its doors open and lock from outside, too.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
   `--headless --fixed-fps 60 -- --entry=garage [--count=8] [--kind=garage]` tries doors for cars from both sides and drives the ATV in.
@@ -1421,7 +1421,7 @@ hand and taken off again. In a kitchen everything goes five times faster than in
 * **Coalman camp stove**: two burners, burns propane. A 1 lb bottle lasts for 23 minutes of cooking on one burner, the 20 lb tank of a grill for 8 hours.
 * **JetBroil stove**: one burner on a butane can, small and light, and boils a pint of water in 20 seconds. Half a pound of gas lasts for 13 minutes. Only small pots stand on it.
   Both stoves unfold where they are put down, and fold up with their gas when they are taken.
-* **Campfires**: a bundle of firewood on the ground and a lighter, matches or a fire steel, or R3 on firewood in the inventory. A bundle burns for ten minutes. The fire rings of the campgrounds work, too.
+* **Campfires**: a bundle of firewood on the ground and a [lighter](#lighters), matches or a fire steel, or R3 on firewood in the inventory. A bundle burns for ten minutes. The fire rings of the campgrounds work, too.
 * **Kitchen stoves** need electricity, and the only electricity comes from **generators**: small (2,200 watts, 47 lb), middle (5,000 watts, 105 lb),
   big (8,000 watts, 190 lb), and the 12,000 watt ones that stand in bunkers. A generator feeds every stove within 80 feet. A burner of an electric stove
   takes 1,800 watts, its oven 2,800; a gas stove takes next to nothing. Too much on one generator is refused, and when it stops, the stoves go off.
@@ -1482,6 +1482,51 @@ Pictures: `--mood=sheet`, `--mood=views` or `--mood=library` with `--shot=out.pn
   Mouse: left button, right button to move, wheel. Touch: one finger draws, two move and zoom.
 
 Automated check: `--mood=maps`. Pictures: `--mood=views --only=map --shot=out.png`.
+
+## Lighters
+
+![Lighters](docs/screenshots/pockets/lighters.jpg)
+
+They light fires (a flick each), and R3 (F on a keyboard) in the lists lights one to see by. The lists say how much is left in it (`lighters.gd`).
+
+| | burns | lights | filled with |
+|---|---|---|---|
+| Disposable lighter | 12 minutes | 60 fires | nothing, it is thrown away |
+| Zappo lighter | 8 minutes | 60 fires | lighter fluid (a can fills it 16 times), or gasoline; goes on burning where it is put down |
+| Torch lighter | 6 minutes | 60 fires | butane, from the canister of a JetBroil stove (40 times) |
+| Box of matches | | 32 fires | |
+
+R3 on an empty one fills it, and so does R3 on the can. New ones hang with the cigarettes in stores; in homes and pockets they are used, and some are empty.
+
+## What zombies have on them
+
+![A knife in the chest](docs/screenshots/pockets/stuck.jpg)
+
+X (E) on a dead zombie shows what is in its pockets (`pockets.gd`): wallet, phone, cigarettes and something to light them with, and what goes with its
+clothes, such as handcuffs, a tape measure or a deer call. Somebody in pajamas or a bathing suit has little. The people of the census have the same things every time.
+
+* **House keys** have the address on them, and the list says how far that is and in which direction. They open and lock that building's doors from outside.
+  Who died at home has the key of that home, who was at work mostly one of a home near by.
+* **Car keys** open and start one certain car: of their household, or one that stands around without a key anywhere else. A key is never in the house and in a pocket at once.
+* **Something sticks out of 1 in 20**: a kitchen knife mostly, else a hunting or combat knife, a cleaver, a screwdriver, a hatchet. One sees it while they still walk, and can take it once they are down.
+* Bodies lie for 10 minutes (it was 45 seconds), at most 40 of them; then the oldest go.
+
+![Searching a body](docs/screenshots/pockets/search.jpg)
+
+Automated checks (`pockets_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--pockets=rules` or `--pockets=1 [--only=bodies|knife|house|car|many]`.
+Pictures: `--pockets=sheet` or `--pockets=views [--only=stuck|body]` with `--shot=out.png`, without `--headless`.
+
+## Knives
+
+![21 knives](docs/screenshots/pockets/knives.jpg)
+
+Every one opens cans and all but the smallest go on the belt. One can't fight with them yet.
+
+* **Kitchen** (chef's, bread, carving, boning, paring, steak knife, cleaver): in kitchen drawers and the knife blocks on worktops, on store shelves with kitchen things.
+* **Camping** (pocket, folding, hunting, bushcraft, skinning, fillet, survival knife, multitool): in tents, campers, camping totes, garages, hunting and sporting goods stores.
+* **Combat** (combat knife, bayonet, tactical tanto, boot knife, trench knife, karambit): in footlockers and lockers of the army, bunkers, surplus and gun stores, now and then with the police.
+
+Some turn up in glove boxes, trucks and pockets. In a loot table `kn_kitchen`, `kn_camping` and `kn_combat` (rows of `ItemKinds.GOODS`) each stand for any knife of that kind.
 
 ## Moving furniture, and a truck as a base
 

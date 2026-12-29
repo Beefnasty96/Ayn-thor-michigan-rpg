@@ -259,6 +259,11 @@ func key_for(car: String) -> bool:
 	return every().any(func(it): return it.id == "car_key" and it.get("car", "") == car)
 
 
+## The key of a building ("i_j_n" as in Openings).
+func door_key(house: String) -> bool:
+	return every().any(func(it): return it.id == "house_key" and it.get("door", "") == house)
+
+
 ## Takes something out of wherever it is on the player.
 func take_out(it: Dictionary) -> void:
 	sync()
@@ -271,6 +276,7 @@ func _out_of(from: Array, it: Dictionary) -> bool:
 		if is_same(from[k], it):
 			from.remove_at(k)
 			it.erase("on")
+			Lighters.let_go(it)
 			return true
 		if from[k].has("holds") and _out_of(from[k].holds, it):
 			return true

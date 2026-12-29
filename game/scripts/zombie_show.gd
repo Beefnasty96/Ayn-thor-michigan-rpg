@@ -10,7 +10,7 @@ const LIMPING := [["limp", 7.6], ["idle", 2.2], ["attack", 1.5]]
 const CRAWLING := [["crawl", 7.2], ["crawl_attack", 1.4], ["crawl", 3.6], ["crawl_attack", 1.4]]
 const HELPLESS := [["lie", 6.4]]
 const TOUGH := {"zombie_big": 1.35}  ## its joints and bones; the brain is no tougher than any other
-const LIE := 45.0                    ## seconds a body stays
+const LIE := 600.0                   ## seconds a body stays. With many of them the oldest go sooner (Pockets.MOST).
 const DOWN_FOR := [2.4, 4.6]         ## seconds on the ground before it tries to get up
 const GET_UP := {"back": 2.1, "front": 1.9}
 const SHADOW := 30.0                 ## meters: from here on it has none, and under a roof it never has
@@ -29,6 +29,11 @@ var dead := false
 var down := false                    ## on the ground, for good
 var lying := ""                      ## "back" or "front" while it is knocked down. It gets up again.
 var mind: ZombieMind
+var who := Vector3i(0, 0, -1)        ## which of the residents it was (Residents), z is -1 for nobody in particular
+var has: Array = []                  ## what it has on it, once it is dead (Pockets)
+var stuck := {}                      ## what sticks out of it: {"it": item, "on": its model}
+var pockets: Pockets
+var _met := false                    ## has somebody looked whether something sticks out of it?
 var _rise := 0.0                     ## seconds until it tries to get up
 var _rising := 0.0                   ## seconds until it stands
 var _reel := 0.0                     ## seconds it staggers
@@ -56,6 +61,7 @@ func setup(world: WorldStreamer, kind: String) -> void:
 	actor.brain = BodyHits.of(actor).brain   # also works the body out now, not at the first shot
 	BoneView.on(self)
 	streamer.origin_shifted.connect(_shift)
+	pockets = get_tree().get_first_node_in_group("pockets")
 	var crowd: ZombieCrowd = get_tree().get_first_node_in_group("crowd")
 	if crowd != null and crowd.live:
 		crowd.adopt(self)
@@ -144,6 +150,10 @@ func _pace_itself() -> void:
 
 
 func _act_on(delta: float) -> void:
+	if not _met:
+		_met = true
+		if pockets != null:
+			pockets.stick(self)
 	if dead:
 		_gone += delta
 		if _gone > LIE:
@@ -497,6 +507,8 @@ func react(destroyed: bool) -> void:
 		actor.act("die_back" if back else "die_down" if down or (lying == "front" and _rising < 1.0) else "die")
 		if mind != null:
 			mind.gone()
+		if pockets != null:
+			pockets.fell(self)
 	elif not down and not injuries.can_stand():
 		down = true
 		_act = -1

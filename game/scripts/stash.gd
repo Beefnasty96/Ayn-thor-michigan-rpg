@@ -7,6 +7,7 @@ var world: WorldStreamer
 var cars: Cars
 var carry: Carry
 var laid: Laid
+var pockets: Pockets                 ## what the dead have on them
 var hearths: Hearths                 ## stoves, fires, generators
 var contents := {}                   ## key of a container -> its things
 var touched := {}                    ## keys of those somebody took something from or put something in
@@ -104,6 +105,9 @@ func _stock(c: Dictionary, list: Array) -> void:
 
 ## Something was taken out of a container or put in: its shelves show it.
 func changed(c: Dictionary) -> void:
+	if c.has("body"):
+		pockets.changed(c.body)
+		return
 	if c.has("items"):
 		return                               # a car: CarMenu knows
 	touched[c.key] = true
@@ -149,6 +153,8 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 	gone[house][t.key] = true
 	if t.id in Medicine.KITS:
 		in_thing(house, t)
+	if t.id == "knife_block":
+		in_thing(house, t)
 	var it := props.take(t)
 	# A box goes with what somebody put into it.
 	var key := _thing_key(house, t)
@@ -165,6 +171,8 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 	var props: Props = (t.props as WeakRef).get_ref()
 	if props == null:
 		return {}
+	if t.id == "knife_block":
+		in_thing(house, t)
 	var it := props.item(t)
 	if t.id in Medicine.KITS:
 		in_thing(house, t)
@@ -178,9 +186,20 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 func in_thing(house: String, t: Dictionary) -> Array:
 	var key := _thing_key(house, t)
 	if not contents.has(key):
-		contents[key] = MedLoot.in_kit(t.id, key) if t.id in Medicine.KITS else []
+		contents[key] = MedLoot.in_kit(t.id, key) if t.id in Medicine.KITS else _in_block(key) if t.id == "knife_block" else []
 		Stars.give(contents[key], key + "/in")
 	return contents[key]
+
+
+## Most of its slots still have their knife.
+static func _in_block(key: String) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key + "/knives")
+	var out := []
+	for id: String in ["kitchen_knife", "bread_knife", "carving_knife", "boning_knife", "paring_knife", "steak_knife", "steak_knife"]:
+		if rng.randf() < 0.45:
+			out.append(Items.make(id, {"v": 0}))
+	return out
 
 
 func thing_changed(house: String, t: Dictionary) -> void:
