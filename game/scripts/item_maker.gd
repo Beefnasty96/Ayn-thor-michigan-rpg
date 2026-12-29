@@ -12,6 +12,7 @@ const COLORS := {
 	"card": [Color(0.66, 0.51, 0.34), Color(0.62, 0.48, 0.32)],
 	"steel": [Color(0.56, 0.57, 0.58), Color(0.48, 0.49, 0.51)],
 	"red": [Color(0.72, 0.11, 0.08)], "yellow": [Color(0.92, 0.72, 0.10)], "green": [Color(0.16, 0.42, 0.24)], "blue": [Color(0.14, 0.30, 0.58)], "orange": [Color(0.88, 0.42, 0.10)],
+	"denim": [Color(0.22, 0.30, 0.44), Color(0.16, 0.22, 0.34)], "leather": [Color(0.36, 0.22, 0.12), Color(0.24, 0.15, 0.10), Color(0.14, 0.12, 0.11)], "wool": [Color(0.50, 0.14, 0.12), Color(0.28, 0.32, 0.26), Color(0.42, 0.40, 0.38)],
 	"brown": [Color(0.40, 0.26, 0.15), Color(0.34, 0.21, 0.12)], "gold": [Color(0.80, 0.62, 0.24)], "pink": [Color(0.86, 0.48, 0.58)], "rust": [Color(0.36, 0.20, 0.12)],
 	"meat": [Color(0.62, 0.18, 0.15), Color(0.70, 0.28, 0.24), Color(0.80, 0.52, 0.44)], "veg": [Color(0.26, 0.46, 0.18), Color(0.80, 0.22, 0.12), Color(0.88, 0.52, 0.14), Color(0.84, 0.74, 0.24), Color(0.40, 0.56, 0.22)],
 	"bread": [Color(0.72, 0.50, 0.26), Color(0.62, 0.40, 0.20), Color(0.80, 0.62, 0.36)], "wine": [Color(0.42, 0.08, 0.16), Color(0.34, 0.08, 0.18)], "glass": [Color(0.30, 0.42, 0.34), Color(0.42, 0.26, 0.12), Color(0.60, 0.66, 0.66)],
@@ -160,6 +161,73 @@ func _look_tool(l: Array, _it: Dictionary) -> void:
 	var c := _item_hue(l, 4, K.PLASTIC)
 	rod(Vector3(-l[1] * 0.5, l[3], 0), Vector3(-l[1] * 0.08, l[3], 0), l[3], c, 8)
 	rod(Vector3(-l[1] * 0.08, l[3], 0), Vector3(l[1] * 0.5, l[3], 0), l[3] * 0.42, St.NICKEL, 6)
+
+
+## Two blades crossed, and two loops of colored plastic.
+func _look_scissors(_l_: Array, _it: Dictionary) -> void:
+	var c := _item_hue(["", 0, 0, 0, "bright"], 4, K.PLASTIC)
+	for s: float in [-1.0, 1.0]:
+		var y := 0.004 + 0.003 * (s + 1.0)
+		inside(Transform3D(Basis(Vector3.UP, s * 0.13), Vector3(0, y, 0)), func():
+			box(-0.03, 0.055, -0.0012, 0.0012, -0.008, 0.007, St.NICKEL)
+			box(0.055, 0.095, -0.0012, 0.0012, -0.005, 0.004, St.NICKEL)
+			var ring := []
+			for q in 9:
+				var a := TAU * q / 8.0
+				ring.append(Vector3(-0.066 + cos(a) * 0.030, 0, s * 0.012 + sin(a) * 0.019))
+			bar(ring, 0.0045, c, 5))
+	turned(0, 0, [Vector2(0.0045, 0.0), Vector2(0.0045, 0.013), Vector2(0, 0.013)], 6, St.NICKEL)
+
+
+## Stuck in a card, or nobody would find it again.
+func _look_needle(_l_: Array, _it: Dictionary) -> void:
+	box(-0.035, 0.035, 0, 0.0015, -0.022, 0.022, Color(0.88, 0.85, 0.76, K.PAINT / 255.0))
+	flat(-0.035, 0.035, -0.022, -0.012, 0.0021, _item_hue(["", 0, 0, 0, "bright"], 4))
+	rod(Vector3(-0.026, 0.0032, 0.004), Vector3(0.028, 0.0032, 0.004), 0.0012, St.NICKEL, 4)
+
+
+func _look_spool(_l_: Array, _it: Dictionary) -> void:
+	var wood := Color(0.70, 0.54, 0.34, K.PLASTIC / 255.0)
+	turned(0, 0, [Vector2(0.017, 0), Vector2(0.017, 0.004), Vector2(0.012, 0.007)], 10, wood)
+	turned(0, 0, [Vector2(0.0150, 0.007), Vector2(0.0158, 0.020), Vector2(0.0150, 0.033)], 10, _item_hue(["", 0, 0, 0, "bright"], 4, K.CLOTH))
+	turned(0, 0, [Vector2(0.0150, 0.033), Vector2(0.017, 0.036), Vector2(0.017, 0.040), Vector2(0, 0.040)], 10, wood)
+
+
+## A flat zipped case with a spool and a needle on its lid.
+func _look_sewing_kit(_l_: Array, _it: Dictionary) -> void:
+	var c := _item_hue(["", 0, 0, 0, "bright"], 4, K.CLOTH)
+	soft(-0.10, 0.10, 0, 0.045, -0.07, 0.07, 0.012, c)
+	var zip := Color(c.darkened(0.55), c.a)
+	box(-0.087, 0.087, 0.020, 0.025, -0.0708, 0.0708, zip, FRONT | BACK)
+	box(-0.1008, 0.1008, 0.020, 0.025, -0.057, 0.057, zip, LEFT | RIGHT)
+	flat(-0.055, 0.055, -0.035, 0.035, 0.0458, Color(0.90, 0.87, 0.78, K.PAINT / 255.0))
+	var ink := Color(c.darkened(0.3), K.PAINT / 255.0)
+	flat(-0.042, -0.014, -0.020, 0.020, 0.0464, ink)
+	flat(-0.046, -0.010, -0.026, -0.020, 0.0466, Color(0.52, 0.36, 0.20, K.PAINT / 255.0))
+	flat(-0.046, -0.010, 0.020, 0.026, 0.0466, Color(0.52, 0.36, 0.20, K.PAINT / 255.0))
+	flat(0.006, 0.044, -0.002, 0.001, 0.0466, Color(0.45, 0.46, 0.48, K.PAINT / 255.0))
+	box(0.098, 0.104, 0.019, 0.026, 0.030, 0.045, St.NICKEL)
+
+
+## Everybody's grandmother had one, and there were never cookies in it.
+func _look_cookie_tin(_l_: Array, _it: Dictionary) -> void:
+	var blue := Color(0.10, 0.20, 0.44, K.ENAMEL / 255.0)
+	turned(0, 0, [Vector2(0.096, 0), Vector2(0.10, 0.004), Vector2(0.10, 0.052)], 16, blue)
+	turned(0, 0, [Vector2(0.1025, 0.050), Vector2(0.1035, 0.068), Vector2(0.100, 0.072), Vector2(0.092, 0.072), Vector2(0.090, 0.070), Vector2(0, 0.070)], 16, blue)
+	turned(0, 0, [Vector2(0.074, 0.0708), Vector2(0, 0.0709)], 16, Color(0.90, 0.86, 0.74, K.ENAMEL / 255.0))
+	for q in 5:
+		var a := TAU * q / 5.0
+		turned(cos(a) * 0.044, sin(a) * 0.044, [Vector2(0.020, 0.0713), Vector2(0.009, 0.0716), Vector2(0.007, 0.0714), Vector2(0, 0.0714)], 9, Color(0.80, 0.60, 0.32, K.ENAMEL / 255.0))
+
+
+## A flat foil pouch with a curved needle shown on it.
+func _look_sutures(_l_: Array, _it: Dictionary) -> void:
+	box(-0.055, 0.055, 0, 0.004, -0.038, 0.038, Color(0.80, 0.83, 0.86, K.PAINT / 255.0))
+	flat(-0.055, 0.055, -0.038, -0.020, 0.0046, Color(0.14, 0.42, 0.46, K.PAINT / 255.0))
+	for q in 6:
+		var a := PI * (0.15 + 0.7 * q / 6.0)
+		var b := PI * (0.15 + 0.7 * (q + 1) / 6.0)
+		rod(Vector3(cos(a) * 0.024, 0.0046, 0.026 - sin(a) * 0.026), Vector3(cos(b) * 0.024, 0.0046, 0.026 - sin(b) * 0.026), 0.0011, Color(0.25, 0.27, 0.30, K.PAINT / 255.0), 4)
 
 
 ## A short wooden handle with an axe head, lying on its side.

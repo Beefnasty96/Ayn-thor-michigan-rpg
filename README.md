@@ -103,6 +103,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | ... put the picked thing on your back or your belt, or take it off | R3 | F |
+| ... with clothes, towels or a comforter picked: cut them up into cloth (scissors or a knife) | R3 | F |
+| ... with painkillers, antibiotics or sleeping pills picked: take one | R3 | F |
 | ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
 | Cook on the stove or fire you look at, light a bundle of firewood, use a generator | B | R |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
@@ -131,6 +133,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | On the guns page: which part of the gun / another part / do it (take it in hand, empty the magazine) | D-pad up, down / left, right / A | arrows / arrows / E |
 | On the performance page: copy a report of what each frame is spent on (with the readout on) | Y | C |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
+| ... wash and sew the piece that is picked: choose / do it / back | A, then D-pad up, down / A / B | E, then arrows / E / Esc |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
 | Take all zombies away, or bring those who live here back | hold D-pad up | hold G |
@@ -276,13 +279,13 @@ break what they hit. Tools and parts lie in trunks, garages, basements, workshop
 
 ![The mechanics window](docs/screenshots/cars/mechanics.jpg)
 
-**Cheap, factory or premium.** Every part is one of three qualities, and the window shows which, next to how much of it is
-left. Better ones last longer (a premium tire three times as long as a cheap one), take more in a crash, and are felt:
+**One to three stars.** Every part is cheap, mid grade or quality ([as all things are](#one-to-three-stars)), and the window shows which, next to how much of it is
+left. Better ones last longer (a quality tire three times as long as a cheap one), take more in a crash, and are felt:
 engines pull harder, tires grip, brakes bite, mufflers are quieter and zombies hear them from less far, batteries and tanks
-hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one premium part.
+hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one quality part.
 Parts wear with use: tires and suspension by the mile and faster off the road, brakes by braking, engines by running.
 
-**From one car into another.** Walk up to a car and its menu names the premium parts worth taking. Take one off, stand at
+**From one car into another.** Walk up to a car and its menu names the quality parts worth taking. Take one off, stand at
 your own car, and *Swap it* puts it in and hands you the old one in one go. If you have several that fit, the best one
 comes first and L1 / R1 go through the others. The engine's quality counts as well, but engines stay in their cars.
 
@@ -364,7 +367,7 @@ Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--a
   Old oil eats the engine, a dead water pump cooks it (watch TEMP on the gauges), bad plugs and a bad filter cost power and starts. Sand and rocks wear the pump and the propeller.
   A hull below 45 % leaks; the bilge pump keeps up with a little of that as long as the battery lasts, the rest has to be bailed out.
 * **Repairs** use the mechanics skill and the window of the cars (`car_window.gd`): oil change, plugs, filter, propeller, lower unit, water pump (under the lower unit), battery,
-  bilge pump, light, hull patches out of the water and tape anywhere. Parts come cheap, factory and premium, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
+  bilge pump, light, hull patches out of the water and tape anywhere. Parts have one to three stars, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
 * **Trailers** (`trailer.gd`, `boat_chores.gd`): small, medium and pontoon. Back a car up to one, choose "Hitch" and drive. Pickups and other big ones pull all of them, small cars and the ATV
   only light ones. Backing up, the stick says where the trailer's tail goes and the car steers for that. At the shore, back in until the end of the trailer is under water, then
   "Let the boat into the water"; to get it out, bring the boat close behind the trailer and choose "Get it on the trailer".
@@ -494,8 +497,9 @@ level); its days are minutes of play here.
   hand, thigh, lower leg and foot. Nine kinds of wounds: scratch, laceration, deep wound, bite, glass in the wound, bullet wound, burn, broken bone, bruise.
   They bleed, hurt, get infected and heal in 7 minutes (scratch) to 80 (broken bone with a splint).
 * **Treating them one by one** on the health page (START): take out glass or a bullet, clean and disinfect, stitch, put on a clean bandage, splint;
-  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. All of it is endless until
-  there are things to find.
+  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. Stitches need a needle and thread or a suture pack
+  (see [Dirt, holes, washing and sewing](#dirt-holes-washing-and-sewing)); for the rest there are
+  [med kits](#med-kits-and-medical-supplies).
 * **Every wound starts out dirty**, and what is dirty gets infected: about half of the cuts within 12 minutes, also under a bandage that went on without cleaning.
   Cleaned first and then bandaged none do, as long as the bandage is changed when it is dirty. An infection hurts, keeps the wound from healing and
   after about 10 minutes gets into the blood: sick, feverish, up to 45 % of the health gone. Cleaning stops it early, later it takes antibiotics as well.
@@ -508,7 +512,7 @@ level); its days are minutes of play here.
 * **The illness:** 7 % of scratches, 25 % of lacerations and every bite carry it. The first signs come after about 40 minutes, the end after 2 to 3 hours. There is
   no cure. Whoever dies with it gets up again, in the same clothes.
 * **Breath:** sprinting, fighting, digging, climbing, paddling and swimming use it up, standing still brings it back. Somebody new sprints for a minute.
-* **Ten skills**, 0 to 10: strength, fitness, sprinting, nimble, axe, long blunt, aiming, reloading, first aid, mechanics (for the cars to come). One gets better at a thing by doing it.
+* **Twelve skills**, 0 to 10: strength, fitness, sprinting, nimble, axe, long blunt, aiming, reloading, first aid, mechanics, cooking, sewing. One gets better at a thing by doing it.
 * **Dying** ends that survivor: A begins with a new one nearby, with skills from the start. Health, breath and skills are kept when the game closes (`user://survivor.json`).
 
 For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player.exert(breath, strength, fitness)`, `player.skills.gain("mechanics", 4.0)`,
@@ -516,6 +520,46 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 **Check:** `--headless --fixed-fps 60 -- --health=1` (the rules many times over, then the game with the Thor's buttons), `--health=rules` (only the rules),
 `--health=walk --at=LON,LAT` (does running about there hurt?); pictures with `--health=views --shot=out.png`.
+
+## Med kits and medical supplies
+
+![Med kits](docs/screenshots/medicine/1_kits.jpg)
+![Supplies](docs/screenshots/medicine/2_supplies.jpg)
+![A kit on a bathroom wall](docs/screenshots/medicine/3_on_a_wall.jpg)
+![What is in it](docs/screenshots/medicine/4_inside.jpg)
+![Treating a wound out of it](docs/screenshots/medicine/5_treating.jpg)
+
+* **Med kits are containers.** Look into one where it stands or hangs, or take it along: everything on the health page works straight out of it. Seven kinds: hard med kit,
+  steel kit on a wall, first aid kit, car first aid kit, ambulance trauma bag, army pouch and combat medic bag.
+* **Where:** in plain sight in bathrooms, garages, kitchens and closets (about three homes in ten have one), break rooms, workshops, body shops, fire stations, bases and
+  school nurses' offices; in about one car in seven; and in cabinets. Supplies also lie loose in medicine cabinets, nightstands, hospitals and shops.
+* **What is in them:** bandages, antiseptic wipes, splints, painkillers, sleeping pills, gauze, trauma dressings, tweezers, disinfectant, sutures, antibiotics. Most kits were opened before.
+* **Treating uses them up.** The health page shows what a treatment takes, or what is missing. Without a bandage there is always a strip of your shirt, which is
+  dirty; a bottle of water rinses a wound a little; a splint comes back when it is taken off. A new survivor has none of it.
+* **Sleeping pills** let you sleep up to 7 hours even if you aren't tired. For half an hour you walk slower and shake more, and something has to come within 13 feet to wake you.
+
+**Code.** `medicine.gd` (what each thing is, what a treatment takes), `med_loot.gd` (what is in kits, cabinets and cars, which rooms have a kit), models `_g_*` in `gear_maker.gd`,
+designs `mk_*` in `furniture_gear.gd`. Automated checks: `--headless --fixed-fps 60 -- --radius=0 --far=0 --med=rules` or `--med=1`; pictures `--med=sheet` and `--med=views` with `--shot=out.png`.
+
+## One to three stars
+
+![Stars in the lists](docs/screenshots/stars/1_lists.jpg)
+![What the picked thing is like](docs/screenshots/stars/3_things.jpg)
+![Looking at a thing](docs/screenshots/stars/5_prompt.jpg)
+
+Every item of every kind has one star (cheap), two (mid grade) or three (quality). They show in all lists, on what you look at, on guns and each of their parts, on parts of cars and on clothes.
+
+* **Better ones are rarer.** Of a hundred things about 55 are cheap, 33 mid grade and 12 quality. Bases, bunkers, police and fire stations, gun shops, safes and lockers have more good things,
+  All-Mart and gas stations fewer. What you start with and what you make has two stars, or those of what it was made of.
+* **Better ones work better.** Axes hit harder, shovels dig more, pry bars and tools for cars are quicker, guns shoot tighter, kick less and seldom jam, packs hold more and carry better, vests stop more, lamps
+  are brighter, beds and tents give better sleep, pots heat faster and burn less, generators are quieter and use less gas, food keeps longer, bandages stay clean longer, seams hold better.
+* **Better ones last longer.** Things wear out with use: a cheap one 1.7 times as fast as a mid grade one, a quality one about half as fast. The lists show how much is left. Under 40 % a thing gets worse, down to half
+  of what it did. Can openers, knives, scissors, needles, tweezers and small tools for cars break in the end. Axes, guns, packs, lamps and tents don't.
+* **Guns jam.** Now and then the next round doesn't get into the chamber, or doesn't go off: reload clears it. Cheap and worn guns, cheap magazines and cheap ammo do it far more often.
+* Things that are only nice to look at show their stars, but do nothing with them.
+
+**Code.** `stars.gd` (`Stars`: what it is, how well it works, how fast it wears, who gets what), item fields `q` and `cond`; containers and loose things get theirs in `stash.gd`, cars in `car_state.gd`. The two signs are a font of our own
+(`tools/star_font.py`). Automated checks: `--headless --fixed-fps 60 -- --radius=0 --far=0 --stars=rules` or `--stars=1`; pictures `--stars=views --shot=out.png`.
 
 ## Performance settings
 
@@ -584,6 +628,40 @@ found in the world.
 Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
 `--clothes=views --count=300 --shot=out.png` for pictures. `--fixed-fps 60 -- --clothes=rack --shot=out.png` shows every shape on a body from the front and the
 back (`--which=cape,robe` only some, `--of=theme` one person of each theme).
+
+## Dirt, holes, washing and sewing
+
+![Clean, dirty, filthy, with holes, patched](docs/screenshots/sewing/on_the_body.jpg)
+![One part of a shirt](docs/screenshots/sewing/patches.jpg)
+![Sewing kits, cloth, thread, needle, sutures](docs/screenshots/sewing/things.jpg)
+
+What the player wears has a state of its own, piece by piece, and it shows on the body. A (E on a keyboard) on a piece on the page Clothes
+opens everything that can be done with it.
+
+* **Dirt and blood.** Clothes are filthy after five to six hours of walking, sooner from sprinting, digging and fighting; shoes and gloves first. Your own wounds
+  and zombies hit close by leave blood. Dirty cloth over an open wound makes the wound dirty.
+* **Washing.** By hand with water you carry (about 64 fl oz a pound); without soap some of it stays. Standing in a lake or river needs no water of your own, and
+  swimming alone rinses out the worst. A washing machine takes 500 watts from a generator within 80 feet and two gallons of water, a dryer 1,800 watts. Wet clothes
+  are heavier and less warm until they are dry, about 12 minutes on the body.
+* **Holes.** Whatever gets through to the skin can tear what is over it: scratches, bites, glass, bullets. Up to three in each part of the body. There the piece
+  protects and warms less, with three not at all.
+* **Sewing** needs a needle and thread. A hole is sewn shut, which leaves a weak seam, or gets a patch. Every part of a piece can also get a patch outside and a lining
+  inside where it is whole. At their best leather stops 14 % more bites and 26 % more scratches, denim 6 and 14, and wool adds R 0.45. Rubber, plastic and such are
+  mended with duct tape.
+* **The skill Sewing** says how much of that a patch is worth, from 55 % to all of it. It also makes seams stronger and the work faster, and saves thread.
+* **Stitches.** A laceration can be stitched on the page Health with a needle and thread or a sterile suture pack; it heals sooner then. Deep wounds need it.
+* **Cloth** comes from cutting up clothes, towels and comforters: R3 (F) in the inventory, with scissors or a knife.
+* **Where things are.** Sewing kits and cookie tins are containers and hold a needle, thread, scissors or cloth, or not all of them. They lie in dressers,
+  nightstands, closets, laundry rooms, attics, campers and trunks, and most of all in sewing cabinets. Suture packs are in hospitals and first aid cabinets.
+
+Clothes and their state are kept in `user://survivor.json`. A new survivor starts in clean, whole clothes. The page Clothes still lets you put on anything for free, and that
+is clean, too.
+
+**Code.** `sewing.gd` has the rules and numbers, `clothes_care.gd` (`player.care`) the state of each piece, `mender.gd` does the work, `care_page.gd` is the menu,
+`sew_loot.gd` says what is where. `character.gdshader` draws dirt, blood, holes and patches (`Character.show_care`).
+
+Automated checks (`sew_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--sew=rules` or `--sew=1`.
+Pictures: `--sew=views [--only=body|arms|menu|sheet]` with `--shot=out.png`, without `--headless`.
 
 ## The pistol
 
@@ -1246,7 +1324,7 @@ falls or rolls: it stays where and how you put it.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
   saved (`user://things.dat`), and so are the cars you did something to. A new survivor finds the things of the one before
   where they died.
-* **Not yet:** medical supplies in the world aren't the ones the health page uses; barns, tree houses, campgrounds and bunkers keep their old loot.
+* **Not yet:** barns, tree houses, campgrounds and bunkers keep their old loot.
 
 **Code.** `furniture_kit.gd` `thing()` ... `done()` mark what a maker draws in between as one thing; `goods()` in
 `furniture_maker.gd` says which rows of a piece are goods. `item_kinds.gd` (all kinds, and what a row of goods is made of),

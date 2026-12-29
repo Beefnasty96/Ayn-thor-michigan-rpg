@@ -81,7 +81,7 @@ func prompt(pad: bool) -> String:
 	var move := ""
 	if not piece.is_empty() and not target.has("it"):
 		var name_ := "it" if not target.is_empty() else "the " + _piece_name().to_lower()
-		move = "%sHold %s   %s" % ["      " if not target.is_empty() else "", "X" if pad else "E", ("Pack %s up" if _packs() else "Move %s") % name_]
+		move = "%sHold %s   %s" % ["      " if not target.is_empty() else "", "X" if pad else "E", ("Pack %s up" if _packs() else "Move %s") % name_ + "  " + Stars.sign(_whole())]
 		if _sleeps():
 			move += "      %s   Sleep" % ("B" if pad else "R")
 	var heat := "" if cook.is_empty() else "%s%s   %s" % ["" if target.is_empty() and piece.is_empty() else "      ", "B" if pad else "R", cook.verb]
@@ -90,6 +90,8 @@ func prompt(pad: bool) -> String:
 	var what: String = target.name
 	if what.substr(1, 1) == what.substr(1, 1).to_lower() and Items.low(what) != what:
 		what = what[0].to_lower() + what.substr(1)
+	if target.has("it"):
+		what = "%s  %s" % [Stars.sign(target.it), what]
 	var more := "" if not target.has("it") or not Items.opens(target.it) else "      %s   Look inside" % ("Y" if pad else "I")
 	if target.has("it") and Gear.lights(target.it.id):
 		more = "      %s   %s" % ["B" if pad else "R", Gear.does(target.it)]
@@ -103,6 +105,11 @@ func _packs() -> bool:
 
 func _made() -> Dictionary:
 	return piece.laid.it.made if piece.has("laid") else (piece.props as Props).made[piece.piece]
+
+
+## The piece itself, for its stars.
+func _whole() -> Dictionary:
+	return piece.laid.it if piece.has("laid") else {"id": _made().d, "q": Stash.stars_of_piece(piece.house, _made())}
 
 
 func _piece_name() -> String:
@@ -405,7 +412,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		switch()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("reload") and not piece.is_empty() and _sleeps():
-		sleeper.lie_down(FurnitureCatalog.design(_made().d))
+		sleeper.lie_down(FurnitureCatalog.design(_made().d), _whole())
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("reload") and not cook.is_empty():
 		cook_menu.use(cook)
@@ -496,6 +503,8 @@ func _build_menu() -> void:
 	_title = _label(col, 38, Color(0.97, 0.95, 0.90))
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_where = _label(col, 22, Color(0.68, 0.66, 0.60))
+	_where.custom_minimum_size.y = 64    # two lines, so that nothing jumps from one thing to the next
+	_where.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	col.add_child(row)

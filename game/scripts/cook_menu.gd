@@ -287,7 +287,7 @@ func _stove() -> void:
 			else:
 				_fetch(wood[0])
 				_look_around()
-				hearths.add_wood(h))
+				hearths.add_wood(h, Stars.of(wood[0][0])))
 	if s.pots.size() == 1:
 		_burner(0)
 	else:

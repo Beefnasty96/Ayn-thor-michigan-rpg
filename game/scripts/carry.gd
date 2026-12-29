@@ -15,6 +15,7 @@ const WORN := 0.3                    ## of its weight, for what is worn or hangs
 
 var player: Player
 var eater: Eater                     ## eats and opens what is in the lists
+var mender: Mender                   ## cuts clothes up, washes and sews them
 var list: Array = []
 
 
@@ -85,13 +86,49 @@ func eases(bag: Dictionary) -> float:
 	for slot: String in ["pack", "chest", "waist"] if not bag.is_empty() else []:
 		var on := worn(slot)
 		if not on.is_empty() and (is_same(on, bag) or Items.within(on, bag)):
-			return 1.0 - Items.less(on.id)
+			return 1.0 - Items.less_of(on)
 	return 1.0
 
 
 ## How much of what goes for a part of the body the vest on it stops, 0 to 1.
 func armor(part: String) -> float:
-	return float(Gear.STOPS.get(worn("chest").get("id", ""), 0.0)) / 100.0 if part in Gear.COVERED else 0.0
+	var on := worn("chest")
+	return minf(float(Gear.STOPS.get(on.id, 0.0)) / 100.0 * Stars.by(on, [0.85, 1.0, 1.08]) * Stars.fit(on), 0.97) if part in Gear.COVERED and not on.is_empty() else 0.0
+
+
+## Something struck the vest there: that wears it out.
+func struck(part: String) -> void:
+	if part in Gear.COVERED and Gear.STOPS.has(worn("chest").get("id", "")):
+		Stars.use(worn("chest"))
+
+
+## They walked for so many seconds with this on them: what is worn and has something in it wears out by and by.
+func walked(seconds: float) -> void:
+	for slot: String in ["pack", "waist"]:
+		var on := worn(slot)
+		if not on.is_empty() and not (on.get("holds", []) as Array).is_empty():
+			Stars.use(on, seconds / 3600.0)
+
+
+## The best of these things they have, by which it is and then by how good it is.
+func best(ids: Array) -> Dictionary:
+	return Stars.best(every(), ids)
+
+
+## A tool was used so many times. What breaks (Stars.BREAKS) is gone then: says so.
+func wear_tool(it: Dictionary, times := 1.0) -> void:
+	if Stars.use(it, times):
+		take_out(it)
+		player.said.emit("Your %s broke." % Items.low(Items.title(it)))
+
+
+## Uses up some of a thing and returns the stars (0 to 2) of the first of it, or -1 if there is not enough.
+func use_best(id: String, n := 1) -> int:
+	var q := -1
+	for it: Dictionary in every():
+		if it.id == id:
+			q = maxi(q, Stars.of(it))
+	return q if use(id, n) else -1
 
 
 ## into: the bag among what they carry that it would go into.
@@ -195,14 +232,25 @@ func count(id: String) -> int:
 
 
 func use(id: String, n := 1) -> bool:
-	var did := Items.use(list, id, n)
-	for it: Dictionary in ([] if did else every()):
-		if it.has("holds") and Items.use(it.holds, id, n):
-			did = true
-			break
-	if did:
-		tell()
-	return did
+	if Items.count(every(), id) < n:
+		return false
+	# The best first, wherever it is: out of the hands before out of a bag.
+	var lists := [list]
+	for it: Dictionary in every():
+		if it.has("holds"):
+			lists.append(it.holds)
+	for q: int in [Stars.QUALITY, Stars.MID, Stars.CHEAP]:
+		for from: Array in lists:
+			for it: Dictionary in from.duplicate():
+				if n <= 0 or it.id != id or Stars.of(it) != q:
+					continue
+				var goes := mini(n, int(it.get("n", 1)))
+				n -= goes
+				it["n"] = int(it.get("n", 1)) - goes
+				if it.n <= 0:
+					_out_of(from, it)
+	tell()
+	return true
 
 
 func key_for(car: String) -> bool:

@@ -10,7 +10,7 @@ signal done(it: Dictionary, what: String)
 
 var survivor: Survivor
 var player: Player
-var doing := {}                      ## {"it", "place", "lists", "what": "open", "unpack" or "eat", "tool", "left", "whole"}, or {}
+var doing := {}                      ## {"it", "place", "lists", "what": "open", "unpack", "pill" or "eat", "tool", "left", "whole"}, or {}
 var _dared := {}                     ## what they were warned of
 var _dares := 0.0
 var _box: PanelContainer
@@ -64,6 +64,11 @@ func about(it: Dictionary) -> String:
 func use(it: Dictionary, place: ItemPlace, lists: Control) -> String:
 	if not doing.is_empty():
 		return ""
+	if Medicine.swallows(it.id):
+		var no := Medicine.why_not(it.id, player.health)
+		if no == "":
+			_start({"it": it, "place": place, "lists": lists, "what": "pill", "tool": "", "whole": float(BodyHealth.TAKES.pills)}, HealthPage.KIND[Medicine.SWALLOW[it.id]] + " ...")
+		return no
 	var why := Foods.why_not(it)
 	if why != "":
 		return why
@@ -76,7 +81,7 @@ func use(it: Dictionary, place: ItemPlace, lists: Control) -> String:
 		var tool := Foods.opener(survivor.main.carry.every())
 		if tool.is_empty():
 			return "You need a can opener or a knife to open it."
-		_start({"it": it, "place": place, "lists": lists, "what": "open", "tool": tool.id, "whole": (Foods.OPENS_IN if tool.id == Foods.OPENER else Foods.STABS_IN) / able},
+		_start({"it": it, "place": place, "lists": lists, "what": "open", "tool": tool.id, "with": tool, "whole": (Foods.OPENS_IN if tool.id == Foods.OPENER else Foods.STABS_IN) / able / Stars.good(tool)},
 			"Opening the %s with your %s ..." % [name_, Items.title(tool).to_lower()])
 		return ""
 	var b := Foods.bite(it)
@@ -111,7 +116,7 @@ func _process(delta: float) -> void:
 	_bites -= delta
 	if _bites <= 0.0:
 		_bites = 0.55 if doing.what != "eat" else 0.75
-		survivor.main.bullets.noise("can" if doing.what == "open" else "rustle" if doing.what == "unpack" else "gulp" if Foods.drink(doing.it) else "munch", player.eyes(), -14.0)
+		survivor.main.bullets.noise("can" if doing.what == "open" else "rustle" if doing.what in ["unpack", "pill"] else "gulp" if Foods.drink(doing.it) else "munch", player.eyes(), -14.0)
 	if doing.left <= 0.0:
 		_finish()
 
@@ -123,8 +128,13 @@ func _finish() -> void:
 	if was.what == "open":
 		it["open"] = Foods.clock
 		_changed(was.place)
-		if was.tool in Foods.KNIVES and _rng.randf() < Foods.SLIPS:
+		if was.tool in Foods.KNIVES and _rng.randf() < Foods.SLIPS / Stars.good(was.get("with", {})):
 			slip(was.tool)
+		survivor.main.carry.wear_tool(was.get("with", {}))
+	elif was.what == "pill":
+		player.health.treat("", Medicine.SWALLOW[it.id], Stars.by(it, Medicine.WORKS))
+		Medicine.spend(it, (was.place as ItemPlace).give)
+		_changed(was.place)
 	elif was.what == "unpack":
 		var place: ItemPlace = was.place
 		it = place.give(it)
@@ -145,7 +155,7 @@ func _finish() -> void:
 
 ## The knife slips off the lid.
 func slip(tool: String) -> void:
-	if _rng.randf() < ClothesGuard.stops(player.body.outfit, "hand_l", false):
+	if _rng.randf() < ClothesGuard.stops(player.body.outfit, "hand_l", false, player.care):
 		survivor.hud.toast("The knife slipped, but your glove stopped it")
 		return
 	survivor.hud.toast("The knife slipped", SurvivorHud.BAD)

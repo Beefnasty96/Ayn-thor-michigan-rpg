@@ -49,7 +49,7 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if String(c.kind).begins_with("fire_") or CarCatalog.ARMY.has(c.kind):
 		for e: Array in ENGINE if String(c.kind).begins_with("fire_") else ARMY:
 			for _k in rng.randi_range(1, e[2]) if rng.randf() < float(e[1]) * (0.4 if how == "wreck" else 1.0) else 0:
-				_put(c.trunk, Items.make(e[0]), c.info().trunk)
+				_put(c.trunk, MedLoot.found(e[0], rng) if e[0] in Medicine.KITS else Items.make(e[0]), c.info().trunk)
 		return
 	if CARGO.has(c.kind):
 		_cargo(c, 0.4 if how == "wreck" else 1.0, rng)
@@ -68,6 +68,8 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if rng.randf() < 0.07:
 		c.trunk.append(Items.make("duct_tape", {"n": rng.randi_range(1, 3)}))
 	GearLoot.in_trunk(c)
+	MedLoot.in_car(c)
+	SewLoot.in_trunk(c)
 
 
 ## The load of a truck or van. Somebody may have been at it before.
@@ -83,6 +85,9 @@ static func _cargo(c: CarState, left: float, rng: RandomNumberGenerator) -> void
 		var row := ItemKinds.GOODS.has(what)
 		for _k in rng.randi_range(2, 7) if row or what in ["carton", "packaged_goods", "shoe_box"] else 1:
 			var it := Items.make(ItemKinds.one_of(what, rng) if row else what)
+			if it.id in Medicine.KITS:
+				MedLoot.fill_kit(it, rng)
+			SewLoot.fill(it, rng)
 			lb += Items.weight(it)
 			things.append(it)
 	for it: Dictionary in things:

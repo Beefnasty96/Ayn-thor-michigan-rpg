@@ -174,7 +174,7 @@ func _places() -> void:
 		_check("in a %s" % c[0], n > 0 and lb <= 1.0)
 	print("GEAR things in them on average, and how full the fullest is: ", ", ".join(said))
 	var kit := GearLoot.filled("first_aid_kit", 0, RandomNumberGenerator.new())
-	_check("a first aid kit has bandages in it", Items.has(kit.get("holds", []), "bandage_box"), str(kit))
+	_check("a first aid kit has bandages in it", Items.has(kit.get("holds", []), "bandage"), str(kit))
 
 
 func _rest() -> void:

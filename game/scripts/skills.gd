@@ -25,6 +25,7 @@ const LIST := {
 	"first_aid": {"name": "First aid", "group": "Working", "start": 0, "does": "You treat wounds faster, bandages last longer, broken bones heal faster", "by": "Treating wounds"},
 	"mechanics": {"name": "Mechanics", "group": "Working", "start": 0, "does": "You can work on more parts of cars and boat motors, and break fewer", "by": "Working on cars and boat motors"},
 	"cooking": {"name": "Cooking", "group": "Working", "start": 0, "does": "Food takes longer to burn while you do something else", "by": "Cooking meals"},
+	"sewing": {"name": "Sewing", "group": "Working", "start": 0, "does": "Patches and linings hold more out and keep you warmer, you sew faster and with less thread", "by": "Mending and reinforcing clothes, stitching wounds"},
 }
 
 var still := false                   ## nothing is learned (other automated tests)

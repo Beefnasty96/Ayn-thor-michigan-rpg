@@ -112,7 +112,9 @@ func stop() -> void:
 ## Parts for a place that the player has on them, one of each: [item, ...]
 func on_hand(slot: String) -> Array:
 	var seen := {}
-	return carry.every().filter(func(it):
+	var all := carry.every()
+	all.sort_custom(func(a, b): return Stars.of(a) > Stars.of(b))         # the best of each
+	return all.filter(func(it):
 		if not Guns.is_part(it.id) or Guns.PARTS[it.id].slot != slot or not Guns.fits(it.id, gun) or seen.has(it.id):
 			return false
 		seen[it.id] = true
@@ -147,16 +149,16 @@ func _read() -> void:
 		rows.append(["none", "You have no gun on you", "", false])
 	else:
 		var at := guns.find_custom(func(g): return is_same(g, gun))
-		rows.append(["gun", "Gun  %d of %d" % [at + 1, guns.size()], Guns.ALL[gun.id].n, guns.size() > 1])
+		rows.append(["gun", "Gun  %d of %d" % [at + 1, guns.size()], "%s  %s%s" % [Stars.sign(gun), Guns.ALL[gun.id].n, "" if Stars.cond(gun) > 99.5 else "   %d %%" % ceili(Stars.cond(gun))], guns.size() > 1])
 		for slot: String in Guns.ALL[gun.id].slots:
 			var id := Guns.part(gun, slot)
-			rows.append([slot, Guns.SLOTS[slot], Guns.part_name(id), not on_hand(slot).is_empty() or Guns.can_take_off(gun, slot)])
+			rows.append([slot, Guns.SLOTS[slot], Guns.part_name(id) if id == "" else "%s  %s" % [Stars.SIGNS[Guns.part_q(gun, slot)], Guns.part_name(id)], not on_hand(slot).is_empty() or Guns.can_take_off(gun, slot)])
 		var m: Dictionary = gun.get("mag", {})
 		var holds := Guns.holds(gun, m)
 		if Guns.tube(gun):
 			rows.append(["load", "Loaded", "%d of %d" % [Guns.left(m), holds], false])
 		else:
-			rows.append(["load", "Magazine", "none" if m.is_empty() else "%s   %d / %d" % [String(Guns.MAGS[m.id].n).get_slice(",", 0) if holds < 100 else "", Guns.left(m), holds], not _magazines().is_empty()])
+			rows.append(["load", "Magazine", "none" if m.is_empty() else "%s  %s   %d / %d" % [Stars.sign(m), String(Guns.MAGS[m.id].n).get_slice(",", 0) if holds < 100 else "", Guns.left(m), holds], not _magazines().is_empty()])
 		rows.append(["want", "Rounds to load", "%s   %d" % [Guns.LOADS[_want()].say, _loose(_want())], _rounds().size() > 1])
 		if gun.id != "pistol":
 			rows.append(["paint", "Color", Guns.PAINTS[int(gun.get("paint", 0))][0], true])
@@ -221,9 +223,9 @@ func fit(slot: String, id: String) -> bool:
 	else:
 		var it: Dictionary = on_hand(slot).filter(func(o): return o.id == id)[0]
 		carry.take_out(it)
-		off = Guns.put_part(gun, id)
+		off = Guns.put_part(gun, id, Stars.of(it))
 	for other: String in off:
-		carry.list.append(Items.make(other))
+		carry.list.append(Items.make(other, {"q": int(Guns.came_off.get(other, Stars.MID))}))
 	if off.size() > 1:
 		_note.text = "That came off, too: %s." % ", ".join(off.slice(1).map(func(o): return Guns.part_name(o)))
 	# A magazine that stays in the gun became one that comes out, or the other way round; or a shorter tube.
@@ -246,12 +248,13 @@ func _give_back(mag: Dictionary, most: int) -> void:
 	var out := {}
 	while Guns.left(mag) > most:
 		var l := Guns.pop(mag)
-		out[l] = int(out.get(l, 0)) + 1
-	for l: String in out:
-		while out[l] > 0:
-			var n := mini(out[l], Guns.LOADS[l].box)
-			out[l] -= n
-			Items.add(carry.list, {"id": l, "rounds": n})
+		var key := [l, Guns.popped]
+		out[key] = int(out.get(key, 0)) + 1
+	for key: Array in out:
+		while out[key] > 0:
+			var n := mini(out[key], Guns.LOADS[key[0]].box)
+			out[key] -= n
+			Items.add(carry.list, {"id": key[0], "rounds": n, "q": key[1]})
 
 
 func _other_magazine(by: int) -> void:
@@ -420,11 +423,16 @@ func _show_parts() -> void:
 		return
 	var now := Guns.part(gun, what)
 	var have := on_hand(what).map(func(it): return it.id)
+	var stars := {}
+	for it: Dictionary in on_hand(what):
+		stars[it.id] = Stars.sign(it) + "  "
+	if now != "":
+		stars[now] = Stars.SIGNS[Guns.part_q(gun, what)] + "  "
 	var all := Guns.PARTS.keys().filter(func(id): return Guns.PARTS[id].slot == what and Guns.fits(id, gun))
 	all.sort_custom(func(a, b): return int(a == now) * 2 + int(a in have) > int(b == now) * 2 + int(b in have))
 	for id: String in all.slice(0, 8):
 		var why := Guns.why_not(gun, id)
-		_part_line(Guns.part_name(id), "on the gun" if id == now else why if why != "" and id in have else "on you" if id in have else "not found yet", id == now, id in have, [] if id == now or why != "" else Guns.difference(gun, id))
+		_part_line(String(stars.get(id, "")) + Guns.part_name(id), "on the gun" if id == now else why if why != "" and id in have else "on you" if id in have else "not found yet", id == now, id in have, [] if id == now or why != "" else Guns.difference(gun, id))
 
 
 func _part_line(name_: String, state: String, now: bool, have: bool, changes: Array) -> void:

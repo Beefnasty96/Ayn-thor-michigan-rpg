@@ -50,7 +50,7 @@ const HARDER := [0, 1, 1]                    ## levels more for heavy-duty and s
 ## How well a part was made: 0, 1 or 2. The same for all three classes of cars, and for good: wear changes how much of a part is
 ## left, never what it is. Numbers against a part from the factory.
 enum { CHEAP, FACTORY, PREMIUM }
-const QUALITY := ["cheap", "factory", "premium"]
+const QUALITY := ["cheap", "mid grade", "quality"]        ## one, two and three stars, see Stars
 const TINTS := [Color(0.72, 0.58, 0.46), Color(0.70, 0.78, 0.85), Color(0.95, 0.76, 0.30)]
 const WEARS := [1.7, 1.0, 0.55]              ## how fast it wears
 const TOUGH := [1.4, 1.0, 0.65]              ## what a crash does to it
@@ -179,7 +179,17 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 		c.dents[rng.randi() % 4] = 1.0
 	CarLoot.fill(c, how, rng)
 	GunLoot.in_car(c, how)
+	c.stars()
 	return c
+
+
+## What lies in it gets its stars.
+func stars() -> void:
+	Stars.give(trunk, id + "/trunk", 0.5 if kind in CarCatalog.FLEET else 0.0)
+	Stars.give(glove, id + "/glove")
+	for e: Dictionary in load:
+		if e.has("it"):
+			Stars.grade(e.it, id + "/load %s" % e.it.id)
 
 
 ## How well each of its parts was made. (With luck of its own, so that all the rest stays as it always was.)
@@ -411,7 +421,7 @@ static func says(part: String, q: int) -> String:
 	return "Takes more before it breaks." if good_ else "Breaks sooner in a crash."
 
 
-## What is worth taking off it, for whoever only walks by: "4 tires 91%, battery 88%". Premium parts with some life in them.
+## What is worth taking off it, for whoever only walks by: "4 tires 91%, battery 88%". Quality parts with some life in them.
 func finds() -> String:
 	var by := {}
 	for p: String in parts:
@@ -545,8 +555,9 @@ func put_in(part: String, it: Dictionary) -> void:
 
 
 ## Mends the engine with spare parts. Returns how much better it got.
-func mend_engine(level: int) -> float:
-	var more := minf(randf_range(2.0, 4.0) + level * 0.6, 100.0 - good("engine"))
+## good: how good the spare part is, 1 for mid grade.
+func mend_engine(level: int, good_ := 1.0) -> float:
+	var more := minf((randf_range(2.0, 4.0) + level * 0.6) * good_, 100.0 - good("engine"))
 	parts.engine = good("engine") + more
 	touched = true
 	return more

@@ -38,10 +38,19 @@ func of(c: Dictionary) -> Array:
 		contents[key] = CarLoot.in_container(c)
 		FoodLoot.put_in(c, contents[key])
 		GearLoot.put_in(c, contents[key])
+		MedLoot.put_in(c, contents[key])
+		SewLoot.put_in(c, contents[key])
 		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
+		Stars.give(contents[key], key, luck_of(c))
 	_keys(c, contents[key])
 	return contents[key]
+
+
+## How good the things in there may be: what was locked up is better.
+static func luck_of(c: Dictionary) -> float:
+	var n := String(c.get("name", "")).to_lower()
+	return clampf(Stars.luck_in(String(c.get("room", ""))) + (0.3 if n.contains("safe") or n.contains("locker") else 0.0), -1.0, 1.0)
 
 
 ## Is this where the key of a car outside was put?
@@ -70,6 +79,8 @@ func _stock(c: Dictionary, list: Array) -> void:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(c.key) + "/goods")
+	var luck := RandomNumberGenerator.new()
+	luck.seed = rng.seed + 1
 	var room := float(c.lb) * 0.95 - Items.weight_of(list)
 	full[c.key] = {}
 	for g: Dictionary in c.goods:
@@ -78,6 +89,9 @@ func _stock(c: Dictionary, list: Array) -> void:
 		for _k in int(g.n):
 			var id := ItemKinds.one_of(g.k, rng)
 			var it := Items.make(id, {"v": rng.randi() % 8})
+			SewLoot.fill(it, luck)
+			if id in Medicine.KITS:
+				MedLoot.fill_kit(it, luck)
 			room -= Items.weight(it)
 			if room < 0.0 and not list.is_empty():
 				return
@@ -130,6 +144,8 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 	if not gone.has(house):
 		gone[house] = {}
 	gone[house][t.key] = true
+	if t.id in Medicine.KITS:
+		in_thing(house, t)
 	var it := props.take(t)
 	# A box goes with what somebody put into it.
 	var key := _thing_key(house, t)
@@ -138,7 +154,7 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 			it["holds"] = contents[key]
 		contents.erase(key)
 		touched.erase(key)
-	return it
+	return Stars.grade(it, key)
 
 
 ## A thing that is still where the furniture was made, as it will be in the hands: a box with what somebody put into it.
@@ -147,17 +163,20 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 	if props == null:
 		return {}
 	var it := props.item(t)
+	if t.id in Medicine.KITS:
+		in_thing(house, t)
 	var key := _thing_key(house, t)
 	if contents.has(key) and not (contents[key] as Array).is_empty():
 		it["holds"] = contents[key]
-	return it
+	return Stars.grade(it, key)
 
 
 ## The things in a box or bag that still stands where the furniture was made: a list to change.
 func in_thing(house: String, t: Dictionary) -> Array:
 	var key := _thing_key(house, t)
 	if not contents.has(key):
-		contents[key] = []
+		contents[key] = MedLoot.in_kit(t.id, key) if t.id in Medicine.KITS else []
+		Stars.give(contents[key], key + "/in")
 	return contents[key]
 
 
@@ -185,6 +204,11 @@ func weigh(it: Dictionary) -> void:
 			sum += Items.weight_of(contents[key])
 	it["inside"] = sum
 	laid.heavier(it)
+
+
+## How good a piece of furniture is that still stands where it was made: 0 to 2, see Stars.
+static func stars_of_piece(house: String, m: Dictionary) -> int:
+	return Stars.at("%s/%s" % [house, Props.piece_key(m)])
 
 
 ## A name for a piece of furniture nobody has moved before.
@@ -218,6 +242,7 @@ func take_piece(hit: Dictionary) -> Dictionary:
 	if m.has("fate"):
 		it.made["fate"] = m.fate
 	var house: String = hit.house
+	it["q"] = stars_of_piece(house, m)
 	# What is in it comes along under its new name.
 	var n := 0
 	var mine := _containers_of(hit)

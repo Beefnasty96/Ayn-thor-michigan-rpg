@@ -185,6 +185,10 @@ func _zombie_ahead() -> bool:
 	return false
 
 
+func _ids() -> Array:
+	return Gear.DIGS
+
+
 func _smack() -> void:
 	var cam := player.camera.global_basis
 	var eye := player.eyes()
@@ -193,7 +197,8 @@ func _smack() -> void:
 	var across := look.cross(side).normalized()
 	for off: Vector2 in [Vector2.ZERO, Vector2(-6, 0), Vector2(6, 0), Vector2(0, -7), Vector2(0, 7), Vector2(-13, 0), Vector2(13, 0)]:
 		var way := look.rotated(across, deg_to_rad(off.x)).rotated(side, deg_to_rad(off.y))
-		if _hit_body(eye, way, side, 1.95, SMACK * player.able.blow(skill) * randf_range(0.93, 1.07), false):
+		if _hit_body(eye, way, side, 1.95, SMACK * player.able.blow(skill) * _good() * randf_range(0.93, 1.07), false):
+			_wear()
 			return
 
 
@@ -222,11 +227,13 @@ func _dig() -> void:
 	var n: Vector3 = hit.normal
 	# Into the ground from its surface, and a little the way the player looks: that is how a tunnel gets longer.
 	var back := (n * 1.4 - _look()).normalized()
-	var r := BITE + WIDER * smoothstep(0.7, 0.2, n.y)
+	# A better shovel gets more out of the ground at once: that much more dirt, not that much more across.
+	var r := (BITE + WIDER * smoothstep(0.7, 0.2, n.y)) * pow(_good(), 0.4)
 	if not digs.dig(hit.position + back * (r - DEPTH), r):
 		_tell("Not here")
 		return
 	_digging = true
+	_wear()
 	_kick = -0.015
 	_near_hold.pause = 0.05
 	_far_hold.pause = 0.05

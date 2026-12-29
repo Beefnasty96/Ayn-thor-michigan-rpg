@@ -5,6 +5,7 @@ extends CanvasLayer
 ## the same rules as awake (BodyHealth.pass_time). How long somebody can sleep goes by how long they have been up.
 ## In a sleeping bag on the ground nobody sleeps as long as in a bed (Gear.comfort): a pad or a cot under it, a bag or blanket on that, all that
 ## lies close by or is carried counts. In a tent zombies don't notice them so soon.
+## A sleeping pill lets them sleep though they aren't tired, and however hard the floor is; but then zombies get much closer before they wake.
 ##   B on a bed   lie down       any button   get up
 
 signal woke(hours: float)
@@ -17,6 +18,8 @@ const RESTED := 2.0                  ## hours a new survivor has been up
 const STEP := 5.0                    ## seconds the body moves on at a time
 const DANGER := 12.0                 ## no sleep with zombies this close, meters
 const SHUT := 3.0                    ## ... but behind the shut door of a truck only when they are right at it
+const PILL := 7.0                    ## hours that a sleeping pill gives ...
+const DEAF := 4.0                    ## ... and how close zombies get then before they wake, meters
 const NEAR := 2.2                    ## meters: gear this close is slept in
 const FALLS := 1.2                   ## seconds until it is dark
 
@@ -26,6 +29,9 @@ var on := false
 var awake := RESTED * 3600.0         ## seconds since they last slept
 var comfort := 1.0                   ## of what they lie on: so much of a night they get out of it
 var _hidden := false                 ## in a tent
+var _tent := {}                      ## which one, as it is packed
+var _gear := []                      ## what they lie in and on, and the tent: that wears out
+var _pill := false                   ## they took a sleeping pill
 var slept := 0.0                     ## seconds, this time
 var most := 0.0
 var _at := 0.0
@@ -75,7 +81,7 @@ func is_open() -> bool:
 
 ## Hours they could sleep now.
 func hours() -> float:
-	return clampf(awake / 3600.0 * EARNS, 0.0, LONGEST)
+	return maxf(clampf(awake / 3600.0 * EARNS, 0.0, LONGEST), PILL if player.health.drowsy > 0.0 else 0.0)
 
 
 ## Why they can't sleep now, or "".
@@ -91,16 +97,40 @@ func why_not() -> String:
 
 func _zombie_near() -> bool:
 	var truck := Car.shut_in(player)
-	return get_tree().get_nodes_in_group("zombies").any(func(z): return (z.global_position.distance_to(player.global_position) < (Gear.HIDDEN if _hidden else DANGER) if truck == null else truck.beside(z.global_position) < SHUT) and not z.get("dead"))
+	var close := Gear.HIDDEN * Stars.by(_tent, Gear.HIDES) / Stars.fit(_tent if not _tent.is_empty() else {"id": "solo_tent"}) if _hidden else DANGER
+	if on and _pill:
+		close = DEAF
+	return get_tree().get_nodes_in_group("zombies").any(func(z): return (z.global_position.distance_to(player.global_position) < close if truck == null else truck.beside(z.global_position) < SHUT) and not z.get("dead"))
 
 
-## bed: the design of what they lie on.
-func lie_down(bed := {}) -> void:
+## bed: the design of what they lie on. it: the piece itself, with how good it is.
+func lie_down(bed := {}, it := {}) -> void:
 	comfort = 1.0
 	_hidden = false
+	_tent = {}
+	_gear = []
 	if bed.has("k"):
-		comfort = Gear.comfort(bed, _gear_near())
+		var near := _gear_near()
+		var made := {"bed": it}
+		if it.has("made") and Gear.packs_into(bed) != "":
+			near.append(it)
+		var ids := []
+		for one: Dictionary in near:
+			var as_: Dictionary = Gear.as_packed(one) if one.has("made") else one
+			ids.append(as_.id)
+			if Gear.SLEEP.has(as_.id) and (not made.has(as_.id) or Stars.good(as_) > Stars.good(made[as_.id])):
+				made[as_.id] = as_
+		comfort = Gear.comfort(bed, ids, made)
 		_hidden = Gear.tent(bed) or _in_tent()
+		for id: String in made:
+			if id != "bed":
+				_gear.append_array(near.filter(func(o): return is_same(o, made[id]) or (o.has("made") and Gear.as_packed(o) == made[id])).slice(0, 1))
+		if Gear.tent(bed) and it.has("made"):
+			_tent = it
+		if not _tent.is_empty():
+			if not _gear.any(func(o): return is_same(o, _tent)):
+				_gear.append(_tent)
+			_tent = Gear.as_packed(_tent)
 	var no := why_not()
 	if no != "":
 		player.said.emit(no)
@@ -108,7 +138,8 @@ func lie_down(bed := {}) -> void:
 	on = true
 	visible = true
 	slept = 0.0
-	most = minf(hours(), maxf(LONGEST * comfort, 1.0)) * 3600.0
+	_pill = player.health.drowsy > 0.0
+	most = minf(hours(), maxf(LONGEST * comfort, PILL if _pill else 1.0)) * 3600.0
 	_at = 0.0
 	_was_ill = player.health.ill
 	_was_well = player.health.health()
@@ -120,22 +151,39 @@ func lie_down(bed := {}) -> void:
 	_hint.text = "Any button   Get up"
 
 
-## What there is to sleep in and on: carried, or lying within reach.
+## What there is to sleep in and on: carried, or lying within reach. What is set up has "made".
 func _gear_near() -> Array:
 	var carry: Carry = survivor.main.carry
-	var out := carry.every().map(func(it): return it.id)
+	var out := carry.every()
 	var laid: Laid = survivor.main.streamer.laid
 	for e: Array in laid.pieces_near(player.global_position, NEAR):
-		out.append(Gear.packs_into(FurnitureCatalog.design(e[0].it.made.d)))
+		out.append(e[0].it)
 	for e: Array in laid.near(player.global_position, NEAR):
-		out.append(e[0].it.id)
+		out.append(e[0].it)
 	return out
 
 
 ## Is there a tent around them?
 func _in_tent() -> bool:
 	var laid: Laid = survivor.main.streamer.laid
-	return laid.pieces_near(player.global_position, 0.3).any(func(e): return Gear.tent(FurnitureCatalog.design(e[0].it.made.d)))
+	for e: Array in laid.pieces_near(player.global_position, 0.3):
+		if Gear.tent(FurnitureCatalog.design(e[0].it.made.d)):
+			_tent = e[0].it
+			return true
+	return false
+
+
+## A night in it wears out what they lay in. nights: of eight hours.
+func _wear(nights: float) -> void:
+	for it: Dictionary in _gear:
+		if not it.has("made"):
+			Stars.use(it, nights)
+			continue
+		var as_ := Gear.as_packed(it)
+		Stars.use(as_, nights)
+		if as_.has("cond"):
+			it["cond"] = as_.cond
+	_gear = []
 
 
 func wake(why := "") -> void:
@@ -144,6 +192,8 @@ func wake(why := "") -> void:
 	on = false
 	visible = false
 	awake = maxf(awake - slept / EARNS, 0.0)
+	_wear(slept / 28800.0)
+	player.health.drowsy = 0.0
 	player.stamina._wait = 0.0
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.said.emit((why + " " if why != "" else "") + "You slept %s." % Survivor.say_time(slept))

@@ -60,7 +60,7 @@ func can_sprint() -> bool:
 
 ## Factor for the speed on foot.
 func walk() -> float:
-	return clampf(legs() * _spirit() * along(TIRED_LEGS, _used()) * LOADED[stamina.burden()] * (0.5 + 0.5 * stamina.food.fast()), 0.18, 1.0)
+	return clampf(legs() * _spirit() * (0.85 if health.drowsy > 0.0 else 1.0) * along(TIRED_LEGS, _used()) * LOADED[stamina.burden()] * (0.5 + 0.5 * stamina.food.fast()), 0.18, 1.0)
 
 
 func sprint() -> float:
@@ -131,7 +131,7 @@ func pull() -> float:
 ## How much the gun wanders, and how far shots spread: over 1 is worse.
 func shaking() -> float:
 	var calm := lerpf(1.0, 0.45, skills.level("aiming") / 10.0)
-	return calm * (1.0 + 1.6 * (_used() / 100.0) + health.pain() / 60.0) / clampf(arms(), 0.35, 1.0)
+	return calm * (1.4 if health.drowsy > 0.0 else 1.0) * (1.0 + 1.6 * (_used() / 100.0) + health.pain() / 60.0) / clampf(arms(), 0.35, 1.0)
 
 
 func aim_rate() -> float:

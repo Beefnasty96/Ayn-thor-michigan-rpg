@@ -225,14 +225,34 @@ func body_mesh() -> MeshInstance3D:
 
 ## Bullet holes, as the shader wants them. From the first one on, this body has a material of its own.
 func show_wounds(wounds: Array[Vector4]) -> void:
-	var g := body_mesh()
-	if _own == null:
-		_own = g.get_surface_override_material(0).duplicate()
-		g.set_surface_override_material(0, _own)
+	_be_own()
 	var all := wounds.duplicate()
 	all.resize(12)
 	_own.set_shader_parameter("wounds", PackedVector4Array(all))
 	_own.set_shader_parameter("wound_count", wounds.size())
+
+
+func _be_own() -> void:
+	if _own == null:
+		var g := body_mesh()
+		_own = g.get_surface_override_material(0).duplicate()
+		g.set_surface_override_material(0, _own)
+
+
+## Dirt, blood, holes and patches on its clothes: what ClothesCare.look() says.
+func show_care(how: Array) -> void:
+	_be_own()
+	_own.set_shader_parameter("care", how[0])
+	_own.set_shader_parameter("rip_count", how[1].size())
+	if how[1].is_empty():
+		return
+	var at: PackedVector4Array = how[1].duplicate()
+	var what: PackedVector4Array = how[2].duplicate()
+	at.resize(ClothesCare.MOST_MARKS)
+	what.resize(ClothesCare.MOST_MARKS)
+	_own.set_shader_parameter("rips", at)
+	_own.set_shader_parameter("rip_what", what)
+	_own.set_shader_parameter("patch_color", PackedVector4Array(Sewing.CLOTH.values().map(func(c): return Vector4(c.rgb.r, c.rgb.g, c.rgb.b, 1.0))))
 
 
 ## Does it have any, or had it?

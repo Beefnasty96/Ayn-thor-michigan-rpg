@@ -71,6 +71,7 @@ var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
 var armor := func(_part: String) -> float: return 0.0      ## what a vest over the clothes stops: see Carry.armor()
 var _belt := {"gun": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
+var care := ClothesCare.new()        ## dirt, holes and patches of all they ever wore
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var sneaking := false                ## crouched: harder to see and to be heard
@@ -261,11 +262,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		said.emit("You have no flashlight on you.")
 	elif event.is_action_pressed("flashlight") and not flying:
 		lamp.visible = not lamp.visible
-		var on_gun := gun.light() if gun != null else {}
-		lamp.light_energy = 3.2 * float(on_gun.get("light", 1.0))
-		lamp.spot_range = 26.0 * float(on_gun.get("light", 1.0))
+		shine()
 		if gun != null:
 			gun.bullets.noise("lamp", camera.global_position, -12.0)
+
+
+## As bright as what they have for it: the light on the gun, or the best of their flashlights.
+func shine(seconds := 0.0) -> void:
+	var on_gun := gun.light() if gun != null else {}
+	var bright := float(on_gun.get("light", 1.0))
+	if on_gun.is_empty():
+		var it := tool(Gear.TORCHES)
+		if lamp.visible and seconds > 0.0:
+			Stars.use(it, seconds / 3600.0)
+		bright = Stars.good(it)
+	lamp.light_energy = 3.2 * bright
+	lamp.spot_range = 26.0 * lerpf(1.0, bright, 0.6)
+
+
+## The best of these things that they have where the hands get to it, {} for none.
+func tool(ids: Array) -> Dictionary:
+	return Stars.best(carry.list, ids) if carry != null else {}
 
 
 ## Crouches, or stands up again.

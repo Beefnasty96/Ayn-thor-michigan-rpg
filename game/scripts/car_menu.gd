@@ -174,7 +174,7 @@ func open(c: Vehicle, note := "") -> void:
 	_note.text = note if note != "" else o[1]
 	_note.visible = _note.text != ""
 	var finds: String = c.state.finds() if not inside() and c is Car else ""
-	_finds.text = "Premium parts worth taking:\n" + finds
+	_finds.text = "Quality parts worth taking:\n" + finds
 	_finds.visible = finds != ""
 	for l in _list.get_children():
 		_list.remove_child(l)

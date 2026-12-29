@@ -65,6 +65,7 @@ static func afloat(id_: String, kind_: String, look_: int, how: String) -> BoatS
 	c.key_in = c.key_at == "ignition" or c.info().get("pull", false)
 	c.dust = rng.randf_range(0.0, 0.4)
 	_stow(c, how, rng)
+	c.stars()
 	return c
 
 
