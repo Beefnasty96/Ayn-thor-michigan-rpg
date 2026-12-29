@@ -25,7 +25,14 @@ static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 	var vec: Dictionary = t.vec
 	var seg := PackedFloat32Array()
 	var grid := {}
-	for rd in vec.get("roads", []):
+	# Overlooks beside the wooden walks are short wide bridges.
+	var bays: Array = t.get("walks", {}).get("bays", []).map(func(b: Dictionary) -> Dictionary:
+		var mid: Vector2 = b.p + b.out * b.size.y * 0.5
+		var a: Vector2 = mid - b.way * b.size.x * 0.5
+		var c: Vector2 = mid + b.way * b.size.x * 0.5
+		var d: float = b.slope * b.size.x * 0.5
+		return {"c": "path", "w": b.size.y, "br": 1, "p": [a.x, a.y, b.z - d, c.x, c.y, b.z + d]})
+	for rd in vec.get("roads", []) + bays:
 		var cls: String = rd.c
 		var p: Array = rd.p
 		if cls.begins_with("water_") or p.size() < 6:
