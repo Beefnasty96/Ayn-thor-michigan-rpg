@@ -421,7 +421,7 @@ static func says(part: String, q: int) -> String:
 	return "Takes more before it breaks." if good_ else "Breaks sooner in a crash."
 
 
-## What is worth taking off it, for whoever only walks by: "4 tires 91%, battery 88%". Premium parts with some life in them.
+## What is worth taking off it, for whoever only walks by: "4 tires 91%, battery 88%". Quality parts with some life in them.
 func finds() -> String:
 	var by := {}
 	for p: String in parts:
