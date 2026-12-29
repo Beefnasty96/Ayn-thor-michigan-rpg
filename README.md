@@ -104,6 +104,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | ... put the picked thing on your back or your belt, or take it off | R3 | F |
 | ... with clothes, towels or a comforter picked: cut them up into cloth (scissors or a knife) | R3 | F |
+| ... with painkillers, antibiotics or sleeping pills picked: take one | R3 | F |
 | ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
 | Cook on the stove or fire you look at, light a bundle of firewood, use a generator | B | R |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
@@ -497,7 +498,8 @@ level); its days are minutes of play here.
   They bleed, hurt, get infected and heal in 7 minutes (scratch) to 80 (broken bone with a splint).
 * **Treating them one by one** on the health page (START): take out glass or a bullet, clean and disinfect, stitch, put on a clean bandage, splint;
   painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. Stitches need a needle and thread or a suture pack
-  (see [Dirt, holes, washing and sewing](#dirt-holes-washing-and-sewing)); the rest is endless until there are things to find.
+  (see [Dirt, holes, washing and sewing](#dirt-holes-washing-and-sewing)); for the rest there are
+  [med kits](#med-kits-and-medical-supplies).
 * **Every wound starts out dirty**, and what is dirty gets infected: about half of the cuts within 12 minutes, also under a bandage that went on without cleaning.
   Cleaned first and then bandaged none do, as long as the bandage is changed when it is dirty. An infection hurts, keeps the wound from healing and
   after about 10 minutes gets into the blood: sick, feverish, up to 45 % of the health gone. Cleaning stops it early, later it takes antibiotics as well.
@@ -518,6 +520,25 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 **Check:** `--headless --fixed-fps 60 -- --health=1` (the rules many times over, then the game with the Thor's buttons), `--health=rules` (only the rules),
 `--health=walk --at=LON,LAT` (does running about there hurt?); pictures with `--health=views --shot=out.png`.
+
+## Med kits and medical supplies
+
+![Med kits](docs/screenshots/medicine/1_kits.jpg)
+![Supplies](docs/screenshots/medicine/2_supplies.jpg)
+![A kit on a bathroom wall](docs/screenshots/medicine/3_on_a_wall.jpg)
+![What is in it](docs/screenshots/medicine/4_inside.jpg)
+
+* **Med kits are containers.** Look into one where it stands or hangs, or take it along: everything on the health page works straight out of it. Seven kinds: hard med kit,
+  steel kit on a wall, first aid kit, car first aid kit, ambulance trauma bag, army pouch and combat medic bag.
+* **Where:** in plain sight in bathrooms, garages, kitchens and closets (about three homes in ten have one), break rooms, workshops, body shops, fire stations, bases and
+  school nurses' offices; in about one car in seven; and in cabinets. Supplies also lie loose in medicine cabinets, nightstands, hospitals and shops.
+* **What is in them:** bandages, antiseptic wipes, splints, painkillers, sleeping pills, gauze, trauma dressings, tweezers, disinfectant, sutures, antibiotics. Most kits were opened before.
+* **Treating uses them up.** The health page shows what a treatment takes, or what is missing. Without a bandage there is always a strip of your shirt, which is
+  dirty; a bottle of water rinses a wound a little; a splint comes back when it is taken off. A new survivor has none of it.
+* **Sleeping pills** let you sleep up to 7 hours even if you aren't tired. For half an hour you walk slower and shake more, and something has to come within 13 feet to wake you.
+
+**Code.** `medicine.gd` (what each thing is, what a treatment takes), `med_loot.gd` (what is in kits, cabinets and cars, which rooms have a kit), models `_g_*` in `gear_maker.gd`,
+designs `mk_*` in `furniture_gear.gd`. Automated checks: `--headless --fixed-fps 60 -- --radius=0 --far=0 --med=rules` or `--med=1`; pictures `--med=sheet` and `--med=views` with `--shot=out.png`.
 
 ## Performance settings
 
@@ -1278,7 +1299,7 @@ falls or rolls: it stays where and how you put it.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
   saved (`user://things.dat`), and so are the cars you did something to. A new survivor finds the things of the one before
   where they died.
-* **Not yet:** medical supplies in the world aren't the ones the health page uses; barns, tree houses, campgrounds and bunkers keep their old loot.
+* **Not yet:** barns, tree houses, campgrounds and bunkers keep their old loot.
 
 **Code.** `furniture_kit.gd` `thing()` ... `done()` mark what a maker draws in between as one thing; `goods()` in
 `furniture_maker.gd` says which rows of a piece are goods. `item_kinds.gd` (all kinds, and what a row of goods is made of),

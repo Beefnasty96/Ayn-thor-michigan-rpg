@@ -154,7 +154,7 @@ func _ids(b: BodyHealth, part: String, have: Array) -> Array:
 
 func _treat() -> void:
 	var cut := _wounded("cut")
-	_check("with nothing at all: only a strip of cloth", _ids(cut, "forearm_l", []) == ["clean?", "stitch?", "rag"] , str(_ids(cut, "forearm_l", [])))
+	_check("with nothing at all: only a strip of cloth", _ids(cut, "forearm_l", []) == ["clean?", "rag"] , str(_ids(cut, "forearm_l", [])))
 	var water := Items.make("water_small")
 	_check("with water a wound can be rinsed", _ids(cut, "forearm_l", [water])[0] == "rinse")
 	var s := Medicine.supplies("rinse", [water])
@@ -171,7 +171,7 @@ func _treat() -> void:
 	carry.list.append(kit)
 	cut = _wounded("cut")
 	var have := carry.every()
-	_check("a kit that is carried has what it takes", _ids(cut, "forearm_l", have) == ["clean", "stitch?", "bandage"], str(Medicine.options(cut, "forearm_l", have)))
+	_check("a kit that is carried has what it takes", _ids(cut, "forearm_l", have) == ["clean", "bandage"], str(Medicine.options(cut, "forearm_l", have)))
 	for what: String in ["clean", "bandage"]:
 		s = Medicine.supplies(what, carry.every())
 		cut.treat("forearm_l", what, s.cloth)
