@@ -227,6 +227,7 @@ func ladders_near(p: Vector3, reach: float) -> Array:
 			var here := Vector2(at.x, at.z)
 			out.append_array(TreeHouses.ladders_near(_loaded[k].tree_houses, here, reach, _loaded[k].node))
 			out.append_array(farms.ladders_near(k, here, reach))
+			out.append_array(Lighthouses.ladders_near(_loaded[k].lighthouses, k, here, reach, _loaded[k].node))
 			if _loaded[k].ladders.is_empty():
 				continue
 			var lo := Vector2i(((here - Vector2(reach, reach)) / 32.0).floor())
@@ -512,6 +513,8 @@ func _attach(res: Dictionary) -> void:
 		TreeHouses.show(node, h)
 	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
 	AirfieldExterior.show(node, res.get("airfield", {}), assets.road_material, assets.sign_material)
+	Lighthouses.show(node, res.get("lighthouses", []))
+	Piers.show(node, res.get("piers", {}))
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -608,7 +611,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {})}
+		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", [])}
 	digs.attach(k)
 	under.attach(k)
 
@@ -826,6 +829,9 @@ func _outdoors_near(p: Vector3) -> Dictionary:
 				if not _loaded[k].airfield.is_empty():
 					var here := to_tile(k, p)
 					Campgrounds.near(out, _loaded[k].airfield, k, _loaded[k].node, Vector2(here.x, here.z))
+				if not _loaded[k].lighthouses.is_empty():
+					var here := to_tile(k, p)
+					Lighthouses.near(out, _loaded[k].lighthouses, k, _loaded[k].node, Vector2(here.x, here.z))
 	return out
 
 
