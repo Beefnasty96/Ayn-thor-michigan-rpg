@@ -97,6 +97,15 @@ func frame_of(car: String) -> Variant:
 	return null if r.is_empty() or r.basis == null else Transform3D(r.basis, world.to_scene(r.w, r.y))
 
 
+## The places in a car or a boat where things can stand, in its space.
+func rooms_in(car: String) -> Array:
+	if BoatLoad.is_boat(car):
+		var ship := boat(car)
+		return [] if ship == null else BoatLoad.rooms(ship.id)
+	var kind: String = stash.cars.records[car].kind
+	return [CarCatalog.hold(kind), CarCatalog.loft(kind)].filter(func(b): return (b as AABB).has_volume())
+
+
 ## Where the foot of something is in the scene.
 func place_of(r: Dictionary) -> Transform3D:
 	if r.has("burner"):
@@ -159,7 +168,7 @@ func take(r: Dictionary) -> Dictionary:
 	var it := _take(r)
 	if it.has("heat"):
 		it.erase("up")
-		stash.hearths.fold(it, there)
+		stash.hearths.fold(it, there, r.get("car", ""))
 	return it
 
 

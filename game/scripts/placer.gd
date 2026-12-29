@@ -560,7 +560,7 @@ func _no_ride(car: String, p: Vector3) -> String:
 		return "Not on a vehicle"
 	if ship != null and BoatLoad.why_not(ship) != "":
 		return BoatLoad.why_not(ship)
-	var rooms := _rooms_in(car)
+	var rooms := stash.laid.rooms_in(car)
 	var q: Vector3 = (frame as Transform3D).affine_inverse() * p
 	if not rooms.any(func(b): return (b as AABB).grow(0.04).has_point(q)):
 		return "Not on this part of it"
@@ -572,19 +572,6 @@ func _no_ride(car: String, p: Vector3) -> String:
 			return "Too much weight for it: %d of %d lb are on it" % [roundi(lb[0]), int(lb[1])]
 		return "Too much weight for it: %d of %d lb are in there" % [roundi(lb[0]), int(lb[1])]
 	return ""
-
-
-## The places in a kind of car where things can stand.
-static func _rooms(kind: String) -> Array:
-	return [CarCatalog.hold(kind), CarCatalog.loft(kind)].filter(func(b): return (b as AABB).has_volume())
-
-
-## The same for one car or boat.
-func _rooms_in(car: String) -> Array:
-	if BoatLoad.is_boat(car):
-		var ship := stash.laid.boat(car)
-		return [] if ship == null else BoatLoad.rooms(ship.id)
-	return _rooms(stash.cars.records[car].kind)
 
 
 ## A piece of furniture on the floor at `hit`: against the wall, up to its neighbors, and with room for it. yaw: as the player looks.
@@ -653,7 +640,7 @@ func _fits(yaw: float, box: AABB, frame: Transform3D, p: Vector3, car: String) -
 	var wide := absf(cos(way)) * box.size.x + absf(sin(way)) * box.size.z
 	var deep := absf(sin(way)) * box.size.x + absf(cos(way)) * box.size.z
 	var q := frame.affine_inverse() * p
-	return _rooms_in(car).any(func(r): return (r as AABB).grow(0.05).has_point(q) and wide <= r.size.x + 0.01 and deep <= r.size.z + 0.01)
+	return stash.laid.rooms_in(car).any(func(r): return (r as AABB).grow(0.05).has_point(q) and wide <= r.size.x + 0.01 and deep <= r.size.z + 0.01)
 
 
 ## The way out of the nearest wall (or side of a truck) around a place, or zero.
@@ -710,7 +697,7 @@ func _into_the_back(p: Vector3, b: Basis, box: AABB, frame: Transform3D, car: St
 	var q := back * p
 	var foot := Transform3D((back.basis * b).orthonormalized(), Vector3.ZERO) * AABB(Vector3(box.position.x, 0, box.position.z), Vector3(box.size.x, 0.05, box.size.z))
 	why = "It doesn't fit in there"
-	for room: AABB in _rooms_in(car):
+	for room: AABB in stash.laid.rooms_in(car):
 		if not room.grow(0.05).has_point(q) or foot.size.x > room.size.x + 0.01 or foot.size.z > room.size.z + 0.01:
 			continue
 		why = ""

@@ -143,6 +143,36 @@ func _put_thing(b: Boat, it: Dictionary) -> bool:
 	return ok
 
 
+## A camp stove with two pots and a big tank stands in this car or on this boat (r). It is folded: what stood on it stays there.
+## Returns what went wrong, or "".
+static func fold(stash: Stash, r: Dictionary, load: Array, rooms: Array) -> String:
+	var s: Dictionary = r.it.heat
+	var pots := [Items.make("camp_pot"), Items.make("cast_skillet")]
+	for q in 2:
+		pots[q]["heats"] = true
+		s.pots[q] = pots[q]
+	var tank := Items.make("propane_tank")
+	s.tank = tank
+	var many := load.size()
+	var elsewhere := stash.laid.count()
+	if not is_same(stash.laid.take(r), r.it):
+		return "not taken"
+	if load.size() != many + 2 or stash.laid.count() != elsewhere:
+		return "%d of 3 stayed, %d elsewhere" % [load.size() - many + 1, stash.laid.count() - elsewhere]
+	for it: Dictionary in pots + [tank]:
+		var there := load.filter(func(o): return is_same(o.it, it))
+		if there.size() != 1 or not there[0].has("node"):
+			return "%s is not there" % it.id
+		var p: Vector3 = (there[0].at as Transform3D).origin
+		if it.has("heats") or not rooms.any(func(b): return (b as AABB).grow(0.06).has_point(p)):
+			return "%s is at %s" % [it.id, p]
+	if not s.pots.all(func(o): return o.is_empty()) or not s.tank.is_empty():
+		return "still on the stove"
+	for it: Dictionary in pots + [tank]:
+		stash.laid.take(load.filter(func(o): return is_same(o.it, it))[0])
+	return ""
+
+
 func _gone(b: Boat) -> void:
 	if player.vehicle != null:
 		player.get_off()
@@ -343,6 +373,12 @@ func _home() -> void:
 		await _hold_x()
 		t._check("in the arms", placer.held().get("id", "") == DRESSER.d and not b.cargo().has(chest), main.shot_note.text)
 		t._check("put back with B", await _back(b), placer.why)
+	# --- a camp stove is folded: its pots and its tank stay on board
+	var stove := Items.make("coalman_stove")
+	t._check("a camp stove on the deck", await _put_thing(b, stove), placer.why)
+	if is_same(b.cargo()[-1].it, stove):
+		var no := fold(stash, b.cargo()[-1], b.cargo(), BoatLoad.rooms(b.id))
+		t._check("its pots and tank stay on board", no == "", no)
 	# --- far away and back
 	many = b.cargo().size()
 	var w := streamer.to_world(b.global_position)
@@ -363,6 +399,10 @@ func _home() -> void:
 	player.global_position = canoe.to_global(Vector3(1.4, 1.0, 0))
 	await t._wait(1.0)
 	t._check("a bag in the canoe", await _put_thing(canoe, Items.make("dry_bag")), placer.why)
+	t._check("a camp stove in the canoe", await _put_thing(canoe, Items.make("coalman_stove")), placer.why)
+	if canoe.cargo()[-1].it.has("heat"):
+		var no := fold(stash, canoe.cargo()[-1], canoe.cargo(), BoatLoad.rooms(canoe.id))
+		t._check("its pots and tank stay in the canoe", no == "", no)
 	var other := canoe.name_id
 	canoe = null
 	b = null
