@@ -47,7 +47,7 @@ const KINDS := {
 		"comforter", "gear_bag", "backpack", "day_pack", "hiking_pack", "trekking_pack", "frame_pack", "sling_bag", "dry_bag", "hunting_pack", "canoe_pack", "assault_pack", "molle_ruck", "alice_pack",
 		"army_duffel", "haversack", "fanny_pack", "butt_pack", "pistol_belt", "fishing_vest", "hunting_vest", "gas_mask_bag"],
 	"house": ["g_pets", "kettle", "dutch_oven", "frying_pan", "cast_skillet", "saucepan", "camping", "su_home", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
-	"leisure": ["g_toys", "su_weird", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "comic", "book", "paperback", "magazine", "picture_book", "plush_toy", "guitar", "jersey", "sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "sleep_system", "bivy", "foam_pad", "army_mat", "air_mattress", "camp_cot", "army_cot",
+	"leisure": ["g_toys", "su_weird", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "comic", "newspaper", "manual", "road_map", "book", "paperback", "magazine", "picture_book", "plush_toy", "guitar", "jersey", "sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "sleep_system", "bivy", "foam_pad", "army_mat", "air_mattress", "camp_cot", "army_cot",
 		"wool_blanket", "poncho_liner", "camp_pillow", "solo_tent", "dome_tent", "big_dome", "tunnel_tent", "frame_tent", "tipi_tent", "bell_tent", "wall_tent", "cabin_tent", "hunting_blind", "canopy", "pup_tent",
 		"crew_tent", "arctic_tent", "camo_net", "camp_chair", "camp_stool", "camp_table", "ice_chest", "mess_kit", "fishing_rod", "tackle_box", "trail_map", "field_manual", "whistle", "carabiner", "signal_mirror"],
 }

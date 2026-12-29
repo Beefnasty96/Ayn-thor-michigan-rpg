@@ -208,7 +208,9 @@ const BOOKS_5 := 202
 const BOOKS_6 := 203
 const BOOKS_7 := 204
 const BOOKS_8 := 205
-const COUNT := 206
+const BOOKS_9 := 206
+const BOOKS_10 := 207
+const COUNT := 208
 
 
 ## A colour that shows this print. An alpha of 1 stands for this sheet; the furniture's own layers

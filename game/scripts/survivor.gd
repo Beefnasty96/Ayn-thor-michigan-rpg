@@ -34,6 +34,7 @@ var end: DeathScreen
 var sleeper: Sleeper
 var eater: Eater
 var reader: BookReader
+var maps: MapReader
 var lived := 0.0                     ## seconds
 var kills := 0
 var live := true                     ## things hurt and teach (not in tests of other things)
@@ -99,6 +100,11 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	add_child(reader)
 	reader.setup(self)
 	main.carry.reader = reader
+	maps = MapReader.new()
+	maps.name = "Maps"
+	add_child(maps)
+	maps.setup(self)
+	main.carry.maps = maps
 	player.health.hurt_now.connect(func(_part: String, _kind: String, much: float): player.mood.cheer(0.0, -minf(much * DEPRESSES, 4.0)))
 	player.landed.connect(_on_landed)
 	player.health.died.connect(_on_died)

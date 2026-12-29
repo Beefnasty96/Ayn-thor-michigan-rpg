@@ -13,6 +13,7 @@ signal finished(id: String)
 var survivor: Survivor
 var player: Player
 var id := ""                         ## what is being read, or ""
+var _teaches := false                ## they will know more at the end of it
 var over := false                    ## they are through and look at the back
 var faster := 1.0                    ## (tests)
 var _lists: Control
@@ -46,18 +47,26 @@ func is_open() -> bool:
 func read(it: Dictionary, lists: Control) -> String:
 	if player.vehicle != null and player.vehicle.linear_velocity.length() > 1.0:
 		return "Not while you are driving."
+	var hard := Books.too_hard(Books.id_of(it), player.skills)
+	if hard != "":
+		return hard
 	id = Books.id_of(it)
+	_teaches = Books.teaches(id, player.skills)
 	_lists = lists
 	over = false
 	_paper = 0.0
 	_from = [player.mood.boredom, player.mood.sadness]
 	var b := Books.get_book(id)
 	_cover.texture = Books.cover(id)
-	_title.text = Books.full_title(b)
-	_title.add_theme_font_size_override("font_size", 52 if _title.text.length() < 40 else 42)
-	_by.text = "%s\n%s, about %s" % [b.by, Books.kind(b), Books.say_secs(Books.secs(id))]
-	_about.text = b.x
+	var news: bool = b.f == "newspaper"
+	_title.text = b.n if news else Books.full_title(b)
+	_title.add_theme_font_size_override("font_size", 38 if news else 52 if _title.text.length() < 40 else 42)
+	_by.text = "%s, %s" % [b.by, b.day] if news else "%s\n%s, about %s" % [b.by, Books.kind(b), Books.say_secs(Books.secs(id))]
+	_about.text = b.x if not news else "\n".join([b.x, "", "%s: %s" % b.more[0], "%s: %s" % b.more[1], "", b.ad])
+	_about.add_theme_font_size_override("font_size", 25 if news else 34)
 	_says.text = "" if not player.mood.read.has(id) else "You have read this before. It does less for you now."
+	if b.f == "manual":
+		_says.text = Books.say_skill(b) if _teaches or player.mood.read.has(id) else "You know all of this already."
 	_root.visible = true
 	_paint()
 	return ""
@@ -85,7 +94,12 @@ func _process(delta: float) -> void:
 			survivor.main.bullets.noise("rustle", player.eyes(), -22.0)
 		if player.mood.reads(id, delta * faster / Books.secs(id)):
 			over = true
-			_says.text = "The end."
+			_says.text = "The end." if Books.get_book(id).f != "newspaper" else "That was all the news there will ever be."
+			if _teaches:
+				var skill: String = Books.get_book(id).skill
+				player.skills.learn(skill)
+				_says.text = "%s is now level %d." % [Skills.LIST[skill].name, player.skills.level(skill)]
+				_teaches = false
 			finished.emit(id)
 	_paint()
 

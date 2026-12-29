@@ -20,6 +20,7 @@ import unicodedata
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import pyproj
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).parent / "books"))
@@ -34,9 +35,10 @@ UP = 2                               # drawn so many times larger
 CELL = (28, 40)                      # of one on the world's sheet, and how many are on a layer of 256 pixels
 ACROSS, DOWN = 9, 6
 # Width and height in meters: the same as "look" in ItemKinds.
-SIZES = {"book": (0.15, 0.22), "paperback": (0.11, 0.17), "picture_book": (0.22, 0.26), "magazine": (0.21, 0.28), "comic": (0.168, 0.258)}
+SIZES = {"book": (0.15, 0.22), "paperback": (0.11, 0.17), "picture_book": (0.22, 0.26), "magazine": (0.21, 0.28), "comic": (0.168, 0.258), "newspaper": (0.28, 0.21), "manual": (0.18, 0.24)}
 SERIF = "serif"
 COLORS = {"red": (198, 46, 42), "blue": (44, 96, 176), "green": (62, 134, 70), "teal": (32, 128, 136), "purple": (106, 64, 148), "orange": (226, 118, 36), "yellow": (240, 190, 50), "brown": (130, 88, 54)}
+PLACE = pyproj.Transformer.from_crs(4326, 3078, always_xy=True).transform      # where a newspaper is printed, in the kilometers of the game
 NOT_ALIVE = {"door", "skull", "bomb"}
 
 
@@ -47,7 +49,7 @@ def slug(text):
 
 def catalog():
     out = []
-    for name in ("books", "kids", "magazines", "comics"):
+    for name in ("books", "kids", "magazines", "comics", "newspapers", "skills"):
         kind, series = "", None
         for n, line in enumerate((LISTS / f"{name}.txt").read_text().splitlines(), 1):
             if not line.strip() or line.startswith("#"):
@@ -57,14 +59,23 @@ def catalog():
                 continue
             if line.startswith("="):
                 p = [s.strip() for s in line[1:].split("|")]
-                assert len(p) == 6, (name, n, line)
+                assert len(p) == (7 if kind == "newspaper" else 6), (name, n, line)
                 series = p
                 continue
-            p = line.split("|")
+            p = [s.strip() for s in line.split("|")]
             if kind == "comic":
                 assert len(p) == 6, (name, n, line)
                 s = series
                 b = {"n": p[1], "by": s[1], "f": kind, "g": s[2], "joy": int(p[2]), "fun": int(p[3]), "p": 32, "x": p[4], "m": s[3], "s": s[0], "no": int(p[0]), "hue": s[4], "m2": p[5], "id": f"{slug(s[0])}_{p[0]}"}
+            elif kind == "newspaper":
+                assert len(p) == 9, (name, n, line)
+                s = series
+                more = [q.split(": ", 1) for q in p[6:8]]
+                b = {"n": p[1], "by": s[0], "f": kind, "g": "news", "joy": int(p[2]), "fun": int(p[3]), "p": 8, "x": p[5], "m": p[4], "day": p[0], "town": s[1], "w": [round(v / 1000) for v in PLACE(float(s[2]), float(s[3]))],
+                     "more": more, "ad": p[8], "motto": s[4], "face": s[5], "price": s[6], "id": f"{slug(s[0])}_{slug(p[0])}"}
+            elif kind == "manual":
+                assert len(p) == 9, (name, n, line)
+                b = {"n": p[2], "by": p[3], "f": kind, "g": "skill", "joy": int(p[4]), "fun": int(p[5]), "p": int(p[6]), "x": p[8], "m": p[7], "skill": p[0], "vol": int(p[1]), "id": f"skill_{slug(p[2])}"}
             else:
                 assert len(p) == 8, (name, n, line)
                 b = {"n": p[0], "by": p[1], "f": kind, "g": p[2], "joy": int(p[3]), "fun": int(p[4]), "p": int(p[5]), "x": p[7], "m": p[6], "id": slug(p[0])}
@@ -642,6 +653,114 @@ def c_comic(d, b, r):
     frame(d, 0, INK, 2)
 
 
+# ------------------------------------------------------------------ newspapers and skill books
+
+def column(d, x, y, w, h, text, size=7.4, ink=INK, face=SERIF):
+    """Small print from the top of a box, as much of it as goes in. Returns where it ends."""
+    f = font(face, round(size * UP))
+    step = size * 1.22
+    for s in wrap(text, face, round(size * UP), w * UP):
+        if h < step:
+            break
+        d.text((x * UP, y * UP), s, font=f, fill=ink)
+        y += step
+        h -= step
+    return y
+
+
+def c_newspaper(d, b, r):
+    year = re.search(r"\d{4}", b["day"])
+    old = min(max((2020 - int(year.group())) / 130, 0), 1) if year else 0.0
+    last = not year
+    paper, ink = mix((238, 236, 226), (222, 204, 162), old), mix((26, 26, 28), (60, 46, 34), old)
+    rect(d, 0, 0, W, H, paper)
+    for _ in range(int(3 + old * 9)):
+        q = r.uniform(6, 34)
+        oval(d, r.uniform(0, W), r.uniform(0, H), q, q * r.uniform(0.6, 1), lit(paper, r.uniform(0.965, 0.99)))
+    words(d, (12, 6, W - 24, 40), b["by"], b["face"], ink, most=40, lines=1)
+    d.line([12 * UP, 50 * UP, (W - 12) * UP, 50 * UP], fill=ink, width=2 * UP)
+    f = font(SERIF, 8 * UP)
+    d.text((13 * UP, 52 * UP), b["day"], font=f, fill=ink)
+    d.text(((W - 13) * UP, 52 * UP), b["price"], font=f, fill=ink, anchor="ra")
+    d.text((W * UP / 2, 52 * UP), '"' + b["motto"] + '"', font=f, fill=ink, anchor="ma")
+    d.line([12 * UP, 64 * UP, (W - 12) * UP, 64 * UP], fill=ink, width=UP)
+    high = 128 if last else 96
+    words(d, (12, 68, W - 24, high), b["n"], "cond" if last or r.random() < 0.6 else "slab", ink, most=70, lines=4, gap=1.08)
+    top = 68 + high + 6
+    # The picture, in the dots of cheap printing.
+    wide, tall = 168, 150
+    im = Image.new("RGB", (wide * UP, tall * UP), (176, 176, 176))
+    e = ImageDraw.Draw(im)
+    e._image = im
+    g = lit((150, 150, 150), r.uniform(1.0, 1.45))
+    e.rectangle([0, 0, wide * UP, tall * UP], fill=g)
+    e.polygon([(0, tall * UP), (0, (tall - 40) * UP), (wide * UP * 0.4, (tall - 52) * UP), (wide * UP, (tall - 30) * UP), (wide * UP, tall * UP)], fill=lit(g, 0.6))
+    getattr(mo, b["m"])(Pen(e, wide * UP / 2, tall * UP / 2, 62 * UP, turn=r.uniform(-0.1, 0.1)), None)
+    gray = im.convert("L")
+    shot = Image.new("RGB", im.size, paper)
+    e = ImageDraw.Draw(shot)
+    q = 3
+    for j in range(0, im.height, q):
+        for i in range((j // q) % 2 * q, im.width, q * 2):
+            k = (1 - gray.getpixel((i, j)) / 255) ** 0.75 * q * 1.05
+            e.ellipse([i - k, j - k, i + k, j + k], fill=ink)
+    left = r.random() < 0.5
+    px, cx = (12, 12 + wide + 8) if left else (W - 12 - wide, 12)
+    d._image.paste(shot, (px * UP, top * UP))
+    d.rectangle([px * UP, top * UP, (px + wide) * UP, (top + tall) * UP], outline=ink, width=UP)
+    cw = W - 24 - wide - 8
+    size = 11.0
+    while size > 7.4 and len(wrap(b["x"], SERIF, round(size * UP), cw * UP)) * size * 1.22 > tall:
+        size -= 0.2
+    column(d, cx, top - 1, cw, tall + 6, b["x"], size, ink)
+    low = top + tall + 6
+    rect(d, 12, low, W - 12, low + 1, ink)
+    half = (W - 24 - 10) / 2
+    for k, (head, story) in enumerate(b["more"]):
+        x = 12 + k * (half + 10)
+        tall_ = words(d, (x, low + 5, half, 34), head, "slab", ink, most=15, lines=2, align="t")
+        column(d, x, low + 10 + tall_, half, H - 52 - (low + 10 + tall_), story, 9.4, ink)
+    rect(d, W / 2 - 0.5, low + 4, W / 2 + 0.5, H - 50, ink)
+    d.rectangle([12 * UP, (H - 44) * UP, (W - 12) * UP, (H - 10) * UP], outline=ink, width=UP)
+    column(d, 18, H - 40, W - 36, 30, b["ad"], 8.8, ink, "typewriter")
+    # The fold across its middle.
+    band = d._image.crop((0, H * UP // 2 - UP, W * UP, H * UP // 2 + UP))
+    d._image.paste(Image.blend(band, Image.new("RGB", band.size, lit(paper, 0.8)), 0.3), (0, H * UP // 2 - UP))
+
+
+SKILL_COLORS = {"cooking": (176, 60, 44), "mechanics": (52, 78, 104), "first_aid": (164, 40, 48), "aiming": (74, 84, 52), "reloading": (92, 78, 50), "axe": (120, 62, 34), "long_blunt": (84, 66, 58), "sprinting": (36, 108, 120),
+                "nimble": (92, 60, 118), "sewing": (148, 72, 104), "strength": (56, 60, 70), "fitness": (40, 112, 82)}
+
+
+def c_manual(d, b, r):
+    c = SKILL_COLORS.get(b["skill"], (70, 76, 96))
+    gold = (240, 200, 96)
+    name = b["skill"].replace("_", " ").upper()
+    if b["by"] == "The Numbskull Press":
+        rect(d, 0, 0, W, H, (252, 206, 34))
+        poly(d, [(0, 0), (W, 0), (W, 176), (0, 206)], (24, 24, 26))
+        words(d, (16, 14, W - 32, 158), b["n"], "brush", (252, 206, 34), most=46, lines=5)
+        picture(d, b, W / 2, 312, 92, c=None, face="funny", turn=r.uniform(-0.1, 0.1), dark=(196, 152, 20))
+        ink = (24, 24, 26)
+    else:
+        rect(d, 0, 0, W, H, c)
+        for k in range(-8, 14):
+            poly(d, [(k * 40, 0), (k * 40 + 20, 0), (k * 40 - 180, H), (k * 40 - 200, H)], lit(c, 1.08))
+        frame(d, 10, gold, 3)
+        frame(d, 17, gold, 1)
+        words(d, (30, 28, W - 60, 130), b["n"], pick(r, "didone", "slab"), gold, most=46, lines=5)
+        words(d, (30, 164, W - 60, 24), b["by"], SERIF, WHITE, most=19, lines=1)
+        oval(d, W / 2, 304, 92, 92, gold)
+        oval(d, W / 2, 304, 87, 87, lit(c, 0.62))
+        picture(d, b, W / 2, 304, 66)
+        ink = lit(c, 0.45)
+    rect(d, 28, 418, W - 28, 462, ink, gold, 2)
+    words(d, (36, 422, 160, 36), name, "cond", gold, most=30, lines=1)
+    for k in range(3):
+        q = star_pts(218 + k * 26, 441, 11)
+        poly(d, q, gold if k < b["vol"] else lit(ink, 1.9))
+
+
 def tint_of(b, c):
     """Things that can have any color have that of the series."""
     return c if b["m"] in ("mitten", "door", "rocket", "book", "car", "umbrella") else None
@@ -655,10 +774,13 @@ def cover(b):
     im = Image.new("RGB", (W * UP, H * UP), WHITE)
     d = ImageDraw.Draw(im)
     r = random.Random(b["id"])
-    {"comic": c_comic, "magazine": c_magazine}.get(b["f"], MADE.get(b["g"]))(d, b, r)
-    im = im.resize((W, H), Image.LANCZOS)
+    {"comic": c_comic, "magazine": c_magazine, "newspaper": c_newspaper, "manual": c_manual}.get(b["f"], MADE.get(b["g"]))(d, b, r)
+    # Somebody may want to read the small print of a newspaper.
+    im = im.resize((W * 3 // 2, H * 3 // 2) if b["f"] == "newspaper" else (W, H), Image.LANCZOS)
     out = io.BytesIO()
-    im.save(out, "WEBP", quality=84, method=6)
+    im.save(out, "WEBP", quality=72 if b["f"] == "newspaper" else 84, method=6)
+    if b["f"] == "newspaper":
+        im = im.crop((0, 0, im.width, im.height // 2))          # folded, it shows its upper half
     # On the world's sheet it has no more pixels than its size in feet allows, stretched to the whole cell.
     w, h = (round(m / 0.3048 * 48) for m in SIZES[b["f"]])
     small = im.resize((min(w, CELL[0]), min(h, CELL[1])), Image.LANCZOS).resize(CELL, Image.BICUBIC)
@@ -701,7 +823,8 @@ def main():
     for b in all_:
         del b["m"]
         b.pop("hue", None)
-        b.pop("m2", None)
+        for k in ("m2", "motto", "face", "price"):
+            b.pop(k, None)
     (ROOT / "game/data/books.json").write_text(json.dumps(all_, ensure_ascii=False, separators=(",", ":")).replace("},{", "},\n{") + "\n")
     print(len(all_), "titles,", -(-len(all_) // per), "layers,", at // 1024, "KB of covers")
 

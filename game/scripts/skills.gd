@@ -85,6 +85,17 @@ func gain(id: String, much: float) -> void:
 		rose.emit(id, now)
 
 
+## Learns from a book: so many levels more, as far as somebody is into the one they are at.
+func learn(id: String, levels := 1.0) -> void:
+	if still or not LIST.has(id):
+		return
+	var was := _stand(id)
+	var to := minf(float(was[0]) + (float(was[1]) / float(was[2]) if float(was[2]) > 0.0 else 0.0) + levels, HIGHEST)
+	points[id] = sum_to(id, int(to)) + (to - floorf(to)) * (float(steps(id)[int(to)]) if int(to) < HIGHEST else 0.0)
+	if level(id) > int(was[0]):
+		rose.emit(id, level(id))
+
+
 func save() -> Dictionary:
 	return points.duplicate()
 

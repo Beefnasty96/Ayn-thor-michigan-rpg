@@ -4,8 +4,9 @@ extends FoodTest
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --mood=rules     how moods change, all titles, what is where
 ##   ... --mood=1 [--in=house]         in the game: books in a house, reading with the buttons, saving
 ##   ... --mood=library [--at=LON,LAT] a public library has books to take
+##   ... --mood=maps                   writing on a map with the pad, the mouse, fingers and keys
 ##   ... --mood=sheet --shot=out.png   pictures of books and comics as they lie in the world
-##   ... --mood=views --shot=out.png   pictures of reading, the list and the health page
+##   ... --mood=views --shot=out.png   pictures of reading, the list, a map and the health page (--only=map)
 
 
 func _check(what: String, ok: bool, more := "") -> void:
@@ -27,6 +28,12 @@ func run(main_: Node, args: Dictionary) -> void:
 			_reading_rules()
 			_cheering()
 			_places()
+			_newspapers()
+			_lessons()
+			_maps_about()
+			_marks()
+		"maps":
+			await _mapping()
 		"sheet":
 			await _book_sheet(path)
 		_:
@@ -44,11 +51,13 @@ func run(main_: Node, args: Dictionary) -> void:
 				if args.has("path"):
 					await _library_views(it, path)
 			elif args.mood == "views":
-				await _mood_views(path)
+				await _mood_views(path, args.get("only", ""))
 			else:
 				_to_find(it)
 				await _taking(items, it)
 				await _reading()
+				await _learning()
+				await _mapping()
 				await _feeling()
 	print("MOOD %d ok, %d failed" % [good, bad])
 	get_tree().quit(1 if bad > 0 else 0)
@@ -111,7 +120,7 @@ func _titles() -> void:
 		fun.append(e[0])
 		joy.append(e[1])
 		var im := Books.cover(b.id).get_image()
-		if im == null or im.get_width() != 320 or im.get_height() != 480 or String(b.x).length() < 10 or not Books.GENRES.has(b.g) or Books.secs(b.id) < 30.0 or Books.secs(b.id) > 1300.0:
+		if im == null or im.get_size() != (Vector2i(480, 720) if b.f == "newspaper" else Vector2i(320, 480)) or String(b.x).length() < 10 or not Books.GENRES.has(b.g) or Books.secs(b.id) < 30.0 or Books.secs(b.id) > 1300.0:
 			wrong.append(b.id)
 		var small := Books.small(b.id)
 		if int(small[0]) < WeedSkins.BOOKS_0 or int(small[0]) >= WeedSkins.COUNT or not Rect2(0, 0, 1, 1).encloses(small[1]):
@@ -194,7 +203,7 @@ func _places() -> void:
 		for k in 40:
 			var c := {"key": "test%d/%s" % [k, what[0]], "name": what[3], "room": what[0], "whose": what[1], "lb": 200.0, "goods": [{"k": what[2], "n": 20}]}
 			for it: Dictionary in stash.of(c):
-				if Books.is_a(it):
+				if Books.is_a(it) and not it.id in ["newspaper", "manual"]:
 					var b := Books.of(it)
 					for key: String in [b.g, b.f]:
 						n[what[0]][key] = int(n[what[0]].get(key, 0)) + 1
@@ -214,10 +223,314 @@ func _places() -> void:
 		var trunk := []
 		BookLoot.in_car("car%d" % k, trunk)
 		cars += trunk.size()
-	_check("now and then one in a car", cars > 40 and cars < 110, "%d of 1000" % cars)
+	_check("now and then one in a car", cars > 80 and cars < 180, "%d of 1000" % cars)
+
+
+## People read the paper of their own town.
+func _newspapers() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var near := []
+	for at: Vector2 in [Books.place("%d_%d_b" % [int(main._lonlat_to_world(Vector2(-83.05, 42.33)).x / 1000.0), int(main._lonlat_to_world(Vector2(-83.05, 42.33)).y / 1000.0)]),
+			Books.place("%d_%d_b" % [int(main._lonlat_to_world(Vector2(-87.4, 46.54)).x / 1000.0), int(main._lonlat_to_world(Vector2(-87.4, 46.54)).y / 1000.0)])]:
+		var n := {}
+		for k in 300:
+			var b := Books.get_book(Books.pick("newspaper", rng, {"at": at}))
+			n[b.town] = int(n.get(b.town, 0)) + 1
+		near.append(n)
+	_check("newspapers of the town they lie in", int(near[0].get("Detroit", 0)) > 150 and int(near[1].get("Marquette", 0)) > 150, str(near))
+	var b_ := Books.all.filter(func(b): return b.f == "newspaper")
+	_check("many issues, each with stories and an ad", b_.size() >= 60 and b_.all(func(b): return b.more.size() >= 2 and String(b.ad).length() > 5 and String(b.day) != ""), "%d" % b_.size())
+
+
+func _lessons() -> void:
+	var s := Skills.new()
+	var m := Mood.new()
+	var was := Books.mind
+	Books.mind = m
+	var of := {}
+	for b: Dictionary in Books.all:
+		if b.f == "manual":
+			of[b.skill] = int(of.get(b.skill, 0)) + 1
+	_check("books for every skill", Skills.LIST.keys().all(func(id): return int(of.get(id, 0)) >= 2), str(of))
+	var ids := Books.all.filter(func(b): return b.f == "manual" and b.skill == "cooking")
+	ids.sort_custom(func(a, b): return a.vol < b.vol)
+	_check("the third volume is too hard at first", Books.too_hard(ids[2].id, s) != "" and Books.teaches(ids[0].id, s) and not Books.teaches(ids[2].id, s), Books.too_hard(ids[2].id, s))
+	s.gain("cooking", 30.0)
+	s.learn("cooking")
+	_check("a level more, and as far into it as before", s.level("cooking") == 1 and absf(float(s._stand("cooking")[1]) / float(s._stand("cooking")[2]) - 30.0 / float(s.steps("cooking")[0])) < 0.05, str(s._stand("cooking")))
+	m.read[ids[0].id] = 1
+	_check("only once", not Books.teaches(ids[0].id, s))
+	s.learn("cooking", 99.0)
+	_check("ten is the most", s.level("cooking") == Skills.HIGHEST)
+	Books.mind = was
+	var rng := RandomNumberGenerator.new()
+	var wrong := 0
+	for k in 300:
+		wrong += int(not Skills.LIST.has(Books.get_book(Books.pick("manual", rng)).skill))
+	_check("none for a skill there is not", wrong == 0)
+	# In a thousand made up homes.
+	var n := {}
+	for k in 1000:
+		for w: Array in [["kitchen", "kitchen drawers"], ["kitchen", "base cabinet"], ["living", "coffee table"], ["living", "tall bookcase"], ["bedroom", "nightstand"], ["bedroom", "dresser"], ["office", "desk"], ["garage", "workbench"], ["cl_storage", "cardboard box"], ["bathroom", "vanity"]]:
+			var list := []
+			BookLoot.papers({"key": "740_%d_b%d/%s" % [220 + k % 9, k, w[1]], "name": w[1], "room": w[0], "whose": "", "lb": 100.0}, list)
+			for it: Dictionary in list:
+				n[it.id] = int(n.get(it.id, 0)) + 1
+	_check("skill books are rare, maps and pens are not", n.manual > 15 and n.manual < 90 and n.road_map > 60 and n.pen > 300 and n.newspaper > 300, "in 1000 homes: %s" % n)
+
+
+func _maps_about() -> void:
+	var wrong := []
+	for key: String in PaperMaps.all():
+		var i: Dictionary = PaperMaps.all()[key]
+		var im := PaperMaps.image(key)
+		if im.get_width() != int(i.w) or im.get_height() != int(i.h):
+			wrong.append(key)
+		if PaperMaps.from_world(key, PaperMaps.to_world(key, Vector2(300, 200))).distance_to(Vector2(300, 200)) > 0.1:
+			wrong.append(key + " place")
+	_check("every map can be opened", wrong.is_empty() and PaperMaps.all().size() == 11, str(wrong))
+	var tc: Vector2 = main._lonlat_to_world(Vector2(-85.62, 44.76)) / 1000.0
+	var rng := RandomNumberGenerator.new()
+	var n := {}
+	for k in 400:
+		var key := PaperMaps.pick(rng, tc)
+		n[key] = int(n.get(key, 0)) + 1
+	_check("maps of where one is", n.state > 130 and n.northwest > 140, str(n))
+	var gloves := {}
+	for k in 1000:
+		var glove := []
+		BookLoot.in_car("740_225_c%d" % k, [], glove)
+		for it: Dictionary in glove:
+			gloves[it.id] = int(gloves.get(it.id, 0)) + 1
+	_check("in glove boxes", int(gloves.get("road_map", 0)) > 180 and int(gloves.get("road_map", 0)) < 300, str(gloves))
+
+
+func _marks() -> void:
+	_check("nothing to write with", PaperMaps.inks([Items.make("notepad")]).is_empty())
+	var inks := PaperMaps.inks([Items.make("crayons"), Items.make("pen", {"v": 2}), Items.make("pen", {"v": 2}), Items.make("pencil")])
+	_check("a box has all its crayons", inks.size() == 10 and inks[0] == ["pen", 2] and PaperMaps.say_ink(inks[0]) == "Red pen" and inks[1][0] == "pencil", "%d" % inks.size())
+	_check("a pen has its color", Items.title(Items.make("pen", {"v": 2})) == "Red pen" and Items.title(Items.make("crayon", {"v": 5})) == "Purple crayon")
+	var it := Items.make("road_map", {"map": "northwest"})
+	it["marks"] = [["crayon", 0, PackedVector2Array([Vector2(3, 4), Vector2(60, 70)])], ["pen", 2, Vector2(100, 100), "x"], ["marker", 1, Vector2(9, 9), "=HOME"]]
+	var f := FileAccess.open("user://marks_test.dat", FileAccess.WRITE)
+	f.store_var([it])
+	f.close()
+	f = FileAccess.open("user://marks_test.dat", FileAccess.READ)
+	var back: Dictionary = f.get_var()[0]
+	f.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://marks_test.dat"))
+	_check("marks are saved with the map", back == it and Items.note(back) == "3 marks" and Items.title(back).begins_with("Map: "), Items.title(back))
+	_check("signs are near where they were put", PaperMaps.away(it.marks[1], Vector2(100, 100)) < 4.0 and PaperMaps.away(it.marks[1], Vector2(200, 100)) > 60.0 and PaperMaps.away(it.marks[2], Vector2(40, 9)) < 1.0)
 
 
 # ------------------------------------------------------------------ in the game
+
+func _learning() -> void:
+	var carry: Carry = main.carry
+	var reader: BookReader = main.survivor.reader
+	player.skills.still = false
+	var ids := Books.all.filter(func(b): return b.f == "manual" and b.skill == "cooking")
+	ids.sort_custom(func(a, b): return a.vol < b.vol)
+	var easy := Items.make("manual", {"book": ids[0].id})
+	var hard := Items.make("manual", {"book": ids[2].id})
+	var paper := Items.make("newspaper", {"v": 2})
+	carry.list.append_array([easy, hard, paper])
+	carry.tell()
+	main.survivor.screen.open(CharacterScreen.THINGS)
+	await get_tree().process_frame
+	var lists: LootLists = main.survivor.screen.things_page.lists
+	_pick(lists, hard)
+	lists.wear()
+	_check("too hard to read", not reader.is_open())
+	var level := player.skills.level("cooking")
+	_pick(lists, easy)
+	lists.wear()
+	reader.faster = 200.0
+	await get_tree().create_timer(4.0).timeout
+	_check("a skill book teaches", reader.over and player.skills.level("cooking") == level + 1 and reader._says.text.contains("now level"), reader._says.text)
+	reader.stop()
+	_pick(lists, easy)
+	lists.wear()
+	await get_tree().create_timer(4.0).timeout
+	_check("but only once", player.skills.level("cooking") == level + 1)
+	reader.stop()
+	_pick(lists, paper)
+	lists.wear()
+	await get_tree().process_frame
+	_check("a newspaper is read", reader.is_open() and reader._about.text.contains("\n"), reader._title.text)
+	reader.stop()
+	reader.faster = 1.0
+	main.survivor.screen.close()
+	await get_tree().create_timer(0.3).timeout
+
+
+func _mouse(b: MouseButton, at: Vector2, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = b
+	e.position = at
+	e.pressed = down
+	main.survivor.maps._input(e)
+
+
+func _mouse_to(from: Vector2, to: Vector2) -> void:
+	for k in 12:
+		var e := InputEventMouseMotion.new()
+		e.position = from.lerp(to, (k + 1) / 12.0)
+		e.relative = (to - from) / 12.0
+		main.survivor.maps._input(e)
+
+
+func _touch(index: int, at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = at
+	e.pressed = down
+	main.survivor.maps._input(e)
+
+
+func _touch_to(index: int, from: Vector2, to: Vector2) -> void:
+	for k in 10:
+		var e := InputEventScreenDrag.new()
+		e.index = index
+		e.position = from.lerp(to, (k + 1) / 10.0)
+		e.relative = (to - from) / 10.0
+		main.survivor.maps._input(e)
+
+
+func _mapping() -> void:
+	var carry: Carry = main.carry
+	var maps: MapReader = main.survivor.maps
+	player.velocity = Vector3.ZERO
+	carry.list = carry.list.filter(func(o): return not PaperMaps.writes(o.id))
+	var map := Items.make("road_map", {"map": "northwest"})
+	var other := Items.make("road_map", {"map": "northwest"})
+	carry.list.append_array([map, other])
+	carry.tell()
+	main.survivor.screen.open(CharacterScreen.THINGS)
+	await get_tree().process_frame
+	var page: ThingsPage = main.survivor.screen.things_page
+	var lists := page.lists
+	_check("the map is in the list", _pick(lists, map) and page._hint.text.contains("Unfold it") and page._why.text.contains("With a pen"), page._why.text)
+	await _press(JOY_BUTTON_RIGHT_STICK)
+	map = maps.item                      # (two alike: the list took one of them)
+	_check("R3 unfolds it", maps.is_open() and maps._root.visible and maps.inks.is_empty() and maps._pen.text.contains("nothing to write with"))
+	maps.press(Vector2(500, 300))
+	maps.lift()
+	_check("no pen, no mark", not map.has("marks"))
+	await _press(JOY_BUTTON_B)
+	_check("B folds it up, the menu stays", not maps.is_open() and main.survivor.screen.is_open())
+	carry.list.append_array([Items.make("crayons"), Items.make("pen", {"v": 2}), Items.make("marker", {"v": 0}), Items.make("pencil")])
+	carry.tell()
+	_pick(lists, map)
+	await _press(JOY_BUTTON_RIGHT_STICK)
+	map = maps.item
+	_check("something to write with", maps.inks.size() == 11)
+	# With the pad: a sign, then a line.
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check("the D-pad takes a tool", maps.tool == "line")
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	await _press(JOY_BUTTON_A)
+	_check("A puts a cross on it", map.get("marks", []).size() == 1 and map.marks[0][3] == "x" and map.marks[0][0] == "pen" and map.marks[0][2].distance_to(maps.on_map(maps.hand)) < 1.0)
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	for k in 3:
+		await _press(JOY_BUTTON_DPAD_DOWN)
+	_check("up and down another pen", maps.inks[maps.ink][0] == "crayon", PaperMaps.say_ink(maps.inks[maps.ink]))
+	maps.press(maps.hand)
+	for k in 30:
+		maps.steer(Vector2(0.9, 0.4 * sin(k * 0.4)), Vector2.ZERO, 0.0, 1.0 / 60.0)
+	maps.lift()
+	_check("a line with the stick", map.marks.size() == 2 and map.marks[1][0] == "crayon" and map.marks[1][2].size() > 5, "%d points" % map.marks[-1][2].size())
+	# Larger, and at the edge the map moves.
+	var under := maps.on_map(maps.hand)
+	maps.steer(Vector2.ZERO, Vector2.ZERO, 1.0, 0.8)
+	_check("RT makes it larger around the hand", maps.zoom > 0.5 and maps.on_map(maps.hand).distance_to(under) < 40.0, "%.2f" % maps.zoom)
+	var at := maps._sheet.position
+	for k in 90:
+		maps.steer(Vector2(1, 0), Vector2.ZERO, 0.0, 1.0 / 60.0)
+	_check("at the edge the map moves on", maps._sheet.position.x < at.x - 50.0 and maps.hand.x < maps._room().x)
+	# Mouse.
+	var n: int = map.marks.size()
+	_mouse(MOUSE_BUTTON_LEFT, Vector2(500, 300), true)
+	_mouse_to(Vector2(500, 300), Vector2(800, 420))
+	_mouse(MOUSE_BUTTON_LEFT, Vector2(800, 420), false)
+	_check("a line with the mouse", map.marks.size() == n + 1 and map.marks[-1][2][-1].distance_to(maps.on_map(Vector2(800, 420))) < 3.0)
+	at = maps._sheet.position
+	_mouse(MOUSE_BUTTON_RIGHT, Vector2(500, 300), true)
+	_mouse_to(Vector2(500, 300), Vector2(450, 280))
+	_mouse(MOUSE_BUTTON_RIGHT, Vector2(450, 280), false)
+	_check("the right button moves it", maps._sheet.position.distance_to(at + Vector2(-50, -20)) < 1.0 and map.marks.size() == n + 1)
+	var was := maps.zoom
+	_mouse(MOUSE_BUTTON_WHEEL_DOWN, Vector2(500, 300), true)
+	_check("the wheel zooms", maps.zoom < was)
+	# Fingers: one draws, two move and zoom, and what the first began then is no line.
+	n = map.marks.size()
+	_touch(0, Vector2(600, 300), true)
+	_touch_to(0, Vector2(600, 300), Vector2(700, 500))
+	_touch(0, Vector2(700, 500), false)
+	_check("a line with a finger", map.marks.size() == n + 1)
+	maps.zoom_by(0.5, Vector2(600, 300))
+	was = maps.zoom
+	_touch(0, Vector2(600, 300), true)
+	_touch(1, Vector2(800, 300), true)
+	_touch_to(1, Vector2(800, 300), Vector2(1000, 300))
+	_touch(1, Vector2(1000, 300), false)
+	_touch_to(0, Vector2(600, 300), Vector2(620, 340))
+	_touch(0, Vector2(620, 340), false)
+	_check("two fingers zoom", maps.zoom > was * 1.3 and map.marks.size() == n + 1, "%.2f, %.2f" % [was, maps.zoom])
+	await get_tree().process_frame
+	var button := maps._bar.get_children().filter(func(c): return c.get_meta("tool") == "word")[0] as Control
+	_touch(0, button.get_global_rect().get_center(), true)
+	_touch(0, button.get_global_rect().get_center(), false)
+	_check("tools can be tapped", maps.tool == "word" and map.marks.size() == n + 1)
+	# Words.
+	await get_tree().process_frame
+	await _press(JOY_BUTTON_A)
+	_check("the letters come up", maps._typing and maps._board.visible)
+	for k in 7:
+		await _press(JOY_BUTTON_DPAD_RIGHT)
+	await _press(JOY_BUTTON_A)
+	_type_key("i", KEY_I)
+	await _press(JOY_BUTTON_START)
+	_check("a word on it", not maps._typing and PaperMaps.words(map.marks[-1]) == "Hi", PaperMaps.words(map.marks[-1]))
+	n = map.marks.size()
+	await _press(JOY_BUTTON_X)
+	_check("X takes the last one back", map.marks.size() == n - 1 and maps._ink.get_child_count() == n - 1)
+	# Only pencil comes off.
+	maps.ink = maps.inks.find(["pencil", 0])
+	maps.tool = "x"
+	maps.press(Vector2(900, 500))
+	maps.lift()
+	maps.ink = 0
+	maps.press(Vector2(700, 600))
+	maps.lift()
+	n = map.marks.size()
+	maps.tool = "rub"
+	maps.press(Vector2(900, 500))
+	maps.lift()
+	maps.press(Vector2(700, 600))
+	maps.lift()
+	_check("only pencil can be rubbed out", map.marks.size() == n - 1 and map.marks[-1][0] == "pen")
+	n = map.marks.size()
+	await _press(JOY_BUTTON_B)
+	_check("it is in the list with its marks", _pick(lists, map) and Items.note(map) == "%d marks" % n and carry.every().any(func(o): return is_same(o, map)))
+	# From the floor: it is taken into the hands first.
+	lists.wear()
+	_check("the marks are still there", maps.is_open() and maps._ink.get_child_count() == n)
+	player.health.hurt("hand_l", 0.0, "scratch", "test")
+	_check("who is hurt drops it", not maps.is_open())
+	player.health.begin()
+	main.survivor.screen.close()
+	await get_tree().create_timer(0.3).timeout
+
+
+func _type_key(letter: String, code: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.unicode = letter.unicode_at(0)
+	e.pressed = true
+	main.survivor.maps._input(e)
+
 
 func _to_find(it: Dictionary) -> void:
 	var stash: Stash = main.searcher.stash
@@ -394,8 +707,8 @@ func _book_sheet(path: String) -> void:
 	root.add_child(table)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var z := -0.62
-	for row: Array in [["comic", 9], ["book", 9], ["magazine", 8], ["paperback", 11], ["picture_book", 7]]:
+	var z := -0.90
+	for row: Array in [["comic", 9], ["book", 9], ["magazine", 8], ["paperback", 11], ["picture_book", 7], ["newspaper", 6], ["manual", 8]]:
 		var x := -0.98
 		for k in row[1]:
 			var it := Items.make(row[0], {"book": Books.pick(row[0], rng)})
@@ -412,14 +725,31 @@ func _book_sheet(path: String) -> void:
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	cam.fov = 45.0
-	cam.position = Vector3(0, 2.05, 0.62)
+	cam.position = Vector3(0, 2.75, 0.62)
 	cam.look_at(root.global_position + Vector3(0, 0, 0.02))
 	cam.current = true
 	await _save(path, "sheet")
+	cam.position = Vector3(0.0, 0.42, 1.52)
+	cam.look_at(root.global_position + Vector3(0.0, 0, 1.22))
+	var x_ := -0.17
+	for e: Array in [["road_map", 1], ["pen", 0], ["pen", 2], ["pencil", 0], ["crayon", 0], ["crayon", 3], ["crayon", 5], ["marker", 1], ["marker", 3], ["highlighter", 0]]:
+		var m := MeshInstance3D.new()
+		m.mesh = ItemLooks.of(Items.make(e[0], {"v": e[1]})).mesh
+		m.material_override = WorldAssets.loose_material()
+		root.add_child(m)
+		m.position = Vector3(x_, 0.0, 1.22)
+		m.rotation.y = PI * 0.5 + rng.randf_range(-0.2, 0.2) if e[0] != "road_map" else 0.0
+		x_ += 0.10 if e[0] == "road_map" else 0.032
+	await _save(path, "pens")
 
 
-func _mood_views(path: String) -> void:
+func _mood_views(path: String, only := "") -> void:
 	var carry: Carry = main.carry
+	if only == "map":
+		main.survivor.screen.open(CharacterScreen.THINGS)
+		await get_tree().process_frame
+		await _map_views(path, main.survivor.screen.things_page.lists)
+		return
 	var mood := player.mood
 	mood.boredom = 72.0
 	mood.sadness = 51.0
@@ -446,7 +776,57 @@ func _mood_views(path: String) -> void:
 		mood.reads(id, 0.6)
 		await _save(path, "read_" + id.left(8))
 		reader.stop()
+	for b: Dictionary in [Books.all.filter(func(b): return b.f == "newspaper" and b.town == "Traverse City")[-1], Books.all.filter(func(b): return b.f == "manual" and b.skill == "mechanics")[0]]:
+		var it := Items.make(b.f, {"book": b.id})
+		carry.list.append(it)
+		carry.tell()
+		_pick(lists, it)
+		lists.wear()
+		await _save(path, "read_" + b.f)
+		reader.stop()
+	await _map_views(path, lists)
 	main.survivor.screen.close()
 	main.survivor.screen.open(CharacterScreen.HEALTH)
 	await _save(path, "health")
 	main.survivor.screen.close()
+
+
+func _map_views(path: String, lists: LootLists) -> void:
+	var carry: Carry = main.carry
+	var maps: MapReader = main.survivor.maps
+	var map := Items.make("road_map", {"map": "northwest"})
+	carry.list.append_array([map, Items.make("crayons"), Items.make("marker_set"), Items.make("pen", {"v": 2}), Items.make("pencil"), Items.make("highlighter")])
+	carry.tell()
+	_pick(lists, map)
+	lists.wear()
+	var on := func(lon: float, lat: float) -> Vector2: return PaperMaps.from_world("northwest", main._lonlat_to_world(Vector2(lon, lat)))
+	var way := PackedVector2Array()
+	for p: Array in [[-85.62, 44.75], [-85.66, 44.67], [-85.76, 44.65], [-85.90, 44.655], [-86.02, 44.665], [-86.10, 44.62], [-86.20, 44.62]]:
+		way.append(on.call(p[0], p[1]) + Vector2(sin(p[0] * 90.0), cos(p[1] * 80.0)) * 7.0)
+	maps.add(["crayon", 0, way])
+	maps.add(["crayon", 0, on.call(-86.23, 44.625), "circle"])
+	maps.add(["marker", 0, on.call(-85.62, 44.76), "skull"])
+	maps.add(["marker", 2, on.call(-85.42, 44.62), "=SAFE HOUSE"])
+	maps.add(["marker", 2, on.call(-85.46, 44.62), "house"])
+	maps.add(["pen", 2, on.call(-85.24, 45.0), "x"])
+	maps.add(["pen", 2, on.call(-85.18, 45.0), "=no food left"])
+	maps.add(["pencil", 0, on.call(-85.75, 45.02), "question"])
+	maps.add(["highlighter", 0, PackedVector2Array([on.call(-85.40, 44.25), on.call(-85.40, 44.45), on.call(-85.38, 44.55)])])
+	maps.add(["crayon", 3, on.call(-86.05, 44.90), "star"])
+	maps.tool = "line"
+	maps.ink = maps.inks.find(["crayon", 0])
+	maps._paint()
+	maps.zoom_by(0.01, Vector2.ZERO)
+	await _save(path, "map")
+	maps.zoom_by(1.9, maps.to_screen(on.call(-85.75, 44.65)))
+	maps._shift(Vector2(960, 480) - maps.to_screen(on.call(-85.75, 44.65)))
+	maps.hand = maps.to_screen(way[3])
+	await _save(path, "map_near")
+	maps.tool = "word"
+	maps._paint()
+	maps.press(maps.hand)
+	maps._text = "BRIDGE OUT"
+	maps._letters()
+	await _save(path, "map_word")
+	maps._type_off(false)
+	maps.close()

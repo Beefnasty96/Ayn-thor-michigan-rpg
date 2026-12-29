@@ -188,6 +188,27 @@ func _look_tool(l: Array, _it: Dictionary) -> void:
 
 
 ## A short wooden handle with an axe head, lying on its side.
+## Something to write with, in its own color: a pen has a barrel and a cap, a pencil is yellow and has a point, a crayon has its paper on.
+func _look_pen(l: Array, it: Dictionary) -> void:
+	var c := Color(PaperMaps.color_of(it), K.PLASTIC / 255.0)
+	var w: float = l[1] * 0.5
+	var r: float = l[2]
+	match String(it.id):
+		"pencil":
+			rod(Vector3(-w, r, 0), Vector3(-w * 0.86, r, 0), r, Color(0.88, 0.48, 0.50, K.PLASTIC / 255.0), 6)
+			rod(Vector3(-w * 0.86, r, 0), Vector3(w * 0.84, r, 0), r, Color(0.94, 0.72, 0.14, K.PAINT / 255.0), 6)
+			rod(Vector3(w * 0.84, r, 0), Vector3(w, r, 0), r * 0.45, c, 6)
+		"crayon":
+			rod(Vector3(-w, r, 0), Vector3(w * 0.80, r, 0), r, Color(PaperMaps.color_of(it).lightened(0.12), K.PAINT / 255.0), 8)
+			rod(Vector3(w * 0.80, r, 0), Vector3(w, r, 0), r * 0.55, c, 8)
+		"pen":
+			rod(Vector3(-w, r, 0), Vector3(w * 0.25, r, 0), r * 0.9, Color(0.90, 0.90, 0.88, K.PLASTIC / 255.0), 8)
+			rod(Vector3(w * 0.25, r, 0), Vector3(w, r, 0), r * 1.1, c, 8)
+		_:
+			rod(Vector3(-w, r, 0), Vector3(w * 0.35, r, 0), r, c if it.id == "highlighter" else Color(0.90, 0.90, 0.88, K.PLASTIC / 255.0), 8)
+			rod(Vector3(w * 0.35, r, 0), Vector3(w, r, 0), r * 1.12, Color(PaperMaps.color_of(it).darkened(0.12), K.PLASTIC / 255.0), 8)
+
+
 func _look_hatchet(l: Array, _it: Dictionary) -> void:
 	var w: float = l[1] * 0.5
 	rod(Vector3(-w, 0.014, 0), Vector3(w, 0.014, 0), 0.013, Color(0.52, 0.36, 0.20, K.PLASTIC / 255.0), 6)

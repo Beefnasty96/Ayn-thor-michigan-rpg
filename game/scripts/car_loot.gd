@@ -40,7 +40,7 @@ const MOST := 60                             ## things
 static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	_fill(c, how, rng)
 	if how != "new":
-		BookLoot.in_car(c.id, c.trunk)
+		BookLoot.in_car(c.id, c.trunk, c.glove)
 
 
 static func _fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
