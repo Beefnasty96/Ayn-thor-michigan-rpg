@@ -25,13 +25,19 @@ const FILES := [
 	"weapons/shovel_relief.png", "weapons/pry_bar_color.jpg", "weapons/pry_bar_relief.png", "weapons/pickaxe_color.jpg", "weapons/pickaxe_relief.png",
 	"shaders/ground_cover.gdshader"]
 const CLEARED := "caches cleared"
+const LOG := "user://logs/godot.log"        ## Godot's own (debug/file_logging, written out at every line; --verbose: every file and script it loads)
+const SYSTEM_LOG := "user://logs/android.log"   ## Android's log of this game, written by a logcat of its own while the game starts
+const PATIENCE := 8                  ## seconds the graphics driver gets for itself after a start that failed
 const NOISE := ["chatty", "Choreographer", "InputTransport", "ViewRootImpl", "InsetsController", "ImeTracker", "BufferQueueProducer"]
 
 static var _version := ""
 static var _kept := []               ## those files, until the game holds them itself
+static var _writer := 0              ## the process that writes SYSTEM_LOG
 
-var _report := PackedStringArray()
+var _report := PackedStringArray()   ## what the page shows
+var _more := PackedStringArray()     ## what only its copy has: longer pieces of the logs
 var _going := false
+var _failed := false                 ## the start before this one
 
 
 ## How far the start got. Written down at once, because the next step may be the last.
@@ -39,6 +45,9 @@ static func step(what: String) -> void:
 	if not OS.has_feature("android"):
 		return
 	write(what)
+	if what == FINE and _writer > 0:
+		OS.kill(_writer)
+		_writer = 0
 
 
 static func write(what: String) -> void:
@@ -48,6 +57,7 @@ static func write(what: String) -> void:
 	if f != null:
 		f.store_string(JSON.stringify({"step": what, "version": _version}))
 		f.close()
+	print("Start: ", what)
 
 
 func _ready() -> void:
@@ -55,12 +65,14 @@ func _ready() -> void:
 	var was: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE)) if FileAccess.file_exists(FILE) else null
 	# (v0.1.50 and older wrote nothing down: then Android alone knows.)
 	var reached: String = str(was.get("step", "?")) if was is Dictionary else ""
+	_failed = was is Dictionary and reached != FINE
 	if reached != FINE:
 		_ask_android()
 		if reached != "":
 			_report.insert(0, "Got as far as: %s (v%s)" % [reached, was.get("version", "?")])
 	if _bad and reached != FINE and reached != CLEARED:
 		_clear_caches()
+		_read_logs()
 		_show()
 	else:
 		_go()
@@ -70,6 +82,7 @@ func _go() -> void:
 	if _going:
 		return
 	_going = true
+	_listen()
 	for c in get_children():
 		c.queue_free()
 	var l := Label.new()
@@ -85,13 +98,44 @@ func _go() -> void:
 		_kept.append(load("res://" + FILES[n]))
 		await get_tree().process_frame     # (the graphics driver works on it in the background)
 		await get_tree().process_frame
-	write("the files are there, waiting for the graphics driver")
-	await get_tree().create_timer(0.5).timeout
+	# (After a crash: time enough to see whether the driver, which works in the background, ends the game, or the scripts do.)
+	for second in PATIENCE if _failed else 1:
+		write("the files are there, waiting for the graphics driver, second %d" % (second + 1))
+		await get_tree().create_timer(1.0 if _failed else 0.5).timeout
 	write("the game's scripts")
-	_kept.append(load("res://scripts/main.gd"))
+	await _load_scripts(l)
 	await get_tree().process_frame
 	write("the game's scene")
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+## Nearly all scripts need each other, so they come in one go, which takes many seconds. A thread loads them, so that the screen doesn't stand
+## still for that long, and this writes down which are there and how much memory is used.
+func _load_scripts(l: Label) -> void:
+	const MAIN := "res://scripts/main.gd"
+	var missing: Array = Array(ResourceLoader.list_directory("res://scripts")).filter(func(n): return n.ends_with(".gd"))
+	var all := missing.size()
+	var since := Time.get_ticks_msec()
+	if ResourceLoader.load_threaded_request(MAIN) == OK:
+		while ResourceLoader.load_threaded_get_status(MAIN) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			var new := missing.filter(func(n): return ResourceLoader.has_cached("res://scripts/" + n))
+			if not new.is_empty():
+				missing = missing.filter(func(n): return not new.has(n))
+				print("Start: %.1f s, %s, %d scripts, now %s" % [(Time.get_ticks_msec() - since) / 1000.0, _memory(), all - missing.size(), ", ".join(new.slice(-4))])
+				l.text = "Loading Michigan... %d %%" % (100 * (all - missing.size()) / maxi(all, 1))
+			await get_tree().process_frame
+		_kept.append(ResourceLoader.load_threaded_get(MAIN))
+	else:
+		_kept.append(load(MAIN))
+
+
+static func _memory() -> String:
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	for _i in 60 if f != null else 0:
+		var line := f.get_line()
+		if line.begins_with("VmRSS"):
+			return "%d MB" % (int(line) / 1024)
+	return "? MB"
 
 
 func _show() -> void:
@@ -118,7 +162,7 @@ func _show() -> void:
 	var copy := Button.new()
 	copy.text = "  Copy this page  "
 	copy.pressed.connect(func():
-		DisplayServer.clipboard_set("\n".join(_report))
+		DisplayServer.clipboard_set("\n".join(_report + _more))
 		copy.text = "  Copied  ")
 	for b: Button in [start, copy]:
 		b.add_theme_font_size_override("font_size", 34)
@@ -126,7 +170,7 @@ func _show() -> void:
 	start.grab_focus()
 	var text := Label.new()
 	text.text = "\n".join(_report)
-	text.add_theme_font_size_override("font_size", 21)
+	text.add_theme_font_size_override("font_size", 18)
 	text.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	text.clip_text = true
 	text.size_flags_vertical = SIZE_EXPAND_FILL
@@ -137,7 +181,7 @@ func _show() -> void:
 
 var _bad := false
 
-## The newest end of the game that nobody wanted. Adds to _report line by line, so that an error halfway leaves what is there.
+## How the last starts ended. Adds to _report line by line, so that an error halfway leaves what is there.
 func _ask_android() -> void:
 	if not Engine.has_singleton("AndroidRuntime"):
 		return
@@ -147,19 +191,16 @@ func _ask_android() -> void:
 	var manager: Variant = context.getSystemService("activity")
 	if manager == null:
 		return
-	var ends: Variant = manager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 1)
+	var ends: Variant = manager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 2)
 	if ends == null or int(ends.size()) == 0:
 		return
 	var end: Variant = ends.get(0)
 	var why := int(end.getReason())
 	_bad = not why in HARMLESS
 	_report.append("Android %s, %s: %s, status %d" % [OS.get_version(), OS.get_model_name(), REASONS.get(why, "reason %d" % why), int(end.getStatus())])
-	_report.append("Memory %d MB, at most %d MB" % [int(end.getPss()) / 1024, int(end.getRss()) / 1024])
-	if end.getDescription() != null:
-		_report.append(str(end.getDescription()))
-	if FileAccess.file_exists(FILE):
-		_report.append("%d s after the last step" % (int(end.getTimestamp()) / 1000 - FileAccess.get_modified_time(FILE)))
-	_last_words(int(end.getPid()))
+	# In Android's own words: the numbers came through as 0 one by one (v0.1.51, v0.1.52).
+	for i in int(ends.size()):
+		_report.append("%d. %s" % [i + 1, str(ends.get(i).toString()).trim_prefix("ApplicationExitInfo")])
 	var stream: Variant = end.getTraceInputStream()
 	if stream == null:
 		return
@@ -169,17 +210,39 @@ func _ask_android() -> void:
 		_report.append_array(read_tombstone(bytes) if why == 5 else bytes.get_string_from_utf8().left(3000).split("\n"))
 
 
-## What the game and the graphics driver wrote into Android's log before the end. (An app may read its own.)
-func _last_words(pid: int) -> void:
-	var out := []
-	OS.execute("logcat", ["-d", "-v", "tag", "--pid=%d" % pid, "*:I"], out, true)
-	if out.is_empty():
+## Android's log of this process, from now on, into a file: what is said right before the end is in it too. (An app may read its own.)
+func _listen() -> void:
+	if not OS.has_feature("android"):
 		return
+	DirAccess.make_dir_recursive_absolute(SYSTEM_LOG.get_base_dir())
+	DirAccess.remove_absolute(SYSTEM_LOG)
+	_writer = OS.create_process("logcat", ["-v", "time", "--pid=%d" % OS.get_process_id(), "-f", ProjectSettings.globalize_path(SYSTEM_LOG), "-r", "2048", "-n", "1"])
+
+
+## The last lines of the start that failed, from Godot's log and from Android's.
+func _read_logs() -> void:
+	if FileAccess.file_exists(SYSTEM_LOG):
+		# (Godot's own lines are in there as well: of those only the steps, for their times.)
+		_add_log("Android", "\n".join(Array(FileAccess.get_file_as_string(SYSTEM_LOG).split("\n")).filter(func(l): return not l.contains("/godot") or l.contains("Start: "))), 16)
+	var newest := ""
+	for f in DirAccess.get_files_at(LOG.get_base_dir()):
+		if f.begins_with("godot") and f != LOG.get_file() and f > newest:   # (their names end with the time)
+			newest = f
+	if newest != "":
+		_add_log("Godot", FileAccess.get_file_as_string(LOG.get_base_dir() + "/" + newest), 10)
+
+
+func _add_log(whose: String, text: String, shown: int) -> void:
 	var lines := PackedStringArray()
-	for line: String in String(out[0]).split("\n", false):
+	for line in text.split("\n", false):
 		if not line.begins_with("---") and not NOISE.any(func(tag): return line.contains(tag)):
-			lines.append(line.left(230))
-	_report.append_array(lines.slice(maxi(lines.size() - 24, 0)))
+			lines.append(line.strip_edges().left(230))
+	_report.append("%s's last lines, the newest first (of %d):" % [whose, lines.size()])
+	var last := lines.slice(maxi(lines.size() - shown, 0))
+	last.reverse()                       # (what doesn't fit on the screen is the oldest)
+	_report.append_array(last)
+	_more.append("More of %s's:" % whose)
+	_more.append_array(lines.slice(maxi(lines.size() - 80, 0)))
 
 
 ## The graphics driver's own store of finished shaders may be what breaks it. Godot makes it anew; the first start then takes longer.

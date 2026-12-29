@@ -10,11 +10,16 @@ config/description="1:1 scale Michigan open world, built from USGS, ESA and Over
 run/main_scene="res://scenes/main.tscn"
 run/main_scene.android="res://scenes/start.tscn"
 config/version=""
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.8", "Mobile")
 
 [autoload]
 
 GraphicsReport="*res://scripts/graphics_report.gd"
+
+[debug]
+
+file_logging/enable_file_logging.android=true
 
 [display]
 
