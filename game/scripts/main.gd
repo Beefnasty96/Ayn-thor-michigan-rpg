@@ -62,6 +62,7 @@ var car_hud: CarHud
 var _env: Environment
 var performance := PerformanceSettings.new()
 var readout: PerformanceReadout
+var pace := FramePace.new()          ## keeps the frames even
 var ammo: Label
 var shot_note: Label
 var crosshair: Control
@@ -311,6 +312,8 @@ func _ready() -> void:
 	wildlife.rivals.append(survivor.screen)
 	wildlife.settle = playing or _shot.has("wildlife") or _shot.has("animals")      # other tests want nobody in the way
 
+	pace.name = "FramePace"
+	add_child(pace)
 	readout = PerformanceReadout.new()
 	readout.name = "PerformanceReadout"
 	add_child(readout)
@@ -1113,6 +1116,9 @@ func _apply_performance() -> void:
 	get_viewport().scaling_3d_scale = performance.values.resolution
 	if residents != null:
 		residents.most = int(performance.values.zombies)
+	# (Only on the Thor: a check on a PC takes the frames as they come.)
+	if OS.has_feature("android") or _shot.has("set_frames"):
+		pace.begin(roundi(performance.values.frames))
 	readout.show_as.call_deferred(roundi(performance.values.readout))      # (the text it takes the place of is made last)
 
 

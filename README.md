@@ -626,6 +626,8 @@ fails, try another script first in `SCRIPTS` (`start_check.gd`), or make scripts
 
 **Frame pacing:** Android's default mode (`display/window/frame_pacing/android/swappy_mode` 2) steps down to 30, 20 or 15 frames per second as soon as
 a frame doesn't fit: on the Thor 30 ms of work became 50 ms frames. Mode 0 shows each frame at the screen's next turn, as on a PC.
+`FramePace` (`frame_pace.gd`) then holds an even 30, or 60 where the work fits, and when 30 gets tight zombies farther away move and think in larger
+steps (`FramePace.strain`). Check: `--headless -- --perf=pace`; what the strain saves: `--perf=crowd` with and without `--strain=1`.
 
 **What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
 milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,

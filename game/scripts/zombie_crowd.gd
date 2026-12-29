@@ -15,9 +15,9 @@ const THUMPS := 0.20                 ## how loud banging on a door is, against a
 const BANGS := {"door": 60.0, "bay": 160.0, "window": 4.0, "car": 26.0}      ## blows it takes, all of theirs together
 const STRONG := {"zombie_big": 1.7}
 const APART := 0.55                  ## meters between two of them
-const SPEND := 2600                  ## microseconds of a FRAME for all of them, however many physics steps it has (below 60 frames
+const SPEND := 1900                  ## microseconds of a FRAME for all of them, however many physics steps it has (below 60 frames
 									## per second there are several: with so much for each step they would make a slow frame slower) ...
-const SPEND_PATHS := 900             ## ... and for finding ways
+const SPEND_PATHS := 650             ## ... and for finding ways
 const CLOSE := 14.0                  ## these step the most often
 const LEAVE := 150.0                 ## farther away than this from the player they stand still
 
@@ -102,16 +102,18 @@ func _physics_process(delta: float) -> void:
 	if turns != _turns:                  # somebody opened or closed something
 		_turns = turns
 		paths.forget()
-	paths.work(delta, SPEND_PATHS)
+	var ease := 1.0 - 0.4 * FramePace.strain
+	paths.work(delta, int(SPEND_PATHS * ease))
 	_groans -= delta
 	_bangs -= delta
 	if _groans <= 0.0:
 		_moan()
-	var until := Time.get_ticks_usec() + SPEND
+	var spend := int(SPEND * ease)
+	var until := Time.get_ticks_usec() + spend
 	for _i in _close.size():
 		_next_close = (_next_close + 1) % _close.size()
 		_turn_of(_close[_next_close])
-		if Time.get_ticks_usec() > until - SPEND / 4:
+		if Time.get_ticks_usec() > until - spend / 4:
 			break                        # (the others get a quarter in any case)
 	for _i in minds.size():
 		_next = (_next + 1) % minds.size()

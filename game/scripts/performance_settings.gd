@@ -24,6 +24,8 @@ const LIST := {
 		"does": "How sharp the world is drawn. Menus and text stay sharp. Lower helps most when the graphics chip is too slow."},
 	"zombies": {"name": "Zombies at once", "low": 0.0, "high": 600.0, "step": 25.0, "default": 200.0,
 		"does": "The nearest so many walk about, the others wait until there is room. Everybody who lived here is there in any case. Costs processor time."},
+	"frames": {"name": "Frames per second", "low": 0.0, "high": 60.0, "step": 30.0, "default": 0.0,
+		"does": "By itself: 60 where it can hold that, else a steady 30. 30 also saves battery."},
 	"readout": {"name": "Readout", "low": 0.0, "high": 2.0, "step": 1.0, "default": 0.0,
 		"does": "Shows on screen what each frame is spent on and what holds the frame rate back, in place of the text at the top left."},
 }

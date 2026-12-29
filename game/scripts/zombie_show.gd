@@ -142,6 +142,9 @@ func _pace_itself() -> void:
 	else:
 		_every = 0.0 if d < 25.0 else 0.03 if d < 50.0 else 0.06
 		_bones_every = 0.0 if d < 14.0 else 0.04 if d < 25.0 else 0.07 if d < 50.0 else 0.12 if d < 90.0 else 0.2
+	if d >= 14.0 and FramePace.strain > 0.0:         # the frame is full: larger steps out there
+		_every = maxf(_every, 0.03) * (1.0 + FramePace.strain)
+		_bones_every = maxf(_bones_every, 0.04) * (1.0 + 1.5 * FramePace.strain)
 	if d < SHADOW:
 		var now := Time.get_ticks_msec()
 		if now > _look_up:

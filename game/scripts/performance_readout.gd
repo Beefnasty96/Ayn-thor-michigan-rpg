@@ -213,7 +213,8 @@ func _note(ms: float) -> void:
 	if _second.ms >= 1000.0:
 		_close_second()
 	_box.visible = not main.survivor.screen.is_open()        # (it would show through)
-	_graph.queue_redraw()
+	if Engine.get_process_frames() % 15 == 0:                # (240 bars, that shows in what it measures)
+		_graph.queue_redraw()
 
 
 ## What was finished in this frame.
@@ -268,6 +269,8 @@ func _close_second() -> void:
 	if history.size() > HISTORY:
 		history.pop_front()
 	limit = limit_of(s.ms, s.chip, s.work, _goal(), _dearest(s.parts))
+	if Engine.max_fps > 0 and limit.begins_with("nothing"):
+		limit = "nothing, it holds an even %d%s" % [Engine.max_fps, " (with less for zombies far away)" if FramePace.strain > 0.5 else ""]
 	_clear()
 	_heat_in -= 1.0
 	if _heat_in <= 0.0:
@@ -276,10 +279,11 @@ func _close_second() -> void:
 	_paint()
 
 
-## Milliseconds the screen gives each frame.
+## Milliseconds the screen, or FramePace, gives each frame.
 static func _goal() -> float:
 	var rate := DisplayServer.screen_get_refresh_rate()
-	return 1000.0 / (rate if rate > 1.0 else 60.0)
+	rate = rate if rate > 1.0 else 60.0
+	return 1000.0 / (minf(rate, Engine.max_fps) if Engine.max_fps > 0 else rate)
 
 
 static func _dearest(parts: Dictionary) -> String:

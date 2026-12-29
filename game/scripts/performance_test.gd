@@ -4,7 +4,8 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --perf=1 [--at=LON,LAT]
 ##   godot --headless -- --perf=cost [--at=LON,LAT] [--set_render=10]     how long the distant land takes and how much memory
 ##   godot --headless -- --perf=readout                                   what each frame is spent on (PerformanceReadout)
-##   godot --headless --fixed-fps 20 -- --perf=crowd --at=LON,LAT [--count=400] [--yaw=DEG]      what a crowd costs, with --shot what is drawn
+##   godot --headless --fixed-fps 20 -- --perf=crowd --at=LON,LAT [--count=400] [--yaw=DEG] [--strain=1]      what a crowd costs, with --shot what is drawn,
+##                                                                                              with --draw=1 --frames=12 (and a picture) also what drawing takes the processor
 ##   godot -- --perf=views --shot=out.png                                 the page (and with --set_readout=2 the readout)
 
 var main: Node3D
@@ -22,6 +23,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 	player.set_flying(true)
 	if args.perf == "drive":
 		await _drive(args)
+	elif args.perf == "pace":
+		_pace()
 	elif args.perf == "crowd":
 		await _crowd(args)
 	elif args.has("path"):
@@ -245,6 +248,35 @@ class Culprit extends Node:
 		once = 0
 
 
+## FramePace, with frames made up: godot --headless -- --perf=pace
+func _pace() -> void:
+	var p := FramePace.new()
+	var was := Engine.max_fps
+	var play := func(ms: float, seconds: float) -> void:
+		var t := 0.0
+		while t < seconds:
+			var frame := maxf(ms * 0.001, 1.0 / Engine.max_fps)
+			p.note(ms, frame)
+			t += frame
+	p._go(FramePace.STEADY)
+	play.call(20.0, 30.0)
+	_say("a frame of 20 ms stays at an even 30", Engine.max_fps == 30 and FramePace.strain == 0.0)
+	play.call(9.0, 7.0)
+	_say("9 ms go up to 60", Engine.max_fps == 60)
+	play.call(19.0, 1.5)
+	_say("19 ms go back to 30", Engine.max_fps == 30)
+	play.call(9.0, 7.0)
+	_say("after a try that failed it waits longer", Engine.max_fps == 30)
+	play.call(9.0, 6.0)
+	_say("and then tries again", Engine.max_fps == 60)
+	play.call(32.0, 4.0)
+	_say("32 ms: never below 30, and what is far away gets less", Engine.max_fps == 30 and FramePace.strain == 1.0)
+	play.call(15.0, 10.0)
+	_say("that ends when there is room again", FramePace.strain == 0.0)
+	p.free()
+	Engine.max_fps = was
+
+
 ## A crowd around the player, as in Chris's pictures from the Thor (20 frames per second in Lansing): what it costs.
 ## --fixed-fps 20 makes three physics steps in every frame, as there. With --shot also what is drawn, group by group.
 ## Along a line through a town, with the clock on the wall (tiles are built in the background, so --fixed-fps would lie): what makes single
@@ -304,7 +336,7 @@ func _crowd(args: Dictionary) -> void:
 	settings.put("zombies", float(args.get("count", "400")))
 	main.residents.away = true           # these come at once, the residents when their clothes are sewn
 	var drawn: bool = args.has("path")
-	RenderingServer.render_loop_enabled = not drawn      # (nobody sees these frames)
+	RenderingServer.render_loop_enabled = not (drawn or args.has("draw"))      # (nobody sees these frames)
 	await _settle()
 	main.horde.add(int(settings.values.zombies))
 	while main.horde.asked > 0:
@@ -314,8 +346,12 @@ func _crowd(args: Dictionary) -> void:
 	for _f in 60:
 		await get_tree().process_frame
 	settings.put("readout", 2.0)
+	if args.has("draw"):                # with what it costs to hand over to the chip
+		RenderingServer.render_loop_enabled = true
 	await _wait(0.1)
 	var r: PerformanceReadout = main.readout
+	FramePace.strain = float(args.get("strain", "0"))       # 1: as when 30 frames a second get tight
+	await _wait(0.5)
 	var from := Engine.get_process_frames()
 	r._clear()
 	r.history.clear()
