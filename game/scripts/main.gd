@@ -59,6 +59,7 @@ var cook_menu: CookMenu
 var car_hud: CarHud
 var _env: Environment
 var performance := PerformanceSettings.new()
+var readout: PerformanceReadout
 var ammo: Label
 var shot_note: Label
 var crosshair: Control
@@ -287,6 +288,12 @@ func _ready() -> void:
 	kept.setup(self, playing)
 	wildlife.rivals.append(survivor.screen)
 	wildlife.settle = playing or _shot.has("wildlife") or _shot.has("animals")      # other tests want nobody in the way
+
+	readout = PerformanceReadout.new()
+	readout.name = "PerformanceReadout"
+	add_child(readout)
+	readout.setup(self)
+	survivor.screen.performance_page.readout = readout
 
 	# Build the tiles around the spawn point before the first frame so we land on solid ground.
 	performance.begin(playing)
@@ -1043,6 +1050,7 @@ func _apply_performance() -> void:
 	get_viewport().scaling_3d_scale = performance.values.resolution
 	if residents != null:
 		residents.most = int(performance.values.zombies)
+	readout.show_as.call_deferred(roundi(performance.values.readout))      # (the text it takes the place of is made last)
 
 
 func _physics_process(_delta: float) -> void:

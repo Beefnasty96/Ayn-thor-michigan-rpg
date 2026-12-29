@@ -129,6 +129,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
 | On the performance page: which slider / move it / back to its default | D-pad up, down / left, right (or a finger) / X | arrows / arrows / R |
 | On the guns page: which part of the gun / another part / do it (take it in hand, empty the magazine) | D-pad up, down / left, right / A | arrows / arrows / E |
+| On the performance page: copy a report of what each frame is spent on (with the readout on) | Y | C |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
@@ -518,7 +519,7 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 ## Performance settings
 
-START, last page (`performance_page.gd`, `performance_settings.gd`): seven sliders, each with a mark at its default. They work at once,
+START, last page (`performance_page.gd`, `performance_settings.gd`): eight sliders, each with a mark at its default. They work at once,
 and are kept in `user://performance.json`.
 
 | Slider | From, to | Default | What it does |
@@ -530,6 +531,7 @@ and are kept in `user://performance.json`.
 | Fog begins | 0.1 to 10 miles | 0.55 | at most 70 % of the render distance |
 | Resolution | 30 to 100 % | 100 % | of the 3D picture; menus stay sharp |
 | Zombies at once | none to 600 | 200 | how many of the people around you have a body at the same time, see [The real population](#the-real-population) |
+| Readout | off, small, full | off | shows on screen what each frame is spent on and what holds the frame rate back |
 
 ![The page](docs/screenshots/performance/page.jpg)
 
@@ -542,6 +544,11 @@ after those that are needed nearby: at Detroit about 210 MB more.
 
 Checks: `--headless --fixed-fps 60 -- --perf=1`, `--headless -- --perf=cost --at=LON,LAT --set_render=10`, and pictures of the page with
 `--perf=views --shot=out.png`. `--set_render=10` (or `detail`, `trees`, `small`, `fog`, `resolution`) also works with `--shots`.
+
+**Readout** (`performance_readout.gd`; off, small, full) shows what each frame is spent on: graphics chip and processor, what holds the
+frame rate back, the most expensive parts of the game, draw calls, memory, and the last stutters with what came in at that moment. It puts
+a probe behind every child of the main scene and measures the time between them, so new parts of the game show up by themselves. Y on
+the page copies the last minute as text. Check: `--headless -- --perf=readout`; picture: `-- --perf=views --set_readout=2 --shot=out.png`.
 
 ## Clothes
 
