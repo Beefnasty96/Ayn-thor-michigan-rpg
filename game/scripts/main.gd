@@ -76,6 +76,7 @@ var gates: FenceGates
 var ladders: Ladders
 var travel: TravelScreen
 var _hud_timer := 0.0
+var _prompt_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
 var _last_kind := 0
@@ -276,11 +277,11 @@ func _ready() -> void:
 	var playing := _shot.keys().all(func(k): return k in ["data", "at", "radius", "far", "alt"])
 	performance.changed.connect(func(_id): _apply_performance())
 	survivor.setup(self, playing or _shot.has("health") or _shot.has("food") or _shot.has("cook") or _shot.has("zombies"), playing)
-	crowd.live = playing or _shot.has("footing") or _shot.has("zombies") or _shot.has("people") or _shot.has("ransack")
+	crowd.live = playing or _shot.get("perf", "") == "crowd" or _shot.has("footing") or _shot.has("zombies") or _shot.has("people") or _shot.has("ransack")
 	residents = Residents.new()
 	residents.name = "Residents"
 	add_child(residents)
-	residents.setup(player, streamer, horde, playing or _shot.has("people"), playing)
+	residents.setup(player, streamer, horde, playing or _shot.has("people") or _shot.get("perf", "") == "crowd", playing)
 	residents.entered.connect(func(place: int): survivor.hud.toast(Residents.welcome(place)))
 	kept = ThingsKept.new()
 	kept.name = "ThingsKept"
@@ -1161,12 +1162,15 @@ func _update_ride_hud() -> void:
 
 
 func _process(delta: float) -> void:
-	if prompt != null:
+	_prompt_timer -= delta
+	if prompt != null and _prompt_timer <= 0.0:
+		_prompt_timer = 0.06             # (it asks everything around what one could do with it)
 		_update_ride_hud()
+	if prompt != null:
 		_update_gun_hud(delta)
 	_hold(delta)
 	_hud_timer -= delta
-	if hud == null or _hud_timer > 0.0:
+	if hud == null or _hud_timer > 0.0 or readout.mode != PerformanceReadout.OFF:
 		return
 	_hud_timer = 0.25
 	var w := streamer.to_world(player.global_position)

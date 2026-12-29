@@ -240,6 +240,11 @@ func marked() -> bool:
 	return _own != null
 
 
+func cast_shadows(on: bool) -> void:
+	for g: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 ## What the player sees of their own body in first person: the arms alone, always in front of the world.
 func only_arms() -> void:
 	moves.active = false

@@ -550,6 +550,10 @@ frame rate back, the most expensive parts of the game, draw calls, memory, and t
 a probe behind every child of the main scene and measures the time between them, so new parts of the game show up by themselves. Y on
 the page copies the last minute as text. Check: `--headless -- --perf=readout`; picture: `-- --perf=views --set_readout=2 --shot=out.png`.
 
+**What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
+milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,
+so a time budget has to count per frame, not per step. Without `--headless` and with `--shot=out.png` it also counts the triangles by kind.
+
 ## Clothes
 
 ![The menu](docs/screenshots/clothes/1_menu.jpg)

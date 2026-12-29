@@ -55,6 +55,9 @@ var _hits := 0.0
 var _speed := 0.0
 var _lean := Vector3.ZERO            ## how far its body is drawn beside where it is, not to stick through a wall
 var _more := Vector3.ZERO                     ## and how much more than thought that has to be
+var _felt_at := Vector3.INF          ## where it stood, and turned to, when it last felt for walls
+var _felt_yaw := 0.0
+var _felt_until := 0.0
 var _drop := 0.0                     ## how fast it falls
 var _from := Vector3.ZERO            ## it is drawn on the way from here to _at
 var _at := Vector3.ZERO
@@ -478,6 +481,11 @@ func step(dt: float, interval: float) -> void:
 
 ## A wall, a shut door or a corner is nearer than its hands and elbows reach: the body leans away from there.
 func _mind_walls() -> void:
+	if state == IDLE and _felt_at == _at and absf(angle_difference(_felt_yaw, z.rotation.y)) < 0.05 and crowd.time < _felt_until:
+		return
+	_felt_at = _at
+	_felt_yaw = z.rotation.y
+	_felt_until = crowd.time + 3.0       # (furniture may have come, or a door opened)
 	_lean = Vector3.ZERO
 	if z.down or crowd.player.global_position.distance_squared_to(_at) > 2500.0 or crowd.paths.is_free(_at, true):
 		return
