@@ -48,7 +48,7 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if String(c.kind).begins_with("fire_") or CarCatalog.ARMY.has(c.kind):
 		for e: Array in ENGINE if String(c.kind).begins_with("fire_") else ARMY:
 			for _k in rng.randi_range(1, e[2]) if rng.randf() < float(e[1]) * (0.4 if how == "wreck" else 1.0) else 0:
-				_put(c.trunk, Items.make(e[0]), c.info().trunk)
+				_put(c.trunk, MedLoot.found(e[0], rng) if e[0] in Medicine.KITS else Items.make(e[0]), c.info().trunk)
 		return
 	if CARGO.has(c.kind):
 		_cargo(c, 0.4 if how == "wreck" else 1.0, rng)
@@ -67,6 +67,7 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if rng.randf() < 0.07:
 		c.trunk.append(Items.make("duct_tape", {"n": rng.randi_range(1, 3)}))
 	GearLoot.in_trunk(c)
+	MedLoot.in_car(c)
 
 
 ## The load of a truck or van. Somebody may have been at it before.

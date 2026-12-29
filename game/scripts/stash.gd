@@ -38,6 +38,7 @@ func of(c: Dictionary) -> Array:
 		contents[key] = CarLoot.in_container(c)
 		FoodLoot.put_in(c, contents[key])
 		GearLoot.put_in(c, contents[key])
+		MedLoot.put_in(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]
@@ -123,6 +124,8 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 	if not gone.has(house):
 		gone[house] = {}
 	gone[house][t.key] = true
+	if t.id in Medicine.KITS:
+		in_thing(house, t)
 	var it := props.take(t)
 	# A box goes with what somebody put into it.
 	var key := _thing_key(house, t)
@@ -140,6 +143,8 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 	if props == null:
 		return {}
 	var it := props.item(t)
+	if t.id in Medicine.KITS:
+		in_thing(house, t)
 	var key := _thing_key(house, t)
 	if contents.has(key) and not (contents[key] as Array).is_empty():
 		it["holds"] = contents[key]
@@ -150,7 +155,7 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 func in_thing(house: String, t: Dictionary) -> Array:
 	var key := _thing_key(house, t)
 	if not contents.has(key):
-		contents[key] = []
+		contents[key] = MedLoot.in_kit(t.id, key) if t.id in Medicine.KITS else []
 	return contents[key]
 
 

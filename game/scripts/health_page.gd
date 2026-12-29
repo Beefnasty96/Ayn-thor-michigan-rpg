@@ -5,7 +5,10 @@ extends HBoxContainer
 
 const LINES := 8                     ## parts that are seen at once
 const KIND := {"bandage": "Bandaging", "unwrap": "Taking off the bandage", "clean": "Cleaning the wound", "redo": "Cleaning it and changing the bandage", "stitch": "Stitching", "pull": "Taking it out", "splint": "Putting on a splint",
-	"unsplint": "Taking off the splint", "pills": "Taking painkillers", "antibiotics": "Taking antibiotics"}
+	"unsplint": "Taking off the splint", "pills": "Taking painkillers", "antibiotics": "Taking antibiotics", "sleep": "Taking a sleeping pill",
+	"rag": "Tying cloth around it", "rinse": "Rinsing the wound"}
+const FINGERS_SLOW := Medicine.FINGERS
+const SWALLOWS := {"pills": "Take painkillers", "antibiotics": "Take antibiotics", "sleep": "Take a sleeping pill"}
 const PLAIN := CharacterScreen.PLAIN
 const DIM := CharacterScreen.DIM
 const BAD := CharacterScreen.BAD
@@ -14,7 +17,7 @@ const GOOD := Color(0.62, 0.86, 0.55)
 var picked := 0                      ## line of the list
 var choosing := ""                   ## the part whose treatments are shown, or ""
 var choice := 0
-var doing := {}                      ## {"id", "what", "left", "whole"}, or {}
+var doing := {}                      ## {"id", "what", "left", "whole", "with": what it uses up, "cloth"}, or {}
 var _survivor: Survivor
 var _health: BodyHealth
 var _figure: BodyFigure
@@ -28,8 +31,10 @@ var _more: Label
 var _progress: ProgressBar
 var _says: Label
 var _hint: Label
-var _rows := []                      ## what each line stands for: id of a part, "pills" or "antibiotics"
-var _choices := []
+var _rows := []                      ## what each line stands for: id of a part, "pills" "antibiotics" or "sleep"
+var _choices := []                    ## see Medicine.options()
+var _why := ""                       ## why something can't be done
+var _told := 0.0
 var _top := 0
 var _timer := 0.0
 
@@ -54,6 +59,7 @@ func start() -> void:
 func stop() -> void:
 	doing = {}
 	choosing = ""
+	_told = 0.0
 
 
 ## B: true if there was something to go back from.
@@ -83,8 +89,11 @@ func choose() -> void:
 		return
 	if choosing != "":
 		if choice < _choices.size():
-			_begin(choosing, _choices[choice][0])
-	elif _rows[picked] in ["pills", "antibiotics"]:
+			if _choices[choice][3]:
+				_begin(choosing, _choices[choice][0])
+			else:
+				_tell(_choices[choice][0])
+	elif SWALLOWS.has(_rows[picked]):
 		_begin("", _rows[picked])
 	else:
 		choosing = _rows[picked]
@@ -108,10 +117,22 @@ func tap(at: Vector2) -> void:
 			return
 
 
+## Says what is missing for something.
+func _tell(what: String) -> void:
+	_why = {"splint": "You need a splint.", "stitch": "You need a suture kit.", "clean": "You need antiseptic wipes, disinfectant, or a bottle of water.", "redo": "You need a bandage, and wipes or disinfectant."}.get(what,
+		"You don't have any.") + " Look for a med kit."
+	_told = 4.0
+
+
 func _begin(id: String, what: String) -> void:
-	var takes: float = BodyHealth.TAKES[what] / _survivor.player.able.treat_rate()
-	doing = {"id": id, "what": what, "left": takes, "whole": takes}
-	if what in ["bandage", "unwrap", "redo"]:
+	var s := Medicine.supplies(what, _survivor.main.carry.every(), id != "" and _health.bleeding_of(id) > 2.5)
+	if s.is_empty():
+		_tell(what)
+		return
+	_told = 0.0
+	var takes: float = BodyHealth.TAKES[what] / _survivor.player.able.treat_rate() * float(s.slow)
+	doing = {"id": id, "what": what, "left": takes, "whole": takes, "with": s.with, "cloth": s.cloth}
+	if what in ["bandage", "unwrap", "redo", "rag"]:
 		_survivor.main.bullets.noise("gauze", _survivor.player.eyes(), -10.0)
 
 
@@ -125,6 +146,7 @@ func _process(delta: float) -> void:
 		else:
 			_progress.value = 100.0 * (1.0 - float(doing.left) / float(doing.whole))
 			_says.text = "%s ..." % KIND[doing.what]
+	_told -= delta
 	_timer -= delta
 	if _timer <= 0.0:
 		paint()
@@ -133,7 +155,8 @@ func _process(delta: float) -> void:
 func _done() -> void:
 	var was := doing
 	doing = {}
-	_survivor.player.skills.gain("first_aid", _health.treat(was.id, was.what))
+	_survivor.player.skills.gain("first_aid", _health.treat(was.id, was.what, was.cloth))
+	Medicine.use_up(was.what, was.with, _survivor.main.carry)
 	if choosing != "":
 		# What comes next for this part is picked already; when nothing is left to do, on to the others.
 		choice = 0
@@ -209,6 +232,8 @@ func paint() -> void:
 		facts.append("Painkillers for %d min" % ceili(_health.pills))
 	if _health.antibiotics > 0.0:
 		facts.append("Antibiotics for %d min" % ceili(_health.antibiotics))
+	if _health.drowsy > 0.0:
+		facts.append("Sleepy for %d min" % ceili(_health.drowsy))
 	facts.append("Carrying %d of %d lb" % [roundi(player.stamina.carried()), roundi(player.stamina.carry_limit())])
 	# (Lines break between them, not within.)
 	_facts.text = "   ·   ".join(Array(facts).map(func(f): return f.replace(" ", "\u00a0")))
@@ -225,6 +250,9 @@ func paint() -> void:
 		_rows.append("pills")
 	if (_health.infected() or _health.blood > 0.05) and _health.antibiotics <= 0.0:
 		_rows.append("antibiotics")
+	var have: Array = _survivor.main.carry.every()
+	if _health.drowsy <= 0.0 and not Medicine.supplies("sleep", have).is_empty():
+		_rows.append("sleep")
 	if was in _rows and (choosing != "" or not doing.is_empty()):
 		picked = _rows.find(was)             # the order changes while somebody is being treated
 	picked = clampi(picked, 0, maxi(_rows.size() - 1, 0))
@@ -235,14 +263,21 @@ func paint() -> void:
 
 	var n := 0
 	if choosing != "":
-		_choices = _health.treatments(choosing)
+		_choices = Medicine.options(_health, choosing, have)
 		choice = clampi(choice, 0, maxi(_choices.size() - 1, 0))
 		var needed := _health.todo(choosing).map(func(t): return t[0])
+		if "bandage" in needed:
+			needed.append("rag")
+		if "clean" in needed:
+			needed.append("rinse")
 		_title.text = BodyHealth.PARTS[choosing].name
 		_line(n, -1, _say_part(choosing), "", false, DIM)
 		n += 1
 		for k in _choices.size():
-			_line(n, k, _choices[k][1], "%d s" % ceili(BodyHealth.TAKES[_choices[k][0]] / player.able.treat_rate()), k == choice, PLAIN if _choices[k][0] in needed else DIM)
+			var c: Array = _choices[k]
+			var slow := FINGERS_SLOW if c[2] == "with your fingers" else 1.0
+			var secs := "%d s" % ceili(BodyHealth.TAKES[c[0]] / player.able.treat_rate() * slow)
+			_line(n, k, c[1], c[2] if not c[3] else secs if c[2] == "" else "%s   ·   %s" % [c[2], secs], k == choice, (PLAIN if c[3] else BAD) if c[0] in needed else DIM)
 			n += 1
 		if "clean" in needed or "redo" in needed:
 			_line(n, -1, "Clean a wound before you bandage it, or it can get infected.", "", false, DIM)
@@ -256,8 +291,9 @@ func paint() -> void:
 		_top = clampi(_top, maxi(picked - LINES + 1, 0), picked)
 		for k in range(_top, mini(_top + LINES, _rows.size())):
 			var id: String = _rows[k]
-			if id == "pills" or id == "antibiotics":
-				_line(n, k, "Take painkillers" if id == "pills" else "Take antibiotics", "", k == picked, PLAIN)
+			if SWALLOWS.has(id):
+				var s := Medicine.supplies(id, have)
+				_line(n, k, SWALLOWS[id], Medicine.LACKS[id] if s.is_empty() else Medicine.note(s.with[0]), k == picked, DIM if s.is_empty() else PLAIN)
 			else:
 				var urgent := not _health.todo(id).is_empty()
 				_line(n, k, BodyHealth.PARTS[id].name, _say_part(id), k == picked, BAD if urgent else PLAIN)
@@ -266,7 +302,10 @@ func paint() -> void:
 	for k in range(n, _list.get_child_count()):
 		(_list.get_child(k) as Control).visible = false
 	_progress.modulate.a = 1.0 if not doing.is_empty() else 0.0
-	_says.modulate.a = _progress.modulate.a
+	_says.modulate.a = 1.0 if not doing.is_empty() or _told > 0.0 else 0.0
+	_says.add_theme_color_override("font_color", BAD if doing.is_empty() else GOOD)
+	if doing.is_empty() and _told > 0.0:
+		_says.text = _why
 	var pad := not Input.get_connected_joypads().is_empty()
 	var yes := "A" if pad else "E"
 	var no := "B" if pad else "Esc"

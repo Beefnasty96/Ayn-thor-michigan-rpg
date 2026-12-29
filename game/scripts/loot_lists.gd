@@ -90,7 +90,7 @@ func hint(pad: bool) -> String:
 	var g := picked()
 	var food := "" if g.is_empty() or g.all.is_empty() else Foods.verb(g.all[-1])
 	if food == "" and not g.is_empty() and not g.all.is_empty():
-		food = Gear.does(g.all[-1])
+		food = "Take one" if Medicine.swallows(g.all[-1].id) else Gear.does(g.all[-1])
 	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   %s" if pad
 		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   %s") % (food if food != "" else "Put on, take off")
 
@@ -102,6 +102,8 @@ func about() -> String:
 		return ItemKinds.about_pot(g.all[-1].id) + ("  In it: %s." % Cooking.says(g.all[-1]) if not Cooking.empty(g.all[-1]) else "")
 	if not g.is_empty() and not g.all.is_empty() and ItemKinds.ABOUT.has(g.all[-1].id):
 		return "%s: %s" % [Items.title(g.all[-1]), ItemKinds.ABOUT[g.all[-1].id]]
+	if not g.is_empty() and not g.all.is_empty() and Medicine.is_supply(g.all[-1].id):
+		return Medicine.about(g.all[-1])
 	if not g.is_empty() and not g.all.is_empty() and not Foods.edible(g.all[-1]):
 		return Gear.about(g.all[-1])
 	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""
@@ -466,8 +468,11 @@ func wear() -> void:
 	if _nothing(g):
 		return
 	var it: Dictionary = g.all[-1]
-	if carry.eater != null and Foods.edible(it):
+	if carry.eater != null and (Foods.edible(it) or Medicine.swallows(it.id)):
 		_eat(it)
+		return
+	if Medicine.is_supply(it.id):
+		refused.emit("Treat wounds on the health page: %s." % ("START" if not Input.get_connected_joypads().is_empty() else "K"))
 		return
 	if Gear.lights(it.id):
 		var no := Gear.switch(it)
@@ -510,9 +515,10 @@ func _set_up(it: Dictionary) -> void:
 ## A portion of the picked food. What only lies around is taken into the hands first; out of a cupboard or a bag one can eat.
 func _eat(it: Dictionary) -> void:
 	var from := _spot(side)
-	var why := Foods.why_not(it)
+	var pill := Medicine.swallows(it.id)
+	var why := "" if pill else Foods.why_not(it)
 	if why == "" and from.kind == ItemPlace.AROUND:
-		if Foods.shut(it) and Foods.opener(carry.every()).is_empty():
+		if not pill and Foods.shut(it) and Foods.opener(carry.every()).is_empty():
 			refused.emit("You need a can opener or a knife to open it.")
 			return
 		it = _pass(it, spots[1][0])

@@ -8,10 +8,11 @@ extends RefCounted
 ##    "done", "cooked", "dish", "burnt" and "hot": how far it is cooked (Cooking), "full": how full a bottle of cooking gas is, "heat": what is on a
 ##    camp stove, "heats": this pot stands on a burner (Hearths),
 ##    "left", "open" and "born": what is left of food, when it was opened or picked (Foods),
+##    "uses": how often a bottle of pills or a roll of gauze can still be used (Medicine),
 ##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
 ##    which Stash knows what is in it, and "inside" how many pounds that is,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
-## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Foods for most cans, vegetables and fruit, and furniture light enough
+## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Medicine for medical supplies and med kits, Foods for most cans, vegetables and fruit, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
 
 const FUEL_LB := 6.1                 ## a gallon of gasoline
@@ -58,6 +59,8 @@ static func info(id: String) -> Dictionary:
 		return ItemKinds.ALL[id]
 	if Gear.ALL.has(id):
 		return Gear.ALL[id]
+	if Medicine.ALL.has(id):
+		return Medicine.ALL[id]
 	if id == "pack_straps":
 		return Gear.STRAPS
 	if Foods.kinds.has(id):
@@ -71,7 +74,7 @@ static func info(id: String) -> Dictionary:
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
+	return ALL.has(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Medicine.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:
@@ -196,6 +199,8 @@ static func _note(it: Dictionary) -> String:
 		return much if l.k == v[1] else "%s   %s" % [ItemKinds.LIQUIDS[l.k].n, much]
 	if Foods.has(it.id):
 		return Foods.note(it)
+	if Medicine.USES.has(it.id):
+		return Medicine.note(it)
 	if it.has("holds") and not (it.holds as Array).is_empty():
 		return "%s / %d lb" % [_short(weight_of(it.holds)), int(cap(it.id))]
 	if cap(it.id) > 0.0:
@@ -211,7 +216,12 @@ static func _note(it: Dictionary) -> String:
 
 ## How many pounds of things go into it, 0 if it is no box or bag.
 static func cap(id: String) -> float:
-	return float(ItemKinds.HOLDS[id][0]) if ItemKinds.HOLDS.has(id) else 0.0
+	return float(_holds(id)[0])
+
+
+## [pounds, longest thing in it]
+static func _holds(id: String) -> Array:
+	return ItemKinds.HOLDS.get(id, Medicine.HOLDS.get(id, [0.0, 0.0]))
 
 
 ## Is it a box or a bag that somebody looks into? A pot only is while it stands on a stove or has food in it.
@@ -237,7 +247,7 @@ static func no_room(bag: Dictionary, it: Dictionary) -> String:
 		return "The %s is too small for that." % name_
 	if weight_of(inside(bag)) + weight(it) > cap(bag.id) + 0.01:
 		return "There is no room for it in the %s." % name_
-	if (ItemLooks.of(it).box as AABB).get_longest_axis_size() > float(ItemKinds.HOLDS[bag.id][1]) + 0.005:
+	if (ItemLooks.of(it).box as AABB).get_longest_axis_size() > float(_holds(bag.id)[1]) + 0.005:
 		return "It is too big for the %s." % name_
 	return ""
 

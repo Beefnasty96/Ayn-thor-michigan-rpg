@@ -5,6 +5,7 @@ extends CanvasLayer
 ## the same rules as awake (BodyHealth.pass_time). How long somebody can sleep goes by how long they have been up.
 ## In a sleeping bag on the ground nobody sleeps as long as in a bed (Gear.comfort): a pad or a cot under it, a bag or blanket on that, all that
 ## lies close by or is carried counts. In a tent zombies don't notice them so soon.
+## A sleeping pill lets them sleep though they aren't tired, and however hard the floor is; but then zombies get much closer before they wake.
 ##   B on a bed   lie down       any button   get up
 
 signal woke(hours: float)
@@ -17,6 +18,8 @@ const RESTED := 2.0                  ## hours a new survivor has been up
 const STEP := 5.0                    ## seconds the body moves on at a time
 const DANGER := 12.0                 ## no sleep with zombies this close, meters
 const SHUT := 3.0                    ## ... but behind the shut door of a truck only when they are right at it
+const PILL := 7.0                    ## hours that a sleeping pill gives ...
+const DEAF := 4.0                    ## ... and how close zombies get then before they wake, meters
 const NEAR := 2.2                    ## meters: gear this close is slept in
 const FALLS := 1.2                   ## seconds until it is dark
 
@@ -26,6 +29,7 @@ var on := false
 var awake := RESTED * 3600.0         ## seconds since they last slept
 var comfort := 1.0                   ## of what they lie on: so much of a night they get out of it
 var _hidden := false                 ## in a tent
+var _pill := false                   ## they took a sleeping pill
 var slept := 0.0                     ## seconds, this time
 var most := 0.0
 var _at := 0.0
@@ -75,7 +79,7 @@ func is_open() -> bool:
 
 ## Hours they could sleep now.
 func hours() -> float:
-	return clampf(awake / 3600.0 * EARNS, 0.0, LONGEST)
+	return maxf(clampf(awake / 3600.0 * EARNS, 0.0, LONGEST), PILL if player.health.drowsy > 0.0 else 0.0)
 
 
 ## Why they can't sleep now, or "".
@@ -91,7 +95,10 @@ func why_not() -> String:
 
 func _zombie_near() -> bool:
 	var truck := Car.shut_in(player)
-	return get_tree().get_nodes_in_group("zombies").any(func(z): return (z.global_position.distance_to(player.global_position) < (Gear.HIDDEN if _hidden else DANGER) if truck == null else truck.beside(z.global_position) < SHUT) and not z.get("dead"))
+	var close := Gear.HIDDEN if _hidden else DANGER
+	if on and _pill:
+		close = DEAF
+	return get_tree().get_nodes_in_group("zombies").any(func(z): return (z.global_position.distance_to(player.global_position) < close if truck == null else truck.beside(z.global_position) < SHUT) and not z.get("dead"))
 
 
 ## bed: the design of what they lie on.
@@ -108,7 +115,8 @@ func lie_down(bed := {}) -> void:
 	on = true
 	visible = true
 	slept = 0.0
-	most = minf(hours(), maxf(LONGEST * comfort, 1.0)) * 3600.0
+	_pill = player.health.drowsy > 0.0
+	most = minf(hours(), maxf(LONGEST * comfort, PILL if _pill else 1.0)) * 3600.0
 	_at = 0.0
 	_was_ill = player.health.ill
 	_was_well = player.health.health()
@@ -144,6 +152,7 @@ func wake(why := "") -> void:
 	on = false
 	visible = false
 	awake = maxf(awake - slept / EARNS, 0.0)
+	player.health.drowsy = 0.0
 	player.stamina._wait = 0.0
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.said.emit((why + " " if why != "" else "") + "You slept %s." % Survivor.say_time(slept))

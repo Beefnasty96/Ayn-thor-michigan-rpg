@@ -80,6 +80,8 @@ const RESTS_FIGHTING := 1.5          ## ... and in the half minute after they di
 const SEEPS := 0.3                   ## less blood than this a minute isn't worth a word, and stays in the body
 const PILLS := 8.0                   ## minutes painkillers work
 const PILLS_TAKE := 40.0             ## and how much pain they take away
+const SLEEPY := 30.0                  ## minutes in which a sleeping pill lets somebody fall asleep
+const RINSED := 0.35                  ## how dirty a wound still is after it was rinsed with water
 
 
 class Wound:
@@ -128,6 +130,7 @@ var parts := {}                      ## id -> Part, in the order of PARTS
 var lost := 0.0                      ## percent of the blood
 var pills := 0.0                     ## minutes painkillers still work
 var antibiotics := 0.0
+var drowsy := 0.0                    ## minutes a sleeping pill still makes them sleepy
 var ill := -1.0                      ## how far the zombies' illness has got, 0 to 1, or -1
 var turning := 150.0                 ## minutes it takes in all
 var blood := 0.0                     ## how far an infected wound has poisoned the blood, 0 to 1
@@ -160,6 +163,7 @@ func begin() -> void:
 	lost = 0.0
 	pills = 0.0
 	antibiotics = 0.0
+	drowsy = 0.0
 	ill = -1.0
 	blood = 0.0
 	gut = 0.0
@@ -438,8 +442,7 @@ func crash(change: float, belted := false, by := "a crash") -> void:
 # ------------------------------------------------------------------ treating it
 
 ## What can be done for a part now: [[id, text], ...], in the order it should be done: take out what is in there, clean it,
-## stitch it, and put a clean bandage on. Under a bandage nothing can be done. All supplies are endless until there are
-## things to find: whoever makes those asks here for what they cost.
+## stitch it, and put a clean bandage on. Under a bandage nothing can be done. What the player has for it is up to Medicine.options().
 func treatments(id: String) -> Array:
 	var p: Part = parts[id]
 	var out := []
@@ -487,9 +490,10 @@ func todo(id: String) -> Array:
 
 
 ## Seconds each takes without any skill.
-const TAKES := {"bandage": 3.0, "unwrap": 1.2, "clean": 2.5, "redo": 6.0, "stitch": 7.0, "pull": 5.0, "splint": 6.0, "unsplint": 1.5, "pills": 1.2, "antibiotics": 1.2}
+const TAKES := {"bandage": 3.0, "unwrap": 1.2, "clean": 2.5, "redo": 6.0, "stitch": 7.0, "pull": 5.0, "splint": 6.0, "unsplint": 1.5, "pills": 1.2, "antibiotics": 1.2,
+	"sleep": 1.2, "rag": 4.0, "rinse": 4.0}
 ## Experience for it, as in Project Zomboid.
-const TEACHES := {"bandage": 5.0, "clean": 5.0, "redo": 8.0, "stitch": 15.0, "pull": 15.0, "splint": 15.0}
+const TEACHES := {"bandage": 5.0, "clean": 5.0, "redo": 8.0, "stitch": 15.0, "pull": 15.0, "splint": 15.0, "rag": 2.0, "rinse": 3.0}
 
 
 ## Does it, all at once: the time it takes has passed already. Returns the first aid experience it was worth.
@@ -504,11 +508,16 @@ func treat(id: String, what: String, cloth := 1.0) -> float:
 		antibiotics = PILLS
 		changed.emit()
 		return 0.0
+	if what == "sleep":
+		drowsy = SLEEPY
+		changed.emit()
+		return 0.0
 	var p: Part = parts[id]
-	if not treatments(id).any(func(t): return t[0] == what):
+	var stands_for: String = {"rag": "bandage", "rinse": "clean"}.get(what, what)
+	if not treatments(id).any(func(t): return t[0] == stands_for):
 		return 0.0
 	match what:
-		"bandage":
+		"bandage", "rag":
 			_wrap(p, cloth)
 		"unwrap":
 			p.bandaged = false
@@ -517,6 +526,11 @@ func treat(id: String, what: String, cloth := 1.0) -> float:
 			if not p.wounds.any(func(w): return KINDS[w.kind].open and w.safe <= 0.0):
 				worth = 0.0
 			_wash(p)
+		"rinse":
+			for w in p.wounds:
+				if KINDS[w.kind].open:
+					w.dirt = minf(w.dirt, RINSED)
+					w.sore = maxf(w.sore, 4.0)
 		"redo":
 			if not todo(id).any(func(t): return t[0] == "redo"):
 				worth = 0.0
@@ -572,6 +586,7 @@ func pass_time(seconds: float) -> void:
 		_last = _last if _last.begins_with("blood loss") else "blood loss (%s)" % _last if _last != "" else "blood loss"
 	pills = maxf(pills - min_, 0.0)
 	antibiotics = maxf(antibiotics - min_, 0.0)
+	drowsy = maxf(drowsy - min_, 0.0)
 	var feverish := sickness() >= 3
 	_fought = maxf(_fought - min_, 0.0)
 	for id: String in parts:
@@ -703,7 +718,7 @@ func _die(of: String) -> void:
 # ------------------------------------------------------------------ keeping it
 
 func save() -> Dictionary:
-	var out := {"lost": lost, "pills": pills, "antibiotics": antibiotics, "ill": ill, "turning": turning, "last": _last, "parts": {},
+	var out := {"lost": lost, "pills": pills, "antibiotics": antibiotics, "drowsy": drowsy, "ill": ill, "turning": turning, "last": _last, "parts": {},
 		"blood": blood, "gut": gut, "eaten": eaten, "eaten_in": eaten_in}
 	for id: String in parts:
 		var p: Part = parts[id]
@@ -720,6 +735,7 @@ func restore(from: Dictionary) -> void:
 	lost = clampf(float(from.get("lost", 0.0)), 0.0, 99.0)
 	pills = float(from.get("pills", 0.0))
 	antibiotics = float(from.get("antibiotics", 0.0))
+	drowsy = float(from.get("drowsy", 0.0))
 	ill = clampf(float(from.get("ill", -1.0)), -1.0, 1.0)
 	turning = maxf(float(from.get("turning", 150.0)), 1.0)
 	_last = String(from.get("last", ""))
