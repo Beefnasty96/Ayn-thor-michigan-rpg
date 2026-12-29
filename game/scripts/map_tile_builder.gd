@@ -12,7 +12,7 @@ const NO_VEG := 128
 const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
-const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "fire": [700.0, 90.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
 	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
 const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND, Stadium.KIND]
@@ -246,6 +246,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		out["justice"] = JusticeExterior.build(t, plans, occ)
 		out["hotel"] = HotelExterior.build(t, plans, occ)
+		out["fire"] = FireExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []

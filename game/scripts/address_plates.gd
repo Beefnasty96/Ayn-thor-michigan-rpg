@@ -76,7 +76,8 @@ static func place(own: Array, bi: int, plan: Dictionary, look: Dictionary, occ: 
 			out.append(_plate(say(own), wall[0], float(look.floor) + minf(2.0, float(look.top) - 0.3), wall[1], SHOP, look))
 		return out
 	if (plan.get("units", []) as Array).is_empty() or own.size() == 1:
-		out.append(_at_door(say(own), doors[0], look))
+		var at := doors.filter(func(d): return d.get("use", "") != "bays")
+		out.append(_at_door(say(own), at[0] if not at.is_empty() else doors[0], look))
 		return out
 	# A row of shops: each door has the number that is closest to it.
 	for d: Dictionary in doors:
@@ -138,7 +139,9 @@ static func _at_door(text: String, d: Dictionary, look: Dictionary) -> Dictionar
 		if plain and maxf(left, right) > wide + 0.22:
 			var x := dw + 0.16 + wide * 0.5 if right >= left else -0.16 - wide * 0.5
 			return _plate(text, start + e * x, float(d.floor) + EYE, d.in, HOUSE, look)
-	return _plate(text, start + e * dw * 0.5, float(d.floor) + InteriorBuilder.door_h(d) + InteriorBuilder.CASING + 0.02 + SHOP[1] * 0.5, d.in, SHOP, look)
+	# Beside the number that a big door of a fire station has over it.
+	var mid := dw * 0.5 + (0.34 + width(text, SHOP) * 0.5 if d.get("use", "") == "bays" else 0.0)
+	return _plate(text, start + e * mid, float(d.floor) + InteriorBuilder.door_h(d) + InteriorBuilder.CASING + 0.02 + SHOP[1] * 0.5, d.in, SHOP, look)
 
 
 ## For buildings without a door (parking decks, stadiums): the middle of the wall that is nearest to a street, [place, into the wall].

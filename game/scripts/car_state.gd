@@ -224,7 +224,7 @@ func _made_of(how: String) -> void:
 func could_have(part: String) -> bool:
 	if part in ["door_rl", "door_rr", "win_rl", "win_rr"]:
 		return CarCatalog.doors(kind) == 4
-	return part != "back_glass" or not CarCatalog.walk_in(kind)
+	return part != "back_glass" or not CarCatalog.walk_in(kind) and not CarCatalog.shape(kind).has("rig")
 
 
 ## What a part is called on this car.

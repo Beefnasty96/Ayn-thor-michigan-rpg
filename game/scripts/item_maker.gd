@@ -1,5 +1,5 @@
 class_name ItemMaker
-extends HotelMaker
+extends FireMaker
 ## Models of items that are not part of any furniture: what comes out of rows on shelves, tools, parts of cars. "look" in ItemKinds and
 ## Items says which shape and how big, "v" of the item which color. It knows all furniture, too, to make things once more (ItemLooks).
 

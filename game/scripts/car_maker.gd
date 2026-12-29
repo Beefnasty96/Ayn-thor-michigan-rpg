@@ -37,6 +37,7 @@ const PLATES := {"fiasco": "OH N0", "crapalier": "LEMON", "grand_scam": "SC4M", 
 	"taxi": "TIPS", "ambulance": "0UCH", "upset": "LATE", "fedup": "LATER",
 	"silveradont": "MY BED", "silveradont_wt": "W0RK", "tahoax": "H0AX", "slumburban": "2 MPG", "trailblunder": "WR0NG", "less_10": "LESS", "scamaro": "SCAM", "impaler": "DRAC", "malibooze": "HICCUP",
 	"disastro": "0H DEAR", "discharger": "N0 JUMP", "unchallenged": "B0RED", "magnumb": "NUMB", "wiper": "SQUEAK", "durangone": "G0NE", "dakoma": "ZZZZ", "peon": "SERF", "tepid": "MEH", "sheriff": "C0UNTY",
+	"fire_pumper": "H0T", "fire_ladder": "UPPITY", "fire_tanker": "S0AKED", "fire_rescue": "ST0P DR0P", "fire_brush": "SM0KEY",
 	"u_howl": "0W 0W 0W", "u_howl_big": "AW00", "penskunk": "PEW", "allmart_truck": "CHEAP", "weijer_truck": "W0NKY", "blunder": "STALE", "postal": "L0ST", "scamazon": "2 DAYS", "poomaster": "N0 2"}
 
 static var _built := {}              ## kind -> {"near", "far", "wheel": ArrayMesh, "arrays"}
@@ -382,6 +383,8 @@ func _near() -> void:
 	if s.has("cargo"):
 		_cargo_outside(true)
 		_cargo_inside()
+	elif s.has("rig"):
+		CarRigs.draw(self, true)
 	else:
 		_back()
 	_underneath()
@@ -1102,7 +1105,7 @@ func _inside() -> void:
 		back = float(s.s_glass) - (0.12 if rear else 0.30)
 	elif form_is("pickup"):
 		back = float(s.s_glass) - 0.02
-	if s.has("cargo"):
+	if s.has("cargo") or s.has("rig"):
 		back = L - 0.06 if is_truck() else float(s.cargo.from) - 0.05
 	var cloth := cabin
 	# Floor, firewall, the walls where there are no doors.
@@ -1116,7 +1119,7 @@ func _inside() -> void:
 		var y := shoulder(back) - 0.03
 		quad(_v(-w, f, back), _v(w, f, back), _v(w, y, back), _v(-w, y, back), Vector3(0, 0, -1), SOLID, cabin * 0.8)
 		quad(_v(-w, y, back - 0.02), _v(w, y, back - 0.02), _v(w, shoulder(s.s_glass) - 0.01, s.s_glass), _v(-w, shoulder(s.s_glass) - 0.01, s.s_glass), Vector3.UP, SOLID, cabin * 0.7)
-	elif s.has("cargo"):
+	elif s.has("cargo") or s.has("rig"):
 		# The wall behind the seats, up to the roof.
 		var x := roof_w - 0.03
 		quad(_v(-w, f, back), _v(w, f, back), _v(w, shoulder(back), back), _v(-w, shoulder(back), back), Vector3(0, 0, -1), SOLID, cabin * 0.8)
@@ -1294,7 +1297,7 @@ func _extras() -> void:
 	if look.has("bar"):
 		box(-0.56, 0.56, high - 0.01, high + 0.03, m - 0.10, m + 0.10, SOLID, BLACK)
 		box(-0.55, -0.10, high + 0.03, high + 0.13, m - 0.11, m + 0.11, GLOW, Color(0.50, 0.05, 0.05))
-		box(0.10, 0.55, high + 0.03, high + 0.13, m - 0.11, m + 0.11, GLOW, Color(0.06, 0.12, 0.50) if kind != "ambulance" else Color(0.50, 0.05, 0.05))
+		box(0.10, 0.55, high + 0.03, high + 0.13, m - 0.11, m + 0.11, GLOW, Color(0.06, 0.12, 0.50) if not kind in ["ambulance", "fire_brush"] else Color(0.50, 0.05, 0.05))
 		box(-0.10, 0.10, high + 0.03, high + 0.11, m - 0.09, m + 0.09, SOLID, CHROME)
 	if look.has("bubble"):
 		tube(Vector3(0, high - 0.01, m - zero), Vector3(0, high + 0.05, m - zero), 0.13, SOLID, CHROME, 10, true)
@@ -1303,9 +1306,11 @@ func _extras() -> void:
 		box(-0.26, 0.26, high - 0.01, high + 0.17, m - 0.07, m + 0.07, GLOW, Color(0.80, 0.78, 0.66))
 		for turn: float in [0.0, PI]:
 			write("TAXI", Transform3D(Basis(Vector3.UP, turn), Vector3(0, high + 0.085, m - zero) + Basis(Vector3.UP, turn).z * 0.076), 0.11, SOLID, BLACK, 0.46)
+	if look.has("skid"):
+		CarRigs.skid(self)
 	# What it says on the sides.
 	var words: String = look.get("words", "")
-	if words == "" or words == "TAXI" or s.has("cargo"):
+	if words == "" or words == "TAXI" or is_truck() or s.has("cargo"):
 		return
 	var d: Array = s.s_door
 	var on := (float(d[0]) + float(d[1])) * 0.5
@@ -1377,7 +1382,7 @@ func _far() -> void:
 	var nose: float = s.nose
 	var w0 := half(0.0, b1)
 	var bright := CHROME if look.has("chrome") else TRIM
-	for e: Array in ([[0.0, -1.0, nose]] if s.has("cargo") else [[0.0, -1.0, nose], [L, 1.0, shoulder(L)]]):
+	for e: Array in ([[0.0, -1.0, nose]] if is_truck() or s.has("cargo") else [[0.0, -1.0, nose], [L, 1.0, shoulder(L)]]):
 		var out := Vector3(0, 0, e[1])
 		var w := half(e[0], b1)
 		quad(_v(-w, b1, e[0]), _v(w, b1, e[0]), _v(w, e[2], e[0]), _v(-w, e[2], e[0]), out, PAINT, Color.WHITE)
@@ -1408,6 +1413,9 @@ func _far() -> void:
 	if s.has("cargo"):
 		_cargo_outside(false)
 		return
+	if s.has("rig"):
+		CarRigs.draw(self, false)
+		return
 	quad(_v(-wd, yd, s.s_glass), _v(wd, yd, s.s_glass), _v(roof_w, y1, s.s_back), _v(-roof_w, y1, s.s_back), Vector3(0, 0.3, 1), SOLID, GLASS)
 	if form_is("pickup"):
 		var f := bed_floor()
@@ -1428,7 +1436,7 @@ func _far() -> void:
 	if look.has("bar"):
 		var m := float(s.s_roof) + 0.42
 		box(-0.55, 0.0, high - 0.02, high + 0.13, m - 0.11, m + 0.11, GLOW, Color(0.50, 0.05, 0.05))
-		box(0.0, 0.55, high - 0.02, high + 0.13, m - 0.11, m + 0.11, GLOW, Color(0.06, 0.12, 0.50) if kind != "ambulance" else Color(0.50, 0.05, 0.05))
+		box(0.0, 0.55, high - 0.02, high + 0.13, m - 0.11, m + 0.11, GLOW, Color(0.06, 0.12, 0.50) if not kind in ["ambulance", "fire_brush"] else Color(0.50, 0.05, 0.05))
 	elif look.has("bubble") or look.has("sign"):
 		var m := float(s.s_roof) + 0.42
 		box(-0.11 if look.has("bubble") else -0.26, 0.11 if look.has("bubble") else 0.26, high - 0.02, high + 0.17, m - 0.09, m + 0.09, GLOW, Color(0.55, 0.05, 0.05) if look.has("bubble") else Color(0.80, 0.78, 0.66))
@@ -1675,7 +1683,7 @@ func _fairing() -> void:
 
 ## Under a truck: two long rails, the shaft, the axles.
 func _frame_rails() -> void:
-	var foot := float(s.cargo.floor) - 0.14
+	var foot := float(s.get("cargo", s.get("rig")).floor) - 0.14
 	var w := hw - 0.10
 	quad(_v(-w, low + 0.015, 0.02), _v(w, low + 0.015, 0.02), _v(w, low + 0.015, float(s.axle) - float(s.r) - 0.05), _v(-w, low + 0.015, float(s.axle) - float(s.r) - 0.05), Vector3.DOWN, SOLID, UNDER)
 	quad(_v(-w + 0.3, low + 0.015, float(s.axle) - float(s.r) - 0.05), _v(w - 0.3, low + 0.015, float(s.axle) - float(s.r) - 0.05), _v(w - 0.3, low + 0.015, float(s.axle) + float(s.r) + 0.05), _v(-w + 0.3, low + 0.015, float(s.axle) + float(s.r) + 0.05), Vector3.DOWN, SOLID, UNDER)

@@ -24,6 +24,9 @@ const CARGO := {
 	"u_howl": [0.45, 0.10, MOVING], "u_howl_big": [0.55, 0.08, MOVING], "penskunk": [0.60, 0.09, MOVING + ["flat_pack", "flat_pack", "carton", "carton"]],
 	"poomaster": [0.55, 0.10, ["hand_tools", "tool_case", "power_drill", "g_tools", "g_tools", "g_paint", "rope", "work_gloves", "trash_bags", "propane_tank", "drink_cooler", "socket_set", "g_oil"]],
 }
+## What is in the lockers of fire engines: [thing, how often, at most how many].
+const ENGINE := [["fire_axe", 0.8, 2], ["pry_bar", 0.8, 2], ["fire_hose", 0.9, 5], ["air_pack", 0.7, 3], ["air_bottle", 0.7, 4], ["trauma_bag", 0.7, 2], ["fire_coat", 0.6, 3], ["fire_helmet", 0.6, 3], ["fire_boots", 0.4, 2],
+	["flashlight", 0.7, 2], ["rope", 0.8, 3], ["work_gloves", 0.6, 3], ["bandage_box", 0.6, 4], ["gas_can", 0.5, 1], ["bucket", 0.2, 1]]
 const MOST := 60                             ## things
 
 
@@ -36,6 +39,11 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if rng.randf() < 0.08:
 		c.glove.append(_part("bulb", rng))
 	if how == "new":
+		return
+	if String(c.kind).begins_with("fire_"):
+		for e: Array in ENGINE:
+			for _k in rng.randi_range(1, e[2]) if rng.randf() < float(e[1]) * (0.4 if how == "wreck" else 1.0) else 0:
+				_put(c.trunk, Items.make(e[0]), c.info().trunk)
 		return
 	if CARGO.has(c.kind):
 		_cargo(c, 0.4 if how == "wreck" else 1.0, rng)
@@ -186,6 +194,8 @@ static func key_place(c: Dictionary) -> int:
 		return 0                             # nobody goes down to the basement for them
 	if _any(n, ["nightstand", "bedside", "dresser", "drawer", "desk", "end table", "console", "entry cabinet", "hall tree", "front counter"]):
 		score = 3
+	elif _any(n, ["turnout gear"]):
+		score = 2                            # in somebody's coat
 	elif _any(n, ["cabinet", "closet", "wardrobe", "counter", "file"]):
 		score = 1
 	if score > 0 and (_any(room, ["bed", "foyer", "kitchen", "office", "living"]) or room == "vv_office"):

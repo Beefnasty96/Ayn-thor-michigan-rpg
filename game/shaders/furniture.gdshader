@@ -91,6 +91,7 @@ void fragment() {
 	else if (v_layer == 229 || v_layer == 231 || v_layer == 278 || v_layer == 282 || v_layer == TS_TACOS || v_layer == BQ_BURGERS || v_layer == BQ_GLASS) EMISSION = albedo * 0.6;      // slush and warm food (SB_SLUSH, SB_HOTCASE, CB_BURGERS, CB_POTATO, TS_TACOS, BQ_BURGERS), stained glass
 	else if (v_layer >= HP_VITALS && v_layer <= HP_GLASS) EMISSION = albedo;                       // monitors, X-rays, the chapel's window
 	else if (v_layer >= SC_SLIDE && v_layer <= SC_SCREENS) EMISSION = albedo;                      // smart boards, score boards, computers in schools
+	else if (v_layer >= FD_TURNOUT && v_layer <= FD_SCOPE) EMISSION = albedo;                    // the call board and the heat camera of fire stations
 	else if (v_layer >= PD_CCTV && v_layer <= PD_SIM) EMISSION = albedo;                         // cameras, maps, the board of the cell doors
 	EMISSION = mix(EMISSION, albedo, v_glow);
 	ROUGHNESS = v_skin.z;

@@ -107,6 +107,8 @@ func _tiles_come_and_go() -> void:
 			ids.append(item.id)
 			if not records.has(item.id):
 				_add(item.id, item.kind, item.look, item.how, item.get("home", ""), world_of(k, item.at), item.yaw)
+				if item.has("floor"):
+					records[item.id]["floor"] = item.floor           # it stands in a building
 		_tiles[k] = ids
 	# Those whose ground wasn't there yet: again from time to time.
 	_again -= 1
@@ -201,6 +203,10 @@ func _pose_some() -> void:
 
 ## False if the ground isn't there (yet), or the place is no good.
 func _stand(r: Dictionary) -> bool:
+	if r.has("floor") and not (r.state != null and r.state.touched):
+		r.basis = Basis(Vector3.UP, r.yaw)
+		r.y = float(r.floor)
+		return true
 	var s := CarCatalog.shape(r.kind)
 	var f := Vector2(-sin(r.yaw), cos(r.yaw))
 	var side := Vector2(f.y, -f.x)
@@ -469,14 +475,15 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 	var out := []
 	s.touched = true
 	r.erase("shown")
-	if sh.has("cargo") and from_front > float(sh.get("cab", sh.cargo.from)):
+	var room: Dictionary = sh.get("cargo", sh.get("rig", {}))
+	if not room.is_empty() and from_front > float(sh.get("cab", room.from)):
 		# The walls of the back take it, or what is under and behind them.
 		if from_front > float(sh.long) - 0.15:
-			if p.y < float(sh.cargo.floor) + 0.55 and absf(p.x) > float(sh.wide) * 0.5 - 0.36:
+			if p.y < float(room.floor) + (0.55 if sh.has("cargo") else 1.7) and absf(p.x) > float(sh.wide) * 0.5 - 0.36:
 				out = s.hurt("tail_" + side, 100.0)
 			else:
 				s.hurt("trunk", 3.0 * hard)
-		elif p.y < float(sh.cargo.floor) - 0.1:
+		elif p.y < float(room.floor) - 0.1:
 			if Vector2(from_front - float(sh.axle) - float(sh.base), p.y - float(sh.r)).length() < float(sh.r):
 				out = s.hurt("tire_r" + side, 100.0 * hard)
 			else:

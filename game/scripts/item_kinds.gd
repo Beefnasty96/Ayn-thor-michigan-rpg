@@ -406,6 +406,7 @@ const ALL := {
 	"fire_coat": {"n": "Firefighter's coat", "lb": 7.0},
 	"fire_boots": {"n": "Firefighter's boots", "lb": 6.0},
 	"fire_helmet": {"n": "Firefighter's helmet", "lb": 3.0},
+	"air_pack": {"n": "Firefighter's air pack", "lb": 25.0}, "air_bottle": {"n": "Bottle of air", "lb": 12.0}, "fire_hose": {"n": "Fire hose", "lb": 28.0}, "extinguisher": {"n": "Fire extinguisher", "lb": 17.0}, "trauma_bag": {"n": "Trauma bag", "lb": 11.0},
 	"evidence_box": {"n": "Box of evidence", "lb": 8.0},
 	"evidence_item": {"n": "Piece of evidence", "lb": 4.0},
 	"school_book": {"n": "School book", "lb": 1.6},

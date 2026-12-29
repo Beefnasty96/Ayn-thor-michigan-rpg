@@ -199,7 +199,7 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	else:
 		for d: Dictionary in doors:
 			var w: Dictionary = walls[int(d.q)]
-			var s := fit_door(w, float(d.s)) if not d.has("back") else float(d.s)
+			var s := fit_door(w, float(d.s)) if not (d.has("back") or d.has("stay")) else float(d.s)
 			if d.has("pair"):
 				s = fit_pair(w, float(d.pair), float(d.off))
 			var moved := InteriorBuilder._door_at(ring, area, d.q, s, floor0, t, InteriorBuilder.door_w(d))

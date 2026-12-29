@@ -6,7 +6,7 @@ extends RefCounted
 enum { STANDARD, HEAVY, SPORT }              ## parts only fit cars of the same class
 const CLASSES := ["standard", "heavy-duty", "sport"]
 
-const FLEET := ["police", "trooper", "sheriff", "ambulance"]                 ## looked after at somebody else's cost
+const FLEET := ["police", "trooper", "sheriff", "ambulance", "fire_pumper", "fire_ladder", "fire_tanker", "fire_rescue", "fire_brush"]                 ## looked after at somebody else's cost
 const BASIC := ["fiasco", "crapalier", "peon", "taxi", "upset", "silveradont_wt", "u_howl", "u_howl_big", "penskunk"]      ## nobody ever spent much on these
 
 const MPH := 0.44704
@@ -112,9 +112,24 @@ const SHAPES := {
 		"s_cowl": 1.14, "s_roof": 2.00, "s_back": 3.08, "s_glass": 3.74, "s_door": [1.36, 2.36, 3.26], "seat": [2.14, 0.45]},
 	"long_nose": {"form": "sedan", "long": 4.49, "wide": 1.92, "high": 1.19, "low": 0.14, "axle": 0.95, "base": 2.443, "r": 0.335, "nose": 0.58, "cowl": 0.86, "deck": 0.92, "tail": 0.88,
 		"s_cowl": 1.90, "s_roof": 2.48, "s_back": 2.96, "s_glass": 3.86, "s_door": [2.00, 3.00], "seat": [2.82, 0.33]},
+	# --- fire engines: `rig` is what they have behind the cab, see CarRigs
+	"fire_engine": {"form": "truck", "like": "pickup", "long": 8.90, "wide": 2.50, "high": 2.96, "low": 0.50, "axle": 2.30, "base": 4.62, "r": 0.50, "nose": 1.42, "cowl": 1.52, "deck": 1.52, "tail": 1.50,
+		"s_cowl": 0.34, "s_roof": 0.60, "s_back": 3.46, "s_glass": 3.52, "s_door": [0.72, 1.80, 3.10], "seat": [1.42, 1.12], "square": true, "head": 2.66, "cab": 3.55, "cab_wide": 2.40,
+		"rig": {"from": 3.63, "foot": 0.62, "top": 2.22, "floor": 0.80}},
+	"fire_ladder": {"form": "truck", "like": "pickup", "long": 11.30, "wide": 2.50, "high": 3.26, "low": 0.50, "axle": 2.30, "base": 5.70, "r": 0.50, "nose": 1.42, "cowl": 1.52, "deck": 1.52, "tail": 1.50,
+		"s_cowl": 0.34, "s_roof": 0.60, "s_back": 3.46, "s_glass": 3.52, "s_door": [0.72, 1.80, 3.10], "seat": [1.42, 1.12], "square": true, "head": 2.60, "cab": 3.55, "cab_wide": 2.40,
+		"rig": {"from": 3.63, "foot": 0.62, "top": 1.98, "floor": 0.80, "tandem": 1.30}},
+	"fire_tank": {"form": "truck", "like": "pickup", "long": 8.70, "wide": 2.46, "high": 2.84, "low": 0.56, "axle": 1.06, "base": 4.90, "r": 0.48, "nose": 1.40, "cowl": 1.58, "deck": 1.59, "tail": 1.56,
+		"s_cowl": 1.66, "s_roof": 2.20, "s_back": 3.04, "s_glass": 3.10, "s_door": [1.76, 2.88], "seat": [2.56, 1.16], "square": true, "head": 2.44, "cab": 3.14, "cab_wide": 2.22,
+		"rig": {"from": 3.24, "foot": 0.86, "top": 2.70, "floor": 0.90, "tandem": 1.24}},
+	"fire_box": {"form": "truck", "like": "pickup", "long": 7.10, "wide": 2.40, "high": 2.90, "low": 0.52, "axle": 1.02, "base": 4.10, "r": 0.43, "nose": 1.36, "cowl": 1.54, "deck": 1.55, "tail": 1.52,
+		"s_cowl": 1.62, "s_roof": 2.16, "s_back": 3.00, "s_glass": 3.06, "s_door": [1.72, 2.84], "seat": [2.52, 1.12], "square": true, "head": 2.36, "cab": 3.10, "cab_wide": 2.20,
+		"rig": {"from": 3.18, "foot": 0.60, "top": 2.60, "floor": 0.80}},
 	"small_van": {"form": "wagon", "long": 4.82, "wide": 1.97, "high": 1.90, "low": 0.30, "axle": 0.80, "base": 2.824, "r": 0.35, "nose": 0.92, "cowl": 1.16, "deck": 1.17, "tail": 1.06,
 		"s_cowl": 1.08, "s_roof": 1.70, "s_back": 4.64, "s_glass": 4.76, "s_door": [1.24, 2.26, 3.34], "seat": [2.04, 0.84], "square": true},
 }
+
+const ENGINES := ["engine_red", "lime", "engine_white", "engine_dark"]      ## in this order, see Firehouse.paint()
 
 ## All kinds. mass kg with the driver, hp, top mph, tank gallons, mpg, trunk / glove pounds, cyl cylinders, rough = how well
 ## it does off the road, driven "f" "r" "4". `wild` the colors it comes in (names in COLORS), `look` see CarMaker, `lot` how
@@ -203,6 +218,17 @@ const ALL := {
 		"wild": ["brown"], "look": {"words": "UPSet"}, "lot": [0, 0, 0, 2]},
 	"fedup": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 5000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r",
 		"wild": ["white"], "look": {"stripe": "plum", "words": "FedUp"}, "lot": [0, 0, 0, 2]},
+	# --- in fire stations (Firehouse) and before them. Loads and weights of real ones, with the water in their tanks
+	"fire_pumper": {"n": "Fierce Enforcer Pumper", "shape": "fire_engine", "class": HEAVY, "mass": 14500, "hp": 450, "top": 68, "tank": 65.0, "mpg": 5, "trunk": 2400, "glove": 14, "seats": 6, "cyl": 6, "rough": 0.50, "driven": "r",
+		"wild": ENGINES, "look": {"chrome": true, "stripe": "white", "steps": true, "eyes": "stacked"}, "lot": [0, 0, 0, 0.25]},
+	"fire_ladder": {"n": "Flee-One Ladder Truck", "shape": "fire_ladder", "class": HEAVY, "mass": 24000, "hp": 500, "top": 64, "tank": 65.0, "mpg": 4, "trunk": 2600, "glove": 14, "seats": 6, "cyl": 6, "rough": 0.44, "driven": "r",
+		"wild": ENGINES, "look": {"chrome": true, "stripe": "white", "steps": true, "eyes": "stacked"}, "lot": [0, 0, 0, 0]},
+	"fire_tanker": {"n": "Freightloser Water Tanker", "shape": "fire_tank", "class": HEAVY, "mass": 19000, "hp": 390, "top": 65, "tank": 60.0, "mpg": 5, "trunk": 1100, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+		"wild": ENGINES, "look": {"chrome": true, "stripe": "white"}, "lot": [0, 0, 0, 0]},
+	"fire_rescue": {"n": "Fjord F-Minus 550 Rescue", "shape": "fire_box", "class": HEAVY, "mass": 7300, "hp": 325, "top": 76, "tank": 40.0, "mpg": 8, "trunk": 3800, "glove": 14, "seats": 2, "cyl": 8, "rough": 0.58, "driven": "r",
+		"wild": ENGINES, "look": {"chrome": true, "stripe": "white"}, "lot": [0, 0, 0, 0]},
+	"fire_brush": {"n": "Fjord F-Minus Brush Truck", "shape": "big_pickup", "class": HEAVY, "mass": 3900, "hp": 325, "top": 92, "tank": 34.0, "mpg": 11, "trunk": 900, "glove": 12, "seats": 3, "cyl": 8, "rough": 0.95, "driven": "4",
+		"wild": ENGINES, "look": {"bar": true, "stripe": "white", "push": true, "flares": true, "skid": true, "words": "FIRE"}, "lot": [0, 0, 0, 0]},
 	# --- to move a household in, or into: sizes, weights and loads of the real ones
 	"u_howl": {"n": "U-Howl 15 Foot Moving Truck", "shape": "moving_truck", "class": HEAVY, "mass": 3760, "hp": 305, "top": 80, "tank": 40.0, "mpg": 10, "trunk": 6385, "glove": 12, "seats": 2, "cyl": 8, "rough": 0.52, "driven": "r",
 		"wild": ["white"], "look": {"two": "orange"}, "lot": [0.7, 0.8, 0.4, 2]},
@@ -231,9 +257,10 @@ const COLORS := {
 	"green": Color(0.15, 0.29, 0.21), "teal": Color(0.14, 0.42, 0.42), "sky": Color(0.42, 0.57, 0.68), "blue": Color(0.17, 0.29, 0.52),
 	"navy": Color(0.13, 0.17, 0.30), "plum": Color(0.35, 0.18, 0.42), "orange": Color(0.78, 0.34, 0.10), "brown": Color(0.29, 0.19, 0.12),
 	"trooper": Color(0.12, 0.27, 0.58), "taxi": Color(0.84, 0.60, 0.08),
+	"engine_red": Color(0.60, 0.09, 0.08), "lime": Color(0.66, 0.70, 0.12), "engine_white": Color(0.80, 0.79, 0.75), "engine_dark": Color(0.40, 0.07, 0.09),
 	"skunk": Color(0.86, 0.70, 0.10), "slate": Color(0.15, 0.20, 0.25),
 }
-const SAID := {"trooper": "blue", "taxi": "yellow", "sky": "light blue", "navy": "dark blue", "skunk": "yellow", "slate": "dark gray"}
+const SAID := {"engine_red": "red", "lime": "lime green", "engine_white": "white", "engine_dark": "dark red", "trooper": "blue", "taxi": "yellow", "sky": "light blue", "navy": "dark blue", "skunk": "yellow", "slate": "dark gray"}
 
 
 static func shape(kind: String) -> Dictionary:
@@ -287,7 +314,7 @@ static func paint(kind: String, look: int) -> Color:
 static func title(kind: String, look: int) -> String:
 	var list: Array = ALL[kind].wild
 	var c: String = list[posmod(look, list.size())]
-	return "%s %s" % [String(SAID.get(c, c)).capitalize().replace("Light Blue", "Light blue").replace("Dark Blue", "Dark blue").replace("Dark Gray", "Dark gray"), ALL[kind].n]
+	return "%s %s" % [String(SAID.get(c, c)).capitalize().replace("Light Blue", "Light blue").replace("Dark Blue", "Dark blue").replace("Dark Gray", "Dark gray").replace("Dark Red", "Dark red").replace("Lime Green", "Lime green"), ALL[kind].n]
 
 
 ## A kind for a place: 0 a house in town, 1 the suburbs, 2 the country, 3 the open road. r from 0 to 1.

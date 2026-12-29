@@ -1149,7 +1149,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if wing:
 		upper_kind = kind
 		style = Hospital.style(b, region, absf(area))
-		upper_style = style
+		upper_style = Hospital.style(b, region, absf(area), 1)
 	var layout := {}
 	var stair := {}
 	if down > 0.0:
@@ -1164,6 +1164,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	for lay: Dictionary in [b.get("vv", {}).get("lay", {})] + units.map(func(u): return u.get("lay", {})):
 		if not lay.is_empty():
 			planner.no_stairs.append(Vulvalean.for_cars(lay, fr))
+	if plan.has("engines"):
+		planner.no_stairs.append_array(Firehouse.lanes(plan, fr))
 	if not stair.is_empty() and planner.no_stairs.any(func(o): return o.intersects(stair.room)):
 		stair = {}
 		layout = {}
@@ -1531,6 +1533,9 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 				if is_hosp:
 					homes[-1]["use"] = m.role
 					homes[-1]["hosp"] = plan.hosp
+					if m.role == "fs_bay":
+						homes[-1]["lanes"] = Firehouse.lanes(plan, fr)
+						homes[-1]["over"] = nfl > 1
 				if is_shop:
 					homes[-1]["vv"] = Vulvalean.brief(shop, shop.lay if units.is_empty() else units[int(m.unit)].lay, fr)
 				if is_mcf:
