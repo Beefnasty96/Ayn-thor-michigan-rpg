@@ -21,7 +21,7 @@ const GARAGE := {"reference": 6.0, "sports": 3.0, "nature": 2.0, "": 1.0}
 const LESSONS_AT := [
 	[["toolbox", "tool cart", "tool chest", "workbench", "mechanic", "parts"], [], 0.012, {"mechanics": 8.0, "axe": 1.0, "": 0.1}],
 	[[], ["vv_", "garage", "shed", "cl_workshop", "dl_service", "dl_parts"], 0.008, {"mechanics": 5.0, "axe": 2.0, "long_blunt": 1.0, "": 0.2}],
-	[["gun", "ammo"], ["gp_", "gs_"], 0.020, {"aiming": 5.0, "reloading": 5.0, "": 0.0}],
+	[["gun", "ammo"], ["gp_", "gs_"], 0.020, {"aiming": 5.0, "reloading": 5.0, "fishing": 2.0, "": 0.0}],
 	[[], ["pd_", "mb_", "bk_"], 0.022, {"aiming": 2.0, "reloading": 2.0, "first_aid": 2.0, "fitness": 1.0, "strength": 1.0, "long_blunt": 1.0, "": 0.5}],
 	[[], ["hp_"], 0.010, {"first_aid": 9.0, "": 0.1}],
 	[[], ["fs_"], 0.025, {"axe": 4.0, "first_aid": 4.0, "fitness": 2.0, "": 0.3}],

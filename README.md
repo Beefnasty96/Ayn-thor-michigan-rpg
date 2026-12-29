@@ -146,7 +146,10 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Zoom of a scope, while aiming | D-pad up / down | G / H |
 | Shove a zombie away; stomp on one that lies in front of you | L1 (RT too with empty hands) | Q (left click) |
 | See the zombies' bones and what is damaged | hold D-pad left | X |
-| Each gun you carry / fire axe / shovel / pry bar / pickaxe / empty hands | D-pad right | 1 |
+| Each gun you carry / fire axe / shovel / pry bar / pickaxe / fishing rod / empty hands | D-pad right | 1 |
+| Fishing: cast (hold for farther), set the hook, reel, keep the fish | RT | left mouse |
+| Fishing: give line, bring the hook in without a fish | LT | right mouse |
+| Fishing: other bait or lure, let the fish go | B | R |
 | Flashlight on / off (on foot; the light on a gun in your hands, if it has one) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
 | Climb out of a hole you dug | A at its side | Space |
@@ -399,6 +402,24 @@ Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--a
 
 Automated checks: `godot --headless --fixed-fps 60 --path game -- --radius=1 --far=0 --at=-85.5935,44.7755 --boats=motor` (drives all 8), `--boats=motorcare` (engine, wear, leaks, repairs, running
 aground), `--boats=motortow [--which=ramp]`, `--boats=motorkept` (saving), `--boats=motorscan --at=-83.48,42.538` (what stands where); pictures `--boats=motorviews --what=pontoon,dock,house,tow,window`. See `motor_test.gd`.
+
+## Fishing
+
+* **156 real fish of Michigan** (`fish_list.gd`), from the emerald shiner to the lake sturgeon, each with its own look, usual length, state record, and the waters, depths and baits it
+  likes. Lake Superior, Lake Michigan, Lake Huron, Lake Erie, Lake St. Clair, inland lakes, ponds, rivers and streams all have others; so do the north, the south and the Upper Peninsula. A **few more nobody believes in**: about one bite in 300 where one of them lives.
+* **No two are alike**: length and weight are drawn for each fish and fit together as in real life. **Stars** go by length: one below the middle of what is usual
+  for its kind, two above it, three for a trophy beyond it (about 9 in 100). The card shows the state record and your own best.
+* **How**: D-pad right takes the best rod you carry, also in a boat. Hold RT and let go to cast. Worms, minnows, crickets, bread and the like lie still until something bites; lures have to
+  be reeled in, jigs and rubber worms by jerks. When it bites, RT sets the hook. Then reel with RT, but not while it runs, or the line snaps and takes the hook or lure with it; LT gives line. RT keeps the fish, B lets it go. LT brings the hook back.
+* **Rods** (6): cane pole, kids' rod, spinning rod, baitcasting rod, fly rod, trolling rod. They differ in how far they cast and how much their line holds; braided line holds 60 % more. R3 on a spool of line fills a rod whose line has snapped too often.
+  **Tackle**: hooks, sinkers (deep water), bobber (more time to react), seven lures, landing net. **Four tackle boxes** hold it all, and what lies in them is used from there.
+* You start with a cane pole and a small tray with hooks, a bobber and worms. The rest is in garages, sheds, tents, campers, trunks, boats, sporting goods shelves and on dead anglers; gas stations sell worms, and digging in grass turns some up.
+* **Eating**: fish are raw food that spoils in five hours. A knife cuts bigger ones into fillets; fried or baked they are safe. Fish up to 6 inches are bait. The skill **Fishing** casts farther, holds more and finds bigger ones.
+
+Code: `fish.gd` (who lives where, sizes), `tackle.gd` (things), `player_rod.gd` (cast, bite, fight), `fishing_hud.gd`, `fish_model.gd` and `tackle_models.gd` (models). A new fish is one line in `fish_list.gd`.
+
+**Check:** `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0 --fish=rules`; `-- --radius=1 --far=0 --fish=1 --at=-85.5935,44.7755` (fishes from the shore and from a boat).
+Pictures: `--fish=sheet` or `--radius=1 --fish=views --at=-85.5935,44.7755` with `--shot=out.png`, without `--headless`.
 
 ## People and zombies
 
@@ -1514,7 +1535,7 @@ Survivors get bored and sad, and reading, cooking and a few other things help.
   it slows the hands (bandaging, reloading, digging, eating), later the arms get weaker and breath comes back more slowly. It never kills.
 * Both have a sign at the top right and a bar on the page Health. Everybody new starts fresh.
 * **What helps:** reading; cooking a dish (another one does more than the same again); hot meals and sweets; a fight, against boredom; a night's sleep, a little.
-* **570 titles** (`tools/books/*.txt`): 125 hardcovers, 123 paperbacks, 36 picture books, 40 magazines, 139 issues of 32 comic series, 63 old newspapers and 44 skill books, each with a cover and
+* **574 titles** (`tools/books/*.txt`): 125 hardcovers, 123 paperbacks, 36 picture books, 40 magazines, 139 issues of 32 comic series, 63 old newspapers and 48 skill books, each with a cover and
   a line about it, and numbers of its own. The lists show them: "Boredom -35, sadness -18". Some are dull, and tearjerkers make you sadder.
 * **Reading** (`book_reader.gd`). R3 (F) on a book in the lists. The world goes on, and who is hurt drops the book. A comic takes a minute and a half, a novel
   five to ten minutes. The effect comes page by page, and the page is remembered. A second time gives 40 %, after that 15 %.
