@@ -129,6 +129,8 @@ static func build(rooms: Array, gone := {}, less := {}, robbed := false) -> Dict
 			_push_in(maker, h.s, ends, one, loose)
 			for n in range(one, maker.containers.size()):
 				maker.containers[n]["room"] = p.place if p.get("place") is String else e.get("use", h.s.role)
+				if e.has("bedroom") or e.has("spare"):
+					maker.containers[n]["whose"] = e.get("bedroom", e.get("spare", ""))
 		for n in range(first, maker.containers.size()):
 			maker.containers[n]["key"] = "%d_%d_%d" % [e.k, h.s.id, n - first]    # the same every time the room is built
 		if maker.sack != null:
@@ -178,6 +180,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
+	if String(e.get("use", "")).begins_with("lb_"):
+		return LibraryFurnish.new()
 	if String(e.get("use", "")).begins_with("mb_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Military.SET:
 		return MilitaryFurnish.new()
 	if String(e.get("use", "")).begins_with("fs_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Firehouse.SET:

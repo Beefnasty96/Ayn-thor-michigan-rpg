@@ -1,0 +1,11 @@
+{"state":{"n":"Michigan","x":"The whole state, both halves of it.","w":2653,"h":2932,"at":[122948.0,864052.0],"m":262.0,"box":[135000.0,108000.0,806000.0,852000.0]},
+"west_up":{"n":"Western Upper Peninsula","x":"Ironwood to Marquette, and up the Keweenaw to Copper Harbor.","w":2815,"h":2163,"at":[144848.0,797152.0],"m":112.0,"box":[150000.0,560000.0,455000.0,792000.0]},
+"east_up":{"n":"Eastern Upper Peninsula","x":"Escanaba to the Soo, and the bridge.","w":2994,"h":1851,"at":[414848.0,717152.0],"m":112.0,"box":[420000.0,515000.0,745000.0,712000.0]},
+"northwest":{"n":"Northwest Lower Michigan","x":"Traverse City, Petoskey, Cadillac, the big dunes.","w":2511,"h":2580,"at":[428044.0,615956.0],"m":86.0,"box":[432000.0,398000.0,640000.0,612000.0]},
+"northeast":{"n":"Northeast Lower Michigan","x":"Alpena, Gaylord, Grayling, the sunrise side.","w":2418,"h":2732,"at":[586044.0,615956.0],"m":86.0,"box":[590000.0,385000.0,790000.0,612000.0]},
+"west":{"n":"West Michigan","x":"Grand Rapids, Muskegon, Ludington, Big Rapids.","w":2592,"h":2567,"at":[408320.0,427680.0],"m":80.0,"box":[412000.0,226000.0,612000.0,424000.0]},
+"thumb":{"n":"Mid-Michigan and the Thumb","x":"Lansing, Flint, Saginaw, and all that sugar beet.","w":2711,"h":2449,"at":[586136.0,423864.0],"m":84.0,"box":[590000.0,222000.0,810000.0,420000.0]},
+"southwest":{"n":"Southwest Michigan","x":"Kalamazoo, Battle Creek, St. Joseph, Jackson's edge.","w":2714,"h":1824,"at":[406228.0,265772.0],"m":82.0,"box":[410000.0,120000.0,625000.0,262000.0]},
+"southeast":{"n":"Southeast Michigan","x":"Ann Arbor, Jackson, Monroe, Port Huron and the big one.","w":2642,"h":2217,"at":[594320.0,293680.0],"m":80.0,"box":[598000.0,120000.0,802000.0,290000.0]},
+"detroit":{"n":"Metro Detroit","x":"Every freeway, and which way it was moving.","w":2739,"h":2563,"at":[690436.0,255564.0],"m":34.0,"box":[692000.0,170000.0,782000.0,254000.0]},
+"trails":{"n":"Michigan Outdoors","x":"Campgrounds and lighthouses of both peninsulas.","w":2653,"h":2932,"at":[122948.0,864052.0],"m":262.0,"box":[135000.0,108000.0,806000.0,852000.0]}}

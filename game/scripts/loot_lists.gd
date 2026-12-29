@@ -6,7 +6,7 @@ extends HBoxContainer
 ## As in Project Zomboid each side can be one of several places: on the left what lies around and every piece of furniture, box and
 ## bag within reach, on the right what the player carries and each bag among it. LT goes to the next place of the side one is on.
 ## R3 puts the picked thing on: a pack on the back, a long weapon across the back, a small one on the belt (Carry.put_on()), or takes
-## it off again. A lamp it switches on, a tent, a cot or a sleeping bag goes into the arms to be set up (Gear). What is worn is at the top of what they carry. With food it opens, eats or drinks it (Eater).
+## it off again. A lamp it switches on, a tent, a cot or a sleeping bag goes into the arms to be set up (Gear). What is worn is at the top of what they carry. With food it opens, eats or drinks it (Eater), with a book it reads (BookReader), a map it unfolds (MapReader).
 
 signal moved                         ## something changed hands
 signal refused(why: String)
@@ -88,7 +88,7 @@ func set_rows(n: int) -> void:
 ## What to press for what. With food picked R3 is for that.
 func hint(pad: bool) -> String:
 	var g := picked()
-	var food := "" if g.is_empty() or g.all.is_empty() else Foods.verb(g.all[-1])
+	var food := "" if g.is_empty() or g.all.is_empty() else "Read" if Books.is_a(g.all[-1]) else "Go through them" if Books.pile(g.all[-1]) else "Unfold it" if PaperMaps.is_a(g.all[-1]) else Foods.verb(g.all[-1])
 	if food == "" and not g.is_empty() and not g.all.is_empty():
 		food = "Take one" if Medicine.swallows(g.all[-1].id) else Gear.does(g.all[-1])
 		if food == "":
@@ -111,6 +111,12 @@ func _about() -> String:
 	var g := picked()
 	if not g.is_empty() and not g.all.is_empty() and Cooking.is_pot(g.all[-1].id):
 		return ItemKinds.about_pot(g.all[-1].id) + ("  In it: %s." % Cooking.says(g.all[-1]) if not Cooking.empty(g.all[-1]) else "")
+	if not g.is_empty() and not g.all.is_empty() and Books.is_a(g.all[-1]):
+		return Books.about(g.all[-1])
+	if not g.is_empty() and not g.all.is_empty() and PaperMaps.is_a(g.all[-1]):
+		return PaperMaps.about(g.all[-1], carry.every())
+	if not g.is_empty() and not g.all.is_empty() and PaperMaps.writes(g.all[-1].id):
+		return "%s: for writing on maps." % Items.title(g.all[-1])
 	if not g.is_empty() and not g.all.is_empty() and ItemKinds.ABOUT.has(g.all[-1].id):
 		return "%s: %s" % [Items.title(g.all[-1]), ItemKinds.ABOUT[g.all[-1].id]]
 	if not g.is_empty() and not g.all.is_empty() and Medicine.is_supply(g.all[-1].id):
@@ -231,7 +237,7 @@ func _group(list: Array) -> Array:
 	for it: Dictionary in list:
 		var title := Items.title(it)
 		var note := Items.note(it)
-		var key := title + "|%d|" % Stars.of(it) + (note if not note.begins_with("x ") else "") + "|" + String(it.get("on", ""))
+		var key := title + "|%d|" % Stars.of(it) + ("%d|" % it.marks.hash() if it.has("marks") else "") + (note if not note.begins_with("x ") else "") + "|" + String(it.get("on", ""))
 		if not by.has(key):
 			by[key] = {"title": title, "note": note, "all": [], "q": Stars.of(it)}
 			out.append(by[key])
@@ -495,6 +501,17 @@ func wear() -> void:
 	if Medicine.is_supply(it.id):
 		refused.emit("Treat wounds on the health page: %s." % ("START" if not Input.get_connected_joypads().is_empty() else "K"))
 		return
+	if carry.reader != null and Books.is_a(it):
+		var why_not := carry.reader.read(it, self)
+		if why_not != "":
+			refused.emit(why_not)
+		return
+	if Books.pile(it):
+		_go_through(it)
+		return
+	if carry.maps != null and PaperMaps.is_a(it):
+		_unfold(it)
+		return
 	if Gear.lights(it.id):
 		var no := Gear.switch(it)
 		if no != "":
@@ -557,6 +574,28 @@ func _eat(it: Dictionary) -> void:
 		why = carry.eater.use(it, from, self)
 	if why != "":
 		refused.emit(why)
+
+
+## A map is opened in the hands: what somebody writes on it goes where they go.
+func _unfold(it: Dictionary) -> void:
+	var from := _spot(side)
+	if not carry.every().any(func(o): return is_same(o, it)):
+		it = _pass(it, spots[1][0]) if not from.same(spots[1][0]) else it
+		if it.is_empty():
+			return
+		_after()
+		_pick(it)
+	var why := carry.maps.open(it, self)
+	if why != "":
+		refused.emit(why)
+
+
+## A handful of books becomes the single ones, where it is.
+func _go_through(it: Dictionary) -> void:
+	var from := _spot(side)
+	for b: Dictionary in Books.open_pile(from.give(it)):
+		from.add(b)
+	_after()
 
 
 ## Marks a thing the player carries.

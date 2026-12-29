@@ -26,7 +26,7 @@ from make_furniture_textures import BRIGHT, N, SIZE, SOBER, _font, _goods, _shad
 from make_textures import Tex
 from print_kit import CREAM, INK, PAPER, board, fade, fit, glow, image, letters, mural, plain, poster, rays, third, tube, turn
 
-GRID, ROWS = 8, 25          # ROWS as in weed_color.jpg.import (slices/vertical)
+GRID, ROWS = 8, 26          # ROWS as in weed_color.jpg.import (slices/vertical)
 ROOT = mf.ROOT
 
 FIRE, FLAME, SPARK = (226, 52, 22), (250, 128, 22), (255, 214, 60)          # 420 Blaze It
@@ -686,6 +686,17 @@ JOBS = [
     ("GLOW_PINK", plain((255, 120, 240)), .8, 1, .3), ("GLOW_GREEN", plain((120, 255, 130)), .8, 1, .3), ("GLOW_FIRE", plain((255, 150, 50)), .8, 1, .3),
 ]
 JOBS += gun_pawn_prints.JOBS
+
+
+def book_covers(path):
+    """The small covers of books and comics, as tools/make_books.py wrote them."""
+    def fn(t):
+        im = Image.open(path).convert("RGB").resize(t.c.shape[1::-1], Image.LANCZOS)
+        t.c[:] = np.asarray(im, float) / 255
+    return fn
+
+
+JOBS += [(f"BOOKS_{k}", book_covers(p), 0, 0, .55) for k, p in enumerate(sorted((Path(__file__).parent / "books").glob("small_*.png")))]
 
 
 def draw(k):

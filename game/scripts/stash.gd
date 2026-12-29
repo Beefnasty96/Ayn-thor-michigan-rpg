@@ -37,11 +37,14 @@ func of(c: Dictionary) -> Array:
 	if not contents.has(key):
 		contents[key] = CarLoot.in_container(c)
 		FoodLoot.put_in(c, contents[key])
+		BookLoot.put_in(c, contents[key])
+		BookLoot.papers(c, contents[key])
 		GearLoot.put_in(c, contents[key])
 		MedLoot.put_in(c, contents[key])
 		SewLoot.put_in(c, contents[key])
 		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
+		Books.name_all(contents[key], hash(String(key) + "/titles"), BookLoot.likes(c))
 		Stars.give(contents[key], key, luck_of(c))
 	_keys(c, contents[key])
 	return contents[key]
@@ -87,7 +90,7 @@ func _stock(c: Dictionary, list: Array) -> void:
 		if g.get("also", false):
 			continue
 		for _k in int(g.n):
-			var id := ItemKinds.one_of(g.k, rng)
+			var id := BookLoot.instead(c, ItemKinds.one_of(g.k, rng), list.size())
 			var it := Items.make(id, {"v": rng.randi() % 8})
 			SewLoot.fill(it, luck)
 			if id in Medicine.KITS:
@@ -114,7 +117,7 @@ func changed(c: Dictionary) -> void:
 		var kind: String = Items.info(it.id).get("shelf", "")
 		if not full[c.key].has(kind):
 			for k: String in full[c.key]:
-				if ItemKinds.in_row(k, it.id):
+				if ItemKinds.in_row(k, it.id) or Books.is_a(it) and k in Books.ROWS:
 					kind = k
 					break
 		have[kind] = int(have.get(kind, 0)) + int(it.get("n", 1))

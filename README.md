@@ -106,6 +106,8 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | ... with clothes, towels or a comforter picked: cut them up into cloth (scissors or a knife) | R3 | F |
 | ... with painkillers, antibiotics or sleeping pills picked: take one | R3 | F |
 | ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
+| ... with a book, magazine, comic or newspaper picked: read it / put it away | R3 / B | F / Esc |
+| ... with a paper map picked: unfold it, to look at and write on | R3 / B | F / Esc |
 | Cook on the stove or fire you look at, light a bundle of firewood, use a generator | B | R |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
 | The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
@@ -1433,6 +1435,53 @@ hand and taken off again. In a kitchen everything goes five times faster than in
 
 Automated checks (`cook_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--cook=rules` or `--cook=1`.
 Pictures: `--cook=sheet` or `--cook=views [--only=kitchen|camp]` with `--shot=out.png`, without `--headless`.
+
+## Boredom, sadness and things to read
+
+Survivors get bored and sad, and reading, cooking and a few other things help.
+
+![Front pages](docs/screenshots/books/newspapers.jpg)
+![Skill books](docs/screenshots/books/skill-books.jpg)
+
+* **Boredom** (`mood.gd`) grows from doing nothing: a little bored after 20 minutes, bored to tears after an hour and a half. On the move, in a vehicle or at
+  the stove it takes three times as long. The bored learn up to 30 % less from what they do.
+* **Sadness** comes more slowly, up to three times faster to those who are bored, hungry or badly hurt; wounds add to it at once. From "Sad" on
+  it slows the hands (bandaging, reloading, digging, eating), later the arms get weaker and breath comes back more slowly. It never kills.
+* Both have a sign at the top right and a bar on the page Health. Everybody new starts fresh.
+* **What helps:** reading; cooking a dish (another one does more than the same again); hot meals and sweets; a fight, against boredom; a night's sleep, a little.
+* **570 titles** (`tools/books/*.txt`): 125 hardcovers, 123 paperbacks, 36 picture books, 40 magazines, 139 issues of 32 comic series, 63 old newspapers and 44 skill books, each with a cover and
+  a line about it, and numbers of its own. The lists show them: "Boredom -35, sadness -18". Some are dull, and tearjerkers make you sadder.
+* **Reading** (`book_reader.gd`). R3 (F) on a book in the lists. The world goes on, and who is hurt drops the book. A comic takes a minute and a half, a novel
+  five to ten minutes. The effect comes page by page, and the page is remembered. A second time gives 40 %, after that 15 %.
+* **Where** (`book_loot.gd`): every row of books and magazines in homes, offices, schools and stores, nightstands, children's rooms (comics and picture books),
+  school lockers, basement boxes (now and then a whole comic collection), bunkers and cars. Homes have favorite genres, kitchens have cookbooks,
+  lawyers law books. Public libraries (`library_furnish.gd`) have real shelves now.
+* **Old newspapers.** 63 issues of 16 papers, from the Marquette Mining Churnal to The Detroit Free Dress, each with a front page and its stories. They lie on coffee tables
+  and in recycling bins, desks, waiting rooms, trunks and boxes in the attic, mostly the paper of the town one is in. The issues of the last October tell how it all began.
+* **Skill books** are rare: about 4 in 100 homes have one. Toolboxes and garages may have one about cars, hospitals about first aid, gun stores about shooting, kitchens about
+  cooking, libraries any. Two to four for each of the 11 skills, and four about sewing that wait for that skill: volume 1 for levels 0 to 2, volume 2 for 2 to 5, volume 3 for 5 to 9. Read to the end (7 to 15 minutes, in as
+  many sittings as you like) it raises the skill by one level, once. A volume that is too hard yet can't be read. A new one is one line in `tools/books/skills.txt`,
+  and one for a skill the game doesn't have yet stays out of the world until `Skills.LIST` has it.
+* **A new title** is one line in `tools/books/`. Then run `python3 tools/make_books.py` and `python3 tools/make_weed_textures.py` (the small covers that lie about in the world).
+
+Automated checks (`mood_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--mood=rules`, `--mood=1`, `--mood=maps` or `--mood=library --at=-85.609019,44.758476`.
+Pictures: `--mood=sheet`, `--mood=views` or `--mood=library` with `--shot=out.png`, without `--headless`.
+
+## Paper maps to write on
+
+![A marked map](docs/screenshots/books/map.jpg)
+![Writing on it](docs/screenshots/books/map-writing.jpg)
+
+* **11 maps** (`paper_maps.gd`): the whole state, nine regions, metro Detroit among them, and one of the campgrounds and lighthouses. Made from the same places and roads as the
+  world by `tools/paper_maps.py`. They are in one of five glove boxes, at gas stations, in desks, hotels, libraries and police stations, most often the state or the
+  region one is in. There is no arrow that says where you are.
+* **Writing** (`map_reader.gd`). R3 (F) on a map in the lists unfolds it. With something to write with among your things you can draw, put on signs (cross, circle, check, arrow, house, skull,
+  question mark, star) and write words. Pens (3 colors), pencils, crayons (8), markers (6) and highlighters (3) all look different, and a box or cup of them has all its colors.
+  Only pencil can be rubbed out. What you write stays on that one map, wherever you leave it, and is saved.
+* **Controls.** Left stick moves the hand, right stick the map, LT and RT zoom. A does it (hold it to draw), left and right choose the tool, up and down the pen, X takes back the last mark, B folds it up.
+  Mouse: left button, right button to move, wheel. Touch: one finger draws, two move and zoom.
+
+Automated check: `--mood=maps`. Pictures: `--mood=views --only=map --shot=out.png`.
 
 ## Moving furniture, and a truck as a base
 

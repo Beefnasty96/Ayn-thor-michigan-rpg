@@ -1,0 +1,38 @@
+# Picture books. The same as in books.txt.
+@picture_book
+Goodnight Mitten|Margaret Wise Browning|kids|24|12|32|mitten|Goodnight thumb. Goodnight Saginaw Bay. Goodnight everybody, far away.
+The Very Hungry Bear|Eric Carlton|kids|25|14|28|bear|On Saturday he ate one cooler, one tent and a Buick.
+Where the Mild Things Are|Morris Sendoff|kids|23|15|40|moon|Max sails to an island where everybody is quite reasonable.
+Green Eggs and Spam|Dr. Snooze|kids|27|17|64|pan|I would not eat them in a car. I would eat them now, there is a war.
+The Cat in the Hard Hat|Dr. Snooze|kids|28|18|61|cat|He brings a crane. Mother is home by five.
+Oh, the Places You'll Loot!|Dr. Snooze|kids|29|18|56|house|You have brains in your head. You have boots on your feet.
+Mike Mulligan and His Steam Plow|Virginia Lee Burdock|kids|26|15|48|truck|They have to clear all of Marquette before the sun goes down.
+Blueberries for Al|Robert McClosing|kids|25|13|56|cherry|Kuplink, kuplank. Then there is a bear.
+If You Give a Moose a Pasty|Laura Numerals|kids|28|17|32|deer|He will want ketchup with it. Then there will be an argument.
+The Little Tugboat That Would Not|Watty Pipe|kids|26|14|48|ship|He thinks he can't. He thinks he can't. He is right, and that is all right too.
+Petunia Goose Learns to Honk|Bea Featherly|kids|27|14|32|goose|Everyone told her to be quiet. Everyone was wrong.
+Harold and the Purple Crowbar|Crockett Johnstone|kids|26|16|64|hand|He opens a door, and another door, and the moon.
+The Legend of the Sleeping Goat|Kathy-jo Wargo|kids|22|15|48|mountain|A mother goat waits on the shore for her two little kids. They are only parking.
+Corduroy Pants|Don Freemark|kids|24|12|32|bear|A teddy bear looks for a button in a department store at night.
+Too Many Turnips|Olga Petrovna|kids|25|13|28|flower|Grandfather pulls. Grandmother pulls. The mouse calls a professional.
+Pokey the Little Police Car|Sergeant Dan|kids|24|15|30|car|He is slow, but he always gets there.
+Everybody Toots|Taro Gumi|kids|30|19|28|cow|A fish toots. A cow toots. Even the president toots.
+Don't Let the Pigeon Drive the Snowplow|Mo Williams-Bay|kids|29|18|36|bird|He asks so nicely.
+The Lonely Lighthouse|Hildegarde Swiftly|kids|21|13|40|lighthouse|He blinks all night, and one night somebody blinks back.
+Curious Gorge|H. A. Rayburn|kids|25|15|54|mountain|A little canyon wonders where the river goes.
+Danny and the Dinosaur Bone|Syd Hoffman|kids|26|16|48|bone|He digs it up behind the garage. It wants to go home.
+Five Little Muskrats|Marsh Rhymes|kids|24|12|24|duck|Five little muskrats, jumping in the bog.
+The Giving Up Tree|Shel Silverfish|kids|-4|11|52|tree|The boy takes everything. The tree gets a lawyer.
+Llama Llama Winter Drama|Anna Dewdrop|kids|27|14|34|snow|Snow pants on, snow pants off. Llama has to go.
+Franklin Is Late for Everything|Paulette Bourbon|kids|25|13|30|sun|He is a turtle. Be patient.
+Make Way for Goslings|Robert McClosing|kids|26|14|64|goose|Eight goslings cross Woodward Avenue, and nobody dares to honk.
+Alexander and the Terrible, Horrible, Regular Tuesday|Judith Viola|kids|23|16|32|umbrella|There is gum in his hair. Some days are like that, even in Australia.
+The Monster at the End of This Driveway|Jon Stonewall|kids|29|19|28|eye|Do not turn the page! It is only Grandpa.
+Little Red Riding Mower|The Brothers Grimace|kids|27|16|36|tractor|What a big engine you have.
+Three Billy Goats Buff|The Brothers Grimace|kids|28|17|32|bear|The troll picked the wrong goats.
+A Is for Axle|Motor City Press|kids|22|13|28|car|B is for Bumper. C is for Collective Bargaining.
+Count the Cows|Farmland Friends|kids|20|9|12|cow|There are ten cows. You count them again. Still ten.
+The Rainbow Trout|Markus Fister|kids|26|13|26|fish|He gives away his shiny scales and keeps his friends.
+Sleepy Tractor|Farmland Friends|kids|28|12|22|tractor|The tractor yawns. The barn yawns. You yawn.
+Percy the Polite Zombie|Dale Hodge|kids|21|18|32|zombie|"Brains, please," said Percy, and wiped his feet.
+Grandma's Mittens Have Holes|Ellen Lark|kids|19|11|30|mitten|She knits them again every winter, and every winter they smell of her.

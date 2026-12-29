@@ -24,6 +24,7 @@ var _state: Label
 var _bar: ProgressBar
 var _facts: Label
 var _food: Label
+var _mood := []                      ## of boredom and of sadness: [label, bar]
 var _title: Label
 var _list: VBoxContainer
 var _more: Label
@@ -269,6 +270,13 @@ func paint() -> void:
 	_food.text += "\n%d lb, %s%s" % [roundi(food.pounds()), food.say_weight().to_lower(), ["", ", gaining", ", losing"][food.trend()]]
 	_food.add_theme_color_override("font_color", BAD if food.step() > 2 else DIM)
 
+	for k in 2:
+		var much: float = [player.mood.boredom, player.mood.sadness][k]
+		var step := [player.mood.bored(), player.mood.sad()][k] as int
+		(_mood[k][0] as Label).text = [player.mood.say_bored(), player.mood.say_sad()][k]
+		(_mood[k][0] as Label).add_theme_color_override("font_color", BAD if step > 2 else DIM)
+		(_mood[k][1] as ProgressBar).value = much
+
 	var hurt := _health.hurt_parts()
 	var was: String = _rows[picked] if picked < _rows.size() else ""
 	_rows = hurt.map(func(p): return p.id)
@@ -391,6 +399,18 @@ func _build() -> void:
 	_facts.custom_minimum_size.y = 68
 	_food = CharacterScreen.label(right, "", 24, DIM)
 	_food.custom_minimum_size.y = 68
+	var moods := HBoxContainer.new()
+	moods.add_theme_constant_override("separation", 14)
+	right.add_child(moods)
+	for k in 2:
+		CharacterScreen.label(moods, ["Boredom", "Sadness"][k], 24, DIM)
+		var bar := SurvivorHud.bar(BookReader.COLORS[k])
+		bar.custom_minimum_size = Vector2(150, 16)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		moods.add_child(bar)
+		var says := CharacterScreen.label(moods, "", 24, DIM)
+		says.custom_minimum_size.x = 210
+		_mood.append([says, bar])
 	var head := HBoxContainer.new()
 	right.add_child(head)
 	_title = CharacterScreen.label(head, "", 32, Color(0.86, 0.72, 0.46))

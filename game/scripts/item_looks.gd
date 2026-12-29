@@ -26,7 +26,7 @@ static func of(it: Dictionary) -> Dictionary:
 	if it.has("made"):
 		_kept[key] = _whole(it.made)
 		return _kept[key]
-	var buf := _again(it.of, it.id) if it.has("of") and not (Cooking.is_pot(it.id) and not Cooking.empty(it)) else FurnitureKit.Buf.new()
+	var buf := _again(it.of, it.id) if it.has("of") and not Books.is_a(it) and not (Cooking.is_pot(it.id) and not Cooking.empty(it)) else FurnitureKit.Buf.new()
 	if buf.idx.is_empty():
 		buf = ItemMaker.model(it)
 	var turn := _settle(_box(buf.v), long)
@@ -151,6 +151,10 @@ static func _only(from: PackedScene) -> Mesh:
 static func key_of(it: Dictionary) -> String:
 	if it.has("made"):
 		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
+	if Books.is_a(it):
+		return "book " + Books.id_of(it)
+	if PaperMaps.INKS.has(it.id):
+		return "%s %s" % [it.id, PaperMaps.color_of(it).to_html()]
 	# Food changes: it is opened, it gets less, it rots. Lamps go on.
 	var state := "" if Gear.light(it).is_empty() else " on"
 	if it.has("dish"):
