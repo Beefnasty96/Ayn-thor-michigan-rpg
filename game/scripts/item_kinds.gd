@@ -468,7 +468,8 @@ const GOODS := {
 		["old_phone", 1.0], ["old_radio", 0.8], ["bedside_bible", 0.6], ["necklace", 0.3], ["old_coin", 0.4], ["paper_crown", 0.5], ["trumpet", 0.4], ["hockey_puck", 0.5], ["pocket_knife", 0.4], ["flask", 0.5], ["bowl", 0.8], ["picture_book", 0.7]],
 	"su_prep": [0.10, ["canned_beans", 2.5], ["canned_soup", 2.0], ["canned_corn", 1.5], ["canned_tuna", 1.5], ["rice", 1.5], ["oatmeal", 1.0], ["jerky", 1.0], ["water_small", 2.0], ["water_gallon", 1.0], ["batteries", 1.0], ["duct_tape", 0.6], ["bandage_box", 1.0],
 		["antibiotics", 0.4], ["hand_warmers", 0.6], ["rope", 0.5], ["toilet_paper", 1.0], ["can_opener", 0.6], ["ammo_9mm", 0.3], ["ammo_45", 0.3], ["ammo_shells", 0.3], ["hunting_knife", 0.2], ["seed_packets", 0.6], ["camp_stove_gas", 0.6]],
-	"su_tools": [0.14, ["hammer", 1.0], ["screwdriver", 1.0], ["wrench", 0.8], ["pliers", 1.0], ["tape_measure", 1.0], ["nails", 1.2], ["work_gloves", 1.0], ["power_drill", 0.4], ["rope", 0.8], ["duct_tape", 0.6], ["phone_charger", 1.0], ["light_bulbs", 0.8], ["spray_paint", 0.6], ["hatchet", 0.2]],
+	"su_tools": [0.14, ["hammer", 1.0], ["screwdriver", 1.0], ["wrench", 0.8], ["pliers", 1.0], ["tape_measure", 1.0], ["nails", 1.2], ["work_gloves", 1.0], ["power_drill", 0.4], ["rope", 0.8], ["duct_tape", 0.6], ["phone_charger", 1.0], ["light_bulbs", 0.8], ["spray_paint", 0.6], ["hatchet", 0.2],
+		["adjustable_wrench", 0.6], ["socket_set", 0.4], ["wrench_set", 0.3], ["hacksaw", 0.4], ["rubber_mallet", 0.3], ["jumper_cables", 0.3], ["bottle_jack", 0.15], ["torque_wrench", 0.12], ["breaker_bar", 0.15], ["jack_stand", 0.2]],
 	"su_money": [0.10, ["cash_bundle", 1.0]],
 	"su_locks": [0.10, ["padlock", 1.0]],
 	"books": [0.036, ["book", 1.0]], "paperbacks": [0.026, ["paperback", 1.0]], "cases": [0.017, ["movie", 1.0]],
@@ -517,9 +518,10 @@ const GOODS := {
 	"g_toys": [0.17, ["toy", 2.0], ["toy_car", 2.0], ["doll", 1.0], ["stuffed_bear", 1.0], ["board_game", 1.0], ["puzzle", 1.0]],
 	"g_games": [0.03, ["video_game", 2.0], ["movie", 2.0], ["music_cd", 1.0]],
 	"g_gadgets": [0.12, ["headphones", 1.5], ["phone_charger", 2.0], ["batteries", 2.0], ["small_radio", 1.0], ["alarm_clock", 1.0], ["light_bulbs", 1.0], ["phone_case", 1.0]],
-	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7], ["camp_stove_gas", 0.3]],
+	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7], ["camp_stove_gas", 0.3], ["adjustable_wrench", 1.0], ["screwdriver_set", 0.7], ["wrench_set", 0.5], ["socket_set", 0.5], ["hacksaw", 0.6],
+		["rubber_mallet", 0.6], ["multimeter", 0.3], ["breaker_bar", 0.25], ["torque_wrench", 0.2], ["trim_tool", 0.2]],
 	"g_paint": [0.17, ["paint_can", 2.0], ["spray_paint", 1.5], ["paint_brush", 1.5], ["paint_thinner", 0.7]],
-	"g_oil": [0.11, ["motor_oil", 3.0], ["antifreeze", 1.0], ["washer_fluid", 1.0], ["car_wax", 0.6]],
+	"g_oil": [0.11, ["motor_oil", 3.0], ["antifreeze", 1.0], ["washer_fluid", 1.0], ["car_wax", 0.6], ["spray_lube", 0.5], ["jumper_cables", 0.3], ["tire_plugs", 0.35], ["tire_pump", 0.2], ["jump_pack", 0.08], ["bottle_jack", 0.08]],
 	"g_kitchen": [0.24, ["pot", 1.0], ["frying_pan", 1.0], ["saucepan", 0.8], ["stock_pot", 0.4], ["dutch_oven", 0.4], ["cast_skillet", 0.7], ["griddle", 0.3], ["wok", 0.4], ["pressure_cooker", 0.3],
 		["roasting_pan", 0.4], ["baking_sheet", 0.7], ["baking_dish", 0.5], ["plate_set", 1.0], ["mug_set", 1.0], ["kitchen_knife", 1.0], ["can_opener", 1.0], ["food_boxes", 1.0], ["kettle", 0.7], ["matches", 0.4]],
 	"g_milk": [0.15, ["milk_jug", 3.0], ["juice", 1.5], ["cream", 1.0]],
@@ -587,7 +589,7 @@ const GOODS := {
 		["r700_stock_chassis", 0.22], ["r700_barrel_heavy", 0.22], ["r700_barrel_threaded", 0.22], ["r700_box", 0.22], ["r700_bolt_knob", 0.22], ["r700_trigger_race", 0.22], ["brake_308", 0.22], ["suppressor_308", 0.22],
 		["r870_stock_synthetic", 0.22], ["r870_stock_tactical", 0.22], ["r870_stock_grip", 0.22], ["r870_pump_synthetic", 0.22], ["r870_pump_rail", 0.22], ["r870_barrel_14", 0.22], ["r870_barrel_18", 0.22],
 		["r870_barrel_26", 0.22], ["choke_open", 0.22], ["choke_improved", 0.22], ["choke_full", 0.22], ["r870_tube_6", 0.22], ["r870_tube_8", 0.22], ["r870_saddle", 0.22], ["r870_trigger_race", 0.22]],
-	"gp_used": [0.16, ["old_phone", 1.5], ["wristwatch", 1.0], ["power_drill", 1.0], ["old_camera", 1.0], ["game_console", 1.0], ["small_radio", 1.0], ["hand_tools", 1.0], ["walkie_talkie", 0.4], ["army_compass", 0.2]],
+	"gp_used": [0.16, ["old_phone", 1.5], ["wristwatch", 1.0], ["power_drill", 1.0], ["old_camera", 1.0], ["game_console", 1.0], ["small_radio", 1.0], ["hand_tools", 1.0], ["socket_set", 0.5], ["impact_gun", 0.3], ["torque_wrench", 0.25], ["multimeter", 0.25], ["scan_tool", 0.2], ["walkie_talkie", 0.4], ["army_compass", 0.2]],
 	"gp_rings": [0.05, ["gold_ring", 2.0], ["necklace", 1.0], ["earrings", 1.0]],
 	"gp_watches": [0.06, ["wristwatch", 1.0]],
 	"gp_coins": [0.05, ["old_coin", 3.0], ["silver_bar", 0.3]],
@@ -635,7 +637,7 @@ const PACKS := {"backpack": 0.60, "gear_bag": 0.65, "handbag": 0.30,
 const ON_BACK := ["fire_axe", "shovel", "pry_bar", "baseball_bat", "hockey_stick", "pool_cue", "hunting_rifle", "tactical_rifle", "shotgun", "black_rifle",
 	"lever_rifle", "musket"]
 ## ... and small ones that hang on the belt or sit in a holster there, two of them.
-const ON_BELT := ["handgun", "hammer", "hatchet", "hunting_knife", "kitchen_knife", "screwdriver", "wrench", "baton", "flashlight",
+const ON_BELT := ["handgun", "hammer", "adjustable_wrench", "rubber_mallet", "hatchet", "hunting_knife", "kitchen_knife", "screwdriver", "wrench", "baton", "flashlight",
 	"folding_shovel", "machete", "combat_knife", "bayonet", "survival_knife", "tomahawk", "folding_saw", "bear_spray", "angle_light"]
 
 ## Things that hold a liquid: [how many fluid ounces, what is in it when it is found ("": nothing), what it is called without that].

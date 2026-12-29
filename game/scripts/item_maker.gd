@@ -170,6 +170,11 @@ func _look_hatchet(l: Array, _it: Dictionary) -> void:
 	box(w - 0.068, w - 0.027, 0.008, 0.020, 0.020, 0.095, St.NICKEL)
 
 
+## Tools for cars.
+func _look_car_tool(_l_: Array, it: Dictionary) -> void:
+	ToolModels.draw(self, it.id, ToolModels.color(int(it.get("v", 0))))
+
+
 func _look_wrench(l: Array, _it: Dictionary) -> void:
 	var w: float = l[1] * 0.5
 	box(-w, w, 0, 0.007, -0.010, 0.010, St.NICKEL)

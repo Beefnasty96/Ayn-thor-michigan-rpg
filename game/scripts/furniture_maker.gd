@@ -1554,6 +1554,16 @@ func _pegboard(y: float, h: float) -> void:
 		var m := St.NICKEL
 		var g: Color = St.colour(St.pick(rng, ["red_plastic", "yellow_plastic", "black_plastic", "stained_pine", "blue_plastic", "orange_plastic"]))
 		var tool := rng.randi() % 5
+		if hash([made.size(), int(x * 1000.0), int(top * 1000.0)]) % 5 < 2 and tool != 3:
+			# One of those for cars and pipes.
+			var id: String = ["adjustable_wrench", "pliers", "hacksaw", "rubber_mallet", "breaker_bar", "torque_wrench", "wrench"][absi(hash(int(x * 1000.0) + int(top * 3000.0))) % 7]
+			var tall: float = ToolModels.HANG[id]
+			inside(ToolModels.hung(x, maxf(top + 0.04 - tall * 0.5, y + tall * 0.5 + 0.02), 0.016), func():
+				thing(id)
+				ToolModels.draw(self, id, g)
+				done())
+			x += rng.randf_range(0.18, 0.30)
+			continue
 		if tool != 3:
 			thing(["hammer", "wrench", "handsaw", "", "extension_cord"][tool])
 		match tool:

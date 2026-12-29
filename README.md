@@ -116,7 +116,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
 | Menu of the car you stand at: get in, trunk, mechanics, gas, lock | X | E |
-| In the mechanics window: take off or put in / swap for a better one or duct tape / another one you have | A or X / Y / L1 and R1 | E / F / Q and Tab |
+| In the mechanics window: take off or put in / swap for a better one or duct tape / another one you have / plug a flat tire | A / Y / L1 and R1 / X | E / F / Q and Tab / X |
 | Fill the gas can at a pump | X | E |
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
@@ -272,9 +272,29 @@ drive up to a pump or fill a gas can there. Gas can be siphoned out of any other
 tank, hood, trunk lid, doors, glass and lights. The mechanics window shows what is wrong, which tools and what skill a part
 takes and how likely it is to work out. A failed try damages the part. Parts fit standard, heavy-duty or sports cars. Worn
 parts show and are felt: less power, long braking, a pull to one side, a loud muffler, dark lights. Crashes and bullets
-break what they hit. Tools and parts lie in trunks, garages, basements, workshops and gas stations.
+break what they hit. Parts lie in trunks, garages, basements, workshops and gas stations.
 
 ![The mechanics window](docs/screenshots/cars/mechanics.jpg)
+
+**Tools** (`car_tools.gd`). A job names a screwdriver, a wrench, a lug wrench or a jack, and everything that can do for one does: a
+pocket knife is slow and slips, an adjustable wrench is a little worse, a socket set is faster, an impact wrench the fastest. A floor jack
+beats the jack from the trunk. Other tools aren't needed but help: jack stands, a creeper, spray oil, a rubber mallet, a breaker bar to get
+things off, a torque wrench to put them on, a caliper tool for brakes, a spring compressor for suspensions, a pipe cutter or hacksaw for
+mufflers, suction cups for glass, trim tools, a multimeter, and a code reader for engines. The window says which ones are used, what they
+make of it, and what else would help. They work from your hands, your bags, the trunk of the car and the ground beside it, so a
+33 lb floor jack need not be carried.
+
+* **Flat tires** are mended with a plug kit and a tire pump (up to 55 %), without taking the wheel off.
+* **Dead batteries** start with jumper cables from another car parked close by, or with a jump pack, good for about three times.
+* **Locked cars** open with a slim jim, without noise or broken glass.
+
+They lie where they belong (`tool_loot.gd`): in the toolboxes, benches and carts of mechanics, body shops, dealers and fire stations, in
+garages, sheds, barns and basements, in kitchen drawers now and then, in trunks, work vans, tow trucks, police cars and army trucks, and
+on the shelves of stores and gas stations. The tools on boards and benches of workshops are real ones to take. Places that were picked
+over have fewer.
+
+![A workbench, a cart, a tool chest and a tool board, everything on them can be taken](docs/screenshots/cars/tools_shop.jpg)
+![The new tools](docs/screenshots/cars/tools.jpg)
 
 **Cheap, factory or premium.** Every part is one of three qualities, and the window shows which, next to how much of it is
 left. Better ones last longer (a premium tire three times as long as a cheap one), take more in a crash, and are felt:
@@ -319,7 +339,7 @@ they lie). A new kind is one more entry in the catalog.
 Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
 `--cars=1` (getting in, driving, crashing), `--cars=kinds` (speed, brakes and turning of every kind), `--cars=work`
 (mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=parts` (the three qualities, wear, swapping between
-cars, saving), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
+cars, saving), `--tools=rules` and `--tools=1` (`tool_test.gd`: what tools do, where they lie, slim jim, flat tires, jump starts), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
 (zombies at a truck, shut and open), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
 bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
 `godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots

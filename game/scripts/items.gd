@@ -12,7 +12,7 @@ extends RefCounted
 ##    which Stash knows what is in it, and "inside" how many pounds that is,
 ##    guns, magazines and ammo have more, see Guns,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
-## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Foods for most cans, vegetables and fruit, and furniture light enough
+## What they are: here for cars, the first tools and weapons, CarTools for more tools, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Foods for most cans, vegetables and fruit, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
 
 const FUEL_LB := 6.1                 ## a gallon of gasoline
@@ -71,6 +71,8 @@ static func info(id: String) -> Dictionary:
 		return ItemKinds.ALL[id]
 	if Gear.ALL.has(id):
 		return Gear.ALL[id]
+	if CarTools.ALL.has(id):
+		return CarTools.ALL[id]
 	if id == "pack_straps":
 		return Gear.STRAPS
 	if Foods.kinds.has(id):
@@ -84,7 +86,7 @@ static func info(id: String) -> Dictionary:
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or Guns.known(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
+	return ALL.has(id) or Guns.known(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or CarTools.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:

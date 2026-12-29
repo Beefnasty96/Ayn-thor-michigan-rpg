@@ -155,10 +155,10 @@ func take_out(part: String) -> Dictionary:
 	return it
 
 
-func in_the_way(part: String, out: bool, carry: Carry) -> String:
-	for t: String in MOTOR[part].tools:
-		if not carry.has(t):
-			return "You need a %s." % String(Items.ALL[t].n).to_lower()
+func in_the_way(part: String, out: bool, have: Array) -> String:
+	var why := CarTools.why_not(MOTOR[part].tools, have)
+	if why != "":
+		return why
 	if part == "impeller" and has("lower"):
 		return "Take off the lower unit first. The pump sits on top of it."
 	if part == "lower" and out and has("prop"):

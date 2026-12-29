@@ -4,7 +4,7 @@ extends RefCounted
 ## what lies in it, and how all that shows and drives. The rules of the mechanics are here too: tools, skill, chances.
 
 ## Every part a car can have. item: what it is once it is out ("" = it can't be taken out), at: where one has to stand,
-## tools, level of the mechanics skill it takes, secs, first: what must be out of the way before.
+## tools: what they have to do, see CarTools.NEEDS, level of the mechanics skill it takes, secs, first: what must be out of the way before.
 const PARTS := {
 	"engine": {"n": "Engine", "item": "", "at": "front", "tools": ["wrench"], "level": 1, "secs": 12.0},
 	"battery": {"n": "Battery", "item": "battery", "at": "front", "tools": ["screwdriver"], "level": 0, "secs": 5.0},
@@ -72,6 +72,7 @@ const WEAR_BRAKE := 0.0022                   ## brakes, a meter with the foot on
 const TAPED := ["hood", "trunk", "door_fl", "door_fr", "door_rl", "door_rr", "muffler", "gas_tank"]
 const TAPE := 12.0                           ## what a strip of duct tape mends, up to TAPE_BEST
 const TAPE_BEST := 50.0
+const PLUGGED_BEST := 55.0                   ## percent of a flat tire that was mended
 const SIPHON := 0.15                         ## gallons a second
 const START := 0.02                          ## what one try takes out of the battery
 
@@ -494,12 +495,13 @@ static func chance(level: int, needed: int) -> float:
 	return clampf(0.75 + 0.12 * (level - needed), 0.10, 0.98)
 
 
-## Can this part be worked on? "" for yes, or what is in the way. out: to take it off (or else to put one in).
-func in_the_way(part: String, out: bool, carry: Carry) -> String:
+## Can this part be worked on? "" for yes, or what is in the way. out: to take it off (or else to put one in). have: the things at hand,
+## with the tools among them (CarTools).
+func in_the_way(part: String, out: bool, have: Array) -> String:
 	var p := rule(part)
-	for t: String in p.tools:
-		if not carry.has(t):
-			return "You need a %s." % String(Items.ALL[t].n).to_lower()
+	var why := CarTools.why_not(p.tools, have)
+	if why != "":
+		return why
 	if p.has("first") and has(p.first):
 		return "Take off the %s first." % String(PARTS[p.first].n).to_lower().replace("driver's window", "window").replace("passenger's window", "window")
 	if part.begins_with("win_") and not out and not has("door_" + part.right(2)):
@@ -542,6 +544,12 @@ func put_in(part: String, it: Dictionary) -> void:
 	touched = true
 	if part == "battery":
 		charge = it.get("charge", 0.5)
+
+
+## A plug in the hole and air in the tire. Good enough to drive on, never as good as another tire.
+func plug(part: String, level: int) -> void:
+	parts[part] = minf(randf_range(24.0, 32.0) + level * 3.0, PLUGGED_BEST)
+	touched = true
 
 
 ## Mends the engine with spare parts. Returns how much better it got.

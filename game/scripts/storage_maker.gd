@@ -432,7 +432,7 @@ func _on_tools(y: float, high: float) -> void:
 			goods("g_tools", from, x, x + w)
 			x += w + 0.04
 		else:
-			thing("tool_case")
+			thing("tool_case", ToolLoot.in_case(rng.randi()))
 			var c := _tone([Color(0.72, 0.12, 0.10), Color(0.90, 0.72, 0.10), Color(0.12, 0.13, 0.14)][rng.randi() % 3], K.STEEL)
 			soft(x, x + 0.36, y, y + 0.18, _dp * 0.28, _dp * 0.28 + 0.18, 0.015, c)
 			bar([Vector3(x + 0.10, y + 0.18, _dp * 0.28 + 0.09), Vector3(x + 0.10, y + 0.22, _dp * 0.28 + 0.09), Vector3(x + 0.26, y + 0.22, _dp * 0.28 + 0.09), Vector3(x + 0.26, y + 0.18, _dp * 0.28 + 0.09)], 0.010, BLACK, 5)

@@ -143,7 +143,7 @@ func take_piece(n: int) -> void:
 
 
 func item(t: Dictionary) -> Dictionary:
-	var more: Dictionary = (t.more as Dictionary).duplicate()
+	var more: Dictionary = (t.more as Dictionary).duplicate(true)
 	if t.has("of") and not made.is_empty() and not more.has("v"):
 		var m := made[t.of]
 		more["of"] = {"d": m.d, "s": m.s, "l": m.l, "r": m.r, "n": t.n}
