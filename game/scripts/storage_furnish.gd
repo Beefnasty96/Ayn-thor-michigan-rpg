@@ -73,7 +73,7 @@ func furnish(e: Dictionary) -> Array:
 		_keep.append(S.strip(_wall_of(o[0]), float(o[1]) - 0.05, float(o[2]) + 0.05, 0.0, 0.95))
 	match String(e.use):
 		"su_unit": _unit(e)
-		"su_store": _store()
+		"su_store": _store(e)
 		"su_office": _office_of()
 		"su_load": _loading()
 		"su_hall": _corridor(e)
@@ -301,7 +301,7 @@ func _from_door(a: int, t0: float, t1: float, d0: float, d1: float) -> Rect2:
 # ------------------------------------------------------------------ the store, the office, corridors
 
 ## The front is side 3, with the windows and the door; people wait behind the counter at the back.
-func _store() -> void:
+func _store(e: Dictionary) -> void:
 	_door = 3
 	_doors = _keep.size()
 	var size := s.box.size                     # x: from the front to the back
@@ -309,8 +309,12 @@ func _store() -> void:
 	var c := Cat.size(rng, d, size.y - 1.6)
 	var x := s.box.end.x - 1.5 - c.z
 	if x > s.box.position.x + 1.3:
+		var before := s.box.get_center().y
+		for o: Array in e.open:
+			if int(o[0]) == 3:
+				before = (float(o[1]) + float(o[2])) * 0.5
 		for q in 12:
-			var y := s.box.position.y + (size.y - c.x) * (0.5 + 0.5 * (q / 11.0) * (1.0 if q % 2 == 0 else -1.0))
+			var y := clampf(before - c.x * 0.5 + q * 0.4 * (1.0 if q % 2 == 0 else -1.0), s.box.position.y + 0.8, s.box.end.y - c.x - 0.8)
 			var r := Rect2(x, y, c.z, c.x)
 			if _is_free(r):
 				_put_here(d, c, r, 1)
@@ -320,6 +324,10 @@ func _store() -> void:
 	for what: String in ["su_moon", "gp_cams", "su_plan"]:
 		_at_wall(what, 1, true, 0.0, INF, what == "su_moon")
 	_keep.append(Rect2(s.box.position, Vector2(1.0, size.y)))
+	# From the door one sees the counter.
+	for o: Array in e.open:
+		if int(o[0]) == 3:
+			_keep.append(Rect2(s.box.position.x, (float(o[1]) + float(o[2])) * 0.5 - 1.3, size.x - 1.0, 2.6))
 	for list: Array in [["su_boxwall", "su_packrack", "su_locks", "su_joke", "su_packrack"], ["su_hitches", "su_dollies", "su_boxwall", "su_packrack", "su_joke"]]:
 		var side := 0 if list[0] == "su_boxwall" else 2
 		for what: String in list:

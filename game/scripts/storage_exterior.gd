@@ -26,6 +26,7 @@ const WOLF := [0.90, 1.0, 0.80, 0.84, 0.68, 0.74, 0.72, 0.52, 0.69, 0.28, 0.77, 
 static var _lock_mesh: ArrayMesh
 static var _steel: StandardMaterial3D
 
+var wolves := PackedVector2Array()     ## where they sit
 var _sto: Dictionary                 ## the building being drawn
 
 
@@ -65,7 +66,7 @@ static func build(t: Dictionary, plans: Array, occ: Dictionary) -> Dictionary:
 	var idx: PackedInt32Array = near.main.idx.duplicate()
 	for q: int in tall.main.idx:
 		idx.append(q + near.main.v.size())
-	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh(), "labels": near.labels, "tris": [near.main.v + tall.main.v, idx], "walls": solid_}
+	var out := {"near": near.main.mesh(), "fine": near.fine.mesh(), "tall": tall.main.mesh(), "labels": near.labels, "wolves": near.wolves, "tris": [near.main.v + tall.main.v, idx], "walls": solid_}
 	if not solid_.is_empty():
 		var shape := ConcavePolygonShape3D.new()
 		shape.backface_collision = true
@@ -395,11 +396,28 @@ func _trims(_s: Dictionary, b: Dictionary, bi: int, q: int) -> void:
 		detail(true)
 		for k in n:
 			var x := lerpf(-half, half, (k + 0.5) / n) + (0.0 if side_ in [0, 2] else 1.0)
+			if row and side_ in [0, 2]:
+				x = _between_doors(sto, side_, x)
 			if absf(x) > half - 0.2:
 				x = 0.0
 			box(x - 0.14, x + 0.14, y1 - 0.02, y1 + 0.16, 0.0, 0.17, BLACK_, ALL & ~BACK)
 			box(x - 0.12, x + 0.12, y1 - 0.04, y1 - 0.02, 0.03, 0.16, LAMP_ON, ALL & ~BACK)
 		detail(false)
+
+
+## The place between two doors that is nearest to x, so that a lamp hides no number.
+func _between_doors(sto: Dictionary, side_: int, x: float) -> float:
+	var best := x
+	var far := INF
+	for u: Dictionary in sto.units:
+		for w: Array in u.ways:
+			if int(w[0]) == side_:
+				for e: float in [-0.5, 0.5]:
+					var p := _spot(sto, side_, float(w[1])) + e * (u.r as Rect2).size.x
+					if absf(p - x) < far and absf(p) < float(sto.long) * 0.5 - 0.3:
+						far = absf(p - x)
+						best = p
+	return best
 
 
 # ------------------------------------------------------------------ in the yard
@@ -500,6 +518,7 @@ func _wolf_at(s: Dictionary) -> void:
 				continue
 			_face(p, _low(_land, p, 0.8), f[1])
 			_big_wolf()
+			wolves.append(p)
 			return
 
 

@@ -3,6 +3,7 @@ extends HotelTest
 ## Tests of the self storage places (SelfStorage), all with `--radius=0 --far=0`:
 ## `--headless -- --storage=scan [--every=40] [--part=0/4] [--only=N] [--furnish=1] [--draw=1]` builds places and all their units,
 ## `--storage=outside --only=N[,N] --look=front,sign,gate,row,air --shot=x.png` takes pictures, with interiors of what is near,
+## `--storage=inside --only=N --shot=x.png` its store or office, where people load, a corridor,
 ## `--storage=views --theme=prepper,clown [--each=2] [--brand=N] --shot=x.png` looks into units,
 ## `--headless --fixed-fps 60 -- --storage=walk --only=N` pries a padlock off, rolls the door up and walks in,
 ## `--headless -- --storage=list [--kind=4] [--brand=0]` lists places with their numbers.
@@ -15,6 +16,8 @@ func run(main: Node, args: Dictionary) -> void:
 			await _look(main, args)
 		"views":
 			await _units(main, args)
+		"inside":
+			await _inside(main, args)
 		"walk":
 			await _enter(main, args)
 		"list":
@@ -105,6 +108,10 @@ func _scan(main: Node, args: Dictionary) -> void:
 					total.doors += doors.size()
 					for d: Dictionary in doors:
 						tall_step = maxf(tall_step, float(d.floor) - float(d.ground))
+						for stall: Dictionary in tile.lot_plan.stalls:
+							if d.has("unit") and not plan.get("inside", []).has(d) and d.c.distance_to(stall.at) < ParkingLots.UNIT_DOOR - 0.1:
+								trouble.append("%d: parking %.1f m from unit %s, %s" % [bi, d.c.distance_to(stall.at), d.no, stall])
+								break
 					before = Time.get_ticks_msec()
 					var r := InteriorBuilder.build(b, t, plan)
 					slow = maxi(slow, Time.get_ticks_msec() - before)
@@ -135,6 +142,83 @@ func _scan(main: Node, args: Dictionary) -> void:
 
 
 # ------------------------------------------------------------------ pictures
+
+## The store or the office of a place, where people load and its corridors, from their ends.
+func _inside(main: Node, args: Dictionary) -> void:
+	RenderingServer.render_loop_enabled = false
+	var cam := Camera3D.new()
+	cam.fov = 72
+	add_child(cam)
+	cam.current = true
+	main.hud.visible = false
+	var world: WorldStreamer = main.streamer
+	for n: int in _numbers(args):
+		var s: Dictionary = SelfStorage._sites[n]
+		main.player.set_flying(true)
+		main.player.global_position = world.to_scene(Vector2(s.x, s.y), 300.0)
+		for k: Vector2i in _tiles_of(n):
+			world.load_now(Vector2(k) * 1000.0 + Vector2.ONE * 500.0, 0)
+		var shown := {}
+		for k: Vector2i in _tiles_of(n):
+			for one: Dictionary in _offices(world, k):
+				if shown.size() > 5:
+					break
+				main.player.global_position = world.to_scene(Vector2(k.x * 1000.0 + one.p.x, (k.y + 1) * 1000.0 - one.p.y), one.z + 0.2)
+				var key := Openings.key_of(k, one.bi)
+				var since := Time.get_ticks_msec()
+				while Time.get_ticks_msec() - since < 15000 and world._interiors.get(key, {}).get("homes", []).is_empty():
+					await get_tree().process_frame
+				var homes: Array = world._interiors.get(key, {}).get("homes", [])
+				for e: Dictionary in homes:
+					var what := "%s%d" % [e.use, e.get("brand", 0)]
+					if e.use == "su_unit" or shown.has(what) or e.room.area < 12.0:
+						continue
+					shown[what] = true
+					var box: Rect2 = e.room.box
+					var a := 0 if box.size.x > box.size.y else 1
+					var from := box.get_center()
+					var to := from
+					from[a] = box.position[a] + 0.5
+					from[1 - a] += box.size[1 - a] * 0.22
+					to[a] = box.position[a] + minf(box.size[a], 9.0)
+					if e.use == "su_store" or e.use == "su_office":
+						from = box.position + Vector2(0.4, 0.9)
+						to = Vector2(box.end.x - 1.0, box.get_center().y + 0.8)
+					var w := func(p: Vector2, up: float) -> Vector3:
+						var uv: Vector2 = e.room.frame.to_uv(p)
+						return world.to_scene(Vector2(k.x * 1000.0 + uv.x, (k.y + 1) * 1000.0 - uv.y), float(e.z) + up)
+					if e.use == "su_store":
+						from = Vector2(box.position.x + 0.3, box.get_center().y)
+						for o: Array in e.open:
+							if int(o[0]) == 3:
+								from.y = (float(o[1]) + float(o[2])) * 0.5
+						to = Vector2(box.end.x - 2.0, from.y)
+					main.player.global_position = w.call(from, 0.1)
+					since = Time.get_ticks_msec()
+					while Time.get_ticks_msec() - since < 9000 and not world._interiors[key].get("mart", {}).get(homes.find(e)) is Dictionary:
+						await get_tree().process_frame
+					for _f in 70:
+						await get_tree().process_frame
+						OS.delay_msec(12)
+					cam.global_position = w.call(from, 1.75)
+					cam.look_at(w.call(to, 1.05))
+					RenderingServer.render_loop_enabled = true
+					for _f in 3:
+						await RenderingServer.frame_post_draw
+					RenderingServer.render_loop_enabled = false
+					var file := "%s_%d_%s.jpg" % [String(args.path).replace(".png", ""), n, what]
+					get_viewport().get_texture().get_image().save_jpg(file, 0.92)
+					print("Saved ", file, " ", box.size)
+
+
+func _offices(world: WorldStreamer, k: Vector2i) -> Array:
+	var out := []
+	var plans: Array = world._loaded[k].doors
+	for bi in plans.size():
+		if not plans[bi].is_empty() and plans[bi].kind == SelfStorage.KIND and InteriorBuilder.leaves(plans[bi]).any(func(d): return d.get("use", "") in ["main", "load"]):
+			out.append({"bi": bi, "p": plans[bi].c + plans[bi]["in"] * 1.2, "z": float(plans[bi].floor)})
+	return out
+
 
 func _look(main: Node, args: Dictionary) -> void:
 	RenderingServer.render_loop_enabled = false
@@ -325,6 +409,8 @@ func _enter(main: Node, args: Dictionary) -> void:
 				break
 			var k: Vector2i = q[0]
 			var d: Dictionary = q[3]
+			if seen.has(d.theme) or args.has("theme") and not d.theme in String(args.theme).split(","):
+				continue
 			var key := Openings.key_of(k, q[1])
 			var c := Vector2(k.x * 1000.0 + d.c.x, (k.y + 1) * 1000.0 - d.c.y)
 			var out := Vector2(-d["in"].x, d["in"].y)
@@ -345,8 +431,6 @@ func _enter(main: Node, args: Dictionary) -> void:
 				if int(it.homes[h].get("unit", -1)) == int(d.unit):
 					home = h
 			var theme: String = it.homes[home].theme
-			if seen.has(theme) or args.has("theme") and not theme in String(args.theme).split(","):
-				continue
 			seen[theme] = true
 			tried += 1
 			var trouble := []

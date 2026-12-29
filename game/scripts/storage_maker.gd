@@ -490,8 +490,10 @@ func _on_pack(y: float, high: float) -> void:
 		var from := _b.v.size()
 		box(0.06, _w - 0.06, y, y + minf(0.22, high), 0.06, _dp - 0.05, ORANGE if rng.randf() < 0.5 else CARD, FRONT | SIDES | TOP)
 		goods("wares", from, 0.06, _w - 0.06)
+		# (On the shelf, not on the boxes: those may be gone.)
 		detail(true)
-		_word(["BUBBLE WRAP", "FURNITURE PADS", "PACKING NUTS", "MOVING TEARS"][rng.randi() % 4], _w * 0.5, y + 0.07, 0.08, _dp - 0.047, INK, _w * 0.7)
+		box(_w * 0.14, _w * 0.86, y - 0.075, y + 0.005, _dp, _dp + 0.006, WHITE, ALL & ~BACK)
+		_word(["BUBBLE WRAP", "FURNITURE PADS", "PACKING NUTS", "MOVING TEARS"][rng.randi() % 4], _w * 0.5, y - 0.062, 0.055, _dp + 0.008, INK, _w * 0.68)
 		detail(false)
 
 

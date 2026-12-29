@@ -58,6 +58,8 @@ const CARS := ["wiper", "corrodette", "scamaro", "rustang", "unchallenged", "dis
 	"devile", "roadmonster", "f_minus"]
 ## Nobody pays for a padlock on these, or they live in it.
 const OPEN_ONES := ["empty", "lived"]
+## Whoever looked in here left again without taking anything.
+const NOBODY_WANTS := ["mannequins", "taxidermy", "gnomes", "clown", "shrine", "coffins", "ducks", "dolls", "statue", "toilets", "cage", "wall", "machine", "alien", "wax", "pigeons", "sheets"]
 const PADLOCKED := 0.62             ## of the units with something in them; the others are shut or stand open, and somebody was there
 const LEFT_UP := 0.42               ## of the others
 const STEPS := 3                    ## with the pry bar until a padlock gives way
@@ -255,6 +257,26 @@ static func _building(t: Dictionary, site: Dictionary, b: Array, q: int) -> Dict
 		"unit": float(b[8]), "ways": [b[9], b[11] if b.size() > 11 else "", b[10], ""] if b.size() < 13 else [b[9], b[12], b[10], b[11]],
 		"seed": absi(hash([site.seed, q])), "first": (q % 90 + 1) * 100 + 1}
 	lay(out.sto)
+	return out
+
+
+## [box, outline] of the ground within `off` meters of units that stand on the next tile: its doors aren't known on this one.
+static func beyond(t: Dictionary, off: float) -> Array:
+	var out := []
+	for n: int in sites_on(Vector2i(t.i, t.j)):
+		for b: Array in _sites[n].b:
+			var c := _corners(t, _sites[n], b)
+			var ring: PackedVector2Array = c[3]
+			if int(b[7]) == STORE or Rect2(0, 0, TILE, TILE).has_point((ring[0] + ring[2]) * 0.5):
+				continue
+			var ex: Vector2 = c[1] * off
+			var ey: Vector2 = c[2] * off
+			ring = PackedVector2Array([ring[0] - ex - ey, ring[1] + ex - ey, ring[2] + ex + ey, ring[3] - ex + ey])
+			var box := Rect2(ring[0], Vector2.ZERO)
+			for p in ring:
+				box = box.expand(p)
+			if box.intersects(Rect2(0, 0, TILE, TILE)):
+				out.append([box, ring])
 	return out
 
 
@@ -556,7 +578,7 @@ static func plan_doors(b: Dictionary, t: Dictionary, ring: PackedVector2Array) -
 				d = {"q": -1, "s": 0.0, "a": c - e * float(w[2]) * 0.5, "e": e, "in": in2, "c": c, "floor": sto.z, "ground": sto.z, "open": 0.0}
 			else:
 				d = _outer(sto, t, ring, w[0], w[1], w[2])
-			d.merge({"w": w[2], "h": w[3], "bay": true, "look": paint, "unit": k, "no": u.n, "up": u.state == "up" and q == 0})
+			d.merge({"w": w[2], "h": w[3], "bay": true, "look": paint, "unit": k, "no": u.n, "theme": u.theme, "up": u.state == "up" and q == 0})
 			if u.state == "lock":
 				d["padlock"] = true
 			elif q > 0:

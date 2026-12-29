@@ -365,6 +365,8 @@ func park(res: Dictionary, runs_: Array, lots: Dictionary) -> Array:
 		var rng := _rng(car.at, 1806)
 		_put(_kind(car.at, rng), car.at, car.way, "bent" if car.bent else "shop", _keeper(car.at), rng, 0.1)
 	_at_houses()
+	for p: Vector2 in (res.get("storage", {}) as Dictionary).get("wolves", []):
+		_take_place(p - Vector2(0.4, 0), p + Vector2(0.4, 0), 1.6)
 	_haulers(res.get("allmart", {}).get("trailers", PackedVector2Array()))
 	_at_pumps(res.get("gas", {}).get("pumps", []))
 	_on_lots(res.get("allmart", {}).get("corrals", PackedVector2Array()), lots)

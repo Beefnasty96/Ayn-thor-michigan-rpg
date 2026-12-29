@@ -238,7 +238,10 @@ func _stands_open(key: String, it: Dictionary, e: Dictionary) -> bool:
 		for n in doors.size():
 			if doors[n].has("unit"):
 				it.unit_doors[doors[n].unit] = it.unit_doors.get(doors[n].unit, []) + [n]
-	return it.unit_doors.get(e.unit, []).any(func(n): return world.openings.is_open(key, n))
+	if it.unit_doors.get(e.unit, []).any(func(n): return world.openings.is_open(key, n)):
+		e["open_at"] = Time.get_ticks_msec()
+		return true
+	return Time.get_ticks_msec() - int(e.get("open_at", -9999)) < 2500          # (until the door is all the way down)
 
 
 func _put_far(it: Dictionary, n: int, mesh: ArrayMesh) -> void:
