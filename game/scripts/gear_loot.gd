@@ -6,8 +6,8 @@ extends RefCounted
 ## from GearMaker (cg_rack, cg_surplus, cg_heap, mb_rucks).
 
 const FILLED := {
-	"first_aid_kit": [["bandage_box", 1.0, 1], ["antiseptic", 0.5, 1], ["pill_bottle", 0.4, 1]],
-	"army_first_aid": [["bandage_box", 1.0, 2]],
+	"first_aid_kit": [["bandage_box", 1.0, 1], ["antiseptic", 0.5, 1], ["pill_bottle", 0.4, 1], ["suture_kit", 0.15, 1]],
+	"army_first_aid": [["bandage_box", 1.0, 2], ["suture_kit", 0.35, 1]],
 	"tackle_box": [["fishing_line", 1.0, 2], ["pocket_knife", 0.35, 1]],
 	"day_pack": [["trail_bottle", 0.25, 1], ["energy_bar", 0.3, 3], ["trail_mix", 0.2, 1], ["trail_map", 0.12, 1]],
 	"hiking_pack": [["sleeping_bag", 0.18, 1], ["fd_chili_mac", 0.25, 3], ["headlamp", 0.2, 1], ["trail_bottle", 0.25, 1]],
@@ -15,7 +15,7 @@ const FILLED := {
 	"alice_pack": [["mre", 0.35, 3], ["poncho_liner", 0.3, 1], ["army_canteen", 0.3, 1], ["field_manual", 0.15, 1]],
 	"molle_ruck": [["mre", 0.4, 4], ["sleep_system", 0.25, 1], ["army_mat", 0.25, 1], ["angle_light", 0.2, 1]],
 	"assault_pack": [["mre", 0.3, 2], ["glow_stick", 0.25, 3], ["army_first_aid", 0.2, 1]],
-	"medic_bag": [["bandage_box", 1.0, 4], ["antiseptic", 0.7, 2], ["pill_bottle", 0.5, 2], ["army_first_aid", 0.5, 2]],
+	"medic_bag": [["bandage_box", 1.0, 4], ["antiseptic", 0.7, 2], ["pill_bottle", 0.5, 2], ["army_first_aid", 0.5, 2], ["suture_kit", 0.8, 3]],
 	"web_gear": [["army_canteen", 0.0, 1], ["combat_knife", 0.15, 1], ["energy_bar", 0.2, 1]],
 }
 

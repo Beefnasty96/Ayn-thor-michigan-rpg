@@ -38,6 +38,7 @@ func of(c: Dictionary) -> Array:
 		contents[key] = CarLoot.in_container(c)
 		FoodLoot.put_in(c, contents[key])
 		GearLoot.put_in(c, contents[key])
+		SewLoot.put_in(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]
@@ -63,6 +64,8 @@ func _stock(c: Dictionary, list: Array) -> void:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(c.key) + "/goods")
+	var luck := RandomNumberGenerator.new()
+	luck.seed = rng.seed + 1
 	var room := float(c.lb) * 0.95 - Items.weight_of(list)
 	full[c.key] = {}
 	for g: Dictionary in c.goods:
@@ -71,6 +74,7 @@ func _stock(c: Dictionary, list: Array) -> void:
 		for _k in int(g.n):
 			var id := ItemKinds.one_of(g.k, rng)
 			var it := Items.make(id, {"v": rng.randi() % 8})
+			SewLoot.fill(it, luck)
 			room -= Items.weight(it)
 			if room < 0.0 and not list.is_empty():
 				return

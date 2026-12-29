@@ -515,6 +515,15 @@ func _no_power(h: Dictionary, more: float) -> String:
 	return ""
 
 
+## The most watts one generator still has to spare for something at a place, or -1 if no cord gets there.
+func spare(at: Vector3) -> float:
+	var list := _running(_all(), at)
+	if list.is_empty():
+		return -1.0
+	_share_power()
+	return list.reduce(func(most, g): return maxf(most, float(Cooking.GENERATORS[g.s.id][0]) - float(g.s.load)), 0.0)
+
+
 static func comma(x: float) -> String:
 	var n := roundi(x)
 	return "%d,%03d" % [n / 1000, n % 1000] if n >= 1000 else str(n)

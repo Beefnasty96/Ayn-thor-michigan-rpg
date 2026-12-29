@@ -15,6 +15,7 @@ const WORN := 0.3                    ## of its weight, for what is worn or hangs
 
 var player: Player
 var eater: Eater                     ## eats and opens what is in the lists
+var mender: Mender                   ## cuts clothes up, washes and sews them
 var list: Array = []
 
 

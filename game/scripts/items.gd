@@ -80,6 +80,8 @@ static func make(id: String, more := {}) -> Dictionary:
 	mend(it)
 	if Hearths.ITEMS.has(id) and not it.has("heat"):
 		it["heat"] = Hearths.fresh(id, int(it.get("v", 0)))
+	if id == Sewing.THREAD and not it.has("cond"):
+		it["cond"] = 100.0
 	if info(id).get("stack", false) and not it.has("n"):
 		it["n"] = 1
 	return it

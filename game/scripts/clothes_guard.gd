@@ -14,13 +14,14 @@ static var _parts := PackedStringArray()       ## the part of every triangle of 
 
 
 ## Chance, 0 to 1, that what these clothes have over the part keeps out a bite, or else claws or glass.
-static func stops(outfit: Dictionary, part: String, bite: bool) -> float:
+## care: what the clothes have been through (holes, patches); without it they are as new.
+static func stops(outfit: Dictionary, part: String, bite: bool, care: ClothesCare = null) -> float:
 	Wardrobe.catalog()
 	var through := 1.0
 	for slot: String in Wardrobe.SLOTS:
 		if outfit.has(slot) and Wardrobe.items.has(outfit[slot]):
 			var i: Dictionary = Wardrobe.items[outfit[slot]]
-			through *= 1.0 - float(i.bite if bite else i.scratch) / 100.0 * over(i.shape, part)
+			through *= care.through(i.id, part, bite) if care != null else 1.0 - float(i.bite if bite else i.scratch) / 100.0 * over(i.shape, part)
 	return minf(1.0 - through, 0.99)
 
 
@@ -31,7 +32,7 @@ static func over(shape: String, part: String) -> float:
 
 ## The R-value over a part, or over the whole body with "". The skin loses its heat where it is bare: a heavy coat alone
 ## doesn't make up for bare legs.
-static func insulation(outfit: Dictionary, part := "") -> float:
+static func insulation(outfit: Dictionary, part := "", care: ClothesCare = null) -> float:
 	var skin: Dictionary = Wardrobe.catalog().shapes.body.over
 	var lost := 0.0
 	var all := 0.0
@@ -43,7 +44,7 @@ static func insulation(outfit: Dictionary, part := "") -> float:
 			if outfit.has(slot) and Wardrobe.items.has(outfit[slot]):
 				var i: Dictionary = Wardrobe.items[outfit[slot]]
 				if over(i.shape, p) > 0.0:
-					on.append([over(i.shape, p), float(i.r)])
+					on.append([over(i.shape, p), care.warmth(i.id, p) if care != null else float(i.r)])
 		on.sort_custom(func(a, b): return a[0] > b[0])
 		var share := float(skin[p])
 		var r := AIR
@@ -58,8 +59,8 @@ static func insulation(outfit: Dictionary, part := "") -> float:
 
 
 ## Down to what temperature, F, someone who walks around in these stays warm.
-static func warm_to(outfit: Dictionary) -> float:
-	var c := SKIN_WARM - WALKING * (insulation(outfit) + AIR) * METRIC
+static func warm_to(outfit: Dictionary, care: ClothesCare = null) -> float:
+	var c := SKIN_WARM - WALKING * (insulation(outfit, "", care) + AIR) * METRIC
 	return c * 1.8 + 32.0
 
 

@@ -109,10 +109,18 @@ func tap(at: Vector2) -> void:
 
 
 func _begin(id: String, what: String) -> void:
-	var takes: float = BodyHealth.TAKES[what] / _survivor.player.able.treat_rate()
+	if what == "stitch" and Sewing.for_wound(_survivor.main.carry.every(), _survivor.player.skills.level("sewing")).is_empty():
+		_survivor.hud.toast("You need a needle and thread, or a suture pack", SurvivorHud.BAD)
+		return
+	var takes := _takes(what)
 	doing = {"id": id, "what": what, "left": takes, "whole": takes}
 	if what in ["bandage", "unwrap", "redo"]:
 		_survivor.main.bullets.noise("gauze", _survivor.player.eyes(), -10.0)
+
+
+## Seconds. Who can sew is quicker with stitches, too.
+func _takes(what: String) -> float:
+	return BodyHealth.TAKES[what] / _survivor.player.able.treat_rate() / (1.0 + 0.05 * _survivor.player.skills.level("sewing") if what == "stitch" else 1.0)
 
 
 func _process(delta: float) -> void:
@@ -133,7 +141,16 @@ func _process(delta: float) -> void:
 func _done() -> void:
 	var was := doing
 	doing = {}
-	_survivor.player.skills.gain("first_aid", _health.treat(was.id, was.what))
+	var clean := 1.0
+	if was.what == "stitch":
+		var with := Sewing.for_wound(_survivor.main.carry.every(), _survivor.player.skills.level("sewing"))
+		if with.is_empty():
+			paint()
+			return
+		clean = 1.0 if with[0].id == Sewing.SUTURES else 0.0
+		_survivor.mender.use_up(with, Sewing.WOUND_THREAD)
+		_survivor.player.skills.gain("sewing", Sewing.TEACHES.stitch)
+	_survivor.player.skills.gain("first_aid", _health.treat(was.id, was.what, clean))
 	if choosing != "":
 		# What comes next for this part is picked already; when nothing is left to do, on to the others.
 		choice = 0
@@ -183,6 +200,7 @@ func _say_part(id: String) -> String:
 func paint() -> void:
 	_timer = 0.3
 	var player := _survivor.player
+	_survivor.look_for_needle()
 	var h := _health.health()
 	_state.text = BodyHealth.state_of(h)
 	_state.add_theme_color_override("font_color", BodyFigure.color_of(h).lightened(0.25))
@@ -242,7 +260,7 @@ func paint() -> void:
 		_line(n, -1, _say_part(choosing), "", false, DIM)
 		n += 1
 		for k in _choices.size():
-			_line(n, k, _choices[k][1], "%d s" % ceili(BodyHealth.TAKES[_choices[k][0]] / player.able.treat_rate()), k == choice, PLAIN if _choices[k][0] in needed else DIM)
+			_line(n, k, _choices[k][1], "%d s" % ceili(_takes(_choices[k][0])) if _choices[k][0] != "stitch" or _health.needle else "needs a needle and thread", k == choice, PLAIN if _choices[k][0] in needed else DIM)
 			n += 1
 		if "clean" in needed or "redo" in needed:
 			_line(n, -1, "Clean a wound before you bandage it, or it can get infected.", "", false, DIM)

@@ -67,6 +67,7 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if rng.randf() < 0.07:
 		c.trunk.append(Items.make("duct_tape", {"n": rng.randi_range(1, 3)}))
 	GearLoot.in_trunk(c)
+	SewLoot.in_trunk(c)
 
 
 ## The load of a truck or van. Somebody may have been at it before.
@@ -82,6 +83,7 @@ static func _cargo(c: CarState, left: float, rng: RandomNumberGenerator) -> void
 		var row := ItemKinds.GOODS.has(what)
 		for _k in rng.randi_range(2, 7) if row or what in ["carton", "packaged_goods", "shoe_box"] else 1:
 			var it := Items.make(ItemKinds.one_of(what, rng) if row else what)
+			SewLoot.fill(it, rng)
 			lb += Items.weight(it)
 			things.append(it)
 	for it: Dictionary in things:
