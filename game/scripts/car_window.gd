@@ -230,13 +230,19 @@ func act(n: int) -> void:
 		menu.player.exert(float(a.secs) * 0.6, float(a.secs) * 0.5, float(a.secs) * 0.3)
 	var points := 8.0 + 5.0 * float(a.level)
 	var new := chosen(p) if a.id in ["swap", "on"] else {}
-	menu.labor(name_, float(a.secs) * lerpf(1.0, 0.55, level / 10.0), func():
+	# Good tools make it quicker, and less goes wrong with them.
+	var tools: Array = [] if a.id == "tape" else (s.rule(p).tools as Array).map(func(t): return menu.carry.best([t])).filter(func(it): return not it.is_empty())
+	var with: float = tools.reduce(func(sum, it): return sum + Stars.good(it), 0.0) / tools.size() if not tools.is_empty() else 1.0
+	odds = pow(odds, 1.0 / with)
+	menu.labor(name_, float(a.secs) * lerpf(1.0, 0.55, level / 10.0) / with, func():
+		for it: Dictionary in tools:
+			menu.carry.wear_tool(it)
 		var good := randf() < odds
 		match a.id:
 			"mend":
-				menu.carry.use("engine_parts")
+				var spare := menu.carry.use_best("engine_parts")
 				if good:
-					var more := s.mend_engine(level)
+					var more := s.mend_engine(level, Stars.GOOD[maxi(spare, 0)])
 					menu.say("The engine is %d%% better." % roundi(more))
 					menu.learn(3.0 + a.level)
 				else:
@@ -258,17 +264,17 @@ func act(n: int) -> void:
 				menu.say("Fresh oil.")
 				menu.learn(menu._worth(s, "oil", 10.0) + 2.0)
 			"patch":
-				menu.carry.use("hull_patch")
+				var kit := menu.carry.use_best("hull_patch")
 				if good:
-					s.parts[p] = minf(s.good(p) + BoatState.PATCH, 100.0)
+					s.parts[p] = minf(s.good(p) + BoatState.PATCH * float(Stars.GOOD[maxi(kit, 0)]), 100.0)
 					menu.say("The hull is tighter now.")
 				else:
 					menu.say("The patch doesn't hold.")
 				s.touched = true
 				menu.learn(4.0 if good else 1.0)
 			"tape":
-				menu.carry.use("duct_tape")
-				s.parts[p] = minf(s.good(p) + CarState.TAPE, CarState.TAPE_BEST)
+				var tape := menu.carry.use_best("duct_tape")
+				s.parts[p] = minf(s.good(p) + CarState.TAPE * float(Stars.GOOD[maxi(tape, 0)]), CarState.TAPE_BEST)
 				s.touched = true
 				menu.learn(1.0)
 			"off":
@@ -361,8 +367,8 @@ func paint() -> void:
 		var v: float = s.parts[order[i]]
 		var q := s.made(order[i])
 		var made := CarMenu.label(row, 24, CarMenu.PICKED if on else CarState.TINTS[q])
-		made.text = String(CarState.QUALITY[q]).capitalize() if v >= 0.0 else ""
-		made.custom_minimum_size.x = 118
+		made.text = Stars.SIGNS[q] if v >= 0.0 else ""
+		made.custom_minimum_size.x = 84
 		if v >= 0.0:
 			row.add_child(_gauge(v, on))
 		var how := CarMenu.label(row, 24, CarMenu.PICKED if on else CarState.color_of(v))
@@ -374,7 +380,7 @@ func paint() -> void:
 	var rule: Dictionary = car.state.rule(p)
 	var its := s.made(p)
 	_what.text = rule.n
-	_made.text = "Missing" if not s.has(p) else "%s quality, %s" % [String(CarState.QUALITY[its]).capitalize(), left(s.good(p))]
+	_made.text = "Missing" if not s.has(p) else "%s %s, %s" % [Stars.SIGNS[its], Stars.NAMES[its], left(s.good(p))]
 	_made.add_theme_color_override("font_color", CarState.TINTS[its] if s.has(p) else CarState.color_of(-1.0))
 	_says.text = s.tells(p) if s.has(p) else ""
 	var need := s.level_for(p)
@@ -388,7 +394,7 @@ func paint() -> void:
 		var button: String = [["A", "Y"], ["E", "F"]][0 if pad else 1][n]
 		lines.append("%s   %s%s" % [button, a.text, "   (%d%% chance)" % roundi(CarState.chance(menu.level(), a.level) * 100.0) if a.why == "" and a.id != "tape" and not a.has("sure") else ""])
 		if not (a.get("new", {}) as Dictionary).is_empty():
-			lines.append("      %s, %s" % [Items.title(a.new), left(a.new.get("cond", 100.0))])
+			lines.append("      %s %s, %s" % [Stars.sign(a.new), Items.title(a.new), left(a.new.get("cond", 100.0))])
 		if a.why != "":
 			lines.append("      " + String(a.why))
 	var some := at_hand(p).size() if rule.item != "" else 0
@@ -488,7 +494,7 @@ func _legend() -> void:
 	var font := _top.get_theme_default_font()
 	var x := 8.0
 	var y := size_.y - 8.0
-	for e: Array in [["worn", CarState.color_of(8.0), true], ["good", CarState.color_of(95.0), true], ["premium", CarState.TINTS[2], false], ["cheap", Color(0.42, 0.28, 0.18), false]]:
+	for e: Array in [["worn", CarState.color_of(8.0), true], ["good", CarState.color_of(95.0), true], ["quality", CarState.TINTS[2], false], ["cheap", Color(0.42, 0.28, 0.18), false]]:
 		_top.draw_rect(Rect2(x, y - 15.0, 16, 16), e[1], e[2], -1.0 if e[2] else 3.0)
 		_top.draw_string(font, Vector2(x + 24.0, y), e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.73, 0.68))
 		x += 54.0 + font.get_string_size(e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x

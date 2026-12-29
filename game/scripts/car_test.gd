@@ -549,7 +549,7 @@ func _parts() -> void:
 	for name_: String in ThingsKept.CAR:
 		if older.state.has(name_):
 			before.set(name_, older.state[name_])
-	_check("an older game", before.parts.battery == to.state.parts.battery and before.made("battery") in [0, 1, 2] and Items.title({"id": "tire", "class": 1, "cond": 50}) == "Factory heavy-duty tire", Items.title({"id": "tire", "class": 1, "cond": 50}))
+	_check("an older game", before.parts.battery == to.state.parts.battery and before.made("battery") in [0, 1, 2] and Items.title({"id": "tire", "class": 1, "cond": 50}) == "Heavy-duty tire", Items.title({"id": "tire", "class": 1, "cond": 50}))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(keep.file))
 	keep.file = file
 

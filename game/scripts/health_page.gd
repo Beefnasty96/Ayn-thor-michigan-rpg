@@ -121,7 +121,7 @@ func _has_for(id: String, what: String) -> Dictionary:
 	var have: Array = _survivor.main.carry.every()
 	if what == "stitch":
 		var with := Sewing.for_wound(have, _survivor.player.skills.level("sewing"))
-		return {} if with.is_empty() else {"with": with, "slow": 1.0, "cloth": 1.0 if with[0].id == Sewing.SUTURES else 0.0}
+		return {} if with.is_empty() else {"with": with, "slow": 1.0, "cloth": Stars.by(with[0], [1.0, 1.0, 1.15]) if with[0].id == Sewing.SUTURES else 0.0}
 	return Medicine.supplies(what, have, id != "" and _health.bleeding_of(id) > 2.5)
 
 
@@ -174,6 +174,9 @@ func _done() -> void:
 		_survivor.player.skills.gain("sewing", Sewing.TEACHES.stitch)
 	else:
 		Medicine.use_up(was.what, was.with, _survivor.main.carry)
+		var tweezers: Dictionary = _survivor.main.carry.best(["tweezers"]) if was.what == "pull" else {}
+		if not tweezers.is_empty():
+			_survivor.main.carry.wear_tool(tweezers)
 	if choosing != "":
 		# What comes next for this part is picked already; when nothing is left to do, on to the others.
 		_to_first()

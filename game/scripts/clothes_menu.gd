@@ -309,7 +309,7 @@ func _paint() -> void:
 		var parts := line.get_child(0).get_children()
 		var text := "None"
 		if id != "":
-			text = Wardrobe.items[id].name if row in Wardrobe.SLOTS else id.replace("_", " ").capitalize()
+			text = "%s  %s" % [Stars.SIGNS[ClothesCare.q(id)], Wardrobe.items[id].name] if row in Wardrobe.SLOTS else id.replace("_", " ").capitalize()
 		(parts[0] as Label).text = ROWS[i][1]
 		(parts[1] as Label).text = ("<  %s  >" % text) if i == picked else text
 		(parts[2] as Label).text = "%d / %d" % [_now(row) + 1, _choices[row].size()] if i == picked else player.care.say(id) if row in Wardrobe.SLOTS and id != "" else ""
@@ -327,7 +327,7 @@ func _paint_numbers() -> void:
 		_piece.text = "Nothing there\n "
 		if o.has(row):
 			var i: Dictionary = Wardrobe.items[o[row]]
-			_piece.text = "%s, %.1f lb     R %.2f     stops %d %% of bites, %d %% of scratches" % [Wardrobe.catalog().materials[i.made], i.lb, i.r, i.bite, i.scratch]
+			_piece.text = "%s, %.1f lb     R %.2f     stops %d %% of bites, %d %% of scratches" % [Wardrobe.catalog().materials[i.made], i.lb, ClothesCare.r(i.id), roundi(ClothesCare.stops(i.id, true)), roundi(ClothesCare.stops(i.id, false))]
 			var says := player.care.say(i.id)
 			_piece.text += "\n%s.   %s: wash and sew it" % [says.left(1).to_upper() + says.substr(1) if says != "" else "Clean and whole", "E" if Input.get_connected_joypads().is_empty() else "A"]
 	_sum.text = "All together: %.1f lb,  R %.1f,  warm enough down to %d °F" % [Wardrobe.pounds(o) + player.care.pounds(o), ClothesGuard.insulation(o, "", player.care), roundi(ClothesGuard.warm_to(o, player.care))]

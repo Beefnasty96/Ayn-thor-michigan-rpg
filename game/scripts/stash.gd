@@ -42,8 +42,15 @@ func of(c: Dictionary) -> Array:
 		SewLoot.put_in(c, contents[key])
 		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
+		Stars.give(contents[key], key, luck_of(c))
 	_keys(c, contents[key])
 	return contents[key]
+
+
+## How good the things in there may be: what was locked up is better.
+static func luck_of(c: Dictionary) -> float:
+	var n := String(c.get("name", "")).to_lower()
+	return clampf(Stars.luck_in(String(c.get("room", ""))) + (0.3 if n.contains("safe") or n.contains("locker") else 0.0), -1.0, 1.0)
 
 
 ## Is this where the key of a car outside was put?
@@ -147,7 +154,7 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 			it["holds"] = contents[key]
 		contents.erase(key)
 		touched.erase(key)
-	return it
+	return Stars.grade(it, key)
 
 
 ## A thing that is still where the furniture was made, as it will be in the hands: a box with what somebody put into it.
@@ -161,7 +168,7 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 	var key := _thing_key(house, t)
 	if contents.has(key) and not (contents[key] as Array).is_empty():
 		it["holds"] = contents[key]
-	return it
+	return Stars.grade(it, key)
 
 
 ## The things in a box or bag that still stands where the furniture was made: a list to change.
@@ -169,6 +176,7 @@ func in_thing(house: String, t: Dictionary) -> Array:
 	var key := _thing_key(house, t)
 	if not contents.has(key):
 		contents[key] = MedLoot.in_kit(t.id, key) if t.id in Medicine.KITS else []
+		Stars.give(contents[key], key + "/in")
 	return contents[key]
 
 
@@ -196,6 +204,11 @@ func weigh(it: Dictionary) -> void:
 			sum += Items.weight_of(contents[key])
 	it["inside"] = sum
 	laid.heavier(it)
+
+
+## How good a piece of furniture is that still stands where it was made: 0 to 2, see Stars.
+static func stars_of_piece(house: String, m: Dictionary) -> int:
+	return Stars.at("%s/%s" % [house, Props.piece_key(m)])
 
 
 ## A name for a piece of furniture nobody has moved before.
@@ -229,6 +242,7 @@ func take_piece(hit: Dictionary) -> Dictionary:
 	if m.has("fate"):
 		it.made["fate"] = m.fate
 	var house: String = hit.house
+	it["q"] = stars_of_piece(house, m)
 	# What is in it comes along under its new name.
 	var n := 0
 	var mine := _containers_of(hit)

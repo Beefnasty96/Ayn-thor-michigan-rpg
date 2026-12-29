@@ -1,7 +1,7 @@
 class_name Items
 extends RefCounted
 ## Things to carry. An item is a dictionary:
-##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "q": how well it is made (CarState.CHEAP ...), "cond": 0 to 100, "n": how many, "car": what a key opens,
+##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "q": how well it is made, 0 to 2 for one to three stars (Stars), "cond": how worn it is, 100 to 0, "n": how many, "car": what a key opens,
 ##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks),
 ##    "holds": the things in it, if it is a box or a bag (ItemKinds.HOLDS), "liq" and "oz": what liquid is in it and how many fluid
 ##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found),
@@ -148,9 +148,10 @@ static func title(it: Dictionary) -> String:
 	if what.get("piece", false) and it.has("of"):
 		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.of.l)
 	if fits_a_class(it.id):
-		n = "%s %s %s" % [String(CarState.QUALITY[CarState.made_of(it)]).capitalize(), (["small outboard", "big outboard"] if it.id in OUTBOARD else CarCatalog.CLASSES)[it.get("class", 0)], n]
+		n = "%s %s" % [(["small outboard", "big outboard"] if it.id in OUTBOARD else CarCatalog.CLASSES)[it.get("class", 0)], n]
+		n = n[0].to_upper() + n.substr(1)
 	elif it.id in GRADED:
-		n = "%s %s" % [String(CarState.QUALITY[CarState.made_of(it)]).capitalize(), n.to_lower()]
+		n = n[0].to_upper() + n.substr(1)
 	elif it.id == "car_key" and it.has("title"):
 		n = "Key: %s" % it.title
 	elif it.has("title"):
@@ -186,14 +187,19 @@ static func note(it: Dictionary) -> String:
 	if not it.has("on"):
 		return n
 	var where := "on your back" if it.on == "back" else "on your belt" if String(it.on).begins_with("belt") else "worn"
-	if where == "worn" and less(it.id) > 0.0:
-		where = "worn   weight -%d %%" % roundi(less(it.id) * 100.0)
+	if where == "worn" and less_of(it) > 0.0:
+		where = "worn   weight -%d %%" % roundi(less_of(it) * 100.0)
 	return where if n == "" or n.begins_with("holds") else "%s   %s" % [where, n]
 
 
 ## The share of the weight of what is in it that a pack, a belt or a vest takes off who wears it.
 static func less(id: String) -> float:
 	return float(ItemKinds.PACKS.get(id, Gear.WAIST.get(id, Gear.CHEST.get(id, 0.0))))
+
+
+## The same for one of them: a better one carries better, a worn one worse.
+static func less_of(it: Dictionary) -> float:
+	return minf(less(it.id) * Stars.by(it, [0.88, 1.0, 1.10]) * lerpf(0.4, 1.0, Stars.fit(it)), 0.9)
 
 
 static func _note(it: Dictionary) -> String:
@@ -222,11 +228,11 @@ static func _note(it: Dictionary) -> String:
 	if Medicine.USES.has(it.id):
 		return Medicine.note(it)
 	if it.has("holds") and not (it.holds as Array).is_empty():
-		return "%s / %d lb" % [_short(weight_of(it.holds)), int(cap(it.id))]
+		return "%s / %d lb" % [_short(weight_of(it.holds)), int(cap_of(it))]
 	if cap(it.id) > 0.0:
-		return "holds %d lb" % int(cap(it.id))
+		return "holds %d lb" % int(cap_of(it))
 	if it.has("cond"):
-		return "%d%%" % roundi(it.cond)
+		return "worn out" if Stars.worn_out(it) else "%d%%" % ceili(it.cond)
 	if int(it.get("n", 1)) > 1:
 		return "x %d" % int(it.n)
 	return ""
@@ -237,6 +243,11 @@ static func _note(it: Dictionary) -> String:
 ## How many pounds of things go into it, 0 if it is no box or bag.
 static func cap(id: String) -> float:
 	return float(_holds(id)[0])
+
+
+## The same for one of them: more goes into a better bag. (Pots are measured by what boils in them.)
+static func cap_of(it: Dictionary) -> float:
+	return cap(it.id) * (1.0 if Cooking.is_pot(it.id) else Stars.by(it, Stars.HOLDS))
 
 
 ## [pounds, longest thing in it]
@@ -265,7 +276,7 @@ static func no_room(bag: Dictionary, it: Dictionary) -> String:
 		return Cooking.why_not(it, bag)
 	if cap(it.id) >= cap(bag.id):
 		return "The %s is too small for that." % name_
-	if weight_of(inside(bag)) + weight(it) > cap(bag.id) + 0.01:
+	if weight_of(inside(bag)) + weight(it) > cap_of(bag) + 0.01:
 		return "There is no room for it in the %s." % name_
 	if (ItemLooks.of(it).box as AABB).get_longest_axis_size() > float(_holds(bag.id)[1]) + 0.005:
 		return "It is too big for the %s." % name_
@@ -377,12 +388,12 @@ static func mend(it: Dictionary) -> void:
 		mend(o)
 
 
-## Adds one to a list. Things that stack lie together.
+## Adds one to a list. Things that stack lie together, if they are equally good.
 static func add(list: Array, it: Dictionary) -> void:
 	if Guns.is_ammo(it.id):              # what is left of two boxes goes into one
 		var box: int = Guns.LOADS[it.id].box
 		for have: Dictionary in list:
-			if have.id == it.id and int(have.get("rounds", box)) < box and int(have.get("n", 1)) == 1 and int(it.get("n", 1)) == 1:
+			if have.id == it.id and Stars.of(have) == Stars.of(it) and int(have.get("rounds", box)) < box and int(have.get("n", 1)) == 1 and int(it.get("n", 1)) == 1:
 				var goes := mini(box - int(have.rounds), int(it.get("rounds", box)))
 				have.rounds = int(have.rounds) + goes
 				it["rounds"] = int(it.get("rounds", box)) - goes
@@ -390,7 +401,7 @@ static func add(list: Array, it: Dictionary) -> void:
 					return
 	if info(it.id).get("stack", false):
 		for have: Dictionary in list:
-			if have.id == it.id:
+			if have.id == it.id and Stars.of(have) == Stars.of(it):
 				have.n = int(have.n) + int(it.n)
 				return
 	list.append(it)
@@ -408,12 +419,19 @@ static func count(list: Array, id: String) -> int:
 	return sum
 
 
-## Takes `n` of a thing that stacks out of a list.
+## Takes `n` of a thing that stacks out of a list, the best of it first. Says no if there are fewer.
 static func use(list: Array, id: String, n := 1) -> bool:
-	for it: Dictionary in list:
-		if it.id == id and int(it.get("n", 1)) >= n:
-			it.n = int(it.get("n", 1)) - n
-			if it.n <= 0:
-				list.erase(it)
-			return true
-	return false
+	if count(list, id) < n:
+		return false
+	var some := list.filter(func(it): return it.id == id)
+	some.sort_custom(func(a, b): return Stars.of(a) > Stars.of(b))
+	for it: Dictionary in some:
+		var goes := mini(n, int(it.get("n", 1)))
+		n -= goes
+		it["n"] = int(it.get("n", 1)) - goes
+		if it.n <= 0:
+			for q in list.size():
+				if is_same(list[q], it):
+					list.remove_at(q)
+					break
+	return true

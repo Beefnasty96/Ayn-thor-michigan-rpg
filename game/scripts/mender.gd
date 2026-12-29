@@ -254,8 +254,9 @@ func mends(id: String, part: String) -> Array:
 		if n > 0:
 			out.append({"text": "Close it with duct tape", "note": "%d s" % ceili(Sewing.TAPES_IN), "why": "" if survivor.main.carry.count(Sewing.TAPE) > 0 else "needs duct tape", "do": func(from: Control):
 				begin("tape", "Taping the %s" % name_, Sewing.TAPES_IN, from, func():
-					if survivor.main.carry.use(Sewing.TAPE):
-						care.tape(id, part))})
+					var q: int = survivor.main.carry.use_best(Sewing.TAPE)
+					if q >= 0:
+						care.tape(id, part, q))})
 		return out
 	var lv := level()
 	if n > 0:
@@ -263,7 +264,7 @@ func mends(id: String, part: String) -> Array:
 		out.append({"text": "Sew the hole shut" if n == 1 else "Sew the holes shut", "note": "%d s" % ceili(secs), "why": _no_thread(Sewing.SHUT_THREAD * n), "do": func(from: Control):
 			begin("sew", "Mending the %s" % name_, secs, from, func():
 				if _spend(Sewing.SHUT_THREAD * n):
-					care.shut(id, part, level())
+					care.shut(id, part, level(), Sewing.seams(_with))
 					_learn("shut", n))})
 	for inside: bool in [false, true]:
 		var on: Dictionary = s.lining if inside else s.patch
@@ -271,7 +272,8 @@ func mends(id: String, part: String) -> Array:
 			var cloth: String = on[part][0]
 			out.append({"text": "Take off the %s %s" % [Sewing.CLOTH[cloth].n, "lining" if inside else "patch"], "note": "%d s, %s" % [ceili(Sewing.OFF_IN), Sewing.worth(cloth, on[part][1])], "why": "", "do": func(from: Control):
 				begin("sew", "Taking the stitches out", Sewing.OFF_IN / Sewing.pace(lv), from, func():
-					_give(care.take_off(id, part, inside))
+					var q: int = int(on[part][2]) if (on[part] as Array).size() > 2 else Stars.MID
+					_give(care.take_off(id, part, inside), q)
 					_learn("off"))})
 			continue
 		for cloth: String in Sewing.CLOTH:
@@ -279,8 +281,9 @@ func mends(id: String, part: String) -> Array:
 			var why := "you have none" if survivor.main.carry.count(cloth) == 0 else _no_thread(Sewing.PATCH_THREAD)
 			out.append({"text": ("Line it with %s" if inside else "Patch it with %s" if n > 0 else "Sew %s over it") % Sewing.CLOTH[cloth].n, "note": Sewing.worth(cloth, Sewing.quality(lv)), "why": why, "do": func(from: Control):
 				begin("sew", "Sewing %s %s the %s" % [Sewing.CLOTH[cloth].n, "into" if inside else "on", name_], secs, from, func():
-					if survivor.main.carry.count(cloth) > 0 and _spend(Sewing.PATCH_THREAD) and survivor.main.carry.use(cloth):
-						care.sew_on(id, part, cloth, level(), inside)
+					var q: int = survivor.main.carry.use_best(cloth) if survivor.main.carry.count(cloth) > 0 and _spend(Sewing.PATCH_THREAD) else -1
+					if q >= 0:
+						care.sew_on(id, part, cloth, level(), inside, Sewing.seams(_with + [{"id": cloth, "q": q}]), q)
 						_learn("line" if inside else "patch"))})
 	return out
 
@@ -296,12 +299,17 @@ func _spend(much: float) -> bool:
 	var of := Sewing.spool(_have(), Sewing.thread(much, level()))
 	if of.is_empty() or survivor.main.carry.count(Sewing.NEEDLE) == 0:
 		return false
+	_with = [of.duplicate(), survivor.main.carry.best([Sewing.NEEDLE])]
 	_unwind(of, Sewing.thread(much, level()))
+	survivor.main.carry.wear_tool(_with[1])
 	return true
 
 
+var _with := []                      ## the thread and the needle they sewed with last
+
+
 func _unwind(spool: Dictionary, much: float) -> void:
-	spool["cond"] = Sewing.left(spool) - much
+	spool["cond"] = Sewing.left(spool) - much * Stars.by(spool, Sewing.TAKES_THREAD)
 	if float(spool.cond) < 0.5:
 		survivor.main.carry.take_out(spool)
 
@@ -312,6 +320,7 @@ func use_up(with: Array, much: float) -> void:
 		survivor.main.carry.take_out(with[0])
 	else:
 		_unwind(with[1], Sewing.thread(much, level()))
+		survivor.main.carry.wear_tool(with[0])
 	survivor.main.carry.tell()
 
 
@@ -325,18 +334,19 @@ func cut(it: Dictionary, place: ItemPlace, lists: Control) -> String:
 	if with.is_empty():
 		return "You need scissors or a knife to cut it up."
 	var p := Sewing.pieces(it)
-	begin("cut", "Cutting up the %s with your %s" % [Items.title(it).to_lower(), Items.title(with).to_lower()], Sewing.CUTS_IN * int(p[1]) * (1.0 if with.id == Sewing.SCISSORS else 1.6), lists, func():
+	begin("cut", "Cutting up the %s with your %s" % [Items.title(it).to_lower(), Items.title(with).to_lower()], Sewing.CUTS_IN * int(p[1]) * (1.0 if with.id == Sewing.SCISSORS else 1.6) / Stars.good(with), lists, func():
 		if not place.items().any(func(o): return is_same(o, it)) or place.give(it).is_empty():
 			return
 		for _k in int(p[1]):
-			_give(p[0])
+			_give(p[0], Stars.of(it))
+		survivor.main.carry.wear_tool(with)
 		_learn("cut", p[1])
 		lists._after())
 	return ""
 
 
 ## Cloth into the hands, or at the feet if it is too much.
-func _give(cloth: String) -> void:
-	var it := Items.make(cloth)
+func _give(cloth: String, q := Stars.MID) -> void:
+	var it := Items.make(cloth, {"q": q})
 	if not survivor.main.carry.take(it):
 		survivor.main.searcher.stash.put_down(it, player.global_position)

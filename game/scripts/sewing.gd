@@ -93,30 +93,33 @@ static func pieces(it: Dictionary) -> Array:
 
 ## What a wound can be stitched with, of these things: [a suture pack], [needle, spool of thread] or [].
 static func for_wound(list: Array, level: int) -> Array:
-	for it: Dictionary in list:
-		if it.id == SUTURES:
-			return [it]
+	var pack := Stars.best(list, [SUTURES])
+	if not pack.is_empty():
+		return [pack]
 	var of := spool(list, thread(WOUND_THREAD, level))
-	for it: Dictionary in list:
-		if it.id == NEEDLE and not of.is_empty():
-			return [it, of]
-	return []
+	var with := Stars.best(list, [NEEDLE])
+	return [with, of] if not with.is_empty() and not of.is_empty() else []
 
 
 ## What of these cuts cloth, the best first, or {}.
 static func blade(list: Array) -> Dictionary:
-	for id: String in BLADES + Gear.KNIVES:
-		for it: Dictionary in list:
-			if it.id == id:
-				return it
-	return {}
+	return Stars.best(list, BLADES + Gear.KNIVES)
+
+
+## How well something is sewn with this thread, needle and cloth: 1 with all of them mid grade.
+static func seams(with: Array) -> float:
+	return with.reduce(func(sum, it): return sum + Stars.by(it, SEAMS), 0.0) / maxf(with.size(), 1.0)
+
+
+const SEAMS := [0.85, 1.0, 1.15]
+const TAKES_THREAD := [1.4, 1.0, 0.75]        ## poor thread tears, and is used up sooner
 
 
 ## The spool with the least on it that is enough, or {}.
 static func spool(list: Array, much: float) -> Dictionary:
 	var best := {}
 	for it: Dictionary in list:
-		if it.id == THREAD and left(it) >= much - 0.01 and (best.is_empty() or left(it) < left(best)):
+		if it.id == THREAD and left(it) >= minf(much * Stars.by(it, TAKES_THREAD), 100.0) - 0.01 and (best.is_empty() or left(it) < left(best)):
 			best = it
 	return best
 

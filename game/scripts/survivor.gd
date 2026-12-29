@@ -173,6 +173,10 @@ func _wear_out(seconds: float) -> void:
 		if flows > BodyHealth.SEEPS:
 			player.care.bleed(outfit, id, flows * seconds / 60.0 * SOAKS)
 	look_for_needle()
+	if not still:
+		main.carry.walked(seconds)
+	if player.lamp.visible:
+		player.shine(seconds)
 
 
 ## Is there anything to stitch a wound with?

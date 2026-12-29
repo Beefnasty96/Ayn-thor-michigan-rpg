@@ -338,11 +338,11 @@ func _process(delta: float) -> void:
 		_aim()
 	var pad := not Input.get_connected_joypads().is_empty()
 	if _whole:
-		_hint.text = "%s   %d lb%s\n%s" % [Items.title(item), roundi(Items.weight(item)), "" if why == "" else "      " + why,
+		_hint.text = "%s  %s   %d lb%s\n%s" % [Stars.sign(item), Items.title(item), roundi(Items.weight(item)), "" if why == "" else "      " + why,
 			("A   Put it here      L1  R1   Turn      Y   %s      %sB   %s" if pad else "Click   Put it here      Q  Tab   Turn      P   %s      %sEsc   %s")
 			% ["Place freely" if snap else "Line it up", ("LT   Only the mattress      " if pad else "C   Only the mattress      ") if can_strip() else "", "Pack it up again" if _from.has("packed") else "Put it back"]]
 		return
-	_hint.text = "%s\n%s" % [Items.title(item) if why == "" else why, "A   Put it here      L1  R1   Turn      B   Keep it" if pad else "Click   Put it here      Q  Tab   Turn      Esc   Keep it"]
+	_hint.text = "%s\n%s" % ["%s  %s" % [Stars.sign(item), Items.title(item)] if why == "" else why, "A   Put it here      L1  R1   Turn      B   Keep it" if pad else "Click   Put it here      Q  Tab   Turn      Esc   Keep it"]
 
 
 func _input(event: InputEvent) -> void:
@@ -437,7 +437,7 @@ func _light_up() -> bool:
 		player.said.emit("A fire needs the open air.")
 		return false
 	var wood := item
-	var r := stash.laid.put(Items.make(Gear.FIRE), where.at)
+	var r := stash.laid.put(Items.make(Gear.FIRE, {"q": Stars.of(item)}), where.at)
 	if r.is_empty():
 		return false
 	stop()

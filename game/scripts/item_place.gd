@@ -98,9 +98,9 @@ func load() -> Array:
 		FURNITURE:
 			return [Items.weight_of(items()), float(c.lb)]
 		BAG:
-			return [Items.weight_of(items()), Items.cap(bag.id)]
+			return [Items.weight_of(items()), Items.cap_of(bag)]
 		THING:
-			return [Items.weight_of(items()), Items.cap(thing.id)]
+			return [Items.weight_of(items()), Items.cap_of(stash.seen(thing, house))]
 		CARRY:
 			return [stash.carry.weight(), stash.carry.limit()]
 	return []
@@ -153,7 +153,7 @@ func why_not(it: Dictionary, from: ItemPlace) -> String:
 		THING:
 			if from.kind == AROUND and from._found.any(func(e): return is_same(e[0], it) and e[2] == house and e[1].key == thing.key):
 				return "It can't go into itself."
-			return Items.no_room({"id": thing.id, "holds": items()}, it)
+			return Items.no_room({"id": thing.id, "q": Stars.of(stash.seen(thing, house)), "holds": items()}, it)
 	return ""
 
 

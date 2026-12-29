@@ -59,7 +59,16 @@ static func is_supply(id: String) -> bool:
 
 ## How often this can still be used.
 static func uses(it: Dictionary) -> int:
-	return int(it.get("uses", USES.get(it.id, 1))) * int(it.get("n", 1))
+	return int(it.get("uses", full(it))) * int(it.get("n", 1))
+
+
+const MUCH := [0.7, 1.0, 1.3]        ## how much there is in a box or bottle of each quality ...
+const WORKS := [0.8, 1.0, 1.25]      ## ... and how well it works: how long a bandage stays clean, pills and disinfectant help, how fast a splint heals
+
+
+## How often a full one can be used.
+static func full(it: Dictionary) -> int:
+	return maxi(roundi(float(USES[it.id]) * Stars.by(it, MUCH)), 1) if USES.has(it.id) else 1
 
 
 ## "9 doses", "3 uses", or "" for what is gone after once.
@@ -120,8 +129,8 @@ static func supplies(what: String, have: Array, badly := false) -> Dictionary:
 			out.cloth = RAG
 			return out
 		"pull":
-			var tool := _one_of(have, ["tweezers"])
-			out.slow = FINGERS if tool.is_empty() else 1.0
+			var tool := Stars.best(have, ["tweezers"])
+			out.slow = FINGERS if tool.is_empty() else 1.0 / Stars.good(tool)
 			out.says = BY_HAND if tool.is_empty() else "tweezers"
 			return out
 		"rinse":
@@ -137,8 +146,13 @@ static func supplies(what: String, have: Array, badly := false) -> Dictionary:
 	if out.with.any(func(it): return it.is_empty()):
 		return {}
 	out.says = " and ".join(out.with.map(func(it): return "water" if what == "rinse" else Items.title(it).to_lower().trim_prefix("bottle of ").trim_prefix("box of ")))
+	out.cloth = Stars.by(out.with[-1], WORKS)
 	if what in ["bandage", "redo"]:
-		out.cloth = WRAPS[out.with[-1].id]
+		# (Poor bandages don't stay clean as long, but only a rag brings dirt.)
+		var base: float = WRAPS[out.with[-1].id]
+		out.cloth = maxf(base * float(out.cloth), 0.5)
+	elif what == "rinse":
+		out.cloth = 1.0
 	return out
 
 
@@ -186,14 +200,14 @@ static func use_up(what: String, with: Array, carry: Carry) -> void:
 		else:
 			spend(it, carry.take_out)
 	if what == "unsplint":
-		Items.add(carry.list, Items.make("splint"))
+		Items.add(carry.list, Items.make("splint", {"q": carry.player.health.came_off}))
 	carry.tell()
 
 
 ## One use less. gone: what to call when nothing is left of it.
 static func spend(it: Dictionary, gone: Callable) -> void:
 	if USES.has(it.id):
-		it["uses"] = int(it.get("uses", USES[it.id])) - 1
+		it["uses"] = int(it.get("uses", full(it))) - 1
 		if int(it.uses) <= 0:
 			gone.call(it)
 	elif int(it.get("n", 1)) > 1:

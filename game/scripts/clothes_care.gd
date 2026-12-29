@@ -70,6 +70,31 @@ static func parts_of(id: String) -> Array:
 
 # ------------------------------------------------------------------ what that means
 
+const STOPS := [0.85, 1.0, 1.12]     ## how much of the bites and scratches a piece of each quality stops, of what is written about it ...
+const WARMS := [0.90, 1.0, 1.10]     ## ... how warm it is ...
+const TEARS := [1.45, 1.0, 0.6]      ## ... and how easily it tears
+
+
+## How good a piece is: 0 to 2, see Stars.
+static func q(id: String) -> int:
+	if not _made.has(id):
+		_made[id] = Stars.of_clothes(id)
+	return _made[id]
+
+
+static var _made := {}
+
+
+## Percent of bites, or of scratches, that a whole piece stops where it covers everything.
+static func stops(id: String, bite: bool) -> float:
+	var i: Dictionary = Wardrobe.items[id]
+	return minf(float(i.bite if bite else i.scratch) * float(STOPS[q(id)]), 98.0)
+
+
+static func r(id: String) -> float:
+	return float(Wardrobe.items[id].r) * float(WARMS[q(id)])
+
+
 ## How much of a piece is missing over a part, 0 to 1.
 func gap(id: String, part: String) -> float:
 	var s := peek(id)
@@ -86,7 +111,7 @@ func sewn(id: String, part: String) -> Array:
 func through(id: String, part: String, bite: bool) -> float:
 	var i: Dictionary = Wardrobe.items[id]
 	var over := ClothesGuard.over(i.shape, part)
-	var out := 1.0 - float(i.bite if bite else i.scratch) / 100.0 * over * (1.0 - gap(id, part))
+	var out := 1.0 - stops(id, bite) / 100.0 * over * (1.0 - gap(id, part))
 	for c: Array in sewn(id, part):
 		out *= 1.0 - float(Sewing.CLOTH[c[0]].bite if bite else Sewing.CLOTH[c[0]].scratch) / 100.0 * float(c[1]) * over
 	return out
@@ -94,10 +119,10 @@ func through(id: String, part: String, bite: bool) -> float:
 
 ## The R-value of a piece at a part.
 func warmth(id: String, part: String) -> float:
-	var r: float = float(Wardrobe.items[id].r) * (1.0 - gap(id, part))
+	var sum := r(id) * (1.0 - gap(id, part))
 	for c: Array in sewn(id, part):
-		r += float(Sewing.CLOTH[c[0]].r) * float(c[1])
-	return r * (1.0 - WET_COLD * float(peek(id).wet))
+		sum += float(Sewing.CLOTH[c[0]].r) * float(c[1])
+	return sum * (1.0 - WET_COLD * float(peek(id).wet))
 
 
 ## Pounds that water and what was sewn on add to an outfit.
@@ -187,7 +212,7 @@ func rip(outfit: Dictionary, part: String, kind: String, held: bool, rng: Random
 		var over := ClothesGuard.over(i.shape, part)
 		if over < SOME or not RIPS.has(kind):
 			continue
-		var odds := 0.0 if i.made in Sewing.HARD else float(RIPS[kind]) * minf(over * 1.2, 1.0) * (1.0 - float(i.scratch) / 130.0) * (HELD if held else 1.0)
+		var odds := 0.0 if i.made in Sewing.HARD else float(RIPS[kind]) * minf(over * 1.2, 1.0) * (1.0 - float(i.scratch) / 130.0) * (HELD if held else 1.0) * float(TEARS[q(id)])
 		if rng.randf() < odds:
 			hole(id, part)
 			out.append(id)
@@ -227,29 +252,30 @@ func dry(id: String) -> void:
 
 
 ## Sews the holes in a part shut, without any cloth.
-func shut(id: String, part: String, level: int) -> void:
+func shut(id: String, part: String, level: int, good := 1.0) -> void:
 	var s := of(id)
 	s.holes.erase(part)
-	s.seam[part] = Sewing.seam(level)
+	s.seam[part] = clampf(Sewing.seam(level) / good, 0.0, 1.0)
 	if float(s.seam[part]) <= 0.0:
 		s.seam.erase(part)
 	changed.emit()
 
 
-## A piece of cloth on the outside, over the holes if there are any, or on the inside.
-func sew_on(id: String, part: String, cloth: String, level: int, inside := false) -> void:
+## A piece of cloth on the outside, over the holes if there are any, or on the inside. good: how good thread, needle and cloth are together,
+## stars: the cloth's, which it has again when it comes off.
+func sew_on(id: String, part: String, cloth: String, level: int, inside := false, good := 1.0, stars := Stars.MID) -> void:
 	var s := of(id)
-	(s.lining if inside else s.patch)[part] = [cloth, Sewing.quality(level)]
+	(s.lining if inside else s.patch)[part] = [cloth, Sewing.quality(level) * good] if stars == Stars.MID else [cloth, Sewing.quality(level) * good, stars]
 	if not inside:
 		s.holes.erase(part)
 	changed.emit()
 
 
 ## Duct tape over it.
-func tape(id: String, part: String) -> void:
+func tape(id: String, part: String, stars := Stars.MID) -> void:
 	var s := of(id)
 	s.holes.erase(part)
-	s.seam[part] = 0.4
+	s.seam[part] = [0.5, 0.4, 0.3][stars]
 	changed.emit()
 
 
@@ -354,6 +380,6 @@ func restore(from: Dictionary) -> void:
 				s.seam[part] = clampf(float(was.seam[part]), 0.0, 1.0)
 			for on: String in ["patch", "lining"]:
 				var c: Variant = (was.get(on, {}) as Dictionary).get(part)
-				if c is Array and c.size() == 2 and Sewing.CLOTH.has(c[0]):
-					s[on][part] = [c[0], clampf(float(c[1]), 0.0, 1.0)]
+				if c is Array and c.size() in [2, 3] and Sewing.CLOTH.has(c[0]):
+					s[on][part] = [c[0], clampf(float(c[1]), 0.0, 1.2)] + ([clampi(int(c[2]), 0, 2)] if c.size() > 2 else [])
 	changed.emit()

@@ -112,7 +112,7 @@ func use(o: Dictionary) -> bool:
 		if not player.pry_bar.out:
 			return false
 		_work = o
-		_left = PRY / player.able.work_rate()
+		_left = PRY / player.pry_bar.pace()
 		player.pry_bar.pry()
 		_noise("lever", o, -6.0)
 		return true
@@ -136,6 +136,7 @@ func _pry(delta: float) -> void:
 		return
 	_work = {}
 	target = {}
+	player.pry_bar._wear(0.5)
 	world.under.turn(o, not world.under.open.has(o.id))
 	_noise("scrape", o, -3.0)
 

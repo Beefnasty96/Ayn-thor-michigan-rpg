@@ -98,7 +98,16 @@ func hint(pad: bool) -> String:
 
 
 ## A line about the picked thing: of food its calories, how fresh it is, what it needs, of a pot what it is for, of gear what it is good for.
+## Before it how good the thing is and what that does.
 func about() -> String:
+	var g := picked()
+	if g.is_empty() or g.all.is_empty():
+		return ""
+	var more := _about()
+	return Stars.about(g.all[-1]) + (".\n" + more if more != "" else ".")
+
+
+func _about() -> String:
 	var g := picked()
 	if not g.is_empty() and not g.all.is_empty() and Cooking.is_pot(g.all[-1].id):
 		return ItemKinds.about_pot(g.all[-1].id) + ("  In it: %s." % Cooking.says(g.all[-1]) if not Cooking.empty(g.all[-1]) else "")
@@ -222,9 +231,9 @@ func _group(list: Array) -> Array:
 	for it: Dictionary in list:
 		var title := Items.title(it)
 		var note := Items.note(it)
-		var key := title + "|" + (note if not note.begins_with("x ") else "") + "|" + String(it.get("on", ""))
+		var key := title + "|%d|" % Stars.of(it) + (note if not note.begins_with("x ") else "") + "|" + String(it.get("on", ""))
 		if not by.has(key):
-			by[key] = {"title": title, "note": note, "all": []}
+			by[key] = {"title": title, "note": note, "all": [], "q": Stars.of(it)}
 			out.append(by[key])
 		by[key].all.append(it)
 	for g: Dictionary in out:
@@ -258,7 +267,7 @@ func paint() -> void:
 			_row(box, "Nothing" if _spot(k).kind in [ItemPlace.AROUND, ItemPlace.CARRY] else "Empty", "", false, FAINT)
 		var from := _from(k)
 		for i in range(from, mini(from + rows, list.size())):
-			_row(box, list[i].title, list[i].note, k == side and i == at[k], FAINT if list[i].all.is_empty() else PLAIN)
+			_row(box, list[i].title, list[i].note, k == side and i == at[k], FAINT if list[i].all.is_empty() else PLAIN, -1 if list[i].all.is_empty() else int(list[i].q))
 	looked.emit()
 
 
@@ -318,7 +327,8 @@ func _from(k: int) -> int:
 	return clampi(at[k] - rows / 2, 0, maxi(_groups[k].size() - rows, 0))
 
 
-func _row(to: Control, text: String, note: String, picked: bool, color: Color) -> void:
+## stars: 0 to 2 (Stars), -1 for none.
+func _row(to: Control, text: String, note: String, picked: bool, color: Color, stars := -1) -> void:
 	var line := PanelContainer.new()
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.86, 0.70, 0.36) if picked else Color(1, 1, 1, 0.05)
@@ -330,6 +340,13 @@ func _row(to: Control, text: String, note: String, picked: bool, color: Color) -
 	line.add_theme_stylebox_override("panel", box)
 	var row := HBoxContainer.new()
 	line.add_child(row)
+	if stars >= 0:
+		row.add_theme_constant_override("separation", 9)
+		var s := Label.new()
+		s.text = Stars.SIGNS[stars]
+		s.add_theme_font_size_override("font_size", 19)
+		s.add_theme_color_override("font_color", PICKED if picked else Stars.TINTS[stars])
+		row.add_child(s)
 	for q in 2:
 		var l := Label.new()
 		l.text = [text, note][q]
@@ -613,5 +630,7 @@ func put_down() -> void:
 			for have: Dictionary in carry.list:
 				if have.id == it.id:
 					it = have                    # (it went to others of its kind)
+					if Stars.of(have) == Stars.of(it):
+						break
 		_after()
 	placing.emit(it)

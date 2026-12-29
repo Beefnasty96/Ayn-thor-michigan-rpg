@@ -64,6 +64,8 @@ func _rules() -> void:
 	var c := ClothesCare.new()
 	var o: Dictionary = Wardrobe.START.man
 	var shirt: String = o.top
+	for id: String in ClothesCare.worn(o):
+		ClothesCare._made[id] = Stars.MID             # as the catalog says: what their stars do is checked in StarsTest
 	var jeans: String = o.bottom
 	c.pass_time(o, 3600.0, 1.0)
 	var hour := float(c.peek(shirt).dirt)

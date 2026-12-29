@@ -81,7 +81,7 @@ func use(it: Dictionary, place: ItemPlace, lists: Control) -> String:
 		var tool := Foods.opener(survivor.main.carry.every())
 		if tool.is_empty():
 			return "You need a can opener or a knife to open it."
-		_start({"it": it, "place": place, "lists": lists, "what": "open", "tool": tool.id, "whole": (Foods.OPENS_IN if tool.id == Foods.OPENER else Foods.STABS_IN) / able},
+		_start({"it": it, "place": place, "lists": lists, "what": "open", "tool": tool.id, "with": tool, "whole": (Foods.OPENS_IN if tool.id == Foods.OPENER else Foods.STABS_IN) / able / Stars.good(tool)},
 			"Opening the %s with your %s ..." % [name_, Items.title(tool).to_lower()])
 		return ""
 	var b := Foods.bite(it)
@@ -128,10 +128,11 @@ func _finish() -> void:
 	if was.what == "open":
 		it["open"] = Foods.clock
 		_changed(was.place)
-		if was.tool in Foods.KNIVES and _rng.randf() < Foods.SLIPS:
+		if was.tool in Foods.KNIVES and _rng.randf() < Foods.SLIPS / Stars.good(was.get("with", {})):
 			slip(was.tool)
+		survivor.main.carry.wear_tool(was.get("with", {}))
 	elif was.what == "pill":
-		player.health.treat("", Medicine.SWALLOW[it.id])
+		player.health.treat("", Medicine.SWALLOW[it.id], Stars.by(it, Medicine.WORKS))
 		Medicine.spend(it, (was.place as ItemPlace).give)
 		_changed(was.place)
 	elif was.what == "unpack":

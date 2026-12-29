@@ -372,7 +372,7 @@ static func menu(it: Dictionary) -> Array:
 ## The things in a pack. A carton of MREs has each menu once.
 static func parts(it: Dictionary) -> Array:
 	var ids: Array = menu(it)[1]
-	return range(ids.size()).map(func(q): return Items.make(ids[q], {"v": q} if PACKS.has(ids[q]) else {}))
+	return range(ids.size()).map(func(q): return Items.make(ids[q], ({"v": q} if PACKS.has(ids[q]) else {}).merged({"q": Stars.of(it)})))
 
 
 ## A number of its own for each thing that was part of the furniture.
@@ -384,6 +384,9 @@ static func portions(it: Dictionary) -> int:
 	return int(it.get("left", of(it.id)[2]))
 
 
+const RICH := [0.93, 1.0, 1.08]      ## how much there is in food of each quality
+
+
 ## Calories in all that is left of it.
 static func calories(it: Dictionary) -> float:
 	if pack(it):
@@ -392,7 +395,7 @@ static func calories(it: Dictionary) -> float:
 	if f.is_empty():
 		var l := Items.liquid(it)
 		return float(l.oz) * float(DRINKS[l.k][0]) if DRINKS.has(l.k) else 0.0
-	return float(f[0]) * float(f[1]) / 100.0 * portions(it) / float(f[2]) * int(it.get("n", 1)) * (BURNT if it.has("burnt") else 1.0)
+	return float(f[0]) * float(f[1]) / 100.0 * portions(it) / float(f[2]) * int(it.get("n", 1)) * (BURNT if it.has("burnt") else 1.0) * Stars.by(it, RICH)
 
 
 ## Pounds that are gone from it.
@@ -408,11 +411,11 @@ static func eaten(it: Dictionary) -> float:
 ## Days it keeps from the day its age counts, or 0 if it keeps for years.
 static func keeps(it: Dictionary) -> float:
 	if it.has("cooked"):
-		return Cooking.KEEPS
+		return Cooking.KEEPS * Stars.by(it, Stars.KEEPS)
 	var f := of(it.id)
 	if f.is_empty():
 		return float(DRINKS.get(Items.liquid(it).k, [0, 0])[1]) if ItemKinds.VESSELS.has(it.id) else 0.0
-	return 0.0 if not it.has("open") and (String(f[4]).contains("c") or String(f[4]).contains("j")) else float(f[3])
+	return 0.0 if not it.has("open") and (String(f[4]).contains("c") or String(f[4]).contains("j")) else float(f[3]) * Stars.by(it, Stars.KEEPS)
 
 
 ## How many days old it is. Everything that was there from the start has an age of its own, always the same.
@@ -508,13 +511,9 @@ static func verb(it: Dictionary) -> String:
 	return "" if not edible(it) else "Open" if shut(it) or pack(it) else "Drink" if drink(it) else "Eat"
 
 
-## What one of them carries to open a can with: a can opener before any knife. {} for nothing.
+## What one of them carries to open a can with: a can opener before any knife, the best of its kind. {} for nothing.
 static func opener(have: Array) -> Dictionary:
-	for id: String in [OPENER] + KNIVES:
-		for it: Dictionary in have:
-			if it.id == id:
-				return it
-	return {}
+	return Stars.best(have, [OPENER] + KNIVES)
 
 
 ## Why nobody can eat it at all, or "".
@@ -538,7 +537,7 @@ static func bite(it: Dictionary) -> Dictionary:
 		grams = oz * OUNCE
 	else:
 		grams = float(f[0]) / float(f[2])
-		kcal = grams * float(f[1]) / 100.0 * (BURNT if it.has("burnt") else 1.0)
+		kcal = grams * float(f[1]) / 100.0 * (BURNT if it.has("burnt") else 1.0) * Stars.by(it, RICH)
 		grams *= Cooking.gain(it)
 	# (Drinks are soon gone from the stomach.)
 	return {"kcal": kcal, "lb": grams / GRAMS * (0.35 if drink(it) else 1.0), "bad": [0.0, 0.3, 1.0][stage(it)] if stage(it) > 0 else 0.5 if raw(it) else 0.0,

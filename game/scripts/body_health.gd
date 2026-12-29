@@ -93,6 +93,7 @@ class Wound:
 	var lodged := false                  ## a bullet or glass is still in there
 	var stitched := false
 	var splinted := false
+	var brace := 1.0                     ## how much faster it heals with this splint or these stitches: 1 for mid grade ones
 	var safe := 0.0                      ## minutes in which no germs get in
 	var dirt := 0.0                      ## how dirty it is, 0 to 1
 	var germs := 0.0                     ## how infected it is, 0 to 1
@@ -149,6 +150,7 @@ var safe := false                    ## nothing can hurt them (other automated t
 var _fought := 0.0                   ## minutes in which sore muscles don't rest yet
 var skill := 0                       ## first aid, 0 to 10
 var needle := true                   ## there is something to stitch with (Survivor looks)
+var came_off := Stars.MID            ## how good the splint was that they took off last
 var filth := {}                      ## part -> how dirty the clothes over it are, 0 to 1 (Survivor)
 var _last := ""                      ## what hurt them last, for the cause
 var _rng := RandomNumberGenerator.new()
@@ -512,19 +514,19 @@ const TEACHES := {"bandage": 5.0, "clean": 5.0, "redo": 8.0, "stitch": 15.0, "pu
 
 ## Does it, all at once: the time it takes has passed already. Returns the first aid experience it was worth.
 ## `cloth`: how clean what goes around it is, 1 a sterile bandage, 0 a dirty rag: that stops the blood, but brings dirt. For stitches:
-## 1 a sterile needle, 0 one out of a sewing kit, which brings dirt into a wound nobody disinfected.
+## 1 a sterile needle, 0 one out of a sewing kit, which brings dirt into a wound nobody disinfected. For everything else how good it is, 1 for mid grade.
 func treat(id: String, what: String, cloth := 1.0) -> float:
 	var worth: float = TEACHES.get(what, 0.0)
 	if what == "pills":
-		pills = PILLS
+		pills = PILLS * cloth
 		changed.emit()
 		return 0.0
 	if what == "antibiotics":
-		antibiotics = PILLS
+		antibiotics = PILLS * cloth
 		changed.emit()
 		return 0.0
 	if what == "sleep":
-		drowsy = SLEEPY
+		drowsy = SLEEPY * cloth
 		changed.emit()
 		return 0.0
 	var p: Part = parts[id]
@@ -540,7 +542,7 @@ func treat(id: String, what: String, cloth := 1.0) -> float:
 		"clean":
 			if not p.wounds.any(func(w): return KINDS[w.kind].open and w.safe <= 0.0):
 				worth = 0.0
-			_wash(p)
+			_wash(p, cloth)
 		"rinse":
 			for w in p.wounds:
 				if KINDS[w.kind].open:
@@ -558,6 +560,7 @@ func treat(id: String, what: String, cloth := 1.0) -> float:
 					if cloth < 0.5 and w.safe <= 0.0:
 						w.dirt = maxf(w.dirt, 0.6)
 					w.sore = maxf(w.sore, 22.0 - skill)
+					w.brace = maxf(cloth, 1.0) if cloth >= 0.5 else 1.0
 		"pull":
 			for w in p.wounds:
 				if w.lodged:
@@ -570,15 +573,20 @@ func treat(id: String, what: String, cloth := 1.0) -> float:
 			for w in p.wounds:
 				if w.kind == "fracture":
 					w.splinted = what == "splint"
+					if w.splinted:
+						w.brace = cloth
+					else:
+						came_off = Stars.CHEAP if w.brace < 0.99 else Stars.QUALITY if w.brace > 1.01 else Stars.MID
+						w.brace = 1.0
 	changed.emit()
 	return worth
 
 
-func _wash(p: Part) -> void:
+func _wash(p: Part, good := 1.0) -> void:
 	for w in p.wounds:
 		if KINDS[w.kind].open:
 			w.dirt = 0.0
-			w.safe = SAFE
+			w.safe = SAFE * good
 			w.sore = maxf(w.sore, 8.0)
 
 
@@ -673,13 +681,13 @@ func _heal(p: Part, w: Wound, min_: float, feverish: bool) -> void:
 	if w.lodged:
 		pace = 0.0
 	elif w.kind == "fracture":
-		pace = 1.0 + 0.25 * skill if w.splinted else 0.35 if PARTS[p.id].get("splint", false) else 0.7
+		pace = (1.0 + 0.25 * skill) * w.brace if w.splinted else 0.35 if PARTS[p.id].get("splint", false) else 0.7
 	elif k.open:
 		pace = 1.0 if p.bandaged else 0.4
 		if w.needs_stitches():
 			pace *= 0.35
 		elif w.stitched and w.kind == "cut":
-			pace *= 1.6
+			pace *= 1.6 * w.brace
 	if w.germs > 0.0:
 		pace *= 0.5
 	if feverish:
@@ -746,7 +754,7 @@ func save() -> Dictionary:
 			continue
 		out.parts[id] = {"left": p.left, "strain": p.strain, "bandaged": p.bandaged, "clean": p.clean, "wounds": p.wounds.map(func(w):
 			return {"kind": w.kind, "whole": w.whole, "left": w.left, "size": w.size, "bleeding": w.bleeding, "lodged": w.lodged,
-				"stitched": w.stitched, "splinted": w.splinted, "safe": w.safe, "dirt": w.dirt, "germs": w.germs, "sore": w.sore})}
+				"stitched": w.stitched, "splinted": w.splinted, "safe": w.safe, "dirt": w.dirt, "germs": w.germs, "sore": w.sore, "brace": w.brace})}
 	return out
 
 

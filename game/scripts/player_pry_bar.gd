@@ -44,7 +44,16 @@ func pry() -> void:
 	_prying = true
 	_near_hold.hold("shovel_dig", 0.15, true)
 	_far_hold.hold("shovel_dig", 0.15, true)
-	_effort(4.0, player.able.work_rate())
+	_effort(4.0, pace())
+
+
+func _ids() -> Array:
+	return ["pry_bar"]
+
+
+## How fast it goes with this one.
+func pace() -> float:
+	return player.able.work_rate() * _good()
 
 
 func _act(can: bool) -> void:

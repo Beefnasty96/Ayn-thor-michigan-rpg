@@ -85,7 +85,7 @@ func paint() -> void:
 	var care := survivor.player.care
 	var i: Dictionary = Wardrobe.items[id]
 	var says := care.say(id)
-	_title.text = i.name
+	_title.text = "%s  %s" % [Stars.SIGNS[ClothesCare.q(id)], i.name]
 	_state.text = "%s, %s.%s" % [Wardrobe.catalog().materials[i.made], says if says != "" else "clean and whole", "" if Sewing.can_sew(i.made) else "  No needle goes through that."]
 	_rows = []
 	if part == "":

@@ -152,6 +152,8 @@ func around() -> int:
 func strike(z: ZombieShow, part: String) -> void:
 	var kind := "bite" if _rng.randf() < bites(z) else "cut" if _rng.randf() < TEARS else "scratch"
 	var kept_out := 1.0 - (1.0 - ClothesGuard.stops(player.body.outfit, part, kind == "bite", player.care)) * (1.0 - float(player.armor.call(part)))
+	if player.carry != null:
+		player.carry.struck(part)
 	if _rng.randf() < kept_out:
 		tried.emit(z, part, "")
 		return

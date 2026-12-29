@@ -296,9 +296,10 @@ func _pry(t: Dictionary) -> void:
 	var at := _door_middle(t)
 	var health := player.health.health()
 	bullets.noise("pry", at, -2.0)
-	_do("Prying the %s   %d %%   %s   Let go" % ["padlock off" if openings.has_padlock(t.key, t.n) else "shutter open", int(openings.pried.get("%s:%d" % [t.key, t.n], 0)) * 100 / openings.steps(t.key, t.n), "B" if _pad() else "Esc"], PRY_TIME / player.able.work_rate(), func():
+	_do("Prying the %s   %d %%   %s   Let go" % ["padlock off" if openings.has_padlock(t.key, t.n) else "shutter open", int(openings.pried.get("%s:%d" % [t.key, t.n], 0)) * 100 / openings.steps(t.key, t.n), "B" if _pad() else "Esc"], PRY_TIME / player.pry_bar.pace(), func():
 		if _stopped or player.health.dead:
 			return
+		player.pry_bar._wear(0.25)
 		player.exert(7.0, 40.0, 25.0)
 		player.strain(3.0, {"upper_arm_r": 1.0, "upper_arm_l": 0.8, "forearm_r": 0.6, "forearm_l": 0.5})
 		get_tree().call_group("ears", "hear", at, 0.45)

@@ -279,13 +279,13 @@ break what they hit. Tools and parts lie in trunks, garages, basements, workshop
 
 ![The mechanics window](docs/screenshots/cars/mechanics.jpg)
 
-**Cheap, factory or premium.** Every part is one of three qualities, and the window shows which, next to how much of it is
-left. Better ones last longer (a premium tire three times as long as a cheap one), take more in a crash, and are felt:
+**One to three stars.** Every part is cheap, mid grade or quality ([as all things are](#one-to-three-stars)), and the window shows which, next to how much of it is
+left. Better ones last longer (a quality tire three times as long as a cheap one), take more in a crash, and are felt:
 engines pull harder, tires grip, brakes bite, mufflers are quieter and zombies hear them from less far, batteries and tanks
-hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one premium part.
+hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one quality part.
 Parts wear with use: tires and suspension by the mile and faster off the road, brakes by braking, engines by running.
 
-**From one car into another.** Walk up to a car and its menu names the premium parts worth taking. Take one off, stand at
+**From one car into another.** Walk up to a car and its menu names the quality parts worth taking. Take one off, stand at
 your own car, and *Swap it* puts it in and hands you the old one in one go. If you have several that fit, the best one
 comes first and L1 / R1 go through the others. The engine's quality counts as well, but engines stay in their cars.
 
@@ -367,7 +367,7 @@ Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--a
   Old oil eats the engine, a dead water pump cooks it (watch TEMP on the gauges), bad plugs and a bad filter cost power and starts. Sand and rocks wear the pump and the propeller.
   A hull below 45 % leaks; the bilge pump keeps up with a little of that as long as the battery lasts, the rest has to be bailed out.
 * **Repairs** use the mechanics skill and the window of the cars (`car_window.gd`): oil change, plugs, filter, propeller, lower unit, water pump (under the lower unit), battery,
-  bilge pump, light, hull patches out of the water and tape anywhere. Parts come cheap, factory and premium, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
+  bilge pump, light, hull patches out of the water and tape anywhere. Parts have one to three stars, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
 * **Trailers** (`trailer.gd`, `boat_chores.gd`): small, medium and pontoon. Back a car up to one, choose "Hitch" and drive. Pickups and other big ones pull all of them, small cars and the ATV
   only light ones. Backing up, the stick says where the trailer's tail goes and the car steers for that. At the shore, back in until the end of the trailer is under water, then
   "Let the boat into the water"; to get it out, bring the boat close behind the trailer and choose "Get it on the trailer".
@@ -540,6 +540,26 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 **Code.** `medicine.gd` (what each thing is, what a treatment takes), `med_loot.gd` (what is in kits, cabinets and cars, which rooms have a kit), models `_g_*` in `gear_maker.gd`,
 designs `mk_*` in `furniture_gear.gd`. Automated checks: `--headless --fixed-fps 60 -- --radius=0 --far=0 --med=rules` or `--med=1`; pictures `--med=sheet` and `--med=views` with `--shot=out.png`.
+
+## One to three stars
+
+![Stars in the lists](docs/screenshots/stars/1_lists.jpg)
+![What the picked thing is like](docs/screenshots/stars/3_things.jpg)
+![Looking at a thing](docs/screenshots/stars/5_prompt.jpg)
+
+Every item of every kind has one star (cheap), two (mid grade) or three (quality). They show in all lists, on what you look at, on guns and each of their parts, on parts of cars and on clothes.
+
+* **Better ones are rarer.** Of a hundred things about 55 are cheap, 33 mid grade and 12 quality. Bases, bunkers, police and fire stations, gun shops, safes and lockers have more good things,
+  All-Mart and gas stations fewer. What you start with and what you make has two stars, or those of what it was made of.
+* **Better ones work better.** Axes hit harder, shovels dig more, pry bars and tools for cars are quicker, guns shoot tighter, kick less and seldom jam, packs hold more and carry better, vests stop more, lamps
+  are brighter, beds and tents give better sleep, pots heat faster and burn less, generators are quieter and use less gas, food keeps longer, bandages stay clean longer, seams hold better.
+* **Better ones last longer.** Things wear out with use: a cheap one 1.7 times as fast as a mid grade one, a quality one about half as fast. The lists show how much is left. Under 40 % a thing gets worse, down to half
+  of what it did. Can openers, knives, scissors, needles, tweezers and small tools for cars break in the end. Axes, guns, packs, lamps and tents don't.
+* **Guns jam.** Now and then the next round doesn't get into the chamber, or doesn't go off: reload clears it. Cheap and worn guns, cheap magazines and cheap ammo do it far more often.
+* Things that are only nice to look at show their stars, but do nothing with them.
+
+**Code.** `stars.gd` (`Stars`: what it is, how well it works, how fast it wears, who gets what), item fields `q` and `cond`; containers and loose things get theirs in `stash.gd`, cars in `car_state.gd`. The two signs are a font of our own
+(`tools/star_font.py`). Automated checks: `--headless --fixed-fps 60 -- --radius=0 --far=0 --stars=rules` or `--stars=1`; pictures `--stars=views --shot=out.png`.
 
 ## Performance settings
 
