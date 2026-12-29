@@ -7,10 +7,10 @@ extends Node
 ##   godot -- --gun=page --shot=out.png                      ... and of the page
 
 const DRESSED := {
-	"glock_17": ["g17_barrel_threaded", "suppressor_9", "g17_reflex", "pistol_light"], "glock_21": ["g21_barrel_threaded", "comp_45", "g17_sights_night", "pistol_laser"],
-	"m4a1": ["ar_guard_quad", "ar_stock_wide", "ar_grip_round", "optic_holo", "fore_vertical", "rail_laser", "suppressor_556"], "m16a2": ["optic_acog", "ar_barrel_18"],
-	"ruger_1022": ["r22_stock_folding", "r22_barrel_threaded", "suppressor_22", "optic_dot"], "rem_700": ["r700_stock_chassis", "r700_barrel_heavy", "optic_hunting", "r700_bolt_knob", "r700_box"],
-	"rem_870": ["r870_stock_tactical", "r870_barrel_18", "r870_pump_rail", "r870_tube_6", "r870_ghost", "r870_saddle", "rail_light"], "pistol": []}
+	"glock_17": ["g17_slide_cut", "g17_barrel_threaded", "suppressor_9", "g17_reflex", "pistol_light", "g17_well", "g17_sleeve"], "glock_21": ["g21_barrel_threaded", "comp_45", "g17_sights_tall", "pistol_laser", "g17_sleeve"],
+	"m4a1": ["ar_guard_quad", "ar_stock_wide", "ar_grip_moe", "optic_holo", "fore_vertical", "rail_laser", "suppressor_556", "ar_charge_wide"], "m16a2": ["optic_acog", "ar_barrel_18", "ar_stock_precise", "ar_guard_moe", "bipod"],
+	"ruger_1022": ["r22_stock_target", "r22_barrel_threaded", "suppressor_22", "optic_micro"], "rem_700": ["r700_stock_tactical", "r700_barrel_fluted", "optic_hunting", "r700_bolt_knob", "r700_box", "bipod"],
+	"rem_870": ["r870_stock_folding", "r870_barrel_18", "r870_pump_rail", "r870_tube_6", "r870_ghost", "r870_saddle", "rail_light", "fore_stubby", "r870_shield"], "pistol": []}
 
 var main: Node3D
 var player: Player
@@ -252,7 +252,7 @@ func _parts() -> void:
 					Guns.put_part(g, "r700_box")
 			else:
 				# What it needs first.
-				for other: String in ["ar_guard_quad", "r870_pump_rail", "g17_barrel_threaded", "g21_barrel_threaded", "r22_barrel_threaded", "r700_barrel_threaded"]:
+				for other: String in ["ar_guard_quad", "r870_pump_rail", "r870_barrel_18", "g17_barrel_threaded", "g21_barrel_threaded", "r22_barrel_threaded", "r700_barrel_threaded"]:
 					if Guns.why_not(g, p) != "" and Guns.fits(other, g):
 						Guns.put_part(g, other)
 				if Guns.why_not(g, p) != "":
@@ -264,7 +264,7 @@ func _parts() -> void:
 			var size := mesh.get_aabb().size
 			var m := GunModel.create(g, true)
 			m.pose({"slide": 0.5, "bolt": 0.5, "pump": 0.5})
-			if size.length() < 0.15 and id != "pistol" or size.length() > 1.6 or m.muzzle.z > -0.05 or m.sight.x < 0.005 or m.sight.x > 0.15:
+			if size.length() < 0.15 and id != "pistol" or size.length() > 1.6 or m.muzzle.z > -0.05 or m.sight.x < 0.005 or m.sight.x > 0.17:        # a scope on the M16's handle is 157 mm over the hand
 				_say("%s with %s: %s, muzzle %s, sights %s" % [id, p, size, m.muzzle, m.sight], false)
 			m.free()
 	for p: String in Guns.PARTS:
@@ -317,7 +317,7 @@ func _page() -> void:
 	screen.open(CharacterScreen.GUNS)
 	var page := screen.guns_page
 	await _wait(0.2)
-	_say("the page shows %s, %d lines" % [page.gun.get("id", ""), page.rows.size()], is_same(page.gun, g) and page.rows.size() == 14)
+	_say("the page shows %s, %d lines" % [page.gun.get("id", ""), page.rows.size()], is_same(page.gun, g) and page.rows.size() == 15)
 	page.picked = page.rows.find_custom(func(r): return r[0] == "under")
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	_say("no grip without rails: %s" % page._note.text, Guns.part(g, "under") == "" and page._note.text != "")

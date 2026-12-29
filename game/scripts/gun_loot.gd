@@ -33,7 +33,7 @@ const ROUNDS := {"ammo_9mm": 5.0, "ammo_9mm_hp": 1.6, "ammo_45": 2.6, "ammo_45_h
 const FOR_POLICE := {"ammo_9mm": 3.0, "ammo_9mm_hp": 4.0, "ammo_45_hp": 1.0, "ammo_rifle": 2.5, "ammo_556_ap": 1.0, "ammo_shells": 2.5, "ammo_12_slug": 1.0}
 const FOR_BUNKERS := {"ammo_rifle": 5.0, "ammo_556_ap": 2.5, "ammo_9mm": 3.0, "ammo_45": 1.5, "ammo_shells": 2.0, "ammo_308": 1.5, "ammo_22": 1.5}
 const MAGAZINES := {"mag_g17": 5.0, "mag_g17_33": 0.8, "mag_g17_50": 0.2, "mag_g21": 2.2, "mag_g21_26": 0.4, "mag_1911": 1.6, "mag_22": 2.4, "mag_22_25": 1.0, "mag_ar_20": 1.4, "mag_ar_30": 4.0, "mag_ar_40": 0.6,
-	"mag_ar_60": 0.2, "mag_r700_5": 0.5, "mag_r700_10": 0.3}
+	"mag_ar_60": 0.2, "mag_r700_5": 0.5, "mag_r700_10": 0.3, "mag_g17_19": 1.0, "mag_g17_24": 0.5, "mag_g21_15": 0.6, "mag_22_15": 0.6, "mag_22_50": 0.15, "mag_ar_30p": 2.0, "mag_ar_100": 0.08}
 
 
 static func _one(rows: Array, rng: RandomNumberGenerator) -> Variant:

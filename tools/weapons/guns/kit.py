@@ -37,6 +37,10 @@ LOOKS = {
     "lens": ((0.230, 0.300, 0.420), METAL, 0.10, 1.0),
     "window": ((0.300, 0.340, 0.420), GLASS, 0.10, 1.0),        # left out: the game puts a pane with a red dot there
     "bulb": ((0.880, 0.900, 0.860), METAL, 0.25, 1.0),
+    "walnut": ((0.370, 0.205, 0.115), WOOD, 0.55, 1.25),
+    "checker": ((0.265, 0.150, 0.088), WOOD, 0.90, 1.1),       # checkering cut into walnut
+    "tan": ((0.520, 0.440, 0.300), POLYMER, 0.80, 1.2),       # (only on followers; out of sight when painted)
+    "pad": ((0.330, 0.105, 0.075), POLYMER, 0.95, 1.15),       # the red-brown rubber of old recoil pads: not painted over
 }
 NAMES = list(LOOKS)
 
@@ -48,6 +52,26 @@ def arc(cf, cu, r, a0, a1, n):
 def ring(r, n, turn=0.0, ry=None):
     a = np.linspace(0, 2 * np.pi, n, endpoint=False) + np.radians(turn)
     return [(r * np.cos(t), (ry or r) * np.sin(t)) for t in a]
+
+
+def oval(rl, ru, n=12, u=0.0, l=0.0, turn=None):
+    """A cross-section (l, u): an ellipse with n corners."""
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False) + (np.pi / n if turn is None else np.radians(turn))
+    return [(l + rl * np.cos(t), u + ru * np.sin(t)) for t in a]
+
+
+def bend(straight, long, angle, steps=6):
+    """The middle line of a magazine that goes straight down and then bends forward: [(forward, down, lean in radians)] from
+    the top to `long`. A point x in front of the line at a station is at (forward + x cos, -down + x sin)."""
+    out = [(0.0, 0.0, 0.0)]
+    if long <= straight or angle == 0:
+        return out + [(0.0, float(long), 0.0)]
+    out.append((0.0, float(straight), 0.0))
+    r = (long - straight) / np.radians(angle)
+    for k in range(1, steps + 1):
+        t = np.radians(angle) * k / steps
+        out.append((r * (1 - np.cos(t)), straight + r * np.sin(t), t))
+    return out
 
 
 def rounded(w, h, c, l=0.0, u=0.0):
@@ -217,6 +241,24 @@ class Part:
         """Round about an upright axis."""
         self.rings([[(f + x, l + y, u) for x, y in ring(q, n, 180.0 / n)] for u, q in ((u0, r), (u1, r1 or r))], look)
         return self
+
+    def sides(self, outline, half, thick, look, bevel=0.0, sink=0.3):
+        """A side outline as a thin plate on both sides of something `half` wide."""
+        self.plate(outline, half - sink, half + thick, look, bevel)
+        return self.plate(outline, -half - thick, -half + sink, look, bevel)
+
+    def rod(self, a, b, r, look, n=8, r1=None, bevel=0.0):
+        """Round from point a to point b (f, l, u)."""
+        a, b = Vector(a), Vector(b)
+        way = (b - a).normalized()
+        x = way.orthogonal().normalized()
+        y = way.cross(x)
+        return self.rings([[tuple(c + (x * np.cos(t) + y * np.sin(t)) * q) for t in np.linspace(0, 2 * np.pi, n, endpoint=False)] for c, q in ((a, r), (b, r1 or r))], look, bevel)
+
+    def sweep(self, line, top, section, look, bevel=0.0, cuts=()):
+        """A magazine: `line` from bend(), hanging from `top` (f, u); section [(x forward of the line, l)]."""
+        rows = [[(top[0] + f + x * np.cos(a), l, top[1] - d + x * np.sin(a)) for x, l in section] for f, d, a in line]
+        return self.rings(rows, look, bevel, cuts)
 
     def box(self, f0, f1, l0, l1, u0, u1, look, bevel=0.0):
         return self.plate([(f0, u0), (f1, u0), (f1, u1), (f0, u1)], l0, l1, look, bevel)

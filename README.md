@@ -518,7 +518,8 @@ M4A1 (5.56, single shots or full auto), M16A2 (5.56, single shots or bursts of t
 Remington 870 (12 gauge, pump).
 
 * **Parts** (`guns.gd` `PARTS`; the Guns page of START, `guns_page.gd`). Stock, grip, handguard, barrel, muzzle, sights, trigger,
-  light, laser, grip below, bolt, choke, magazine tube and color, about 100 parts. The AR parts fit both ARs, and scopes and dots fit
+  slide, magazine well, grip sleeve, charging handle, light, laser, grip below, bipod, bolt, choke, heat shield, magazine tube
+  and color: about 145 parts, and magazines from 10 to 100 rounds. The AR parts fit both ARs, and scopes and dots fit
   every long gun. A part goes on only where the real one would: a suppressor needs a threaded barrel, a vertical grip a
   handguard with rails. The page shows what it does to kick, aiming speed, scatter, noise, energy and weight before it is on.
   What comes off goes to your things. Nearly everything that matters follows from the parts: speed from the length of the barrel, kick from
@@ -543,6 +544,12 @@ Remington 870 (12 gauge, pump).
   gun safes and cabinets, bunkers, and now and then a nightstand, a glove box or a trunk. Every gun that hangs on a wall or lies in a
   case is a real one now.
 * **Models:** `tools/weapons/guns/make.py` (Blender as a Python module) writes `game/weapons/guns.glb`, one mesh per part.
+  The M4A1, the M16A2, the Glock and the Remington 700 as they leave the factory are the models of Beefnasty96's loot shooter
+  ([Loot-shoot-](https://github.com/Beefnasty96/Loot-shoot-)): `borrow.py` takes their meshes into `borrowed.blend`, and
+  `borrowed.py` gives them this game's flat colors instead of textures. The Glock 21 is that Glock made as much wider and longer
+  as the real one is. The 10/22, the 870 and everything that can be put on a gun are built here, to the sizes of the real ones.
+
+  ![The models](docs/screenshots/guns/4_models.jpg)
 * **For testing:** the last line of the Guns page puts down a crate with every gun, part and round.
 * Not done: guns don't wear or jam, and dropped brass can't be picked up.
 * **Check:** `--headless -- --gun=1`; with `--fixed-fps 60 -- --radius=0 --far=0`: `--gun=all` (each gun aimed, fired until empty and loaded, plain and

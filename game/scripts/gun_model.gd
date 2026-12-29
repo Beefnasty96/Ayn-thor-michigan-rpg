@@ -6,15 +6,12 @@ extends Node3D
 
 const MM := 0.001
 ## Where the origin is, in the millimeters the models are made in: (forward, left, up). See GRIP in tools/weapons/guns/make.py.
-const GRIP := {"g17": Vector3(2, 0, -24), "g21": Vector3(2, 0, -24), "ar": Vector3(-9, 0, -44), "r22": Vector3(-46, 0, -13), "r700": Vector3(-58, 0, -14), "r870": Vector3(-42, 0, -12)}
-## The line over the sights and the rear one of them, forward and up: (f, u).
-const IRONS := {"g17": Vector2(7, 26.3), "g21": Vector2(7, 27.9), "ar": Vector2(26, 66), "r22_sporter": Vector2(215, 22.8), "r22_threaded": Vector2(215, 22.8), "r22_bull": Vector2(215, 26.3),
-	"r700_sporter": Vector2(241, 22.0), "r700_threaded": Vector2(241, 24.8), "r700_heavy": Vector2(241, 24.8), "r870_bead": Vector2(60, 25.0), "r870_ghost": Vector2(30, 34)}
-## Where the shoulder is: the middle of the butt, (f, u).
-const BUTTS := {"ar_stock_m4": Vector2(-246, -30), "ar_stock_a2": Vector2(-262, -30), "ar_stock_wide": Vector2(-252, -30), "r22_stock_birch": Vector2(-312, -70), "r22_stock_synthetic": Vector2(-312, -70), "r22_stock_folding": Vector2(-268, -50),
-	"r700_stock_walnut": Vector2(-336, -60), "r700_stock_synthetic": Vector2(-336, -60), "r700_stock_chassis": Vector2(-328, -50), "r870_stock_walnut": Vector2(-318, -85), "r870_stock_synthetic": Vector2(-318, -85), "r870_stock_tactical": Vector2(-298, -50), "r870_stock_grip": Vector2(-240, -40)}
+const GRIP := {"g17": Vector3(18, 0, -24), "g21": Vector3(18.7, 0, -24), "ar": Vector3(-6, 0, -57), "r22": Vector3(-46, 0, -6), "r700": Vector3(-68, 0, -17), "r870": Vector3(-42, 0, -12)}
+## The line over the sights and the rear one of them, forward and up: (f, u). The other guns have a place for it in guns.glb ("at_..._line"),
+## as every stock has one for the shoulder ("_butt") and every magazine for its foot ("_foot").
+const IRONS := {"g17": Vector2(14, 29.3), "g21": Vector2(14.5, 29.3), "ar": Vector2(41.7, 64.9)}
 ## The panes with a red dot in them: width, height, and round or not.
-const PANES := {"g17_reflex": [0.0192, 0.0147, false], "optic_dot": [0.0304, 0.0304, true], "optic_holo": [0.0330, 0.0318, false]}
+const PANES := {"g17_reflex": [0.0192, 0.0147, false], "optic_dot": [0.0304, 0.0304, true], "optic_micro": [0.0216, 0.0216, true], "optic_holo": [0.0330, 0.0318, false]}
 
 var item: Dictionary
 var pistol: PistolModel              ## the 1911
@@ -97,7 +94,9 @@ static func plan(gun: Dictionary) -> Dictionary:
 	var put := func(to: Array, id: String, at := Transform3D.IDENTITY) -> void: to.append([id, at])
 	var mag: Dictionary = gun.get("mag", {})
 	if Guns.MAGS.has(mag.get("id", "")):
-		p.rows["mag"] = [[Guns.MAGS[mag.id].mesh, Transform3D.IDENTITY]]
+		var m: String = Guns.MAGS[mag.id].mesh
+		p.rows["mag"] = [[m, Transform3D.IDENTITY]]
+		p["mag_at"] = _places.get("at_%s_foot" % m, Vector3.ZERO)
 	var barrel := Guns.part(gun, "barrel")
 	var kind := barrel.get_slice("_", 2)
 	var end: Transform3D = _on("at_%s_end" % barrel)
@@ -113,22 +112,30 @@ static func plan(gun: Dictionary) -> Dictionary:
 	var trigger := "_trigger_race" if Guns.part(gun, "trigger").ends_with("race") else "_trigger"
 	p.rows["trigger"] = [[fam + trigger, Transform3D.IDENTITY]]
 	var sights := Guns.part(gun, "sights")
+	var stock := Guns.part(gun, "stock")
 	var irons: Vector2 = IRONS.get(fam, Vector2.ZERO)
+	var line := ""                       # the place of the line over iron sights, where there is one
 	var glass: bool = Guns.PARTS.has(sights) and Guns.PARTS[sights].has("optic")
 	var top := Vector3.ZERO              # of the rail, where an optic goes
 	var hang := ""                       # the place names of rails under and beside
 	var rail_rows := body
 	match fam:
 		"g17", "g21":
-			p.rows["slide"] = [[fam + "_slide", Transform3D.IDENTITY]]
+			var slide := Guns.part(gun, "slide")
+			p.rows["slide"] = [[fam + (slide.trim_prefix("g17") if slide != "" else "_slide"), Transform3D.IDENTITY]]
 			put.call(body, fam + "_frame")
+			for more: String in ["well", "sleeve"]:
+				if Guns.part(gun, more) != "":
+					put.call(body, fam + "_" + more)
 			if sights == "g17_reflex":
 				put.call(p.rows.slide, fam + "_reflex")
-				var pane := spot(fam, 43.0, 0.0, {"g17": 21.6, "g21": 23.2}[fam] + 13.35)
+				var pane := spot(fam, 43.0, 0.0, 24.9 + 13.35)
 				p.panes.append(["g17_reflex", pane, "slide"])
 				p["sight"] = Vector2(pane.y, pane.z)
 			else:
 				put.call(p.rows.slide, fam + sights.trim_prefix("g17"))
+				if sights == "g17_sights_tall":
+					irons.y += 4.4
 				p["sight"] = Vector2(spot(fam, 0, 0, irons.y).y, spot(fam, irons.x, 0, 0).z)
 			p["eye"] = 0.33
 			var rail := Guns.part(gun, "rail")
@@ -136,7 +143,6 @@ static func plan(gun: Dictionary) -> Dictionary:
 				put.call(body, rail, _on("at_%s_rail" % fam))
 				p["lamp_at"] = (_places["at_%s_rail" % fam] as Vector3) + Vector3(0, -0.013, -0.014)
 			p["left"] = {}
-			p["mag_at"] = spot(fam, -10, 0, -115)
 		"ar":
 			var a2: bool = gun.id == "m16a2"
 			var guard := Guns.part(gun, "guard")
@@ -146,7 +152,7 @@ static func plan(gun: Dictionary) -> Dictionary:
 			var g := "%s_%s" % [guard, size]
 			put.call(body, "ar_lower")
 			put.call(body, "ar_upper_a2" if a2 else "ar_upper_flat")
-			put.call(body, Guns.part(gun, "stock"))
+			put.call(body, stock)
 			put.call(body, Guns.part(gun, "grip"))
 			put.call(body, g)
 			var free := guard == "ar_guard_free"
@@ -158,67 +164,66 @@ static func plan(gun: Dictionary) -> Dictionary:
 			elif sights == "ar_flip":
 				put.call(body, "flip_rear", _on("at_ar_rear"))
 			p.rows["bolt"] = [["ar_bolt", Transform3D.IDENTITY]]
-			p.rows["charge"] = [["ar_charge", Transform3D.IDENTITY]]
+			p.rows["charge"] = [[Guns.part(gun, "charge") if Guns.part(gun, "charge") != "" else "ar_charge", Transform3D.IDENTITY]]
 			top = _places["at_ar_optic_a2" if a2 else "at_ar_optic"]
 			hang = "at_" + g
 			p["eye"] = 0.075
-			var f := 300.0 if size == "carbine" else 300.0 if size == "cqb" else 330.0
-			p["left"] = {"at": spot(fam, f, 0, -28 if guard != "ar_guard_free" else -21), "how": "under"}
-			p["mag_at"] = spot(fam, 118, 0, -70 - {"mag_ar_20": 55, "mag_ar_30": 100, "mag_ar_40": 135, "mag_ar_60": 110}.get(mag.get("id", ""), 100) * 0.55)
-			p["bolt_at"] = spot(fam, -4, 0, 23)
-			p["catch_at"] = spot(fam, 80, 16, -22)
+			p["left"] = {"at": _places[hang + "_hold"], "how": "under"}
+			p["bolt_at"] = spot(fam, -4, 0, 21.5)
+			if p.has("mag_at"):                 # the hand takes it a little above its foot
+				p.mag_at += Vector3(0, 0.03, 0)
+			p["catch_at"] = spot(fam, 100, 17, -14)
 		"r22":
 			put.call(body, "r22_receiver")
-			put.call(body, Guns.part(gun, "stock"))
+			put.call(body, stock)
 			if glass:
 				put.call(body, "r22_rail")
 			else:
-				put.call(body, "r22_sights_" + kind)
-				irons = IRONS["r22_" + kind]
+				line = "%s_%s" % [sights if sights != "" else "r22_sights", kind]
+				put.call(body, line)
 			p.rows["bolt"] = [["r22_bolt", Transform3D.IDENTITY]]
 			top = _places["at_r22_optic"]
-			p["eye"] = 0.30
-			p["left"] = {"at": spot(fam, 260, 0, -38), "how": "under"}
-			p["mag_at"] = spot(fam, 101, 0, -46 if mag.get("id", "") == "mag_22" else -120)
-			p["bolt_at"] = spot(fam, 126, -26, 5)
+			p["left"] = {"at": _places["at_%s_hold" % stock], "how": "under"}
+			p["bolt_at"] = _places["at_r22_bolt"]
 		"r700":
 			put.call(body, "r700_receiver")
-			put.call(body, Guns.part(gun, "stock"))
-			if Guns.part(gun, "feed") == "r700_floor":
-				put.call(body, "r700_floor")
+			put.call(body, stock)
+			put.call(body, "r700_floor" if Guns.part(gun, "feed") == "r700_floor" else "r700_well")
 			if glass:
 				put.call(body, "r700_rail")
 			else:
-				put.call(body, "r700_sights_" + kind)
-				irons = IRONS["r700_" + kind]
+				line = "r700_sights_" + kind
+				put.call(body, line)
 			p.rows["bolt"] = [[Guns.part(gun, "bolt"), Transform3D.IDENTITY]]
 			top = _places["at_r700_optic"]
-			p["eye"] = 0.32
-			p["left"] = {"at": spot(fam, 270, 0, -40), "how": "under"}
-			p["mag_at"] = spot(fam, 105, 0, -82 if mag.get("id", "") == "mag_r700_5" else -115)
-			p["load_at"] = spot(fam, 104, 0, 14)
-			p["bolt_at"] = spot(fam, -24, -66, -30)
+			hang = "at_" + stock
+			p["left"] = {"at": _places["at_%s_hold" % stock], "how": "under"}
+			p["load_at"] = spot(fam, 86, 0, 14)
+			p["bolt_at"] = spot(fam, 7, -47, -36)
 		"r870":
 			put.call(body, "r870_receiver")
-			put.call(body, Guns.part(gun, "stock"))
+			put.call(body, stock)
 			put.call(body, Guns.part(gun, "tube"))
-			if Guns.part(gun, "saddle") != "":
-				put.call(body, "r870_saddle")
+			for more: String in ["saddle", "shield"]:
+				if Guns.part(gun, more) != "":
+					put.call(body, "r870_" + more)
+			line = barrel
 			if glass:
 				put.call(body, "r870_rail")
 			elif sights == "r870_ghost":
 				put.call(body, "r870_ghost")
 				put.call(body, "r870_post_" + kind)
-			irons = IRONS["r870_ghost" if sights == "r870_ghost" else "r870_bead"]
+				line = "r870_ghost"
 			p.rows["bolt"] = [["r870_bolt", Transform3D.IDENTITY]]
 			var pump := Guns.part(gun, "forend")
 			p.rows["pump"] = [[pump, Transform3D.IDENTITY]]
 			rail_rows = p.rows.pump
 			top = _places["at_r870_optic"]
 			hang = "at_" + pump
-			p["eye"] = 0.095 if sights == "r870_ghost" else 0.135
 			p["left"] = {"at": spot(fam, 338, 0, -51), "how": "under", "pump": true}
 			p["load_at"] = _places["at_r870_load"]
+			if _places.has(hang + "_lamp"):
+				p["lamp_at"] = _places[hang + "_lamp"]
 	if fam != "g17" and fam != "g21":
 		if glass:
 			var o: Dictionary = Guns.PARTS[sights]
@@ -228,24 +233,38 @@ static func plan(gun: Dictionary) -> Dictionary:
 			p["eye"] = float(o.eye) * MM
 			if PANES.has(sights):
 				p.panes.append([sights, mid + Vector3(0, 0, -0.0265 if sights == "optic_dot" else -0.020), "body"])
+		elif line != "":
+			var at: Vector3 = _places["at_%s_line" % line]
+			p["sight"] = Vector2(at.y, at.z)
+			# The eye stays where the cheek lies on the stock, however far forward the rear sight is.
+			p["eye"] = _eye(fam, at)
 		else:
 			p["sight"] = Vector2(spot(fam, 0, 0, irons.y).y, spot(fam, irons.x, 0, 0).z)
-		var b: Vector2 = BUTTS[Guns.part(gun, "stock")]
-		p["butt"] = spot(fam, b.x, 0, b.y)
+		p["butt"] = _places["at_%s_butt" % stock]
 		if Guns.hands(gun) == "wrist":
 			p["right"] = Transform3D(Basis(Vector3.RIGHT, -0.62), Vector3(0, 0.004, 0))
+		elif _places.has("at_%s_hand" % stock):
+			p["right"] = Transform3D(Basis.IDENTITY, _places["at_%s_hand" % stock])
 	var under := Guns.part(gun, "under")
-	if under != "" and _places.has(hang + "_under"):
+	if under == "bipod" and _places.has(hang + "_bipod"):
+		put.call(rail_rows, under, _on(hang + "_bipod"))
+	elif under != "" and _places.has(hang + "_under"):
 		put.call(rail_rows, under, _on(hang + "_under"))
 		var at: Vector3 = _places[hang + "_under"]
-		p.left["at"] = at + (Vector3(0, -0.044, 0) if under == "fore_vertical" else Vector3(0, -0.026, 0.0))
-		p.left["how"] = "fist" if under == "fore_vertical" else "under"
+		p.left["at"] = at + (Vector3(0, -0.044, 0) if under == "fore_vertical" else Vector3(0, -0.030, 0) if under == "fore_stubby" else Vector3(0, -0.026, 0.0))
+		p.left["how"] = "under" if under == "fore_angled" else "fist"
 	var side := Guns.part(gun, "side")
 	if side != "" and _places.has(hang + "_side"):
 		put.call(rail_rows, side, _on(hang + "_side"))
 		p["lamp_at"] = (_places[hang + "_side"] as Vector3) + Vector3(-0.018, 0, -0.065)
 	p["optic"] = Guns.PARTS[sights] if glass else {}
 	return p
+
+
+## From the rear iron sight at a place to the eye, which stays where the cheek lies on the stock however far forward that sight is.
+static func _eye(fam: String, at: Vector3) -> float:
+	var f := -at.z / MM + (GRIP[fam] as Vector3).x          # how far in front of the back of the receiver it is
+	return clampf((f + {"r22": 85.0, "r700": 95.0, "r870": 75.0}[fam]) * MM, 0.07, 0.34)
 
 
 func _build() -> void:
@@ -423,7 +442,7 @@ static func single(id: String) -> Mesh:
 		return join([["flip_rear", Transform3D.IDENTITY], ["flip_front", side]])
 	elif id == "r870_bead":
 		rows = ["bead"]
-	elif id in ["r22_sights", "r700_sights"]:
+	elif id.begins_with("r22_sights") or id == "r700_sights":
 		rows = [id + "_sporter"]
 	elif id.begins_with("ar_guard_"):
 		rows = [id + ("_carbine" if id != "ar_guard_free" else "_rifle")]

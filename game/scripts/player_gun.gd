@@ -762,7 +762,7 @@ func _place(hands: GunHands, m: GunModel, which: String, off: Vector3) -> Transf
 		"mag":
 			return hands.hand("l", m.mag_at + off + Vector3(-0.012, 0.01, 0.0), Vector3(0.35, -0.10, -1.0), Vector3(1.0, 0.25, 0.3))
 		"catch":
-			return hands.hand("l", GunModel.spot("ar", 82, 18, -24) + Vector3(-0.004, 0, 0), Vector3(0.1, 0.45, -1.0), Vector3(1.0, 0.0, 0.1))
+			return hands.hand("l", GunModel.spot("ar", 64, 18, -20) + Vector3(-0.004, 0, 0), Vector3(0.1, 0.45, -1.0), Vector3(1.0, 0.0, 0.1))
 		"load":
 			if _open:                    # from above
 				return hands.hand("l", m.load_at + off + Vector3(-0.02, 0.03, 0.02), Vector3(0.75, -0.25, -0.5), Vector3(0.3, -1.0, 0.0))

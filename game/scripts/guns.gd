@@ -54,30 +54,30 @@ const CALIBERS := {
 ## family: parts and magazines are for families. lb without its parts. moa: minutes of angle it scatters. zero: yards. hands: "pistol", "grip" (long, with a
 ## pistol grip) or "wrist" (long, with a classic stock; a part can change that). rate: seconds from shot to shot at best.
 const ALL := {
-	"glock_17": {"n": "Glock 17", "family": "g17", "cal": "9mm", "lb": 1.06, "moa": 4.0, "zero": 25.0, "hands": "pistol", "modes": [SEMI], "rate": 0.075, "inches": 4.5,
-		"slots": ["barrel", "muzzle", "sights", "rail", "trigger"], "comes": {"barrel": "g17_barrel_factory", "sights": "g17_sights", "trigger": "g17_trigger"}, "mag": "mag_g17", "about": "The pistol most police carry. 9 mm."},
-	"glock_21": {"n": "Glock 21", "family": "g21", "cal": "45", "lb": 1.30, "moa": 4.0, "zero": 25.0, "hands": "pistol", "modes": [SEMI], "rate": 0.08, "inches": 4.6,
-		"slots": ["barrel", "muzzle", "sights", "rail", "trigger"], "comes": {"barrel": "g21_barrel_factory", "sights": "g17_sights", "trigger": "g17_trigger"}, "mag": "mag_g21", "about": "The Glock in .45: slower, heavier bullets."},
+	"glock_17": {"n": "Glock 17", "family": "g17", "cal": "9mm", "lb": 0.31, "moa": 4.0, "zero": 25.0, "hands": "pistol", "modes": [SEMI], "rate": 0.075, "inches": 4.5,
+		"slots": ["slide", "barrel", "muzzle", "sights", "rail", "trigger", "well", "sleeve"], "comes": {"slide": "g17_slide", "barrel": "g17_barrel_factory", "sights": "g17_sights", "trigger": "g17_trigger"}, "mag": "mag_g17", "about": "The pistol most police carry. 9 mm."},
+	"glock_21": {"n": "Glock 21", "family": "g21", "cal": "45", "lb": 0.45, "moa": 4.0, "zero": 25.0, "hands": "pistol", "modes": [SEMI], "rate": 0.08, "inches": 4.6,
+		"slots": ["slide", "barrel", "muzzle", "sights", "rail", "trigger", "well", "sleeve"], "comes": {"slide": "g17_slide", "barrel": "g21_barrel_factory", "sights": "g17_sights", "trigger": "g17_trigger"}, "mag": "mag_g21", "about": "The Glock in .45: slower, heavier bullets."},
 	"pistol": {"n": "Model 1911", "family": "1911", "cal": "45", "lb": 2.2, "moa": 3.1, "zero": 25.0, "hands": "pistol", "modes": [SEMI], "rate": 0.075, "inches": 5.0,
 		"slots": [], "comes": {}, "mag": "mag_1911", "about": "The old Army pistol in .45. It takes no other parts."},
 	"ruger_1022": {"n": "Ruger 10/22", "family": "r22", "cal": "22", "lb": 1.7, "moa": 2.0, "zero": 50.0, "hands": "wrist", "modes": [SEMI], "rate": 0.075, "inches": 18.5,
 		"slots": ["stock", "barrel", "muzzle", "sights", "trigger"], "comes": {"stock": "r22_stock_birch", "barrel": "r22_barrel_sporter", "sights": "r22_sights", "trigger": "r22_trigger"}, "mag": "mag_22", "about": "Light, no kick, and hardly heard."},
-	"m4a1": {"n": "M4A1", "family": "ar", "cal": "556", "lb": 3.0, "moa": 2.2, "zero": 100.0, "hands": "grip", "modes": [SEMI, AUTO], "rate": 0.075, "inches": 14.5,
-		"slots": ["stock", "grip", "guard", "barrel", "muzzle", "sights", "under", "side", "trigger"],
-		"comes": {"stock": "ar_stock_m4", "grip": "ar_grip_a2", "guard": "ar_guard_plain", "barrel": "ar_barrel_14", "muzzle": "hider_556", "sights": "ar_handle", "trigger": "ar_trigger"}, "mag": "mag_ar_30", "about": "The Army's carbine: single shots or full auto, and a rail for everything."},
-	"m16a2": {"n": "M16A2", "family": "ar", "cal": "556", "lb": 3.8, "moa": 2.0, "zero": 100.0, "hands": "grip", "modes": [SEMI, BURST], "rate": 0.075, "inches": 20.0,
-		"slots": ["stock", "grip", "guard", "barrel", "muzzle", "sights", "under", "side", "trigger"],
-		"comes": {"stock": "ar_stock_a2", "grip": "ar_grip_a2", "guard": "ar_guard_plain", "barrel": "ar_barrel_20", "muzzle": "hider_556", "trigger": "ar_trigger"}, "mag": "mag_ar_20", "about": "The long rifle of the 1980s: single shots or bursts of three. Its carry handle stays on."},
+	"m4a1": {"n": "M4A1", "family": "ar", "cal": "556", "lb": 2.92, "moa": 2.2, "zero": 100.0, "hands": "grip", "modes": [SEMI, AUTO], "rate": 0.075, "inches": 14.5,
+		"slots": ["stock", "grip", "guard", "barrel", "muzzle", "sights", "under", "side", "charge", "trigger"],
+		"comes": {"stock": "ar_stock_m4", "grip": "ar_grip_a2", "guard": "ar_guard_plain", "barrel": "ar_barrel_14", "muzzle": "hider_556", "sights": "ar_handle", "charge": "ar_charge", "trigger": "ar_trigger"}, "mag": "mag_ar_30", "about": "The Army's carbine: single shots or full auto, and a rail for everything."},
+	"m16a2": {"n": "M16A2", "family": "ar", "cal": "556", "lb": 3.72, "moa": 2.0, "zero": 100.0, "hands": "grip", "modes": [SEMI, BURST], "rate": 0.075, "inches": 20.0,
+		"slots": ["stock", "grip", "guard", "barrel", "muzzle", "sights", "under", "side", "charge", "trigger"],
+		"comes": {"stock": "ar_stock_a2", "grip": "ar_grip_a2", "guard": "ar_guard_plain", "barrel": "ar_barrel_20", "muzzle": "hider_556", "charge": "ar_charge", "trigger": "ar_trigger"}, "mag": "mag_ar_20", "about": "The long rifle of the 1980s: single shots or bursts of three. Its carry handle stays on."},
 	"rem_700": {"n": "Remington 700", "family": "r700", "cal": "308", "lb": 2.5, "moa": 1.0, "zero": 100.0, "hands": "wrist", "modes": [BOLT], "rate": 1.0, "inches": 22.0,
-		"slots": ["stock", "barrel", "muzzle", "sights", "feed", "bolt", "trigger"],
+		"slots": ["stock", "barrel", "muzzle", "sights", "under", "feed", "bolt", "trigger"],
 		"comes": {"stock": "r700_stock_walnut", "barrel": "r700_barrel_sporter", "sights": "r700_sights", "feed": "r700_floor", "bolt": "r700_bolt", "trigger": "r700_trigger"}, "mag": "tube", "about": "A bolt action deer rifle in .308. One hit is enough."},
 	"rem_870": {"n": "Remington 870", "family": "r870", "cal": "12", "lb": 2.6, "moa": 4.0, "zero": 25.0, "hands": "wrist", "modes": [PUMP], "rate": 0.5, "inches": 28.0,
-		"slots": ["stock", "forend", "barrel", "choke", "tube", "sights", "saddle", "under", "side", "trigger"],
+		"slots": ["stock", "forend", "barrel", "shield", "choke", "tube", "sights", "saddle", "under", "side", "trigger"],
 		"comes": {"stock": "r870_stock_walnut", "forend": "r870_pump_walnut", "barrel": "r870_barrel_28", "choke": "choke_modified", "tube": "r870_tube_4", "sights": "r870_bead", "trigger": "r870_trigger"}, "mag": "tube", "about": "A 12 gauge pump. The shells tell what it does."},
 }
 
-const SLOTS := {"barrel": "Barrel", "muzzle": "Muzzle", "sights": "Sights", "rail": "Under the barrel", "trigger": "Trigger", "stock": "Stock", "grip": "Grip", "guard": "Handguard", "under": "Below the handguard", "side": "Beside the handguard",
-	"feed": "Magazine", "bolt": "Bolt", "forend": "Fore-end", "choke": "Choke", "tube": "Magazine tube", "saddle": "Shells on the side"}
+const SLOTS := {"barrel": "Barrel", "muzzle": "Muzzle", "sights": "Sights", "rail": "Under the barrel", "trigger": "Trigger", "stock": "Stock", "grip": "Grip", "guard": "Handguard", "under": "Under the fore-end", "side": "Beside the fore-end",
+	"feed": "Magazine", "bolt": "Bolt", "forend": "Fore-end", "choke": "Choke", "tube": "Magazine tube", "saddle": "Shells on the side", "slide": "Slide", "well": "Magazine well", "sleeve": "On the grip", "charge": "Charging handle", "shield": "Over the barrel"}
 
 ## slot, for: families, lb. mesh: its mesh in guns.glb if it is not called like the part. hold: how the right hand holds then ("grip" or "wrist").
 ## Factors, 1.0 is as it comes: kick, spread, aim (how fast it comes up), sway, loud, pull (how long until the next shot), reload.
@@ -87,6 +87,9 @@ const PARTS := {
 	"g17_barrel_factory": {"n": "Glock 17 barrel", "slot": "barrel", "for": ["g17"], "lb": 0.24, "inches": 4.5}, "g21_barrel_factory": {"n": "Glock 21 barrel", "slot": "barrel", "for": ["g21"], "lb": 0.28, "inches": 4.6},
 	"g17_barrel_threaded": {"n": "Glock 17 threaded barrel", "slot": "barrel", "for": ["g17"], "lb": 0.26, "inches": 5.0, "thread": true}, "g21_barrel_threaded": {"n": "Glock 21 threaded barrel", "slot": "barrel", "for": ["g21"], "lb": 0.30, "inches": 5.2, "thread": true},
 	"g17_barrel_long": {"n": "Glock 17 long ported barrel", "slot": "barrel", "for": ["g17"], "lb": 0.34, "inches": 6.0, "spread": 0.75, "kick": 0.82, "aim": 0.95}, "g21_barrel_long": {"n": "Glock 21 long ported barrel", "slot": "barrel", "for": ["g21"], "lb": 0.38, "inches": 6.2, "spread": 0.75, "kick": 0.82, "aim": 0.95},
+	"g17_slide": {"n": "Glock slide", "slot": "slide", "for": ["g17", "g21"], "lb": 0.75}, "g17_slide_cut": {"n": "Glock lightened slide", "slot": "slide", "for": ["g17", "g21"], "lb": 0.62, "pull": 0.92, "aim": 1.04, "kick": 1.05},
+	"g17_well": {"n": "Glock magazine funnel", "slot": "well", "for": ["g17", "g21"], "lb": 0.1, "reload": 0.85}, "g17_sleeve": {"n": "Rubber grip sleeve", "slot": "sleeve", "for": ["g17", "g21"], "lb": 0.06, "kick": 0.94, "sway": 0.94},
+	"g17_sights_tall": {"n": "Glock tall night sights", "slot": "sights", "for": ["g17", "g21"], "lb": 0.07, "aim": 1.05}, "g17_sights_fiber": {"n": "Glock fiber sights", "slot": "sights", "for": ["g17", "g21"], "lb": 0.05, "aim": 1.1},
 	"g17_sights": {"n": "Glock sights", "slot": "sights", "for": ["g17", "g21"], "lb": 0.05, "like": "g_sights"},
 	"g17_sights_night": {"n": "Glock night sights", "slot": "sights", "for": ["g17", "g21"], "lb": 0.06, "aim": 1.08, "like": "g_sights_night"},
 	"g17_reflex": {"n": "Pistol red dot", "slot": "sights", "for": ["g17", "g21"], "lb": 0.1, "aim": 1.12, "optic": 1.0, "mark": "dot", "like": "g_reflex"},
@@ -103,19 +106,25 @@ const PARTS := {
 	"ar_barrel_18": {"n": "AR match barrel, 18 inch", "slot": "barrel", "for": ["ar"], "lb": 2.3, "inches": 18.0, "thread": true, "aim": 0.92, "spread": 0.5, "kick": 0.92},
 	"ar_barrel_20": {"n": "AR barrel, 20 inch", "slot": "barrel", "for": ["ar"], "lb": 2.0, "inches": 20.0, "thread": true, "aim": 0.92, "spread": 0.9, "kick": 0.95},
 	"hider_556": {"n": "5.56 flash hider", "slot": "muzzle", "for": ["ar"], "lb": 0.13}, "brake_556": {"n": "5.56 muzzle brake", "slot": "muzzle", "for": ["ar"], "lb": 0.2, "kick": 0.6, "loud": 1.2},
-	"suppressor_556": {"n": "5.56 suppressor", "slot": "muzzle", "for": ["ar"], "lb": 1.0, "kick": 0.8, "loud": 0.34, "aim": 0.92},
+	"suppressor_556": {"n": "5.56 suppressor", "slot": "muzzle", "for": ["ar"], "lb": 1.0, "kick": 0.8, "loud": 0.34, "aim": 0.92}, "suppressor_556_short": {"n": "5.56 short suppressor", "slot": "muzzle", "for": ["ar"], "lb": 0.6, "kick": 0.88, "loud": 0.5, "aim": 0.97},
+	"hider_prong": {"n": "5.56 three prong flash hider", "slot": "muzzle", "for": ["ar"], "lb": 0.12, "loud": 0.97},
 	"ar_guard_plain": {"n": "AR plastic handguard", "slot": "guard", "for": ["ar"], "lb": 0.6}, "ar_guard_quad": {"n": "AR quad rail", "slot": "guard", "for": ["ar"], "lb": 0.95, "rails": true, "aim": 0.97},
-	"ar_guard_free": {"n": "AR free floating handguard", "slot": "guard", "for": ["ar"], "lb": 0.7, "rails": true, "spread": 0.8},
+	"ar_guard_free": {"n": "AR free floating handguard", "slot": "guard", "for": ["ar"], "lb": 0.7, "rails": true, "spread": 0.8}, "ar_guard_moe": {"n": "AR slotted handguard", "slot": "guard", "for": ["ar"], "lb": 0.65, "rails": true, "aim": 1.02},
 	"ar_stock_m4": {"n": "M4 sliding stock", "slot": "stock", "for": ["ar"], "lb": 0.8}, "ar_stock_a2": {"n": "A2 fixed stock", "slot": "stock", "for": ["ar"], "lb": 1.3, "kick": 0.88, "sway": 0.9, "aim": 0.95},
-	"ar_stock_wide": {"n": "AR stock with cheek rest", "slot": "stock", "for": ["ar"], "lb": 0.95, "kick": 0.86, "sway": 0.8},
+	"ar_stock_wide": {"n": "AR stock with cheek rest", "slot": "stock", "for": ["ar"], "lb": 0.95, "kick": 0.86, "sway": 0.8}, "ar_stock_slim": {"n": "AR light stock", "slot": "stock", "for": ["ar"], "lb": 0.5, "aim": 1.06, "kick": 1.05},
+	"ar_stock_pdw": {"n": "AR short wire stock", "slot": "stock", "for": ["ar"], "lb": 0.7, "aim": 1.1, "kick": 1.12, "sway": 1.1}, "ar_stock_precise": {"n": "AR precision stock", "slot": "stock", "for": ["ar"], "lb": 1.6, "kick": 0.84, "sway": 0.7, "aim": 0.9},
+	"ar_grip_moe": {"n": "AR grip with a core", "slot": "grip", "for": ["ar"], "lb": 0.18, "sway": 0.95, "aim": 1.02},
+	"ar_charge": {"n": "AR charging handle", "slot": "charge", "for": ["ar"], "lb": 0.08}, "ar_charge_wide": {"n": "AR wide charging handle", "slot": "charge", "for": ["ar"], "lb": 0.1, "reload": 0.93},
 	"ar_grip_a2": {"n": "A2 pistol grip", "slot": "grip", "for": ["ar"], "lb": 0.15}, "ar_grip_round": {"n": "Rubber pistol grip", "slot": "grip", "for": ["ar"], "lb": 0.2, "kick": 0.94, "sway": 0.92},
 	"ar_handle": {"n": "Carry handle with sight", "slot": "sights", "for": ["ar"], "not": ["m16a2"], "lb": 0.6}, "ar_flip": {"n": "Folding iron sights", "slot": "sights", "for": ["ar"], "not": ["m16a2"], "lb": 0.25, "aim": 1.04, "mesh": "flip_rear"},
 	"ar_trigger": {"n": "AR trigger", "slot": "trigger", "for": ["ar"], "lb": 0.1}, "ar_trigger_race": {"n": "AR match trigger", "slot": "trigger", "for": ["ar"], "lb": 0.1, "spread": 0.85, "sway": 0.85, "pull": 0.85},
 	"fore_vertical": {"n": "Vertical grip", "slot": "under", "for": ["ar", "r870"], "lb": 0.25, "kick": 0.85, "aim": 0.98}, "fore_angled": {"n": "Angled grip", "slot": "under", "for": ["ar", "r870"], "lb": 0.18, "kick": 0.91, "aim": 1.06},
+	"fore_stubby": {"n": "Short grip", "slot": "under", "for": ["ar", "r870"], "lb": 0.15, "kick": 0.9, "aim": 1.02}, "bipod": {"n": "Bipod", "slot": "under", "for": ["ar", "r700"], "lb": 0.75, "sway": 0.6, "kick": 0.9, "aim": 0.9},
 	"rail_light": {"n": "Rifle light", "slot": "side", "for": ["ar", "r870"], "lb": 0.4, "light": 1.5}, "rail_laser": {"n": "Rifle laser", "slot": "side", "for": ["ar", "r870"], "lb": 0.45, "laser": true},
 
 	# Sights for every long gun.
 	"optic_dot": {"n": "Red dot sight", "slot": "sights", "for": ["ar", "r22", "r870", "r700"], "lb": 0.4, "aim": 1.12, "optic": 1.0, "mark": "dot", "up": 35.5, "eye": 150.0},
+	"optic_micro": {"n": "Micro red dot", "slot": "sights", "for": ["ar", "r22", "r870", "r700"], "lb": 0.25, "aim": 1.15, "optic": 1.0, "mark": "dot", "up": 35.5, "eye": 150.0},
 	"optic_holo": {"n": "Holographic sight", "slot": "sights", "for": ["ar", "r22", "r870", "r700"], "not": ["m16a2"], "lb": 0.7, "aim": 1.12, "optic": 1.0, "mark": "ring", "up": 34.0, "eye": 160.0},
 	"optic_acog": {"n": "Combat scope, 4 power", "slot": "sights", "for": ["ar", "r870", "r700"], "lb": 0.75, "aim": 0.96, "optic": 4.0, "mark": "chevron", "up": 33.0, "eye": 110.0},
 	"optic_combat": {"n": "Scope, 1 to 6 power", "slot": "sights", "for": ["ar", "r700", "r22"], "not": ["m16a2"], "lb": 1.3, "aim": 0.92, "optic": [1.5, 6.0], "mark": "circle", "up": 37.0, "eye": 190.0},
@@ -124,19 +133,21 @@ const PARTS := {
 
 	# Ruger 10/22.
 	"r22_stock_birch": {"n": "10/22 birch stock", "slot": "stock", "for": ["r22"], "lb": 1.8}, "r22_stock_synthetic": {"n": "10/22 synthetic stock", "slot": "stock", "for": ["r22"], "lb": 1.4, "aim": 1.05},
-	"r22_stock_folding": {"n": "10/22 folding stock", "slot": "stock", "for": ["r22"], "lb": 1.9, "aim": 1.08, "hold": "grip"},
+	"r22_stock_folding": {"n": "10/22 folding stock", "slot": "stock", "for": ["r22"], "lb": 1.9, "aim": 1.08, "hold": "grip"}, "r22_stock_target": {"n": "10/22 target stock", "slot": "stock", "for": ["r22"], "lb": 2.4, "hold": "grip", "sway": 0.75, "kick": 0.9, "aim": 0.93},
+	"r22_sights_fiber": {"n": "10/22 fiber sights", "slot": "sights", "for": ["r22"], "lb": 0.05, "aim": 1.08}, "r22_sights_peep": {"n": "10/22 aperture sights", "slot": "sights", "for": ["r22"], "lb": 0.1, "aim": 1.03, "spread": 0.92},
 	"r22_barrel_sporter": {"n": "10/22 barrel", "slot": "barrel", "for": ["r22"], "lb": 1.5, "inches": 18.5}, "r22_barrel_threaded": {"n": "10/22 threaded barrel", "slot": "barrel", "for": ["r22"], "lb": 1.3, "inches": 16.1, "thread": true, "aim": 1.06},
 	"r22_barrel_bull": {"n": "10/22 heavy barrel", "slot": "barrel", "for": ["r22"], "lb": 3.2, "inches": 20.0, "spread": 0.5, "sway": 0.8, "aim": 0.86},
 	"r22_sights": {"n": "10/22 iron sights", "slot": "sights", "for": ["r22"], "lb": 0.05}, "r22_trigger": {"n": "10/22 trigger", "slot": "trigger", "for": ["r22"], "lb": 0.1}, "r22_trigger_race": {"n": "10/22 match trigger", "slot": "trigger", "for": ["r22"], "lb": 0.1, "spread": 0.85, "sway": 0.85, "pull": 0.8},
 	"hider_22": {"n": ".22 flash hider", "slot": "muzzle", "for": ["r22"], "lb": 0.1}, "suppressor_22": {"n": ".22 suppressor", "slot": "muzzle", "for": ["r22"], "lb": 0.35, "loud": 0.16},
 
 	# Remington 700.
-	"r700_stock_walnut": {"n": "700 walnut stock", "slot": "stock", "for": ["r700"], "lb": 2.2}, "r700_stock_synthetic": {"n": "700 synthetic stock", "slot": "stock", "for": ["r700"], "lb": 1.8, "aim": 1.04, "kick": 1.04},
-	"r700_stock_chassis": {"n": "700 target chassis", "slot": "stock", "for": ["r700"], "lb": 3.9, "hold": "grip", "kick": 0.78, "sway": 0.65, "spread": 0.7, "aim": 0.88},
+	"r700_stock_walnut": {"n": "700 walnut stock", "slot": "stock", "for": ["r700"], "lb": 2.2, "rails": true}, "r700_stock_synthetic": {"n": "700 synthetic stock", "slot": "stock", "for": ["r700"], "lb": 1.8, "aim": 1.04, "kick": 1.04, "rails": true},
+	"r700_stock_tactical": {"n": "700 tactical stock", "slot": "stock", "for": ["r700"], "lb": 2.9, "sway": 0.78, "kick": 0.85, "aim": 0.94, "rails": true}, "r700_barrel_fluted": {"n": "700 fluted barrel, 26 inch", "slot": "barrel", "for": ["r700"], "lb": 3.6, "inches": 26.0, "spread": 0.5, "kick": 0.9, "aim": 0.86},
+	"r700_stock_chassis": {"n": "700 target chassis", "slot": "stock", "for": ["r700"], "lb": 3.9, "hold": "grip", "kick": 0.78, "sway": 0.65, "spread": 0.7, "aim": 0.88, "rails": true},
 	"r700_barrel_sporter": {"n": "700 barrel, 22 inch", "slot": "barrel", "for": ["r700"], "lb": 2.3, "inches": 22.0}, "r700_barrel_heavy": {"n": "700 heavy barrel, 24 inch", "slot": "barrel", "for": ["r700"], "lb": 3.8, "inches": 24.0, "spread": 0.55, "kick": 0.88, "aim": 0.88},
 	"r700_barrel_threaded": {"n": "700 threaded barrel, 20 inch", "slot": "barrel", "for": ["r700"], "lb": 3.0, "inches": 20.0, "thread": true, "spread": 0.7, "aim": 0.97},
 	"r700_sights": {"n": "700 iron sights", "slot": "sights", "for": ["r700"], "lb": 0.1},
-	"r700_floor": {"n": "700 floor plate", "slot": "feed", "for": ["r700"], "lb": 0.2, "holds": 4}, "r700_box": {"n": "700 box magazine kit", "slot": "feed", "for": ["r700"], "lb": 0.3, "box": true, "mesh": "r700_mag_5"},
+	"r700_floor": {"n": "700 floor plate", "slot": "feed", "for": ["r700"], "lb": 0.2, "holds": 4}, "r700_box": {"n": "700 box magazine kit", "slot": "feed", "for": ["r700"], "lb": 0.3, "box": true, "mesh": "r700_well"},
 	"r700_bolt": {"n": "700 bolt", "slot": "bolt", "for": ["r700"], "lb": 0.8}, "r700_bolt_knob": {"n": "700 bolt with big knob", "slot": "bolt", "for": ["r700"], "lb": 0.85, "pull": 0.78},
 	"r700_trigger": {"n": "700 trigger", "slot": "trigger", "for": ["r700"], "lb": 0.1}, "r700_trigger_race": {"n": "700 match trigger", "slot": "trigger", "for": ["r700"], "lb": 0.1, "spread": 0.8, "sway": 0.8},
 	"brake_308": {"n": ".308 muzzle brake", "slot": "muzzle", "for": ["r700"], "lb": 0.3, "kick": 0.55, "loud": 1.2}, "suppressor_308": {"n": ".308 suppressor", "slot": "muzzle", "for": ["r700"], "lb": 1.2, "kick": 0.75, "loud": 0.34, "aim": 0.92},
@@ -144,9 +155,11 @@ const PARTS := {
 	# Remington 870.
 	"r870_stock_walnut": {"n": "870 walnut stock", "slot": "stock", "for": ["r870"], "lb": 1.4}, "r870_stock_synthetic": {"n": "870 synthetic stock", "slot": "stock", "for": ["r870"], "lb": 1.2, "aim": 1.03},
 	"r870_stock_tactical": {"n": "870 stock with pistol grip", "slot": "stock", "for": ["r870"], "lb": 1.6, "hold": "grip", "kick": 0.85, "sway": 0.9}, "r870_stock_grip": {"n": "870 bare pistol grip", "slot": "stock", "for": ["r870"], "lb": 0.5, "hold": "grip", "kick": 1.5, "aim": 1.2, "spread": 1.1, "sway": 1.4},
+	"r870_stock_folding": {"n": "870 folding stock", "slot": "stock", "for": ["r870"], "lb": 1.5, "hold": "grip", "kick": 0.95, "aim": 1.08}, "r870_pump_light": {"n": "870 fore-end with a light", "slot": "forend", "for": ["r870"], "lb": 0.9, "light": 1.5},
+	"r870_barrel_20": {"n": "870 slug barrel, 20 inch", "slot": "barrel", "for": ["r870"], "lb": 1.9, "inches": 20.0, "aim": 1.06, "pattern": 0.85, "spread": 0.7}, "r870_shield": {"n": "870 heat shield", "slot": "shield", "for": ["r870"], "lb": 0.3, "bare": true},
 	"r870_pump_walnut": {"n": "870 walnut fore-end", "slot": "forend", "for": ["r870"], "lb": 0.5}, "r870_pump_synthetic": {"n": "870 synthetic fore-end", "slot": "forend", "for": ["r870"], "lb": 0.45, "pull": 0.95}, "r870_pump_rail": {"n": "870 fore-end with rails", "slot": "forend", "for": ["r870"], "lb": 0.7, "rails": true},
 	"r870_barrel_14": {"n": "870 barrel, 14 inch", "slot": "barrel", "for": ["r870"], "lb": 1.5, "inches": 14.0, "aim": 1.16, "kick": 1.08, "loud": 1.1, "pattern": 1.15}, "r870_barrel_18": {"n": "870 barrel, 18.5 inch", "slot": "barrel", "for": ["r870"], "lb": 1.8, "inches": 18.5, "aim": 1.10, "pattern": 1.05},
-	"r870_barrel_26": {"n": "870 ribbed barrel, 26 inch", "slot": "barrel", "for": ["r870"], "lb": 2.1, "inches": 26.0, "aim": 1.02}, "r870_barrel_28": {"n": "870 ribbed barrel, 28 inch", "slot": "barrel", "for": ["r870"], "lb": 2.2, "inches": 28.0},
+	"r870_barrel_26": {"n": "870 ribbed barrel, 26 inch", "slot": "barrel", "for": ["r870"], "lb": 2.1, "inches": 26.0, "aim": 1.02, "rib": true}, "r870_barrel_28": {"n": "870 ribbed barrel, 28 inch", "slot": "barrel", "for": ["r870"], "lb": 2.2, "inches": 28.0, "rib": true},
 	"choke_open": {"n": "Cylinder choke", "slot": "choke", "for": ["r870"], "lb": 0.05, "pattern": 1.35}, "choke_improved": {"n": "Improved choke", "slot": "choke", "for": ["r870"], "lb": 0.05, "pattern": 1.15},
 	"choke_modified": {"n": "Modified choke", "slot": "choke", "for": ["r870"], "lb": 0.05, "pattern": 1.0}, "choke_full": {"n": "Full choke", "slot": "choke", "for": ["r870"], "lb": 0.05, "pattern": 0.72},
 	"r870_tube_4": {"n": "870 tube cap, 4 shells", "slot": "tube", "for": ["r870"], "lb": 0.2, "holds": 4}, "r870_tube_6": {"n": "870 longer tube, 6 shells", "slot": "tube", "for": ["r870"], "lb": 0.5, "holds": 6, "aim": 0.97}, "r870_tube_8": {"n": "870 longest tube, 8 shells", "slot": "tube", "for": ["r870"], "lb": 0.8, "holds": 8, "aim": 0.93},
@@ -158,10 +171,14 @@ const MAGS := {
 	"mag_1911": {"n": "1911 magazine", "for": ["1911"], "holds": 7, "lb": 0.15, "cal": "45"},
 	"mag_g17": {"n": "Glock 17 magazine", "for": ["g17"], "holds": 17, "lb": 0.17, "cal": "9mm", "mesh": "g17_mag_std"}, "mag_g17_33": {"n": "Glock 17 magazine, 33 rounds", "for": ["g17"], "holds": 33, "lb": 0.26, "cal": "9mm", "mesh": "g17_mag_long", "aim": 0.95},
 	"mag_g17_50": {"n": "Glock 17 drum, 50 rounds", "for": ["g17"], "holds": 50, "lb": 0.9, "cal": "9mm", "mesh": "g17_mag_drum", "aim": 0.82, "reload": 1.25},
+	"mag_g17_19": {"n": "Glock 17 magazine, 19 rounds", "for": ["g17"], "holds": 19, "lb": 0.19, "cal": "9mm", "mesh": "g17_mag_plus"}, "mag_g17_24": {"n": "Glock 17 magazine, 24 rounds", "for": ["g17"], "holds": 24, "lb": 0.22, "cal": "9mm", "mesh": "g17_mag_mid", "aim": 0.98},
+	"mag_g21_15": {"n": "Glock 21 magazine, 15 rounds", "for": ["g21"], "holds": 15, "lb": 0.21, "cal": "45", "mesh": "g21_mag_plus"},
 	"mag_g21": {"n": "Glock 21 magazine", "for": ["g21"], "holds": 13, "lb": 0.19, "cal": "45", "mesh": "g21_mag_std"}, "mag_g21_26": {"n": "Glock 21 magazine, 26 rounds", "for": ["g21"], "holds": 26, "lb": 0.3, "cal": "45", "mesh": "g21_mag_long", "aim": 0.95},
 	"mag_22": {"n": "10/22 magazine", "for": ["r22"], "holds": 10, "lb": 0.17, "cal": "22", "mesh": "r22_mag_10"}, "mag_22_25": {"n": "10/22 magazine, 25 rounds", "for": ["r22"], "holds": 25, "lb": 0.24, "cal": "22", "mesh": "r22_mag_25"},
+	"mag_22_15": {"n": "10/22 magazine, 15 rounds", "for": ["r22"], "holds": 15, "lb": 0.2, "cal": "22", "mesh": "r22_mag_15"}, "mag_22_50": {"n": "10/22 drum, 50 rounds", "for": ["r22"], "holds": 50, "lb": 0.6, "cal": "22", "mesh": "r22_mag_50", "aim": 0.9, "reload": 1.2},
 	"mag_ar_20": {"n": "5.56 magazine, 20 rounds", "for": ["ar"], "holds": 20, "lb": 0.2, "cal": "556", "mesh": "ar_mag_20", "aim": 1.04}, "mag_ar_30": {"n": "5.56 magazine, 30 rounds", "for": ["ar"], "holds": 30, "lb": 0.25, "cal": "556", "mesh": "ar_mag_30"},
-	"mag_ar_40": {"n": "5.56 magazine, 40 rounds", "for": ["ar"], "holds": 40, "lb": 0.32, "cal": "556", "mesh": "ar_mag_40", "aim": 0.95}, "mag_ar_60": {"n": "5.56 magazine, 60 rounds", "for": ["ar"], "holds": 60, "lb": 0.45, "cal": "556", "mesh": "ar_mag_60", "aim": 0.88, "reload": 1.15},
+	"mag_ar_40": {"n": "5.56 magazine, 40 rounds", "for": ["ar"], "holds": 40, "lb": 0.32, "cal": "556", "mesh": "ar_mag_40", "aim": 0.95}, "mag_ar_60": {"n": "5.56 drum, 60 rounds", "for": ["ar"], "holds": 60, "lb": 1.0, "cal": "556", "mesh": "ar_mag_60", "aim": 0.86, "reload": 1.2},
+	"mag_ar_30p": {"n": "5.56 plastic magazine, 30 rounds", "for": ["ar"], "holds": 30, "lb": 0.28, "cal": "556", "mesh": "ar_mag_30p"}, "mag_ar_100": {"n": "5.56 double drum, 100 rounds", "for": ["ar"], "holds": 100, "lb": 2.2, "cal": "556", "mesh": "ar_mag_100", "aim": 0.72, "reload": 1.4},
 	"mag_r700_5": {"n": ".308 magazine, 5 rounds", "for": ["r700"], "holds": 5, "lb": 0.35, "cal": "308", "mesh": "r700_mag_5"}, "mag_r700_10": {"n": ".308 magazine, 10 rounds", "for": ["r700"], "holds": 10, "lb": 0.5, "cal": "308", "mesh": "r700_mag_10", "aim": 0.96},
 }
 
@@ -430,6 +447,10 @@ static func why_not(gun: Dictionary, id: String) -> String:
 		return "That doesn't fit the %s." % ALL[gun.id].n
 	if p.slot == "muzzle" and not PARTS[part(gun, "barrel")].has("thread"):
 		return "It needs a threaded barrel."
+	if p.has("bare") and PARTS[part(gun, "barrel")].has("rib"):
+		return "It needs a barrel without a rib."
+	if p.has("rib") and part(gun, "shield") != "":
+		return "The heat shield is in the way."
 	if p.slot in ["under", "side"] and not has_part(gun, "rails"):
 		return "It needs a %s with rails." % ("fore-end" if gun.id == "rem_870" else "handguard")
 	return ""
