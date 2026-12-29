@@ -126,6 +126,9 @@ jobs:
           path: build/*.apk
           retention-days: 30
 
+      - name: Would Android's memory limits let it start?
+        run: tools/android_memory/check.sh build/*.apk ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/linux_release.x86_64
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
