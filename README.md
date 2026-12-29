@@ -620,6 +620,10 @@ the page copies the last minute as text. Check: `--headless -- --perf=readout`; 
 Android wrote down about it (signal, stack, last warnings) and how far the start got (`StartCheck.step()`), before anything of the game is loaded.
 It also shows the last lines of Godot's log (`--verbose` in the export preset: every file and script that is loaded) and of Android's, and clears the shader caches. The big files are loaded one after the other, each named first, and the scripts on a thread, so that the screen doesn't stand still for many seconds.
 
+**Memory at the start:** Godot takes scripts apart into very many small pieces while it loads them, and Android has only 256 MB for pieces of one
+size. `tools/android_memory/check.sh GAME.apk linux_release.x86_64` starts the game with these limits on Linux; every release build runs it. If it
+fails, try another script first in `SCRIPTS` (`start_check.gd`), or make scripts need each other less.
+
 **What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
 milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,
 so a time budget has to count per frame, not per step. Without `--headless` and with `--shot=out.png` it also counts the triangles by kind.

@@ -109,24 +109,29 @@ func _go() -> void:
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
-## Nearly all scripts need each other, so they come in one go, which takes many seconds. A thread loads them, so that the screen doesn't stand
-## still for that long, and this writes down which are there and how much memory is used.
+## The scripts, in this order. NEVER main.gd first: nearly all of them need each other, and Godot keeps every script open, taken apart into hundreds
+## of thousands of little pieces, until all that it needs are loaded. How deep that goes depends on where it begins. Android has 256 MB for pieces
+## of one size, then it takes the next size up, and at the end of the sizes it ends the game: from main.gd that happened in v0.1.49 to v0.1.53.
+## From world_streamer.gd it takes less than a third. tools/android_memory/check.sh measures it for every release.
+const SCRIPTS := ["res://scripts/world_streamer.gd", "res://scripts/main.gd"]
+
+## That takes many seconds. A thread does it, so that the screen doesn't stand still, and this writes down which scripts are there.
 func _load_scripts(l: Label) -> void:
-	const MAIN := "res://scripts/main.gd"
 	var missing: Array = Array(ResourceLoader.list_directory("res://scripts")).filter(func(n): return n.ends_with(".gd"))
 	var all := missing.size()
 	var since := Time.get_ticks_msec()
-	if ResourceLoader.load_threaded_request(MAIN) == OK:
-		while ResourceLoader.load_threaded_get_status(MAIN) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	for path: String in SCRIPTS:
+		if ResourceLoader.load_threaded_request(path) != OK:
+			_kept.append(load(path))
+			continue
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			var new := missing.filter(func(n): return ResourceLoader.has_cached("res://scripts/" + n))
 			if not new.is_empty():
 				missing = missing.filter(func(n): return not new.has(n))
 				print("Start: %.1f s, %s, %d scripts, now %s" % [(Time.get_ticks_msec() - since) / 1000.0, _memory(), all - missing.size(), ", ".join(new.slice(-4))])
 				l.text = "Loading Michigan... %d %%" % (100 * (all - missing.size()) / maxi(all, 1))
 			await get_tree().process_frame
-		_kept.append(ResourceLoader.load_threaded_get(MAIN))
-	else:
-		_kept.append(load(MAIN))
+		_kept.append(ResourceLoader.load_threaded_get(path))
 
 
 static func _memory() -> String:
