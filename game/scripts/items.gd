@@ -40,7 +40,7 @@ const ALL := {
 	"bulb": {"n": "Car light bulb", "lb": 0.2, "look": ["bulb"]},
 	# What the player starts with, see Carry.TOOLS.
 	"fire_axe": {"n": "Fire axe", "lb": 5.9, "tool": true}, "shovel": {"n": "Shovel", "lb": 4.4, "tool": true},
-	"pry_bar": {"n": "Pry bar", "lb": 4.1, "tool": true}, "flashlight": {"n": "Flashlight", "lb": 0.8, "tool": true, "look": ["flashlight"]},
+	"pry_bar": {"n": "Pry bar", "lb": 4.1, "tool": true}, "pickaxe": {"n": "Pickaxe", "lb": 7.5, "tool": true}, "flashlight": {"n": "Flashlight", "lb": 0.8, "tool": true, "look": ["flashlight"]},
 	# Parts, which fit one class of cars.
 	# Of outboard motors: small ones, big ones.
 	"propeller": {"n": "propeller", "lb": [2.2, 8.0], "look": ["cross", 0.30]},

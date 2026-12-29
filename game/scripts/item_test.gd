@@ -232,8 +232,8 @@ func _look(at: Vector3) -> void:
 func _all(it: Dictionary) -> void:
 	print(_census(it))
 	player.set_flying(false)
-	# The axe on the back and the pistol on the belt weigh three tenths; shovel, pry bar and flashlight are in the hands.
-	_check("starts with", carry.list.size() == Carry.TOOLS.size() + 3 and absf(carry.weight() - (4.4 + 4.1 + 0.8 + 0.3 * (Guns.weight(player.gun.item) + 5.9) + Items.weight_of(carry.list.slice(5)))) < 0.01
+	# The axe on the back and the pistol on the belt weigh three tenths; shovel, pry bar, pickaxe and flashlight are in the hands.
+	_check("starts with", carry.list.size() == Carry.TOOLS.size() + 3 and absf(carry.weight() - (4.4 + 4.1 + 7.5 + 0.8 + 0.3 * (Guns.weight(player.gun.item) + 5.9) + Items.weight_of(carry.list.slice(Carry.TOOLS.size())))) < 0.01
 		and carry.worn("back").get("id", "") == "fire_axe" and carry.worn("belt1").get("id", "") == "pistol", "%.1f lb; free: %s" % [carry.weight(), carry.free_places()])
 	var spots := HomeTest._walk(it, player, 0.25, world.door_of(it.k, it.bi), InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi]))
 	# Pick up a few of everything.

@@ -632,7 +632,7 @@ const PACKS := {"backpack": 0.60, "gear_bag": 0.65, "handbag": 0.30,
 	"day_pack": 0.55, "hiking_pack": 0.68, "trekking_pack": 0.76, "frame_pack": 0.73, "hydration_pack": 0.50, "sling_bag": 0.45, "dry_bag": 0.35, "hunting_pack": 0.66, "canoe_pack": 0.58,
 	"assault_pack": 0.67, "molle_ruck": 0.78, "alice_pack": 0.72, "army_duffel": 0.40, "medic_bag": 0.62, "haversack": 0.48}
 ## Long weapons and tools that hang on the back, one at a time ...
-const ON_BACK := ["fire_axe", "shovel", "pry_bar", "baseball_bat", "hockey_stick", "pool_cue", "hunting_rifle", "tactical_rifle", "shotgun", "black_rifle",
+const ON_BACK := ["fire_axe", "shovel", "pry_bar", "pickaxe", "baseball_bat", "hockey_stick", "pool_cue", "hunting_rifle", "tactical_rifle", "shotgun", "black_rifle",
 	"lever_rifle", "musket"]
 ## ... and small ones that hang on the belt or sit in a holster there, two of them.
 const ON_BELT := ["handgun", "hammer", "hatchet", "hunting_knife", "kitchen_knife", "screwdriver", "wrench", "baton", "flashlight",

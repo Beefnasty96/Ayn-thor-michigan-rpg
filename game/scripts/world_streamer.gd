@@ -50,6 +50,7 @@ var passages := Passages.new()
 var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
+var breach := Breach.new(self)         ## ... and in the walls of what is built in it
 var under: Underground                 ## sewers and bunkers
 var farms := FarmStreamer.new(self)    ## the insides of barns
 var trees := NearTrees.new()           ## the trees around the camera
@@ -347,6 +348,7 @@ func _process(_delta: float) -> void:
 	farms.turn(_delta)
 	furniture.collect(_interiors, under.rooms)
 	digs.update()
+	breach.update()
 	under.update(_delta)
 	openings.animate(_delta)
 	if openings.is_dirty():
@@ -787,7 +789,7 @@ func _furnish() -> void:
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + under.pending() + farms.pending()
+	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + breach.pending() + under.pending() + farms.pending()
 
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
@@ -975,6 +977,7 @@ func _open_cellar(key: String, it: Dictionary, c: Dictionary) -> void:
 	below.add_child(body)
 	it.node.add_child(below)
 	it["below"] = below
+	breach.again("Cellar_" + key, it.k, below, mi)
 	if c.has("drain"):
 		if not c.drain.has("id"):
 			c.drain["id"] = "c_" + key

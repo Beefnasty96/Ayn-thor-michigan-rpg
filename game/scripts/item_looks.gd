@@ -18,7 +18,7 @@ static func of(it: Dictionary) -> Dictionary:
 	if _kept.size() >= KEEP:
 		_kept.clear()
 	var long: bool = Items.info(it.id).get("lay", false)
-	if it.id in ["fire_axe", "shovel", "pry_bar"] or Guns.known(it.id) and not Guns.is_ammo(it.id):
+	if it.id in ["fire_axe", "shovel", "pry_bar", "pickaxe"] or Guns.known(it.id) and not Guns.is_ammo(it.id):
 		var arm := _weapon(it.id) if not Guns.known(it.id) or it.id in ["pistol", "mag_1911"] else _of_guns(it)
 		var turn := _settle((arm[0] as Mesh).get_aabb(), true)
 		_kept[key] = {"mesh": arm[0], "mat": arm[1], "turn": turn, "box": turn * (arm[0] as Mesh).get_aabb(), "buf": null}
@@ -131,6 +131,8 @@ static func _weapon(id: String) -> Array:
 			return [_only(preload("res://weapons/fire_axe.glb")), PlayerAxe.material(false)]
 		"shovel":
 			return [_only(preload("res://weapons/shovel.glb")), PlayerShovel.paint_of(false)]
+		"pickaxe":
+			return [_only(preload("res://weapons/pickaxe.glb")), PlayerPickaxe.paint_of(false)]
 	return [_only(preload("res://weapons/pry_bar.glb")), PlayerPryBar.paint_of(false)]
 
 

@@ -610,6 +610,8 @@ func _put(key: String, r: Dictionary) -> void:
 		u["ladder"] = (r.ladder as Dictionary).duplicate()
 		u["cover"] = "m_%d_%d_%d" % [u.k.x, u.k.y, u.n] if not u.ladder.has("cellar") else "c_%d_%d_%d" % [u.k.x, u.k.y, u.ladder.cellar]
 		_ladder(node, u.ladder)
+	if r.mesh != null and r.shape != null:
+		world.breach.again("Sewer_" + key, u.k, node, u.mesh)
 	var s := plan_of(u.k)
 	if u.what == "n" and not s.nodes[u.n].has("small"):
 		_names(node, s, s.nodes[u.n])
@@ -684,7 +686,7 @@ func _light(u: Dictionary) -> void:
 
 ## The sewers are only drawn for somebody in them or at an open hole.
 func _show(at: Vector3) -> void:
-	_shown = inside
+	_shown = inside or world.breach.close(at)
 	if not _shown:
 		for o: Dictionary in covers_near(at, SEEN):
 			_shown = _shown or open.has(o.id) or _moving.has(o.id)
@@ -775,6 +777,7 @@ func _put_bunker(id: String, r: Dictionary) -> void:
 	_ladder(node, it.ladder)
 	world._loaded[it.k].node.add_child(node)
 	it.node = node
+	world.breach.again("Bunker_" + id, it.k, node, mi)
 	_relight()
 
 

@@ -274,7 +274,7 @@ func chop_mark(wall: Dictionary, side: Vector3, push: Vector3) -> void:
 
 
 ## `edge`: the cut of an axe instead of a bullet hole, lying across the way the edge moved.
-func _hole(at: Vector3, n: Vector3, edge := Vector3.ZERO, big := 1.0) -> void:
+func _hole(at: Vector3, n: Vector3, edge := Vector3.ZERO, big := 1.0) -> Node3D:
 	var g := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.07, 0.07) * big if edge == Vector3.ZERO else Vector2(0.05, 0.20)
@@ -293,7 +293,10 @@ func _hole(at: Vector3, n: Vector3, edge := Vector3.ZERO, big := 1.0) -> void:
 		g.global_transform = Transform3D(Basis.looking_at(-n, up).rotated(n, randf() * TAU), at + n * 0.004)
 	_holes.append(g)
 	if _holes.size() > HOLES:
-		_holes.pop_front().queue_free()
+		var old: Variant = _holes.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+	return g
 
 
 ## Soft round pictures for holes and puffs, drawn once.
