@@ -13,7 +13,22 @@ const REASONS := {1: "ended itself", 2: "killed by a signal", 3: "killed, too li
 const HARMLESS := [10, 11]
 const FRAMES := 14                   ## lines of the stack
 
+## What the game's scripts load with them. Here one after the other, with its name written down first: whatever ends the game is then known.
+const FILES := [
+	"textures/surfaces_color.webp", "fonts/stars.ttf", "shaders/cover.gdshader", "shaders/sewer.gdshader", "textures/ground.jpg", "textures/signs.png",
+	"textures/furniture_color.webp", "textures/weed_color.jpg", "shaders/vehicle.gdshader", "shaders/paint.gdshader", "shaders/gun.gdshader",
+	"weapons/m1911_color.jpg", "weapons/m1911_relief.png", "weapons/m1911.glb", "weapons/guns.glb", "shaders/guns.gdshader", "shaders/reticle.gdshader",
+	"shaders/character.gdshader", "textures/clothes.jpg", "textures/clothes_wear.png", "shaders/body_figure.gdshader", "shaders/car.gdshader",
+	"shaders/car_glass.gdshader", "weapons/fire_axe.glb", "weapons/shovel.glb", "weapons/pickaxe.glb", "weapons/pry_bar.glb",
+	"fonts/PatrickHand-Regular.ttf", "shaders/axe.gdshader", "weapons/fire_axe_color.jpg", "weapons/fire_axe_relief.png", "shaders/wildlife.gdshader",
+	"shaders/boat.gdshader", "shaders/ripple.gdshader", "shaders/wake.gdshader", "shaders/stump.gdshader", "weapons/shovel_color.jpg",
+	"weapons/shovel_relief.png", "weapons/pry_bar_color.jpg", "weapons/pry_bar_relief.png", "weapons/pickaxe_color.jpg", "weapons/pickaxe_relief.png",
+	"shaders/ground_cover.gdshader"]
+const CLEARED := "caches cleared"
+const NOISE := ["chatty", "Choreographer", "InputTransport", "ViewRootImpl", "InsetsController", "ImeTracker", "BufferQueueProducer"]
+
 static var _version := ""
+static var _kept := []               ## those files, until the game holds them itself
 
 var _report := PackedStringArray()
 var _going := false
@@ -44,7 +59,8 @@ func _ready() -> void:
 		_ask_android()
 		if reached != "":
 			_report.insert(0, "Got as far as: %s (v%s)" % [reached, was.get("version", "?")])
-	if _bad and reached != FINE:
+	if _bad and reached != FINE and reached != CLEARED:
+		_clear_caches()
 		_show()
 	else:
 		_go()
@@ -64,6 +80,17 @@ func _go() -> void:
 	write("loading the game's files")
 	for _i in 3:
 		await get_tree().process_frame
+	for n in FILES.size():
+		write("file %d of %d, %s" % [n + 1, FILES.size(), FILES[n]])
+		_kept.append(load("res://" + FILES[n]))
+		await get_tree().process_frame     # (the graphics driver works on it in the background)
+		await get_tree().process_frame
+	write("the files are there, waiting for the graphics driver")
+	await get_tree().create_timer(0.5).timeout
+	write("the game's scripts")
+	_kept.append(load("res://scripts/main.gd"))
+	await get_tree().process_frame
+	write("the game's scene")
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
@@ -77,15 +104,17 @@ func _show() -> void:
 	box.add_theme_constant_override("separation", 18)
 	add_child(box)
 	var title := Label.new()
-	title.text = "The game crashed last time. A photo of this page helps to fix it."
+	title.text = "The game crashed last time. A photo of this page, or its text, helps to fix it."
 	title.add_theme_font_size_override("font_size", 38)
 	box.add_child(title)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 30)
 	box.add_child(row)
 	var start := Button.new()
-	start.text = "  Start the game (A)  "
-	start.pressed.connect(_go)
+	start.text = "  Close the game (A), then open it again  "
+	start.pressed.connect(func():
+		write(CLEARED)
+		get_tree().quit())
 	var copy := Button.new()
 	copy.text = "  Copy this page  "
 	copy.pressed.connect(func():
@@ -126,7 +155,11 @@ func _ask_android() -> void:
 	_bad = not why in HARMLESS
 	_report.append("Android %s, %s: %s, status %d" % [OS.get_version(), OS.get_model_name(), REASONS.get(why, "reason %d" % why), int(end.getStatus())])
 	_report.append("Memory %d MB, at most %d MB" % [int(end.getPss()) / 1024, int(end.getRss()) / 1024])
-	_report.append(str(end.getDescription()))
+	if end.getDescription() != null:
+		_report.append(str(end.getDescription()))
+	if FileAccess.file_exists(FILE):
+		_report.append("%d s after the last step" % (int(end.getTimestamp()) / 1000 - FileAccess.get_modified_time(FILE)))
+	_last_words(int(end.getPid()))
 	var stream: Variant = end.getTraceInputStream()
 	if stream == null:
 		return
@@ -134,6 +167,39 @@ func _ask_android() -> void:
 	stream.close()
 	if bytes is PackedByteArray:
 		_report.append_array(read_tombstone(bytes) if why == 5 else bytes.get_string_from_utf8().left(3000).split("\n"))
+
+
+## What the game and the graphics driver wrote into Android's log before the end. (An app may read its own.)
+func _last_words(pid: int) -> void:
+	var out := []
+	OS.execute("logcat", ["-d", "-v", "tag", "--pid=%d" % pid, "*:I"], out, true)
+	if out.is_empty():
+		return
+	var lines := PackedStringArray()
+	for line: String in String(out[0]).split("\n", false):
+		if not line.begins_with("---") and not NOISE.any(func(tag): return line.contains(tag)):
+			lines.append(line.left(230))
+	_report.append_array(lines.slice(maxi(lines.size() - 24, 0)))
+
+
+## The graphics driver's own store of finished shaders may be what breaks it. Godot makes it anew; the first start then takes longer.
+func _clear_caches() -> void:
+	var size := 0
+	for dir: String in ["user://vulkan", "user://shader_cache"]:
+		size += _empty(dir)
+	_report.append("Shader caches cleared: %.1f MB" % (size / 1048576.0))
+
+
+static func _empty(dir: String) -> int:
+	if not DirAccess.dir_exists_absolute(dir):
+		return 0
+	var size := 0
+	for f in DirAccess.get_files_at(dir):
+		size += FileAccess.get_file_as_bytes(dir + "/" + f).size()
+		DirAccess.remove_absolute(dir + "/" + f)
+	for d in DirAccess.get_directories_at(dir):
+		size += _empty(dir + "/" + d)
+	return size
 
 
 ## What matters of a native crash: signal, message, the stack of the thread it was in, the last warnings of the log.
