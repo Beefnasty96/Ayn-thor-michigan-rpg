@@ -15,6 +15,10 @@ const K = preload("res://scripts/skins.gd")
 const KINDS := ["house", "apartment", "garage", "shed"]
 const ROLES := ["living", "foyer", "kitchen", "dining", "bedroom", "bathroom", "closet", "office", "apartment", "garage", "shed", "stair"]
 const SPARE := ["library", "play", "store", "craft", "den", "office", "hunting", "guest"]
+## The households in shabby, normal and fancy apartments (Apartments.LEVELS).
+const HOME_TASTES := [["budget", "shabby", "seventies", "budget", "shabby", "fifties", "cottage", "rustic"],
+	["budget", "scandinavian", "midcentury", "contemporary", "colonial", "farmhouse", "cottage", "mission", "seventies", "tropical", "modern"],
+	["modern", "contemporary", "industrial", "deco", "scandinavian", "midcentury", "modern", "contemporary"]]
 const ACCESS := 0.55            ## kept clear in front of what can be searched
 const LOW := 0.95               ## lower than this fits under a window
 const UPPER_Y := 1.42           ## underside of the wall cabinets in a kitchen
@@ -40,11 +44,12 @@ var _zones: Array = []          ## kept clear in front of things
 # ------------------------------------------------------------------ households
 
 ## The taste of a home, and what its rooms are for.
-static func household(seed_: int) -> Dictionary:
+static func household(seed_: int, level := -1) -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed_
-	var style: String = St.pick(r, St.HOUSEHOLDS)
-	var second: String = St.pick(r, St.HOUSEHOLDS)
+	var tastes: Array = St.HOUSEHOLDS if level < 0 else HOME_TASTES[level]
+	var style: String = St.pick(r, tastes)
+	var second: String = St.pick(r, tastes)
 	var fins: Array = St.STYLES[style].body
 	var kitchen_style := style if r.randf() < 0.6 else second
 	var kitchen := Cat.look(r, Cat.design("base_2"), kitchen_style)
@@ -64,7 +69,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 		var r: RoomSurvey = e.room
 		# In a house everything belongs together; an apartment is one home each.
 		var key := seed_ if kind != "apartment" else hash([seed_, e.k, r.flat])
-		if kind == "apartment" and not r.role in ["apartment", "bathroom"]:
+		if kind == "apartment" and not r.role in ["apartment", "bathroom"] and r.flat < S.OWN_FLAT:
 			key = hash([seed_, e.k])       # rooms above a shop
 		e["home"] = key
 		e["seed"] = hash([key, e.k, r.id, r.role])
@@ -156,6 +161,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return BunkerFurnish.new()
 	if (e.room as RoomSurvey).role in CellarFurnish.ROOMS:
 		return CellarFurnish.new()
+	if String(e.get("use", "")).begins_with("ax_"):
+		return ApartmentFurnish.new()
 	if String(e.get("use", "")).begins_with("su_"):
 		return StorageFurnish.new()
 	if String(e.get("use", "")).begins_with("ml_"):
@@ -263,7 +270,7 @@ func furnish(e: Dictionary) -> Array:
 
 
 func _taste(e: Dictionary) -> Dictionary:
-	return household(e.home)
+	return household(e.home, e.get("apt", -1))
 
 
 func _fill(e: Dictionary) -> void:

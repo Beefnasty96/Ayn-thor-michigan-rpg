@@ -13,9 +13,9 @@ const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
 const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "dealer": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "fire": [700.0, 90.0], "base": [1500.0, 90.0], "airport": [1100.0, 120.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
-	"mall": [1500.0, 220.0], "storage": [900.0, 60.0]}
+	"mall": [1500.0, 220.0], "storage": [900.0, 60.0], "apartments": [520.0, 60.0]}
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "dealer", "mechanic", Mall.KIND, Stadium.KIND, SelfStorage.KIND]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "dealer", "mechanic", Mall.KIND, Stadium.KIND, SelfStorage.KIND, "apartment"]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -189,6 +189,11 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	var looks := []
 	for bi in buildings.size():
 		looks.append(Facade.plan(buildings[bi], t, plans[bi], bi, occ))
+	if lod != LOD_NEAR:
+		for plan: Dictionary in plans:         # from far away the doors to balconies are part of the wall
+			if plan.has("terraces"):
+				plan.erase("terraces")
+				plan.erase("inside")
 	var bld := _building_mesh(t, buildings, plans, looks, lod == LOD_NEAR, occ)
 	out["buildings"] = bld[0]
 	out["doors"] = plans
@@ -278,6 +283,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["airport"] = AirportExterior.build(t, plans, occ)
 		out["storage"] = StorageExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
+		out["apartments"] = ApartmentExterior.build(t, plans, occ)
 		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
 		for chain: String in FITTINGS.keys() + ["stadium"]:
@@ -931,6 +937,8 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 					split = floor0 + float(finish.base_h) if with_collision else -INF
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0) if not b.has("sky") else 0.0)
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
+				if ri == 0 and plans[bi].has("terraces"):
+					pieces = Apartments.open_terraces(pieces, plans[bi], q, floor0)
 				if Hospital.is_wing(b):
 					pieces = Facade.below_roof(Hospital.open_links(pieces, plans[bi], q, floor0), look)
 				if (b.has("amt") or b.has("vv") or b.has("sto") or b.has("mall") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
@@ -1062,11 +1070,13 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 static func _door_frames(plan: Dictionary, look: Dictionary, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray,
 		uvs: PackedVector2Array, uv2s: PackedVector2Array, custom: PackedFloat32Array, idx: PackedInt32Array) -> void:
 	var doors := InteriorBuilder.all_doors(plan)
+	if plan.has("terraces"):
+		doors = InteriorBuilder.leaves(plan)
 	for d: Dictionary in doors:
 		# Beside another door the two frames share the wall between them.
 		var ends := [InteriorBuilder.CASING, InteriorBuilder.CASING]
 		for o: Dictionary in doors:
-			if int(o.q) == int(d.q) and not is_same(o, d):
+			if int(o.q) == int(d.q) and not is_same(o, d) and o.floor == d.floor:
 				if float(o.s) < float(d.s):
 					ends[0] = clampf((float(d.s) - float(o.s) - InteriorBuilder.door_w(o)) * 0.5, 0.0, ends[0])
 				else:

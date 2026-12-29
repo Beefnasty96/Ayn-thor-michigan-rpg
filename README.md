@@ -2007,6 +2007,34 @@ of the state like the hospitals, their grades and number of students, team, colo
 - Tests as for the hospitals with `--school=` in place of `--hospital=`: `scan`, `walk`, `views`, `outside` (see `school_test.gd`).
   `--every=100` takes every hundredth school only.
 
+## Apartment buildings
+![A shabby building](docs/screenshots/apartments/shabby.jpg)
+![An ordinary building](docs/screenshots/apartments/normal.jpg)
+![A higher end building](docs/screenshots/apartments/fancy.jpg)
+![Inside, the three levels](docs/screenshots/apartments/inside.jpg)
+
+All 47,477 apartment buildings of the map, in 17,223 complexes, come in three levels: 14,132 are shabby, 21,342 ordinary
+and 12,003 higher end. A complex has one level, one look and one name.
+
+- **Which is which** is a guess from the neighborhood (census rents, home values, incomes, year built), the building's height and some luck, so
+  that no part of town is all of one kind. No real place is judged by name: all of them get invented names (Rust Manor, Maple Adjacent
+  Pines, The Trust Fund Lofts).
+- **Shabby**: peeling and patched brick, siding with holes, crumbling concrete, air conditioners in windows, boarded windows, rusty balconies, fire escapes,
+  a couch by the dumpster; stained walls, torn linoleum and worn carpet inside. **Ordinary**: brick below and vinyl above, stone veneer, shutters,
+  white railings; speckled carpet, vinyl planks, wainscot in the halls. **Higher end**: mixed panels, long bricks, metal fins, wood slats, glass railings,
+  planters; marble, pale oak, printed wallpaper, gym and club room.
+- **Inside** real apartments: a door from the hall into studios, one bedroom and (from the ordinary ones on) two bedroom apartments with their
+  own kitchen, bath and closets; mail room, laundry, lobby, office, gym or club room on the ground floor. The furniture fits the level.
+- **Balconies** can be walked onto, up to the 12th floor.
+- 24 textures of their own (8 for each level) in `tools/make_textures.py`.
+- **Least certain**: the level of any single building, all room plans and looks. Apartments over shops keep the shop's outside, and get the level's inside only.
+  About 1 or 2 in 100 apartments lack a kitchen or bath because the building's corners leave no room.
+- `tools/apartments.py` chooses the levels and writes `game/data/apartments`. Code: `apartments.gd` (levels, looks, names, balconies),
+  `apartment_rooms.gd`, `apartment_furnish.gd`, `apartment_exterior.gd`, colors in `room_finish.gd`.
+- **Check:** `--headless -- --apartments=scan [--part=0/3] [--furnish=1]` (rooms nobody gets into, apartments without a kitchen, furniture in the way),
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --apartments=balcony` (walks out on them), `-- --apartments=outside --level=0 --shot=out.png` and
+  `--apartments=rooms --level=2 --shot=out.png` (pictures). `--force=0`, `1` or `2` gives all of them one level.
+
 ## Hotels and motels
 ![The Grand Hotel on Mackinac Island](docs/screenshots/hotels/grand-hotel.jpg)
 ![A two-storey motel](docs/screenshots/hotels/motel.jpg)

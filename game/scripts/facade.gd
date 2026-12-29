@@ -184,7 +184,7 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	var rnd := absi(hash(ring[0]))
 	var finish := BuildingFinish.of(b, kind, avail, t.i, t.j)
 	var layer := roundi((finish.wall as Color).a * 255.0)
-	var masonry := layer >= Surfaces.MASONRY_FIRST and layer <= Surfaces.MASONRY_LAST
+	var masonry := layer >= Surfaces.MASONRY_FIRST and layer <= Surfaces.MASONRY_LAST or layer in Apartments.BRICKWORK
 	var doors := InteriorBuilder.all_doors(door_plan)
 	var out := {"id": building_id(t.i, t.j, bi), "kind": kind, "floor": floor0, "floors": st[0], "storey": st[1],
 		"rnd": rnd, "masonry": masonry, "top": wall_top - floor0, "finish": finish}
@@ -198,6 +198,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		glass = SelfStorage.windows(b)
 	if b.get("tower", false):
 		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
+	if kind == "apartment" and b.has("apt") and b.apt.own:
+		glass = Apartments.windows(b.apt, ring, st[0], doors, rnd)
 	if kind == "garage" and float(st[1]) < 4.5 and not door_plan.is_empty():
 		_door_aside(door_plan, ring, area, floor0, t, occ, bi)
 	var fronts := doors if not door_plan.has("aside") else [{"q": door_plan.aside}]
@@ -223,6 +225,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	if not door_plan.is_empty():
 		_big_doors(door_plan, ring, area, out, t, occ, bi)
 		door_plan["facade"] = out
+		if door_plan.has("apt") and kind == "apartment":
+			Apartments.terraces(door_plan, t, ring, area, occ, bi)
 	return out
 
 
