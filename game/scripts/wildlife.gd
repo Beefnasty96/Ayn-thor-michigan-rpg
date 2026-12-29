@@ -463,7 +463,7 @@ func _find_scares(over: float) -> void:
 	if player.vehicle != null:
 		_scares.append([here, 2.1 if absf(player.vehicle.speed) > 1.0 and not player.vehicle is Boat else 0.8, true])
 	elif not player.flying:
-		_scares.append([here, remap(clampf(_pace, 0.0, 8.0), 0.0, 8.0, 0.50, 1.5) * (0.7 if player.sneaking else 1.0), true])
+		_scares.append([here, remap(clampf(_pace, 0.0, 8.0), 0.0, 8.0, 0.50, 1.5) * (0.7 if player.sneaking else 1.0) * lerpf(1.0, _ground_noise(), minf(_pace / 1.5, 1.0)), true])
 	var list := []
 	for z: Node3D in get_tree().get_nodes_in_group("zombies"):
 		if z.get("dead") != true:
@@ -473,6 +473,11 @@ func _find_scares(over: float) -> void:
 	list.sort_custom(func(a, b): return a[0] < b[0])
 	for e: Array in list.slice(0, 8):
 		_scares.append([e[1], 0.45, false])
+
+
+## They see somebody more than they hear them, but over dry leaves or gravel nobody gets as close as over grass.
+func _ground_noise() -> float:
+	return lerpf(1.0, Footing.LOUD[player.footing.on] / Footing.LOUD.grass, 0.35)
 
 
 ## [how near the worst of it is (1: as near as it likes to have it), where that is]

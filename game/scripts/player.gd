@@ -72,7 +72,7 @@ var armor := func(_part: String) -> float: return 0.0      ## what a vest over t
 var _belt := {"pistol": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
-var sneaking := false                ## crouched: harder to see and not to be heard
+var sneaking := false                ## crouched: harder to see and to be heard
 var _view_held := -1.0               ## seconds R3 has been down, or -1
 var stoop := 0.0                     ## how much lower the head is than when standing up
 var _low_for := 0                     ## physics steps under something low
@@ -91,6 +91,7 @@ var _lift := 0.0                     ## what we stand on is drawn this much abov
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 var _softly := false                 ## out of the fly mode: the first landing doesn't hurt
 var _paces := 0.0                    ## walked, for the limp
+var footing: Footing                 ## what they walk on and how loud that is
 var _limp := 0.0                     ## how much lower the head is on the bad leg
 
 const EYE := Vector3(0, 1.65, 0)
@@ -133,6 +134,7 @@ func _ready() -> void:
 	lamp.visible = false
 	camera.add_child(lamp)
 	set_body(Character.PEOPLE[0])
+	footing = Footing.new(self)
 	floor_snap_length = 0.6
 	collision_mask = 1 | FenceKit.OPEN_LAYER
 	floor_max_angle = deg_to_rad(50)
@@ -821,6 +823,7 @@ func _physics_process(delta: float) -> void:
 		_climb_on(delta * able.climb())
 	else:
 		_move(delta)
+	footing.tread(delta)
 	if vehicle == null:
 		camera.rotation.x = _pitch + view_kick
 		_hobble(delta)

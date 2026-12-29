@@ -368,8 +368,23 @@ Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: w
 
 * **They shamble.** 0.7 to 1.1 m/s when they are after somebody, each at its own speed; the player walks at 4.5. None of them runs.
 * **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. Seeing takes a moment: about a second close by, almost three at 18 m;
-  before that they stop and stare. A shot carries 75 m, sprinting 14 m, walking 7 m, slow steps 3 m, half as far through walls; an engine, breaking glass and banging on doors are heard too.
-* **Sneaking** (R3 or Ctrl, 1.7 m/s): makes no sound and is much harder to see. Up to the back of one that looks the other way it works every time; from the front they notice at some 6 m, not at 11.
+  before that they stop and stare. A shot carries 75 m, steps by the ground and the speed (see below), half as far through walls; an engine, breaking glass and banging on doors are heard too.
+* **Sneaking** (R3 or Ctrl, 1.7 m/s): is heard from hardly 2 m on any ground, and is much harder to see. Up to the back of one that looks the other way it works every time; from the front they notice at some 6 m, not at 11.
+* **Steps** (`footing.gd`, `foot_sound.gd`). Every ground, road and floor has its own loudness, and the faster somebody goes, the farther they are heard. Meters for zombies:
+
+  | Ground | Sneaking | Walking | Sprinting |
+  | --- | --- | --- | --- |
+  | Carpet | 0.3 | 2.4 | 5 |
+  | Moss, sand, pine needles | 0.5 | 4 | 8 |
+  | Lawn, tilled soil | 0.6 | 5 | 9 |
+  | Dirt, meadow, vinyl | 0.7 | 6 | 12 |
+  | Asphalt, concrete, mud, rock | 0.9 | 7 to 8 | 14 to 15 |
+  | Tile, wood, tall grass, crops | 1.1 | 9 to 10 | 18 to 20 |
+  | Marsh, dry leaves, old boards | 1.4 | 11 | 22 |
+  | Gravel, shallow water, loose stones, metal | 1.6 | 12 to 14 | 25 to 28 |
+
+  Coming down from a jump is heard too. Animals mind loud ground as well. The player hears a sound of their own for each of the 24 grounds. To change one, change its number in `Footing.LOUD`.
+  Check: `--headless --fixed-fps 60 -- --radius=0 --far=0 --footing=1 [--at=LON,LAT] [--sounds=out.wav]`.
 * **Memory.** A zombie knows where it saw you last, not where you are. Out of sight for 0.7 seconds, it goes to that place, looks a bit farther the way you went, searches around there two to four times
   and then forgets you: 20 to 40 seconds in all. Its groan sends others within 9 m to the same place, not to you.
 * **Ways** (`zombie_paths.gd`): one search (A*) for all that go to the same place, around buildings and fences up to about 70 m and through open doors, a few cells a frame.
