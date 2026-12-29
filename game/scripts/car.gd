@@ -300,7 +300,7 @@ static func gate_of(kind: String) -> Shape3D:
 
 
 ## Where one goes in and out of the back: the middle of its sill, its z axis points outside. At the end, or at the right side.
-static func way_out(kind: String) -> Transform3D:
+static func back_way(kind: String) -> Transform3D:
 	var s := CarCatalog.shape(kind)
 	if s.cargo.door == "side":
 		var g: Rect2 = s.camper.gate
@@ -310,7 +310,7 @@ static func way_out(kind: String) -> Transform3D:
 
 ## A place of the world as seen from that door: x along the wall, z how far outside.
 func from_door(p: Vector3) -> Vector3:
-	return way_out(state.kind).affine_inverse() * to_local(p)
+	return back_way(state.kind).affine_inverse() * to_local(p)
 
 
 ## Half as wide as the door is.
@@ -1164,7 +1164,7 @@ func open_back(on: bool) -> void:
 	state.open = on
 	state.touched = true
 	_open_back(on)
-	noise("door", -4.0, way_out(state.kind) * Vector3(0, 0.4, 0))
+	noise("door", -4.0, back_way(state.kind) * Vector3(0, 0.4, 0))
 	if streamer != null:
 		streamer.openings.turns += 1             # there is a way in now, or none
 	if cars != null:
@@ -1186,7 +1186,7 @@ func _mind_gate() -> void:
 
 ## It reaches from the edge of the floor to the ground behind, wherever that is.
 func _lay_ramp() -> void:
-	var door := way_out(state.kind)
+	var door := back_way(state.kind)
 	var side: bool = CarCatalog.shape(state.kind).cargo.door == "side"
 	var from := door * (Vector3(0, 0.0, -0.028) if not side else Vector3(0, 0.0, 0.004))      # (on a steep one an edge stops whoever comes up)
 	var out := door.basis.z

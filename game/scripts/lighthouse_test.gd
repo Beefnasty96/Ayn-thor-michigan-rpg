@@ -292,8 +292,8 @@ func _place(some: Array) -> void:
 		print("  %s: %s, foot at %.1f (the ground was at %.1f, the water at %.1f, on the map %s), %d map buildings gone, %.0f m to a road, the tile takes %.0f ms" % [l.n, "in the water" if wet else "on land", it.at.origin.y, old, l.water, water.slice(0, 3), before - t.vec.get("buildings", []).size(), road, ms])
 		if not res.get("piers", {}).is_empty():
 			from = Time.get_ticks_usec()
-			var pier := Piers.build(t, true)
-			print("      its piers: %d triangles, %.0f ms; far away %d" % [pier.shape.get_faces().size() / 3, (Time.get_ticks_usec() - from) / 1000.0, Piers.build(t, false).far.surface_get_array_index_len(0) / 3])
+			var pier := Piers.make_of(t, true)
+			print("      its piers: %d triangles, %.0f ms; far away %d" % [pier.shape.get_faces().size() / 3, (Time.get_ticks_usec() - from) / 1000.0, Piers.make_of(t, false).far.surface_get_array_index_len(0) / 3])
 		res.clear()
 
 

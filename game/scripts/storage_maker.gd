@@ -6,8 +6,8 @@ extends StorageOddMaker
 
 const CARD := Color(0.70, 0.53, 0.34, K.CARDBOARD / 255.0)
 const INK := Color(0.13, 0.12, 0.12, K.PAINT / 255.0)
-const ORANGE := Color(0.86, 0.36, 0.06, K.STEEL / 255.0)
-const BAGS := [Color(0.08, 0.08, 0.09), Color(0.08, 0.08, 0.09), Color(0.08, 0.08, 0.09), Color(0.80, 0.80, 0.78), Color(0.18, 0.26, 0.20)]
+const HOWL_ORANGE := Color(0.86, 0.36, 0.06, K.STEEL / 255.0)
+const TRASH_BAGS := [Color(0.08, 0.08, 0.09), Color(0.08, 0.08, 0.09), Color(0.08, 0.08, 0.09), Color(0.80, 0.80, 0.78), Color(0.18, 0.26, 0.20)]
 const RAGS := [Color(0.24, 0.32, 0.50), Color(0.62, 0.20, 0.20), Color(0.30, 0.42, 0.30), Color(0.78, 0.74, 0.66), Color(0.20, 0.20, 0.23), Color(0.72, 0.52, 0.22), Color(0.50, 0.34, 0.52), Color(0.44, 0.52, 0.58), Color(0.80, 0.50, 0.54)]
 const BEDSHEET := Color(0.86, 0.85, 0.80, K.CLOTH / 255.0)
 const COPPER := Color(0.72, 0.40, 0.24, K.HAMMERED / 255.0)
@@ -29,7 +29,7 @@ func _box_of(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, s
 	var m := (x0 + x1) * 0.5
 	box(m - 0.03, m + 0.03, y1 - 0.09, y1 + 0.002, z0 - 0.001, z1 + 0.002, Color(0.80, 0.70, 0.50, K.PLASTIC / 255.0), TOP | FRONT)
 	if howl:
-		box(x0 + 0.01, x1 - 0.01, y0 + 0.03, y0 + 0.09, z1, z1 + 0.002, _tone(ORANGE, K.PAINT), FRONT)
+		box(x0 + 0.01, x1 - 0.01, y0 + 0.03, y0 + 0.09, z1, z1 + 0.002, _tone(HOWL_ORANGE, K.PAINT), FRONT)
 	if say != "":
 		var h := minf(0.10, (y1 - y0) * 0.30)
 		_word(say, m, y0 + (y1 - y0) * 0.36, h, z1 + 0.004, INK, (x1 - x0) * 0.86)
@@ -80,7 +80,7 @@ func _su_wardrobe() -> void:
 	holds("su_clothes", rng.randi_range(4, 9))
 
 
-func _sack(x: float, z: float, y: float, r: float, h: float, col: Color) -> void:
+func _trash_bag(x: float, z: float, y: float, r: float, h: float, col: Color) -> void:
 	turned(x, z, [Vector2(r * 0.7, y), Vector2(r, y + h * 0.28), Vector2(r * 0.88, y + h * 0.62), Vector2(r * 0.22, y + h * 0.86), Vector2(r * 0.10, y + h * 0.90), Vector2(r * 0.24, y + h)], 8, col, 1.0, rng.randf_range(0.8, 1.0))
 
 
@@ -89,7 +89,7 @@ func _su_bags() -> void:
 	for layer in maxi(1, roundi(_h / 0.45)):
 		for q in n - layer:
 			var x := _w * (q + 0.5 + layer * 0.5) / n + rng.randf_range(-0.05, 0.05)
-			_sack(clampf(x, 0.26, _w - 0.26), clampf(_dp * rng.randf_range(0.35, 0.65), 0.26, _dp - 0.24), layer * 0.36, rng.randf_range(0.24, 0.30), rng.randf_range(0.46, 0.58), _tone(St.pick(rng, BAGS), K.PLASTIC))
+			_trash_bag(clampf(x, 0.26, _w - 0.26), clampf(_dp * rng.randf_range(0.35, 0.65), 0.26, _dp - 0.24), layer * 0.36, rng.randf_range(0.24, 0.30), rng.randf_range(0.46, 0.58), _tone(St.pick(rng, TRASH_BAGS), K.PLASTIC))
 	holds("su_clothes", rng.randi_range(5, 12))
 	holds("su_home", rng.randi_range(0, 3))
 
@@ -321,7 +321,7 @@ func _su_buckets() -> void:
 		for q in n:
 			if r == rows - 1 and r > 0 and rng.randf() < 0.45:
 				continue
-			_bucket(_w * (q + 0.5) / n, _dp * 0.5, r * 0.385, [Color(0.90, 0.89, 0.85, K.PLASTIC / 255.0), ORANGE, Color(0.22, 0.32, 0.22, K.PLASTIC / 255.0)][rng.randi() % 3], ["CHILI", "BEANS", "RICE", "OATS", "GRAVY", "TP", "SEEDS", "EGG?"][rng.randi() % 8])
+			_bucket(_w * (q + 0.5) / n, _dp * 0.5, r * 0.385, [Color(0.90, 0.89, 0.85, K.PLASTIC / 255.0), HOWL_ORANGE, Color(0.22, 0.32, 0.22, K.PLASTIC / 255.0)][rng.randi() % 3], ["CHILI", "BEANS", "RICE", "OATS", "GRAVY", "TP", "SEEDS", "EGG?"][rng.randi() % 8])
 	holds("su_prep", rng.randi_range(14, 26))
 
 
@@ -488,7 +488,7 @@ func _on_pack(y: float, high: float) -> void:
 			done()
 	else:
 		var from := _b.v.size()
-		box(0.06, _w - 0.06, y, y + minf(0.22, high), 0.06, _dp - 0.05, ORANGE if rng.randf() < 0.5 else CARD, FRONT | SIDES | TOP)
+		box(0.06, _w - 0.06, y, y + minf(0.22, high), 0.06, _dp - 0.05, HOWL_ORANGE if rng.randf() < 0.5 else CARD, FRONT | SIDES | TOP)
 		goods("wares", from, 0.06, _w - 0.06)
 		# (On the shelf, not on the boxes: those may be gone.)
 		detail(true)
@@ -1355,7 +1355,7 @@ func _su_boxwall() -> void:
 			done()
 		_box_of(x0, x1, _h - 0.42, _h - 0.42 + 0.20 + q * 0.06, 0.04, _dp - 0.12, "", true)
 		detail(true)
-		box(x0 - 0.03, x1 + 0.03, _h - 0.52, _h - 0.42, 0.02, _dp - 0.08, ORANGE, ALL)
+		box(x0 - 0.03, x1 + 0.03, _h - 0.52, _h - 0.42, 0.02, _dp - 0.08, HOWL_ORANGE, ALL)
 		_word(names[q][0], (x0 + x1) * 0.5, _h - 0.495, 0.05, _dp - 0.076, WHITE, 0.4)
 		_word(names[q][1], (x0 + x1) * 0.5, 0.025, 0.055, _dp + 0.003, INK, 0.4)
 		detail(false)
@@ -1366,7 +1366,7 @@ func _su_dollies() -> void:
 	var n := maxi(2, int(_w / 0.5))
 	for q in n:
 		var x := _w * (q + 0.5) / n
-		var c := ORANGE if q % 2 == 0 else _tone(Color(0.62, 0.64, 0.65), K.STEEL)
+		var c := HOWL_ORANGE if q % 2 == 0 else _tone(Color(0.62, 0.64, 0.65), K.STEEL)
 		inside(Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(x, 0.0, 0.16)), func():
 			for e: float in [-1.0, 1.0]:
 				bar([Vector3(e * 0.17, 0.05, 0.0), Vector3(e * 0.17, _h - 0.12, 0.0), Vector3(e * 0.10, _h, -0.05)], 0.016, c, 6)
@@ -1398,7 +1398,7 @@ func _su_hitches() -> void:
 					for k in 5:
 						rod(Vector3(x - 0.04 + k * 0.02, y + 0.13 - absf(k - 2) * -0.01 - 0.03 * k, 0.05), Vector3(x - 0.02 + k * 0.02, y + 0.10 - 0.03 * k, 0.05), 0.010, St.CHROME, 4)
 			box(x - 0.05, x + 0.05, y - 0.115, y - 0.075, 0.03, 0.034, PAPER, FRONT)
-	_word("NICE BALLS", _w * 0.5, _h - 0.16, 0.10, 0.034, ORANGE, _w * 0.8)
+	_word("NICE BALLS", _w * 0.5, _h - 0.16, 0.10, 0.034, HOWL_ORANGE, _w * 0.8)
 	detail(false)
 
 
@@ -1411,7 +1411,7 @@ func _su_moon() -> void:
 		pts.append(Vector2(_w * 0.5 + (StorageExterior.WOLF[q] - 0.48) * r * 1.6, _h * 0.10 + StorageExterior.WOLF[q + 1] * r * 1.7))
 	_flat_shape(pts, 0.036, INK)
 	detail(true)
-	_word(["AWOOOO", "HOWL MUCH?", "NIGHT MOVES"][rng.randi() % 3], _w * 0.5, 0.03, _h * 0.07, 0.038, ORANGE, _w * 0.8)
+	_word(["AWOOOO", "HOWL MUCH?", "NIGHT MOVES"][rng.randi() % 3], _w * 0.5, 0.03, _h * 0.07, 0.038, HOWL_ORANGE, _w * 0.8)
 	detail(false)
 
 

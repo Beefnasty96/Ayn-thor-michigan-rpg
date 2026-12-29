@@ -48,7 +48,7 @@ class Light:
 var it := {}
 var out: Light
 var ladders := []
-var lids := []
+var hatch_lids := []
 var foot := []
 var walks := []
 var stairway := []
@@ -85,7 +85,7 @@ func light(d: Dictionary) -> Light:
 	m.doors = doors
 	m.words = words
 	m.ladders = ladders
-	m.lids = lids
+	m.lids = hatch_lids
 	m.foot = foot
 	m.walks = walks
 	m.deck = deck_y
@@ -245,7 +245,7 @@ func ladder(p: Vector2, way: Vector2, y0: float, y1: float, land: Vector3, hatch
 	ladders.append({"p": p, "in": way, "off": 0.15, "body": p - way * RoofAccess.HANG, "low": y0, "top": y1 + 0.05, "rail": y1, "land": land, "hatch": false,
 		"ceiling": y1 - 0.2, "tint": Color.WHITE, "bi": -1, "rung": step, "first": y0 + step * 0.5})
 	if not hatch:
-		lids.append(null)
+		hatch_lids.append(null)
 		return
 	# Its hinge is behind the rungs.
 	var keep := _b
@@ -258,7 +258,7 @@ func ladder(p: Vector2, way: Vector2, y0: float, y1: float, land: Vector3, hatch
 	_b = keep
 	at = there
 	var x := Vector3(-way.x, 0.0, -way.y)
-	lids.append([Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), Vector3(p.x + way.x * 0.07, y1, p.y + way.y * 0.07)), mesh])
+	hatch_lids.append([Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), Vector3(p.x + way.x * 0.07, y1, p.y + way.y * 0.07)), mesh])
 
 
 ## The hole for it.

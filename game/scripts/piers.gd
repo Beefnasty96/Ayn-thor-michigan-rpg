@@ -116,7 +116,7 @@ static func _clear(t: Dictionary) -> void:
 
 
 ## {"far": the mesh without small things, "near": those, "shape": to walk on}, or {}.
-static func build(t: Dictionary, near_: bool) -> Dictionary:
+static func make_of(t: Dictionary, near_: bool) -> Dictionary:
 	load_list()
 	var k := Vector2i(t.i, t.j)
 	if not _on.has(k):

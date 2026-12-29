@@ -3,7 +3,7 @@ extends RefCounted
 ## What makes a Bum Vee of a car, drawn into a CarMaker for shapes with "hull": the broad hood that slopes down to the fenders, the face with
 ## seven slots and round lights, the black bumper between the wheels, the upright windshield in two panes and the marks on the doors.
 ## hull "wagon" or "bed": the back is that of any wagon or pickup. "slant": the roof slopes down to the tail. "camper": a box to live in stands
-## on it, with a door at its right side, steps and a bed over the cab (see `camper` in CarCatalog.SHAPES and Car.way_out()).
+## on it, with a door at its right side, steps and a bed over the cab (see `camper` in CarCatalog.SHAPES and Car.back_way()).
 
 const EDGE := 0.86                   ## the face is so wide (half), the fenders bend back from there
 const FOOT := 0.74                   ## the fenders end this high ahead of the wheels

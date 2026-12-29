@@ -557,7 +557,7 @@ func _parts() -> void:
 ## Behind a truck, looking at its door.
 func _behind(c: Car, far := 4.2) -> void:
 	player.velocity = Vector3.ZERO
-	var door := Car.way_out(c.state.kind)
+	var door := Car.back_way(c.state.kind)
 	var p := c.to_global(door * Vector3(0.0, -door.origin.y, far))
 	var g := streamer.surface_at(streamer.to_world(p), INF)
 	player.global_position = Vector3(p.x, float(g[0]) + 0.1 if not g.is_empty() else p.y, p.z)
@@ -731,7 +731,7 @@ func _siege(only := "") -> void:
 	var d: Vector2 = road[1]
 	_sweep(road[0], d, road[2])
 	var c := _put(only if only != "" else "u_howl", road[0] + d * 30.0, d)
-	var door := Car.way_out(c.state.kind)
+	var door := Car.back_way(c.state.kind)
 	door.origin.y = 0.1
 	player.global_position = c.standing_room()
 	player.set_look(c.heading() + PI, 0.0)
