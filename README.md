@@ -1377,7 +1377,7 @@ Survivors get bored and sad, and reading, cooking and a few other things help.
 * **Old newspapers.** 63 issues of 16 papers, from the Marquette Mining Churnal to The Detroit Free Dress, each with a front page and its stories. They lie on coffee tables
   and in recycling bins, desks, waiting rooms, trunks and boxes in the attic, mostly the paper of the town one is in. The issues of the last October tell how it all began.
 * **Skill books** are rare: about 4 in 100 homes have one. Toolboxes and garages may have one about cars, hospitals about first aid, gun stores about shooting, kitchens about
-  cooking, libraries any. Three volumes for most of the 12 skills: volume 1 for levels 0 to 2, volume 2 for 2 to 5, volume 3 for 5 to 9. Read to the end (7 to 15 minutes, in as
+  cooking, libraries any. Two to four for each of the 11 skills, and four about sewing that wait for that skill: volume 1 for levels 0 to 2, volume 2 for 2 to 5, volume 3 for 5 to 9. Read to the end (7 to 15 minutes, in as
   many sittings as you like) it raises the skill by one level, once. A volume that is too hard yet can't be read. A new one is one line in `tools/books/skills.txt`,
   and one for a skill the game doesn't have yet stays out of the world until `Skills.LIST` has it.
 * **A new title** is one line in `tools/books/`. Then run `python3 tools/make_books.py` and `python3 tools/make_weed_textures.py` (the small covers that lie about in the world).
