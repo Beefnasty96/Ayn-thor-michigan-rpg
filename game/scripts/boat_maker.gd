@@ -63,7 +63,7 @@ static func corners(id: String) -> PackedVector3Array:
 ## The hole a boat makes in the water, for water.gdshader: how long and wide it is at the waterline (halves), and the
 ## exponents of its outline. A little smaller than the hull, so that nothing shows around it.
 static func hole(id: String, depth: float) -> Array:
-	var m := BoatMaker.new()
+	var m: BoatMaker = MotorBoatMaker.of(id) if BoatCatalog.has_motor(id) else BoatMaker.new()
 	m.s = BoatCatalog.ALL[id]
 	m.half = float(m.s.long) * 0.5
 	var long := 0.05

@@ -84,11 +84,13 @@ func prompt(pad: bool) -> String:
 func _name(t: Dictionary) -> String:
 	if t.type == "door":
 		var bay := openings.is_bay(t.key, t.n)
+		if t.door.has("no"):
+			return ("Padlocked unit %d" if openings.is_sealed(t.key, t.n) else "Unit %d") % int(t.door.no)
 		if openings.is_sealed(t.key, t.n):
 			return "Steel shutter"
 		if openings.is_locked(t.key, t.n) and openings.is_tried(t.key, t.n) and not openings.is_open(t.key, t.n):
-			return "Locked bay door" if bay else "Locked door"
-		return "Bay door" if bay else "Door"
+			return "Locked garage door" if bay else "Locked door"
+		return "Garage door" if bay else "Door"
 	return "Broken window" if openings.state(t) >= Openings.BROKEN else "Window"
 
 
@@ -133,6 +135,10 @@ func offers(t: Dictionary) -> Array:
 			if t.inside:
 				return [[["open_door", "Unlock the shutter"]], ""]
 			var done: int = openings.pried.get("%s:%d" % [t.key, t.n], 0)
+			if openings.has_padlock(t.key, t.n):
+				if not _has_pry_bar():
+					return [[], "A padlock. It takes a pry bar."]
+				return [[["pry", "Pry off the padlock" if done == 0 else "Keep prying (%d %%)" % (done * 100 / SelfStorage.STEPS)]], "Somebody paid to keep this shut. It is loud."]
 			if not _has_pry_bar():
 				return [[], "A steel shutter with padlocks. It takes a pry bar."]
 			return [[["pry", "Pry it open" if done == 0 else "Keep prying (%d %%)" % (done * 100 / Openings.PRYING)]], "Nobody got in here. It is hard work, and loud."]
@@ -238,7 +244,7 @@ func pick(id: String) -> void:
 				bullets.noise("door", _door_middle(t), -6.0)
 			else:
 				bullets.noise("rattle", _door_middle(t), -4.0)
-				say("It's locked. You need a key, or another way in.")
+				say("It's bolted from the inside." if t.door.has("bolted") else "It's locked. You need a key, or another way in.")
 		"close_door":
 			if openings.is_burst(t.key, t.n):
 				say("They broke it down. It won't close any more.")
@@ -302,7 +308,7 @@ func _pry(t: Dictionary) -> void:
 	var at := _door_middle(t)
 	var health := player.health.health()
 	bullets.noise("pry", at, -2.0)
-	_do("Prying the shutter open   %d %%   %s   Let go" % [int(openings.pried.get("%s:%d" % [t.key, t.n], 0)) * 100 / Openings.PRYING, "B" if _pad() else "Esc"], PRY_TIME / player.able.work_rate(), func():
+	_do("Prying the %s   %d %%   %s   Let go" % ["padlock off" if openings.has_padlock(t.key, t.n) else "shutter open", int(openings.pried.get("%s:%d" % [t.key, t.n], 0)) * 100 / openings.steps(t.key, t.n), "B" if _pad() else "Esc"], PRY_TIME / player.able.work_rate(), func():
 		if _stopped or player.health.dead:
 			return
 		player.exert(7.0, 40.0, 25.0)
@@ -310,7 +316,7 @@ func _pry(t: Dictionary) -> void:
 		get_tree().call_group("ears", "hear", at, 0.45)
 		bullets.noise("clang", at, -5.0)
 		var open_now := openings.pry(t.key, t.n)
-		if int(openings.pried["%s:%d" % [t.key, t.n]]) == ALARM_AT:
+		if int(openings.pried["%s:%d" % [t.key, t.n]]) == ALARM_AT and openings.is_store_sealed(t.key):
 			StoreAlarm.start(world._loaded[t.k].node, at + Vector3.UP * 1.75)
 			alarmed.emit(at)
 		if open_now:

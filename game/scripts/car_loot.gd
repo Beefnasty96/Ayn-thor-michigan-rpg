@@ -3,6 +3,7 @@ extends RefCounted
 ## Where things for cars are found: in cars, garages, basements, workshops and gas stations. And where the keys are.
 
 const TOOLS := ["screwdriver", "wrench", "lug_wrench", "jack", "gas_can", "duct_tape", "engine_parts", "bulb"]
+const BOATING := ["spark_plugs", "fuel_filter", "impeller", "propeller", "hull_patch", "bilge_pump", "lower_unit", "motor_oil"]      ## for boats with a motor
 const LOOSE := ["battery", "tire", "brake", "suspension", "muffler", "window"]
 ## What a workshop has whole racks of: [name of the furniture, what, from how many, to how many].
 ## (The tires, batteries and exhausts on their racks are things one sees and takes: see `thing()` in VulvaleanMaker.)
@@ -43,7 +44,7 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.glove.append(Items.make("screwdriver"))
 	if rng.randf() < 0.08:
 		c.glove.append(_part("bulb", rng))
-	if how == "new":
+	if how in ["new", "used"]:
 		return
 	if String(c.kind).begins_with("fire_") or CarCatalog.ARMY.has(c.kind):
 		for e: Array in ENGINE if String(c.kind).begins_with("fire_") else ARMY:
@@ -117,7 +118,7 @@ static func in_container(c: Dictionary) -> Array:
 	elif _any(n, ["garage", "heavy-duty shelving", "homemade shelves", "utility shel", "pegboard"]) or room in ["cl_workshop", "garage"]:
 		odds = 0.16
 		parts = 0.10
-	elif room.begins_with("vv_") and _any(n, ["shel", "bench", "cabinet", "bin"]):
+	elif (room.begins_with("vv_") or room in ["dl_service", "dl_parts", "dl_store"]) and _any(n, ["shel", "bench", "cabinet", "bin"]):
 		odds = 0.14
 		parts = 0.16
 	elif room in ["cl_utility", "cl_storage", "cl_main", "storage", "supply", "janitor"]:
@@ -150,7 +151,16 @@ static func in_container(c: Dictionary) -> Array:
 	for t: String in LOOSE:
 		if rng.randf() < parts:
 			_put(out, _part(t, rng), lb)
+	for t: String in BOATING:
+		if rng.randf() < odds * (0.10 if t in ["propeller", "bilge_pump", "lower_unit"] else 0.45 if t == "motor_oil" else 0.24):
+			_put(out, boat_part(t, rng), lb)
 	return out
+
+
+static func boat_part(id: String, rng: RandomNumberGenerator) -> Dictionary:
+	if id in Items.OUTBOARD:
+		return Items.make(id, {"class": int(rng.randf() < 0.55), "cond": rng.randi_range(30, 100), "q": _quality(rng)})
+	return Items.make(id, {"cond": rng.randi_range(55, 100), "q": _quality(rng)} if id in Items.GRADED else {})
 
 
 static func _part(id: String, rng: RandomNumberGenerator) -> Dictionary:

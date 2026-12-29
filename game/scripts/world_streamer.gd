@@ -227,6 +227,7 @@ func ladders_near(p: Vector3, reach: float) -> Array:
 			var here := Vector2(at.x, at.z)
 			out.append_array(TreeHouses.ladders_near(_loaded[k].tree_houses, here, reach, _loaded[k].node))
 			out.append_array(farms.ladders_near(k, here, reach))
+			out.append_array(Lighthouses.ladders_near(_loaded[k].lighthouses, k, here, reach, _loaded[k].node))
 			if _loaded[k].ladders.is_empty():
 				continue
 			var lo := Vector2i(((here - Vector2(reach, reach)) / 32.0).floor())
@@ -465,6 +466,7 @@ func _attach(res: Dictionary) -> void:
 		paint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		paint.visibility_range_end = ParkingLots.VIEW + 180.0        # (to the middle of a 250 m piece of a tile)
 	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
+	BoardwalkKit.show(node, res.get("walks", {}))
 	var b := _add_mesh(node, res.get("buildings"),
 		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
 	if b and res.lod == MapTileBuilder.LOD_FAR:
@@ -511,6 +513,10 @@ func _attach(res: Dictionary) -> void:
 	for h: Dictionary in res.get("tree_houses", []):
 		TreeHouses.show(node, h)
 	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
+	AirfieldExterior.show(node, res.get("airfield", {}), assets.road_material, assets.sign_material)
+	Lighthouses.show(node, res.get("lighthouses", []))
+	Piers.show(node, res.get("piers", {}))
+	Wilds.show(node, res.get("wilds", {}))
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -567,6 +573,10 @@ func _attach(res: Dictionary) -> void:
 			var br := CollisionShape3D.new()
 			br.shape = res.bridge_shape
 			body.add_child(br)
+		if res.get("walks", {}).get("shape") != null:
+			var boards := CollisionShape3D.new()
+			boards.shape = res.walks.shape
+			body.add_child(boards)
 		for chain: String in MapTileBuilder.FITTINGS.keys() + ["capitol", "gas", "stadium"]:
 			var parts: Dictionary = res.get(chain, {})
 			if parts.has("shape"):
@@ -607,7 +617,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "people": res.get("people", {})}
+		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", [])}
 	digs.attach(k)
 	under.attach(k)
 
@@ -729,9 +739,10 @@ func _update_interiors() -> void:
 	for key in _interiors.keys():
 		var it: Dictionary = _interiors[key]
 		var gone: bool = not keep.has(key) or not _loaded.has(it.k) or _loaded[it.k].lod != MapTileBuilder.LOD_NEAR
-		if it.node != null and not is_instance_valid(it.node):
+		var made := typeof(it.node) == TYPE_OBJECT          # (what was freed is the same as null)
+		if made and not is_instance_valid(it.node):
 			gone = true  # its tile was rebuilt
-		if gone and it.node != null:
+		if gone and made:
 			if is_instance_valid(it.node):
 				it.node.queue_free()
 			openings.undress(it.k, it.bi)
@@ -821,6 +832,12 @@ func _outdoors_near(p: Vector3) -> Dictionary:
 				if not _loaded[k].camps.is_empty():
 					var here := to_tile(k, p)
 					Campgrounds.near(out, _loaded[k].camps, k, _loaded[k].node, Vector2(here.x, here.z))
+				if not _loaded[k].airfield.is_empty():
+					var here := to_tile(k, p)
+					Campgrounds.near(out, _loaded[k].airfield, k, _loaded[k].node, Vector2(here.x, here.z))
+				if not _loaded[k].lighthouses.is_empty():
+					var here := to_tile(k, p)
+					Lighthouses.near(out, _loaded[k].lighthouses, k, _loaded[k].node, Vector2(here.x, here.z))
 	return out
 
 

@@ -39,6 +39,7 @@ func of(c: Dictionary) -> Array:
 		contents[key] = CarLoot.in_container(c)
 		FoodLoot.put_in(c, contents[key])
 		GearLoot.put_in(c, contents[key])
+		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]
@@ -56,6 +57,12 @@ func _keys(c: Dictionary, list: Array) -> void:
 			list.append(CarLoot.key(s))
 			s.key_at = "found"
 			s.touched = true
+	for b: MotorBoat in world.get_tree().get_nodes_in_group("motor_boats"):
+		if b.state.home == house and house != "" and b.state.key_at == "house" \
+				and CarLoot.place_of_key(b.state.id, world._interiors.get(house, {}).get("containers", [])) == c.key:
+			list.append(CarLoot.key(b.state))
+			b.state.key_at = "found"
+			b.state.touched = true
 
 
 ## What stands on its open shelves for everybody to see is really in there, as far as it can hold it.
@@ -236,7 +243,7 @@ func take_piece(hit: Dictionary) -> Dictionary:
 		n += 1
 	hit.home["containers"] = (hit.home.containers as Array).filter(func(c): return not mine.any(func(o): return is_same(o, c)))
 	# So do the small things that belong to it, except for those somebody took.
-	var again := GearMaker.new()
+	var again := StorageMaker.new()
 	again.sack = Ransack.again(m)
 	again.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	for t in again.things:

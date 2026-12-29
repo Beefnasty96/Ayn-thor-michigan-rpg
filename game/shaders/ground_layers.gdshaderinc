@@ -41,6 +41,17 @@ const int G_VINES = 38;
 const int G_OATS = 39;
 const int G_BERRIES = 40;
 const int G_ORCHARD = 41;
+const int G_MOSSY_LEAVES = 42;
+const int G_SPRING_FLOOR = 43;
+const int G_SEDGE_FLOOR = 44;
+const int G_PINE_GRASS = 45;
+const int G_LICHEN = 46;
+const int G_WINDFALL = 47;
+const int G_BRACKEN = 48;
+const int G_BLACK_MUCK = 49;
+const int G_GOLDENROD = 50;
+const int G_CLOVER = 51;
+const int G_TUSSOCKS = 52;
 // Meters after which they repeat, and how light each is on the whole.
 const float GROUND_SIZE = 4.0;
 const float L_MEADOW = 0.408;
@@ -85,6 +96,17 @@ const float L_VINES = 0.356;
 const float L_OATS = 0.551;
 const float L_BERRIES = 0.368;
 const float L_ORCHARD = 0.391;
+const float L_MOSSY_LEAVES = 0.366;
+const float L_SPRING_FLOOR = 0.370;
+const float L_SEDGE_FLOOR = 0.380;
+const float L_PINE_GRASS = 0.330;
+const float L_LICHEN = 0.543;
+const float L_WINDFALL = 0.306;
+const float L_BRACKEN = 0.398;
+const float L_BLACK_MUCK = 0.277;
+const float L_GOLDENROD = 0.416;
+const float L_CLOVER = 0.405;
+const float L_TUSSOCKS = 0.414;
 
 float ground_size(int layer) {
 	return layer == G_ORCHARD ? 8.0 : GROUND_SIZE;

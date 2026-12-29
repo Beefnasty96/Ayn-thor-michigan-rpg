@@ -9,6 +9,7 @@ const HEADROOM := 1.62        ## you can walk under a car raised at least this h
 
 var _shop: Dictionary         ## see Vulvalean.brief()
 var _steal := false           ## a Family Steal Mechanic
+var _cars := 999              ## how many more cars may be on hoists
 
 
 func _taste(e: Dictionary) -> Dictionary:
@@ -101,7 +102,7 @@ func _drive_in(group: String, bay: Array, off: float, from: float) -> int:
 		if size.x > wide - 0.10 or (hoist and size.y > s.height - 0.08):
 			continue
 		if hoist:
-			look["empty"] = rng.randf() < 0.12
+			look["empty"] = rng.randf() < 0.12 or _cars <= 0
 			look["car"] = String(St.pick(rng, ["sedan", "sedan", "suv", "suv", "pickup", "hatch", "van"]))
 			var most := s.height - float(VulvaleanMaker.CARS[look.car].roof) - 0.15
 			if most < 1.75:
@@ -120,6 +121,8 @@ func _drive_in(group: String, bay: Array, off: float, from: float) -> int:
 		if not s.reach.is_open(_solids + parts, _must + [r] if d.has("lb") else _must, _open):
 			continue
 		var n := _put(d, size, look, r, side)
+		if hoist and not look.empty:
+			_cars -= 1
 		_solids.pop_back()
 		pieces[n]["solids"] = parts
 		pieces[n].solid = true

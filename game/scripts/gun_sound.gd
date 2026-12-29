@@ -23,6 +23,18 @@ static func prepare(those: Array) -> void:
 static func _make(which: String) -> AudioStreamWAV:
 	match which:
 		"shot": return _shot()
+		"shot_9": return _bang(1.0, 0.055, 0.9, 74.0, 0.30, 0.9, 9)
+		"shot_22": return _bang(0.6, 0.030, 0.45, 150.0, 0.10, 0.6, 22)
+		"shot_556": return _bang(1.5, 0.075, 1.0, 66.0, 0.42, 1.3, 556)
+		"shot_308": return _bang(1.9, 0.090, 1.35, 50.0, 0.55, 1.3, 308)
+		"shot_12": return _bang(1.6, 0.115, 1.6, 44.0, 0.40, 0.35, 12)
+		"shot_quiet": return _puffed(0.42, 105.0)
+		"shot_quiet_22": return _puffed(0.20, 260.0)
+		"pump": return _clicks([[0.0, 0.8, 520.0], [0.035, 0.6, 980.0], [0.23, 1.0, 640.0], [0.255, 0.8, 1350.0]], 0.42)
+		"bolt_open": return _clicks([[0.0, 0.6, 900.0], [0.12, 0.45, 520.0], [0.22, 0.9, 1300.0]], 0.36)
+		"bolt_close": return _clicks([[0.0, 0.5, 700.0], [0.10, 0.9, 1150.0], [0.16, 0.7, 860.0]], 0.30)
+		"round": return _clicks([[0.0, 0.35, 1900.0], [0.03, 0.5, 1100.0]], 0.09)
+		"shell": return _clicks([[0.0, 0.5, 430.0], [0.07, 0.8, 760.0]], 0.18)
 		"swish": return _swish()
 		"chop": return _chop()
 		"knock": return _knock()
@@ -163,6 +175,45 @@ static func _rustle() -> AudioStreamWAV:
 		mix[k] = (x - last) * loud * sin(float(k) / mix.size() * PI)
 		last = x
 	return _wav(mix, 0.5)
+
+
+## A shot: how long, how long the blast itself lasts, how much deep boom in it and at how many hertz, how long it rolls over the land, and how
+## sharp the crack of a bullet faster than sound is.
+static func _bang(length: float, blast: float, boom: float, hz: float, roll: float, crack: float, seed_: int) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * length))
+	var low := 0.0
+	var lower := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.5)
+		lower = lerpf(lower, n, 0.05)
+		var v := low * exp(-t / blast * 3.0) * 1.6 + n * crack * exp(-t * 420.0)
+		v += sin(TAU * (hz + hz * 1.6 * exp(-t * 34.0)) * t) * exp(-t * 19.0) * boom
+		v += lower * 3.4 * (exp(-t * 13.0) * 0.7 + roll * exp(-t * 3.6) * (0.75 + 0.25 * sin(t * 23.0)))
+		mix[k] = tanh(v * 1.8) * minf(t * 5000.0, 1.0) * smoothstep(length, length * 0.7, t)
+	return _wav(mix)
+
+
+## The same through a suppressor: the action is louder than the shot.
+static func _puffed(length: float, hz: float) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * length))
+	var low := 0.0
+	for k in mix.size():
+		var t := float(k) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, n, 0.16)
+		mix[k] = low * 2.0 * exp(-t * 30.0) + sin(TAU * hz * t) * exp(-t * 45.0) * 0.7
+		if t > 0.03:
+			mix[k] += (sin(TAU * 1700.0 * t) + n * 0.5) * exp(-(t - 0.03) * 150.0) * 0.25
+		mix[k] *= minf(t * 1500.0, 1.0)
+	return _wav(mix, 0.8)
 
 
 ## Two dull beats, felt more than heard.

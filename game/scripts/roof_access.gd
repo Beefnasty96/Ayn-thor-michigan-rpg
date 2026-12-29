@@ -505,7 +505,7 @@ static func choose_inside(b: Dictionary, planner: FloorPlanner, solved: Dictiona
 	var best_score := INF
 	for s: Array in spots:
 		var m: Dictionary = solved.rooms.get(s[2], {})
-		if m.is_empty() or int(m.depth) < 0 or m.role in AllMart.FLOORS or String(m.role).begins_with("vv_bay") or m.role == "vv_paint":
+		if m.is_empty() or int(m.depth) < 0 or m.role in AllMart.FLOORS or String(m.role).begins_with("vv_bay") or m.role in ["vv_paint", "dl_show", "dl_service"]:
 			continue
 		var score := _liking(m.role) + float(s[3])
 		if score >= best_score:

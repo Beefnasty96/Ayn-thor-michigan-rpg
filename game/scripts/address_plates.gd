@@ -54,6 +54,9 @@ static func build(t: Dictionary, plans: Array, looks: Array, occ: Dictionary, gr
 	var kits := {}
 	var all := by_building(t, occ)
 	for bi: int in all:
+		var b: Dictionary = t.vec.buildings[bi]
+		if Hospital.is_wing(b) and b.hosp.h.set == Airports.SET and b.hosp.h.k in ["h", "n"]:
+			continue                   # hangars have numbers of their own over the doors
 		for p: Dictionary in place(all[bi], bi, plans[bi], looks[bi], occ, grid):
 			_draw(StreetSigns._piece(kits, p.at), p)
 	var out := []
@@ -70,6 +73,8 @@ static func place(own: Array, bi: int, plan: Dictionary, look: Dictionary, occ: 
 		return []
 	var out := []
 	var doors := InteriorBuilder.all_doors(plan)
+	if plan.get("kind", "") == SelfStorage.KIND and doors[0].has("bay"):
+		return []                        # (rows of units have numbers of their own)
 	if doors.is_empty():
 		var wall := _front_wall(occ.rings[bi], bi, occ, grid)
 		if not wall.is_empty() and float(look.top) > 1.0:
@@ -77,7 +82,7 @@ static func place(own: Array, bi: int, plan: Dictionary, look: Dictionary, occ: 
 		return out
 	if (plan.get("units", []) as Array).is_empty() or own.size() == 1:
 		var at := doors.filter(func(d): return d.get("use", "") != "bays")
-		out.append(_at_door(say(own), at[0] if not at.is_empty() else doors[0], look))
+		out.append(_at_door(say(own), at[0] if not at.is_empty() else doors[0], look, doors))
 		return out
 	# A row of shops: each door has the number that is closest to it.
 	for d: Dictionary in doors:
@@ -85,7 +90,7 @@ static func place(own: Array, bi: int, plan: Dictionary, look: Dictionary, occ: 
 		for a: Dictionary in own:
 			if (a.at as Vector2).distance_to(d.c) < (near.at as Vector2).distance_to(d.c):
 				near = a
-		out.append(_at_door(AddressBook.number_text(near), d, look))
+		out.append(_at_door(AddressBook.number_text(near), d, look, doors))
 	return out
 
 
@@ -117,7 +122,7 @@ static func _plate(text: String, at: Vector2, z: float, inward: Vector2, size: A
 	return {"text": text, "at": at, "z": z, "in": inward, "size": size, "paint": PAINTS[int(look.rnd) % PAINTS.size()] if size == HOUSE else PAINTS[0]}
 
 
-static func _at_door(text: String, d: Dictionary, look: Dictionary) -> Dictionary:
+static func _at_door(text: String, d: Dictionary, look: Dictionary, doors: Array) -> Dictionary:
 	var e: Vector2 = d.e
 	var dw := InteriorBuilder.door_w(d)
 	var start: Vector2 = d.a
@@ -133,6 +138,11 @@ static func _at_door(text: String, d: Dictionary, look: Dictionary) -> Dictionar
 			var bw: float = w.bw
 			a = Facade.MARGIN + clampi(floori((gs - Facade.MARGIN) / bw + 0.001), 0, int(w.n) - 1) * bw
 			b = Facade.MARGIN + clampi(ceili((gs + dw - Facade.MARGIN) / bw - 0.001), 1, int(w.n)) * bw
+		for o: Dictionary in doors:
+			if int(o.q) == int(d.q) and float(o.s) > gs:         # the garage doors beside it
+				b = minf(b, maxf(float(o.s), gs + dw))
+			elif int(o.q) == int(d.q) and float(o.s) < gs:
+				a = maxf(a, minf(float(o.s) + InteriorBuilder.door_w(o), gs))
 		var wide := width(text, HOUSE)
 		var right := b - gs - dw
 		var left := gs - a

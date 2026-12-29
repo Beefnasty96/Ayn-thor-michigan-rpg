@@ -98,8 +98,8 @@ var touched := false                 ## something was done to it, so it has to b
 var learned := {}                    ## parts somebody learned from already
 
 
-## A car as it was left. how: "house", "lot", "road" (left behind in the middle of it), "wreck", "shop" (waiting for repair), "bent" (the same,
-## after an accident), "new".
+## A car as it was left. how: "house", "lot", "road" (left behind in the middle of it), "wreck", "stored" (in a storage unit), "shop" (waiting for repair), "bent" (the same,
+## after an accident), "new", "used" (both at a dealer).
 static func found(id_: String, kind_: String, look_: int, how: String) -> CarState:
 	var c := CarState.new()
 	c.id = id_
@@ -120,6 +120,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 			base = clampf(rng.randfn(55.0, 20.0), 8.0, 90.0)
 		"new":
 			base = rng.randf_range(88.0, 99.0)
+		"stored":                            # in a storage unit: somebody's treasure, or what never ran again
+			base = rng.randf_range(70.0, 95.0) if rng.randf() < 0.6 else rng.randf_range(15.0, 55.0)
 	for p: String in PARTS:
 		if not c.could_have(p):
 			continue
@@ -139,6 +141,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 	if c.has("gas_tank") and c.parts.gas_tank < 12.0:
 		c.fuel *= 0.1
 	c.charge = clampf(rng.randf_range(0.15, 1.0), 0.0, 1.0) if rng.randf() > (0.22 if how != "new" else 0.05) else 0.0
+	if how == "stored" and rng.randf() < 0.6:
+		c.charge = 0.0                           # after all the time
 	c._made_of(how)
 	c.fuel = minf(c.fuel, c.tank())
 	c.locked = rng.randf() < {"road": 0.25, "wreck": 0.2, "shop": 0.35}.get(how, 0.68)
@@ -150,8 +154,10 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 			c.key_at = "ignition" if r < 0.42 else "glove" if r < 0.48 else ""
 		"shop":
 			c.key_at = "ignition" if r < 0.20 else "glove" if r < 0.30 else "house" if r < 0.75 else ""
-		"new":
+		"new", "used":                       # at a dealer, who has the keys inside
 			c.key_at = "house" if r < 0.85 else ""
+		"stored":
+			c.key_at = "ignition" if r < 0.34 else "glove" if r < 0.55 else ""
 		"fleet":                             # of a store, a post office, a place that rents them out
 			c.key_at = "ignition" if r < 0.14 else "glove" if r < 0.22 else "house" if r < 0.80 else ""
 		_:
@@ -161,6 +167,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 		c.locked = c.locked and rng.randf() < 0.3
 	c.rust = clampf((70.0 - base) / 70.0 * rng.randf_range(0.5, 1.2), 0.0, 1.0)
 	c.dust = 0.0 if how == "new" else rng.randf_range(0.25, 0.75)
+	if how == "stored":
+		c.dust = 0.95
 	if how in ["wreck", "road"] or bent:
 		for k in 4:
 			if rng.randf() < (0.65 if how != "road" else 0.22):
@@ -170,6 +178,7 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 	elif how != "new" and rng.randf() < 0.12:
 		c.dents[rng.randi() % 4] = 1.0
 	CarLoot.fill(c, how, rng)
+	GunLoot.in_car(c, how)
 	return c
 
 
@@ -229,7 +238,38 @@ func could_have(part: String) -> bool:
 
 ## What a part is called on this car.
 func called(part: String) -> String:
+	if part == "trunk" and CarCatalog.shape(kind).has("camper"):
+		return "Camper door"
 	return "Back door" if part == "trunk" and CarCatalog.walk_in(kind) else PARTS[part].n
+
+
+## Its line in PARTS. (Boats have parts of their own, see BoatState.)
+func rule(part: String) -> Dictionary:
+	return PARTS[part]
+
+
+## The parts, side by side: [[name, parts], ...], for the mechanics window.
+func groups() -> Array:
+	return CarWindow.GROUPS
+
+
+func class_called() -> String:
+	return CarCatalog.CLASSES[info()["class"]]
+
+
+func headline(level: int) -> String:
+	return "%s, %d hp   ·   %.1f of %d gallons   ·   battery %d%%   ·   your mechanics level: %d" % [class_called().capitalize().replace("Heavy Duty", "Heavy-duty"),
+		info().hp, fuel, roundi(tank()), roundi(charge * 100.0), level]
+
+
+## In a few words, what this part does for it.
+func tells(part: String) -> String:
+	return says(part, made(part))
+
+
+## Pounds that go into its trunk.
+func room() -> float:
+	return info().trunk
 
 
 func info() -> Dictionary:
@@ -445,7 +485,7 @@ func hurt(part: String, amount: float) -> Array:
 # ------------------------------------------------------------------ mechanics
 
 func level_for(part: String) -> int:
-	var lv: int = PARTS[part].level
+	var lv: int = rule(part).level
 	return lv + (HARDER[info()["class"]] if lv > 0 and not part.begins_with("tire") else 0)
 
 
@@ -456,7 +496,7 @@ static func chance(level: int, needed: int) -> float:
 
 ## Can this part be worked on? "" for yes, or what is in the way. out: to take it off (or else to put one in).
 func in_the_way(part: String, out: bool, carry: Carry) -> String:
-	var p: Dictionary = PARTS[part]
+	var p := rule(part)
 	for t: String in p.tools:
 		if not carry.has(t):
 			return "You need a %s." % String(Items.ALL[t].n).to_lower()
@@ -475,7 +515,7 @@ func in_the_way(part: String, out: bool, carry: Carry) -> String:
 
 ## The part as a thing to carry.
 func as_item(part: String) -> Dictionary:
-	var it := Items.make(PARTS[part].item)
+	var it := Items.make(rule(part).item)
 	it["q"] = made(part)
 	it["cond"] = roundf(good(part))
 	if Items.fits_a_class(it.id):

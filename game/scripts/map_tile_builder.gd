@@ -12,10 +12,10 @@ const NO_VEG := 128
 const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
-const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "fire": [700.0, 90.0], "base": [1500.0, 90.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
-	"mall": [1500.0, 220.0]}
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "dealer": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "fire": [700.0, 90.0], "base": [1500.0, 90.0], "airport": [1100.0, 120.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
+	"mall": [1500.0, 220.0], "storage": [900.0, 60.0]}
 ## Kinds of buildings whose signs are made of more than letters.
-const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND, Stadium.KIND]
+const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "dealer", "mechanic", Mall.KIND, Stadium.KIND, SelfStorage.KIND]
 
 # Road look per class: [color, draws a centre line, height above the ground]. The heights
 # also give the drawing order where roads cross (see road.gdshader).
@@ -122,7 +122,10 @@ static func raw_height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
-	Stadium.prepare(t)                    # first: it takes buildings away, and the others remember numbers
+	SelfStorage.prepare(t)                # these four first: they take buildings away, and the others remember numbers
+	Piers.prepare(t)
+	Lighthouses.plan(t)
+	Stadium.prepare(t)
 	Skywalks.prepare(t)
 	AllMart.level(t)
 	Hospital.level(t)
@@ -130,6 +133,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.level(t)
 	Mall.pave(t)
 	Schools.pave(t)
+	Airfields.plan(t, lod == LOD_NEAR)
 	Campgrounds.plan(t, lod == LOD_NEAR)
 	Capitol.level(t)
 	Stadium.level(t)
@@ -137,6 +141,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Stadium.clear_roads(t)
 	BridgeEnds.prepare(t)
 	Stadium.sink(t)
+	Wilds.plan(t, lod == LOD_NEAR)
 	var out := {"i": t.i, "j": t.j, "lod": lod, "data": t}
 	t["layers"] = GroundPaint.layers(t, 1 if lod == LOD_NEAR or t.m < 64 else 2)
 	var open_water: bool = t.get("open_water", false)
@@ -148,6 +153,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
 	AllMart.uncover(t)
 	Hospital.uncover(t)
+	Airports.clear(t)
 	Mall.uncover(t)
 	Capitol.uncover(t)
 	GasStations.clear(t)             # first: the others keep the numbers of buildings
@@ -156,6 +162,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.prepare(t)
 	WeedShop.prepare(t)
 	GunPawn.prepare(t)
+	Dealer.prepare(t)
 	Hospital.prepare(t)
 	Capitol.prepare(t)
 	Justice.prepare(t)
@@ -166,10 +173,13 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	AllMart.rename(buildings, listings)
 	WeedShop.rename(buildings, listings)
 	GunPawn.rename(buildings, listings)
+	Dealer.rename(buildings, listings)
 	Hospital.rename(buildings, listings)
 	Mall.rename(buildings, listings)
 	Capitol.rename(buildings, listings)
 	Stadium.rename(buildings, listings)
+	SelfStorage.number(t)
+	SelfStorage.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	Farmyards.prepare(t, listings, occ)
@@ -189,11 +199,18 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["signs"] = _signs(plans)
 	if lod != LOD_NEAR:
 		out["farms"] = FarmMachines.shells(t.farms, t, true)
+		out["airfield"] = AirfieldExterior.build(t, false, null, {})
+		out["lighthouses"] = Lighthouses.build(t, false, {})
+		out["piers"] = Piers.make_of(t, false)
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
+	out["walks"] = BoardwalkKit.build(t, lod == LOD_NEAR)
 	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
 	if lod == LOD_NEAR:
 		out["bridge_shape"] = br.get("shape")
+		if out.walks.has("walk"):
+			out.walks["shape"] = FenceKit._shape(out.walks.walk)
+			out.walks.erase("walk")
 		GasStations.settle(t, occ, plans)
 		var cars := CarSpots.new(t, occ, plans)
 		cars.drives()
@@ -219,15 +236,22 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		var decks := YardDecks.plan(t, plans)
 		var stoops := FrontSteps.plan(t, plans, looks, occ)
 		t["decks"] = (decks + stoops).map(func(d): return d.way)
+		t["planks"] = (decks + stoops.filter(func(s): return s.wood)).map(func(d): return d.way)
 		YardDecks.clear(t, decks + stoops)
 		var yards := YardFences.plan(t, occ, plans, edges)
 		JusticeGrounds.enclose(t, yards)
+		StorageExterior.enclose(t, yards)
 		Farmyards.furnish(t, yards, occ)
 		out["farms"] = FarmMachines.shells(t.farms, t, false)
 		out["school"] = SchoolExterior.build(t, plans, occ, ground)
 		yards.runs.append_array(out.school.get("runs", []))              # round their courts and diamonds
+		Airfields.enclose(t, yards)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
+		out["airfield"] = AirfieldExterior.build(t, true, ground, out.fences.gate_cells)
+		out["lighthouses"] = Lighthouses.build(t, true, out.fences.gate_cells)
+		out["piers"] = Piers.make_of(t, true)
+		out["wilds"] = Wilds.build(t)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
@@ -242,12 +266,15 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["allmart"] = AllMartExterior.build(t, plans, occ)         # Weijers too
 		out["weed"] = WeedExterior.build(t, plans, occ)
 		out["gunpawn"] = GunPawnExterior.build(t, plans, occ)
+		out["dealer"] = DealerExterior.build(t, plans, occ)
 		out["vulvalean"] = VulvaleanExterior.build(t, plans, occ)
 		out["hospital"] = HospitalExterior.build(t, plans, occ)
 		out["justice"] = JusticeExterior.build(t, plans, occ)
 		out["hotel"] = HotelExterior.build(t, plans, occ)
 		out["fire"] = FireExterior.build(t, plans, occ)
 		out["base"] = MilitaryExterior.build(t, plans, occ)
+		out["airport"] = AirportExterior.build(t, plans, occ)
+		out["storage"] = StorageExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
@@ -263,10 +290,12 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 			var taken: Array = (out.sewers.get("covers", []) as Array).map(func(c): return c.p)
 			for b: Dictionary in out.bunkers:
 				taken.append(b.p)
+			for l: Dictionary in t.get("lighthouses", []):
+				taken.append(Vector2(l.at.origin.x, l.at.origin.z))
 			out["tree_houses"] = TreeHouses.plan(t, yards, occ, taken)
 			t["tree_houses"] = out.tree_houses
 			# Trunks are solid: none before a door, a gate, a ladder or steps.
-			var ways := []
+			var ways := Lighthouses.ways(t)
 			for plan: Dictionary in plans:
 				for d: Dictionary in InteriorBuilder.all_doors(plan):
 					var wide := InteriorBuilder.door_w(d) * 0.5
@@ -826,7 +855,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
 				if Hospital.is_wing(b):
 					pieces = Facade.below_roof(Hospital.open_links(pieces, plans[bi], q, floor0), look)
-				if (b.has("amt") or b.has("vv") or b.has("mall") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
+				if (b.has("amt") or b.has("vv") or b.has("sto") or b.has("mall") or Hospital.is_wing(b)) and spans != [[0.0, p0.distance_to(p1), -INF]]:
 					# The neighbor leaves its side out too: what isn't drawn still has to stop people.
 					for pc: Array in pieces:
 						var a := p0 + e * float(pc[0])

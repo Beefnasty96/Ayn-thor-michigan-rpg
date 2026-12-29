@@ -22,7 +22,8 @@ const SEATS := ["chair", "stool", "office_chair", "swivel", "guest_chair", "beam
 
 ## Chains of shops: where they are and what they have.
 const CHAINS := {"mcfatface": ["res://data/mcfatface.json", FurnitureMcFatface.DESIGNS], WeedShop.KIND: ["res://data/weed_shops.json", FurnitureWeed.DESIGNS],
-	GunPawn.KIND: ["res://data/gun_pawn.json", FurnitureGunPawn.DESIGNS]}
+	GunPawn.KIND: ["res://data/gun_pawn.json", FurnitureGunPawn.DESIGNS],
+	Dealer.KIND: ["res://data/dealers.json", FurnitureDealer.DESIGNS]}
 
 var _args: Dictionary
 var _assets: WorldAssets
@@ -122,6 +123,7 @@ func _pretend(src: Dictionary, chain: String) -> void:
 	AllMart.prepare(src)
 	src["mcf"] = []
 	src["gps"] = []
+	src["dls"] = []
 	if chain == WeedShop.KIND:
 		src["wsp"] = []
 	var buildings: Array = src.vec.get("buildings", [])
@@ -137,6 +139,9 @@ func _pretend(src: Dictionary, chain: String) -> void:
 		elif chain == GunPawn.KIND:
 			if area > 90.0 and area < 9000.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]) and not String(buildings[bi].c) in HomeFurnish.KINDS:
 				GunPawn.make_shop(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {}, bi % 8)
+		elif chain == Dealer.KIND:
+			if area > 90.0 and area < 9000.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]) and not String(buildings[bi].c) in HomeFurnish.KINDS:
+				Dealer.make_shop(src, buildings, bi, ring[0], {}, bi % Dealer.NAMES.size())
 		elif area > 170.0 and area < 900.0 and Rect2(0, 0, 1000, 1000).has_point(ring[0]):
 			McFatface._make_store(src, buildings, bi, ring[0], area > 350.0 and bi % 6 == 0, {}, _brand())
 
@@ -226,7 +231,9 @@ static func _trouble(h: HomeFurnish, list: Array) -> Array:
 			out.append(["outside", p.d.id])
 		if p.on < 0 and _shrink(s.flight if minf(p.s.z, p.s.y) < 0.1 else s.landings, 0.02).intersects(r):
 			out.append(["over the stairs", p.d.id])
-		if p.solid:
+		if p.has("solids"):              # a hoist: one drives and walks between its posts
+			solid.append_array(p.solids)
+		elif p.solid:
 			solid.append(HomeFurnish._turned(r, p.turn))
 			for b: Rect2 in s.blocked:
 				if _shrink(b, 0.04).intersects(r):
@@ -238,7 +245,7 @@ static func _trouble(h: HomeFurnish, list: Array) -> Array:
 			continue
 		for b in a:
 			var o: Dictionary = list[b]
-			if o.on >= 0 or float(o.s.y) < 0.05 or float(p.y) > float(o.y) + HomeFurnish._height(o) - 0.02 or float(o.y) > float(p.y) + HomeFurnish._height(p) - 0.02:
+			if o.on >= 0 or p.has("solids") or o.has("solids") or float(o.s.y) < 0.05 or float(p.y) > float(o.y) + HomeFurnish._height(o) - 0.02 or float(o.y) > float(p.y) + HomeFurnish._height(p) - 0.02:
 				continue
 			# A chair goes under a table.
 			if String(p.d.k) in SEATS or String(o.d.k) in SEATS or "worktop" in [p.d.k, o.d.k]:

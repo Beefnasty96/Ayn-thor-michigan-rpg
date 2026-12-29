@@ -63,10 +63,10 @@ func model(name_: String) -> Model:
 	var other: CampKit = get_script().new()
 	other.plain = true
 	other.rng.seed = hash(name_)
-	other.call("_c_" + name_)
+	other.build(name_)
 	m.far = other.main
 	rng.seed = hash(name_)
-	call("_c_" + name_)
+	build(name_)
 	m.name = name_
 	m.main = main.mesh()
 	m.room = room.mesh()
@@ -83,6 +83,10 @@ func model(name_: String) -> Model:
 	for p in points:
 		m.box = m.box.expand(p)
 	return m
+
+
+func build(name_: String) -> void:
+	call("_c_" + name_)
 
 
 # ------------------------------------------------------------------ tools

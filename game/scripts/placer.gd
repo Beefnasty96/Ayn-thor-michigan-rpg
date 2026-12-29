@@ -205,7 +205,7 @@ func pack_up(hit: Dictionary) -> bool:
 
 ## What lay on it from the beginning, a blanket on a cot, stays there on the floor.
 func _slides_off(it: Dictionary) -> void:
-	var maker := GearMaker.new()
+	var maker := StorageMaker.new()
 	maker.sack = Ransack.again(it.made)
 	maker.make(FurnitureCatalog.design(it.made.d), it.made.s, it.made.l, Transform3D.IDENTITY, it.made.r)
 	for t in maker.things:
