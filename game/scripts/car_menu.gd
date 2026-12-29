@@ -8,6 +8,7 @@ const PLAIN := Color(0.93, 0.91, 0.86)
 const PICKED := Color(0.13, 0.11, 0.08)
 const NOTE := Color(0.86, 0.72, 0.46)
 const HOTWIRE_LEVEL := 2
+const SLIM_LEVEL := 1
 
 ## They broke a window with nothing in their hands. Survivor decides what that does.
 signal broke_by_hand
@@ -109,7 +110,7 @@ func offers() -> Array:
 			list.append(["engine", "Start the engine"])
 		else:
 			note = "You have no key." + (" It may be somewhere in the %s it stands at." % _home(s) if s.key_at == "house" and cars.records[s.id].home != "" else "")
-			list.append(["hotwire", "Hotwire it   %d%%" % roundi(CarState.chance(level(), HOTWIRE_LEVEL) * 100.0)])
+			list.append(["hotwire", "Hotwire it   %d%%" % roundi(wire_chance() * 100.0)])
 		list.append(["glove", "Look in the glove box"])
 		list.append(["lights", "Lights off" if car.lights else "Lights on"])
 		if car.has_hatch():
@@ -130,6 +131,8 @@ func offers() -> Array:
 		list.append(["in", "Get in"])
 	else:
 		note = "Locked. The key may be in the %s." % _home(s) if s.key_at == "house" and cars.records[s.id].home != "" else "Locked, and no key in sight."
+		if carry.has("slim_jim"):
+			list.append(["slim", "Open it with the slim jim   %d%%" % roundi(_slim_chance() * 100.0)])
 		list.append(["smash", "Smash the driver's window"])
 	var bed: bool = CarCatalog.shape(s.kind).form == "pickup"
 	if car.roomy:
@@ -140,6 +143,12 @@ func offers() -> Array:
 	elif open_ or bed or not s.has("trunk"):
 		list.append(["trunk", "Look at the bed" if bed else "Open the trunk" if CarCatalog.shape(s.kind).form == "sedan" else "Open the back"])
 	list.append(["work", "Mechanics"])
+	if _may_jump(s):
+		if carry.has("jumper_cables"):
+			var from := _donor(car)
+			list.append(["cables", "Jump it from the %s" % _short(from.title.get_slice(" (", 0)) if from != null else "Jump it with the cables"])
+		if not _jump_pack().is_empty():
+			list.append(["pack", "Jump it with the jump pack"])
 	list.append_array(chores.behind(car))
 	if pumps != null and s.has("gas_tank") and s.fuel < tank() - 0.1:
 		var p := pumps.near(car.global_position, car.long * 0.5 + 4.0)
@@ -269,6 +278,25 @@ func pick(id: String) -> void:
 					bullets.puff(c.to_global(Vector3(-c.half, 1.0, c.seat.z)), c.global_basis.x, Color(0.75, 0.82, 0.85), 18, 2.5)
 				s.locked = false
 				cars.changed(s.id))
+		"slim":
+			var odds := _slim_chance()
+			var jim := carry.best(["slim_jim"])
+			_work(c, "Feeling for the lock", 5.0, func():
+				carry.wear_tool(jim)
+				if randf() < odds:
+					s.locked = false
+					s.touched = true
+					bullets.noise("latch", c.global_position + Vector3.UP, -6.0)
+					learn(_worth(s, "slim", 12.0))
+					cars.changed(s.id)
+					say("It is open.")
+				else:
+					learn(1.0)
+					say("It slips off. Try again."))
+		"cables":
+			_jump(c, true)
+		"pack":
+			_jump(c, false)
 		"trunk":
 			var boxy := CarCatalog.shape(s.kind).form as String
 			if not c.roomy:
@@ -289,11 +317,15 @@ func pick(id: String) -> void:
 		"lights":
 			c.toggle_lights()
 		"hotwire":
-			if not carry.has("screwdriver"):
+			if CarTools.best("screwdriver", carry.every()) == "":
 				say("You need a screwdriver to get at the wires.")
 				return
-			_work(c, "Hotwiring", 6.0, func():
-				if randf() < CarState.chance(level(), HOTWIRE_LEVEL):
+			var odds := wire_chance()
+			var plan := CarTools.plan("wires", ["screwdriver"], "off", carry.every())
+			_work(c, "Hotwiring", 6.0 * float(plan.time), func():
+				for it: Dictionary in plan["items"]:
+					carry.wear_tool(it)
+				if randf() < odds:
 					s.wired = true
 					learn(_worth(s, "hotwire", 20.0))
 					c.start()
@@ -382,6 +414,90 @@ func _tanked(c: Vehicle) -> void:
 	carry.tell()
 	c.refresh()
 	say("%.1f of %d gallons in the tank." % [c.state.fuel, roundi(tank_of(c.state))])
+
+
+func _slim_chance() -> float:
+	return CarState.chance(level(), SLIM_LEVEL) * lerpf(1.0, Stars.good(carry.best(["slim_jim"])), 0.5)
+
+
+## How likely hotwiring works out, with what is at hand for it.
+func wire_chance() -> float:
+	var have := carry.every()
+	return CarTools.chance(level(), HOTWIRE_LEVEL, CarTools.plan("wires", ["screwdriver"] if CarTools.best("screwdriver", have) != "" else [], "off", have).odds)
+
+
+# ------------------------------------------------------------------ dead batteries
+
+func _may_jump(s: CarState) -> bool:
+	return s.has("battery") and s.charge < CarTools.JUMPS_FROM
+
+
+## The jump pack with something left in it, or {}.
+func _jump_pack() -> Dictionary:
+	for it: Dictionary in carry.every():
+		if it.id == "jump_pack" and float(it.get("cond", 100.0)) >= CarTools.JUMP_COSTS - 2.0:
+			return it
+	return {}
+
+
+## The car close by with the most in its battery, for jumper cables, or null.
+func _donor(c: Car) -> Car:
+	var best: Car = null
+	for o: Car in cars.live.values():
+		if o != c and o.state.has("battery") and o.state.charge > 0.35 and o.global_position.distance_to(c.global_position) < CarTools.CABLE + (o.long - 4.7) * 0.5 \
+				and (best == null or o.state.charge > best.state.charge):
+			best = o
+	return best
+
+
+## Why the cables or the pack can't be put on, or "".
+func _no_jump(c: Car, from: Car, cables: bool) -> String:
+	if c.state.locked and c.state.has("hood"):
+		return "The hood opens from inside, and the car is locked."
+	if not cables:
+		return ""
+	if from == null:
+		return "The cables need another car with a good battery parked close to this one."
+	if from.state.locked and from.state.has("hood"):
+		return "The other car is locked, and its hood opens from inside."
+	return ""
+
+
+func _jump(c: Car, cables: bool) -> void:
+	var from := _donor(c) if cables else null
+	var why := _no_jump(c, from, cables)
+	if why != "":
+		say(why, 4.0)
+		return
+	var s := c.state
+	c.swing("hood", true)
+	if from != null:
+		from.swing("hood", true)
+	_work(c, "Connecting the jumper cables" if cables else "Connecting the jump pack", 7.0, func():
+		var more := CarTools.JUMP
+		if cables:
+			if not is_instance_valid(from):
+				return
+			var with := carry.best(["jumper_cables"])
+			more = minf(more * Stars.good(with), from.state.charge * 0.6)
+			carry.wear_tool(with)
+			if not from.running:
+				from.state.charge = maxf(from.state.charge - more * 0.5, 0.0)
+			from.state.touched = true
+			from.shut_all()
+		else:
+			var pack := _jump_pack()
+			if pack.is_empty():
+				return
+			more *= Stars.by(pack, [0.82, 1.0, 1.22])
+			pack["cond"] = maxf(float(pack.get("cond", 100.0)) - CarTools.JUMP_COSTS, 0.0)
+			carry.tell()
+		s.charge = minf(s.charge + more, 1.0)
+		s.touched = true
+		c.shut_all()
+		bullets.noise("latch", c.global_position + Vector3.UP * 0.7, -6.0)
+		learn(_worth(s, "jump", 10.0))
+		say("The battery is at %d%%. Try to start it." % roundi(s.charge * 100.0)))
 
 
 ## What there is to learn from a part: the first time all of it, later little.

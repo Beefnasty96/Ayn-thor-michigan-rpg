@@ -128,6 +128,8 @@ func _about() -> String:
 		return Medicine.about(g.all[-1])
 	if not g.is_empty() and not g.all.is_empty() and Sewing.about(g.all[-1]) != "":
 		return "%s: %s" % [Items.title(g.all[-1]), Sewing.about(g.all[-1])]
+	if not g.is_empty() and not g.all.is_empty() and CarTools.about(g.all[-1]) != "":
+		return "%s: %s" % [Items.title(g.all[-1]), CarTools.about(g.all[-1])]
 	if not g.is_empty() and not g.all.is_empty() and not Foods.edible(g.all[-1]):
 		return Gear.about(g.all[-1])
 	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""

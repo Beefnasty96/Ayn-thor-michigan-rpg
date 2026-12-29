@@ -43,6 +43,7 @@ func of(c: Dictionary) -> Array:
 		GearLoot.put_in(c, contents[key])
 		MedLoot.put_in(c, contents[key])
 		SewLoot.put_in(c, contents[key])
+		ToolLoot.put_in(c, contents[key])
 		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
 		Books.name_all(contents[key], hash(String(key) + "/titles"), BookLoot.likes(c))
@@ -159,7 +160,7 @@ func take_thing(t: Dictionary, house: String) -> Dictionary:
 	# A box goes with what somebody put into it.
 	var key := _thing_key(house, t)
 	if contents.has(key):
-		if not (contents[key] as Array).is_empty():
+		if not (contents[key] as Array).is_empty() or it.has("holds"):
 			it["holds"] = contents[key]
 		contents.erase(key)
 		touched.erase(key)
@@ -177,7 +178,7 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 	if t.id in Medicine.KITS:
 		in_thing(house, t)
 	var key := _thing_key(house, t)
-	if contents.has(key) and not (contents[key] as Array).is_empty():
+	if contents.has(key) and (it.has("holds") or not (contents[key] as Array).is_empty()):
 		it["holds"] = contents[key]
 	return Stars.grade(it, key)
 
@@ -186,7 +187,7 @@ func seen(t: Dictionary, house: String) -> Dictionary:
 func in_thing(house: String, t: Dictionary) -> Array:
 	var key := _thing_key(house, t)
 	if not contents.has(key):
-		contents[key] = MedLoot.in_kit(t.id, key) if t.id in Medicine.KITS else _in_block(key) if t.id == "knife_block" else []
+		contents[key] = MedLoot.in_kit(t.id, key) if t.id in Medicine.KITS else _in_block(key) if t.id == "knife_block" else (t.more.get("holds", []) as Array).duplicate(true)       # (some are found with something in them)
 		Stars.give(contents[key], key + "/in")
 	return contents[key]
 

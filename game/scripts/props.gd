@@ -143,7 +143,7 @@ func take_piece(n: int) -> void:
 
 
 func item(t: Dictionary) -> Dictionary:
-	var more: Dictionary = (t.more as Dictionary).duplicate()
+	var more: Dictionary = (t.more as Dictionary).duplicate(true)
 	if Books.is_a(t):
 		# Something to read looks like its cover from the moment somebody takes it.
 		var rng := RandomNumberGenerator.new()

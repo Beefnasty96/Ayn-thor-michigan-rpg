@@ -812,9 +812,50 @@ func _loose_tools(x0: float, x1: float, y: float, z0: float, z1: float, n: int) 
 	detail(false)
 
 
+const LOOSE := ["pliers", "adjustable_wrench", "torque_wrench", "rubber_mallet", "breaker_bar", "caliper_tool", "multimeter", "trim_tool", "wrench_set", "hacksaw", "scan_tool", "spring_compressor", "screwdriver_set", "hammer"]
+## What hangs on boards, each as often as it is here.
+const BOARD := ["wrench", "wrench", "wrench", "pliers", "pliers", "hammer", "hammer", "screwdriver", "screwdriver", "adjustable_wrench", "adjustable_wrench", "breaker_bar", "torque_wrench", "rubber_mallet", "hacksaw", "caliper_tool",
+	"spring_compressor", "pipe_cutter", "glass_cups", "slim_jim", "trim_tool", "jumper_cables"]
+
+
+## A board with holes and tools on hooks, some hooks empty. z: its front.
+func _tool_wall(x0: float, x1: float, y0: float, y1: float, z: float) -> void:
+	detail(true)
+	var x := x0 + 0.09
+	while x < x1 - 0.06:
+		var y := y1 - 0.05
+		var wide := 0.12
+		while y > y0 + 0.24:
+			var id: String = BOARD[rng.randi() % BOARD.size()]
+			var hue := rng.randi()
+			var tall: float = ToolModels.HANG[id]
+			if y - tall < y0 + 0.02:
+				id = ["wrench", "screwdriver", "pliers"][hue % 3]
+				tall = ToolModels.HANG[id]
+				if y - tall < y0 + 0.01:
+					break
+			if rng.randf() < 0.85:
+				wide = maxf(wide, 0.30 if id == "jumper_cables" else 0.19 if id in ["hacksaw", "spring_compressor", "hammer", "glass_cups"] else 0.12)
+				rod(Vector3(x, y - 0.03, z), Vector3(x, y - 0.03, z + 0.025), 0.004, DARK_IRON, 4)
+				inside(ToolModels.hung(x, y - tall * 0.5, z + 0.004), func():
+					thing(id)
+					ToolModels.draw(self, id, ToolModels.color(hue))
+					done())
+			y -= tall + 0.05
+		x += wide
+	detail(false)
+
+
 ## One of them, around the origin.
 func _loose_tool() -> void:
-	match rng.randi() % 8:
+	var kind := rng.randi() % 13
+	if kind >= 8:                                # the better ones
+		var id: String = LOOSE[rng.randi() % LOOSE.size()]
+		thing(id)
+		ToolModels.draw(self, id, ToolModels.color(rng.randi()))
+		done()
+		return
+	match kind:
 		0:       # wrench
 			thing("wrench")
 			box(-0.09, 0.09, 0.0, 0.010, -0.010, 0.010, CHROME_)
@@ -870,7 +911,7 @@ func _vv_cart() -> void:
 		if k == 2:
 			_loose_tools(0.08, _w - 0.08, y + 0.012, 0.08, _dp - 0.08, 5)
 		elif k == 1:
-			thing("tool_case")
+			thing("tool_case", ToolLoot.in_case(rng.randi()))
 			soft(0.06, 0.34, y + 0.012, y + 0.16, 0.08, _dp - 0.10, 0.01, RED)
 			done()
 		else:
@@ -936,7 +977,7 @@ func _vv_bench() -> void:
 		for k in n:
 			var a := _w * (k + 0.5) / n - side_ * 0.5
 			if k % 2 == 0:
-				patch(a, a + side_, _h + 0.04, hi - 0.04, 0.033, print_of(K.VV_WRENCHES), 0.0, 1.0, 0.0, 1.0)
+				_tool_wall(a, a + side_, _h + 0.22, hi - 0.02, 0.031)
 			else:
 				_belts(a + 0.05, a + side_ - 0.05, hi - 0.08, side_ * 0.8)
 
@@ -1098,7 +1139,7 @@ func _vv_stands() -> void:
 
 ## Low, on four wheels, with a long handle.
 func _vv_jack() -> void:
-	thing("jack")
+	thing("floor_jack")
 	var c: Color = _some([RED, _c("second"), Color(0.16, 0.34, 0.62, K.ENAMEL / 255.0), Color(0.70, 0.70, 0.70, K.BRUSHED / 255.0)])
 	for x: float in [0.03, _w - 0.06]:
 		box(x, x + 0.03, 0.05, 0.16, 0.25, _dp - 0.02, c)
@@ -1583,10 +1624,10 @@ func _vv_boothfilter() -> void:
 # ------------------------------------------------------------------ on the walls
 
 func _vv_board() -> void:
-	box(0.0, _w, 0.0, _h, 0.0, 0.02, DARK_IRON)
-	var n := maxi(1, roundi(_w / _h))
-	for k in n:
-		patch(_w * k / n, _w * (k + 1) / n, 0.0, _h, 0.022, print_of(K.VV_WRENCHES), 0.0, 1.0, 0.0, 1.0)
+	box(0.0, _w, 0.0, _h, 0.0, 0.02, [Color(0.80, 0.79, 0.75, K.PERFORATED / 255.0), Color(0.34, 0.38, 0.44, K.PERFORATED / 255.0), Color(0.62, 0.30, 0.14, K.PERFORATED / 255.0)][rng.randi() % 3])
+	for e: Array in [[0.0, _w, 0.0, 0.025], [0.0, _w, _h - 0.025, _h], [0.0, 0.025, 0.025, _h - 0.025], [_w - 0.025, _w, 0.025, _h - 0.025]]:
+		box(e[0], e[1], e[2], e[3], 0.0, 0.028, DARK_IRON)
+	_tool_wall(0.03, _w - 0.03, 0.03, _h - 0.03, 0.022)
 
 
 func _vv_belts() -> void:

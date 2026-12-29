@@ -2,7 +2,7 @@ class_name CarLoot
 extends RefCounted
 ## Where things for cars are found: in cars, garages, basements, workshops and gas stations. And where the keys are.
 
-const TOOLS := ["screwdriver", "wrench", "lug_wrench", "jack", "gas_can", "duct_tape", "engine_parts", "bulb"]
+const SUPPLIES := ["gas_can", "duct_tape", "engine_parts", "bulb"]      ## (tools: see ToolLoot)
 const BOATING := ["spark_plugs", "fuel_filter", "impeller", "propeller", "hull_patch", "bilge_pump", "lower_unit", "motor_oil"]      ## for boats with a motor
 const LOOSE := ["battery", "tire", "brake", "suspension", "muffler", "window"]
 ## What a workshop has whole racks of: [name of the furniture, what, from how many, to how many].
@@ -23,16 +23,19 @@ const CARGO := {
 	"blunder": [0.90, 0.05, ["g_bread", "g_bread", "g_bread", "bread_crate", "donut", "muffin"]],
 	"allmart_truck": [0.90, 0.12, GROCERIES], "weijer_truck": [0.90, 0.12, GROCERIES],
 	"u_howl": [0.45, 0.10, MOVING], "u_howl_big": [0.55, 0.08, MOVING], "penskunk": [0.60, 0.09, MOVING + ["flat_pack", "flat_pack", "carton", "carton"]],
-	"poomaster": [0.55, 0.10, ["hand_tools", "tool_case", "power_drill", "g_tools", "g_tools", "g_paint", "rope", "work_gloves", "trash_bags", "propane_tank", "drink_cooler", "socket_set", "g_oil"]],
+	"poomaster": [0.55, 0.10, ["hand_tools", "tool_case", "power_drill", "g_tools", "g_tools", "g_paint", "rope", "work_gloves", "trash_bags", "propane_tank", "drink_cooler", "socket_set", "g_oil",
+		"wrench_set", "adjustable_wrench", "hacksaw", "pliers", "multimeter", "breaker_bar"]],
 }
 ## What is in the lockers of fire engines: [thing, how often, at most how many].
 const ENGINE := [["fire_axe", 0.8, 2], ["pry_bar", 0.8, 2], ["fire_hose", 0.9, 5], ["air_pack", 0.7, 3], ["air_bottle", 0.7, 4], ["trauma_bag", 0.7, 2], ["fire_coat", 0.6, 3], ["fire_helmet", 0.6, 3], ["fire_boots", 0.4, 2],
-	["flashlight", 0.7, 2], ["rope", 0.8, 3], ["work_gloves", 0.6, 3], ["bandage_box", 0.6, 4], ["gas_can", 0.5, 1], ["bucket", 0.2, 1]]
+	["flashlight", 0.7, 2], ["rope", 0.8, 3], ["work_gloves", 0.6, 3], ["bandage_box", 0.6, 4], ["gas_can", 0.5, 1], ["bucket", 0.2, 1],
+	["bottle_jack", 0.4, 1], ["hacksaw", 0.4, 1], ["wrench_set", 0.3, 1], ["glass_cups", 0.3, 1], ["slim_jim", 0.3, 1], ["jumper_cables", 0.3, 1]]
 ## The same in army trucks. "Issued to: nobody, for once."
 const ARMY := [["ration_carton", 0.45, 2], ["ammo_can", 0.4, 2], ["ammo_rifle", 0.35, 3], ["bulletproof_vest", 0.3, 2], ["army_helmet", 0.45, 2], ["backpack", 0.35, 2], ["gas_can", 0.35, 1], ["rope", 0.4, 1], ["trauma_bag", 0.2, 1],
 	["blanket", 0.35, 2], ["binoculars", 0.2, 1], ["flashlight", 0.4, 1], ["shovel", 0.45, 1], ["hatchet", 0.3, 1], ["bandage_box", 0.3, 2],
 	["mre", 0.6, 8], ["water_can", 0.45, 2], ["army_canteen", 0.35, 2], ["alice_pack", 0.2, 1], ["molle_ruck", 0.18, 1], ["sleep_system", 0.25, 2], ["wool_blanket", 0.25, 2], ["camo_net", 0.3, 1], ["army_cot", 0.15, 2],
-	["folding_shovel", 0.3, 2], ["pup_tent", 0.2, 1], ["crew_tent", 0.1, 1], ["web_gear", 0.2, 1], ["plate_carrier", 0.12, 1], ["angle_light", 0.3, 2], ["field_radio", 0.12, 1], ["glow_stick", 0.3, 5], ["army_first_aid", 0.35, 2]]
+	["folding_shovel", 0.3, 2], ["pup_tent", 0.2, 1], ["crew_tent", 0.1, 1], ["web_gear", 0.2, 1], ["plate_carrier", 0.12, 1], ["angle_light", 0.3, 2], ["field_radio", 0.12, 1], ["glow_stick", 0.3, 5], ["army_first_aid", 0.35, 2],
+	["jumper_cables", 0.35, 1], ["bottle_jack", 0.35, 1], ["wrench_set", 0.25, 1], ["breaker_bar", 0.2, 1], ["lug_wrench", 0.35, 1]]
 const MOST := 60                             ## things
 
 
@@ -71,13 +74,12 @@ static func _fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.trunk.append(Items.make("lug_wrench"))
 	if rng.randf() < 0.10:
 		c.trunk.append(Items.make("gas_can", {"fuel": snappedf(rng.randf() * 3.0, 0.1) if rng.randf() < 0.5 else 0.0}))
-	if rng.randf() < 0.08:
-		c.trunk.append(Items.make("wrench"))
 	if rng.randf() < 0.07:
 		c.trunk.append(Items.make("duct_tape", {"n": rng.randi_range(1, 3)}))
 	GearLoot.in_trunk(c)
 	MedLoot.in_car(c)
 	SewLoot.in_trunk(c)
+	ToolLoot.in_trunk(c)
 
 
 ## The load of a truck or van. Somebody may have been at it before.
@@ -92,7 +94,7 @@ static func _cargo(c: CarState, left: float, rng: RandomNumberGenerator) -> void
 		var what: String = how[2][rng.randi() % how[2].size()]
 		var row := ItemKinds.GOODS.has(what)
 		for _k in rng.randi_range(2, 7) if row or what in ["carton", "packaged_goods", "shoe_box"] else 1:
-			var it := Items.make(ItemKinds.one_of(what, rng) if row else what)
+			var it := Items.make(ItemKinds.one_of(what, rng) if row else what, ToolLoot.in_case(rng.randi()) if what == "tool_case" else {})
 			if it.id in Medicine.KITS:
 				MedLoot.fill_kit(it, rng)
 			SewLoot.fill(it, rng)
@@ -118,7 +120,7 @@ static func in_container(c: Dictionary) -> Array:
 	var n: String = String(c.name).to_lower()
 	var room: String = c.get("room", "")
 	var lb: float = c.lb
-	# How likely each tool and each part is here.
+	# How likely each of the supplies and each part is here.
 	var odds := 0.0
 	var parts := 0.0
 	for e: Array in STOCK:
@@ -126,7 +128,7 @@ static func in_container(c: Dictionary) -> Array:
 			for _k in rng.randi_range(e[2], e[3]):
 				_put(out, _part(e[1], rng), lb)
 			break
-	if _any(n, ["toolbox", "tool cart", "tool chest", "mechanic's bench", "engine bench", "workbench"]):
+	if _any(n, ["toolbox", "tool cart", "tool chest", "tool cabinet", "mechanic's bench", "engine bench", "workbench"]):
 		odds = 0.40
 	elif _any(n, ["garage", "heavy-duty shelving", "homemade shelves", "utility shel", "pegboard"]) or room in ["cl_workshop", "garage"]:
 		odds = 0.16
@@ -145,8 +147,9 @@ static func in_container(c: Dictionary) -> Array:
 		_put(out, Items.make("gas_can", {"fuel": snappedf(rng.randf_range(1.0, Items.GALLONS), 0.1) if rng.randf() < 0.7 else 0.0}), lb)
 	if odds == 0.0:
 		return out
-	for t: String in TOOLS:
-		if rng.randf() >= odds * (0.6 if t in ["jack", "gas_can"] else 1.0):
+	var in_box := ToolLoot._any(n, ["toolbox", "tool c"])
+	for t: String in SUPPLIES:
+		if rng.randf() >= odds * (0.6 if t == "gas_can" else 1.0) or t == "gas_can" and in_box:
 			continue
 		var it := Items.make(t)
 		match t:

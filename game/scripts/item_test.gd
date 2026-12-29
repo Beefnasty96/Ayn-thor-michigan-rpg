@@ -71,7 +71,7 @@ func _until(so: Callable, seconds: float) -> void:
 # ------------------------------------------------------------------ what there is
 
 func _all_looks() -> void:
-	var ids := Items.ALL.keys() + ItemKinds.ALL.keys()
+	var ids := Items.ALL.keys() + ItemKinds.ALL.keys() + CarTools.ALL.keys()
 	var t0 := Time.get_ticks_msec()
 	for id: String in ids:
 		var look := ItemLooks.of(Items.make(id, {"v": 1}))

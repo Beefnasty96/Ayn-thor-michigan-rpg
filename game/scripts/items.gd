@@ -15,7 +15,7 @@ extends RefCounted
 ##    "stuck": it still sticks in a dead zombie,
 ##    guns, magazines and ammo have more, see Guns,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
-## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Medicine for medical supplies and med kits, Foods for most cans, vegetables and fruit, and furniture light enough
+## What they are: here for cars, the first tools and weapons, CarTools for more tools, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Medicine for medical supplies and med kits, Foods for most cans, vegetables and fruit, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
 
 const FUEL_LB := 6.1                 ## a gallon of gasoline
@@ -76,6 +76,8 @@ static func info(id: String) -> Dictionary:
 		return Gear.ALL[id]
 	if Medicine.ALL.has(id):
 		return Medicine.ALL[id]
+	if CarTools.ALL.has(id):
+		return CarTools.ALL[id]
 	if id == "pack_straps":
 		return Gear.STRAPS
 	if Foods.kinds.has(id):
@@ -89,7 +91,7 @@ static func info(id: String) -> Dictionary:
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or Guns.known(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Medicine.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
+	return ALL.has(id) or Guns.known(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Medicine.ALL.has(id) or CarTools.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:

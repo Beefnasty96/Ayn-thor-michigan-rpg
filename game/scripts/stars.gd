@@ -35,11 +35,14 @@ const WORN_OUT := 0.05               ## percent: less than this is nothing
 
 ## How often a mid grade thing can be used before it is worn out. What that means is different: blows of an axe, scoops of a shovel, doors,
 ## shots, cans, hours (HOURS), nights.
-const LASTS := {
+const LASTS := {                     ## (not the jump pack: its cond is its charge)
 	"fire_axe": 500.0, "shovel": 500.0, "folding_shovel": 300.0, "pry_bar": 60.0,
 	"can_opener": 60.0, "scissors": 80.0, "needle": 50.0, "tweezers": 60.0,
 	"kitchen_knife": 60.0, "pocket_knife": 60.0, "hunting_knife": 110.0, "multitool": 110.0, "survival_knife": 130.0, "combat_knife": 130.0, "bayonet": 120.0, "machete": 130.0,
 	"screwdriver": 90.0, "wrench": 90.0, "lug_wrench": 90.0, "jack": 70.0,
+	"adjustable_wrench": 80.0, "wrench_set": 140.0, "screwdriver_set": 140.0, "socket_set": 140.0, "impact_gun": 160.0, "power_drill": 160.0, "hand_tools": 90.0, "pliers": 90.0,
+	"breaker_bar": 140.0, "torque_wrench": 120.0, "rubber_mallet": 100.0, "hacksaw": 45.0, "pipe_cutter": 60.0, "bottle_jack": 90.0, "floor_jack": 200.0, "jack_stand": 200.0,
+	"caliper_tool": 90.0, "spring_compressor": 70.0, "glass_cups": 50.0, "trim_tool": 50.0, "multimeter": 150.0, "scan_tool": 150.0, "jumper_cables": 50.0, "slim_jim": 40.0, "tire_pump": 60.0,
 	"plate_carrier": 60.0, "bulletproof_vest": 60.0, "tactical_vest": 50.0, "chest_rig": 40.0, "web_gear": 40.0, "hunting_vest": 30.0, "fishing_vest": 25.0,
 }
 const KNIFE := 90.0                  ## any other that opens cans
@@ -51,7 +54,7 @@ const POT_HOURS := 12.0              ## a pot on the fire (kitchens are five tim
 const STOVE_HOURS := 25.0
 ## These break when they are worn out. All others go on, badly.
 const BREAKS := ["can_opener", "scissors", "needle", "tweezers", "kitchen_knife", "pocket_knife", "hunting_knife", "multitool", "survival_knife", "combat_knife", "bayonet", "machete",
-	"screwdriver", "wrench", "lug_wrench", "jack"]
+	"screwdriver", "wrench", "lug_wrench", "jack", "adjustable_wrench", "hacksaw", "pipe_cutter", "bottle_jack", "glass_cups", "trim_tool", "slim_jim", "tire_pump", "pliers"]
 
 ## The signs aren't in Godot's own font: every text that has none of its own gets them from ours (tools/star_font.py).
 static func into_font() -> void:
