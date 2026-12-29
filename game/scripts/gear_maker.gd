@@ -1051,6 +1051,174 @@ func _g_machete(_v: int) -> void:
 	_hilt(-0.255, -0.12, 0.016, GUM)
 
 
+## Handles of kitchen knives: black, wood or red, and three rivets.
+func _handle_riveted(x0: float, x1: float, v: int, half := 0.011) -> void:
+	var c: Color = [GUM, _look_as(Color(0.45, 0.28, 0.15), K.PLASTIC), _look_as(Color(0.70, 0.12, 0.10), K.PLASTIC)][posmod(v, 3)]
+	soft(x0, x1, 0.002, 0.018, -half, half, 0.004, c)
+	soft(x0, x0 + 0.018, 0.002, 0.018, -half, half + 0.004, 0.004, c)
+	for q in 3:
+		var x := lerpf(x0 + 0.016, x1 - 0.012, q / 2.0)
+		box(x - 0.0022, x + 0.0022, 0.0175, 0.0188, -0.0022, 0.0022, ALU)
+
+
+## The teeth of a bread knife or a saw: little points along the edge.
+func _teeth(x0: float, x1: float, z: float, n: int, c: Color, deep := 0.003) -> void:
+	for q in n:
+		var a := lerpf(x0, x1, float(q) / n)
+		var o := lerpf(x0, x1, float(q + 1) / n)
+		for s: float in [-1.0, 1.0]:
+			_tri(Vector3(a, 0.01 + s * 0.0012, z), Vector3((a + o) * 0.5, 0.01, z + deep), Vector3(o, 0.01 + s * 0.0012, z), Vector3(0, s, 0), c)
+
+
+## A blade of any outline. points: x and z, one after the other round it, bulging outward.
+func _outline_blade(points: Array, thick: float, c: Color, y := 0.01) -> void:
+	var mid := Vector2.ZERO
+	for p: Vector2 in points:
+		mid += p / points.size()
+	for q in points.size():
+		var a: Vector2 = points[q]
+		var b: Vector2 = points[(q + 1) % points.size()]
+		for s: float in [-1.0, 1.0]:
+			_tri(Vector3(mid.x, y + s * thick * 0.5, mid.y), Vector3(a.x, y + s * thick * 0.5, a.y), Vector3(b.x, y + s * thick * 0.5, b.y), Vector3(0, s, 0), c)
+		var n := Vector2(b.y - a.y, a.x - b.x).normalized()
+		if n.dot(a - mid) < 0.0:
+			n = -n
+		quad(Vector3(a.x, y - thick * 0.5, a.y), Vector3(b.x, y - thick * 0.5, b.y), Vector3(b.x, y + thick * 0.5, b.y), Vector3(a.x, y + thick * 0.5, a.y), Vector3(n.x, 0, n.y), _dim(c, 1.15), Vector2.ZERO, Vector2(0.1, 0), Vector2(0.1, 0.01), Vector2(0, 0.01))
+
+
+func _g_kitchen_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.016), Vector2(0.10, -0.016), Vector2(0.185, 0.008), Vector2(0.15, 0.022), Vector2(0.08, 0.029), Vector2(-0.015, 0.029)], 0.003, BLADE)
+	_handle_riveted(-0.145, -0.02, v)
+
+
+func _g_bread_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.013), Vector2(0.18, -0.013), Vector2(0.205, 0.002), Vector2(0.200, 0.013), Vector2(-0.015, 0.013)], 0.0025, BLADE)
+	_teeth(0.0, 0.195, 0.013, 16, BLADE, 0.0035)
+	_handle_riveted(-0.145, -0.02, v)
+
+
+func _g_carving_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.010), Vector2(0.17, -0.010), Vector2(0.225, 0.006), Vector2(0.17, 0.013), Vector2(-0.015, 0.014)], 0.0025, BLADE)
+	_handle_riveted(-0.145, -0.02, v)
+
+
+func _g_boning_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.02, -0.010), Vector2(0.06, -0.006), Vector2(0.145, -0.007), Vector2(0.11, 0.006), Vector2(0.03, 0.008), Vector2(-0.015, 0.016)], 0.0025, BLADE)
+	_handle_riveted(-0.14, -0.02, v)
+
+
+func _g_paring_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.008), Vector2(0.045, -0.007), Vector2(0.085, 0.005), Vector2(0.055, 0.010), Vector2(-0.008, 0.011)], 0.0022, BLADE)
+	_handle_riveted(-0.105, -0.01, v, 0.009)
+
+
+func _g_steak_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.008), Vector2(0.09, -0.008), Vector2(0.120, -0.004), Vector2(0.095, 0.008), Vector2(-0.008, 0.008)], 0.0022, BLADE)
+	_teeth(0.015, 0.090, 0.008, 9, BLADE, 0.0022)
+	_handle_riveted(-0.115, -0.01, v + 1, 0.009)
+
+
+func _g_cleaver(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.030), Vector2(0.165, -0.030), Vector2(0.170, 0.055), Vector2(-0.005, 0.058)], 0.005, BLADE)
+	# The bright edge, and the hole to hang it by.
+	box(-0.004, 0.169, 0.0068, 0.0132, 0.046, 0.0545, ALU)
+	for y: float in [0.0070, 0.0130]:
+		turned(0.150, -0.014, [Vector2(0, y - 0.0003), Vector2(0.006, y - 0.0003), Vector2(0.006, y + 0.0003), Vector2(0, y + 0.0003)], 8, GUM)
+	_handle_riveted(-0.145, -0.01, v + 1, 0.013)
+
+
+func _g_pocket_knife(v: int) -> void:
+	var c := _look_as([Color(0.75, 0.10, 0.09), Color(0.10, 0.22, 0.42), Color(0.12, 0.30, 0.16), Color(0.45, 0.28, 0.15)][posmod(v, 4)], K.PLASTIC)
+	soft(-0.045, 0.045, 0.001, 0.008, -0.010, 0.010, 0.0035, c)
+	soft(-0.045, 0.045, 0.012, 0.019, -0.010, 0.010, 0.0035, c)
+	box(-0.041, 0.041, 0.008, 0.012, -0.0085, 0.0085, BLADE)
+	_outline_blade([Vector2(0.036, -0.007), Vector2(0.085, -0.006), Vector2(0.103, 0.002), Vector2(0.085, 0.007), Vector2(0.036, 0.007)], 0.0025, BLADE)
+	box(-0.012, 0.000, 0.0188, 0.0196, -0.0018, 0.0018, ALU)
+	box(-0.0078, -0.0042, 0.0188, 0.0196, -0.006, 0.006, ALU)
+
+
+func _g_folding_knife(v: int) -> void:
+	var c: Color = [RAWHIDE, GUM, _look_as(Color(0.28, 0.32, 0.20), K.PLASTIC), _look_as(Color(0.35, 0.36, 0.38), K.BRUSHED)][posmod(v, 4)]
+	soft(-0.115, 0.0, 0.003, 0.017, -0.012, 0.012, 0.004, c)
+	for x: float in [-0.121, -0.012]:
+		soft(x, x + 0.016, 0.0025, 0.0175, -0.0125, 0.0125, 0.003, ALU)
+	_outline_blade([Vector2(0.0, -0.010), Vector2(0.055, -0.009), Vector2(0.090, 0.002), Vector2(0.062, 0.011), Vector2(0.006, 0.012)], 0.003, BLADE)
+	box(0.020, 0.032, 0.0112, 0.0124, -0.0065, -0.0035, GUM)
+
+
+func _g_bushcraft_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.013), Vector2(0.095, -0.013), Vector2(0.118, 0.003), Vector2(0.090, 0.014), Vector2(-0.008, 0.014)], 0.0045, BLADE)
+	_hilt(-0.125, -0.01, 0.0155, [_look_as(Color(0.62, 0.42, 0.22), K.PLASTIC), ORANGE, _look_as(Color(0.28, 0.32, 0.20), K.PLASTIC)][posmod(v, 3)])
+	turned(-0.112, 0, [Vector2(0.003, 0.018), Vector2(0.006, 0.018), Vector2(0.006, 0.0215), Vector2(0.003, 0.0215)], 8, ALU)
+
+
+## A round belly to skin with, and a hook on the back to open the hide.
+func _g_skinning_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.012), Vector2(0.060, -0.014), Vector2(0.095, 0.002), Vector2(0.080, 0.021), Vector2(0.040, 0.026), Vector2(-0.008, 0.014)], 0.004, BLADE)
+	_outline_blade([Vector2(0.058, -0.013), Vector2(0.050, -0.025), Vector2(0.063, -0.022), Vector2(0.078, -0.007)], 0.004, BLADE)
+	_hilt(-0.115, -0.01, 0.0145, [RAWHIDE, _look_as(Color(0.76, 0.68, 0.52), K.PLASTIC), ORANGE][posmod(v, 3)])
+
+
+## Long, thin and bent up a little.
+func _g_fillet_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.009), Vector2(0.09, -0.006), Vector2(0.185, -0.015), Vector2(0.13, 0.004), Vector2(0.05, 0.009), Vector2(-0.008, 0.010)], 0.0018, BLADE)
+	box(-0.014, -0.008, 0.003, 0.017, -0.014, 0.017, ALU)
+	_hilt(-0.135, -0.014, 0.0145, [_look_as(Color(0.60, 0.40, 0.20), K.PLASTIC), _look_as(Color(0.10, 0.28, 0.55), K.PLASTIC), GUM][posmod(v, 3)])
+
+
+## Two edges and a point, small enough for a boot.
+func _g_boot_knife(_v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.010), Vector2(0.060, -0.010), Vector2(0.105, 0.0), Vector2(0.060, 0.010), Vector2(-0.01, 0.010)], 0.0045, DARK_BLADE)
+	box(-0.005, 0.085, 0.0072, 0.0128, -0.0012, 0.0012, BLADE)
+	box(-0.016, -0.009, 0.003, 0.017, -0.022, 0.022, DARK_BLADE)
+	_hilt(-0.098, -0.016, 0.0115, GUM)
+
+
+func _g_tanto_knife(v: int) -> void:
+	_outline_blade([Vector2(-0.01, -0.013), Vector2(0.150, -0.013), Vector2(0.158, -0.008), Vector2(0.128, 0.015), Vector2(-0.008, 0.015)], 0.005, DARK_BLADE)
+	box(-0.006, 0.126, 0.0070, 0.0130, 0.0105, 0.0148, BLADE)
+	box(-0.016, -0.009, 0.002, 0.018, -0.018, 0.022, DARK_BLADE)
+	_hilt(-0.135, -0.016, 0.0155, [GUM, _look_as(Color(0.55, 0.46, 0.32), K.PLASTIC), _look_as(Color(0.28, 0.32, 0.20), K.PLASTIC)][posmod(v, 3)])
+
+
+## From the first world war: brass knuckles with a dagger in them.
+func _g_trench_knife(_v: int) -> void:
+	var brass := Color(0.70, 0.54, 0.27, K.BRUSHED / 255.0)
+	_outline_blade([Vector2(-0.01, -0.012), Vector2(0.110, -0.012), Vector2(0.170, 0.0), Vector2(0.110, 0.012), Vector2(-0.01, 0.012)], 0.005, BLADE)
+	soft(-0.125, -0.008, 0.002, 0.018, -0.013, 0.010, 0.004, brass)
+	soft(-0.125, -0.008, 0.004, 0.016, 0.034, 0.042, 0.003, brass)
+	for q in 5:
+		var x := lerpf(-0.121, -0.012, q / 4.0)
+		soft(x - 0.004, x + 0.004, 0.004, 0.016, 0.008, 0.036, 0.002, brass)
+	for q in 4:
+		var x := lerpf(-0.121, -0.012, (q + 0.5) / 4.0)
+		_outline_blade([Vector2(x - 0.006, 0.041), Vector2(x, 0.049), Vector2(x + 0.006, 0.041)], 0.009, brass)
+	soft(-0.136, -0.124, 0.003, 0.017, -0.009, 0.006, 0.003, brass)
+
+
+## A claw with a ring for the finger.
+func _g_karambit(v: int) -> void:
+	var c: Color = [GUM, _look_as(Color(0.55, 0.46, 0.32), K.PLASTIC), _look_as(Color(0.60, 0.10, 0.10), K.PLASTIC)][posmod(v, 3)]
+	var last := [Vector2(0.0, -0.011), Vector2(0.0, 0.012)]
+	for q in 5:
+		# Along a bend that gets narrower.
+		var t := (q + 1) / 5.0
+		var mid := Vector2(0.086 * sin(t * 1.35), 0.055 * (1.0 - cos(t * 1.35)))
+		var across := Vector2(-sin(t * 1.35), cos(t * 1.35)) * 0.0115 * (1.0 - t * 0.96)
+		var next := [mid - across, mid + across]
+		_outline_blade([last[0], next[0], next[1], last[1]], 0.0035, DARK_BLADE)
+		last = next
+	soft(-0.052, 0.004, 0.003, 0.017, -0.012, 0.013, 0.004, c)
+	inside(Transform3D(Basis(Vector3.UP, 0.35), Vector3(-0.048, 0, 0)), func(): soft(-0.045, 0.004, 0.003, 0.017, -0.012, 0.012, 0.004, c))
+	turned(-0.102, 0.022, [Vector2(0.011, 0.006), Vector2(0.016, 0.006), Vector2(0.016, 0.014), Vector2(0.011, 0.014)], 12, DARK_BLADE)
+
+
+func _g_hunting_knife(_v: int) -> void:
+	_edge(-0.015, 0.115, 0.031, 0.004, BLADE, 0.045)
+	box(-0.021, -0.014, 0.002, 0.018, -0.022, 0.022, ALU)
+	_hilt(-0.130, -0.021, 0.0145, RAWHIDE)
+
+
 func _g_combat_knife(_v: int) -> void:
 	_edge(-0.02, 0.155, 0.030, 0.004, DARK_BLADE, 0.045)
 	box(-0.026, -0.019, 0.002, 0.018, -0.030, 0.030, DARK_BLADE)
@@ -1920,3 +2088,163 @@ func _mb_rucks() -> void:
 			_stands(_pick(["assault_pack", "alice_pack", "medic_bag", "assault_pack"]), (2 if c.r > 0.5 else rng.randi() % 2), x, 1.02, _dp * 0.5)
 		elif rng.randf() < 0.7:
 			_stands(_pick(["sleep_system", "army_mat", "wool_blanket", "poncho_liner", "bivy"]), rng.randi() % 4, x, 1.02, _dp * 0.5, PI * 0.5)
+
+
+# ------------------------------------------------------------------ medical supplies and what they come in (Medicine)
+
+const AID_GREEN := Color(0.06, 0.44, 0.27, K.PAINT / 255.0)
+const AID_WHITE := Color(0.93, 0.93, 0.90, K.PAINT / 255.0)
+
+
+## The sign for first aid, a white cross on green.
+func _aid_mark(x: float, y: float, z: float, r: float, ground := true) -> void:
+	if ground:
+		front(x - r * 1.4, x + r * 1.4, y - r * 1.4, y + r * 1.4, z, AID_GREEN)
+	front(x - r, x + r, y - r * 0.34, y + r * 0.34, z + 0.001, AID_WHITE)
+	front(x - r * 0.34, x + r * 0.34, y - r, y + r, z + 0.0014, AID_WHITE)
+
+
+## The same on something that lies flat.
+func _aid_mark_flat(x: float, y: float, z: float, r: float, c := AID_GREEN) -> void:
+	flat(x - r, x + r, z - r * 0.34, z + r * 0.34, y, c)
+	flat(x - r * 0.34, x + r * 0.34, z - r, z + r, y + 0.0004, c)
+
+
+## One of the kits, where it stands or hangs.
+func _mk_kit() -> void:
+	var id := _pick(_d.kits)
+	var v := rng.randi() % 8
+	# (Always there: what is in it says who came before.)
+	var keep := sack
+	sack = null
+	if _d.has("hang"):
+		for s: float in [-1.0, 1.0]:
+			box(_w * 0.5 + s * 0.09 - 0.012, _w * 0.5 + s * 0.09 + 0.012, 0.0, 0.012, 0.0, _dp - 0.01, ALU)
+	_stands(id, v, _w * 0.5, 0.012 if _d.has("hang") else 0.0, 0.058 if _d.has("hang") else _dp * 0.5, 0.0 if _d.has("hang") else rng.randf_range(-0.12, 0.12))
+	sack = keep
+
+
+## A hard case with a handle, as ambulances and factories have them.
+func _g_med_kit(v: int) -> void:
+	var c := _look_as([Color(0.90, 0.36, 0.08), Color(0.74, 0.11, 0.09), Color(0.92, 0.91, 0.87), Color(0.08, 0.42, 0.27)][posmod(v, 4)], K.PLASTIC)
+	var rim := _dim(c, 0.80)
+	soft(-0.175, 0.175, 0.0, 0.122, -0.092, 0.092, 0.016, c)
+	soft(-0.175, 0.175, 0.128, 0.212, -0.092, 0.092, 0.020, c)
+	soft(-0.179, 0.179, 0.114, 0.136, -0.096, 0.096, 0.004, rim)
+	for s: float in [-1.0, 1.0]:
+		# Latches, and ribs at the corners.
+		box(s * 0.105 - 0.016, s * 0.105 + 0.016, 0.094, 0.152, 0.094, 0.103, ALU)
+		box(s * 0.105 - 0.011, s * 0.105 + 0.011, 0.100, 0.118, 0.103, 0.107, GUM)
+		box(s * 0.150 - 0.006, s * 0.150 + 0.006, 0.018, 0.104, 0.090, 0.0955, rim)
+		box(s * 0.062 - 0.012, s * 0.062 + 0.012, 0.206, 0.226, -0.013, 0.013, GUM)
+	bar([Vector3(-0.062, 0.218, 0), Vector3(-0.054, 0.244, 0), Vector3(0.054, 0.244, 0), Vector3(0.062, 0.218, 0)], 0.0095, GUM, 6)
+	_aid_mark(0, 0.058, 0.0935, 0.031, posmod(v, 4) != 3)
+	_aid_mark_flat(0, 0.2126, 0.055, 0.020, AID_GREEN if posmod(v, 4) == 2 else AID_WHITE)
+	_word("MED KIT", 0, 0.160, 0.026, 0.0932, AID_GREEN if posmod(v, 4) == 2 else AID_WHITE, 0.15)
+
+
+## The big soft bag of an ambulance: stripes that shine in headlights, pockets at the ends.
+func _g_trauma_bag(v: int) -> void:
+	var c := _look_as([Color(0.82, 0.30, 0.09), Color(0.70, 0.12, 0.10), Color(0.14, 0.32, 0.58), Color(0.15, 0.16, 0.18)][posmod(v, 4)], K.CLOTH)
+	var shine := _look_as(Color(0.80, 0.82, 0.80), K.CLOTH)
+	soft(-0.185, 0.185, 0.0, 0.245, -0.105, 0.105, 0.032, c)
+	for s: float in [-1.0, 1.0]:
+		soft(s * 0.205 - 0.032, s * 0.205 + 0.032, 0.018, 0.180, -0.085, 0.085, 0.020, _dim(c, 0.86))
+		box(s * 0.205 - 0.033, s * 0.205 + 0.033, 0.086, 0.106, -0.086, 0.086, shine)
+		_band([Vector3(s * 0.115, 0.012, 0.1355), Vector3(s * 0.115, 0.200, 0.1355)], Vector3.RIGHT, 0.030, GUM)
+	soft(-0.150, 0.150, 0.014, 0.176, 0.090, 0.134, 0.018, _dim(c, 0.92))
+	box(-0.151, 0.151, 0.030, 0.050, 0.120, 0.1348, shine)
+	front(-0.150, 0.150, 0.196, 0.203, 0.1058, GUM)
+	bar([Vector3(-0.085, 0.238, 0), Vector3(-0.070, 0.292, 0), Vector3(0.070, 0.292, 0), Vector3(0.085, 0.238, 0)], 0.010, GUM, 6)
+	_aid_mark(0, 0.112, 0.1352, 0.046)
+
+
+## A flat steel box from the wall of a workshop.
+func _g_wall_med_kit(v: int) -> void:
+	var c := _look_as([Color(0.92, 0.92, 0.89), Color(0.86, 0.88, 0.84), Color(0.10, 0.42, 0.28)][posmod(v, 3)], K.ENAMEL)
+	var green := posmod(v, 3) == 2
+	box(-0.145, 0.145, 0.0, 0.235, -0.050, 0.022, c)
+	box(-0.148, 0.148, -0.0, 0.238, 0.025, 0.046, c)
+	box(-0.143, 0.143, 0.004, 0.232, 0.022, 0.025, _dim(c, 0.55))
+	for y: float in [0.045, 0.190]:
+		rod(Vector3(-0.1485, y - 0.018, 0.0235), Vector3(-0.1485, y + 0.018, 0.0235), 0.005, ALU, 6)
+	box(0.112, 0.134, 0.100, 0.140, 0.046, 0.053, ALU)
+	bar([Vector3(-0.045, 0.238, -0.012), Vector3(-0.040, 0.262, -0.012), Vector3(0.040, 0.262, -0.012), Vector3(0.045, 0.238, -0.012)], 0.0045, ALU, 5)
+	_aid_mark(0, 0.135, 0.0465, 0.050, not green)
+	_word("FIRST AID", 0, 0.030, 0.026, 0.0467, AID_WHITE if green else AID_GREEN, 0.17)
+
+
+## Soft, flat and zipped shut: from under the seat of a car.
+func _g_car_med_kit(v: int) -> void:
+	var c := _look_as([Color(0.76, 0.12, 0.10), Color(0.13, 0.14, 0.16), Color(0.08, 0.40, 0.27)][posmod(v, 3)], K.CLOTH)
+	soft(-0.090, 0.090, 0.0, 0.118, -0.026, 0.026, 0.018, c)
+	_band([Vector3(-0.088, 0.105, 0.0), Vector3(-0.076, 0.1185, 0.0), Vector3(0.076, 0.1185, 0.0), Vector3(0.088, 0.105, 0.0)], Vector3.BACK, 0.007, WEB)
+	bar([Vector3(0.076, 0.117, 0.0), Vector3(0.092, 0.110, 0.004), Vector3(0.094, 0.092, 0.005)], 0.0022, ALU, 4)
+	_band([Vector3(-0.091, 0.085, 0), Vector3(-0.104, 0.060, 0), Vector3(-0.091, 0.035, 0)], Vector3.BACK, 0.016, WEB)
+	_aid_mark(0, 0.060, 0.0265, 0.025, posmod(v, 3) != 2)
+
+
+## A bandage in its paper.
+func _g_bandage(_v: int) -> void:
+	soft(-0.042, 0.042, 0, 0.013, -0.031, 0.031, 0.005, AID_WHITE)
+	for s: float in [-1.0, 1.0]:
+		box(s * 0.045 - 0.005, s * 0.045 + 0.005, 0.005, 0.0066, -0.031, 0.031, _dim(AID_WHITE, 0.9))
+	flat(-0.041, 0.041, 0.013, 0.024, 0.0134, _look_as(Color(0.18, 0.42, 0.66), K.PAINT))
+	_aid_mark_flat(-0.020, 0.0135, -0.006, 0.011, _look_as(Color(0.18, 0.42, 0.66), K.PAINT))
+	flat(0.0, 0.032, -0.010, -0.006, 0.0134, _look_as(Color(0.45, 0.47, 0.50), K.PAINT))
+	flat(0.0, 0.026, -0.002, 0.002, 0.0134, _look_as(Color(0.45, 0.47, 0.50), K.PAINT))
+
+
+## A thick pad with a long elastic bandage, in a tough bag.
+func _g_trauma_dressing(v: int) -> void:
+	var c := _look_as([Color(0.36, 0.37, 0.24), Color(0.60, 0.51, 0.36)][posmod(v, 2)], K.PLASTIC)
+	soft(-0.062, 0.062, 0, 0.034, -0.038, 0.038, 0.013, c)
+	for s: float in [-1.0, 1.0]:
+		box(s * 0.066 - 0.007, s * 0.066 + 0.007, 0.014, 0.0165, -0.037, 0.037, _dim(c, 0.82))
+	flat(-0.044, 0.044, -0.022, 0.022, 0.0344, AID_WHITE)
+	_aid_mark_flat(-0.024, 0.0350, 0.0, 0.013, _look_as(Color(0.12, 0.12, 0.10), K.PAINT))
+	for z: float in [-0.010, 0.0, 0.010]:
+		flat(0.0, 0.036, z - 0.002, z + 0.002, 0.0350, _look_as(Color(0.12, 0.12, 0.10), K.PAINT))
+
+
+func _g_antiseptic_wipe(_v: int) -> void:
+	var blue := _look_as(Color(0.13, 0.36, 0.62), K.PAINT)
+	soft(-0.027, 0.027, 0, 0.005, -0.027, 0.027, 0.002, AID_WHITE)
+	box(-0.029, 0.029, 0.0016, 0.0030, -0.029, 0.029, _dim(AID_WHITE, 0.92))
+	flat(-0.026, 0.026, -0.024, -0.010, 0.0054, blue)
+	flat(-0.018, 0.018, 0.000, 0.004, 0.0054, blue)
+	flat(-0.018, 0.010, 0.009, 0.012, 0.0054, _dim(blue, 0.8))
+
+
+## Soft metal between two layers of foam, rolled up: bent around an arm or a leg it gets stiff.
+func _g_splint(v: int) -> void:
+	var outside := _look_as([Color(0.92, 0.42, 0.08), Color(0.42, 0.44, 0.32)][posmod(v, 2)], K.PLASTIC)
+	var inner := _look_as([Color(0.20, 0.36, 0.62), Color(0.52, 0.48, 0.38)][posmod(v, 2)], K.PLASTIC)
+	turned(0, 0, [Vector2(0.044, 0), Vector2(0.044, 0.108)], 14, outside)
+	turned(0, 0, [Vector2(0.044, 0.108), Vector2(0.038, 0.108)], 14, outside)
+	turned(0, 0, [Vector2(0.038, 0.1081), Vector2(0.031, 0.1081)], 14, inner)
+	turned(0, 0, [Vector2(0.031, 0.1080), Vector2(0.025, 0.1080)], 14, outside)
+	turned(0, 0, [Vector2(0.025, 0.1081), Vector2(0.018, 0.1081)], 14, inner)
+	turned(0, 0, [Vector2(0.018, 0.1080), Vector2(0.018, 0.060), Vector2(0, 0.060)], 10, _dim(inner, 0.45))
+	# The end of the roll, and the band that holds it.
+	box(0.012, 0.046, 0.002, 0.106, 0.036, 0.046, outside)
+	turned(0, 0, [Vector2(0.0455, 0.046), Vector2(0.0455, 0.062)], 14, WEB)
+
+
+func _g_tweezers(_v: int) -> void:
+	for s: float in [-1.0, 1.0]:
+		bar([Vector3(-0.045, 0.003, 0), Vector3(-0.010, 0.003, s * 0.0075), Vector3(0.022, 0.003, s * 0.0068), Vector3(0.046, 0.003, s * 0.0012)], 0.0022, BLADE, 5)
+	box(-0.052, -0.042, 0.0006, 0.0054, -0.003, 0.003, BLADE)
+
+
+func _g_sleeping_pills(_v: int) -> void:
+	var c := _look_as(Color(0.16, 0.15, 0.42), K.PLASTIC)
+	turned(0, 0, [Vector2(0.021, 0), Vector2(0.0225, 0.003), Vector2(0.0225, 0.058), Vector2(0.016, 0.066)], 12, c)
+	turned(0, 0, [Vector2(0.0185, 0.064), Vector2(0.0185, 0.082), Vector2(0, 0.082)], 12, AID_WHITE)
+	turned(0, 0, [Vector2(0.0228, 0.012), Vector2(0.0228, 0.048)], 12, _look_as(Color(0.72, 0.74, 0.90), K.PAINT))
+	# A moon on the label.
+	var pts := []
+	for q in 7:
+		var a := lerpf(-1.9, 1.9, q / 6.0)
+		pts.append(Vector3(-0.001 - cos(a) * 0.009, 0.030 + sin(a) * 0.010, 0.0234))
+	bar(pts, 0.0017, _look_as(Color(0.95, 0.85, 0.42), K.PAINT), 4)

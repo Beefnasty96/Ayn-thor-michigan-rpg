@@ -1,6 +1,6 @@
 class_name CampModels
 extends RefCounted
-## The models of what stands on campgrounds (CampKit, CampTrailers, CampHuts) and in the wild (CampWilds), each built the first time somebody asks for it
+## The models of what stands on campgrounds (CampKit, CampTrailers, CampHuts) and in the wild (CampWilds) and in caves (CampCaves), each built the first time somebody asks for it
 ## and then kept: there are only some fifty of them for all of Michigan. Any thread may ask.
 
 const NEAR := 95.0                       ## from here on (meters, to the middle of a piece of a tile) one sees the simple version
@@ -16,7 +16,7 @@ static var _lock := Mutex.new()
 static func of(name: String) -> CampKit.Model:
 	_lock.lock()
 	if not _made.has(name):
-		_made[name] = (AirportKit.new() if name.begins_with("air_") else CampWilds.new()).model(name)
+		_made[name] = (AirportKit.new() if name.begins_with("air_") else CampCaves.new() if name.begins_with("cave_") else CampWilds.new()).model(name)
 	var m: CampKit.Model = _made[name]
 	_lock.unlock()
 	return m

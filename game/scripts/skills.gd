@@ -18,16 +18,18 @@ const LIST := {
 	"fitness": {"name": "Fitness", "group": "Body", "start": 5, "does": "You tire later and get your breath back sooner", "by": "Sprinting, fighting, paddling, climbing"},
 	"sprinting": {"name": "Sprinting", "group": "Moving", "start": 0, "does": "You sprint faster and farther", "by": "Sprinting"},
 	"nimble": {"name": "Nimble", "group": "Moving", "start": 0, "does": "You walk faster while aiming and climb faster", "by": "Walking while you aim, climbing fences and windows"},
-	"axe": {"name": "Axe", "group": "Fighting", "start": 0, "does": "Harder and faster swings of the axe that cost less breath", "by": "Hitting zombies with the axe"},
+	"axe": {"name": "Axe", "group": "Fighting", "start": 0, "does": "Harder and faster swings of the axe and the pickaxe that cost less breath", "by": "Hitting zombies with those"},
 	"long_blunt": {"name": "Long blunt", "group": "Fighting", "start": 0, "does": "The same with the shovel and the pry bar", "by": "Hitting zombies with those"},
 	"aiming": {"name": "Aiming", "group": "Fighting", "start": 0, "does": "A steadier hand and tighter shots", "by": "Hitting zombies with a gun"},
 	"reloading": {"name": "Reloading", "group": "Fighting", "start": 0, "does": "You reload faster", "by": "Reloading"},
 	"first_aid": {"name": "First aid", "group": "Working", "start": 0, "does": "You treat wounds faster, bandages last longer, broken bones heal faster", "by": "Treating wounds"},
 	"mechanics": {"name": "Mechanics", "group": "Working", "start": 0, "does": "You can work on more parts of cars and boat motors, and break fewer", "by": "Working on cars and boat motors"},
 	"cooking": {"name": "Cooking", "group": "Working", "start": 0, "does": "Food takes longer to burn while you do something else", "by": "Cooking meals"},
+	"sewing": {"name": "Sewing", "group": "Working", "start": 0, "does": "Patches and linings hold more out and keep you warmer, you sew faster and with less thread", "by": "Mending and reinforcing clothes, stitching wounds"},
 }
 
 var still := false                   ## nothing is learned (other automated tests)
+var keen := 1.0                      ## factor for all that is learned: the bored learn less (Mood)
 var points := {}                     ## skill -> all the points it ever got, those of the start level included
 
 
@@ -78,10 +80,21 @@ func gain(id: String, much: float) -> void:
 	if still or not LIST.has(id) or much <= 0.0:
 		return
 	var was := level(id)
-	points[id] = minf(points[id] + much, sum_to(id, HIGHEST))
+	points[id] = minf(points[id] + much * keen, sum_to(id, HIGHEST))
 	var now := level(id)
 	if now > was:
 		rose.emit(id, now)
+
+
+## Learns from a book: so many levels more, as far as somebody is into the one they are at.
+func learn(id: String, levels := 1.0) -> void:
+	if still or not LIST.has(id):
+		return
+	var was := _stand(id)
+	var to := minf(float(was[0]) + (float(was[1]) / float(was[2]) if float(was[2]) > 0.0 else 0.0) + levels, HIGHEST)
+	points[id] = sum_to(id, int(to)) + (to - floorf(to)) * (float(steps(id)[int(to)]) if int(to) < HIGHEST else 0.0)
+	if level(id) > int(was[0]):
+		rose.emit(id, level(id))
 
 
 func save() -> Dictionary:

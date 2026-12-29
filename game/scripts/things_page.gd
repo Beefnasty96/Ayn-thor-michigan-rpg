@@ -25,7 +25,7 @@ func setup(survivor: Survivor) -> void:
 	lists.set_rows(14)
 	add_child(lists)
 	_why = CharacterScreen.label(self, "", 24, CharacterScreen.BAD)
-	_why.custom_minimum_size.y = 32
+	_why.custom_minimum_size.y = 66            # the stars, and what else there is to say
 	_hint = CharacterScreen.label(self, "", 22, CharacterScreen.DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_why.clip_text = true

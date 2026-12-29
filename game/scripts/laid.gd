@@ -408,7 +408,14 @@ func _loads(made: int) -> void:
 		if load_of(id).is_empty():
 			(riding[id] as Node).queue_free()
 			riding.erase(id)
-	for id: String in cars.records:
+	# (Not all there are: that can be thousands.)
+	var ids := riding.keys()
+	for r: Dictionary in cars.around(world.to_world(player.global_position), NEAR):
+		if r.state != null and not (r.state as CarState).load.is_empty() and not riding.has(r.id):
+			ids.append(r.id)
+	for id: String in ids:
+		if not cars.records.has(id):
+			continue
 		var s: CarState = cars.records[id].state
 		if s == null or s.load.is_empty():
 			continue

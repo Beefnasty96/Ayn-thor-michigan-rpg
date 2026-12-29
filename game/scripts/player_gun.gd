@@ -26,6 +26,7 @@ var out := true                      ## in the hands, not put away
 var aim := 0.0                       ## 0 at the hip, 1 with the sights before the eye
 var reloading := false
 var pushing := false                 ## the free hand shoves a zombie away, see PlayerHands
+var _took := Stars.MID               ## how good the round is they took out of a box last
 var filling := false                 ## rounds go into magazines
 var zoom := 0.0                      ## what power the scope is set to
 var arms: Character                  ## first person
@@ -311,9 +312,10 @@ func choice() -> String:
 
 ## One round out of the boxes.
 func _take_round(load_: String) -> bool:
-	for it: Dictionary in player.carry.every():
-		if it.id != load_:
-			continue
+	var boxes := player.carry.every().filter(func(it): return it.id == load_)
+	boxes.sort_custom(func(a, b): return Stars.of(a) > Stars.of(b))      # the best first
+	for it: Dictionary in boxes:
+		_took = Stars.of(it)
 		var n := int(it.get("rounds", Guns.LOADS[load_].box)) - 1
 		it["rounds"] = n
 		if n <= 0:
@@ -428,7 +430,7 @@ func _fill(delta: float) -> void:
 	if m.is_empty() or l == "" or not _take_round(l):
 		_end_fill()
 		return
-	Guns.push(m, l)
+	Guns.push(m, l, 1, _took)
 	_say("round")
 	_fill_left = FILL / player.able.reload_rate()
 	player.skills.gain("reloading", 0.25)
@@ -476,15 +478,25 @@ func shoot() -> bool:
 		_burst = 0
 		return false
 	var what: String = item.chamber
+	if not Stars.still and randf() < Guns.dud_chance(item):
+		_dud()
+		return false
 	var load_: Dictionary = Guns.LOADS[what]
-	item.chamber = "" if Guns.by_hand(item) else Guns.pop(item.mag)
+	var jams := not Stars.still and randf() < Guns.jam_chance(item)
+	var scatters := Guns.moa(item, what)
+	if Guns.by_hand(item) or jams:
+		item.chamber = ""
+		item.erase("cq")
+	else:
+		Guns.feed(item)
+	Stars.use(item)
 	_since = 0.0
 	_alert = 2.5
 	var from := muzzle()
 	var way := _barrel(from.origin, what)
 	# No two rounds or squeezes are the same. A match trigger moves the gun less.
 	var steady := player.able.shaking() * Guns.factor(item, "sway")
-	var loose_ := Guns.moa(item, what) * 0.0001454 + ((1.0 - aim) * (0.007 if not _has_laser() else 0.0035) + (0.0025 if player.third_person else 0.0)) * steady
+	var loose_ := scatters * 0.0001454 + ((1.0 - aim) * (0.007 if not _has_laser() else 0.0035) + (0.0025 if player.third_person else 0.0)) * steady
 	var side := way.cross(Vector3.UP).normalized()
 	var up := side.cross(way)
 	way = way.rotated(side, randfn(0.0, loose_)).rotated(up, randfn(0.0, loose_))
@@ -513,7 +525,24 @@ func shoot() -> bool:
 	var strain := clampf(hard / 6.8, 0.1, 1.6)
 	player.exert(0.35 * strain, 0.5)
 	player.strain(0.22 * strain, {"hand_r": 1.0, "forearm_r": 1.0, "upper_arm_r": 0.6, "hand_l": 0.7, "forearm_l": 0.7}, "aiming")
+	if jams and rounds > 0:
+		_burst = 0
+		_no("It jammed. Reload to clear it.")
 	return true
+
+
+## The hammer falls on a round that doesn't go off: out with it. A pump or a bolt goes on by itself, everything else has to be racked.
+func _dud() -> void:
+	item.chamber = ""
+	item.erase("cq")
+	_since = 0.0
+	_burst = 0
+	_say("dry")
+	if Guns.by_hand(item):
+		item["spent"] = true
+		_no("A dud.")
+	else:
+		_no("A dud. Reload to clear it.")
 
 
 func _report() -> void:
@@ -646,7 +675,7 @@ func _work(delta: float) -> Dictionary:
 				else:
 					s["left"] = ["catch", _seg(t, 0.66, 0.74) * (1.0 - _seg(t, 0.80, 0.92)), Vector3.ZERO] if t > 0.66 else s.left
 				if _once("home", 0.84):
-					item.chamber = Guns.pop(item.mag)
+					Guns.feed(item)
 					_say("slide")
 			if _at >= (1.0 if need else 0.90):
 				_act = ""
@@ -686,7 +715,7 @@ func _work(delta: float) -> Dictionary:
 				if _once("shut", 0.66):
 					_say("slide")
 			if _once("up", 0.74) and not chamber:
-				item.chamber = Guns.pop(item.mag)
+				Guns.feed(item)
 			if _at >= 1.0:
 				_act = ""
 		"open":
@@ -697,8 +726,9 @@ func _work(delta: float) -> Dictionary:
 				_say("bolt_open")
 			if _at >= 1.0:
 				if chamber:              # the round in it comes out, back into the magazine
-					Guns.push(item.mag, item.chamber)
+					Guns.push(item.mag, item.chamber, 1, int(item.get("cq", Stars.MID)))
 					item.chamber = ""
+					item.erase("cq")
 				else:
 					_cycle_eject()
 				_open = true
@@ -718,7 +748,7 @@ func _work(delta: float) -> Dictionary:
 			if _once("in", 0.72):
 				var l := choice()
 				if l != "" and _take_round(l):
-					Guns.push(item.mag, l)
+					Guns.push(item.mag, l, 1, _took)
 					_say("shell")
 					player.skills.gain("reloading", 1.0)
 			if _at >= 1.0:
@@ -743,7 +773,7 @@ func _work(delta: float) -> Dictionary:
 			if _once("shut", 0.40):
 				_say("bolt_close")
 			if _once("up", 0.45) and not chamber:
-				item.chamber = Guns.pop(item.mag)
+				Guns.feed(item)
 			if _at >= 1.0:
 				_act = ""
 	return s
@@ -986,7 +1016,7 @@ func _reload_steps() -> void:
 		_did["in"] = true
 		_say("mag_in")
 	elif t >= 0.86 and not chamber and rounds > 0:
-		item.chamber = Guns.pop(item.mag)
+		Guns.feed(item)
 		_say("slide")
 	if t >= 0.999:
 		_end_reload()

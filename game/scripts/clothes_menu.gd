@@ -4,7 +4,7 @@ extends CanvasLayer
 ## with a list of what is on each part of the body. All clothes are there to try until they can be found in the world.
 ## Below the list: what the picked piece is made of, how warm it is and what it keeps out, and what all of them do together.
 ##   D-pad or left stick   up and down: which part, left and right: the next piece (hold to go on)
-##   LT / RT   the next kind of piece      X   something at random      B or START   close
+##   LT / RT   the next kind of piece      X   something at random      A   wash and sew it (CarePage)      B or START   close
 
 const ROWS := [["hair", "Hair"], ["hair_color", "Hair color"], ["hat", "Hat"], ["face", "Face"], ["neck", "Neck"], ["top", "Shirt"], ["outer", "Jacket"], ["under", "Underwear"],
 	["arms", "Arm guards"], ["hands", "Gloves"], ["bottom", "Pants"], ["legs", "Leg guards"], ["feet", "Shoes"], ["back", "Bag"]]
@@ -25,6 +25,7 @@ var _was_third := false
 var _camera: Camera3D
 var _turn := 0.0
 var _menu: PanelContainer
+var _care: CarePage                  ## in place of the list while a piece is looked after
 var _list: VBoxContainer
 var _piece: Label                    ## about the picked piece
 var _sum: Label                      ## about all of them
@@ -54,8 +55,34 @@ func _ready() -> void:
 	add_child(_camera)
 
 
+func set_care(survivor: Survivor) -> void:
+	_care = CarePage.new()
+	_care.setup(survivor)
+	add_child(_care)
+
+
 func is_open() -> bool:
-	return _menu.visible
+	return _menu.visible or caring()
+
+
+## Is a piece being looked after?
+func caring() -> bool:
+	return _care != null and _care.visible
+
+
+## Washing and sewing the picked piece.
+func look_after() -> void:
+	var piece: String = player.body.outfit.get(ROWS[picked][0], "")
+	if _care == null or not Wardrobe.items.has(piece):
+		return
+	_care.open(piece)
+	_menu.visible = false
+
+
+func _leave_care() -> void:
+	_care.close()
+	_menu.visible = true
+	_paint()
 
 
 func can_open() -> bool:
@@ -68,7 +95,7 @@ func open() -> void:
 	_was_third = player.third_person
 	player.set_third_person(true)
 	player.body.visible = true
-	for tool in [player.gun, player.axe, player.shovel, player.pry_bar]:
+	for tool in [player.gun, player.axe, player.shovel, player.pry_bar, player.pickaxe]:
 		if tool != null:
 			tool.arms.visible = false
 	player.body.play("idle", 0.0)
@@ -89,9 +116,12 @@ func close(stays := false) -> void:
 	if not is_open():
 		return
 	_menu.visible = false
+	if _care != null:
+		_care.close()
 	_held = ""
 	player.body.process_mode = Node.PROCESS_MODE_INHERIT
 	player.set_third_person(_was_third)
+	player.body.visible = _was_third     # (another page may come next: the player stands still and sees to nothing)
 	player.camera.make_current()
 	player.dress_arms()
 	_asleep = 0 if stays else 3          # or the button that closed it would do something else, too
@@ -181,7 +211,9 @@ func _process(delta: float) -> void:
 		return
 	_turn += Input.get_axis("look_left", "look_right") * delta * 2.5
 	_place_camera()
-	if Input.is_action_just_pressed("menu_before"):
+	if caring():
+		pass
+	elif Input.is_action_just_pressed("menu_before"):
 		step(-1, true)
 	elif Input.is_action_just_pressed("menu_after"):
 		step(1, true)
@@ -204,6 +236,10 @@ func _process(delta: float) -> void:
 
 
 func _go(dir: String) -> void:
+	if caring():
+		if dir in ["menu_up", "menu_down"]:
+			_care.step(1 if dir == "menu_down" else -1)
+		return
 	match dir:
 		"menu_up", "menu_down":
 			picked = posmod(picked + (1 if dir == "menu_down" else -1), ROWS.size())
@@ -216,6 +252,19 @@ func _input(event: InputEvent) -> void:
 	if not is_open():
 		return
 	get_viewport().set_input_as_handled()
+	if caring():
+		if event is InputEventScreenTouch or event is InputEventMouseButton:
+			if not event.pressed:
+				if _care.get_global_rect().has_point(event.position):
+					_care.tap(event.position)
+				elif not _care.back():
+					_leave_care()
+		elif event.is_action_pressed("menu_no"):
+			if not _care.back():
+				_leave_care()
+		elif event.is_action_pressed("menu_yes"):
+			_care.choose()
+		return
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
 		if not event.pressed:
 			_tap(event.position)
@@ -223,10 +272,15 @@ func _input(event: InputEvent) -> void:
 		close()
 	elif event.is_action_pressed("menu_any"):
 		surprise()
+	elif event.is_action_pressed("menu_yes"):
+		look_after()
 
 
-## On the touch screen: a line's left half goes back, its right half on.
+## On the touch screen: a line's left half goes back, its right half on. The words about the picked piece lead to washing and sewing it.
 func _tap(at: Vector2) -> void:
+	if _piece.get_global_rect().has_point(at):
+		look_after()
+		return
 	for i in _list.get_child_count():
 		var r := (_list.get_child(i) as Control).get_global_rect()
 		if r.has_point(at):
@@ -255,10 +309,10 @@ func _paint() -> void:
 		var parts := line.get_child(0).get_children()
 		var text := "None"
 		if id != "":
-			text = Wardrobe.items[id].name if row in Wardrobe.SLOTS else id.replace("_", " ").capitalize()
+			text = "%s  %s" % [Stars.SIGNS[ClothesCare.q(id)], Wardrobe.items[id].name] if row in Wardrobe.SLOTS else id.replace("_", " ").capitalize()
 		(parts[0] as Label).text = ROWS[i][1]
 		(parts[1] as Label).text = ("<  %s  >" % text) if i == picked else text
-		(parts[2] as Label).text = "%d / %d" % [_now(row) + 1, _choices[row].size()] if i == picked else ""
+		(parts[2] as Label).text = "%d / %d" % [_now(row) + 1, _choices[row].size()] if i == picked else player.care.say(id) if row in Wardrobe.SLOTS and id != "" else ""
 		for p: Label in parts:
 			p.add_theme_color_override("font_color", PICKED if i == picked else PLAIN)
 		(parts[1] as Label).modulate.a = 1.0 if id != "" or i == picked else 0.45
@@ -268,19 +322,21 @@ func _paint() -> void:
 func _paint_numbers() -> void:
 	var o: Dictionary = player.body.outfit
 	var row: String = ROWS[picked][0]
-	_piece.text = " "
+	_piece.text = " \n "
 	if row in Wardrobe.SLOTS:
-		_piece.text = "Nothing there"
+		_piece.text = "Nothing there\n "
 		if o.has(row):
 			var i: Dictionary = Wardrobe.items[o[row]]
-			_piece.text = "%s, %.1f lb     R %.2f     stops %d %% of bites, %d %% of scratches" % [Wardrobe.catalog().materials[i.made], i.lb, i.r, i.bite, i.scratch]
-	_sum.text = "All together: %.1f lb,  R %.1f,  warm enough down to %d °F" % [Wardrobe.pounds(o), ClothesGuard.insulation(o), roundi(ClothesGuard.warm_to(o))]
+			_piece.text = "%s, %.1f lb     R %.2f     stops %d %% of bites, %d %% of scratches" % [Wardrobe.catalog().materials[i.made], i.lb, ClothesCare.r(i.id), roundi(ClothesCare.stops(i.id, true)), roundi(ClothesCare.stops(i.id, false))]
+			var says := player.care.say(i.id)
+			_piece.text += "\n%s.   %s: wash and sew it" % [says.left(1).to_upper() + says.substr(1) if says != "" else "Clean and whole", "E" if Input.get_connected_joypads().is_empty() else "A"]
+	_sum.text = "All together: %.1f lb,  R %.1f,  warm enough down to %d °F" % [Wardrobe.pounds(o) + player.care.pounds(o), ClothesGuard.insulation(o, "", player.care), roundi(ClothesGuard.warm_to(o, player.care))]
 	for k in BODY.size():
 		var parts: Array = BODY[k][1]
 		var mean := func(f: Callable) -> float: return parts.reduce(func(sum, p): return sum + float(f.call(p)), 0.0) / parts.size()
-		var r: float = mean.call(func(p): return ClothesGuard.insulation(o, p))
-		var bites: float = mean.call(func(p): return ClothesGuard.stops(o, p, true))
-		var claws: float = mean.call(func(p): return ClothesGuard.stops(o, p, false))
+		var r: float = mean.call(func(p): return ClothesGuard.insulation(o, p, player.care))
+		var bites: float = mean.call(func(p): return ClothesGuard.stops(o, p, true, player.care))
+		var claws: float = mean.call(func(p): return ClothesGuard.stops(o, p, false, player.care))
 		for n in 3:
 			var l: Label = _table[n][k]
 			l.text = "%.1f" % r if n == 0 else "%d" % roundi(100.0 * [r, bites, claws][n])
@@ -342,7 +398,7 @@ func _build() -> void:
 		cell.call(text, 18, 116.0, HORIZONTAL_ALIGNMENT_LEFT)
 		_table.append(BODY.map(func(_b): return cell.call("", 20, 64.0, HORIZONTAL_ALIGNMENT_CENTER)))
 	var pad := not Input.get_connected_joypads().is_empty()
-	_label(col, 20, Color(0.75, 0.73, 0.68)).text = "LT / RT   Next kind      X   Surprise me      B   Close" if pad else "PgUp / PgDn   Next kind      X   Surprise me      Esc   Close"
+	_label(col, 20, Color(0.75, 0.73, 0.68)).text = "LT / RT   Next kind      X   Surprise me      A   Wash, sew      B   Close" if pad else "PgUp / PgDn   Next kind      X   Surprise me      E   Wash, sew      Esc   Close"
 
 
 func _label(to: Node, size: int, color: Color) -> Label:

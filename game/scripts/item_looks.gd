@@ -18,7 +18,7 @@ static func of(it: Dictionary) -> Dictionary:
 	if _kept.size() >= KEEP:
 		_kept.clear()
 	var long: bool = Items.info(it.id).get("lay", false)
-	if it.id in ["fire_axe", "shovel", "pry_bar"] or Guns.known(it.id) and not Guns.is_ammo(it.id):
+	if it.id in ["fire_axe", "shovel", "pry_bar", "pickaxe"] or Guns.known(it.id) and not Guns.is_ammo(it.id):
 		var arm := _weapon(it.id) if not Guns.known(it.id) or it.id in ["pistol", "mag_1911"] else _of_guns(it)
 		var turn := _settle((arm[0] as Mesh).get_aabb(), true)
 		_kept[key] = {"mesh": arm[0], "mat": arm[1], "turn": turn, "box": turn * (arm[0] as Mesh).get_aabb(), "buf": null}
@@ -26,7 +26,7 @@ static func of(it: Dictionary) -> Dictionary:
 	if it.has("made"):
 		_kept[key] = _whole(it.made)
 		return _kept[key]
-	var buf := _again(it.of, it.id) if it.has("of") and not (Cooking.is_pot(it.id) and not Cooking.empty(it)) else FurnitureKit.Buf.new()
+	var buf := _again(it.of, it.id) if it.has("of") and not Books.is_a(it) and not (Cooking.is_pot(it.id) and not Cooking.empty(it)) else FurnitureKit.Buf.new()
 	if buf.idx.is_empty():
 		buf = ItemMaker.model(it)
 	var turn := _settle(_box(buf.v), long)
@@ -131,6 +131,8 @@ static func _weapon(id: String) -> Array:
 			return [_only(preload("res://weapons/fire_axe.glb")), PlayerAxe.material(false)]
 		"shovel":
 			return [_only(preload("res://weapons/shovel.glb")), PlayerShovel.paint_of(false)]
+		"pickaxe":
+			return [_only(preload("res://weapons/pickaxe.glb")), PlayerPickaxe.paint_of(false)]
 	return [_only(preload("res://weapons/pry_bar.glb")), PlayerPryBar.paint_of(false)]
 
 
@@ -151,6 +153,10 @@ static func _only(from: PackedScene) -> Mesh:
 static func key_of(it: Dictionary) -> String:
 	if it.has("made"):
 		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
+	if Books.is_a(it):
+		return "book " + Books.id_of(it)
+	if PaperMaps.INKS.has(it.id):
+		return "%s %s" % [it.id, PaperMaps.color_of(it).to_html()]
 	# Food changes: it is opened, it gets less, it rots. Lamps go on.
 	var state := "" if Gear.light(it).is_empty() else " on"
 	if it.has("dish"):

@@ -15,8 +15,10 @@ const THUMPS := 0.20                 ## how loud banging on a door is, against a
 const BANGS := {"door": 60.0, "bay": 160.0, "window": 4.0, "car": 26.0}      ## blows it takes, all of theirs together
 const STRONG := {"zombie_big": 1.7}
 const APART := 0.55                  ## meters between two of them
-const SPEND := 2600                  ## microseconds of a physics step for all of them ...
+const SPEND := 2600                  ## microseconds of a FRAME for all of them, however many physics steps it has (below 60 frames
+									## per second there are several: with so much for each step they would make a slow frame slower) ...
 const SPEND_PATHS := 900             ## ... and for finding ways
+const CLOSE := 14.0                  ## these step the most often
 const LEAVE := 150.0                 ## farther away than this from the player they stand still
 
 var live := false                    ## zombies get minds. Not in most automated tests.
@@ -38,6 +40,10 @@ var _pace := 0.0                     ## m/s
 var _light := 1.0
 var _light_timer := 0.0
 var _next := 0
+var _next_close := 0
+var _close: Array[ZombieMind] = []   ## those around the player: they come first when there is too little time for all
+var _frame := -1
+var _since := 0.0
 var _cells := {}                     ## where they stand: Vector2i(meters) -> minds
 var _cells_timer := 0.0
 var _harm := {}                      ## id of a gate -> blows it has taken
@@ -78,8 +84,12 @@ func adopt(z: ZombieShow) -> void:
 
 func _physics_process(delta: float) -> void:
 	time += delta
-	if minds.is_empty() or player == null:
+	_since += delta
+	if minds.is_empty() or player == null or Engine.get_process_frames() == _frame:
 		return
+	_frame = Engine.get_process_frames()
+	delta = _since
+	_since = 0.0
 	paths.space = player.get_world_3d().direct_space_state
 	_look_at_player(delta)
 	if shelter == null and player.vehicle == null:
@@ -98,24 +108,33 @@ func _physics_process(delta: float) -> void:
 	if _groans <= 0.0:
 		_moan()
 	var until := Time.get_ticks_usec() + SPEND
+	for _i in _close.size():
+		_next_close = (_next_close + 1) % _close.size()
+		_turn_of(_close[_next_close])
+		if Time.get_ticks_usec() > until - SPEND / 4:
+			break                        # (the others get a quarter in any case)
 	for _i in minds.size():
 		_next = (_next + 1) % minds.size()
-		var m := minds[_next]
-		if m.next > time or not is_instance_valid(m.z):
-			continue
-		var d := m.z.global_position.distance_to(player.global_position)
-		if d > LEAVE:
-			m.next = time + 1.0 + rng.randf()
-			m.last = time
-			continue
-		var every := 0.05 if d < 14.0 else 0.10 if d < 40.0 else 0.30
-		if m.state == ZombieMind.IDLE:
-			every = maxf(every, 0.2)
-		m.step(minf(time - m.last, 0.6), every)
-		m.last = time
-		m.next = time + every
-		if Time.get_ticks_usec() > until:
+		if _turn_of(minds[_next]) and Time.get_ticks_usec() > until:
 			break
+
+
+## Lets it think and step if it is time for that.
+func _turn_of(m: ZombieMind) -> bool:
+	if m.next > time or not is_instance_valid(m.z):
+		return false
+	var d := m.z.global_position.distance_to(player.global_position)
+	if d > LEAVE:
+		m.next = time + 1.0 + rng.randf()
+		m.last = time
+		return false
+	var every := 0.05 if d < CLOSE else 0.10 if d < 40.0 else 0.30
+	if m.state == ZombieMind.IDLE:
+		every = maxf(every, 0.2)
+	m.step(minf(time - m.last, 0.6), every)
+	m.last = time
+	m.next = time + every
+	return true
 
 
 func _look_at_player(delta: float) -> void:
@@ -136,12 +155,15 @@ func _look_at_player(delta: float) -> void:
 
 func _sort() -> void:
 	_cells.clear()
+	_close.clear()
 	for i in range(minds.size() - 1, -1, -1):
 		var m := minds[i]
 		if not is_instance_valid(m.z) or m.z.dead or m.z.is_queued_for_deletion():
 			minds.remove_at(i)
 			m.gone()
 			continue
+		if m.z.global_position.distance_squared_to(player.global_position) < CLOSE * CLOSE:
+			_close.append(m)
 		var c := _cell(m.z.global_position)
 		if not _cells.has(c):
 			_cells[c] = []

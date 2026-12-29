@@ -112,7 +112,7 @@ func body_move() -> String:
 
 
 func _in_hands() -> Node3D:
-	for t: Node3D in [player.gun, player.axe, player.shovel, player.pry_bar]:
+	for t: Node3D in [player.gun, player.axe, player.shovel, player.pry_bar, player.pickaxe]:
 		if t.out:
 			return t
 	return null

@@ -19,6 +19,9 @@ const SHAPES := {
 	"germs": "<g stroke='INK' stroke-width='3.4' stroke-linecap='round'><path d='M24 24 L24 5 M24 24 L24 43 M24 24 L5 24 M24 24 L43 24 M24 24 L11 11 M24 24 L37 37 M24 24 L37 11 M24 24 L11 37'/></g><circle cx='24' cy='24' r='12.5' fill='INK'/><circle cx='20' cy='21' r='3' fill='#2f3a16'/><circle cx='28.5' cy='23' r='2.2' fill='#2f3a16'/><circle cx='23' cy='29.5' r='2.4' fill='#2f3a16'/>",
 	# A fork and a knife.
 	"hunger": "<path d='M11 6 V15 Q11 21 16 21 Q21 21 21 15 V6 M16 6 V41' fill='none' stroke='INK' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/><path d='M33 42 V6 Q26 11 26 25 H33' fill='INK' stroke='INK' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/>",
+	# Eyes half shut and a flat mouth; and a face with a tear.
+	"bored": "<circle cx='24' cy='24' r='17' fill='INK'/><path d='M12.5 19 H21 M27 19 H35.5' stroke='#2b2a24' stroke-width='3' stroke-linecap='round'/><path d='M14.5 20 a3 3.4 0 0 0 5 0 Z M29 20 a3 3.4 0 0 0 5 0 Z' fill='#2b2a24' stroke='#2b2a24' stroke-width='1.5'/><path d='M17 32 H31' stroke='#2b2a24' stroke-width='3' stroke-linecap='round'/>",
+	"sad": "<circle cx='24' cy='24' r='17' fill='INK'/><path d='M13.5 18.5 L20 15.5 M34.5 18.5 L28 15.5' stroke='#1f2b3a' stroke-width='2.8' stroke-linecap='round'/><circle cx='18' cy='22' r='2.5' fill='#1f2b3a'/><circle cx='30' cy='22' r='2.5' fill='#1f2b3a'/><path d='M16.5 35 Q24 27.5 31.5 35' fill='none' stroke='#1f2b3a' stroke-width='3' stroke-linecap='round'/><path d='M32.5 26 C34.5 29 35.6 30.4 35.6 32.2 A3 3 0 0 1 29.6 32.2 C29.6 30.4 30.8 29 32.5 26 Z' fill='#4f8fd0'/>",
 	"sick": "<circle cx='24' cy='24' r='17' fill='INK'/><path d='M14 19 L20 21 M34 19 L28 21' stroke='#26341a' stroke-width='3' stroke-linecap='round'/><path d='M14 32 Q17 28 20.5 31 T27 31 T34 31' fill='none' stroke='#26341a' stroke-width='3' stroke-linecap='round'/>",
 }
 

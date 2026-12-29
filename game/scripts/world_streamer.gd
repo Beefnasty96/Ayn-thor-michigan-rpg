@@ -14,6 +14,7 @@ const TILE := 1000.0
 const TREE_VIEW := 900.0     ## trees are hidden beyond this distance (meters)
 const SIGN_VIEW := 600.0     ## stop signs and traffic lights
 const CURB_VIEW := 420.0     ## curbs and the grass behind them
+const WALK_VIEW := 800.0     ## sidewalks
 const PLATE_VIEW := 320.0    ## street names (both to the middle of a 250 m piece of a tile)
 
 const OWN := 3200.0          ## farther away the land is DistantLand's
@@ -50,11 +51,14 @@ var passages := Passages.new()
 var furniture := FurnitureStreamer.new(self)
 var openings := Openings.new(self)     ## doors and windows
 var digs := Digs.new(self)             ## holes in the ground
+var breach := Breach.new(self)         ## ... and in the walls of what is built in it
 var under: Underground                 ## sewers and bunkers
 var farms := FarmStreamer.new(self)    ## the insides of barns
 var trees := NearTrees.new()           ## the trees around the camera
 var distant := DistantLand.new()       ## the land beyond OWN
 var tree_view := TREE_VIEW
+var _seen_into: Array = []             ## the buildings whose walls have holes now, see _let_see_in()
+var _walls_changed := true             ## there are new ones
 var small := 1.0                       ## how far small things are seen: times what they are made for
 var _slack := 1000.0                   ## tiles stay until they are this much too far away
 var _speed := 0.0                      ## of the target, m/s
@@ -266,6 +270,10 @@ func surface_at(world_xy: Vector2, from_z: float) -> Array:
 	if not _loaded.has(k) or _loaded[k].ride.is_empty():
 		return []
 	var p := _local(k, world_xy)
+	if not _loaded[k].cave.is_empty():
+		var rock := Caves.floor_under(_loaded[k].cave, p, minf(from_z, 1e5))
+		if rock > -INF:
+			return [rock, Vector3.UP, false]
 	var dug := digs.surface(k, p.x, p.y, from_z)
 	return dug if not dug.is_empty() else RideSurface.sample(_loaded[k].data, _loaded[k].ride, p.x, p.y, from_z)
 
@@ -343,6 +351,7 @@ func _process(_delta: float) -> void:
 	farms.turn(_delta)
 	furniture.collect(_interiors, under.rooms)
 	digs.update()
+	breach.update()
 	under.update(_delta)
 	openings.animate(_delta)
 	if openings.is_dirty():
@@ -445,16 +454,18 @@ func _attach(res: Dictionary) -> void:
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
 	var ground_mat: ShaderMaterial = assets.terrain_material_for(res.ground, res.data.rows, res.lod == MapTileBuilder.LOD_NEAR)
-	_add_mesh(node, res.terrain, ground_mat, "Terrain")
+	var land := _add_mesh(node, res.terrain, ground_mat, "Terrain")
+	if not res.data.get("steep", true):          # (no slope there is steeper than the sun: it would be drawn for nothing)
+		land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var wm := _add_mesh(node, res.get("water"),
 		assets.water_material if res.lod == MapTileBuilder.LOD_NEAR else assets.water_far_material, "Water")
 	if wm:
 		wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Roads lie flat on the ground: a shadow under them would make them look like they float.
-	var roads := _add_mesh(node, res.get("roads"), assets.road_material, "Roads")
-	if roads != null:
+	for m: ArrayMesh in res.get("roads", []):
+		var roads := _add_mesh(node, m, assets.road_material, "Roads")
 		roads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.road_material, 0.0], ["aprons", assets.yard_material, 0.0],
+	for part: Array in [["curbs", assets.road_material, CURB_VIEW], ["walks", assets.road_material, WALK_VIEW], ["aprons", assets.yard_material, 0.0],
 			["verges", ground_mat, CURB_VIEW]]:
 		for m: ArrayMesh in res.get("edges", {}).get(part[0], []):
 			var flat := _add_mesh(node, m, part[1], part[0])
@@ -467,10 +478,12 @@ func _attach(res: Dictionary) -> void:
 		paint.visibility_range_end = ParkingLots.VIEW + 180.0        # (to the middle of a 250 m piece of a tile)
 	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
 	BoardwalkKit.show(node, res.get("walks", {}))
-	var b := _add_mesh(node, res.get("buildings"),
-		assets.building_material if res.lod == MapTileBuilder.LOD_NEAR else assets.building_far_material, "Buildings")
-	if b and res.lod == MapTileBuilder.LOD_FAR:
-		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var outer: Array[MeshInstance3D] = []
+	for m: ArrayMesh in res.get("buildings", []):
+		var b := _add_mesh(node, m, assets.building_far_material, "Buildings")       # see _let_see_in()
+		if res.lod == MapTileBuilder.LOD_FAR:
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		outer.append(b)
 	for mm: MultiMesh in res.get("woods", {}).get("far", []):
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Trees"
@@ -517,6 +530,7 @@ func _attach(res: Dictionary) -> void:
 	Lighthouses.show(node, res.get("lighthouses", []))
 	Piers.show(node, res.get("piers", {}))
 	Wilds.show(node, res.get("wilds", {}))
+	CaveKit.show(node, res.get("cave", {}))
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -614,10 +628,11 @@ func _attach(res: Dictionary) -> void:
 		_set_tree_view(node)
 	add_child(node)
 	distant.give_way(k, true)
-	_loaded[k] = {"node": node, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
+	_walls_changed = true
+	_loaded[k] = {"node": node, "walls": outer, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", [])}
+		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", []), "cave": res.get("cave", {}).get("spec", {})}
 	digs.attach(k)
 	under.attach(k)
 
@@ -782,7 +797,7 @@ func _furnish() -> void:
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + under.pending() + farms.pending()
+	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + breach.pending() + under.pending() + farms.pending()
 
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
@@ -838,6 +853,7 @@ func _outdoors_near(p: Vector3) -> Dictionary:
 				if not _loaded[k].lighthouses.is_empty():
 					var here := to_tile(k, p)
 					Lighthouses.near(out, _loaded[k].lighthouses, k, _loaded[k].node, Vector2(here.x, here.z))
+				under.caves.near(out, k, p)
 	return out
 
 
@@ -969,6 +985,7 @@ func _open_cellar(key: String, it: Dictionary, c: Dictionary) -> void:
 	below.add_child(body)
 	it.node.add_child(below)
 	it["below"] = below
+	breach.again("Cellar_" + key, it.k, below, mi)
 	if c.has("drain"):
 		if not c.drain.has("id"):
 			c.drain["id"] = "c_" + key
@@ -1010,6 +1027,29 @@ func _open_windows() -> void:
 		ids.append(Vector2(Facade.building_id(int(a[0]), int(a[1]), int(a[2])), _interiors.get(key, {}).get("floors", 0)))
 	openings.paint(keys)
 	assets.set_open_buildings(ids)
+	_let_see_in(keys)
+
+
+## Only the walls around buildings one can look into get the shader with real holes. A shader that can leave holes makes the
+## chip draw all that is hidden behind the walls as well, so everywhere else they get the one that can't.
+func _let_see_in(keys: Array) -> void:
+	if keys == _seen_into and not _walls_changed:
+		return
+	_seen_into = keys.duplicate()
+	_walls_changed = false
+	var open := {}                       # tile -> the outlines of its open buildings
+	for key: String in keys:
+		var it: Dictionary = _interiors.get(key, {})
+		if not it.is_empty() and _loaded.has(it.k) and int(it.bi) < _loaded[it.k].doors.size() and not _loaded[it.k].doors[it.bi].is_empty():
+			open.get_or_add(it.k, []).append((_loaded[it.k].doors[it.bi].bb as Rect2).grow(3.0))
+	for k: Vector2i in _loaded:
+		if _loaded[k].lod != MapTileBuilder.LOD_NEAR:
+			continue
+		for w: MeshInstance3D in _loaded[k].walls:
+			var box := w.mesh.get_aabb()
+			var flat := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+			var see := open.has(k) and (open[k] as Array).any(func(bb): return flat.intersects(bb))
+			w.material_override = assets.building_material if see else assets.building_far_material
 
 
 ## Built interiors near the player, nearest first: [{"k", "bi", "door", "floors", "stair", "dist"}].

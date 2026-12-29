@@ -9,7 +9,7 @@ extends CharacterBody3D
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle, search furniture, doors and windows (searcher.gd, entry_menu.gd)
 ##   R3 / V             first or third person       D-pad left / C      man or woman
-##   D-pad right / 1    pistol, axe, shovel, pry bar or empty hands
+##   D-pad right / 1    pistol, axe, shovel, pry bar, pickaxe or empty hands
 ##   L1 / Q             shove a zombie away, or stomp on one that lies there (player_hands.gd)
 ##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd, player_pry_bar.gd
 ##   R1 / L             flashlight
@@ -48,6 +48,8 @@ var health := BodyHealth.new()       ## each limb and its wounds
 var stamina := Stamina.new(skills, health)       ## breath, and what they carry
 var food: Nourishment:               ## what they ate, and how heavy they are
 	get: return stamina.food
+var mood: Mood:                      ## how bored and how sad they are
+	get: return stamina.mood
 var able := Abilities.new(skills, health, stamina)       ## what all that lets them do now
 var sprinting := false
 var hands_off := false               ## a menu is open while riding: nobody steers
@@ -67,10 +69,12 @@ var carry: Carry                     ## what they have on them
 var axe: PlayerAxe
 var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
+var pickaxe: PlayerPickaxe
 var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
 var armor := func(_part: String) -> float: return 0.0      ## what a vest over the clothes stops: see Carry.armor()
-var _belt := {"gun": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
+var _belt := {"gun": true, "fire_axe": true, "shovel": true, "pry_bar": true, "pickaxe": true, "flashlight": true}      ## what of these they have, see keep_only()
+var care := ClothesCare.new()        ## dirt, holes and patches of all they ever wore
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var sneaking := false                ## crouched: harder to see and to be heard
@@ -261,11 +265,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		said.emit("You have no flashlight on you.")
 	elif event.is_action_pressed("flashlight") and not flying:
 		lamp.visible = not lamp.visible
-		var on_gun := gun.light() if gun != null else {}
-		lamp.light_energy = 3.2 * float(on_gun.get("light", 1.0))
-		lamp.spot_range = 26.0 * float(on_gun.get("light", 1.0))
+		shine()
 		if gun != null:
 			gun.bullets.noise("lamp", camera.global_position, -12.0)
+
+
+## As bright as what they have for it: the light on the gun, or the best of their flashlights.
+func shine(seconds := 0.0) -> void:
+	var on_gun := gun.light() if gun != null else {}
+	var bright := float(on_gun.get("light", 1.0))
+	if on_gun.is_empty():
+		var it := tool(Gear.TORCHES)
+		if lamp.visible and seconds > 0.0:
+			Stars.use(it, seconds / 3600.0)
+		bright = Stars.good(it)
+	lamp.light_energy = 3.2 * bright
+	lamp.spot_range = 26.0 * lerpf(1.0, bright, 0.6)
+
+
+## The best of these things that they have where the hands get to it, {} for none.
+func tool(ids: Array) -> Dictionary:
+	return Stars.best(carry.list, ids) if carry != null else {}
 
 
 ## Crouches, or stands up again.
@@ -294,7 +314,7 @@ func _tap_or_hold(delta: float) -> void:
 		sneak(not sneaking)
 
 
-## Every gun, axe, shovel, pry bar, empty hands: what of these they have on them.
+## Every gun, axe, shovel, pry bar, pickaxe, empty hands: what of these they have on them.
 func next_weapon() -> void:
 	var all := []
 	for g: Dictionary in carry.guns() if carry != null else ([gun.item] if gun != null and not gun.item.is_empty() else []):
@@ -326,7 +346,7 @@ func _jumps() -> bool:
 
 
 func _arms() -> Array:
-	return [["gun", gun], ["fire_axe", axe], ["shovel", shovel], ["pry_bar", pry_bar]].filter(func(a): return a[1] != null)
+	return [["gun", gun], ["fire_axe", axe], ["shovel", shovel], ["pry_bar", pry_bar], ["pickaxe", pickaxe]].filter(func(a): return a[1] != null)
 
 
 ## What they no longer have can't be in their hands.
@@ -384,6 +404,8 @@ func set_body(kind: String) -> void:
 		shovel.dress()
 	if pry_bar != null:
 		pry_bar.dress()
+	if pickaxe != null:
+		pickaxe.dress()
 	if hands != null:
 		hands.dress()
 
@@ -395,7 +417,7 @@ func wear(outfit: Dictionary) -> void:
 
 
 func dress_arms() -> void:
-	for tool in [gun, axe, shovel, pry_bar, hands]:
+	for tool in [gun, axe, shovel, pry_bar, pickaxe, hands]:
 		if tool != null:
 			tool.arms.sleeves_of(body)
 	if hands != null:
@@ -1022,11 +1044,17 @@ func _duck(delta: float) -> void:
 		var ahead := _way_ducked(_heading.limit_length(0.5))      # (not the velocity: a low ceiling has stopped that)
 		var side := ahead.cross(Vector3.UP).normalized() * 0.2
 		var space := get_world_3d().direct_space_state
-		for off: Vector3 in ([Vector3.ZERO, ahead, ahead + side, ahead - side] if ahead.length_squared() > 0.0004 else [Vector3.ZERO]):
+		for off: Vector3 in ([Vector3.ZERO, ahead * 0.5, ahead, ahead + side, ahead - side] if ahead.length_squared() > 0.0004 else [Vector3.ZERO]):
 			var from := global_position + off + Vector3.UP * 0.9
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP, 1, [get_rid()]))
 			if not hit.is_empty() and (hit.normal as Vector3).y < 0.0 and not (hit.collider as Node).is_in_group("furniture"):
 				want = maxf(want, TALL + 0.06 - 0.9 - from.distance_to(hit.position))
+		# The edge of a hole in a wall is thinner than that: they feel it.
+		for q in get_slide_collision_count():
+			var c := get_slide_collision(q)
+			var up := c.get_position().y - global_position.y
+			if _heading.length_squared() > 0.01 and up > 1.0 and c.get_normal().y < -0.3 and not (c.get_collider() as Node).is_in_group("furniture"):
+				want = maxf(want, maxf(TALL + 0.10 - up, stoop + 0.05))
 	if sneaking:
 		want = maxf(want, SNEAK_LOW)
 	want = clampf(want, 0.0, STOOP)

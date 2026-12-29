@@ -1,0 +1,49 @@
+# Rare books that teach a skill once they are read to the end. A line for a new skill is all it takes: its id in Skills.LIST, then
+# skill|volume|title|author|joy|fun|pages|motif|what it is about
+# volume: 1 for beginners, 2 for those who know something, 3 for masters (Books.VOLUMES says what each needs and gives).
+# A skill the game does not have (yet) is left out of the world until it does.
+@manual
+cooking|1|Boil Water Like a Pro|Chef Ronnie Lump|6|12|180|pan|Chapter one is water. Chapter two is hotter water. By chapter nine you are making soup.
+cooking|1|The Complete Numbskull's Guide to Cooking|The Numbskull Press|8|14|240|bread|"You are holding the spoon by the wrong end. That's all right. Everybody does."
+cooking|2|Fire, Fat and Other Friends|Colette Beurre|7|15|388|fire|How to hear when the pan is ready, and how to walk away from it without losing the house.
+cooking|3|The Seventeen Sauces|Maître Anton Goulash|2|10|812|cheese|He stirred for forty years. He has something to say about it, and he will know if you skip a page.
+mechanics|1|Your Car and Why It Hates You|Wanda Lugnutt|9|15|210|car|Which end the engine is in, and nine noises with what each will cost.
+mechanics|1|The Complete Numbskull's Guide to Cars|The Numbskull Press|7|12|260|wrench|Righty is tighty. Lefty is loosey. There are 258 more pages.
+mechanics|2|Transmissions: A Love Story|Big Dale Krupp|5|11|440|truck|He took one apart in 1974 and put it back together in 1981, and learned everything in between.
+mechanics|3|Factory Service Manual, All Models|Chevrolame Motor Division|-3|2|1460|book|Torque tables. Wiring in nine colors. A brown thumbprint on every page that matters.
+first_aid|1|It's Probably Fine: Home First Aid|Nurse Patty Gauze|8|10|160|heart|What to press on, how hard, and when it is not fine.
+first_aid|1|The Complete Numbskull's Guide to Bleeding|The Numbskull Press|5|13|220|hand|"The red stuff goes on the inside."
+first_aid|2|Wilderness Medicine for the Truly Unlucky|Dr. Hank Splint|3|15|402|bone|A hundred ways to be hurt far from a road, and what to do about each with a sock.
+first_aid|3|Field Surgery|Col. M. T. Tourniquet, M.D.|-5|8|690|knife|Written in a tent, by lamplight. The drawings are very clear. You will wish that they were not.
+aiming|1|Point It Over There: Shooting for Beginners|Earl Muzzleby|6|14|150|gun|Rule one takes up a whole page, and there is a page with nothing on it but rule one again.
+aiming|1|The Complete Numbskull's Guide to Not Missing|The Numbskull Press|7|13|230|eye|"Close one eye. No, the other one."
+aiming|2|Breathe Out|June Tamarack|9|12|274|deer|A woman who fed nine people with one rifle and hardly ever two shots explains how to stand still.
+aiming|3|Eleven Hundred Yards|Gunnery Sgt. L. Windage|1|11|506|star|Mostly arithmetic. By the end you can feel the wind on somebody else's face.
+reloading|1|Click: What It Means and What to Do|Earl Muzzleby|5|12|90|gun|It means that it is empty. Now, quickly.
+reloading|1|The Complete Numbskull's Guide to Magazines (Not That Kind)|The Numbskull Press|8|14|140|puzzle|It opens with an apology to everybody who wanted the other kind.
+reloading|2|Without Looking|Two-Thumb Tony Racker|4|12|196|hand|Exercises for doing it in the dark, in mittens, and while being shouted at.
+reloading|3|One Second Flat|Capt. Vera Bolt|2|10|248|bomb|Every motion you can leave out. She has left out everything, and also the last chapter.
+axe|1|This End Is Sharp|Olaf Splitt|7|12|120|tree|A picture of the end. A picture of the foot it must not meet.
+axe|1|The Complete Numbskull's Guide to Chopping|The Numbskull Press|7|13|200|house|From kindling to cordwood in thirty days, or as many toes as you have.
+axe|2|The Swing|Ingrid Timberlake|8|14|310|tree|Let it fall, she says. The axe knows the way. You are only there to bring it back up.
+axe|3|Nine Strokes of the Old Lumberjacks|Paul B. Onion|6|17|420|fist|Handed down from camp to camp and never before written out, because nobody in the camps could write.
+long_blunt|1|Batter Up!: Fundamentals of Hitting|Coach Lou Slugger|10|15|140|fist|Feet apart, eyes on it, follow through. He means baseball. It works for other things.
+long_blunt|1|The Complete Numbskull's Guide to Hitting Stuff|The Numbskull Press|9|15|170|shovel|"If it did not work, do it again."
+long_blunt|2|The Shovel as an Argument|Prof. Mortimer Clodd|7|13|288|shovel|A gravedigger's thoughts on balance, reach, and trespassers.
+long_blunt|3|The Way of the Long Stick|Master Wei Tuk|5|14|360|sword|The first hundred pages are about standing. A student who read them was never knocked down again.
+sprinting|1|Run!|Dash Hurley|9|14|80|man|That's the first chapter.
+sprinting|1|The Complete Numbskull's Guide to Running Away|The Numbskull Press|10|16|190|bone|Covers left foot, right foot, and what order they go in.
+sprinting|2|Faster Than Your Friends|Bob Behrens|3|14|230|dog|You don't have to outrun the bear. It is a whole book about that.
+sprinting|3|Lactic Acid and Me|Olga Sprintova|-1|9|412|crown|Four medals, one hip. She tells you what each cost, to the hundredth of a second.
+nimble|1|Don't Trip|Grace Stumbley|11|13|100|hat|She fell down the same stairs for eleven years. Then she learned one thing.
+nimble|1|The Complete Numbskull's Guide to Fences|The Numbskull Press|8|12|130|cat|How to get over them, and how to get your trousers over with you.
+nimble|2|Cat Burglar: My Life on Other People's Roofs|"Whiskers" Malloy|12|22|296|cat|He only ever took spoons. The part about ledges is worth the price.
+nimble|3|Footwork|Madame Odile Plié|6|11|334|star|Forty years at the barre. "Everybody walks as if the floor owed them money."
+sewing|1|A Stitch in Time Saves Pants|Bernice Thimble|11|10|150|mitten|Threading a needle, with pictures, patience and a small prayer.
+sewing|1|The Complete Numbskull's Guide to Needles|The Numbskull Press|8|12|180|heart|"That was your finger. Try the cloth."
+sewing|2|Patches: An Honest Trade|Amos Hemm|9|11|290|umbrella|He mended work coats for sixty years, and some of them are still out there working.
+sewing|3|Leather, Canvas, Bone|Sister Agatha Awl|3|9|470|bear|How to make a coat that turns teeth. She does not say whose.
+strength|2|Pick It Up, Put It Down|Brock Slabson|9|13|200|bear|The complete text of the program is on the cover. The rest is encouragement, and there is a lot of it.
+strength|3|Iron and Oatmeal|Gus "The Barn" Gustafson|7|12|350|cow|He lifted a calf each morning until it was a cow. Then he lifted the cow.
+fitness|2|The Seven-Minute Heart Attack Workout|Trixie Bounce|10|15|170|heart|"And eight! And seven! And six! And six again, because I saw you!"
+fitness|3|Breathing Is a Skill|Coach Edna Lung|5|10|320|wave|She swam from Mackinaw City to St. Ignace and was asked how. In. Out. It takes her 320 pages.

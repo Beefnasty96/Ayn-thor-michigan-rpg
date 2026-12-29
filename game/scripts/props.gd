@@ -143,7 +143,13 @@ func take_piece(n: int) -> void:
 
 
 func item(t: Dictionary) -> Dictionary:
-	var more: Dictionary = (t.more as Dictionary).duplicate()
+	var more: Dictionary = (t.more as Dictionary).duplicate(true)
+	if Books.is_a(t):
+		# Something to read looks like its cover from the moment somebody takes it.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([key_of(t), made[t.of].r if t.has("of") and not made.is_empty() else 0])
+		more["book"] = Books.pick(t.id, rng)
+		return Items.make(t.id, more)
 	if t.has("of") and not made.is_empty() and not more.has("v"):
 		var m := made[t.of]
 		more["of"] = {"d": m.d, "s": m.s, "l": m.l, "r": m.r, "n": t.n}

@@ -143,7 +143,7 @@ func _places() -> void:
 			GearLoot.BUNKER, GearLoot.POLICE, GearLoot.FIRE, GearLoot.OUTFITTER, GearLoot.TRUNK]:
 		for id: String in t:
 			met[id] = true
-			if not Items.known(id):
+			if not Items.known(id) and not ItemKinds.GOODS.has(id):        # (or any thing of such a row)
 				unknown.append(id)
 	for kind: String in ItemKinds.GOODS:
 		for e: Array in ItemKinds.GOODS[kind].slice(1):
@@ -152,7 +152,7 @@ func _places() -> void:
 				unknown.append(e[0])
 	for id: String in GearLoot.FILLED:
 		for e: Array in GearLoot.FILLED[id]:
-			if not Items.known(e[0]):
+			if not Items.known(e[0]) and not ItemKinds.GOODS.has(e[0]):
 				unknown.append(e[0])
 	for e: Array in CarLoot.ARMY:
 		if not Items.known(e[0]):
@@ -174,7 +174,7 @@ func _places() -> void:
 		_check("in a %s" % c[0], n > 0 and lb <= 1.0)
 	print("GEAR things in them on average, and how full the fullest is: ", ", ".join(said))
 	var kit := GearLoot.filled("first_aid_kit", 0, RandomNumberGenerator.new())
-	_check("a first aid kit has bandages in it", Items.has(kit.get("holds", []), "bandage_box"), str(kit))
+	_check("a first aid kit has bandages in it", Items.has(kit.get("holds", []), "bandage"), str(kit))
 
 
 func _rest() -> void:

@@ -4,6 +4,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --perf=1 [--at=LON,LAT]
 ##   godot --headless -- --perf=cost [--at=LON,LAT] [--set_render=10]     how long the distant land takes and how much memory
 ##   godot --headless -- --perf=readout                                   what each frame is spent on (PerformanceReadout)
+##   godot --headless --fixed-fps 20 -- --perf=crowd --at=LON,LAT [--count=400] [--yaw=DEG]      what a crowd costs, with --shot what is drawn
 ##   godot -- --perf=views --shot=out.png                                 the page (and with --set_readout=2 the readout)
 
 var main: Node3D
@@ -19,7 +20,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 	world = main.streamer
 	settings = main.performance
 	player.set_flying(true)
-	if args.has("path"):
+	if args.perf == "crowd":
+		await _crowd(args)
+	elif args.has("path"):
 		await _views(args.path)
 	elif args.perf == "readout":
 		await _readout()
@@ -238,3 +241,110 @@ class Culprit extends Node:
 	func _process(_delta: float) -> void:
 		OS.delay_msec(maxi(20, once))
 		once = 0
+
+
+## A crowd around the player, as in Chris's pictures from the Thor (20 frames per second in Lansing): what it costs.
+## --fixed-fps 20 makes three physics steps in every frame, as there. With --shot also what is drawn, group by group.
+func _crowd(args: Dictionary) -> void:
+	player.set_flying(false)
+	player.health.safe = true
+	settings.put("zombies", float(args.get("count", "400")))
+	main.residents.away = true           # these come at once, the residents when their clothes are sewn
+	var drawn: bool = args.has("path")
+	RenderingServer.render_loop_enabled = not drawn      # (nobody sees these frames)
+	await _settle()
+	main.horde.add(int(settings.values.zombies))
+	while main.horde.asked > 0:
+		await get_tree().process_frame
+	player.set_look(-deg_to_rad(float(args.get("yaw", "0"))), 0.0)
+	get_tree().call_group("ears", "hear", player.global_position, 0.6)      # they come
+	for _f in 60:
+		await get_tree().process_frame
+	settings.put("readout", 2.0)
+	await _wait(0.1)
+	var r: PerformanceReadout = main.readout
+	var from := Engine.get_process_frames()
+	r._clear()
+	r.history.clear()
+	while Engine.get_process_frames() - from < int(args.get("frames", "200")):
+		await get_tree().process_frame
+	if r.history.is_empty():
+		r._close_second()
+	var parts := {}
+	var work := 0.0
+	for s: Dictionary in r.history:
+		work += s.work / r.history.size()
+		for p: String in s.parts:
+			parts[p] = float(parts.get(p, 0.0)) + s.parts[p] / r.history.size()
+	var names := parts.keys()
+	names.sort_custom(func(a, b): return parts[a] > parts[b])
+	var states := [0, 0, 0, 0, 0]
+	for m: ZombieMind in main.crowd.minds:
+		states[m.state] += 1
+	print("CROWD %d zombies (idle, wander, seek, hunt, thump: %s), %.2f ms of work a frame" % [main.crowd.minds.size(), states, work])
+	for p: String in names.slice(0, 14):
+		print("CROWD   %.2f ms  %s" % [parts[p], p])
+	if drawn:
+		await _drawn(args.path)
+
+
+func _count_drawn() -> Array:
+	RenderingServer.render_loop_enabled = true
+	for _f in 2:
+		await get_tree().process_frame
+	var v := get_viewport().get_viewport_rid()
+	var out := []
+	for what: int in [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW]:
+		out.append(RenderingServer.viewport_get_render_info(v, what, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
+		out.append(RenderingServer.viewport_get_render_info(v, what, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
+	return out
+
+
+## What is drawn, and how much less without one group of things.
+func _drawn(path: String) -> void:
+	settings.put("readout", 0.0)
+	get_tree().paused = true
+	get_window().mesh_lod_threshold *= get_window().size.x / 1920.0      # a small picture is quicker, and shows the same meshes this way
+	var all: Array = await _count_drawn()
+	get_viewport().get_texture().get_image().save_png(path)
+	print("DRAWN all: %d triangles in %d calls, for shadows %d in %d" % all)
+	var groups := {}
+	for g: GeometryInstance3D in main.find_children("*", "GeometryInstance3D", true, false):
+		if not g.is_visible_in_tree():
+			continue
+		var n := str(g.name).rstrip("0123456789")
+		var top: Node = g
+		while top.get_parent() != main:
+			top = top.get_parent()
+		if top is ZombieShow:
+			n = "Zombies"
+		elif top != world:
+			n = str(top.name).rstrip("0123456789")
+		elif g.is_in_group("tree_pictures"):
+			n = "tree pictures"
+		elif g.is_in_group("trees"):
+			n = "tree models"
+		elif g is MeshInstance3D and g.material_override in [world.assets.building_material, world.assets.building_far_material]:
+			n = "Buildings far" if world._loaded.values().any(func(l): return l.node == g.get_parent() and l.lod == MapTileBuilder.LOD_FAR) else "Buildings"
+		elif g is MeshInstance3D and g.material_override == world.assets.road_material:
+			n = "Roads and the like"
+		elif n.begins_with("@"):
+			n = str(g.get_parent().name).rstrip("0123456789") + "/" + g.get_class()
+		groups.get_or_add(n, []).append(g)
+	for n: String in groups:
+		var most := 0
+		for g: GeometryInstance3D in groups[n]:
+			var mesh: Mesh = g.mesh if g is MeshInstance3D else g.multimesh.mesh if g is MultiMeshInstance3D and g.multimesh != null else null
+			if mesh is ArrayMesh:
+				for s in mesh.get_surface_count():
+					most += maxi(mesh.surface_get_array_index_len(s), mesh.surface_get_array_len(s)) / 3 * (g.multimesh.instance_count if g is MultiMeshInstance3D else 1)
+		if most < 15000:
+			continue
+		for g: GeometryInstance3D in groups[n]:
+			g.layers = 0
+		var less: Array = await _count_drawn()
+		for g: GeometryInstance3D in groups[n]:
+			g.layers = 1
+		if all[0] - less[0] + all[2] - less[2] > 15000 or all[1] - less[1] + all[3] - less[3] > 15:
+			print("DRAWN %-28s %4d things: %8d triangles in %4d calls, for shadows %8d in %4d" % [n, groups[n].size(), all[0] - less[0], all[1] - less[1], all[2] - less[2], all[3] - less[3]])
+	get_tree().paused = false

@@ -10,11 +10,18 @@ const LIMPING := [["limp", 7.6], ["idle", 2.2], ["attack", 1.5]]
 const CRAWLING := [["crawl", 7.2], ["crawl_attack", 1.4], ["crawl", 3.6], ["crawl_attack", 1.4]]
 const HELPLESS := [["lie", 6.4]]
 const TOUGH := {"zombie_big": 1.35}  ## its joints and bones; the brain is no tougher than any other
-const LIE := 45.0                    ## seconds a body stays
+const LIE := 600.0                   ## seconds a body stays. With many of them the oldest go sooner (Pockets.MOST).
 const DOWN_FOR := [2.4, 4.6]         ## seconds on the ground before it tries to get up
 const GET_UP := {"back": 2.1, "front": 1.9}
+const SHADOW := 30.0                 ## meters: from here on it has none, and under a roof it never has
 const TUMBLE := 1.3                  ## seconds over a sill or a fence
 
+static var _camera: Camera3D         ## looked up once a frame
+static var _seen_in := -1
+
+var _shaded := true
+var _roofed := false
+var _look_up := 0                    ## when it looks again whether there is a roof over it
 var actor: Character
 var streamer: WorldStreamer
 var injuries: Injuries
@@ -22,6 +29,11 @@ var dead := false
 var down := false                    ## on the ground, for good
 var lying := ""                      ## "back" or "front" while it is knocked down. It gets up again.
 var mind: ZombieMind
+var who := Vector3i(0, 0, -1)        ## which of the residents it was (Residents), z is -1 for nobody in particular
+var has: Array = []                  ## what it has on it, once it is dead (Pockets)
+var stuck := {}                      ## what sticks out of it: {"it": item, "on": its model}
+var pockets: Pockets
+var _met := false                    ## has somebody looked whether something sticks out of it?
 var _rise := 0.0                     ## seconds until it tries to get up
 var _rising := 0.0                   ## seconds until it stands
 var _reel := 0.0                     ## seconds it staggers
@@ -31,6 +43,10 @@ var _act := -1
 var _left := 0.0
 var _gone := 0.0
 var _wounds: Array[Vector4] = []
+var _behind := 0.0                   ## seconds that have passed and it hasn't moved yet
+var _moves_behind := 0.0             ## and its bones
+var _every := 0.0                    ## it moves in steps of so many seconds
+var _bones_every := 0.0
 var _facing := INF                   ## the way it turns to, while it goes for somebody
 
 
@@ -38,11 +54,14 @@ func setup(world: WorldStreamer, kind: String) -> void:
 	streamer = world
 	actor = Character.create(kind)
 	add_child(actor)
+	actor.set_process(false)             # its bones are moved from here
+	_behind = randf() * 0.1
 	injuries = Injuries.new(TOUGH.get(kind, 1.0))
 	add_to_group("zombies")
 	actor.brain = BodyHits.of(actor).brain   # also works the body out now, not at the first shot
 	BoneView.on(self)
 	streamer.origin_shifted.connect(_shift)
+	pockets = get_tree().get_first_node_in_group("pockets")
 	var crowd: ZombieCrowd = get_tree().get_first_node_in_group("crowd")
 	if crowd != null and crowd.live:
 		crowd.adopt(self)
@@ -85,6 +104,62 @@ func join_in(rng: RandomNumberGenerator) -> void:
 
 
 func _process(delta: float) -> void:
+	_behind += delta
+	if _behind < _every:
+		return
+	delta = _behind
+	_behind = 0.0
+	_pace_itself()
+	_act_on(delta)
+	_moves_behind += delta
+	if _moves_behind >= _bones_every:
+		actor.moves.advance(_moves_behind)
+		_moves_behind = 0.0
+
+
+## For tests: it does nothing by itself but the move it is in.
+func hold(on := true) -> void:
+	set_process(not on)
+	actor.set_process(on)
+
+
+## Hundreds of them: the farther away, the coarser the steps it moves in, and coarser still where nobody looks. Each step of
+## the bones is work for the processor and, to bend the skin, for the graphics chip. Far away it has no shadow either.
+func _pace_itself() -> void:
+	if Engine.get_process_frames() != _seen_in:
+		_seen_in = Engine.get_process_frames()
+		_camera = get_viewport().get_camera_3d()
+	if _camera == null:
+		return
+	var here := global_position
+	var d := _camera.global_position.distance_to(here)
+	if d < 8.0:
+		_every = 0.0
+		_bones_every = 0.0
+	elif not _camera.is_position_in_frustum(here + Vector3.UP):
+		_every = 0.0 if d < 14.0 else 0.10 if d < 40.0 else 0.2
+		_bones_every = 0.25 if d < 40.0 else 0.5
+	else:
+		_every = 0.0 if d < 25.0 else 0.03 if d < 50.0 else 0.06
+		_bones_every = 0.0 if d < 14.0 else 0.04 if d < 25.0 else 0.07 if d < 50.0 else 0.12 if d < 90.0 else 0.2
+	if d < SHADOW:
+		var now := Time.get_ticks_msec()
+		if now > _look_up:
+			_look_up = now + 700 + randi() % 600
+			var q := PhysicsRayQueryParameters3D.create(here + Vector3.UP * 1.9, here + Vector3.UP * 30.0, 1)
+			q.hit_back_faces = true
+			_roofed = not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var shaded := not _roofed and d < (SHADOW if _shaded else SHADOW - 3.0)
+	if shaded != _shaded:
+		_shaded = shaded
+		actor.cast_shadows(shaded)
+
+
+func _act_on(delta: float) -> void:
+	if not _met:
+		_met = true
+		if pockets != null:
+			pockets.stick(self)
 	if dead:
 		_gone += delta
 		if _gone > LIE:
@@ -438,6 +513,8 @@ func react(destroyed: bool) -> void:
 		actor.act("die_back" if back else "die_down" if down or (lying == "front" and _rising < 1.0) else "die")
 		if mind != null:
 			mind.gone()
+		if pockets != null:
+			pockets.fell(self)
 	elif not down and not injuries.can_stand():
 		down = true
 		_act = -1

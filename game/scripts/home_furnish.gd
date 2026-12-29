@@ -129,6 +129,8 @@ static func build(rooms: Array, gone := {}, less := {}, robbed := false) -> Dict
 			_push_in(maker, h.s, ends, one, loose)
 			for n in range(one, maker.containers.size()):
 				maker.containers[n]["room"] = p.place if p.get("place") is String else e.get("use", h.s.role)
+				if e.has("bedroom") or e.has("spare"):
+					maker.containers[n]["whose"] = e.get("bedroom", e.get("spare", ""))
 		for n in range(first, maker.containers.size()):
 			maker.containers[n]["key"] = "%d_%d_%d" % [e.k, h.s.id, n - first]    # the same every time the room is built
 		if maker.sack != null:
@@ -178,6 +180,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
+	if String(e.get("use", "")).begins_with("lb_"):
+		return LibraryFurnish.new()
 	if String(e.get("use", "")).begins_with("mb_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Military.SET:
 		return MilitaryFurnish.new()
 	if String(e.get("use", "")).begins_with("fs_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Firehouse.SET:
@@ -253,6 +257,7 @@ func furnish(e: Dictionary) -> Array:
 		_blocked = s.blocked + s.ways
 		s.reach.is_open(_solids, [], false)
 	_fill(e)
+	_med_kit(e)
 	_all_in_reach()
 	return pieces
 
@@ -275,6 +280,37 @@ func _fill(e: Dictionary) -> void:
 		"garage": _garage(e.get("laundry", false))
 		"shed": _shed()
 		"stair": _hall()
+
+
+## Some rooms have a med kit in plain sight (MedLoot.KITS_IN). With dice of its own, so that all else stays as it was.
+func _med_kit(e: Dictionary) -> void:
+	var how: Array = MedLoot.kit_in(s.role, e.get("use", ""))
+	if how.is_empty():
+		return
+	var keep := rng
+	rng = RandomNumberGenerator.new()
+	rng.seed = hash([e.seed, "med kit"])
+	if rng.randf() < float(how[0]) * MedLoot.more:
+		for group: String in _shuffled(how[1]):
+			if (_kit_on_top() if group == "medkit_top" else _add(group)) >= 0:
+				break
+	rng = keep
+
+
+## A kit on a vanity, a counter or a workbench, beside what is there already. Returns its number, or -1.
+func _kit_on_top() -> int:
+	for n in pieces.size():
+		var p: Dictionary = pieces[n]
+		if p.on >= 0 or p.d.has("up") or p.d.has("pegs") and rng.randf() < 0.3 or float(p.s.z) < 0.4 or float(p.s.y) > 1.0 or float(p.s.y) < 0.6 or not (p.d.g as Array).any(func(g): return g in ["vanity", "workbench", "toolchest"]):
+			continue
+		# At one end: the sink is in the middle.
+		var o := _on_top(n, "medkit_top", 0.0 if rng.randf() < 0.5 else 1.0)
+		if o >= 0 and p.d.has("sink") and float(p.s.x) < 0.9 + float(pieces[o].s.x) - 0.26:
+			pieces.pop_back()
+			continue
+		if o >= 0:
+			return o
+	return -1
 
 
 ## Take away what makes a part of the room impossible to reach.

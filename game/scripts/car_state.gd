@@ -4,7 +4,7 @@ extends RefCounted
 ## what lies in it, and how all that shows and drives. The rules of the mechanics are here too: tools, skill, chances.
 
 ## Every part a car can have. item: what it is once it is out ("" = it can't be taken out), at: where one has to stand,
-## tools, level of the mechanics skill it takes, secs, first: what must be out of the way before.
+## tools: what they have to do, see CarTools.NEEDS, level of the mechanics skill it takes, secs, first: what must be out of the way before.
 const PARTS := {
 	"engine": {"n": "Engine", "item": "", "at": "front", "tools": ["wrench"], "level": 1, "secs": 12.0},
 	"battery": {"n": "Battery", "item": "battery", "at": "front", "tools": ["screwdriver"], "level": 0, "secs": 5.0},
@@ -50,7 +50,7 @@ const HARDER := [0, 1, 1]                    ## levels more for heavy-duty and s
 ## How well a part was made: 0, 1 or 2. The same for all three classes of cars, and for good: wear changes how much of a part is
 ## left, never what it is. Numbers against a part from the factory.
 enum { CHEAP, FACTORY, PREMIUM }
-const QUALITY := ["cheap", "factory", "premium"]
+const QUALITY := ["cheap", "mid grade", "quality"]        ## one, two and three stars, see Stars
 const TINTS := [Color(0.72, 0.58, 0.46), Color(0.70, 0.78, 0.85), Color(0.95, 0.76, 0.30)]
 const WEARS := [1.7, 1.0, 0.55]              ## how fast it wears
 const TOUGH := [1.4, 1.0, 0.65]              ## what a crash does to it
@@ -72,6 +72,7 @@ const WEAR_BRAKE := 0.0022                   ## brakes, a meter with the foot on
 const TAPED := ["hood", "trunk", "door_fl", "door_fr", "door_rl", "door_rr", "muffler", "gas_tank"]
 const TAPE := 12.0                           ## what a strip of duct tape mends, up to TAPE_BEST
 const TAPE_BEST := 50.0
+const PLUGGED_BEST := 55.0                   ## percent of a flat tire that was mended
 const SIPHON := 0.15                         ## gallons a second
 const START := 0.02                          ## what one try takes out of the battery
 
@@ -179,7 +180,17 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 		c.dents[rng.randi() % 4] = 1.0
 	CarLoot.fill(c, how, rng)
 	GunLoot.in_car(c, how)
+	c.stars()
 	return c
+
+
+## What lies in it gets its stars.
+func stars() -> void:
+	Stars.give(trunk, id + "/trunk", 0.5 if kind in CarCatalog.FLEET else 0.0)
+	Stars.give(glove, id + "/glove")
+	for e: Dictionary in load:
+		if e.has("it"):
+			Stars.grade(e.it, id + "/load %s" % e.it.id)
 
 
 ## How well each of its parts was made. (With luck of its own, so that all the rest stays as it always was.)
@@ -411,7 +422,7 @@ static func says(part: String, q: int) -> String:
 	return "Takes more before it breaks." if good_ else "Breaks sooner in a crash."
 
 
-## What is worth taking off it, for whoever only walks by: "4 tires 91%, battery 88%". Premium parts with some life in them.
+## What is worth taking off it, for whoever only walks by: "4 tires 91%, battery 88%". Quality parts with some life in them.
 func finds() -> String:
 	var by := {}
 	for p: String in parts:
@@ -494,12 +505,13 @@ static func chance(level: int, needed: int) -> float:
 	return clampf(0.75 + 0.12 * (level - needed), 0.10, 0.98)
 
 
-## Can this part be worked on? "" for yes, or what is in the way. out: to take it off (or else to put one in).
-func in_the_way(part: String, out: bool, carry: Carry) -> String:
+## Can this part be worked on? "" for yes, or what is in the way. out: to take it off (or else to put one in). have: the things at hand,
+## with the tools among them (CarTools).
+func in_the_way(part: String, out: bool, have: Array) -> String:
 	var p := rule(part)
-	for t: String in p.tools:
-		if not carry.has(t):
-			return "You need a %s." % String(Items.ALL[t].n).to_lower()
+	var why := CarTools.why_not(p.tools, have)
+	if why != "":
+		return why
 	if p.has("first") and has(p.first):
 		return "Take off the %s first." % String(PARTS[p.first].n).to_lower().replace("driver's window", "window").replace("passenger's window", "window")
 	if part.begins_with("win_") and not out and not has("door_" + part.right(2)):
@@ -544,9 +556,16 @@ func put_in(part: String, it: Dictionary) -> void:
 		charge = it.get("charge", 0.5)
 
 
+## A plug in the hole and air in the tire. Good enough to drive on, never as good as another tire.
+func plug(part: String, level: int) -> void:
+	parts[part] = minf(randf_range(24.0, 32.0) + level * 3.0, PLUGGED_BEST)
+	touched = true
+
+
 ## Mends the engine with spare parts. Returns how much better it got.
-func mend_engine(level: int) -> float:
-	var more := minf(randf_range(2.0, 4.0) + level * 0.6, 100.0 - good("engine"))
+## good: how good the spare part is, 1 for mid grade.
+func mend_engine(level: int, good_ := 1.0) -> float:
+	var more := minf((randf_range(2.0, 4.0) + level * 0.6) * good_, 100.0 - good("engine"))
 	parts.engine = good("engine") + more
 	touched = true
 	return more

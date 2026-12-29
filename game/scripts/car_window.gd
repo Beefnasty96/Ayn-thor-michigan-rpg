@@ -2,10 +2,14 @@ class_name CarWindow
 extends PanelContainer
 ## The mechanics window: every part of a car with how well it was made and how much of it is left, a picture of the car from
 ## above in the same colors, and what can be done to the picked part, with which tools and how likely that works out.
+## Tools count that somebody carries, that lie in the trunk, or on the ground beside the car (CarTools).
 ##   D-pad or stick   pick a part      A / E   take it off, or put one in      Y / F   swap it, or the other thing
+##   X                mend a flat tire
 ##   L1 R1 / Q Tab    which of the parts at hand goes in                       B / Esc   close
 
 const ROWS := 16
+## What is done with tools, and whether something comes off or goes on: see CarTools.plan().
+const WAYS := {"off": "off", "on": "on", "swap": "both", "mend": "on", "salvage": "off", "oil": "off"}
 const GROUPS := [["Engine bay", ["engine", "battery", "hood", "head_l", "head_r", "windshield"]],
 	["Left side", ["door_fl", "win_fl", "door_rl", "win_rl", "tire_fl", "brake_fl", "susp_fl", "tire_rl", "brake_rl", "susp_rl"]],
 	["Right side", ["door_fr", "win_fr", "door_rr", "win_rr", "tire_fr", "brake_fr", "susp_fr", "tire_rr", "brake_rr", "susp_rr"]],
@@ -24,6 +28,7 @@ var _what: Label
 var _made: Label
 var _says: Label
 var _needs: Label
+var _with: Label                     ## the tools at hand
 var _act: Label
 var _hint: Label
 var _stick := Vector2i.ZERO
@@ -63,6 +68,9 @@ func _ready() -> void:
 	_needs = CarMenu.label(right, 22, Color(0.75, 0.73, 0.68))
 	_needs.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_needs.custom_minimum_size.x = 560
+	_with = CarMenu.label(right, 20, Color(0.62, 0.74, 0.60))
+	_with.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_with.custom_minimum_size.x = 560
 	_act = CarMenu.label(right, 24, CarMenu.NOTE)
 	_act.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_act.custom_minimum_size.x = 560
@@ -91,8 +99,22 @@ func part() -> String:
 
 # ------------------------------------------------------------------ what can be done
 
-## The two things that can be done to the picked part: [{"id", "text", "why": what is in the way or "", "level", "secs"}, ...]
+## What can be done to the picked part, two things, with a flat tire three: [{"id", "text", "why": what is in the way or "", "level", "secs",
+## "plan": what the tools at hand do for it, "odds": how likely it works out}, ...]
 func acts() -> Array:
+	var have := tools()
+	var out := _acts(have)
+	for a: Dictionary in out:
+		if a.id in WAYS:
+			a["plan"] = CarTools.plan(part(), car.state.rule(part()).tools, WAYS[a.id], have)
+			a.secs = float(a.secs) * float(a.plan.time)
+			a["odds"] = CarTools.chance(menu.level(), a.level, a.plan.odds)
+		else:
+			a["odds"] = CarState.chance(menu.level(), a.level)
+	return out
+
+
+func _acts(have: Array) -> Array:
 	var p := part()
 	var s: CarState = car.state
 	var rule: Dictionary = car.state.rule(p)
@@ -101,7 +123,7 @@ func acts() -> Array:
 	var out := []
 	if p == "engine":
 		var spare := carry.count("engine_parts")
-		var why := s.in_the_way(p, true, carry)
+		var why := s.in_the_way(p, true, have)
 		if s.locked and s.has("hood"):
 			why = "The hood opens from inside, and the car is locked."
 		out.append({"id": "mend", "text": "Mend it with a spare part (you have %d)" % spare, "level": need, "secs": 4.0,
@@ -112,7 +134,7 @@ func acts() -> Array:
 		return out
 	if p == "oil":
 		out.append({"id": "oil", "text": "Change the oil (a quart)", "level": 0, "secs": rule.secs, "sure": true,
-			"why": s.in_the_way(p, true, carry) if s.in_the_way(p, true, carry) != "" else "It is clean." if s.good(p) >= 95.0 else "You need a quart of motor oil." if _oil().is_empty() else ""})
+			"why": s.in_the_way(p, true, have) if s.in_the_way(p, true, have) != "" else "It is clean." if s.good(p) >= 95.0 else "You need a quart of motor oil." if _oil().is_empty() else ""})
 		return out
 	if p == "hull":
 		var wet: bool = car.afloat > 0.3
@@ -122,19 +144,22 @@ func acts() -> Array:
 			"why": "Duct tape makes it no better than it is." if s.good(p) >= CarState.TAPE_BEST else "You need duct tape." if not carry.has("duct_tape") else ""})
 		return out
 	if s.has(p):
-		out.append({"id": "off", "text": "Take it off" if p.begins_with("tire") or p.begins_with("door") or p in ["hood", "trunk"] else "Take it out", "level": need, "secs": rule.secs, "why": s.in_the_way(p, true, carry)})
+		out.append({"id": "off", "text": "Take it off" if p.begins_with("tire") or p.begins_with("door") or p in ["hood", "trunk"] else "Take it out", "level": need, "secs": rule.secs, "why": s.in_the_way(p, true, have)})
 		var it := chosen(p)
 		if not it.is_empty() and (not p in CarState.TAPED or CarState.worth(it.get("cond", 100.0), CarState.made_of(it)) > CarState.worth(s.good(p), s.made(p))):
-			out.append({"id": "swap", "text": "Swap it", "new": it, "level": need, "secs": float(rule.secs) * 1.7, "why": s.in_the_way(p, true, carry)})
+			out.append({"id": "swap", "text": "Swap it", "new": it, "level": need, "secs": float(rule.secs) * 1.7, "why": s.in_the_way(p, true, have)})
 		elif not p in CarState.TAPED:
 			out.append({"id": "swap", "text": "Swap it for another", "level": need, "secs": 0.0, "why": "You have no other %s at hand." % _item_name(p)})
 		else:
 			out.append({"id": "tape", "text": "Patch it with duct tape", "level": 0, "secs": 4.0,
 				"why": "Duct tape makes it no better than it is." if s.good(p) >= CarState.TAPE_BEST else "You need duct tape." if not carry.has("duct_tape") else ""})
+		if p.begins_with("tire") and s.good(p) <= 0.0:
+			out.append({"id": "plug", "text": "Plug the hole and pump it up", "level": 0, "secs": 9.0, "sure": true,
+				"why": "You need a tire plug kit." if CarTools.best("tire_plugs", have) == "" else "You need a tire pump." if CarTools.best("tire_pump", have) == "" else ""})
 	else:
 		var it := chosen(p)
 		out.append({"id": "on", "text": "Put it in" if not it.is_empty() else "Put one in", "new": it, "level": need, "secs": rule.secs,
-			"why": "You have no %s that fits." % _item_name(p) if it.is_empty() else s.in_the_way(p, false, carry)})
+			"why": "You have no %s that fits." % _item_name(p) if it.is_empty() else s.in_the_way(p, false, have)})
 	return out
 
 
@@ -181,6 +206,45 @@ func chosen(p: String) -> Dictionary:
 	return {} if all.is_empty() else all[posmod(which, all.size())]
 
 
+## Everything tools may be in: what the player carries, the trunk, the ground beside the car, and the bags and boxes there.
+func tools() -> Array:
+	return Items.all_in(_lists().reduce(func(all, l): return all + l, []))
+
+
+## Uses up one of a thing that stacks, wherever it is.
+func _use_up(id: String) -> bool:
+	if menu.carry.use(id):
+		return true
+	for list: Array in [] if car.state.locked else [car.state.trunk]:
+		if Items.use(list, id) or Items.all_in(list).any(func(it): return it.has("holds") and Items.use(it.holds, id)):
+			return true
+	for e: Array in _beside():
+		var it: Dictionary = e[0].it
+		if it.id == id:
+			if int(it.get("n", 1)) > 1:
+				it.n = int(it.n) - 1
+			else:
+				menu.searcher.stash.laid.take(e[0])
+			return true
+		if it.has("holds") and Items.use(it.holds, id):
+			return true
+	return false
+
+
+## A tool was used, wherever it is. What breaks is gone.
+func _wear(it: Dictionary) -> void:
+	if it.is_empty() or menu.carry.every().any(func(o): return is_same(o, it)):
+		menu.carry.wear_tool(it)
+	elif Stars.use(it):
+		if not _take_from_lists(it):
+			for o: Dictionary in tools():        # in a tool case in the trunk or on the ground
+				if o.has("holds"):
+					for k in range(o.holds.size() - 1, -1, -1):
+						if is_same(o.holds[k], it):
+							o.holds.remove_at(k)
+		menu.say("Your %s broke." % Items.low(Items.title(it)))
+
+
 func _lists() -> Array:
 	var lists := [menu.carry.list]
 	if not car.state.locked:
@@ -224,19 +288,23 @@ func act(n: int) -> void:
 	var s: CarState = car.state
 	var c := car
 	var level := menu.level()
-	var odds := CarState.chance(level, a.level)
+	var odds: float = a.odds
 	var name_: String = car.state.called(p)
 	if n == 0 or a.id == "salvage":
 		menu.player.exert(float(a.secs) * 0.6, float(a.secs) * 0.5, float(a.secs) * 0.3)
 	var points := 8.0 + 5.0 * float(a.level)
 	var new := chosen(p) if a.id in ["swap", "on"] else {}
+	# (Good tools make it quicker, and less goes wrong with them: that is in a.secs and a.odds already, see CarTools.plan().)
+	var used: Array = a.plan.items if a.has("plan") else [CarTools.pick("tire_pump", tools())] if a.id == "plug" else []
 	menu.labor(name_, float(a.secs) * lerpf(1.0, 0.55, level / 10.0), func():
+		for it: Dictionary in used:
+			_wear(it)
 		var good := randf() < odds
 		match a.id:
 			"mend":
-				menu.carry.use("engine_parts")
+				var spare := menu.carry.use_best("engine_parts")
 				if good:
-					var more := s.mend_engine(level)
+					var more := s.mend_engine(level, Stars.GOOD[maxi(spare, 0)])
 					menu.say("The engine is %d%% better." % roundi(more))
 					menu.learn(3.0 + a.level)
 				else:
@@ -258,17 +326,22 @@ func act(n: int) -> void:
 				menu.say("Fresh oil.")
 				menu.learn(menu._worth(s, "oil", 10.0) + 2.0)
 			"patch":
-				menu.carry.use("hull_patch")
+				var kit := menu.carry.use_best("hull_patch")
 				if good:
-					s.parts[p] = minf(s.good(p) + BoatState.PATCH, 100.0)
+					s.parts[p] = minf(s.good(p) + BoatState.PATCH * float(Stars.GOOD[maxi(kit, 0)]), 100.0)
 					menu.say("The hull is tighter now.")
 				else:
 					menu.say("The patch doesn't hold.")
 				s.touched = true
 				menu.learn(4.0 if good else 1.0)
+			"plug":
+				if _use_up("tire_plugs"):
+					s.plug(p, level)
+					menu.say("It holds air again. %d%% left of it." % roundi(s.good(p)))
+					menu.learn(menu._worth(s, "plug " + p, 8.0))
 			"tape":
-				menu.carry.use("duct_tape")
-				s.parts[p] = minf(s.good(p) + CarState.TAPE, CarState.TAPE_BEST)
+				var tape := menu.carry.use_best("duct_tape")
+				s.parts[p] = minf(s.good(p) + CarState.TAPE * float(Stars.GOOD[maxi(tape, 0)]), CarState.TAPE_BEST)
 				s.touched = true
 				menu.learn(1.0)
 			"off":
@@ -361,8 +434,8 @@ func paint() -> void:
 		var v: float = s.parts[order[i]]
 		var q := s.made(order[i])
 		var made := CarMenu.label(row, 24, CarMenu.PICKED if on else CarState.TINTS[q])
-		made.text = String(CarState.QUALITY[q]).capitalize() if v >= 0.0 else ""
-		made.custom_minimum_size.x = 118
+		made.text = Stars.SIGNS[q] if v >= 0.0 else ""
+		made.custom_minimum_size.x = 84
 		if v >= 0.0:
 			row.add_child(_gauge(v, on))
 		var how := CarMenu.label(row, 24, CarMenu.PICKED if on else CarState.color_of(v))
@@ -374,21 +447,23 @@ func paint() -> void:
 	var rule: Dictionary = car.state.rule(p)
 	var its := s.made(p)
 	_what.text = rule.n
-	_made.text = "Missing" if not s.has(p) else "%s quality, %s" % [String(CarState.QUALITY[its]).capitalize(), left(s.good(p))]
+	_made.text = "Missing" if not s.has(p) else "%s %s, %s" % [Stars.SIGNS[its], Stars.NAMES[its], left(s.good(p))]
 	_made.add_theme_color_override("font_color", CarState.TINTS[its] if s.has(p) else CarState.color_of(-1.0))
 	_says.text = s.tells(p) if s.has(p) else ""
 	var need := s.level_for(p)
-	_needs.text = "Needs: %s.%s" % ["no tools" if rule.tools.is_empty() else ", ".join(rule.tools.map(func(t): return String(Items.ALL[t].n).to_lower())),
+	_needs.text = "Needs: %s.%s" % ["no tools" if rule.tools.is_empty() else ", ".join(rule.tools.map(CarTools.called)),
 		"" if need == 0 else "   Best from level %d." % need]
 	var lines := []
 	var pad := EntryMenu._pad()
 	var list := acts()
+	_with.text = _tools_say(list)
+	_with.visible = _with.text != ""
 	for n in list.size():
 		var a: Dictionary = list[n]
-		var button: String = [["A", "Y"], ["E", "F"]][0 if pad else 1][n]
-		lines.append("%s   %s%s" % [button, a.text, "   (%d%% chance)" % roundi(CarState.chance(menu.level(), a.level) * 100.0) if a.why == "" and a.id != "tape" and not a.has("sure") else ""])
+		var button: String = [["A", "Y", "X"], ["E", "F", "X"]][0 if pad else 1][n]
+		lines.append("%s   %s%s" % [button, a.text, "   (%d%% chance)" % roundi(float(a.odds) * 100.0) if a.why == "" and a.id != "tape" and not a.has("sure") else ""])
 		if not (a.get("new", {}) as Dictionary).is_empty():
-			lines.append("      %s, %s" % [Items.title(a.new), left(a.new.get("cond", 100.0))])
+			lines.append("      %s %s, %s" % [Stars.sign(a.new), Items.title(a.new), left(a.new.get("cond", 100.0))])
 		if a.why != "":
 			lines.append("      " + String(a.why))
 	var some := at_hand(p).size() if rule.item != "" else 0
@@ -397,6 +472,23 @@ func paint() -> void:
 	_act.text = "\n".join(lines)
 	_hint.text = "%s   Close" % ("B" if pad else "Esc")
 	_top.queue_redraw()
+
+
+## Which tools at hand are used for the picked part and what they do for it, and which others would help.
+func _tools_say(list: Array) -> String:
+	for a: Dictionary in list:
+		if not a.has("plan"):
+			continue
+		var plan: Dictionary = a.plan
+		var out := []
+		if not (plan.with as Array).is_empty():
+			var does := CarTools.says(plan)
+			out.append("With: %s%s." % [", ".join(plan.with.map(CarTools.called)), "" if does == "" else "  (%s)" % does])
+		if not (plan.wants as Array).is_empty():
+			var more: Array = plan.wants
+			out.append("Would help: %s%s." % [", ".join(more.slice(0, 4).map(CarTools.called)), " and more" if more.size() > 4 else ""])
+		return "\n".join(out)
+	return ""
 
 
 ## How much of a part is left, as a bar.
@@ -488,7 +580,7 @@ func _legend() -> void:
 	var font := _top.get_theme_default_font()
 	var x := 8.0
 	var y := size_.y - 8.0
-	for e: Array in [["worn", CarState.color_of(8.0), true], ["good", CarState.color_of(95.0), true], ["premium", CarState.TINTS[2], false], ["cheap", Color(0.42, 0.28, 0.18), false]]:
+	for e: Array in [["worn", CarState.color_of(8.0), true], ["good", CarState.color_of(95.0), true], ["quality", CarState.TINTS[2], false], ["cheap", Color(0.42, 0.28, 0.18), false]]:
 		_top.draw_rect(Rect2(x, y - 15.0, 16, 16), e[1], e[2], -1.0 if e[2] else 3.0)
 		_top.draw_string(font, Vector2(x + 24.0, y), e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.73, 0.68))
 		x += 54.0 + font.get_string_size(e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
@@ -557,6 +649,8 @@ func hear(event: InputEvent) -> void:
 		menu.close()
 	elif event.is_action_pressed("menu_other"):
 		act(1)
+	elif event.is_action_pressed("menu_any") and acts().size() > 2:
+		act(2)                               # (X does what A does, unless there is a third thing)
 	elif event.is_action_pressed("page_after"):
 		_other(1)
 	elif event.is_action_pressed("page_before"):

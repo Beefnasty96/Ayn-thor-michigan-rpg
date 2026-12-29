@@ -36,7 +36,7 @@ class Steps extends Control:
 
 func setup(survivor: Survivor) -> void:
 	_survivor = survivor
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", 4)
 	var group := ""
 	for id: String in Skills.LIST:
 		var s: Dictionary = Skills.LIST[id]
@@ -49,8 +49,8 @@ func setup(survivor: Survivor) -> void:
 		var style := CharacterScreen.box(Color.TRANSPARENT)
 		style.content_margin_left = 16
 		style.content_margin_right = 16
-		style.content_margin_top = 4
-		style.content_margin_bottom = 4
+		style.content_margin_top = 1
+		style.content_margin_bottom = 1
 		line.add_theme_stylebox_override("panel", style)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 20)

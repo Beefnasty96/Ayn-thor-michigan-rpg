@@ -301,6 +301,18 @@ static func tube(gun: Dictionary) -> bool:
 	return ALL[gun.id].mag == "tube" and not has_part(gun, "box")
 
 
+static var popped := Stars.MID      ## how good the round was that came out of a magazine last
+
+
+## The next round goes from the magazine into the chamber. ("cq": how good it is, if it isn't mid grade.)
+static func feed(gun: Dictionary) -> void:
+	popped = Stars.MID
+	gun["chamber"] = pop(gun.mag)
+	gun.erase("cq")
+	if popped != Stars.MID:
+		gun["cq"] = popped
+
+
 ## The next round out of a magazine, or "".
 static func pop(mag: Dictionary) -> String:
 	var rows: Array = mag.get("in", [])
@@ -310,21 +322,23 @@ static func pop(mag: Dictionary) -> String:
 		return ""
 	rows[-1][1] = int(rows[-1][1]) - 1
 	var id: String = rows[-1][0]
+	popped = int(rows[-1][2]) if rows[-1].size() > 2 else Stars.MID
 	if rows[-1][1] <= 0:
 		rows.pop_back()
 	return id
 
 
-static func push(mag: Dictionary, load_: String, n := 1) -> void:
+## q: how good these rounds are (Stars). A row of a magazine is [load, how many], and [load, how many, q] if they aren't mid grade.
+static func push(mag: Dictionary, load_: String, n := 1, q := Stars.MID) -> void:
 	if n <= 0:
 		return
 	if not mag.has("in"):
 		mag["in"] = []
 	var rows: Array = mag.in
-	if not rows.is_empty() and rows[-1][0] == load_:
+	if not rows.is_empty() and rows[-1][0] == load_ and (int(rows[-1][2]) if rows[-1].size() > 2 else Stars.MID) == q:
 		rows[-1][1] = int(rows[-1][1]) + n
 	else:
-		rows.append([load_, n])
+		rows.append([load_, n] if q == Stars.MID else [load_, n, q])
 
 
 static func full_mag(id: String, load_: String, n := -1) -> Dictionary:
@@ -456,15 +470,20 @@ static func why_not(gun: Dictionary, id: String) -> String:
 	return ""
 
 
-## Puts it on without asking. Returns the ids of what came off for it.
-static func put_part(gun: Dictionary, id: String) -> Array:
+## Puts it on without asking. Returns the ids of what came off for it, how good those are is in came_off. q: how good the new one is.
+static func put_part(gun: Dictionary, id: String, q := Stars.MID) -> Array:
 	var slot: String = PARTS[id].slot
 	if why_not(gun, id) != "":
 		return [id]
 	var off := []
+	came_off = {}
 	if part(gun, slot) != "":
 		off.append(part(gun, slot))
+		came_off[part(gun, slot)] = part_q(gun, slot)
 	gun.parts[slot] = id
+	if not gun.has("pq"):
+		gun["pq"] = {}
+	gun.pq[slot] = q
 	off.append_array(_loose(gun))
 	return off
 
@@ -475,7 +494,9 @@ static func can_take_off(gun: Dictionary, slot: String) -> bool:
 
 static func take_part(gun: Dictionary, slot: String) -> Array:
 	var id := part(gun, slot)
+	came_off = {id: part_q(gun, slot)}
 	gun.parts.erase(slot)
+	(gun.get("pq", {}) as Dictionary).erase(slot)
 	return [id] if id != "" else []
 
 
@@ -485,9 +506,52 @@ static func _loose(gun: Dictionary) -> Array:
 	for slot: String in ["muzzle", "under", "side"]:
 		var id := part(gun, slot)
 		if id != "" and why_not(gun, id) != "":
+			came_off[id] = part_q(gun, slot)
 			gun.parts.erase(slot)
+			(gun.get("pq", {}) as Dictionary).erase(slot)
 			off.append(id)
 	return off
+
+
+# ------------------------------------------------------------------ how well it is made (Stars)
+
+static var came_off := {}           ## id of a part -> how good it is, of what put_part() or take_part() took off last
+const TIGHT := [1.30, 1.0, 0.78]     ## how far a barrel and sights of each quality scatter
+const SOFT := [1.07, 1.0, 0.93]      ## how hard it kicks with such a stock, grip and muzzle
+const QUICK := [0.94, 1.0, 1.06]     ## how fast it comes up
+const LOAD_TIGHT := [1.20, 1.0, 0.88]
+const JAMS := [0.030, 0.007, 0.0015]          ## chance with each shot that the next round doesn't get into the chamber ...
+const JAMS_WORN := 7.0               ## ... so many times as often once the gun is worn out
+const DUDS := [0.020, 0.004, 0.0008]          ## rounds that don't go off
+const FEEDS := [1.6, 1.0, 0.7]       ## magazines
+
+
+## How good a part of a gun is: as good as the gun, if nobody changed it.
+static func part_q(gun: Dictionary, slot: String) -> int:
+	return clampi(int((gun.get("pq", {}) as Dictionary).get(slot, Stars.of(gun))), 0, 2)
+
+
+## One of three numbers for how well those parts of a gun are made, the mean of them. Without such parts it is that of the gun.
+static func made(gun: Dictionary, slots: Array, three: Array) -> float:
+	var sum := 0.0
+	var n := 0
+	for slot: String in slots:
+		if part(gun, slot) != "":
+			sum += float(three[part_q(gun, slot)])
+			n += 1
+	return sum / n if n > 0 else Stars.by(gun, three)
+
+
+## Chance that the next round doesn't feed. Pumps and bolts are worked by hand: they never do that.
+static func jam_chance(gun: Dictionary) -> float:
+	if by_hand(gun):
+		return 0.0
+	var worn := 1.0 - Stars.cond(gun) / 100.0
+	return Stars.by(gun, JAMS) * float(DUDS[clampi(int(gun.get("cq", 1)), 0, 2)] * 20.0 + 0.92) * Stars.by(gun.get("mag", {}), FEEDS) * (1.0 + JAMS_WORN * worn * worn)
+
+
+static func dud_chance(gun: Dictionary) -> float:
+	return DUDS[clampi(int(gun.get("cq", 1)), 0, 2)]
 
 
 # ------------------------------------------------------------------ for menus
@@ -544,17 +608,17 @@ static func numbers(gun: Dictionary) -> Dictionary:
 ## How hard it kicks: radians a second the muzzle goes up. A pistol in two hands turns more easily than a stock at the shoulder.
 static func kick(gun: Dictionary, load_: String) -> float:
 	var kg := weight(gun) * 0.4536 + 0.6
-	return impulse(load_, inches(gun)) / kg * (2.95 if not long(gun) else 1.35) * factor(gun, "kick")
+	return impulse(load_, inches(gun)) / kg * (2.95 if not long(gun) else 1.35) * factor(gun, "kick") * made(gun, ["stock", "grip", "muzzle"], SOFT)
 
 
 static func moa(gun: Dictionary, load_: String) -> float:
-	return float(ALL[gun.id].moa) * factor(gun, "spread") * float(LOADS[load_].get("tight", 1.0))
+	return float(ALL[gun.id].moa) * factor(gun, "spread") * float(LOADS[load_].get("tight", 1.0)) * made(gun, ["barrel", "sights"], TIGHT) * float(LOAD_TIGHT[clampi(int(gun.get("cq", 1)), 0, 2)]) / Stars.fit(gun)
 
 
 ## How fast it comes up: 1.0 is the 1911.
 static func handling(gun: Dictionary) -> float:
 	var heavy := weight(gun)
-	return factor(gun, "aim") * (1.0 / (1.0 + maxf(heavy - 2.8, 0.0) * 0.055)) * (0.92 if long(gun) else 1.0)
+	return factor(gun, "aim") * (1.0 / (1.0 + maxf(heavy - 2.8, 0.0) * 0.055)) * (0.92 if long(gun) else 1.0) * made(gun, (gun.get("parts", {}) as Dictionary).keys(), QUICK)
 
 
 static func loud(gun: Dictionary) -> float:

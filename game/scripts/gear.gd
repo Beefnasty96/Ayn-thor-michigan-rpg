@@ -94,6 +94,14 @@ const ALL := {
 	"machete": {"n": "Machete", "lb": 1.6, "lay": true, "look": ["gear", "machete"]},
 	"combat_knife": {"n": "Combat knife", "lb": 0.9, "lay": true, "look": ["gear", "combat_knife"]},
 	"bayonet": {"n": "Bayonet", "lb": 1.0, "lay": true, "look": ["gear", "bayonet"]},
+	"folding_knife": {"n": "Folding knife", "lb": 0.3, "look": ["gear", "folding_knife"]},
+	"bushcraft_knife": {"n": "Bushcraft knife", "lb": 0.5, "lay": true, "look": ["gear", "bushcraft_knife"]},
+	"skinning_knife": {"n": "Skinning knife", "lb": 0.4, "lay": true, "look": ["gear", "skinning_knife"]},
+	"fillet_knife": {"n": "Fillet knife", "lb": 0.3, "lay": true, "look": ["gear", "fillet_knife"]},
+	"boot_knife": {"n": "Boot knife", "lb": 0.3, "lay": true, "look": ["gear", "boot_knife"]},
+	"tanto_knife": {"n": "Tactical tanto", "lb": 0.6, "lay": true, "look": ["gear", "tanto_knife"]},
+	"trench_knife": {"n": "Trench knife", "lb": 1.1, "lay": true, "look": ["gear", "trench_knife"]},
+	"karambit": {"n": "Karambit", "lb": 0.4, "lay": true, "look": ["gear", "karambit"]},
 	"survival_knife": {"n": "Survival knife", "lb": 0.8, "lay": true, "look": ["gear", "survival_knife"]},
 	"multitool": {"n": "Multitool", "lb": 0.6, "look": ["gear", "multitool"]},
 	"tomahawk": {"n": "Tomahawk", "lb": 1.5, "lay": true, "look": ["gear", "tomahawk"]},
@@ -152,13 +160,14 @@ const HIDDEN := 7.0                  ## meters: zombies this close wake somebody
 const LIGHTS := {
 	"propane_lantern": [13.0, 2.6, Color(1.0, 0.88, 0.66), 0.20, 0.0], "led_lantern": [11.0, 2.1, Color(0.92, 0.96, 1.0), 0.13, 0.0], "storm_lantern": [8.0, 1.5, Color(1.0, 0.70, 0.36), 0.15, 0.0],
 	"candle_lantern": [5.0, 0.9, Color(1.0, 0.66, 0.32), 0.08, 0.0], "lantern": [11.0, 2.1, Color(1.0, 0.84, 0.58), 0.18, 0.0], "headlamp": [5.0, 1.0, Color(0.92, 0.96, 1.0), 0.05, 0.0],
+	"lighter": [3.4, 0.55, Color(1.0, 0.68, 0.34), 0.08, 0.0], "zappo_lighter": [3.8, 0.65, Color(1.0, 0.66, 0.32), 0.06, 0.0], "torch_lighter": [3.0, 0.5, Color(0.45, 0.62, 1.0), 0.08, 0.0],
 	"angle_light": [5.0, 1.0, Color(1.0, 0.93, 0.80), 0.18, 0.0], "glow_stick": [4.5, 0.8, Color(0.35, 1.0, 0.30), 0.04, 28800.0],
 }
 const GLOWS := [Color(0.35, 1.0, 0.30), Color(1.0, 0.55, 0.12), Color(0.25, 0.65, 1.0), Color(1.0, 0.22, 0.18)]      ## a glow stick's, by its "v"
 const TORCHES := ["flashlight", "angle_light", "headlamp"]     ## with one of these the button for the flashlight works
 const DIGS := ["shovel", "folding_shovel"]                     ## ... and with one of these the shovel does
 
-const KNIVES := ["combat_knife", "bayonet", "survival_knife", "multitool", "machete"]
+const KNIVES := ["combat_knife", "bayonet", "survival_knife", "multitool", "machete", "folding_knife", "bushcraft_knife", "skinning_knife", "fillet_knife", "boot_knife", "tanto_knife", "trench_knife", "karambit"]
 
 
 static func has(id: String) -> bool:
@@ -184,28 +193,49 @@ static func packs_into(design: Dictionary) -> String:
 ## A packed thing as it stands there: an item like those Stash.take_piece() makes. name_: under which Stash knows it.
 static func set_up(it: Dictionary, name_: String) -> Dictionary:
 	var d := FurnitureCatalog.design(design_of(it.id))
-	return {"id": d.id, "f": name_, "inside": 0.0, "made": {"d": d.id, "s": Vector3(d.w[0], d.h[0], d.d[0]), "l": {"title": "", "own": true, "v": int(it.get("v", 0))}, "r": int(it.get("v", 0))}}
+	return {"id": d.id, "f": name_, "inside": 0.0, "made": {"d": d.id, "s": Vector3(d.w[0], d.h[0], d.d[0]), "l": {"title": "", "own": true, "v": int(it.get("v", 0))}, "r": int(it.get("v", 0))}}.merged(_made(it))
 
 
 ## ... and packed again.
 static func packed(piece: Dictionary) -> Dictionary:
 	var id := packs_into(FurnitureCatalog.design(piece.made.d))
-	return {} if id == "" else Items.make(id, {"v": int(piece.made.l.get("v", piece.made.r)) % 8})
+	return {} if id == "" else Items.make(id, {"v": int(piece.made.l.get("v", piece.made.r)) % 8}.merged(_made(piece)))
+
+
+## How good and how worn it is, which stays with it.
+static func _made(it: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in ["q", "cond"]:
+		if it.has(k):
+			out[k] = it[k]
+	return out
+
+
+## A piece of furniture that is packed gear, as the thing it is packed into: for asking Stars.
+static func as_packed(piece: Dictionary) -> Dictionary:
+	return {"id": packs_into(FurnitureCatalog.design(piece.made.d))}.merged(_made(piece))
 
 
 # ------------------------------------------------------------------ sleep
 
+const BEDS := [0.88, 1.0, 1.10]      ## a real bed of each quality
+const SOFTER := [0.88, 1.0, 1.12]    ## ... and what one sleeps in and on outdoors
+const HIDES := [1.25, 1.0, 0.8]      ## how close zombies come to a tent before they notice
+
+
 ## How good a bed it is: 0 to 1, where 1 is a real one. design: what one lies on. near: ids of the things at hand, set up or carried.
-static func comfort(design: Dictionary, near: Array) -> float:
+## made: how good what they lie on is (Stars), and by the id of a thing near the best one of its kind, if it isn't mid grade and like new.
+static func comfort(design: Dictionary, near: Array, made := {}) -> float:
 	if not String(design.k).begins_with("cg_") and String(design.id) != "mb_cot":
-		return 1.0
+		return Stars.by(made.get("bed", {}), BEDS)
 	var below := 0.0
 	var over := 0.0
 	var pillow := 0.0
 	for id: String in near + [packs_into(design)]:
 		if not SLEEP.has(id):
 			continue
-		var much := float(SLEEP[id][0])
+		var one: Dictionary = made.get(id, {})
+		var much := float(SLEEP[id][0]) * (Stars.by(one, SOFTER) * Stars.fit(one) if not one.is_empty() else 1.0)
 		if id == "camp_pillow":
 			pillow = much
 		elif id in COVERS:
@@ -233,6 +263,9 @@ static func light(it: Dictionary) -> Array:
 	if not LIGHTS.has(id) or burnt(it):
 		return []
 	var l: Array = (LIGHTS[id] as Array).slice(0, 4)
+	var good := Stars.by(it, Stars.GOOD) * (Stars.fit({"id": id, "cond": _left(it)}) if Stars.wears(id) else 1.0)
+	l[0] = float(l[0]) * lerpf(1.0, good, 0.6)
+	l[1] = float(l[1]) * good
 	if id == "glow_stick":
 		l[2] = GLOWS[int(it.get("v", 0)) % GLOWS.size()]
 	return l
@@ -240,11 +273,26 @@ static func light(it: Dictionary) -> Array:
 
 ## Is it used up? A glow stick lasts eight hours.
 static func burnt(it: Dictionary) -> bool:
-	return it.has("shines") and LIGHTS.has(it.id) and float(LIGHTS[it.id][4]) > 0.0 and Foods.clock - float(it.shines) > float(LIGHTS[it.id][4])
+	if Lighters.has(it.id):
+		return it.has("shines") and Lighters.empty(it)
+	return it.has("shines") and LIGHTS.has(it.id) and float(LIGHTS[it.id][4]) > 0.0 and Foods.clock - float(it.shines) > float(LIGHTS[it.id][4]) * Stars.by(it, GLOWS_ON)
+
+
+const GLOWS_ON := [0.7, 1.0, 1.3]
+
+
+## How good a lamp still is that has been on since "shines", 100 to 0: it only wears while it is on, and that is written down when it is
+## switched off.
+static func _left(it: Dictionary) -> float:
+	if Stars.still or not it.has("shines") or not Stars.wears(it.id):
+		return Stars.cond(it)
+	return maxf(Stars.cond(it) - 100.0 / Stars.lasts(it.id) * float(Stars.WEARS[Stars.of(it)]) * maxf(Foods.clock - float(it.shines), 0.0) / 3600.0, 0.0)
 
 
 ## On or off. Says why not, or "".
 static func switch(it: Dictionary) -> String:
+	if Lighters.has(it.id):
+		return Lighters.switch(it)
 	if burnt(it):
 		return "It is used up."
 	if ALL.has(it.id):
@@ -254,6 +302,8 @@ static func switch(it: Dictionary) -> String:
 		return ""
 	if float(LIGHTS[it.id][4]) > 0.0:
 		return "It glows until it is used up."
+	if Stars.wears(it.id) and _left(it) < Stars.cond(it):
+		it["cond"] = _left(it)
 	it.erase("shines")
 	return ""
 
@@ -263,6 +313,8 @@ static func switch(it: Dictionary) -> String:
 ## One line about it for the lists, or "".
 static func about(it: Dictionary) -> String:
 	var id: String = it.id
+	if Lighters.has(id) or id == Lighters.FLUID:
+		return Lighters.about(it)
 	var out := []
 	if SLEEP.has(id):
 		if SLEEP[id][1] != null:
@@ -275,23 +327,26 @@ static func about(it: Dictionary) -> String:
 	if id in ["tarp", "camo_net", "canopy"]:
 		out.append("A roof between poles")
 	if STOPS.has(id):
-		out.append("Stops %d %% of bites and scratches to chest and belly" % int(STOPS[id]))
+		out.append("Stops %d %% of bites and scratches to chest and belly" % mini(roundi(STOPS[id] * Stars.by(it, [0.85, 1.0, 1.08]) * Stars.fit(it)), 97))
 	if PADDED.has(id):
 		out.append(PADDED[id])
 	if ItemKinds.PACKS.has(id) or WAIST.has(id) or (CHEST.has(id) and Items.cap(id) > 0.0):
-		var less := float(ItemKinds.PACKS.get(id, WAIST.get(id, CHEST.get(id, 0.0))))
+		var less := Items.less_of(it)
 		out.append("Worn, what is in it weighs %d %% less" % roundi(less * 100.0))
 	if LIGHTS.has(id) and float(LIGHTS[id][4]) > 0.0:
-		out.append("Glows for 8 hours")
+		out.append("Glows for %d hours" % roundi(8.0 * Stars.by(it, GLOWS_ON)))
 	return "" if out.is_empty() else ".  ".join(out) + "."
 
 
-const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a pocket", "machete": "Opens cans, too", "combat_knife": "Opens cans, too", "bayonet": "Opens cans, too", "survival_knife": "Opens cans, too",
+const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a pocket", "machete": "Opens cans, too", "combat_knife": "Opens cans, too", "bayonet": "Opens cans, too", "survival_knife": "Opens cans, too", "folding_knife": "Opens cans, too", "bushcraft_knife": "Opens cans, too", "skinning_knife": "Opens cans, too", "fillet_knife": "Opens cans, too",
+	"boot_knife": "Opens cans, too", "tanto_knife": "Opens cans, too", "trench_knife": "Opens cans, too", "karambit": "Opens cans, too",
 	"multitool": "Opens cans, too", "headlamp": "Works like the flashlight", "angle_light": "Works like the flashlight", "fire_steel": "Lights a campfire"}
 
 
 ## The word for what the button does with it in the lists, or "". id: also of a piece of furniture.
 static func does(it: Dictionary) -> String:
+	if Lighters.has(it.id):
+		return Lighters.does(it, [])
 	if lights(it.id):
 		return "Switch it off" if it.has("shines") else "Crack it" if it.id == "glow_stick" else "Light it" if it.id in ["storm_lantern", "candle_lantern", "propane_lantern"] else "Switch it on"
 	return String(SETS.get(it.id, ""))

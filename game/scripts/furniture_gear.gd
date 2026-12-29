@@ -42,4 +42,10 @@ const DESIGNS := [
 	{"id": "cg_rack", "n": "rack of camping gear", "k": "cg_rack", "g": ["gp_tent", "wj_dept"], "w": [2.20, 2.60], "h": [2.05, 2.05], "d": [0.70, 0.74], "lb": 220, "plain": true},
 	{"id": "cg_surplus", "n": "army surplus rack", "k": "cg_surplus", "g": ["gp_tent", "cg_surplus"], "w": [2.00, 2.50], "h": [2.05, 2.05], "d": [0.62, 0.66], "lb": 220, "plain": true},
 	{"id": "cg_heap", "n": "camping gear", "k": "cg_heap", "g": ["garagefloor", "attic", "cl_box"], "w": [1.75, 1.95], "h": [0.72, 0.72], "d": [0.70, 0.75], "plain": true, "rare": 0.35, "round": true, "shade": true},
+	# ---- med kits (Medicine, MedLoot.KITS_IN): one stands, lies or hangs there, a thing to take or to look into
+	{"id": "mk_floor", "n": "med kit", "k": "mk_kit", "kits": ["med_kit", "med_kit", "trauma_bag"], "g": ["medkit_floor"], "w": [0.42, 0.42], "h": [0.32, 0.32], "d": [0.26, 0.26], "plain": true, "bump": false},
+	{"id": "mk_floor_soft", "n": "first aid kit", "k": "mk_kit", "kits": ["first_aid_kit"], "g": ["medkit_floor"], "w": [0.28, 0.28], "h": [0.20, 0.20], "d": [0.14, 0.14], "plain": true, "bump": false},
+	{"id": "mk_top", "n": "first aid kit", "k": "mk_kit", "kits": ["first_aid_kit", "first_aid_kit", "car_med_kit"], "g": ["medkit_top"], "w": [0.26, 0.26], "h": [0.20, 0.20], "d": [0.12, 0.12], "plain": true, "on": true, "bump": false},
+	{"id": "mk_top_big", "n": "med kit", "k": "mk_kit", "kits": ["med_kit"], "g": ["medkit_top"], "w": [0.38, 0.38], "h": [0.27, 0.27], "d": [0.22, 0.22], "plain": true, "on": true, "bump": false, "rare": 0.6},
+	{"id": "mk_wall", "n": "med kit on the wall", "k": "mk_kit", "kits": ["wall_med_kit"], "g": ["medkit_wall"], "w": [0.32, 0.32], "h": [0.28, 0.28], "d": [0.12, 0.12], "hang": 1.35, "plain": true, "bump": false},
 ]

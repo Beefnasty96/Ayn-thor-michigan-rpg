@@ -96,11 +96,13 @@ func carried() -> bool:
 func load() -> Array:
 	match kind:
 		FURNITURE:
+			if c.has("body"):
+				return []                # nobody weighs that
 			return [Items.weight_of(items()), float(c.lb)]
 		BAG:
-			return [Items.weight_of(items()), Items.cap(bag.id)]
+			return [Items.weight_of(items()), Items.cap_of(bag)]
 		THING:
-			return [Items.weight_of(items()), Items.cap(thing.id)]
+			return [Items.weight_of(items()), Items.cap_of(stash.seen(thing, house))]
 		CARRY:
 			return [stash.carry.weight(), stash.carry.limit()]
 	return []
@@ -146,6 +148,8 @@ func why_not(it: Dictionary, from: ItemPlace) -> String:
 			if stash.carry.player.vehicle != null:
 				return "Get out first."
 		FURNITURE:
+			if c.has("body"):
+				return "You don't put anything back in there."
 			if Items.weight_of(items()) + Items.weight(it) > float(c.lb) + 0.01:
 				return "There is no room for it in here."
 		BAG:
@@ -153,7 +157,7 @@ func why_not(it: Dictionary, from: ItemPlace) -> String:
 		THING:
 			if from.kind == AROUND and from._found.any(func(e): return is_same(e[0], it) and e[2] == house and e[1].key == thing.key):
 				return "It can't go into itself."
-			return Items.no_room({"id": thing.id, "holds": items()}, it)
+			return Items.no_room({"id": thing.id, "q": Stars.of(stash.seen(thing, house)), "holds": items()}, it)
 	return ""
 
 
@@ -162,6 +166,9 @@ func give(it: Dictionary) -> Dictionary:
 	match kind:
 		FURNITURE:
 			_strike(items(), it)
+			it.erase("stuck")
+			if c.has("body"):
+				stash.pockets.took(it)
 			stash.changed(c)
 		BAG:
 			_strike(items(), it)
@@ -188,6 +195,8 @@ static func _strike(list: Array, it: Dictionary) -> void:
 
 ## Puts something here: ask why_not() first.
 func add(it: Dictionary) -> void:
+	if kind in [FURNITURE, BAG, THING]:
+		Lighters.put_out(it)
 	match kind:
 		AROUND:
 			stash.put_down(it, stash.carry.player.global_position)

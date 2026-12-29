@@ -148,6 +148,9 @@ func offers(t: Dictionary) -> Array:
 		if t.inside:
 			list.append(["unlock", "Unlock door"] if locked else ["lock", "Lock door"])
 			note = "Locked. It opens from this side." if locked else ""
+		elif _has_key(t.key):
+			list.append(["unlock", "Unlock door"] if locked else ["lock", "Lock door"])
+			note = "You have the key."
 		elif locked and openings.is_tried(t.key, t.n):
 			note = "You need a key, or another way in."
 		return [list, note]
@@ -232,6 +235,10 @@ func pick(id: String) -> void:
 	close()
 	match id:
 		"open_door":
+			if not t.inside and openings.is_locked(t.key, t.n) and not openings.is_sealed(t.key, t.n) and _has_key(t.key):
+				openings.set_locked(t.key, t.n, false)
+				bullets.noise("latch", _door_middle(t), -8.0)
+				say("The key fits.")
 			if openings.try_door(t.key, t.n, t.inside):
 				bullets.forget_marks(_door_middle(t), 1.4)
 				bullets.noise("door", _door_middle(t), -6.0)
@@ -269,7 +276,7 @@ func pick(id: String) -> void:
 		"break":
 			# With the axe if it is in the hands, or else with whatever is, or an elbow.
 			var swung: bool = player.axe != null and player.axe.out and player.axe.swing("axe_swing")
-			var bare := not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out)
+			var bare := not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out or player.pickaxe.out)
 			_do("", 0.5 if swung else 0.2, func():
 				bullets.smash(t, t.hit, player.camera.global_basis.z * -3.0)
 				if bare:
@@ -279,6 +286,11 @@ func pick(id: String) -> void:
 			_do("Clearing the glass", CLEAR_TIME, func(): openings.set_state(t, Openings.CLEARED))
 		"climb":
 			_climb(t, way)
+
+
+## Is there a key to this building among what they carry?
+func _has_key(key: String) -> bool:
+	return searcher.stash != null and searcher.stash.carry.door_key(key)
 
 
 func _has_pry_bar() -> bool:
@@ -296,9 +308,10 @@ func _pry(t: Dictionary) -> void:
 	var at := _door_middle(t)
 	var health := player.health.health()
 	bullets.noise("pry", at, -2.0)
-	_do("Prying the %s   %d %%   %s   Let go" % ["padlock off" if openings.has_padlock(t.key, t.n) else "shutter open", int(openings.pried.get("%s:%d" % [t.key, t.n], 0)) * 100 / openings.steps(t.key, t.n), "B" if _pad() else "Esc"], PRY_TIME / player.able.work_rate(), func():
+	_do("Prying the %s   %d %%   %s   Let go" % ["padlock off" if openings.has_padlock(t.key, t.n) else "shutter open", int(openings.pried.get("%s:%d" % [t.key, t.n], 0)) * 100 / openings.steps(t.key, t.n), "B" if _pad() else "Esc"], PRY_TIME / player.pry_bar.pace(), func():
 		if _stopped or player.health.dead:
 			return
+		player.pry_bar._wear(0.25)
 		player.exert(7.0, 40.0, 25.0)
 		player.strain(3.0, {"upper_arm_r": 1.0, "upper_arm_l": 0.8, "forearm_r": 0.6, "forearm_l": 0.5})
 		get_tree().call_group("ears", "hear", at, 0.45)

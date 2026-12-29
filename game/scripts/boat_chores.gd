@@ -28,7 +28,7 @@ func _boat(b: MotorBoat) -> Array:
 			list.append(["engine", "Pull the starter cord" if s.info().get("pull", false) else "Start the engine"])
 		else:
 			note = "You have no key. %s" % ("It may be somewhere in the house." if s.key_at == "house" else "Look in the compartments.")
-			list.append(["hotwire", "Hotwire it   %d%%" % roundi(CarState.chance(menu.level(), CarMenu.HOTWIRE_LEVEL) * 100.0)])
+			list.append(["hotwire", "Hotwire it   %d%%" % roundi(menu.wire_chance() * 100.0)])
 	elif b.can_board():
 		list.append(["in", "Take the wheel" if s.info().has("wheel") else "Take the tiller"])
 		if not b.aboard(p.global_position):

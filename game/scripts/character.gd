@@ -24,6 +24,7 @@ var cuts := []                       ## where limbs were cut off, see LimbCut
 var _hips := 1.0
 var bulk := 0.0                      ## how thin (to -1) or heavy (to 1.6) the player's body is against the model
 var outfit := {}                     ## what it wears, see Wardrobe
+var theme := ""                      ## what a zombie was up to when it happened, as its clothes tell (Wardrobe.random_theme)
 var worn := 0.0                      ## how torn and dirty that is, 0 to 1
 var look := ""                       ## the same for all that look the same
 var _seed := 0
@@ -43,6 +44,7 @@ static func create(which: String, clothes = null) -> Character:
 	elif c.is_zombie():
 		var next := Wardrobe.next_look(which)
 		c.wear(next.outfit, next.worn, next.seed)
+		c.theme = next.theme
 	else:
 		c.wear(Wardrobe.START[which])
 	return c
@@ -225,19 +227,44 @@ func body_mesh() -> MeshInstance3D:
 
 ## Bullet holes, as the shader wants them. From the first one on, this body has a material of its own.
 func show_wounds(wounds: Array[Vector4]) -> void:
-	var g := body_mesh()
-	if _own == null:
-		_own = g.get_surface_override_material(0).duplicate()
-		g.set_surface_override_material(0, _own)
+	_be_own()
 	var all := wounds.duplicate()
 	all.resize(12)
 	_own.set_shader_parameter("wounds", PackedVector4Array(all))
 	_own.set_shader_parameter("wound_count", wounds.size())
 
 
+func _be_own() -> void:
+	if _own == null:
+		var g := body_mesh()
+		_own = g.get_surface_override_material(0).duplicate()
+		g.set_surface_override_material(0, _own)
+
+
+## Dirt, blood, holes and patches on its clothes: what ClothesCare.look() says.
+func show_care(how: Array) -> void:
+	_be_own()
+	_own.set_shader_parameter("care", how[0])
+	_own.set_shader_parameter("rip_count", how[1].size())
+	if how[1].is_empty():
+		return
+	var at: PackedVector4Array = how[1].duplicate()
+	var what: PackedVector4Array = how[2].duplicate()
+	at.resize(ClothesCare.MOST_MARKS)
+	what.resize(ClothesCare.MOST_MARKS)
+	_own.set_shader_parameter("rips", at)
+	_own.set_shader_parameter("rip_what", what)
+	_own.set_shader_parameter("patch_color", PackedVector4Array(Sewing.CLOTH.values().map(func(c): return Vector4(c.rgb.r, c.rgb.g, c.rgb.b, 1.0))))
+
+
 ## Does it have any, or had it?
 func marked() -> bool:
 	return _own != null
+
+
+func cast_shadows(on: bool) -> void:
+	for g: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## What the player sees of their own body in first person: the arms alone, always in front of the world.

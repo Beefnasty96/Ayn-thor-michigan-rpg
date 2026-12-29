@@ -52,7 +52,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
-  weapons/        the guns with all their parts, the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
+  weapons/        the guns with all their parts, the 1911 pistol, the fire axe, the shovel, the pry bar and the pickaxe, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
@@ -103,7 +103,11 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | ... put the picked thing on your back or your belt, or take it off | R3 | F |
+| ... with clothes, towels or a comforter picked: cut them up into cloth (scissors or a knife) | R3 | F |
+| ... with painkillers, antibiotics or sleeping pills picked: take one | R3 | F |
 | ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
+| ... with a book, magazine, comic or newspaper picked: read it / put it away | R3 / B | F / Esc |
+| ... with a paper map picked: unfold it, to look at and write on | R3 / B | F / Esc |
 | Cook on the stove or fire you look at, light a bundle of firewood, use a generator | B | R |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
 | The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
@@ -116,7 +120,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Get on / off the ATV | X | E |
 | Bring the ATV to you | D-pad up | G |
 | Menu of the car you stand at: get in, trunk, mechanics, gas, lock | X | E |
-| In the mechanics window: take off or put in / swap for a better one or duct tape / another one you have | A or X / Y / L1 and R1 | E / F / Q and Tab |
+| In the mechanics window: take off or put in / swap for a better one or duct tape / another one you have / plug a flat tire | A / Y / L1 and R1 / X | E / F / Q and Tab / X |
 | Fill the gas can at a pump | X | E |
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
@@ -131,6 +135,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | On the guns page: which part of the gun / another part / do it (take it in hand, empty the magazine) | D-pad up, down / left, right / A | arrows / arrows / E |
 | On the performance page: copy a report of what each frame is spent on (with the readout on) | Y | C |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
+| ... wash and sew the piece that is picked: choose / do it / back | A, then D-pad up, down / A / B | E, then arrows / E / Esc |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
 | Take all zombies away, or bring those who live here back | hold D-pad up | hold G |
@@ -141,7 +146,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Zoom of a scope, while aiming | D-pad up / down | G / H |
 | Shove a zombie away; stomp on one that lies in front of you | L1 (RT too with empty hands) | Q (left click) |
 | See the zombies' bones and what is damaged | hold D-pad left | X |
-| Each gun you carry / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
+| Each gun you carry / fire axe / shovel / pry bar / pickaxe / empty hands | D-pad right | 1 |
 | Flashlight on / off (on foot; the light on a gun in your hands, if it has one) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
 | Climb out of a hole you dug | A at its side | Space |
@@ -272,17 +277,37 @@ drive up to a pump or fill a gas can there. Gas can be siphoned out of any other
 tank, hood, trunk lid, doors, glass and lights. The mechanics window shows what is wrong, which tools and what skill a part
 takes and how likely it is to work out. A failed try damages the part. Parts fit standard, heavy-duty or sports cars. Worn
 parts show and are felt: less power, long braking, a pull to one side, a loud muffler, dark lights. Crashes and bullets
-break what they hit. Tools and parts lie in trunks, garages, basements, workshops and gas stations.
+break what they hit. Parts lie in trunks, garages, basements, workshops and gas stations.
 
 ![The mechanics window](docs/screenshots/cars/mechanics.jpg)
 
-**Cheap, factory or premium.** Every part is one of three qualities, and the window shows which, next to how much of it is
-left. Better ones last longer (a premium tire three times as long as a cheap one), take more in a crash, and are felt:
+**Tools** (`car_tools.gd`). A job names a screwdriver, a wrench, a lug wrench or a jack, and everything that can do for one does: a
+pocket knife is slow and slips, an adjustable wrench is a little worse, a socket set is faster, an impact wrench the fastest. A floor jack
+beats the jack from the trunk. Other tools aren't needed but help: jack stands, a creeper, spray oil, a rubber mallet, a breaker bar to get
+things off, a torque wrench to put them on, a caliper tool for brakes, a spring compressor for suspensions, a pipe cutter or hacksaw for
+mufflers, suction cups for glass, trim tools, a multimeter, and a code reader for engines. The window says which ones are used, what they
+make of it, and what else would help. They work from your hands, your bags, the trunk of the car and the ground beside it, so a
+33 lb floor jack need not be carried.
+
+* **Flat tires** are mended with a plug kit and a tire pump (up to 55 %), without taking the wheel off.
+* **Dead batteries** start with jumper cables from another car parked close by, or with a jump pack, good for about three times.
+* **Locked cars** open with a slim jim, without noise or broken glass.
+
+They lie where they belong (`tool_loot.gd`): in the toolboxes, benches and carts of mechanics, body shops, dealers and fire stations, in
+garages, sheds, barns and basements, in kitchen drawers now and then, in trunks, work vans, tow trucks, police cars and army trucks, and
+on the shelves of stores and gas stations. The tools on boards and benches of workshops are real ones to take. Places that were picked
+over have fewer.
+
+![A workbench, a cart, a tool chest and a tool board, everything on them can be taken](docs/screenshots/cars/tools_shop.jpg)
+![The new tools](docs/screenshots/cars/tools.jpg)
+
+**One to three stars.** Every part is cheap, mid grade or quality ([as all things are](#one-to-three-stars)), and the window shows which, next to how much of it is
+left. Better ones last longer (a quality tire three times as long as a cheap one), take more in a crash, and are felt:
 engines pull harder, tires grip, brakes bite, mufflers are quieter and zombies hear them from less far, batteries and tanks
-hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one premium part.
+hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one quality part.
 Parts wear with use: tires and suspension by the mile and faster off the road, brakes by braking, engines by running.
 
-**From one car into another.** Walk up to a car and its menu names the premium parts worth taking. Take one off, stand at
+**From one car into another.** Walk up to a car and its menu names the quality parts worth taking. Take one off, stand at
 your own car, and *Swap it* puts it in and hands you the old one in one go. If you have several that fit, the best one
 comes first and L1 / R1 go through the others. The engine's quality counts as well, but engines stay in their cars.
 
@@ -319,7 +344,7 @@ they lie). A new kind is one more entry in the catalog.
 Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and:
 `--cars=1` (getting in, driving, crashing), `--cars=kinds` (speed, brakes and turning of every kind), `--cars=work`
 (mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=parts` (the three qualities, wear, swapping between
-cars, saving), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
+cars, saving), `--tools=rules` and `--tools=1` (`tool_test.gd`: what tools do, where they lie, slim jim, flat tires, jump starts), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
 (zombies at a truck, shut and open), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
 bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
 `godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots
@@ -364,7 +389,7 @@ Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--a
   Old oil eats the engine, a dead water pump cooks it (watch TEMP on the gauges), bad plugs and a bad filter cost power and starts. Sand and rocks wear the pump and the propeller.
   A hull below 45 % leaks; the bilge pump keeps up with a little of that as long as the battery lasts, the rest has to be bailed out.
 * **Repairs** use the mechanics skill and the window of the cars (`car_window.gd`): oil change, plugs, filter, propeller, lower unit, water pump (under the lower unit), battery,
-  bilge pump, light, hull patches out of the water and tape anywhere. Parts come cheap, factory and premium, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
+  bilge pump, light, hull patches out of the water and tape anywhere. Parts have one to three stars, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
 * **Trailers** (`trailer.gd`, `boat_chores.gd`): small, medium and pontoon. Back a car up to one, choose "Hitch" and drive. Pickups and other big ones pull all of them, small cars and the ATV
   only light ones. Backing up, the stick says where the trailer's tail goes and the car steers for that. At the shore, back in until the end of the trailer is under water, then
   "Let the boat into the water"; to get it out, bring the boat close behind the trailer and choose "Get it on the trailer".
@@ -494,8 +519,9 @@ level); its days are minutes of play here.
   hand, thigh, lower leg and foot. Nine kinds of wounds: scratch, laceration, deep wound, bite, glass in the wound, bullet wound, burn, broken bone, bruise.
   They bleed, hurt, get infected and heal in 7 minutes (scratch) to 80 (broken bone with a splint).
 * **Treating them one by one** on the health page (START): take out glass or a bullet, clean and disinfect, stitch, put on a clean bandage, splint;
-  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. All of it is endless until
-  there are things to find.
+  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. Stitches need a needle and thread or a suture pack
+  (see [Dirt, holes, washing and sewing](#dirt-holes-washing-and-sewing)); for the rest there are
+  [med kits](#med-kits-and-medical-supplies).
 * **Every wound starts out dirty**, and what is dirty gets infected: about half of the cuts within 12 minutes, also under a bandage that went on without cleaning.
   Cleaned first and then bandaged none do, as long as the bandage is changed when it is dirty. An infection hurts, keeps the wound from healing and
   after about 10 minutes gets into the blood: sick, feverish, up to 45 % of the health gone. Cleaning stops it early, later it takes antibiotics as well.
@@ -508,7 +534,7 @@ level); its days are minutes of play here.
 * **The illness:** 7 % of scratches, 25 % of lacerations and every bite carry it. The first signs come after about 40 minutes, the end after 2 to 3 hours. There is
   no cure. Whoever dies with it gets up again, in the same clothes.
 * **Breath:** sprinting, fighting, digging, climbing, paddling and swimming use it up, standing still brings it back. Somebody new sprints for a minute.
-* **Ten skills**, 0 to 10: strength, fitness, sprinting, nimble, axe, long blunt, aiming, reloading, first aid, mechanics (for the cars to come). One gets better at a thing by doing it.
+* **Twelve skills**, 0 to 10: strength, fitness, sprinting, nimble, axe, long blunt, aiming, reloading, first aid, mechanics, cooking, sewing. One gets better at a thing by doing it.
 * **Dying** ends that survivor: A begins with a new one nearby, with skills from the start. Health, breath and skills are kept when the game closes (`user://survivor.json`).
 
 For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player.exert(breath, strength, fitness)`, `player.skills.gain("mechanics", 4.0)`,
@@ -516,6 +542,46 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 **Check:** `--headless --fixed-fps 60 -- --health=1` (the rules many times over, then the game with the Thor's buttons), `--health=rules` (only the rules),
 `--health=walk --at=LON,LAT` (does running about there hurt?); pictures with `--health=views --shot=out.png`.
+
+## Med kits and medical supplies
+
+![Med kits](docs/screenshots/medicine/1_kits.jpg)
+![Supplies](docs/screenshots/medicine/2_supplies.jpg)
+![A kit on a bathroom wall](docs/screenshots/medicine/3_on_a_wall.jpg)
+![What is in it](docs/screenshots/medicine/4_inside.jpg)
+![Treating a wound out of it](docs/screenshots/medicine/5_treating.jpg)
+
+* **Med kits are containers.** Look into one where it stands or hangs, or take it along: everything on the health page works straight out of it. Seven kinds: hard med kit,
+  steel kit on a wall, first aid kit, car first aid kit, ambulance trauma bag, army pouch and combat medic bag.
+* **Where:** in plain sight in bathrooms, garages, kitchens and closets (about three homes in ten have one), break rooms, workshops, body shops, fire stations, bases and
+  school nurses' offices; in about one car in seven; and in cabinets. Supplies also lie loose in medicine cabinets, nightstands, hospitals and shops.
+* **What is in them:** bandages, antiseptic wipes, splints, painkillers, sleeping pills, gauze, trauma dressings, tweezers, disinfectant, sutures, antibiotics. Most kits were opened before.
+* **Treating uses them up.** The health page shows what a treatment takes, or what is missing. Without a bandage there is always a strip of your shirt, which is
+  dirty; a bottle of water rinses a wound a little; a splint comes back when it is taken off. A new survivor has none of it.
+* **Sleeping pills** let you sleep up to 7 hours even if you aren't tired. For half an hour you walk slower and shake more, and something has to come within 13 feet to wake you.
+
+**Code.** `medicine.gd` (what each thing is, what a treatment takes), `med_loot.gd` (what is in kits, cabinets and cars, which rooms have a kit), models `_g_*` in `gear_maker.gd`,
+designs `mk_*` in `furniture_gear.gd`. Automated checks: `--headless --fixed-fps 60 -- --radius=0 --far=0 --med=rules` or `--med=1`; pictures `--med=sheet` and `--med=views` with `--shot=out.png`.
+
+## One to three stars
+
+![Stars in the lists](docs/screenshots/stars/1_lists.jpg)
+![What the picked thing is like](docs/screenshots/stars/3_things.jpg)
+![Looking at a thing](docs/screenshots/stars/5_prompt.jpg)
+
+Every item of every kind has one star (cheap), two (mid grade) or three (quality). They show in all lists, on what you look at, on guns and each of their parts, on parts of cars and on clothes.
+
+* **Better ones are rarer.** Of a hundred things about 55 are cheap, 33 mid grade and 12 quality. Bases, bunkers, police and fire stations, gun shops, safes and lockers have more good things,
+  All-Mart and gas stations fewer. What you start with and what you make has two stars, or those of what it was made of.
+* **Better ones work better.** Axes hit harder, shovels dig more, pry bars and tools for cars are quicker, guns shoot tighter, kick less and seldom jam, packs hold more and carry better, vests stop more, lamps
+  are brighter, beds and tents give better sleep, pots heat faster and burn less, generators are quieter and use less gas, food keeps longer, bandages stay clean longer, seams hold better.
+* **Better ones last longer.** Things wear out with use: a cheap one 1.7 times as fast as a mid grade one, a quality one about half as fast. The lists show how much is left. Under 40 % a thing gets worse, down to half
+  of what it did. Can openers, knives, scissors, needles, tweezers and small tools for cars break in the end. Axes, guns, packs, lamps and tents don't.
+* **Guns jam.** Now and then the next round doesn't get into the chamber, or doesn't go off: reload clears it. Cheap and worn guns, cheap magazines and cheap ammo do it far more often.
+* Things that are only nice to look at show their stars, but do nothing with them.
+
+**Code.** `stars.gd` (`Stars`: what it is, how well it works, how fast it wears, who gets what), item fields `q` and `cond`; containers and loose things get theirs in `stash.gd`, cars in `car_state.gd`. The two signs are a font of our own
+(`tools/star_font.py`). Automated checks: `--headless --fixed-fps 60 -- --radius=0 --far=0 --stars=rules` or `--stars=1`; pictures `--stars=views --shot=out.png`.
 
 ## Performance settings
 
@@ -550,6 +616,10 @@ frame rate back, the most expensive parts of the game, draw calls, memory, and t
 a probe behind every child of the main scene and measures the time between them, so new parts of the game show up by themselves. Y on
 the page copies the last minute as text. Check: `--headless -- --perf=readout`; picture: `-- --perf=views --set_readout=2 --shot=out.png`.
 
+**What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
+milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,
+so a time budget has to count per frame, not per step. Without `--headless` and with `--shot=out.png` it also counts the triangles by kind.
+
 ## Clothes
 
 ![The menu](docs/screenshots/clothes/1_menu.jpg)
@@ -580,6 +650,40 @@ found in the world.
 Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
 `--clothes=views --count=300 --shot=out.png` for pictures. `--fixed-fps 60 -- --clothes=rack --shot=out.png` shows every shape on a body from the front and the
 back (`--which=cape,robe` only some, `--of=theme` one person of each theme).
+
+## Dirt, holes, washing and sewing
+
+![Clean, dirty, filthy, with holes, patched](docs/screenshots/sewing/on_the_body.jpg)
+![One part of a shirt](docs/screenshots/sewing/patches.jpg)
+![Sewing kits, cloth, thread, needle, sutures](docs/screenshots/sewing/things.jpg)
+
+What the player wears has a state of its own, piece by piece, and it shows on the body. A (E on a keyboard) on a piece on the page Clothes
+opens everything that can be done with it.
+
+* **Dirt and blood.** Clothes are filthy after five to six hours of walking, sooner from sprinting, digging and fighting; shoes and gloves first. Your own wounds
+  and zombies hit close by leave blood. Dirty cloth over an open wound makes the wound dirty.
+* **Washing.** By hand with water you carry (about 64 fl oz a pound); without soap some of it stays. Standing in a lake or river needs no water of your own, and
+  swimming alone rinses out the worst. A washing machine takes 500 watts from a generator within 80 feet and two gallons of water, a dryer 1,800 watts. Wet clothes
+  are heavier and less warm until they are dry, about 12 minutes on the body.
+* **Holes.** Whatever gets through to the skin can tear what is over it: scratches, bites, glass, bullets. Up to three in each part of the body. There the piece
+  protects and warms less, with three not at all.
+* **Sewing** needs a needle and thread. A hole is sewn shut, which leaves a weak seam, or gets a patch. Every part of a piece can also get a patch outside and a lining
+  inside where it is whole. At their best leather stops 14 % more bites and 26 % more scratches, denim 6 and 14, and wool adds R 0.45. Rubber, plastic and such are
+  mended with duct tape.
+* **The skill Sewing** says how much of that a patch is worth, from 55 % to all of it. It also makes seams stronger and the work faster, and saves thread.
+* **Stitches.** A laceration can be stitched on the page Health with a needle and thread or a sterile suture pack; it heals sooner then. Deep wounds need it.
+* **Cloth** comes from cutting up clothes, towels and comforters: R3 (F) in the inventory, with scissors or a knife.
+* **Where things are.** Sewing kits and cookie tins are containers and hold a needle, thread, scissors or cloth, or not all of them. They lie in dressers,
+  nightstands, closets, laundry rooms, attics, campers and trunks, and most of all in sewing cabinets. Suture packs are in hospitals and first aid cabinets.
+
+Clothes and their state are kept in `user://survivor.json`. A new survivor starts in clean, whole clothes. The page Clothes still lets you put on anything for free, and that
+is clean, too.
+
+**Code.** `sewing.gd` has the rules and numbers, `clothes_care.gd` (`player.care`) the state of each piece, `mender.gd` does the work, `care_page.gd` is the menu,
+`sew_loot.gd` says what is where. `character.gdshader` draws dirt, blood, holes and patches (`Character.show_care`).
+
+Automated checks (`sew_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--sew=rules` or `--sew=1`.
+Pictures: `--sew=views [--only=body|arms|menu|sheet]` with `--shot=out.png`, without `--headless`.
 
 ## The pistol
 
@@ -662,7 +766,7 @@ Remington 870 (12 gauge, pump).
 
 ![Fire axe](docs/screenshots/axe/2_swing.jpg)
 
-D-pad right (1 on a keyboard) goes through your guns, then the axe, the shovel, the pry bar and empty hands.
+D-pad right (1 on a keyboard) goes through your guns, then the axe, the shovel, the pry bar, the pickaxe and empty hands.
 
 * **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
 * The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
@@ -680,9 +784,9 @@ D-pad right takes the shovel (`player_shovel.gd`). Hold **RT** to dig where the 
 pit, ahead for a tunnel, along a wall for a trench. **LT** puts the dirt back: fill a hole, pile up a heap, or look down and
 come up out of a pit that is too deep to climb. The HUD counts the shovelfuls you carry.
 
-* **What gives way** (`digs.gd`): dirt, down to 6 m, where solid rock begins. Not roads, sidewalks and parking lots (but you can
-  tunnel under them, 0.8 m down), not wet ground, not the roots of a tree, and not the ground under a house: dig along one and
-  you see its concrete foundation. Grass and flowers are gone where you dug.
+* **What gives way** (`digs.gd`): dirt, down to 6 m, where solid rock begins (the pickaxe goes on, see below). Not roads, sidewalks and parking lots (but you can
+  tunnel under them, 0.8 m down), not wet ground, not the roots of a tree, and not the ground that a house stands on: dig along one and
+  you see its concrete foundation. A quarter of a meter of earth always stays around sewers and bunkers. Grass and flowers are gone where you dug.
 * **Getting around:** a hole up to 2.1 m deep can be climbed out of (A, facing its side). In a low tunnel the player ducks. Zombies
   and the ATV fall into holes and stand on heaps; the ATV drives through a ditch.
 * **Hitting:** a zombie in front of the shovel gets the flat of it instead, 92 joules and blunt: it breaks what is inside.
@@ -693,6 +797,45 @@ come up out of a pit that is too deep to climb. The HUD counts the shovelfuls yo
 * What was dug stays until the game is closed (there are no saves yet).
 * **Check:** `--headless --fixed-fps 60 -- --dig=1` (digs, falls in, climbs out, tunnels, fills, walks into a basement, with the Thor's
   buttons), `--dig=ride` (the ATV) and `--dig=time` (how long a shovelful takes); `-- --dig=views --shot=out.png` and `--dig=shovel [--third=1]` for pictures.
+
+## The pickaxe
+
+![The pickaxe](docs/screenshots/pickaxe/overview.jpg)
+
+You start with one, and there are more in old mines, garages, sheds and army trucks (`player_pickaxe.gd`). It is after the pry bar on D-pad right.
+
+* **RT** strikes where the crosshair is, up to 2.4 m away; a zombie in the way gets it instead. **LT** hits from overhead (205 joules).
+* **It breaks walls** (`breach.gd`): the brick of a sewer takes 3 blows, the concrete of a bunker, a passage or a basement 5, fewer for
+  somebody strong. The hole is as high as a low door and goes down to the floor, with the thickness of the wall to be seen in it. The message
+  says how many blows are left. Behind it is earth, so one can dig from a basement into the sewer, or out of a sewer to anywhere.
+* **From outside too:** dig up to one of them and strike on; the wall behind the last bit of earth breaks the same way. Floors and ceilings as well.
+* **It digs deeper:** through dirt like the shovel, a bit less at a time, and below 6 m through the rock, down to 15 m. Sewers lie at about 9 m.
+* **What it doesn't break:** walls above the ground, walls between two rooms, roads and sidewalks from above (it tunnels 0.45 m under them), the
+  shafts of manholes near the top, and the rock of caves.
+* **It is loud:** a blow on a wall carries about as far as a door that is banged on, one that breaks it twice as far.
+* **How it works:** each hole is a stone with flat sides that is cut out of the wall's mesh and collision (`Breach._cut()`, on a worker thread),
+  with a rim and a back for the wall. `Digs` takes the earth out behind it, and leaves out what would lie inside of the sewer (`Breach.hollow()`).
+  The holes of a tile are kept until the game is closed, so walls that are built again when you come back have them.
+* **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --at=-85.6206,44.7631 --pick=sewer` (or `cellar`, `down` with `--at=-85.6252,44.7654`: from the grass down into a
+  sewer), and `--at=-85.6110,44.7584 --pick=bunker`; `-- --pick=views --only=hands,sewer --shot=out.png` for pictures.
+
+## Caves and old mines
+
+![Caves](docs/screenshots/caves/overview.jpg)
+
+Rarely, there is a cave in the woods: a hump of rock with a dark mouth, in about one of 17 square kilometers of forest in the Lower Peninsula
+and one of 9 in the Upper (`caves.gd`). Nothing marks them. The same ones are there in every game.
+
+* **Three kinds:** dens (one room behind a short way), limestone caves with up to eight rooms, columns, dripstone and pools, and in the Upper
+  Peninsula old mines, with timbers, rails, ore carts and a board that tells people to keep out. The deepest go 14 m down.
+* **Inside:** it gets dark a few steps in, so take the flashlight (R1, L). Someone or something may have lived there. Bats hang from the roofs of the
+  larger ones and fly out when you come close or make noise. Some rooms are worth searching.
+* **How it works:** a cave is planned as ways and rooms with the tile. The rock at the mouth is made with the tile, the rest on worker threads when
+  you come within 110 m (`cave_kit.gd`, `cave_stream.gd`): a distance field on a half meter lattice, drawn with marching cubes in flat pieces. The
+  light (`cave_light.gdshaderinc`) comes from the mouth and fades with the way walked, not through the rock.
+* **Check:** `--headless -- --radius=0 --far=0 --at=-85.62,44.76 --cave=scan --tiles=400` plans and checks the forests around there;
+  `--headless --fixed-fps 60 -- ... --cave=walk [--what=den,cave,mine] [--id=cave_542_471]` walks into every room and out again;
+  `-- --cave=views --shot=DIR` for pictures.
 
 ## Basements
 
@@ -733,7 +876,7 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
   window without clearing the glass cuts you (`EntryMenu.cut_by_glass`), unless your clothes hold; so can breaking one with the bare hand.
 * **Bullets and the axe** break windows too, and bullets fly on through the hole.
 * What was opened, unlocked or broken stays that way until the game is closed (there are no saves yet).
-* **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
+* **Keys** are on the dead ([What zombies have on them](#what-zombies-have-on-them)). With one, its doors open and lock from outside, too.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
   `--headless --fixed-fps 60 -- --entry=garage [--count=8] [--kind=garage]` tries doors for cars from both sides and drives the ATV in.
@@ -1215,7 +1358,7 @@ falls or rolls: it stays where and how you put it.
   one long weapon across your back, and two small ones on your belt. R3 in the inventory (F on a keyboard) puts the picked
   thing on or takes it off; what is worn is at the top of what you carry, and a line says which places are free. A worn pack
   takes a share of the weight off what is in it: a backpack 60 %, a gear bag 65 %, a handbag 30 % (`ItemKinds.PACKS`).
-  Whatever is worn or hangs on you weighs three tenths of its weight. On the back go the fire axe, shovel, pry bar, a bat, a
+  Whatever is worn or hangs on you weighs three tenths of its weight. On the back go the fire axe, shovel, pry bar, pickaxe, a bat, a
   hockey stick, a pool cue and the long guns; on the belt the pistol in its holster, a handgun, hammer, hatchet, knife,
   screwdriver, wrench, baton or flashlight. You start with the axe on your back and the pistol on your belt. Others see it
   all on you, and a weapon that is in your hands is not on your back meanwhile. D-pad right still goes through pistol, axe,
@@ -1242,7 +1385,7 @@ falls or rolls: it stays where and how you put it.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
   saved (`user://things.dat`), and so are the cars you did something to. A new survivor finds the things of the one before
   where they died.
-* **Not yet:** medical supplies in the world aren't the ones the health page uses; barns, tree houses, campgrounds and bunkers keep their old loot.
+* **Not yet:** barns, tree houses, campgrounds and bunkers keep their old loot.
 
 **Code.** `furniture_kit.gd` `thing()` ... `done()` mark what a maker draws in between as one thing; `goods()` in
 `furniture_maker.gd` says which rows of a piece are goods. `item_kinds.gd` (all kinds, and what a row of goods is made of),
@@ -1337,7 +1480,7 @@ hand and taken off again. In a kitchen everything goes five times faster than in
 * **Coalman camp stove**: two burners, burns propane. A 1 lb bottle lasts for 23 minutes of cooking on one burner, the 20 lb tank of a grill for 8 hours.
 * **JetBroil stove**: one burner on a butane can, small and light, and boils a pint of water in 20 seconds. Half a pound of gas lasts for 13 minutes. Only small pots stand on it.
   Both stoves unfold where they are put down, and fold up with their gas when they are taken.
-* **Campfires**: a bundle of firewood on the ground and a lighter, matches or a fire steel, or R3 on firewood in the inventory. A bundle burns for ten minutes. The fire rings of the campgrounds work, too.
+* **Campfires**: a bundle of firewood on the ground and a [lighter](#lighters), matches or a fire steel, or R3 on firewood in the inventory. A bundle burns for ten minutes. The fire rings of the campgrounds work, too.
 * **Kitchen stoves** need electricity, and the only electricity comes from **generators**: small (2,200 watts, 47 lb), middle (5,000 watts, 105 lb),
   big (8,000 watts, 190 lb), and the 12,000 watt ones that stand in bunkers. A generator feeds every stove within 80 feet. A burner of an electric stove
   takes 1,800 watts, its oven 2,800; a gas stove takes next to nothing. Too much on one generator is refused, and when it stops, the stoves go off.
@@ -1351,6 +1494,98 @@ hand and taken off again. In a kitchen everything goes five times faster than in
 
 Automated checks (`cook_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--cook=rules` or `--cook=1`.
 Pictures: `--cook=sheet` or `--cook=views [--only=kitchen|camp]` with `--shot=out.png`, without `--headless`.
+
+## Boredom, sadness and things to read
+
+Survivors get bored and sad, and reading, cooking and a few other things help.
+
+![Front pages](docs/screenshots/books/newspapers.jpg)
+![Skill books](docs/screenshots/books/skill-books.jpg)
+
+* **Boredom** (`mood.gd`) grows from doing nothing: a little bored after 20 minutes, bored to tears after an hour and a half. On the move, in a vehicle or at
+  the stove it takes three times as long. The bored learn up to 30 % less from what they do.
+* **Sadness** comes more slowly, up to three times faster to those who are bored, hungry or badly hurt; wounds add to it at once. From "Sad" on
+  it slows the hands (bandaging, reloading, digging, eating), later the arms get weaker and breath comes back more slowly. It never kills.
+* Both have a sign at the top right and a bar on the page Health. Everybody new starts fresh.
+* **What helps:** reading; cooking a dish (another one does more than the same again); hot meals and sweets; a fight, against boredom; a night's sleep, a little.
+* **570 titles** (`tools/books/*.txt`): 125 hardcovers, 123 paperbacks, 36 picture books, 40 magazines, 139 issues of 32 comic series, 63 old newspapers and 44 skill books, each with a cover and
+  a line about it, and numbers of its own. The lists show them: "Boredom -35, sadness -18". Some are dull, and tearjerkers make you sadder.
+* **Reading** (`book_reader.gd`). R3 (F) on a book in the lists. The world goes on, and who is hurt drops the book. A comic takes a minute and a half, a novel
+  five to ten minutes. The effect comes page by page, and the page is remembered. A second time gives 40 %, after that 15 %.
+* **Where** (`book_loot.gd`): every row of books and magazines in homes, offices, schools and stores, nightstands, children's rooms (comics and picture books),
+  school lockers, basement boxes (now and then a whole comic collection), bunkers and cars. Homes have favorite genres, kitchens have cookbooks,
+  lawyers law books. Public libraries (`library_furnish.gd`) have real shelves now.
+* **Old newspapers.** 63 issues of 16 papers, from the Marquette Mining Churnal to The Detroit Free Dress, each with a front page and its stories. They lie on coffee tables
+  and in recycling bins, desks, waiting rooms, trunks and boxes in the attic, mostly the paper of the town one is in. The issues of the last October tell how it all began.
+* **Skill books** are rare: about 4 in 100 homes have one. Toolboxes and garages may have one about cars, hospitals about first aid, gun stores about shooting, kitchens about
+  cooking, libraries any. Two to four for each of the 11 skills, and four about sewing that wait for that skill: volume 1 for levels 0 to 2, volume 2 for 2 to 5, volume 3 for 5 to 9. Read to the end (7 to 15 minutes, in as
+  many sittings as you like) it raises the skill by one level, once. A volume that is too hard yet can't be read. A new one is one line in `tools/books/skills.txt`,
+  and one for a skill the game doesn't have yet stays out of the world until `Skills.LIST` has it.
+* **A new title** is one line in `tools/books/`. Then run `python3 tools/make_books.py` and `python3 tools/make_weed_textures.py` (the small covers that lie about in the world).
+
+Automated checks (`mood_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--mood=rules`, `--mood=1`, `--mood=maps` or `--mood=library --at=-85.609019,44.758476`.
+Pictures: `--mood=sheet`, `--mood=views` or `--mood=library` with `--shot=out.png`, without `--headless`.
+
+## Paper maps to write on
+
+![A marked map](docs/screenshots/books/map.jpg)
+![Writing on it](docs/screenshots/books/map-writing.jpg)
+
+* **11 maps** (`paper_maps.gd`): the whole state, nine regions, metro Detroit among them, and one of the campgrounds and lighthouses. Made from the same places and roads as the
+  world by `tools/paper_maps.py`. They are in one of five glove boxes, at gas stations, in desks, hotels, libraries and police stations, most often the state or the
+  region one is in. There is no arrow that says where you are.
+* **Writing** (`map_reader.gd`). R3 (F) on a map in the lists unfolds it. With something to write with among your things you can draw, put on signs (cross, circle, check, arrow, house, skull,
+  question mark, star) and write words. Pens (3 colors), pencils, crayons (8), markers (6) and highlighters (3) all look different, and a box or cup of them has all its colors.
+  Only pencil can be rubbed out. What you write stays on that one map, wherever you leave it, and is saved.
+* **Controls.** Left stick moves the hand, right stick the map, LT and RT zoom. A does it (hold it to draw), left and right choose the tool, up and down the pen, X takes back the last mark, B folds it up.
+  Mouse: left button, right button to move, wheel. Touch: one finger draws, two move and zoom.
+
+Automated check: `--mood=maps`. Pictures: `--mood=views --only=map --shot=out.png`.
+
+## Lighters
+
+![Lighters](docs/screenshots/pockets/lighters.jpg)
+
+They light fires (a flick each), and R3 (F on a keyboard) in the lists lights one to see by. The lists say how much is left in it (`lighters.gd`).
+
+| | burns | lights | filled with |
+|---|---|---|---|
+| Disposable lighter | 12 minutes | 60 fires | nothing, it is thrown away |
+| Zappo lighter | 8 minutes | 60 fires | lighter fluid (a can fills it 16 times), or gasoline; goes on burning where it is put down |
+| Torch lighter | 6 minutes | 60 fires | butane, from the canister of a JetBroil stove (40 times) |
+| Box of matches | | 32 fires | |
+
+R3 on an empty one fills it, and so does R3 on the can. New ones hang with the cigarettes in stores; in homes and pockets they are used, and some are empty.
+
+## What zombies have on them
+
+![A knife in the chest](docs/screenshots/pockets/stuck.jpg)
+
+X (E) on a dead zombie shows what is in its pockets (`pockets.gd`): wallet, phone, cigarettes and something to light them with, and what goes with its
+clothes, such as handcuffs, a tape measure or a deer call. Somebody in pajamas or a bathing suit has little. The people of the census have the same things every time.
+
+* **House keys** have the address on them, and the list says how far that is and in which direction. They open and lock that building's doors from outside.
+  Who died at home has the key of that home, who was at work mostly one of a home near by.
+* **Car keys** open and start one certain car: of their household, or one that stands around without a key anywhere else. A key is never in the house and in a pocket at once.
+* **Something sticks out of 1 in 20**: a kitchen knife mostly, else a hunting or combat knife, a cleaver, a screwdriver, a hatchet. One sees it while they still walk, and can take it once they are down.
+* Bodies lie for 10 minutes (it was 45 seconds), at most 40 of them; then the oldest go.
+
+![Searching a body](docs/screenshots/pockets/search.jpg)
+
+Automated checks (`pockets_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--pockets=rules` or `--pockets=1 [--only=bodies|knife|house|car|many]`.
+Pictures: `--pockets=sheet` or `--pockets=views [--only=stuck|body]` with `--shot=out.png`, without `--headless`.
+
+## Knives
+
+![21 knives](docs/screenshots/pockets/knives.jpg)
+
+Every one opens cans and all but the smallest go on the belt. One can't fight with them yet.
+
+* **Kitchen** (chef's, bread, carving, boning, paring, steak knife, cleaver): in kitchen drawers and the knife blocks on worktops, on store shelves with kitchen things.
+* **Camping** (pocket, folding, hunting, bushcraft, skinning, fillet, survival knife, multitool): in tents, campers, camping totes, garages, hunting and sporting goods stores.
+* **Combat** (combat knife, bayonet, tactical tanto, boot knife, trench knife, karambit): in footlockers and lockers of the army, bunkers, surplus and gun stores, now and then with the police.
+
+Some turn up in glove boxes, trucks and pockets. In a loot table `kn_kitchen`, `kn_camping` and `kn_combat` (rows of `ItemKinds.GOODS`) each stand for any knife of that kind.
 
 ## Moving furniture, and a truck as a base
 

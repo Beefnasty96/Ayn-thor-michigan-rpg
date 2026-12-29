@@ -10,6 +10,7 @@ extends RefCounted
 ## Where a piece goes: "arms" and "legs" are guards and warmers over the sleeves and the pants.
 const SLOTS := ["hat", "face", "neck", "under", "top", "outer", "arms", "hands", "bottom", "legs", "feet", "back"]
 const SKIN := 4095                   ## in place of a layer: the body's own picture
+const OWN := 32                      ## added too for clothes with a state of their own (ClothesCare): alpha is their slot then
 const LOOSE := 16                    ## added to the high byte of a layer: this corner hangs free. character.gdshader knows both
 const LOOKS := 40                    ## so many for each kind of zombie; then the first come again, or a new one if there was time to make it
 const STOCK := 3                     ## looks sewn before they are needed, for each kind
@@ -90,14 +91,21 @@ static func pounds(outfit: Dictionary) -> float:
 	return SLOTS.reduce(func(sum, s): return sum + (float(items[outfit[s]].lb) if outfit.has(s) else 0.0), 0.0)
 
 
+## What somebody could have been up to that day: "medical", "farm", "beach" ...
+static func random_theme(kind: String, rng: RandomNumberGenerator) -> String:
+	var c := catalog()
+	var sex := "w" if is_woman(kind) else "m"
+	var names: Array = c.themes.keys().filter(func(t): return c.themes[t].get("sex", sex) == sex)
+	return names[rng.rand_weighted(PackedFloat32Array(names.map(func(t): return float(c.themes[t].weight))))]
+
+
 ## Clothes someone could have had on that day.
 static func random_outfit(kind: String, rng: RandomNumberGenerator, theme := "") -> Dictionary:
 	var c := catalog()
 	var woman := is_woman(kind)
 	var sex := "w" if woman else "m"
 	if theme == "":
-		var names: Array = c.themes.keys().filter(func(t): return c.themes[t].get("sex", sex) == sex)
-		theme = names[rng.rand_weighted(PackedFloat32Array(names.map(func(t): return float(c.themes[t].weight))))]
+		theme = random_theme(kind, rng)
 	var t: Dictionary = c.themes[theme]
 	var out := {}
 	for slot: String in ["top", "bottom", "under", "feet", "outer", "hat", "face", "neck", "hands", "arms", "legs", "back"]:
@@ -230,7 +238,8 @@ static func stock_up(kind: String, now := false) -> void:
 static func _think_up(kind: String) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	return {"outfit": random_outfit(kind, rng), "worn": rng.randf_range(0.35, 1.0), "seed": rng.randi() % 1000}
+	var theme := random_theme(kind, rng)
+	return {"theme": theme, "outfit": random_outfit(kind, rng, theme), "worn": rng.randf_range(0.35, 1.0), "seed": rng.randi() % 1000}
 
 
 ## The clothes' shapes are only unpacked once somebody wears them.
@@ -283,7 +292,7 @@ static func _sew(kind: String, outfit: Dictionary, worn: float, seed_: int) -> A
 		if outfit.has(slot):
 			var i: Dictionary = items[outfit[slot]]
 			var w := worn * rng.randf_range(0.45, 1.0) * (0.35 if slot in ["feet", "hat", "face", "back", "hands", "arms", "legs"] else 1.0)
-			on.append([i.over, i.shape, i.layer, w, bulk if slot == "back" else 0.0])
+			on.append([i.over, i.shape, i.layer, w, bulk if slot == "back" else 0.0, SLOTS.find(slot)])
 	on.sort_custom(func(a, b): return a[0] < b[0])
 	var hat: String = items[outfit.hat].shape if outfit.has("hat") else ""
 	if outfit.has("hair") and c.hair.has(outfit.hair) and not hat in NO_HAIR:
@@ -308,7 +317,11 @@ static func _sew(kind: String, outfit: Dictionary, worn: float, seed_: int) -> A
 		var out: float = on[q][4]
 		var tight := 0.016 if outfit.has("outer") and on[q][1] in BIBS else 0.0      # straps lie flat below a jacket
 		var look := Color((layer & 255) / 255.0, (layer >> 8) / 255.0, on[q][3], fposmod(seed_ * 0.137 + layer * 0.31, 1.0))
-		var free := Color(look.r, ((layer >> 8) + LOOSE) / 255.0, look.b, look.a)
+		var high := layer >> 8
+		if worn <= 0.0 and on[q].size() > 5:
+			high += OWN
+			look = Color(look.r, high / 255.0, 0.0, on[q][5] * 16 / 255.0)
+		var free := Color(look.r, (high + LOOSE) / 255.0, look.b, look.a)
 		var number := PackedInt32Array()
 		number.resize(p.size())
 		number.fill(-1)

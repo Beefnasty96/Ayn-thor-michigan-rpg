@@ -239,6 +239,24 @@ func _show(can: bool, delta: float) -> void:
 
 
 ## The edge arrives. It goes where the crosshair is, or to whatever is nearest to that in the way of the swing.
+## Which things these hands hold: the best of them that the player carries.
+func _ids() -> Array:
+	return ["fire_axe"]
+
+
+## How well it works, and one blow, scoop or push more for it.
+func _good() -> float:
+	return Stars.good(player.tool(_ids()))
+
+
+func _wear(times := 1.0) -> void:
+	var it := player.tool(_ids())
+	var before := Stars.worn_out(it) if not it.is_empty() else true
+	Stars.use(it, times)
+	if not before and Stars.worn_out(it):
+		player.said.emit("Your %s is worn out." % Items.low(Items.title(it)))
+
+
 func _strike(move: String) -> void:
 	var cam := player.camera.global_basis
 	var eye := player.eyes()
@@ -250,7 +268,8 @@ func _strike(move: String) -> void:
 	var across := look.cross(side).normalized()
 	for off: Vector2 in [Vector2.ZERO, Vector2(-6, 0), Vector2(6, 0), Vector2(0, -7), Vector2(0, 7), Vector2(-13, 0), Vector2(13, 0), Vector2(-21, 0), Vector2(21, 0)]:
 		var way := look.rotated(across, deg_to_rad(off.x)).rotated(side, deg_to_rad(off.y))
-		if _hit_body(eye, way, side, reach, force[move] * player.able.blow(skill) * randf_range(0.93, 1.07), sharp):
+		if _hit_body(eye, way, side, reach, force[move] * player.able.blow(skill) * _good() * randf_range(0.93, 1.07), sharp):
+			_wear()
 			return
 	var wall := bullets.sight(eye, eye + look * reach, [player.get_rid()])
 	var pane: Dictionary = {} if wall.is_empty() else bullets.streamer.openings.pane_at(wall.position)
@@ -261,6 +280,7 @@ func _strike(move: String) -> void:
 		landed.emit({"wall": true, "glass": true})
 	elif not wall.is_empty():
 		bullets.chop_mark(wall, side, look * force[move] * 0.2)
+		_wear()
 		get_tree().call_group("ears", "hear", wall.position, 0.2)
 		_kick = -0.02
 		_near_hold.pause = 0.05

@@ -252,6 +252,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["lighthouses"] = Lighthouses.build(t, true, out.fences.gate_cells)
 		out["piers"] = Piers.make_of(t, true)
 		out["wilds"] = Wilds.build(t)
+		if t.has("cave"):
+			out["cave"] = CaveKit.outside(t, t.cave)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
@@ -376,6 +378,11 @@ static func _terrain_mesh(t: Dictionary, step: int, normals: PackedVector3Array)
 			var e := d + 1
 			idx.append_array([a, b, d, b, e, d])
 	normals.append_array(norms)
+	t["steep"] = false
+	for up in norms:
+		if up.y < SHADES:
+			t.steep = true
+			break
 	var holes: Dictionary = t.get("big_holes" if step > 1 else "holes", {})
 	for g: Vector2i in holes:
 		for q in 6:
@@ -494,6 +501,17 @@ class Acc:
 	func mesh() -> ArrayMesh:
 		if idx.is_empty():
 			return null
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays())
+		return m
+
+	## In several meshes, see MapTileBuilder.pieces().
+	func pieces() -> Array[ArrayMesh]:
+		if idx.is_empty():
+			return []
+		return MapTileBuilder.pieces(_arrays())
+
+	func _arrays() -> Array:
 		var arr := []
 		arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = v
@@ -502,9 +520,65 @@ class Acc:
 		arr[Mesh.ARRAY_TEX_UV] = uv
 		arr[Mesh.ARRAY_TEX_UV2] = uv2
 		arr[Mesh.ARRAY_INDEX] = idx
+		return arr
+
+
+const PIECE := 250.0         ## meters
+const SHED := 45.0           ## m²: smaller buildings are left out of tiles without detail
+const SHADES := 0.77         ## ground steeper than this (up part of its normal) can throw a shadow, the sun being 42 degrees high
+
+## Cuts a mesh of a whole tile into one for each PIECE of it, every triangle by its middle. So the chip only gets what is in
+## view, and not all the streets and houses of a square kilometer for the one house at its edge.
+static func pieces(arr: Array, flags := 0) -> Array[ArrayMesh]:
+	var out: Array[ArrayMesh] = []
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	const PER := 4
+	var own: Array[PackedInt32Array] = []            # the triangles of each piece
+	for _n in PER * PER:
+		own.append(PackedInt32Array())
+	for q in range(0, idx.size(), 3):
+		var p := v[idx[q]] + v[idx[q + 1]] + v[idx[q + 2]]
+		own[clampi(int(p.z / (PIECE * 3.0)), 0, PER - 1) * PER + clampi(int(p.x / (PIECE * 3.0)), 0, PER - 1)].append(q)
+	var to := PackedInt32Array()                      # corner -> which one it is in the piece
+	to.resize(v.size())
+	var by := PackedInt32Array()                      # corner -> the piece it was put in last, + 1
+	by.resize(v.size())
+	for n in own.size():
+		if own[n].is_empty():
+			continue
+		var from := PackedInt32Array()
+		var tris := PackedInt32Array()
+		for q in own[n]:
+			for e in 3:
+				var i := idx[q + e]
+				if by[i] != n + 1:
+					by[i] = n + 1
+					to[i] = from.size()
+					from.append(i)
+				tris.append(to[i])
+		var part := []
+		part.resize(Mesh.ARRAY_MAX)
+		part[Mesh.ARRAY_INDEX] = tris
+		for kind in Mesh.ARRAY_INDEX:
+			if arr[kind] == null:
+				continue
+			var all: Variant = arr[kind]
+			var few: Variant = all.duplicate()
+			var per: int = all.size() / v.size()
+			few.resize(from.size() * per)
+			if per == 1:
+				for i in from.size():
+					few[i] = all[from[i]]
+			else:
+				for i in from.size():
+					for e in per:
+						few[i * per + e] = all[from[i] * per + e]
+			part[kind] = few
 		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		return m
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part, [], {}, flags)
+		out.append(m)
+	return out
 
 
 const SIDEWALK_W := 1.8      ## on bridges; for the others see StreetEdges
@@ -585,7 +659,7 @@ static func _centre_line(p: Array) -> PackedVector2Array:
 
 ## Roads, paths and shoulders lie on the actual terrain triangles (GroundDrape), so they can't float or
 ## get buried. Curbs, sidewalks and corners come from StreetEdges. Bridges are drawn by BridgeBuilder.
-static func _road_mesh(roads: Array, ground: GroundDrape, edges: Dictionary) -> ArrayMesh:
+static func _road_mesh(roads: Array, ground: GroundDrape, edges: Dictionary) -> Array[ArrayMesh]:
 	var acc := Acc.new()
 	for rd in roads:
 		var cls: String = rd.c
@@ -628,7 +702,7 @@ static func _road_mesh(roads: Array, ground: GroundDrape, edges: Dictionary) -> 
 	for c: Dictionary in StreetEdges.crossings(edges):
 		var fr := _frame(c.pts)
 		ground.ribbon(acc, GroundDrape.line(c.pts, fr[0], fr[1]), -c.half, c.half, c.lift, c.lift, c.lift, Color(0.86, 0.86, 0.83, 0.2 if c.bars else 0.6), Vector2(18.0, PAINT + c.half))
-	return acc.mesh()
+	return acc.pieces()
 
 
 # ------------------------------------------------------------------ water
@@ -810,9 +884,11 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		var look: Dictionary = looks[bi]
 		if look.is_empty() or b.has("cap"):      # (CapitolExterior draws the Capitol)
 			continue
-		var doors := InteriorBuilder.all_doors(plans[bi])
 		var base: float = b.b
 		var top: float = b.t
+		if not with_collision and top - base < 6.0 and absf(InteriorBuilder._signed_area(InteriorBuilder._ring(b))) < SHED:
+			continue                             # half a mile away nobody sees a garage
+		var doors := InteriorBuilder.all_doors(plans[bi])
 		var gable: bool = b.has("g")
 		var wall_top: float = b.e if gable else top
 		var floor0: float = look.floor
@@ -945,7 +1021,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		uv2s.resize(verts.size())
 		custom.resize(verts.size() * 4)
 	if idx.is_empty():
-		return [null, null]
+		return [[], null]
 	var solid := idx.size()
 	if with_collision:
 		for bi in buildings.size():
@@ -960,8 +1036,12 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 	arr[Mesh.ARRAY_TEX_UV2] = uv2s
 	arr[Mesh.ARRAY_CUSTOM0] = custom
 	arr[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Facade.VERTEX_FLAGS)
+	var meshes: Array[ArrayMesh] = []
+	if with_collision:
+		meshes = pieces(arr, Facade.VERTEX_FLAGS)
+	else:
+		meshes.append(ArrayMesh.new())
+		meshes[0].add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Facade.VERTEX_FLAGS)
 	var shape: ConcavePolygonShape3D = null
 	if with_collision:
 		var faces := PackedVector3Array()
@@ -972,7 +1052,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		shape = ConcavePolygonShape3D.new()
 		shape.backface_collision = true
 		shape.set_faces(faces)
-	return [mesh, shape]
+	return [meshes, shape]
 
 
 ## The frames of a building's outside doors (InteriorBuilder.door_frame).

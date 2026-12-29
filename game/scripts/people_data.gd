@@ -159,11 +159,11 @@ static func cell_of(id: int) -> int:
 
 
 ## Everybody in a tile: {"in": {building: PackedInt32Array of numbers}, "out": {cell they stand in: PackedInt32Array}, "at":
-## {number: tile-local place, only of those outside}, "count"}.
+## {number: tile-local place, only of those outside}, "home": {number: the building they came out of, only of those outside}, "count"}.
 static func plan(t: Dictionary, ride: Dictionary, occ: Dictionary, plans: Array) -> Dictionary:
 	var k := Vector2i(t.i, t.j)
 	var all := counts(k)
-	var out := {"in": {}, "out": {}, "at": {}, "count": 0}
+	var out := {"in": {}, "out": {}, "at": {}, "home": {}, "count": 0}
 	if all.is_empty():
 		return out
 	var sorts := _buildings(occ, plans)
@@ -256,6 +256,8 @@ static func _settle(out: Dictionary, cell: int, part: int, n: int, houses: Array
 			continue
 		var p := _outside(cell, occ.rings[houses[pick]] if not houses.is_empty() else PackedVector2Array(), t, ride, occ, rng)
 		out.at[id] = p
+		if not houses.is_empty():
+			out.home[id] = houses[pick]
 		var c := clampi(int(p.y / CELL), 0, PER - 1) * PER + clampi(int(p.x / CELL), 0, PER - 1)
 		if not out.out.has(c):
 			out.out[c] = PackedInt32Array()

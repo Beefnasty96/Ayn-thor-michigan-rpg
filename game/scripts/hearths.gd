@@ -101,6 +101,11 @@ func _add_laid(out: Array, r: Dictionary, frame: Transform3D, over: Node3D) -> v
 		out.append({"key": it.f, "s": states[it.f], "at": frame * local, "n": _name(states[it.f]), "light": r.light, "over": over, "local": local, "r": r})
 
 
+## The thing itself, for Stars: a camp stove is an item, furniture has its stars in its state.
+static func made(h: Dictionary) -> Dictionary:
+	return h.r.it if not h.r.is_empty() and h.r.it.has("heat") else h.s
+
+
 static func _name(s: Dictionary) -> String:
 	return NAMES[s.id] if s.kind == "gen" else "Fire ring" if s.kind == "fire" else String(Cooking.KINDS[s.kind].n)
 
@@ -254,7 +259,9 @@ func _of_piece(hit: Dictionary) -> String:
 	else:
 		s = _new("gas" if d.get("gas", false) else "electric")
 		s.merge({"oven": false, "oven_t": Cooking.ROOM, "oven_key": ""})
-	s.merge({"id": made.d, "size": made.s})
+	s.merge({"id": made.d, "size": made.s, "q": Stars.of(hit.laid.it) if moved else Stash.stars_of_piece(hit.house, made)})
+	if moved and (hit.laid.it as Dictionary).has("cond"):
+		s["cond"] = hit.laid.it.cond
 	if moved:
 		s["moved"] = true
 		if s.has("oven"):
@@ -444,7 +451,7 @@ func turn_off(h: Dictionary, n: int) -> void:
 func light(h: Dictionary) -> String:
 	if float(h.s.wood) <= 0.0:
 		return "There is no wood in it."
-	if not Cooking.LIGHTS.any(func(id): return stash.carry.has(id)):
+	if not Lighters.strike(stash.carry):
 		return "You need a lighter, matches or a fire steel to light it."
 	h.s.lit = true
 	h.s["burnt"] = true
@@ -459,18 +466,26 @@ func put_out(h: Dictionary) -> void:
 	_again(h)
 
 
-func add_wood(h: Dictionary) -> void:
-	h.s.wood = float(h.s.wood) + Cooking.WOOD_LASTS
+## q: how good the wood is (Stars).
+func add_wood(h: Dictionary, q := Stars.MID) -> void:
+	h.s.wood = float(h.s.wood) + Cooking.WOOD_LASTS * float(WOOD[q])
 	if not h.s.lit:
 		h.s["burnt"] = false
 	_again(h)
+
+
+## A campfire of this bundle of wood, as an item.
+static func campfire(wood: Dictionary) -> Dictionary:
+	var it := Items.make("campfire", {"q": Stars.of(wood)})
+	it.heat.wood = Cooking.WOOD_LASTS * Stars.by(wood, WOOD)
+	return it
 
 
 ## A bundle of firewood that lies on the ground becomes a campfire. Returns it.
 func build(r: Dictionary) -> Dictionary:
 	var at := stash.laid.place_of(r)
 	stash.laid.take(r)
-	var fire := stash.laid.put(Items.make("campfire"), at)
+	var fire := stash.laid.put(campfire(r.it), at)
 	if fire.is_empty():
 		return {}
 	_sound("chop", {"at": at}, -16.0)
@@ -513,6 +528,15 @@ func _no_power(h: Dictionary, more: float) -> String:
 	if room < draws(h.s) + more:
 		return "That is too much for the generator: it needs %s watts more." % comma(draws(h.s) + more - room)
 	return ""
+
+
+## The most watts one generator still has to spare for something at a place, or -1 if no cord gets there.
+func spare(at: Vector3) -> float:
+	var list := _running(_all(), at)
+	if list.is_empty():
+		return -1.0
+	_share_power()
+	return list.reduce(func(most, g): return maxf(most, float(Cooking.GENERATORS[g.s.id][0]) - float(g.s.load)), 0.0)
 
 
 static func comma(x: float) -> String:
@@ -564,7 +588,14 @@ func stop(g: Dictionary) -> void:
 ## Gallons an hour now.
 static func thirst(s: Dictionary) -> float:
 	var g: Array = Cooking.GENERATORS[s.id]
-	return lerpf(g[2], g[3], clampf(float(s.load) / float(g[0]), 0.0, 1.0))
+	return lerpf(g[2], g[3], clampf(float(s.load) / float(g[0]), 0.0, 1.0)) * Stars.by(s, THIRSTY) / Stars.fit(s)
+
+
+const THIRSTY := [1.25, 1.0, 0.82]   ## how much gas a generator of each quality takes ...
+const LOUD := [1.3, 1.0, 0.75]       ## ... and how loud it is
+const LEAN := [1.12, 1.0, 0.92]      ## how much of a bottle of gas a stove takes
+const EVEN := [0.85, 1.0, 1.2]       ## how long food can stay in a pot of each quality before it burns
+const WOOD := [0.8, 1.0, 1.25]       ## how long such firewood burns
 
 
 # ------------------------------------------------------------------ time
@@ -582,6 +613,9 @@ func pass_time(seconds: float) -> void:
 		if s.kind == "gen":
 			if s.run:
 				s.gas = maxf(float(s.gas) - thirst(s) * seconds / 3600.0, 0.0)
+				Stars.use(s, seconds / 3600.0)
+				if not h.r.is_empty() and s.has("cond"):
+					h.r.it["cond"] = s.cond
 				poison = poison or _in_here(h)
 				if s.gas <= 0.0:
 					s.run = false
@@ -595,7 +629,7 @@ func pass_time(seconds: float) -> void:
 		for h: Dictionary in list:
 			if h.s.kind == "gen" and h.s.run:
 				# Walls keep half of it in.
-				get_tree().call_group("ears", "hear", (h.at as Transform3D).origin, float(Cooking.GENERATORS[h.s.id][4]) * (1.0 if h.light == "out" else 0.6))
+				get_tree().call_group("ears", "hear", (h.at as Transform3D).origin, float(Cooking.GENERATORS[h.s.id][4]) * Stars.by(h.s, LOUD) * (1.0 if h.light == "out" else 0.6))
 	_breathe(poison, seconds)
 
 
@@ -610,7 +644,7 @@ func _burn(h: Dictionary, seconds: float) -> void:
 		s.wood = maxf(float(s.wood) - seconds, 0.0)
 		for pot: Dictionary in s.pots:
 			if not pot.is_empty():
-				_events(h, pot, Cooking.heat(pot, k.watts, seconds, slack))
+				_events(h, pot, _heat(pot, k.watts, seconds, slack))
 		if s.wood <= 0.0:
 			s.lit = false
 			tell(h, "The fire has burnt down")
@@ -622,19 +656,27 @@ func _burn(h: Dictionary, seconds: float) -> void:
 			continue
 		var share := 1.0
 		if s.has("tank"):
-			share = Cooking.burn(s.tank, float(k.burns) * Cooking.PACE * seconds)
+			share = Cooking.burn(s.tank, float(k.burns) * Cooking.PACE * seconds * Stars.by(s.tank, LEAN))
 			if share < 1.0:
 				off(s)
 				tell(h, "The %s has run out of gas" % String(h.n).trim_prefix("The ").replace(" camp stove", "").replace(" stove", ""))
 		if not (s.pots[q] as Dictionary).is_empty():
-			_events(h, s.pots[q], Cooking.heat(s.pots[q], float(k.watts) * share, seconds, slack))
+			_events(h, s.pots[q], _heat(s.pots[q], float(k.watts) * share * Stars.good(made(h)), seconds, slack))
+		if s.has("tank"):
+			Stars.use(made(h), seconds / 3600.0)
 	if s.has("oven"):
-		s.oven_t = minf(float(s.oven_t) + 2.4 * seconds, Cooking.OVEN_HOT) if s.oven else maxf(float(s.oven_t) - 0.4 * seconds, Cooking.ROOM)
+		s.oven_t = minf(float(s.oven_t) + 2.4 * Stars.good(made(h)) * seconds, Cooking.OVEN_HOT) if s.oven else maxf(float(s.oven_t) - 0.4 * seconds, Cooking.ROOM)
 		if s.oven_t > 80.0 and stash.contents.has(s.oven_key):
 			var list: Array = stash.contents[s.oven_key]
 			if not list.is_empty():
 				stash.touched[s.oven_key] = true
 				_events(h, {}, Cooking.bake(list, s.oven_t, seconds, slack))
+
+
+## A better pot takes the heat better, and spreads it, so that less burns.
+static func _heat(pot: Dictionary, watts: float, seconds: float, slack: float) -> Array:
+	Stars.use(pot, seconds / 3600.0)
+	return Cooking.heat(pot, watts * lerpf(1.0, Stars.good(pot), 0.7), seconds, slack * Stars.by(pot, EVEN))
 
 
 ## Tells who is near what became of the food, and who cooks learns from it.
@@ -646,10 +688,12 @@ func _events(h: Dictionary, pot: Dictionary, list: Array) -> void:
 				tell(h, "Ready: " + n)
 				if _near(h):
 					player.skills.gain("cooking", 10.0)
+					player.mood.cooked(n)
 			"burnt":
 				tell(h, "It burnt: " + n, HEARD, true)
 				if _near(h):
 					player.skills.gain("cooking", 2.0)
+					player.mood.burnt()
 			"boils":
 				tell(h, "The water boils")
 			"dry":
