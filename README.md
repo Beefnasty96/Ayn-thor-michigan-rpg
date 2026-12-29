@@ -618,7 +618,7 @@ the page copies the last minute as text. Check: `--headless -- --perf=readout`; 
 
 **A crash at the start:** on Android the game begins with `scenes/start.tscn` (`start_check.gd`). If the last start ended by itself, it shows what
 Android wrote down about it (signal, stack, last warnings) and how far the start got (`StartCheck.step()`), before anything of the game is loaded.
-It also shows the last lines of the game in Android's log and clears the shader caches. The big files are loaded one after the other, each named first.
+It also shows the last lines of Godot's log (`--verbose` in the export preset: every file and script that is loaded) and of Android's, and clears the shader caches. The big files are loaded one after the other, each named first, and the scripts on a thread, so that the screen doesn't stand still for many seconds.
 
 **What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
 milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,
