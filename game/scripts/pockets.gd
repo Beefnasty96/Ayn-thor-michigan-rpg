@@ -172,6 +172,8 @@ func stick(z: ZombieShow, id := "", where := -1) -> void:
 
 ## One of them died: what does it have on it?
 func fell(z: ZombieShow) -> void:
+	if z in fallen:
+		return                               # (shot again)
 	fallen.append(z)
 	z.has = _what(z)
 	z.tree_exiting.connect(_gone.bind(z))

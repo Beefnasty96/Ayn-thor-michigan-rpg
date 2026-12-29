@@ -118,7 +118,7 @@ func _target(away: float, kind := "zombie_man") -> ZombieShow:
 	main.add_child(z)
 	main.zombies.append(z)
 	z.setup(main.streamer, kind)
-	z.set_process(false)
+	z.hold()
 	z.actor.moves.speed_scale = 0.0
 	z.stand(player.global_position + _way * away, atan2(-_way.x, -_way.z) + PI)
 	return z

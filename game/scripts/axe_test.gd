@@ -115,7 +115,7 @@ func _check() -> void:
 	_say("3 to the belly don't kill: %s, %d gashes" % [r, z._wounds.size()], not r.is_empty() and not z.dead)
 	# Lying on the ground.
 	z = _target("zombie_man", 1.3)
-	z.set_process(true)
+	z.hold(false)
 	z.injuries.hurt("knee_l", 999.0)
 	z.react(true)
 	await _wait(3.0)
@@ -223,7 +223,7 @@ func _views(path: String) -> void:
 		axe._strike("axe_swing")
 	await _wait(0.12)
 	await shoot.call("hit")
-	z.set_process(true)
+	z.hold(false)
 	await _wait(2.0)
 	player.set_look(player.rotation.y, -0.35)
 	await shoot.call("after")

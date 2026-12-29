@@ -108,7 +108,7 @@ func _another(kind: String, away: float) -> ZombieShow:
 	main.add_child(z)
 	main.zombies.append(z)
 	z.setup(main.streamer, kind)
-	z.set_process(false)
+	z.hold()
 	z.actor.moves.speed_scale = 0.0
 	z.stand(player.global_position + _way * away, atan2(-_way.x, -_way.z) + PI)
 	return z
@@ -224,7 +224,7 @@ func _targets() -> void:
 
 	# A kneecap: one round, and that leg carries nothing any more.
 	z = _target("zombie_man", minf(best - 2.0, 8.0))
-	z.set_process(true)
+	z.hold(false)
 	r = await _fire_at(z, "calf_l")
 	_say("knee: %s" % [r], r.get("part") == "knee_l" and r.destroyed and z.down and not z.dead)
 	await _wait(2.0)
@@ -262,7 +262,7 @@ func _targets() -> void:
 			n += 1
 		_say("%s: destroyed by %d %s, loose %s" % [part[0], n, seen, z.injuries.limp()], z.injuries.broken.has(part[0] + "_r") and n <= 4 and z.injuries.limp().keys() == [part[2] + "_r"] and z.down == (part[2] == "leg" and part[0] != "ankle") and not z.dead)
 	z = _target("zombie_man", 5.0)
-	z.set_process(true)
+	z.hold(false)
 	z.injuries.hurt("ankle_l", 999.0)
 	z.react(true)
 	await _wait(0.8)
@@ -411,7 +411,7 @@ func _pad() -> void:
 	await press.call(JOY_BUTTON_DPAD_RIGHT)
 	await _wait(0.4)
 	_say("D-pad right puts it away", not gun.out and not gun.arms.visible and not gun.shoot())
-	for _q in 4:                         # axe, shovel, pry bar, empty hands, and back to the pistol
+	for _q in 5:                         # axe, shovel, pry bar, pickaxe, empty hands, and back to the pistol
 		await press.call(JOY_BUTTON_DPAD_RIGHT)
 	await _wait(0.4)
 	player.set_body("woman")
@@ -447,7 +447,7 @@ func _injury_views(path: String) -> void:
 	var cast := [_target("zombie_man", 3.4), _another("zombie_woman", 3.4), _another("zombie_big", 3.4), _another("zombie_man", 3.4)]
 	for i in 4:
 		cast[i].stand(player.global_position + _way * 3.4 + right * (i - 1.5) * 1.1, player.rotation.y + PI + (0.9 if i == 0 else 0.0))
-		cast[i].set_process(true)
+		cast[i].hold(false)
 	for hurt: Array in [[0, "knee_l"], [1, "ankle_r"], [2, "shoulder_r"], [2, "elbow_l"]]:
 		cast[hurt[0]].injuries.hurt(hurt[1], 999.0)
 	cast[3].injuries.hurt("knee_r", 40.0)
@@ -479,7 +479,7 @@ func _injury_views(path: String) -> void:
 	player.set_look(player.rotation.y, -0.32)
 	for i in 3:
 		cast[i].stand(player.global_position + _way * 2.6 + right * (i - 1) * 1.1, player.rotation.y + PI + 0.3)
-		cast[i].set_process(true)
+		cast[i].hold(false)
 		cast[i]._process(0.01)
 	await _wait(0.3)
 	for hit: Array in [[0, "lowerarm_r", "hand_r", 0.4], [0, "upperarm_l", "lowerarm_l", 0.6], [1, "neck_01", "head", 0.5], [2, "calf_r", "foot_r", 0.3]]:

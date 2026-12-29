@@ -117,6 +117,12 @@ func _process(delta: float) -> void:
 		_moves_behind = 0.0
 
 
+## For tests: it does nothing by itself but the move it is in.
+func hold(on := true) -> void:
+	set_process(not on)
+	actor.set_process(on)
+
+
 ## Hundreds of them: the farther away, the coarser the steps it moves in, and coarser still where nobody looks. Each step of
 ## the bones is work for the processor and, to bend the skin, for the graphics chip. Far away it has no shadow either.
 func _pace_itself() -> void:

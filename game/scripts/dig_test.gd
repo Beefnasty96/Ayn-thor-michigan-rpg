@@ -398,7 +398,7 @@ func _play() -> void:
 	var z := ZombieShow.new()
 	main.add_child(z)
 	z.setup(streamer, "zombie_man")
-	z.set_process(false)
+	z.hold()
 	z.actor.play("idle", 0.0)
 	z.stand(player.global_position + Vector3(0, 0.1, -1.2), PI)
 	var hits := []
