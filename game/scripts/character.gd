@@ -22,6 +22,7 @@ var limp: LimpLayer                  ## once a joint is destroyed
 var brain := Vector3(0, 0.09, 0.02)  ## its middle, from the head bone
 var cuts := []                       ## where limbs were cut off, see LimbCut
 var _hips := 1.0
+var bulk := 0.0                      ## how thin (to -1) or heavy (to 1.6) the player's body is against the model
 var outfit := {}                     ## what it wears, see Wardrobe
 var worn := 0.0                      ## how torn and dirty that is, 0 to 1
 var look := ""                       ## the same for all that look the same
@@ -54,6 +55,72 @@ func wear(clothes: Dictionary, how_worn := 0.0, seed_ := 0) -> void:
 	_seed = seed_
 	look = Wardrobe.key(kind, outfit, worn, _seed)
 	body_mesh().mesh = Wardrobe.mesh(kind, outfit, worn, _seed)
+	if bulk != 0.0:
+		_fill_out()
+
+
+## BMI -> bulk. The models are of healthy weight.
+const BULKS := [[13.0, -1.0], [18.5, -0.45], [22.0, 0.0], [26.0, 0.0], [30.0, 0.40], [40.0, 1.0], [60.0, 1.6]]
+## How much wider each part gets with bulk, and how much thinner without.
+const FILLS := {"spine_01": [0.42, 0.17], "spine_02": [0.26, 0.12], "spine_03": [0.15, 0.09], "pelvis": [0.26, 0.12], "thigh": [0.26, 0.22], "calf": [0.16, 0.16], "upperarm": [0.30, 0.24],
+	"lowerarm": [0.18, 0.18], "neck": [0.22, 0.14], "head": [0.045, 0.03], "clavicle": [0.14, 0.09]}
+
+
+## Shows how heavy somebody is, clothes and all, in steps nobody sees. True if that changed anything.
+func show_weight(bmi: float) -> bool:
+	var now := snappedf(Abilities.along(BULKS, bmi), 0.1)
+	if is_equal_approx(now, bulk):
+		return false
+	bulk = now
+	wear(outfit, worn, _seed)
+	return true
+
+
+## Moves every corner of the sewn mesh away from the bones it hangs on, or nearer.
+func _fill_out() -> void:
+	var g := body_mesh()
+	var a := g.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / v.size()
+	# Of each bone in the skin: where it begins, which way it goes, how long it is, how much it fills out.
+	var from := PackedVector3Array()
+	var way := PackedVector3Array()
+	var long := PackedFloat32Array()
+	var much := PackedFloat32Array()
+	for i in g.skin.get_bind_count():
+		var n: String = g.skin.get_bind_name(i)
+		var b := skeleton.find_bone(n) if n != "" else g.skin.get_bind_bone(i)
+		n = skeleton.get_bone_name(b)
+		var part := n if FILLS.has(n) else n.get_slice("_", 0)
+		var p := skeleton.get_bone_global_rest(b).origin
+		var to := p + Vector3.UP * 0.15
+		var kids := skeleton.get_bone_children(b)
+		if part.begins_with("spine") or part == "pelvis" or part == "head" or part == "neck":
+			pass                                     # these stand upright
+		elif not kids.is_empty():
+			to = skeleton.get_bone_global_rest(kids[0]).origin
+		from.append(p)
+		way.append((to - p).normalized())
+		long.append(p.distance_to(to))
+		much.append(bulk * float(FILLS[part][0 if bulk > 0.0 else 1]) if FILLS.has(part) else 0.0)
+	for q in v.size():
+		var off := Vector3.ZERO
+		for k in per:
+			var w := weights[q * per + k]
+			var b := bones[q * per + k]
+			if w <= 0.0 or much[b] == 0.0:
+				continue
+			var d := v[q] - from[b]
+			off += (d - way[b] * d.dot(way[b])) * much[b] * w
+		v[q] += off
+	a[Mesh.ARRAY_VERTEX] = v
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
+	m.surface_set_material(0, g.mesh.surface_get_material(0))
+	g.mesh = m
+	look += " bulk %.1f" % bulk
 
 
 ## The body under the clothes: what bullets hit.

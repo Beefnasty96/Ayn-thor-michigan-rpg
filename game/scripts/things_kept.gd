@@ -1,7 +1,7 @@
 class_name ThingsKept
 extends Node
 ## Keeps all things on the disk: what the player carries, what they put down and where, what they took from its place, what is in the
-## furniture somebody changed, and the cars somebody did something to.
+## furniture somebody changed, the cars somebody did something to, and how old food is by now (Foods.clock).
 
 const FILE := "user://things.dat"
 const VERSION := 1
@@ -51,7 +51,7 @@ func save() -> void:
 	for key: String in stash.touched:
 		inside[key] = stash.contents[key]
 	var data := {"version": VERSION, "alive": not main.player.health.dead, "carry": carry.list, "slots": true, "laid": laid, "gone": stash.gone, "less": stash.less,
-		"full": stash.full, "inside": inside, "cars": _cars(), "pried": main.streamer.openings.pried}
+		"full": stash.full, "inside": inside, "cars": _cars(), "pried": main.streamer.openings.pried, "clock": Foods.clock, "hearths": stash.hearths.states}
 	# First beside the old one: whoever loses power meanwhile still has that.
 	var f := FileAccess.open(file + ".new", FileAccess.WRITE)
 	if f == null:
@@ -100,10 +100,12 @@ func restore() -> void:
 	if not was is Dictionary or int(was.get("version", 0)) != VERSION:
 		return
 	_mend(was)
+	Foods.clock = float(was.get("clock", 0.0))
 	for k: Vector2i in was.laid:
 		var here: Array = was.laid[k].filter(func(r): return Items.known(r.it.id))
 		if not here.is_empty():
 			stash.laid.list[k] = here
+	stash.hearths.states.merge(was.get("hearths", {}), true)
 	stash.gone.merge(was.gone, true)
 	stash.less.merge(was.less, true)
 	stash.full.merge(was.full, true)

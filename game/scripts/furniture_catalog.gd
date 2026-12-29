@@ -324,6 +324,9 @@ const DESIGNS := [
 	{"id": "locker_3", "n": "triple locker", "k": "case", "g": ["garagecab", "kidshelf"], "w": [0.92, 1.05], "h": [1.65, 1.90], "d": [0.38, 0.46], "lay": "ccc", "every": 0.8, "fin": ["blue_steel", "green_steel", "grey_steel", "red_steel", "yellow_steel"], "style": ["office"], "lid": 0.0, "lb": 240, "rare": 0.6},
 	{"id": "paint_cabinet", "n": "flammables cabinet", "k": "case", "g": ["garagecab"], "w": [0.60, 0.86], "h": [1.10, 1.62], "d": [0.42, 0.48], "lay": "C", "fin": ["yellow_steel"], "style": ["office"], "lid": 0.0, "plain": true, "lb": 350, "rare": 0.35},
 	{"id": "toolbox", "n": "toolbox", "k": "chest", "g": ["garagefloor", "benchtop", "shed"], "w": [0.42, 0.56], "h": [0.22, 0.28], "d": [0.20, 0.25], "lid": 0.07, "top": "dome", "fin": ["red_steel", "black_steel", "yellow_plastic", "blue_steel", "grey_plastic"], "lb": 50},
+	{"id": "gen_small", "n": "small generator", "k": "genset", "g": ["generator"], "w": [0.51, 0.51], "h": [0.43, 0.43], "d": [0.29, 0.29], "case": true, "heft": 47.0, "fin": ["red_steel", "red_steel", "blue_steel", "yellow_steel"], "plain": true, "rare": 0.7},
+	{"id": "gen_mid", "n": "generator", "k": "genset", "g": ["generator"], "w": [0.68, 0.68], "h": [0.55, 0.55], "d": [0.52, 0.52], "heft": 105.0, "fin": ["yellow_steel", "red_steel", "blue_steel", "orange_steel"], "plain": true},
+	{"id": "gen_big", "n": "big generator", "k": "genset", "g": ["generator"], "w": [0.82, 0.82], "h": [0.74, 0.74], "d": [0.68, 0.68], "wheels": true, "heft": 190.0, "fin": ["yellow_steel", "blue_steel", "black_steel", "orange_steel"], "plain": true, "rare": 0.5},
 	{"id": "tackle_box", "n": "tackle box", "k": "chest", "g": ["garagefloor", "shed"], "w": [0.36, 0.44], "h": [0.20, 0.25], "d": [0.20, 0.24], "r": 0.012, "lid": 0.08, "top": "soft", "fin": ["green_plastic", "beige_plastic", "blue_plastic", "teal_plastic"], "lb": 20},
 	{"id": "ammo_can", "n": "ammo can", "k": "chest", "g": ["garagefloor", "gunfloor"], "w": [0.28, 0.30], "h": [0.18, 0.20], "d": [0.15, 0.17], "lid": 0.025, "fin": ["green_steel"], "plain": true, "lb": 40, "rare": 0.5},
 	{"id": "cooler", "n": "cooler", "k": "chest", "g": ["garagefloor", "shed", "cooler"], "w": [0.55, 0.80], "h": [0.36, 0.44], "d": [0.34, 0.42], "r": 0.025, "lid": 0.07, "top": "soft", "handles": true, "fin": ["red_plastic", "blue_plastic", "teal_plastic", "beige_plastic", "grey_plastic"], "white_lid": true, "lb": 70},
@@ -387,7 +390,7 @@ const St = preload("res://scripts/furniture_styles.gd")
 
 ## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics, the weed shops, the gun stores and the pawn shops, for basements, for bunkers, malls, the police, the State Capitol, schools, hotels, fire stations and military bases.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureFire.DESIGNS + FurnitureMilitary.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureFire.DESIGNS + FurnitureMilitary.DESIGNS + FurnitureGear.DESIGNS
 
 
 static func _index() -> Dictionary:
@@ -493,6 +496,10 @@ const LONGEST := 2.75                ## nobody gets anything longer round a corn
 static func heft(d: Dictionary, s: Vector3) -> float:
 	if d.has("item"):
 		return float(d.item)
+	if d.has("pack"):
+		return float(Items.info(d.pack).lb)          # (Gear: set up or folded, it weighs the same)
+	if d.has("heft"):
+		return float(d.heft)
 	var high := minf(s.y, float(d.get("solid_h", s.y)))
 	var sides := 2.0 * (s.x * high + s.x * s.z + s.z * high)
 	return maxf(roundf(sides * float(LB.get(d.k, LB_CASE))), 1.0)
@@ -509,7 +516,7 @@ static func fixed(d: Dictionary, s: Vector3) -> String:
 
 ## Is it something to sleep on?
 static func sleeps(d: Dictionary) -> bool:
-	return String(d.k) in ["bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "fs_bunk", "mb_bunk", "mb_rack", "mb_cot", "hp_recliner", "hp_gurney"] or (String(d.k) in ["sofa", "wd_couch"] and float(d.w[0]) >= 1.3) or bool(d.get("reclines", false))
+	return String(d.k) in ["bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "fs_bunk", "mb_bunk", "mb_rack", "mb_cot", "cg_bag", "cg_pad", "cg_cot", "cg_solo", "cg_dome", "cg_pup", "cg_tunnel", "cg_house", "cg_round", "cg_blind", "hp_recliner", "hp_gurney"] or (String(d.k) in ["sofa", "wd_couch"] and float(d.w[0]) >= 1.3) or bool(d.get("reclines", false))
 
 
 ## What to call it: "Honey oak 6-drawer dresser", "White freezer".

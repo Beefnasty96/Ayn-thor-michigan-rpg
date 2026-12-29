@@ -365,11 +365,28 @@ func _fixtures(kind: String, p0: float, p1: float, q0: float, q1: float, goods: 
 			_runs(p0 + 3.6, p1, q0, q1, true, ["a_shelf_tall"], goods)
 		"auto":
 			_runs(p0, p1 - 3.0, q0, q1, true, ["a_shelf_tall"], goods)
-			_grid(p1 - 2.0, p1, q0, q1, 2.0, 2.9, func(p, q): put(_pick(["a_tires", "a_tires", "a_batteries"]), p, q, Vector2(-1, 0)))
+			_grid(p1 - 2.0, p1, q0, q1, 2.0, 2.9, func(p, q): _or_generators(_pick(["a_tires", "a_tires", "a_batteries"]), p, q, Vector2(-1, 0), 0.4))
 		"garden":
 			_grid(p0, p0 + (p1 - p0) * 0.55, q0, q1, 2.9, 3.0, func(p, q):
-				put(_pick(["a_soil", "a_plants", "a_plants", "a_grill", "a_patio", "a_mower"]), p, q, Vector2(0, _pick([-1, 1]))))
+				_or_generators(_pick(["a_soil", "a_plants", "a_plants", "a_grill", "a_patio", "a_mower"]), p, q, Vector2(0, _pick([-1, 1])), 0.25))
 			_runs(p0 + (p1 - p0) * 0.55 + 1.4, p1, q0, q1, true, ["a_shelf"], goods)
+
+
+## Something big of a department, or in its place two generators for sale. (With dice of its own: all else stays where it was.)
+func _or_generators(id: String, p: float, q: float, way: Vector2, chance: float) -> void:
+	if not put(id, p, q, way):
+		return
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([rng.state, "generators"])
+	if dice.randf() > chance:
+		return
+	pieces.pop_back()
+	var keep := rng
+	rng = dice
+	var side := Vector2(0.0, 0.55) if way.x != 0.0 else Vector2(0.55, 0.0)
+	for k: float in [-1.0, 1.0]:
+		put(_pick(["gen_small", "gen_mid", "gen_mid", "gen_big"]), p + side.x * k, q + side.y * k, way, Vector3.ZERO, Cat.look(rng, design("gen_mid"), "farmhouse"), 0.0, false)
+	rng = keep
 
 
 ## Call `what` in the middle of the cells of a grid.
@@ -793,7 +810,7 @@ func _bare(c: Vector2i) -> PackedVector2Array:
 ## How each block of the sales floor looks from far away: a mesh as "far".
 static func draw_far(blocks: Array) -> void:
 	for e: Dictionary in blocks:
-		var maker := SpeedballMaker.new()
+		var maker := HotelMaker.new()
 		maker.far = true
 		maker.sack = Ransack.of(e)
 		for p: Dictionary in e.pieces:

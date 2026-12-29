@@ -67,7 +67,7 @@ func _mb_cot() -> void:
 		var z := 0.18 + (_dp - 0.36) * q / 2.0
 		rod(Vector3(0.03, _h - 0.04, z), Vector3(_w - 0.10, 0.02, z), 0.014, STEEL, 5)
 		rod(Vector3(_w - 0.03, _h - 0.04, z), Vector3(0.10, 0.02, z), 0.014, STEEL, 5)
-	if rng.randf() < 0.7:
+	if rng.randf() < 0.7 and not _l.get("own", false):         # (not on one that somebody unfolded)
 		thing("blanket")
 		soft(0.10, _w - 0.10, _h - 0.01, _h + 0.09, _dp - 0.42, _dp - 0.10, 0.04, BLANKET)
 		done()

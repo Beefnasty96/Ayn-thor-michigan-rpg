@@ -6,12 +6,16 @@ extends Node
 ## whose basement it is in} and, while somebody is near, "node".
 ## What lies in the back of a truck or in the bed of a pickup belongs to that car (CarState.load), "car" says which, and "at" is where it is
 ## in the car. It rides along on a node of its own that follows the car, whether that is real or only drawn (Cars).
+## Lamps that are on (items with "shines", see Gear) have a light of their own: the nearest LAMPS of them shine.
 ## Whole pieces of furniture (items with "made") lie here, too: those have "props" and "containers", so that they can be searched, and
 ## things taken from them or put on them, like any other furniture. They are something to bump into.
 
 const SHOW := 34.0                   ## seen from this far, and three times that for big things
 const NEAR := 110.0                  ## has a node up to here
 const AROUND := [0.55, 0.8, 1.05, 1.3, 1.6, 0.3]      ## how far from the feet things are dropped
+
+const LAMPS := 6                     ## so many of them are lit at a time ...
+const GLOW := 45.0                   ## ... and only this close
 
 signal changed
 
@@ -21,6 +25,7 @@ var list := {}                       ## Vector2i -> Array of what lies there
 var stash: Stash
 var riding := {}                     ## id of a car -> the node its load is on
 var _timer := 0.0
+var _lamps := []                     ## [OmniLight3D, ...]
 
 
 func setup(world_: WorldStreamer, player_: Player) -> void:
@@ -58,6 +63,8 @@ func frame_of(car: String) -> Variant:
 
 ## Where the foot of something is in the scene.
 func place_of(r: Dictionary) -> Transform3D:
+	if r.has("burner"):
+		return r.at
 	if r.has("car"):
 		return (frame_of(r.car) as Transform3D) * (r.at as Transform3D)
 	for k: Vector2i in list:
@@ -69,6 +76,8 @@ func place_of(r: Dictionary) -> Transform3D:
 ## Puts it somewhere in the scene: its foot is at the origin of `where`, its front looks along its z.
 ## car: it goes into the back of this one.
 func put(it: Dictionary, where: Transform3D, car := "") -> Dictionary:
+	if it.has("heat"):
+		it["up"] = true                      # a camp stove is opened, ready to use
 	if car != "":
 		var frame: Variant = frame_of(car)
 		if frame == null:
@@ -102,8 +111,31 @@ static func _light_in(kind: String) -> Dictionary:
 	return {"light": "out", "lit": 1.0} if CarCatalog.shape(kind).form == "pickup" else {"light": "roof", "lit": 0.55}
 
 
-## Takes it up again.
+## Takes it up again. (A pot may stand on a burner, see Hearths.)
 func take(r: Dictionary) -> Dictionary:
+	if r.has("burner"):
+		return stash.hearths.lift_pot(r)
+	var there := place_of(r) if r.it.has("heat") else Transform3D.IDENTITY
+	var it := _take(r)
+	if it.has("heat"):
+		it.erase("up")
+		stash.hearths.fold(it, there)
+	return it
+
+
+## Something looks different now.
+func again(r: Dictionary) -> void:
+	_hide(r)
+	if r.has("car"):
+		_show(Vector2i.ZERO, r)
+		return
+	for k: Vector2i in list:
+		if world.is_loaded(k) and list[k].any(func(o): return is_same(o, r)):
+			_show(k, r)
+			return
+
+
+func _take(r: Dictionary) -> Dictionary:
 	if r.has("car"):
 		var here := load_of(r.car)
 		for q in here.size():
@@ -194,7 +226,7 @@ func _show(k: Vector2i, r: Dictionary) -> void:
 ## A piece of furniture is made here the way a room full of it is (HomeFurnish.build).
 func _furnish(k: Vector2i, r: Dictionary) -> void:
 	var it: Dictionary = r.it
-	var m := MilitaryMaker.new()
+	var m := GearMaker.new()
 	m.sack = Ransack.again(it.made)
 	m.make(FurnitureCatalog.design(it.made.d), it.made.s, it.made.l, Transform3D.IDENTITY, it.made.r)
 	for n in m.containers.size():
@@ -210,7 +242,7 @@ func _furnish(k: Vector2i, r: Dictionary) -> void:
 	props.meshes = [m.main.mesh(), m.fine.mesh(), m.shadow.mesh() if r.light in ["room", "dark"] else null]
 	props.shape = shape
 	var node := FurnitureStreamer._node({"main": props.meshes[0], "fine": props.meshes[1], "shadow": props.meshes[2], "shape": shape})
-	var far := SHOW * clampf((it.made.s as Vector3).length() / 0.4, 0.6, 3.0)
+	var far := SHOW * clampf((it.made.s as Vector3).length() / 0.4, 0.6, 3.0 if not Gear.tent(FurnitureCatalog.design(it.made.d)) else 5.0)
 	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", false, false):
 		if mi.name == "Main":
 			mi.visibility_range_end = far
@@ -250,9 +282,11 @@ func _process(delta: float) -> void:
 		return
 	for id: String in riding:
 		_follow(id)
+	_flames()
 	if _timer > 0.0:
 		return
 	_timer = 0.3
+	_shine()
 	var made := 0
 	_loads(made)
 	for k: Vector2i in list:
@@ -271,6 +305,64 @@ func _process(delta: float) -> void:
 			elif not there and far < NEAR and made < 8:
 				_show(k, r)
 				made += 1 if r.has("node") else 0
+
+
+# ------------------------------------------------------------------ lamps
+
+## It was switched on or off: it looks different now.
+func relight(it: Dictionary) -> void:
+	for r: Dictionary in _all():
+		if is_same(r.it, it):
+			_hide(r)                     # (shown again in a moment, with its glass bright or dark)
+			_timer = 0.0
+	_shine()
+	changed.emit()
+
+
+## The nearest lamps that are on shine, also those the player has in their hands or on them.
+func _shine() -> void:
+	if player == null or not player.is_inside_tree():
+		return
+	var all := []
+	for r: Dictionary in _all():
+		if not r.it.has("shines"):
+			continue
+		var l := Gear.light(r.it)
+		if l.is_empty() or (r.has("car") and frame_of(r.car) == null):
+			continue
+		var p := place_of(r) * Vector3(0, l[3] + 0.06, 0)
+		var far := p.distance_to(player.global_position)
+		if far < GLOW:
+			all.append([far, p, l])
+	for it: Dictionary in stash.carry.list:
+		var l := Gear.light(it)
+		if not l.is_empty():
+			all.append([0.0, player.global_position + Vector3.UP * 0.95 - player.global_basis.z * 0.45 + player.global_basis.x * 0.25, l])
+			break
+	all.sort_custom(func(a, b): return a[0] < b[0])
+	while _lamps.size() < mini(all.size(), LAMPS):
+		var o := OmniLight3D.new()
+		o.shadow_enabled = false
+		o.light_specular = 0.2
+		o.omni_attenuation = 1.1
+		add_child(o)
+		_lamps.append(o)
+	for q in _lamps.size():
+		var o: OmniLight3D = _lamps[q]
+		o.visible = q < all.size()
+		if o.visible:
+			o.global_position = all[q][1]
+			o.omni_range = all[q][2][0]
+			o.light_color = all[q][2][2]
+			o.light_energy = all[q][2][1]
+			o.set_meta("carried", all[q][0] == 0.0)
+
+
+## What is carried moves along.
+func _flames() -> void:
+	for o: OmniLight3D in _lamps:
+		if o.visible and o.get_meta("carried", false):
+			o.global_position = player.global_position + Vector3.UP * 0.95 - player.global_basis.z * 0.45 + player.global_basis.x * 0.25
 
 
 # ------------------------------------------------------------------ riding along
@@ -403,7 +495,7 @@ func surface(from: Vector3, to: Vector3) -> Dictionary:
 
 ## [[what lies there, where its foot is in the scene], ...] within reach of a point. Without the pieces of furniture.
 func near(at: Vector3, within: float) -> Array:
-	var out := []
+	var out: Array = stash.hearths.pots_near(at, within) if stash != null and stash.hearths != null else []
 	var c := world.tile_of(world.to_world(at))
 	var groups := []
 	for k: Vector2i in list:

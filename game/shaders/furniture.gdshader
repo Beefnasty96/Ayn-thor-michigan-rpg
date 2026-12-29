@@ -85,6 +85,9 @@ void fragment() {
 #else
 	EMISSION = albedo * light;
 #endif
+#ifdef LOOSE
+	if (v_layer == 189) ALBEDO = pow(COLOR.rgb, vec3(2.2)) * 0.5;      // (by day, too, a flame is orange and a glow stick green)
+#endif
 	if (v_layer == 189) EMISSION = pow(COLOR.rgb, vec3(2.2)) * vec3(1.0, 0.98, 0.93);            // a lamp (AM_LAMP)
 	else if (v_layer == 185 || v_layer == 187 || v_layer == 208 || v_layer == 234 || v_layer == 271 || v_layer == TS_KIOSK || v_layer == TS_TILL || v_layer == BQ_KIOSK || v_layer == BQ_TILL) EMISSION = albedo;     // screens (AM_TV, AM_TILL, WJ_TILL, SB_TILL, CB_TILL, TS_KIOSK, TS_TILL, BQ_KIOSK, BQ_TILL)
 	else if (v_layer == 211) EMISSION = albedo * 0.8;                // fish tanks (WJ_FISH)
