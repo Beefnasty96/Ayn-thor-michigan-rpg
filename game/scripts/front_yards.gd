@@ -406,11 +406,17 @@ func _yard(bi: int) -> void:
 			sides[s] = minf(most, float(world._beside(h, s * 2 - 1)[0]) * 0.5)
 	y["x0"] = lo - maxf(sides[0], 0.0)
 	y["x1"] = up + maxf(sides[1], 0.0)
+	var mh: Dictionary = t.vec.buildings[bi].get("mh", {})
 	if not h.is_empty() and room > 1.5:
 		_lawn(y)
 	_walk(y)
-	_beds(y)
-	_things(y)
+	if not mh.is_empty():
+		y.care = clampf(1.05 - float(mh.worn) * 0.9 - 0.25 * _share(rnd, 0), 0.0, 1.0)
+		TrailerYards.furnish(self, y, mh)
+	if mh.is_empty() or y.care > 0.45 and _share(rnd, 80) < 0.6:
+		_beds(y)
+	if mh.is_empty():
+		_things(y)
 	# (For YardsTest.)
 	var drive: Dictionary = drives_of.get(bi, {})
 	t.front_homes.append({"mid": mid, "f": f, "wall": wall, "room": room, "drive": -1 if drive.is_empty() else int(drive.road.dw.kind), "walk": int(y.walk.kind) if y.has("walk") else -1,
@@ -464,7 +470,7 @@ func _walk(y: Dictionary) -> void:
 	var away: Vector2 = y.away
 	var from: Vector2 = y.door + away * 0.08
 	if stoops.has(bi):
-		from = y.door + away * (float(stoops[bi].deep) + int(stoops[bi].steps) * FrontSteps.TREAD - 0.10)
+		from = FrontSteps.foot_of(stoops[bi]) if stoops[bi].has("turn") else y.door + away * (float(stoops[bi].deep) + int(stoops[bi].steps) * FrontSteps.TREAD - 0.10)
 	elif float(plan_.get("floor", 0.0)) - float(plan_.get("ground", 0.0)) > FrontSteps.LEAST:
 		from = y.door + away * 0.7
 	var how: float = y.how
@@ -807,7 +813,7 @@ func _put(kind: int, p: Vector2, way: Vector2, r: float, tint := Color.WHITE, si
 func _stand(kind: int, p: Vector2, way: Vector2, r: float, tint := Color.WHITE, size := 1.0) -> void:
 	parts.put(kind, Vector3(p.x, _ground(p), p.y), way, tint, size)
 	_enter(p - Vector2(0.02, 0), p + Vector2(0.02, 0), r * 0.8, THING)
-	if YardKit.SOLID.has(kind):
+	if YardKit.SOLID.has(kind) or TrailerKit.SOLID.has(kind):
 		t.yard_things.append([p, r * 0.8])
 
 

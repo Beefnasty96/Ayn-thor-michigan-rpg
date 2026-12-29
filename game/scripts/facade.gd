@@ -196,6 +196,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 		glass.fill(NONE)
 	if b.has("sto"):
 		glass = SelfStorage.windows(b)
+	if b.has("mh"):
+		glass = TrailerParks.windows(b)
 	if b.get("tower", false):
 		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
 	if kind == "apartment" and b.has("apt") and b.apt.own:

@@ -34,14 +34,14 @@ static func plan(t: Dictionary, plans: Array, looks: Array, occ: Dictionary) -> 
 		for d: Dictionary in InteriorBuilder.all_doors(p):
 			if d.has("deck") or d.has("bay") or float(d.floor) - float(d.ground) <= LEAST:
 				continue
-			var s := _one(t, d, bi, looks[bi], p.kind == "house", occ)
+			var s := _one(t, d, bi, looks[bi], p.kind == "house", occ, t.vec.buildings[bi].get("mh", {}), is_same(d, p))
 			if not s.is_empty():
-				d["stoop"] = {"poly": s.poly, "z": s.z}
+				d["stoop"] = {"poly": s.poly, "z": s.z, "way": s.way, "foot": foot_of(s), "turned": s.has("turn")}
 				out.append(s)
 	return out
 
 
-static func _one(t: Dictionary, d: Dictionary, bi: int, look: Dictionary, home: bool, occ: Dictionary) -> Dictionary:
+static func _one(t: Dictionary, d: Dictionary, bi: int, look: Dictionary, home: bool, occ: Dictionary, mh := {}, main := true) -> Dictionary:
 	var e: Vector2 = d.e
 	var away: Vector2 = -d["in"]
 	var c: Vector2 = d.c
@@ -52,6 +52,8 @@ static func _one(t: Dictionary, d: Dictionary, bi: int, look: Dictionary, home: 
 	var door := InteriorBuilder.door_w(d)
 	var s := {"door": d, "bi": bi, "c": c, "e": e, "out": away, "z": z, "rnd": rnd}
 	_look(s, look, home)
+	if not mh.is_empty():
+		_at_trailer(s, mh)
 	var ring: PackedVector2Array = occ.rings[bi]
 	var left := c.distance_to(ring[int(d.q)])             # how far the wall goes on beside the door
 	var right := c.distance_to(ring[(int(d.q) + 1) % ring.size()])
@@ -59,7 +61,9 @@ static func _one(t: Dictionary, d: Dictionary, bi: int, look: Dictionary, home: 
 	var width := door + 0.45 + 0.5 * YardFences._share(rnd, 2)
 	var steps := ceili((z - float(d.ground)) / RISE)
 	s["shape"] = PLAIN
-	if home and pick < 0.30:
+	if not mh.is_empty():
+		s.shape = PORCH if main and TrailerParks.has_porch(mh) else PLAIN
+	elif home and pick < 0.30:
 		s.shape = PORCH
 	elif not s.wood and steps in [2, 3, 4] and pick < 0.52:
 		s.shape = PYRAMID
@@ -87,12 +91,47 @@ static func _one(t: Dictionary, d: Dictionary, bi: int, look: Dictionary, home: 
 			s.up = width * 0.5
 			s.deep = 0.9 if s.wood else 0.6
 			_foot(t, s)
+	if not mh.is_empty():
+		_turn(t, s, ring, occ, width)
 	var high: float = z - float(s.low)
 	var want := high > RAIL_FROM or int(s.steps) > 1 and YardFences._share(rnd, 0) < 0.35
 	if s.shape == PYRAMID or not want:
 		s.kind = -1
 	s["one_side"] = high < 0.9 and rnd % 4 == 0
+	if s.has("turn"):
+		s.turn.kind = s.kind
+		s.turn.one_side = false
 	return s
+
+
+## Where one stands before going up.
+static func foot_of(s: Dictionary) -> Vector2:
+	var v: Dictionary = s.get("turn", s)
+	return (v.c as Vector2) + (v.out as Vector2) * (float(v.deep) + int(v.steps) * TREAD + 0.45)
+
+
+## Between trailers there is often no room for steps straight out: then they go down along the wall. "turn" is what _build() makes then:
+## the same as other steps, but their back is where the landing ends, and their side ("wall": -1 or 1) is at the home.
+static func _turn(t: Dictionary, s: Dictionary, ring: PackedVector2Array, occ: Dictionary, width: float) -> void:
+	var tight := not _free(s, ring, occ)
+	if not tight and (s.shape != PLAIN or YardFences._share(s.rnd, 8) > 0.25):
+		return
+	var deep := 1.02 if s.wood else 0.96
+	var first := 1.0 if YardFences._share(s.rnd, 9) < 0.5 else -1.0
+	for m: float in [first, -first]:
+		var v := s.duplicate()
+		v.merge({"c": (s.c as Vector2) - (s.e as Vector2) * m * width * 0.5 + (s.out as Vector2) * deep * 0.5, "e": (s.out as Vector2) * -m,
+			"out": (s.e as Vector2) * m, "shape": PLAIN, "deep": width, "stair": deep, "lo": -deep * 0.5, "up": deep * 0.5, "wall": m}, true)
+		_foot(t, v)
+		if _free(v, ring, occ):
+			s["turn"] = v
+			s.shape = PLAIN
+			s.lo = -width * 0.5
+			s.up = width * 0.5
+			for key: String in ["steps", "low", "deepest", "poly", "way"]:
+				s[key] = v[key]
+			s.deep = deep
+			return
 
 
 ## How many steps, down to where the ground is at their foot; and the areas.
@@ -137,6 +176,21 @@ static func _free(s: Dictionary, ring: PackedVector2Array, occ: Dictionary) -> b
 	return true
 
 
+## Boards, or blocks of concrete that came with the lot.
+static func _at_trailer(s: Dictionary, mh: Dictionary) -> void:
+	if not s.wood and int(s.rnd) % 100 < 78:
+		var wood := Color(WOOD[int(s.rnd) / 7 % (WOOD.size() if float(mh.worn) < 0.6 else 4)], Surfaces.F_WOOD / 255.0)
+		s.wood = true
+		s.cap = wood
+		s.body = wood.darkened(0.25)
+		s.body.a = wood.a
+		s.rail = wood
+		s.kind = TrimKit.RAIL_WOOD
+	elif not s.wood:
+		s.body = Color(CONCRETE[int(s.rnd) % CONCRETE.size()], Surfaces.CMU / 255.0)
+		s.cap = Color(CONCRETE[int(s.rnd) % CONCRETE.size()], Surfaces.CONCRETE_OLD / 255.0)
+
+
 ## What they are made of, to go with the house.
 static func _look(s: Dictionary, look: Dictionary, home: bool) -> void:
 	var rnd: int = s.rnd
@@ -173,7 +227,7 @@ static func _look(s: Dictionary, look: Dictionary, home: bool) -> void:
 
 static func add(parts: TrimKit.Parts, list: Array) -> void:
 	for s: Dictionary in list:
-		_build(parts, s)
+		_build(parts, s.get("turn", s))
 
 
 static func _build(parts: TrimKit.Parts, s: Dictionary) -> void:
@@ -265,8 +319,12 @@ static func _rails(parts: TrimKit.Parts, s: Dictionary, at: Callable, half: floa
 				parts.stand(post, p - Vector3.UP * 0.02, thick + 0.03, away, s.rail)
 		parts.wall(a, b, 0.0, 1.0, true)
 	var y1 := deep - 0.06
+	if s.has("wall"):
+		var x0: float = (half - 0.06) * s.wall
+		stand.call(x0, 0.06, z)
+		bar.call(x0, 0.06, z, -x0, 0.06, z)
 	for m: float in [-1.0, 1.0]:
-		if s.one_side and m > 0.0:
+		if s.one_side and m > 0.0 or s.get("wall", 0.0) == m:
 			continue
 		var edge: float = float(s.lo) + 0.06 if m < 0.0 else float(s.up) - 0.06
 		var x := (half - 0.06) * m

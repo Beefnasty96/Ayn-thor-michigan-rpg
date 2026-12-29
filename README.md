@@ -2183,6 +2183,33 @@ Irrational Storage, Simply Stuffed Storage and Storage Sins of America, and the 
   furniture), `storage_exterior.gd`. **Spoilers** are in `storage_oddities.gd` (one line a kind), `furniture_oddities.gd` (54 pieces) and `storage_odd_maker.gd`. Cars in units: `CarSpots._in_units()`.
 - Tests: `--storage=scan`, `walk`, `views`, `inside`, `outside` and `list` (see `storage_test.gd`).
 
+## Trailer parks
+![The sign of a park](docs/screenshots/trailer_parks/sign.jpg)
+![A row of single-wides](docs/screenshots/trailer_parks/row.jpg)
+![A double-wide](docs/screenshots/trailer_parks/double.jpg)
+![A park from above](docs/screenshots/trailer_parks/air.jpg)
+![A living room with panels](docs/screenshots/trailer_parks/living.jpg)
+![A kitchen](docs/screenshots/trailer_parks/kitchen.jpg)
+
+1,231 trailer parks with 136,000 homes, on their real spots and along their real roads. 115,601 of the homes are the map's own buildings, squared to
+the sizes such homes are made in; 20,725 more stand on lots that the map leaves empty. Trailers alone on somebody's land get the same models.
+
+- **Seven models**: a canned ham of the sixties with a bowed roof, a metal and a vinyl single-wide, a modern one, and three double-wides. Each
+  park has an age and a state of repair of its own, so some are neat and some are full of tarps.
+- **Outside**: skirting, a hitch, gas bottles or an oil tank, steps or a porch (along the wall where the neighbor is too close), awnings, window air
+  conditioners, dishes, tires on the roof, carports, sheds, and yards with grills, pools, burn barrels, old washers, couches and flamingos.
+- **Inside**: living room and kitchen at one end, the best bedroom at the other and a narrow hall between them; double-wides have three bedrooms and
+  two baths. Dark panels, orange carpets and linoleum in the old ones, plain walls in the new ones.
+- **The ground** around the homes is grass, also where the map calls a tightly built park pavement (`TrailerParks._green()`).
+- **At the entrance** there is a sign with the park's name and a joke, and a wall of mailboxes.
+- **Real names** where the lists have one. The others have one of 50 made up names, like Tornado Bait Estates.
+- **Least certain**: which model stands where, the homes on empty lots (a few lots may really be empty), and which park small groups of homes belong to.
+- `tools/trailer_parks.py` finds the parks; the result, `data/trailer_parks`, ships with the game, so the map packs don't change. No textures were added.
+- Code: `trailer_parks.gd` (which, models, rooms, walls), `trailer_kit.gd` (26 things), `trailer_yards.gd` (where they stand), `trailer_exterior.gd` (signs, mail),
+  `FrontSteps._turn()` (steps along the wall).
+- Tests: `--headless --fixed-fps 60 -- --radius=0 --far=0 --trailers=walk --only=NAME [--count=8]` walks into homes, `--trailers=scan [--every=25] [--part=0/2]` looks
+  into every few parks, `--trailers=list` names them; pictures `--trailers=outside|inside --only=NAME --shot=PREFIX.png` (see `trailer_test.gd`).
+
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
 ![A gun tower of the Ionia Correctional Facility](docs/screenshots/justice/tower.jpg)

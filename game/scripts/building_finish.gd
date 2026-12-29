@@ -80,6 +80,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 	var old := rng.randf()          # of the neighbourhood: more brick, stone and slate towards 1
 	rng.seed = hash(str(u) + str(v) + cls)
 	var f := {"wall": Color(), "gable": null, "base": Color(), "base_h": 0.0}
+	if b.has("mh"):
+		return TrailerParks.finish(b)
 	var pitched: bool = b.has("g")
 	f["roof"] = _roof(kind, pitched, old)
 	if Hospital.is_wing(b):

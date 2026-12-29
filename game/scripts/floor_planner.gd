@@ -739,7 +739,7 @@ func _divide(starts: Array, level: int) -> Dictionary:
 		for n in (1 if _state[k] == 1 else (_polys[k] as Array).size()):
 			_union(given[k], _first[k] + n)
 	_absorb(lines)
-	if level >= 0 and String(look.get("kind", "")) in OPEN_PLAN:
+	if level >= 0 and String(look.get("kind", "")) in OPEN_PLAN and not look.finish.has("trailer"):
 		_free_windows(lines, level)
 	return _connect(_runs(lines), starts, level)
 
