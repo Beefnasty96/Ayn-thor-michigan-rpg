@@ -45,34 +45,44 @@ func _say(what: String, ok: bool) -> void:
 	print("AUTOTEST gun %s: %s" % ["ok" if ok else "FAILED", what])
 
 
-## The flight against SIG Sauer's published table for their 230 grain FMJ.
+## The flight of every kind of round against what its maker publishes: ft/s at so many yards. (SIG Sauer 230 and 115 grain FMJ; CCI Mini-Mag 40
+## grain; Magtech 5.56 M193; Remington 150 grain Core-Lokt; Federal 168 grain Gold Medal.)
 func _table() -> void:
-	const PUBLISHED := {25: 816.0, 50: 803.0, 100: 777.0}
-	for yards: int in PUBLISHED:
-		var s := Ballistics.level_shot(yards * Ballistics.YARD)
-		var fps: float = s[2] / Ballistics.FPS
-		_say("%d yd: %.0f ft/s (published %.0f), %.3f s, %.1f in of drop" % [yards, fps, PUBLISHED[yards], s[0], s[1] / 0.0254], absf(fps - PUBLISHED[yards]) < 6.0)
-	# Sighted in at 50 yards, with sights 0.9 inch above the barrel.
-	var up := Ballistics.elevation(0.9 * 0.0254, 50.0 * Ballistics.YARD)
-	var low: float = (up * 100.0 * Ballistics.YARD - Ballistics.level_shot(100.0 * Ballistics.YARD)[1]) / 0.0254 - 0.9
+	const PUBLISHED := {
+		"ammo_45": [830.0, 6.0, {25: 816.0, 50: 803.0, 100: 777.0}], "ammo_9mm": [1185.0, 15.0, {25: 1125.0, 50: 1076.0, 100: 999.0}], "ammo_22": [1235.0, 22.0, {50: 1092.0, 100: 998.0}],
+		"ammo_rifle": [3265.0, 20.0, {100: 2900.0, 200: 2563.0, 300: 2250.0}], "ammo_308": [2820.0, 20.0, {100: 2532.0, 200: 2262.0, 300: 2009.0}], "ammo_308_match": [2650.0, 20.0, {100: 2460.0, 200: 2277.0, 300: 2103.0}]}
+	for l: String in PUBLISHED:
+		var row: Array = PUBLISHED[l]
+		var said := []
+		var ok := true
+		for yards: int in row[2]:
+			var fps: float = Ballistics.level_shot(yards * Ballistics.YARD, float(row[0]) * Ballistics.FPS, l)[2] / Ballistics.FPS
+			said.append("%d yd %.0f (published %.0f)" % [yards, fps, row[2][yards]])
+			ok = ok and absf(fps - float(row[2][yards])) < float(row[1])
+		_say("%s: %s ft/s" % [Guns.LOADS[l].say, ", ".join(said)], ok)
+	# The .45 sighted in at 50 yards, with sights 0.9 inch above the barrel.
+	var v := 830.0 * Ballistics.FPS
+	var up := Ballistics.elevation(0.9 * 0.0254, 50.0 * Ballistics.YARD, v, "ammo_45")
+	var low: float = (up * 100.0 * Ballistics.YARD - Ballistics.level_shot(100.0 * Ballistics.YARD, v, "ammo_45")[1]) / 0.0254 - 0.9
 	_say("100 yd with a 50 yd zero: %.1f in (published -12.9)" % low, absf(low + 12.9) < 1.5)
-	var deep := 0.0
-	while Ballistics.through_flesh(Ballistics.MUZZLE, deep) > 0.0:
-		deep += 0.001
-	_say("%.1f in into gelatin (tested 31)" % (deep / 0.0254), absf(deep / 0.0254 - 31.0) < 1.5)
+	for l: String in Guns.LOADS:
+		var deep := 0.0
+		while Ballistics.through_flesh(float(Guns.LOADS[l].fps) * Ballistics.FPS, deep, l) > 0.0:
+			deep += 0.001
+		_say("%s: %.1f in into gelatin (tested %.1f)" % [Guns.LOADS[l].say, deep / 0.0254, Guns.LOADS[l].gel], absf(deep / 0.0254 - float(Guns.LOADS[l].gel)) < maxf(float(Guns.LOADS[l].gel) * 0.06, 0.4))
 
 
 ## The same flight in the game, frame by frame, high above everything.
 func _range() -> void:
 	var from := player.global_position + Vector3.UP * 150.0
-	var b := {"p": from, "v": Vector3(Ballistics.MUZZLE, 0, 0)}
+	var b := {"p": from, "v": Vector3(830.0 * Ballistics.FPS, 0, 0)}
 	var t := 0.0
 	while (b.p as Vector3).x - from.x < 91.44:
-		var s := Ballistics.step(b.p, b.v, 1.0 / 60.0)
+		var s := Ballistics.step(b.p, b.v, 1.0 / 60.0, "ammo_45")
 		b.p = s[0]
 		b.v = s[1]
 		t += 1.0 / 60.0
-	var exact := Ballistics.level_shot(b.p.x - from.x)
+	var exact := Ballistics.level_shot(b.p.x - from.x, 830.0 * Ballistics.FPS, "ammo_45")
 	_say("game steps of 1/60 s: drop at %.0f m off by %.1f mm" % [b.p.x - from.x, 1000.0 * absf(from.y - b.p.y - exact[1])], absf(from.y - b.p.y - exact[1]) < 0.005)
 
 
@@ -172,7 +182,7 @@ func _faces() -> void:
 				z.dead = false
 				z.down = false
 				var speed := 250.0
-				var left := Ballistics.through_flesh(speed, (part.enter as Vector3).distance_to(part.exit))
+				var left := Ballistics.through_flesh(speed, (part.enter as Vector3).distance_to(part.exit), "ammo_45")
 				if z.shot(part, speed, left).killed:
 					kills += 1
 				elif (part.enter as Vector3).distance_to(part.exit) <= Injuries.THROUGH_HEAD:
@@ -369,7 +379,7 @@ func _pad() -> void:
 		trigger.call(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 		await _wait(0.12)
 	trigger.call(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	_say("10 pulls fire %d, %d left, slide back %.3f m" % [shots[0], gun.loaded(), gun.near._slide.position.z - gun.near._slide_at.z], shots[0] == 8 and gun.loaded() == 0 and gun.near._slide.position.z - gun.near._slide_at.z > 0.04)
+	_say("10 pulls fire %d, %d left, slide back %.3f m" % [shots[0], gun.loaded(), gun.near.pistol._slide.position.z - gun.near.pistol._slide_at.z], shots[0] == 8 and gun.loaded() == 0 and gun.near.pistol._slide.position.z - gun.near.pistol._slide_at.z > 0.04)
 	await press.call(JOY_BUTTON_B)
 	var out := 0.0
 	var t := 0.0

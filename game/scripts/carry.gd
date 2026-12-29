@@ -24,9 +24,17 @@ func begin() -> void:
 	list = []
 	for id: String in TOOLS:
 		list.append(Items.make(id))
-	list[0].merge({"rounds": PlayerGun.MAGAZINE, "chamber": 1}, true)
+	list[0].merge({"mag": Guns.full_mag("mag_1911", "ammo_45"), "chamber": "ammo_45"}, true)
+	first_rounds()
 	_hand_gun(list[0])
 	hang_first()
+
+
+## Two more magazines and a box: with these everybody starts, and whoever played when reloading took nothing gets them now.
+func first_rounds() -> void:
+	for _k in 2:
+		list.append(Guns.full_mag("mag_1911", "ammo_45"))
+	list.append(Items.make("ammo_45"))
 
 
 ## The pistol into a holster on the belt, the axe on the back: how everybody starts, and whoever played before there were such places.
@@ -48,10 +56,7 @@ func wear(list_: Array) -> void:
 		if on != "" and (taken.has(on) or not on in SLOTS or Items.slot(it.id) != on.rstrip("12")):
 			it.erase("on")
 		taken[on] = true
-	for it: Dictionary in list:
-		if it.id == "pistol":
-			_hand_gun(it)
-			break
+	_hand_gun(guns()[0] if not guns().is_empty() else {})
 	tell()
 
 
@@ -165,8 +170,6 @@ func free_places() -> String:
 func take(it: Dictionary) -> bool:
 	if not room_for(it):
 		return false
-	if it.id == "pistol" and not has("pistol"):
-		_hand_gun(it)
 	Items.add(list, it)
 	tell()
 	return true
@@ -175,8 +178,6 @@ func take(it: Dictionary) -> bool:
 func drop(it: Dictionary) -> void:
 	sync()
 	_out_of(list, it)
-	if it.id == "pistol" and has("pistol"):
-		_hand_gun(list[list.find_custom(func(o): return o.id == "pistol")])
 	tell()
 
 
@@ -243,19 +244,19 @@ func can(full: bool) -> Dictionary:
 	return best
 
 
-## The rounds are in the pistol in the player's hands: write down how many before somebody looks at the item.
+## Before somebody looks at the items: what they are is written in them (once the pistol kept count of its own rounds).
 func sync() -> void:
-	for it: Dictionary in list:
-		if it.id == "pistol" and player.gun != null:
-			it["rounds"] = player.gun.rounds
-			it["chamber"] = 1 if player.gun.chamber else 0
-			return
+	pass
+
+
+## The guns that can be taken into the hands: all but those in bags. What hangs on the player comes first.
+func guns() -> Array:
+	return in_order().filter(func(it): return Guns.is_gun(it.id))
 
 
 func _hand_gun(it: Dictionary) -> void:
-	if player.gun != null:
-		player.gun.rounds = int(it.get("rounds", 0))
-		player.gun.chamber = int(it.get("chamber", 0)) > 0
+	if player.gun != null and not is_same(player.gun.item, it):
+		player.gun.wield(it)
 
 
 ## After something came or went: strength and stamina want to know, and what is no longer there can't be in the hands.

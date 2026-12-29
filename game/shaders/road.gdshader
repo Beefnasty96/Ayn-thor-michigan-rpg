@@ -5,7 +5,7 @@
 //   UV2 = drawing order where roads cross, 100 * surface + half width
 //         (surface 0 asphalt, 1 concrete slabs, 2 dirt or gravel with uneven edges,
 //         COLOR.a > 0.01 on concrete: slabs are square, the pavement downtown,
-//         3 crosswalk paint: bars where COLOR.a < 0.5, else two lines)
+//         3 crosswalk paint: bars where COLOR.a < 0.5, else two lines, 4 airfields: slabs of six meters)
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 
@@ -21,7 +21,9 @@ void fragment() {
 	vec2 gy = dFdy(ground);
 	float px = fwidth(UV.x) + fwidth(UV.y);
 	float detail = 1.0 - smoothstep(0.03, 0.10, px);
-	if (surface > 2.5) {
+	if (surface > 3.5) {
+		c *= 0.96 * slabs(UV + 5000.0, vec2(6.1), 0.55, 1.0 - smoothstep(0.05, 0.22, px));
+	} else if (surface > 2.5) {
 		float on = COLOR.a < 0.5 ? step(fract(UV.y / 1.22), 0.5) : step(edge, 0.3);
 		if (on < 0.5) discard;
 	} else if (surface > 1.5) {

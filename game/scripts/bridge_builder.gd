@@ -12,6 +12,7 @@ const GREEN := Color(0.16, 0.36, 0.27, 0.0)
 const IVORY := Color(0.86, 0.84, 0.76, 0.0)
 const PLANKS := Color(0.50, 0.40, 0.29, 0.0)
 const TIMBER := Color(0.40, 0.31, 0.22, 0.0)
+const HEADROOM := 2.05           ## over the wooden walks
 const FOOT := ["footway", "sidewalk", "crosswalk", "path", "cycleway", "steps", "bridleway", "pedestrian"]
 
 
@@ -19,7 +20,7 @@ const FOOT := ["footway", "sidewalk", "crosswalk", "path", "cycleway", "steps", 
 static func build(t: Dictionary, near: bool) -> Dictionary:
 	var g := InteriorBuilder.Geo.new()
 	for rd in t.vec.get("roads", []):
-		if rd.has("br") and (rd.p as Array).size() >= 6:
+		if rd.has("br") and not rd.has("bw") and (rd.p as Array).size() >= 6:
 			_bridge(g, t, rd, near)
 	for part in t.vec.get("lm", []):
 		if part.k == "tower":
@@ -58,6 +59,9 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 		# Far away every third point is plenty.
 		if near or q <= first or q >= last or (q - first) % 3 == 0:
 			keep.append(q)
+	if not foot:
+		depth = minf(depth, maxf(_room_below(t, line) + lift, 0.4))
+	var gates := [] if foot else _walks_to(t, line)
 	var fr := MapTileBuilder._frame(pts)
 	var sides: PackedVector2Array = fr[0]
 	var along: PackedFloat32Array = fr[1]
@@ -124,6 +128,12 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 			var mask: String = rails[s]
 			if mask != "" and (mask[clampi(i - first, 0, mask.length() - 1)] == "0" or mask[clampi(j - first, 0, mask.length() - 1)] == "0"):
 				continue
+			if not gates.is_empty() and pts[i].distance_to(pts[j]) < 6.0:
+				# A wooden walk or stairs come up here.
+				var a: Vector2 = pts[i] + sides[i] * sg * wide[i]
+				var b: Vector2 = pts[j] + sides[j] * sg * wide[j]
+				if gates.any(func(e): return Geometry2D.get_closest_point_to_segment(e[0], a, b).distance_to(e[0]) < e[2] and absf(z[i] - e[1]) < 0.7):
+					continue
 			if foot or cls == "rail":
 				if near:
 					_handrail(g, at, i, j, sg * wide[i], sg * wide[j], lift, TIMBER if foot else STEEL)
@@ -146,9 +156,58 @@ static func _bridge(g: InteriorBuilder.Geo, t: Dictionary, rd: Dictionary, near:
 		if low < a.y - 0.4:
 			g.quad(Vector3(a.x, low, a.z), Vector3(b.x, low, b.z), b, a, Vector3(way.x, 0, way.y).normalized(), CONCRETE_DARK, near)
 	for q: int in rd.get("pi", []):
-		var i := first + q
+		var i := _pier_at(t, pts, sides, line, first + q, first, last)
+		if i < 0:
+			continue
 		var mid: float = (line.er[i] - line.el[i]) * 0.5
 		_pier(g, t, pts[i] + sides[i] * mid, sides[i], z[i] + lift - depth, (line.er[i] + line.el[i]) * 0.5, foot, big)
+
+
+## Where wooden walks end near a deck: [place, height, how near the railing may not come].
+static func _walks_to(t: Dictionary, line: Dictionary) -> Array:
+	var out := []
+	var box := StreetEdges._box(line.pts).grow(15.0)
+	for l: Dictionary in t.get("walks", {}).get("lines", []):
+		for q: int in [0, l.pts.size() - 1]:
+			if box.has_point(l.pts[q]):
+				out.append([l.pts[q], l.z[q], l.half + 0.4])
+	return out
+
+
+## How thick the deck may be, so that one can walk upright on the wooden walks below it.
+static func _room_below(t: Dictionary, line: Dictionary) -> float:
+	var out := INF
+	var pts: PackedVector2Array = line.pts
+	var box := StreetEdges._box(pts)
+	for l: Dictionary in t.get("walks", {}).get("lines", []):
+		if not (l.box as Rect2).grow(12.0).intersects(box):
+			continue
+		for q in l.pts.size():
+			if not box.grow(12.0).has_point(l.pts[q]):
+				continue
+			var on := BridgeEnds._nearest(pts, l.pts[q])
+			var over: float = lerpf(line.z[on.q], line.z[on.q + 1], on.f) - l.z[q]
+			if on.d < maxf(line.el[on.q], line.er[on.q]) + l.half + 1.0 and over > 1.4 and over < 5.0:
+				out = minf(out, over - HEADROOM)
+	return out
+
+
+## The point of the line for a pier: the next one where it doesn't stand on a wooden walk. -1: there is none.
+static func _pier_at(t: Dictionary, pts: PackedVector2Array, sides: PackedVector2Array, line: Dictionary, i: int, first: int, last: int) -> int:
+	var keep: Dictionary = t.get("walks", {}).get("keep", {})
+	if keep.is_empty():
+		return i
+	for by: int in [0, -1, 1, -2, 2]:
+		var k := i + by
+		if by != 0 and (k <= first or k >= last or pts[k].distance_to(pts[i]) > 14.0):
+			continue
+		var free := true
+		for f in 7:
+			var p: Vector2 = pts[k] + sides[k] * lerpf(-line.el[k], line.er[k], f / 6.0)
+			free = free and not FrontYards.crowded(keep, p, 0.8)
+		if free:
+			return k
+	return -1
 
 
 static func _ground(t: Dictionary, p: Vector3) -> float:

@@ -38,6 +38,7 @@ const PLOT := 200.0             ## farm land that is in no field of FarmData is 
 static var GROUND := PackedByteArray()      ## FarmData.GROUND, quicker
 static var _wide: FastNoiseLite
 static var _fine: FastNoiseLite
+static var _kind: FastNoiseLite          ## which of several grounds that fit the place
 
 
 static func _static_init() -> void:
@@ -50,6 +51,11 @@ static func _static_init() -> void:
 	_fine.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_fine.frequency = 1.0 / 34.0
 	_fine.fractal_octaves = 2
+	_kind = FastNoiseLite.new()
+	_kind.seed = 23
+	_kind.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_kind.frequency = 1.0 / 95.0
+	_kind.fractal_octaves = 2
 	GROUND.resize(128)
 	GROUND.fill(G.MEADOW)
 	for crop: int in FarmData.GROUND:
@@ -108,10 +114,24 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 					else:
 						var w := _wide.get_noise_2d(x, y)
 						var f := _fine.get_noise_2d(x, y)
+						var d := _kind.get_noise_2d(x, y)
 						if w < -0.12:
-							g = G.MOSS if f > 0.32 else G.NEEDLES
+							if f > 0.32:
+								g = G.MOSS
+							elif f < -0.46:
+								g = G.WINDFALL
+							elif d > 0.16:
+								g = G.PINE_GRASS
+							else:
+								g = G.LICHEN if d < -0.30 and w < -0.20 else G.NEEDLES
 						elif f > 0.12:
-							g = G.FERNS
+							g = G.BRACKEN if d > 0.20 else G.SPRING_FLOOR if d < -0.16 else G.FERNS
+						elif f < -0.44:
+							g = G.WINDFALL
+						elif d < -0.22:
+							g = G.MOSSY_LEAVES
+						elif d > 0.24:
+							g = G.SEDGE_FLOOR
 						else:
 							g = G.YELLOW_LEAVES if w > 0.32 else G.LEAVES
 				MEADOW:
@@ -120,7 +140,15 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 					else:
 						var f := _fine.get_noise_2d(x, y)
 						var w := _wide.get_noise_2d(x, y)
-						g = G.FLOWERS if f > 0.30 else G.COARSE_GRASS if f < -0.32 else G.DRY_GRASS if w > 0.28 else G.MEADOW
+						var d := _kind.get_noise_2d(x, y)
+						if f > 0.30:
+							g = G.FLOWERS if d < 0.10 else G.GOLDENROD
+						elif f < -0.32:
+							g = G.COARSE_GRASS if d < 0.12 else G.GOLDENROD
+						elif w > 0.28:
+							g = G.DRY_GRASS if d > -0.12 else G.TUSSOCKS
+						else:
+							g = G.CLOVER if d > 0.32 else G.TUSSOCKS if d < -0.40 else G.MEADOW
 				CROP:
 					if code & NO_VEG:
 						g = G.DRY_GRASS
@@ -149,10 +177,18 @@ static func layers(t: Dictionary, step: int) -> PackedByteArray:
 					g = G.SHINGLE if _wide.get_noise_2d(x, y) + 0.4 * _fine.get_noise_2d(x, y) > 0.34 else G.SAND
 				SHRUB, SCRUB:
 					var w := _wide.get_noise_2d(x, y)
-					g = G.HEATH if w < -0.15 else G.DRY_GRASS if _fine.get_noise_2d(x, y) > 0.35 else G.SCRUB
+					var f := _fine.get_noise_2d(x, y)
+					var d := _kind.get_noise_2d(x, y)
+					if w < -0.15:
+						g = G.HEATH if d > -0.20 else G.LICHEN
+					elif f > 0.35:
+						g = G.DRY_GRASS if d > 0.0 else G.TUSSOCKS
+					else:
+						g = G.GOLDENROD if d > 0.28 else G.BRACKEN if d < -0.28 else G.SCRUB
 				WETLAND:
 					var f := _fine.get_noise_2d(x, y)
-					g = G.MARSH if f < 0.15 else G.COARSE_GRASS if f < 0.40 else G.MOSS
+					var d := _kind.get_noise_2d(x, y)
+					g = G.BLACK_MUCK if d < -0.26 else G.MARSH if f < 0.15 else G.COARSE_GRASS if f < 0.40 else G.MOSS
 				ASPHALT:
 					g = G.ASPHALT
 				PAVING:

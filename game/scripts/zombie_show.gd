@@ -339,14 +339,15 @@ func _acts() -> Array:
 
 ## A bullet went through: `part` is from passes(), and the speeds are before and after. Returns what it did.
 func shot(part: Dictionary, speed: float, left: float) -> Dictionary:
-	var joules := Ballistics.energy(speed) - Ballistics.energy(left)
+	var load_: String = part.get("load", Ballistics.COMMON)
+	var joules := (Ballistics.energy(speed, load_) - Ballistics.energy(left, load_)) * float(part.get("count", 1))
 	var was_dead := dead
 	var did := injuries.strike(actor, part.bone, part.enter, part.exit, joules)
 	if not injuries.dead() and Injuries.through_head(part.bone, part.enter, part.exit):
 		# In the face, below the brain itself: what a bullet does in there reaches it.
 		var enough: float = injuries.left["brain"]
 		did = {"part": "brain", "damage": enough, "destroyed": injuries.hurt("brain", enough)}
-	_mark(part.uv, part.uv_scale, 0.075 if did.destroyed else 0.028)
+	_mark(part.uv, part.uv_scale, 0.075 if did.destroyed else 0.028 if Guns.LOADS[load_].mm > 4.0 else 0.05)
 	if left > 0.0:
 		_mark(part.uv_out, part.uv_scale, 0.09 if did.destroyed else 0.04)
 	react(did.destroyed)

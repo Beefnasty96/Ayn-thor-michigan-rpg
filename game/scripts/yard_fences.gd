@@ -34,18 +34,19 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 			for q in pts.size() - 1:
 				_enter(done, pts[q], pts[q + 1], true)
 	if edges.town.most < 0.02 and t.vec.get("buildings", []).is_empty():
+		_leave_out(out, Lighthouses.grounds(t))
 		return out
 	var w := World.new(t, occ, plans, edges)
 	out["world"] = w
 	var yards := w.yards()
 	for y: Dictionary in yards:
 		_fence(out, w, y, done)
-	_free_gates(out)
-	_leave_out(out, Stadium.grounds(t))
+	_free_gates(out, _before_garages(plans))
+	_leave_out(out, Stadium.grounds(t) + Lighthouses.grounds(t))
 	return out
 
 
-## No fences through a stadium.
+## No fences through a stadium or a lighthouse.
 static func _leave_out(out: Dictionary, areas: Array) -> void:
 	if areas.is_empty():
 		return
@@ -59,9 +60,34 @@ static func _leave_out(out: Dictionary, areas: Array) -> void:
 	out.gates = (out.gates as Array).filter(func(g): return not areas.any(func(r): return Geometry2D.is_point_in_polygon((g.a + g.b) * 0.5, r)))
 
 
-## Fences that were made longer to meet another one may run across a gate: takes that part out of them.
-static func _free_gates(out: Dictionary) -> void:
+const BEFORE_GARAGE := 5.0           ## no fence this far in front of a garage door
+
+## The way out of every garage, as wide as its door, and to the door for people where that is at the side.
+static func _before_garages(plans: Array) -> Array:
+	var out := []
+	for plan: Dictionary in plans:
+		for d: Dictionary in InteriorBuilder.all_doors(plan):
+			if d.has("rolls"):
+				var e: Vector2 = d.e * (InteriorBuilder.door_w(d) * 0.5 + 0.1)
+				var to: Vector2 = d.c - (d.in as Vector2) * BEFORE_GARAGE
+				out.append(PackedVector2Array([d.c - e, d.c + e, to + e, to - e]))
+			elif d.has("aside"):
+				var e: Vector2 = d.e * 0.6
+				var to: Vector2 = d.c - (d.in as Vector2) * 1.3
+				out.append(PackedVector2Array([d.c - e, d.c + e, to + e, to - e]))
+	return out
+
+
+## Fences that were made longer to meet another one may run across a gate: takes that part out of them, and what is in the
+## way of a garage door. (A gate stays: it opens.)
+static func _free_gates(out: Dictionary, ways: Array) -> void:
 	var at := {}                     # 8 m cell -> what to keep free
+	for way: PackedVector2Array in ways:
+		var box := StreetEdges._box(way)
+		for cy in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+			for cx in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+				var key := Vector2i(cx, cy)
+				at[key] = at.get(key, []) + [way]
 	for g: Dictionary in out.gates:
 		var d: Vector2 = (g.b - g.a).normalized()
 		var n := d.orthogonal() * 0.12

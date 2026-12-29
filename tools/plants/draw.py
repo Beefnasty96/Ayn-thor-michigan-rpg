@@ -1,6 +1,6 @@
 """Draws the garden plants, wild plants and crops: python tools/plants/draw.py [--only=NAME,NAME]
 
-game/textures/plants.webp   a sheet of 8 x 8 pictures, 256 x 256 pixels each: twigs, leaves, flowers (PICTURES below)
+game/textures/plants.webp   a sheet of 8 x 10 pictures, 256 x 256 pixels each: twigs, leaves, flowers (PICTURES below)
 game/scripts/plant_pics.gd  their numbers
 
 They are hung on cards by game/scripts/plant_kit.gd, like the branch tips of the trees (tools/trees), and drawn with the same
@@ -25,7 +25,7 @@ from leaves import Pad, towards, turn, simple, heart, maple, put_leaf, twig
 
 GAME = os.path.join(HERE, "..", "..", "game")
 PER_METER = 48 / .3048
-COLUMNS = 8
+COLUMNS, ROWS = 8, 10
 
 GREY = (158, 158, 158)          # becomes the colour of the plant
 GREEN = (92, 132, 54)
@@ -743,6 +743,192 @@ def grapes(pad, k):
 
 # ---------------------------------------------------------------- the sheet
 
+# ---------------------------------------------------------------- the floor of the woods, and tall wild flowers
+
+def forest(pad, k):
+    rng = pad.rng
+    if k == 0:                                      # trillium: three leaves, three petals
+        for x, y in ((-.24, .50), (.22, .44), (.02, .70), (-.05, .34)):
+            pad.line([(x * .5, 0), (x, y)], .013, (120, 120, 72))
+            for a in (-1.45, 1.45, .15 if x < 0 else -.15):
+                put_leaf(pad, dict(kind="simple", color=(84, 134, 58), wide=.74, teeth=0, ribs=4), (x, y), a + rng.normal(0, .1), .25, rng.uniform(.80, 1.05))
+            p = np.array([x, y + .10])
+            pad.line([(x, y), p], .010, STEM)
+            head(pad, p, .115, 3, (238, 236, 226), eye=(228, 190, 70), wide=.80, tilt=.72, eye_r=.20)
+    elif k == 1:                                    # mayapple: umbrellas
+        for x, y, r in ((-.22, .56, .28), (.20, .70, .31), (.02, .40, .24)):
+            pad.line([(x * .6, 0), (x, y)], .016, (132, 160, 88))
+            for q in range(9):
+                a = (q / 8 - .5) * 3.5
+                put_leaf(pad, dict(kind="simple", color=(96, 146, 64), wide=.46, teeth=1, ribs=3), (x, y + .02), a, r * (1 - .16 * abs(math.cos(a))), .74 + .30 * abs(q - 4) / 4)
+        head(pad, np.array([.05, .36]), .060, 7, (240, 238, 226), wide=.7, tilt=.8)
+    elif k == 2:                                    # bunchberry
+        for x, y in ((-.30, .30), (.30, .34), (-.10, .50), (.14, .56), (.0, .24)):
+            pad.line([(x * .7, 0), (x, y)], .016, (120, 116, 72))
+            for q in range(6):
+                put_leaf(pad, dict(kind="simple", color=(82, 134, 60), wide=.62, teeth=0, ribs=4), (x, y), (q - 2.5) * .66, .23, .72 + .06 * q)
+            for q in range(11):
+                pad.dot(np.array([x, y + .05]) + rng.normal(0, .026, 2), .026, np.array((212, 52, 40)) * rng.uniform(.75, 1.12))
+    else:                                           # pink lady's slipper
+        for q in range(5):
+            put_leaf(pad, dict(kind="simple", color=(96, 142, 70), wide=.40, teeth=0, ribs=5), (0, .01), (q - 2) * .52, .50, .70 + .07 * q)
+        for x, y in ((-.13, .72), (.15, .84)):
+            m = blade(pad, (x * .3, 0), x * .9, y, .012, (126, 146, 84), x * .4)
+            p = m[-1]
+            for a in (-1.9, 1.9, .2):
+                put_leaf(pad, dict(kind="simple", color=(150, 104, 92), wide=.30, teeth=0), p, a, .12, .95)
+            a = np.linspace(0, math.tau, 20)
+            shell = np.stack([np.sin(a) * .058, -np.cos(a) * .080 - .070], 1) + p
+            pad.poly(shell * 1.0, (168, 82, 112))
+            pad.poly((shell - p) * (.80, .84) + p + (.004, -.010), (226, 138, 164))
+            pad.line([p - (0, .02), p - (0, .13)], .008, (172, 84, 112))
+
+
+def mushrooms(pad, k):
+    rng = pad.rng
+    cap = [(176, 124, 74), (206, 54, 38)][k]
+    for x, y, r in ((-.24, .38, .15), (.22, .30, .13), (.02, .66, .24), (-.36, .18, .09), (.38, .16, .08)):
+        root = np.array([x * .8, 0])
+        p = np.array([x, y])
+        w = r * .22
+        pad.poly([root - (w * 1.2, 0), root + (w * 1.2, 0), p + (w * .8, 0), p - (w * .8, 0)], (190, 180, 156))
+        pad.poly([root - (w * 1.2, 0), root - (w * .1, 0), p - (w * .1, 0), p - (w * .8, 0)], (226, 218, 196))
+        a = np.linspace(-math.pi / 2, math.pi / 2, 15)
+        dome = np.stack([np.sin(a) * r, np.cos(a) * r * .78], 1)
+        rim = np.stack([np.sin(a[::-1]) * r, -np.cos(a[::-1]) * r * .16], 1)
+        c = np.array(cap, float)
+        pad.poly(np.concatenate([dome, rim]) + p, c * .66)
+        pad.poly(np.concatenate([dome * (.96, .97), rim * (.9, .1)]) + p, c)
+        pad.poly(dome * (.55, .72) + p + (-r * .22, r * .14), c * 1.18)
+        if k:
+            for _ in range(9):
+                b = rng.uniform(-1.1, 1.1)
+                h = rng.uniform(.25, .85)
+                pad.dot(p + (math.sin(b) * r * h, math.cos(b) * r * .74 * h), r * .075, (238, 230, 212))
+
+
+def sapling(pad, k):
+    """A young maple in the shade of the others."""
+    rng = pad.rng
+    m = blade(pad, (0, 0), rng.uniform(-.05, .05), .72, .016, (112, 92, 68), .15)
+    leaves_ = []
+    for q in range(6):
+        o = m[min(3 + q, 8)]
+        for s in (-1, 1):
+            a = s * rng.uniform(.75, 1.15)
+            e = o + towards(a) * rng.uniform(.03, .15 - .012 * q)
+            pad.line([o, e], .008, (132, 100, 72))
+            leaves_.append((e, a * 1.2, .27 - .014 * q))
+            if q % 2 == 0:
+                leaves_.append((o, s * rng.uniform(1.5, 2.0), .22))
+        leaves_.append((o, rng.uniform(-.5, .5), .21))
+    leaves_ += [(m[-1], .75, .20), (m[-1], -.75, .20), (m[-1], 0, .23)]
+    for q, (e, a, r) in enumerate(leaves_):
+        put_leaf(pad, dict(kind="maple", color=GREY, depth=.24, teeth=1), e, a, r, .66 + .40 * q / len(leaves_))
+
+
+def bracken(pad, k):
+    """One frond: a wide triangle of smaller ones."""
+    c = np.array(GREY, float)
+    pad.line([(0, 0), (0, .96)], .015, (150, 138, 84))
+    for q in range(9):
+        t = .24 + .70 * q / 8
+        long = .50 * (1.03 - t) / .79 + .03
+        for s in (-1, 1):
+            a = s * (1.36 - .50 * t)
+            root = np.array([0, t])
+            for u in np.linspace(.06, 1, max(4, round(long * 34))):
+                o = root + towards(a - s * .15 * u) * long * u
+                r = .105 * (long / .5) ** .5 * (1.08 - .85 * u)
+                for z in (-1, 1):
+                    put_leaf(pad, dict(kind="simple", color=c, wide=.36, teeth=0, ribs=0), o, a + z * 1.15, r, (.76 + .22 * t) * (1.08 if z * s < 0 else .90))
+            pad.line([root, root + towards(a - s * .08) * long * .95], .006, c * .72)
+
+
+def sedge(pad, k):
+    """Thin and soft, falling to all sides."""
+    rng = pad.rng
+    for q in range(150):
+        d = q / 150
+        a = rng.normal(0, .55)
+        blade(pad, (a * .10, 0), a * .45, rng.uniform(.45, .86), .0125, np.array(GREY) * (.52 + .56 * d), a * rng.uniform(1.4, 2.8))
+
+
+def horsetail(pad, k):
+    rng = pad.rng
+    c = np.array(GREY, float)
+    for x, high in ((-.26, .66), (.24, .74), (-.05, .94), (.10, .52), (-.38, .46), (.38, .50)):
+        root = np.array([x * .8, 0])
+        pad.line([root, (x, high)], .013, c * .82)
+        n = round(high * 13)
+        for q in range(2, n):
+            t = q / n
+            o = root + (np.array([x, high]) - root) * t
+            for s in np.linspace(-1, 1, 9):
+                L.needle(pad, o, s * 1.25, .155 * (1.12 - t) * (.75 + .25 * abs(s)), c * rng.uniform(.82, 1.14), .0055)
+            pad.dot(o, .010, (92, 76, 56))
+
+
+def tall_wild(pad, k):
+    """Milkweed, aster, Joe-Pye weed, cardinal flower, lupine, jewelweed."""
+    rng = pad.rng
+    count = [3, 6, 3, 3, 4, 6][k]
+    leaf = [dict(color=(108, 144, 82), wide=.46), dict(color=(96, 130, 62), wide=.24), dict(color=(88, 126, 58), wide=.34, teeth=2), dict(color=(84, 126, 58), wide=.30, teeth=1),
+            dict(color=(92, 136, 66), wide=.22), dict(color=(112, 154, 72), wide=.52, teeth=1)][k]
+    for j in range(count):
+        x = ((j + .5) / count - .5) * .72 + rng.normal(0, .03)
+        y = rng.uniform(.70, .90) if k != 5 else rng.uniform(.55, .84)
+        root, p = np.array([x * .45, 0]), np.array([x, y])
+        line = L_curve(root, (root + p) / 2 + (x * .12, 0), p)
+        pad.line(line, .013 if k in (0, 2) else .010, (134, 116, 88) if k == 2 else STEM)
+        n = [6, 7, 5, 7, 5, 6][k]
+        for q in range(n):
+            o = line[min(7, 1 + round(q * 6 / n))]
+            size = [.20, .11, .23, .14, .16, .15][k] * (1.1 - .45 * q / n)
+            if k == 4:                              # leaves like fingers of a hand
+                a0 = rng.choice([-1, 1]) * rng.uniform(.5, 1.2)
+                e = o + towards(a0) * .10
+                pad.line([o, e], .006, STEM)
+                for f in np.linspace(-1.5, 1.5, 8):
+                    put_leaf(pad, dict(kind="simple", teeth=0, **leaf), e, a0 + f, .10, rng.uniform(.75, 1.05))
+                continue
+            for s in ((-1, 1) if k in (0, 2) else (rng.choice([-1, 1]),)):
+                put_leaf(pad, dict(kind="simple", **{"teeth": 0, **leaf}), o, s * rng.uniform(.8, 1.25), size, rng.uniform(.72, 1.05))
+        if k == 0:                                  # balls of small stars
+            for o, r in ((p, .085), (p - (.10, .08), .062), (p + (.09, -.07), .062)):
+                for q in range(60):
+                    d = rng.normal(0, .42, 2)
+                    d *= min(1, 1 / max(1e-6, np.linalg.norm(d)))
+                    pad.dot(o + d * r, .012, np.array((206, 142, 164)) * (.68 + .40 * q / 60) * (1 + .10 * d[1]))
+        elif k == 1:
+            for q in range(9):
+                o = p + (rng.normal(0, .075), rng.uniform(-.17, .05))
+                pad.line([p - (0, .16), o], .005, STEM)
+                head(pad, o, .044, 11, np.array((146, 118, 204)) * rng.uniform(.88, 1.1), eye=(228, 184, 62), wide=.34, tilt=rng.uniform(.6, .95), eye_r=.34)
+        elif k == 2:
+            for q in range(150):
+                a = rng.uniform(-1, 1)
+                o = p + (a * .135, (1 - a * a) * .085 * rng.uniform(-.5, 1))
+                pad.dot(o, .011, np.array((186, 120, 150)) * rng.uniform(.68, 1.14))
+        elif k in (3, 4):                           # spikes, the lowest flowers open first
+            c = np.array((176, 38, 48) if k == 3 else (98, 96, 194), float)
+            for q in range(17):
+                t = q / 16
+                o = p + (0, -.27 + .33 * t)
+                for s in (-1, 0, 1):
+                    if k == 3:
+                        put_leaf(pad, dict(kind="simple", color=c, wide=.46, teeth=0, ribs=0), o, s * 1.35 + rng.normal(0, .2), .056 * (1.15 - .85 * t), rng.uniform(.76, 1.12))
+                    else:
+                        pad.dot(o + (s * .034 * (1.1 - .75 * t), 0), .021 * (1.1 - .5 * t), c * rng.uniform(.74, 1.22) if rng.random() < .8 else np.array((214, 200, 226)))
+        else:
+            for q in range(4):
+                o = p + (rng.normal(0, .09), rng.uniform(-.22, .02))
+                pad.line([o + (0, .035), o], .004, STEM)
+                put_leaf(pad, dict(kind="simple", color=(236, 138, 34), wide=.62, teeth=0, ribs=0), o + (.028, 0), -1.4, .062, 1.0)
+                pad.dot(o + (.022, -.008), .017, (244, 166, 56))
+                pad.dot(o + (.026, -.012), .006, (176, 60, 24))
+
+
 PICTURES = [
     # Shrubs, three each: a twig, one with flowers or berries, the inside.
     ("BOXWOOD", .45, boxwood, 0), ("PRIVET", .45, privet, 0), ("BOXWOOD_IN", .9, box_inside, 0),
@@ -766,6 +952,10 @@ PICTURES = [
     ("TASSEL", .42, corn_top, 0), ("EAR", .32, ear, 0), ("SUNFLOWER", .42, sunflower, 0), ("SORGHUM", .30, sorghum, 0),
     ("SOY", .75, soy, 0), ("POTATO", .70, potato, 0), ("ALFALFA", .60, alfalfa, 0), ("BLUEBERRY", .5, blueberry, 0), ("GRAPES", .7, grapes, 0),
     ("REED_LEAVES", 1.3, reeds, 2),
+    # More for the woods and the wild.
+    ("TRILLIUM", .42, forest, 0), ("MAYAPPLE", .5, forest, 1), ("BUNCHBERRY", .30, forest, 2), ("LADY_SLIPPER", .42, forest, 3), ("MUSHROOMS", .26, mushrooms, 0), ("MUSHROOMS_RED", .26, mushrooms, 1),
+    ("SAPLING", .9, sapling, 0), ("BRACKEN", .8, bracken, 0), ("SEDGE", .5, sedge, 0), ("HORSETAIL", .6, horsetail, 0),
+    ("MILKWEED", .95, tall_wild, 0), ("ASTER", .8, tall_wild, 1), ("LUPINE", .7, tall_wild, 4), ("JOE_PYE", 1.3, tall_wild, 2), ("CARDINAL", .9, tall_wild, 3), ("JEWELWEED", .8, tall_wild, 5),
 ]
 FULL = {n for n, *_ in PICTURES if n.endswith("_IN")}
 
@@ -816,7 +1006,7 @@ def main():
     with Pool() as pool:
         made = dict(zip(todo, pool.map(picture, todo, 1)))
     n = L.SIZE
-    sheet = np.zeros((COLUMNS * n, COLUMNS * n, 4), np.uint8) if not only else np.array(Image.open(path).convert("RGBA"))
+    sheet = np.zeros((ROWS * n, COLUMNS * n, 4), np.uint8) if not only else np.array(Image.open(path).convert("RGBA"))
     for k, p in made.items():
         y, x = k // COLUMNS * n, k % COLUMNS * n
         sheet[y:y + n, x:x + n] = p

@@ -146,6 +146,9 @@ static func mesh(kind: String, outfit: Dictionary, worn := 0.0, seed_ := 0) -> A
 	var k := key(kind, outfit, worn, seed_)
 	_lock.lock()
 	var m: ArrayMesh = _made.get(k)
+	if m != null:                            # used again: it is the last one to go now
+		_made.erase(k)
+		_made[k] = m
 	_lock.unlock()
 	if m == null:
 		m = _sew(kind, outfit, worn, seed_)
@@ -173,8 +176,34 @@ static func next_look(kind: String) -> Dictionary:
 	return look
 
 
-## Has a few looks made in the background, up to STOCK more than were used.
-static func stock_up(kind: String) -> void:
+## Is what the next zombie of this kind wears sewn already? If not it is made in the background now. Whoever can wait should:
+## next_look() takes some 20 ms then.
+static func has_look(kind: String) -> bool:
+	catalog()
+	_lock.lock()
+	var all: Array = _looks.get_or_add(kind, [])
+	var n: int = _next.get(kind, 0)
+	var there := n < all.size() or all.size() >= LOOKS
+	if there:
+		var look: Dictionary = all[n % all.size()]
+		there = _made.has(key(kind, look.outfit, look.worn, look.seed))
+		if not there and _sewing.get("again " + kind, 0) == 0:
+			_sewing["again " + kind] = 1
+			WorkerThreadPool.add_task(func():
+				mesh(kind, look.outfit, look.worn, look.seed)
+				_lock.lock()
+				_sewing["again " + kind] = 0
+				_lock.unlock(), true)
+	var none := n >= all.size() and all.size() < LOOKS
+	_lock.unlock()
+	if none:
+		stock_up(kind, true)
+	return there
+
+
+## Has a few looks made in the background, up to STOCK more than were used. now: somebody waits for them, so they go ahead of
+## the map tiles, which take seconds.
+static func stock_up(kind: String, now := false) -> void:
 	catalog()
 	_lock.lock()
 	var have: int = (_looks.get_or_add(kind, []) as Array).size() + _sewing.get(kind, 0)
@@ -196,7 +225,7 @@ static func stock_up(kind: String) -> void:
 			else:
 				_looks[kind].append(look)
 			_sewing[kind] -= 1
-			_lock.unlock())
+			_lock.unlock(), now)
 
 
 static func _think_up(kind: String) -> Dictionary:

@@ -28,6 +28,8 @@ func update(interiors: Dictionary) -> void:
 		var id: String = b.hosp.id if b.has("hosp") else b.ways.id
 		for n in plan.links.size():
 			var l: Dictionary = plan.links[n]
+			if l.has("gate"):
+				continue                   # out to a jet bridge
 			for k in range(l.k, mini(l.k + l.n, it.floors)):
 				var name := "%d_%d" % [n, k]
 				var shut := k - int(l.k) >= _open_floors(interiors, l, id)

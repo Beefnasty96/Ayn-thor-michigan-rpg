@@ -212,7 +212,7 @@ func _hangar(lanes: Array) -> void:
 	var had := []
 	var a := 0 if s.box.size.x >= s.box.size.y else 1
 	for group: String in (["mb_rescue", "mb_rescue"] if _site.a == "c" else ["mb_warthog", "mb_hawk", "mb_hawk"] if _site.a == "f" else ["mb_hawk", "mb_hawk", "mb_hawk"]):
-		if had.size() > 2 or had.size() > 0 and Firehouse.luck(_site, ["one", had.size()]) % 100 < 35:
+		if had.size() > 1 or had.size() > 0 and Firehouse.luck(_site, ["one", had.size()]) % 100 < 85:
 			break
 		if group == "mb_hawk" and _site.a == "f" and had.has("mb_warthog"):
 			break

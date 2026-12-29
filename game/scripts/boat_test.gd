@@ -5,6 +5,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --boats=1 [--at=...]       the way from a yard onto the water, with the Thor's buttons
 ##   godot --headless --fixed-fps 60 -- --boats=kinds              paddles every kind: speed, turning, how it lies in the water
 ##   godot -- --boats=views --shot=out.jpg [--kinds=rec,strip]     pictures of paddling
+##   godot --headless --fixed-fps 60 -- --boats=motor ...        those with a motor and their trailers, see MotorTest
 ##   godot -- --boats=lying --shot=out.jpg [--count=6]             pictures of those lying about
 
 var main: Node3D
@@ -22,14 +23,23 @@ func run(game: Node3D, args: Dictionary) -> void:
 	boats = main.boats
 	_shot = args.get("path", "")
 	player.set_flying(false)
+	if String(args.boats).begins_with("motor"):
+		var more := MotorTest.new()
+		add_child(more)
+		await more.run(self, args)
+	else:
+		await _run(args)
+	print("AUTOTEST boats: %s" % ("OK" if _bad == 0 else "%d FAILED" % _bad))
+	get_tree().quit(1 if _bad > 0 else 0)
+
+
+func _run(args: Dictionary) -> void:
 	match String(args.boats):
 		"scan": _scan(int(args.get("around", "3")))
 		"kinds": await _kinds()
 		"views": await _views(args.get("kinds", "rec,strip").split(","))
 		"lying": await _lying(int(args.get("count", "6")))
 		_: await _way()
-	print("AUTOTEST boats: %s" % ("OK" if _bad == 0 else "%d FAILED" % _bad))
-	get_tree().quit(1 if _bad > 0 else 0)
 
 
 func _check(what: String, good: bool, more := "") -> void:
@@ -57,7 +67,7 @@ func _scan(around: int) -> void:
 			continue
 		var res := MapTileBuilder.build(src, MapTileBuilder.LOD_NEAR, streamer.assets.shared)
 		src = src.merged(res)
-		var list: Array = res.get("boats", [])
+		var list: Array = res.get("boats", []).filter(func(b): return not BoatCatalog.has_motor(b.kind))
 		all += list.size()
 		for b: Dictionary in list:
 			kinds[b.kind] = kinds.get(b.kind, 0) + 1
@@ -98,7 +108,7 @@ func _press(b: JoyButton) -> void:
 		await _wait(0.1)
 
 
-func _tilt(b: Boat) -> float:
+func _tilt(b: Vehicle) -> float:
 	return rad_to_deg(acos(clampf(b.global_basis.y.y, -1.0, 1.0)))
 
 
@@ -283,7 +293,7 @@ func _kinds() -> void:
 	if spot == Vector2.INF:
 		_check("open water", false)
 		return
-	for kind: String in BoatCatalog.ALL:
+	for kind: String in BoatCatalog.ALL.keys().filter(func(id): return not BoatCatalog.has_motor(id)):
 		var b := boats.bring(kind, 0, spot, 0.6)
 		await _wait(1.0)
 		var level: float = streamer.water_at(spot)[0]

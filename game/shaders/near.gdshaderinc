@@ -5,8 +5,9 @@ global uniform float daylight;
 
 vec4 place(vec4 clip) {
 	if (in_hand) {
-		// Depth runs from 1 (near) to 0 (far); squeeze into the nearest tenth.
-		clip.z = min(mix(clip.w, clip.z, 0.1), clip.w * 0.9999);
+		// Depth runs from 1 (near) to 0 (far); squeeze into the nearest tenth. It stays a straight line in w, or faces that come closer to the
+		// eye than the camera shows (a stock at the cheek) would cut through each other: these are seen from 2 cm on.
+		clip.z = clip.w * 0.9 + clip.z * 0.02;
 	}
 	return clip;
 }
