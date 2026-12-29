@@ -190,21 +190,23 @@ func _look_spool(_l_: Array, _it: Dictionary) -> void:
 	var wood := Color(0.70, 0.54, 0.34, K.PLASTIC / 255.0)
 	turned(0, 0, [Vector2(0.017, 0), Vector2(0.017, 0.004), Vector2(0.012, 0.007)], 10, wood)
 	turned(0, 0, [Vector2(0.0150, 0.007), Vector2(0.0158, 0.020), Vector2(0.0150, 0.033)], 10, _item_hue(["", 0, 0, 0, "bright"], 4, K.CLOTH))
-	turned(0, 0, [Vector2(0.012, 0.033), Vector2(0.017, 0.036), Vector2(0.017, 0.040), Vector2(0, 0.040)], 10, wood)
+	turned(0, 0, [Vector2(0.0150, 0.033), Vector2(0.017, 0.036), Vector2(0.017, 0.040), Vector2(0, 0.040)], 10, wood)
 
 
 ## A flat zipped case with a spool and a needle on its lid.
 func _look_sewing_kit(_l_: Array, _it: Dictionary) -> void:
 	var c := _item_hue(["", 0, 0, 0, "bright"], 4, K.CLOTH)
 	soft(-0.10, 0.10, 0, 0.045, -0.07, 0.07, 0.012, c)
-	box(-0.1015, 0.1015, 0.020, 0.025, -0.0715, 0.0715, Color(c.darkened(0.55), c.a), SIDES)
+	var zip := Color(c.darkened(0.55), c.a)
+	box(-0.087, 0.087, 0.020, 0.025, -0.0708, 0.0708, zip, FRONT | BACK)
+	box(-0.1008, 0.1008, 0.020, 0.025, -0.057, 0.057, zip, LEFT | RIGHT)
 	flat(-0.055, 0.055, -0.035, 0.035, 0.0458, Color(0.90, 0.87, 0.78, K.PAINT / 255.0))
 	var ink := Color(c.darkened(0.3), K.PAINT / 255.0)
 	flat(-0.042, -0.014, -0.020, 0.020, 0.0464, ink)
 	flat(-0.046, -0.010, -0.026, -0.020, 0.0466, Color(0.52, 0.36, 0.20, K.PAINT / 255.0))
 	flat(-0.046, -0.010, 0.020, 0.026, 0.0466, Color(0.52, 0.36, 0.20, K.PAINT / 255.0))
 	flat(0.006, 0.044, -0.002, 0.001, 0.0466, Color(0.45, 0.46, 0.48, K.PAINT / 255.0))
-	box(0.094, 0.110, 0.018, 0.027, 0.045, 0.052, St.NICKEL)
+	box(0.098, 0.104, 0.019, 0.026, 0.030, 0.045, St.NICKEL)
 
 
 ## Everybody's grandmother had one, and there were never cookies in it.

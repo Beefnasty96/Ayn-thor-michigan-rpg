@@ -103,6 +103,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | In the lists of a search or of the inventory: move one / put it somewhere / move all | A / Y / RT | Enter / P / R |
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | ... put the picked thing on your back or your belt, or take it off | R3 | F |
+| ... with clothes, towels or a comforter picked: cut them up into cloth (scissors or a knife) | R3 | F |
 | ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
 | Cook on the stove or fire you look at, light a bundle of firewood, use a generator | B | R |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
@@ -131,6 +132,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | On the guns page: which part of the gun / another part / do it (take it in hand, empty the magazine) | D-pad up, down / left, right / A | arrows / arrows / E |
 | On the performance page: copy a report of what each frame is spent on (with the readout on) | Y | C |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
+| ... wash and sew the piece that is picked: choose / do it / back | A, then D-pad up, down / A / B | E, then arrows / E / Esc |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
 | Take all zombies away, or bring those who live here back | hold D-pad up | hold G |
@@ -494,8 +496,8 @@ level); its days are minutes of play here.
   hand, thigh, lower leg and foot. Nine kinds of wounds: scratch, laceration, deep wound, bite, glass in the wound, bullet wound, burn, broken bone, bruise.
   They bleed, hurt, get infected and heal in 7 minutes (scratch) to 80 (broken bone with a splint).
 * **Treating them one by one** on the health page (START): take out glass or a bullet, clean and disinfect, stitch, put on a clean bandage, splint;
-  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. All of it is endless until
-  there are things to find.
+  painkillers and antibiotics. Each takes its time while the world goes on. The list begins with what is most urgent. Stitches need a needle and thread or a suture pack
+  (see [Dirt, holes, washing and sewing](#dirt-holes-washing-and-sewing)); the rest is endless until there are things to find.
 * **Every wound starts out dirty**, and what is dirty gets infected: about half of the cuts within 12 minutes, also under a bandage that went on without cleaning.
   Cleaned first and then bandaged none do, as long as the bandage is changed when it is dirty. An infection hurts, keeps the wound from healing and
   after about 10 minutes gets into the blood: sick, feverish, up to 45 % of the health gone. Cleaning stops it early, later it takes antibiotics as well.
@@ -508,7 +510,7 @@ level); its days are minutes of play here.
 * **The illness:** 7 % of scratches, 25 % of lacerations and every bite carry it. The first signs come after about 40 minutes, the end after 2 to 3 hours. There is
   no cure. Whoever dies with it gets up again, in the same clothes.
 * **Breath:** sprinting, fighting, digging, climbing, paddling and swimming use it up, standing still brings it back. Somebody new sprints for a minute.
-* **Ten skills**, 0 to 10: strength, fitness, sprinting, nimble, axe, long blunt, aiming, reloading, first aid, mechanics (for the cars to come). One gets better at a thing by doing it.
+* **Twelve skills**, 0 to 10: strength, fitness, sprinting, nimble, axe, long blunt, aiming, reloading, first aid, mechanics, cooking, sewing. One gets better at a thing by doing it.
 * **Dying** ends that survivor: A begins with a new one nearby, with skills from the start. Health, breath and skills are kept when the game closes (`user://survivor.json`).
 
 For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player.exert(breath, strength, fitness)`, `player.skills.gain("mechanics", 4.0)`,
@@ -580,6 +582,40 @@ found in the world.
 Automated checks: `godot --headless --path game -- --clothes=1`, `--clothes=crowd --count=300` for the time it takes, and
 `--clothes=views --count=300 --shot=out.png` for pictures. `--fixed-fps 60 -- --clothes=rack --shot=out.png` shows every shape on a body from the front and the
 back (`--which=cape,robe` only some, `--of=theme` one person of each theme).
+
+## Dirt, holes, washing and sewing
+
+![Clean, dirty, filthy, with holes, patched](docs/screenshots/sewing/on_the_body.jpg)
+![One part of a shirt](docs/screenshots/sewing/patches.jpg)
+![Sewing kits, cloth, thread, needle, sutures](docs/screenshots/sewing/things.jpg)
+
+What the player wears has a state of its own, piece by piece, and it shows on the body. A (E on a keyboard) on a piece on the page Clothes
+opens everything that can be done with it.
+
+* **Dirt and blood.** Clothes are filthy after five to six hours of walking, sooner from sprinting, digging and fighting; shoes and gloves first. Your own wounds
+  and zombies hit close by leave blood. Dirty cloth over an open wound makes the wound dirty.
+* **Washing.** By hand with water you carry (about 64 fl oz a pound); without soap some of it stays. Standing in a lake or river needs no water of your own, and
+  swimming alone rinses out the worst. A washing machine takes 500 watts from a generator within 80 feet and two gallons of water, a dryer 1,800 watts. Wet clothes
+  are heavier and less warm until they are dry, about 12 minutes on the body.
+* **Holes.** Whatever gets through to the skin can tear what is over it: scratches, bites, glass, bullets. Up to three in each part of the body. There the piece
+  protects and warms less, with three not at all.
+* **Sewing** needs a needle and thread. A hole is sewn shut, which leaves a weak seam, or gets a patch. Every part of a piece can also get a patch outside and a lining
+  inside where it is whole. At their best leather stops 14 % more bites and 26 % more scratches, denim 6 and 14, and wool adds R 0.45. Rubber, plastic and such are
+  mended with duct tape.
+* **The skill Sewing** says how much of that a patch is worth, from 55 % to all of it. It also makes seams stronger and the work faster, and saves thread.
+* **Stitches.** A laceration can be stitched on the page Health with a needle and thread or a sterile suture pack; it heals sooner then. Deep wounds need it.
+* **Cloth** comes from cutting up clothes, towels and comforters: R3 (F) in the inventory, with scissors or a knife.
+* **Where things are.** Sewing kits and cookie tins are containers and hold a needle, thread, scissors or cloth, or not all of them. They lie in dressers,
+  nightstands, closets, laundry rooms, attics, campers and trunks, and most of all in sewing cabinets. Suture packs are in hospitals and first aid cabinets.
+
+Clothes and their state are kept in `user://survivor.json`. A new survivor starts in clean, whole clothes. The page Clothes still lets you put on anything for free, and that
+is clean, too.
+
+**Code.** `sewing.gd` has the rules and numbers, `clothes_care.gd` (`player.care`) the state of each piece, `mender.gd` does the work, `care_page.gd` is the menu,
+`sew_loot.gd` says what is where. `character.gdshader` draws dirt, blood, holes and patches (`Character.show_care`).
+
+Automated checks (`sew_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--sew=rules` or `--sew=1`.
+Pictures: `--sew=views [--only=body|arms|menu|sheet]` with `--shot=out.png`, without `--headless`.
 
 ## The pistol
 

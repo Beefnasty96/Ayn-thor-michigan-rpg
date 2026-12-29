@@ -617,7 +617,7 @@ const HOLDS := {
 	"hunting_pack": [42.0, 0.68], "canoe_pack": [50.0, 0.70], "assault_pack": [38.0, 0.62], "molle_ruck": [80.0, 1.02], "alice_pack": [58.0, 0.75], "army_duffel": [55.0, 1.02], "medic_bag": [28.0, 0.50],
 	"haversack": [18.0, 0.42], "fanny_pack": [5.0, 0.25], "butt_pack": [13.0, 0.36], "pistol_belt": [14.0, 0.32], "chest_rig": [21.0, 0.36], "web_gear": [20.0, 0.34], "plate_carrier": [16.0, 0.32],
 	"tactical_vest": [15.0, 0.32], "fishing_vest": [7.0, 0.24], "hunting_vest": [11.0, 0.32], "ice_chest": [40.0, 0.48], "first_aid_kit": [4.0, 0.24], "army_first_aid": [3.0, 0.20],
-	"gas_mask_bag": [8.0, 0.30], "tackle_box": [10.0, 0.36], "sewing_kit": [2.5, 0.25], "cookie_tin": [3.0, 0.26],
+	"gas_mask_bag": [8.0, 0.30], "tackle_box": [10.0, 0.36], "sewing_kit": [3.0, 0.25], "cookie_tin": [4.0, 0.26],
 	# Pots and pans hold food (Cooking says which).
 	"saucepan": [4.2, 0.5], "pot": [8.3, 0.5], "stock_pot": [25.0, 0.5], "dutch_oven": [12.5, 0.5], "pressure_cooker": [12.5, 0.5], "kettle": [3.7, 0.5], "coffee_pot": [4.2, 0.5],
 	"camp_pot": [3.1, 0.5], "mess_kit": [1.8, 0.5], "jet_cup": [2.1, 0.5], "cast_skillet": [3.5, 0.5], "frying_pan": [3.0, 0.5], "griddle": [4.0, 0.5], "wok": [5.5, 0.5],

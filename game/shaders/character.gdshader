@@ -62,8 +62,8 @@ void fragment() {
 	cloth = mix(cloth, vec3(0.075, 0.008, 0.007), smoothstep(1.02 - worn * 0.24, 1.08 - worn * 0.22, old.g) * 0.85);
 	if (cared.w > -0.5) {
 		cloth *= 1.0 - 0.45 * cared.z;
-		cloth = mix(cloth, vec3(0.105, 0.075, 0.045), smoothstep(1.0 - cared.x * 1.0, 1.5 - cared.x * 0.7, old.b) * 0.88 * min(cared.x * 3.0, 1.0));
-		cloth = mix(cloth, vec3(0.085, 0.008, 0.007), smoothstep(1.02 - cared.y * 0.70, 1.10 - cared.y * 0.62, old.g) * 0.90);
+		cloth = mix(cloth, vec3(0.105, 0.075, 0.045), smoothstep(1.0 - cared.x * 1.1, 1.6 - cared.x * 0.6, old.b) * 0.80 * min(cared.x * 3.0, 1.0));
+		cloth = mix(cloth, vec3(0.070, 0.007, 0.006), smoothstep(1.00 - cared.y * 0.60, 1.16 - cared.y * 0.48, old.g) * 0.88);
 	}
 	float bare = 0.0;
 	for (int i = 0; i < rip_count; i++) {

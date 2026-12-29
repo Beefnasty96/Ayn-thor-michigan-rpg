@@ -3,9 +3,9 @@ extends Node
 ## Automated checks of dirty and torn clothes, washing, sewing and sewing kits (ClothesCare, Sewing, Mender, SewLoot):
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --sew=rules      dirt, holes, patches, stitches, where kits lie
 ##   ... --sew=1                      in the game: tear, wash (by hand, in a lake, in a machine on a generator), sew and stitch by the menus
-##   ... --sew=views --shot=out.png   pictures: clothes that got dirty, torn and mended, the menus, the sewing things  [--only=body|menu|sheet]
+##   ... --sew=views --shot=out.png   pictures: clothes that got dirty, torn and mended, the menus, the sewing things  [--only=body|arms|menu|sheet]
 
-const SHEET := [["cookie_tin", "sewing_kit", "sewing_kit", "scissors", "scissors"], ["thread", "thread", "thread", "needle", "suture_kit", "rag", "denim_strip", "leather_strip", "wool_cloth"]]
+const SHEET := {"kits": ["cookie_tin", "sewing_kit", "sewing_kit", "scissors"], "cloth": ["rag", "denim_strip", "leather_strip", "wool_cloth"], "small": ["thread", "thread", "thread", "needle", "suture_kit"]}
 
 var main: Node
 var player: Player
@@ -467,18 +467,22 @@ func _views(path: String, only: String) -> void:
 	main.prompt.modulate.a = 0.0
 	if main.atv != null:
 		main.atv.visible = false
+	# (Quitting while the land still loads can hang.)
+	await _until(func(): return main.streamer.pending_count() == 0, 30.0)
 	if only in ["", "sheet"]:
 		var food := FoodTest.new()
 		add_child(food)
 		food.main = main
 		food.player = player
-		var cam := food._table(SHEET.map(func(row): return row.map(func(id): return Items.make(id, {"v": row.find(id) * 2 + row.count(id)}))), 0.03)
-		for g: MeshInstance3D in cam.get_parent().find_children("*", "MeshInstance3D", false, false):
-			if g.mesh is ArrayMesh and g.mesh.get_aabb().size.y < 0.06:
-				g.basis = Basis(Vector3.RIGHT, 0.9)
-				g.position += Vector3(0, g.mesh.get_aabb().size.z * 0.40, 0)
-		await _save(path, "things")
-		cam.get_parent().queue_free()
+		for name_: String in SHEET:
+			var row: Array = SHEET[name_]
+			var cam := food._table([range(row.size()).map(func(k): return Items.make(row[k], {"v": k + 2}))], 0.03)
+			for g: MeshInstance3D in cam.get_parent().find_children("*", "MeshInstance3D", false, false):
+				if g.mesh is ArrayMesh and g.mesh.get_aabb().size.y < 0.06 and row[0] != "thread" or g.mesh is ArrayMesh and g.mesh.get_aabb().size.y < 0.02:
+					g.basis = Basis(Vector3.RIGHT, 0.9)
+					g.position += Vector3(0, g.mesh.get_aabb().size.z * 0.40, 0)
+			await _save(path, name_)
+			cam.get_parent().queue_free()
 	var care := player.care
 	var o: Dictionary = player.body.outfit
 	if only in ["", "body"]:
@@ -515,6 +519,16 @@ func _views(path: String, only: String) -> void:
 		main.wardrobe.close()
 		care.begin()
 		player.set_third_person(false)
+	if only in ["", "arms"]:
+		for id: String in ClothesCare.worn(o):
+			care.of(id).dirt = 0.6
+			care.of(id).blood = 0.35
+		care.hole(o.top, "forearm_l")
+		care.hole(o.top, "forearm_r")
+		care.sew_on(o.top, "forearm_r", "leather_strip", 2)
+		await _wait(1.0)
+		await _save(path, "arms")
+		care.begin()
 	if only in ["", "menu"]:
 		for id: String in ["needle", "scissors", "leather_strip", "rag", "rag", "water_gallon", "soap_bar"]:
 			_give(id)

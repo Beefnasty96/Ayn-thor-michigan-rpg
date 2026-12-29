@@ -121,6 +121,7 @@ func close(stays := false) -> void:
 	_held = ""
 	player.body.process_mode = Node.PROCESS_MODE_INHERIT
 	player.set_third_person(_was_third)
+	player.body.visible = _was_third     # (another page may come next: the player stands still and sees to nothing)
 	player.camera.make_current()
 	player.dress_arms()
 	_asleep = 0 if stays else 3          # or the button that closed it would do something else, too

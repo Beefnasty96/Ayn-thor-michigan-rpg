@@ -470,9 +470,13 @@ func treatments(id: String) -> Array:
 				break
 		if open.any(func(w): return w.safe < SAFE * 0.5):
 			out.append(["clean", "Clean and disinfect"])
-		if open.any(func(w): return w.can_be_stitched()):
-			out.append(["stitch", "Stitch the wound" if open.any(func(w): return w.needs_stitches()) else "Stitch the laceration"])
+		# (Without a needle only what can't do without is mentioned, after what can be done.)
+		var must := open.any(func(w): return w.needs_stitches() and not w.lodged)
+		if needle and open.any(func(w): return w.can_be_stitched()):
+			out.append(["stitch", "Stitch the wound" if must else "Stitch the laceration"])
 		out.append(["bandage", "Put on a clean bandage"])
+		if must and not needle:
+			out.append(["stitch", "Stitch the wound"])
 	for w in p.wounds:
 		if w.kind == "fracture" and PARTS[id].get("splint", false):
 			out.append(["unsplint", "Take off the splint"] if w.splinted else ["splint", "Put on a splint"])
