@@ -428,6 +428,8 @@ func _play() -> void:
 	_ready_again()
 	h.hurt("forearm_l", 20.0, "cut")
 	h.hurt("foot_r", 0.0, "fracture")
+	for id: String in ["antiseptic_wipe", "bandage", "splint", "painkillers"]:
+		main.carry.take(Items.make(id))
 	await _wait(0.4)
 	var signs: Array = life.hud._signs.keys().filter(func(k): return life.hud._signs[k].line.visible)
 	_say("warnings on the screen: %s" % [signs], "blood" in signs and "pain" in signs and life.hud._signs.germs.text.text == "Dirty wound")
