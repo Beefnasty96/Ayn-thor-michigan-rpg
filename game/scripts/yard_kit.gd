@@ -38,6 +38,8 @@ static func meshes() -> Array:
 	if _meshes.is_empty():
 		for kind in KINDS:
 			_meshes.append(_make(kind))
+		for kind in TrailerKit.KINDS:
+			_meshes.append(TrailerKit.make(KINDS + kind))
 	return _meshes
 
 
@@ -621,8 +623,8 @@ class Parts:
 		list[key].append_array([way.y * x, 0.0, way.x * size, at.x, 0.0, size * tall, 0.0, at.y, -way.x * x, 0.0, way.y * size, at.z,
 			tint.r, tint.g, tint.b, which if which >= 0.0 else fposmod(at.x * 0.37 + at.z * 0.71, 1.0)])
 		count += 1
-		if SOLID.has(kind):
-			var half: Vector3 = SOLID[kind] * size
+		if SOLID.has(kind) or TrailerKit.SOLID.has(kind):
+			var half: Vector3 = (SOLID[kind] if kind < KINDS else TrailerKit.SOLID[kind]) * size
 			_block(at, way, half.x * wide, half.y * tall, half.z)
 
 	func _block(at: Vector3, way: Vector2, x: float, high: float, z: float) -> void:
@@ -656,8 +658,8 @@ static func show(node: Node3D, made: Dictionary) -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "Yard"
 		mi.multimesh = part[1]
-		mi.visibility_range_end = VIEW[part[0]] + TILE / PIECES * 0.7
-		if not part[0] in SHADOW:
+		mi.visibility_range_end = (VIEW[part[0]] if part[0] < KINDS else TrailerKit.VIEW[part[0] - KINDS]) + TILE / PIECES * 0.7
+		if not part[0] in SHADOW and not part[0] in TrailerKit.SHADOW:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.add_to_group("yards")
 		node.add_child(mi)

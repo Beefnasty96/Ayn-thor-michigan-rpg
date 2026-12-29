@@ -13,7 +13,7 @@ const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
 const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "dealer": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "fire": [700.0, 90.0], "base": [1500.0, 90.0], "airport": [1100.0, 120.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
-	"mall": [1500.0, 220.0], "storage": [900.0, 60.0]}
+	"mall": [1500.0, 220.0], "storage": [900.0, 60.0], "trailer_parks": [700.0, 70.0]}
 ## Kinds of buildings whose signs are made of more than letters.
 const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "dealer", "mechanic", Mall.KIND, Stadium.KIND, SelfStorage.KIND]
 
@@ -122,7 +122,8 @@ static func raw_height_at(t: Dictionary, u: float, v: float) -> float:
 
 ## Build everything for a decoded tile. `assets` holds shared meshes made on the main thread.
 static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
-	SelfStorage.prepare(t)                # these four first: they take buildings away, and the others remember numbers
+	SelfStorage.prepare(t)                # these five first: they take buildings away, and the others remember numbers
+	TrailerParks.prepare(t)
 	Piers.prepare(t)
 	Lighthouses.plan(t)
 	Stadium.prepare(t)
@@ -277,6 +278,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["base"] = MilitaryExterior.build(t, plans, occ)
 		out["airport"] = AirportExterior.build(t, plans, occ)
 		out["storage"] = StorageExterior.build(t, plans, occ)
+		out["trailer_parks"] = TrailerExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
@@ -944,7 +946,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 					var a := p0 + e * float(pc[0])
 					var c := p0 + e * float(pc[1])
 					var cut := clampf(split, pc[2], pc[3])
-					for band in [[pc[2], cut, finish.base], [cut, pc[3], wall]]:
+					for band in [[pc[2], cut, finish.base], [cut, pc[3], wall]] if not finish.has("bands") else TrailerParks.bands(finish.bands, pc[2], pc[3], floor0, with_collision):
 						var z0: float = band[0]
 						var z1: float = band[1]
 						if z1 - z0 < 0.005:
@@ -972,7 +974,10 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 					_add_tri(idx, verts, i0, i0 + 2, i0 + 3, cover[4])
 		if gable:
 			var from := verts.size()
-			_gable_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx, rings if with_collision else [])
+			if TrailerParks.is_bowed(b):
+				TrailerParks.bowed_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx, with_collision)
+			else:
+				_gable_roof(b, floor0, finish.gable, roof, verts, norms, cols, uvs, uv2s, idx, rings if with_collision else [])
 			for n in verts.size() - from:
 				custom.append_array([look.storey, 0.0, look.id, Facade.packed_heights(800.0, 0.0)])
 			continue

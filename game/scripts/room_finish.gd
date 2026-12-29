@@ -51,6 +51,7 @@ var theme := McFatface.MANSARD      ## of a McFatface, a Clown Bitch, a Taco She
 var clowns := false                 ## it is a Clown Bitch
 var tacos := false                  ## it is a Taco Shell
 var royal := false                  ## it is a Burger Queen
+var trailer := {}                   ## a home in a trailer park, see TrailerParks
 var ward := {}                      ## a hospital or another place made of wings: its line in the data (Hospital)
 var _seen := {}
 
@@ -117,6 +118,9 @@ func _make(role: String, use: String) -> Dictionary:
 			Airports.SET: _airport(f, role)
 			Justice.KIND: _justice(f, role)
 			_: _hospital(f, role)
+		return f
+	if not trailer.is_empty():
+		TrailerParks.finish_room(f, role, trailer)
 		return f
 	match role:
 		"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom":

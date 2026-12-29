@@ -85,12 +85,12 @@ func _count() -> void:
 	var dry := 0
 	var ms := [0, 0, 0]
 	for bi in looks.size():
-		if looks[bi].is_empty() or looks[bi].kind != "house":
+		if looks[bi].is_empty() or looks[bi].kind != "house" or t.vec.buildings[bi].has("mh"):     # (trailers often do without gutters)
 			continue
 		houses += 1
 	# One house at a time, to see that each has what it needs.
 	for bi in looks.size():
-		if looks[bi].is_empty() or looks[bi].kind != "house":
+		if looks[bi].is_empty() or looks[bi].kind != "house" or t.vec.buildings[bi].has("mh"):     # (trailers often do without gutters)
 			continue
 		var only := []
 		only.resize(looks.size())
@@ -241,6 +241,8 @@ func _walk_steps(count: int) -> void:
 	var step := maxi(1, stoops.size() / maxi(count, 1))
 	for n in range(0, stoops.size(), step):
 		var s: Dictionary = stoops[n]
+		if s.has("turn"):
+			continue                                  # --trailers=walk
 		var foot: Vector2 = s.c + s.out * (s.deep + s.steps * FrontSteps.TREAD + 0.7)
 		var at := _to3(foot, MapTileBuilder.height_at(world._loaded[k].data, foot.x, foot.y) + 0.08)
 		_stand(at, -Vector3(s.out.x, 0, s.out.y))

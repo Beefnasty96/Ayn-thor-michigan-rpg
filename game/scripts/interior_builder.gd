@@ -278,6 +278,8 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		fl = b.ways.fl
 	elif b.has("sto"):
 		fl = b.sto.z
+	elif b.has("mh"):
+		fl = b.mh.z
 	if wall_top - fl < 2.45:
 		return {}
 	var kind := BuildingKinds.classify(String(b.c), listings, absf(area), wall_top - float(b.b))
@@ -332,6 +334,10 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = Stadium.KIND
 		name = b.stadium.name
 		plan = Stadium.plan_doors(b, t, ring, area)
+	elif b.has("mh"):
+		kind = "house"
+		name = ""
+		plan = TrailerParks.plan_doors(b, t, ring, area)
 	if not plan.is_empty():
 		if store.get("share", false):
 			# The restaurant in its front keeps its own door.
@@ -1154,6 +1160,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"), d.get("w", 0.0))
 		planner.doors[-1]["use"] = d.get("use", "")
 		planner.doors[-1]["h"] = door_h(d)
+		if b.has("mh") and d.has("hall"):
+			planner.doors[-1]["zone"] = TrailerParks.hall_zone(planner.doors[-1])
 	if plan.has("inner"):
 		planner.add_door(fr.to_f(plan.c), fr.dir_f(plan.in).normalized())
 	if plan.has("links"):
@@ -1230,6 +1238,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		finish.shop = shop
 	if b.has("hosp"):
 		finish.ward = b.hosp.h
+	if b.has("mh"):
+		finish.trailer = b.mh
 	var upper_finish := finish if upper_kind == kind else RoomFinish.new(upper_kind, rng)
 	var furn := Furnish.new(g, fr, planner, rng)
 	furn.focus = door_f
@@ -1254,6 +1264,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 					starts.append(d.c + d.in * 0.6)
 			if style == "corridor":
 				cells = _name_corridor(layout, kind, 0, door_f) if not wing else Hospital.cells(layout, 0, b, planner)
+			elif b.has("mh"):
+				cells = TrailerParks.cells(b, fr, front)
 			elif units.is_empty() and kind in SHOP_PARTS:
 				var to: Vector2 = -planner.doors[0].in if store.to == Vector2.ZERO else fr.dir_f(store.to)
 				var lane: Vector2 = McFatface.right_of(store.to) if store.to != Vector2.ZERO else Vector2.ONE

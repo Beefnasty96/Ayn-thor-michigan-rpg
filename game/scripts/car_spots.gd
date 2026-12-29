@@ -49,6 +49,8 @@ var on_map := []                     ## those that the map has, the same way
 var taken := {}                      ## CELL -> [[a, b, half width], ...] of the cars and boats
 var owners := {}                     ## building -> cars its people have
 var grounds := []                    ## [box, outline] of the places where nobody parks
+var any_road := false                ## _street_ahead() may find service roads too
+var _steps_at := {}                  ## CELL -> [[door, end of its steps], ...] of trailers
 var marked := {}                     ## CELL -> [middle of each marked spot of business streets]
 var special := []                    ## [place, what] of police stations, mechanics, dealers...
 var out: Array = []
@@ -150,10 +152,94 @@ static func _middle(ring: PackedVector2Array) -> Vector2:
 	return c / ring.size()
 
 
+## The driveway of a home in a trailer park goes beside it as far as the door, or before one of its ends if it stands along the road. Its
+## road is often one that the map calls a service road.
+func _park_drive(bi: int, c: Vector2) -> void:
+	var mh: Dictionary = t.vec.buildings[bi].mh
+	var rng := _rng(c, 1819)
+	if rng.randf() > 0.93:
+		return
+	for y in range(-1, 2):
+		for k in range(-1, 2):
+			for piece: Array in roads.get(_cell(c) + Vector2i(k, y), []):
+				if not piece[3] and not t.vec.roads[piece[4]].has("drive"):
+					var q := Geometry2D.get_closest_point_to_segment(c, piece[0], piece[1])
+					var short := 0.0
+					var p: Array = t.vec.roads[piece[4]].p
+					for e in range(0, p.size() - 3, 3):
+						short += Vector2(p[e], p[e + 1]).distance_to(Vector2(p[e + 3], p[e + 4]))
+					if short < 30.0 and TrailerParks.away(mh, q) < 4.0:
+						return                      # the map has one
+	var tries := []                              # [the way out, across it, x of the lane, how far out the home goes, how far back the lane goes]
+	var half := Vector2(float(mh.long), float(mh.wide)) * 0.5
+	var steps := TrailerParks.steps_out(mh)
+	var door := Vector2(-mh.ay)
+	var front := Vector2(-mh.ax)
+	var beside := [[front, door, half.y + steps + LANE * 0.5 + 0.1, half.x, half.x - lerpf(4.0, minf(9.0, mh.long * 0.6), rng.randf())],
+		[front, -door, half.y + 0.45 + LANE * 0.5, half.x, half.x - lerpf(4.0, minf(9.0, mh.long * 0.6), rng.randf())],
+		[front, door, half.y + steps + LANE * 0.5 + 0.1, half.x, half.x - 1.0]]
+	var along := []
+	for s: float in [1.0, -1.0]:
+		along.append([door, front, (half.x + 0.55 + LANE * 0.5) * s, half.y, -half.y * 0.4])
+	tries = along + beside if mh.side else beside + along
+	any_road = true
+	for a: Array in tries:
+		var f: Vector2 = a[0]
+		var from: Vector2 = c + (a[1] as Vector2) * a[2] + f * a[3]
+		var hit: Variant = _street_ahead(from, f, 26.0)
+		if hit == null:
+			continue
+		var line := PackedVector2Array([hit, c + (a[1] as Vector2) * a[2] + f * a[4]])
+		var wide := _half_at(hit)
+		if line[0].distance_to(line[1]) - wide < 6.2 or not _is_free(line, wide, -1) or _at_steps(line, bi):
+			continue
+		_make_lane(line, bi, 1.0, rng, -1)
+		break
+	any_road = false
+
+
+## Half the width of the road at p.
+func _half_at(p: Vector2) -> float:
+	var wide := 2.5
+	for piece: Array in roads.get(_cell(p), []):
+		if Geometry2D.get_closest_point_to_segment(p, piece[0], piece[1]).distance_to(p) < 0.1:
+			wide = piece[2]
+	return wide
+
+
+## Would a driveway go over the steps of a door of a trailer?
+func _at_steps(line: PackedVector2Array, _bi: int) -> bool:
+	if _steps_at.is_empty():
+		_steps_at[Vector2i(-99, -99)] = []
+		for n in plans.size():
+			if t.vec.buildings[n].has("mh") and not plans[n].is_empty():
+				for d: Dictionary in InteriorBuilder.all_doors(plans[n]):
+					var out: Vector2 = -(d["in"] as Vector2)
+					var deep := TrailerParks.steps_out(t.vec.buildings[n].mh) if is_same(d, plans[n]) else TrailerParks.STEPS
+					var way := [d.c, d.c + out * (deep - 0.35)]
+					for k: Vector2i in {_cell(way[0]): 1, _cell(way[1]): 1}:
+						_steps_at.get_or_add(k, []).append(way)
+	var a := line[0]
+	var b := line[1]
+	var n := ceili(a.distance_to(b) / 8.0)
+	for q in n + 1:
+		var home := _cell(a.lerp(b, float(q) / n))
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				for way: Array in _steps_at.get(home + Vector2i(x, y), []):
+					var near := Geometry2D.get_closest_points_between_segments(a, b, way[0], way[1])
+					if near[0].distance_to(near[1]) < LANE * 0.5 + (0.75 if absf((way[1] - way[0]).normalized().dot((b - a).normalized())) > 0.5 else 0.0):
+						return true
+	return false
+
+
 func _drive(bi: int, garages: Dictionary) -> void:
 	var ring: PackedVector2Array = occ.rings[bi]
 	var c := _middle(ring)
 	if not Rect2(0, 0, TILE, TILE).has_point(c):
+		return
+	if t.vec.buildings[bi].has("mh"):
+		_park_drive(bi, c)
 		return
 	var how := town.at(c)
 	var s := _street(c, REACH if how > COUNTRY else FAR)
@@ -244,7 +330,7 @@ func _street_ahead(p: Vector2, f: Vector2, far: float) -> Variant:
 	while d < far:
 		var q := p + f * d
 		for piece: Array in roads.get(_cell(q), []):
-			if piece[3]:
+			if piece[3] or any_road and not t.vec.roads[piece[4]].has("drive"):
 				if piece[5]:
 					return null
 				var hit: Variant = Geometry2D.segment_intersects_segment(q - f * 1.0, q + f * 4.0, piece[0], piece[1])
