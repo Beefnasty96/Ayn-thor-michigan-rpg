@@ -191,6 +191,8 @@ func _what(args: Dictionary) -> String:
 ## Is it one of those --only asks for: with this in its name, or with exactly this name after a ":".
 static func _fits(h: Dictionary, args: Dictionary) -> bool:
 	var only := String(args.only).to_lower()
+	if only.begins_with("@"):                    # an airport, and what kind of building there
+		return String(h.get("c", "")).to_lower() == only.substr(1).get_slice(":", 0) and (not ":" in only or String(h.k) == only.get_slice(":", 1))
 	var name_ := String(h.n).to_lower()
 	return name_ == only.substr(1) if only.begins_with(":") else name_.contains(only)
 
@@ -300,7 +302,7 @@ func _count(e: Dictionary) -> void:
 	if not have.has(e.use):
 		have[e.use] = [0, 0, 0]
 	have[e.use][0] += 1
-	var fine: bool = not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g)
+	var fine: bool = not _must().has(e.use) or list.any(func(p): return _must()[e.use] in p.d.g or p.d.k == _must()[e.use] or (e.use in ["fs_kitchen", "mb_galley"] and p.d.k == "fs_table") or (e.use in ["fs_rest", "mb_rest"] and "toilet" in p.d.g) or (e.use == "mb_gear" and p.d.k in ["mb_helmets", "mb_jackets"]) or (e.use == "mb_bunk" and p.d.k == "mb_rack"))
 	have[e.use][1] += int(fine)
 	if not fine:
 		print("     no %s in a %s of %.0f m2, %.1f x %.1f m, %d pieces" % [_must()[e.use], e.use, e.room.area, e.room.box.size.x, e.room.box.size.y, list.size()])
@@ -524,7 +526,8 @@ func _walk(main: Node, args: Dictionary) -> void:
 		for k: Vector2i in tiles:
 			for bi in world._loaded[k].doors.size():
 				for l: Dictionary in world._loaded[k].doors[bi].get("links", []):
-					links.append([k, bi, l])
+					if not l.has("gate"):          # (see TerminalTest)
+						links.append([k, bi, l])
 		rng.seed = 7
 		for n in range(links.size() - 1, 0, -1):
 			var o := rng.randi() % (n + 1)

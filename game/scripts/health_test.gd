@@ -468,11 +468,13 @@ func _play() -> void:
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	var things: bool = screen.page == CharacterScreen.THINGS and not screen.skills_page.visible
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	things = things and screen.page == CharacterScreen.GUNS and screen.guns_page.visible and not screen.things_page.visible
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	var dressed: bool = main.wardrobe.is_open() and get_viewport().get_camera_3d() == main.wardrobe._camera
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	var sliders: bool = screen.page == CharacterScreen.PERFORMANCE and screen.performance_page.visible
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
-	_say("then to the things, the clothes, the performance settings, then to health again", things and dressed and sliders and not main.wardrobe.is_open() and screen.page == CharacterScreen.HEALTH and get_viewport().get_camera_3d() == player.camera and player.process_mode == Node.PROCESS_MODE_DISABLED)
+	_say("then to the things, the guns, the clothes, the performance settings, then to health again", things and dressed and sliders and not main.wardrobe.is_open() and screen.page == CharacterScreen.HEALTH and get_viewport().get_camera_3d() == player.camera and player.process_mode == Node.PROCESS_MODE_DISABLED)
 	await _press(JOY_BUTTON_B)
 	await _wait(0.2)
 	_say("B closes it and the player moves again", not screen.is_open() and player.process_mode == Node.PROCESS_MODE_INHERIT)
@@ -512,12 +514,12 @@ func _play() -> void:
 	_say("the ATV into a wall: %s" % [hits], hits.size() >= 1)
 	await _press(JOY_BUTTON_START)
 	var riding: bool = screen.is_open() and player.vehicle != null and player.process_mode == Node.PROCESS_MODE_INHERIT
-	screen.turn_to(CharacterScreen.THINGS)
+	screen.turn_to(CharacterScreen.GUNS)
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	_stick(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _wait(0.5)
 	_stick(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	_say("START on the ATV: after the things come the settings, no clothes, and it doesn't drive off (%.1f m/s)" % player.vehicle.speed, riding and screen.page == CharacterScreen.PERFORMANCE and absf(player.vehicle.speed) < 0.3)
+	_say("START on the ATV: after the guns come the settings, no clothes, and it doesn't drive off (%.1f m/s)" % player.vehicle.speed, riding and screen.page == CharacterScreen.PERFORMANCE and absf(player.vehicle.speed) < 0.3)
 	await _press(JOY_BUTTON_START)
 	_say("then it does again", not screen.is_open() and not player.hands_off and player.vehicle != null)
 	if player.vehicle != null:

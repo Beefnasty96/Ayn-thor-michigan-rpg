@@ -24,8 +24,16 @@ const EDGE_BRIDGE := 3.0
 static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 	var vec: Dictionary = t.vec
 	var seg := PackedFloat32Array()
+	var ways := PackedStringArray()          # what each piece is made of, see Footing
 	var grid := {}
-	for rd in vec.get("roads", []):
+	# Overlooks beside the wooden walks are short wide bridges.
+	var bays: Array = t.get("walks", {}).get("bays", []).map(func(b: Dictionary) -> Dictionary:
+		var mid: Vector2 = b.p + b.out * b.size.y * 0.5
+		var a: Vector2 = mid - b.way * b.size.x * 0.5
+		var c: Vector2 = mid + b.way * b.size.x * 0.5
+		var d: float = b.slope * b.size.x * 0.5
+		return {"c": "path", "w": b.size.y, "br": 1, "p": [a.x, a.y, b.z - d, c.x, c.y, b.z + d]})
+	for rd in vec.get("roads", []) + bays:
 		var cls: String = rd.c
 		var p: Array = rd.p
 		if cls.begins_with("water_") or p.size() < 6:
@@ -47,6 +55,7 @@ static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 				continue
 			var id := seg.size() / STRIDE
 			var reach := half + MARGIN
+			ways.append(Footing.of_road(rd))
 			if line.is_empty():
 				seg.append_array([a.x, a.y, b.x, b.y, p[q * 3 + 2], p[q * 3 + 5], half, style[2], edge, half, half])
 			else:
@@ -89,7 +98,7 @@ static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 			lo = lo.min(v)
 			up = up.max(v)
 		water.append({"box": Rect2(lo, up - lo), "tri": tri, "cells": _water_cells(tri), "k": wb.get("k", "l")})
-	return {"seg": seg, "grid": grid, "water": water, "edges": edges}
+	return {"seg": seg, "grid": grid, "water": water, "edges": edges, "ways": ways}
 
 
 ## The drivable surface at tile-local (u, v): [height, normal, on_road]. `from_z` is the
@@ -147,6 +156,18 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 	if deck > ground + lift:
 		return [deck, Vector3.UP, on_road]
 	return [ground + lift, normal, on_road]
+
+
+## Is tile-local p on a street, or on the sidewalk beside it? Quicker than sample().
+static func on_road(ride: Dictionary, p: Vector2, beside := 1.6) -> bool:
+	var seg: PackedFloat32Array = ride.seg
+	for id: int in ride.grid.get(Vector2i(floori(p.x / CELL), floori(p.y / CELL)), PackedInt32Array()):
+		var o := id * STRIDE
+		if seg[o + 8] == EDGE_BRIDGE:
+			continue
+		if Geometry2D.get_closest_point_to_segment(p, Vector2(seg[o], seg[o + 1]), Vector2(seg[o + 2], seg[o + 3])).distance_to(p) < seg[o + 6] + beside:
+			return true
+	return false
 
 
 ## Which triangles touch each WATER_CELL of a body of water: some rivers and lakes have hundreds.

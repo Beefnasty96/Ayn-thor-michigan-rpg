@@ -19,7 +19,7 @@ const LINK := 32.0               ## buildings this close belong together
 const HOUSES := ["house", "detached", "bungalow", "farm", "cabin", "residential", "static_caravan", "semidetached_house"]
 const BARNS := ["barn", "stable", "cowshed", "farm_auxiliary", "sty", "chicken_coop"]
 const OTHERS := ["", "shed", "garage", "garages", "carport", "silo", "storage_tank", "service", "industrial", "warehouse", "outbuilding", "agricultural", "hut"]
-const TAKEN := ["mcf", "amt", "hosp", "mall", "cap", "stadium", "venue", "vv", "weed", "sky", "ways", "finish"]    ## buildings that are something else already
+const TAKEN := ["mcf", "amt", "hosp", "mall", "cap", "stadium", "venue", "vv", "weed", "sky", "ways", "finish", "sto"]    ## buildings that are something else already
 const NOT_ROADS := ["service", "track", "path", "footway", "cycleway", "steps", "bridleway", "rail", "driveway", "pedestrian", "alley"]
 
 const RED := [Color(0.47, 0.12, 0.09), Color(0.52, 0.16, 0.11), Color(0.42, 0.13, 0.10), Color(0.55, 0.20, 0.14)]

@@ -49,7 +49,7 @@ class Site:
 	var small := PackedFloat32Array()    ## square meters of houses per BLOCK x BLOCK
 	var big := PackedFloat32Array()      ## and of tall buildings that aren't houses
 	var bays := []                   ## parking along the curb
-	var stadiums := []               ## outlines of what is built at stadiums
+	var stadiums := []               ## outlines of what is built at stadiums, and of the roofs over the drive at airports
 	var signs := {}                  ## 4 m cell of a street sign or a mast of traffic lights
 
 	func _init(tile: Dictionary, occ: Dictionary, edges: Dictionary) -> void:
@@ -60,7 +60,7 @@ class Site:
 		near = StreetEdges._segment_grid(lines)
 		cells = occ.cells
 		rings = occ.rings
-		stadiums = Stadium.grounds(t, 1.0)
+		stadiums = Stadium.grounds(t, 1.0) + Airports.roofed(t)
 		small.resize(64)
 		big.resize(64)
 		for b: Dictionary in t.vec.get("buildings", []):

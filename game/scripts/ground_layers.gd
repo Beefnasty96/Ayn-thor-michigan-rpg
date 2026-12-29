@@ -44,6 +44,17 @@ const VINES := 38
 const OATS := 39
 const BERRIES := 40
 const ORCHARD := 41
+const MOSSY_LEAVES := 42
+const SPRING_FLOOR := 43
+const SEDGE_FLOOR := 44
+const PINE_GRASS := 45
+const LICHEN := 46
+const WINDFALL := 47
+const BRACKEN := 48
+const BLACK_MUCK := 49
+const GOLDENROD := 50
+const CLOVER := 51
+const TUSSOCKS := 52
 
 ## What each looks like from afar (sRGB).
 const COLORS := [
@@ -89,4 +100,15 @@ const COLORS := [
 	Color(0.575, 0.573, 0.363),
 	Color(0.366, 0.398, 0.213),
 	Color(0.374, 0.431, 0.228),
+	Color(0.422, 0.366, 0.219),
+	Color(0.436, 0.362, 0.236),
+	Color(0.440, 0.376, 0.239),
+	Color(0.410, 0.313, 0.206),
+	Color(0.585, 0.541, 0.438),
+	Color(0.380, 0.288, 0.200),
+	Color(0.445, 0.403, 0.240),
+	Color(0.288, 0.287, 0.194),
+	Color(0.430, 0.441, 0.239),
+	Color(0.357, 0.461, 0.230),
+	Color(0.457, 0.418, 0.273),
 ]

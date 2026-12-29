@@ -27,6 +27,11 @@ const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "
 	"gp_sales": "Sales floor", "gp_hall": "Sales floor", "gp_smith": "Gunsmith's workshop", "gp_armory": "Gun vault", "gp_ammo": "Ammo storage", "gp_range": "Shooting range",
 	"gp_class": "Classroom", "gp_bench": "Repair room", "gp_pledges": "Pledge vault", "gp_odd": "Storeroom of oddities", "gp_loans": "Loan office", "gp_crew": "Crew room",
 	"gp_office": "Manager's office", "gp_restroom": "Restroom",
+	# Car dealerships (DealerFurnish):
+	"dl_show": "Showroom", "dl_sales": "Sales office", "dl_service": "Service department", "dl_lounge": "Customer lounge", "dl_finance": "Finance office", "dl_office": "Manager's office",
+	"dl_parts": "Parts department", "dl_store": "Storeroom", "dl_restroom": "Restroom",
+	# Self storage (StorageFurnish):
+	"su_unit": "Storage unit", "su_office": "Storage office", "su_store": "U-Howl store", "su_load": "Loading area", "su_hall": "Storage corridor",
 	# Basements (Cellar):
 	"cl_main": "Basement", "cl_rec": "Basement family room", "cl_utility": "Furnace room", "cl_storage": "Basement storage", "cl_workshop": "Workshop",
 	"cl_fruit": "Fruit cellar", "cl_stock": "Basement", "bk_main": "Bunker", "bk_bunks": "Bunk room",
@@ -75,7 +80,8 @@ func prompt(pad: bool) -> String:
 		return ""
 	var move := ""
 	if not piece.is_empty() and not target.has("it"):
-		move = "%sHold %s   Move %s" % ["      " if not target.is_empty() else "", "X" if pad else "E", "it" if not target.is_empty() else "the " + _piece_name().to_lower()]
+		var name_ := "it" if not target.is_empty() else "the " + _piece_name().to_lower()
+		move = "%sHold %s   %s" % ["      " if not target.is_empty() else "", "X" if pad else "E", ("Pack %s up" if _packs() else "Move %s") % name_]
 		if _sleeps():
 			move += "      %s   Sleep" % ("B" if pad else "R")
 	var heat := "" if cook.is_empty() else "%s%s   %s" % ["" if target.is_empty() and piece.is_empty() else "      ", "B" if pad else "R", cook.verb]
@@ -85,7 +91,14 @@ func prompt(pad: bool) -> String:
 	if what.substr(1, 1) == what.substr(1, 1).to_lower() and Items.low(what) != what:
 		what = what[0].to_lower() + what.substr(1)
 	var more := "" if not target.has("it") or not Items.opens(target.it) else "      %s   Look inside" % ("Y" if pad else "I")
+	if target.has("it") and Gear.lights(target.it.id):
+		more = "      %s   %s" % ["B" if pad else "R", Gear.does(target.it)]
 	return "%s   %s %s%s%s" % ["X" if pad else "E", "Take" if target.has("it") else "Search", what, more, move + heat]
+
+
+## Is it something that folds up small: a tent, a sleeping bag?
+func _packs() -> bool:
+	return Gear.packs_into(FurnitureCatalog.design(_made().d)) != ""
 
 
 func _made() -> Dictionary:
@@ -110,7 +123,7 @@ func _find_piece(eye: Vector3, dir: Vector3) -> Dictionary:
 		return {}
 	var m: Dictionary = hit.laid.it.made if hit.has("laid") else (hit.props as Props).made[hit.piece]
 	var d := FurnitureCatalog.design(m.d)
-	if d.has("item") or (FurnitureCatalog.fixed(d, m.s) != "" and not FurnitureCatalog.sleeps(d)) or not clear(player, hit.position, eye):
+	if d.has("item") or (FurnitureCatalog.fixed(d, m.s) != "" and not FurnitureCatalog.sleeps(d) and not d.has("pack")) or not clear(player, hit.position, eye):
 		return {}
 	return hit
 
@@ -146,6 +159,9 @@ func use_stash(s: Stash) -> void:
 	lists.placing.connect(func(it: Dictionary):
 		close()
 		placer.begin(it))
+	lists.setting.connect(func(it: Dictionary):
+		close()
+		placer.unpack(it))
 	lists.looked.connect(func():
 		_hints()
 		if _refused_left <= 0.0:
@@ -193,7 +209,10 @@ func _press(delta: float) -> void:
 			var hit := piece
 			piece = {}
 			target = {}
-			placer.lift(hit)
+			if Gear.packs_into(FurnitureCatalog.design((hit.laid.it.made if hit.has("laid") else (hit.props as Props).made[hit.piece]).d)) != "":
+				placer.pack_up(hit)
+			else:
+				placer.lift(hit)
 
 
 ## The container or thing somebody at `eye` looking along `dir` means, or {}. A thing has "it", what it is in the hands.
@@ -318,6 +337,25 @@ func _show_frame() -> void:
 	mesh.surface_end()
 
 
+## A lamp that stands there goes on or off. One that still stands where the furniture was made is put down there by this.
+func switch() -> void:
+	var it: Dictionary = target.it
+	if target.has("thing"):
+		var there: Transform3D = target.there
+		it = stash.take_thing(target.thing, target.house)
+		if it.is_empty():
+			return
+		var box: AABB = target.box
+		var foot := there * Vector3(box.get_center().x, box.position.y, box.get_center().z)
+		stash.laid.put(it, Transform3D(there.basis.orthonormalized(), foot))
+	var no := Gear.switch(it)
+	if no != "":
+		player.said.emit(no)
+	stash.laid.relight(it)
+	target = {}
+	_timer = 0.0
+
+
 ## Picks up what is looked at.
 func pick_up() -> void:
 	var it: Dictionary = target.it
@@ -363,8 +401,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_down = 0.0
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("reload") and target.has("it") and Gear.lights(target.it.id):
+		switch()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("reload") and not piece.is_empty() and _sleeps():
-		sleeper.lie_down()
+		sleeper.lie_down(FurnitureCatalog.design(_made().d))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("reload") and not cook.is_empty():
 		cook_menu.use(cook)
@@ -413,7 +454,7 @@ func _tell() -> void:
 	if current.is_empty() or lists.place == null:
 		return
 	var p := lists.place
-	var food := lists.about()
+	var food := lists.about()            # (or gear: what it is good for)
 	_where.text = food if food != "" else _place(p.c) if p.kind == ItemPlace.FURNITURE else "What lies within reach" if p.kind == ItemPlace.AROUND else ""
 
 

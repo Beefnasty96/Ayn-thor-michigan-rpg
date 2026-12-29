@@ -67,7 +67,7 @@ func is_open() -> bool:
 func use(meant: Dictionary) -> void:
 	if meant.has("wood"):
 		if not _has_light():
-			player.said.emit("You need a lighter or matches for a fire.")
+			player.said.emit("You need a lighter, matches or a fire steel for that.")
 			return
 		h = hearths.build(meant.wood)
 	else:
@@ -277,7 +277,7 @@ func _stove() -> void:
 		if s.lit:
 			_line("out", "Put the fire out", "", func(): hearths.put_out(h))
 		else:
-			_line("light", "Light the fire", "" if _has_light() else "needs a lighter or matches", func(): _no(hearths.light(h)))
+			_line("light", "Light the fire", "" if _has_light() else "needs a lighter, matches or a fire steel", func(): _no(hearths.light(h)))
 		var wood := _all().filter(func(e): return e[0].id == "firewood")
 		_line("wood", "Put firewood on", "%d within reach" % wood.size(), func():
 			if wood.is_empty():

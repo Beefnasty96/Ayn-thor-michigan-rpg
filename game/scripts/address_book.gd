@@ -239,9 +239,9 @@ static func find(text: String, here: Vector2, stale := Callable()) -> Array:
 		streets = _streets(name, city, split)
 	var named := _only_streets(_streets(words, city, split), here)       # "8 Mile Rd" is a street, too
 	if number < 0 and not split:
-		# Campgrounds, too: before the streets if that is what somebody means, else after the first few.
-		var camps := Campgrounds.find(words, here)
-		var first := words.size() > 1 or words[0].begins_with("camp") or named.is_empty()
+		# Airports, lighthouses and campgrounds, too: before the streets if that is what somebody means, else after the first few.
+		var camps := Airfields.find(words, here) + Lighthouses.find(words, here) + Campgrounds.find(words, here)
+		var first := words.size() > 1 or words[0].begins_with("camp") or words[0].begins_with("airp") or words[0].begins_with("lighth") or named.is_empty()
 		var few := named.slice(0, 0 if first else 4)
 		named = few + camps + named.slice(few.size())
 	if number < 0 or streets.is_empty():

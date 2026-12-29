@@ -6,6 +6,7 @@ extends CanvasLayer
 ## Whole pieces of furniture go the same way, as in the Sims: one carries the piece in both arms (lift()), with everything in it. It
 ## stands with its back to the wall one looks at, flush with what is beside it (Y turns that off), and must have room. B puts it back
 ## where it stood, or down right here if that is far away. LT takes only the mattress off a bed.
+## A tent, a cot or a sleeping bag one carries is set up the same way (unpack()), and packed up again (pack_up()): see Gear.
 
 const REACH := 2.3                   ## from the eyes, meters
 const TURN := 2.4                    ## radians a second while a button is held
@@ -26,6 +27,7 @@ var turn := 0.0                      ## against the way the player looks
 var where := {}                      ## {"at": Transform3D in the scene, "light"} or {} if it can't go there
 var why := ""                        ## why not
 var snap := true                     ## furniture keeps to walls and right angles
+var _fire := false                   ## what is put down is firewood, to become a campfire
 var _whole := false                  ## what is put down is a piece of furniture, in the arms
 var _from := {}                      ## where it stood: {"w": in the world, "y", "basis"} or {"car", "at"}
 var _squeezed := true
@@ -148,8 +150,81 @@ func _hold_up(it: Dictionary) -> void:
 	_aim()
 
 
+## Sets up something from the player's list: a tent, a cot, a sleeping bag, a fire. Until it stands, B packs it up again.
+func unpack(it: Dictionary) -> void:
+	if _whole:
+		player.said.emit("Your arms are full.")
+		return
+	stop()
+	if it.id == Gear.FIRE:
+		begin(it)
+		if is_same(item, it):
+			_fire = true
+			_look = ItemLooks.of(Items.make("campfire"))
+			_ghost.mesh = _look.mesh
+		return
+	if player.vehicle != null or player.flying or player.climbing() or player.swimming() or player.health.dead:
+		player.said.emit("Not from here.")
+		return
+	var one := it
+	if int(it.get("n", 1)) > 1:
+		one = it.duplicate()
+		one["n"] = 1
+		it.n = int(it.n) - 1
+		stash.carry.tell()
+	else:
+		stash.carry.take_out(it)
+	_from = {"packed": one}
+	var piece := Gear.set_up(one, stash._name())
+	# (Nothing in it: Stash would look for what others left.)
+	for n in 2:
+		stash.contents["%s/%d" % [piece.f, n]] = []
+		stash.touched["%s/%d" % [piece.f, n]] = true
+	_hold_up(piece)
+
+
+## Folds up a tent, a bag or a cot that stands there. hit: see lift(). Returns whether they have it now.
+func pack_up(hit: Dictionary) -> bool:
+	var no := why_not_pack(hit)
+	if no != "":
+		player.said.emit(no)
+		return false
+	var there := stash.laid.place_of(hit.laid).origin if hit.has("laid") else player.global_position
+	var it := stash.take_moved(hit.laid) if hit.has("laid") else stash.take_piece(hit)
+	stash.contents.erase("%s/0" % it.f)
+	stash.touched.erase("%s/0" % it.f)
+	_slides_off(it)
+	var small := Gear.packed(it)
+	if stash.carry.take(small):
+		player.said.emit("You have the %s." % Items.title(small).to_lower())
+	else:
+		stash.laid.drop(small, there, player.rotation.y)
+		player.said.emit("The %s is packed. It is too heavy to carry with all the rest." % String(Items.info(small.id).n).to_lower())
+	return true
+
+
+## What lay on it from the beginning, a blanket on a cot, stays there on the floor.
+func _slides_off(it: Dictionary) -> void:
+	var maker := StorageMaker.new()
+	maker.sack = Ransack.again(it.made)
+	maker.make(FurnitureCatalog.design(it.made.d), it.made.s, it.made.l, Transform3D.IDENTITY, it.made.r)
+	for t in maker.things:
+		if not (stash.gone.get(it.f, {}) as Dictionary).has(Props.key_of(t)):
+			stash.laid.drop(Items.make(t.id), player.global_position, player.rotation.y)
+
+
+func why_not_pack(hit: Dictionary) -> String:
+	var m: Dictionary = hit.laid.it.made if hit.has("laid") else (hit.props as Props).made[hit.piece]
+	var inside: float = (Items.weight(hit.laid.it) if hit.has("laid") else stash.weight_of_piece(hit)) - FurnitureCatalog.heft(FurnitureCatalog.design(m.d), m.s)
+	if inside > 0.05:
+		return "Take the things out of it first."
+	return ""
+
+
 ## Where it stood, in the scene.
 func _back_there() -> Transform3D:
+	if _from.has("packed"):
+		return Transform3D(Basis.IDENTITY, Vector3.INF)
 	if _from.has("car"):
 		var frame: Variant = stash.laid.frame_of(_from.car)
 		return Transform3D(Basis.IDENTITY, Vector3.INF) if frame == null else (frame as Transform3D) * (_from.at as Transform3D)
@@ -161,6 +236,15 @@ func set_down() -> void:
 	if not _whole:
 		return
 	var it := item
+	if _from.has("packed"):
+		var small: Dictionary = _from.packed
+		_from = {}
+		stash.contents.erase("%s/0" % it.f)
+		stash.contents.erase("%s/1" % it.f)
+		_empty_arms()
+		if not stash.carry.take(small):
+			stash.laid.drop(small, player.global_position, player.rotation.y)
+		return
 	var there := _back_there()
 	var down := {}
 	if there.origin.distance_to(player.global_position) < 4.5:
@@ -206,6 +290,7 @@ func begin(it: Dictionary) -> void:
 		player.said.emit("Not from here.")
 		return
 	item = it
+	_fire = false
 	turn = 0.0
 	_look = ItemLooks.of(it)
 	_ghost.mesh = _look.mesh
@@ -254,8 +339,8 @@ func _process(delta: float) -> void:
 	var pad := not Input.get_connected_joypads().is_empty()
 	if _whole:
 		_hint.text = "%s   %d lb%s\n%s" % [Items.title(item), roundi(Items.weight(item)), "" if why == "" else "      " + why,
-			("A   Put it here      L1  R1   Turn      Y   %s      %sB   Put it back" if pad else "Click   Put it here      Q  Tab   Turn      P   %s      %sEsc   Put it back")
-			% ["Place freely" if snap else "Line it up", ("LT   Only the mattress      " if pad else "C   Only the mattress      ") if can_strip() else ""]]
+			("A   Put it here      L1  R1   Turn      Y   %s      %sB   %s" if pad else "Click   Put it here      Q  Tab   Turn      P   %s      %sEsc   %s")
+			% ["Place freely" if snap else "Line it up", ("LT   Only the mattress      " if pad else "C   Only the mattress      ") if can_strip() else "", "Pack it up again" if _from.has("packed") else "Put it back"]]
 		return
 	_hint.text = "%s\n%s" % [Items.title(item) if why == "" else why, "A   Put it here      L1  R1   Turn      B   Keep it" if pad else "Click   Put it here      Q  Tab   Turn      Esc   Keep it"]
 
@@ -315,6 +400,8 @@ func put() -> bool:
 		_empty_arms()
 		placed.emit(piece)
 		return true
+	if _fire:
+		return _light_up()
 	var it := item
 	if int(item.get("n", 1)) > 1:
 		it = item.duplicate()
@@ -341,6 +428,29 @@ func put() -> bool:
 		item.n = int(item.n) - 1
 		stash.carry.tell()
 	placed.emit(it)
+	return true
+
+
+## The wood they put down becomes a campfire, which burns at once if they have something to light it with.
+func _light_up() -> bool:
+	if where.light != "out" or where.has("car"):
+		player.said.emit("A fire needs the open air.")
+		return false
+	var wood := item
+	var r := stash.laid.put(Items.make(Gear.FIRE), where.at)
+	if r.is_empty():
+		return false
+	stop()
+	if int(wood.get("n", 1)) > 1:
+		wood.n = int(wood.n) - 1
+		stash.carry.tell()
+	else:
+		stash.carry.drop(wood)
+	var fire := stash.hearths.build(r)
+	var no := "" if fire.is_empty() else stash.hearths.light(fire)
+	if no != "":
+		player.said.emit(no)
+	placed.emit(wood)
 	return true
 
 
@@ -460,6 +570,17 @@ func _stand(hit: Dictionary, yaw: float, car: String) -> Dictionary:
 	var p: Vector3 = hit.position
 	var up := Vector3.UP
 	var frame := Transform3D.IDENTITY
+	if car == "":
+		# A tent begins where one looks: its middle is further away than arms reach.
+		var ahead := -player.global_basis.z
+		var side := turn if snap else yaw - player.rotation.y
+		var short := absf(cos(side)) * box.size.z * 0.5 + absf(sin(side)) * box.size.x * 0.5 + 0.45 - Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length()
+		if maxf(box.size.x, box.size.z) > 1.6 and short > 0.0:
+			var there := p + ahead * short
+			var ground := meet(there + Vector3.UP * 0.9, there - Vector3.UP * 1.2)
+			if not ground.is_empty() and (ground.normal as Vector3).y > 0.64 and Searcher.clear(player, ground.position + Vector3.UP * 0.2, player.eyes()):
+				hit = ground
+				p = ground.position
 	if car != "":
 		frame = stash.laid.frame_of(car)
 		up = frame.basis.y

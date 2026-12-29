@@ -84,7 +84,7 @@ static func cells(layout: Dictionary, k: int, b: Dictionary, planner: FloorPlann
 	if k == 0:
 		for d: Dictionary in planner.doors:
 			if d.has("use") and book["in"].has(d.use):
-				var hall := _hall_at(out, d, layout.stair)
+				var hall := _hall_at(out, d, layout.stair, book.get("reach", 7.5))
 				if hall.size != Vector2.ZERO and not more.any(func(c): return c.rect == hall):
 					more.append(FloorPlanner.cell(hall, book["in"][d.use], FloorPlanner.side_of(d.in), {"hub": true, "big": true}))
 		var units := String(b.hosp.w.u[0]).split(",")

@@ -680,6 +680,8 @@ func _guest_chair() -> void:
 	var type: String = _opt("type", "sled")
 	var c: Color = _l.cloth
 	var m: Color = St.CHROME if rng.randf() < 0.45 else St.BLACK_METAL
+	if _l.has("shells"):                  # all alike in a row
+		m = St.CHROME
 	var seat := 0.45
 	match type:
 		"sled":
@@ -688,7 +690,7 @@ func _guest_chair() -> void:
 			soft(0.04, _w - 0.04, seat - 0.04, seat + 0.03, _dp * 0.10, _dp * 0.95, 0.025, c)
 			inside(Transform3D(Basis(Vector3.RIGHT, -0.14), Vector3(0, seat + 0.05, _dp * 0.10)), func(): soft(0.04, _w - 0.04, 0.0, _h - seat - 0.05, -0.03, 0.03, 0.025, c))
 		"stack":
-			var s := St.colour(St.pick(rng, _opt("shells", ["blue_plastic", "orange_plastic", "grey_plastic", "black_plastic", "teal_plastic", "red_plastic", "beige_plastic"])))
+			var s := St.colour(St.pick(rng, _l.get("shells", _opt("shells", ["blue_plastic", "orange_plastic", "grey_plastic", "black_plastic", "teal_plastic", "red_plastic", "beige_plastic"]))))
 			for x: float in [0.03, _w - 0.03]:
 				rod(Vector3(x, 0, _dp * 0.92), Vector3(x + signf(_w * 0.5 - x) * 0.03, seat - 0.01, _dp * 0.78), 0.010, m, 6)
 				rod(Vector3(x, 0, _dp * 0.04), Vector3(x + signf(_w * 0.5 - x) * 0.03, seat - 0.01, _dp * 0.24), 0.010, m, 6)

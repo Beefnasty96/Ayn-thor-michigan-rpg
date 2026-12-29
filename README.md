@@ -22,13 +22,20 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
+  dealers.py      where every car dealership is, and which of the 18 parody chains it belongs to
   justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
   hotels.py       every real hotel and motel: wings, heights, motel doors, chains as parodies
+  fire_stations.py  every real fire station: wings, heights, the hall for the engines
+  military.py     every military base, armory, reserve center and Coast Guard station: buildings, fences, rows of vehicles
+  airfields.py    every airport and airstrip: runways, taxiways, markings, lights, signs, parked planes (airport_list.py finds them)
+  airports.py     the terminals, hangars, museums and control towers of the airports: wings, heights, hangar doors, jet bridges
   stadiums.py     measures the stadiums, arenas and ballparks in laser scans and lays them out
   signs.py        stop signs, traffic lights, street names and highway exits of the whole state
   addresses.py    the street address of every building of the state
   depths.py       the real depth of the Great Lakes, inland lakes and rivers
   campgrounds.py  lays out every state campground site for site (osm_pick.py gets the mapped sites for it out of OpenStreetMap)
+  lighthouses.py  every lighthouse still standing: place, height, shape, colors, keeper's house (facts in lighthouse_facts.py)
+  piers.py        the piers and breakwaters that lead to the lighthouses, by their real outlines
   farms.py        every farm field of the state and what grows on it (USDA Crop Sequence Boundaries)
   farm_prints.py  draws the stone, shingles, hay and quilts of the barns
   streets.py      where the towns are (for curbs and sidewalks) and every mapped fence of the whole state
@@ -45,7 +52,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
-  weapons/        the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
+  weapons/        the guns with all their parts, the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
@@ -115,23 +122,28 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Get in / out of a canoe or kayak, turn it over, take it off its rack, or pull it by its rope over land | X | E |
 | Let go of a boat's rope / take the rope of a floating one | B | R |
 | Bring a canoe or kayak (at the water: another kind each time) | D-pad up | G |
+| Menu of the motorboat or trailer you stand at: get in, mechanics, gas, bail; hitch, launch, winch on | X | E |
 | Sneak: crouch, slow and quiet / stand up again | R3 (click the right stick) | Ctrl |
 | First / third person (on foot) | hold R3 | V |
 | Play as the man / the woman | D-pad left | C |
-| Health, skills, things, clothes and performance settings / close | START | K |
+| Health, skills, things, guns, clothes and performance settings / close | START | K |
 | There: turn the page / choose / back | L1 R1 / A / B | Q Tab / E / Esc |
 | On the performance page: which slider / move it / back to its default | D-pad up, down / left, right (or a finger) / X | arrows / arrows / R |
+| On the guns page: which part of the gun / another part / do it (take it in hand, empty the magazine) | D-pad up, down / left, right / A | arrows / arrows / E |
+| On the performance page: copy a report of what each frame is spent on (with the readout on) | Y | C |
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
-| Take all zombies away | hold D-pad up | hold G |
+| Take all zombies away, or bring those who live here back | hold D-pad up | hold G |
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
-| Reload | B | R |
+| Reload; again with no full magazine: fill an empty one | B | R |
+| Single shots / burst / full auto (M4A1, M16A2) | hold D-pad right | B |
+| Zoom of a scope, while aiming | D-pad up / down | G / H |
 | Shove a zombie away; stomp on one that lies in front of you | L1 (RT too with empty hands) | Q (left click) |
 | See the zombies' bones and what is damaged | hold D-pad left | X |
-| Pistol / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
-| Flashlight on / off (on foot) | R1 | L |
+| Each gun you carry / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
+| Flashlight on / off (on foot; the light on a gun in your hands, if it has one) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
 | Climb out of a hole you dug | A at its side | Space |
 
@@ -167,6 +179,17 @@ In a canoe or kayak:
 | Paddle harder | L3 | Shift |
 | Hold the paddle in the water to stop | A | Space |
 
+In a boat with a motor:
+
+| | Thor / gamepad | Keyboard |
+|---|---|---|
+| Start / stop the engine | Y | N |
+| Throttle / reverse | RT / LT | W / S |
+| Steer | left stick | A / D |
+| Lights | R1 | L |
+| Its menu: mechanics, gas, bailing, winching it on the trailer | B | R |
+| Get up: onto the dock, the shore, or into the boat | X | E |
+
 The HUD shows real latitude/longitude, elevation, tile id, FPS and map download progress.
 Select opens a screen to type in any address in Michigan, or pick one of 15 towns; you hover until that
 area's map pack has downloaded, then stand in front of the door (see Addresses).
@@ -185,7 +208,7 @@ The game needs Wi-Fi the first time you visit an area (packs are 1–140 MB each
   known addresses, 74 % of estimates are on the same street, and half of those are within 22 of the real number. The search says
   when a number is estimated. 7 % have none: mostly garages and sheds behind houses, and buildings far from any street with numbers.
 * **Going there** (`travel_screen.gd`, `address_book.gd`): with letters on the screen for the buttons or a finger, or a real keyboard.
-  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work, and so do the names of [state campgrounds](#state-campgrounds). If a number doesn't exist, the nearest one on that street comes up.
+  "415 East Front Street, Traverse City", "415 e front 49686" and "415 e front" all work, and so do the names of [state campgrounds](#state-campgrounds) and [lighthouses](#lighthouses). If a number doesn't exist, the nearest one on that street comes up.
 * **More real addresses:** any list of address points can be added with `--points`.
 
 Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=find` (also `go`, `plates`; see `address_test.gd`).
@@ -325,6 +348,34 @@ Pictures: `--cars=views --what=lot,drive,seat,trucks,hold --shot=out.jpg` withou
 Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--at=LON,LAT]` (from a yard onto the water with the Thor's buttons), `--boats=kinds` (paddles all 19),
 `--headless -- --radius=0 --far=0 --boats=scan` (where they lie); `-- --boats=views|lying --shot=out.jpg` for pictures. See `boat_test.gd`.
 
+## Motorboats, pontoon boats and trailers
+
+![The 8 boats with motors](docs/screenshots/boats/motorboats.jpg)
+![Docks on Walled Lake](docs/screenshots/boats/dock.jpg)
+![Under way in a pontoon boat](docs/screenshots/boats/pontoon.jpg)
+![A bass boat behind a pickup](docs/screenshots/boats/towing.jpg)
+![The mechanics window of an outboard](docs/screenshots/boats/mechanics.jpg)
+
+* **8 kinds** (`boat_catalog.gd`, `motor_boat_maker.gd`): Lunk 14 jon boat (9.9 hp, 18 mph), Aluminacrap 16 fishing boat (25 hp, 27 mph), Crustliner 17 (75 hp, 40 mph),
+  Bass Slacker 18 (150 hp, 62 mph), Sea Rage 18 runabout (135 hp, 44 mph), Boston Failer 16 center console (70 hp, 38 mph), Bendoverton 20 pontoon boat (40 hp, 21 mph)
+  and Harass 24 party pontoon (115 hp, 32 mph). The two smallest are steered by the tiller and started with a cord, the others have a wheel, a battery and a key.
+* **Driving** (`motor_boat.gd`): they climb onto the water with speed, lean into turns (pontoon boats hardly do), slide on for a while without gas, and turn badly without it.
+  Shallow water stops them, and the propeller and the lower unit pay for it. One that ran aground can be pushed off if the water is close, or winched on a trailer.
+* **Gas and wear** (`boat_state.gd`): a jon boat burns 1 gallon in an hour of full throttle, a bass boat 14. Oil, spark plugs, fuel filter and water pump wear with the hours.
+  Old oil eats the engine, a dead water pump cooks it (watch TEMP on the gauges), bad plugs and a bad filter cost power and starts. Sand and rocks wear the pump and the propeller.
+  A hull below 45 % leaks; the bilge pump keeps up with a little of that as long as the battery lasts, the rest has to be bailed out.
+* **Repairs** use the mechanics skill and the window of the cars (`car_window.gd`): oil change, plugs, filter, propeller, lower unit, water pump (under the lower unit), battery,
+  bilge pump, light, hull patches out of the water and tape anywhere. Parts come cheap, factory and premium, in two sizes of outboard. They are found in garages, at mechanics and in other boats.
+* **Trailers** (`trailer.gd`, `boat_chores.gd`): small, medium and pontoon. Back a car up to one, choose "Hitch" and drive. Pickups and other big ones pull all of them, small cars and the ATV
+  only light ones. Backing up, the stick says where the trailer's tail goes and the car steers for that. At the shore, back in until the end of the trailer is under water, then
+  "Let the boat into the water"; to get it out, bring the boat close behind the trailer and choose "Get it on the trailer".
+* **Where they are**: docks with a boat at nearly half of the houses on a lake that have a shore of their own, fewer on rivers and the Great Lakes (`boat_spots.gd`), jon boats on the shore where it is too
+  shallow. Boats on trailers stand beside driveways, more of them near water and in the country, and at marinas and boat ramps (`car_spots.gd`). Keys are in the boat, in the house, or nowhere.
+* What was used is saved with everything else: place, parts, gas, water in the boat, what lies in it, and which car a trailer is hitched to.
+
+Automated checks: `godot --headless --fixed-fps 60 --path game -- --radius=1 --far=0 --at=-85.5935,44.7755 --boats=motor` (drives all 8), `--boats=motorcare` (engine, wear, leaks, repairs, running
+aground), `--boats=motortow [--which=ramp]`, `--boats=motorkept` (saving), `--boats=motorscan --at=-83.48,42.538` (what stands where); pictures `--boats=motorviews --what=pontoon,dock,house,tow,window`. See `motor_test.gd`.
+
 ## People and zombies
 
 ![The cast](docs/screenshots/characters/1_cast.jpg)
@@ -345,7 +396,7 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
   buildings around you (those within about 40 m, on all floors) as long as there is room, the rest stand outside. As you walk, some of those
   out of sight move into the buildings you come to. The screen then shows how many
   there are, the time each frame takes and how much of that is the graphics chip: if that is much less than the whole frame, the
-  processor is what holds it up. Hold D-pad up to take them away. Check: `--horde=1`, and `--horde=views --count=400 --shot=out.png` for pictures.
+  processor is what holds it up. Hold D-pad up to take them away, again to bring back those who live there. Check: `--horde=1`, and `--horde=views --count=400 --shot=out.png` for pictures.
 * **Changing them:** looks (build, face, skin, wounds) are numbers in
   `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
   `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
@@ -363,8 +414,23 @@ Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: w
 
 * **They shamble.** 0.7 to 1.1 m/s when they are after somebody, each at its own speed; the player walks at 4.5. None of them runs.
 * **Eyes and ears.** They see up to 32 m, less to the side and not behind them, and never through walls or shut doors. Seeing takes a moment: about a second close by, almost three at 18 m;
-  before that they stop and stare. A shot carries 75 m, sprinting 14 m, walking 7 m, slow steps 3 m, half as far through walls; an engine, breaking glass and banging on doors are heard too.
-* **Sneaking** (R3 or Ctrl, 1.7 m/s): makes no sound and is much harder to see. Up to the back of one that looks the other way it works every time; from the front they notice at some 6 m, not at 11.
+  before that they stop and stare. A shot carries 75 m, steps by the ground and the speed (see below), half as far through walls; an engine, breaking glass and banging on doors are heard too.
+* **Sneaking** (R3 or Ctrl, 1.7 m/s): is heard from hardly 2 m on any ground, and is much harder to see. Up to the back of one that looks the other way it works every time; from the front they notice at some 6 m, not at 11.
+* **Steps** (`footing.gd`, `foot_sound.gd`). Every ground, road and floor has its own loudness, and the faster somebody goes, the farther they are heard. Meters for zombies:
+
+  | Ground | Sneaking | Walking | Sprinting |
+  | --- | --- | --- | --- |
+  | Carpet | 0.3 | 2.4 | 5 |
+  | Moss, sand, pine needles | 0.5 | 4 | 8 |
+  | Lawn, tilled soil | 0.6 | 5 | 9 |
+  | Dirt, meadow, vinyl | 0.7 | 6 | 12 |
+  | Asphalt, concrete, mud, rock | 0.9 | 7 to 8 | 14 to 15 |
+  | Tile, wood, tall grass, crops | 1.1 | 9 to 10 | 18 to 20 |
+  | Marsh, dry leaves, old boards | 1.4 | 11 | 22 |
+  | Gravel, shallow water, loose stones, metal | 1.6 | 12 to 14 | 25 to 28 |
+
+  Coming down from a jump is heard too. Animals mind loud ground as well. The player hears a sound of their own for each of the 24 grounds. To change one, change its number in `Footing.LOUD`.
+  Check: `--headless --fixed-fps 60 -- --radius=0 --far=0 --footing=1 [--at=LON,LAT] [--sounds=out.wav]`.
 * **Memory.** A zombie knows where it saw you last, not where you are. Out of sight for 0.7 seconds, it goes to that place, looks a bit farther the way you went, searches around there two to four times
   and then forgets you: 20 to 40 seconds in all. Its groan sends others within 9 m to the same place, not to you.
 * **Ways** (`zombie_paths.gd`): one search (A*) for all that go to the same place, around buildings and fences up to about 70 m and through open doors, a few cells a frame.
@@ -383,6 +449,37 @@ Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: w
 
 **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`, `sneak`, `walls` (200 at a building: does any of them go through or stick out? also with `--at=LON,LAT`); pictures with
 `--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`, `sneak`, `inside`.
+
+## The real population
+
+Everybody who lives in Michigan is one zombie: **10,127,884**, the Census Bureau's estimate for July 1, 2025. Every city, village,
+township and county has exactly as many as it has people. Each has a number of its own and a place: their block of the 2020 census, and
+there a likely building. Whoever is killed stays dead, and is missing from the count of the town, the county and the state.
+
+![A street in Hamtramck, with who is left at the top left](docs/screenshots/people/street.jpg)
+![From above](docs/screenshots/people/above.jpg)
+
+| Place | Zombies | In the square kilometer in its middle |
+|---|---|---|
+| Detroit | 649,095 | 7,828 |
+| Hamtramck | 27,261 | 7,452 |
+| Lansing | 113,884 | 3,798 |
+| Traverse City | 15,832 | 852 |
+| Copemish | 192 | 80 |
+
+* **Where they come from** (`tools/people.py`, about 90 s once everything is downloaded): the estimates for each town in 2025, spread over its
+  blocks as they were in the 2020 census, then over the buildings of each block: one household in a house, more in apartments,
+  and dormitories, prisons and nursing homes with their own people. A quarter of those who work in a town (but at most 45 % of its
+  people) were caught in its shops, offices and hospitals. They are taken from the town's own people, so that the counts stay exact.
+  Which building somebody is in, and who was caught at work, is a guess: the census says nothing finer than the block.
+* **In the game** (`people_data.gd`, `residents.gd`): `game/data/people` (3.9 MB) holds how many are in which building. Each map tile works
+  out who stands where, always the same way. Of those within 220 m the nearest get a body (200 unless changed), the others wait as numbers.
+  About four in ten have wandered outside. Nobody appears where the player would see it, except far away.
+* **What is remembered** (`user://people.dat`): the dead, and those who were led away from where they lived.
+* **On the screen:** the town's name and people when you enter it, and how many are left in town, county and state.
+
+Checks: `--headless -- --radius=0 --far=0 --people=sums` (do all files add up?), `--headless --fixed-fps 60 -- --radius=0 --far=0 --people=1 --at=LON,LAT`,
+`--people=towns`, `--people=drive --at=-83.0565,42.3956` (56 mph through Hamtramck), and pictures with `--people=views --shot=out.png`.
 
 ## Health, stamina and skills
 
@@ -423,7 +520,7 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 ## Performance settings
 
-START, last page (`performance_page.gd`, `performance_settings.gd`): six sliders, each with a mark at its default. They work at once,
+START, last page (`performance_page.gd`, `performance_settings.gd`): eight sliders, each with a mark at its default. They work at once,
 and are kept in `user://performance.json`.
 
 | Slider | From, to | Default | What it does |
@@ -434,6 +531,8 @@ and are kept in `user://performance.json`.
 | Small things | 0.1 to 1.5 miles | 0.35 | street signs; whatever else is seen from less than 1200 m changes in proportion |
 | Fog begins | 0.1 to 10 miles | 0.55 | at most 70 % of the render distance |
 | Resolution | 30 to 100 % | 100 % | of the 3D picture; menus stay sharp |
+| Zombies at once | none to 600 | 200 | how many of the people around you have a body at the same time, see [The real population](#the-real-population) |
+| Readout | off, small, full | off | shows on screen what each frame is spent on and what holds the frame rate back |
 
 ![The page](docs/screenshots/performance/page.jpg)
 
@@ -446,6 +545,11 @@ after those that are needed nearby: at Detroit about 210 MB more.
 
 Checks: `--headless --fixed-fps 60 -- --perf=1`, `--headless -- --perf=cost --at=LON,LAT --set_render=10`, and pictures of the page with
 `--perf=views --shot=out.png`. `--set_render=10` (or `detail`, `trees`, `small`, `fog`, `resolution`) also works with `--shots`.
+
+**Readout** (`performance_readout.gd`; off, small, full) shows what each frame is spent on: graphics chip and processor, what holds the
+frame rate back, the most expensive parts of the game, draw calls, memory, and the last stutters with what came in at that moment. It puts
+a probe behind every child of the main scene and measures the time between them, so new parts of the game show up by themselves. Y on
+the page copies the last minute as text. Check: `--headless -- --perf=readout`; picture: `-- --perf=views --set_readout=2 --shot=out.png`.
 
 ## Clothes
 
@@ -509,11 +613,57 @@ A 1911 in .45 ACP with 7 rounds in the magazine and one in the chamber.
 * Not done: bullets stop at the first wall whatever it is made of, never ricochet, and there is no wind.
 * **Check:** `--headless -- --gun=1`; `-- --gun=views --shot=out.png` and `--gun=injuries` for pictures.
 
+## Guns, parts and ammo
+
+![In the hands](docs/screenshots/guns/1_hands.jpg)
+
+Eight guns, each with the action of the real one: Glock 17 (9 mm), Glock 21 and the 1911 (.45 ACP), Ruger 10/22 (.22 LR),
+M4A1 (5.56, single shots or full auto), M16A2 (5.56, single shots or bursts of three), Remington 700 (.308, bolt action) and
+Remington 870 (12 gauge, pump).
+
+* **Parts** (`guns.gd` `PARTS`; the Guns page of START, `guns_page.gd`). Stock, grip, handguard, barrel, muzzle, sights, trigger,
+  slide, magazine well, grip sleeve, charging handle, light, laser, grip below, bipod, bolt, choke, heat shield, magazine tube
+  and color: about 145 parts, and magazines from 10 to 100 rounds. The AR parts fit both ARs, and scopes and dots fit
+  every long gun. A part goes on only where the real one would: a suppressor needs a threaded barrel, a vertical grip a
+  handguard with rails. The page shows what it does to kick, aiming speed, scatter, noise, energy and weight before it is on.
+  What comes off goes to your things. Nearly everything that matters follows from the parts: speed from the length of the barrel, kick from
+  the powder, the bullet and the weight of the gun, how fast it comes up from its weight and length.
+
+  ![The Guns page](docs/screenshots/guns/3_page.jpg)
+* **Ammo is no longer endless.** Rounds lie in boxes, go into magazines, and those into the gun. A half empty magazine keeps
+  what is in it, and goes back to your things. B puts in the fullest one you carry; without one it fills an empty one, round by
+  round. The 700 and the 870 are loaded round by round. Ball, hollow point, green tip, match, buckshot, slugs and birdshot each fly
+  and hurt differently (`Guns.LOADS`, `ballistics.gd`). You start with the 1911, two spare magazines and a box.
+* **Flight** within 1 % of what the makers publish, out to 300 yards: .45, 9 mm
+  ([SIG Sauer](https://www.sigsauer.com/media/sigsauer/resources/Ballistics_Data_2024.pdf)), .22 (CCI Mini-Mag), 5.56
+  ([Magtech M193](https://magtechammunition.com/products/ammunition/5-56x45mm-ball-m193/)), .308
+  ([Remington 150 grain](https://www.remington.com/rifle/core-lokt/29-27842.html),
+  [Federal 168 grain](https://www.federalpremium.com/rifle/gold-medal/gold-medal-sierra-matchking/11-GM308M.html)).
+* **Sights** (`scope_view.gd`, `reticle.gdshader`). Iron sights line up as on the real ones, dots and holographic sights show
+  their mark, scopes magnify from 1 to 16 times with their own crosshair.
+
+  ![Sights](docs/screenshots/guns/2_sights.jpg)
+* **Noise** goes by caliber, barrel and suppressor; zombies hear a 1911 at 75 m, an M4A1 at about 100 m and at 34 m with a suppressor.
+* **Where to find them** (`gun_loot.gd`, `ItemKinds.GOODS`, `Guns.FOUND`): gun and pawn shops, police stations and their cars,
+  gun safes and cabinets, bunkers, and now and then a nightstand, a glove box or a trunk. Every gun that hangs on a wall or lies in a
+  case is a real one now.
+* **Models:** `tools/weapons/guns/make.py` (Blender as a Python module) writes `game/weapons/guns.glb`, one mesh per part.
+  The M4A1, the M16A2, the Glock and the Remington 700 as they leave the factory are the models of Beefnasty96's loot shooter
+  ([Loot-shoot-](https://github.com/Beefnasty96/Loot-shoot-)): `borrow.py` takes their meshes into `borrowed.blend`, and
+  `borrowed.py` gives them this game's flat colors instead of textures. The Glock 21 is that Glock made as much wider and longer
+  as the real one is. The 10/22, the 870 and everything that can be put on a gun are built here, to the sizes of the real ones.
+
+  ![The models](docs/screenshots/guns/4_models.jpg)
+* **For testing:** the last line of the Guns page puts down a crate with every gun, part and round.
+* Not done: guns don't wear or jam, and dropped brass can't be picked up.
+* **Check:** `--headless -- --gun=1`; with `--fixed-fps 60 -- --radius=0 --far=0`: `--gun=all` (each gun aimed, fired until empty and loaded, plain and
+  with other parts), `--gun=parts` (every part on every gun, saving, the page); `--gun=looks --shot=out.png` and `--gun=page` for pictures.
+
 ## The fire axe
 
 ![Fire axe](docs/screenshots/axe/2_swing.jpg)
 
-D-pad right (1 on a keyboard) goes from the pistol to the axe, the shovel, the pry bar and empty hands.
+D-pad right (1 on a keyboard) goes through your guns, then the axe, the shovel, the pry bar and empty hands.
 
 * **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
 * The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
@@ -575,6 +725,10 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Doors:** about 75 % of the houses and 60 % of the other buildings are locked. From inside, any door can be unlocked and
   opened. A door is never locked if there is no other way in (garages and sheds without windows): `openings.gd` looks for a
   window that somebody can reach, fit through and stand behind.
+* **Garage doors** and the big doors of warehouses, fire stations and repair halls roll up the same way (`Facade._big_doors()` makes them
+  doors of the building; before, they were only painted on). Half of them are locked: those open from inside, and the door for people or
+  a window always lets you in to do so. The ATV and cars fit through; in garages the floor behind the first door is kept free for them.
+  Where the front of a garage is too narrow for both doors, the one for people is in a side wall (`Facade._door_aside()`).
 * **Windows:** open, close, break, clear the glass, climb through. House, apartment and older town windows open, but about half
   of them are latched on the inside; shop fronts, offices and church windows only break. Climbing through a broken
   window without clearing the glass cuts you (`EntryMenu.cut_by_glass`), unless your clothes hold; so can breaking one with the bare hand.
@@ -583,6 +737,7 @@ done to it; a line can also be tapped on the touch screen (`entry_menu.gd`).
 * **Keys** aren't in the game yet. They will need `Openings.set_locked(building, door, false)`; both ids stay the same in every game.
 * **Check:** `--headless --fixed-fps 60 -- --entry=house` (step by step with the Thor's buttons) and `--entry=scan --count=20
   [--skip=80] [--kind=store]` (climb in and out of many buildings); `-- --entry=views --shot=out.png` for pictures.
+  `--headless --fixed-fps 60 -- --entry=garage [--count=8] [--kind=garage]` tries doors for cars from both sides and drives the ATV in.
 * **Drawing:** the leaves of the doors are boxes drawn many at once, one group for each 250 m piece of a tile
   (`InteriorBuilder.door_multimeshes()`). Godot hides such a group by the distance to its middle, so a group must stay small:
   when a whole tile's doors were one group, every door near the corners of a tile was missing and one looked into the house.
@@ -841,6 +996,33 @@ Every campground in Michigan's state parks, recreation areas and state forests: 
   `--campground=scan` looks for things in the wrong place on every tile that is there, `--campground=views --camp=NAME --only=site,air,sign,yurt --inside=1 --shot=out.png` takes pictures,
   `--campground=cost` measures. See `campground_test.gd`.
 
+## Lighthouses
+
+![Big Sable Point, Holland Harbor, White Shoal, DeTour Reef, Eagle Harbor and Old Mackinac Point](docs/screenshots/lighthouses/1_outside.jpg)
+
+![Winding stairs, lantern rooms, galleries and keepers' rooms](docs/screenshots/lighthouses/2_inside.jpg)
+
+![Piers and breakwaters that lead to the lights](docs/screenshots/lighthouses/3_piers.jpg)
+
+The lighthouses still standing in Michigan, 142 of them, each at its real place and open from the door to the lantern.
+* **Like the real ones** (`tools/lighthouse_facts.py`): year, height, shape of the tower, colors and stripes, the keeper's house and which way it faces. Towers of brick and
+  stone, steel towers around a stair column, towers on the roof of a house, pierheads, and the offshore lights on their concrete cribs.
+* **Piers** (`tools/piers.py`, `piers.gd`): 31 lights stand on a pier or breakwater one can walk out on, 30 of them from the shore; Harbor Beach's lies alone in the lake, as the real
+  one does. Their outlines, and whether they are concrete or rock, come from OpenStreetMap by way of Overture Maps; the second pier of a harbor is there as well. How high they are is a guess.
+  The biggest, at Harbor Beach, takes about 8,000 triangles and 0.3 s to build in the background (measured on a PC, not on a Thor).
+* **Not exact:** nobody has published floor plans for all of them, so rooms and furniture are made up to fit the building. Roofs are simple (no dormers, and Point Betsie has a
+  plain gable), and Old Mackinac Point lacks its castle trim. The place is only approximate for the Calcite pierhead, both Six Mile Point range lights, Gladstone, Grosse Ile, Ontonagon and Marine City.
+* **Left out:** lights that are gone, plain modern steel range poles, and private or decorative ones whose place isn't published.
+* **Inside:** winding stairs, a landing, a ladder and hatch into the lantern with its lens, a door to the gallery around it. Keepers' houses have kitchens, bedrooms, studies and
+  pantries to search. Offshore lights have an engine room, and a ladder from the water up the crib.
+* **Going there:** type a name on the address screen (Select), like "Big Sable", or just "lighthouse" for the nearest ones. On land one arrives a few steps from the door.
+* **Code:** `lighthouses.gd` puts them on the map while a tile loads: it levels the ground and takes away the map's own building, trees and fences there. `lighthouse_kit.gd` makes
+  towers, `lighthouse_homes.gd` the houses. No new textures and no new map packs.
+* **Cost:** about 12,000 triangles each from near and 550 from far away, about 40 ms to build in the background (measured on a PC, not on a Thor).
+* **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --lighthouse=walk --only="Big Sable"` goes in, up to the gallery and down again with the Thor's buttons,
+  `--lighthouse=pier` walks from the shore over the pier to the light, `--lighthouse=scan` looks whether every room and floor can be reached, `--lighthouse=place` whether each stands well on the map, `--lighthouse=arrive` travels to each by name, and
+  `--lighthouse=views --only=NAME --look=out,stairs,lantern,gallery,rooms --shot=out.png` takes pictures. See `lighthouse_test.gd`.
+
 ## How the world works
 
 * **One coordinate system for the whole state.** Everything is in EPSG:3078 (NAD83 / Michigan
@@ -1061,8 +1243,7 @@ falls or rolls: it stays where and how you put it.
 * **Kept** (`things_kept.gd`). What you carry, what you put down, what you took and what is in furniture you changed is
   saved (`user://things.dat`), and so are the cars you did something to. A new survivor finds the things of the one before
   where they died.
-* **Not yet:** medical supplies in the world aren't the ones the health page uses; guns other than
-  the pistol and boxes of ammunition are only things; barns, tree houses, campgrounds and bunkers keep their old loot.
+* **Not yet:** medical supplies in the world aren't the ones the health page uses; barns, tree houses, campgrounds and bunkers keep their old loot.
 
 **Code.** `furniture_kit.gd` `thing()` ... `done()` mark what a maker draws in between as one thing; `goods()` in
 `furniture_maker.gd` says which rows of a piece are goods. `item_kinds.gd` (all kinds, and what a row of goods is made of),
@@ -1107,6 +1288,43 @@ ten times faster than in reality.
 Automated checks (`food_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--food=rules` or `--food=1`.
 Pictures: `--food=sheet [--only=mre,preps,pasta,pots]`, `--food=body` or `--food=views` with `--shot=out.png`, without `--headless`.
 
+## Camping gear and army gear
+
+![Packs](docs/screenshots/gear/packs.jpg)
+![Vests, belts and first aid](docs/screenshots/gear/vests.jpg)
+![Tents](docs/screenshots/gear/tents.jpg)
+![Somebody who wears them](docs/screenshots/gear/worn.jpg)
+![Racks in shops](docs/screenshots/gear/racks.jpg)
+![A family's camp](docs/screenshots/gear/camp_family.jpg)
+![A camp of soldiers](docs/screenshots/gear/camp_army.jpg)
+
+About a hundred things for people who sleep outside, half of them from outdoor shops and half from the army (`gear.gd`).
+
+* **Packs.** 15 kinds for the back, from a day pack to a trekking pack and a rucksack that holds 80 lb. Each holds a certain weight and
+  takes a share of it off. A sleeping bag, pad or blanket in the pack is seen rolled up under it.
+* **Two new places to wear things:** chest (fishing and hunting vest, tactical vest, plate carrier, chest rig, web gear) and waist
+  (fanny pack, butt pack, pistol belt). They have pockets. A plate carrier stops most bites and scratches to the chest and belly.
+* **17 tents and shelters** to set up anywhere there is room, R3 in the inventory: backpacking, dome, six-person dome, tunnel, A-frame, family, tipi,
+  bell, canvas wall, hunting blind, canopy, army pup, crew and arctic tent, tarp, camouflage net and bivy sack. One can walk into seven of
+  them. They hold things, and hold X packs them up again once they are empty. What is too heavy to carry lies packed on the ground.
+* **Sleep.** Sleeping bags, pads, cots and blankets can be rolled out. How much an hour's sleep is worth depends on it: bare ground in a tent
+  22 %, a sleeping bag 42 %, one on a pad 72 %, on a cot up to 100 %, as in a bed. In a tent zombies only wake you from 7 m on instead of 12.
+* **Light.** Lanterns, headlamps, an angle-head flashlight and glow sticks are switched on with R3 (in the inventory) or B (looking at
+  them), and light up what is around them, carried or put down. A glow stick lasts eight hours. R3 on firewood builds a
+  [campfire](#cooking-camp-stoves-and-generators) to cook on and to see by.
+* **Tools.** A folding shovel digs like the big one, a headlamp or angle-head light does for the flashlight, and all knives open cans.
+* **Food and water.** Trail mix and energy bars next to the [MREs and freeze-dried meals](#food-hunger-and-weight), which are in packs, lockers and supply rooms;
+  canteens, water cans and a thermos hold what bottles hold.
+* **Where it is** (`gear_loot.gd`, `furniture_gear.gd`). Racks and crates in outdoor, gun and pawn shops; footlockers, wall
+  lockers, supply rooms and bunkers of the army; garages, attics and closets of homes; tents and coolers on campgrounds; police and fire stations; trunks of cars.
+* **Not yet:** water filters don't clean water, and compasses, radios, bear spray, machetes and tomahawks are only things.
+
+**Code.** `gear.gd` has all the rules, `gear_maker.gd` draws everything (packed and set up), `furniture_gear.gd` is what stands there once
+it is set up. `Placer.unpack()` and `pack_up()` set up and pack, `Sleeper.lie_down()` asks `Gear.comfort()`, `Laid` has the lights.
+
+Automated checks (`gear_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--gear=rules` or `--gear=1`.
+Pictures: `--gear=sheet [--part=packs,tents,up]`, `--gear=worn [--only=hiker]` or `--gear=camp [--only=army]` with `--shot=out.png`, without `--headless`.
+
 ## Cooking, camp stoves and generators
 
 ![The camp stoves](docs/screenshots/cooking/stoves.jpg)
@@ -1120,7 +1338,7 @@ hand and taken off again. In a kitchen everything goes five times faster than in
 * **Coalman camp stove**: two burners, burns propane. A 1 lb bottle lasts for 23 minutes of cooking on one burner, the 20 lb tank of a grill for 8 hours.
 * **JetBroil stove**: one burner on a butane can, small and light, and boils a pint of water in 20 seconds. Half a pound of gas lasts for 13 minutes. Only small pots stand on it.
   Both stoves unfold where they are put down, and fold up with their gas when they are taken.
-* **Campfires**: a bundle of firewood on the ground and a lighter or matches. A bundle burns for ten minutes. The fire rings of the campgrounds work, too.
+* **Campfires**: a bundle of firewood on the ground and a lighter, matches or a fire steel, or R3 on firewood in the inventory. A bundle burns for ten minutes. The fire rings of the campgrounds work, too.
 * **Kitchen stoves** need electricity, and the only electricity comes from **generators**: small (2,200 watts, 47 lb), middle (5,000 watts, 105 lb),
   big (8,000 watts, 190 lb), and the 12,000 watt ones that stand in bunkers. A generator feeds every stove within 80 feet. A burner of an electric stove
   takes 1,800 watts, its oven 2,800; a gas stove takes next to nothing. Too much on one generator is refused, and when it stops, the stoves go off.
@@ -1343,6 +1561,35 @@ Every mechanic, body shop, quick lube and tire shop that Overture Maps lists in 
 - `--vulvalean=scan [--only=3,7] [--full=1] [--draw=DIR] [--views=DIR]` builds and checks shops of the downloaded packs,
   `--vulvalean=drive --only=3,7` drives the ATV against their bay doors, closed and open.
 
+## Car dealerships
+![Eight of the eighteen chains](docs/screenshots/dealers/outside.jpg)
+![Showrooms and a service department](docs/screenshots/dealers/inside.jpg)
+![The 25 new cars on a lot](docs/screenshots/dealers/cars.jpg)
+
+Every car dealership in Michigan, 2,254 of them, belongs to one of 18 chains. `tools/dealers.py` finds the real ones in Overture
+Maps and OpenStreetMap and writes `game/data/dealers.json`. No map rebuild. Whoever sells one make becomes that make's
+parody; used car lots are dealt out over the last four. Dealers of motorcycles, campers, boats, trailers and heavy trucks are left out.
+
+| New cars | | | Old cars |
+|---|---|---|---|
+| **Fjord** 152 | **Chevrolame** 134 | **Crisisler Dodgy Creep Ram-It** 119 | **CarMess** 436 |
+| **Puick GMSick** 48 | **Cadaverlac** 18 | **Snobworth Imports** 58 | **Lemon Aid Motors** 394 |
+| **Toyoyo** 27 | **Hondon't** 18 | **Missan** 14 | **Crooked Carl's Used Cars** 394 |
+| **Killa** 17 | **Subarude** 12 | **Hyundie** 7, **Mazdumb** 7, **Volkswreck** 5 | **Loan Shark Motors** 394 |
+
+* **Cars:** real dealerships have hundreds, these have 2 to 10 altogether, by the size of the building (`Dealer.how_many()`): up to
+  three in the showroom, up to two on hoists, the rest outside, at least two. All but those on hoists are real cars that can be
+  searched and driven, out of the showroom through its big door too. The key is mostly somewhere in the building. A dealer of
+  new cars has only its own make, nearly new. 25 kinds of cars are found only here, such as the Toyoyo Scamry and the Mercedeath-Bends.
+* **Outside** (`dealer_exterior.gd`): a portal in the chain's color with its emblem, letters round the roof, pennants, a tube man,
+  prices, a sign by the road and on some roofs the mascot.
+* **Inside** (`dealer_furnish.gd`): showroom, salespeople's desks, finance office, lounge, service department with hoists, parts and
+  restrooms; small lots have one sales office. 24 designs of their own (`furniture_dealer.gd`, `dealer_maker.gd`), the rest comes from
+  Vulvalean and the offices. There are no new textures: letters, emblems and mascots are modeled (`dealer_art.gd`).
+* `dealer.gd` lays a dealership out in its real building: which wall is the front, the rooms, the glass, all doors.
+* **Check:** `--headless -- --radius=0 --far=0 --dealers=scan [--part=0/4] [--every=11] [--only=3,7] [--draw=DIR] [--views=DIR]` builds and checks
+  those of the downloaded packs, `--headless --fixed-fps 60 -- --radius=0 --far=0 --dealers=drive --only=448,478` drives a car out of the showroom.
+
 ## 420 Blaze It and Pothead Express
 ![420 Blaze It and Pothead Express](docs/screenshots/weed/outside.jpg)
 ![Inside the weed shops](docs/screenshots/weed/inside.jpg)
@@ -1489,6 +1736,125 @@ name, from the Grand Hotel and the Amway Grand Plaza to the mom-and-pop motels o
   `hospital.gd`'s. Each floor of a motel is a wing of its own, one on the other.
 - Tests as for the hospitals with `--hotel=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, and `motel`, which climbs the stairs and walks into the
   rooms (see `hotel_test.gd`).
+
+## Fire stations
+![A station with its engines](docs/screenshots/firehouses/station.jpg)
+![A station in Lansing](docs/screenshots/firehouses/lansing.jpg)
+![Engines in the hall](docs/screenshots/firehouses/hall.jpg)
+![A volunteer station in Copper City](docs/screenshots/firehouses/volunteer.jpg)
+![The five fire engines](docs/screenshots/firehouses/engines.jpg)
+![Where the crew sleeps, eats and dresses](docs/screenshots/firehouses/rooms.jpg)
+
+Every real fire station in Michigan that the map or the business listings know, 1,345 of them, on its real spot with its real name,
+outline, wings and height from the laser scans: 446 of cities, 885 of townships and villages, most of those volunteers, and 14 of airports. 147
+more share their building with the police; those have a hall for the engines too now.
+
+- **Outside**: 4,924 big doors with a number over each, posts, concrete before them, the name on the wall, the cross of the fire service by the front
+  door, flags, a sign by the road, and at many township stations a siren on a pole and a board with today's fire danger. Brick,
+  block or stone in town, metal with a pitched roof in the country. The big doors open and shut like all others.
+- **Engines**: a pumper, a ladder truck, a water tanker, a rescue and a brush truck, parodies as all cars. Each station has one to three of them,
+  behind the doors that are big enough, and they drive. Most keys are in the pocket of somebody's turnout gear. Airports have lime ones.
+- **Inside**, 19 kinds of rooms: the hall with racks of turnout gear, air packs, hoses and tools, and a pole where people sleep above it; kitchen with
+  the long table, day room with recliners, bunks, showers, watch room with the radio, gym, classroom, hose tower, meeting hall. 52 new
+  pieces of furniture, 25 new textures (the dispatch screen, the chore list, maps, shift calendars) and air packs, bottles, hoses and trauma bags to carry.
+- **Left out**: museums, training towers, offices without engines, and stations that closed.
+- **Least certain**: all room plans, the material of the walls, how many doors there are and which wall they are in (the longest front to the
+  street), and which engines a station has. Some small stations may be gone by now.
+- `tools/fire_list.py` puts the list together, `tools/fire_stations.py` measures and plans (half a minute once the scans are there),
+  `tools/fire_prints.py` draws the textures. Run it again after `tools/justice.py`: it gives the shared stations their halls.
+- Code: `firehouse.gd`, `fire_rooms.gd`, `fire_furnish.gd`, `fire_maker.gd`, `furniture_fire.gd`, `fire_exterior.gd`; the engines are in
+  `car_catalog.gd` and `car_rigs.gd`, where they stand in `car_spots.gd`.
+- Tests as for the hospitals with `--fire=`: `scan`, `walk`, `views`, `outside`, `overlaps`, `names`, `engines` (is each inside its hall?) and `hall`
+  (pictures with the big doors up), see `fire_test.gd`.
+
+## Military bases
+![Selfridge and Fort Custer](docs/screenshots/military/base.jpg)
+![Humvees that are not called that](docs/screenshots/military/vehicles.jpg)
+![Aircraft, a tank, a howitzer and a response boat](docs/screenshots/military/aircraft.jpg)
+![Hangar, barracks, arms room and drill floor](docs/screenshots/military/rooms.jpg)
+
+Every military base in Michigan that is still one, with every building on it, on its real spot with its real outline and height: Selfridge,
+Alpena, Battle Creek, Fort Custer, Camp Grayling with its northern camp, its airfield and MATES, the Detroit Arsenal, the Joint Force
+Headquarters in Lansing and the Coast Guard's air stations. Then every armory, reserve center and Coast Guard station in the towns.
+1,173 buildings in all, and nearly every one can be walked through.
+
+- **Outside**: real names on the walls and on the sign at the road, a number on every building of a base, flags, the control tower at Selfridge,
+  ammunition bunkers under grass, and where the map knows a fence, that fence with razor wire, its gates and warnings. Camp Grayling and Fort
+  Custer are open, as they are.
+- **Vehicles**: the Bum Vee (with four doors, with a gun turret, with a canvas bed), the Oshgosh six-wheel truck, the Blast Buggy, and the Bummer, the one people
+  bought to drive to the mall. About 145 army vehicles stand on all bases together, mostly alone or in pairs. They drive, have parts, and army
+  things in the back. The turret guns are decoration.
+- **The Bum Vee Camper** is the rarest vehicle in the game: 3 among 47,700 cars in a test around Lansing, Detroit and Grand Rapids, likelier in
+  the country and on open roads. Its door is at the side, with steps. One walks in, places furniture, sleeps over the cab, and drives off with all of it.
+- **On the ground and in the hangars**: attack jets, tankers, army and Coast Guard helicopters, tanks and howitzers on their slabs. One can't fly them.
+- **Inside**, 41 kinds of rooms: drill floors, repair bays, hangars, open bays with bunks and footlockers, arms rooms, supply, operations with the map
+  table, radio rooms, mess halls, gyms, chapels, clinics, exchanges, classrooms. 32 new pieces of furniture, no new textures.
+- **Left out**: closed bases (K. I. Sawyer, Wurtsmith, Kincheloe: airports today), museums, forts, recruiting offices, and armories that are something else now.
+- **Least certain**: what each building is for (the map rarely says; on a base the likely uses were shared out by size and place), the numbers on
+  most buildings, all room plans, the walls, and where exactly vehicles, aircraft and tanks stand.
+- `tools/military_list.py` is the list, `tools/military.py` measures and plans (half a minute once the scans are there).
+- Code: `military.gd`, `military_rooms.gd`, `military_furnish.gd`, `military_maker.gd`, `furniture_military.gd`, `military_exterior.gd`,
+  `military_things.gd` (aircraft, tanks), `car_army.gd` (vehicles). Fences are in `justice_grounds.gd`, rows of vehicles in `car_spots.gd`.
+- Tests as for the fire stations with `--base=`: `scan`, `walk`, `views`, `outside`, `hall`, `overlaps`, `names`, `ground` (vehicles, fences and gates of each tile) and
+  `flight` (pictures from anywhere), see `military_test.gd`. Vehicles: `--cars=kinds`.
+
+## Airports
+![Detroit's McNamara Terminal](docs/screenshots/airports/detroit.jpg)
+![A gate at Traverse City](docs/screenshots/airports/gate.jpg)
+![Check-in, security, gates and baggage claim](docs/screenshots/airports/rooms.jpg)
+![In the cab of a control tower](docs/screenshots/airports/tower.jpg)
+![A hangar and an air museum](docs/screenshots/airports/hangars.jpg)
+
+Every airport and airstrip in Michigan that the map or the FAA's list knows, 415 of them, on its real spot with its real name: 17 where airlines fly, 121 with
+paved runways for small planes and 277 strips, most of them grass. And 194 places for helicopters, with their painted circles.
+
+- **Outside**: real runways, taxiways and aprons with their markings, numbers, lights, signs with the real letters, windsocks, approach lights,
+  radio aids and 108 rotating beacons. Grass strips are mown strips with cones, as in reality. No house, tree, pole or parked car stands on them.
+- **Buildings**: 1,532 terminals, hangars, rows of small hangars, freight halls, museums and offices at 127 airports, with the outline, wings and height
+  from the laser scans. 4,276 big hangar doors roll up. All 16 control towers have their real height and stairs up to the cab.
+- **Planes**: 19 kinds, from an ultralight to a wide-body, 5,700 of them parked on aprons, at gates and in hangars. The airlines are parodies
+  (Dulltah, Untied, American't, Spearit, FedUp ...). Airliners at a gate can be entered through the jet bridge: cabin, galley and cockpit. No plane flies.
+- **165 jet bridges** that one walks through, from the gate to the plane or down the stairs to the apron.
+- **Inside**, 27 kinds of rooms: check-in, security with scanners, gates, baggage claim with carousels, food court, bars, shops, lounges, the bag room under the
+  gates, pilots' lounges, flight schools, offices and hangars with tools. 60 new pieces of furniture that can be searched and 14 new textures.
+- **Guessed**: room plans, which wall has the hangar doors, the width of many runways, what is parked where, and the place of 22 grass strips that are only on the
+  FAA's list. Two more were left out: there is no room for a strip where the list has them. Inner fences are missing.
+- Military buildings at Selfridge, Grayling, Battle Creek and Alpena are not part of this, only the pavement there.
+- `tools/airport_list.py` finds them, `tools/airfields.py` lays out the ground (40 seconds), then `tools/airports.py` measures and plans the buildings (40 seconds once the scans
+  are there), `tools/airport_prints.py` draws the textures. Run `tools/justice.py` before: the airport police of Lansing and Flint are in the terminals now, not stations of their own.
+- Code: `airfields.gd` (ground, signs, planes), `airfield_kit.gd`, `plane_kit.gd` (planes), `airport_kit.gd` (control towers), `airports.gd`, `airport_rooms.gd`, `airport_furnish.gd`,
+  `airport_maker.gd`, `furniture_airport.gd`, `airport_exterior.gd` (jet bridges, names, canopies).
+- Tests: `--terminal=` as for the hospitals (`scan`, `walk`, `views`, `outside`, `overlaps`, `names`) and `gates` (walks through every jet bridge), see `terminal_test.gd`;
+  `--airport=` `fields` (planes stand on the ground, clear of buildings and each other), `aboard` (cabins and towers), `models` and `air` (pictures), see `airport_test.gd`.
+
+## Self storage and U-Howl
+![A U-Howl store](docs/screenshots/storage/u-howl.jpg)
+![A row of units](docs/screenshots/storage/row.jpg)
+![Units](docs/screenshots/storage/units.jpg)
+![More units](docs/screenshots/storage/units2.jpg)
+
+Every self storage place in Michigan that the business listings know, 1,656 of them with 10,687 buildings, on its real spot, and all of them
+are parodies: U-Haul is U-Howl (a wolf howls at the moon on its sign), the chains are Pubic Storage, Extra Spaced Storage, CubeDumb, Storage Nonsense,
+Irrational Storage, Simply Stuffed Storage and Storage Sins of America, and the many small ones have one of fifteen names from Stor-A-Body to Mom Said Move It.
+566 other shops that rent out U-Haul's trucks have a U-Howl sign and a trailer at the road.
+
+- **Units** have a number, a door that rolls up and walls of sheet metal. Behind it is a real room of its real size. About 6 in 10 of those with
+  something in them have a padlock: it takes a pry bar and three goes. The others were opened before, and somebody was there already.
+- **What is in them** (110 kinds): nothing but a broom, moving boxes with writing on them, a whole household, junk, clothes, cars (some run,
+  the key is in some), a prepper's food, water and ammunition, tools, files, bicycles, Christmas, a band's gear, somebody who lives there,
+  and, more rarely, an army of garden gnomes, a shrine to a toaster, a time machine, a visitor from Oscoda in a tank, a cage something got out of, a wall
+  of evidence against the geese, a stuffed bear in a party hat, a still, coffins, wax figures, a giant rubber duck and some more.
+  Another 72 kinds are a surprise, so this readme doesn't tell. Two of those are put together at random, and so are many labels on boxes and signs.
+- **U-Howl stores** sell boxes, tape and hitches, and have orange doors behind the glass, trucks and carts outside and a wolf at the door.
+  Large buildings have corridors with units on both sides, a place to load and an office.
+- **Outside**: chain-link fences with gates and a keypad, awnings, lamps, numbers, letters on the rows, and a sign by the road with a joke on it.
+- **Least certain**: how wide the units are, which walls have doors, colors, and the smaller places' fences are made up; so is what is in the units.
+  A few listed places may be gone.
+- `tools/storage.py` finds the places and measures them; the result, `data/storage.json`, ships with the game, so the map packs don't change. No textures were added.
+- Only units whose door is open are furnished (`FurnitureStreamer._stands_open`).
+- Code: `self_storage.gd` (which, themes, doors), `storage_builder.gd` (rooms), `storage_furnish.gd`, `storage_maker.gd`, `furniture_storage.gd` (75 pieces of
+  furniture), `storage_exterior.gd`. **Spoilers** are in `storage_oddities.gd` (one line a kind), `furniture_oddities.gd` (54 pieces) and `storage_odd_maker.gd`. Cars in units: `CarSpots._in_units()`.
+- Tests: `--storage=scan`, `walk`, `views`, `inside`, `outside` and `list` (see `storage_test.gd`).
 
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
@@ -1698,7 +2064,7 @@ Hills, coastlines and big buildings past 2 miles are there when the render dista
   listed in the data fall back to a guess from their map type and size.
 * Curbs, sidewalks that aren't mapped and nearly all yard fences are worked out, not surveyed. The Gordie Howe bridge is
   missing because the open data does not have it yet.
-* Which houses have canoes or kayaks is made up. A house whose shore is only in the neighboring map tile gets none.
+* Which houses have canoes, kayaks, docks, motorboats or trailers is made up. A house whose shore is only in the neighboring map tile gets none.
 * Google Maps / Google 3D tiles can't be used: their terms forbid copying the data or imagery into
   other products. Everything here comes from openly licensed sources.
 * Only the Michigan side is built (no Ontario / Wisconsin / Ohio across the borders).

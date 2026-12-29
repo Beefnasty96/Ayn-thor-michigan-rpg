@@ -4,6 +4,9 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --entry=house                       a door and a window of one house, step by step
 ##   godot --headless --fixed-fps 60 -- --entry=scan --count=40 [--skip=0] [--kind=store]
 ##                                       climb into and out of the buildings around, and count the locked doors
+##   godot --headless --fixed-fps 60 -- --entry=garage [--count=8] [--kind=garage]
+##                                       the doors for cars: locked and open, from both sides, and the ATV drives in; with
+##                                       --shot=out.png (and no --headless) pictures of them
 ##   godot -- --entry=views --shot=out.png [--kind=house]                   pictures
 ##   godot --fixed-fps 30 -- --entry=action --shot=out.png                   ... of glass flying and of climbing
 
@@ -26,12 +29,14 @@ func run(game: Node3D, args: Dictionary) -> void:
 	while world.pending_count() > 0:
 		await get_tree().process_frame
 		OS.delay_msec(3)
-	if main.atv != null:
+	if main.atv != null and args.entry != "garage":
 		main.atv.queue_free()
 		main.atv = null
 	match String(args.entry):
 		"scan":
 			await _scan(int(args.get("count", 40)), int(args.get("skip", 0)), args.get("kind", ""))
+		"garage":
+			await _garages(int(args.get("count", 8)), args.get("kind", ""), String(args.get("path", "")))
 		"action":
 			await _action(args.path, args.get("kind", "house"))
 		"doors":
@@ -297,6 +302,147 @@ func _shoot(key: String) -> void:
 
 
 # ------------------------------------------------------------------ many buildings
+
+# ------------------------------------------------------------------ doors for cars
+
+func _garages(count: int, kind: String, path: String) -> void:
+	if path != "":
+		get_viewport().scaling_3d_scale = 0.1
+	var with := {}
+	for e: Array in _around(""):
+		var d := world.door_of(e[1], e[2])
+		var n := InteriorBuilder.all_doors(d).filter(func(x): return x.has("rolls")).size()
+		if n > 0 or d.kind in ["garage", "warehouse", "fire_station", "auto_service"]:
+			if not with.has(d.kind):
+				with[d.kind] = [0, 0, 0]
+			with[d.kind][0] += 1
+			with[d.kind][1] += mini(n, 1)
+			with[d.kind][2] += n
+		for w: Dictionary in d.facade.walls:
+			if int(w.g) in [Facade.GARAGE, Facade.TRUCK]:
+				_say("%s: a door that is only painted on" % Openings.key_of(e[1], e[2]), false)
+	print("  buildings, of them with doors for cars, how many doors: ", with)
+	var done := 0
+	var locked := 0
+	var all := 0
+	for e: Array in _around(kind):
+		if done >= count:
+			break
+		var plan := world.door_of(e[1], e[2])
+		if (kind == "garage" and done % 2 == 0) != plan.has("aside") and kind == "garage":
+			continue                     # every other one a small garage
+		if not InteriorBuilder.all_doors(plan).any(func(x): return x.has("rolls")) or not await _visit(e[1], e[2]):
+			continue
+		done += 1
+		var key := Openings.key_of(e[1], e[2])
+		var doors := InteriorBuilder.all_doors(plan)
+		for n in doors.size():
+			if doors[n].has("rolls"):
+				all += 1
+				locked += int(openings.is_locked(key, n))
+		var n := range(doors.size()).filter(func(q): return doors[q].has("rolls"))[0] as int
+		await _garage_steps("%s %s" % [plan.kind, key], key, e[1], n, doors[n], path.replace(".png", "_%d_%s.png" % [done, "%s"]))
+	print("  %d of %d doors for cars locked" % [locked, all])
+	_say("found some", done > 0)
+
+
+func _garage_steps(what: String, key: String, k: Vector2i, n: int, d: Dictionary, path: String) -> void:
+	var inward := Vector3(d.in.x, 0, d.in.y)
+	var middle := entry._door_middle({"door": d, "k": k})
+	var ground := func(p: Vector3) -> Vector3:
+		var r := openings._ray(p + Vector3.UP * 0.8, p + Vector3.DOWN * 6.0, [player.get_rid()])
+		return r.position if not r.is_empty() else p + Vector3.DOWN * 1.05
+	var out: Vector3 = ground.call(middle - inward * 1.3)
+	var into: Vector3 = ground.call(middle + inward * 0.6)
+	if path != "":
+		var side := Vector3(d.e.x, 0, d.e.y)
+		await _picture(path % "shut", middle - inward * 5.5 + side * 2.5, middle)
+		d.open = 0.99
+		openings.set_door(key, n, true)
+		await _wait(0.2)
+		await _picture(path % "open", middle - inward * 5.5 + side * 2.5, middle)
+		await _picture(path % "inside", middle + inward * 4.5 + side, middle)
+		return
+	openings._door(key, n).locked = true
+	await _stand(out, middle)
+	_say("%s: it says \"%s\"" % [what, main.prompt.text], main.prompt.text.ends_with("Garage door"))
+	await _choose("open_door")
+	await _wait(0.4)
+	_say("%s: locked, it stays shut from outside" % what, d.open == 0.0 and openings.is_locked(key, n) and not world._interiors[key].door_shapes[n].disabled)
+	await _stand(into, middle)
+	var chose := await _choose("open_door")
+	await _wait(1.8)
+	_say("%s: it opens from inside" % what, chose and d.open == 1.0 and not openings.is_locked(key, n))
+	# The unlocked one from outside, in two goes.
+	openings.set_door(key, n, false)
+	await _wait(1.8)
+	await _stand(out, middle)
+	chose = await _choose("open_door")
+	await _wait(1.8)
+	_say("%s: not locked, it opens from outside" % what, chose and d.open == 1.0)
+	var p := world.door_of(k, int(key.get_slice("_", 2)))
+	if p.has("aside"):
+		# The door for people is at the side: can one stand before it, and get in?
+		var m := entry._door_middle({"door": p, "k": k})
+		await _stand(ground.call(m - Vector3(p.in.x, 0, p.in.y) * 0.8), m)
+		chose = await _choose("open_door") or openings.is_open(key, 0)
+		await _wait(0.8)
+		player.auto_move = Vector2(0, -1)
+		await _wait(1.0)
+		player.auto_move = Vector2.ZERO
+		var side := (player.global_position - m).dot(Vector3(p.in.x, 0, p.in.y))
+		_say("%s: in by the door at the side (%.1f m)" % [what, side], chose and side > 0.2)
+	if main.atv == null:
+		return
+	var from := middle - inward * 4.5
+	var atv: Node3D = main.atv
+	var before := _in_the_way(atv, inward, (ground.call(from) as Vector3) + Vector3.UP * 0.85, Vector3(1.3, 1.0, 2.4))
+	atv.freeze = true
+	atv.global_transform = Transform3D(Basis.looking_at(inward), (ground.call(from) as Vector3) + Vector3.UP * 0.5)
+	atv.linear_velocity = Vector3.ZERO
+	await _wait(0.1)
+	player.get_on(atv)
+	atv.freeze = false
+	await _wait(0.6)
+	var deep := -9.0
+	var time := 0.0
+	while time < 5.0 and deep < 0.8:
+		player.auto_move = Vector2(0, -0.45)
+		await get_tree().physics_frame
+		time += 1.0 / Engine.physics_ticks_per_second
+		deep = (atv.global_position - middle).dot(inward)
+	player.auto_move = Vector2.ZERO
+	player.get_off()
+	var at_it := _in_the_way(atv, inward, atv.global_position + Vector3.UP * 0.4, Vector3(1.5, 0.9, 2.4))
+	if (deep < -3.4 and not (before + at_it).is_empty()) or (deep < 0.8 and str(before + at_it).contains("\"cars\"")):
+		# It never got going: a fence or another building 5 m away, or a car is parked in the driveway. That is not the door's fault.
+		print("  %s: no room to start the ATV before it: %s" % [what, before + at_it])
+		return
+	if deep < 0.8:
+		print("  %.1f m wide, %.1f m beside its middle; in its way: " % [InteriorBuilder.door_w(d), (atv.global_position - middle).dot(Vector3(d.e.x, 0, d.e.y))], _in_the_way(atv, inward, atv.global_position + inward * 1.2 + Vector3.UP * 0.6, Vector3(1.1, 0.7, 1.2)), " at it: ", at_it)
+	_say("%s: the ATV drives in (%.1f m, floor %.2f above the ground)" % [what, deep, d.floor - d.ground], deep >= 0.8)
+
+
+func _in_the_way(atv: Node3D, way: Vector3, at: Vector3, size: Vector3) -> Array:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	q.shape = box
+	q.transform = Transform3D(Basis.looking_at(way), at)
+	q.exclude = [(atv as CollisionObject3D).get_rid(), player.get_rid()]
+	return world.get_world_3d().direct_space_state.intersect_shape(q, 8).map(func(r): return "%s/%s %s" % [r.collider.get_parent().name, r.collider.name, r.collider.get_groups()])
+
+
+func _picture(path: String, eye: Vector3, at: Vector3) -> void:
+	player.set_flying(true)
+	player.global_position = eye + Vector3.UP * 0.7 - Player.EYE
+	var d := at - (player.global_position + Player.EYE)
+	player.set_look(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+	get_viewport().scaling_3d_scale = 1.0
+	await main._save_view(path)
+	get_viewport().scaling_3d_scale = 0.1            # (nobody looks while it goes to the next one)
+	player.set_flying(false)
+
 
 func _scan(count: int, skip: int, kind: String) -> void:
 	var sum := {}

@@ -97,8 +97,8 @@ static func _assign_firm(rooms: Array, key: int) -> void:
 		if e.get("use", "") == "office":
 			left.append(e)                       # one in a hospital: the same room may be something else upstairs
 			continue
-		if String(e.room.role).begins_with("vv_"):
-			e["use"] = e.room.role               # see VulvaleanFurnish
+		if String(e.room.role).left(3) in ["vv_", "dl_"]:
+			e["use"] = e.room.role               # see VulvaleanFurnish, DealerFurnish
 			continue
 		match String(e.room.role):
 			"mf_dining", "mf_kitchen", "mf_cooler", "mf_stock", "mf_crew", "mf_office", "mf_restroom": e["use"] = e.room.role     # see McFatFurnish

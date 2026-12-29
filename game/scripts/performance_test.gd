@@ -3,7 +3,8 @@ extends Node
 ## Automated check of the Performance page and of what its sliders do.
 ##   godot --headless --fixed-fps 60 -- --perf=1 [--at=LON,LAT]
 ##   godot --headless -- --perf=cost [--at=LON,LAT] [--set_render=10]     how long the distant land takes and how much memory
-##   godot -- --perf=views --shot=out.png                                 the page
+##   godot --headless -- --perf=readout                                   what each frame is spent on (PerformanceReadout)
+##   godot -- --perf=views --shot=out.png                                 the page (and with --set_readout=2 the readout)
 
 var main: Node3D
 var player: Player
@@ -20,6 +21,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 	player.set_flying(true)
 	if args.has("path"):
 		await _views(args.path)
+	elif args.perf == "readout":
+		await _readout()
 	elif args.perf == "cost":
 		await _cost()
 	else:
@@ -87,7 +90,7 @@ func _play() -> void:
 		main._env.fog_depth_begin == 900.0 and main._env.fog_depth_end == 3200.0 and player.camera.far == 6000.0 and world.distant.count() == 0
 		and world.near == 1000.0 and world.tree_view == 900.0 and world.small == 1.0)
 	var screen: CharacterScreen = main.survivor.screen
-	screen.open(CharacterScreen.THINGS)
+	screen.open(CharacterScreen.GUNS)
 	await _wait(0.1)
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	if screen.page == CharacterScreen.CLOTHES:           # (is left out while one flies)
@@ -181,7 +184,57 @@ func _cost() -> void:
 
 func _views(path: String) -> void:
 	await _settle()
+	if main.readout.mode != PerformanceReadout.OFF:      # --set_readout=1 or 2: also over the world
+		player.set_flying(false)
+		await _wait(6.0)
+		get_viewport().get_texture().get_image().save_png(path.get_basename() + "_readout.png")
+		main.survivor.screen.performance_page.picked = settings.values.keys().find("readout")
 	await _open_page()
 	await _wait(1.0)
 	get_viewport().get_texture().get_image().save_png(path)
 	print("Saved screenshot ", path)
+
+
+## The readout: does it account for the frame, does it name who is to blame, does it go away again.
+func _readout() -> void:
+	await _settle()
+	var r: PerformanceReadout = main.readout
+	var nodes := main.get_child_count()
+	_say("off at first, no probes", r.mode == PerformanceReadout.OFF and r._probes.is_empty() and main.hud.visible)
+	settings.put("readout", 2.0)
+	await _wait(3.5)
+	_say("full: %d probes, %d seconds noted, the other text is gone" % [r._probes.size(), r.history.size()], r._probes.size() > 15 and r.history.size() >= 2 and not main.hud.visible)
+	var s: Dictionary = r.history.back()
+	_say("the parts fit into the frame: %.2f of %.2f ms" % [s.work, s.ms], s.work > 0.0 and s.work <= s.ms * 1.02)
+	# Somebody who takes 20 ms in every frame, and once 120.
+	var slow := Culprit.new()
+	slow.name = "SlowThing"
+	settings.put("readout", 0.0)
+	await _wait(0.1)
+	_say("off again: nothing left behind", main.get_child_count() == nodes and main.hud.visible and r._probes.is_empty())
+	main.add_child(slow)
+	settings.put("readout", 2.0)
+	await _wait(2.5)
+	s = r.history.back()
+	_say("a part that takes 20 ms: %.1f ms, held back by %s" % [s.parts.get("Slow Thing", 0.0), r.limit], absf(s.parts.get("Slow Thing", 0.0) - 20.0) < 3.0 and r.limit.ends_with("Slow Thing"))
+	slow.once = 120
+	await _wait(1.5)
+	_say("a stutter is written down: %s" % (r.stutters.back() if not r.stutters.is_empty() else "none"), not r.stutters.is_empty() and r.stutters.any(func(t): return t.contains("Slow Thing 1")))
+	slow.free()
+	await _wait(2.5)
+	_say("whoever is gone costs nothing", r.history.back().parts.get("Slow Thing", 0.0) < 0.05)
+	for c: Array in [[16.7, 9.0, 5.0, 8.33, "the graphics chip"], [16.7, 5.0, 9.0, 8.33, "the processor, most of all: x"], [8.4, 5.0, 3.0, 8.33, "nothing, it is as fast as the screen"],
+			[40.0, 5.0, 5.0, 8.33, "waiting (neither chip nor processor is busy)"], [33.0, 0.0, 6.0, 8.33, "probably the graphics chip (it doesn't tell its time)"]]:
+		_say("frame %.1f, chip %.1f, processor %.1f: %s" % [c[0], c[1], c[2], c[4]], PerformanceReadout.limit_of(c[0], c[1], c[2], c[3], "x") == c[4])
+	await _open_page()
+	await _press(JOY_BUTTON_Y)
+	_say("Y copies the report", main.survivor.screen.performance_page._does.text.begins_with("Copied"))
+	main.survivor.screen.close()
+	print(r.report())
+
+
+class Culprit extends Node:
+	var once := 0
+	func _process(_delta: float) -> void:
+		OS.delay_msec(maxi(20, once))
+		once = 0

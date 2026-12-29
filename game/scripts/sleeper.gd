@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Sleeping in a bed, on a couch or on a mattress in the back of a truck. The world outside keeps its own time (one second is one
 ## second); it is only the body that gets hours of rest in half a minute: wounds heal, germs grow, breath and muscles come back, by
 ## the same rules as awake (BodyHealth.pass_time). How long somebody can sleep goes by how long they have been up.
+## In a sleeping bag on the ground nobody sleeps as long as in a bed (Gear.comfort): a pad or a cot under it, a bag or blanket on that, all that
+## lies close by or is carried counts. In a tent zombies don't notice them so soon.
 ##   B on a bed   lie down       any button   get up
 
 signal woke(hours: float)
@@ -15,12 +17,15 @@ const RESTED := 2.0                  ## hours a new survivor has been up
 const STEP := 5.0                    ## seconds the body moves on at a time
 const DANGER := 12.0                 ## no sleep with zombies this close, meters
 const SHUT := 3.0                    ## ... but behind the shut door of a truck only when they are right at it
+const NEAR := 2.2                    ## meters: gear this close is slept in
 const FALLS := 1.2                   ## seconds until it is dark
 
 var survivor: Survivor
 var player: Player
 var on := false
 var awake := RESTED * 3600.0         ## seconds since they last slept
+var comfort := 1.0                   ## of what they lie on: so much of a night they get out of it
+var _hidden := false                 ## in a tent
 var slept := 0.0                     ## seconds, this time
 var most := 0.0
 var _at := 0.0
@@ -86,10 +91,16 @@ func why_not() -> String:
 
 func _zombie_near() -> bool:
 	var truck := Car.shut_in(player)
-	return get_tree().get_nodes_in_group("zombies").any(func(z): return (z.global_position.distance_to(player.global_position) < DANGER if truck == null else truck.beside(z.global_position) < SHUT) and not z.get("dead"))
+	return get_tree().get_nodes_in_group("zombies").any(func(z): return (z.global_position.distance_to(player.global_position) < (Gear.HIDDEN if _hidden else DANGER) if truck == null else truck.beside(z.global_position) < SHUT) and not z.get("dead"))
 
 
-func lie_down() -> void:
+## bed: the design of what they lie on.
+func lie_down(bed := {}) -> void:
+	comfort = 1.0
+	_hidden = false
+	if bed.has("k"):
+		comfort = Gear.comfort(bed, _gear_near())
+		_hidden = Gear.tent(bed) or _in_tent()
 	var no := why_not()
 	if no != "":
 		player.said.emit(no)
@@ -97,7 +108,7 @@ func lie_down() -> void:
 	on = true
 	visible = true
 	slept = 0.0
-	most = hours() * 3600.0
+	most = minf(hours(), maxf(LONGEST * comfort, 1.0)) * 3600.0
 	_at = 0.0
 	_was_ill = player.health.ill
 	_was_well = player.health.health()
@@ -107,6 +118,24 @@ func lie_down() -> void:
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	_stands = player.global_position
 	_hint.text = "Any button   Get up"
+
+
+## What there is to sleep in and on: carried, or lying within reach.
+func _gear_near() -> Array:
+	var carry: Carry = survivor.main.carry
+	var out := carry.every().map(func(it): return it.id)
+	var laid: Laid = survivor.main.streamer.laid
+	for e: Array in laid.pieces_near(player.global_position, NEAR):
+		out.append(Gear.packs_into(FurnitureCatalog.design(e[0].it.made.d)))
+	for e: Array in laid.near(player.global_position, NEAR):
+		out.append(e[0].it.id)
+	return out
+
+
+## Is there a tent around them?
+func _in_tent() -> bool:
+	var laid: Laid = survivor.main.streamer.laid
+	return laid.pieces_near(player.global_position, 0.3).any(func(e): return Gear.tent(FurnitureCatalog.design(e[0].it.made.d)))
 
 
 func wake(why := "") -> void:
@@ -161,7 +190,7 @@ func _process(delta: float) -> void:
 	elif player.health.ill > 0.85 and _was_ill <= 0.85:
 		wake("You wake up burning with fever.")
 	elif slept >= most - 1.0:
-		wake("You are rested.")
+		wake("You are rested." if comfort > 0.85 else "Your back hurts." if comfort < 0.5 else "That will do.")
 
 
 func _input(event: InputEvent) -> void:

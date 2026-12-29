@@ -125,6 +125,9 @@ static func windows(b: Dictionary, plan: Dictionary) -> Array:
 			out[d.q][0] = Facade.FRONT if not b.hosp.h.k in ["x"] else Facade.PUNCHED
 		elif d.get("use", "") == "er" and garage:
 			out[d.q][0] = Facade.NONE
+	for e: Array in b.hosp.w.get("e", []):
+		if int(e[0]) < out.size():
+			out[int(e[0])] = [Facade.NONE, look_[3], int(e[1])]            # the big doors of its fire engines
 	return out
 
 

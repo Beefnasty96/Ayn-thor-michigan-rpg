@@ -27,5 +27,5 @@ compress/hdr_compression=1
 compress/channel_pack=1
 mipmaps/generate=true
 mipmaps/limit=-1
-slices/horizontal=8
-slices/vertical=59
+slices/horizontal=9
+slices/vertical=57

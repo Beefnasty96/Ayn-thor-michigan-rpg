@@ -23,7 +23,7 @@ const LIST := {
 	"aiming": {"name": "Aiming", "group": "Fighting", "start": 0, "does": "A steadier hand and tighter shots", "by": "Hitting zombies with a gun"},
 	"reloading": {"name": "Reloading", "group": "Fighting", "start": 0, "does": "You reload faster", "by": "Reloading"},
 	"first_aid": {"name": "First aid", "group": "Working", "start": 0, "does": "You treat wounds faster, bandages last longer, broken bones heal faster", "by": "Treating wounds"},
-	"mechanics": {"name": "Mechanics", "group": "Working", "start": 0, "does": "You can work on more parts of a car, and break fewer", "by": "Working on cars"},
+	"mechanics": {"name": "Mechanics", "group": "Working", "start": 0, "does": "You can work on more parts of cars and boat motors, and break fewer", "by": "Working on cars and boat motors"},
 	"cooking": {"name": "Cooking", "group": "Working", "start": 0, "does": "Food takes longer to burn while you do something else", "by": "Cooking meals"},
 }
 

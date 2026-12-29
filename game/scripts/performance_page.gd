@@ -10,6 +10,7 @@ const DARK := CharacterScreen.PICKED
 
 var picked := 0
 var settings: PerformanceSettings
+var readout: PerformanceReadout
 var _lines := {}                     ## id -> [line, name, slider, number]
 var _does: Label
 var _now: Label
@@ -52,6 +53,7 @@ class Track extends Control:
 
 func setup(settings_: PerformanceSettings) -> void:
 	settings = settings_
+	Player._bind("copy_report", [Player._key(KEY_C), Player._btn(JOY_BUTTON_Y)])
 	add_theme_constant_override("separation", 10)
 	for id: String in PerformanceSettings.LIST:
 		var s: Dictionary = PerformanceSettings.LIST[id]
@@ -121,8 +123,17 @@ func hear(event: InputEvent) -> void:
 					if (_lines[id][2] as Control).get_global_rect().has_point(event.position):
 						_dragged = id
 						_drag(event.position)
+	elif event.is_action_pressed("copy_report"):
+		_copy()
 	elif (event is InputEventScreenDrag or event is InputEventMouseMotion) and _dragged != "":
 		_drag(event.position)
+
+
+func _copy() -> void:
+	var text := readout.report() if readout != null and readout.mode != PerformanceReadout.OFF else ""
+	if text != "":
+		DisplayServer.clipboard_set(text)
+	_does.text = "Copied. Paste it to Claude in the chat." if text != "" else "Turn the readout on first and play for a little while."
 
 
 func _drag(at: Vector2) -> void:
@@ -168,6 +179,8 @@ func paint() -> void:
 		text += " That ends at %s now, so move Full detail up too." % _miles(v.detail)
 	elif picked_id == "fog" and settings.fog_begin() < settings.meters("fog") - 1.0:
 		text += " With this render distance it begins at %s." % _miles(settings.fog_begin() / PerformanceSettings.MILE)
+	elif picked_id == "readout" and v.readout > 0.0:
+		text += " Play for a minute where it is slow, then come back here and press %s: that copies a report for Claude." % ("Y" if not Input.get_connected_joypads().is_empty() else "C")
 	elif picked_id == "detail" and v.detail > v.render:
 		text += " The render distance ends it at %s now." % _miles(v.render)
 	_does.text = text
@@ -180,6 +193,10 @@ static func _miles(v: float) -> String:
 
 func _say(id: String) -> String:
 	var v: float = settings.values[id]
+	if id == "zombies":
+		return "%d" % roundi(v) if v > 0.0 else "none"
+	if id == "readout":
+		return ["off", "small", "full"][roundi(v)]
 	if id != "resolution":
 		return _miles(v)
 	var full: Vector2i = get_window().size if is_inside_tree() else Vector2i(1920, 1080)

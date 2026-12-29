@@ -228,7 +228,7 @@ func _taken(plan: Dictionary, q: int) -> Array[Rect2]:
 			out.append(r.grow(GAP - 0.02))
 	for d: Dictionary in InteriorBuilder.all_doors(plan):
 		if int(d.q) == q:
-			var over: Array = OVER_DOORS.get(d.get("use", ""), [2.2, 3.4])
+			var over: Array = OVER_DOORS.get(d.get("use", ""), [2.2, 3.4]) if not d.has("stay") else [0.2, float(d.h) + 0.60]
 			out.append(Rect2(float(d.s) - over[0], 0.0, InteriorBuilder.door_w(d) + 2.0 * float(over[0]), over[1]))
 	return out
 

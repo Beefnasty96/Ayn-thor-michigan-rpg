@@ -26,6 +26,7 @@ const VIEW := 230.0
 const PIECES := 4                    ## meshes are cut into 4 x 4 pieces per tile
 const CELL := 8.0
 const DOOR := 4.0                    ## nobody parks this near in front of a door
+const UNIT_DOOR := 7.5               ## the same for the doors of storage units: people load there (not over CELL)
 const VISITED := 26.0                ## a space for the disabled is at most this far from the door it is for,
 const APART := 48.0                  ## and this far from the next one
 const HOMES := ["house", "garage", "shed", "barn", "parking", "roof", "carport", "silo", "greenhouse", "skywalk", "mechanic"]   ## no space for the disabled at their doors
@@ -40,12 +41,12 @@ static func plan(t: Dictionary, occ: Dictionary, plans: Array, edges: Dictionary
 	var out := {"stalls": [], "rows": [], "marks": [], "cells": {}, "own": _own_lanes(t)}
 	if t.get("open_water", false):
 		return out
-	var grounds := CarSpots.grounds_of(t)
-	var doors := {}                      # CELL -> [place, is it one that people visit]
+	var grounds := CarSpots.grounds_of(t) + SelfStorage.beyond(t, UNIT_DOOR - STALL_LONG * 0.5)
+	var doors := {}                      # CELL -> [place, is it one that people visit, how near nobody parks]
 	for plan: Dictionary in plans:
 		for d: Dictionary in InteriorBuilder.all_doors(plan):
 			var c := _cell(d.c)
-			doors[c] = doors.get(c, []) + [[d.c, d == plan and not String(plan.get("kind", "house")) in HOMES]]       # (only the main door)
+			doors[c] = doors.get(c, []) + [[d.c, d == plan and not String(plan.get("kind", "house")) in HOMES and not d.has("unit"), UNIT_DOOR if d.has("unit") else DOOR]]       # (only the main door, and none for storage units)
 	var list: Array = t.vec.get("roads", [])
 	var lanes := []                      # [a, b, half width, stalls on it]
 	for number in list.size():
@@ -152,7 +153,7 @@ static func _fits(out: Dictionary, t: Dictionary, occ: Dictionary, edges: Dictio
 	var paint := true
 	for q: Vector2 in [p + o * 2.2, p - o * 1.5]:
 		var g := _paving(t, q)
-		if g != GroundLayers.ASPHALT and g != GroundLayers.PAVING and g != GroundLayers.GRAVEL:
+		if Airfields.on_pavement(t, q) or g != GroundLayers.ASPHALT and g != GroundLayers.PAVING and g != GroundLayers.GRAVEL:
 			return 0
 		paint = paint and g != GroundLayers.GRAVEL
 	if cars._on_road(p + o * 2.3, 0.3) or cars._on_road(p, 1.2, 0):
@@ -177,7 +178,7 @@ static func _fits(out: Dictionary, t: Dictionary, occ: Dictionary, edges: Dictio
 	for y in range(-1, 2):
 		for x in range(-1, 2):
 			for d: Array in doors.get(cell + Vector2i(x, y), []):
-				if p.distance_to(d[0]) < DOOR:
+				if p.distance_to(d[0]) < d[2]:
 					return 0
 			for id in out.cells.get(cell + Vector2i(x, y), PackedInt32Array()):
 				var other: Dictionary = out.stalls[id]

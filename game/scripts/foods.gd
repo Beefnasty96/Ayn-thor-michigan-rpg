@@ -12,7 +12,7 @@ const OLD_AT := 1.0                  ## of the days it keeps ...
 const ROTTEN_AT := 1.6               ## ... and from here on nobody should eat it
 const FOUND := [1.0, 8.0]            ## days that food had been lying there when the game began
 const OPENER := "can_opener"
-const KNIVES := ["hunting_knife", "kitchen_knife", "pocket_knife"]      ## these open a can, too, but the hand may slip
+const KNIVES := ["hunting_knife", "kitchen_knife", "pocket_knife", "multitool", "survival_knife", "combat_knife", "bayonet", "machete"]      ## these open a can, too, but the hand may slip
 const OPENS_IN := 3.0                ## seconds with a can opener ...
 const STABS_IN := 8.0                ## ... and with a knife
 const SLIPS := 0.15                  ## how often the knife cuts the hand
@@ -74,6 +74,9 @@ const TAN := Color(0.60, 0.48, 0.33)
 ## More canned goods, and what grows: [name, pounds, row of goods it belongs into, look (ItemMaker), then as in FOOD].
 ## The look of a can: ["tin", radius, height, depth if it isn't round, label, what is in it, what the label shows].
 const MORE := {
+	# For the trail and the field. (A meal of the army is a lot: 1,250 calories.)
+	"trail_mix": ["Bag of trail mix", 0.6, "g_chips", ["gear", "trail_mix"], 255, 484, 5, 0, ""],
+	"energy_bar": ["Energy bar", 0.15, "g_candy", ["gear", "energy_bar"], 68, 382, 1, 0, ""],
 	# Canned vegetables.
 	"can_peas": ["Can of peas", 1.05, "g_cans", ["tin", 0.037, 0.11, 0, GREEN, Color(0.52, 0.66, 0.24), "dots"], 425, 53, 2, 3, "c"],
 	"can_green_beans": ["Can of green beans", 1.05, "g_cans", ["tin", 0.037, 0.11, 0, CREAM, Color(0.36, 0.52, 0.20), "sticks"], 411, 15, 2, 3, "c"],

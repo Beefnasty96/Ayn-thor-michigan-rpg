@@ -129,7 +129,7 @@ class Site:
 		rng.seed = hash([t.i, t.j, "in a tree"])
 		var roads: Array = t.vec.get("roads", [])
 		var ok := func(p: Vector2) -> bool:
-			return cover(p) == GroundPaint.TREE and not built(p, 1.0)
+			return cover(p) == GroundPaint.TREE and not built(p, 1.0) and not Wilds.taken(t, p, 0.6)
 		var d := {}
 		for n in 150:
 			var p := Vector2(rng.randf_range(EDGE, 1000.0 - EDGE), rng.randf_range(EDGE, 1000.0 - EDGE))

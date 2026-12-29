@@ -12,7 +12,7 @@ const GROUPS := [["Engine bay", ["engine", "battery", "hood", "head_l", "head_r"
 	["Rear", ["trunk", "back_glass", "tail_l", "tail_r", "gas_tank", "muffler"]]]
 
 var menu: CarMenu
-var car: Car
+var car: Node3D                      ## a Car or a MotorBoat
 var order: Array[String] = []        ## the parts this car can have
 var picked := 0
 var which := 0                       ## of the parts at hand that fit there, the best first
@@ -70,17 +70,17 @@ func _ready() -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
-func open(c: Car) -> void:
+func open(c: Node3D) -> void:
 	car = c
 	order = []
-	for g: Array in GROUPS:
+	for g: Array in car.state.groups():
 		for p: String in g[1]:
 			if c.state.parts.has(p):
 				order.append(p)
 	picked = 0
 	which = 0
 	visible = true
-	if not c.state.locked:
+	if c is Car and not c.state.locked:
 		c.swing("hood", true)
 	paint()
 
@@ -94,8 +94,8 @@ func part() -> String:
 ## The two things that can be done to the picked part: [{"id", "text", "why": what is in the way or "", "level", "secs"}, ...]
 func acts() -> Array:
 	var p := part()
-	var s := car.state
-	var rule: Dictionary = CarState.PARTS[p]
+	var s: CarState = car.state
+	var rule: Dictionary = car.state.rule(p)
 	var carry := menu.carry
 	var need := s.level_for(p)
 	var out := []
@@ -109,6 +109,17 @@ func acts() -> Array:
 		var lv := s.salvage_level()
 		out.append({"id": "salvage", "text": "Take it apart for spare parts", "level": lv, "secs": 14.0,
 			"why": why if why != "" else "There is nothing left of it to use." if s.good(p) < 10.0 else "You need mechanics level %d." % lv if menu.level() < lv else ""})
+		return out
+	if p == "oil":
+		out.append({"id": "oil", "text": "Change the oil (a quart)", "level": 0, "secs": rule.secs, "sure": true,
+			"why": s.in_the_way(p, true, carry) if s.in_the_way(p, true, carry) != "" else "It is clean." if s.good(p) >= 95.0 else "You need a quart of motor oil." if _oil().is_empty() else ""})
+		return out
+	if p == "hull":
+		var wet: bool = car.afloat > 0.3
+		out.append({"id": "patch", "text": "Patch the hull", "level": need, "secs": rule.secs,
+			"why": "It is as good as new." if s.good(p) >= 99.5 else "You need a hull patch kit." if not carry.has("hull_patch") else "Get it out of the water first, on a trailer or on shore." if wet else ""})
+		out.append({"id": "tape", "text": "Patch it with duct tape", "level": 0, "secs": 4.0, "sure": true,
+			"why": "Duct tape makes it no better than it is." if s.good(p) >= CarState.TAPE_BEST else "You need duct tape." if not carry.has("duct_tape") else ""})
 		return out
 	if s.has(p):
 		out.append({"id": "off", "text": "Take it off" if p.begins_with("tire") or p.begins_with("door") or p in ["hood", "trunk"] else "Take it out", "level": need, "secs": rule.secs, "why": s.in_the_way(p, true, carry)})
@@ -127,11 +138,20 @@ func acts() -> Array:
 	return out
 
 
+## A bottle with enough motor oil in it, or {}.
+func _oil() -> Dictionary:
+	for it: Dictionary in menu.carry.every():
+		var in_it := Items.liquid(it)
+		if in_it.k == "motor_oil" and float(in_it.oz) >= BoatState.QUART - 0.5:
+			return it
+	return {}
+
+
 func _item_name(p: String) -> String:
-	var id: String = CarState.PARTS[p].item
+	var id: String = car.state.rule(p).item
 	var n := String(Items.ALL[id].n).to_lower()
 	if Items.fits_a_class(id):
-		n = "%s %s" % [CarCatalog.CLASSES[car.state.info()["class"]], n]
+		n = "%s %s" % [car.state.class_called(), n]
 	return n
 
 
@@ -201,7 +221,7 @@ func act(n: int) -> void:
 		menu.say(a.why)
 		return
 	var p := part()
-	var s := car.state
+	var s: CarState = car.state
 	var c := car
 	var level := menu.level()
 	var odds := CarState.chance(level, a.level)
@@ -227,6 +247,25 @@ func act(n: int) -> void:
 				_hand(c, Items.make("engine_parts", {"n": got}))
 				menu.say("%d spare engine parts." % got)
 				menu.learn(menu._worth(s, "salvage", 30.0))
+			"oil":
+				var bottle := _oil()
+				if bottle.is_empty():
+					return
+				Items.pour_out(bottle, BoatState.QUART)
+				menu.carry.tell()
+				s.parts[p] = 100.0
+				s.touched = true
+				menu.say("Fresh oil.")
+				menu.learn(menu._worth(s, "oil", 10.0) + 2.0)
+			"patch":
+				menu.carry.use("hull_patch")
+				if good:
+					s.parts[p] = minf(s.good(p) + BoatState.PATCH, 100.0)
+					menu.say("The hull is tighter now.")
+				else:
+					menu.say("The patch doesn't hold.")
+				s.touched = true
+				menu.learn(4.0 if good else 1.0)
 			"tape":
 				menu.carry.use("duct_tape")
 				s.parts[p] = minf(s.good(p) + CarState.TAPE, CarState.TAPE_BEST)
@@ -239,7 +278,8 @@ func act(n: int) -> void:
 					menu.say("It won't come off. The %s got worse." % name_.to_lower())
 					menu.learn(menu._worth(s, "try " + p, points * 0.15))
 				else:
-					c._drop_leaf(p)
+					if c is Car:
+						c._drop_leaf(p)
 					var it := s.take_out(p)
 					menu.learn(menu._worth(s, "off " + p, points))
 					_hand(c, it)
@@ -250,7 +290,8 @@ func act(n: int) -> void:
 					menu.say("It won't come off. The %s got worse." % name_.to_lower())
 					menu.learn(menu._worth(s, "try " + p, points * 0.15))
 				elif _take_from_lists(new):
-					c._drop_leaf(p)
+					if c is Car:
+						c._drop_leaf(p)
 					var old := s.take_out(p)
 					s.put_in(p, new)
 					menu.learn(menu._worth(s, "off " + p, points) + menu._worth(s, "on " + p, points))
@@ -273,17 +314,23 @@ func act(n: int) -> void:
 					which = 0
 					menu.learn(menu._worth(s, "on " + p, points))
 					bullet_noise("latch", c)
-		menu.cars.changed(s.id))
+		if s is BoatState:
+			c.refresh()
+		else:
+			menu.cars.changed(s.id))
 
 
-func bullet_noise(which: String, c: Car) -> void:
+func bullet_noise(which: String, c: Node3D) -> void:
 	menu.bullets.noise(which, c.global_position + Vector3.UP * 0.7, -6.0)
 
 
 ## Into the hands if it isn't too heavy, or else on the ground beside the car.
-func _hand(c: Car, it: Dictionary) -> void:
+func _hand(c: Node3D, it: Dictionary) -> void:
 	if menu.carry.take(it):
 		menu.say("You have the %s." % Items.title(it).to_lower())
+	elif c is MotorBoat and (c.afloat > 0.1 or c.trailer != null):
+		Items.add(c.state.trunk, it)         # or it would lie on the bottom of the lake
+		menu.say("Too heavy to carry. It lies in the boat.")
 	elif menu.searcher.stash != null:
 		menu.searcher.stash.put_down(it, menu.player.global_position + menu.player.global_basis.x * 0.7)
 		menu.say("Too heavy to carry. You put it on the ground.")
@@ -294,10 +341,9 @@ func _hand(c: Car, it: Dictionary) -> void:
 func paint() -> void:
 	if car == null or not is_instance_valid(car):
 		return
-	var s := car.state
+	var s: CarState = car.state
 	_title.text = car.title
-	_sub.text = "%s, %d hp   ·   %.1f of %d gallons   ·   battery %d%%   ·   your mechanics level: %d" % [String(CarCatalog.CLASSES[s.info()["class"]]).capitalize().replace("Heavy Duty", "Heavy-duty"),
-		s.info().hp, s.fuel, roundi(s.tank()), roundi(s.charge * 100.0), menu.level()]
+	_sub.text = s.headline(menu.level())
 	for c in _rows.get_children():
 		_rows.remove_child(c)
 		c.queue_free()
@@ -325,14 +371,14 @@ func paint() -> void:
 		how.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_rows.add_child(line)
 	var p := part()
-	var rule: Dictionary = CarState.PARTS[p]
+	var rule: Dictionary = car.state.rule(p)
 	var its := s.made(p)
 	_what.text = rule.n
 	_made.text = "Missing" if not s.has(p) else "%s quality, %s" % [String(CarState.QUALITY[its]).capitalize(), left(s.good(p))]
 	_made.add_theme_color_override("font_color", CarState.TINTS[its] if s.has(p) else CarState.color_of(-1.0))
-	_says.text = CarState.says(p, its) if s.has(p) else ""
+	_says.text = s.tells(p) if s.has(p) else ""
 	var need := s.level_for(p)
-	_needs.text = "Needs: %s.%s" % [", ".join(rule.tools.map(func(t): return String(Items.ALL[t].n).to_lower())),
+	_needs.text = "Needs: %s.%s" % ["no tools" if rule.tools.is_empty() else ", ".join(rule.tools.map(func(t): return String(Items.ALL[t].n).to_lower())),
 		"" if need == 0 else "   Best from level %d." % need]
 	var lines := []
 	var pad := EntryMenu._pad()
@@ -340,12 +386,12 @@ func paint() -> void:
 	for n in list.size():
 		var a: Dictionary = list[n]
 		var button: String = [["A", "Y"], ["E", "F"]][0 if pad else 1][n]
-		lines.append("%s   %s%s" % [button, a.text, "   (%d%% chance)" % roundi(CarState.chance(menu.level(), a.level) * 100.0) if a.why == "" and a.id != "tape" else ""])
+		lines.append("%s   %s%s" % [button, a.text, "   (%d%% chance)" % roundi(CarState.chance(menu.level(), a.level) * 100.0) if a.why == "" and a.id != "tape" and not a.has("sure") else ""])
 		if not (a.get("new", {}) as Dictionary).is_empty():
 			lines.append("      %s, %s" % [Items.title(a.new), left(a.new.get("cond", 100.0))])
 		if a.why != "":
 			lines.append("      " + String(a.why))
-	var some := at_hand(p).size() if p != "engine" else 0
+	var some := at_hand(p).size() if rule.item != "" else 0
 	if some > 1:
 		lines.append("%s   Another one you have (%d of %d)" % ["L1  R1" if pad else "Q  Tab", posmod(which, some) + 1, some])
 	_act.text = "\n".join(lines)
@@ -369,7 +415,10 @@ func _gauge(v: float, on: bool) -> Control:
 func _draw_car() -> void:
 	if car == null or not is_instance_valid(car):
 		return
-	var s := car.state
+	var s: CarState = car.state
+	if s is BoatState:
+		_draw_motor()
+		return
 	var sh := CarCatalog.shape(s.kind)
 	var size_ := _top.size
 	var k := minf((size_.x - 40.0) / float(sh.long), (size_.y - 90.0) / float(sh.wide)) * 0.92
@@ -403,7 +452,11 @@ func _draw_car() -> void:
 	piece.call("battery", c0 * 0.66, c0 * 0.90, 0.36, 0.60)
 	piece.call("windshield", c0, maxf(c1, c0 + 0.3) - 0.03, -half + 0.22, half - 0.22)
 	piece.call("back_glass", minf(b0 + 0.03, float(sh.long) - 0.40), maxf(b1, b0 + 0.25), -half + 0.24, half - 0.24)
-	piece.call("trunk", maxf(b1, b0 + 0.25) + 0.05 if not sh.has("cargo") else float(sh.long) - 0.50, float(sh.long) - 0.24, -half + 0.22, half - 0.22)
+	if sh.has("camper"):
+		var g: Rect2 = sh.camper.gate
+		piece.call("trunk", g.position.x, g.end.x, half - 0.16, half)
+	else:
+		piece.call("trunk", maxf(b1, b0 + 0.25) + 0.05 if not sh.has("cargo") else float(sh.long) - 0.50, float(sh.long) - 0.24, -half + 0.22, half - 0.22)
 	piece.call("gas_tank", b0 - 0.75, b0 - 0.15, -0.42, 0.10)
 	piece.call("muffler", b0 - 0.75, b0 - 0.15, 0.20, 0.42)
 	piece.call("head_l", 0.03, 0.22, -half + 0.04, -half + 0.42)
@@ -426,7 +479,12 @@ func _draw_car() -> void:
 		piece.call("susp_" + w, at + 0.03, at + r, sg * (half + 0.24), sg * (half + 0.36))
 
 
-	# What the colors mean.
+	_legend()
+
+
+## What the colors mean.
+func _legend() -> void:
+	var size_ := _top.size
 	var font := _top.get_theme_default_font()
 	var x := 8.0
 	var y := size_.y - 8.0
@@ -434,6 +492,42 @@ func _draw_car() -> void:
 		_top.draw_rect(Rect2(x, y - 15.0, 16, 16), e[1], e[2], -1.0 if e[2] else 3.0)
 		_top.draw_string(font, Vector2(x + 24.0, y), e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.75, 0.73, 0.68))
 		x += 54.0 + font.get_string_size(e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+
+
+## A motor from the side, and the boat above it.
+func _draw_motor() -> void:
+	var s: CarState = car.state
+	var o := Vector2(_top.size.x * 0.5 - 40.0, 18.0)
+	var dark := Color(0.16, 0.165, 0.17)
+	var piece := func(name_: String, pts: Array) -> void:
+		if not s.parts.has(name_):
+			return
+		var line := PackedVector2Array(pts.map(func(p): return o + Vector2(p[0], p[1])))
+		var ring := line + PackedVector2Array([line[0]])
+		var v: float = s.parts[name_]
+		if v < 0.0:
+			_top.draw_polyline(ring, Color(0.5, 0.5, 0.5, 0.45), 1.5)
+		else:
+			_top.draw_colored_polygon(line, CarState.color_of(v))
+			if s.made(name_) != CarState.FACTORY:
+				_top.draw_polyline(ring, CarState.TINTS[2] if s.made(name_) == CarState.PREMIUM else Color(0.42, 0.28, 0.18), 3.0)
+		if name_ == part():
+			_top.draw_polyline(ring, Color.WHITE, 4.0)
+	# The boat, its bow to the left, and the hood of the motor.
+	piece.call("hull", [[-215, 80], [-40, 80], [-40, 196], [-170, 196], [-205, 150]])
+	piece.call("battery", [[-108, 128], [-64, 128], [-64, 164], [-108, 164]])
+	piece.call("bilge_pump", [[-160, 164], [-124, 164], [-124, 188], [-160, 188]])
+	piece.call("light", [[-196, 62], [-172, 62], [-172, 78], [-196, 78]])
+	_top.draw_colored_polygon(PackedVector2Array([o + Vector2(-30, 20), o + Vector2(0, 0), o + Vector2(120, 0), o + Vector2(140, 26), o + Vector2(140, 118), o + Vector2(-22, 118)]), dark)
+	piece.call("engine", [[-8, 16], [84, 16], [84, 74], [-8, 74]])
+	piece.call("plugs", [[92, 16], [128, 16], [128, 44], [92, 44]])
+	piece.call("filter", [[92, 50], [128, 50], [128, 74], [92, 74]])
+	piece.call("oil", [[-8, 82], [128, 82], [128, 108], [-8, 108]])
+	_top.draw_colored_polygon(PackedVector2Array([o + Vector2(24, 118), o + Vector2(98, 118), o + Vector2(88, 206), o + Vector2(34, 206)]), dark)
+	piece.call("impeller", [[42, 176], [80, 176], [80, 202], [42, 202]])
+	piece.call("lower", [[34, 210], [88, 210], [84, 236], [100, 240], [100, 262], [10, 262], [2, 250], [36, 238]])
+	piece.call("prop", [[106, 216], [120, 210], [124, 246], [122, 290], [108, 284], [112, 252]])
+	_legend()
 
 
 # ------------------------------------------------------------------ buttons
@@ -495,7 +589,7 @@ func _other(by: int) -> void:
 ## To the next side of the car.
 func _jump(by: int) -> void:
 	var firsts := []
-	for g: Array in GROUPS:
+	for g: Array in car.state.groups():
 		for p: String in g[1]:
 			if p in order:
 				firsts.append(order.find(p))
@@ -513,6 +607,6 @@ func _jump(by: int) -> void:
 ## Opens what one has to look into.
 func _show_place() -> void:
 	var p := part()
-	if not car.state.locked:
+	if car is Car and not car.state.locked:
 		car.swing("hood", p in ["engine", "battery", "hood"])
 		car.swing("trunk", p in ["trunk"] and CarCatalog.shape(car.state.kind).form != "pickup" and not car.roomy)
