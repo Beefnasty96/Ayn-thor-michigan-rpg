@@ -30,6 +30,7 @@ var touched := false                 ## somebody used it: it is remembered where
 var ripples: Ripples
 var bullets: Bullets                 ## makes the noises and the drops
 var assets: WorldAssets
+var on_board: Array = []              ## what stands on it, see BoatLoad and Laid
 
 var _levels := PackedFloat32Array([-INF, -INF, -INF])     ## of the water at the bow, the middle and the stern
 var _kind_of_water := 1
@@ -149,8 +150,8 @@ func _fit_out(_made: Array) -> void:
 
 ## See BoatMaker.hole().
 func hole() -> Array:
-	var deep := float(s.draft) * clampf(mass / (float(s.mass) + 80.0), 0.4, 1.0) + 0.03       # (it rocks)
-	var key := "%s %s" % [id, rider != null]
+	var deep := float(s.draft) * clampf(mass / (float(s.mass) + 80.0), 0.4, 2.0) + 0.03       # (it rocks)
+	var key := "%s %d" % [id, roundi(deep * 100.0)]
 	if not _holes.has(key):
 		_holes[key] = BoatMaker.hole(id, deep)
 	return _holes[key]
@@ -309,10 +310,30 @@ func approach(who: Player) -> void:
 		who.haul(self)
 
 
+## What somebody put on it: {"it", "at": where, in the space of the boat, ...}, see Laid.
+func cargo() -> Array:
+	return on_board
+
+
+## Something was put on it or taken off.
+func reload() -> void:
+	touched = true
+	_weigh()
+
+
+func _weigh() -> void:
+	mass = float(s.mass) + BoatLoad.weight(cargo()) * CarCatalog.KG * 0.6 + (80.0 if rider != null else 0.0)
+
+
+## 1 for a boat with nothing on it, less for a heavy one: how much of a stroke or of the motor is left.
+func _light() -> float:
+	return minf((float(s.mass) + 80.0) / mass, 1.0)
+
+
 func mount_rider(who: Node3D) -> void:
 	super(who)
 	touched = true
-	mass = float(s.mass) + 80.0
+	_weigh()
 	_moor = Vector2.INF
 	_work = 0.0
 	_phase = 0.0
@@ -324,7 +345,7 @@ func mount_rider(who: Node3D) -> void:
 func release_rider() -> void:
 	super()
 	hard = false
-	mass = s.mass
+	_weigh()
 	_moor = streamer.to_world(global_position)
 	_stow()
 	if is_instance_valid(_pose_):
@@ -633,10 +654,10 @@ func _row(delta: float) -> void:
 			push *= 0.7
 		if rider is Player:
 			push *= (rider as Player).able.pull()
-		linear_velocity += fwd * push * beat * minf(afloat * 1.6, 1.0) * delta
+		linear_velocity += fwd * push * lerpf(0.35, 1.0, _light()) * beat * minf(afloat * 1.6, 1.0) * delta
 		if afloat < 0.75 and afloat > 0.01 and want != 0.0 and absf(speed) < 0.9:
 			linear_velocity += fwd * signf(want) * 5.5 * delta          # push off the bottom
-		var rate := turn * float(s.turn) * 2.4 * (1.2 if hard else 1.0)
+		var rate := turn * float(s.turn) * 2.4 * (1.2 if hard else 1.0) * lerpf(0.5, 1.0, _light())
 		angular_velocity.y += rate * (0.55 + 0.45 * beat) * smoothstep(0.0, 0.6, _work) * minf(0.3 + afloat, 1.0) * delta
 		# Each stroke rocks the boat a little.
 		var on := signf(sin(_phase)) if double else _side

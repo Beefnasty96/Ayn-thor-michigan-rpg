@@ -6,6 +6,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --boats=kinds              paddles every kind: speed, turning, how it lies in the water
 ##   godot -- --boats=views --shot=out.jpg [--kinds=rec,strip]     pictures of paddling
 ##   godot --headless --fixed-fps 60 -- --boats=motor ...        those with a motor and their trailers, see MotorTest
+##   godot --headless --fixed-fps 60 -- --boats=load ...         furniture and bags on boats, see BoatLoadTest
 ##   godot -- --boats=lying --shot=out.jpg [--count=6]             pictures of those lying about
 
 var main: Node3D
@@ -27,6 +28,10 @@ func run(game: Node3D, args: Dictionary) -> void:
 		var more := MotorTest.new()
 		add_child(more)
 		await more.run(self, args)
+	elif String(args.boats).begins_with("load"):
+		var load_test := BoatLoadTest.new()
+		add_child(load_test)
+		await load_test.run(self, args)
 	else:
 		await _run(args)
 	print("AUTOTEST boats: %s" % ("OK" if _bad == 0 else "%d FAILED" % _bad))

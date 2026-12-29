@@ -72,6 +72,7 @@ static func _mend(was: Dictionary) -> void:
 		lists.append(car.state.get("load", []).map(func(r): return r.it))
 	for b: Dictionary in was.get("boats", []) + was.get("trailers", []).map(func(t): return t.boat):
 		lists.append(b.get("state", {}).get("trunk", []))
+		lists.append((b.get("load", []) + b.get("state", {}).get("load", [])).map(func(r): return r.it))
 	for list: Array in lists:
 		for it: Dictionary in list:
 			Items.mend(it)
