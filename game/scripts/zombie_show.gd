@@ -120,7 +120,7 @@ func _process(delta: float) -> void:
 	_act_on(delta)
 	_moves_behind += delta
 	if _moves_behind >= _bones_every:
-		actor.moves.advance(_moves_behind)
+		actor.advance(_moves_behind)
 		_moves_behind = 0.0
 
 

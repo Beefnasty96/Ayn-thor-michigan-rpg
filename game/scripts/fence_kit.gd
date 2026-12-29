@@ -564,3 +564,42 @@ static func cut_up(s: ConcavePolygonShape3D, faces: PackedVector3Array) -> Conca
 		out.append(p)
 	s.set_meta("cut", out)
 	return s
+
+
+const FINE := 700                    ## faces in a piece of what is solid inside a building
+
+## The same for the inside of one building, where the pieces have to be small (a building comes in while somebody stands in front of it):
+## at most FINE faces each, which lie together, floor by floor. As "cut" too.
+static func cut_fine(s: ConcavePolygonShape3D) -> void:
+	if s == null or s.has_meta("cut"):
+		return
+	var faces := s.get_faces()
+	var n := faces.size() / 3
+	if n <= FINE * 3 / 2:
+		return
+	var low := faces[0]
+	for q in range(0, faces.size(), 3):
+		low = low.min(faces[q])
+	var order := PackedInt64Array()      # floor, then a square of six meters, then the face's number
+	order.resize(n)
+	for f in n:
+		var c := faces[f * 3] - low
+		order[f] = (mini(int(c.y / 3.0), 1023) << 44) | (mini(int(c.x / 6.0), 4095) << 32) | (mini(int(c.z / 6.0), 4095) << 20) | f
+	order.sort()
+	var count := ceili(n / float(FINE))
+	var out: Array[ConcavePolygonShape3D] = []
+	for i in count:
+		var from := n * i / count
+		var to := n * (i + 1) / count
+		var few := PackedVector3Array()
+		few.resize((to - from) * 3)
+		for j in range(from, to):
+			var q := int(order[j] & 0xfffff) * 3
+			few[(j - from) * 3] = faces[q]
+			few[(j - from) * 3 + 1] = faces[q + 1]
+			few[(j - from) * 3 + 2] = faces[q + 2]
+		var p := ConcavePolygonShape3D.new()
+		p.backface_collision = s.backface_collision
+		p.set_faces(few)
+		out.append(p)
+	s.set_meta("cut", out)

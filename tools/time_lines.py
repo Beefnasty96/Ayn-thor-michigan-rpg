@@ -4,6 +4,7 @@
     git commit -am wip                               # or the clocks get mixed up with real changes
     python3 tools/time_lines.py                      # _process and _physics_process of every script
     FUNCS="setup|_put" ONLY="zombie_show.gd,zombie_horde.gd" python3 tools/time_lines.py
+    DEPTH=2 FUNCS="_collect_interiors" ONLY="world_streamer.gd" python3 tools/time_lines.py     # inside its loop
     godot --headless --path game --fixed-fps 30 -- --perf=crowd --count=200 --at=-85.61971,44.76368
     godot --headless --path game -- --perf=drive --at=-85.61971,44.76368 --way=90 --kmh=50
     git checkout -- game/scripts                     # the clocks out again
@@ -18,6 +19,8 @@ import re
 
 FUNCS = os.environ.get("FUNCS", "_process|_physics_process")
 ONLY = os.environ.get("ONLY", "")
+DEPTH = int(os.environ.get("DEPTH", "1"))  # 2: the statements inside the function's loops and ifs instead
+TABS = "\t" * DEPTH
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "game", "scripts")
 SKIP = ("performance_readout.gd", "performance_test.gd", "frame_pace.gd")
 done = 0
@@ -44,11 +47,14 @@ for path in sorted(glob.glob(os.path.join(ROOT, "*.gd"))):
 
         def clock():
             what = current.replace("\\", "").replace('"', "'")[:46]
-            return '\t__t = PerformanceReadout.cost("%s:%s %s", __t)' % (name[:-3], fn, what)
+            return TABS + '__t = PerformanceReadout.cost("%s:%s %s", __t)' % (name[:-3], fn, what)
 
         while i < len(lines) and not re.match(r"^(func|static func|class |## |const |var |signal |@|enum )", lines[i]):
             line = lines[i]
-            if re.match(r"^\t[^\t#\s]", line):
+            if current is not None and line.strip() and not line.startswith(TABS):
+                out.append(clock())                  # the block ends here
+                current = None
+            if re.match(r"^" + TABS + r"[^\t#\s]", line):
                 s = line.strip()
                 if re.match(r"^(elif |else:|else )", s):
                     out.append(line)

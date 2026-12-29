@@ -140,8 +140,19 @@ func collect(interiors: Dictionary, more := {}) -> void:
 	batch = []
 	var until := Time.get_ticks_usec() + 2500
 	while not _waiting.is_empty() and (batch.is_empty() or Time.get_ticks_usec() < until):
+		var first: Array = _waiting[0]
+		if first.size() < 4:
+			# What is solid of it gets a frame of its own before: the physics engine sorts a shape's faces when it first comes into
+			# the world, which was most of the work of putting furniture in, and remembers that for the real body.
+			if not batch.is_empty():
+				break
+			first.append(_solid_ahead(first[2], interiors.get(first[0], more.get(first[0], {}))))
+			if first[3] != null:
+				break
 		batch.append(_waiting.pop_front())
 	for e: Array in batch:
+		if e[3] != null and is_instance_valid(e[3]):
+			e[3].queue_free()
 		var it: Dictionary = interiors.get(e[0], more.get(e[0], {}))
 		if it.has("mart"):
 			if String(e[1]).begins_with("far"):
@@ -168,6 +179,27 @@ func collect(interiors: Dictionary, more := {}) -> void:
 			c["key"] = "%s/%s" % [e[0], c.key]      # the same in every game: tile, building, room, piece
 		it.node.add_child(it.furniture)
 		_catch_up(e[0], it.props)
+
+
+## A body that touches nothing, with the shapes of furniture that comes in in the next frame. Null if there is nothing to do.
+static func _solid_ahead(r: Dictionary, it: Dictionary) -> StaticBody3D:
+	if it.get("node") == null or not is_instance_valid(it.node):
+		return null
+	var once: StaticBody3D = null
+	for part: Dictionary in [r, r.get("below", {})]:
+		var shape: Shape3D = part.get("shape")
+		if shape == null:
+			continue
+		if once == null:
+			once = StaticBody3D.new()
+			once.collision_layer = 0
+			once.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		once.add_child(cs)
+	if once != null:
+		it.node.add_child(once)
+	return once
 
 
 # ------------------------------------------------------------------ All-Mart

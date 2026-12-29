@@ -25,8 +25,12 @@ func run(game: Node3D, args: Dictionary) -> void:
 		await _drive(args)
 	elif args.perf == "hitch":
 		await _hitch(args)
+	elif args.perf == "handover":
+		await _handover(args)
 	elif args.perf == "pace":
 		_pace()
+	elif args.perf == "rooms":
+		await _rooms()
 	elif args.perf == "crowd":
 		await _crowd(args)
 	elif args.has("path"):
@@ -43,6 +47,64 @@ func run(game: Node3D, args: Dictionary) -> void:
 func _say(what: String, ok: bool) -> void:
 	_failed = _failed or not ok
 	print("AUTOTEST performance %s: %s" % ["ok" if ok else "FAILED", what])
+
+
+## The insides of buildings come into the world in pieces (WorldStreamer._collect_interiors()). All pieces of one together must be exactly
+## what it was made of in one piece, each of them small, nothing that only helped may be left, and one stands in there.
+func _rooms() -> void:
+	await _settle()
+	world.update_interiors_now()
+	var began := Time.get_ticks_msec()
+	while (world.interiors_pending() > 0 or world._interiors.is_empty()) and Time.get_ticks_msec() - began < 120000:
+		await get_tree().process_frame
+	var seen := 0
+	var cut := 0
+	var wrong := 0
+	var largest := 0
+	var left := 0
+	var faces := 0
+	for key: String in world._interiors:
+		var it: Dictionary = world._interiors[key]
+		if it.node == null or not is_instance_valid(it.node):
+			continue
+		var bodies: Array = (it.node as Node).get_children().filter(func(c: Node) -> bool: return c is StaticBody3D)
+		left += bodies.filter(func(b: StaticBody3D) -> bool: return b.collision_layer == 0).size()
+		if bodies.is_empty():
+			continue
+		seen += 1
+		var body: StaticBody3D = bodies[0]
+		var have := PackedVector3Array()
+		for cs: CollisionShape3D in body.get_children():
+			var f := (cs.shape as ConcavePolygonShape3D).get_faces()
+			if body.get_child_count() > 1:
+				largest = maxi(largest, f.size() / 3)
+			have.append_array(f)
+		cut += int(body.get_child_count() > 1)
+		faces += have.size() / 3
+		var r := InteriorBuilder.build(world.building_of(it.k, it.bi), world._loaded[it.k].data, world.door_of(it.k, it.bi))
+		var want: PackedVector3Array = (r.shape as ConcavePolygonShape3D).get_faces() if not r.is_empty() else PackedVector3Array()
+		if _keys(have) != _keys(want):
+			wrong += 1
+			print("ROOMS %s: %d faces in %d pieces, %d in one" % [key, have.size() / 3, body.get_child_count(), want.size() / 3])
+	_say("the insides of %d buildings are there with %d faces, %d of them in pieces of at most %d faces" % [seen, faces, cut, largest], seen > 0 and cut > 0 and largest <= FenceKit.FINE)
+	_say("their pieces together are what they were made of in one: %d differ" % wrong, wrong == 0)
+	_say("nothing is left of what only made them known to the physics engine: %d" % left, left == 0)
+	player.set_flying(false)
+	player.velocity = Vector3.ZERO
+	await _wait(1.5)
+	var from := player.global_position + Vector3.UP * 0.5
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, 1, [player.get_rid()]))
+	var on: Node = hit.get("collider")
+	_say("the player stands on %s" % [on.get_parent().name if on != null else &"nothing"], player.is_on_floor() and on != null)
+
+
+static func _keys(faces: PackedVector3Array) -> PackedInt64Array:
+	var out := PackedInt64Array()
+	out.resize(faces.size() / 3)
+	for i in out.size():
+		out[i] = hash([faces[i * 3], faces[i * 3 + 1], faces[i * 3 + 2]])
+	out.sort()
+	return out
 
 
 func _wait(s: float) -> void:
@@ -378,6 +440,10 @@ func _drive(args: Dictionary) -> void:
 		var usec := Time.get_ticks_usec()
 		await get_tree().process_frame
 		frames.append((Time.get_ticks_usec() - usec) * 0.001)
+		if args.has("why"):                  # what went before a long step of the physics engine
+			_before.append("%s  %s" % [r.last_steps, r.last_parts])
+			if int(r.last_parts.get(PerformanceReadout.PHYSICS, 0)) > 3500:
+				print("WHY frame %d: physics %.1f ms\n  %s" % [frames.size(), r.last_parts[PerformanceReadout.PHYSICS] * 0.001, "\n  ".join(_before.slice(-4))])
 		for what: String in r.last_steps:
 			if not seen.has(what):
 				seen[what] = [0, 0.0, 0.0]
@@ -404,11 +470,19 @@ func _drive(args: Dictionary) -> void:
 
 
 ## What single lines cost in each frame, if tools/time_lines.py put its clocks into the scripts (it says how).
+var _before: Array[String] = []
+
+
 func _costs(frames: int) -> void:
 	var names := PerformanceReadout.costs.keys()
 	names.sort_custom(func(a, b): return PerformanceReadout.costs[a] > PerformanceReadout.costs[b])
 	for k: String in names.slice(0, 70):
 		print("COST %7.1f us  %s" % [PerformanceReadout.costs[k] / float(maxi(frames, 1)), k])
+	names = PerformanceReadout.most.keys()
+	names.sort_custom(func(a, b): return PerformanceReadout.most[a] > PerformanceReadout.most[b])
+	for k: String in names.slice(0, 40):
+		if PerformanceReadout.most[k] >= 1000:
+			print("MOST %7.1f ms at once  %s" % [PerformanceReadout.most[k] * 0.001, k])
 
 
 func _crowd(args: Dictionary) -> void:
@@ -455,9 +529,143 @@ func _crowd(args: Dictionary) -> void:
 		states[m.state] += 1
 	print("CROWD %d zombies (idle, wander, seek, hunt, thump: %s), %.2f ms of work a frame" % [main.crowd.minds.size(), states, work])
 	for p: String in names.slice(0, int(args.get("parts", "14"))):
-		print("CROWD   %.2f ms  %s" % [parts[p], p])
+		var each: Array = r.history.map(func(s: Dictionary) -> float: return snappedf(float(s.parts.get(p, 0.0)), 0.01))
+		each.sort()
+		print("CROWD   %.2f ms  %s%s" % [parts[p], p, "  (least %.2f, middle %.2f of %d)" % [each[0], each[each.size() / 2], each.size()] if each.size() > 2 else ""])
 	if drawn:
 		await _drawn(args.path)
+
+
+
+
+## What handing the picture over to the chip takes the processor, and how much less without each kind of thing (taken out of the
+## world altogether, as if it weren't there).   godot --resolution 256x144 --fixed-fps 30 -- --perf=handover --at=LON,LAT [--count=200]
+func _handover(args: Dictionary) -> void:
+	player.set_flying(false)
+	player.health.safe = true
+	settings.put("zombies", float(args.get("count", "200")))
+	main.residents.away = true
+	RenderingServer.render_loop_enabled = false
+	await _settle()
+	main.horde.add(int(settings.values.zombies))
+	while main.horde.asked > 0:
+		await get_tree().process_frame
+	player.set_look(-deg_to_rad(float(args.get("yaw", "0"))), 0.0)
+	RenderingServer.render_loop_enabled = true
+	await _wait(1.5)
+	get_tree().paused = true
+	var groups := {}
+	var ranged := 0
+	for g: GeometryInstance3D in main.find_children("*", "GeometryInstance3D", true, false):
+		if not g.is_visible_in_tree():
+			continue
+		ranged += int(g.visibility_range_end > 0.0)
+		var top: Node = g
+		while top.get_parent() != main:
+			top = top.get_parent()
+		var n := "Zombies" if top is ZombieShow else g.get_class() if top == world else str(top.name).rstrip("0123456789")
+		if top == world and g is MultiMeshInstance3D and (g.is_in_group("trees") or g.name.begins_with("Doors") or g.name.begins_with("Fences")):
+			n = str(g.name).rstrip("0123456789")
+		groups.get_or_add(n, []).append(g)
+	var v := get_viewport().get_viewport_rid()
+	var measure := func() -> Array:
+		for _f in 4:
+			await get_tree().process_frame
+		var least := INF
+		for _f in 24:
+			await get_tree().process_frame
+			least = minf(least, RenderingServer.viewport_get_measured_render_time_cpu(v) + RenderingServer.get_frame_setup_time_cpu())
+		return [least, RenderingServer.viewport_get_render_info(v, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME),
+			RenderingServer.viewport_get_render_info(v, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			+ RenderingServer.viewport_get_render_info(v, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)]
+	RenderingServer.viewport_set_measure_render_time(v, true)
+	var all: Array = await measure.call()
+	print("HANDOVER all: %.2f ms, %d things in the picture of %d in the world (%d with a distance), %d calls" % [all[0], all[1], groups.values().reduce(func(sum, l): return sum + l.size(), 0), ranged, all[2]])
+	var names := groups.keys()
+	names.sort_custom(func(a, b): return groups[a].size() > groups[b].size())
+	for n: String in names:
+		if groups[n].size() < 30:
+			continue
+		for g: GeometryInstance3D in groups[n]:
+			g.visible = false
+		var less: Array = await measure.call()
+		for g: GeometryInstance3D in groups[n]:
+			g.visible = true
+		print("HANDOVER %-24s %5d things: %.2f ms less, %4d fewer in the picture, %4d fewer calls" % [n, groups[n].size(), all[0] - less[0], all[1] - less[1], all[2] - less[2]])
+	var again: Array = await measure.call()
+	print("HANDOVER all again: %.2f ms" % again[0])
+	# Which calls are whose: by name, in the picture and in the sun's shadow.
+	var kinds := {}
+	for g: GeometryInstance3D in main.find_children("*", "GeometryInstance3D", true, false):
+		if not g.is_visible_in_tree():
+			continue
+		var top: Node = g
+		while top.get_parent() != main:
+			top = top.get_parent()
+		var k := "Zombies" if top is ZombieShow else (str(top.name).rstrip("0123456789") + "/" if top != world else "") + str(g.name).lstrip("@").rstrip("0123456789").trim_suffix("@")
+		kinds.get_or_add(k, []).append(g)
+	var count := func() -> Array:
+		for _f in 3:
+			await get_tree().process_frame
+		return [RenderingServer.viewport_get_render_info(v, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			RenderingServer.viewport_get_render_info(v, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			RenderingServer.viewport_get_render_info(v, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
+			RenderingServer.viewport_get_render_info(v, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)]
+	var whole: Array = await count.call()
+	print("CALLS all: %d in the picture, %d in the shadow; triangles %d and %d" % whole)
+	var lines := []
+	for k: String in kinds:
+		for g: GeometryInstance3D in kinds[k]:
+			g.visible = false
+		var c: Array = await count.call()
+		for g: GeometryInstance3D in kinds[k]:
+			g.visible = true
+		if whole[0] - c[0] + whole[1] - c[1] > 0:
+			lines.append([whole[0] - c[0] + whole[1] - c[1], "CALLS %4d picture %4d shadow, triangles %7d %7d  %s (%d)" % [whole[0] - c[0], whole[1] - c[1], whole[2] - c[2], whole[3] - c[3], k, kinds[k].size()]])
+	lines.sort_custom(func(a, b): return a[0] > b[0])
+	for l: Array in lines:
+		print(l[1])
+	var setup := INF
+	for _f in 20:
+		await get_tree().process_frame
+		setup = minf(setup, RenderingServer.get_frame_setup_time_cpu())
+	print("HANDOVER of that before any picture (skins, particles, what changed): %.2f ms" % setup)
+	var cam := get_viewport().get_camera_3d()
+	var suns := main.find_children("*", "DirectionalLight3D", true, false)
+	for s: DirectionalLight3D in suns:
+		print("HANDOVER sun %s shadow %s, reaches %.0f m, mode %d, visible %s" % [s.name, s.shadow_enabled, s.directional_shadow_max_distance, s.directional_shadow_mode, s.is_visible_in_tree()])
+	var lit: Array = suns.filter(func(s: DirectionalLight3D) -> bool: return s.shadow_enabled)
+	for s: DirectionalLight3D in lit:
+		s.shadow_enabled = false
+	var t: Array = await measure.call()
+	print("HANDOVER without the sun's shadow: %.2f ms less, %d fewer calls" % [again[0] - t[0], again[2] - t[2]])
+	for s: DirectionalLight3D in lit:
+		s.shadow_enabled = true
+		s.directional_shadow_max_distance = FramePace.SHADE_TIGHT
+	main.pace.sun = null
+	t = await measure.call()
+	print("HANDOVER with the sun's shadow reaching %.0f m: %.2f ms less, %d fewer calls" % [FramePace.SHADE_TIGHT, again[0] - t[0], again[2] - t[2]])
+	for s: DirectionalLight3D in lit:
+		s.directional_shadow_max_distance = FramePace.SHADE
+	var lamps := main.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool: return not l is DirectionalLight3D and l.is_visible_in_tree())
+	print("HANDOVER %d lamps, %d with shadow" % [lamps.size(), lamps.filter(func(l: Light3D) -> bool: return l.shadow_enabled).size()])
+	var layers := main.find_children("*", "CanvasLayer", true, false).filter(func(l: CanvasLayer) -> bool: return l.visible)
+	for l: CanvasLayer in layers:
+		l.visible = false
+	t = await measure.call()
+	print("HANDOVER without screen text (%d layers): %.2f ms less" % [layers.size(), again[0] - t[0]])
+	for l: CanvasLayer in layers:
+		l.visible = true
+	var mask := cam.cull_mask
+	cam.cull_mask = 0
+	t = await measure.call()
+	print("HANDOVER with nothing of the world in the picture: %.2f ms left, %d calls" % [t[0], t[2]])
+	cam.cull_mask = mask
+	var env := cam.get_world_3d().environment if cam.environment == null else cam.environment
+	if env != null:
+		print("HANDOVER air: glow %s, fog %s, volumetric %s, ssao %s, tonemap %d, sky %s, adjust %s" % [env.glow_enabled, env.fog_enabled, env.volumetric_fog_enabled, env.ssao_enabled, env.tonemap_mode, env.background_mode, env.adjustment_enabled])
+	print("HANDOVER viewport: msaa %d, scale %.2f, mode %d, hdr2d %s; sub viewports %d" % [get_viewport().msaa_3d, get_viewport().scaling_3d_scale, get_viewport().scaling_3d_mode, get_viewport().use_hdr_2d, main.find_children("*", "SubViewport", true, false).size()])
+	get_tree().paused = false
 
 
 func _count_drawn() -> Array:

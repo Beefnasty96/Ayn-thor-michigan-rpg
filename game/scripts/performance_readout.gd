@@ -34,12 +34,15 @@ const HEAT := ["cool", "warm", "getting hot", "hot: Android slows it down", "ver
 const COMPILED := ["menus", "loading", "new in the world", "while drawing", "in the background"]
 
 static var costs := {}              ## what single lines took since the game began, see cost(): name -> microseconds
+static var most := {}               ## and the longest a line ever took at once (what matters for a single long frame)
 
 ## For tools/time_lines.py, which puts this after every statement of the functions somebody wants to know about. It gives back the
 ## time for the next one.
 static func cost(what: String, since: int) -> int:
 	var now := Time.get_ticks_usec()
 	costs[what] = int(costs.get(what, 0)) + now - since
+	if now - since > int(most.get(what, 0)):
+		most[what] = now - since
 	return now
 
 
@@ -51,6 +54,7 @@ var world: WorldStreamer
 var stutters: Array[String] = []     ## the newest last
 var history: Array[Dictionary] = []  ## one for each second, the newest last
 var last_steps := {}                 ## of the last whole frame, see step()
+var last_parts := {}                 ## and its parts, in microseconds
 var limit := ""                      ## what holds the frame rate back right now
 var _probes: Array[Node] = []
 var _built := PackedInt32Array()     ## how many programs the chip had built a frame ago, see compiles(), ...
@@ -202,6 +206,7 @@ func _frame_begins() -> void:
 	if _began > 0:
 		_note((now - _began) * 0.001)
 	_began = now
+	last_parts = _parts
 	_parts = {}
 
 

@@ -641,9 +641,23 @@ What comes into the world does so a piece a frame: a tile's nodes (`_attach()` t
 one building's furniture, and zombies from files and moves that are kept (`Character._scenes`). Check: `--headless -- --perf=drive
 --at=LON,LAT --way=90 --kmh=50` names the longest steps.
 
+The physics engine sorts the faces of a shape when a body with it first comes into the world, a millisecond for a thousand faces, and
+remembers that for as long as the shape lives. So what is solid inside a building comes in pieces of 700 faces over a few frames,
+before anything of the inside is seen or walked on (`FenceKit.cut_fine()`, `WorldStreamer._collect_interiors()`); and shapes that have
+to stay in one piece (basements, furniture: other code changes their faces) are given to a body that touches nothing one frame
+earlier. Check: `--headless -- --perf=rooms --at=LON,LAT` compares the pieces with the building made in one piece.
+
 **Which line costs what:** `tools/time_lines.py` puts a clock after every statement of `_process` and `_physics_process` (or of the
 functions named in `FUNCS`), and `--perf=crowd` and `--perf=drive` then end with the most expensive lines. `git checkout` takes
-the clocks out again.
+the clocks out again. Lines "MOST" give the longest a statement ever took at once, which is what matters for a single long frame;
+`DEPTH=2` times the statements inside a function's loops. `--perf=drive --why=1` prints the frames before a long physics step.
+
+**What is handed to the graphics chip:** `--resolution 256x144 -- --perf=handover --at=LON,LAT` (not headless) stops the game, hides one
+kind of thing after the other and prints how many draw calls each kind has in the picture and in the sun's shadow. The time follows the
+calls that are really drawn, not the thousands of things that are out of range. Skeletons: Godot gives every `Skeleton3D` a helper for
+rag dolls that counts as a layer over its moves, so each one asks for an update in every frame, moved or not; zombies' skeletons are
+on `MODIFIER_CALLBACK_MODE_PROCESS_MANUAL` and `Character.advance()` moves the layers when the bones move. Godot's own render thread
+(`rendering/driver/threads/thread_model` 2) would take all of this off the main thread, but Godot calls it unfinished and crash-prone.
 
 **What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
 milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,

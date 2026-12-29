@@ -140,6 +140,9 @@ func _ready() -> void:
 	set_process(is_zombie())
 	if is_zombie():
 		moves.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		# (Left to itself every skeleton asks for an update in every frame, moved or not: Godot gives each one a helper for
+		# rag dolls that counts as a layer over its moves. 200 of them were a quarter of the work at the end of a frame.)
+		skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 		_owed = randf() * 0.1
 
 
@@ -153,8 +156,15 @@ func _process(delta: float) -> void:
 			step = 0.25
 		if _owed < step:
 			return
-	moves.advance(_owed)
+	advance(_owed)
 	_owed = 0.0
+
+
+## Its moves go on by this many seconds, and with them what lies over the moves (limbs that hang loose).
+func advance(by: float) -> void:
+	moves.advance(by)
+	if limp != null:
+		skeleton.advance(by)
 
 
 func is_zombie() -> bool:

@@ -1103,8 +1103,9 @@ func _make_environment() -> void:
 	sun.shadow_enabled = true
 	sun.light_cull_mask &= ~Underground.LAYER
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 220.0
+	sun.directional_shadow_max_distance = FramePace.SHADE
 	add_child(sun)
+	pace.sun = sun
 	RenderingServer.global_shader_parameter_set("sun_way", sun.global_basis.z)
 	Vehicle.sun_way = sun.global_basis.z
 

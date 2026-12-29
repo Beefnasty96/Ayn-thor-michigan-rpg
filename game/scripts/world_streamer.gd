@@ -994,6 +994,8 @@ func _update_interiors() -> void:
 		_interiors[key] = {"k": k, "bi": bi, "node": null}
 		var id := WorkerThreadPool.add_task(func():
 			var r := InteriorBuilder.build(b, data, door)
+			if not r.is_empty():
+				FenceKit.cut_fine(r.shape)
 			_mutex.lock()
 			_int_done.append([key, r])
 			_mutex.unlock())
@@ -1119,73 +1121,133 @@ func _collect_interiors() -> void:
 	_int_done = []
 	_mutex.unlock()
 	_int_ready.append_array(batch)
-	# (One building's rooms a frame, more only if they are small: several at once, each with its walls for the physics, made one
-	# frame several times as long as the others.)
-	batch = []
-	var until := Time.get_ticks_usec() + 2500
-	while not _int_ready.is_empty() and (batch.is_empty() or Time.get_ticks_usec() < until):
-		batch.append(_int_ready.pop_front())
-	for e in batch:
+	# One building after the other, and of each first what it is made of for the physics, in pieces: the physics engine sorts the
+	# faces of a shape when it comes into the world, a millisecond for a thousand of them, and a large building has ten thousand.
+	# Nothing of the inside is seen or walked on before all of that is there.
+	var until := Time.get_ticks_usec() + ROOMS
+	var worked := false
+	var finished := false
+	while not _int_ready.is_empty():
+		var e: Array = _int_ready[0]
 		var key: String = e[0]
-		var r: Dictionary = e[1]
-		if not _interiors.has(key):
+		if e.size() < 3 and not _begin_interior(e):
+			_int_ready.pop_front()
 			continue
-		var it: Dictionary = _interiors[key]
-		if not _loaded.has(it.k):
+		var c: Dictionary = e[2]
+		if not is_instance_valid(c.node) or not _loaded.has(_interiors[key].k):          # its tile went meanwhile
+			if is_instance_valid(c.node):
+				c.node.queue_free()
 			digs.close_cellar(key)
 			_interiors.erase(key)
+			_int_ready.pop_front()
 			continue
-		var node := Node3D.new()
-		node.name = "Interior_%d" % it.bi
-		if not r.is_empty():
-			var mi := MeshInstance3D.new()
-			mi.mesh = r.mesh
-			mi.material_override = assets.interior_material
-			node.add_child(mi)
-			if r.has("capitol"):
-				_add_capitol_inside(node, it, r)
-			if r.glass != null:
-				var gi := MeshInstance3D.new()
-				gi.mesh = r.glass
-				gi.material_override = assets.glass_material
-				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				node.add_child(gi)
-				# The view inside comes up slowly, also when it was finished late.
-				gi.set_instance_shader_parameter("seen", 0.0)
-				gi.ready.connect(func(): gi.create_tween().tween_method(
-					func(x: float): gi.set_instance_shader_parameter("seen", x), 0.0, 1.0, 1.5))
-			var body := StaticBody3D.new()
-			var cs := CollisionShape3D.new()
-			cs.shape = r.shape
-			body.add_child(cs)
-			node.add_child(body)
-		_loaded[it.k].node.add_child(node)
-		it.node = node
-		it.floors = r.get("floors", 0)
-		it.stair = r.get("stair", {})
-		it.homes = r.get("homes", [])
-		it.ladder = r.get("ladder", {})
-		if not it.ladder.is_empty():
-			for part: MultiMesh in RoofKit.build([it.ladder]).parts:
-				RoofKit.show_part(node, part)
-			if it.ladder.hatch:
-				it["lid"] = RoofKit.add_hatch(node, it.ladder)
-		if r.has("over"):
-			furniture.open_mart(it, r.over)
-		for part: Array in [["logos", WorldAssets.mall_sign_material()], ["panes", WorldAssets.mall_pane_material()]]:
-			if r.get(part[0]) != null:
-				_add_mesh(node, r[part[0]], part[1], part[0].capitalize()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if r.has("stadium"):
-			StadiumExterior.show_parts(node, r.stadium, true)
-		if r.has("cellar"):
-			_open_cellar(key, it, r.cellar)
-		it.windows = r.get("windows", [])
-		if r.has("fate"):
-			it.fate = r.fate
-		openings.dress(key, it)
-	if not batch.is_empty():
+		while c.at < c.pieces.size() and (not worked or Time.get_ticks_usec() < until):
+			(c.pieces[c.at][0] as Node).add_child(c.pieces[c.at][1])
+			c.at += 1
+			worked = true
+		if c.at < c.pieces.size() or (worked and Time.get_ticks_usec() >= until):
+			break
+		_int_ready.pop_front()
+		_finish_interior(key, e[1], c)
+		finished = true
+		worked = true
+	if finished:
 		_open_windows()
 		passages.update(_interiors)
+
+
+const ROOMS := 2000                  ## microseconds of a frame for the insides of buildings that come into the world
+
+## The inside of a building begins to come into the world: an empty node with what is solid of it, which gets its pieces in the
+## frames after this (see _collect_interiors()). False if nobody wants it any more.
+func _begin_interior(e: Array) -> bool:
+	var key: String = e[0]
+	var r: Dictionary = e[1]
+	if not _interiors.has(key):
+		return false
+	var it: Dictionary = _interiors[key]
+	if not _loaded.has(it.k):
+		digs.close_cellar(key)
+		_interiors.erase(key)
+		return false
+	var node := Node3D.new()
+	node.name = "Interior_%d" % it.bi
+	var coming := {"node": node, "pieces": [], "at": 0}
+	if not r.is_empty():
+		coming["body"] = _solid(r.shape, coming.pieces)
+		node.add_child(coming.body)
+	if r.has("cellar") and r.cellar.shape != null:
+		# Its basement stays in one piece. But the physics engine remembers a shape it has sorted once: a body that touches nothing
+		# has it for a frame of its own, and the real one gets it for nothing.
+		var once := StaticBody3D.new()
+		once.collision_layer = 0
+		once.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		cs.shape = r.cellar.shape
+		coming.pieces.append([once, cs])
+		coming["once"] = once
+		node.add_child(once)
+	_loaded[it.k].node.add_child(node)
+	e.append(coming)
+	return true
+
+
+## A body for a shape, and into `pieces` what it is made of, to be put in one after the other: [body, CollisionShape3D], ...
+static func _solid(shape: Shape3D, pieces: Array) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var cut: Array = shape.get_meta("cut", [shape]) if shape != null else []
+	for piece: Shape3D in cut:
+		var cs := CollisionShape3D.new()
+		cs.shape = piece
+		pieces.append([body, cs])
+	return body
+
+
+## And now that all of it is solid, what is seen of it and what one can do there.
+func _finish_interior(key: String, r: Dictionary, coming: Dictionary) -> void:
+	var it: Dictionary = _interiors[key]
+	var node: Node3D = coming.node
+	if not r.is_empty():
+		var mi := MeshInstance3D.new()
+		mi.mesh = r.mesh
+		mi.material_override = assets.interior_material
+		node.add_child(mi)
+		if r.has("capitol"):
+			_add_capitol_inside(node, it, r)
+		if r.glass != null:
+			var gi := MeshInstance3D.new()
+			gi.mesh = r.glass
+			gi.material_override = assets.glass_material
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(gi)
+			# The view inside comes up slowly, also when it was finished late.
+			gi.set_instance_shader_parameter("seen", 0.0)
+			gi.create_tween().tween_method(func(x: float): gi.set_instance_shader_parameter("seen", x), 0.0, 1.0, 1.5)
+	it.node = node
+	it.floors = r.get("floors", 0)
+	it.stair = r.get("stair", {})
+	it.homes = r.get("homes", [])
+	it.ladder = r.get("ladder", {})
+	if not it.ladder.is_empty():
+		for part: MultiMesh in RoofKit.build([it.ladder]).parts:
+			RoofKit.show_part(node, part)
+		if it.ladder.hatch:
+			it["lid"] = RoofKit.add_hatch(node, it.ladder)
+	if r.has("over"):
+		furniture.open_mart(it, r.over)
+	for part: String in ["logos", "panes"]:       # (a mall's)
+		if r.get(part) != null:
+			_add_mesh(node, r[part], WorldAssets.mall_sign_material() if part == "logos" else WorldAssets.mall_pane_material(), part.capitalize()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if r.has("stadium"):
+		StadiumExterior.show_parts(node, r.stadium, true)
+	if r.has("cellar"):
+		_open_cellar(key, it, r.cellar)
+	if coming.has("once"):
+		coming.once.queue_free()
+	it.windows = r.get("windows", [])
+	if r.has("fate"):
+		it.fate = r.fate
+	openings.dress(key, it)
 
 
 ## Put in the basement of a building whose inside was just built, and take the ground out of it.
@@ -1204,7 +1266,7 @@ func _open_cellar(key: String, it: Dictionary, c: Dictionary) -> void:
 	below.add_child(mi)
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
-	cs.shape = c.shape
+	cs.shape = c.shape                   # (in one piece, for Breach. The physics engine knows it already: see _begin_interior())
 	body.add_child(cs)
 	below.add_child(body)
 	it.node.add_child(below)

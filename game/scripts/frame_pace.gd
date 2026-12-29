@@ -12,10 +12,13 @@ const PATIENCE := 4.0                ## seconds it has to look good before it tr
 const MOST_PATIENCE := 64.0          ## ... at most this
 const TIGHT := 26.0                  ## milliseconds of work from which on the strain rises
 const EASY := 21.0                   ## and below which it falls
+const SHADE := 220.0                 ## meters the sun's shadow reaches ...
+const SHADE_TIGHT := 110.0           ## ... and when all that can wait waits: a fifth of all that is drawn is drawn for that shadow
 
 static var strain := 0.0             ## 0 nothing, 1 all that can wait waits
 
 var on := false
+var sun: DirectionalLight3D          ## whose shadow reaches less far when it gets tight
 var choice := 0                      ## 0: by itself, else so many frames a second
 var work := 0.0                      ## milliseconds, smoothed: the processor's part of a frame, or the chip's if that is longer
 var _began := 0
@@ -60,6 +63,10 @@ func note(ms: float, delta: float) -> void:
 		strain = minf(strain + delta * 0.5, 1.0)
 	elif work < EASY or Engine.max_fps > STEADY:
 		strain = maxf(strain - delta * 0.15, 0.0)
+	if sun != null:
+		var reach := lerpf(SHADE, SHADE_TIGHT, strain)
+		if absf(reach - sun.directional_shadow_max_distance) >= 5.0 or (strain == 0.0 or strain == 1.0) and reach != sun.directional_shadow_max_distance:
+			sun.directional_shadow_max_distance = reach
 	if choice != 0:
 		return
 	_since += delta
