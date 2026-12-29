@@ -290,6 +290,7 @@ SHOWN = {
     "r700_dressed": ["r700_receiver", "r700_well", "r700_bolt_knob", "r700_trigger_race", "r700_barrel_threaded", "r700_stock_chassis", "r700_rail", "r700_mag_10", ("optic_long", "at_r700_optic"), ("suppressor_308", "at_r700_barrel_threaded_end")],
     "r870": ["r870_receiver", "r870_bolt", "r870_trigger", "r870_barrel_28", "r870_tube_4", "r870_pump_walnut", "r870_stock_walnut"],
     "r870_police": ["r870_receiver", "r870_bolt", "r870_trigger", "r870_barrel_18", "r870_tube_6", "r870_pump_synthetic", "r870_stock_synthetic", "r870_ghost", "r870_post_18", "r870_saddle"],
+    "r870_tactical": ["r870_receiver", "r870_bolt", "r870_trigger", "r870_barrel_18", "r870_tube_6", "r870_pump_synthetic", "r870_stock_tactical", "r870_ghost", "r870_post_18", "r870_saddle"],
     "r870_fold": ["r870_receiver", "r870_bolt", "r870_trigger", "r870_barrel_18", "r870_tube_4", "r870_pump_light", "r870_stock_folding", "r870_shield"],
     "r870_slug": ["r870_receiver", "r870_bolt", "r870_trigger", "r870_barrel_20", "r870_tube_4", "r870_pump_synthetic", "r870_stock_grip"],
     "r870_dressed": ["r870_receiver", "r870_bolt", "r870_trigger_race", "r870_barrel_18", "r870_tube_4", "r870_pump_rail", "r870_stock_tactical", "r870_rail", ("optic_dot", "at_r870_optic"), ("fore_vertical", "at_r870_pump_rail_under"), ("rail_light", "at_r870_pump_rail_side")],

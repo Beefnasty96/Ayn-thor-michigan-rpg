@@ -445,7 +445,7 @@ def r870_stock(kind):
         if kind == "grip":
             return p, {"butt": (-56, -20), "hand": hand}
         if kind == "tactical":
-            return p.add(ar.stock("m4").moved(f=-46, u=-14)), {"butt": (-46 - 262, -14 - 36), "hand": hand}
+            return p.add(ar.stock("m4").moved(f=-46, u=-14)), {"butt": (-46 - 250, -14 - 36), "hand": hand}
         for side in (1, -1):             # the two arms hinge on the sides
             p.pin(-18, -14, 7.5, side * 19.5, side * 24, "steel", 10, 0.8)
             p.plate([(-10, -8), (-10, -20), (-150, -29), (-292, -40), (-292, -30), (-150, -19)], side * 21.4, side * 24.4, "steel", 0.8)
