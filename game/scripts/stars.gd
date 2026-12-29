@@ -36,7 +36,7 @@ const WORN_OUT := 0.05               ## percent: less than this is nothing
 ## How often a mid grade thing can be used before it is worn out. What that means is different: blows of an axe, scoops of a shovel, doors,
 ## shots, cans, hours (HOURS), nights.
 const LASTS := {                     ## (not the jump pack: its cond is its charge)
-	"fire_axe": 500.0, "shovel": 500.0, "folding_shovel": 300.0, "pry_bar": 60.0,
+	"fire_axe": 500.0, "pickaxe": 600.0, "shovel": 500.0, "folding_shovel": 300.0, "pry_bar": 60.0,
 	"can_opener": 60.0, "scissors": 80.0, "needle": 50.0, "tweezers": 60.0,
 	"kitchen_knife": 60.0, "pocket_knife": 60.0, "hunting_knife": 110.0, "multitool": 110.0, "survival_knife": 130.0, "combat_knife": 130.0, "bayonet": 120.0, "machete": 130.0,
 	"screwdriver": 90.0, "wrench": 90.0, "lug_wrench": 90.0, "jack": 70.0,

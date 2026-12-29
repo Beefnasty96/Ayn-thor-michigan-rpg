@@ -60,6 +60,7 @@ static func _make(which: String) -> AudioStreamWAV:
 		"paddle": return _splash()
 		"drag": return _drag()
 		"drip": return _drip()
+		"squeak": return _squeak()
 		"wall": return _thud(260.0, 0.8, 0.14)
 		"heart": return _heart()
 		"breath": return _breath()
@@ -443,6 +444,17 @@ static func _drip() -> AudioStreamWAV:
 			var t := float(k) / RATE - float(e[0])
 			mix[k] += e[1] * exp(-t * 38.0) * sin(TAU * (780.0 + 2300.0 * minf(t, 0.05) * 6.0) * t)
 	return _wav(mix, 0.5)
+
+
+## A bat: a few short, high chirps that fall.
+static func _squeak() -> AudioStreamWAV:
+	var mix := PackedFloat32Array()
+	mix.resize(int(RATE * 0.34))
+	for e: Array in [[0.0, 0.7, 7600.0], [0.055, 1.0, 8300.0], [0.13, 0.6, 7100.0], [0.19, 0.9, 8000.0], [0.27, 0.5, 6900.0]]:
+		for k in range(int(e[0] * RATE), mini(int((e[0] + 0.035) * RATE), mix.size())):
+			var t := float(k) / RATE - float(e[0])
+			mix[k] += e[1] * sin(PI * t / 0.035) * sin(TAU * (e[2] * t - 26000.0 * t * t))
+	return _wav(mix, 0.35)
 
 
 ## The flat of the shovel on something hard: sheet steel that rings and is stopped by the hands.

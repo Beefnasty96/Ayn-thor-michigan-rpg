@@ -44,6 +44,7 @@ var scope_view: ScopeView
 var axe: PlayerAxe
 var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
+var pickaxe: PlayerPickaxe
 var hands: PlayerHands
 var hatches: Hatches
 var boats: Boats                     ## canoes and kayaks
@@ -148,6 +149,14 @@ func _ready() -> void:
 	player.add_child(pry_bar)
 	pry_bar.setup(player, bullets)
 	pry_bar.landed.connect(_on_axe_landed)
+	pickaxe = PlayerPickaxe.new()
+	pickaxe.name = "Pickaxe"
+	player.add_child(pickaxe)
+	pickaxe.setup(player, bullets)
+	pickaxe.landed.connect(_on_axe_landed)
+	pickaxe.said.connect(func(what: String):
+		shot_note.text = what
+		_note_left = 2.5)
 	hands = PlayerHands.new()
 	hands.name = "Hands"
 	player.add_child(hands)
@@ -326,7 +335,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("storage") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("airport") and not _shot.has("terminal") and not _shot.has("lighthouse") and not _shot.has("wilds") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("mood") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("tools") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("people") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("cook") and not _shot.has("gear") and not _shot.has("sew") and not _shot.has("med") and not _shot.has("stars") and not _shot.has("pockets"):
+	elif _shot.has("path") and not _shot.has("storage") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("airport") and not _shot.has("terminal") and not _shot.has("lighthouse") and not _shot.has("wilds") and not _shot.has("cave") and not _shot.has("pick") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("mood") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("tools") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("people") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("cook") and not _shot.has("gear") and not _shot.has("sew") and not _shot.has("med") and not _shot.has("stars") and not _shot.has("pockets"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -543,6 +552,14 @@ func _ready() -> void:
 		var airport_test := AirportTest.new()
 		add_child(airport_test)
 		airport_test.run.call_deferred(self, _shot)
+	elif _shot.has("cave"):
+		var cave_test := CaveTest.new()
+		add_child(cave_test)
+		cave_test.run.call_deferred(self, _shot)
+	elif _shot.has("pick"):
+		var pick_test := PickTest.new()
+		add_child(pick_test)
+		pick_test.run.call_deferred(self, _shot)
 	elif _shot.has("wilds"):
 		var wilds_test := WildsTest.new()
 		add_child(wilds_test)
@@ -902,9 +919,9 @@ func _update_gun_hud(delta: float) -> void:
 	shot_note.visible = _note_left > 0.0
 	var busy := survivor.screen.is_open() or player.health.dead
 	var shown := gun.usable() and gun.out and not busy
-	var tool := not busy and ((axe.out and axe.usable()) or (shovel.out and shovel.usable()) or (pry_bar.out and pry_bar.usable()))
+	var tool := not busy and ((axe.out and axe.usable()) or (shovel.out and shovel.usable()) or (pry_bar.out and pry_bar.usable()) or (pickaxe.out and pickaxe.usable()))
 	ammo.visible = shown or tool
-	ammo.text = "Fire axe" if axe.out else "Pry bar" if pry_bar.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else _gun_says() if shown else ""
+	ammo.text = "Fire axe" if axe.out else "Pickaxe" if pickaxe.out else "Pry bar" if pry_bar.out else ("Shovel" + ("   %d dirt" % roundi(shovel.dirt) if shovel.dirt >= 0.5 else "")) if shovel.out else _gun_says() if shown else ""
 	crosshair.visible = (shown and not gun.reloading and not gun.filling and (gun.aim < 0.5 or player.third_person)) or tool
 	dot.visible = not crosshair.visible and not gun.out and not busy and player.vehicle == null and player.process_mode != Node.PROCESS_MODE_DISABLED
 
@@ -1093,7 +1110,7 @@ func _apply_performance() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("airport") and not _shot.has("terminal") and not _shot.has("lighthouse") and not _shot.has("wilds") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("mood") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("tools") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("people") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("cook") and not _shot.has("gear") and not _shot.has("sew") and not _shot.has("med") and not _shot.has("stars") and not _shot.has("pockets")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("airport") and not _shot.has("terminal") and not _shot.has("lighthouse") and not _shot.has("wilds") and not _shot.has("cave") and not _shot.has("pick") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("mood") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("tools") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("people") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("cook") and not _shot.has("gear") and not _shot.has("sew") and not _shot.has("med") and not _shot.has("stars") and not _shot.has("pockets")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -1121,7 +1138,7 @@ func _physics_process(_delta: float) -> void:
 	if is_nan(ground):
 		# This area is still downloading or building: hover instead of falling.
 		player.velocity.y = maxf(player.velocity.y, 0.0)
-	elif player.global_position.y < ground - (Digs.DEEPEST + 3.0 if streamer.digs.is_open(player.global_position) else 1.0) and not streamer.under.holds(player.global_position + Vector3.UP * 0.3, 0.6):
+	elif player.global_position.y < ground - (Digs.BEDROCK + 3.0 if streamer.digs.is_open(player.global_position) else 1.0) and not streamer.under.holds(player.global_position + Vector3.UP * 0.3, 0.6):
 		# Never fall through the ground if collision for a tile is not ready yet.
 		player.global_position.y = ground + 0.5
 		player.velocity.y = 0.0
@@ -1225,7 +1242,7 @@ func _process(delta: float) -> void:
 	if player.vehicle != null:
 		text = text.replace("WALK", "BOAT" if player.vehicle is MotorBoat else "ROW" if player.vehicle is Boat else "RIDE")
 	else:
-		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
+		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Dig, break walls", "Hit hard"] if pickaxe.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")
 		text += "\nBring ATV, or at the water a boat: %s   Put down a zombie: %s\nSneak: %s   Third person: %s   Man / woman: %s\n%s: %s   %s: %s   Reload or fill magazines: %s   Next weapon: %s   Single, burst, auto: hold it\nShove, stomp: %s   Flashlight: %s   See zombies' bones: %s   Health, skills, things, clothes, performance: %s\nInventory: %s   Fly: %s" % (
 			["D-pad up", "D-pad down", "R3", "hold R3", "D-pad left", use[0], "RT", use[1], "LT", "B", "D-pad right", "L1", "R1", "hold D-pad left", "START", "Y", "hold Y"] if not Input.get_connected_joypads().is_empty()

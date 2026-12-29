@@ -152,7 +152,7 @@ func under_feet() -> String:
 	if room != "":
 		return room
 	if player.underground():
-		return "concrete"
+		return world.under.caves.tread(k, p) if not world.under.caves.inside.is_empty() else "concrete"
 	var data: Dictionary = world._loaded[k].data
 	var here := Vector2(p.x, p.z)
 	var s := world.surface_at(w, feet.y + 0.5)

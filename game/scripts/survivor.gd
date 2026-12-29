@@ -130,7 +130,7 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	main.entry.broke_by_hand.connect(_on_punched)
 	main.car_menu.broke_by_hand.connect(_on_punched)
 	main.bullets.body_hit.connect(_on_shot)
-	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar]:
+	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar, player.pickaxe]:
 		tool.landed.connect(_on_blow)
 	player.hands.landed.connect(_on_blow)
 	grabs.tried.connect(_on_grabbed)
@@ -293,7 +293,7 @@ func _mark() -> void:
 ## Their own body, and all the arms and the leg that are seen in first person.
 func _bodies() -> Array[Character]:
 	var bodies: Array[Character] = [player.body]
-	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar]:
+	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar, player.pickaxe]:
 		bodies.append(tool.arms)
 	bodies.append(player.gun.arms)
 	bodies.append(player.hands.arms)
@@ -447,7 +447,7 @@ func _on_died(_cause: String) -> void:
 	if _was_third:                       # it goes down where they see it
 		player.body.process_mode = Node.PROCESS_MODE_ALWAYS
 		player.body.act("die")
-	for tool: Node in [player.gun, player.axe, player.shovel, player.pry_bar, player.hands]:
+	for tool: Node in [player.gun, player.axe, player.shovel, player.pry_bar, player.pickaxe, player.hands]:
 		tool.arms.visible = false
 	player.hands.leg.visible = false
 	player.hands.move = ""

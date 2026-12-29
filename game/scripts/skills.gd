@@ -18,7 +18,7 @@ const LIST := {
 	"fitness": {"name": "Fitness", "group": "Body", "start": 5, "does": "You tire later and get your breath back sooner", "by": "Sprinting, fighting, paddling, climbing"},
 	"sprinting": {"name": "Sprinting", "group": "Moving", "start": 0, "does": "You sprint faster and farther", "by": "Sprinting"},
 	"nimble": {"name": "Nimble", "group": "Moving", "start": 0, "does": "You walk faster while aiming and climb faster", "by": "Walking while you aim, climbing fences and windows"},
-	"axe": {"name": "Axe", "group": "Fighting", "start": 0, "does": "Harder and faster swings of the axe that cost less breath", "by": "Hitting zombies with the axe"},
+	"axe": {"name": "Axe", "group": "Fighting", "start": 0, "does": "Harder and faster swings of the axe and the pickaxe that cost less breath", "by": "Hitting zombies with those"},
 	"long_blunt": {"name": "Long blunt", "group": "Fighting", "start": 0, "does": "The same with the shovel and the pry bar", "by": "Hitting zombies with those"},
 	"aiming": {"name": "Aiming", "group": "Fighting", "start": 0, "does": "A steadier hand and tighter shots", "by": "Hitting zombies with a gun"},
 	"reloading": {"name": "Reloading", "group": "Fighting", "start": 0, "does": "You reload faster", "by": "Reloading"},

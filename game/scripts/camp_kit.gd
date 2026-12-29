@@ -36,6 +36,7 @@ const FABRICS := [Color(0.62, 0.17, 0.14), Color(0.16, 0.30, 0.50), Color(0.19, 
 class Model:
 	var name := ""
 	var main: ArrayMesh                  ## its outside
+	var buf: Buf                         ## the same before it was a mesh, only of what is in caves
 	var far: Buf                         ## all of it with few triangles, for far away and for shadows
 	var room: ArrayMesh                  ## what is inside, or null
 	var solid: PackedVector3Array        ## collision triangles
@@ -68,7 +69,10 @@ func model(name_: String) -> Model:
 	rng.seed = hash(name_)
 	build(name_)
 	m.name = name_
-	m.main = main.mesh()
+	if name_.begins_with("cave_"):
+		m.buf = main                     # CaveKit makes one mesh of all of them
+	else:
+		m.main = main.mesh()
 	m.room = room.mesh()
 	m.solid = solid
 	if not solid.is_empty():

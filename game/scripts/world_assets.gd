@@ -100,6 +100,8 @@ func _init() -> void:
 	_boulder.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
 	_boulder.set_shader_parameter("detail_noise", detail)
 	Wilds.prepare()
+	Caves.prepare()
+	_cave_look = [preload("res://textures/ground.jpg"), detail]
 	YardKit.meshes()
 	Woods.prepare()
 	shared = {
@@ -123,6 +125,8 @@ static var _loose: ShaderMaterial
 static var _camp: ShaderMaterial
 static var _boulder: ShaderMaterial
 static var _camp_room: ShaderMaterial
+static var _cave_look := []
+static var _cave_things: Shader
 static var _capitol: Array[ShaderMaterial] = []
 static var _roofed: ShaderMaterial
 
@@ -175,6 +179,37 @@ static func camp_room_material() -> ShaderMaterial:
 		_camp_room.shader = Shader.new()
 		_camp_room.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CAMP_ROOM")
 	return _camp_room
+
+
+## A cave's walls, what stands in it and its pool, each lit by what comes in through its mouth and what glows in it.
+static func cave_materials(c: Dictionary) -> Array[ShaderMaterial]:
+	if _cave_things == null:
+		_cave_things = Shader.new()
+		_cave_things.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define CAVE")
+	var walls := ShaderMaterial.new()
+	walls.shader = load("res://shaders/cave.gdshader")
+	walls.set_shader_parameter("ground_color", _cave_look[0])
+	walls.set_shader_parameter("detail_noise", _cave_look[1])
+	var things: ShaderMaterial = mcfatface_material().duplicate()
+	things.shader = _cave_things
+	var pool := ShaderMaterial.new()
+	pool.shader = load("res://shaders/cave_pool.gdshader")
+	var glow := PackedVector4Array()
+	var color := PackedVector3Array()
+	glow.resize(4)
+	color.resize(4)
+	for q in mini(c.glow.size(), 4):
+		var p: Vector3 = c.glow[q][0]
+		var paint: Color = c.glow[q][1]
+		glow[q] = Vector4(p.x, p.y, p.z, paint.a)
+		color[q] = Vector3(paint.r, paint.g, paint.b)
+	for m: ShaderMaterial in [walls, things, pool]:
+		m.set_shader_parameter("cave_mouth", Vector3(c.p.x, float(c.z) + 1.6, c.p.y))
+		m.set_shader_parameter("cave_glow", glow)
+		m.set_shader_parameter("cave_color", color)
+	if c.pool != null:
+		pool.set_shader_parameter("day", Caves.day_at(Caves.from_mouth(c, Vector3(c.pool[0].x, float(c.pool[2]) + 0.5, c.pool[0].y))))
+	return [walls, things, pool]
 
 
 ## The same under the roof of a barn, where the sky doesn't shine.

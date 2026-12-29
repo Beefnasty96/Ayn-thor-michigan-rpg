@@ -276,7 +276,7 @@ func pick(id: String) -> void:
 		"break":
 			# With the axe if it is in the hands, or else with whatever is, or an elbow.
 			var swung: bool = player.axe != null and player.axe.out and player.axe.swing("axe_swing")
-			var bare := not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out)
+			var bare := not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out or player.pickaxe.out)
 			_do("", 0.5 if swung else 0.2, func():
 				bullets.smash(t, t.hit, player.camera.global_basis.z * -3.0)
 				if bare:

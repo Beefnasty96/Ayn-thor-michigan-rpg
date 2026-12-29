@@ -252,6 +252,8 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["lighthouses"] = Lighthouses.build(t, true, out.fences.gate_cells)
 		out["piers"] = Piers.make_of(t, true)
 		out["wilds"] = Wilds.build(t)
+		if t.has("cave"):
+			out["cave"] = CaveKit.outside(t, t.cave)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)

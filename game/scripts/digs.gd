@@ -17,10 +17,13 @@ const S := 1000.0 / CELLS               ## size of a cell
 const N := 20                           ## lattice points along a cell
 const H := S / N                        ## between two of them (meters)
 const W := N + 3                        ## with the neighbours' (one before, two after)
-const DEEPEST := 6.0                    ## there is rock below this
+const DEEPEST := 6.0                    ## there is rock below this, too hard for a shovel
+const BEDROCK := 15.0                   ## ... and here for a pickaxe too
+const SHELL := 0.25                     ## so much earth stays around sewers and bunkers, unless somebody breaks through (Breach)
 const SPREAD := 0.62                    ## dirt that is put down makes a heap this much steeper than wide
 const HIGHEST := 2.5                    ## how high dirt can be piled up
 const CRUST := 0.8                      ## under roads and pavement
+const THIN := 0.45                      ## ... with a pickaxe
 const ROOTS := 1.6                      ## how deep the roots of a tree hold the ground, and how wide
 const ROOT_BALL := 0.8
 const FOOTING := 1.1                    ## foundations of houses without a basement reach this deep
@@ -29,6 +32,7 @@ const HARD := [31, 32]                  ## G_ASPHALT, G_PAVING
 const WET := "Too wet to dig"
 const ROCK := "You hit solid rock"
 const PAVED := "The pavement is too hard to dig"
+enum {SHOVEL, PICKAXE, THROUGH}         ## what digs: the last is a pickaxe that just broke a wall
 
 ## Dirt was taken away or put down (cubic meters) around a point in the scene.
 signal changed(at: Vector3, volume: float, added: bool)
@@ -154,7 +158,7 @@ func dug_near(k: Vector2i, u: float, v: float, reach: float) -> Array:
 
 
 ## Why nobody can dig at a point of the scene: "", or something to tell the player.
-func refusal(at: Vector3) -> String:
+func refusal(at: Vector3, pickaxe := false) -> String:
 	var w := world.to_world(at)
 	var k := world.tile_of(w)
 	if not _ready_tile(k):
@@ -166,18 +170,21 @@ func refusal(at: Vector3) -> String:
 		return WET
 	if Stadium.holds(here.data, Vector2(p.x, p.z), true):
 		return "That is too hard to dig"
-	if world.under.in_the_way(k, p):
-		return "There is a shaft here"
-	var h := MapTileBuilder.height_at(here.data, p.x, p.z)
-	if p.y < h - DEEPEST + 0.35:
+	if world.under.caves.near_rock(k, p):
 		return ROCK
-	if p.y > h - CRUST + 0.1 and _paved(here.data, here.ride, p.x, p.z):
+	var h := MapTileBuilder.height_at(here.data, p.x, p.z)
+	# (Deeper down there is earth left around it anyway, see SHELL.)
+	if world.under.in_the_way(k, p) and not (pickaxe and p.y < h - 2.5):
+		return "There is a shaft here"
+	if p.y < h - (BEDROCK if pickaxe else DEEPEST) + 0.35:
+		return ROCK
+	if p.y > h - (THIN if pickaxe else CRUST) + 0.1 and _paved(here.data, here.ride, p.x, p.z):
 		return PAVED
 	return ""
 
 
 ## The same for what a ray hit: Bullets.ray()'s answer, its normal toward the player.
-func refusal_of(hit: Dictionary) -> String:
+func refusal_of(hit: Dictionary, pickaxe := false) -> String:
 	var body: Node = hit.collider
 	var at: Vector3 = hit.position
 	if not body.is_in_group("ground"):
@@ -192,7 +199,7 @@ func refusal_of(hit: Dictionary) -> String:
 			for e: Array in _rings_near(world._loaded[k], p.x - S * 0.5, p.z - S * 0.5):
 				if _outside(e[0], Vector2(p.x, p.z)) < 0.0:
 					return "You can't dig through the floor"
-	return refusal(at)
+	return refusal(at, pickaxe)
 
 
 ## How much of the sky a point of the scene sees, 0 to 1, with only dug ground in the way.
@@ -255,7 +262,7 @@ static func _paved(t: Dictionary, ride: Dictionary, u: float, v: float) -> bool:
 # ------------------------------------------------------------------ digging
 
 ## Take a bite of `r` meters around a point of the scene out of the ground, or put as much there.
-func dig(at: Vector3, r: float, add := false) -> bool:
+func dig(at: Vector3, r: float, add := false, with := SHOVEL) -> bool:
 	var w := world.to_world(at)
 	var k := world.tile_of(w)
 	if not _ready_tile(k):
@@ -270,7 +277,7 @@ func dig(at: Vector3, r: float, add := false) -> bool:
 			if not _ready_tile(tile_of(Vector2i(x, y))):
 				return false
 			cells.append(Vector2i(x, y))
-	_queue.append({"cells": cells, "k": k, "p": p, "r": r, "add": add})
+	_queue.append({"cells": cells, "k": k, "p": p, "r": r, "add": add, "with": with})
 	return true
 
 
@@ -372,7 +379,8 @@ func _start(job: Dictionary) -> void:
 		if not job.here.has(k):
 			var tile: Dictionary = world._loaded[k]      # (gets new entries while the worker is busy)
 			job.here[k] = {"data": tile.data, "ride": tile.ride, "occ": tile.get("occ", {}),
-				"trunks": tile.get("trunks", {}), "doors": tile.doors}
+				"trunks": tile.get("trunks", {}), "doors": tile.doors,
+				"sewers": tile.get("sewers", {}), "bunkers": tile.get("bunkers", []), "bites": world.breach.bites.get(k, []).duplicate()}
 		cells.append(g)
 	for g: Vector2i in cells:
 		for y in range(-1, 2):
@@ -543,7 +551,7 @@ static func _work(job: Dictionary) -> Dictionary:
 
 ## The density of an untouched cell: "d" (N x N columns of nz values, from lattice height m0 up),
 ## "h" the terrain at its columns and the next ones, "lo"/"hi" what was changed in a column, "crust" how
-## deep a column is too hard to dig, "sd" how far outside the nearest building it is.
+## deep a column is too hard to dig, "sd" how far outside the nearest building it is, "under" how far down that one goes.
 static func _brick(g: Vector2i, here: Dictionary) -> Dictionary:
 	var t: Dictionary = here.data
 	var at := _place(g)
@@ -558,7 +566,7 @@ static func _brick(g: Vector2i, here: Dictionary) -> Dictionary:
 			h.append(z)
 			low = minf(low, z)
 			high = maxf(high, z)
-	var m0 := floori((low - DEEPEST) / H) - 3
+	var m0 := floori((low - BEDROCK) / H) - 3
 	var nz := ceili((high + HIGHEST) / H) + 3 - m0
 	var d := PackedFloat32Array()
 	d.resize(N * N * nz)
@@ -578,6 +586,13 @@ static func _brick(g: Vector2i, here: Dictionary) -> Dictionary:
 	var rings := _rings_near(here, u0, v0)
 	var sd := PackedFloat32Array()
 	sd.resize(N * N)
+	var under := PackedFloat32Array()
+	under.resize(N * N)
+	under.fill(-INF)
+	var bottoms := []
+	for e: Array in rings:
+		var plan: Dictionary = here.doors[e[2]]
+		bottoms.append(float(plan.floor) - float(plan.cellar.depth) - SHELL if plan.has("cellar") else float(t.vec.buildings[e[2]].b) - FOOTING - SHELL)
 	for j in N:
 		for i in N:
 			var n := j * N + i
@@ -592,10 +607,14 @@ static func _brick(g: Vector2i, here: Dictionary) -> Dictionary:
 				if p.distance_to(tree) < ROOT_BALL:
 					crust[n] = ROOTS
 			sd[n] = INF
-			for e: Array in rings:
+			for q in rings.size():
+				var e: Array = rings[q]
 				if (e[1] as Rect2).grow(minf(sd[n], 3.0)).has_point(p):
-					sd[n] = minf(sd[n], _outside(e[0], p))
-	return {"d": d, "h": h, "m0": m0, "nz": nz, "crust": crust, "sd": sd, "lo": _filled(1 << 20), "hi": _filled(-1), "rings": rings}
+					var far := _outside(e[0], p)
+					if far < sd[n]:
+						sd[n] = far
+						under[n] = bottoms[q]
+	return {"d": d, "h": h, "m0": m0, "nz": nz, "crust": crust, "sd": sd, "under": under, "lo": _filled(1 << 20), "hi": _filled(-1), "rings": rings}
 
 
 static func _filled(v: int) -> PackedInt32Array:
@@ -642,6 +661,12 @@ static func _shovel(job: Dictionary) -> void:
 	var p: Vector3 = job.p
 	var r: float = job.r
 	var add: bool = job.add
+	var with: int = job.get("with", SHOVEL)
+	var deepest := DEEPEST if with == SHOVEL else BEDROCK
+	var hollows := {}                       # tile -> is there something hollow around here?
+	for k_: Vector2i in job.here:
+		var q := p + Vector3((k.x - k_.x) * 1000.0, 0, (k_.y - k.y) * 1000.0)
+		hollows[k_] = Breach.any_near(job.here[k_], Rect2(q.x, q.z, 0, 0).grow(r + 1.0))
 	var ci := (k.x * CELLS) * N + p.x / H          # in lattice steps
 	var cj := (-(k.y + 1) * CELLS) * N + p.z / H
 	var cm := p.y / H
@@ -666,7 +691,18 @@ static func _shovel(job: Dictionary) -> void:
 			var wall := -float(b.sd[n]) - 0.05          # the ground under buildings stays
 			if add and float(b.sd[n]) < 0.0:
 				continue
-			var top := h + HIGHEST if add else h - float(b.crust[n])
+			var under: float = b.under[n]
+			var here: Dictionary = job.here[tile_of(g)]
+			var at := _place(g)
+			var u := at.x * S + posmod(gi, N) * H
+			var w := at.y * S + posmod(gj, N) * H
+			if b.sd[n] < 0.05:
+				if with == THROUGH:
+					under += SHELL
+				for c: Dictionary in job.cellars.get(g, []):
+					if Geometry2D.is_point_in_polygon(Vector2(u, w), c.ring):
+						under = minf(under, float(c.z) - (0.0 if with == THROUGH else SHELL))
+			var top := h + HIGHEST if add else h - (THIN if with != SHOVEL and absf(b.crust[n] - CRUST) < 0.01 else float(b.crust[n]))
 			if not add and float(b.crust[n]) == 0.0:
 				top = INF
 			var nz: int = b.nz
@@ -674,14 +710,16 @@ static func _shovel(job: Dictionary) -> void:
 			var o := n * nz
 			var d: PackedFloat32Array = b.d
 			var any := false
-			for m in range(maxi(ceili(cm - reach), maxi(m0 + 1, ceili((h - DEEPEST) / H))), mini(floori(cm + reach), m0 + nz - 2) + 1):
+			for m in range(maxi(ceili(cm - reach), maxi(m0 + 1, ceili((h - deepest) / H))), mini(floori(cm + reach), m0 + nz - 2) + 1):
 				if m * H > top:
 					break
 				var rough := ((hash(Vector3i(gi, m, gj)) & 255) / 255.0 - 0.5) * 0.14
 				var ball := r + rough - sqrt(flat * flatter + (m - cm) * (m - cm)) * H         # positive inside
 				var old := d[o + m - m0]
-				var new := maxf(old, ball) if add else minf(old, maxf(-ball, wall))
+				var new := maxf(old, ball) if add else minf(old, maxf(-ball, wall) if m * H > under else -ball)
 				if absf(new - old) < 0.002:
+					continue
+				if with != THROUGH and hollows[tile_of(g)] and _in_shell(here, Vector3(u, m * H, w)):
 					continue
 				d[o + m - m0] = new
 				volume += clampf(0.5 + old / H, 0.0, 1.0) - clampf(0.5 + new / H, 0.0, 1.0)
@@ -701,6 +739,16 @@ static func _shovel(job: Dictionary) -> void:
 			job.bricks[g] = _brick(g, job.here[tile_of(g)])
 	job.changed = touched.keys().filter(func(g): return job.bricks.has(g))
 	job.volume = absf(volume) * H * H * H
+
+
+## The earth around something hollow, or in it.
+static func _in_shell(here: Dictionary, p: Vector3, thick := SHELL) -> bool:
+	if Sewers.holds(here.sewers, p, thick) if not here.sewers.is_empty() and not here.sewers.cells.is_empty() else false:
+		return true
+	for b: Dictionary in here.bunkers:
+		if Bunkers.holds(b, p, thick):
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ the surface
@@ -775,6 +823,7 @@ static func _patch(job: Dictionary, g: Vector2i) -> Dictionary:
 			for x in range(-1, 2):
 				if job.bricks.has(g + Vector2i(x, y)):
 					near[Vector2i(x, y)] = job.bricks[g + Vector2i(x, y)]
+		m.look_out(here, job.cellars.get(g, []))
 		any = _dug(m, b, near)
 	if not any:
 		m.plain()
@@ -972,7 +1021,7 @@ static func _foundations(s: Patch, b: Dictionary, here: Dictionary, cellars: Arr
 			if t1 - t0 < 1e-4:
 				continue
 			var out := Vector2(p1.y - p0.y, p0.x - p1.x).normalized() * (1.0 if turn else -1.0)
-			s.concrete(p0.lerp(p1, t0), p0.lerp(p1, t1), bottom, top, out)
+			s.concrete(p0.lerp(p1, t0), p0.lerp(p1, t1), bottom, top, out, here.bites)
 
 
 ## Collects the triangles of a patch.
@@ -995,6 +1044,13 @@ class Patch:
 	var _light: PackedFloat32Array
 	var _made: PackedInt32Array       # vertex on an edge of the lattice, or -1
 	var _undug := {}                  # vertices that are where the terrain was
+	# What is hollow in it:
+	var _here := {}
+	var _hollows := false
+	var _bites := []
+	var _cellars_ := []
+	var _cuts := {}
+	var _in := {}                     # vertex -> is it in there?
 
 	func _init(tile: Dictionary, place: Vector2i, rings: Array) -> void:
 		t = tile
@@ -1122,7 +1178,66 @@ class Patch:
 					if absf(InteriorBuilder._signed_area(part)) > 1e-5:
 						_clipped(part)
 					continue
+			if _hollows or not _bites.is_empty():
+				_open_part(k)
+			else:
+				idx.append_array(k)
+
+	## What is hollow around this cell: no earth is drawn in there.
+	func look_out(here: Dictionary, cellars: Array) -> void:
+		var cell := Rect2(Vector2(at) * S, Vector2(S, S)).grow(H)
+		_here = here
+		_hollows = Breach.any_near(here, cell)
+		_bites = here.bites.filter(func(b): return cell.grow(2.5).has_point(Vector2(b.p.x, b.p.z)))
+		_cellars_ = cellars if not _bites.is_empty() else []
+
+	func _in_hollow(p: Vector3) -> bool:
+		if _hollows and Breach.hollow(_here, p) != "":
+			return true
+		for c_: Dictionary in _cellars_:
+			if p.y > float(c_.z) - 0.02 and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), c_.ring):
+				for b: Dictionary in _bites:
+					if (b.box as AABB).grow(1.3).has_point(p):
+						return true
+		return false
+
+	## A piece of the surface without what lies in a sewer, a bunker or behind the hole in the wall of a basement.
+	func _open_part(k: Array) -> void:
+		var in_ := []
+		for i: int in k:
+			if not _in.has(i):
+				_in[i] = _in_hollow(v[i])
+			in_.append(_in[i])
+		var many := int(in_[0]) + int(in_[1]) + int(in_[2])
+		if many == 3:
+			return
+		if many == 0:
 			idx.append_array(k)
+			return
+		var poly := []
+		for q in 3:
+			if not in_[q]:
+				poly.append(k[q])
+			if in_[q] != in_[(q + 1) % 3]:
+				poly.append(_between(k[(q + 1) % 3], k[q]) if in_[q] else _between(k[q], k[(q + 1) % 3]))
+		for q in range(1, poly.size() - 1):
+			idx.append_array([poly[0], poly[q], poly[q + 1]])
+
+	## Where the wall is on the way from corner a, outside, to b, inside.
+	func _between(a: int, b: int) -> int:
+		var key := Vector2i(a, b)
+		if _cuts.has(key):
+			return _cuts[key]
+		var lo := 0.0
+		var hi := 1.0
+		for _q in 6:
+			var m := (lo + hi) * 0.5
+			if _in_hollow(v[a].lerp(v[b], m)):
+				hi = m
+			else:
+				lo = m
+		_cuts[key] = _vertex(v[a].lerp(v[b], lo), n[a].lerp(n[b], lo).normalized(), c[a].lerp(c[b], lo))
+		return _cuts[key]
 
 	func _on_edge(o: int, axis: int) -> int:
 		var made := _made[o * 3 + axis]
@@ -1177,13 +1292,20 @@ class Patch:
 		var y := (_a[o - w] if j > 0 else _a[o]) - (_a[o + w] if j < W - 1 else _a[o])
 		return Vector3(x, _a[o - 1] - _a[o + 1], y)
 
-	func concrete(p0: Vector2, p1: Vector2, z0: float, z1: float, out: Vector2) -> void:
-		var first := v.size()
+	func concrete(p0: Vector2, p1: Vector2, z0: float, z1: float, out: Vector2, bites: Array) -> void:
 		var nrm := Vector3(out.x, 0, out.y)
-		for p: Vector3 in [Vector3(p0.x, z0, p0.y), Vector3(p1.x, z0, p1.y), Vector3(p1.x, z1, p1.y), Vector3(p0.x, z1, p0.y)]:
-			_vertex(p, nrm, Color(1, 0.8, 0, 0))
-		MapTileBuilder._add_tri(idx, v, first, first + 1, first + 2, nrm)
-		MapTileBuilder._add_tri(idx, v, first, first + 2, first + 3, nrm)
+		var p := [Vector3(p0.x, z0, p0.y), Vector3(p1.x, z0, p1.y), Vector3(p1.x, z1, p1.y), Vector3(p0.x, z1, p0.y)]
+		var box := AABB(p[0], Vector3.ZERO).expand(p[2]).grow(0.05)
+		var holes_ := bites.filter(func(b): return (b.box as AABB).intersects(box))
+		for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+			var all := PackedVector3Array([p[tri[0]], p[tri[1]], p[tri[2]]])
+			if not holes_.is_empty():
+				all = Breach.without(all[0], all[1], all[2], holes_)
+			for q in range(0, all.size(), 3):
+				var first := v.size()
+				for k in 3:
+					_vertex(all[q + k], nrm, Color(1, 0.8, 0, 0))
+				MapTileBuilder._add_tri(idx, v, first, first + 1, first + 2, nrm)
 
 	func result() -> Dictionary:
 		if idx.is_empty():

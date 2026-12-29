@@ -52,7 +52,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
 game/             Godot 4.8 project
   characters/     the people and zombies, one .glb each
-  weapons/        the guns with all their parts, the 1911 pistol, the fire axe, the shovel and the pry bar, made by tools/weapons
+  weapons/        the guns with all their parts, the 1911 pistol, the fire axe, the shovel, the pry bar and the pickaxe, made by tools/weapons
   data/           world.json + tiles/{i}_{j}.bin|json  (the pilot ships inside the game)
                   signs/{ri}_{rj}.bin: road signs of the whole state
                   addresses/{ri}_{rj}.bin, streets.gz: house numbers and the list of streets
@@ -146,7 +146,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Zoom of a scope, while aiming | D-pad up / down | G / H |
 | Shove a zombie away; stomp on one that lies in front of you | L1 (RT too with empty hands) | Q (left click) |
 | See the zombies' bones and what is damaged | hold D-pad left | X |
-| Each gun you carry / fire axe / shovel / pry bar / empty hands | D-pad right | 1 |
+| Each gun you carry / fire axe / shovel / pry bar / pickaxe / empty hands | D-pad right | 1 |
 | Flashlight on / off (on foot; the light on a gun in your hands, if it has one) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
 | Climb out of a hole you dug | A at its side | Space |
@@ -766,7 +766,7 @@ Remington 870 (12 gauge, pump).
 
 ![Fire axe](docs/screenshots/axe/2_swing.jpg)
 
-D-pad right (1 on a keyboard) goes through your guns, then the axe, the shovel, the pry bar and empty hands.
+D-pad right (1 on a keyboard) goes through your guns, then the axe, the shovel, the pry bar, the pickaxe and empty hands.
 
 * **RT** swings it, and holding RT swings back and forth. **LT** chops from overhead: slower, with almost twice the force.
 * The blow lands where the crosshair is, or on whatever is nearest to it in the way of the swing, up to 1.75 m from the eyes
@@ -784,9 +784,9 @@ D-pad right takes the shovel (`player_shovel.gd`). Hold **RT** to dig where the 
 pit, ahead for a tunnel, along a wall for a trench. **LT** puts the dirt back: fill a hole, pile up a heap, or look down and
 come up out of a pit that is too deep to climb. The HUD counts the shovelfuls you carry.
 
-* **What gives way** (`digs.gd`): dirt, down to 6 m, where solid rock begins. Not roads, sidewalks and parking lots (but you can
-  tunnel under them, 0.8 m down), not wet ground, not the roots of a tree, and not the ground under a house: dig along one and
-  you see its concrete foundation. Grass and flowers are gone where you dug.
+* **What gives way** (`digs.gd`): dirt, down to 6 m, where solid rock begins (the pickaxe goes on, see below). Not roads, sidewalks and parking lots (but you can
+  tunnel under them, 0.8 m down), not wet ground, not the roots of a tree, and not the ground that a house stands on: dig along one and
+  you see its concrete foundation. A quarter of a meter of earth always stays around sewers and bunkers. Grass and flowers are gone where you dug.
 * **Getting around:** a hole up to 2.1 m deep can be climbed out of (A, facing its side). In a low tunnel the player ducks. Zombies
   and the ATV fall into holes and stand on heaps; the ATV drives through a ditch.
 * **Hitting:** a zombie in front of the shovel gets the flat of it instead, 92 joules and blunt: it breaks what is inside.
@@ -797,6 +797,45 @@ come up out of a pit that is too deep to climb. The HUD counts the shovelfuls yo
 * What was dug stays until the game is closed (there are no saves yet).
 * **Check:** `--headless --fixed-fps 60 -- --dig=1` (digs, falls in, climbs out, tunnels, fills, walks into a basement, with the Thor's
   buttons), `--dig=ride` (the ATV) and `--dig=time` (how long a shovelful takes); `-- --dig=views --shot=out.png` and `--dig=shovel [--third=1]` for pictures.
+
+## The pickaxe
+
+![The pickaxe](docs/screenshots/pickaxe/overview.jpg)
+
+You start with one, and there are more in old mines, garages, sheds and army trucks (`player_pickaxe.gd`). It is after the pry bar on D-pad right.
+
+* **RT** strikes where the crosshair is, up to 2.4 m away; a zombie in the way gets it instead. **LT** hits from overhead (205 joules).
+* **It breaks walls** (`breach.gd`): the brick of a sewer takes 3 blows, the concrete of a bunker, a passage or a basement 5, fewer for
+  somebody strong. The hole is as high as a low door and goes down to the floor, with the thickness of the wall to be seen in it. The message
+  says how many blows are left. Behind it is earth, so one can dig from a basement into the sewer, or out of a sewer to anywhere.
+* **From outside too:** dig up to one of them and strike on; the wall behind the last bit of earth breaks the same way. Floors and ceilings as well.
+* **It digs deeper:** through dirt like the shovel, a bit less at a time, and below 6 m through the rock, down to 15 m. Sewers lie at about 9 m.
+* **What it doesn't break:** walls above the ground, walls between two rooms, roads and sidewalks from above (it tunnels 0.45 m under them), the
+  shafts of manholes near the top, and the rock of caves.
+* **It is loud:** a blow on a wall carries about as far as a door that is banged on, one that breaks it twice as far.
+* **How it works:** each hole is a stone with flat sides that is cut out of the wall's mesh and collision (`Breach._cut()`, on a worker thread),
+  with a rim and a back for the wall. `Digs` takes the earth out behind it, and leaves out what would lie inside of the sewer (`Breach.hollow()`).
+  The holes of a tile are kept until the game is closed, so walls that are built again when you come back have them.
+* **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --at=-85.6206,44.7631 --pick=sewer` (or `cellar`, `down` with `--at=-85.6252,44.7654`: from the grass down into a
+  sewer), and `--at=-85.6110,44.7584 --pick=bunker`; `-- --pick=views --only=hands,sewer --shot=out.png` for pictures.
+
+## Caves and old mines
+
+![Caves](docs/screenshots/caves/overview.jpg)
+
+Rarely, there is a cave in the woods: a hump of rock with a dark mouth, in about one of 17 square kilometers of forest in the Lower Peninsula
+and one of 9 in the Upper (`caves.gd`). Nothing marks them. The same ones are there in every game.
+
+* **Three kinds:** dens (one room behind a short way), limestone caves with up to eight rooms, columns, dripstone and pools, and in the Upper
+  Peninsula old mines, with timbers, rails, ore carts and a board that tells people to keep out. The deepest go 14 m down.
+* **Inside:** it gets dark a few steps in, so take the flashlight (R1, L). Someone or something may have lived there. Bats hang from the roofs of the
+  larger ones and fly out when you come close or make noise. Some rooms are worth searching.
+* **How it works:** a cave is planned as ways and rooms with the tile. The rock at the mouth is made with the tile, the rest on worker threads when
+  you come within 110 m (`cave_kit.gd`, `cave_stream.gd`): a distance field on a half meter lattice, drawn with marching cubes in flat pieces. The
+  light (`cave_light.gdshaderinc`) comes from the mouth and fades with the way walked, not through the rock.
+* **Check:** `--headless -- --radius=0 --far=0 --at=-85.62,44.76 --cave=scan --tiles=400` plans and checks the forests around there;
+  `--headless --fixed-fps 60 -- ... --cave=walk [--what=den,cave,mine] [--id=cave_542_471]` walks into every room and out again;
+  `-- --cave=views --shot=DIR` for pictures.
 
 ## Basements
 
@@ -1319,7 +1358,7 @@ falls or rolls: it stays where and how you put it.
   one long weapon across your back, and two small ones on your belt. R3 in the inventory (F on a keyboard) puts the picked
   thing on or takes it off; what is worn is at the top of what you carry, and a line says which places are free. A worn pack
   takes a share of the weight off what is in it: a backpack 60 %, a gear bag 65 %, a handbag 30 % (`ItemKinds.PACKS`).
-  Whatever is worn or hangs on you weighs three tenths of its weight. On the back go the fire axe, shovel, pry bar, a bat, a
+  Whatever is worn or hangs on you weighs three tenths of its weight. On the back go the fire axe, shovel, pry bar, pickaxe, a bat, a
   hockey stick, a pool cue and the long guns; on the belt the pistol in its holster, a handgun, hammer, hatchet, knife,
   screwdriver, wrench, baton or flashlight. You start with the axe on your back and the pistol on your belt. Others see it
   all on you, and a weapon that is in your hands is not on your back meanwhile. D-pad right still goes through pistol, axe,

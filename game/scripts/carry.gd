@@ -9,7 +9,7 @@ extends Node
 
 signal changed
 
-const TOOLS := ["pistol", "fire_axe", "shovel", "pry_bar", "flashlight"]      ## what the hands can use: these must not be in a bag
+const TOOLS := ["pistol", "fire_axe", "shovel", "pry_bar", "pickaxe", "flashlight"]      ## what the hands can use: these must not be in a bag
 const SLOTS := ["pack", "chest", "waist", "back", "belt1", "belt2"]
 const WORN := 0.3                    ## of its weight, for what is worn or hangs on somebody
 
