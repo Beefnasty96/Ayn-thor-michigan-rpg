@@ -19,7 +19,7 @@ const FOOT := 0.3048
 const CLASS := "static_caravan"
 const EAVE := 2.50                       ## floor to eaves
 const HALL := 1.30                       ## how wide the hallway is
-const NEAR := 14.0                       ## from the middle of a home to anything of it, on the tiles beside its own
+const NEAR := 22.0                       ## from the middle of a home to anything of it, on the tiles beside its own
 
 ## name -> [roof: how high it is over half its width, is it bowed, how the walls look: see finish()]
 const MODELS := {
@@ -147,6 +147,7 @@ static func prepare(t: Dictionary) -> void:
 			return
 		t.vec["buildings"] = []
 	if not rings.is_empty():
+		_green(t, rings)
 		t.vec.buildings = _without(t.vec.buildings, rings)
 	# Those the map knows elsewhere, alone on somebody's land.
 	var buildings: Array = t.vec.buildings
@@ -156,6 +157,74 @@ static func prepare(t: Dictionary) -> void:
 			if not one.is_empty():
 				buildings[bi] = one
 	buildings.append_array(new)
+
+
+## Where homes stand close together the map's picture from space sees only roofs and roads, and says that all of it is pavement. Then a park
+## looks as if it stood on the parking lot beside it. There is grass around the homes instead; what of the pavement is left between them
+## goes too, but not the lots next door.
+static func _green(t: Dictionary, rings: Array) -> void:
+	var m: int = t.m
+	var cell := TILE / m
+	var lc: PackedByteArray = t.lc
+	var others := []
+	for b: Dictionary in t.vec.get("buildings", []):
+		if not b.c in ["static_caravan", "house", "", "shed", "garage"]:
+			var ring := InteriorBuilder._ring(b)
+			if ring.size() > 2 and absf(InteriorBuilder._signed_area(ring)) > 260.0:
+				others.append([CarSpots._middle(ring), ring])
+	var done := []
+	for ring: PackedVector2Array in rings:
+		var o := ring[0]
+		var ax := ring[1] - ring[0]
+		var ay := ring[3] - ring[0]
+		var size := Vector2(ax.length(), ay.length())
+		ax = ax.normalized()
+		ay = ay.normalized()
+		var box := Rect2(o, Vector2.ZERO).expand(ring[1]).expand(ring[2]).expand(ring[3]).grow(AROUND)
+		for r in range(maxi(0, floori(box.position.y / cell)), mini(m, ceili(box.end.y / cell))):
+			for c in range(maxi(0, floori(box.position.x / cell)), mini(m, ceili(box.end.x / cell))):
+				var code := lc[r * m + c]
+				if not code & 127 in [GroundPaint.ASPHALT, GroundPaint.PAVING]:
+					continue
+				var p := Vector2(c + 0.5, r + 0.5) * cell
+				var q := Vector2((p - o).dot(ax), (p - o).dot(ay))
+				if q.distance_to(q.clamp(Vector2.ZERO, size)) > AROUND:
+					continue
+				if others.any(func(e): return e[0].distance_to(p) < 160.0 and Geometry2D.is_point_in_polygon(p, e[1])):
+					continue
+				lc[r * m + c] = GroundPaint.LAWN | code & GroundPaint.NO_VEG
+				done.append(Vector2i(c, r))
+	if done.is_empty():
+		return
+	# Small pieces that are left between them.
+	var seen := {}
+	for from: Vector2i in done:
+		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var piece := [from + d]
+			var here := {from + d: true}
+			var n := 0
+			while n < piece.size() and piece.size() <= SCRAP:
+				var at: Vector2i = piece[n]
+				n += 1
+				if at.x < 0 or at.y < 0 or at.x >= m or at.y >= m or not lc[at.y * m + at.x] & 127 in [GroundPaint.ASPHALT, GroundPaint.PAVING] or seen.has(at):
+					if n == 1:
+						piece.clear()
+					elif at.x < 0 or at.y < 0 or at.x >= m or at.y >= m or seen.has(at):
+						piece.resize(SCRAP + 1)            # who knows how it goes on
+					continue
+				if at.x == 0 or at.y == 0 or at.x == m - 1 or at.y == m - 1:
+					piece.resize(SCRAP + 1)            # it may be large on the next tile
+					break
+				for e: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					if not here.has(at + e) and at.x + e.x >= 0 and at.y + e.y >= 0 and at.x + e.x < m and at.y + e.y < m and lc[(at.y + e.y) * m + at.x + e.x] & 127 in [GroundPaint.ASPHALT, GroundPaint.PAVING]:
+						here[at + e] = true
+						piece.append(at + e)
+			if piece.size() > SCRAP:
+				seen.merge(here)
+				continue
+			for at: Vector2i in piece:
+				lc[at.y * m + at.x] = GroundPaint.LAWN | lc[at.y * m + at.x] & GroundPaint.NO_VEG
+	t.lc = lc
 
 
 ## The map's buildings, but for those these take the place of.
@@ -244,6 +313,8 @@ static func _model(ft: int, old: float, seed_: int) -> String:
 	return "double_metal" if r < 0.08 + 0.25 * old else "double" if r < 0.88 else "double_modern"
 
 
+const AROUND := 9.0                      ## meters of grass around a home where the map has pavement
+const SCRAP := 40                        ## cells of pavement (15 square meters each) between homes that go too
 const STEPS := 1.95                      ## how far the steps at a door come out
 
 ## The same at the front door: some have a porch.

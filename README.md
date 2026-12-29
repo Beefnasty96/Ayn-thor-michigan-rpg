@@ -2095,6 +2095,7 @@ the sizes such homes are made in; 20,725 more stand on lots that the map leaves 
   conditioners, dishes, tires on the roof, carports, sheds, and yards with grills, pools, burn barrels, old washers, couches and flamingos.
 - **Inside**: living room and kitchen at one end, the best bedroom at the other and a narrow hall between them; double-wides have three bedrooms and
   two baths. Dark panels, orange carpets and linoleum in the old ones, plain walls in the new ones.
+- **The ground** around the homes is grass, also where the map calls a tightly built park pavement (`TrailerParks._green()`).
 - **At the entrance** there is a sign with the park's name and a joke, and a wall of mailboxes.
 - **Real names** where the lists have one. The others have one of 50 made up names, like Tornado Bait Estates.
 - **Least certain**: which model stands where, the homes on empty lots (a few lots may really be empty), and which park small groups of homes belong to.
