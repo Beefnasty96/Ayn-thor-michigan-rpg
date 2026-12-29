@@ -390,7 +390,7 @@ const St = preload("res://scripts/furniture_styles.gd")
 
 ## Every design there is: for homes (here), for offices, for McFatface, All-Mart, Weijer, Speedball, Clown Bitch, Taco Shell, Burger Queen, the mechanics, the weed shops, the gun stores and the pawn shops, for basements, for bunkers, malls, the police, the State Capitol, schools, hotels, fire stations and military bases.
 static func all() -> Array:
-	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureFire.DESIGNS + FurnitureMilitary.DESIGNS + FurnitureGear.DESIGNS
+	return DESIGNS + FurnitureOffice.DESIGNS + FurnitureMcFatface.DESIGNS + FurnitureAllMart.DESIGNS + FurnitureWeijer.DESIGNS + FurnitureSpeedball.DESIGNS + FurnitureClown.DESIGNS + FurnitureTaco.DESIGNS + FurnitureQueen.DESIGNS + FurnitureHospital.DESIGNS + FurnitureVulvalean.DESIGNS + FurnitureWeed.DESIGNS + FurnitureCellar.DESIGNS + FurnitureBunker.DESIGNS + FurnitureMall.DESIGNS + FurnitureGunPawn.DESIGNS + FurnitureCapitol.DESIGNS + FurnitureJustice.DESIGNS + FurnitureStadium.DESIGNS + FurnitureSchool.DESIGNS + FurnitureHotel.DESIGNS + FurnitureFire.DESIGNS + FurnitureMilitary.DESIGNS + FurnitureGear.DESIGNS + FurnitureAirport.DESIGNS
 
 
 static func _index() -> Dictionary:

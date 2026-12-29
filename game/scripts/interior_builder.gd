@@ -1166,6 +1166,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 			planner.no_stairs.append(Vulvalean.for_cars(lay, fr))
 	if plan.has("engines"):
 		planner.no_stairs.append_array(Firehouse.lanes(plan, fr))
+	elif plan.has("planes"):
+		planner.no_stairs.append_array(Airports.lanes(plan, fr))
 	if not stair.is_empty() and planner.no_stairs.any(func(o): return o.intersects(stair.room)):
 		stair = {}
 		layout = {}
@@ -1536,6 +1538,12 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 					if m.role == "fs_bay" or k == 0 and m.role.begins_with("mb_") and plan.has("engines") and m.role.trim_prefix("mb_") in Military.HALLS:
 						homes[-1]["lanes"] = Firehouse.lanes(plan, fr)
 						homes[-1]["over"] = nfl > 1
+					elif String(m.role).begins_with("ap_"):
+						homes[-1]["lanes"] = Airports.lanes(plan, fr) if k == 0 else []
+						homes[-1]["gates"] = Airports.gates(plan, fr, k)
+						homes[-1]["over"] = k < nfl - 1
+						homes[-1]["high"] = storey
+						homes[-1]["unit"] = int(m.unit)
 				if is_shop:
 					homes[-1]["vv"] = Vulvalean.brief(shop, shop.lay if units.is_empty() else units[int(m.unit)].lay, fr)
 				if is_mcf:

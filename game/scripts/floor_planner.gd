@@ -30,13 +30,14 @@ const ONE_SIDE := {"school": 14.2}
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
 const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
-	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
+	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "ap_rest", "ap_store", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
 ## The sales floor of a big store comes in pieces like these, with nothing between them.
 const ONE_HALL := ["gp_sales", "gp_hall"]
 ## Rooms joined by an opening instead of a door.
 const OPEN_ROLES := ["living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall",
 	"corridor_hospital", "hp_lobby", "hp_erwait", "hp_cafe",
-	"corridor_school", "sc_lobby", "sc_cafe"]
+	"corridor_school", "sc_lobby", "sc_cafe",
+	"ap_ticket", "ap_land", "ap_whole", "ap_claim", "ap_court", "ap_gates", "ap_waiting", "ap_security", "ap_shop", "ap_food", "ap_bar"]
 
 const OPEN_PLAN := ["house"]       ## where a wall may go that would end in a window
 
@@ -786,7 +787,7 @@ func _step_aside(walls: Array, level: int) -> bool:
 					continue
 				if not _stair.is_empty() and (_stair.flight as Rect2).grow(0.02).intersects(r):
 					continue
-				if doors.any(func(d): return (d.zone as Rect2).intersects(r)) and level == 0:
+				if doors.any(func(d): return (level == 0 or int(d.high) > 0) and (d.zone as Rect2).intersects(r)) and level >= 0:
 					continue
 				# To the room on the side the wall moves away from.
 				var to := wall_point(w, t - deep - 0.1 if high else t + deep + 0.1, -0.1 if x > p[a] else 0.1)

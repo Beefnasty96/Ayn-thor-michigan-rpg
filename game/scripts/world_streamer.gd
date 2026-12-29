@@ -511,6 +511,7 @@ func _attach(res: Dictionary) -> void:
 	for h: Dictionary in res.get("tree_houses", []):
 		TreeHouses.show(node, h)
 	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
+	AirfieldExterior.show(node, res.get("airfield", {}), assets.road_material, assets.sign_material)
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -607,7 +608,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {})}
+		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {})}
 	digs.attach(k)
 	under.attach(k)
 
@@ -729,9 +730,10 @@ func _update_interiors() -> void:
 	for key in _interiors.keys():
 		var it: Dictionary = _interiors[key]
 		var gone: bool = not keep.has(key) or not _loaded.has(it.k) or _loaded[it.k].lod != MapTileBuilder.LOD_NEAR
-		if it.node != null and not is_instance_valid(it.node):
+		var made := typeof(it.node) == TYPE_OBJECT          # (what was freed is the same as null)
+		if made and not is_instance_valid(it.node):
 			gone = true  # its tile was rebuilt
-		if gone and it.node != null:
+		if gone and made:
 			if is_instance_valid(it.node):
 				it.node.queue_free()
 			openings.undress(it.k, it.bi)
@@ -821,6 +823,9 @@ func _outdoors_near(p: Vector3) -> Dictionary:
 				if not _loaded[k].camps.is_empty():
 					var here := to_tile(k, p)
 					Campgrounds.near(out, _loaded[k].camps, k, _loaded[k].node, Vector2(here.x, here.z))
+				if not _loaded[k].airfield.is_empty():
+					var here := to_tile(k, p)
+					Campgrounds.near(out, _loaded[k].airfield, k, _loaded[k].node, Vector2(here.x, here.z))
 	return out
 
 

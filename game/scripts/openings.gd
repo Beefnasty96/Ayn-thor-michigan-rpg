@@ -319,6 +319,11 @@ static func window_at(wall: Dictionary, x: float, y: float, pad := 0.0) -> Dicti
 	var up := y - level * float(look.storey)
 	if absf(x - axis) > size.x * 0.5 + pad or up < size.y - pad or up > size.z + pad:
 		return {}
+	for l: Dictionary in (wall.plan as Dictionary).get("links", []):
+		if l.has("gate") and int(l.q) == int(wall.q) and int(l.k) == level:
+			var bays := Hospital.gate_bays(w, l)
+			if axis > bays[0] and axis < bays[1]:
+				return {}            # a way to a jet bridge took its place
 	if level == 0:
 		for d: Dictionary in InteriorBuilder.all_doors(wall.plan):
 			if int(d.q) != int(wall.q):

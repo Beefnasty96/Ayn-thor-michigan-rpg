@@ -226,7 +226,7 @@ func _show(k: Vector2i, r: Dictionary) -> void:
 ## A piece of furniture is made here the way a room full of it is (HomeFurnish.build).
 func _furnish(k: Vector2i, r: Dictionary) -> void:
 	var it: Dictionary = r.it
-	var m := GearMaker.new()
+	var m := AirportMaker.new()
 	m.sack = Ransack.again(it.made)
 	m.make(FurnitureCatalog.design(it.made.d), it.made.s, it.made.l, Transform3D.IDENTITY, it.made.r)
 	for n in m.containers.size():

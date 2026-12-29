@@ -561,6 +561,10 @@ def yards(keep, inside, polys, roads):
 
 # ------------------------------------------------------------------ all of them
 
+# These sit in the terminal of an airport, which is one of its own (tools/airports.py).
+IN_TERMINALS = ("Capital Region Airport Authority Police", "Bishop International Airport Public Safety")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", type=Path, default=Path("cache"))
@@ -570,6 +574,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     stations, prisons = justice_facts.sites(), justice_facts.prisons()
+    stations = [f for f in stations if f["name"] not in IN_TERMINALS]
     for f in stations:
         f["xy"] = f["use"][0] if f["use"] else f["xy"]
     b, r, pb, pr, pi = layers(a.cache, stations, prisons)

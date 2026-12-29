@@ -16,7 +16,7 @@ static var _lock := Mutex.new()
 static func of(name: String) -> CampKit.Model:
 	_lock.lock()
 	if not _made.has(name):
-		_made[name] = CampHuts.new().model(name)
+		_made[name] = (AirportKit.new() if name.begins_with("air_") else CampHuts.new()).model(name)
 	var m: CampKit.Model = _made[name]
 	_lock.unlock()
 	return m

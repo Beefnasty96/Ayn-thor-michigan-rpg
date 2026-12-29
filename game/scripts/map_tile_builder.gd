@@ -12,7 +12,7 @@ const NO_VEG := 128
 const RAMP_LIFT := 0.0205
 ## What chains and other big places add to their buildings: name -> how far away [its "near" part, its "fine" part] is seen. Each may have
 ## "tall" (seen from far away), "labels" (letters, see WorldStreamer._letters), "shape", and "tris" and "walls" for RoofAccess.
-const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "fire": [700.0, 90.0], "base": [1500.0, 90.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
+const FITTINGS := {"mcfatface": [900.0, 90.0], "allmart": [1500.0, 220.0], "weed": [900.0, 90.0], "gunpawn": [1200.0, 90.0], "vulvalean": [700.0, 80.0], "hospital": [700.0, 90.0], "fire": [700.0, 90.0], "base": [1500.0, 90.0], "airport": [1100.0, 120.0], "justice": [700.0, 90.0], "school": [700.0, 90.0], "hotel": [700.0, 70.0],
 	"mall": [1500.0, 220.0]}
 ## Kinds of buildings whose signs are made of more than letters.
 const REAL_SIGNS := ["mcfatface", "allmart", "weed", "gunpawn", "mechanic", Mall.KIND, Stadium.KIND]
@@ -130,6 +130,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	Mall.level(t)
 	Mall.pave(t)
 	Schools.pave(t)
+	Airfields.plan(t, lod == LOD_NEAR)
 	Campgrounds.plan(t, lod == LOD_NEAR)
 	Capitol.level(t)
 	Stadium.level(t)
@@ -148,6 +149,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 	out["water"] = _water_mesh(t, vec.get("water", []), vec.get("roads", []), lod, normals)
 	AllMart.uncover(t)
 	Hospital.uncover(t)
+	Airports.clear(t)
 	Mall.uncover(t)
 	Capitol.uncover(t)
 	GasStations.clear(t)             # first: the others keep the numbers of buildings
@@ -189,6 +191,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["signs"] = _signs(plans)
 	if lod != LOD_NEAR:
 		out["farms"] = FarmMachines.shells(t.farms, t, true)
+		out["airfield"] = AirfieldExterior.build(t, false, null, {})
 	var br := BridgeBuilder.build(t, lod == LOD_NEAR)
 	out["bridges"] = br.get("mesh")
 	out["stadium"] = StadiumExterior.build(t, occ, lod == LOD_NEAR)
@@ -226,8 +229,10 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["farms"] = FarmMachines.shells(t.farms, t, false)
 		out["school"] = SchoolExterior.build(t, plans, occ, ground)
 		yards.runs.append_array(out.school.get("runs", []))              # round their courts and diamonds
+		Airfields.enclose(t, yards)
 		out["fences"] = FenceKit.build(yards.runs, yards.gates, t)
 		out["camps"] = Campgrounds.build(t, ground, out.fences.gate_cells)
+		out["airfield"] = AirfieldExterior.build(t, true, ground, out.fences.gate_cells)
 		var trim := TrimKit.Parts.new()
 		Gutters.add(trim, t, plans, looks, occ, decks)
 		YardDecks.add(trim, t, decks)
@@ -248,6 +253,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["hotel"] = HotelExterior.build(t, plans, occ)
 		out["fire"] = FireExterior.build(t, plans, occ)
 		out["base"] = MilitaryExterior.build(t, plans, occ)
+		out["airport"] = AirportExterior.build(t, plans, occ)
 		out["mall"] = MallExterior.build(t, plans, occ)
 		out["gas"] = GasStations.plan(t, occ)
 		var fittings := []
