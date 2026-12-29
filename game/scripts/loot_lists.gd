@@ -6,12 +6,14 @@ extends HBoxContainer
 ## As in Project Zomboid each side can be one of several places: on the left what lies around and every piece of furniture, box and
 ## bag within reach, on the right what the player carries and each bag among it. LT goes to the next place of the side one is on.
 ## R3 puts the picked thing on: a pack on the back, a long weapon across the back, a small one on the belt (Carry.put_on()), or takes
-## it off again. What is worn is at the top of what they carry.
+## it off again. A lamp it switches on, a tent, a cot or a sleeping bag goes into the arms to be set up (Gear). What is worn is at the top of what they carry. With food it opens, eats or drinks it (Eater).
 
 signal moved                         ## something changed hands
 signal refused(why: String)
 signal placing(it: Dictionary)       ## the player wants to put this down: it is on them now
+signal setting(it: Dictionary)       ## ... or set this up: a tent, a sleeping bag
 signal turned                        ## another place is shown
+signal looked                        ## the lists were drawn anew: about() and hints() may say something else
 
 const ROWS := 8                      ## lines to see at once
 const PLAIN := Color(0.93, 0.91, 0.86)
@@ -83,10 +85,26 @@ func set_rows(n: int) -> void:
 		(_cols[k][1] as Control).custom_minimum_size.y = rows * 46
 
 
-## What to press for what.
-static func hint(pad: bool) -> String:
-	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   Put on, take off" if pad
-		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   Put on, take off")
+## What to press for what. With food picked R3 is for that.
+func hint(pad: bool) -> String:
+	var g := picked()
+	var food := "" if g.is_empty() or g.all.is_empty() else Foods.verb(g.all[-1])
+	if food == "" and not g.is_empty() and not g.all.is_empty():
+		food = Gear.does(g.all[-1])
+	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   %s" if pad
+		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   %s") % (food if food != "" else "Put on, take off")
+
+
+## A line about the picked thing: of food its calories, how fresh it is, what it needs, of a pot what it is for, of gear what it is good for.
+func about() -> String:
+	var g := picked()
+	if not g.is_empty() and not g.all.is_empty() and Cooking.is_pot(g.all[-1].id):
+		return ItemKinds.about_pot(g.all[-1].id) + ("  In it: %s." % Cooking.says(g.all[-1]) if not Cooking.empty(g.all[-1]) else "")
+	if not g.is_empty() and not g.all.is_empty() and ItemKinds.ABOUT.has(g.all[-1].id):
+		return "%s: %s" % [Items.title(g.all[-1]), ItemKinds.ABOUT[g.all[-1].id]]
+	if not g.is_empty() and not g.all.is_empty() and not Foods.edible(g.all[-1]):
+		return Gear.about(g.all[-1])
+	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""
 
 
 ## One place on the left: a trunk, a single piece of furniture.
@@ -143,7 +161,7 @@ func _places() -> void:
 	# The bags somebody carries are on both sides: to put into them what is around, and what is in the hands.
 	var right: Array = [ItemPlace.hands(stash)]
 	for it: Dictionary in carry.list:
-		if Items.cap(it.id) > 0.0:
+		if Items.opens(it):
 			right.append(ItemPlace.in_bag(stash, it))
 			left.append(ItemPlace.in_bag(stash, it))
 	spots = [left, right]
@@ -235,6 +253,7 @@ func paint() -> void:
 		var from := _from(k)
 		for i in range(from, mini(from + rows, list.size())):
 			_row(box, list[i].title, list[i].note, k == side and i == at[k], FAINT if list[i].all.is_empty() else PLAIN)
+	looked.emit()
 
 
 ## The names of the places of a side in a row, the one that is shown marked: as many as there is room for, those around it.
@@ -447,6 +466,18 @@ func wear() -> void:
 	if _nothing(g):
 		return
 	var it: Dictionary = g.all[-1]
+	if carry.eater != null and Foods.edible(it):
+		_eat(it)
+		return
+	if Gear.lights(it.id):
+		var no := Gear.switch(it)
+		if no != "":
+			refused.emit(no)
+		_after()
+		return
+	if Gear.sets_up(it.id):
+		_set_up(it)
+		return
 	if _spot(side).kind == ItemPlace.CARRY and it.has("on"):
 		carry.take_off(it)
 		_after()
@@ -455,13 +486,57 @@ func wear() -> void:
 		refused.emit(carry.no_place(it.id))
 		return
 	if _spot(side).kind != ItemPlace.CARRY:
-		it = _pass(it, spots[1][0])
+		# (What is too heavy to carry with the rest can still be set up where it lies.)
+		it = _pass(it, spots[1][0]) if carry.room_for(it) else _spot(side).give(it)
 		if it.is_empty():
 			return
 	var why := carry.put_on(it)
 	if why != "":
 		refused.emit(why)
 	_after()
+
+
+## A packed tent, a rolled up bag: into the arms with it, to be set up in the room or on the ground. It has to be carried first.
+func _set_up(it: Dictionary) -> void:
+	if _spot(side).kind != ItemPlace.CARRY:
+		# (What is too heavy to carry with the rest can still be set up where it lies.)
+		it = _pass(it, spots[1][0]) if carry.room_for(it) else _spot(side).give(it)
+		if it.is_empty():
+			return
+	_after()
+	setting.emit(it)
+
+
+## A portion of the picked food. What only lies around is taken into the hands first; out of a cupboard or a bag one can eat.
+func _eat(it: Dictionary) -> void:
+	var from := _spot(side)
+	var why := Foods.why_not(it)
+	if why == "" and from.kind == ItemPlace.AROUND:
+		if Foods.shut(it) and Foods.opener(carry.every()).is_empty():
+			refused.emit("You need a can opener or a knife to open it.")
+			return
+		it = _pass(it, spots[1][0])
+		if it.is_empty():
+			return
+		from = spots[1][0]
+		_after()
+		_pick(it)
+	if why == "":
+		why = carry.eater.use(it, from, self)
+	if why != "":
+		refused.emit(why)
+
+
+## Marks a thing the player carries.
+func _pick(it: Dictionary) -> void:
+	on[1] = 0
+	paint()
+	for q in _groups[1].size():
+		if (_groups[1][q].all as Array).any(func(o): return is_same(o, it)):
+			side = 1
+			at[1] = q
+			paint()
+			return
 
 
 ## One thing to the place on the other side. (A handful that is one thing, like spare parts, goes as one.) Returns it as it is

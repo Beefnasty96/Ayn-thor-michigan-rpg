@@ -25,6 +25,8 @@ var endless := false                 ## (other automated tests)
 var winded := false                  ## no sprinting until some of it is back
 var skills: Skills
 var health: BodyHealth
+var food := Nourishment.new()        ## hunger and weight
+var spent := 0.0                     ## points used up since Survivor last looked: they cost calories
 var _wait := 0.0
 
 
@@ -39,6 +41,7 @@ func spend(much: float) -> void:
 		return
 	var was := step()
 	left = maxf(left - much * cost(), 0.0)
+	spent += much
 	_wait = WAIT
 	if left < 25.0:
 		winded = true
@@ -46,10 +49,10 @@ func spend(much: float) -> void:
 		changed_step.emit(step())
 
 
-## How much an effort costs against somebody of fitness 5.
+## How much an effort costs against somebody of fitness 5 and healthy weight.
 func cost() -> float:
 	var f := skills.level("fitness")
-	return 1.5 - 0.1 * f if f <= 5 else 1.0 - 0.08 * (f - 5)
+	return (1.5 - 0.1 * f if f <= 5 else 1.0 - 0.08 * (f - 5)) * food.puffs()
 
 
 ## Lets it come back: `rate` points a second for somebody of fitness 5.
@@ -60,8 +63,8 @@ func rest(rate: float, seconds: float) -> void:
 	var f := skills.level("fitness")
 	rate *= 0.6 + 0.08 * f if f <= 5 else 1.0 + 0.1 * (f - 5)
 	rate *= [1.0, 0.8, 0.55, 0.3, 0.0][burden()]
-	# Broken ribs and illness take the breath away.
-	rate *= (0.4 + 0.6 * health.use_of("chest")) * [1.0, 0.9, 0.7, 0.5, 0.3][health.sickness()]
+	# Broken ribs, illness and hunger take the breath away.
+	rate *= (0.4 + 0.6 * health.use_of("chest")) * [1.0, 0.9, 0.7, 0.5, 0.3][health.sickness()] * food.breath()
 	var was := step()
 	left = minf(left + rate * seconds, 100.0)
 	if left > 40.0:
@@ -85,7 +88,7 @@ func carried() -> float:
 
 ## Pounds that can be carried without trouble.
 func carry_limit() -> float:
-	return CARRY[skills.level("strength")]
+	return CARRY[skills.level("strength")] * food.strong()
 
 
 ## 0 fine to 4 extremely heavy.

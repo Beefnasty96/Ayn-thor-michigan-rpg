@@ -350,7 +350,7 @@ func _breakfast() -> void:
 	_hang("ho_signbreakfast", 1, false)
 	_add_all([["mf_fountain", 0.4 if b >= 0 else 1.0], ["bigbin", 1.0], ["mf_highchair", 0.0]])
 	_tables("ho_table", "chair" if _hosp % 2 else "stackchair", clampi(int(s.area / 5.5), 1, 14), 0.55)
-	_hang("tvwall" if rng.randf() < 0.6 else "picture", 1)
+	_hang("wallscreen" if rng.randf() < 0.6 else "picture", 1)
 	_add("oplant", 0.8, "corner")
 	_hang("picture", 2)
 	_hang("wallclock", 1, false)
@@ -396,7 +396,7 @@ func _bar_room() -> void:
 	_add("mf_games", 0.5)
 	_add("osofa", 0.4, "any", [], {}, 0.8)
 	_add("oplant", 0.6, "corner")
-	_hang("tvwall", 1)
+	_hang("wallscreen", 1)
 	_hang("picture", 3)
 
 
@@ -426,7 +426,7 @@ func _fitness() -> void:
 	_add("sc_benchpress", 0.8 if s.area > 20.0 else 0.0, "any", [], {}, 0.5)
 	_add_all([["hp_ballrack", 0.7], ["ocooler", 1.0], ["hp_linencart", 0.4], ["bigbin", 0.6]])
 	_hang("mf_mirror", clampi(int(s.area / 10.0), 1, 4), false)
-	_hang("tvwall", 1)
+	_hang("wallscreen", 1)
 	_hang("wallclock", 1, false)
 
 
@@ -544,7 +544,7 @@ func _casino() -> void:
 	if s.area > 150.0:
 		var n := _add("ho_bar", 1.0, "middle", [], {}, 1.0)
 		if n >= 0:
-			_hang("tvwall", 2)
+			_hang("wallscreen", 2)
 	_hang("ho_signcasino", clampi(int(s.area / 120.0), 1, 5), false)
 	var a := 0 if s.box.size.x >= s.box.size.y else 1
 	var cards := _choose("ho_cards")

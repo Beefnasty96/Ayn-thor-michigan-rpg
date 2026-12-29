@@ -18,28 +18,50 @@ static func of(it: Dictionary) -> Dictionary:
 	if _kept.size() >= KEEP:
 		_kept.clear()
 	var long: bool = Items.info(it.id).get("lay", false)
-	if it.id in ["pistol", "fire_axe", "shovel", "pry_bar"]:
-		var arm := _weapon(it.id)
+	if it.id in ["fire_axe", "shovel", "pry_bar"] or Guns.known(it.id) and not Guns.is_ammo(it.id):
+		var arm := _weapon(it.id) if not Guns.known(it.id) or it.id in ["pistol", "mag_1911"] else _of_guns(it)
 		var turn := _settle((arm[0] as Mesh).get_aabb(), true)
 		_kept[key] = {"mesh": arm[0], "mat": arm[1], "turn": turn, "box": turn * (arm[0] as Mesh).get_aabb(), "buf": null}
 		return _kept[key]
 	if it.has("made"):
 		_kept[key] = _whole(it.made)
 		return _kept[key]
-	var buf := _again(it.of, it.id) if it.has("of") else FurnitureKit.Buf.new()
+	var buf := _again(it.of, it.id) if it.has("of") and not (Cooking.is_pot(it.id) and not Cooking.empty(it)) else FurnitureKit.Buf.new()
 	if buf.idx.is_empty():
 		buf = ItemMaker.model(it)
 	var turn := _settle(_box(buf.v), long)
+	if it.has("up"):
+		turn.origin = Vector3(0, turn.origin.y, 0)      # a stove stays where it is, whatever gas is put on beside it
 	buf.v = turn * buf.v
 	for q in buf.n.size():
 		buf.n[q] = turn.basis * buf.n[q]
-	_kept[key] = {"mesh": buf.mesh(), "box": _box(buf.v), "buf": buf, "mat": null, "turn": Transform3D.IDENTITY}
+	if Foods.has(it.id) and Foods.stage(it) == 2:
+		_rot(buf)
+	_kept[key] = {"mesh": buf.mesh(), "box": _box(buf.v), "buf": buf, "mat": null, "turn": Transform3D.IDENTITY, "moved": turn}
+	if Cooking.is_pot(it.id):
+		_kept[key]["mid"] = _bottom(buf.v)
 	return _kept[key]
+
+
+## The middle of the bottom of a pot, without its handle: from there it stands on a burner.
+static func _bottom(v: PackedVector3Array) -> Vector3:
+	var low: Array = Array(v).filter(func(p): return p.y < 0.012)
+	return Vector3.ZERO if low.is_empty() else _box(PackedVector3Array(low)).get_center() * Vector3(1, 0, 1)
+
+
+## Rotten food is brown. (Pictures of the second page are told by their tint: those stay.)
+static func _rot(buf: FurnitureKit.Buf) -> void:
+	for q in buf.c.size():
+		var c := buf.c[q]
+		if c.r > 0.99 and c.g < 0.01 and c.b > 0.99:
+			continue
+		var grey := c.get_luminance()
+		buf.c[q] = Color(lerpf(c.r, 0.10 + grey * 0.42, 0.72), lerpf(c.g, 0.08 + grey * 0.32, 0.72), lerpf(c.b, 0.05 + grey * 0.18, 0.72), c.a)
 
 
 ## A whole piece of furniture. "turn" brings the left back corner of its foot, from where it is made, to its place.
 static func _whole(m: Dictionary) -> Dictionary:
-	var maker := HotelMaker.new()
+	var maker := StorageMaker.new()
 	maker.sack = Ransack.again(m)
 	maker.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	var b := maker.main
@@ -103,11 +125,20 @@ static func _weapon(id: String) -> Array:
 					st.append_from(g.mesh, q, to)
 			scene.free()
 			return [st.commit(), PistolModel.material(false)]
+		"mag_1911":
+			return [PistolModel.piece("magazine"), PistolModel.material(false)]
 		"fire_axe":
 			return [_only(preload("res://weapons/fire_axe.glb")), PlayerAxe.material(false)]
 		"shovel":
 			return [_only(preload("res://weapons/shovel.glb")), PlayerShovel.paint_of(false)]
 	return [_only(preload("res://weapons/pry_bar.glb")), PlayerPryBar.paint_of(false)]
+
+
+## A gun with all that is on it, a magazine or a part.
+static func _of_guns(it: Dictionary) -> Array:
+	if Guns.is_gun(it.id):
+		return [GunModel.whole(it), GunModel.material(false, int(it.get("paint", 0)))]
+	return [GunModel.single(it.id), GunModel.material(false)]
 
 
 static func _only(from: PackedScene) -> Mesh:
@@ -120,9 +151,27 @@ static func _only(from: PackedScene) -> Mesh:
 static func key_of(it: Dictionary) -> String:
 	if it.has("made"):
 		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
-	if it.has("of"):
-		return "%s %d" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n])]
-	return "%s %s %s" % [it.id, it.get("v", 0), it.get("class", 0)]
+	# Food changes: it is opened, it gets less, it rots. Lamps go on.
+	var state := "" if Gear.light(it).is_empty() else " on"
+	if it.has("dish"):
+		return "dish %s %d%d" % [it.id, int(it.has("burnt")), int(Foods.stage(it) == 2)]
+	if Cooking.is_pot(it.id) and not Cooking.empty(it):
+		state = " with"
+		for f: Dictionary in Cooking.food_in(it):
+			state += " %s%d%d" % [f.id, int(Cooking.shade(f) * 4.0), int(f.has("burnt"))]
+		state += " %d %d" % [int(Items.weight_of(Cooking.food_in(it)) / Items.cap(it.id) * 10.0), int(float(Items.liquid(it).oz) / float(ItemKinds.VESSELS[it.id][0]) * 12.0) if ItemKinds.VESSELS.has(it.id) else 0]
+	elif it.has("heat"):
+		# Stoves are set up, and there is a bottle of gas on them; a fire has more or less wood.
+		state = " %s %s %d %s" % ["up" if it.has("up") else "", (it.heat.get("tank", {}) as Dictionary).get("id", ""), ceili(float(it.heat.get("wood", 0.0)) / Cooking.WOOD_LASTS * 2.0), it.heat.get("burnt", false)]
+	if Foods.has(it.id):
+		state = " rotten" if Foods.stage(it) == 2 else ""
+		if it.has("open") or it.id == "bananas":
+			state += " open %d" % Foods.portions(it)
+	if it.has("of") and not state.begins_with(" with"):
+		return "%s %d%s" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n]), state]
+	if Guns.is_gun(it.id):
+		return "%s %d" % [it.id, hash([it.get("parts"), (it.get("mag", {}) as Dictionary).get("id", ""), it.get("paint", 0)])]
+	return "%s %s %s%s" % [it.id, it.get("v", 0), it.get("class", 0), state]
 
 
 ## A thing as it was made with the furniture; empty if the furniture is made differently now.

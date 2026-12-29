@@ -107,6 +107,8 @@ func _tiles_come_and_go() -> void:
 			ids.append(item.id)
 			if not records.has(item.id):
 				_add(item.id, item.kind, item.look, item.how, item.get("home", ""), world_of(k, item.at), item.yaw)
+				if item.has("floor"):
+					records[item.id]["floor"] = item.floor           # it stands in a building
 		_tiles[k] = ids
 	# Those whose ground wasn't there yet: again from time to time.
 	_again -= 1
@@ -201,6 +203,10 @@ func _pose_some() -> void:
 
 ## False if the ground isn't there (yet), or the place is no good.
 func _stand(r: Dictionary) -> bool:
+	if r.has("floor") and not (r.state != null and r.state.touched):
+		r.basis = Basis(Vector3.UP, r.yaw)
+		r.y = float(r.floor)
+		return true
 	var s := CarCatalog.shape(r.kind)
 	var f := Vector2(-sin(r.yaw), cos(r.yaw))
 	var side := Vector2(f.y, -f.x)
@@ -209,12 +215,17 @@ func _stand(r: Dictionary) -> bool:
 	var rear := front - float(s.base)
 	var h := PackedFloat32Array()
 	for q: Vector2 in [Vector2(-half, front), Vector2(half, front), Vector2(-half, rear), Vector2(half, rear)]:
+		if r.has("floor"):
+			h.append(r.floor)
+			continue
 		var g := world.surface_at(r.w + side * q.x + f * q.y, INF)
 		if g.is_empty():
 			return false
+		if not is_nan(r.get("floor", NAN)):
+			g = [r.floor]                        # in the showroom of a dealer
 		h.append(float(g[0]))
 	var wet := world.water_at(r.w)
-	if not wet.is_empty() and float(wet[0]) > minf(minf(h[0], h[1]), minf(h[2], h[3])) + 0.15 and not (r.state != null and r.state.touched):
+	if not wet.is_empty() and not r.has("floor") and float(wet[0]) > minf(minf(h[0], h[1]), minf(h[2], h[3])) + 0.15 and not (r.state != null and r.state.touched):
 		_remove(r.id)
 		return false
 	var fwd := Vector3(f.x, 0, -f.y) * float(s.base) + Vector3.UP * ((h[0] + h[1] - h[2] - h[3]) * 0.5)
@@ -469,14 +480,21 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 	var out := []
 	s.touched = true
 	r.erase("shown")
-	if sh.has("cargo") and from_front > float(sh.get("cab", sh.cargo.from)):
+	var room: Dictionary = sh.get("cargo", sh.get("rig", {}))
+	if sh.has("camper") and (p.y > float(sh.camper.sole) or from_front > float(sh.camper.from)) and p.y > float(sh.camper.foot):
+		var g: Rect2 = sh.camper.gate
+		if p.x > float(sh.wide) * 0.5 - 0.2 and g.has_point(Vector2(from_front, p.y)):
+			s.hurt("trunk", 3.0 * hard)
+		_struck(r, out, at, way)
+		return
+	if not room.is_empty() and from_front > float(sh.get("cab", room.from)):
 		# The walls of the back take it, or what is under and behind them.
 		if from_front > float(sh.long) - 0.15:
-			if p.y < float(sh.cargo.floor) + 0.55 and absf(p.x) > float(sh.wide) * 0.5 - 0.36:
+			if p.y < float(room.floor) + (0.55 if sh.has("cargo") else 1.7) and absf(p.x) > float(sh.wide) * 0.5 - 0.36:
 				out = s.hurt("tail_" + side, 100.0)
 			else:
 				s.hurt("trunk", 3.0 * hard)
-		elif p.y < float(sh.cargo.floor) - 0.1:
+		elif p.y < float(room.floor) - 0.1:
 			if Vector2(from_front - float(sh.axle) - float(sh.base), p.y - float(sh.r)).length() < float(sh.r):
 				out = s.hurt("tire_r" + side, 100.0 * hard)
 			else:

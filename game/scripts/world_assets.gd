@@ -94,6 +94,12 @@ func _init() -> void:
 	FenceKit.meshes()
 	RoofKit.meshes()
 	TrimKit.meshes()
+	BoardwalkKit.prepare()
+	_boulder = ShaderMaterial.new()
+	_boulder.shader = load("res://shaders/boulder.gdshader")
+	_boulder.set_shader_parameter("ground_color", preload("res://textures/ground.jpg"))
+	_boulder.set_shader_parameter("detail_noise", detail)
+	Wilds.prepare()
 	YardKit.meshes()
 	Woods.prepare()
 	shared = {
@@ -115,6 +121,7 @@ static var _net: ShaderMaterial
 static var _mcfatface: ShaderMaterial
 static var _loose: ShaderMaterial
 static var _camp: ShaderMaterial
+static var _boulder: ShaderMaterial
 static var _camp_room: ShaderMaterial
 static var _capitol: Array[ShaderMaterial] = []
 static var _roofed: ShaderMaterial
@@ -155,6 +162,10 @@ static func camp_material() -> ShaderMaterial:
 		_camp.shader = Shader.new()
 		_camp.shader.code = mcfatface_material().shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define ONE_SIDED")
 	return _camp
+
+
+static func boulder_material() -> ShaderMaterial:
+	return _boulder
 
 
 ## And for the inside of campers, tents and cabins.

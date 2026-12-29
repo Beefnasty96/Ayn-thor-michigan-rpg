@@ -15,6 +15,7 @@ const OPENS := [Facade.HOUSE, Facade.SHUTTERS, Facade.PUNCHED, Facade.APARTMENT]
 ## Of a hundred doors, how many are locked. Never one of a building you couldn't get into another way.
 const LOCKED := {"house": 75, "garage": 75, "shed": 75, "hospital": 20, "capitol": 20, "police": 35}
 const LOCKED_ELSE := 60
+const LOCKED_GARAGE := 50            ## the doors for cars of garages, halls and fire stations
 const LATCHED := 55                  ## of a hundred windows that open, how many are latched on the inside
 const WIDE := 1024                   ## pixels of the texture: bays counted per building
 const SLOTS := 16                    ## buildings in it, as in the shaders
@@ -70,8 +71,13 @@ func _door(key: String, n: int) -> Dictionary:
 	var doors: Dictionary = _of(key).doors
 	if not doors.has(n):
 		var kind: String = _plan(key).get("kind", "")
-		var up: bool = is_bay(key, n) and InteriorBuilder.all_doors(_plan(key))[n].get("up", false)         # nobody closed it
-		doors[n] = {"open": up, "tried": false, "locked": not up and _chance([key, n, "lock"]) < int(LOCKED.get(kind, LOCKED_ELSE))}
+		var leaf := _leaf(key, n)
+		var up: bool = leaf.has("bay") and leaf.get("up", false)         # nobody closed it
+		var share: int = LOCKED_GARAGE if leaf.has("rolls") else int(LOCKED.get(kind, LOCKED_ELSE))
+		var locked: bool = not up and _chance([key, n, "lock"]) < share
+		if kind == SelfStorage.KIND and leaf.has("bay"):
+			locked = leaf.has("bolted")             # (padlocks are seals, see is_sealed())
+		doors[n] = {"open": up, "tried": false, "locked": locked}
 	return doors[n]
 
 
@@ -80,9 +86,14 @@ func _plan(key: String) -> Dictionary:
 	return world.door_of(it.k, it.bi) if not it.is_empty() and world.is_loaded(it.k) else {}
 
 
+func _leaf(key: String, n: int) -> Dictionary:
+	var doors := InteriorBuilder.leaves(_plan(key))
+	return doors[n] if n < doors.size() else {}
+
+
 ## Is it a door for cars, that rolls up?
 func is_bay(key: String, n: int) -> bool:
-	var doors := InteriorBuilder.all_doors(_plan(key))
+	var doors := InteriorBuilder.leaves(_plan(key))
 	return n < doors.size() and doors[n].has("bay")
 
 
@@ -112,7 +123,7 @@ func try_door(key: String, n: int, inside: bool) -> bool:
 		if not inside:
 			return false
 		unseal(key, n)
-	if d.locked and not inside and way_in(key, n):
+	if d.locked and not inside and (way_in(key, n) or _leaf(key, n).has("bolted")):
 		return false
 	d.locked = false
 	set_door(key, n, true)
@@ -128,14 +139,25 @@ func is_store_sealed(key: String) -> bool:
 
 
 func is_sealed(key: String, n: int) -> bool:
-	return int(pried.get("%s:%d" % [key, n], 0)) < PRYING and is_store_sealed(key)
+	var done := int(pried.get("%s:%d" % [key, n], 0))
+	return done < PRYING and is_store_sealed(key) or done < SelfStorage.STEPS and has_padlock(key, n)
+
+
+## The padlock on a storage unit. It is there until somebody pries it off.
+func has_padlock(key: String, n: int) -> bool:
+	return _leaf(key, n).has("padlock")
+
+
+## How many steps with the pry bar it takes to get in there.
+func steps(key: String, n: int) -> int:
+	return SelfStorage.STEPS if has_padlock(key, n) else PRYING
 
 
 ## One step of prying. True when that was the last one.
 func pry(key: String, n: int) -> bool:
 	var id := "%s:%d" % [key, n]
 	pried[id] = int(pried.get(id, 0)) + 1
-	if int(pried[id]) < PRYING:
+	if int(pried[id]) < steps(key, n):
 		return false
 	unseal(key, n)
 	return true
@@ -146,6 +168,7 @@ func unseal(key: String, n: int) -> void:
 	pried["%s:%d" % [key, n]] = PRYING
 	_door(key, n).locked = false
 	turns += 1
+	StorageExterior.drop_padlock(world._interiors.get(key, {}), n)
 	if not [key, n] in _swinging:
 		_swinging.append([key, n])
 
@@ -185,7 +208,7 @@ func _solid(it: Dictionary, n: int, on: bool) -> void:
 ## Is somebody or something standing in the doorway?
 func doorway_taken(key: String, n: int) -> bool:
 	var it: Dictionary = world._interiors[key]
-	var d: Dictionary = InteriorBuilder.all_doors(_plan(key))[n]
+	var d: Dictionary = InteriorBuilder.leaves(_plan(key))[n]
 	var q := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(InteriorBuilder.door_w(d) - 0.06, 1.8, 0.12)
@@ -208,7 +231,7 @@ func dress(key: String, it: Dictionary) -> void:
 	it["shutters"] = {}
 	var closed := is_store_sealed(key)
 	BreakIns.leave(self, key, it, world.door_of(it.k, it.bi), _of(key))
-	var doors := InteriorBuilder.all_doors(world.door_of(it.k, it.bi))
+	var doors := InteriorBuilder.leaves(world.door_of(it.k, it.bi))
 	for n in doors.size():
 		var d: Dictionary = doors[n]
 		var cs := CollisionShape3D.new()
@@ -227,6 +250,8 @@ func dress(key: String, it: Dictionary) -> void:
 			it.shutters[n] = BreakIns.shutter(d, not is_sealed(key, n))
 			it.node.add_child(it.shutters[n])
 	it.node.add_child(body)
+	if world.door_of(it.k, it.bi).get("kind", "") == SelfStorage.KIND:
+		StorageExterior.hang_padlocks(it, doors, func(n: int) -> bool: return is_sealed(key, n))
 	_dirty = true
 
 
@@ -234,7 +259,7 @@ func dress(key: String, it: Dictionary) -> void:
 func undress(k: Vector2i, bi: int) -> void:
 	if not world.is_loaded(k):
 		return
-	for d: Dictionary in InteriorBuilder.all_doors(world.door_of(k, bi)):
+	for d: Dictionary in InteriorBuilder.leaves(world.door_of(k, bi)):
 		if d.has("mm") and d.open != 0.0:
 			d.open = 0.0
 			InteriorBuilder.swing(d, 0.0)
@@ -248,7 +273,7 @@ func animate(delta: float) -> void:
 		if plan.is_empty() or world._interiors[key].node == null:
 			_swinging.remove_at(i)
 			continue
-		var d: Dictionary = InteriorBuilder.all_doors(plan)[n]
+		var d: Dictionary = InteriorBuilder.leaves(plan)[n]
 		var want := 1.0 if is_open(key, n) else 0.0
 		d.open = move_toward(d.open, want, delta * (2.8 if not d.has("bay") else 0.7))
 		InteriorBuilder.swing(d, smoothstep(0.0, 1.0, d.open))
@@ -319,6 +344,11 @@ static func window_at(wall: Dictionary, x: float, y: float, pad := 0.0) -> Dicti
 	var up := y - level * float(look.storey)
 	if absf(x - axis) > size.x * 0.5 + pad or up < size.y - pad or up > size.z + pad:
 		return {}
+	for l: Dictionary in (wall.plan as Dictionary).get("links", []):
+		if l.has("gate") and int(l.q) == int(wall.q) and int(l.k) == level:
+			var bays := Hospital.gate_bays(w, l)
+			if axis > bays[0] and axis < bays[1]:
+				return {}            # a way to a jet bridge took its place
 	if level == 0:
 		for d: Dictionary in InteriorBuilder.all_doors(wall.plan):
 			if int(d.q) != int(wall.q):
@@ -436,9 +466,11 @@ func find(eye: Vector3, dir: Vector3, reach: float, skip: Array[RID]) -> Diction
 		var plan := world.door_of(it.k, it.bi)
 		if WorldStreamer._rect_dist(plan.bb, Vector2(from.x, from.z)) > reach:
 			continue
-		var doors := InteriorBuilder.all_doors(plan)
+		var doors := InteriorBuilder.leaves(plan)
 		for n in doors.size():
 			var d: Dictionary = doors[n]
+			if Vector2(from.x, from.z).distance_to(d.c) > reach + InteriorBuilder.door_w(d) + 0.3:
+				continue
 			var side: float = (Vector2(from.x, from.z) - Vector2(d.c)).dot(d.in)
 			for open: float in ([0.0, 1.0] if is_open(key, n) else [0.0]):
 				var leaf := InteriorBuilder.door_box(d, open)
@@ -551,8 +583,12 @@ func _landing(w: Dictionary, middle: Vector3, way: Vector3, inward: bool, skip: 
 	return second
 
 
-## Could somebody standing outside get in through some window, to the rooms behind door n? A door is only locked if so.
+## Could somebody standing outside get in another way, to the rooms behind door n? A door is only locked if so: through some
+## window, or for a door for cars through the door for people, which has to let them in if no window does.
 func way_in(key: String, n: int) -> bool:
+	var plan := _plan(key)
+	if is_bay(key, n) and (plan.get("units", []) as Array).is_empty() and InteriorBuilder.all_doors(plan).any(func(d): return not d.has("bay")):
+		return true
 	return not entry_window(key, n).is_empty()
 
 
@@ -567,7 +603,7 @@ func entry_window(key: String, n: int) -> Dictionary:
 		if int(plan.units[u].door) == n:
 			unit = u
 	var walls := _walls(key)
-	var door: Vector2 = InteriorBuilder.all_doors(plan)[n].c
+	var door: Vector2 = InteriorBuilder.leaves(plan)[n].c
 	var list: Array = it.get("windows", []).filter(func(e): return unit < 0 or int(e.unit) == unit)
 	list.sort_custom(func(a, b): return door.distance_squared_to(a.c) < door.distance_squared_to(b.c))
 	for e: Dictionary in list:

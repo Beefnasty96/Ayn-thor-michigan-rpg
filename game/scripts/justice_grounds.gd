@@ -23,7 +23,9 @@ static func near(k: Vector2i) -> Array:
 static func enclose(t: Dictionary, yards: Dictionary) -> void:
 	var tile := Rect2(0, 0, TILE, TILE)
 	var lines := []                  # all of them, in this tile
-	for h: Dictionary in near(Vector2i(t.i, t.j)):
+	for h: Dictionary in near(Vector2i(t.i, t.j)) + Military.grounds(Vector2i(t.i, t.j)):
+		if not h.has("fence"):
+			continue
 		var gates := []              # [middle, way along the fence, width]
 		var holes := []
 		var behind := []             # the same for a second fence: it has no gates, the way through goes on
@@ -84,14 +86,21 @@ static func _run(yards: Dictionary, h: Dictionary, line: PackedVector2Array, hol
 	for part: PackedVector2Array in YardFences._open(line, holes):
 		for piece: PackedVector2Array in Geometry2D.intersect_polyline_with_polygon(part, tile):
 			if piece.size() > 1:
-				yards.runs.append({"kind": FenceKit.RAMPART if wall else FenceKit.RAZOR, "high": WALL_HIGH if wall else HIGH, "tint": wall_tint(h) if wall else wire(h), "pts": piece})
+				yards.runs.append({"kind": FenceKit.RAMPART if wall else FenceKit.RAZOR, "high": high(h, wall), "tint": wall_tint(h) if wall else wire(h), "pts": piece})
+
+
+## (Nobody tries to get out of an air base.)
+static func high(h: Dictionary, wall: bool) -> float:
+	return 2.7 if h.set == Military.SET else WALL_HIGH if wall else HIGH
 
 
 static func wire(h: Dictionary) -> Color:
-	return OLD_WIRE if int(h.c) == 1 else WIRE
+	return OLD_WIRE if int(h.get("c", 0)) == 1 else WIRE
 
 
 static func wall_tint(h: Dictionary) -> Color:
+	if h.set == Military.SET:
+		return Color(0.62, 0.60, 0.54, Surfaces.CONCRETE_PANEL / 255.0)
 	var look: Array = Justice.LOOKS.get(h.l[0], Justice.LOOKS.tan)[0]
 	var old := Justice.is_old(h)
 	return Color((look[1] as Color).lightened(0.05) if old else Color(0.66, 0.64, 0.59), (int(look[0]) if old else Surfaces.CONCRETE_PANEL) / 255.0)
@@ -102,7 +111,7 @@ static func _gate(yards: Dictionary, h: Dictionary, n: int, at: Vector2, e: Vect
 	var leaves := [[at - e * (wide * 0.5 - 0.04), at - e * 0.03, 1], [at + e * (wide * 0.5 - 0.04), at + e * 0.03, -1]] if wide > 2.0 else \
 		[[at - e * (wide * 0.5 - 0.04), at + e * (wide * 0.5 - 0.04), 1]]
 	for k in leaves.size():
-		yards.gates.append({"kind": FenceKit.RAZOR, "high": HIGH - 0.25, "tint": wire(h), "a": leaves[k][0], "b": leaves[k][1], "side": leaves[k][2],
+		yards.gates.append({"kind": FenceKit.RAZOR, "high": high(h, false) - 0.25, "tint": wire(h), "a": leaves[k][0], "b": leaves[k][1], "side": leaves[k][2],
 			"id": hash([h.key, n, k, "gate"])})
 
 

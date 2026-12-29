@@ -46,6 +46,8 @@ signal said(what: String)            ## something to tell the player
 var skills := Skills.new()           ## how well they do things, player.skills.level("axe")
 var health := BodyHealth.new()       ## each limb and its wounds
 var stamina := Stamina.new(skills, health)       ## breath, and what they carry
+var food: Nourishment:               ## what they ate, and how heavy they are
+	get: return stamina.food
 var able := Abilities.new(skills, health, stamina)       ## what all that lets them do now
 var sprinting := false
 var hands_off := false               ## a menu is open while riding: nobody steers
@@ -61,15 +63,18 @@ var _water_timer := 0.0
 var _water_level := -INF
 var _current := Vector3.ZERO
 var gun: PlayerGun
+var carry: Carry                     ## what they have on them
 var axe: PlayerAxe
 var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
 var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
-var _belt := {"pistol": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
+var armor := func(_part: String) -> float: return 0.0      ## what a vest over the clothes stops: see Carry.armor()
+var _belt := {"gun": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
-var sneaking := false                ## crouched: harder to see and not to be heard
+var sneaking := false                ## crouched: harder to see and to be heard
+var _weapon_held := -1.0             ## ... and D-pad right
 var _view_held := -1.0               ## seconds R3 has been down, or -1
 var stoop := 0.0                     ## how much lower the head is than when standing up
 var _low_for := 0                     ## physics steps under something low
@@ -88,6 +93,7 @@ var _lift := 0.0                     ## what we stand on is drawn this much abov
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 var _softly := false                 ## out of the fly mode: the first landing doesn't hurt
 var _paces := 0.0                    ## walked, for the limp
+var footing: Footing                 ## what they walk on and how loud that is
 var _limp := 0.0                     ## how much lower the head is on the bad leg
 
 const EYE := Vector3(0, 1.65, 0)
@@ -130,6 +136,7 @@ func _ready() -> void:
 	lamp.visible = false
 	camera.add_child(lamp)
 	set_body(Character.PEOPLE[0])
+	footing = Footing.new(self)
 	floor_snap_length = 0.6
 	collision_mask = 1 | FenceKit.OPEN_LAYER
 	floor_max_angle = deg_to_rad(50)
@@ -198,6 +205,7 @@ func _setup_input() -> void:
 	_bind("aim", [_mouse(MOUSE_BUTTON_RIGHT), _axis(JOY_AXIS_TRIGGER_LEFT, 1)])
 	_bind("reload", [_key(KEY_R), _btn(JOY_BUTTON_B)])
 	_bind("next_weapon", [_key(KEY_1), _btn(JOY_BUTTON_DPAD_RIGHT)])
+	_bind("fire_mode", [_key(KEY_B)])          # (on a gamepad: hold D-pad right)
 	_bind("shove", [_key(KEY_Q), _btn(JOY_BUTTON_LEFT_SHOULDER)])
 	_bind("flashlight", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_SHOULDER)])
 	_bind("toggle_mouse", [_key(KEY_ESCAPE)])
@@ -210,7 +218,7 @@ func _setup_input() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_look(Vector2(event.relative.x, event.relative.y) * MOUSE_LOOK)
+		_look(Vector2(event.relative.x, event.relative.y) * MOUSE_LOOK * (gun.look_rate() if gun != null and gun.zoom > 1.0 else 1.0))
 	elif climbing() and not (ladder != null and ladder.on and (event.is_action_pressed("toggle_view") or event.is_action_pressed("flashlight"))):
 		return
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -246,11 +254,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("reload") and gun != null:
 		gun.reload()
 	elif event.is_action_pressed("next_weapon") and gun != null and gun.usable():
-		next_weapon()
-	elif event.is_action_pressed("flashlight") and not flying and not _belt.has("flashlight"):
+		_weapon_held = 0.0                   # a tap takes the next one, see _tap_or_hold
+	elif event.is_action_pressed("fire_mode") and gun != null:
+		gun.next_mode()
+	elif event.is_action_pressed("flashlight") and not flying and not _belt.has("flashlight") and (gun == null or gun.light().is_empty()):
 		said.emit("You have no flashlight on you.")
 	elif event.is_action_pressed("flashlight") and not flying:
 		lamp.visible = not lamp.visible
+		var on_gun := gun.light() if gun != null else {}
+		lamp.light_energy = 3.2 * float(on_gun.get("light", 1.0))
+		lamp.spot_range = 26.0 * float(on_gun.get("light", 1.0))
 		if gun != null:
 			gun.bullets.noise("lamp", camera.global_position, -12.0)
 
@@ -260,8 +273,16 @@ func sneak(on: bool) -> void:
 	sneaking = on and vehicle == null and not flying and not climbing() and not swimming() and hauling == null
 
 
-## R3: a tap crouches, holding it changes the view.
+## R3: a tap crouches, holding it changes the view. D-pad right: a tap takes the next weapon, holding it changes from single shots to bursts.
 func _tap_or_hold(delta: float) -> void:
+	if _weapon_held >= 0.0:
+		_weapon_held += delta
+		if _weapon_held >= VIEW_HOLD and gun.out:
+			_weapon_held = -1.0
+			gun.next_mode()
+		elif not Input.is_action_pressed("next_weapon"):
+			_weapon_held = -1.0
+			next_weapon()
 	if _view_held < 0.0:
 		return
 	_view_held += delta
@@ -273,18 +294,25 @@ func _tap_or_hold(delta: float) -> void:
 		sneak(not sneaking)
 
 
-## Pistol, axe, shovel, pry bar, empty hands: what of these they have on them.
+## Every gun, axe, shovel, pry bar, empty hands: what of these they have on them.
 func next_weapon() -> void:
-	var all := _arms()
+	var all := []
+	for g: Dictionary in carry.guns() if carry != null else ([gun.item] if gun != null and not gun.item.is_empty() else []):
+		all.append([gun, g])
+	for a: Array in _arms().slice(1 if gun != null else 0):
+		if _belt.has(a[0]):
+			all.append([a[1], {}])
 	var now := all.size()
 	for q in all.size():
-		if all[q][1].out:
+		if all[q][0].out and (all[q][0] != gun or is_same(all[q][1], gun.item)):
 			now = q
 	var to := (now + 1) % (all.size() + 1)
-	while to < all.size() and not _belt.has(all[to][0]):
-		to += 1
-	for q in all.size():
-		all[q][1].put(q == to)
+	for a: Array in _arms():
+		a[1].put(false)
+	if to < all.size():
+		if all[to][0] == gun:
+			gun.wield(all[to][1])
+		all[to][0].put(true)
 
 
 ## This tool into the hands, and what was in them away.
@@ -298,19 +326,38 @@ func _jumps() -> bool:
 
 
 func _arms() -> Array:
-	return [["pistol", gun], ["fire_axe", axe], ["shovel", shovel], ["pry_bar", pry_bar]].filter(func(a): return a[1] != null)
+	return [["gun", gun], ["fire_axe", axe], ["shovel", shovel], ["pry_bar", pry_bar]].filter(func(a): return a[1] != null)
 
 
 ## What they no longer have can't be in their hands.
 func keep_only(what: Carry) -> void:
 	_belt = {}
 	for id: String in Carry.TOOLS:
-		if what.has(id):
+		if what.has(id) and id != "pistol":
 			_belt[id] = true
+	armor = what.armor
+	# Others do as well: a folding shovel digs, a headlamp shines.
+	for id: String in Gear.DIGS:
+		if Items.has(what.list, id):
+			_belt["shovel"] = true
+	for id: String in Gear.TORCHES:
+		if Items.has(what.list, id):
+			_belt["flashlight"] = true
+	var guns := what.guns()
+	if not guns.is_empty():
+		_belt["gun"] = true
+	if gun != null:
+		if guns.any(func(g): return is_same(g, gun.item)):
+			gun.refresh()
+		else:                            # the one in the hands is gone: another one, but it stays where it is
+			var was := gun.out and gun.item.is_empty() == false
+			gun.wield(guns[0] if not guns.is_empty() else {})
+			if was:
+				gun.put(false)
 	for a: Array in _arms():
 		if a[1].out and not _belt.has(a[0]):
 			a[1].put(false)
-	if lamp != null and lamp.visible and not _belt.has("flashlight"):
+	if lamp != null and lamp.visible and not _belt.has("flashlight") and (gun == null or gun.light().is_empty()):
 		lamp.visible = false
 
 
@@ -473,7 +520,10 @@ func get_off(to := Vector3.INF) -> void:
 	var yaw := v.heading()
 	var side := Basis(Vector3.UP, yaw)
 	var spot := v.global_position + Vector3.UP * 1.2
-	for off: Vector3 in (v.step_offs() if to == Vector3.INF else []):
+	var up := v.way_out() if to == Vector3.INF else Vector3.INF
+	if up != Vector3.INF:
+		spot = up
+	for off: Vector3 in (v.step_offs() if to == Vector3.INF and up == Vector3.INF else []):
 		var p := v.global_position + side * off
 		var s := v.streamer.surface_at(v.streamer.to_world(p), v.global_position.y + 0.6)
 		var floor_y: float = maxf(s[0], v.global_position.y - 0.4) if not s.is_empty() else v.global_position.y
@@ -640,8 +690,14 @@ func follow_vehicle(delta: float) -> void:
 	_chase_yaw = lerp_angle(_chase_yaw, yaw, 1.0 - exp(-delta * 4.5))
 	var dir := Basis.from_euler(Vector3(_pitch - 0.16, _chase_yaw + _ride_yaw, 0))
 	var from := xf.origin + Vector3.UP * (v.chase.y + 0.2)
-	var to := from + dir * Vector3(0, 0, v.chase.z + 1.2 * fast)
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid(), v.get_rid()])
+	var skip: Array[RID] = [get_rid(), v.get_rid()]
+	var far := v.chase.z + 1.2 * fast
+	if v.tow != null:
+		skip.append(v.tow.get_rid())
+		from.y += 0.9
+		far += 3.6                       # over what it pulls
+	var to := from + dir * Vector3(0, 0, far)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1, skip)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		to = from.lerp(hit.position, 0.9)
@@ -797,7 +853,7 @@ func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick != Vector2.ZERO:
 		# Finer when looking down the sights.
-		_look(stick * STICK_LOOK * delta * (lerpf(1.0, 0.4, gun.aim) if gun != null else 1.0))
+		_look(stick * STICK_LOOK * delta * (gun.look_rate() if gun != null else 1.0))
 	if hauling != null and (not is_instance_valid(hauling) or flying or climbing()):
 		let_go()
 	_tap_or_hold(delta)
@@ -810,6 +866,7 @@ func _physics_process(delta: float) -> void:
 		_climb_on(delta * able.climb())
 	else:
 		_move(delta)
+	footing.tread(delta)
 	if vehicle == null:
 		camera.rotation.x = _pitch + view_kick
 		_hobble(delta)

@@ -24,9 +24,9 @@ const MOST_FLOOR := 100000.0 ## m² of all floors of a building together: what i
 const NO_DOOR := ["roof", "carport", "silo", "storage_tank", "parking", "bunker", "tank", "transformer_tower",
 	"water_tower", "stadium", "grandstand", "bridge"]
 ## Chains with a plan by McFatface, WeedShop or GunPawn, which may have only a part of a building.
-const SHOP_PARTS := ["mcfatface", WeedShop.KIND, GunPawn.KIND]
+const SHOP_PARTS := ["mcfatface", WeedShop.KIND, GunPawn.KIND, Dealer.KIND]
 ## Those of them that are one of the shops where shops stand in a row.
-const SELLERS := [WeedShop.KIND, GunPawn.KIND]
+const SELLERS := [WeedShop.KIND, GunPawn.KIND, Dealer.KIND]
 const NO_UV := Vector2(-1, -1)
 const CEILING := Color(0.93, 0.93, 0.91, Surfaces.PAINT / 255.0)
 const STEP_STONE := Color(0.62, 0.61, 0.58, Surfaces.CONCRETE_FLOOR / 255.0)
@@ -276,6 +276,8 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		fl = b.hosp.z
 	elif b.has("ways"):
 		fl = b.ways.fl
+	elif b.has("sto"):
+		fl = b.sto.z
 	if wall_top - fl < 2.45:
 		return {}
 	var kind := BuildingKinds.classify(String(b.c), listings, absf(area), wall_top - float(b.b))
@@ -320,6 +322,12 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = Capitol.KIND
 		name = Capitol.NAME
 		plan = Capitol.plan_doors(t, ring, area)
+	elif b.has("sto"):
+		kind = SelfStorage.KIND
+		name = SelfStorage.title(b.sto.site.brand)
+		plan = SelfStorage.plan_doors(b, t, ring)
+		if plan.is_empty():
+			return {}
 	elif b.has("stadium"):
 		kind = Stadium.KIND
 		name = b.stadium.name
@@ -335,6 +343,8 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = "mechanic"
 		name = Vulvalean.NAMES[b.vv.brand]
 		plan = Vulvalean.plan_doors(b, t, ring, area, fl, occ, self_bi)
+	elif store.get("kind", "") == Dealer.KIND:
+		plan = Dealer.plan_doors(b, t, ring, area, fl, occ, self_bi)
 	elif store.get("share", false):
 		if seller:
 			# In a row of shops it is one of them.
@@ -379,7 +389,7 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		up = up.max(p)
 	plan["bb"] = Rect2(lo, up - lo)
 	YardDecks.choose(plan, b, t, ring, area, fl, occ, grid, self_bi)
-	if not Hospital.is_wing(b) and not b.has("mall") and not b.has("cap") and not b.has("stadium"):
+	if not Hospital.is_wing(b) and not b.has("mall") and not b.has("cap") and not b.has("stadium") and not b.has("sto"):
 		Cellar.choose(plan, b, ring, absf(area), wall_top - fl < 4.4)
 	return plan
 
@@ -391,6 +401,11 @@ static func all_doors(plan: Dictionary) -> Array:
 	var out := [plan] if not plan.has("inner") else []        # (a hospital's wing between others has no door of its own)
 	out.append_array(plan.get("extra", []))
 	return out
+
+
+## All that have a leaf: also those inside, in the corridors of a self storage place (SelfStorage.plan_doors()). The outside ones come first.
+static func leaves(plan: Dictionary) -> Array:
+	return all_doors(plan) + plan.inside if plan.has("inside") else all_doors(plan)
 
 
 static func _street_dist(grid: Dictionary, mid: Vector2, inward: Vector2) -> float:
@@ -576,6 +591,7 @@ static func _store_doors(plan: Dictionary, b: Dictionary, t: Dictionary, grid: D
 	match String(b.mcf.get("kind", "")):
 		WeedShop.KIND: back = WeedShop.back_door(b, ring, area)
 		GunPawn.KIND: back = GunPawn.back_door(b, ring, area)
+		Dealer.KIND: pass
 		_: back = McFatface.back_door(b, ring, area)
 	if not back.is_empty():
 		var d := _door_at(ring, area, back[0], back[1], fl, t)
@@ -694,7 +710,7 @@ static func door_multimeshes(plans: Array, leaf: Mesh) -> Array:
 		return out
 	var pieces := {}
 	for p: Dictionary in plans:
-		for d: Dictionary in all_doors(p):
+		for d: Dictionary in leaves(p):
 			var at := Vector2i((d.c as Vector2) / (1000.0 / DOOR_PIECES)).clampi(0, DOOR_PIECES - 1)
 			if not pieces.has(at):
 				pieces[at] = [[], []]
@@ -807,6 +823,7 @@ class Geo:
 	var glass_custom := PackedFloat32Array()
 	var glass_idx := PackedInt32Array()
 	var fr: Frame
+	var treads := []                 ## floors: [height, surface, polygon, ...], see Footing.layer_at()
 
 	func _init(frame: Frame = null) -> void:
 		fr = frame
@@ -869,6 +886,8 @@ class Geo:
 				col.append(Vector3(poly[k].x, z, poly[k].y))
 		if not draw:
 			return
+		if up:
+			treads.append_array([z, roundi(color.a * 255.0), poly])
 		var i0 := v.size()
 		for p in poly:
 			v.append(Vector3(p.x, z, p.y))
@@ -951,6 +970,7 @@ class Geo:
 		arr[Mesh.ARRAY_INDEX] = idx
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Facade.VERTEX_FLAGS)
+		mesh.set_meta("treads", treads)
 		var glass: ArrayMesh = null
 		if not glass_idx.is_empty():
 			var ga := []
@@ -1019,7 +1039,7 @@ static func _cut(iv: Array, a: float, b: float) -> Array:
 const UPPER_KIND := {"store": "apartment", "restaurant": "apartment", "cafe": "apartment", "bar": "apartment",
 	"convenience": "apartment", "salon": "apartment", "bank": "office", "library": "office", "museum": "office",
 	"lobby": "office", "clinic": "office", "commercial": "office", "police": "office",
-	"mcfatface": "office", "weed": "apartment", "gunpawn": "apartment", "grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office",
+	"mcfatface": "office", "weed": "apartment", "gunpawn": "apartment", "dealer": "office", "grocery": "office", "gym": "office", "theater": "office", "auto_service": "office", "fire_station": "office",
 	"mechanic": "office"}
 const HALL_ROLE := {
 	"store": "store", "grocery": "grocery", "convenience": "convenience", "restaurant": "restaurant",
@@ -1109,6 +1129,8 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		return CellBlock.build(b, t, plan)
 	if b.has("stadium"):
 		return StadiumBuilder.build(b, t, plan)
+	if b.has("sto"):
+		return StorageBuilder.build(b, t, plan)
 	var doors := all_doors(plan)
 	var ring := _ring(b)
 	var area := _signed_area(ring)
@@ -1131,6 +1153,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	for d in doors:
 		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"), d.get("w", 0.0))
 		planner.doors[-1]["use"] = d.get("use", "")
+		planner.doors[-1]["h"] = door_h(d)
 	if plan.has("inner"):
 		planner.add_door(fr.to_f(plan.c), fr.dir_f(plan.in).normalized())
 	if plan.has("links"):
@@ -1149,7 +1172,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	if wing:
 		upper_kind = kind
 		style = Hospital.style(b, region, absf(area))
-		upper_style = style
+		upper_style = Hospital.style(b, region, absf(area), 1)
 	var layout := {}
 	var stair := {}
 	if down > 0.0:
@@ -1164,6 +1187,12 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 	for lay: Dictionary in [b.get("vv", {}).get("lay", {})] + units.map(func(u): return u.get("lay", {})):
 		if not lay.is_empty():
 			planner.no_stairs.append(Vulvalean.for_cars(lay, fr))
+	if plan.has("engines"):
+		planner.no_stairs.append_array(Firehouse.lanes(plan, fr))
+	elif plan.has("planes"):
+		planner.no_stairs.append_array(Airports.lanes(plan, fr))
+	if Dealer.is_shop(b):
+		planner.no_stairs.append_array(Dealer.for_cars(b.mcf, fr))
 	if not stair.is_empty() and planner.no_stairs.any(func(o): return o.intersects(stair.room)):
 		stair = {}
 		layout = {}
@@ -1515,7 +1544,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 			continue
 		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
 		var is_home := room_use in HomeFurnish.KINDS
-		var is_mcf := String(m.role).left(3) in ["mf_", "wd_", "gp_"]
+		var is_mcf := String(m.role).left(3) in ["mf_", "wd_", "gp_", "dl_"]
 		var is_shop := String(m.role).begins_with("vv_")
 		var is_hosp: bool = Hospital.own_room(m.role) or plan.has("hosp") and m.role == "office"
 		if m.role in AllMart.FLOORS:
@@ -1531,17 +1560,28 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 				if is_hosp:
 					homes[-1]["use"] = m.role
 					homes[-1]["hosp"] = plan.hosp
+					if m.role == "fs_bay" or k == 0 and m.role.begins_with("mb_") and plan.has("engines") and m.role.trim_prefix("mb_") in Military.HALLS:
+						homes[-1]["lanes"] = Firehouse.lanes(plan, fr)
+						homes[-1]["over"] = nfl > 1
+					elif String(m.role).begins_with("ap_"):
+						homes[-1]["lanes"] = Airports.lanes(plan, fr) if k == 0 else []
+						homes[-1]["gates"] = Airports.gates(plan, fr, k)
+						homes[-1]["over"] = k < nfl - 1
+						homes[-1]["high"] = storey
+						homes[-1]["unit"] = int(m.unit)
 				if is_shop:
 					homes[-1]["vv"] = Vulvalean.brief(shop, shop.lay if units.is_empty() else units[int(m.unit)].lay, fr)
 				if is_mcf:
 					var to := (m.front as int)
-					if not m.role in ["mf_dining", "wd_sales", "gp_sales"]:
+					if not m.role in ["mf_dining", "wd_sales", "gp_sales", "dl_show", "dl_sales"]:
 						for o: Dictionary in rooms.values():
-							if o.role in ["mf_dining", "wd_sales", "gp_sales"]:
+							if o.role in ["mf_dining", "wd_sales", "gp_sales", "dl_show", "dl_sales"]:
 								to = o.front
 					# (Weed shops, gun stores and pawn shops know theirs by the style.)
 					homes[-1]["mcf"] = {"brand": 0 if store.get("kind", "") in SELLERS else store.brand, "style": store.style, "seed": store.seed, "front": to, "lane": fr.dir_f(store.lane), "share": store.share, "sealed": store.get("sealed", false),
-						"restrooms": rooms.values().filter(func(o): return o.role in ["mf_restroom", "wd_restroom", "gp_restroom"]).map(func(o): return o.box)}
+						"restrooms": rooms.values().filter(func(o): return o.role in ["mf_restroom", "wd_restroom", "gp_restroom", "dl_restroom"]).map(func(o): return o.box)}
+					if store.get("kind", "") == Dealer.KIND:
+						homes[-1].mcf.merge(Dealer.brief(store, fr))
 		else:
 			furn.room(m)
 
@@ -1562,6 +1602,7 @@ static func _shop_rooms(store: Dictionary, part: Rect2, to: Vector2, lane: Vecto
 	match String(store.get("kind", "")):
 		WeedShop.KIND: return WeedShop.rooms(part, to, lane, front, unit)
 		GunPawn.KIND: return GunPawn.rooms(part, to, lane, front, unit, store.style)
+		Dealer.KIND: return Dealer.rooms(store, part, to, lane, unit)
 	return McFatface.rooms(part, to, lane, front, unit, store.get("brand", 0) == McFatface.CLOWN)
 
 

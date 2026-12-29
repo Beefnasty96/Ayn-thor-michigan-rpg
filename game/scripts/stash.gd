@@ -7,6 +7,7 @@ var world: WorldStreamer
 var cars: Cars
 var carry: Carry
 var laid: Laid
+var hearths: Hearths                 ## stoves, fires, generators
 var contents := {}                   ## key of a container -> its things
 var touched := {}                    ## keys of those somebody took something from or put something in
 var full := {}                       ## key of a container -> how many of each kind of goods it had at first
@@ -35,6 +36,9 @@ func of(c: Dictionary) -> Array:
 	var key: String = c.key
 	if not contents.has(key):
 		contents[key] = CarLoot.in_container(c)
+		FoodLoot.put_in(c, contents[key])
+		GearLoot.put_in(c, contents[key])
+		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]
@@ -52,6 +56,12 @@ func _keys(c: Dictionary, list: Array) -> void:
 			list.append(CarLoot.key(s))
 			s.key_at = "found"
 			s.touched = true
+	for b: MotorBoat in world.get_tree().get_nodes_in_group("motor_boats"):
+		if b.state.home == house and house != "" and b.state.key_at == "house" \
+				and CarLoot.place_of_key(b.state.id, world._interiors.get(house, {}).get("containers", [])) == c.key:
+			list.append(CarLoot.key(b.state))
+			b.state.key_at = "found"
+			b.state.touched = true
 
 
 ## What stands on its open shelves for everybody to see is really in there, as far as it can hold it.
@@ -86,7 +96,13 @@ func changed(c: Dictionary) -> void:
 		return
 	var have := {}
 	for it: Dictionary in contents[c.key]:
+		# (A can of soup may stand in a kitchen as well as in a shop.)
 		var kind: String = Items.info(it.id).get("shelf", "")
+		if not full[c.key].has(kind):
+			for k: String in full[c.key]:
+				if ItemKinds.in_row(k, it.id):
+					kind = k
+					break
 		have[kind] = int(have.get(kind, 0)) + int(it.get("n", 1))
 	var most := {}
 	for g: Dictionary in c.goods:
@@ -223,7 +239,7 @@ func take_piece(hit: Dictionary) -> Dictionary:
 		n += 1
 	hit.home["containers"] = (hit.home.containers as Array).filter(func(c): return not mine.any(func(o): return is_same(o, c)))
 	# So do the small things that belong to it, except for those somebody took.
-	var again := HotelMaker.new()
+	var again := StorageMaker.new()
 	again.sack = Ransack.again(m)
 	again.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	for t in again.things:
@@ -245,6 +261,8 @@ func take_piece(hit: Dictionary) -> Dictionary:
 		gone[house] = {}
 	gone[house][Props.piece_key(m)] = true
 	props.take_piece(hit.piece)
+	if hearths != null:
+		hearths.moved("%s/%s" % [house, Props.piece_key(m)], it.f)
 	weigh(it)
 	return it
 
@@ -273,5 +291,7 @@ func take_moved(r: Dictionary) -> Dictionary:
 	var here := laid.place_of(r) * ItemLooks.foot_of(r.it.made)
 	var it := laid.take(r)
 	_put_off(here, it.made.s, null, "", -1, Transform3D.IDENTITY)
+	if hearths != null:
+		hearths.moved(it.f, it.f)
 	weigh(it)
 	return it

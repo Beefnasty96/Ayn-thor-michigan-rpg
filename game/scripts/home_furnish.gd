@@ -110,7 +110,7 @@ static func assign(rooms: Array, kind: String, seed_: int) -> void:
 ## rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
 ## robbed: other people were here first (Ransack).
 static func build(rooms: Array, gone := {}, less := {}, robbed := false) -> Dictionary:
-	var maker := HotelMaker.new()
+	var maker := StorageMaker.new()
 	for e: Dictionary in rooms:
 		var h := furnisher(e)
 		maker.sack = Ransack.of(e) if robbed else null
@@ -154,6 +154,8 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return BunkerFurnish.new()
 	if (e.room as RoomSurvey).role in CellarFurnish.ROOMS:
 		return CellarFurnish.new()
+	if String(e.get("use", "")).begins_with("su_"):
+		return StorageFurnish.new()
 	if String(e.get("use", "")).begins_with("ml_"):
 		return MallFurnish.new()
 	if String(e.get("use", "")).begins_with("cp_"):
@@ -170,12 +172,19 @@ static func furnisher(e: Dictionary) -> HomeFurnish:
 		return WeedFurnish.new()
 	if String(e.get("use", "")).begins_with("gp_"):
 		return GunPawnFurnish.new()
+	if String(e.get("use", "")).begins_with("dl_"):
+		return DealerFurnish.new()
 	if String(e.get("use", "")).begins_with("am_"):
 		return AllMartFurnish.new()
 	if String(e.get("use", "")).begins_with("vv_"):
 		return VulvaleanFurnish.new()
+	if String(e.get("use", "")).begins_with("mb_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Military.SET:
+		return MilitaryFurnish.new()
+	if String(e.get("use", "")).begins_with("fs_") or String(e.get("use", "")) == "office" and e.has("hosp") and e.hosp.set == Firehouse.SET:
+		return FireFurnish.new()
 	if Hospital.own_room(String(e.get("use", ""))):
 		match String(e.hosp.set):
+			Airports.SET: return AirportFurnish.new()
 			"school": return SchoolFurnish.new()
 			Hotels.KIND: return HotelFurnish.new()
 			Justice.KIND: return JusticeFurnish.new()
@@ -1453,6 +1462,15 @@ func _closet(laundry: bool) -> void:
 	_add_all([["closetfloor", 0.8], ["box", 0.7], ["shoes", 0.4], ["closetfloor", 0.5], ["box", 0.4], ["tote", 0.4], ["attic", 0.2]])
 
 
+## Some have a generator for when the power fails. (Last and with dice of its own, so that all else stays as it was.)
+func _generator_there(chance: float) -> void:
+	var keep := rng
+	rng = RandomNumberGenerator.new()
+	rng.seed = hash([keep.state, "generator"])
+	_add("generator", chance, "corner")
+	rng = keep
+
+
 func _garage(laundry: bool) -> void:
 	if laundry:
 		_laundry()
@@ -1465,6 +1483,7 @@ func _garage(laundry: bool) -> void:
 	for n in pieces.size():
 		if "workbench" in pieces[n].d.g and not pieces[n].d.has("up"):
 			_on_top(n, "benchtop", 0.35, 0.5)
+	_generator_there(0.2)
 
 
 func _shed() -> void:
@@ -1477,6 +1496,7 @@ func _shed() -> void:
 	for n in pieces.size():
 		if "workbench" in pieces[n].d.g and not pieces[n].d.has("up"):
 			_on_top(n, "benchtop", 0.35, 0.5)
+	_generator_there(0.15)
 
 
 # ------------------------------------------------------------------ one-room flats

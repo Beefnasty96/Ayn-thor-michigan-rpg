@@ -58,6 +58,10 @@ func _init() -> void:
 			wheels.append(w)
 
 
+func ball() -> Vector3:
+	return Vector3(0, 0.44, 1.02)
+
+
 func _ready() -> void:
 	super()
 	_add_box(Vector3(0, 0.62, 0.0), Vector3(0.42, 0.42, 1.5))

@@ -353,6 +353,7 @@ func _keep_free(m: Dictionary) -> void:
 			_blocked.append(Rect2(d.c - side, Vector2.ZERO).expand(d.c + side).expand(d.c + side + (d.in as Vector2) * 1.3).expand(d.c - side + (d.in as Vector2) * 1.3))
 			points.append(d.c + (d.in as Vector2) * 0.6)
 	if storey == 0:
+		var driven := false
 		for d: Dictionary in planner.doors:
 			if d.has("link") or not m.start and float(d.bay) == 0.0 and not d.get("use", "") in ["er", "gym"]:
 				continue
@@ -363,10 +364,17 @@ func _keep_free(m: Dictionary) -> void:
 			# A clear walkway straight in from the front door.
 			var side := Vector2(-inward.y, inward.x) * 0.9
 			var depth := clampf(minf(_box.size.x, _box.size.y) * 0.4, 1.4, 4.5)
-			if String(m.role).begins_with("vv_bay") or String(m.role) == "vv_paint":
+			if String(m.role).begins_with("vv_bay") or String(m.role) in ["vv_paint", "dl_service"] or d.get("use", "") == "show":
 				# A car stands right behind it.
 				side *= maxf(1.0, float(d.bay) * 0.5 / 0.9)
 				depth = 1.15
+			elif d.get("use", "") == "garage":
+				# Room to drive in, all the way for the first. Fire engines and the like stand right behind theirs.
+				side *= maxf(1.0, float(d.bay) * 0.5 / 0.9)
+				depth = 0.9
+				if m.role == "garage":
+					depth = 1.6 if driven else maxf(1.6, minf(5.2, absf(_box.size.dot(inward)) - 0.9))
+					driven = true
 			_blocked.append(Rect2(c - side, Vector2.ZERO).expand(c + side).expand(c + side + inward * depth).expand(c - side + inward * depth))
 			points.append(c + inward * 0.6)
 	var stair := planner.stair()

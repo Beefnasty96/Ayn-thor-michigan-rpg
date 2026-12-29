@@ -19,7 +19,8 @@ var searcher: Searcher
 var cars: Cars
 var carry: Carry
 var pumps: GasPumps
-var car: Car                         ## the one the menu is about, or null
+var car: Vehicle                     ## the one the menu is about, or null: a Car, a MotorBoat or a Trailer
+var chores := BoatChores.new()       ## what there is to do with boats and trailers
 var choices := []                    ## [id, text] of each line
 var picked := 0
 var busy := {}                       ## {"what", "left", "whole", "each": Callable or null, "done": Callable}, or {}
@@ -47,6 +48,7 @@ func setup(player_: Player, world_: WorldStreamer, bullets_: Bullets, searcher_:
 	cars = cars_
 	carry = carry_
 	cars.menu = self
+	chores.menu = self
 	layer = 5
 	searcher.closed.connect(_searched)
 
@@ -95,7 +97,9 @@ func _way_in(s: CarState) -> bool:
 
 
 func offers() -> Array:
-	var s := car.state
+	if not car is Car:
+		return chores.offers(car)
+	var s: CarState = car.state
 	var list := []
 	var note := ""
 	if inside():
@@ -110,6 +114,7 @@ func offers() -> Array:
 		list.append(["lights", "Lights off" if car.lights else "Lights on"])
 		if car.has_hatch():
 			list.append(["back", "Go in the back"])
+		list.append_array(chores.behind(car))
 		list.append(["out", "Get out"])
 		return [list, note]
 	var move := ["shut", "Shut the back" if s.has("trunk") else "Pull the ramp in"] if s.open else ["raise", "Open the back" if s.has("trunk") else "Put the ramp out"]
@@ -135,6 +140,7 @@ func offers() -> Array:
 	elif open_ or bed or not s.has("trunk"):
 		list.append(["trunk", "Look at the bed" if bed else "Open the trunk" if CarCatalog.shape(s.kind).form == "sedan" else "Open the back"])
 	list.append(["work", "Mechanics"])
+	list.append_array(chores.behind(car))
 	if pumps != null and s.has("gas_tank") and s.fuel < tank() - 0.1:
 		var p := pumps.near(car.global_position, car.long * 0.5 + 4.0)
 		if not p.is_empty():
@@ -153,7 +159,7 @@ func tank() -> float:
 	return car.state.tank()
 
 
-func open(c: Car, note := "") -> void:
+func open(c: Vehicle, note := "") -> void:
 	if not busy.is_empty() or window.visible:
 		return
 	car = c
@@ -167,7 +173,7 @@ func open(c: Car, note := "") -> void:
 	_title.text = c.title
 	_note.text = note if note != "" else o[1]
 	_note.visible = _note.text != ""
-	var finds := c.state.finds() if not inside() else ""
+	var finds: String = c.state.finds() if not inside() and c is Car else ""
 	_finds.text = "Premium parts worth taking:\n" + finds
 	_finds.visible = finds != ""
 	for l in _list.get_children():
@@ -200,7 +206,7 @@ func _hold_still() -> void:
 func close() -> void:
 	_menu.visible = false
 	window.visible = false
-	if car != null and is_instance_valid(car) and not _in_trunk:
+	if is_instance_valid(car) and car is Car and not _in_trunk:
 		car.shut_all()
 	if not _in_trunk:
 		car = null
@@ -225,8 +231,10 @@ func _physics_process(_delta: float) -> void:
 
 func pick(id: String) -> void:
 	var c := car
-	var s := c.state
 	close()
+	if chores.pick(c, id):
+		return
+	var s: CarState = c.state
 	match id:
 		"in":
 			if s.locked:
@@ -245,7 +253,7 @@ func pick(id: String) -> void:
 				bullets.noise("latch", c.global_position + Vector3.UP, -6.0)
 			c.open_back(true)
 		"shut":
-			var why := c.why_open()
+			var why: String = c.why_open()
 			if why != "":
 				say(why)
 			else:
@@ -370,7 +378,7 @@ static func tank_of(s: CarState) -> float:
 	return s.tank()
 
 
-func _tanked(c: Car) -> void:
+func _tanked(c: Vehicle) -> void:
 	carry.tell()
 	c.refresh()
 	say("%.1f of %d gallons in the tank." % [c.state.fuel, roundi(tank_of(c.state))])
@@ -398,13 +406,14 @@ func _searched() -> void:
 		return
 	_in_trunk = false
 	if car != null and is_instance_valid(car):
-		car.shut_all()
+		if car is Car:
+			car.shut_all()
 		car.refresh()
 	car = null
 
 
 ## Something that takes a while. each(dt) is called all along and may stop it by returning false.
-func _work(c: Car, what: String, seconds: float, done: Callable, each := Callable(), sound := "") -> void:
+func _work(c: Vehicle, what: String, seconds: float, done: Callable, each := Callable(), sound := "") -> void:
 	car = c
 	busy = {"what": what, "left": seconds, "whole": maxf(seconds, 0.01), "done": done, "each": each}
 	_hold_still()
@@ -420,7 +429,7 @@ func _work(c: Car, what: String, seconds: float, done: Callable, each := Callabl
 func _process(delta: float) -> void:
 	_message_left -= delta
 	_message.modulate.a = clampf(_message_left * 2.0, 0.0, 1.0)
-	var mine := player.vehicle as Car if player != null else null
+	var mine: Vehicle = player.vehicle if player != null and (player.vehicle is Car or player.vehicle is MotorBoat) else null
 	if mine != null:
 		mine.honking = Input.is_action_pressed("car_horn") and not is_open() and busy.is_empty() and not searcher.is_open()
 	if busy.is_empty():
@@ -506,7 +515,7 @@ func _tap(at: Vector2) -> void:
 
 ## In the driver's seat. (Children of main.gd that come later hear the buttons first, so before Player.)
 func _unhandled_input(event: InputEvent) -> void:
-	var mine := player.vehicle as Car
+	var mine: Vehicle = player.vehicle if player.vehicle is Car or player.vehicle is MotorBoat else null
 	if searcher.is_open():
 		return
 	if mine == null:

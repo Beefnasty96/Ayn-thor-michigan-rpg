@@ -1210,6 +1210,21 @@ func _stove() -> void:
 	front(_w * 0.16, _w * 0.84, y0 + (y1 - y0) * 0.22, y0 + (y1 - y0) * 0.70, _dp + 0.001, Color(0.05, 0.05, 0.06, K.ENAMEL / 255.0))
 	_wide_pull(_w * 0.08, _w * 0.92, y1 - 0.055, _dp)
 	soft(0.004, _w - 0.004, 0.055, drawer, z + 0.002, _dp, 0.008, c)
+	_on_the_stove(top + (0.034 if _opt("gas", false) else 0.003))
+
+
+## What was left on the burners. (With dice of its own, so that all that comes after stays as it was.)
+func _on_the_stove(y: float) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([rng.state, "stove"])
+	var spots := [Vector2(0.28, 0.32), Vector2(0.72, 0.74), Vector2(0.72, 0.32), Vector2(0.28, 0.74)]
+	var from := dice.randi() % 4
+	for q in [0, 0, 1, 1, 1, 2][dice.randi() % 6]:
+		var id: String = ["pot", "saucepan", "kettle", "cast_skillet", "frying_pan", "dutch_oven"][dice.randi() % 6]
+		var p: Vector2 = spots[(from + q) % 4]
+		thing(id)
+		inside(Transform3D(Basis(Vector3.UP, dice.randf_range(-2.2, -0.9)), Vector3(_w * p.x, y, lerpf(0.09, _dp - 0.05, p.y))), func(): _cookware(id, 0))
+		done()
 
 
 func _dishwasher() -> void:
@@ -1972,9 +1987,10 @@ func _gadget() -> void:
 			for q in 5:
 				var a := TAU * q / 5.0
 				var r := 0.036
-				thing("fruit")
+				var which: int = rng.randi() % 4
+				thing(["apple", "orange", "pear", "lemon"][which])
 				turned(_w * 0.5 + cos(a) * _w * 0.2, _dp * 0.5 + sin(a) * _w * 0.2, [Vector2(0.0, _h * 0.5), Vector2(r, _h * 0.5 + r), Vector2(r * 0.8, _h * 0.5 + r * 1.7), Vector2(0, _h * 0.5 + r * 1.9)], 8,
-					Color(St.pick(rng, [Color(0.72, 0.14, 0.10), Color(0.85, 0.50, 0.12), Color(0.52, 0.64, 0.18), Color(0.86, 0.74, 0.22)]), K.PLASTIC / 255.0))
+					Color([Color(0.72, 0.14, 0.10), Color(0.85, 0.50, 0.12), Color(0.62, 0.68, 0.20), Color(0.86, 0.74, 0.22)][which], K.PLASTIC / 255.0))
 				done()
 
 
@@ -2143,13 +2159,9 @@ func _rations() -> void:
 					if x + r * 2.0 > _w - 0.04:
 						break
 					for high in 2 if room > 0.38 and rng.randf() < 0.7 else 1:
-						thing("big_can")
-						turned(x + r, _dp - 0.10, [Vector2(r, y + high * 0.178), Vector2(r, y + high * 0.178 + 0.172), Vector2(0.0, y + high * 0.178 + 0.172)], 9, tin)
-						done()
+						_big_can(x + r, y + high * 0.178, _dp - 0.10, tin)
 						if rng.randf() < 0.6:
-							thing("big_can")
-							turned(x + r, _dp - 0.28, [Vector2(r, y + high * 0.178), Vector2(r, y + high * 0.178 + 0.172), Vector2(0.0, y + high * 0.178 + 0.172)], 9, tin)
-							done()
+							_big_can(x + r, y + high * 0.178, _dp - 0.28, tin)
 					x += r * 2.0 + 0.008
 			else:
 				var w := rng.randf_range(0.24, 0.42)
@@ -2158,9 +2170,179 @@ func _rations() -> void:
 					continue
 				var carton: Color = St.pick(rng, [Color(0.56, 0.44, 0.29), Color(0.62, 0.50, 0.34), Color(0.38, 0.40, 0.27)])
 				thing("ration_carton")
-				box(x, x + w, y, y + minf(rng.randf_range(0.20, 0.34), room), 0.04, _dp - rng.randf_range(0.02, 0.07), Color(carton, K.CARDBOARD / 255.0))
+				var tall := minf(rng.randf_range(0.20, 0.34), room)
+				var z := _dp - rng.randf_range(0.02, 0.07)
+				box(x, x + w, y, y + tall, 0.04, z, Color(carton, K.CARDBOARD / 255.0))
+				var ink := Color(carton.darkened(0.65), K.CARDBOARD / 255.0)
+				for line: Array in [[0.12, 0.62, 0.66, 0.78], [0.12, 0.80, 0.50, 0.56], [0.12, 0.50, 0.38, 0.44], [0.70, 0.88, 0.14, 0.30]]:
+					front(x + w * line[0], x + w * line[1], y + tall * line[2], y + tall * line[3], z + 0.001, ink)
 				done()
 				x += w + 0.015
+
+
+## One of the big cans of a prepper, with a label on it. Which food: by where it stands.
+func _big_can(x: float, y: float, z: float, tin: Color) -> void:
+	const IN := ["bigcan_stew", "bigcan_rice", "bigcan_beans", "bigcan_milk", "bigcan_potatoes", "bigcan_eggs", "bigcan_corn", "bigcan_wheat", "bigcan_beef", "bigcan_oats", "bigcan_strawberries", "bigcan_crackers", "big_can"]
+	var r := 0.078
+	thing(IN[posmod(hash([roundi(x * 200.0), roundi(tin.r * 99.0), roundi(_w * 500.0)]), IN.size())])
+	turned(x, z, [Vector2(r, y), Vector2(r, y + 0.172), Vector2(0.0, y + 0.172)], 9, tin)
+	turned(x, z, [Vector2(r + 0.0008, y + 0.055), Vector2(r + 0.0008, y + 0.125)], 9, Color(0.90, 0.87, 0.77, K.PAINT / 255.0))
+	done()
+
+
+## Buckets with lids, two high: dry food for years.
+func _food_buckets() -> void:
+	const IN := ["bucket_rice", "food_bucket", "bucket_beans", "bucket_wheat", "bucket_pasta", "bucket_oats"]
+	var n := maxi(2, int(_w / 0.32))
+	for high in 2:
+		for q in n:
+			if high == 1 and rng.randf() < 0.35:
+				continue
+			var id: String = IN[rng.randi() % IN.size()]
+			thing(id)
+			inside(Transform3D(Basis.IDENTITY, Vector3(_w * (q + 0.5) / n, high * 0.372, _dp * 0.5)), func(): _food_pail(0.15, 0.37, Items.info(id).look[4]))
+			done()
+
+
+## A white bucket with a lid, a wire handle and a colored label.
+func _food_pail(r: float, h: float, label: Color) -> void:
+	var c := Color(0.90, 0.90, 0.87, K.PLASTIC / 255.0)
+	turned(0, 0, [Vector2(r * 0.84, 0), Vector2(r * 0.94, h * 0.84), Vector2(r * 0.985, h * 0.845), Vector2(r * 0.985, h * 0.875), Vector2(r * 0.95, h * 0.88), Vector2(r * 0.96, h * 0.93)], 12, c)
+	turned(0, 0, [Vector2(r, h * 0.92), Vector2(r, h * 0.985), Vector2(r * 0.95, h), Vector2(r * 0.90, h * 0.975), Vector2(0, h * 0.975)], 12, c.darkened(0.06))
+	turned(0, 0, [Vector2(r * 0.862, h * 0.14), Vector2(r * 0.935, h * 0.76)], 12, Color(label, K.PAINT / 255.0))
+	detail(true)
+	bar([Vector3(-r * 0.99, h * 0.86, 0), Vector3(-r * 0.80, h * 0.62, r * 0.66), Vector3(0, h * 0.50, r * 1.02), Vector3(r * 0.80, h * 0.62, r * 0.66), Vector3(r * 0.99, h * 0.86, 0)], 0.0025, St.NICKEL, 4)
+	detail(false)
+
+
+# ------------------------------------------------------------------ pots and pans (ItemKinds.COOKWARE)
+
+const CAST_IRON := Color(0.11, 0.11, 0.115, K.STEEL / 255.0)
+
+var lids := true                     ## pots have their lids on
+
+## A pot or a pan, its foot at (0, 0, 0), its handle to the right. v: which color, where there are several.
+func _cookware(id: String, v := 0) -> void:
+	var steel := Color(0.60, 0.61, 0.62, K.BRUSHED / 255.0)
+	var grip := Color(0.08, 0.08, 0.085, K.PLASTIC / 255.0)
+	match id:
+		"saucepan":
+			_vessel_of(0.082, 0.085, 0.095, steel)
+			_long_grip(0.085, 0.075, 0.17, grip)
+		"pot":
+			_vessel_of(0.108, 0.11, 0.125, steel)
+			_pot_ears(0.11, 0.095, grip)
+			_pot_lid(0.11, 0.125, steel, grip)
+		"stock_pot":
+			_vessel_of(0.138, 0.14, 0.235, steel)
+			_pot_ears(0.14, 0.185, steel.darkened(0.2))
+			_pot_lid(0.14, 0.235, steel, steel.darkened(0.2))
+		"pressure_cooker":
+			_vessel_of(0.118, 0.12, 0.165, steel)
+			_long_grip(0.12, 0.16, 0.15, grip)
+			_pot_lid(0.124, 0.165, steel, grip)
+			rod(Vector3(0.05, 0.18, 0.02), Vector3(0.05, 0.212, 0.02), 0.012, Color(0.70, 0.12, 0.09, K.PLASTIC / 255.0), 8)
+		"dutch_oven":
+			var c: Color = [CAST_IRON, Color(0.66, 0.12, 0.08, K.ENAMEL / 255.0), Color(0.13, 0.28, 0.46, K.ENAMEL / 255.0), CAST_IRON][posmod(v, 4)]
+			_vessel_of(0.118, 0.135, 0.115, c, 0.006)
+			_pot_ears(0.135, 0.095, c)
+			_pot_lid(0.137, 0.115, c, CAST_IRON)
+		"cast_skillet":
+			_vessel_of(0.115, 0.132, 0.045, CAST_IRON, 0.006)
+			bar([Vector3(0.128, 0.036, 0), Vector3(0.18, 0.040, 0), Vector3(0.245, 0.043, 0)], 0.010, CAST_IRON, 6)
+			post(Vector3(-0.129, 0.028, 0), Vector2(0.004, 0.018), Vector3(-0.150, 0.040, 0), Vector2(0.004, 0.014), CAST_IRON)
+		"frying_pan":
+			_vessel_of(0.10, 0.128, 0.042, Color(0.17, 0.17, 0.18, K.ENAMEL / 255.0))
+			_long_grip(0.126, 0.036, 0.18, grip)
+		"wok":
+			turned(0, 0, [Vector2(0.050, 0), Vector2(0.115, 0.034), Vector2(0.158, 0.075), Vector2(0.175, 0.105), Vector2(0.171, 0.105), Vector2(0.154, 0.078), Vector2(0.112, 0.038), Vector2(0.048, 0.005), Vector2(0, 0.004)], 14, CAST_IRON.lightened(0.05))
+			_long_grip(0.170, 0.094, 0.16, Color(0.44, 0.28, 0.16, K.OAK / 255.0))
+			bar([Vector3(-0.166, 0.092, -0.035), Vector3(-0.200, 0.108, -0.025), Vector3(-0.200, 0.108, 0.025), Vector3(-0.166, 0.092, 0.035)], 0.006, CAST_IRON, 5)
+		"griddle":
+			_pan_tray(0.46, 0.25, 0.018, 0.010, CAST_IRON)
+			for s: float in [-1.0, 1.0]:
+				bar([Vector3(s * 0.228, 0.012, -0.05), Vector3(s * 0.265, 0.018, -0.04), Vector3(s * 0.265, 0.018, 0.04), Vector3(s * 0.228, 0.012, 0.05)], 0.007, CAST_IRON, 5)
+		"roasting_pan":
+			var c := Color(0.10, 0.13, 0.20, K.ENAMEL / 255.0)
+			_pan_tray(0.40, 0.28, 0.080, 0.005, c)
+			for s: float in [-1.0, 1.0]:
+				bar([Vector3(s * 0.198, 0.066, -0.05), Vector3(s * 0.232, 0.072, -0.04), Vector3(s * 0.232, 0.072, 0.04), Vector3(s * 0.198, 0.066, 0.05)], 0.005, c.lightened(0.1), 5)
+		"baking_sheet":
+			_pan_tray(0.44, 0.31, 0.020, 0.004, Color(0.66, 0.67, 0.68, K.BRUSHED / 255.0))
+		"baking_dish":
+			_pan_tray(0.35, 0.22, 0.052, 0.007, Color(0.66, 0.78, 0.78, K.ENAMEL / 255.0))
+			for s: float in [-1.0, 1.0]:
+				box(minf(s * 0.175, s * 0.200), maxf(s * 0.175, s * 0.200), 0.040, 0.050, -0.05, 0.05, Color(0.66, 0.78, 0.78, K.ENAMEL / 255.0))
+		"kettle":
+			var c: Color = [steel, Color(0.70, 0.12, 0.08, K.ENAMEL / 255.0), steel, Color(0.20, 0.40, 0.40, K.ENAMEL / 255.0)][posmod(v, 4)]
+			turned(0, 0, [Vector2(0.092, 0), Vector2(0.105, 0.015), Vector2(0.100, 0.060), Vector2(0.072, 0.108), Vector2(0.042, 0.122), Vector2(0.040, 0.130), Vector2(0, 0.134)], 12, c)
+			rod(Vector3(0, 0.130, 0), Vector3(0, 0.150, 0), 0.010, grip, 7)
+			post(Vector3(0.082, 0.062, 0), Vector2(0.016, 0.016), Vector3(0.140, 0.118, 0), Vector2(0.009, 0.009), c)
+			bar([Vector3(-0.076, 0.100, 0), Vector3(-0.070, 0.170, 0), Vector3(-0.030, 0.205, 0), Vector3(0.030, 0.205, 0), Vector3(0.070, 0.170, 0), Vector3(0.072, 0.105, 0)], 0.007, grip, 6)
+		"coffee_pot":
+			var c := Color(0.12, 0.24, 0.44, K.ENAMEL / 255.0)
+			turned(0, 0, [Vector2(0.078, 0), Vector2(0.080, 0.008), Vector2(0.058, 0.165), Vector2(0.060, 0.172), Vector2(0.030, 0.190), Vector2(0, 0.194)], 12, c)
+			turned(0, 0, [Vector2(0.0605, 0.164), Vector2(0.0620, 0.172)], 12, Color(0.88, 0.88, 0.86, K.ENAMEL / 255.0))
+			rod(Vector3(0, 0.190, 0), Vector3(0, 0.212, 0), 0.010, Color(0.70, 0.78, 0.80, K.ENAMEL / 255.0), 7)
+			post(Vector3(0.058, 0.100, 0), Vector2(0.014, 0.016), Vector3(0.098, 0.160, 0), Vector2(0.008, 0.009), c)
+			bar([Vector3(-0.060, 0.150, 0), Vector3(-0.112, 0.140, 0), Vector3(-0.112, 0.060, 0), Vector3(-0.072, 0.040, 0)], 0.006, c, 6)
+		"camp_pot":
+			var c := Color(0.68, 0.69, 0.70, K.BRUSHED / 255.0)
+			_vessel_of(0.078, 0.080, 0.105, c)
+			_pot_lid(0.080, 0.105, c, c.darkened(0.3))
+			bar([Vector3(-0.082, 0.092, 0), Vector3(-0.092, 0.060, 0.05), Vector3(-0.050, 0.036, 0.09), Vector3(0.050, 0.036, 0.09), Vector3(0.092, 0.060, 0.05), Vector3(0.082, 0.092, 0)], 0.0022, St.NICKEL, 4)
+		"jet_cup":
+			var c := Color(0.86, 0.42, 0.08, K.CLOTH / 255.0)
+			turned(0, 0, [Vector2(0.052, 0), Vector2(0.056, 0.004), Vector2(0.056, 0.022), Vector2(0.050, 0.026), Vector2(0.050, 0.030)], 14, Color(0.60, 0.61, 0.62, K.BRUSHED / 255.0))
+			turned(0, 0, [Vector2(0.0525, 0.030), Vector2(0.0530, 0.125)], 14, c)
+			turned(0, 0, [Vector2(0.0535, 0.060), Vector2(0.0537, 0.090)], 14, Color(0.12, 0.12, 0.13, K.CLOTH / 255.0))
+			turned(0, 0, [Vector2(0.0515, 0.125), Vector2(0.0520, 0.138), Vector2(0.0505, 0.138), Vector2(0.048, 0.030), Vector2(0, 0.028)], 14, Color(0.60, 0.61, 0.62, K.BRUSHED / 255.0))
+			bar([Vector3(0.052, 0.112, 0), Vector3(0.090, 0.108, 0), Vector3(0.090, 0.048, 0), Vector3(0.052, 0.044, 0)], 0.006, Color(0.12, 0.12, 0.13, K.CLOTH / 255.0), 5)
+			if lids:
+				turned(0, 0, [Vector2(0.054, 0.134), Vector2(0.054, 0.142), Vector2(0.040, 0.146), Vector2(0, 0.146)], 14, grip)
+		"mess_kit":
+			var c := Color(0.62, 0.63, 0.63, K.BRUSHED / 255.0)
+			turned(0, 0, [Vector2(0.80, 0), Vector2(0.98, 0.012), Vector2(1.0, 0.032), Vector2(1.0, 0.040), Vector2(0.96, 0.052), Vector2(0.78, 0.062), Vector2(0, 0.062)], 14, c, 0.105, 0.082)
+			box(-0.012, 0.012, 0.062, 0.067, -0.082, 0.086, c.darkened(0.25))
+			box(-0.012, 0.012, 0.010, 0.067, 0.080, 0.086, c.darkened(0.25))
+
+
+## A round vessel, open at the top.
+func _vessel_of(foot: float, rim: float, h: float, c: Color, wall := 0.003) -> void:
+	turned(0, 0, [Vector2(foot * 0.95, 0), Vector2(foot, h * 0.06), Vector2(rim, h), Vector2(rim - wall, h), Vector2(foot - wall, h * 0.08 + wall), Vector2(0, h * 0.03 + wall)], 14, c)
+
+
+func _pot_lid(r: float, y: float, c: Color, knob: Color) -> void:
+	if not lids:
+		return
+	turned(0, 0, [Vector2(r * 1.02, y), Vector2(r * 1.02, y + 0.006), Vector2(r * 0.70, y + 0.017), Vector2(0, y + 0.022)], 14, c.lightened(0.04))
+	turned(0, 0, [Vector2(0.007, y + 0.018), Vector2(0.007, y + 0.030), Vector2(0.017, y + 0.035), Vector2(0.015, y + 0.044), Vector2(0, y + 0.046)], 8, knob)
+
+
+func _long_grip(x: float, y: float, long: float, c: Color) -> void:
+	bar([Vector3(x - 0.004, y - 0.008, 0), Vector3(x + long * 0.25, y + 0.004, 0)], 0.006, St.NICKEL, 5)
+	bar([Vector3(x + long * 0.22, y + 0.003, 0), Vector3(x + long * 0.6, y + 0.012, 0), Vector3(x + long, y + 0.014, 0)], 0.010, c, 6)
+
+
+## Two handles, left and right.
+func _pot_ears(r: float, y: float, c: Color) -> void:
+	for s: float in [-1.0, 1.0]:
+		bar([Vector3(s * (r - 0.004), y, -0.030), Vector3(s * (r + 0.026), y + 0.004, -0.024), Vector3(s * (r + 0.026), y + 0.004, 0.024), Vector3(s * (r - 0.004), y, 0.030)], 0.006, c, 5)
+
+
+## A flat vessel with four corners.
+func _pan_tray(w: float, d: float, h: float, wall: float, c: Color) -> void:
+	var x := w * 0.5
+	var z := d * 0.5
+	box(-x, x, 0, h, -z, z, c, SIDES | BOTTOM)
+	flat(-x + wall, x - wall, -z + wall, z - wall, minf(wall, h * 0.4), c.darkened(0.06))
+	for s: float in [-1.0, 1.0]:                          # the rim, and the walls from within
+		flat(minf(s * x, s * (x - wall)), maxf(s * x, s * (x - wall)), -z, z, h, c)
+		flat(-x + wall, x - wall, minf(s * z, s * (z - wall)), maxf(s * z, s * (z - wall)), h, c)
+	box(-x, -x + wall, 0, h, -z, z, c, RIGHT)
+	box(x - wall, x, 0, h, -z, z, c, LEFT)
+	box(-x, x, 0, h, -z, -z + wall, c, FRONT)
+	box(-x, x, 0, h, z - wall, z, c, BACK)
 
 
 func _drums() -> void:
@@ -2541,6 +2723,7 @@ func _dehumidifier() -> void:
 func _canning() -> void:
 	const FOOD := [Color(0.62, 0.12, 0.07), Color(0.62, 0.12, 0.07), Color(0.30, 0.40, 0.14), Color(0.86, 0.52, 0.16), Color(0.90, 0.72, 0.36), Color(0.42, 0.08, 0.16),
 		Color(0.76, 0.70, 0.48), Color(0.28, 0.12, 0.20), Color(0.80, 0.36, 0.10)]
+	const JARS := ["jar_tomatoes", "jar_tomatoes", "jar_beans", "jar_peaches", "canned_jar", "jar_beets", "jar_kraut", "jar_cherries", "jar_carrots"]
 	var c: Color = _l.body
 	for x: float in [0.0, _w - 0.028]:
 		box(x, x + 0.028, 0, _h, 0, _dp, c, ALL & ~BOTTOM, true)
@@ -2563,12 +2746,12 @@ func _canning() -> void:
 				x += 0.09
 				continue
 			var z := _dp - 0.055 - rng.randf_range(0.0, 0.03)
-			thing("canned_jar")
+			thing(JARS[FOOD.find(food)])
 			_jar(x + 0.040, y, z, tall, food)
 			done()
 			detail(true)
 			if rng.randf() < 0.75:
-				thing("canned_jar")
+				thing(JARS[FOOD.find(food)])
 				_jar(x + 0.045, y, z - 0.095, tall, food)
 				done()
 			detail(false)

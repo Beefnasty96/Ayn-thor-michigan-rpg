@@ -26,24 +26,37 @@ const STONE := [Color(0.55, 0.53, 0.50), Color(0.45, 0.42, 0.39), Color(0.62, 0.
 const BARK := [Color(0.36, 0.29, 0.22), Color(0.42, 0.36, 0.29)]
 const GOLD := [Color(0.84, 0.72, 0.42), Color(0.78, 0.66, 0.36), Color(0.88, 0.78, 0.50)]
 const PALE := [Color(0.72, 0.70, 0.42), Color(0.63, 0.65, 0.37), Color(0.78, 0.74, 0.50)]
+const YOUNG := [Color(0.42, 0.60, 0.28), Color(0.50, 0.65, 0.30), Color(0.66, 0.42, 0.26), Color(0.38, 0.54, 0.26)]          ## saplings
+const TURNED := [Color(0.50, 0.60, 0.27), Color(0.64, 0.58, 0.28), Color(0.62, 0.46, 0.24), Color(0.44, 0.56, 0.24)]        ## bracken
 const OWN := [Color(0.92, 0.92, 0.92), Color(1.0, 1.0, 1.0), Color(0.84, 0.86, 0.84)]          ## CropPlants have theirs
 
 ## Per ground layer: [kind, plants per square meter, smallest, biggest, colours]
 const GROWS := {
-	G.MEADOW: [["grass", 1.7, 0.7, 1.3, GREENS], ["flower", 0.07, 0.8, 1.2, PETALS], ["tall", 0.05, 0.6, 0.9, REED]],
-	G.COARSE_GRASS: [["grass", 0.9, 1.0, 1.6, DARK], ["tall", 0.8, 0.5, 0.9, REED]],
+	G.MEADOW: [["grass", 1.7, 0.7, 1.3, GREENS], ["flower", 0.07, 0.8, 1.2, PETALS], ["tall", 0.05, 0.6, 0.9, REED], ["tall_flower", 0.02, 0.8, 1.2, OWN]],
+	G.COARSE_GRASS: [["grass", 0.9, 1.0, 1.6, DARK], ["tall", 0.8, 0.5, 0.9, REED], ["wet_flower", 0.04, 0.8, 1.2, OWN]],
 	G.LAWN: [["dandelion", 0.012, 0.7, 1.0, OWN], ["clover", 0.012, 0.6, 0.9, OWN]],
 	G.LAWN_WILD: [["turf", 1.0, 0.7, 1.2, LAWN], ["dandelion", 0.05, 0.8, 1.2, OWN], ["clover", 0.06, 0.7, 1.1, OWN], ["flower", 0.02, 0.5, 0.7, PETALS]],
-	G.FLOWERS: [["grass", 1.1, 0.7, 1.2, GREENS], ["flower", 1.0, 0.8, 1.4, PETALS]],
-	G.DRY_GRASS: [["grass", 1.7, 0.7, 1.3, DRY]],
-	G.LEAVES: [["fern", 0.05, 0.6, 1.0, DARK], ["grass", 0.08, 0.6, 1.0, DARK], ["log", 0.006, 0.6, 1.2, BARK]],
-	G.YELLOW_LEAVES: [["fern", 0.04, 0.6, 1.0, GREENS], ["grass", 0.10, 0.6, 1.0, DRY], ["log", 0.006, 0.6, 1.2, BARK]],
-	G.NEEDLES: [["fern", 0.06, 0.5, 0.9, DARK], ["log", 0.009, 0.6, 1.2, BARK]],
-	G.FERNS: [["fern", 1.0, 0.7, 1.3, DARK], ["log", 0.006, 0.6, 1.2, BARK]],
-	G.SCRUB: [["grass", 0.9, 0.9, 1.5, DRY], ["tall", 0.35, 0.5, 0.8, REED], ["grass", 0.5, 0.8, 1.3, GREENS]],
+	G.FLOWERS: [["grass", 1.1, 0.7, 1.2, GREENS], ["flower", 0.8, 0.8, 1.4, PETALS], ["tall_flower", 0.22, 0.7, 1.2, OWN]],
+	G.DRY_GRASS: [["grass", 1.7, 0.7, 1.3, DRY], ["tall_flower", 0.02, 0.8, 1.1, OWN]],
+	G.GOLDENROD: [["grass", 0.8, 0.9, 1.5, DARK], ["flower", 0.6, 1.2, 1.8, PETALS], ["tall_flower", 0.30, 0.8, 1.3, OWN], ["tall", 0.15, 0.6, 0.9, REED]],
+	G.CLOVER: [["clover", 1.0, 0.8, 1.4, OWN], ["turf", 0.6, 0.7, 1.2, LAWN], ["flower", 0.05, 0.6, 0.9, PETALS]],
+	G.TUSSOCKS: [["sedge", 0.9, 0.9, 1.7, DRY], ["grass", 0.5, 0.9, 1.5, DRY], ["tall_flower", 0.04, 0.8, 1.2, OWN]],
+	G.LEAVES: [["fern", 0.05, 0.6, 1.0, DARK], ["grass", 0.05, 0.6, 1.0, DARK], ["sapling", 0.035, 0.5, 1.3, YOUNG], ["woodflower", 0.03, 0.8, 1.2, OWN], ["mushroom", 0.012, 0.7, 1.3, OWN], ["log", 0.008, 0.6, 1.4, BARK]],
+	G.YELLOW_LEAVES: [["fern", 0.04, 0.6, 1.0, GREENS], ["grass", 0.10, 0.6, 1.0, DRY], ["sapling", 0.04, 0.5, 1.2, YOUNG], ["mushroom", 0.01, 0.7, 1.2, OWN], ["log", 0.008, 0.6, 1.4, BARK]],
+	G.NEEDLES: [["fern", 0.06, 0.5, 0.9, DARK], ["woodflower", 0.03, 0.7, 1.1, OWN], ["mushroom", 0.02, 0.7, 1.4, OWN], ["log", 0.011, 0.6, 1.4, BARK]],
+	G.FERNS: [["fern", 1.0, 0.7, 1.3, DARK], ["sapling", 0.03, 0.6, 1.2, YOUNG], ["log", 0.008, 0.6, 1.3, BARK]],
+	G.MOSSY_LEAVES: [["fern", 0.20, 0.6, 1.1, DARK], ["woodflower", 0.10, 0.7, 1.2, OWN], ["mushroom", 0.03, 0.8, 1.5, OWN], ["stone", 0.03, 0.8, 2.4, STONE], ["log", 0.014, 0.7, 1.5, BARK]],
+	G.SPRING_FLOOR: [["trillium", 0.55, 0.7, 1.2, OWN], ["woodflower", 0.22, 0.7, 1.2, OWN], ["fern", 0.06, 0.6, 1.0, DARK], ["sapling", 0.02, 0.5, 1.1, YOUNG]],
+	G.SEDGE_FLOOR: [["sedge", 0.85, 0.7, 1.2, GREENS], ["sapling", 0.03, 0.5, 1.2, YOUNG], ["fern", 0.03, 0.6, 1.0, DARK], ["log", 0.006, 0.6, 1.2, BARK]],
+	G.PINE_GRASS: [["sedge", 0.50, 0.7, 1.1, DRY], ["grass", 0.25, 0.7, 1.1, DARK], ["bracken", 0.05, 0.7, 1.0, TURNED], ["log", 0.008, 0.6, 1.3, BARK]],
+	G.LICHEN: [["sedge", 0.14, 0.6, 1.0, DRY], ["woodflower", 0.05, 0.6, 0.9, OWN], ["stone", 0.02, 0.6, 1.6, STONE]],
+	G.WINDFALL: [["log", 0.060, 0.7, 1.7, BARK], ["fern", 0.12, 0.6, 1.1, DARK], ["mushroom", 0.05, 0.8, 1.5, OWN], ["sapling", 0.05, 0.5, 1.2, YOUNG]],
+	G.BRACKEN: [["bracken", 0.75, 0.7, 1.25, TURNED], ["grass", 0.12, 0.7, 1.1, DRY], ["sapling", 0.02, 0.6, 1.2, YOUNG]],
+	G.BLACK_MUCK: [["horsetail", 0.35, 0.7, 1.3, DARK], ["fern", 0.22, 0.7, 1.2, DARK], ["wet_flower", 0.12, 0.7, 1.1, OWN], ["sedge", 0.18, 0.8, 1.4, GREENS], ["log", 0.012, 0.7, 1.4, BARK]],
+	G.SCRUB: [["grass", 0.9, 0.9, 1.5, DRY], ["tall", 0.35, 0.5, 0.8, REED], ["grass", 0.5, 0.8, 1.3, GREENS], ["tall_flower", 0.05, 0.8, 1.2, OWN]],
 	G.HEATH: [["grass", 1.6, 0.6, 1.0, HEATHER], ["grass", 0.3, 0.7, 1.1, DRY]],
-	G.MOSS: [["fern", 0.18, 0.5, 0.9, DARK], ["stone", 0.05, 0.8, 2.2, STONE], ["log", 0.014, 0.6, 1.3, BARK]],
-	G.MARSH: [["tall", 1.2, 0.8, 1.5, REED], ["cattail", 0.5, 0.8, 1.35, REED], ["grass", 0.4, 1.0, 1.6, DARK]],
+	G.MOSS: [["fern", 0.18, 0.5, 0.9, DARK], ["woodflower", 0.08, 0.7, 1.1, OWN], ["mushroom", 0.03, 0.8, 1.5, OWN], ["stone", 0.05, 0.8, 2.2, STONE], ["log", 0.014, 0.6, 1.3, BARK]],
+	G.MARSH: [["tall", 1.1, 0.8, 1.5, REED], ["cattail", 0.5, 0.8, 1.35, REED], ["grass", 0.3, 1.0, 1.6, DARK], ["wet_flower", 0.10, 0.9, 1.4, OWN]],
 	G.SAND: [["tall", 0.010, 0.5, 0.8, BEACH], ["stone", 0.015, 0.4, 0.9, STONE]],
 	G.DUNE: [["tall", 0.30, 0.5, 0.9, BEACH]],
 	G.SHINGLE: [["stone", 0.8, 0.5, 1.6, STONE]],
@@ -51,7 +64,7 @@ const GROWS := {
 	G.ROCK: [["stone", 0.20, 0.8, 3.0, STONE], ["grass", 0.06, 0.7, 1.1, DRY]],
 	G.GRAVEL: [["stone", 0.05, 0.3, 0.7, STONE]],
 	G.DIRT: [["grass", 0.08, 0.6, 1.0, DRY], ["stone", 0.03, 0.4, 1.0, STONE]],
-	G.MUD: [["tall", 0.25, 0.6, 1.1, REED], ["cattail", 0.10, 0.7, 1.1, REED], ["stone", 0.06, 0.5, 1.2, STONE]],
+	G.MUD: [["tall", 0.25, 0.6, 1.1, REED], ["horsetail", 0.12, 0.7, 1.1, DARK], ["cattail", 0.10, 0.7, 1.1, REED], ["stone", 0.06, 0.5, 1.2, STONE]],
 	G.WHEAT: [["wheat", 2.2, 0.85, 1.1, GOLD]],
 	G.OATS: [["wheat", 2.2, 0.80, 1.05, PALE]],
 	G.ALFALFA: [["alfalfa", 1.9, 0.75, 1.15, OWN]],
@@ -81,7 +94,7 @@ const ROWS := {
 	FarmData.CHRISTMAS: ["fir", 2.0, 1.9, 0.8, 1.2, false],
 }
 const PUMPKINS_PER_VINE := 0.45
-const TALL := ["tall", "cattail", "wheat", "log"]
+const TALL := ["tall", "cattail", "wheat", "log", "sapling"]
 const PLAIN := ["stone", "log", "pumpkin"]        ## no plants: these have a shader of their own
 const FAR_TOPS := ["corn", "sunflower", "sorghum", "blueberry", "grape", "fir"]
 
@@ -123,7 +136,7 @@ static func kinds() -> Dictionary:
 static func show_all(to: Node3D, at: Vector3) -> Array:
 	var out := []
 	var all := kinds()
-	var tints := {"grass": GREENS, "turf": LAWN, "tall": REED, "cattail": REED, "wheat": GOLD, "fern": DARK, "flower": PETALS, "stone": STONE, "log": BARK}
+	var tints := {"grass": GREENS, "turf": LAWN, "tall": REED, "cattail": REED, "wheat": GOLD, "fern": DARK, "flower": PETALS, "stone": STONE, "log": BARK, "sapling": YOUNG, "bracken": TURNED, "sedge": GREENS, "horsetail": DARK}
 	var n := 0
 	for k: String in all:
 		var mm := MultiMesh.new()
@@ -303,12 +316,15 @@ static func grow(t: Dictionary, c: Vector2i, meshes: Dictionary, bare := {}) -> 
 	rng.seed = hash(c)
 	var buffers := {}
 	var keep: Dictionary = t.get("yard_keep", {})
+	var walks: Dictionary = t.get("walks", {}).get("keep", {})
+	var wilds: Dictionary = t.get("wilds", {}).get("keep", {})
 	for q in int(CHUNK * CHUNK * MOST):
 		var u := u0 + rng.randf() * CHUNK
 		var v := v0 + rng.randf() * CHUNK
 		var at := mini(int(v / cell), m - 1) * m + mini(int(u / cell), m - 1)
 		var pick := rng.randf() * MOST
-		if lc[at] & GroundPaint.NO_VEG or not bare.is_empty() and _is_bare(bare, t, u, v) or FrontYards.crowded(keep, Vector2(u, v), 0.06):
+		if lc[at] & GroundPaint.NO_VEG or not bare.is_empty() and _is_bare(bare, t, u, v) or FrontYards.crowded(keep, Vector2(u, v), 0.06) or FrontYards.crowded(walks, Vector2(u, v), 0.15) \
+				or FrontYards.crowded(wilds, Vector2(u, v), 0.0):
 			continue
 		for g: Array in GROWS.get(layers[at] & 63, []):
 			pick -= g[1]

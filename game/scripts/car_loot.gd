@@ -3,6 +3,7 @@ extends RefCounted
 ## Where things for cars are found: in cars, garages, basements, workshops and gas stations. And where the keys are.
 
 const TOOLS := ["screwdriver", "wrench", "lug_wrench", "jack", "gas_can", "duct_tape", "engine_parts", "bulb"]
+const BOATING := ["spark_plugs", "fuel_filter", "impeller", "propeller", "hull_patch", "bilge_pump", "lower_unit", "motor_oil"]      ## for boats with a motor
 const LOOSE := ["battery", "tire", "brake", "suspension", "muffler", "window"]
 ## What a workshop has whole racks of: [name of the furniture, what, from how many, to how many].
 ## (The tires, batteries and exhausts on their racks are things one sees and takes: see `thing()` in VulvaleanMaker.)
@@ -24,6 +25,14 @@ const CARGO := {
 	"u_howl": [0.45, 0.10, MOVING], "u_howl_big": [0.55, 0.08, MOVING], "penskunk": [0.60, 0.09, MOVING + ["flat_pack", "flat_pack", "carton", "carton"]],
 	"poomaster": [0.55, 0.10, ["hand_tools", "tool_case", "power_drill", "g_tools", "g_tools", "g_paint", "rope", "work_gloves", "trash_bags", "propane_tank", "drink_cooler", "socket_set", "g_oil"]],
 }
+## What is in the lockers of fire engines: [thing, how often, at most how many].
+const ENGINE := [["fire_axe", 0.8, 2], ["pry_bar", 0.8, 2], ["fire_hose", 0.9, 5], ["air_pack", 0.7, 3], ["air_bottle", 0.7, 4], ["trauma_bag", 0.7, 2], ["fire_coat", 0.6, 3], ["fire_helmet", 0.6, 3], ["fire_boots", 0.4, 2],
+	["flashlight", 0.7, 2], ["rope", 0.8, 3], ["work_gloves", 0.6, 3], ["bandage_box", 0.6, 4], ["gas_can", 0.5, 1], ["bucket", 0.2, 1]]
+## The same in army trucks. "Issued to: nobody, for once."
+const ARMY := [["ration_carton", 0.45, 2], ["ammo_can", 0.4, 2], ["ammo_rifle", 0.35, 3], ["bulletproof_vest", 0.3, 2], ["army_helmet", 0.45, 2], ["backpack", 0.35, 2], ["gas_can", 0.35, 1], ["rope", 0.4, 1], ["trauma_bag", 0.2, 1],
+	["blanket", 0.35, 2], ["binoculars", 0.2, 1], ["flashlight", 0.4, 1], ["shovel", 0.45, 1], ["hatchet", 0.3, 1], ["bandage_box", 0.3, 2],
+	["mre", 0.6, 8], ["water_can", 0.45, 2], ["army_canteen", 0.35, 2], ["alice_pack", 0.2, 1], ["molle_ruck", 0.18, 1], ["sleep_system", 0.25, 2], ["wool_blanket", 0.25, 2], ["camo_net", 0.3, 1], ["army_cot", 0.15, 2],
+	["folding_shovel", 0.3, 2], ["pup_tent", 0.2, 1], ["crew_tent", 0.1, 1], ["web_gear", 0.2, 1], ["plate_carrier", 0.12, 1], ["angle_light", 0.3, 2], ["field_radio", 0.12, 1], ["glow_stick", 0.3, 5], ["army_first_aid", 0.35, 2]]
 const MOST := 60                             ## things
 
 
@@ -35,7 +44,12 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.glove.append(Items.make("screwdriver"))
 	if rng.randf() < 0.08:
 		c.glove.append(_part("bulb", rng))
-	if how == "new":
+	if how in ["new", "used"]:
+		return
+	if String(c.kind).begins_with("fire_") or CarCatalog.ARMY.has(c.kind):
+		for e: Array in ENGINE if String(c.kind).begins_with("fire_") else ARMY:
+			for _k in rng.randi_range(1, e[2]) if rng.randf() < float(e[1]) * (0.4 if how == "wreck" else 1.0) else 0:
+				_put(c.trunk, Items.make(e[0]), c.info().trunk)
 		return
 	if CARGO.has(c.kind):
 		_cargo(c, 0.4 if how == "wreck" else 1.0, rng)
@@ -53,6 +67,7 @@ static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 		c.trunk.append(Items.make("wrench"))
 	if rng.randf() < 0.07:
 		c.trunk.append(Items.make("duct_tape", {"n": rng.randi_range(1, 3)}))
+	GearLoot.in_trunk(c)
 
 
 ## The load of a truck or van. Somebody may have been at it before.
@@ -103,7 +118,7 @@ static func in_container(c: Dictionary) -> Array:
 	elif _any(n, ["garage", "heavy-duty shelving", "homemade shelves", "utility shel", "pegboard"]) or room in ["cl_workshop", "garage"]:
 		odds = 0.16
 		parts = 0.10
-	elif room.begins_with("vv_") and _any(n, ["shel", "bench", "cabinet", "bin"]):
+	elif (room.begins_with("vv_") or room in ["dl_service", "dl_parts", "dl_store"]) and _any(n, ["shel", "bench", "cabinet", "bin"]):
 		odds = 0.14
 		parts = 0.16
 	elif room in ["cl_utility", "cl_storage", "cl_main", "storage", "supply", "janitor"]:
@@ -136,7 +151,16 @@ static func in_container(c: Dictionary) -> Array:
 	for t: String in LOOSE:
 		if rng.randf() < parts:
 			_put(out, _part(t, rng), lb)
+	for t: String in BOATING:
+		if rng.randf() < odds * (0.10 if t in ["propeller", "bilge_pump", "lower_unit"] else 0.45 if t == "motor_oil" else 0.24):
+			_put(out, boat_part(t, rng), lb)
 	return out
+
+
+static func boat_part(id: String, rng: RandomNumberGenerator) -> Dictionary:
+	if id in Items.OUTBOARD:
+		return Items.make(id, {"class": int(rng.randf() < 0.55), "cond": rng.randi_range(30, 100), "q": _quality(rng)})
+	return Items.make(id, {"cond": rng.randi_range(55, 100), "q": _quality(rng)} if id in Items.GRADED else {})
 
 
 static func _part(id: String, rng: RandomNumberGenerator) -> Dictionary:
@@ -186,6 +210,8 @@ static func key_place(c: Dictionary) -> int:
 		return 0                             # nobody goes down to the basement for them
 	if _any(n, ["nightstand", "bedside", "dresser", "drawer", "desk", "end table", "console", "entry cabinet", "hall tree", "front counter"]):
 		score = 3
+	elif _any(n, ["turnout gear"]):
+		score = 2                            # in somebody's coat
 	elif _any(n, ["cabinet", "closet", "wardrobe", "counter", "file"]):
 		score = 1
 	if score > 0 and (_any(room, ["bed", "foyer", "kitchen", "office", "living"]) or room == "vv_office"):

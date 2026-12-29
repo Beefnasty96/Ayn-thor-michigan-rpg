@@ -3,16 +3,18 @@ extends Node
 ## What the player has on them, by weight. Bags and boxes among it have things of their own in them (Items.inside()): those weigh as
 ## much as anything else, and tools, keys and gas in them can be used from there.
 ## As in Project Zomboid some of it can be worn: a pack on the back, which takes a share of the weight off what is in it (ItemKinds.PACKS),
-## one long weapon across the back (ON_BACK), and two small ones on the belt (ON_BELT). The item says where it is in "on". What is worn
+## one long weapon across the back (ON_BACK), two small ones on the belt (ON_BELT), a bag round the waist and a vest or rig on the chest
+## (Gear.WAIST and CHEST: each takes its share of the weight off what is in it). The item says where it is in "on". What is worn
 ## or hangs there weighs less than in the hands.
 
 signal changed
 
 const TOOLS := ["pistol", "fire_axe", "shovel", "pry_bar", "flashlight"]      ## what the hands can use: these must not be in a bag
-const SLOTS := ["pack", "back", "belt1", "belt2"]
+const SLOTS := ["pack", "chest", "waist", "back", "belt1", "belt2"]
 const WORN := 0.3                    ## of its weight, for what is worn or hangs on somebody
 
 var player: Player
+var eater: Eater                     ## eats and opens what is in the lists
 var list: Array = []
 
 
@@ -21,9 +23,17 @@ func begin() -> void:
 	list = []
 	for id: String in TOOLS:
 		list.append(Items.make(id))
-	list[0].merge({"rounds": PlayerGun.MAGAZINE, "chamber": 1}, true)
+	list[0].merge({"mag": Guns.full_mag("mag_1911", "ammo_45"), "chamber": "ammo_45"}, true)
+	first_rounds()
 	_hand_gun(list[0])
 	hang_first()
+
+
+## Two more magazines and a box: with these everybody starts, and whoever played when reloading took nothing gets them now.
+func first_rounds() -> void:
+	for _k in 2:
+		list.append(Guns.full_mag("mag_1911", "ammo_45"))
+	list.append(Items.make("ammo_45"))
 
 
 ## The pistol into a holster on the belt, the axe on the back: how everybody starts, and whoever played before there were such places.
@@ -45,10 +55,7 @@ func wear(list_: Array) -> void:
 		if on != "" and (taken.has(on) or not on in SLOTS or Items.slot(it.id) != on.rstrip("12")):
 			it.erase("on")
 		taken[on] = true
-	for it: Dictionary in list:
-		if it.id == "pistol":
-			_hand_gun(it)
-			break
+	_hand_gun(guns()[0] if not guns().is_empty() else {})
 	tell()
 
 
@@ -72,12 +79,19 @@ func load_of(it: Dictionary) -> float:
 	return (Items.weight(it) - inside) * WORN + inside * eases(it)
 
 
-## How much of the weight of a thing counts once it is in this bag: less in the pack on the back and in whatever is in that.
+## How much of the weight of a thing counts once it is in this bag: less in the pack on the back, the vest and the belt, and in whatever
+## is in those.
 func eases(bag: Dictionary) -> float:
-	var pack := worn("pack")
-	if bag.is_empty() or pack.is_empty() or not (is_same(pack, bag) or Items.within(pack, bag)):
-		return 1.0
-	return 1.0 - float(ItemKinds.PACKS[pack.id])
+	for slot: String in ["pack", "chest", "waist"] if not bag.is_empty() else []:
+		var on := worn(slot)
+		if not on.is_empty() and (is_same(on, bag) or Items.within(on, bag)):
+			return 1.0 - Items.less(on.id)
+	return 1.0
+
+
+## How much of what goes for a part of the body the vest on it stops, 0 to 1.
+func armor(part: String) -> float:
+	return float(Gear.STOPS.get(worn("chest").get("id", ""), 0.0)) / 100.0 if part in Gear.COVERED else 0.0
 
 
 ## into: the bag among what they carry that it would go into.
@@ -95,7 +109,7 @@ func worn(slot: String) -> Dictionary:
 	return {}
 
 
-## Puts on one of the things in the list, or hangs it on the back or the belt. Says why not, or "". What was on the back before
+## Puts on one of the things in the list, or hangs it on the back or the belt. Says why not, or "". What was in its place before
 ## comes off; the belt has two places.
 func put_on(it: Dictionary) -> String:
 	var why := no_place(it.id)
@@ -136,11 +150,14 @@ func in_order() -> Array:
 	return out
 
 
-## "backpack, back, belt x 2": the places nothing is on.
+## "backpack, chest, waist, back, belt x 2": the places nothing is on.
 func free_places() -> String:
 	var names := []
 	if worn("pack").is_empty():
 		names.append("backpack")
+	for slot: String in ["chest", "waist"]:
+		if worn(slot).is_empty():
+			names.append(slot)
 	if worn("back").is_empty():
 		names.append("back")
 	var belt := int(worn("belt1").is_empty()) + int(worn("belt2").is_empty())
@@ -152,8 +169,6 @@ func free_places() -> String:
 func take(it: Dictionary) -> bool:
 	if not room_for(it):
 		return false
-	if it.id == "pistol" and not has("pistol"):
-		_hand_gun(it)
 	Items.add(list, it)
 	tell()
 	return true
@@ -162,8 +177,6 @@ func take(it: Dictionary) -> bool:
 func drop(it: Dictionary) -> void:
 	sync()
 	_out_of(list, it)
-	if it.id == "pistol" and has("pistol"):
-		_hand_gun(list[list.find_custom(func(o): return o.id == "pistol")])
 	tell()
 
 
@@ -230,19 +243,19 @@ func can(full: bool) -> Dictionary:
 	return best
 
 
-## The rounds are in the pistol in the player's hands: write down how many before somebody looks at the item.
+## Before somebody looks at the items: what they are is written in them (once the pistol kept count of its own rounds).
 func sync() -> void:
-	for it: Dictionary in list:
-		if it.id == "pistol" and player.gun != null:
-			it["rounds"] = player.gun.rounds
-			it["chamber"] = 1 if player.gun.chamber else 0
-			return
+	pass
+
+
+## The guns that can be taken into the hands: all but those in bags. What hangs on the player comes first.
+func guns() -> Array:
+	return in_order().filter(func(it): return Guns.is_gun(it.id))
 
 
 func _hand_gun(it: Dictionary) -> void:
-	if player.gun != null:
-		player.gun.rounds = int(it.get("rounds", 0))
-		player.gun.chamber = int(it.get("chamber", 0)) > 0
+	if player.gun != null and not is_same(player.gun.item, it):
+		player.gun.wield(it)
 
 
 ## After something came or went: strength and stamina want to know, and what is no longer there can't be in the hands.

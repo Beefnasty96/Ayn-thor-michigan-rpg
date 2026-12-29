@@ -250,7 +250,7 @@ func _wj_crates() -> void:
 	var mid := _dp * 0.5
 	for turn: float in [0.0, PI]:
 		inside(Transform3D(Basis(Vector3.UP, turn), Vector3(_w * 0.5, 0, mid)), func():
-			var skins := [FRUIT[rng.randi() % 6], FRUIT[rng.randi() % 6], FRUIT[rng.randi() % 6]]
+			var skins := [FRUIT[rng.randi() % FRUIT.size()], FRUIT[rng.randi() % FRUIT.size()], FRUIT[rng.randi() % FRUIT.size()]]
 			for q in 3:
 				var x0 := -_w * 0.5 + _w * q / 3.0
 				var x1 := x0 + _w / 3.0 - 0.01

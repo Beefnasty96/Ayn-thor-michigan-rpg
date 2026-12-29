@@ -8,6 +8,7 @@ const DESIGNS := [
 	{"id": "bk_footlocker", "n": "footlocker", "k": "chest", "g": ["bk_locker"], "w": [0.78, 0.86], "h": [0.34, 0.42], "d": [0.40, 0.46], "face": "straps", "handles": true, "fin": ["green_steel", "olive", "black_steel"], "plain": true, "lb": 120},
 	{"id": "bk_wall_locker", "n": "steel locker", "k": "case", "g": ["bk_locker", "bk_tall"], "w": [0.60, 0.90], "h": [1.78, 1.88], "d": [0.44, 0.50], "lay": "C", "style": ["office"], "lb": 210},
 	{"id": "bk_rations", "n": "rack of rations", "k": "rations", "g": ["bk_rations"], "w": [1.10, 1.70], "h": [1.80, 1.98], "d": [0.42, 0.50], "levels": 5, "fin": ["grey_steel", "green_steel", "galvanized"], "plain": true, "lb": 520},
+	{"id": "bk_buckets", "n": "buckets of food", "k": "food_buckets", "g": ["bk_buckets"], "w": [0.66, 1.30], "h": [0.74, 0.75], "d": [0.32, 0.34], "fin": ["white_plastic"], "plain": true},
 	{"id": "bk_water", "n": "water drums", "k": "drums", "g": ["bk_water"], "w": [1.18, 1.22], "h": [0.90, 0.94], "d": [0.58, 0.60], "count": 2, "fin": ["blue_plastic"], "plain": true, "lb": 60},
 	{"id": "bk_water_one", "n": "water drum", "k": "drums", "g": ["bk_water"], "w": [0.58, 0.60], "h": [0.90, 0.94], "d": [0.58, 0.60], "count": 1, "fin": ["blue_plastic"], "plain": true, "lb": 30},
 	{"id": "bk_fuel", "n": "fuel drums", "k": "drums", "g": ["bk_fuel"], "w": [1.18, 1.22], "h": [0.88, 0.90], "d": [0.58, 0.60], "count": 2, "steel": true, "fin": ["red_steel", "green_steel", "rusty_steel"], "plain": true},

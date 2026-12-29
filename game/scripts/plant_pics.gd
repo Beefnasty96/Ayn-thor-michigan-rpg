@@ -65,6 +65,22 @@ const ALFALFA := 60
 const BLUEBERRY := 61
 const GRAPES := 62
 const REED_LEAVES := 63
+const TRILLIUM := 64
+const MAYAPPLE := 65
+const BUNCHBERRY := 66
+const LADY_SLIPPER := 67
+const MUSHROOMS := 68
+const MUSHROOMS_RED := 69
+const SAPLING := 70
+const BRACKEN := 71
+const SEDGE := 72
+const HORSETAIL := 73
+const MILKWEED := 74
+const ASTER := 75
+const LUPINE := 76
+const JOE_PYE := 77
+const CARDINAL := 78
+const JEWELWEED := 79
 
 ## Half the width of each picture at its lower edge, at 0.45 of its height and at its top, in shares of its width.
 const SHAPE := [
@@ -132,4 +148,20 @@ const SHAPE := [
 	[0.333, 0.5, 0.235],
 	[0.288, 0.5, 0.404],
 	[0.24, 0.406, 0.369],
+	[0.143, 0.5, 0.467],
+	[0.154, 0.5, 0.491],
+	[0.488, 0.5, 0.142],
+	[0.342, 0.479, 0.196],
+	[0.483, 0.44, 0.081],
+	[0.483, 0.44, 0.081],
+	[0.087, 0.417, 0.285],
+	[0.02, 0.5, 0.348],
+	[0.498, 0.5, 0.48],
+	[0.444, 0.46, 0.065],
+	[0.257, 0.452, 0.359],
+	[0.223, 0.393, 0.486],
+	[0.248, 0.478, 0.275],
+	[0.274, 0.474, 0.359],
+	[0.16, 0.388, 0.194],
+	[0.21, 0.5, 0.297],
 ]
