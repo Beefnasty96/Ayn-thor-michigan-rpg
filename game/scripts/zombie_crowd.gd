@@ -17,7 +17,8 @@ const STRONG := {"zombie_big": 1.7}
 const APART := 0.55                  ## meters between two of them
 const SPEND := 1900                  ## microseconds of a FRAME for all of them, however many physics steps it has (below 60 frames
 									## per second there are several: with so much for each step they would make a slow frame slower) ...
-const SPEND_PATHS := 650             ## ... and for finding ways
+const SPEND_PATHS := 650             ## ... and for finding ways ...
+const SPEND_PATHS_NATIVE := 380      ## ... where C++ does that (Native.on): it gets as far in this time
 const CLOSE := 14.0                  ## these step the most often
 const LEAVE := 150.0                 ## farther away than this from the player they stand still
 
@@ -68,6 +69,7 @@ func setup(player_: Player, world_: WorldStreamer, bullets_: Bullets) -> void:
 	add_to_group("ears")
 	world.origin_shifted.connect(_shift)
 	world.digs.changed.connect(func(_at, _much, _added): paths.forget())
+	print("Zombies find their ways with: ", Native.label(), "   (the library is older than its source: run native/build.sh)" if Native.on and Native.stale() else "")
 
 
 func _shift(by: Vector3) -> void:
@@ -104,14 +106,15 @@ func _physics_process(delta: float) -> void:
 		_turns = turns
 		paths.forget()
 	var ease := 1.0 - 0.4 * FramePace.strain
-	paths.work(delta, int(SPEND_PATHS * ease))
+	var spend_paths := int((SPEND_PATHS_NATIVE if Native.on else SPEND_PATHS) * ease)
+	paths.work(delta, spend_paths)
 	_groans -= delta
 	_bangs -= delta
 	if _groans <= 0.0:
 		_moan()
 	# (From the beginning of this step: sorting them and finding ways come out of the same time, or every fifth frame is longer.)
 	var spend := int(SPEND * ease)
-	var until := maxi(began + int((SPEND + SPEND_PATHS) * ease), Time.get_ticks_usec() + spend / 2)
+	var until := maxi(began + spend + spend_paths, Time.get_ticks_usec() + spend / 2)
 	for _i in _close.size():
 		_next_close = (_next_close + 1) % _close.size()
 		_turn_of(_close[_next_close])

@@ -4,6 +4,9 @@ extends RefCounted
 ## toward whoever asked (A*, the wrong way around), so what it found serves everybody else who goes there too. Closed doors,
 ## windows and low fences are part of the ways: whoever comes to one has to break it or tumble over it first (see
 ## ZombieMind). The searches are worked on a little in every frame.
+##
+## TWIN: native/src/paths.cpp does the same in C++, many times faster, and is what runs where the library is there (Native.on).
+## This script is the fallback. Whoever changes one changes the other, and runs `--zombies=twin`, which compares their ways.
 
 const CELL := 0.4                    ## meters
 const ROOM := 0.27                   ## half of what a zombie needs
@@ -96,8 +99,17 @@ class Flood:
 		return false
 
 var world: WorldStreamer
-var space: PhysicsDirectSpaceState3D
-var skip: Array[RID] = []            ## the player
+var space: PhysicsDirectSpaceState3D:
+	set(to):
+		space = to
+		if _native != null:
+			_native.set_space(to)
+var skip: Array[RID] = []:           ## the player
+	set(to):
+		skip = to
+		if _native != null:
+			_native.set_skip(to)
+var _native: RefCounted              ## the same in C++, see TWIN above; null where the library is missing
 var floods: Array[Flood] = []
 var _spots := {}                     ## cell -> Vector4(height, 1 if there is room, how far aside from the middle), as looked at from about that height
 var _gates := {}                     ## [cell, direction] -> gate or {}
@@ -109,8 +121,11 @@ var _arms := CylinderShape3D.new()
 var _shape := PhysicsShapeQueryParameters3D.new()
 
 
-func _init(streamer: WorldStreamer) -> void:
+func _init(streamer: WorldStreamer, native := Native.on) -> void:
 	world = streamer
+	if native:
+		_native = ClassDB.instantiate(&"NativePaths")
+		_native.setup(world.openings, deep, FenceKit.OPEN_LAYER)
 	_body.radius = ROOM
 	_body.height = 1.15
 	_arms.radius = 1.0
@@ -121,29 +136,40 @@ func _init(streamer: WorldStreamer) -> void:
 
 ## Something changed: a door burst, a window broke, the scene moved.
 func forget() -> void:
+	if _native != null:
+		_native.forget()
+		return
 	_spots.clear()
 	_gates.clear()
 	floods.clear()
 	_age = 0.0
 
 
-## Works on the floods for so many microseconds.
+## Works on the floods for so many microseconds. (A negative `spend`: for so many cells, for tests that want the same every time.)
 func work(delta: float, spend: int) -> void:
+	if _native != null:
+		_native.work(delta, spend)
+		return
 	_time += delta
 	_age += delta
 	if _age > OLD:
 		_age = 0.0
 		_spots.clear()
 		_gates.clear()
-	var until := Time.get_ticks_usec() + spend
+	var until := Time.get_ticks_usec() + maxi(spend, 0)
+	var left := -spend
 	for f in floods.duplicate():
 		if _time - f.used > 4.0:
 			floods.erase(f)
-		while not f.done and Time.get_ticks_usec() < until:
+		while not f.done and (left > 0 if spend < 0 else Time.get_ticks_usec() < until):
+			left -= 1
 			_spread(f)
 
 
 func ban(id: Variant, seconds := 25.0) -> void:
+	if _native != null:
+		_native.ban(id, seconds)
+		return
 	_banned[id] = _time + seconds
 	_gates.clear()
 	floods.clear()
@@ -186,6 +212,8 @@ func flood_to(goal: Vector3, near := 1.2) -> Flood:
 ## The next place to go to from `from` on the way to the goal: {"to": Vector3}, or with "gate" what has to be got through
 ## there, or {} if there is no way (or none was found yet: "wait"). "trail": the places on the way after that one.
 func way(from: Vector3, goal: Vector3) -> Dictionary:
+	if _native != null:
+		return _native.way(from, goal)
 	var f := flood_to(goal)
 	if f == null:
 		return {"wait": true}
@@ -224,6 +252,8 @@ func way(from: Vector3, goal: Vector3) -> Dictionary:
 
 ## Can one walk straight from here to there?
 func is_clear(a: Vector3, b: Vector3) -> bool:
+	if _native != null:
+		return _native.is_clear(a, b)
 	if absf(a.y - b.y) > 0.9 + 0.5 * Vector2(a.x - b.x, a.z - b.z).length():
 		return false
 	var way_ := Vector3(b.x - a.x, 0, b.z - a.z)
@@ -250,6 +280,8 @@ func _climbs(a: Vector3, b: Vector3) -> bool:
 
 
 func ray(a: Vector3, b: Vector3, mask := 1 | FenceKit.OPEN_LAYER) -> Dictionary:
+	if _native != null:
+		return _native.ray(a, b, mask)
 	var q := PhysicsRayQueryParameters3D.create(a, b, mask, skip)
 	q.hit_back_faces = true
 	return space.intersect_ray(q)
@@ -257,10 +289,25 @@ func ray(a: Vector3, b: Vector3, mask := 1 | FenceKit.OPEN_LAYER) -> Dictionary:
 
 ## Room for somebody standing here? `wide`: with the arms stretched out.
 func is_free(at: Vector3, wide := false) -> bool:
+	if _native != null:
+		return _native.is_free(at, wide)
 	_shape.shape = _arms if wide else _body
 	_shape.transform.origin = at + Vector3.UP * (1.2 if wide else 1.0)
 	_shape.exclude = skip
 	return space.intersect_shape(_shape, 1).is_empty()
+
+
+## For tests that fail: how far the flood to a place has got.
+func report(goal: Vector3) -> String:
+	if _native != null:
+		return _native.report(goal)
+	var f := flood_to(goal)
+	return "no flood" if f == null else "flood %d cells, done %s, gates %s" % [f.cost.size(), f.done, f.gate.values().map(func(g): return g.id)]
+
+
+## The ground in a column and whether one can stand there, see _spot().
+func spot(x: int, z: int, y: float) -> Vector4:
+	return _native.spot(x, z, y) if _native != null else _spot(x, z, y)
 
 
 static func _cell(p: Vector3) -> Vector3i:

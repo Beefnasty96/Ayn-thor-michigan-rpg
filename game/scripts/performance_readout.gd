@@ -434,7 +434,7 @@ func _count_lines(s: Dictionary) -> PackedStringArray:
 		"%d draw calls   %.2f million triangles   %d objects" % [s.calls, s.triangles / 1e6, s.objects],
 		"Video memory %d MB (textures %d)   memory %d MB%s" % [s.video / 1048576, s.textures / 1048576, s.memory / 1048576, "   free %d MB" % (s.free / 1048576) if s.free > 0 else ""],
 		"%d map tiles (+%d loading, %d distant)   %d insides   %d zombies   %d animals" % [s.tiles, s.loading, s.far, s.rooms, s.zombies, s.animals],
-		"%d nodes   %d moving bodies%s" % [s.nodes, s.bodies, "   Thor: " + HEAT[_heat] if _heat >= 0 else ""],
+		"%d nodes   %d moving bodies   own C++ %s%s" % [s.nodes, s.bodies, "in use" if Native.on else "missing: scripts instead", "   Thor: " + HEAT[_heat] if _heat >= 0 else ""],
 		"%.5f, %.5f   tile %d_%d%s" % [ll.y, ll.x, t.x, t.y, "   flying" if main.player.flying else "   " + str(main.player.vehicle.name) if main.player.vehicle != null else ""]])
 	var dl: Dictionary = main.catalog.download_progress()
 	if not dl.is_empty():

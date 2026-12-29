@@ -1,0 +1,10 @@
+; The game's own C++ (native/src, built by native/build.sh). Where there is no library for a machine, the scripts do the work.
+[configuration]
+
+entry_symbol = "michigan_native_init"
+compatibility_minimum = "4.8"
+
+[libraries]
+
+linux.x86_64 = "res://native/bin/libmichigan.linux.x86_64.so"
+android.arm64 = "res://native/bin/libmichigan.android.arm64.so"
