@@ -28,6 +28,7 @@ func begin() -> void:
 		list.append(Items.make(id))
 	list[0].merge({"mag": Guns.full_mag("mag_1911", "ammo_45"), "chamber": "ammo_45"}, true)
 	first_rounds()
+	first_tackle()
 	_hand_gun(list[0])
 	hang_first()
 
@@ -37,6 +38,12 @@ func first_rounds() -> void:
 	for _k in 2:
 		list.append(Guns.full_mag("mag_1911", "ammo_45"))
 	list.append(Items.make("ammo_45"))
+
+
+## A pole and what it takes to catch the first fish: with these everybody starts, and whoever played before there was fishing gets them now.
+func first_tackle() -> void:
+	list.append(Items.make("cane_pole"))
+	list.append(Items.make("tackle_tray", {"holds": [Items.make("fish_hooks", {"n": 6}), Items.make("nightcrawlers", {"n": 12}), Items.make("bobber")]}))
 
 
 ## The pistol into a holster on the belt, the axe on the back: how everybody starts, and whoever played before there were such places.

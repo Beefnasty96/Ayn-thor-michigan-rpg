@@ -60,6 +60,7 @@ static func _make(which: String) -> AudioStreamWAV:
 		"paddle": return _splash()
 		"drag": return _drag()
 		"drip": return _drip()
+		"reel": return _clicks([[0.0, 0.35, 1900.0], [0.05, 0.30, 2100.0], [0.10, 0.35, 1950.0]], 0.15)
 		"squeak": return _squeak()
 		"wall": return _thud(260.0, 0.8, 0.14)
 		"heart": return _heart()

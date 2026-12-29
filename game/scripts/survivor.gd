@@ -17,6 +17,7 @@ const KILL := 3.0                    ## ... and more for one that ends it or tak
 const SHOT := 2.7                    ## for a hit with a gun, up to level 5, then 1
 const SHOT_KILL := 2.0
 
+const WORMS := 0.16                  ## how often there are worms in a shovelful
 const DIGGING := 0.006               ## how much dirtier a shovelful makes the clothes, ...
 const FALLING := 0.10                ## ... a bad fall ...
 const GRABBED := 0.015               ## ... and the hands of a zombie
@@ -130,7 +131,7 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	main.entry.broke_by_hand.connect(_on_punched)
 	main.car_menu.broke_by_hand.connect(_on_punched)
 	main.bullets.body_hit.connect(_on_shot)
-	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar, player.pickaxe]:
+	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar, player.pickaxe, player.rod]:
 		tool.landed.connect(_on_blow)
 	player.hands.landed.connect(_on_blow)
 	grabs.tried.connect(_on_grabbed)
@@ -138,7 +139,11 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	player.health.hurt_now.connect(func(part: String, kind: String, _much: float): _tear(part, kind, false))
 	main.streamer.digs.changed.connect(func(at: Vector3, _volume: float, _added: bool):
 		if live and at.distance_to(player.global_position) < 4.0:
-			player.care.soil(player.body.outfit, DIGGING))
+			player.care.soil(player.body.outfit, DIGGING)
+			if not _added and _rng.randf() < WORMS and not main.streamer.under.inside:
+				var found := Items.make("nightcrawlers", {"n": _rng.randi_range(1, 3)})
+				if main.carry.take(found):
+					hud.toast("You found worms in the dirt"))
 	player.health.infected_now.connect(func(part: String): hud.toast("%s: the wound is infected" % BodyHealth.PARTS[part].name, SurvivorHud.BAD))
 	player.health.threw_up.connect(_on_threw_up)
 	if keeps:
@@ -293,7 +298,7 @@ func _mark() -> void:
 ## Their own body, and all the arms and the leg that are seen in first person.
 func _bodies() -> Array[Character]:
 	var bodies: Array[Character] = [player.body]
-	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar, player.pickaxe]:
+	for tool: PlayerAxe in [player.axe, player.shovel, player.pry_bar, player.pickaxe, player.rod]:
 		bodies.append(tool.arms)
 	bodies.append(player.gun.arms)
 	bodies.append(player.hands.arms)
@@ -447,7 +452,7 @@ func _on_died(_cause: String) -> void:
 	if _was_third:                       # it goes down where they see it
 		player.body.process_mode = Node.PROCESS_MODE_ALWAYS
 		player.body.act("die")
-	for tool: Node in [player.gun, player.axe, player.shovel, player.pry_bar, player.pickaxe, player.hands]:
+	for tool: Node in [player.gun, player.axe, player.shovel, player.pry_bar, player.pickaxe, player.rod, player.hands]:
 		tool.arms.visible = false
 	player.hands.leg.visible = false
 	player.hands.move = ""
@@ -471,6 +476,7 @@ func start_over() -> void:
 	player.food.begin()
 	player.care.begin()
 	player.mood.begin()
+	player.rod.restore({})
 	_thrill = 0.0
 	_weighed = ""
 	lived = 0.0
@@ -522,7 +528,7 @@ func save() -> void:
 	var f := FileAccess.open(file, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"version": 1, "lived": lived, "kills": kills, "breath": player.stamina.left, "awake": sleeper.awake,
-			"skills": player.skills.save(), "health": player.health.save(), "food": player.food.save(), "outfits": _outfits(), "care": player.care.save(), "mood": player.mood.save()}))
+			"skills": player.skills.save(), "health": player.health.save(), "food": player.food.save(), "outfits": _outfits(), "care": player.care.save(), "mood": player.mood.save(), "fishing": player.rod.save()}))
 
 
 ## What each kind of body wears.
@@ -572,6 +578,8 @@ func restore() -> void:
 		player.care.restore(was.care)
 	if was.get("mood") is Dictionary:
 		player.mood.restore(was.mood)
+	if was.get("fishing") is Dictionary:
+		player.rod.restore(was.fishing)
 	player.health.skill = player.skills.level("first_aid")
 	player.stamina.left = clampf(float(was.get("breath", 100.0)), 0.0, 100.0)
 

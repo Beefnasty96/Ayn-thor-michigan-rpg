@@ -9,9 +9,9 @@ extends CharacterBody3D
 ##   Select / T         fast travel to the next town (handled in main.gd)
 ##   X / E              get on or off a vehicle, search furniture, doors and windows (searcher.gd, entry_menu.gd)
 ##   R3 / V             first or third person       D-pad left / C      man or woman
-##   D-pad right / 1    pistol, axe, shovel, pry bar, pickaxe or empty hands
+##   D-pad right / 1    pistol, axe, shovel, pry bar, pickaxe, fishing rod or empty hands
 ##   L1 / Q             shove a zombie away, or stomp on one that lies there (player_hands.gd)
-##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd, player_pry_bar.gd
+##   RT, LT, B          use it: player_gun.gd, player_axe.gd, player_shovel.gd, player_pry_bar.gd, player_rod.gd
 ##   R1 / L             flashlight
 ##   A / Space at the side of a hole you dug climbs out of it
 ##   X / E or A / Space at a ladder takes hold of it; then left stick / W S climb, A / Space lets go (ladders.gd)
@@ -70,6 +70,7 @@ var axe: PlayerAxe
 var shovel: PlayerShovel
 var pry_bar: PlayerPryBar
 var pickaxe: PlayerPickaxe
+var rod: PlayerRod
 var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
 var armor := func(_part: String) -> float: return 0.0      ## what a vest over the clothes stops: see Carry.armor()
@@ -251,12 +252,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		_view_held = 0.0
 	elif event.is_action_pressed("toggle_view"):
 		set_third_person(not third_person)
+	elif event.is_action_pressed("reload") and rod != null and rod.out and rod.usable():
+		rod.press()
 	elif event.is_action_pressed("reload") and hauling != null:
 		let_go()
 	elif event.is_action_pressed("reload") and rope_in_reach() != null:
 		haul(rope_in_reach())
 	elif event.is_action_pressed("reload") and gun != null:
 		gun.reload()
+	elif event.is_action_pressed("next_weapon") and vehicle is Boat and rod != null:
+		if rod.out:
+			rod.put(false)
+		elif _belt.has("rod") and rod.in_boat():
+			take(rod)
+		elif _belt.has("rod"):
+			said.emit("Stop the boat first to fish.")
 	elif event.is_action_pressed("next_weapon") and gun != null and gun.usable():
 		_weapon_held = 0.0                   # a tap takes the next one, see _tap_or_hold
 	elif event.is_action_pressed("fire_mode") and gun != null:
@@ -346,7 +356,7 @@ func _jumps() -> bool:
 
 
 func _arms() -> Array:
-	return [["gun", gun], ["fire_axe", axe], ["shovel", shovel], ["pry_bar", pry_bar], ["pickaxe", pickaxe]].filter(func(a): return a[1] != null)
+	return [["gun", gun], ["fire_axe", axe], ["shovel", shovel], ["pry_bar", pry_bar], ["pickaxe", pickaxe], ["rod", rod]].filter(func(a): return a[1] != null)
 
 
 ## What they no longer have can't be in their hands.
@@ -360,6 +370,9 @@ func keep_only(what: Carry) -> void:
 	for id: String in Gear.DIGS:
 		if Items.has(what.list, id):
 			_belt["shovel"] = true
+	for id: String in Tackle.RODS:
+		if Items.has(what.list, id):
+			_belt["rod"] = true
 	for id: String in Gear.TORCHES:
 		if Items.has(what.list, id):
 			_belt["flashlight"] = true
@@ -406,6 +419,8 @@ func set_body(kind: String) -> void:
 		pry_bar.dress()
 	if pickaxe != null:
 		pickaxe.dress()
+	if rod != null:
+		rod.dress()
 	if hands != null:
 		hands.dress()
 
@@ -417,7 +432,7 @@ func wear(outfit: Dictionary) -> void:
 
 
 func dress_arms() -> void:
-	for tool in [gun, axe, shovel, pry_bar, pickaxe, hands]:
+	for tool in [gun, axe, shovel, pry_bar, pickaxe, rod, hands]:
 		if tool != null:
 			tool.arms.sleeves_of(body)
 	if hands != null:
@@ -677,6 +692,14 @@ func _ride(delta: float) -> void:
 		v.gas = maxf(-auto_move.y, 0.0)
 		v.brake = maxf(auto_move.y, 0.0)
 		v.steer_input = -auto_move.x
+	if v is Boat and rod != null and rod.out:
+		# The hands are on the rod.
+		v.gas = 0.0
+		v.brake = 0.0
+		v.steer_input = 0.0
+		v.lean = 0.0
+		v.handbrake = false
+		(v as Boat).hard = false
 	if hands_off:
 		v.gas = 0.0
 		v.brake = 0.0

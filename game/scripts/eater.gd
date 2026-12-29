@@ -10,7 +10,7 @@ signal done(it: Dictionary, what: String)
 
 var survivor: Survivor
 var player: Player
-var doing := {}                      ## {"it", "place", "lists", "what": "open", "unpack", "pill" or "eat", "tool", "left", "whole"}, or {}
+var doing := {}                      ## {"it", "place", "lists", "what": "open", "cut", "unpack", "pill" or "eat", "tool", "left", "whole"}, or {}
 var _dared := {}                     ## what they were warned of
 var _dares := 0.0
 var _box: PanelContainer
@@ -74,6 +74,12 @@ func use(it: Dictionary, place: ItemPlace, lists: Control) -> String:
 		return why
 	var name_ := Items.title(it).to_lower()
 	var able := maxf(player.able.arms(), 0.4) * player.mood.spry()
+	if Fish.cuts(it):
+		var knife := Stars.best(survivor.main.carry.every(), Foods.KNIVES)
+		if knife.is_empty():
+			return "You need a knife to cut it into fillets."
+		_start({"it": it, "place": place, "lists": lists, "what": "cut", "tool": knife.id, "with": knife, "whole": Fish.cut_secs(it) / able / Stars.good(knife) * (0.7 if knife.id == "fillet_knife" else 1.0)}, "Cutting the %s into fillets ..." % name_)
+		return ""
 	if Foods.pack(it):
 		_start({"it": it, "place": place, "lists": lists, "what": "unpack", "tool": "", "whole": 2.0 / able}, "Opening the %s ..." % name_)
 		return ""
@@ -116,7 +122,7 @@ func _process(delta: float) -> void:
 	_bites -= delta
 	if _bites <= 0.0:
 		_bites = 0.55 if doing.what != "eat" else 0.75
-		survivor.main.bullets.noise("can" if doing.what == "open" else "rustle" if doing.what in ["unpack", "pill"] else "gulp" if Foods.drink(doing.it) else "munch", player.eyes(), -14.0)
+		survivor.main.bullets.noise("can" if doing.what == "open" else "rustle" if doing.what in ["unpack", "pill", "cut"] else "gulp" if Foods.drink(doing.it) else "munch", player.eyes(), -14.0)
 	if doing.left <= 0.0:
 		_finish()
 
@@ -135,6 +141,12 @@ func _finish() -> void:
 		player.health.treat("", Medicine.SWALLOW[it.id], Stars.by(it, Medicine.WORKS))
 		Medicine.spend(it, (was.place as ItemPlace).give)
 		_changed(was.place)
+	elif was.what == "cut":
+		var place: ItemPlace = was.place
+		it = place.give(it)
+		for f: Dictionary in Fish.fillets(it):
+			place.add(f)
+		survivor.main.carry.wear_tool(was.with)
 	elif was.what == "unpack":
 		var place: ItemPlace = was.place
 		it = place.give(it)
