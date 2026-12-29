@@ -38,6 +38,7 @@ func of(c: Dictionary) -> Array:
 		contents[key] = CarLoot.in_container(c)
 		FoodLoot.put_in(c, contents[key])
 		GearLoot.put_in(c, contents[key])
+		GunLoot.add(c, contents[key])
 		_stock(c, contents[key])
 	_keys(c, contents[key])
 	return contents[key]

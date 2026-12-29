@@ -233,7 +233,7 @@ func _all(it: Dictionary) -> void:
 	print(_census(it))
 	player.set_flying(false)
 	# The axe on the back and the pistol on the belt weigh three tenths; shovel, pry bar and flashlight are in the hands.
-	_check("starts with", carry.list.size() == Carry.TOOLS.size() and absf(carry.weight() - (4.4 + 4.1 + 0.8 + 0.3 * (2.4 + 5.9))) < 0.01
+	_check("starts with", carry.list.size() == Carry.TOOLS.size() + 3 and absf(carry.weight() - (4.4 + 4.1 + 0.8 + 0.3 * (Guns.weight(player.gun.item) + 5.9) + Items.weight_of(carry.list.slice(5)))) < 0.01
 		and carry.worn("back").get("id", "") == "fire_axe" and carry.worn("belt1").get("id", "") == "pistol", "%.1f lb; free: %s" % [carry.weight(), carry.free_places()])
 	var spots := HomeTest._walk(it, player, 0.25, world.door_of(it.k, it.bi), InteriorBuilder._ring(world._loaded[it.k].data.vec.buildings[it.bi]))
 	# Pick up a few of everything.
@@ -573,7 +573,7 @@ func _worn() -> void:
 		and Items.note(bat) == "on your back" and carry.free_places() == "chest, waist", "free: %s" % carry.free_places())
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var seen: Array = main.worn_looks.shown.map(func(s): return s[0])
+	var seen: Array = main.worn_looks.shown.map(func(s): return s[0].id)
 	_check("to be seen on the body", seen.size() == 4 and seen.has("backpack") and seen.has("baseball_bat") and seen.has("hammer") and seen.has("hatchet")
 		and main.worn_looks.shown.all(func(s): return (s[1] as Node3D).is_inside_tree()), "%s" % [seen])
 	# Everything else goes on the floor with RT; what is worn and the tools stay. Then the pack itself: it is no longer worn there.
@@ -692,7 +692,7 @@ func _death() -> void:
 	main.survivor._on_died("a test")
 	_check("everything stays with the dead", carry.list.is_empty() and stash.laid.count() == lay + had, "%d things" % had)
 	main.survivor.start_over()
-	_check("somebody new has the tools", carry.list.size() == Carry.TOOLS.size())
+	_check("somebody new has the tools", carry.list.size() == Carry.TOOLS.size() + 3 and player.gun.loaded() == 8)
 	await get_tree().physics_frame
 
 

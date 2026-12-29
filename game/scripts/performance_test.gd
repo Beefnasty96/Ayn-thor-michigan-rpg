@@ -87,7 +87,7 @@ func _play() -> void:
 		main._env.fog_depth_begin == 900.0 and main._env.fog_depth_end == 3200.0 and player.camera.far == 6000.0 and world.distant.count() == 0
 		and world.near == 1000.0 and world.tree_view == 900.0 and world.small == 1.0)
 	var screen: CharacterScreen = main.survivor.screen
-	screen.open(CharacterScreen.THINGS)
+	screen.open(CharacterScreen.GUNS)
 	await _wait(0.1)
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
 	if screen.page == CharacterScreen.CLOTHES:           # (is left out while one flies)

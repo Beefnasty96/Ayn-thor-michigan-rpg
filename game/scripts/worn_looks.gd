@@ -9,14 +9,14 @@ const HIP := 0.075                   ## ... and from the joint of a thigh to the
 const LEAN := Vector3(-0.38, 0.925, 0.0)      ## how a long weapon lies across the back: its head over the right shoulder
 ## What hangs on the belt with its far end up: a pistol's grip, a hatchet's head. The number is where its z looks then, 1 forward, -1 back,
 ## so that the grip and the blade look to the rear.
-const HEAD_UP := {"pistol": 1.0, "handgun": 1.0, "hatchet": 1.0}
+const HEAD_UP := {"pistol": 1.0, "glock_17": 1.0, "glock_21": 1.0, "hatchet": 1.0}
 
 const VEST := 0.12                   ## the foot of a vest over the joint of the hips ...
 const WAIST := -0.06                 ## ... and that of a belt
 
 var player: Player
 var carry: Carry
-var shown := []                      ## [id, its model], ...
+var shown := []                      ## [the item, its model], ...
 var _body: Character
 var _holders := []
 
@@ -35,8 +35,11 @@ func _process(_delta: float) -> void:
 	for s: Array in shown:
 		if not is_instance_valid(s[1]):
 			continue
+		if Guns.is_gun(s[0].id):
+			(s[1] as Node3D).visible = not (player.gun != null and player.gun.out and is_same(player.gun.item, s[0]))
+			continue
 		for a: Array in player._arms():
-			if a[0] == s[0] or (a[0] == "shovel" and s[0] in Gear.DIGS):
+			if a[0] == s[0].id or (a[0] == "shovel" and s[0].id in Gear.DIGS):
 				(s[1] as Node3D).visible = not a[1].out
 
 
@@ -129,4 +132,4 @@ func _hang(bone: int, it: Dictionary, to: Transform3D) -> void:
 	g.transform = _body.skeleton.get_bone_global_rest(bone).affine_inverse() * to * (look.turn as Transform3D)
 	holder.add_child(g)
 	_holders.append(holder)
-	shown.append([it.id, g])
+	shown.append([it, g])

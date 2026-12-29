@@ -170,6 +170,7 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 	elif how != "new" and rng.randf() < 0.12:
 		c.dents[rng.randi() % 4] = 1.0
 	CarLoot.fill(c, how, rng)
+	GunLoot.in_car(c, how)
 	return c
 
 
