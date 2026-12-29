@@ -32,7 +32,7 @@ const TOTE := {"sleeping_bag": 0.9, "kids_bag": 0.35, "foam_pad": 0.5, "air_matt
 ## In any garage, attic or storage room: somebody there went camping once.
 const HOME := {"sleeping_bag": 0.05, "dome_tent": 0.03, "frame_tent": 0.015, "cabin_tent": 0.012, "tipi_tent": 0.003, "canopy": 0.02, "hunting_blind": 0.012, "tarp": 0.07, "ice_chest": 0.02, "camp_chair": 0.06, "camp_table": 0.02,
 	"camp_cot": 0.015, "propane_lantern": 0.03, "storm_lantern": 0.02, "canteen": 0.02, "thermos": 0.03, "frame_pack": 0.015, "hiking_pack": 0.015, "canoe_pack": 0.006, "day_pack": 0.03, "dry_bag": 0.008,
-	"fishing_rod": 0.05, "tackle_box": 0.02, "fishing_vest": 0.01, "hunting_vest": 0.03, "hunting_pack": 0.012, "headlamp": 0.03, "compass": 0.015, "folding_saw": 0.02, "machete": 0.012, "paracord": 0.02,
+	"fishing_rod": 0.05, "tackle_box": 0.02, "fishing_vest": 0.01, "hunting_vest": 0.03, "hunting_pack": 0.012, "headlamp": 0.03, "compass": 0.015, "folding_saw": 0.02, "machete": 0.012, "pickaxe": 0.025, "paracord": 0.02,
 	# From somebody's service, or their grandfather's.
 	"army_duffel": 0.020, "wool_blanket": 0.015, "alice_pack": 0.010, "army_canteen": 0.012, "haversack": 0.006, "web_gear": 0.006, "gas_mask_bag": 0.005, "pup_tent": 0.005, "folding_shovel": 0.015, "bayonet": 0.004, "field_manual": 0.006}
 const CLOSET := {"backpack": 0.05, "day_pack": 0.05, "fanny_pack": 0.03, "sling_bag": 0.02, "gear_bag": 0.03, "sleeping_bag": 0.04, "hiking_pack": 0.01, "headlamp": 0.01, "hydration_pack": 0.01, "army_duffel": 0.008, "first_aid_kit": 0.02}
@@ -49,6 +49,10 @@ const MEDIC := {"medic_bag": 0.35, "army_first_aid": 0.8}
 const BUNKER := {"mre": 0.6, "hardtack": 0.3, "wool_blanket": 0.5, "gas_mask_bag": 0.35, "storm_lantern": 0.2, "candle_lantern": 0.3, "army_cot": 0.12, "water_tablets": 0.5, "water_can": 0.2, "matches": 0.5, "glow_stick": 0.5, "folding_shovel": 0.2,
 	"army_canteen": 0.3, "field_manual": 0.35, "field_radio": 0.06, "first_aid_kit": 0.35, "machete": 0.12, "tomahawk": 0.06, "sleeping_bag": 0.25, "alice_pack": 0.10, "plate_carrier": 0.04, "fd_chili_mac": 0.1, "fd_stew": 0.1, "headlamp": 0.2, "water_filter": 0.25,
 	"camo_net": 0.05, "combat_knife": 0.12, "pistol_belt": 0.1}
+## What miners have left a hundred years ago, or who came after them; and what somebody hid in a cave.
+const MINE := {"pickaxe": 0.30, "storm_lantern": 0.35, "candle_lantern": 0.40, "tin_cup": 0.35, "canteen": 0.30, "matches": 0.35, "rope": 0.30, "wool_blanket": 0.12, "folding_shovel": 0.10, "mess_kit": 0.15, "headlamp": 0.08}
+const STASH := {"mre": 0.5, "fd_stew": 0.4, "fd_chili_mac": 0.4, "wool_blanket": 0.4, "matches": 0.5, "storm_lantern": 0.25, "candle_lantern": 0.35, "headlamp": 0.3, "water_filter": 0.3, "first_aid_kit": 0.35, "paracord": 0.4,
+	"machete": 0.15, "survival_knife": 0.15, "combat_knife": 0.12, "compass": 0.2, "tarp": 0.3, "canteen": 0.35, "sleeping_bag": 0.25, "alice_pack": 0.10, "multitool": 0.12, "bear_spray": 0.12}
 const POLICE := {"tactical_vest": 0.12, "gear_bag": 0.08, "first_aid_kit": 0.08, "multitool": 0.05, "headlamp": 0.04, "thermos": 0.08, "glow_stick": 0.08, "assault_pack": 0.03}
 const FIRE := {"headlamp": 0.08, "first_aid_kit": 0.12, "gear_bag": 0.08, "thermos": 0.06, "glow_stick": 0.1, "rope": 0.1, "tarp": 0.1, "folding_saw": 0.04}
 const OUTFITTER := {"sleeping_bag": 0.8, "mummy_bag": 0.5, "winter_bag": 0.25, "foam_pad": 0.7, "solo_tent": 0.35, "dome_tent": 0.6, "big_dome": 0.25, "tunnel_tent": 0.2, "tipi_tent": 0.12, "bell_tent": 0.06, "wall_tent": 0.06, "cabin_tent": 0.25,
@@ -101,6 +105,10 @@ static func table(c: Dictionary) -> Dictionary:
 		if room == "mb_medic":
 			return MEDIC
 		return SUPPLY if design == "mb_crates" or room in ["mb_supply", "mb_storage", "mb_warehouse", "mb_gear", "mb_motor"] else {}
+	if room == "mine":
+		return MINE
+	if room in ["cave", "cave_stash"]:
+		return STASH if not _any(n, ["ammo", "gun"]) else {}
 	if design.begins_with("bk_"):
 		return BUNKER if not _any(n, ["gun", "ammunition", "drum"]) else {}
 	if room.begins_with("pd_") and n.contains("locker"):

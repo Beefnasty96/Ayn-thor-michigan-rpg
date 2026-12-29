@@ -30,7 +30,7 @@ const ENGINE := [["fire_axe", 0.8, 2], ["pry_bar", 0.8, 2], ["fire_hose", 0.9, 5
 	["flashlight", 0.7, 2], ["rope", 0.8, 3], ["work_gloves", 0.6, 3], ["bandage_box", 0.6, 4], ["gas_can", 0.5, 1], ["bucket", 0.2, 1]]
 ## The same in army trucks. "Issued to: nobody, for once."
 const ARMY := [["ration_carton", 0.45, 2], ["ammo_can", 0.4, 2], ["ammo_rifle", 0.35, 3], ["bulletproof_vest", 0.3, 2], ["army_helmet", 0.45, 2], ["backpack", 0.35, 2], ["gas_can", 0.35, 1], ["rope", 0.4, 1], ["trauma_bag", 0.2, 1],
-	["blanket", 0.35, 2], ["binoculars", 0.2, 1], ["flashlight", 0.4, 1], ["shovel", 0.45, 1], ["hatchet", 0.3, 1], ["bandage_box", 0.3, 2],
+	["blanket", 0.35, 2], ["binoculars", 0.2, 1], ["flashlight", 0.4, 1], ["shovel", 0.45, 1], ["pickaxe", 0.25, 1], ["hatchet", 0.3, 1], ["bandage_box", 0.3, 2],
 	["mre", 0.6, 8], ["water_can", 0.45, 2], ["army_canteen", 0.35, 2], ["alice_pack", 0.2, 1], ["molle_ruck", 0.18, 1], ["sleep_system", 0.25, 2], ["wool_blanket", 0.25, 2], ["camo_net", 0.3, 1], ["army_cot", 0.15, 2],
 	["folding_shovel", 0.3, 2], ["pup_tent", 0.2, 1], ["crew_tent", 0.1, 1], ["web_gear", 0.2, 1], ["plate_carrier", 0.12, 1], ["angle_light", 0.3, 2], ["field_radio", 0.12, 1], ["glow_stick", 0.3, 5], ["army_first_aid", 0.35, 2]]
 const MOST := 60                             ## things
@@ -130,7 +130,7 @@ static func in_container(c: Dictionary) -> Array:
 		odds = 0.015
 	if n.contains("flammables"):
 		_put(out, Items.make("gas_can", {"fuel": snappedf(rng.randf_range(1.0, Items.GALLONS), 0.1) if rng.randf() < 0.7 else 0.0}), lb)
-	if odds == 0.0:
+	if odds == 0.0 or room == "mine":
 		return out
 	for t: String in TOOLS:
 		if rng.randf() >= odds * (0.6 if t in ["jack", "gas_can"] else 1.0):

@@ -23,6 +23,7 @@ const SHADE := Color(0.56, 0.57, 0.60)   ## the light in the shade above ground,
 const SKY_SHARE := 0.22                  ## and how much of it is the sky's
 
 var world: WorldStreamer
+var caves: CaveStream
 var env: Environment
 var open := {}                   ## ids of covers that were opened (and of rugs: id + " rug")
 var inside := false              ## the player is down there
@@ -46,6 +47,7 @@ static var _walls: ShaderMaterial
 
 func _init(streamer: WorldStreamer) -> void:
 	world = streamer
+	caves = CaveStream.new(streamer)
 	make_ready()
 
 
@@ -67,11 +69,15 @@ func plan_of(k: Vector2i) -> Dictionary:
 	return world._loaded[k].get("sewers", {}) if world.is_loaded(k) else {}
 
 
-## Is a point of the scene in a sewer or a bunker?
+## Is a point of the scene in a sewer, a bunker or a cave?
 func holds(at: Vector3, more := 0.0) -> bool:
 	var w := world.to_world(at)
 	var z := world.height_at(w)
-	if is_nan(z) or at.y > z - 0.15:
+	if is_nan(z):
+		return false
+	if not caves.at(at, more).is_empty():
+		return true
+	if at.y > z - 0.15:
 		return false
 	var k := world.tile_of(w)
 	var p := world.to_tile(k, at)
@@ -88,6 +94,9 @@ func light_at(at: Vector3) -> float:
 	if not world.is_loaded(k):
 		return 0.06
 	var p := world.to_tile(k, at)
+	var cave := caves.at(at, 0.6)
+	if not cave.is_empty():
+		return Caves.light_at(cave, p)
 	for b: Dictionary in world._loaded[k].get("bunkers", []):
 		if Bunkers.holds(b, p, 0.3):
 			var it: Dictionary = rooms.get(b.id, {})
@@ -203,6 +212,7 @@ func attach(k: Vector2i) -> void:
 		if rooms[id].k == k:
 			rooms.erase(id)
 	_covers.erase(k)
+	caves.attach(k)
 	var tile: Dictionary = world._loaded[k]
 	var s: Dictionary = tile.get("sewers", {})
 	var list := []
@@ -414,7 +424,7 @@ func _move(delta: float) -> void:
 # ------------------------------------------------------------------ building and showing
 
 func pending() -> int:
-	return _tasks.size() + _done.size() + _moving.size()
+	return _tasks.size() + _done.size() + _moving.size() + caves.pending()
 
 
 func update(delta: float) -> void:
@@ -426,9 +436,11 @@ func update(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = 0.2
+		caves.look(player.global_position)
 		inside = holds(player.global_position + Vector3.UP * 0.3, 0.5)
 		_stream(player.global_position)
 		_show(player.global_position)
+	caves.update(player, delta)
 	_mood(player, delta)
 
 
@@ -715,6 +727,9 @@ func _mood(player: Node3D, delta: float) -> void:
 	if inside:
 		var z := world.height_at(world.to_world(player.global_position))
 		deep = clampf((z - player.global_position.y - 1.6) / 3.0, 0.0, 1.0) if not is_nan(z) else 0.0
+	var cave := inside and not caves.inside.is_empty()
+	if cave:
+		deep = smoothstep(4.0, 14.0, caves.from_mouth)
 	if env != null:
 		# Ladders, tools and the names on the walls get what light there is; the rest is up to the shaders.
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if deep >= 1.0 else Environment.AMBIENT_SOURCE_SKY
@@ -724,8 +739,8 @@ func _mood(player: Node3D, delta: float) -> void:
 			_glow = move_toward(_glow, light_at(player.global_position + Vector3.UP * 1.5) * 0.45, delta)
 		env.ambient_light_energy = _glow if deep >= 1.0 else lerpf(AMBIENT, 0.05, deep)
 	if player is Player and (player as Player).camera != null:
-		(player as Player).camera.far = FAR if deep >= 1.0 else (player as Player).sight
-		_darkness(player as Player, deep >= 1.0)
+		(player as Player).camera.far = FAR if deep >= 1.0 and not cave else (player as Player).sight
+		_darkness(player as Player, deep >= 1.0 and not cave)
 	if deep >= 1.0:
 		_drip -= delta
 		if _drip <= 0.0 and (player as Player).gun != null:
@@ -767,6 +782,7 @@ func finish() -> void:
 	for id in _tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
 	_tasks.clear()
+	caves.finish()
 
 
 # ------------------------------------------------------------------ what covers look like

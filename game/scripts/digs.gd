@@ -166,6 +166,8 @@ func refusal(at: Vector3) -> String:
 		return WET
 	if Stadium.holds(here.data, Vector2(p.x, p.z), true):
 		return "That is too hard to dig"
+	if world.under.caves.near_rock(k, p):
+		return ROCK
 	if world.under.in_the_way(k, p):
 		return "There is a shaft here"
 	var h := MapTileBuilder.height_at(here.data, p.x, p.z)

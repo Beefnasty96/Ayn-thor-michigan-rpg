@@ -2,7 +2,7 @@ class_name Wilds
 extends RefCounted
 ## What there is to find far from the roads: boulders the ice has left (many together here and there, and more of them the farther
 ## north), trees the wind has thrown over, the chimney of a farm that is gone, somebody's shelter, a still, and now and then a cabin
-## that is on no map. The same in every game: it hangs on the place only.
+## that is on no map, or a cave (Caves). The same in every game: it hangs on the place only.
 ## plan() decides with the tile, before the ground is painted; the cabins and other finds go into the plan of Campgrounds, which has
 ## doors, places to search and simple versions for models like that (CampWilds). build() makes the boulders. Safe on worker threads.
 
@@ -108,6 +108,11 @@ static func plan(t: Dictionary, near: bool) -> void:
 	if woods < 0.02 and lc.count(GroundPaint.SHRUB) + lc.count(GroundPaint.SCRUB) + lc.count(GroundPaint.MEADOW) + lc.count(GroundPaint.ROCK) == 0:
 		return
 	var around := Around.new(t)
+	if woods > 0.22:
+		var cave := Caves.plan(t, around, region, woods, out)
+		if not cave.is_empty():
+			t["cave"] = cave
+			_keep(out, cave.foot[0], cave.foot[1], cave.foot[2])
 	if woods > 0.10:
 		_finds(t, out, around, region, woods)
 	_boulders(t, out, around, region)
@@ -141,6 +146,13 @@ static func _boulders(t: Dictionary, out: Dictionary, around: Around, region: Pa
 	var up := region[2] + region[3]
 	var camps: Dictionary = t.get("camps", {}).get("keep", {})
 	var walks: Dictionary = t.get("walks", {}).get("keep", {})
+	if t.has("cave"):
+		# More of the rock the cave is in, but none before its mouth.
+		var c: Dictionary = t.cave
+		for q in rng.randi_range(7, 12):
+			var a := (c.dir as Vector2).angle() + rng.randf_range(-2.0, 2.0)
+			var size := rng.randf_range(0.4, 1.7)
+			_lay(t, out, around, camps, walks, rng, (c.p as Vector2) + c.dir * 6.0 + Vector2.from_angle(a) * rng.randf_range(7.0, 19.0), size, GRANITE[rng.randi() % GRANITE.size()])
 	var n := int(TILE / STEP)
 	for r in n:
 		for c in n:
@@ -239,6 +251,8 @@ static func _place(t: Dictionary, out: Dictionary, around: Around, rng: RandomNu
 		var h := MapTileBuilder.height_at(t, p.x, p.y)
 		for q in 8:
 			ok = ok and absf(MapTileBuilder.height_at(t, p.x + cos(TAU * q / 8.0) * clear, p.y + sin(TAU * q / 8.0) * clear) - h) < steep * clear
+		if t.has("cave") and (t.cave.bb as AABB).grow(clear + 6.0).has_point(Vector3(p.x, t.cave.z, p.y)):
+			continue
 		if ok and not around.near(p, road, path, wall) and not taken(t, p, 2.4) and (camps.is_empty() or not Campgrounds.crowds(camps, p, 40.0)):
 			return p
 	return Vector2.INF

@@ -2,9 +2,10 @@
 // furniture's textures in the sun, and signs that glow. COLOR.rgb = tint (sRGB), COLOR.a = texture (skins.gdshaderinc),
 // or 1 for the weed shops' own sheet, see furniture.gdshader.
 // ONE_SIDED (see WorldAssets.camp_material): faces show only from the front, for what is on campgrounds.
+// CAVE: the same for what is in caves, UV2.x = how much daylight gets there (cave_light.gdshaderinc).
 // CAMP_ROOM: the same for the inside of campers, tents and cabins, lit like the rooms of houses and not by the sun.
 shader_type spatial;
-#ifdef CAMP_ROOM
+#if defined(CAMP_ROOM) || defined(CAVE)
 render_mode cull_back, ambient_light_disabled;
 #elif defined(ONE_SIDED)
 render_mode cull_back;
@@ -25,8 +26,17 @@ varying flat float v_glow;
 #ifdef CAMP_ROOM
 varying vec3 v_way;                 // which way the surface faces in the world
 #endif
+#ifdef CAVE
+#include "res://shaders/cave_light.gdshaderinc"
+varying vec3 v_place;
+varying vec3 v_face;
+#endif
 
 void vertex() {
+#ifdef CAVE
+	v_place = VERTEX;
+	v_face = NORMAL;
+#endif
 #ifdef CAMP_ROOM
 	v_way = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 #endif
@@ -67,6 +77,9 @@ void fragment() {
 	vec3 n = normalize(v_way);
 	float base = n.y > 0.0 ? mix(0.76, 1.0, n.y) : mix(0.76, 0.42, -n.y);
 	EMISSION += c * vec3(1.0, 0.93, 0.82) * base * (1.0 + 0.16 * dot(n, normalize(vec3(0.8, 0.0, 0.5))));
+#endif
+#ifdef CAVE
+	EMISSION += c * cave_light(v_place, normalize(v_face), UV2.x);
 #endif
 	ROUGHNESS = clamp(v_skin.z + 0.15, 0.3, 1.0);
 	SPECULAR = 0.3;

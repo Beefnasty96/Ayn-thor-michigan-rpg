@@ -146,7 +146,7 @@ static func _outdoors(t: Dictionary, occ: Dictionary, town: StreetData.Town) -> 
 		for q in 40:
 			if ok and InteriorBuilder._inside_other(occ, p + Vector2.from_angle(TAU * q / 8.0) * (AWAY * (q / 8 + 1) / 5.0), -1):
 				ok = false
-		if not ok or _road_near(roads, p, AWAY) or Wilds.taken(t, p, 2.4):
+		if not ok or _road_near(roads, p, AWAY) or Wilds.taken(t, p, 2.4) or (t.has("cave") and (t.cave.bb as AABB).grow(25.0).has_point(Vector3(p.x, t.cave.z, p.y))):
 			continue
 		var a := rng.randf() * TAU
 		var ex := Vector2.from_angle(a)

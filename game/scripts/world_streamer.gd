@@ -266,6 +266,10 @@ func surface_at(world_xy: Vector2, from_z: float) -> Array:
 	if not _loaded.has(k) or _loaded[k].ride.is_empty():
 		return []
 	var p := _local(k, world_xy)
+	if not _loaded[k].cave.is_empty():
+		var rock := Caves.floor_under(_loaded[k].cave, p, minf(from_z, 1e5))
+		if rock > -INF:
+			return [rock, Vector3.UP, false]
 	var dug := digs.surface(k, p.x, p.y, from_z)
 	return dug if not dug.is_empty() else RideSurface.sample(_loaded[k].data, _loaded[k].ride, p.x, p.y, from_z)
 
@@ -517,6 +521,7 @@ func _attach(res: Dictionary) -> void:
 	Lighthouses.show(node, res.get("lighthouses", []))
 	Piers.show(node, res.get("piers", {}))
 	Wilds.show(node, res.get("wilds", {}))
+	CaveKit.show(node, res.get("cave", {}))
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -617,7 +622,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", [])}
+		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", []), "cave": res.get("cave", {}).get("spec", {})}
 	digs.attach(k)
 	under.attach(k)
 
@@ -838,6 +843,7 @@ func _outdoors_near(p: Vector3) -> Dictionary:
 				if not _loaded[k].lighthouses.is_empty():
 					var here := to_tile(k, p)
 					Lighthouses.near(out, _loaded[k].lighthouses, k, _loaded[k].node, Vector2(here.x, here.z))
+				under.caves.near(out, k, p)
 	return out
 
 
