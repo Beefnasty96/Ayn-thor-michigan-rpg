@@ -3,7 +3,17 @@ extends MeshInstance3D
 ## X-ray: draws a zombie's skeleton through its body and through walls. Bones and joints go from white to red as they
 ## take damage, and are black once destroyed.
 
-static var shown := false
+static var shown := false:
+	set(on):
+		shown = on
+		if on:                           # (made when somebody first wants to see them: hundreds of zombies come and go without)
+			for z: ZombieShow in (Engine.get_main_loop() as SceneTree).get_nodes_in_group("zombies"):
+				if not z.has_meta("bones") and z.actor != null:
+					BoneView.on(z)
+		for v: BoneView in _all:
+			v.visible = on
+			v.set_process(on)            # (hundreds of zombies: none of them asks every frame whether it is shown)
+static var _all: Array[BoneView] = []
 
 const NEXT := {"pelvis": "spine_01", "spine_01": "spine_02", "spine_02": "spine_03", "spine_03": "neck_01", "neck_01": "head",
 	"clavicle": "upperarm", "upperarm": "lowerarm", "lowerarm": "hand", "hand": "middle_01", "thigh": "calf", "calf": "foot", "foot": "ball"}
@@ -30,6 +40,9 @@ static func on(z: ZombieShow) -> BoneView:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # drawn after the body
 	m.render_priority = 10
 	v.material_override = m
+	_all.append(v)
+	z.set_meta("bones", true)
+	v.tree_exiting.connect(func(): _all.erase(v))
 	z.add_child(v)
 	var sk := z.actor.skeleton
 	for b in sk.get_bone_count():
@@ -52,10 +65,12 @@ static func on(z: ZombieShow) -> BoneView:
 	return v
 
 
-func _process(_delta: float) -> void:
+func _ready() -> void:
 	visible = shown
-	if not shown:
-		return
+	set_process(shown)                   # (Godot turns it on for everything that has a _process)
+
+
+func _process(_delta: float) -> void:
 	var im: ImmediateMesh = mesh
 	im.clear_surfaces()
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)

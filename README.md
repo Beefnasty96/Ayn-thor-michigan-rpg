@@ -629,6 +629,22 @@ a frame doesn't fit: on the Thor 30 ms of work became 50 ms frames. Mode 0 shows
 `FramePace` (`frame_pace.gd`) then holds an even 30, or 60 where the work fits, and when 30 gets tight zombies farther away move and think in larger
 steps (`FramePace.strain`). Check: `--headless -- --perf=pace`; what the strain saves: `--perf=crowd` with and without `--strain=1`.
 
+**Single long frames:** the graphics chip gets a program of its own (a pipeline) for every kind of thing, and builds it the first time
+such a thing is in the picture, which stands still for that long: 195 ms on the Thor at the first hole in a shirt. `WarmUp`
+(`warm_up.gd`) draws one of each right at the start, smaller than a pixel: a zombie, torn clothes, a bullet hole, dust, glass, empty
+cases. Whoever adds something that first shows up in the middle of play (a new shader, a `StandardMaterial3D` made in code, particles)
+adds one there. The driver's store of programs is written to disk after every quarter megabyte
+(`rendering_device/pipeline_cache/save_chunk_size_mb`; Godot's 3 MB was rarely reached before Android ended the game), and a crash
+only clears it when the log blames graphics. Check, with a picture: `--resolution 256x144 -- --perf=hitch --at=LON,LAT
+[--inside=LON,LAT] [--cold=1]` prints every frame in which handing over to the chip took long; `--cold=1` is without the warm-up.
+What comes into the world does so a piece a frame: a tile's nodes (`_attach()` takes a breath every 4 ms), one building's rooms and
+one building's furniture, and zombies from files and moves that are kept (`Character._scenes`). Check: `--headless -- --perf=drive
+--at=LON,LAT --way=90 --kmh=50` names the longest steps.
+
+**Which line costs what:** `tools/time_lines.py` puts a clock after every statement of `_process` and `_physics_process` (or of the
+functions named in `FUNCS`), and `--perf=crowd` and `--perf=drive` then end with the most expensive lines. `git checkout` takes
+the clocks out again.
+
 **What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
 milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,
 so a time budget has to count per frame, not per step. Without `--headless` and with `--shot=out.png` it also counts the triangles by kind.

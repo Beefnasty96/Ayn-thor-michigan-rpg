@@ -71,8 +71,9 @@ func _ready() -> void:
 		if reached != "":
 			_report.insert(0, "Got as far as: %s (v%s)" % [reached, was.get("version", "?")])
 	if _bad and reached != FINE and reached != CLEARED:
-		_clear_caches()
 		_read_logs()
+		if _blames_graphics():
+			_clear_caches()
 		_show()
 	else:
 		_go()
@@ -248,6 +249,16 @@ func _add_log(whose: String, text: String, shown: int) -> void:
 	_report.append_array(last)
 	_more.append("More of %s's:" % whose)
 	_more.append_array(lines.slice(maxi(lines.size() - 80, 0)))
+
+
+## Do the last lines name the graphics driver or a shader in an error? (v0.1.49 to v0.1.53 ended for want of memory, and clearing
+## the caches each time only made the next start slower and the first minutes stutter.)
+func _blames_graphics() -> bool:
+	for line: String in _more:
+		var l := line.to_lower()
+		if (l.contains("error") or l.contains("fatal") or l.contains("abort")) and ["vulkan", "vk_", "adreno", "pipeline", "shader", "spir-v"].any(func(w): return l.contains(w)):
+			return true
+	return false
 
 
 ## The graphics driver's own store of finished shaders may be what breaks it. Godot makes it anew; the first start then takes longer.

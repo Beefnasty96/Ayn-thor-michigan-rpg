@@ -23,6 +23,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 	player.set_flying(true)
 	if args.perf == "drive":
 		await _drive(args)
+	elif args.perf == "hitch":
+		await _hitch(args)
 	elif args.perf == "pace":
 		_pace()
 	elif args.perf == "crowd":
@@ -248,6 +250,76 @@ class Culprit extends Node:
 		once = 0
 
 
+## What makes single frames long: plays through what a player does first (a crowd, a hole in the shirt, a shot, the other weapons, the
+## flashlight, into a building, the menus) and says in which frames the graphics chip had to build something new for a picture.
+##   godot --resolution 256x144 -- --perf=hitch --at=LON,LAT [--inside=LON,LAT]       (with a picture, or nothing is built)
+func _hitch(args: Dictionary) -> void:
+	player.set_flying(false)
+	player.health.safe = true
+	await _settle()
+	var watch := CompileWatch.new()
+	add_child(watch)
+	var step := func(what: String, seconds: float) -> void:
+		watch.during = what
+		await _wait(seconds)
+	await step.call("standing there", 4.0)
+	main.horde.add(60)
+	await step.call("zombies come", 6.0)
+	for part: String in ["chest", "belly", "arm_l"]:
+		for id: String in ClothesCare.layers(player.body.outfit):
+			player.care.hole(id, part)
+	main.survivor.show_clothes(true)
+	await step.call("holes in the clothes", 3.0)
+	var z: ZombieShow = get_tree().get_nodes_in_group("zombies")[0]
+	z.actor.show_wounds([Vector4(0.5, 0.5, 0.02, 1.0)] as Array[Vector4])
+	await step.call("a zombie is hit", 2.0)
+	player.gun.shoot()
+	await step.call("a shot", 2.0)
+	for _i in 5:
+		player.next_weapon()
+		await step.call("the next weapon", 1.5)
+	Input.action_press("flashlight")
+	await get_tree().process_frame
+	Input.action_release("flashlight")
+	await step.call("flashlight", 2.0)
+	for page: int in [CharacterScreen.HEALTH, CharacterScreen.SKILLS, CharacterScreen.THINGS, CharacterScreen.GUNS, CharacterScreen.CLOTHES, CharacterScreen.PERFORMANCE]:
+		main.survivor.screen.open(page)
+		await step.call("START page %d" % page, 1.2)
+	main.survivor.screen.close()
+	await step.call("back in the game", 2.0)
+	if args.has("inside"):
+		var ll: PackedStringArray = args.inside.split(",")
+		var w: Vector2 = main._lonlat_to_world(Vector2(float(ll[0]), float(ll[1])))
+		player.global_position = world.to_scene(w, world.height_at(w) + 0.6)
+		await step.call("into a building", 8.0)
+	print("HITCH done: %d frames in which something was built, %d of them long" % [watch.built, watch.long])
+
+
+## Prints the frames in which the graphics chip's programs (pipelines) were built, and how long handing over to it took then.
+class CompileWatch extends Node:
+	var during := ""
+	var built := 0
+	var long := 0
+	var _was := PackedInt32Array()
+
+	func _process(_delta: float) -> void:
+		var now := PerformanceReadout.compiles()
+		var view := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(view, true)
+		var ms := RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu()
+		if not _was.is_empty() and now != _was:
+			built += 1
+			long += int(ms > 12.0)
+			var d := PackedStringArray()
+			for i in now.size():
+				if now[i] != _was[i]:
+					d.append("%s +%d" % [PerformanceReadout.COMPILED[i], now[i] - _was[i]])
+			print("HITCH %-22s %5.1f ms handing over   %s" % [during, ms, ", ".join(d)])
+		elif ms > 12.0:
+			print("HITCH %-22s %5.1f ms handing over" % [during, ms])
+		_was = now
+
+
 ## FramePace, with frames made up: godot --headless -- --perf=pace
 func _pace() -> void:
 	var p := FramePace.new()
@@ -328,6 +400,15 @@ func _drive(args: Dictionary) -> void:
 		print("DRIVE   step: %s: %d times over 1 ms, %.1f ms on average, %.0f at most" % [p, seen[p][0], seen[p][1] / seen[p][0], seen[p][2]])
 	for s in r.stutters:
 		print("DRIVE    ", s)
+	_costs(frames.size())
+
+
+## What single lines cost in each frame, if tools/time_lines.py put its clocks into the scripts (it says how).
+func _costs(frames: int) -> void:
+	var names := PerformanceReadout.costs.keys()
+	names.sort_custom(func(a, b): return PerformanceReadout.costs[a] > PerformanceReadout.costs[b])
+	for k: String in names.slice(0, 70):
+		print("COST %7.1f us  %s" % [PerformanceReadout.costs[k] / float(maxi(frames, 1)), k])
 
 
 func _crowd(args: Dictionary) -> void:
@@ -355,8 +436,10 @@ func _crowd(args: Dictionary) -> void:
 	var from := Engine.get_process_frames()
 	r._clear()
 	r.history.clear()
+	PerformanceReadout.costs.clear()
 	while Engine.get_process_frames() - from < int(args.get("frames", "200")):
 		await get_tree().process_frame
+	_costs(Engine.get_process_frames() - from)
 	if r.history.is_empty():
 		r._close_second()
 	var parts := {}
@@ -371,7 +454,7 @@ func _crowd(args: Dictionary) -> void:
 	for m: ZombieMind in main.crowd.minds:
 		states[m.state] += 1
 	print("CROWD %d zombies (idle, wander, seek, hunt, thump: %s), %.2f ms of work a frame" % [main.crowd.minds.size(), states, work])
-	for p: String in names.slice(0, 14):
+	for p: String in names.slice(0, int(args.get("parts", "14"))):
 		print("CROWD   %.2f ms  %s" % [parts[p], p])
 	if drawn:
 		await _drawn(args.path)

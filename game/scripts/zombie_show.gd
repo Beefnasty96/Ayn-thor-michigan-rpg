@@ -16,8 +16,11 @@ const GET_UP := {"back": 2.1, "front": 1.9}
 const SHADOW := 30.0                 ## meters: from here on it has none, and under a roof it never has
 const TUMBLE := 1.3                  ## seconds over a sill or a fence
 
-static var _camera: Camera3D         ## looked up once a frame
+static var _camera: Camera3D         ## looked up once a frame, and with it ...
 static var _seen_in := -1
+static var _eye := Vector3.ZERO      ## ... where it is, ...
+static var _ahead := Vector3.FORWARD  ## ... where it looks to, ...
+static var _wide := 0.0              ## ... and the cosine of the angle from the middle of the picture to its corner (and a body more)
 
 var _shaded := true
 var _roofed := false
@@ -47,6 +50,7 @@ var _behind := 0.0                   ## seconds that have passed and it hasn't m
 var _moves_behind := 0.0             ## and its bones
 var _every := 0.0                    ## it moves in steps of so many seconds
 var _bones_every := 0.0
+var _paced := 0.0                    ## seconds until it looks again how far away it is and whether it is in the picture
 var _facing := INF                   ## the way it turns to, while it goes for somebody
 
 
@@ -59,7 +63,8 @@ func setup(world: WorldStreamer, kind: String) -> void:
 	injuries = Injuries.new(TOUGH.get(kind, 1.0))
 	add_to_group("zombies")
 	actor.brain = BodyHits.of(actor).brain   # also works the body out now, not at the first shot
-	BoneView.on(self)
+	if BoneView.shown:                   # (otherwise when somebody wants to see them)
+		BoneView.on(self)
 	streamer.origin_shifted.connect(_shift)
 	pockets = get_tree().get_first_node_in_group("pockets")
 	var crowd: ZombieCrowd = get_tree().get_first_node_in_group("crowd")
@@ -109,7 +114,9 @@ func _process(delta: float) -> void:
 		return
 	delta = _behind
 	_behind = 0.0
-	_pace_itself()
+	_paced -= delta
+	if _paced <= 0.0:
+		_pace_itself()
 	_act_on(delta)
 	_moves_behind += delta
 	if _moves_behind >= _bones_every:
@@ -129,14 +136,24 @@ func _pace_itself() -> void:
 	if Engine.get_process_frames() != _seen_in:
 		_seen_in = Engine.get_process_frames()
 		_camera = get_viewport().get_camera_3d()
+		if _camera != null:
+			_eye = _camera.global_position
+			_ahead = -_camera.global_basis.z
+			var size := get_viewport().get_visible_rect().size
+			var corner := atan(tan(deg_to_rad(_camera.fov) * 0.5) * Vector2(size.x / maxf(size.y, 1.0), 1.0).length())
+			_wide = cos(minf(corner + 0.08, PI * 0.5))
 	if _camera == null:
 		return
 	var here := global_position
-	var d := _camera.global_position.distance_to(here)
+	var to := here + Vector3.UP - _eye
+	var d := to.length()
+	# (A cone round the picture instead of asking the camera: that works out all its edges anew for each one who asks.)
+	var in_view := to.dot(_ahead) > d * _wide
+	_paced = (0.2 if in_view else 0.12) + randf() * 0.04      # (who is out of the picture may be in it after a quick turn)
 	if d < 8.0:
 		_every = 0.0
 		_bones_every = 0.0
-	elif not _camera.is_position_in_frustum(here + Vector3.UP):
+	elif not in_view:
 		_every = 0.0 if d < 14.0 else 0.10 if d < 40.0 else 0.2
 		_bones_every = 0.25 if d < 40.0 else 0.5
 	else:
@@ -171,7 +188,7 @@ func _act_on(delta: float) -> void:
 	if _fallen(delta):
 		return
 	_left -= delta
-	if _facing != INF:
+	if _facing != INF and absf(angle_difference(rotation.y, _facing)) > 0.0005:
 		rotation.y = rotate_toward(rotation.y, _facing, delta * (2.0 if down else 7.0))
 	if _left > 0.0:
 		return
@@ -205,7 +222,7 @@ func busy() -> bool:
 
 ## Falls, lies there, gets up, staggers. False when it is over all that.
 func _fallen(delta: float) -> bool:
-	if low() or not _over.is_empty():    # (it leaned away from a wall)
+	if (low() or not _over.is_empty()) and actor.position != Vector3.ZERO:    # (it leaned away from a wall)
 		actor.position = actor.position.move_toward(Vector3.ZERO, delta * 1.5)
 	if not _over.is_empty():
 		_over.t = float(_over.t) + delta / TUMBLE

@@ -80,6 +80,8 @@ var ladders: Ladders
 var travel: TravelScreen
 var _hud_timer := 0.0
 var _prompt_timer := 0.0
+var _says := ""                      ## what the prompt is to say, see _update_ride_hud()
+var _gun_timer := 0.0
 var _last_good := Vector2.INF
 var _shot := {}
 var _last_kind := 0
@@ -317,6 +319,8 @@ func _ready() -> void:
 	readout = PerformanceReadout.new()
 	readout.name = "PerformanceReadout"
 	add_child(readout)
+	if DisplayServer.get_name() != "headless" and not _shot.has("cold"):     # (--cold=1: without, to see what it is good for)
+		WarmUp.begin(self, bullets)
 	readout.setup(self)
 	survivor.screen.performance_page.readout = readout
 
@@ -1167,75 +1171,85 @@ func _keep_vehicle_in_michigan(v: Vehicle) -> void:
 
 
 func _update_ride_hud() -> void:
+	_ask_around()
+	if prompt.text != _says:             # (once, as it is in the end: every change lays the letters out anew)
+		prompt.text = _says
+
+
+## What the prompt is to say, into _says.
+func _ask_around() -> void:
 	var pad := not Input.get_connected_joypads().is_empty()
 	var v := player.vehicle
 	speedo.visible = v != null and not v is Car and not v is MotorBoat
 	if car_menu.is_open() or not car_menu.busy.is_empty():
-		prompt.text = ""
+		_says = ""
 		return
 	if v is Car:
-		prompt.text = car_hud.prompt(pad)
+		_says = car_hud.prompt(pad)
 		return
 	if v is MotorBoat:
-		prompt.text = boat_hud.prompt(pad)
-		if prompt.text == "" and wildlife.prompt(pad) != "":
-			prompt.text = wildlife.prompt(pad)
+		_says = boat_hud.prompt(pad)
+		if _says == "" and wildlife.prompt(pad) != "":
+			_says = wildlife.prompt(pad)
 		return
 	if v != null:
 		speedo.text = "%d mph" % roundi(absf(v.speed) * 2.23694)
 		if v is Boat:
-			prompt.text = "" if absf(v.speed) > 1.5 else (
+			_says = "" if absf(v.speed) > 1.5 else (
 				"Left stick paddle and turn   A stop   L3 harder   R3 view   X get out" if pad
 				else "W S paddle   A D turn   Space stop   Shift harder   V view   E get out")
 			if wildlife.prompt(pad) != "":
-				prompt.text = wildlife.prompt(pad)          # a duck that lies beside the boat
+				_says = wildlife.prompt(pad)          # a duck that lies beside the boat
 			return
-		prompt.text = "" if absf(v.speed) > 3.0 else (
+		_says = "" if absf(v.speed) > 3.0 else (
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
 		return
 	if player.health.dead or placer.is_open() or survivor.sleeper.on or cook_menu.is_open():
-		prompt.text = ""
+		_says = ""
 		return
-	prompt.text = hatches.prompt(pad) if not survivor.screen.is_open() else ""
-	if prompt.text != "":
+	_says = hatches.prompt(pad) if not survivor.screen.is_open() else ""
+	if _says != "":
 		return
-	prompt.text = ladders.prompt(pad)
-	if prompt.text != "" or ladders.on:
+	_says = ladders.prompt(pad)
+	if _says != "" or ladders.on:
 		return
-	prompt.text = searcher.prompt(pad)
-	if prompt.text == "":
-		prompt.text = entry.prompt(pad)
+	_says = searcher.prompt(pad)
+	if _says == "":
+		_says = entry.prompt(pad)
 	if survivor.screen.is_open():
-		prompt.text = ""
-	if prompt.text != "" or searcher.is_open() or survivor.screen.is_open() or entry.is_open() or not entry.busy.is_empty():
+		_says = ""
+	if _says != "" or searcher.is_open() or survivor.screen.is_open() or entry.is_open() or not entry.busy.is_empty():
 		return
-	prompt.text = gates.prompt(pad)
-	if prompt.text == "":
-		prompt.text = car_menu.prompt(pad)
-	if prompt.text == "":
-		prompt.text = wildlife.prompt(pad)
-	if prompt.text == "":
-		prompt.text = hands.prompt(pad)
-	if prompt.text != "":
+	_says = gates.prompt(pad)
+	if _says == "":
+		_says = car_menu.prompt(pad)
+	if _says == "":
+		_says = wildlife.prompt(pad)
+	if _says == "":
+		_says = hands.prompt(pad)
+	if _says != "":
 		return
 	if player.hauling != null:
-		prompt.text = ("%s   Get in   %s   Let go of the rope" if player.hauling.can_board() else "%s   Let go of the rope") % (
+		_says = ("%s   Get in   %s   Let go of the rope" if player.hauling.can_board() else "%s   Let go of the rope") % (
 			[["X" if pad else "E", "B" if pad else "R"], ["X" if pad else "E"]][0 if player.hauling.can_board() else 1])
 		return
 	var near := player.vehicle_in_reach() if not player.flying else null
-	prompt.text = "" if near == null or near.offer() == "" else "%s   %s" % ["X" if pad else "E", near.offer()]
+	_says = "" if near == null or near.offer() == "" else "%s   %s" % ["X" if pad else "E", near.offer()]
 	if near != null and player.rope_in_reach() != null:
-		prompt.text += "   %s   Take its rope" % ("B" if pad else "R")
+		_says += "   %s   Take its rope" % ("B" if pad else "R")
 
 
 func _process(delta: float) -> void:
 	_prompt_timer -= delta
-	if prompt != null and _prompt_timer <= 0.0:
-		_prompt_timer = 0.06             # (it asks everything around what one could do with it)
+	if prompt != null and (_prompt_timer <= 0.0 or searcher.fresh):
+		searcher.fresh = false
+		_prompt_timer = 0.1              # (it asks everything around what one could do with it)
 		_update_ride_hud()
-	if prompt != null:
-		_update_gun_hud(delta)
+	_gun_timer -= delta
+	if prompt != null and _gun_timer <= 0.0:
+		_update_gun_hud(0.05 - _gun_timer)
+		_gun_timer = 0.05
 	_hold(delta)
 	_hud_timer -= delta
 	if hud == null or _hud_timer > 0.0 or readout.mode != PerformanceReadout.OFF:

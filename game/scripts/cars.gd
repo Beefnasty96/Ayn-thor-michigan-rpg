@@ -95,7 +95,8 @@ func _process(delta: float) -> void:
 	var t2 := Time.get_ticks_usec()
 	_make_solid(here)
 	PerformanceReadout.step("cars made solid", t2)
-	if _stale or here.distance_to(_seen_from) > 10.0:
+	# (All of them anew is 3 ms and more: at a walk every ten meters, in a car at speed less often, or it is every fifth frame.)
+	if _stale or here.distance_to(_seen_from) > (10.0 if world.target_speed() < 8.0 else 22.0):
 		var t3 := Time.get_ticks_usec()
 		_draw_all(here)
 		PerformanceReadout.step("parked cars drawn", t3)

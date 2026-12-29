@@ -50,6 +50,7 @@ const CELLAR_VIEW := 9.0          ## basements are drawn this close to the build
 var _interiors := {}              ## "i_j_b" -> {"k", "bi", "node" (null while building)}
 var _int_tasks := {}              ## task id -> key
 var _int_done: Array = []
+var _int_ready: Array = []        ## finished, waiting for their frame to come into the world
 var _int_timer := 0.0
 var passages := Passages.new()
 var furniture := FurnitureStreamer.new(self)
@@ -67,6 +68,9 @@ var small := 1.0                       ## how far small things are seen: times w
 var _slack := 1000.0                   ## tiles stay until they are this much too far away
 var _speed := 0.0                      ## of the target, m/s
 var _was := Vector2.INF
+var _to_attach: Array = []             ## finished tiles that are not nodes yet, see _attach_next()
+var _attaching := false
+var _plan_in := 0.0                    ## seconds until _schedule() looks again; at once when a tile is finished
 
 
 func setup(map_catalog: MapCatalog) -> void:
@@ -343,15 +347,20 @@ func _process(_delta: float) -> void:
 	if fast < 200.0:                     # otherwise somebody was put elsewhere
 		_speed = lerpf(_speed, fast, minf(_delta * (2.0 if fast > _speed else 0.05), 1.0))
 	_collect_finished()
+	_attach_next()
 	var t0 := Time.get_ticks_usec()
 	_bring_in(BRING if has_surface(w) else HURRY)
 	PerformanceReadout.step("parts of map tiles put in", t0)
 	t0 = Time.get_ticks_usec()
 	_clear_away()
 	PerformanceReadout.step("old map tiles taken apart", t0)
-	var t1 := Time.get_ticks_usec()
-	_schedule()
-	PerformanceReadout.step("which tiles are needed", t1)
+	# (Which tiles are needed changes with every hundred meters, not with every frame.)
+	_plan_in -= _delta
+	if _plan_in <= 0.0 or fast >= 200.0:
+		_plan_in = 0.25
+		var t1 := Time.get_ticks_usec()
+		_schedule()
+		PerformanceReadout.step("which tiles are needed", t1)
 	distant.update(_delta)
 	_int_timer -= _delta
 	if _int_timer <= 0.0:
@@ -467,20 +476,35 @@ func _collect_finished() -> void:
 	var batch := _done
 	_done = []
 	_mutex.unlock()
+	if not batch.is_empty():
+		_plan_in = 0.0                   # a place for the next one
 	for res in batch:
 		if res.get("empty", false):
 			_pending.erase(Vector2i(res.i, res.j))
 			continue
-		var t0 := Time.get_ticks_usec()
-		_attach(res)
-		PerformanceReadout.step("a map tile made", t0)
+		_to_attach.append(res)
 
 
 ## Its parts come into the world one after the other, see _bring_in().
-func _attach(res: Dictionary) -> void:
+const ATTACH := 4000                 ## microseconds of a frame for making a finished tile's nodes
+
+## The next finished tile, if none is being made into nodes: one at a time, or their frames add up after all.
+func _attach_next() -> void:
+	if _attaching or _to_attach.is_empty():
+		return
+	_attaching = true
+	var res: Dictionary = _to_attach.pop_front()
+	# (At once while there is no ground under the player: then it can't be soon enough.)
+	await _attach(res, target != null and has_surface(to_world(target.global_position)))
+	_attaching = false
+
+
+## `spread`: a town's tile took 15 to 25 ms at once, so it takes a breath until the next frame after every few milliseconds.
+func _attach(res: Dictionary, spread := false) -> void:
 	var k := Vector2i(res.i, res.j)
 	if res.get("empty", false):
 		return
+	var until := Time.get_ticks_usec() + ATTACH
 	var node := Node3D.new()
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
@@ -507,6 +531,10 @@ func _attach(res: Dictionary) -> void:
 		var paint := _add_mesh(node, m, assets.road_material, "LotPaint")
 		paint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		paint.visibility_range_end = ParkingLots.VIEW + 180.0        # (to the middle of a 250 m piece of a tile)
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	_add_mesh(node, res.get("bridges"), assets.road_material, "Bridges")
 	BoardwalkKit.show(node, res.get("walks", {}))
 	var outer: Array[MeshInstance3D] = []
@@ -533,6 +561,10 @@ func _attach(res: Dictionary) -> void:
 	if tops != null:
 		tops.visibility_range_end = FieldTops.VIEW
 		tops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	for mm: MultiMesh in res.get("door_mm", []):
 		var dmi := MultiMeshInstance3D.new()
 		dmi.name = "Doors"
@@ -550,18 +582,34 @@ func _attach(res: Dictionary) -> void:
 		if part[0] == FenceKit.WIRE:
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	TrimKit.show(node, res.get("trim", {}))
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	FrontYards.show(node, res.get("front", {}), assets.yard_material, assets.road_material)
 	for part: MultiMesh in res.get("ladders", {}).get("parts", []):
 		RoofKit.show_part(node, part)
 	for h: Dictionary in res.get("tree_houses", []):
 		TreeHouses.show(node, h)
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	Campgrounds.show(node, res.get("camps", {}), assets.road_material, assets.sign_material)
 	AirfieldExterior.show(node, res.get("airfield", {}), assets.road_material, assets.sign_material)
 	Lighthouses.show(node, res.get("lighthouses", []))
 	Piers.show(node, res.get("piers", {}))
 	Wilds.show(node, res.get("wilds", {}))
 	CaveKit.show(node, res.get("cave", {}))
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	var street: Dictionary = res.get("street", {})
 	for m: ArrayMesh in street.get("signs", []):
 		_add_mesh(node, m, assets.sign_material, "StreetSigns").visibility_range_end = SIGN_VIEW
@@ -573,6 +621,10 @@ func _attach(res: Dictionary) -> void:
 		var plates := _add_mesh(node, m, assets.sign_material, "HouseNumbers")
 		plates.visibility_range_end = AddressPlates.VIEW
 		plates.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	for chain: String in MapTileBuilder.FITTINGS:
 		var parts: Dictionary = res.get(chain, {})
 		var seen: Array = MapTileBuilder.FITTINGS[chain]
@@ -589,6 +641,10 @@ func _attach(res: Dictionary) -> void:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for l: Dictionary in parts.get("labels", []):
 			node.add_child(_letters(l))
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	var gas := _add_mesh(node, res.get("gas", {}).get("mesh"), GasStations.material(), "GasStations")
 	if gas != null:
 		gas.visibility_range_end = 900.0
@@ -600,6 +656,10 @@ func _attach(res: Dictionary) -> void:
 	if res.has("capitol"):
 		_add_capitol(node, k, res.capitol)
 	StadiumExterior.show_parts(node, res.get("stadium", {}), false)
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	if res.has("ground_shape"):
 		var body := StaticBody3D.new()
 		body.name = "Collision"
@@ -650,6 +710,10 @@ func _attach(res: Dictionary) -> void:
 			poles.shape = street.shape
 			body.add_child(poles)
 		node.add_child(body)
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	for g: Dictionary in fences.get("gates", []):
 		g["node"] = node
 	var things := _small_things(node)
@@ -657,6 +721,10 @@ func _attach(res: Dictionary) -> void:
 		_set_small(things)
 	if tree_view != TREE_VIEW:
 		_set_tree_view(node)
+	if spread and Time.get_ticks_usec() > until:
+		PerformanceReadout.step("a map tile made", until - ATTACH)
+		await get_tree().process_frame
+		until = Time.get_ticks_usec() + ATTACH
 	# Nothing of it is seen or stood on before all of it is there. Until then the coarse one stays.
 	var parts := []                      # [parent, child], ...
 	for c in node.get_children():
@@ -674,6 +742,10 @@ func _attach(res: Dictionary) -> void:
 					parts.append([c, g])
 				else:
 					g.free()
+	if not is_inside_tree():             # (the game ended meanwhile)
+		node.free()
+		return
+	PerformanceReadout.step("a map tile made", until - ATTACH)
 	node.visible = false
 	add_child(node)
 	_arriving.append({"k": k, "node": node, "parts": parts, "at": 0, "tile": {"node": node, "walls": outer, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []), "door_cells": res.door_cells if res.has("door_cells") else _door_cells(res.get("doors", [])),
@@ -816,6 +888,11 @@ func loaded_count() -> int:
 	return _loaded.size()
 
 
+## How fast the player goes, in m/s, evened out.
+func target_speed() -> float:
+	return _speed
+
+
 func pending_count() -> int:
 	return _pending.size()
 
@@ -937,7 +1014,7 @@ func _furnish() -> void:
 
 
 func interiors_pending() -> int:
-	return _int_tasks.size() + _int_done.size() + furniture.pending() + digs.pending() + breach.pending() + under.pending() + farms.pending()
+	return _int_tasks.size() + _int_done.size() + _int_ready.size() + furniture.pending() + digs.pending() + breach.pending() + under.pending() + farms.pending()
 
 
 ## What can be searched within reach of a point in the scene, see FurnitureStreamer.
@@ -1041,6 +1118,13 @@ func _collect_interiors() -> void:
 	var batch := _int_done
 	_int_done = []
 	_mutex.unlock()
+	_int_ready.append_array(batch)
+	# (One building's rooms a frame, more only if they are small: several at once, each with its walls for the physics, made one
+	# frame several times as long as the others.)
+	batch = []
+	var until := Time.get_ticks_usec() + 2500
+	while not _int_ready.is_empty() and (batch.is_empty() or Time.get_ticks_usec() < until):
+		batch.append(_int_ready.pop_front())
 	for e in batch:
 		var key: String = e[0]
 		var r: Dictionary = e[1]

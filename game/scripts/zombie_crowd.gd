@@ -90,6 +90,7 @@ func _physics_process(delta: float) -> void:
 	_frame = Engine.get_process_frames()
 	delta = _since
 	_since = 0.0
+	var began := Time.get_ticks_usec()
 	paths.space = player.get_world_3d().direct_space_state
 	_look_at_player(delta)
 	if shelter == null and player.vehicle == null:
@@ -108,8 +109,9 @@ func _physics_process(delta: float) -> void:
 	_bangs -= delta
 	if _groans <= 0.0:
 		_moan()
+	# (From the beginning of this step: sorting them and finding ways come out of the same time, or every fifth frame is longer.)
 	var spend := int(SPEND * ease)
-	var until := Time.get_ticks_usec() + spend
+	var until := maxi(began + int((SPEND + SPEND_PATHS) * ease), Time.get_ticks_usec() + spend / 2)
 	for _i in _close.size():
 		_next_close = (_next_close + 1) % _close.size()
 		_turn_of(_close[_next_close])

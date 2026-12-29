@@ -64,6 +64,9 @@ var _at := Vector3.ZERO
 var _t := 1.0
 var _over := 0.1
 var _yaw := 0.0
+var _hurt := -1                      ## what was broken when it last looked, see _move_body()
+var _arms := true
+var _limps := ""
 var _stands := "idle"
 
 
@@ -120,19 +123,29 @@ func wants() -> bool:
 
 ## Between two steps, in every frame.
 func show(delta: float) -> void:
+	# (Whatever is set, changed or not, goes down to its bones, its skin and its body in the physics: only what changed.)
 	if _t < 1.0:
 		_t = minf(_t + delta / _over, 1.0)
-		z.global_position = _from.lerp(_at, _t)
-	z.rotation.y = rotate_toward(z.rotation.y, _yaw, delta * (3.8 if state >= HUNT else 1.7) * (0.45 if z.down else 1.0))
-	z.actor.position = z.actor.position.move_toward(_lean, delta * 3.0)
+		if _from != _at:
+			z.global_position = _from.lerp(_at, _t)
+	var yaw := z.rotation.y
+	if absf(angle_difference(yaw, _yaw)) > 0.0005:
+		z.rotation.y = rotate_toward(yaw, _yaw, delta * (3.8 if state >= HUNT else 1.7) * (0.45 if z.down else 1.0))
+	if z.actor.position != _lean:
+		z.actor.position = z.actor.position.move_toward(_lean, delta * 3.0)
 	_move_body()
 
 
 func _move_body() -> void:
 	var a := z.actor
+	# (What is broken changes with a hit, not with a frame.)
+	var hurt := z.injuries.broken.size() + 100 * z.injuries.severed.size()
+	if hurt != _hurt:
+		_hurt = hurt
+		_arms = z.injuries.arm_works("l") or z.injuries.arm_works("r")
+		_limps = "" if z.injuries.works("ankle", "l") and z.injuries.works("ankle", "r") else "limp_l" if not z.injuries.works("ankle", "l") else "limp_r"
 	if z.down:
-		var arms := z.injuries.arm_works("l") or z.injuries.arm_works("r")
-		if arms and _speed > 0.05:
+		if _arms and _speed > 0.05:
 			a.pace("crawl", _speed)
 		else:
 			a.play("lie", 0.3)
@@ -140,8 +153,8 @@ func _move_body() -> void:
 		a.play("thump", 0.25)
 	elif _speed < 0.08:
 		a.play("stare" if state == SEEK else _stands, 0.35)
-	elif not z.injuries.works("ankle", "l") or not z.injuries.works("ankle", "r"):
-		a.pace("limp_l" if not z.injuries.works("ankle", "l") else "limp_r", _speed)
+	elif _limps != "":
+		a.pace(_limps, _speed)
 	elif state >= SEEK and _speed > 0.3:
 		a.pace(gait, _speed)
 	else:

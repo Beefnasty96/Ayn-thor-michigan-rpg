@@ -14,6 +14,8 @@ var meshes: Array = []               ## main, fine, shadow
 var shape: ConcavePolygonShape3D
 var node: Node3D                     ## what they are drawn under
 var _bare := {}                      ## number of a piece -> TriangleMesh, see surface()
+var _round := AABB()                 ## round all of `made`, in the space of the tile, ...
+var _round_of := -1                  ## ... when it had so many pieces
 
 
 ## Of what a maker made, before it becomes meshes. gone: keys of things somebody took from here. less: key of a container -> what
@@ -222,6 +224,15 @@ func near(p: Vector3, within: float) -> Array:
 ## the piece in `made`} or {}.
 func surface(from: Vector3, to: Vector3) -> Dictionary:
 	var best := {}
+	# (Asked for every room around, twelve times a second: most of them the line doesn't come near.)
+	if _round_of != made.size():
+		_round_of = made.size()
+		for n in made.size():
+			var b: AABB = (made[n].at as Transform3D) * (made[n].box as AABB)
+			_round = b if n == 0 else _round.merge(b)
+		_round = _round.grow(0.05)
+	if not _round.has_point(from) and _round.intersects_segment(from, to) == null:
+		return best
 	for n in made.size():
 		var m := made[n]
 		if m.has("gone"):

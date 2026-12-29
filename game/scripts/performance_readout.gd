@@ -29,6 +29,20 @@ const NAMES := {"World": "Map, buildings, furniture", "Crowd": "What zombies wan
 	"Residents": "Who lives here", "Trailers": "Boat trailers", "Hearths": "Stoves, fires and generators"}
 const HEAT := ["cool", "warm", "getting hot", "hot: Android slows it down", "very hot: Android slows it down", "too hot", "shutting down"]
 
+## Why the graphics chip's programs (pipelines) were built: for the menus, at loading, when something came into the world, in the middle of
+## drawing (that one always holds a frame up), and to make one faster in the background (that never does).
+const COMPILED := ["menus", "loading", "new in the world", "while drawing", "in the background"]
+
+static var costs := {}              ## what single lines took since the game began, see cost(): name -> microseconds
+
+## For tools/time_lines.py, which puts this after every statement of the functions somebody wants to know about. It gives back the
+## time for the next one.
+static func cost(what: String, since: int) -> int:
+	var now := Time.get_ticks_usec()
+	costs[what] = int(costs.get(what, 0)) + now - since
+	return now
+
+
 static var _steps := {}              ## what single steps took in this frame: name -> microseconds, see step()
 
 var mode := OFF
@@ -39,6 +53,8 @@ var history: Array[Dictionary] = []  ## one for each second, the newest last
 var last_steps := {}                 ## of the last whole frame, see step()
 var limit := ""                      ## what holds the frame rate back right now
 var _probes: Array[Node] = []
+var _built := PackedInt32Array()     ## how many programs the chip had built a frame ago, see compiles(), ...
+var _built_now := PackedInt32Array() ## ... and at the end of the last one
 var _mark := 0                       ## microseconds: up to here the frame is accounted for
 var _began := 0
 var _last := ""                      ## what goes on between now and the next mark, "" = nobody knows
@@ -156,6 +172,16 @@ func mark(part: String) -> void:
 	_mark = now
 
 
+## How many of them were built so far, as in COMPILED.
+static func compiles() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for what: int in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		out.append(RenderingServer.get_rendering_info(what))
+	return out
+
+
 ## For steps that may take long at once: `var t := Time.get_ticks_usec()`, the work, `PerformanceReadout.step("its name", t)`. If the frame
 ## is a stutter, the readout then names it.
 static func step(what: String, since: int) -> void:
@@ -193,6 +219,8 @@ func _note(ms: float) -> void:
 	_parts[DRAWING] = int((RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu()) * 1000.0)
 	_watch()
 	_frames.append(ms)
+	_built = _built_now
+	_built_now = compiles()
 	if _frames.size() > FRAMES:
 		_frames = _frames.slice(_frames.size() - FRAMES)
 	var work := 0.0
@@ -244,6 +272,11 @@ func _stutter(ms: float, work: float) -> void:
 			why.append("in that: %s %.0f" % [what, _steps[what] * 0.001])
 	if ms - work > ms * 0.4:
 		why.append("waiting %.0f" % (ms - work))
+	# (The first time a kind of thing is in the picture: see WarmUp.)
+	var built := compiles()
+	for i in built.size():
+		if i < _built.size() and built[i] > _built[i] and i != 4:
+			why.append("the chip built %d programs (%s)" % [built[i] - _built[i], COMPILED[i]])
 	var text := "%s  %.0f ms: %s" % [Time.get_time_string_from_system(), ms, ", ".join(why)]
 	if not _events.is_empty():
 		text += "  (%s)" % ", ".join(_events)

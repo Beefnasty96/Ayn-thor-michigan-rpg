@@ -49,6 +49,8 @@ var _weight: Label
 var _bar: ProgressBar
 var _hint: Label
 var _timer := 0.0
+var _turn := false                   ## what it looks for this time: things to search, or furniture to take up
+var fresh := false                   ## something else is looked at than before: the prompt wants to know now
 var stash: Stash                 ## what is in all of them, and what lies about; without it they are all empty
 var lists: LootLists
 var placer: Placer
@@ -190,14 +192,30 @@ func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer > 0.0:
 		return
-	_timer = 0.08
+	_timer = 0.06
 	if is_open():
 		return
 	var busy := player.vehicle != null or player.flying or player.climbing() or player.placing
-	target = {} if busy else find(player.eyes(), -player.camera.global_transform.basis.z)
-	piece = {} if busy or target.has("it") else _find_piece(player.eyes(), -player.camera.global_transform.basis.z)
+	# (In turns: both at once made every third frame longer than the others.)
+	_turn = not _turn
+	var was := _meant()
+	if _turn or busy:
+		target = {} if busy else find(player.eyes(), -player.camera.global_transform.basis.z)
+		if target.has("it"):
+			piece = {}
+		elif _meant() != was:
+			_turn = false                # something else now: what it stands on or in at once, too
+	if not _turn or busy:
+		piece = {} if busy or target.has("it") else _find_piece(player.eyes(), -player.camera.global_transform.basis.z)
+	if _meant() != was:
+		fresh = true
 	cook = {} if busy or cook_menu == null else stash.hearths.meant(target, piece, player.eyes(), -player.camera.global_transform.basis.z)
 	_show_frame()
+
+
+## What is looked at, as a few words: to see when it becomes something else.
+func _meant() -> String:
+	return "%s|%s|%s" % [target.get("key", target.get("name", "")), piece.get("house", ""), piece.get("piece", "")]
 
 
 ## The button is down on furniture: a tap searches it, holding it takes the furniture up.

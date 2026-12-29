@@ -23,6 +23,7 @@ const FINE := 15.0               ## handles, legs and other small parts are draw
 var world: WorldStreamer
 var _tasks := {}                 ## task id -> key of the interior
 var _done: Array = []
+var _waiting: Array = []             ## finished, waiting for their frame to come into the world
 var _mutex := Mutex.new()
 var gone := {}                   ## what somebody took from where: see Stash, which these two belong to
 var less := {}
@@ -33,7 +34,7 @@ func _init(streamer: WorldStreamer) -> void:
 
 
 func pending() -> int:
-	return _tasks.size() + _done.size()
+	return _tasks.size() + _done.size() + _waiting.size()
 
 
 ## Start on homes that came near, clear those left behind. interiors: WorldStreamer._interiors.
@@ -128,12 +129,18 @@ func collect(interiors: Dictionary, more := {}) -> void:
 		if WorkerThreadPool.is_task_completed(id):
 			WorkerThreadPool.wait_for_task_completion(id)
 			_tasks.erase(id)
-	if _done.is_empty():
+	if _done.is_empty() and _waiting.is_empty():
 		return
 	_mutex.lock()
 	var batch := _done
 	_done = []
 	_mutex.unlock()
+	_waiting.append_array(batch)
+	# (One building's furniture a frame, more only if there is little of it: see WorldStreamer._collect_interiors().)
+	batch = []
+	var until := Time.get_ticks_usec() + 2500
+	while not _waiting.is_empty() and (batch.is_empty() or Time.get_ticks_usec() < until):
+		batch.append(_waiting.pop_front())
 	for e: Array in batch:
 		var it: Dictionary = interiors.get(e[0], more.get(e[0], {}))
 		if it.has("mart"):
