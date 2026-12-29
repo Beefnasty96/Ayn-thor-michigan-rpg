@@ -897,6 +897,8 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		var roof: Color = finish.roof
 		# Where the lowest material of the walls (brick, stone ...) ends.
 		var split: float = floor0 + (look.storey if finish.base_h < 0.0 else finish.base_h) if finish.base_h != 0.0 else -INF
+		if not with_collision and split - floor0 < 1.5:
+			split = -INF                         # nor the foundation
 		var rings: Array = [InteriorBuilder._ring(b)]
 		for hole: Array in b.i:
 			rings.append(InteriorBuilder._ring({"o": hole}))
@@ -926,7 +928,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 					wall_top = Mall.top(b, q)
 					finish = Mall.finish(b.mall, b.mall.who[q])
 					wall = finish.wall
-					split = floor0 + float(finish.base_h)
+					split = floor0 + float(finish.base_h) if with_collision else -INF
 				var heights := Facade.packed_heights(wall_top - floor0, Facade.skirt(t, p0, p1, floor0) if not b.has("sky") else 0.0)
 				var pieces := Facade.pieces(w, gaps, base, floor0, look.storey, wall_top)
 				if Hospital.is_wing(b):
@@ -1052,6 +1054,7 @@ static func _building_mesh(t: Dictionary, buildings: Array, plans: Array, looks:
 		shape = ConcavePolygonShape3D.new()
 		shape.backface_collision = true
 		shape.set_faces(faces)
+		FenceKit.cut_up(shape, faces)
 	return [meshes, shape]
 
 

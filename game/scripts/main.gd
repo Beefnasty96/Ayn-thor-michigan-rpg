@@ -290,11 +290,11 @@ func _ready() -> void:
 	performance.changed.connect(func(_id): _apply_performance())
 	survivor.setup(self, playing or _shot.has("health") or _shot.has("food") or _shot.has("cook") or _shot.has("sew") or _shot.has("med") or _shot.has("stars") or _shot.has("mood") or _shot.has("zombies"), playing)
 	Stars.still = not (playing or _shot.has("stars"))
-	crowd.live = playing or _shot.get("perf", "") == "crowd" or _shot.has("footing") or _shot.has("zombies") or _shot.has("people") or _shot.has("pockets") or _shot.has("ransack")
+	crowd.live = playing or _shot.get("perf", "") in ["crowd", "drive"] or _shot.has("footing") or _shot.has("zombies") or _shot.has("people") or _shot.has("pockets") or _shot.has("ransack")
 	residents = Residents.new()
 	residents.name = "Residents"
 	add_child(residents)
-	residents.setup(player, streamer, horde, playing or _shot.has("people") or _shot.has("pockets") or _shot.get("perf", "") == "crowd", playing)
+	residents.setup(player, streamer, horde, playing or _shot.has("people") or _shot.has("pockets") or _shot.get("perf", "") in ["crowd", "drive"], playing)
 	residents.entered.connect(func(place: int): survivor.hud.toast(Residents.welcome(place)))
 	pockets = Pockets.new()
 	pockets.name = "Pockets"

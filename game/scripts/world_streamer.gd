@@ -32,6 +32,10 @@ var assets: WorldAssets
 
 var _loaded := {}                 ## Vector2i -> {"node": Node3D, "lod": int, "data": Dictionary}
 var _pending := {}                ## Vector2i -> lod being built
+var _arriving: Array[Dictionary] = []   ## tiles whose parts come into the world
+var _leaving: Array[Node3D] = []     ## old ones that are taken apart ...
+var _forgotten := []                 ## ... and what was known about them
+var _sweeps: Array[int] = []
 var _done: Array = []
 var _mutex := Mutex.new()
 var _tasks := {}                  ## task id -> Vector2i
@@ -326,6 +330,7 @@ func load_now(world_xy: Vector2, radius: int) -> void:
 	for n in wanted.size():
 		if not built[n].is_empty():
 			_attach(built[n])
+	_bring_in(1 << 40)
 
 
 func _process(_delta: float) -> void:
@@ -338,24 +343,44 @@ func _process(_delta: float) -> void:
 	if fast < 200.0:                     # otherwise somebody was put elsewhere
 		_speed = lerpf(_speed, fast, minf(_delta * (2.0 if fast > _speed else 0.05), 1.0))
 	_collect_finished()
+	var t0 := Time.get_ticks_usec()
+	_bring_in(BRING if has_surface(w) else HURRY)
+	PerformanceReadout.step("parts of map tiles put in", t0)
+	t0 = Time.get_ticks_usec()
+	_clear_away()
+	PerformanceReadout.step("old map tiles taken apart", t0)
+	var t1 := Time.get_ticks_usec()
 	_schedule()
+	PerformanceReadout.step("which tiles are needed", t1)
 	distant.update(_delta)
 	_int_timer -= _delta
 	if _int_timer <= 0.0:
 		_int_timer = 0.3
+		var t2 := Time.get_ticks_usec()
 		_update_interiors()
+		PerformanceReadout.step("which rooms are needed", t2)
+		var t3 := Time.get_ticks_usec()
 		_furnish()
+		PerformanceReadout.step("which furniture is needed", t3)
 		farms.update(target.global_position)
+	var t4 := Time.get_ticks_usec()
 	_collect_interiors()
+	PerformanceReadout.step("rooms put in", t4)
 	farms.collect()
 	farms.turn(_delta)
+	var t5 := Time.get_ticks_usec()
 	furniture.collect(_interiors, under.rooms)
+	PerformanceReadout.step("furniture put in", t5)
 	digs.update()
 	breach.update()
+	var t6 := Time.get_ticks_usec()
 	under.update(_delta)
+	PerformanceReadout.step("underground", t6)
 	openings.animate(_delta)
 	if openings.is_dirty():
+		var t7 := Time.get_ticks_usec()
 		_open_windows()
+		PerformanceReadout.step("windows opened", t7)
 
 
 func _maybe_recenter() -> void:
@@ -366,6 +391,10 @@ func _maybe_recenter() -> void:
 	origin += Vector2(shift.x, -shift.z)
 	for k in _loaded:
 		_loaded[k].node.position -= shift
+	for a: Dictionary in _arriving:
+		a.node.position -= shift
+	for n in _leaving:
+		n.position -= shift
 	# Move the player with the world, so they stay at the same real-world spot.
 	target.global_position -= shift
 	origin_shifted.emit(shift)
@@ -417,6 +446,7 @@ func _schedule() -> void:
 			var res := {"i": k.x, "j": k.y, "lod": lod, "empty": true}
 			if not src.is_empty():
 				res = MapTileBuilder.build(src, lod, shared)
+				res["door_cells"] = _door_cells(res.get("doors", []))
 			_mutex.lock()
 			_done.append(res)
 			_mutex.unlock())
@@ -424,8 +454,7 @@ func _schedule() -> void:
 	# Unload tiles that drifted out of range.
 	for k: Vector2i in _loaded.keys():
 		if away(k, w0) > own_reach() + _slack:
-			_loaded[k].node.queue_free()
-			_loaded.erase(k)
+			_leave(k)
 			distant.give_way(k, false)
 
 
@@ -439,17 +468,19 @@ func _collect_finished() -> void:
 	_done = []
 	_mutex.unlock()
 	for res in batch:
-		var k := Vector2i(res.i, res.j)
-		_pending.erase(k)
+		if res.get("empty", false):
+			_pending.erase(Vector2i(res.i, res.j))
+			continue
+		var t0 := Time.get_ticks_usec()
 		_attach(res)
+		PerformanceReadout.step("a map tile made", t0)
 
 
+## Its parts come into the world one after the other, see _bring_in().
 func _attach(res: Dictionary) -> void:
 	var k := Vector2i(res.i, res.j)
 	if res.get("empty", false):
 		return
-	if _loaded.has(k):
-		_loaded[k].node.queue_free()
 	var node := Node3D.new()
 	node.name = "Tile_%d_%d" % [k.x, k.y]
 	node.position = to_scene(Vector2(k.x * TILE, (k.y + 1) * TILE), 0.0)
@@ -626,15 +657,94 @@ func _attach(res: Dictionary) -> void:
 		_set_small(things)
 	if tree_view != TREE_VIEW:
 		_set_tree_view(node)
+	# Nothing of it is seen or stood on before all of it is there. Until then the coarse one stays.
+	var parts := []                      # [parent, child], ...
+	for c in node.get_children():
+		node.remove_child(c)
+		parts.append([node, c])
+		if c is StaticBody3D:
+			for g in c.get_children():
+				c.remove_child(g)
+				var cut: Array = g.shape.get_meta("cut", []) if g is CollisionShape3D and g.shape != null else []
+				for piece: Shape3D in cut:
+					var one := CollisionShape3D.new()
+					one.shape = piece
+					parts.append([c, one])
+				if cut.is_empty():
+					parts.append([c, g])
+				else:
+					g.free()
+	node.visible = false
 	add_child(node)
-	distant.give_way(k, true)
-	_walls_changed = true
-	_loaded[k] = {"node": node, "walls": outer, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
+	_arriving.append({"k": k, "node": node, "parts": parts, "at": 0, "tile": {"node": node, "walls": outer, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []), "door_cells": res.door_cells if res.has("door_cells") else _door_cells(res.get("doors", [])),
 		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", []), "cave": res.get("cave", {}).get("spec", {})}
+		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", []), "cave": res.get("cave", {}).get("spec", {})}})
+
+
+const BRING := 3000                  ## microseconds of a frame for the parts of new tiles, ...
+const HURRY := 40000                 ## ... when there is no ground under the player yet, ...
+const CLEAR := 1500                  ## ... and for taking old ones apart
+
+## The parts of finished tiles, a few in each frame: all at once took 150 ms with a town. budget: microseconds.
+func _bring_in(budget: int) -> void:
+	var until := Time.get_ticks_usec() + budget
+	while not _arriving.is_empty():
+		var a: Dictionary = _arriving[0]
+		var parts: Array = a.parts
+		while a.at < parts.size():
+			(parts[a.at][0] as Node).add_child(parts[a.at][1])
+			a.at += 1
+			if Time.get_ticks_usec() > until:
+				return
+		_arriving.pop_front()
+		_arrived(a)
+		if Time.get_ticks_usec() > until:
+			return
+
+
+func _arrived(a: Dictionary) -> void:
+	var k: Vector2i = a.k
+	_pending.erase(k)
+	_leave(k)
+	(a.node as Node3D).visible = true
+	distant.give_way(k, true)
+	_walls_changed = true
+	_loaded[k] = a.tile
 	digs.attach(k)
 	under.attach(k)
+
+
+## A tile goes. Its data are thousands of small lists: letting go of them takes 50 ms, so somebody in the background does.
+func _leave(k: Vector2i) -> void:
+	if not _loaded.has(k):
+		return
+	var node: Node3D = _loaded[k].node
+	node.visible = false
+	_leaving.append(node)
+	_forgotten.append(_loaded[k])
+	_loaded.erase(k)
+
+
+func _clear_away() -> void:
+	var until := Time.get_ticks_usec() + CLEAR
+	while not _leaving.is_empty() and Time.get_ticks_usec() < until:
+		var node := _leaving[0]
+		if not is_instance_valid(node):
+			_leaving.pop_front()
+		elif node.get_child_count() > 0:
+			node.get_child(0).free()
+		else:
+			_leaving.pop_front()
+			node.free()
+	for id: int in _sweeps.duplicate():
+		if WorkerThreadPool.is_task_completed(id):
+			WorkerThreadPool.wait_for_task_completion(id)
+			_sweeps.erase(id)
+	if not _forgotten.is_empty():
+		var bag := [_forgotten]              # (nothing here may hold on to them, or they would go here after all)
+		_forgotten = []
+		_sweeps.append(WorkerThreadPool.add_task(func(): bag.clear()))
 
 
 ## Business name over a door, readable from the street.
@@ -723,6 +833,38 @@ func _local(k: Vector2i, w: Vector2) -> Vector2:
 
 
 ## Start building the insides of the nearest buildings, drop the ones left behind.
+const DOOR_CELL := 64.0              ## meters
+
+## Which buildings reach into each square of a tile: Vector2i -> [index, ...]. (Looking through all the houses of a town took 5 ms.)
+static func _door_cells(doors: Array) -> Dictionary:
+	var out := {}
+	for bi in doors.size():
+		if doors[bi].is_empty():
+			continue
+		var bb: Rect2 = doors[bi].bb
+		var lo := Vector2i((bb.position / DOOR_CELL).floor())
+		var up := Vector2i((bb.end / DOOR_CELL).floor())
+		for y in range(lo.y, up.y + 1):
+			for x in range(lo.x, up.x + 1):
+				var c := Vector2i(x, y)
+				out.get_or_add(c, []).append(bi)
+	return out
+
+
+## Those within reach of a place in the tile, each once, in their order.
+static func _near_doors(cells: Dictionary, p: Vector2, reach: float) -> Array:
+	var got := {}
+	var lo := Vector2i(((p - Vector2(reach, reach)) / DOOR_CELL).floor())
+	var up := Vector2i(((p + Vector2(reach, reach)) / DOOR_CELL).floor())
+	for y in range(lo.y, up.y + 1):
+		for x in range(lo.x, up.x + 1):
+			for bi: int in cells.get(Vector2i(x, y), []):
+				got[bi] = true
+	var out := got.keys()
+	out.sort()
+	return out
+
+
 func _update_interiors() -> void:
 	var w := to_world(target.global_position)
 	var c := tile_of(w)
@@ -734,10 +876,8 @@ func _update_interiors() -> void:
 				continue
 			var p := _local(k, w)
 			var doors: Array = _loaded[k].doors
-			for bi in doors.size():
+			for bi: int in _near_doors(_loaded[k].door_cells, p, INTERIOR_KEEP):
 				var d: Dictionary = doors[bi]
-				if d.is_empty():
-					continue
 				var dist := _rect_dist(d.bb, p)
 				if dist < INTERIOR_KEEP and d.has("links"):
 					dist = Hospital.away(building_of(k, bi), p)          # (the boxes of its wings lie over each other)
@@ -1098,6 +1238,11 @@ func find_kind(w: Vector2, kind: String) -> Dictionary:
 
 
 func _exit_tree() -> void:
+	for a: Dictionary in _arriving:
+		for p: Array in a.parts.slice(a.at):
+			p[1].free()                      # (they have no parent yet)
+	for id in _sweeps:
+		WorkerThreadPool.wait_for_task_completion(id)
 	for id in _tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
 	for id in _int_tasks:

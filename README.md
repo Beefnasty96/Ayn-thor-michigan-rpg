@@ -620,6 +620,12 @@ the page copies the last minute as text. Check: `--headless -- --perf=readout`; 
 milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,
 so a time budget has to count per frame, not per step. Without `--headless` and with `--shot=out.png` it also counts the triangles by kind.
 
+**What stutters on the road:** `--headless -- --perf=drive --at=-84.55211,42.72528 [--kmh=60 --seconds=50 --way=DEGREES --count=200]` drives
+through town at 30 frames per second in real time (so without `--fixed-fps`) and prints the longest frames and the steps they went to. Code
+that may take long names its steps with `PerformanceReadout.step("what", since)`; they also show in the readout's stutters. A map tile comes
+into the world bit by bit (`WorldStreamer._bring_in()`), large collision shapes in pieces (`FenceKit.cut_up()`), and old tiles are let go of in
+the background.
+
 ## Clothes
 
 ![The menu](docs/screenshots/clothes/1_menu.jpg)

@@ -115,7 +115,9 @@ func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = 0.5
+		var t0 := Time.get_ticks_usec()
 		_tidy()
+		PerformanceReadout.step("zombies looked after", t0)
 	if asked == 0 or not world.has_surface(world.to_world(player.global_position)):
 		return
 	var until := Time.get_ticks_usec() + SPEND
@@ -246,9 +248,10 @@ func _houses() -> Array:
 		var it: Dictionary = world._interiors[key]
 		if it.node == null or not is_instance_valid(it.node) or int(it.get("floors", 0)) < 1 or not world.is_loaded(it.k):
 			continue
-		var ring := InteriorBuilder._ring(world.building_of(it.k, it.bi))
-		out.append({"key": key, "it": it, "plan": world.door_of(it.k, it.bi), "ring": ring,
-			"size": absf(InteriorBuilder._signed_area(ring)) * int(it.floors)})
+		if not it.has("ring"):
+			it["ring"] = InteriorBuilder._ring(world.building_of(it.k, it.bi))
+			it["m2"] = absf(InteriorBuilder._signed_area(it.ring))
+		out.append({"key": key, "it": it, "plan": world.door_of(it.k, it.bi), "ring": it.ring, "size": float(it.m2) * int(it.floors)})
 	return out
 
 
