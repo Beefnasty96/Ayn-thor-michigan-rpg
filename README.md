@@ -125,7 +125,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | On the clothes page: which part / next piece / next kind / something at random | D-pad up, down / left, right / LT RT / X | arrows / arrows / PgUp PgDn / X |
 | Put down a zombie to shoot at (again for the next kind) | D-pad down | H |
 | 200 more zombies around you, in the streets and in the buildings | hold D-pad down | hold H |
-| Take all zombies away | hold D-pad up | hold G |
+| Take all zombies away, or bring those who live here back | hold D-pad up | hold G |
 | Fire | RT | Left click |
 | Aim down the sights | LT | Right click |
 | Reload | B | R |
@@ -346,7 +346,7 @@ Textures are 1024 px for the players and 512 px for the zombies. The flat facets
   buildings around you (those within about 40 m, on all floors) as long as there is room, the rest stand outside. As you walk, some of those
   out of sight move into the buildings you come to. The screen then shows how many
   there are, the time each frame takes and how much of that is the graphics chip: if that is much less than the whole frame, the
-  processor is what holds it up. Hold D-pad up to take them away. Check: `--horde=1`, and `--horde=views --count=400 --shot=out.png` for pictures.
+  processor is what holds it up. Hold D-pad up to take them away, again to bring back those who live there. Check: `--horde=1`, and `--horde=views --count=400 --shot=out.png` for pictures.
 * **Changing them:** looks (build, face, skin, wounds) are numbers in
   `tools/characters/looks.py`, moves are short functions in `moves.py`. How to rebuild is at the top of
   `build.py` (about a minute); `--blend DIR` also saves Blender files to pose and animate by hand.
@@ -384,6 +384,37 @@ Made after Project Zomboid's (`zombie_mind.gd`: one zombie; `zombie_crowd.gd`: w
 
 **Check:** `--headless --fixed-fps 60 -- --radius=0 --far=0 --zombies=1`, or a part of it: `mind`, `indoors`, `body`, `rules`, `cost`, `sneak`, `walls` (200 at a building: does any of them go through or stick out? also with `--at=LON,LAT`); pictures with
 `--fixed-fps 60 -- --zombies=pack --shot=out.png`, also `hands`, `tools`, `stomp`, `sore`, `house`, `sneak`, `inside`.
+
+## The real population
+
+Everybody who lives in Michigan is one zombie: **10,127,884**, the Census Bureau's estimate for July 1, 2025. Every city, village,
+township and county has exactly as many as it has people. Each has a number of its own and a place: their block of the 2020 census, and
+there a likely building. Whoever is killed stays dead, and is missing from the count of the town, the county and the state.
+
+![A street in Hamtramck, with who is left at the top left](docs/screenshots/people/street.jpg)
+![From above](docs/screenshots/people/above.jpg)
+
+| Place | Zombies | In the square kilometer in its middle |
+|---|---|---|
+| Detroit | 649,095 | 7,828 |
+| Hamtramck | 27,261 | 7,452 |
+| Lansing | 113,884 | 3,798 |
+| Traverse City | 15,832 | 852 |
+| Copemish | 192 | 80 |
+
+* **Where they come from** (`tools/people.py`, about 90 s once everything is downloaded): the estimates for each town in 2025, spread over its
+  blocks as they were in the 2020 census, then over the buildings of each block: one household in a house, more in apartments,
+  and dormitories, prisons and nursing homes with their own people. A quarter of those who work in a town (but at most 45 % of its
+  people) were caught in its shops, offices and hospitals. They are taken from the town's own people, so that the counts stay exact.
+  Which building somebody is in, and who was caught at work, is a guess: the census says nothing finer than the block.
+* **In the game** (`people_data.gd`, `residents.gd`): `game/data/people` (3.9 MB) holds how many are in which building. Each map tile works
+  out who stands where, always the same way. Of those within 220 m the nearest get a body (200 unless changed), the others wait as numbers.
+  About four in ten have wandered outside. Nobody appears where the player would see it, except far away.
+* **What is remembered** (`user://people.dat`): the dead, and those who were led away from where they lived.
+* **On the screen:** the town's name and people when you enter it, and how many are left in town, county and state.
+
+Checks: `--headless -- --radius=0 --far=0 --people=sums` (do all files add up?), `--headless --fixed-fps 60 -- --radius=0 --far=0 --people=1 --at=LON,LAT`,
+`--people=towns`, `--people=drive --at=-83.0565,42.3956` (56 mph through Hamtramck), and pictures with `--people=views --shot=out.png`.
 
 ## Health, stamina and skills
 
@@ -424,7 +455,7 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 
 ## Performance settings
 
-START, last page (`performance_page.gd`, `performance_settings.gd`): six sliders, each with a mark at its default. They work at once,
+START, last page (`performance_page.gd`, `performance_settings.gd`): seven sliders, each with a mark at its default. They work at once,
 and are kept in `user://performance.json`.
 
 | Slider | From, to | Default | What it does |
@@ -435,6 +466,7 @@ and are kept in `user://performance.json`.
 | Small things | 0.1 to 1.5 miles | 0.35 | street signs; whatever else is seen from less than 1200 m changes in proportion |
 | Fog begins | 0.1 to 10 miles | 0.55 | at most 70 % of the render distance |
 | Resolution | 30 to 100 % | 100 % | of the 3D picture; menus stay sharp |
+| Zombies at once | none to 600 | 200 | how many of the people around you have a body at the same time, see [The real population](#the-real-population) |
 
 ![The page](docs/screenshots/performance/page.jpg)
 

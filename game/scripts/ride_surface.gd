@@ -149,6 +149,18 @@ static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: 
 	return [ground + lift, normal, on_road]
 
 
+## Is tile-local p on a street, or on the sidewalk beside it? Quicker than sample().
+static func on_road(ride: Dictionary, p: Vector2, beside := 1.6) -> bool:
+	var seg: PackedFloat32Array = ride.seg
+	for id: int in ride.grid.get(Vector2i(floori(p.x / CELL), floori(p.y / CELL)), PackedInt32Array()):
+		var o := id * STRIDE
+		if seg[o + 8] == EDGE_BRIDGE:
+			continue
+		if Geometry2D.get_closest_point_to_segment(p, Vector2(seg[o], seg[o + 1]), Vector2(seg[o + 2], seg[o + 3])).distance_to(p) < seg[o + 6] + beside:
+			return true
+	return false
+
+
 ## Which triangles touch each WATER_CELL of a body of water: some rivers and lakes have hundreds.
 static func _water_cells(tri: PackedFloat32Array) -> Dictionary:
 	var cells := {}
