@@ -7,7 +7,6 @@ const LINES := 8                     ## parts that are seen at once
 const KIND := {"bandage": "Bandaging", "unwrap": "Taking off the bandage", "clean": "Cleaning the wound", "redo": "Cleaning it and changing the bandage", "stitch": "Stitching", "pull": "Taking it out", "splint": "Putting on a splint",
 	"unsplint": "Taking off the splint", "pills": "Taking painkillers", "antibiotics": "Taking antibiotics", "sleep": "Taking a sleeping pill",
 	"rag": "Tying cloth around it", "rinse": "Rinsing the wound"}
-const FINGERS_SLOW := Medicine.FINGERS
 const SWALLOWS := {"pills": "Take painkillers", "antibiotics": "Take antibiotics", "sleep": "Take a sleeping pill"}
 const PLAIN := CharacterScreen.PLAIN
 const DIM := CharacterScreen.DIM
@@ -117,23 +116,37 @@ func tap(at: Vector2) -> void:
 			return
 
 
+## What the player has for a treatment, as Medicine.supplies(). Needle and thread are Sewing's.
+func _has_for(id: String, what: String) -> Dictionary:
+	var have: Array = _survivor.main.carry.every()
+	if what == "stitch":
+		var with := Sewing.for_wound(have, _survivor.player.skills.level("sewing"))
+		return {} if with.is_empty() else {"with": with, "slow": 1.0, "cloth": 1.0 if with[0].id == Sewing.SUTURES else 0.0}
+	return Medicine.supplies(what, have, id != "" and _health.bleeding_of(id) > 2.5)
+
+
 ## Says what is missing for something.
 func _tell(what: String) -> void:
-	_why = {"splint": "You need a splint.", "stitch": "You need a suture kit.", "clean": "You need antiseptic wipes, disinfectant, or a bottle of water.", "redo": "You need a bandage, and wipes or disinfectant."}.get(what,
+	_why = {"splint": "You need a splint.", "stitch": "You need a needle and thread, or a suture pack.", "clean": "You need antiseptic wipes, disinfectant, or a bottle of water.", "redo": "You need a bandage, and wipes or disinfectant."}.get(what,
 		"You don't have any.") + " Look for a med kit."
 	_told = 4.0
 
 
 func _begin(id: String, what: String) -> void:
-	var s := Medicine.supplies(what, _survivor.main.carry.every(), id != "" and _health.bleeding_of(id) > 2.5)
+	var s := _has_for(id, what)
 	if s.is_empty():
 		_tell(what)
 		return
 	_told = 0.0
-	var takes: float = BodyHealth.TAKES[what] / _survivor.player.able.treat_rate() * float(s.slow)
+	var takes := _takes(what) * float(s.slow)
 	doing = {"id": id, "what": what, "left": takes, "whole": takes, "with": s.with, "cloth": s.cloth}
 	if what in ["bandage", "unwrap", "redo", "rag"]:
 		_survivor.main.bullets.noise("gauze", _survivor.player.eyes(), -10.0)
+
+
+## Seconds. Who can sew is quicker with stitches, too.
+func _takes(what: String) -> float:
+	return BodyHealth.TAKES[what] / _survivor.player.able.treat_rate() / (1.0 + 0.05 * _survivor.player.skills.level("sewing") if what == "stitch" else 1.0)
 
 
 func _process(delta: float) -> void:
@@ -156,7 +169,11 @@ func _done() -> void:
 	var was := doing
 	doing = {}
 	_survivor.player.skills.gain("first_aid", _health.treat(was.id, was.what, was.cloth))
-	Medicine.use_up(was.what, was.with, _survivor.main.carry)
+	if was.what == "stitch":
+		_survivor.mender.use_up(was.with, Sewing.WOUND_THREAD)
+		_survivor.player.skills.gain("sewing", Sewing.TEACHES.stitch)
+	else:
+		Medicine.use_up(was.what, was.with, _survivor.main.carry)
 	if choosing != "":
 		# What comes next for this part is picked already; when nothing is left to do, on to the others.
 		choice = 0
@@ -206,6 +223,7 @@ func _say_part(id: String) -> String:
 func paint() -> void:
 	_timer = 0.3
 	var player := _survivor.player
+	_survivor.look_for_needle()
 	var h := _health.health()
 	_state.text = BodyHealth.state_of(h)
 	_state.add_theme_color_override("font_color", BodyFigure.color_of(h).lightened(0.25))
@@ -275,8 +293,7 @@ func paint() -> void:
 		n += 1
 		for k in _choices.size():
 			var c: Array = _choices[k]
-			var slow := FINGERS_SLOW if c[2] == "with your fingers" else 1.0
-			var secs := "%d s" % ceili(BodyHealth.TAKES[c[0]] / player.able.treat_rate() * slow)
+			var secs := "%d s" % ceili(_takes(c[0]) * (Medicine.FINGERS if c[2] == Medicine.BY_HAND else 1.0))
 			_line(n, k, c[1], c[2] if not c[3] else secs if c[2] == "" else "%s   ·   %s" % [c[2], secs], k == choice, (PLAIN if c[3] else BAD) if c[0] in needed else DIM)
 			n += 1
 		if "clean" in needed or "redo" in needed:

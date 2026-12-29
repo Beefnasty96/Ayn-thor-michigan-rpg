@@ -91,6 +91,8 @@ func hint(pad: bool) -> String:
 	var food := "" if g.is_empty() or g.all.is_empty() else Foods.verb(g.all[-1])
 	if food == "" and not g.is_empty() and not g.all.is_empty():
 		food = "Take one" if Medicine.swallows(g.all[-1].id) else Gear.does(g.all[-1])
+		if food == "":
+			food = Sewing.does(g.all[-1])
 	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   %s" if pad
 		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   %s") % (food if food != "" else "Put on, take off")
 
@@ -104,6 +106,8 @@ func about() -> String:
 		return "%s: %s" % [Items.title(g.all[-1]), ItemKinds.ABOUT[g.all[-1].id]]
 	if not g.is_empty() and not g.all.is_empty() and Medicine.is_supply(g.all[-1].id):
 		return Medicine.about(g.all[-1])
+	if not g.is_empty() and not g.all.is_empty() and Sewing.about(g.all[-1]) != "":
+		return "%s: %s" % [Items.title(g.all[-1]), Sewing.about(g.all[-1])]
 	if not g.is_empty() and not g.all.is_empty() and not Foods.edible(g.all[-1]):
 		return Gear.about(g.all[-1])
 	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""
@@ -482,6 +486,11 @@ func wear() -> void:
 		return
 	if Gear.sets_up(it.id):
 		_set_up(it)
+		return
+	if carry.mender != null and Sewing.cuts(it):
+		var no := carry.mender.cut(it, _spot(side), self)
+		if no != "":
+			refused.emit(no)
 		return
 	if _spot(side).kind == ItemPlace.CARRY and it.has("on"):
 		carry.take_off(it)

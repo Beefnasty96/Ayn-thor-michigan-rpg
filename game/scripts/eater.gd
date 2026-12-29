@@ -154,7 +154,7 @@ func _finish() -> void:
 
 ## The knife slips off the lid.
 func slip(tool: String) -> void:
-	if _rng.randf() < ClothesGuard.stops(player.body.outfit, "hand_l", false):
+	if _rng.randf() < ClothesGuard.stops(player.body.outfit, "hand_l", false, player.care):
 		survivor.hud.toast("The knife slipped, but your glove stopped it")
 		return
 	survivor.hud.toast("The knife slipped", SurvivorHud.BAD)

@@ -37,13 +37,14 @@ const LACKS := {"splint": "needs a splint", "stitch": "needs needle and thread",
 	"pills": "you have none", "antibiotics": "you have none", "sleep": "you have none"}
 ## What somebody swallows: item -> what BodyHealth calls it.
 const SWALLOW := {"painkillers": "pills", "pill_bottle": "pills", "antibiotics": "antibiotics", "sleeping_pills": "sleep"}
+const BY_HAND := "with your fingers"
 const FINGERS := 1.7                 ## times as long without tweezers
 
 const ABOUT := {
 	"bandage": "Stops the bleeding and keeps a wound clean", "bandage_box": "Bandages for small wounds", "gauze": "Goes around a wound like a bandage",
 	"trauma_dressing": "For wounds that bleed badly. Stays clean longer than a bandage", "antiseptic_wipe": "Cleans one wound, so that it doesn't get infected",
 	"antiseptic": "Cleans wounds, so that they don't get infected", "splint": "Lets a broken bone heal. Can be used again", "tweezers": "Glass and bullets come out faster",
-	"rag": "Goes around a wound when there is no bandage, but gets dirty soon", "medical_supplies": "Bandages for all kinds of wounds", "painkillers": "Take away pain for a while",
+	"medical_supplies": "Bandages for all kinds of wounds", "painkillers": "Take away pain for a while",
 	"pill_bottle": "Prescription painkillers. Take away pain for a while", "antibiotics": "Fight an infection", "sleeping_pills": "Let you sleep even if you aren't tired. You wake up later when something comes, so lock the door first",
 }
 
@@ -121,7 +122,7 @@ static func supplies(what: String, have: Array, badly := false) -> Dictionary:
 		"pull":
 			var tool := _one_of(have, ["tweezers"])
 			out.slow = FINGERS if tool.is_empty() else 1.0
-			out.says = "with your fingers" if tool.is_empty() else "tweezers"
+			out.says = BY_HAND if tool.is_empty() else "tweezers"
 			return out
 		"rinse":
 			out.with = [_bottle(have, "water", RINSE_OZ)]
@@ -148,9 +149,12 @@ static func options(health: BodyHealth, part: String, have: Array) -> Array:
 	var badly := health.bleeding_of(part) > 2.5
 	var list := health.treatments(part)
 	for t: Array in list:
+		if t[0] == "stitch":
+			out.append([t[0], t[1], "" if health.needle else LACKS.stitch, health.needle])
+			continue
 		var s := supplies(t[0], have, badly)
 		if not s.is_empty():
-			out.append([t[0], t[1], s.says, true])
+			out.append([t[0], "Tie a rag around it" if t[0] == "bandage" and s.with[-1].id == "rag" else t[1], s.says, true])
 			continue
 		match t[0]:
 			"bandage":

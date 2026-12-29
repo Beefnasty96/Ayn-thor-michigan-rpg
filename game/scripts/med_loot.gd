@@ -10,19 +10,19 @@ const PACKED := {
 	"car_med_kit": [["bandage", 1.0, 3], ["antiseptic_wipe", 0.9, 4], ["splint", 0.25, 1], ["painkillers", 0.3, 1]],
 	"wall_med_kit": [["bandage", 1.0, 8], ["antiseptic_wipe", 1.0, 8], ["gauze", 0.7, 2], ["antiseptic", 0.5, 1], ["painkillers", 0.6, 1], ["splint", 0.45, 1], ["tweezers", 0.45, 1], ["trauma_dressing", 0.2, 1]],
 	"med_kit": [["bandage", 1.0, 8], ["antiseptic_wipe", 1.0, 10], ["gauze", 0.8, 2], ["trauma_dressing", 0.6, 2], ["splint", 0.75, 2], ["painkillers", 0.8, 1], ["antiseptic", 0.5, 1], ["tweezers", 0.6, 1],
-		["suture_pack_ID", 0.45, 1], ["sleeping_pills", 0.35, 1], ["antibiotics", 0.2, 1]],
-	"trauma_bag": [["trauma_dressing", 1.0, 4], ["bandage", 1.0, 6], ["splint", 1.0, 3], ["antiseptic_wipe", 1.0, 10], ["gauze", 0.9, 3], ["antiseptic", 0.6, 1], ["suture_pack_ID", 0.6, 2], ["tweezers", 0.6, 1], ["painkillers", 0.5, 1],
+		["suture_kit", 0.45, 1], ["sleeping_pills", 0.35, 1], ["antibiotics", 0.2, 1]],
+	"trauma_bag": [["trauma_dressing", 1.0, 4], ["bandage", 1.0, 6], ["splint", 1.0, 3], ["antiseptic_wipe", 1.0, 10], ["gauze", 0.9, 3], ["antiseptic", 0.6, 1], ["suture_kit", 0.6, 2], ["tweezers", 0.6, 1], ["painkillers", 0.5, 1],
 		["antibiotics", 0.2, 1]],
 	"army_first_aid": [["trauma_dressing", 1.0, 1], ["bandage", 1.0, 2], ["antiseptic_wipe", 0.8, 3], ["splint", 0.35, 1], ["painkillers", 0.35, 1]],
-	"medic_bag": [["trauma_dressing", 1.0, 5], ["bandage", 1.0, 8], ["antiseptic_wipe", 1.0, 12], ["splint", 0.9, 3], ["gauze", 0.8, 3], ["antiseptic", 0.7, 2], ["suture_pack_ID", 0.7, 2], ["tweezers", 0.6, 1], ["painkillers", 0.7, 2],
+	"medic_bag": [["trauma_dressing", 1.0, 5], ["bandage", 1.0, 8], ["antiseptic_wipe", 1.0, 12], ["splint", 0.9, 3], ["gauze", 0.8, 3], ["antiseptic", 0.7, 2], ["suture_kit", 0.7, 2], ["tweezers", 0.6, 1], ["painkillers", 0.7, 2],
 		["antibiotics", 0.4, 1], ["sleeping_pills", 0.2, 1], ["army_first_aid", 0.4, 1]],
 }
 ## The same for furniture.
 const CABINET := [["bandage", 0.8, 5], ["antiseptic_wipe", 0.7, 6], ["gauze", 0.35, 1], ["antiseptic", 0.3, 1], ["painkillers", 0.35, 1], ["splint", 0.3, 1], ["tweezers", 0.25, 1]]
-const EMERGENCY := [["trauma_dressing", 0.7, 2], ["bandage", 0.8, 6], ["antiseptic_wipe", 0.7, 8], ["splint", 0.5, 2], ["gauze", 0.5, 2], ["suture_pack_ID", 0.15, 1], ["wall_med_kit", 0.2, 1]]
+const EMERGENCY := [["trauma_dressing", 0.7, 2], ["bandage", 0.8, 6], ["antiseptic_wipe", 0.7, 8], ["splint", 0.5, 2], ["gauze", 0.5, 2], ["suture_kit", 0.15, 1], ["wall_med_kit", 0.2, 1]]
 const BATHROOM := [["bandage_box", 0.22, 1], ["painkillers", 0.28, 1], ["antiseptic", 0.14, 1], ["sleeping_pills", 0.10, 1], ["tweezers", 0.16, 1], ["cough_syrup", 0.14, 1], ["vitamins", 0.14, 1], ["gauze", 0.06, 1], ["pill_bottle", 0.10, 1],
 	["antibiotics", 0.03, 1], ["antiseptic_wipe", 0.08, 3]]
-const DOCTOR := [["bandage", 0.35, 6], ["gauze", 0.3, 2], ["antiseptic_wipe", 0.35, 8], ["splint", 0.14, 2], ["suture_pack_ID", 0.12, 1], ["tweezers", 0.12, 1], ["trauma_dressing", 0.1, 2], ["antibiotics", 0.06, 1], ["sleeping_pills", 0.06, 1],
+const DOCTOR := [["bandage", 0.35, 6], ["gauze", 0.3, 2], ["antiseptic_wipe", 0.35, 8], ["splint", 0.14, 2], ["suture_kit", 0.12, 1], ["tweezers", 0.12, 1], ["trauma_dressing", 0.1, 2], ["antibiotics", 0.06, 1], ["sleeping_pills", 0.06, 1],
 	["med_kit", 0.03, 1]]
 const LINEN := [["first_aid_kit", 0.05, 1]]
 const GARAGE := [["first_aid_kit", 0.02, 1], ["car_med_kit", 0.02, 1], ["med_kit", 0.006, 1]]
@@ -37,6 +37,23 @@ const KITS_IN := {
 	"bathroom": [0.16, ["medkit_top", "medkit_floor", "medkit_wall"]], "kitchen": [0.05, ["medkit_top", "medkit_wall"]], "garage": [0.16, ["medkit_wall", "medkit_floor", "medkit_top"]], "shed": [0.06, ["medkit_wall", "medkit_floor"]],
 	"closet": [0.06, ["medkit_floor"]], "bedroom": [0.015, ["medkit_floor"]], "living": [0.012, ["medkit_floor"]], "apartment": [0.07, ["medkit_floor", "medkit_wall"]],
 }
+
+## Rooms of offices, shops and the rest that have one of their own, by the beginning of what the room is used for.
+const KITS_AT := {
+	"vv_": 0.10, "fs_": 0.12, "mb_medic": 0.6, "mb_motor": 0.25, "mb_": 0.05, "cl_workshop": 0.18, "cl_storage": 0.05, "cl_utility": 0.06, "bk_": 0.25, "breakroom": 0.10, "break": 0.10, "supply": 0.12, "storage": 0.06, "janitor": 0.12, "sc_nurse": 0.8,
+}
+
+static var more := 1.0               ## for tests: how much more often a room has one
+
+
+## [how likely, groups of designs] of a kit in plain sight in a room, or [].
+static func kit_in(role: String, use: String) -> Array:
+	if KITS_IN.has(role) and use == "":
+		return KITS_IN[role]
+	for of: String in KITS_AT:
+		if use.begins_with(of) or role.begins_with(of):
+			return [KITS_AT[of], ["medkit_wall", "medkit_floor"]]
+	return []
 
 
 static func _any(text: String, words: Array) -> bool:

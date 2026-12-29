@@ -15,15 +15,30 @@ const int MOST = 12;
 uniform int wound_count = 0;
 uniform vec4 wounds[MOST];
 
+// What the player's own clothes have been through, see ClothesCare.look(). For every slot of Wardrobe.SLOTS: dirt, blood, how wet.
+uniform vec4 care[12];
+// Holes and patches: where on the skin's picture, picture per meter. And: which slot, 0 a hole or 1 and up the cloth of a patch, how big in meters,
+// the picture of what is worn below (-1: nothing, 0 and up).
+const int MOST_RIPS = 20;
+uniform int rip_count = 0;
+uniform vec4 rips[MOST_RIPS];
+uniform vec4 rip_what[MOST_RIPS];
+uniform vec4 patch_color[4];
+
 // Which layer of the clothes (4095 is skin), whether it hangs free of the skin, how worn, and a number of its own.
 // See Wardrobe._sew().
 varying flat vec4 piece;
+varying flat vec4 cared;        // dirt, blood, wet, and the slot or -1
 
 #include "near.gdshaderinc"
 
 void vertex() {
 	float high = floor(COLOR.g * 255.0 + 0.5);
+	float own = step(31.5, high);           // clothes that look after themselves: alpha is their slot
+	high -= own * 32.0;
 	float loose = step(15.5, high);
+	int slot = int(COLOR.a * 255.0 / 16.0 + 0.5);
+	cared = own > 0.5 ? vec4(care[min(slot, 11)].xyz, float(slot)) : vec4(0.0, 0.0, 0.0, -1.0);
 	piece = vec4(floor(COLOR.r * 255.0 + 0.5) + (high - loose * 16.0) * 256.0, loose, COLOR.b, COLOR.a);
 	POSITION = place(PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)));
 }
@@ -45,11 +60,49 @@ void fragment() {
 	float worn = piece.z;
 	cloth = mix(cloth, vec3(0.115, 0.085, 0.055), smoothstep(1.0 - worn * 0.9, 1.6 - worn * 0.5, old.b) * 0.8);
 	cloth = mix(cloth, vec3(0.075, 0.008, 0.007), smoothstep(1.02 - worn * 0.24, 1.08 - worn * 0.22, old.g) * 0.85);
+	if (cared.w > -0.5) {
+		cloth *= 1.0 - 0.45 * cared.z;
+		cloth = mix(cloth, vec3(0.105, 0.075, 0.045), smoothstep(1.0 - cared.x * 1.0, 1.5 - cared.x * 0.7, old.b) * 0.88 * min(cared.x * 3.0, 1.0));
+		cloth = mix(cloth, vec3(0.085, 0.008, 0.007), smoothstep(1.02 - cared.y * 0.70, 1.10 - cared.y * 0.62, old.g) * 0.90);
+	}
+	float bare = 0.0;
+	for (int i = 0; i < rip_count; i++) {
+		if (abs(rip_what[i].x - cared.w) > 0.5) {
+			continue;
+		}
+		vec2 d = (UV - rips[i].xy) / abs(rips[i].z);
+		float big = rip_what[i].z;
+		if (length(d) > big * 1.6) {
+			continue;
+		}
+		if (rip_what[i].y < 0.5) {
+			float r = length(d * vec2(1.25, 0.8)) * (1.0 + 0.22 * rough_edge(d * 0.6));
+			float hole = step(r, big);
+			// Pale threads around it, and dark just inside.
+			cloth = mix(cloth, cloth * 1.35 + 0.03, step(r, big * 1.18));
+			vec3 below = rip_what[i].w < -0.5 ? body : texture(clothes, vec3(UV2, rip_what[i].w)).rgb;
+			cloth = mix(cloth, below * mix(0.75, 0.25, smoothstep(0.72, 1.0, r / big)), hole);
+			bare = max(bare, hole * step(rip_what[i].w, -0.5) * step(r, big * 0.8));
+		} else {
+			float turn = 0.30 * sin(rips[i].x * 91.0 + rip_what[i].x * 2.0);
+			d = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * d;
+			vec2 q = abs(d) / big;
+			float edge = max(q.x, q.y);
+			vec3 stuff = patch_color[int(rip_what[i].y - 0.5)].rgb * (0.88 + 0.12 * sin(d.x * 1500.0) * sin(d.y * 1500.0));
+			// A seam of pale stitches just inside its edge.
+			float along = q.x > q.y ? d.y : d.x;
+			float seam = step(0.80, edge) * step(edge, 0.89) * step(0.0, sin(along * 620.0));
+			stuff = mix(stuff, vec3(0.62, 0.57, 0.46), seam);
+			stuff = mix(stuff, vec3(0.105, 0.075, 0.045), 0.45 * cared.x);
+			cloth = mix(cloth, stuff * mix(1.0, 0.55, step(0.95, edge)), step(edge, 1.0));
+		}
+	}
 	float torn = old.r - (1.01 - worn * 0.13);
 	cloth *= 1.0 - 0.55 * smoothstep(-0.05, 0.0, torn) * (1.0 - piece.y);
 	float is_skin = max(step(4094.5, piece.x), step(0.0, torn) * (1.0 - piece.y) * step(0.01, worn));
+	is_skin = max(is_skin, bare);
 	vec3 c = mix(cloth, body, is_skin);
-	float wet = 0.0;
+	float wet = cared.z * 0.5 * (1.0 - is_skin);
 	for (int i = 0; i < wound_count; i++) {
 		vec2 d = (UV - wounds[i].xy) / abs(wounds[i].z);
 		if (wounds[i].w < 0.0) {

@@ -70,6 +70,7 @@ var hands: PlayerHands               ## shoves and stomps
 var lamp: SpotLight3D                ## the flashlight
 var armor := func(_part: String) -> float: return 0.0      ## what a vest over the clothes stops: see Carry.armor()
 var _belt := {"pistol": true, "fire_axe": true, "shovel": true, "pry_bar": true, "flashlight": true}      ## what of these they have, see keep_only()
+var care := ClothesCare.new()        ## dirt, holes and patches of all they ever wore
 var placing := false                 ## putting something down (Placer): no jumping, nothing else in the hands
 var _hold_left := 0.0                ## seconds in which the player can still take hold of an edge to climb it
 var sneaking := false                ## crouched: harder to see and not to be heard
