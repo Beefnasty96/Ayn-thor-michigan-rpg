@@ -133,6 +133,8 @@ func _make(b: Dictionary, kind: String, height: float, tile_i: int, tile_j: int)
 			_mechanic(f, b.get("vv", {}), height)
 		"stadium":
 			f.merge(Stadium.finish(b.stadium), true)
+		"storage":
+			f.merge(SelfStorage.finish(b), true)
 		"mall":
 			f.merge(Mall.finish(b.mall, -1), true)
 			f.roof = S.tint(S.TPO, Color(0.70, 0.70, 0.67))

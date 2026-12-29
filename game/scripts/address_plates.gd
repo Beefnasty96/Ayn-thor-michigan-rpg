@@ -73,6 +73,8 @@ static func place(own: Array, bi: int, plan: Dictionary, look: Dictionary, occ: 
 		return []
 	var out := []
 	var doors := InteriorBuilder.all_doors(plan)
+	if plan.get("kind", "") == SelfStorage.KIND and doors[0].has("bay"):
+		return []                        # (rows of units have numbers of their own)
 	if doors.is_empty():
 		var wall := _front_wall(occ.rings[bi], bi, occ, grid)
 		if not wall.is_empty() and float(look.top) > 1.0:

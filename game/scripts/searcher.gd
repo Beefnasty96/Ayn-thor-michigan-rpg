@@ -30,6 +30,8 @@ const ROOMS := {"living": "Living room", "foyer": "Entry", "stair": "Hallway", "
 	# Car dealerships (DealerFurnish):
 	"dl_show": "Showroom", "dl_sales": "Sales office", "dl_service": "Service department", "dl_lounge": "Customer lounge", "dl_finance": "Finance office", "dl_office": "Manager's office",
 	"dl_parts": "Parts department", "dl_store": "Storeroom", "dl_restroom": "Restroom",
+	# Self storage (StorageFurnish):
+	"su_unit": "Storage unit", "su_office": "Storage office", "su_store": "U-Howl store", "su_load": "Loading area", "su_hall": "Storage corridor",
 	# Basements (Cellar):
 	"cl_main": "Basement", "cl_rec": "Basement family room", "cl_utility": "Furnace room", "cl_storage": "Basement storage", "cl_workshop": "Workshop",
 	"cl_fruit": "Fruit cellar", "cl_stock": "Basement", "bk_main": "Bunker", "bk_bunks": "Bunk room",

@@ -98,7 +98,7 @@ var touched := false                 ## something was done to it, so it has to b
 var learned := {}                    ## parts somebody learned from already
 
 
-## A car as it was left. how: "house", "lot", "road" (left behind in the middle of it), "wreck", "shop" (waiting for repair), "bent" (the same,
+## A car as it was left. how: "house", "lot", "road" (left behind in the middle of it), "wreck", "stored" (in a storage unit), "shop" (waiting for repair), "bent" (the same,
 ## after an accident), "new", "used" (both at a dealer).
 static func found(id_: String, kind_: String, look_: int, how: String) -> CarState:
 	var c := CarState.new()
@@ -120,6 +120,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 			base = clampf(rng.randfn(55.0, 20.0), 8.0, 90.0)
 		"new":
 			base = rng.randf_range(88.0, 99.0)
+		"stored":                            # in a storage unit: somebody's treasure, or what never ran again
+			base = rng.randf_range(70.0, 95.0) if rng.randf() < 0.6 else rng.randf_range(15.0, 55.0)
 	for p: String in PARTS:
 		if not c.could_have(p):
 			continue
@@ -139,6 +141,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 	if c.has("gas_tank") and c.parts.gas_tank < 12.0:
 		c.fuel *= 0.1
 	c.charge = clampf(rng.randf_range(0.15, 1.0), 0.0, 1.0) if rng.randf() > (0.22 if how != "new" else 0.05) else 0.0
+	if how == "stored" and rng.randf() < 0.6:
+		c.charge = 0.0                           # after all the time
 	c._made_of(how)
 	c.fuel = minf(c.fuel, c.tank())
 	c.locked = rng.randf() < {"road": 0.25, "wreck": 0.2, "shop": 0.35}.get(how, 0.68)
@@ -152,6 +156,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 			c.key_at = "ignition" if r < 0.20 else "glove" if r < 0.30 else "house" if r < 0.75 else ""
 		"new", "used":                       # at a dealer, who has the keys inside
 			c.key_at = "house" if r < 0.85 else ""
+		"stored":
+			c.key_at = "ignition" if r < 0.34 else "glove" if r < 0.55 else ""
 		"fleet":                             # of a store, a post office, a place that rents them out
 			c.key_at = "ignition" if r < 0.14 else "glove" if r < 0.22 else "house" if r < 0.80 else ""
 		_:
@@ -161,6 +167,8 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 		c.locked = c.locked and rng.randf() < 0.3
 	c.rust = clampf((70.0 - base) / 70.0 * rng.randf_range(0.5, 1.2), 0.0, 1.0)
 	c.dust = 0.0 if how == "new" else rng.randf_range(0.25, 0.75)
+	if how == "stored":
+		c.dust = 0.95
 	if how in ["wreck", "road"] or bent:
 		for k in 4:
 			if rng.randf() < (0.65 if how != "road" else 0.22):

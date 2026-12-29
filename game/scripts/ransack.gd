@@ -17,7 +17,7 @@ const MESS := {SEALED: 0.0, SPARED: 0.12, PICKED: 0.6, LOOTED: 1.0}
 ## The part of the gun stores with a building of their own that nobody got into.
 const LOCKED_UP := 0.28
 const CELL := 0.42                   ## goods on a shelf are taken in steps this wide, meters
-const SHOP_ROOMS := ["am_", "gp_", "wd_", "mf_", "ml_", "sb_", "vv_", "wj_", "dl_"]
+const SHOP_ROOMS := ["am_", "gp_", "wd_", "mf_", "ml_", "sb_", "vv_", "wj_", "dl_", "su_"]
 
 ## How much is left of what everybody was after in a place that was picked through. By rows of goods and by things.
 const WANTED := {
@@ -30,7 +30,7 @@ const KINDS := {
 		"chest_rig", "web_gear"],
 	"meds": ["g_meds", "hp_supplies", "hp_drugs", "hp_blood", "pill_bottle", "medical_supplies", "medicine_vial", "iv_bag", "blood_bag", "first_aid_kit", "army_first_aid", "medic_bag"],
 	"water": ["g_water", "water_bottle", "water_jug", "ice", "canteen", "army_canteen", "big_canteen", "water_can", "water_filter", "water_tablets", "trail_bottle", "thermos", "hydration_pack"],
-	"food": ["pantry", "bucket_oats", "bucket_pasta", "bucket_wheat", "bucket_beans", "bucket_rice", "food_bucket", "preps", "snacks", "g_cereal", "g_cans", "g_chips", "g_candy", "g_bread", "g_jars", "g_pasta", "g_coffee", "g_baby", "g_milk", "g_dairy", "g_meat", "g_deli", "g_frozen",
+	"food": ["pantry", "bucket_oats", "bucket_pasta", "bucket_wheat", "bucket_beans", "bucket_rice", "food_bucket", "preps", "su_prep", "snacks", "g_cereal", "g_cans", "g_chips", "g_candy", "g_bread", "g_jars", "g_pasta", "g_coffee", "g_baby", "g_milk", "g_dairy", "g_meat", "g_deli", "g_frozen",
 		"p_apples", "p_oranges", "p_lemons", "p_potatoes", "p_greens", "p_bananas", "p_tomatoes", "p_carrots", "p_peppers", "p_cucumbers", "p_corn", "p_squash", "p_roots", "p_pears", "p_peaches",
 		"p_berries", "p_grapes", "p_melons", "g_jerky", "popcorn", "big_cans", "ice_cream_bars", "big_can", "ration_carton", "canned_jar", "jar_peaches", "jar_tomatoes", "jar_beans",
 		"jar_beets", "jar_cherries", "jar_kraut", "jar_carrots", "fruit", "apple", "orange", "pear", "lemon", "peach", "tomato",
@@ -40,14 +40,14 @@ const KINDS := {
 	"smokes": ["smokes"],
 	"weed": ["w_flower", "w_edibles", "w_prerolls", "w_vapes", "w_wax", "w_drinks", "bud_jar", "bud_tub", "drying_branch", "weed_plant"],
 	"fuel": ["propane_tank", "gas_can", "firewood", "g_oil", "lantern", "gas_cylinder", "propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "matches", "fire_steel", "coalman_stove", "jet_stove"],
-	"tools": ["g_tools", "g_garden", "hammer", "hatchet", "handsaw", "impact_gun", "socket_set", "tool_case", "power_drill", "jack_stand", "tire", "battery", "muffler", "extension_cord", "rope", "bicycle", "folding_shovel", "folding_saw", "paracord", "tarp"],
+	"tools": ["g_tools", "su_tools", "g_garden", "hammer", "hatchet", "handsaw", "impact_gun", "socket_set", "tool_case", "power_drill", "jack_stand", "tire", "battery", "muffler", "extension_cord", "rope", "bicycle", "folding_shovel", "folding_saw", "paracord", "tarp"],
 	"gadgets": ["g_gadgets", "g_games", "gp_used", "gp_phones", "laptop", "new_tv", "car_radio", "stereo", "leaf_blower"],
-	"valuables": ["gp_rings", "gp_watches", "gp_coins", "cash_bundle"],
-	"clothes": ["hung_clothes", "folded", "g_shoes", "g_sports", "pd_uniforms", "hung_shirt", "folded_clothes", "coat", "shirt", "fire_coat", "fire_boots", "fire_helmet", "dress_shoes", "sports_shoes", "handbag",
+	"valuables": ["su_money", "gp_rings", "gp_watches", "gp_coins", "cash_bundle"],
+	"clothes": ["hung_clothes", "su_clothes", "folded", "g_shoes", "g_sports", "pd_uniforms", "hung_shirt", "folded_clothes", "coat", "shirt", "fire_coat", "fire_boots", "fire_helmet", "dress_shoes", "sports_shoes", "handbag",
 		"comforter", "gear_bag", "backpack", "day_pack", "hiking_pack", "trekking_pack", "frame_pack", "sling_bag", "dry_bag", "hunting_pack", "canoe_pack", "assault_pack", "molle_ruck", "alice_pack",
 		"army_duffel", "haversack", "fanny_pack", "butt_pack", "pistol_belt", "fishing_vest", "hunting_vest", "gas_mask_bag"],
-	"house": ["g_pets", "kettle", "dutch_oven", "frying_pan", "cast_skillet", "saucepan", "camping", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
-	"leisure": ["g_toys", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "plush_toy", "guitar", "jersey", "sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "sleep_system", "bivy", "foam_pad", "army_mat", "air_mattress", "camp_cot", "army_cot",
+	"house": ["g_pets", "kettle", "dutch_oven", "frying_pan", "cast_skillet", "saucepan", "camping", "su_home", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
+	"leisure": ["g_toys", "su_weird", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "plush_toy", "guitar", "jersey", "sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "sleep_system", "bivy", "foam_pad", "army_mat", "air_mattress", "camp_cot", "army_cot",
 		"wool_blanket", "poncho_liner", "camp_pillow", "solo_tent", "dome_tent", "big_dome", "tunnel_tent", "frame_tent", "tipi_tent", "bell_tent", "wall_tent", "cabin_tent", "hunting_blind", "canopy", "pup_tent",
 		"crew_tent", "arctic_tent", "camo_net", "camp_chair", "camp_stool", "camp_table", "ice_chest", "mess_kit", "fishing_rod", "tackle_box", "trail_map", "field_manual", "whistle", "carabiner", "signal_mirror"],
 }
@@ -90,6 +90,8 @@ static func again(made: Dictionary) -> Ransack:
 
 
 static func fate_of(e: Dictionary) -> int:
+	if e.has("fate"):                     # (a storage unit knows it by its padlock)
+		return int(e.fate)
 	if (e.get("mcf", {}) as Dictionary).get("sealed", false):
 		return SEALED
 	var use: String = e.get("use", "")

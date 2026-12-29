@@ -363,6 +363,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	t["layers"] = GroundPaint.layers(t, 1)
 	AllMart.uncover(t)
 	GasStations.clear(t)
+	SelfStorage.prepare(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	WeedShop.prepare(t)
@@ -378,6 +379,8 @@ func _tile(k: Vector2i) -> Dictionary:
 	WeedShop.rename(buildings, listings)
 	GunPawn.rename(buildings, listings)
 	Dealer.rename(buildings, listings)
+	SelfStorage.number(t)
+	SelfStorage.rename(buildings, listings)
 	Vulvalean.open_shops(t, grid, listings)
 	var occ := InteriorBuilder.building_grid(buildings)
 	var plans := []
@@ -393,6 +396,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	t["decks"] = YardDecks.plan(t, plans).map(func(d): return d.way)
 	var yards := YardFences.plan(t, occ, plans, edges)
 	JusticeGrounds.enclose(t, yards)
+	StorageExterior.enclose(t, yards)
 	return {"t": t, "edges": edges, "yards": yards, "ms": [t1 - t0, Time.get_ticks_msec() - t1]}
 
 

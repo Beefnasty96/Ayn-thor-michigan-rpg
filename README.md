@@ -1797,6 +1797,35 @@ paved runways for small planes and 277 strips, most of them grass. And 194 place
 - Tests: `--terminal=` as for the hospitals (`scan`, `walk`, `views`, `outside`, `overlaps`, `names`) and `gates` (walks through every jet bridge), see `terminal_test.gd`;
   `--airport=` `fields` (planes stand on the ground, clear of buildings and each other), `aboard` (cabins and towers), `models` and `air` (pictures), see `airport_test.gd`.
 
+## Self storage and U-Howl
+![A U-Howl store](docs/screenshots/storage/u-howl.jpg)
+![A row of units](docs/screenshots/storage/row.jpg)
+![Units](docs/screenshots/storage/units.jpg)
+![More units](docs/screenshots/storage/units2.jpg)
+
+Every self storage place in Michigan that the business listings know, 1,656 of them with 10,687 buildings, on its real spot, and all of them
+are parodies: U-Haul is U-Howl (a wolf howls at the moon on its sign), the chains are Pubic Storage, Extra Spaced Storage, CubeDumb, Storage Nonsense,
+Irrational Storage, Simply Stuffed Storage and Storage Sins of America, and the many small ones have one of fifteen names from Stor-A-Body to Mom Said Move It.
+566 other shops that rent out U-Haul's trucks have a U-Howl sign and a trailer at the road.
+
+- **Units** have a number, a door that rolls up and walls of sheet metal. Behind it is a real room of its real size. About 6 in 10 of those with
+  something in them have a padlock: it takes a pry bar and three goes. The others were opened before, and somebody was there already.
+- **What is in them** (110 kinds): nothing but a broom, moving boxes with writing on them, a whole household, junk, clothes, cars (some run,
+  the key is in some), a prepper's food, water and ammunition, tools, files, bicycles, Christmas, a band's gear, somebody who lives there,
+  and, more rarely, an army of garden gnomes, a shrine to a toaster, a time machine, a visitor from Oscoda in a tank, a cage something got out of, a wall
+  of evidence against the geese, a stuffed bear in a party hat, a still, coffins, wax figures, a giant rubber duck and some more.
+  Another 72 kinds are a surprise, so this readme doesn't tell. Two of those are put together at random, and so are many labels on boxes and signs.
+- **U-Howl stores** sell boxes, tape and hitches, and have orange doors behind the glass, trucks and carts outside and a wolf at the door.
+  Large buildings have corridors with units on both sides, a place to load and an office.
+- **Outside**: chain-link fences with gates and a keypad, awnings, lamps, numbers, letters on the rows, and a sign by the road with a joke on it.
+- **Least certain**: how wide the units are, which walls have doors, colors, and the smaller places' fences are made up; so is what is in the units.
+  A few listed places may be gone.
+- `tools/storage.py` finds the places and measures them; the result, `data/storage.json`, ships with the game, so the map packs don't change. No textures were added.
+- Only units whose door is open are furnished (`FurnitureStreamer._stands_open`).
+- Code: `self_storage.gd` (which, themes, doors), `storage_builder.gd` (rooms), `storage_furnish.gd`, `storage_maker.gd`, `furniture_storage.gd` (75 pieces of
+  furniture), `storage_exterior.gd`. **Spoilers** are in `storage_oddities.gd` (one line a kind), `furniture_oddities.gd` (54 pieces) and `storage_odd_maker.gd`. Cars in units: `CarSpots._in_units()`.
+- Tests: `--storage=scan`, `walk`, `views`, `inside`, `outside` and `list` (see `storage_test.gd`).
+
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)
 ![A gun tower of the Ionia Correctional Facility](docs/screenshots/justice/tower.jpg)

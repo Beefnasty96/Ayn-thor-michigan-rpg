@@ -388,7 +388,7 @@ const ALL := {
 	"stereo": {"n": "Stereo", "lb": 9.0},
 	"bowling_ball": {"n": "Bowling ball", "lb": 14.0},
 	"trophy_cup": {"n": "Trophy for second place", "lb": 2.0},
-	"garden_gnome": {"n": "Garden gnome", "lb": 4.0},
+	"rubber_duck": {"n": "Rubber duck", "lb": 0.2}, "garden_gnome": {"n": "Garden gnome", "lb": 4.0},
 	"plastic_skull": {"n": "Skull", "lb": 1.0},
 	"old_radio": {"n": "Radio of the forties", "lb": 8.0},
 	"motorcycle_helmet": {"n": "Motorcycle helmet", "lb": 3.5},
@@ -460,6 +460,17 @@ const ALL := {
 
 ## What a row of goods is made of: [how wide one of them is in meters, [name, how often], ...].
 const GOODS := {
+	# What people keep in storage units.
+	"su_clothes": [0.10, ["hung_shirt", 2.0], ["hung_pants", 2.0], ["sweater", 2.0], ["hung_jacket", 1.0], ["coat", 1.0], ["hung_dress", 1.0], ["dress_shoes", 0.7], ["high_heel", 0.5], ["ball_cap", 0.7], ["handbag", 0.5], ["blanket", 0.7], ["backpack", 0.3]],
+	"su_home": [0.16, ["mug_set", 1.0], ["plate_set", 1.0], ["frying_pan", 0.7], ["pot", 0.7], ["table_lamp", 1.0], ["vase", 1.0], ["towel", 1.0], ["blanket", 1.0], ["toaster", 0.6], ["alarm_clock", 0.7], ["small_radio", 0.6], ["candle_jar", 1.0],
+		["board_game", 0.8], ["book", 1.5], ["movie", 1.0], ["music_cd", 1.0], ["light_bulbs", 0.7], ["old_camera", 0.5], ["batteries", 0.4], ["duct_tape", 0.3]],
+	"su_weird": [0.16, ["plastic_skull", 1.0], ["garden_gnome", 1.0], ["clown_horn", 0.8], ["clown_wig", 0.8], ["clown_shoe", 0.6], ["bowling_ball", 0.8], ["trophy_cup", 1.0], ["velvet_cushion", 0.6], ["foam_finger", 0.8], ["doll", 1.0], ["rubber_duck", 1.5],
+		["old_phone", 1.0], ["old_radio", 0.8], ["bedside_bible", 0.6], ["necklace", 0.3], ["old_coin", 0.4], ["paper_crown", 0.5], ["trumpet", 0.4], ["hockey_puck", 0.5], ["pocket_knife", 0.4], ["flask", 0.5], ["bowl", 0.8], ["picture_book", 0.7]],
+	"su_prep": [0.10, ["canned_beans", 2.5], ["canned_soup", 2.0], ["canned_corn", 1.5], ["canned_tuna", 1.5], ["rice", 1.5], ["oatmeal", 1.0], ["jerky", 1.0], ["water_small", 2.0], ["water_gallon", 1.0], ["batteries", 1.0], ["duct_tape", 0.6], ["bandage_box", 1.0],
+		["antibiotics", 0.4], ["hand_warmers", 0.6], ["rope", 0.5], ["toilet_paper", 1.0], ["can_opener", 0.6], ["ammo_9mm", 0.3], ["ammo_45", 0.3], ["ammo_shells", 0.3], ["hunting_knife", 0.2], ["seed_packets", 0.6], ["camp_stove_gas", 0.6]],
+	"su_tools": [0.14, ["hammer", 1.0], ["screwdriver", 1.0], ["wrench", 0.8], ["pliers", 1.0], ["tape_measure", 1.0], ["nails", 1.2], ["work_gloves", 1.0], ["power_drill", 0.4], ["rope", 0.8], ["duct_tape", 0.6], ["phone_charger", 1.0], ["light_bulbs", 0.8], ["spray_paint", 0.6], ["hatchet", 0.2]],
+	"su_money": [0.10, ["cash_bundle", 1.0]],
+	"su_locks": [0.10, ["padlock", 1.0]],
 	"books": [0.036, ["book", 1.0]], "paperbacks": [0.026, ["paperback", 1.0]], "cases": [0.017, ["movie", 1.0]],
 	"pantry": [0.085, ["canned_soup", 1.0], ["canned_beans", 1.0], ["canned_corn", 1.0], ["canned_tuna", 0.8], ["canned_fruit", 0.6],
 		["can_peas", 0.3], ["can_green_beans", 0.3], ["can_carrots", 0.2], ["can_mixed_vegetables", 0.2], ["can_tomatoes", 0.3], ["can_tomato_paste", 0.2], ["can_mushrooms", 0.2],

@@ -61,7 +61,7 @@ static func _rot(buf: FurnitureKit.Buf) -> void:
 
 ## A whole piece of furniture. "turn" brings the left back corner of its foot, from where it is made, to its place.
 static func _whole(m: Dictionary) -> Dictionary:
-	var maker := DealerMaker.new()
+	var maker := StorageMaker.new()
 	maker.sack = Ransack.again(m)
 	maker.make(FurnitureCatalog.design(m.d), m.s, m.l, Transform3D.IDENTITY, m.r)
 	var b := maker.main

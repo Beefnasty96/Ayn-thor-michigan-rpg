@@ -58,6 +58,8 @@ static func storeys(kind: String, area: float, avail: float) -> Array:
 			return [1, minf(avail, McFatface.CEILING)]
 		var n := maxi(2, roundi(avail / STOREY))
 		return [n, avail / n]
+	if kind == SelfStorage.KIND:
+		return [1, avail]
 	if kind == "allmart":
 		return [1, minf(avail, AllMart.CEILING if avail > Speedball.HEIGHT + 1.0 else Speedball.CEILING)]
 	if (kind in ONE_STOREY and (avail < TALL or kind in HALLS)) or (area > 3000.0 and avail < 9.0):
@@ -192,6 +194,8 @@ static func plan(b: Dictionary, t: Dictionary, door_plan: Dictionary, bi: int, o
 	if b.has("stadium"):
 		glass.resize(ring.size())
 		glass.fill(NONE)
+	if b.has("sto"):
+		glass = SelfStorage.windows(b)
 	if b.get("tower", false):
 		glass = Stadium.windows(b, Vector2i(t.i, t.j), st[0])
 	if kind == "garage" and float(st[1]) < 4.5 and not door_plan.is_empty():

@@ -5,7 +5,7 @@ extends RefCounted
 ## rooms round the player are. An All-Mart comes in blocks (AllMartFloor), each on its own; the others
 ## are flat pictures of their shelves. A mall comes store by store (MallFurnish), only on the player's floor; what
 ## is farther away is made as a plain picture of itself first. The State Capitol (CapitolFurnish) comes like a mall, with
-## pictures ("afar") only of the big rooms.
+## pictures ("afar") only of the big rooms. At a self storage place each unit comes by itself, and only once its door is open.
 
 const SHOW := 30.0               ## furnish homes this close (meters)
 const KEEP := 45.0               ## and clear them out past this
@@ -97,7 +97,7 @@ static func _rooms(homes: Array, part: String) -> Array:
 ## Make the picture of a store from afar, as part "far <number>".
 func _start_far(key: String, n: int, e: Dictionary) -> void:
 	var id := WorkerThreadPool.add_task(func():
-		var maker := DealerMaker.new()
+		var maker := StorageMaker.new()
 		maker.far = true
 		maker.sack = Ransack.of(e)
 		for p: Dictionary in HomeFurnish.furnisher(e).furnish(e):
@@ -209,6 +209,8 @@ func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
 					it.far.erase(n)
 			elif dist < FAR[0] and inside:
 				want.append([dist + 20.0, n, true])        # (what is close comes first)
+		if e.has("unit") and dist > 0.4 and not _stands_open(key, it, e):
+			dist = INF
 		if e.of in ["mall", "stadium"] and absf(float(e.z) - p.y) > FLOOR:
 			dist = INF
 		if it.mart.has(n):
@@ -226,6 +228,20 @@ func _blocks(key: String, it: Dictionary, p: Vector3, inside: bool) -> void:
 			continue
 		it.mart[w[1]] = "asked"
 		_start(key, str(w[1]), [it.homes[w[1]]])
+
+
+## Can one look into this storage unit?
+func _stands_open(key: String, it: Dictionary, e: Dictionary) -> bool:
+	if not it.has("unit_doors"):
+		it["unit_doors"] = {}
+		var doors := InteriorBuilder.leaves(world.door_of(it.k, it.bi))
+		for n in doors.size():
+			if doors[n].has("unit"):
+				it.unit_doors[doors[n].unit] = it.unit_doors.get(doors[n].unit, []) + [n]
+	if it.unit_doors.get(e.unit, []).any(func(n): return world.openings.is_open(key, n)):
+		e["open_at"] = Time.get_ticks_msec()
+		return true
+	return Time.get_ticks_msec() - int(e.get("open_at", -9999)) < 2500          # (until the door is all the way down)
 
 
 func _put_far(it: Dictionary, n: int, mesh: ArrayMesh) -> void:
