@@ -252,7 +252,7 @@ func _wearing() -> void:
 		and absf(carry.eases(rig) - 0.35) < 0.001 and absf(carry.eases(belt) - 0.40) < 0.001, "%.1f lb with %.1f of it empty, %.1f worn; %s, %s" % [loose - was, hands - was, carry.weight() - was, Items.note(rig), Items.note(pack)])
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var seen: Array = main.worn_looks.shown.map(func(s): return s[0])
+	var seen: Array = main.worn_looks.shown.map(func(s): return s[0].id)
 	_check("to be seen on the body, with the sleeping bag under the pack", seen.has("chest_rig") and seen.has("butt_pack") and seen.has("molle_ruck") and seen.has("sleeping_bag"), str(seen))
 	var plates := _give("plate_carrier")
 	carry.put_on(plates)
