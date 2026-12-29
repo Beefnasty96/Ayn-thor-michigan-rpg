@@ -94,6 +94,8 @@ var crowd: ZombieCrowd               ## zombies that stand in the way
 var ladder: Ladders                  ## ways up to the roofs, and being on one
 var fences: FenceGates                ## knows the way over a fence
 var _lift := 0.0                     ## what we stand on is drawn this much above what we collide with
+var _lift_to := 0.0
+var _lift_in := 0
 var _solid_in := 0                   ## physics steps until we collide again after getting off
 var _softly := false                 ## out of the fly mode: the first landing doesn't hurt
 var _paces := 0.0                    ## walked, for the limp
@@ -603,11 +605,15 @@ func _show_body() -> void:
 	body.visible = third_person and vehicle == null and not flying
 	var on_ground := is_on_floor() and not climbing() and not flying
 	# Roads and sidewalks are drawn a little above the ground we collide with.
-	var lift := 0.0
-	if on_ground and vehicle == null and streamer != null and not underground():
-		var s := streamer.surface_at(streamer.to_world(global_position), global_position.y + 0.5)
-		if not s.is_empty():
-			lift = clampf(float(s[0]) - global_position.y, 0.0, 0.3)
+	_lift_in -= 1
+	if _lift_in <= 0:                    # (every fourth step: that is a few centimeters of walking)
+		_lift_in = 4
+		_lift_to = 0.0
+		if on_ground and vehicle == null and streamer != null and not underground():
+			var s := streamer.surface_at(streamer.to_world(global_position), global_position.y + 0.5)
+			if not s.is_empty():
+				_lift_to = clampf(float(s[0]) - global_position.y, 0.0, 0.3)
+	var lift := _lift_to if on_ground and vehicle == null else 0.0
 	_lift = lerpf(_lift, lift, 0.3)
 	if not body.visible:
 		if vehicle == null:

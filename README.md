@@ -618,11 +618,46 @@ the page copies the last minute as text. Check: `--headless -- --perf=readout`; 
 
 **A crash at the start:** on Android the game begins with `scenes/start.tscn` (`start_check.gd`). If the last start ended by itself, it shows what
 Android wrote down about it (signal, stack, last warnings) and how far the start got (`StartCheck.step()`), before anything of the game is loaded.
-It also shows the last lines of Godot's log (`--verbose` in the export preset: every file and script that is loaded) and of Android's, and clears the shader caches. The big files are loaded one after the other, each named first, and the scripts on a thread, so that the screen doesn't stand still for many seconds.
+It also shows the last lines of Godot's log (`command_line/extra_args="--verbose"` in the export preset adds every file that is loaded) and of Android's, and clears the shader caches. The big files are loaded one after the other, each named first, and the scripts on a thread, so that the screen doesn't stand still for many seconds.
 
 **Memory at the start:** Godot takes scripts apart into very many small pieces while it loads them, and Android has only 256 MB for pieces of one
 size. `tools/android_memory/check.sh GAME.apk linux_release.x86_64` starts the game with these limits on Linux; every release build runs it. If it
 fails, try another script first in `SCRIPTS` (`start_check.gd`), or make scripts need each other less.
+
+**Frame pacing:** Android's default mode (`display/window/frame_pacing/android/swappy_mode` 2) steps down to 30, 20 or 15 frames per second as soon as
+a frame doesn't fit: on the Thor 30 ms of work became 50 ms frames. Mode 0 shows each frame at the screen's next turn, as on a PC.
+`FramePace` (`frame_pace.gd`) then holds an even 30, or 60 where the work fits, and when 30 gets tight zombies farther away move and think in larger
+steps (`FramePace.strain`). Check: `--headless -- --perf=pace`; what the strain saves: `--perf=crowd` with and without `--strain=1`.
+
+**Single long frames:** the graphics chip gets a program of its own (a pipeline) for every kind of thing, and builds it the first time
+such a thing is in the picture, which stands still for that long: 195 ms on the Thor at the first hole in a shirt. `WarmUp`
+(`warm_up.gd`) draws one of each right at the start, smaller than a pixel: a zombie, torn clothes, a bullet hole, dust, glass, empty
+cases. Whoever adds something that first shows up in the middle of play (a new shader, a `StandardMaterial3D` made in code, particles)
+adds one there. The driver's store of programs is written to disk after every quarter megabyte
+(`rendering_device/pipeline_cache/save_chunk_size_mb`; Godot's 3 MB was rarely reached before Android ended the game), and a crash
+only clears it when the log blames graphics. Check, with a picture: `--resolution 256x144 -- --perf=hitch --at=LON,LAT
+[--inside=LON,LAT] [--cold=1]` prints every frame in which handing over to the chip took long; `--cold=1` is without the warm-up.
+What comes into the world does so a piece a frame: a tile's nodes (`_attach()` takes a breath every 4 ms), one building's rooms and
+one building's furniture, and zombies from files and moves that are kept (`Character._scenes`). Check: `--headless -- --perf=drive
+--at=LON,LAT --way=90 --kmh=50` names the longest steps.
+
+The physics engine sorts the faces of a shape when a body with it first comes into the world, a millisecond for a thousand faces, and
+remembers that for as long as the shape lives. So what is solid inside a building comes in pieces of 700 faces over a few frames,
+before anything of the inside is seen or walked on (`FenceKit.cut_fine()`, `WorldStreamer._collect_interiors()`); and shapes that have
+to stay in one piece (basements, furniture: other code changes their faces) are given to a body that touches nothing one frame
+earlier. Check: `--headless -- --perf=rooms --at=LON,LAT` compares the pieces with the building made in one piece.
+
+**Which line costs what:** `tools/time_lines.py` puts a clock after every statement of `_process` and `_physics_process` (or of the
+functions named in `FUNCS`), and `--perf=crowd` and `--perf=drive` then end with the most expensive lines. `git checkout` takes
+the clocks out again. Lines "MOST" give the longest a statement ever took at once, which is what matters for a single long frame;
+`DEPTH=2` times the statements inside a function's loops. `--perf=drive --why=1` prints the frames before a long physics step.
+
+**What is handed to the graphics chip:** `--resolution 256x144 -- --perf=handover --at=LON,LAT` (not headless) stops the game, hides one
+kind of thing after the other and prints how many draw calls each kind has in the picture and in the sun's shadow. The time follows the
+calls that are really drawn, not the thousands of things that are out of range. Skeletons: Godot gives every `Skeleton3D` a helper for
+rag dolls that counts as a layer over its moves, so each one asks for an update in every frame, moved or not; zombies' skeletons are
+on `MODIFIER_CALLBACK_MODE_PROCESS_MANUAL` and `Character.advance()` moves the layers when the bones move. Godot's own render thread
+(`rendering/driver/threads/thread_model` 2) would take all of this off the main thread, but Godot calls it unfinished and crash-prone.
 
 **What a crowd costs:** `--headless --fixed-fps 20 -- --perf=crowd --at=-84.55211,42.72928 [--count=400 --yaw=80 --frames=N]` prints the
 milliseconds of each part of the game. `--fixed-fps 20` matters: below 60 frames per second there are several physics steps in each frame,

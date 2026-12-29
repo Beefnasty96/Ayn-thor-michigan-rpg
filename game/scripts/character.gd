@@ -30,6 +30,9 @@ var look := ""                       ## the same for all that look the same
 var _seed := 0
 var _owed := 0.0                     ## seconds its moves are behind
 var _own: ShaderMaterial             ## this body's own material, once it has wounds
+var _asked := ""                     ## the move play() was asked for last
+static var _scenes := {}             ## kind -> its file, see _load()
+var _paces: Dictionary = PACE.person ## how fast its kind goes in each move
 static var _torn: Shader              ## the same with holes and patches in the clothes
 static var _materials := {}          ## texture -> material
 static var _bare := {}               ## kind -> the model's own mesh
@@ -137,6 +140,9 @@ func _ready() -> void:
 	set_process(is_zombie())
 	if is_zombie():
 		moves.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		# (Left to itself every skeleton asks for an update in every frame, moved or not: Godot gives each one a helper for
+		# rag dolls that counts as a layer over its moves. 200 of them were a quarter of the work at the end of a frame.)
+		skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 		_owed = randf() * 0.1
 
 
@@ -150,8 +156,15 @@ func _process(delta: float) -> void:
 			step = 0.25
 		if _owed < step:
 			return
-	moves.advance(_owed)
+	advance(_owed)
 	_owed = 0.0
+
+
+## Its moves go on by this many seconds, and with them what lies over the moves (limbs that hang loose).
+func advance(by: float) -> void:
+	moves.advance(by)
+	if limp != null:
+		skeleton.advance(by)
 
 
 func is_zombie() -> bool:
@@ -160,16 +173,21 @@ func is_zombie() -> bool:
 
 func _load(which: String) -> void:
 	kind = which
+	_paces = PACE.zombie if is_zombie() else PACE.person
 	name = which.to_pascal_case()
-	var scene: PackedScene = load("res://characters/%s.glb" % which)
-	var model: Node3D = scene.instantiate()
+	# (Kept: nobody else holds on to the file, and Godot would read it anew for every zombie that comes.)
+	var first := not _scenes.has(which)
+	if first:
+		_scenes[which] = load("res://characters/%s.glb" % which)
+	var model: Node3D = (_scenes[which] as PackedScene).instantiate()
 	model.rotation.y = PI                # the file faces +Z
 	add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	moves = model.find_children("*", "AnimationPlayer", true, false)[0]
 	_hips = skeleton.get_bone_global_rest(skeleton.find_bone("thigh_l")).origin.y
-	for m in moves.get_animation_list():
-		moves.get_animation(m).loop_mode = Animation.LOOP_LINEAR if m in LOOPS else Animation.LOOP_NONE
+	if first:                            # (they all share the moves, and at a change every one of them works out its bones' tracks anew)
+		for m in moves.get_animation_list():
+			moves.get_animation(m).loop_mode = Animation.LOOP_LINEAR if m in LOOPS else Animation.LOOP_NONE
 	for g: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		for i in g.mesh.get_surface_count():
 			g.set_surface_override_material(i, _material(g.mesh.surface_get_material(i)))
@@ -395,10 +413,13 @@ static func _twin(a: Array, i: int, at: Vector3, normal: Vector3, like: int) -> 
 
 
 func play(move: String, blend := 0.2, speed := 1.0) -> void:
-	if moves.assigned_animation != move:
-		moves.play(move, blend)
-	elif not moves.is_playing() and move in LOOPS:
-		moves.play(move)
+	# (Hundreds of zombies ask for the move they are in already, every frame.)
+	if move != _asked or not moves.is_playing():
+		_asked = move
+		if moves.assigned_animation != move:
+			moves.play(move, blend)
+		elif not moves.is_playing() and move in LOOPS:
+			moves.play(move)
 	moves.speed_scale = speed
 
 
@@ -406,13 +427,14 @@ func play(move: String, blend := 0.2, speed := 1.0) -> void:
 func act(move: String, blend := 0.12) -> void:
 	if moves.assigned_animation == move:
 		moves.stop()
+	_asked = ""
 	moves.speed_scale = 1.0
 	moves.play(move, blend)
 
 
 ## One of the moves that go somewhere, as fast as it goes.
 func pace(move: String, speed: float, blend := 0.25) -> void:
-	play(move, blend, clampf(speed / (float((PACE.zombie if is_zombie() else PACE.person)[move]) * _hips / 0.942), 0.55, 1.9))
+	play(move, blend, clampf(speed / (float(_paces[move]) * _hips / 0.942), 0.55, 1.9))
 
 
 ## Stand, walk or run to match how fast it is going. Going backward plays the steps in reverse.

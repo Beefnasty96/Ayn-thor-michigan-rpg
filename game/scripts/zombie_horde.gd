@@ -25,6 +25,7 @@ var _seen := {}                      ## key of a building -> which furniture it 
 var _room := CapsuleShape3D.new()
 var _rng := RandomNumberGenerator.new()
 var _timer := 0.0
+var _tidying := 0                    ## which third of _tidy() is next
 var _stuck := 0                      ## tries in a row that found no place
 
 
@@ -113,10 +114,11 @@ func _measure(on: bool) -> void:
 
 func _process(delta: float) -> void:
 	_timer -= delta
-	if _timer <= 0.0:
-		_timer = 0.5
+	if _timer <= 0.0 or _tidying > 0:
+		_timer = 0.5 if _timer <= 0.0 else _timer
 		var t0 := Time.get_ticks_usec()
-		_tidy()
+		_tidy(_tidying)                  # (in three frames: all at once made one of them longer, twice a second)
+		_tidying = (_tidying + 1) % 3
 		PerformanceReadout.step("zombies looked after", t0)
 	if asked == 0 or not world.has_surface(world.to_world(player.global_position)):
 		return
@@ -290,15 +292,21 @@ func _spot_in(h: Dictionary) -> Dictionary:
 
 
 ## Those left far behind go. Where furniture was brought in, whoever stands in it steps aside.
-func _tidy() -> void:
+func _tidy(part := -1) -> void:
 	if _all.is_empty():
 		return
-	for z: ZombieShow in _all.keys():
-		var d := z.global_position - player.global_position
-		if Vector2(d.x, d.z).length() > LEFT_BEHIND and not settled.has(z):
-			z.queue_free()
+	if part <= 0:
+		for z: ZombieShow in _all.keys():
+			var d := z.global_position - player.global_position
+			if Vector2(d.x, d.z).length() > LEFT_BEHIND and not settled.has(z):
+				z.queue_free()
+		if part == 0:
+			return
 	var houses := _houses()
-	_follow(houses)
+	if part != 2:
+		_follow(houses)
+		if part == 1:
+			return
 	if asked == 0:
 		_move_in(houses)
 	for h: Dictionary in houses:

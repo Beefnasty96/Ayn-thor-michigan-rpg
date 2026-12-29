@@ -340,6 +340,9 @@ func compile_ahead() -> void:
 	cellar_materials({})
 	roofed_material()
 	loose_material()
+	camp_material()
+	camp_room_material()
+	furniture_shadow_material()
 
 
 ## The same ground where somebody dug (see Digs).

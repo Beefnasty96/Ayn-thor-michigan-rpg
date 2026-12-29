@@ -54,7 +54,7 @@ class Track extends Control:
 func setup(settings_: PerformanceSettings) -> void:
 	settings = settings_
 	Player._bind("copy_report", [Player._key(KEY_C), Player._btn(JOY_BUTTON_Y)])
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", 4)
 	for id: String in PerformanceSettings.LIST:
 		var s: Dictionary = PerformanceSettings.LIST[id]
 		var line := PanelContainer.new()
@@ -197,6 +197,8 @@ func _say(id: String) -> String:
 		return "%d" % roundi(v) if v > 0.0 else "none"
 	if id == "readout":
 		return ["off", "small", "full"][roundi(v)]
+	if id == "frames":
+		return "%d" % roundi(v) if v > 0.0 else "by itself"
 	if id != "resolution":
 		return _miles(v)
 	var full: Vector2i = get_window().size if is_inside_tree() else Vector2i(1920, 1080)
