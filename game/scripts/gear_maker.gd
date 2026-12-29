@@ -1398,14 +1398,8 @@ func _g_gas_mask_bag(v: int) -> void:
 
 
 func _g_fishing_rod(v: int) -> void:
-	_tube(Vector3(0, 0.05, 0), [Vector2(0, -0.90), Vector2(0.013, -0.90), Vector2(0.013, -0.68), Vector2(0.008, -0.66), Vector2(0.012, -0.64), Vector2(0.012, -0.56), Vector2(0.006, -0.55)], 8, _look_as(Color(0.74, 0.56, 0.36), K.CORK))
-	_tube(Vector3(0, 0.05, 0), [Vector2(0.0055, -0.56), Vector2(0.0015, 0.90), Vector2(0, 0.90)], 5, _civil(v + 5, K.ENAMEL))
-	for q in 5:
-		var x := -0.30 + q * 0.28
-		_tube(Vector3(x, 0.040 - 0.001 * q, 0), [Vector2(0.010 - q * 0.0014, -0.001), Vector2(0.010 - q * 0.0014, 0.001)], 7, ALU)
-	soft(-0.655, -0.595, 0.008, 0.038, -0.018, 0.018, 0.008, GUM)
-	_tube(Vector3(-0.585, 0.024, 0), [Vector2(0, -0.012), Vector2(0.022, -0.012), Vector2(0.018, 0.0), Vector2(0.022, 0.024), Vector2(0, 0.024)], 10, ALU)
-	bar([Vector3(-0.625, 0.022, 0.018), Vector3(-0.625, 0.022, 0.035), Vector3(-0.590, 0.006, 0.040)], 0.003, ALU, 4)
+	TackleModels.draw(self, "fishing_rod", v)
+
 
 
 func _g_tackle_box(v: int) -> void:

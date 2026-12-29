@@ -30,7 +30,7 @@ const ONE_SIDE := {"school": 14.2}
 ## Kinds split into rooms that get a corridor once they are big enough.
 const CORRIDOR_WHEN_BIG := ["office", "commercial", "clinic", "police"]
 const PRIVATE := ["bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
-	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "ap_rest", "ap_store", "dl_restroom", "dl_office", "dl_finance", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop"]
+	"vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "ap_rest", "ap_store", "dl_restroom", "dl_office", "dl_finance", "cl_utility", "cl_storage", "cl_fruit", "cl_workshop", "ax_mail", "ax_laundry", "ax_junk", "ax_office", "ax_gym", "ax_club"]
 ## The sales floor of a big store comes in pieces like these, with nothing between them.
 const ONE_HALL := ["gp_sales", "gp_hall"]
 ## Rooms joined by an opening instead of a door.
@@ -54,6 +54,9 @@ var no_stairs: Array[Rect2] = []   ## where stairs would be in the way
 var hatch := Rect2()               ## a hatch in the basement floor: no stairs on it, if there is any other place
 var keep := {}                 ## the ladder to the roof on the storey just solved, see RoofAccess.choose_inside()
 var rng: RandomNumberGenerator
+var apt := {}                  ## what kind of apartments, see Apartments and ApartmentRooms.measure()
+var room_w := 0.0              ## width of the rooms along a corridor and of the corridor (0: as usual)
+var hall_w := 0.0
 
 # The storey being solved.
 var _cells: Array
@@ -497,9 +500,9 @@ static func corridor_fits(size: Vector2) -> bool:
 ## entrance. With storey > 0 a stairwell takes the place of one of the rooms; {} if none fits.
 func corridor_layout(kind: String, front: int, door: Vector2, storey: float, bounds: Array) -> Dictionary:
 	var region := Rect2(lo, up - lo)
-	var room_w: float = CORRIDOR_ROOM.get(kind, 5.0)
+	var wide: float = room_w if room_w > 0.0 else float(CORRIDOR_ROOM.get(kind, 5.0))
 	var room_d: float = CORRIDOR_DEPTH.get(kind, 6.0)
-	var cw: float = CORRIDOR_W.get(kind, 1.9)
+	var cw: float = hall_w if hall_w > 0.0 else float(CORRIDOR_W.get(kind, 1.9))
 	var nb := maxi(1, roundi(region.size.y / (2.0 * room_d + cw)))
 	var band_h := region.size.y / nb
 	var out := [cell(region, "corridor_" + kind, front, {"hub": true})]
@@ -577,7 +580,7 @@ func corridor_layout(kind: String, front: int, door: Vector2, storey: float, bou
 				spans = InteriorBuilder._cut(spans, s.position.x, s.end.x)
 		for sp in spans:
 			var length := float(sp[1]) - float(sp[0])
-			var n := maxi(1, roundi(length / room_w))
+			var n := maxi(1, roundi(length / wide))
 			for i in n:
 				var r := Rect2(Vector2(float(sp[0]) + length * i / n, row[2]), Vector2(length / n, float(row[3]) - float(row[2])))
 				out.append(cell(r, "", row[4], {"n": count}))
@@ -636,7 +639,7 @@ func _corridor_stairs(rows: Array, storey: float, door: Vector2, bounds: Array) 
 					var r := Rect2(Vector2(x, row[2]), Vector2(w, depth))
 					var ok := true
 					for d: Dictionary in doors:
-						if (d.zone as Rect2).grow(0.1).intersects(r):
+						if d.get("use", "") != "balcony" and (d.zone as Rect2).grow(0.1).intersects(r):
 							ok = false
 					for b: float in bounds:
 						if b > x + 0.05 and b < x + w - 0.05:
@@ -645,6 +648,10 @@ func _corridor_stairs(rows: Array, storey: float, door: Vector2, bounds: Array) 
 						var score := r.get_center().distance_to(door) * 0.15 + (3.0 if along_x else 0.0)
 						score += (0.0 if x == x0 or x == x1 else 1.0) + _on_hatch(r)
 						score += 2.5 * (_windows_at(x, 0, over, 0) + _windows_at(x + w, 0, over, 0))
+						# Rather not where a balcony is: that would be nobody's.
+						for d: Dictionary in doors:
+							if d.get("use", "") == "balcony" and (d.zone as Rect2).intersects(r):
+								score += 8.0
 						found.append([score, r, along_x, int(row[4])])
 		found.sort_custom(func(m, n): return m[0] < n[0])
 		for f in found:
@@ -732,7 +739,7 @@ func _divide(starts: Array, level: int) -> Dictionary:
 		for n in (1 if _state[k] == 1 else (_polys[k] as Array).size()):
 			_union(given[k], _first[k] + n)
 	_absorb(lines)
-	if level >= 0 and String(look.get("kind", "")) in OPEN_PLAN:
+	if level >= 0 and String(look.get("kind", "")) in OPEN_PLAN and not look.finish.has("trailer"):
 		_free_windows(lines, level)
 	return _connect(_runs(lines), starts, level)
 
@@ -797,7 +804,7 @@ func _step_aside(walls: Array, level: int) -> bool:
 					continue
 				_steps.append({"rect": r, "to": to})
 				var of: Dictionary = _cells[_label[room_at(to)]]
-				_cells.append(cell(r, of.role, 0, {"unit": of.unit}))
+				_cells.append(cell(r, of.role, 0, {"unit": of.unit, "flat": of.get("flat", -1), "entry": of.get("entry", false)}))
 				found = true
 				break
 	return found
@@ -1165,7 +1172,7 @@ func _absorb(lines: Array) -> void:
 				var length: float = small[n][m]
 				if _cells[_label[r]].role == "stair":
 					length *= 0.6
-				if _cells[_label[r]].unit != _cells[_label[n]].unit:
+				if _cells[_label[r]].unit != _cells[_label[n]].unit or _cells[_label[r]].get("flat", -1) != _cells[_label[n]].get("flat", -1):
 					length *= 0.1
 				if length > best_len:
 					best_len = length
@@ -1280,7 +1287,7 @@ func _connect(runs: Array, starts: Array, level: int) -> Dictionary:
 			var c: Dictionary = _cells[_label[r]]
 			rooms[r] = {"id": r, "role": c.role, "front": c.front, "rect": (c.rect as Rect2).intersection(_box[r]), "box": _box[r],
 				"cell": _label[r], "area": _area[r], "hub": c.hub, "doors": [], "depth": -1, "start": false, "unit": c.unit, "of": c.of,
-				"auto": c.get("auto", ""), "n": c.get("n", -1), "links": 0}
+				"auto": c.get("auto", ""), "n": c.get("n", -1), "links": 0, "flat": c.get("flat", -1), "entry": c.get("entry", false)}
 	var by_room := {}
 	for wi in runs.size():
 		var w: Dictionary = runs[wi]
@@ -1377,6 +1384,9 @@ func _connect(runs: Array, starts: Array, level: int) -> Dictionary:
 
 ## A flat's bathroom opens into that flat only.
 static func _strangers(a: Dictionary, b: Dictionary) -> bool:
+	if int(a.flat) != int(b.flat):
+		# From the corridor there is one way into a flat, and between two there is none.
+		return not (int(a.flat) < 0 and a.hub and String(a.role).begins_with("corridor") and b.entry or int(b.flat) < 0 and b.hub and String(b.role).begins_with("corridor") and a.entry)
 	return (int(a.of) >= 0 and int(a.of) != int(b.cell)) or (int(b.of) >= 0 and int(b.of) != int(a.cell))
 
 
@@ -1390,7 +1400,7 @@ func _open(w: Dictionary, rooms: Dictionary, into: int) -> void:
 		gap = {"t": (float(w.t0) + float(w.t1)) * 0.5, "w": float(w.t1) - float(w.t0), "kind": "none"}
 	else:
 		gap = {"t": w.spot, "w": DOOR, "kind": "door"}
-		if a.role in OPEN_ROLES and b.role in OPEN_ROLES:
+		if a.role in OPEN_ROLES and b.role in OPEN_ROLES or "ax_lobby" in [a.role, b.role] and "corridor_apartment" in [a.role, b.role]:
 			for width: float in [WIDE, 1.5]:
 				var t := _spot(w, width, w.want)
 				if not is_nan(t):

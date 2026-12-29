@@ -76,9 +76,12 @@ static func _stow(c: BoatState, how: String, rng: RandomNumberGenerator) -> void
 	if how == "new":
 		c.trunk.append(Items.make("motor_oil"))
 		return
-	for e: Array in [["rope", 0.45], ["fishing_line", 0.30], ["beer_pack", 0.14], ["duct_tape", 0.10], ["screwdriver", 0.12], ["wrench", 0.12], ["motor_oil", 0.20], ["fuel_filter", 0.05], ["hull_patch", 0.07], ["gas_can", 0.10]]:
+	for e: Array in [["rope", 0.45], ["fishing_line", 0.30], ["beer_pack", 0.14], ["duct_tape", 0.10], ["screwdriver", 0.12], ["wrench", 0.12], ["motor_oil", 0.20], ["fuel_filter", 0.05], ["hull_patch", 0.07], ["gas_can", 0.10],
+			["fishing_rod", 0.22], ["casting_rod", 0.14], ["lake_rod", 0.12], ["tackle_box", 0.25], ["big_tackle_box", 0.05], ["landing_net", 0.25], ["nightcrawlers", 0.12]]:
 		if rng.randf() < e[1]:
-			var it := Items.make(e[0])
+			var it := GearLoot.filled(e[0], rng.randi() % 8, rng)
+			if e[0] == "nightcrawlers":
+				it["n"] = 8
 			if e[0] == "gas_can":
 				Items.pour_in(it, "gas", snappedf(rng.randf() * 2.5, 0.1) * Items.OZ)
 			c.trunk.append(it)
@@ -195,7 +198,7 @@ func hurt(part: String, amount: float) -> Array:
 
 
 func weight_in() -> float:
-	return Items.weight_of(trunk) + fuel * Items.FUEL_LB
+	return Items.weight_of(trunk) + load_weight() + fuel * Items.FUEL_LB
 
 
 # ------------------------------------------------------------------ how it runs

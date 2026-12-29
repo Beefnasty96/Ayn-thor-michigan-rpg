@@ -289,6 +289,19 @@ func _look_car_tool(_l_: Array, it: Dictionary) -> void:
 	ToolModels.draw(self, it.id, ToolModels.color(int(it.get("v", 0))))
 
 
+## Fish and what catches them.
+func _look_fish(_l_: Array, it: Dictionary) -> void:
+	FishModel.draw(self, it.get("sp", "yellow_perch"), float(it.get("in", 9.0)))
+
+
+func _look_fillet(_l_: Array, it: Dictionary) -> void:
+	FishModel.fillet(self, it.get("sp", "yellow_perch"), float(it.get("lb", 0.5)))
+
+
+func _look_tackle(_l_: Array, it: Dictionary) -> void:
+	TackleModels.draw(self, it.id, int(it.get("v", 0)))
+
+
 func _look_wrench(l: Array, _it: Dictionary) -> void:
 	var w: float = l[1] * 0.5
 	box(-w, w, 0, 0.007, -0.010, 0.010, St.NICKEL)

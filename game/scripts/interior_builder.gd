@@ -278,6 +278,8 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		fl = b.ways.fl
 	elif b.has("sto"):
 		fl = b.sto.z
+	elif b.has("mh"):
+		fl = b.mh.z
 	if wall_top - fl < 2.45:
 		return {}
 	var kind := BuildingKinds.classify(String(b.c), listings, absf(area), wall_top - float(b.b))
@@ -332,6 +334,10 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 		kind = Stadium.KIND
 		name = b.stadium.name
 		plan = Stadium.plan_doors(b, t, ring, area)
+	elif b.has("mh"):
+		kind = "house"
+		name = ""
+		plan = TrailerParks.plan_doors(b, t, ring, area)
 	if not plan.is_empty():
 		if store.get("share", false):
 			# The restaurant in its front keeps its own door.
@@ -380,6 +386,13 @@ static func plan_building(b: Dictionary, t: Dictionary, grid: Dictionary, listin
 			_store_doors(plan, b, t, grid, ring, area, fl, occ, self_bi)
 	if not links.is_empty():
 		plan["links"] = links
+	if kind == "apartment" or UPPER_KIND.get(kind, "") == "apartment" and wall_top - fl > 5.0:
+		plan["apt"] = Apartments.note(b, t, ring, Facade.storeys(kind, absf(area), wall_top - fl)[0], kind == "apartment")
+		if kind == "apartment":
+			if not links.is_empty() or b.has("ways"):
+				plan.apt["ways"] = true
+			name = plan.apt.name
+			Apartments.back_doors(plan, t, ring, absf(area), area, fl, occ, self_bi)
 	plan["kind"] = kind
 	plan["name"] = name
 	var lo := Vector2(INF, INF)
@@ -1081,7 +1094,9 @@ static func _corridor_role(kind: String, i: int, k: int) -> String:
 
 
 ## Cells of a corridor layout with their uses on floor k, plus bathrooms inside flats and hotel rooms.
-static func _name_corridor(layout: Dictionary, kind: String, k: int, door: Vector2) -> Array:
+static func _name_corridor(layout: Dictionary, kind: String, k: int, door: Vector2, planner: FloorPlanner) -> Array:
+	if kind == "apartment":
+		return ApartmentRooms.cells(layout, k, door, planner)
 	var out := []
 	var reception := -1
 	var best := 5.0
@@ -1154,16 +1169,28 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		planner.add_door(fr.to_f(d.c), fr.dir_f(d.in).normalized(), d.has("back"), d.get("w", 0.0))
 		planner.doors[-1]["use"] = d.get("use", "")
 		planner.doors[-1]["h"] = door_h(d)
+		if b.has("mh") and d.has("hall"):
+			planner.doors[-1]["zone"] = TrailerParks.hall_zone(planner.doors[-1])
 	if plan.has("inner"):
 		planner.add_door(fr.to_f(plan.c), fr.dir_f(plan.in).normalized())
 	if plan.has("links"):
 		HospitalRooms.add_links(planner, fr, plan)
+	for l: Dictionary in plan.get("terraces", []):
+		# To the balconies. (Like the ways to another wing of a hospital, but nobody comes in there.)
+		var d := _door_at(ring, area, l.q, l.s, floor0, t)
+		var c := fr.to_f(d.c)
+		var to := fr.dir_f(d.in).normalized()
+		planner.add_door(c, to, true, 0.0, 1, 1)
+		var half := Vector2(-to.y, to.x) * 0.62
+		planner.doors[-1].merge({"use": "balcony", "link": true, "zone": Rect2(c - half, Vector2.ZERO).expand(c + half).expand(c + half + to * 1.2).expand(c - half + to * 1.2)}, true)
 	var region := Rect2(planner.lo, planner.up - planner.lo)
 	var door_f: Vector2 = planner.doors[0].c
 	var front := FloorPlanner.side_of(planner.doors[0].in)
 
 	# ---- which rooms go where, and the stairs
 	var upper_kind: String = UPPER_KIND.get(kind, kind)
+	if plan.has("apt") and upper_kind == "apartment":
+		ApartmentRooms.measure(planner, plan.apt)
 	var bounds := []
 	for n in range(1, units.size()):
 		bounds.append(float(units[n].x0) if not units[n].kind in SHOP_PARTS or float(units[n].x0) > region.position.x + 0.1 else float(units[n].x1))
@@ -1230,7 +1257,11 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 		finish.shop = shop
 	if b.has("hosp"):
 		finish.ward = b.hosp.h
+	if b.has("mh"):
+		finish.trailer = b.mh
 	var upper_finish := finish if upper_kind == kind else RoomFinish.new(upper_kind, rng)
+	if plan.has("apt"):
+		upper_finish.live_in(plan.apt)
 	var furn := Furnish.new(g, fr, planner, rng)
 	furn.focus = door_f
 	var fate := Ransack._fate(hash([plan.c, plan.get("kind", "")]), "shop")
@@ -1253,7 +1284,9 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				if not d.back:
 					starts.append(d.c + d.in * 0.6)
 			if style == "corridor":
-				cells = _name_corridor(layout, kind, 0, door_f) if not wing else Hospital.cells(layout, 0, b, planner)
+				cells = _name_corridor(layout, kind, 0, door_f, planner) if not wing else Hospital.cells(layout, 0, b, planner)
+			elif b.has("mh"):
+				cells = TrailerParks.cells(b, fr, front)
 			elif units.is_empty() and kind in SHOP_PARTS:
 				var to: Vector2 = -planner.doors[0].in if store.to == Vector2.ZERO else fr.dir_f(store.to)
 				var lane: Vector2 = McFatface.right_of(store.to) if store.to != Vector2.ZERO else Vector2.ONE
@@ -1310,7 +1343,7 @@ static func build(b: Dictionary, t: Dictionary, plan: Dictionary) -> Dictionary:
 				else:
 					cells = Hospital.cells(layout, 1, b, planner) if not layout.is_empty() else planner.rooms_layout(kind, region, front, stair)
 			elif not layout.is_empty() and (upper_style == "corridor" or style == "corridor"):
-				cells = _name_corridor(layout, upper_kind, 1, door_f)
+				cells = _name_corridor(layout, upper_kind, 1, door_f, planner)
 			elif upper_style == "hall":
 				cells = planner.hall_layout(HALL_ROLE.get(upper_kind, "storage"), [], region, front, door_f, stair)
 			else:
@@ -1465,7 +1498,7 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 	for r: int in rooms:
 		var m: Dictionary = rooms[r]
 		var room_use: String = use if units.is_empty() or k > 0 else String(units[int(m.unit)].kind)
-		fins[r] = finish.room(m.role, room_use)
+		fins[r] = finish.room(m.role, room_use, int(m.flat))
 	if use == "house" and k == 0:
 		# The rooms you see from each other downstairs share a floor.
 		for r: int in rooms:
@@ -1523,7 +1556,10 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var stretches := planner.behind(q)
 		if stretches.is_empty():
 			stretches = [[0.0, float(w.seg), -1]]
-		for pc: Array in Hospital.open_links(Facade.pieces(w, gaps, z, floor0, storey, z + storey if k < nfl - 1 else floor0 + storey * nfl), plan, q, floor0):
+		var solid := Facade.pieces(w, gaps, z, floor0, storey, z + storey if k < nfl - 1 else floor0 + storey * nfl)
+		if plan.has("terraces"):
+			solid = Apartments.open_terraces(solid, plan, q, floor0)
+		for pc: Array in Hospital.open_links(solid, plan, q, floor0):
 			for s in stretches:
 				var x0 := maxf(pc[0], s[0])
 				var x1 := minf(pc[1], s[1])
@@ -1549,13 +1585,20 @@ static func _storey(g: Geo, furn: Furnish, planner: FloorPlanner, solved: Dictio
 		var is_hosp: bool = Hospital.own_room(m.role) or plan.has("hosp") and m.role == "office"
 		if m.role in AllMart.FLOORS:
 			continue           # see AllMartFloor
-		if is_mcf or is_shop or is_hosp or m.role in AllMart.SMALL_ROOMS or m.role == "library" or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
+		var is_shared := String(m.role).begins_with("ax_")
+		if is_shared or is_mcf or is_shop or is_hosp or m.role in AllMart.SMALL_ROOMS or m.role == "library" or m.role in (HomeFurnish.ROLES if is_home else OfficeFurnish.OFFICE_ROLES):
 			# Homes and offices are furnished later (HomeFurnish). All storeys above the first have the same rooms.
 			if k <= 1:
 				solved.surveys[r] = furn.survey(m, ring, look, k)
 			if solved.surveys.get(r) != null:
 				homes.append({"room": solved.surveys[r], "k": k, "z": z, "c": fr.to_uv((m.box as Rect2).get_center())})
-				if not is_home:
+				if plan.has("apt") and room_use == "apartment":
+					homes[-1]["apt"] = plan.apt.level
+					homes[-1]["look"] = int(plan.apt.seed)
+				if is_shared:
+					homes[-1]["use"] = m.role
+					homes[-1]["name"] = plan.apt.name
+				if not is_home or is_shared:
 					homes[-1]["of"] = room_use
 				if is_hosp:
 					homes[-1]["use"] = m.role

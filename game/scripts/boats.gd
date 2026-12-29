@@ -146,6 +146,8 @@ func build(id: String, item: Dictionary) -> Boat:
 		m.said.connect(func(what: String):
 			if menu != null and (menu.player.vehicle == m or menu.car == m or m.aboard(menu.player.global_position)):
 				menu.say(what))
+	else:
+		b.on_board = item.get("load", [])
 	b.make(item.kind, item.look, item.number, item.wear)
 	b.name_id = id
 	b.name = "Boat_" + id.replace(":", "_").replace(".", "_").replace("/", "_")
@@ -163,6 +165,8 @@ func record(b: Boat, id: String) -> Dictionary:
 	var out := {"id": id, "kind": b.id, "look": b.look, "number": b.number, "wear": b.wear, "w": world.to_world(b.global_position), "yaw": b.heading(), "how": b.lying}
 	if b is MotorBoat:
 		out["state"] = (b as MotorBoat).state
+	elif not b.on_board.is_empty():
+		out["load"] = b.on_board
 	return out
 
 
@@ -202,6 +206,9 @@ static func packed(r: Dictionary) -> Dictionary:
 		out["state"] = {"id": s.id}
 		for name_: String in ThingsKept.CAR + BoatState.KEPT:
 			out.state[name_] = s.get(name_)
+		out.state["load"] = BoatLoad.packed(s.load)
+	if r.has("load"):
+		out["load"] = BoatLoad.packed(r.load)
 	return out
 
 
@@ -216,8 +223,11 @@ static func unpacked(r: Dictionary) -> Dictionary:
 			if name_ != "id":
 				s.set(name_, r.state[name_])
 		s.trunk = s.trunk.filter(func(it): return Items.known(it.id))
+		s.load = BoatLoad.unpacked(s.load)
 		s.touched = true
 		out["state"] = s
+	if r.has("load"):
+		out["load"] = BoatLoad.unpacked(r.load)
 	return out
 
 
@@ -459,7 +469,7 @@ func call_one(p: Player) -> Boat:
 		if not live.has(id):
 			if not used.has(id):
 				_called.erase(id)
-		elif not live[id].touched or (_called.size() >= 6 and live[id].rider == null and live[id].hauler == null):
+		elif not live[id].touched or (_called.size() >= 6 and live[id].rider == null and live[id].hauler == null and live[id].cargo().is_empty()):
 			live[id].queue_free()
 			live.erase(id)
 			_called.erase(id)

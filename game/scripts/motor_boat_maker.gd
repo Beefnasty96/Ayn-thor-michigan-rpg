@@ -10,6 +10,7 @@ const MAKES := [["Murkury", Color(0.07, 0.07, 0.075), Color(0.62, 0.62, 0.64)], 
 const NAVY := Color(0.10, 0.16, 0.30)
 
 var solids: Array[AABB] = []         ## what one can't walk through, apart from the hull
+var fixed: Array[AABB] = []          ## seats and the like one walks through, but nothing can be put there
 var panes: BoatMaker                 ## the windows, a mesh of their own
 var number := 0
 
@@ -110,11 +111,13 @@ static func mount_of(id: String) -> Vector2:
 # ------------------------------------------------------------------ what one bumps into
 
 static var _shapes := {}
+static var _fixed := {}
 static func shapes_of(id: String) -> Array:
 	if not _shapes.has(id):
 		var m := of(id)
 		m.fine = false
 		m._draw(0, 0)
+		_fixed[id] = m.fixed
 		_shapes[id] = m._hulls()
 	return _shapes[id]
 
@@ -168,6 +171,20 @@ func _hulls() -> Array:
 	out.append(_convex([Vector3(-w, floor_y - 0.02, half), Vector3(w, floor_y - 0.02, half), Vector3(-w, sheer(1.0), half), Vector3(w, sheer(1.0), half),
 		Vector3(-w, floor_y - 0.02, half - 0.08), Vector3(w, floor_y - 0.02, half - 0.08), Vector3(-w, sheer(1.0), half - 0.08), Vector3(w, sheer(1.0), half - 0.08)]))
 	return out
+
+
+## Seats, gas can and table of a kind of boat, see BoatLoad.
+static func fixed_of(id: String) -> Array:
+	shapes_of(id)
+	return _fixed[id]
+
+
+static func has_shade(spec: Dictionary, seed_: int) -> bool:
+	return float(seed_ % 97) / 97.0 < float(spec.get("shade", 0.0))
+
+
+func block(center: Vector3, size: Vector3) -> void:
+	fixed.append(AABB(center - size * 0.5, size))
 
 
 func solid(center: Vector3, size: Vector3) -> void:
@@ -269,6 +286,7 @@ func chair(at: Vector3, hips: float, paint: Color, trim: Color, wide := 0.46) ->
 	if fine:
 		box(at + Vector3(0, 0.01, 0), Vector3(0.22, 0.02, 0.22), ink(BoatCatalog.ALLOY, METAL))
 	pad(Vector3(at.x, hips - 0.06, at.z - 0.02), Vector3(wide, 0.12, 0.44), paint)
+	block(Vector3(at.x, (at.y + hips + 0.44) * 0.5, at.z + 0.02), Vector3(wide, hips + 0.44 - at.y, 0.52))
 	var tilt := Basis(Vector3.RIGHT, 0.16)
 	pad(Vector3(at.x, hips + 0.22, at.z + 0.22), Vector3(wide * 0.94, 0.46, 0.09), paint, tilt)
 	if fine:
@@ -408,6 +426,7 @@ func _gas_can(z: float, x: float) -> void:
 	var red := ink(Color(0.62, 0.07, 0.05), PLAIN)
 	var at := Vector3(x, s.floor, z)
 	pad(at + Vector3(0, 0.12, 0), Vector3(0.36, 0.24, 0.26), red)
+	block(at + Vector3(0, 0.15, 0), Vector3(0.36, 0.30, 0.26))
 	if fine:
 		box(at + Vector3(-0.08, 0.255, 0), Vector3(0.07, 0.035, 0.07), ink(BoatCatalog.BLACK, PLAIN))
 		tube([at + Vector3(0.08, 0.24, 0), at + Vector3(0.10, 0.30, 0.10), Vector3(x * 0.7, float(s.floor) + 0.10, z + 0.34), Vector3(0.05, mount_y() - 0.05, half + 0.02)], 0.009, ink(BoatCatalog.BLACK, RUBBER), 5)
@@ -510,6 +529,7 @@ func _fit_bass(main: Color, second: Color, carpet: Color) -> void:
 		pad(Vector3(x, float(s.seat[1]) - 0.07, 0.62), Vector3(0.54, 0.14, 0.50), cloth)
 		box(Vector3(x, (fl + float(s.seat[1]) - 0.14) * 0.5, 0.62), Vector3(0.48, float(s.seat[1]) - 0.14 - fl, 0.44), carpet)
 		pad(Vector3(x, float(s.seat[1]) + 0.20, 0.90), Vector3(0.52, 0.44, 0.11), cloth, Basis(Vector3.RIGHT, 0.20))
+		block(Vector3(x, (fl + float(s.seat[1]) + 0.42) * 0.5, 0.68), Vector3(0.54, float(s.seat[1]) + 0.42 - fl, 0.62))
 		if fine:
 			pad(Vector3(x, float(s.seat[1]) + 0.22, 0.835), Vector3(0.26, 0.30, 0.03), second if (second.get_luminance() > 0.1) else main, Basis(Vector3.RIGHT, 0.20))
 	for z: float in [-half * 0.58, 1.95]:
@@ -563,6 +583,7 @@ func _fit_runabout(main: Color, second: Color, pale: Color) -> void:
 			face(top, Vector3.UP, cloth)
 			face([top[0], top[3], Vector3(e * i1, fl, u1 * half), Vector3(e * i0, fl, u0 * half)], Vector3(-e, 0, 0), pale)
 			face([Vector3(e * (o0 - 0.10), 0.70, u0 * half), Vector3(e * (o1 - 0.10), 0.70, u1 * half), Vector3(e * _in(u1, 0.98), 0.98, u1 * half), Vector3(e * _in(u0, 0.98), 0.98, u0 * half)], Vector3(-e, 0.4, 0), second)
+		block(Vector3(e * 0.69, (fl + 0.98) * 0.5, -0.52 * half), Vector3(0.88, 0.98 - fl, 0.46 * half))
 	for x: float in [s.seat[2], -float(s.seat[2])]:
 		chair(Vector3(x, fl, s.seat[0]), s.seat[1], cloth, second, 0.50)
 	sofa(Vector3(0, fl, 1.52), Vector3(1.86, 0.40, 0.48), Vector3.BACK, pale, cloth, second)
@@ -586,6 +607,7 @@ func _fit_skiff(main: Color, second: Color, pale: Color) -> void:
 	var fl: float = s.floor
 	_console(0.0, 0.70, -0.34, 0.56, 1.14, main, 0.38)
 	pad(Vector3(0, 0.56, -0.56), Vector3(0.60, 0.12, 0.42), cloth)
+	block(Vector3(0, (fl + 0.62) * 0.5, -0.56), Vector3(0.62, 0.62 - fl, 0.44))
 	box(Vector3(0, (fl + 0.50) * 0.5, -0.56), Vector3(0.62, 0.50 - fl, 0.44), pale)
 	# A box to lean on, with rod holders behind it.
 	var z: float = s.seat[0]
@@ -667,6 +689,7 @@ func _pontoon(colors: Array) -> void:
 	var wh: Array = s.wheel
 	_console(wh[0], 0.74, float(wh[2]) - 0.46, 0.46, float(wh[1]) - 0.02, main, 0.24)
 	chair(Vector3(s.seat[2], y, s.seat[0]), s.seat[1], cloth, trim, 0.54)
+	block(Vector3(-0.10, y + 0.32, z0 + 1.15), Vector3(0.52, 0.64, 0.52))
 	if fine:
 		var at := Vector3(-0.10, y, z0 + 1.15)
 		tube([at, at + Vector3(0, 0.60, 0)], 0.03, alloy, 6)
@@ -681,7 +704,7 @@ func _pontoon(colors: Array) -> void:
 		for h: float in [0.36, 0.60]:
 			tube([Vector3(0.62, h, half + 0.045), Vector3(0.98, h, half + 0.045)], 0.013, alloy, 5)
 		_registration(func(side, z, h): return Vector3(side * (x1 + 0.034), h, z), -half * 0.62, y + 0.33, BoatCatalog.WHITE if (colors[0] as Color).get_luminance() < 0.45 else BoatCatalog.BLACK)
-	if float(number % 97) / 97.0 < float(s.get("shade", 0.0)):
+	if has_shade(s, number):
 		_shade(ink(colors[2] if colors[2] != BoatCatalog.SAND else colors[0], CLOTH), alloy, y)
 
 

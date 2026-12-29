@@ -212,6 +212,36 @@ const F_TUFTED := 190
 const SCHOOL_FIRST := 191
 const SCHOOL_LAST := 191
 const BLOCK_SMOOTH := 191
+const SHABBY_FIRST := 192
+const SHABBY_LAST := 199
+const BRICK_PATCHED := 192
+const SIDING_BROKEN := 193
+const CONCRETE_SPALLED := 194
+const WALL_STAINED := 195
+const WP_PEELING := 196
+const CARPET_WORN := 197
+const LINO_TORN := 198
+const VCT_BROKEN := 199
+const ORDINARY_FIRST := 200
+const ORDINARY_LAST := 207
+const BRICK_SOLDIER := 200
+const VINYL_SHAKE := 201
+const STONE_VENEER := 202
+const WAINSCOT := 203
+const CARPET_FLECK := 204
+const CARPET_HALL := 205
+const PLANK_VINYL := 206
+const LINO_MOSAIC := 207
+const FANCY_FIRST := 208
+const FANCY_LAST := 215
+const PANEL_MIX := 208
+const BRICK_LONG := 209
+const METAL_FINS := 210
+const SLAT_WALL := 211
+const WP_BOTANIC := 212
+const TILE_MARBLE := 213
+const OAK_PALE := 214
+const CARPET_WAVES := 215
 
 
 ## A colour with a surface texture.

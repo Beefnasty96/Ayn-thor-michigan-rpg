@@ -4,7 +4,7 @@
 Everything is generated here (no downloaded images), so there is nothing to license.
 Every texture tiles seamlessly and covers a known size in meters. Output:
 
-  game/textures/surfaces_color.webp   a 12 x 16 grid of 224 px layers (texel.py) in a few flat colours each (lowpoly.py);
+  game/textures/surfaces_color.webp   a 12 x 18 grid of 224 px layers (texel.py) in a few flat colours each (lowpoly.py);
                                       alpha = how much the tint applies (mortar, for example, keeps
                                       its own colour whatever the colour of the brick)
   game/scripts/surfaces.gd            layer numbers for GDScript
@@ -29,7 +29,7 @@ import texel
 
 N = 512                                        # drawn at this size, then reduced
 LAYER = 224                                    # pixels of a layer in the sheet: 2.84 m
-GRID, ROWS = 12, 16
+GRID, ROWS = 12, 18
 ROOT = Path(__file__).resolve().parent.parent / "game"
 Y, X = (np.mgrid[0:N, 0:N] + 0.5) / N          # v runs down the image, 0..1
 
@@ -1942,6 +1942,280 @@ def coffered(t):
     t.shade(0.06 * beam - 0.38 * step(0.16, 0.10, d) * (1 - beam) - 0.06 * (1 - beam))
 
 
+# ------------------------------------------------------------------ apartment buildings: shabby, ordinary, fancy
+
+def blob(t, size, share, beta=1.4, edge=0.10, ax=1.0, ay=1.0):
+    """Irregular patches that cover about `share` of the texture, 0 to 1."""
+    n = t.noise(size, beta, ax, ay)
+    at = np.quantile(n, 1 - share)
+    return step(at - edge, at + edge, n)
+
+
+def brick_patched(t):
+    """Brick somebody mended with what was at hand: pale new bricks, smeared mortar, a crack down the joints."""
+    ids = brick(t, 0.09, 0.04, gap=0.013, mortar=(0.50, 0.47, 0.42), rough=0.05, edge=0.006)
+    cx, cy = t.x - t.w * 0.68, t.y - t.hm * 0.30
+    new = (np.abs(cx) < 0.36) & (np.abs(cy) < 0.27)
+    new = (np.bincount(ids.ravel(), new.ravel(), ids.max() + 1) / np.bincount(ids.ravel()) > 0.5)[ids]
+    t.paint((new & (t.m > 0.5)).astype(float), (0.74, 0.62, 0.50), 0.0)
+    smear = blob(t, 0.5, 0.10) * (1 - new)
+    t.paint(smear * 0.85, (0.62, 0.60, 0.56))
+    n = 18
+    row = (Y * n).astype(int)
+    x = 0.20 + 0.02 * np.array([0, 1, 2, 3, 4, 5, 5, 4, 5, 6, 7, 7, 0, 0, 0, 0, 0, 0])[row]
+    d = np.minimum(np.abs(X - x) * t.w, np.where((X > x - 0.02) & (X < x + 0.02), np.minimum((Y * n) % 1, 1 - (Y * n) % 1) * t.hm / n, 1))
+    t.paint(step(0.014, 0.008, d) * (row < 12), (0.14, 0.12, 0.11))
+
+
+def siding_broken(t):
+    """Vinyl siding with pieces torn off down to the tar paper and the boards."""
+    lap(t, 0.2, grain=0.0)
+    n = round(t.hm / 0.2)
+    row = (Y * n).astype(int)
+    for r, x0, x1 in ((3, 0.10, 0.37), (4, 0.17, 0.29), (15, 0.56, 0.74)):
+        u = X + 0.012 * np.sin(Y * n * 2 * np.pi * 1.5 + r)
+        k = (row == r % n) & (u > x0) & (u < x1)
+        t.paint(k.astype(float), (0.20, 0.19, 0.19), 0.0)
+        t.paint((k & (r % 3 == 2) & (np.abs(u - (x0 + x1) / 2) < 0.12)).astype(float), (0.58, 0.44, 0.29), 0.0)
+        t.paint((k & (((Y * n) % 1) < 0.14)).astype(float), (0.10, 0.10, 0.10), 0.0)
+    crack = step(0.006, 0.003, np.abs((X - 0.78) * t.w + 0.03 * np.sin(Y * n * 9))) * np.isin(row, (9, 10))
+    t.paint(crack, (0.22, 0.21, 0.20))
+
+
+def concrete_spalled(t):
+    """Painted concrete that fell off over the rusty bars, with rust running down."""
+    t.shade(t.noise(1.2, 1.8) * 0.02)
+    off = blob(t, 1.0, 0.07, 1.9, 0.05)
+    rim = ndimage.maximum_filter(off, 13, mode="wrap") - off
+    t.paint(off, (0.42, 0.39, 0.35))
+    t.shade(-0.22 * rim)
+    bars = np.minimum(lines(("x", t.w), 9), 1)
+    t.paint(step(0.014, 0.010, bars) * (off > 0.5), (0.46, 0.22, 0.11))
+    run = np.zeros((N, N))
+    for k in range(1, 90, 3):
+        run = np.maximum(run, np.roll(off * (step(0.030, 0.020, bars)), k, 0) * (1 - k / 90))
+    t.paint(step(0.2, 0.5, run) * (off < 0.5) * 0.8, (0.56, 0.35, 0.21))
+
+
+def wall_stained(t):
+    """A painted wall under a leaking roof: brown rings, a hole somebody filled and never painted."""
+    n = t.noise(1.2, 2.2)
+    a, b = np.quantile(n, 0.87), np.quantile(n, 0.90)
+    t.paint((n > a) * 0.75, (0.58, 0.49, 0.35), 0.35)
+    t.paint((n > b) * 0.9, (0.66, 0.59, 0.46), 0.4)
+    for x, y, w, h in ((0.24, 0.66, 0.30, 0.20), (0.70, 0.86, 0.16, 0.13)):
+        k = (np.abs(t.x - x * t.w) < w / 2 + 0.01 * np.sin(t.y * 40)) & (np.abs(t.y - y * t.hm) < h / 2 + 0.01 * np.sin(t.x * 46))
+        t.paint(k.astype(float), (0.80, 0.79, 0.75), 0.0)
+
+
+def wp_peeling(t):
+    """Striped paper that hangs in rags, with older paper and plaster behind it."""
+    n = 14
+    t.shade(np.where((X * n) % 1 < 0.42, -0.17, 0.04))
+    for k in range(7):
+        for q in range(5):
+            r = np.hypot((X * 7 - k - 0.21), (Y * 5 - q - 0.5 * (k % 2) + 0.5) % 5 - 0.5)
+            t.paint((r < 0.13).astype(float), (0.62, 0.44, 0.38), 0.3)
+    off = blob(t, 0.9, 0.13, 1.9, 0.03, 1.5, 0.7)
+    under = np.roll(ndimage.minimum_filter(off, 21, mode="wrap"), 5, 0)
+    curl = np.roll(off, 7, 0) * (1 - off)
+    t.paint(off, (0.70, 0.62, 0.47), 0.0)
+    t.paint(under, (0.80, 0.77, 0.71), 0.0)
+    t.paint(curl, (0.88, 0.85, 0.78), 0.0)
+
+
+def carpet_worn(t):
+    """Trodden flat along the middle, with spills nobody cleaned."""
+    path = step(0.10, 0.04, np.abs(X - 0.5 + 0.05 * np.sin(Y * 2 * np.pi)) - 0.16)
+    t.shade(0.17 * path)
+    for size, share, dark in ((0.5, 0.07, -0.34), (0.25, 0.04, -0.20)):
+        t.shade(dark * blob(t, size, share, 1.8, 0.03))
+    t.paint(blob(t, 0.18, 0.008, 1.8, 0.02), (0.15, 0.13, 0.12))
+
+
+def lino_torn(t):
+    """Sheet flooring printed like tiles, torn down to the glue and the boards."""
+    i, j = (X * 9).astype(int), (Y * 9).astype(int)
+    u, v = (X * 9) % 1 - .5, (Y * 9) % 1 - .5
+    t.shade(np.where((i + j) % 2 == 0, 0.10, -0.12))
+    t.paint((np.hypot(u, v) < 0.17).astype(float), (0.46, 0.33, 0.24), 0.3)
+    off = blob(t, 0.9, 0.09, 1.9, 0.03)
+    t.paint(off, (0.32, 0.26, 0.20), 0.0)
+    d = lines(("x", t.w), 12)
+    boards = ndimage.minimum_filter(off, 25, mode="wrap")
+    t.paint(boards, (0.55, 0.42, 0.28), 0.0)
+    t.paint(boards * step(0.006, 0.003, d), (0.20, 0.15, 0.11), 0.0)
+
+
+def vct_broken(t):
+    """Hall tiles in two colours with cracked and missing ones."""
+    ids, d, _, _ = courses(t, 6, 0.305, even(t, 0.305), lambda q: 0)
+    i, j = (X * 6).astype(int), (Y * 6).astype(int)
+    t.shade(np.where((i + j) % 2 == 0, 0.10, -0.13))
+    r = t.rng.random(36)[ids]
+    t.paint(np.isin(ids, (8, 9, 27)).astype(float), (0.27, 0.24, 0.21), 0.0)
+    c = crackle(t, 22, 0.005) * ((r < 0.45) & ~np.isin(ids, (8, 9, 27)))
+    t.shade(-0.45 * c - 0.38 * step(0.004, 0.002, d))
+
+
+def brick_soldier(t):
+    """Two colours of brick with a course standing on end, as builders did in the seventies."""
+    rows = 24
+    ids, d, _, _ = courses(t, rows, 0.0675, even(t, 0.21), lambda q: (q % 2) * t.w / 8 / 2)
+    row = (Y * rows).astype(int)
+    band = (row >= 9) & (row <= 11)
+    n = 24
+    dx = np.minimum((X * n) % 1, 1 - (X * n) % 1) * t.w / n
+    yb = (Y * rows - 9) / 3
+    dy = np.minimum(yb, 1 - yb) * 3 * t.hm / rows
+    ids = np.where(band, ids.max() + 1 + (X * n).astype(int), ids)
+    d = np.where(band, np.minimum(dx, np.abs(dy)), d)
+    masonry(t, ids, d, 0.011, 0.007, 0.07, 0.02)
+    t.shade(np.where(band & (t.m > 0.5), -0.24, 0))
+
+
+def vinyl_shake(t):
+    """Vinyl made to look like cedar: straight rows, every piece the same width but one."""
+    rows = 10
+    ids, _, lu, lv = courses(t, rows, 0.2, lambda q: [1, 1.5, 0.8, 1.2, 1, 0.7, 1.4, 1.1, 0.9, 1.3, 1.1, 0.8, 1.4, 1, 1.2, 0.7, 1.3, 0.9], lambda q: q * 0.77)
+    v = lv / (t.hm / rows)
+    t.tone(ids, 0.035, 0.0)
+    e = ndimage.gaussian_gradient_magnitude(ids.astype(float), 0.5, mode="wrap") > 0.05
+    t.shade(-0.34 * step(0.13, 0.03, v) - 0.10 * (e & (v > 0.13)))
+
+
+def stone_veneer(t):
+    """Cast stone as it is glued to the foot of a new building: few sizes, deep dry joints."""
+    rows = 14
+    hs = np.array([1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 1, 2, 1], float)
+    w = [[3, 5, 2, 4], [4, 3, 6], [2, 5, 3, 4], [6, 3, 4], [3, 4, 4, 2]]
+    ids, d, _, _ = courses(t, rows, hs, lambda q: w[q % 5], lambda q: q * 0.53)
+    t.tone(ids, 0.17, 0.05)
+    t.paint(step(0.009, 0.005, d), (0.20, 0.19, 0.18))
+
+
+def wainscot(t):
+    """Boxes of moulding on a painted wall, for halls."""
+    u, v = np.abs((X * 2) % 1 - 0.5) * t.w / 2, np.abs(Y - 0.5) * t.hm
+    q = np.maximum(u - t.w / 4, v - t.hm / 2)
+    for a, k in ((-0.085, -0.26), (-0.098, 0.13), (-0.111, -0.17)):
+        t.shade(k * (np.abs(q - a) < 0.0075))
+    t.shade(0.045 * (q > -0.08))
+
+
+def carpet_fleck(t):
+    """The beige cut pile of rented rooms: flecks of two other browns."""
+    ids, _ = voronoi(t, 900, relax=0)
+    r = t.rng.random(ids.max() + 1)[ids]
+    t.shade(np.where(r < 0.13, -0.24, np.where(r > 0.88, 0.17, 0)))
+
+
+def carpet_hall(t):
+    """A patterned hall carpet: small diamonds in a net."""
+    u, v = np.abs((X * 5) % 1 - 0.5), np.abs((Y * 5) % 1 - 0.5)
+    net = np.abs(u + v - 0.5) < 0.055
+    t.paint(net.astype(float), (0.64, 0.54, 0.36), 0.0)
+    t.shade(-0.26 * (u + v < 0.18))
+    t.paint((np.maximum(u, v) > 0.455) * 1.0, (0.64, 0.54, 0.36), 0.0)
+
+
+def plank_vinyl(t):
+    """Gray vinyl planks, as every renovated flat has them."""
+    planks(t, 0.15, (0.9, 1.3), 0.10, 0.07, 0.015, gap=0.004)
+
+
+def lino_mosaic(t):
+    """Sheet flooring for kitchens: octagons with small dark squares between them."""
+    u, v = np.abs((X * 8) % 1 - 0.5), np.abs((Y * 8) % 1 - 0.5)
+    dot = u + v > 0.80
+    t.paint(dot.astype(float), (0.33, 0.36, 0.38), 0.25)
+    line = (np.maximum(u, v) > 0.47) & ~dot | (np.abs(u + v - 0.79) < 0.035)
+    t.shade(-0.24 * line)
+    i, j = (X * 8).astype(int), (Y * 8).astype(int)
+    t.shade(0.06 * (((i * 3 + j * 5) % 7) < 2))
+
+
+def panel_mix(t):
+    """Big boards of three shades with open joints between them, the look of every new "luxury" building."""
+    ids, d, _, _ = courses(t, 4, [0.6, 0.9, 0.45, 0.85], lambda q: [[2, 1], [1, 2.2], [1.4, 1.4], [0.8, 2]][q], lambda q: [0, 0.9, 0.3, 1.7][q])
+    shade = np.array([0.14, -0.05, -0.20, 0.10, 0.02, -0.12, 0.16, -0.03])
+    t.shade(shade[ids % 8])
+    t.paint(step(0.016, 0.010, d), (0.13, 0.13, 0.14))
+
+
+def brick_long(t):
+    """Long thin bricks, dark joints, no two rows alike."""
+    rows = 36
+    per = [t.rng.uniform(0.36, 0.60, 5) for _ in range(rows)]
+    ids, d, _, _ = courses(t, rows, 0.055, lambda q: per[q], lambda q: t.rng.random() * 0 + q * 0.317)
+    masonry(t, ids, d, 0.010, 0.006, 0.15, 0.03, mortar=(0.20, 0.19, 0.18), rough=0.0)
+
+
+def metal_fins(t):
+    """Folded metal in ribs of three widths."""
+    e = np.cumsum([0, 3, 1, 2, 1, 3, 2, 1, 1, 2, 1, 3, 1, 2, 1])
+    e = e / e[-1]
+    k = np.clip(np.searchsorted(e, X, side="right") - 1, 0, len(e) - 2)
+    out = k % 2 == 0
+    d = np.minimum(X - e[k], e[k + 1] - X) * t.w
+    t.shade(np.where(out, 0.10, -0.24))
+    t.shade(-0.40 * (step(0.012, 0.006, d) * ~out) + 0.14 * (step(0.012, 0.006, d) * out))
+
+
+def slat_wall(t):
+    """Narrow oak battens on black felt, floor to ceiling."""
+    n = 26
+    x = (X * n) % 1
+    ids = (X * n).astype(int)
+    t.tone(ids, 0.07, 0.03)
+    t.shade(0.12 * step(0.22, 0.14, x))
+    t.paint(step(0.60, 0.63, x), (0.09, 0.085, 0.08))
+
+
+def wp_botanic(t):
+    """Large pale leaves over a dark wall."""
+    def f(d, s, ox, oy):
+        rng = np.random.default_rng(5)
+        for k in range(9):
+            x, y = ox + (k % 3 + 0.2 + rng.random() * 0.6) / 3 * s, oy + (k // 3 + 0.2 + rng.random() * 0.6) / 3 * s
+            a = rng.random() * 6.28
+            for q in range(5):
+                leaf(d, x, y, a + (q - 2) * 0.42, s * (0.21 - 0.02 * abs(q - 2)), s * 0.034)
+    m = canvas(f)
+    t.shade(-0.10)
+    motif(t, m, 0.55)
+
+    def g(d, s, ox, oy):
+        rng = np.random.default_rng(8)
+        for k in range(10):
+            x, y, a = ox + rng.random() * s, oy + rng.random() * s, rng.random() * 6.28
+            for q in range(3):
+                leaf(d, x, y, a + (q - 1) * 0.55, s * 0.11, s * 0.017)
+    t.paint(canvas(g) * (1 - m), (0.70, 0.56, 0.32), 0.0)
+
+
+def tile_marble(t):
+    """Marble in long tiles with gray veins, thin joints."""
+    ids, d, _, _ = courses(t, 4, 0.45, even(t, 0.9), lambda q: (q % 2) * 0.45)
+    s = t.rng.uniform(-3, 3, ids.max() + 1)[ids]
+    vein = np.abs(np.sin(np.pi * (2 * X + Y) + t.noise(0.9, 1.8) * 0.8 + s))
+    t.tone(ids, 0.025)
+    t.shade(-0.24 * step(0.06, 0.03, vein) - 0.09 * step(0.20, 0.14, vein))
+    t.paint(step(0.0035, 0.002, d), (0.52, 0.50, 0.47))
+
+
+def oak_pale(t):
+    """Very wide pale planks with a dark edge."""
+    planks(t, 0.24, (1.6, 2.6), 0.085, 0.05, 0.02, knots=5, gap=0.005)
+
+
+def carpet_waves(t):
+    """Broad waves in three shades, for the halls of new buildings."""
+    v = (Y * 4 + 0.35 * np.sin(X * 2 * np.pi) + 0.16 * np.sin(X * 4 * np.pi + 1)) % 1
+    t.shade(np.where(v < 0.36, -0.27, np.where(v < 0.62, 0.0, 0.16)))
+    t.paint((np.abs(v - 0.64) < 0.03).astype(float), (0.72, 0.60, 0.38), 0.0)
+
+
 # ------------------------------------------------------------------ the pool
 
 # name, function, width and height in meters, roughness
@@ -2014,6 +2288,19 @@ GROUPS = [
         ("F_BOOKS", f_books, 1, .32, .8), ("F_PRODUCTS", f_products, 1, .9, .5), ("F_TUFTED", f_tufted, .8, .8, .6)]),
     # Those of single kinds of buildings: new ones at the end, so that no number changes.
     ("SCHOOL", [("BLOCK_SMOOTH", block_smooth, 2, 2, .45)]),
+    # Apartments: eight for each level (see apartments.gd), three for the outside and five for the inside.
+    ("SHABBY", [
+        ("BRICK_PATCHED", brick_patched, 4.095, 4.05, .95), ("SIDING_BROKEN", siding_broken, 4.4, 4.4, .8), ("CONCRETE_SPALLED", concrete_spalled, 2.8, 2.8, .95),
+        ("WALL_STAINED", wall_stained, 2.8, 2.8, .95), ("WP_PEELING", wp_peeling, 2.4, 2.4, .95), ("CARPET_WORN", carpet_worn, 2.8, 2.8, 1),
+        ("LINO_TORN", lino_torn, 2.7, 2.7, .7), ("VCT_BROKEN", vct_broken, 1.83, 1.83, .6)]),
+    ("ORDINARY", [
+        ("BRICK_SOLDIER", brick_soldier, 1.68, 1.62, .9), ("VINYL_SHAKE", vinyl_shake, 2, 2, .7), ("STONE_VENEER", stone_veneer, 2, 2, .92),
+        ("WAINSCOT", wainscot, 1.6, 1.0, .6), ("CARPET_FLECK", carpet_fleck, 1, 1, 1), ("CARPET_HALL", carpet_hall, 1.5, 1.5, 1),
+        ("PLANK_VINYL", plank_vinyl, 2.4, 2.4, .5), ("LINO_MOSAIC", lino_mosaic, 1.2, 1.2, .45)]),
+    ("FANCY", [
+        ("PANEL_MIX", panel_mix, 2.8, 2.8, .6), ("BRICK_LONG", brick_long, 2.2, 1.98, .8), ("METAL_FINS", metal_fins, 1.6, 1.6, .4),
+        ("SLAT_WALL", slat_wall, 1.3, 1.3, .6), ("WP_BOTANIC", wp_botanic, 1.6, 1.6, .85), ("TILE_MARBLE", tile_marble, 1.8, 1.8, .2),
+        ("OAK_PALE", oak_pale, 2.64, 2.64, .45), ("CARPET_WAVES", carpet_waves, 1.6, 1.6, 1)]),
 ]
 
 
@@ -2021,6 +2308,7 @@ GROUPS = [
 # laid or nailed piece by piece. Always: what only has stains.
 BUSY = {j[0]: 9 for g, js in GROUPS for j in js if g == "MASONRY"}
 BUSY |= dict.fromkeys("FISH_SCALE WOOD_SLATS TILE_HEX TILE_MOSAIC CEMENT_TILE BLOCK_SMOOTH".split(), 9)
+BUSY |= {j[0]: 9 for g, js in GROUPS for j in js if g in ("SHABBY", "ORDINARY", "FANCY")}
 BUSY |= dict.fromkeys("""STUCCO STUCCO_ROUGH STUCCO_CRACKED STUCCO_SWIRL STUCCO_STAINED PEBBLE_DASH AGGREGATE CONCRETE_OLD GALVANIZED ASHLAR
     EPDM TPO GRAVEL ROOF_STAINED CARPET CARPET_LOOP CARPET_BERBER CONCRETE_FLOOR CONCRETE_CRACKED DIRT_FLOOR MARBLE PLASTER_CRACKED
     PAINT ORANGE_PEEL KNOCKDOWN POPCORN CARPET_TILES BITUMEN F_PAINTED F_FABRIC F_PLASTIC F_METAL F_LEATHER F_COUNTER""".split(), -1)
@@ -2032,7 +2320,7 @@ BUSY |= dict.fromkeys(EMBOSSED, 9)
 JOINTS = set("CONCRETE_PANEL TILE_LARGE STUCCO_JOINTS METAL_PANEL MARBLE_SLAB GRANITE RUSTICATED ROOF_COPPER BEADBOARD".split())
 
 # Bricks, stones and shingles differ less from each other than in life: from afar that is only noise.
-LAID = {j[0] for g, js in GROUPS for j in js if g in ("MASONRY", "ROOF")} | {"SHAKES", "SHAKES_STAGGER", "INSULBRICK", "BRICK_FLOOR", "BLOCK_SMOOTH"}
+LAID = {j[0] for g, js in GROUPS for j in js if g in ("MASONRY", "ROOF")} | {"SHAKES", "SHAKES_STAGGER", "INSULBRICK", "BRICK_FLOOR", "BLOCK_SMOOTH", "BRICK_PATCHED", "BRICK_SOLDIER", "BRICK_LONG", "STONE_VENEER"}
 
 
 def draw(job):

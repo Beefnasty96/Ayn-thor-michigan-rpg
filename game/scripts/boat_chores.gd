@@ -187,7 +187,7 @@ func pick(v: Vehicle, what: String) -> bool:
 		"boat":
 			menu.open(t.boat)
 		"board":
-			menu.player.global_position = b.to_global(Vector3(b.s.stand[0], float(b.s.floor) + 0.08, b.s.stand[1]))
+			menu.player.global_position = b.standing(menu.player)
 			menu.player.velocity = Vector3.ZERO
 			b.settle()
 			b.freeze = true

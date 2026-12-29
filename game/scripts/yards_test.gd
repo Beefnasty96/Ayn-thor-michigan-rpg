@@ -18,6 +18,9 @@ var k: Vector2i
 var node: Node3D
 var data: Dictionary
 var homes: Array
+## What hangs on trailers or lies on their roofs.
+const ON_HOMES := [TrailerKit.DISH, TrailerKit.ROOF_TIRE, TrailerKit.VENT, TrailerKit.AWNING, TrailerKit.WIN_AWNING]
+
 var _failed := 0
 
 
@@ -76,7 +79,7 @@ func _count() -> void:
 		var b: PackedFloat32Array = mi.multimesh.buffer
 		for q in range(0, b.size(), 16):
 			var p := Vector2(b[q + 3], b[q + 11])
-			if InteriorBuilder._inside_other(occ, p, -1) and kind != YardKit.FLAG:
+			if InteriorBuilder._inside_other(occ, p, -1) and kind != YardKit.FLAG and not kind in ON_HOMES:
 				bad[kind] = bad.get(kind, 0) + 1
 			elif kind < YardKit.EDGE and kind != YardKit.FLAG and not FrontYards.on_drive(data.yard_keep, p, FrontYards.STOOP) and FrontYards.crowded(data.yard_keep, p, 0.0, FrontYards.THING) and FrontYards.on_drive(data.yard_keep, p):
 				bad[-kind - 1] = bad.get(-kind - 1, 0) + 1

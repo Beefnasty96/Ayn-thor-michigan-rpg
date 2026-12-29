@@ -514,6 +514,7 @@ func _spot(eye: Vector3, to: Vector3) -> Dictionary:
 		why = "Too steep"
 		return {}
 	var car := _car_of(hit)
+	var ship := stash.laid.boat(car) if BoatLoad.is_boat(car) else null
 	if hit.get("moves", false) and car == "":
 		why = "Not on a vehicle"
 		return {}
@@ -532,37 +533,45 @@ func _spot(eye: Vector3, to: Vector3) -> Dictionary:
 		p = again.position
 	if car != "":
 		var up: Vector3 = (stash.laid.frame_of(car) as Transform3D).basis.y
+		if ship != null:
+			var from := p
+			p = _into_the_back(from, Laid.tilt(up, yaw), box, stash.laid.frame_of(car), car)
+			if why == "It doesn't fit in there":
+				# Perhaps the other way round.
+				yaw += PI * 0.5
+				p = _into_the_back(from, Laid.tilt(up, yaw), box, stash.laid.frame_of(car), car)
+			if why != "":
+				return {}
 		return {"at": Transform3D(Laid.tilt(up, yaw), p), "light": "out", "car": car}
 	return _there(Transform3D(Laid.tilt(n if hit.get("ground", false) else Vector3.UP, yaw), p), hit)
 
 
-## The car whose bed or back this is, or "".
+## The car whose bed or back this is, or the boat, or "".
 func _car_of(hit: Dictionary) -> String:
 	return hit.get("car", "")
 
 
 ## Why something can't go into the back of a car at this place, or "".
 func _no_ride(car: String, p: Vector3) -> String:
+	var ship := stash.laid.boat(car) if BoatLoad.is_boat(car) else null
 	var r: Dictionary = stash.cars.records.get(car, {})
 	var frame: Variant = stash.laid.frame_of(car)
-	if r.is_empty() or frame == null:
+	if r.is_empty() and ship == null or frame == null:
 		return "Not on a vehicle"
-	var rooms := _rooms(r.kind)
+	if ship != null and BoatLoad.why_not(ship) != "":
+		return BoatLoad.why_not(ship)
+	var rooms := stash.laid.rooms_in(car)
 	var q: Vector3 = (frame as Transform3D).affine_inverse() * p
 	if not rooms.any(func(b): return (b as AABB).grow(0.04).has_point(q)):
 		return "Not on this part of it"
 	if (frame as Transform3D).basis.y.y < 0.8:
 		return "Too steep"
-	var s := stash.cars.state_of(r)
-	var lb := Laid.room_in(s)
+	var lb := BoatLoad.room_in(ship) if ship != null else Laid.room_in(stash.cars.state_of(r))
 	if lb[0] + Items.weight(item) > lb[1]:
+		if ship != null:
+			return "Too much weight for it: %d of %d lb are on it" % [roundi(lb[0]), int(lb[1])]
 		return "Too much weight for it: %d of %d lb are in there" % [roundi(lb[0]), int(lb[1])]
 	return ""
-
-
-## The places in a kind of car where things can stand.
-static func _rooms(kind: String) -> Array:
-	return [CarCatalog.hold(kind), CarCatalog.loft(kind)].filter(func(b): return (b as AABB).has_volume())
 
 
 ## A piece of furniture on the floor at `hit`: against the wall, up to its neighbors, and with room for it. yaw: as the player looks.
@@ -614,9 +623,10 @@ func _stand(hit: Dictionary, yaw: float, car: String) -> Dictionary:
 			return {}
 		p = again.position
 	# Over the boxes of the wheels, in a truck.
-	for k in (9 if car != "" else 1):
+	var ship := stash.laid.boat(car) if BoatLoad.is_boat(car) else null
+	for k in (9 if car != "" and ship == null else 1):
 		var at := Transform3D(b, p + up * 0.05 * k)
-		why = _in_the_way(at, box, 0.14 if up != Vector3.UP and car == "" or hit.get("ground", false) and car == "" else 0.03)
+		why = _in_the_way(at, box, 0.14 if up != Vector3.UP and car == "" or hit.get("ground", false) and car == "" else 0.03, ship)
 		if why == "":
 			if car != "":
 				return {"at": at, "light": "out", "car": car}
@@ -630,7 +640,7 @@ func _fits(yaw: float, box: AABB, frame: Transform3D, p: Vector3, car: String) -
 	var wide := absf(cos(way)) * box.size.x + absf(sin(way)) * box.size.z
 	var deep := absf(sin(way)) * box.size.x + absf(cos(way)) * box.size.z
 	var q := frame.affine_inverse() * p
-	return _rooms(stash.cars.records[car].kind).any(func(r): return (r as AABB).grow(0.05).has_point(q) and wide <= r.size.x + 0.01 and deep <= r.size.z + 0.01)
+	return stash.laid.rooms_in(car).any(func(r): return (r as AABB).grow(0.05).has_point(q) and wide <= r.size.x + 0.01 and deep <= r.size.z + 0.01)
 
 
 ## The way out of the nearest wall (or side of a truck) around a place, or zero.
@@ -687,18 +697,49 @@ func _into_the_back(p: Vector3, b: Basis, box: AABB, frame: Transform3D, car: St
 	var q := back * p
 	var foot := Transform3D((back.basis * b).orthonormalized(), Vector3.ZERO) * AABB(Vector3(box.position.x, 0, box.position.z), Vector3(box.size.x, 0.05, box.size.z))
 	why = "It doesn't fit in there"
-	for room: AABB in _rooms(stash.cars.records[car].kind):
+	for room: AABB in stash.laid.rooms_in(car):
 		if not room.grow(0.05).has_point(q) or foot.size.x > room.size.x + 0.01 or foot.size.z > room.size.z + 0.01:
 			continue
 		why = ""
 		q.x = clampf(q.x, room.position.x - foot.position.x, maxf(room.end.x - foot.end.x, room.position.x - foot.position.x))
 		q.z = clampf(q.z, room.position.z - foot.position.z, maxf(room.end.z - foot.end.z, room.position.z - foot.position.z))
-		return frame * q
+		return _on_deck(q, foot, box.size.y, frame, car) if BoatLoad.is_boat(car) else frame * q
 	return p
 
 
-## What is where it would stand, or "". low: this much at the bottom doesn't count.
-func _in_the_way(at: Transform3D, box: AABB, low: float) -> String:
+## The same on a boat: not over its side, and down on whatever is there. All of a piece of furniture has to stand on it, a small thing only
+## its middle. q, foot: in the boat's space.
+func _on_deck(q: Vector3, foot: AABB, tall: float, frame: Transform3D, car: String) -> Vector3:
+	var ship := stash.laid.boat(car)
+	var wide := minf(BoatLoad.wide_at(ship, q.z + foot.position.z), BoatLoad.wide_at(ship, q.z + foot.end.z))
+	if foot.size.x > wide * 2.0:
+		why = "It doesn't fit in there"
+		return frame * q
+	q.x = clampf(q.x, -wide - foot.position.x, wide - foot.end.x)
+	var there := _deck_at(q, frame, car)
+	if there.is_empty():
+		why = "There is no floor there"
+		return frame * q
+	q = there[0]
+	if _whole:
+		for x: float in [foot.position.x + 0.04, foot.end.x - 0.04]:
+			for z: float in [foot.position.z + 0.04, foot.end.z - 0.04]:
+				var corner := _deck_at(q + Vector3(x, 0, z), frame, car)
+				if corner.is_empty() or absf((corner[0] as Vector3).y - q.y) > 0.07:
+					why = "There is no room for it there"
+					return frame * q
+	why = BoatLoad.in_the_way(ship, AABB(q + Vector3(foot.position.x, 0.01, foot.position.z), Vector3(foot.size.x, maxf(tall - 0.02, 0.01), foot.size.z)))
+	return frame * q
+
+
+## [what one could stand something on over or under this place on a boat, in its space], or [].
+func _deck_at(q: Vector3, frame: Transform3D, car: String) -> Array:
+	var hit := meet(frame * (q + Vector3.UP * 0.12), frame * (q - Vector3.UP * 0.9))
+	return [] if hit.is_empty() or _car_of(hit) != car or (hit.normal as Vector3).y < 0.64 else [frame.affine_inverse() * (hit.position as Vector3)]
+
+
+## What is where it would stand, or "". low: this much at the bottom doesn't count. ship: the boat it stands on.
+func _in_the_way(at: Transform3D, box: AABB, low: float, ship: Boat = null) -> String:
 	var shape := BoxShape3D.new()
 	low = minf(low, box.size.y * 0.5)
 	shape.size = Vector3(maxf(box.size.x - 0.03, 0.02), maxf(box.size.y - low - 0.01, 0.02), maxf(box.size.z - 0.03, 0.02))
@@ -706,6 +747,8 @@ func _in_the_way(at: Transform3D, box: AABB, low: float) -> String:
 	q.shape = shape
 	q.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, low + shape.size.y * 0.5, 0))
 	q.collision_mask = 1 | FenceKit.OPEN_LAYER | player.collision_layer
+	if ship != null and not BoatCatalog.has_motor(ship.id):
+		q.exclude = [ship.get_rid()]         # solid all through, see BoatLoad
 	var hits := player.get_world_3d().direct_space_state.intersect_shape(q, 8)
 	if hits.is_empty():
 		# Furniture is hollow: something as big as this could stand right inside. (A chair under a table is much smaller.)
@@ -747,6 +790,14 @@ func meet(from: Vector3, to: Vector3) -> Dictionary:
 	var best := {}
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [player.get_rid()])
 	q.hit_back_faces = true              # (the floors of basements are seen from behind)
+	for b: Boat in stash.boats.live.values():
+		if b.global_position.distance_squared_to(from) > 64.0:
+			continue
+		var on := BoatLoad.meets(b, from, to)
+		if not on.is_empty():
+			q.exclude = q.exclude + [b.get_rid()]
+			if best.is_empty() or from.distance_squared_to(on.position) < from.distance_squared_to(best.position):
+				best = on.merged({"moves": true, "car": BoatLoad.sign_of(b)})
 	for _k in 12:
 		var r := player.get_world_3d().direct_space_state.intersect_ray(q)
 		if r.is_empty():
@@ -755,7 +806,8 @@ func meet(from: Vector3, to: Vector3) -> Dictionary:
 		if (c as Node).has_meta("props"):
 			q.exclude = q.exclude + [r.rid]          # looked at below, better
 			continue
-		best = {"position": r.position, "normal": r.normal, "moves": c is Vehicle or c is CharacterBody3D or c is RigidBody3D, "ground": true, "car": Cars.id_of(c)}
+		if best.is_empty() or from.distance_squared_to(r.position) < from.distance_squared_to(best.position):
+			best = {"position": r.position, "normal": r.normal, "moves": c is Vehicle or c is CharacterBody3D or c is RigidBody3D, "ground": true, "car": Laid.ride_of(c)}
 		break
 	var f := world.furniture_at(from, to)
 	if not f.is_empty() and (best.is_empty() or from.distance_squared_to(f.position) < from.distance_squared_to(best.position)):

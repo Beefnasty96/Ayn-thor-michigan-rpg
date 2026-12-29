@@ -29,7 +29,7 @@ const TRADES := [
 	[["patient"], {"pill_bottle": 35}],
 	[["construction", "mechanic", "painter", "miner", "lumberjack", "farm"], {"tape_measure": 16, "screwdriver": 14, "work_gloves": 22, "wrench": 8, "duct_tape": 6, "nails": 6, "pocket_knife": 10, "lighter": 8}],
 	[["hunter"], {"hunting_knife": 12, "skinning_knife": 8, "folding_knife": 10, "deer_call": 18, "hand_warmers": 14, "matches": 12, "compass": 6}],
-	[["fisher"], {"fishing_line": 30, "fillet_knife": 14, "pocket_knife": 12, "jerky": 8}],
+	[["fisher"], {"fishing_line": 30, "fish_hooks": 40, "bobber": 25, "nightcrawlers": 30, "spinner": 18, "jig": 18, "crankbait": 12, "trout_fly": 8, "fillet_knife": 14, "pocket_knife": 12, "jerky": 8}],
 	[["army"], {"kn_combat": 16, "army_compass": 8, "energy_bar": 14, "matches": 8, "glow_stick": 8}],
 	[["ranger", "scout"], {"compass": 20, "bushcraft_knife": 8, "pocket_knife": 14, "whistle": 16, "matches": 12, "energy_bar": 14}],
 	[["food", "chef", "butcher"], {"sauce_packet": 28, "kn_kitchen": 9}],

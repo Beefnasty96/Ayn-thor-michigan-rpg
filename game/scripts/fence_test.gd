@@ -381,6 +381,7 @@ func _tile(k: Vector2i) -> Dictionary:
 	AllMart.uncover(t)
 	GasStations.clear(t)
 	SelfStorage.prepare(t)
+	TrailerParks.prepare(t)
 	McFatface.prepare(t)
 	AllMart.prepare(t)
 	WeedShop.prepare(t)

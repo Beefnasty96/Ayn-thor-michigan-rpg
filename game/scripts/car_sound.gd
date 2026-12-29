@@ -16,6 +16,7 @@ static func get_sound(which: String) -> AudioStreamWAV:
 			"engine10": _made[which] = _engine(10)
 			"starter": _made[which] = _starter()
 			"screech": _made[which] = _screech()
+			"scrabble": _made[which] = _scrabble()
 			"horn": _made[which] = _horn()
 			"crash": _made[which] = _crash()
 			"door": _made[which] = _door()
@@ -90,6 +91,23 @@ static func _screech() -> AudioStreamWAV:
 		for hz: float in [820.0, 1090.0, 1420.0]:
 			v += sin(TAU * (hz * t) + shake * hz * 0.35) * (0.5 + 0.5 * sin(TAU * (hz / 410.0) * floorf(t * 4.0)))
 		mix[k] = v * 0.4 + rng.randf_range(-0.5, 0.5)
+	return _wav(mix, true, 0.6)
+
+
+## Wheels that spin or slide on dirt: a rush with stones in it.
+static func _scrabble() -> AudioStreamWAV:
+	var mix := PackedFloat32Array()
+	mix.resize(RATE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	var low := 0.0
+	var stone := 0.0
+	for k in mix.size():
+		low += (rng.randf_range(-1.0, 1.0) - low) * 0.22
+		stone *= 0.985
+		if rng.randf() < 40.0 / RATE:
+			stone = rng.randf_range(0.4, 1.0)
+		mix[k] = low * (0.8 + 0.2 * sin(TAU * 9.0 * k / RATE)) + stone * rng.randf_range(-0.6, 0.6)
 	return _wav(mix, true, 0.6)
 
 

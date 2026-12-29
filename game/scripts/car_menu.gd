@@ -185,6 +185,9 @@ func open(c: Vehicle, note := "") -> void:
 	var finds: String = c.state.finds() if not inside() and c is Car else ""
 	_finds.text = "Quality parts worth taking:\n" + finds
 	_finds.visible = finds != ""
+	if not inside() and c is Car:
+		_note.text = String(Traction.DRIVES[c.state.drive()].n) + ("\n" + _note.text if _note.text != "" else "")
+		_note.visible = true
 	for l in _list.get_children():
 		_list.remove_child(l)
 		l.queue_free()
@@ -270,7 +273,7 @@ func pick(id: String) -> void:
 		"smash":
 			# With what is in the hands, or else a fist.
 			var swung: bool = player.axe != null and player.axe.out and player.axe.swing("axe_swing")
-			if not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out or player.pickaxe.out):
+			if not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out or player.pickaxe.out or player.rod.out):
 				broke_by_hand.emit()
 			_work(c, "", 0.35, func():
 				for w in s.hurt("win_fl", 500.0):

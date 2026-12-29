@@ -5,7 +5,8 @@ extends Node
 ## Each is {"it": the item, "at": where in its tile, "light": see light_at(), "lit": how bright it is there, "home": key of the building
 ## whose basement it is in} and, while somebody is near, "node".
 ## What lies in the back of a truck or in the bed of a pickup belongs to that car (CarState.load), "car" says which, and "at" is where it is
-## in the car. It rides along on a node of its own that follows the car, whether that is real or only drawn (Cars).
+## in the car. It rides along on a node of its own that follows the car, whether that is real or only drawn (Cars). Boats do the same, see
+## BoatLoad: "car" is then "boat/" and the name of the boat.
 ## Lamps that are on (items with "shines", see Gear) have a light of their own: the nearest LAMPS of them shine.
 ## Whole pieces of furniture (items with "made") lie here, too: those have "props" and "containers", so that they can be searched, and
 ## things taken from them or put on them, like any other furniture. They are something to bump into.
@@ -48,17 +49,61 @@ func _all() -> Array:
 
 
 func load_of(car: String) -> Array:
+	if BoatLoad.is_boat(car):
+		var b := boat(car)
+		return [] if b == null else b.cargo()
 	var r: Dictionary = stash.cars.records.get(car, {})
 	return [] if r.is_empty() or r.state == null else r.state.load
 
 
-## Where a car is in the scene, or null.
+## The boat that goes by this, on the water or on a trailer, or null if nobody is near enough for it to be there.
+func boat(car: String) -> Boat:
+	var name_ := car.trim_prefix(BoatLoad.SIGN)
+	var b: Variant = stash.boats.live.get(name_)
+	if b == null:
+		for t: Trailer in stash.trailers.live.values():
+			if t.boat != null and t.boat.name_id == name_:
+				b = t.boat
+	return b if is_instance_valid(b) and not (b as Node).is_queued_for_deletion() else null
+
+
+## The car or boat somebody bumps into here: what it goes by, or "".
+static func ride_of(collider: Object) -> String:
+	if collider != null and collider.has_meta("ride"):
+		return collider.get_meta("ride")     # furniture that stands on it
+	var b := BoatLoad.boat_of(collider)
+	return Cars.id_of(collider) if b == null else BoatLoad.sign_of(b)
+
+
+## It weighs more or less now.
+func _reloaded(car: String) -> void:
+	if not BoatLoad.is_boat(car):
+		stash.cars.changed(car)
+		return
+	var b := boat(car)
+	if b != null:
+		b.reload()
+
+
+## Where a car or a boat is in the scene, or null.
 func frame_of(car: String) -> Variant:
+	if BoatLoad.is_boat(car):
+		var b := boat(car)
+		return null if b == null or not b.is_inside_tree() else b.global_transform.orthonormalized()
 	var cars := stash.cars
 	if cars.live.has(car) and is_instance_valid(cars.live[car]):
 		return (cars.live[car] as Car).global_transform
 	var r: Dictionary = cars.records.get(car, {})
 	return null if r.is_empty() or r.basis == null else Transform3D(r.basis, world.to_scene(r.w, r.y))
+
+
+## The places in a car or a boat where things can stand, in its space.
+func rooms_in(car: String) -> Array:
+	if BoatLoad.is_boat(car):
+		var ship := boat(car)
+		return [] if ship == null else BoatLoad.rooms(ship.id)
+	var kind: String = stash.cars.records[car].kind
+	return [CarCatalog.hold(kind), CarCatalog.loft(kind)].filter(func(b): return (b as AABB).has_volume())
 
 
 ## Where the foot of something is in the scene.
@@ -82,14 +127,18 @@ func put(it: Dictionary, where: Transform3D, car := "") -> Dictionary:
 		var frame: Variant = frame_of(car)
 		if frame == null:
 			return {}
-		var s := stash.cars.state_of(stash.cars.records[car])
 		var here := {"it": it, "at": (frame as Transform3D).affine_inverse() * where, "car": car}
-		here.merge(_light_in(s.kind))
-		s.load.append(here)
-		s.touched = true
+		if BoatLoad.is_boat(car):
+			here.merge({"light": "out", "lit": 1.0})
+			boat(car).cargo().append(here)
+		else:
+			var s := stash.cars.state_of(stash.cars.records[car])
+			here.merge(_light_in(s.kind))
+			s.load.append(here)
+			s.touched = true
 		_holder(car)
 		_show(Vector2i.ZERO, here)
-		stash.cars.changed(car)
+		_reloaded(car)
 		changed.emit()
 		return here
 	var k := world.tile_of(world.to_world(where.origin))
@@ -119,7 +168,7 @@ func take(r: Dictionary) -> Dictionary:
 	var it := _take(r)
 	if it.has("heat"):
 		it.erase("up")
-		stash.hearths.fold(it, there)
+		stash.hearths.fold(it, there, r.get("car", ""))
 	return it
 
 
@@ -142,7 +191,7 @@ func _take(r: Dictionary) -> Dictionary:
 			if is_same(here[q], r):
 				here.remove_at(q)
 				_hide(r)
-				stash.cars.changed(r.car)
+				_reloaded(r.car)
 				changed.emit()
 				return r.it
 		return {}
@@ -257,6 +306,8 @@ func _furnish(k: Vector2i, r: Dictionary) -> void:
 	r["props"] = props
 	r["containers"] = m.containers
 	if r.has("car"):
+		for b: Node in node.find_children("*", "StaticBody3D", false, false):
+			b.set_meta("ride", r.car)
 		_loosen(r.car)
 
 
@@ -387,6 +438,9 @@ func _follow(car: String) -> void:
 
 ## A car must not bump into its own load, and the load is only in the way of others while the car stands.
 func _loosen(car: String) -> void:
+	if BoatLoad.is_boat(car):
+		_loosen_on(boat(car))
+		return
 	var c: Car = stash.cars.live.get(car)
 	var stands: bool = c == null or not is_instance_valid(c) or (c.rider == null and c.linear_velocity.length() < 0.3)
 	if c != null and is_instance_valid(c):
@@ -401,7 +455,40 @@ func _loosen(car: String) -> void:
 				c.load_bodies.append(b.get_rid())
 
 
-## The loads of the cars around come and go with the player.
+## The same for a boat, which may be on a trailer behind a car.
+func _loosen_on(b: Boat) -> void:
+	if b == null:
+		return
+	var under: Array[Vehicle] = [b]
+	var t: Trailer = (b as MotorBoat).trailer as Trailer if b is MotorBoat else null
+	if t != null:
+		under.append(t)
+		if t.tug != null:
+			under.append(t.tug)
+	var stands := b.rider == null and b.hauler == null and (b.linear_velocity.length() < 0.3 if t == null else t.freeze and not t.busy())
+	if t != null:
+		t.load_bodies.clear()
+	for r: Dictionary in b.cargo():
+		if not r.has("node") or not is_instance_valid(r.node) or not r.it.has("made"):
+			continue
+		for body: StaticBody3D in (r.node as Node).find_children("*", "StaticBody3D", false, false):
+			body.collision_layer = 1 if stands else 0
+			for v: Vehicle in under:
+				v.add_collision_exception_with(body)
+			if t != null:
+				t.load_bodies.append(body.get_rid())
+
+
+## Boats around with something on them: [what they go by, ...]
+func _ships() -> Array:
+	var all: Array = stash.boats.live.values()
+	for t: Trailer in stash.trailers.live.values():
+		if t.boat != null:
+			all.append(t.boat)
+	return all.filter(func(b): return not b.cargo().is_empty() and b.global_position.distance_to(player.global_position) < NEAR).map(func(b): return BoatLoad.sign_of(b))
+
+
+## The loads of the cars and boats around come and go with the player.
 func _loads(made: int) -> void:
 	var cars := stash.cars
 	for id: String in riding.keys():
@@ -413,17 +500,18 @@ func _loads(made: int) -> void:
 	for r: Dictionary in cars.around(world.to_world(player.global_position), NEAR):
 		if r.state != null and not (r.state as CarState).load.is_empty() and not riding.has(r.id):
 			ids.append(r.id)
+	for id: String in _ships():
+		if not riding.has(id):
+			ids.append(id)
 	for id: String in ids:
-		if not cars.records.has(id):
-			continue
-		var s: CarState = cars.records[id].state
-		if s == null or s.load.is_empty():
+		var load := load_of(id)
+		if load.is_empty():
 			continue
 		var frame: Variant = frame_of(id)
 		var far: float = INF if frame == null else (frame as Transform3D).origin.distance_to(player.global_position)
 		if far > NEAR * 1.2:
 			if riding.has(id):
-				for r: Dictionary in s.load:
+				for r: Dictionary in load:
 					_hide(r)
 				(riding[id] as Node).queue_free()
 				riding.erase(id)
@@ -431,7 +519,7 @@ func _loads(made: int) -> void:
 		if far > NEAR and not riding.has(id):
 			continue
 		_holder(id)
-		for r: Dictionary in s.load:
+		for r: Dictionary in load:
 			if made < 4 and not (r.has("node") and is_instance_valid(r.node)):
 				r["car"] = id
 				_show(Vector2i.ZERO, r)
@@ -443,7 +531,7 @@ func _loads(made: int) -> void:
 func heavier(it: Dictionary) -> void:
 	for id: String in riding:
 		if load_of(id).any(func(r): return is_same(r.it, it)):
-			stash.cars.changed(id)
+			_reloaded(id)
 			return
 
 
@@ -543,16 +631,18 @@ func drop(it: Dictionary, feet: Vector3, yaw := 0.0) -> bool:
 				continue
 			var down := PhysicsRayQueryParameters3D.create(to + Vector3.UP * 0.5, to + Vector3.DOWN * 1.2, 1, [player.get_rid()])
 			var g := space.intersect_ray(down)
-			if g.is_empty() or (g.normal as Vector3).y < 0.7 or g.collider is Vehicle or Cars.id_of(g.collider) != "":
+			# On a boat it stays on board.
+			var ship := "" if g.is_empty() else ride_of(g.collider)
+			if g.is_empty() or (g.normal as Vector3).y < 0.7 or not BoatLoad.is_boat(ship) and (g.collider is Vehicle or ship != ""):
 				continue
-			var p: Vector3 = on_ground(g.position) if light_at(g.position).light == "out" else g.position
+			var p: Vector3 = on_ground(g.position) if ship == "" and light_at(g.position).light == "out" else g.position
 			var free := there.all(func(o): return Vector2(o[1].origin.x - p.x, o[1].origin.z - p.z).length() > half * 0.8 + maxf(ItemLooks.of(o[0].it).box.size.x, ItemLooks.of(o[0].it).box.size.z) * 0.4 or absf(o[1].origin.y - p.y) > 0.5)
 			var where := Transform3D(tilt(g.normal, a + PI), p)
 			if spare.is_empty():
-				spare["at"] = where
+				spare = {"at": where, "car": ship}
 			if free:
-				return not put(it, where).is_empty()
-	return not put(it, spare.get("at", Transform3D(Basis(Vector3.UP, yaw), feet))).is_empty()
+				return not put(it, where, ship).is_empty()
+	return not put(it, spare.get("at", Transform3D(Basis(Vector3.UP, yaw), feet)), spare.get("car", "")).is_empty()
 
 
 ## The ground is drawn a little differently from what one collides with.

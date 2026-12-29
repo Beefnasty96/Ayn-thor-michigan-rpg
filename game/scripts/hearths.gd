@@ -18,6 +18,7 @@ const HEARD := 14.0                  ## so close somebody is told what happens i
 const ITEMS := {"coalman_stove": "coalman", "jet_stove": "jet", "campfire": "fire"}
 const RINGS := ["ring", "ring_fresh", "campfire"]
 const NAMES := {"gen_small": "Small generator", "gen_mid": "Generator", "gen_big": "Big generator", "bk_generator": "Bunker generator"}
+const TANK := 0.16                   ## half as wide as a big tank of gas
 const POISON := 100.0                ## seconds beside a generator in a house until it gets dangerous
 
 var world: WorldStreamer
@@ -369,8 +370,8 @@ func burner_at(p: Vector3, pot: Dictionary) -> Array:
 	return []
 
 
-## Somebody takes a camp stove up: it goes out, what stands on it stays here.
-func fold(it: Dictionary, there: Transform3D) -> void:
+## Somebody takes a camp stove up: it goes out, what stands on it stays here. car: it stood in this one, or on this boat.
+func fold(it: Dictionary, there: Transform3D, car := "") -> void:
 	var s: Dictionary = it.heat
 	for q in s.on.size():
 		s.on[q] = false
@@ -379,11 +380,16 @@ func fold(it: Dictionary, there: Transform3D) -> void:
 			continue
 		s.pots[q] = {}
 		pot.erase("heats")
-		stash.laid.put(pot, there * Transform3D(Basis.IDENTITY, Vector3(spots(s)[q].x, 0.0, 0.0)))
+		_leave(pot, there * Transform3D(Basis.IDENTITY, Vector3(spots(s)[q].x, 0.0, 0.0)), car)
 	if not (s.get("tank", {}) as Dictionary).is_empty() and s.tank.id == "propane_tank":
 		var tank: Dictionary = s.tank
 		s.tank = {}
-		stash.laid.put(tank, _beside(there))
+		_leave(tank, _beside(there, car), car)
+
+
+func _leave(it: Dictionary, where: Transform3D, car: String) -> void:
+	if stash.laid.put(it, where, car).is_empty():
+		stash.laid.drop(it, player.global_position, player.rotation.y)
 
 
 ## A piece of furniture is taken up: it is off now, and called something else ("" for a piece nobody moved before: `was`).
@@ -818,7 +824,7 @@ func _draw(h: Dictionary) -> Dictionary:
 			if flame != "coil":
 				out.flames.append(f)
 	if s.has("tank") and not (s.tank as Dictionary).is_empty() and s.tank.id == "propane_tank":
-		var beside: Transform3D = (h.at as Transform3D).affine_inverse() * _beside(h.at)
+		var beside: Transform3D = (h.at as Transform3D).affine_inverse() * _beside(h.at, h.r.get("car", ""))
 		_model(node, ItemLooks.of(s.tank), beside, h.light)
 		var top := beside.origin + Vector3(0, 0.40, 0)
 		var hose := FurnitureKit.new()
@@ -856,13 +862,48 @@ func _draw(h: Dictionary) -> Dictionary:
 	return out
 
 
-## Where the big tank of a camp stove stands: beside it, on whatever is there.
-func _beside(stove: Transform3D) -> Transform3D:
+## Where the big tank of a camp stove stands: beside it, on whatever is there. car: what the stove rides in or on; the tank does, too.
+func _beside(stove: Transform3D, car := "") -> Transform3D:
+	var frame: Variant = stash.laid.frame_of(car) if car != "" else null
+	if frame != null:
+		return _beside_in(stove, car, frame)
 	var p := stove * Vector3(0.50, 0.0, 0.02)
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.25, p + Vector3.DOWN * 1.6, 1, [player.get_rid()])
 	q.hit_back_faces = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return Transform3D(stove.basis, hit.position if not hit.is_empty() else p)
+
+
+## The same in a car or on a boat: on the first side of the stove where there is floor.
+func _beside_in(stove: Transform3D, car: String, frame: Transform3D) -> Transform3D:
+	var back := frame.affine_inverse()
+	var ship := stash.laid.boat(car) if BoatLoad.is_boat(car) else null
+	var rooms := stash.laid.rooms_in(car)
+	var space := get_world_3d().direct_space_state
+	var up := frame.basis.y.normalized()
+	for side: Vector3 in [Vector3(0.50, 0.0, 0.02), Vector3(-0.50, 0.0, 0.02), Vector3(0.0, 0.0, -0.42), Vector3(0.0, 0.0, 0.45)]:
+		var p := stove * side
+		var hit := {} if ship == null else BoatLoad.meets(ship, p + up * 0.25, p - up * 1.2)
+		if hit.is_empty():
+			var q := PhysicsRayQueryParameters3D.create(p + up * 0.25, p - up * 1.2, 1, [player.get_rid()])
+			hit = space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		var foot := back * (hit.position as Vector3)
+		if not rooms.any(func(b): return AABB(b.position + Vector3(TANK, -0.05, TANK), b.size - Vector3(TANK, -0.025, TANK) * 2.0).has_point(foot)):
+			continue
+		if ship != null and BoatLoad.in_the_way(ship, AABB(foot + Vector3(-TANK, 0.03, -TANK), Vector3(TANK * 2.0, 0.42, TANK * 2.0))) != "":
+			continue
+		return Transform3D(stove.basis, hit.position)
+	# Nowhere: as far to the side as there is room.
+	var at := back * (stove * Vector3(0.50, 0.0, 0.02))
+	var here := back * stove.origin
+	for b: AABB in rooms:
+		if b.grow(0.1).has_point(here):
+			at.x = clampf(at.x, minf(b.position.x + TANK, b.get_center().x), maxf(b.end.x - TANK, b.get_center().x))
+			at.z = clampf(at.z, minf(b.position.z + TANK, b.get_center().z), maxf(b.end.z - TANK, b.get_center().z))
+			break
+	return Transform3D(stove.basis, frame * at)
 
 
 static func _model(node: Node3D, look_: Dictionary, at: Transform3D, light: String) -> void:

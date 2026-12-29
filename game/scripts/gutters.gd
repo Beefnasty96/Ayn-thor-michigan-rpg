@@ -21,6 +21,8 @@ static func add(parts: TrimKit.Parts, t: Dictionary, plans: Array, looks: Array,
 		if look.is_empty():
 			continue
 		var b: Dictionary = buildings[bi]
+		if TrailerParks.is_bowed(b) or b.has("mh") and int(b.mh.seed) % 3 != 0:
+			continue
 		var rnd := YardFences._hash(t, occ.rings[bi][0], 31)
 		if not (look.kind in KINDS and (look.kind == "house" or b.has("g"))) \
 				and not (look.kind == "garage" and b.has("g") and YardFences._share(rnd, 0) < GARAGES):

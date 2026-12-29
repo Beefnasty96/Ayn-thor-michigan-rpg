@@ -638,7 +638,8 @@ func _attach(res: Dictionary, spread := false) -> void:
 			var m := _add_mesh(node, part[0], WorldAssets.mcfatface_material(), chain + "_part")
 			if m != null:
 				m.visibility_range_end = part[1]
-				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if part.size() < 3 or not part[2]:
+					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for l: Dictionary in parts.get("labels", []):
 			node.add_child(_letters(l))
 	if spread and Time.get_ticks_usec() > until:

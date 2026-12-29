@@ -13,6 +13,7 @@ const KILLS := 9.0                   ## m/s: a zombie hit faster than this dies,
 const BREAKS := 3.6                  ## and this breaks its legs
 const STEEP := 0.34                  ## how steep a ramp is on level ground, radians
 const STAIRS := 0.66                 ## steps to a door at the side
+const CATCHES := 4.0                 ## how well a skid is caught, see _assist()
 const RAMP := 0.90                   ## and how wide
 
 signal said(what: String)
@@ -49,6 +50,9 @@ var _hit := {}                       ## zombie -> seconds until it can be hit ag
 var _turned := 0.0
 var _r := 0.3
 var _limp := 0.0
+var _dirt_wait := 0.0
+var _stuck_for := 0.0                ## seconds with spinning wheels and going nowhere
+var _told := 0.0
 var _tuned := 0.0                    ## seconds since its numbers were made to fit the wear
 var _doors := {}                     ## what stands open: name -> {"nodes": [[node, how far it turns], ...], "at", "to", "axis", "roll"}
 var roomy := false                   ## one can walk into its back
@@ -86,17 +90,18 @@ func make(s: CarState, manager: Cars) -> void:
 	max_steer = deg_to_rad(33 if long < 7.0 else 42)       # or a long truck would never get around a corner
 	top_speed = float(i.top) * CarCatalog.MPH
 	power = float(i.hp) * CarCatalog.HP * 0.82
-	grip_dirt = 0.46 + 0.34 * float(i.rough)
 	chase = Vector3(0, high * 0.80 + 0.25, long * 0.95 + 2.3)
 	var hips := CarMaker.seat_of(s.kind, 0)
 	seat = Vector3(hips.x, 0.0, hips.z)
 	eye = Vector3(hips.x, minf(hips.y + 0.66, float(sh.get("head", high)) - 0.17), hips.z - 0.06)
-	center_of_mass = Vector3(0, lerpf(_r, float(sh.cowl), 0.36), 0)
+	drive = s.drive()
+	main_axle = 1 if "r" in CarCatalog.drives(s.kind) else 0
+	bias = Traction.LIMITED if i["class"] == CarCatalog.SPORT and drive != "f" or sh.form in ["pickup", "truck"] or s.kind in CarCatalog.FLEET else Traction.OPEN
 	for k in 4:
 		var w := Wheel.new()
 		w.radius = _r
 		w.steers = k < 2
-		w.driven = i.driven == "4" or (i.driven == "f") == (k < 2)
+		w.driven = drive in ["a", "4"] or (drive == "f") == (k < 2)
 		wheels.append(w)
 	refresh()
 
@@ -120,7 +125,12 @@ func _tune() -> void:
 	var g := 9.8 * gravity_scale
 	var front := float(sh.axle) - long * 0.5
 	var rear := front + float(sh.base)
-	var share := clampf((rear - center_of_mass.z) / float(sh.base), 0.3, 0.7)
+	# Where its weight is: what stands in the bed or lies in the trunk presses on the rear wheels.
+	var far := lerpf(rear, front, CarCatalog.front(state.kind)) * float(i.mass)
+	var back := rear if hold.size.x <= 0.0 else hold.get_center().z
+	far += back * (mass - float(i.mass))
+	var share := clampf((rear - far / mass) / float(sh.base), 0.26, 0.70)
+	center_of_mass = Vector3(0, lerpf(_r, float(sh.cowl), 0.36), lerpf(rear, front, share))
 	for k in 4:
 		var wh := wheels[k]
 		var name_: String = CarState.WHEELS[k]
@@ -137,6 +147,8 @@ func _tune() -> void:
 		wh.mount = Vector3((-1.0 if k % 2 == 0 else 1.0) * CarMaker.track_of(state.kind, k > 1), _r + travel - sag, front if k < 2 else rear)
 		if wh.drop == 0.0:
 			wh.drop = travel - sag
+		if wh.under != "":
+			_set_ground(wh)                      # another tire, or less of it
 
 
 func _ready() -> void:
@@ -623,12 +635,24 @@ func _drive(delta: float) -> void:
 	if on_ground > 0:
 		var v := linear_velocity.slide(global_basis.y)
 		var drag := 0.0
-		if not on_road:
-			drag += lerpf(1.9, 0.35, clampf(float(state.info().rough), 0.0, 1.0)) * clampf(v.length() / 9.0, 0.0, 1.0)
 		for k in 4:
 			if wheels[k].radius < _r - 0.001:
 				drag += 0.55                         # on the rim
 		apply_central_force(-v.normalized() * drag * mass)
+	_kick_up(delta)
+
+
+func _look_under(wh: Wheel, _s: Array, top: Vector3, body: Object) -> void:
+	_feel_ground(wh, top, body)
+
+
+func _grip(wh: Wheel) -> float:
+	var out := state.grip(CarState.WHEELS[wheels.find(wh)], wh.under)
+	return out * 0.8 if water_depth > 0.05 and wh.firm else out       # (a wet boat ramp)
+
+
+func _rough() -> float:
+	return state.info().rough
 
 
 ## Backing up with a trailer: the stick says where its tail goes, and the car steers so that it does.
@@ -645,6 +669,13 @@ func _assist(delta: float) -> void:
 	apply_torque(-b.z * angular_velocity.dot(b.z) * mass * 0.7)
 	if on_ground == 0:
 		apply_torque(-angular_velocity * mass * 0.5)
+	elif rider != null and absf(speed) > 2.0:
+		# Whoever drives feels the tail step out and catches some of it: it doesn't turn much faster than it is steered.
+		var turn := angular_velocity.dot(b.y)
+		var asked := speed * tan(_steer) / wheelbase
+		var free := 0.02 + 0.12 * absf(steer_input)
+		var wild := turn - clampf(turn, minf(asked, 0.0) - free, maxf(asked, 0.0) + free)
+		apply_torque(-b.y * wild * mass * wheelbase * CATCHES)
 	_get_up(delta)
 
 
@@ -698,7 +729,8 @@ func _wear(delta: float) -> void:
 	var meters := absf(speed) * delta
 	for k in 4:
 		var w: String = CarState.WHEELS[k]
-		if state.wear("tire_" + w, meters * (float(CarState.WEAR_ROLL.tire) + CarState.WEAR_SLIDE * wheels[k].slip * float(on_road))):
+		var slid := absf(wheels[k].over) * delta if wheels[k].over != 0.0 else meters * wheels[k].slip
+		if state.wear("tire_" + w, meters * float(CarState.WEAR_ROLL.tire) + CarState.WEAR_SLIDE * slid * (1.0 if wheels[k].firm else 0.12)):
 			_flat()
 		if brake > 0.05 and speed > 0.8:
 			state.wear("brake_" + w, meters * CarState.WEAR_BRAKE * brake)
@@ -722,7 +754,7 @@ func _hum(delta: float) -> void:
 	if _motor == null:
 		return
 	if running:
-		var v := absf(speed)
+		var v := absf(speed) + spinning * 0.6
 		var spin := v / (TAU * _r) * 60.0
 		var ratios := [12.5, 7.4, 4.9, 3.5, 2.8] if top_speed > 40.0 else [15.0, 9.0, 6.0, 4.4, 3.6]
 		if spin * float(ratios[gear - 1]) > 2500.0 + 2300.0 * gas and gear < 5:
@@ -740,10 +772,15 @@ func _hum(delta: float) -> void:
 		if not _motor.playing:
 			_motor.play()
 	var slip := 0.0
-	if on_road and absf(speed) > 3.0 or (on_ground > 0 and gas > 0.8 and on_road):
-		for wh in wheels:
-			slip = maxf(slip, wh.slip)
-	_tires.volume_db = lerpf(_tires.volume_db, -12.0 if slip > 0.12 else -60.0, 1.0 - exp(-delta * 12.0))
+	var firm := true
+	for wh in wheels:
+		if wh.grounded and wh.slip > slip and (absf(speed) > 3.0 or absf(wh.over) > 1.0):
+			slip = wh.slip
+			firm = wh.firm
+	_tires.volume_db = lerpf(_tires.volume_db, (-12.0 if firm else -15.0) if slip > 0.12 else -60.0, 1.0 - exp(-delta * 12.0))
+	var sound := CarSound.get_sound("screech" if firm else "scrabble")
+	if slip > 0.12 and _tires.stream != sound:
+		_tires.stream = sound
 	if slip > 0.12 and not _tires.playing:
 		_tires.play(randf())
 	elif _tires.volume_db < -50.0 and _tires.playing:
@@ -796,16 +833,36 @@ func take_blow(dv: Vector3) -> void:
 	banged.emit(hard)
 
 
-## Parking lots count as roads.
-func _is_firm(s: Array, p: Vector3) -> bool:
-	if s[2]:
-		return true
-	var w := streamer.to_world(p)
-	var k := streamer.tile_of(w)
-	var t: Dictionary = streamer._loaded[k].data
-	var m: int = t.m
-	var g: int = (t.layers as PackedByteArray)[clampi(int(((k.y + 1) - w.y / 1000.0) * m), 0, m - 1) * m + clampi(int((w.x / 1000.0 - k.x) * m), 0, m - 1)] & 63
-	return g == GroundLayers.ASPHALT or g == GroundLayers.PAVING
+## Wheels that spin throw up what they stand on, and whoever sits there and gets nowhere is told why.
+func _kick_up(delta: float) -> void:
+	_dirt_wait -= delta
+	var worst: Wheel = null
+	for wh in wheels:
+		if wh.grounded and wh.driven and absf(wh.over) > 2.0 and (worst == null or absf(wh.over) > absf(worst.over)):
+			worst = wh
+	if worst != null and _dirt_wait <= 0.0 and bullets != null:
+		_dirt_wait = 0.11
+		var back := global_basis.z * signf(worst.over)
+		bullets.puff(worst.at + Vector3.UP * 0.06, (back + Vector3.UP * (0.5 if worst.firm else 0.8)).normalized(), Traction.COLORS[Traction.kind(worst.under)] if worst.under != "sand" else Traction.SAND,
+			5 if worst.firm else 9, 1.5 + absf(worst.over) * (0.10 if worst.firm else 0.45))
+	_stuck_for = _stuck_for + delta if worst != null and rider != null and absf(speed) < 0.8 and gas + brake > 0.4 else 0.0
+	_told -= delta
+	if _stuck_for > 1.6 and _told < 0.0:
+		_told = 15.0
+		said.emit(stuck_says(worst))
+
+
+## Why it doesn't move.
+func stuck_says(wh: Wheel) -> String:
+	var name_: String = "tire_" + String(CarState.WHEELS[wheels.find(wh)])
+	var out := "The %s spin%s." % [{"f": "front wheels", "r": "rear wheels"}.get(drive, "wheels"), "" if wh.firm else " in the " + String(Traction.CALLED.get(wh.under, wh.under))]
+	if not state.has(name_):
+		return out + " There is no tire on one of them."
+	if state.good(name_) <= 0.0:
+		return out + " One tire is flat."
+	if state.good(name_) < 25.0:
+		return out + " The tires are nearly bald."
+	return out + (" Try less gas." if drive in ["a", "4"] else " Try less gas, or back out.")
 
 
 func _run_over(delta: float) -> void:

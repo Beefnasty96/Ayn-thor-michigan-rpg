@@ -146,7 +146,10 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | Zoom of a scope, while aiming | D-pad up / down | G / H |
 | Shove a zombie away; stomp on one that lies in front of you | L1 (RT too with empty hands) | Q (left click) |
 | See the zombies' bones and what is damaged | hold D-pad left | X |
-| Each gun you carry / fire axe / shovel / pry bar / pickaxe / empty hands | D-pad right | 1 |
+| Each gun you carry / fire axe / shovel / pry bar / pickaxe / fishing rod / empty hands | D-pad right | 1 |
+| Fishing: cast (hold for farther), set the hook, reel, keep the fish | RT | left mouse |
+| Fishing: give line, bring the hook in without a fish | LT | right mouse |
+| Fishing: other bait or lure, let the fish go | B | R |
 | Flashlight on / off (on foot; the light on a gun in your hands, if it has one) | R1 | L |
 | With the shovel: dig / put the dirt back | RT / LT | left / right mouse button |
 | Climb out of a hole you dug | A at its side | Space |
@@ -219,8 +222,8 @@ Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=
 
 ## Vehicles
 
-`vehicle.gd` holds the physics every vehicle shares: four sprung wheels, tyre grip that differs on
-road and dirt, mounting, floating in deep water, and parking (an empty vehicle stops simulating).
+`vehicle.gd` holds the physics every vehicle shares: four sprung wheels, tires that hold as well as the ground
+under each of them allows ([more on that](#drivetrains-and-traction)), mounting, floating in deep water, and parking (an empty vehicle stops simulating).
 `atv.gd` adds the sport quad's numbers, model, rider and engine sound, all made from code
 (`mesh_kit.gd`, `engine_sound.gd`), so a new vehicle is one more file like it. Roads have no
 collision, so wheels get the height of roads, sidewalks and bridge decks from `ride_surface.gd`.
@@ -307,6 +310,23 @@ engines pull harder, tires grip, brakes bite, mufflers are quieter and zombies h
 hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one quality part.
 Parts wear with use: tires and suspension by the mile and faster off the road, brakes by braking, engines by running.
 
+<a id="drivetrains-and-traction"></a>
+**Drivetrains and traction** (`traction.gd`). Every kind of car is front, rear, all or four wheel drive like the real one it is
+modeled on. Pickups and SUVs that were sold both ways come both ways, and the menu beside a car says which one this is.
+
+* **Each wheel for itself.** A wheel holds as well as the ground under it, its tire and the weight on it allow: a car with two wheels on
+  the grass pulls to one side, and a load in the bed helps a rear-wheel drive pickup get going. Too much gas spins the driven wheels,
+  and spinning wheels hold less and wear the tires. With an ordinary differential the wheel that slips decides how much the other
+  one can do. Trucks and sports cars have limited-slip ones.
+* **What it feels like.** Front-wheel drive runs wide with too much gas in a turn, rear-wheel drive swings its tail out, and four-wheel drive
+  gets through mud and up hills where the others dig in. Soft ground also slows a car down.
+* **24 kinds of ground**, the same ones that footsteps know: asphalt holds best, then gravel and dirt, grass, sand, and mud last.
+* **Tires.** Road, all-terrain (trucks and SUVs), summer (sports cars) and knobby (the ATV) tires each have their ground. Cheap ones hold less
+  and premium ones more. Below 60 % tread they get worse, a little on pavement, a lot in mud. A flat holds worse still.
+* **On the dash:** the four tires colored by their grip, the driven ones outlined, marks beside those that slip, and the name of the ground.
+
+![A rear-wheel drive car with one side on the grass, its rear wheels spinning](docs/screenshots/cars/traction.jpg)
+
 **From one car into another.** Walk up to a car and its menu names the quality parts worth taking. Take one off, stand at
 your own car, and *Swap it* puts it in and hands you the old one in one go. If you have several that fit, the best one
 comes first and L1 / R1 go through the others. The engine's quality counts as well, but engines stay in their cars.
@@ -336,7 +356,7 @@ of the real ones.
   Most have cargo: parcels, groceries, bread, tools, or half a household.
 
 **Code.** `car_catalog.gd` (all numbers of the kinds), `car_maker.gd` (models), `car_state.gd` (parts, fuel, damage, the rules
-of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `cars.gd` (all cars around the player: far ones are only
+of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `traction.gd` (grip of tires and grounds, differentials), `cars.gd` (all cars around the player: far ones are only
 drawn, many at once), `car_spots.gd` (where they stand, made with the tiles), `gas_stations.gd` and `gas_pumps.gd`,
 `car_menu.gd` and `car_window.gd` (menus), `items.gd`, `carry.gd`, `stash.gd` and `car_loot.gd` (things to carry and where
 they lie). A new kind is one more entry in the catalog.
@@ -346,7 +366,7 @@ Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --pa
 (mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=parts` (the three qualities, wear, swapping between
 cars, saving), `--tools=rules` and `--tools=1` (`tool_test.gd`: what tools do, where they lie, slim jim, flat tires, jump starts), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
 (zombies at a truck, shut and open), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
-bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
+bullets, tipping over), `--cars=grip [--what=rules|drives|tires|turn|hill] [--kinds=less_10,impaler]` (each drivetrain and tire on each ground), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
 `godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots
 (none in a building, on a street or its sidewalk, or over another) and the cars (none parked on the pavement of a street, no
 two in each other) and lists where cars have crashed.
@@ -399,6 +419,24 @@ Automated checks: `godot --headless --fixed-fps 60 --path game -- --boats=1 [--a
 
 Automated checks: `godot --headless --fixed-fps 60 --path game -- --radius=1 --far=0 --at=-85.5935,44.7755 --boats=motor` (drives all 8), `--boats=motorcare` (engine, wear, leaks, repairs, running
 aground), `--boats=motortow [--which=ramp]`, `--boats=motorkept` (saving), `--boats=motorscan --at=-83.48,42.538` (what stands where); pictures `--boats=motorviews --what=pontoon,dock,house,tow,window`. See `motor_test.gd`.
+
+## Fishing
+
+* **156 real fish of Michigan** (`fish_list.gd`), from the emerald shiner to the lake sturgeon, each with its own look, usual length, state record, and the waters, depths and baits it
+  likes. Lake Superior, Lake Michigan, Lake Huron, Lake Erie, Lake St. Clair, inland lakes, ponds, rivers and streams all have others; so do the north, the south and the Upper Peninsula. A **few more nobody believes in**: about one bite in 300 where one of them lives.
+* **No two are alike**: length and weight are drawn for each fish and fit together as in real life. **Stars** go by length: one below the middle of what is usual
+  for its kind, two above it, three for a trophy beyond it (about 9 in 100). The card shows the state record and your own best.
+* **How**: D-pad right takes the best rod you carry, also in a boat. Hold RT and let go to cast. Worms, minnows, crickets, bread and the like lie still until something bites; lures have to
+  be reeled in, jigs and rubber worms by jerks. When it bites, RT sets the hook. Then reel with RT, but not while it runs, or the line snaps and takes the hook or lure with it; LT gives line. RT keeps the fish, B lets it go. LT brings the hook back.
+* **Rods** (6): cane pole, kids' rod, spinning rod, baitcasting rod, fly rod, trolling rod. They differ in how far they cast and how much their line holds; braided line holds 60 % more. R3 on a spool of line fills a rod whose line has snapped too often.
+  **Tackle**: hooks, sinkers (deep water), bobber (more time to react), seven lures, landing net. **Four tackle boxes** hold it all, and what lies in them is used from there.
+* You start with a cane pole and a small tray with hooks, a bobber and worms. The rest is in garages, sheds, tents, campers, trunks, boats, sporting goods shelves and on dead anglers; gas stations sell worms, and digging in grass turns some up.
+* **Eating**: fish are raw food that spoils in five hours. A knife cuts bigger ones into fillets; fried or baked they are safe. Fish up to 6 inches are bait. The skill **Fishing** casts farther, holds more and finds bigger ones.
+
+Code: `fish.gd` (who lives where, sizes), `tackle.gd` (things), `player_rod.gd` (cast, bite, fight), `fishing_hud.gd`, `fish_model.gd` and `tackle_models.gd` (models). A new fish is one line in `fish_list.gd`.
+
+**Check:** `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0 --fish=rules`; `-- --radius=1 --far=0 --fish=1 --at=-85.5935,44.7755` (fishes from the shore and from a boat).
+Pictures: `--fish=sheet` or `--radius=1 --fish=views --at=-85.5935,44.7755` with `--shot=out.png`, without `--headless`.
 
 ## People and zombies
 
@@ -1557,7 +1595,7 @@ Survivors get bored and sad, and reading, cooking and a few other things help.
   it slows the hands (bandaging, reloading, digging, eating), later the arms get weaker and breath comes back more slowly. It never kills.
 * Both have a sign at the top right and a bar on the page Health. Everybody new starts fresh.
 * **What helps:** reading; cooking a dish (another one does more than the same again); hot meals and sweets; a fight, against boredom; a night's sleep, a little.
-* **570 titles** (`tools/books/*.txt`): 125 hardcovers, 123 paperbacks, 36 picture books, 40 magazines, 139 issues of 32 comic series, 63 old newspapers and 44 skill books, each with a cover and
+* **574 titles** (`tools/books/*.txt`): 125 hardcovers, 123 paperbacks, 36 picture books, 40 magazines, 139 issues of 32 comic series, 63 old newspapers and 48 skill books, each with a cover and
   a line about it, and numbers of its own. The lists show them: "Boredom -35, sadness -18". Some are dull, and tearjerkers make you sadder.
 * **Reading** (`book_reader.gd`). R3 (F) on a book in the lists. The world goes on, and who is hurt drops the book. A comic takes a minute and a half, a novel
   five to ten minutes. The effect comes page by page, and the page is remembered. A second time gives 40 %, after that 15 %.
@@ -1969,6 +2007,34 @@ of the state like the hospitals, their grades and number of students, team, colo
 - Tests as for the hospitals with `--school=` in place of `--hospital=`: `scan`, `walk`, `views`, `outside` (see `school_test.gd`).
   `--every=100` takes every hundredth school only.
 
+## Apartment buildings
+![A shabby building](docs/screenshots/apartments/shabby.jpg)
+![An ordinary building](docs/screenshots/apartments/normal.jpg)
+![A higher end building](docs/screenshots/apartments/fancy.jpg)
+![Inside, the three levels](docs/screenshots/apartments/inside.jpg)
+
+All 47,477 apartment buildings of the map, in 17,223 complexes, come in three levels: 14,132 are shabby, 21,342 ordinary
+and 12,003 higher end. A complex has one level, one look and one name.
+
+- **Which is which** is a guess from the neighborhood (census rents, home values, incomes, year built), the building's height and some luck, so
+  that no part of town is all of one kind. No real place is judged by name: all of them get invented names (Rust Manor, Maple Adjacent
+  Pines, The Trust Fund Lofts).
+- **Shabby**: peeling and patched brick, siding with holes, crumbling concrete, air conditioners in windows, boarded windows, rusty balconies, fire escapes,
+  a couch by the dumpster; stained walls, torn linoleum and worn carpet inside. **Ordinary**: brick below and vinyl above, stone veneer, shutters,
+  white railings; speckled carpet, vinyl planks, wainscot in the halls. **Higher end**: mixed panels, long bricks, metal fins, wood slats, glass railings,
+  planters; marble, pale oak, printed wallpaper, gym and club room.
+- **Inside** real apartments: a door from the hall into studios, one bedroom and (from the ordinary ones on) two bedroom apartments with their
+  own kitchen, bath and closets; mail room, laundry, lobby, office, gym or club room on the ground floor. The furniture fits the level.
+- **Balconies** can be walked onto, up to the 12th floor.
+- 24 textures of their own (8 for each level) in `tools/make_textures.py`.
+- **Least certain**: the level of any single building, all room plans and looks. Apartments over shops keep the shop's outside, and get the level's inside only.
+  About 1 or 2 in 100 apartments lack a kitchen or bath because the building's corners leave no room.
+- `tools/apartments.py` chooses the levels and writes `game/data/apartments`. Code: `apartments.gd` (levels, looks, names, balconies),
+  `apartment_rooms.gd`, `apartment_furnish.gd`, `apartment_exterior.gd`, colors in `room_finish.gd`.
+- **Check:** `--headless -- --apartments=scan [--part=0/3] [--furnish=1]` (rooms nobody gets into, apartments without a kitchen, furniture in the way),
+  `--headless --fixed-fps 60 -- --radius=0 --far=0 --apartments=balcony` (walks out on them), `-- --apartments=outside --level=0 --shot=out.png` and
+  `--apartments=rooms --level=2 --shot=out.png` (pictures). `--force=0`, `1` or `2` gives all of them one level.
+
 ## Hotels and motels
 ![The Grand Hotel on Mackinac Island](docs/screenshots/hotels/grand-hotel.jpg)
 ![A two-storey motel](docs/screenshots/hotels/motel.jpg)
@@ -2116,6 +2182,33 @@ Irrational Storage, Simply Stuffed Storage and Storage Sins of America, and the 
 - Code: `self_storage.gd` (which, themes, doors), `storage_builder.gd` (rooms), `storage_furnish.gd`, `storage_maker.gd`, `furniture_storage.gd` (75 pieces of
   furniture), `storage_exterior.gd`. **Spoilers** are in `storage_oddities.gd` (one line a kind), `furniture_oddities.gd` (54 pieces) and `storage_odd_maker.gd`. Cars in units: `CarSpots._in_units()`.
 - Tests: `--storage=scan`, `walk`, `views`, `inside`, `outside` and `list` (see `storage_test.gd`).
+
+## Trailer parks
+![The sign of a park](docs/screenshots/trailer_parks/sign.jpg)
+![A row of single-wides](docs/screenshots/trailer_parks/row.jpg)
+![A double-wide](docs/screenshots/trailer_parks/double.jpg)
+![A park from above](docs/screenshots/trailer_parks/air.jpg)
+![A living room with panels](docs/screenshots/trailer_parks/living.jpg)
+![A kitchen](docs/screenshots/trailer_parks/kitchen.jpg)
+
+1,231 trailer parks with 136,000 homes, on their real spots and along their real roads. 115,601 of the homes are the map's own buildings, squared to
+the sizes such homes are made in; 20,725 more stand on lots that the map leaves empty. Trailers alone on somebody's land get the same models.
+
+- **Seven models**: a canned ham of the sixties with a bowed roof, a metal and a vinyl single-wide, a modern one, and three double-wides. Each
+  park has an age and a state of repair of its own, so some are neat and some are full of tarps.
+- **Outside**: skirting, a hitch, gas bottles or an oil tank, steps or a porch (along the wall where the neighbor is too close), awnings, window air
+  conditioners, dishes, tires on the roof, carports, sheds, and yards with grills, pools, burn barrels, old washers, couches and flamingos.
+- **Inside**: living room and kitchen at one end, the best bedroom at the other and a narrow hall between them; double-wides have three bedrooms and
+  two baths. Dark panels, orange carpets and linoleum in the old ones, plain walls in the new ones.
+- **The ground** around the homes is grass, also where the map calls a tightly built park pavement (`TrailerParks._green()`).
+- **At the entrance** there is a sign with the park's name and a joke, and a wall of mailboxes.
+- **Real names** where the lists have one. The others have one of 50 made up names, like Tornado Bait Estates.
+- **Least certain**: which model stands where, the homes on empty lots (a few lots may really be empty), and which park small groups of homes belong to.
+- `tools/trailer_parks.py` finds the parks; the result, `data/trailer_parks`, ships with the game, so the map packs don't change. No textures were added.
+- Code: `trailer_parks.gd` (which, models, rooms, walls), `trailer_kit.gd` (26 things), `trailer_yards.gd` (where they stand), `trailer_exterior.gd` (signs, mail),
+  `FrontSteps._turn()` (steps along the wall).
+- Tests: `--headless --fixed-fps 60 -- --radius=0 --far=0 --trailers=walk --only=NAME [--count=8]` walks into homes, `--trailers=scan [--every=25] [--part=0/2]` looks
+  into every few parks, `--trailers=list` names them; pictures `--trailers=outside|inside --only=NAME --shot=PREFIX.png` (see `trailer_test.gd`).
 
 ## Police stations, jails and prisons
 ![Tiers of cells in the Michigan Reformatory](docs/screenshots/justice/cell_block.jpg)

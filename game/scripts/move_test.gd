@@ -525,6 +525,15 @@ func _in_truck(kind: String, path: String) -> void:
 	placer.begin(box)
 	await _steps(20)
 	_check(kind + ": a small thing, too", await _stow(truck), placer.why)
+	var stove := Items.make("coalman_stove")
+	stash.carry.take(stove)
+	placer.begin(stove)
+	await _steps(20)
+	var stands := await _stow(truck)
+	_check(kind + ": a camp stove", stands, placer.why)
+	if stands:
+		var no := BoatLoadTest.fold(stash, truck.state.load[-1], truck.state.load, stash.laid.rooms_in(id))
+		_check(kind + ": its pots and tank stay in there", no == "", no)
 	var load: Array = truck.state.load
 	# From inside, with the back shut.
 	player.global_position = truck.standing_room()
