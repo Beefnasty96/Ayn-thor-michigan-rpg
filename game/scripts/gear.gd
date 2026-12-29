@@ -152,6 +152,7 @@ const HIDDEN := 7.0                  ## meters: zombies this close wake somebody
 const LIGHTS := {
 	"propane_lantern": [13.0, 2.6, Color(1.0, 0.88, 0.66), 0.20, 0.0], "led_lantern": [11.0, 2.1, Color(0.92, 0.96, 1.0), 0.13, 0.0], "storm_lantern": [8.0, 1.5, Color(1.0, 0.70, 0.36), 0.15, 0.0],
 	"candle_lantern": [5.0, 0.9, Color(1.0, 0.66, 0.32), 0.08, 0.0], "lantern": [11.0, 2.1, Color(1.0, 0.84, 0.58), 0.18, 0.0], "headlamp": [5.0, 1.0, Color(0.92, 0.96, 1.0), 0.05, 0.0],
+	"lighter": [3.4, 0.55, Color(1.0, 0.68, 0.34), 0.08, 0.0], "zappo_lighter": [3.8, 0.65, Color(1.0, 0.66, 0.32), 0.06, 0.0], "torch_lighter": [3.0, 0.5, Color(0.45, 0.62, 1.0), 0.08, 0.0],
 	"angle_light": [5.0, 1.0, Color(1.0, 0.93, 0.80), 0.18, 0.0], "glow_stick": [4.5, 0.8, Color(0.35, 1.0, 0.30), 0.04, 28800.0],
 }
 const GLOWS := [Color(0.35, 1.0, 0.30), Color(1.0, 0.55, 0.12), Color(0.25, 0.65, 1.0), Color(1.0, 0.22, 0.18)]      ## a glow stick's, by its "v"
@@ -240,11 +241,15 @@ static func light(it: Dictionary) -> Array:
 
 ## Is it used up? A glow stick lasts eight hours.
 static func burnt(it: Dictionary) -> bool:
+	if Lighters.has(it.id):
+		return it.has("shines") and Lighters.empty(it)
 	return it.has("shines") and LIGHTS.has(it.id) and float(LIGHTS[it.id][4]) > 0.0 and Foods.clock - float(it.shines) > float(LIGHTS[it.id][4])
 
 
 ## On or off. Says why not, or "".
 static func switch(it: Dictionary) -> String:
+	if Lighters.has(it.id):
+		return Lighters.switch(it)
 	if burnt(it):
 		return "It is used up."
 	if ALL.has(it.id):
@@ -263,6 +268,8 @@ static func switch(it: Dictionary) -> String:
 ## One line about it for the lists, or "".
 static func about(it: Dictionary) -> String:
 	var id: String = it.id
+	if Lighters.has(id) or id == Lighters.FLUID:
+		return Lighters.about(it)
 	var out := []
 	if SLEEP.has(id):
 		if SLEEP[id][1] != null:
@@ -292,6 +299,8 @@ const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a po
 
 ## The word for what the button does with it in the lists, or "". id: also of a piece of furniture.
 static func does(it: Dictionary) -> String:
+	if Lighters.has(it.id):
+		return Lighters.does(it, [])
 	if lights(it.id):
 		return "Switch it off" if it.has("shines") else "Crack it" if it.id == "glow_stick" else "Light it" if it.id in ["storm_lantern", "candle_lantern", "propane_lantern"] else "Switch it on"
 	return String(SETS.get(it.id, ""))

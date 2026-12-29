@@ -7,6 +7,7 @@ var world: WorldStreamer
 var cars: Cars
 var carry: Carry
 var laid: Laid
+var pockets: Pockets                 ## what the dead have on them
 var hearths: Hearths                 ## stoves, fires, generators
 var contents := {}                   ## key of a container -> its things
 var touched := {}                    ## keys of those somebody took something from or put something in
@@ -80,6 +81,9 @@ func _stock(c: Dictionary, list: Array) -> void:
 
 ## Something was taken out of a container or put in: its shelves show it.
 func changed(c: Dictionary) -> void:
+	if c.has("body"):
+		pockets.changed(c.body)
+		return
 	if c.has("items"):
 		return                               # a car: CarMenu knows
 	touched[c.key] = true

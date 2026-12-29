@@ -90,14 +90,21 @@ static func pounds(outfit: Dictionary) -> float:
 	return SLOTS.reduce(func(sum, s): return sum + (float(items[outfit[s]].lb) if outfit.has(s) else 0.0), 0.0)
 
 
+## What somebody could have been up to that day: "medical", "farm", "beach" ...
+static func random_theme(kind: String, rng: RandomNumberGenerator) -> String:
+	var c := catalog()
+	var sex := "w" if is_woman(kind) else "m"
+	var names: Array = c.themes.keys().filter(func(t): return c.themes[t].get("sex", sex) == sex)
+	return names[rng.rand_weighted(PackedFloat32Array(names.map(func(t): return float(c.themes[t].weight))))]
+
+
 ## Clothes someone could have had on that day.
 static func random_outfit(kind: String, rng: RandomNumberGenerator, theme := "") -> Dictionary:
 	var c := catalog()
 	var woman := is_woman(kind)
 	var sex := "w" if woman else "m"
 	if theme == "":
-		var names: Array = c.themes.keys().filter(func(t): return c.themes[t].get("sex", sex) == sex)
-		theme = names[rng.rand_weighted(PackedFloat32Array(names.map(func(t): return float(c.themes[t].weight))))]
+		theme = random_theme(kind, rng)
 	var t: Dictionary = c.themes[theme]
 	var out := {}
 	for slot: String in ["top", "bottom", "under", "feet", "outer", "hat", "face", "neck", "hands", "arms", "legs", "back"]:
@@ -230,7 +237,8 @@ static func stock_up(kind: String, now := false) -> void:
 static func _think_up(kind: String) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	return {"outfit": random_outfit(kind, rng), "worn": rng.randf_range(0.35, 1.0), "seed": rng.randi() % 1000}
+	var theme := random_theme(kind, rng)
+	return {"theme": theme, "outfit": random_outfit(kind, rng, theme), "worn": rng.randf_range(0.35, 1.0), "seed": rng.randi() % 1000}
 
 
 ## The clothes' shapes are only unpacked once somebody wears them.

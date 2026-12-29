@@ -90,7 +90,9 @@ func hint(pad: bool) -> String:
 	var g := picked()
 	var food := "" if g.is_empty() or g.all.is_empty() else Foods.verb(g.all[-1])
 	if food == "" and not g.is_empty() and not g.all.is_empty():
-		food = Gear.does(g.all[-1])
+		food = Lighters.does(g.all[-1], carry.every())
+		if food == "":
+			food = Gear.does(g.all[-1])
 	return ("A   Move it over      Y   Put down in the room      RT   Move all      LT   Next container      R3   %s" if pad
 		else "Enter   Move it over      P   Put down in the room      R   Move all      C   Next container      F   %s") % (food if food != "" else "Put on, take off")
 
@@ -98,6 +100,9 @@ func hint(pad: bool) -> String:
 ## A line about the picked thing: of food its calories, how fresh it is, what it needs, of a pot what it is for, of gear what it is good for.
 func about() -> String:
 	var g := picked()
+	var opens: Dictionary = g.all[-1] if not g.is_empty() and not g.all.is_empty() else {}
+	if (opens.has("door") or opens.has("car")) and place != null and place.stash.pockets != null:
+		return place.stash.pockets.says(opens)
 	if not g.is_empty() and not g.all.is_empty() and Cooking.is_pot(g.all[-1].id):
 		return ItemKinds.about_pot(g.all[-1].id) + ("  In it: %s." % Cooking.says(g.all[-1]) if not Cooking.empty(g.all[-1]) else "")
 	if not g.is_empty() and not g.all.is_empty() and ItemKinds.ABOUT.has(g.all[-1].id):
@@ -128,6 +133,9 @@ func show_around(stash: Stash, first := {}) -> void:
 				or (p.kind == ItemPlace.THING and is_same(p.thing, first))):
 			on[0] = k
 			paint()
+			if not _list(0).is_empty():
+				side = 0                 # what is in there is what they came for
+				paint()
 			turned.emit()
 			return
 
@@ -186,6 +194,9 @@ func _furniture(stash: Stash) -> Array:
 		var near := there_ * local.clamp(box.position, box.end)
 		if Searcher.clear(player, near):
 			out.append([near.distance_squared_to(at_), ItemPlace.inside(stash, e[0])])
+	if stash.pockets != null:
+		for z in stash.pockets.near(at_, Searcher.AROUND):
+			out.append([z.middle_of("pelvis").distance_squared_to(at_), ItemPlace.inside(stash, stash.pockets.container(z))])
 	out.sort_custom(func(a, b): return a[0] < b[0])
 	return out.map(func(e): return e[1])
 
@@ -468,6 +479,12 @@ func wear() -> void:
 	var it: Dictionary = g.all[-1]
 	if carry.eater != null and Foods.edible(it):
 		_eat(it)
+		return
+	if Lighters.is_lighter(it.id) or Lighters.does(it, carry.every()) != "":
+		var said := Lighters.use(it, carry.every())
+		_after()
+		if said != "":
+			refused.emit(said)
 		return
 	if Gear.lights(it.id):
 		var no := Gear.switch(it)

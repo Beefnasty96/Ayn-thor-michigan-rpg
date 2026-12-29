@@ -130,6 +130,51 @@ static func load_list() -> bool:
 	return not _lines.is_empty()
 
 
+static var _raw := PackedByteArray()         ## the list as it is written, and where each line of it starts: for single names
+static var _starts := PackedInt32Array()
+
+
+## The name of one street, without reading the whole list into memory as text. Takes a moment the first time: for worker threads.
+static func one_name(id: int) -> String:
+	_loading.lock()
+	if _starts.is_empty():
+		var packed := FileAccess.get_file_as_bytes(DIR + "/streets.gz")
+		if packed.size() > 0:
+			_raw = packed.decompress_dynamic(1 << 28, FileAccess.COMPRESSION_GZIP)
+			var at := 0
+			while at >= 0 and at < _raw.size() and _raw[at] != 10:
+				_starts.append(at)
+				at = _raw.find(10, at) + 1
+			_raw = _raw.slice(0, at)
+	var out := ""
+	if id >= 0 and id < _starts.size():
+		out = _raw.slice(_starts[id], _raw.find(124, _starts[id])).get_string_from_ascii()
+	_loading.unlock()
+	return out
+
+
+## "412 Maple St", the address of a building, or "". ring: its walls in the tile. For worker threads.
+static func of_building(k: Vector2i, ring: PackedVector2Array) -> String:
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	var best := {}
+	var best_d := 3.0
+	for a: Dictionary in read(k.x, k.y):
+		if a.flags & (NO_BUILDING | ALSO) or not box.grow(3.0).has_point(a.at):
+			continue
+		var d := 0.0
+		if not Geometry2D.is_point_in_polygon(a.at, ring):
+			d = INF
+			for q in ring.size():
+				d = minf(d, (a.at as Vector2).distance_to(Geometry2D.get_closest_point_to_segment(a.at, ring[q], ring[(q + 1) % ring.size()])))
+		if best.is_empty() and d <= best_d or d < best_d:
+			best_d = d
+			best = a
+	var name_ := one_name(best.street) if not best.is_empty() else ""
+	return "" if name_ == "" else "%s %s" % [number_text(best), name_]
+
+
 static func street_name(id: int) -> String:
 	return _lines[id].get_slice("|", 0) if id < _lines.size() else ""
 

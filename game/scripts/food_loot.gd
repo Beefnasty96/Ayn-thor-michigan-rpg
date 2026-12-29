@@ -110,7 +110,7 @@ static func _ready(seed_: int, c: Dictionary, n: String, room: String, much: flo
 
 
 ## What somebody camps with, in garages, sheds and basements; matches in the kitchen; the wood in the rack.
-const CAMP_BOX := {"coalman_stove": 0.07, "camp_stove_gas": 0.12, "jet_stove": 0.03, "butane_can": 0.05, "firewood": 0.05, "matches": 0.06, "lighter": 0.05}
+const CAMP_BOX := {"coalman_stove": 0.07, "camp_stove_gas": 0.12, "jet_stove": 0.03, "butane_can": 0.05, "firewood": 0.05, "matches": 0.06, "lighter": 0.05, "lighter_fluid": 0.03}
 
 static func _for_cooking(rng: RandomNumberGenerator, c: Dictionary, n: String, room: String, much: float, list: Array) -> void:
 	if n.contains("camp stove"):
@@ -125,7 +125,7 @@ static func _for_cooking(rng: RandomNumberGenerator, c: Dictionary, n: String, r
 	elif room in ["garage", "shed", "cl_storage", "cl_workshop", "cl_main", "bk_stores", "bk_main"] and PREPPER.any(func(w): return n.contains(w)):
 		_some(rng, c, list, CAMP_BOX, lerpf(0.5, 1.0, much) * (2.0 if room.begins_with("bk_") else 1.0))
 	elif room == "kitchen" and n.contains("drawers"):
-		_some(rng, c, list, {"matches": 0.30, "lighter": 0.25}, lerpf(0.5, 1.0, much))
+		_some(rng, c, list, {"matches": 0.30, "lighter": 0.25, "zappo_lighter": 0.03, "torch_lighter": 0.03, "lighter_fluid": 0.05}, lerpf(0.5, 1.0, much))
 
 ## A can opener or a knife is what everybody needs now: not all of them are gone.
 static func _drawer(rng: RandomNumberGenerator, c: Dictionary, list: Array) -> void:
@@ -150,5 +150,7 @@ static func left_in(c: Dictionary) -> float:
 
 static func _put(c: Dictionary, list: Array, id: String, rng: RandomNumberGenerator) -> void:
 	var it := Items.make(id, {"v": rng.randi() % 8})
+	if Lighters.has(id):
+		Lighters.used(it, rng)               # (in a home, not in a shop)
 	if Items.weight_of(list) + Items.weight(it) <= float(c.lb) * 0.95:
 		Items.add(list, it)

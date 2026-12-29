@@ -142,6 +142,9 @@ func offers(t: Dictionary) -> Array:
 		if t.inside:
 			list.append(["unlock", "Unlock door"] if locked else ["lock", "Lock door"])
 			note = "Locked. It opens from this side." if locked else ""
+		elif _has_key(t.key):
+			list.append(["unlock", "Unlock door"] if locked else ["lock", "Lock door"])
+			note = "You have the key."
 		elif locked and openings.is_tried(t.key, t.n):
 			note = "You need a key, or another way in."
 		return [list, note]
@@ -226,6 +229,10 @@ func pick(id: String) -> void:
 	close()
 	match id:
 		"open_door":
+			if not t.inside and openings.is_locked(t.key, t.n) and not openings.is_sealed(t.key, t.n) and _has_key(t.key):
+				openings.set_locked(t.key, t.n, false)
+				bullets.noise("latch", _door_middle(t), -8.0)
+				say("The key fits.")
 			if openings.try_door(t.key, t.n, t.inside):
 				bullets.forget_marks(_door_middle(t), 1.4)
 				bullets.noise("door", _door_middle(t), -6.0)
@@ -273,6 +280,11 @@ func pick(id: String) -> void:
 			_do("Clearing the glass", CLEAR_TIME, func(): openings.set_state(t, Openings.CLEARED))
 		"climb":
 			_climb(t, way)
+
+
+## Is there a key to this building among what they carry?
+func _has_key(key: String) -> bool:
+	return searcher.stash != null and searcher.stash.carry.door_key(key)
 
 
 func _has_pry_bar() -> bool:

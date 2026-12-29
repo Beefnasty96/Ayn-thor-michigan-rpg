@@ -1051,6 +1051,17 @@ func _g_machete(_v: int) -> void:
 	_hilt(-0.255, -0.12, 0.016, GUM)
 
 
+func _g_kitchen_knife(v: int) -> void:
+	_edge(-0.02, 0.170, 0.040, 0.003, BLADE, 0.075)
+	_hilt(-0.145, -0.02, 0.0135, [GUM, RAWHIDE, _look_as(Color(0.70, 0.12, 0.10), K.PLASTIC)][posmod(v, 3)])
+
+
+func _g_hunting_knife(_v: int) -> void:
+	_edge(-0.015, 0.115, 0.031, 0.004, BLADE, 0.045)
+	box(-0.021, -0.014, 0.002, 0.018, -0.022, 0.022, ALU)
+	_hilt(-0.130, -0.021, 0.0145, RAWHIDE)
+
+
 func _g_combat_knife(_v: int) -> void:
 	_edge(-0.02, 0.155, 0.030, 0.004, DARK_BLADE, 0.045)
 	box(-0.026, -0.019, 0.002, 0.018, -0.030, 0.030, DARK_BLADE)

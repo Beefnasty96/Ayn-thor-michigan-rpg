@@ -10,6 +10,8 @@ extends RefCounted
 ##    "left", "open" and "born": what is left of food, when it was opened or picked (Foods),
 ##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
 ##    which Stash knows what is in it, and "inside" how many pounds that is,
+##    "flame": how much is left in a lighter or a box of matches (Lighters), "door" and "at": the building a house key is for and where that is (Pockets),
+##    "stuck": it still sticks in a dead zombie,
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
 ## What they are: here for cars, tools and weapons, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Foods for most cans, vegetables and fruit, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
@@ -175,6 +177,10 @@ static func less(id: String) -> float:
 
 
 static func _note(it: Dictionary) -> String:
+	if it.get("stuck", false):
+		return "sticks out of the body"
+	if Lighters.has(it.id):
+		return Lighters.note(it)
 	if it.has("shines"):
 		return "used up" if Gear.burnt(it) else "on"
 	if Cooking.is_pot(it.id):

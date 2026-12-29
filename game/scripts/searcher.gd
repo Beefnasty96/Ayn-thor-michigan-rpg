@@ -225,6 +225,11 @@ func find(eye: Vector3, dir: Vector3) -> Dictionary:
 		if at < best_at:
 			best_at = at
 			best = c.merged({"there": there, "hit": hit.p}, true)
+	if stash != null and stash.pockets != null:
+		var body := stash.pockets.meant(eye, dir, FAR)
+		if not body.is_empty() and float(body.at) + 0.15 < best_at:
+			best_at = body.at
+			best = stash.pockets.container(body.z).merged({"there": (body.z as Node3D).global_transform, "hit": body.p}, true)
 	var behind := best
 	var loose := {}
 	var loose_at := FAR
@@ -414,7 +419,7 @@ func open(c: Dictionary) -> void:
 	_bar.max_value = int(c.lb)
 	if lists == null:
 		pass
-	elif c.has("items"):
+	elif c.has("items") and not c.has("body"):
 		lists.show_things(ItemPlace.inside(stash, c))        # the trunk of a car
 	else:
 		lists.show_around(stash, c)
@@ -431,6 +436,8 @@ func _hints() -> void:
 
 
 func _place(c: Dictionary) -> String:
+	if c.has("body"):
+		return "What they had on them"
 	return ROOMS.get(c.get("room", ""), AllMartFloor.PLACES.get(c.get("room", ""), String(c.get("room", "")).capitalize()))
 
 

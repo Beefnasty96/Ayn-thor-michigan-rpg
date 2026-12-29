@@ -37,7 +37,7 @@ const KINDS := {
 		"bun_bag", "food_carton", "food_pan", "food_tub", "food_pail", "milk_crate", "bread_crate", "burger", "fries", "pie", "taco", "meal_box", "lunch_tray", "cream_pie", "cake", "muffin",
 		"corn_cob", "pumpkin", "cheese_wheel", "fresh_fish", "fish_fillet", "egg_jar", "hot_dog", "donut", "onion_rings", "frozen_dessert", "meal_tray", "milk_carton", "ring_box", "shell_carton", "taco_shell", "mre", "trail_mix", "energy_bar", "hardtack"],
 	"drinks": ["soda", "g_soda", "g_wine", "g_beer", "g_energy", "wine", "soda_cup", "drink_cooler"],
-	"smokes": ["smokes"],
+	"smokes": ["smokes", "zappo_lighter", "torch_lighter", "lighter_fluid"],
 	"weed": ["w_flower", "w_edibles", "w_prerolls", "w_vapes", "w_wax", "w_drinks", "bud_jar", "bud_tub", "drying_branch", "weed_plant"],
 	"fuel": ["propane_tank", "gas_can", "firewood", "g_oil", "lantern", "gas_cylinder", "propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "matches", "fire_steel", "coalman_stove", "jet_stove"],
 	"tools": ["g_tools", "g_garden", "hammer", "hatchet", "handsaw", "impact_gun", "socket_set", "tool_case", "power_drill", "jack_stand", "tire", "battery", "muffler", "extension_cord", "rope", "bicycle", "folding_shovel", "folding_saw", "paracord", "tarp"],
