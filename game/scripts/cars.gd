@@ -476,6 +476,12 @@ func shot(collider: Object, at: Vector3, way: Vector3, hard := 1.0) -> void:
 	s.touched = true
 	r.erase("shown")
 	var room: Dictionary = sh.get("cargo", sh.get("rig", {}))
+	if sh.has("camper") and (p.y > float(sh.camper.sole) or from_front > float(sh.camper.from)) and p.y > float(sh.camper.foot):
+		var g: Rect2 = sh.camper.gate
+		if p.x > float(sh.wide) * 0.5 - 0.2 and g.has_point(Vector2(from_front, p.y)):
+			s.hurt("trunk", 3.0 * hard)
+		_struck(r, out, at, way)
+		return
 	if not room.is_empty() and from_front > float(sh.get("cab", room.from)):
 		# The walls of the back take it, or what is under and behind them.
 		if from_front > float(sh.long) - 0.15:

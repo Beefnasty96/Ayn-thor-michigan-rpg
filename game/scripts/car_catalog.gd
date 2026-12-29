@@ -6,8 +6,11 @@ extends RefCounted
 enum { STANDARD, HEAVY, SPORT }              ## parts only fit cars of the same class
 const CLASSES := ["standard", "heavy-duty", "sport"]
 
-const FLEET := ["police", "trooper", "sheriff", "ambulance", "fire_pumper", "fire_ladder", "fire_tanker", "fire_rescue", "fire_brush"]                 ## looked after at somebody else's cost
+const FLEET := ["police", "trooper", "sheriff", "ambulance", "fire_pumper", "fire_ladder", "fire_tanker", "fire_rescue", "fire_brush"] + ARMY                 ## looked after at somebody else's cost
+const ARMY := ["bumvee", "bumvee_gun", "bumvee_cargo", "oshgosh", "blast_buggy"]      ## the army's own, see Military and CarArmy
 const BASIC := ["fiasco", "crapalier", "peon", "taxi", "upset", "silveradont_wt", "u_howl", "u_howl_big", "penskunk"]      ## nobody ever spent much on these
+
+const RARE := [0.00004, 0.00008, 0.0004, 0.0004]      ## one car in so many is a Bum Vee Camper: in town, the suburbs, the country, on the open road
 
 const MPH := 0.44704
 const HP := 745.7
@@ -125,6 +128,25 @@ const SHAPES := {
 	"fire_box": {"form": "truck", "like": "pickup", "long": 7.10, "wide": 2.40, "high": 2.90, "low": 0.52, "axle": 1.02, "base": 4.10, "r": 0.43, "nose": 1.36, "cowl": 1.54, "deck": 1.55, "tail": 1.52,
 		"s_cowl": 1.62, "s_roof": 2.16, "s_back": 3.00, "s_glass": 3.06, "s_door": [1.72, 2.84], "seat": [2.52, 1.12], "square": true, "head": 2.36, "cab": 3.10, "cab_wide": 2.20,
 		"rig": {"from": 3.18, "foot": 0.60, "top": 2.60, "floor": 0.80}},
+	# --- Bum Vees and the army's (CarBumVee, CarArmy). "tire": half as wide as a wheel is. "sill": how far up the doors begin. "frame": of the windshield
+	"hummer": {"form": "wagon", "hull": "wagon", "long": 4.72, "wide": 2.18, "high": 1.86, "low": 0.42, "axle": 0.70, "base": 3.30, "r": 0.47, "nose": 1.04, "cowl": 1.19, "deck": 1.21, "tail": 1.14,
+		"s_cowl": 1.46, "s_roof": 1.56, "s_back": 4.20, "s_glass": 4.62, "s_door": [1.54, 2.46, 3.36], "seat": [2.20, 0.80], "square": true, "lean": 0.13, "tire": 0.165, "sill": 0.17, "frame": 0.075},
+	"bumvee": {"form": "wagon", "like": "pickup", "hull": "slant", "long": 4.72, "wide": 2.18, "high": 1.86, "low": 0.42, "axle": 0.70, "base": 3.30, "r": 0.47, "nose": 1.04, "cowl": 1.19, "deck": 1.21, "tail": 1.18,
+		"s_cowl": 1.46, "s_roof": 1.56, "s_back": 3.40, "s_glass": 3.46, "s_door": [1.54, 2.46, 3.36], "seat": [2.20, 0.80], "square": true, "lean": 0.13, "tire": 0.165, "sill": 0.17, "frame": 0.075},
+	"bumvee_bed": {"form": "pickup", "hull": "bed", "long": 4.72, "wide": 2.18, "high": 1.86, "low": 0.42, "axle": 0.70, "base": 3.30, "r": 0.47, "nose": 1.04, "cowl": 1.19, "deck": 1.21, "tail": 1.20,
+		"s_cowl": 1.46, "s_roof": 1.56, "s_back": 2.54, "s_glass": 2.60, "s_door": [1.54, 2.48], "seat": [2.20, 0.80], "square": true, "lean": 0.13, "tire": 0.165, "sill": 0.17, "frame": 0.075},
+	# With a room on its back: `camper` has where the box begins, its front over the cab (nose), the height of its lower edges (foot, and sole over
+	# the cab), the door at the right side and the windows left and right, as rectangles in (s, height).
+	"bumvee_camper": {"form": "wagon", "like": "pickup", "hull": "camper", "long": 5.24, "wide": 2.22, "cab_wide": 2.18, "high": 2.98, "head": 1.86, "low": 0.42, "axle": 0.70, "base": 3.30, "r": 0.47, "nose": 1.04, "cowl": 1.19, "deck": 1.21, "tail": 1.18,
+		"s_cowl": 1.46, "s_roof": 1.56, "s_back": 2.52, "s_glass": 2.56, "s_door": [1.54, 2.46], "seat": [2.16, 0.80], "square": true, "lean": 0.13, "tire": 0.165, "sill": 0.17, "frame": 0.075,
+		"camper": {"from": 2.60, "nose": 0.92, "foot": 0.80, "sole": 1.93, "gate": Rect2(2.70, 0.86, 0.80, 1.94),
+			"windows": [[Rect2(1.72, 2.20, 0.46, 0.36), Rect2(3.20, 1.72, 0.80, 0.52)], [Rect2(1.72, 2.20, 0.46, 0.36), Rect2(3.96, 1.72, 0.70, 0.52)]]},
+		"loft": {"from": 1.36, "floor": 1.99}, "cargo": {"from": 2.66, "to": 5.14, "floor": 0.86, "top": 2.90, "half": 1.05, "lintel": 2.80, "door": "side"}},
+	"blast": {"form": "pickup", "long": 6.05, "wide": 2.44, "high": 2.48, "low": 0.66, "axle": 1.00, "base": 3.94, "r": 0.56, "nose": 1.44, "cowl": 1.66, "deck": 1.70, "tail": 1.62,
+		"s_cowl": 1.72, "s_roof": 2.02, "s_back": 4.02, "s_glass": 4.16, "s_door": [1.80, 2.86, 3.92], "seat": [2.60, 1.24], "square": true, "lean": 0.22, "tire": 0.18},
+	"army_truck": {"form": "truck", "like": "van", "long": 7.60, "wide": 2.44, "high": 3.52, "low": 0.62, "axle": 1.16, "base": 4.10, "r": 0.56, "nose": 1.50, "cowl": 1.70, "deck": 1.72, "tail": 1.70,
+		"s_cowl": 0.34, "s_roof": 0.62, "s_back": 2.10, "s_glass": 2.14, "s_door": [0.62, 1.66], "seat": [1.46, 1.36], "square": true, "head": 2.66, "lean": 0.12, "cab": 2.18, "cab_wide": 2.36, "tire": 0.17, "tandem": 1.36,
+		"box": {"from": 2.44}, "cargo": {"from": 2.50, "to": 7.54, "floor": 1.32, "top": 3.44, "half": 1.16, "lintel": 3.32, "door": "roll"}},
 	"small_van": {"form": "wagon", "long": 4.82, "wide": 1.97, "high": 1.90, "low": 0.30, "axle": 0.80, "base": 2.824, "r": 0.35, "nose": 0.92, "cowl": 1.16, "deck": 1.17, "tail": 1.06,
 		"s_cowl": 1.08, "s_roof": 1.70, "s_back": 4.64, "s_glass": 4.76, "s_door": [1.24, 2.26, 3.34], "seat": [2.04, 0.84], "square": true},
 }
@@ -248,6 +270,23 @@ const ALL := {
 		"wild": ["slate"], "look": {"grille": "cross"}, "lot": [0.8, 1.2, 0.3, 3]},
 	"poomaster": {"n": "Dodgy PooMaster", "shape": "tall_van", "class": HEAVY, "mass": 2290, "hp": 280, "top": 98, "tank": 24.0, "mpg": 15, "trunk": 3880, "glove": 10, "seats": 2, "cyl": 6, "rough": 0.55, "driven": "f",
 		"wild": ["white", "white", "silver", "navy", "white", "red"], "look": {"grille": "cross"}, "lot": [1.6, 1.6, 1.6, 3]},
+	# --- the army's
+	"bumvee": {"n": "AM Generous Bum Vee", "shape": "bumvee", "class": HEAVY, "mass": 2900, "hp": 190, "top": 72, "tank": 25.0, "mpg": 11, "trunk": 1500, "glove": 10, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+		"wild": ["olive", "olive", "desert"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "top"}, "lot": [0, 0, 0, 0]},
+	"bumvee_gun": {"n": "AM Generous Bum Vee Gun Truck", "shape": "bumvee", "class": HEAVY, "mass": 3500, "hp": 190, "top": 68, "tank": 25.0, "mpg": 10, "trunk": 1200, "glove": 10, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+		"wild": ["olive", "desert", "olive"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "gun", "guard": true}, "lot": [0, 0, 0, 0]},
+	"bumvee_cargo": {"n": "AM Generous Bum Vee Cargo", "shape": "bumvee_bed", "class": HEAVY, "mass": 2600, "hp": 190, "top": 74, "tank": 25.0, "mpg": 12, "trunk": 2500, "glove": 10, "seats": 2, "cyl": 8, "rough": 1.0, "driven": "4",
+		"wild": ["olive"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "canvas"}, "lot": [0, 0, 0, 0]},
+	"oshgosh": {"n": "Oshgosh B'Tough Army Truck", "shape": "army_truck", "class": HEAVY, "mass": 9900, "hp": 330, "top": 62, "tank": 54.0, "mpg": 6, "trunk": 10000, "glove": 14, "seats": 3, "cyl": 6, "rough": 0.90, "driven": "4",
+		"wild": ["olive"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "canvas"}, "lot": [0, 0, 0, 0]},
+	"blast_buggy": {"n": "Oshgosh Blast Buggy", "shape": "blast", "class": HEAVY, "mass": 6400, "hp": 340, "top": 72, "tank": 42.0, "mpg": 8, "trunk": 3500, "glove": 12, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+		"wild": ["desert"], "look": {"grille": "slots", "eyes": "", "bumper": true, "army": "gun", "tan": true}, "lot": [0, 0, 0, 0]},
+	# Somebody bought one from the army and moved into it. There are very few: see RARE.
+	"bumvee_camper": {"n": "Bum Vee Camper", "shape": "bumvee_camper", "class": HEAVY, "mass": 3900, "hp": 190, "top": 65, "tank": 42.0, "mpg": 9, "trunk": 2600, "glove": 10, "seats": 2, "cyl": 8, "rough": 1.0, "driven": "4",
+		"wild": ["sage", "sage", "desert"], "look": {"grille": "slots", "eyes": "round", "bumper": true}, "lot": [0, 0, 0, 0]},
+	# The same for those who only go to the mall in it.
+	"bummer": {"n": "Bummer H-None", "shape": "hummer", "class": HEAVY, "mass": 3270, "hp": 195, "top": 83, "tank": 42.0, "mpg": 9, "trunk": 1400, "glove": 12, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+		"wild": ["yellow", "black", "red", "silver", "green", "white"], "look": {"grille": "slots", "eyes": "round", "chrome": true, "rack": true, "steps": true}, "lot": [0.25, 0.5, 0.25, 0.4]},
 }
 
 ## Flat, a little faded paint (sRGB).
@@ -259,8 +298,9 @@ const COLORS := {
 	"trooper": Color(0.12, 0.27, 0.58), "taxi": Color(0.84, 0.60, 0.08),
 	"engine_red": Color(0.60, 0.09, 0.08), "lime": Color(0.66, 0.70, 0.12), "engine_white": Color(0.80, 0.79, 0.75), "engine_dark": Color(0.40, 0.07, 0.09),
 	"skunk": Color(0.86, 0.70, 0.10), "slate": Color(0.15, 0.20, 0.25),
+	"olive": Color(0.29, 0.33, 0.22), "sage": Color(0.27, 0.32, 0.27), "desert": Color(0.59, 0.50, 0.36),
 }
-const SAID := {"engine_red": "red", "lime": "lime green", "engine_white": "white", "engine_dark": "dark red", "trooper": "blue", "taxi": "yellow", "sky": "light blue", "navy": "dark blue", "skunk": "yellow", "slate": "dark gray"}
+const SAID := {"engine_red": "red", "lime": "lime green", "engine_white": "white", "engine_dark": "dark red", "trooper": "blue", "taxi": "yellow", "sky": "light blue", "navy": "dark blue", "skunk": "yellow", "slate": "dark gray", "olive": "olive green", "sage": "sage green", "desert": "desert tan"}
 
 
 static func shape(kind: String) -> Dictionary:
@@ -314,11 +354,13 @@ static func paint(kind: String, look: int) -> Color:
 static func title(kind: String, look: int) -> String:
 	var list: Array = ALL[kind].wild
 	var c: String = list[posmod(look, list.size())]
-	return "%s %s" % [String(SAID.get(c, c)).capitalize().replace("Light Blue", "Light blue").replace("Dark Blue", "Dark blue").replace("Dark Gray", "Dark gray").replace("Dark Red", "Dark red").replace("Lime Green", "Lime green"), ALL[kind].n]
+	return "%s %s" % [String(SAID.get(c, c)).capitalize().replace("Light Blue", "Light blue").replace("Dark Blue", "Dark blue").replace("Dark Gray", "Dark gray").replace("Dark Red", "Dark red").replace("Lime Green", "Lime green").replace("Olive Green", "Olive green").replace("Sage Green", "Sage green").replace("Desert Tan", "Desert tan"), ALL[kind].n]
 
 
 ## A kind for a place: 0 a house in town, 1 the suburbs, 2 the country, 3 the open road. r from 0 to 1.
 static func pick(place: int, r: float) -> String:
+	if fposmod(r * 9173.0, 1.0) < RARE[place]:
+		return "bumvee_camper"
 	var sum := 0.0
 	for k: String in ALL:
 		sum += float(ALL[k].lot[place])

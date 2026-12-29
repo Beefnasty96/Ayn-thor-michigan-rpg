@@ -400,6 +400,7 @@ const ALL := {
 	"property_bag": {"n": "Bag of somebody's property", "lb": 6.0},
 	"riot_shield": {"n": "Riot shield", "lb": 13.0},
 	"riot_helmet": {"n": "Riot helmet", "lb": 3.5},
+	"army_helmet": {"n": "Army helmet", "lb": 3.2},
 	"baton": {"n": "Baton", "lb": 1.5, "lay": true},
 	"bulletproof_vest": {"n": "Bulletproof vest", "lb": 6.0},
 	"police_radio": {"n": "Hand radio", "lb": 0.8},
