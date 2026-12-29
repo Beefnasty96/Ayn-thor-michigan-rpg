@@ -10,6 +10,7 @@ const VERSION := 1
 const KEEP_EVERY := 30.0             ## seconds
 const REACH := 220.0                 ## those outside exist from here on, if there aren't too many of them, meters
 const SLACK := 40.0                  ## and until they are this much farther away
+const GIVE_UP := 40.0                ## with too many about, those who hunt out of sight and further off than this leave as well
 const LOOK := 0.3                    ## seconds between two looks at who is around
 const SPEND := 2500                  ## microseconds of a frame for putting them down ...
 const SPEND_NEW := 9000              ## ... and when the player just came here
@@ -134,8 +135,12 @@ func _process(delta: float) -> void:
 	if _timer <= 0.0:
 		_timer = LOOK
 		_where()
+		var t0 := Time.get_ticks_usec()
 		_look()
+		PerformanceReadout.step("who is near", t0)
+	var t1 := Time.get_ticks_usec()
 	_bring()
+	PerformanceReadout.step("people put there", t1)
 
 
 func _notification(what: int) -> void:
@@ -196,8 +201,11 @@ func _look() -> void:
 			continue
 		var z: ZombieShow = live[who]
 		var d := z.global_position.distance_to(player.global_position)
-		if d > REACH + SLACK or not world.has_surface(world.to_world(z.global_position)) or (_homeless(z) or live.size() > most) and not _seen(z.global_position) and not horde._after_something(z):
+		if d > REACH + SLACK or not world.has_surface(world.to_world(z.global_position)) or (_homeless(z) or live.size() > most) and not _seen(z.global_position) \
+				and (not horde._after_something(z) or live.size() > most and d > GIVE_UP):
 			_send_off(who)
+	# Those who hunt stay although nearer ones are wanted: newcomers wait, or there would be twice as many as the limit.
+	_queue.resize(mini(_queue.size(), maxi(most + most / 4 - live.size(), 0)))
 
 
 ## Everybody who could be here now: [who, in order of distance: decimeters << 32 | index]

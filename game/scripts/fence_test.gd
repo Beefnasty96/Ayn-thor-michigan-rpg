@@ -32,6 +32,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 		await _wait(0.5)
 		await _gates(int(args.get("count", 8)), int(args.get("kind", -1)))
 	else:
+		_cut()
 		player.set_flying(false)
 		await _wait(0.5)
 		while world.pending_count() > 0:
@@ -51,6 +52,22 @@ func run(game: Node3D, args: Dictionary) -> void:
 
 func _wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
+
+
+## A large shape comes into the world in pieces: nothing of it may get lost. And the index of the buildings of a tile finds them.
+func _cut() -> void:
+	var faces := PackedVector3Array()
+	for q in FenceKit.LARGE:
+		var at := Vector3(fmod(q * 37.7, 1000.0), 0.0, -fmod(q * 91.3, 1000.0))
+		faces.append_array([at, at + Vector3.RIGHT, at + Vector3.UP])
+	var pieces: Array = FenceKit._shape(faces).get_meta("cut", [])
+	var there := 0
+	for p: ConcavePolygonShape3D in pieces:
+		there += p.get_faces().size()
+	_say("a large shape in %d pieces: %d of %d corners" % [pieces.size(), there, faces.size()], pieces.size() > 9 and there == faces.size())
+	var doors := [{"bb": Rect2(10, 10, 200, 8)}, {}, {"bb": Rect2(500, 500, 5, 5)}]
+	var found := WorldStreamer._near_doors(WorldStreamer._door_cells(doors), Vector2(150, 30), 40.0)
+	_say("buildings near a place: %s" % [found], found == [0])
 
 
 func _say(what: String, ok: bool) -> void:

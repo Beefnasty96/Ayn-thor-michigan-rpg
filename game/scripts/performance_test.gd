@@ -20,7 +20,9 @@ func run(game: Node3D, args: Dictionary) -> void:
 	world = main.streamer
 	settings = main.performance
 	player.set_flying(true)
-	if args.perf == "crowd":
+	if args.perf == "drive":
+		await _drive(args)
+	elif args.perf == "crowd":
 		await _crowd(args)
 	elif args.has("path"):
 		await _views(args.path)
@@ -245,6 +247,57 @@ class Culprit extends Node:
 
 ## A crowd around the player, as in Chris's pictures from the Thor (20 frames per second in Lansing): what it costs.
 ## --fixed-fps 20 makes three physics steps in every frame, as there. With --shot also what is drawn, group by group.
+## Along a line through a town, with the clock on the wall (tiles are built in the background, so --fixed-fps would lie): what makes single
+## frames long? --kmh=, --seconds=, --way= degrees from north.
+func _drive(args: Dictionary) -> void:
+	player.health.safe = true
+	settings.put("zombies", float(args.get("count", "200")))
+	Engine.max_fps = 30
+	await _settle()
+	settings.put("readout", 2.0)
+	await _wait(3.0)
+	var r: PerformanceReadout = main.readout
+	r.stutters.clear()
+	r.history.clear()
+	var from := world.to_world(player.global_position)
+	var way := Vector2.from_angle(PI / 2.0 - deg_to_rad(float(args.get("way", "0"))))
+	var fast := float(args.get("kmh", "60")) / 3.6
+	var most := float(args.get("seconds", "50"))
+	var began := Time.get_ticks_msec()
+	var seen := {}
+	var frames := []
+	while Time.get_ticks_msec() - began < most * 1000.0:
+		var w := from + way * fast * (Time.get_ticks_msec() - began) * 0.001
+		var g := world.surface_at(w, INF)
+		if not g.is_empty():
+			player.global_position = world.to_scene(w, float(g[0]) + 0.6)
+		var usec := Time.get_ticks_usec()
+		await get_tree().process_frame
+		frames.append((Time.get_ticks_usec() - usec) * 0.001)
+		for what: String in r.last_steps:
+			if not seen.has(what):
+				seen[what] = [0, 0.0, 0.0]
+			var ms: float = r.last_steps[what] * 0.001
+			seen[what] = [seen[what][0] + 1, seen[what][1] + ms, maxf(seen[what][2], ms)]
+	frames.sort()
+	print("DRIVE %d frames, the slowest %.0f ms, one in a hundred over %.0f, over 40 ms: %d, over 60 ms: %d" % [frames.size(), frames[-1], frames[int(frames.size() * 0.99)],
+		frames.filter(func(f): return f > 40.0).size(), frames.filter(func(f): return f > 60.0).size()])
+	var most_of := {}
+	for s: Dictionary in r.history:
+		for p: String in s.most:
+			most_of[p] = maxf(most_of.get(p, 0.0), s.most[p])
+	var names := most_of.keys()
+	names.sort_custom(func(a, b): return most_of[a] > most_of[b])
+	for p: String in names.slice(0, 10):
+		print("DRIVE   at most %.0f ms  %s" % [most_of[p], p])
+	names = seen.keys()
+	names.sort_custom(func(a, b): return seen[a][2] > seen[b][2])
+	for p: String in names:
+		print("DRIVE   step: %s: %d times over 1 ms, %.1f ms on average, %.0f at most" % [p, seen[p][0], seen[p][1] / seen[p][0], seen[p][2]])
+	for s in r.stutters:
+		print("DRIVE    ", s)
+
+
 func _crowd(args: Dictionary) -> void:
 	player.set_flying(false)
 	player.health.safe = true

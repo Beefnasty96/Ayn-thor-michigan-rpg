@@ -29,11 +29,14 @@ const NAMES := {"World": "Map, buildings, furniture", "Crowd": "What zombies wan
 	"Residents": "Who lives here", "Trailers": "Boat trailers", "Hearths": "Stoves, fires and generators"}
 const HEAT := ["cool", "warm", "getting hot", "hot: Android slows it down", "very hot: Android slows it down", "too hot", "shutting down"]
 
+static var _steps := {}              ## what single steps took in this frame: name -> microseconds, see step()
+
 var mode := OFF
 var main: Node3D
 var world: WorldStreamer
 var stutters: Array[String] = []     ## the newest last
 var history: Array[Dictionary] = []  ## one for each second, the newest last
+var last_steps := {}                 ## of the last whole frame, see step()
 var limit := ""                      ## what holds the frame rate back right now
 var _probes: Array[Node] = []
 var _mark := 0                       ## microseconds: up to here the frame is accounted for
@@ -153,6 +156,14 @@ func mark(part: String) -> void:
 	_mark = now
 
 
+## For steps that may take long at once: `var t := Time.get_ticks_usec()`, the work, `PerformanceReadout.step("its name", t)`. If the frame
+## is a stutter, the readout then names it.
+static func step(what: String, since: int) -> void:
+	var t := Time.get_ticks_usec() - since
+	if t > 1000:
+		_steps[what] = int(_steps.get(what, 0)) + t
+
+
 func _physics_begins() -> void:
 	mark(_last)                      # after the first step of a frame that is the engine's own work
 	_last = PHYSICS
@@ -197,6 +208,8 @@ func _note(ms: float) -> void:
 	if ms > SLOW and _frames.size() > 30 and ms > _usual() * 2.0:
 		_stutter(ms, work)
 	_events.clear()
+	last_steps = _steps
+	_steps = {}
 	if _second.ms >= 1000.0:
 		_close_second()
 	_box.visible = not main.survivor.screen.is_open()        # (it would show through)
@@ -225,6 +238,9 @@ func _stutter(ms: float, work: float) -> void:
 	for part: String in parts.slice(0, 3):
 		if _parts[part] > 2000:
 			why.append("%s %.0f" % [part, _parts[part] * 0.001])
+	for what: String in _steps:
+		if _steps[what] > 5000:
+			why.append("in that: %s %.0f" % [what, _steps[what] * 0.001])
 	if ms - work > ms * 0.4:
 		why.append("waiting %.0f" % (ms - work))
 	var text := "%s  %.0f ms: %s" % [Time.get_time_string_from_system(), ms, ", ".join(why)]

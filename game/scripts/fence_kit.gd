@@ -533,4 +533,34 @@ static func _shape(faces: PackedVector3Array) -> ConcavePolygonShape3D:
 	var s := ConcavePolygonShape3D.new()
 	s.backface_collision = true
 	s.set_faces(faces)
+	return cut_up(s, faces)
+
+
+const CUT := 125.0                   ## meters: pieces of a large shape
+const LARGE := 6000                  ## corners
+
+## A large shape also gets its pieces, as "cut": physics sorts all the faces of a shape at once when it comes into the world, which for the
+## walls of a town takes 50 ms. Pieces can come one after the other (WorldStreamer._bring_in()).
+static func cut_up(s: ConcavePolygonShape3D, faces: PackedVector3Array) -> ConcavePolygonShape3D:
+	if faces.size() < LARGE:
+		return s
+	var own := {}
+	for q in range(0, faces.size(), 3):
+		var c := Vector2i(int(faces[q].x / CUT), int(faces[q].z / CUT))
+		if not own.has(c):
+			own[c] = PackedInt32Array()
+		own[c].append(q)                  # (through "as" it would go into a copy)
+	var out: Array[ConcavePolygonShape3D] = []
+	for c: Vector2i in own:
+		var few := PackedVector3Array()
+		var from: PackedInt32Array = own[c]
+		few.resize(from.size() * 3)
+		for i in from.size():
+			for e in 3:
+				few[i * 3 + e] = faces[from[i] + e]
+		var p := ConcavePolygonShape3D.new()
+		p.backface_collision = s.backface_collision
+		p.set_faces(few)
+		out.append(p)
+	s.set_meta("cut", out)
 	return s

@@ -28,6 +28,7 @@ var _open := {}                      ## ids of those whose back is open
 var _cells := {}                     ## Vector2i -> {id: true}
 var _tiles := {}                     ## the tiles whose cars are here
 var _to_pose: Array = []             ## ids
+var _waiting := {}                   ## tile -> ids of those whose ground is not there yet
 var _drawn := {}                     ## kind -> {"near", "shade", "far", "away": MultiMeshInstance3D}
 var _bodies := {}                    ## id -> StaticBody3D
 var _anchor := Vector2.INF           ## world place the drawn ones are measured from
@@ -75,19 +76,29 @@ static func world_of(k: Vector2i, at: Vector2) -> Vector2:
 func _process(delta: float) -> void:
 	if world == null:
 		return
+	var t4 := Time.get_ticks_usec()
 	_collect()
 	_pose_some()
+	PerformanceReadout.step("cars put on the ground", t4)
 	_fly(delta)
 	_timer -= delta
 	if _timer > 0.0:
 		return
 	_timer = 0.15
+	var t0 := Time.get_ticks_usec()
 	_tiles_come_and_go()
+	PerformanceReadout.step("cars of new tiles", t0)
 	var here := world.to_world(player.global_position)
+	var t1 := Time.get_ticks_usec()
 	_wake(here)
+	PerformanceReadout.step("cars built", t1)
+	var t2 := Time.get_ticks_usec()
 	_make_solid(here)
+	PerformanceReadout.step("cars made solid", t2)
 	if _stale or here.distance_to(_seen_from) > 10.0:
+		var t3 := Time.get_ticks_usec()
 		_draw_all(here)
+		PerformanceReadout.step("parked cars drawn", t3)
 
 
 func _tiles_come_and_go() -> void:
@@ -114,9 +125,10 @@ func _tiles_come_and_go() -> void:
 	_again -= 1
 	if _to_pose.is_empty() and _again < 0:
 		_again = 12
-		for id: String in records:
-			if records[id].basis == null:
-				_to_pose.append(id)
+		for k: Vector2i in _waiting.keys():
+			if world.is_loaded(k) and not world._loaded[k].ride.is_empty():
+				_to_pose.append_array(_waiting[k])
+				_waiting.erase(k)
 
 
 ## w: place in the world, y: height, basis: how it stands (null until the ground there is known), home: the building its
@@ -125,8 +137,19 @@ func _add(id: String, kind: String, look: int, how: String, home: String, w: Vec
 	var r := {"id": id, "kind": kind, "look": look, "how": how, "home": home, "w": w, "yaw": yaw, "y": 0.0, "basis": null, "state": null, "asked": false}
 	records[id] = r
 	_put_in_cell(r)
-	_to_pose.append(id)
+	if world.has_surface(w):
+		_to_pose.append(id)
+	else:
+		_wait_for_ground(r)
 	return r
+
+
+## Thousands stand in tiles without detail: they are only looked at again when their tile gets its ground.
+func _wait_for_ground(r: Dictionary) -> void:
+	var k := world.tile_of(r.w)
+	if not _waiting.has(k):
+		_waiting[k] = []
+	_waiting[k].append(r.id)
 
 
 ## A car somebody did something to in an earlier game (ThingsKept).
@@ -192,13 +215,27 @@ func _pose_some() -> void:
 	var here := world.to_world(player.global_position)
 	if Engine.get_process_frames() % 30 == 0 or _to_pose.size() < 4:
 		_to_pose = _to_pose.filter(func(id): return records.has(id))
-		_to_pose.sort_custom(func(a, b): return here.distance_squared_to(records[a].w) > here.distance_squared_to(records[b].w))
+		var order := PackedInt64Array()      # the nearest last
+		for n in _to_pose.size():
+			order.append(-int(minf(here.distance_to(records[_to_pose[n]].w), 1e6) * 10.0) << 32 | n)
+		order.sort()
+		var was := _to_pose
+		_to_pose = _to_pose.duplicate()
+		for n in order.size():
+			_to_pose[n] = was[order[n] & 0xffffffff]
 	var from := Time.get_ticks_usec()
 	while not _to_pose.is_empty() and Time.get_ticks_usec() - from < POSE_TIME:
 		var id: String = _to_pose.pop_back()
-		if records.has(id) and records[id].basis == null and _stand(records[id]):
-			state_of(records[id])
-			_stale = true
+		if not records.has(id) or records[id].basis != null:
+			continue
+		var r: Dictionary = records[id]
+		if _stand(r):
+			# (What shape it is in takes the longest. Those far off are asked when they come into view, see _draw_all().)
+			if here.distance_to(r.w) < VIEW + 60.0:
+				state_of(r)
+				_stale = true
+		elif records.has(id):
+			_wait_for_ground(r)
 
 
 ## False if the ground isn't there (yet), or the place is no good.
@@ -298,6 +335,7 @@ func _draw_all(here: Vector2) -> void:
 	_stale = false
 	_seen_from = here
 	_anchor = here
+	var until := Time.get_ticks_usec() + POSE_TIME
 	var lists := {}                          # kind -> [near, far, away]: buffers
 	for r: Dictionary in around(here, VIEW):
 		if r.basis == null or live.has(r.id):
@@ -310,6 +348,9 @@ func _draw_all(here: Vector2) -> void:
 		var far := d.length()
 		var b: Basis = r.basis
 		if not r.has("shown"):
+			if r.state == null and Time.get_ticks_usec() > until:
+				_stale = true                # the others next time
+				continue
 			r["shown"] = state_of(r).shows()
 		var look: Array = r.shown
 		var c: Color = look[0]
