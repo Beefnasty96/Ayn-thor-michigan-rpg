@@ -57,7 +57,6 @@ const TOUGH := [1.4, 1.0, 0.65]              ## what a crash does to it
 const WORTH := [0.78, 1.0, 1.28]             ## which of two worn ones is better
 const POWER := [0.92, 1.0, 1.12]             ## engine
 const STARTS := [65.0, 55.0, 42.0]           ## an engine at least this good always starts
-const GRIP := [0.88, 1.0, 1.10]              ## tires
 const STOPS := [0.80, 1.0, 1.20]             ## brakes
 const RIDE := [0.72, 1.0, 1.20]              ## suspension
 const LOUD := [0.22, 0.0, -0.30]             ## muffler
@@ -96,6 +95,7 @@ var load: Array = []                 ## what stands in the bed or in the back: {
 var trunk: Array = []
 var glove: Array = []
 var touched := false                 ## something was done to it, so it has to be remembered
+var driven := ""                     ## which wheels the engine turns, see drive()
 var learned := {}                    ## parts somebody learned from already
 
 
@@ -269,12 +269,14 @@ func class_called() -> String:
 
 
 func headline(level: int) -> String:
-	return "%s, %d hp   ·   %.1f of %d gallons   ·   battery %d%%   ·   your mechanics level: %d" % [class_called().capitalize().replace("Heavy Duty", "Heavy-duty"),
-		info().hp, fuel, roundi(tank()), roundi(charge * 100.0), level]
+	return "%s, %d hp, %s   ·   %.1f of %d gallons   ·   battery %d%%   ·   your mechanics level: %d" % [class_called().capitalize().replace("Heavy Duty", "Heavy-duty"),
+		info().hp, String(Traction.DRIVES[drive()].n).to_lower(), fuel, roundi(tank()), roundi(charge * 100.0), level]
 
 
 ## In a few words, what this part does for it.
 func tells(part: String) -> String:
+	if part.begins_with("tire_"):
+		return Traction.says(tires(), made(part), good(part))
 	return says(part, made(part))
 
 
@@ -298,6 +300,27 @@ func has(part: String) -> bool:
 ## CHEAP, FACTORY or PREMIUM.
 func made(part: String) -> int:
 	return clampi(int(quality.get(part, FACTORY)), CHEAP, PREMIUM)
+
+
+## Which wheels the engine turns: a key of Traction.DRIVES. Always the same for the same car.
+func drive() -> String:
+	if driven == "":
+		var d: Variant = info().driven
+		if d is String:
+			driven = d
+		else:
+			var r := float(posmod(hash(id + "/drive"), 1000)) / 10.0
+			for one: String in d:
+				driven = one
+				r -= float(d[one])
+				if r < 0.0:
+					break
+	return driven
+
+
+## What kind of tires it stands on: those of its class.
+func tires() -> int:
+	return info()["class"]
 
 
 ## Of a thing to carry.
@@ -382,9 +405,9 @@ func heard() -> float:
 	return 1.0 + loud() * 0.8
 
 
-func grip(wheel: String) -> float:
-	var t: float = parts.get("tire_" + wheel, -1.0)
-	return 0.30 if t < 0.0 else 0.42 if t <= 0.0 else lerpf(0.62, 1.0, clampf(t / 60.0, 0.0, 1.0)) * float(GRIP[made("tire_" + wheel)])
+## What the tire there holds on a kind of ground (Traction.GROUND), against a new one from the factory on asphalt.
+func grip(wheel: String, ground := "asphalt") -> float:
+	return Traction.grip(ground, tires(), made("tire_" + wheel), parts.get("tire_" + wheel, -1.0))
 
 
 func brakes(wheel: String) -> float:
@@ -413,7 +436,6 @@ static func says(part: String, q: int) -> String:
 	match part.get_slice("_", 0):
 		"engine": return "12% more power, and it starts even when it is worn." if good_ else "8% less power, and it starts badly once it is worn."
 		"battery": return "Starts the engine more often before it is empty." if good_ else "Empty after a few starts."
-		"tire": return "10% more grip." if good_ else "12% less grip."
 		"brake": return "Stops 20% harder." if good_ else "Stops 20% less."
 		"susp": return "Steadier in turns and over bumps." if good_ else "Leans and bounces, and turns wider."
 		"muffler": return "Quieter: fewer of them hear the car." if good_ else "Louder: more of them hear the car."

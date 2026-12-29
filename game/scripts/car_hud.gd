@@ -1,6 +1,6 @@
 class_name CarHud
 extends CanvasLayer
-## The dashboard on the screen while the player drives a car: speed, gas and warning lights.
+## The dashboard on the screen while the player drives a car: speed, gas, warning lights, and how each tire holds.
 
 var player: Player
 var menu: CarMenu
@@ -21,7 +21,7 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	_dash = Control.new()
 	_dash.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_dash.offset_left = -470
+	_dash.offset_left = -574
 	_dash.offset_top = -270
 	_dash.offset_right = -24
 	_dash.offset_bottom = -20
@@ -51,8 +51,9 @@ func prompt(pad: bool) -> String:
 		if not s.key_in and not s.wired and not menu.carry.key_for(s.id):
 			return "%s   Car menu: hotwire, glove box   %s   Get out" % (["B", "X"] if pad else ["R", "E"])
 		return "%s   Start the engine   %s   Car menu   %s   Get out" % (["Y", "B", "X"] if pad else ["N", "R", "E"])
-	return ("RT gas   LT brake / reverse   A handbrake   Y engine off   R1 lights   L1 horn   B menu   X get out" if pad
-		else "W gas   S brake / reverse   Space handbrake   N engine off   L lights   Q horn   R menu   E get out")
+	# (In two lines, or it runs into the dashboard.)
+	return ("RT gas   LT brake / reverse   A handbrake\nY engine off   R1 lights   L1 horn   B menu   X get out" if pad
+		else "W gas   S brake / reverse   Space handbrake\nN engine off   L lights   Q horn   R menu   E get out")
 
 
 func _draw_dash() -> void:
@@ -83,6 +84,7 @@ func _draw_dash() -> void:
 	_text(g + Vector2(-66, 42), "E", 20, Color(0.85, 0.30, 0.22) if _gas < 0.12 else ink, 30)
 	_text(g + Vector2(36, 42), "F", 20, ink, 30)
 	_text(g + Vector2(-60, 66), "%.1f gal" % s.fuel, 20, Color(0.85, 0.30, 0.22) if _gas < 0.12 else ink, 120)
+	_draw_tires(Vector2(488, 14), ink)
 	# Warning lights.
 	var lamps := [["ENG", s.good("engine") < 40.0 or not _car.running and alive, Color(0.90, 0.60, 0.16)], ["BAT", alive and s.charge < 0.25 or not s.has("battery"), Color(0.85, 0.25, 0.20)],
 		["TIRE", CarState.WHEELS.any(func(w): return s.good("tire_" + w) < 15.0), Color(0.90, 0.60, 0.16)], ["LIGHTS", _car.shining(), Color(0.35, 0.62, 0.90)]]
@@ -91,6 +93,33 @@ func _draw_dash() -> void:
 		var w := 10.0 + 9.0 * String(l[0]).length()
 		_text(Vector2(x, 226), l[0], 15, l[2] if l[1] else Color(1, 1, 1, 0.16), w)
 		x += w + 8.0
+
+
+## The four tires from above: which ones the engine turns, how well each holds on what it stands on, and whether it slips.
+func _draw_tires(at: Vector2, ink: Color) -> void:
+	_text(at + Vector2(-50, 34), Traction.DRIVES[_car.drive].s, 22, ink, 100)
+	var frame := Color(ink, 0.45)
+	for y: float in [62.0, 132.0]:
+		_dash.draw_line(at + Vector2(-24, y), at + Vector2(24, y), frame, 3.0)
+	_dash.draw_line(at + Vector2(0, 62), at + Vector2(0, 132), frame, 3.0)
+	var ground := ""
+	for k in 4:
+		var wh := _car.wheels[k]
+		var c := at + Vector2(-30.0 if k % 2 == 0 else 30.0, 62.0 if k < 2 else 132.0)
+		var box := Rect2(c - Vector2(9, 18), Vector2(18, 36))
+		var there := _car.state.has("tire_" + String(CarState.WHEELS[k]))
+		if there and wh.grounded and wh.under != "":
+			var hold := _car.state.grip(CarState.WHEELS[k], wh.under)
+			_dash.draw_rect(box, CarState.color_of(clampf((hold - 0.15) / 0.75, 0.01, 1.0) * 100.0))
+			ground = wh.under if ground == "" or not wh.firm else ground
+		else:
+			_dash.draw_rect(box, Color(0.30, 0.30, 0.31))
+		if wh.driven:
+			_dash.draw_rect(box.grow(4), ink, false, 2.5)
+		if wh.slip > 0.2:
+			for side: float in [-1.0, 1.0]:
+				_dash.draw_line(c + Vector2(side * 18.0, -14), c + Vector2(side * 18.0, 14), Color(0.95, 0.55, 0.14), 4.0)
+	_text(at + Vector2(-50, 176), Traction.CALLED.get(ground, ground), 18, Color(ink, 0.8), 100)
 
 
 static func _angle(f: float) -> float:

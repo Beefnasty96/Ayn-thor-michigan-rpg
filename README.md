@@ -219,8 +219,8 @@ Automated checks: `godot --headless --path game -- --radius=0 --far=0 --address=
 
 ## Vehicles
 
-`vehicle.gd` holds the physics every vehicle shares: four sprung wheels, tyre grip that differs on
-road and dirt, mounting, floating in deep water, and parking (an empty vehicle stops simulating).
+`vehicle.gd` holds the physics every vehicle shares: four sprung wheels, tires that hold as well as the ground
+under each of them allows ([more on that](#drivetrains-and-traction)), mounting, floating in deep water, and parking (an empty vehicle stops simulating).
 `atv.gd` adds the sport quad's numbers, model, rider and engine sound, all made from code
 (`mesh_kit.gd`, `engine_sound.gd`), so a new vehicle is one more file like it. Roads have no
 collision, so wheels get the height of roads, sidewalks and bridge decks from `ride_surface.gd`.
@@ -307,6 +307,23 @@ engines pull harder, tires grip, brakes bite, mufflers are quieter and zombies h
 hold more, lights shine farther. Most cars have a few cheap parts, and about three in four at least one quality part.
 Parts wear with use: tires and suspension by the mile and faster off the road, brakes by braking, engines by running.
 
+<a id="drivetrains-and-traction"></a>
+**Drivetrains and traction** (`traction.gd`). Every kind of car is front, rear, all or four wheel drive like the real one it is
+modeled on. Pickups and SUVs that were sold both ways come both ways, and the menu beside a car says which one this is.
+
+* **Each wheel for itself.** A wheel holds as well as the ground under it, its tire and the weight on it allow: a car with two wheels on
+  the grass pulls to one side, and a load in the bed helps a rear-wheel drive pickup get going. Too much gas spins the driven wheels,
+  and spinning wheels hold less and wear the tires. With an ordinary differential the wheel that slips decides how much the other
+  one can do. Trucks and sports cars have limited-slip ones.
+* **What it feels like.** Front-wheel drive runs wide with too much gas in a turn, rear-wheel drive swings its tail out, and four-wheel drive
+  gets through mud and up hills where the others dig in. Soft ground also slows a car down.
+* **24 kinds of ground**, the same ones that footsteps know: asphalt holds best, then gravel and dirt, grass, sand, and mud last.
+* **Tires.** Road, all-terrain (trucks and SUVs), summer (sports cars) and knobby (the ATV) tires each have their ground. Cheap ones hold less
+  and premium ones more. Below 60 % tread they get worse, a little on pavement, a lot in mud. A flat holds worse still.
+* **On the dash:** the four tires colored by their grip, the driven ones outlined, marks beside those that slip, and the name of the ground.
+
+![A rear-wheel drive car with one side on the grass, its rear wheels spinning](docs/screenshots/cars/traction.jpg)
+
 **From one car into another.** Walk up to a car and its menu names the quality parts worth taking. Take one off, stand at
 your own car, and *Swap it* puts it in and hands you the old one in one go. If you have several that fit, the best one
 comes first and L1 / R1 go through the others. The engine's quality counts as well, but engines stay in their cars.
@@ -336,7 +353,7 @@ of the real ones.
   Most have cargo: parcels, groceries, bread, tools, or half a household.
 
 **Code.** `car_catalog.gd` (all numbers of the kinds), `car_maker.gd` (models), `car_state.gd` (parts, fuel, damage, the rules
-of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `cars.gd` (all cars around the player: far ones are only
+of the mechanics), `car.gd` (a real car, a `Vehicle` like the ATV), `traction.gd` (grip of tires and grounds, differentials), `cars.gd` (all cars around the player: far ones are only
 drawn, many at once), `car_spots.gd` (where they stand, made with the tiles), `gas_stations.gd` and `gas_pumps.gd`,
 `car_menu.gd` and `car_window.gd` (menus), `items.gd`, `carry.gd`, `stash.gd` and `car_loot.gd` (things to carry and where
 they lie). A new kind is one more entry in the catalog.
@@ -346,7 +363,7 @@ Automated checks (`car_test.gd`), all with `godot --headless --fixed-fps 60 --pa
 (mechanics, hotwiring, siphoning, trunk, dying at the wheel), `--cars=parts` (the three qualities, wear, swapping between
 cars, saving), `--tools=rules` and `--tools=1` (`tool_test.gd`: what tools do, where they lie, slim jim, flat tires, jump starts), `--cars=back` (up the ramp and into every truck), `--cars=base` (menu, driving, seat to back, left open, saved), `--cars=siege`
 (zombies at a truck, shut and open), `--cars=house` (finding the key), `--cars=wild` (dirt, water,
-bullets, tipping over), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
+bullets, tipping over), `--cars=grip [--what=rules|drives|tires|turn|hill] [--kinds=less_10,impaler]` (each drivetrain and tire on each ground), `--cars=pump --at=-85.62968,44.75134`, and `--cars=scan --at=LON,LAT` for what stands where.
 `godot --headless --path game -- --radius=0 --far=0 --parking=lots --at=LON,LAT [--around=1]` checks the spaces of the lots
 (none in a building, on a street or its sidewalk, or over another) and the cars (none parked on the pavement of a street, no
 two in each other) and lists where cars have crashed.

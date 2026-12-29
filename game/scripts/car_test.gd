@@ -6,6 +6,7 @@ extends Node
 ##   godot --headless --fixed-fps 60 -- --cars=kinds            every kind: top speed, brakes, turning
 ##   godot --headless --fixed-fps 60 -- --cars=work             mechanics, hotwiring, siphoning, trunk
 ##   godot --headless --fixed-fps 60 -- --cars=parts            how well parts are made: how common, what it does, from one car into another, saving
+##   godot --headless --fixed-fps 60 -- --cars=grip [--what=rules|drives|tires|turn|hill]     which wheels pull, on every kind of ground, with good and bad tires
 ##   godot --headless --fixed-fps 60 -- --cars=back [--kinds=u_howl,upset]     up the ramp into the back of every delivery truck, and shut in there
 ##   godot --headless --fixed-fps 60 -- --cars=base            the same as a home: seats to back, load, zombies at the door, asleep and awake, saving
 ##   godot --headless --fixed-fps 60 -- --cars=siege                 zombies around a truck one hides in, and up its ramp
@@ -39,6 +40,7 @@ func run(game: Node3D, args: Dictionary) -> void:
 		"kinds": await _kinds(args.get("kinds", ""))
 		"work": await _work()
 		"parts": await _parts()
+		"grip": await _grips(args.get("kinds", ""), args.get("what", ""))
 		"back": await _back(args.get("kinds", ""))
 		"base": await _base()
 		"siege": await _siege(String(args.get("kinds", "")))
@@ -269,7 +271,7 @@ func _kinds(only: String) -> void:
 			await get_tree().physics_frame
 			worst = maxf(worst, _tilt(c))
 		var turned := absf(rad_to_deg(angle_difference(yaw, c.heading())))
-		_check(kind, t30 < 9.0 and worst < 25.0 and turned > (25.0 if c.long < 7.0 else 18.0), "0-30 %.1f s, %.0f mph after %.1f s, to 27 mph in %.1f s %.0f m, turned %.0f deg, worst tilt %.0f, wheels at %s, fuel %.1f" % [t30, top / CarCatalog.MPH, t30 + t, stop,
+		_check(kind, t30 < 9.0 and worst < 25.0 and turned > (24.0 if c.long < 7.0 else 15.0), "0-30 %.1f s, %.0f mph after %.1f s, to 27 mph in %.1f s %.0f m, turned %.0f deg, worst tilt %.0f, wheels at %s, fuel %.1f" % [t30, top / CarCatalog.MPH, t30 + t, stop,
 			brake_from.distance_to(streamer.to_world(c.global_position)), turned, worst, sag, c.state.fuel])
 		player.auto_move = Vector2.ZERO
 		player.get_off()
@@ -439,6 +441,226 @@ func _drive_with(q: int, road: Array, kind: String) -> Array:
 	c.queue_free()
 	await _wait(0.2)
 	return out
+
+
+# ------------------------------------------------------------------ which wheels pull, and how tires hold
+
+## Drives off with the foot down for `secs`: [mph, meters, how far it turned by itself, how fast its wheels spun, meters to stop again]
+func _pull_away(c: Car, road: Array, ground: String, secs := 5.0, stick := Vector2(0, -1)) -> Array:
+	var d: Vector2 = road[1]
+	Vehicle.pretend = ground
+	_set_down(c, road[0] + d * 14.0, d)
+	player.auto_move = Vector2.ZERO
+	await _wait(0.5)
+	var from := streamer.to_world(c.global_position)
+	var yaw := c.heading()
+	var spun := 0.0
+	player.auto_move = stick
+	for _i in int(secs * 60.0):
+		await get_tree().physics_frame
+		spun = maxf(spun, c.spinning)
+	var out := [c.speed / CarCatalog.MPH, from.distance_to(streamer.to_world(c.global_position)), rad_to_deg(angle_difference(yaw, c.heading())), spun]
+	from = streamer.to_world(c.global_position)
+	await _until(func(): return absf(c.speed) < 0.5, Vector2(0, 1), 12.0)
+	out.append(from.distance_to(streamer.to_world(c.global_position)))
+	return out
+
+
+func _driver_in(kind: String, drive: String, road: Array, tread := 100.0, q := 1) -> Car:
+	var d: Vector2 = road[1]
+	var c := cars.put(kind, 0, road[0] + d * 14.0, _yaw(d), "used")
+	Cars.make_good(c.state)
+	c.state.trunk = []
+	c.state.parts.engine = 100.0
+	c.state.quality.engine = 1
+	for w: String in CarState.WHEELS:
+		c.state.parts["tire_" + w] = tread
+		c.state.quality["tire_" + w] = q
+	if drive != "":
+		c.state.driven = drive
+		for k in 4:
+			c.wheels[k].driven = drive in ["a", "4"] or (drive == "f") == (k < 2)
+		c.drive = drive
+	c.refresh()
+	player.global_position = c.global_position + Vector3.UP
+	player.get_on(c)
+	c.running = true
+	return c
+
+
+func _away(c: Car) -> void:
+	player.auto_move = Vector2.ZERO
+	Vehicle.pretend = ""
+	player.get_off()
+	cars.live.erase(c.state.id)
+	cars._remove(c.state.id)
+	c.queue_free()
+	await _wait(0.1)
+
+
+func _grips(only: String, what: String) -> void:
+	cars.no_gift = true
+	await _wait(0.6)
+	var road := _road(200.0)
+	_sweep(road[0], road[1], road[2])
+	var all := what == ""
+	var went := {}
+	if all or what == "rules":
+		_grip_rules()
+	if all or what == "drives":
+		for e: Array in [["impaler", "f"], ["less_10", "r"], ["less_10", "4"], ["corrodette", "r"], ["outburst", "a"], ["discharger", "r"], ["discharger", "a"], ["cr_vomit", "f"], ["silveradont", "4"], ["oshgosh", "4"], ["u_howl", "r"], ["upset", "r"]]:
+			if went.size() >= 25 if only == "" else not e[0] in only.split(","):            # (the others only when asked for)
+				continue
+			var c := _driver_in(e[0], e[1], road)
+			var line := []
+			for ground: String in ["asphalt", "gravel", "grass", "sand", "mud"]:
+				var r := await _pull_away(c, road, ground)
+				went["%s %s %s" % [e[0], e[1], ground]] = r[1]
+				line.append("%s %.0f mph %.0f m turned %.0f spun %.0f stops %.0f m" % ([ground] + r))
+			print("AUTOTEST cars %s %s, front %.0f %%: %s" % [e[0], e[1], (c.wheels[0].load + c.wheels[1].load) / maxf(c.wheels.reduce(func(sum, wh): return sum + wh.load, 0.0), 1.0) * 100.0, "; ".join(line)])
+			await _away(c)
+
+
+		if only == "":
+			_check("four-wheel drive gets away best where it is slippery", went["less_10 4 mud"] > went["less_10 r mud"] * 1.8 and went["less_10 4 grass"] > went["less_10 r grass"] * 1.4 and absf(went["less_10 4 asphalt"] - went["less_10 r asphalt"]) < 3.0)
+			_check("front-wheel drive does better there than a sports car", went["impaler f mud"] > went["corrodette r mud"] and went["impaler f grass"] > went["corrodette r grass"])
+			_check("every kind of ground is harder than the one before", ["asphalt", "gravel", "grass", "sand", "mud"].reduce(func(was, g): return went["impaler f " + g] if was > went["impaler f " + g] else -INF, INF) > 0.0)
+	if all or what == "tires":
+		for e: Array in [["impaler", "f"], ["silveradont", "4"]]:
+			if only != "" and not e[0] in only.split(","):
+				continue
+			var stops := []
+			for t: Array in [["bald cheap", 3.0, 0], ["worn", 25.0, 1], ["new", 100.0, 1], ["new premium", 100.0, 2]]:
+				var c := _driver_in(e[0], e[1], road, t[1], t[2])
+				var line := []
+				for ground: String in ["asphalt", "gravel", "mud"]:
+					var r := await _pull_away(c, road, ground, 3.0)
+					stops.append(await _stop_from(c, road, ground, 20.0))
+					line.append("%s %.0f mph after 3 s, spun %.0f, stops from 45 mph in %.0f m" % [ground, r[0], r[3], stops[-1]])
+				print("AUTOTEST cars %s, tires %s: %s" % [e[0], t[0], "; ".join(line)])
+				await _away(c)
+			_check("bad tires stop later", range(3).all(func(g): return stops[g] > stops[6 + g] + 3.0 and stops[3 + g] > stops[6 + g] and stops[9 + g] < stops[6 + g] + 0.6), e[0])
+	if all or what == "turn":
+		for e: Array in [["impaler", "f"], ["less_10", "r"], ["less_10", "4"], ["discharger", "r"], ["outburst", "a"]]:
+			if only != "" and not e[0] in only.split(","):
+				continue
+			var c := _driver_in(e[0], e[1], road)
+			var line := []
+			for ground: String in ["asphalt", "gravel", "grass", "mud"]:
+				for gas: float in [0.3, 1.0]:
+					line.append("%s gas %.1f: %s" % [ground, gas, await _turn_at(c, road, ground, gas)])
+			print("AUTOTEST cars %s %s turning at 34 mph: %s" % [e[0], e[1], "; ".join(line)])
+			await _away(c)
+	if all or what == "hill":
+		for e: Array in [["impaler", "f", 100.0], ["impaler", "f", 3.0], ["less_10", "r", 100.0], ["less_10", "4", 100.0], ["less_10", "4", 3.0], ["corrodette", "r", 100.0], ["scarokee", "4", 100.0], ["bumvee", "4", 100.0]]:
+			if only != "" and not e[0] in only.split(","):
+				continue
+			var c := _driver_in(e[0], e[1], road, e[2])
+			var line := []
+			for ground: String in ["asphalt", "grass", "mud"]:
+				var most := 0
+				for grade in [10, 20, 30, 45, 60]:
+					c.constant_force = Vector3.ZERO
+					var d: Vector2 = road[1]
+					Vehicle.pretend = ground
+					_set_down(c, road[0] + d * 14.0, d)
+					c.constant_force = -Vector3(d.x, 0, -d.y) * c.mass * 9.8 * c.gravity_scale * grade / 100.0
+					await _hold(Vector2(0, -1), 2.0)
+					if c.speed < 0.8:
+						break
+					most = grade
+				line.append("%s %d %%" % [ground, most])
+			c.constant_force = Vector3.ZERO
+			print("AUTOTEST cars %s %s, tires %.0f %%, gets up: %s" % [e[0], e[1], e[2], ", ".join(line)])
+			await _away(c)
+
+
+func _roll_at(c: Car, road: Array, ground: String, v: float) -> void:
+	var d: Vector2 = road[1]
+	Vehicle.pretend = ground
+	_set_down(c, road[0] + d * 30.0, d)
+	player.auto_move = Vector2.ZERO
+	await _wait(0.3)
+	c.linear_velocity = Vector3(d.x, 0, -d.y) * v
+	c._speeds.clear()
+	c._was = c.linear_velocity
+	await _wait(0.1)
+
+
+func _stop_from(c: Car, road: Array, ground: String, v: float) -> float:
+	await _roll_at(c, road, ground, v)
+	var from := streamer.to_world(c.global_position)
+	await _until(func(): return c.speed < 0.5, Vector2(0, 1), 12.0)
+	return from.distance_to(streamer.to_world(c.global_position))
+
+
+## Full lock for 1.5 s: how far it turned, how far it slid sideways, how fast it is then.
+func _turn_at(c: Car, road: Array, ground: String, gas: float) -> String:
+	await _roll_at(c, road, ground, 15.0)
+	var yaw := c.heading()
+	var slide := 0.0
+	for _i in 90:
+		player.auto_move = Vector2(1, -gas)
+		await get_tree().physics_frame
+		var v := c.global_basis.inverse() * c.linear_velocity
+		if v.length() > 2.0:
+			slide = maxf(slide, rad_to_deg(absf(atan2(v.x, -v.z))))
+	return "%.0f deg, slides %.0f, %.0f mph" % [absf(rad_to_deg(angle_difference(yaw, c.heading()))), slide, c.speed / CarCatalog.MPH]
+
+
+## Standing still there, without feeling it as a crash.
+func _set_down(c: Car, w: Vector2, d: Vector2) -> void:
+	c.place(w, _yaw(d))
+	c._was = Vector3.ZERO
+	for wh in c.wheels:
+		wh.over = 0.0
+
+
+func _grip_rules() -> void:
+	var gone := Footing.LOUD.keys().filter(func(g): return not Traction.GROUND.has(g))
+	_check("every kind of ground has a grip", gone.is_empty(), str(gone))
+	var bad := []
+	var n := {}
+	for kind: String in CarCatalog.ALL:
+		var has := {}
+		for k in 200:
+			var s := CarState.new()
+			s.id = "%s/%d" % [kind, k]
+			s.kind = kind
+			has[s.drive()] = has.get(s.drive(), 0) + 1
+		for d: String in has:
+			n[d] = n.get(d, 0) + 1
+		if has.size() != CarCatalog.drives(kind).size() or not has.keys().all(func(d): return Traction.DRIVES.has(d)):
+			bad.append([kind, has])
+	_check("every kind has its wheels driven", bad.is_empty(), "%s %s" % [n, bad])
+	var ok := true
+	for ground: String in Traction.GROUND:
+		for tires in 3:
+			var worse := 0.0
+			for t: Array in [[0, -1.0], [0, 0.0], [0, 1.0], [0, 40.0], [0, 100.0], [1, 100.0], [2, 100.0]]:
+				var g := Traction.grip(ground, tires, t[0], t[1])
+				ok = ok and g > worse
+				worse = g
+	_check("better tires hold better on everything", ok)
+	ok = true
+	for pull: float in [500.0, 3000.0, 9000.0]:
+		for hold: Array in [[2000.0, 2000.0, 2000.0, 2000.0], [2000.0, 100.0, 2000.0, 2000.0], [100.0, 100.0, 2000.0, 2000.0]]:
+			for drive: String in ["f", "r", "a", "4"]:
+				var ax := Traction.along(pull, drive, Traction.takes(hold[0], hold[1], Traction.OPEN), Traction.takes(hold[2], hold[3], Traction.OPEN))
+				var l := Traction.across(ax.x, hold[0], hold[1], Traction.OPEN)
+				var r := Traction.across(ax.y, hold[2], hold[3], Traction.OPEN)
+				ok = ok and absf(l.x + l.y + r.x + r.y - pull) < 0.1 and minf(minf(l.x, l.y), minf(r.x, r.y)) >= 0.0
+	_check("what the engine gives is all given to wheels", ok)
+	# The real ground around here, and what looking at it costs.
+	var here := streamer.to_world(player.global_position)
+	var seen := {}
+	var t := Time.get_ticks_usec()
+	for k in 4000:
+		var w := here + Vector2((k % 64) - 32, (k / 64) - 31) * 6.0
+		if streamer.has_surface(w):
+			var g := Footing.at(streamer, w, streamer.surface_at(w, INF)[0] + 0.5)
+			seen[g] = seen.get(g, 0) + 1
+	_check("looks at the ground", seen.size() > 2 and seen.keys().all(func(g): return Traction.GROUND.has(g)), "%s, %.1f microseconds each" % [seen, (Time.get_ticks_usec() - t) / 4000.0])
 
 
 func _parts() -> void:
@@ -1076,6 +1298,21 @@ func _views(what: PackedStringArray) -> void:
 					player.get_off()
 				player.camera.clear_current()
 				await _take_away(c)
+			"spin", "spin_seat":                # the foot down beside the road
+				player.set_flying(false)
+				var road := _road()
+				var side: Vector2 = road[0] + road[1] * 40.0 + (road[1] as Vector2).orthogonal() * 11.0
+				await _look_from(cam, side, Vector3(6, 2, 6))
+				var c := _put("discharger", side, road[1])
+				c.state.driven = "r"
+				player.get_on(c)
+				c._run(true)
+				player.set_third_person(v == "spin")
+				player.camera.make_current()
+				await _hold(Vector2(0, -1), 1.2)
+				await _save(v)
+				player.auto_move = Vector2.ZERO
+				player.get_off()
 			"third", "seat", "menu", "window", "trunk", "work":
 				player.set_flying(false)
 				var c: Car = null
