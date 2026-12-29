@@ -195,7 +195,7 @@ func hurt(part: String, amount: float) -> Array:
 
 
 func weight_in() -> float:
-	return Items.weight_of(trunk) + fuel * Items.FUEL_LB
+	return Items.weight_of(trunk) + load_weight() + fuel * Items.FUEL_LB
 
 
 # ------------------------------------------------------------------ how it runs

@@ -5,6 +5,8 @@ extends Node3D
 
 var world: WorldStreamer
 var cars: Cars
+var boats: Boats
+var trailers: Trailers
 var carry: Carry
 var laid: Laid
 var pockets: Pockets                 ## what the dead have on them

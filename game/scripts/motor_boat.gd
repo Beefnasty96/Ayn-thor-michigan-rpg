@@ -118,11 +118,25 @@ func _weigh() -> void:
 	mass = float(s.mass) + state.weight_in() * CarCatalog.KG * 0.6 + state.bilge * float(s.mass) * 1.1 + (80.0 if rider != null else 0.0)
 
 
+func cargo() -> Array:
+	return state.load
+
+
+func reload() -> void:
+	state.touched = true
+	super()
+	if trailer != null:
+		trailer.touched = true
+		trailer._weigh()
+
+
 ## Pontoons have no inside the water could show in.
 func hole() -> Array:
 	if s.build == "pontoon":
 		return []
-	var deep := float(s.draft) * lerpf(1.0, 0.55, planing) + (0.03 if planing < 0.3 else 0.0)
+	# (As deep as all that is in it presses it down. What leaked in may show.)
+	var lower := clampf((mass - state.bilge * float(s.mass) * 1.1) / (float(s.mass) + 80.0), 0.5, 2.0)
+	var deep := float(s.draft) * lower * lerpf(1.0, 0.55, planing) + (0.03 if planing < 0.3 else 0.0)
 	var key := "%s %d" % [id, roundi(deep * 40.0)]
 	if not _holes.has(key):
 		_holes[key] = BoatMaker.hole(id, deep)
@@ -218,7 +232,6 @@ func way_out() -> Vector3:
 	var who: Array[RID] = [get_rid()]
 	if rider is CollisionObject3D:
 		who.append((rider as CollisionObject3D).get_rid())
-	var stand := to_global(Vector3(s.stand[0], float(s.floor) + 0.06, s.stand[1]))
 	for z: float in [seat.z, 0.0, half * 0.5, -half * 0.5]:
 		for side: float in [signf(seat.x + 0.01), -signf(seat.x + 0.01)]:
 			var at := to_global(Vector3(side * (float(s.wide) * 0.5 + 0.55), 0, z))
@@ -231,7 +244,29 @@ func way_out() -> Vector3:
 				continue
 			if (rider as Player).fits(hit.position + Vector3.UP * 0.06):
 				return hit.position + Vector3.UP * 0.06
-	return stand
+	return standing(rider as Player)
+
+
+## Where somebody can stand in it: not where furniture is. (That isn't in anybody's way as long as somebody steers, so one has to ask.)
+func standing(who: Player) -> Vector3:
+	var first := Vector3(s.stand[0], float(s.floor) + 0.06, s.stand[1])
+	if BoatLoad.top_over(self, first.x, first.z) == 0.0:
+		return to_global(first)
+	var spots := []
+	for i in range(-4, 5):
+		for k in range(-12, 13):
+			var p := Vector3(i * 0.25, first.y, first.z + k * 0.25)
+			if absf(p.z) < half - 0.4 and absf(p.x) < BoatLoad.wide_at(self, p.z) - 0.35 and BoatLoad.top_over(self, p.x, p.z) == 0.0:
+				spots.append(p)
+	spots.sort_custom(func(a, b): return a.distance_squared_to(first) < b.distance_squared_to(first))
+	var not_us: Array[RID] = [who.get_rid()]
+	for p: Vector3 in spots:
+		var q := PhysicsRayQueryParameters3D.create(to_global(p + Vector3.UP * 0.5), to_global(p - Vector3.UP * 0.2), 1, not_us)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and hit.normal.y > 0.7 and who.fits(hit.position + Vector3.UP * 0.06):
+			return hit.position + Vector3.UP * 0.06
+	first.y = maxf(first.y, BoatLoad.top_over(self, first.x, first.z) + 0.05)        # full to the edge: on top of it all
+	return to_global(first)
 
 
 ## Stops at once: somebody gets up to walk about in it.

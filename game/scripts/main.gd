@@ -203,6 +203,8 @@ func _ready() -> void:
 	stash.name = "Stash"
 	add_child(stash)
 	stash.setup(streamer, cars, carry)
+	stash.boats = boats
+	stash.trailers = trailers
 	searcher.use_stash(stash)
 	hearths = Hearths.new()
 	hearths.name = "Hearths"
