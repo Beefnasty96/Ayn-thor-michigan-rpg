@@ -139,7 +139,7 @@ func _supplies() -> String:
 	for it: Dictionary in carry.every():
 		thread += Sewing.left(it) if it.id == Sewing.THREAD else 0.0
 	if thread > 0.0:
-		out.append("%d %% of a spool of thread" % roundi(thread))
+		out.append("thread (%d %% of a spool)" % roundi(thread))
 	for cloth: String in Sewing.CLOTH:
 		if carry.count(cloth) > 0:
 			out.append("%d %s" % [carry.count(cloth), Sewing.CLOTH[cloth].n])
