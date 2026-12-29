@@ -47,6 +47,8 @@ var hands: PlayerHands
 var hatches: Hatches
 var boats: Boats                     ## canoes and kayaks
 var cars: Cars
+var trailers: Trailers
+var boat_hud: BoatHud
 var carry: Carry                     ## what the player has on them
 var worn_looks: WornLooks            ## ... and what of it is seen on their back and belt
 var kept: ThingsKept                 ## things on the disk
@@ -155,6 +157,10 @@ func _ready() -> void:
 	add_child(cars)
 	cars.setup(streamer, bullets, player)
 	bullets.car_hit.connect(cars.shot)
+	trailers = Trailers.new()
+	trailers.name = "Trailers"
+	add_child(trailers)
+	trailers.setup(streamer, bullets, player, boats, cars)
 	carry = Carry.new()
 	carry.name = "Carry"
 	carry.player = player
@@ -226,6 +232,13 @@ func _ready() -> void:
 	car_hud.name = "CarHud"
 	add_child(car_hud)
 	car_hud.setup(player, car_menu)
+	boat_hud = BoatHud.new()
+	boat_hud.name = "BoatHud"
+	add_child(boat_hud)
+	boat_hud.setup(player, car_menu)
+	boats.menu = car_menu
+	trailers.menu = car_menu
+	car_menu.chores.trailers = trailers
 
 	wildlife = Wildlife.new()
 	wildlife.name = "Wildlife"
@@ -716,7 +729,7 @@ func _hold(delta: float) -> void:
 				continue
 			if action == "bring_vehicle":
 				if not player.flying and boats.call_one(player) != null:
-					continue                 # at the water: a canoe or kayak
+					continue                 # at the water: a canoe, a kayak or one with a motor
 				if not bring_atv():
 					_travel_msg = "No room for the ATV here: try an open spot outside."
 				elif _travel_msg.begins_with("No room"):
@@ -1070,12 +1083,17 @@ func _keep_vehicle_in_michigan(v: Vehicle) -> void:
 func _update_ride_hud() -> void:
 	var pad := not Input.get_connected_joypads().is_empty()
 	var v := player.vehicle
-	speedo.visible = v != null and not v is Car
+	speedo.visible = v != null and not v is Car and not v is MotorBoat
 	if car_menu.is_open() or not car_menu.busy.is_empty():
 		prompt.text = ""
 		return
 	if v is Car:
 		prompt.text = car_hud.prompt(pad)
+		return
+	if v is MotorBoat:
+		prompt.text = boat_hud.prompt(pad)
+		if prompt.text == "" and wildlife.prompt(pad) != "":
+			prompt.text = wildlife.prompt(pad)
 		return
 	if v != null:
 		speedo.text = "%d mph" % roundi(absf(v.speed) * 2.23694)
@@ -1146,7 +1164,7 @@ func _process(delta: float) -> void:
 	if not wet.is_empty() and wet[0] - ground > 0.05:
 		text = text.replace("\ntile ", "   water %.0f ft deep\ntile " % maxf((wet[0] - ground) / 0.3048, 1.0))
 	if player.vehicle != null:
-		text = text.replace("WALK", "ROW" if player.vehicle is Boat else "RIDE")
+		text = text.replace("WALK", "BOAT" if player.vehicle is MotorBoat else "ROW" if player.vehicle is Boat else "RIDE")
 	else:
 		var use := ["Swing", "Overhead chop"] if axe.out else ["Dig", "Put dirt down"] if shovel.out else ["Swing", "Hit hard"] if pry_bar.out else ["Fire", "Aim"] if gun.out else ["Shove", "-"]
 		text += "\nGo to an address or a town: %s" % ("Select" if not Input.get_connected_joypads().is_empty() else "T")

@@ -28,7 +28,7 @@ func trace(bow: Vector3, stern: Vector3, right: Vector3, fast: float, wide: floa
 	var here := {"bow": bow, "stern": stern, "right": right, "t": _now, "fast": fast, "wide": wide, "current": current, "way": _way, "cut": false}
 	if not _at.is_empty():
 		var gone: float = (_at[-1].bow as Vector3).distance_to(bow)
-		if gone > 6.0:
+		if gone > 8.0:
 			here.cut = true              # another boat, or it was put somewhere else
 		elif _at.size() > 1 and (_at[-2].bow as Vector3).distance_to(bow) < STEP and not _at[-1].cut:
 			_way = float(_at[-2].way) + (_at[-2].bow as Vector3).distance_to(bow)

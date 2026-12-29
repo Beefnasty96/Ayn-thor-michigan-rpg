@@ -617,7 +617,7 @@ func _attach(res: Dictionary) -> void:
 	_loaded[k] = {"node": node, "small": things, "lod": res.lod, "data": res.data, "doors": res.get("doors", []),
 		"ride": res.get("ride", {}), "gates": fences.get("gate_cells", {}), "occ": res.get("occ", {}),
 		"trunks": res.get("trunks", {}), "woods": res.get("woods", {}), "ladders": res.get("ladders", {}).get("cells", {}), "sewers": res.get("sewers", {}), "bunkers": res.get("bunkers", []),
-		"boats": res.get("boats", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", [])}
+		"boats": res.get("boats", []), "trailers": res.get("trailers", []), "parking": res.get("parking", []), "cars": res.get("cars", []), "pumps": res.get("gas", {}).get("pumps", []), "tree_houses": res.get("tree_houses", []), "camps": res.get("camps", {}), "airfield": res.get("airfield", {}).get("set", {}), "people": res.get("people", {}), "lighthouses": res.get("lighthouses", [])}
 	digs.attach(k)
 	under.attach(k)
 

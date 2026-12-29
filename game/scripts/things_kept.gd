@@ -51,7 +51,8 @@ func save() -> void:
 	for key: String in stash.touched:
 		inside[key] = stash.contents[key]
 	var data := {"version": VERSION, "alive": not main.player.health.dead, "carry": carry.list, "slots": true, "guns": true, "laid": laid, "gone": stash.gone, "less": stash.less,
-		"full": stash.full, "inside": inside, "cars": _cars(), "pried": main.streamer.openings.pried, "clock": Foods.clock, "hearths": stash.hearths.states}
+		"full": stash.full, "inside": inside, "cars": _cars(), "pried": main.streamer.openings.pried, "clock": Foods.clock, "hearths": stash.hearths.states,
+		"boats": main.boats.kept(), "trailers": main.trailers.kept()}
 	# First beside the old one: whoever loses power meanwhile still has that.
 	var f := FileAccess.open(file + ".new", FileAccess.WRITE)
 	if f == null:
@@ -69,6 +70,8 @@ static func _mend(was: Dictionary) -> void:
 		lists.append(car.state.get("trunk", []))
 		lists.append(car.state.get("glove", []))
 		lists.append(car.state.get("load", []).map(func(r): return r.it))
+	for b: Dictionary in was.get("boats", []) + was.get("trailers", []).map(func(t): return t.boat):
+		lists.append(b.get("state", {}).get("trunk", []))
 	for list: Array in lists:
 		for it: Dictionary in list:
 			Items.mend(it)
@@ -120,6 +123,8 @@ func restore() -> void:
 			main.carry.tell()
 		if not was.get("slots", false):
 			main.carry.hang_first()                  # (written down before there were places on the back and the belt)
+	main.boats.restore(was.get("boats", []))
+	main.trailers.restore(was.get("trailers", []))
 	var cars: Cars = main.cars
 	for it: Dictionary in was.cars:
 		if not CarCatalog.ALL.has(it.kind):

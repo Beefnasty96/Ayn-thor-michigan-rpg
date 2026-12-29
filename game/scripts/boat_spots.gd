@@ -10,6 +10,10 @@ const HIGHEST := 3.5                 ## a bank higher above the water than this 
 const LEAST := 900.0                 ## square meters: smaller ponds have no boats
 ## How many of the houses at the water have boats: on a Great Lake, a lake, a pond, a river.
 const SHARE := {"g": 0.30, "l": 0.42, "p": 0.18, "r": 0.32}
+## How many have a boat with a motor, at a dock where the water is deep enough for one.
+const MOTORS := {"g": 0.16, "l": 0.46, "p": 0.10, "r": 0.18}
+const DOCK := 24.0                   ## no dock is longer, meters
+const PLANK := 1.2                   ## and so wide they are
 
 var t: Dictionary
 var occ: Dictionary
@@ -38,6 +42,10 @@ static func plan(tile: Dictionary, occ_: Dictionary, plans: Array, ride_: Dictio
 	for bi in plans.size():
 		if not plans[bi].is_empty() and String(plans[bi].get("kind", "")) == "house":
 			p._house(bi)
+	# Then the bigger ones with a motor, so that canoes lie where they always did.
+	for bi in plans.size():
+		if not plans[bi].is_empty() and String(plans[bi].get("kind", "")) == "house":
+			p._dock(bi)
 	return p.out
 
 
@@ -155,6 +163,114 @@ func _house(bi: int) -> void:
 	for n in 3 if many < 0.09 else 2 if many < 0.36 else 1:
 		_boat(bi, ring, c, s, rng)
 
+
+# ------------------------------------------------------------------ boats with a motor
+
+func _dock(bi: int) -> void:
+	var ring: PackedVector2Array = occ.rings[bi]
+	var c := Vector2.ZERO
+	for p in ring:
+		c += p
+	c /= ring.size()
+	var s := _shore(c, FAR)
+	if s.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(roundi((t.i * 1000.0 + c.x) * 4.0), roundi(((t.j + 1) * 1000.0 - c.y) * 4.0), 4712))
+	if rng.randf() > float(MOTORS[s[3]]) or not _own_shore(bi, c, s[1]):
+		return
+	var kind := BoatCatalog.pick_motor(s[3], rng.randf())
+	var item := {"kind": kind, "look": BoatCatalog.pick_look(kind, rng.randf()), "number": rng.randi() % 100000, "wear": rng.randf() * rng.randf() * 0.8 + 0.06,
+		"how": Boat.UPRIGHT, "from": "dock", "home": "%d_%d_%d" % [t.i, t.j, bi]}
+	for trial in 8:
+		var off := rng.randf_range(-1.0, 1.0) * (3.0 + trial * 1.6)
+		var shore: Array = _shore(s[1] + s[2] * off, 20.0)
+		if not shore.is_empty():
+			shore = _waterline(shore)
+		if shore.is_empty() or not _way_to(shore[0] + shore[1] * 1.6, shore[0]):
+			continue
+		if _moor(item, shore, rng):
+			return
+	# Too shallow for a dock: a small one lies on the shore instead, that goes everywhere.
+	if s[3] == "g":
+		return
+	item.kind = "jon" if rng.randf() < 0.6 else "tin"
+	item.look = BoatCatalog.pick_look(item.kind, rng.randf())
+	item["from"] = "shore"
+	var spec: Dictionary = BoatCatalog.ALL[item.kind]
+	var half := float(spec.long) * 0.5
+	for trial in 8:
+		var shore: Array = _shore(s[1] + s[2] * rng.randf_range(-1.0, 1.0) * (4.0 + trial), 20.0)
+		if not shore.is_empty():
+			shore = _waterline(shore)
+		if shore.is_empty():
+			continue
+		# Its bow on the shore: the motor stays in the water.
+		var way: Vector2 = (shore[1] as Vector2).rotated(rng.randf_range(-0.3, 0.3))
+		var at: Vector2 = shore[0] + shore[1] * half * rng.randf_range(0.1, 0.25)
+		if _room(at, way, half + 0.15, float(spec.wide) * 0.5 + 0.2, true) and _launches(at, way, half, shore[1]):
+			_lies(item, at, way)
+			return
+
+
+## Builds a dock out from the shore to where it is deep enough, with the boat along one side. False if that doesn't work out here.
+func _moor(item: Dictionary, shore: Array, rng: RandomNumberGenerator) -> bool:
+	var spec: Dictionary = BoatCatalog.ALL[item.kind]
+	var out_: Vector2 = -(shore[1] as Vector2)
+	var need := float(spec.draft) + 0.38
+	var long: float = spec.long
+	var side := out_.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0)
+	var off := PLANK * 0.5 + float(spec.wide) * 0.5 + 0.28
+	var far := long + 1.0
+	while far < DOCK and [Vector2(-0.4, 0.0), Vector2(-0.4, off * 1.5), Vector2(-long, off), Vector2(-long * 0.5, off)].any(func(q): return _deep(shore[0] + out_ * (far + q.x) + side * q.y) < need):
+		far += 1.0
+	if far >= DOCK:
+		return false
+	# Not all the way over to the neighbors on the other side.
+	for q: float in [5.0, 10.0, 15.0]:
+		if _deep(shore[0] + out_ * (far + q)) < 0.4:
+			return false
+	var from: Vector2 = shore[0] + shore[1] * 1.6
+	var to: Vector2 = shore[0] + out_ * far
+	var at := to - out_ * (long * 0.5 + rng.randf_range(0.0, 0.4)) + side * off
+	var way := out_ if rng.randf() < 0.45 else -out_
+	for p: Vector2 in [from, to, at - out_ * long * 0.5, at + out_ * long * 0.5]:
+		if p.x < 3.0 or p.y < 3.0 or p.x > 997.0 or p.y > 997.0:
+			return false
+	for k in range(-1, 5):
+		if InteriorBuilder._inside_other(occ, from.lerp(to, k / 4.0), -1) or _on_road(from.lerp(to, k / 4.0), 0.0, 1.0):
+			return false
+	if _fenced(from, to, PLANK * 0.5 + 0.25) or _fenced(at - way * long * 0.5, at + way * long * 0.5, float(spec.wide) * 0.5 + 0.2):
+		return false                             # (some fences run on into the water)
+	if MapTileBuilder.height_at(t, from.x, from.y) - float(shore[2]) > 1.3:
+		return false
+	# Other boats and their docks.
+	var a := at - way * long * 0.5
+	var b := at + way * long * 0.5
+	for o: Dictionary in out:
+		var f := Vector2(-sin(o.yaw), -cos(o.yaw)) * float(BoatCatalog.ALL[o.kind].long) * 0.5
+		var wide := float(BoatCatalog.ALL[o.kind].wide) * 0.5
+		for mine: Array in [[a, b, float(spec.wide) * 0.5 + 0.8], [from, to, PLANK * 0.5 + 0.6]]:
+			for its: Array in [[o.at - f, o.at + f, wide]] + ([[o.dock.from, o.dock.to, 2.5]] if o.has("dock") else []):
+				var near := Geometry2D.get_closest_points_between_segments(mine[0], mine[1], its[0], its[1])
+				if near[0].distance_to(near[1]) < float(mine[2]) + float(its[2]):
+					return false
+	for q in shores.size():
+		if Geometry2D.segment_intersects_segment(shore[0] + out_ * 2.5, to, shores[q][0], shores[q][1]) != null:
+			return false
+	item["dock"] = {"from": from, "to": to, "wide": PLANK}
+	_lies(item, at, way.rotated(rng.randf_range(-0.03, 0.03)))
+	return true
+
+
+func _lies(item: Dictionary, at: Vector2, way: Vector2) -> void:
+	item["at"] = at
+	item["yaw"] = atan2(-way.x, -way.y)
+	item["id"] = "%d_%d_m%d" % [t.i, t.j, out.size()]
+	out.append(item)
+
+
+# ------------------------------------------------------------------ what is in the way
 
 ## Is there no street and no other building between a house and the shore?
 func _own_shore(bi: int, c: Vector2, to: Vector2) -> bool:

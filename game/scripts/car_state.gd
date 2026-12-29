@@ -235,6 +235,35 @@ func called(part: String) -> String:
 	return "Back door" if part == "trunk" and CarCatalog.walk_in(kind) else PARTS[part].n
 
 
+## Its line in PARTS. (Boats have parts of their own, see BoatState.)
+func rule(part: String) -> Dictionary:
+	return PARTS[part]
+
+
+## The parts, side by side: [[name, parts], ...], for the mechanics window.
+func groups() -> Array:
+	return CarWindow.GROUPS
+
+
+func class_called() -> String:
+	return CarCatalog.CLASSES[info()["class"]]
+
+
+func headline(level: int) -> String:
+	return "%s, %d hp   ·   %.1f of %d gallons   ·   battery %d%%   ·   your mechanics level: %d" % [class_called().capitalize().replace("Heavy Duty", "Heavy-duty"),
+		info().hp, fuel, roundi(tank()), roundi(charge * 100.0), level]
+
+
+## In a few words, what this part does for it.
+func tells(part: String) -> String:
+	return says(part, made(part))
+
+
+## Pounds that go into its trunk.
+func room() -> float:
+	return info().trunk
+
+
 func info() -> Dictionary:
 	return CarCatalog.ALL[kind]
 
@@ -448,7 +477,7 @@ func hurt(part: String, amount: float) -> Array:
 # ------------------------------------------------------------------ mechanics
 
 func level_for(part: String) -> int:
-	var lv: int = PARTS[part].level
+	var lv: int = rule(part).level
 	return lv + (HARDER[info()["class"]] if lv > 0 and not part.begins_with("tire") else 0)
 
 
@@ -459,7 +488,7 @@ static func chance(level: int, needed: int) -> float:
 
 ## Can this part be worked on? "" for yes, or what is in the way. out: to take it off (or else to put one in).
 func in_the_way(part: String, out: bool, carry: Carry) -> String:
-	var p: Dictionary = PARTS[part]
+	var p := rule(part)
 	for t: String in p.tools:
 		if not carry.has(t):
 			return "You need a %s." % String(Items.ALL[t].n).to_lower()
@@ -478,7 +507,7 @@ func in_the_way(part: String, out: bool, carry: Carry) -> String:
 
 ## The part as a thing to carry.
 func as_item(part: String) -> Dictionary:
-	var it := Items.make(PARTS[part].item)
+	var it := Items.make(rule(part).item)
 	it["q"] = made(part)
 	it["cond"] = roundf(good(part))
 	if Items.fits_a_class(it.id):
