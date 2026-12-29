@@ -273,7 +273,7 @@ func pick(id: String) -> void:
 		"smash":
 			# With what is in the hands, or else a fist.
 			var swung: bool = player.axe != null and player.axe.out and player.axe.swing("axe_swing")
-			if not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out or player.pickaxe.out):
+			if not (swung or player.gun.out or player.axe.out or player.shovel.out or player.pry_bar.out or player.pickaxe.out or player.rod.out):
 				broke_by_hand.emit()
 			_work(c, "", 0.35, func():
 				for w in s.hurt("win_fl", 500.0):

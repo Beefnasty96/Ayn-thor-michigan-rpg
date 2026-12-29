@@ -51,7 +51,8 @@ const KINDS := {
 	"house": ["g_pets", "kettle", "dutch_oven", "frying_pan", "cast_skillet", "saucepan", "camping", "su_home", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag", "sewing_kit", "cookie_tin", "needle", "thread", "denim_strip", "leather_strip", "wool_cloth"],
 	"leisure": ["g_toys", "su_weird", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "comic", "newspaper", "manual", "road_map", "book", "paperback", "magazine", "picture_book", "plush_toy", "guitar", "jersey", "sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "sleep_system", "bivy", "foam_pad", "army_mat", "air_mattress", "camp_cot", "army_cot",
 		"wool_blanket", "poncho_liner", "camp_pillow", "solo_tent", "dome_tent", "big_dome", "tunnel_tent", "frame_tent", "tipi_tent", "bell_tent", "wall_tent", "cabin_tent", "hunting_blind", "canopy", "pup_tent",
-		"crew_tent", "arctic_tent", "camo_net", "camp_chair", "camp_stool", "camp_table", "ice_chest", "mess_kit", "fishing_rod", "tackle_box", "trail_map", "field_manual", "whistle", "carabiner", "signal_mirror"],
+		"crew_tent", "arctic_tent", "camo_net", "camp_chair", "camp_stool", "camp_table", "ice_chest", "mess_kit", "fishing_rod", "tackle_box", "cane_pole", "kids_rod", "casting_rod", "fly_rod", "lake_rod", "fishing_line", "braided_line", "fish_hooks", "sinkers", "bobber", "spinner", "fishing_spoon", "crankbait", "jig", "rubber_worm", "topwater_frog", "trout_fly",
+		"landing_net", "tackle_tray", "tackle_bag", "big_tackle_box", "nightcrawlers", "bait_minnows", "crickets", "trail_map", "field_manual", "whistle", "carabiner", "signal_mirror"],
 }
 
 static var all_sealed := false       ## for tests: every gun store was locked up

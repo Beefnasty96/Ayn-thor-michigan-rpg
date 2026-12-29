@@ -43,6 +43,7 @@ const LASTS := {                     ## (not the jump pack: its cond is its char
 	"adjustable_wrench": 80.0, "wrench_set": 140.0, "screwdriver_set": 140.0, "socket_set": 140.0, "impact_gun": 160.0, "power_drill": 160.0, "hand_tools": 90.0, "pliers": 90.0,
 	"breaker_bar": 140.0, "torque_wrench": 120.0, "rubber_mallet": 100.0, "hacksaw": 45.0, "pipe_cutter": 60.0, "bottle_jack": 90.0, "floor_jack": 200.0, "jack_stand": 200.0,
 	"caliper_tool": 90.0, "spring_compressor": 70.0, "glass_cups": 50.0, "trim_tool": 50.0, "multimeter": 150.0, "scan_tool": 150.0, "jumper_cables": 50.0, "slim_jim": 40.0, "tire_pump": 60.0,
+	"cane_pole": 90.0, "kids_rod": 90.0, "fishing_rod": 150.0, "casting_rod": 160.0, "fly_rod": 120.0, "lake_rod": 180.0, "landing_net": 120.0,
 	"plate_carrier": 60.0, "bulletproof_vest": 60.0, "tactical_vest": 50.0, "chest_rig": 40.0, "web_gear": 40.0, "hunting_vest": 30.0, "fishing_vest": 25.0,
 }
 const KNIFE := 90.0                  ## any other that opens cans
@@ -160,6 +161,8 @@ static func first(a: Dictionary, b: Dictionary) -> bool:
 ## A line for the lists: "★★★ Quality, like new: works better and lasts longest".
 static func about(it: Dictionary) -> String:
 	var q := of(it)
+	if Fish.is_a(it):
+		return "%s %s%s" % [SIGNS[q], Fish.CALLED[q], ": " + Fish.DOES[q] if Fish.whole(it) else ""]
 	var out := "%s %s" % [SIGNS[q], NAMES[q]]
 	if wears(it.id):
 		out += ", %s" % ("worn out" if worn_out(it) else "nearly worn out" if cond(it) < 15.0 else "worn" if cond(it) < TIRED else "used" if cond(it) < 85.0 else "like new")
@@ -191,6 +194,10 @@ static func does_what(it: Dictionary) -> String:
 		words = ["heats slower and burns food sooner", "heats well", "heats faster and burns food less"][q]
 	elif Cooking.GENERATORS.has(id):
 		words = ["louder and thirstier", "runs well", "quieter, and uses less gas"][q]
+	elif Tackle.is_rod(id):
+		words = ["casts shorter, and its line snaps sooner", "casts well", "casts farther, and its line holds more"][q]
+	elif Tackle.bait_of(it) != "" and not Foods.has(id):
+		words = ["fish like it less", "fish like it", "fish like it best"][q]
 	elif id == "firewood":
 		words = ["burns out sooner", "burns well", "burns longest"][q]
 	elif Foods.has(id) or Foods.PACKS.has(id):

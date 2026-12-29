@@ -14,6 +14,7 @@ extends RefCounted
 ##    "flame": how much is left in a lighter or a box of matches (Lighters), "door" and "at": the building a house key is for and where that is (Pockets),
 ##    "stuck": it still sticks in a dead zombie,
 ##    guns, magazines and ammo have more, see Guns,
+##    "sp", "in" and "lb": which fish it is, how long and how heavy (Fish), "line" and "braid": what is on the reel of a fishing rod (Tackle),
 ##    "on": where on the player it is worn or hangs (Carry.SLOTS)}
 ## What they are: here for cars, the first tools and weapons, CarTools for more tools, ItemKinds for all the small things that lie about in the world, Gear for camping and army gear, Medicine for medical supplies and med kits, Foods for most cans, vegetables and fruit, and furniture light enough
 ## to carry (FurnitureCatalog, designs with "item": its pounds) is an item by the name of its design.
@@ -78,6 +79,8 @@ static func info(id: String) -> Dictionary:
 		return Medicine.ALL[id]
 	if CarTools.ALL.has(id):
 		return CarTools.ALL[id]
+	if Tackle.ALL.has(id):
+		return Tackle.ALL[id]
 	if id == "pack_straps":
 		return Gear.STRAPS
 	if Foods.kinds.has(id):
@@ -91,7 +94,7 @@ static func info(id: String) -> Dictionary:
 
 
 static func known(id: String) -> bool:
-	return ALL.has(id) or Guns.known(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Medicine.ALL.has(id) or CarTools.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
+	return ALL.has(id) or Guns.known(id) or ItemKinds.ALL.has(id) or Gear.ALL.has(id) or Medicine.ALL.has(id) or CarTools.ALL.has(id) or Tackle.ALL.has(id) or Foods.kinds.has(id) or FurnitureCatalog.has(id)
 
 
 static func make(id: String, more := {}) -> Dictionary:
@@ -119,6 +122,8 @@ static func weight(it: Dictionary) -> float:
 		return Guns.weight(it)
 	var w: Variant = info(it.id).lb
 	var one: float = w[it.get("class", 0)] if w is Array else w
+	if Fish.is_a(it):
+		one = it.lb
 	var sum := one * int(it.get("n", 1))
 	if ItemKinds.VESSELS.has(it.id):
 		var l := liquid(it)
@@ -149,6 +154,8 @@ static func title(it: Dictionary) -> String:
 	var n: String = what.n
 	if Books.is_a(it):
 		return Books.title(it)
+	if Fish.is_a(it) and not it.has("dish"):
+		return Fish.title(it)
 	if PaperMaps.is_a(it):
 		return PaperMaps.title(it)
 	if PaperMaps.INKS.has(it.id):
@@ -241,8 +248,12 @@ static func _note(it: Dictionary) -> String:
 		if Foods.drink(it):
 			much += "   " + Foods.note(it)
 		return much if l.k == v[1] else "%s   %s" % [ItemKinds.LIQUIDS[l.k].n, much]
+	if Fish.whole(it) and not it.has("dish"):
+		return Fish.size_of(it) + "   " + Foods.note(it)
 	if Foods.has(it.id):
 		return Foods.note(it)
+	if Tackle.is_rod(it.id):
+		return Tackle.note(it)
 	if Medicine.USES.has(it.id):
 		return Medicine.note(it)
 	if it.has("holds") and not (it.holds as Array).is_empty():

@@ -323,11 +323,18 @@ static func _kinds() -> Dictionary:
 
 ## [grams, calories per 100 grams, portions, days, kind] of a food, or [].
 static func of(id: String) -> Array:
+	if id in [Fish.ID, Fish.CUT]:
+		return [200.0, Fish.LEAN, 1, 2, "r"]
 	return FOOD[id] if FOOD.has(id) else (MORE[id] as Array).slice(4) if MORE.has(id) else []
 
 
+## The same of one thing: every fish has another weight.
+static func facts(it: Dictionary) -> Array:
+	return Fish.food(it) if Fish.is_a(it) else of(it.id)
+
+
 static func has(id: String) -> bool:
-	return FOOD.has(id) or MORE.has(id)
+	return id in [Fish.ID, Fish.CUT] or FOOD.has(id) or MORE.has(id)
 
 
 static func is_a(id: String, kind: String) -> bool:
@@ -382,28 +389,33 @@ static func _lot(it: Dictionary) -> int:
 
 
 static func portions(it: Dictionary) -> int:
-	return int(it.get("left", of(it.id)[2]))
+	return int(it.get("left", facts(it)[2]))
 
 
 const RICH := [0.93, 1.0, 1.08]      ## how much there is in food of each quality
+
+
+## (The stars of a fish say how big it is: that is in its weight already.)
+static func rich(it: Dictionary) -> float:
+	return 1.0 if Fish.is_a(it) else Stars.by(it, RICH)
 
 
 ## Calories in all that is left of it.
 static func calories(it: Dictionary) -> float:
 	if pack(it):
 		return parts(it).reduce(func(sum, p): return sum + calories(p), 0.0)
-	var f := of(it.id)
+	var f := facts(it)
 	if f.is_empty():
 		var l := Items.liquid(it)
 		return float(l.oz) * float(DRINKS[l.k][0]) if DRINKS.has(l.k) else 0.0
-	return float(f[0]) * float(f[1]) / 100.0 * portions(it) / float(f[2]) * int(it.get("n", 1)) * (BURNT if it.has("burnt") else 1.0) * Stars.by(it, RICH)
+	return float(f[0]) * float(f[1]) / 100.0 * portions(it) / float(f[2]) * int(it.get("n", 1)) * (BURNT if it.has("burnt") else 1.0) * rich(it)
 
 
 ## Pounds that are gone from it.
 static func eaten(it: Dictionary) -> float:
 	if not it.has("left"):
 		return 0.0
-	var f := of(it.id)
+	var f := facts(it)
 	return 0.0 if f.is_empty() else float(f[0]) / GRAMS * (1.0 - portions(it) / float(f[2]))
 
 
@@ -413,10 +425,10 @@ static func eaten(it: Dictionary) -> float:
 static func keeps(it: Dictionary) -> float:
 	if it.has("cooked"):
 		return Cooking.KEEPS * Stars.by(it, Stars.KEEPS)
-	var f := of(it.id)
+	var f := facts(it)
 	if f.is_empty():
 		return float(DRINKS.get(Items.liquid(it).k, [0, 0])[1]) if ItemKinds.VESSELS.has(it.id) else 0.0
-	return 0.0 if not it.has("open") and (String(f[4]).contains("c") or String(f[4]).contains("j")) else float(f[3]) * Stars.by(it, Stars.KEEPS)
+	return 0.0 if not it.has("open") and (String(f[4]).contains("c") or String(f[4]).contains("j")) else float(f[3]) * (1.0 if Fish.is_a(it) else Stars.by(it, Stars.KEEPS))
 
 
 ## How many days old it is. Everything that was there from the start has an age of its own, always the same.
@@ -466,7 +478,7 @@ static func note(it: Dictionary) -> String:
 
 ## A line about the food somebody looks at in the lists. can: what they have to open it with, "" for nothing.
 static func about(it: Dictionary, tool := "") -> String:
-	var out := "%s: %s" % [Items.title(it), say(calories(it)).replace(" cal", " calories")]
+	var out := "%s: %s" % [Items.title(it), Fish.about(it) + say(calories(it)).replace(" cal", " calories")]
 	if pack(it):
 		var names := {}
 		for p: Dictionary in parts(it):
@@ -476,7 +488,7 @@ static func about(it: Dictionary, tool := "") -> String:
 			n = n if n == "MRE" else n.to_lower()
 			names[n] = int(names.get(n, 0)) + 1
 		return out + ".  In it: %s." % (("%d MREs, all different" % parts(it).size()) if names.has("MRE") else ", ".join(names.keys().map(func(n): return n if names[n] == 1 else "%d x %s" % [names[n], n])))
-	var f := of(it.id)
+	var f := facts(it)
 	if not f.is_empty() and portions(it) > 1:
 		out += ", %d portions" % portions(it)
 	if shut(it):
@@ -509,7 +521,7 @@ static func _time(days: float) -> String:
 
 ## What to press the button for: "Open", "Eat", "Drink" or "" for things that are no food.
 static func verb(it: Dictionary) -> String:
-	return "" if not edible(it) else "Open" if shut(it) or pack(it) else "Drink" if drink(it) else "Eat"
+	return "" if not edible(it) else "Cut into fillets" if Fish.cuts(it) else "Open" if shut(it) or pack(it) else "Drink" if drink(it) else "Eat"
 
 
 ## What one of them carries to open a can with: a can opener before any knife, the best of its kind. {} for nothing.
@@ -528,7 +540,7 @@ static func why_not(it: Dictionary) -> String:
 
 ## The next portion: {"kcal", "lb" in the stomach, "bad": how much it upsets it (BodyHealth.eat_spoiled), "secs"}.
 static func bite(it: Dictionary) -> Dictionary:
-	var f := of(it.id)
+	var f := facts(it)
 	var kcal := 0.0
 	var grams := 0.0
 	if f.is_empty():
@@ -538,7 +550,7 @@ static func bite(it: Dictionary) -> Dictionary:
 		grams = oz * OUNCE
 	else:
 		grams = float(f[0]) / float(f[2])
-		kcal = grams * float(f[1]) / 100.0 * (BURNT if it.has("burnt") else 1.0) * Stars.by(it, RICH)
+		kcal = grams * float(f[1]) / 100.0 * (BURNT if it.has("burnt") else 1.0) * rich(it)
 		grams *= Cooking.gain(it)
 	# (Drinks are soon gone from the stomach.)
 	return {"kcal": kcal, "lb": grams / GRAMS * (0.35 if drink(it) else 1.0), "bad": [0.0, 0.3, 1.0][stage(it)] if stage(it) > 0 else 0.5 if raw(it) else 0.0,
@@ -547,7 +559,7 @@ static func bite(it: Dictionary) -> Dictionary:
 
 ## Takes the next portion off. True if nothing is left of it (bottles stay).
 static func take_bite(it: Dictionary) -> bool:
-	var f := of(it.id)
+	var f := facts(it)
 	if f.is_empty():
 		Items.pour_out(it, GULP)
 		return false

@@ -47,3 +47,7 @@ strength|2|Pick It Up, Put It Down|Brock Slabson|9|13|200|bear|The complete text
 strength|3|Iron and Oatmeal|Gus "The Barn" Gustafson|7|12|350|cow|He lifted a calf each morning until it was a cow. Then he lifted the cow.
 fitness|2|The Seven-Minute Heart Attack Workout|Trixie Bounce|10|15|170|heart|"And eight! And seven! And six! And six again, because I saw you!"
 fitness|3|Breathing Is a Skill|Coach Edna Lung|5|10|320|wave|She swam from Mackinaw City to St. Ignace and was asked how. In. Out. It takes her 320 pages.
+fishing|1|The Complete Numbskull's Guide to Fishing|The Numbskull Press|9|14|190|fish|"The worm goes on the hook. The hook does not go in you. You may already be ahead of your uncle."
+fishing|1|Hook, Line and Lunch|Bobber Lindqvist|10|13|160|pan|What to tie on, where to stand, and forty ways to say that you nearly had it.
+fishing|2|He Was This Big|Captain Dottie Gill|11|16|274|ship|Thirty years of guiding on the big lakes, told by the only one on the boat who measured.
+fishing|3|What the Sturgeon Knows|Eino Saarinen-Pike|8|9|512|wave|He sat on the ice for fifty winters and wrote down what bit, and when, and why. Nobody has caught him in a mistake.

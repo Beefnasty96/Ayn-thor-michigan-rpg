@@ -729,7 +729,7 @@ def c_newspaper(d, b, r):
 
 
 SKILL_COLORS = {"cooking": (176, 60, 44), "mechanics": (52, 78, 104), "first_aid": (164, 40, 48), "aiming": (74, 84, 52), "reloading": (92, 78, 50), "axe": (120, 62, 34), "long_blunt": (84, 66, 58), "sprinting": (36, 108, 120),
-                "nimble": (92, 60, 118), "sewing": (148, 72, 104), "strength": (56, 60, 70), "fitness": (40, 112, 82)}
+                "nimble": (92, 60, 118), "sewing": (148, 72, 104), "strength": (56, 60, 70), "fitness": (40, 112, 82), "fishing": (30, 92, 122)}
 
 
 def c_manual(d, b, r):

@@ -157,6 +157,8 @@ static func key_of(it: Dictionary) -> String:
 		return "book " + Books.id_of(it)
 	if PaperMaps.INKS.has(it.id):
 		return "%s %s" % [it.id, PaperMaps.color_of(it).to_html()]
+	if Fish.is_a(it) and not it.has("dish"):
+		return "%s %s %d%d" % [it.id, it.sp, roundi(it.in * 2.0) if it.has("in") else roundi(float(it.lb) * 12.0), int(Foods.stage(it) == 2)]
 	# Food changes: it is opened, it gets less, it rots. Lamps go on.
 	var state := "" if Gear.light(it).is_empty() else " on"
 	if it.has("dish"):

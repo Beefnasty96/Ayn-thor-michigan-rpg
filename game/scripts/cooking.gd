@@ -39,6 +39,8 @@ const DISHES := {
 	"pork_chops": [{"f": [10, "Fried pork chops"], "o": [25, "Baked pork chops"]}, 0.78, Color(0.66, 0.44, 0.28)],
 	"bacon": [{"f": [7, "Fried bacon"], "o": [18, "Baked bacon"]}, 0.45, Color(0.58, 0.22, 0.14)],
 	"fresh_fish": [{"f": [9, "Fried fish"], "o": [18, "Baked fish"]}, 0.82, GOLD],
+	"fish": [{"f": [10, "Fried fish"], "o": [20, "Baked fish"]}, 0.82, GOLD],
+	"fish_cut": [{"f": [7, "Fried fish"], "o": [14, "Baked fish"]}, 0.82, GOLD],
 	"fish_fillet": [{"f": [7, "Fried fish"], "o": [14, "Baked fish"]}, 0.82, GOLD],
 	"food_pail": [{"f": [16, "Fried chicken"], "o": [35, "Roast chicken"]}, 0.75, Color(0.74, 0.50, 0.26)],
 	"lunch_meat": [{"f": [4, "Fried lunch meat"]}, 0.9, Color(0.74, 0.40, 0.32)],
@@ -194,7 +196,7 @@ static func thirst(it: Dictionary) -> float:
 
 
 static func grams(it: Dictionary) -> float:
-	var f := Foods.of(it.id)
+	var f := Foods.facts(it)
 	return float(f[0]) * Foods.portions(it) / float(f[2])
 
 
@@ -219,7 +221,7 @@ static func shown(it: Dictionary) -> Color:
 	var raw := _look_color(it.id, c.lightened(0.25))
 	if it.id in ["ground_beef", "steak", "pork_chops", "bacon", "lunch_meat", "hot_dogs"]:
 		raw = Color(0.66, 0.24, 0.20)
-	elif it.id in ["chicken", "food_pail", "fresh_fish", "fish_fillet"]:
+	elif it.id in ["chicken", "food_pail", "fresh_fish", "fish_fillet", "fish", "fish_cut"]:
 		raw = Color(0.88, 0.68, 0.60)
 	return raw.lerp(c, float(int(shade(it) * 4.0)) / 4.0)
 
@@ -246,6 +248,8 @@ static func way(it: Dictionary, pot: Dictionary, oven := false) -> String:
 static func why_not(it: Dictionary, pot: Dictionary) -> String:
 	if not Foods.has(it.id):
 		return "Only food goes into the %s." % Items.low(Items.title(pot))
+	if Fish.too_long(it):
+		return "It is too long. Cut it into fillets first."
 	if Foods.pack(it):
 		return "Open it first."
 	if Foods.shut(it):
@@ -303,7 +307,7 @@ static func measure(it: Dictionary, portions: int) -> Dictionary:
 ## Into the pot, to more of the same if that hasn't begun to cook.
 static func add(pot: Dictionary, it: Dictionary) -> void:
 	for o: Dictionary in Items.inside(pot):
-		if o.id == it.id and not o.has("cooked") and not it.has("cooked") and float(o.get("done", 0.0)) < 0.05 and Foods.stage(o) == Foods.stage(it):
+		if o.id == it.id and not Fish.is_a(it) and not o.has("cooked") and not it.has("cooked") and float(o.get("done", 0.0)) < 0.05 and Foods.stage(o) == Foods.stage(it):
 			o["left"] = Foods.portions(o) + Foods.portions(it)
 			return
 	Items.inside(pot).append(it)
@@ -408,7 +412,7 @@ static func _cook(it: Dictionary, how: String, t: float, wet: bool, minutes: flo
 					said.append(["thirsty", it])
 				return
 			Items.pour_out(pot, drinks)
-		_ready(it, ways[how][1], said)
+		_ready(it, ways[how][1] if not Fish.is_a(it) else Fish.dish(it, ways[how][1]), said)
 	elif it.has("cooked") and float(it.done) >= 1.0 + (BURNS - 1.0) * slack * (1.6 if how == "s" else 1.0):
 		_burn(it, said)
 
@@ -425,7 +429,7 @@ static func _ready(it: Dictionary, name_: String, said: Array) -> void:
 
 static func _burn(it: Dictionary, said: Array) -> void:
 	if not it.has("cooked"):
-		_ready(it, "Burnt " + _bare(String(Items.info(it.id).n)).to_lower(), [])
+		_ready(it, "Burnt " + (_bare(String(Items.info(it.id).n)) if not Fish.is_a(it) else Fish.name_of(it.sp)).to_lower(), [])
 	it["burnt"] = true
 	said.append(["burnt", it])
 
