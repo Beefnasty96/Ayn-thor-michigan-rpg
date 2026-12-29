@@ -22,8 +22,24 @@ class Wheel:
 	var damping := 0.0
 	var grip := 1.0               ## how much of the vehicle's grip and brakes it has
 	var brake := 1.0
+	var under := ""               ## what it stands on, a kind of ground of Traction, "" if this vehicle doesn't ask
+	var firm := true              ## a road, or hard ground
+	var mu := 1.0                 ## how well its tire holds there (these three are worked out when it looks, see _set_ground())
+	var left := 1.0               ## what is left of that when it slides
+	var sink := 0.0               ## how hard the ground is to roll through, at speed
+	var hold := 0.0               ## what its tire can push with now, N
+	var give := 0.0               ## what the engine wants of it, N
+	var over := 0.0               ## how much faster its tread turns than the road goes by, m/s: it spins
+	# (Between the two halves of a step.)
+	var at := Vector3.ZERO
+	var normal := Vector3.UP
+	var load := 0.0
+	var vel := Vector3.ZERO
 
 # --- what a subclass sets
+var drive := ""                  ## which wheels the engine turns, see Traction.DRIVES. "": those that are `driven`, all alike
+var main_axle := 0               ## with all-wheel drive: the one that drives at first, 0 front, 1 rear
+var bias := Traction.OPEN        ## its differentials
 var tow: Vehicle                 ## the trailer it pulls, or null
 var load_bodies: Array[RID] = []          ## bodies of what rides in the back: the wheels don't stand on it
 var title := "Vehicle"
@@ -65,9 +81,12 @@ var rider: Node3D                ## who is riding, or null
 var speed := 0.0                 ## signed forward speed, m/s
 var on_ground := 0               ## wheels touching
 var on_road := false
+var spinning := 0.0              ## how fast its driven wheels spin, m/s
+var _asks := 0                   ## which wheel looks at the ground next
 var air_time := 0.0
 var water_depth := 0.0
 
+static var pretend := ""         ## for tests: everything is this kind of ground
 static var sun_way := Vector3(0.43, 0.67, 0.61)      ## to the sun
 var painted: Array[GeometryInstance3D] = []          ## what vehicle.gdshader draws of it
 var sunlit := 1.0                ## 0: all of it is in the shade
@@ -75,6 +94,7 @@ var _sun := 1.0
 var _sun_timer := 0.0
 
 var _steer := 0.0
+var _steer_grip := 1.0           ## what the front tyres hold here
 var _water_timer := 0.0
 var _water_level := -INF
 var _current := Vector3.ZERO
@@ -330,43 +350,49 @@ func _drive(delta: float) -> void:
 	var up := xf.basis.y
 	speed = linear_velocity.dot(-xf.basis.z)
 	var g := 9.8 * gravity_scale
-	# Steering eases in, and at speed only turns as far as the tyres can hold.
-	var limit := minf(max_steer, atan(wheelbase * corner_g / maxf(speed * speed, 0.1)))
+	# Steering eases in, and at speed only turns as far as the tyres can hold: a little farther where it is slippery, so one feels it.
+	var turns := minf(corner_g, g * _steer_grip * 1.12)
+	var limit := minf(max_steer, atan(wheelbase * turns / maxf(speed * speed, 0.1)))
 	_steer = move_toward(_steer, clampf(steer_input, -1.0, 1.0) * limit, delta * 2.6)
 
 	var want := 0.0       # drive force along the vehicle, N
 	var stop := 0.0       # braking force, N
 	var wet := clampf(1.0 - water_depth * 0.9, 0.25, 1.0)
+	# Wheels that spin use up the power, and turn no faster than the gear lets them.
+	# (On a road the next gear makes an end of it soon.)
+	var most_spin := (4.0 + 11.0 * maxf(gas, brake)) * (lerpf(1.0, 0.12, clampf(absf(speed) / 10.0, 0.0, 1.0)) if on_road else 1.0)
+	var free := clampf((most_spin - spinning) / minf(most_spin, 3.0), 0.0, 1.0)
 	if gas > 0.02:
 		if speed < -0.5:
 			stop = brake_force * gas
 		else:
 			var fade := clampf((top_speed - speed) / 3.0, 0.0, 1.0)
-			want = gas * minf(drive_force, power / maxf(speed, 1.0)) * fade * wet
+			want = gas * minf(drive_force, power / maxf(speed + spinning, 1.0)) * fade * wet * free
 	if brake > 0.02:
 		if speed > 0.8:
 			stop = brake_force * brake
 		elif gas < 0.02:
-			want = -brake * drive_force * 0.6 * clampf((reverse_speed + speed) / 1.5, 0.0, 1.0) * wet
+			want = -brake * drive_force * 0.6 * clampf((reverse_speed + speed) / 1.5, 0.0, 1.0) * wet * free
 	if rider == null:
 		stop = brake_force
 	elif gas < 0.02 and brake < 0.02:
 		# Engine braking, enough to hold still on a gentle slope.
 		stop = maxf(stop, mass * (3.0 if absf(speed) < 1.0 else 0.9))
 
+	# First what every wheel stands on and how hard it is pressed down ...
 	var touching := 0
 	var road := 0
-	var driven := 0
-	for wh in wheels:
-		if wh.driven:
-			driven += 1
 	var share := mass / wheels.size()
 	var space := get_world_3d().direct_space_state
 	var skip: Array[RID] = [get_rid()]
 	skip.append_array(load_bodies)
 	if rider is CollisionObject3D:
 		skip.append(rider.get_rid())
-	for wh in wheels:
+	_asks = (_asks + 1) % (wheels.size() * 2)
+	var steer_grip := 0.0
+	var steering := 0
+	for n in wheels.size():
+		var wh := wheels[n]
 		wh.steer = _steer if wh.steers else 0.0
 		var top := xf * wh.mount
 		var reach := travel + wh.radius
@@ -374,11 +400,11 @@ func _drive(delta: float) -> void:
 		var gp := Vector3.ZERO
 		var gn := Vector3.UP
 		var found := false
+		var built := false
 		var s := streamer.surface_at(streamer.to_world(top), top.y)
 		if not s.is_empty():
 			gp = Vector3(top.x, s[0], top.z)
 			gn = s[1]
-			s[2] = _is_firm(s, top)
 			found = true
 		var q := PhysicsRayQueryParameters3D.create(top + up * 0.25, top - up * reach, 1, skip)
 		var hit := space.intersect_ray(q)
@@ -386,6 +412,7 @@ func _drive(delta: float) -> void:
 			gp = hit.position
 			gn = hit.normal
 			found = true
+			built = true
 		var facing := up.dot(gn)
 		var dist := INF
 		if found and facing > 0.3:
@@ -394,51 +421,94 @@ func _drive(delta: float) -> void:
 		if not wh.grounded:
 			wh.drop = move_toward(wh.drop, travel, delta * 2.0)
 			wh.slip = 0.0
-			var target := speed + (6.0 * gas if wh.driven else 0.0)
-			wh.spin -= target / wh.radius * delta
+			wh.load = 0.0
+			wh.hold = 0.0
 			continue
 		touching += 1
-		if not s.is_empty() and s[2]:
+		# (One wheel looks closely every other step: that is every 3 or 4 m at 60 mph.)
+		if n * 2 == _asks or wh.load == 0.0:
+			_look_under(wh, s, top, hit.collider if built else null)
+			_set_ground(wh)
+		if wh.firm:
 			road += 1
 		var contact := top - up * dist
-		var vel := linear_velocity + angular_velocity.cross(contact - (xf * center_of_mass))
+		wh.at = contact
+		wh.normal = gn
+		wh.vel = linear_velocity + angular_velocity.cross(contact - (xf * center_of_mass))
 		var squeeze := reach - dist
 		var k := wh.spring if wh.spring > 0.0 else spring
-		var load_n := k * minf(squeeze, travel) - (wh.damping if wh.damping > 0.0 else damping) * vel.dot(gn)
+		var load_n := k * minf(squeeze, travel) - (wh.damping if wh.damping > 0.0 else damping) * wh.vel.dot(gn)
 		if squeeze > travel:
 			load_n += (squeeze - travel) * maxf(60000.0, k * 3.0)     # bump stop
 		load_n = clampf(load_n, 0.0, mass * g * 2.5)
 		wh.drop = clampf(dist - wh.radius, 0.0, travel)
 		apply_force(gn * load_n, contact - xf.origin)
+		wh.load = load_n
+		wh.hold = wh.mu * load_n
+		if wh.steers:
+			steering += 1
+			steer_grip += wh.mu
+	_steer_grip = steer_grip / steering if steering > 0 else 1.0
 
-		# Tyre: cancel sideways slip and pass on engine and brakes, up to the grip limit.
+	# ... then the engine's pull goes to the wheels, and every tyre does what it can.
+	_share_out(absf(want), g)
+	var way := -1.0 if want < 0.0 else 1.0
+	var spins := 0.0
+	for wh in wheels:
+		if not wh.grounded:
+			wh.over = move_toward(wh.over, 6.0 * gas if wh.driven else 0.0, delta * 20.0)
+			wh.spin -= (speed + wh.over) / wh.radius * delta
+			continue
+		var gn := wh.normal
 		var dir := (-xf.basis.z).rotated(up, wh.steer)
 		dir = (dir - gn * dir.dot(gn)).normalized()
 		var side := gn.cross(dir)
-		var v_long := vel.dot(dir)
-		var v_side := vel.dot(side)
-		var grip: float = (grip_road if s.size() > 0 and s[2] else grip_dirt) * load_n * wh.grip
+		var v_long := wh.vel.dot(dir)
+		var v_side := wh.vel.dot(side)
+		var peak := wh.hold
+		var left := wh.left                        # of it when the tyre slides
 		var held := handbrake and (not wh.steers if rear_handbrake else wh.driven)
 		if held:
-			grip *= 0.6
-		var f_long := 0.0
-		if wh.driven:
-			f_long += want / driven
+			peak *= 0.6
 		var hold := stop / wheels.size() * wh.brake
 		if held:
 			hold = maxf(hold, brake_force * 0.5)
 		hold += share * 0.12 * minf(absf(v_long), 1.0)     # rolling resistance
-		f_long -= clampf(v_long * share / delta * 0.5, -hold, hold)
+		var f_stop := -clampf(v_long * share / delta * 0.5, -hold, hold)
 		var f_side := -v_side * share / delta * 0.35
-		var total := sqrt(f_long * f_long + f_side * f_side)
-		wh.slip = clampf(total / maxf(grip, 1.0) - 1.0, 0.0, 1.0)
-		if total > grip:
-			f_long *= grip / total
-			f_side *= grip / total
+		var f_long := wh.give * way + f_stop
+		var over := maxf(wh.over * way, 0.0)
+		var turns_ := share * 0.25                 # what turning the wheel faster costs, as if that much had to be pushed, kg
+		if over > 0.0:
+			# It spins: the tyre rubs along the ground, and pushes the way it rubs. Little is left to hold it sideways.
+			var rub := peak * lerpf(1.0, left, minf(over / 1.5, 1.0))
+			var fast := sqrt(over * over + v_side * v_side)
+			var most := absf(f_side)
+			var push := minf(rub * over / fast, wh.give + over * turns_ / delta)      # (or until it holds again)
+			f_long = push * way
+			f_side = clampf(-rub * v_side / fast, -most, most)
+			wh.slip = clampf(over / 4.0, 0.0, 1.0)
+			over += (wh.give - push - (hold if stop > 0.0 or held else 0.0)) / turns_ * delta
+		else:
+			var total := sqrt(f_long * f_long + f_side * f_side)
+			wh.slip = clampf(total / maxf(peak, 1.0) - 1.0, 0.0, 1.0)
+			if total > peak:
+				var part := peak * lerpf(1.0, left, wh.slip) / total
+				f_long *= part
+				f_side *= part
+				over = (wh.give * (1.0 - part) - (hold if held else 0.0)) / turns_ * delta      # what the ground doesn't take turns the wheel
+		wh.over = clampf(over, 0.0, 18.0) * way if wh.driven else 0.0
+		spins = maxf(spins, absf(wh.over))
+		# What it sinks into holds it back, whatever the tyre does.
+		if wh.sink > 0.0:
+			var sink := wh.sink * Traction.at_speed(v_long) * wh.load
+			f_long -= clampf(v_long * share / delta * 0.5, -sink, sink)
 		# Acting partway up to the centre of mass keeps a top-heavy machine off its side.
-		var arm := contact.lerp(xf * center_of_mass, 0.55) - xf.origin
+		var arm := wh.at.lerp(xf * center_of_mass, 0.55) - xf.origin
 		apply_force(dir * f_long + side * f_side, arm)
-		wh.spin -= (v_long + (3.0 * wh.slip * gas if wh.driven else 0.0)) / wh.radius * delta
+		if not (held and wh.slip > 0.1):
+			wh.spin -= (v_long + wh.over) / wh.radius * delta
+	spinning = spins
 	on_ground = touching
 	on_road = road * 2 > wheels.size()
 	air_time = 0.0 if touching > 0 or water_depth > 0.15 else air_time + delta
@@ -446,9 +516,74 @@ func _drive(delta: float) -> void:
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.55)
 
 
-## Does a wheel at p stand on a road? s: from streamer.surface_at().
-func _is_firm(s: Array, _p: Vector3) -> bool:
-	return s[2]
+## Gives every driven wheel its part of the engine's pull (N), after what each of them can hold.
+func _share_out(pull: float, g: float) -> void:
+	for wh in wheels:
+		wh.give = 0.0
+	if pull <= 0.0:
+		return
+	if drive == "" or wheels.size() != 4:
+		var driven := 0
+		for wh in wheels:
+			driven += int(wh.driven)
+		for wh in wheels:
+			if wh.driven:
+				wh.give = pull / driven
+		return
+	var least := mass * g * 0.25 * Traction.FREE
+	var a := _can(wheels[0], least)
+	var b := _can(wheels[1], least)
+	var c := _can(wheels[2], least)
+	var d := _can(wheels[3], least)
+	var axles := Traction.along(pull, drive, Traction.takes(a, b, bias), Traction.takes(c, d, bias), main_axle)
+	var front := Traction.across(axles.x, a, b, bias)
+	var rear := Traction.across(axles.y, c, d, bias)
+	wheels[0].give = front.x
+	wheels[1].give = front.y
+	wheels[2].give = rear.x
+	wheels[3].give = rear.y
+
+
+## What a wheel can push with now, less if it spins.
+func _can(wh: Wheel, least: float) -> float:
+	return maxf(wh.hold * (wh.left if absf(wh.over) > 0.3 else 1.0), least)
+
+
+## Works out how its tyre does on what it stands on.
+func _set_ground(wh: Wheel) -> void:
+	wh.mu = _grip(wh)
+	if wh.under != "":
+		wh.left = Traction.sliding(wh.under)
+		wh.sink = Traction.roll(wh.under, _rough())
+
+
+## What a wheel stands on. s: from streamer.surface_at(), body: the floor or ramp it stands on, if it isn't the ground.
+func _look_under(wh: Wheel, s: Array, _top: Vector3, _body: Object) -> void:
+	wh.firm = not s.is_empty() and s[2]
+
+
+## Finds out the kind of ground, for vehicles that care.
+func _feel_ground(wh: Wheel, top: Vector3, body: Object) -> void:
+	if pretend != "":
+		wh.under = pretend
+	elif body != null:
+		wh.under = "wood" if (body as Node).is_in_group("boards") else "concrete"
+	else:
+		wh.under = Footing.at(streamer, streamer.to_world(top), top.y)
+	wh.firm = Traction.hard(wh.under)
+	# A river bed, or a paved ford or boat ramp.
+	if _water_level > top.y - travel * 0.5 - wh.radius + 0.06 and not wh.firm:
+		wh.under = "water"
+
+
+## Grip of the tyre of a wheel on what it stands on.
+func _grip(wh: Wheel) -> float:
+	return (grip_road if wh.firm else grip_dirt) * wh.grip
+
+
+## How well it does off the road, 0 to 1.
+func _rough() -> float:
+	return 1.0
 
 
 ## What a rider does with their weight: keeps it from rolling over, and tips it in the air.

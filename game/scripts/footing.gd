@@ -219,6 +219,19 @@ static func _above(world: WorldStreamer, data: Dictionary, here: Vector2) -> Str
 	return "concrete"
 
 
+## The ground at a world point, for wheels. from_z: their height.
+static func at(world: WorldStreamer, w: Vector2, from_z: float) -> String:
+	var k := world.tile_of(w)
+	if not world._loaded.has(k) or (world._loaded[k].ride as Dictionary).is_empty():
+		return PLAIN
+	var here := world._local(k, w)
+	if not world._loaded[k].cave.is_empty() and Caves.floor_under(world._loaded[k].cave, here, from_z) > -INF:
+		return "rock"
+	if not world.digs.surface(k, here.x, here.y, from_z).is_empty():
+		return "soil"
+	return outdoors(world._loaded[k].data, world._loaded[k].ride, here, from_z)
+
+
 ## Roads, paths, sidewalks, driveways and the ground at tile-local `here`.
 static func outdoors(data: Dictionary, ride: Dictionary, here: Vector2, from_z: float) -> String:
 	var road := _road(ride, here, from_z)

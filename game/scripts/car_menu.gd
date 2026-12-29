@@ -185,6 +185,9 @@ func open(c: Vehicle, note := "") -> void:
 	var finds: String = c.state.finds() if not inside() and c is Car else ""
 	_finds.text = "Quality parts worth taking:\n" + finds
 	_finds.visible = finds != ""
+	if not inside() and c is Car:
+		_note.text = String(Traction.DRIVES[c.state.drive()].n) + ("\n" + _note.text if _note.text != "" else "")
+		_note.visible = true
 	for l in _list.get_children():
 		_list.remove_child(l)
 		l.queue_free()

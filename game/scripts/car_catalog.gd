@@ -12,6 +12,9 @@ const BASIC := ["fiasco", "crapalier", "peon", "taxi", "upset", "silveradont_wt"
 
 const RARE := [0.00004, 0.00008, 0.0004, 0.0004]      ## one car in so many is a Bum Vee Camper: in town, the suburbs, the country, on the open road
 
+## Weight on the front wheels: front-wheel drive carries its engine and gearbox there.
+const FRONT := {"f": 0.61, "pickup": 0.57, "other": 0.53}
+
 const MPH := 0.44704
 const HP := 745.7
 const KG := 0.45359                          ## to a pound
@@ -154,7 +157,9 @@ const SHAPES := {
 const ENGINES := ["engine_red", "lime", "engine_white", "engine_dark"]      ## in this order, see Firehouse.paint()
 
 ## All kinds. mass kg with the driver, hp, top mph, tank gallons, mpg, trunk / glove pounds, cyl cylinders, rough = how well
-## it does off the road, driven "f" "r" "4". `wild` the colors it comes in (names in COLORS), `look` see CarMaker, `lot` how
+## it does off the road (how far off the ground, and how soft it goes over things). driven: which wheels, "f" front, "r" rear, "a" all-wheel
+## drive, "4" four-wheel drive (Traction.DRIVES); where the real one was sold with either, how many of a hundred in Michigan have which, by guess:
+## each car then has its own, see CarState.drive(). front: the part of its weight on the front wheels, if it isn't the usual (FRONT). `wild` the colors it comes in (names in COLORS), `look` see CarMaker, `lot` how
 ## common it is: [at a house in town, in the suburbs, in the country, on the road].
 const ALL := {
 	"fiasco": {"n": "Fjord Fiasco", "shape": "hatch", "class": STANDARD, "mass": 920, "hp": 63, "top": 90, "tank": 10.0, "mpg": 33, "trunk": 110, "glove": 6, "seats": 4, "cyl": 4, "rough": 0.55, "driven": "f",
@@ -167,38 +172,38 @@ const ALL := {
 		"wild": ["beige", "maroon", "navy", "silver", "white", "gold"], "look": {"chrome": true}, "lot": [9, 11, 7, 7]},
 	"devile": {"n": "Cadaverlac DeVile", "shape": "big", "class": SPORT, "mass": 1750, "hp": 200, "top": 120, "tank": 18.0, "mpg": 18, "trunk": 250, "glove": 10, "seats": 6, "cyl": 8, "rough": 0.48, "driven": "f",
 		"wild": ["white", "black", "gold", "maroon", "navy"], "look": {"chrome": true, "vinyl": true, "grille": "tall"}, "lot": [3, 5, 2, 3]},
-	"roadmonster": {"n": "Puick Roadmonster", "shape": "wagon", "class": STANDARD, "mass": 2010, "hp": 180, "top": 108, "tank": 22.0, "mpg": 17, "trunk": 420, "glove": 10, "seats": 8, "cyl": 8, "rough": 0.52, "driven": "r",
+	"roadmonster": {"n": "Puick Roadmonster", "shape": "wagon", "class": STANDARD, "mass": 2010, "hp": 180, "top": 108, "tank": 22.0, "mpg": 17, "trunk": 420, "glove": 10, "seats": 8, "cyl": 8, "rough": 0.52, "driven": "r", "front": 0.54,
 		"wild": ["maroon", "beige", "navy", "green", "white"], "look": {"chrome": true, "wood": true, "rack": true}, "lot": [3, 7, 5, 4]},
 	"rustang": {"n": "Fjord Rustang", "shape": "coupe", "class": SPORT, "mass": 1480, "hp": 225, "top": 138, "tank": 15.4, "mpg": 19, "trunk": 120, "glove": 7, "seats": 4, "cyl": 8, "rough": 0.45, "driven": "r",
 		"wild": ["red", "black", "yellow", "blue", "white"], "look": {"spoiler": true, "stripes": true}, "lot": [4, 4, 3, 4]},
-	"corrodette": {"n": "Chevrolame Corrodette", "shape": "sports", "class": SPORT, "mass": 1510, "hp": 300, "top": 160, "tank": 20.0, "mpg": 18, "trunk": 90, "glove": 6, "seats": 2, "cyl": 8, "rough": 0.36, "driven": "r",
+	"corrodette": {"n": "Chevrolame Corrodette", "shape": "sports", "class": SPORT, "mass": 1510, "hp": 300, "top": 160, "tank": 20.0, "mpg": 18, "trunk": 90, "glove": 6, "seats": 2, "cyl": 8, "rough": 0.36, "driven": "r", "front": 0.51,
 		"wild": ["red", "yellow", "black", "white"], "look": {"pop_up": true}, "lot": [1, 2, 1, 1]},
-	"exploder": {"n": "Fjord Exploder", "shape": "suv", "class": HEAVY, "mass": 1960, "hp": 160, "top": 102, "tank": 19.3, "mpg": 17, "trunk": 420, "glove": 10, "seats": 5, "cyl": 6, "rough": 0.86, "driven": "4",
+	"exploder": {"n": "Fjord Exploder", "shape": "suv", "class": HEAVY, "mass": 1960, "hp": 160, "top": 102, "tank": 19.3, "mpg": 17, "trunk": 420, "glove": 10, "seats": 5, "cyl": 6, "rough": 0.86, "driven": {"4": 75, "r": 25},
 		"wild": ["green", "maroon", "white", "navy", "black", "beige"], "look": {"two": "beige", "rack": true, "flares": true}, "lot": [7, 14, 10, 9]},
-	"scarokee": {"n": "Creep Scarokee", "shape": "box", "class": HEAVY, "mass": 1560, "hp": 190, "top": 108, "tank": 20.2, "mpg": 18, "trunk": 380, "glove": 8, "seats": 5, "cyl": 6, "rough": 0.95, "driven": "4",
+	"scarokee": {"n": "Creep Scarokee", "shape": "box", "class": HEAVY, "mass": 1560, "hp": 190, "top": 108, "tank": 20.2, "mpg": 18, "trunk": 380, "glove": 8, "seats": 5, "cyl": 6, "rough": 0.95, "driven": {"4": 85, "r": 15},
 		"wild": ["red", "green", "white", "navy", "black"], "look": {"grille": "slots", "flares": true, "cladding": true, "rack": true}, "lot": [6, 9, 11, 8]},
-	"deranger": {"n": "Fjord Deranger", "shape": "small_pickup", "class": STANDARD, "mass": 1390, "hp": 112, "top": 98, "tank": 16.3, "mpg": 23, "trunk": 620, "glove": 7, "seats": 2, "cyl": 4, "rough": 0.76, "driven": "r",
+	"deranger": {"n": "Fjord Deranger", "shape": "small_pickup", "class": STANDARD, "mass": 1390, "hp": 112, "top": 98, "tank": 16.3, "mpg": 23, "trunk": 620, "glove": 7, "seats": 2, "cyl": 4, "rough": 0.76, "driven": {"r": 65, "4": 35},
 		"wild": ["red", "white", "teal", "blue", "black"], "look": {}, "lot": [5, 5, 9, 7]},
-	"f_minus": {"n": "Fjord F-Minus 150", "shape": "pickup", "class": HEAVY, "mass": 1990, "hp": 205, "top": 104, "tank": 34.5, "mpg": 15, "trunk": 1000, "glove": 12, "seats": 3, "cyl": 8, "rough": 0.86, "driven": "r",
+	"f_minus": {"n": "Fjord F-Minus 150", "shape": "pickup", "class": HEAVY, "mass": 1990, "hp": 205, "top": 104, "tank": 34.5, "mpg": 15, "trunk": 1000, "glove": 12, "seats": 3, "cyl": 8, "rough": 0.86, "driven": {"4": 60, "r": 40},
 		"wild": ["white", "red", "blue", "green", "black", "beige"], "look": {"chrome": true, "two": "silver"}, "lot": [7, 8, 20, 12]},
-	"ramshackle": {"n": "Dodgy Ramshackle 2500", "shape": "big_pickup", "class": HEAVY, "mass": 2650, "hp": 230, "top": 100, "tank": 34.0, "mpg": 13, "trunk": 1300, "glove": 12, "seats": 5, "cyl": 8, "rough": 1.0, "driven": "4",
+	"ramshackle": {"n": "Dodgy Ramshackle 2500", "shape": "big_pickup", "class": HEAVY, "mass": 2650, "hp": 230, "top": 100, "tank": 34.0, "mpg": 13, "trunk": 1300, "glove": 12, "seats": 5, "cyl": 8, "rough": 1.0, "driven": {"4": 85, "r": 15},
 		"wild": ["red", "black", "white", "green", "navy"], "look": {"grille": "cross", "chrome": true, "flares": true}, "lot": [2, 4, 12, 6]},
-	"scaravan": {"n": "Dodgy Scaravan", "shape": "minivan", "class": STANDARD, "mass": 1720, "hp": 150, "top": 104, "tank": 20.0, "mpg": 20, "trunk": 360, "glove": 9, "seats": 7, "cyl": 6, "rough": 0.52, "driven": "f",
+	"scaravan": {"n": "Dodgy Scaravan", "shape": "minivan", "class": STANDARD, "mass": 1720, "hp": 150, "top": 104, "tank": 20.0, "mpg": 20, "trunk": 360, "glove": 9, "seats": 7, "cyl": 6, "rough": 0.52, "driven": {"f": 95, "a": 5},
 		"wild": ["teal", "maroon", "white", "navy", "beige", "green"], "look": {"rack": true}, "lot": [8, 14, 7, 8]},
 	"econo_lie": {"n": "Fjord Econo-Lie", "shape": "van", "class": HEAVY, "mass": 2310, "hp": 200, "top": 96, "tank": 35.0, "mpg": 14, "trunk": 1500, "glove": 10, "seats": 2, "cyl": 8, "rough": 0.6, "driven": "r",
 		"wild": ["white", "white", "white", "navy", "beige"], "look": {}, "lot": [3, 2, 3, 5]},
 	# --- Chevrolame
-	"silveradont": {"n": "Chevrolame Silveradon't 1500", "shape": "crew_pickup", "class": HEAVY, "mass": 2330, "hp": 285, "top": 104, "tank": 26.0, "mpg": 15, "trunk": 1000, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.92, "driven": "4",
+	"silveradont": {"n": "Chevrolame Silveradon't 1500", "shape": "crew_pickup", "class": HEAVY, "mass": 2330, "hp": 285, "top": 104, "tank": 26.0, "mpg": 15, "trunk": 1000, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.92, "driven": {"4": 80, "r": 20},
 		"wild": ["silver", "black", "red", "white", "navy", "gold", "maroon"], "look": {"grille": "split", "eyes": "stacked", "chrome": true, "steps": true}, "lot": [7, 10, 18, 12]},
-	"silveradont_wt": {"n": "Chevrolame Silveradon't Work Truck", "shape": "work_pickup", "class": HEAVY, "mass": 2010, "hp": 200, "top": 98, "tank": 34.0, "mpg": 17, "trunk": 1300, "glove": 12, "seats": 3, "cyl": 6, "rough": 0.84, "driven": "r",
+	"silveradont_wt": {"n": "Chevrolame Silveradon't Work Truck", "shape": "work_pickup", "class": HEAVY, "mass": 2010, "hp": 200, "top": 98, "tank": 34.0, "mpg": 17, "trunk": 1300, "glove": 12, "seats": 3, "cyl": 6, "rough": 0.84, "driven": {"r": 60, "4": 40},
 		"wild": ["white", "white", "white", "silver", "blue"], "look": {"grille": "split", "eyes": "stacked", "toolbox": true}, "lot": [4, 3, 9, 7]},
-	"tahoax": {"n": "Chevrolame Tahoax", "shape": "big_suv", "class": HEAVY, "mass": 2420, "hp": 285, "top": 108, "tank": 26.0, "mpg": 15, "trunk": 540, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.88, "driven": "4",
+	"tahoax": {"n": "Chevrolame Tahoax", "shape": "big_suv", "class": HEAVY, "mass": 2420, "hp": 285, "top": 108, "tank": 26.0, "mpg": 15, "trunk": 540, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.88, "driven": {"4": 80, "r": 20},
 		"wild": ["black", "white", "silver", "gold", "maroon", "green"], "look": {"grille": "split", "eyes": "stacked", "chrome": true, "rack": true, "steps": true}, "lot": [5, 11, 7, 7]},
-	"slumburban": {"n": "Chevrolame Slumburban", "shape": "huge_suv", "class": HEAVY, "mass": 2590, "hp": 285, "top": 104, "tank": 31.0, "mpg": 14, "trunk": 720, "glove": 12, "seats": 8, "cyl": 8, "rough": 0.84, "driven": "4",
+	"slumburban": {"n": "Chevrolame Slumburban", "shape": "huge_suv", "class": HEAVY, "mass": 2590, "hp": 285, "top": 104, "tank": 31.0, "mpg": 14, "trunk": 720, "glove": 12, "seats": 8, "cyl": 8, "rough": 0.84, "driven": {"4": 75, "r": 25},
 		"wild": ["navy", "beige", "black", "white", "maroon"], "look": {"grille": "split", "eyes": "stacked", "chrome": true, "rack": true, "steps": true, "two": "silver"}, "lot": [2, 9, 6, 5]},
-	"trailblunder": {"n": "Chevrolame Trailblunder", "shape": "round_suv", "class": HEAVY, "mass": 2110, "hp": 270, "top": 110, "tank": 18.7, "mpg": 17, "trunk": 430, "glove": 10, "seats": 5, "cyl": 6, "rough": 0.84, "driven": "4",
+	"trailblunder": {"n": "Chevrolame Trailblunder", "shape": "round_suv", "class": HEAVY, "mass": 2110, "hp": 270, "top": 110, "tank": 18.7, "mpg": 17, "trunk": 430, "glove": 10, "seats": 5, "cyl": 6, "rough": 0.84, "driven": {"4": 70, "r": 30},
 		"wild": ["silver", "red", "blue", "black", "beige", "green"], "look": {"grille": "split", "cladding": true, "rack": true}, "lot": [7, 11, 8, 8]},
-	"less_10": {"n": "Chevrolame Less-10", "shape": "long_pickup", "class": STANDARD, "mass": 1590, "hp": 180, "top": 104, "tank": 18.5, "mpg": 20, "trunk": 650, "glove": 7, "seats": 2, "cyl": 6, "rough": 0.76, "driven": "r",
+	"less_10": {"n": "Chevrolame Less-10", "shape": "long_pickup", "class": STANDARD, "mass": 1590, "hp": 180, "top": 104, "tank": 18.5, "mpg": 20, "trunk": 650, "glove": 7, "seats": 2, "cyl": 6, "rough": 0.76, "driven": {"r": 65, "4": 35},
 		"wild": ["black", "red", "green", "white", "teal", "silver"], "look": {"grille": "split", "bumper": "paint"}, "lot": [6, 6, 10, 7]},
 	"scamaro": {"n": "Chevrolame Scamaro Z-Two-Late", "shape": "wedge", "class": SPORT, "mass": 1590, "hp": 305, "top": 155, "tank": 16.8, "mpg": 19, "trunk": 110, "glove": 6, "seats": 4, "cyl": 8, "rough": 0.40, "driven": "r",
 		"wild": ["red", "black", "navy", "white", "silver", "yellow"], "look": {"grille": "none", "bumper": "paint", "slit": true, "scoop": true, "spoiler": true}, "lot": [4, 4, 4, 4]},
@@ -206,47 +211,47 @@ const ALL := {
 		"wild": ["silver", "white", "maroon", "black", "blue", "gold"], "look": {"grille": "band", "bumper": "paint", "tail": "round"}, "lot": [9, 10, 6, 9]},
 	"malibooze": {"n": "Chevrolame Malibooze", "shape": "rental", "class": STANDARD, "mass": 1450, "hp": 155, "top": 112, "tank": 15.0, "mpg": 24, "trunk": 180, "glove": 8, "seats": 5, "cyl": 6, "rough": 0.52, "driven": "f",
 		"wild": ["beige", "white", "green", "silver", "maroon", "navy"], "look": {"grille": "band", "bumper": "paint"}, "lot": [9, 8, 5, 7]},
-	"disastro": {"n": "Chevrolame Disastro", "shape": "small_van", "class": HEAVY, "mass": 2060, "hp": 190, "top": 98, "tank": 25.0, "mpg": 16, "trunk": 560, "glove": 9, "seats": 8, "cyl": 6, "rough": 0.66, "driven": "r",
+	"disastro": {"n": "Chevrolame Disastro", "shape": "small_van", "class": HEAVY, "mass": 2060, "hp": 190, "top": 98, "tank": 25.0, "mpg": 16, "trunk": 560, "glove": 9, "seats": 8, "cyl": 6, "rough": 0.66, "driven": {"r": 70, "a": 30},
 		"wild": ["teal", "white", "maroon", "beige", "blue", "white"], "look": {"grille": "split", "two": "silver", "barn_doors": true}, "lot": [5, 5, 5, 5]},
 	# --- Dodgy
-	"discharger": {"n": "Dodgy Discharger R/T", "shape": "brawler", "class": SPORT, "mass": 1920, "hp": 340, "top": 145, "tank": 19.0, "mpg": 18, "trunk": 200, "glove": 8, "seats": 5, "cyl": 8, "rough": 0.44, "driven": "r",
+	"discharger": {"n": "Dodgy Discharger R/T", "shape": "brawler", "class": SPORT, "mass": 1920, "hp": 340, "top": 145, "tank": 19.0, "mpg": 18, "trunk": 200, "glove": 8, "seats": 5, "cyl": 8, "rough": 0.44, "driven": {"r": 85, "a": 15},
 		"wild": ["black", "silver", "red", "orange", "white", "navy"], "look": {"grille": "cross", "eyes": "angry", "bumper": "paint", "slit": true}, "lot": [5, 6, 4, 6]},
 	"unchallenged": {"n": "Dodgy Unchallenged", "shape": "muscle", "class": SPORT, "mass": 1960, "hp": 425, "top": 165, "tank": 19.0, "mpg": 15, "trunk": 200, "glove": 7, "seats": 4, "cyl": 8, "rough": 0.42, "driven": "r",
 		"wild": ["orange", "plum", "black", "yellow", "green", "red"], "look": {"grille": "none", "eyes": "twin", "bumper": "paint", "scoop": true, "slit": true, "tail": "wide", "stripes": "black"}, "lot": [2, 3, 2, 3]},
-	"magnumb": {"n": "Dodgy Magnumb", "shape": "low_wagon", "class": SPORT, "mass": 1980, "hp": 250, "top": 128, "tank": 18.0, "mpg": 19, "trunk": 380, "glove": 8, "seats": 5, "cyl": 6, "rough": 0.46, "driven": "r",
+	"magnumb": {"n": "Dodgy Magnumb", "shape": "low_wagon", "class": SPORT, "mass": 1980, "hp": 250, "top": 128, "tank": 18.0, "mpg": 19, "trunk": 380, "glove": 8, "seats": 5, "cyl": 6, "rough": 0.46, "driven": {"r": 75, "a": 25},
 		"wild": ["silver", "black", "maroon", "blue", "white"], "look": {"grille": "cross", "bumper": "paint", "slit": true}, "lot": [2, 4, 2, 3]},
-	"wiper": {"n": "Dodgy Wiper GTS", "shape": "long_nose", "class": SPORT, "mass": 1620, "hp": 450, "top": 180, "tank": 19.0, "mpg": 14, "trunk": 80, "glove": 5, "seats": 2, "cyl": 10, "rough": 0.34, "driven": "r",
+	"wiper": {"n": "Dodgy Wiper GTS", "shape": "long_nose", "class": SPORT, "mass": 1620, "hp": 450, "top": 180, "tank": 19.0, "mpg": 14, "trunk": 80, "glove": 5, "seats": 2, "cyl": 10, "rough": 0.34, "driven": "r", "front": 0.49,
 		"wild": ["blue", "red", "black"], "look": {"grille": "none", "eyes": "angry", "bumper": "paint", "slit": true, "vents": true, "stripes": "white", "scoop": true}, "lot": [0.4, 1, 0.4, 0.5]},
-	"durangone": {"n": "Dodgy Durangone", "shape": "tall_suv", "class": HEAVY, "mass": 2190, "hp": 245, "top": 108, "tank": 25.0, "mpg": 14, "trunk": 480, "glove": 10, "seats": 7, "cyl": 8, "rough": 0.90, "driven": "4",
+	"durangone": {"n": "Dodgy Durangone", "shape": "tall_suv", "class": HEAVY, "mass": 2190, "hp": 245, "top": 108, "tank": 25.0, "mpg": 14, "trunk": 480, "glove": 10, "seats": 7, "cyl": 8, "rough": 0.90, "driven": {"4": 85, "r": 15},
 		"wild": ["green", "black", "maroon", "silver", "white", "red"], "look": {"grille": "cross", "chrome": true, "flares": true, "rack": true, "steps": true}, "lot": [5, 9, 8, 7]},
-	"dakoma": {"n": "Dodgy Dakoma", "shape": "mid_pickup", "class": HEAVY, "mass": 2050, "hp": 235, "top": 104, "tank": 24.0, "mpg": 16, "trunk": 820, "glove": 9, "seats": 5, "cyl": 8, "rough": 0.88, "driven": "4",
+	"dakoma": {"n": "Dodgy Dakoma", "shape": "mid_pickup", "class": HEAVY, "mass": 2050, "hp": 235, "top": 104, "tank": 24.0, "mpg": 16, "trunk": 820, "glove": 9, "seats": 5, "cyl": 8, "rough": 0.88, "driven": {"4": 65, "r": 35},
 		"wild": ["red", "black", "navy", "white", "beige", "green"], "look": {"grille": "cross", "bumper": "paint", "flares": true}, "lot": [4, 5, 10, 7]},
 	"peon": {"n": "Dodgy Peon", "shape": "bubble", "class": STANDARD, "mass": 1190, "hp": 132, "top": 116, "tank": 12.5, "mpg": 30, "trunk": 140, "glove": 6, "seats": 5, "cyl": 4, "rough": 0.50, "driven": "f",
 		"wild": ["plum", "yellow", "green", "red", "white", "sky", "black"], "look": {"grille": "none", "eyes": "round", "bumper": "paint", "slit": true}, "lot": [10, 6, 5, 8]},
 	"tepid": {"n": "Dodgy Tepid", "shape": "cab_forward", "class": STANDARD, "mass": 1620, "hp": 200, "top": 118, "tank": 17.0, "mpg": 22, "trunk": 230, "glove": 9, "seats": 5, "cyl": 6, "rough": 0.50, "driven": "f",
 		"wild": ["maroon", "silver", "white", "gold", "black", "navy"], "look": {"grille": "cross", "bumper": "paint"}, "lot": [7, 7, 5, 6]},
 	# --- what the other car dealers sell (Dealer)
-	"nevermore": {"n": "GMSick Sierra Nevermore", "shape": "crew_pickup", "class": HEAVY, "mass": 2520, "hp": 355, "top": 112, "tank": 26.0, "mpg": 16, "trunk": 1400, "glove": 11, "seats": 6, "cyl": 8, "rough": 0.94, "driven": "4",
+	"nevermore": {"n": "GMSick Sierra Nevermore", "shape": "crew_pickup", "class": HEAVY, "mass": 2520, "hp": 355, "top": 112, "tank": 26.0, "mpg": 16, "trunk": 1400, "glove": 11, "seats": 6, "cyl": 8, "rough": 0.94, "driven": {"4": 85, "r": 15},
 		"wild": ["black", "white", "maroon", "silver", "navy"], "look": {"grille": "cross", "chrome": true, "steps": true}, "lot": [0, 0, 0, 0]},
-	"yuckon": {"n": "GMSick Yuck-On", "shape": "big_suv", "class": HEAVY, "mass": 2560, "hp": 355, "top": 112, "tank": 26.0, "mpg": 16, "trunk": 560, "glove": 12, "seats": 8, "cyl": 8, "rough": 0.90, "driven": "4",
+	"yuckon": {"n": "GMSick Yuck-On", "shape": "big_suv", "class": HEAVY, "mass": 2560, "hp": 355, "top": 112, "tank": 26.0, "mpg": 16, "trunk": 560, "glove": 12, "seats": 8, "cyl": 8, "rough": 0.90, "driven": {"4": 80, "r": 20},
 		"wild": ["black", "white", "green", "silver"], "look": {"grille": "cross", "chrome": true, "rack": true, "steps": true}, "lot": [0, 0, 0, 0]},
-	"escalate": {"n": "Cadaverlac Escalate", "shape": "huge_suv", "class": HEAVY, "mass": 2780, "hp": 403, "top": 112, "tank": 31.0, "mpg": 13, "trunk": 620, "glove": 13, "seats": 7, "cyl": 8, "rough": 0.82, "driven": "4",
+	"escalate": {"n": "Cadaverlac Escalate", "shape": "huge_suv", "class": HEAVY, "mass": 2780, "hp": 403, "top": 112, "tank": 31.0, "mpg": 13, "trunk": 620, "glove": 13, "seats": 7, "cyl": 8, "rough": 0.82, "driven": {"a": 90, "r": 10},
 		"wild": ["black", "black", "white", "gold"], "look": {"grille": "tall", "eyes": "stacked", "chrome": true, "rack": true, "steps": true}, "lot": [0, 0, 0, 0]},
 	"scamry": {"n": "Toyoyo Scamry", "shape": "sedan", "class": STANDARD, "mass": 1540, "hp": 178, "top": 118, "tank": 17.0, "mpg": 28, "trunk": 220, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.50, "driven": "f",
 		"wild": ["silver", "beige", "white", "gold", "navy", "red"], "look": {"grille": "band", "bumper": "paint"}, "lot": [0, 0, 0, 0]},
 	"corolled": {"n": "Toyoyo Corolled Over", "shape": "compact", "class": STANDARD, "mass": 1270, "hp": 132, "top": 112, "tank": 13.2, "mpg": 32, "trunk": 170, "glove": 7, "seats": 5, "cyl": 4, "rough": 0.48, "driven": "f",
 		"wild": ["silver", "white", "red", "blue", "black"], "look": {"bumper": "paint", "slit": true}, "lot": [0, 0, 0, 0]},
-	"tacoma_tose": {"n": "Toyoyo Tacoma-Tose", "shape": "mid_pickup", "class": HEAVY, "mass": 1960, "hp": 236, "top": 106, "tank": 21.0, "mpg": 18, "trunk": 900, "glove": 9, "seats": 5, "cyl": 6, "rough": 0.96, "driven": "4",
+	"tacoma_tose": {"n": "Toyoyo Tacoma-Tose", "shape": "mid_pickup", "class": HEAVY, "mass": 1960, "hp": 236, "top": 106, "tank": 21.0, "mpg": 18, "trunk": 900, "glove": 9, "seats": 5, "cyl": 6, "rough": 0.96, "driven": {"4": 85, "r": 15},
 		"wild": ["silver", "red", "white", "sky", "beige"], "look": {"grille": "band", "flares": true, "steps": true}, "lot": [0, 0, 0, 0]},
 	"civic_doody": {"n": "Hondon't Civic Doody", "shape": "bubble", "class": STANDARD, "mass": 1240, "hp": 140, "top": 118, "tank": 13.2, "mpg": 34, "trunk": 160, "glove": 6, "seats": 5, "cyl": 4, "rough": 0.46, "driven": "f",
 		"wild": ["brown", "blue", "silver", "red", "black", "brown"], "look": {"grille": "none", "bumper": "paint", "slit": true}, "lot": [0, 0, 0, 0]},
 	"discord": {"n": "Hondon't Discord", "shape": "rental", "class": STANDARD, "mass": 1520, "hp": 190, "top": 124, "tank": 18.5, "mpg": 27, "trunk": 200, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.48, "driven": "f",
 		"wild": ["silver", "maroon", "black", "white", "beige"], "look": {"grille": "band", "bumper": "paint"}, "lot": [0, 0, 0, 0]},
-	"cr_vomit": {"n": "Hondon't CR-Vomit", "shape": "suv", "class": STANDARD, "mass": 1560, "hp": 166, "top": 108, "tank": 15.3, "mpg": 25, "trunk": 420, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.72, "driven": "4",
+	"cr_vomit": {"n": "Hondon't CR-Vomit", "shape": "suv", "class": STANDARD, "mass": 1560, "hp": 166, "top": 108, "tank": 15.3, "mpg": 25, "trunk": 420, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.72, "driven": {"a": 70, "f": 30},
 		"wild": ["green", "silver", "black", "blue", "beige"], "look": {"grille": "band", "cladding": true, "rack": true}, "lot": [0, 0, 0, 0]},
 	"altercation": {"n": "Missan Altercation", "shape": "sedan", "class": STANDARD, "mass": 1450, "hp": 175, "top": 128, "tank": 20.0, "mpg": 27, "trunk": 220, "glove": 7, "seats": 5, "cyl": 4, "rough": 0.46, "driven": "f",
 		"wild": ["black", "silver", "maroon", "white", "gold"], "look": {"grille": "band", "eyes": "angry", "bumper": "paint", "slit": true}, "lot": [0, 0, 0, 0]},
-	"rogue_state": {"n": "Missan Rogue State", "shape": "round_suv", "class": STANDARD, "mass": 1580, "hp": 170, "top": 114, "tank": 15.9, "mpg": 25, "trunk": 400, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.70, "driven": "4",
+	"rogue_state": {"n": "Missan Rogue State", "shape": "round_suv", "class": STANDARD, "mass": 1580, "hp": 170, "top": 114, "tank": 15.9, "mpg": 25, "trunk": 400, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.70, "driven": {"a": 65, "f": 35},
 		"wild": ["red", "black", "silver", "white", "navy"], "look": {"grille": "band", "eyes": "angry", "bumper": "paint", "cladding": true}, "lot": [0, 0, 0, 0]},
 	"elantrash": {"n": "Hyundie Elantrash", "shape": "compact", "class": STANDARD, "mass": 1290, "hp": 138, "top": 114, "tank": 14.0, "mpg": 30, "trunk": 170, "glove": 7, "seats": 5, "cyl": 4, "rough": 0.44, "driven": "f",
 		"wild": ["silver", "green", "red", "white", "sky"], "look": {"grille": "cross", "bumper": "paint"}, "lot": [0, 0, 0, 0]},
@@ -254,30 +259,30 @@ const ALL := {
 		"wild": ["beige", "silver", "navy", "white", "black"], "look": {"grille": "band", "chrome": true}, "lot": [0, 0, 0, 0]},
 	"soulless": {"n": "Killa Soulless", "shape": "box", "class": STANDARD, "mass": 1300, "hp": 142, "top": 110, "tank": 12.7, "mpg": 29, "trunk": 300, "glove": 7, "seats": 5, "cyl": 4, "rough": 0.52, "driven": "f",
 		"wild": ["green", "red", "black", "white", "orange", "yellow"], "look": {"grille": "none", "eyes": "round", "slit": true, "bumper": "paint", "cladding": true}, "lot": [0, 0, 0, 0]},
-	"sorrynto": {"n": "Killa Sorrynto", "shape": "round_suv", "class": STANDARD, "mass": 1870, "hp": 192, "top": 112, "tank": 21.0, "mpg": 20, "trunk": 460, "glove": 9, "seats": 7, "cyl": 6, "rough": 0.76, "driven": "4",
+	"sorrynto": {"n": "Killa Sorrynto", "shape": "round_suv", "class": STANDARD, "mass": 1870, "hp": 192, "top": 112, "tank": 21.0, "mpg": 20, "trunk": 460, "glove": 9, "seats": 7, "cyl": 6, "rough": 0.76, "driven": {"4": 65, "r": 35},
 		"wild": ["silver", "white", "maroon", "black"], "look": {"grille": "cross", "rack": true, "cladding": true}, "lot": [0, 0, 0, 0]},
 	"jettison": {"n": "Volkswreck Jettison", "shape": "sedan", "class": STANDARD, "mass": 1480, "hp": 150, "top": 122, "tank": 14.5, "mpg": 28, "trunk": 230, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.44, "driven": "f",
 		"wild": ["black", "silver", "red", "navy", "white"], "look": {"grille": "band", "eyes": "round", "bumper": "paint"}, "lot": [0, 0, 0, 0]},
 	"rabid": {"n": "Volkswreck Rabid", "shape": "hatch", "class": STANDARD, "mass": 1180, "hp": 115, "top": 108, "tank": 14.5, "mpg": 29, "trunk": 260, "glove": 7, "seats": 5, "cyl": 4, "rough": 0.46, "driven": "f",
 		"wild": ["white", "red", "yellow", "green", "blue"], "look": {"grille": "band", "eyes": "round"}, "lot": [0, 0, 0, 0]},
-	"outburst": {"n": "Subarude Outburst", "shape": "low_wagon", "class": STANDARD, "mass": 1600, "hp": 175, "top": 116, "tank": 18.5, "mpg": 25, "trunk": 440, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.80, "driven": "4",
+	"outburst": {"n": "Subarude Outburst", "shape": "low_wagon", "class": STANDARD, "mass": 1600, "hp": 175, "top": 116, "tank": 18.5, "mpg": 25, "trunk": 440, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.80, "driven": "a", "front": 0.57,
 		"wild": ["green", "blue", "white", "silver", "maroon"], "look": {"grille": "cross", "two": "beige", "cladding": true, "rack": true}, "lot": [0, 0, 0, 0]},
-	"forlorner": {"n": "Subarude Forlorner", "shape": "suv", "class": STANDARD, "mass": 1510, "hp": 170, "top": 112, "tank": 15.9, "mpg": 25, "trunk": 420, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.84, "driven": "4",
+	"forlorner": {"n": "Subarude Forlorner", "shape": "suv", "class": STANDARD, "mass": 1510, "hp": 170, "top": 112, "tank": 15.9, "mpg": 25, "trunk": 420, "glove": 8, "seats": 5, "cyl": 4, "rough": 0.84, "driven": "a", "front": 0.56,
 		"wild": ["green", "sky", "silver", "beige", "red"], "look": {"grille": "cross", "cladding": true, "rack": true}, "lot": [0, 0, 0, 0]},
 	"mazdumb3": {"n": "Mazdumb 3 Brain Cells", "shape": "hatch", "class": STANDARD, "mass": 1290, "hp": 148, "top": 122, "tank": 14.5, "mpg": 29, "trunk": 250, "glove": 7, "seats": 5, "cyl": 4, "rough": 0.44, "driven": "f",
 		"wild": ["red", "blue", "silver", "black"], "look": {"grille": "none", "eyes": "angry", "bumper": "paint", "slit": true}, "lot": [0, 0, 0, 0]},
-	"me_ouch_a": {"n": "Mazdumb Me-Ouch-a", "shape": "sports", "class": SPORT, "mass": 1110, "hp": 142, "top": 128, "tank": 12.7, "mpg": 26, "trunk": 70, "glove": 5, "seats": 2, "cyl": 4, "rough": 0.34, "driven": "r",
+	"me_ouch_a": {"n": "Mazdumb Me-Ouch-a", "shape": "sports", "class": SPORT, "mass": 1110, "hp": 142, "top": 128, "tank": 12.7, "mpg": 26, "trunk": 70, "glove": 5, "seats": 2, "cyl": 4, "rough": 0.34, "driven": "r", "front": 0.51,
 		"wild": ["red", "green", "white", "yellow", "blue"], "look": {"pop_up": true, "bumper": "paint", "slit": true}, "lot": [0, 0, 0, 0]},
-	"bmwhy": {"n": "BMWhy 3-Serious", "shape": "coupe", "class": SPORT, "mass": 1500, "hp": 230, "top": 148, "tank": 16.1, "mpg": 23, "trunk": 190, "glove": 7, "seats": 5, "cyl": 6, "rough": 0.40, "driven": "r",
+	"bmwhy": {"n": "BMWhy 3-Serious", "shape": "coupe", "class": SPORT, "mass": 1500, "hp": 230, "top": 148, "tank": 16.1, "mpg": 23, "trunk": 190, "glove": 7, "seats": 5, "cyl": 6, "rough": 0.40, "driven": {"r": 55, "a": 45}, "front": 0.51,
 		"wild": ["black", "silver", "navy", "white"], "look": {"grille": "split", "eyes": "twin", "bumper": "paint"}, "lot": [0, 0, 0, 0]},
-	"mercedeath": {"n": "Mercedeath-Bends S-Cuse", "shape": "big", "class": SPORT, "mass": 1900, "hp": 302, "top": 142, "tank": 23.2, "mpg": 18, "trunk": 260, "glove": 9, "seats": 5, "cyl": 8, "rough": 0.42, "driven": "r",
+	"mercedeath": {"n": "Mercedeath-Bends S-Cuse", "shape": "big", "class": SPORT, "mass": 1900, "hp": 302, "top": 142, "tank": 23.2, "mpg": 18, "trunk": 260, "glove": 9, "seats": 5, "cyl": 8, "rough": 0.42, "driven": {"r": 55, "a": 45},
 		"wild": ["black", "silver", "maroon", "white"], "look": {"grille": "tall", "chrome": true}, "lot": [0, 0, 0, 0]},
-	"porschlub": {"n": "Porschlub 9-Oh-No", "shape": "sports", "class": SPORT, "mass": 1450, "hp": 345, "top": 172, "tank": 16.9, "mpg": 19, "trunk": 60, "glove": 5, "seats": 2, "cyl": 6, "rough": 0.30, "driven": "r",
+	"porschlub": {"n": "Porschlub 9-Oh-No", "shape": "sports", "class": SPORT, "mass": 1450, "hp": 345, "top": 172, "tank": 16.9, "mpg": 19, "trunk": 60, "glove": 5, "seats": 2, "cyl": 6, "rough": 0.30, "driven": {"r": 70, "a": 30}, "front": 0.39,
 		"wild": ["silver", "red", "yellow", "black"], "look": {"grille": "none", "eyes": "round", "bumper": "paint", "spoiler": true}, "lot": [0, 0, 0, 0]},
 	"land_roller": {"n": "Land Roller Discomfort", "shape": "tall_suv", "class": HEAVY, "mass": 2300, "hp": 188, "top": 106, "tank": 24.6, "mpg": 13, "trunk": 480, "glove": 9, "seats": 7, "cyl": 8, "rough": 0.96, "driven": "4",
 		"wild": ["green", "white", "beige", "black"], "look": {"grille": "cross", "eyes": "round", "rack": true, "flares": true, "steps": true}, "lot": [0, 0, 0, 0]},
 	# --- not at houses
-	"sheriff": {"n": "Chevrolame Tahoax", "shape": "big_suv", "class": HEAVY, "mass": 2480, "hp": 320, "top": 122, "tank": 26.0, "mpg": 14, "trunk": 480, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.88, "driven": "4",
+	"sheriff": {"n": "Chevrolame Tahoax", "shape": "big_suv", "class": HEAVY, "mass": 2480, "hp": 320, "top": 122, "tank": 26.0, "mpg": 14, "trunk": 480, "glove": 12, "seats": 5, "cyl": 8, "rough": 0.88, "driven": {"4": 70, "r": 30},
 		"wild": ["white", "black"], "look": {"grille": "split", "eyes": "stacked", "bar": true, "stripe": "gold", "push": true, "words": "SHERIFF"}, "lot": [0, 0, 0, 1]},
 	"police": {"n": "Fjord Crown Defeatoria", "shape": "big", "class": HEAVY, "mass": 1830, "hp": 210, "top": 130, "tank": 20.0, "mpg": 17, "trunk": 240, "glove": 10, "seats": 5, "cyl": 8, "rough": 0.56, "driven": "r",
 		"wild": ["white"], "look": {"bar": true, "stripe": "navy", "push": true, "words": "POLICE"}, "lot": [0, 0, 0, 1]},
@@ -285,58 +290,58 @@ const ALL := {
 		"wild": ["trooper"], "look": {"bubble": true, "push": true, "words": "STATE TROOPER"}, "lot": [0, 0, 0, 1]},
 	"taxi": {"n": "Fjord Crown Defeatoria", "shape": "big", "class": STANDARD, "mass": 1790, "hp": 190, "top": 112, "tank": 20.0, "mpg": 18, "trunk": 240, "glove": 10, "seats": 5, "cyl": 8, "rough": 0.52, "driven": "r",
 		"wild": ["taxi"], "look": {"sign": true, "stripe": "black", "words": "TAXI"}, "lot": [0, 0, 0, 1]},
-	"ambulance": {"n": "Fjord Ambulame", "shape": "van", "class": HEAVY, "mass": 2650, "hp": 210, "top": 96, "tank": 35.0, "mpg": 13, "trunk": 900, "glove": 10, "seats": 2, "cyl": 8, "rough": 0.6, "driven": "r",
+	"ambulance": {"n": "Fjord Ambulame", "shape": "van", "class": HEAVY, "mass": 2650, "hp": 210, "top": 96, "tank": 35.0, "mpg": 13, "trunk": 900, "glove": 10, "seats": 2, "cyl": 8, "rough": 0.6, "driven": "r", "front": 0.42,
 		"wild": ["white"], "look": {"bar": true, "stripe": "orange", "words": "AMBULANCE"}, "lot": [0, 0, 0, 1]},
-	"upset": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 5000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r",
+	"upset": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 5000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r", "front": 0.44,
 		"wild": ["brown"], "look": {"words": "UPSet"}, "lot": [0, 0, 0, 2]},
-	"fedup": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 5000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r",
+	"fedup": {"n": "Grumbling Step Van", "shape": "step_van", "class": HEAVY, "mass": 3400, "hp": 155, "top": 74, "tank": 30.0, "mpg": 10, "trunk": 5000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.55, "driven": "r", "front": 0.44,
 		"wild": ["white"], "look": {"stripe": "plum", "words": "FedUp"}, "lot": [0, 0, 0, 2]},
 	# --- in fire stations (Firehouse) and before them. Loads and weights of real ones, with the water in their tanks
-	"fire_pumper": {"n": "Fierce Enforcer Pumper", "shape": "fire_engine", "class": HEAVY, "mass": 14500, "hp": 450, "top": 68, "tank": 65.0, "mpg": 5, "trunk": 2400, "glove": 14, "seats": 6, "cyl": 6, "rough": 0.50, "driven": "r",
+	"fire_pumper": {"n": "Fierce Enforcer Pumper", "shape": "fire_engine", "class": HEAVY, "mass": 14500, "hp": 450, "top": 68, "tank": 65.0, "mpg": 5, "trunk": 2400, "glove": 14, "seats": 6, "cyl": 6, "rough": 0.50, "driven": "r", "front": 0.43,
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white", "steps": true, "eyes": "stacked"}, "lot": [0, 0, 0, 0.25]},
-	"fire_ladder": {"n": "Flee-One Ladder Truck", "shape": "fire_ladder", "class": HEAVY, "mass": 24000, "hp": 500, "top": 64, "tank": 65.0, "mpg": 4, "trunk": 2600, "glove": 14, "seats": 6, "cyl": 6, "rough": 0.44, "driven": "r",
+	"fire_ladder": {"n": "Flee-One Ladder Truck", "shape": "fire_ladder", "class": HEAVY, "mass": 24000, "hp": 500, "top": 64, "tank": 65.0, "mpg": 4, "trunk": 2600, "glove": 14, "seats": 6, "cyl": 6, "rough": 0.44, "driven": "r", "front": 0.43,
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white", "steps": true, "eyes": "stacked"}, "lot": [0, 0, 0, 0]},
-	"fire_tanker": {"n": "Freightloser Water Tanker", "shape": "fire_tank", "class": HEAVY, "mass": 19000, "hp": 390, "top": 65, "tank": 60.0, "mpg": 5, "trunk": 1100, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+	"fire_tanker": {"n": "Freightloser Water Tanker", "shape": "fire_tank", "class": HEAVY, "mass": 19000, "hp": 390, "top": 65, "tank": 60.0, "mpg": 5, "trunk": 1100, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r", "front": 0.40,
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white"}, "lot": [0, 0, 0, 0]},
-	"fire_rescue": {"n": "Fjord F-Minus 550 Rescue", "shape": "fire_box", "class": HEAVY, "mass": 7300, "hp": 325, "top": 76, "tank": 40.0, "mpg": 8, "trunk": 3800, "glove": 14, "seats": 2, "cyl": 8, "rough": 0.58, "driven": "r",
+	"fire_rescue": {"n": "Fjord F-Minus 550 Rescue", "shape": "fire_box", "class": HEAVY, "mass": 7300, "hp": 325, "top": 76, "tank": 40.0, "mpg": 8, "trunk": 3800, "glove": 14, "seats": 2, "cyl": 8, "rough": 0.58, "driven": {"r": 50, "4": 50}, "front": 0.43,
 		"wild": ENGINES, "look": {"chrome": true, "stripe": "white"}, "lot": [0, 0, 0, 0]},
 	"fire_brush": {"n": "Fjord F-Minus Brush Truck", "shape": "big_pickup", "class": HEAVY, "mass": 3900, "hp": 325, "top": 92, "tank": 34.0, "mpg": 11, "trunk": 900, "glove": 12, "seats": 3, "cyl": 8, "rough": 0.95, "driven": "4",
 		"wild": ENGINES, "look": {"bar": true, "stripe": "white", "push": true, "flares": true, "skid": true, "words": "FIRE"}, "lot": [0, 0, 0, 0]},
 	# --- to move a household in, or into: sizes, weights and loads of the real ones
-	"u_howl": {"n": "U-Howl 15 Foot Moving Truck", "shape": "moving_truck", "class": HEAVY, "mass": 3760, "hp": 305, "top": 80, "tank": 40.0, "mpg": 10, "trunk": 6385, "glove": 12, "seats": 2, "cyl": 8, "rough": 0.52, "driven": "r",
+	"u_howl": {"n": "U-Howl 15 Foot Moving Truck", "shape": "moving_truck", "class": HEAVY, "mass": 3760, "hp": 305, "top": 80, "tank": 40.0, "mpg": 10, "trunk": 6385, "glove": 12, "seats": 2, "cyl": 8, "rough": 0.52, "driven": "r", "front": 0.44,
 		"wild": ["white"], "look": {"two": "orange"}, "lot": [0.7, 0.8, 0.4, 2]},
-	"u_howl_big": {"n": "U-Howl 26 Foot Super Howler", "shape": "big_moving_truck", "class": HEAVY, "mass": 6040, "hp": 320, "top": 72, "tank": 60.0, "mpg": 9, "trunk": 12859, "glove": 14, "seats": 2, "cyl": 10, "rough": 0.50, "driven": "r",
+	"u_howl_big": {"n": "U-Howl 26 Foot Super Howler", "shape": "big_moving_truck", "class": HEAVY, "mass": 6040, "hp": 320, "top": 72, "tank": 60.0, "mpg": 9, "trunk": 12859, "glove": 14, "seats": 2, "cyl": 10, "rough": 0.50, "driven": "r", "front": 0.43,
 		"wild": ["white"], "look": {"two": "orange"}, "lot": [0.2, 0.4, 0.2, 1.2]},
-	"penskunk": {"n": "Penskunk Rental Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+	"penskunk": {"n": "Penskunk Rental Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r", "front": 0.43,
 		"wild": ["skunk"], "look": {"fairing": true}, "lot": [0.4, 0.5, 0.2, 1.5]},
-	"allmart_truck": {"n": "All-Mart Delivery Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+	"allmart_truck": {"n": "All-Mart Delivery Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r", "front": 0.43,
 		"wild": ["white"], "look": {"fairing": true, "two": "blue"}, "lot": [0, 0, 0, 1]},
-	"weijer_truck": {"n": "Weijer Delivery Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r",
+	"weijer_truck": {"n": "Weijer Delivery Truck", "shape": "box_truck", "class": HEAVY, "mass": 5000, "hp": 240, "top": 74, "tank": 50.0, "mpg": 10, "trunk": 9600, "glove": 14, "seats": 2, "cyl": 6, "rough": 0.52, "driven": "r", "front": 0.43,
 		"wild": ["white"], "look": {"fairing": true, "two": "red"}, "lot": [0, 0, 0, 1]},
-	"blunder": {"n": "Blunder Bread Truck", "shape": "long_step_van", "class": HEAVY, "mass": 4200, "hp": 200, "top": 74, "tank": 40.0, "mpg": 10, "trunk": 7000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.52, "driven": "r",
+	"blunder": {"n": "Blunder Bread Truck", "shape": "long_step_van", "class": HEAVY, "mass": 4200, "hp": 200, "top": 74, "tank": 40.0, "mpg": 10, "trunk": 7000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.52, "driven": "r", "front": 0.43,
 		"wild": ["white"], "look": {}, "lot": [0, 0, 0, 1]},
-	"postal": {"n": "Postal Disservice Truck", "shape": "long_step_van", "class": HEAVY, "mass": 4200, "hp": 200, "top": 74, "tank": 40.0, "mpg": 10, "trunk": 7000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.52, "driven": "r",
+	"postal": {"n": "Postal Disservice Truck", "shape": "long_step_van", "class": HEAVY, "mass": 4200, "hp": 200, "top": 74, "tank": 40.0, "mpg": 10, "trunk": 7000, "glove": 10, "seats": 1, "cyl": 6, "rough": 0.52, "driven": "r", "front": 0.43,
 		"wild": ["white"], "look": {}, "lot": [0, 0, 0, 1]},
-	"scamazon": {"n": "Dodgy PooMaster", "shape": "tall_van", "class": HEAVY, "mass": 2290, "hp": 280, "top": 98, "tank": 24.0, "mpg": 15, "trunk": 3880, "glove": 10, "seats": 2, "cyl": 6, "rough": 0.55, "driven": "f",
+	"scamazon": {"n": "Dodgy PooMaster", "shape": "tall_van", "class": HEAVY, "mass": 2290, "hp": 280, "top": 98, "tank": 24.0, "mpg": 15, "trunk": 3880, "glove": 10, "seats": 2, "cyl": 6, "rough": 0.55, "driven": "f", "front": 0.56,
 		"wild": ["slate"], "look": {"grille": "cross"}, "lot": [0.8, 1.2, 0.3, 3]},
-	"poomaster": {"n": "Dodgy PooMaster", "shape": "tall_van", "class": HEAVY, "mass": 2290, "hp": 280, "top": 98, "tank": 24.0, "mpg": 15, "trunk": 3880, "glove": 10, "seats": 2, "cyl": 6, "rough": 0.55, "driven": "f",
+	"poomaster": {"n": "Dodgy PooMaster", "shape": "tall_van", "class": HEAVY, "mass": 2290, "hp": 280, "top": 98, "tank": 24.0, "mpg": 15, "trunk": 3880, "glove": 10, "seats": 2, "cyl": 6, "rough": 0.55, "driven": "f", "front": 0.56,
 		"wild": ["white", "white", "silver", "navy", "white", "red"], "look": {"grille": "cross"}, "lot": [1.6, 1.6, 1.6, 3]},
 	# --- the army's
-	"bumvee": {"n": "AM Generous Bum Vee", "shape": "bumvee", "class": HEAVY, "mass": 2900, "hp": 190, "top": 72, "tank": 25.0, "mpg": 11, "trunk": 1500, "glove": 10, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+	"bumvee": {"n": "AM Generous Bum Vee", "shape": "bumvee", "class": HEAVY, "mass": 2900, "hp": 190, "top": 72, "tank": 25.0, "mpg": 11, "trunk": 1500, "glove": 10, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4", "front": 0.50,
 		"wild": ["olive", "olive", "desert"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "top"}, "lot": [0, 0, 0, 0]},
-	"bumvee_gun": {"n": "AM Generous Bum Vee Gun Truck", "shape": "bumvee", "class": HEAVY, "mass": 3500, "hp": 190, "top": 68, "tank": 25.0, "mpg": 10, "trunk": 1200, "glove": 10, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+	"bumvee_gun": {"n": "AM Generous Bum Vee Gun Truck", "shape": "bumvee", "class": HEAVY, "mass": 3500, "hp": 190, "top": 68, "tank": 25.0, "mpg": 10, "trunk": 1200, "glove": 10, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4", "front": 0.48,
 		"wild": ["olive", "desert", "olive"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "gun", "guard": true}, "lot": [0, 0, 0, 0]},
-	"bumvee_cargo": {"n": "AM Generous Bum Vee Cargo", "shape": "bumvee_bed", "class": HEAVY, "mass": 2600, "hp": 190, "top": 74, "tank": 25.0, "mpg": 12, "trunk": 2500, "glove": 10, "seats": 2, "cyl": 8, "rough": 1.0, "driven": "4",
+	"bumvee_cargo": {"n": "AM Generous Bum Vee Cargo", "shape": "bumvee_bed", "class": HEAVY, "mass": 2600, "hp": 190, "top": 74, "tank": 25.0, "mpg": 12, "trunk": 2500, "glove": 10, "seats": 2, "cyl": 8, "rough": 1.0, "driven": "4", "front": 0.52,
 		"wild": ["olive"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "canvas"}, "lot": [0, 0, 0, 0]},
-	"oshgosh": {"n": "Oshgosh B'Tough Army Truck", "shape": "army_truck", "class": HEAVY, "mass": 9900, "hp": 330, "top": 62, "tank": 54.0, "mpg": 6, "trunk": 10000, "glove": 14, "seats": 3, "cyl": 6, "rough": 0.90, "driven": "4",
+	"oshgosh": {"n": "Oshgosh B'Tough Army Truck", "shape": "army_truck", "class": HEAVY, "mass": 9900, "hp": 330, "top": 62, "tank": 54.0, "mpg": 6, "trunk": 10000, "glove": 14, "seats": 3, "cyl": 6, "rough": 0.90, "driven": "4", "front": 0.44,
 		"wild": ["olive"], "look": {"grille": "slots", "eyes": "round", "bumper": true, "army": "canvas"}, "lot": [0, 0, 0, 0]},
-	"blast_buggy": {"n": "Oshgosh Blast Buggy", "shape": "blast", "class": HEAVY, "mass": 6400, "hp": 340, "top": 72, "tank": 42.0, "mpg": 8, "trunk": 3500, "glove": 12, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+	"blast_buggy": {"n": "Oshgosh Blast Buggy", "shape": "blast", "class": HEAVY, "mass": 6400, "hp": 340, "top": 72, "tank": 42.0, "mpg": 8, "trunk": 3500, "glove": 12, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4", "front": 0.48,
 		"wild": ["desert"], "look": {"grille": "slots", "eyes": "", "bumper": true, "army": "gun", "tan": true}, "lot": [0, 0, 0, 0]},
 	# Somebody bought one from the army and moved into it. There are very few: see RARE.
-	"bumvee_camper": {"n": "Bum Vee Camper", "shape": "bumvee_camper", "class": HEAVY, "mass": 3900, "hp": 190, "top": 65, "tank": 42.0, "mpg": 9, "trunk": 2600, "glove": 10, "seats": 2, "cyl": 8, "rough": 1.0, "driven": "4",
+	"bumvee_camper": {"n": "Bum Vee Camper", "shape": "bumvee_camper", "class": HEAVY, "mass": 3900, "hp": 190, "top": 65, "tank": 42.0, "mpg": 9, "trunk": 2600, "glove": 10, "seats": 2, "cyl": 8, "rough": 1.0, "driven": "4", "front": 0.42,
 		"wild": ["sage", "sage", "desert"], "look": {"grille": "slots", "eyes": "round", "bumper": true}, "lot": [0, 0, 0, 0]},
 	# The same for those who only go to the mall in it.
-	"bummer": {"n": "Bummer H-None", "shape": "hummer", "class": HEAVY, "mass": 3270, "hp": 195, "top": 83, "tank": 42.0, "mpg": 9, "trunk": 1400, "glove": 12, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4",
+	"bummer": {"n": "Bummer H-None", "shape": "hummer", "class": HEAVY, "mass": 3270, "hp": 195, "top": 83, "tank": 42.0, "mpg": 9, "trunk": 1400, "glove": 12, "seats": 4, "cyl": 8, "rough": 1.0, "driven": "4", "front": 0.50,
 		"wild": ["yellow", "black", "red", "silver", "green", "white"], "look": {"grille": "slots", "eyes": "round", "chrome": true, "rack": true, "steps": true}, "lot": [0.25, 0.5, 0.25, 0.4]},
 }
 
@@ -384,6 +389,18 @@ static func loft(kind: String) -> AABB:
 		return AABB()
 	var c: Dictionary = s.cargo
 	return AABB(Vector3(-float(c.half), s.loft.floor, float(s.loft.from) - float(s.long) * 0.5), Vector3(float(c.half) * 2.0, float(c.top) - float(s.loft.floor), float(c.from) - float(s.loft.from)))
+
+
+## The part of its weight that stands on the front wheels when it is empty.
+static func front(kind: String) -> float:
+	var i: Dictionary = ALL[kind]
+	return i.get("front", FRONT.f if drives(kind)[0] in ["f", "a"] and not "r" in drives(kind) else FRONT.pickup if shape(kind).form == "pickup" else FRONT.other)
+
+
+## Which wheels may be driven: keys of Traction.DRIVES, the most common first.
+static func drives(kind: String) -> Array:
+	var d: Variant = ALL[kind].driven
+	return [d] if d is String else (d as Dictionary).keys()
 
 
 ## Can one walk into its back?

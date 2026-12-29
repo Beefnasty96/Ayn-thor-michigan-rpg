@@ -56,6 +56,17 @@ func _init() -> void:
 			w.steers = front
 			w.driven = not front
 			wheels.append(w)
+	drive = "r"
+	bias = 9.0                   # both rear wheels sit on one axle
+
+
+func _look_under(wh: Wheel, _s: Array, top: Vector3, body: Object) -> void:
+	_feel_ground(wh, top, body)
+
+
+## Knobby tires, always good ones.
+func _grip(wh: Wheel) -> float:
+	return Traction.grip(wh.under, Traction.KNOBBY, 1, 100.0)
 
 
 func ball() -> Vector3:

@@ -687,6 +687,8 @@ func _hud_label(layer: CanvasLayer, size: int, corner: Control.LayoutPreset, off
 	l.set_anchors_preset(corner)
 	l.grow_horizontal = Control.GROW_DIRECTION_BOTH if corner == Control.PRESET_CENTER_BOTTOM else Control.GROW_DIRECTION_BEGIN
 	l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	if corner == Control.PRESET_CENTER_BOTTOM:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.position += offset
 	layer.add_child(l)
 	return l
