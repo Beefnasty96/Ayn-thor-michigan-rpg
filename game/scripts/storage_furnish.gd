@@ -23,7 +23,7 @@ const STUFF := {
 	"holiday": {"first": ["su_tree"], "fill": ["su_blowmold", "su_blowmold", "su_boxes_one", "tote", "su_blowmold", "su_boxes", "su_tree"], "full": [0.6, 1.0], "free": ["su_blowmold", 3], "hang": [["su_lights", 0.8]], "on": ["box", "tote"]},
 	"books": {"fill": ["bookcase", "su_papers", "bookcase", "su_boxes_one", "bookcase_wide", "barrister"], "full": [0.7, 1.0], "free": ["armchair", 1]},
 	"band": {"show": "ml_drums", "first": ["su_amp", "su_amp"], "fill": ["su_amp", "stereo_console", "su_boxes_one", "media", "su_rugs", "su_chairs"], "full": [0.4, 0.8], "hang": [["su_lights", 0.6], ["su_homesign", 0.3]]},
-	"antiques": {"first": ["clock", "piano"], "fill": ["curio", "attic", "clock", "armoire", "su_frames", "su_sheet_chair", "chifforobe", "su_mirror", "su_rugs", "stereo_console", "barrister", "su_junkrack"], "full": [0.6, 1.0], "on": ["hat_box", "suitcase_old"]},
+	"antiques": {"first": ["clock", "piano"], "fill": ["curio", "attic", "clock", "armoire", "su_frames", "su_sheet_chair", "chifforobe", "dresser_mirror", "su_rugs", "stereo_console", "barrister", "su_junkrack"], "full": [0.6, 1.0], "on": ["hat_box", "suitcase_old"]},
 	"stock": {"first": ["su_pallet"], "fill": ["su_pallet"], "full": [0.8, 1.0], "free": ["su_pallet", 6]},
 	"hoard": {"first": ["su_papers"], "fill": ["su_papers", "su_bags", "su_junk", "su_boxes", "su_clothes", "su_junkrack", "su_oldtv", "su_boxes_one", "su_chairs"], "full": [1.0, 1.0], "free": ["su_junk", 9], "on": ["box", "tote", "su_smallbeast"]},
 	"lived": {"first": ["su_hotplate", "su_nest"], "fill": ["su_boxes_one", "bookcase_low", "chair", "tote", "su_papers", "su_bags", "tv_stand"], "full": [0.4, 0.7], "hang": [["su_lights", 1.0], ["su_homesign", 1.0]]},
@@ -81,8 +81,22 @@ func furnish(e: Dictionary) -> Array:
 
 
 func _look(d: Dictionary, _own := false) -> Dictionary:
-	var out := {} if String(d.id).begins_with("su_") else Cat.look(rng, d, home.style if rng.randf() < 0.7 else home.second, "", home.app)
+	var id := String(d.id)
+	if id.begins_with("sc_"):           # from some school
+		var some := {"i": rng.randi() % 40, "x": 1, "k": "h", "g": [9, 12], "l": ["red", "old", "new"][rng.randi() % 3], "n": "Lost High School", "t": ["Eagles", "Trojans", "Wildcats", ""][rng.randi() % 4], "tc": 0}
+		var c := Schools.colors(some)
+		return {"title": "", "hue": c[0], "hue2": c[1], "theme": some.i, "site": some, "room": 6.0, "door": "", "pull": "", "feet": ""}
+	if id.begins_with("ho_"):           # or out of a motel
+		var hotel := {"i": rng.randi() % 40, "x": rng.randi() % 9999, "y0": 1, "k": "m", "br": -1, "l": ["tan", "log", "brick"][rng.randi() % 3], "y": 0, "n": "Wagon Wheel Motel"}
+		var c := Hotels.colors(hotel)
+		return {"title": "", "hue": c[0], "ink": c[1], "hue2": c[2], "theme": hotel.i, "site": hotel, "room": 5.0, "taste": HotelMaker.taste(hotel), "door": "", "pull": "", "feet": ""}
+	var out := {} if id.begins_with("su_") else Cat.look(rng, d, home.style if rng.randf() < 0.7 else home.second, "", home.app)
 	out.merge({"title": "", "hue": _brand[2], "hue2": _brand[3], "theme": rng.randi() % 4, "style": home.style, "emblem": "", "howl": _howl})
+	if id.begins_with("wd_"):
+		out["theme"] = rng.randi_range(WeedShop.NIGHT, WeedShop.RAILCAR)
+	elif id.begins_with("gp_"):
+		var group := String(d.g[0])
+		out["theme"] = GunPawn.FIRST + (int(group.right(1)) if group.begins_with("gp_special_") else rng.randi() % 8)
 	return out
 
 
@@ -191,6 +205,88 @@ func _somewhere_of(list: Array, most: int, crooked: float) -> void:
 		_somewhere(St.pick(rng, list), 1, crooked)
 
 
+## Something in the middle of the room, and others around it that look at it.
+func _ring(ring: Dictionary) -> void:
+	var c := s.box.get_center() + S.inward(_door) * 0.25
+	var far := 0.45
+	var d := _pick(ring.mid)
+	if not d.is_empty():
+		var size := Cat.size(rng, d)
+		var side := (_door + 2) % 4
+		var half := (Vector2(size.x, size.z) if side in [0, 2] else Vector2(size.z, size.x)) * 0.5
+		var r := Rect2(c - half, half * 2.0)
+		if size.y > s.height - 0.05 or not _is_free(r):
+			return
+		_put_here(d, size, r, side)
+		if size.y < 0.1:                # (they stand on it)
+			_solids.pop_back()
+			far = maxf(half.x, half.y) * 0.62 - 0.4
+		else:
+			far = maxf(half.x, half.y)
+	var n := rng.randi_range(ring.n[0], ring.n[1])
+	var from := rng.randf() * TAU
+	for q in n:
+		var who := _pick(St.pick(rng, ring.of))
+		if who.is_empty():
+			continue
+		var size := Cat.size(rng, who)
+		if size.y > s.height - 0.05:
+			continue
+		var out := Vector2.from_angle(from + TAU * q / n)
+		for more: float in [0.12, 0.35, 0.02]:
+			var at := c + out * (far + size.z * 0.5 + more)
+			if _facing(who, size, at, -out):
+				break
+
+
+## Stands it at `at`, looking to `to`, if there is room. Is there?
+func _facing(d: Dictionary, size: Vector3, at: Vector2, to: Vector2) -> bool:
+	var side := 0
+	for q in 4:
+		if S.inward(q).dot(to) > S.inward(side).dot(to):
+			side = q
+	var into := S.inward(side)
+	var turn := atan2(to.dot(Vector2(into.y, -into.x)), to.dot(into))
+	var half := (Vector2(size.x, size.z) if side in [0, 2] else Vector2(size.z, size.x)) * 0.5
+	var r := Rect2(at - half, half * 2.0)
+	if not _is_free(_turned(r, turn)):
+		return false
+	_put_here(d, size, r, side, 0.0, turn)
+	return true
+
+
+## Rows of them that look at the back wall, or at the door if "face".
+func _rows(rows: Dictionary, show: bool) -> void:
+	var w := _wall_of(_door)
+	var wide: float = float(w.t1) - float(w.t0)
+	var deep := s.box.size[1] if _door in [0, 2] else s.box.size[0]
+	var to: float = deep - (float(pieces[0].s.z) + 0.75 if show else 0.05)
+	var face: bool = rows.get("face", false)
+	for _r in int(rows.n):
+		if pieces.size() > 34:
+			return
+		var line := 0.0
+		var first := _pick(St.pick(rng, rows.of), wide)
+		if first.is_empty():
+			return
+		var n := maxi(1, int(wide / (Cat.size(rng, first, wide).x + 0.10)))
+		for q in n:
+			var d := first if rows.of.size() == 1 else _pick(St.pick(rng, rows.of), wide / n)
+			if d.is_empty():
+				continue
+			var size := Cat.size(rng, d, wide / n - 0.04)
+			if size.x > wide / n or size.y > s.height - 0.05:
+				continue
+			var mid: float = float(w.t0) + wide * (q + 0.5) / n
+			var r := S.strip(w, mid - size.x * 0.5, mid + size.x * 0.5, to - size.z, to)
+			if to - size.z > 0.95 and _is_free(r):
+				_put_here(d, size, r, (_door + 2) % 4 if face else _door)
+				line = maxf(line, size.z)
+		if line == 0.0:
+			return
+		to -= line + (0.10 if face else 0.32)
+
+
 ## Something light on top of the lower pieces.
 func _pile(list: Array, chance: float) -> void:
 	for n in pieces.size():
@@ -225,7 +321,7 @@ func _unit(e: Dictionary) -> void:
 		elif what != "":
 			_somewhere(what, 1, 0.5)
 		return
-	var list: Dictionary = STUFF[e.theme]
+	var list: Dictionary = STUFF[e.theme] if STUFF.has(e.theme) else StorageOddities.list_of(e.theme, rng)
 	var full := lerpf(list.full[0], list.full[1], rng.randf())
 	var walls := [(_door + 1) % 4, (_door + 3) % 4]
 	if rng.randf() < 0.5:
@@ -240,9 +336,16 @@ func _unit(e: Dictionary) -> void:
 	if list.has("desk") and not through:
 		_at_wall(list.desk, back, true, 0.0, INF, true)
 		_at_wall("o_desk_tanker", back, true, 0.03, INF, true)
-	var crammed: bool = e.theme in CRAMMED and not through
+	# Among anybody's boxes there may be something nobody would expect.
+	if STUFF.has(e.theme) and not e.theme in SelfStorage.NOBODY_WANTS and not e.has("car") and rng.randf() < 0.10 or e.theme == "mix" and rng.randf() < 0.25:
+		_at_wall(St.pick(rng, StorageOddities.STRAYS), back if not through else walls[0], rng.randf() < 0.5, 0.03)
+	if list.has("ring"):
+		_ring(list.ring)
+	if list.has("rows"):
+		_rows(list.rows, list.has("show") and not pieces.is_empty())
+	var crammed: bool = (e.theme in CRAMMED or list.has("cram")) and not through
 	var long := deep if through else (deep - 1.2) * (rng.randf_range(0.25, 1.0) if crammed else clampf(1.35 - full * 0.55, 0.3, 1.0))
-	if not e.has("car") and not e.theme in NO_LANE:
+	if not e.has("car") and not e.theme in NO_LANE and not list.get("open", false):
 		var c := s.box.position[a] + wide * 0.5
 		if wide < 2.45:
 			c = s.box.position[a] + LANE * 0.5 if walls[0] == (2 if a == 1 else 1) else s.box.end[a] - LANE * 0.5
@@ -256,7 +359,7 @@ func _unit(e: Dictionary) -> void:
 		length += float(w.t1) - float(w.t0)
 	var used := 0.0
 	var misses := 0
-	while (list.fill as Array).size() + todo.size() > 0 and misses < 7 and used < length * full and pieces.size() < 46:
+	while (list.fill as Array).size() + todo.size() > 0 and misses < 7 and used < length * full and pieces.size() < int(list.get("most", 46)):
 		var what: String = todo.pop_front() if not todo.is_empty() else String(St.pick(rng, list.fill))
 		var n := -1
 		for side: int in order:
@@ -279,8 +382,8 @@ func _unit(e: Dictionary) -> void:
 	if wide > 4.4 and not e.has("car") and not (list.fill as Array).is_empty():
 		for _n in int((wide - 2.4) * deep * 0.28 * full):
 			_somewhere(St.pick(rng, list.fill), 1, 0.05)
-	if list.has("free"):
-		_somewhere(list.free[0], maxi(1, roundi(int(list.free[1]) * minf(1.6, s.area / 16.0))), 0.12 if e.theme != "junk" else 0.6)
+	for q in range(0, (list.get("free", []) as Array).size(), 2):
+		_somewhere(list.free[q], maxi(1, roundi(int(list.free[q + 1]) * minf(1.6, s.area / 16.0))), 0.12 if STUFF.has(e.theme) and e.theme != "junk" else 0.6)
 	for h: Array in list.get("hang", []):
 		if rng.randf() < float(h[1]):
 			for side: int in (order if h[0] != "su_growlamp" else _shuffled(order)):

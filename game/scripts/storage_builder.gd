@@ -250,7 +250,7 @@ func _homes() -> void:
 				var u: Dictionary = sto.units[m.n]
 				id = m.n
 				more = {"unit": m.n, "theme": u.theme, "state": u.state, "ways": u.ways, "n": u.n, "in": u["in"],
-					"car": u.get("car"), "fate": Ransack.SEALED if u.state == "lock" else Ransack.SPARED if u.theme in SelfStorage.NOBODY_WANTS or u.state != "up" and int(u.seed) % 5 < 2 else Ransack.LOOTED if u.state == "up" else Ransack.PICKED}
+					"car": u.get("car"), "fate": Ransack.SEALED if u.state == "lock" else Ransack.SPARED if u.theme in SelfStorage.NOBODY_WANTS or StorageOddities.strange(u.theme) or u.state != "up" and int(u.seed) % 5 < 2 else Ransack.LOOTED if u.state == "up" else Ransack.PICKED}
 			"office":
 				if int(sto.kind) == SelfStorage.STORE or int(sto.site.brand) == SelfStorage.U_HOWL and r.get_area() > 45.0:
 					use = "su_store"

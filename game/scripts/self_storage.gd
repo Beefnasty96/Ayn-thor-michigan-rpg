@@ -53,6 +53,9 @@ const THEMES := {"empty": 11.0, "boxes": 15.0, "home": 15.0, "junk": 9.0, "cloth
 	# strange ones
 	"mannequins": 1.6, "taxidermy": 1.5, "gnomes": 1.1, "clown": 0.9, "shrine": 0.8, "coffins": 1.0, "still": 1.3, "ducks": 0.8, "dolls": 1.1, "statue": 0.9,
 	"toilets": 0.8, "cage": 0.8, "wall": 1.1, "machine": 0.7, "alien": 0.6, "wax": 0.6, "grow": 1.0, "money": 0.5, "pigeons": 0.6}
+## Those, and the ones of StorageOddities.
+static var themes := THEMES.merged(StorageOddities.odds())
+static var _all := _sum()
 ## Which cars people keep in a unit: the ones that are too good for the street, or that don't run.
 const CARS := ["wiper", "corrodette", "scamaro", "rustang", "unchallenged", "discharger", "rustang", "corrodette", "fiasco", "crapalier", "grand_scam", "deranger", "scarokee", "less_10", "peon", "malibooze", "exploder", "magnumb", "lesobber",
 	"devile", "roadmonster", "f_minus"]
@@ -478,24 +481,29 @@ static func _hall(sto: Dictionary) -> void:
 				sto.units.append({"r": r, "ways": [[2 if side == 0 else 0, r.get_center().x, minf(w - 0.34, 2.5), minf(low - 0.35, 2.2)]], "in": true, "top": low})
 
 
+static func _sum() -> float:
+	var all := 0.0
+	for k: String in themes:
+		all += themes[k]
+	return all
+
+
 ## Whose is it, what is in it, and who has been there since?
 static func _choose(sto: Dictionary, u: Dictionary, rng: RandomNumberGenerator) -> void:
 	var r: Rect2 = u.r
 	var side: int = u.ways[0][0]
 	var deep := r.size.y if side in [0, 2] else r.size.x
+	var wide := r.size.x if side in [0, 2] else r.size.y
 	var theme := ""
 	var fits: bool = not u["in"] and deep >= 4.3 and float(u.ways[0][2]) >= 2.2
 	for _try in 6:
-		var all := 0.0
-		for k: String in THEMES:
-			all += THEMES[k]
-		var x := rng.randf() * all
-		for k: String in THEMES:
-			x -= THEMES[k]
+		var x := rng.randf() * _all
+		for k: String in themes:
+			x -= themes[k]
 			if x <= 0.0:
 				theme = k
 				break
-		if theme == "vehicle" and not fits or r.get_area() < 6.5 and theme in ["band", "machine", "lived", "stock", "alien", "coffins", "statue", "wax", "cage"]:
+		if theme == "vehicle" and not fits or r.get_area() < 6.5 and theme in ["band", "machine", "lived", "stock", "alien", "coffins", "statue", "wax", "cage"] or not StorageOddities.fits(theme, wide, deep):
 			theme = ""
 			continue
 		break

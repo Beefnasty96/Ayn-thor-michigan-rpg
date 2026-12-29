@@ -297,7 +297,7 @@ func _units(main: Node, args: Dictionary) -> void:
 	add_child(cam)
 	cam.current = true
 	main.hud.visible = false
-	var themes: Array = SelfStorage.THEMES.keys()
+	var themes: Array = SelfStorage.themes.keys()
 	if args.has("theme"):
 		themes = Array(String(args.theme).split(","))
 	var assets := WorldAssets.new()

@@ -1,5 +1,5 @@
 class_name StorageMaker
-extends HotelMaker
+extends StorageOddMaker
 ## Builds the designs of FurnitureStorage: what lies in storage units, from moving boxes with writing on them to a shrine to a
 ## toaster, and what a U-Howl store sells. Knows everything the makers before it do.
 ## The look has "hue" and "hue2", the colors of the place.
@@ -66,7 +66,7 @@ func _su_boxes() -> void:
 			if most - y - h < 0.16:
 				h = most - y
 			var a := rng.randf_range(0.0, 0.05) * minf(1.0, y * 4.0 + 0.3)
-			var say: String = St.pick(rng, FurnitureStorage.BOXES)
+			var say: String = St.pick(rng, FurnitureStorage.BOXES) if rng.randf() < 0.45 else label(rng)
 			_box_of(x0 + 0.01 + a, x0 + wide - 0.01 - rng.randf() * 0.03, y, y + h, rng.randf_range(0.0, 0.04), _dp - rng.randf_range(0.0, 0.05), say if rng.randf() < 0.72 else "", rng.randf() < 0.45, CARD.lerp(Color(0.80, 0.66, 0.48, CARD.a), rng.randf()))
 			var kind := in_box(say)
 			what[kind] = int(what.get(kind, 0)) + rng.randi_range(1, 4)
@@ -349,7 +349,7 @@ func _on_boxes(y: float, high: float) -> void:
 	for q in n:
 		if rng.randf() < 0.15:
 			continue
-		var say: String = St.pick(rng, FurnitureStorage.BOXES)
+		var say: String = St.pick(rng, FurnitureStorage.BOXES) if rng.randf() < 0.45 else label(rng)
 		_box_of(0.05 + (_w - 0.1) * q / n + 0.01, 0.05 + (_w - 0.1) * (q + 1) / n - 0.02, y, y + high * rng.randf_range(0.6, 0.95), 0.05, _dp - 0.04, say, rng.randf() < 0.3)
 		holds(in_box(say), rng.randi_range(1, 3))
 
