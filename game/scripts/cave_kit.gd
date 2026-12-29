@@ -38,6 +38,7 @@ class Lattice:
 
 static func _hollow(l: Lattice, c: Dictionary) -> void:
 	var bump := {}
+	var quiet := {}
 	for number in c.parts.size():
 		var a: Caves.Part = c.parts[number]
 		var box := a.box().grow(1.2)
@@ -49,13 +50,14 @@ static func _hollow(l: Lattice, c: Dictionary) -> void:
 				var key := Vector2i(x, z)
 				if not bump.has(key):
 					bump[key] = Caves.floor_at(c, q) + Caves.bump_at(c, q.x, q.y)
+					quiet[key] = Caves.quiet_at(c, q)
 				var f: float = bump[key]
 				var i := l.at(Vector3i(x, lo.y, z) - l.o)
 				for y in range(lo.y, up.y + 1):
 					var p := Vector3(q.x, y * H, q.y)
 					var d := a.far(p)
 					if d < 1.3:
-						d = maxf(d + Caves.rough_of(Caves._walls.get_noise_3dv(p), a.square), f - p.y)
+						d = maxf(d + Caves.rough_of(Caves._walls.get_noise_3dv(p), a.square, quiet[key]), f - p.y)
 						if d < l.v[i]:
 							l.v[i] = d
 							l.who[i] = number
@@ -72,7 +74,10 @@ static func _open(l: Lattice, t: Dictionary, c: Dictionary) -> void:
 	for z in l.n.z:
 		for x in l.n.x:
 			var q := Vector2(x + l.o.x, z + l.o.z) * H
-			var h := MapTileBuilder.height_at(t, q.x, q.y) - SKIN
+			# (Where the ground is cut open for the way in, the floor of the cave takes its place.)
+			var in_ := (q - (c.p as Vector2)).dot(c.dir)
+			var cut := in_ > -0.7 and in_ < float(c.foot[0].distance_to(c.foot[1])) and absf((q - (c.p as Vector2)).dot((c.dir as Vector2).orthogonal())) < float(c.parts[0].ra) + 0.9
+			var h := MapTileBuilder.height_at(t, q.x, q.y) - (0.0 if cut else SKIN)
 			var stone := q.x > box.position.x and q.y > box.position.z and q.x < box.end.x and q.y < box.end.z
 			var i := l.at(Vector3i(x, 0, z))
 			for y in l.n.y:
@@ -81,6 +86,9 @@ static func _open(l: Lattice, t: Dictionary, c: Dictionary) -> void:
 				if d < 2.0:
 					if stone:
 						var r := -Caves.rock(c, p)
+						# (Behind the mouth there is rock all around the way in, also where the stones leave a gap.)
+						if in_ > 1.2:
+							r = maxf(r, minf(0.85 - l.v[i], (in_ - 1.2) * 1.4))
 						if r > d:
 							d = r
 							l.kind[i] = 1
@@ -192,6 +200,25 @@ static func _plug(c: Dictionary) -> ArrayMesh:
 	return mesh
 
 
+## Painted on the board over a mine.
+static func _board(node: Node3D, c: Dictionary) -> void:
+	for e: Array in c.items:
+		if e[0] != "cave_portal":
+			continue
+		for line: Array in [["DANGER", 0.075, 0.0030], ["OLD MINE    KEEP OUT", -0.085, 0.0017]]:
+			var l := Label3D.new()
+			l.text = line[0]
+			l.font_size = 44
+			l.pixel_size = line[2]
+			l.outline_size = 0
+			l.modulate = Color(0.45, 0.13, 0.09)
+			l.shaded = true
+			l.double_sided = false
+			l.visibility_range_end = 40.0
+			l.transform = place_of(e) * Transform3D(Basis(Vector3.BACK, 0.05), Vector3(0.1, 2.36, 0.17)) * Transform3D(Basis.IDENTITY, Vector3(0, line[1], 0.036))
+			node.add_child(l)
+
+
 static var _black: StandardMaterial3D
 
 ## On the main thread.
@@ -204,6 +231,8 @@ static func show(node: Node3D, made: Dictionary) -> void:
 	mi.material_override = WorldAssets.boulder_material()
 	mi.visibility_range_end = Wilds.VIEW
 	node.add_child(mi)
+	if made.spec.kind == "mine":
+		_board(node, made.spec)
 	if _black == null:
 		_black = StandardMaterial3D.new()
 		_black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -235,7 +264,7 @@ static func inside(t: Dictionary, c: Dictionary) -> Dictionary:
 	_hollow(l, c)
 	_open(l, t, c)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = c.seed + 1
+	rng.seed = c.seed
 	var mine: bool = c.kind == "mine"
 	var tint: Color = (TRAPROCK if mine else LIMESTONE)[rng.randi() % 3]
 	var hard := PackedVector3Array()

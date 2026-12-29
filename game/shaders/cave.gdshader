@@ -30,8 +30,11 @@ void fragment() {
 	// Bands in the stone, and streaks where water runs down.
 	c *= 0.93 + 0.09 * sin(at.y * 5.0 + n * 5.0 + sin(at.x * 0.4) * 1.5);
 	if (UV.y > 0.5) {
-		vec3 soil = n > 0.52 ? ground_at(G_GRAVEL, p, dx, dy) * 0.80 : ground_at(G_DIRT, p, dx, dy) * 0.86;
-		c = mix(c, soil, smoothstep(0.38, 0.46, n));
+		// Bare rock here and there, else dirt with gravel in it, of the color of the stone.
+		float m = textureGrad(detail_noise, p / 13.0 + 0.37, dx / 13.0, dy / 13.0).r;
+		vec3 soil = mix(ground_at(G_DIRT, p, dx, dy) * 0.80, ground_at(G_GRAVEL, p, dx, dy) * 0.80, smoothstep(0.42, 0.56, n));
+		soil = mix(soil, vec3(dot(soil, vec3(0.333))) * COLOR.rgb * 1.6, 0.45);
+		c = mix(c * 0.85, soil, smoothstep(0.36, 0.52, m));
 	}
 	c *= mix(1.0, 0.55, UV.x);
 	vec3 albedo = pow(clamp(c, 0.0, 1.0), vec3(2.2));

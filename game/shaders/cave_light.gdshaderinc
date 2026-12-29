@@ -7,7 +7,7 @@ uniform vec3 cave_color[4];
 vec3 cave_light(vec3 p, vec3 n, float day) {
 	vec3 to = cave_mouth - p;
 	float toward = max(dot(n, to) * inversesqrt(max(dot(to, to), 0.01)), 0.0);
-	vec3 sum = vec3(0.014, 0.015, 0.018) + vec3(0.86, 0.95, 1.0) * day * (0.34 + 0.66 * toward) * (0.75 + 0.25 * n.y);
+	vec3 sum = vec3(0.014, 0.015, 0.018) + vec3(0.86, 0.95, 1.0) * 0.66 * day * (0.34 + 0.66 * toward) * (0.75 + 0.25 * n.y);
 	for (int i = 0; i < 4; i++) {
 		if (cave_glow[i].w <= 0.0) continue;
 		vec3 g = cave_glow[i].xyz - p;

@@ -314,7 +314,7 @@ func _pictures(c: Dictionary, path: String, only: String) -> void:
 	if only == "" or only.contains("room"):
 		for q in c.spots.size():
 			var s: Caves.Spot = c.spots[q]
-			if s.r == 0.0:
+			if s.r == 0.0 or (only.contains("room:") and not only.contains("room:" + s.use)):
 				continue
 			var from: Caves.Spot = c.spots[s.from]
 			var into := s.p + (from.p - s.p).normalized() * s.r * 0.75

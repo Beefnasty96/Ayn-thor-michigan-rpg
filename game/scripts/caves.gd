@@ -108,8 +108,9 @@ static func hollow(c: Dictionary, p: Vector3, rough := true) -> float:
 	var best := INF
 	var bump := bump_at(c, p.x, p.z) if rough else 0.0
 	var wall := _walls.get_noise_3dv(p) if rough else 0.0
+	var quiet := quiet_at(c, Vector2(p.x, p.z))
 	for a: Part in c.parts:
-		best = minf(best, a.far(p) + rough_of(wall, a.square))
+		best = minf(best, a.far(p) + rough_of(wall, a.square, quiet))
 	return maxf(best, floor_at(c, Vector2(p.x, p.z)) + bump - p.y)
 
 
@@ -128,8 +129,14 @@ static func floor_at(c: Dictionary, q: Vector2) -> float:
 
 
 ## What the noise does to a wall. It bulges less into the room than out of it: somebody has to fit through.
-static func rough_of(noise: float, square: bool) -> float:
-	return noise * (0.18 if square else 0.75 if noise < 0.0 else 0.22)
+## quiet: how much of that there is, see quiet_at().
+static func rough_of(noise: float, square: bool, quiet: float) -> float:
+	return noise * (0.18 if square else 0.75 * quiet if noise < 0.0 else 0.22)
+
+
+## Little of it near the mouth, where there isn't much rock around it.
+static func quiet_at(c: Dictionary, q: Vector2) -> float:
+	return smoothstep(2.0, 9.0, (q - (c.p as Vector2)).dot(c.dir))
 
 
 ## How far the floor there is over or under where it should be: it isn't even, and there is the bed of the pool.
@@ -518,11 +525,15 @@ static func _rock(t: Dictionary, c: Dictionary, rng: RandomNumberGenerator, wide
 		var sides := []
 		for q in 9:
 			var n := Vector3(rng.randfn(), rng.randfn() * 0.9 + 0.15, rng.randfn()).normalized()
-			sides.append([n, rng.randf_range(0.66, 0.90)])
+			sides.append([n, rng.randf_range(0.74, 0.94)])
 		out.append([Vector3(p.x, z, p.y), half, sides])
-	add.call(1.3, -(wide + 1.35), 0.7, Vector3(2.1, 2.6, 1.9))
-	add.call(1.0, wide + 1.35, 0.6, Vector3(2.0, 2.4, 1.9))
-	add.call(1.9, rng.randf_range(-0.3, 0.3), tall + 0.45, Vector3(2.5, 1.45, wide + 2.0))
+	# (The two that carry it are of different height, and the one across them hangs over the way in.)
+	var hand := 1.0 if rng.randf() < 0.5 else -1.0
+	add.call(1.5, -hand * (wide + 1.65), 0.9, Vector3(2.7, 3.2, 2.3))
+	add.call(1.2, hand * (wide + 1.65), 0.5, Vector3(2.5, 2.7, 2.3))
+	add.call(1.9, rng.randf_range(-0.4, 0.4), tall + 0.75, Vector3(2.9, 1.65, wide + 2.7))
+	add.call(-0.6, hand * (wide + 3.4), 0.1, Vector3(1.5, 1.3, 1.3))
+	add.call(0.3, -hand * (wide + 4.0), 0.3, Vector3(1.9, 1.9, 1.5))
 	var x := 4.2
 	while x < end + 0.8:
 		# As high as it has to be to cover the way.

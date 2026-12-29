@@ -82,8 +82,16 @@ func _c_cave_column() -> void:
 
 
 func _rock(x: float, z: float, r: float, c := STONE) -> void:
-	inside(Transform3D(Basis(Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized(), rng.randf() * TAU), Vector3(x, r * 0.45, z)), func():
-		turned(0, 0, [Vector2(0.0, -r * 0.8), Vector2(r * 0.8, -r * 0.45), Vector2(r, r * 0.15), Vector2(r * 0.55, r * 0.7), Vector2(0.0, r * 0.75)], 5, _dim(c, rng.randf_range(0.8, 1.15)), 1.0, rng.randf_range(0.7, 1.0)))
+	# (One of the boulders of the woods: flat pieces, with nothing under it.)
+	var form: Array = Wilds._small[rng.randi() % Wilds.SHAPES]
+	var k := Vector3(r * 1.1, r * rng.randf_range(0.8, 1.05), r * rng.randf_range(0.8, 1.1))
+	c = _dim(c, rng.randf_range(0.8, 1.15))
+	inside(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(x, r * 0.42, z)), func():
+		for q in form[0].size():
+			var p: Vector3 = form[0][q]
+			var n: Vector3 = (form[1][q] / k).normalized()
+			_b.idx.append(_b.v.size())
+			_vert(p * k, n, c, Vector2(p.x + p.z * 0.4, p.y + p.z * 0.6) * r))
 
 
 func _c_cave_rubble_a() -> void:
@@ -457,5 +465,4 @@ func _c_cave_portal() -> void:
 	turn(0.4, 0.0, 0.9, 25.0, func(): box(-0.9, 0.9, 0.0, 0.03, -0.09, 0.09, WEATHERED))
 	inside(Transform3D(Basis(Vector3.BACK, 0.05), Vector3(0.1, 2.36, 0.17)), func():
 		box(-0.62, 0.62, -0.19, 0.19, 0.0, 0.03, _dim(WEATHERED, 1.25))
-		letters(Vector3(0, 0.075, 0.034), "DANGER", 0.13, 1.0, Color(0.42, 0.16, 0.12))
-		letters(Vector3(0, -0.085, 0.034), "OLD MINE  KEEP OUT", 0.075, 1.1, Color(0.42, 0.16, 0.12)))
+		pass)                            # (CaveKit writes on it)
