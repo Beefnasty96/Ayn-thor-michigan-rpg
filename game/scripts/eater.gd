@@ -60,7 +60,8 @@ func about(it: Dictionary) -> String:
 
 
 ## Begins with what comes next for this: to open it, or to eat a portion. Returns why not, or "".
-func use(it: Dictionary, place: ItemPlace, lists: LootLists) -> String:
+## lists: what is drawn anew after it, the lists or the menu of a stove.
+func use(it: Dictionary, place: ItemPlace, lists: Control) -> String:
 	if not doing.is_empty():
 		return ""
 	var why := Foods.why_not(it)
@@ -102,7 +103,7 @@ func _process(delta: float) -> void:
 	_dares = maxf(_dares - delta, 0.0)
 	if doing.is_empty():
 		return
-	if player.health.dead or not is_instance_valid(doing.lists) or not (doing.lists as LootLists).is_visible_in_tree():
+	if player.health.dead or not is_instance_valid(doing.lists) or not (doing.lists as Control).is_visible_in_tree():
 		stop()
 		return
 	doing.left -= delta
@@ -138,7 +139,7 @@ func _finish() -> void:
 			(was.place as ItemPlace).give(it)
 		else:
 			_changed(was.place)
-	(was.lists as LootLists)._after()
+	was.lists._after()
 	done.emit(it, was.what)
 
 

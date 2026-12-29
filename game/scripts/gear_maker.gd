@@ -851,33 +851,6 @@ func _g_camp_table(v: int) -> void:
 
 # ---- cooking and water
 
-## Open, with two burners behind the lid that keeps the wind off.
-func _g_camp_stove(_v: int) -> void:
-	var c := REEL_GREEN
-	soft(-0.27, 0.27, 0, 0.10, -0.15, 0.17, 0.012, c)
-	soft(-0.255, 0.255, 0.095, 0.103, -0.135, 0.150, 0.003, _look_as(Color(0.62, 0.63, 0.64), K.BRUSHED))
-	inside(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(0, 0.10, -0.15)), func(): soft(-0.27, 0.27, 0.0, 0.29, -0.018, 0.0, 0.006, c))
-	for s: float in [-1.0, 1.0]:
-		var x := s * 0.125
-		turned(x, 0.0, [Vector2(0.052, 0.104), Vector2(0.046, 0.116), Vector2(0.020, 0.118), Vector2(0.0, 0.112)], 12, DARK_BLADE)
-		for q in 4:
-			rod(Vector3(x - 0.09 + q * 0.06, 0.125, -0.11), Vector3(x - 0.09 + q * 0.06, 0.125, 0.11), 0.003, DARK_BLADE, 4)
-		for z: float in [-0.11, 0.11]:
-			rod(Vector3(x - 0.10, 0.125, z), Vector3(x + 0.10, 0.125, z), 0.003, DARK_BLADE, 4)
-		_barrel(Vector3(x, 0.055, 0.17), [Vector2(0.020, 0.0), Vector2(0.018, 0.018), Vector2(0, 0.018)], 9, GUM)
-	_tube(Vector3(0.36, 0.055, -0.02), [Vector2(0, -0.09), Vector2(0.03, -0.09), Vector2(0.045, -0.06), Vector2(0.045, 0.10), Vector2(0.03, 0.12), Vector2(0, 0.12)], 10, c)
-	_word("CAMPFIRE & SONS", 0, 0.035, 0.022, 0.1712, _look_as(Color(0.93, 0.92, 0.86), K.PAINT), 0.20)
-
-
-## A burner on top of a can of gas.
-func _g_pack_stove(v: int) -> void:
-	turned(0, 0, [Vector2(0, 0), Vector2(0.050, 0), Vector2(0.055, 0.015), Vector2(0.055, 0.045), Vector2(0.030, 0.070), Vector2(0.012, 0.075), Vector2(0.012, 0.10), Vector2(0.026, 0.115), Vector2(0.026, 0.125), Vector2(0, 0.12)], 12, _civil(v, K.ENAMEL))
-	for q in 3:
-		var d := Vector3(cos(TAU * q / 3.0), 0, sin(TAU * q / 3.0))
-		bar([Vector3(0, 0.10, 0) + d * 0.012, Vector3(0, 0.125, 0) + d * 0.045, Vector3(0, 0.140, 0) + d * 0.060], 0.0035, ALU, 4)
-	rod(Vector3(0.01, 0.092, 0), Vector3(0.055, 0.092, 0.01), 0.004, ALU, 5)
-
-
 func _g_ice_chest(v: int) -> void:
 	var c := _look_as([Color(0.74, 0.14, 0.12), Color(0.12, 0.32, 0.62), Color(0.18, 0.40, 0.28)][posmod(v, 3)], K.PLASTIC)
 	soft(-0.27, 0.27, 0, 0.29, -0.17, 0.17, 0.03, c)
@@ -1022,11 +995,6 @@ func _g_glow_stick(v: int) -> void:
 	var c: Color = Gear.GLOWS[posmod(v, Gear.GLOWS.size())]
 	_tube(Vector3(0, 0.009, 0), [Vector2(0, -0.075), Vector2(0.008, -0.075), Vector2(0.009, -0.06), Vector2(0.009, 0.066), Vector2(0.006, 0.072)], 8, Color(c, K.AM_LAMP / 255.0) if _on else Color(c.lerp(Color(0.7, 0.72, 0.68), 0.55), K.ENAMEL / 255.0))
 	_tube(Vector3(0, 0.009, 0), [Vector2(0.007, 0.070), Vector2(0.007, 0.084), Vector2(0, 0.084)], 8, _look_as(Color(0.90, 0.90, 0.88), K.PLASTIC))
-
-
-func _g_matches(_v: int) -> void:
-	turned(0, 0, [Vector2(0, 0), Vector2(0.014, 0), Vector2(0.014, 0.058)], 9, ORANGE)
-	turned(0, 0, [Vector2(0.0155, 0.052), Vector2(0.0155, 0.072), Vector2(0, 0.072)], 9, GUM)
 
 
 func _g_fire_steel(v: int) -> void:
@@ -1862,32 +1830,6 @@ func _cg_table() -> void:
 	bump(0.05, _w - 0.05, 0, _h - 0.05, 0.05, _dp - 0.05)
 
 
-## Stones in a ring, sticks, and flames while it burns ("lit" in the look).
-func _cg_campfire() -> void:
-	var m := Vector2(_w * 0.5, _dp * 0.5)
-	var r := _w * 0.40
-	for q in 9:
-		var a := TAU * q / 9.0 + rng.randf_range(-0.08, 0.08)
-		var s := rng.randf_range(0.075, 0.105)
-		var grey := rng.randf_range(0.40, 0.58)
-		turned(m.x + cos(a) * r, m.y + sin(a) * r, [Vector2(s * 0.8, 0), Vector2(s, s * 0.45), Vector2(s * 0.62, s * 1.05), Vector2(0, s * 1.2)], 6, Color(grey, grey * 0.97, grey * 0.92, K.GRANITE / 255.0))
-	turned(m.x, m.y, [Vector2(r * 0.86, 0.012), Vector2(r * 0.4, 0.035), Vector2(0, 0.04)], 10, _look_as(Color(0.15, 0.14, 0.13), K.PEBBLED))
-	var lit: bool = _l.get("lit", false)
-	for q in 6:
-		var a := TAU * q / 6.0
-		var bark := _look_as(Color(0.30, 0.20, 0.13), K.OLD_WOOD) if lit else _look_as(Color(0.13, 0.12, 0.12), K.OLD_WOOD)
-		var foot := Vector3(m.x + cos(a) * r * 0.62, 0.02, m.y + sin(a) * r * 0.62)
-		rod(foot, Vector3(m.x - cos(a) * 0.04, 0.32 if lit else 0.06 + 0.02 * q, m.y - sin(a) * 0.04), 0.026, bark, 6)
-	if not lit:
-		return
-	for q in 7:
-		var a := TAU * q / 7.0 + 0.3
-		var out := 0.0 if q == 0 else r * 0.30
-		var high := 0.52 if q == 0 else rng.randf_range(0.26, 0.42)
-		var p := Vector2(m.x + cos(a) * out, m.y + sin(a) * out)
-		turned(p.x, p.y, [Vector2(0.03, 0.06), Vector2(0.065, 0.12), Vector2(0.04, high * 0.65), Vector2(0, high)], 5, Color([Color(1.0, 0.50, 0.08), Color(1.0, 0.72, 0.18), Color(1.0, 0.32, 0.04)][q % 3], K.AM_LAMP / 255.0))
-
-
 # ------------------------------------------------------------------ in shops, garages and barracks
 
 ## Shelves of slats between two posts, open in front.
@@ -1924,7 +1866,7 @@ func _cg_rack() -> void:
 		x += 0.64
 	x = 0.34
 	while x < _w - 0.28:
-		_stands(_pick(["ice_chest", "camp_stove", "dome_tent", "cabin_tent", "tackle_box", "gear_bag"]) if x < _w - 0.65 else "ice_chest", rng.randi() % 8, x, 0.10, _dp * 0.5, 0.0)
+		_stands(_pick(["ice_chest", "water_can", "dome_tent", "cabin_tent", "tackle_box", "gear_bag"]) if x < _w - 0.65 else "ice_chest", rng.randi() % 8, x, 0.10, _dp * 0.5, 0.0)
 		x += 0.86
 
 
@@ -1955,7 +1897,7 @@ func _cg_heap() -> void:
 	_stands(tent, rng.randi() % 8, minf(_w - 0.56, 1.05), 0, _dp * 0.28, 0.0)
 	_stands("sleeping_bag", rng.randi() % 8, _w - 0.32, 0, _dp - 0.20, 0.12)
 	_stands(_pick(["sleeping_bag", "kids_bag", "foam_pad"]), rng.randi() % 8, _w - 0.86, 0, _dp - 0.17, -0.10)
-	_stands(_pick(["propane_lantern", "led_lantern", "camp_stove", "storm_lantern"]) if rng.randf() < 0.8 else "tackle_box", rng.randi() % 8, 0.31, 0.36, _dp * 0.42, 0.2)
+	_stands(_pick(["propane_lantern", "led_lantern", "storm_lantern"]) if rng.randf() < 0.8 else "tackle_box", rng.randi() % 8, 0.31, 0.36, _dp * 0.42, 0.2)
 	if rng.randf() < 0.6:
 		_stands("camp_chair", rng.randi() % 8, minf(_w - 0.56, 1.05), 0.27 if tent == "cabin_tent" else 0.20, _dp * 0.26, 0.0)
 

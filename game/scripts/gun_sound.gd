@@ -63,6 +63,9 @@ static func _make(which: String) -> AudioStreamWAV:
 		"gulp": return _gulp()
 		"can": return _can()
 		"rustle": return _rustle()
+		"igniter": return _clicks([[0.0, 0.8, 3100.0], [0.16, 0.8, 3100.0], [0.32, 0.9, 3000.0], [0.34, 0.6, 380.0]], 0.5)
+		"hiss_out": return _earth(0.7, 0.2)
+		"cord": return _cord()
 	return null
 
 
@@ -574,3 +577,21 @@ static func _siren() -> AudioStreamWAV:
 		turn += lerpf(760.0, 1450.0, 0.5 - 0.5 * cos(TAU * t)) / RATE
 		mix[k] = clampf(sin(TAU * turn) * 2.2, -1.0, 1.0) * 0.8 + 0.2 * sin(TAU * turn * 2.0)
 	return _wav(mix, 0.7)
+
+
+## Somebody pulls the cord of a small engine: it whirrs up, coughs, and once more.
+static func _cord() -> AudioStreamWAV:
+	var n := int(RATE * 1.0)
+	var mix := PackedFloat32Array()
+	mix.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var turn := 0.0
+	var low := 0.0
+	for k in n:
+		var t := float(k) / RATE
+		var pull := clampf(t / 0.30, 0.0, 1.0) * exp(-maxf(t - 0.30, 0.0) * 5.0)
+		turn += (14.0 + 34.0 * pull) / RATE
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.3)
+		mix[k] = (pow(maxf(sin(TAU * turn), 0.0), 5.0) * 0.8 * sin(TAU * 95.0 * t) + low * 0.35) * pull
+	return _wav(mix, 0.8)

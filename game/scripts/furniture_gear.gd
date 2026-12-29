@@ -38,7 +38,6 @@ const DESIGNS := [
 	{"id": "cg_camp_chair", "n": "camp chair", "k": "cg_chair", "pack": "camp_chair", "g": ["cg_seat"], "w": [0.80, 0.80], "h": [0.90, 0.90], "d": [0.58, 0.58], "plain": true},
 	{"id": "cg_camp_stool", "n": "folding stool", "k": "cg_stool", "pack": "camp_stool", "g": ["cg_seat"], "w": [0.40, 0.40], "h": [0.44, 0.44], "d": [0.40, 0.40], "plain": true, "round": true},
 	{"id": "cg_camp_table", "n": "camp table", "k": "cg_table", "pack": "camp_table", "g": ["cg_table"], "w": [1.20, 1.20], "h": [0.70, 0.70], "d": [0.60, 0.60], "plain": true, "bump": false},
-	{"id": "cg_firewood", "n": "campfire", "k": "cg_campfire", "pack": "firewood", "g": ["cg_fire"], "w": [0.95, 0.95], "h": [0.42, 0.42], "d": [0.95, 0.95], "plain": true, "round": true},
 	# ---- where it is found
 	{"id": "cg_rack", "n": "rack of camping gear", "k": "cg_rack", "g": ["gp_tent", "wj_dept"], "w": [2.20, 2.60], "h": [2.05, 2.05], "d": [0.70, 0.74], "lb": 220, "plain": true},
 	{"id": "cg_surplus", "n": "army surplus rack", "k": "cg_surplus", "g": ["gp_tent", "cg_surplus"], "w": [2.00, 2.50], "h": [2.05, 2.05], "d": [0.62, 0.66], "lb": 220, "plain": true},

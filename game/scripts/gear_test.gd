@@ -12,8 +12,8 @@ const SHEETS := {
 	"vests": [["fishing_vest", "hunting_vest", "tactical_vest", "plate_carrier", "chest_rig", "web_gear"], ["fanny_pack", "butt_pack", "pistol_belt", "gas_mask_bag", "army_first_aid", "first_aid_kit"]],
 	"sleep": [["sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "air_mattress"], ["foam_pad", "army_mat", "sleep_system", "bivy", "wool_blanket", "poncho_liner", "camp_pillow"], ["camp_cot", "army_cot"]],
 	"tents": [["solo_tent", "dome_tent", "big_dome", "tunnel_tent", "tipi_tent", "frame_tent"], ["cabin_tent", "bell_tent", "wall_tent"], ["pup_tent", "arctic_tent", "crew_tent", "camo_net"], ["hunting_blind", "canopy", "tarp", "camp_chair", "camp_stool", "camp_table"]],
-	"kitchen": [["camp_stove", "pack_stove", "ice_chest", "water_can"], ["canteen", "army_canteen", "big_canteen", "thermos", "trail_bottle", "water_filter", "water_tablets"], ["mre", "mess_kit", "trail_mix", "energy_bar", "fd_chili_mac", "hardtack"]],
-	"light": [["propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "matches", "fire_steel"], ["compass", "army_compass", "trail_map", "field_manual", "paracord", "carabiner", "whistle", "signal_mirror", "bear_spray", "walkie_talkie"]],
+	"kitchen": [["ice_chest", "water_can"], ["canteen", "army_canteen", "big_canteen", "thermos", "trail_bottle", "water_filter", "water_tablets"], ["mre", "mess_kit", "trail_mix", "energy_bar", "fd_chili_mac", "hardtack"]],
+	"light": [["propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "fire_steel"], ["compass", "army_compass", "trail_map", "field_manual", "paracord", "carabiner", "whistle", "signal_mirror", "bear_spray", "walkie_talkie"]],
 	"tools": [["field_radio", "tackle_box", "tomahawk", "folding_shovel"]],
 	"blades": [["machete", "combat_knife", "bayonet", "survival_knife", "folding_saw", "multitool"]],
 }
@@ -120,6 +120,8 @@ func _things() -> void:
 	# Set up and packed again it is the same thing, no bigger than its design says (but for a hem and its pegs).
 	var wrong := []
 	for id: String in Gear.SETS:
+		if id == Gear.FIRE:
+			continue
 		if not FurnitureCatalog.has(Gear.design_of(id)):
 			wrong.append(id + ": no design")
 			continue
@@ -275,6 +277,9 @@ func _outside() -> void:
 	if not await _open_ground():
 		_check("some open ground", false)
 		return
+	if main.atv != null:                 # (it may stand right at the door of a tent)
+		main.atv.queue_free()
+		main.atv = null
 	var placer: Placer = main.placer
 	var laid: Laid = stash.laid
 	var before := laid.count()
@@ -294,19 +299,24 @@ func _outside() -> void:
 	_check("and goes out", laid._lamps.all(func(o): return not o.visible))
 	# --- a fire
 	var wood := _give("firewood")
-	carry.list = carry.list.filter(func(it): return not it.id in Gear.STRIKERS)
-	placer.unpack(wood)
-	var cold: bool = not placer.is_open()
-	_give("matches")
-	placer.unpack(wood)
-	var held: bool = placer.is_open() and not carry.list.has(wood)
-	player.set_look(0.6, -0.75)
-	await _steps(6)
-	placer._aim()
-	var burns := placer.put()
-	await _steps(4)
-	laid._shine()
-	_check("a campfire needs a light, and burns", cold and held and burns and laid._lamps.any(func(o): return o.visible and o.get_meta("burns")), "%s %s %s %s" % [cold, held, burns, placer.why])
+	carry.list = carry.list.filter(func(it): return not it.id in Cooking.LIGHTS)
+	var fires := []
+	for turn in 2:
+		if turn == 1:
+			wood = _give("firewood")
+			_give("fire_steel")
+		placer.unpack(wood)
+		player.set_look(0.6 + turn * 1.4, -0.75)
+		await _steps(6)
+		placer._aim()
+		var built := placer.put()
+		await _steps(4)
+		stash.hearths.look()
+		var there: Array = stash.hearths.shown.filter(func(h): return h.s.kind == "fire")
+		fires.append([built, there.size(), there.filter(func(h): return h.s.lit).size(), carry.has("firewood")])
+	_check("firewood becomes a campfire, which burns if there is something to light it with", fires == [[true, 1, 0, false], [true, 2, 1, false]], "%s %s" % [fires, placer.why])
+	for h: Dictionary in stash.hearths.shown.filter(func(o): return o.s.kind == "fire"):
+		laid.take(h.r)
 	# --- every kind of tent, bag and cot
 	var stood := []
 	var failed := []
@@ -355,7 +365,7 @@ func _outside() -> void:
 		carry.list = carry.list.filter(func(o): return o.id != id)
 		carry.tell()
 	_check("everything can be set up and packed again", failed.is_empty(), "%d kinds. %s" % [stood.size(), failed])
-	_check("nothing is left over", laid.count() == before + 2, "%d, %d: %s" % [laid.count(), before, laid._all().map(func(o): return o.it.id)])
+	_check("nothing is left over", laid.count() == before + 1, "%d, %d: %s" % [laid.count(), before, laid._all().map(func(o): return o.it.id)])
 	# --- a night in a tent
 	var tent := _give("dome_tent")
 	placer.unpack(tent)
@@ -482,7 +492,7 @@ func _sheets(path: String, part: String) -> void:
 ## Everything that can be set up, in rows.
 func _set_up_sheet(path: String) -> void:
 	var rows := {"up_tents": [["solo_tent", "dome_tent", "big_dome", "tunnel_tent"], ["cabin_tent", "tipi_tent", "bell_tent", "wall_tent"], ["pup_tent", "arctic_tent", "crew_tent", "frame_tent"], ["hunting_blind", "canopy", "tarp", "camo_net"]],
-		"up_beds": [["sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "sleep_system", "bivy"], ["foam_pad", "army_mat", "air_mattress", "camp_cot", "army_cot", "wool_blanket", "poncho_liner"], ["camp_chair", "camp_stool", "camp_table", "firewood"]]}
+		"up_beds": [["sleeping_bag", "mummy_bag", "kids_bag", "winter_bag", "sleep_system", "bivy"], ["foam_pad", "army_mat", "air_mattress", "camp_cot", "army_cot", "wool_blanket", "poncho_liner"], ["camp_chair", "camp_stool", "camp_table"]]}
 	for name_: String in rows:
 		for v in 2:
 			var root := Node3D.new()
@@ -575,11 +585,13 @@ func _camp(path: String) -> void:
 		var it := Items.make(id, {"v": v})
 		if not up and Gear.lights(id):
 			Gear.switch(it)
-		laid.put(Gear.set_up(it, stash._name()) if up else it, Transform3D(Basis(Vector3.UP, yaw), laid.on_ground(hit.position)))
-	for camp: Array in [["family", [["cabin_tent", -3.4, -4.2, 0.35, 0], ["dome_tent", 0.4, -5.2, 0.0, 4], ["tipi_tent", 4.6, -4.4, -0.45, 0], ["solo_tent", 5.6, -0.2, -1.1, 1], ["firewood", 0.2, -0.8, 0.0, 0], ["camp_chair", -1.4, -0.9, 1.4, 0],
+		if id == "campfire":
+			it.heat.merge({"wood": Cooking.WOOD_LASTS * 2.0, "lit": true, "burnt": true}, true)
+		laid.put(Gear.set_up(it, stash._name()) if up and Gear.sets_up(id) else it, Transform3D(Basis(Vector3.UP, yaw), laid.on_ground(hit.position)))
+	for camp: Array in [["family", [["cabin_tent", -3.4, -4.2, 0.35, 0], ["dome_tent", 0.4, -5.2, 0.0, 4], ["tipi_tent", 4.6, -4.4, -0.45, 0], ["solo_tent", 5.6, -0.2, -1.1, 1], ["campfire", 0.2, -0.8, 0.0, 0], ["camp_chair", -1.4, -0.9, 1.4, 0],
 				["camp_chair", -0.7, -2.2, 0.4, 1], ["camp_chair", 1.6, -1.5, -0.9, 4], ["camp_table", -3.8, -0.4, 1.2, 0], ["canopy", -6.6, 0.2, 0.3, 2]],
 			[["ice_chest", -2.7, -1.5, 0.6, 1], ["storm_lantern", 1.2, 0.4, 0.3, 0], ["hiking_pack", 2.2, -2.9, -0.3, 1], ["trekking_pack", 2.8, -2.8, 0.2, 4], ["propane_lantern", -1.4, 0.4, 0.0, 0], ["fishing_rod", 2.7, 0.6, 0.4, 0], ["tackle_box", 2.2, 0.0, -0.4, 0]]],
-			["army", [["crew_tent", -3.6, -4.4, 0.3, 0], ["arctic_tent", 1.6, -5.4, 0.0, 0], ["pup_tent", 5.4, -2.8, -0.7, 2], ["army_cot", -3.4, 0.0, 1.0, 0], ["sleep_system", 2.8, -0.6, -0.5, 0], ["bivy", 4.2, 0.6, -0.6, 1], ["camo_net", -7.6, -0.6, 0.2, 0], ["firewood", 0.2, -0.6, 0.0, 0]],
+			["army", [["crew_tent", -3.6, -4.4, 0.3, 0], ["arctic_tent", 1.6, -5.4, 0.0, 0], ["pup_tent", 5.4, -2.8, -0.7, 2], ["army_cot", -3.4, 0.0, 1.0, 0], ["sleep_system", 2.8, -0.6, -0.5, 0], ["bivy", 4.2, 0.6, -0.6, 1], ["camo_net", -7.6, -0.6, 0.2, 0], ["campfire", 0.2, -0.6, 0.0, 0]],
 			[["molle_ruck", -1.2, -2.3, 0.2, 1], ["alice_pack", -0.4, -2.6, -0.1, 0], ["army_duffel", 0.5, -2.7, 0.1, 0], ["water_can", -1.8, -1.6, 0.5, 0], ["field_radio", 1.6, -2.4, -0.4, 0], ["mre", 0.9, 0.7, 0.5, 2], ["folding_shovel", 1.9, 0.6, 0.6, 0], ["plate_carrier", -1.7, 0.5, 0.4, 1], ["army_canteen", 1.3, 0.2, 0.0, 0]]]]:
 		if _only != "" and _only != camp[0]:
 			continue
@@ -590,6 +602,7 @@ func _camp(path: String) -> void:
 		player.global_position = mid + Vector3(0, 0.1, 14.0)
 		await _steps(30)
 		laid._shine()
+		stash.hearths.look()
 		var cam := Camera3D.new()
 		main.add_child(cam)
 		cam.fov = 55.0

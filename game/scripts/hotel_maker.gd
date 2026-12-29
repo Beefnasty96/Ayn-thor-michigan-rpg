@@ -999,3 +999,69 @@ func _ho_dance() -> void:
 	for q in n:
 		for r in m:
 			flat(_w * q / n, _w * (q + 1) / n, _dp * r / m, _dp * (r + 1) / m, 0.016, _wood().lightened(0.16) if (q + r) % 2 else _wood().darkened(0.10))
+
+
+# ------------------------------------------------------------------ generators
+
+## A generator somebody can carry or wheel: a small quiet one in a case, or an engine and a dynamo in a frame of pipes, the tank on top.
+func _genset() -> void:
+	var c: Color = _l.body
+	var dark := Color(0.12, 0.12, 0.13, K.PLASTIC / 255.0)
+	var steel := Color(0.56, 0.57, 0.58, K.BRUSHED / 255.0)
+	if _opt("case", false):
+		soft(0.0, _w, 0.02, _h - 0.05, 0.0, _dp, 0.030, c)
+		for x: float in [0.06, _w - 0.06]:
+			box(x - 0.03, x + 0.03, 0.0, 0.03, 0.03, _dp - 0.03, dark)
+		bar([Vector3(0.09, _h - 0.06, _dp * 0.5), Vector3(0.12, _h - 0.015, _dp * 0.5), Vector3(_w - 0.12, _h - 0.015, _dp * 0.5), Vector3(_w - 0.09, _h - 0.06, _dp * 0.5)], 0.014, dark, 7)
+		turned(_w * 0.78, _dp * 0.5, [Vector2(0.034, _h - 0.052), Vector2(0.034, _h - 0.028), Vector2(0, _h - 0.026)], 10, dark)
+		front(0.05, _w - 0.05, 0.08, _h * 0.66, _dp + 0.0008, dark)
+		_outlets(0.10, _h * 0.24, 2)
+		turned_out(_w * 0.72, _h * 0.36, _dp, [Vector2(0.035, 0.0), Vector2(0.032, 0.022), Vector2(0, 0.024)], 10, steel)
+		_word(_l.get("name", "HANDY"), _w * 0.5, _h * 0.72, 0.030, _dp + 0.0012, Color(0.95, 0.94, 0.90, K.PAINT / 255.0), _w * 0.7)
+		detail(true)
+		for q in 5:
+			box(_w, _w + 0.002, _h * 0.22 + q * 0.030, _h * 0.22 + q * 0.030 + 0.012, 0.05, _dp - 0.05, dark, RIGHT)
+		detail(false)
+		bump(0, _w, 0, _h, 0, _dp)
+		return
+	var r := 0.016
+	# The frame.
+	for z: float in [r, _dp - r]:
+		bar([Vector3(r, 0.05, z), Vector3(r, _h - 0.05, z), Vector3(0.06, _h - r, z), Vector3(_w - 0.06, _h - r, z), Vector3(_w - r, _h - 0.05, z), Vector3(_w - r, 0.05, z), Vector3(r, 0.05, z)], r, dark, 7)
+	for p: Vector2 in [Vector2(r, 0.05), Vector2(_w - r, 0.05), Vector2(0.06, _h - r), Vector2(_w - 0.06, _h - r)]:
+		rod(Vector3(p.x, p.y, r), Vector3(p.x, p.y, _dp - r), r, dark, 7)
+	# The tank with its cap.
+	soft(0.06, _w - 0.06, _h * 0.70, _h - 0.045, 0.05, _dp - 0.05, 0.03, c)
+	turned(_w * 0.5, _dp * 0.5, [Vector2(0.036, _h - 0.047), Vector2(0.036, _h - 0.026), Vector2(0, _h - 0.024)], 10, dark)
+	# The engine: block, cooling fins, the cord to pull.
+	box(_w * 0.10, _w * 0.48, 0.07, _h * 0.40, _dp * 0.20, _dp * 0.80, Color(0.22, 0.22, 0.23, K.STEEL / 255.0))
+	for q in 5:
+		box(_w * 0.14, _w * 0.44, _h * 0.42 + q * _h * 0.045, _h * 0.44 + q * _h * 0.045, _dp * 0.26, _dp * 0.74, steel)
+	box(_w * 0.17, _w * 0.41, _h * 0.40, _h * 0.66, _dp * 0.30, _dp * 0.70, steel.darkened(0.3))
+	turned_out(_w * 0.29, _h * 0.27, _dp * 0.80, [Vector2(_h * 0.17, 0.0), Vector2(_h * 0.17, 0.03), Vector2(_h * 0.06, 0.045), Vector2(0, 0.046)], 14, c)
+	box(_w * 0.29 - 0.03, _w * 0.29 + 0.03, _h * 0.27 + _h * 0.12, _h * 0.27 + _h * 0.12 + 0.016, _dp * 0.80 + 0.03, _dp * 0.80 + 0.050, dark)
+	# The dynamo, and the muffler behind.
+	rod(Vector3(_w * 0.48, _h * 0.27, _dp * 0.46), Vector3(_w - 0.07, _h * 0.27, _dp * 0.46), minf(_h, _dp) * 0.19, steel, 12)
+	rod(Vector3(_w * 0.50, _h * 0.54, _dp * 0.26), Vector3(_w - 0.06, _h * 0.54, _dp * 0.26), 0.055, Color(0.40, 0.34, 0.28, K.STEEL / 255.0), 10)
+	# The panel with its outlets.
+	box(_w * 0.54, _w - 0.05, _h * 0.12, _h * 0.62, _dp - 0.08, _dp - 0.03, dark)
+	_outlets(_w * 0.58, _h * 0.20, 2 if _w < 0.75 else 3, _dp - 0.03)
+	front(_w * 0.58, _w - 0.09, _h * 0.48, _h * 0.58, _dp - 0.0292, Color(0.95, 0.80, 0.10, K.PAINT / 255.0))
+	_word(_l.get("name", "WATTSON"), _w * 0.5, _h * 0.78, _h * 0.085, _dp - 0.0485, Color(0.95, 0.94, 0.90, K.PAINT / 255.0), _w * 0.62)
+	if _opt("wheels", false):
+		for z: float in [-0.005, _dp - 0.045]:
+			inside(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(_w - 0.10, 0.11, z)), func(): turned(0, 0, [Vector2(0.11, 0), Vector2(0.11, 0.05), Vector2(0.05, 0.05), Vector2(0, 0.045)], 14, Color(0.08, 0.08, 0.085, K.PLASTIC / 255.0)))
+		bar([Vector3(0.02, _h * 0.62, 0.10), Vector3(-0.0, _h * 0.66, 0.10), Vector3(-0.0, _h * 0.66, _dp - 0.10), Vector3(0.02, _h * 0.62, _dp - 0.10)], 0.012, dark, 6)
+	bump(0, _w, 0, _h, 0, _dp)
+
+
+## Outlets for plugs, one over the other.
+func _outlets(x: float, y: float, n: int, z := NAN) -> void:
+	z = _dp + 0.0008 if is_nan(z) else z
+	detail(true)
+	for q in n:
+		for k in 2:
+			front(x + q * 0.060, x + q * 0.060 + 0.042, y + k * 0.052, y + k * 0.052 + 0.040, z + 0.0010, Color(0.80, 0.79, 0.74, K.PLASTIC / 255.0))
+			for s: float in [0.012, 0.026]:
+				front(x + q * 0.060 + s, x + q * 0.060 + s + 0.004, y + k * 0.052 + 0.014, y + k * 0.052 + 0.028, z + 0.0018, Color(0.06, 0.06, 0.06, K.PLASTIC / 255.0))
+	detail(false)

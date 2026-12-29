@@ -5,6 +5,8 @@ extends RefCounted
 ##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks),
 ##    "holds": the things in it, if it is a box or a bag (ItemKinds.HOLDS), "liq" and "oz": what liquid is in it and how many fluid
 ##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found),
+##    "done", "cooked", "dish", "burnt" and "hot": how far it is cooked (Cooking), "full": how full a bottle of cooking gas is, "heat": what is on a
+##    camp stove, "heats": this pot stands on a burner (Hearths),
 ##    "left", "open" and "born": what is left of food, when it was opened or picked (Foods),
 ##    "made": a whole piece of furniture somebody moved, {"d": design, "s": size, "l": look, "r": seed}; "f" is then its own name, under
 ##    which Stash knows what is in it, and "inside" how many pounds that is,
@@ -76,6 +78,8 @@ static func make(id: String, more := {}) -> Dictionary:
 	var it := {"id": id}
 	it.merge(more)
 	mend(it)
+	if Hearths.ITEMS.has(id) and not it.has("heat"):
+		it["heat"] = Hearths.fresh(id, int(it.get("v", 0)))
 	if info(id).get("stack", false) and not it.has("n"):
 		it["n"] = 1
 	return it
@@ -95,10 +99,17 @@ static func weight(it: Dictionary) -> float:
 	if ItemKinds.VESSELS.has(it.id):
 		var l := liquid(it)
 		sum = dry(it.id) + float(l.oz) * per_oz(l.k)
-	if it.has("left"):
+	if it.has("cooked"):
+		sum = Cooking.grams(it) * Cooking.gain(it) / Foods.GRAMS
+	elif it.has("left"):
 		sum = maxf(sum - Foods.eaten(it), 0.02)
+	if it.has("full"):
+		sum -= Cooking.used(it)
 	if it.has("holds"):
 		sum += weight_of(it.holds)
+	if it.has("heat"):
+		# A camp stove with its bottle of gas and what stands on it.
+		sum += weight_of([it.heat.get("tank", {})].filter(func(o): return not o.is_empty()) + (it.heat.pots as Array).filter(func(o): return not o.is_empty()))
 	return sum
 
 
@@ -124,6 +135,8 @@ static func title(it: Dictionary) -> String:
 		n = "Key: %s" % it.title
 	elif it.has("title"):
 		n = it.title
+	elif it.has("dish"):
+		n = it.dish
 	elif Foods.PACKS.has(it.id) and Foods.menu(it)[0] != "":
 		n = "%s, %s" % [n, Foods.menu(it)[0]]
 	elif it.has("oz") and ItemKinds.VESSELS.has(it.id):
@@ -132,6 +145,11 @@ static func title(it: Dictionary) -> String:
 		if v[1] != "" and liquid(it).k != v[1]:
 			n = v[2]
 	return n
+
+
+## A title in the middle of a sentence: "cooking pot", but "Coalman camp stove".
+static func low(title_: String) -> String:
+	return title_ if title_.begins_with("Coalman") or title_.begins_with("JetBroil") else title_.to_lower()
 
 
 ## Where on somebody it goes: "pack" (a bag on the back), "back" (a long weapon), "belt" (a small one), "waist" and "chest"
@@ -159,6 +177,12 @@ static func less(id: String) -> float:
 static func _note(it: Dictionary) -> String:
 	if it.has("shines"):
 		return "used up" if Gear.burnt(it) else "on"
+	if Cooking.is_pot(it.id):
+		return Cooking.says(it)
+	if Cooking.is_fuel(it.id):
+		return "%d %%" % roundi(Cooking.full(it) * 100.0) if Cooking.full(it) < 0.995 else "full"
+	if it.has("heat") and not (it.heat.get("tank", {}) as Dictionary).is_empty():
+		return "gas %d %%" % roundi(Cooking.full(it.heat.tank) * 100.0)
 	if it.id == "pistol":
 		return "%d + %d rounds" % [int(it.get("rounds", 0)), int(it.get("chamber", 0))]
 	if ItemKinds.VESSELS.has(it.id):
@@ -190,6 +214,11 @@ static func cap(id: String) -> float:
 	return float(ItemKinds.HOLDS[id][0]) if ItemKinds.HOLDS.has(id) else 0.0
 
 
+## Is it a box or a bag that somebody looks into? A pot only is while it stands on a stove or has food in it.
+static func opens(it: Dictionary) -> bool:
+	return cap(it.id) > 0.0 and (not Cooking.is_pot(it.id) or it.has("heats") or not (it.get("holds", []) as Array).is_empty())
+
+
 ## The things in a box or a bag: its own list, to change.
 static func inside(it: Dictionary) -> Array:
 	if not it.has("holds"):
@@ -202,6 +231,8 @@ static func no_room(bag: Dictionary, it: Dictionary) -> String:
 	var name_ := title(bag).to_lower()
 	if is_same(bag, it) or within(it, bag):
 		return "It can't go into itself."
+	if Cooking.is_pot(bag.id):
+		return Cooking.why_not(it, bag)
 	if cap(it.id) >= cap(bag.id):
 		return "The %s is too small for that." % name_
 	if weight_of(inside(bag)) + weight(it) > cap(bag.id) + 0.01:

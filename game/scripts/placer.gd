@@ -27,6 +27,7 @@ var turn := 0.0                      ## against the way the player looks
 var where := {}                      ## {"at": Transform3D in the scene, "light"} or {} if it can't go there
 var why := ""                        ## why not
 var snap := true                     ## furniture keeps to walls and right angles
+var _fire := false                   ## what is put down is firewood, to become a campfire
 var _whole := false                  ## what is put down is a piece of furniture, in the arms
 var _from := {}                      ## where it stood: {"w": in the world, "y", "basis"} or {"car", "at"}
 var _squeezed := true
@@ -155,11 +156,15 @@ func unpack(it: Dictionary) -> void:
 		player.said.emit("Your arms are full.")
 		return
 	stop()
-	var no := Gear.lacks(it.id, stash.carry.every())
-	if no == "" and (player.vehicle != null or player.flying or player.climbing() or player.swimming() or player.health.dead):
-		no = "Not from here."
-	if no != "":
-		player.said.emit(no)
+	if it.id == Gear.FIRE:
+		begin(it)
+		if is_same(item, it):
+			_fire = true
+			_look = ItemLooks.of(Items.make("campfire"))
+			_ghost.mesh = _look.mesh
+		return
+	if player.vehicle != null or player.flying or player.climbing() or player.swimming() or player.health.dead:
+		player.said.emit("Not from here.")
 		return
 	var one := it
 	if int(it.get("n", 1)) > 1:
@@ -190,12 +195,11 @@ func pack_up(hit: Dictionary) -> bool:
 	stash.touched.erase("%s/0" % it.f)
 	_slides_off(it)
 	var small := Gear.packed(it)
-	if not Gear.burnt(it) and small.id != Gear.FIRE:
-		if stash.carry.take(small):
-			player.said.emit("You have the %s." % Items.title(small).to_lower())
-		else:
-			stash.laid.drop(small, there, player.rotation.y)
-			player.said.emit("The %s is packed. It is too heavy to carry with all the rest." % String(Items.info(small.id).n).to_lower())
+	if stash.carry.take(small):
+		player.said.emit("You have the %s." % Items.title(small).to_lower())
+	else:
+		stash.laid.drop(small, there, player.rotation.y)
+		player.said.emit("The %s is packed. It is too heavy to carry with all the rest." % String(Items.info(small.id).n).to_lower())
 	return true
 
 
@@ -211,9 +215,6 @@ func _slides_off(it: Dictionary) -> void:
 
 func why_not_pack(hit: Dictionary) -> String:
 	var m: Dictionary = hit.laid.it.made if hit.has("laid") else (hit.props as Props).made[hit.piece]
-	var id := Gear.packs_into(FurnitureCatalog.design(m.d))
-	if id == Gear.FIRE:
-		return "" if hit.has("laid") and Gear.burnt(hit.laid.it) else "It is burning."
 	var inside: float = (Items.weight(hit.laid.it) if hit.has("laid") else stash.weight_of_piece(hit)) - FurnitureCatalog.heft(FurnitureCatalog.design(m.d), m.s)
 	if inside > 0.05:
 		return "Take the things out of it first."
@@ -289,6 +290,7 @@ func begin(it: Dictionary) -> void:
 		player.said.emit("Not from here.")
 		return
 	item = it
+	_fire = false
 	turn = 0.0
 	_look = ItemLooks.of(it)
 	_ghost.mesh = _look.mesh
@@ -393,19 +395,22 @@ func put() -> bool:
 		return false
 	if _whole:
 		var piece := item
-		if piece.has("shines"):
-			piece["shines"] = Foods.clock
 		if stash.laid.put(piece, where.at, where.get("car", "")).is_empty():
 			return false
 		_empty_arms()
 		placed.emit(piece)
 		return true
+	if _fire:
+		return _light_up()
 	var it := item
 	if int(item.get("n", 1)) > 1:
 		it = item.duplicate()
 		it["n"] = 1
 	stash.carry.sync()
-	if stash.laid.put(it, where.at, where.get("car", "")).is_empty():
+	var burner: Array = stash.hearths.burner_at((where.at as Transform3D).origin, it) if stash.hearths != null else []
+	if not burner.is_empty():
+		stash.hearths.put_pot(burner[0], burner[1], it)
+	elif stash.laid.put(it, where.at, where.get("car", "")).is_empty():
 		return false
 	if is_same(it, item):
 		var id: String = it.id
@@ -423,6 +428,29 @@ func put() -> bool:
 		item.n = int(item.n) - 1
 		stash.carry.tell()
 	placed.emit(it)
+	return true
+
+
+## The wood they put down becomes a campfire, which burns at once if they have something to light it with.
+func _light_up() -> bool:
+	if where.light != "out" or where.has("car"):
+		player.said.emit("A fire needs the open air.")
+		return false
+	var wood := item
+	var r := stash.laid.put(Items.make(Gear.FIRE), where.at)
+	if r.is_empty():
+		return false
+	stop()
+	if int(wood.get("n", 1)) > 1:
+		wood.n = int(wood.n) - 1
+		stash.carry.tell()
+	else:
+		stash.carry.drop(wood)
+	var fire := stash.hearths.build(r)
+	var no := "" if fire.is_empty() else stash.hearths.light(fire)
+	if no != "":
+		player.said.emit(no)
+	placed.emit(wood)
 	return true
 
 

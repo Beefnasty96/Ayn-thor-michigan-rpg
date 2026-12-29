@@ -98,8 +98,10 @@ func hint(pad: bool) -> String:
 ## A line about the picked thing: of food its calories, how fresh it is, what it needs, of a pot what it is for, of gear what it is good for.
 func about() -> String:
 	var g := picked()
-	if not g.is_empty() and not g.all.is_empty() and ItemKinds.COOKWARE.has(g.all[-1].id):
-		return ItemKinds.about_pot(g.all[-1].id)
+	if not g.is_empty() and not g.all.is_empty() and Cooking.is_pot(g.all[-1].id):
+		return ItemKinds.about_pot(g.all[-1].id) + ("  In it: %s." % Cooking.says(g.all[-1]) if not Cooking.empty(g.all[-1]) else "")
+	if not g.is_empty() and not g.all.is_empty() and ItemKinds.ABOUT.has(g.all[-1].id):
+		return "%s: %s" % [Items.title(g.all[-1]), ItemKinds.ABOUT[g.all[-1].id]]
 	if not g.is_empty() and not g.all.is_empty() and not Foods.edible(g.all[-1]):
 		return Gear.about(g.all[-1])
 	return carry.eater.about(g.all[-1]) if carry.eater != null and not g.is_empty() and not g.all.is_empty() and Foods.edible(g.all[-1]) else ""
@@ -159,7 +161,7 @@ func _places() -> void:
 	# The bags somebody carries are on both sides: to put into them what is around, and what is in the hands.
 	var right: Array = [ItemPlace.hands(stash)]
 	for it: Dictionary in carry.list:
-		if Items.cap(it.id) > 0.0:
+		if Items.opens(it):
 			right.append(ItemPlace.in_bag(stash, it))
 			left.append(ItemPlace.in_bag(stash, it))
 	spots = [left, right]
@@ -496,10 +498,6 @@ func wear() -> void:
 
 ## A packed tent, a rolled up bag: into the arms with it, to be set up in the room or on the ground. It has to be carried first.
 func _set_up(it: Dictionary) -> void:
-	var no := Gear.lacks(it.id, carry.every())
-	if no != "":
-		refused.emit(no)
-		return
 	if _spot(side).kind != ItemPlace.CARRY:
 		# (What is too heavy to carry with the rest can still be set up where it lies.)
 		it = _pass(it, spots[1][0]) if carry.room_for(it) else _spot(side).give(it)

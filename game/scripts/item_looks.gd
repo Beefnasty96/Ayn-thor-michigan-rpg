@@ -26,17 +26,27 @@ static func of(it: Dictionary) -> Dictionary:
 	if it.has("made"):
 		_kept[key] = _whole(it.made)
 		return _kept[key]
-	var buf := _again(it.of, it.id) if it.has("of") else FurnitureKit.Buf.new()
+	var buf := _again(it.of, it.id) if it.has("of") and not (Cooking.is_pot(it.id) and not Cooking.empty(it)) else FurnitureKit.Buf.new()
 	if buf.idx.is_empty():
 		buf = ItemMaker.model(it)
 	var turn := _settle(_box(buf.v), long)
+	if it.has("up"):
+		turn.origin = Vector3(0, turn.origin.y, 0)      # a stove stays where it is, whatever gas is put on beside it
 	buf.v = turn * buf.v
 	for q in buf.n.size():
 		buf.n[q] = turn.basis * buf.n[q]
 	if Foods.has(it.id) and Foods.stage(it) == 2:
 		_rot(buf)
 	_kept[key] = {"mesh": buf.mesh(), "box": _box(buf.v), "buf": buf, "mat": null, "turn": Transform3D.IDENTITY, "moved": turn}
+	if Cooking.is_pot(it.id):
+		_kept[key]["mid"] = _bottom(buf.v)
 	return _kept[key]
+
+
+## The middle of the bottom of a pot, without its handle: from there it stands on a burner.
+static func _bottom(v: PackedVector3Array) -> Vector3:
+	var low: Array = Array(v).filter(func(p): return p.y < 0.012)
+	return Vector3.ZERO if low.is_empty() else _box(PackedVector3Array(low)).get_center() * Vector3(1, 0, 1)
 
 
 ## Rotten food is brown. (Pictures of the second page are told by their tint: those stay.)
@@ -134,11 +144,21 @@ static func key_of(it: Dictionary) -> String:
 		return "%s %d" % [it.made.d, hash([it.made.s, it.made.l, it.made.r, it.made.get("fate", -1)])]
 	# Food changes: it is opened, it gets less, it rots. Lamps go on.
 	var state := "" if Gear.light(it).is_empty() else " on"
+	if it.has("dish"):
+		return "dish %s %d%d" % [it.id, int(it.has("burnt")), int(Foods.stage(it) == 2)]
+	if Cooking.is_pot(it.id) and not Cooking.empty(it):
+		state = " with"
+		for f: Dictionary in Cooking.food_in(it):
+			state += " %s%d%d" % [f.id, int(Cooking.shade(f) * 4.0), int(f.has("burnt"))]
+		state += " %d %d" % [int(Items.weight_of(Cooking.food_in(it)) / Items.cap(it.id) * 10.0), int(float(Items.liquid(it).oz) / float(ItemKinds.VESSELS[it.id][0]) * 12.0) if ItemKinds.VESSELS.has(it.id) else 0]
+	elif it.has("heat"):
+		# Stoves are set up, and there is a bottle of gas on them; a fire has more or less wood.
+		state = " %s %s %d %s" % ["up" if it.has("up") else "", (it.heat.get("tank", {}) as Dictionary).get("id", ""), ceili(float(it.heat.get("wood", 0.0)) / Cooking.WOOD_LASTS * 2.0), it.heat.get("burnt", false)]
 	if Foods.has(it.id):
 		state = " rotten" if Foods.stage(it) == 2 else ""
 		if it.has("open") or it.id == "bananas":
 			state += " open %d" % Foods.portions(it)
-	if it.has("of"):
+	if it.has("of") and not state.begins_with(" with"):
 		return "%s %d%s" % [it.of.d, hash([it.of.s, it.of.l, it.of.r, it.of.n]), state]
 	return "%s %s %s%s" % [it.id, it.get("v", 0), it.get("class", 0), state]
 

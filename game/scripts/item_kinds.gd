@@ -176,7 +176,14 @@ const ALL := {
 	"baseball_bat": {"n": "Baseball bat", "lb": 2.0, "shelf": "g_sports", "look": ["stick", 0.84, 0, 0.03, "brown"]},
 	"ball_cap": {"n": "Ball cap", "lb": 0.2, "shelf": "g_sports", "look": ["ball", 0.09, 0, 0, "bright"]},
 	"fishing_line": {"n": "Spool of fishing line", "lb": 0.3, "shelf": "g_sports", "look": ["ring", 0.045, 0.03, 0, "blue"]},
-	"camp_stove_gas": {"n": "Camping gas bottle", "lb": 1.9, "shelf": "g_sports", "look": ["can", 0.05, 0.20, 0, "green"]},
+	"camp_stove_gas": {"n": "Propane cylinder", "lb": 1.9, "shelf": "g_sports", "look": ["gas_bottle"]},
+	# What cooks where there is no kitchen: see Cooking and Hearths.
+	"coalman_stove": {"n": "Coalman camp stove", "lb": 10.0, "shelf": "camping", "look": ["coalman"]},
+	"jet_stove": {"n": "JetBroil stove", "lb": 0.9, "shelf": "camping", "look": ["jet"]},
+	"jet_cup": {"n": "JetBroil cup", "lb": 0.5, "shelf": "camping", "look": ["cook"]},
+	"butane_can": {"n": "Butane canister", "lb": 0.83, "shelf": "camping", "look": ["gas_bottle"]},
+	"matches": {"n": "Box of matches", "lb": 0.1, "shelf": "smokes", "look": ["box", 0.055, 0.018, 0.036, "red"]},
+	"campfire": {"n": "Campfire", "lb": 60.0, "look": ["campfire"]},
 	"pencils": {"n": "Box of pencils", "lb": 0.2, "shelf": "g_school", "look": ["box", 0.05, 0.19, 0.02, "yellow"]},
 	"crayons": {"n": "Box of crayons", "lb": 0.3, "shelf": "g_school", "look": ["box", 0.07, 0.11, 0.03, "yellow"]},
 	"backpack": {"n": "Backpack", "lb": 1.5, "look": ["gear", "school_pack"]},
@@ -343,8 +350,8 @@ const ALL := {
 	"donut": {"n": "Donut", "lb": 0.2},
 	"sunglasses": {"n": "Sunglasses", "lb": 0.1},
 	"air_freshener": {"n": "Air freshener", "lb": 0.1},
-	"firewood": {"n": "Firewood", "lb": 5.0},
-	"propane_tank": {"n": "Propane tank", "lb": 37.0},
+	"firewood": {"n": "Firewood", "lb": 5.0, "look": ["firewood"]},
+	"propane_tank": {"n": "Propane tank", "lb": 37.0, "look": ["gas_bottle"]},
 	"impact_gun": {"n": "Impact wrench", "lb": 5.0},
 	"spray_lube": {"n": "Can of spray oil", "lb": 0.8},
 	"rag": {"n": "Rag", "lb": 0.1},
@@ -479,7 +486,7 @@ const GOODS := {
 		["hardtack", 0.4], ["pemmican", 0.7], ["protein_bar", 1.2], ["survival_crackers", 0.2], ["food_bucket", 0.3], ["bigcan_eggs", 0.3], ["bigcan_milk", 0.3], ["bigcan_potatoes", 0.3], ["bigcan_strawberries", 0.3],
 		["bigcan_beef", 0.3], ["bigcan_corn", 0.3], ["bigcan_stew", 0.4], ["bigcan_rice", 0.3], ["bigcan_wheat", 0.2], ["bigcan_beans", 0.3], ["bigcan_oats", 0.3], ["bigcan_crackers", 0.3],
 		["bucket_rice", 0.1], ["bucket_beans", 0.1], ["bucket_wheat", 0.1], ["bucket_pasta", 0.1], ["bucket_oats", 0.1]],
-	"camping": [0.2, ["camp_pot", 1.0], ["mess_kit", 1.0], ["coffee_pot", 0.7], ["cast_skillet", 0.4], ["dutch_oven", 0.3], ["camp_stove_gas", 1.0]],
+	"camping": [0.2, ["camp_pot", 1.0], ["mess_kit", 1.0], ["coffee_pot", 0.7], ["cast_skillet", 0.4], ["dutch_oven", 0.3], ["camp_stove_gas", 1.2], ["coalman_stove", 0.6], ["jet_stove", 0.6], ["butane_can", 1.0], ["matches", 0.6], ["lighter", 0.3]],
 	"g_water": [0.13, ["water_small", 3.0], ["water_gallon", 1.5], ["water_case", 1.0]],
 	"g_coffee": [0.12, ["coffee", 2.0], ["tea", 1.0], ["cocoa", 1.0]],
 	"g_pets": [0.22, ["pet_food_bag", 1.0], ["pet_food_can", 2.0], ["cat_litter", 0.6]],
@@ -492,11 +499,11 @@ const GOODS := {
 	"g_toys": [0.17, ["toy", 2.0], ["toy_car", 2.0], ["doll", 1.0], ["stuffed_bear", 1.0], ["board_game", 1.0], ["puzzle", 1.0]],
 	"g_games": [0.03, ["video_game", 2.0], ["movie", 2.0], ["music_cd", 1.0]],
 	"g_gadgets": [0.12, ["headphones", 1.5], ["phone_charger", 2.0], ["batteries", 2.0], ["small_radio", 1.0], ["alarm_clock", 1.0], ["light_bulbs", 1.0], ["phone_case", 1.0]],
-	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7]],
+	"g_tools": [0.13, ["screwdriver", 2.0], ["wrench", 1.5], ["hammer", 1.5], ["pliers", 1.5], ["duct_tape", 1.5], ["tape_measure", 1.0], ["nails", 1.5], ["work_gloves", 1.0], ["rope", 0.8], ["padlock", 0.6], ["hatchet", 0.7], ["camp_stove_gas", 0.3]],
 	"g_paint": [0.17, ["paint_can", 2.0], ["spray_paint", 1.5], ["paint_brush", 1.5], ["paint_thinner", 0.7]],
 	"g_oil": [0.11, ["motor_oil", 3.0], ["antifreeze", 1.0], ["washer_fluid", 1.0], ["car_wax", 0.6]],
 	"g_kitchen": [0.24, ["pot", 1.0], ["frying_pan", 1.0], ["saucepan", 0.8], ["stock_pot", 0.4], ["dutch_oven", 0.4], ["cast_skillet", 0.7], ["griddle", 0.3], ["wok", 0.4], ["pressure_cooker", 0.3],
-		["roasting_pan", 0.4], ["baking_sheet", 0.7], ["baking_dish", 0.5], ["plate_set", 1.0], ["mug_set", 1.0], ["kitchen_knife", 1.0], ["can_opener", 1.0], ["food_boxes", 1.0], ["kettle", 0.7]],
+		["roasting_pan", 0.4], ["baking_sheet", 0.7], ["baking_dish", 0.5], ["plate_set", 1.0], ["mug_set", 1.0], ["kitchen_knife", 1.0], ["can_opener", 1.0], ["food_boxes", 1.0], ["kettle", 0.7], ["matches", 0.4]],
 	"g_milk": [0.15, ["milk_jug", 3.0], ["juice", 1.5], ["cream", 1.0]],
 	"g_dairy": [0.1, ["yogurt", 2.0], ["butter", 1.5], ["cheese", 2.0], ["eggs", 1.5]],
 	"g_meat": [0.21, ["ground_beef", 2.0], ["chicken", 1.5], ["steak", 1.0], ["pork_chops", 1.0], ["bacon", 1.0]],
@@ -504,7 +511,7 @@ const GOODS := {
 	"g_frozen": [0.22, ["frozen_pizza", 2.0], ["ice_cream", 1.5], ["frozen_vegetables", 1.5], ["frozen_dinner", 2.0], ["fish_sticks", 1.0]],
 	"g_garden": [0.15, ["seed_packets", 2.0], ["garden_trowel", 1.5], ["plant_food", 1.0], ["garden_gloves", 1.0], ["watering_can", 0.6], ["bug_spray", 1.0]],
 	"g_shoes": [0.21, ["shoe_box", 1.0]],
-	"g_sports": [0.21, ["baseball", 1.5], ["football", 1.0], ["basketball", 1.0], ["baseball_bat", 1.0], ["ball_cap", 1.5], ["fishing_line", 0.8], ["camp_stove_gas", 0.8], ["canteen", 0.7], ["trail_bottle", 0.9], ["glow_stick", 0.7], ["compass", 0.6], ["headlamp", 0.7], ["led_lantern", 0.5], ["energy_bar", 0.8], ["matches", 0.6], ["sleeping_bag", 0.4], ["foam_pad", 0.35], ["day_pack", 0.35], ["camp_pot", 0.4], ["mess_kit", 0.4], ["coffee_pot", 0.3], ["mre", 0.3], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_lasagna", 0.2], ["ration_bar", 0.3]],
+	"g_sports": [0.21, ["baseball", 1.5], ["football", 1.0], ["basketball", 1.0], ["baseball_bat", 1.0], ["ball_cap", 1.5], ["fishing_line", 0.8], ["camp_stove_gas", 0.8], ["canteen", 0.7], ["trail_bottle", 0.9], ["glow_stick", 0.7], ["compass", 0.6], ["headlamp", 0.7], ["led_lantern", 0.5], ["energy_bar", 0.8], ["matches", 0.6], ["sleeping_bag", 0.4], ["foam_pad", 0.35], ["day_pack", 0.35], ["camp_pot", 0.4], ["mess_kit", 0.4], ["coffee_pot", 0.3], ["mre", 0.3], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_lasagna", 0.2], ["ration_bar", 0.3], ["coalman_stove", 0.3], ["jet_stove", 0.35], ["butane_can", 0.6]],
 	"g_school": [0.12, ["notepad", 2.0], ["pencils", 2.0], ["crayons", 1.5], ["backpack", 0.7], ["glue", 1.0], ["scissors", 1.0], ["marker_set", 1.0]],
 	"p_apples": [0.09, ["apple", 1.0]],
 	"p_oranges": [0.09, ["orange", 4.0], ["grapefruit", 1.0]],
@@ -529,7 +536,7 @@ const GOODS := {
 	"g_beer": [0.11, ["beer_bottle", 2.0], ["beer_pack", 1.0]],
 	"g_energy": [0.06, ["energy_drink", 1.0]],
 	"g_jerky": [0.12, ["jerky", 1.0]],
-	"smokes": [0.06, ["cigarettes", 4.0], ["lighter", 1.0]],
+	"smokes": [0.06, ["cigarettes", 4.0], ["lighter", 1.0], ["matches", 0.6]],
 	"popcorn": [0.14, ["popcorn_bag", 1.0]],
 	"paper_cups": [0.09, ["cup_sleeve", 1.0]],
 	"big_cans": [0.16, ["big_can", 1.0]],
@@ -548,7 +555,7 @@ const GOODS := {
 	"w_feed": [0.11, ["plant_feed", 1.0]],
 	"gp_optics": [0.14, ["rifle_scope", 1.5], ["binoculars", 1.0], ["red_dot", 1.0], ["range_finder", 0.6]],
 	"gp_ammo": [0.1, ["ammo_45", 2.0], ["ammo_9mm", 2.0], ["ammo_rifle", 1.5], ["ammo_shells", 1.5], ["ammo_22", 1.0]],
-	"gp_hunt": [0.13, ["hunting_knife", 1.0], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6], ["hatchet", 0.7], ["paracord", 0.7], ["fire_steel", 0.6], ["matches", 0.5], ["folding_saw", 0.5], ["survival_knife", 0.5], ["bear_spray", 0.5], ["water_filter", 0.4], ["water_tablets", 0.4], ["headlamp", 0.5], ["glow_stick", 0.4], ["pack_stove", 0.3], ["compass", 0.4], ["mre", 1.0], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_teriyaki", 0.3], ["ration_bar", 0.5], ["pemmican", 0.3], ["camp_pot", 0.4], ["mess_kit", 0.4], ["cast_skillet", 0.2]],
+	"gp_hunt": [0.13, ["hunting_knife", 1.0], ["deer_call", 1.0], ["camo_cap", 1.0], ["hand_warmers", 1.0], ["game_bags", 0.7], ["bug_spray", 1.0], ["rope", 0.6], ["hatchet", 0.7], ["paracord", 0.7], ["fire_steel", 0.6], ["matches", 0.5], ["folding_saw", 0.5], ["survival_knife", 0.5], ["bear_spray", 0.5], ["water_filter", 0.4], ["water_tablets", 0.4], ["headlamp", 0.5], ["glow_stick", 0.4], ["compass", 0.4], ["mre", 1.0], ["fd_stew", 0.3], ["fd_chili_mac", 0.3], ["fd_teriyaki", 0.3], ["ration_bar", 0.5], ["pemmican", 0.3], ["camp_pot", 0.4], ["mess_kit", 0.4], ["cast_skillet", 0.2], ["jet_stove", 0.35], ["butane_can", 0.6], ["coalman_stove", 0.2], ["camp_stove_gas", 0.5]],
 	"gp_used": [0.16, ["old_phone", 1.5], ["wristwatch", 1.0], ["power_drill", 1.0], ["old_camera", 1.0], ["game_console", 1.0], ["small_radio", 1.0], ["hand_tools", 1.0], ["walkie_talkie", 0.4], ["army_compass", 0.2]],
 	"gp_rings": [0.05, ["gold_ring", 2.0], ["necklace", 1.0], ["earrings", 1.0]],
 	"gp_watches": [0.06, ["wristwatch", 1.0]],
@@ -573,6 +580,19 @@ const HOLDS := {
 	"haversack": [18.0, 0.42], "fanny_pack": [5.0, 0.25], "butt_pack": [13.0, 0.36], "pistol_belt": [14.0, 0.32], "chest_rig": [21.0, 0.36], "web_gear": [20.0, 0.34], "plate_carrier": [16.0, 0.32],
 	"tactical_vest": [15.0, 0.32], "fishing_vest": [7.0, 0.24], "hunting_vest": [11.0, 0.32], "ice_chest": [40.0, 0.48], "first_aid_kit": [4.0, 0.24], "army_first_aid": [3.0, 0.20],
 	"gas_mask_bag": [8.0, 0.30], "tackle_box": [10.0, 0.36],
+	# Pots and pans hold food (Cooking says which).
+	"saucepan": [4.2, 0.5], "pot": [8.3, 0.5], "stock_pot": [25.0, 0.5], "dutch_oven": [12.5, 0.5], "pressure_cooker": [12.5, 0.5], "kettle": [3.7, 0.5], "coffee_pot": [4.2, 0.5],
+	"camp_pot": [3.1, 0.5], "mess_kit": [1.8, 0.5], "jet_cup": [2.1, 0.5], "cast_skillet": [3.5, 0.5], "frying_pan": [3.0, 0.5], "griddle": [4.0, 0.5], "wok": [5.5, 0.5],
+	"roasting_pan": [16.0, 0.5], "baking_sheet": [6.0, 0.5], "baking_dish": [6.5, 0.5],
+}
+
+## What there is to know about things for cooking, a line for the lists.
+const ABOUT := {
+	"coalman_stove": "Two burners. Runs on propane: a small cylinder, or a big tank on a hose. Put it down (Y), then B lights it.",
+	"jet_stove": "One very hot burner with a cup that boils water in no time. Runs on butane canisters. For small pots only. Put it down (Y), then B.",
+	"camp_stove_gas": "Propane, one pound. For a Coalman camp stove.", "propane_tank": "Propane, twenty pounds. A Coalman camp stove cooks for days with it.",
+	"butane_can": "Butane, half a pound. For a JetBroil stove.", "matches": "To light a campfire.", "lighter": "To light a campfire.",
+	"firewood": "Makes a campfire outdoors, to cook on and to see by. A bundle burns for ten minutes.",
 }
 
 ## Bags somebody can wear on their back: the share of the weight of what is in them that they take off whoever wears them, as the
@@ -594,7 +614,7 @@ const VESSELS := {
 	# Empty until somebody fills them.
 	"mug": [12.0, "", ""], "paper_cup": [12.0, "", ""], "tin_cup": [10.0, "", ""], "empty_bottle": [25.0, "", ""], "baby_bottle": [8.0, "", ""],
 	"flask": [8.0, "", ""], "kettle": [57.0, "", ""], "pot": [128.0, "", ""], "saucepan": [64.0, "", ""], "stock_pot": [384.0, "", ""], "dutch_oven": [192.0, "", ""],
-	"pressure_cooker": [192.0, "", ""], "coffee_pot": [64.0, "", ""], "camp_pot": [48.0, "", ""], "mess_kit": [24.0, "", ""], "bowl": [40.0, "", ""], "watering_can": [256.0, "", ""],
+	"pressure_cooker": [192.0, "", ""], "coffee_pot": [64.0, "", ""], "camp_pot": [48.0, "", ""], "mess_kit": [24.0, "", ""], "jet_cup": [32.0, "", ""], "bowl": [40.0, "", ""], "watering_can": [256.0, "", ""],
 	"canteen": [64.0, "", ""], "army_canteen": [32.0, "", ""], "big_canteen": [64.0, "", ""], "thermos": [40.0, "", ""], "trail_bottle": [32.0, "", ""], "water_can": [640.0, "", ""],
 	"bucket": [384.0, "", ""],
 	# To drink.
@@ -620,7 +640,7 @@ const COOKWARE := {
 	"dutch_oven": [["boiling", "frying", "baking"], true, true, true], "cast_skillet": [["frying", "baking"], true, true, true], "griddle": [["frying"], true, true, true],
 	"frying_pan": [["frying"], true, false, false], "wok": [["frying"], true, false, true], "roasting_pan": [["baking"], false, true, true], "baking_sheet": [["baking"], false, true, false],
 	"baking_dish": [["baking"], false, true, false], "kettle": [["boiling"], true, false, true], "coffee_pot": [["boiling"], true, false, true], "camp_pot": [["boiling"], true, false, true],
-	"mess_kit": [["boiling", "frying"], true, false, true],
+	"mess_kit": [["boiling", "frying"], true, false, true], "jet_cup": [["boiling"], true, false, false],
 }
 
 ## What can be in them: what it is called, and what a gallon of it weighs where that is not about the 8.3 lb of water.
@@ -657,7 +677,6 @@ static func of_skin(skin: int) -> String:
 	return SKINS.get(skin, "wares")
 
 
-## Is this one of the things in such a row?
 ## A line about a pot or a pan: "Dutch oven: holds 6 quarts.  For boiling, frying and baking, on a stove, in an oven or over a fire."
 static func about_pot(id: String) -> String:
 	var c: Array = COOKWARE[id]

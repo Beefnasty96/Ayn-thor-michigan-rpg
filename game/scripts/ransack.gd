@@ -39,7 +39,7 @@ const KINDS := {
 	"drinks": ["soda", "g_soda", "g_wine", "g_beer", "g_energy", "wine", "soda_cup", "drink_cooler"],
 	"smokes": ["smokes"],
 	"weed": ["w_flower", "w_edibles", "w_prerolls", "w_vapes", "w_wax", "w_drinks", "bud_jar", "bud_tub", "drying_branch", "weed_plant"],
-	"fuel": ["propane_tank", "gas_can", "firewood", "g_oil", "lantern", "gas_cylinder", "propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "matches", "fire_steel", "camp_stove", "pack_stove"],
+	"fuel": ["propane_tank", "gas_can", "firewood", "g_oil", "lantern", "gas_cylinder", "propane_lantern", "led_lantern", "storm_lantern", "candle_lantern", "headlamp", "angle_light", "glow_stick", "matches", "fire_steel", "coalman_stove", "jet_stove"],
 	"tools": ["g_tools", "g_garden", "hammer", "hatchet", "handsaw", "impact_gun", "socket_set", "tool_case", "power_drill", "jack_stand", "tire", "battery", "muffler", "extension_cord", "rope", "bicycle", "folding_shovel", "folding_saw", "paracord", "tarp"],
 	"gadgets": ["g_gadgets", "g_games", "gp_used", "gp_phones", "laptop", "new_tv", "car_radio", "stereo", "leaf_blower"],
 	"valuables": ["gp_rings", "gp_watches", "gp_coins", "cash_bundle"],

@@ -11,7 +11,7 @@ const FILLED := {
 	"tackle_box": [["fishing_line", 1.0, 2], ["pocket_knife", 0.35, 1]],
 	"day_pack": [["trail_bottle", 0.25, 1], ["energy_bar", 0.3, 3], ["trail_mix", 0.2, 1], ["trail_map", 0.12, 1]],
 	"hiking_pack": [["sleeping_bag", 0.18, 1], ["fd_chili_mac", 0.25, 3], ["headlamp", 0.2, 1], ["trail_bottle", 0.25, 1]],
-	"trekking_pack": [["mummy_bag", 0.35, 1], ["solo_tent", 0.2, 1], ["fd_chili_mac", 0.4, 5], ["pack_stove", 0.3, 1], ["water_filter", 0.3, 1]],
+	"trekking_pack": [["mummy_bag", 0.35, 1], ["solo_tent", 0.2, 1], ["fd_chili_mac", 0.4, 5], ["jet_stove", 0.3, 1], ["butane_can", 0.4, 1], ["water_filter", 0.3, 1]],
 	"alice_pack": [["mre", 0.35, 3], ["poncho_liner", 0.3, 1], ["army_canteen", 0.3, 1], ["field_manual", 0.15, 1]],
 	"molle_ruck": [["mre", 0.4, 4], ["sleep_system", 0.25, 1], ["army_mat", 0.25, 1], ["angle_light", 0.2, 1]],
 	"assault_pack": [["mre", 0.3, 2], ["glow_stick", 0.25, 3], ["army_first_aid", 0.2, 1]],
@@ -23,15 +23,15 @@ const FILLED := {
 const TENT := {"sleeping_bag": 1.0, "mummy_bag": 0.4, "kids_bag": 0.2, "foam_pad": 0.8, "air_mattress": 0.3, "camp_pillow": 0.7, "headlamp": 0.35, "led_lantern": 0.35, "glow_stick": 0.25, "trail_bottle": 0.45,
 	"day_pack": 0.35, "hiking_pack": 0.22, "trekking_pack": 0.08, "first_aid_kit": 0.15, "matches": 0.2, "energy_bar": 0.6, "trail_mix": 0.3, "trail_map": 0.15, "bug_spray": 0.35, "camp_chair": 0.2, "blanket": 0.3,
 	"fanny_pack": 0.1, "whistle": 0.08, "compass": 0.12, "bear_spray": 0.07, "survival_knife": 0.05, "multitool": 0.08, "fishing_rod": 0.12}
-const CAMPER := {"sleeping_bag": 0.35, "camp_chair": 0.3, "propane_lantern": 0.12, "led_lantern": 0.12, "canteen": 0.06, "camp_stove": 0.07, "first_aid_kit": 0.08, "matches": 0.12, "thermos": 0.10, "fishing_rod": 0.10,
+const CAMPER := {"sleeping_bag": 0.35, "camp_chair": 0.3, "propane_lantern": 0.12, "led_lantern": 0.12, "canteen": 0.06, "coalman_stove": 0.07, "first_aid_kit": 0.08, "matches": 0.12, "thermos": 0.10, "fishing_rod": 0.10,
 	"tackle_box": 0.08, "trail_map": 0.12, "storm_lantern": 0.05, "hydration_pack": 0.03, "walkie_talkie": 0.06}
-const COOKING := {"mess_kit": 0.9, "pack_stove": 0.35, "matches": 0.6, "thermos": 0.4, "camp_stove_gas": 0.6, "fd_chili_mac": 0.6, "fd_stew": 0.6, "water_filter": 0.3, "tin_cup": 0.8, "canteen": 0.2}
+const COOKING := {"mess_kit": 0.9, "thermos": 0.4, "fd_chili_mac": 0.6, "fd_stew": 0.6, "water_filter": 0.3, "tin_cup": 0.8, "canteen": 0.2}
 const TOTE := {"sleeping_bag": 0.9, "kids_bag": 0.35, "foam_pad": 0.5, "air_mattress": 0.4, "dome_tent": 0.35, "big_dome": 0.10, "tunnel_tent": 0.08, "frame_tent": 0.08, "propane_lantern": 0.45, "led_lantern": 0.35,
-	"storm_lantern": 0.15, "candle_lantern": 0.10, "camp_stove": 0.30, "mess_kit": 0.5, "canteen": 0.4, "tarp": 0.45, "matches": 0.5, "headlamp": 0.4, "paracord": 0.3, "compass": 0.2, "camp_pillow": 0.4, "bug_spray": 0.5,
+	"storm_lantern": 0.15, "candle_lantern": 0.10, "coalman_stove": 0.30, "mess_kit": 0.5, "canteen": 0.4, "tarp": 0.45, "matches": 0.5, "headlamp": 0.4, "paracord": 0.3, "compass": 0.2, "camp_pillow": 0.4, "bug_spray": 0.5,
 	"thermos": 0.25, "first_aid_kit": 0.2, "camp_stool": 0.2, "folding_saw": 0.1, "glow_stick": 0.4}
 ## In any garage, attic or storage room: somebody there went camping once.
 const HOME := {"sleeping_bag": 0.05, "dome_tent": 0.03, "frame_tent": 0.015, "cabin_tent": 0.012, "tipi_tent": 0.003, "canopy": 0.02, "hunting_blind": 0.012, "tarp": 0.07, "ice_chest": 0.02, "camp_chair": 0.06, "camp_table": 0.02,
-	"camp_cot": 0.015, "propane_lantern": 0.03, "storm_lantern": 0.02, "camp_stove": 0.02, "canteen": 0.02, "thermos": 0.03, "frame_pack": 0.015, "hiking_pack": 0.015, "canoe_pack": 0.006, "day_pack": 0.03, "dry_bag": 0.008,
+	"camp_cot": 0.015, "propane_lantern": 0.03, "storm_lantern": 0.02, "canteen": 0.02, "thermos": 0.03, "frame_pack": 0.015, "hiking_pack": 0.015, "canoe_pack": 0.006, "day_pack": 0.03, "dry_bag": 0.008,
 	"fishing_rod": 0.05, "tackle_box": 0.02, "fishing_vest": 0.01, "hunting_vest": 0.03, "hunting_pack": 0.012, "headlamp": 0.03, "compass": 0.015, "folding_saw": 0.02, "machete": 0.012, "paracord": 0.02,
 	# From somebody's service, or their grandfather's.
 	"army_duffel": 0.020, "wool_blanket": 0.015, "alice_pack": 0.010, "army_canteen": 0.012, "haversack": 0.006, "web_gear": 0.006, "gas_mask_bag": 0.005, "pup_tent": 0.005, "folding_shovel": 0.015, "bayonet": 0.004, "field_manual": 0.006}
@@ -52,7 +52,7 @@ const BUNKER := {"mre": 0.6, "hardtack": 0.3, "wool_blanket": 0.5, "gas_mask_bag
 const POLICE := {"tactical_vest": 0.12, "gear_bag": 0.08, "first_aid_kit": 0.08, "multitool": 0.05, "headlamp": 0.04, "thermos": 0.08, "glow_stick": 0.08, "assault_pack": 0.03}
 const FIRE := {"headlamp": 0.08, "first_aid_kit": 0.12, "gear_bag": 0.08, "thermos": 0.06, "glow_stick": 0.1, "rope": 0.1, "tarp": 0.1, "folding_saw": 0.04}
 const OUTFITTER := {"sleeping_bag": 0.8, "mummy_bag": 0.5, "winter_bag": 0.25, "foam_pad": 0.7, "solo_tent": 0.35, "dome_tent": 0.6, "big_dome": 0.25, "tunnel_tent": 0.2, "tipi_tent": 0.12, "bell_tent": 0.06, "wall_tent": 0.06, "cabin_tent": 0.25,
-	"hunting_blind": 0.25, "canopy": 0.12, "tarp": 0.5, "camp_cot": 0.2, "camp_chair": 0.4, "camp_table": 0.2, "hiking_pack": 0.35, "trekking_pack": 0.2, "hunting_pack": 0.35, "dry_bag": 0.25, "pack_stove": 0.5, "camp_stove": 0.2, "fd_chili_mac": 1, "fd_stew": 1,
+	"hunting_blind": 0.25, "canopy": 0.12, "tarp": 0.5, "camp_cot": 0.2, "camp_chair": 0.4, "camp_table": 0.2, "hiking_pack": 0.35, "trekking_pack": 0.2, "hunting_pack": 0.35, "dry_bag": 0.25, "jet_stove": 0.5, "butane_can": 1, "coalman_stove": 0.2, "camp_stove_gas": 0.6, "fd_chili_mac": 1, "fd_stew": 1,
 	"headlamp": 0.6, "propane_lantern": 0.4, "candle_lantern": 0.3, "water_filter": 0.5, "trail_bottle": 0.6, "machete": 0.3, "tomahawk": 0.15, "hunting_vest": 0.4, "fishing_vest": 0.2, "chest_rig": 0.1, "fishing_rod": 0.4, "signal_mirror": 0.2,
 	"whistle": 0.3, "carabiner": 0.5, "field_manual": 0.15}
 const TRUNK := {"tarp": 0.04, "camp_chair": 0.06, "sleeping_bag": 0.025, "dome_tent": 0.012, "day_pack": 0.04, "ice_chest": 0.03, "first_aid_kit": 0.05, "headlamp": 0.02, "thermos": 0.03, "canopy": 0.006, "fishing_rod": 0.02, "tackle_box": 0.015,

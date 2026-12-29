@@ -21,18 +21,26 @@ const COLORS := {
 static func model(it: Dictionary) -> FurnitureKit.Buf:
 	var m := ItemMaker.new()
 	m.rng.seed = hash([it.id, it.get("v", 0)])
+	if it.has("dish"):
+		m._look_dish(it)
+		m._b = m.main
+		return m._joined()
 	m._l = {"body": Color.WHITE, "front": Color.WHITE, "top": Color.WHITE, "metal": St.NICKEL, "cloth": Color.WHITE, "style": ""}
 	var look: Array = Items.info(it.id).get("look", ["box", 0.20, 0.14, 0.14, "card"])
 	m.call("_look_" + String(look[0]), look, it)
 	m._b = m.main
-	var first := m.main.v.size()
-	m.main.v.append_array(m.fine.v)
-	m.main.n.append_array(m.fine.n)
-	m.main.c.append_array(m.fine.c)
-	m.main.uv.append_array(m.fine.uv)
-	for q in m.fine.idx:
-		m.main.idx.append(q + first)
-	return m.main
+	return m._joined()
+
+
+func _joined() -> FurnitureKit.Buf:
+	var first := main.v.size()
+	main.v.append_array(fine.v)
+	main.n.append_array(fine.n)
+	main.c.append_array(fine.c)
+	main.uv.append_array(fine.uv)
+	for q in fine.idx:
+		main.idx.append(q + first)
+	return main
 
 
 ## One of the colors a look has, on a material.
@@ -384,7 +392,208 @@ func _look_pail(l: Array, _it: Dictionary) -> void:
 
 
 func _look_cook(_l_: Array, it: Dictionary) -> void:
+	lids = Cooking.empty(it)
 	_cookware(it.id, int(it.get("v", 0)))
+	if not lids:
+		_in_the_pot(it)
+
+
+## How wide a pot or a pan is inside at the bottom and at the rim, where that is, and how high food can stand in it. Trays: half their size.
+const ROOMY := {
+	"saucepan": [0.078, 0.080, 0.010, 0.088], "pot": [0.104, 0.105, 0.012, 0.115], "stock_pot": [0.133, 0.135, 0.014, 0.220], "pressure_cooker": [0.113, 0.115, 0.012, 0.150], "dutch_oven": [0.112, 0.127, 0.014, 0.105],
+	"cast_skillet": [0.110, 0.122, 0.010, 0.036], "frying_pan": [0.096, 0.118, 0.008, 0.034], "wok": [0.050, 0.155, 0.010, 0.080], "camp_pot": [0.074, 0.075, 0.010, 0.095], "jet_cup": [0.048, 0.050, 0.030, 0.128],
+}
+const TRAYS := {"griddle": [0.215, 0.110, 0.012], "roasting_pan": [0.190, 0.130, 0.010], "baking_sheet": [0.212, 0.147, 0.006], "baking_dish": [0.163, 0.098, 0.010], "mess_kit": [0.092, 0.070, 0.062]}
+
+
+## Water, and the food in it or on its bottom, each in its color.
+func _in_the_pot(it: Dictionary) -> void:
+	var foods := Cooking.food_in(it)
+	var liquid: Dictionary = Items.liquid(it)
+	var fill := clampf(maxf(Items.weight_of(foods) / Items.cap(it.id), 0.12 if not foods.is_empty() else 0.0) + (float(liquid.oz) / float(ItemKinds.VESSELS[it.id][0]) if ItemKinds.VESSELS.has(it.id) else 0.0), 0.10, 1.0)
+	if TRAYS.has(it.id):
+		var t: Array = TRAYS[it.id]
+		var n := mini(foods.size(), 6)
+		for q in n:
+			var c := Color(Cooking.shown(foods[q]), P)
+			var x: float = lerpf(-t[0], t[0], (q + 0.5) / n)
+			var r: float = minf(t[0] / n, t[1]) * 0.86
+			turned(x, 0.0, [Vector2(r, t[2]), Vector2(r * 0.94, t[2] + 0.012), Vector2(r * 0.55, t[2] + 0.022), Vector2(0, t[2] + 0.025)], 10, c)
+		return
+	if not ROOMY.has(it.id):
+		return                               # a kettle: nobody sees in
+	var o: Array = ROOMY[it.id]
+	var y: float = lerpf(o[2], o[3], fill)
+	var r: float = lerpf(o[0], o[1], fill)
+	var wet := float(liquid.oz) > 0.05
+	var soup := Color(0.34, 0.46, 0.50, K.ENAMEL / 255.0) if foods.is_empty() else Color(Cooking.shown(foods[0]).lerp(Color(0.62, 0.62, 0.52), 0.55), K.ENAMEL / 255.0)
+	turned(0, 0, [Vector2(r, y), Vector2(0, y + (0.0 if wet else 0.004))], 14, soup if wet else Color(Cooking.shown(foods[0]), P))
+	if foods.is_empty():
+		return
+	# Lumps of what is in it.
+	var many := 11
+	for q in many:
+		var a := q * 2.4
+		var d := r * 0.80 * sqrt((q + 0.4) / many)
+		var c := Color(Cooking.shown(foods[q % foods.size()]).lightened([0.0, 0.12, -0.10][q % 3]) if q % 3 != 2 else Cooking.shown(foods[q % foods.size()]).darkened(0.14), P)
+		var big := r * (0.20 + 0.05 * (q % 3))
+		turned(cos(a) * d, sin(a) * d, [Vector2(big, y), Vector2(big * 0.8, y + big * (0.18 if wet else 0.38)), Vector2(0, y + big * (0.24 if wet else 0.52))], 7, c)
+
+
+## Cooked food by itself: on a paper plate.
+func _look_dish(it: Dictionary) -> void:
+	var white := Color(0.93, 0.92, 0.88, K.PAINT / 255.0)
+	turned(0, 0, [Vector2(0.072, 0), Vector2(0.112, 0.013), Vector2(0.114, 0.015), Vector2(0.074, 0.005), Vector2(0, 0.005)], 14, white)
+	var c := Cooking.shown(it)
+	for q in 9:
+		var a := q * 2.4 + rng.randf()
+		var d := 0.056 * sqrt((q + 0.2) / 9.0)
+		var r := 0.019 + 0.004 * (q % 3)
+		turned(cos(a) * d, sin(a) * d, [Vector2(r, 0.005), Vector2(r * 0.85, 0.018 + 0.006 * (q % 2)), Vector2(0, 0.024 + 0.006 * (q % 2))], 8, Color(c.lightened(0.10) if q % 3 == 1 else c.darkened(0.12) if q % 3 == 2 else c, P))
+
+
+# ------------------------------------------------------------------ what cooks: camp stoves, gas, fire
+
+const PROPANE := Color(0.18, 0.36, 0.22, K.ENAMEL / 255.0)
+const BUTANE := Color(0.72, 0.18, 0.12, K.ENAMEL / 255.0)
+
+func _look_gas_bottle(_l_: Array, it: Dictionary) -> void:
+	_gas_of(it.id)
+
+
+## A bottle of cooking gas, its foot at (0, 0, 0).
+func _gas_of(id: String) -> void:
+	var brass := Color(0.72, 0.58, 0.28, K.BRUSHED / 255.0)
+	match id:
+		"camp_stove_gas":
+			turned(0, 0, [Vector2(0.036, 0), Vector2(0.049, 0.006), Vector2(0.050, 0.150), Vector2(0.040, 0.176), Vector2(0.016, 0.186), Vector2(0.016, 0.206), Vector2(0, 0.206)], 14, PROPANE)
+			turned(0, 0, [Vector2(0.0505, 0.040), Vector2(0.0505, 0.105)], 14, Color(0.90, 0.88, 0.80, K.PAINT / 255.0))
+			turned(0, 0, [Vector2(0.0510, 0.062), Vector2(0.0510, 0.084)], 14, Color(0.76, 0.14, 0.09, K.PAINT / 255.0))
+			turned(0, 0, [Vector2(0.012, 0.206), Vector2(0.012, 0.214), Vector2(0, 0.214)], 8, brass)
+		"butane_can":
+			turned(0, 0, [Vector2(0.046, 0), Vector2(0.054, 0.006), Vector2(0.055, 0.050), Vector2(0.048, 0.072), Vector2(0.020, 0.084), Vector2(0.018, 0.090), Vector2(0, 0.090)], 14, BUTANE)
+			turned(0, 0, [Vector2(0.0555, 0.018), Vector2(0.0555, 0.040)], 14, Color(0.92, 0.90, 0.84, K.PAINT / 255.0))
+			turned(0, 0, [Vector2(0.008, 0.090), Vector2(0.008, 0.098), Vector2(0, 0.098)], 8, brass)
+		"propane_tank":
+			var c := Color(0.84, 0.84, 0.81, K.ENAMEL / 255.0)
+			turned(0, 0, [Vector2(0.105, 0), Vector2(0.105, 0.030), Vector2(0.130, 0.045), Vector2(0.154, 0.090), Vector2(0.156, 0.250), Vector2(0.130, 0.315), Vector2(0.060, 0.345), Vector2(0, 0.350)], 16, c)
+			turned(0, 0, [Vector2(0.1575, 0.150), Vector2(0.1575, 0.215)], 16, Color(0.14, 0.28, 0.52, K.PAINT / 255.0))
+			for s: float in [-1.0, 1.0]:                     # the collar with its two grips
+				box(minf(s * 0.092, s * 0.100), maxf(s * 0.092, s * 0.100), 0.320, 0.450, -0.055, 0.055, c.darkened(0.06))
+			box(-0.095, 0.095, 0.425, 0.450, -0.060, -0.050, c.darkened(0.06))
+			rod(Vector3(0, 0.345, 0), Vector3(0, 0.400, 0), 0.016, brass, 8)
+			turned(0, 0, [Vector2(0.030, 0.400), Vector2(0.030, 0.418), Vector2(0, 0.420)], 8, Color(0.10, 0.10, 0.11, K.PLASTIC / 255.0))
+
+
+## The camp stove with two burners: shut a flat green case, set up ("up") with its lid as a wind screen. What gas is on it, too.
+func _look_coalman(_l_: Array, it: Dictionary) -> void:
+	var green := Color(0.13, 0.30, 0.19, K.ENAMEL / 255.0)
+	var steel := Color(0.62, 0.63, 0.64, K.BRUSHED / 255.0)
+	var dark := Color(0.12, 0.12, 0.13, K.STEEL / 255.0)
+	var w := 0.28
+	var d := 0.17
+	if not it.has("up"):
+		soft(-w, w, 0.0, 0.062, -d, d, 0.008, green)
+		soft(-w, w, 0.064, 0.112, -d, d, 0.008, green.darkened(0.08))
+		for x: float in [-0.16, 0.16]:
+			box(x - 0.014, x + 0.014, 0.045, 0.085, d, d + 0.006, steel)
+		bar([Vector3(-0.055, 0.066, d), Vector3(-0.050, 0.066, d + 0.034), Vector3(0.050, 0.066, d + 0.034), Vector3(0.055, 0.066, d)], 0.007, dark, 6)
+		_word("COALMAN", 0, 0.022, 0.024, d + 0.0008, Color(0.90, 0.86, 0.74, K.PAINT / 255.0), 0.30)
+		return
+	box(-w, w, 0.0, 0.085, -d, d, green, SIDES | BOTTOM)
+	flat(-w + 0.004, w - 0.004, -d + 0.004, d - 0.004, 0.070, steel.darkened(0.10))
+	for s: float in [-1.0, 1.0]:
+		flat(minf(s * w, s * (w - 0.006)), maxf(s * w, s * (w - 0.006)), -d, d, 0.085, green)
+		flat(-w, w, minf(s * d, s * (d - 0.006)), maxf(s * d, s * (d - 0.006)), 0.085, green)
+	for x: float in [-0.135, 0.135]:
+		turned(x, 0.02, [Vector2(0.034, 0.070), Vector2(0.034, 0.084), Vector2(0.028, 0.088), Vector2(0, 0.088)], 12, dark)
+		turned(x, 0.02, [Vector2(0.078, 0.0708), Vector2(0.050, 0.0712)], 14, steel.darkened(0.3))
+		turned_out(x, 0.036, d, [Vector2(0.018, 0.0), Vector2(0.016, 0.018), Vector2(0, 0.019)], 10, dark)
+		box(x - 0.002, x + 0.002, 0.036, 0.052, d + 0.018, d + 0.0195, Color(0.86, 0.18, 0.10, K.PLASTIC / 255.0), FRONT)
+	# The grate.
+	for q in 9:
+		var x := lerpf(-w + 0.02, w - 0.02, q / 8.0)
+		rod(Vector3(x, 0.104, -d + 0.02), Vector3(x, 0.104, d - 0.02), 0.0028, steel, 4)
+	for z: float in [-d + 0.02, 0.02, d - 0.02]:
+		rod(Vector3(-w + 0.01, 0.1015, z), Vector3(w - 0.01, 0.1015, z), 0.0032, steel, 4)
+	_word("COALMAN", 0, 0.030, 0.024, d + 0.0008, Color(0.90, 0.86, 0.74, K.PAINT / 255.0), 0.20)
+	# The lid behind it, and the two wings that keep the wind out.
+	inside(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(0, 0.085, -d)), func(): box(-w, w, 0.0, 0.315, -0.012, 0.0, green))
+	for s: float in [-1.0, 1.0]:
+		inside(Transform3D(Basis(Vector3.UP, -s * 0.18), Vector3(s * (w - 0.004), 0.085, -d)), func(): box(minf(0.0, s * 0.004), maxf(0.0, s * 0.004), 0.0, 0.20, 0.0, 0.25, green.lightened(0.08)))
+	var tank: Dictionary = (it.get("heat", {}) as Dictionary).get("tank", {})
+	if not tank.is_empty():
+		rod(Vector3(w, 0.050, 0.09), Vector3(w + 0.075, 0.062, 0.09), 0.007, Color(0.72, 0.58, 0.28, K.BRUSHED / 255.0), 6)
+		if tank.id == "camp_stove_gas":
+			inside(Transform3D(Basis(Vector3.BACK, 1.25), Vector3(w + 0.265, 0.052, 0.09)), func(): _gas_of("camp_stove_gas"))
+
+
+## One burner on three legs, the canister under it.
+func _look_jet(_l_: Array, it: Dictionary) -> void:
+	var dark := Color(0.13, 0.13, 0.14, K.PLASTIC / 255.0)
+	var steel := Color(0.66, 0.67, 0.68, K.BRUSHED / 255.0)
+	var tank: Dictionary = (it.get("heat", {}) as Dictionary).get("tank", {})
+	if it.has("up"):
+		for q in 3:
+			var a := TAU * q / 3.0 + 0.5
+			var o := Vector3(cos(a), 0, sin(a))
+			bar([o * 0.030 + Vector3.UP * 0.108, o * 0.075 + Vector3.UP * 0.090, o * 0.092], 0.004, dark, 5)
+	var low := 0.0 if it.has("up") else -0.098
+	if not tank.is_empty() and it.has("up"):
+		_gas_of("butane_can")
+	turned(0, 0, [Vector2(0.012, 0.098 + low), Vector2(0.024, 0.104 + low), Vector2(0.024, 0.118 + low), Vector2(0.040, 0.130 + low), Vector2(0.046, 0.146 + low), Vector2(0.040, 0.146 + low), Vector2(0.034, 0.136 + low), Vector2(0, 0.136 + low)], 14, steel)
+	turned(0, 0, [Vector2(0.0465, 0.132 + low), Vector2(0.0465, 0.140 + low)], 14, Color(0.90, 0.46, 0.08, K.PLASTIC / 255.0))
+	for q in 3:
+		var a := TAU * q / 3.0
+		var o := Vector3(cos(a), 0, sin(a))
+		bar([o * 0.040 + Vector3.UP * (0.142 + low), o * 0.058 + Vector3.UP * (0.154 + low), o * 0.022 + Vector3.UP * (0.154 + low)], 0.0025, steel, 4)
+	rod(Vector3(0.022, 0.111 + low, 0), Vector3(0.070, 0.111 + low, 0), 0.003, steel, 5)
+	box(0.066, 0.086, 0.104 + low, 0.118 + low, -0.004, 0.004, dark)
+
+
+## A ring of stones with an iron grate over it. The wood in it goes by "heat".
+func _look_campfire(_l_: Array, it: Dictionary) -> void:
+	for q in 11:
+		var a := TAU * q / 11.0
+		var g := 0.42 + 0.05 * (q % 3)
+		inside(Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 0.40, 0, sin(a) * 0.40)), func(): soft(-0.075, 0.075, -0.03, 0.13 + 0.03 * (q % 3), -0.105, 0.105, 0.035, Color(g, g * 0.98, g * 0.94, K.PAINT / 255.0)))
+	turned(0, 0, [Vector2(0.36, 0.012), Vector2(0.18, 0.030), Vector2(0, 0.036)], 12, Color(0.20, 0.19, 0.18, K.PAINT / 255.0))
+	var heat: Dictionary = it.get("heat", {})
+	var burnt: bool = heat.get("burnt", false)
+	var logs := clampi(ceili(float(heat.get("wood", Cooking.WOOD_LASTS)) / Cooking.WOOD_LASTS * 2.0) + 1, 0, 6) if float(heat.get("wood", 1.0)) > 0.0 else 0
+	for q in logs:
+		var a := q * 1.05 + 0.3
+		var o := Vector3(cos(a), 0, sin(a))
+		_split_log(o * -0.24 + Vector3.UP * (0.05 + 0.022 * q), o * 0.20 + Vector3.UP * (0.10 + 0.020 * q), 0.036, burnt)
+	_grate(0.312)
+
+
+func _grate(y: float) -> void:
+	var iron := Color(0.13, 0.13, 0.13, K.STEEL / 255.0)
+	for q in 9:
+		var x := -0.28 + q * 0.07
+		rod(Vector3(x, y - 0.004, -0.19), Vector3(x, y - 0.004, 0.19), 0.004, iron, 4)
+	for z: float in [-0.19, 0.19]:
+		rod(Vector3(-0.30, y - 0.006, z), Vector3(0.30, y - 0.006, z), 0.006, iron, 5)
+	for x: float in [-0.29, 0.29]:
+		for z: float in [-0.19, 0.19]:
+			rod(Vector3(x, 0.0, z), Vector3(x, y - 0.006, z), 0.006, iron, 5)
+
+
+func _split_log(a: Vector3, b: Vector3, r: float, burnt := false) -> void:
+	var bark := Color(0.34, 0.25, 0.17, K.OAK / 255.0) if not burnt else Color(0.07, 0.065, 0.06, K.PAINT / 255.0)
+	rod(a, b, r, bark, 6)
+	for e: Array in [[b, (b - a).normalized()], [a, (a - b).normalized()]]:
+		var q := Quaternion(Vector3.UP, e[1])
+		inside(Transform3D(Basis(q), e[0]), func(): turned(0, 0, [Vector2(r * 0.88, 0.0008), Vector2(0, 0.0008)], 6, Color(0.74, 0.58, 0.38, K.PINE / 255.0) if not burnt else bark.lightened(0.05)))
+
+
+## A bundle of split logs with a string round it.
+func _look_firewood(_l_: Array, _it: Dictionary) -> void:
+	for e: Vector2 in [Vector2(-0.075, 0.040), Vector2(0.0, 0.038), Vector2(0.075, 0.041), Vector2(-0.038, 0.104), Vector2(0.038, 0.103), Vector2(0.0, 0.166)]:
+		_split_log(Vector3(-0.20, e.y, e.x), Vector3(0.20, e.y, e.x), 0.038)
+	for x: float in [-0.10, 0.10]:
+		bar([Vector3(x, 0.0, -0.118), Vector3(x, 0.040, -0.124), Vector3(x, 0.208, -0.018), Vector3(x, 0.208, 0.018), Vector3(x, 0.040, 0.124), Vector3(x, 0.0, 0.118)], 0.003, Color(0.88, 0.80, 0.60, K.CLOTH / 255.0), 4)
 
 
 ## The front of a pack: the name over a picture, or only letters ("!MRE").

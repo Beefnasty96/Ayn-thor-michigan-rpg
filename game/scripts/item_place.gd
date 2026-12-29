@@ -132,7 +132,7 @@ func look() -> void:
 func bags() -> Array:
 	var out := []
 	for e: Array in _found:
-		if Items.cap(e[0].id) > 0.0:
+		if Items.opens(e[0]):
 			out.append(in_bag(stash, e[0]) if e[2] == "" else in_thing(stash, e[1], e[2]))
 	return out
 

@@ -71,8 +71,6 @@ const ALL := {
 	"camp_stool": {"n": "Folding stool", "lb": 3.0, "lay": true, "look": ["gear", "camp_stool"]},
 	"camp_table": {"n": "Folding camp table", "lb": 11.0, "look": ["gear", "camp_table"]},
 	# ---- cooking and water
-	"camp_stove": {"n": "Two-burner camp stove", "lb": 11.0, "look": ["gear", "camp_stove"]},
-	"pack_stove": {"n": "Backpacking stove", "lb": 0.9, "look": ["gear", "pack_stove"]},
 	"ice_chest": {"n": "Cooler", "lb": 9.0, "look": ["gear", "ice_chest"]},
 	"canteen": {"n": "Camping canteen", "lb": 0.8, "look": ["gear", "canteen"]},
 	"army_canteen": {"n": "Army canteen", "lb": 0.9, "look": ["gear", "army_canteen"]},
@@ -90,7 +88,6 @@ const ALL := {
 	"headlamp": {"n": "Headlamp", "lb": 0.2, "look": ["gear", "headlamp"]},
 	"angle_light": {"n": "Army flashlight", "lb": 0.8, "look": ["gear", "angle_light"]},
 	"glow_stick": {"n": "Glow stick", "lb": 0.1, "lay": true, "look": ["gear", "glow_stick"]},
-	"matches": {"n": "Waterproof matches", "lb": 0.1, "look": ["gear", "matches"]},
 	"fire_steel": {"n": "Fire steel", "lb": 0.2, "lay": true, "look": ["gear", "fire_steel"]},
 	# ---- blades and tools
 	"folding_shovel": {"n": "Army folding shovel", "lb": 2.6, "lay": true, "look": ["gear", "folding_shovel"]},
@@ -134,10 +131,9 @@ const SETS := {
 	"tipi_tent": "Set it up", "bell_tent": "Set it up", "wall_tent": "Set it up", "hunting_blind": "Set it up", "canopy": "Set it up", "arctic_tent": "Set it up", "pup_tent": "Set it up", "crew_tent": "Set it up", "tarp": "Set it up", "camo_net": "Set it up",
 	"camp_chair": "Unfold it", "camp_stool": "Unfold it", "camp_table": "Unfold it", "firewood": "Build a campfire",
 }
-const FIRE := "firewood"
+const FIRE := "firewood"            ## becomes a campfire (Hearths.build)
 ## What one sees of a pack from in front. Nobody finds or carries it by itself (WornLooks).
 const STRAPS := {"n": "Straps", "lb": 0.0, "look": ["gear", "pack_straps"]}
-const STRIKERS := ["lighter", "matches", "fire_steel"]        ## one of these lights a fire
 
 ## How well somebody sleeps: [how much of a good night, to what cold it keeps them warm in degrees Fahrenheit (or null)]. A bag and a pad
 ## together do more than one of them (see comfort()).
@@ -156,7 +152,7 @@ const HIDDEN := 7.0                  ## meters: zombies this close wake somebody
 const LIGHTS := {
 	"propane_lantern": [13.0, 2.6, Color(1.0, 0.88, 0.66), 0.20, 0.0], "led_lantern": [11.0, 2.1, Color(0.92, 0.96, 1.0), 0.13, 0.0], "storm_lantern": [8.0, 1.5, Color(1.0, 0.70, 0.36), 0.15, 0.0],
 	"candle_lantern": [5.0, 0.9, Color(1.0, 0.66, 0.32), 0.08, 0.0], "lantern": [11.0, 2.1, Color(1.0, 0.84, 0.58), 0.18, 0.0], "headlamp": [5.0, 1.0, Color(0.92, 0.96, 1.0), 0.05, 0.0],
-	"angle_light": [5.0, 1.0, Color(1.0, 0.93, 0.80), 0.18, 0.0], "glow_stick": [4.5, 0.8, Color(0.35, 1.0, 0.30), 0.04, 28800.0], "firewood": [12.0, 2.6, Color(1.0, 0.56, 0.22), 0.45, 10800.0],
+	"angle_light": [5.0, 1.0, Color(1.0, 0.93, 0.80), 0.18, 0.0], "glow_stick": [4.5, 0.8, Color(0.35, 1.0, 0.30), 0.04, 28800.0],
 }
 const GLOWS := [Color(0.35, 1.0, 0.30), Color(1.0, 0.55, 0.12), Color(0.25, 0.65, 1.0), Color(1.0, 0.22, 0.18)]      ## a glow stick's, by its "v"
 const TORCHES := ["flashlight", "angle_light", "headlamp"]     ## with one of these the button for the flashlight works
@@ -185,21 +181,10 @@ static func packs_into(design: Dictionary) -> String:
 	return design.get("pack", "")
 
 
-## What is needed for it that nobody has, or "".
-static func lacks(id: String, have: Array) -> String:
-	if id == FIRE and not have.any(func(it): return it.id in STRIKERS):
-		return "You need a lighter, matches or a fire steel."
-	return ""
-
-
 ## A packed thing as it stands there: an item like those Stash.take_piece() makes. name_: under which Stash knows it.
 static func set_up(it: Dictionary, name_: String) -> Dictionary:
 	var d := FurnitureCatalog.design(design_of(it.id))
-	var out := {"id": d.id, "f": name_, "inside": 0.0, "made": {"d": d.id, "s": Vector3(d.w[0], d.h[0], d.d[0]), "l": {"title": "", "own": true, "v": int(it.get("v", 0))}, "r": int(it.get("v", 0))}}
-	if it.id == FIRE:
-		out["shines"] = Foods.clock
-		out.made.l["lit"] = true
-	return out
+	return {"id": d.id, "f": name_, "inside": 0.0, "made": {"d": d.id, "s": Vector3(d.w[0], d.h[0], d.d[0]), "l": {"title": "", "own": true, "v": int(it.get("v", 0))}, "r": int(it.get("v", 0))}}
 
 
 ## ... and packed again.
@@ -237,16 +222,14 @@ static func tent(design: Dictionary) -> bool:
 # ------------------------------------------------------------------ light
 
 static func lights(id: String) -> bool:
-	return LIGHTS.has(id) and id != FIRE
+	return LIGHTS.has(id)
 
 
-## Which light a thing or a piece of furniture gives now: [how far, how strong, color, how high] or [].
+## Which light a thing gives now: [how far, how strong, color, how high] or [].
 static func light(it: Dictionary) -> Array:
 	if not it.has("shines"):
 		return []
 	var id := String(it.id)
-	if it.has("made"):
-		id = packs_into(FurnitureCatalog.design(it.made.d))
 	if not LIGHTS.has(id) or burnt(it):
 		return []
 	var l: Array = (LIGHTS[id] as Array).slice(0, 4)
@@ -255,10 +238,9 @@ static func light(it: Dictionary) -> Array:
 	return l
 
 
-## Is it used up? A glow stick lasts eight hours, a campfire three.
+## Is it used up? A glow stick lasts eight hours.
 static func burnt(it: Dictionary) -> bool:
-	var id := FIRE if it.has("made") and packs_into(FurnitureCatalog.design(it.made.d)) == FIRE else String(it.id)
-	return it.has("shines") and LIGHTS.has(id) and float(LIGHTS[id][4]) > 0.0 and Foods.clock - float(it.shines) > float(LIGHTS[id][4])
+	return it.has("shines") and LIGHTS.has(it.id) and float(LIGHTS[it.id][4]) > 0.0 and Foods.clock - float(it.shines) > float(LIGHTS[it.id][4])
 
 
 ## On or off. Says why not, or "".
@@ -299,14 +281,13 @@ static func about(it: Dictionary) -> String:
 	if ItemKinds.PACKS.has(id) or WAIST.has(id) or (CHEST.has(id) and Items.cap(id) > 0.0):
 		var less := float(ItemKinds.PACKS.get(id, WAIST.get(id, CHEST.get(id, 0.0))))
 		out.append("Worn, what is in it weighs %d %% less" % roundi(less * 100.0))
-	if LIGHTS.has(id) and float(LIGHTS[id][4]) > 0.0 and id != FIRE:
+	if LIGHTS.has(id) and float(LIGHTS[id][4]) > 0.0:
 		out.append("Glows for 8 hours")
 	return "" if out.is_empty() else ".  ".join(out) + "."
 
 
 const PADDED := {"folding_shovel": "Digs like the big one, from the belt or a pocket", "machete": "Opens cans, too", "combat_knife": "Opens cans, too", "bayonet": "Opens cans, too", "survival_knife": "Opens cans, too",
-	"multitool": "Opens cans, too", "headlamp": "Works like the flashlight", "angle_light": "Works like the flashlight", "matches": "Lights a campfire", "fire_steel": "Lights a campfire", "lighter": "Lights a campfire",
-	"firewood": "Makes a campfire that burns for 3 hours"}
+	"multitool": "Opens cans, too", "headlamp": "Works like the flashlight", "angle_light": "Works like the flashlight", "fire_steel": "Lights a campfire"}
 
 
 ## The word for what the button does with it in the lists, or "". id: also of a piece of furniture.

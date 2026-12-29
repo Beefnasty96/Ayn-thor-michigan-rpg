@@ -50,6 +50,8 @@ var worn_looks: WornLooks            ## ... and what of it is seen on their back
 var kept: ThingsKept                 ## things on the disk
 var placer: Placer                   ## puts things down
 var car_menu: CarMenu
+var hearths: Hearths                 ## stoves, fires and generators
+var cook_menu: CookMenu
 var car_hud: CarHud
 var _env: Environment
 var performance := PerformanceSettings.new()
@@ -176,6 +178,10 @@ func _ready() -> void:
 	add_child(stash)
 	stash.setup(streamer, cars, carry)
 	searcher.use_stash(stash)
+	hearths = Hearths.new()
+	hearths.name = "Hearths"
+	add_child(hearths)
+	hearths.setup(self, stash)
 	placer = Placer.new()
 	placer.name = "Placer"
 	add_child(placer)
@@ -208,6 +214,10 @@ func _ready() -> void:
 	add_child(car_menu)
 	car_menu.setup(player, streamer, bullets, searcher, cars, carry)
 	car_menu.pumps = GasPumps.new(streamer)
+	cook_menu = CookMenu.new()
+	cook_menu.name = "CookMenu"
+	add_child(cook_menu)
+	cook_menu.setup(self)
 	car_hud = CarHud.new()
 	car_hud.name = "CarHud"
 	add_child(car_hud)
@@ -239,7 +249,7 @@ func _ready() -> void:
 	travel.setup(player, DESTINATIONS.map(func(d): return d[0]), func(): return streamer.to_world(player.global_position))
 	travel.town_picked.connect(fast_travel)
 	travel.picked.connect(go_to_address)
-	wardrobe.rivals.append_array([travel, car_menu, placer])
+	wardrobe.rivals.append_array([travel, car_menu, cook_menu, placer])
 
 	survivor = Survivor.new()            # after the other menus: its own hears of the buttons first
 	survivor.name = "Survivor"
@@ -247,7 +257,7 @@ func _ready() -> void:
 	# Automated checks of other things aren't hurt, tired or taught by anything, and nothing of them stays on the disk.
 	var playing := _shot.keys().all(func(k): return k in ["data", "at", "radius", "far", "alt"])
 	performance.changed.connect(func(_id): _apply_performance())
-	survivor.setup(self, playing or _shot.has("health") or _shot.has("food") or _shot.has("zombies"), playing)
+	survivor.setup(self, playing or _shot.has("health") or _shot.has("food") or _shot.has("cook") or _shot.has("zombies"), playing)
 	crowd.live = playing or _shot.has("zombies") or _shot.has("ransack")
 	kept = ThingsKept.new()
 	kept.name = "ThingsKept"
@@ -278,7 +288,7 @@ func _ready() -> void:
 		player.set_physics_process(false)
 		set_physics_process(false)
 		_take_screenshots.call_deferred(_shot.shots)
-	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("gear"):
+	elif _shot.has("path") and not _shot.has("enter") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("fences") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("trees") and not _shot.has("trim") and not _shot.has("yards") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("cook") and not _shot.has("gear"):
 		player.set_flying(true)
 		player.set_process(false)
 		player.set_physics_process(false)
@@ -335,6 +345,11 @@ func _ready() -> void:
 		var item_test := ItemTest.new()
 		add_child(item_test)
 		item_test.run.call_deferred(self, _shot)
+
+	elif _shot.has("cook"):
+		var cook_test := CookTest.new()
+		add_child(cook_test)
+		cook_test.run.call_deferred(self, _shot)
 
 	elif _shot.has("food"):
 		var food_test := FoodTest.new()
@@ -924,7 +939,7 @@ func _apply_performance() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("gear")):
+	if player == null or (_shot.has("path") and not _shot.has("ride") and not _shot.has("cast") and not _shot.has("clothes") and not _shot.has("gun") and not _shot.has("axe") and not _shot.has("entry") and not _shot.has("dig") and not _shot.has("roof") and not _shot.has("address") and not _shot.has("sewer") and not _shot.has("treehouse") and not _shot.has("campground") and not _shot.has("horde") and not _shot.has("mall") and not _shot.has("fire") and not _shot.has("base") and not _shot.has("capitol") and not _shot.has("stadium") and not _shot.has("boats") and not _shot.has("cars") and not _shot.has("health") and not _shot.has("perf") and not _shot.has("farm") and not _shot.has("wildlife") and not _shot.has("items") and not _shot.has("move") and not _shot.has("zombies") and not _shot.has("ransack") and not _shot.has("food") and not _shot.has("cook") and not _shot.has("gear")):
 		return
 	if player.vehicle != null:
 		_keep_vehicle_in_michigan(player.vehicle)
@@ -990,7 +1005,7 @@ func _update_ride_hud() -> void:
 			"RT gas   LT brake / reverse   A handbrake   R3 view   X get off" if pad
 			else "W gas   S brake / reverse   Space handbrake   V view   E get off")
 		return
-	if player.health.dead or placer.is_open() or survivor.sleeper.on:
+	if player.health.dead or placer.is_open() or survivor.sleeper.on or cook_menu.is_open():
 		prompt.text = ""
 		return
 	prompt.text = hatches.prompt(pad) if not survivor.screen.is_open() else ""
