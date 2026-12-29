@@ -311,6 +311,7 @@ static func build(t: Dictionary, lod: int, assets: Dictionary) -> Dictionary:
 		out["boats"] = BoatSpots.plan(t, occ, plans, out.ride, yards.runs, out.get("trunks", {}))
 		out["cars"] = cars.park(out, yards.runs, lots)
 		Stadium.add_insides(t, plans)
+		out["people"] = PeopleData.plan(t, out.ride, occ, plans)
 	out["ground"] = ImageTexture.create_from_image(GroundPaint.picture(t.layers, t.m))
 	return out
 
