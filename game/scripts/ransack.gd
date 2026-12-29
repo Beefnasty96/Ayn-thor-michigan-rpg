@@ -45,7 +45,7 @@ const KINDS := {
 	"clothes": ["hung_clothes", "folded", "g_shoes", "g_sports", "pd_uniforms", "hung_shirt", "folded_clothes", "coat", "shirt", "fire_coat", "fire_boots", "fire_helmet", "dress_shoes", "sports_shoes", "handbag",
 		"comforter", "gear_bag"],
 	"house": ["g_pets", "g_clean", "g_paper", "g_shampoo", "g_kitchen", "camping", "saucepan", "cast_skillet", "frying_pan", "dutch_oven", "kettle", "g_paint", "w_gear", "w_feed", "wares", "carton", "towels", "pot", "paper_cups", "soil_bag"],
-	"leisure": ["g_toys", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "plush_toy", "guitar", "jersey"],
+	"leisure": ["g_toys", "g_makeup", "cards", "books", "paperbacks", "cases", "magazines", "picture_books", "comic", "book", "paperback", "magazine", "picture_book", "plush_toy", "guitar", "jersey"],
 }
 
 static var all_sealed := false       ## for tests: every gun store was locked up

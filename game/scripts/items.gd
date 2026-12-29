@@ -2,7 +2,7 @@ class_name Items
 extends RefCounted
 ## Things to carry. An item is a dictionary:
 ##   {"id": ..., "class": which cars it fits (CarCatalog.STANDARD ...), "q": how well it is made (CarState.CHEAP ...), "cond": 0 to 100, "n": how many, "car": what a key opens,
-##    "title": a name of its own, "of": the furniture it was made with, "v": which of several looks (ItemLooks),
+##    "title": a name of its own, "book": what somebody can read in it (Books), "of": the furniture it was made with, "v": which of several looks (ItemLooks),
 ##    "holds": the things in it, if it is a box or a bag (ItemKinds.HOLDS), "liq" and "oz": what liquid is in it and how many fluid
 ##    ounces, if it is a bottle, a jug or a cup (ItemKinds.VESSELS; without them it is as it was found),
 ##    "done", "cooked", "dish", "burnt" and "hot": how far it is cooked (Cooking), "full": how full a bottle of cooking gas is, "heat": what is on a
@@ -119,6 +119,8 @@ static func weight_of(list: Array) -> float:
 static func title(it: Dictionary) -> String:
 	var what := info(it.id)
 	var n: String = what.n
+	if Books.is_a(it):
+		return Books.title(it)
 	if it.has("made"):
 		return FurnitureCatalog.title(FurnitureCatalog.design(it.id), it.made.l) + (", no mattress" if it.made.l.has("bare") else "")
 	if what.get("piece", false) and it.has("of"):
@@ -163,6 +165,8 @@ static func note(it: Dictionary) -> String:
 
 
 static func _note(it: Dictionary) -> String:
+	if Books.is_a(it):
+		return Books.note(it)
 	if Cooking.is_pot(it.id):
 		return Cooking.says(it)
 	if Cooking.is_fuel(it.id):

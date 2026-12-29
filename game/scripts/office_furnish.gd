@@ -106,6 +106,7 @@ static func _assign_firm(rooms: Array, key: int) -> void:
 			"gp_sales", "gp_hall", "gp_smith", "gp_armory", "gp_ammo", "gp_range", "gp_class", "gp_bench", "gp_pledges", "gp_odd", "gp_loans", "gp_crew", "gp_office", "gp_restroom":
 				e["use"] = e.room.role           # see GunPawnFurnish
 			"am_back", "am_cooler", "am_crew", "am_office", "am_restroom": e["use"] = e.room.role     # see AllMartFurnish
+			"library": e["use"] = "lb_hall"      # see LibraryFurnish
 			"reception": e["use"] = "reception"
 			"foyer": e["use"] = "entry"
 			"closet": e["use"] = St.pick(r, ["janitor", "coats", "storage", "janitor"])

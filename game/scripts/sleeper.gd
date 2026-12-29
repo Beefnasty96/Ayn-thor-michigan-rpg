@@ -144,6 +144,7 @@ func _process(delta: float) -> void:
 		var some := minf(left, STEP)
 		player.health.pass_time(some)
 		survivor.feed(some, Nourishment.SLEEP)
+		player.mood.sleep(some)
 		survivor.lived += some
 		left -= some
 	if player.health.dead:

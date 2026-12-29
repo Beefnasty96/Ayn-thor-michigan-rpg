@@ -1,0 +1,42 @@
+# Magazines. The same as in books.txt.
+@magazine
+Deer & Beer Monthly: The Rut Issue|Big Buck Press|nature|17|22|84|deer|Fourteen pages on scent. You can smell it from here.
+Deer & Beer Monthly: Blinds of the Stars|Big Buck Press|nature|18|21|80|cabin|One of them has a chandelier.
+Pontoon Life: The Slow Issue|Lakeside Media|nature|21|16|72|ship|Nobody in it is going anywhere, and they are all so happy.
+Better Barns & Bunkers|Homestead Group|reference|15|18|96|house|"We painted the blast door teal, and it changed everything."
+Better Barns & Bunkers: Holiday|Homestead Group|reference|20|19|102|tree|A wreath for every hatch.
+Muscle Truck: 900 Horses|Gearhead Press|reference|16|25|88|truck|It gets four miles to the gallon, and it is proud of it.
+Muscle Truck: Mud Special|Gearhead Press|reference|18|26|90|truck|The pages are brown. It may be the printing.
+Rust: The Magazine of Michigan Cars|Gearhead Press|reference|19|22|76|car|This month's centerfold is a rocker panel.
+People You Forgot|Celebrity House|gossip|14|24|64|star|Where are they now? Well.
+Celebrity Divorce Weekly|Celebrity House|gossip|12|27|60|heart|She got the house. He got the llama.
+Celebrity Divorce Weekly: They're Back Together|Celebrity House|gossip|15|28|60|heart|Just in time for next week's issue.
+The National Perspirer: Elvis Is a Fish|Tabloid Press|gossip|26|33|40|fish|"He bit my worm and hummed," says a man from Ludington.
+The National Perspirer: Bat Baby Runs for Senate|Tabloid Press|gossip|28|34|40|eye|He is ahead in three counties.
+The National Perspirer: Moon Is Hollow, Rents Rising|Tabloid Press|gossip|27|32|40|moon|A one-bedroom crater now costs $2,300.
+The National Perspirer: Dead Man Walks Into Work|Tabloid Press|gossip|9|31|40|zombie|The last issue they printed. Nobody believed this one either.
+Modern Taxidermist|Fitch Publishing|reference|3|15|56|deer|The eyes are the hardest part. The eyes are always the hardest part.
+Cat Fancier Than You|Pawprint Media|nature|25|17|70|cat|Every cat in it is looking down on you.
+Dog Aficionado: Good Boys of the Year|Pawprint Media|nature|29|21|82|dog|There was a fifty-way tie.
+Ice Fishing Digest|Lakeside Media|nature|13|9|68|fish|A man sits on a bucket. Turn the page. A man sits on a bucket.
+Crochet Crisis|Homestead Group|reference|17|14|62|mitten|What to do when Grandma runs out of yarn, and when she does not.
+Euchre Player Quarterly|Card Table Co.|reference|14|20|48|crown|Twelve pages of letters from people who are still angry about one hand.
+Popular Mechanisms|Gadget House|reference|13|23|94|robot|"Flying cars: next year for sure."
+Popular Mechanisms: Build Your Own Submarine|Gadget House|reference|17|27|96|ship|There is a correction in the next issue. It is short, and it is addressed to the widows.
+Guns & Buns|Range & Bakery Press|reference|23|26|78|bread|Half of it is ballistics, half of it is brioche.
+Fortune 499|Commerce Press|business|-3|5|110|money|They missed the list by one place, and they are not over it.
+Actuary Today|Commerce Press|business|-6|-4|88|chart|"How likely is it?" Not very. It is that way for 88 pages.
+Concrete International Digest|Commerce Press|business|-7|-6|74|house|The swimsuit issue is a swimming pool.
+Teen Scream: Which Zombie Are You?|Celebrity House|gossip|20|29|58|zombie|Mostly C's: you are the one in the food court.
+Boy Bands of Bay City|Celebrity House|gossip|24|28|54|heart|There is a poster in the middle. Somebody has kissed it.
+Wrestling Fury: Cage of Pain|Ringside Media|sports|22|32|66|fist|The Plumber against Doctor Suplex. The loser has to move to Ohio.
+Wrestling Fury: The Plumber Speaks|Ringside Media|sports|23|31|66|fist|"I will unclog him."
+Hockey Dirt|Ringside Media|sports|19|28|72|snow|Forty pages of fights and one goal.
+Bowling Quarterly|Ringside Media|sports|16|13|52|ball|"Lane 7 is haunted," and other league news.
+Football Heartbreak: The Lions Annual|Ringside Media|sports|-9|26|98|dog|Next year. It is always next year.
+Gravely Ill: Health Tips|Wellness Group|reference|-5|11|60|bone|You did not have any of these before you began to read.
+Mindful Lakes|Wellness Group|selfhelp|25|13|70|wave|Pictures of water and a lot of white space. Your shoulders come down.
+Weather Almanac: It Will Snow|Farmland Press|reference|12|12|128|snow|Right on every page since 1911.
+Cheese Lover's Companion|Homestead Group|cookbook|26|18|64|cheese|The gatefold is a wheel of cheddar. Nobody has ever been so hungry.
+UFOs over Dexter|Swamp Gas Press|nature|21|34|58|planet|The Air Force says it was swamp gas. The swamp denies it.
+Lawn: The Magazine|Homestead Group|nature|8|2|92|tree|Green. Green. A sprinkler. Green.

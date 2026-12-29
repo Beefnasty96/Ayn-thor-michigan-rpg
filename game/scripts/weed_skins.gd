@@ -199,7 +199,16 @@ const GP_CAMS := 193
 const GP_PAWN_TILL := 194
 const GP_GLOW_ICE := 195
 const GP_GLOW_VIOLET := 196
-const COUNT := 197
+const BOOKS_0 := 197
+const BOOKS_1 := 198
+const BOOKS_2 := 199
+const BOOKS_3 := 200
+const BOOKS_4 := 201
+const BOOKS_5 := 202
+const BOOKS_6 := 203
+const BOOKS_7 := 204
+const BOOKS_8 := 205
+const COUNT := 206
 
 
 ## A colour that shows this print. An alpha of 1 stands for this sheet; the furniture's own layers

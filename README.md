@@ -97,6 +97,7 @@ included (arm64, landscape, immersive). Copy the APK to the Thor and install it.
 | ... the next container of the side you are on (furniture, boxes and bags around you; your own bags) | LT | C |
 | ... put the picked thing on your back or your belt, or take it off | R3 | F |
 | ... with food picked: open the can / eat or drink a portion / stop | R3 / R3 / B | F / F / Esc |
+| ... with a book, magazine or comic picked: read it / put it away | R3 / B | F / Esc |
 | Cook on the stove or fire you look at, light a bundle of firewood, use a generator | B | R |
 | While putting something down: put it there / turn it / keep it | A or RT / L1 and R1 / B or X | click / Q and Tab / Esc |
 | The inventory: what you carry, and everything around you with every container within reach | Y (or START, then R1) | I |
@@ -1133,6 +1134,28 @@ hand and taken off again. In a kitchen everything goes five times faster than in
 
 Automated checks (`cook_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--cook=rules` or `--cook=1`.
 Pictures: `--cook=sheet` or `--cook=views [--only=kitchen|camp]` with `--shot=out.png`, without `--headless`.
+
+## Boredom, sadness and things to read
+
+Survivors get bored and sad, and reading, cooking and a few other things help.
+
+* **Boredom** (`mood.gd`) grows from doing nothing: a little bored after 20 minutes, bored to tears after an hour and a half. On the move, in a vehicle or at
+  the stove it takes three times as long. The bored learn up to 30 % less from what they do.
+* **Sadness** comes more slowly, up to three times faster to those who are bored, hungry or badly hurt; wounds add to it at once. From "Sad" on
+  it slows the hands (bandaging, reloading, digging, eating), later the arms get weaker and breath comes back more slowly. It never kills.
+* Both have a sign at the top right and a bar on the page Health. Everybody new starts fresh.
+* **What helps:** reading; cooking a dish (another one does more than the same again); hot meals and sweets; a fight, against boredom; a night's sleep, a little.
+* **463 titles** (`tools/books/*.txt`): 125 hardcovers, 123 paperbacks, 36 picture books, 40 magazines and 139 issues of 32 comic series, each with a cover and
+  a line about it, and numbers of its own. The lists show them: "Boredom -35, sadness -18". Some are dull, and tearjerkers make you sadder.
+* **Reading** (`book_reader.gd`). R3 (F) on a book in the lists. The world goes on, and who is hurt drops the book. A comic takes a minute and a half, a novel
+  five to ten minutes. The effect comes page by page, and the page is remembered. A second time gives 40 %, after that 15 %.
+* **Where** (`book_loot.gd`): every row of books and magazines in homes, offices, schools and stores, nightstands, children's rooms (comics and picture books),
+  school lockers, basement boxes (now and then a whole comic collection), bunkers and cars. Homes have favorite genres, kitchens have cookbooks,
+  lawyers law books. Public libraries (`library_furnish.gd`) have real shelves now.
+* **A new title** is one line in `tools/books/`. Then run `python3 tools/make_books.py` and `python3 tools/make_weed_textures.py` (the small covers that lie about in the world).
+
+Automated checks (`mood_test.gd`), with `godot --headless --fixed-fps 60 --path game -- --radius=0 --far=0` and `--mood=rules`, `--mood=1` or `--mood=library --at=-85.609019,44.758476`.
+Pictures: `--mood=sheet`, `--mood=views` or `--mood=library` with `--shot=out.png`, without `--headless`.
 
 ## Moving furniture, and a truck as a base
 

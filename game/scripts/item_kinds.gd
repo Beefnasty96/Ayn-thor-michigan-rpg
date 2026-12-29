@@ -30,7 +30,7 @@ const ALL := {
 	"hunting_rifle": {"n": "Hunting rifle", "lb": 7.5, "lay": true}, "tactical_rifle": {"n": "Black rifle", "lb": 7.0, "lay": true},
 	# In rows on shelves.
 	"book": {"n": "Book", "lb": 1.3, "shelf": "books", "look": ["book", 0.15, 0.035, 0.22, "book"]}, "paperback": {"n": "Paperback", "lb": 0.5, "shelf": "paperbacks", "look": ["book", 0.11, 0.025, 0.17, "bright"]}, "movie": {"n": "Movie", "lb": 0.3, "shelf": "cases", "look": ["box", 0.135, 0.016, 0.19, "bright"]},
-	"binder": {"n": "Binder", "lb": 2.0, "shelf": "binders", "look": ["book", 0.26, 0.06, 0.29, "dark"]}, "folder": {"n": "File folder", "lb": 0.4, "shelf": "folders", "look": ["book", 0.24, 0.012, 0.30, "card"]}, "magazine": {"n": "Magazine", "lb": 0.3, "shelf": "magazines", "look": ["book", 0.21, 0.006, 0.28, "bright"]},
+	"binder": {"n": "Binder", "lb": 2.0, "shelf": "binders", "look": ["book", 0.26, 0.06, 0.29, "dark"]}, "folder": {"n": "File folder", "lb": 0.4, "shelf": "folders", "look": ["book", 0.24, 0.012, 0.30, "card"]}, "magazine": {"n": "Magazine", "lb": 0.3, "shelf": "magazines", "look": ["book", 0.21, 0.006, 0.28, "bright"]}, "comic": {"n": "Comic", "lb": 0.2, "shelf": "magazines", "look": ["book", 0.168, 0.004, 0.258, "bright"]},
 	"towel": {"n": "Towel", "lb": 0.8, "shelf": "folded", "look": ["folded", 0.28, 0.045, 0.22, "cloth"]}, "blanket": {"n": "Blanket", "lb": 3.0, "shelf": "folded", "look": ["folded", 0.42, 0.12, 0.32, "cloth"]}, "sweater": {"n": "Sweater", "lb": 1.2, "shelf": "folded", "look": ["folded", 0.30, 0.06, 0.26, "cloth"]},
 	"canned_soup": {"n": "Canned soup", "lb": 1.0, "shelf": "pantry", "look": ["tin", 0.034, 0.10, 0, Color(0.66, 0.13, 0.10), Color(0.82, 0.46, 0.18), "bowl"]}, "canned_beans": {"n": "Canned beans", "lb": 1.1, "shelf": "pantry", "look": ["tin", 0.037, 0.11, 0, Color(0.42, 0.24, 0.12), Color(0.60, 0.28, 0.12), "dots"]}, "canned_corn": {"n": "Canned corn", "lb": 1.0, "shelf": "pantry", "look": ["tin", 0.037, 0.11, 0, Color(0.16, 0.42, 0.20), Color(0.94, 0.78, 0.24), "dots"]},
 	"cereal": {"n": "Box of cereal", "lb": 1.2, "shelf": "pantry", "look": ["box", 0.19, 0.28, 0.06, "bright"]}, "pasta": {"n": "Box of pasta", "lb": 1.0, "shelf": "pantry", "look": ["box", 0.09, 0.27, 0.035, "blue"]}, "jar_sauce": {"n": "Jar of sauce", "lb": 1.8, "shelf": "pantry", "look": ["jar", 0.042, 0.17, 0, "veg"]},
@@ -460,7 +460,7 @@ const GOODS := {
 		["can_evaporated_milk", 0.2], ["can_gravy", 0.2],
 		["cereal", 1.2], ["pasta", 1.2], ["jar_sauce", 1.0], ["rice", 0.6], ["flour", 0.5], ["crackers", 0.8]],
 	"folded": [0.10, ["towel", 2.0], ["blanket", 0.7], ["sweater", 1.5]], "binders": [0.065, ["binder", 1.0]], "folders": [0.03, ["folder", 1.0]],
-	"magazines": [0.07, ["magazine", 1.0]], "snacks": [0.07, ["chips", 2.0], ["candy_bar", 2.0], ["cookies", 1.0]], "soda": [0.07, ["soda_can", 2.0], ["soda_bottle", 1.0]],
+	"magazines": [0.07, ["magazine", 1.0], ["comic", 0.7]], "snacks": [0.07, ["chips", 2.0], ["candy_bar", 2.0], ["cookies", 1.0]], "soda": [0.07, ["soda_can", 2.0], ["soda_bottle", 1.0]],
 	# In shops.
 	"g_cereal": [0.11, ["cereal", 2.0], ["crackers", 1.0], ["cookies", 1.0], ["oatmeal", 1.0]],
 	"g_cans": [0.08, ["canned_soup", 1.5], ["canned_beans", 1.5], ["canned_corn", 1.5], ["canned_tuna", 1.2], ["canned_fruit", 1.0],

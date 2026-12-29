@@ -25,6 +25,10 @@ static func model(it: Dictionary) -> FurnitureKit.Buf:
 		m._look_dish(it)
 		m._b = m.main
 		return m._joined()
+	if Books.is_a(it):
+		m._read(Books.id_of(it))
+		m._b = m.main
+		return m._joined()
 	m._l = {"body": Color.WHITE, "front": Color.WHITE, "top": Color.WHITE, "metal": St.NICKEL, "cloth": Color.WHITE, "style": ""}
 	var look: Array = Items.info(it.id).get("look", ["box", 0.20, 0.14, 0.14, "card"])
 	m.call("_look_" + String(look[0]), look, it)
@@ -78,6 +82,27 @@ func _look_book(l: Array, _it: Dictionary) -> void:
 	box(-w, -w + 0.003, 0, l[2], -d, d, c)
 	box(-w + 0.003, w - 0.004, t, l[2] - t, -d + 0.004, d - 0.004, Color(0.88, 0.85, 0.76, K.PAPER_EDGES / 255.0), SIDES)
 	flat(-w * 0.5, w * 0.6, -d * 0.6, -d * 0.2, l[2] + 0.0006, Color(c.lightened(0.55), c.a))
+
+
+## Something to read lies there with its cover up (the small covers on the sheet of WeedSkins).
+func _read(id: String) -> void:
+	var k: Array = Books.KINDS[Books.get_book(id).f]
+	var w: float = k[2] * 0.5
+	var d: float = k[3] * 0.5
+	var h := Books.thick(id)
+	var c := Color(Books.binding(id), K.PAINT / 255.0)
+	var t := 0.003 if k[0] == "Hardcover" or k[0] == "Picture book" else 0.0008
+	box(-w, w, 0, t, -d, d, c)
+	box(-w, w, h - t, h, -d, d, c, SIDES)
+	box(-w, -w + 0.003, t, h - t, -d, d, c, LEFT | FRONT)
+	box(-w + 0.003, w - 0.003, t, h - t, -d + 0.003, d - 0.003, Color(0.88, 0.85, 0.76, K.PAPER_EDGES / 255.0), SIDES)
+	var at := Books.small(id)
+	var r: Rect2 = at[1]
+	var s := shift
+	shift = Vector2.ZERO
+	quad(Vector3(-w, h, -d), Vector3(w, h, -d), Vector3(w, h, d), Vector3(-w, h, d), Vector3.UP, WeedSkins.of(at[0]),
+		Vector2(r.position.x, 1.0 - r.position.y), Vector2(r.end.x, 1.0 - r.position.y), Vector2(r.end.x, 1.0 - r.end.y), Vector2(r.position.x, 1.0 - r.end.y))
+	shift = s
 
 
 func _look_can(l: Array, _it: Dictionary) -> void:

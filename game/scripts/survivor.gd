@@ -17,6 +17,10 @@ const KILL := 3.0                    ## ... and more for one that ends it or tak
 const SHOT := 2.7                    ## for a hit with a gun, up to level 5, then 1
 const SHOT_KILL := 2.0
 
+const THRILL := 20.0                 ## seconds in which nobody is bored after a blow or a shot that hit
+const EXCITES := [1.0, 3.0]          ## boredom less for a hit, and for one that ends it
+const DEPRESSES := 0.08              ## sadness for each point of damage a wound does, at most 4
+
 const STAINS := {"scratch": 0.022, "cut": 0.040, "deep": 0.055, "bite": 0.055, "bullet": 0.055, "glass": 0.045, "burn": 0.050}       ## meters, on the skin and clothes
 
 signal began                         ## a new survivor
@@ -29,6 +33,7 @@ var screen: CharacterScreen
 var end: DeathScreen
 var sleeper: Sleeper
 var eater: Eater
+var reader: BookReader
 var lived := 0.0                     ## seconds
 var kills := 0
 var live := true                     ## things hurt and teach (not in tests of other things)
@@ -39,6 +44,7 @@ var _since := 0.0
 var _worked := 0.0                   ## what they did since the last beat, times seconds: see Nourishment.STAND
 var _weighed := ""                   ## what was last said about their weight
 var _turned := {}                    ## what the dead one wore and where, if the illness was in them
+var _thrill := 0.0
 var _was_third := false
 var _marked: Character               ## the body whose wounds are drawn as they are now
 var _rng := RandomNumberGenerator.new()
@@ -56,6 +62,8 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 		player.stamina.endless = true
 		player.skills.still = true
 		player.food.endless = true
+		player.mood.endless = true
+	Books.mind = player.mood
 	grabs = ZombieGrabs.new()
 	grabs.name = "Grabs"
 	add_child(grabs)
@@ -86,6 +94,12 @@ func setup(main_: Node, live_: bool, keeps_: bool) -> void:
 	add_child(eater)
 	eater.setup(self)
 	main.carry.eater = eater
+	reader = BookReader.new()
+	reader.name = "Reader"
+	add_child(reader)
+	reader.setup(self)
+	main.carry.reader = reader
+	player.health.hurt_now.connect(func(_part: String, _kind: String, much: float): player.mood.cheer(0.0, -minf(much * DEPRESSES, 4.0)))
 	player.landed.connect(_on_landed)
 	player.health.died.connect(_on_died)
 	player.skills.rose.connect(func(id: String, level: int):
@@ -120,6 +134,7 @@ func _process(delta: float) -> void:
 	_since += _beat
 	player.health.pass_time(_beat)
 	feed(_beat, _worked / _beat)
+	_feel(_beat)
 	_beat = 0.0
 	_worked = 0.0
 	_weigh()
@@ -128,6 +143,23 @@ func _process(delta: float) -> void:
 		_mark()
 	if keeps and _since > KEEP_EVERY:
 		save()
+
+
+## Boredom and sadness.
+func _feel(seconds: float) -> void:
+	var mood := player.mood
+	_thrill = maxf(_thrill - seconds, 0.0)
+	mood.worse = 1.0 + (0.5 if player.food.step() >= 2 else 0.0) + (0.5 if player.health.health() < 60.0 else 0.0)
+	var moves := Vector2(player.velocity.x, player.velocity.z).length() > 0.3 and player.process_mode != Node.PROCESS_MODE_DISABLED
+	if player.vehicle != null:
+		moves = player.vehicle.linear_velocity.length() > 1.0
+	mood.pass_time(seconds, Mood.BUSY if reader.is_open() or _thrill > 0.0 else Mood.ACTIVE if moves or main.cook_menu.is_open() else Mood.IDLE)
+	player.skills.keen = mood.keen()
+
+
+func _excite(killed: bool) -> void:
+	_thrill = THRILL
+	player.mood.cheer(EXCITES[int(killed)], 0.0)
 
 
 func _weigh() -> void:
@@ -272,6 +304,7 @@ func _on_blow(r: Dictionary) -> void:
 	if r.has("wall") or r.get("corpse", false) or not live:
 		return
 	player.skills.gain(r.get("skill", ""), HIT + (KILL if r.killed or r.severed != "" else 0.0))
+	_excite(r.killed)
 	if r.killed:
 		kills += 1
 
@@ -280,6 +313,7 @@ func _on_shot(r: Dictionary) -> void:
 	if r.get("corpse", false) or not live:
 		return
 	player.skills.gain("aiming", (SHOT if player.skills.level("aiming") < 5 else 1.0) + (SHOT_KILL if r.killed else 0.0))
+	_excite(r.killed)
 	if r.killed:
 		kills += 1
 
@@ -332,6 +366,8 @@ func start_over() -> void:
 	player.stamina.left = 100.0
 	player.stamina.winded = false
 	player.food.begin()
+	player.mood.begin()
+	_thrill = 0.0
 	_weighed = ""
 	lived = 0.0
 	sleeper.awake = Sleeper.RESTED * 3600.0
@@ -382,7 +418,7 @@ func save() -> void:
 	var f := FileAccess.open(file, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"version": 1, "lived": lived, "kills": kills, "breath": player.stamina.left, "awake": sleeper.awake,
-			"skills": player.skills.save(), "health": player.health.save(), "food": player.food.save()}))
+			"skills": player.skills.save(), "health": player.health.save(), "food": player.food.save(), "mood": player.mood.save()}))
 
 
 func restore() -> void:
@@ -398,6 +434,8 @@ func restore() -> void:
 	player.health.restore(was.health)
 	if was.get("food") is Dictionary:
 		player.food.restore(was.food)
+	if was.get("mood") is Dictionary:
+		player.mood.restore(was.mood)
 	player.health.skill = player.skills.level("first_aid")
 	player.stamina.left = clampf(float(was.get("breath", 100.0)), 0.0, 100.0)
 

@@ -646,10 +646,12 @@ func _events(h: Dictionary, pot: Dictionary, list: Array) -> void:
 				tell(h, "Ready: " + n)
 				if _near(h):
 					player.skills.gain("cooking", 10.0)
+					player.mood.cooked(n)
 			"burnt":
 				tell(h, "It burnt: " + n, HEARD, true)
 				if _near(h):
 					player.skills.gain("cooking", 2.0)
+					player.mood.burnt()
 			"boils":
 				tell(h, "The water boils")
 			"dry":

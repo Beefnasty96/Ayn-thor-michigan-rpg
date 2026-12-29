@@ -28,6 +28,7 @@ const LIST := {
 }
 
 var still := false                   ## nothing is learned (other automated tests)
+var keen := 1.0                      ## factor for all that is learned: the bored learn less (Mood)
 var points := {}                     ## skill -> all the points it ever got, those of the start level included
 
 
@@ -78,7 +79,7 @@ func gain(id: String, much: float) -> void:
 	if still or not LIST.has(id) or much <= 0.0:
 		return
 	var was := level(id)
-	points[id] = minf(points[id] + much, sum_to(id, HIGHEST))
+	points[id] = minf(points[id] + much * keen, sum_to(id, HIGHEST))
 	var now := level(id)
 	if now > was:
 		rose.emit(id, now)

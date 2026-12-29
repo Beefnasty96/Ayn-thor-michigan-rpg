@@ -1,0 +1,253 @@
+# What there is to read: books. tools/make_books.py makes game/data/books.json and the covers from this.
+# title|author|genre|joy|fun|pages|motif|what it is about
+# joy: how much sadness it takes away (below 0: it makes you sadder), fun: how much boredom it takes away, both of 100.
+@book
+The Lighthouse Keeper's Third Wife|Marguerite Dunnaway|romance|16|30|342|lighthouse|He never explains what happened to the first two. She finds out in chapter nineteen, and marries him anyway.
+Forty Winters on Drummond Island|Orville Pask|memoir|12|22|288|snow|A man, a wood stove, and forty years of opinions about his neighbors.
+Superior Never Gives Up|Eleanor Voss|sad|-6|34|410|ship|Twenty-nine men, one ship, one November. You know how it ends. You will cry all the same.
+The Governor's Mustache|Teddy Blankenship|comedy|24|32|266|man|A fake mustache wins an election by eleven points. Then it falls off on live television.
+A Brief History of Gravel|Dr. Winston Pebblesworth|history|2|4|612|mountain|Volume one of six. Gravel does not get going until volume three.
+The Casserole Murders|Agnes Crumb|thriller|14|38|304|pan|Somebody at the church potluck is a killer, and everybody brought tuna noodle.
+Second Casserole|Agnes Crumb|thriller|14|37|318|pan|Detective Doris Pickett is back, and this time it is green beans.
+The Last Casserole|Agnes Crumb|thriller|10|40|366|skull|Doris Pickett must taste them all. The end of the series, and nearly of Doris.
+Moby Duck|Hermann Mallard|comedy|22|30|598|duck|Call me Quackmael. A captain loses his leg to a duck and will not let it go.
+Pride and Precipitation|Jane Austere|romance|20|31|356|umbrella|It rains through the whole courtship. Nobody owns an umbrella until the last page.
+War and Peas|Leo Tallstory|classic|4|14|1224|flower|Five noble families fight over one vegetable garden. There is a chart of everybody's names. You will need it.
+Crime and Punctuation|F. M. Dustyshelfsky|classic|-4|16|545|skull|A student misuses a semicolon and is slowly destroyed by guilt.
+The Great Gatsbee|F. Scott Fitzhoney|classic|3|24|192|crown|A rich and mysterious bee throws parties for a flower he once knew.
+Wuthering Bites|Emily Bronchitis|classic|-5|22|338|cabin|Two people on a windy hill ruin everything for two generations.
+A Tale of Two Cedars|Charles Dickery|classic|5|18|402|tree|It was the best of trees, it was the worst of trees.
+Frankenstove|Mary Smelley|classic|8|26|280|fire|A man builds a stove out of dead stoves. It only wants to be warm.
+Dracula Goes to Escanaba|Bram Stoker-Olson|comedy|25|34|240|moon|The count buys a cabin where the winter night lasts sixteen hours. The locals just think he is from Wisconsin.
+The Odd I See|Homer Simmons|classic|7|25|480|ship|It takes a man twenty years to get home from the store. He has a story for every one of them.
+Little Wimmin|Louisa Mae Allsort|classic|9|20|450|house|Four sisters, one piano, a great many scarves. Keep a handkerchief ready for chapter forty.
+The Old Man and the Lake|Ernest Hummingway|classic|-3|17|128|fish|A man catches a fish. The fish is very large. The sentences are not.
+Of Mice and Mittens|John Steinback|sad|-12|24|112|mitten|Two friends dream of a farm with rabbits. Do not get attached to anybody.
+The Catcher in the Rye Bread|J. D. Salamander|classic|-2|19|230|bread|A teenager calls everyone a phony, then gets a job at a deli.
+Great Expectorations|Charles Dickery|classic|1|12|544|hat|An orphan comes into money. Everyone has a cough.
+The Snows of Keweenaw|Anneli Rautio|history|8|18|322|snow|Three hundred inches fell that winter. This book has something to say about each of them.
+Copper Kings|Bartholomew Finch|history|3|20|466|crown|Who dug it, who sold it, who got rich, and why those were three different people.
+Pasties: A Love Story|Elma Trevarrow|cookbook|18|18|204|bread|Forty recipes and one bitter chapter about ketchup.
+The Fudge Barons|Lydia Vandersloot|history|12|27|298|money|Four families, one island, no cars, and all that sugar.
+When the Mackinac Bridge Swayed|Hollis Breck|history|4|23|256|ship|The men who built it, the wind that tried to stop them, and the sandwich that was dropped from the south tower.
+Toledo: We Were Right|Stevens T. Grudge|history|14|22|330|gun|A calm and fair account of the war with Ohio, by a man who has never been calm or fair about Ohio.
+The Year the Lake Came In|Ruth Hallmark|sad|-8|25|302|wave|A family watches its cottage go over the bluff, one room at a time.
+Letters Never Mailed|Constance Beale|sad|-10|21|188|heart|Found in a desk drawer in Petoskey. Nobody ever found out who he was.
+What the Snow Kept|Ingrid Solberg|sad|-14|26|276|snow|A lost sled dog, a long winter, an empty bowl. It does not end the way you want.
+Goodbye, Buick City|Lamar Tolliver|sad|-7|24|312|car|Three generations worked on the same line. The last of them turned off the lights.
+The Empty Porch|Hazel Monk|sad|-9|18|220|house|Every evening she sets out two glasses of lemonade.
+My Friend Gus Was a Goose|Walter Tibbets|memoir|26|30|196|goose|He followed me to school, to work and to my wedding. He bit the minister.
+The Unlikely Beekeeper|Joan Applegarth|memoir|20|24|244|flower|A divorced accountant orders ten thousand bees by accident and finds that she needed them.
+Every Dog I Ever Loved|Burt Halvorsen|memoir|8|26|262|dog|Eleven dogs, eleven chapters. All of them were good.
+I Drove the Zamboni|Skip Lafontaine|memoir|23|29|208|snow|Thirty-one seasons, two divorces, one moose on the ice.
+Nurse on the Night Shift|Patricia Odom|memoir|10|28|280|moon|Things people have swallowed, and what they said about it.
+The Man Who Ate the Coney|George Pappas|memoir|22|24|176|burger|Two brothers open two hot dog stands side by side and never speak again.
+Laughing at Funerals|Dot Kowalczyk|comedy|28|33|214|flower|Nine funerals, nine disasters. Uncle Stan's is the one with the trampoline.
+Grandpa Fixed It|Merle Oosterhouse|comedy|27|28|190|wrench|A family remembers a man through everything he repaired, and through the fires.
+The Accidental Mayor|Phil Dempsey|comedy|24|32|288|hat|He was only looking for the restroom at town hall.
+How to Fold a Fitted Sheet|Bernice Lund|comedy|25|22|160|ghost|Two hundred ways it does not work. The last page is blank.
+Mostly About Ducks|Cornelius Webb|comedy|26|26|232|duck|He says it is a book about his marriage. It is mostly about ducks.
+Zero Stars: My Life in Restaurants|Chaz Pellegrino|comedy|21|31|254|pan|A food critic with no sense of smell tells everything.
+The Twelve Toasters of Christmas|Holly Baumgartner|comedy|29|27|184|fire|One wedding, one registry, one typing mistake.
+The Ice Between Us|Sierra Lakewood|romance|19|31|326|heart|She drives the snowplow. He keeps parking in the street.
+A Duke in Kalamazoo|Lady Philippa Thorne|romance|21|33|348|crown|He came for the celery. He stayed for the celery farmer's daughter.
+Love in the Time of Construction|Dana Ruiz|romance|22|28|294|heart|They meet in the closed lane of I-94. Orange barrels come between them for six years.
+The Cherry Farmer's Secret|Rosalind Pierce|romance|18|30|310|cherry|His barn is always locked, his hands are always red. It is only cherries. Mostly.
+Tides of Desire (There Are No Tides on This Lake)|Vivica St. Clair|romance|23|29|362|wave|A marine biologist tries to correct a very handsome fisherman.
+Kiss Me at the Weigh Station|Tammy Jo Crane|romance|24|32|270|truck|Eighteen wheels, two hearts, forty tons over the limit.
+Winter Wedding at Boyne|Claudette Frost|romance|20|27|288|snow|The bride is snowed in with the wrong brother.
+The Quiet Kind of Murder|Stellan Krieg|thriller|2|42|396|knife|The librarian did not say shh. That was the first clue.
+Eleven Minutes to Lansing|Rex Hardcastle|thriller|6|46|432|bomb|There is a bomb on the train, and Lansing hardly has any trains.
+The Man in the Deer Blind|Curtis Vance|thriller|-2|44|378|deer|He has been sitting there since October. It is April.
+Cold Storage|Nadia Brandt|thriller|-3|43|354|key|Unit 119 has not been opened since 1987. The rent has always been paid.
+Dead in the Water Park|Trisha Poole|thriller|9|40|290|wave|It happened in the lazy river, and nobody was in a hurry to notice.
+The Senator's Snowmobile|Brock Steelman|thriller|8|41|412|snow|Stolen in Gaylord. Found on the moon of Jupiter, New York. Nothing is as it seems.
+Seven Knives, One Butter|Agatha Crisply|thriller|13|39|268|knife|A dinner party of eight. The host counts the silver, then the guests.
+The Whistleblower Wore Wool|Desmond Carey|thriller|5|38|402|eye|A sweater factory, a dead accountant, and a very long loose thread.
+Nobody Leaves Zilwaukee|Hank Dragan|thriller|4|43|336|car|The bridge is closed. It has always been closed.
+The Thing Under Torch Lake|Silas Mortimer|horror|-8|45|420|tentacle|The water is so clear that you can see all the way down. That is the problem.
+Paulding|Wren Castellane|horror|-7|43|312|ghost|There is a light at the end of the road. Every year it is a little closer.
+The Basement Has a Basement|Theodore Grimm|horror|-6|44|298|key|They found the second stairway on moving day. They found the third one that night.
+Rows|Abel Crane|horror|-10|42|260|corn|Something in the corn has learned to count the children.
+What Grandmother Buried|Lenore Ashby|horror|-9|40|284|bone|The rose garden was never about the roses.
+The Doll Hospital|Penelope Vane|horror|-11|41|246|eye|Bring in your broken dolls. They remember who broke them.
+Teeth of the Dunes|Garrick Hollow|horror|-7|42|350|tooth|The sand moves four feet a year. This year it is moving faster, and uphill.
+Colony on Europa|Isaac Asterisk|scifi|10|38|388|planet|Six hundred people, eleven miles of ice, and one of them did not come from Earth.
+The Robot Who Loved Polka|Vernon Quill|scifi|27|35|272|robot|Built for war, sold at a yard sale, happiest with an accordion.
+Tomorrow's Yesterday Today|K. T. Lark|scifi|9|36|444|star|A time traveler is late for everything.
+The Moon Is a Rental|Bob Hineline|scifi|18|37|316|moon|The landlord wants it back, in the condition in which we got it.
+We Regret to Inform You, Earthling|Zadie Orr|scifi|23|39|302|planet|The galaxy turned down our application. The second letter is worse.
+Neon Rust|William Gibbous|scifi|-2|40|334|city|Detroit, 2089. The cars drive the people now.
+Seeds of a Dead Star|Octavia Bell|scifi|6|34|512|star|A ship of farmers flies for nine hundred years. The corn starts to have ideas.
+The Dragon of Sleeping Bear|Tamsin Oakheart|fantasy|16|39|524|dragon|It was never a bear.
+The Goblin Accountant|Percival Wick|fantasy|26|36|288|money|Somebody has to keep track of all that treasure, and he has found a mistake.
+Sword of the Seventh Son's Cousin|R. R. R. Tolliver|fantasy|13|41|896|sword|Book one of eleven. The author stopped after four. There is a map.
+The Wizard's Apprentice's Assistant's Intern|Maeve Thistle|fantasy|28|37|310|hat|No pay, no wand, no dental plan. Saves the world anyway.
+Crown of Antlers|Elowen Marsh|fantasy|11|40|618|deer|The deer choose a new king every hundred years. This time they chose the plumber.
+A Witch in Grand Marais|Sabine Holloway|fantasy|22|33|264|cat|She only wants to run a bakery. The villagers only want one small curse.
+Rye Whiskey, Rye Bread|Cole McGraw|western|10|33|238|bread|A gunslinger retires and opens a bakery across from the man who shot him.
+The Good, the Bad and the Upper|Dusty Rhodes|western|15|36|276|hat|Three men, one treasure, and not one of them brought a warm coat.
+Six Bullets for Saginaw|Cole McGraw|western|7|38|254|gun|The lumber camp had a sheriff. Then it had five others.
+Birds of My Driveway|Lorraine Finkel|nature|15|10|176|bird|With drawings. There were eleven kinds. One was a bag.
+Trees and How They Feel About It|Silvan Birch|nature|17|15|248|tree|A forester listens to maples for thirty years. They have complaints.
+The Secret Life of Moss|Dr. Fern Underhill|nature|11|7|302|mountain|It is slow. So is the moss.
+A Year in the Marsh|Theodora Reed|nature|21|16|224|duck|Fifty-two short walks to one small pond. You will want to go outside.
+Wolves of Isle Royale|Anders Kvale|nature|9|25|336|dog|Fifty years of wolves and moose, and of the people who counted them.
+Stars Over the Straits|Dr. Mira Castellanos|nature|23|21|210|star|What to look for on a clear night, and why it makes your troubles small.
+The Joy of Lard|Beulah Hostetler|cookbook|16|12|288|pan|Two hundred recipes. All of them are gravy in the end.
+101 Things to Do with Venison|Chuck Bremer|cookbook|13|17|210|deer|Number 101 is "give it to a neighbor".
+Jell-Oh No|Marlene Pickford|cookbook|27|24|144|flask|The most terrible salads of 1962, photographed in full color.
+Baking Through the End of the World|Opal Nyquist|cookbook|24|19|232|bread|Bread without power, cake without eggs, hope without reason. She was right about all of it.
+Soup for the Very Sad|Mabel Ostrander|cookbook|30|16|156|pan|Sixty soups, each with a kind word on the facing page.
+You Are Enough (Expanded Edition)|Dr. Skylar Bright|selfhelp|19|9|284|sun|The first edition was not enough.
+Stop Apologizing, Sorry|Gwen Meeker|selfhelp|22|14|198|hand|Forty exercises for people who thank vending machines.
+The Seven Habits of Highly Effective Bears|Stephen R. Grizzly|selfhelp|25|20|206|bear|Habit one: sleep for five months.
+Yell at the Lake|Coach Ron Dubicki|selfhelp|26|17|142|wave|Walk to the water. Yell. Feel better. There are pictures.
+Declutter Your Bunker|Marie Condense|selfhelp|20|16|188|key|Hold each can in your hands. Does it spark joy?
+Synergy: A Memoir|Brad Thornbury III|business|-4|3|256|chart|He moved the needle. He circled back. He never says what the company made.
+Who Moved My Snow Tires?|Spencer Jonsson|business|7|8|96|car|A story about change for people who do not like it.
+Think and Grow Squash|Napoleon Mound|business|15|13|244|corn|Get rich slowly, one gourd at a time.
+Quarterly Results of the Auto Industry, 1974 to 1979|Commerce Press|business|-10|-8|844|chart|It gets worse every quarter. So does the writing.
+Michigan Zoning Law, Annotated|Harold P. Dryden|law|-8|-9|1340|gavel|The footnotes have footnotes. You can feel the afternoon getting longer.
+Easements and You|Prudence Fairweather|law|-3|-5|418|gavel|There is a joke on page 211. It is about easements.
+Objection! My Forty Years of Shouting|Judge Clyde Marrow|law|17|28|272|gavel|He was wrong in eleven courts and loud in all of them.
+Tax Code of 1986, with Commentary|Internal Press|law|-12|-12|2104|money|You read a page. You look up. It is dark outside.
+Introduction to Drywall|Vern Stuckey|reference|1|3|320|house|Everything there is to know about drywall, and then two hundred more pages.
+The Complete Book of Knots|Capt. Elias Thorne|reference|9|19|224|key|Your shoelaces will never be the same.
+Webber's Dictionary, College Edition|H. L. Webber|reference|0|5|1680|book|The plot is thin, but it does explain every word.
+Encyclopedia of Things, Vol. 7: Gno to Hum|Brittle & Sons|reference|8|21|640|planet|Goats, golf, gravity, gravy, ham. The best volume by far.
+Advanced Concrete|Prof. Dieter Stein|reference|-5|-6|588|house|For readers who found concrete too easy.
+Fix Your Own Dang Truck|Earl Mattson|reference|14|23|312|wrench|Every chapter begins with "First of all, do not panic".
+Poems for a Broken Furnace|Isolde Kerr|poetry|13|11|88|fire|Short, cold, and strangely comforting.
+Lake Effect|Theodore Ruskin|poetry|18|13|104|snow|Snow falls through every line. You feel quieter afterwards.
+Ode to a Carburetor|Mitch Dombrowski|poetry|22|18|72|car|Love poems. To a carburetor. They are really quite good.
+The Long Gray|Sylvia Pratt|poetry|-13|10|96|umbrella|November, in forty-one parts.
+The Big Book of Michigan Jokes|Gordie Laughlin|comedy|30|29|248|mitten|Nine hundred jokes. Seven hundred of them are about Ohio.
+Dogs in Hats|Fenton Studio|comedy|30|20|120|dog|It is photographs of dogs in hats. That is all it is. It is perfect.
+Polish Weddings of Hamtramck|Wanda Zielinski|history|25|23|230|heart|Nine days, four hundred guests, one accordion that would not stop.
+Shipwrecks for Beginners|Capt. Amos Drury|history|3|29|286|ship|A hundred ways to lose a boat, sorted by how embarrassing they are.
+The Kellogg Brothers Hated Each Other|Miriam Post|history|15|32|340|bread|A true story of corn, lawsuits and enemas.
+@paperback
+Murder on the Badger Express|Agnes Crumb|thriller|12|37|256|ship|A car ferry, a locked cabin, and four hours to Wisconsin.
+Death by Fudge|Lorna Sweet|thriller|15|35|240|skull|He was found in the marble slab room. He was delicious to nobody.
+The Euchre Killer|Donnie Voight|thriller|11|39|272|crown|He always leaves the jack of spades, and he always goes alone.
+Snowblind|Rex Hardcastle|thriller|3|42|318|snow|Eight strangers in a rest stop. Nine sets of footprints.
+Hardcastle's Revenge|Rex Hardcastle|thriller|10|43|344|gun|They took his boat. They should not have taken his boat.
+Hardcastle's Second Revenge|Rex Hardcastle|thriller|11|41|352|gun|They took his other boat.
+Hardcastle Retires|Rex Hardcastle|thriller|16|40|330|fish|It lasts nine pages.
+The Body in the Bait Freezer|Kit Marlow|thriller|9|38|248|fish|Under the nightcrawlers, behind the minnows.
+Blood on the Blueberries|Agnes Crumb|thriller|12|36|262|cherry|South Haven, August. Everyone's hands are stained.
+The Neighbor Who Waved Too Much|Paula Strand|thriller|1|41|298|hand|He waves in the morning. He waves at night. He waves when nobody is there.
+Trust Fund, Cement Shoes|Vinnie Scarpelli|thriller|13|37|284|money|A rich kid joins the mob for the internship.
+Dial M for Mackinac|Alfred Hitchpost|thriller|10|38|230|phone|There is one telephone on the island, and it is ringing.
+Red Light on Eight Mile|Marcus Delray|thriller|-1|42|310|car|A cop, a preacher and a pawn ticket. Two of them are lying.
+The Pharmacist|Colin Harrow|thriller|-4|40|322|flask|He never makes mistakes. That is what is so frightening.
+Fishtown Confidential|Kit Marlow|thriller|12|36|244|fish|The smoked whitefish had a tail. So did the detective.
+Wife Number Five|Corinne Steele|thriller|5|43|306|knife|Four accidents. She has brought her own ladder.
+The Howling at Hell, Michigan|Damon Crypt|horror|4|40|238|moon|The town sells T-shirts. After dark it collects them again.
+Night of the Lampreys|Chet Gorman|horror|6|42|222|fish|They came up the river. They came up the drain.
+They Came from the Septic Tank|Chet Gorman|horror|17|39|208|tentacle|Terrible in every way. You cannot put it down.
+Attack of the Giant Potholes|Chet Gorman|horror|21|38|214|car|Every spring they grow. This spring they are hungry.
+Clownwater|Stefan Kling|horror|-9|44|1088|eye|Something with a red nose lives in the storm drain. It is a thousand pages long, and so are its arms.
+Pet Cemetery Ridge|Stefan Kling|horror|-12|43|396|cat|Sometimes they come back. They still want to be fed at five.
+The Mist Over Alpena|Stefan Kling|horror|-6|42|280|ghost|The grocery store is safe, as long as nobody opens the door for the carts.
+The Hook, the Bridge, the Boyfriend|Tracy Dunn|horror|5|38|196|hand|Teenagers park where they were told not to park.
+Skin Walkers of the Pinery|Joss Redfern|horror|-8|41|290|tree|Never answer if something in the woods calls you by your middle name.
+Who Is Scratching?|Damon Crypt|horror|-5|40|216|door|It is not the cat. The cat is scratching on this side.
+Zombie Summer|Dale Hodge|horror|-7|35|264|zombie|It said "the most unrealistic book of the year" on the cover. That has not aged well.
+How I Would Survive the Zombies|Kyle P. from Livonia|comedy|22|33|188|zombie|He would not have. His plan was the mall.
+Forbidden Snowplow|Sierra Lakewood|romance|20|30|254|truck|His blade was down. So was her guard.
+The Viking of Holland, Michigan|Vivica St. Clair|romance|22|31|288|sword|He came for the plunder. He stayed for the tulips.
+Passion on Pontoon Six|Tawny Rivers|romance|24|29|232|ship|A slow boat, a warm cooler, a man named Dirk.
+Her Amish Millionaire|Rebekah Stoltz|romance|19|27|246|hat|He made it all in chairs.
+The Sheriff Wore Flannel|Tammy Jo Crane|romance|21|30|262|star|He was married to the job. The job was asking for a divorce.
+Hockey Hearts|Brittany Snow|romance|22|32|278|heart|He lost four teeth and one heart in the same game.
+Hockey Hearts 2: Overtime|Brittany Snow|romance|20|31|284|heart|He found two of the teeth.
+Seduced by the Septic Man|Tawny Rivers|romance|27|34|226|heart|Somebody has to love him. Somebody does.
+Love, Lies and Lawn Ornaments|Dana Ruiz|romance|23|28|252|bird|Fifty pink flamingos appear in her yard overnight.
+A Cowboy for Kalkaska|Loretta Mae Hill|romance|21|29|240|hat|There has never been a cowboy in Kalkaska. She ordered one.
+The Billionaire's Bait Shop|Vivica St. Clair|romance|25|31|256|money|He bought it to tear it down. Then he met the worms, and her.
+Goodnight, Sweet Trucker|Tammy Jo Crane|romance|8|30|268|truck|Bring tissues for the last forty miles.
+Doctor Handsome|Celeste Amour|romance|22|28|224|heart|He is a doctor. He is handsome. He has amnesia twice.
+The Stars My Parking Space|Alf Bestman|scifi|19|36|262|rocket|A man fights a corporation, an empire and a meter maid.
+Blaster Joe and the Moon Pirates|Buck Studebaker|scifi|21|40|184|rocket|"Eat plasma, moon scum!" It is that kind of book.
+Blaster Joe and the Ice Queen of Pluto|Buck Studebaker|scifi|20|39|190|crown|She froze his ship. She could not freeze his chin.
+Blaster Joe Pays His Taxes|Buck Studebaker|scifi|28|38|176|money|The empire could not stop him. Form 1040 nearly does.
+Do Robots Dream of Electric Deer?|Phil K. Dickson|scifi|2|37|242|robot|A hunter retires robots for a living, and is not so sure about himself.
+The War of the Whirlpools|H. G. Wellington|scifi|7|36|228|robot|The Martians land in Benton Harbor and begin to do the laundry.
+2001: A Space Oddity Shop|Arthur C. Clerk|scifi|14|33|250|planet|The monolith is $14.99, and no refunds.
+Ender's Lame|Orson Scott Carp|scifi|9|34|322|star|A gifted boy saves mankind and is not even invited to the party.
+Dune Buggy|Frank Herbal|scifi|13|38|602|car|He who controls the dunes at Silver Lake controls the universe.
+Brave New Warehouse|Aldous Hubley|scifi|-5|30|288|house|Everyone is happy, everything is delivered, nobody remembers the ocean.
+1994|George Orwheel|scifi|-6|32|298|eye|Big Brother is watching. He wants to know if you are going to finish that.
+Fahrenheit 32|Ray Bradberry|scifi|6|31|176|snow|The firemen freeze the books. It works a lot better.
+Invasion of the Potty Snatchers|Jack Finnegan|scifi|24|35|202|door|One by one, the outhouses of Ogemaw County disappear.
+The Hitchhiker's Guide to Interstate 75|Douglas Addams|scifi|29|39|224|hand|Do not panic. Do not exit at Bay City. Always know where your towel is.
+The Lost Kingdom of Troll Bridge|Tamsin Oakheart|fantasy|17|37|346|key|Pay the toll or answer the riddle. The troll takes exact change only.
+The Fellowship of the Onion Ring|J. R. R. Tolkeen|fantasy|25|39|432|ghost|One ring to rule them all, and in the basket bind them.
+The Two Trowels|J. R. R. Tolkeen|fantasy|23|38|416|house|The fellowship is broken. So is the patio.
+Return of the Kling|J. R. R. Tolkeen|fantasy|26|40|448|crown|It ends six times.
+Elf Quit|Orla Finnabair|fantasy|24|34|278|tree|He leaves the workshop, the north and his mother. He takes the hammer.
+A Game of Thorns|Jorge R. Marlin|fantasy|-3|44|807|sword|Everyone you like will die, some of them at weddings.
+A Clash of Kinks|Jorge R. Marlin|fantasy|-2|42|969|crown|Five kings, one garden hose.
+Harriet Plotter and the Chamber of Commerce|J. K. Rolling|fantasy|25|40|352|hat|A girl wizard goes up against the small business association of Frankenmuth.
+Harriet Plotter and the Prisoner of Alcona|J. K. Rolling|fantasy|22|41|388|key|He was locked up for a crime he did not enjoy.
+The Unicorn Mechanic|Maeve Thistle|fantasy|28|35|256|wrench|"Well, there's your problem," she said, and pulled out the horn.
+Barbarian at the Bake Sale|Thokk Ironloaf|fantasy|29|36|204|bread|He has crushed his enemies. Now he must make two dozen lemon bars.
+Gunsmoke over Gladwin|Cole McGraw|western|9|35|212|gun|The stranger drank his milk and set down the glass. Nobody laughed.
+Ride Hard, Sit Soft|Cole McGraw|western|20|34|198|hat|A cowboy, a long trail, and a very bad saddle.
+The Undertaker of Pickle Creek|Zeke Tanner|western|6|36|226|skull|Business was slow. He fixed that.
+Tombstone, but Funny|Zeke Tanner|western|26|37|218|hat|The gunfight is at noon. Nobody can agree on whose noon.
+The Widow Rides at Dawn|Loretta Mae Hill|western|12|37|242|moon|They burned her ranch. They left her the horse.
+101 Bathroom Jokes|Phil Stahl|comedy|28|30|128|door|The pages are strangely wrinkled.
+1,001 Puns You'll Regret|Gordie Laughlin|comedy|27|28|192|duck|Your friends will leave you. That may be sad, but it will be quiet.
+Truly Terrible Pick-Up Lines|Chad Broman|comedy|26|27|112|heart|"Are you a zombie? Because you are eating my heart."
+Dad's Big Book of Dad|Doug Fathering|comedy|30|26|160|wrench|"I'm not asleep, I'm resting my eyes," and four hundred more.
+I Married a Yooper|Trudy Lahti|comedy|27|32|206|deer|He proposed in a sauna. Then he rolled her in the snow.
+The Worst Camping Trip Ever|Skip Lafontaine|comedy|28|35|198|bear|It rained. The bear was dry, because the bear had the tent.
+Diary of a Mall Santa|Ned Frostick|comedy|25|33|186|hat|December 3: bitten. December 4: bitten again, same kid.
+Confessions of a Drive-Thru|Tiffany M.|comedy|24|34|180|burger|"Sir, this is a McFatface."
+Is Your Cat Plotting Against You?|Dr. Felix Tabby|comedy|29|30|144|cat|A quiz. The answer is yes.
+The Man Who Mistook His Wife for a Coat Rack|Oliver Sachs-Fifth|comedy|21|29|216|hat|She has not forgiven him, and she kept the hat.
+Office Pranks That Got Me Fired|Todd Ruckert|comedy|28|31|154|phone|Chapter one: the stapler. Chapter nine: the lawsuit.
+My Mother-in-Law, the Sasquatch|Burl Hickey|comedy|26|32|190|bear|She is eight feet tall and does not care for his career.
+A Man Called Oof|Fredrik Backache|comedy|19|27|294|man|A grump, his neighbors, and his lower back.
+Where the Cedars End|Dolores Finch|sad|-9|25|310|tree|Two sisters scatter ashes across four counties and stop speaking in the third.
+The Last Letter from Leland|Annika Dahl|sad|-7|28|286|heart|It arrived sixty years late, and he read it aloud to her stone.
+Old Blue|Wilson Rowe|sad|-15|29|188|dog|It is a book about a boy and his old dog. You know. You already know.
+A Quiet Place at the Table|Marian Goss|sad|-8|22|244|house|A father learns to cook for one.
+The Night Nurse's Goodbye|Patricia Odom|sad|-5|24|232|moon|She sang to every one of them.
+Song of the Drowned Bells|Ingrid Solberg|sad|-10|26|272|wave|On still evenings one can hear the church under the reservoir.
+Thursday's Child|Ruth Hallmark|sad|-11|23|258|umbrella|A mother keeps a bus ticket for thirty years.
+The Winter of the Empty Barn|Wilson Rowe|sad|-6|24|266|cow|They sold the cows on a Tuesday.
+Chicken Noodle for the Yooper Soul|Various Yoopers|selfhelp|28|20|248|snow|A hundred short true stories. In most of them somebody gets pulled out of a ditch.
+Don't Sweat the Small Stuff, the Big Stuff Is Coming|Dr. Richard Carls|selfhelp|12|15|196|bomb|He turned out to be right.
+Feeling Better in Ten Minutes|Dr. Skylar Bright|selfhelp|21|11|128|sun|It takes twelve.
+Meditation for Angry People|Coach Ron Dubicki|selfhelp|23|18|136|fire|Breathe in. Breathe out. NOW DO IT AGAIN.
+Be Your Own Best Neighbor|Gwen Meeker|selfhelp|18|13|172|house|Borrow a cup of sugar from yourself. Give it back.
+Sudoku for Long Winters|Puzzle House|puzzle|9|36|256|puzzle|Three hundred puzzles. Somebody did the first two in pen, wrong.
+Giant Crosswords, Tiny Clues|Puzzle House|puzzle|10|38|224|puzzle|Seven letters, "it was fine before".
+Word Search: Fish|Puzzle House|puzzle|12|30|96|puzzle|TROUT is in every one of them.
+Mazes You Can Do in the Dark|Puzzle House|puzzle|8|33|112|puzzle|You really cannot.
+Connect the Dots for Grown-Ups|Puzzle House|puzzle|16|32|88|puzzle|It is always a duck.
+Color Me Calm|Willow Haze|puzzle|24|28|80|flower|Mandalas, meadows, and one page somebody filled in all black.
+Edible Weeds of Your Backyard|Hedwig Kraut|nature|10|20|184|flower|Half of it is salad. The other half is a warning.
+Knowing Your Mushrooms|the late Peter Capp|nature|5|19|212|tree|"The late" was added in the second printing.
+Fishing the Au Sable by Feel|Buck Nordquist|nature|24|24|168|fish|You can almost hear the river.
+Deer, and Where They Went|Chuck Bremer|nature|11|18|194|deer|Behind you. They are always right behind you.
+Bigfoot Was at My Cottage|Burl Hickey|nature|22|33|172|bear|He used the canoe. He put it back.
+Identifying Clouds|Lt. Gale Winters|nature|17|12|124|umbrella|That one is a horse.
+Ghosts of the Upper Peninsula|Hollis Breck|history|7|32|208|ghost|Forty hauntings with directions and parking.
+Prohibition on the Detroit River|Lou Marchetti|history|13|33|262|ship|A priest, a hearse, and nine hundred bottles of Canadian whisky.
+Haunted Roads of the Thumb|Hollis Breck|history|5|31|196|car|Do not pick her up. She never pays for gas.
+Who Really Invented the Coney Dog|George Pappas|history|18|25|148|burger|Flint, Jackson and Detroit each get a chapter, and none of them will like it.
+Secrets of the Furniture City|Pieter van Dam|history|3|9|276|house|It is about chairs.
+Jimmy: Where He Is|Vinnie Scarpelli|history|14|39|302|shovel|Under the stadium. Under the horse farm. Under the driveway. The author has dug everywhere.
+Learn Finnish in Your Sleep|Prof. Aino Mäki|reference|7|6|188|moon|You wake up knowing one word, and it is "sisu".
+Chess Openings You'll Forget|Boris Karpinsky|reference|6|22|234|crown|Everyone is a genius until move nine.
+Home Taxidermy|Norbert Fitch|reference|4|24|164|deer|The before pictures are better than the after pictures.
+Speak Dog in 30 Days|Dr. Felix Tabby|reference|25|21|146|dog|Day one: "hey". Day two: "hey!" Day three: "HEY".
+Prepper's Handbook, 14th Edition|Ike Sandoval|reference|8|26|286|key|Laughed at for thirteen editions.
+Radio Repair for the Lonely|Ernie Watts|reference|13|22|178|robot|It begins as a manual. By page ninety he is telling you about Louise.
+Haikus from the Break Room|Local 598|poetry|24|19|64|coffee|The coffee is burnt. / Dave has eaten my sandwich. / Four more hours of this.
+Cat Poems|Dorothea Mew|poetry|27|21|76|cat|"You moved. I was there."

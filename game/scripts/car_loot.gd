@@ -29,6 +29,12 @@ const MOST := 60                             ## things
 
 ## Trunk and glove box.
 static func fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
+	_fill(c, how, rng)
+	if how != "new":
+		BookLoot.in_car(c.id, c.trunk)
+
+
+static func _fill(c: CarState, how: String, rng: RandomNumberGenerator) -> void:
 	if c.key_at == "glove":
 		c.glove.append(key(c))
 	if rng.randf() < 0.10:

@@ -26,6 +26,7 @@ var winded := false                  ## no sprinting until some of it is back
 var skills: Skills
 var health: BodyHealth
 var food := Nourishment.new()        ## hunger and weight
+var mood := Mood.new()               ## boredom and sadness
 var spent := 0.0                     ## points used up since Survivor last looked: they cost calories
 var _wait := 0.0
 
@@ -64,7 +65,7 @@ func rest(rate: float, seconds: float) -> void:
 	rate *= 0.6 + 0.08 * f if f <= 5 else 1.0 + 0.1 * (f - 5)
 	rate *= [1.0, 0.8, 0.55, 0.3, 0.0][burden()]
 	# Broken ribs, illness and hunger take the breath away.
-	rate *= (0.4 + 0.6 * health.use_of("chest")) * [1.0, 0.9, 0.7, 0.5, 0.3][health.sickness()] * food.breath()
+	rate *= (0.4 + 0.6 * health.use_of("chest")) * [1.0, 0.9, 0.7, 0.5, 0.3][health.sickness()] * food.breath() * mood.breath()
 	var was := step()
 	left = minf(left + rate * seconds, 100.0)
 	if left > 40.0:

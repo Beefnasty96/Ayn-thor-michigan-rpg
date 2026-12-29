@@ -68,7 +68,7 @@ func use(it: Dictionary, place: ItemPlace, lists: Control) -> String:
 	if why != "":
 		return why
 	var name_ := Items.title(it).to_lower()
-	var able := maxf(player.able.arms(), 0.4)
+	var able := maxf(player.able.arms(), 0.4) * player.mood.spry()
 	if Foods.pack(it):
 		_start({"it": it, "place": place, "lists": lists, "what": "unpack", "tool": "", "whole": 2.0 / able}, "Opening the %s ..." % name_)
 		return ""
@@ -134,6 +134,7 @@ func _finish() -> void:
 		var b := Foods.bite(it)
 		player.food.eat(b.kcal, b.lb)
 		player.health.eat_spoiled(b.bad)
+		player.mood.ate(it, b.kcal, b.bad)
 		_dares = DARES if is_same(_dared, it) else 0.0           # (they know what they eat)
 		if Foods.take_bite(it):
 			(was.place as ItemPlace).give(it)

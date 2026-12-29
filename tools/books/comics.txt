@@ -1,0 +1,173 @@
+# Comics. A series: = name|publisher|genre|motif|color|what it is. Then its issues: number|title|joy|fun|what happens|what else is on the cover
+@comic
+= Captain Mitten|Wolverine Comics|hero|mitten|blue|He guards the Lower Peninsula with one very large hand.
+1|The Hand That Saves|24|30|A factory worker falls into a vat of wool. The Thumb will never be the same.|flask
+2|Enter the Ohioan|26|31|He is polite. He drives slowly in the left lane. He must be stopped.|car
+3|Caught in the Dryer|22|30|The villain has a machine that shrinks him. Now he only fits a child.|door
+7|The Missing Thumb|15|32|It is gone. All of it, from Bay City to Port Huron.|hand
+12|Left Hand, Right Hand|25|33|His twin comes back from Wisconsin, and he is not a glove person.|hand
+50|The Unraveling|-6|35|Double-sized. Somebody has pulled the thread.|skull
+= The Yooper|Wolverine Comics|hero|snow|green|Three hundred pounds of plaid and good manners.
+1|Holy Wah|27|31|Lightning hits a sauna with a man in it.|fire
+2|Trolls Under the Bridge|26|30|They come from below the bridge, and they all want to see the falls.|house
+4|Deer Camp of Doom|25|33|Nobody shoots a deer. Nobody ever has. Something is out there, and it plays cards.|deer
+9|The Great Pasty War|29|32|Ketchup against gravy. Brother against brother.|bread
+15|Two Feet by Morning|22|29|He shovels the whole of Houghton. It snows again. He nods.|snow
+= Lady Superior|Great Lakes Graphics|hero|wave|teal|She is older than the ships, and she does not give up her dead.
+1|Cold Rising|10|33|A drowned diver wakes on the bottom, and the lake gives her a job.|ship
+2|The Gales of November|4|34|She holds up a freighter for eleven hours.|ship
+3|Lamprey King|12|35|He has a round mouth and a crown, and he is thirsty.|crown
+6|What the Ships Said|-5|31|Six thousand wrecks tell her their names. She remembers all of them.|skull
+10|Lady Superior vs. Lake Erie|24|33|It is green, it smells, it has had enough of the jokes.|fish
+= The Plumber|Ringside Comics|hero|wrench|red|Wrestler by night. Also plumber by night, for a surcharge.
+1|Leg Drop, Drain Drop|28|32|He came to fix the sink. He stayed for the title belt.|crown
+2|Doctor Suplex's Office Hours|27|33|The doctor will see you now, from above.|flask
+3|Clogged!|29|31|A thing lives in the pipe, and it knows his mother.|tentacle
+5|Steel Cage, Copper Pipe|25|34|He may only leave if everything is up to code.|door
+8|The Final Flush|18|33|His last match. His last match until number 9.|shovel
+= Night Raccoon|Dumpster Press|hero|raccoon|purple|The city throws away its secrets. He eats them.
+1|Trash Fire|23|32|Orphaned behind a coney island, he swears revenge on lids.|fire
+2|Pickup Day|26|31|They have changed the schedule. Somebody will pay.|truck
+3|The Opossum Always Lies Twice|24|33|She plays dead. He falls for it. Again.|duck
+4|Bungee Cord|21|32|Someone in the suburbs has invented the perfect trash can.|key
+11|No Rest for the Rabid|8|34|Not all of them come back from the vet.|bone
+= The Invisible Mechanic|Wolverine Comics|hero|wrench|orange|You never see him. You only see the bill.
+1|Who Fixed It?|21|28|The car runs. The garage is empty. There is a ghostly smell of coffee.|car
+2|Parts and Labor|24|29|An invisible man falls in love over the telephone.|phone
+3|He Can't See Him Either|27|31|There are two. They keep walking into each other.|ghost
+= Atomic Beaver|Boom Town Comics|hero|beaver|yellow|Four feet tall, glowing slightly, builds dams that hold back evil.
+1|Chain Reaction|25|32|A beaver swims past the nuclear plant once too often.|flask
+2|Dam It All|28|31|The mayor wants his river back.|hat
+3|Half-Life|14|30|His glow is fading, and winter is coming to the lodge.|moon
+4|Beaver Fever|29|33|Everyone in Midland has the teeth.|tooth
+= Tales from the Outhouse|Creaky Door Comics|horror|door|green|Stories to be read by people who can't leave.
+13|It Came from Below|7|34|Look before you sit.|tentacle
+14|The Paper Ran Out|15|33|He is alone. He hears a hand sliding a roll under the door.|hand
+18|Occupied|2|35|He has been knocking since 1954.|skull
+22|A Knot in the Wood|-3|34|It is a knot. It blinks.|eye
+31|Flush with Fear|18|32|The new indoor toilet does not like the family.|fire
+= Crypt of the Up North|Creaky Door Comics|horror|skull|purple|Your host is the Cottage Keeper. Please take off your shoes.
+2|The Rental|1|35|One star. "The people in the walls were noisy."|house
+5|Dead Man's Dock|-4|36|You can fish there. Something else can, too.|fish
+8|The Leech King's Bride|6|34|He is very attached to her.|crown
+13|The Last Cottage on the Left|-6|37|There is always one more light on across the lake than there are houses.|cabin
+20|Closing Up for the Winter|-8|35|They turned off the water. They locked the door. They forgot to count the children.|snow
+= Weird Harvest|Creaky Door Comics|horror|corn|orange|Rural terror, with recipes.
+1|The Corn Knows|-2|34|He planted twelve rows. There are thirteen.|moon
+3|Scarecrow's Day Off|16|33|He climbs down, puts on a tie and goes to the bank.|hat
+6|Pumpkin Has a Face Already|5|33|Nobody carved it.|fire
+9|Cider Mill of Blood|10|34|It is only cider. It is mostly only cider.|cherry
+= The Rotting|Gutter Ink|horror|zombie|red|A long gray story about people walking. It was popular.
+1|Wake Up|-7|36|A man wakes in a hospital, and nobody has brought him his breakfast.|door
+2|The Highway|-9|35|Every car has somebody's whole life in it.|car
+19|Fences|-11|34|They hold until page nine.|hand
+48|Everyone You Liked|-15|37|You were warned by the title.|skull
+100|The Bat|-14|38|The most famous issue. You close it and look at the wall for a while.|heart
+101|Aftermath|-10|30|They have breakfast. Nobody speaks. It is somehow worse.|coffee
+= Zombie? I Hardly Know Me!|Giggle House|funny|zombie|green|He is dead, he has a mortgage, and his wife's parents are coming.
+1|Dead on Arrival|26|32|He has never missed a day of work, and he does not begin now.|man
+2|Brains for Brunch|28|33|The in-laws are vegan.|pan
+3|Falling Apart|27|31|It is only an arm. He has another.|bone
+4|Dead Man's Prom|24|32|He takes his daughter to the dance, and they let him in.|heart
+= Moose Division|Battle Page|war|deer|green|They gave him a helmet. It does not fit.
+1|Private Antlers|22|33|The army needs a truck. It gets a moose.|truck
+2|Behind Enemy Pines|20|34|He is seven feet tall, and nobody has noticed him yet.|tree
+3|Medal for a Moose|25|31|He eats it.|star
+7|The Bridge at Escanaba|5|35|Somebody has to stay behind. He is large, and he does not understand orders.|bomb
+= Sgt. Gravel|Battle Page|war|bomb|brown|His jaw is wider than his shoulders.
+44|Hill 9, Hill 10|9|33|They take the hill. There is another hill.|mountain
+45|A Letter for Kowalski|-9|31|Nobody in the platoon wants to be the one to read it aloud.|heart
+51|Tank You Very Much|19|34|He wins a tank at cards.|truck
+60|The Last Can of Peaches|3|32|Five men, one spoon, one night of quiet.|cherry
+= Blaster Joe Comics|Rocket Rack|space|rocket|blue|The chin of the space lanes.
+1|Moon Pirates Ahoy!|23|35|They have cutlasses. In space. Joe has a bigger one.|sword
+2|The Planet of Women Who Are Not Impressed|28|34|He takes off his helmet. They ask him to put it back on.|heart
+3|Robot, Butler, Traitor|22|35|The tea was poisoned, but it was served perfectly.|robot
+5|Out of Gas on Neptune|24|33|He walks eleven million miles with a can.|planet
+8|Blaster Joe Meets His Mother|29|32|She has brought soup, and some remarks.|pan
+= Starship Superior|Rocket Rack|space|ship|teal|An ore boat with engines. The crew would rather be home.
+1|Up the Locks|18|31|There is a lock at Sault Ste. Marie that lifts one ship higher than the others.|star
+2|Ore from Mars|16|32|It is taconite. It is always taconite.|mountain
+4|Shore Leave|25|33|They get one day on a planet of bars.|coffee
+6|The Ship That Sank Upward|-2|34|She radioed that she was holding her own.|moon
+= Zorblax Needs a Job|Giggle House|funny|planet|purple|He came to conquer the Earth. The Earth is not hiring conquerors.
+1|Entry Level|28|31|"Where do you see yourself in five thousand years?"|hat
+2|Zorblax at the Drive-Thru|30|33|He does not know what a pickle is, but he respects it.|pickle
+3|Performance Review|27|30|He has three eyes, and none of them make contact.|chart
+4|Employee of the Month|29|31|He cries acid. He is so happy.|crown
+= Dirk Danger, Fishing Detective|Hook & Sinker|crime|fish|teal|He solves crimes. He also fishes. He is better at one of them.
+1|The Walleye Did It|24|32|The victim was holding a rod. So is everybody else.|skull
+2|Catch and Release|22|33|He lets the murderer go, but only if he is under fifteen inches.|key
+3|Something Smells|25|31|It is Dirk.|hat
+6|The One That Got Away|13|33|Her name was Pearl.|heart
+= Mickey Knuckles|Gutter Ink|crime|fist|brown|Private eye. Public drinker.
+1|Dame, Set, Match|12|34|She walked in like trouble, on two very good tennis shoes.|heart
+2|The Maltese Pigeon|18|33|It is worth a million dollars, and it will not stop cooing.|bird
+3|Rain on Woodward|-3|33|Every page is wet.|umbrella
+4|A Bullet for Breakfast|11|35|It comes with toast.|bread
+= Pickle & Dave|Giggle House|funny|pickle|green|A pickle and his roommate. That is the whole idea, and it is enough.
+1|Roommates|29|29|Dave answers an ad. The ad did not mention that he is a pickle.|man
+2|The Jar|26|28|Pickle visits his family. It is crowded.|door
+3|Dave Gets a Girlfriend|27|30|She is allergic to vinegar.|heart
+4|Relish|14|29|An accident in the kitchen. Do not worry. It was his cousin.|knife
+5|Big Dill|30|31|Pickle becomes famous for one afternoon.|star
+6|Dave's Birthday|30|28|Nobody remembers it. Then he turns on the light.|sun
+= Garfunkel the Cat|Sunday Pages|funny|cat|orange|He hates Tuesdays, for his own reasons.
+1|Lasagna Again|28|24|It is a cat. He eats a lasagna. It works every time.|pan
+2|Naps, Volume Two|29|21|There is not much of a story, and it is lovely.|moon
+3|He Ate the Christmas Tree|30|26|The lights are still blinking.|tree
+4|Garfunkel Goes Outside|27|25|He comes back in.|house
+5|The Vet|23|27|Nobody told him where they were driving.|car
+= Peanut Butter & Jeremy|Sunday Pages|funny|bread|yellow|A boy and his sandwich, who he is almost sure is alive.
+1|Crusts|27|25|"I would never cut them off," says Jeremy, and they are friends.|knife
+2|Lunch Lady's Choice|26|26|She trades in secrets and tater tots.|coffee
+3|The Jelly Side|25|24|A sandwich has to know both sides of himself.|cherry
+4|Mold|-7|23|Four quiet pages about time.|skull
+= Hockey Dad|Sunday Pages|funny|snow|blue|He has never played. He has many thoughts.
+1|Ref!|28|28|He is thrown out of a game for six-year-olds.|phone
+2|4 A.M. Ice Time|24|26|Two hours of driving, one goal, wrong net, best day ever.|moon
+3|The Trophy Shelf|22|25|They are all for taking part. He has built a bigger shelf.|crown
+= Deputy Doe|Four Color Trail|western|deer|brown|The fastest hooves in the county.
+1|High Moon|21|32|Noon was taken.|moon
+2|Buckshot|15|33|Someone in this town put up a "Season Opens" sign.|gun
+3|The Salt Lick Gang|24|32|They ride in, they lick, they ride out.|hat
+4|Doe-Si-Doe|28|30|There is a barn dance. She is asked twice.|heart
+= Two-Gun Grandma|Four Color Trail|western|gun|red|She knits between the shots.
+1|Sit Down, Sonny|29|33|Nine outlaws. One rocking chair.|hat
+2|Purl Two, Shoot One|28|34|The bank robber gets a scarf and a warning.|umbrella
+3|The Bingo Hall Showdown|30|33|She has four corners, and a fifth in her boot.|star
+5|Grandma's Last Stand|7|34|She does not fall. She sits down, and she is tired.|bomb
+= Sword Lady of the Dunes|Iron Page|fantasy|sword|yellow|The sand remembers every king.
+1|The Buried Lighthouse|14|34|She digs for the light, and something digs back.|lighthouse
+2|Bear Mother's Curse|8|34|She waits on the bluff for two cubs who will not come.|bear
+3|A Thousand Goblins and Me|22|36|It is a long issue. There are a thousand.|ghost
+4|Blade of Petoskey Stone|19|33|It has to be wet, or you can't see how pretty it is.|mountain
+= Greg the Barbarian|Iron Page|fantasy|sword|orange|Mighty of arm, gentle of heart, bad with maps.
+1|Which Way to the Dark Tower?|28|34|He asks a goblin. The goblin draws him a map. It is a nice map.|skull
+2|The Princess Has It Handled|27|33|She is already sitting on the dragon.|dragon
+3|Greg Slays a Buffet|30|32|All he can eat turns out to be all of it.|burger
+4|Greg Alone|2|30|His horse has died. He carries the saddle for the whole issue.|mountain
+5|New Horse|28|31|It is a very small horse.|cow
+= The Amazing Cheese|Boom Town Comics|hero|cheese|yellow|Bitten by a radioactive wheel of colby.
+1|Aged to Perfection|27|31|With great flavor comes great responsibility.|flask
+2|The Mold Within|13|32|He is turning blue. He may be worth more now.|skull
+3|Grilled!|26|33|The Panini Press closes in on him.|fire
+4|Gouda Night, Sweet Prince|9|31|His uncle's last words were about crackers.|bone
+= Union Man|Strike Force Comics|hero|fist|red|One for all, time and a half on Sundays.
+1|Clocking In|20|30|A bolt of lightning hits the time clock. Now he is always on time.|phone
+2|Picket Line of Defense|22|31|No villain has ever crossed it.|sun
+3|The Robot That Took His Job|11|32|They fight for ten pages. Then they talk about their hours.|robot
+4|Solidarity|28|32|Two hundred people lift the bus together.|heart
+= Squirrel Court|Giggle House|funny|gavel|brown|All rise for the honorable Judge Acorn.
+1|The People vs. Chip|28|29|He buried it. He swears he buried it.|key
+2|Hung Jury|27|28|They are hanging from the bird feeder.|bird
+3|Objection, Hawk!|19|31|Court is adjourned very fast.|bird
+= Heartbreak Diner|Rose Petal Comics|romance|heart|red|True love, bad coffee.
+4|He Ordered for Two|17|27|There was nobody in the other chair. There never was.|coffee
+5|I Married the Fry Cook|25|28|His hands were rough, and so was his hash.|pan
+9|Last Call at Table Six|-8|26|She keeps it set for him every Friday.|umbrella
+11|The Trucker's Promise|21|27|"I'll be back in Tuesday," he said. He is not good with words.|truck
+= Bernie the Brave Little Bus|Sunday Pages|kids|car|yellow|He has thirty seats, and all of them are for friends.
+1|First Day|29|22|He is more scared than the children.|sun
+2|Snow Day|30|23|There is no school. He goes sledding.|snow
+3|The Long Hill|25|23|He gets there by thinking about soup.|mountain
