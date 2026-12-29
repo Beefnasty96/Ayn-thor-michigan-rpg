@@ -134,7 +134,7 @@ func _check(catalog: MapCatalog, m: Dictionary, shared: Dictionary, args: Dictio
 			pieces += list.size()
 			if args.has("heavy"):
 				for p: Dictionary in list:
-					var maker := AirportMaker.new()
+					var maker := DealerMaker.new()
 					maker.make(p.d, p.s, p.l, Transform3D.IDENTITY, int(p.seed))
 					if not heavy.has(p.d.id):
 						heavy[p.d.id] = [0, 0, 0]

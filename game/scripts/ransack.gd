@@ -17,7 +17,7 @@ const MESS := {SEALED: 0.0, SPARED: 0.12, PICKED: 0.6, LOOTED: 1.0}
 ## The part of the gun stores with a building of their own that nobody got into.
 const LOCKED_UP := 0.28
 const CELL := 0.42                   ## goods on a shelf are taken in steps this wide, meters
-const SHOP_ROOMS := ["am_", "gp_", "wd_", "mf_", "ml_", "sb_", "vv_", "wj_"]
+const SHOP_ROOMS := ["am_", "gp_", "wd_", "mf_", "ml_", "sb_", "vv_", "wj_", "dl_"]
 
 ## How much is left of what everybody was after in a place that was picked through. By rows of goods and by things.
 const WANTED := {

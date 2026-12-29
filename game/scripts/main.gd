@@ -454,6 +454,11 @@ func _ready() -> void:
 		add_child(mart_test)
 		mart_test.run.call_deferred(self, _shot)
 
+	elif _shot.has("dealers"):
+		var dealer_test := DealerTest.new()
+		add_child(dealer_test)
+		dealer_test.run.call_deferred(self, _shot)
+
 	elif _shot.has("vulvalean"):
 		var shop_test := VulvaleanTest.new()
 		add_child(shop_test)

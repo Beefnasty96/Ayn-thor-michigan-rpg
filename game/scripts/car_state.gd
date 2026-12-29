@@ -99,7 +99,7 @@ var learned := {}                    ## parts somebody learned from already
 
 
 ## A car as it was left. how: "house", "lot", "road" (left behind in the middle of it), "wreck", "shop" (waiting for repair), "bent" (the same,
-## after an accident), "new".
+## after an accident), "new", "used" (both at a dealer).
 static func found(id_: String, kind_: String, look_: int, how: String) -> CarState:
 	var c := CarState.new()
 	c.id = id_
@@ -150,7 +150,7 @@ static func found(id_: String, kind_: String, look_: int, how: String) -> CarSta
 			c.key_at = "ignition" if r < 0.42 else "glove" if r < 0.48 else ""
 		"shop":
 			c.key_at = "ignition" if r < 0.20 else "glove" if r < 0.30 else "house" if r < 0.75 else ""
-		"new":
+		"new", "used":                       # at a dealer, who has the keys inside
 			c.key_at = "house" if r < 0.85 else ""
 		"fleet":                             # of a store, a post office, a place that rents them out
 			c.key_at = "ignition" if r < 0.14 else "glove" if r < 0.22 else "house" if r < 0.80 else ""

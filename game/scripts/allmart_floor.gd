@@ -810,7 +810,7 @@ func _bare(c: Vector2i) -> PackedVector2Array:
 ## How each block of the sales floor looks from far away: a mesh as "far".
 static func draw_far(blocks: Array) -> void:
 	for e: Dictionary in blocks:
-		var maker := AirportMaker.new()
+		var maker := DealerMaker.new()
 		maker.far = true
 		maker.sack = Ransack.of(e)
 		for p: Dictionary in e.pieces:

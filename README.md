@@ -22,6 +22,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   allmart.py      where every All-Mart and every Weijer stands, the same way
   speedball.py    where every Speedball stands, its canopies, sign and front
   vulvalean.py    where every mechanic and body shop is, half Vulvalean and half The Family Steal Mechanic
+  dealers.py      where every car dealership is, and which of the 18 parody chains it belongs to
   justice.py      every real police station, jail and prison: wings, heights, fences, gun towers
   hotels.py       every real hotel and motel: wings, heights, motel doors, chains as parodies
   fire_stations.py  every real fire station: wings, heights, the hall for the engines
@@ -1529,6 +1530,35 @@ Every mechanic, body shop, quick lube and tire shop that Overture Maps lists in 
   cars that wait.
 - `--vulvalean=scan [--only=3,7] [--full=1] [--draw=DIR] [--views=DIR]` builds and checks shops of the downloaded packs,
   `--vulvalean=drive --only=3,7` drives the ATV against their bay doors, closed and open.
+
+## Car dealerships
+![Eight of the eighteen chains](docs/screenshots/dealers/outside.jpg)
+![Showrooms and a service department](docs/screenshots/dealers/inside.jpg)
+![The 25 new cars on a lot](docs/screenshots/dealers/cars.jpg)
+
+Every car dealership in Michigan, 2,254 of them, belongs to one of 18 chains. `tools/dealers.py` finds the real ones in Overture
+Maps and OpenStreetMap and writes `game/data/dealers.json`. No map rebuild. Whoever sells one make becomes that make's
+parody; used car lots are dealt out over the last four. Dealers of motorcycles, campers, boats, trailers and heavy trucks are left out.
+
+| New cars | | | Old cars |
+|---|---|---|---|
+| **Fjord** 152 | **Chevrolame** 134 | **Crisisler Dodgy Creep Ram-It** 119 | **CarMess** 436 |
+| **Puick GMSick** 48 | **Cadaverlac** 18 | **Snobworth Imports** 58 | **Lemon Aid Motors** 394 |
+| **Toyoyo** 27 | **Hondon't** 18 | **Missan** 14 | **Crooked Carl's Used Cars** 394 |
+| **Killa** 17 | **Subarude** 12 | **Hyundie** 7, **Mazdumb** 7, **Volkswreck** 5 | **Loan Shark Motors** 394 |
+
+* **Cars:** real dealerships have hundreds, these have 2 to 10 altogether, by the size of the building (`Dealer.how_many()`): up to
+  three in the showroom, up to two on hoists, the rest outside, at least two. All but those on hoists are real cars that can be
+  searched and driven, out of the showroom through its big door too. The key is mostly somewhere in the building. A dealer of
+  new cars has only its own make, nearly new. 25 kinds of cars are found only here, such as the Toyoyo Scamry and the Mercedeath-Bends.
+* **Outside** (`dealer_exterior.gd`): a portal in the chain's color with its emblem, letters round the roof, pennants, a tube man,
+  prices, a sign by the road and on some roofs the mascot.
+* **Inside** (`dealer_furnish.gd`): showroom, salespeople's desks, finance office, lounge, service department with hoists, parts and
+  restrooms; small lots have one sales office. 24 designs of their own (`furniture_dealer.gd`, `dealer_maker.gd`), the rest comes from
+  Vulvalean and the offices. There are no new textures: letters, emblems and mascots are modeled (`dealer_art.gd`).
+* `dealer.gd` lays a dealership out in its real building: which wall is the front, the rooms, the glass, all doors.
+* **Check:** `--headless -- --radius=0 --far=0 --dealers=scan [--part=0/4] [--every=11] [--only=3,7] [--draw=DIR] [--views=DIR]` builds and checks
+  those of the downloaded packs, `--headless --fixed-fps 60 -- --radius=0 --far=0 --dealers=drive --only=448,478` drives a car out of the showroom.
 
 ## 420 Blaze It and Pothead Express
 ![420 Blaze It and Pothead Express](docs/screenshots/weed/outside.jpg)

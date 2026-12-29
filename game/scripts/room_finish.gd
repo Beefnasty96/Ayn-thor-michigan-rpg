@@ -125,6 +125,8 @@ func _make(role: String, use: String) -> Dictionary:
 			_weed(f, role)
 		"gp_sales", "gp_hall", "gp_smith", "gp_armory", "gp_ammo", "gp_range", "gp_class", "gp_bench", "gp_pledges", "gp_odd", "gp_loans", "gp_crew", "gp_office", "gp_restroom":
 			_gun_pawn(f, role, theme - GunPawn.FIRST)
+		"dl_show", "dl_sales", "dl_service", "dl_lounge", "dl_finance", "dl_office", "dl_parts", "dl_store", "dl_restroom":
+			_dealer(f, role, clampi(theme - Dealer.FIRST, 0, Dealer.NAMES.size() - 1))
 		"vv_bay", "vv_paint", "vv_store", "vv_lobby", "vv_office", "vv_restroom":
 			_mechanic(f, role)
 		"am_sales", "am_stock", "am_back", "am_cooler", "am_crew", "am_office", "am_restroom":
@@ -689,6 +691,40 @@ func _burgers(f: Dictionary, role: String) -> void:
 			f.floor = _t(S.TERRACOTTA_FLOOR, Color(0.50, 0.28, 0.22))
 		_:
 			f.wall = _t(S.PAINT, pick(PALE))
+			f.floor = _t(S.VCT, pick(VCT))
+
+
+## A car dealership: shining where the cars stand, tired wherever there is a door in between.
+func _dealer(f: Dictionary, role: String, who: int) -> void:
+	var c := DealerArt.first(who)
+	var accent := Color(c.lerp(Color(0.5, 0.5, 0.5), 0.25), 1.0)
+	var used := who >= Dealer.MAKES
+	f.skirt = SKIRT_NONE
+	match role:
+		"dl_show", "dl_sales", "dl_lounge", "dl_finance":
+			f.skirt = SKIRT_DARK
+			f.wall = _t(S.PAINT, Color(0.92, 0.92, 0.90) if not used else Color(0.88, 0.84, 0.72))
+			f.ceiling = _t(S.CEILING_2X4, WHITE)
+			if role == "dl_show" and not used:
+				f.floor = _t([S.TILE_LARGE, S.TILE_LARGE, S.EPOXY][who % 3], [Color(0.88, 0.88, 0.87), Color(0.72, 0.72, 0.73), Color(0.62, 0.63, 0.65)][who % 3])
+			elif used:
+				_low(f, [S.WOOD_PANEL, S.PAINT][who % 2], [Color(0.52, 0.36, 0.22), accent][who % 2], 1.0)
+				f.floor = [_t(S.CHECKER, WHITE), _t(S.LINOLEUM, Color(0.72, 0.62, 0.46)), _t(S.VCT, Color(0.70, 0.70, 0.66))][who % 3]
+			else:
+				_low(f, S.PAINT, accent, 1.0)
+				f.floor = _t(S.VCT, Color(0.74, 0.74, 0.74))
+		"dl_service", "dl_parts", "dl_store":
+			f.wall = _t(S.CMU_PAINTED, Color(0.88, 0.88, 0.86))
+			if role == "dl_service":
+				_low(f, S.CMU_PAINTED, accent, 1.25)
+			f.floor = _t(S.EPOXY if role == "dl_service" and not used else S.CONCRETE_FLOOR, Color(0.56, 0.56, 0.55))
+			f.ceiling = _t(S.METAL_DECK, Color(0.82, 0.82, 0.81))
+		"dl_restroom":
+			f.wall = _t(S.PAINT, Color(0.88, 0.88, 0.84))
+			_low(f, S.TILE_SQUARE, Color(0.82, 0.83, 0.82), 1.5)
+			f.floor = _t(S.TILE_MOSAIC, Color(0.58, 0.58, 0.59))
+		_:
+			f.wall = _t(S.WOOD_PANEL if used else S.PAINT, Color(0.48, 0.34, 0.22) if used else pick(PALE))
 			f.floor = _t(S.VCT, pick(VCT))
 
 
