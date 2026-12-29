@@ -527,6 +527,7 @@ For other code: `player.health.hurt("forearm_l", 20.0, "cut", "a dog")`, `player
 ![Supplies](docs/screenshots/medicine/2_supplies.jpg)
 ![A kit on a bathroom wall](docs/screenshots/medicine/3_on_a_wall.jpg)
 ![What is in it](docs/screenshots/medicine/4_inside.jpg)
+![Treating a wound out of it](docs/screenshots/medicine/5_treating.jpg)
 
 * **Med kits are containers.** Look into one where it stands or hangs, or take it along: everything on the health page works straight out of it. Seven kinds: hard med kit,
   steel kit on a wall, first aid kit, car first aid kit, ambulance trauma bag, army pouch and combat medic bag.
