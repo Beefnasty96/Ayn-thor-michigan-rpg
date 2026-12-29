@@ -19,18 +19,21 @@ uniform vec4 wounds[MOST];
 uniform vec4 care[12];
 // Holes and patches: where on the skin's picture, picture per meter. And: which slot, 0 a hole or 1 and up the cloth of a patch, how big in meters,
 // the picture of what is worn below (-1: nothing, 0 and up).
+// (Only with TORN: one whose clothes are whole has no need for all this, and there are hundreds of them. See Character.show_care().)
+#ifdef TORN
 const int MOST_RIPS = 20;
 uniform int rip_count = 0;
 uniform vec4 rips[MOST_RIPS];
 uniform vec4 rip_what[MOST_RIPS];
 uniform vec4 patch_color[4];
+#endif
 
 // Which layer of the clothes (4095 is skin), whether it hangs free of the skin, how worn, and a number of its own.
 // See Wardrobe._sew().
 varying flat vec4 piece;
 varying flat vec4 cared;        // dirt, blood, wet, and the slot or -1
 
-#include "near.gdshaderinc"
+#include "res://shaders/near.gdshaderinc"
 
 void vertex() {
 	float high = floor(COLOR.g * 255.0 + 0.5);
@@ -66,6 +69,7 @@ void fragment() {
 		cloth = mix(cloth, vec3(0.070, 0.007, 0.006), smoothstep(1.00 - cared.y * 0.60, 1.16 - cared.y * 0.48, old.g) * 0.88);
 	}
 	float bare = 0.0;
+#ifdef TORN
 	for (int i = 0; i < rip_count; i++) {
 		if (abs(rip_what[i].x - cared.w) > 0.5) {
 			continue;
@@ -97,6 +101,7 @@ void fragment() {
 			cloth = mix(cloth, stuff * mix(1.0, 0.55, step(0.95, edge)), step(edge, 1.0));
 		}
 	}
+#endif
 	float torn = old.r - (1.01 - worn * 0.13);
 	cloth *= 1.0 - 0.55 * smoothstep(-0.05, 0.0, torn) * (1.0 - piece.y);
 	float is_skin = max(step(4094.5, piece.x), step(0.0, torn) * (1.0 - piece.y) * step(0.01, worn));

@@ -91,6 +91,7 @@ var _going := {}                 ## the address we are on the way to, see go_to_
 
 
 func _ready() -> void:
+	StartCheck.step("the game begins")
 	_parse_args()
 	Stars.into_font()
 	_make_environment()
@@ -119,6 +120,7 @@ func _ready() -> void:
 		spawn = _lonlat_to_world(_shot.at)
 	streamer.set_origin_near(spawn)
 
+	StartCheck.step("the player")
 	player = Player.new()
 	player.name = "Player"
 	add_child(player)
@@ -297,6 +299,7 @@ func _ready() -> void:
 	travel.picked.connect(go_to_address)
 	wardrobe.rivals.append_array([travel, car_menu, cook_menu, placer])
 
+	StartCheck.step("the survivor and the saved game")
 	survivor = Survivor.new()            # after the other menus: its own hears of the buttons first
 	survivor.name = "Survivor"
 	add_child(survivor)
@@ -315,6 +318,7 @@ func _ready() -> void:
 	pockets.name = "Pockets"
 	add_child(pockets)
 	pockets.setup(player, streamer, cars, searcher.stash)
+	StartCheck.step("the things kept")
 	kept = ThingsKept.new()
 	kept.name = "ThingsKept"
 	add_child(kept)
@@ -336,7 +340,10 @@ func _ready() -> void:
 	_apply_performance()
 	if _shot.has("far"):
 		streamer.see = float(_shot.far) * WorldStreamer.TILE
+	StartCheck.step("the first map tiles")
 	streamer.load_now(spawn, int(_shot.get("radius", 1)))
+	StartCheck.step("the first picture")
+	_say_it_works()
 	var ground := streamer.height_at(spawn)
 	if is_nan(ground):
 		ground = 200.0
@@ -1504,3 +1511,12 @@ func _save_view(path: String) -> void:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(path)
 	print("Saved screenshot ", path)
+
+
+func _say_it_works() -> void:
+	for n in [1, 5, 60]:
+		for _i in n:
+			await get_tree().process_frame
+		StartCheck.step("%d pictures" % Engine.get_frames_drawn())
+	await get_tree().create_timer(StartCheck.LONG_ENOUGH).timeout
+	StartCheck.step(StartCheck.FINE)

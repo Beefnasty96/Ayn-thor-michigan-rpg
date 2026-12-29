@@ -30,6 +30,7 @@ var look := ""                       ## the same for all that look the same
 var _seed := 0
 var _owed := 0.0                     ## seconds its moves are behind
 var _own: ShaderMaterial             ## this body's own material, once it has wounds
+static var _torn: Shader              ## the same with holes and patches in the clothes
 static var _materials := {}          ## texture -> material
 static var _bare := {}               ## kind -> the model's own mesh
 static var _arms := {}               ## look -> its arms alone
@@ -245,9 +246,15 @@ func _be_own() -> void:
 func show_care(how: Array) -> void:
 	_be_own()
 	_own.set_shader_parameter("care", how[0])
-	_own.set_shader_parameter("rip_count", how[1].size())
+	var plain: Shader = preload("res://shaders/character.gdshader")
 	if how[1].is_empty():
+		_own.shader = plain
 		return
+	if _torn == null:
+		_torn = Shader.new()
+		_torn.code = plain.code.replace("shader_type spatial;", "shader_type spatial;\n#define TORN")
+	_own.shader = _torn
+	_own.set_shader_parameter("rip_count", how[1].size())
 	var at: PackedVector4Array = how[1].duplicate()
 	var what: PackedVector4Array = how[2].duplicate()
 	at.resize(ClothesCare.MOST_MARKS)
