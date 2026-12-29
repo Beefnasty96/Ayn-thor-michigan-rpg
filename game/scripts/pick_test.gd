@@ -55,6 +55,13 @@ func _hit(at: Vector3, many: int) -> void:
 	await _dug()
 
 
+## Frames nobody saves needn't be drawn. (Needs --fixed-fps.)
+func _save(args: Dictionary, name_: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	await super(args, name_)
+	RenderingServer.render_loop_enabled = _shots.is_empty()
+
+
 func _dug() -> void:
 	while world.digs.pending() > 0 or world.breach.pending() > 0:
 		await get_tree().process_frame
@@ -70,6 +77,7 @@ func _free(a: Vector3, b: Vector3) -> bool:
 func _through(from: Vector3, way: Vector3, wall: float, need: int, long: float, what: String) -> void:
 	var up := Vector3.UP
 	var count := _blows
+	RenderingServer.render_loop_enabled = _shots.is_empty()
 	_broke = 0
 	await _stand(from + up * 0.1, from + way * 3.0 + up * 0.95)
 	var first := KinematicCollision3D.new()
@@ -88,6 +96,8 @@ func _through(from: Vector3, way: Vector3, wall: float, need: int, long: float, 
 		await _wait(0.6)
 		await _save(_shots, _shots.part + "_open")
 		player.lamp.visible = true
+	var earth := _earth_inside(from, way, wall)
+	_check(earth == 0, "%s: no earth inside, %d of 81" % [what, earth])
 	# On through the earth: high and low by turns, a step whenever there is room.
 	var last := 0.0
 	for q in 60:
@@ -105,6 +115,9 @@ func _through(from: Vector3, way: Vector3, wall: float, need: int, long: float, 
 	var got := (player.global_position - from).dot(way) - wall
 	_check(got > long, "%s: %.1f m beyond the wall with %d blows, %.1f m below the ground" % [what, got, _blows - count, world.height_at(world.to_world(player.global_position)) - player.global_position.y])
 	_check(player.global_position.y > foot.y - 1.6, "%s: stands %.2f m from the floor inside" % [what, player.global_position.y - foot.y])
+	await _dug()
+	earth = _earth_inside(from, way, wall)
+	_check(earth == 0, "%s: still no earth inside, %d of 81" % [what, earth])
 	if not _shots.is_empty():
 		await _stand(player.global_position, from + up * 1.0)
 		player.lamp.visible = true
@@ -187,8 +200,42 @@ func _try_sewer() -> void:
 	_check(not _free(at + e[2].cross(Vector3.UP) * 2.0, at + e[2].cross(Vector3.UP) * 2.0 + e[2] * 2.2), "sewer: and the wall beside it")
 
 
+## Is there nothing from a place to the wall `far` meters on?
+func _roomy(at: Vector3, out: Vector3, far: float) -> bool:
+	var ask := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.95, 1.5, far + 0.35)
+	ask.shape = box
+	ask.transform = Transform3D(Basis.looking_at(out), at + Vector3.UP * 0.9 + out * (far - 0.35) * 0.5)
+	ask.exclude = [player.get_rid()]
+	ask.collision_mask = player.collision_mask
+	return player.get_world_3d().direct_space_state.intersect_shape(ask, 1).is_empty()
+
+
+## How many of the lines from the hole back into the room meet earth.
+func _earth_inside(from: Vector3, way: Vector3, wall: float) -> int:
+	var many := 0
+	var side := way.cross(Vector3.UP)
+	for y in 9:
+		for x in range(-4, 5):
+			var a := from + way * (wall + 0.05) + Vector3.UP * (0.15 + y * 0.18) + side * x * 0.13
+			var b := from + way * (wall - 1.0) + Vector3.UP * (0.1 + y * 0.25) + side * x * 0.16
+			var ask := PhysicsRayQueryParameters3D.create(a, b)
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(ask)
+			# (A vault curves in, so the earth above it may be nearer than the foot of the wall.)
+			if not hit.is_empty() and hit.collider.is_in_group("ground") and world.breach.hollow_at(hit.position + way * 0.04) != "":
+				many += 1
+				if many < 6:
+					print("  earth at %.2f from the wall, up %.2f, across %.2f" % [(hit.position - from).dot(way) - wall, hit.position.y - from.y, (hit.position - from).dot(side)])
+	return many
+
+
 func _try_bunker() -> void:
-	var e: Array = _all("bunkers")[0]
+	var all: Array = _all("bunkers")
+	_check(not all.is_empty(), "bunker: there is one near here (else give another --at=)")
+	if all.is_empty():
+		return
+	var e: Array = all[0]
 	var b: Dictionary = world._loaded[e[1]].bunkers[e[2]]
 	var node: Node3D = world._loaded[e[1]].node
 	print("PICK bunker %s %s" % [b.id, b.kind])
@@ -211,7 +258,8 @@ func _try_bunker() -> void:
 			for h: float in [0.3, 0.95, 1.6]:
 				for side: float in [-0.35, 0.0, 0.35]:
 					clear = clear and _free(at + out.cross(Vector3.UP) * side + Vector3.UP * h, at + out.cross(Vector3.UP) * side + Vector3.UP * h + out * 1.1)
-			if clear and not player.test_move(Transform3D(player.global_basis, at + Vector3.UP * 0.05), out * 0.7):
+			# (Rays don't notice what they start in: a chest at the player's own place.)
+			if clear and _roomy(at, out, 1.1) and not player.test_move(Transform3D(player.global_basis, at + Vector3.UP * 0.05), out * 0.7):
 				await _through(at, out, 1.2, 5, 1.5, "bunker")
 				return
 	_check(false, "bunker: no free wall")

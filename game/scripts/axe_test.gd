@@ -177,6 +177,8 @@ func _check() -> void:
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	_say("next: the pry bar", main.pry_bar.out and not main.shovel.out and not axe.out)
 	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_say("next: the pickaxe", main.pickaxe.out and not main.pry_bar.out and not axe.out)
+	await _press(JOY_BUTTON_DPAD_RIGHT)
 	_say("next: empty hands", not main.pry_bar.out and not main.shovel.out and not axe.out and not gun.out)
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	await _wait(0.4)

@@ -1188,7 +1188,7 @@ class Patch:
 		var cell := Rect2(Vector2(at) * S, Vector2(S, S)).grow(H)
 		_here = here
 		_hollows = Breach.any_near(here, cell)
-		_bites = here.bites.filter(func(b): return cell.grow(1.0).has_point(Vector2(b.p.x, b.p.z)))
+		_bites = here.bites.filter(func(b): return cell.grow(2.5).has_point(Vector2(b.p.x, b.p.z)))
 		_cellars_ = cellars if not _bites.is_empty() else []
 
 	func _in_hollow(p: Vector3) -> bool:
@@ -1197,7 +1197,7 @@ class Patch:
 		for c_: Dictionary in _cellars_:
 			if p.y > float(c_.z) - 0.02 and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), c_.ring):
 				for b: Dictionary in _bites:
-					if (b.box as AABB).grow(0.35).has_point(p):
+					if (b.box as AABB).grow(1.3).has_point(p):
 						return true
 		return false
 
