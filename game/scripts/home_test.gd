@@ -166,6 +166,7 @@ func _scan() -> void:
 	var pounds := []
 	var designs := {}
 	var gone := 0
+	var kits := {}                       # which homes have a med kit in plain sight, and where
 	for q in range(int(_args.get("from", "0")), mini(int(_args.get("to", "4")), tiles.size())):
 		for home: Dictionary in _tile_homes(catalog, Vector2i(int(tiles[q][0]), int(tiles[q][1])), [_args.kind] if chain else (office_kinds() if offices else HomeFurnish.KINDS), int(_args.get("most", "150"))):
 			# As much of it as the game would do at a time, for somebody in the middle room.
@@ -196,6 +197,8 @@ func _scan() -> void:
 				stat.empty += 1 if list.is_empty() else 0
 				for p: Dictionary in list:
 					designs[p.d.id] = int(designs.get(p.d.id, 0)) + 1
+					if p.d.has("kits"):
+						kits.get_or_add("%s %d" % [home.k, home.bi], []).append("%s in %s" % [p.d.id, role])
 					stat.search += 1 if p.d.has("lb") else 0
 				var wrong := _trouble(h, list)
 				if _args.has("draw") and not wrong.is_empty() and shown < int(_args.get("show", "40")):
@@ -217,6 +220,7 @@ func _scan() -> void:
 			ms[half], verts[half], searchable[half], pounds[half], ms.back(), verts.back(), searchable.back(), pounds.back()])
 	print("HOMES designs used: %d of %d; taken away to clear the way: %d; never: %s" % [designs.size(), catalog_.size(), gone,
 		", ".join(catalog_.filter(func(d): return not designs.has(d.id)).map(func(d): return d.id))])
+	print("HOMES with a med kit in plain sight: %d of %d buildings: %s" % [kits.size(), ms.size(), kits.values()])
 	print("HOMES trouble: ", trouble)
 
 

@@ -438,7 +438,7 @@ func _play() -> void:
 	var list: Array = screen.health_page._rows.duplicate()
 	_say("START opens the health page: %s" % [list], screen.is_open() and screen.page == CharacterScreen.HEALTH and list[0] == "forearm_l" and "foot_r" in list and "pills" in list and player.process_mode == Node.PROCESS_MODE_DISABLED)
 	await _press(JOY_BUTTON_A)
-	_say("A on it: %s" % [screen.health_page._choices.map(func(c): return c[1])], screen.health_page.choosing == "forearm_l" and screen.health_page._choices.map(func(c): return c[0]) == ["clean", "bandage"])
+	_say("A on it: %s" % [screen.health_page._choices.map(func(c): return c[1])], screen.health_page.choosing == "forearm_l" and screen.health_page._choices.map(func(c): return [c[0], c[3]]) == [["clean", true], ["stitch", false], ["bandage", true]])
 	was = player.skills.points.first_aid
 	await _press(JOY_BUTTON_A)
 	var busy: bool = not screen.health_page.doing.is_empty() and h.parts.forearm_l.wounds[0].dirt > 0.5

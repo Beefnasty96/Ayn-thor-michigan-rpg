@@ -1975,6 +1975,22 @@ func _g_med_kit(v: int) -> void:
 	_word("MED KIT", 0, 0.160, 0.026, 0.0932, AID_GREEN if posmod(v, 4) == 2 else AID_WHITE, 0.15)
 
 
+## The big soft bag of an ambulance: stripes that shine in headlights, pockets at the ends.
+func _g_trauma_bag(v: int) -> void:
+	var c := _look_as([Color(0.82, 0.30, 0.09), Color(0.70, 0.12, 0.10), Color(0.14, 0.32, 0.58), Color(0.15, 0.16, 0.18)][posmod(v, 4)], K.CLOTH)
+	var shine := _look_as(Color(0.80, 0.82, 0.80), K.CLOTH)
+	soft(-0.185, 0.185, 0.0, 0.245, -0.105, 0.105, 0.032, c)
+	for s: float in [-1.0, 1.0]:
+		soft(s * 0.205 - 0.032, s * 0.205 + 0.032, 0.018, 0.180, -0.085, 0.085, 0.020, _dim(c, 0.86))
+		box(s * 0.205 - 0.033, s * 0.205 + 0.033, 0.086, 0.106, -0.086, 0.086, shine)
+		_band([Vector3(s * 0.115, 0.012, 0.1355), Vector3(s * 0.115, 0.200, 0.1355)], Vector3.RIGHT, 0.030, GUM)
+	soft(-0.150, 0.150, 0.014, 0.176, 0.090, 0.134, 0.018, _dim(c, 0.92))
+	box(-0.151, 0.151, 0.030, 0.050, 0.120, 0.1348, shine)
+	front(-0.150, 0.150, 0.196, 0.203, 0.1058, GUM)
+	bar([Vector3(-0.085, 0.238, 0), Vector3(-0.070, 0.292, 0), Vector3(0.070, 0.292, 0), Vector3(0.085, 0.238, 0)], 0.010, GUM, 6)
+	_aid_mark(0, 0.112, 0.1352, 0.046)
+
+
 ## A flat steel box from the wall of a workshop.
 func _g_wall_med_kit(v: int) -> void:
 	var c := _look_as([Color(0.92, 0.92, 0.89), Color(0.86, 0.88, 0.84), Color(0.10, 0.42, 0.28)][posmod(v, 3)], K.ENAMEL)

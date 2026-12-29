@@ -96,7 +96,7 @@ func choose() -> void:
 		_begin("", _rows[picked])
 	else:
 		choosing = _rows[picked]
-		choice = 0
+		_to_first()
 	paint()
 
 
@@ -176,11 +176,16 @@ func _done() -> void:
 		Medicine.use_up(was.what, was.with, _survivor.main.carry)
 	if choosing != "":
 		# What comes next for this part is picked already; when nothing is left to do, on to the others.
-		choice = 0
+		_to_first()
 		if _health.todo(choosing).is_empty():
 			choosing = ""
 			picked = 0
 	paint()
+
+
+## Picks the first treatment there is everything for.
+func _to_first() -> void:
+	choice = maxi(0, Medicine.options(_health, choosing, _survivor.main.carry.every()).find_custom(func(c): return c[3]))
 
 
 # ------------------------------------------------------------------ how it looks

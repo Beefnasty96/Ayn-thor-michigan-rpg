@@ -3,9 +3,9 @@ extends Node
 ## Automated checks of med kits and medical supplies (Medicine, MedLoot):
 ##   godot --headless --fixed-fps 60 -- --radius=0 --far=0 --med=rules      what is in kits and cabinets, what each treatment uses up
 ##   ... --med=1                       in the game: find a kit in a house, look into it, take it, treat wounds out of it, sleep with a pill
-##   ... --med=homes                   how many homes have a kit in plain sight, and how much there is in all in a home
 ##   ... --med=sheet --shot=out.png    pictures of all kits and supplies
-##   ... --med=views --shot=out.png    pictures: kits in rooms, the lists of an open one, the health page
+##                                 --in=garage in another kind of building
+##   ... --med=views --shot=out.png    pictures: kits in rooms, the lists of an open one, the health page; --only=rooms, lists, health or treat
 
 const SHEET := [["med_kit", "trauma_bag", "medic_bag"], ["wall_med_kit", "first_aid_kit", "army_first_aid", "car_med_kit"],
 	["splint", "trauma_dressing", "bandage", "antiseptic_wipe", "suture_kit", "tweezers", "gauze", "bandage_box", "antiseptic", "painkillers", "sleeping_pills", "antibiotics"]]
@@ -48,8 +48,6 @@ func run(main_: Node, args: Dictionary) -> void:
 			_loot()
 			_treat()
 			_rest()
-		"homes":
-			_homes()
 		"sheet":
 			await _sheet(path)
 		_:
@@ -59,9 +57,10 @@ func run(main_: Node, args: Dictionary) -> void:
 			if it.is_empty():
 				_check("a house to go into", false)
 			elif args.med == "views":
-				await _views(it, path)
+				await _views(it, path, args.get("only", ""))
 			else:
 				await _in_the_game(it)
+	RenderingServer.render_loop_enabled = true
 	print("MED %d ok, %d failed" % [good, bad])
 	get_tree().quit(1 if bad > 0 else 0)
 
@@ -252,6 +251,8 @@ func _in_the_game(it: Dictionary) -> void:
 		if await _go_to(it, k):
 			seen += 1
 			t = k
+		else:
+			print("MED out of reach: ", k.id, " ", k.key, " at ", k.at.origin, " ", it.props.filter(func(p): return p.things.has(k)).map(func(p): return p.made[k.of].d))
 	_check("somebody can get at them", seen > 0 and seen >= kits.size() - 1, "%d of %d" % [seen, kits.size()])
 	if t.is_empty():
 		return
@@ -273,7 +274,7 @@ func _in_the_game(it: Dictionary) -> void:
 	Items.add(Items.inside(kit), Items.make("bandage", {"n": 2}))
 	Items.add(Items.inside(kit), Items.make("antiseptic_wipe", {"n": 2}))
 	carry.tell()
-	var bandages := carry.count("bandage")
+	var bandages := carry.count("bandage") + _box_uses()
 	var wipes := carry.count("antiseptic_wipe")
 	player.health.safe = false
 	player.health.hurt("forearm_l", 0.0, "cut")
@@ -285,11 +286,10 @@ func _in_the_game(it: Dictionary) -> void:
 	var first: Array = page._choices[0]
 	await _press(JOY_BUTTON_A)
 	await get_tree().create_timer(3.0).timeout
-	page.choice = page._choices.find_custom(func(c): return c[0] == "bandage")
 	await _press(JOY_BUTTON_A)
 	await get_tree().create_timer(4.5).timeout
 	_check("on the health page a wipe and a bandage out of the kit", first[0] == "clean" and first[2] == "antiseptic wipe" and player.health.parts.forearm_l.bandaged and carry.count("antiseptic_wipe") == wipes - 1
-		and Items.count(carry.every(), "bandage") + _box_uses() == bandages + _box_uses() - 1 or player.health.parts.forearm_l.bandaged and _box_uses() > 0, "%s" % [first])
+		and carry.count("bandage") + _box_uses() == bandages - 1, "%s, %d of %d bandages left" % [first, carry.count("bandage") + _box_uses(), bandages])
 	await _press(JOY_BUTTON_B)
 	if main.survivor.screen.is_open():
 		await _press(JOY_BUTTON_B)
@@ -331,12 +331,7 @@ func _in_the_game(it: Dictionary) -> void:
 
 
 func _box_uses() -> int:
-	return carry.every().reduce(func(n, o): return n + (Medicine.uses(o) if o.id in ["bandage_box", "gauze"] else 0), 0)
-
-
-## Furnishes the homes around the start, as the game does.
-func _homes() -> void:
-	pass
+	return carry.every().reduce(func(n, o): return n + (Medicine.uses(o) if o.id in ["bandage_box", "gauze"] else int(o.get("n", 1)) if o.id == "trauma_dressing" else 0), 0)
 
 
 # ------------------------------------------------------------------ pictures
@@ -381,7 +376,8 @@ func _sheet(path: String) -> void:
 	RenderingServer.render_loop_enabled = true
 
 
-func _views(it: Dictionary, path: String) -> void:
+func _views(it: Dictionary, path: String, only: String) -> void:
+	RenderingServer.render_loop_enabled = false
 	_clear_view()
 	var n := 0
 	var last := {}
@@ -392,24 +388,25 @@ func _views(it: Dictionary, path: String) -> void:
 		had[t.id] = true
 		last = t
 		n += 1
-		await _save(path, "room%d_%s" % [n, t.id])
-		if n >= 4:
+		if only in ["", "rooms"]:
+			await _save(path, "room%d_%s" % [n, t.id])
+		if n >= (3 if only == "rooms" else 1):
 			break
 	_check("kits to look at", n > 0, str(had.keys()))
-	if last.is_empty():
+	if last.is_empty() or only == "rooms":
 		return
-	RenderingServer.render_loop_enabled = true
 	main.hud.visible = true
 	main.searcher._timer = 0.0
 	await get_tree().create_timer(0.4).timeout
-	await _save(path, "prompt")
+	main.prompt.modulate.a = 1.0
+	if only in ["", "lists"]:
+		await _save(path, "prompt")
 	var kit := stash.take_thing(last, it.key)
 	carry.list.append(kit)
 	for id: String in ["bandage", "antiseptic_wipe", "splint", "sleeping_pills", "painkillers"]:
 		if not Items.has(kit.holds, id) and Items.no_room(kit, Items.make(id)) == "":
 			Items.add(kit.holds, Items.make(id))
 	carry.tell()
-	RenderingServer.render_loop_enabled = true
 	await _press(JOY_BUTTON_Y)
 	await get_tree().create_timer(0.3).timeout
 	var lists: LootLists = main.survivor.screen.things_page.lists
@@ -418,16 +415,19 @@ func _views(it: Dictionary, path: String) -> void:
 			lists.on[1] = k
 	lists.side = 1
 	lists.paint()
-	await _save(path, "lists")
+	if only in ["", "lists"]:
+		await _save(path, "lists")
+	if only == "lists":
+		return
 	main.survivor.screen.close()
-	RenderingServer.render_loop_enabled = true
 	await get_tree().create_timer(0.3).timeout
 	player.health.safe = false
 	player.health.hurt("forearm_l", 20.0, "cut", "a zombie")
 	player.health.hurt("lower_leg_r", 0.0, "fracture")
 	await _press(JOY_BUTTON_START)
-	await _save(path, "health")
-	RenderingServer.render_loop_enabled = true
+	if only != "treat":
+		await _save(path, "health")
+	if only == "health":
+		return
 	await _press(JOY_BUTTON_A)
 	await _save(path, "treat")
-	RenderingServer.render_loop_enabled = true

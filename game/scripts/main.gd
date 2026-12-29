@@ -103,6 +103,7 @@ func _ready() -> void:
 	streamer = WorldStreamer.new()
 	streamer.name = "World"
 	Ransack.all_sealed = _shot.has("sealed")
+	MedLoot.more = 20.0 if _shot.has("med") else 1.0
 	add_child(streamer)
 	streamer.setup(catalog)
 	streamer.under.env = _env
