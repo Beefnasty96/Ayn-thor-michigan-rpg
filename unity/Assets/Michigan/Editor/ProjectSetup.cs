@@ -144,7 +144,9 @@ namespace Michigan.EditorTools
                 Keyed(Pictures("Hedge", "_Plants", plants, "Plant"), "_HEDGE"), Load($"{Settings}/Yard.mat", () => new Material(Find("Michigan/Yard"))), Pictures("Plant", "_Plants", plants));
             LayerNames();
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), Lettered("Sign", "signs"), Lettered("ShopName", "letters"), AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/letters.bytes") ?? throw new Exception("Models/letters.bytes is missing"), trees, kits, player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), Lettered("Sign", "signs"), Lettered("ShopName", "letters"), AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/letters.bytes") ?? throw new Exception("Models/letters.bytes is missing"), Laid("FieldTops", true), trees, kits, player.transform);
+            var cover = world.gameObject.AddComponent<GroundCover>();
+            cover.Set(world, AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/wild.bytes") ?? throw new Exception("Models/wild.bytes is missing"), Pictures("Wild", "_Plants", plants), Keyed(Load($"{Settings}/WildPlain.mat", () => new Material(Find("Michigan/Wild"))), "_PLAIN"));
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 

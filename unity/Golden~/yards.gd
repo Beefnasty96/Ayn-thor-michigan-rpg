@@ -2,7 +2,9 @@ extends SceneTree
 ## Driveways, aprons, front yards, the paint of parking lots and boulders of some tiles, for YardTests.cs. See golden.ps1.
 ## Only what the Unity version has too (see outside.gd): also no caves, cabins and camps.
 
-const TILES := [Vector2i(529, 467), Vector2i(528, 468), Vector2i(528, 467), Vector2i(530, 467), Vector2i(532, 470), Vector2i(527, 470)]
+const TILES := [Vector2i(529, 467), Vector2i(528, 468), Vector2i(528, 467), Vector2i(530, 467), Vector2i(532, 470), Vector2i(527, 470), Vector2i(528, 465), Vector2i(532, 469)]
+
+const WILD := preload("wild.gd").NAMES
 
 var tools: GDScript
 
@@ -168,6 +170,25 @@ func _init() -> void:
 			for p: Vector3 in stones.shape.get_faces():
 				list.append_array([p.x, p.y, p.z])
 		tools.put(out, list)
+		# What grows on 25 pieces of 20 m, and tall crops from afar.
+		t["yard_keep"] = front.keep
+		var many := 0
+		for a in 25:
+			var c := Vector2i(k.x * 50 + 3 + (a % 5) * 10, k.y * 50 + 4 + (a / 5) * 10)
+			var grown := GroundCover.grow(t, c, {})
+			list = PackedFloat32Array()
+			for kind in WILD.size():
+				if not grown.has(WILD[kind]):
+					continue
+				var b: PackedFloat32Array = grown[WILD[kind]].buffer
+				list.append_array([kind, b.size() / 16])
+				many += b.size() / 16
+				for q in range(0, b.size(), 16):
+					list.append_array([b[q], b[q + 2], b[q + 5], b[q + 3], b[q + 7], b[q + 11], b[q + 12], b[q + 13], b[q + 14], b[q + 15]])
+			tools.put(out, list)
+		var tops := FieldTops.build(t)
+		tools.put(out, tools.sums([tops] if tops != null else []))
+		print("   %d plants, %s" % [many, "fields" if tops != null else "no fields"])
 		tools.save(out, "yards_%d_%d.bytes" % [k.x, k.y])
 		print("%d_%d: %d new driveways, %d on the map, %d spaces, %d walks, %d beds, %d trees, %d things, %d boulders" % [k.x, k.y, cars.lanes.size(), cars.on_map.size(), lots.stalls.size(),
 			front.ways.size(), front.beds.size(), front.trees.size(), front.parts.count, t.wilds.stones.size()])

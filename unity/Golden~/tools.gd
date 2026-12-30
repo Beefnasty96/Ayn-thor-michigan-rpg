@@ -65,6 +65,12 @@ static func sums(meshes: Array) -> PackedFloat32Array:
 				list.append(0.0)
 			continue
 		var a := m.surface_get_arrays(0)
+		if a[Mesh.ARRAY_INDEX] == null:
+			a[Mesh.ARRAY_INDEX] = PackedInt32Array(range(a[Mesh.ARRAY_VERTEX].size()))
+		if a[Mesh.ARRAY_TEX_UV2] == null:
+			var none := PackedVector2Array()
+			none.resize(a[Mesh.ARRAY_VERTEX].size())
+			a[Mesh.ARRAY_TEX_UV2] = none
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
 		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]

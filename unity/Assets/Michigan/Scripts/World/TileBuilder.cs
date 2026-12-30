@@ -119,6 +119,9 @@ namespace Michigan
                 if (full && data.Streets != null) Signs(w, map, grid, plans, looks, roads, data);
                 w.OutsideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
+                if (room != null) { w.Data.Yards = room.Yards; w.Data.Walks = room.Walks; w.Data.Wilds = room.Wilds; }
+                // (From afar only every fourth cell knows its crop: fields that far away are just the ground.)
+                if (full) { var tops = FieldTops.Draw(w.Data); if (tops != null) w.Add(tops, "Fields", FieldTops.View, TilePart.Look.Field); }
                 if (room != null) w.Woods = Woods.Plant(data.Trees, w.Data, grid, room);
                 w.TreeMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 w.Layers = GroundPaint.Picture(w.Data.Layers, w.Data.M);

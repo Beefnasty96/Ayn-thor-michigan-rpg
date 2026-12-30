@@ -54,11 +54,13 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 * `Yards/`: `Outside.Plan` puts up the decks, steps, fences, gates, gutters and power lines. Each kind of part is one
   mesh, drawn many times by `Kits` (`Kit` has the numbers of the kinds, `KitShapes` makes the meshes). All closed gates are solid.
   The meshes of plants and of things in yards are not made here: `Golden~/models.gd` writes Godot's into `Models/yard.bytes`.
+* `Cover/`: `GroundCover` draws the grass, flowers, ferns, reeds, crops, stones and logs near the player, `Cover` rolls them on a
+  worker with Godot's dice, `FieldTops` are the fields seen from afar. `Golden~/wild.gd` writes their meshes into `Models/wild.bytes`.
 * The pictures in `Textures/Sheets` come from Godot's WebP files, which Unity can't read: `Golden~/sheets.gd` converts them and
   `PictureSheet` imports them. `Builds` checks before a build that they are there; Unity leaves out what failed to import silently.
 
-What a tile does not have yet, compared to Godot: garden plants, crops, grass, signs, cars, the paint of parking
-lots, driveway ramps, insides, doors that open, and holes in the ground (stadiums, cellars).
+What a tile does not have yet, compared to Godot: cars, insides, doors and gates that open, and holes in the ground
+(stadiums, cellars).
 
 ### Not yet ported
 

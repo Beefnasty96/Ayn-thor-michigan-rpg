@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Michigan
@@ -19,6 +20,7 @@ namespace Michigan
         public Vector4 Rows;              // which way the fields lie (FarmData.Paint)
         public byte[] Layers;             // the ground texture of each land cover cell
         public bool OpenWater;            // a tile of a Great Lake
+        public List<Keep> Yards, Walks, Wilds;   // what lies on the ground in yards, boardwalks, boulders: no grass grows there (Cover)
 
         /// null if it isn't a tile. With `beds`, the ground under water gets its real depth.
         public static TileData Decode(byte[] b, Vector2Int key, LakeBeds beds)

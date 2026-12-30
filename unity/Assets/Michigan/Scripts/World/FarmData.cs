@@ -154,6 +154,15 @@ namespace Michigan
             }
         }
 
+        /// Metres across the rows (x) and along them (y) for a place in the tile, or the other way round for Turned fields ...
+        public static Vector2 Across(Vector4 rows, Vector2 p) => new Vector2((float)((double)p.x * rows.x - (double)p.y * rows.y + rows.z), (float)((double)p.x * rows.y + (double)p.y * rows.x + rows.w));
+        /// ... and back.
+        public static Vector2 Place(Vector4 rows, Vector2 q)
+        {
+            double e = (double)q.x - rows.z, s = (double)q.y - rows.w;
+            return new Vector2((float)(e * rows.x + s * rows.y), (float)(-e * rows.y + s * rows.x));
+        }
+
         static int Floor(double d) => (int)Math.Floor(d);
         static double Mod(double a, double b) { double r = a % b; return r < 0 ? r + b : r; }
     }
