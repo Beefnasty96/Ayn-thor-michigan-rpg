@@ -59,15 +59,15 @@ namespace Michigan
 
         /// Height of the ground at (u, v): on the same two triangles per cell that are drawn and stood on, split from
         /// north-east to south-west (raw_height_at in the Godot version).
-        public float HeightAt(double u, double v)
+        public double HeightAt(double u, double v)
         {
             double c = Math.Min(Math.Max(u / Step, 0), N - 0.0001), r = Math.Min(Math.Max(v / Step, 0), N - 0.0001);
             int c0 = (int)c, r0 = (int)r, w = N + 1;
             double fc = c - c0, fr = r - r0;
             double a = Heights[r0 * w + c0], b = Heights[r0 * w + c0 + 1], d = Heights[(r0 + 1) * w + c0];
-            if (fc + fr <= 1) return (float)(a + (b - a) * fc + (d - a) * fr);
+            if (fc + fr <= 1) return a + (b - a) * fc + (d - a) * fr;
             double e = Heights[(r0 + 1) * w + c0 + 1];
-            return (float)(e + (d - e) * (1 - fc) + (b - e) * (1 - fr));
+            return e + (d - e) * (1 - fc) + (b - e) * (1 - fr);
         }
     }
 }

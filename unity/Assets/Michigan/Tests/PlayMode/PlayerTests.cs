@@ -246,6 +246,41 @@ namespace Michigan.Tests
             Assert.AreEqual(12, walls); Assert.AreEqual(3, roofs); Assert.Less(worst, 0.05f);
         }
 
+        /// Runs against the trunks of trees: nobody gets into one.
+        [UnityTest]
+        public IEnumerator TrunksAreSolid()
+        {
+            var tile = Here.Tile; var trees = world.TreesOf(tile); var models = world.TreeModels; var map = world.Catalog.ReadMap(tile); int trunks = 0; float worst = 0;
+            for (int k = 0; k < trees.At.Count && trunks < 10; k++)
+            {
+                var at = trees.At[k]; var p = new Vector2(at.x, at.z); int model = trees.Model[k];
+                if (!models.IsTree(model) || models.Height[model] * trees.Size[k] < 7 || !Box.Tile.Grow(-20).Has(p)) continue;
+                bool free = true; var from = p + new Vector2(0, 3);
+                foreach (var h in map.Buildings) free &= !Shapes.Inside(p, h.Ring) && !Shapes.Inside(from, h.Ring) && !Shapes.Inside(p + new Vector2(0, 1.5f), h.Ring);
+                for (int o = 0; o < trees.At.Count; o++) free &= o == k || (new Vector2(trees.At[o].x, trees.At[o].z) - from).sqrMagnitude > 9;
+                WorldPoint World(Vector2 q) => new WorldPoint(tile.x * 1000.0 + q.x, (tile.y + 1) * 1000.0 - q.y);
+                if (!free || Mathf.Abs(world.HeightAt(World(from)) - at.y) > 0.8f || world.WaterAt(World(from), out _)) continue;
+                player.Place(world.ToScene(World(from), world.HeightAt(World(from)) + 0.1f)); player.SetLook(0, 0);
+                yield return null; world.GetComponent<Trees>().GrowNow(); yield return new WaitForFixedUpdate();
+                // How far it is to the bark at the height of the chest, straight ahead. (Where the trunk leans aside this ray misses it.)
+                if (!Physics.Raycast(player.transform.position + Vector3.up, Vector3.forward, out var hit, 3.2f)) { missed++; continue; }
+                float room = hit.distance, z = player.transform.position.z, x = player.transform.position.x; player.AutoMove = Vector2.up; player.AutoSprint = true;
+                float deepest = -9;
+                for (float t = 0; t < 1; t += Time.deltaTime)
+                {
+                    yield return null;
+                    if (Mathf.Abs(player.transform.position.x - x) > 0.05f) break;    // sliding past it
+                    deepest = Mathf.Max(deepest, player.transform.position.z - z + FirstPersonPlayer.Radius - room);
+                }
+                player.AutoMove = Vector2.zero; player.AutoSprint = false; yield return null;
+                if (deepest > -0.1f) { worst = Mathf.Max(worst, deepest); trunks++; }    // (otherwise it slid past before it was there)
+            }
+            Debug.Log($"AUTOTEST trunks: ran against {trunks} trunks ({missed} lean aside), at most {worst:0.000} m into them; {world.GetComponent<Trees>().Near} models stand round the player");
+            Assert.AreEqual(10, trunks); Assert.Less(worst, 0.08f); Assert.Less(missed, 10);
+        }
+
+        int missed;
+
         /// Fast across the whole pilot map: tiles come and go, and there is always ground ahead.
         [UnityTest]
         public IEnumerator FliesOverTilesThatComeAndGo()

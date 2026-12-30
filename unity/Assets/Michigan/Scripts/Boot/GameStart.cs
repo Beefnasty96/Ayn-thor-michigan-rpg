@@ -14,6 +14,7 @@ namespace Michigan
     ///   -look YAW,PITCH    looks that way: degrees from north to the east, and up
     ///   -numbers           writes the readout into the log every five seconds
     ///   -autotest walk     sprints 500 m along the streets to the east, then flies 3 km to the west, and checks the ground all the way
+    ///   -east              with -autotest walk: the flight goes to the east
     ///   -slow              writes map steps of more than 3 ms into the log, and why they took so long
     ///   -pool              builds tiles on the thread pool instead of on threads of their own, to compare
     ///   -shot FILE         with a check: saves a picture at its end
@@ -89,8 +90,8 @@ namespace Michigan
             string shot = Arguments.Get("-shot");
             if (shot != null) { ScreenCapture.CaptureScreenshot(shot); yield return new WaitForSecondsRealtime(1f); }
 
-            // (To the west, as the land that comes with the game ends 2.6 km to the east.)
-            foreach (var (name, fly, metres, way) in new[] { ("sprint of 500 m", false, 500.0, 90f), ("flight of 3 km", true, 3000.0, 270f) })
+            // (To the west, as the land that comes with the game ends 2.6 km to the east of its start. From places in the west: -east.)
+            foreach (var (name, fly, metres, way) in new[] { ("sprint of 500 m", false, 500.0, 90f), ("flight of 3 km", true, 3000.0, Arguments.Has("-east") ? 90f : 270f) })
             {
                 var route = fly ? null : StreetRoute.Find(world.Catalog, world.ToWorld(player.transform.position), metres, way);
                 if (!fly) Check(route != null, "there is a way along the streets");
@@ -119,11 +120,12 @@ namespace Michigan
                 Check(gone >= metres, FormattableString.Invariant($"{name}: went {gone:0} m, {world.Shifts} origin shifts"));
                 Check(holes == 0 && soft == 0, $"{name}: {holes} frames without ground, {soft} without solid ground");
                 if (!fly) Check(roads > 0, $"{name}: on a road in {roads} of {frames} frames");
-                Debug.Log(FormattableString.Invariant($"READOUT {name}: slowest tile took a worker {world.LongestBuild:0} ms, {world.LongestRide:0} of them for roads, {world.LongestBuildings:0} for buildings"));
+                Debug.Log(FormattableString.Invariant($"READOUT {name}: slowest tile took a worker {world.LongestBuild:0} ms, {world.LongestRide:0} of them for roads, {world.LongestBuildings:0} for buildings, {world.LongestTrees:0} for trees"));
                 if (!fly) Check(off < 0.3, FormattableString.Invariant($"{name}: feet at most {off:0.000} m off the ground"));
                 Debug.Log("READOUT " + name + ": " + readout.Summary() + FormattableString.Invariant($", longest map step {world.LongestStep:0.00} ms ({world.LongestName}), garbage collected {GC.CollectionCount(0) - collected} times"));
                 yield return new WaitForSecondsRealtime(1f);
             }
+            Debug.Log("READOUT memory: " + PerformanceReadout.Memory());
             Debug.Log("AUTOTEST walk: " + (bad == 0 ? "all ok" : bad + " FAILED"));
             Application.Quit(bad == 0 ? 0 : 1);
         }

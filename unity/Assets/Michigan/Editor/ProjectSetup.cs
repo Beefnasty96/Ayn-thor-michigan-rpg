@@ -137,9 +137,10 @@ namespace Michigan.EditorTools
             cam.fieldOfView = 75; cam.nearClipPlane = 0.1f; cam.farClipPlane = 6000;
             eyes.AddComponent<AudioListener>();
 
-            var world = new GameObject("World").AddComponent<WorldStreamer>();
+            var world = new GameObject("World").AddComponent<WorldStreamer>(); var trees = world.gameObject.AddComponent<Trees>();
+            trees.Set(Pictures("TreeFar", "_Pictures", Gaps("tree_far", 1, 8)), Pictures("TreeLeaves", "_Leaves", Gaps("tree_leaves", 20, 16)), Pictures("TreeBark", "_Bark", Sheet("Assets/Michigan/Textures/tree_bark.jpg", 8, 4, 1, true)), eyes.transform);
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), trees, player.transform);
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 
@@ -170,6 +171,22 @@ namespace Michigan.EditorTools
             return m;
         }
 
+        static Material Pictures(string name, string slot, Texture2DArray pictures)
+        {
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + name)));
+            m.SetTexture(slot, pictures);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// Pictures with gaps, see PictureSheet.
+        static Texture2DArray Gaps(string name, int columns, int rows)
+        {
+            string path = $"Assets/Michigan/Textures/Sheets/{name}.sheet", size = $"{columns} {rows}\n";
+            if (!File.Exists(path) || File.ReadAllText(path) != size) { File.WriteAllText(path, size); AssetDatabase.ImportAsset(path); }
+            return AssetDatabase.LoadAssetAtPath<Texture2DArray>(path) ?? throw new Exception(path + " is no texture array");
+        }
+
         static Material Roads()
         {
             var m = Load($"{Settings}/Road.mat", () => new Material(Find("Michigan/Road")));
@@ -192,18 +209,18 @@ namespace Michigan.EditorTools
         /// The Godot game's ground.jpg.
         public static Texture2DArray GroundTextures() => Sheet("Assets/Michigan/Textures/ground.jpg", 6, 9, 1);
 
-        /// Pictures on one sheet, blended as they are (sRGB numbers), so not marked as colour.
-        static Texture2DArray Sheet(string path, int columns, int rows, int aniso)
+        /// Pictures on one sheet, blended as they are (sRGB numbers), so not marked as colour unless the shader wants linear light.
+        static Texture2DArray Sheet(string path, int columns, int rows, int aniso, bool color = false)
         {
             var import = (TextureImporter)AssetImporter.GetAtPath(path);
-            if (import.textureShape != TextureImporterShape.Texture2DArray || import.sRGBTexture)
+            if (import.textureShape != TextureImporterShape.Texture2DArray || import.sRGBTexture != color)
             {
                 import.textureShape = TextureImporterShape.Texture2DArray;
                 var s = new TextureImporterSettings();
                 import.ReadTextureSettings(s);
                 s.flipbookColumns = columns; s.flipbookRows = rows;
                 import.SetTextureSettings(s);
-                import.sRGBTexture = false; import.mipmapEnabled = true; import.maxTextureSize = 8192;
+                import.sRGBTexture = color; import.mipmapEnabled = true; import.maxTextureSize = 8192;
                 import.wrapMode = TextureWrapMode.Repeat; import.filterMode = FilterMode.Bilinear; import.anisoLevel = aniso;
                 import.npotScale = TextureImporterNPOTScale.None;
                 import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 8192, format = TextureImporterFormat.ASTC_4x4 });

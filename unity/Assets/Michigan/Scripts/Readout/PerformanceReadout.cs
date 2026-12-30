@@ -101,6 +101,16 @@ namespace Michigan
             label.text = LastText;
         }
 
+        /// What the game takes: all of it as Android counts it, and what Unity knows of. Collects the garbage: only for the end of a check.
+        public static string Memory()
+        {
+            string s = "";
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using (var debug = new AndroidJavaClass("android.os.Debug")) s = N(debug.CallStatic<long>("getPss") / 1024.0, "0") + " MB in all (PSS), ";
+#endif
+            return s + N(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576.0, "0") + " MB known to Unity; C# " + N(GC.GetTotalMemory(false) / 1048576.0, "0") + " MB with garbage, " + N(GC.GetTotalMemory(true) / 1048576.0, "0") + " without";
+        }
+
         static string Avg(double sum, int n) => n > 0 ? N(sum / n, "0.0") : "-";
         static string N(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture);
 

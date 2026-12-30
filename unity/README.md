@@ -48,7 +48,14 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 * Walls and roofs are solid in near tiles. The Godot game cuts large faces up and lets the physics engine take its time
   (fence_kit.gd); here every piece of 250 m is baked by a worker of its own.
 
-What a tile does not have yet, compared to Godot: trees, plants, grass, fences, signs, power lines, cars, the paint of parking
+* `Trees/`: `Woods` plants the trees and shrubs of a tile with Godot's dice, `TreeModels` shapes them. From 36 m they are pictures
+  that turn to the camera, all of a tile in one buffer; nearer ones are real meshes with a solid trunk. Trunks are seen from both
+  sides here (in Godot only the far side of the inside is drawn). They do not yet make room for tree houses, camps and bunkers.
+* `Yards/`: `Outside.Plan` puts up the decks, steps, fences, gates, gutters and power lines. So far they are only planned, not drawn.
+* The pictures in `Textures/Sheets` come from Godot's WebP files, which Unity can't read: `Golden~/sheets.gd` converts them and
+  `PictureSheet` imports them. `Builds` checks before a build that they are there; Unity leaves out what failed to import silently.
+
+What a tile does not have yet, compared to Godot: garden plants, crops, grass, signs, cars, the paint of parking
 lots, driveway ramps, insides, doors that open, and holes in the ground (stadiums, cellars).
 
 ### Not yet ported

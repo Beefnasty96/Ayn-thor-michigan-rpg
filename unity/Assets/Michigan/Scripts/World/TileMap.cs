@@ -59,7 +59,7 @@ namespace Michigan
     public sealed class Building
     {
         public Vector2[] Ring;                     // o, without points that come twice
-        public Vector2[] Outline;                  // o as it is
+        public Vector2[] Outline; public double OutlineArea;   // o as it is
         public string Class;                       // c
         public bool Skywalk;                       // sky
         public double Base, Top;                   // b, t: heights of its foot and of its roof (the ridge of a pitched one)
@@ -71,6 +71,9 @@ namespace Michigan
         public bool Pitched => Gable != null;
         public double WallTop => Pitched ? Eaves : Top;
     }
+
+    /// A building of the next tile, close enough to matter.
+    public sealed class Neighbour { public string Class; public Vector2[] Ring; }
 
     /// A tower or a piece of cable of a landmark bridge (lm).
     public sealed class LandmarkPart
@@ -97,12 +100,13 @@ namespace Michigan
         public List<LandmarkPart> Landmarks = new List<LandmarkPart>();
         public List<Listing> Places = new List<Listing>();
 
-        static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm", "places" }, roads = new HashSet<string> { "roads" };
+        static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm", "places" }, rim = new HashSet<string> { "roads", "buildings" };
 
-        public static TileMap Read(string text, bool onlyRoads = false)
+        /// onlyRim: just what the tiles beside it want to know, its roads and buildings.
+        public static TileMap Read(string text, bool onlyRim = false)
         {
             var o = new TileMap();
-            var all = Json.Object(text, onlyRoads ? roads : everything);
+            var all = Json.Object(text, onlyRim ? rim : everything);
             if (all == null) return o;
             foreach (Dictionary<string, object> r in all.List("roads")) o.Roads.Add(ReadRoad(r));
             foreach (Dictionary<string, object> b in all.List("buildings")) o.Buildings.Add(ReadBuilding(b));
@@ -146,11 +150,18 @@ namespace Michigan
             var n = b.Numbers("o"); var ring = Ring(n, out var outline); var holes = b.List("i");
             var o = new Building
             {
-                Ring = ring, Outline = outline, Class = b.Text("c") ?? "", Skywalk = b.ContainsKey("sky"), Base = b.Number("b"), Top = b.Number("t"), Eaves = b.Number("e"),
+                Ring = ring, Outline = outline, OutlineArea = AreaOf(n), Class = b.Text("c") ?? "", Skywalk = b.ContainsKey("sky"), Base = b.Number("b"), Top = b.Number("t"), Eaves = b.Number("e"),
                 Gable = b.ContainsKey("g") ? b.Numbers("g") : null, Roof = b.Numbers("r"), Holes = new Vector2[holes.Count][], First = n.Length > 1 ? (n[0], n[1]) : default
             };
             for (int k = 0; k < o.Holes.Length; k++) o.Holes[k] = Ring((double[])holes[k], out _);
             return o;
+        }
+
+        static double AreaOf(double[] n)
+        {
+            double a = 0; int m = n.Length / 2;
+            for (int k = 0; k < m; k++) { int e = (k + 1) % m; a += n[k * 2] * n[e * 2 + 1] - n[e * 2] * n[k * 2 + 1]; }
+            return a * 0.5;
         }
 
         /// An outline without points that come twice (InteriorBuilder._ring), and as it is.
@@ -230,11 +241,42 @@ namespace Michigan
 
         static int Floor(float x) => (int)Math.Floor(x / Cell);
 
+        /// The numbers of the buildings in each 8 m cell, to add others.
+        public Dictionary<Vector2Int, List<int>> Copy()
+        {
+            var o = new Dictionary<Vector2Int, List<int>>(cells.Count);
+            foreach (var c in cells) o[c.Key] = new List<int>(c.Value);
+            return o;
+        }
+
+        /// Is one of the buildings in the cell of p within `more` metres to its east, west, south or north?
+        public bool Covers(Vector2 p, float more)
+        {
+            var l = At(p);
+            if (l != null)
+                foreach (int k in l)
+                {
+                    var r = buildings[k].Ring;
+                    if (Shapes.Inside(p, r) || Shapes.Inside(p + new Vector2(more, 0), r) || Shapes.Inside(p - new Vector2(more, 0), r) || Shapes.Inside(p + new Vector2(0, more), r) || Shapes.Inside(p - new Vector2(0, more), r)) return true;
+                }
+            return false;
+        }
+
         public bool Inside(Vector2 p)
         {
             if (cells.TryGetValue(new Vector2Int(Floor(p.x), Floor(p.y)), out var l))
                 foreach (int k in l) if (Shapes.Inside(p, buildings[k].Ring)) return true;
             return false;
+        }
+
+        /// The squares of 16 m with a building in them or in the next one.
+        public HashSet<Vector2Int> Near16()
+        {
+            var o = new HashSet<Vector2Int>();
+            foreach (var c in cells.Keys)
+                for (int y = -1; y <= 1; y++)
+                for (int x = -1; x <= 1; x++) o.Add(new Vector2Int((c.x >> 1) + x, (c.y >> 1) + y));
+            return o;
         }
 
         List<int> At(Vector2 p) => cells.TryGetValue(new Vector2Int(Floor(p.x), Floor(p.y)), out var l) ? l : null;

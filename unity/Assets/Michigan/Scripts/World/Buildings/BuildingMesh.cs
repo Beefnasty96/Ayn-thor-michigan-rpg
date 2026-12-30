@@ -15,7 +15,7 @@ namespace Michigan
         static readonly Color soffit = new Color(0.74f, 0.73f, 0.69f, 0);
         static readonly Vector3 leaf = new Vector3(0.96f, 2.13f, 0.05f);     // a little smaller than its doorway
 
-        public readonly MeshParts Mesh = MeshParts.New();
+        public readonly MeshParts Mesh = MeshParts.New(true);
         public int SolidCorners, SolidTriangles;  // of these, what one runs into: not the door frames, nobody should get caught on them
         public Facade[] Looks; public BuildingPlan[] Plans;
 

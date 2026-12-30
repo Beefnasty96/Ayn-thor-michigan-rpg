@@ -1,0 +1,30 @@
+// How the crowns of trees are lit: near ones, made of branch tips, and far ones, pictures on a strip, the same way
+// (tree_light.gdshaderinc). Worked out per corner instead of per pixel, without looking anything up in the shadow map or the sky.
+#ifndef MICHIGAN_TREE_LIGHT
+#define MICHIGAN_TREE_LIGHT
+
+float _TreeNear;                 // metres: trees closer than this are models, farther ones pictures (NearTrees.cs)
+
+static const float FADE = 6.0;   // over these last metres one turns into the other
+
+float3 TreeLight(float3 n, float shade, float3 view, float3 toSun)
+{
+    float3 sky = lerp(float3(0.17, 0.17, 0.12), float3(0.36, 0.42, 0.50), n.y * 0.5 + 0.5) * shade;
+    float sun = max(0.0, (dot(n, toSun) + 0.40) / 1.40);
+    // Leaves let some light through: against the sun they glow.
+    float through = max(0.0, dot(view, toSun));
+    through *= through * through;
+    return sky + float3(1.22, 1.16, 1.02) * (sun * shade * shade) + float3(0.30, 0.36, 0.09) * (through * shade * shade * (1.0 - 0.5 * sun));
+}
+
+// No two trees of a kind have quite the same green. own: 0 to 1.
+float3 TreeTint(float own)
+{
+    float b = frac(own * 7.31);
+    return lerp(float3(0.88, 0.94, 0.96), float3(1.14, 1.02, 0.92), own) * (0.86 + 0.26 * b);
+}
+
+// A number per pixel of the screen, spread evenly.
+float TreeGrain(float2 p) { return frac(52.9829189 * frac(dot(floor(p), float2(0.06711056, 0.00583715)))); }
+
+#endif

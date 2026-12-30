@@ -54,7 +54,7 @@ namespace Michigan.Tests
         {
             var raw = catalog.ReadTile(home);
             var t = Home();
-            using var work = TileBuilder.Make(catalog, null, new FarmData(files), new StreetData(files), new ApartmentData(files), new Sites(files), home, true);
+            using var work = TileBuilder.Make(catalog, new WorldData { Farms = new FarmData(files), Streets = new StreetData(files), Homes = new ApartmentData(files), Sites = new Sites(files) }, home, true);
             Assert.IsNull(work.Error);
             var solid = new Mesh();
             solid.SetVertices(work.Solid);
@@ -67,9 +67,9 @@ namespace Michigan.Tests
             for (int i = 0; i < 1000; i++)
             {
                 float u = (float)rng.NextDouble() * 1000, v = (float)rng.NextDouble() * 1000;
-                float h = t.HeightAt(u, v);
+                float h = (float)t.HeightAt(u, v);
                 worst = Mathf.Max(worst, Mathf.Abs(h - GodotHeight(raw, u, v)));
-                h = work.Data.HeightAt(u, v);                 // (bridges have shaped the ground at their ends)
+                h = (float)work.Data.HeightAt(u, v);                 // (bridges have shaped the ground at their ends)
                 Assert.IsTrue(Physics.Raycast(new Vector3(u, h + 5, 1000 - v), Vector3.down, out var hit, 10), $"solid ground at {u}, {v}");
                 worstSolid = Mathf.Max(worstSolid, Mathf.Abs(hit.point.y - h));
             }
@@ -81,7 +81,7 @@ namespace Michigan.Tests
         [Test]
         public void TheGroundIsDrawnFromAbove()
         {
-            using var w = TileBuilder.Make(catalog, new LakeBeds(files), new FarmData(files), new StreetData(files), new ApartmentData(files), new Sites(files), home, true);
+            using var w = TileBuilder.Make(catalog, WorldData.Open(files), home, true);
             for (int q = 0; q < w.SolidTriangles; q += 3)
             {
                 Vector3 a = w.Solid[w.Triangles[q]], b = w.Solid[w.Triangles[q + 1]], c = w.Solid[w.Triangles[q + 2]];
@@ -130,7 +130,7 @@ namespace Michigan.Tests
         [Test]
         public void EveryTileOfTheGameCanBeBuilt()
         {
-            var beds = new LakeBeds(files); var farms = new FarmData(files); var streets = new StreetData(files); var homes = new ApartmentData(files); var sites = new Sites(files);
+            var data = WorldData.Open(files);
             int built = 0; long ms = 0;
             for (int i = 527; i <= 532; i++)
             for (int j = 465; j <= 470; j++)
@@ -139,13 +139,71 @@ namespace Michigan.Tests
                 var k = new Vector2Int(i, j);
                 if (catalog.Status(k) == MapCatalog.State.None) continue;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                using var w = TileBuilder.Make(catalog, beds, farms, streets, homes, sites, k, full);
+                using var w = TileBuilder.Make(catalog, data, k, full);
                 ms += clock.ElapsedMilliseconds; built++;
                 Assert.IsNull(w.Error, k.ToString()); Assert.IsNotNull(w.Data, k.ToString());
                 foreach (byte l in w.Data.Layers) Assert.Less(l & 63, GroundLayers.Colors.Length);
             }
             Assert.AreEqual(72, built);
             Debug.Log($"AUTOTEST tiles: {built} built, {ms / (float)built:0.0} ms each");
+        }
+
+        /// What the map keeps in C#, apart from garbage. Every megabyte of it counts on the Thor.
+        [Test]
+        public void TheMapKeepsLittle()
+        {
+            double Now() => GC.GetTotalMemory(true) / 1048576.0;
+            double start = Now(), a = start; string s = "";
+            void Note(string what) { double b = Now(); s += $"{what} {b - a:0.0}, "; a = b; }
+            var beds = new LakeBeds(files); Note("lake beds"); var farms = new FarmData(files); Note("farms"); var streets = new StreetData(files); Note("streets");
+            var homes = new ApartmentData(files); Note("apartments"); var sites = new Sites(files); Note("sites"); var trees = new Woods.Shares(new TreeModels(files)); Note("trees");
+            var data = new WorldData { Beds = beds, Farms = farms, Streets = streets, Homes = homes, Sites = sites, Trees = trees };
+            var kept = new System.Collections.Generic.List<object>();
+            foreach (bool full in new[] { true, false })
+                for (int k = 0; k < 9; k++)
+                {
+                    var w = TileBuilder.Make(catalog, data, home + new Vector2Int(k % 3 - 1, k / 3 - 1), full); Assert.IsNull(w.Error);
+                    kept.Add(w.Data); kept.Add(w.Ride); if (full) kept.Add(w.Woods); w.Dispose(); w = null;
+                    if (k == 0 || k == 8) Note(full ? k == 0 ? "first full tile" : "8 more" : k == 0 ? "first coarse tile" : "8 more");
+                }
+            Debug.Log($"AUTOTEST building memory in MB: {s}all {a - start:0.0}");
+            Weigh(kept);
+            GC.KeepAlive(kept); GC.KeepAlive(data);
+            Assert.Less(a - start, 100);
+        }
+
+        /// Which fields hold how much: arrays and lists of plain numbers, by the class they are in.
+        static void Weigh(System.Collections.Generic.List<object> roots)
+        {
+            var seen = new System.Collections.Generic.HashSet<object>(new Same()); var sums = new System.Collections.Generic.Dictionary<string, double>(); var todo = new System.Collections.Generic.Stack<(object o, string by)>();
+            foreach (var r in roots) if (r != null) todo.Push((r, r.GetType().Name));
+            void Add(string by, double bytes) { sums.TryGetValue(by, out double b); sums[by] = b + bytes; }
+            static bool Plain(Type t) { if (t.IsPrimitive || t.IsEnum || t.IsPointer) return true; if (!t.IsValueType) return false; foreach (var f in t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)) if (!Plain(f.FieldType)) return false; return true; }
+            while (todo.Count > 0)
+            {
+                var (o, by) = todo.Pop(); var t = o.GetType();
+                if (!t.IsValueType && !seen.Add(o) || o is UnityEngine.Object || o is Type || o is Delegate || o is string) continue;
+                if (o is Array l)
+                {
+                    var e = t.GetElementType(); int size = e.IsValueType ? e.IsEnum ? 4 : Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf(e.IsGenericType ? typeof(long) : e) : 8;
+                    Add(by, 32 + (double)size * l.Length);
+                    if (!Plain(e)) foreach (var q in l) if (q != null) todo.Push((q, by));
+                    continue;
+                }
+                if (!t.IsValueType) Add(by, 24);
+                for (var c = t; c != null && c != typeof(object); c = c.BaseType)
+                    foreach (var f in c.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                        if (!Plain(f.FieldType) && f.GetValue(o) is object v) todo.Push((v, c.Namespace == "Michigan" ? by.Split('.')[0] + "." + (by.Contains(".") && c.Name != by.Split('.')[0] ? c.Name + "." : "") + f.Name : by));
+            }
+            var order = new System.Collections.Generic.List<string>(sums.Keys); order.Sort((a, b) => sums[b].CompareTo(sums[a])); string s = "";
+            foreach (var k in order) if (sums[k] > 200000) s += $"{k} {sums[k] / 1048576:0.0}, ";
+            Debug.Log("AUTOTEST building weights in MB: " + s);
+        }
+
+        sealed class Same : System.Collections.Generic.IEqualityComparer<object>
+        {
+            bool System.Collections.Generic.IEqualityComparer<object>.Equals(object a, object b) => ReferenceEquals(a, b);
+            int System.Collections.Generic.IEqualityComparer<object>.GetHashCode(object o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
         }
 
         [Test]

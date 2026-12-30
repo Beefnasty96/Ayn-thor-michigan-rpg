@@ -70,6 +70,9 @@ namespace Michigan
 
         static int Floor(double d) => (int)System.Math.Floor(d);
 
+        /// Where needles grow (low) and where broad leaves do.
+        public static float Woods(double x, double y) => wide.At((float)x, (float)y);
+
         /// What grows on small farm land that isn't in the data.
         static byte PlotAt(double x, double y)
         {

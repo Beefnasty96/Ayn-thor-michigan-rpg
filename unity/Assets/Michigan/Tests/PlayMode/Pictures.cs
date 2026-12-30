@@ -23,14 +23,24 @@ namespace Michigan.Tests
             for (float t = 0; t < 20 && (t < 2 || world.Pending > 0); t += Time.deltaTime) yield return null;
             var target = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 2 };
             var copy = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
-            Vector3 start = player.transform.position;
+            Vector3 start = player.transform.position; var home = world.ToWorld(start);
             player.SetFlying(true);
             foreach (var (name, by, yaw, pitch) in new[] { ("first", Vector3.zero, 0f, -5f), ("start", Vector3.zero, 0f, -5f), ("feet", Vector3.zero, 0f, -60f), ("street", new Vector3(0, 0.5f, 0), 180f, -8f),
                 ("sun", new Vector3(0, 2, 0), 215f, 10f), ("bridge", new Vector3(30, 3, -175), 240f, -8f), ("river", new Vector3(30, 0, -175), 240f, -14f), ("hill", new Vector3(0, 40, 0), 180f, -12f),
-                ("downtown", new Vector3(-247, 1, 118), 80f, 4f), ("roofs", new Vector3(-80, 60, 40), 250f, -22f), ("houses", new Vector3(100, 9, -560), 180f, -8f), ("air", new Vector3(0, 500, 0), 0f, -35f), ("lake", new Vector3(250, 12, 1500), 0f, -8f) })
+                ("downtown", new Vector3(-247, 1, 118), 80f, 4f), ("roofs", new Vector3(-80, 60, 40), 250f, -22f), ("houses", new Vector3(100, 9, -560), 180f, -8f), ("park", new Vector3(-190, 50, 0), 250f, -30f), ("air", new Vector3(0, 500, 0), 0f, -35f), ("lake", new Vector3(250, 12, 1500), 0f, -8f),
+                ("woods", new Vector3(-2367, 1.6f, 2511), 0f, 0f), ("woodland", new Vector3(-2367, 40, 2511), 180f, -14f) })
             {
-                player.Place(start + by); player.SetLook(yaw, pitch);
-                yield return null; yield return null;
+                if (name.StartsWith("wood"))
+                {
+                    // Far away: the land has to come first. Its height is above the ground there, not above the start. (The origin may move.)
+                    var there = new WorldPoint(home.X + by.x, home.Y + by.z);
+                    player.Place(world.ToScene(there, 300)); yield return null; yield return null;
+                    for (float t = 0; t < 40 && (t < 1 || world.Pending > 0 || !world.HasSurface(there)); t += Time.deltaTime) yield return null;
+                    player.Place(world.ToScene(there, world.HeightAt(there) + by.y - (by.y < 5 ? player.Eyes.localPosition.y : 0)));
+                }
+                else player.Place(start + by);
+                player.SetLook(yaw, pitch);
+                yield return null; Object.FindAnyObjectByType<Trees>().GrowNow(); yield return null;
                 cam.targetTexture = target; cam.Render(); cam.targetTexture = null;
                 RenderTexture.active = target; copy.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null;
                 File.WriteAllBytes($"Logs/picture-{name}.png", copy.EncodeToPNG());

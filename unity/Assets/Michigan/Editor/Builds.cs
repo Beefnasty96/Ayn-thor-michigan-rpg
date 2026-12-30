@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -43,7 +44,7 @@ namespace Michigan.EditorTools
         /// Puts the parts of game/data that this version reads into StreamingAssets/map of the build, without a copy in the project.
         sealed class MapData : BuildPlayerProcessor
         {
-            static readonly string[] parts = { "tiles", "depths", "farms", "streets", "signs", "apartments", "world.json",
+            static readonly string[] parts = { "tiles", "depths", "farms", "streets", "signs", "apartments", "world.json", "trees.bin", "trees.json",
                 "allmart.json", "weijer.json", "speedball.json", "malls.json", "stadiums.json", "hospitals.json", "justice", "schools", "hotels", "fire", "base", "airports" };   // (for Sites)
             public override void PrepareForBuild(BuildPlayerContext context)
             {
@@ -59,6 +60,14 @@ namespace Michigan.EditorTools
 
         static void Build(BuildTarget target, string path)
         {
+            // Unity leaves out pictures it could not make for this kind of device, without a word, and what uses them is drawn grey.
+            foreach (string p in AssetDatabase.GetDependencies(ProjectSetup.Scene, true).Where(p => p.EndsWith(".sheet")))
+            {
+                if (AssetDatabase.LoadAssetAtPath<Texture2DArray>(p) == null) { Debug.Log("BATCH pictures again: " + p); AssetDatabase.ImportAsset(p, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport); FileUtil.DeleteFileOrDirectory("Library/PlayerDataCache"); }    // (or it would take the data of the last build)
+                var t = AssetDatabase.LoadAssetAtPath<Texture2DArray>(p);
+                if (t == null) throw new Exception(p + " could not be imported for " + target);
+                Debug.Log($"BATCH pictures {Path.GetFileName(p)}: {t.width} x {t.height} x {t.depth}, {t.format}, {t.mipmapCount} sizes");
+            }
             var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { ProjectSetup.Scene }, target = target, locationPathName = path });
             Debug.Log($"BATCH build {r.summary.result}: {path}, {r.summary.totalTime.TotalSeconds:0} s, {r.summary.totalErrors} errors");
             if (r.summary.result != BuildResult.Succeeded) throw new Exception("The build " + r.summary.result);

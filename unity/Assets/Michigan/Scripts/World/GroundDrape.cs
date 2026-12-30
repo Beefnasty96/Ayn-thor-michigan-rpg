@@ -15,11 +15,30 @@ namespace Michigan
         public readonly List<int> Triangles = new List<int>();
         public int Count => Places.Count;
 
-        // Lists that were used once are used again: a tile fills a hundred thousand corners.
-        static readonly System.Collections.Concurrent.ConcurrentBag<MeshParts> used = new System.Collections.Concurrent.ConcurrentBag<MeshParts>();
-        public static MeshParts New() => used.TryTake(out var o) ? o : new MeshParts();
+        // Lists that were used once are used again: a tile fills a hundred thousand corners. The few big ones (all buildings, all
+        // roads of a tile) are kept apart: if small pieces got them, in time every list would be as long as the longest ever needed.
+        const int Big = 16384, MostBig = 3, MostSmall = 24 << 20;     // corners; how many; bytes of all together
+        static readonly System.Collections.Concurrent.ConcurrentBag<MeshParts> small = new System.Collections.Concurrent.ConcurrentBag<MeshParts>(), big = new System.Collections.Concurrent.ConcurrentBag<MeshParts>();
+        static int smallBytes;
+        int Bytes => Places.Capacity * 12 + Normals.Capacity * 12 + Colors.Capacity * 16 + (UV.Capacity + UV2.Capacity) * 8 + More.Capacity * 16 + Triangles.Capacity * 4;
+
+        /// all: for everything of its kind in a tile, not for a piece.
+        public static MeshParts New(bool all = false)
+        {
+            if (all) return big.TryTake(out var b) ? b : new MeshParts();
+            if (!small.TryTake(out var o)) return new MeshParts();
+            System.Threading.Interlocked.Add(ref smallBytes, -o.Bytes);
+            return o;
+        }
+
         /// Nobody may use it any more after this.
-        public void Done() { Places.Clear(); Normals.Clear(); Colors.Clear(); UV.Clear(); UV2.Clear(); More.Clear(); Triangles.Clear(); used.Add(this); }
+        public void Done()
+        {
+            Places.Clear(); Normals.Clear(); Colors.Clear(); UV.Clear(); UV2.Clear(); More.Clear(); Triangles.Clear();
+            if (Places.Capacity > Big) { if (big.Count < MostBig) big.Add(this); return; }
+            int bytes = Bytes;
+            if (System.Threading.Interlocked.Add(ref smallBytes, bytes) > MostSmall) System.Threading.Interlocked.Add(ref smallBytes, -bytes); else small.Add(this);
+        }
         public bool Empty => Triangles.Count == 0;
 
         public void Add(Vector3 p, Vector3 normal, Color c, Vector2 uv, Vector2 uv2) { Places.Add(p); Normals.Add(normal); Colors.Add(c); UV.Add(uv); UV2.Add(uv2); }

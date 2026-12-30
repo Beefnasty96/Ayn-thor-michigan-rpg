@@ -30,7 +30,7 @@ namespace Michigan
 
         public static MeshParts Draw(TileMap map, GroundDrape ground, StreetEdges edges)
         {
-            var o = MeshParts.New();
+            var o = MeshParts.New(true);
             foreach (var r in map.Roads)
             {
                 if (r.IsWater || r.Bridge || r.Points.Length < 2) continue;

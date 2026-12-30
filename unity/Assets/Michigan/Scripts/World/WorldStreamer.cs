@@ -24,6 +24,7 @@ namespace Michigan
 
         [SerializeField] Material ground, groundFar, road, water, waterFar, building, door;
         [SerializeField] Transform target;
+        [SerializeField] Trees trees;
 
         public float Near = 1000f;                         // tiles that begin closer than this have full detail and are solid
         public float See = 3200f;                          // how far there is land
@@ -42,14 +43,15 @@ namespace Michigan
         public string LongestName { get; private set; } = ""; // ... and which it was
         public double LongestBuild { get; private set; }   // milliseconds a worker took for the slowest tile in full detail ...
         public double LongestRide { get; private set; }    // ... how many of these for its roads ...
-        public double LongestBuildings { get; private set; } // ... and for its buildings
+        public double LongestBuildings { get; private set; } // ... for its buildings ...
+        public double LongestTrees { get; private set; }   // ... and for its trees
         public int Shifts { get; private set; }
 
         sealed class Tile
         {
             public TileData Data; public bool Full; public RideSurface Ride;
             public GameObject Object; public Mesh Mesh, Solid, Bridges; public readonly List<Mesh> Walls = new List<Mesh>(); public Material Material; public Texture2D Layers;
-            public readonly List<Part> Parts = new List<Part>(); public bool Gone;
+            public readonly List<Part> Parts = new List<Part>(); public Trees.Grove Grove; public bool Gone;
         }
 
         /// Roads, curbs and so on, each seen up to so many metres from its middle.
@@ -64,19 +66,20 @@ namespace Michigan
         readonly ConcurrentQueue<TileWork> finished = new ConcurrentQueue<TileWork>();
         readonly Queue<Tile> leaving = new Queue<Tile>();
         readonly List<Task> tasks = new List<Task>();
-        LakeBeds beds; FarmData farms; StreetData streets; ApartmentData homes; Sites sites;
+        WorldData data;
         IEnumerator<bool> attaching;                       // a tile that is being made into objects; true: it waits for a worker
         TileWork attachingWork; JobHandle attachingBake;
         float slack = 1000f, speed, planIn; WorldPoint was; bool wasKnown, closed;
         Vector3 lastGood; bool lastGoodKnown;
 
         /// For the set-up script, which builds the scene.
-        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Transform t) { building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
+        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Trees woods, Transform t) { trees = woods; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
 
         public void Open(MapFiles files, MapCatalog catalog)
         {
             Catalog = catalog;
-            beds = new LakeBeds(files); farms = new FarmData(files); streets = new StreetData(files); homes = new ApartmentData(files); sites = new Sites(files);
+            data = WorldData.Open(files);
+            if (trees) trees.Open(data.Trees.Models);
             slack = Mathf.Clamp(See * 0.35f, 200f, 1000f);
         }
 
@@ -97,7 +100,7 @@ namespace Michigan
         public float HeightAt(WorldPoint w)
         {
             var k = w.Tile;
-            return tiles.TryGetValue(k, out var t) ? t.Data.HeightAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y) : float.NaN;
+            return tiles.TryGetValue(k, out var t) ? (float)t.Data.HeightAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y) : float.NaN;
         }
 
         /// Is the ground here loaded in full detail, and so solid?
@@ -119,6 +122,10 @@ namespace Michigan
             var k = w.Tile; wet = default;
             return tiles.TryGetValue(k, out var t) && t.Ride != null && t.Ride.WaterAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y, out wet);
         }
+
+        /// The trees of a tile, or null where it is not loaded in full detail.
+        public Woods TreesOf(Vector2Int k) => tiles.TryGetValue(k, out var t) ? t.Grove?.Woods : null;
+        public TreeModels TreeModels => data.Trees.Models;
 
         /// null: nothing. Whoever is fast needs solid ground farther ahead.
         bool? DetailFor(Vector2Int k, WorldPoint w)
@@ -142,7 +149,7 @@ namespace Michigan
             {
                 var k = c + new Vector2Int(i % side - radius, i / side - radius);
                 var o = Outside(k, w);
-                works[i] = TileBuilder.Make(Catalog, beds, farms, streets, homes, sites, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
+                works[i] = TileBuilder.Make(Catalog, data, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
             });
             // First all of the main thread's part up to the baking, so that the workers bake all tiles at once.
             var all = new List<(TileWork work, Attaching steps)>();
@@ -173,6 +180,14 @@ namespace Michigan
                 o.AddComponent<MeshFilter>().sharedMesh = mesh; o.AddComponent<MeshRenderer>().sharedMaterial = material;
                 made.Add(mesh); made.Add(o);
             }
+            if (trees)
+                foreach (var material in trees.Materials)
+                {
+                    var o = new GameObject("Warm up"); var mesh = new Mesh { vertices = new[] { Vector3.zero, new Vector3(0, 0.001f, 0), new Vector3(0.001f, 0, 0) }, normals = new[] { Vector3.up, Vector3.up, Vector3.up }, triangles = new[] { 0, 1, 2 } };
+                    o.transform.SetParent(eyes, false); o.transform.localPosition = new Vector3(0, -0.2f, 1);
+                    o.AddComponent<MeshFilter>().sharedMesh = mesh; o.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    made.Add(mesh); made.Add(o);
+                }
             for (int k = 0; k < 5; k++) yield return null;
             foreach (var o in made) Destroy(o);
         }
@@ -321,7 +336,7 @@ namespace Michigan
         void StartTile(Vector2Int k, bool full)
         {
             pending[k] = full;
-            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, streets, homes, sites, k, full));
+            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, data, k, full));
             if (Pool) tasks.Add(Task.Run(Make));
             else (workers ??= new TileWorkers(MaxJobs)).Do(Make);
         }
@@ -363,7 +378,7 @@ namespace Michigan
         {
             string name = $"Tile {w.Key.x}_{w.Key.y}";
             var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride };
-            if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; LongestBuildings = w.BuildingMilliseconds; }
+            if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; LongestBuildings = w.BuildingMilliseconds; LongestTrees = w.TreeMilliseconds; }
             var bake = default(JobHandle);
             if (w.Full)
             {
@@ -481,6 +496,13 @@ namespace Michigan
                     yield return false;
                 }
             }
+            if (w.Woods != null && trees && !t.Gone)
+            {
+                long since = Clock();
+                t.Grove = trees.Add(t.Object.transform, w.Woods);
+                Note("trees", since);
+                yield return false;
+            }
             foreach (var p in w.Parts)
             {
                 if (t.Gone) yield break;
@@ -505,6 +527,7 @@ namespace Michigan
         void Leave(Tile t)
         {
             t.Gone = true;
+            if (trees) trees.Remove(t.Grove);
             t.Object.SetActive(false);
             leaving.Enqueue(t);
         }

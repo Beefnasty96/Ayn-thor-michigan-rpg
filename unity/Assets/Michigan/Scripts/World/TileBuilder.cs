@@ -24,7 +24,8 @@ namespace Michigan
         public readonly List<TilePart> Parts = new List<TilePart>();   // roads, curbs, bridges
         public List<Vector3> Solid2;              // triangles of bridges to stand on and run into
         public List<SolidPart> Walls;             // buildings to run into and stand on
-        public double Milliseconds, RideMilliseconds, BuildingMilliseconds;   // how long a worker took for all of it, for Ride and for buildings
+        public Woods Woods;                       // trees and shrubs, only in full detail
+        public double Milliseconds, RideMilliseconds, BuildingMilliseconds, TreeMilliseconds;   // how long a worker took for all of it, for Ride, for buildings and for trees
         public Exception Error;
 
         /// Takes the parts: they must not be used after this.
@@ -44,7 +45,19 @@ namespace Michigan
             Parts.Clear();
             if (Walls != null) foreach (var p in Walls) p.Dispose();
             Walls = null;
+            Woods?.Dispose();
         }
+    }
+
+    /// What is read once and used for all tiles. Any part may be left out.
+    public sealed class WorldData
+    {
+        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees;
+
+        public static WorldData Open(MapFiles f) => new WorldData
+        {
+            Beds = new LakeBeds(f), Farms = new FarmData(f), Streets = new StreetData(f), Homes = new ApartmentData(f), Sites = new Sites(f), Trees = new Woods.Shares(new TreeModels(f))
+        };
     }
 
     public static class TileBuilder
@@ -62,7 +75,7 @@ namespace Michigan
         };
 
         /// Reads and builds a tile. For worker threads: never throws, see TileWork.Error.
-        public static TileWork Make(MapCatalog catalog, LakeBeds beds, FarmData farms, StreetData streets, ApartmentData homes, Sites sites, Vector2Int key, bool full)
+        public static TileWork Make(MapCatalog catalog, WorldData data, Vector2Int key, bool full)
         {
             var w = new TileWork { Key = key, Full = full }; var clock = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -71,27 +84,31 @@ namespace Michigan
                 switch (status)
                 {
                     // From afar the ground is drawn too coarsely for steep beds: they would cut into the shore.
-                    case MapCatalog.State.Tile: w.Data = TileData.Decode(catalog.ReadTile(key), key, full ? beds : null); break;
-                    case MapCatalog.State.Water: w.Data = TileData.Open(key, catalog.WaterLevel(key), beds); break;
+                    case MapCatalog.State.Tile: w.Data = TileData.Decode(catalog.ReadTile(key), key, full ? data.Beds : null); break;
+                    case MapCatalog.State.Water: w.Data = TileData.Open(key, catalog.WaterLevel(key), data.Beds); break;
                 }
                 if (w.Data == null) return w;
                 var map = status == MapCatalog.State.Water ? TileMap.Open(catalog.WaterLevel(key)) : catalog.ReadMap(key);
                 var around = full ? catalog.Around(key) : new List<Road>();
                 // Before the ground is drawn: stores, schools and so on stand on level ground, and bridges shape it at their ends.
-                sites?.Shape(w.Data, map);
+                data.Sites?.Shape(w.Data, map);
                 BridgeEnds.Prepare(w.Data, map, around);
-                GroundPaint.Paint(w.Data, farms, full || w.Data.M < 64 ? 1 : 2);
+                GroundPaint.Paint(w.Data, data.Farms, full || w.Data.M < 64 ? 1 : 2);
                 double before = clock.Elapsed.TotalMilliseconds;
                 var grid = new BuildingGrid(map.Buildings);
-                if (full) Roads(w, map, around, streets, grid);
+                if (full) Roads(w, map, around, data.Streets, grid);
                 var bridges = BridgeMesh.Draw(w.Data, map, full);
                 w.Add(bridges.Mesh, "Bridges", 0, TilePart.Look.Road, true);
                 w.Solid2 = bridges.Solid;
                 w.Add(WaterMesh.Draw(w.Data, map, full), "Water", 0, TilePart.Look.Water);
                 w.RideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
-                if (map.Buildings.Count > 0) Buildings(w, map, grid, homes);
+                var room = full && !w.Data.OpenWater && data.Trees != null ? new WoodsRoom() : null;
+                if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, room);
                 w.BuildingMilliseconds = clock.Elapsed.TotalMilliseconds - before;
+                before = clock.Elapsed.TotalMilliseconds;
+                if (room != null) w.Woods = Woods.Plant(data.Trees, w.Data, grid, room);
+                w.TreeMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 w.Layers = GroundPaint.Picture(w.Data.Layers, w.Data.M);
                 Terrain(w, full || w.Data.OpenWater ? 1 : CoarseStep);
                 w.Milliseconds = clock.Elapsed.TotalMilliseconds;
@@ -105,9 +122,18 @@ namespace Michigan
 
         const float DoorView = 600;               // ... and doors: at least this far (InteriorBuilder.DOOR_VIEW)
 
-        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes)
+        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes, WoodsRoom room)
         {
             var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full);
+            if (room != null)
+                foreach (var plan in b.Plans)
+                    if (plan != null)
+                        foreach (var d in plan.Doors())
+                        {
+                            // Trunks are solid: none before a door.
+                            double wide = d.Wide * 0.5;
+                            room.Ways.Add((d.C - d.In * (float)(wide + 0.5), wide + 0.9)); room.Ways.Add((d.C - d.In * (float)(wide + 2.0), wide + 0.7));
+                        }
             if (b.Mesh.Empty) { b.Mesh.Done(); return; }
             // From afar all in one: nearly all of them are in view then.
             if (!w.Full) { w.Add(b.Mesh, "Buildings", 0, TilePart.Look.Building); return; }
