@@ -25,9 +25,10 @@ namespace Michigan
         /// About -1 to 1.
         public float At(float x, float y)
         {
-            x *= frequency; y *= frequency;
-            float t = (x + y) * (0.5f * (Sqrt3 - 1));
-            x += t; y += t;
+            // The casts matter: so far from zero the last bit of x is a visible step, and C# may keep more bits than Godot.
+            x = (float)(x * frequency); y = (float)(y * frequency);
+            float t = (float)((float)(x + y) * (0.5f * (Sqrt3 - 1)));
+            x = (float)(x + t); y = (float)(y + t);
             float sum = 0, amp = bounding;
             for (int i = 0; i < octaves; i++)
             {
@@ -71,10 +72,10 @@ namespace Michigan
             unchecked
             {
                 int i = Floor(x), j = Floor(y);
-                float xi = x - i, yi = y - j;
+                float xi = (float)(x - i), yi = (float)(y - j);
                 i *= PrimeX; j *= PrimeY;
-                float t = (xi + yi) * G2;
-                float x0 = xi - t, y0 = yi - t;
+                float t = (float)((float)(xi + yi) * G2);
+                float x0 = (float)(xi - t), y0 = (float)(yi - t);
 
                 float v = Corner(seed, i, j, x0, y0)
                         + Corner(seed, i + PrimeX, j + PrimeY, x0 - (1 - 2 * G2), y0 - (1 - 2 * G2));
