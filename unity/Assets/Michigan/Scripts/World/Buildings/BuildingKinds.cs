@@ -18,6 +18,7 @@ namespace Michigan
             "store", "grocery", "convenience", "restaurant", "cafe", "bar", "bank", "salon",
             "clinic", "office", "gym", "library", "museum", "auto_service", "police", "fire_station", "lobby",
             "theater", "commercial", "mechanic" };
+        public static bool Residential(string cls) => residential.Contains(cls);
         static readonly HashSet<string> residential = new HashSet<string> {
             "house", "detached", "semidetached_house", "bungalow", "terrace", "cabin", "farm",
             "static_caravan", "houseboat", "residential" };

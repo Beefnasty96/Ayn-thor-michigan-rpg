@@ -192,7 +192,7 @@ namespace Michigan
         static int Ceil(double x) => (int)Math.Ceiling(x);
         static int Mod(int a, int b) { a %= b; return a < 0 ? a + b : a; }
         static int Clamp(int x, int lo, int hi) => x < lo ? lo : x > hi ? hi : x;
-        static Vector2Int CellOf(Vector2 p, float size) => new Vector2Int(Floor(p.x / size), Floor(p.y / size));
+        internal static Vector2Int CellOf(Vector2 p, float size) => new Vector2Int(Floor(p.x / size), Floor(p.y / size));
         static Vector2Int Place(Vector2 p)
         {
             int Round(float x) => (int)Math.Round((float)(x * 100f), MidpointRounding.AwayFromZero);
@@ -275,7 +275,7 @@ namespace Michigan
         }
 
         /// The area a road covers. A road that closes a circle comes in two halves.
-        static List<Vector2[]> RoadShapes(Vector2[] pts, double half)
+        internal static List<Vector2[]> RoadShapes(Vector2[] pts, double half)
         {
             var shape = Shapes.Widened(pts, half);
             if (shape.Count <= 1 || pts.Length < 3) return shape;
@@ -285,7 +285,7 @@ namespace Michigan
         }
 
         /// Street segments by 16 m cell.
-        static Dictionary<Vector2Int, List<(int street, int point)>> SegmentGrid(List<StreetLine> use)
+        internal static Dictionary<Vector2Int, List<(int street, int point)>> SegmentGrid(List<StreetLine> use)
         {
             var o = new Dictionary<Vector2Int, List<(int, int)>>();
             for (int k = 0; k < use.Count; k++)

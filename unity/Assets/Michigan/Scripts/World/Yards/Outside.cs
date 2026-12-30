@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Michigan
+{
+    /// What stands outside in a tile of full detail, in the order in which the Godot game makes it (MapTileBuilder.build): decks, steps,
+    /// fences, gutters, power lines. Safe on worker threads.
+    public sealed class Outside
+    {
+        public readonly KitParts Parts = new KitParts();
+        public List<YardDeck> Decks; public List<FrontSteps> Steps; public YardFences Yards; public PowerLines Lines;
+        public readonly HashSet<Vector2Int> Cells = new HashSet<Vector2Int>();   // with a fence, a pole or a wire over it (Kit.Cell)
+
+        /// After the streets were drawn. Changes the tile: nothing grows through decks, and fenced yards are lawns.
+        public static Outside Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, StreetEdges edges, StreetData streets)
+        {
+            var o = new Outside { Decks = YardDeck.Plan(t, plans), Steps = FrontSteps.Plan(t, map, plans, looks, grid) };
+            var areas = new List<Vector2[]>(); var ways = new List<Vector2[]>();
+            foreach (var d in o.Decks) { areas.Add(d.Area); ways.Add(d.Way); }
+            foreach (var s in o.Steps) { areas.Add(s.Area); ways.Add(s.Way); }
+            YardDeck.Clear(t, areas);
+            o.Yards = YardFences.Plan(t, map, around, grid, plans, edges, streets.Fences(t.Key), ways);
+            o.Yards.Out.Build(o.Parts, t, o.Cells);
+            Gutters.Add(o.Parts, t, map, plans, looks, grid, o.Decks, o.Steps);
+            foreach (var d in o.Decks) d.Build(o.Parts, t);
+            foreach (var s in o.Steps) s.Build(o.Parts);
+            o.Lines = PowerLines.Plan(t, map, grid, edges, streets.Poles(t.Key));
+            o.Lines.Build(o.Parts, o.Cells, map, looks, plans);
+            return o;
+        }
+
+        /// Trees make room for all of it.
+        public void KeepFree(WoodsRoom room)
+        {
+            room.Fences = Cells;
+            foreach (var g in Yards.Out.Gates) room.Ways.Add(((g.A + g.B) * 0.5f, Shapes.Distance(g.A, g.B) * 0.5 + 0.9));
+            foreach (var d in Decks) Way(room, d.Way);
+            foreach (var s in Steps) Way(room, s.Way);
+        }
+
+        static void Way(WoodsRoom room, Vector2[] way)
+        {
+            var mid = Vector2.zero; double far = 0;
+            foreach (var p in way) mid += p / way.Length;
+            foreach (var p in way) far = Math.Max(far, Shapes.Distance(p, mid));
+            room.Ways.Add((mid, far + 0.6));
+        }
+    }
+}

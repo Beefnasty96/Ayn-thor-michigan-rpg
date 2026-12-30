@@ -16,7 +16,8 @@ namespace Michigan
         public double Wide = Width, High = Height;
         public bool Bay;                          // for cars: rolls up
         public bool Back, Stay;                   // for the crew; not to be moved between the windows
-        public bool Deck;                         // leads onto a deck: its ground is the deck
+        public DeckSpot Spot;                     // of the deck it leads onto
+        public bool Deck => Spot != null;         // its ground is the deck then
         public Color? Look;                       // null: from the kind of building
 
         public Door(Vector2[] ring, double area, int wall, double s, double floor, TileData t, double wide = Width)
@@ -44,6 +45,9 @@ namespace Michigan
 
         public static Vector2 Inward(Vector2 e, double area) => area > 0 ? new Vector2(-e.y, e.x) : new Vector2(e.y, -e.x);
     }
+
+    /// Where a deck goes: from Lo to Up along a wall that is Long metres long, Strips of boards deep.
+    public sealed class DeckSpot { public double Lo, Up, Long; public int Strips; public long Rnd; }
 
     /// A business or public place of the map.
     public sealed class Listing { public string Name, Category; public Vector2 At; }
@@ -344,7 +348,7 @@ namespace Michigan
         }
     }
 
-    /// The back doors that lead onto wooden decks (yard_decks.gd). The decks themselves come with the yards.
+    /// The back doors that lead onto wooden decks (yard_decks.gd). YardDeck makes the decks.
     static class YardDecks
     {
         const double Share = 0.45, Highest = 2.3, Rim = 10, Lower = 0.02, Rise = 0.185, Tread = 0.28, Strip = 0.9;
@@ -369,7 +373,7 @@ namespace Michigan
                 {
                     if (!Room(p0, e, -inward, at - wide * 0.5, at + wide * 0.5, seg, strips * Strip, floor, t, ring, others, grid, self)) continue;
                     double score = back * 4 + Math.Min(seg, 9) + strips;
-                    if (score > most) { most = score; best = new Door(ring, area, q, at - Door.Width * 0.5, floor, t) { Deck = true, Ground = floor - Lower }; }
+                    if (score > most) { most = score; best = new Door(ring, area, q, at - Door.Width * 0.5, floor, t) { Spot = new DeckSpot { Lo = at - wide * 0.5, Up = at + wide * 0.5, Long = seg, Strips = strips, Rnd = rnd }, Ground = floor - Lower }; }
                     break;
                 }
             }

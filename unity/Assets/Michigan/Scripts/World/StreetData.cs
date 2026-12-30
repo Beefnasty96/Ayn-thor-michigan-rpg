@@ -62,6 +62,30 @@ namespace Michigan
             return t;
         }
 
+        /// A fence of the map.
+        public sealed class Fence { public int Kind; public double High; public Vector2[] Points; }
+
+        public List<Fence> Fences(Vector2Int k)
+        {
+            var o = new List<Fence>(); var b = File("streets", FloorDiv(k.x, Region), FloorDiv(k.y, Region));
+            if (b == null) return o;
+            int at = -1, h = Head + Per * Per;
+            for (int n = BitConverter.ToUInt16(b, h), e = 0; e < n; e++)
+            {
+                int q = h + 2 + e * 6;
+                if (b[q] == Mod(k.x, Region) && b[q + 1] == Mod(k.y, Region)) { at = (int)BitConverter.ToUInt32(b, q + 2); break; }
+            }
+            if (at < 0) return o;
+            int count = BitConverter.ToUInt16(b, at); at += 2;
+            for (; count > 0; count--)
+            {
+                var f = new Fence { Kind = b[at], High = b[at + 1] * 0.05, Points = new Vector2[b[at + 2]] }; at += 3;
+                for (int e = 0; e < f.Points.Length; e++, at += 4) f.Points[e] = new Vector2(BitConverter.ToInt16(b, at) / 32f, BitConverter.ToInt16(b, at + 2) / 32f);
+                o.Add(f);
+            }
+            return o;
+        }
+
         /// The poles of street signs, then those of traffic lights (StreetSigns.read; the signs themselves come later).
         public List<Vector2> Poles(Vector2Int k)
         {
