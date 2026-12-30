@@ -20,6 +20,8 @@ namespace Michigan
         public Bounds Bounds;
         public bool Steep;                        // some slope is steeper than the sun and can throw a shadow
         public NativeArray<Color32> Layers;       // the picture for the terrain shader, with its smaller versions
+        public RideSurface Ride;                  // what one stands and drives on, only in full detail
+        public double Milliseconds, RideMilliseconds;   // how long a worker took for all of it, and for Ride alone
         public Exception Error;
 
         public void Dispose()
@@ -45,24 +47,35 @@ namespace Michigan
         };
 
         /// Reads and builds a tile. For worker threads: never throws, see TileWork.Error.
-        public static TileWork Make(MapCatalog catalog, LakeBeds beds, FarmData farms, Vector2Int key, bool full)
+        public static TileWork Make(MapCatalog catalog, LakeBeds beds, FarmData farms, StreetData streets, Vector2Int key, bool full)
         {
-            var w = new TileWork { Key = key, Full = full };
+            var w = new TileWork { Key = key, Full = full }; var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                switch (catalog.Status(key))
+                var status = catalog.Status(key);
+                switch (status)
                 {
                     // From afar the ground is drawn too coarsely for steep beds: they would cut into the shore.
                     case MapCatalog.State.Tile: w.Data = TileData.Decode(catalog.ReadTile(key), key, full ? beds : null); break;
                     case MapCatalog.State.Water: w.Data = TileData.Open(key, catalog.WaterLevel(key), beds); break;
                 }
                 if (w.Data == null) return w;
+                // (Before the ground is drawn, as bridges shape it at their ends.)
+                if (full) { w.Ride = Roads(w.Data, status == MapCatalog.State.Water ? TileMap.Open(catalog.WaterLevel(key)) : catalog.ReadMap(key), catalog, streets); w.RideMilliseconds = clock.Elapsed.TotalMilliseconds; }
                 GroundPaint.Paint(w.Data, farms, full || w.Data.M < 64 ? 1 : 2);
                 w.Layers = GroundPaint.Picture(w.Data.Layers, w.Data.M);
                 Terrain(w, full || w.Data.OpenWater ? 1 : CoarseStep);
+                w.Milliseconds = clock.Elapsed.TotalMilliseconds;
             }
             catch (Exception e) { w.Error = e; w.Data = null; w.Dispose(); }
             return w;
+        }
+
+        static RideSurface Roads(TileData t, TileMap map, MapCatalog catalog, StreetData streets)
+        {
+            var around = catalog.Around(t.Key);
+            BridgeEnds.Prepare(t, map, around);
+            return RideSurface.Build(map, StreetEdges.Plan(t, map, around, new BuildingGrid(map.Buildings), streets));
         }
 
         static void Terrain(TileWork o, int step)

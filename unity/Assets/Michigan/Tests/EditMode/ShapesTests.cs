@@ -20,6 +20,8 @@ namespace Michigan.Tests
             return o;
         }
 
+        static int points, unequal; static float worst;
+
         static string Compare(List<Vector2[]> mine, List<object> godots, float most)
         {
             if (mine.Count != godots.Count) return $"{mine.Count} parts, Godot has {godots.Count}";
@@ -28,7 +30,12 @@ namespace Michigan.Tests
                 var g = Points(godots[k]);
                 if (mine[k].Length != g.Length) return $"part {k} has {mine[k].Length} points, Godot's has {g.Length}";
                 for (int i = 0; i < g.Length; i++)
-                    if ((mine[k][i] - g[i]).magnitude > most) return $"point {i} of part {k} is {mine[k][i]:F5}, Godot's is {g[i]:F5}";
+                {
+                    float e = (mine[k][i] - g[i]).magnitude;
+                    if (e > 0) unequal++;
+                    points++; worst = Math.Max(worst, e);
+                    if (e > most) return $"point {i} of part {k} is {mine[k][i]:F5}, Godot's is {g[i]:F5}";
+                }
             }
             return null;
         }
@@ -37,7 +44,7 @@ namespace Michigan.Tests
         public void ShapesAreGodots()
         {
             var bad = new SortedDictionary<string, List<string>>();
-            int cases = 0;
+            int cases = 0; points = unequal = 0; worst = 0;
             void Say(string what, string error)
             {
                 if (error == null) return;
@@ -74,7 +81,7 @@ namespace Michigan.Tests
                 cases++;
             }
             foreach (var e in bad) Debug.Log($"AUTOTEST shapes: {e.Key} differs {e.Value.Count} times, first {e.Value[0]}");
-            Debug.Log($"AUTOTEST shapes: {cases} cases");
+            Debug.Log($"AUTOTEST shapes: {cases} cases, {unequal} of {points} points not the very same, at most {worst} off");
             Assert.AreEqual(60, cases);
             Assert.AreEqual(0, bad.Count, string.Join("; ", bad.Select(e => $"{e.Key} {e.Value.Count}x, {e.Value[0]}")));
         }

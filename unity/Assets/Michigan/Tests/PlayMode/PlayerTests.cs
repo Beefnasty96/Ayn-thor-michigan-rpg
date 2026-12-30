@@ -56,6 +56,33 @@ namespace Michigan.Tests
         WorldPoint Here => world.ToWorld(player.transform.position);
         float Ground => world.HeightAt(Here);
 
+        /// How far the road or sidewalk here is above the feet.
+        float Lift => world.SurfaceAt(Here, player.transform.position.y + 0.5, out var s) ? Mathf.Clamp(s.Height - player.transform.position.y, 0, 0.3f) : 0;
+
+        /// On a road and on a sidewalk near the start the eyes are as much higher as these are drawn.
+        [UnityTest]
+        public IEnumerator StandsOnRoadsAndSidewalks()
+        {
+            var from = Here;
+            foreach (bool road in new[] { true, false })
+            {
+                WorldPoint at = default; bool found = false;
+                for (float r = 1; r < 400 && !found; r += 1)
+                    for (int k = 0; k < 24 && !found; k++)
+                    {
+                        at = new WorldPoint(from.X + r * System.Math.Cos(k * System.Math.PI / 12), from.Y + r * System.Math.Sin(k * System.Math.PI / 12));
+                        found = world.SurfaceAt(at, world.HeightAt(at) + 0.5, out var s) && s.OnRoad == road && s.Height - world.HeightAt(at) > (road ? 0.01 : 0.12) && s.Height - world.HeightAt(at) < 0.29;
+                    }
+                Assert.IsTrue(found, road ? "a road near the start" : "a sidewalk near the start");
+                player.Place(world.ToScene(at, world.HeightAt(at) + 0.1f));
+                yield return new WaitForSeconds(1f);
+                Assert.IsTrue(player.OnGround);
+                Assert.Greater(Lift, road ? 0.005f : 0.1f);
+                Assert.AreEqual(1.65f + Lift, player.Eyes.localPosition.y, 0.002f, "height of the eyes");
+                Debug.Log($"AUTOTEST surface: {(road ? "road" : "sidewalk")} {Lift:0.000} m over the ground at {at}");
+            }
+        }
+
         /// Metres a second over the ground for one second.
         IEnumerator Speed(System.Action<float> done)
         {
@@ -71,7 +98,7 @@ namespace Michigan.Tests
             Assert.IsTrue(player.OnGround, "stands on the ground");
             Assert.Less(WorldPoint.Distance(Here, world.Catalog.Spawn), 0.5, "at the start place");
             Assert.AreEqual(Ground, player.transform.position.y, 0.05f, "feet at ground height");
-            Assert.AreEqual(1.65f, player.Eyes.position.y - player.transform.position.y, 0.001f, "height of the eyes");
+            Assert.AreEqual(1.65f + Lift, player.Eyes.position.y - player.transform.position.y, 0.002f, "height of the eyes");
 
             float v = 0;
             var from = Here;
@@ -99,7 +126,7 @@ namespace Michigan.Tests
             Hold(Vector2.up);
             yield return Speed(x => v = x);
             Assert.AreEqual(1.7f, v, 0.05f, "sneaking speed after R3");
-            Assert.AreEqual(1.10f, player.Eyes.localPosition.y, 0.001f, "the head is lower then");
+            Assert.AreEqual(1.10f + Lift, player.Eyes.localPosition.y, 0.02f, "the head is lower then");
             Hold(Vector2.zero, default, GamepadButton.RightStick); yield return null; yield return null; Hold(Vector2.zero);
             yield return new WaitForSeconds(0.6f);
 

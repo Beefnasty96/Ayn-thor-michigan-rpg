@@ -1,4 +1,4 @@
-﻿/*******************************************************************************
+/*******************************************************************************
 * Author    :  Angus Johnson                                                   *
 * Date      :  5 November 2025                                                 *
 * Website   :  https://www.angusj.com                                          *
@@ -3304,7 +3304,8 @@ private void DoHorizontal(Active horz)
     {
       if (roundingDecimalPrecision < -8 || roundingDecimalPrecision > 8)
         throw new ClipperLibException(precision_range_error);
-      _scale = Math.Pow(10, roundingDecimalPrecision);
+      // Changed for this game: a power of two, as in the C++ version (clipper.engine.h, ClipperD), so that shapes come out as in Godot.
+      _scale = Math.Pow(2, Math.Floor(Math.Log(Math.Pow(10, roundingDecimalPrecision), 2)) + 1);
       _invScale = 1 / _scale;
     }
 

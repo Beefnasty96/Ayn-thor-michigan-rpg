@@ -123,6 +123,72 @@ namespace Michigan
             return g.Zip.Bytes(name);
         }
 
+        /// What is on a tile, read anew each time: whoever builds with it may change it. Empty if there is none.
+        public TileMap ReadMap(Vector2Int k)
+        {
+            string name = $"tiles/{k.x}_{k.y}.json"; string text = shippedTiles.Contains(k) ? shipped.Text(name) : null;
+            if (text == null)
+            {
+                Downloaded g;
+                lock (gate) if (!regions.TryGetValue(RegionOf(k), out g) || !g.Tiles.Contains(k)) return new TileMap();
+                text = g.Zip.Text(name);
+            }
+            return TileMap.Read(text);
+        }
+
+        public const double Rim = 90;                    // how much of the tiles around a tile knows, in metres
+        readonly Dictionary<Vector2Int, List<(Road road, Box box)>> rims = new Dictionary<Vector2Int, List<(Road, Box)>>();
+
+        /// The roads within Rim outside of tile k, in its coordinates, so that streets go on from tile to tile. They are shared:
+        /// only to be read. Tiles that aren't downloaded yet are left out.
+        public List<Road> Around(Vector2Int k)
+        {
+            var o = new List<Road>(); var box = Box.Tile.Grow(Rim);
+            for (int dj = -1; dj <= 1; dj++)
+            for (int di = -1; di <= 1; di++)
+            {
+                if (di == 0 && dj == 0) continue;
+                var by = new Vector2(di, -dj) * 1000f;
+                foreach (var (r, b) in RimOf(k + new Vector2Int(di, dj)))
+                    if (box.Meets(new Box { At = b.At + by, Size = b.Size })) o.Add(Copy(r, Array.ConvertAll(r.Points, p => p + by), r.Z));
+            }
+            return o;
+        }
+
+        static Road Copy(Road r, Vector2[] points, double[] z) => new Road
+        {
+            Class = r.Class, Width = r.Width, Points = points, Z = z, Bridge = r.Bridge, Sidewalks = r.Sidewalks, OneWay = r.OneWay, HasOneWay = r.HasOneWay,
+            Link = r.Link, Landmark = r.Landmark, Name = r.Name
+        };
+
+        List<(Road road, Box box)> RimOf(Vector2Int k)
+        {
+            lock (rims) if (rims.TryGetValue(k, out var known)) return known;
+            var o = new List<(Road, Box)>(); var inner = Box.Tile.Grow(-Rim); var status = Status(k);
+            if (status == State.Tile)
+                foreach (var r in ReadMap(k).Roads)
+                {
+                    if (r.IsWater) continue;
+                    // Only the stretches near an edge.
+                    int from = 0; bool near = false;
+                    for (int q = 0; q < r.Points.Length; q++)
+                    {
+                        bool deep = inner.Has(r.Points[q]);
+                        near |= !deep;
+                        if (!deep && q + 1 < r.Points.Length) continue;
+                        if (near && q > from)
+                        {
+                            var part = Copy(r, new Vector2[q + 1 - from], new double[q + 1 - from]);
+                            for (int e = from; e <= q; e++) { part.Points[e - from] = r.Points[e]; part.Z[e - from] = (float)r.Z[e]; }
+                            o.Add((part, Box.Of(part.Points)));
+                        }
+                        from = q; near = false;
+                    }
+                }
+            if (status != State.NeedPack)
+                lock (rims) { if (rims.Count > 90) rims.Clear(); rims[k] = o; }
+            return o;
+        }
         Geo GeoFor(Vector2Int k)
         {
             var r = RegionOf(k);

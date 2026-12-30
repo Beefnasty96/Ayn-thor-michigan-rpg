@@ -54,7 +54,7 @@ namespace Michigan.Tests
         {
             var raw = catalog.ReadTile(home);
             var t = Home();
-            using var work = TileBuilder.Make(catalog, null, new FarmData(files), home, true);
+            using var work = TileBuilder.Make(catalog, null, new FarmData(files), new StreetData(files), home, true);
             Assert.IsNull(work.Error);
             var solid = new Mesh();
             solid.SetVertices(work.Solid);
@@ -69,6 +69,7 @@ namespace Michigan.Tests
                 float u = (float)rng.NextDouble() * 1000, v = (float)rng.NextDouble() * 1000;
                 float h = t.HeightAt(u, v);
                 worst = Mathf.Max(worst, Mathf.Abs(h - GodotHeight(raw, u, v)));
+                h = work.Data.HeightAt(u, v);                 // (bridges have shaped the ground at their ends)
                 Assert.IsTrue(Physics.Raycast(new Vector3(u, h + 5, 1000 - v), Vector3.down, out var hit, 10), $"solid ground at {u}, {v}");
                 worstSolid = Mathf.Max(worstSolid, Mathf.Abs(hit.point.y - h));
             }
@@ -80,7 +81,7 @@ namespace Michigan.Tests
         [Test]
         public void TheGroundIsDrawnFromAbove()
         {
-            using var w = TileBuilder.Make(catalog, new LakeBeds(files), new FarmData(files), home, true);
+            using var w = TileBuilder.Make(catalog, new LakeBeds(files), new FarmData(files), new StreetData(files), home, true);
             for (int q = 0; q < w.SolidTriangles; q += 3)
             {
                 Vector3 a = w.Solid[w.Triangles[q]], b = w.Solid[w.Triangles[q + 1]], c = w.Solid[w.Triangles[q + 2]];
@@ -129,7 +130,7 @@ namespace Michigan.Tests
         [Test]
         public void EveryTileOfTheGameCanBeBuilt()
         {
-            var beds = new LakeBeds(files); var farms = new FarmData(files);
+            var beds = new LakeBeds(files); var farms = new FarmData(files); var streets = new StreetData(files);
             int built = 0; long ms = 0;
             for (int i = 527; i <= 532; i++)
             for (int j = 465; j <= 470; j++)
@@ -138,7 +139,7 @@ namespace Michigan.Tests
                 var k = new Vector2Int(i, j);
                 if (catalog.Status(k) == MapCatalog.State.None) continue;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                using var w = TileBuilder.Make(catalog, beds, farms, k, full);
+                using var w = TileBuilder.Make(catalog, beds, farms, streets, k, full);
                 ms += clock.ElapsedMilliseconds; built++;
                 Assert.IsNull(w.Error, k.ToString()); Assert.IsNotNull(w.Data, k.ToString());
                 foreach (byte l in w.Data.Layers) Assert.Less(l & 63, GroundLayers.Colors.Length);

@@ -23,7 +23,7 @@ namespace Michigan
         static readonly Section Cost = Sections.Get("Player");
         PlayerControls controls;
         CharacterController body;
-        float up, yaw, pitch, stoop; bool jumping;
+        float up, yaw, pitch, stoop, lift, liftTo, liftIn; bool jumping;
 
         /// For checks that walk by themselves: used in place of the left stick, unless it is zero.
         public Vector2 AutoMove; public bool AutoSprint;
@@ -64,6 +64,7 @@ namespace Michigan
                 Vector2 stick = AutoMove != Vector2.zero ? AutoMove : controls.Move;
                 if (Flying) Fly(stick, dt); else Walk(stick, dt);
                 Duck(dt);
+                Raise(dt);
             }
         }
 
@@ -121,6 +122,22 @@ namespace Michigan
             if ((hit & CollisionFlags.Above) != 0 && up > 0) up = 0;
         }
 
+        /// How much higher than the ground the road or sidewalk is that one is on. Roads are drawn a little above the ground
+        /// that is solid, so only the eyes go up (_show_body in player.gd).
+        void Raise(float dt)
+        {
+            bool stands = !Flying && body.isGrounded;
+            liftIn -= dt;
+            if (liftIn <= 0)                       // (that is a few centimetres of walking)
+            {
+                liftIn = 4 / 60f; liftTo = 0;
+                float feet = transform.position.y;
+                if (stands && world && world.SurfaceAt(world.ToWorld(transform.position), feet + 0.5, out var s)) liftTo = Mathf.Clamp(s.Height - feet, 0, 0.3f);
+            }
+            lift = Mathf.Lerp(lift, stands ? liftTo : 0, 1 - Mathf.Pow(0.7f, dt * 60));   // 0.3 of the way in a 60th of a second
+            eyes.localPosition = new Vector3(0, EyeHeight + lift - stoop, 0);
+        }
+
         /// The head goes down for sneaking, and up again.
         void Duck(float dt)
         {
@@ -129,7 +146,6 @@ namespace Michigan
             stoop = Mathf.MoveTowards(stoop, want, dt * (want > stoop ? 3.5f : 1.5f));
             body.height = Tall - stoop;
             body.center = new Vector3(0, body.height / 2 + body.skinWidth, 0);
-            eyes.localPosition = new Vector3(0, EyeHeight - stoop, 0);
         }
     }
 }

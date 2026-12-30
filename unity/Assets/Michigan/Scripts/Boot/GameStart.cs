@@ -97,7 +97,7 @@ namespace Michigan
                 player.SetLook(way, 0);
                 player.AutoSprint = !fly; player.AutoMove = Vector2.up;
                 readout.StartOver(); world.ResetLongest(); int collected = GC.CollectionCount(0);
-                double off = 0, gone = 0; int holes = 0, soft = 0; float end = Time.realtimeSinceStartup + 120;
+                double off = 0, gone = 0; int holes = 0, soft = 0, roads = 0, frames = 0; float end = Time.realtimeSinceStartup + 120;
                 while (gone < metres && Time.realtimeSinceStartup < end)
                 {
                     yield return null;
@@ -106,11 +106,14 @@ namespace Michigan
                     float g = world.HeightAt(w);
                     if (float.IsNaN(g)) { holes++; continue; }
                     if (!world.HasSurface(w)) soft++;
+                    if (!fly && world.SurfaceAt(w, p.y + 0.5, out var s)) { frames++; if (s.OnRoad) roads++; }
                     if (!fly) off = Math.Max(off, Math.Abs(p.y - g));
                 }
                 player.AutoMove = Vector2.zero; player.AutoSprint = false;
                 Check(gone >= metres, FormattableString.Invariant($"{name}: went {gone:0} m, {world.Shifts} origin shifts"));
                 Check(holes == 0 && soft == 0, $"{name}: {holes} frames without ground, {soft} without solid ground");
+                if (!fly) Check(roads > 0, $"{name}: on a road in {roads} of {frames} frames");
+                Debug.Log(FormattableString.Invariant($"READOUT {name}: slowest tile took a worker {world.LongestBuild:0} ms, {world.LongestRide:0} of them for roads"));
                 if (!fly) Check(off < 0.3, FormattableString.Invariant($"{name}: feet at most {off:0.000} m off the ground"));
                 Debug.Log("READOUT " + name + ": " + readout.Summary() + FormattableString.Invariant($", longest map step {world.LongestStep:0.00} ms ({world.LongestName}), garbage collected {GC.CollectionCount(0) - collected} times"));
                 yield return new WaitForSecondsRealtime(1f);

@@ -40,11 +40,13 @@ namespace Michigan
         public int Pending => pending.Count;
         public double LongestStep { get; private set; }    // milliseconds, the longest single step on the main thread ...
         public string LongestName { get; private set; } = ""; // ... and which it was
+        public double LongestBuild { get; private set; }   // milliseconds a worker took for the slowest tile in full detail ...
+        public double LongestRide { get; private set; }    // ... and how many of these for its roads
         public int Shifts { get; private set; }
 
         sealed class Tile
         {
-            public TileData Data; public bool Full;
+            public TileData Data; public bool Full; public RideSurface Ride;
             public GameObject Object; public Mesh Mesh, Solid; public Material Material; public Texture2D Layers;
         }
 
@@ -54,7 +56,7 @@ namespace Michigan
         readonly ConcurrentQueue<TileWork> finished = new ConcurrentQueue<TileWork>();
         readonly Queue<Tile> leaving = new Queue<Tile>();
         readonly List<Task> tasks = new List<Task>();
-        LakeBeds beds; FarmData farms;
+        LakeBeds beds; FarmData farms; StreetData streets;
         IEnumerator<bool> attaching;                       // a tile that is being made into objects; true: it waits for a worker
         TileWork attachingWork; JobHandle attachingBake;
         float slack = 1000f, speed, planIn; WorldPoint was; bool wasKnown, closed;
@@ -66,7 +68,7 @@ namespace Michigan
         public void Open(MapFiles files, MapCatalog catalog)
         {
             Catalog = catalog;
-            beds = new LakeBeds(files); farms = new FarmData(files);
+            beds = new LakeBeds(files); farms = new FarmData(files); streets = new StreetData(files);
             slack = Mathf.Clamp(See * 0.35f, 200f, 1000f);
         }
 
@@ -93,6 +95,23 @@ namespace Michigan
         /// Is the ground here loaded in full detail, and so solid?
         public bool HasSurface(WorldPoint w) => tiles.TryGetValue(w.Tile, out var t) && t.Full;
 
+        /// What feet and wheels are on: the road, sidewalk, bridge or ground. False where no tile is loaded in full detail.
+        /// `from`: the height of who asks, which decides between being on a bridge and under it.
+        public bool SurfaceAt(WorldPoint w, double from, out RideSurface.Surface s)
+        {
+            var k = w.Tile;
+            if (!tiles.TryGetValue(k, out var t) || t.Ride == null) { s = default; return false; }
+            s = t.Ride.Sample(t.Data, w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y, from);
+            return true;
+        }
+
+        /// The water here, if there is some.
+        public bool WaterAt(WorldPoint w, out RideSurface.Wet wet)
+        {
+            var k = w.Tile; wet = default;
+            return tiles.TryGetValue(k, out var t) && t.Ride != null && t.Ride.WaterAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y, out wet);
+        }
+
         /// null: nothing. Whoever is fast needs solid ground farther ahead.
         bool? DetailFor(Vector2Int k, WorldPoint w)
         {
@@ -115,7 +134,7 @@ namespace Michigan
             {
                 var k = c + new Vector2Int(i % side - radius, i / side - radius);
                 var o = Outside(k, w);
-                works[i] = TileBuilder.Make(Catalog, beds, farms, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
+                works[i] = TileBuilder.Make(Catalog, beds, farms, streets, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
             });
             // First all of the main thread's part up to the baking, so that the workers bake all tiles at once.
             var all = new List<(TileWork work, Attaching steps)>();
@@ -254,7 +273,7 @@ namespace Michigan
         void StartTile(Vector2Int k, bool full)
         {
             pending[k] = full;
-            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, k, full));
+            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, streets, k, full));
             if (Pool) tasks.Add(Task.Run(Make));
             else (workers ??= new TileWorkers(MaxJobs)).Do(Make);
         }
@@ -295,7 +314,8 @@ namespace Michigan
         IEnumerator<bool> Attach(TileWork w, Action<JobHandle> baking)
         {
             string name = $"Tile {w.Key.x}_{w.Key.y}";
-            var t = new Tile { Data = w.Data, Full = w.Full };
+            var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride };
+            if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; }
             var bake = default(JobHandle);
             if (w.Full)
             {

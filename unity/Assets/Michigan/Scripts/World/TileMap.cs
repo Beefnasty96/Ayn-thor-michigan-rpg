@@ -1,0 +1,199 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Michigan
+{
+    /// Godot's Rect2.
+    public struct Box
+    {
+        public Vector2 At, Size;
+        public Box(float x, float y, float w, float h) { At = new Vector2(x, y); Size = new Vector2(w, h); }
+        public static readonly Box Tile = new Box(0, 0, TileData.Size, TileData.Size);
+
+        public static Box Of(IReadOnlyList<Vector2> points)
+        {
+            Vector2 lo = points[0], up = lo;
+            for (int i = 1; i < points.Count; i++) { lo = Vector2.Min(lo, points[i]); up = Vector2.Max(up, points[i]); }
+            return new Box { At = lo, Size = up - lo };
+        }
+
+        public Vector2 End => At + Size;
+        public Vector2 Middle => At + Size * 0.5f;
+        public Box Grow(double by) { float b = (float)by; return new Box { At = new Vector2(At.x - b, At.y - b), Size = new Vector2(Size.x + b * 2, Size.y + b * 2) }; }
+        public Box With(Vector2 p) { Vector2 lo = Vector2.Min(At, p), up = Vector2.Max(End, p); return new Box { At = lo, Size = up - lo }; }
+        public bool Has(Vector2 p) => p.x >= At.x && p.y >= At.y && p.x < At.x + Size.x && p.y < At.y + Size.y;
+        public bool Meets(Box b) => At.x < b.At.x + b.Size.x && b.At.x < At.x + Size.x && At.y < b.At.y + b.Size.y && b.At.y < At.y + Size.y;
+        /// Also when they only touch.
+        public bool Touches(Box b) => At.x <= b.At.x + b.Size.x && b.At.x <= At.x + Size.x && At.y <= b.At.y + b.Size.y && b.At.y <= At.y + Size.y;
+        public bool Holds(Box b) => b.At.x >= At.x && b.At.y >= At.y && b.At.x + b.Size.x <= At.x + Size.x && b.At.y + b.Size.y <= At.y + Size.y;
+    }
+
+    /// A road, path, railway or stream of a tile, as in the map's JSON: the letters there are in the comments.
+    public sealed class Road
+    {
+        public string Class;                       // c
+        public double Width;                       // w
+        public Vector2[] Points; public double[] Z; // p
+        public bool Bridge;                        // br
+        public bool Sidewalks;                     // sw: of a bridge, or somebody saw some there
+        public bool Shoulders;                     // sh
+        public bool Link;                          // lk: a ramp of a highway
+        public bool Landmark;                      // lm: a bridge with a shape of its own
+        public int OneWay; public bool HasOneWay;  // ow: 1 the way of its points, -1 against it
+        public int Lanes;                          // ln
+        public string Name;                        // n
+        public double[] Widths; public double Speed = 0.4; // ws, v: of a stream
+        // What BridgeEnds adds to bridges:
+        public float[] Left, Right;                // el, er: how far the deck reaches to each side, per point
+        public string LeftRails, RightRails;       // rl, rr: "1" where there is a railing, per point
+        public Vector3[] Before, After;            // s0, s1: the deck goes on over the ground, (u, v, height)
+        public double BeforeRoom, AfterRoom;       // m0, m1: no wider than this there
+        public bool Slab;                          // it is all over the ground
+        public bool IsWater => Class.StartsWith("water_", StringComparison.Ordinal);
+    }
+
+    public sealed class Building
+    {
+        public Vector2[] Ring;                     // o, without points that come twice
+        public Vector2[] Outline;                  // o as it is
+        public string Class;                       // c
+        public bool Skywalk;                       // sky
+    }
+
+    /// A body of water: triangles with (u, v, level, current east, current south) at every corner.
+    public sealed class Water
+    {
+        public char Kind = 'l';                    // k: g Great Lake, l lake, p pond, r river
+        public float[] Corners;                    // five numbers each
+        public int[] Triangles;
+    }
+
+    /// What is on a tile besides its ground: the JSON file next to it.
+    public sealed class TileMap
+    {
+        public List<Road> Roads = new List<Road>();
+        public List<Building> Buildings = new List<Building>();
+        public List<Water> Waters = new List<Water>();
+
+        public static TileMap Read(string text)
+        {
+            var o = new TileMap();
+            var all = Json.Object(text);
+            if (all == null) return o;
+            foreach (Dictionary<string, object> r in all.List("roads")) o.Roads.Add(ReadRoad(r));
+            foreach (Dictionary<string, object> b in all.List("buildings")) o.Buildings.Add(ReadBuilding(b));
+            foreach (Dictionary<string, object> w in all.List("water")) o.Waters.Add(ReadWater(w));
+            return o;
+        }
+
+        /// The open water of a Great Lake: one level from edge to edge.
+        public static TileMap Open(float level)
+        {
+            var c = new float[4 * 5];
+            for (int k = 0; k < 4; k++) { c[k * 5] = k % 2 * TileData.Size; c[k * 5 + 1] = k / 2 * TileData.Size; c[k * 5 + 2] = level; }
+            return new TileMap { Waters = { new Water { Kind = 'g', Corners = c, Triangles = new[] { 0, 1, 2, 3, 2, 1 } } } };
+        }
+
+        static double[] Numbers(List<object> l) { var o = new double[l.Count]; for (int k = 0; k < o.Length; k++) o[k] = (double)l[k]; return o; }
+
+        static Road ReadRoad(Dictionary<string, object> r)
+        {
+            var p = Numbers(r.List("p"));
+            var o = new Road
+            {
+                Class = r.Text("c"), Width = r.Number("w"), Points = new Vector2[p.Length / 3], Z = new double[p.Length / 3],
+                Bridge = r.ContainsKey("br"), Sidewalks = r.ContainsKey("sw"), Shoulders = r.ContainsKey("sh"), Link = r.ContainsKey("lk"),
+                Landmark = r.ContainsKey("lm"), OneWay = (int)r.Number("ow"), HasOneWay = r.ContainsKey("ow"), Lanes = (int)r.Number("ln"),
+                Name = r.Text("n") ?? "", LeftRails = r.Text("rl"), RightRails = r.Text("rr"), Speed = r.Number("v", 0.4)
+            };
+            for (int k = 0; k < o.Z.Length; k++) { o.Points[k] = new Vector2((float)p[k * 3], (float)p[k * 3 + 1]); o.Z[k] = p[k * 3 + 2]; }
+            if (r.ContainsKey("ws")) o.Widths = Numbers(r.List("ws"));
+            return o;
+        }
+
+        static Building ReadBuilding(Dictionary<string, object> b)
+        {
+            var n = Numbers(b.List("o"));
+            var ring = new List<Vector2>(n.Length / 2); var outline = new Vector2[n.Length / 2];
+            for (int k = 0; k < outline.Length; k++)
+            {
+                var p = outline[k] = new Vector2((float)n[k * 2], (float)n[k * 2 + 1]);
+                if (ring.Count == 0 || Shapes.Distance(ring[ring.Count - 1], p) > 0.01) ring.Add(p);
+            }
+            if (ring.Count > 2 && Shapes.Distance(ring[0], ring[ring.Count - 1]) < 0.01) ring.RemoveAt(ring.Count - 1);
+            return new Building { Ring = ring.ToArray(), Outline = outline, Class = b.Text("c"), Skywalk = b.ContainsKey("sky") };
+        }
+
+        static Water ReadWater(Dictionary<string, object> w)
+        {
+            var o = new Water { Kind = (w.Text("k") ?? "l")[0] };
+            if (w.ContainsKey("v"))                // a river, with its current
+            {
+                o.Corners = Numbers(w.List("v")).Select(x => (float)x).ToArray();
+                o.Triangles = Numbers(w.List("i")).Select(x => (int)x).ToArray();
+                return o;
+            }
+            // Three corners for every triangle: with their own level (rivers of old packs), or one for all.
+            bool old = w.ContainsKey("t3"); int per = old ? 3 : 2;
+            var t = Numbers(w.List(old ? "t3" : "t")); double z = w.Number("z");
+            int n = t.Length / per;
+            o.Corners = new float[n * 5]; o.Triangles = new int[n];
+            for (int k = 0; k < n; k++)
+            {
+                o.Corners[k * 5] = (float)t[k * per]; o.Corners[k * 5 + 1] = (float)t[k * per + 1];
+                o.Corners[k * 5 + 2] = (float)(old ? t[k * per + 2] : z); o.Triangles[k] = k;
+            }
+            return o;
+        }
+    }
+
+    /// Which buildings cover each 8 m cell (InteriorBuilder.building_grid).
+    public sealed class BuildingGrid
+    {
+        const double Cell = 8;
+        readonly Dictionary<Vector2Int, List<int>> cells = new Dictionary<Vector2Int, List<int>>();
+        readonly List<Building> buildings;
+
+        public BuildingGrid(List<Building> all)
+        {
+            buildings = all;
+            for (int k = 0; k < all.Count; k++)
+            {
+                if (all[k].Ring.Length < 3 || all[k].Skywalk) continue;
+                var b = Box.Of(all[k].Ring);
+                Vector2 lo = b.At, up = lo;
+                foreach (var p in all[k].Ring) up = Vector2.Max(up, p);
+                for (int x = Floor(lo.x); x <= Floor(up.x); x++)
+                for (int y = Floor(lo.y); y <= Floor(up.y); y++)
+                {
+                    var key = new Vector2Int(x, y);
+                    if (!cells.TryGetValue(key, out var l)) cells[key] = l = new List<int>();
+                    l.Add(k);
+                }
+            }
+        }
+
+        static int Floor(float x) => (int)Math.Floor(x / Cell);
+
+        public bool Inside(Vector2 p)
+        {
+            if (cells.TryGetValue(new Vector2Int(Floor(p.x), Floor(p.y)), out var l))
+                foreach (int k in l) if (Shapes.Inside(p, buildings[k].Ring)) return true;
+            return false;
+        }
+
+        /// The outlines of the buildings in a box.
+        public List<Vector2[]> In(Box box)
+        {
+            var o = new List<Vector2[]>(); var seen = new HashSet<int>();
+            Vector2 end = box.End;
+            for (int y = Floor(box.At.y); y <= Floor(end.y); y++)
+            for (int x = Floor(box.At.x); x <= Floor(end.x); x++)
+                if (cells.TryGetValue(new Vector2Int(x, y), out var l))
+                    foreach (int k in l) if (seen.Add(k)) o.Add(buildings[k].Ring);
+            return o;
+        }
+    }
+}

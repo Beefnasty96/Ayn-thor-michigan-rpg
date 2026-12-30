@@ -43,7 +43,7 @@ namespace Michigan.EditorTools
         /// Puts the parts of game/data that this version reads into StreamingAssets/map of the build, without a copy in the project.
         sealed class MapData : BuildPlayerProcessor
         {
-            static readonly string[] parts = { "tiles", "depths", "farms", "world.json" };
+            static readonly string[] parts = { "tiles", "depths", "farms", "streets", "signs", "world.json" };
             public override void PrepareForBuild(BuildPlayerContext context)
             {
                 string data = Path.Combine(Directory.GetParent(Unity).FullName, "game", "data");
