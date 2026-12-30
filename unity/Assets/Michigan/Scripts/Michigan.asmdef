@@ -1,0 +1,6 @@
+{
+    "name": "Michigan",
+    "rootNamespace": "Michigan",
+    "references": ["Unity.InputSystem", "UnityEngine.UI"],
+    "autoReferenced": true
+}

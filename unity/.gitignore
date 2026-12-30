@@ -1,0 +1,17 @@
+# What Unity makes again by itself
+/Library/
+/Temp/
+/Logs/
+/Obj/
+/Build/
+/Builds/
+/UserSettings/
+/MemoryCaptures/
+/.android/
+/.gradle/
+*.csproj
+*.sln
+*.slnx
+.vsconfig
+.vs/
+.idea/
