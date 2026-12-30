@@ -18,6 +18,8 @@ namespace Michigan
         public const double SidewalkWidth = 1.8;       // MapTileBuilder.SIDEWALK_W
         static readonly HashSet<string> foot = new HashSet<string> { "footway", "sidewalk", "crosswalk", "path", "cycleway", "steps", "bridleway", "pedestrian" };
 
+        public static bool IsFoot(string cls) => foot.Contains(cls);
+
         enum Kind { Road, Walk, Rail }
 
         sealed class Way

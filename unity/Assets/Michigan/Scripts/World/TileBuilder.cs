@@ -21,14 +21,20 @@ namespace Michigan
         public bool Steep;                        // some slope is steeper than the sun and can throw a shadow
         public NativeArray<Color32> Layers;       // the picture for the terrain shader, with its smaller versions
         public RideSurface Ride;                  // what one stands and drives on, only in full detail
+        public readonly List<TilePart> Parts = new List<TilePart>();   // roads, curbs, bridges
+        public List<Vector3> Solid2;              // triangles of bridges to stand on and run into
         public double Milliseconds, RideMilliseconds;   // how long a worker took for all of it, and for Ride alone
         public Exception Error;
+
+        public void Add(TilePart p) { if (p != null) Parts.Add(p); }
 
         public void Dispose()
         {
             if (Vertices.IsCreated) Vertices.Dispose();
             if (Solid.IsCreated) Solid.Dispose();
             if (Layers.IsCreated) Layers.Dispose();
+            foreach (var p in Parts) p.Dispose();
+            Parts.Clear();
         }
     }
 
@@ -60,9 +66,17 @@ namespace Michigan
                     case MapCatalog.State.Water: w.Data = TileData.Open(key, catalog.WaterLevel(key), beds); break;
                 }
                 if (w.Data == null) return w;
+                var map = status == MapCatalog.State.Water ? TileMap.Open(catalog.WaterLevel(key)) : catalog.ReadMap(key);
+                var around = full ? catalog.Around(key) : new List<Road>();
                 // (Before the ground is drawn, as bridges shape it at their ends.)
-                if (full) { w.Ride = Roads(w.Data, status == MapCatalog.State.Water ? TileMap.Open(catalog.WaterLevel(key)) : catalog.ReadMap(key), catalog, streets); w.RideMilliseconds = clock.Elapsed.TotalMilliseconds; }
+                BridgeEnds.Prepare(w.Data, map, around);
                 GroundPaint.Paint(w.Data, farms, full || w.Data.M < 64 ? 1 : 2);
+                double before = clock.Elapsed.TotalMilliseconds;
+                if (full) Roads(w, map, around, streets);
+                var bridges = BridgeMesh.Draw(w.Data, map, full);
+                w.Add(TilePart.Of(bridges.Mesh, "Bridges", 0, false, true));
+                w.Solid2 = bridges.Solid;
+                w.RideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 w.Layers = GroundPaint.Picture(w.Data.Layers, w.Data.M);
                 Terrain(w, full || w.Data.OpenWater ? 1 : CoarseStep);
                 w.Milliseconds = clock.Elapsed.TotalMilliseconds;
@@ -71,11 +85,22 @@ namespace Michigan
             return w;
         }
 
-        static RideSurface Roads(TileData t, TileMap map, MapCatalog catalog, StreetData streets)
+        // How far away the parts of a street are seen (world_streamer.gd), to the middle of a 250 m piece of a tile.
+        const float CurbView = 420, WalkView = 800;
+
+        static void Roads(TileWork w, TileMap map, List<Road> around, StreetData streets)
         {
-            var around = catalog.Around(t.Key);
-            BridgeEnds.Prepare(t, map, around);
-            return RideSurface.Build(map, StreetEdges.Plan(t, map, around, new BuildingGrid(map.Buildings), streets));
+            var t = w.Data;
+            var edges = StreetEdges.Plan(t, map, around, new BuildingGrid(map.Buildings), streets);
+            w.Ride = RideSurface.Build(map, edges);
+            if (t.OpenWater) return;
+            var ground = new GroundDrape(t);
+            foreach (var p in RoadMesh.Draw(map, ground, edges).Pieces()) w.Add(TilePart.Of(p, "Roads", 0));
+            var drawn = edges.Draw(ground);
+            foreach (var p in drawn.Curbs) w.Add(TilePart.Of(p, "Curbs", CurbView));
+            foreach (var p in drawn.Walks) w.Add(TilePart.Of(p, "Walks", WalkView));
+            foreach (var p in drawn.Verges) w.Add(TilePart.Of(p, "Verges", CurbView, true));
+            edges.Paint(t);
         }
 
         static void Terrain(TileWork o, int step)

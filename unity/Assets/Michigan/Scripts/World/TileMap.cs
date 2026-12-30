@@ -45,6 +45,8 @@ namespace Michigan
         public int Lanes;                          // ln
         public string Name;                        // n
         public double[] Widths; public double Speed = 0.4; // ws, v: of a stream
+        public double From;                        // a: how far along the whole bridge this part of it begins
+        public int[] Piers = Array.Empty<int>();   // pi: the points of a bridge that stand on one
         // What BridgeEnds adds to bridges:
         public float[] Left, Right;                // el, er: how far the deck reaches to each side, per point
         public string LeftRails, RightRails;       // rl, rr: "1" where there is a railing, per point
@@ -62,6 +64,13 @@ namespace Michigan
         public bool Skywalk;                       // sky
     }
 
+    /// A tower or a piece of cable of a landmark bridge (lm).
+    public sealed class LandmarkPart
+    {
+        public bool Tower; public Vector2 At, Way; public double HalfWidth, Z0, Z1;    // a tower at a deck of height Z0
+        public Vector3 A, B; public double Radius, Deck;                               // a cable; Deck: where its hanger ends, NaN: it has none
+    }
+
     /// A body of water: triangles with (u, v, level, current east, current south) at every corner.
     public sealed class Water
     {
@@ -76,6 +85,7 @@ namespace Michigan
         public List<Road> Roads = new List<Road>();
         public List<Building> Buildings = new List<Building>();
         public List<Water> Waters = new List<Water>();
+        public List<LandmarkPart> Landmarks = new List<LandmarkPart>();
 
         public static TileMap Read(string text)
         {
@@ -85,6 +95,7 @@ namespace Michigan
             foreach (Dictionary<string, object> r in all.List("roads")) o.Roads.Add(ReadRoad(r));
             foreach (Dictionary<string, object> b in all.List("buildings")) o.Buildings.Add(ReadBuilding(b));
             foreach (Dictionary<string, object> w in all.List("water")) o.Waters.Add(ReadWater(w));
+            foreach (Dictionary<string, object> l in all.List("lm")) o.Landmarks.Add(ReadLandmark(l));
             return o;
         }
 
@@ -110,6 +121,8 @@ namespace Michigan
             };
             for (int k = 0; k < o.Z.Length; k++) { o.Points[k] = new Vector2((float)p[k * 3], (float)p[k * 3 + 1]); o.Z[k] = p[k * 3 + 2]; }
             if (r.ContainsKey("ws")) o.Widths = Numbers(r.List("ws"));
+            if (r.ContainsKey("pi")) o.Piers = Numbers(r.List("pi")).Select(x => (int)x).ToArray();
+            o.From = r.Number("a");
             return o;
         }
 
@@ -124,6 +137,18 @@ namespace Michigan
             }
             if (ring.Count > 2 && Shapes.Distance(ring[0], ring[ring.Count - 1]) < 0.01) ring.RemoveAt(ring.Count - 1);
             return new Building { Ring = ring.ToArray(), Outline = outline, Class = b.Text("c"), Skywalk = b.ContainsKey("sky") };
+        }
+
+        static LandmarkPart ReadLandmark(Dictionary<string, object> l)
+        {
+            var p = Numbers(l.List("p"));
+            if (l.Text("k") != "tower")
+                return new LandmarkPart
+                {
+                    A = new Vector3((float)p[0], (float)p[2], (float)p[1]), B = new Vector3((float)p[3], (float)p[5], (float)p[4]), Radius = l.Number("r"), Deck = l.Number("h", double.NaN)
+                };
+            var way = Numbers(l.List("d"));
+            return new LandmarkPart { Tower = true, At = new Vector2((float)p[0], (float)p[1]), Way = new Vector2((float)way[0], (float)way[1]), HalfWidth = l.Number("hw"), Z0 = l.Number("z0"), Z1 = l.Number("z1") };
         }
 
         static Water ReadWater(Dictionary<string, object> w)

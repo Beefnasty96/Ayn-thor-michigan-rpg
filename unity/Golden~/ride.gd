@@ -16,6 +16,46 @@ func _put(list: PackedFloat32Array) -> void:
 	out.append_array(list.to_byte_array())
 
 
+## For each mesh of a list: corners, triangles * 3, and the averages of what the corners carry. All 0 where there is none.
+func _sums(meshes: Array) -> PackedFloat32Array:
+	var list := PackedFloat32Array()
+	for m: ArrayMesh in meshes:
+		if m == null:
+			for e in 15:
+				list.append(0.0)
+			continue
+		var a := m.surface_get_arrays(0)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var s := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+		for q in v.size():
+			s[0] += v[q].x
+			s[1] += v[q].y
+			s[2] += v[q].z
+			s[3] += uv[q].x
+			s[4] += uv[q].y
+			s[5] += uv2[q].x
+			s[6] += uv2[q].y
+			s[7] += c[q].r
+			s[8] += c[q].g
+			s[9] += c[q].b
+			s[10] += c[q].a
+		# Which corners are joined, and which way round.
+		for q in range(0, idx.size(), 3):
+			var e := (v[idx[q + 2]] - v[idx[q]]).cross(v[idx[q + 1]] - v[idx[q]])
+			s[11] += e.y
+			s[12] += e.x
+		list.append_array([v.size(), idx.size()])
+		for e in 11:
+			list.append(s[e] / v.size())
+		list.append(s[11] / idx.size())
+		list.append(s[12] / idx.size())
+	return list
+
+
 ## BridgeEnds.prepare() without Boardwalks.
 func _bridges(t: Dictionary) -> void:
 	var ways := BridgeEnds._ways(t)
@@ -102,6 +142,38 @@ func _init() -> void:
 			for p: Vector2 in s.ring:
 				outlines.append_array([p.x, p.y])
 		_put(outlines)
+		# What is drawn of it. (After the places, as paint() changes the land cover.)
+		var normals := PackedVector3Array()
+		MapTileBuilder._terrain_mesh(t, 1, normals)
+		var ground := GroundDrape.new(t, normals)
+		var roads := MapTileBuilder._road_mesh(t.vec.get("roads", []), ground, edges)
+		var drawn := StreetEdges.draw(edges, ground)
+		var near := BridgeBuilder.build(t, true)
+		_put(_sums(roads))
+		_put(_sums(drawn.curbs))
+		_put(_sums(drawn.walks))
+		_put(_sums(drawn.verges))
+		_put(_sums([near.get("mesh")]))
+		_put(_sums([BridgeBuilder.build(t, false).get("mesh")]))
+		var solid := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		if near.has("shape"):
+			var sum := [0.0, 0.0, 0.0]
+			var faces: PackedVector3Array = near.shape.get_faces()
+			for p in faces:
+				for e in 3:
+					sum[e] += p[e]
+			solid = PackedFloat32Array([faces.size(), sum[0] / faces.size(), sum[1] / faces.size(), sum[2] / faces.size()])
+		_put(solid)
+		var none := PackedByteArray()
+		none.resize(int(t.m) * int(t.m))
+		none.fill(GroundLayers.ASPHALT)
+		t["layers"] = none
+		StreetEdges.paint(edges, t)
+		var cells := PackedFloat32Array()
+		for q in none.size():
+			if t.layers[q] != GroundLayers.ASPHALT:
+				cells.append_array([q, t.layers[q]])
+		_put(cells)
 		var file := FileAccess.open(OS.get_cmdline_user_args()[0].path_join("ride_%d_%d.bytes" % [k.x, k.y]), FileAccess.WRITE)
 		file.store_buffer(out.compress(FileAccess.COMPRESSION_GZIP))
 		file.close()

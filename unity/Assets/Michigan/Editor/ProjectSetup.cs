@@ -139,7 +139,7 @@ namespace Michigan.EditorTools
 
             var world = new GameObject("World").AddComponent<WorldStreamer>();
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), player.transform);
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 
@@ -151,6 +151,14 @@ namespace Michigan.EditorTools
         }
 
         static Shader Find(string name) { var s = Shader.Find(name); return s ? s : throw new Exception("The shader " + name + " is missing"); }
+
+        static Material Roads()
+        {
+            var m = Load($"{Settings}/Road.mat", () => new Material(Find("Michigan/Road")));
+            m.SetTexture("_Ground", GroundTextures());
+            EditorUtility.SetDirty(m);
+            return m;
+        }
 
         static Material Ground(string name, bool far)
         {

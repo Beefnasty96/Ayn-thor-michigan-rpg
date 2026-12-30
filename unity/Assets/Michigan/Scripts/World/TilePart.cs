@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Michigan
+{
+    /// A mesh that lies on or stands in a tile, ready for the graphics chip: made by a worker from MeshParts.
+    public sealed class TilePart : IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Vertex { public Vector3 Position; public Color32 Color; public Vector2 UV, UV2; }
+
+        static readonly VertexAttributeDescriptor[] layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2)
+        };
+        const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+
+        public string Name;
+        public bool Grass;                             // drawn like the ground, else like a road
+        public bool Shadow;
+        public float Seen;                             // up to so many metres from its middle, 0: always
+        public Bounds Bounds;
+        NativeArray<Vertex> road; NativeArray<TileBuilder.Vertex> grass; NativeArray<ushort> small; NativeArray<uint> large;
+
+        /// null if there is nothing in it.
+        public static TilePart Of(MeshParts p, string name, float seen, bool grass = false, bool shadow = false)
+        {
+            if (p.Empty) return null;
+            var o = new TilePart { Name = name, Seen = seen, Grass = grass, Shadow = shadow };
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; int n = p.Count, m = p.Triangles.Count;
+            if (grass) o.grass = new NativeArray<TileBuilder.Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            else o.road = new NativeArray<Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            for (int k = 0; k < n; k++)
+            {
+                var at = Turned(p.Places[k]); var up = p.Normals[k];
+                low = Vector3.Min(low, at); high = Vector3.Max(high, at);
+                if (grass) o.grass[k] = new TileBuilder.Vertex { Position = at, Normal = new Vector3(up.x, up.y, -up.z), UV = p.UV[k] };
+                else o.road[k] = new Vertex { Position = at, Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k] };
+            }
+            o.Bounds.SetMinMax(low, high);
+            // (Seen from the other side of the turned axis a triangle goes round the same way, as Unity's axes are left-handed.)
+            if (n < 65536) { o.small = new NativeArray<ushort>(m, Allocator.Persistent, NativeArrayOptions.UninitializedMemory); for (int k = 0; k < m; k++) o.small[k] = (ushort)p.Triangles[k]; }
+            else { o.large = new NativeArray<uint>(m, Allocator.Persistent, NativeArrayOptions.UninitializedMemory); for (int k = 0; k < m; k++) o.large[k] = (uint)p.Triangles[k]; }
+            return o;
+        }
+
+        /// From (u, height, v to the south) to a place in the tile's object.
+        public static Vector3 Turned(Vector3 p) => new Vector3(p.x, p.y, TileData.Size - p.z);
+
+        public Mesh Make()
+        {
+            var o = new Mesh { name = Name };
+            if (Grass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
+            else { o.SetVertexBufferParams(road.Length, layout); o.SetVertexBufferData(road, 0, 0, road.Length, 0, Trust); }
+            int m = small.IsCreated ? small.Length : large.Length;
+            o.SetIndexBufferParams(m, small.IsCreated ? IndexFormat.UInt16 : IndexFormat.UInt32);
+            if (small.IsCreated) o.SetIndexBufferData(small, 0, 0, m, Trust); else o.SetIndexBufferData(large, 0, 0, m, Trust);
+            o.subMeshCount = 1;
+            o.SetSubMesh(0, new SubMeshDescriptor(0, m) { vertexCount = Grass ? grass.Length : road.Length, bounds = Bounds }, Trust);
+            o.bounds = Bounds;
+            o.UploadMeshData(true);
+            return o;
+        }
+
+        /// Walls and decks to stand on and run into, solid from both sides. null if there are none.
+        public static Mesh SolidOf(List<Vector3> triangles, string name)
+        {
+            if (triangles == null || triangles.Count == 0) return null;
+            int n = triangles.Count; var at = new Vector3[n]; var t = new int[n * 2];
+            for (int k = 0; k < n; k++) { at[k] = Turned(triangles[k]); t[k] = k; }
+            for (int k = 0; k < n; k += 3) { t[n + k] = k; t[n + k + 1] = k + 2; t[n + k + 2] = k + 1; }
+            var o = new Mesh { name = name, indexFormat = n < 65536 ? IndexFormat.UInt16 : IndexFormat.UInt32 };
+            o.vertices = at; o.triangles = t;
+            return o;
+        }
+
+        public void Dispose()
+        {
+            if (road.IsCreated) road.Dispose();
+            if (grass.IsCreated) grass.Dispose();
+            if (small.IsCreated) small.Dispose();
+            if (large.IsCreated) large.Dispose();
+        }
+    }
+}

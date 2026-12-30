@@ -25,9 +25,10 @@ namespace Michigan.Tests
             var copy = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
             Vector3 start = player.transform.position;
             player.SetFlying(true);
-            foreach (var (name, up, yaw, pitch) in new[] { ("start", 0f, 0f, -5f), ("feet", 0f, 0f, -60f), ("sun", 2f, 215f, 10f), ("hill", 40f, 180f, -12f), ("air", 500f, 0f, -35f), ("start-again", 0f, 0f, -5f) })
+            foreach (var (name, by, yaw, pitch) in new[] { ("first", Vector3.zero, 0f, -5f), ("start", Vector3.zero, 0f, -5f), ("feet", Vector3.zero, 0f, -60f), ("street", new Vector3(0, 0.5f, 0), 180f, -8f),
+                ("sun", new Vector3(0, 2, 0), 215f, 10f), ("bridge", new Vector3(30, 3, -175), 240f, -8f), ("hill", new Vector3(0, 40, 0), 180f, -12f), ("air", new Vector3(0, 500, 0), 0f, -35f) })
             {
-                player.Place(start + Vector3.up * up); player.SetLook(yaw, pitch);
+                player.Place(start + by); player.SetLook(yaw, pitch);
                 yield return null; yield return null;
                 cam.targetTexture = target; cam.Render(); cam.targetTexture = null;
                 RenderTexture.active = target; copy.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null;

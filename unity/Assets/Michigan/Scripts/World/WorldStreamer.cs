@@ -22,7 +22,7 @@ namespace Michigan
     {
         public const float Own = 3200f;                    // farther away the land will be another system's
 
-        [SerializeField] Material ground, groundFar;
+        [SerializeField] Material ground, groundFar, road;
         [SerializeField] Transform target;
 
         public float Near = 1000f;                         // tiles that begin closer than this have full detail and are solid
@@ -47,7 +47,14 @@ namespace Michigan
         sealed class Tile
         {
             public TileData Data; public bool Full; public RideSurface Ride;
-            public GameObject Object; public Mesh Mesh, Solid; public Material Material; public Texture2D Layers;
+            public GameObject Object; public Mesh Mesh, Solid, Bridges; public Material Material; public Texture2D Layers;
+            public readonly List<Part> Parts = new List<Part>(); public bool Gone;
+        }
+
+        /// Roads, curbs and so on, each seen up to so many metres from its middle.
+        sealed class Part
+        {
+            public MeshRenderer Renderer; public Mesh Mesh; public Vector3 Middle; public float Seen;
         }
 
         static readonly Section Cost = Sections.Get("Map");
@@ -63,7 +70,7 @@ namespace Michigan
         Vector3 lastGood; bool lastGoodKnown;
 
         /// For the set-up script, which builds the scene.
-        public void Set(Material near, Material far, Transform t) { ground = near; groundFar = far; target = t; }
+        public void Set(Material near, Material far, Material roads, Transform t) { ground = near; groundFar = far; road = roads; target = t; }
 
         public void Open(MapFiles files, MapCatalog catalog)
         {
@@ -163,8 +170,27 @@ namespace Michigan
                 was = w; wasKnown = true;
                 if (fast < 200f) speed = Mathf.Lerp(speed, fast, Mathf.Min(dt * (fast > speed ? 2f : 0.05f), 1)); // otherwise somebody was put elsewhere
                 PutIn(HasSurface(w));
+                if (--showIn <= 0) { showIn = 6; ShowNear(); }
                 planIn -= dt;
                 if (planIn <= 0 || fast >= 200f) { planIn = 0.25f; long t = Clock(); Plan(w); Note("which tiles are needed", t); }
+            }
+        }
+
+        int showIn;
+
+        void ShowNear()
+        {
+            var eye = target.position;
+            foreach (var t in tiles.Values)
+            {
+                if (!t.Full || t.Parts.Count == 0) continue;
+                var at = eye - t.Object.transform.position;
+                foreach (var p in t.Parts)
+                {
+                    if (p.Seen == 0) continue;
+                    bool near = (p.Middle - at).sqrMagnitude < p.Seen * p.Seen;
+                    if (near != p.Renderer.enabled) p.Renderer.enabled = near;
+                }
             }
         }
 
@@ -300,7 +326,7 @@ namespace Michigan
                 planIn = 0;                                // a place for the next one
             }
             while (Early());
-            if (leaving.Count > 0 && Early()) { long t = Clock(); TakeApart(leaving.Dequeue()); Note("an old tile taken apart", t); }
+            if (leaving.Count > 0 && Early()) { long t = Clock(); if (TakeSome(leaving.Peek())) leaving.Dequeue(); Note("an old tile taken apart", t); }
         }
 
         struct Bake : IJob
@@ -382,18 +408,67 @@ namespace Michigan
                 tiles[w.Key] = t;
                 Note("a tile put in", since);
             }
+            yield return false;
+            if (w.Solid2 != null && w.Solid2.Count > 0)
+            {
+                long since = Clock();
+                t.Bridges = TilePart.SolidOf(w.Solid2, name + " bridges");
+                var decks = new Bake { Mesh = t.Bridges.GetEntityId() }.Schedule();
+                JobHandle.ScheduleBatchedJobs();
+                baking(decks);
+                Note("bridges to stand on", since);
+                yield return false;
+                while (!decks.IsCompleted) yield return true;
+                decks.Complete();
+                if (t.Gone) yield break;
+                since = Clock();
+                var solid = new GameObject("Bridges solid");
+                solid.transform.SetParent(t.Object.transform, false);
+                solid.AddComponent<MeshCollider>().sharedMesh = t.Bridges;
+                Note("bridges made solid", since);
+                yield return false;
+            }
+            foreach (var p in w.Parts)
+            {
+                if (t.Gone) yield break;
+                long since = Clock();
+                var o = new GameObject(p.Name);
+                o.transform.SetParent(t.Object.transform, false);
+                var mesh = p.Make();
+                o.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = o.AddComponent<MeshRenderer>();
+                r.sharedMaterial = p.Grass ? t.Material : road;
+                r.shadowCastingMode = p.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen };
+                r.enabled = p.Seen == 0 || (part.Middle - (target.position - t.Object.transform.position)).sqrMagnitude < p.Seen * p.Seen;
+                t.Parts.Add(part);
+                Note(p.Name, since);
+                yield return false;
+            }
         }
 
         /// Out of sight at once, taken apart in a later frame.
         void Leave(Tile t)
         {
-            t.Object.GetComponent<MeshRenderer>().enabled = false;
-            if (t.Full) t.Object.GetComponent<MeshCollider>().enabled = false;
+            t.Gone = true;
+            t.Object.SetActive(false);
             leaving.Enqueue(t);
+        }
+
+        /// A few pieces of a tile, or the rest of it: then true.
+        static bool TakeSome(Tile t)
+        {
+            int n = t.Parts.Count;
+            if (n == 0) { TakeApart(t); return true; }
+            for (int k = n - 1; k >= Math.Max(n - 8, 0); k--) { Destroy(t.Parts[k].Renderer.gameObject); Destroy(t.Parts[k].Mesh); t.Parts.RemoveAt(k); }
+            return false;
         }
 
         static void TakeApart(Tile t)
         {
+            foreach (var p in t.Parts) Destroy(p.Mesh);
+            if (t.Bridges) Destroy(t.Bridges);
             Destroy(t.Object); Destroy(t.Mesh); Destroy(t.Material); Destroy(t.Layers);
             if (t.Solid) Destroy(t.Solid);
         }

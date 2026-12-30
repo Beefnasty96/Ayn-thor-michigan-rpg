@@ -24,6 +24,31 @@ namespace Michigan.Tests
             return o;
         }
 
+        /// For each mesh: corners, triangles * 3, and the averages of what the corners carry (_sums in ride.gd).
+        static float[] Sums(IEnumerable<MeshParts> meshes)
+        {
+            var o = new List<float>();
+            foreach (var m in meshes)
+            {
+                if (m.Empty) { o.AddRange(new float[15]); continue; }
+                var s = new double[13]; int n = m.Count, t = m.Triangles.Count;
+                for (int q = 0; q < n; q++)
+                {
+                    Vector3 v = m.Places[q]; Vector2 a = m.UV[q], b = m.UV2[q]; Color32 c = m.Colors[q];
+                    s[0] += v.x; s[1] += v.y; s[2] += v.z; s[3] += a.x; s[4] += a.y; s[5] += b.x; s[6] += b.y; s[7] += c.r / 255.0; s[8] += c.g / 255.0; s[9] += c.b / 255.0; s[10] += c.a / 255.0;
+                }
+                for (int q = 0; q < t; q += 3)
+                {
+                    Vector3 a = m.Places[m.Triangles[q]], e = Vector3.Cross(m.Places[m.Triangles[q + 2]] - a, m.Places[m.Triangles[q + 1]] - a);
+                    s[11] += e.y; s[12] += e.x;
+                }
+                o.Add(n); o.Add(t);
+                for (int e = 0; e < 11; e++) o.Add((float)(s[e] / n));
+                o.Add((float)(s[11] / t)); o.Add((float)(s[12] / t));
+            }
+            return o.ToArray();
+        }
+
         /// How many rows differ by more than `most` somewhere, and the first of them. null if none does.
         static string Compare(string what, float[] mine, float[] godots, int per, float most)
         {
@@ -106,6 +131,30 @@ namespace Michigan.Tests
             }
             Debug.Log($"AUTOTEST ride: {x}_{y}: {places.Length / 11} places, {roads} on roads, {wet} in water, {bad} differ, heights at most {worst} m");
             if (bad > 0) wrong.Add($"{bad} places differ, first {first}");
+            watch.Restart(); before = 0; times.Clear();
+            var ground = new GroundDrape(t); Took("ground");
+            var roadMesh = RoadMesh.Draw(map, ground, edges); Took("roads");
+            var pieces = roadMesh.Pieces(); Took("pieces");
+            var drawn = edges.Draw(ground); Took("curbs");
+            var bridges = BridgeMesh.Draw(t, map, true); Took("bridges");
+            Debug.Log($"AUTOTEST ride: {x}_{y} meshes ms: {string.Join(", ", times)}");
+            Say(Compare("road meshes", Sums(pieces), golden[8], 15, 0.01f));
+            Say(Compare("curb meshes", Sums(drawn.Curbs), golden[9], 15, 0.01f));
+            Say(Compare("walk meshes", Sums(drawn.Walks), golden[10], 15, 0.01f));
+            Say(Compare("verge meshes", Sums(drawn.Verges), golden[11], 15, 0.01f));
+            Say(Compare("bridges", Sums(new[] { bridges.Mesh }), golden[12], 15, 0.01f));
+            Say(Compare("bridges from afar", Sums(new[] { BridgeMesh.Draw(t, map, false).Mesh }), golden[13], 15, 0.01f));
+            var solid = new float[4]; double[] all = new double[3];
+            foreach (var p in bridges.Solid) for (int e = 0; e < 3; e++) all[e] += p[e];
+            solid[0] = bridges.Solid.Count;
+            for (int e = 0; e < 3 && solid[0] > 0; e++) solid[e + 1] = (float)(all[e] / bridges.Solid.Count);
+            Say(Compare("solid bridges", solid, golden[14], 4, 0.002f));
+            t.Layers = new byte[t.M * t.M];
+            for (int k = 0; k < t.Layers.Length; k++) t.Layers[k] = GroundLayers.Asphalt;
+            edges.Paint(t);
+            var cells = new List<float>();
+            for (int k = 0; k < t.Layers.Length; k++) if (t.Layers[k] != GroundLayers.Asphalt) { cells.Add(k); cells.Add(t.Layers[k]); }
+            Say(Compare("painted cells", cells.ToArray(), golden[15], 2, 0));
             foreach (string s in wrong) Debug.Log($"AUTOTEST ride: {x}_{y} WRONG {s}");
             Assert.AreEqual(5000, places.Length / 11);
             Assert.IsEmpty(wrong);
