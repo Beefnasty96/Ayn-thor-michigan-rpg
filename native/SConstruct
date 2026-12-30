@@ -1,0 +1,23 @@
+#!/usr/bin/env python
+# Builds the game's C++ library. Use build.sh, which fetches Godot's C++ bindings first.
+import glob
+import hashlib
+
+# (A copy: what is set from here on must not go for the bindings too, or every change of our source builds all of them again.)
+env = SConscript("godot-cpp/SConstruct").Clone()
+
+# The same sum that game/scripts/native.gd works out, to notice a library older than its source.
+sources = sorted(glob.glob("src/*.cpp") + glob.glob("src/*.h"))
+sha = hashlib.sha256()
+for path in sources:
+    sha.update(open(path, "rb").read())
+env.Append(CPPDEFINES=[("SOURCE_HASH", '\\"%s\\"' % sha.hexdigest()[:16])])
+env.Append(CPPPATH=["src/"])
+
+# (Each kind of machine keeps its own object files, or every change of kind builds everything again.)
+objects = [env.SharedObject("build/" + s[4:-4] + env["suffix"], s) for s in sources if s.endswith(".cpp")]
+library = env.SharedLibrary(
+    "../game/native/bin/libmichigan.{}.{}{}".format(env["platform"], env["arch"], env["SHLIBSUFFIX"]),
+    source=objects,
+)
+Default(library)

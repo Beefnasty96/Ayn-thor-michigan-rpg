@@ -19,6 +19,8 @@ const EDGE_NONE := 0.0
 const EDGE_SHOULDER := 2.0
 const EDGE_BRIDGE := 3.0
 
+static var _native: Object           ## NativeSurface, see sample()
+
 
 ## `edges`: the curbs and sidewalks, StreetEdges.plan().
 static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
@@ -103,7 +105,17 @@ static func build(t: Dictionary, edges: Dictionary) -> Dictionary:
 
 ## The drivable surface at tile-local (u, v): [height, normal, on_road]. `from_z` is the
 ## height of the wheel asking, which decides between driving over a bridge and under it.
+## TWIN: native/src/surface.cpp does the same in C++ where that library is there (Native.on). Whoever changes sample_script(),
+## MapTileBuilder.raw_height_at, StreetParking.lift_at or StreetEdges._look changes that too; `--zombies=twin` compares them.
 static func sample(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: float) -> Array:
+	if _native == null and Native.on:
+		_native = ClassDB.instantiate(&"NativeSurface")
+	if _native != null and not t.has("holes"):       # (a stadium's bowl: the script knows it)
+		return _native.sample(t, ride, u, v, from_z)
+	return sample_script(t, ride, u, v, from_z)
+
+
+static func sample_script(t: Dictionary, ride: Dictionary, u: float, v: float, from_z: float) -> Array:
 	var ground := MapTileBuilder.height_at(t, u, v)
 	var e := 0.4
 	var gx := MapTileBuilder.height_at(t, u + e, v) - MapTileBuilder.height_at(t, u - e, v)

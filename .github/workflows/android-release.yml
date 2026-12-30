@@ -107,8 +107,43 @@ jobs:
             echo "Signing with the sideload key in android/"
           fi
 
+      - name: Cache Godot's C++ bindings, built
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/godot-cpp
+            native/.sconsign.dblite
+          key: native-bindings-${{ hashFiles('native/build.sh') }}-v1
+
+      # The game's own C++ (native/src): built here from the source for the Thor's chip, and for Linux for the checks below.
+      # (The libraries in the repository are only there so that the game runs with them wherever it is tested.)
+      - name: Build the game's C++ library
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q scons
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          NDK=$(sed -n 's/^NDK=\([0-9.]*\).*/\1/p' native/build.sh)
+          if [ ! -d "$SDK/ndk/$NDK" ]; then
+            (yes || true) | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null
+          fi
+          rm -f game/native/bin/*.so
+          ANDROID_HOME="$SDK" native/build.sh linux android
+          test -s game/native/bin/libmichigan.android.arm64.so
+          test -s game/native/bin/libmichigan.linux.x86_64.so
+
       - name: Import project
         run: ~/godot/godot --headless --path game --import
+
+      - name: Do the C++ and its script twins find the same ways and move zombies alike?
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          grep -q michigan.gdextension game/.godot/extension_list.cfg
+          timeout 900 ~/godot/godot --headless --fixed-fps 60 --path game -- --zombies=twin --radius=0 --far=0 --at=-85.6210,44.7634 2>&1 | tee build/twin.log | grep -a "AUTOTEST\|ZOMBIES twin: spreading" || true
+          grep -aq "AUTOTEST zombies: all ok" build/twin.log
+          timeout 900 ~/godot/godot --headless --fixed-fps 60 --path game -- --zombies=bodies --radius=0 --far=0 --at=-85.6210,44.7634 2>&1 | tee build/bodies.log | grep -a "AUTOTEST" || true
+          grep -aq "AUTOTEST zombies: all ok" build/bodies.log
 
       - name: Export APK
         run: |
@@ -117,6 +152,7 @@ jobs:
           OUT="${GITHUB_WORKSPACE}/build/michigan-map-${VERSION}.apk"
           ~/godot/godot --headless --path game --export-release "Android (AYN Thor)" "$OUT" 2>&1 | tee build/export.log
           test -s "$OUT"
+          unzip -l "$OUT" | grep "lib/arm64-v8a/libmichigan.android.arm64.so"
           ls -la build
 
       - name: Keep the APK as a build artifact (download from the run page)

@@ -23,7 +23,7 @@ const LATE := "Put off to the end of the frame"
 const PHYSICS := "Physics engine"
 const DRAWING := "Handing over to the graphics chip"
 ## What the children of the main scene are to somebody who doesn't know the code. Others go by their own name.
-const NAMES := {"World": "Map, buildings, furniture", "Crowd": "What zombies want", "Horde": "Placing zombies", "Player": "Player, body and weapons",
+const NAMES := {"World": "Map, buildings, furniture", "Crowd": "What zombies want", "Horde": "Placing zombies", "Bodies": LATER, "Player": "Player, body and weapons",
 	"GroundCover": "Grass", "MapCatalog": "Map packs", "Wildlife": "Animals", "Cars": "Cars", "Boats": "Boats", "Bullets": "Bullets",
 	"Survivor": "Health and START screen", "Searcher": "Searching", "EntryMenu": "Doors and windows",
 	"Residents": "Who lives here", "Trailers": "Boat trailers", "Hearths": "Stoves, fires and generators"}
@@ -434,7 +434,7 @@ func _count_lines(s: Dictionary) -> PackedStringArray:
 		"%d draw calls   %.2f million triangles   %d objects" % [s.calls, s.triangles / 1e6, s.objects],
 		"Video memory %d MB (textures %d)   memory %d MB%s" % [s.video / 1048576, s.textures / 1048576, s.memory / 1048576, "   free %d MB" % (s.free / 1048576) if s.free > 0 else ""],
 		"%d map tiles (+%d loading, %d distant)   %d insides   %d zombies   %d animals" % [s.tiles, s.loading, s.far, s.rooms, s.zombies, s.animals],
-		"%d nodes   %d moving bodies%s" % [s.nodes, s.bodies, "   Thor: " + HEAT[_heat] if _heat >= 0 else ""],
+		"%d nodes   %d moving bodies   own C++ %s%s" % [s.nodes, s.bodies, "in use" if Native.on else "missing: scripts instead", "   Thor: " + HEAT[_heat] if _heat >= 0 else ""],
 		"%.5f, %.5f   tile %d_%d%s" % [ll.y, ll.x, t.x, t.y, "   flying" if main.player.flying else "   " + str(main.player.vehicle.name) if main.player.vehicle != null else ""]])
 	var dl: Dictionary = main.catalog.download_progress()
 	if not dl.is_empty():

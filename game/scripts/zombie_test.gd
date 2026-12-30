@@ -3,6 +3,7 @@ extends Node
 ## Automated check of what zombies do and of shoving, stomping and sore muscles.
 ##   godot --headless --fixed-fps 60 -- --zombies=1 --radius=0 --far=0 [--at=LON,LAT]       everything
 ##   ... --zombies=mind | sneak | walls [--at=-85.6210,44.7634] | indoors | body | rules | cost                                       only a part of it
+##   ... --zombies=twin --at=-85.6210,44.7634      do the way finding in C++ and its script twin find the same ways? (not part of "everything")
 ##   godot --fixed-fps 60 -- --zombies=hands | tools | stomp | sore | pack | house --shot=out.png    pictures
 
 var main: Node3D
@@ -46,6 +47,10 @@ func run(game: Node3D, args: Dictionary) -> void:
 			await _walls()
 		if what in ["1", "cost"]:
 			await _cost()
+		if what == "twin":
+			await _twin(args)
+		if what == "bodies":
+			await _bodies()
 	print("AUTOTEST zombies: %s" % ("FAILED" if _failed else "all ok"))
 	get_tree().quit(1 if _failed else 0)
 
@@ -573,8 +578,7 @@ func _indoors() -> void:
 	var t := await _until(func(): return z.mind.state == ZombieMind.THUMP, 20.0)
 	_say("the door is shut: it bangs on %s after %.1f s" % [z.mind.gate.get("type", "nothing"), t], t >= 0.0)
 	if t < 0.0:
-		var f := crowd.paths.flood_to(player.global_position)
-		print("  at %s, state %d, goal %s, step %s; flood %d cells, done %s, gates %s" % [z.global_position, z.mind.state, z.mind.goal, z.mind.step_to, f.cost.size(), f.done, f.gate.values().map(func(g): return g.id)])
+		print("  at %s, state %d, goal %s, step %s; %s" % [z.global_position, z.mind.state, z.mind.goal, z.mind.step_to, crowd.paths.report(player.global_position)])
 	for k in 3:
 		_put(_on_ground(at.call(out + Vector2(d.in).orthogonal() * (k - 1.0) * 1.2, 0.3))).mind.hear(player.global_position, true)
 	t = await _until(func(): return not crowd.broke.is_empty(), 60.0)
@@ -600,11 +604,143 @@ func _indoors() -> void:
 	t = await _until(func(): return "over_window" in crowd.broke, 40.0)
 	_say("one at a window breaks it and falls in after %.1f s: %s" % [t, crowd.broke], t >= 0.0 and crowd.broke[0] == "window")
 	if t < 0.0:
-		var f := crowd.paths.flood_to(player.global_position)
-		print("  at %s, state %d, goal %s, step %s; flood %d cells, done %s, gates %s; window from %s to %s sill %.2f over the feet" % [z.global_position, z.mind.state, z.mind.goal, z.mind.step_to, f.cost.size(), f.done, f.gate.values().map(func(g): return g.id), w.from, w.way.feet, w.way.low - w.from.y])
+		print("  at %s, state %d, goal %s, step %s; %s; window from %s to %s sill %.2f over the feet" % [z.global_position, z.mind.state, z.mind.goal, z.mind.step_to, crowd.paths.report(player.global_position), w.from, w.way.feet, w.way.low - w.from.y])
 	await _wait(1.5)
 	t = await _until(func(): return not z.busy(), 8.0)
 	_say("it stands inside then: %.2f m over the floor" % (z.global_position.y - (w.way.feet as Vector3).y), t >= 0.0 and absf(z.global_position.y - (w.way.feet as Vector3).y) < 0.3 and main.horde.in_building(world.to_world(z.global_position)))
+
+
+## The way finding in C++ (native/src/paths.cpp) and its script twin: do both find the same ways, and how much faster is one?
+## Around where the player stands, and in and around the nearest house, whose door is shut.
+func _twin(args: Dictionary) -> void:
+	_say("the C++ library is there (native/build.sh makes it)", ClassDB.class_exists(&"NativePaths"))
+	if not ClassDB.class_exists(&"NativePaths"):
+		return
+	_say("and it is the build of the source that lies here", not Native.stale())
+	crowd.paths.space = player.get_world_3d().direct_space_state
+	var same := [0, 0]
+	var took := [0, 0]
+	var cells := 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var spots: Array[Vector3] = [player.global_position]
+	if not args.has("outside"):
+		var h := await _go_in()
+		if h.is_empty():
+			_say("no house near", false)
+		else:
+			world.openings.set_door(h.key, 0, false)
+			await _wait(0.5)
+			spots.append(player.global_position)
+	for at: Vector3 in spots:
+		player.global_position = at
+		await _wait(1.0)
+		var both: Array[ZombiePaths] = [ZombiePaths.new(world, false), ZombiePaths.new(world, true)]
+		for p in both:
+			p.space = player.get_world_3d().direct_space_state
+			p.skip = [player.get_rid()]
+		# What both see of the world.
+		var differ := 0
+		for i in 3000:
+			var a := at + Vector3(rng.randf_range(-25, 25), rng.randf_range(-0.5, 2.0), rng.randf_range(-25, 25))
+			var b := a + Vector3(rng.randf_range(-6, 6), rng.randf_range(-1, 1), rng.randf_range(-6, 6))
+			var c := ZombiePaths._cell(a)
+			if both[0].is_clear(a, b) != both[1].is_clear(a, b) or both[0].is_free(a, i % 5 == 0) != both[1].is_free(a, i % 5 == 0) or both[0].spot(c.x, c.z, a.y) != both[1].spot(c.x, c.z, a.y):
+				differ += 1
+		_say("both see the same of the world at %s: %d of 3000 places differ" % [world.to_world(at), differ], differ == 0)
+		# The ways from many places to a few: asked again and again while the floods spread, as a crowd does.
+		var goals: Array[Vector3] = [at]
+		var froms: Array[Vector3] = []
+		while goals.size() < 4 or froms.size() < 60:
+			var p := _on_ground(at + Vector3(rng.randf_range(-30, 30), 0.5, rng.randf_range(-30, 30)))
+			if both[0].is_free(p + Vector3.UP * 0.05):
+				if goals.size() < 4:
+					goals.append(p)
+				else:
+					froms.append(p)
+		var found := 0
+		for round in 60:
+			for g in goals:
+				for f in froms:
+					var ways := [both[0].way(f, g), both[1].way(f, g)]
+					var alike: bool = ways[0].has("to") == ways[1].has("to") and ways[0].has("wait") == ways[1].has("wait") and ways[0].has("gate") == ways[1].has("gate")
+					if alike and ways[0].has("to"):
+						alike = ways[0].to == ways[1].to and ways[0].trail == ways[1].trail and (not ways[0].has("gate") or str(ways[0].gate) == str(ways[1].gate))
+						found += 1
+					same[0 if alike else 1] += 1
+					if not alike and same[1] <= 3:
+						print("  from %s to %s: script %s, C++ %s" % [f, g, ways[0], ways[1]])
+			for k in 2:
+				var began := Time.get_ticks_usec()
+				both[k].work(0.05, -400)
+				took[k] += Time.get_ticks_usec() - began
+			cells += 400
+		_say("around %s: %d ways asked for, %d found, %d not alike" % [world.to_world(at), same[0] + same[1], found, same[1]], same[1] == 0 and found > 300)
+		print("ZOMBIES twin: %s; %s" % [both[0].report(at), both[1].report(at)])
+		same = [0, 0]
+	print("ZOMBIES twin: spreading the floods took the script %.1f ms and C++ %.1f ms: %.1f times faster" % [took[0] * 0.001, took[1] * 0.001, float(took[0]) / maxf(took[1], 1.0)])
+	_say("C++ is the faster one", took[1] < took[0])
+	_ground_twin()
+
+
+## The ground under wheels and feet (RideSurface.sample): the script and C++ at the same places, many of them on and beside
+## roads, curbs, parking bays and bridges.
+func _ground_twin() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var native: Object = ClassDB.instantiate(&"NativeSurface")
+	var asked := 0
+	var differ := 0
+	var on_road := 0
+	var raised := 0
+	var decks := 0
+	var tiles := 0
+	var took := [0, 0]
+	var first := ""
+	for k: Vector2i in world._loaded:
+		var ride: Dictionary = world._loaded[k].ride
+		var t: Dictionary = world._loaded[k].data
+		if ride.is_empty() or t.has("holes"):
+			continue
+		tiles += 1
+		var seg: PackedFloat32Array = ride.seg
+		var edge: PackedFloat32Array = ride.edges.seg
+		var places := PackedVector3Array()
+		for i in 6000:
+			var p := Vector2(rng.randf() * WorldStreamer.TILE, rng.randf() * WorldStreamer.TILE)
+			if i % 3 == 1 and seg.size() > 0:                # on and beside a road or a bridge
+				var o := (rng.randi() % (seg.size() / RideSurface.STRIDE)) * RideSurface.STRIDE
+				p = Vector2(seg[o], seg[o + 1]).lerp(Vector2(seg[o + 2], seg[o + 3]), rng.randf_range(-0.1, 1.1)) + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * (seg[o + 6] + 2.5)
+			elif i % 3 == 2 and edge.size() > 0:             # at a curb
+				var o := (rng.randi() % (edge.size() / StreetEdges.STRIDE)) * StreetEdges.STRIDE
+				p = Vector2(edge[o], edge[o + 1]).lerp(Vector2(edge[o + 2], edge[o + 3]), rng.randf_range(-0.1, 1.1)) + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 2.5
+			var z := INF if i % 4 == 0 else MapTileBuilder.raw_height_at(t, p.x, p.y) + rng.randf_range(-3.0, 8.0)
+			places.append(Vector3(p.x, p.y, z))
+		var began := Time.get_ticks_usec()
+		var by_script := places.size()
+		var got := []
+		for p in places:
+			got.append(RideSurface.sample_script(t, ride, p.x, p.y, p.z))
+		took[0] += Time.get_ticks_usec() - began
+		began = Time.get_ticks_usec()
+		var got_native := []
+		for p in places:
+			got_native.append(native.sample(t, ride, p.x, p.y, p.z))
+		took[1] += Time.get_ticks_usec() - began
+		for i in by_script:
+			asked += 1
+			var a: Array = got[i]
+			var b: Array = got_native[i]
+			on_road += int(a[2])
+			raised += int(a[0] > MapTileBuilder.raw_height_at(t, places[i].x, places[i].y) + 0.05)
+			decks += int(a[1] == Vector3.UP and a[0] > MapTileBuilder.raw_height_at(t, places[i].x, places[i].y) + 0.5)
+			if not (a[0] == b[0] and a[1] == b[1] and a[2] == b[2] and typeof(a[0]) == typeof(b[0])):
+				differ += 1
+				if first == "":
+					first = "tile %s at %s: script %s, C++ %s" % [k, places[i], a, b]
+	_say("the ground at %d places in %d map tiles (%d on a road, %d raised, %d on a bridge): %d differ %s" % [asked, tiles, on_road, raised, decks, differ, first], differ == 0 and tiles > 0 and on_road > 500 and raised > 500)
+	print("ZOMBIES twin: the ground took the script %.2f and C++ %.2f microseconds a place: %.1f times faster" % [float(took[0]) / asked, float(took[1]) / asked, float(took[0]) / maxf(took[1], 1.0)])
+	_say("C++ is the faster one there too", took[1] < took[0])
 
 
 ## What hundreds of them cost the processor.
@@ -826,3 +962,74 @@ func _views_house(shoot: Callable) -> void:
 	for k in 3:
 		await _wait(0.25)
 		await shoot.call("window_%d" % k, w.from + out.normalized() * 1.8 + out.normalized().cross(Vector3.UP) * 2.4 + Vector3.UP * 1.6, w.from + Vector3.UP * 0.9)
+
+
+## The C++ twin of ZombieShow._process (native/src/bodies.cpp): the same zombie walks the same way twice, once moved by the
+## script and once by C++, with the same dice. It is shoved on the way, which takes it back to the script for a while.
+func _bodies() -> void:
+	_say("the C++ library is there (native/build.sh makes it)", ZombieShow.bodies != null)
+	if ZombieShow.bodies == null:
+		return
+	_say("and it is the build of the source that lies here", not Native.stale())
+	crowd.set_physics_process(false)
+	crowd.paths.space = player.get_world_3d().direct_space_state
+	main.get_node("Bodies").set_process(false)
+	_clear()
+	var began := crowd.time
+	var way := _open(30.0)
+	var cases := [[5.0, 0.0], [12.0, 1.5], [20.0, 0.4], [30.0, PI], [45.0, 0.0], [70.0, 2.0], [110.0, 0.3]]
+	var frames := 0
+	var unlike := 0
+	var plain := 0
+	var first := ""
+	var went := 0.0
+	for c: Array in cases:
+		var traces := []
+		for by_script: bool in [true, false]:
+			seed(21)
+			crowd.rng.seed = 21
+			crowd.time = began
+			crowd.paths.forget()
+			ZombieShow._seen_in = -1
+			var from := _on_ground(player.global_position + way.rotated(Vector3.UP, c[1]) * float(c[0]))
+			var z := _put(from + Vector3.UP * 0.05, 0.7)
+			z.by_script = by_script
+			z._held = true                   # (moved from here, frame by frame)
+			z.set_process(false)
+			z._look_up = Time.get_ticks_msec() + 100000000       # (the look for a roof goes by the clock)
+			var trace := []
+			for f in 420:
+				var dt: float = [0.0166, 0.0171, 0.0333, 0.0162, 0.021][f % 5]
+				if f % 3 == 0:
+					crowd.time += 0.06
+					crowd.paths.work(0.06, -30)
+					z.mind.step(0.06, 0.05 if c[0] < 14.0 else 0.1)
+				if f == 20:
+					z.mind.hear(_on_ground(player.global_position + way * 3.0), true)
+				if f == 200:
+					z.shoved(way.rotated(Vector3.UP, 1.0), 2.0, false)
+				if f == 300:
+					z.mind.state = ZombieMind.HUNT
+				if z._plain:
+					ZombieShow.sight(self)
+					ZombieShow.bodies.tick(dt, ZombieShow._camera != null, FramePace.strain, ZombieShow._eye, ZombieShow._ahead, ZombieShow._wide)
+					plain += 1
+				elif z.is_processing():
+					_say("it moves by itself though it is held", false)
+				else:
+					z._process(dt)
+				var m := z.actor.moves
+				trace.append([z.global_position, z.rotation.y, z.actor.position, m.assigned_animation, m.current_animation_position if m.is_playing() else -1.0, m.speed_scale, z._shaded])
+			went = maxf(went, z.global_position.distance_to(from))
+			traces.append(trace)
+			z.free()
+		for f in traces[0].size():
+			frames += 1
+			var a: Array = traces[0][f]
+			var b: Array = traces[1][f]
+			if not ((a[0] as Vector3).is_equal_approx(b[0]) and is_equal_approx(a[1], b[1]) and (a[2] as Vector3).is_equal_approx(b[2]) and a[3] == b[3] and absf(a[4] - b[4]) < 0.0005 and is_equal_approx(a[5], b[5]) and a[6] == b[6]):
+				unlike += 1
+				if first == "":
+					first = "%.0f m, frame %d: script %s, C++ %s" % [c[0], f, a, b]
+	_say("a zombie moved by the script and one moved by C++, %d frames at %d distances: %d unlike %s" % [frames, cases.size(), unlike, first], unlike == 0)
+	_say("C++ moved it in %d of %d frames, it went up to %.1f m and nobody is left with C++: %d" % [plain, frames, went, ZombieShow.bodies.count()], plain > frames / 2 * 0.7 and went > 3.0 and ZombieShow.bodies.count() == 0)

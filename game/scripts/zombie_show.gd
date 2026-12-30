@@ -20,6 +20,7 @@ static var _camera: Camera3D         ## looked up once a frame, and with it ...
 static var _seen_in := -1
 static var _eye := Vector3.ZERO      ## ... where it is, ...
 static var _ahead := Vector3.FORWARD  ## ... where it looks to, ...
+static var bodies: Object            ## NativeBodies, or null where the library is missing: the twin of _process for the plain ones
 static var _wide := 0.0              ## ... and the cosine of the angle from the middle of the picture to its corner (and a body more)
 
 var _shaded := true
@@ -28,10 +29,26 @@ var _look_up := 0                    ## when it looks again whether there is a r
 var actor: Character
 var streamer: WorldStreamer
 var injuries: Injuries
-var dead := false
-var down := false                    ## on the ground, for good
-var lying := ""                      ## "back" or "front" while it is knocked down. It gets up again.
-var mind: ZombieMind
+var dead := false:
+	set(v):
+		dead = v
+		if _plain:
+			_wake()
+var down := false:                   ## on the ground, for good
+	set(v):
+		down = v
+		if _plain:
+			_wake()
+var lying := "":                     ## "back" or "front" while it is knocked down. It gets up again.
+	set(v):
+		lying = v
+		if _plain:
+			_wake()
+var mind: ZombieMind:
+	set(v):
+		mind = v
+		if _plain:
+			_wake()
 var who := Vector3i(0, 0, -1)        ## which of the residents it was (Residents), z is -1 for nobody in particular
 var has: Array = []                  ## what it has on it, once it is dead (Pockets)
 var stuck := {}                      ## what sticks out of it: {"it": item, "on": its model}
@@ -39,11 +56,27 @@ var pockets: Pockets
 var _met := false                    ## has somebody looked whether something sticks out of it?
 var _rise := 0.0                     ## seconds until it tries to get up
 var _rising := 0.0                   ## seconds until it stands
-var _reel := 0.0                     ## seconds it staggers
-var _push := Vector3.ZERO            ## and where to, m/s
-var _over := {}                      ## going over a sill or a fence, see tumble()
+var _reel := 0.0:                    ## seconds it staggers
+	set(v):
+		_reel = v
+		if _plain:
+			_wake()
+var _push := Vector3.ZERO:           ## and where to, m/s
+	set(v):
+		_push = v
+		if _plain:
+			_wake()
+var _over := {}:                     ## going over a sill or a fence, see tumble()
+	set(v):
+		_over = v
+		if _plain:
+			_wake()
 var _act := -1
-var _left := 0.0
+var _left := 0.0:
+	set(v):
+		_left = v
+		if _plain:
+			_wake()
 var _gone := 0.0
 var _wounds: Array[Vector4] = []
 var _behind := 0.0                   ## seconds that have passed and it hasn't moved yet
@@ -51,7 +84,15 @@ var _moves_behind := 0.0             ## and its bones
 var _every := 0.0                    ## it moves in steps of so many seconds
 var _bones_every := 0.0
 var _paced := 0.0                    ## seconds until it looks again how far away it is and whether it is in the picture
-var _facing := INF                   ## the way it turns to, while it goes for somebody
+var _plain := false                  ## nothing special happens to it: C++ moves it (bodies), not _process. See _hand_over().
+var _held := false
+var _showed := false                 ## its mind moved it in this frame, and nothing else did
+var by_script := false               ## for tests: never C++
+var _facing := INF:                  ## the way it turns to, while it goes for somebody
+	set(v):
+		_facing = v
+		if _plain:
+			_wake()
 
 
 func setup(world: WorldStreamer, kind: String) -> void:
@@ -117,15 +158,78 @@ func _process(delta: float) -> void:
 	_paced -= delta
 	if _paced <= 0.0:
 		_pace_itself()
+	_showed = false
 	_act_on(delta)
 	_moves_behind += delta
 	if _moves_behind >= _bones_every:
 		actor.advance(_moves_behind)
 		_moves_behind = 0.0
+	if _showed and bodies != null and not (dead or down or by_script) and lying == "" and _reel <= 0.0 and _push == Vector3.ZERO \
+			and _over.is_empty() and actor.limp == null and is_inside_tree():
+		_hand_over()
+
+
+## TWIN: native/src/bodies.cpp does what _process does for a zombie that only stands, walks and turns as its mind says, for all
+## of them in one go (ZombieBodies calls it). Whatever else happens to it brings it back here: the setters above and _wake().
+## Whoever changes _process, _pace_itself or ZombieMind.show changes that too; `--zombies=bodies` compares the two.
+func _hand_over() -> void:
+	bodies.add(self, actor, actor.moves, [_behind, _every, _moves_behind, _bones_every, _paced, _shaded, _roofed, _look_up])
+	_plain = true
+	set_process(false)
+	mind.tell()
+
+
+## For C++: its mind took a step since it last moved, so its moves may be others now.
+func _body_moves() -> void:
+	mind._move_body()
+
+
+func _wake() -> void:
+	if not _plain:
+		return
+	_plain = false
+	var s: Array = bodies.take(self)
+	if s.size() == 9:
+		_behind = s[0]
+		_every = s[1]
+		_moves_behind = s[2]
+		_bones_every = s[3]
+		_paced = s[4]
+		_shaded = s[5]
+		_roofed = s[6]
+		_look_up = s[7]
+		if mind != null:
+			mind._t = s[8]
+	set_process(not _held)
+
+
+func _exit_tree() -> void:
+	_wake()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _plain and bodies != null:
+		bodies.take(self)
+
+
+## Where the camera is and what it sees, looked up once a frame for all of them.
+static func sight(of: Node) -> void:
+	if Engine.get_process_frames() == _seen_in:
+		return
+	_seen_in = Engine.get_process_frames()
+	_camera = of.get_viewport().get_camera_3d()
+	if _camera != null:
+		_eye = _camera.global_position
+		_ahead = -_camera.global_basis.z
+		var size := of.get_viewport().get_visible_rect().size
+		var corner := atan(tan(deg_to_rad(_camera.fov) * 0.5) * Vector2(size.x / maxf(size.y, 1.0), 1.0).length())
+		_wide = cos(minf(corner + 0.08, PI * 0.5))
 
 
 ## For tests: it does nothing by itself but the move it is in.
 func hold(on := true) -> void:
+	_wake()
+	_held = on
 	set_process(not on)
 	actor.set_process(on)
 
@@ -133,15 +237,7 @@ func hold(on := true) -> void:
 ## Hundreds of them: the farther away, the coarser the steps it moves in, and coarser still where nobody looks. Each step of
 ## the bones is work for the processor and, to bend the skin, for the graphics chip. Far away it has no shadow either.
 func _pace_itself() -> void:
-	if Engine.get_process_frames() != _seen_in:
-		_seen_in = Engine.get_process_frames()
-		_camera = get_viewport().get_camera_3d()
-		if _camera != null:
-			_eye = _camera.global_position
-			_ahead = -_camera.global_basis.z
-			var size := get_viewport().get_visible_rect().size
-			var corner := atan(tan(deg_to_rad(_camera.fov) * 0.5) * Vector2(size.x / maxf(size.y, 1.0), 1.0).length())
-			_wide = cos(minf(corner + 0.08, PI * 0.5))
+	sight(self)
 	if _camera == null:
 		return
 	var here := global_position
@@ -195,6 +291,7 @@ func _act_on(delta: float) -> void:
 	_facing = INF
 	if mind != null:
 		mind.show(delta)
+		_showed = true
 		return
 	var acts := _acts()
 	_act = (_act + 1) % acts.size()
@@ -519,6 +616,7 @@ func _sever(bone: String, at: Vector3, way: Vector3) -> String:
 
 ## Show what changed in `injuries`: call it after hurting any part.
 func react(destroyed: bool) -> void:
+	_wake()
 	if destroyed:
 		if actor.limp == null and not injuries.limp().is_empty():
 			actor.limp = LimpLayer.on(actor)
