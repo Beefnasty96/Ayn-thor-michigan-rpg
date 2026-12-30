@@ -1,0 +1,12 @@
+# ninja log v5
+184	1168	8203079034175271	FramePacing/CMakeFiles/swappywrapper.dir/UnitySwappyWrapper.cpp.o	9bd4e05323ad1dcb
+1171	1854	8203079040165198	C:/Users/chris/ayn-thor-michigan-rpg/unity/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/6o114713/obj/arm64-v8a/libswappywrapper.so	c021c84eebb244e
+77	3941	8203079062290504	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	94cd0a0633edd85c
+58	3962	8203079062486331	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	f2a229f9b395b00b
+25	3993	8203079062949892	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	bc42b76fedeec7d
+146	4019	8203079063214932	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	e33695ba14a211fd
+42	4080	8203079063830701	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	3d8f094b8ca82172
+166	4296	8203079066005702	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	d2fbc85a88df2f80
+96	4369	8203079066659396	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	675e023b93a53cf8
+6	4506	8203079068030868	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	53da81be6e4f5304
+4506	4674	8203079069726660	C:/Users/chris/ayn-thor-michigan-rpg/unity/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/6o114713/obj/arm64-v8a/libgame.so	5c00e4c7286751e2
