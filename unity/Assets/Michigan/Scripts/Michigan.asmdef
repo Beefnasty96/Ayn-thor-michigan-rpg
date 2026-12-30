@@ -1,7 +1,7 @@
 {
     "name": "Michigan",
     "rootNamespace": "Michigan",
-    "references": ["Unity.InputSystem", "UnityEngine.UI"],
+    "references": ["Unity.InputSystem", "UnityEngine.UI", "Clipper2"],
     "allowUnsafeCode": true,
     "autoReferenced": true
 }
