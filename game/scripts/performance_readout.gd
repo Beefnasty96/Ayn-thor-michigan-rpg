@@ -23,7 +23,7 @@ const LATE := "Put off to the end of the frame"
 const PHYSICS := "Physics engine"
 const DRAWING := "Handing over to the graphics chip"
 ## What the children of the main scene are to somebody who doesn't know the code. Others go by their own name.
-const NAMES := {"World": "Map, buildings, furniture", "Crowd": "What zombies want", "Horde": "Placing zombies", "Player": "Player, body and weapons",
+const NAMES := {"World": "Map, buildings, furniture", "Crowd": "What zombies want", "Horde": "Placing zombies", "Bodies": LATER, "Player": "Player, body and weapons",
 	"GroundCover": "Grass", "MapCatalog": "Map packs", "Wildlife": "Animals", "Cars": "Cars", "Boats": "Boats", "Bullets": "Bullets",
 	"Survivor": "Health and START screen", "Searcher": "Searching", "EntryMenu": "Doors and windows",
 	"Residents": "Who lives here", "Trailers": "Boat trailers", "Hearths": "Stoves, fires and generators"}

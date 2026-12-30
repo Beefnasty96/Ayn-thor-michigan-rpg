@@ -3,7 +3,8 @@
 import glob
 import hashlib
 
-env = SConscript("godot-cpp/SConstruct")
+# (A copy: what is set from here on must not go for the bindings too, or every change of our source builds all of them again.)
+env = SConscript("godot-cpp/SConstruct").Clone()
 
 # The same sum that game/scripts/native.gd works out, to notice a library older than its source.
 sources = sorted(glob.glob("src/*.cpp") + glob.glob("src/*.h"))

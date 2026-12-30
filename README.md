@@ -50,7 +50,7 @@ tools/            Python data pipeline (open data -> 1 km game tiles)
   wildlife/         models, paints and animates the 51 animals and makes their voices
   texel.py          the limit on sharpness: no texture of the world has more than 48 pixels per foot
   characters/       models, paints, rigs and animates the people and zombies and their clothes (Blender as a Python module)
-native/           the game's own C++, for what takes the script too long (so far: the zombies' way finding)
+native/           the game's own C++, for what takes the script too long (so far: the zombies' way finding and moving their bodies)
   src/            the source; every piece has a script twin in game/scripts that runs where the library is missing
   build.sh        builds it into game/native/bin (Linux for the tests here, Android for the Thor; the release builds both itself)
 game/             Godot 4.8 project

@@ -1,5 +1,6 @@
 // The game's own C++: what took the script too long, written again here. Godot loads it through game/native/michigan.gdextension.
 // Where the library is missing (no build for that machine yet) the scripts do the same work themselves: see game/scripts/native.gd.
+#include "bodies.h"
 #include "paths.h"
 
 #include <godot_cpp/core/class_db.hpp>
@@ -36,6 +37,7 @@ static void initialize(ModuleInitializationLevel level) {
 	}
 	GDREGISTER_CLASS(michigan::NativeBuild);
 	GDREGISTER_CLASS(michigan::NativePaths);
+	GDREGISTER_CLASS(michigan::NativeBodies);
 }
 
 static void terminate(ModuleInitializationLevel level) {

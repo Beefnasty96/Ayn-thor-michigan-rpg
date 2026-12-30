@@ -69,6 +69,11 @@ func setup(player_: Player, world_: WorldStreamer, bullets_: Bullets) -> void:
 	add_to_group("ears")
 	world.origin_shifted.connect(_shift)
 	world.digs.changed.connect(func(_at, _much, _added): paths.forget())
+	ZombieShow.bodies = ClassDB.instantiate(&"NativeBodies") if Native.on else null
+	if ZombieShow.bodies != null:
+		var mover := ZombieBodies.new()
+		mover.name = "Bodies"
+		get_parent().add_child.call_deferred(mover)
 	print("Zombies find their ways with: ", Native.label(), "   (the library is older than its source: run native/build.sh)" if Native.on and Native.stale() else "")
 
 

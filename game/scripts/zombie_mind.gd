@@ -25,7 +25,11 @@ const GROUP := 20                    ## at most so many follow one another
 
 var z: ZombieShow
 var crowd: ZombieCrowd
-var state := IDLE
+var state := IDLE:
+	set(v):
+		if v != state:
+			state = v
+			tell()
 var goal := Vector3.ZERO             ## where it wants to be
 var step_to := Vector3.INF           ## the next bit of the way there
 var gate := {}                       ## what it bangs on: see ZombiePaths._gate(), or {"type": "car", "car"}
@@ -95,6 +99,7 @@ func stand() -> void:
 	step_to = Vector3.INF
 	_trail.clear()
 	strayed = true
+	tell()
 
 
 func shift(by: Vector3) -> void:
@@ -106,6 +111,7 @@ func shift(by: Vector3) -> void:
 	if step_to != Vector3.INF:
 		step_to -= by
 	gate = {}
+	tell()
 
 
 ## It is dead.
@@ -134,6 +140,14 @@ func show(delta: float) -> void:
 	if z.actor.position != _lean:
 		z.actor.position = z.actor.position.move_toward(_lean, delta * 3.0)
 	_move_body()
+
+
+## Where C++ moves its body between two steps (ZombieShow._hand_over): what show() would go by, whenever that changes.
+## It then asks for _move_body() once, when it next moves that body.
+func tell() -> void:
+	if z == null or not z._plain:
+		return
+	ZombieShow.bodies.aim(z, _from, _at, _t, _over, _yaw, 3.8 if state >= HUNT else 1.7, _lean)
 
 
 func _move_body() -> void:
@@ -490,6 +504,7 @@ func step(dt: float, interval: float) -> void:
 			move -= toward * maxf(move.dot(toward) - maxf(apart - CLOSE * 0.8, 0.0), 0.0)
 	_go(move, dt, interval, want * dt)
 	_mind_walls()
+	tell()
 
 
 ## A wall, a shut door or a corner is nearer than its hands and elbows reach: the body leans away from there.

@@ -49,6 +49,8 @@ func run(game: Node3D, args: Dictionary) -> void:
 			await _cost()
 		if what == "twin":
 			await _twin(args)
+		if what == "bodies":
+			await _bodies()
 	print("AUTOTEST zombies: %s" % ("FAILED" if _failed else "all ok"))
 	get_tree().quit(1 if _failed else 0)
 
@@ -899,3 +901,74 @@ func _views_house(shoot: Callable) -> void:
 	for k in 3:
 		await _wait(0.25)
 		await shoot.call("window_%d" % k, w.from + out.normalized() * 1.8 + out.normalized().cross(Vector3.UP) * 2.4 + Vector3.UP * 1.6, w.from + Vector3.UP * 0.9)
+
+
+## The C++ twin of ZombieShow._process (native/src/bodies.cpp): the same zombie walks the same way twice, once moved by the
+## script and once by C++, with the same dice. It is shoved on the way, which takes it back to the script for a while.
+func _bodies() -> void:
+	_say("the C++ library is there (native/build.sh makes it)", ZombieShow.bodies != null)
+	if ZombieShow.bodies == null:
+		return
+	_say("and it is the build of the source that lies here", not Native.stale())
+	crowd.set_physics_process(false)
+	crowd.paths.space = player.get_world_3d().direct_space_state
+	main.get_node("Bodies").set_process(false)
+	_clear()
+	var began := crowd.time
+	var way := _open(30.0)
+	var cases := [[5.0, 0.0], [12.0, 1.5], [20.0, 0.4], [30.0, PI], [45.0, 0.0], [70.0, 2.0], [110.0, 0.3]]
+	var frames := 0
+	var unlike := 0
+	var plain := 0
+	var first := ""
+	var went := 0.0
+	for c: Array in cases:
+		var traces := []
+		for by_script: bool in [true, false]:
+			seed(21)
+			crowd.rng.seed = 21
+			crowd.time = began
+			crowd.paths.forget()
+			ZombieShow._seen_in = -1
+			var from := _on_ground(player.global_position + way.rotated(Vector3.UP, c[1]) * float(c[0]))
+			var z := _put(from + Vector3.UP * 0.05, 0.7)
+			z.by_script = by_script
+			z._held = true                   # (moved from here, frame by frame)
+			z.set_process(false)
+			z._look_up = Time.get_ticks_msec() + 100000000       # (the look for a roof goes by the clock)
+			var trace := []
+			for f in 420:
+				var dt: float = [0.0166, 0.0171, 0.0333, 0.0162, 0.021][f % 5]
+				if f % 3 == 0:
+					crowd.time += 0.06
+					crowd.paths.work(0.06, -30)
+					z.mind.step(0.06, 0.05 if c[0] < 14.0 else 0.1)
+				if f == 20:
+					z.mind.hear(_on_ground(player.global_position + way * 3.0), true)
+				if f == 200:
+					z.shoved(way.rotated(Vector3.UP, 1.0), 2.0, false)
+				if f == 300:
+					z.mind.state = ZombieMind.HUNT
+				if z._plain:
+					ZombieShow.sight(self)
+					ZombieShow.bodies.tick(dt, ZombieShow._camera != null, FramePace.strain, ZombieShow._eye, ZombieShow._ahead, ZombieShow._wide)
+					plain += 1
+				elif z.is_processing():
+					_say("it moves by itself though it is held", false)
+				else:
+					z._process(dt)
+				var m := z.actor.moves
+				trace.append([z.global_position, z.rotation.y, z.actor.position, m.assigned_animation, m.current_animation_position if m.is_playing() else -1.0, m.speed_scale, z._shaded])
+			went = maxf(went, z.global_position.distance_to(from))
+			traces.append(trace)
+			z.free()
+		for f in traces[0].size():
+			frames += 1
+			var a: Array = traces[0][f]
+			var b: Array = traces[1][f]
+			if not ((a[0] as Vector3).is_equal_approx(b[0]) and is_equal_approx(a[1], b[1]) and (a[2] as Vector3).is_equal_approx(b[2]) and a[3] == b[3] and absf(a[4] - b[4]) < 0.0005 and is_equal_approx(a[5], b[5]) and a[6] == b[6]):
+				unlike += 1
+				if first == "":
+					first = "%.0f m, frame %d: script %s, C++ %s" % [c[0], f, a, b]
+	_say("a zombie moved by the script and one moved by C++, %d frames at %d distances: %d unlike %s" % [frames, cases.size(), unlike, first], unlike == 0)
+	_say("C++ moved it in %d of %d frames, it went up to %.1f m and nobody is left with C++: %d" % [plain, frames, went, ZombieShow.bodies.count()], plain > frames / 2 * 0.7 and went > 3.0 and ZombieShow.bodies.count() == 0)

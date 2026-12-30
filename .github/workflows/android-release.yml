@@ -135,13 +135,15 @@ jobs:
       - name: Import project
         run: ~/godot/godot --headless --path game --import
 
-      - name: Do the C++ and its script twin find the same ways?
+      - name: Do the C++ and its script twins find the same ways and move zombies alike?
         run: |
           set -euo pipefail
           mkdir -p build
           grep -q michigan.gdextension game/.godot/extension_list.cfg
           timeout 900 ~/godot/godot --headless --fixed-fps 60 --path game -- --zombies=twin --radius=0 --far=0 --at=-85.6210,44.7634 2>&1 | tee build/twin.log | grep -a "AUTOTEST\|ZOMBIES twin: spreading" || true
           grep -aq "AUTOTEST zombies: all ok" build/twin.log
+          timeout 900 ~/godot/godot --headless --fixed-fps 60 --path game -- --zombies=bodies --radius=0 --far=0 --at=-85.6210,44.7634 2>&1 | tee build/bodies.log | grep -a "AUTOTEST" || true
+          grep -aq "AUTOTEST zombies: all ok" build/bodies.log
 
       - name: Export APK
         run: |
