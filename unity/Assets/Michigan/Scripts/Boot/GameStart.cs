@@ -14,6 +14,8 @@ namespace Michigan
     ///   -look YAW,PITCH    looks that way: degrees from north to the east, and up
     ///   -numbers           writes the readout into the log every five seconds
     ///   -autotest walk     sprints 500 m to the east, then flies 3 km to the west, and checks the ground all the way
+    ///   -slow              writes map steps of more than 3 ms into the log, and why they took so long
+    ///   -pool              builds tiles on the thread pool instead of on threads of their own, to compare
     ///   -shot FILE         with a check: saves a picture at its end
     public sealed class GameStart : MonoBehaviour
     {
@@ -43,6 +45,7 @@ namespace Michigan
             bool alone = Application.isBatchMode || test != null;
             string folder = alone ? System.IO.Path.Combine(Application.temporaryCachePath, "test-map") : Application.persistentDataPath;
             var catalog = new MapCatalog(files, folder, !alone);
+            world.LogSlow = Arguments.Has("-slow"); world.Pool = Arguments.Has("-pool");
             world.Open(files, catalog);
             var at = catalog.Spawn;
             if (Arguments.Pair("-at", out float lon, out float lat)) at = catalog.FromLonLat(lon, lat);

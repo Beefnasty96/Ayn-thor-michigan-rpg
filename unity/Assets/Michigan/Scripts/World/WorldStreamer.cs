@@ -145,7 +145,7 @@ namespace Michigan
                 if (fast < 200f) speed = Mathf.Lerp(speed, fast, Mathf.Min(dt * (fast > speed ? 2f : 0.05f), 1)); // otherwise somebody was put elsewhere
                 PutIn(HasSurface(w));
                 planIn -= dt;
-                if (planIn <= 0 || fast >= 200f) { planIn = 0.25f; long t = Stopwatch.GetTimestamp(); Plan(w); Note("which tiles are needed", t); }
+                if (planIn <= 0 || fast >= 200f) { planIn = 0.25f; long t = Clock(); Plan(w); Note("which tiles are needed", t); }
             }
         }
 
@@ -166,12 +166,29 @@ namespace Michigan
             return p;
         }
 
+        public bool LogSlow;                               // writes steps of more than 3 ms into the log, and why
+        public bool Pool;                                  // builds tiles on the thread pool as before, to compare
+        TileWorkers workers;
+        double ranBefore; long waitedBefore, pushedBefore;
+
+        /// The clocks at the start of a step.
+        long Clock()
+        {
+            if (LogSlow) { ranBefore = ThreadClock.Ran; (waitedBefore, pushedBefore) = ThreadClock.Switches; }
+            return Stopwatch.GetTimestamp();
+        }
+
         int collected;                                     // how many garbage collections there were before this step
 
         void Note(string name, long since)
         {
             double ms = (Stopwatch.GetTimestamp() - since) * 1000.0 / Stopwatch.Frequency;
             int now = GC.CollectionCount(0);
+            if (LogSlow && ms > 3)
+            {
+                var (waited, pushed) = ThreadClock.Switches;
+                Debug.Log(FormattableString.Invariant($"SLOW {name}: {ms:0.0} ms, of these {ThreadClock.Ran - ranBefore:0.0} on a core; waited {waited - waitedBefore}, pushed aside {pushed - pushedBefore}, garbage {now - collected}, core {ThreadClock.Core}"));
+            }
             if (ms > LongestStep) { LongestStep = ms; LongestName = now == collected ? name : name + ", garbage collected"; }
             collected = now;
         }
@@ -183,7 +200,7 @@ namespace Michigan
         {
             var p = target.position;
             if (Mathf.Abs(p.x) < RecenterDistance && Mathf.Abs(p.z) < RecenterDistance) return;
-            long since = Stopwatch.GetTimestamp();
+            long since = Clock();
             var shift = new Vector3(Mathf.Round(p.x / 1000f) * 1000f, 0, Mathf.Round(p.z / 1000f) * 1000f);
             Origin = new WorldPoint(Origin.X + shift.x, Origin.Y + shift.z);
             foreach (Transform t in transform) t.position -= shift;
@@ -237,7 +254,9 @@ namespace Michigan
         void StartTile(Vector2Int k, bool full)
         {
             pending[k] = full;
-            tasks.Add(Task.Run(() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, k, full))));
+            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, k, full));
+            if (Pool) tasks.Add(Task.Run(Make));
+            else (workers ??= new TileWorkers(MaxJobs)).Do(Make);
         }
 
         /// Makes finished tiles into objects, a step at a time. Without ground under the player it can't be soon enough.
@@ -262,7 +281,7 @@ namespace Michigan
                 planIn = 0;                                // a place for the next one
             }
             while (Early());
-            if (leaving.Count > 0 && Early()) { long t = Stopwatch.GetTimestamp(); TakeApart(leaving.Dequeue()); Note("an old tile taken apart", t); }
+            if (leaving.Count > 0 && Early()) { long t = Clock(); TakeApart(leaving.Dequeue()); Note("an old tile taken apart", t); }
         }
 
         struct Bake : IJob
@@ -281,7 +300,7 @@ namespace Michigan
             if (w.Full)
             {
                 // The solid ground first, as that takes a worker some time.
-                long since = Stopwatch.GetTimestamp();
+                long since = Clock();
                 t.Solid = new Mesh { name = name + " solid" };
                 t.Solid.SetVertexBufferParams(w.Solid.Length, new VertexAttributeDescriptor(VertexAttribute.Position));
                 t.Solid.SetVertexBufferData(w.Solid, 0, 0, w.Solid.Length, 0, Trust);
@@ -297,7 +316,7 @@ namespace Michigan
                 yield return false;
             }
             {
-                long since = Stopwatch.GetTimestamp();
+                long since = Clock();
                 t.Mesh = new Mesh { name = name };
                 t.Mesh.SetVertexBufferParams(w.Vertices.Length, TileBuilder.Layout);
                 t.Mesh.SetVertexBufferData(w.Vertices, 0, 0, w.Vertices.Length, 0, Trust);
@@ -311,7 +330,7 @@ namespace Michigan
             }
             yield return false;
             {
-                long since = Stopwatch.GetTimestamp();
+                long since = Clock();
                 // Its colours are sRGB numbers, but alpha isn't a colour: the shader does the sums itself.
                 t.Layers = new Texture2D(w.Data.M, w.Data.M, TextureFormat.RGBA32, true, true) { name = name + " ground", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
                 for (int l = 0, from = 0, s = w.Data.M; s > 0; from += s * s, l++, s >>= 1) t.Layers.SetPixelData(w.Layers, l, from);
@@ -328,7 +347,7 @@ namespace Michigan
                 bake.Complete();
             }
             {
-                long since = Stopwatch.GetTimestamp();
+                long since = Clock();
                 t.Object = new GameObject(name) { isStatic = false };
                 t.Object.transform.SetParent(transform, false);
                 t.Object.transform.position = ToScene(new WorldPoint(w.Key.x * 1000.0, w.Key.y * 1000.0), 0);
@@ -363,6 +382,7 @@ namespace Michigan
         {
             if (closed) return;
             closed = true;
+            workers?.Dispose();
             Task.WaitAll(tasks.ToArray());                 // they read files that are closed below
             attachingBake.Complete();
             attachingWork?.Dispose();
