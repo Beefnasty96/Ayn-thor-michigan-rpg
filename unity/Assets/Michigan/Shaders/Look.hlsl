@@ -40,6 +40,30 @@ float3 Sun(float3 n, float3 toEye, float3 toSun, float3 color, float shadow, flo
     return (1 + edge * a2 * a2 * a) * (1 + edge * b2 * b2 * b) * nl * shadow * color;
 }
 
+// The shine of a light, GGX as Godot does it. shine: what Godot calls SPECULAR.
+float3 Gleam(float3 n, float3 toEye, float3 toSun, float3 color, float shadow, float rough, float shine)
+{
+    float nl = dot(n, toSun);
+    if (nl <= 0 || shine <= 0) return 0;
+    float nv = max(dot(n, toEye), 0.0001);
+    float3 h = toEye + toSun;
+    h *= rsqrt(max(dot(h, h), 0.0004));
+    float lh = saturate(dot(toSun, h)), nh = saturate(dot(n, h)), alpha = rough * rough;
+    float d = 1 + (alpha * alpha - 1) * nh * nh, spread = alpha * alpha / max(PI * d * d, 0.0001);
+    float hidden = 0.5 / max(lerp(2 * nl * nv, nl + nv, alpha), 0.001), f0 = 0.16 * shine * shine, c = 1 - lh, c2 = c * c;
+    // (Lights here are PI times what they are in Godot: see Sun.)
+    return nl * spread * hidden * (f0 + (saturate(f0 * 16.5) - f0) * c2 * c2 * c) * shadow * color * PI;
+}
+
+// The sky mirrored in anything else: Sheen is this for a roughness of 1 and a shine of 0.5.
+float3 SkyOn(float3 n, float3 toEye, float rough, float shine)
+{
+    float f0 = 0.16 * shine * shine, nv = max(dot(n, toEye), 0);
+    float4 r = rough * float4(-1, -0.0275, -0.572, 0.022) + float4(1, 0.0425, 1.04, -0.04);
+    float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    return max(f0 * (-1.04 * a + r.z) + saturate(50 * f0) * (1.04 * a + r.w), 0) / 0.0157 * Sheen(lerp(reflect(-toEye, n), n, rough * rough));
+}
+
 float3 Finish(float3 c, float away)
 {
     c = lerp(c, _HazeColor.rgb, smoothstep(_Haze.x, _Haze.y, away));

@@ -13,6 +13,16 @@ namespace Michigan
         [StructLayout(LayoutKind.Sequential)]
         public struct Vertex { public Vector3 Position; public Color32 Color; public Vector2 UV, UV2; }
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Wall { public Vector3 Position; public Color32 Normal, Color; public Vector2 UV, UV2; public Vector4 More; }
+
+        static readonly VertexAttributeDescriptor[] walls =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 4)
+        };
+
         static readonly VertexAttributeDescriptor[] layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
@@ -21,12 +31,12 @@ namespace Michigan
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public string Name;
-        public enum Look { Road, Grass, Water }         // drawn like a road, the ground or water
+        public enum Look { Road, Grass, Water, Building, Door }   // drawn like a road, the ground, water ...
         public Look As;
         public bool Shadow;
         public float Seen;                             // up to so many metres from its middle, 0: always
         public Bounds Bounds;
-        NativeArray<Vertex> road; NativeArray<TileBuilder.Vertex> grass; NativeArray<ushort> small; NativeArray<uint> large;
+        NativeArray<Vertex> road; NativeArray<Wall> wall; NativeArray<TileBuilder.Vertex> grass; NativeArray<ushort> small; NativeArray<uint> large;
 
         /// null if there is nothing in it.
         public static TilePart Of(MeshParts p, string name, float seen, Look look = Look.Road, bool shadow = false)
@@ -35,12 +45,15 @@ namespace Michigan
             var o = new TilePart { Name = name, Seen = seen, As = look, Shadow = shadow };
             Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; bool grass = look == Look.Grass; int n = p.Count, m = p.Triangles.Count;
             if (grass) o.grass = new NativeArray<TileBuilder.Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            else if (look == Look.Building) o.wall = new NativeArray<Wall>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else o.road = new NativeArray<Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             for (int k = 0; k < n; k++)
             {
                 var at = Turned(p.Places[k]); var up = p.Normals[k];
                 low = Vector3.Min(low, at); high = Vector3.Max(high, at);
                 if (grass) o.grass[k] = new TileBuilder.Vertex { Position = at, Normal = new Vector3(up.x, up.y, -up.z), UV = p.UV[k] };
+                else if (look == Look.Building)
+                    o.wall[k] = new Wall { Position = at, Normal = new Color32(Signed(up.x), Signed(up.y), Signed(-up.z), 0), Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k], More = p.More.Count > 0 ? p.More[k] : default };
                 else o.road[k] = new Vertex { Position = at, Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k] };
             }
             o.Bounds.SetMinMax(low, high);
@@ -50,19 +63,22 @@ namespace Michigan
             return o;
         }
 
+        static byte Signed(float x) => unchecked((byte)(sbyte)Mathf.RoundToInt(x * 127));
+
         /// From (u, height, v to the south) to a place in the tile's object.
         public static Vector3 Turned(Vector3 p) => new Vector3(p.x, p.y, TileData.Size - p.z);
 
         public Mesh Make()
         {
-            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass;
+            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass; int corners = isGrass ? grass.Length : As == Look.Building ? wall.Length : road.Length;
             if (isGrass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
+            else if (As == Look.Building) { o.SetVertexBufferParams(corners, walls); o.SetVertexBufferData(wall, 0, 0, corners, 0, Trust); }
             else { o.SetVertexBufferParams(road.Length, layout); o.SetVertexBufferData(road, 0, 0, road.Length, 0, Trust); }
             int m = small.IsCreated ? small.Length : large.Length;
             o.SetIndexBufferParams(m, small.IsCreated ? IndexFormat.UInt16 : IndexFormat.UInt32);
             if (small.IsCreated) o.SetIndexBufferData(small, 0, 0, m, Trust); else o.SetIndexBufferData(large, 0, 0, m, Trust);
             o.subMeshCount = 1;
-            o.SetSubMesh(0, new SubMeshDescriptor(0, m) { vertexCount = isGrass ? grass.Length : road.Length, bounds = Bounds }, Trust);
+            o.SetSubMesh(0, new SubMeshDescriptor(0, m) { vertexCount = corners, bounds = Bounds }, Trust);
             o.bounds = Bounds;
             o.UploadMeshData(true);
             return o;
@@ -83,9 +99,68 @@ namespace Michigan
         public void Dispose()
         {
             if (road.IsCreated) road.Dispose();
+            if (wall.IsCreated) wall.Dispose();
             if (grass.IsCreated) grass.Dispose();
             if (small.IsCreated) small.Dispose();
             if (large.IsCreated) large.Dispose();
         }
+    }
+
+    /// Walls and roofs to run into, seen from outside: a part of the triangles of some MeshParts.
+    public sealed class SolidPart : IDisposable
+    {
+        const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+        NativeArray<Vector3> places; NativeArray<uint> triangles; Bounds bounds;
+
+        /// One for each 250 m of the tile, of the first `count` indices.
+        public static List<SolidPart> Of(MeshParts p, int count)
+        {
+            var o = new List<SolidPart>(); var piece = new byte[count / 3]; var many = new int[MeshParts.Per * MeshParts.Per]; var t = p.Triangles;
+            for (int q = 0; q < piece.Length; q++)
+            {
+                var m = p.Places[t[q * 3]] + p.Places[t[q * 3 + 1]] + p.Places[t[q * 3 + 2]];
+                many[piece[q] = (byte)MeshParts.PieceOf(m.x / 3.0, m.z / 3.0)]++;
+            }
+            var to = new int[p.Count];
+            for (int k = 0; k < many.Length; k++)
+            {
+                if (many[k] == 0) continue;
+                var s = new SolidPart { triangles = new NativeArray<uint>(many[k] * 3, Allocator.Persistent, NativeArrayOptions.UninitializedMemory) };
+                var places = new NativeArray<Vector3>(many[k] * 3, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; int n = 0, i = 0;
+                Array.Clear(to, 0, to.Length);
+                for (int q = 0; q < piece.Length; q++)
+                {
+                    if (piece[q] != k) continue;
+                    for (int e = 0; e < 3; e++)
+                    {
+                        int from = t[q * 3 + e];
+                        if (to[from] == 0)
+                        {
+                            var at = TilePart.Turned(p.Places[from]); low = Vector3.Min(low, at); high = Vector3.Max(high, at);
+                            places[n] = at; to[from] = ++n;
+                        }
+                        s.triangles[i++] = (uint)(to[from] - 1);
+                    }
+                }
+                s.places = new NativeArray<Vector3>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                NativeArray<Vector3>.Copy(places, s.places, n); places.Dispose();
+                s.bounds.SetMinMax(low, high); o.Add(s);
+            }
+            return o;
+        }
+
+        public Mesh Make(string name)
+        {
+            var o = new Mesh { name = name };
+            o.SetVertexBufferParams(places.Length, new VertexAttributeDescriptor(VertexAttribute.Position)); o.SetVertexBufferData(places, 0, 0, places.Length, 0, Trust);
+            o.SetIndexBufferParams(triangles.Length, IndexFormat.UInt32); o.SetIndexBufferData(triangles, 0, 0, triangles.Length, Trust);
+            o.subMeshCount = 1;
+            o.SetSubMesh(0, new SubMeshDescriptor(0, triangles.Length) { vertexCount = places.Length, bounds = bounds }, Trust);
+            o.bounds = bounds;
+            return o;
+        }
+
+        public void Dispose() { if (places.IsCreated) places.Dispose(); if (triangles.IsCreated) triangles.Dispose(); }
     }
 }

@@ -26,7 +26,8 @@ namespace Michigan.Tests
             Vector3 start = player.transform.position;
             player.SetFlying(true);
             foreach (var (name, by, yaw, pitch) in new[] { ("first", Vector3.zero, 0f, -5f), ("start", Vector3.zero, 0f, -5f), ("feet", Vector3.zero, 0f, -60f), ("street", new Vector3(0, 0.5f, 0), 180f, -8f),
-                ("sun", new Vector3(0, 2, 0), 215f, 10f), ("bridge", new Vector3(30, 3, -175), 240f, -8f), ("river", new Vector3(30, 0, -175), 240f, -14f), ("hill", new Vector3(0, 40, 0), 180f, -12f), ("air", new Vector3(0, 500, 0), 0f, -35f), ("lake", new Vector3(250, 12, 1500), 0f, -8f) })
+                ("sun", new Vector3(0, 2, 0), 215f, 10f), ("bridge", new Vector3(30, 3, -175), 240f, -8f), ("river", new Vector3(30, 0, -175), 240f, -14f), ("hill", new Vector3(0, 40, 0), 180f, -12f),
+                ("downtown", new Vector3(-247, 1, 118), 80f, 4f), ("roofs", new Vector3(-80, 60, 40), 250f, -22f), ("houses", new Vector3(100, 9, -560), 180f, -8f), ("air", new Vector3(0, 500, 0), 0f, -35f), ("lake", new Vector3(250, 12, 1500), 0f, -8f) })
             {
                 player.Place(start + by); player.SetLook(yaw, pitch);
                 yield return null; yield return null;

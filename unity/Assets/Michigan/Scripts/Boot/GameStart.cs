@@ -13,7 +13,7 @@ namespace Michigan
     ///   -at LON,LAT        starts there
     ///   -look YAW,PITCH    looks that way: degrees from north to the east, and up
     ///   -numbers           writes the readout into the log every five seconds
-    ///   -autotest walk     sprints 500 m to the east, then flies 3 km to the west, and checks the ground all the way
+    ///   -autotest walk     sprints 500 m along the streets to the east, then flies 3 km to the west, and checks the ground all the way
     ///   -slow              writes map steps of more than 3 ms into the log, and why they took so long
     ///   -pool              builds tiles on the thread pool instead of on threads of their own, to compare
     ///   -shot FILE         with a check: saves a picture at its end
@@ -92,6 +92,9 @@ namespace Michigan
             // (To the west, as the land that comes with the game ends 2.6 km to the east.)
             foreach (var (name, fly, metres, way) in new[] { ("sprint of 500 m", false, 500.0, 90f), ("flight of 3 km", true, 3000.0, 270f) })
             {
+                var route = fly ? null : StreetRoute.Find(world.Catalog, world.ToWorld(player.transform.position), metres, way);
+                if (!fly) Check(route != null, "there is a way along the streets");
+                if (route != null) { var p = route.Points[0]; player.Place(world.ToScene(p, world.HeightAt(p) + 0.1f)); yield return new WaitForSecondsRealtime(1f); }
                 var from = world.ToWorld(player.transform.position);
                 player.SetFlying(fly);
                 if (fly) player.Place(player.transform.position + Vector3.up * 60);
@@ -101,9 +104,10 @@ namespace Michigan
                 double off = 0, gone = 0; int holes = 0, soft = 0, roads = 0, frames = 0; float end = Time.realtimeSinceStartup + 120;
                 while (gone < metres && Time.realtimeSinceStartup < end)
                 {
+                    if (route != null) player.SetLook(route.Yaw(world.ToWorld(player.transform.position)), 0);
                     yield return null;
                     var p = player.transform.position; var w = world.ToWorld(p);
-                    gone = WorldPoint.Distance(from, w);
+                    gone = route?.Gone ?? WorldPoint.Distance(from, w);
                     if (world.LogSlow && Time.unscaledDeltaTime > 0.025f) Debug.Log(FormattableString.Invariant($"SLOW frame of {Time.unscaledDeltaTime * 1000:0} ms after {gone:0} m of {name}: {readout.LastText.Split('\n')[1]}"));
                     float g = world.HeightAt(w);
                     if (float.IsNaN(g)) { holes++; continue; }
@@ -115,7 +119,7 @@ namespace Michigan
                 Check(gone >= metres, FormattableString.Invariant($"{name}: went {gone:0} m, {world.Shifts} origin shifts"));
                 Check(holes == 0 && soft == 0, $"{name}: {holes} frames without ground, {soft} without solid ground");
                 if (!fly) Check(roads > 0, $"{name}: on a road in {roads} of {frames} frames");
-                Debug.Log(FormattableString.Invariant($"READOUT {name}: slowest tile took a worker {world.LongestBuild:0} ms, {world.LongestRide:0} of them for roads"));
+                Debug.Log(FormattableString.Invariant($"READOUT {name}: slowest tile took a worker {world.LongestBuild:0} ms, {world.LongestRide:0} of them for roads, {world.LongestBuildings:0} for buildings"));
                 if (!fly) Check(off < 0.3, FormattableString.Invariant($"{name}: feet at most {off:0.000} m off the ground"));
                 Debug.Log("READOUT " + name + ": " + readout.Summary() + FormattableString.Invariant($", longest map step {world.LongestStep:0.00} ms ({world.LongestName}), garbage collected {GC.CollectionCount(0) - collected} times"));
                 yield return new WaitForSecondsRealtime(1f);

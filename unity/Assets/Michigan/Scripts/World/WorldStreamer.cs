@@ -22,7 +22,7 @@ namespace Michigan
     {
         public const float Own = 3200f;                    // farther away the land will be another system's
 
-        [SerializeField] Material ground, groundFar, road, water, waterFar;
+        [SerializeField] Material ground, groundFar, road, water, waterFar, building, door;
         [SerializeField] Transform target;
 
         public float Near = 1000f;                         // tiles that begin closer than this have full detail and are solid
@@ -41,13 +41,14 @@ namespace Michigan
         public double LongestStep { get; private set; }    // milliseconds, the longest single step on the main thread ...
         public string LongestName { get; private set; } = ""; // ... and which it was
         public double LongestBuild { get; private set; }   // milliseconds a worker took for the slowest tile in full detail ...
-        public double LongestRide { get; private set; }    // ... and how many of these for its roads
+        public double LongestRide { get; private set; }    // ... how many of these for its roads ...
+        public double LongestBuildings { get; private set; } // ... and for its buildings
         public int Shifts { get; private set; }
 
         sealed class Tile
         {
             public TileData Data; public bool Full; public RideSurface Ride;
-            public GameObject Object; public Mesh Mesh, Solid, Bridges; public Material Material; public Texture2D Layers;
+            public GameObject Object; public Mesh Mesh, Solid, Bridges; public readonly List<Mesh> Walls = new List<Mesh>(); public Material Material; public Texture2D Layers;
             public readonly List<Part> Parts = new List<Part>(); public bool Gone;
         }
 
@@ -63,19 +64,19 @@ namespace Michigan
         readonly ConcurrentQueue<TileWork> finished = new ConcurrentQueue<TileWork>();
         readonly Queue<Tile> leaving = new Queue<Tile>();
         readonly List<Task> tasks = new List<Task>();
-        LakeBeds beds; FarmData farms; StreetData streets;
+        LakeBeds beds; FarmData farms; StreetData streets; ApartmentData homes;
         IEnumerator<bool> attaching;                       // a tile that is being made into objects; true: it waits for a worker
         TileWork attachingWork; JobHandle attachingBake;
         float slack = 1000f, speed, planIn; WorldPoint was; bool wasKnown, closed;
         Vector3 lastGood; bool lastGoodKnown;
 
         /// For the set-up script, which builds the scene.
-        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Transform t) { ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
+        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Transform t) { building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
 
         public void Open(MapFiles files, MapCatalog catalog)
         {
             Catalog = catalog;
-            beds = new LakeBeds(files); farms = new FarmData(files); streets = new StreetData(files);
+            beds = new LakeBeds(files); farms = new FarmData(files); streets = new StreetData(files); homes = new ApartmentData(files);
             slack = Mathf.Clamp(See * 0.35f, 200f, 1000f);
         }
 
@@ -141,7 +142,7 @@ namespace Michigan
             {
                 var k = c + new Vector2Int(i % side - radius, i / side - radius);
                 var o = Outside(k, w);
-                works[i] = TileBuilder.Make(Catalog, beds, farms, streets, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
+                works[i] = TileBuilder.Make(Catalog, beds, farms, streets, homes, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
             });
             // First all of the main thread's part up to the baking, so that the workers bake all tiles at once.
             var all = new List<(TileWork work, Attaching steps)>();
@@ -163,7 +164,8 @@ namespace Michigan
             for (int k = 0; k < 3; k++) parts.Add(new Vector3(k == 1 ? 0.001f : 0, 0, TileData.Size - (k == 2 ? 0.001f : 0)), Vector3.up, Color.gray, Vector2.zero, Vector2.zero);
             parts.Triangle(0, 1, 2, Vector3.up);
             var made = new List<UnityEngine.Object>();
-            foreach (var (look, material) in new[] { (TilePart.Look.Road, road), (TilePart.Look.Water, water), (TilePart.Look.Water, waterFar), (TilePart.Look.Grass, ground), (TilePart.Look.Grass, groundFar) })
+            foreach (var (look, material) in new[] { (TilePart.Look.Road, road), (TilePart.Look.Water, water), (TilePart.Look.Water, waterFar), (TilePart.Look.Grass, ground), (TilePart.Look.Grass, groundFar),
+                (TilePart.Look.Building, building), (TilePart.Look.Door, door) })
             {
                 using var part = TilePart.Of(parts, "Warm up", 0, look);
                 var o = new GameObject("Warm up"); var mesh = part.Make();
@@ -319,7 +321,7 @@ namespace Michigan
         void StartTile(Vector2Int k, bool full)
         {
             pending[k] = full;
-            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, streets, k, full));
+            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, streets, homes, k, full));
             if (Pool) tasks.Add(Task.Run(Make));
             else (workers ??= new TileWorkers(MaxJobs)).Do(Make);
         }
@@ -361,7 +363,7 @@ namespace Michigan
         {
             string name = $"Tile {w.Key.x}_{w.Key.y}";
             var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride };
-            if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; }
+            if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; LongestBuildings = w.BuildingMilliseconds; }
             var bake = default(JobHandle);
             if (w.Full)
             {
@@ -380,6 +382,22 @@ namespace Michigan
                 baking(bake);
                 Note("mesh to stand on", since);
                 yield return false;
+            }
+            JobHandle[] bakes = null;
+            if (w.Walls != null)
+            {
+                // The walls of each 250 m are baked on their own, on as many workers as there are.
+                bakes = new JobHandle[w.Walls.Count]; var all = bake;
+                for (int k = 0; k < bakes.Length; k++)
+                {
+                    long since = Clock();
+                    var mesh = w.Walls[k].Make(name + " walls"); t.Walls.Add(mesh);
+                    bakes[k] = new Bake { Mesh = mesh.GetEntityId() }.Schedule(); all = JobHandle.CombineDependencies(all, bakes[k]);
+                    JobHandle.ScheduleBatchedJobs();
+                    baking(all);
+                    Note("walls to run into", since);
+                    yield return false;
+                }
             }
             {
                 long since = Clock();
@@ -448,6 +466,21 @@ namespace Michigan
                 Note("bridges made solid", since);
                 yield return false;
             }
+            if (bakes != null)
+            {
+                for (int k = 0; k < bakes.Length; k++)
+                {
+                    while (!bakes[k].IsCompleted) yield return true;
+                    bakes[k].Complete();
+                    if (t.Gone) continue;                  // (wait for the others all the same: they still read their meshes)
+                    long since = Clock();
+                    var solid = new GameObject("Walls solid");
+                    solid.transform.SetParent(t.Object.transform, false);
+                    solid.AddComponent<MeshCollider>().sharedMesh = t.Walls[k];
+                    Note("walls made solid", since);
+                    yield return false;
+                }
+            }
             foreach (var p in w.Parts)
             {
                 if (t.Gone) yield break;
@@ -457,7 +490,7 @@ namespace Michigan
                 var mesh = p.Make();
                 o.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = o.AddComponent<MeshRenderer>();
-                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : road;
+                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : road;
                 r.shadowCastingMode = p.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen };
@@ -489,6 +522,7 @@ namespace Michigan
         {
             foreach (var p in t.Parts) Destroy(p.Mesh);
             if (t.Bridges) Destroy(t.Bridges);
+            foreach (var m in t.Walls) Destroy(m);
             Destroy(t.Object); Destroy(t.Mesh); Destroy(t.Material); Destroy(t.Layers);
             if (t.Solid) Destroy(t.Solid);
         }

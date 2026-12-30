@@ -23,7 +23,8 @@ namespace Michigan
         public RideSurface Ride;                  // what one stands and drives on, only in full detail
         public readonly List<TilePart> Parts = new List<TilePart>();   // roads, curbs, bridges
         public List<Vector3> Solid2;              // triangles of bridges to stand on and run into
-        public double Milliseconds, RideMilliseconds;   // how long a worker took for all of it, and for Ride alone
+        public List<SolidPart> Walls;             // buildings to run into and stand on
+        public double Milliseconds, RideMilliseconds, BuildingMilliseconds;   // how long a worker took for all of it, for Ride and for buildings
         public Exception Error;
 
         /// Takes the parts: they must not be used after this.
@@ -41,6 +42,8 @@ namespace Michigan
             if (Layers.IsCreated) Layers.Dispose();
             foreach (var p in Parts) p.Dispose();
             Parts.Clear();
+            if (Walls != null) foreach (var p in Walls) p.Dispose();
+            Walls = null;
         }
     }
 
@@ -59,7 +62,7 @@ namespace Michigan
         };
 
         /// Reads and builds a tile. For worker threads: never throws, see TileWork.Error.
-        public static TileWork Make(MapCatalog catalog, LakeBeds beds, FarmData farms, StreetData streets, Vector2Int key, bool full)
+        public static TileWork Make(MapCatalog catalog, LakeBeds beds, FarmData farms, StreetData streets, ApartmentData homes, Vector2Int key, bool full)
         {
             var w = new TileWork { Key = key, Full = full }; var clock = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -78,12 +81,16 @@ namespace Michigan
                 BridgeEnds.Prepare(w.Data, map, around);
                 GroundPaint.Paint(w.Data, farms, full || w.Data.M < 64 ? 1 : 2);
                 double before = clock.Elapsed.TotalMilliseconds;
-                if (full) Roads(w, map, around, streets);
+                var grid = new BuildingGrid(map.Buildings);
+                if (full) Roads(w, map, around, streets, grid);
                 var bridges = BridgeMesh.Draw(w.Data, map, full);
                 w.Add(bridges.Mesh, "Bridges", 0, TilePart.Look.Road, true);
                 w.Solid2 = bridges.Solid;
                 w.Add(WaterMesh.Draw(w.Data, map, full), "Water", 0, TilePart.Look.Water);
                 w.RideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
+                before = clock.Elapsed.TotalMilliseconds;
+                if (map.Buildings.Count > 0) Buildings(w, map, grid, homes);
+                w.BuildingMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 w.Layers = GroundPaint.Picture(w.Data.Layers, w.Data.M);
                 Terrain(w, full || w.Data.OpenWater ? 1 : CoarseStep);
                 w.Milliseconds = clock.Elapsed.TotalMilliseconds;
@@ -95,10 +102,24 @@ namespace Michigan
         // How far away the parts of a street are seen (world_streamer.gd), to the middle of a 250 m piece of a tile.
         const float CurbView = 420, WalkView = 800;
 
-        static void Roads(TileWork w, TileMap map, List<Road> around, StreetData streets)
+        const float DoorView = 600;               // ... and doors: at least this far (InteriorBuilder.DOOR_VIEW)
+
+        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes)
+        {
+            var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full);
+            if (b.Mesh.Empty) { b.Mesh.Done(); return; }
+            // From afar all in one: nearly all of them are in view then.
+            if (!w.Full) { w.Add(b.Mesh, "Buildings", 0, TilePart.Look.Building); return; }
+            w.Walls = SolidPart.Of(b.Mesh, b.SolidTriangles);
+            foreach (var p in b.Mesh.Pieces()) w.Add(p, "Buildings", 0, TilePart.Look.Building, true);
+            b.Mesh.Done();
+            foreach (var (p, reach) in b.Leaves()) w.Add(p, "Doors", DoorView + reach + 2, TilePart.Look.Door);
+        }
+
+        static void Roads(TileWork w, TileMap map, List<Road> around, StreetData streets, BuildingGrid grid)
         {
             var t = w.Data;
-            var edges = StreetEdges.Plan(t, map, around, new BuildingGrid(map.Buildings), streets);
+            var edges = StreetEdges.Plan(t, map, around, grid, streets);
             w.Ride = RideSurface.Build(map, edges);
             if (t.OpenWater) return;
             var ground = new GroundDrape(t);

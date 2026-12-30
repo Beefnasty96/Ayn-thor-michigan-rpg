@@ -139,7 +139,7 @@ namespace Michigan.EditorTools
 
             var world = new GameObject("World").AddComponent<WorldStreamer>();
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), player.transform);
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 
@@ -157,6 +157,15 @@ namespace Michigan.EditorTools
             var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/Water")));
             if (far) m.EnableKeyword("_FAR"); else m.DisableKeyword("_FAR");
             m.SetFloat("_Far", far ? 1 : 0);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// Buildings and their doors.
+        static Material Surfaced(string name)
+        {
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + name)));
+            m.SetTexture("_Surface", Sheet("Assets/Michigan/Textures/surfaces.png", 12, 18, 4));
             EditorUtility.SetDirty(m);
             return m;
         }
@@ -180,20 +189,22 @@ namespace Michigan.EditorTools
             return m;
         }
 
-        /// The Godot game's ground.jpg: 6 x 9 pictures on one sheet, blended as they are (sRGB numbers), so not marked as colour.
-        public static Texture2DArray GroundTextures()
+        /// The Godot game's ground.jpg.
+        public static Texture2DArray GroundTextures() => Sheet("Assets/Michigan/Textures/ground.jpg", 6, 9, 1);
+
+        /// Pictures on one sheet, blended as they are (sRGB numbers), so not marked as colour.
+        static Texture2DArray Sheet(string path, int columns, int rows, int aniso)
         {
-            const string path = "Assets/Michigan/Textures/ground.jpg";
             var import = (TextureImporter)AssetImporter.GetAtPath(path);
             if (import.textureShape != TextureImporterShape.Texture2DArray || import.sRGBTexture)
             {
                 import.textureShape = TextureImporterShape.Texture2DArray;
                 var s = new TextureImporterSettings();
                 import.ReadTextureSettings(s);
-                s.flipbookColumns = 6; s.flipbookRows = 9;
+                s.flipbookColumns = columns; s.flipbookRows = rows;
                 import.SetTextureSettings(s);
                 import.sRGBTexture = false; import.mipmapEnabled = true; import.maxTextureSize = 8192;
-                import.wrapMode = TextureWrapMode.Repeat; import.filterMode = FilterMode.Bilinear; import.anisoLevel = 1;
+                import.wrapMode = TextureWrapMode.Repeat; import.filterMode = FilterMode.Bilinear; import.anisoLevel = aniso;
                 import.npotScale = TextureImporterNPOTScale.None;
                 import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 8192, format = TextureImporterFormat.ASTC_4x4 });
                 import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 8192, format = TextureImporterFormat.BC7 });
