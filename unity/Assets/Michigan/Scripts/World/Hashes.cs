@@ -48,6 +48,9 @@ namespace Michigan
             return End(Mix(Of(b), Mix(Of(x, y), Mix(Of(a), Mix(array, Seed)))));
         }
 
+        /// Of the list [a, b, s].
+        public static uint OfList(long a, long b, string s) => End(Mix(Of(s), Mix(Of(b), Mix(Of(a), Mix(28, Seed)))));
+
         public static uint Of(string s)
         {
             uint h = 5381;

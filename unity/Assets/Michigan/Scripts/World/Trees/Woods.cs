@@ -106,7 +106,7 @@ namespace Michigan
         static double Smooth(double from, double to, double s) { s = Shapes.Clamp((s - from) / (to - from), 0, 1); return s * s * (3 - 2 * s); }
 
         /// How much a place belongs to the south, the north, the eastern and the western Upper Peninsula.
-        static float[] RegionsAt(double x, double y)
+        internal static float[] RegionsAt(double x, double y)
         {
             double kx = x / 1000, ky = y / 1000;
             if (ky > 588 || kx < 470 && ky > 480) { double west = Smooth(455, 415, kx); return new[] { 0f, 0f, (float)(1 - west), (float)west }; }

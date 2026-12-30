@@ -10,7 +10,7 @@ namespace Michigan.Tests
     /// Fences, decks, steps, gutters and power lines against what the Godot game makes (Golden~/outside.gd).
     public class OutsideTests
     {
-        static Func<float[]> Golden(string name, out Func<bool> more)
+        internal static Func<float[]> Golden(string name, out Func<bool> more)
         {
             byte[] b = MapFiles.Gunzip(File.ReadAllBytes(Path.Combine(Application.dataPath, "Tests/Golden", name))); int at = 0;
             more = () => at < b.Length;
@@ -20,7 +20,7 @@ namespace Michigan.Tests
         static double worst;
 
         /// null if two lists are the same but for `most`.
-        static string Differs(string what, float[] want, IReadOnlyList<float> have, double most = 0.0011)
+        internal static string Differs(string what, float[] want, IReadOnlyList<float> have, double most = 0.0011)
         {
             for (int k = 0; k < Math.Min(want.Length, have.Count); k++)
             {
@@ -30,9 +30,9 @@ namespace Michigan.Tests
             return want.Length == have.Count ? null : $"{what}: {have.Count} numbers, in Godot {want.Length}";
         }
 
-        static void Ring(List<float> to, Vector2[] ring) { to.Add(ring.Length); foreach (var p in ring) { to.Add(p.x); to.Add(p.y); } }
-        static void Tint(List<float> to, Color c) { to.Add(c.r); to.Add(c.g); to.Add(c.b); to.Add(c.a); }
-        static List<float> Places(List<Vector3> l) { var o = new List<float>(l.Count * 3); foreach (var p in l) { o.Add(p.x); o.Add(p.y); o.Add(p.z); } return o; }
+        internal static void Ring(List<float> to, Vector2[] ring) { to.Add(ring.Length); foreach (var p in ring) { to.Add(p.x); to.Add(p.y); } }
+        internal static void Tint(List<float> to, Color c) { to.Add(c.r); to.Add(c.g); to.Add(c.b); to.Add(c.a); }
+        internal static List<float> Places(List<Vector3> l) { var o = new List<float>(l.Count * 3); foreach (var p in l) { o.Add(p.x); o.Add(p.y); o.Add(p.z); } return o; }
 
         static List<float> Numbers(KitPart p)
         {
@@ -43,7 +43,7 @@ namespace Michigan.Tests
             return o;
         }
 
-        static void Parts(List<string> wrong, string what, Func<float[]> next, KitParts parts, Func<int, bool> which)
+        internal static void Parts(List<string> wrong, string what, Func<float[]> next, KitParts parts, Func<int, bool> which)
         {
             var left = new HashSet<Vector2Int>(parts.List.Keys.Where(k => which(k.x)));
             for (var want = next(); want[0] >= 0; want = next())

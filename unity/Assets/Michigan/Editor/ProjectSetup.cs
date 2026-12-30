@@ -144,7 +144,7 @@ namespace Michigan.EditorTools
                 Keyed(Pictures("Hedge", "_Plants", plants, "Plant"), "_HEDGE"), Load($"{Settings}/Yard.mat", () => new Material(Find("Michigan/Yard"))), Pictures("Plant", "_Plants", plants));
             LayerNames();
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), trees, kits, player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), trees, kits, player.transform);
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 
@@ -213,6 +213,16 @@ namespace Michigan.EditorTools
         {
             var m = Load($"{Settings}/Road.mat", () => new Material(Find("Michigan/Road")));
             m.SetTexture("_Ground", GroundTextures());
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// Driveways and beds; boulders.
+        static Material Laid(string name, bool noise)
+        {
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + name)));
+            m.SetTexture("_Ground", GroundTextures());
+            if (noise) m.SetTexture("_Noise", Noise());
             EditorUtility.SetDirty(m);
             return m;
         }

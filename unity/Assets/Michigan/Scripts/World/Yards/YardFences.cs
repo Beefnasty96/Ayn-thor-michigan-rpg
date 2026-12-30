@@ -54,6 +54,9 @@ namespace Michigan
             for (int y = Floor(lo.y / size); y <= Floor(up.y / size); y++) for (int x = Floor(lo.x / size); x <= Floor(up.x / size); x++) yield return new Vector2Int(x, y);
         }
 
+        /// The lot of a building, or null.
+        public House HouseOf(int building) => houseOf.TryGetValue(building, out int id) ? Houses[id] : null;
+
         /// mapped: StreetData.Fences. decks: nobody can walk through a fence there.
         public static YardFences Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, StreetEdges edges, List<StreetData.Fence> mapped, List<Vector2[]> decks)
         {
@@ -323,7 +326,7 @@ namespace Michigan
         }
 
         /// The house beside h, on its left (-1) or right (1) as seen along its X, and how far its wall is.
-        (double gap, House house) Beside(House h, int side)
+        internal (double gap, House house) Beside(House h, int side)
         {
             double best = double.PositiveInfinity; House found = null; var home = CellOf(h.C, 24);
             for (int dy = -2; dy <= 2; dy++)

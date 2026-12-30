@@ -161,12 +161,12 @@ namespace Michigan
     /// Planned after Facade has moved the doors. Safe on worker threads. Not here yet: what trailers have.
     public sealed class FrontSteps
     {
-        const double Least = 0.06, Highest = 3.2; // a door this high above the ground needs steps
-        const double Lower = 0.02, Rise = 0.18, Tread = 0.29;
+        internal const double Least = 0.06; const double Highest = 3.2; // a door this high above the ground needs steps
+        const double Lower = 0.02, Rise = 0.18; internal const double Tread = 0.29;
         const double Cap = 0.05, Nose = 0.025;    // thickness of the slabs on top, and how far they stick out
         const double RailFrom = 0.55;             // from this height on there is always a railing
         const double Cheek = 0.24;                // width of the walls beside the steps
-        const int Plain = 0, Pyramid = 1, Cheeks = 2, Porch = 3;
+        internal const int Plain = 0, Pyramid = 1, Cheeks = 2, Porch = 3;
 
         static Color C(double r, double g, double b) => new Color((float)r, (float)g, (float)b, 1);
         static readonly Color[] concrete = { C(0.60, 0.59, 0.56), C(0.52, 0.51, 0.49), C(0.66, 0.63, 0.57), C(0.56, 0.52, 0.48) }, limestone = { C(0.66, 0.62, 0.54), C(0.58, 0.57, 0.54), C(0.50, 0.49, 0.47) },

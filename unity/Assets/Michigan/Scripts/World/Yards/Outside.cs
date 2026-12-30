@@ -9,13 +9,15 @@ namespace Michigan
     public sealed class Outside
     {
         public readonly KitParts Parts = new KitParts();
-        public List<YardDeck> Decks; public List<FrontSteps> Steps; public YardFences Yards; public PowerLines Lines;
+        public ParkingLots Lots; public FrontYards Front; public MeshParts[] Paint; public FrontYards.Drawn Drawn; public List<YardDeck> Decks; public List<FrontSteps> Steps; public YardFences Yards; public PowerLines Lines;
         public readonly HashSet<Vector2Int> Cells = new HashSet<Vector2Int>();   // with a fence, a pole or a wire over it (Kit.Cell)
 
         /// After the streets were drawn. Changes the tile: nothing grows through decks, and fenced yards are lawns.
-        public static Outside Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, StreetEdges edges, StreetData streets)
+        public static Outside Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, StreetEdges edges, StreetData streets, Lanes lanes = null)
         {
-            var o = new Outside { Decks = YardDeck.Plan(t, plans), Steps = FrontSteps.Plan(t, map, plans, looks, grid) };
+            var o = new Outside();
+            if (lanes != null) { o.Lots = ParkingLots.Plan(t, map, grid, plans, edges, lanes.Cars, lanes.Fields); o.Paint = o.Lots.Draw(lanes.Ground); }
+            o.Decks = YardDeck.Plan(t, plans); o.Steps = FrontSteps.Plan(t, map, plans, looks, grid);
             var areas = new List<Vector2[]>(); var ways = new List<Vector2[]>();
             foreach (var d in o.Decks) { areas.Add(d.Area); ways.Add(d.Way); }
             foreach (var s in o.Steps) { areas.Add(s.Area); ways.Add(s.Way); }
@@ -27,7 +29,28 @@ namespace Michigan
             foreach (var s in o.Steps) s.Build(o.Parts);
             o.Lines = PowerLines.Plan(t, map, grid, edges, streets.Poles(t.Key));
             o.Lines.Build(o.Parts, o.Cells, map, looks, plans);
+            if (lanes == null) return o;
+            var posts = new List<Vector2>(streets.Poles(t.Key));
+            foreach (var p in o.Lines.Poles) posts.Add(p.At);
+            o.Front = lanes.Front; o.Front.Plan(edges, o.Yards, ways, o.Steps, posts); o.Drawn = o.Front.Draw(lanes.Ground);
+            foreach (var l in o.Front.Parts.List) o.Parts.List[l.Key] = l.Value;
+            o.Parts.Solid.AddRange(o.Front.Parts.Solid);
             return o;
+        }
+
+        /// The driveways of a tile, which come before its streets, and the ground on which all of it is laid.
+        public sealed class Lanes
+        {
+            public Driveways Cars; public FrontYards Front; public GroundDrape Ground; public List<Vector2[]> Fields = new List<Vector2[]>();
+
+            /// After the buildings (their doors look at the roads of the map alone), before StreetEdges.Plan. Adds roads to the map.
+            public static Lanes Plan(TileData t, TileMap map, BuildingGrid grid, BuildingPlan[] plans, StreetData streets, Sites sites)
+            {
+                var o = new Lanes { Cars = new Driveways(t, map, grid, plans, streets.TownOf(t.Key)) };
+                o.Cars.Plan(); o.Front = new FrontYards(t, map, grid, plans, o.Cars, new KitParts()); o.Front.Choose();
+                if (sites != null) o.Fields = sites.FieldsOf(t);
+                return o;
+            }
         }
 
         /// Gates are shut and solid. (Nobody can open them yet.)
@@ -41,12 +64,15 @@ namespace Michigan
         }
 
         /// Trees make room for all of it.
-        public void KeepFree(WoodsRoom room)
+        public void KeepFree(WoodsRoom room, Woods.Shares shares = null)
         {
             room.Fences = Cells;
             foreach (var g in Yards.Out.Gates) room.Ways.Add(((g.A + g.B) * 0.5f, Shapes.Distance(g.A, g.B) * 0.5 + 0.9));
             foreach (var d in Decks) Way(room, d.Way);
             foreach (var s in Steps) Way(room, s.Way);
+            if (Front == null) return;
+            room.Yards.Add(Front.Keep);
+            if (shares != null) foreach (var p in Front.Trees) room.Planted.Add(new Planted { Species = shares.Models.ByKey[p.Key], At = p.At, Room = p.Room, Highest = p.Highest, Form = p.Form });
         }
 
         static void Way(WoodsRoom room, Vector2[] way)

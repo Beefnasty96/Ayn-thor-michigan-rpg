@@ -37,11 +37,10 @@ namespace Michigan
     /// along the edge of every block that lies at a town street runs a curb with a gutter, round at the corners. Behind it the
     /// ground is as high as the curb: a strip of lawn (pavement downtown), the sidewalk, and grass falling back to the yard.
     /// Blocks and heights are the same seen from both sides of a tile's edge. Safe on worker threads.
-    /// Not here yet: the aprons of driveways and yards that count as homes, which need the buildings.
     public sealed partial class StreetEdges
     {
         public const double Tile = 1000, Curbs = 0.80, Downtown = 1.5, Walks = 1.05;
-        public const double High = 0.13, Stone = 0.16, Gutter = 0.42, Lawn = 1.75, Walk = 1.5, Front = 3.4, Back = 1.3, Rise = 1.5, Radius = 5, Square = 10, Plaza = 20;
+        public const double High = 0.13, Stone = 0.16, Gutter = 0.42, Lawn = 1.75, Walk = 1.5, Front = 3.4, Back = 1.3, Rise = 1.5, Radius = 5, Square = 10, Plaza = 20, Flare = 0.8;      // Flare: an apron is this much wider at the curb
         const double Cell = 8, Out = 2;
 
         static readonly HashSet<string> streets = new HashSet<string> { "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street" };
@@ -60,7 +59,7 @@ namespace Michigan
 
         /// Where something crosses the curb: metres along it, half its width, how long the ramp beside it is, and whether
         /// everything comes down there or only the curb.
-        public struct Cut { public double At, Half, Ramp; public bool Through; }
+        public struct Cut { public double At, Half, Ramp; public bool Through; public DriveCut Drive; }     // Drive: a driveway that gets an apron
 
         /// A stretch of curb. The block is to its right on the map.
         public sealed class Run
@@ -76,7 +75,8 @@ namespace Michigan
         /// Places along a curb with everything that changes along it.
         public sealed class Stations
         {
-            public readonly List<float> S = new List<float>(), Deep = new List<float>(), Low = new List<float>(), Behind = new List<float>(), Lift = new List<float>(), Bay = new List<float>();
+            public readonly List<float> S = new List<float>(), Deep = new List<float>(), Low = new List<float>(), Behind = new List<float>(), Lift = new List<float>(), Bay = new List<float>(), Apron = new List<float>(), Cot = new List<float>();
+            public readonly List<DriveCut> Drive = new List<DriveCut>();   // whose apron: 0 to 1 of it there, and how far it goes along the curb per metre
             public readonly List<Vector2> P = new List<Vector2>(), N = new List<Vector2>(), Old = new List<Vector2>();   // N: into the block. Old: before parking moved the curb
             public readonly List<bool> Walk = new List<bool>(), Hard = new List<bool>(), Corner = new List<bool>(), Tight = new List<bool>(), Inside = new List<bool>(), Path = new List<bool>();
             public bool[] Square; public Vector2[] Line;
@@ -102,7 +102,8 @@ namespace Michigan
 
         // ------------------------------------------------------------ the plan
 
-        public static StreetEdges Plan(TileData t, TileMap map, List<Road> around, BuildingGrid houses, StreetData data)
+        /// homes: per building, is it somebody's home?
+        public static StreetEdges Plan(TileData t, TileMap map, List<Road> around, BuildingGrid houses, StreetData data, bool[] homes = null)
         {
             var o = new StreetEdges { Town = data.TownOf(t.Key) };
             if (t.OpenWater) return o;
@@ -130,7 +131,7 @@ namespace Michigan
             var poles = data.Poles(t.Key);
             foreach (var run in o.Runs)
             {
-                Dress(run, t, o.Town, walks, houses, poles, lanes, o.Bays);
+                Dress(run, t, o.Town, walks, houses, homes, poles, lanes, o.Bays);
                 if (run.Bays.Count > 0) StreetParking.LayOut(o, run);
             }
             if (o.Bays.Count > 0)
@@ -492,6 +493,15 @@ namespace Michigan
                             double slant = Math.Abs(Shapes.Cross(Shapes.Unit(b - a), Shapes.Unit(d - c)));
                             if (slant < 0.3) continue;
                             double s = (double)run.Along[k] + Shapes.Distance(c, hit);
+                            var look = l.Own?.Drive;
+                            if (l.Lane && look != null && !run.Median && run.Fill == 0)
+                            {
+                                Vector2 along = Shapes.Unit(d - c), way = Shapes.Unit(b - a), into = new Vector2(-along.y, along.x);
+                                if (Shapes.Dot(way, into) < 0) way = -way;
+                                var info = new DriveCut { S = s, Half = l.Half / slant, Cot = Shapes.Clamp((double)Shapes.Dot(way, along) / Shapes.Dot(way, into), -1.2, 1.2), P = hit, N = into, Lift = run.Lift[k], Look = look.Look };
+                                run.Cuts.Add(new Cut { At = s, Half = l.Half / slant + Flare, Ramp = 0.6, Through = true, Drive = info }); look.Cuts.Add(info);
+                                continue;
+                            }
                             run.Cuts.Add(l.Lane ? new Cut { At = s, Half = l.Half / slant + 0.35, Ramp = 1.2, Through = true }
                                                 : new Cut { At = s, Half = Shapes.Clamp(l.Half * 0.8, 0.75, 1.6) / slant, Ramp = 0.9 });
                         }
@@ -518,7 +528,7 @@ namespace Michigan
         }
 
         /// Gives a run its stations.
-        static void Dress(Run run, TileData t, StreetData.Town town, Dictionary<Vector2Int, Vector2> walks, BuildingGrid houses, List<Vector2> poles, List<Lane> lanes, List<StreetParking.Bay> taken)
+        static void Dress(Run run, TileData t, StreetData.Town town, Dictionary<Vector2Int, Vector2> walks, BuildingGrid houses, bool[] homes, List<Vector2> poles, List<Lane> lanes, List<StreetParking.Bay> taken)
         {
             var pts = run.Points; var along = run.Along; int last = pts.Count - 1;
             double total = along[last]; bool closed = run.Closed;
@@ -551,7 +561,7 @@ namespace Michigan
                     var at = p + n * x; int code = t.Cover[Ground(at.y) * m + Ground(at.x)] & 127;
                     if (code != GroundPaint.Asphalt && code != GroundPaint.Paving && !houses.Inside(at)) stone = false;
                 }
-                paved[k] = stone && !run.Median;
+                paved[k] = stone && !run.Median && !BeforeAHome(houses, homes, p, n);
                 walk[k] = !run.Median && run.Fill == 0 && town.At(p) >= (run.Class[q] != "living_street" ? Walks : 9);
             }
             int reach = Math.Max(1, (int)Math.Round(14.0 * looks / total, MidpointRounding.AwayFromZero));
@@ -589,12 +599,28 @@ namespace Michigan
                 if (made[Clamp((int)(mid / total * looks), 0, looks - 1)] && (double)along[e] - along[q] > 2.5) run.Cuts.Add(new Cut { At = mid, Half = 0.8, Ramp = 1 });
                 q = e;
             }
+            for (int k = 0; k < run.Cuts.Count; k++)
+            {
+                var c = run.Cuts[k];
+                if (c.Drive == null) continue;
+                int at = Clamp((int)(c.At / total * looks), 0, looks - 1); var i = c.Drive; i.Hard = hard[at];
+                if (i.Hard) { c.Half = i.Half + 0.35; c.Ramp = 1.2; }
+                else
+                {
+                    i.Walk = made[at] ? 1 : mappedAt[at] > 0 ? 2 : 0; i.To = made[at] ? Lawn : i.Walk == 2 ? Math.Max((double)mappedAt[at], 1) : deep[at];
+                    c.Through = i.Walk == 0;
+                }
+                run.Cuts[k] = c;
+            }
             run.Bays = StreetParking.Choose(run, normals, hard, total, town, houses, poles, lanes, taken);
             // The stations: the points, where ramps begin and end, and every so often in between.
             var stops = new List<float>(along);
             foreach (var c in run.Cuts)
+            {
+                if (c.Drive != null && !c.Drive.Hard) foreach (double x in new[] { c.At - c.Drive.Half, c.At + c.Drive.Half }) if (x > 0 && x < total) stops.Add((float)x);
                 foreach (double x in new[] { c.At - c.Half - c.Ramp, c.At - c.Half, c.At + c.Half, c.At + c.Half + c.Ramp })
                     if (x > 0 && x < total) stops.Add((float)x);
+            }
             for (int k = 1; k < looks; k++)
                 if (made[k] != made[k - 1] || hard[k] != hard[k - 1] || Math.Abs((double)deep[k] - deep[k - 1]) > 0.05) stops.Add((float)((double)k / looks * total));
             foreach (var b in run.Bays) { stops.Add((float)b.From); stops.Add((float)(b.From + b.Taper)); stops.Add((float)(b.To - b.Taper)); stops.Add((float)b.To); }
@@ -630,7 +656,7 @@ namespace Michigan
                     }
                 }
                 var p = Shapes.Lerp(pts[q], pts[q + 1], f);
-                double low = 1, back = 1;
+                double low = 1, back = 1, apron = 0; DriveCut drive = null;
                 foreach (var c in run.Cuts)
                 {
                     double off = Math.Abs(s - c.At);
@@ -638,6 +664,9 @@ namespace Michigan
                     double up = Shapes.Clamp((off - c.Half) / c.Ramp, 0, 1);
                     low = Math.Min(low, up);
                     if (c.Through) back = Math.Min(back, up);
+                    if (c.Drive == null || c.Drive.Hard) continue;
+                    double at = Shapes.Clamp((c.Half - off) / Flare, 0, 1);
+                    if (at > apron || off < c.Half + 0.05 && drive == null) { apron = at; drive = c.Drive; }
                 }
                 double x = s / total * looks - 0.5; int fx = Floor(x);
                 int k0 = closed ? Mod(fx, looks) : Clamp(fx, 0, looks - 1), k1 = closed ? (k0 + 1) % looks : Math.Min(k0 + 1, looks - 1);
@@ -660,12 +689,22 @@ namespace Michigan
                 st.Old.Add(p); st.Bay.Add((float)shift);
                 if (shift > 0) { p += n * (float)shift; if (tight) d = Math.Max(d - shift, 0.3); }
                 st.S.Add(stop); st.P.Add(p); st.N.Add(n); st.Deep.Add((float)d); st.Low.Add((float)low); st.Behind.Add((float)back); st.Tight.Add(tight);
+                st.Apron.Add((float)apron); st.Cot.Add(drive == null ? 0 : (float)(drive.Cot * Math.Min(apron, 1))); st.Drive.Add(drive);
                 st.Walk.Add(made[here]); st.Path.Add(mappedAt[here] > 0); st.Hard.Add(hard[here]); st.Corner.Add(run.Corner[q]); st.Lift.Add(run.Lift[q]);
             }
             for (int k = 0; k < st.Count - 1; k++) st.Inside.Add(Michigan.Box.Tile.Has((st.P[k] + st.P[k + 1]) * 0.5f));
             st.Square = new bool[st.Count];
+            foreach (var c in run.Cuts) if (c.Drive != null) { int k = st.S.BinarySearch((float)c.At); c.Drive.Deep = st.Deep[Clamp(k < 0 ? ~k : k, 0, st.Count - 1)]; }
             st.Line = StoneWays(st);
             run.At = st; run.Cuts = null;
+        }
+
+        /// Is the next building behind the curb somebody's home? Before it is a yard, not a square, whatever the land cover says.
+        static bool BeforeAHome(BuildingGrid houses, bool[] homes, Vector2 p, Vector2 n)
+        {
+            if (homes == null) return false;
+            for (int k = 0; k < 9; k++) { int b = houses.At(p + n * (float)(1.5 + k * 3.0), -1); if (b >= 0) return homes[b]; }
+            return false;
         }
 
         static readonly float[] near1 = { 2 }, near3 = { 2, 8, 13 };
@@ -827,6 +866,30 @@ namespace Michigan
         /// How high the raised ground beside a street is over the terrain at p, or -1 where there is none. `ease`: over how many
         /// metres wheels climb the curb.
         public double LiftAt(Vector2 p, double ease = 0) => Look(p, ease).lift;
+
+        /// Where the raised ground behind a curb begins. Far: metres to it. N: from the street into the block. Deep: how far it goes. Lift: height of
+        /// the street. Back: 1 if it is as high as the curb there. Walk: the sidewalk on it, see Pieces. Soft: it slopes down behind.
+        public struct Edge { public double Far, Deep, Lift, Back; public Vector2 At, N; public int Walk; public bool Soft; }
+
+        /// The next one, going from p along `dir` out to the street.
+        public bool Ahead(Vector2 p, Vector2 dir, double far, out Edge edge)
+        {
+            edge = default; double best = far; bool found = false; var seen = new HashSet<int>(); var seg = Pieces;
+            for (double d = 0; d < best + Cell; d += 5)
+            {
+                if (!grid.TryGetValue(CellOf(p + dir * (float)d, (float)Cell), out var list)) continue;
+                foreach (int id in list)
+                {
+                    if (!seen.Add(id)) continue;
+                    int o = id * Stride; Vector2 a = new Vector2(seg[o], seg[o + 1]), b = new Vector2(seg[o + 2], seg[o + 3]), way = Shapes.Unit(b - a), n = new Vector2(-way.y, way.x);
+                    if (Shapes.Dot(n, dir) > -0.35 || !Shapes.Meet(p, p + dir * (float)far, a + n * seg[o + 4] - way * 0.05f, b + n * seg[o + 5] + way * 0.05f, out var hit) || !(Shapes.Distance(p, hit) < best)) continue;
+                    best = Shapes.Distance(p, hit); found = true;
+                    double g = Shapes.Clamp(Shapes.Dot(hit - a, way) / Math.Max((double)Shapes.Distance(a, b), 0.01), 0, 1);
+                    edge = new Edge { Far = best, At = hit, N = n, Deep = Shapes.Lerp((double)seg[o + 4], seg[o + 5], g), Lift = seg[o + 10], Back = Shapes.Lerp((double)seg[o + 8], seg[o + 9], g), Walk = (int)seg[o + 13], Soft = seg[o + 11] > 0 };
+                }
+            }
+            return found;
+        }
 
         /// Is there pavement from the curb on at p, so that a path across it needn't be drawn?
         public bool PavedAt(Vector2 p) => Look(p, 0).paved;

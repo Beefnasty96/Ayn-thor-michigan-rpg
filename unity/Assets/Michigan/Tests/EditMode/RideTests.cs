@@ -24,8 +24,8 @@ namespace Michigan.Tests
             return o;
         }
 
-        /// For each mesh: corners, triangles * 3, and the averages of what the corners carry (_sums in ride.gd).
-        static float[] Sums(IEnumerable<MeshParts> meshes)
+        /// For each mesh: corners, triangles * 3, and the averages of what the corners carry (sums() in tools.gd).
+        internal static float[] Sums(IEnumerable<MeshParts> meshes)
         {
             var o = new List<float>();
             foreach (var m in meshes)
@@ -50,7 +50,7 @@ namespace Michigan.Tests
         }
 
         /// How many rows differ by more than `most` somewhere, and the first of them. null if none does.
-        static string Compare(string what, float[] mine, float[] godots, int per, float most)
+        internal static string Compare(string what, float[] mine, float[] godots, int per, float most)
         {
             if (mine.Length != godots.Length) return $"{what}: {mine.Length / per} here, {godots.Length / per} in Godot" + First(mine, godots, per, most);
             int bad = 0; float worst = 0;

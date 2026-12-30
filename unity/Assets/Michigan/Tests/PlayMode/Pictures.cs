@@ -37,7 +37,9 @@ namespace Michigan.Tests
                 ("by-iron", new Vector3(-683.1f, 1.6f, -39.6f), 300f, -6f),
                 ("by-pole", new Vector3(-257.1f, 1.6f, -23.6f), 40f, 14f),
                 ("by-vinyl", new Vector3(844.9f, 1.6f, -317.6f), 20f, -4f),
-                ("by-farm", new Vector3(2827.9f, 1.6f, 2601.4f), 20f, -4f) })
+                ("by-farm", new Vector3(2827.9f, 1.6f, 2601.4f), 20f, -4f),
+                // Driveways, a parking lot, a front yard, a boulder.
+                ("by-slabs", new Vector3(117f, 1.7f, -514f), 160f, -14f), ("by-tar", new Vector3(-861f, 1.7f, -803f), 20f, -12f), ("by-gravel", new Vector3(-518f, 1.7f, -393f), 200f, -12f), ("by-lot", new Vector3(231f, 1.7f, -749f), 160f, -18f), ("by-yard", new Vector3(-684f, 1.7f, -669f), 35f, -8f), ("by-boulder", new Vector3(-1892f, 1.6f, 2534f), 0f, -8f) })
             {
                 if (name.StartsWith("wood") || name.StartsWith("by-"))
                 {

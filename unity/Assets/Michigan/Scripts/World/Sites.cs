@@ -230,6 +230,22 @@ namespace Michigan
             return Math.Sqrt(far);
         }
 
+        /// The outlines of the playing fields of schools in a tile.
+        public List<Vector2[]> FieldsOf(TileData t)
+        {
+            var o = new List<Vector2[]>(); List<Field> fields;
+            lock (door) { ReadAround(t.Key); fields = onFields.TryGetValue(t.Key, out var l) ? new List<Field>(l) : null; }
+            if (fields == null) return o;
+            foreach (var f in fields)
+            {
+                Vector2 c = Local(t, f.Of, f.X, f.Y), d = Way(f.Degrees), side = Shapes.Aside(d); float a = (float)f.Length, b = (float)f.Width * 0.5f;
+                if (f.Kind == "ball") { o.Add(new[] { c, c + (d + side) * 14, c + d * 28, c + (d - side) * 14 }); continue; }
+                Vector2 x = d * a * 0.5f, y = side * b;
+                o.Add(new[] { c - x - y, c + x - y, c + x + y, c - x + y });
+            }
+            return o;
+        }
+
         /// The ground under playing fields: nothing grows on a track or in the wood chips.
         void PaveFields(TileData t)
         {

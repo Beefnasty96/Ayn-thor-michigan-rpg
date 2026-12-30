@@ -267,6 +267,37 @@ namespace Michigan
             }
         }
 
+        /// A place along a band: so far it goes to both sides, how much it leans forward on its left, how high it is, metres along.
+        public struct Section { public Vector2 At, Side; public double S, Left, Right, Skew, High; }
+
+        /// A strip of ground through some places, whose width and height change from one to the next.
+        public void Band(MeshParts o, List<Section> places, Color color, Vector2 uv2)
+        {
+            for (int q = 0; q + 1 < places.Count; q++)
+            {
+                Section a = places[q], b = places[q + 1]; double length = Shapes.Distance(a.At, b.At), ka = a.Skew, kb = b.Skew;
+                if (length < 0.01) continue;
+                var d = (b.At - a.At) / (float)length; var side = new Vector2(-d.y, d.x);
+                shape.Clear();
+                shape.Add(a.At + a.Side * (float)a.Left + d * (float)(ka * a.Left)); shape.Add(a.At - a.Side * (float)a.Right - d * (float)(ka * a.Right));
+                shape.Add(b.At - b.Side * (float)b.Right - d * (float)(kb * b.Right)); shape.Add(b.At + b.Side * (float)b.Left + d * (float)(kb * b.Left));
+                Split();
+                for (int k = 0; k < cuts; k++)
+                {
+                    var poly = cut[k];
+                    if (poly.Count < 3) continue;
+                    int first = o.Count;
+                    foreach (var p in poly)
+                    {
+                        var rel = p - a.At; double off = Shapes.Dot(rel, side), x = Shapes.Dot(rel, d), f = Shapes.Clamp((x - ka * off) / Math.Max(length + (kb - ka) * off, 0.01), 0, 1);
+                        Look(p);
+                        o.Add(new Vector3(p.x, (float)(z + Shapes.Lerp(a.High, b.High, f)), p.y), up, color, new Vector2((float)off, (float)(a.S + x)), uv2);
+                    }
+                    Fan(o, first, poly.Count);
+                }
+            }
+        }
+
         /// A small stream along `pts` (downstream), `half` metres wide to either side plus `bank` metres of wet ground.
         public void Stream(MeshParts o, Vector2[] pts, float[] half, double bank, double lift, double speed, float[] drop, float kind)
         {

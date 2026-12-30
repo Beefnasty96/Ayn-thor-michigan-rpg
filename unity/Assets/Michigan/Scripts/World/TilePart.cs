@@ -31,7 +31,7 @@ namespace Michigan
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public string Name;
-        public enum Look { Road, Grass, Water, Building, Door, Wire }   // drawn like a road, the ground, water ...
+        public enum Look { Road, Grass, Water, Building, Door, Wire, Drive, Boulder }   // drawn like a road, the ground, water ...
         public Look As;
         public bool Shadow;
         public float Seen;                             // up to so many metres from its middle, 0: always

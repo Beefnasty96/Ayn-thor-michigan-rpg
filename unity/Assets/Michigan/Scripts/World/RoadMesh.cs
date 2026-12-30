@@ -10,7 +10,7 @@ namespace Michigan
     /// UV2 = drawing order where roads cross, 100 * surface + half width.
     public static class RoadMesh
     {
-        public const float Asphalt = 0, Concrete = 100, Dirt = 200, Paint = 300;
+        public const float Asphalt = 0, Concrete = 100, Dirt = 200, Paint = 300, Drive = 400, Pavers = 500, Bed = 600, Blacktop = 700, Crushed = 800;   // from Drive on: Drive.shader
         public const double ShoulderWidth = 1.2, CurbHeight = 0.13;
         static readonly HashSet<string> concrete = new HashSet<string> { "footway", "sidewalk", "pedestrian", "steps" }, dirt = new HashSet<string> { "track", "path", "bridleway" };
         static readonly Color shoulder = new Color(0.44f, 0.40f, 0.33f, 0);
@@ -33,7 +33,7 @@ namespace Michigan
             var o = MeshParts.New(true);
             foreach (var r in map.Roads)
             {
-                if (r.IsWater || r.Bridge || r.Points.Length < 2) continue;
+                if (r.IsWater || r.Bridge || r.Drive != null || r.Points.Length < 2) continue;      // (driveways: FrontYards)
                 var style = RoadStyle.Of(r.Class); double half = r.Width * 0.5, lift = RoadStyle.LiftOf(r);
                 var color = With(style.Color, Marks(r, style));
                 var pts = StreetEdges.Simplify(r.Points, 0.06);
@@ -190,9 +190,9 @@ namespace Michigan
             }
         }
 
-        /// Curb stones and gutters, sidewalks with the parking bays and their lines (both for the road shader), and raised grass (for
+        /// Curb stones and gutters, sidewalks with the parking bays and their lines (both for the road shader), aprons of driveways (Drive.shader) and raised grass (for
         /// the terrain shader), each cut into 4 x 4 pieces.
-        public sealed class Drawn { public readonly MeshParts[] Curbs = New(), Walks = New(), Verges = New(); static MeshParts[] New() { var o = new MeshParts[MeshParts.Per * MeshParts.Per]; for (int k = 0; k < o.Length; k++) o[k] = MeshParts.New(); return o; } }
+        public sealed class Drawn { public readonly MeshParts[] Curbs = New(), Walks = New(), Verges = New(), Aprons = New(); static MeshParts[] New() { var o = new MeshParts[MeshParts.Per * MeshParts.Per]; for (int k = 0; k < o.Length; k++) o[k] = MeshParts.New(); return o; } }
 
         struct Band { public double A0, A1, B0, B1; public bool Paved; }
 
@@ -224,7 +224,13 @@ namespace Michigan
                     bands.Clear();
                     void Add(double a, double b0, double b1, bool paved) => bands.Add(new Band { A0 = a, A1 = a, B0 = b0, B1 = b1, Paved = paved });
                     bool ramp = Math.Abs(low0 - back0) > 0.01 || Math.Abs(low1 - back1) > 0.01; const double edge = Stone - 0.03;
-                    if (st.Square[k]) Add(edge, Rise, Rise, true);
+                    if (Math.Max(st.Apron[k], st.Apron[k + 1]) > 0.01 && !st.Square[k] && !st.Hard[k])
+                    {
+                        double from = Apron(ground, st, k, verge, o.Aprons[piece], Up, layer);
+                        if (from > 0) bands.Add(new Band { A0 = from, A1 = from, B0 = deep0, B1 = deep1, Paved = st.Walk[k] && Math.Min(deep0, deep1) > from + 0.3 });
+                        drive = false;
+                    }
+                    else if (st.Square[k]) Add(edge, Rise, Rise, true);
                     else if (made && lawn == 0)
                     {
                         if (ramp && Math.Min(deep0, deep1) > Rise) { Add(edge, Rise, Rise, true); Add(Rise, deep0, deep1, true); }
@@ -278,6 +284,26 @@ namespace Michigan
             // Raised grass takes its colours from the terrain shader, by the place in the tile.
             foreach (var v in o.Verges) for (int q = 0; q < v.Count; q++) v.UV[q] = new Vector2(v.Places[q].x / 1000f, v.Places[q].z / 1000f);
             return o;
+        }
+
+        static readonly Color[] apronTones = { new Color(0.655f, 0.64f, 0.605f), new Color(0.60f, 0.59f, 0.565f), new Color(0.68f, 0.655f, 0.61f) };
+        static readonly int[] apronStyles = { FrontYards.Plain, FrontYards.Plain, FrontYards.Cracked, FrontYards.Plain, FrontYards.Plain, FrontYards.Plain, FrontYards.Mended, FrontYards.Cracked };
+
+        /// The apron of a driveway between the curb and the sidewalk, and the grass beside it, for the piece of curb from station k on. It narrows from
+        /// the curb on and then goes the way of the driveway. -> how far from the curb the rest begins, 0 if there is none.
+        static double Apron(GroundDrape ground, Stations st, int k, MeshParts verge, MeshParts aprons, Func<double, bool, double> up, double layer)
+        {
+            double on0 = st.Apron[k], on1 = st.Apron[k + 1], deep = Math.Min(st.Deep[k], st.Deep[k + 1]); var drive = on0 > on1 ? st.Drive[k] : st.Drive[k + 1];
+            double to = Math.Min(drive.To, deep), bend = Math.Min(Rise, to), s0 = st.S[k] - drive.S, s1 = st.S[k + 1] - drive.S; const double first = Stone - 0.03; int look = drive.Look;
+            Vector2 p0 = st.P[k], p1 = st.P[k + 1], way = Shapes.Unit(p1 - p0), n0 = st.N[k] + way * st.Cot[k], n1 = st.N[k + 1] + way * st.Cot[k + 1];
+            var tone = RoadMesh.With(apronTones[look % 3], (float)(0.06 + 0.09 * (look / 3 % 5))); var tex = new Vector2((float)(layer + 1 + (apronStyles[look / 7 % 8] + 16 * (look % 16) + 0.5) / 256), RoadMesh.Drive + 3);
+            void Pave(double a, double b0, double b1) => ground.Strip(aprons, p0, p1, n0, n1, a, a, b0, b1, up(a, true) + 0.004, up(a, false) + 0.004, up(b0, true) + 0.004, up(b1, false) + 0.004, s0, s1, tone, tex);
+            void Grass(double a0, double a1, double b) => ground.Strip(verge, p0, p1, n0, n1, a0, a1, b, b, up(a0, true) - 0.012, up(a1, false) - 0.012, up(b, true) - 0.012, up(b, false) - 0.012, s0, s1, Color.white, Vector2.zero);
+            double e0 = Shapes.Lerp(first, bend, on0), e1 = Shapes.Lerp(first, bend, on1);
+            Pave(first, e0, e1);
+            if (Math.Min(on0, on1) > 0.99) { if (to > bend + 0.02) Pave(bend, to, to); }
+            else { Grass(e0, e1, bend); if (to > bend + 0.02) Grass(bend, bend, to); }
+            return deep > to + 0.05 ? to : 0;
         }
 
         /// The strip beside the curb and the medians are lawn, whatever the land cover says there, and no trees or tall grass grow on

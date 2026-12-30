@@ -53,6 +53,8 @@ namespace Michigan
         public Vector3[] Before, After;            // s0, s1: the deck goes on over the ground, (u, v, height)
         public double BeforeRoom, AfterRoom;       // m0, m1: no wider than this there
         public bool Slab;                          // it is all over the ground
+        public bool New;                           // not on the map: Driveways has made it
+        public DriveLook Drive;                    // it is a driveway (FrontYards draws it), else null
         public bool IsWater => Class.StartsWith("water_", StringComparison.Ordinal);
     }
 
@@ -241,6 +243,10 @@ namespace Michigan
 
         static int Floor(float x) => (int)Math.Floor(x / Cell);
 
+        static readonly List<int> none = new List<int>();
+        /// The numbers of the buildings in an 8 m cell.
+        public IReadOnlyList<int> Of(Vector2Int cell) => cells.TryGetValue(cell, out var l) ? l : none;
+
         /// The numbers of the buildings in each 8 m cell, to add others.
         public Dictionary<Vector2Int, List<int>> Copy()
         {
@@ -280,6 +286,14 @@ namespace Michigan
         }
 
         List<int> At(Vector2 p) => cells.TryGetValue(new Vector2Int(Floor(p.x), Floor(p.y)), out var l) ? l : null;
+
+        /// The first building there other than `self`, or -1.
+        public int At(Vector2 p, int self)
+        {
+            var l = At(p);
+            if (l != null) foreach (int k in l) if (k != self && Shapes.Inside(p, buildings[k].Ring)) return k;
+            return -1;
+        }
 
         /// Is there a building other than `self`?
         public bool InsideOther(Vector2 p, int self)

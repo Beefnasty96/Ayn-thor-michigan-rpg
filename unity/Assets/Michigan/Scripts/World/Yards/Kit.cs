@@ -96,6 +96,36 @@ namespace Michigan
             X = Unit(Cross(tip, side)), Y = tip * (float)high, Z = side, At = at, More = new Vector4(1, (float)high, Dice(at), 1), Tint = tint
         });
 
+        // Half as wide and as deep as those that one runs into, and how high.
+        static readonly Dictionary<int, Vector3> solids = new Dictionary<int, Vector3>
+        {
+            [Kit.Mailbox] = new Vector3(0.08f, 1.2f, 0.22f), [Kit.BrickMailbox] = new Vector3(0.27f, 1.45f, 0.27f), [Kit.Cart] = new Vector3(0.29f, 1.08f, 0.34f), [Kit.Bin] = new Vector3(0.2f, 0.36f, 0.3f),
+            [Kit.Hydrant] = new Vector3(0.14f, 0.78f, 0.14f), [Kit.Lamp] = new Vector3(0.09f, 2.2f, 0.09f), [Kit.Flagpole] = new Vector3(0.07f, 3, 0.07f), [Kit.Birdbath] = new Vector3(0.2f, 0.8f, 0.2f),
+            [Kit.Bench] = new Vector3(0.72f, 0.46f, 0.26f), [Kit.Chair] = new Vector3(0.34f, 0.42f, 0.36f), [Kit.Hoop] = new Vector3(0.1f, 2.6f, 0.1f), [Kit.ForSale] = new Vector3(0.08f, 1.8f, 0.08f),
+            [Kit.Boulder] = new Vector3(0.42f, 0.5f, 0.36f), [Kit.Well] = new Vector3(0.62f, 1, 0.62f), [Kit.Wheel] = new Vector3(0.6f, 1.1f, 0.08f), [Kit.Tank] = new Vector3(1.5f, 1.35f, 0.5f),
+            [Kit.Woodpile] = new Vector3(1.2f, 1, 0.25f), [Kit.Cooler] = new Vector3(0.38f, 0.8f, 0.38f), [Kit.Pot] = new Vector3(0.17f, 0.4f, 0.17f), [Kit.Barrow] = new Vector3(0.3f, 0.5f, 0.6f),
+            [Kit.Bush] = new Vector3(0.3f, 0.6f, 0.3f), [Kit.Box] = new Vector3(0.34f, 0.7f, 0.34f), [Kit.Cone] = new Vector3(0.3f, 1.3f, 0.3f)
+        };
+
+        /// Something in a yard (kind: from Kit.Mailbox on), its front towards `way`. which: what makes it different from others (0 to 1), -1: by its place.
+        /// (A tile has 8 x 8 pieces of these.)
+        public void Thing(int kind, Vector3 at, Vector2 way, Color tint, double size = 1, double wide = 1, double tall = 1, double which = -1)
+        {
+            int Of(double x) => Math.Min(Math.Max((int)(x / 1000 * 8), 0), 7);
+            float x = (float)(size * wide), y = (float)(size * tall), z = (float)size; double own = (double)at.x * 0.37 + (double)at.z * 0.71;
+            tint.a = (float)(which >= 0 ? which : own - Math.Floor(own));
+            Enter(Kit.Yard + kind, Of(at.z) * 8 + Of(at.x), new KitPart { X = new Vector3(way.y * x, 0, -way.x * x), Y = new Vector3(0, y, 0), Z = new Vector3(way.x * z, 0, way.y * z), At = at, Tint = tint });
+            if (!solids.TryGetValue(kind, out var half)) return;
+            Vector3 f = new Vector3(way.x, 0, way.y) * (float)(half.z * size), s = new Vector3(way.y, 0, -way.x) * (float)((double)(float)(half.x * size) * wide), low = Vector3.down * 0.1f, up = new Vector3(0, (float)((double)(float)(half.y * size) * tall), 0);
+            var q = new[] { at - s - f, at + s - f, at + s + f, at - s + f };
+            for (int k = 0; k < 4; k++)
+            {
+                Vector3 a = q[k] + low, b = q[(k + 1) % 4] + low;
+                Solid.Add(a); Solid.Add(a + up); Solid.Add(b + up); Solid.Add(a); Solid.Add(b + up); Solid.Add(b);
+            }
+            Solid.Add(q[0] + up); Solid.Add(q[1] + up); Solid.Add(q[2] + up); Solid.Add(q[0] + up); Solid.Add(q[2] + up); Solid.Add(q[3] + up);
+        }
+
         public static void Face(List<Vector3> to, Vector3 a, Vector3 b, Vector3 c, Vector3 d) { to.Add(a); to.Add(b); to.Add(c); to.Add(a); to.Add(c); to.Add(d); }
 
         /// An upright face from a to b, from `low` to `high` over their heights.
