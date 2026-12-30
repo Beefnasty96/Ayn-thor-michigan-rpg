@@ -1,6 +1,7 @@
 # What Unity makes again by itself
 /Library/
 /Temp/
+/.utmp/
 /Logs/
 /Obj/
 /Build/
