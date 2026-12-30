@@ -13,6 +13,12 @@ namespace Michigan
         public readonly List<Vector2> UV = new List<Vector2>(), UV2 = new List<Vector2>();
         public readonly List<int> Triangles = new List<int>();
         public int Count => Places.Count;
+
+        // Lists that were used once are used again: a tile fills a hundred thousand corners.
+        static readonly System.Collections.Concurrent.ConcurrentBag<MeshParts> used = new System.Collections.Concurrent.ConcurrentBag<MeshParts>();
+        public static MeshParts New() => used.TryTake(out var o) ? o : new MeshParts();
+        /// Nobody may use it any more after this.
+        public void Done() { Places.Clear(); Normals.Clear(); Colors.Clear(); UV.Clear(); UV2.Clear(); Triangles.Clear(); used.Add(this); }
         public bool Empty => Triangles.Count == 0;
 
         public void Add(Vector3 p, Vector3 normal, Color c, Vector2 uv, Vector2 uv2) { Places.Add(p); Normals.Add(normal); Colors.Add(c); UV.Add(uv); UV2.Add(uv2); }
@@ -57,7 +63,7 @@ namespace Michigan
             for (int k = 0; k < own.Length; k++)
             {
                 if (own[k] == null) continue;
-                var part = new MeshParts();
+                var part = New();
                 foreach (int q in own[k])
                     for (int e = 0; e < 3; e++)
                     {

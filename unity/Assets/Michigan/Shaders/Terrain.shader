@@ -116,8 +116,8 @@ Shader "Michigan/Terrain"
                 float away = length(toEye);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 float shadow = lerp(sun.shadowAttenuation, 1, GetMainLightShadowFade(i.world));
-                float3 light = Sun(n, toEye / away, sun.direction, sun.color, shadow) + Ambient(n);
-                return float4(Finish(FromSRGB(c) * light, away), 1);
+                float3 light = Sun(n, toEye / away, sun.direction, sun.color, shadow, 1) + Ambient(n);
+                return float4(Finish(FromSRGB(c) * light + Sheen(n), away), 1);
             }
             ENDHLSL
         }

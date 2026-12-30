@@ -12,7 +12,7 @@ namespace Michigan
             ivory = new Color(0.86f, 0.84f, 0.76f, 0), planks = new Color(0.50f, 0.40f, 0.29f, 0), timber = new Color(0.40f, 0.31f, 0.22f, 0);
         static readonly Vector2 plain = new Vector2(-1, -1);
 
-        public readonly MeshParts Mesh = new MeshParts();
+        public readonly MeshParts Mesh = MeshParts.New();
         public readonly List<Vector3> Solid = new List<Vector3>();     // triangles to stand on and run into, only near
         readonly TileData t; readonly bool near;
 

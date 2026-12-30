@@ -21,18 +21,19 @@ namespace Michigan
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public string Name;
-        public bool Grass;                             // drawn like the ground, else like a road
+        public enum Look { Road, Grass, Water }         // drawn like a road, the ground or water
+        public Look As;
         public bool Shadow;
         public float Seen;                             // up to so many metres from its middle, 0: always
         public Bounds Bounds;
         NativeArray<Vertex> road; NativeArray<TileBuilder.Vertex> grass; NativeArray<ushort> small; NativeArray<uint> large;
 
         /// null if there is nothing in it.
-        public static TilePart Of(MeshParts p, string name, float seen, bool grass = false, bool shadow = false)
+        public static TilePart Of(MeshParts p, string name, float seen, Look look = Look.Road, bool shadow = false)
         {
             if (p.Empty) return null;
-            var o = new TilePart { Name = name, Seen = seen, Grass = grass, Shadow = shadow };
-            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; int n = p.Count, m = p.Triangles.Count;
+            var o = new TilePart { Name = name, Seen = seen, As = look, Shadow = shadow };
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; bool grass = look == Look.Grass; int n = p.Count, m = p.Triangles.Count;
             if (grass) o.grass = new NativeArray<TileBuilder.Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else o.road = new NativeArray<Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             for (int k = 0; k < n; k++)
@@ -54,14 +55,14 @@ namespace Michigan
 
         public Mesh Make()
         {
-            var o = new Mesh { name = Name };
-            if (Grass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
+            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass;
+            if (isGrass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
             else { o.SetVertexBufferParams(road.Length, layout); o.SetVertexBufferData(road, 0, 0, road.Length, 0, Trust); }
             int m = small.IsCreated ? small.Length : large.Length;
             o.SetIndexBufferParams(m, small.IsCreated ? IndexFormat.UInt16 : IndexFormat.UInt32);
             if (small.IsCreated) o.SetIndexBufferData(small, 0, 0, m, Trust); else o.SetIndexBufferData(large, 0, 0, m, Trust);
             o.subMeshCount = 1;
-            o.SetSubMesh(0, new SubMeshDescriptor(0, m) { vertexCount = Grass ? grass.Length : road.Length, bounds = Bounds }, Trust);
+            o.SetSubMesh(0, new SubMeshDescriptor(0, m) { vertexCount = isGrass ? grass.Length : road.Length, bounds = Bounds }, Trust);
             o.bounds = Bounds;
             o.UploadMeshData(true);
             return o;

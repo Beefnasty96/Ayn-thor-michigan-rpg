@@ -231,9 +231,14 @@ namespace Michigan
             return o;
         }
 
+        // One for areas and one for lines on each thread: they keep their memory for the next time. (Not one for both, as Clipper goes on
+        // working with its tree once it was asked for one.)
+        [ThreadStatic] static ClipperD areas, lines;
+
         static List<Vector2[]> Do(ClipType what, IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b, bool line)
         {
-            var c = new ClipperD(Digits) { PreserveCollinear = false };
+            var c = line ? lines ??= new ClipperD(Digits) { PreserveCollinear = false } : areas ??= new ClipperD(Digits) { PreserveCollinear = false };
+            c.Clear();
             if (line) c.AddOpenSubject(Path(a)); else c.AddSubject(Path(a));
             c.AddClip(Path(b));
             var o = new PathsD();

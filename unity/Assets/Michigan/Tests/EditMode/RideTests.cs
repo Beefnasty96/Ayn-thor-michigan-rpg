@@ -83,8 +83,9 @@ namespace Michigan.Tests
             string folder = Path.Combine(Application.temporaryCachePath, "ride-test");
             using var catalog = new MapCatalog(files, folder, false);
             var data = new StreetData(files); var t = TileData.Decode(catalog.ReadTile(key), key, new LakeBeds(files));
+            using var memory = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory, "GC Allocated In Frame"); long used = memory.CurrentValue;
             var watch = Stopwatch.StartNew(); long before = 0; var times = new List<string>();
-            void Took(string what) { long now = watch.ElapsedMilliseconds; times.Add($"{what} {now - before}"); before = now; }
+            void Took(string what) { long now = watch.ElapsedMilliseconds; long all = memory.CurrentValue; times.Add($"{what} {now - before} ({(all - used) / 1048576.0:0.0} MB)"); before = now; used = memory.CurrentValue; }
             var map = catalog.ReadMap(key); Took("map");
             var around = catalog.Around(key); Took("around");
             BridgeEnds.Prepare(t, map, around); Took("bridges");
@@ -131,7 +132,7 @@ namespace Michigan.Tests
             }
             Debug.Log($"AUTOTEST ride: {x}_{y}: {places.Length / 11} places, {roads} on roads, {wet} in water, {bad} differ, heights at most {worst} m");
             if (bad > 0) wrong.Add($"{bad} places differ, first {first}");
-            watch.Restart(); before = 0; times.Clear();
+            watch.Restart(); before = 0; times.Clear(); used = memory.CurrentValue;
             var ground = new GroundDrape(t); Took("ground");
             var roadMesh = RoadMesh.Draw(map, ground, edges); Took("roads");
             var pieces = roadMesh.Pieces(); Took("pieces");
@@ -143,18 +144,20 @@ namespace Michigan.Tests
             Say(Compare("walk meshes", Sums(drawn.Walks), golden[10], 15, 0.01f));
             Say(Compare("verge meshes", Sums(drawn.Verges), golden[11], 15, 0.01f));
             Say(Compare("bridges", Sums(new[] { bridges.Mesh }), golden[12], 15, 0.01f));
-            Say(Compare("bridges from afar", Sums(new[] { BridgeMesh.Draw(t, map, false).Mesh }), golden[13], 15, 0.01f));
+            Say(Compare("water", Sums(new[] { WaterMesh.Draw(t, map, true) }), golden[13], 15, 0.01f));
+            Say(Compare("water from afar", Sums(new[] { WaterMesh.Draw(t, map, false) }), golden[14], 15, 0.01f));
+            Say(Compare("bridges from afar", Sums(new[] { BridgeMesh.Draw(t, map, false).Mesh }), golden[15], 15, 0.01f));
             var solid = new float[4]; double[] all = new double[3];
             foreach (var p in bridges.Solid) for (int e = 0; e < 3; e++) all[e] += p[e];
             solid[0] = bridges.Solid.Count;
             for (int e = 0; e < 3 && solid[0] > 0; e++) solid[e + 1] = (float)(all[e] / bridges.Solid.Count);
-            Say(Compare("solid bridges", solid, golden[14], 4, 0.002f));
+            Say(Compare("solid bridges", solid, golden[16], 4, 0.002f));
             t.Layers = new byte[t.M * t.M];
             for (int k = 0; k < t.Layers.Length; k++) t.Layers[k] = GroundLayers.Asphalt;
             edges.Paint(t);
             var cells = new List<float>();
             for (int k = 0; k < t.Layers.Length; k++) if (t.Layers[k] != GroundLayers.Asphalt) { cells.Add(k); cells.Add(t.Layers[k]); }
-            Say(Compare("painted cells", cells.ToArray(), golden[15], 2, 0));
+            Say(Compare("painted cells", cells.ToArray(), golden[17], 2, 0));
             foreach (string s in wrong) Debug.Log($"AUTOTEST ride: {x}_{y} WRONG {s}");
             Assert.AreEqual(5000, places.Length / 11);
             Assert.IsEmpty(wrong);

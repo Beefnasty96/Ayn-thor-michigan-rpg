@@ -184,8 +184,8 @@ Shader "Michigan/Road"
                 float away = length(toEye);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 float shadow = lerp(sun.shadowAttenuation, 1, GetMainLightShadowFade(i.world));
-                float3 light = Sun(n, toEye / away, sun.direction, sun.color, shadow) + Ambient(n);
-                return float4(Finish(FromSRGB(c) * light, away), 1);
+                float3 light = Sun(n, toEye / away, sun.direction, sun.color, shadow, 0.9) + Ambient(n);
+                return float4(Finish(FromSRGB(c) * light + 1.28 * Sheen(n), away), 1);
             }
             ENDHLSL
         }

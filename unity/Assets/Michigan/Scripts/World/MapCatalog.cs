@@ -124,7 +124,7 @@ namespace Michigan
         }
 
         /// What is on a tile, read anew each time: whoever builds with it may change it. Empty if there is none.
-        public TileMap ReadMap(Vector2Int k)
+        public TileMap ReadMap(Vector2Int k, bool onlyRoads = false)
         {
             string name = $"tiles/{k.x}_{k.y}.json"; string text = shippedTiles.Contains(k) ? shipped.Text(name) : null;
             if (text == null)
@@ -133,7 +133,7 @@ namespace Michigan
                 lock (gate) if (!regions.TryGetValue(RegionOf(k), out g) || !g.Tiles.Contains(k)) return new TileMap();
                 text = g.Zip.Text(name);
             }
-            return TileMap.Read(text);
+            return TileMap.Read(text, onlyRoads);
         }
 
         public const double Rim = 90;                    // how much of the tiles around a tile knows, in metres
@@ -166,7 +166,7 @@ namespace Michigan
             lock (rims) if (rims.TryGetValue(k, out var known)) return known;
             var o = new List<(Road, Box)>(); var inner = Box.Tile.Grow(-Rim); var status = Status(k);
             if (status == State.Tile)
-                foreach (var r in ReadMap(k).Roads)
+                foreach (var r in ReadMap(k, true).Roads)
                 {
                     if (r.IsWater) continue;
                     // Only the stretches near an edge.

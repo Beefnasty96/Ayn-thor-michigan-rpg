@@ -77,6 +77,7 @@ namespace Michigan
         public char Kind = 'l';                    // k: g Great Lake, l lake, p pond, r river
         public float[] Corners;                    // five numbers each
         public int[] Triangles;
+        public bool Flows;                         // has a current
     }
 
     /// What is on a tile besides its ground: the JSON file next to it.
@@ -87,10 +88,12 @@ namespace Michigan
         public List<Water> Waters = new List<Water>();
         public List<LandmarkPart> Landmarks = new List<LandmarkPart>();
 
-        public static TileMap Read(string text)
+        static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm" }, roads = new HashSet<string> { "roads" };
+
+        public static TileMap Read(string text, bool onlyRoads = false)
         {
             var o = new TileMap();
-            var all = Json.Object(text);
+            var all = Json.Object(text, onlyRoads ? roads : everything);
             if (all == null) return o;
             foreach (Dictionary<string, object> r in all.List("roads")) o.Roads.Add(ReadRoad(r));
             foreach (Dictionary<string, object> b in all.List("buildings")) o.Buildings.Add(ReadBuilding(b));
@@ -107,11 +110,9 @@ namespace Michigan
             return new TileMap { Waters = { new Water { Kind = 'g', Corners = c, Triangles = new[] { 0, 1, 2, 3, 2, 1 } } } };
         }
 
-        static double[] Numbers(List<object> l) { var o = new double[l.Count]; for (int k = 0; k < o.Length; k++) o[k] = (double)l[k]; return o; }
-
         static Road ReadRoad(Dictionary<string, object> r)
         {
-            var p = Numbers(r.List("p"));
+            var p = r.Numbers("p");
             var o = new Road
             {
                 Class = r.Text("c"), Width = r.Number("w"), Points = new Vector2[p.Length / 3], Z = new double[p.Length / 3],
@@ -120,15 +121,15 @@ namespace Michigan
                 Name = r.Text("n") ?? "", LeftRails = r.Text("rl"), RightRails = r.Text("rr"), Speed = r.Number("v", 0.4)
             };
             for (int k = 0; k < o.Z.Length; k++) { o.Points[k] = new Vector2((float)p[k * 3], (float)p[k * 3 + 1]); o.Z[k] = p[k * 3 + 2]; }
-            if (r.ContainsKey("ws")) o.Widths = Numbers(r.List("ws"));
-            if (r.ContainsKey("pi")) o.Piers = Numbers(r.List("pi")).Select(x => (int)x).ToArray();
+            if (r.ContainsKey("ws")) o.Widths = r.Numbers("ws");
+            if (r.ContainsKey("pi")) o.Piers = r.Numbers("pi").Select(x => (int)x).ToArray();
             o.From = r.Number("a");
             return o;
         }
 
         static Building ReadBuilding(Dictionary<string, object> b)
         {
-            var n = Numbers(b.List("o"));
+            var n = b.Numbers("o");
             var ring = new List<Vector2>(n.Length / 2); var outline = new Vector2[n.Length / 2];
             for (int k = 0; k < outline.Length; k++)
             {
@@ -141,13 +142,13 @@ namespace Michigan
 
         static LandmarkPart ReadLandmark(Dictionary<string, object> l)
         {
-            var p = Numbers(l.List("p"));
+            var p = l.Numbers("p");
             if (l.Text("k") != "tower")
                 return new LandmarkPart
                 {
                     A = new Vector3((float)p[0], (float)p[2], (float)p[1]), B = new Vector3((float)p[3], (float)p[5], (float)p[4]), Radius = l.Number("r"), Deck = l.Number("h", double.NaN)
                 };
-            var way = Numbers(l.List("d"));
+            var way = l.Numbers("d");
             return new LandmarkPart { Tower = true, At = new Vector2((float)p[0], (float)p[1]), Way = new Vector2((float)way[0], (float)way[1]), HalfWidth = l.Number("hw"), Z0 = l.Number("z0"), Z1 = l.Number("z1") };
         }
 
@@ -156,13 +157,14 @@ namespace Michigan
             var o = new Water { Kind = (w.Text("k") ?? "l")[0] };
             if (w.ContainsKey("v"))                // a river, with its current
             {
-                o.Corners = Numbers(w.List("v")).Select(x => (float)x).ToArray();
-                o.Triangles = Numbers(w.List("i")).Select(x => (int)x).ToArray();
+                o.Flows = true;
+                o.Corners = Array.ConvertAll(w.Numbers("v"), x => (float)x);
+                o.Triangles = Array.ConvertAll(w.Numbers("i"), x => (int)x);
                 return o;
             }
             // Three corners for every triangle: with their own level (rivers of old packs), or one for all.
             bool old = w.ContainsKey("t3"); int per = old ? 3 : 2;
-            var t = Numbers(w.List(old ? "t3" : "t")); double z = w.Number("z");
+            var t = w.Numbers(old ? "t3" : "t"); double z = w.Number("z");
             int n = t.Length / per;
             o.Corners = new float[n * 5]; o.Triangles = new int[n];
             for (int k = 0; k < n; k++)

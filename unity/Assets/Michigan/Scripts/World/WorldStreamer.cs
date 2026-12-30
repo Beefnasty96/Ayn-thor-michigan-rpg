@@ -22,7 +22,7 @@ namespace Michigan
     {
         public const float Own = 3200f;                    // farther away the land will be another system's
 
-        [SerializeField] Material ground, groundFar, road;
+        [SerializeField] Material ground, groundFar, road, water, waterFar;
         [SerializeField] Transform target;
 
         public float Near = 1000f;                         // tiles that begin closer than this have full detail and are solid
@@ -70,7 +70,7 @@ namespace Michigan
         Vector3 lastGood; bool lastGoodKnown;
 
         /// For the set-up script, which builds the scene.
-        public void Set(Material near, Material far, Material roads, Transform t) { ground = near; groundFar = far; road = roads; target = t; }
+        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Transform t) { ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
 
         public void Open(MapFiles files, MapCatalog catalog)
         {
@@ -153,6 +153,26 @@ namespace Michigan
             foreach (var (work, a) in all) { a.Steps = Attach(work, h => a.Bake = h); while (a.Steps.MoveNext() && !a.Steps.Current) { } }
             JobHandle.ScheduleBatchedJobs();
             foreach (var (work, a) in all) { a.Bake.Complete(); while (a.Steps.MoveNext()) { } work.Dispose(); }
+        }
+
+        /// Draws a tiny triangle in each way things of the map are drawn, for the first few frames. The graphics driver prepares a way
+        /// of drawing when it is first used, which can take a third of a second: better now than when the first lake comes in sight.
+        public System.Collections.IEnumerator WarmUp(Transform eyes)
+        {
+            var parts = new MeshParts();
+            for (int k = 0; k < 3; k++) parts.Add(new Vector3(k == 1 ? 0.001f : 0, 0, TileData.Size - (k == 2 ? 0.001f : 0)), Vector3.up, Color.gray, Vector2.zero, Vector2.zero);
+            parts.Triangle(0, 1, 2, Vector3.up);
+            var made = new List<UnityEngine.Object>();
+            foreach (var (look, material) in new[] { (TilePart.Look.Road, road), (TilePart.Look.Water, water), (TilePart.Look.Water, waterFar), (TilePart.Look.Grass, ground), (TilePart.Look.Grass, groundFar) })
+            {
+                using var part = TilePart.Of(parts, "Warm up", 0, look);
+                var o = new GameObject("Warm up"); var mesh = part.Make();
+                o.transform.SetParent(eyes, false); o.transform.localPosition = new Vector3(0, -0.2f, 1);
+                o.AddComponent<MeshFilter>().sharedMesh = mesh; o.AddComponent<MeshRenderer>().sharedMaterial = material;
+                made.Add(mesh); made.Add(o);
+            }
+            for (int k = 0; k < 5; k++) yield return null;
+            foreach (var o in made) Destroy(o);
         }
 
         sealed class Attaching { public IEnumerator<bool> Steps; public JobHandle Bake; }
@@ -437,7 +457,7 @@ namespace Michigan
                 var mesh = p.Make();
                 o.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = o.AddComponent<MeshRenderer>();
-                r.sharedMaterial = p.Grass ? t.Material : road;
+                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : road;
                 r.shadowCastingMode = p.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen };

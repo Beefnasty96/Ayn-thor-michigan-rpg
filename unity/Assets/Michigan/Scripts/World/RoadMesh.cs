@@ -30,7 +30,7 @@ namespace Michigan
 
         public static MeshParts Draw(TileMap map, GroundDrape ground, StreetEdges edges)
         {
-            var o = new MeshParts();
+            var o = MeshParts.New();
             foreach (var r in map.Roads)
             {
                 if (r.IsWater || r.Bridge || r.Points.Length < 2) continue;
@@ -192,7 +192,7 @@ namespace Michigan
 
         /// Curb stones and gutters, sidewalks with the parking bays and their lines (both for the road shader), and raised grass (for
         /// the terrain shader), each cut into 4 x 4 pieces.
-        public sealed class Drawn { public readonly MeshParts[] Curbs = New(), Walks = New(), Verges = New(); static MeshParts[] New() { var o = new MeshParts[MeshParts.Per * MeshParts.Per]; for (int k = 0; k < o.Length; k++) o[k] = new MeshParts(); return o; } }
+        public sealed class Drawn { public readonly MeshParts[] Curbs = New(), Walks = New(), Verges = New(); static MeshParts[] New() { var o = new MeshParts[MeshParts.Per * MeshParts.Per]; for (int k = 0; k < o.Length; k++) o[k] = MeshParts.New(); return o; } }
 
         struct Band { public double A0, A1, B0, B1; public bool Paved; }
 

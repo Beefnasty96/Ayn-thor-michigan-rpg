@@ -154,6 +154,9 @@ func _init() -> void:
 		_put(_sums(drawn.walks))
 		_put(_sums(drawn.verges))
 		_put(_sums([near.get("mesh")]))
+		var wet: Array = t.vec.get("water", [])
+		_put(_sums([MapTileBuilder._water_mesh(t, wet, t.vec.get("roads", []), MapTileBuilder.LOD_NEAR, normals)]))
+		_put(_sums([MapTileBuilder._water_mesh(t, wet, t.vec.get("roads", []), MapTileBuilder.LOD_NEAR + 1, normals)]))
 		_put(_sums([BridgeBuilder.build(t, false).get("mesh")]))
 		var solid := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 		if near.has("shape"):

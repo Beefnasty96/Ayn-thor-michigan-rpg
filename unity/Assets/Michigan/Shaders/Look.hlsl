@@ -23,8 +23,11 @@ float3 Filmic(float3 c)
 
 float3 Ambient(float3 n) { return _ShadeColor.rgb + _SkyLight.rgb * (0.5 + 0.5 * n.y); }
 
-// Burley's diffuse light for something quite rough, as Godot does it.
-float3 Sun(float3 n, float3 toEye, float3 toSun, float3 color, float shadow)
+// The little of the sky that even dull ground mirrors, as Godot does it for a roughness of 1: the sky above, blurred, times 0.016.
+float3 Sheen(float3 n) { return float3(0.0019, 0.0044, 0.0097) * (0.5 + 0.5 * n.y); }
+
+// Burley's diffuse light, as Godot does it. rough: from 0 to 1.
+float3 Sun(float3 n, float3 toEye, float3 toSun, float3 color, float shadow, float rough)
 {
     float nl = dot(n, toSun);
     if (nl <= 0) return 0;
@@ -32,7 +35,7 @@ float3 Sun(float3 n, float3 toEye, float3 toSun, float3 color, float shadow)
     float3 h = toEye + toSun;
     h *= rsqrt(max(dot(h, h), 0.0004));
     float lh = saturate(dot(toSun, h));
-    float edge = 2 * lh * lh - 0.5, a = 1 - nl, b = 1 - min(nv, 1);
+    float edge = 2 * lh * lh * rough - 0.5, a = 1 - nl, b = 1 - min(nv, 1);
     float a2 = a * a, b2 = b * b;
     return (1 + edge * a2 * a2 * a) * (1 + edge * b2 * b2 * b) * nl * shadow * color;
 }

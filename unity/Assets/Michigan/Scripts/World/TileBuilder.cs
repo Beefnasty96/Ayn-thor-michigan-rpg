@@ -26,7 +26,13 @@ namespace Michigan
         public double Milliseconds, RideMilliseconds;   // how long a worker took for all of it, and for Ride alone
         public Exception Error;
 
-        public void Add(TilePart p) { if (p != null) Parts.Add(p); }
+        /// Takes the parts: they must not be used after this.
+        public void Add(MeshParts parts, string name, float seen, TilePart.Look look = TilePart.Look.Road, bool shadow = false)
+        {
+            var p = TilePart.Of(parts, name, seen, look, shadow);
+            if (p != null) Parts.Add(p);
+            parts.Done();
+        }
 
         public void Dispose()
         {
@@ -74,8 +80,9 @@ namespace Michigan
                 double before = clock.Elapsed.TotalMilliseconds;
                 if (full) Roads(w, map, around, streets);
                 var bridges = BridgeMesh.Draw(w.Data, map, full);
-                w.Add(TilePart.Of(bridges.Mesh, "Bridges", 0, false, true));
+                w.Add(bridges.Mesh, "Bridges", 0, TilePart.Look.Road, true);
                 w.Solid2 = bridges.Solid;
+                w.Add(WaterMesh.Draw(w.Data, map, full), "Water", 0, TilePart.Look.Water);
                 w.RideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 w.Layers = GroundPaint.Picture(w.Data.Layers, w.Data.M);
                 Terrain(w, full || w.Data.OpenWater ? 1 : CoarseStep);
@@ -95,11 +102,13 @@ namespace Michigan
             w.Ride = RideSurface.Build(map, edges);
             if (t.OpenWater) return;
             var ground = new GroundDrape(t);
-            foreach (var p in RoadMesh.Draw(map, ground, edges).Pieces()) w.Add(TilePart.Of(p, "Roads", 0));
+            var roads = RoadMesh.Draw(map, ground, edges);
+            foreach (var p in roads.Pieces()) w.Add(p, "Roads", 0);
+            roads.Done();
             var drawn = edges.Draw(ground);
-            foreach (var p in drawn.Curbs) w.Add(TilePart.Of(p, "Curbs", CurbView));
-            foreach (var p in drawn.Walks) w.Add(TilePart.Of(p, "Walks", WalkView));
-            foreach (var p in drawn.Verges) w.Add(TilePart.Of(p, "Verges", CurbView, true));
+            foreach (var p in drawn.Curbs) w.Add(p, "Curbs", CurbView);
+            foreach (var p in drawn.Walks) w.Add(p, "Walks", WalkView);
+            foreach (var p in drawn.Verges) w.Add(p, "Verges", CurbView, TilePart.Look.Grass);
             edges.Paint(t);
         }
 

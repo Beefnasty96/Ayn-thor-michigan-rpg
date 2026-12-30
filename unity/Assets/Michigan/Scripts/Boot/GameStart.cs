@@ -54,6 +54,7 @@ namespace Michigan
             world.LoadNow(at, 1);
             float ground = world.HeightAt(at);
             player.Place(world.ToScene(at, (float.IsNaN(ground) ? 200 : ground) + 0.5f));
+            StartCoroutine(world.WarmUp(player.Eyes.transform));
             Ready = true;
             Debug.Log(FormattableString.Invariant($"MAP start at {at}, ground {ground:0.00} m, {world.Loaded} tiles in {clock.ElapsedMilliseconds} ms"));
         }
@@ -103,6 +104,7 @@ namespace Michigan
                     yield return null;
                     var p = player.transform.position; var w = world.ToWorld(p);
                     gone = WorldPoint.Distance(from, w);
+                    if (world.LogSlow && Time.unscaledDeltaTime > 0.025f) Debug.Log(FormattableString.Invariant($"SLOW frame of {Time.unscaledDeltaTime * 1000:0} ms after {gone:0} m of {name}: {readout.LastText.Split('\n')[1]}"));
                     float g = world.HeightAt(w);
                     if (float.IsNaN(g)) { holes++; continue; }
                     if (!world.HasSurface(w)) soft++;
