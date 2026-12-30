@@ -17,6 +17,7 @@ const STRONG := {"zombie_big": 1.7}
 const APART := 0.55                  ## meters between two of them
 const SPEND := 1900                  ## microseconds of a FRAME for all of them, however many physics steps it has (below 60 frames
 									## per second there are several: with so much for each step they would make a slow frame slower) ...
+const SPEND_NATIVE := 1770            ## ... or this where C++ finds the ground under their steps (Native.on): they step as often in it
 const SPEND_PATHS := 650             ## ... and for finding ways ...
 const SPEND_PATHS_NATIVE := 380      ## ... where C++ does that (Native.on): it gets as far in this time
 const CLOSE := 14.0                  ## these step the most often
@@ -118,7 +119,7 @@ func _physics_process(delta: float) -> void:
 	if _groans <= 0.0:
 		_moan()
 	# (From the beginning of this step: sorting them and finding ways come out of the same time, or every fifth frame is longer.)
-	var spend := int(SPEND * ease)
+	var spend := int((SPEND_NATIVE if Native.on else SPEND) * ease)
 	var until := maxi(began + spend + spend_paths, Time.get_ticks_usec() + spend / 2)
 	for _i in _close.size():
 		_next_close = (_next_close + 1) % _close.size()

@@ -680,6 +680,67 @@ func _twin(args: Dictionary) -> void:
 		same = [0, 0]
 	print("ZOMBIES twin: spreading the floods took the script %.1f ms and C++ %.1f ms: %.1f times faster" % [took[0] * 0.001, took[1] * 0.001, float(took[0]) / maxf(took[1], 1.0)])
 	_say("C++ is the faster one", took[1] < took[0])
+	_ground_twin()
+
+
+## The ground under wheels and feet (RideSurface.sample): the script and C++ at the same places, many of them on and beside
+## roads, curbs, parking bays and bridges.
+func _ground_twin() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var native: Object = ClassDB.instantiate(&"NativeSurface")
+	var asked := 0
+	var differ := 0
+	var on_road := 0
+	var raised := 0
+	var decks := 0
+	var tiles := 0
+	var took := [0, 0]
+	var first := ""
+	for k: Vector2i in world._loaded:
+		var ride: Dictionary = world._loaded[k].ride
+		var t: Dictionary = world._loaded[k].data
+		if ride.is_empty() or t.has("holes"):
+			continue
+		tiles += 1
+		var seg: PackedFloat32Array = ride.seg
+		var edge: PackedFloat32Array = ride.edges.seg
+		var places := PackedVector3Array()
+		for i in 6000:
+			var p := Vector2(rng.randf() * WorldStreamer.TILE, rng.randf() * WorldStreamer.TILE)
+			if i % 3 == 1 and seg.size() > 0:                # on and beside a road or a bridge
+				var o := (rng.randi() % (seg.size() / RideSurface.STRIDE)) * RideSurface.STRIDE
+				p = Vector2(seg[o], seg[o + 1]).lerp(Vector2(seg[o + 2], seg[o + 3]), rng.randf_range(-0.1, 1.1)) + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * (seg[o + 6] + 2.5)
+			elif i % 3 == 2 and edge.size() > 0:             # at a curb
+				var o := (rng.randi() % (edge.size() / StreetEdges.STRIDE)) * StreetEdges.STRIDE
+				p = Vector2(edge[o], edge[o + 1]).lerp(Vector2(edge[o + 2], edge[o + 3]), rng.randf_range(-0.1, 1.1)) + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 2.5
+			var z := INF if i % 4 == 0 else MapTileBuilder.raw_height_at(t, p.x, p.y) + rng.randf_range(-3.0, 8.0)
+			places.append(Vector3(p.x, p.y, z))
+		var began := Time.get_ticks_usec()
+		var by_script := places.size()
+		var got := []
+		for p in places:
+			got.append(RideSurface.sample_script(t, ride, p.x, p.y, p.z))
+		took[0] += Time.get_ticks_usec() - began
+		began = Time.get_ticks_usec()
+		var got_native := []
+		for p in places:
+			got_native.append(native.sample(t, ride, p.x, p.y, p.z))
+		took[1] += Time.get_ticks_usec() - began
+		for i in by_script:
+			asked += 1
+			var a: Array = got[i]
+			var b: Array = got_native[i]
+			on_road += int(a[2])
+			raised += int(a[0] > MapTileBuilder.raw_height_at(t, places[i].x, places[i].y) + 0.05)
+			decks += int(a[1] == Vector3.UP and a[0] > MapTileBuilder.raw_height_at(t, places[i].x, places[i].y) + 0.5)
+			if not (a[0] == b[0] and a[1] == b[1] and a[2] == b[2] and typeof(a[0]) == typeof(b[0])):
+				differ += 1
+				if first == "":
+					first = "tile %s at %s: script %s, C++ %s" % [k, places[i], a, b]
+	_say("the ground at %d places in %d map tiles (%d on a road, %d raised, %d on a bridge): %d differ %s" % [asked, tiles, on_road, raised, decks, differ, first], differ == 0 and tiles > 0 and on_road > 500 and raised > 500)
+	print("ZOMBIES twin: the ground took the script %.2f and C++ %.2f microseconds a place: %.1f times faster" % [float(took[0]) / asked, float(took[1]) / asked, float(took[0]) / maxf(took[1], 1.0)])
+	_say("C++ is the faster one there too", took[1] < took[0])
 
 
 ## What hundreds of them cost the processor.
