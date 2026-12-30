@@ -1,21 +1,32 @@
 using System;
 using System.Collections;
+using System.Diagnostics;
+using System.Globalization;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 namespace Michigan
 {
-    /// First thing in the scene: sets the frame rate and catches the mouse on a PC.
-    /// "-autotest start" on the command line checks that the built game starts, prints the result and ends it;
-    /// "-shot file.png" with it saves a picture, too.
+    /// First thing in the scene: opens the map, builds the ground at the start place and puts the player on it.
+    ///
+    /// On the command line, or on Android as  am start -n <the game> -e args "-at -85.62,44.76":
+    ///   -at LON,LAT        starts there
+    ///   -look YAW,PITCH    looks that way: degrees from north to the east, and up
+    ///   -numbers           writes the readout into the log every five seconds
+    ///   -autotest walk     sprints 500 m to the east, then flies 3 km, and checks the ground all the way
+    ///   -shot FILE         with a check: saves a picture at its end
     public sealed class GameStart : MonoBehaviour
     {
         public const int FrameRate = 60;
 
         [SerializeField] FirstPersonPlayer player;
         [SerializeField] PerformanceReadout readout;
+        [SerializeField] WorldStreamer world;
+
+        public bool Ready { get; private set; }
 
         /// For the set-up script, which builds the scene.
-        public void Set(FirstPersonPlayer p, PerformanceReadout r) { player = p; readout = r; }
+        public void Set(FirstPersonPlayer p, PerformanceReadout r, WorldStreamer w) { player = p; readout = r; world = w; }
 
         void Awake()
         {
@@ -23,38 +34,85 @@ namespace Michigan
             Application.targetFrameRate = FrameRate;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             if (Application.isMobilePlatform) Screen.SetResolution(1920, 1080, true);
+            Look.Apply(world.See);
+
+            var clock = Stopwatch.StartNew();
+            var files = MapFiles.Open();
+            string test = Arguments.Get("-autotest");
+            // Tests run without a network and must not depend on what was downloaded before.
+            bool alone = Application.isBatchMode || test != null;
+            string folder = alone ? System.IO.Path.Combine(Application.temporaryCachePath, "test-map") : Application.persistentDataPath;
+            var catalog = new MapCatalog(files, folder, !alone);
+            world.Open(files, catalog);
+            var at = catalog.Spawn;
+            if (Arguments.Pair("-at", out float lon, out float lat)) at = catalog.FromLonLat(lon, lat);
+            if (Arguments.Pair("-look", out float yaw, out float pitch)) player.SetLook(yaw, pitch);
+            world.SetOriginNear(at);
+            world.LoadNow(at, 1);
+            float ground = world.HeightAt(at);
+            player.Place(world.ToScene(at, (float.IsNaN(ground) ? 200 : ground) + 0.5f));
+            Ready = true;
+            Debug.Log(FormattableString.Invariant($"MAP start at {at}, ground {ground:0.00} m, {world.Loaded} tiles in {clock.ElapsedMilliseconds} ms"));
         }
 
         void Start()
         {
-            string test = Argument("-autotest");
-            if (test == "start") StartCoroutine(TestStart());
+            readout.AddLine(() => $"tiles {world.Loaded}   coming {world.Pending}   longest step {N(world.LongestStep)} ms ({world.LongestName})");
+            readout.AddLine(() => world.Catalog.Progress);
+            if (Arguments.Has("-numbers")) { readout.Show(PerformanceReadout.Size.Full); StartCoroutine(Numbers()); }
+            if (Arguments.Get("-autotest") == "walk") StartCoroutine(TestWalk());
             else if (!Application.isMobilePlatform && !Application.isBatchMode && !Application.isEditor) Cursor.lockState = CursorLockMode.Locked;
         }
 
-        IEnumerator TestStart()
+        static string N(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+
+        IEnumerator Numbers()
         {
-            readout.Show(PerformanceReadout.Size.Full);
-            Vector3 from = player.transform.position;
-            yield return new WaitForSecondsRealtime(3f);
-            int bad = 0;
-            void Check(bool ok, string what) { if (!ok) bad++; Debug.Log("AUTOTEST start " + (ok ? "ok: " : "FAILED: ") + what); }
-            Vector3 at = player.transform.position;
-            Check(player.OnGround, "the player stands on the ground");
-            Check(Mathf.Abs(at.y) < 0.15f, "the feet are at ground height: " + at.y.ToString("0.000"));
-            Check(new Vector2(at.x - from.x, at.z - from.z).magnitude < 0.05f, "nobody moves without a key");
-            Check(readout.LastText.Contains("fps"), "the readout writes: " + readout.LastText.Replace("\n", " | "));
-            string shot = Argument("-shot");
-            if (shot != null) { ScreenCapture.CaptureScreenshot(shot); yield return new WaitForSecondsRealtime(1f); }
-            Debug.Log("AUTOTEST start: " + (bad == 0 ? "all ok" : bad + " FAILED"));
-            Application.Quit(bad == 0 ? 0 : 1);
+            while (true)
+            {
+                yield return new WaitForSecondsRealtime(5f);
+                Debug.Log("READOUT " + readout.LastText.Replace("\n", " | "));
+            }
         }
 
-        static string Argument(string name)
+        IEnumerator TestWalk()
         {
-            var a = Environment.GetCommandLineArgs();
-            int i = Array.IndexOf(a, name);
-            return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+            readout.Show(PerformanceReadout.Size.Full);
+            int bad = 0;
+            void Check(bool ok, string what) { if (!ok) bad++; Debug.Log("AUTOTEST walk " + (ok ? "ok: " : "FAILED: ") + what); }
+            yield return new WaitForSecondsRealtime(4f);
+            Check(player.OnGround, "the player stands on the ground");
+            string shot = Arguments.Get("-shot");
+            if (shot != null) { ScreenCapture.CaptureScreenshot(shot); yield return new WaitForSecondsRealtime(1f); }
+
+            foreach (var (name, fly, metres) in new[] { ("sprint of 500 m", false, 500.0), ("flight of 3 km", true, 3000.0) })
+            {
+                var from = world.ToWorld(player.transform.position);
+                player.SetFlying(fly);
+                if (fly) player.Place(player.transform.position + Vector3.up * 60);
+                player.SetLook(90, 0);
+                player.AutoSprint = !fly; player.AutoMove = Vector2.up;
+                readout.StartOver(); world.ResetLongest();
+                double off = 0, gone = 0; int holes = 0, soft = 0; float end = Time.realtimeSinceStartup + 120;
+                while (gone < metres && Time.realtimeSinceStartup < end)
+                {
+                    yield return null;
+                    var p = player.transform.position; var w = world.ToWorld(p);
+                    gone = WorldPoint.Distance(from, w);
+                    float g = world.HeightAt(w);
+                    if (float.IsNaN(g)) { holes++; continue; }
+                    if (!world.HasSurface(w)) soft++;
+                    if (!fly) off = Math.Max(off, Math.Abs(p.y - g));
+                }
+                player.AutoMove = Vector2.zero; player.AutoSprint = false;
+                Check(gone >= metres, FormattableString.Invariant($"{name}: went {gone:0} m, {world.Shifts} origin shifts"));
+                Check(holes == 0 && soft == 0, $"{name}: {holes} frames without ground, {soft} without solid ground");
+                if (!fly) Check(off < 0.3, FormattableString.Invariant($"{name}: feet at most {off:0.000} m off the ground"));
+                Debug.Log("READOUT " + name + ": " + readout.Summary() + FormattableString.Invariant($", longest map step {world.LongestStep:0.00} ms ({world.LongestName})"));
+                yield return new WaitForSecondsRealtime(1f);
+            }
+            Debug.Log("AUTOTEST walk: " + (bad == 0 ? "all ok" : bad + " FAILED"));
+            Application.Quit(bad == 0 ? 0 : 1);
         }
     }
 }

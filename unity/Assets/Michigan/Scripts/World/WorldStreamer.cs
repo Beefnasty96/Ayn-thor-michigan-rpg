@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Unity.Collections;
+using Unity.Jobs;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Debug = UnityEngine.Debug;
+
+namespace Michigan
+{
+    /// Loads the 1 km tiles of the map round a target and keeps the scene's origin near it, so that places stay small
+    /// numbers although Michigan is 900 km across (world_streamer.gd).
+    ///
+    /// A world point (x, y) at height z is at (x - Origin.X, z, y - Origin.Y) in the scene: x east, y up, z north.
+    ///
+    /// Reading, building and baking the solid ground happen on worker threads. What is left for the main thread is done
+    /// in small steps, a few milliseconds a frame at most.
+    public sealed class WorldStreamer : MonoBehaviour
+    {
+        public const float Own = 3200f;                    // farther away the land will be another system's
+
+        [SerializeField] Material ground, groundFar;
+        [SerializeField] Transform target;
+
+        public float Near = 1000f;                         // tiles that begin closer than this have full detail and are solid
+        public float See = 3200f;                          // how far there is land
+        public int MaxJobs = 3;                            // tiles being built at the same time
+        public float RecenterDistance = 1500f;
+        const double Budget = 2.0;                         // milliseconds of a frame for putting tiles in
+
+        /// The scene was moved by this much. Whoever remembers places in the scene has to subtract it.
+        public event Action<Vector3> OriginShifted;
+
+        public MapCatalog Catalog { get; private set; }
+        public WorldPoint Origin { get; private set; }
+        public int Loaded => tiles.Count;
+        public int Pending => pending.Count;
+        public double LongestStep { get; private set; }    // milliseconds, the longest single step on the main thread ...
+        public string LongestName { get; private set; } = ""; // ... and which it was
+        public int Shifts { get; private set; }
+
+        sealed class Tile
+        {
+            public TileData Data; public bool Full;
+            public GameObject Object; public Mesh Mesh, Solid; public Material Material; public Texture2D Layers;
+        }
+
+        static readonly Section Cost = Sections.Get("Map");
+        readonly Dictionary<Vector2Int, Tile> tiles = new Dictionary<Vector2Int, Tile>();
+        readonly Dictionary<Vector2Int, bool> pending = new Dictionary<Vector2Int, bool>();   // -> in full detail?
+        readonly ConcurrentQueue<TileWork> finished = new ConcurrentQueue<TileWork>();
+        readonly Queue<Tile> leaving = new Queue<Tile>();
+        readonly List<Task> tasks = new List<Task>();
+        LakeBeds beds; FarmData farms;
+        IEnumerator<bool> attaching;                       // a tile that is being made into objects; true: it waits for a worker
+        TileWork attachingWork; JobHandle attachingBake;
+        float slack = 1000f, speed, planIn; WorldPoint was; bool wasKnown, closed;
+        Vector3 lastGood; bool lastGoodKnown;
+
+        /// For the set-up script, which builds the scene.
+        public void Set(Material near, Material far, Transform t) { ground = near; groundFar = far; target = t; }
+
+        public void Open(MapFiles files, MapCatalog catalog)
+        {
+            Catalog = catalog;
+            beds = new LakeBeds(files); farms = new FarmData(files);
+            slack = Mathf.Clamp(See * 0.35f, 200f, 1000f);
+        }
+
+        // ------------------------------------------------------------ places
+
+        public void SetOriginNear(WorldPoint w) => Origin = new WorldPoint(Math.Floor(w.X / 1000) * 1000, Math.Floor(w.Y / 1000) * 1000);
+        public Vector3 ToScene(WorldPoint w, float height) => new Vector3((float)(w.X - Origin.X), height, (float)(w.Y - Origin.Y));
+        public WorldPoint ToWorld(Vector3 p) => new WorldPoint(Origin.X + p.x, Origin.Y + p.z);
+
+        /// How far a world point is outside of a tile to the east or west and to the north or south; 0 inside.
+        static Vector2 Outside(Vector2Int k, WorldPoint w) => new Vector2(
+            (float)Math.Max(Math.Max(k.x * 1000.0 - w.X, w.X - (k.x + 1) * 1000.0), 0),
+            (float)Math.Max(Math.Max(k.y * 1000.0 - w.Y, w.Y - (k.y + 1) * 1000.0), 0));
+
+        float OwnReach => Mathf.Min(See, Own);
+
+        /// Height of the ground, or NaN where no tile is loaded.
+        public float HeightAt(WorldPoint w)
+        {
+            var k = w.Tile;
+            return tiles.TryGetValue(k, out var t) ? t.Data.HeightAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y) : float.NaN;
+        }
+
+        /// Is the ground here loaded in full detail, and so solid?
+        public bool HasSurface(WorldPoint w) => tiles.TryGetValue(w.Tile, out var t) && t.Full;
+
+        /// null: nothing. Whoever is fast needs solid ground farther ahead.
+        bool? DetailFor(Vector2Int k, WorldPoint w)
+        {
+            var o = Outside(k, w);
+            float far = Mathf.Max(o.x, o.y), reach = Mathf.Min(Mathf.Max(Near, Mathf.Min(speed * 12f, 1000f)), OwnReach);
+            if (o != Vector2.zero && o.magnitude >= OwnReach && far >= reach) return null;
+            if (o == Vector2.zero || far < reach) return true;
+            // Once it is there in full it stays a little longer, or it would come and go with every step.
+            return tiles.TryGetValue(k, out var t) && t.Full && far < reach + 100f;
+        }
+
+        // ------------------------------------------------------------ every frame
+
+        /// Builds the tiles round a point now, on all processor cores, and waits for them: for the start of the game.
+        public void LoadNow(WorldPoint w, int radius)
+        {
+            var c = w.Tile; int side = radius * 2 + 1;
+            var works = new TileWork[side * side];
+            Parallel.For(0, works.Length, i =>
+            {
+                var k = c + new Vector2Int(i % side - radius, i / side - radius);
+                var o = Outside(k, w);
+                works[i] = TileBuilder.Make(Catalog, beds, farms, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
+            });
+            // First all of the main thread's part up to the baking, so that the workers bake all tiles at once.
+            var all = new List<(TileWork work, Attaching steps)>();
+            foreach (var work in works)
+            {
+                if (work.Error != null) Debug.LogException(work.Error);
+                if (work.Data != null) all.Add((work, new Attaching())); else work.Dispose();
+            }
+            foreach (var (work, a) in all) { a.Steps = Attach(work, h => a.Bake = h); while (a.Steps.MoveNext() && !a.Steps.Current) { } }
+            JobHandle.ScheduleBatchedJobs();
+            foreach (var (work, a) in all) { a.Bake.Complete(); while (a.Steps.MoveNext()) { } work.Dispose(); }
+        }
+
+        sealed class Attaching { public IEnumerator<bool> Steps; public JobHandle Bake; }
+
+        void Update()
+        {
+            if (Catalog == null || !target) return;
+            using (Cost.Measure())
+            {
+                Catalog.Update();
+                Recenter();
+                var w = ToWorld(target.position);
+                float dt = Mathf.Max(Time.deltaTime, 0.001f), fast = wasKnown ? (float)WorldPoint.Distance(w, was) / dt : 0;
+                was = w; wasKnown = true;
+                if (fast < 200f) speed = Mathf.Lerp(speed, fast, Mathf.Min(dt * (fast > speed ? 2f : 0.05f), 1)); // otherwise somebody was put elsewhere
+                PutIn(HasSurface(w));
+                planIn -= dt;
+                if (planIn <= 0 || fast >= 200f) { planIn = 0.25f; long t = Stopwatch.GetTimestamp(); Plan(w); Note("which tiles are needed", t); }
+            }
+        }
+
+        /// The player on foot asks this after every move: keeps them in Michigan and on top of its ground.
+        /// `up`, their speed upward, is never below 0 where the ground isn't there yet: hover instead of falling.
+        public Vector3 Safe(Vector3 p, ref float up)
+        {
+            if (Catalog == null) return p;
+            var w = ToWorld(p);
+            if (Catalog.Status(w.Tile) == MapCatalog.State.None)
+            {
+                if (lastGoodKnown) { p.x = lastGood.x; p.z = lastGood.z; w = ToWorld(p); }
+            }
+            else { lastGood = p; lastGoodKnown = true; }
+            float g = HeightAt(w);
+            if (float.IsNaN(g)) up = Mathf.Max(up, 0);
+            else if (p.y < g - 1f) { p.y = g + 0.5f; up = 0; }
+            return p;
+        }
+
+        void Note(string name, long since)
+        {
+            double ms = (Stopwatch.GetTimestamp() - since) * 1000.0 / Stopwatch.Frequency;
+            if (ms > LongestStep) { LongestStep = ms; LongestName = name; }
+        }
+
+        /// Forget the longest step so far.
+        public void ResetLongest() { LongestStep = 0; LongestName = ""; }
+
+        void Recenter()
+        {
+            var p = target.position;
+            if (Mathf.Abs(p.x) < RecenterDistance && Mathf.Abs(p.z) < RecenterDistance) return;
+            long since = Stopwatch.GetTimestamp();
+            var shift = new Vector3(Mathf.Round(p.x / 1000f) * 1000f, 0, Mathf.Round(p.z / 1000f) * 1000f);
+            Origin = new WorldPoint(Origin.X + shift.x, Origin.Y + shift.z);
+            foreach (Transform t in transform) t.position -= shift;
+            target.position -= shift;                      // the player moves with the world and stays at the same real place
+            lastGood -= shift;
+            Physics.SyncTransforms();
+            Shifts++;
+            OriginShifted?.Invoke(shift);
+            Note("moving the origin", since);
+        }
+
+        void Plan(WorldPoint w)
+        {
+            tasks.RemoveAll(t => t.IsCompleted);
+            var c = w.Tile; int n = Mathf.CeilToInt(OwnReach / 1000f);
+            var wanted = new List<(int ring, Vector2Int k, bool full)>();
+            var packs = new List<Vector2Int>();
+            for (int dj = -n; dj <= n; dj++)
+            for (int di = -n; di <= n; di++)
+            {
+                var k = c + new Vector2Int(di, dj);
+                if (!(DetailFor(k, w) is bool full)) continue;
+                var s = Catalog.Status(k);
+                if (s == MapCatalog.State.NeedPack) { var r = MapCatalog.RegionOf(k); if (!packs.Contains(r)) packs.Add(r); }
+                else if (s != MapCatalog.State.None) wanted.Add((Math.Max(Math.Abs(di), Math.Abs(dj)), k, full));
+            }
+            // Map packs for the land round the player, the one they are in first.
+            var here = MapCatalog.RegionOf(c);
+            packs.Sort((a, b) => (a - here).sqrMagnitude.CompareTo((b - here).sqrMagnitude));
+            foreach (var r in packs) Catalog.Request(r);
+
+            wanted.Sort((a, b) => a.ring.CompareTo(b.ring));
+            foreach (var (_, k, full) in wanted)
+            {
+                if (pending.Count >= MaxJobs) break;
+                if (pending.ContainsKey(k) || tiles.TryGetValue(k, out var t) && t.Full == full) continue;
+                pending[k] = full;
+                var key = k; bool f = full;
+                tasks.Add(Task.Run(() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, key, f))));
+            }
+            List<Vector2Int> gone = null;
+            foreach (var k in tiles.Keys)
+                if (Outside(k, w).magnitude > OwnReach + slack) (gone ??= new List<Vector2Int>()).Add(k);
+            if (gone != null) foreach (var k in gone) { Leave(tiles[k]); tiles.Remove(k); }
+        }
+
+        /// Makes finished tiles into objects, a step at a time. Without ground under the player it can't be soon enough.
+        void PutIn(bool calm)
+        {
+            long start = Stopwatch.GetTimestamp();
+            bool Early() => !calm || (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency < Budget;
+            do
+            {
+                if (attaching == null)
+                {
+                    if (!finished.TryDequeue(out attachingWork)) break;
+                    if (attachingWork.Error != null) Debug.LogException(attachingWork.Error);
+                    if (attachingWork.Data == null) { pending.Remove(attachingWork.Key); attachingWork.Dispose(); attachingWork = null; continue; }
+                    attaching = Attach(attachingWork, h => attachingBake = h);
+                }
+                bool more = attaching.MoveNext();
+                if (more && attaching.Current) return;     // the worker isn't done yet: look again in the next frame
+                if (more) continue;
+                pending.Remove(attachingWork.Key);
+                attachingWork.Dispose(); attachingWork = null; attaching = null;
+                planIn = 0;                                // a place for the next one
+            }
+            while (Early());
+            if (leaving.Count > 0 && Early()) { long t = Stopwatch.GetTimestamp(); TakeApart(leaving.Dequeue()); Note("an old tile taken apart", t); }
+        }
+
+        struct Bake : IJob
+        {
+            public EntityId Mesh;
+            public void Execute() => Physics.BakeMesh(Mesh, false);
+        }
+
+        const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+
+        IEnumerator<bool> Attach(TileWork w, Action<JobHandle> baking)
+        {
+            string name = $"Tile {w.Key.x}_{w.Key.y}";
+            var t = new Tile { Data = w.Data, Full = w.Full };
+            var bake = default(JobHandle);
+            if (w.Full)
+            {
+                // The solid ground first, as that takes a worker some time.
+                long since = Stopwatch.GetTimestamp();
+                t.Solid = new Mesh { name = name + " solid" };
+                t.Solid.SetVertexBufferParams(w.Solid.Length, new VertexAttributeDescriptor(VertexAttribute.Position));
+                t.Solid.SetVertexBufferData(w.Solid, 0, 0, w.Solid.Length, 0, Trust);
+                t.Solid.SetIndexBufferParams(w.SolidTriangles, IndexFormat.UInt16);
+                t.Solid.SetIndexBufferData(w.Triangles, 0, 0, w.SolidTriangles, Trust);
+                t.Solid.subMeshCount = 1;
+                t.Solid.SetSubMesh(0, new SubMeshDescriptor(0, w.SolidTriangles) { vertexCount = w.Solid.Length, bounds = w.Bounds }, Trust);
+                t.Solid.bounds = w.Bounds;
+                bake = new Bake { Mesh = t.Solid.GetEntityId() }.Schedule();
+                JobHandle.ScheduleBatchedJobs();
+                baking(bake);
+                Note("mesh to stand on", since);
+                yield return false;
+            }
+            {
+                long since = Stopwatch.GetTimestamp();
+                t.Mesh = new Mesh { name = name };
+                t.Mesh.SetVertexBufferParams(w.Vertices.Length, TileBuilder.Layout);
+                t.Mesh.SetVertexBufferData(w.Vertices, 0, 0, w.Vertices.Length, 0, Trust);
+                t.Mesh.SetIndexBufferParams(w.Triangles.Length, IndexFormat.UInt16);
+                t.Mesh.SetIndexBufferData(w.Triangles, 0, 0, w.Triangles.Length, Trust);
+                t.Mesh.subMeshCount = 1;
+                t.Mesh.SetSubMesh(0, new SubMeshDescriptor(0, w.Triangles.Length) { vertexCount = w.Vertices.Length, bounds = w.Bounds }, Trust);
+                t.Mesh.bounds = w.Bounds;
+                t.Mesh.UploadMeshData(true);
+                Note("mesh to look at", since);
+            }
+            yield return false;
+            {
+                long since = Stopwatch.GetTimestamp();
+                // Its colours are sRGB numbers, but alpha isn't a colour: the shader does the sums itself.
+                t.Layers = new Texture2D(w.Data.M, w.Data.M, TextureFormat.RGBA32, true, true) { name = name + " ground", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                for (int l = 0; l < w.Layers.Length; l++) t.Layers.SetPixelData(w.Layers[l], l);
+                t.Layers.Apply(false, true);
+                t.Material = new Material(w.Full ? ground : groundFar) { name = name };
+                t.Material.SetTexture("_Layers", t.Layers);
+                t.Material.SetVector("_Rows", w.Data.Rows);
+                Note("ground picture", since);
+            }
+            yield return false;
+            if (w.Full)
+            {
+                while (!bake.IsCompleted) yield return true;
+                bake.Complete();
+            }
+            {
+                long since = Stopwatch.GetTimestamp();
+                t.Object = new GameObject(name) { isStatic = false };
+                t.Object.transform.SetParent(transform, false);
+                t.Object.transform.position = ToScene(new WorldPoint(w.Key.x * 1000.0, w.Key.y * 1000.0), 0);
+                // (The collider first: in the editor it would take over the mesh to look at, which can't be read.)
+                if (w.Full) t.Object.AddComponent<MeshCollider>().sharedMesh = t.Solid;
+                t.Object.AddComponent<MeshFilter>().sharedMesh = t.Mesh;
+                var r = t.Object.AddComponent<MeshRenderer>();
+                r.sharedMaterial = t.Material;
+                r.shadowCastingMode = w.Steep ? ShadowCastingMode.On : ShadowCastingMode.Off;   // otherwise drawn for nothing
+                r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                if (tiles.TryGetValue(w.Key, out var old)) Leave(old);
+                tiles[w.Key] = t;
+                Note("a tile put in", since);
+            }
+        }
+
+        /// Out of sight at once, taken apart in a later frame.
+        void Leave(Tile t)
+        {
+            t.Object.GetComponent<MeshRenderer>().enabled = false;
+            if (t.Full) t.Object.GetComponent<MeshCollider>().enabled = false;
+            leaving.Enqueue(t);
+        }
+
+        static void TakeApart(Tile t)
+        {
+            Destroy(t.Object); Destroy(t.Mesh); Destroy(t.Material); Destroy(t.Layers);
+            if (t.Solid) Destroy(t.Solid);
+        }
+
+        void OnDestroy()
+        {
+            if (closed) return;
+            closed = true;
+            Task.WaitAll(tasks.ToArray());                 // they read files that are closed below
+            attachingBake.Complete();
+            attachingWork?.Dispose();
+            while (finished.TryDequeue(out var w)) w.Dispose();
+            foreach (var t in tiles.Values) TakeApart(t);
+            while (leaving.Count > 0) TakeApart(leaving.Dequeue());
+            Catalog?.Dispose();
+        }
+    }
+}

@@ -2,45 +2,68 @@ using UnityEngine;
 
 namespace Michigan
 {
-    /// The player on foot: walks, sprints, jumps and looks round. The camera is a child at eye height.
+    /// The player on foot, with the numbers of the Godot game (player.gd): walks, sprints, sneaks, jumps, looks round, and
+    /// flies to get about. The camera is a child at eye height.
     [RequireComponent(typeof(CharacterController))]
     public sealed class FirstPersonPlayer : MonoBehaviour
     {
-        public const float EyeHeight = 1.7f;
-        public const float WalkSpeed = 1.4f;       // metres a second
-        public const float SprintSpeed = 4f;
-        const float Jump = 5f, Gravity = 18f;      // as in the Godot game
-        const float StickLook = 2.6f;              // radians a second with the stick all the way
+        public const float EyeHeight = 1.65f, Tall = 1.8f, Radius = 0.35f;
+        public const float WalkSpeed = 4.5f, SprintSpeed = 8f, SneakSpeed = 1.7f;   // metres a second
+        public const float SneakLow = 0.55f;       // how much lower the head is then
+        public const float FlySpeed = 40f, FlyFast = 400f;
+        public const float Jump = 5f, Gravity = 18f;
+        public const float StickLook = 2.6f;       // radians a second with the stick all the way
         const float MouseLook = 0.0025f;           // radians for one step of the mouse
-        const float SteepestLook = 88f;            // degrees up and down
-        const float Grip = 12f;                    // how quickly the speed follows the stick, on the ground ...
-        const float AirGrip = 2f;                  // ... and in the air
+        const float SteepestLook = 1.5f;           // radians up and down
+        const float SteepestWalk = 50f;            // degrees
 
         [SerializeField] Transform eyes;
+        [SerializeField] WorldStreamer world;
 
         static readonly Section Cost = Sections.Get("Player");
         PlayerControls controls;
         CharacterController body;
-        Vector3 flat; float up, yaw, pitch; bool sprinting;
+        float up, yaw, pitch, stoop; bool jumping;
+
+        /// For checks that walk by themselves: used in place of the left stick, unless it is zero.
+        public Vector2 AutoMove; public bool AutoSprint;
 
         public bool OnGround => body.isGrounded;
-        public bool Sprinting => sprinting;
+        public bool Sprinting { get; private set; }
+        public bool Sneaking { get; private set; }
+        public bool Flying { get; private set; }
         public Transform Eyes => eyes;
 
         /// For the set-up script, which builds the scene.
-        public void SetEyes(Transform t) => eyes = t;
+        public void Set(Transform e, WorldStreamer w) { eyes = e; world = w; }
 
-        void Awake() { body = GetComponent<CharacterController>(); controls = new PlayerControls(); yaw = transform.eulerAngles.y; }
+        void Awake() { body = GetComponent<CharacterController>(); controls = new PlayerControls(); yaw = transform.eulerAngles.y * Mathf.Deg2Rad; }
         void OnEnable() => controls.Enable();
         void OnDisable() => controls.Disable();
         void OnDestroy() => controls.Dispose();
+
+        /// Puts the player somewhere else, feet first.
+        public void Place(Vector3 at)
+        {
+            transform.position = at;
+            up = 0; jumping = false;
+            Physics.SyncTransforms();
+        }
+
+        public void SetLook(float yawDegrees, float pitchDegrees) { yaw = yawDegrees * Mathf.Deg2Rad; pitch = -pitchDegrees * Mathf.Deg2Rad; }
+
+        public void SetFlying(bool on) { Flying = on; Sneaking = false; up = 0; jumping = false; Physics.SyncTransforms(); }
 
         void Update()
         {
             using (Cost.Measure())
             {
-                Look(Time.deltaTime);
-                Walk(Time.deltaTime);
+                float dt = Time.deltaTime;
+                Look(dt);
+                if (controls.FlyPressed(Flying, dt)) SetFlying(!Flying);
+                Vector2 stick = AutoMove != Vector2.zero ? AutoMove : controls.Move;
+                if (Flying) Fly(stick, dt); else Walk(stick, dt);
+                Duck(dt);
             }
         }
 
@@ -48,32 +71,65 @@ namespace Michigan
         {
             Vector2 turn = controls.StickLook * (StickLook * dt);
             if (Cursor.lockState == CursorLockMode.Locked) turn += controls.MouseLook * MouseLook;
-            yaw += turn.x * Mathf.Rad2Deg;
-            pitch = Mathf.Clamp(pitch - turn.y * Mathf.Rad2Deg, -SteepestLook, SteepestLook);
-            transform.localRotation = Quaternion.Euler(0, yaw, 0);
-            eyes.localRotation = Quaternion.Euler(pitch, 0, 0);
+            yaw += turn.x;
+            pitch = Mathf.Clamp(pitch - turn.y, -SteepestLook, SteepestLook);
+            transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0);
+            eyes.localRotation = Quaternion.Euler(pitch * Mathf.Rad2Deg, 0, 0);
         }
 
-        void Walk(float dt)
+        /// Through everything, so that one can cross the map freely.
+        void Fly(Vector2 stick, float dt)
         {
-            Vector2 stick = controls.Move;
-            // One press of L3 sprints until the stick is let go or pulled back; shift sprints while it is held.
-            if (controls.SprintPressed) sprinting = !sprinting;
-            if (stick.y < 0.3f) sprinting = false;
-            bool fast = sprinting || (controls.SprintHeld && stick.y > 0.3f);
+            Vector3 way = eyes.rotation * new Vector3(stick.x, 0, stick.y) + Vector3.up * controls.Rise;
+            Vector3 at = transform.position + Vector3.ClampMagnitude(way, 1) * ((controls.FlyFaster || AutoSprint ? FlyFast : FlySpeed) * dt);
+            float none = 0;
+            transform.position = world ? world.Safe(at, ref none) : at;
+            Sprinting = false;
+        }
 
-            Vector3 want = transform.rotation * new Vector3(stick.x, 0, stick.y) * (fast ? SprintSpeed : WalkSpeed);
-            flat = Vector3.Lerp(flat, want, 1f - Mathf.Exp(-(body.isGrounded ? Grip : AirGrip) * dt));
+        void Walk(Vector2 stick, float dt)
+        {
+            bool moves = stick.magnitude > 0.3f;
+            if (controls.SneakPressed) Sneaking = !Sneaking;
+            if (Sneaking && moves && controls.SprintPressed) Sneaking = false;
+            Sprinting = (controls.SprintHeld || AutoSprint) && !Sneaking && moves;
+            float speed = Sprinting ? SprintSpeed : Sneaking ? SneakSpeed : WalkSpeed;
+            Vector3 flat = transform.rotation * new Vector3(stick.x, 0, stick.y) * speed;
 
+            float push = 0;
             if (body.isGrounded)
             {
-                up = -2f; // a little push down keeps the feet on slopes and steps
-                if (controls.JumpPressed) up = Jump;
+                up = 0; jumping = false;
+                if (controls.JumpPressed)
+                {
+                    if (Sneaking) Sneaking = false;        // up first
+                    else { up = Jump; jumping = true; }
+                }
+                // Down slopes the feet stay on the ground.
+                if (!jumping) push = Mathf.Min(speed * stick.magnitude * Mathf.Tan(SteepestWalk * Mathf.Deg2Rad) + 1, 0.6f / dt);
             }
             else up -= Gravity * dt;
 
-            var hit = body.Move((flat + Vector3.up * up) * dt);
+            if (world)
+            {
+                // Not down into a place whose ground isn't loaded yet.
+                Vector3 at = transform.position, safe = world.Safe(at, ref up);
+                if (safe != at) { transform.position = safe; Physics.SyncTransforms(); }
+                if (!world.HasSurface(world.ToWorld(safe))) push = 0;
+            }
+            var hit = body.Move((flat + Vector3.up * (up - push)) * dt);
             if ((hit & CollisionFlags.Above) != 0 && up > 0) up = 0;
+        }
+
+        /// The head goes down for sneaking, and up again.
+        void Duck(float dt)
+        {
+            float want = Sneaking ? SneakLow : 0;
+            if (want == stoop) return;
+            stoop = Mathf.MoveTowards(stoop, want, dt * (want > stoop ? 3.5f : 1.5f));
+            body.height = Tall - stoop;
+            body.center = new Vector3(0, body.height / 2 + body.skinWidth, 0);
+            eyes.localPosition = new Vector3(0, EyeHeight - stoop, 0);
         }
     }
 }

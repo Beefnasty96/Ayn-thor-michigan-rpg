@@ -16,7 +16,6 @@ namespace Michigan.EditorTools
     {
         public const string Scene = "Assets/Michigan/Scenes/Start.unity";
         const string Settings = "Assets/Michigan/Settings";
-        const float GroundSize = 2000f;
 
         public static void Run() => Batch.Guard("setup", () =>
         {
@@ -50,6 +49,7 @@ namespace Michigan.EditorTools
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetIl2CppCompilerConfiguration(android, Il2CppCompilerConfiguration.Release);
             PlayerSettings.SetIl2CppCodeGeneration(android, Il2CppCodeGeneration.OptimizeSpeed);
+            PlayerSettings.SetManagedStrippingLevel(android, ManagedStrippingLevel.Medium);   // less unused code to compile
             PlayerSettings.SetMobileMTRendering(android, true);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
@@ -73,14 +73,16 @@ namespace Michigan.EditorTools
             var p = Load($"{Settings}/Pipeline.asset", () => UniversalRenderPipelineAsset.Create(renderer));
             var s = new SerializedObject(p);
             Field(s, "m_SupportsHDR").boolValue = false;
-            Field(s, "m_MSAA").intValue = 1;
+            Field(s, "m_MSAA").intValue = 2;                                 // as the Godot game
             Field(s, "m_RequireDepthTexture").boolValue = false;
             Field(s, "m_MainLightShadowmapResolution").intValue = 2048;
             Field(s, "m_ShadowCascadeCount").intValue = 2;
             Field(s, "m_SoftShadowsSupported").boolValue = false;
             Field(s, "m_UseSRPBatcher").boolValue = true;
             s.ApplyModifiedPropertiesWithoutUndo();
-            p.shadowDistance = 110;
+            Field(s, "m_Cascade2Split").floatValue = 0.1f;
+            s.ApplyModifiedPropertiesWithoutUndo();
+            p.shadowDistance = 220;
             EditorUtility.SetDirty(p);
             return p;
         }
@@ -110,80 +112,108 @@ namespace Michigan.EditorTools
         static void StartScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            RenderSettings.skybox = null;
-            RenderSettings.ambientMode = AmbientMode.Flat;
+            var sky = Load($"{Settings}/Sky.mat", () => new Material(Find("Michigan/Sky")));
+            RenderSettings.skybox = sky;
+            RenderSettings.ambientMode = AmbientMode.Flat;                  // our own shaders take it from Look.cs
             RenderSettings.ambientLight = new Color(0.42f, 0.45f, 0.5f);
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
 
             var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional; sun.intensity = 1.3f; sun.color = new Color(1f, 0.96f, 0.88f);
+            sun.type = LightType.Directional; sun.intensity = Look.SunEnergy; sun.color = Look.SunColor;
             sun.shadows = LightShadows.Hard;
-            sun.transform.rotation = Quaternion.Euler(48, 35, 0);
-
-            Ground();
+            sun.transform.rotation = Quaternion.Euler(Look.SunAngles);
+            RenderSettings.sun = sun;
 
             var player = new GameObject("Player") { tag = "Player" };
-            player.transform.position = new Vector3(0, 0.05f, 0);
             var body = player.AddComponent<CharacterController>();
-            body.height = 1.8f; body.center = new Vector3(0, 0.92f, 0); body.radius = 0.3f;
-            body.skinWidth = 0.02f; body.stepOffset = 0.35f; body.slopeLimit = 50; body.minMoveDistance = 0;
+            body.skinWidth = 0.02f; body.height = FirstPersonPlayer.Tall; body.radius = FirstPersonPlayer.Radius;
+            body.center = new Vector3(0, body.height / 2 + body.skinWidth, 0);
+            body.stepOffset = 0.1f; body.slopeLimit = 50; body.minMoveDistance = 0;
             var eyes = new GameObject("Eyes") { tag = "MainCamera" };
             eyes.transform.SetParent(player.transform, false);
             eyes.transform.localPosition = new Vector3(0, FirstPersonPlayer.EyeHeight, 0);
             var cam = eyes.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.66f, 0.78f);
-            cam.fieldOfView = 70; cam.nearClipPlane = 0.08f; cam.farClipPlane = 1500;
+            cam.clearFlags = CameraClearFlags.Skybox;
+            cam.fieldOfView = 75; cam.nearClipPlane = 0.1f; cam.farClipPlane = 6000;
             eyes.AddComponent<AudioListener>();
+
+            var world = new GameObject("World").AddComponent<WorldStreamer>();
+            var near = Ground("Terrain", false);
+            world.Set(near, Ground("TerrainFar", true), player.transform);
             var walker = player.AddComponent<FirstPersonPlayer>();
-            walker.SetEyes(eyes.transform);
+            walker.Set(eyes.transform, world);
 
             var readout = new GameObject("Performance readout").AddComponent<PerformanceReadout>();
-            new GameObject("Game start").AddComponent<GameStart>().Set(walker, readout);
+            new GameObject("Game start").AddComponent<GameStart>().Set(walker, readout, world);
 
             EditorSceneManager.SaveScene(scene, Scene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
         }
 
-        /// Two kilometres of flat ground with a grid of 1 m squares, to see how fast one walks. Its top is at height 0.
-        static void Ground()
+        static Shader Find(string name) { var s = Shader.Find(name); return s ? s : throw new Exception("The shader " + name + " is missing"); }
+
+        static Material Ground(string name, bool far)
         {
-            string png = $"{Settings}/Ground.png";
-            const int n = 256;
-            var rng = new System.Random(1);
-            var t = new Texture2D(n, n, TextureFormat.RGB24, false);
-            for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/Terrain")));
+            m.SetFloat("_Far", far ? 1 : 0);
+            if (far) m.EnableKeyword("_FAR"); else m.DisableKeyword("_FAR");
+            m.SetTexture("_Ground", GroundTextures());
+            m.SetTexture("_Noise", Noise());
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// The Godot game's ground.jpg: 6 x 9 pictures on one sheet, blended as they are (sRGB numbers), so not marked as colour.
+        public static Texture2DArray GroundTextures()
+        {
+            const string path = "Assets/Michigan/Textures/ground.jpg";
+            var import = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (import.textureShape != TextureImporterShape.Texture2DArray || import.sRGBTexture)
             {
-                float v = 0.92f + 0.12f * (float)rng.NextDouble();
-                if (x % 64 == 0 || y % 64 == 0) v *= 0.8f;   // every metre
-                if (x < 2 || y < 2) v *= 0.7f;               // every four metres
-                t.SetPixel(x, y, new Color(0.30f * v, 0.38f * v, 0.22f * v));
+                import.textureShape = TextureImporterShape.Texture2DArray;
+                var s = new TextureImporterSettings();
+                import.ReadTextureSettings(s);
+                s.flipbookColumns = 6; s.flipbookRows = 9;
+                import.SetTextureSettings(s);
+                import.sRGBTexture = false; import.mipmapEnabled = true; import.maxTextureSize = 8192;
+                import.wrapMode = TextureWrapMode.Repeat; import.filterMode = FilterMode.Bilinear; import.anisoLevel = 1;
+                import.npotScale = TextureImporterNPOTScale.None;
+                import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 8192, format = TextureImporterFormat.ASTC_4x4 });
+                import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 8192, format = TextureImporterFormat.BC7 });
+                import.SaveAndReimport();
             }
-            File.WriteAllBytes(png, t.EncodeToPNG());
-            UnityEngine.Object.DestroyImmediate(t);
-            AssetDatabase.ImportAsset(png);
-            var import = (TextureImporter)AssetImporter.GetAtPath(png);
-            import.wrapMode = TextureWrapMode.Repeat; import.anisoLevel = 8; import.mipmapEnabled = true;
-            import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 1024, format = TextureImporterFormat.ASTC_6x6 });
-            import.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2DArray>(path) ?? throw new Exception(path + " is no texture array");
+        }
 
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
-            if (!lit) throw new Exception("The URP Lit shader is missing");
-            var mat = Load($"{Settings}/Ground.mat", () => new Material(lit));
-            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(png));
-            mat.SetTextureScale("_BaseMap", Vector2.one * (GroundSize / 4f));
-            mat.SetFloat("_Smoothness", 0.05f);
-            EditorUtility.SetDirty(mat);
-
-            var ground = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            ground.name = "Ground";
-            UnityEngine.Object.DestroyImmediate(ground.GetComponent<Collider>());
-            ground.transform.rotation = Quaternion.Euler(90, 0, 0);
-            ground.transform.localScale = new Vector3(GroundSize, GroundSize, 1);
-            ground.GetComponent<MeshRenderer>().sharedMaterial = mat;
-            // A thick box, so that nothing falls through however fast it comes down
-            var box = new GameObject("Ground collider").AddComponent<BoxCollider>();
-            box.size = new Vector3(GroundSize, 20, GroundSize); box.center = new Vector3(0, -10, 0);
+        /// Soft noise that repeats, from dark to light (world_assets.gd: 256 pixels, frequency 0.02, 4 octaves).
+        static Texture2D Noise()
+        {
+            string png = "Assets/Michigan/Textures/noise.png";
+            if (!File.Exists(png))
+            {
+                const int n = 256, skirt = 26;
+                var noise = new SimplexNoise(0, 0.02f, 4);
+                var v = new float[n * n]; float low = 9, high = -9;
+                // Near its right and lower edge it goes over into what lies before the left and upper one.
+                float Side(int a) => Mathf.SmoothStep(0, 1, (a - (n - skirt)) / (float)skirt);
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float a = Mathf.Lerp(noise.At(x, y), noise.At(x - n, y), Side(x)), b = Mathf.Lerp(noise.At(x, y - n), noise.At(x - n, y - n), Side(x));
+                    float e = v[y * n + x] = Mathf.Lerp(a, b, Side(y));
+                    low = Mathf.Min(low, e); high = Mathf.Max(high, e);
+                }
+                var t = new Texture2D(n, n, TextureFormat.RGB24, false);
+                for (int i = 0; i < v.Length; i++) { float e = (v[i] - low) / (high - low); t.SetPixel(i % n, i / n, new Color(e, e, e)); }
+                File.WriteAllBytes(png, t.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(t);
+                AssetDatabase.ImportAsset(png);
+                var import = (TextureImporter)AssetImporter.GetAtPath(png);
+                import.sRGBTexture = false; import.wrapMode = TextureWrapMode.Repeat; import.mipmapEnabled = true;
+                import.textureCompression = TextureImporterCompression.Uncompressed;
+                import.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(png);
         }
 
         static SerializedProperty Field(SerializedObject o, string name) => o.FindProperty(name) ?? throw new Exception($"{o.targetObject.name} has no field {name}");

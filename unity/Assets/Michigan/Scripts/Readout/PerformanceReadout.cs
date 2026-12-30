@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using Unity.Profiling;
@@ -18,6 +20,8 @@ namespace Michigan
         [SerializeField] Size size = Size.Small;
 
         readonly FrameTimes frames = new FrameTimes(600);
+        readonly FrameTimes run = new FrameTimes(20000), runMain = new FrameTimes(20000), runGpu = new FrameTimes(20000);   // see StartOver()
+        readonly List<Func<string>> lines = new List<Func<string>>();
         readonly FrameTiming[] timing = new FrameTiming[1];
         readonly StringBuilder text = new StringBuilder(1024);
         ProfilerRecorder draws, triangles;
@@ -27,6 +31,15 @@ namespace Michigan
 
         public Size Shown => size;
         public string LastText { get; private set; } = "";
+
+        /// A line of its own under the full readout, asked for twice a second. "" leaves it out.
+        public void AddLine(Func<string> line) => lines.Add(line);
+
+        /// Begins a measurement; Summary() ends it.
+        public void StartOver() { run.Clear(); runMain.Clear(); runGpu.Clear(); }
+
+        public string Summary() => $"{run.Count} frames, average {N(run.Average(), "0.0")} ms, worst 1% {N(run.WorstPercent(), "0.0")}, longest {N(run.Longest(), "0.0")}; "
+            + $"main thread average {N(runMain.Average(), "0.0")}, worst 1% {N(runMain.WorstPercent(), "0.0")}, longest {N(runMain.Longest(), "0.0")}; gpu average {N(runGpu.Average(), "0.0")}, longest {N(runGpu.Longest(), "0.0")}";
 
         void Awake()
         {
@@ -53,13 +66,14 @@ namespace Michigan
         void Update()
         {
             float ms = Time.unscaledDeltaTime * 1000f;
-            frames.Add(ms);
+            frames.Add(ms); run.Add(ms);
             Sections.EndFrame();
             FrameTimingManager.CaptureFrameTimings();
             if (FrameTimingManager.GetLatestTimings(1, timing) > 0)
             {
                 main += timing[0].cpuMainThreadFrameTime; render += timing[0].cpuRenderThreadFrameTime; timed++;
-                if (timing[0].gpuFrameTime > 0) { gpu += timing[0].gpuFrameTime; gpuTimed++; } // not every device tells
+                runMain.Add((float)timing[0].cpuMainThreadFrameTime);
+                if (timing[0].gpuFrameTime > 0) { runGpu.Add((float)timing[0].gpuFrameTime); gpu += timing[0].gpuFrameTime; gpuTimed++; } // not every device tells
             }
             count++; since += Time.unscaledDeltaTime;
             if (since < TextEvery) return;
@@ -70,7 +84,7 @@ namespace Michigan
         void Write(float ms)
         {
             text.Clear();
-            text.Append(N(1000f / ms, "0")).Append(" fps   ").Append(N(ms, "0.0")).Append(" ms   worst 1% ").Append(N(frames.WorstPercent(), "0.0"));
+            text.Append(N(1000f / ms, "0")).Append(" fps   ").Append(N(ms, "0.0")).Append(" ms   worst 1% ").Append(N(frames.WorstPercent(), "0.0")).Append("   longest ").Append(N(frames.Longest(), "0.0"));
             if (size == Size.Full)
             {
                 text.Append("\nmain ").Append(Avg(main, timed)).Append("   render ").Append(Avg(render, timed)).Append("   gpu ").Append(Avg(gpu, gpuTimed));
@@ -81,6 +95,8 @@ namespace Michigan
                 var (average, most) = s.Take(); // always taken, so that switching to full doesn't show old times
                 if (size == Size.Full) text.Append('\n').Append(s.Name).Append("  ").Append(N(average, "0.00")).Append("   most ").Append(N(most, "0.0"));
             }
+            if (size == Size.Full)
+                foreach (var l in lines) { string s = l(); if (!string.IsNullOrEmpty(s)) text.Append('\n').Append(s); }
             LastText = text.ToString();
             label.text = LastText;
         }

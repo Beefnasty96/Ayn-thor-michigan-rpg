@@ -2,9 +2,10 @@
 #   .\run-unity.ps1 Test           both kinds of tests, one "AUTOTEST <name>: ..." line each
 #   .\run-unity.ps1 BuildWindows   unity/Build/Windows/MichiganUnity.exe
 #   .\run-unity.ps1 BuildAndroid   unity/Build/MichiganUnity.apk
+#   .\run-unity.ps1 Pictures       unity/Logs/picture-*.png: the world from a few places, in about a minute
 #   .\run-unity.ps1 Setup          makes the settings and the first scene again from ProjectSetup.cs
 param(
-    [Parameter(Mandatory)][ValidateSet('Test', 'BuildAndroid', 'BuildWindows', 'Setup')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Test', 'BuildAndroid', 'BuildWindows', 'Pictures', 'Setup')][string]$Action,
     [string]$Unity = $env:UNITY_EDITOR
 )
 $project = $PSScriptRoot
@@ -57,6 +58,16 @@ if ($Action -eq 'Test') {
         if (-not $good) { $failed = $true }
     }
     exit [int]$failed
+}
+
+if ($Action -eq 'Pictures') {
+    Get-ChildItem $logs -Filter picture-*.png | Remove-Item
+    $log = "$logs\Pictures.log"
+    $code = Invoke-Editor $log @('-buildTarget', 'StandaloneWindows64', '-force-vulkan', '-runTests', '-testPlatform', 'PlayMode', '-testFilter', 'Michigan.Tests.Pictures', '-testResults', "`"$logs\Pictures.xml`"")
+    Show-Result $log
+    Get-ChildItem $logs -Filter picture-*.png | ForEach-Object { $_.FullName }
+    "Pictures ended with exit code $code, log: $log"
+    exit [int]($code -ne 0)
 }
 
 $step = @{ BuildAndroid = 'Builds.Android'; BuildWindows = 'Builds.Windows'; Setup = 'ProjectSetup.Run' }[$Action]

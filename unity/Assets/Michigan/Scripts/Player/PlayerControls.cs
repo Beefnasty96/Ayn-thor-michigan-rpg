@@ -1,39 +1,81 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace Michigan
 {
-    /// What the player presses: gamepad first, keyboard and mouse on the PC.
-    /// Left stick or WASD moves, right stick or mouse looks, A or space jumps, L3 or shift sprints.
+    /// What the player presses, on the same buttons as in the Godot game (player.gd): gamepad first, keyboard and mouse on
+    /// the PC.
+    ///   Left stick / WASD   move        Right stick / mouse   look
+    ///   A / space           jump        L3 / shift            sprint, while held
+    ///   R3 / Ctrl           sneak       Y held / F            fly, for getting about
+    ///   Flying: RT / E up, LT / Q down, R1 / Ctrl faster, Y lands
     public sealed class PlayerControls : IDisposable
     {
+        public const float DeadZone = 0.2f;      // of both sticks
+        const float Hold = 0.5f;                 // seconds: a button held this long does its other thing
+
         readonly InputActionMap map = new InputActionMap("Player");
-        readonly InputAction move, stickLook, mouseLook, jump, sprintToggle, sprintHold;
+        readonly InputAction keys, mouse, jump, sprint, sneak, flyKey, y, up, down, faster;
+        float yHeld = -1;
 
         public PlayerControls()
         {
-            move = map.AddAction("Move", InputActionType.Value);
-            move.AddBinding("<Gamepad>/leftStick").WithProcessor("stickDeadzone(min=0.15,max=0.95)");
-            move.AddCompositeBinding("2DVector")
+            keys = map.AddAction("Move with keys", InputActionType.Value);
+            keys.AddCompositeBinding("2DVector")
                 .With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s").With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
-            stickLook = map.AddAction("Look with the stick", InputActionType.Value);
-            stickLook.AddBinding("<Gamepad>/rightStick").WithProcessor("stickDeadzone(min=0.12,max=0.95)");
-            mouseLook = map.AddAction("Look with the mouse", InputActionType.PassThrough);
-            mouseLook.AddBinding("<Mouse>/delta");
-            jump = map.AddAction("Jump", InputActionType.Button);
-            jump.AddBinding("<Gamepad>/buttonSouth");
-            jump.AddBinding("<Keyboard>/space");
-            sprintToggle = map.AddAction("Sprint", InputActionType.Button, "<Gamepad>/leftStickPress");
-            sprintHold = map.AddAction("Sprint while held", InputActionType.Button, "<Keyboard>/leftShift");
+            mouse = map.AddAction("Look with the mouse", InputActionType.PassThrough, "<Mouse>/delta");
+            jump = Button("Jump", "<Gamepad>/buttonSouth", "<Keyboard>/space");
+            sprint = Button("Sprint", "<Gamepad>/leftStickPress", "<Keyboard>/leftShift");
+            sneak = Button("Sneak", "<Gamepad>/rightStickPress", "<Keyboard>/leftCtrl");
+            flyKey = Button("Fly", "<Keyboard>/f");
+            y = Button("Y", "<Gamepad>/buttonNorth");
+            up = Button("Fly up", "<Gamepad>/rightTrigger", "<Keyboard>/e");
+            down = Button("Fly down", "<Gamepad>/leftTrigger", "<Keyboard>/q");
+            faster = Button("Fly faster", "<Gamepad>/rightShoulder", "<Keyboard>/leftCtrl");
         }
 
-        public Vector2 Move => Vector2.ClampMagnitude(move.ReadValue<Vector2>(), 1);
-        public Vector2 StickLook => stickLook.ReadValue<Vector2>();
-        public Vector2 MouseLook => mouseLook.ReadValue<Vector2>();
+        InputAction Button(string name, params string[] on)
+        {
+            var a = map.AddAction(name, InputActionType.Button);
+            foreach (string b in on) a.AddBinding(b);
+            return a;
+        }
+
+        /// Godot's Input.get_vector(): nothing inside of the dead zone, from its edge on it grows from 0 to 1.
+        public static Vector2 Stick(Vector2 raw)
+        {
+            float l = raw.magnitude;
+            if (l <= DeadZone) return Vector2.zero;
+            return l > 1 ? raw / l : raw * ((l - DeadZone) / (1 - DeadZone) / l);
+        }
+
+        // (Without the dead zone that Unity puts in by itself.)
+        static Vector2 Read(StickControl s) => s != null ? Stick(s.ReadUnprocessedValue()) : Vector2.zero;
+
+        public Vector2 Move => Vector2.ClampMagnitude(Read(Gamepad.current?.leftStick) + keys.ReadValue<Vector2>(), 1);
+        public Vector2 StickLook => Read(Gamepad.current?.rightStick);
+        public Vector2 MouseLook => mouse.ReadValue<Vector2>();
         public bool JumpPressed => jump.WasPressedThisFrame();
-        public bool SprintPressed => sprintToggle.WasPressedThisFrame();
-        public bool SprintHeld => sprintHold.IsPressed();
+        public bool SprintHeld => sprint.IsPressed();
+        public bool SprintPressed => sprint.WasPressedThisFrame();
+        public bool SneakPressed => sneak.WasPressedThisFrame();
+        public float Rise => up.ReadValue<float>() - down.ReadValue<float>();
+        public bool FlyFaster => faster.IsPressed();
+
+        /// Once a frame: should the player begin to fly, or stop? Holding Y does both, a tap only lands.
+        public bool FlyPressed(bool flying, float dt)
+        {
+            if (flyKey.WasPressedThisFrame()) return true;
+            if (y.WasPressedThisFrame()) yHeld = 0;
+            if (yHeld < 0) return false;
+            yHeld += dt;
+            if (yHeld >= Hold) { yHeld = -1; return true; }
+            if (y.IsPressed()) return false;
+            yHeld = -1;
+            return flying;
+        }
 
         public void Enable() => map.Enable();
         public void Disable() => map.Disable();

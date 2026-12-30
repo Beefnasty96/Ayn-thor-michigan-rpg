@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
@@ -38,6 +39,22 @@ namespace Michigan.EditorTools
                 AssetDatabase.SaveAssets();
             }
         });
+
+        /// Puts the parts of game/data that this version reads into StreamingAssets/map of the build, without a copy in the project.
+        sealed class MapData : BuildPlayerProcessor
+        {
+            static readonly string[] parts = { "tiles", "depths", "farms", "world.json" };
+            public override void PrepareForBuild(BuildPlayerContext context)
+            {
+                string data = Path.Combine(Directory.GetParent(Unity).FullName, "game", "data");
+                foreach (string p in parts)
+                {
+                    string from = Path.Combine(data, p);
+                    if (!File.Exists(from) && !Directory.Exists(from)) throw new BuildFailedException("Map data is missing: " + from);
+                    context.AddAdditionalPathToStreamingAssets(from, "map/" + p);
+                }
+            }
+        }
 
         static void Build(BuildTarget target, string path)
         {

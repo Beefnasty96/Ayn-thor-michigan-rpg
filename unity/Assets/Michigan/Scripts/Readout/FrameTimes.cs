@@ -18,6 +18,23 @@ namespace Michigan
             if (Count < ring.Length) Count++;
         }
 
+        /// Forget them all.
+        public void Clear() { Count = 0; next = 0; }
+
+        public float Longest()
+        {
+            float most = 0;
+            for (int i = 0; i < Count; i++) most = Math.Max(most, ring[i]);
+            return most;
+        }
+
+        public float Average()
+        {
+            double sum = 0;
+            for (int i = 0; i < Count; i++) sum += ring[i];
+            return Count > 0 ? (float)(sum / Count) : 0;
+        }
+
         /// One frame in a hundred takes this long or longer.
         public float WorstPercent()
         {
