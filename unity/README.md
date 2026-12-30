@@ -42,8 +42,48 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 * `WorldStreamer` decides which tiles are needed and makes them into objects, a step at a time and at most about
   2 ms a frame. Solid ground is baked by a worker before it is used.
 
-What a tile's ground does not have yet, compared to Godot: levelled building sites (AllMart, malls, hospitals, stadiums,
-the capitol), holes, and everything that stands or lies on it, water included. So lakes and rivers are dry beds for now.
+* `Sites` levels and paves the ground under stores, malls, schools, stadiums and so on before anything is drawn on it.
+* `Buildings/`: `BuildingPlan` rolls what a building is and where its doors are, `Facade` its windows, `BuildingFinish` its
+  walls and roof, `BuildingMesh` draws it. Near tiles have it in pieces of 250 m, far ones as one mesh. All windows are shut.
+* Walls and roofs are solid in near tiles. The Godot game cuts large faces up and lets the physics engine take its time
+  (fence_kit.gd); here every piece of 250 m is baked by a worker of its own.
+
+What a tile does not have yet, compared to Godot: trees, plants, grass, fences, signs, power lines, cars, the paint of parking
+lots, driveway ramps, insides, doors that open, and holes in the ground (stadiums, cellars).
+
+### Not yet ported
+
+These have scripts of their own in `game/scripts`. For now each building of theirs that is on the map is an ordinary one with
+the right outline and height; what the scripts put where the map has nothing is missing. Only the outsides are listed (sizes in
+KB); most have insides too (`*_furnish.gd`, `*_maker.gd`, `*_rooms.gd`, `furniture_*.gd`).
+
+| What | Scripts | KB |
+|---|---|---|
+| All-Mart, Weijer | `allmart.gd` 24, `allmart_exterior.gd` 25, `weijer_exterior.gd` 11 | 60 |
+| Speedball and other gas stations | `speedball.gd` 11, `speedball_exterior.gd` 12, `gas_stations.gd` 13 | 36 |
+| McFatface, Clown Bitch, Taco Shell, Burger Queen | `mcfatface.gd` 19, `mcfat_exterior.gd` 25, `clown_exterior.gd` 15, `taco_exterior.gd` 20, `queen_exterior.gd` 24 | 103 |
+| Weed shops | `weed_shop.gd` 12, `weed_exterior.gd` 21 | 33 |
+| Gun stores and pawn shops | `gun_pawn.gd` 15, `gun_pawn_exterior.gd` 58 | 74 |
+| Car dealerships | `dealer.gd` 32, `dealer_exterior.gd` 21, `dealer_art.gd` 47 | 100 |
+| Mechanics | `vulvalean.gd` 24, `vulvalean_exterior.gd` 16 | 40 |
+| Self storage | `self_storage.gd` 31, `storage_exterior.gd` 35 | 66 |
+| Malls | `mall.gd` 18, `mall_exterior.gd` 25 | 43 |
+| Hospitals | `hospital.gd` 33, `hospital_exterior.gd` 36 | 69 |
+| Schools and their fields | `schools.gd` 12, `school_exterior.gd` 33, `school_fields.gd` 61 | 106 |
+| Hotels | `hotels.gd` 18, `hotel_exterior.gd` 44 | 62 |
+| Police, jails, prisons | `justice.gd` 9, `justice_exterior.gd` 30, `justice_grounds.gd` 7 | 46 |
+| Fire stations | `firehouse.gd` 13, `fire_exterior.gd` 10 | 23 |
+| Bases and armories | `military.gd` 9, `military_exterior.gd` 13 | 22 |
+| Airports | `airports.gd` 17, `airport_exterior.gd` 28, `airport_kit.gd` 15, `airfields.gd` 8, `airfield_exterior.gd` 12, `airfield_kit.gd` 10 | 89 |
+| Stadiums and arenas | `stadium.gd` 27, `stadium_exterior.gd` 63, `stadium_stands.gd` 37, `stadium_mesh.gd` 7 | 134 |
+| State Capitol | `capitol.gd` 13, `capitol_exterior.gd` 52, `capitol_kit.gd` 33 | 98 |
+| Lighthouses and piers | `lighthouses.gd` 17, `lighthouse_kit.gd` 49, `lighthouse_homes.gd` 36, `piers.gd` 13 | 115 |
+| Apartment balconies, fire escapes, awnings | `apartment_exterior.gd` 27 | 27 |
+| Farms: barns, silos, machines | `farmyards.gd` 33, `barn_kit.gd` 43, `farm_machines.gd` 28 | 104 |
+| Trailer parks | `trailer_parks.gd` 35, `trailer_exterior.gd` 11, `trailer_kit.gd` 18, `trailer_yards.gd` 15 | 78 |
+| Campgrounds | `campgrounds.gd` 46, `camp_kit.gd` 56, `camp_huts.gd` 32, `camp_trailers.gd` 29, `camp_wilds.gd` 32 | 196 |
+| Boardwalks | `boardwalks.gd` 40, `boardwalk_kit.gd` 33 | 72 |
+| Skywalks, tall buildings in their real shape | `skywalks.gd` 5 | 5 |
 
 ## Light and looks
 

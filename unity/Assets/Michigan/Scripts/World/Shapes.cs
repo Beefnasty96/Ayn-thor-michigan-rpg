@@ -263,8 +263,8 @@ namespace Michigan
         /// offset_polyline() with round corners and ends. (They may be 25 cm off a real circle: Godot's setting.)
         public static List<Vector2[]> Widened(IReadOnlyList<Vector2> line, double half) =>
             Back(Clipper.InflatePaths(new PathsD { Path(line) }, half, JoinType.Round, EndType.Round, 2.0, Digits, 0.25));
-        /// offset_polygon() with pointed corners
-        public static List<Vector2[]> Grown(IReadOnlyList<Vector2> ring, double by) =>
-            Back(Clipper.InflatePaths(new PathsD { Path(ring) }, by, JoinType.Miter, EndType.Polygon, 2.0, Digits, 0.0));
+        /// offset_polygon() with pointed corners, or with the ones it makes when it isn't told which
+        public static List<Vector2[]> Grown(IReadOnlyList<Vector2> ring, double by, bool square = false) =>
+            Back(Clipper.InflatePaths(new PathsD { Path(ring) }, by, square ? JoinType.Square : JoinType.Miter, EndType.Polygon, 2.0, Digits, 0.0));
     }
 }

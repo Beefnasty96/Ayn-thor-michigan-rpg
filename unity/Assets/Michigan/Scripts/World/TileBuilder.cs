@@ -62,7 +62,7 @@ namespace Michigan
         };
 
         /// Reads and builds a tile. For worker threads: never throws, see TileWork.Error.
-        public static TileWork Make(MapCatalog catalog, LakeBeds beds, FarmData farms, StreetData streets, ApartmentData homes, Vector2Int key, bool full)
+        public static TileWork Make(MapCatalog catalog, LakeBeds beds, FarmData farms, StreetData streets, ApartmentData homes, Sites sites, Vector2Int key, bool full)
         {
             var w = new TileWork { Key = key, Full = full }; var clock = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -77,7 +77,8 @@ namespace Michigan
                 if (w.Data == null) return w;
                 var map = status == MapCatalog.State.Water ? TileMap.Open(catalog.WaterLevel(key)) : catalog.ReadMap(key);
                 var around = full ? catalog.Around(key) : new List<Road>();
-                // (Before the ground is drawn, as bridges shape it at their ends.)
+                // Before the ground is drawn: stores, schools and so on stand on level ground, and bridges shape it at their ends.
+                sites?.Shape(w.Data, map);
                 BridgeEnds.Prepare(w.Data, map, around);
                 GroundPaint.Paint(w.Data, farms, full || w.Data.M < 64 ? 1 : 2);
                 double before = clock.Elapsed.TotalMilliseconds;

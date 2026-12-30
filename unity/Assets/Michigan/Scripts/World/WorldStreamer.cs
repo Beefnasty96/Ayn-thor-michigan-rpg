@@ -64,7 +64,7 @@ namespace Michigan
         readonly ConcurrentQueue<TileWork> finished = new ConcurrentQueue<TileWork>();
         readonly Queue<Tile> leaving = new Queue<Tile>();
         readonly List<Task> tasks = new List<Task>();
-        LakeBeds beds; FarmData farms; StreetData streets; ApartmentData homes;
+        LakeBeds beds; FarmData farms; StreetData streets; ApartmentData homes; Sites sites;
         IEnumerator<bool> attaching;                       // a tile that is being made into objects; true: it waits for a worker
         TileWork attachingWork; JobHandle attachingBake;
         float slack = 1000f, speed, planIn; WorldPoint was; bool wasKnown, closed;
@@ -76,7 +76,7 @@ namespace Michigan
         public void Open(MapFiles files, MapCatalog catalog)
         {
             Catalog = catalog;
-            beds = new LakeBeds(files); farms = new FarmData(files); streets = new StreetData(files); homes = new ApartmentData(files);
+            beds = new LakeBeds(files); farms = new FarmData(files); streets = new StreetData(files); homes = new ApartmentData(files); sites = new Sites(files);
             slack = Mathf.Clamp(See * 0.35f, 200f, 1000f);
         }
 
@@ -142,7 +142,7 @@ namespace Michigan
             {
                 var k = c + new Vector2Int(i % side - radius, i / side - radius);
                 var o = Outside(k, w);
-                works[i] = TileBuilder.Make(Catalog, beds, farms, streets, homes, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
+                works[i] = TileBuilder.Make(Catalog, beds, farms, streets, homes, sites, k, Mathf.Max(o.x, o.y) < Mathf.Max(Near, 1f));
             });
             // First all of the main thread's part up to the baking, so that the workers bake all tiles at once.
             var all = new List<(TileWork work, Attaching steps)>();
@@ -321,7 +321,7 @@ namespace Michigan
         void StartTile(Vector2Int k, bool full)
         {
             pending[k] = full;
-            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, streets, homes, k, full));
+            void Make() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, streets, homes, sites, k, full));
             if (Pool) tasks.Add(Task.Run(Make));
             else (workers ??= new TileWorkers(MaxJobs)).Do(Make);
         }

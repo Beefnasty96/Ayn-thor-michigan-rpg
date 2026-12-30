@@ -54,7 +54,7 @@ namespace Michigan.Tests
         {
             var raw = catalog.ReadTile(home);
             var t = Home();
-            using var work = TileBuilder.Make(catalog, null, new FarmData(files), new StreetData(files), new ApartmentData(files), home, true);
+            using var work = TileBuilder.Make(catalog, null, new FarmData(files), new StreetData(files), new ApartmentData(files), new Sites(files), home, true);
             Assert.IsNull(work.Error);
             var solid = new Mesh();
             solid.SetVertices(work.Solid);
@@ -81,7 +81,7 @@ namespace Michigan.Tests
         [Test]
         public void TheGroundIsDrawnFromAbove()
         {
-            using var w = TileBuilder.Make(catalog, new LakeBeds(files), new FarmData(files), new StreetData(files), new ApartmentData(files), home, true);
+            using var w = TileBuilder.Make(catalog, new LakeBeds(files), new FarmData(files), new StreetData(files), new ApartmentData(files), new Sites(files), home, true);
             for (int q = 0; q < w.SolidTriangles; q += 3)
             {
                 Vector3 a = w.Solid[w.Triangles[q]], b = w.Solid[w.Triangles[q + 1]], c = w.Solid[w.Triangles[q + 2]];
@@ -130,7 +130,7 @@ namespace Michigan.Tests
         [Test]
         public void EveryTileOfTheGameCanBeBuilt()
         {
-            var beds = new LakeBeds(files); var farms = new FarmData(files); var streets = new StreetData(files); var homes = new ApartmentData(files);
+            var beds = new LakeBeds(files); var farms = new FarmData(files); var streets = new StreetData(files); var homes = new ApartmentData(files); var sites = new Sites(files);
             int built = 0; long ms = 0;
             for (int i = 527; i <= 532; i++)
             for (int j = 465; j <= 470; j++)
@@ -139,7 +139,7 @@ namespace Michigan.Tests
                 var k = new Vector2Int(i, j);
                 if (catalog.Status(k) == MapCatalog.State.None) continue;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                using var w = TileBuilder.Make(catalog, beds, farms, streets, homes, k, full);
+                using var w = TileBuilder.Make(catalog, beds, farms, streets, homes, sites, k, full);
                 ms += clock.ElapsedMilliseconds; built++;
                 Assert.IsNull(w.Error, k.ToString()); Assert.IsNotNull(w.Data, k.ToString());
                 foreach (byte l in w.Data.Layers) Assert.Less(l & 63, GroundLayers.Colors.Length);
