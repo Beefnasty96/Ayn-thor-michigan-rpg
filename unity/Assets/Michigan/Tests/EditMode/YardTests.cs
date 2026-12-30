@@ -32,7 +32,7 @@ namespace Michigan.Tests
             // The order of TileBuilder.Make.
             var clock = System.Diagnostics.Stopwatch.StartNew(); double before = 0; var times = new List<string>();
             void Took(string what) { double now = clock.Elapsed.TotalMilliseconds; times.Add($"{what} {now - before:0}"); before = clock.Elapsed.TotalMilliseconds; }
-            BridgeEnds.Prepare(t, map, around); before = clock.Elapsed.TotalMilliseconds;
+            BridgeEnds.Prepare(t, map, around, () => catalog.HousesAround(key)); before = clock.Elapsed.TotalMilliseconds;
             var boulders = Boulders.Plan(t, map, around); Took("boulders");
             GroundPaint.Paint(t, data.Farms, 1);
             var grid = new BuildingGrid(map.Buildings); var b = BuildingMesh.Make(t, map, grid, data.Homes, true); before = clock.Elapsed.TotalMilliseconds;
@@ -95,7 +95,7 @@ namespace Michigan.Tests
             foreach (var m in stones) for (int q = 0; q < m.Count; q++) l.AddRange(new[] { m.Places[q].x, m.Places[q].y, m.Places[q].z, m.UV[q].y, m.UV2[q].x, -m.UV2[q].y, m.UV[q].x });
             Same("corners of boulders", l, 0.002); Same("solid boulders", OutsideTests.Places(solid), 0.002);
 
-            t.Yards = new List<Keep> { f.Keep }; t.Wilds = new List<Keep> { boulders.Keep }; int plants = 0; var lists = new List<Cover.Plant>[Cover.Kinds];
+            t.Yards = new List<Keep> { f.Keep }; if (map.Walks != null) t.Walks = new List<Keep> { map.Walks.Keep }; t.Wilds = new List<Keep> { boulders.Keep }; int plants = 0; var lists = new List<Cover.Plant>[Cover.Kinds];
             for (int k = 0; k < lists.Length; k++) lists[k] = new List<Cover.Plant>();
             Took("");
             for (int a = 0; a < 25; a++)

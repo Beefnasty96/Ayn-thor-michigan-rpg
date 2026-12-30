@@ -40,7 +40,7 @@ namespace Michigan
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public string Name;
-        public enum Look { Road, Grass, Water, Building, Door, Wire, Drive, Boulder, Sign, Name, Field }   // drawn like a road, the ground, water ...
+        public enum Look { Road, Grass, Water, Building, Door, Wire, Drive, Boulder, Sign, Name, Field, Plank }   // drawn like a road, the ground, water ...
         public Look As;
         public bool Shadow;
         public float Seen;                             // up to so many metres from its middle, 0: always
@@ -52,7 +52,7 @@ namespace Michigan
         {
             if (p.Empty) return null;
             var o = new TilePart { Name = name, Seen = seen, As = look, Shadow = shadow };
-            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; bool grass = look == Look.Grass, signs = look == Look.Sign || look == Look.Name || look == Look.Field; int n = p.Count, m = p.Triangles.Count;
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; bool grass = look == Look.Grass, signs = look == Look.Sign || look == Look.Name || look == Look.Field || look == Look.Plank; int n = p.Count, m = p.Triangles.Count;
             if (grass) o.grass = new NativeArray<TileBuilder.Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else if (look == Look.Building) o.wall = new NativeArray<Wall>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else if (signs) o.board = new NativeArray<Board>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);

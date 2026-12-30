@@ -56,7 +56,7 @@ namespace Michigan.Tests
             var files = MapFiles.Open(); var wrong = new List<string>(); string folder = Path.Combine(Application.temporaryCachePath, "signs");
             using var catalog = new MapCatalog(files, folder, false); var data = WorldData.Open(files); var letters = new Letters(File.ReadAllBytes(Path.Combine(Application.dataPath, "Michigan/Models/letters.bytes")));
             var t = TileData.Decode(catalog.ReadTile(key), key, data.Beds); var map = catalog.ReadMap(key);
-            BridgeEnds.Prepare(t, map, catalog.Around(key));
+            BridgeEnds.Prepare(t, map, catalog.Around(key), () => catalog.HousesAround(key));
             var grid = new BuildingGrid(map.Buildings); var b = BuildingMesh.Make(t, map, grid, data.Homes, true);
             var clock = System.Diagnostics.Stopwatch.StartNew(); var signs = data.Streets.Signs(key); var street = StreetSigns.Build(t, grid, signs); double streets = clock.Elapsed.TotalMilliseconds;
             Street(wrong, next, street);

@@ -154,7 +154,7 @@ namespace Michigan.Tests
             for (int lod = 0; lod < 2; lod++)
             {
                 bool near = lod == 0; string how = near ? "near" : "far"; var t = TileData.Decode(catalog.ReadTile(key), key, near ? new LakeBeds(files) : null); var map = catalog.ReadMap(key);
-                BridgeEnds.Prepare(t, map, near ? catalog.Around(key) : new List<Road>());
+                BridgeEnds.Prepare(t, map, near ? catalog.Around(key) : new List<Road>(), near ? () => catalog.HousesAround(key) : (Func<List<Neighbour>>)null);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var b = BuildingMesh.Make(t, map, new BuildingGrid(map.Buildings), homes, near); double made = clock.Elapsed.TotalMilliseconds;
                 var pieces = near ? b.Mesh.Pieces() : new List<MeshParts> { b.Mesh }; var leaves = b.Leaves();

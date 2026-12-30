@@ -1,7 +1,7 @@
 extends SceneTree
 ## Some tiles with their bridges and curbs, and what one stands on at 5000 places of each, for the tests of BridgeEnds.cs,
 ## StreetEdges.cs, StreetParking.cs and RideSurface.cs. See golden.ps1.
-## Only what the Unity version has too: no Boardwalks, no big buildings that level their ground, no aprons of driveways.
+## Only what the Unity version has too: no big buildings that level their ground, no aprons of driveways.
 
 const TILES := [Vector2i(529, 467), Vector2i(528, 468), Vector2i(528, 467), Vector2i(530, 467)]
 const NOTHING := -1000.0

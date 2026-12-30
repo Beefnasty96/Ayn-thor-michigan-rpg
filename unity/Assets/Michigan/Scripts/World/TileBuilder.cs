@@ -93,7 +93,7 @@ namespace Michigan
                 var around = full ? catalog.Around(key) : new List<Road>();
                 // Before the ground is drawn: stores, schools and so on stand on level ground, and bridges shape it at their ends.
                 data.Sites?.Shape(w.Data, map);
-                BridgeEnds.Prepare(w.Data, map, around);
+                BridgeEnds.Prepare(w.Data, map, around, () => catalog.HousesAround(key));
                 var boulders = full ? Boulders.Plan(w.Data, map, around) : null;
                 GroundPaint.Paint(w.Data, data.Farms, full || w.Data.M < 64 ? 1 : 2);
                 double before = clock.Elapsed.TotalMilliseconds;
@@ -101,6 +101,12 @@ namespace Michigan
                 var bridges = BridgeMesh.Draw(w.Data, map, full);
                 w.Add(bridges.Mesh, "Bridges", 0, TilePart.Look.Road, true);
                 w.Solid2 = bridges.Solid;
+                var walks = BoardwalkMesh.Draw(w.Data, map, around, full);
+                if (walks != null)
+                {
+                    foreach (var p in walks.Decks) w.Add(p, "Boardwalks", 0, TilePart.Look.Plank, full);
+                    foreach (var p in walks.Rails) w.Add(p, "Boardwalk railings", BoardwalkMesh.RailView, TilePart.Look.Plank, true);
+                }
                 w.Add(WaterMesh.Draw(w.Data, map, full), "Water", 0, TilePart.Look.Water);
                 double drawn = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
@@ -108,6 +114,11 @@ namespace Michigan
                 var plans = new BuildingPlan[0]; var looks = new Facade[0]; HashSet<Vector2Int> roads = null;
                 if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, room, out plans, out looks, out roads);
                 w.BuildingMilliseconds = clock.Elapsed.TotalMilliseconds - before;
+                if (walks != null && full)
+                {
+                    w.Walls ??= new List<SolidPart>(); SolidPart.Add(w.Walls, walks.Walk, "Boardwalks", 0); SolidPart.Add(w.Walls, walks.Stop, "Open fences", Kit.SeeThroughLayer);
+                    room?.Walks.Add(map.Walks.Keep);
+                }
                 before = clock.Elapsed.TotalMilliseconds;
                 // Driveways come after the buildings, whose doors look at the roads of the map alone, and before the streets, whose curbs they lower.
                 var lanes = full && !w.Data.OpenWater ? Outside.Lanes.Plan(w.Data, map, grid, plans, data.Streets, data.Sites) : null;

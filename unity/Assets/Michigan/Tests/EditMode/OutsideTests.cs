@@ -91,7 +91,7 @@ namespace Michigan.Tests
             var files = MapFiles.Open(); var wrong = new List<string>(); string folder = Path.Combine(Application.temporaryCachePath, "outside");
             var catalog = new MapCatalog(files, folder, false); var data = WorldData.Open(files);
             var t = TileData.Decode(catalog.ReadTile(key), key, data.Beds); var map = catalog.ReadMap(key); var around = catalog.Around(key);
-            BridgeEnds.Prepare(t, map, around); GroundPaint.Paint(t, data.Farms, 1);
+            BridgeEnds.Prepare(t, map, around, () => catalog.HousesAround(key)); GroundPaint.Paint(t, data.Farms, 1);
             var grid = new BuildingGrid(map.Buildings); var edges = StreetEdges.Plan(t, map, around, grid, data.Streets); edges.Paint(t);
             var b = BuildingMesh.Make(t, map, grid, data.Homes, true);
             void Same(string what, IReadOnlyList<float> have, double most = 0.0011) { string bad = Differs(what, next(), have, most); if (bad != null) wrong.Add(bad); }

@@ -243,37 +243,6 @@ namespace Michigan
 
         struct Shop { public double X; public string Kind, Name; }
 
-        /// By place, as Godot sorts: more than 16 are parted first, which mixes up those at one place (sort_array.h). Many offices share an
-        /// address, and this says which of them gets the door.
-        static void Sort(List<Shop> l)
-        {
-            int depth = 0; for (int n = l.Count; n > 1; n >>= 1) depth += 2;
-            void Part(int first, int last, int deep)
-            {
-                while (last - first > 16 && deep-- > 0)
-                {
-                    double a = l[first].X, b = l[first + (last - first) / 2].X, c = l[last - 1].X, middle = a < b ? b < c ? b : a < c ? c : a : a < c ? a : b < c ? c : b;
-                    int i = first, k = last;
-                    while (true)
-                    {
-                        while (l[i].X < middle) i++;
-                        k--;
-                        while (middle < l[k].X) k--;
-                        if (i >= k) break;
-                        (l[i], l[k]) = (l[k], l[i]); i++;
-                    }
-                    Part(i, last, deep); last = i;
-                }
-            }
-            Part(0, l.Count, depth);
-            for (int n = 1; n < l.Count; n++)
-            {
-                var one = l[n]; int at = n;
-                while (at > 0 && one.X < l[at - 1].X) { l[at] = l[at - 1]; at--; }
-                l[at] = one;
-            }
-        }
-
         /// Strip malls and rows of shops: one building with several businesses side by side gets a shop for each, every one with a front
         /// door of its own on the street side. null if it isn't one.
         static BuildingPlan Units_(TileData t, HashSet<Vector2Int> grid, Vector2[] ring, double area, double floor, string kind, List<Listing> listings,
@@ -291,7 +260,7 @@ namespace Michigan
                 if (k == "" || p.Name == "" || !seen.Add(p.Name)) continue;
                 shops.Add(new Shop { X = Shapes.Clamp(fr.To(p.At).x, lo.x, up.x), Kind = k, Name = p.Name });
             }
-            Sort(shops);
+            Shapes.Sort(shops, (a, b) => a.X < b.X);          // (many offices share an address, and this says which of them gets the door)
             if (shops.Count < 2) return null;
             var kept = new List<Shop> { shops[0] };
             for (int k = 1; k < shops.Count; k++)

@@ -248,7 +248,7 @@ namespace Michigan
         }
 
         /// Godot gives no triangles at all for some outlines with a sliver a few centimetres wide. Here every outline gets its own.
-        static IReadOnlyList<int> Triangles(Vector2[] poly)
+        internal static IReadOnlyList<int> Triangles(Vector2[] poly)
         {
             var known = Shapes.Triangles(poly);
             if (known.Length > 0 || poly.Length < 3) return known;

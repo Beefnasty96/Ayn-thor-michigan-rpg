@@ -21,39 +21,9 @@ static func catalog() -> MapCatalog:
 	return cat
 
 
-## BridgeEnds.prepare() without Boardwalks.
 static func bridges(t: Dictionary) -> void:
-	var ways := BridgeEnds._ways(t)
-	if ways.is_empty() or not ways.any(func(w): return w.br):
-		return
-	var at := {}
-	for w in ways.size():
-		var pts: PackedVector2Array = ways[w].pts
-		for q in pts.size():
-			var key := BridgeEnds._key(pts[q])
-			if not at.has(key):
-				at[key] = PackedInt32Array()
-			at[key].append_array([w, q])
-	BridgeEnds._join_walks(ways)
-	var joints := BridgeEnds._joints(ways, at)
-	var up := {}
-	for j: Dictionary in joints:
-		BridgeEnds._aim(j)
-		if j.up > 0.0:
-			var deck: Dictionary = j.deck
-			var long: float = deck.s[deck.s.size() - 1] if deck.met else BridgeEnds.ALONG
-			for q in deck.s.size():
-				var key := BridgeEnds._key(deck.pts[q])
-				up[key] = float(up.get(key, 0.0)) + float(j.up) * maxf(1.0 - deck.s[q] / maxf(long, 1.0), 0.0)
-	for w: Dictionary in ways:
-		if w.br and not up.is_empty():
-			for q in w.pts.size():
-				w.z[q] += float(up.get(BridgeEnds._key(w.pts[q]), 0.0))
-	for j: Dictionary in joints:
-		BridgeEnds._curve(j, up)
-	BridgeEnds._shape(t, ways, joints)
-	BridgeEnds._slabs(t, joints)
-	BridgeEnds._write(t, ways, joints)
+	BoardwalkKit.prepare()
+	BridgeEnds.prepare(t)
 
 
 ## For each mesh of a list: corners, triangles * 3, and the averages of what the corners carry. All 0 where there is none.

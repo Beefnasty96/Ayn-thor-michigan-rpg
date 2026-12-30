@@ -11,7 +11,7 @@ namespace Michigan
     ///   * the deck goes on a few metres over the ground (Road.Before, After), where the grid of the ground can't follow,
     ///   * sidewalks that the map has as bridges of their own beside a road bridge become part of its deck (Road.Left, Right).
     /// Changes the tile's roads and heights before anything is built. Both tiles at an edge come to the same heights.
-    /// Not here yet: Boardwalks (walkways for people and stairs, made one network). Safe on worker threads.
+    /// Then come the walkways for people and stairs (Boardwalks). Safe on worker threads.
     public static class BridgeEnds
     {
         const double Near = 18, Far = 45, AlongMost = 80, CurveLong = 20, Easy = 12, SlabLong = 11, Step = 2.8, Side = 8, Rise = 4, Reach = 9.5;
@@ -20,9 +20,9 @@ namespace Michigan
 
         public static bool IsFoot(string cls) => foot.Contains(cls);
 
-        enum Kind { Road, Walk, Rail }
+        internal enum Kind { Road, Walk, Rail }
 
-        sealed class Way
+        internal sealed class Way
         {
             public string Class; public double Half; public bool Bridge, Landmark, Sidewalks; public Kind Kind;
             public Vector2[] Points; public float[] Z; public Road Own, Source; public Box Box, Wide;
@@ -44,14 +44,15 @@ namespace Michigan
             public double Left, Right; public List<Vector3> Slab, Alone;
         }
 
-        readonly struct Place { public readonly double D, F, S; public readonly int Q; public readonly Vector2 P; public Place(double d, int q, double f, Vector2 p, double s) { D = d; Q = q; F = f; P = p; S = s; } }
+        internal readonly struct Place { public readonly double D, F, S; public readonly int Q; public readonly Vector2 P; public Place(double d, int q, double f, Vector2 p, double s) { D = d; Q = q; F = f; P = p; S = s; } }
 
-        /// `around`: the roads just outside of the tile (MapCatalog.Around).
-        public static void Prepare(TileData t, TileMap map, List<Road> around)
+        /// `around`: the roads just outside of the tile (MapCatalog.Around); `houses`: the buildings there, asked for where stairs are put.
+        public static void Prepare(TileData t, TileMap map, List<Road> around, Func<List<Neighbour>> houses = null)
         {
             if (t.OpenWater) return;
             var ways = Ways(map, around);
-            if (ways == null || !ways.Any(w => w.Bridge)) return;
+            if (ways == null) return;
+            if (!ways.Any(w => w.Bridge)) { map.Walks = Boardwalks.Plan(t, map, ways, houses); return; }     // only stairs
             var at = new Dictionary<Vector2Int, List<(int way, int point)>>();
             for (int w = 0; w < ways.Count; w++)
                 for (int q = 0; q < ways[w].Points.Length; q++)
@@ -87,9 +88,10 @@ namespace Michigan
             Shape(t, ways, joints);
             Slabs(t, map, joints);
             Write(map, ways, joints);
+            map.Walks = Boardwalks.Plan(t, map, ways, houses);
         }
 
-        static Vector2Int Key(Vector2 p) => new Vector2Int((int)Math.Floor((float)((float)(p.x * 5f) + 0.025f)), (int)Math.Floor((float)((float)(p.y * 5f) + 0.025f)));
+        internal static Vector2Int Key(Vector2 p) => new Vector2Int((int)Math.Floor((float)((float)(p.x * 5f) + 0.025f)), (int)Math.Floor((float)((float)(p.y * 5f) + 0.025f)));
 
         /// The roads, paths and railways in and around the tile, null if none of them is a bridge.
         static List<Way> Ways(TileMap map, List<Road> around)
@@ -160,7 +162,7 @@ namespace Michigan
         }
 
         /// The nearest place on a line: distance, piece, how far along that, where, metres from its start.
-        static Place Nearest(IReadOnlyList<Vector2> pts, Vector2 p)
+        internal static Place Nearest(IReadOnlyList<Vector2> pts, Vector2 p)
         {
             var o = new Place(double.PositiveInfinity, 0, 0, pts[0], 0);
             double s = 0;

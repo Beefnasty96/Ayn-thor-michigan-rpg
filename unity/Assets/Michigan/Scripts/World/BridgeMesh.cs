@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Michigan
 {
     /// Bridges of a tile: decks, girders, railings and piers, and the towers and cables of Michigan's landmark bridges
-    /// (bridge_builder.gd). Drawn with Road.shader. Not here yet: what boardwalks under and at a bridge change.
+    /// (bridge_builder.gd). Drawn with Road.shader.
     public sealed class BridgeMesh
     {
         static readonly Color concrete = new Color(0.60f, 0.59f, 0.56f, 0), dark = new Color(0.45f, 0.44f, 0.42f, 0), steel = new Color(0.34f, 0.38f, 0.40f, 0), green = new Color(0.16f, 0.36f, 0.27f, 0),
@@ -14,14 +14,15 @@ namespace Michigan
 
         public readonly MeshParts Mesh = MeshParts.New();
         public readonly List<Vector3> Solid = new List<Vector3>();     // triangles to stand on and run into, only near
-        readonly TileData t; readonly bool near;
+        const double Headroom = 2.05;                                  // over the wooden walks
+        readonly TileData t; readonly bool near; Boardwalks walks;
 
         BridgeMesh(TileData t, bool near) { this.t = t; this.near = near; }
 
         public static BridgeMesh Draw(TileData t, TileMap map, bool near)
         {
-            var o = new BridgeMesh(t, near);
-            foreach (var r in map.Roads) if (r.Bridge && r.Points.Length >= 2) o.Bridge(r);
+            var o = new BridgeMesh(t, near) { walks = map.Walks };
+            foreach (var r in map.Roads) if (r.Bridge && !r.Boards && r.Points.Length >= 2) o.Bridge(r);
             foreach (var p in map.Landmarks) if (p.Tower) o.Tower(p); else o.Cable(p);
             return o;
         }
@@ -54,6 +55,8 @@ namespace Michigan
             float[] along; pts = line.Points; z = line.Z; (sides, along) = GroundDrape.Frame(pts);
             var keep = new List<int>();
             for (int q = 0; q < cnt; q++) if (near || q <= first || q >= last || (q - first) % 3 == 0) keep.Add(q);   // far away every third point is plenty
+            if (!foot) depth = Math.Min(depth, Math.Max(RoomBelow(line) + lift, 0.4));
+            var gates = foot ? new List<(Vector2 at, double z, double near)>() : WalksTo(line);
             double from = r.From - along[first];
             for (int n = 0; n < keep.Count - 1; n++)
             {
@@ -94,6 +97,12 @@ namespace Michigan
                         bool None(int q) => mask[Math.Min(Math.Max(q - first, 0), mask.Length - 1)] == '0';
                         if (None(i) || None(j)) continue;
                     }
+                    if (gates.Count > 0 && Shapes.Distance(pts[i], pts[j]) < 6)
+                    {
+                        // A wooden walk or stairs come up here.
+                        Vector2 a = pts[i] + sides[i] * (float)sg * wide[i], b = pts[j] + sides[j] * (float)sg * wide[j]; int at = i;
+                        if (gates.Exists(e => Shapes.Distance(Shapes.Nearest(e.at, a, b), e.at) < e.near && Math.Abs(z[at] - e.z) < 0.7)) continue;
+                    }
                     if (!foot && !rail) Parapet(i, j, sg, wide[i], wide[j], top, away, big);
                     else if (near) Handrail(i, j, wi, wj, lift, foot ? timber : steel);
                     if (near) { Vector3 r0 = At(i, wi, -0.2), r1 = At(j, wj, -0.2), up = Vector3.up * 1.4f; Wall(r0, r1, r1 + up, r0 + up); }
@@ -111,9 +120,54 @@ namespace Michigan
             }
             foreach (int q in r.Piers)
             {
-                int i = first + q; double mid = ((double)line.Right[i] - line.Left[i]) * 0.5;
+                int i = PierAt(line, first + q, first, last);
+                if (i < 0) continue;
+                double mid = ((double)line.Right[i] - line.Left[i]) * 0.5;
                 Pier(pts[i] + sides[i] * (float)mid, sides[i], z[i] + lift - depth, ((double)line.Right[i] + line.Left[i]) * 0.5, foot, big);
             }
+        }
+
+        /// Where wooden walks end near a deck: place, height, how near the railing may not come.
+        List<(Vector2 at, double z, double near)> WalksTo(BridgeEnds.Deck line)
+        {
+            var o = new List<(Vector2, double, double)>();
+            if (walks == null) return o;
+            var box = Box.Of(line.Points).Grow(15);
+            foreach (var l in walks.Lines) foreach (int q in new[] { 0, l.Points.Count - 1 }) if (box.Has(l.Points[q])) o.Add((l.Points[q], l.Z[q], l.Half + 0.4));
+            return o;
+        }
+
+        /// How thick the deck may be, so that one can walk upright on the wooden walks below it.
+        double RoomBelow(BridgeEnds.Deck line)
+        {
+            double o = double.PositiveInfinity;
+            if (walks == null) return o;
+            var box = Box.Of(line.Points); var wide = box.Grow(12);
+            foreach (var l in walks.Lines)
+            {
+                if (!l.Box.Grow(12).Meets(box)) continue;
+                for (int q = 0; q < l.Points.Count; q++)
+                {
+                    if (!wide.Has(l.Points[q])) continue;
+                    var on = BridgeEnds.Nearest(line.Points, l.Points[q]); double over = Shapes.Lerp(line.Z[on.Q], line.Z[on.Q + 1], on.F) - l.Z[q];
+                    if (on.D < Math.Max(line.Left[on.Q], line.Right[on.Q]) + l.Half + 1 && over > 1.4 && over < 5) o = Math.Min(o, over - Headroom);
+                }
+            }
+            return o;
+        }
+
+        /// The point of the line for a pier: the next one where it doesn't stand on a wooden walk. -1: there is none.
+        int PierAt(BridgeEnds.Deck line, int i, int first, int last)
+        {
+            if (walks == null) return i;
+            foreach (int by in new[] { 0, -1, 1, -2, 2 })
+            {
+                int k = i + by; bool free = true;
+                if (by != 0 && (k <= first || k >= last || Shapes.Distance(pts[k], pts[i]) > 14)) continue;
+                for (int f = 0; f < 7; f++) free &= !walks.Keep.Crowded(pts[k] + sides[k] * (float)Shapes.Lerp(-line.Left[k], line.Right[k], f / 6.0), 0.8);
+                if (free) return k;
+            }
+            return -1;
         }
 
         /// Solid concrete barrier with a steel rail on top.

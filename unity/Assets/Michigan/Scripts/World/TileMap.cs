@@ -53,6 +53,8 @@ namespace Michigan
         public Vector3[] Before, After;            // s0, s1: the deck goes on over the ground, (u, v, height)
         public double BeforeRoom, AfterRoom;       // m0, m1: no wider than this there
         public bool Slab;                          // it is all over the ground
+        public bool Boards;                        // bw: a wooden walkway (Boardwalks), which BoardwalkMesh draws
+        public Road Copy() => (Road)MemberwiseClone();
         public bool New;                           // not on the map: Driveways has made it
         public DriveLook Drive;                    // it is a driveway (FrontYards draws it), else null
         public bool IsWater => Class.StartsWith("water_", StringComparison.Ordinal);
@@ -101,6 +103,7 @@ namespace Michigan
         public List<Water> Waters = new List<Water>();
         public List<LandmarkPart> Landmarks = new List<LandmarkPart>();
         public List<Listing> Places = new List<Listing>();
+        public Boardwalks Walks;                   // wooden walkways, null: none. BridgeEnds makes them
 
         static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm", "places" }, rim = new HashSet<string> { "roads", "buildings" };
 

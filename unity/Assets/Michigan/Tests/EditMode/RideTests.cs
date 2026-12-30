@@ -88,7 +88,7 @@ namespace Michigan.Tests
             void Took(string what) { long now = watch.ElapsedMilliseconds; long all = memory.CurrentValue; times.Add($"{what} {now - before} ({(all - used) / 1048576.0:0.0} MB)"); before = now; used = memory.CurrentValue; }
             var map = catalog.ReadMap(key); Took("map");
             var around = catalog.Around(key); Took("around");
-            BridgeEnds.Prepare(t, map, around); Took("bridges");
+            BridgeEnds.Prepare(t, map, around, () => catalog.HousesAround(key)); Took("bridges");
             var edges = StreetEdges.Plan(t, map, around, new BuildingGrid(map.Buildings), data); Took("curbs");
             var ride = RideSurface.Build(map, edges); Took("ride");
             Debug.Log($"AUTOTEST ride: {x}_{y} ms: {string.Join(", ", times)}");

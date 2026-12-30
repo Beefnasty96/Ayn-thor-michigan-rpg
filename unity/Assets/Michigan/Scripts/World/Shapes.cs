@@ -21,6 +21,36 @@ namespace Michigan
         public static float Distance(Vector2 a, Vector2 b) => Length(a - b);
 
         /// normalized(): zero only for zero. (Unity's gives up on short ones.)
+        /// As Godot sorts: more than 16 are parted first, which mixes up those that are equal (sort_array.h).
+        public static void Sort<T>(List<T> l, Func<T, T, bool> less)
+        {
+            int depth = 0; for (int n = l.Count; n > 1; n >>= 1) depth += 2;
+            void Part(int first, int last, int deep)
+            {
+                while (last - first > 16 && deep-- > 0)
+                {
+                    T a = l[first], b = l[first + (last - first) / 2], c = l[last - 1], middle = less(a, b) ? less(b, c) ? b : less(a, c) ? c : a : less(a, c) ? a : less(b, c) ? c : b;
+                    int i = first, k = last;
+                    while (true)
+                    {
+                        while (less(l[i], middle)) i++;
+                        k--;
+                        while (less(middle, l[k])) k--;
+                        if (i >= k) break;
+                        (l[i], l[k]) = (l[k], l[i]); i++;
+                    }
+                    Part(i, last, deep); last = i;
+                }
+            }
+            Part(0, l.Count, depth);
+            for (int n = 1; n < l.Count; n++)
+            {
+                var one = l[n]; int at = n;
+                while (at > 0 && less(one, l[at - 1])) { l[at] = l[at - 1]; at--; }
+                l[at] = one;
+            }
+        }
+
         public static Vector2 Unit(Vector2 a)
         {
             float l = Dot(a, a);

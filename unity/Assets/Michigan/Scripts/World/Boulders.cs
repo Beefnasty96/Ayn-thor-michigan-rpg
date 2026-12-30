@@ -41,7 +41,7 @@ namespace Michigan
         public struct Stone { public Vector3 X, Y, Z, At; public double Size; public Color Tint; public int Shape; }
 
         public readonly List<Stone> Stones = new List<Stone>(); public readonly Keep Keep = new Keep();
-        readonly TileData t; Dice dice; Roads around;
+        readonly TileData t; Dice dice; Roads around; Keep walks;
 
         Boulders(TileData t) { this.t = t; }
 
@@ -109,7 +109,7 @@ namespace Michigan
 
         public static Boulders Plan(TileData t, TileMap map, List<Road> around)
         {
-            var o = new Boulders(t);
+            var o = new Boulders(t) { walks = map.Walks?.Keep };
             if (t.OpenWater) return o;
             int woods = 0; bool wild = false;
             foreach (byte c in t.Cover) { if (c == GroundPaint.Tree) woods++; wild |= c == GroundPaint.Shrub || c == GroundPaint.Scrub || c == GroundPaint.Meadow || c == GroundPaint.Rock; }
@@ -155,7 +155,7 @@ namespace Michigan
             int on = Cover(p) & 127;
             if (Chance(on) < 0 || around.Near(p, size + 1.6, size + 0.7, size + (size < 0.8 ? 5 : 14))) return false;
             if (size > 0.6) for (int q = 0; q < 4; q++) if (Chance(Cover(p + Way(Math.PI * 2 * q / 4) * (float)(size + 1.5)) & 127) < 0) return false;
-            if (Keep.Crowded(p, size * 0.5)) return false;
+            if (Keep.Crowded(p, size * 0.5) || walks != null && walks.Crowded(p, size + 0.4)) return false;
             double shade = dice.Range(0.86f, 1.10f);
             // Moss likes it in the woods.
             double moss = on == GroundPaint.Tree || on == GroundPaint.Moss || on == GroundPaint.Wetland ? dice.Range(0.25f, 1.0f) : dice.Range(0.0f, 0.35f);

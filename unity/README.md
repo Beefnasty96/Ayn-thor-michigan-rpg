@@ -56,6 +56,8 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
   The meshes of plants and of things in yards are not made here: `Golden~/models.gd` writes Godot's into `Models/yard.bytes`.
 * `Cover/`: `GroundCover` draws the grass, flowers, ferns, reeds, crops, stones and logs near the player, `Cover` rolls them on a
   worker with Godot's dice, `FieldTops` are the fields seen from afar. `Golden~/wild.gd` writes their meshes into `Models/wild.bytes`.
+* `Boardwalks` plans the wooden walkways, their stairs and viewing bays (before the bridges, which make room for them),
+  `BoardwalkMesh` draws them. They are solid, rails too.
 * The pictures in `Textures/Sheets` come from Godot's WebP files, which Unity can't read: `Golden~/sheets.gd` converts them and
   `PictureSheet` imports them. `Builds` checks before a build that they are there; Unity leaves out what failed to import silently.
 
@@ -93,7 +95,6 @@ KB); most have insides too (`*_furnish.gd`, `*_maker.gd`, `*_rooms.gd`, `furnitu
 | Farms: barns, silos, machines | `farmyards.gd` 33, `barn_kit.gd` 43, `farm_machines.gd` 28 | 104 |
 | Trailer parks | `trailer_parks.gd` 35, `trailer_exterior.gd` 11, `trailer_kit.gd` 18, `trailer_yards.gd` 15 | 78 |
 | Campgrounds | `campgrounds.gd` 46, `camp_kit.gd` 56, `camp_huts.gd` 32, `camp_trailers.gd` 29, `camp_wilds.gd` 32 | 196 |
-| Boardwalks | `boardwalks.gd` 40, `boardwalk_kit.gd` 33 | 72 |
 | Skywalks, tall buildings in their real shape | `skywalks.gd` 5 | 5 |
 
 ## Light and looks

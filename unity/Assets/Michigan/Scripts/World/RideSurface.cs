@@ -30,8 +30,18 @@ namespace Michigan
 
         public static RideSurface Build(TileMap map, StreetEdges edges)
         {
-            var o = new RideSurface { Edges = edges }; var seg = new List<float>();
-            foreach (var r in map.Roads)
+            var o = new RideSurface { Edges = edges }; var seg = new List<float>(); IEnumerable<Road> roads = map.Roads;
+            if (map.Walks != null && map.Walks.Bays.Count > 0)
+            {
+                // Overlooks beside the wooden walks are short wide bridges.
+                var all = new List<Road>(map.Roads); roads = all;
+                foreach (var b in map.Walks.Bays)
+                {
+                    Vector2 mid = b.P + b.Out * b.Size.y * 0.5f, side = b.Way * b.Size.x * 0.5f; double d = b.Slope * b.Size.x * 0.5;
+                    all.Add(new Road { Class = "path", Width = b.Size.y, Bridge = true, Name = "", Points = new[] { mid - side, mid + side }, Z = new[] { b.Z - d, b.Z + d } });
+                }
+            }
+            foreach (var r in roads)
             {
                 if (r.IsWater || r.Points.Length < 2) continue;
                 float half = (float)(r.Width * 0.5), lift = (float)RoadStyle.Of(r.Class).Lift;
