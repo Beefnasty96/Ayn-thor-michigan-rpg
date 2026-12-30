@@ -22,9 +22,9 @@ namespace Michigan
     {
         public const float Own = 3200f;                    // farther away the land will be another system's
 
-        [SerializeField] Material ground, groundFar, road, water, waterFar, building, door;
+        [SerializeField] Material ground, groundFar, road, water, waterFar, building, door, powerWire;
         [SerializeField] Transform target;
-        [SerializeField] Trees trees;
+        [SerializeField] Trees trees; [SerializeField] Kits kits;
 
         public float Near = 1000f;                         // tiles that begin closer than this have full detail and are solid
         public float See = 3200f;                          // how far there is land
@@ -44,6 +44,7 @@ namespace Michigan
         public double LongestBuild { get; private set; }   // milliseconds a worker took for the slowest tile in full detail ...
         public double LongestRide { get; private set; }    // ... how many of these for its roads ...
         public double LongestBuildings { get; private set; } // ... for its buildings ...
+        public double LongestOutside { get; private set; } // ... for fences and the like ...
         public double LongestTrees { get; private set; }   // ... and for its trees
         public int Shifts { get; private set; }
 
@@ -51,7 +52,7 @@ namespace Michigan
         {
             public TileData Data; public bool Full; public RideSurface Ride;
             public GameObject Object; public Mesh Mesh, Solid, Bridges; public readonly List<Mesh> Walls = new List<Mesh>(); public Material Material; public Texture2D Layers;
-            public readonly List<Part> Parts = new List<Part>(); public Trees.Grove Grove; public bool Gone;
+            public readonly List<Part> Parts = new List<Part>(); public Trees.Grove Grove; public Kits.Stock Stock; public bool Gone;
         }
 
         /// Roads, curbs and so on, each seen up to so many metres from its middle.
@@ -73,13 +74,14 @@ namespace Michigan
         Vector3 lastGood; bool lastGoodKnown;
 
         /// For the set-up script, which builds the scene.
-        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Trees woods, Transform t) { trees = woods; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
+        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Material wires, Trees woods, Kits small, Transform t) { trees = woods; kits = small; powerWire = wires; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
 
         public void Open(MapFiles files, MapCatalog catalog)
         {
             Catalog = catalog;
             data = WorldData.Open(files);
             if (trees) trees.Open(data.Trees.Models);
+            if (kits) { kits.Open(); data.Reach = kits.Reach; }
             slack = Mathf.Clamp(See * 0.35f, 200f, 1000f);
         }
 
@@ -172,7 +174,7 @@ namespace Michigan
             parts.Triangle(0, 1, 2, Vector3.up);
             var made = new List<UnityEngine.Object>();
             foreach (var (look, material) in new[] { (TilePart.Look.Road, road), (TilePart.Look.Water, water), (TilePart.Look.Water, waterFar), (TilePart.Look.Grass, ground), (TilePart.Look.Grass, groundFar),
-                (TilePart.Look.Building, building), (TilePart.Look.Door, door) })
+                (TilePart.Look.Building, building), (TilePart.Look.Door, door), (TilePart.Look.Grass, powerWire) })
             {
                 using var part = TilePart.Of(parts, "Warm up", 0, look);
                 var o = new GameObject("Warm up"); var mesh = part.Make();
@@ -378,7 +380,7 @@ namespace Michigan
         {
             string name = $"Tile {w.Key.x}_{w.Key.y}";
             var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride };
-            if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; LongestBuildings = w.BuildingMilliseconds; LongestTrees = w.TreeMilliseconds; }
+            if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; LongestBuildings = w.BuildingMilliseconds; LongestOutside = w.OutsideMilliseconds; LongestTrees = w.TreeMilliseconds; }
             var bake = default(JobHandle);
             if (w.Full)
             {
@@ -406,7 +408,7 @@ namespace Michigan
                 for (int k = 0; k < bakes.Length; k++)
                 {
                     long since = Clock();
-                    var mesh = w.Walls[k].Make(name + " walls"); t.Walls.Add(mesh);
+                    var mesh = w.Walls[k].Make(name + " " + w.Walls[k].Name); t.Walls.Add(mesh);
                     bakes[k] = new Bake { Mesh = mesh.GetEntityId() }.Schedule(); all = JobHandle.CombineDependencies(all, bakes[k]);
                     JobHandle.ScheduleBatchedJobs();
                     baking(all);
@@ -489,12 +491,19 @@ namespace Michigan
                     bakes[k].Complete();
                     if (t.Gone) continue;                  // (wait for the others all the same: they still read their meshes)
                     long since = Clock();
-                    var solid = new GameObject("Walls solid");
+                    var solid = new GameObject(w.Walls[k].Name + " solid") { layer = w.Walls[k].Layer };
                     solid.transform.SetParent(t.Object.transform, false);
                     solid.AddComponent<MeshCollider>().sharedMesh = t.Walls[k];
                     Note("walls made solid", since);
                     yield return false;
                 }
+            }
+            if (w.Kits != null && kits && !t.Gone)
+            {
+                long since = Clock();
+                t.Stock = kits.Add(t.Object.transform, w.Kits);
+                Note("fences and small things", since);
+                yield return false;
             }
             if (w.Woods != null && trees && !t.Gone)
             {
@@ -512,7 +521,7 @@ namespace Michigan
                 var mesh = p.Make();
                 o.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = o.AddComponent<MeshRenderer>();
-                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : road;
+                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : p.As == TilePart.Look.Wire ? powerWire : road;
                 r.shadowCastingMode = p.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen };
@@ -528,6 +537,7 @@ namespace Michigan
         {
             t.Gone = true;
             if (trees) trees.Remove(t.Grove);
+            if (kits) kits.Remove(t.Stock);
             t.Object.SetActive(false);
             leaving.Enqueue(t);
         }

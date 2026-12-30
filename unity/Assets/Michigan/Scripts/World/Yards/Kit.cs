@@ -14,20 +14,28 @@ namespace Michigan
         public const int Fences = 14, Gate = 14, Trim = 28;             // Gate + kind: a gate of that kind
         public const int Gutter = Trim, Spout = Trim + 1, Planks = Trim + 2, Sheet = Trim + 3, Post = Trim + 4, RailWood = Trim + 5, RailMetal = Trim + 6, Step = Trim + 7, Pole = Trim + 8,
             Arm = Trim + 9, Knob = Trim + 10, Can = Trim + 11, Mast = Trim + 12, Meter = Trim + 13, Block = Trim + 14, Slab = Trim + 15;
-        public const int Count = Trim + 16;
+        public const int Yard = Trim + 16, YardKinds = 40, Count = Yard + YardKinds;     // Yard + what stands in yards (YardKit)
+        public const int Mailbox = 0, BrickMailbox = 1, Cart = 2, Bin = 3, Hydrant = 4, Lamp = 5, PathLight = 6, Flagpole = 7, Flag = 8, Gnome = 9, Flamingo = 10, Goose = 11, Birdbath = 12, Orb = 13, Bench = 14,
+            Chair = 15, Tricycle = 16, Ball = 17, Hoop = 18, ForSale = 19, YardSign = 20, Barrow = 21, Hose = 22, Boulder = 23, Pebble = 24, Well = 25, Wheel = 26, Tank = 27, Woodpile = 28, Cooler = 29, Pot = 30,
+            Bush = 31, Box = 32, Cone = 33, Hosta = 34, Flowers = 35, TallGrass = 36, Edge = 37, Weed = 38, Dandelion = 39;
 
         public static readonly double[] Length = { 3.0, 2.4, 2.4, 2.4, 3.0, 3.6, 2.4, 3.0, 2.4, 2.0, 3.8, 3.0, 3.0, 6.0 };
         public static readonly int[] GateOf = { Chain, Privacy, Picket, Iron, Rail, Wire, Vinyl, Iron, Iron, Iron, Rail, Rail, Chain, Iron };
         static readonly float[] view = { 190, 380, 230, 200, 230, 150, 380, 420, 300, 380, 420, 420, 420, 1100 };
         static readonly float[] trimView = { 240, 150, 170, 240, 200, 130, 130, 150, 620, 400, 170, 420, 170, 90, 200, 170 };
 
+        static readonly float[] yardView = { 120, 130, 110, 80, 110, 160, 45, 260, 130, 50, 60, 50, 70, 50, 90, 80, 60, 45, 170, 110, 80, 70, 45, 90, 38, 130, 80, 200, 110, 90, 60, 110, 110, 130, 50, 60, 70, 60, 26, 26 };
+        static readonly HashSet<int> yardShadow = new HashSet<int> { Mailbox, BrickMailbox, Cart, Lamp, Flagpole, Bench, Chair, Hoop, ForSale, Well, Tank, Woodpile, Cooler, Bush, Box, Cone, Hydrant, Wheel };
+
         /// Hidden farther away than this from the middle of its piece of the tile.
-        public static float View(int kind) => (kind >= Trim ? trimView[kind - Trim] : view[kind % Gate]) + 140;
-        public static bool Shadow(int kind) => kind < Trim ? kind % Gate != Wire : kind == Gutter || kind == Planks || kind == Sheet || kind == Post || kind == RailWood || kind == Step || kind == Pole || kind == Can || kind == Block;
+        public static float View(int kind) => kind >= Yard ? yardView[kind - Yard] + 87.5f : (kind >= Trim ? trimView[kind - Trim] : view[kind % Gate]) + 140;
+        public static bool Shadow(int kind) => kind >= Yard ? yardShadow.Contains(kind - Yard) : kind < Trim ? kind % Gate != Wire : kind == Gutter || kind == Planks || kind == Sheet || kind == Post || kind == RailWood || kind == Step || kind == Pole || kind == Can || kind == Block;
         /// Bullets, looks and hands go through these.
         public static bool Open(int kind) => kind == Chain || kind == Picket || kind == Iron || kind == Rail || kind == Wire || kind == Razor;
         /// Thin wood and plastic: bullets go through and lose some speed.
         public static bool Boards(int kind) => kind == Privacy || kind == Vinyl;
+
+        public const int SeeThroughLayer = 8, BoardsLayer = 9;      // of the solid ones among Open and Boards
 
         public const double Up = 1;               // some parts are made this much higher: the shader draws dirt on what is at the bottom
         public const double Strip = 0.9;          // a strip of a deck's floor: six boards

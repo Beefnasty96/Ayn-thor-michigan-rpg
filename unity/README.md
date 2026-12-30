@@ -51,7 +51,9 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 * `Trees/`: `Woods` plants the trees and shrubs of a tile with Godot's dice, `TreeModels` shapes them. From 36 m they are pictures
   that turn to the camera, all of a tile in one buffer; nearer ones are real meshes with a solid trunk. Trunks are seen from both
   sides here (in Godot only the far side of the inside is drawn). They do not yet make room for tree houses, camps and bunkers.
-* `Yards/`: `Outside.Plan` puts up the decks, steps, fences, gates, gutters and power lines. So far they are only planned, not drawn.
+* `Yards/`: `Outside.Plan` puts up the decks, steps, fences, gates, gutters and power lines. Each kind of part is one
+  mesh, drawn many times by `Kits` (`Kit` has the numbers of the kinds, `KitShapes` makes the meshes). All closed gates are solid.
+  The meshes of plants and of things in yards are not made here: `Golden~/models.gd` writes Godot's into `Models/yard.bytes`.
 * The pictures in `Textures/Sheets` come from Godot's WebP files, which Unity can't read: `Golden~/sheets.gd` converts them and
   `PictureSheet` imports them. `Builds` checks before a build that they are there; Unity leaves out what failed to import silently.
 

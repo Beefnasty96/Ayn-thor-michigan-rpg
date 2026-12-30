@@ -137,10 +137,14 @@ namespace Michigan.EditorTools
             cam.fieldOfView = 75; cam.nearClipPlane = 0.1f; cam.farClipPlane = 6000;
             eyes.AddComponent<AudioListener>();
 
-            var world = new GameObject("World").AddComponent<WorldStreamer>(); var trees = world.gameObject.AddComponent<Trees>();
+            var world = new GameObject("World").AddComponent<WorldStreamer>(); var trees = world.gameObject.AddComponent<Trees>(); var kits = world.gameObject.AddComponent<Kits>();
             trees.Set(Pictures("TreeFar", "_Pictures", Gaps("tree_far", 1, 8)), Pictures("TreeLeaves", "_Leaves", Gaps("tree_leaves", 20, 16)), Pictures("TreeBark", "_Bark", Sheet("Assets/Michigan/Textures/tree_bark.jpg", 8, 4, 1, true)), eyes.transform);
+            var plants = Gaps("plants", 8, 10);
+            kits.Set(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/yard.bytes") ?? throw new Exception("Models/yard.bytes is missing"), Surfaced("Fence"), Net("FenceChain", 0), Net("FenceIron", 1), Net("FenceWire", 2),
+                Keyed(Pictures("Hedge", "_Plants", plants, "Plant"), "_HEDGE"), Load($"{Settings}/Yard.mat", () => new Material(Find("Michigan/Yard"))), Pictures("Plant", "_Plants", plants));
+            LayerNames();
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), trees, player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), trees, kits, player.transform);
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 
@@ -171,9 +175,25 @@ namespace Michigan.EditorTools
             return m;
         }
 
-        static Material Pictures(string name, string slot, Texture2DArray pictures)
+        static Material Net(string name, float pattern)
         {
-            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + name)));
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/FenceNet")));
+            m.SetFloat("_Pattern", pattern); EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static Material Keyed(Material m, string keyword) { m.EnableKeyword(keyword); EditorUtility.SetDirty(m); return m; }
+
+        static void LayerNames()
+        {
+            var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]); var layers = Field(tags, "layers");
+            layers.GetArrayElementAtIndex(Kit.SeeThroughLayer).stringValue = "See-through"; layers.GetArrayElementAtIndex(Kit.BoardsLayer).stringValue = "Boards";
+            tags.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static Material Pictures(string name, string slot, Texture2DArray pictures, string shader = null)
+        {
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + (shader ?? name))));
             m.SetTexture(slot, pictures);
             EditorUtility.SetDirty(m);
             return m;
@@ -184,6 +204,8 @@ namespace Michigan.EditorTools
         {
             string path = $"Assets/Michigan/Textures/Sheets/{name}.sheet", size = $"{columns} {rows}\n";
             if (!File.Exists(path) || File.ReadAllText(path) != size) { File.WriteAllText(path, size); AssetDatabase.ImportAsset(path); }
+            // (Unity may remember that it could not make it the last time.)
+            if (!AssetDatabase.LoadAssetAtPath<Texture2DArray>(path)) AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
             return AssetDatabase.LoadAssetAtPath<Texture2DArray>(path) ?? throw new Exception(path + " is no texture array");
         }
 

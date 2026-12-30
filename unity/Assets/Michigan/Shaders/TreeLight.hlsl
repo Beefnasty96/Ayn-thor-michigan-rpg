@@ -7,15 +7,20 @@ float _TreeNear;                 // metres: trees closer than this are models, f
 
 static const float FADE = 6.0;   // over these last metres one turns into the other
 
-float3 TreeLight(float3 n, float shade, float3 view, float3 toSun)
+// What comes from the sky ...
+float3 TreeSky(float3 n, float shade) { return lerp(float3(0.17, 0.17, 0.12), float3(0.36, 0.42, 0.50), n.y * 0.5 + 0.5) * shade; }
+
+// ... and what comes from the sun.
+float3 TreeSun(float3 n, float shade, float3 view, float3 toSun)
 {
-    float3 sky = lerp(float3(0.17, 0.17, 0.12), float3(0.36, 0.42, 0.50), n.y * 0.5 + 0.5) * shade;
     float sun = max(0.0, (dot(n, toSun) + 0.40) / 1.40);
     // Leaves let some light through: against the sun they glow.
     float through = max(0.0, dot(view, toSun));
     through *= through * through;
-    return sky + float3(1.22, 1.16, 1.02) * (sun * shade * shade) + float3(0.30, 0.36, 0.09) * (through * shade * shade * (1.0 - 0.5 * sun));
+    return float3(1.22, 1.16, 1.02) * (sun * shade * shade) + float3(0.30, 0.36, 0.09) * (through * shade * shade * (1.0 - 0.5 * sun));
 }
+
+float3 TreeLight(float3 n, float shade, float3 view, float3 toSun) { return TreeSky(n, shade) + TreeSun(n, shade, view, toSun); }
 
 // No two trees of a kind have quite the same green. own: 0 to 1.
 float3 TreeTint(float own)

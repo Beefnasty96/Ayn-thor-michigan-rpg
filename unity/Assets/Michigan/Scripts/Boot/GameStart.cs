@@ -120,7 +120,7 @@ namespace Michigan
                 Check(gone >= metres, FormattableString.Invariant($"{name}: went {gone:0} m, {world.Shifts} origin shifts"));
                 Check(holes == 0 && soft == 0, $"{name}: {holes} frames without ground, {soft} without solid ground");
                 if (!fly) Check(roads > 0, $"{name}: on a road in {roads} of {frames} frames");
-                Debug.Log(FormattableString.Invariant($"READOUT {name}: slowest tile took a worker {world.LongestBuild:0} ms, {world.LongestRide:0} of them for roads, {world.LongestBuildings:0} for buildings, {world.LongestTrees:0} for trees"));
+                Debug.Log(FormattableString.Invariant($"READOUT {name}: slowest tile took a worker {world.LongestBuild:0} ms, {world.LongestRide:0} of them for roads, {world.LongestBuildings:0} for buildings, {world.LongestOutside:0} for fences and the like, {world.LongestTrees:0} for trees"));
                 if (!fly) Check(off < 0.3, FormattableString.Invariant($"{name}: feet at most {off:0.000} m off the ground"));
                 Debug.Log("READOUT " + name + ": " + readout.Summary() + FormattableString.Invariant($", longest map step {world.LongestStep:0.00} ms ({world.LongestName}), garbage collected {GC.CollectionCount(0) - collected} times"));
                 yield return new WaitForSecondsRealtime(1f);

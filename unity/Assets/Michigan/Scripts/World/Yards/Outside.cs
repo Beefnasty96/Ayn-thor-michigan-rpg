@@ -30,6 +30,16 @@ namespace Michigan
             return o;
         }
 
+        /// Gates are shut and solid. (Nobody can open them yet.)
+        public void CloseGates()
+        {
+            foreach (var g in Yards.Out.Gates)
+            {
+                double low = g.Base.y + g.Rise * 0.5;
+                KitParts.Face(Kit.Open(g.Kind) ? Parts.Open : Kit.Boards(g.Kind) ? Parts.Boards : Parts.Solid, KitParts.V3(g.A, low), KitParts.V3(g.A, low + g.High), KitParts.V3(g.B, low + g.High), KitParts.V3(g.B, low));
+            }
+        }
+
         /// Trees make room for all of it.
         public void KeepFree(WoodsRoom room)
         {

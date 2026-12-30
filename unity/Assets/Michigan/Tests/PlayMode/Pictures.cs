@@ -28,9 +28,18 @@ namespace Michigan.Tests
             foreach (var (name, by, yaw, pitch) in new[] { ("first", Vector3.zero, 0f, -5f), ("start", Vector3.zero, 0f, -5f), ("feet", Vector3.zero, 0f, -60f), ("street", new Vector3(0, 0.5f, 0), 180f, -8f),
                 ("sun", new Vector3(0, 2, 0), 215f, 10f), ("bridge", new Vector3(30, 3, -175), 240f, -8f), ("river", new Vector3(30, 0, -175), 240f, -14f), ("hill", new Vector3(0, 40, 0), 180f, -12f),
                 ("downtown", new Vector3(-247, 1, 118), 80f, 4f), ("roofs", new Vector3(-80, 60, 40), 250f, -22f), ("houses", new Vector3(100, 9, -560), 180f, -8f), ("park", new Vector3(-190, 50, 0), 250f, -30f), ("air", new Vector3(0, 500, 0), 0f, -35f), ("lake", new Vector3(250, 12, 1500), 0f, -8f),
-                ("woods", new Vector3(-2367, 1.6f, 2511), 0f, 0f), ("woodland", new Vector3(-2367, 40, 2511), 180f, -14f) })
+                ("woods", new Vector3(-2367, 1.6f, 2511), 0f, 0f), ("woodland", new Vector3(-2367, 40, 2511), 180f, -14f),
+                // Fences, decks, power poles from close by.
+                ("by-chain", new Vector3(878.9f, 1.6f, -198.6f), 45f, -4f),
+                ("by-picket", new Vector3(-220.1f, 1.6f, -588.6f), 10f, -6f),
+                ("by-deck", new Vector3(-599.1f, 2.2f, -718.6f), 35f, -6f),
+                ("by-hedge", new Vector3(-854.1f, 1.6f, -468.6f), 350f, -6f),
+                ("by-iron", new Vector3(-683.1f, 1.6f, -39.6f), 300f, -6f),
+                ("by-pole", new Vector3(-257.1f, 1.6f, -23.6f), 40f, 14f),
+                ("by-vinyl", new Vector3(844.9f, 1.6f, -317.6f), 20f, -4f),
+                ("by-farm", new Vector3(2827.9f, 1.6f, 2601.4f), 20f, -4f) })
             {
-                if (name.StartsWith("wood"))
+                if (name.StartsWith("wood") || name.StartsWith("by-"))
                 {
                     // Far away: the land has to come first. Its height is above the ground there, not above the start. (The origin may move.)
                     var there = new WorldPoint(home.X + by.x, home.Y + by.z);

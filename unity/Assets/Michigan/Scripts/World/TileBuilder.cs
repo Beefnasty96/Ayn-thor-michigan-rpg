@@ -24,8 +24,9 @@ namespace Michigan
         public readonly List<TilePart> Parts = new List<TilePart>();   // roads, curbs, bridges
         public List<Vector3> Solid2;              // triangles of bridges to stand on and run into
         public List<SolidPart> Walls;             // buildings to run into and stand on
+        public KitWork Kits;                      // fences, decks, gutters, power poles, things in yards
         public Woods Woods;                       // trees and shrubs, only in full detail
-        public double Milliseconds, RideMilliseconds, BuildingMilliseconds, TreeMilliseconds;   // how long a worker took for all of it, for Ride, for buildings and for trees
+        public double Milliseconds, RideMilliseconds, BuildingMilliseconds, OutsideMilliseconds, TreeMilliseconds;   // how long a worker took for all of it, for Ride, for buildings, for Kits and for trees
         public Exception Error;
 
         /// Takes the parts: they must not be used after this.
@@ -45,14 +46,14 @@ namespace Michigan
             Parts.Clear();
             if (Walls != null) foreach (var p in Walls) p.Dispose();
             Walls = null;
-            Woods?.Dispose();
+            Kits?.Dispose(); Woods?.Dispose();
         }
     }
 
     /// What is read once and used for all tiles. Any part may be left out.
     public sealed class WorldData
     {
-        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees;
+        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees; public float[] Reach;   // Reach: of the small things, see Kits
 
         public static WorldData Open(MapFiles f) => new WorldData
         {
@@ -96,7 +97,7 @@ namespace Michigan
                 GroundPaint.Paint(w.Data, data.Farms, full || w.Data.M < 64 ? 1 : 2);
                 double before = clock.Elapsed.TotalMilliseconds;
                 var grid = new BuildingGrid(map.Buildings);
-                if (full) Roads(w, map, around, data.Streets, grid);
+                var edges = full ? Roads(w, map, around, data.Streets, grid) : null;
                 var bridges = BridgeMesh.Draw(w.Data, map, full);
                 w.Add(bridges.Mesh, "Bridges", 0, TilePart.Look.Road, true);
                 w.Solid2 = bridges.Solid;
@@ -104,8 +105,12 @@ namespace Michigan
                 w.RideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
                 var room = full && !w.Data.OpenWater && data.Trees != null ? new WoodsRoom() : null;
-                if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, room);
+                var plans = new BuildingPlan[0]; var looks = new Facade[0];
+                if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, room, out plans, out looks);
                 w.BuildingMilliseconds = clock.Elapsed.TotalMilliseconds - before;
+                before = clock.Elapsed.TotalMilliseconds;
+                if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets), data.Reach, room);
+                w.OutsideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
                 if (room != null) w.Woods = Woods.Plant(data.Trees, w.Data, grid, room);
                 w.TreeMilliseconds = clock.Elapsed.TotalMilliseconds - before;
@@ -122,9 +127,9 @@ namespace Michigan
 
         const float DoorView = 600;               // ... and doors: at least this far (InteriorBuilder.DOOR_VIEW)
 
-        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes, WoodsRoom room)
+        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes, WoodsRoom room, out BuildingPlan[] plans, out Facade[] looks)
         {
-            var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full);
+            var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full); plans = b.Plans; looks = b.Looks;
             if (room != null)
                 foreach (var plan in b.Plans)
                     if (plan != null)
@@ -143,12 +148,21 @@ namespace Michigan
             foreach (var (p, reach) in b.Leaves()) w.Add(p, "Doors", DoorView + reach + 2, TilePart.Look.Door);
         }
 
-        static void Roads(TileWork w, TileMap map, List<Road> around, StreetData streets, BuildingGrid grid)
+        static void Yards(TileWork w, Outside o, float[] reach, WoodsRoom room)
+        {
+            o.CloseGates(); o.KeepFree(room);
+            w.Kits = KitWork.Of(o.Parts.List, reach);
+            foreach (var l in o.Lines.All.Values) { var p = TilePart.Of(l, PowerLines.View); if (p != null) w.Parts.Add(p); }
+            w.Walls ??= new List<SolidPart>();
+            SolidPart.Add(w.Walls, o.Parts.Solid, "Fences", 0); SolidPart.Add(w.Walls, o.Parts.Boards, "Boards", Kit.BoardsLayer); SolidPart.Add(w.Walls, o.Parts.Open, "Open fences", Kit.SeeThroughLayer);
+        }
+
+        static StreetEdges Roads(TileWork w, TileMap map, List<Road> around, StreetData streets, BuildingGrid grid)
         {
             var t = w.Data;
             var edges = StreetEdges.Plan(t, map, around, grid, streets);
             w.Ride = RideSurface.Build(map, edges);
-            if (t.OpenWater) return;
+            if (t.OpenWater) return edges;
             var ground = new GroundDrape(t);
             var roads = RoadMesh.Draw(map, ground, edges);
             foreach (var p in roads.Pieces()) w.Add(p, "Roads", 0);
@@ -158,6 +172,7 @@ namespace Michigan
             foreach (var p in drawn.Walks) w.Add(p, "Walks", WalkView);
             foreach (var p in drawn.Verges) w.Add(p, "Verges", CurbView, TilePart.Look.Grass);
             edges.Paint(t);
+            return edges;
         }
 
         static void Terrain(TileWork o, int step)

@@ -31,7 +31,7 @@ namespace Michigan
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public string Name;
-        public enum Look { Road, Grass, Water, Building, Door }   // drawn like a road, the ground, water ...
+        public enum Look { Road, Grass, Water, Building, Door, Wire }   // drawn like a road, the ground, water ...
         public Look As;
         public bool Shadow;
         public float Seen;                             // up to so many metres from its middle, 0: always
@@ -63,6 +63,22 @@ namespace Michigan
             return o;
         }
 
+        /// Power lines (PowerWire.shader).
+        public static TilePart Of(Wires w, float seen)
+        {
+            int n = w.At.Count; if (n == 0) return null;
+            var o = new TilePart { Name = "Wires", Seen = seen, As = Look.Wire, grass = new NativeArray<TileBuilder.Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory) };
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+            for (int k = 0; k < n; k++)
+            {
+                var at = Turned(w.At[k]); var d = w.Along[k]; low = Vector3.Min(low, at); high = Vector3.Max(high, at);
+                o.grass[k] = new TileBuilder.Vertex { Position = at, Normal = new Vector3(d.x, d.y, -d.z), UV = w.UV[k] };
+            }
+            o.Bounds.SetMinMax(low, high); o.large = new NativeArray<uint>(w.Triangles.Count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            for (int k = 0; k < w.Triangles.Count; k++) o.large[k] = (uint)w.Triangles[k];
+            return o;
+        }
+
         static byte Signed(float x) => unchecked((byte)(sbyte)Mathf.RoundToInt(x * 127));
 
         /// From (u, height, v to the south) to a place in the tile's object.
@@ -70,7 +86,7 @@ namespace Michigan
 
         public Mesh Make()
         {
-            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass; int corners = isGrass ? grass.Length : As == Look.Building ? wall.Length : road.Length;
+            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass || As == Look.Wire; int corners = isGrass ? grass.Length : As == Look.Building ? wall.Length : road.Length;
             if (isGrass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
             else if (As == Look.Building) { o.SetVertexBufferParams(corners, walls); o.SetVertexBufferData(wall, 0, 0, corners, 0, Trust); }
             else { o.SetVertexBufferParams(road.Length, layout); o.SetVertexBufferData(road, 0, 0, road.Length, 0, Trust); }
@@ -111,6 +127,28 @@ namespace Michigan
     {
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
         NativeArray<Vector3> places; NativeArray<uint> triangles; Bounds bounds;
+        public int Layer; public string Name = "Walls";
+
+        /// Triangles that are solid from both sides, one for each 500 m of the tile.
+        public static void Add(List<SolidPart> to, List<Vector3> t, string name, int layer)
+        {
+            var many = new int[4];
+            int Of(int q) { var m = t[q] + t[q + 1] + t[q + 2]; return (m.x < 1500 ? 0 : 1) + (m.z < 1500 ? 0 : 2); }
+            for (int q = 0; q < t.Count; q += 3) many[Of(q)] += 3;
+            var s = new SolidPart[4]; var at = new int[4]; var low = new Vector3[4]; var high = new Vector3[4];
+            for (int k = 0; k < 4; k++)
+                if (many[k] > 0)
+                {
+                    s[k] = new SolidPart { Name = name, Layer = layer, places = new NativeArray<Vector3>(many[k], Allocator.Persistent, NativeArrayOptions.UninitializedMemory), triangles = new NativeArray<uint>(many[k] * 2, Allocator.Persistent, NativeArrayOptions.UninitializedMemory) };
+                    low[k] = Vector3.positiveInfinity; high[k] = Vector3.negativeInfinity; to.Add(s[k]);
+                }
+            for (int q = 0; q < t.Count; q += 3)
+            {
+                int k = Of(q), i = at[k]; at[k] += 3;
+                for (int e = 0; e < 3; e++) { var p = TilePart.Turned(t[q + e]); s[k].places[i + e] = p; low[k] = Vector3.Min(low[k], p); high[k] = Vector3.Max(high[k], p); s[k].triangles[i * 2 + e] = (uint)(i + e); s[k].triangles[i * 2 + 3 + e] = (uint)(i + 2 - e); }
+            }
+            for (int k = 0; k < 4; k++) if (s[k] != null) s[k].bounds.SetMinMax(low[k], high[k]);
+        }
 
         /// One for each 250 m of the tile, of the first `count` indices.
         public static List<SolidPart> Of(MeshParts p, int count)
