@@ -114,7 +114,7 @@ namespace Michigan
             t.Crops = new byte[m * m];
             var here = t.Key - home * MapCatalog.Region;
             if (m < 64 || !r.Tiles.TryGetValue(here, out var fields)) return;
-            byte[] was = t.Cover, cover = (byte[])was.Clone();
+            byte[] cover = t.Cover, was = GroundPaint.Copy(cover);
             double cell = 1000.0 / m, west = here.x * 1000.0, north = (here.y + 1) * 1000.0;
             var cuts = new List<double>();
             foreach (int f in fields)
@@ -152,7 +152,6 @@ namespace Michigan
                     }
                 }
             }
-            t.Cover = cover;
         }
 
         static int Floor(double d) => (int)Math.Floor(d);

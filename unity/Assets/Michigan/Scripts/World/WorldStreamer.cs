@@ -136,6 +136,7 @@ namespace Michigan
             if (Catalog == null || !target) return;
             using (Cost.Measure())
             {
+                collected = GC.CollectionCount(0);
                 Catalog.Update();
                 Recenter();
                 var w = ToWorld(target.position);
@@ -165,10 +166,14 @@ namespace Michigan
             return p;
         }
 
+        int collected;                                     // how many garbage collections there were before this step
+
         void Note(string name, long since)
         {
             double ms = (Stopwatch.GetTimestamp() - since) * 1000.0 / Stopwatch.Frequency;
-            if (ms > LongestStep) { LongestStep = ms; LongestName = name; }
+            int now = GC.CollectionCount(0);
+            if (ms > LongestStep) { LongestStep = ms; LongestName = now == collected ? name : name + ", garbage collected"; }
+            collected = now;
         }
 
         /// Forget the longest step so far.
@@ -190,12 +195,17 @@ namespace Michigan
             Note("moving the origin", since);
         }
 
+        // Plan's own, kept so that it makes no garbage.
+        readonly List<(int ring, Vector2Int k, bool full)> wanted = new List<(int, Vector2Int, bool)>();
+        readonly List<Vector2Int> packs = new List<Vector2Int>(), gone = new List<Vector2Int>();
+        static readonly Predicate<Task> done = t => t.IsCompleted;
+        static readonly Comparison<(int ring, Vector2Int k, bool full)> nearest = (a, b) => a.ring.CompareTo(b.ring);
+
         void Plan(WorldPoint w)
         {
-            tasks.RemoveAll(t => t.IsCompleted);
+            tasks.RemoveAll(done);
             var c = w.Tile; int n = Mathf.CeilToInt(OwnReach / 1000f);
-            var wanted = new List<(int ring, Vector2Int k, bool full)>();
-            var packs = new List<Vector2Int>();
+            wanted.Clear(); packs.Clear(); gone.Clear();
             for (int dj = -n; dj <= n; dj++)
             for (int di = -n; di <= n; di++)
             {
@@ -206,23 +216,28 @@ namespace Michigan
                 else if (s != MapCatalog.State.None) wanted.Add((Math.Max(Math.Abs(di), Math.Abs(dj)), k, full));
             }
             // Map packs for the land round the player, the one they are in first.
-            var here = MapCatalog.RegionOf(c);
-            packs.Sort((a, b) => (a - here).sqrMagnitude.CompareTo((b - here).sqrMagnitude));
+            if (packs.Count > 1) SortPacks(MapCatalog.RegionOf(c));
             foreach (var r in packs) Catalog.Request(r);
 
-            wanted.Sort((a, b) => a.ring.CompareTo(b.ring));
+            wanted.Sort(nearest);
             foreach (var (_, k, full) in wanted)
             {
                 if (pending.Count >= MaxJobs) break;
                 if (pending.ContainsKey(k) || tiles.TryGetValue(k, out var t) && t.Full == full) continue;
-                pending[k] = full;
-                var key = k; bool f = full;
-                tasks.Add(Task.Run(() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, key, f))));
+                StartTile(k, full);
             }
-            List<Vector2Int> gone = null;
             foreach (var k in tiles.Keys)
-                if (Outside(k, w).magnitude > OwnReach + slack) (gone ??= new List<Vector2Int>()).Add(k);
-            if (gone != null) foreach (var k in gone) { Leave(tiles[k]); tiles.Remove(k); }
+                if (Outside(k, w).magnitude > OwnReach + slack) gone.Add(k);
+            foreach (var k in gone) { Leave(tiles[k]); tiles.Remove(k); }
+        }
+
+        // Apart from Plan, as a method with a lambda in it makes garbage in every call.
+        void SortPacks(Vector2Int here) => packs.Sort((a, b) => (a - here).sqrMagnitude.CompareTo((b - here).sqrMagnitude));
+
+        void StartTile(Vector2Int k, bool full)
+        {
+            pending[k] = full;
+            tasks.Add(Task.Run(() => finished.Enqueue(TileBuilder.Make(Catalog, beds, farms, k, full))));
         }
 
         /// Makes finished tiles into objects, a step at a time. Without ground under the player it can't be soon enough.
@@ -299,7 +314,7 @@ namespace Michigan
                 long since = Stopwatch.GetTimestamp();
                 // Its colours are sRGB numbers, but alpha isn't a colour: the shader does the sums itself.
                 t.Layers = new Texture2D(w.Data.M, w.Data.M, TextureFormat.RGBA32, true, true) { name = name + " ground", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                for (int l = 0; l < w.Layers.Length; l++) t.Layers.SetPixelData(w.Layers[l], l);
+                for (int l = 0, from = 0, s = w.Data.M; s > 0; from += s * s, l++, s >>= 1) t.Layers.SetPixelData(w.Layers, l, from);
                 t.Layers.Apply(false, true);
                 t.Material = new Material(w.Full ? ground : groundFar) { name = name };
                 t.Material.SetTexture("_Layers", t.Layers);

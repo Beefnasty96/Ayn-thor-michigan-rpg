@@ -1,3 +1,4 @@
+using Unity.Collections;
 using UnityEngine;
 using G = Michigan.GroundLayers;
 
@@ -98,7 +99,7 @@ namespace Michigan
         {
             farms.Paint(t, step);
             int m = t.M;
-            byte[] lc = t.Cover, known = t.Crops, crops = (byte[])known.Clone(), o = new byte[m * m];
+            byte[] lc = t.Cover, crops = t.Crops, known = Copy(crops), o = new byte[m * m];
             double cell = 1000.0 / m, x0 = t.Key.x * 1000.0 + cell * 0.5, y0 = (t.Key.y + 1) * 1000.0 - cell * 0.5;
             for (int r = 0; r < m; r += step)
             for (int c = 0; c < m; c += step)
@@ -190,7 +191,6 @@ namespace Michigan
                 o[at] = g;
                 if (step > 1) o[at + 1] = o[at + m] = o[at + m + 1] = g;
             }
-            t.Crops = crops;
             t.Layers = o;
         }
 
@@ -209,26 +209,38 @@ namespace Michigan
             return p;
         }
 
-        /// The layers as a picture with all its smaller versions, the full size first.
-        public static Color32[][] Picture(byte[] layers, int m)
+        /// The layers as a picture with all its smaller versions one after the other, the full size first. Not in managed
+        /// memory: it would be most of what a tile leaves to the garbage collector, whose work can cost a frame.
+        public static NativeArray<Color32> Picture(byte[] layers, int m)
         {
-            int levels = 1;
-            for (int s = m; s > 1; s >>= 1) levels++;
-            var all = new Color32[levels][];
-            var now = all[0] = new Color32[m * m];
-            for (int q = 0; q < now.Length; q++) now[q] = paint[layers[q]];
-            for (int l = 1, s = m >> 1; l < levels; l++, s >>= 1)
+            int size = 0;
+            for (int s = m; s > 0; s >>= 1) size += s * s;
+            var all = new NativeArray<Color32>(size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            for (int q = 0; q < m * m; q++) all[q] = paint[layers[q]];
+            int from = 0, to = m * m;
+            for (int s = m >> 1; s > 0; s >>= 1)
             {
-                var from = now; int w = s * 2;
-                now = all[l] = new Color32[s * s];
+                int w = s * 2;
                 for (int y = 0; y < s; y++)
                 for (int x = 0; x < s; x++)
                 {
-                    Color32 a = from[y * 2 * w + x * 2], b = from[y * 2 * w + x * 2 + 1], c = from[(y * 2 + 1) * w + x * 2], d = from[(y * 2 + 1) * w + x * 2 + 1];
-                    now[y * s + x] = new Color32((byte)((a.r + b.r + c.r + d.r + 2) >> 2), (byte)((a.g + b.g + c.g + d.g + 2) >> 2), (byte)((a.b + b.b + c.b + d.b + 2) >> 2), 0);
+                    int at = from + y * 2 * w + x * 2;
+                    Color32 a = all[at], b = all[at + 1], c = all[at + w], d = all[at + w + 1];
+                    all[to + y * s + x] = new Color32((byte)((a.r + b.r + c.r + d.r + 2) >> 2), (byte)((a.g + b.g + c.g + d.g + 2) >> 2), (byte)((a.b + b.b + c.b + d.b + 2) >> 2), 0);
                 }
+                from = to; to += s * s;
             }
             return all;
+        }
+
+        [System.ThreadStatic] static byte[] scratch;
+
+        /// A copy to look things up in while the original is changed. Good until this thread asks for the next one.
+        internal static byte[] Copy(byte[] of)
+        {
+            if (scratch == null || scratch.Length < of.Length) scratch = new byte[of.Length];
+            System.Buffer.BlockCopy(of, 0, scratch, 0, of.Length);
+            return scratch;
         }
     }
 }

@@ -19,13 +19,14 @@ namespace Michigan
         public ushort[] Triangles; public int SolidTriangles;
         public Bounds Bounds;
         public bool Steep;                        // some slope is steeper than the sun and can throw a shadow
-        public Color32[][] Layers;                // the picture for the terrain shader, with its smaller versions
+        public NativeArray<Color32> Layers;       // the picture for the terrain shader, with its smaller versions
         public Exception Error;
 
         public void Dispose()
         {
             if (Vertices.IsCreated) Vertices.Dispose();
             if (Solid.IsCreated) Solid.Dispose();
+            if (Layers.IsCreated) Layers.Dispose();
         }
     }
 

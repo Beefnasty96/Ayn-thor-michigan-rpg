@@ -13,7 +13,7 @@ namespace Michigan
     ///   -at LON,LAT        starts there
     ///   -look YAW,PITCH    looks that way: degrees from north to the east, and up
     ///   -numbers           writes the readout into the log every five seconds
-    ///   -autotest walk     sprints 500 m to the east, then flies 3 km, and checks the ground all the way
+    ///   -autotest walk     sprints 500 m to the east, then flies 3 km to the west, and checks the ground all the way
     ///   -shot FILE         with a check: saves a picture at its end
     public sealed class GameStart : MonoBehaviour
     {
@@ -85,14 +85,15 @@ namespace Michigan
             string shot = Arguments.Get("-shot");
             if (shot != null) { ScreenCapture.CaptureScreenshot(shot); yield return new WaitForSecondsRealtime(1f); }
 
-            foreach (var (name, fly, metres) in new[] { ("sprint of 500 m", false, 500.0), ("flight of 3 km", true, 3000.0) })
+            // (To the west, as the land that comes with the game ends 2.6 km to the east.)
+            foreach (var (name, fly, metres, way) in new[] { ("sprint of 500 m", false, 500.0, 90f), ("flight of 3 km", true, 3000.0, 270f) })
             {
                 var from = world.ToWorld(player.transform.position);
                 player.SetFlying(fly);
                 if (fly) player.Place(player.transform.position + Vector3.up * 60);
-                player.SetLook(90, 0);
+                player.SetLook(way, 0);
                 player.AutoSprint = !fly; player.AutoMove = Vector2.up;
-                readout.StartOver(); world.ResetLongest();
+                readout.StartOver(); world.ResetLongest(); int collected = GC.CollectionCount(0);
                 double off = 0, gone = 0; int holes = 0, soft = 0; float end = Time.realtimeSinceStartup + 120;
                 while (gone < metres && Time.realtimeSinceStartup < end)
                 {
@@ -108,7 +109,7 @@ namespace Michigan
                 Check(gone >= metres, FormattableString.Invariant($"{name}: went {gone:0} m, {world.Shifts} origin shifts"));
                 Check(holes == 0 && soft == 0, $"{name}: {holes} frames without ground, {soft} without solid ground");
                 if (!fly) Check(off < 0.3, FormattableString.Invariant($"{name}: feet at most {off:0.000} m off the ground"));
-                Debug.Log("READOUT " + name + ": " + readout.Summary() + FormattableString.Invariant($", longest map step {world.LongestStep:0.00} ms ({world.LongestName})"));
+                Debug.Log("READOUT " + name + ": " + readout.Summary() + FormattableString.Invariant($", longest map step {world.LongestStep:0.00} ms ({world.LongestName}), garbage collected {GC.CollectionCount(0) - collected} times"));
                 yield return new WaitForSecondsRealtime(1f);
             }
             Debug.Log("AUTOTEST walk: " + (bad == 0 ? "all ok" : bad + " FAILED"));
