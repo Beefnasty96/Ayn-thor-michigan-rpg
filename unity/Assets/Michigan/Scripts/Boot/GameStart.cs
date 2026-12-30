@@ -80,6 +80,13 @@ namespace Michigan
             }
         }
 
+        /// Writes into the log what a frame was spent on: Unity knows it only some frames later.
+        IEnumerator Tell(string what)
+        {
+            for (int k = 0; k < 6; k++) yield return null;
+            Debug.Log(what + readout.Recent());
+        }
+
         IEnumerator TestWalk()
         {
             readout.Show(PerformanceReadout.Size.Full);
@@ -102,14 +109,15 @@ namespace Michigan
                 player.SetLook(way, 0);
                 player.AutoSprint = !fly; player.AutoMove = Vector2.up;
                 readout.StartOver(); world.ResetLongest(); int collected = GC.CollectionCount(0);
-                double off = 0, gone = 0; int holes = 0, soft = 0, roads = 0, frames = 0; float end = Time.realtimeSinceStartup + 120;
+                int garbage = collected; double off = 0, gone = 0; int holes = 0, soft = 0, roads = 0, frames = 0; float end = Time.realtimeSinceStartup + 120;
                 while (gone < metres && Time.realtimeSinceStartup < end)
                 {
                     if (route != null) player.SetLook(route.Yaw(world.ToWorld(player.transform.position)), 0);
                     yield return null;
                     var p = player.transform.position; var w = world.ToWorld(p);
                     gone = route?.Gone ?? WorldPoint.Distance(from, w);
-                    if (world.LogSlow && Time.unscaledDeltaTime > 0.025f) Debug.Log(FormattableString.Invariant($"SLOW frame of {Time.unscaledDeltaTime * 1000:0} ms after {gone:0} m of {name}: {readout.LastText.Split('\n')[1]}"));
+                    if (world.LogSlow && Time.unscaledDeltaTime > 0.025f) StartCoroutine(Tell(FormattableString.Invariant($"SLOW frame of {Time.unscaledDeltaTime * 1000:0} ms after {gone:0} m of {name}: garbage collected {GC.CollectionCount(0) - garbage} times in it, C# has {GC.GetTotalMemory(false) >> 20} MB, tiles coming {world.Pending}; ")));
+                    garbage = GC.CollectionCount(0);
                     float g = world.HeightAt(w);
                     if (float.IsNaN(g)) { holes++; continue; }
                     if (!world.HasSurface(w)) soft++;

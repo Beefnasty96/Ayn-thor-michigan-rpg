@@ -144,7 +144,7 @@ namespace Michigan.EditorTools
                 Keyed(Pictures("Hedge", "_Plants", plants, "Plant"), "_HEDGE"), Load($"{Settings}/Yard.mat", () => new Material(Find("Michigan/Yard"))), Pictures("Plant", "_Plants", plants));
             LayerNames();
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), trees, kits, player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), Lettered("Sign", "signs"), Lettered("ShopName", "letters"), AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/letters.bytes") ?? throw new Exception("Models/letters.bytes is missing"), trees, kits, player.transform);
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 
@@ -224,6 +224,22 @@ namespace Michigan.EditorTools
             m.SetTexture("_Ground", GroundTextures());
             if (noise) m.SetTexture("_Noise", Noise());
             EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// Signs: one picture says how much ink there is.
+        static Material Lettered(string name, string picture)
+        {
+            string path = $"Assets/Michigan/Textures/{picture}.png"; var import = AssetImporter.GetAtPath(path) as TextureImporter ?? throw new Exception(path + " is missing");
+            if (import.sRGBTexture || import.anisoLevel != 4)
+            {
+                import.sRGBTexture = false; import.mipmapEnabled = true; import.wrapMode = TextureWrapMode.Clamp; import.filterMode = FilterMode.Bilinear; import.anisoLevel = 4; import.npotScale = TextureImporterNPOTScale.None; import.alphaSource = TextureImporterAlphaSource.None;
+                import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Android", overridden = true, maxTextureSize = 2048, format = TextureImporterFormat.ASTC_4x4 });
+                import.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 2048, format = TextureImporterFormat.BC7 });
+                import.SaveAndReimport();
+            }
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + name)));
+            m.SetTexture("_Letters", AssetDatabase.LoadAssetAtPath<Texture2D>(path)); EditorUtility.SetDirty(m);
             return m;
         }
 

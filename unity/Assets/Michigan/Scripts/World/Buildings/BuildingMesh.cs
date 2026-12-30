@@ -17,7 +17,7 @@ namespace Michigan
 
         public readonly MeshParts Mesh = MeshParts.New(true);
         public int SolidCorners, SolidTriangles;  // of these, what one runs into: not the door frames, nobody should get caught on them
-        public Facade[] Looks; public BuildingPlan[] Plans;
+        public Facade[] Looks; public BuildingPlan[] Plans; public HashSet<Vector2Int> Roads;   // Roads: BuildingPlan.RoadGrid
 
         readonly TileData t; readonly bool near; readonly BuildingGrid others;
         float storey, id, far;                    // of the building being made, for the shader
@@ -27,7 +27,7 @@ namespace Michigan
         public static BuildingMesh Make(TileData t, TileMap map, BuildingGrid others, ApartmentData homes, bool near)
         {
             var o = new BuildingMesh(t, near, others); var all = map.Buildings; int n = all.Count;
-            var grid = BuildingPlan.RoadGrid(map.Roads); var listings = BuildingPlan.ListingsOf(all, map.Places);
+            var grid = BuildingPlan.RoadGrid(map.Roads); var listings = BuildingPlan.ListingsOf(all, map.Places); o.Roads = grid;
             o.Plans = new BuildingPlan[n]; o.Looks = new Facade[n];
             for (int k = 0; k < n; k++) o.Plans[k] = BuildingPlan.Of(all[k], t, grid, listings[k], others, k, homes);
             for (int k = 0; k < n; k++)

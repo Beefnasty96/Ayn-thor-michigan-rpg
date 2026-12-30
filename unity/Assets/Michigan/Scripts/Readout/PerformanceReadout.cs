@@ -111,6 +111,18 @@ namespace Michigan
             return s + N(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576.0, "0") + " MB known to Unity; C# " + N(GC.GetTotalMemory(false) / 1048576.0, "0") + " MB with garbage, " + N(GC.GetTotalMemory(true) / 1048576.0, "0") + " without";
         }
 
+        readonly FrameTiming[] recent = new FrameTiming[8];
+
+        /// The longest of the last frames.
+        public string Recent()
+        {
+            int n = (int)FrameTimingManager.GetLatestTimings(8, recent), most = 0;
+            if (n == 0) return "";
+            for (int k = 1; k < n; k++) if (recent[k].cpuFrameTime > recent[most].cpuFrameTime) most = k;
+            var f = recent[most];
+            return $"{N(f.cpuFrameTime, "0.0")} ms: main thread {N(f.cpuMainThreadFrameTime, "0.0")}, waited to show it {N(f.cpuMainThreadPresentWaitTime, "0.0")}, render thread {N(f.cpuRenderThreadFrameTime, "0.0")}, gpu {N(f.gpuFrameTime, "0.0")}";
+        }
+
         static string Avg(double sum, int n) => n > 0 ? N(sum / n, "0.0") : "-";
         static string N(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture);
 

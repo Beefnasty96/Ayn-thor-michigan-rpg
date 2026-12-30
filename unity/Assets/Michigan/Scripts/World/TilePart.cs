@@ -16,6 +16,15 @@ namespace Michigan
         [StructLayout(LayoutKind.Sequential)]
         public struct Wall { public Vector3 Position; public Color32 Normal, Color; public Vector2 UV, UV2; public Vector4 More; }
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Board { public Vector3 Position; public Color32 Normal, Color; public Vector2 UV, UV2; }
+
+        static readonly VertexAttributeDescriptor[] boards =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 2)
+        };
+
         static readonly VertexAttributeDescriptor[] walls =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
@@ -31,21 +40,22 @@ namespace Michigan
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public string Name;
-        public enum Look { Road, Grass, Water, Building, Door, Wire, Drive, Boulder }   // drawn like a road, the ground, water ...
+        public enum Look { Road, Grass, Water, Building, Door, Wire, Drive, Boulder, Sign, Name }   // drawn like a road, the ground, water ...
         public Look As;
         public bool Shadow;
         public float Seen;                             // up to so many metres from its middle, 0: always
         public Bounds Bounds;
-        NativeArray<Vertex> road; NativeArray<Wall> wall; NativeArray<TileBuilder.Vertex> grass; NativeArray<ushort> small; NativeArray<uint> large;
+        NativeArray<Vertex> road; NativeArray<Board> board; NativeArray<Wall> wall; NativeArray<TileBuilder.Vertex> grass; NativeArray<ushort> small; NativeArray<uint> large;
 
         /// null if there is nothing in it.
         public static TilePart Of(MeshParts p, string name, float seen, Look look = Look.Road, bool shadow = false)
         {
             if (p.Empty) return null;
             var o = new TilePart { Name = name, Seen = seen, As = look, Shadow = shadow };
-            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; bool grass = look == Look.Grass; int n = p.Count, m = p.Triangles.Count;
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; bool grass = look == Look.Grass, signs = look == Look.Sign || look == Look.Name; int n = p.Count, m = p.Triangles.Count;
             if (grass) o.grass = new NativeArray<TileBuilder.Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else if (look == Look.Building) o.wall = new NativeArray<Wall>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            else if (signs) o.board = new NativeArray<Board>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else o.road = new NativeArray<Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             for (int k = 0; k < n; k++)
             {
@@ -54,6 +64,7 @@ namespace Michigan
                 if (grass) o.grass[k] = new TileBuilder.Vertex { Position = at, Normal = new Vector3(up.x, up.y, -up.z), UV = p.UV[k] };
                 else if (look == Look.Building)
                     o.wall[k] = new Wall { Position = at, Normal = new Color32(Signed(up.x), Signed(up.y), Signed(-up.z), 0), Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k], More = p.More.Count > 0 ? p.More[k] : default };
+                else if (signs) o.board[k] = new Board { Position = at, Normal = new Color32(Signed(up.x), Signed(up.y), Signed(-up.z), 0), Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k] };
                 else o.road[k] = new Vertex { Position = at, Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k] };
             }
             o.Bounds.SetMinMax(low, high);
@@ -86,9 +97,10 @@ namespace Michigan
 
         public Mesh Make()
         {
-            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass || As == Look.Wire; int corners = isGrass ? grass.Length : As == Look.Building ? wall.Length : road.Length;
+            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass || As == Look.Wire; int corners = isGrass ? grass.Length : As == Look.Building ? wall.Length : board.IsCreated ? board.Length : road.Length;
             if (isGrass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
             else if (As == Look.Building) { o.SetVertexBufferParams(corners, walls); o.SetVertexBufferData(wall, 0, 0, corners, 0, Trust); }
+            else if (board.IsCreated) { o.SetVertexBufferParams(corners, boards); o.SetVertexBufferData(board, 0, 0, corners, 0, Trust); }
             else { o.SetVertexBufferParams(road.Length, layout); o.SetVertexBufferData(road, 0, 0, road.Length, 0, Trust); }
             int m = small.IsCreated ? small.Length : large.Length;
             o.SetIndexBufferParams(m, small.IsCreated ? IndexFormat.UInt16 : IndexFormat.UInt32);
@@ -115,6 +127,7 @@ namespace Michigan
         public void Dispose()
         {
             if (road.IsCreated) road.Dispose();
+            if (board.IsCreated) board.Dispose();
             if (wall.IsCreated) wall.Dispose();
             if (grass.IsCreated) grass.Dispose();
             if (small.IsCreated) small.Dispose();

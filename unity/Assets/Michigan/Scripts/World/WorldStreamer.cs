@@ -22,7 +22,7 @@ namespace Michigan
     {
         public const float Own = 3200f;                    // farther away the land will be another system's
 
-        [SerializeField] Material ground, groundFar, road, water, waterFar, building, door, powerWire, drive, boulder;
+        [SerializeField] Material ground, groundFar, road, water, waterFar, building, door, powerWire, drive, boulder, sign, shopName; [SerializeField] TextAsset letters;
         [SerializeField] Transform target;
         [SerializeField] Trees trees; [SerializeField] Kits kits;
 
@@ -74,12 +74,12 @@ namespace Michigan
         Vector3 lastGood; bool lastGoodKnown;
 
         /// For the set-up script, which builds the scene.
-        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Material wires, Material driveways, Material boulders, Trees woods, Kits small, Transform t) { drive = driveways; boulder = boulders; trees = woods; kits = small; powerWire = wires; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
+        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Material wires, Material driveways, Material boulders, Material signs, Material shopNames, TextAsset nameLetters, Trees woods, Kits small, Transform t) { sign = signs; shopName = shopNames; letters = nameLetters; drive = driveways; boulder = boulders; trees = woods; kits = small; powerWire = wires; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
 
         public void Open(MapFiles files, MapCatalog catalog)
         {
             Catalog = catalog;
-            data = WorldData.Open(files);
+            data = WorldData.Open(files); if (letters) data.Letters = new Letters(letters.bytes);
             if (trees) trees.Open(data.Trees.Models);
             if (kits) { kits.Open(); data.Reach = kits.Reach; }
             slack = Mathf.Clamp(See * 0.35f, 200f, 1000f);
@@ -174,7 +174,7 @@ namespace Michigan
             parts.Triangle(0, 1, 2, Vector3.up);
             var made = new List<UnityEngine.Object>();
             foreach (var (look, material) in new[] { (TilePart.Look.Road, road), (TilePart.Look.Water, water), (TilePart.Look.Water, waterFar), (TilePart.Look.Grass, ground), (TilePart.Look.Grass, groundFar),
-                (TilePart.Look.Building, building), (TilePart.Look.Door, door), (TilePart.Look.Drive, drive), (TilePart.Look.Boulder, boulder), (TilePart.Look.Grass, powerWire) })
+                (TilePart.Look.Building, building), (TilePart.Look.Door, door), (TilePart.Look.Drive, drive), (TilePart.Look.Boulder, boulder), (TilePart.Look.Sign, sign), (TilePart.Look.Name, shopName), (TilePart.Look.Grass, powerWire) })
             {
                 using var part = TilePart.Of(parts, "Warm up", 0, look);
                 var o = new GameObject("Warm up"); var mesh = part.Make();
@@ -521,7 +521,7 @@ namespace Michigan
                 var mesh = p.Make();
                 o.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = o.AddComponent<MeshRenderer>();
-                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : p.As == TilePart.Look.Wire ? powerWire : p.As == TilePart.Look.Drive ? drive : p.As == TilePart.Look.Boulder ? boulder : road;
+                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : p.As == TilePart.Look.Wire ? powerWire : p.As == TilePart.Look.Drive ? drive : p.As == TilePart.Look.Boulder ? boulder : p.As == TilePart.Look.Sign ? sign : p.As == TilePart.Look.Name ? shopName : road;
                 r.shadowCastingMode = p.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen };

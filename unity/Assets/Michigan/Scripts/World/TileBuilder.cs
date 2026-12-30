@@ -53,7 +53,7 @@ namespace Michigan
     /// What is read once and used for all tiles. Any part may be left out.
     public sealed class WorldData
     {
-        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees; public float[] Reach;   // Reach: of the small things, see Kits
+        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees; public Letters Letters; public float[] Reach;   // Reach: of the small things, see Kits
 
         public static WorldData Open(MapFiles f) => new WorldData
         {
@@ -105,8 +105,8 @@ namespace Michigan
                 double drawn = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
                 var room = full && !w.Data.OpenWater && data.Trees != null ? new WoodsRoom() : null;
-                var plans = new BuildingPlan[0]; var looks = new Facade[0];
-                if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, room, out plans, out looks);
+                var plans = new BuildingPlan[0]; var looks = new Facade[0]; HashSet<Vector2Int> roads = null;
+                if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, room, out plans, out looks, out roads);
                 w.BuildingMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
                 // Driveways come after the buildings, whose doors look at the roads of the map alone, and before the streets, whose curbs they lower.
@@ -116,6 +116,7 @@ namespace Michigan
                 before = clock.Elapsed.TotalMilliseconds;
                 if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes), data.Reach, room, data.Trees);
                 if (boulders != null) Stones(w, boulders, room);
+                if (full && data.Streets != null) Signs(w, map, grid, plans, looks, roads, data);
                 w.OutsideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
                 if (room != null) w.Woods = Woods.Plant(data.Trees, w.Data, grid, room);
@@ -133,9 +134,9 @@ namespace Michigan
 
         const float DoorView = 600;               // ... and doors: at least this far (InteriorBuilder.DOOR_VIEW)
 
-        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes, WoodsRoom room, out BuildingPlan[] plans, out Facade[] looks)
+        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes, WoodsRoom room, out BuildingPlan[] plans, out Facade[] looks, out HashSet<Vector2Int> roads)
         {
-            var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full); plans = b.Plans; looks = b.Looks;
+            var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full); plans = b.Plans; looks = b.Looks; roads = b.Roads;
             if (room != null)
                 foreach (var plan in b.Plans)
                     if (plan != null)
@@ -165,6 +166,17 @@ namespace Michigan
             foreach (var l in o.Lines.All.Values) { var p = TilePart.Of(l, PowerLines.View); if (p != null) w.Parts.Add(p); }
             w.Walls ??= new List<SolidPart>();
             SolidPart.Add(w.Walls, o.Parts.Solid, "Fences", 0); SolidPart.Add(w.Walls, o.Parts.Boards, "Boards", Kit.BoardsLayer); SolidPart.Add(w.Walls, o.Parts.Open, "Open fences", Kit.SeeThroughLayer);
+        }
+
+        static void Signs(TileWork w, TileMap map, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, HashSet<Vector2Int> roads, WorldData data)
+        {
+            var s = StreetSigns.Build(w.Data, grid, data.Streets.Signs(w.Key));
+            foreach (var m in s.Signs.Meshes) w.Add(m, "Signs", StreetSigns.View, TilePart.Look.Sign, true);
+            foreach (var m in s.Plates.Meshes) w.Add(m, "Street names", StreetSigns.PlateView, TilePart.Look.Sign);
+            if (s.Solid.Count > 0) { w.Walls ??= new List<SolidPart>(); SolidPart.Add(w.Walls, s.Solid, "Sign poles", 0); }
+            if (roads == null) return;
+            foreach (var m in HouseNumbers.Draw(HouseNumbers.Plan(map, data.Streets.Addresses(w.Key), grid, plans, looks, roads)).Meshes) w.Add(m, "House numbers", HouseNumbers.View, TilePart.Look.Sign);
+            if (data.Letters != null) foreach (var m in ShopNames.Draw(ShopNames.Plan(plans), data.Letters)) w.Add(m, "Shop names", ShopNames.PieceView, TilePart.Look.Name);
         }
 
         static void Stones(TileWork w, Boulders o, WoodsRoom room)

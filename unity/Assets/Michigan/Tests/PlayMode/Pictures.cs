@@ -39,7 +39,7 @@ namespace Michigan.Tests
                 ("by-vinyl", new Vector3(844.9f, 1.6f, -317.6f), 20f, -4f),
                 ("by-farm", new Vector3(2827.9f, 1.6f, 2601.4f), 20f, -4f),
                 // Driveways, a parking lot, a front yard, a boulder.
-                ("by-slabs", new Vector3(117f, 1.7f, -514f), 160f, -14f), ("by-tar", new Vector3(-861f, 1.7f, -803f), 20f, -12f), ("by-gravel", new Vector3(-518f, 1.7f, -393f), 200f, -12f), ("by-lot", new Vector3(231f, 1.7f, -749f), 160f, -18f), ("by-yard", new Vector3(-684f, 1.7f, -669f), 35f, -8f), ("by-boulder", new Vector3(-1892f, 1.6f, 2534f), 0f, -8f) })
+                ("by-slabs", new Vector3(117f, 1.7f, -514f), 160f, -14f), ("by-tar", new Vector3(-861f, 1.7f, -803f), 20f, -12f), ("by-gravel", new Vector3(-518f, 1.7f, -393f), 200f, -12f), ("by-lot", new Vector3(231f, 1.7f, -749f), 160f, -18f), ("by-yard", new Vector3(-684f, 1.7f, -669f), 35f, -8f), ("by-boulder", new Vector3(-1892f, 1.6f, 2534f), 0f, -8f), ("by-lights", new Vector3(-228f, 1.6f, -396.6f), 270f, 6f), ("by-arms", new Vector3(-33.8f, 1.6f, 23.6f), 180f, 8f), ("by-stop", new Vector3(196.4f, 1.6f, -666.1f), 359f, 6f), ("by-shops", new Vector3(67.4f, 1.6f, -344.9f), 21f, 8f) })
             {
                 if (name.StartsWith("wood") || name.StartsWith("by-"))
                 {

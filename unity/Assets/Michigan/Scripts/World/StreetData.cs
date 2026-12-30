@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Michigan
 {
     /// What tools/streets.py and tools/signs.py found out about the state, one file per 32 km region: how much of a town every
-    /// place is, and where the poles of street signs and traffic lights stand. Safe on worker threads.
+    /// place is, the street signs and traffic lights, and the addresses of tools/addresses.py. Safe on worker threads.
     public sealed class StreetData
     {
         const int Region = 32, Per = 256, Head = 4;     // Per: town cells along one side of a region
@@ -86,38 +86,28 @@ namespace Michigan
             return o;
         }
 
-        /// The poles of street signs, then those of traffic lights (StreetSigns.read; the signs themselves come later).
-        public List<Vector2> Poles(Vector2Int k)
+        /// Where a tile starts in the file of its region, -1: it has nothing. The file begins with four letters and a list of its tiles.
+        static int Start(byte[] b, string letters, Vector2Int k)
         {
-            var o = new List<Vector2>();
-            var b = File("signs", FloorDiv(k.x, Region), FloorDiv(k.y, Region));
-            if (b == null || b.Length < 6 || b[0] != 'M' || b[1] != 'I' || b[2] != 'S' || b[3] != '2') return o;
-            int U16(int i) => b[i] | b[i + 1] << 8;
-            int S16(int i) => (short)U16(i);
-            int at = -1;
-            for (int e = 0; e < U16(4); e++)
+            if (b == null || b.Length < 6) return -1;
+            for (int e = 0; e < 4; e++) if (b[e] != letters[e]) return -1;
+            for (int e = 0, n = BitConverter.ToUInt16(b, 4); e < n; e++)
             {
                 int h = 6 + e * 6;
-                if (b[h] == Mod(k.x, Region) && b[h + 1] == Mod(k.y, Region)) { at = BitConverter.ToInt32(b, h + 2); break; }
+                if (b[h] == Mod(k.x, Region) && b[h + 1] == Mod(k.y, Region)) return BitConverter.ToInt32(b, h + 2);
             }
-            if (at < 0) return o;
-            int n = U16(at); at += 2;
-            for (; n > 0; n--) at += 1 + b[at];            // names
-            n = U16(at); at += 2;
-            for (; n > 0; n--)
-            {
-                o.Add(new Vector2(U16(at) / 64f, U16(at + 2) / 64f));
-                at += 7 + b[at + 6] * 3;
-            }
-            n = U16(at); at += 2;
-            for (; n > 0; n--)
-            {
-                var mid = new Vector2(U16(at) / 64f, U16(at + 2) / 64f);
-                int poles = b[at + 6]; at += 7;
-                for (; poles > 0; poles--, at += 4) o.Add(mid + new Vector2(S16(at) / 100f, S16(at + 2) / 100f));
-                int spans = b[at++];
-                for (; spans > 0; spans--) at += 12 + b[at + 11];
-            }
+            return -1;
+        }
+
+        public StreetSigns.Data Signs(Vector2Int k) { var b = File("signs", FloorDiv(k.x, Region), FloorDiv(k.y, Region)); return StreetSigns.Data.Read(b, Start(b, "MIS2", k)); }
+        public List<Address> Addresses(Vector2Int k) { var b = File("addresses", FloorDiv(k.x, Region), FloorDiv(k.y, Region)); return Address.Read(b, Start(b, "MIA1", k)); }
+
+        /// The poles of street signs, then those of traffic lights.
+        public List<Vector2> Poles(Vector2Int k)
+        {
+            var o = new List<Vector2>(); var s = Signs(k);
+            foreach (var p in s.Posts) o.Add(p.At);
+            foreach (var l in s.Lights) o.AddRange(l.Poles);
             return o;
         }
     }
