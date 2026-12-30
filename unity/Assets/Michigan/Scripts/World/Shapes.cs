@@ -39,6 +39,9 @@ namespace Michigan
         public static double Lerp(double a, double b, double f) => a + (b - a) * f;
         public static double Clamp(double x, double low, double high) => x < low ? low : x > high ? high : x;
 
+        /// roundi(): halves away from zero.
+        public static int Round(double x) => (int)Math.Round(x, MidpointRounding.AwayFromZero);
+
         /// orthogonal()
         public static Vector2 Aside(Vector2 a) => new Vector2(a.y, -a.x);
 

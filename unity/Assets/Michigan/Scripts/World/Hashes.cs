@@ -1,0 +1,73 @@
+using System;
+using System.Globalization;
+using UnityEngine;
+
+namespace Michigan
+{
+    /// Godot's hash() and str(): what a building looks like is drawn from them (BuildingTests has numbers from Godot).
+    public static class Hashes
+    {
+        const uint Seed = 0x7F07C65;
+
+        static uint Mix(uint v, uint h)
+        {
+            unchecked
+            {
+                v *= 0xcc9e2d51; v = v << 15 | v >> 17; v *= 0x1b873593;
+                h ^= v; h = h << 13 | h >> 19;
+                return h * 5 + 0xe6546b64;
+            }
+        }
+
+        static uint End(uint h)
+        {
+            unchecked { h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16; return h; }
+        }
+
+        static uint Bits(float f) => f == 0 ? 0 : (uint)BitConverter.SingleToInt32Bits(f);
+
+        public static uint Of(Vector2 p) => End(Mix(Bits(p.y), Mix(Bits(p.x), Seed)));
+        public static uint Of(int x, int y) => unchecked(End(Mix((uint)y, Mix((uint)x, Seed))));
+        public static uint Of(int x, int y, int z) => unchecked(End(Mix((uint)z, Mix((uint)y, Mix((uint)x, Seed)))));
+
+        /// Of a whole number.
+        static uint Of(long a)
+        {
+            unchecked
+            {
+                ulong v = (ulong)a;
+                v = ~v + (v << 18); v ^= v >> 31; v *= 21; v ^= v >> 11; v += v << 6; v ^= v >> 22;
+                return (uint)v;
+            }
+        }
+
+        /// Of the list [a, Vector2i(x, y), b].
+        public static uint OfList(long a, int x, int y, long b)
+        {
+            const uint array = 28;                    // Variant::ARRAY
+            return End(Mix(Of(b), Mix(Of(x, y), Mix(Of(a), Mix(array, Seed)))));
+        }
+
+        public static uint Of(string s)
+        {
+            uint h = 5381;
+            unchecked
+            {
+                for (int i = 0; i < s.Length; i++)
+                {
+                    uint c = s[i];
+                    if (char.IsHighSurrogate(s[i]) && i + 1 < s.Length) c = (uint)char.ConvertToUtf32(s[i], s[++i]);
+                    h = h * 33 + c;
+                }
+            }
+            return h;
+        }
+
+        /// str() of a number with a few decimals.
+        public static string Text(double v)
+        {
+            string s = v.ToString("R", CultureInfo.InvariantCulture);
+            return s.IndexOf('.') < 0 && s.IndexOf('E') < 0 ? s + ".0" : s;
+        }
+    }
+}

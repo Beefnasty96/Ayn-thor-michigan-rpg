@@ -62,6 +62,14 @@ namespace Michigan
         public Vector2[] Outline;                  // o as it is
         public string Class;                       // c
         public bool Skywalk;                       // sky
+        public double Base, Top;                   // b, t: heights of its foot and of its roof (the ridge of a pitched one)
+        public double[] Gable;                     // g: four corners of a pitched roof, null: the roof is flat
+        public double Eaves;                       // e: where a pitched one begins
+        public double[] Roof;                      // r: triangles of a flat one, six numbers each
+        public Vector2[][] Holes;                  // i: courtyards
+        public (double u, double v) First;         // its first corner as it is in the file
+        public bool Pitched => Gable != null;
+        public double WallTop => Pitched ? Eaves : Top;
     }
 
     /// A tower or a piece of cable of a landmark bridge (lm).
@@ -87,8 +95,9 @@ namespace Michigan
         public List<Building> Buildings = new List<Building>();
         public List<Water> Waters = new List<Water>();
         public List<LandmarkPart> Landmarks = new List<LandmarkPart>();
+        public List<Listing> Places = new List<Listing>();
 
-        static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm" }, roads = new HashSet<string> { "roads" };
+        static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm", "places" }, roads = new HashSet<string> { "roads" };
 
         public static TileMap Read(string text, bool onlyRoads = false)
         {
@@ -99,6 +108,11 @@ namespace Michigan
             foreach (Dictionary<string, object> b in all.List("buildings")) o.Buildings.Add(ReadBuilding(b));
             foreach (Dictionary<string, object> w in all.List("water")) o.Waters.Add(ReadWater(w));
             foreach (Dictionary<string, object> l in all.List("lm")) o.Landmarks.Add(ReadLandmark(l));
+            foreach (Dictionary<string, object> p in all.List("places"))
+            {
+                var at = p.Numbers("p");
+                o.Places.Add(new Listing { Name = p.Text("n") ?? "", Category = p.Text("k") ?? "", At = new Vector2((float)at[0], (float)at[1]) });
+            }
             return o;
         }
 
@@ -129,15 +143,27 @@ namespace Michigan
 
         static Building ReadBuilding(Dictionary<string, object> b)
         {
-            var n = b.Numbers("o");
-            var ring = new List<Vector2>(n.Length / 2); var outline = new Vector2[n.Length / 2];
+            var n = b.Numbers("o"); var ring = Ring(n, out var outline); var holes = b.List("i");
+            var o = new Building
+            {
+                Ring = ring, Outline = outline, Class = b.Text("c") ?? "", Skywalk = b.ContainsKey("sky"), Base = b.Number("b"), Top = b.Number("t"), Eaves = b.Number("e"),
+                Gable = b.ContainsKey("g") ? b.Numbers("g") : null, Roof = b.Numbers("r"), Holes = new Vector2[holes.Count][], First = n.Length > 1 ? (n[0], n[1]) : default
+            };
+            for (int k = 0; k < o.Holes.Length; k++) o.Holes[k] = Ring((double[])holes[k], out _);
+            return o;
+        }
+
+        /// An outline without points that come twice (InteriorBuilder._ring), and as it is.
+        static Vector2[] Ring(double[] n, out Vector2[] outline)
+        {
+            var ring = new List<Vector2>(n.Length / 2); outline = new Vector2[n.Length / 2];
             for (int k = 0; k < outline.Length; k++)
             {
                 var p = outline[k] = new Vector2((float)n[k * 2], (float)n[k * 2 + 1]);
                 if (ring.Count == 0 || Shapes.Distance(ring[ring.Count - 1], p) > 0.01) ring.Add(p);
             }
             if (ring.Count > 2 && Shapes.Distance(ring[0], ring[ring.Count - 1]) < 0.01) ring.RemoveAt(ring.Count - 1);
-            return new Building { Ring = ring.ToArray(), Outline = outline, Class = b.Text("c"), Skywalk = b.ContainsKey("sky") };
+            return ring.ToArray();
         }
 
         static LandmarkPart ReadLandmark(Dictionary<string, object> l)
@@ -209,6 +235,24 @@ namespace Michigan
             if (cells.TryGetValue(new Vector2Int(Floor(p.x), Floor(p.y)), out var l))
                 foreach (int k in l) if (Shapes.Inside(p, buildings[k].Ring)) return true;
             return false;
+        }
+
+        List<int> At(Vector2 p) => cells.TryGetValue(new Vector2Int(Floor(p.x), Floor(p.y)), out var l) ? l : null;
+
+        /// Is there a building other than `self`?
+        public bool InsideOther(Vector2 p, int self)
+        {
+            var l = At(p);
+            if (l != null) foreach (int k in l) if (k != self && Shapes.Inside(p, buildings[k].Ring)) return true;
+            return false;
+        }
+
+        /// Top of the walls of the highest building there other than `self`, or -infinity.
+        public double NeighbourTop(Vector2 p, int self)
+        {
+            var l = At(p); double top = double.NegativeInfinity;
+            if (l != null) foreach (int k in l) if (k != self && Shapes.Inside(p, buildings[k].Ring)) top = Math.Max(top, buildings[k].WallTop);
+            return top;
         }
 
         /// The outlines of the buildings in a box.

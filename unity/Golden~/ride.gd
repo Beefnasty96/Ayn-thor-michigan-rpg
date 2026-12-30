@@ -2,18 +2,16 @@ extends SceneTree
 ## Some tiles with their bridges and curbs, and what one stands on at 5000 places of each, for the tests of BridgeEnds.cs,
 ## StreetEdges.cs, StreetParking.cs and RideSurface.cs. See golden.ps1.
 ## Only what the Unity version has too: no Boardwalks, no big buildings that level their ground, no aprons of driveways.
-## A file is compressed (gzip) and holds lists of floats, each with its length (int32) before it.
 
 const TILES := [Vector2i(529, 467), Vector2i(528, 468), Vector2i(528, 467), Vector2i(530, 467)]
 const NOTHING := -1000.0
 
+var tools: GDScript = load(get_script().resource_path.get_base_dir().path_join("tools.gd"))
 var out := PackedByteArray()
 
 
 func _put(list: PackedFloat32Array) -> void:
-	var head := PackedInt32Array([list.size()])
-	out.append_array(head.to_byte_array())
-	out.append_array(list.to_byte_array())
+	tools.put(out, list)
 
 
 ## For each mesh of a list: corners, triangles * 3, and the averages of what the corners carry. All 0 where there is none.
@@ -56,51 +54,13 @@ func _sums(meshes: Array) -> PackedFloat32Array:
 	return list
 
 
-## BridgeEnds.prepare() without Boardwalks.
-func _bridges(t: Dictionary) -> void:
-	var ways := BridgeEnds._ways(t)
-	if ways.is_empty() or not ways.any(func(w): return w.br):
-		return
-	var at := {}
-	for w in ways.size():
-		var pts: PackedVector2Array = ways[w].pts
-		for q in pts.size():
-			var key := BridgeEnds._key(pts[q])
-			if not at.has(key):
-				at[key] = PackedInt32Array()
-			at[key].append_array([w, q])
-	BridgeEnds._join_walks(ways)
-	var joints := BridgeEnds._joints(ways, at)
-	var up := {}
-	for j: Dictionary in joints:
-		BridgeEnds._aim(j)
-		if j.up > 0.0:
-			var deck: Dictionary = j.deck
-			var long: float = deck.s[deck.s.size() - 1] if deck.met else BridgeEnds.ALONG
-			for q in deck.s.size():
-				var key := BridgeEnds._key(deck.pts[q])
-				up[key] = float(up.get(key, 0.0)) + float(j.up) * maxf(1.0 - deck.s[q] / maxf(long, 1.0), 0.0)
-	for w: Dictionary in ways:
-		if w.br and not up.is_empty():
-			for q in w.pts.size():
-				w.z[q] += float(up.get(BridgeEnds._key(w.pts[q]), 0.0))
-	for j: Dictionary in joints:
-		BridgeEnds._curve(j, up)
-	BridgeEnds._shape(t, ways, joints)
-	BridgeEnds._slabs(t, joints)
-	BridgeEnds._write(t, ways, joints)
-
-
 func _init() -> void:
-	# (Not in the tree: it would look for downloads.)
-	var cat := MapCatalog.new()
-	for p in JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json")).tiles:
-		cat._builtin[Vector2i(int(p[0]), int(p[1]))] = true
+	var cat: MapCatalog = tools.catalog()
 	for k: Vector2i in TILES:
 		out = PackedByteArray()
 		var t := MapTileBuilder.decode_tile(cat.read_tile(k), k.x, k.y, true)
 		t["around"] = cat.around(k)
-		_bridges(t)
+		tools.bridges(t)
 		var edges := StreetEdges.plan(t, InteriorBuilder.building_grid(t.vec.get("buildings", [])))
 		var ride := RideSurface.build(t, edges)
 		_put(t.h)
@@ -177,9 +137,7 @@ func _init() -> void:
 			if t.layers[q] != GroundLayers.ASPHALT:
 				cells.append_array([q, t.layers[q]])
 		_put(cells)
-		var file := FileAccess.open(OS.get_cmdline_user_args()[0].path_join("ride_%d_%d.bytes" % [k.x, k.y]), FileAccess.WRITE)
-		file.store_buffer(out.compress(FileAccess.COMPRESSION_GZIP))
-		file.close()
+		tools.save(out, "ride_%d_%d.bytes" % [k.x, k.y])
 		print("%d_%d: %s" % [k.x, k.y, some])
 	cat.free()
 	print("GOLDEN ride ok")
