@@ -218,7 +218,7 @@ namespace Michigan.Tests
             int up = 0, cellars = 0, homes = 0, stops = 0; float waited = 0; var rooms = world.Insides; var bad = new System.Collections.Generic.List<string>(); var start = Here;
             var places = new System.Collections.Generic.List<WorldPoint>();
             Assert.IsTrue(world.HomesOf(start.Tile, out var all, out _));
-            for (int b = 0; b < all.Plans.Length && places.Count < 200; b++) if (all.Plans[b]?.Kind == "house" && all.Plans[b].Main != null && all.Looks[b] != null) { var d = all.Plans[b].Main; var p = d.C - d.In * 1.5f; places.Add(new WorldPoint(start.Tile.x * 1000.0 + p.x, (start.Tile.y + 1) * 1000.0 - p.y)); }
+            for (int b = 0; b < all.Plans.Length && places.Count < 600; b++) if (all.Plans[b]?.Kind == "house" && all.Plans[b].Main != null && all.Looks[b] != null) { var d = all.Plans[b].Main; var p = d.C - d.In * 1.5f; places.Add(new WorldPoint(start.Tile.x * 1000.0 + p.x, (start.Tile.y + 1) * 1000.0 - p.y)); }
             Assert.Greater(places.Count, 20); var done = new System.Collections.Generic.HashSet<(Vector2Int, int)>();
             for (int n = 0; n < places.Count && (up < 20 || cellars < 12); n += 3)
             {

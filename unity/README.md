@@ -187,7 +187,17 @@ that, `ChaseA` and `ChaseB` (`CHASES` in `zombies.gd`).
 **Doors.** `Openings` is their `IZombieDoors` too: a shut door or window of a building with an inside is part of their ways, at a price. They bang on it
 (60 blows for a door, 4 for a window, all of them together), then it stays open for good.
 
-Not here yet: those inside of buildings are counted but not shown; nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.
+**Indoors.** `Indoors` knows who is in which building that has its inside, and finds room for more: one for each 5 m2 of floor at most, clear of walls, stairs and
+furniture, and whoever stands where furniture comes in steps aside. `Residents` brings those the census puts there. `IndoorTests` checks where they stand and lets
+them come down the stairs, up, and in by the front door and up.
+
+Different on purpose indoors: in the Godot game a zombie under or over the place it goes to, on another floor, believes it has arrived, and furniture 0.48 to 0.6 m
+high stops it although its way leads over it (`ZombieMind.Notice`, `Walk`).
+
+Who follows a noise gets through 66 of 72 times in 24 buildings (house, office, school ...), half of them within 34 s. Of the six others four were in a school and a big
+office, where ways are long and the search tires (7,000 cells), one was still on its way, and one was wedged between furniture.
+
+Not here yet: nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.
 
 Measured on the AYN Thor with `-autotest zombies -zombies 400 -soak 600` (`-at -84.55211,42.72928` is Lansing). Always 60 fps:
 

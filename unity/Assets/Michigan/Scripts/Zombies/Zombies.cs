@@ -30,10 +30,13 @@ namespace Michigan
         public void Open()
         {
             Bodies = GetComponent<ZombieBodies>(); Bodies.Open(); handL = Bodies.Models.Bone("hand_l"); handR = Bodies.Models.Bone("hand_r"); dice = new Dice(DateTime.Now.Ticks);
-            doors = world.Insides ? world.Insides.Openings : null; Mob = new ZombieCrowd(this, doors, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf }; People = new Residents(this, world, player.transform, player.Eyes);
+            doors = world.Insides ? world.Insides.Openings : null; Mob = new ZombieCrowd(this, doors, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf }; Indoors = new Indoors(this, world); People = new Residents(this, world, player.transform, player.Eyes);
             world.OriginShifted += Shift; player.Press = Mob.Press;
             if (doors != null) { doors.Near = WhoStands; doors.Heard = (what, at, far) => Mob.Hear(at, far); }
         }
+
+        /// Who is in which building.
+        public Indoors Indoors { get; private set; }
 
         Openings doors; int turns;
 
@@ -67,15 +70,20 @@ namespace Michigan
         // ------------------------------------------------------------ coming and going
 
         /// Puts one there, on the ground.
-        public ZombieMind Stand(int kind, Vector3 at, float yaw)
+        public ZombieMind Stand(int kind, Vector3 at, float yaw, Indoors.House within = null)
         {
-            if (ZombiePaths.Ray(at + Vector3.up, at + Vector3.down * 3, out var hit, ZombiePaths.Walls)) at.y = hit.point.y;
-            if (Surface(at, at.y + 1, out double s) && Math.Abs(s - at.y) < 0.3) at.y = Mathf.Max(at.y, (float)s);      // the road drawn just above it
-            var m = Mob.Add(kind, at, yaw); m.Body = Bodies.Add(kind, at, -yaw); Bodies.Play(m.Body, m.Moves(out _), 0); Bodies.Seek(m.Body, dice.Float() * 4);
+            if (within == null && ZombiePaths.Ray(at + Vector3.up, at + Vector3.down * 3, out var hit, ZombiePaths.Walls)) at.y = hit.point.y;
+            if (within == null && Surface(at, at.y + 1, out double s) && Math.Abs(s - at.y) < 0.3) at.y = Mathf.Max(at.y, (float)s);      // the road drawn just above it
+            var m = Mob.Add(kind, at, yaw); if (within != null) { m.Within = within.Key; m.Strayed = false; within.Count++; } m.Body = Bodies.Add(kind, at, -yaw); Bodies.Play(m.Body, m.Moves(out _), 0); Bodies.Seek(m.Body, dice.Float() * 4);
             return m;
         }
 
         public void TakeAway(ZombieMind m) { if (m.Gone) return; Mob.Remove(m); Bodies.Remove(m.Body); m.Body = -1; }
+
+        internal float Chance => dice.Float();
+        internal int Weighted(float[] w) => dice.Weighted(w);
+        /// There is no room for it any more: it comes back elsewhere.
+        internal void Leaves(ZombieMind m) { if (m.Who is Residents.Who who) People.Forget(who); else asked++; TakeAway(m); }
 
         /// So many more around the player, besides those who live here (the old D-pad down).
         public void More(int count) { asked += count; stuck = 0; }
@@ -86,17 +94,21 @@ namespace Michigan
             long until = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 2 / 1000; double far = Math.Min(Math.Max(35 + Bodies.Count * 0.08, 45), 120); var here = world.ToWorld(player.transform.position);
             while (asked > 0 && System.Diagnostics.Stopwatch.GetTimestamp() < until)
             {
-                bool put = false;
+                bool put = false, inside = false; Indoors.House h = null; Vector3 there;
+                // Half of them in the buildings, if there is room.
+                if (Indoors.Count < 0.5 * (Mob.Minds.Count + 1)) { inside = true; if (Indoors.Spot(out there, out h)) { Put(there, h); put = true; } }
                 for (int k = 0; k < Tries && !put; k++)
                 {
                     double a = dice.Float() * ZombieMind.Tau, d = Math.Sqrt(dice.Float()) * far; var w = new WorldPoint(here.X + Math.Cos(a) * d, here.Y + Math.Sin(a) * d);
                     if (!world.HasSurface(w) || !Outdoors(w, out var at) || !Free(at)) continue;
-                    int kind = dice.Weighted(shares); extra.Add(Stand(kind, at, dice.Float() * (float)ZombieMind.Tau)); put = true;
+                    Put(at, null); put = true;
                 }
+                if (!put && !inside && Indoors.Spot(out there, out h)) { Put(there, h); put = true; }
                 asked--; stuck = put ? 0 : stuck + 1;
                 if (stuck > 20) asked = 0;                     // there is no room
             }
         }
+        void Put(Vector3 at, Indoors.House h) { if (h != null) Indoors.Added(); extra.Add(Stand(dice.Weighted(shares), at, dice.Float() * (float)ZombieMind.Tau, h)); }
         static readonly float[] shares = { 2, 2, 1 };
 
         void Tidy()
@@ -116,14 +128,14 @@ namespace Michigan
             var rest = Bodies.Models.Kinds[m.Kind].Rest[side == 0 ? handL : handR]; at = p.Point(new Unity.Mathematics.float3(rest.X.w, rest.Y.w, rest.Z.w)); return true;
         }
 
-        float tidy;
+        float tidy, look;
         void Update()
         {
             if (Mob == null) return;
             Bodies.Finish(); float dt = Time.deltaTime; bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true;      // as in Godot: a zombie in a wall must notice it
             using (bringing.Measure())
             {
-                if (!Empty) People.Tick(dt);
+                if (!Empty) People.Tick(dt); else { look -= dt; if (look <= 0) { look = 0.3f; Indoors.Look(); } }
                 if (Pressed() && !player.Frozen) More(200);
                 BringMore(); tidy -= dt; if (tidy <= 0) { tidy = 1; Tidy(); }
             }
@@ -149,7 +161,7 @@ namespace Michigan
         {
             if (Mob == null) return "";
             int hunt = 0, seek = 0, n = 0; foreach (var m in Mob.Minds) if (!m.Gone) { n++; if (m.State >= ZombieMind.What.Hunt) hunt++; else if (m.State == ZombieMind.What.Seek) seek++; }
-            return $"zombies {n}   hunting {hunt}   looking {seek}   touched you {Mob.Touches} times   drawn {Bodies.Drawn}   on {Footing.On}, heard {Footing.Heard:0} m";
+            return $"zombies {n}, {Indoors?.Count ?? 0} in buildings   hunting {hunt}   looking {seek}   touched you {Mob.Touches} times   drawn {Bodies.Drawn}   on {Footing.On}, heard {Footing.Heard:0} m";
         }
 
         // ------------------------------------------------------------ for measuring

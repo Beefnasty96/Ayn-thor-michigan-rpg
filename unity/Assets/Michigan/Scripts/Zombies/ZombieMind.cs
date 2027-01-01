@@ -28,7 +28,7 @@ namespace Michigan
         public Vector3 At, Feet;                           // where it is, and where it is drawn on its way there
         public float Yaw;                                  // ... and turned to
         public Vector3 Lean;                               // how far its body is drawn beside that, not to stick through a wall: in its own axes
-        public double Speed, Wary; public readonly double Fast; public Move Gait; public double Seen = double.NegativeInfinity; public int Body = -1; public object Who;
+        public double Speed, Wary; public readonly double Fast; public Move Gait; public double Seen = double.NegativeInfinity; public int Body = -1; public object Who; public (Vector2Int, int)? Within;        // the building it is in: tile and number
         public bool Keen;                                  // it lost somebody and looks for them, rather than for what made a noise
 
         readonly ZombieCrowd crowd; readonly Move stands; readonly List<Vector3> trail = new List<Vector3>();
@@ -187,7 +187,7 @@ namespace Michigan
                 case What.Wander: if (Flat(Goal - here) < 0.7) Rest(); else Go(Goal); break;
                 case What.Seek:
                     if (crowd.Time > until) Rest();
-                    else if (wait <= 0 && (Flat(Goal - here) < 0.6 || Flat(Goal - here) < arrives && crowd.Paths.IsClear(here, Goal))) LookAround();
+                    else if (wait <= 0 && (Flat(Goal - here) < 0.6 && Math.Abs(Goal.y - here.y) < 1.5 || Flat(Goal - here) < arrives && crowd.Paths.IsClear(here, Goal))) LookAround();
                     else if (wait <= 0) FindWay();
                     break;
                 case What.Hunt:
@@ -418,8 +418,9 @@ namespace Michigan
                 {
                     double turn = k == 0 ? 0 : (k < 3 ? 0.6 : 1.2) * (k % 2 == 1 ? side : -side); var d = k == 0 ? move : Turned(move, turn) * 0.75f; var there = At + d;
                     if ((far > 0.3 || !stood) && ZombiePaths.Blocked(At + Vector3.up * 0.7f, there + Vector3.up * 0.7f + d.normalized * 0.2f)) continue;
-                    if (stood && !ZombiePaths.IsFree(there + Vector3.up * 0.05f)) continue;
-                    double ground = crowd.Ground(there);
+                    double ground = crowd.Ground(there), rise = ground - At.y;
+                    // (Onto something as high as its knees: what counts is the room up there.)
+                    if (stood && !ZombiePaths.IsFree(there + Vector3.up * 0.05f) && !(rise > 0.4 && rise <= ZombiePaths.Up + 0.1 && ZombiePaths.IsFree(there + Vector3.up * (float)(rise + 0.05)))) continue;
                     if (double.IsNaN(ground) || ground - At.y > ZombiePaths.Up + 0.1 || State < What.Seek && At.y - ground > 0.7 || crowd.Paths.Deep(new Vector3(there.x, (float)ground, there.z))) continue;
                     if (turn != 0) side = Math.Sign(turn);
                     At = new Vector3(there.x, At.y, there.z); Settle(ground, dt); moved = d.magnitude; Strayed = true;

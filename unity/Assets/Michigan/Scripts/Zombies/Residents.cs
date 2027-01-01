@@ -6,10 +6,10 @@ namespace Michigan
 {
     /// Everybody who lived in Michigan, as zombies (residents.gd): those around the player exist, the others are only known. Who walked off
     /// stays where they went. Nobody comes or goes where the player would see it.
-    /// Those who are in buildings wait until one can go in, and who is dead until one can fight (Dead).
+    /// Those who are in buildings come when its inside is there, and who is dead comes with the fighting (Dead).
     public sealed class Residents
     {
-        const double Reach = 220, Slack = 40, GiveUp = 40, Every = 0.3, NotCloser = 18, Far = 90, Holds = 25, Jump = 120, Strays = 5; const int MostStrayed = 6000, GivesUp = 8;
+        const double Reach = 220, Slack = 40, GiveUp = 40, Every = 0.3, NotCloser = 18, NotCloserIn = 6, Far = 90, Holds = 25, Jump = 120, Strays = 5; const int MostStrayed = 6000, GivesUp = 8;
         const double Spend = 1.0, SpendNew = 6.0;              // milliseconds of a frame for putting them down, and when the player just came here
 
         /// Somebody: their tile, and their number in it.
@@ -28,7 +28,7 @@ namespace Michigan
         public int Most = 200; public readonly Dictionary<Who, ZombieMind> Live = new Dictionary<Who, ZombieMind>(); public readonly HashSet<Who> Dead = new HashSet<Who>();
         readonly Zombies zombies; readonly WorldStreamer world; readonly Transform player; readonly Transform eyes; Dice dice = new Dice(DateTime.Now.Ticks);
         readonly Dictionary<Who, (WorldPoint at, float y)> strayed = new Dictionary<Who, (WorldPoint, float)>(); readonly Dictionary<Who, int> inVain = new Dictionary<Who, int>();
-        readonly List<Who> keys = new List<Who>(), queue = new List<Who>(), going = new List<Who>(); readonly List<long> order = new List<long>(); readonly HashSet<Who> wanted = new HashSet<Who>();
+        readonly List<Who> keys = new List<Who>(), queue = new List<Who>(), going = new List<Who>(); readonly List<long> order = new List<long>(); readonly HashSet<Who> wanted = new HashSet<Who>(); readonly Dictionary<Who, (Vector2Int, int)> homes = new Dictionary<Who, (Vector2Int, int)>();
         double timer; WorldPoint was; bool known, fresh = true, looked; int next;
 
         public Residents(Zombies z, WorldStreamer w, Transform p, Transform e) { zombies = z; world = w; player = p; eyes = e; }
@@ -44,19 +44,19 @@ namespace Michigan
 
         void Look(WorldPoint w)
         {
-            Around(w); order.Sort(); wanted.Clear(); queue.Clear(); next = 0;
+            zombies.Indoors.Look(); Around(w); order.Sort(); wanted.Clear(); queue.Clear(); next = 0;
             foreach (long o in order)
             {
                 if (wanted.Count >= Most) break;
                 var who = keys[(int)(o & 0xffffffff)]; wanted.Add(who);
                 if (!Live.ContainsKey(who)) queue.Add(who);
             }
-            looked = world.Pending == 0 && world.HasSurface(w); going.Clear(); int live = Live.Count;
+            looked = world.Pending == 0 && (!world.Insides || world.Insides.Pending == 0) && world.HasSurface(w); going.Clear(); int live = Live.Count;
             foreach (var l in Live)
             {
                 if (wanted.Contains(l.Key)) continue;
                 var at = l.Value.Feet; double d = Vector3.Distance(at, player.position);
-                if (d > Reach + Slack || !world.HasSurface(world.ToWorld(at)) || live > Most && !Seen(at) && (l.Value.State < ZombieMind.What.Seek || d > GiveUp)) { going.Add(l.Key); live--; }
+                if (d > Reach + Slack || !world.HasSurface(world.ToWorld(at)) || (live > Most || zombies.Indoors.Homeless(l.Value)) && !Seen(at) && (l.Value.State < ZombieMind.What.Seek || live > Most && d > GiveUp)) { going.Add(l.Key); live--; }
             }
             foreach (var who in going) SendOff(who);
             // Those who hunt stay although nearer ones are wanted: newcomers wait, or there would be twice as many as the limit.
@@ -89,9 +89,23 @@ namespace Michigan
                     }
                 }
             }
-            // (Here those in buildings whose inside is there will come in, as many as have room.)
+            // Those in the buildings whose inside is there, as many as have room.
+            homes.Clear();
+            foreach (var h in zombies.Indoors.Houses)
+            {
+                var people = world.PeopleOf(h.Home.Tile); int room = h.Room;
+                if (!h.Home.Ready || people == null || room <= 0 || !people.In.TryGetValue(h.Home.Building, out var ids)) continue;
+                double d = Homes.Away(h.Home.Bounds, new Vector2((float)(w.X - h.Home.Tile.x * 1000.0), (float)((h.Home.Tile.y + 1) * 1000.0 - w.Y))) + 4;
+                foreach (int id in ids)
+                {
+                    if (room <= 0) break;
+                    var who = new Who(h.Home.Tile, id);
+                    if (Dead.Contains(who) || Live.ContainsKey(who) || strayed.ContainsKey(who) || Hopeless(who)) continue;
+                    room--; homes[who] = h.Key; Add(who, d);
+                }
+            }
             foreach (var s in strayed) { double d = WorldPoint.Distance(w, s.Value.at); if (d < Reach && !Live.ContainsKey(s.Key) && !Hopeless(s.Key) && world.HasSurface(s.Value.at)) Add(s.Key, d); }
-            foreach (var l in Live) { double d = Vector3.Distance(l.Value.Feet, player.position); if (d < Reach + Slack) Add(l.Key, Math.Max(d - Holds, 0)); }
+            foreach (var l in Live) { double d = Vector3.Distance(l.Value.Feet, player.position); if (d < Reach + Slack && !zombies.Indoors.Homeless(l.Value)) Add(l.Key, Math.Max(d - Holds, 0)); }
         }
 
         /// There was no room for them a few times: they are only tried now and then.
@@ -105,36 +119,42 @@ namespace Michigan
             {
                 var who = queue[next++];
                 if (Live.ContainsKey(who)) continue;
-                switch (SpotFor(who, out var at))
+                switch (SpotFor(who, out var at, out var within))
                 {
                     case Spot.None: inVain.TryGetValue(who, out int n); inVain[who] = n + 1; break;
-                    case Spot.Here: inVain.Remove(who); var m = zombies.Stand(who.Kind, at, dice.Float() * (float)ZombieMind.Tau); m.Who = who; Live[who] = m; break;
+                    case Spot.Here: inVain.Remove(who); var m = zombies.Stand(who.Kind, at, dice.Float() * (float)ZombieMind.Tau, within); m.Who = who; Live[who] = m; break;
                 }
             }
         }
 
         enum Spot { None, Later, Here }                        // Later: the player would see them appear
 
-        Spot SpotFor(in Who who, out Vector3 at)
+        Spot SpotFor(in Who who, out Vector3 at, out Indoors.House within)
         {
-            at = default;
+            at = default; within = null;
             if (strayed.TryGetValue(who, out var s))
             {
                 at = world.ToScene(s.at, s.y);
-                if (!MayAppear(at)) return Spot.Later;
+                if (world.InBuilding(s.at) && (within = zombies.Indoors.At(s.at)) == null) return Spot.Later;        // its inside isn't there yet
+                if (!MayAppear(at, within != null)) return Spot.Later;
                 if (zombies.Free(at)) return Spot.Here;
                 if (inVain.TryGetValue(who, out int tried) && tried >= 2) strayed.Remove(who);                // something stands there now: back to where they were
                 return Spot.None;
             }
             var people = world.PeopleOf(who.Tile);
-            if (people == null || !people.At.TryGetValue(who.Id, out var from)) return Spot.Later;
+            if (people == null) return Spot.Later;
+            if (!people.At.TryGetValue(who.Id, out var from))
+            {
+                if (!homes.TryGetValue(who, out var key) || (within = zombies.Indoors.Of(key)) == null) return Spot.Later;
+                return !zombies.Indoors.Spot(within, out at) ? Spot.None : MayAppear(at, true) ? Spot.Here : Spot.Later;
+            }
             inVain.TryGetValue(who, out int n); double wide = 1.5 * n;
             for (int q = 0; q < 5; q++)
             {
                 double a = dice.Float() * ZombieMind.Tau, far = dice.Float() * (wide + 1.2 * q); var w = new WorldPoint(who.X * 1000.0 + from.x + Math.Cos(a) * far, (who.Y + 1) * 1000.0 - from.y - Math.Sin(a) * far);
                 if (!world.HasSurface(w)) return Spot.Later;
                 if (!zombies.Outdoors(w, out at)) continue;
-                if (!MayAppear(at)) return Spot.Later;
+                if (!MayAppear(at, false)) return Spot.Later;
                 if (zombies.Free(at)) return Spot.Here;
             }
             return Spot.None;
@@ -149,12 +169,12 @@ namespace Michigan
         }
 
         /// Would the player not notice that somebody appears here out of nothing?
-        bool MayAppear(Vector3 at)
+        bool MayAppear(Vector3 at, bool inside)
         {
-            var off = at - player.position;
-            if (fresh) return new Vector2(off.x, off.z).magnitude > NotCloser;      // (whoever arrives may still hover high over the place)
+            var off = at - player.position; double closest = inside ? NotCloserIn : NotCloser;
+            if (fresh) return new Vector2(off.x, off.z).magnitude > closest;      // (whoever arrives may still hover high over the place)
             double d = off.magnitude;
-            return d > Far || d > NotCloser && !Seen(at);
+            return d > Far || d > closest && !Seen(at);
         }
 
         bool Seen(Vector3 at)
@@ -166,11 +186,15 @@ namespace Michigan
             return (In(head) || In(at + Vector3.up * 0.4f)) && (ZombieCrowd.ClearSight(eyes.position, head) || ZombieCrowd.ClearSight(eyes.position, at + Vector3.up * 0.8f));
         }
 
+        /// Its body is gone; who it was comes back later.
+        public void Forget(in Who who) => Live.Remove(who);
+
         /// The body goes, the person stays where they are now.
         void SendOff(in Who who)
         {
             var m = Live[who]; var w = world.ToWorld(m.Feet); var people = world.PeopleOf(who.Tile);
-            bool note = strayed.ContainsKey(who) || people != null && people.At.TryGetValue(who.Id, out var home) && WorldPoint.Distance(w, new WorldPoint(who.X * 1000.0 + home.x, (who.Y + 1) * 1000.0 - home.y)) >= Strays;
+            // (Whoever belongs in a building and is still in it is put anywhere in it next time.)
+            bool note = strayed.ContainsKey(who) || people != null && (people.At.TryGetValue(who.Id, out var home) ? WorldPoint.Distance(w, new WorldPoint(who.X * 1000.0 + home.x, (who.Y + 1) * 1000.0 - home.y)) >= Strays : !(m.Within is var (tile, building) && tile == who.Tile && people.In.TryGetValue(building, out var ids) && ids.Contains(who.Id)));
             if (note) { strayed.Remove(who); if (strayed.Count >= MostStrayed) foreach (var first in strayed.Keys) { strayed.Remove(first); break; } strayed[who] = (w, m.Feet.y); }
             zombies.TakeAway(m); Live.Remove(who);
         }
