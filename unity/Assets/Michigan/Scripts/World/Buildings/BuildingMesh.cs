@@ -24,15 +24,15 @@ namespace Michigan
 
         BuildingMesh(TileData tile, bool detail, BuildingGrid grid) { t = tile; near = detail; others = grid; }
 
-        public static BuildingMesh Make(TileData t, TileMap map, BuildingGrid others, ApartmentData homes, bool near)
+        public static BuildingMesh Make(TileData t, TileMap map, BuildingGrid others, ApartmentData homes, bool near, Doorways reach = null)
         {
             var o = new BuildingMesh(t, near, others); var all = map.Buildings; int n = all.Count;
             var grid = BuildingPlan.RoadGrid(map.Roads); var listings = BuildingPlan.ListingsOf(all, map.Places); o.Roads = grid;
             o.Plans = new BuildingPlan[n]; o.Looks = new Facade[n];
-            for (int k = 0; k < n; k++) o.Plans[k] = BuildingPlan.Of(all[k], t, grid, listings[k], others, k, homes);
+            for (int k = 0; k < n; k++) { o.Plans[k] = BuildingPlan.Of(all[k], t, grid, listings[k], others, k, homes, reach); if (o.Plans[k] != null) reach?.Chosen(o.Plans[k], k); }
             for (int k = 0; k < n; k++)
             {
-                o.Looks[k] = Facade.Of(all[k], t, o.Plans[k], k, others);
+                o.Looks[k] = Facade.Of(all[k], t, o.Plans[k], k, others, reach);
                 if (!near && o.Plans[k] != null) { o.Plans[k].Terraces = null; o.Plans[k].Inside.Clear(); }
             }
             for (int k = 0; k < n; k++) if (o.Looks[k] != null) o.Add(all[k], o.Looks[k], o.Plans[k], k);

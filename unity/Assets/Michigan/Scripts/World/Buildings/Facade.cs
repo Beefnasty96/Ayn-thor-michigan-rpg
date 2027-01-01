@@ -59,7 +59,7 @@ namespace Michigan
         // ------------------------------------------------------------ one building
 
         /// null if there is nothing to draw. Also moves the plan's doors to where they fit between or instead of windows.
-        public static Facade Of(Building b, TileData t, BuildingPlan plan, int self, BuildingGrid others)
+        public static Facade Of(Building b, TileData t, BuildingPlan plan, int self, BuildingGrid others, Doorways reach = null)
         {
             var ring = b.Ring;
             if (ring.Length < 3) return null;
@@ -81,7 +81,11 @@ namespace Michigan
             if (plan.Units.Count > 0) foreach (var w in o.Walls) w.Run = w.Ground == Front;     // shops side by side: their doors are where they are
             else
                 foreach (var d in doors)
-                    d.Move(ring, area, d.Back || d.Stay ? d.S : FitDoor(o.Walls[d.Wall], d.S), floor, t, others, self);
+                {
+                    double was = d.S; d.Move(ring, area, d.Back || d.Stay ? d.S : FitDoor(o.Walls[d.Wall], d.S), floor, t, others, self);
+                    // (Where it goes best with the windows may be where nobody gets to it.)
+                    if (reach != null && !d.Bay && d.S != was && !reach.Open(d, ring, self)) d.Move(ring, area, was, floor, t, others, self);
+                }
             o.BigDoors(plan, ring, area, t, others, self);
             if (plan.Home != null && kind == "apartment") Apartments.AddTerraces(plan, o, t, ring, area, others, self);
             return o;

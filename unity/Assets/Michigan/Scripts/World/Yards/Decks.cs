@@ -14,6 +14,8 @@ namespace Michigan
         public int Building, Steps; public Vector2 P0, E, Out; public double Lo, Up, Deep, Z, High, StairAt, Low; public long Rnd; public bool Rail; public Door Door;
         public Vector2[] Area, Way;               // Way: with the steps, and room to get to them
 
+        public double Foot => Deep + Steps * Tread;
+
         static double Share(long rnd, int k) => Kit.Share(rnd, k);
 
         public static List<YardDeck> Plan(TileData t, BuildingPlan[] plans)
@@ -161,7 +163,7 @@ namespace Michigan
     /// Planned after Facade has moved the doors. Safe on worker threads. Not here yet: what trailers have.
     public sealed class FrontSteps
     {
-        internal const double Least = 0.06; const double Highest = 3.2; // a door this high above the ground needs steps
+        internal const double Least = 0.06; internal const double Highest = 3.2; // a door this high above the ground needs steps
         const double Lower = 0.02, Rise = 0.18; internal const double Tread = 0.29;
         const double Cap = 0.05, Nose = 0.025;    // thickness of the slabs on top, and how far they stick out
         const double RailFrom = 0.55;             // from this height on there is always a railing
@@ -179,10 +181,15 @@ namespace Michigan
         public Vector2[] Area, Way;               // the landing; with the steps
 
         static double Share(long rnd, int k) => Kit.Share(rnd, k);
+        Doorways ways;                             // room at their foot to get away sideways: not in the Godot game (Doorways)
+        public double Foot_ => Deep + Steps * Tread;
+        public Vector2[] Sides => new[] { On(-Stair * 0.5, 0), On(-Stair * 0.5, Foot_) };
+        public Vector2[] Other => new[] { On(Stair * 0.5, 0), On(Stair * 0.5, Foot_) };
+
         /// Level and at a right angle to a way.
         public static Vector3 Side(Vector3 d) => KitParts.Unit(KitParts.Cross(new Vector3(d.x, 0, d.z), Vector3.up));
 
-        public static List<FrontSteps> Plan(TileData t, TileMap map, BuildingPlan[] plans, Facade[] looks, BuildingGrid others)
+        public static List<FrontSteps> Plan(TileData t, TileMap map, BuildingPlan[] plans, Facade[] looks, BuildingGrid others, Doorways ways = null)
         {
             var o = new List<FrontSteps>();
             for (int bi = 0; bi < plans.Length; bi++)
@@ -192,18 +199,18 @@ namespace Michigan
                 foreach (var d in p.Doors())
                 {
                     if (d.Deck || d.Bay || d.Floor - d.Ground <= Least) continue;
-                    var s = One(t, d, bi, looks[bi], p.Kind == "house", others, map.Buildings[bi].Ring);
+                    var s = One(t, d, bi, looks[bi], p.Kind == "house", others, map.Buildings[bi].Ring, ways);
                     if (s != null) o.Add(s);
                 }
             }
             return o;
         }
 
-        static FrontSteps One(TileData t, Door d, int bi, Facade look, bool home, BuildingGrid others, Vector2[] ring)
+        static FrontSteps One(TileData t, Door d, int bi, Facade look, bool home, BuildingGrid others, Vector2[] ring, Doorways ways)
         {
             double z = d.Floor - Lower;
             if (z - d.Ground > Highest) return null;
-            long rnd = Kit.Hash(t, d.C, 71); var s = new FrontSteps { Door = d, Building = bi, At_ = d.C, E = d.E, Out = -d.In, Z = z, Rnd = rnd };
+            long rnd = Kit.Hash(t, d.C, 71); var s = new FrontSteps { Door = d, Building = bi, At_ = d.C, E = d.E, Out = -d.In, Z = z, Rnd = rnd, ways = ways };
             s.Dress(look, home);
             double left = Shapes.Distance(d.C, ring[d.Wall]), right = Shapes.Distance(d.C, ring[(d.Wall + 1) % ring.Length]);     // how far the wall goes on beside the door
             double pick = Share(rnd, 1), width = d.Wide + 0.45 + 0.5 * Share(rnd, 2); int steps = (int)Math.Ceiling((z - d.Ground) / Rise);
@@ -241,9 +248,10 @@ namespace Michigan
                 Low = Math.Min(t.HeightAt(foot.x, foot.y), Z - 0.04); n = Math.Max(n, (int)Math.Ceiling((Z - Low) / Rise));
             }
             Steps = n;
+            double beyond = ways != null && n > 2 ? 1.1 : 0.7;
             double half = Stair * 0.5 + (Shape == Pyramid ? (n - 1) * Tread : Shape == Cheeks ? Cheek : 0), lo = Math.Min(Lo, -half), up = Math.Max(Up, half), far = Deep + n * Tread;
             Area = new[] { At_ + E * (float)Lo, At_ + E * (float)Up, On(Up, Deep), On(Lo, Deep) };
-            Way = new[] { At_ + E * (float)lo, At_ + E * (float)up, On(up, far + 0.7), On(lo, far + 0.7) };
+            Way = new[] { At_ + E * (float)lo, At_ + E * (float)up, On(up, far + beyond), On(lo, far + beyond) };
             // The ground under it, for how deep the walls go.
             double least = Low;
             foreach (double x in new[] { lo, 0, up }) foreach (double y in new[] { 0.1, Deep, far }) { var p = On(x, y); least = Math.Min(least, t.HeightAt(p.x, p.y)); }
@@ -259,6 +267,8 @@ namespace Michigan
                 var p = Shapes.Lerp(Shapes.Lerp(Way[0], Way[1], u), Shapes.Lerp(Way[3], Way[2], u), v);
                 if (Shapes.Inside(p, ring) || others.InsideOther(p, Building)) return false;
             }
+            if (ways != null)
+                for (double x = 0.05; x < 1; x += 0.15) for (double y = 0.1; y <= 1.001; y += 0.05) if (ways.Stopped(Shapes.Lerp(Shapes.Lerp(Way[0], Way[1], x), Shapes.Lerp(Way[3], Way[2], x), y), Z)) return false;
             return true;
         }
 

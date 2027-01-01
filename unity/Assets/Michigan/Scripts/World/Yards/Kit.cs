@@ -107,11 +107,15 @@ namespace Michigan
             [Kit.Bush] = new Vector3(0.3f, 0.6f, 0.3f), [Kit.Box] = new Vector3(0.34f, 0.7f, 0.34f), [Kit.Cone] = new Vector3(0.3f, 1.3f, 0.3f)
         };
 
+        /// May something solid stand here, this wide (half)? See YardGates.
+        public Func<Vector2, float, bool> Allows;
+
         /// Something in a yard (kind: from Kit.Mailbox on), its front towards `way`. which: what makes it different from others (0 to 1), -1: by its place.
         /// (A tile has 8 x 8 pieces of these.)
         public void Thing(int kind, Vector3 at, Vector2 way, Color tint, double size = 1, double wide = 1, double tall = 1, double which = -1)
         {
             int Of(double x) => Math.Min(Math.Max((int)(x / 1000 * 8), 0), 7);
+            if (Allows != null && solids.TryGetValue(kind, out var room) && !Allows(new Vector2(at.x, at.z), Math.Max(room.x * (float)(size * wide), room.z * (float)size))) return;
             float x = (float)(size * wide), y = (float)(size * tall), z = (float)size; double own = (double)at.x * 0.37 + (double)at.z * 0.71;
             tint.a = (float)(which >= 0 ? which : own - Math.Floor(own));
             Enter(Kit.Yard + kind, Of(at.z) * 8 + Of(at.x), new KitPart { X = new Vector3(way.y * x, 0, -way.x * x), Y = new Vector3(0, y, 0), Z = new Vector3(way.x * z, 0, way.y * z), At = at, Tint = tint });

@@ -272,7 +272,7 @@ namespace Michigan.Tests
                 {
                     // Not where a fence, steps or the like stand before the wall.
                     var foot = world.ToScene(World(from), world.HeightAt(World(from)) + 0.1f); var ahead = new Vector3(-away.x, 0, away.y); float r = FirstPersonPlayer.Radius;
-                    if (Physics.CapsuleCast(foot + Vector3.up * (r + 0.1f), foot + Vector3.up * 1.6f, r, ahead, out var first, 4) && System.Array.IndexOf(new[] { "Fences solid", "Boards solid", "Open fences solid" }, first.collider.name) >= 0) continue;
+                    if (Physics.CapsuleCast(foot + Vector3.up * (r + 0.1f), foot + Vector3.up * 1.6f, r, ahead, out var first, 4) && System.Array.IndexOf(new[] { "Fences solid", "Boards solid", "Open fences solid", "Gates solid" }, first.collider.name) >= 0) continue;
                     if (Physics.CheckCapsule(foot + Vector3.up * (r + 0.1f), foot + Vector3.up * 1.6f, r)) continue;
                     player.Place(foot);
                     player.SetLook(Mathf.Atan2(-away.x, away.y) * Mathf.Rad2Deg, 0); player.AutoMove = Vector2.up; player.AutoSprint = true;

@@ -556,7 +556,7 @@ namespace Michigan
                     var solid = new GameObject(w.Walls[k].Name + " solid") { layer = w.Walls[k].Layer };
                     solid.transform.SetParent(t.Object.transform, false);
                     solid.AddComponent<MeshCollider>().sharedMesh = t.Walls[k];
-                    if (w.Walls[k].Name is "Fences" or "Boards" or "Open fences") solid.AddComponent<FenceSolid>();
+                    if (w.Walls[k].Name is "Fences" or "Boards" or "Open fences" or "Gates") solid.AddComponent<FenceSolid>();
                     Note("walls made solid", since);
                     yield return false;
                 }

@@ -89,6 +89,7 @@ namespace Michigan
     /// Not here yet: the chains, malls, hospitals, schools and so on with doors of their own (see README.md).
     public sealed class BuildingPlan
     {
+        public const double Smallest = 14;        // square metres
         static readonly HashSet<string> noDoor = new HashSet<string> { "roof", "carport", "silo", "storage_tank", "parking", "bunker", "tank", "transformer_tower",
             "water_tower", "stadium", "grandstand", "bridge" };
 
@@ -185,6 +186,8 @@ namespace Michigan
 
         // ------------------------------------------------------------ doors
 
+        public static bool HasNoDoor(string c) => noDoor.Contains(c);
+
         /// For the tiles beside its own, which don't plan it: could it have a basement?
         public static bool MayHaveCellar(Building b)
         {
@@ -192,12 +195,12 @@ namespace Michigan
             return Michigan.Cellar.May(b, Math.Abs(Shapes.Area(b.Ring)));
         }
 
-        /// null if it can't be entered.
-        public static BuildingPlan Of(Building b, TileData t, HashSet<Vector2Int> grid, List<Listing> listings, BuildingGrid others, int self, ApartmentData homes)
+        /// null if it can't be entered. reach: its door can be reached on foot, see Doorways.
+        public static BuildingPlan Of(Building b, TileData t, HashSet<Vector2Int> grid, List<Listing> listings, BuildingGrid others, int self, ApartmentData homes, Doorways reach = null)
         {
             if (b.Holes.Length > 0 || noDoor.Contains(b.Class) || b.Ring.Length < 3) return null;
             var ring = b.Ring; double area = Shapes.Area(ring);
-            if (Math.Abs(area) < 14) return null;
+            if (Math.Abs(area) < Smallest) return null;
             double top = b.WallTop, floor = FloorLevel(ring, t);
             if (top - floor < 2.45) return null;
             string kind = BuildingKinds.Classify(b.Class, listings, Math.Abs(area), top - b.Base), name = "";
@@ -210,9 +213,11 @@ namespace Michigan
                 }
             if (kind == "house" || kind == "garage" || kind == "shed") name = "";
             var plan = Units_(t, grid, ring, area, floor, kind, listings, top, others, self);
+            if (reach != null && plan != null && !plan.Doors().Exists(d => !d.Bay && reach.Open(d, ring, self))) plan = null;       // (a row of shops nobody gets into: one building then)
             if (plan == null)
             {
                 var door = BestDoor(t, grid, ring, area, floor, others, self);
+                if (reach != null && (door == null || !reach.Open(door, ring, self))) { var other = reach.Elsewhere(ring, area, floor, self); if (other != null) { door = other; door.Stay = true; } }
                 if (door == null) return null;
                 plan = new BuildingPlan { Main = door };
             }

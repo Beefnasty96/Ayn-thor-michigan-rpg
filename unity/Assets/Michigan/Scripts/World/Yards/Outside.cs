@@ -15,16 +15,18 @@ namespace Michigan
 
         /// clear: nothing stands on roads (StreetPosts), which the Godot game doesn't see to.
         /// After the streets were drawn. Changes the tile: nothing grows through decks, and fenced yards are lawns.
-        public static Outside Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, StreetEdges edges, StreetData streets, Lanes lanes = null, bool clear = false)
+        public static Outside Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, StreetEdges edges, StreetData streets, Lanes lanes = null, bool clear = false, Doorways doors = null)
         {
             var o = new Outside();
             if (lanes != null) { o.Lots = ParkingLots.Plan(t, map, grid, plans, edges, lanes.Cars, lanes.Fields); o.Paint = o.Lots.Draw(lanes.Ground); }
-            o.Decks = YardDeck.Plan(t, plans); o.Steps = FrontSteps.Plan(t, map, plans, looks, grid);
+            o.Decks = YardDeck.Plan(t, plans); o.Steps = FrontSteps.Plan(t, map, plans, looks, grid, doors);
             var areas = new List<Vector2[]>(); var ways = new List<Vector2[]>();
             foreach (var d in o.Decks) { areas.Add(d.Area); ways.Add(d.Way); }
             foreach (var s in o.Steps) { areas.Add(s.Area); ways.Add(s.Way); }
+            if (doors != null) foreach (var p in plans) if (p != null) foreach (var d in p.Doors()) if (!d.Bay && !d.Deck && !o.Steps.Exists(s => s.Door == d)) ways.Add(Before(d));
             YardDeck.Clear(t, areas);
             o.Yards = YardFences.Plan(t, map, around, grid, plans, edges, streets.Fences(t.Key), ways);
+            YardGates free = null; if (doors != null) free = YardGates.Add(o.Yards.Out, t, map.Buildings, plans, doors, o.Steps, o.Decks);
             o.Yards.Out.Build(o.Parts, t, o.Cells);
             Gutters.Add(o.Parts, t, map, plans, looks, grid, o.Decks, o.Steps);
             foreach (var d in o.Decks) d.Build(o.Parts, t);
@@ -35,7 +37,7 @@ namespace Michigan
             if (lanes == null) return o;
             var posts = new List<Vector2>(); if (o.Signs == null) posts.AddRange(streets.Poles(t.Key)); else o.Signs.AddPoles(posts);
             foreach (var p in o.Lines.Poles) posts.Add(p.At);
-            o.Front = lanes.Front; o.Front.PolesFirst = clear; o.Front.Plan(edges, o.Yards, ways, o.Steps, posts); o.Drawn = o.Front.Draw(lanes.Ground);
+            o.Front = lanes.Front; o.Front.PolesFirst = clear; if (free != null) o.Front.Parts.Allows = free.Allows; o.Front.Plan(edges, o.Yards, ways, o.Steps, posts); o.Drawn = o.Front.Draw(lanes.Ground);
             foreach (var l in o.Front.Parts.List) o.Parts.List[l.Key] = l.Value;
             o.Parts.Solid.AddRange(o.Front.Parts.Solid);
             return o;
@@ -56,13 +58,18 @@ namespace Michigan
             }
         }
 
+        public readonly (List<Vector3> Solid, List<Vector3> Boards, List<Vector3> Open) Gates = (new List<Vector3>(), new List<Vector3>(), new List<Vector3>());
+
+        /// Where nothing may stand before a door without steps.
+        static Vector2[] Before(Door d) { Vector2 e = d.E * (float)(d.Wide * 0.5 + 0.1), to = d.C - d.In * 1.5f; return new[] { d.C - e, d.C + e, to + e, to - e }; }
+
         /// Gates are shut and solid. (Nobody can open them yet.)
         public void CloseGates()
         {
             foreach (var g in Yards.Out.Gates)
             {
                 double low = g.Base.y + g.Rise * 0.5;
-                KitParts.Face(Kit.Open(g.Kind) ? Parts.Open : Kit.Boards(g.Kind) ? Parts.Boards : Parts.Solid, KitParts.V3(g.A, low), KitParts.V3(g.A, low + g.High), KitParts.V3(g.B, low + g.High), KitParts.V3(g.B, low));
+                KitParts.Face(Kit.Open(g.Kind) ? Gates.Open : Kit.Boards(g.Kind) ? Gates.Boards : Gates.Solid, KitParts.V3(g.A, low), KitParts.V3(g.A, low + g.High), KitParts.V3(g.B, low + g.High), KitParts.V3(g.B, low));
             }
         }
 

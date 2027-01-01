@@ -97,6 +97,7 @@ namespace Michigan
                 data.Sites?.Shape(w.Data, map);
                 BridgeEnds.Prepare(w.Data, map, around, () => catalog.HousesAround(key), true);
                 var boulders = full ? Boulders.Plan(w.Data, map, around) : null;
+                Doorways.Mend(w.Data, map);
                 GroundPaint.Paint(w.Data, data.Farms, full || w.Data.M < 64 ? 1 : 2);
                 double before = clock.Elapsed.TotalMilliseconds;
                 var grid = new BuildingGrid(map.Buildings);
@@ -114,7 +115,8 @@ namespace Michigan
                 before = clock.Elapsed.TotalMilliseconds;
                 var room = full && !w.Data.OpenWater && data.Trees != null ? new WoodsRoom() : null;
                 var plans = new BuildingPlan[0]; var looks = new Facade[0]; HashSet<Vector2Int> roads = null;
-                if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, room, out plans, out looks, out roads);
+                var doorways = new Doorways(w.Data, map, grid, catalog.HousesAround(key), data.Streets?.Fences(key), bridges.Solid, walks?.Walk, walks?.Stop);
+                if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, doorways, room, out plans, out looks, out roads);
                 w.BuildingMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 if (walks != null && full)
                 {
@@ -131,7 +133,7 @@ namespace Michigan
                 if (full && data.People != null && !w.Data.OpenWater) w.People = data.People.Plan(key, map, grid, plans, w.Ride);
                 before = clock.Elapsed.TotalMilliseconds;
                 StreetSigns.Data signs = null;
-                if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes, true), data.Reach, room, data.Trees, ref signs);
+                if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes, true, doorways), data.Reach, room, data.Trees, ref signs);
                 if (boulders != null) Stones(w, boulders, room);
                 if (full && data.Streets != null) Signs(w, map, grid, plans, looks, roads, data, signs);
                 w.OutsideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
@@ -154,9 +156,9 @@ namespace Michigan
 
         const float DoorView = 600;               // ... and doors: at least this far (InteriorBuilder.DOOR_VIEW)
 
-        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes, WoodsRoom room, out BuildingPlan[] plans, out Facade[] looks, out HashSet<Vector2Int> roads)
+        static void Buildings(TileWork w, TileMap map, BuildingGrid grid, ApartmentData homes, Doorways doors, WoodsRoom room, out BuildingPlan[] plans, out Facade[] looks, out HashSet<Vector2Int> roads)
         {
-            var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full); plans = b.Plans; looks = b.Looks; roads = b.Roads;
+            var b = BuildingMesh.Make(w.Data, map, grid, homes, w.Full, doors); plans = b.Plans; looks = b.Looks; roads = b.Roads;
             if (room != null)
                 foreach (var plan in b.Plans)
                     if (plan != null)
@@ -186,6 +188,7 @@ namespace Michigan
             w.Kits = KitWork.Of(o.Parts.List, reach);
             foreach (var l in o.Lines.All.Values) { var p = TilePart.Of(l, PowerLines.View); if (p != null) w.Parts.Add(p); }
             w.Walls ??= new List<SolidPart>();
+            SolidPart.Add(w.Walls, o.Gates.Solid, "Gates", 0); SolidPart.Add(w.Walls, o.Gates.Boards, "Gates", Kit.BoardsLayer); SolidPart.Add(w.Walls, o.Gates.Open, "Gates", Kit.SeeThroughLayer);
             SolidPart.Add(w.Walls, o.Parts.Solid, "Fences", 0); SolidPart.Add(w.Walls, o.Parts.Boards, "Boards", Kit.BoardsLayer); SolidPart.Add(w.Walls, o.Parts.Open, "Open fences", Kit.SeeThroughLayer);
         }
 
