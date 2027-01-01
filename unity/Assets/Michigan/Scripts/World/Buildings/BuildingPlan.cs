@@ -86,7 +86,7 @@ namespace Michigan
 
     /// How a building is entered and used (the doors in interior_builder.gd). Every building that can be entered has a main door, on
     /// the wall that faces the nearest street.
-    /// Not here yet: the chains, malls, hospitals, schools and so on with doors of their own (see README.md), and cellars.
+    /// Not here yet: the chains, malls, hospitals, schools and so on with doors of their own (see README.md).
     public sealed class BuildingPlan
     {
         static readonly HashSet<string> noDoor = new HashSet<string> { "roof", "carport", "silo", "storage_tank", "parking", "bunker", "tank", "transformer_tower",
@@ -100,6 +100,7 @@ namespace Michigan
         public readonly List<Door> Extra = new List<Door>();
         public readonly List<Unit> Units = new List<Unit>();
         public int Aside = -1;                    // the wall the main door was in, which is still the front
+        public double Cellar;                     // how deep its basement is, 0 without one
         public Apartments.Home Home;              // what flats there are
         public List<Apartments.Terrace> Terraces; public readonly List<Door> Inside = new List<Door>();   // balconies and their doors
 
@@ -215,6 +216,7 @@ namespace Michigan
                 if (kind == "apartment") Apartments.BackDoors(plan, t, ring, area, floor, others, self);
             }
             YardDecks.Choose(plan, b, t, ring, area, floor, others, grid, self);
+            plan.Cellar = Michigan.Cellar.Choose(plan, b, Math.Abs(area), top - floor < 4.4);
             return plan;
         }
 

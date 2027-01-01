@@ -21,13 +21,14 @@ namespace Michigan
 
         public Vector2 End => At + Size;
         public Vector2 Middle => At + Size * 0.5f;
-        public Box Grow(double by) { float b = (float)by; return new Box { At = new Vector2(At.x - b, At.y - b), Size = new Vector2(Size.x + b * 2, Size.y + b * 2) }; }
+        // (Rounded to floats before they are compared, as in Godot: in the editor sums are kept more precise otherwise.)
+        public Box Grow(double by) { float b = (float)by; return new Box { At = new Vector2((float)(At.x - b), (float)(At.y - b)), Size = new Vector2((float)(Size.x + (float)(b * 2)), (float)(Size.y + (float)(b * 2))) }; }
         public Box With(Vector2 p) { Vector2 lo = Vector2.Min(At, p), up = Vector2.Max(End, p); return new Box { At = lo, Size = up - lo }; }
-        public bool Has(Vector2 p) => p.x >= At.x && p.y >= At.y && p.x < At.x + Size.x && p.y < At.y + Size.y;
-        public bool Meets(Box b) => At.x < b.At.x + b.Size.x && b.At.x < At.x + Size.x && At.y < b.At.y + b.Size.y && b.At.y < At.y + Size.y;
+        public bool Has(Vector2 p) => p.x >= At.x && p.y >= At.y && p.x < (float)(At.x + Size.x) && p.y < (float)(At.y + Size.y);
+        public bool Meets(Box b) => At.x < (float)(b.At.x + b.Size.x) && b.At.x < (float)(At.x + Size.x) && At.y < (float)(b.At.y + b.Size.y) && b.At.y < (float)(At.y + Size.y);
         /// Also when they only touch.
-        public bool Touches(Box b) => At.x <= b.At.x + b.Size.x && b.At.x <= At.x + Size.x && At.y <= b.At.y + b.Size.y && b.At.y <= At.y + Size.y;
-        public bool Holds(Box b) => b.At.x >= At.x && b.At.y >= At.y && b.At.x + b.Size.x <= At.x + Size.x && b.At.y + b.Size.y <= At.y + Size.y;
+        public bool Touches(Box b) => At.x <= (float)(b.At.x + b.Size.x) && b.At.x <= (float)(At.x + Size.x) && At.y <= (float)(b.At.y + b.Size.y) && b.At.y <= (float)(At.y + Size.y);
+        public bool Holds(Box b) => b.At.x >= At.x && b.At.y >= At.y && (float)(b.At.x + b.Size.x) <= (float)(At.x + Size.x) && (float)(b.At.y + b.Size.y) <= (float)(At.y + Size.y);
     }
 
     /// A road, path, railway or stream of a tile, as in the map's JSON: the letters there are in the comments.

@@ -31,6 +31,7 @@ namespace Michigan
         public static uint Of(int x, int y, int z) => unchecked(End(Mix((uint)z, Mix((uint)y, Mix((uint)x, Seed)))));
 
         /// Of a whole number.
+        public static uint OfNumber(long a) => Of(a);
         static uint Of(long a)
         {
             unchecked
@@ -47,6 +48,9 @@ namespace Michigan
             const uint array = 28;                    // Variant::ARRAY
             return End(Mix(Of(b), Mix(Of(x, y), Mix(Of(a), Mix(array, Seed)))));
         }
+
+        /// Of the list [p, s].
+        public static uint OfList(Vector2 p, string s) => End(Mix(Of(s), Mix(Of(p), Mix(28, Seed))));
 
         /// Of the list [a, b, s].
         public static uint OfList(long a, long b, string s) => End(Mix(Of(s), Mix(Of(b), Mix(Of(a), Mix(28, Seed)))));

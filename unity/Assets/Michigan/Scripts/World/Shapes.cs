@@ -288,6 +288,26 @@ namespace Michigan
             return Back(k.Out, Cuts);
         }
 
+        /// What any of the rectangles and other shapes cover inside an outline. Solid is to the left of every edge, holes included.
+        public static List<Vector2[]> Covered(List<Box> boxes, List<Vector2[]> more, Vector2[] ring)
+        {
+            var k = cutter ??= new Cutter(); var c = k.Areas; var all = new Paths64(boxes.Count); c.Clear();
+            foreach (var b in boxes)
+            {
+                var e = b.End; var p = new Path64(4);
+                foreach (var q in new[] { b.At, new Vector2(e.x, b.At.y), e, new Vector2(b.At.x, e.y) }) p.Add(new Point64(new PointD(q.x, q.y), Cuts));
+                all.Add(p);
+            }
+            foreach (var m in more)
+            {
+                var p = new Path64(m.Length); foreach (var q in m) p.Add(new Point64(new PointD(q.x, q.y), Cuts));
+                if (!Clipper.IsPositive(p)) p.Reverse();
+                all.Add(p);
+            }
+            c.AddSubject(all); c.AddClip(Fill(k.B, ring, Cuts)); c.Execute(ClipType.Intersection, FillRule.NonZero, k.Out, k.None);
+            return Back(k.Out, Cuts);
+        }
+
         /// Is there room between the boxes around the two?
         static bool Apart(IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b)
         {

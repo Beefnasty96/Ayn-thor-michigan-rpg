@@ -155,7 +155,32 @@ namespace Michigan
             return (n, room / n);
         }
 
-        static bool IsGlass(int s) => s != None && s != Garage && s != Deck && s != Barn && s != Truck;
+        /// Width of a window, and where it begins and ends above the floor.
+        public static (double x, double y, double z) WindowSize(int style, double bay, double storey)
+        {
+            double w = WindowWidth(style, bay), top = storey - 0.35;
+            switch (style)
+            {
+                case House: case Shutters: return (w, 0.85, Math.Min(2.15, top));
+                case Apartment: return (w, 0.75, Math.Min(2.2, top));
+                case Office: return (w, 0.85, Math.Min(2.55, top));
+                case Punched: return (w, 0.75, Math.Min(2.45, top));
+                case School: return (w, 0.9, Math.Min(2.75, top));
+                case Arched: case Barred: return (w, 1.3, Shapes.Clamp(storey - 1.4, 2.4, 5.6));
+                case High: return (w, storey - 1.7, storey - 0.8);
+                case Shop: return (w, 0.4, Math.Min(2.6, top));
+                case Garage: return (w, 0, Math.Min(2.15, top));
+                case Glasshouse: return (w, 0.35, storey - 0.1);
+                case Curtain: return (w, 0.25, storey - 0.55);
+                case Deck: return (w, 1.05, storey - 0.5);
+                case Barn: return (w, 0, Math.Min(3.2, top));
+                case Front: return (w, 0.65, Math.Min(2.5, top));
+                case Slit: return (w, 1, Math.Min(2, top));
+            }
+            return (w, 0, Math.Min(3.7, top));
+        }
+
+        public static bool IsGlass(int s) => s != None && s != Garage && s != Deck && s != Barn && s != Truck;
 
         /// Every wall of an outline. `aside`: the front, if the main door isn't in it. `others`: null for courtyards.
         public Wall[] Layout(Vector2[] ring, double area, List<Door> doors, int aside, BuildingGrid others, int self, Styles[] own = null)
