@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Michigan
 {
     /// What the player walks on, and how loud that is (footing.gd). Every kind of ground and road has its own loudness; how fast somebody
-    /// goes decides the rest. Floors of rooms come with the rooms, and the sound of the steps with the other sounds.
+    /// goes decides the rest. The sound of the steps comes with the other sounds.
     public sealed class Footing
     {
         /// Metres at which a zombie hears somebody who goes so fast (m/s) over asphalt. Half of it through walls.
@@ -26,6 +26,16 @@ namespace Michigan
             "brush", "mud", "brush", "lawn", "marsh"
         };
         static readonly string[] drives = { "concrete", "concrete", "asphalt", "rock", "gravel", "dirt" };     // by DriveLook.Kind
+
+        static readonly HashSet<int> wooden = new HashSet<int> { Surfaces.Oak, Surfaces.WidePlank, Surfaces.PineFloor, Surfaces.Walnut, Surfaces.Laminate, Surfaces.Herringbone, Surfaces.Parquet, Surfaces.GymFloor, Surfaces.ChevronFloor, Surfaces.OakPale, Surfaces.FWood, Surfaces.FWoodDark },
+            soft = new HashSet<int> { Surfaces.Carpet, Surfaces.CarpetLoop, Surfaces.CarpetBerber, Surfaces.CarpetTiles, Surfaces.CarpetHotel, Surfaces.CarpetGeo, Surfaces.CarpetArcade, Surfaces.CarpetPersian, Surfaces.CarpetWorn, Surfaces.CarpetFleck, Surfaces.CarpetHall, Surfaces.CarpetWaves },
+            springy = new HashSet<int> { Surfaces.LinoTorn, Surfaces.LinoMosaic, Surfaces.VctBroken, Surfaces.PlankVinyl, Surfaces.Linoleum, Surfaces.Rubber, Surfaces.Vct },
+            poured = new HashSet<int> { Surfaces.ConcreteFloor, Surfaces.ConcreteCracked, Surfaces.Epoxy, Surfaces.ConcreteOld, Surfaces.ConcretePanel, Surfaces.Aggregate, Surfaces.Paint },
+            plates = new HashSet<int> { Surfaces.DiamondPlate, Surfaces.Galvanized, Surfaces.MetalDeck, Surfaces.FMetal };
+
+        /// What a floor with this surface is to walk on.
+        public static string OfFloor(int layer) => wooden.Contains(layer) ? "wood" : soft.Contains(layer) ? "carpet" : springy.Contains(layer) ? "rubber" : poured.Contains(layer) ? "concrete" : plates.Contains(layer) ? "metal"
+            : layer == Surfaces.OldPlanks ? "old_wood" : layer == Surfaces.BrickFloor ? "rock" : layer == Surfaces.DirtFloor ? "dirt" : "tile";
 
         /// What a road is made of.
         public static string OfRoad(Road r)
@@ -69,8 +79,9 @@ namespace Michigan
             if (world.WaterAt(w, out var wet) && wet.Level - feet.y > 0.06) return "water";
             if (Physics.Raycast(feet + Vector3.up * 0.4f, Vector3.down, out var hit, 1, ZombiePaths.Walls, QueryTriggerInteraction.Ignore))
             {
-                if (hit.collider.gameObject.layer == Kit.BoardsLayer || hit.collider.name == "Boardwalks solid") return "wood";
+                if (hit.collider.gameObject.layer == Kit.BoardsLayer || hit.collider.name is "Boardwalks solid" or "Furniture solid") return "wood";
             }
+            string room = world.Insides ? world.Insides.FloorUnder(feet) : null; if (room != null) return room;
             return feet.y > s.Height + 0.25 ? "concrete" : world.GroundKind(w, feet.y + 0.5);      // on a roof or steps
         }
 

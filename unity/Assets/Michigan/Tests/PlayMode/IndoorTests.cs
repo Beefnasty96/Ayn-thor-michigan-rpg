@@ -39,7 +39,7 @@ namespace Michigan.Tests
         public IEnumerator WhoLivedThereIsIn()
         {
             zombies.Empty = false; zombies.People.Most = 200; var tile = world.ToWorld(player.transform.position).Tile; Assert.IsTrue(world.HomesOf(tile, out var all, out _));
-            int stops = 0, sum = 0, upstairs = 0, full = 0; var tall = new SortedSet<string>(); var floors = new HashSet<int>();
+            int stops = 0, sum = 0, upstairs = 0, full = 0; var tall = new SortedSet<string>(); var under = new SortedSet<string>(); var floors = new HashSet<int>();
             for (int b = 0; b < all.Plans.Length && stops < 12; b += 61)
             {
                 int n = b; while (n < all.Plans.Length && (all.Plans[n]?.Main == null || all.Looks[n] == null || stops % 2 == 1 && all.Looks[n].Floors < 2)) n++;
@@ -55,7 +55,8 @@ namespace Michigan.Tests
                     inside++; var i = h.Home.Inside; double over = m.Feet.y - i.Look.Floor; int level = (int)System.Math.Round(over / i.Look.Storey); floors.Add(level); if (level > 0) upstairs++;
                     if (!IsIn(h.Home, m.Feet)) bad.Add($"stop {stops}: {m.Id} isn't in building {h.Home.Building}");
                     else if (System.Math.Abs(over - level * i.Look.Storey) > 0.08) bad.Add($"stop {stops}: {m.Id} stands {over - level * i.Look.Storey:0.00} m off floor {level} of building {h.Home.Building}");
-                    else if (!ZombiePaths.IsFree(m.Feet + Vector3.up * 0.05f)) bad.Add($"stop {stops}: {m.Id} stands in something on floor {level} of a {h.Home.Of.Plans[h.Home.Building].Kind} {h.Home.Building} at {world.ToWorld(m.Feet)}");
+                    else if (level < 1) { string on = world.Insides.FloorUnder(m.Feet); if (on == null) bad.Add($"stop {stops}: nothing under {m.Id}"); else under.Add(on); }
+                    if (!ZombiePaths.IsFree(m.Feet + Vector3.up * 0.05f)) bad.Add($"stop {stops}: {m.Id} stands in something on floor {level} of a {h.Home.Of.Plans[h.Home.Building].Kind} {h.Home.Building} at {world.ToWorld(m.Feet)}");
                 }
                 foreach (var h in zombies.Indoors.Houses)
                 {
@@ -67,7 +68,7 @@ namespace Michigan.Tests
                 foreach (var h in zombies.Indoors.Houses) { if (h.Room > 0 && world.PeopleOf(h.Home.Tile)?.In.TryGetValue(h.Home.Building, out var due) == true && h.Count < System.Math.Min(due.Count, h.Room + h.Count) * 0.7) bad.Add($"stop {stops}: {h.Count} of {due.Count} are in building {h.Home.Building}"); if (h.Room < 0) bad.Add($"stop {stops}: building {h.Home.Building} holds {h.Count} on {h.Size:0} m2"); if (h.Room == 0) full++; }
                 sum += inside;
             }
-            Debug.Log($"AUTOTEST indoors: {stops} places, {sum} in buildings there, {upstairs} of them upstairs, on {floors.Count} different floors, {full} buildings full; {bad.Count} FAILED\n" + string.Join("\n", bad) + "\nTALL " + string.Join("\nTALL ", tall) + "\n\n");
+            Debug.Log($"AUTOTEST indoors: {stops} places, {sum} in buildings there, {upstairs} of them upstairs, on {floors.Count} different floors, on {string.Join(", ", under)}, {full} buildings full; {bad.Count} FAILED\n" + string.Join("\n", bad) + "\nTALL " + string.Join("\nTALL ", tall) + "\n\n");
             Assert.IsEmpty(bad); Assert.Greater(sum, 40); Assert.Greater(upstairs, 0);
         }
 

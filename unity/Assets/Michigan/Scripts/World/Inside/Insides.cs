@@ -342,6 +342,8 @@ namespace Michigan
                 if (size == 0) continue;
                 var q = i.Frame.From(p); double z = storey < 0 ? i.Basement.Z : i.Look.Floor + storey * i.Look.Storey;
                 best = far; at = h.On.TransformPoint(TilePart.Turned(new Vector3(q.x, (float)z + 0.05f, q.y)));
+                // Beside what stands there.
+                for (int n = 0; n < 60 && !ZombiePaths.IsFree(at); n++) { var o = at + new Vector3(Mathf.Cos(n * 2.4f), 0, Mathf.Sin(n * 2.4f)) * (0.3f + n * 0.04f); if (ZombiePaths.IsFree(o)) at = o; }
             }
             return best < float.MaxValue;
         }
@@ -369,6 +371,23 @@ namespace Michigan
                     }
                 }
             l.Sort((a, b) => a.far.CompareTo(b.far)); return l;
+        }
+
+        /// What the floor here is to walk on (Footing), or null outside of rooms.
+        public string FloorUnder(Vector3 p)
+        {
+            var w = world.ToWorld(p);
+            foreach (var h in homes.Values)
+            {
+                if (!h.Ready) continue;
+                var at = InTile(h.Tile, w); if (Homes.Away(h.Bounds, at) > 0 || !Shapes.Inside(at, h.Of.Buildings[h.Building].Ring)) continue;
+                var i = h.Inside; double over = p.y - i.Look.Floor; int k = (int)Math.Floor((over + 0.5) / i.Look.Storey); var s = over < -0.6 ? i.Basement?.Solved : k < i.Floors && i.Storeys.Count > 0 ? i.Storeys[Math.Min(Math.Max(k, 0), i.Storeys.Count - 1)] : null;
+                if (s == null) return k >= i.Floors ? "concrete" : null;            // on the roof
+                double z = over < -0.6 ? i.Basement.Z : i.Look.Floor + Math.Max(k, 0) * i.Look.Storey;
+                if (Math.Abs(p.y - z) < 0.25 && s.Finishes.TryGetValue(s.Storey.Map.RoomAt(i.Frame.To(at)), out var f)) return Footing.OfFloor((int)(f.Floor.a * 255 + 0.5f));
+                return h.Of.Plans[h.Building].Kind == "house" ? "wood" : "tile";    // on the stairs
+            }
+            return null;
         }
 
         /// Is a place of the scene in the basement of a building that is there?
