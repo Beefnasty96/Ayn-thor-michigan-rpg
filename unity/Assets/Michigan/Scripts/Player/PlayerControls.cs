@@ -64,6 +64,9 @@ namespace Michigan
         public float Rise => up.ReadValue<float>() - down.ReadValue<float>();
         public bool FlyFaster => faster.IsPressed();
 
+        /// Whoever holds Y while a menu is open doesn't fly afterwards.
+        public void Forget() => yHeld = -1;
+
         /// Once a frame: should the player begin to fly, or stop? Holding Y does both, a tap only lands.
         public bool FlyPressed(bool flying, float dt)
         {

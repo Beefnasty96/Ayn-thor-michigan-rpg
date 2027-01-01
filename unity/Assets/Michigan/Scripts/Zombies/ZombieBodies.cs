@@ -93,6 +93,9 @@ namespace Michigan
 
         public void Shift(Vector3 by) { posing.Complete(); for (int k = 0; k < top; k++) { ref var b = ref At(k); b.At -= (float3)by; } }
 
+        /// Waits for the bones of the last picture, which read the bodies. (Nobody else does when there was no picture.)
+        public void Finish() => posing.Complete();
+
         /// The body itself. (Not to be kept.)
         public unsafe ref Body At(int id) => ref UnsafeUtility.ArrayElementAsRef<Body>(bodies.GetUnsafePtr(), id);
 

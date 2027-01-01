@@ -58,20 +58,8 @@ namespace Michigan
             }
         }
 
-        public readonly (List<Vector3> Solid, List<Vector3> Boards, List<Vector3> Open) Gates = (new List<Vector3>(), new List<Vector3>(), new List<Vector3>());
-
         /// Where nothing may stand before a door without steps.
         static Vector2[] Before(Door d) { Vector2 e = d.E * (float)(d.Wide * 0.5 + 0.1), to = d.C - d.In * 1.5f; return new[] { d.C - e, d.C + e, to + e, to - e }; }
-
-        /// Gates are shut and solid. (Nobody can open them yet.)
-        public void CloseGates()
-        {
-            foreach (var g in Yards.Out.Gates)
-            {
-                double low = g.Base.y + g.Rise * 0.5;
-                KitParts.Face(Kit.Open(g.Kind) ? Gates.Open : Kit.Boards(g.Kind) ? Gates.Boards : Gates.Solid, KitParts.V3(g.A, low), KitParts.V3(g.A, low + g.High), KitParts.V3(g.B, low + g.High), KitParts.V3(g.B, low));
-            }
-        }
 
         /// Trees make room for all of it.
         public void KeepFree(WoodsRoom room, Woods.Shares shares = null)

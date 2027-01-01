@@ -117,11 +117,17 @@ namespace Michigan
         /// For the set-up script.
         public void Set(WorldStreamer w, Material inside, Material holes, Material below, Material panes) { world = w; rooms = inside; outer = holes; cellar = below; glass = panes; }
 
+        Openings openings;
+        /// Their doors and windows.
+        public Openings Openings => openings ??= new Openings(this, world);
+
         /// A building with an inside, or one that is being built.
         public sealed class Home
         {
             public Vector2Int Tile; public int Building; public Homes Of; public Inside Inside; public GameObject Object; public bool Ready; public float Seen;
             internal Transform On; internal bool Gone; internal MeshRenderer Below; internal Material Dark; internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake;
+            /// Its doors in order, their solid leaves (null before the inside is there), and how far each has swung open.
+            public List<Door> Leaves; internal BoxCollider[] Solids; internal float[] Swing; internal Mesh LeafMesh; internal double Area;
             public Box Bounds => Of.Bounds[Building];
         }
 
@@ -143,7 +149,7 @@ namespace Michigan
         public double LongestStep { get; private set; }               // and of the main thread
         public void ResetLongest() { LongestBuild = 0; LongestStep = 0; }
 
-        void Awake() { Shader.SetGlobalVectorArray(openIds, ids); }
+        void Awake() { Shader.SetGlobalVectorArray(openIds, ids); _ = Openings; }
 
         void Update()
         {
@@ -153,6 +159,7 @@ namespace Michigan
                 lookIn -= Time.deltaTime;
                 if (lookIn <= 0) { lookIn = 0.3f; Look(); }
                 PutIn();
+                openings.Animate(Time.deltaTime);
                 Clear();
             }
         }
@@ -231,6 +238,8 @@ namespace Michigan
                 yield return false;
                 if (h.Gone || !h.Object) yield break;
             }
+            openings.Dress(h, h.Object, world.DoorMaterial);
+            yield return false; if (h.Gone || !h.Object) yield break;
             h.Object.SetActive(true); h.Inside = w.Inside; h.Ready = true; h.Seen = 0; changed = true; Built++; lookIn = 0;
         }
 
@@ -247,17 +256,26 @@ namespace Michigan
             bool still = true;
             foreach (var h in homes.Values) if (h.Ready && h.Seen < 1) { h.Seen = Mathf.Min(h.Seen + Time.deltaTime / Clearing, 1); still = false; }
             if (walls != world.WallParts) { walls = world.WallParts; changed = true; }
-            if (still && !changed) return;
-            int n = 0;
-            foreach (var h in homes.Values) if (h.Ready && n < Slots) ids[n++] = new Vector4(h.Of.Looks[h.Building].Id, h.Inside.Floors, h.Seen, 0);
+            if (still && !changed && !openings.Dirty) return;
+            int n = 0; slots.Clear();
+            foreach (var h in homes.Values) if (h.Ready && n < Slots) { ids[n++] = new Vector4(h.Of.Looks[h.Building].Id, h.Inside.Floors, h.Seen, 0); slots.Add((h.Tile, h.Building)); }
+            if (changed || openings.Dirty)
+            {
+                var here = world.ToWorld(world.Target.position); openings.AddBroken(all, (k, b) => world.HomesOf(k, out var h, out _) && !(homes.TryGetValue((k, b), out var near) && near.Ready) ? Homes.Away(h.Bounds[b], InTile(k, here)) : float.MaxValue); broken.Clear();
+                foreach (var (_, k, b) in all) if (n + broken.Count < Slots) broken.Add((k, b));
+            }
+            // (Without floors: nobody looks into these, but what is broken shows from far away.)
+            foreach (var (k, b) in broken) if (n < Slots && world.HomesOf(k, out var h, out _)) { ids[n++] = new Vector4(h.Looks[b].Id, 0.25f, 0, 0); slots.Add((k, b)); }
             for (; n < Slots; n++) ids[n] = new Vector4(-1, 0, 0, 0);
             Shader.SetGlobalVectorArray(openIds, ids);
-            if (changed) { changed = false; world.LookInto(homes.Values); }
+            if (changed || openings.Dirty) { changed = false; openings.Paint(slots); world.LookInto(slots); }
         }
+
+        readonly List<(Vector2Int, int)> slots = new List<(Vector2Int, int)>(), broken = new List<(Vector2Int, int)>();
 
         void Leave(Home h)
         {
-            h.Gone = true; h.Ready = false;
+            h.Gone = true; h.Ready = false; openings.Undress(h);
             if (h != comingHome) Free(h);
             else if (h.Object) { Destroy(h.Object); if (h.Bake.IsCompleted) Free(h); }
         }
@@ -267,7 +285,7 @@ namespace Michigan
             h.Bake.Complete();
             if (h.Object) Destroy(h.Object);
             foreach (var m in h.Meshes) Destroy(m);
-            h.Meshes.Clear();
+            h.Meshes.Clear(); if (h.LeafMesh) Destroy(h.LeafMesh);
             if (h.Dark) Destroy(h.Dark);
         }
 
@@ -321,7 +339,7 @@ namespace Michigan
 
         void OnDestroy()
         {
-            worker?.Dispose(); comingWork?.Dispose(); comingHome?.Bake.Complete();
+            openings?.Dispose(); worker?.Dispose(); comingWork?.Dispose(); comingHome?.Bake.Complete();
             while (finished.TryDequeue(out var f)) f.work.Dispose();
             foreach (var h in homes.Values) Free(h);
         }

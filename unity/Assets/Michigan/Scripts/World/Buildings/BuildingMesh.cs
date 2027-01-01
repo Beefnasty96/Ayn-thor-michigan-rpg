@@ -322,14 +322,14 @@ namespace Michigan
             return (Up(d.A + d.In * 0.05f, d.Floor) + e * 0.5f + Vector3.up * 1.075f, 1, 1);
         }
 
-        /// The shut leaves, in 4 x 4 pieces of the tile, and how far the farthest of each is from its middle. Only their outer side: nobody
-        /// gets behind them yet. uv: metres from the middle of a leaf of the usual size; uv2: its real size; alpha: its style, see Door.shader.
+        /// The shut leaves, in 4 x 4 pieces of the tile, and how far the farthest of each is from its middle. Only their outer side: a building
+        /// with an inside has real ones in their place (Openings), and these are not drawn then. uv: metres from the middle of a leaf of the usual size; uv2: its real size; alpha: its style, see Door.shader.
         public List<(MeshParts parts, float reach)> Leaves()
         {
             var parts = new MeshParts[MeshParts.Per * MeshParts.Per]; var box = new Bounds[parts.Length]; var o = new List<(MeshParts, float)>();
-            foreach (var plan in Plans)
+            for (int b = 0; b < Plans.Length; b++)
             {
-                if (plan == null) continue;
+                var plan = Plans[b]; if (plan == null) continue;
                 foreach (var d in plan.Leaves())
                 {
                     var (at, wide, high) = Leaf(d); int k = MeshParts.PieceOf(d.C.x, d.C.y);
@@ -337,6 +337,7 @@ namespace Michigan
                     Vector3 inward = new Vector3(d.In.x, 0, d.In.y), x = new Vector3(d.E.x, 0, d.E.y) * (leaf.x * 0.5f * wide), y = Vector3.up * (leaf.y * 0.5f * high), m = at - inward * (leaf.z * 0.5f);
                     float u = leaf.x * 0.5f, v = leaf.y * 0.5f; var look = plan.LookOf(d);
                     parts[k].Quad(m - x - y, m + x - y, m + x + y, m - x + y, -inward, look, new Vector2(-u, -v), new Vector2(u, -v), new Vector2(u, v), new Vector2(-u, v), new Vector2(wide * leaf.x, high * leaf.y));
+                    for (int q = 0; q < 4; q++) parts[k].More.Add(new Vector4(1, 0, Looks[b] != null ? Looks[b].Id : -9, 0));
                 }
             }
             for (int k = 0; k < parts.Length; k++) if (parts[k] != null) o.Add((parts[k], box[k].extents.magnitude));

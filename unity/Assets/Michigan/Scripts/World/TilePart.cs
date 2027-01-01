@@ -54,7 +54,7 @@ namespace Michigan
             var o = new TilePart { Name = name, Seen = seen, As = look, Shadow = shadow };
             Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity; bool grass = look == Look.Grass, signs = look == Look.Sign || look == Look.Name || look == Look.Field || look == Look.Plank; int n = p.Count, m = p.Triangles.Count;
             if (grass) o.grass = new NativeArray<TileBuilder.Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            else if (look == Look.Building) o.wall = new NativeArray<Wall>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            else if (look == Look.Building || look == Look.Door) o.wall = new NativeArray<Wall>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else if (signs) o.board = new NativeArray<Board>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             else o.road = new NativeArray<Vertex>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             for (int k = 0; k < n; k++)
@@ -62,7 +62,7 @@ namespace Michigan
                 var at = Turned(p.Places[k]); var up = p.Normals[k];
                 low = Vector3.Min(low, at); high = Vector3.Max(high, at);
                 if (grass) o.grass[k] = new TileBuilder.Vertex { Position = at, Normal = new Vector3(up.x, up.y, -up.z), UV = p.UV[k] };
-                else if (look == Look.Building)
+                else if (look == Look.Building || look == Look.Door)
                     o.wall[k] = new Wall { Position = at, Normal = new Color32(Signed(up.x), Signed(up.y), Signed(-up.z), 0), Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k], More = p.More.Count > 0 ? p.More[k] : default };
                 else if (signs) o.board[k] = new Board { Position = at, Normal = new Color32(Signed(up.x), Signed(up.y), Signed(-up.z), 0), Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k] };
                 else o.road[k] = new Vertex { Position = at, Color = p.Colors[k], UV = p.UV[k], UV2 = p.UV2[k] };
@@ -97,9 +97,9 @@ namespace Michigan
 
         public Mesh Make()
         {
-            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass || As == Look.Wire; int corners = isGrass ? grass.Length : As == Look.Building ? wall.Length : board.IsCreated ? board.Length : road.Length;
+            var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass || As == Look.Wire; int corners = isGrass ? grass.Length : wall.IsCreated ? wall.Length : board.IsCreated ? board.Length : road.Length;
             if (isGrass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
-            else if (As == Look.Building) { o.SetVertexBufferParams(corners, walls); o.SetVertexBufferData(wall, 0, 0, corners, 0, Trust); }
+            else if (wall.IsCreated) { o.SetVertexBufferParams(corners, walls); o.SetVertexBufferData(wall, 0, 0, corners, 0, Trust); }
             else if (board.IsCreated) { o.SetVertexBufferParams(corners, boards); o.SetVertexBufferData(board, 0, 0, corners, 0, Trust); }
             else { o.SetVertexBufferParams(road.Length, layout); o.SetVertexBufferData(road, 0, 0, road.Length, 0, Trust); }
             int m = small.IsCreated ? small.Length : large.Length;

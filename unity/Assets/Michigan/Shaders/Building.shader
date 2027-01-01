@@ -40,7 +40,7 @@ Shader "Michigan/Building"
                 float3 world : TEXCOORD1;
                 nointerpolation float3 normal : TEXCOORD2;
                 nointerpolation float4 tint : TEXCOORD3;       // a: which of 977 looks this building has
-                nointerpolation int3 kind : TEXCOORD4;         // windows (more.y), material, material of the foundation
+                nointerpolation int4 kind : TEXCOORD4;         // windows (more.y), material, material of the foundation, slot in _OpenIds
                 nointerpolation float3 house : TEXCOORD5;      // storey, top, siding below the ground floor
                 nointerpolation float3 surface : TEXCOORD6;
                 nointerpolation float3 under : TEXCOORD7;
@@ -53,15 +53,15 @@ Shader "Michigan/Building"
                 o.world = TransformObjectToWorld(v.at);
                 o.clip = TransformWorldToHClip(o.world);
                 o.normal = v.normal;
-                o.uv = v.uv; o.uv2 = float3(v.uv2, 0.0);
+                o.uv = v.uv; o.uv2 = float3(v.uv2, 0.0); int slot = -1;
             #ifdef _OPEN
-                int slot = SlotOf(v.more.z);
+                slot = SlotOf(v.more.z);
                 if (slot >= 0) o.uv2.z = _OpenIds[slot].y;
             #endif
                 float own = v.more.z - 977.0 * floor(v.more.z / 977.0), r = Hash3(own, 6.0, 1.0);
                 int layer = LayerOf(v.color.a), under = r < 0.45 ? S_CMU : (r < 0.80 ? S_CONCRETE_OLD : S_FIELDSTONE);
                 o.tint = float4(v.color.rgb, own);
-                o.kind = int3((int)(v.more.y + 0.5), layer, under);
+                o.kind = int4((int)(v.more.y + 0.5), layer, under, slot);
                 float steps = floor(v.more.w / 1024.0);
                 o.house = float3(max(v.more.x, 0.5), steps * 0.05, (v.more.w - steps * 1024.0) * 0.05);
                 o.surface = SURFACE[layer]; o.under = SURFACE[under];
@@ -138,9 +138,14 @@ Shader "Michigan/Building"
                         }
                         if (w.d < 0.0)
                         {
+                        #ifdef _OPEN
+                            int part = PartAt(w, WindowState(w, i.kind.w));
+                        #else
+                            int part = PartAt(w, WIN_SHUT);
+                        #endif
                             if (w.style == W_DECK) c = float3(0.10, 0.10, 0.11) * (0.6 + 0.6 * step(0.7, w.p.y));
                             else if (!IsGlass(w.style)) c = BigDoor(w, own);
-                            else if (w.d > -FrameWidth(w.style) || w.bar > 0.5)
+                            else if (part == PART_FRAME)
                                 c = (w.style == W_CURTAIN || w.style == W_SHOP || w.style == W_FRONT || w.style == W_OFFICE) ? float3(0.20, 0.21, 0.23) : (r < 0.80 ? float3(0.88, 0.88, 0.86) : float3(0.22, 0.19, 0.17));
                             else
                             {
@@ -148,7 +153,7 @@ Shader "Michigan/Building"
                             #ifdef _OPEN
                                 if (!cloth && (float)w.level < i.uv2.z - 0.5) discard;
                             #endif
-                                glow = ClosedGlass(w, max(dot(toEye, n), 0.05), own, cloth);
+                                glow = ClosedGlass(w, max(dot(toEye, n), 0.05), own, cloth, part == PART_HOLE);
                                 c = 0; rough = 0.12; spec = 0;                    // the sky is in it already
                             }
                         }
@@ -184,11 +189,11 @@ Shader "Michigan/Building"
             #include "Look.hlsl"
             #include "Facade.hlsl"
             struct Vertex { float3 at : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float2 uv2 : TEXCOORD1; float4 more : TEXCOORD2; };
-            struct Pixel { float4 clip : SV_POSITION; float2 uv : TEXCOORD0; nointerpolation float4 house : TEXCOORD1; nointerpolation float2 uv2 : TEXCOORD2; nointerpolation int packed : TEXCOORD3; };
+            struct Pixel { float4 clip : SV_POSITION; float2 uv : TEXCOORD0; nointerpolation float4 house : TEXCOORD1; nointerpolation float2 uv2 : TEXCOORD2; nointerpolation int2 packed : TEXCOORD3; };
             Pixel Vert(Vertex v)
             {
                 Pixel o; int slot = SlotOf(v.more.z);
-                o.clip = Clip(v.at, v.normal); o.uv = v.uv; o.uv2 = v.uv2; o.packed = (int)(v.more.y + 0.5);
+                o.clip = Clip(v.at, v.normal); o.uv = v.uv; o.uv2 = v.uv2; o.packed = int2((int)(v.more.y + 0.5), slot);
                 o.house = float4(max(v.more.x, 0.5), floor(v.more.w / 1024.0) * 0.05, v.more.z - 977.0 * floor(v.more.z / 977.0), slot < 0 ? 0.0 : _OpenIds[slot].y);
                 return o;
             }
@@ -196,8 +201,8 @@ Shader "Michigan/Building"
             {
                 if (i.house.w > 0.5)
                 {
-                    Win w = FindWindow(i.uv, i.uv2, i.house.x, i.packed, i.house.y);
-                    if (IsGlass(w.style) && w.d < 0.0 && (float)w.level < i.house.w - 0.5 && PartAt(w, WIN_SHUT) != PART_FRAME && Curtain(w, i.house.z) < 0.5) discard;
+                    Win w = FindWindow(i.uv, i.uv2, i.house.x, i.packed.x, i.house.y);
+                    if (IsGlass(w.style) && w.d < 0.0 && (float)w.level < i.house.w - 0.5 && PartAt(w, WindowState(w, i.packed.y)) != PART_FRAME && Curtain(w, i.house.z) < 0.5) discard;
                 }
                 return 0;
             }

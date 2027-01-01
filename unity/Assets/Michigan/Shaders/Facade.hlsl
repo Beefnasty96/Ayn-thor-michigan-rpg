@@ -102,11 +102,47 @@ int SlotOf(float id)
     return -1;
 }
 
-// (Windows that open and break come with the doors.)
-int WindowState(Win w, int slot) { return WIN_SHUT; }
+// What was done to the windows of the buildings in _OpenIds (Openings.cs): a row for each storey, a column for each window.
+Texture2D<float4> _WindowStates;
+static const int LEVELS = 80;
 
-// What there is at a place inside the opening (w.d < 0), after what was done to the window.
-int PartAt(Win w, int state) { return w.d > -FrameWidth(w.style) || w.bar > 0.5 ? PART_FRAME : PART_GLASS; }
+int WindowState(Win w, int slot)
+{
+    if (slot < 0 || w.number > 1023 || w.level >= LEVELS) return WIN_SHUT;
+    return (int)(_WindowStates.Load(int3(w.number, slot * LEVELS + w.level, 0)).r * 255.0 + 0.5);
+}
+
+// Glass left in the frame of a broken window: teeth of all sizes, more of it in the corners.
+bool IsShard(Win w)
+{
+    float frame = FrameWidth(w.style), side = w.size.x * 0.5 - frame - abs(w.p.x), low = w.p.y - w.size.y - frame, high = w.size.z - frame - w.p.y;
+    float seed = (float)w.number + (float)w.level * 17.0, ends = min(low, high), t = min(side, ends);
+    bool upright = side < ends;
+    if (t > 0.34) return false;
+    float edge = upright ? (w.p.x > 0.0 ? 1.0 : 2.0) : (low < high ? 3.0 : 4.0), s = (upright ? w.p.y : w.p.x) / 0.13 + 50.0, cell = floor(s), r = Hash3(cell, edge, seed), tip = 0.15 + 0.7 * frac(r * 13.0), x = frac(s);
+    float tooth = (r < 0.22 ? 0.02 : 0.05 + 0.24 * r * r) * (x < tip ? x / tip : (1.0 - x) / (1.0 - tip));
+    if (t < tooth) return true;
+    return side + ends < 0.10 + 0.22 * Hash3(edge > 2.5 ? edge : (low < high ? 3.0 : 4.0), w.p.x > 0.0 ? 1.0 : 2.0, seed);
+}
+
+// What there is at a place inside the opening (w.d < 0), after what was done to the window. Window.PartAt is the same in C#.
+int PartAt(Win w, int state)
+{
+    if (w.d > -FrameWidth(w.style)) return PART_FRAME;
+    if (state == WIN_SHUT) return w.bar > 0.5 ? PART_FRAME : PART_GLASS;
+    if (state == WIN_OPEN)
+    {
+        // One half slid behind the other, or the lower half pushed up behind the upper one.
+        if (w.style == W_APARTMENT) return w.p.x > 0.07 ? PART_HOLE : (w.p.x > -0.03 || w.p.x < -w.size.x * 0.5 + 0.12 ? PART_FRAME : PART_GLASS);
+        float mid = (w.size.y + w.size.z) * 0.5;
+        if (w.p.y < mid - 0.09) return PART_HOLE;
+        return w.p.y < mid + 0.025 || w.bar > 0.5 ? PART_FRAME : PART_GLASS;
+    }
+    // Broken. Thin bars go with the glass, posts stay.
+    bool posts = w.style == W_OFFICE || w.style == W_SCHOOL || w.style == W_APARTMENT || w.style == W_HIGH || w.style == W_GLASSHOUSE;
+    if (posts && w.bar > 0.5) return PART_FRAME;
+    return state == WIN_BROKEN && IsShard(w) ? PART_GLASS : PART_HOLE;
+}
 
 // Blinds or curtains in some windows: 1 where cloth covers the glass.
 float Curtain(Win w, float own)
@@ -122,9 +158,10 @@ float Curtain(Win w, float own)
 float3 Cloth(Win w, float own) { return lerp(float3(0.82, 0.80, 0.74), float3(0.62, 0.66, 0.70), Hash3((float)w.level, own, 3.0)) * 0.92; }
 
 // The light (linear) from a window that you can't look into: plain blue glass, darker or lighter from window to window, with a
-// slanting gleam. facing: 1 when looked at straight on.
-float3 ClosedGlass(Win w, float facing, float own, bool cloth)
+// slanting gleam. facing: 1 when looked at straight on. Without glass (hole): cloth, or a dark room.
+float3 ClosedGlass(Win w, float facing, float own, bool cloth, bool hole = false)
 {
+    if (hole) return FromSRGB(cloth ? Cloth(w, own) * 0.72 : float3(0.16, 0.18, 0.20)) * 0.95;
     float pane = Hash3((float)w.bay + 7.0, (float)w.level, own);
     float3 glass = lerp(float3(0.23, 0.33, 0.42), float3(0.34, 0.46, 0.56), pane);
     if (w.style == W_ARCHED)

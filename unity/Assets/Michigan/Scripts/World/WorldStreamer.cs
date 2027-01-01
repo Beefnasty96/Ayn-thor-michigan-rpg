@@ -52,7 +52,7 @@ namespace Michigan
         {
             public TileData Data; public bool Full; public RideSurface Ride; public People People; public BuildingGrid Houses; public Homes Homes;
             public GameObject Object; public Mesh Mesh, Solid, Bridges; public readonly List<Mesh> Walls = new List<Mesh>(); public Material Material; public Texture2D Layers;
-            public readonly List<Part> Parts = new List<Part>(); public Trees.Grove Grove; public Kits.Stock Stock; public bool Gone;
+            public readonly List<Part> Parts = new List<Part>(); public Trees.Grove Grove; public Kits.Stock Stock; public List<(Fences.Gate gate, int part)> Gates; public bool Gone;
         }
 
         /// Roads, curbs and so on, each seen up to so many metres from its middle.
@@ -128,7 +128,28 @@ namespace Michigan
             return tiles.TryGetValue(k, out var t) && t.Ride != null && t.Ride.WaterAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y, out wet);
         }
 
-        public Transform Target => target; public Insides Insides => insides;
+        public Transform Target => target; public Insides Insides => insides; public Material DoorMaterial => door;
+
+        /// A gate in a fence. Number: of its tile; Part: where it is in the tile's Kits.
+        public struct YardGate { public Vector2Int Tile; public int Number, Part; public Fences.Gate Gate; public Transform On; }
+
+        GateLeaves gates;
+        /// The gates of the yards near the player.
+        public GateLeaves Gates => gates ? gates : gates = GateLeaves.Add(this);
+
+        /// Adds the gates within so many metres of a place in the scene.
+        public void GatesNear(Vector3 p, float reach, List<YardGate> to)
+        {
+            foreach (var e in tiles)
+            {
+                var t = e.Value; if (t.Gates == null || t.Gone) continue;
+                var at = p - t.Object.transform.position; if (at.x < -reach || at.z < -reach || at.x > 1000 + reach || at.z > 1000 + reach) continue;
+                for (int k = 0; k < t.Gates.Count; k++) { var g = t.Gates[k].gate; float x = (g.A.x + g.B.x) * 0.5f - at.x, z = (g.A.y + g.B.y) * 0.5f - (TileData.Size - at.z); if (x * x + z * z < reach * reach) to.Add(new YardGate { Tile = e.Key, Number = k, Part = t.Gates[k].part, Gate = g, On = t.Object.transform }); }
+            }
+        }
+
+        /// Draws a gate somewhere else.
+        public void MoveGate(in YardGate g, in KitPart to) { if (kits && g.Part >= 0 && tiles.TryGetValue(g.Tile, out var t) && !t.Gone) kits.Change(t.Stock, g.Part, to); }
 
         /// What the insides of a tile's buildings are made from, and the object they belong to. False where it is not loaded in full detail.
         public bool HomesOf(Vector2Int k, out Homes homes, out Transform on)
@@ -140,15 +161,15 @@ namespace Michigan
 
         public int WallParts { get; private set; }         // goes up when walls of buildings were put in: see LookInto
 
-        /// Only the walls around buildings one can look into get the shader with real holes.
-        public void LookInto(IEnumerable<Insides.Home> open)
+        /// Only the walls around buildings one can look into, or with broken windows, get the shader with real holes.
+        public void LookInto(List<(Vector2Int tile, int building)> open)
         {
             foreach (var e in tiles)
                 foreach (var p in e.Value.Parts)
                 {
                     if (!p.Walls) continue;
                     bool see = false; Vector3 lo = p.Bounds.min, up = p.Bounds.max;
-                    if (e.Value.Full) foreach (var h in open) if (h.Ready && h.Tile == e.Key) { var b = h.Bounds.Grow(3); see |= b.At.x < up.x && b.End.x > lo.x && TileData.Size - b.End.y < up.z && TileData.Size - b.At.y > lo.z; }
+                    if (e.Value.Full) foreach (var h in open) if (h.tile == e.Key && e.Value.Homes != null) { var b = e.Value.Homes.Bounds[h.building].Grow(3); see |= b.At.x < up.x && b.End.x > lo.x && TileData.Size - b.End.y < up.z && TileData.Size - b.At.y > lo.z; }
                     var m = see ? buildingOpen : building; if (p.Renderer.sharedMaterial != m) p.Renderer.sharedMaterial = m;
                 }
         }
@@ -556,7 +577,7 @@ namespace Michigan
                     var solid = new GameObject(w.Walls[k].Name + " solid") { layer = w.Walls[k].Layer };
                     solid.transform.SetParent(t.Object.transform, false);
                     solid.AddComponent<MeshCollider>().sharedMesh = t.Walls[k];
-                    if (w.Walls[k].Name is "Fences" or "Boards" or "Open fences" or "Gates") solid.AddComponent<FenceSolid>();
+                    if (w.Walls[k].Name is "Fences" or "Boards" or "Open fences") solid.AddComponent<FenceSolid>();
                     Note("walls made solid", since);
                     yield return false;
                 }
@@ -564,7 +585,7 @@ namespace Michigan
             if (w.Kits != null && kits && !t.Gone)
             {
                 long since = Clock();
-                t.Stock = kits.Add(t.Object.transform, w.Kits);
+                t.Stock = kits.Add(t.Object.transform, w.Kits); t.Gates = w.Gates;
                 Note("fences and small things", since);
                 yield return false;
             }

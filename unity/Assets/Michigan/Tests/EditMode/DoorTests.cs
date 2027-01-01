@@ -13,7 +13,6 @@ namespace Michigan.Tests
     {
         const float Radius = FirstPersonPlayer.Radius - 0.02f, Away = 50;
         const int Mask = 1 | 1 << Kit.BoardsLayer | 1 << Kit.SeeThroughLayer;
-        const int Ajar = 2;
 
         public static List<Vector2Int> Keys(MapCatalog catalog)
         {
@@ -67,6 +66,25 @@ namespace Michigan.Tests
             return false;
         }
 
+        /// No number plate hangs over a window or a door, or is cut off by the eaves.
+        [Test]
+        public void NumberPlatesHangClear()
+        {
+            var files = MapFiles.Open(); using var catalog = StreetBuilt.Catalog(files); var data = WorldData.Open(files); var keys = Keys(catalog); int all = 0, kept = 0, before = 0, bad = 0;
+            Parallel.ForEach(keys, key =>
+            {
+                var t = TileData.Decode(catalog.ReadTile(key), key, data.Beds); var map = catalog.ReadMap(key); int a = 0, o = 0, b = 0, c = 0;
+                BridgeEnds.Prepare(t, map, catalog.Around(key), () => catalog.HousesAround(key)); Doorways.Mend(t, map);
+                var grid = new BuildingGrid(map.Buildings); var m = BuildingMesh.Make(t, map, grid, data.Homes, true, new Doorways(t, map, grid, catalog.HousesAround(key))); var list = data.Streets.Addresses(key);
+                int Of(HouseNumbers.Plate p) { int best = -1; double least = 1e9; for (int k = 0; k < map.Buildings.Count; k++) { var r = map.Buildings[k].Ring; if (m.Looks[k] == null || !Box.Of(r).Grow(0.5).Has(p.At)) continue; for (int q = 0; q < r.Length; q++) { double d = Shapes.Distance(Shapes.Nearest(p.At, r[q], r[(q + 1) % r.Length]), p.At); if (d < least) { least = d; best = k; } } } return best; }
+                int Count(List<HouseNumbers.Plate> l) => l.Count(p => { int k = Of(p); return HouseNumbers.Spoils(p, map.Buildings[k], m.Plans[k], m.Looks[k]); });
+                var old = HouseNumbers.Plan(map, list, grid, m.Plans, m.Looks, m.Roads); var now = HouseNumbers.Plan(map, list, grid, m.Plans, m.Looks, m.Roads, true); a = old.Count; b = Count(old); o = now.Count; c = Count(now);
+                lock (keys) { all += a; kept += o; before += b; bad += c; }
+            });
+            Debug.Log($"AUTOTEST plates: {all} in {keys.Count} tiles, {before} of them over a window or a door or cut off in the old game, now {bad}; {all - kept} have no plain place on their wall and are left out\n\n");
+            Assert.AreEqual(0, bad); Assert.Less(all - kept, all * 0.01);
+        }
+
         [Test]
         public void EveryBuildingHasADoorThatCanBeReached()
         {
@@ -84,8 +102,8 @@ namespace Michigan.Tests
                     var ways = new Doorways(w.Data, new TileMap(), w.Houses, catalog.HousesAround(some[k]), data.Streets?.Fences(some[k]));
                     var root = new GameObject("Tile"); var meshes = new List<Mesh>();
                     void Solid(Mesh m, int layer) { meshes.Add(m); var o = new GameObject("Solid") { layer = layer }; o.transform.SetParent(root.transform, false); o.AddComponent<MeshCollider>().sharedMesh = m; }
-                    // (Gates open.)
-                    foreach (var s in w.Walls) Solid(s.Make(s.Name), s.Name == "Gates" ? Ajar : s.Layer);
+                    // (Without the gates, which one can open.)
+                    foreach (var s in w.Walls) Solid(s.Make(s.Name), s.Layer);
                     var ground = new Mesh { name = "Ground", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; ground.SetVertices(w.Solid); ground.SetIndices(w.Triangles, 0, w.SolidTriangles, MeshTopology.Triangles, 0); Solid(ground, 0);
                     if (w.Solid2 != null && w.Solid2.Count > 0) Solid(TilePart.SolidOf(w.Solid2, "Bridges"), 0);
                     Physics.SyncTransforms();

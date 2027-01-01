@@ -306,6 +306,31 @@ namespace Michigan
             }
         }
 
+        /// Is there a window or a door in this part of a wall (metres along it and above the ground floor)?
+        public bool Glazed(int q, BuildingPlan plan, double x0, double x1, double z0, double z1)
+        {
+            var w = Walls[q]; var gaps = plan?.Doors().FindAll(d => d.Wall == q); const double casing = 0.08;
+            if (gaps != null) foreach (var d in gaps) if (x1 > d.S - casing && x0 < d.S + d.Wide + casing && z0 < d.High + casing) return true;
+            if (w.Bays == 0) return false;
+            bool runs = w.Run || w.Ground == Shop;
+            for (int level = Math.Max((int)Math.Floor(z0 / Storey), 0), last = Math.Min((int)Math.Floor(z1 / Storey), Floors - 1); level <= last; level++)
+            {
+                int style = level == 0 ? w.Ground : w.Upper;
+                if (level < w.From || style == None) continue;
+                var size = WindowSize(style, w.Width, Storey); double half = size.x * 0.5 + (style == Shutters ? 0.5 : 0.08);
+                if (z1 < level * Storey + size.y - 0.08 || z0 > level * Storey + size.z + 0.08) continue;
+                for (int bay = 0; bay < w.Bays; bay++)
+                {
+                    double at = Margin + (bay + 0.5) * w.Width;
+                    if (x1 < at - half || x0 > at + half) continue;
+                    // (A door takes the place of its bay's window.)
+                    if (level == 0 && !runs && gaps != null && gaps.Exists(d => at + w.Width * 0.5 > d.S + 0.002 && at - w.Width * 0.5 < d.S + d.Wide - 0.002)) continue;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // ------------------------------------------------------------ for the mesh
 
         /// Cuts a wall round its doors. A door takes the place of its bay's street-level window; glass that runs goes right up to it.

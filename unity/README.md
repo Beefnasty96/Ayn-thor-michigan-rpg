@@ -45,7 +45,13 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 
 * `Sites` levels and paves the ground under stores, malls, schools, stadiums and so on before anything is drawn on it.
 * `Buildings/`: `BuildingPlan` rolls what a building is and where its doors are, `Facade` its windows, `BuildingFinish` its
-  walls and roof, `BuildingMesh` draws it. Near tiles have it in pieces of 250 m, far ones as one mesh. All windows are shut.
+  walls and roof, `BuildingMesh` draws it. Near tiles have it in pieces of 250 m, far ones as one mesh.
+* `Inside/`: `Insides` keeps the rooms of up to 12 buildings within 40 m of the player. A worker rolls the rooms (`FloorPlanner`), joins their
+  walls (`WallJoints`) and builds floors, stairs, flats and basements (`InsideBuilder`, `StairMesh`, `ApartmentRooms`, `Cellar`). The walls
+  outside get real holes where there is glass (`_OPEN` in `Building.shader`), `Pits` the ground where there is a basement.
+* `Openings` knows which doors and windows are open, locked or broken and how somebody gets through them, `Window` and `Leaf` where they are,
+  `EntryMenu` is what the player does with them. What was done to windows is a picture that the shaders read (`_WindowStates`). Shut leaves
+  are baked into the tile; those of a building with an inside are drawn by `Openings` in their place. `GateLeaves` are the gates of yards, and the way over a fence.
 * Walls and roofs are solid in near tiles. The Godot game cuts large faces up and lets the physics engine take its time
   (fence_kit.gd); here every piece of 250 m is baked by a worker of its own.
 
@@ -53,7 +59,7 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
   that turn to the camera, all of a tile in one buffer; nearer ones are real meshes with a solid trunk. Trunks are seen from both
   sides here (in Godot only the far side of the inside is drawn). They do not yet make room for tree houses, camps and bunkers.
 * `Yards/`: `Outside.Plan` puts up the decks, steps, fences, gates, gutters and power lines. Each kind of part is one
-  mesh, drawn many times by `Kits` (`Kit` has the numbers of the kinds, `KitShapes` makes the meshes). All closed gates are solid.
+  mesh, drawn many times by `Kits` (`Kit` has the numbers of the kinds, `KitShapes` makes the meshes). Gates near the player are solid.
   The meshes of plants and of things in yards are not made here: `Golden~/models.gd` writes Godot's into `Models/yard.bytes`.
 * `Cover/`: `GroundCover` draws the grass, flowers, ferns, reeds, crops, stones and logs near the player, `Cover` rolls them on a
   worker with Godot's dice, `FieldTops` are the fields seen from afar. `Golden~/wild.gd` writes their meshes into `Models/wild.bytes`.
@@ -62,8 +68,8 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 * The pictures in `Textures/Sheets` come from Godot's WebP files, which Unity can't read: `Golden~/sheets.gd` converts them and
   `PictureSheet` imports them. `Builds` checks before a build that they are there; Unity leaves out what failed to import silently.
 
-What a tile does not have yet, compared to Godot: cars, insides, doors and gates that open, and holes in the ground
-(stadiums, cellars).
+What a tile does not have yet, compared to Godot: cars, furniture, anything to find, hatches (roofs, sewers,
+bunkers), and the holes of stadiums.
 
 ### Different on purpose
 
@@ -83,6 +89,20 @@ Traverse City, and over 20 more of Lansing and St. Johns if `MICHIGAN_MAPS` name
   is cut out of the lower one. In the Godot game both are seen in turns.
 * **Trails go through below bridges.** `Underpasses` digs the ground below every road and railroad bridge that a path of the map leads under, 2.5 m
   high, with a slope of at most 1 in 10 before and behind it, and keeps the pillars of the bridge out of the way.
+
+And these are better than in the Godot game:
+
+* **Every building has a door one gets to on foot** (`Doorways`, `YardGates`; `DoorTests` walks to all 25,650 of 56 tiles and finds 0 without one; in the
+  Godot game it was 2,893). Walls lower than a door are raised (`Doorways.Mend`), buildings round a court get a roof over it, a door that is blocked goes to
+  the best other place of its building, steps turn aside, a closed yard gets a gate, and bins, coolers and the like stay out of narrow ways.
+* **House numbers hang clear** (`HouseNumbers`, `clear`): never over a window or a door, never cut off by the eaves. `DoorTests` counts them.
+* **Inside walls are one joined shape** (`WallJoints`): of 142,184 places where walls meet, 476 had a gap in the Godot game, here none. Rooms that it left
+  open along the outline have a wall.
+* **Stairs** are wider, have rails and a landing one can turn on, and the floor above is open over them (`StairMesh`). `WalksUpAndDownStairs` walks them.
+* The rooms of shops upstairs don't depend on the furniture downstairs, which throws the same dice in the Godot game.
+
+Places Chris wrote down that can't be checked before their buildings are ported: the Lansing airport (42.77502, -84.58994), the jail kitchen
+(44.76158, -85.61819), the stairs at 44.76153, -85.61822.
 
 ### Not yet ported
 
@@ -148,8 +168,10 @@ Different on purpose: **who chases the player goes 80% as fast as they walk** (`
 each). In the Godot game it is 0.7 to 1.1 m/s, which is what they still do when they only look for what made a noise. Two moves are new for
 that, `ChaseA` and `ChaseB` (`CHASES` in `zombies.gd`).
 
-Not here yet: doors and windows are walls for them, as nothing opens (`IZombieDoors` is where they come in, and THUMP waits for it); those inside of
-buildings are counted but not shown; nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.
+**Doors.** `Openings` is their `IZombieDoors` too: a shut door or window of a building with an inside is part of their ways, at a price. They bang on it
+(60 blows for a door, 4 for a window, all of them together), then it stays open for good.
+
+Not here yet: those inside of buildings are counted but not shown; nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.
 
 Measured on the AYN Thor with `-autotest zombies -zombies 400 -soak 600` (`-at -84.55211,42.72928` is Lansing). Always 60 fps:
 

@@ -72,7 +72,7 @@ namespace Michigan
         }
 
         /// roads: BuildingPlan.RoadGrid of the map without the new driveways.
-        public static List<Plate> Plan(TileMap map, List<Address> addresses, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, HashSet<Vector2Int> roads)
+        public static List<Plate> Plan(TileMap map, List<Address> addresses, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, HashSet<Vector2Int> roads, bool clear = false)
         {
             var by = new Dictionary<int, List<Address>>(); var order = new List<int>(); var o = new List<Plate>();
             foreach (var a in addresses)
@@ -83,7 +83,11 @@ namespace Michigan
                 if (!by.TryGetValue(bi, out var l)) { by[bi] = l = new List<Address>(1); order.Add(bi); }
                 l.Add(a);
             }
-            foreach (int bi in order) Place(o, by[bi], bi, map.Buildings[bi].Ring, plans[bi], looks[bi], grid, roads);
+            foreach (int bi in order)
+            {
+                int first = o.Count; Place(o, by[bi], bi, map.Buildings[bi].Ring, plans[bi], looks[bi], grid, roads);
+                if (clear) for (int k = o.Count - 1; k >= first; k--) { var p = o[k]; if (Clear(ref p, map.Buildings[bi], plans[bi], looks[bi])) o[k] = p; else o.RemoveAt(k); }
+            }
             return o;
         }
 
@@ -92,6 +96,46 @@ namespace Michigan
             var o = new SignPieces();
             foreach (var p in plates) Draw(o.At(p.At), p);
             return o;
+        }
+
+        static double Most(Building b, Facade look) => look.Top - (b.Pitched ? 0.38 : 0.06);      // the eaves hang down before the top of the walls
+
+        /// Is a plate over a window, a door or the edge of its wall, or do the eaves cut it off? s: its middle along the wall.
+        static bool Spoils(Building b, BuildingPlan plan, Facade look, int q, double s, double z, double wide, double high)
+        {
+            double x0 = s - wide * 0.5, x1 = s + wide * 0.5, z0 = z - high * 0.5, z1 = z + high * 0.5;
+            return x0 < 0.03 || x1 > look.Walls[q].Length - 0.03 || z1 > Most(b, look) || look.Glazed(q, plan, x0 - 0.05, x1 + 0.05, z0 - 0.05, z1 + 0.05);
+        }
+
+        /// The wall a plate is on, and how far along.
+        static int WallOf(Plate p, Vector2[] ring, out double s)
+        {
+            int best = 0; double least = double.PositiveInfinity;
+            for (int q = 0; q < ring.Length; q++) { Vector2 a = ring[q], b = ring[(q + 1) % ring.Length]; double d = Shapes.Distance(Shapes.Nearest(p.At, a, b), p.At) + Math.Abs(Shapes.Dot(p.In, Shapes.Unit(b - a))); if (d < least) { least = d; best = q; } }
+            s = Shapes.Dot(p.At - ring[best], Shapes.Unit(ring[(best + 1) % ring.Length] - ring[best])); return best;
+        }
+
+        public static bool Spoils(Plate p, Building b, BuildingPlan plan, Facade look) { var size = p.Shop ? shop : house; int q = WallOf(p, b.Ring, out double s); return Spoils(b, plan, look, q, s, p.Z - look.Floor, Width(p.Text, size), size.High); }
+
+        /// Different from the Godot game on purpose: a plate never hangs over a window and is never cut off by the eaves. Moves it to the nearest
+        /// plain place on its wall; false if there is none.
+        static bool Clear(ref Plate p, Building b, BuildingPlan plan, Facade look)
+        {
+            if (!Spoils(p, b, plan, look)) return true;
+            int q = WallOf(p, b.Ring, out double s0); double z0 = p.Z - look.Floor, least = double.PositiveInfinity, s1 = 0, z1 = 0; bool big = p.Shop;
+            var e = Shapes.Unit(b.Ring[(q + 1) % b.Ring.Length] - b.Ring[q]);
+            foreach (bool large in p.Shop ? new[] { true, false } : new[] { false })
+            {
+                var size = large ? shop : house; double wide = Width(p.Text, size), far = Math.Min(look.Walls[q].Length, 12);
+                for (double z = 1.4; z < Math.Min(Most(b, look), 5.5); z += 0.06)
+                    for (double d = -far; d <= far; d += 0.1)
+                    {
+                        double cost = Math.Abs(d) + Math.Abs(z - (z > 2.2 ? z0 : Eye)) * 1.5 + (large == p.Shop ? 0 : 1);
+                        if (cost < least && !Spoils(b, plan, look, q, s0 + d, z, wide, size.High)) { least = cost; s1 = s0 + d; z1 = z; big = large; }
+                    }
+            }
+            if (double.IsPositiveInfinity(least)) return false;
+            p.At = b.Ring[q] + e * (float)s1; p.Z = look.Floor + z1; p.Shop = big; return true;
         }
 
         /// Where the plates of a building go.

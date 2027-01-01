@@ -25,6 +25,10 @@ namespace Michigan
         CharacterController body;
         float up, yaw, pitch, stoop, lift, liftTo, liftIn; bool jumping;
 
+        /// A menu is open, or the hands do something: stands still and doesn't look round.
+        public bool Frozen { get => frozen; set { frozen = value; if (value) controls.Forget(); } }
+        bool frozen;
+
         /// For checks that walk by themselves: used in place of the left stick, unless it is zero.
         public Vector2 AutoMove; public bool AutoSprint;
 
@@ -40,15 +44,16 @@ namespace Michigan
         /// For the set-up script, which builds the scene.
         public void Set(Transform e, WorldStreamer w) { eyes = e; world = w; }
 
-        void Awake() { body = GetComponent<CharacterController>(); controls = new PlayerControls(); yaw = transform.eulerAngles.y * Mathf.Deg2Rad; }
+        void Awake() { gameObject.layer = 2; body = GetComponent<CharacterController>(); controls = new PlayerControls(); yaw = transform.eulerAngles.y * Mathf.Deg2Rad; }
+        void Start() { if (world) world.OriginShifted += ShiftClimb; }
         void OnEnable() => controls.Enable();
         void OnDisable() => controls.Disable();
-        void OnDestroy() => controls.Dispose();
+        void OnDestroy() { controls.Dispose(); if (world) world.OriginShifted -= ShiftClimb; }
 
         /// Puts the player somewhere else, feet first.
         public void Place(Vector3 at)
         {
-            transform.position = at;
+            EndClimb(); transform.position = at;
             up = 0; jumping = false;
             Physics.SyncTransforms();
         }
@@ -62,6 +67,8 @@ namespace Michigan
             using (Cost.Measure())
             {
                 float dt = Time.deltaTime;
+                if (climb != null) { ClimbOn(dt); return; }
+                if (frozen) { Sprinting = false; return; }
                 Look(dt);
                 if (controls.FlyPressed(Flying, dt)) SetFlying(!Flying);
                 Vector2 stick = AutoMove != Vector2.zero ? AutoMove : controls.Move;
@@ -80,6 +87,37 @@ namespace Michigan
             transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0);
             eyes.localRotation = Quaternion.Euler(pitch * Mathf.Rad2Deg, 0, 0);
         }
+
+        // ------------------------------------------------------------ through windows and over fences
+
+        static readonly float[] climbTimes = { 0, 0.45f, 0.85f, 1.3f };      // when the head is at each place of the path
+        ClimbWay climb; readonly Vector3[] path = new Vector3[4]; float climbed, fromYaw, fromPitch;
+
+        public bool Climbing => climb != null;
+
+        /// Up to a hole, over its lower edge and down on the other side.
+        public void Climb(ClimbWay way)
+        {
+            // From high up, let go below the sill and fall the rest.
+            var feet = way.Feet; feet.y = Mathf.Max(feet.y, way.Low - 1.4f); var eye = Vector3.up * EyeHeight;
+            climb = way; climbed = 0; fromYaw = yaw; fromPitch = pitch; path[0] = transform.position + eye; path[1] = way.Hole - way.Way * 0.30f; path[2] = way.Hole + way.Way * 0.25f; path[3] = feet + eye + Vector3.up * 0.02f;
+            body.enabled = false; Sneaking = Sprinting = false; up = 0; jumping = false;
+        }
+
+        void ClimbOn(float dt)
+        {
+            climbed += dt; int leg = 0;
+            while (leg < 2 && climbed > climbTimes[leg + 1]) leg++;
+            float f = Mathf.Clamp01((climbed - climbTimes[leg]) / (climbTimes[leg + 1] - climbTimes[leg])), turn = Mathf.SmoothStep(0, 1, climbed / 0.4f);
+            transform.position = Vector3.Lerp(path[leg], path[leg + 1], leg == 1 ? f : leg == 0 ? f * (2 - f) : f * f * (3 - 2 * f)) - Vector3.up * EyeHeight;
+            if (turn < 1) { yaw = Mathf.LerpAngle(fromYaw * Mathf.Rad2Deg, Mathf.Atan2(climb.Way.x, climb.Way.z) * Mathf.Rad2Deg, turn) * Mathf.Deg2Rad; pitch = Mathf.Lerp(fromPitch, 0.12f, turn); }
+            transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0); eyes.localRotation = Quaternion.Euler(pitch * Mathf.Rad2Deg, 0, Mathf.Sin(Mathf.Clamp01(climbed / 1.3f) * Mathf.PI) * 0.10f * Mathf.Rad2Deg); eyes.localPosition = new Vector3(0, EyeHeight, 0);
+            if (climbed >= climbTimes[3]) EndClimb();
+        }
+
+        void EndClimb() { if (climb == null) return; climb = null; Physics.SyncTransforms(); body.enabled = true; }
+
+        void ShiftClimb(Vector3 by) { for (int k = 0; k < 4; k++) path[k] -= by; }
 
         /// Through everything, so that one can cross the map freely.
         void Fly(Vector2 stick, float dt)
@@ -108,7 +146,12 @@ namespace Michigan
                 if (controls.JumpPressed)
                 {
                     if (Sneaking) Sneaking = false;        // up first
-                    else { up = Jump; jumping = true; }
+                    else
+                    {
+                        var over = GateLeaves.Over(transform.position, transform.forward);
+                        if (over != null) { Climb(over); return; }
+                        up = Jump; jumping = true;
+                    }
                 }
                 // Down slopes the feet stay on the ground.
                 if (!jumping) push = Mathf.Min(speed * stick.magnitude * Mathf.Tan(SteepestWalk * Mathf.Deg2Rad) + 1, 0.6f / dt);

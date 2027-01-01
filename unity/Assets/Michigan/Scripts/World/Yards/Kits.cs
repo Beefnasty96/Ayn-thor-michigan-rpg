@@ -52,6 +52,10 @@ namespace Michigan
             return s;
         }
 
+        /// Puts one of its things somewhere else (or the like).
+        public void Change(Stock s, int part, in KitPart to) { if (s?.Buffer == null) return; one[0] = KitWork.Of(to); s.Buffer.SetData(one, 0, part, 1); }
+        readonly KitWork.Instance[] one = new KitWork.Instance[1];
+
         public void Remove(Stock s) { if (s != null && stocks.Remove(s)) s.Buffer?.Dispose(); }
 
         Material For(KitModels.Look look, int kind)

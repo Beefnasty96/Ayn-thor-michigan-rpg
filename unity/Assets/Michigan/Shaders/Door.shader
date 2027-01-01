@@ -23,17 +23,18 @@ Shader "Michigan/Door"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Look.hlsl"
             #include "SurfaceTex.hlsl"
+            #include "Facade.hlsl"
 
             static const int PANELS = 0;       // six panels
             static const int HALF_GLASS = 1;   // window above, two panels below
-            static const int GLASS = 2;        // shop door in a metal frame
+            static const int GLASS_DOOR = 2;        // shop door in a metal frame
             static const int FLUSH = 3;        // plain steel with a small window
             static const int FAN = 4;          // small lights at the top, long panels
             static const int PLANKS = 5;
             static const int ROLL = 6;         // doors for cars: slats ...
             static const int SECTIONS = 7;     // ... or panels, one row of them glass
 
-            struct Vertex { float3 at : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; float2 uv2 : TEXCOORD1; };
+            struct Vertex { float3 at : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; float2 uv2 : TEXCOORD1; float4 more : TEXCOORD2; };      // more: 1 if it is baked into the tile, 0, building
             struct Pixel
             {
                 float4 clip : SV_POSITION;
@@ -49,6 +50,8 @@ Shader "Michigan/Door"
                 Pixel o;
                 o.world = TransformObjectToWorld(v.at);
                 o.clip = TransformWorldToHClip(o.world);
+                // The leaves of buildings with an inside are drawn there.
+                if (v.more.x > 0.5) { int slot = SlotOf(v.more.z); if (slot >= 0 && _OpenIds[slot].y > 0.5) o.clip = float4(2, 2, 2, 1); }
                 o.uv = v.uv; o.paint = v.color.rgb;
                 int k = (int)(v.color.a * 16.0 + 0.5);
                 o.kind = int2(k & 7, k >> 3);
@@ -76,7 +79,7 @@ Shader "Michigan/Door"
                     pane = Rect(p, float2(-0.34, 0.0), float2(0.34, 0.86));
                     panel = Rect(q, float2(0.06, -0.86), float2(0.36, -0.16));
                 }
-                else if (style == GLASS) pane = Rect(p, float2(-0.40, -0.78), float2(0.40, 0.94));
+                else if (style == GLASS_DOOR) pane = Rect(p, float2(-0.40, -0.78), float2(0.40, 0.94));
                 else if (style == FLUSH) pane = Rect(p, float2(0.12, 0.25), float2(0.28, 0.75));
                 else if (style == FAN)
                 {
@@ -119,9 +122,9 @@ Shader "Michigan/Door"
                     glow = lerp(float3(0.03, 0.035, 0.04), FromSRGB(sky), 0.12 + 0.7 * side * side * side * side);
                     c = 0; rough = 0.12;
                 }
-                else if (pane < 0.025) c = style == GLASS ? c * 0.7 : lerp(c, 0.85, 0.35);
+                else if (pane < 0.025) c = style == GLASS_DOOR ? c * 0.7 : lerp(c, 0.85, 0.35);
                 // Handle.
-                float knob = style == GLASS ? Rect(p, float2(0.33, -0.30), float2(0.37, 0.22)) : length(p - float2(0.40, -0.06)) - 0.032;
+                float knob = style == GLASS_DOOR ? Rect(p, float2(0.33, -0.30), float2(0.37, 0.22)) : length(p - float2(0.40, -0.06)) - 0.032;
                 if (knob < 0.0 && !bay) { c = float3(0.72, 0.66, 0.50); glow = 0; rough = 0.3; }
                 c = pow(saturate(c), 2.2) * 0.85;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));

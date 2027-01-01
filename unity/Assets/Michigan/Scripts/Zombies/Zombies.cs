@@ -30,8 +30,17 @@ namespace Michigan
         public void Open()
         {
             Bodies = GetComponent<ZombieBodies>(); Bodies.Open(); handL = Bodies.Models.Bone("hand_l"); handR = Bodies.Models.Bone("hand_r"); dice = new Dice(DateTime.Now.Ticks);
-            Mob = new ZombieCrowd(this, null, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf }; People = new Residents(this, world, player.transform, player.Eyes);
+            doors = world.Insides ? world.Insides.Openings : null; Mob = new ZombieCrowd(this, doors, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf }; People = new Residents(this, world, player.transform, player.Eyes);
             world.OriginShifted += Shift; player.Press = Mob.Press;
+            if (doors != null) { doors.Near = WhoStands; doors.Heard = (what, at, far) => Mob.Hear(at, far); }
+        }
+
+        Openings doors; int turns;
+
+        IEnumerable<Vector3> WhoStands(Vector3 at, float near)
+        {
+            if (Vector3.Distance(player.transform.position, at) < near + 1) yield return player.transform.position;
+            foreach (var m in Mob.Near(at, near)) yield return m.Feet;
         }
 
         void Shift(Vector3 by) { Bodies.Shift(by); Mob.Shift(by); }
@@ -111,15 +120,16 @@ namespace Michigan
         void Update()
         {
             if (Mob == null) return;
-            float dt = Time.deltaTime; bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true;      // as in Godot: a zombie in a wall must notice it
+            Bodies.Finish(); float dt = Time.deltaTime; bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true;      // as in Godot: a zombie in a wall must notice it
             using (bringing.Measure())
             {
                 if (!Empty) People.Tick(dt);
-                if (Pressed()) More(200);
+                if (Pressed() && !player.Frozen) More(200);
                 BringMore(); tidy -= dt; if (tidy <= 0) { tidy = 1; Tidy(); }
             }
             using (cost.Measure())
             {
+                if (doors != null && turns != doors.Turns + world.Gates.Turns) { turns = doors.Turns + world.Gates.Turns; Mob.Paths.Forget(); }       // somebody opened or closed something
                 var feet = player.transform.position; double landed = Footing.Tread(player, world, dt); if (landed > 0) Mob.Hear(feet, landed / 75);
                 Mob.Tick(dt, new ZombieCrowd.Prey { There = !player.Flying, Sneaks = player.Sneaking, Feet = feet, Eyes = player.Eyes.position, Goes = player.Velocity, Heard = Footing.Heard });
                 foreach (var m in Mob.Minds)

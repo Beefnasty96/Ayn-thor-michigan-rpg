@@ -19,6 +19,7 @@ namespace Michigan
     ///   -autotest crowd    what the bodies of 200, 400 and 800 zombies around the player cost; -seconds N for each part
     ///   -autotest zombies  what zombies with a mind cost: standing, hunted, in the middle of them, and sprinting 500 m. -zombies 200,400 for how many, -soak N for N more seconds among the last ones
     ///   -autotest inside   what it costs to stand in the nearest house, apartment building and store: -kinds house,store for others, -zombies N around
+    ///   -autotest doors    opens a door, climbs in by a window, and then has zombies break in: -zombies N for how many
     ///   -east              with -autotest walk: the flight goes to the east
     ///   -slow              writes map steps of more than 3 ms into the log, and why they took so long
     ///   -pool              builds tiles on the thread pool instead of on threads of their own, to compare
@@ -35,6 +36,7 @@ namespace Michigan
         [SerializeField] Zombies zombies;
 
         public bool Ready { get; private set; }
+        public EntryMenu Menu { get; private set; }
 
         /// For the set-up script, which builds the scene.
         public void Set(FirstPersonPlayer p, PerformanceReadout r, WorldStreamer w, Zombies z) { player = p; readout = r; world = w; zombies = z; }
@@ -63,7 +65,7 @@ namespace Michigan
             world.LoadNow(at, 1);
             float ground = world.HeightAt(at);
             player.Place(world.ToScene(at, (float.IsNaN(ground) ? 200 : ground) + 0.5f));
-            zombies.Open();
+            zombies.Open(); _ = world.Gates; Menu = EntryMenu.Add(player, world, zombies);
             string living = Arguments.Get("-zombies"); zombies.Empty = living == null && alone;
             if (int.TryParse(living?.Split(',')[0], out int many)) zombies.People.Most = many;
             StartCoroutine(world.WarmUp(player.Eyes.transform));
@@ -82,6 +84,7 @@ namespace Michigan
             else if (Arguments.Get("-autotest") == "crowd") StartCoroutine(TestCrowd());
             else if (Arguments.Get("-autotest") == "zombies") StartCoroutine(TestZombies());
             else if (Arguments.Get("-autotest") == "inside") StartCoroutine(TestInside());
+            else if (Arguments.Get("-autotest") == "doors") StartCoroutine(TestDoors());
             else if (!Application.isMobilePlatform && !Application.isBatchMode && !Application.isEditor) Cursor.lockState = CursorLockMode.Locked;
         }
 
@@ -192,6 +195,46 @@ namespace Michigan
                     while (Time.realtimeSinceStartup < since + seconds) { if (turns) player.SetLook((Time.realtimeSinceStartup - since) / seconds * 360, 0); yield return null; }
                     Debug.Log(FormattableString.Invariant($"READOUT in the {kind}, {zombies.Mob.Minds.Count} zombies, {(turns ? "turning round" : "standing")}: {readout.Summary()}| {readout.LastText.Replace("\n", " | ")}"));
                 }
+            }
+            Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: " + (bad == 0 ? "all ok" : bad + " FAILED")); Application.Quit(bad == 0 ? 0 : 1);
+        }
+
+        /// Opens, breaks and closes what the nearest house has, with a picture of each; then a crowd breaks in.
+        IEnumerator TestDoors()
+        {
+            readout.Show(PerformanceReadout.Size.Off); int bad = 0; string shot = Arguments.Get("-shot"); var rooms = world.Insides; var doors = rooms.Openings; int.TryParse(Arguments.Get("-zombies"), out int many); var start = world.ToWorld(player.transform.position);
+            void Check(bool ok, string what) { if (!ok) bad++; Debug.Log("AUTOTEST doors " + (ok ? "ok: " : "FAILED: ") + what); }
+            IEnumerator Picture(string name) { yield return new WaitForSecondsRealtime(0.4f); if (shot != null) ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{name}.png")); yield return null; yield return null; }
+            void LookAt(Vector3 p) { var d = p - player.Eyes.position; player.SetLook(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg); }
+            yield return new WaitForSecondsRealtime(3f);
+            string kind = Arguments.Get("-kinds") ?? "house"; if (!rooms.Nearest(kind, start, out var front)) { Debug.Log("AUTOTEST walk: no " + kind); Application.Quit(1); yield break; }
+            player.Place(world.ToScene(front, world.HeightAt(front) + 0.1f)); float since = Time.realtimeSinceStartup; Insides.Home h = null;
+            while (Time.realtimeSinceStartup < since + 20 && (h == null || rooms.Pending > 0)) { yield return null; h = null; float best = 40; foreach (var o in rooms.All) if (o.Ready && o.Inside.Floors > 0 && o.Of.Plans[o.Building].Kind == kind && o.Leaves.Count > 0) { float far = Vector3.Distance(doors.Middle(o, 0), player.transform.position); if (far < best) { best = far; h = o; } } }
+            Check(h != null, "the inside is there"); if (h == null) { Application.Quit(1); yield break; }
+            var leaf = h.Leaves[0]; var into = new Vector3(leaf.In.x, 0, -leaf.In.y); var mid = doors.Middle(h, 0); var before = mid - into * 2.1f; before.y = mid.y - 0.95f;
+            player.Place(before); yield return new WaitForSecondsRealtime(0.5f); LookAt(mid); yield return Picture("shut");
+            Check(Menu.Target != null && Menu.Target.Door == 0, "means the door"); if (Menu.Target != null) Menu.Open(Menu.Target); yield return Picture("menu"); Menu.Close();
+            doors.SetLocked(h, 0, false); readout.StartOver(); doors.TryDoor(h, 0, false); yield return Picture("open"); Debug.Log("READOUT door opens: " + readout.Summary());
+            Check(doors.IsOpen(h, 0), "the door is open"); doors.SetDoor(h, 0, false);
+            var w = doors.EntryWindow(h, 0, out var from, out var way); Check(w != null, "there is a window to get in by");
+            if (w != null)
+            {
+                var back = from - way.Way * 1.2f; player.Place(back + Vector3.up * 0.1f); yield return new WaitForSecondsRealtime(0.6f); LookAt(way.Hole); yield return Picture("glass");
+                if (w.Window.Opens) { doors.SetState(w, Pane.Open); yield return Picture("window-open"); }
+                doors.SetState(w, Pane.Shut); yield return null; doors.Smash(w, way.Hole); yield return Picture("broken"); player.Place(back + Vector3.up * 0.1f - way.Way * 12); yield return new WaitForSecondsRealtime(0.5f); LookAt(way.Hole); yield return Picture("broken-far");
+                player.Place(from + Vector3.up * 0.1f); yield return new WaitForSecondsRealtime(0.5f); doors.SetState(w, Pane.Cleared); readout.StartOver(); player.Climb(way); yield return new WaitForSecondsRealtime(0.85f); if (shot != null) ScreenCapture.CaptureScreenshot(shot.Replace(".png", "-climb.png"));
+                yield return new WaitForSecondsRealtime(1f); Check(!player.Climbing && player.OnGround, "climbed in"); LookAt(way.Hole); yield return Picture("inside"); Debug.Log("READOUT climbing in: " + readout.Summary());
+            }
+            if (many > 0)
+            {
+                // Everybody around hears somebody in there.
+                player.Place(mid + into * 2.5f - Vector3.up * 0.95f); zombies.Empty = false; zombies.People.Most = many; yield return new WaitForSecondsRealtime(3f); zombies.More(many - zombies.Mob.Minds.Count); yield return new WaitForSecondsRealtime(2f); LookAt(mid);
+                for (int k = 0; k < 3; k++)
+                {
+                    readout.StartOver(); for (int s = 0; s < 4; s++) { zombies.Mob.Hear(player.transform.position, 1); yield return new WaitForSecondsRealtime(5f); }
+                    Debug.Log($"READOUT inside, {zombies.Mob.Minds.Count} zombies come, {(k + 1) * 20} s, they broke {string.Join(", ", zombies.Mob.Broke)}: {readout.Summary()}| {readout.LastText.Replace("\n", " | ")}"); yield return Picture("storm" + k);
+                }
+                Check(zombies.Mob.Broke.Count > 0, "they broke in");
             }
             Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: " + (bad == 0 ? "all ok" : bad + " FAILED")); Application.Quit(bad == 0 ? 0 : 1);
         }

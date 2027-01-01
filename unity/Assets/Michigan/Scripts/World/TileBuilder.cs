@@ -26,6 +26,7 @@ namespace Michigan
         public readonly List<TilePart> Parts = new List<TilePart>();   // roads, curbs, bridges
         public List<Vector3> Solid2;              // triangles of bridges to stand on and run into
         public List<SolidPart> Walls;             // buildings to run into and stand on
+        public List<(Fences.Gate gate, int part)> Gates;      // gates of yards, and where each is in Kits
         public KitWork Kits;                      // fences, decks, gutters, power poles, things in yards
         public Woods Woods;                       // trees and shrubs, only in full detail
         public double Milliseconds, RideMilliseconds, BuildingMilliseconds, OutsideMilliseconds, TreeMilliseconds;   // how long a worker took for all of it, for Ride, for buildings, for Kits and for trees
@@ -180,15 +181,14 @@ namespace Michigan
         static void Yards(TileWork w, Outside o, float[] reach, WoodsRoom room, Woods.Shares trees, ref StreetSigns.Data signs)
         {
             signs = o.Signs;
-            o.CloseGates(); o.KeepFree(room, trees);
+            o.KeepFree(room, trees);
             foreach (var p in o.Paint) w.Add(p, "Parking lots", ParkingLots.View);
             w.Add(o.Drawn.Drives, "Driveways", 0, TilePart.Look.Drive);
             foreach (var p in o.Drawn.Ways) w.Add(p, "Yards", FrontYards.View, TilePart.Look.Drive);
             foreach (var p in o.Drawn.Paths) w.Add(p, "Yards", FrontYards.View);
-            w.Kits = KitWork.Of(o.Parts.List, reach);
+            w.Kits = KitWork.Of(o.Parts.List, reach); w.Gates = w.Kits?.Gates(o.Yards.Out.Gates);
             foreach (var l in o.Lines.All.Values) { var p = TilePart.Of(l, PowerLines.View); if (p != null) w.Parts.Add(p); }
             w.Walls ??= new List<SolidPart>();
-            SolidPart.Add(w.Walls, o.Gates.Solid, "Gates", 0); SolidPart.Add(w.Walls, o.Gates.Boards, "Gates", Kit.BoardsLayer); SolidPart.Add(w.Walls, o.Gates.Open, "Gates", Kit.SeeThroughLayer);
             SolidPart.Add(w.Walls, o.Parts.Solid, "Fences", 0); SolidPart.Add(w.Walls, o.Parts.Boards, "Boards", Kit.BoardsLayer); SolidPart.Add(w.Walls, o.Parts.Open, "Open fences", Kit.SeeThroughLayer);
         }
 
@@ -199,7 +199,7 @@ namespace Michigan
             foreach (var m in s.Plates.Meshes) w.Add(m, "Street names", StreetSigns.PlateView, TilePart.Look.Sign);
             if (s.Solid.Count > 0) { w.Walls ??= new List<SolidPart>(); SolidPart.Add(w.Walls, s.Solid, "Sign poles", 0); }
             if (roads == null) return;
-            foreach (var m in HouseNumbers.Draw(HouseNumbers.Plan(map, data.Streets.Addresses(w.Key), grid, plans, looks, roads)).Meshes) w.Add(m, "House numbers", HouseNumbers.View, TilePart.Look.Sign);
+            foreach (var m in HouseNumbers.Draw(HouseNumbers.Plan(map, data.Streets.Addresses(w.Key), grid, plans, looks, roads, true)).Meshes) w.Add(m, "House numbers", HouseNumbers.View, TilePart.Look.Sign);
             if (data.Letters != null) foreach (var m in ShopNames.Draw(ShopNames.Plan(plans), data.Letters)) w.Add(m, "Shop names", ShopNames.PieceView, TilePart.Look.Name);
         }
 
