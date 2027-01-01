@@ -29,6 +29,9 @@ namespace Michigan
         public Vector2 AutoMove; public bool AutoSprint;
 
         public bool OnGround => body.isGrounded;
+        public Vector3 Velocity => Flying ? Vector3.zero : body.velocity;
+        /// What is left of the way one wants to go, with those who stand there: from where, which way.
+        public System.Func<Vector3, Vector3, Vector3> Press;
         public bool Sprinting { get; private set; }
         public bool Sneaking { get; private set; }
         public bool Flying { get; private set; }
@@ -97,6 +100,7 @@ namespace Michigan
             float speed = Sprinting ? SprintSpeed : Sneaking ? SneakSpeed : WalkSpeed;
             Vector3 flat = transform.rotation * new Vector3(stick.x, 0, stick.y) * speed;
 
+            if (Press != null) flat = Press(transform.position, flat);
             float push = 0;
             if (body.isGrounded)
             {

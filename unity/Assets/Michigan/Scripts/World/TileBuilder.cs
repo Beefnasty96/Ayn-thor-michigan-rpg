@@ -21,6 +21,7 @@ namespace Michigan
         public bool Steep;                        // some slope is steeper than the sun and can throw a shadow
         public NativeArray<Color32> Layers;       // the picture for the terrain shader, with its smaller versions
         public RideSurface Ride;                  // what one stands and drives on, only in full detail
+        public People People; public BuildingGrid Houses;     // who lives there, only in full detail
         public readonly List<TilePart> Parts = new List<TilePart>();   // roads, curbs, bridges
         public List<Vector3> Solid2;              // triangles of bridges to stand on and run into
         public List<SolidPart> Walls;             // buildings to run into and stand on
@@ -53,11 +54,11 @@ namespace Michigan
     /// What is read once and used for all tiles. Any part may be left out.
     public sealed class WorldData
     {
-        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees; public Letters Letters; public float[] Reach;   // Reach: of the small things, see Kits
+        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees; public Letters Letters; public PeopleData People; public float[] Reach;   // Reach: of the small things, see Kits
 
         public static WorldData Open(MapFiles f) => new WorldData
         {
-            Beds = new LakeBeds(f), Farms = new FarmData(f), Streets = new StreetData(f), Homes = new ApartmentData(f), Sites = new Sites(f), Trees = new Woods.Shares(new TreeModels(f))
+            Beds = new LakeBeds(f), Farms = new FarmData(f), Streets = new StreetData(f), Homes = new ApartmentData(f), Sites = new Sites(f), Trees = new Woods.Shares(new TreeModels(f)), People = new PeopleData(f)
         };
     }
 
@@ -124,6 +125,8 @@ namespace Michigan
                 var lanes = full && !w.Data.OpenWater ? Outside.Lanes.Plan(w.Data, map, grid, plans, data.Streets, data.Sites) : null;
                 var edges = full ? Roads(w, map, around, data.Streets, grid, lanes) : null;
                 w.RideMilliseconds = drawn + clock.Elapsed.TotalMilliseconds - before;
+                if (full) w.Houses = grid;
+                if (full && data.People != null && !w.Data.OpenWater) w.People = data.People.Plan(key, map, grid, plans, w.Ride);
                 before = clock.Elapsed.TotalMilliseconds;
                 StreetSigns.Data signs = null;
                 if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes, true), data.Reach, room, data.Trees, ref signs);

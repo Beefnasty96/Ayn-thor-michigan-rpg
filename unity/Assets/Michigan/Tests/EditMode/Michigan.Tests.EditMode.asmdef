@@ -1,6 +1,6 @@
 {
     "name": "Michigan.Tests.EditMode",
-    "references": ["Michigan", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["Michigan", "Unity.Mathematics", "Unity.Collections", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll"],

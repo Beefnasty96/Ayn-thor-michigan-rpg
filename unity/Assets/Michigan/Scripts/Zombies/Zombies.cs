@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace Michigan
+{
+    /// The zombies there are: who lives here (Residents), what they think and where they go (ZombieCrowd), how loud the player is (Footing),
+    /// and their bodies (ZombieBodies).
+    [RequireComponent(typeof(ZombieBodies))]
+    public sealed class Zombies : MonoBehaviour, IZombieGround
+    {
+        public const float ChaseSpeed = 0.8f * FirstPersonPlayer.WalkSpeed;     // Chris's wish: somebody who walks gets away only slowly
+        const double LeftBehind = 400; const int Tries = 40;
+
+        [SerializeField] WorldStreamer world; [SerializeField] FirstPersonPlayer player;
+        public ZombieBodies Bodies { get; private set; }
+        public ZombieCrowd Mob { get; private set; }
+        public Residents People { get; private set; }
+        public Footing Footing { get; } = new Footing();
+        /// Nobody lives here: for checks that put their own ones there.
+        public bool Empty;
+
+        static readonly Section cost = Sections.Get("Zombies"), bringing = Sections.Get("Who is near");
+        readonly List<ZombieMind> extra = new List<ZombieMind>(); int asked, stuck; Dice dice; int handL, handR;
+
+        /// For the set-up script, which builds the scene.
+        public void Set(WorldStreamer w, FirstPersonPlayer p) { world = w; player = p; }
+
+        public void Open()
+        {
+            Bodies = GetComponent<ZombieBodies>(); Bodies.Open(); handL = Bodies.Models.Bone("hand_l"); handR = Bodies.Models.Bone("hand_r"); dice = new Dice(DateTime.Now.Ticks);
+            Mob = new ZombieCrowd(this, null, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf }; People = new Residents(this, world, player.transform, player.Eyes);
+            world.OriginShifted += Shift; player.Press = Mob.Press;
+        }
+
+        void Shift(Vector3 by) { Bodies.Shift(by); Mob.Shift(by); }
+        void OnDestroy() { if (world && Bodies) world.OriginShifted -= Shift; }
+
+        // ------------------------------------------------------------ the ground
+
+        public bool Surface(Vector3 at, double from, out double height) { bool yes = world.SurfaceAt(world.ToWorld(at), from, out var s); height = s.Height; return yes; }
+        public bool Water(Vector3 at, out double level) { bool yes = world.WaterAt(world.ToWorld(at), out var w); level = w.Level; return yes; }
+        public double Daylight(Vector3 at) => 1;               // (until there is a night)
+
+        /// Is this a place outside where somebody can stand? At what height?
+        public bool Outdoors(WorldPoint w, out Vector3 at)
+        {
+            at = default;
+            if (world.InBuilding(w) || world.WaterAt(w, out _) || !world.SurfaceAt(w, double.PositiveInfinity, out var s) || s.Normal.y < 0.8f) return false;
+            at = world.ToScene(w, s.Height); return true;
+        }
+
+        /// Nobody and nothing there, and not right beside the player.
+        public bool Free(Vector3 at) => Vector3.Distance(at, player.transform.position) >= 3 && Mob.Near(at, 0.9f).Count == 0 && !world.TreeInTheWay(at, 0.4)
+            && !Physics.CheckCapsule(at + Vector3.up * 0.62f, at + Vector3.up * 1.48f, 0.32f, ZombiePaths.Solid, QueryTriggerInteraction.Ignore);
+
+        // ------------------------------------------------------------ coming and going
+
+        /// Puts one there, on the ground.
+        public ZombieMind Stand(int kind, Vector3 at, float yaw)
+        {
+            if (ZombiePaths.Ray(at + Vector3.up, at + Vector3.down * 3, out var hit, ZombiePaths.Walls)) at.y = hit.point.y;
+            if (Surface(at, at.y + 1, out double s) && Math.Abs(s - at.y) < 0.3) at.y = Mathf.Max(at.y, (float)s);      // the road drawn just above it
+            var m = Mob.Add(kind, at, yaw); m.Body = Bodies.Add(kind, at, -yaw); Bodies.Play(m.Body, m.Moves(out _), 0); Bodies.Seek(m.Body, dice.Float() * 4);
+            return m;
+        }
+
+        public void TakeAway(ZombieMind m) { if (m.Gone) return; Mob.Remove(m); Bodies.Remove(m.Body); m.Body = -1; }
+
+        /// So many more around the player, besides those who live here (the old D-pad down).
+        public void More(int count) { asked += count; stuck = 0; }
+
+        void BringMore()
+        {
+            if (asked <= 0) return;
+            long until = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 2 / 1000; double far = Math.Min(Math.Max(35 + Bodies.Count * 0.08, 45), 120); var here = world.ToWorld(player.transform.position);
+            while (asked > 0 && System.Diagnostics.Stopwatch.GetTimestamp() < until)
+            {
+                bool put = false;
+                for (int k = 0; k < Tries && !put; k++)
+                {
+                    double a = dice.Float() * ZombieMind.Tau, d = Math.Sqrt(dice.Float()) * far; var w = new WorldPoint(here.X + Math.Cos(a) * d, here.Y + Math.Sin(a) * d);
+                    if (!world.HasSurface(w) || !Outdoors(w, out var at) || !Free(at)) continue;
+                    int kind = dice.Weighted(shares); extra.Add(Stand(kind, at, dice.Float() * (float)ZombieMind.Tau)); put = true;
+                }
+                asked--; stuck = put ? 0 : stuck + 1;
+                if (stuck > 20) asked = 0;                     // there is no room
+            }
+        }
+        static readonly float[] shares = { 2, 2, 1 };
+
+        void Tidy()
+        {
+            for (int k = extra.Count - 1; k >= 0; k--) { if (!extra[k].Gone && Vector3.Distance(extra[k].Feet, player.transform.position) > LeftBehind) TakeAway(extra[k]); if (extra[k].Gone) extra.RemoveAt(k); }
+        }
+
+        /// The player was put elsewhere.
+        public void MakeRoom() => People.MakeRoom();
+
+        // ------------------------------------------------------------ every frame
+
+        bool HandOf(ZombieMind m, int side, out Vector3 at)
+        {
+            at = default;
+            if (!Bodies.BonePlace(m.Body, side == 0 ? handL : handR, out var p)) return false;
+            var rest = Bodies.Models.Kinds[m.Kind].Rest[side == 0 ? handL : handR]; at = p.Point(new Unity.Mathematics.float3(rest.X.w, rest.Y.w, rest.Z.w)); return true;
+        }
+
+        float tidy;
+        void Update()
+        {
+            if (Mob == null) return;
+            float dt = Time.deltaTime; bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true;      // as in Godot: a zombie in a wall must notice it
+            using (bringing.Measure())
+            {
+                if (!Empty) People.Tick(dt);
+                if (Pressed()) More(200);
+                BringMore(); tidy -= dt; if (tidy <= 0) { tidy = 1; Tidy(); }
+            }
+            using (cost.Measure())
+            {
+                var feet = player.transform.position; double landed = Footing.Tread(player, world, dt); if (landed > 0) Mob.Hear(feet, landed / 75);
+                Mob.Tick(dt, new ZombieCrowd.Prey { There = !player.Flying, Sneaks = player.Sneaking, Feet = feet, Eyes = player.Eyes.position, Goes = player.Velocity, Heard = Footing.Heard });
+                foreach (var m in Mob.Minds)
+                {
+                    if (m.Body < 0) continue;
+                    m.Show(dt); ref var b = ref Bodies.At(m.Body); b.At = m.Lean == Vector3.zero ? m.Feet : m.Feet + Quaternion.Euler(0, -m.Yaw * Mathf.Rad2Deg, 0) * m.Lean; b.Yaw = -m.Yaw;
+                    var move = m.Moves(out float pace);
+                    if (pace > 0) Bodies.Pace(m.Body, move, pace); else Bodies.Play(m.Body, move, 0.3f);
+                }
+            }
+            Physics.queriesHitBackfaces = back;
+        }
+
+        static bool Pressed() => UnityEngine.InputSystem.Keyboard.current?.hKey.wasPressedThisFrame == true || UnityEngine.InputSystem.Gamepad.current?.dpad.down.wasPressedThisFrame == true;
+
+        public string Report()
+        {
+            if (Mob == null) return "";
+            int hunt = 0, seek = 0, n = 0; foreach (var m in Mob.Minds) if (!m.Gone) { n++; if (m.State >= ZombieMind.What.Hunt) hunt++; else if (m.State == ZombieMind.What.Seek) seek++; }
+            return $"zombies {n}   hunting {hunt}   looking {seek}   touched you {Mob.Touches} times   drawn {Bodies.Drawn}   on {Footing.On}, heard {Footing.Heard:0} m";
+        }
+
+        // ------------------------------------------------------------ for measuring
+
+        /// Bodies without a mind: this many around the player, each in a move of its own.
+        public void Crowd(int count, float from, float to)
+        {
+            var moves = new[] { Move.Walk, Move.Plod, Move.Lurch, Move.Hunt, Move.Idle, Move.Stare, Move.Walk, Move.LimpL };
+            for (int k = 0; k < count; k++)
+            {
+                float a = Random.value * Mathf.PI * 2, d = Mathf.Sqrt(Mathf.Lerp(from * from, to * to, Random.value));
+                Put(k % 5 < 2 ? ZombieModels.Man : k % 5 < 4 ? ZombieModels.Woman : ZombieModels.Big, player.transform.position + new Vector3(Mathf.Sin(a) * d, 0, Mathf.Cos(a) * d), Random.value * 6.28f, moves[k % moves.Length]);
+            }
+        }
+
+        public int Put(int kind, Vector3 at, float yaw, Move move)
+        {
+            if (Surface(at, at.y + 1, out double s)) at.y = (float)s;
+            int id = Bodies.Add(kind, at, yaw); Bodies.Play(id, move, 0); Bodies.Seek(id, Random.value * 4);
+            return id;
+        }
+
+        public void Clear()
+        {
+            People?.Clear(); foreach (var m in extra) TakeAway(m);
+            extra.Clear(); asked = 0;
+            for (int k = Bodies.All.Length - 1; k >= 0; k--) if (Bodies.All[k].Kind >= 0) Bodies.Remove(k);
+        }
+    }
+}

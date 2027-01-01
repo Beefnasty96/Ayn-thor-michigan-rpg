@@ -150,8 +150,16 @@ namespace Michigan.EditorTools
             var walker = player.AddComponent<FirstPersonPlayer>();
             walker.Set(eyes.transform, world);
 
+            // Hundreds of bodies: see ZombieBodies.
+            var flesh = Load($"{Settings}/Zombie.mat", () => new Material(Find("Michigan/Zombie")));
+            flesh.SetTexture("_Skins", Sheet("Assets/Michigan/Textures/zombie_skins.jpg", 3, 1, 1, true)); flesh.SetTexture("_Clothes", Sheet("Assets/Michigan/Textures/zombie_clothes.jpg", 16, 25, 1, true)); flesh.SetTexture("_Wear", Numbers("Assets/Michigan/Textures/zombie_wear.png"));
+            EditorUtility.SetDirty(flesh);
+            var zombies = new GameObject("Zombies").AddComponent<ZombieBodies>();
+            zombies.Set(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/zombies.bytes") ?? throw new Exception("Models/zombies.bytes is missing"), flesh);
+            var horde = zombies.gameObject.AddComponent<Zombies>(); horde.Set(world, walker);
+
             var readout = new GameObject("Performance readout").AddComponent<PerformanceReadout>();
-            new GameObject("Game start").AddComponent<GameStart>().Set(walker, readout, world);
+            new GameObject("Game start").AddComponent<GameStart>().Set(walker, readout, world, horde);
 
             EditorSceneManager.SaveScene(scene, Scene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
@@ -278,6 +286,14 @@ namespace Michigan.EditorTools
                 import.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2DArray>(path) ?? throw new Exception(path + " is no texture array");
+        }
+
+        /// A picture that holds numbers and no colours, and repeats.
+        static Texture2D Numbers(string path)
+        {
+            var import = AssetImporter.GetAtPath(path) as TextureImporter ?? throw new Exception(path + " is missing");
+            if (import.sRGBTexture) { import.sRGBTexture = false; import.mipmapEnabled = true; import.wrapMode = TextureWrapMode.Repeat; import.filterMode = FilterMode.Bilinear; import.SaveAndReimport(); }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         /// Soft noise that repeats, from dark to light (world_assets.gd: 256 pixels, frequency 0.02, 4 octaves).

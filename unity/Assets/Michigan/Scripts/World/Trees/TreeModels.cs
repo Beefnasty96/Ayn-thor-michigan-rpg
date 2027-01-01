@@ -81,6 +81,9 @@ namespace Michigan
         /// Has it a trunk, or is it a bush?
         public bool IsTree(int k) { var s = Species[Of[k]]; return !s.Shrub && (s.Count == 8 || s.Key == "snag"); }
 
+        /// How thick its trunk is at the foot, half of it in metres; 0 for a bush.
+        public double Trunk(int k) => IsTree(k) ? UInt16(at[k] + 42 + 2 + 6) / 20000.0 : 0;
+
         // ------------------------------------------------------------ meshes
 
         [StructLayout(LayoutKind.Sequential)]

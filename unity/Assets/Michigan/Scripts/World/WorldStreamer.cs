@@ -50,7 +50,7 @@ namespace Michigan
 
         sealed class Tile
         {
-            public TileData Data; public bool Full; public RideSurface Ride;
+            public TileData Data; public bool Full; public RideSurface Ride; public People People; public BuildingGrid Houses;
             public GameObject Object; public Mesh Mesh, Solid, Bridges; public readonly List<Mesh> Walls = new List<Mesh>(); public Material Material; public Texture2D Layers;
             public readonly List<Part> Parts = new List<Part>(); public Trees.Grove Grove; public Kits.Stock Stock; public bool Gone;
         }
@@ -126,6 +126,40 @@ namespace Michigan
         {
             var k = w.Tile; wet = default;
             return tiles.TryGetValue(k, out var t) && t.Ride != null && t.Ride.WaterAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y, out wet);
+        }
+
+        /// Who lives in a tile, or null where it is not loaded in full detail.
+        public People PeopleOf(Vector2Int k) => tiles.TryGetValue(k, out var t) ? t.People : null;
+
+        public bool InBuilding(WorldPoint w)
+        {
+            var c = w.Tile;
+            for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+            {
+                var k = c + new Vector2Int(x, y); var p = new Vector2((float)(w.X - k.x * 1000.0), (float)((k.y + 1) * 1000.0 - w.Y));
+                if (p.x > -200 && p.y > -200 && p.x < 1200 && p.y < 1200 && tiles.TryGetValue(k, out var t) && t.Houses != null && t.Houses.InsideOther(p, -1)) return true;
+            }
+            return false;
+        }
+
+        /// What the ground or road there is made of, see Footing.
+        public string GroundKind(WorldPoint w, double from) { var k = w.Tile; return tiles.TryGetValue(k, out var t) && t.Ride != null ? Footing.Outdoors(t.Data, t.Ride, w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y, from) : "grass"; }
+
+        /// Does a trunk stand within `room` of a place in the scene? (Trees farther away than some 36 m are not solid.)
+        public bool TreeInTheWay(Vector3 at, double room)
+        {
+            var w = ToWorld(at); var k = w.Tile; var woods = TreesOf(k);
+            if (woods == null) return false;
+            double u = w.X - k.x * 1000.0, v = (k.y + 1) * 1000.0 - w.Y, far = room + 3; int Cell(double x) => Math.Min(Math.Max((int)Math.Floor(x / Woods.Cell), 0), Woods.Cells - 1);
+            for (int y = Cell(v - far); y <= Cell(v + far); y++)
+            for (int x = Cell(u - far); x <= Cell(u + far); x++)
+                for (int q = woods.CellStarts[y * Woods.Cells + x]; q < woods.CellStarts[y * Woods.Cells + x + 1]; q++)
+                {
+                    int n = woods.CellTrees[q]; var foot = woods.At[n]; double du = foot.x - u, dv = foot.z - v, trunk = TreeModels.Trunk(woods.Model[n]) * woods.Size[n];
+                    if (trunk > 0 && Math.Abs(at.y - foot.y) < 3 && du * du + dv * dv < (room + trunk) * (room + trunk)) return true;
+                }
+            return false;
         }
 
         /// The trees of a tile, or null where it is not loaded in full detail.
@@ -382,7 +416,7 @@ namespace Michigan
         IEnumerator<bool> Attach(TileWork w, Action<JobHandle> baking)
         {
             string name = $"Tile {w.Key.x}_{w.Key.y}";
-            var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride };
+            var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride, People = w.People, Houses = w.Houses };
             if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; LongestBuildings = w.BuildingMilliseconds; LongestOutside = w.OutsideMilliseconds; LongestTrees = w.TreeMilliseconds; }
             var bake = default(JobHandle);
             if (w.Full)
@@ -497,6 +531,7 @@ namespace Michigan
                     var solid = new GameObject(w.Walls[k].Name + " solid") { layer = w.Walls[k].Layer };
                     solid.transform.SetParent(t.Object.transform, false);
                     solid.AddComponent<MeshCollider>().sharedMesh = t.Walls[k];
+                    if (w.Walls[k].Name is "Fences" or "Boards" or "Open fences") solid.AddComponent<FenceSolid>();
                     Note("walls made solid", since);
                     yield return false;
                 }

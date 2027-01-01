@@ -127,3 +127,26 @@ is applied in each shader and not in a pass over the screen, which would cost th
     adb shell am start -n com.beefnasty.michigan.unity/com.unity3d.player.UnityPlayerGameActivity -e args "'-numbers -at -85.62,44.76'"
 
 What else can be said there is in `Scripts/Boot/GameStart.cs`. The log has it under the tag Unity: `adb logcat -s Unity`.
+
+## Zombies
+
+`Zombies` holds them together. Each one is a `ZombieMind` (what it wants), a body in `ZombieBodies` (what one sees) and, if it
+lives here, somebody of `Residents`.
+
+* **Bodies.** `Golden~/zombies.gd` lets the Godot game dress 40 of each kind (man, woman, big one) and writes their meshes and all
+  moves, 30 places a second for each bone, into `Models/zombies.bytes`. Burst jobs look up and mix the poses of those in the picture,
+  the graphics chip bends the skin (`Zombie.shader`), and equal bodies are drawn in one call. No Animator: on the Thor that took 2.2 ms
+  for 400 equal bodies, this takes 0.2 ms.
+* **Minds.** `ZombieMind`, `ZombieCrowd` (what there is to see and hear) and `ZombiePaths` (ways, one search from each place somebody
+  wants to go to) are `zombie_mind.gd`, `zombie_crowd.gd` and `zombie_paths.gd` line by line. They count turns as Godot does.
+  `ZombieMindTests` has 24 of them live for 70 seconds in the same yard in both games.
+* **People.** `PeopleData` gives everybody from the census a building or a place outside it while a tile is built, `Residents` decides who of
+  them is there. `PeopleTests` compares all 5,197 people of four tiles.
+* **Steps.** `Footing` knows what the player walks on and how far that is heard.
+
+Different on purpose: **who chases the player goes 80% as fast as they walk** (`Zombies.ChaseSpeed`, 3.6 m/s, a little more or less for
+each). In the Godot game it is 0.7 to 1.1 m/s, which is what they still do when they only look for what made a noise. Two moves are new for
+that, `ChaseA` and `ChaseB` (`CHASES` in `zombies.gd`).
+
+Not here yet: doors and windows are walls for them, as nothing opens (`IZombieDoors` is where they come in, and THUMP waits for it); those inside of
+buildings are counted but not shown; nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.

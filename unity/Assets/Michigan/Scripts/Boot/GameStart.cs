@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using UnityEngine;
@@ -13,7 +14,10 @@ namespace Michigan
     ///   -at LON,LAT        starts there
     ///   -look YAW,PITCH    looks that way: degrees from north to the east, and up
     ///   -numbers           writes the readout into the log every five seconds
+    ///   -zombies N         at most N of those who live around the player are there (200; in checks none, unless it says so)
     ///   -autotest walk     sprints 500 m along the streets to the east, then flies 3 km to the west, and checks the ground all the way
+    ///   -autotest crowd    what the bodies of 200, 400 and 800 zombies around the player cost; -seconds N for each part
+    ///   -autotest zombies  what zombies with a mind cost: standing, hunted, in the middle of them, and sprinting 500 m. -zombies 200,400 for how many, -soak N for N more seconds among the last ones
     ///   -east              with -autotest walk: the flight goes to the east
     ///   -slow              writes map steps of more than 3 ms into the log, and why they took so long
     ///   -pool              builds tiles on the thread pool instead of on threads of their own, to compare
@@ -27,10 +31,12 @@ namespace Michigan
         [SerializeField] PerformanceReadout readout;
         [SerializeField] WorldStreamer world;
 
+        [SerializeField] Zombies zombies;
+
         public bool Ready { get; private set; }
 
         /// For the set-up script, which builds the scene.
-        public void Set(FirstPersonPlayer p, PerformanceReadout r, WorldStreamer w) { player = p; readout = r; world = w; }
+        public void Set(FirstPersonPlayer p, PerformanceReadout r, WorldStreamer w, Zombies z) { player = p; readout = r; world = w; zombies = z; }
 
         void Awake()
         {
@@ -56,6 +62,9 @@ namespace Michigan
             world.LoadNow(at, 1);
             float ground = world.HeightAt(at);
             player.Place(world.ToScene(at, (float.IsNaN(ground) ? 200 : ground) + 0.5f));
+            zombies.Open();
+            string living = Arguments.Get("-zombies"); zombies.Empty = living == null && alone;
+            if (int.TryParse(living?.Split(',')[0], out int many)) zombies.People.Most = many;
             StartCoroutine(world.WarmUp(player.Eyes.transform));
             Ready = true;
             Debug.Log(FormattableString.Invariant($"MAP start at {at}, ground {ground:0.00} m, {world.Loaded} tiles in {clock.ElapsedMilliseconds} ms"));
@@ -65,8 +74,11 @@ namespace Michigan
         {
             readout.AddLine(() => $"tiles {world.Loaded}   coming {world.Pending}   longest step {N(world.LongestStep)} ms ({world.LongestName})");
             readout.AddLine(() => world.Catalog.Progress);
+            readout.AddLine(zombies.Report);
             if (Arguments.Has("-numbers")) { readout.Show(PerformanceReadout.Size.Full); StartCoroutine(Numbers()); }
             if (Arguments.Get("-autotest") == "walk") StartCoroutine(TestWalk());
+            else if (Arguments.Get("-autotest") == "crowd") StartCoroutine(TestCrowd());
+            else if (Arguments.Get("-autotest") == "zombies") StartCoroutine(TestZombies());
             else if (!Application.isMobilePlatform && !Application.isBatchMode && !Application.isEditor) Cursor.lockState = CursorLockMode.Locked;
         }
 
@@ -86,6 +98,70 @@ namespace Michigan
         {
             for (int k = 0; k < 6; k++) yield return null;
             Debug.Log(what + readout.Recent());
+        }
+
+        /// Stands still, looks around and walks among more and more zombies, and writes down what that costs.
+        IEnumerator TestCrowd()
+        {
+            readout.Show(PerformanceReadout.Size.Full);
+            yield return new WaitForSecondsRealtime(4f);
+            int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 8;
+            foreach (int many in new[] { 0, 200, 400, 800 })
+            {
+                zombies.Clear(); zombies.Crowd(many, 3, 60);
+                string shot = Arguments.Get("-shot");
+                if (shot != null && many == 400) { yield return null; ScreenCapture.CaptureScreenshot(shot); }
+                foreach (bool turns in new[] { false, true })
+                {
+                    yield return new WaitForSecondsRealtime(1f);
+                    readout.StartOver(); float since = Time.realtimeSinceStartup; int drawn = 0, calls = 0, triangles = 0, frames = 0; Sections.Get("Zombie bodies").Take();
+                    while (Time.realtimeSinceStartup < since + seconds)
+                    {
+                        if (turns) player.SetLook((Time.realtimeSinceStartup - since) / seconds * 360, 0);
+                        yield return null; frames++; drawn += zombies.Bodies.Drawn; calls += zombies.Bodies.Calls; triangles += zombies.Bodies.Triangles;
+                    }
+                    Debug.Log(FormattableString.Invariant($"READOUT crowd of {many}, {(turns ? "turning round" : "standing")}: {readout.Summary()}; bodies drawn {drawn / frames} in {calls / frames} calls, {triangles / frames} triangles| {readout.LastText.Replace("\n", " | ")}"));
+                }
+            }
+            Debug.Log("READOUT memory: " + PerformanceReadout.Memory());
+            Debug.Log("AUTOTEST walk: all ok"); Application.Quit(0);
+        }
+
+        /// The checkpoint of the zombies: everybody who lives here comes, is shot at, and is run away from.
+        IEnumerator TestZombies()
+        {
+            readout.Show(PerformanceReadout.Size.Full); int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 10;
+            yield return new WaitForSecondsRealtime(3f);
+            string shot = Arguments.Get("-shot"); var start = world.ToWorld(player.transform.position); var all = new List<int>();
+            foreach (string s in (Arguments.Get("-zombies") ?? "200,400").Split(',')) all.Add(int.Parse(s, CultureInfo.InvariantCulture));
+            IEnumerator Measure(string what, float time, bool turns)
+            {
+                yield return null; readout.StartOver(); float since = Time.realtimeSinceStartup; int frames = 0, steps = zombies.Mob.Steps, cells = zombies.Mob.Paths.Looked; double chase = 0; int many = 0;
+                while (Time.realtimeSinceStartup < since + time) { if (turns) player.SetLook((Time.realtimeSinceStartup - since) / time * 360, 0); yield return null; frames++; foreach (var m in zombies.Mob.Minds) if (m.State == ZombieMind.What.Hunt) { chase += m.Speed; many++; } }
+                Debug.Log(FormattableString.Invariant($"READOUT {what}: {readout.Summary()}; {(zombies.Mob.Steps - steps) / (double)frames:0.0} steps and {(zombies.Mob.Paths.Looked - cells) / (double)frames:0.0} cells of ways a frame, hunting ones {chase / Math.Max(many, 1):0.0} m/s| {readout.LastText.Replace("\n", " | ")}"));
+            }
+            foreach (int most in all)
+            {
+                zombies.Clear(); zombies.People.Most = most; player.Place(world.ToScene(start, world.HeightAt(start) + 0.1f)); player.SetLook(90, 0);
+                float until = Time.realtimeSinceStartup + 20;
+                while (Time.realtimeSinceStartup < until && (zombies.People.Waiting > 0 || zombies.People.Live.Count < most)) yield return null;
+                yield return new WaitForSecondsRealtime(1f);
+                string name = $"zombies at most {most}, here {zombies.People.Live.Count}";
+                yield return Measure(name + ", standing", seconds, false); yield return Measure(name + ", turning round", seconds, true);
+                zombies.Mob.Hear(player.transform.position, 1); yield return new WaitForSecondsRealtime(3f); zombies.Mob.Hear(player.transform.position, 1); yield return Measure(name + ", a shot was heard", seconds, false);
+                yield return new WaitForSecondsRealtime(12f); if (shot != null) ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{most}.png")); yield return Measure(name + ", in the middle of them", seconds, true);
+                var route = StreetRoute.Find(world.Catalog, world.ToWorld(player.transform.position), 500, 90);
+                if (route != null)
+                {
+                    var p = route.Points[0]; player.Place(world.ToScene(p, world.HeightAt(p) + 0.1f)); player.AutoSprint = true; player.AutoMove = Vector2.up; var run = Measure(name + ", sprint", 62, false); StartCoroutine(run); float end = Time.realtimeSinceStartup + 62;
+                    while (Time.realtimeSinceStartup < end) { if (route.Gone >= 500) player.AutoMove = Vector2.zero; else player.SetLook(route.Yaw(world.ToWorld(player.transform.position)), 0); yield return null; }
+                    player.AutoMove = Vector2.zero; player.AutoSprint = false; yield return new WaitForSecondsRealtime(1f);
+                    Debug.Log(FormattableString.Invariant($"AUTOTEST zombies: ran {route.Gone:0} m"));
+                }
+            }
+            int.TryParse(Arguments.Get("-soak"), out int soak);
+            for (int k = 0; k * 60 < soak; k++) { if (k % 2 == 0) zombies.Mob.Hear(player.transform.position, 1); yield return Measure($"zombies, minute {k + 1}", 60, true); }
+            Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: all ok"); Application.Quit(0);
         }
 
         IEnumerator TestWalk()

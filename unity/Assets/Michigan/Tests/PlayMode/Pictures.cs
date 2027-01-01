@@ -62,9 +62,22 @@ namespace Michigan.Tests
                 }
                 else player.Place(start + by);
                 player.SetLook(yaw, pitch);
+                if (name.Contains("chase"))
+                {
+                    // The two chase moves from the side, an eighth further on from one to the next.
+                    var all = Object.FindAnyObjectByType<Zombies>(); var turn = Quaternion.Euler(0, yaw, 0);
+                    for (int k = 0; k < 16; k++) { var move = k < 8 ? Move.ChaseA : Move.ChaseB; int id = all.Put(k / 8, player.transform.position + turn * new Vector3((k % 8 - 3.5f) * 1.25f, 0, k < 8 ? 6.5f : 4.2f), (yaw + 90) * Mathf.Deg2Rad, move); all.Bodies.Seek(id, k % 8 / 8f * (k < 8 ? 0.64f : 0.70f)); }
+                }
+                else if (name.Contains("zombies"))
+                {
+                    // A row of each kind, every one in a move of its own.
+                    var all = Object.FindAnyObjectByType<Zombies>(); var moves = new[] { Move.Idle, Move.Walk, Move.Lurch, Move.Hunt, Move.Plod, Move.Stare, Move.Thump, Move.Run };
+                    var turn = Quaternion.Euler(0, yaw, 0); float far = name.Contains("far") ? 20 : 0;
+                    for (int k = 0; k < 24; k++) { int id = all.Put(k / 8, player.transform.position + turn * new Vector3((k % 8 - 3.5f) * 1.1f, 0, far + 3.5f + 1.8f * (k / 8)), (yaw + 180 + k * 17 % 60 - 30) * Mathf.Deg2Rad, moves[k % 8]); all.Bodies.Seek(id, k * 0.37f); }
+                }
                 yield return null; Object.FindAnyObjectByType<Trees>().GrowNow();
                 var grass = Object.FindAnyObjectByType<GroundCover>(); yield return null; for (float t = 0; t < 10 && !grass.Ready; t += Time.deltaTime) yield return null;
-                cam.targetTexture = target; cam.Render(); cam.targetTexture = null;
+                cam.targetTexture = target; Object.FindAnyObjectByType<ZombieBodies>().Pose(cam, 0); cam.Render(); cam.targetTexture = null;
                 RenderTexture.active = target; copy.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null;
                 File.WriteAllBytes($"Logs/picture-{name}.png", copy.EncodeToPNG());
                 var c = copy.GetPixel(960, 300);

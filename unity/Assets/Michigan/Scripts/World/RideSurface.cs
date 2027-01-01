@@ -18,7 +18,7 @@ namespace Michigan
 
         sealed class Body { public Box Box; public Water Water; public Dictionary<Vector2Int, List<int>> Cells = new Dictionary<Vector2Int, List<int>>(); }
 
-        public float[] Pieces; public StreetEdges Edges;
+        public float[] Pieces; public StreetEdges Edges; public string[] Ways;                     // Ways: what each piece is made of, see Footing
         readonly Dictionary<Vector2Int, List<int>> grid = new Dictionary<Vector2Int, List<int>>(); readonly List<Body> waters = new List<Body>();
 
         static int Floor(double x) => (int)Math.Floor(x);
@@ -31,7 +31,7 @@ namespace Michigan
         /// around: the roads of the next tiles, which reach into this one.
         public static RideSurface Build(TileMap map, StreetEdges edges, List<Road> around = null)
         {
-            var o = new RideSurface { Edges = edges }; var seg = new List<float>(); IEnumerable<Road> roads = map.Roads;
+            var o = new RideSurface { Edges = edges }; var seg = new List<float>(); var ways = new List<string>(); IEnumerable<Road> roads = map.Roads;
             if (map.Walks != null && map.Walks.Bays.Count > 0)
             {
                 // Overlooks beside the wooden walks are short wide bridges.
@@ -53,6 +53,7 @@ namespace Michigan
                 {
                     Vector2 a = pts[q], b = pts[q + 1]; double length = Shapes.Distance(a, b);
                     if (length < 0.01) continue;
+                    ways.Add(Footing.OfRoad(r));
                     int id = seg.Count / Stride; double reach = r.Width * 0.5 + Margin;
                     if (deck == null) seg.AddRange(new[] { a.x, a.y, b.x, b.y, (float)r.Z[q], (float)r.Z[q + 1], half, lift, r.Shoulders ? Shoulder : 0, half, half });
                     else
@@ -70,7 +71,7 @@ namespace Michigan
                     }
                 }
             }
-            o.Pieces = seg.ToArray();
+            o.Pieces = seg.ToArray(); o.Ways = ways.ToArray();
             foreach (var w in map.Waters)
             {
                 if (w.Triangles.Length == 0) continue;
@@ -126,6 +127,34 @@ namespace Michigan
             lift = Math.Max(lift, Edges.LiftAt(here, 0.15));
             if (top > ground + lift) return new Surface { Height = (float)top, Normal = Vector3.up, OnRoad = onRoad };
             return new Surface { Height = (float)(ground + lift), Normal = new Vector3((float)-gx, (float)(2 * e), (float)gz).normalized, OnRoad = onRoad };
+        }
+
+        /// Is there a road or path, or is it so close beside one? (Not on bridges.)
+        public bool OnRoad(Vector2 p, double beside = 1.6)
+        {
+            if (!grid.TryGetValue(new Vector2Int(Floor(p.x / Cell), Floor(p.y / Cell)), out var list)) return false;
+            foreach (int id in list)
+            {
+                int o = id * Stride;
+                if (Pieces[o + 8] != Bridge && Shapes.Distance(Shapes.Nearest(p, new Vector2(Pieces[o], Pieces[o + 1]), new Vector2(Pieces[o + 2], Pieces[o + 3])), p) < Pieces[o + 6] + beside) return true;
+            }
+            return false;
+        }
+
+        /// What the road or path is made of that is drawn on top there, or null. from: the height of who asks.
+        public string RoadAt(Vector2 here, double from)
+        {
+            string o = null; double top = double.NegativeInfinity; var seg = Pieces;
+            if (!grid.TryGetValue(new Vector2Int(Floor(here.x / Cell), Floor(here.y / Cell)), out var list)) return null;
+            foreach (int id in list)
+            {
+                int k = id * Stride; Vector2 a = new Vector2(seg[k], seg[k + 1]), b = new Vector2(seg[k + 2], seg[k + 3]), on = Shapes.Nearest(here, a, b); bool bridge = seg[k + 8] == Bridge;
+                double half = bridge ? Math.Max(seg[k + 6], Math.Max(seg[k + 9], seg[k + 10])) : seg[k + 6], d = Shapes.Distance(on, here), z = seg[k + 7];
+                if (bridge) { if (from < Shapes.Lerp(seg[k + 4], seg[k + 5], Shapes.Distance(a, on) / Math.Max(Shapes.Distance(a, b), 0.01)) - 0.4) continue; z += 100; }      // over everything on the ground
+                if (d <= half && z > top) { top = z; o = Ways[id]; }
+                else if (d <= half + ShoulderWidth && seg[k + 8] == Shoulder && top < 0) { top = 0; o = "gravel"; }
+            }
+            return o;
         }
 
         /// The water at (u, v) of the tile, if there is some.
