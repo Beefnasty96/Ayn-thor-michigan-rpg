@@ -10,10 +10,12 @@ namespace Michigan
     {
         public readonly KitParts Parts = new KitParts();
         public ParkingLots Lots; public FrontYards Front; public MeshParts[] Paint; public FrontYards.Drawn Drawn; public List<YardDeck> Decks; public List<FrontSteps> Steps; public YardFences Yards; public PowerLines Lines;
+        public StreetSigns.Data Signs; public StreetPosts Posts;                  // null where it is as in the Godot game
         public readonly HashSet<Vector2Int> Cells = new HashSet<Vector2Int>();   // with a fence, a pole or a wire over it (Kit.Cell)
 
+        /// clear: nothing stands on roads (StreetPosts), which the Godot game doesn't see to.
         /// After the streets were drawn. Changes the tile: nothing grows through decks, and fenced yards are lawns.
-        public static Outside Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, StreetEdges edges, StreetData streets, Lanes lanes = null)
+        public static Outside Plan(TileData t, TileMap map, List<Neighbour> around, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, StreetEdges edges, StreetData streets, Lanes lanes = null, bool clear = false)
         {
             var o = new Outside();
             if (lanes != null) { o.Lots = ParkingLots.Plan(t, map, grid, plans, edges, lanes.Cars, lanes.Fields); o.Paint = o.Lots.Draw(lanes.Ground); }
@@ -28,11 +30,12 @@ namespace Michigan
             foreach (var d in o.Decks) d.Build(o.Parts, t);
             foreach (var s in o.Steps) s.Build(o.Parts);
             o.Lines = PowerLines.Plan(t, map, grid, edges, streets.Poles(t.Key));
+            if (clear) { o.Signs = streets.Signs(t.Key); o.Posts = new StreetPosts(map, around, grid, edges); o.Posts.Clear(o.Signs, o.Lines.Poles); o.Posts.Clear(o.Lines, t, o.Signs); }
             o.Lines.Build(o.Parts, o.Cells, map, looks, plans);
             if (lanes == null) return o;
-            var posts = new List<Vector2>(streets.Poles(t.Key));
+            var posts = new List<Vector2>(); if (o.Signs == null) posts.AddRange(streets.Poles(t.Key)); else o.Signs.AddPoles(posts);
             foreach (var p in o.Lines.Poles) posts.Add(p.At);
-            o.Front = lanes.Front; o.Front.Plan(edges, o.Yards, ways, o.Steps, posts); o.Drawn = o.Front.Draw(lanes.Ground);
+            o.Front = lanes.Front; o.Front.PolesFirst = clear; o.Front.Plan(edges, o.Yards, ways, o.Steps, posts); o.Drawn = o.Front.Draw(lanes.Ground);
             foreach (var l in o.Front.Parts.List) o.Parts.List[l.Key] = l.Value;
             o.Parts.Solid.AddRange(o.Front.Parts.Solid);
             return o;

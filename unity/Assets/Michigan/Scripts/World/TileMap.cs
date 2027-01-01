@@ -55,6 +55,8 @@ namespace Michigan
         public bool Slab;                          // it is all over the ground
         public bool Boards;                        // bw: a wooden walkway (Boardwalks), which BoardwalkMesh draws
         public Road Copy() => (Road)MemberwiseClone();
+        public double Begin;                       // metres of it that lie before this part, if it is one of a road in the next tile
+        public double MapWidth;                    // as the map has it, if it was made narrower (0: it wasn't)
         public bool New;                           // not on the map: Driveways has made it
         public DriveLook Drive;                    // it is a driveway (FrontYards draws it), else null
         public bool IsWater => Class.StartsWith("water_", StringComparison.Ordinal);
@@ -104,6 +106,7 @@ namespace Michigan
         public List<LandmarkPart> Landmarks = new List<LandmarkPart>();
         public List<Listing> Places = new List<Listing>();
         public Boardwalks Walks;                   // wooden walkways, null: none. BridgeEnds makes them
+        public List<(List<Vector2> line, double half)> Under;     // where paths go below bridges (Underpasses)
 
         static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm", "places" }, rim = new HashSet<string> { "roads", "buildings" };
 

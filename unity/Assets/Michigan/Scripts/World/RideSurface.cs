@@ -28,7 +28,8 @@ namespace Michigan
             if (l.Count == 0 || l[l.Count - 1] != id) l.Add(id);       // (ids come in order)
         }
 
-        public static RideSurface Build(TileMap map, StreetEdges edges)
+        /// around: the roads of the next tiles, which reach into this one.
+        public static RideSurface Build(TileMap map, StreetEdges edges, List<Road> around = null)
         {
             var o = new RideSurface { Edges = edges }; var seg = new List<float>(); IEnumerable<Road> roads = map.Roads;
             if (map.Walks != null && map.Walks.Bays.Count > 0)
@@ -41,6 +42,7 @@ namespace Michigan
                     all.Add(new Road { Class = "path", Width = b.Size.y, Bridge = true, Name = "", Points = new[] { mid - side, mid + side }, Z = new[] { b.Z - d, b.Z + d } });
                 }
             }
+            if (around != null) { var all = new List<Road>(roads); foreach (var r in around) if (!r.Bridge && Box.Of(r.Points).Grow(r.Width * 0.5 + Margin).Meets(Box.Tile)) all.Add(r); roads = all; }
             foreach (var r in roads)
             {
                 if (r.IsWater || r.Points.Length < 2) continue;

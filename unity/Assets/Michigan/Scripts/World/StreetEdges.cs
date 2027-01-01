@@ -896,6 +896,22 @@ namespace Michigan
         /// Is there pavement from the curb on at p, so that a path across it needn't be drawn?
         public bool PavedAt(Vector2 p) => Look(p, 0).paved;
 
+        /// Does the curb come down at p, for a path or a driveway? Then p is on the ramp there.
+        public bool RampAt(Vector2 p)
+        {
+            if (!grid.TryGetValue(CellOf(p, (float)Cell), out var list)) return false;
+            var seg = Pieces;
+            foreach (int id in list)
+            {
+                int o = id * Stride; var a = new Vector2(seg[o], seg[o + 1]); var ab = new Vector2(seg[o + 2], seg[o + 3]) - a; double l = Shapes.Length(ab);
+                if (l < 1e-4) continue;
+                double f = Shapes.Dot(p - a, ab) / (l * l), x = Shapes.Cross(ab, p - a) / l;
+                if (f < 0 || f > 1 || x < 0) continue;
+                if (x <= Rise && Shapes.Lerp(seg[o + 6], seg[o + 7], f) < 0.9 || x <= Shapes.Lerp(seg[o + 4], seg[o + 5], f) && Shapes.Lerp(seg[o + 8], seg[o + 9], f) < 0.9) return true;
+            }
+            return false;
+        }
+
         int SquareAt(Vector2 p)
         {
             if (on.TryGetValue(CellOf(p, (float)Cell), out var l)) foreach (int id in l) if (Shapes.Inside(p, Squares[id].Ring)) return id;

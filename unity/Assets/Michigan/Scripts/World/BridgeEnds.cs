@@ -44,10 +44,11 @@ namespace Michigan
             public double Left, Right; public List<Vector3> Slab, Alone;
         }
 
-        internal readonly struct Place { public readonly double D, F, S; public readonly int Q; public readonly Vector2 P; public Place(double d, int q, double f, Vector2 p, double s) { D = d; Q = q; F = f; P = p; S = s; } }
+        public readonly struct Place { public readonly double D, F, S; public readonly int Q; public readonly Vector2 P; public Place(double d, int q, double f, Vector2 p, double s) { D = d; Q = q; F = f; P = p; S = s; } }
 
+        /// `open`: paths get a way through below every bridge (Underpasses), which the Godot game does not do.
         /// `around`: the roads just outside of the tile (MapCatalog.Around); `houses`: the buildings there, asked for where stairs are put.
-        public static void Prepare(TileData t, TileMap map, List<Road> around, Func<List<Neighbour>> houses = null)
+        public static void Prepare(TileData t, TileMap map, List<Road> around, Func<List<Neighbour>> houses = null, bool open = false)
         {
             if (t.OpenWater) return;
             var ways = Ways(map, around);
@@ -89,6 +90,7 @@ namespace Michigan
             Slabs(t, map, joints);
             Write(map, ways, joints);
             map.Walks = Boardwalks.Plan(t, map, ways, houses);
+            if (open) Underpasses.Open(t, map, ways, (k, q, step, far) => { var l = Walk(ways, at, k, q, step, far); return (l.Points, l.Z); });
         }
 
         internal static Vector2Int Key(Vector2 p) => new Vector2Int((int)Math.Floor((float)((float)(p.x * 5f) + 0.025f)), (int)Math.Floor((float)((float)(p.y * 5f) + 0.025f)));
@@ -162,7 +164,7 @@ namespace Michigan
         }
 
         /// The nearest place on a line: distance, piece, how far along that, where, metres from its start.
-        internal static Place Nearest(IReadOnlyList<Vector2> pts, Vector2 p)
+        public static Place Nearest(IReadOnlyList<Vector2> pts, Vector2 p)
         {
             var o = new Place(double.PositiveInfinity, 0, 0, pts[0], 0);
             double s = 0;

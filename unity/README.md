@@ -41,6 +41,7 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
   ground textures (`GroundPaint`), mesh.
 * `WorldStreamer` decides which tiles are needed and makes them into objects, a step at a time and at most about
   2 ms a frame. Solid ground is baked by a worker before it is used.
+  Lists and meshes that a worker needs for a tile are used again for the next one (`MeshParts`, `Shapes`): less garbage, fewer late frames.
 
 * `Sites` levels and paves the ground under stores, malls, schools, stadiums and so on before anything is drawn on it.
 * `Buildings/`: `BuildingPlan` rolls what a building is and where its doors are, `Facade` its windows, `BuildingFinish` its
@@ -63,6 +64,25 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 
 What a tile does not have yet, compared to Godot: cars, insides, doors and gates that open, and holes in the ground
 (stadiums, cellars).
+
+### Different on purpose
+
+The world is placed as in the Godot game, and the golden tests hold it to that. Four faults of its ground are mended here. The
+tests call the same plans without these changes (`clear`, `open`, `all` and `around` are off by default, and the roads are drawn by
+`RoadMesh.Draw`); the game asks for them. `GroundFixTests` counts what is wrong with and without them, over 36 tiles round
+Traverse City, and over 20 more of Lansing and St. Johns if `MICHIGAN_MAPS` names a folder with their packs.
+
+* **Nothing stands on a road.** `StreetPosts` moves power poles along their line, and signs and traffic lights to the nearest free
+  spot, where they stood on a road, a crossing, a driveway, a parking spot or a ramp in the curb; what finds no spot is left out.
+  A parking pad beside a driveway is left out where a pole stands.
+* **No gaps in roads.** Every tile draws what lies on its own ground, of its neighbours' roads and curbs too. (In the Godot game a road lies
+  over the edge of its tile as high as the ground at the edge, and the ground of the next tile comes up through it.)
+  `RoadSeams` also fills gaps between two roads that are less than 1.5 m wide, but not the strip in the middle of a divided road, and
+  makes the ends of roads that meet round.
+* **Clean seams.** Paths that cross have an order: crosswalk, cycleway, pedestrian street, sidewalk, trail; then the wider one. The upper one
+  is cut out of the lower one. In the Godot game both are seen in turns.
+* **Trails go through below bridges.** `Underpasses` digs the ground below every road and railroad bridge that a path of the map leads under, 2.5 m
+  high, with a slope of at most 1 in 10 before and behind it, and keeps the pillars of the bridge out of the way.
 
 ### Not yet ported
 

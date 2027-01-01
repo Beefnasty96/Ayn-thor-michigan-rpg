@@ -164,7 +164,8 @@ namespace Michigan
 
         static readonly HashSet<string> busy = new HashSet<string> { "primary", "secondary", "tertiary" }, quiet = new HashSet<string> { "residential", "unclassified" };
 
-        public sealed class Pole { public Vector2 At, P, D, Over; public double Z; public bool Arm, Can; }
+        /// Fixed: at the edge of the tile, and in the next one too. Foot: height of the ground, where that isn't Z. Away: it stands in the next tile, only wires go there.
+        public sealed class Pole { public Vector2 At, P, D, Over; public double Z, Foot = double.NaN; public bool Arm, Can, Fixed, Away; }
         sealed class Chain { public List<Vector2> Points = new List<Vector2>(); public List<float> Half = new List<float>(); public List<bool> Busy = new List<bool>(); }
         struct Bend { public Vector2 At, D; public double Half, S; public bool Edge, Busy; }
 
@@ -330,11 +331,27 @@ namespace Michigan
                 if (at == null) continue;                            // the next one is farther away then
                 int block = BlockOf(at.P);
                 if (!isFixed && big[block] > 2000 && big[block] > small[block] * Downtown || !Has(at.P, east, by.Busy)) { last = -1; continue; }
-                at.Z = t.HeightAt(Shapes.Clamp(at.At.x, 0, Tile), Shapes.Clamp(at.At.y, 0, Tile)); at.Arm = by.Busy; at.Can = !isFixed && Kit.Hash(t, at.At, 7) % 3 == 0;
+                at.Z = t.HeightAt(Shapes.Clamp(at.At.x, 0, Tile), Shapes.Clamp(at.At.y, 0, Tile)); at.Arm = by.Busy; at.Can = !isFixed && Kit.Hash(t, at.At, 7) % 3 == 0; at.Fixed = isFixed;
                 Poles.Add(at); int id = Poles.Count - 1;
                 if (last >= 0) { double span = Shapes.Distance(Poles[last].At, at.At); if (span < 85 && span > 3) Spans.Add((last, id)); }
                 last = id;
             }
+        }
+
+        /// Takes poles out. The wires go on to the next ones, if these are near enough.
+        public void Remove(HashSet<int> gone)
+        {
+            var next = new int[Poles.Count]; for (int k = 0; k < next.Length; k++) next[k] = -1;
+            foreach (var (a, b) in Spans) next[a] = b;
+            var id = new int[Poles.Count]; var left = new List<Pole>(); var spans = new List<(int a, int b)>();
+            for (int k = 0; k < id.Length; k++) if (gone.Contains(k)) id[k] = -1; else { id[k] = left.Count; left.Add(Poles[k]); }
+            for (int k = 0; k < id.Length; k++)
+            {
+                if (id[k] < 0) continue;
+                int b = next[k]; while (b >= 0 && id[b] < 0) b = next[b];
+                if (b >= 0 && Shapes.Distance(Poles[k].At, Poles[b].At) < 85) spans.Add((id[k], id[b]));
+            }
+            Poles.Clear(); Poles.AddRange(left); Spans.Clear(); Spans.AddRange(spans);
         }
 
         // ------------------------------------------------------------ what one sees
@@ -361,9 +378,11 @@ namespace Michigan
         {
             foreach (var p in Poles)
             {
+                if (p.Away) continue;
+                double deep = double.IsNaN(p.Foot) ? 0 : p.Z - p.Foot;
                 long rnd = Kit.Hash(t, p.At, 3); var brown = browns[rnd % 3]; Vector3 over = Over(p), foot = new Vector3(p.At.x, (float)p.Z, p.At.y);
-                parts.Stand(Kit.Pole, foot - Up(0.3), High + 0.3, KitParts.Turned(over, rnd % 60 * 0.1), brown);
-                for (int q = 0; q < 4; q++) parts.Upright(foot + KitParts.Turned(new Vector3(0.13f, 0, 0), Math.PI * 2 * q / 4), foot + KitParts.Turned(new Vector3(0.13f, 0, 0), Math.PI * 2 * (q + 1) / 4), -0.3, 6);
+                parts.Stand(Kit.Pole, foot - Up(0.3 + deep), High + 0.3 + deep, KitParts.Turned(over, rnd % 60 * 0.1), brown);
+                for (int q = 0; q < 4; q++) parts.Upright(foot + KitParts.Turned(new Vector3(0.13f, 0, 0), Math.PI * 2 * q / 4), foot + KitParts.Turned(new Vector3(0.13f, 0, 0), Math.PI * 2 * (q + 1) / 4), -0.3 - deep, 6);
                 if (p.Arm)
                 {
                     parts.Put(Kit.Arm, foot + over * 1.15f + Up(High - 0.45 - Kit.Up), foot - over * 1.15f + Up(High - 0.45 - Kit.Up), 1, new Vector3(p.D.x, 0, p.D.y), brown);

@@ -6,7 +6,8 @@
 #   .\run-unity.ps1 Setup          makes the settings and the first scene again from ProjectSetup.cs
 param(
     [Parameter(Mandatory)][ValidateSet('Test', 'BuildAndroid', 'BuildWindows', 'Pictures', 'Setup')][string]$Action,
-    [string]$Unity = $env:UNITY_EDITOR
+    [string]$Unity = $env:UNITY_EDITOR,
+    [string]$Spots, [string]$Maps      # for Pictures: a file with places of one's own, a folder with map packs
 )
 $project = $PSScriptRoot
 $version = (@(Get-Content "$project\ProjectSettings\ProjectVersion.txt")[0] -split ' ')[1]
@@ -63,7 +64,8 @@ if ($Action -eq 'Test') {
 if ($Action -eq 'Pictures') {
     Get-ChildItem $logs -Filter picture-*.png | Remove-Item
     $log = "$logs\Pictures.log"
-    $code = Invoke-Editor $log @('-buildTarget', 'StandaloneWindows64', '-force-vulkan', '-runTests', '-testPlatform', 'PlayMode', '-testFilter', 'Michigan.Tests.Pictures', '-testResults', "`"$logs\Pictures.xml`"")
+    $own = @(); if ($Spots) { $own += '-spots', "`"$Spots`"" }; if ($Maps) { $own += '-maps', "`"$Maps`"" }
+    $code = Invoke-Editor $log ($own + @('-buildTarget', 'StandaloneWindows64', '-force-vulkan', '-runTests', '-testPlatform', 'PlayMode', '-testFilter', 'Michigan.Tests.Pictures', '-testResults', "`"$logs\Pictures.xml`""))
     Show-Result $log
     Get-ChildItem $logs -Filter picture-*.png | ForEach-Object { $_.FullName }
     "Pictures ended with exit code $code, log: $log"

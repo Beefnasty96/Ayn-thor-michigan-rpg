@@ -148,6 +148,7 @@ namespace Michigan
             int kind = Pick(how > City ? inCity : how > Country ? inSuburb : inCountry, at);
             if (rd.Class == "track") kind = at < 0.45 ? Dirt : Gravel;
             else if (length > 60 && (kind == Slabs || kind == Strips || kind == Bricks)) kind = at < 0.4 ? Blacktop : Gravel;
+            rd.MapWidth = rd.Width;
             if (!rd.New) rd.Width = Math.Min(rd.Width, 3.0 + 0.8 * Share(rnd, 2));
             if (kind == Strips) rd.Width = Math.Min(rd.Width, 2.6);
             double age = Share(rnd, 3) * 0.7 + 0.3 * HoodAt(end, 32), state = Share(rnd, 5) * 0.6 + age * 0.4;
@@ -253,6 +254,9 @@ namespace Michigan
         }
 
         /// More room at the end of a driveway: as wide as the garage, or for a second car beside the first.
+        /// No room to park where a pole stands. (The Godot game doesn't look.)
+        public bool PolesFirst;
+
         void Pad(Driveways.Drive l)
         {
             var dw = l.Road.Drive; var pts = l.Line; Vector2 end = pts[pts.Length - 1], before = pts[pts.Length - 2], d = Shapes.Unit(end - before), x = new Vector2(-d.y, d.x);
@@ -277,7 +281,7 @@ namespace Michigan
                     foreach (double u in new[] { -0.48, 0.0, 0.48 })
                     {
                         var p = m - d * (float)(0.2 + length * k / 7.0) + x * (float)wide * (float)u;
-                        ok = ok && !grid.Inside(p) && !cars.OnRoad(p, 0.2, Driveways.Streets) && !cars.OnLane(p, 0.2) && almost.Has(p) && !Keep.Crowded(p, 0.1, OnDrive);
+                        ok = ok && !grid.Inside(p) && !cars.OnRoad(p, 0.2, Driveways.Streets) && !cars.OnLane(p, 0.2) && almost.Has(p) && !Keep.Crowded(p, 0.1, OnDrive) && !(PolesFirst && PoleNear(p, 0.7));
                     }
                 if (!ok) continue;
                 l.Pads.Add((m, d, wide * 0.5, length)); Keep.Enter(m, m - d * (float)length, wide * 0.5, OnDrive);

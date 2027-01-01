@@ -93,7 +93,7 @@ namespace Michigan
                 var around = full ? catalog.Around(key) : new List<Road>();
                 // Before the ground is drawn: stores, schools and so on stand on level ground, and bridges shape it at their ends.
                 data.Sites?.Shape(w.Data, map);
-                BridgeEnds.Prepare(w.Data, map, around, () => catalog.HousesAround(key));
+                BridgeEnds.Prepare(w.Data, map, around, () => catalog.HousesAround(key), true);
                 var boulders = full ? Boulders.Plan(w.Data, map, around) : null;
                 GroundPaint.Paint(w.Data, data.Farms, full || w.Data.M < 64 ? 1 : 2);
                 double before = clock.Elapsed.TotalMilliseconds;
@@ -125,9 +125,10 @@ namespace Michigan
                 var edges = full ? Roads(w, map, around, data.Streets, grid, lanes) : null;
                 w.RideMilliseconds = drawn + clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
-                if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes), data.Reach, room, data.Trees);
+                StreetSigns.Data signs = null;
+                if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes, true), data.Reach, room, data.Trees, ref signs);
                 if (boulders != null) Stones(w, boulders, room);
-                if (full && data.Streets != null) Signs(w, map, grid, plans, looks, roads, data);
+                if (full && data.Streets != null) Signs(w, map, grid, plans, looks, roads, data, signs);
                 w.OutsideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 before = clock.Elapsed.TotalMilliseconds;
                 if (room != null) { w.Data.Yards = room.Yards; w.Data.Walks = room.Walks; w.Data.Wilds = room.Wilds; }
@@ -169,8 +170,9 @@ namespace Michigan
             foreach (var (p, reach) in b.Leaves()) w.Add(p, "Doors", DoorView + reach + 2, TilePart.Look.Door);
         }
 
-        static void Yards(TileWork w, Outside o, float[] reach, WoodsRoom room, Woods.Shares trees)
+        static void Yards(TileWork w, Outside o, float[] reach, WoodsRoom room, Woods.Shares trees, ref StreetSigns.Data signs)
         {
+            signs = o.Signs;
             o.CloseGates(); o.KeepFree(room, trees);
             foreach (var p in o.Paint) w.Add(p, "Parking lots", ParkingLots.View);
             w.Add(o.Drawn.Drives, "Driveways", 0, TilePart.Look.Drive);
@@ -182,9 +184,9 @@ namespace Michigan
             SolidPart.Add(w.Walls, o.Parts.Solid, "Fences", 0); SolidPart.Add(w.Walls, o.Parts.Boards, "Boards", Kit.BoardsLayer); SolidPart.Add(w.Walls, o.Parts.Open, "Open fences", Kit.SeeThroughLayer);
         }
 
-        static void Signs(TileWork w, TileMap map, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, HashSet<Vector2Int> roads, WorldData data)
+        static void Signs(TileWork w, TileMap map, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, HashSet<Vector2Int> roads, WorldData data, StreetSigns.Data signs)
         {
-            var s = StreetSigns.Build(w.Data, grid, data.Streets.Signs(w.Key));
+            var s = StreetSigns.Build(w.Data, grid, signs ?? data.Streets.Signs(w.Key));
             foreach (var m in s.Signs.Meshes) w.Add(m, "Signs", StreetSigns.View, TilePart.Look.Sign, true);
             foreach (var m in s.Plates.Meshes) w.Add(m, "Street names", StreetSigns.PlateView, TilePart.Look.Sign);
             if (s.Solid.Count > 0) { w.Walls ??= new List<SolidPart>(); SolidPart.Add(w.Walls, s.Solid, "Sign poles", 0); }
@@ -206,14 +208,14 @@ namespace Michigan
         {
             var t = w.Data;
             var edges = StreetEdges.Plan(t, map, around, grid, streets, lanes?.Front.Homes);
-            w.Ride = RideSurface.Build(map, edges);
+            w.Ride = RideSurface.Build(map, edges, around);
             if (t.OpenWater) return edges;
             var ground = new GroundDrape(t);
             if (lanes != null) lanes.Ground = ground;
-            var roads = RoadMesh.Draw(map, ground, edges);
+            var roads = RoadSeams.Draw(map, around, ground, edges);
             foreach (var p in roads.Pieces()) w.Add(p, "Roads", 0);
             roads.Done();
-            var drawn = edges.Draw(ground);
+            var drawn = edges.Draw(ground, true);
             foreach (var p in drawn.Curbs) w.Add(p, "Curbs", CurbView);
             foreach (var p in drawn.Walks) w.Add(p, "Walks", WalkView);
             foreach (var p in drawn.Aprons) w.Add(p, "Aprons", WalkView, TilePart.Look.Drive);

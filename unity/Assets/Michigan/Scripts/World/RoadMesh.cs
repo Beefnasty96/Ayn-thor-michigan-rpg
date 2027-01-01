@@ -8,12 +8,15 @@ namespace Michigan
     /// Roads, paths and shoulders of a tile, laid on the ground (MapTileBuilder._road_mesh). Curbs, sidewalks and corners come
     /// from StreetEdges.Draw, bridges from BridgeMesh. For Road.shader: UV = metres from the middle and along,
     /// UV2 = drawing order where roads cross, 100 * surface + half width.
+    /// Roads lie here as in the Godot game; the game uses RoadSeams.Draw, whose seams are clean.
     public static class RoadMesh
     {
         public const float Asphalt = 0, Concrete = 100, Dirt = 200, Paint = 300, Drive = 400, Pavers = 500, Bed = 600, Blacktop = 700, Crushed = 800;   // from Drive on: Drive.shader
         public const double ShoulderWidth = 1.2, CurbHeight = 0.13;
         static readonly HashSet<string> concrete = new HashSet<string> { "footway", "sidewalk", "pedestrian", "steps" }, dirt = new HashSet<string> { "track", "path", "bridleway" };
-        static readonly Color shoulder = new Color(0.44f, 0.40f, 0.33f, 0);
+        public static readonly Color Shoulder = new Color(0.44f, 0.40f, 0.33f, 0);
+
+        public static float SurfaceOf(string cls) => concrete.Contains(cls) ? Concrete : dirt.Contains(cls) ? Dirt : Asphalt;
 
         public static double Round(double x) => Math.Round(x, MidpointRounding.AwayFromZero);
         public static double Layer(double lift) => Round((lift - 0.008) / 0.002);
@@ -39,7 +42,7 @@ namespace Michigan
                 var pts = StreetEdges.Simplify(r.Points, 0.06);
                 var ln = GroundDrape.LineOf(pts);
                 if (GroundDrape.Frame(pts).along[pts.Length - 1] < 0.05) continue;
-                double layer = Layer(lift); float surface = concrete.Contains(r.Class) ? Concrete : dirt.Contains(r.Class) ? Dirt : Asphalt;
+                double layer = Layer(lift); float surface = SurfaceOf(r.Class);
                 var tex = new Vector2((float)layer, (float)(surface + half));
                 if (StreetEdges.IsPath(r.Class))
                 {
@@ -54,12 +57,18 @@ namespace Michigan
                 ground.Ribbon(o, ln, -half, half, lift, lift, lift, color, tex);
                 if (r.Shoulders && !edges.IsTown(pts, r.Class))
                     for (int sign = -1; sign <= 1; sign += 2)
-                        ground.Ribbon(o, ln, sign * half, sign * (half + ShoulderWidth), lift - 0.002, -0.01, lift, shoulder, new Vector2((float)(layer - 0.5), (float)(Dirt + ShoulderWidth)), sign * half);
+                        ground.Ribbon(o, ln, sign * half, sign * (half + ShoulderWidth), lift - 0.002, -0.01, lift, Shoulder, new Vector2((float)(layer - 0.5), (float)(Dirt + ShoulderWidth)), sign * half);
             }
             foreach (var c in edges.Patches) ground.Corner(o, c.Corner, c.Bend, c.Lift, With(c.Color, 0), new Vector2((float)(Layer(c.Lift) - 1), Asphalt + 50));
+            Paintings(o, ground, edges);
+            return o;
+        }
+
+        /// Painted crosswalks.
+        public static void Paintings(MeshParts o, GroundDrape ground, StreetEdges edges)
+        {
             foreach (var c in edges.Crossings())
                 ground.Ribbon(o, GroundDrape.LineOf(new[] { c.From, c.To }), -1.35, 1.35, c.Lift, c.Lift, c.Lift, new Color(0.86f, 0.86f, 0.83f, c.Bars ? 0.2f : 0.6f), new Vector2(18, (float)(Paint + 1.35)));
-            return o;
         }
     }
 
@@ -196,15 +205,17 @@ namespace Michigan
 
         struct Band { public double A0, A1, B0, B1; public bool Paved; }
 
-        public Drawn Draw(GroundDrape ground)
+        /// all: every tile draws what lies on its own ground, of the curbs just outside of it too. Else a strip lies over the edge of the tile where its curb is inside,
+        /// as in the Godot game, and the ground of the next tile may come up through it.
+        public Drawn Draw(GroundDrape ground, bool all = false)
         {
-            var o = new Drawn(); var bands = new List<Band>();
+            var o = new Drawn(); var bands = new List<Band>(); ground.Window = all;
             foreach (var run in Runs)
             {
                 var st = run.At;
                 for (int k = 0; k < st.Count - 1; k++)
                 {
-                    if (!st.Inside[k]) continue;
+                    if (!st.Inside[k] && !(all && Michigan.Box.Tile.Grow(Math.Max(st.Deep[k], st.Deep[k + 1]) + Back + 0.5).Has((st.P[k] + st.P[k + 1]) * 0.5f))) continue;
                     Vector2 p0 = st.P[k], p1 = st.P[k + 1], n0 = st.N[k], n1 = st.N[k + 1], mid = (p0 + p1) * 0.5f;
                     int piece = MeshParts.PieceOf(mid.x, mid.y); double lift = st.Lift[k], layer = RoadMesh.Layer(lift), s0 = st.S[k], s1 = st.S[k + 1], low0 = st.Low[k], low1 = st.Low[k + 1];
                     MeshParts walks = o.Walks[piece], verge = o.Verges[piece]; bool bay = Math.Max(st.Bay[k], st.Bay[k + 1]) > 0;
@@ -212,7 +223,7 @@ namespace Michigan
                         ground.Strip(walks, st.Old[k], st.Old[k + 1], n0, n1, -0.7, -0.7, st.Bay[k] + 0.03, st.Bay[k + 1] + 0.03, lift + 0.002, lift + 0.002, lift + 0.002, lift + 0.002,
                             s0, s1, RoadMesh.With(run.Color, 0), new Vector2((float)(layer + 0.8), RoadMesh.Asphalt + 50));
                     double over = bay ? 1 : 0;                     // its gutter lies on that ground
-                    ground.Curb(o.Curbs[piece], p0, p1, st.Line[k], st.Line[k + 1], s0, s1, lift + 0.004 * over, lift + High * low0 + 0.004, lift + High * low1 + 0.004, layer + 1.6 * over, bay);
+                    if (st.Inside[k]) ground.Curb(o.Curbs[piece], p0, p1, st.Line[k], st.Line[k + 1], s0, s1, lift + 0.004 * over, lift + High * low0 + 0.004, lift + High * low1 + 0.004, layer + 1.6 * over, bay);
                     if (run.Fill > 0) continue;
                     double back0 = st.Behind[k], back1 = st.Behind[k + 1], deep0 = st.Deep[k], deep1 = st.Deep[k + 1];
                     // Through a driveway everything is paved.
@@ -270,17 +281,18 @@ namespace Michigan
                 foreach (var (a, b, n) in q.Skirt)
                 {
                     var mid = (a + b) * 0.5f;
-                    if (Michigan.Box.Tile.Has(mid)) ground.Strip(o.Verges[MeshParts.PieceOf(mid.x, mid.y)], a, b, n, n, -0.02, -0.02, Back, Back, up - 0.006, up - 0.006, -0.03, -0.03, 0, Shapes.Distance(a, b), Color.white, Vector2.zero);
+                    if (all || Michigan.Box.Tile.Has(mid)) ground.Strip(o.Verges[MeshParts.PieceOf(mid.x, mid.y)], a, b, n, n, -0.02, -0.02, Back, Back, up - 0.006, up - 0.006, -0.03, -0.03, 0, Shapes.Distance(a, b), Color.white, Vector2.zero);
                 }
             }
             foreach (var i in Islands)
             {
                 var mid = Michigan.Box.Of(i.Ring).Middle;
-                if (!Michigan.Box.Tile.Has(mid)) continue;
+                if (!Michigan.Box.Tile.Has(mid) && !(all && Michigan.Box.Of(i.Ring).Meets(Michigan.Box.Tile))) continue;
                 int piece = MeshParts.PieceOf(mid.x, mid.y);
                 if (i.Paved) ground.Patch(o.Walks[piece], i.Ring, i.Lift + High - 0.004, WalkColor, new Vector2((float)(RoadMesh.Layer(i.Lift) + 1), RoadMesh.Concrete + 50));
                 else ground.Patch(o.Verges[piece], i.Ring, i.Lift + High - 0.004, Color.white, Vector2.zero);
             }
+            ground.Window = false;
             // Raised grass takes its colours from the terrain shader, by the place in the tile.
             foreach (var v in o.Verges) for (int q = 0; q < v.Count; q++) v.UV[q] = new Vector2(v.Places[q].x / 1000f, v.Places[q].z / 1000f);
             return o;

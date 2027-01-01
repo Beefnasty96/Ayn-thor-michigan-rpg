@@ -15,13 +15,13 @@ namespace Michigan
         public readonly MeshParts Mesh = new MeshParts();
         public readonly List<Vector3> Solid = new List<Vector3>();     // triangles to stand on and run into, only near
         const double Headroom = 2.05;                                  // over the wooden walks
-        readonly TileData t; readonly bool near; Boardwalks walks;
+        readonly TileData t; readonly bool near; Boardwalks walks; List<(List<Vector2> line, double half)> under;
 
         BridgeMesh(TileData t, bool near) { this.t = t; this.near = near; }
 
         public static BridgeMesh Draw(TileData t, TileMap map, bool near)
         {
-            var o = new BridgeMesh(t, near) { walks = map.Walks };
+            var o = new BridgeMesh(t, near) { walks = map.Walks, under = map.Under };
             foreach (var r in map.Roads) if (r.Bridge && !r.Boards && r.Points.Length >= 2) o.Bridge(r);
             foreach (var p in map.Landmarks) if (p.Tower) o.Tower(p); else o.Cable(p);
             return o;
@@ -159,12 +159,16 @@ namespace Michigan
         /// The point of the line for a pier: the next one where it doesn't stand on a wooden walk. -1: there is none.
         int PierAt(BridgeEnds.Deck line, int i, int first, int last)
         {
-            if (walks == null) return i;
+            if (walks == null && under == null) return i;
             foreach (int by in new[] { 0, -1, 1, -2, 2 })
             {
                 int k = i + by; bool free = true;
                 if (by != 0 && (k <= first || k >= last || Shapes.Distance(pts[k], pts[i]) > 14)) continue;
-                for (int f = 0; f < 7; f++) free &= !walks.Keep.Crowded(pts[k] + sides[k] * (float)Shapes.Lerp(-line.Left[k], line.Right[k], f / 6.0), 0.8);
+                for (int f = 0; f < 7; f++) {
+                    var p = pts[k] + sides[k] * (float)Shapes.Lerp(-line.Left[k], line.Right[k], f / 6.0);
+                    free &= walks == null || !walks.Keep.Crowded(p, 0.8);
+                    if (under != null) foreach (var u in under) free &= u.line.Count < 2 || BridgeEnds.Nearest(u.line, p).D > u.half + 1.2;
+                }
                 if (free) return k;
             }
             return -1;

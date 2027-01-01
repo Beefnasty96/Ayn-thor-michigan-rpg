@@ -141,7 +141,7 @@ namespace Michigan
         List<Vector2> NextCut() { if (cuts == cut.Count) cut.Add(new List<Vector2>()); var l = cut[cuts++]; l.Clear(); return l; }
 
         /// The part of a convex polygon where p . d <= limit (sign 1) or >= limit (sign -1).
-        static void Clip(List<Vector2> from, List<Vector2> to, Vector2 d, double limit, double sign)
+        internal static void Clip(List<Vector2> from, List<Vector2> to, Vector2 d, double limit, double sign)
         {
             to.Clear();
             if (from.Count == 0) return;
@@ -157,10 +157,19 @@ namespace Michigan
 
         static void Copy(List<Vector2> from, List<Vector2> to) { to.Clear(); to.AddRange(from); }
 
+        /// Lay only what is in the tile: the next one has other ground.
+        public bool Window;
+        static bool Outside(Vector2 p) => p.x < -Overlap || p.y < -Overlap || p.x > 1000 + Overlap || p.y > 1000 + Overlap;
+
         /// Cuts the small convex polygon in `shape` along the terrain's triangles, into cut[0 .. cuts - 1].
         void Split()
         {
             cuts = 0;
+            if (Window)
+            {
+                for (int e = 0; e < 4 && shape.Count > 2; e++) { Clip(shape, spare, e < 2 ? East : South, e % 2 == 0 ? -Overlap : 1000 + Overlap, e % 2 == 0 ? -1 : 1); Copy(spare, shape); }
+                if (shape.Count < 3) return;
+            }
             Vector2 lo = shape[0], hi = lo;
             foreach (var p in shape) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
             int At(double x) => Math.Min(Math.Max(Floor(x / s), 0), n - 1);
@@ -251,6 +260,27 @@ namespace Michigan
             }
         }
 
+        /// A convex piece of a strip that goes half metres to both sides of a line, beside its points q and q + 1. begin: metres before the line.
+        public void Piece(MeshParts o, Line ln, int q, List<Vector2> ring, double half, double high, double flat, Color color, Vector2 uv2, double begin)
+        {
+            Vector2 p0 = ln.Points[q], d = ln.Points[q + 1] - p0; double length = Shapes.Length(d); var dir = d / (float)length; var nor = new Vector2(-dir.y, dir.x); double f0 = ln.F[q], f1 = ln.F[q + 1];
+            shape.Clear(); shape.AddRange(ring);
+            Split();
+            for (int k = 0; k < cuts; k++)
+            {
+                var poly = cut[k];
+                if (poly.Count < 3) continue;
+                int first = o.Count;
+                foreach (var p in poly)
+                {
+                    var rel = p - p0; double off = Shapes.Clamp(Shapes.Dot(rel, nor), -half, half), x = Shapes.Dot(rel, dir);
+                    Look(p);
+                    o.Add(new Vector3(p.x, (float)(z + Shapes.Lerp(Math.Min(flat, high), high, Shapes.Lerp(f0, f1, Shapes.Clamp(x / length, 0, 1)))), p.y), up, color, new Vector2((float)off, (float)(begin + ln.Along[q] + x)), uv2);
+                }
+                Fan(o, first, poly.Count);
+            }
+        }
+
         /// A place along a band: so far it goes to both sides, how much it leans forward on its left, how high it is, metres along.
         public struct Section { public Vector2 At, Side; public double S, Left, Right, Skew, High; }
 
@@ -333,7 +363,7 @@ namespace Michigan
             Look(c1); double z1 = z;
             Look(c2); double z2 = z;
             Look(c3); double z3 = z;
-            bool flat = true; int steps = Math.Max(2, Ceil(Math.Max(Shapes.Distance(c0, c1), Shapes.Distance(c3, c2)) / 2.6));
+            bool flat = !Window || !(Outside(c0) || Outside(c1) || Outside(c2) || Outside(c3)); int steps = Math.Max(2, Ceil(Math.Max(Shapes.Distance(c0, c1), Shapes.Distance(c3, c2)) / 2.6));
             for (int k = 0; k <= steps && flat; k++)
             {
                 double f = (double)k / steps; Vector2 lo = Shapes.Lerp(c0, c1, f), hi = Shapes.Lerp(c3, c2, f);

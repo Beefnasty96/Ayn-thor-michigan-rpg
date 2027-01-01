@@ -28,6 +28,9 @@ namespace Michigan
         {
             public readonly List<Post> Posts = new List<Post>(); public readonly List<Junction> Lights = new List<Junction>(); public readonly List<Exit> Exits = new List<Exit>();
 
+            /// The poles of street signs, then those of traffic lights.
+            public void AddPoles(List<Vector2> to) { foreach (var p in Posts) to.Add(p.At); foreach (var l in Lights) to.AddRange(l.Poles); }
+
             /// b: the file of a region, o: where the tile's signs start in it. See pack_tile in tools/signs.py for the format.
             public static Data Read(byte[] b, int o)
             {

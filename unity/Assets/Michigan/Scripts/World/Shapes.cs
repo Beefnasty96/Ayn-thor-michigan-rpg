@@ -343,6 +343,22 @@ namespace Michigan
         /// intersect_polyline_with_polygon()
         public static List<Vector2[]> LineInside(IReadOnlyList<Vector2> line, IReadOnlyList<Vector2> b) => Do(ClipType.Intersection, line, b, true);
 
+        /// What is missing between areas that come closer to each other than twice as far as by. All go round the same way. The gaps reach a little under the areas.
+        public static List<Vector2[]> Gaps(List<Vector2[]> areas, double by)
+        {
+            var all = new Paths64(areas.Count); var whole = new Paths64(); var wide = new Paths64(); var shut = new Paths64(); var gaps = new Paths64(); var o = new List<Vector2[]>();
+            foreach (var a in areas) { var p = new Path64(a.Length); foreach (var q in a) p.Add(new Point64(new PointD(q.x, q.y), Widens)); all.Add(p); }
+            void Widen(Paths64 from, Paths64 to, double much) { var c = new ClipperOffset(2.0, Widens * 0.02); c.AddPaths(from, JoinType.Round, EndType.Polygon); c.Execute(much * Widens, to); }
+            var k = new Clipper64(); k.AddSubject(all); k.Execute(ClipType.Union, FillRule.NonZero, whole);
+            Widen(whole, wide, by); Widen(wide, shut, -by);
+            k.Clear(); k.AddSubject(shut); k.AddClip(whole); k.Execute(ClipType.Difference, FillRule.NonZero, gaps);
+            // Without the hairlines along every bend.
+            Widen(gaps, wide, -0.04); Widen(wide, shut, 0.07);
+            var found = Back(shut, Widens);
+            foreach (var g in found) if (Area(g) > 0 && !found.Exists(h => Area(h) < 0 && Inside(h[0], g))) o.Add(g);
+            return o;
+        }
+
         /// offset_polyline() with round corners and ends. (They may be 25 cm off a real circle: Godot's setting.)
         public static List<Vector2[]> Widened(IReadOnlyList<Vector2> line, double half) =>
             Widen(line, half, JoinType.Round, EndType.Round, 0.25);

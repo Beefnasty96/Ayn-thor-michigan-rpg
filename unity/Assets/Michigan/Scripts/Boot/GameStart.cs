@@ -17,6 +17,7 @@ namespace Michigan
     ///   -east              with -autotest walk: the flight goes to the east
     ///   -slow              writes map steps of more than 3 ms into the log, and why they took so long
     ///   -pool              builds tiles on the thread pool instead of on threads of their own, to compare
+    ///   -maps FOLDER       takes its map packs from FOLDER/map4/packs, and downloads none
     ///   -shot FILE         with a check: saves a picture at its end
     public sealed class GameStart : MonoBehaviour
     {
@@ -41,10 +42,10 @@ namespace Michigan
 
             var clock = Stopwatch.StartNew();
             var files = MapFiles.Open();
-            string test = Arguments.Get("-autotest");
+            string test = Arguments.Get("-autotest"), own = Arguments.Get("-maps");
             // Tests run without a network and must not depend on what was downloaded before.
-            bool alone = Application.isBatchMode || test != null;
-            string folder = alone ? System.IO.Path.Combine(Application.temporaryCachePath, "test-map") : Application.persistentDataPath;
+            bool alone = Application.isBatchMode || test != null || own != null;
+            string folder = own ?? (alone ? System.IO.Path.Combine(Application.temporaryCachePath, "test-map") : Application.persistentDataPath);
             var catalog = new MapCatalog(files, folder, !alone);
             world.LogSlow = Arguments.Has("-slow"); world.Pool = Arguments.Has("-pool");
             world.Open(files, catalog);
@@ -116,7 +117,7 @@ namespace Michigan
                     yield return null;
                     var p = player.transform.position; var w = world.ToWorld(p);
                     gone = route?.Gone ?? WorldPoint.Distance(from, w);
-                    if (world.LogSlow && Time.unscaledDeltaTime > 0.025f) StartCoroutine(Tell(FormattableString.Invariant($"SLOW frame of {Time.unscaledDeltaTime * 1000:0} ms after {gone:0} m of {name}: garbage collected {GC.CollectionCount(0) - garbage} times in it, C# has {GC.GetTotalMemory(false) >> 20} MB, tiles coming {world.Pending}; ")));
+                    if (world.LogSlow && Time.unscaledDeltaTime > 0.025f) StartCoroutine(Tell(FormattableString.Invariant($"SLOW frame of {Time.unscaledDeltaTime * 1000:0} ms after {gone:0} m of {name}: garbage collected {GC.CollectionCount(0) - garbage} times in it, C# has {GC.GetTotalMemory(false) >> 20} MB, tiles coming {world.Pending}, origin moved {world.Shifts} times so far; ")));
                     garbage = GC.CollectionCount(0);
                     float g = world.HeightAt(w);
                     if (float.IsNaN(g)) { holes++; continue; }

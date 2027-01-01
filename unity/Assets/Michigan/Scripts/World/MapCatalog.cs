@@ -173,7 +173,7 @@ namespace Michigan
         static Road Copy(Road r, Vector2[] points, double[] z) => new Road
         {
             Class = r.Class, Width = r.Width, Points = points, Z = z, Bridge = r.Bridge, Sidewalks = r.Sidewalks, OneWay = r.OneWay, HasOneWay = r.HasOneWay,
-            Link = r.Link, Landmark = r.Landmark, Name = r.Name
+            Link = r.Link, Landmark = r.Landmark, Name = r.Name, Shoulders = r.Shoulders, Begin = r.Begin
         };
 
         Near RimOf(Vector2Int k)
@@ -196,6 +196,7 @@ namespace Michigan
                         if (near && q > from)
                         {
                             var part = Copy(r, new Vector2[q + 1 - from], new double[q + 1 - from]);
+                            for (int e = 0; e < from; e++) part.Begin += Shapes.Distance(r.Points[e], r.Points[e + 1]);
                             for (int e = from; e <= q; e++) { part.Points[e - from] = r.Points[e]; part.Z[e - from] = (float)r.Z[e]; }
                             o.Roads.Add((part, Box.Of(part.Points)));
                         }
