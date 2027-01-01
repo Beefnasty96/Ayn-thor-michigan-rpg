@@ -135,6 +135,8 @@ namespace Michigan
             public Box Bounds => Of.Bounds[Building];
             /// Its rooms in groups, with what stands in those that are near. null before anybody came near.
             public List<Furnishings.Group> Furniture { get; internal set; }
+            /// Is everything in place that comes when one stands this near?
+            public bool Furnished => Ready && (Inside.Jobs == null || Inside.Jobs.Count == 0 || Furniture != null && Furniture.TrueForAll(g => g.Ready || !g.Wanted));
         }
 
         static readonly Section cost = Sections.Get("Insides");
@@ -167,6 +169,7 @@ namespace Michigan
                 PutIn();
                 Furnishings.PutIn(coming == null ? Budget : 0.2);
                 openings.Animate(Time.deltaTime);
+                Walled();
                 Clear();
             }
         }
@@ -200,6 +203,32 @@ namespace Michigan
             }
             foreach (var h in homes.Values) if (h.Below) { bool seen = Homes.Away(h.Bounds, InTile(h.Tile, w)) < CellarView; if (h.Below.enabled != seen) h.Below.enabled = seen; }
             Furnishings.Look(homes.Values, h => InTile(h.Tile, w), world.Target.position.y);
+        }
+
+        static readonly int houseX = Shader.PropertyToID("_HouseX"), houseY = Shader.PropertyToID("_HouseY"), houseZ = Shader.PropertyToID("_HouseZ");
+
+        /// Tells the trees which house one is in (TreeLight.hlsl): none of their branches are drawn there. Where a house isn't a plain rectangle it is the room one
+        /// is in, so that a tree in its yard stays whole.
+        void Walled()
+        {
+            var w = world.ToWorld(world.Target.position); float high = world.Target.position.y; Vector4 x = new Vector4(0, 0, 0, 9), y = x, z = x;
+            foreach (var h in homes.Values)
+            {
+                if (!h.Ready || !h.On) continue;
+                var at = InTile(h.Tile, w); if (Homes.Away(h.Bounds, at) > 0) continue;
+                var i = h.Inside; double floor = i.Look.Floor, top = floor + i.Floors * i.Look.Storey; if (high < floor - 4 || high > top || !Shapes.Inside(at, h.Of.Buildings[h.Building].Ring)) continue;
+                var p = i.Frame.To(at); Vector2 lo = i.Planner.Lo, up = i.Planner.Up;
+                if (Math.Abs(Shapes.Area(h.Of.Buildings[h.Building].Ring)) < 0.85 * (up.x - lo.x) * (up.y - lo.y) && i.Storeys.Count > 0)
+                {
+                    var s = i.Storeys[Math.Min(Math.Max((int)((high - floor) / i.Look.Storey), 0), i.Storeys.Count - 1)].Storey; int r = s.Map.RoomAt(p);
+                    foreach (var m in s.Rooms) if (m.Id == r) { lo = m.Box.At; up = m.Box.End; }
+                }
+                var mid = i.Frame.From((lo + up) / 2); var half = (up - lo) / 2; var o = h.On.TransformPoint(TilePart.Turned(new Vector3(mid.x, (float)((floor + top) / 2), mid.y)));
+                Vector4 Side(Vector3 way, float far) { way /= Mathf.Max(far, 0.1f); return new Vector4(way.x, way.y, way.z, -Vector3.Dot(way, o)); }
+                x = Side(new Vector3(i.Frame.X.x, 0, -i.Frame.X.y), half.x); z = Side(new Vector3(i.Frame.Y.x, 0, -i.Frame.Y.y), half.y); y = Side(Vector3.up, (float)(top - floor) / 2 + 0.3f);
+                break;
+            }
+            Shader.SetGlobalVector(houseX, x); Shader.SetGlobalVector(houseY, y); Shader.SetGlobalVector(houseZ, z);
         }
 
         static Vector2 InTile(Vector2Int k, WorldPoint w) => new Vector2((float)(w.X - k.x * 1000.0), (float)((k.y + 1) * 1000.0 - w.Y));
@@ -320,7 +349,14 @@ namespace Michigan
         /// The nearest building of a kind, whether it has its inside or not: a place before its first door.
         public bool Nearest(string kind, WorldPoint w, out WorldPoint door)
         {
-            door = default; double best = double.MaxValue; var c = w.Tile;
+            var l = Doors(kind, w); door = l.Count > 0 ? l[0].door : default;
+            return l.Count > 0;
+        }
+
+        /// A place before the first door of every building of a kind round about, the nearest first.
+        public List<(double far, WorldPoint door)> Doors(string kind, WorldPoint w)
+        {
+            var l = new List<(double far, WorldPoint door)>(); var c = w.Tile;
             for (int y = -1; y <= 1; y++)
                 for (int x = -1; x <= 1; x++)
                 {
@@ -329,11 +365,10 @@ namespace Michigan
                     for (int b = 0; b < h.Plans.Length; b++)
                     {
                         if (h.Plans[b] == null || h.Looks[b] == null || h.Plans[b].Kind != kind || h.Plans[b].Main == null) continue;
-                        var d = h.Plans[b].Main; var p = d.C - d.In * 1.5f; var at = new WorldPoint(k.x * 1000.0 + p.x, (k.y + 1) * 1000.0 - p.y); double far = WorldPoint.Distance(at, w);
-                        if (far < best) { best = far; door = at; }
+                        var d = h.Plans[b].Main; var p = d.C - d.In * 1.5f; var at = new WorldPoint(k.x * 1000.0 + p.x, (k.y + 1) * 1000.0 - p.y); l.Add((WorldPoint.Distance(at, w), at));
                     }
                 }
-            return best < double.MaxValue;
+            l.Sort((a, b) => a.far.CompareTo(b.far)); return l;
         }
 
         /// Is a place of the scene in the basement of a building that is there?

@@ -118,7 +118,7 @@ Shader "Michigan/Inside"
                 if (dot(n, sun.direction) > 0.0)
                 {
                     // (As if it lay a little deeper: the walls outside stand a little further in for their shadow, and let a thin line of sun in at the corners.)
-                    float shadow = lerp(MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world - sun.direction * 1.2)), 1, GetMainLightShadowFade(i.world));
+                    float shadow = lerp(MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world + n * 0.2 - sun.direction * 1.2)), 1, GetMainLightShadowFade(i.world));
                     // (Farther away than there are shadows it would shine through the roof.)
                     shadow *= 1.0 - GetMainLightShadowFade(i.world);
                     light += albedo * Sun(n, toEye / away, sun.direction, sun.color, shadow, i.surface.z);

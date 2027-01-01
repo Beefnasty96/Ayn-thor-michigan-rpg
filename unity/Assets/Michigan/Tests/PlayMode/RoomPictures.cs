@@ -37,9 +37,10 @@ namespace Michigan.Tests
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
             var start = world.ToWorld(player.transform.position);
-            foreach (string kind in kinds)
+            foreach (string wish in kinds)
             {
-                Begin("rooms-" + kind);
+                // ("shared": the rooms for everybody of the nearest apartment buildings that have some.)
+                bool shared = wish == "shared"; string kind = shared ? "apartment" : wish; Begin("rooms-" + wish); if (shared) { yield return Shared(world, player, cam, start); continue; }
                 if (!world.Insides.Nearest(kind, start, out var door)) { Debug.Log("AUTOTEST pictures: no " + kind); continue; }
                 player.Place(world.ToScene(door, world.HeightAt(door) + 1)); Insides.Home home = null;
                 for (float t = 0; t < 40 && (t < 1 || world.Pending > 0 || world.Insides.Pending > 0 || home == null); t += Time.deltaTime) { yield return null; home = world.Insides.All.Where(h => h.Ready && h.Of.Plans[h.Building].Kind == kind).OrderBy(h => WorldPoint.Distance(door, world.ToWorld(h.Object.transform.TransformPoint(TilePart.Turned(new Vector3(h.Bounds.Middle.x, 0, h.Bounds.Middle.y)))))).FirstOrDefault(); }
@@ -62,6 +63,25 @@ namespace Michigan.Tests
                     }
                 Save();
             }
+        }
+
+        static IEnumerator Shared(WorldStreamer world, FirstPersonPlayer player, Camera cam, WorldPoint start)
+        {
+            var seen = new HashSet<Insides.Home>(); int rooms = 0;
+            foreach (var (_, door) in world.Insides.Doors("apartment", start).Take(60))
+            {
+                player.Place(world.ToScene(door, world.HeightAt(door) + 1)); for (float t = 0; t < 20 && (t < 0.3f || world.Pending > 0 || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+                foreach (var home in world.Insides.All.Where(h => h.Ready && seen.Add(h)).ToList())
+                    foreach (var e in home.Inside.Jobs.Where(j => j.use != null && j.use.StartsWith("ax_")))
+                    {
+                        var s = e.room; if (s.reach.points.Count == 0) continue;
+                        Vector3 At(V2 p, double up) { V2 q = s.frame.From(p); return home.Object.transform.TransformPoint(TilePart.Turned(new Vector3(q.X, (float)(e.z + up), q.Y))); }
+                        V2 from = s.reach.points[0], mid = s.box.GetCenter(); player.Place(At(from, 1.62) - player.Eyes.localPosition); var way = At(mid, 0) - At(from, 0); player.SetLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -14);
+                        for (float t = 0; t < 15 && (t < 0.5f || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+                        Shoot(cam, $"{e.use} {e.name}"); if (++rooms == 16) yield break;
+                    }
+            }
+            Save();
         }
 
         static void Pieces(string[] kinds, Camera cam, WorldStreamer world)

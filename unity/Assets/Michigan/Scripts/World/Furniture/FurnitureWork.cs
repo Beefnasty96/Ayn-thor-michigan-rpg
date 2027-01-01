@@ -95,8 +95,6 @@ namespace Michigan
             var m = new SpecialMaker { Empty = empty };
             foreach (var e in rooms)
             {
-                // (What the shared rooms of apartment buildings have in them is still to come.)
-                if (e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal)) continue;
                 int first = m.containers.Count;
                 foreach (var p in HomeFurnish.Furnisher(e).Furnish(e))
                 {

@@ -32,6 +32,7 @@ Shader "Michigan/TreeLeaves"
                 float3 pic : TEXCOORD0;
                 float3 light : TEXCOORD1;
                 float3 cut : TEXCOORD2;          // what is thinner than this is a gap, how much of the tree has turned into a picture, how far in front of the eyes
+                centroid float3 house : TEXCOORD3;
             };
 
             Pixel Vert(Vertex v)
@@ -47,12 +48,13 @@ Shader "Michigan/TreeLeaves"
                 float t = _Time.y * 1.7 + root.x * 0.13 + root.z * 0.09, gust = 0.55 + 0.45 * sin(t * 0.31);
                 float3 sway = float3(sin(t + v.color.b * 9.0), 0.5 * sin(t * 1.9 + v.color.b * 21.0), cos(t * 0.83 + v.color.b * 14.0)) * (v.color.g * 0.09 * gust);
                 o.clip = TransformObjectToHClip(v.at + sway);
-                o.cut.z = o.clip.w;
+                o.cut.z = o.clip.w; o.house = InHouse(world); o.clip = Gone(o.clip, o.house);
                 return o;
             }
 
             float4 Frag(Pixel i) : SV_Target
             {
+                OutOfHouse(i.house);
                 // Whoever pushes through a tree sees past the leaves right in front of the eyes.
                 float grain = TreeGrain(i.clip.xy);
                 if (grain >= smoothstep(0.3, 1.3, i.cut.z)) discard;

@@ -1480,6 +1480,7 @@ namespace Michigan
         {
             Front(0.02, _w - 0.02, y, y + h, 0.012, new Col(0.62, 0.47, 0.31, K.CHIPBOARD / 255.0));
             Box(0, _w, y, y + h + 0.01, 0, 0.010, _l.body, ALL);
+            Slot("pegs", 0.05, _w - 0.05, y + 0.03, y + h - 0.02, 0.012, 0.12);
             Detail(true);
             var x = 0.12;
             while (x < _w - 0.12)
@@ -2132,6 +2133,7 @@ namespace Michigan
             {
                 var x = Lerp(0.12, _w - 0.12, (double)q / (n - 1));
                 Bar(new[] { new V3(x, 1.42, 0.02), new V3(x, 1.40, 0.07), new V3(x, 1.44, 0.09) }, 0.007, _l.metal, 5);
+                Slot("coat", Math.Max(x - 0.12, 0.0), Math.Min(x + 0.12, _w), 0.52, 1.46, 0.02, 0.20);
             }
             Detail(false);
             for (int q = 0; q < 2; q++)
@@ -2636,6 +2638,7 @@ namespace Michigan
                 foreach (double z in new double[] { 0.03, _dp - 0.045 }) Box(0.03, _w - 0.03, y - 0.012, y, z, z + 0.018, c, TOP | FRONT | BOTTOM);
                 for (int p = 0; p < cols; p++)
                 {
+                    Slot("wine", 0.03 + p * dx, 0.03 + (p + 1) * dx, y, y + Math.Min(dy - 0.01, 0.1), 0.01, _dp);
                     if (rng.Randf() < 0.34) continue;
                     var x = 0.03 + (p + 0.5) * dx;
                     var glass = new Col(St.Pick(rng, gLASS), K.ENAMEL / 255.0);
@@ -2827,6 +2830,7 @@ namespace Michigan
                 }
             }
             Detail(true);
+            Place(0.06, 0.38, 0.0, 0.16, Math.Max(_dp - 0.77, 0.0), _dp - 0.17);
             for (int q = 0; q < 3; q++)
             {
                 var z = _dp - 0.25 - q * 0.22;

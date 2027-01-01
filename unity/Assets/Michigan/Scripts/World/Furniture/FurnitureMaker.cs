@@ -100,7 +100,7 @@ namespace Michigan
         {
             for (int q = spots.Count - 1; q >= from; q--)
             {
-                var s = spots[q]; if (s.Kind is "" or "hanging") continue;
+                var s = spots[q]; if (s.Kind is "" or "hanging" or "wine" or "coat" or "pegs" or "barbell" or "bicycle") continue;
                 V3 mid = s.At * ((s.Low + s.High) * 0.5);
                 for (int k = from; k < spots.Count; k++)
                 {
@@ -240,6 +240,9 @@ namespace Michigan
         {
             if (x1 - x0 > 0.05 && room > 0.04 && z1 - z0 > 0.04) spots.Add(new Spot { Kind = "", At = at, Low = new V3(x0, y, z0), High = new V3(x1, y + room, z1), Piece = made.Count - 1 });
         }
+
+        /// Where one thing of a kind lies, leans or hangs: a bottle in a wine rack, a coat on its hook.
+        protected void Slot(string kind, double x0, double x1, double y0, double y1, double z0, double z1) => spots.Add(new Spot { Kind = kind, At = at, Low = new V3(x0, y0, z0), High = new V3(x1, y1, z1), Piece = made.Count - 1 });
 
         /// A rail that clothes can hang from, at height y.
         protected void Hang(double x0, double x1, double y, double z, double longest) => spots.Add(new Spot { Kind = "hanging", At = at, Low = new V3(x0, y - longest, z - 0.25), High = new V3(x1, y, z + 0.25), Piece = made.Count - 1 });

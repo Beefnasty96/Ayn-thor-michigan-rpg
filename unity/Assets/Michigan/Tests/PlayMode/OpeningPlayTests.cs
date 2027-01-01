@@ -63,17 +63,21 @@ namespace Michigan.Tests
 
         Insides.Home Home(Vector2Int tile, int b) { foreach (var h in world.Insides.All) if (h.Tile == tile && h.Building == b && h.Ready) return h; return null; }
 
+        readonly List<float> waits = new List<float>();         // until a building and its furniture were there, seconds
+        string Waits() { waits.Sort(); return waits.Count == 0 ? "" : $"; furnished after {waits[waits.Count / 2]:0.0} s, at most {waits[waits.Count - 1]:0.0} s"; }
+
         /// Before building b's door n, with its inside there.
         IEnumerator Visit(Vector2Int tile, Homes all, int b, Door d)
         {
             var p = d.C - d.In * 1.3f; var w = new WorldPoint(tile.x * 1000.0 + p.x, (tile.y + 1) * 1000.0 - p.y); player.Place(world.ToScene(w, (float)System.Math.Max(d.Floor, world.HeightAt(w)) + 0.1f));
-            for (float t = 0; t < 12 && (Home(tile, b) == null || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+            float t = 0; for (; t < 20 && !(Home(tile, b)?.Furnished ?? false); t += Time.deltaTime) yield return null;
+            waits.Add(t);
         }
 
         static IEnumerable<(int b, Door d)> Some(Homes all, System.Func<BuildingPlan, Door> which, int every) { int n = 0; for (int b = 0; b < all.Plans.Length; b++) { if (all.Plans[b] == null || all.Looks[b] == null) continue; var d = which(all.Plans[b]); if (d != null && n++ % every == 0) yield return (b, d); } }
 
         /// Opens the door of many buildings, or gets in by a window where it is locked, unlocks it from inside and walks out.
-        [UnityTest]
+        [UnityTest, Timeout(600000)]
         public IEnumerator GoesInAndOut()
         {
             int opened = 0, locked = 0, climbed = 0, shut = 0, left = 0, seen = 0; var tile = world.ToWorld(player.transform.position).Tile; Assert.IsTrue(world.HomesOf(tile, out var all, out _));
@@ -109,7 +113,7 @@ namespace Michigan.Tests
                 left++; player.Place(Scene(h, d.C, d.Floor + 0.05)); yield return null; if (!openings.DoorwayTaken(h, 0)) bad.Add(who + ": stands in the doorway, and it doesn't notice");
                 yield return Place(before, mid); openings.SetDoor(h, 0, false); yield return Go(behind, 0.7f); if (IsIn(h, player.transform.position)) bad.Add(who + ": walked through it after it was shut"); else shut++;
             }
-            Debug.Log($"AUTOTEST entry: {seen} buildings, {opened} doors opened, {locked} locked, got into {climbed} of those by a window, walked out of {left}, {shut} shut again; {bad.Count} FAILED\n" + string.Join("\n", bad) + "\n\n");
+            Debug.Log($"AUTOTEST entry: {seen} buildings, {opened} doors opened, {locked} locked, got into {climbed} of those by a window, walked out of {left}, {shut} shut again{Waits()}; {bad.Count} FAILED\n" + string.Join("\n", bad) + "\n\n");
             Assert.IsEmpty(bad); Assert.GreaterOrEqual(seen, 20); Assert.Greater(opened, 2); Assert.Greater(climbed, 4);
         }
 

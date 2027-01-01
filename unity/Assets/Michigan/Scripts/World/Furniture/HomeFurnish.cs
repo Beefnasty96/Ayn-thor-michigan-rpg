@@ -104,7 +104,7 @@ namespace Michigan
         /// rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
         /// robbed: other people were here first (Ransack).
         /// Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart, malls, hospitals and the State Capitol have arrangers of their own.
-        public static HomeFurnish Furnisher(RoomJob e) => Array.IndexOf(CellarFurnish.ROOMS, e.room.role) >= 0 ? new CellarFurnish() : e.use != null ? new OfficeFurnish() : new HomeFurnish();
+        public static HomeFurnish Furnisher(RoomJob e) => Array.IndexOf(CellarFurnish.ROOMS, e.room.role) >= 0 ? new CellarFurnish() : e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal) ? new ApartmentFurnish() : e.use != null ? new OfficeFurnish() : new HomeFurnish();
         /// Moves a piece just made off the outside walls, if any of it is in them.
         /// Where a piece's left back corner goes, and which way it faces, in the tile.
         public static Xf Place(Frame fr, Placed p, double z)

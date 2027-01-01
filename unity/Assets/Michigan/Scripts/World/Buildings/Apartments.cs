@@ -27,6 +27,33 @@ namespace Michigan
         /// A column of balconies on a wall: where their doors start, the lowest floor and how many.
         public struct Terrace { public int Wall, From, Floors; public double S, X, Wide; }
 
+        static readonly string[][] nameFirst =
+        {
+            new[] { "Roach", "Mildew", "Leaky", "Moldy", "Bedbug", "Rust", "Slumlord", "Evictor's", "Past Due", "Cracked", "Soggy", "No Heat", "Broken Promise", "Drafty", "Lost Deposit", "Flickering", "Brown Water", "Rat Tail", "Busted", "Dead Bulb" },
+            new[] { "Beige", "Thin Wall", "No Pets", "Average", "Popcorn Ceiling", "Coin Laundry", "Fairly Quiet", "Two Month Notice", "Upstairs Neighbor", "Assigned Parking", "Mostly Fine", "Autumn-ish", "Microwave", "Plain Oak", "Tolerable", "Maple Adjacent", "Paper Plate", "Doorbell", "Junk Drawer", "Window Unit" },
+            new[] { "Pretentia", "Granite Island", "Avocado", "Overpriced", "Exposed Brick", "Rooftop", "Valet", "Smug", "Artisan", "Infinity", "Concierge", "Gentry", "Second Yacht", "Trust Fund", "Oat Milk", "Heated Floor", "Wine Fridge", "Humblebrag", "Quartz", "Reclaimed" },
+        };
+        static readonly string[][] nameLast =
+        {
+            new[] { "Manor", "Arms", "Court", "Terrace", "Gardens", "Heights", "Homes", "Village", "Towers", "Estates" },
+            new[] { "Commons", "Village", "Apartments", "Pines", "Meadows", "Square", "Park", "Ridge", "Woods", "Place" },
+            new[] { "Lofts", "Residences", "on the River", "Pointe", "Row", "Club", "House", "Collective", "Flats", "at the Park" },
+        };
+        static readonly string[][] nameWhole =
+        {
+            new[] { "The Water Is Brown", "Pay Cash Place", "Landlord Won't Fix It", "Heights of Regret", "Building Condemned-ish" },
+            new[] { "Security Deposit Square", "Rent Went Up Again", "Parking Is Extra", "The Other Maple Court", "Quiet Hours After Ten" },
+            new[] { "The Vantage Pointless", "Pool Not Included", "The Amenity", "Twelve Hundred a Closet", "The Lofty" },
+        };
+
+        /// What it is called on its sign and at the front desk.
+        public static string NameOf(Home a)
+        {
+            long r = a.Seed / 11; string[] whole = nameWhole[a.Level], first = nameFirst[a.Level], last = nameLast[a.Level];
+            if (r % 14 == 0) return whole[r / 14 % whole.Length];
+            return (a.Level == Fancy && r % 3 == 0 ? "The " : "") + first[r / 17 % first.Length] + " " + last[r / 700 % last.Length];
+        }
+
         public static int StyleOf(Home a, int floors)
         {
             var list = looks[a.Level]; var fit = new List<int>();
@@ -197,6 +224,8 @@ namespace Michigan
 
         readonly MapFiles files; readonly Dictionary<Vector2Int, Known> regions = new Dictionary<Vector2Int, Known>();
         public ApartmentData(MapFiles files) { this.files = files; }
+        /// For tests: every building has this level.
+        public int Level = -1;
 
         Known At(Vector2Int r)
         {
@@ -257,6 +286,7 @@ namespace Michigan
                 var c = (double[])d.Complexes[b[best + 2]]; o.Level = (int)c[0]; o.Year = (int)c[1];
                 if (known) { o.Seed = Hashes.OfList((long)c[2], r.x, r.y, b[best + 2]); o.Number = d.Numbers[best / 3]; }
             }
+            if (Level >= 0) o.Level = Level;
             o.Style = Apartments.StyleOf(o, floors);
             return o;
         }

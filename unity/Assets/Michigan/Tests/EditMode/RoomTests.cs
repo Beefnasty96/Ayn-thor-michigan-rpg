@@ -45,15 +45,16 @@ namespace Michigan.Tests
 
         internal sealed class Town { public TileData Tile; public TileMap Map; public BuildingMesh Mesh; }
 
-        static readonly Dictionary<Vector2Int, Town> towns = new Dictionary<Vector2Int, Town>();
+        static readonly Dictionary<(Vector2Int, int), Town> towns = new Dictionary<(Vector2Int, int), Town>();
 
-        internal static Town Load(Vector2Int key)
+        /// level: every apartment building is shabby (0), normal or fancy.
+        internal static Town Load(Vector2Int key, int level = -1)
         {
-            if (towns.TryGetValue(key, out var o)) return o;
+            if (towns.TryGetValue((key, level), out var o)) return o;
             var files = MapFiles.Open(); using var catalog = new MapCatalog(files, Path.Combine(Application.temporaryCachePath, "ride-test"), false);
             var t = TileData.Decode(catalog.ReadTile(key), key, new LakeBeds(files)); var map = catalog.ReadMap(key);
             BridgeEnds.Prepare(t, map, catalog.Around(key), () => catalog.HousesAround(key));
-            return towns[key] = new Town { Tile = t, Map = map, Mesh = BuildingMesh.Make(t, map, new BuildingGrid(map.Buildings), new ApartmentData(files), true) };
+            return towns[(key, level)] = new Town { Tile = t, Map = map, Mesh = BuildingMesh.Make(t, map, new BuildingGrid(map.Buildings), new ApartmentData(files) { Level = level }, true) };
         }
 
         internal static Inside Build(Town t, int bi) => Inside.Build(t.Map.Buildings[bi], t.Mesh.Plans[bi], t.Mesh.Looks[bi], t.Tile);

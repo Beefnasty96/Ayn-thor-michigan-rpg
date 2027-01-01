@@ -3,10 +3,14 @@ extends SceneTree
 ## The Godot game's own code furnishes them, but for this: each room throws dice of its own (the Godot game throws those of the whole building on, which
 ## the rooms upstairs then get), and nobody was there before to take and spill things.
 ##
+## And furnish_shared.bytes: the rooms that apartment buildings have for everybody (ApartmentFurnish), with every building of four tiles made shabby, normal and
+## fancy in turn: level and tile, then for each room its building, what it is, and the pieces.
+##
 ## For every building: its number, how many rooms are furnished piece by piece and how many with blocks. For each of the first: what it is, its walls, its
 ## rectangles, where one can stand, and the pieces. For each of the others: what it is, and its blocks.
 
 const TILES := [Vector2i(529, 467), Vector2i(528, 468)]
+const MORE := [Vector2i(529, 467), Vector2i(528, 468), Vector2i(528, 467), Vector2i(530, 467)]
 const LOOKS := ["body", "front", "top", "metal", "cloth", "bedding", "sheet", "steel", "panel", "frame"]
 
 
@@ -148,6 +152,39 @@ func _init() -> void:
 				tools.put(out, e[1])
 		print("%d_%d: %d buildings, %d rooms, %d pieces" % [k.x, k.y, many, rooms, pieces])
 		tools.save(out, "furnish_%d_%d.bytes" % [k.x, k.y])
+	var shared := PackedByteArray()
+	var found := 0
+	for k: Vector2i in MORE:
+		for level in 3:
+			Apartments.force = level
+			var t := MapTileBuilder.decode_tile(cat.read_tile(k), k.x, k.y, true)
+			t["around"] = cat.around(k)
+			tools.bridges(t)
+			var buildings: Array = t.vec.get("buildings", [])
+			var grid := InteriorBuilder.road_grid(t.vec.get("roads", []))
+			var listings := MapTileBuilder._listings_by_building(buildings, t.vec.get("places", []))
+			var occ := InteriorBuilder.building_grid(buildings)
+			var plans := []
+			for bi in buildings.size():
+				plans.append(InteriorBuilder.plan_building(buildings[bi], t, grid, listings.get(bi, []), occ, bi))
+			for bi in buildings.size():
+				Facade.plan(buildings[bi], t, plans[bi], bi, occ)
+			for bi in buildings.size():
+				var p: Dictionary = plans[bi]
+				if not p.has("apt") or not p.apt.get("own", false):
+					continue
+				p.erase("roof")
+				if p.has("cellar"):
+					p.cellar.erase("drain")
+				Blocks.LOG = []
+				for e: Dictionary in builder.build(buildings[bi], t, p).get("homes", []):
+					if String(e.get("use", "")).begins_with("ax_"):
+						tools.put(shared, PackedFloat32Array([k.x, k.y, level, bi]))
+						_job(shared, tools, e)
+						found += 1
+	Apartments.force = -1
+	tools.save(shared, "furnish_shared.bytes")
+	print("shared: %d rooms" % found)
 	cat.free()
 	print("GOLDEN furnish ok")
 	quit()

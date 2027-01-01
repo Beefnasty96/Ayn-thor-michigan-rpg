@@ -56,7 +56,7 @@ namespace Michigan.Tests
                             var n = new int[5]; n[4] = o.Blocks.Blocks.Count;
                             foreach (var e in o.Jobs)
                             {
-                                if (e.k > 2 || e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal)) continue;
+                                if (e.k > 2) continue;
                                 var l = HomeFurnish.Furnisher(e).Furnish(e); n[0]++; n[1] += l.Count; n[2] += l.Count(p => p.d.Has("lb"));
                                 if (e.room.role != "bedroom") continue;
                                 int beds = l.Count(p => FurnitureCatalog.Sleeps(p.d)); if (beds == 1) continue;
@@ -80,15 +80,18 @@ namespace Michigan.Tests
             FurnishTests.Ready(); var counts = new SortedDictionary<string, Count>(); int buildings = 0, storeys = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
             body = new GameObject("Walker") { layer = 2 }.AddComponent<CharacterController>(); body.skinWidth = 0.02f; body.height = FirstPersonPlayer.Tall; body.radius = FirstPersonPlayer.Radius; body.center = new Vector3(0, body.height / 2 + body.skinWidth, 0); body.stepOffset = 0.1f; body.slopeLimit = 50; body.minMoveDistance = 0;
             for (int l = 0; l < 32; l++) Physics.IgnoreLayerCollision(2, l, l != All);
-            foreach (var key in new[] { new Vector2Int(529, 467), new Vector2Int(528, 468) })
+            var towns = new List<(Vector2Int key, int level)> { (new Vector2Int(529, 467), -1), (new Vector2Int(528, 468), -1) };
+            // The rooms for everybody of apartment buildings: few have them, so all do, shabby, normal and fancy.
+            foreach (var key in new[] { new Vector2Int(529, 467), new Vector2Int(528, 468), new Vector2Int(528, 467), new Vector2Int(530, 467) }) for (int l = 0; l < 3; l++) towns.Add((key, l));
+            foreach (var (key, level) in towns)
             {
-                var town = RoomTests.Load(key);
-                var pick = Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k] != null && Math.Abs(Shapes.Area(town.Map.Buildings[k].Ring)) < 1500).GroupBy(k => town.Mesh.Plans[k].Kind).SelectMany(g => { var l = g.ToList(); int step = Math.Max(1, l.Count / Each); return l.Where((_, n) => n % step == 0).Take(Each); }).ToList();
+                var town = RoomTests.Load(key, level);
+                var pick = level >= 0 ? Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k]?.Home != null && town.Mesh.Plans[k].Home.Own).ToList() : Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k] != null && Math.Abs(Shapes.Area(town.Map.Buildings[k].Ring)) < 1500).GroupBy(k => town.Mesh.Plans[k].Kind).SelectMany(g => { var l = g.ToList(); int step = Math.Max(1, l.Count / Each); return l.Where((_, n) => n % step == 0).Take(Each); }).ToList();
                 var houses = new House[pick.Count];
                 Parallel.For(0, pick.Count, n =>
                 {
                     int k = pick[n]; Inside Make(bool furnish) => Inside.Build(town.Map.Buildings[k], town.Mesh.Plans[k], town.Mesh.Looks[k], town.Tile, furnish);
-                    var full = Make(true); if (full == null) return;
+                    var full = Make(true); if (full == null || level >= 0 && !full.Jobs.Exists(e => e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal))) return;
                     houses[n] = new House { Building = k, Kind = town.Mesh.Plans[k].Kind, Bare = Make(false), Full = full, Furniture = FurnitureWork.Build(full.Jobs.FindAll(e => e.k < 3), true).solid.Select(p => new Vector3(p.X, p.Y, p.Z)).ToList() };
                 });
                 foreach (var h in houses)
@@ -100,8 +103,8 @@ namespace Michigan.Tests
                         var bare = new List<Vector3>(h.Bare.Mesh.Solid); if (h.Bare.Basement != null) bare.AddRange(h.Bare.Basement.Mesh.Solid);
                         var full = new List<Vector3>(h.Full.Mesh.Solid); if (h.Full.Basement != null) full.AddRange(h.Full.Basement.Mesh.Solid);
                         full.AddRange(h.Furniture); Solid(bare, Walls, made); Solid(full, All, made); Physics.SyncTransforms();
-                        foreach (var s in h.Full.Storeys) { storeys++; Look(h, s.Storey, s.K, h.Full.Look.Floor + s.K * h.Full.Look.Storey, counts); }
-                        if (h.Full.Basement?.Solved != null) { storeys++; Look(h, h.Full.Basement.Solved.Storey, -1, h.Full.Basement.Z, counts); }
+                        foreach (var s in h.Full.Storeys) { if (level >= 0 && s.K > 0) continue; storeys++; Look(h, s.Storey, s.K, h.Full.Look.Floor + s.K * h.Full.Look.Storey, counts); }
+                        if (level < 0 && h.Full.Basement?.Solved != null) { storeys++; Look(h, h.Full.Basement.Solved.Storey, -1, h.Full.Basement.Z, counts); }
                     }
                     finally { foreach (var o in made) UnityEngine.Object.DestroyImmediate(o); }
                 }

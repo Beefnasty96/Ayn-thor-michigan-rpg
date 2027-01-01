@@ -22,15 +22,16 @@ Shader "Michigan/TreeBark"
             CBUFFER_END
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Look.hlsl"
+            #include "TreeLight.hlsl"
             TEXTURE2D_ARRAY(_Bark); SAMPLER(sampler_Bark);
 
             struct Vertex { float3 at : POSITION; float3 normal : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; float picture : TEXCOORD1; };
-            struct Pixel { float4 clip : SV_POSITION; float3 pic : TEXCOORD0; float3 world : TEXCOORD1; float3 normal : TEXCOORD2; nointerpolation float3 tint : TEXCOORD3; };
+            struct Pixel { float4 clip : SV_POSITION; float3 pic : TEXCOORD0; centroid float3 world : TEXCOORD1; float3 normal : TEXCOORD2; nointerpolation float3 tint : TEXCOORD3; };
 
             Pixel Vert(Vertex v)
             {
                 Pixel o;
-                o.world = TransformObjectToWorld(v.at); o.clip = TransformWorldToHClip(o.world);
+                o.world = TransformObjectToWorld(v.at); o.clip = Gone(TransformWorldToHClip(o.world), InHouse(o.world));
                 o.normal = mul((float3x3)UNITY_MATRIX_M, v.normal);
                 o.pic = float3(v.uv.x, -v.uv.y, v.picture); o.tint = v.color.rgb * 2.0;
                 return o;
@@ -38,6 +39,7 @@ Shader "Michigan/TreeBark"
 
             float4 Frag(Pixel i) : SV_Target
             {
+                OutOfHouse(InHouse(i.world));
                 float3 c = SAMPLE_TEXTURE2D_ARRAY(_Bark, sampler_Bark, i.pic.xy, i.pic.z).rgb * i.tint;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 float shadow = lerp(sun.shadowAttenuation, 1, GetMainLightShadowFade(i.world));

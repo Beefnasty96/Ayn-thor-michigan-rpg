@@ -68,7 +68,7 @@ and downloaded packs in `<saved data>/map4/packs`. See the README of the reposit
 * The pictures in `Textures/Sheets` come from Godot's WebP files, which Unity can't read: `Golden~/sheets.gd` converts them and
   `PictureSheet` imports them. `Builds` checks before a build that they are there; Unity leaves out what failed to import silently.
 
-What a tile does not have yet, compared to Godot: cars, furniture, anything to find, hatches (roofs, sewers,
+What a tile does not have yet, compared to Godot: cars, anything to find, hatches (roofs, sewers,
 bunkers), and the holes of stadiums.
 
 ### Different on purpose
@@ -102,9 +102,11 @@ And these are better than in the Godot game:
 * The rooms of shops upstairs don't depend on the furniture downstairs, which throws the same dice in the Godot game.
 
 * **Room to walk** (`RoomReach.Ease`, `Slim`; `BlockFurnish.WideWays`): things stand so that ways are 0.9 m wide (in a room too narrow for that 0.82 or 0.76 m; the player is 0.74 m), none leaves a long
-  way beside it that one only just squeezes through, and shelves that hang low count as in the way. `RoomToWalkTests` lets the player's body walk into every room of 180 buildings of every kind: of 2,571 rooms 4 were shut
-  in the Godot game, 34 had a part cut off, and there were 166 tight spots; here 0, 1 and 12. There is about as much furniture as before (pieces 1% fewer, blocks in shops, classrooms and the like 13%). A bedroom has one bed, or none if it is too small for that (as in Godot).
-* **Open shelves are empty** and know where things can stand (`FurnitureMaker.Spot`, `BlockFurnish.Place`), so that only what is really there is seen on them.
+  way beside it that one only just squeezes through, and shelves that hang low count as in the way. `RoomToWalkTests` lets the player's body walk into every room of 218 buildings of every kind: of 3,892 rooms 8 were shut
+  in the Godot game, 38 had a part cut off, and there were 209 tight spots; here 0, 1 and 15. There is about as much furniture as before (pieces 1% fewer, blocks in shops, classrooms and the like 13%). A bedroom has one bed, or none if it is too small for that (as in Godot).
+* **Open shelves are empty** and know where things can stand (`FurnitureMaker.Spot`, `BlockFurnish.Place`), so that only what is really there is seen on them. Wine racks, coat hooks, pegboards and bicycle racks have a place for each thing (`Slot`).
+* **No branches in rooms** (`Insides.Walled`, `TreeLight.hlsl`): trees whose crowns reach through a wall show nothing of it in the house one is in.
+* **No lines of sunlight in corners**: outside walls keep their length in the shadow map (`Building.shader`), and rooms look the sun up a little further in (`Inside.shader`).
 
 Places Chris wrote down that can't be checked before their buildings are ported: the Lansing airport (42.77502, -84.58994), the jail kitchen
 (44.76158, -85.61819), the stairs at 44.76153, -85.61822.

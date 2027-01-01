@@ -212,10 +212,10 @@ namespace Michigan.Tests
         }
 
         /// Up and down the stairs of houses, to the next floor and into the basement, and never through a floor.
-        [UnityTest]
+        [UnityTest, Timeout(600000)]
         public IEnumerator WalksUpAndDownStairs()
         {
-            int up = 0, cellars = 0, homes = 0; var rooms = world.Insides; var bad = new System.Collections.Generic.List<string>(); var start = Here;
+            int up = 0, cellars = 0, homes = 0, stops = 0; float waited = 0; var rooms = world.Insides; var bad = new System.Collections.Generic.List<string>(); var start = Here;
             var places = new System.Collections.Generic.List<WorldPoint>();
             Assert.IsTrue(world.HomesOf(start.Tile, out var all, out _));
             for (int b = 0; b < all.Plans.Length && places.Count < 200; b++) if (all.Plans[b]?.Kind == "house" && all.Plans[b].Main != null && all.Looks[b] != null) { var d = all.Plans[b].Main; var p = d.C - d.In * 1.5f; places.Add(new WorldPoint(start.Tile.x * 1000.0 + p.x, (start.Tile.y + 1) * 1000.0 - p.y)); }
@@ -223,7 +223,8 @@ namespace Michigan.Tests
             for (int n = 0; n < places.Count && (up < 20 || cellars < 12); n += 3)
             {
                 player.Place(world.ToScene(places[n], world.HeightAt(places[n]) + 0.2f)); yield return new WaitForSeconds(0.5f);
-                for (float t = 0; t < 10 && (t < 0.3f || rooms.Pending > 0); t += Time.deltaTime) yield return null;
+                for (float t = 0; t < 10 && (t < 0.3f || rooms.Pending > 0); t += Time.deltaTime) { waited += Time.deltaTime; yield return null; }
+                stops++;
                 foreach (var h in new System.Collections.Generic.List<Insides.Home>(rooms.All))
                 {
                     if (!h.Ready || h.Inside.Stair == null || !(up < 20 && h.Inside.Floors > 1 || cellars < 12 && h.Inside.Basement != null) || !done.Add((h.Tile, h.Building))) continue;
@@ -250,7 +251,7 @@ namespace Michigan.Tests
                     }
                 }
             }
-            Debug.Log($"AUTOTEST stairs: {homes} buildings, {up} flights walked between floors, {cellars} to or from a basement, {bad.Count} FAILED\n" + string.Join("\n", bad));
+            Debug.Log($"AUTOTEST stairs: {homes} buildings, {up} flights walked between floors, {cellars} to or from a basement, {waited / stops:0.0} s at each of {stops} stops for all furniture around, {bad.Count} FAILED\n" + string.Join("\n", bad));
             Assert.IsEmpty(bad); Assert.GreaterOrEqual(up, 20); Assert.GreaterOrEqual(cellars, 12);
         }
 

@@ -18,7 +18,7 @@ namespace Michigan
         public sealed class Group
         {
             public int Storey; public readonly List<RoomJob> Rooms = new List<RoomJob>(); public Box Bounds; public double Z;
-            public FurnitureWork Work; public GameObject Object; public bool Ready; internal bool Asked, Gone; internal double Far;
+            public FurnitureWork Work; public GameObject Object; public bool Ready; internal bool Asked, Gone, Wanted; internal int Looks; internal double Far;
             internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake; internal MeshRenderer Main, Small, Shade;
         }
 
@@ -65,7 +65,7 @@ namespace Michigan
                 foreach (var g in h.Furniture)
                 {
                     g.Far = Homes.Away(g.Bounds, p); double up = Math.Abs(y + 1 - g.Z - 1.2);
-                    bool stays = n < Most && far < Keep && (whole || g.Far < Left && Math.Abs(g.Storey - storey) <= 1), comes = stays && far < Show && (whole || g.Far < Around);
+                    bool stays = n < Most && far < Keep && (whole || g.Far < Left && Math.Abs(g.Storey - storey) <= 1), comes = stays && far < Show && (whole || g.Far < Around); g.Wanted = comes;
                     if (g.Asked && !stays) Drop(g);
                     else if (!g.Asked && comes) want.Add((g.Far + (g.Storey == storey ? 0 : 10 + Math.Abs(g.Storey - storey)), h, g));
                     if (!g.Ready) continue;

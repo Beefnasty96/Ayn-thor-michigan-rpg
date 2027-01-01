@@ -29,6 +29,13 @@ float3 TreeTint(float own)
     return lerp(float3(0.88, 0.94, 0.96), float3(1.14, 1.02, 0.92), own) * (0.86 + 0.26 * b);
 }
 
+// No branches in the house one is in, where a crown reaches through its walls (Insides.Walled): the house is the cube from -1 to 1 of this.
+float4 _HouseX, _HouseY, _HouseZ;
+float3 InHouse(float3 world) { float4 p = float4(world, 1); return float3(dot(_HouseX, p), dot(_HouseY, p), dot(_HouseZ, p)); }
+void OutOfHouse(float3 at) { clip(max(abs(at.x), max(abs(at.y), abs(at.z))) - 1.0); }
+// And whole triangles that touch it, or the edges of thin branches are left as fine lines.
+float4 Gone(float4 clip, float3 at) { return max(abs(at.x), max(abs(at.y), abs(at.z))) < 1.0 ? asfloat(0x7fc00000).xxxx : clip; }
+
 // A number per pixel of the screen, spread evenly.
 float TreeGrain(float2 p) { return frac(52.9829189 * frac(dot(floor(p), float2(0.06711056, 0.00583715)))); }
 

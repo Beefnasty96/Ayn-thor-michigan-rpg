@@ -220,7 +220,7 @@ namespace Michigan
                 if (s.Surveys[m.Id] == null) continue;
                 var e = new RoomJob { room = s.Surveys[m.Id], k = k, z = z };
                 if (plan.Home != null && at == "apartment") { e.apt = plan.Home.Level; e.look = (uint)plan.Home.Seed; }
-                if (shared) { e.use = m.Role; }
+                if (shared) { e.use = m.Role; e.name = Apartments.NameOf(plan.Home); }
                 if (!home || shared) e.of = at;
                 Jobs.Add(e);
             }

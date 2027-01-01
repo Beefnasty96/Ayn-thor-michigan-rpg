@@ -183,7 +183,13 @@ Shader "Michigan/Building"
             #pragma shader_feature_local _ _OPEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
-            float4 Clip(float3 at, float3 normal) { return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(at), normal, _LightDirection))); }
+            // Walls give way straight from the sun, not along their normals: one that is moved into the house leaves a slit at its end, and the sun a line of light
+            // in the corner of a room. (As far as it takes for the same depth, so that walls still don't shade themselves.)
+            float4 Clip(float3 at, float3 normal)
+            {
+                float3 p = TransformObjectToWorld(at), by = ApplyShadowBias(p, normal, _LightDirection) - p;
+                return ApplyShadowClamping(TransformWorldToHClip(p - _LightDirection * (length(by) / max(dot(normal, _LightDirection), 0.15))));
+            }
         #ifdef _OPEN
             // The sun shines into the rooms one can look into.
             #include "Look.hlsl"

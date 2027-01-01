@@ -1747,6 +1747,7 @@ namespace Michigan
                 {
                     var x = _w * (q + 0.5) / n;
                     Bar(new[] { new V3(x, _h - 0.05, 0.02), new V3(x, _h - 0.07, 0.07), new V3(x, _h - 0.03, 0.09) }, 0.006, _l.metal, 5);
+                    Slot("coat", Math.Max(x - 0.12, 0.0), Math.Min(x + 0.12, _w), _h - 0.95, _h, 0.02, 0.20);
                     if (rng.Randf() < 0.45) Coat(x - 0.12, _h - 0.03);
                 }
                 return;
@@ -1758,6 +1759,7 @@ namespace Michigan
                 var a = Tau * q / 6.0;
                 var d = new V3(Math.Cos(a), 0, Math.Sin(a));
                 Bar(new[] { o + V3.Up * (_h - 0.20), o + d * 0.12 + V3.Up * (_h - 0.16), o + d * 0.17 + V3.Up * (_h - 0.07) }, 0.009, c, 5);
+                if (q % 2 == 0) Slot("coat", o.x + d.x * 0.15 - 0.1, o.x + d.x * 0.15 + 0.1, _h - 1.05, _h - 0.08, o.z + d.z * 0.15 - 0.1, o.z + d.z * 0.15 + 0.1);
             }
             for (int q = 0; q < 3; q++)
             {

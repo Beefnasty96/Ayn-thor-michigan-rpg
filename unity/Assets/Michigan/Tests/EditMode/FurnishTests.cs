@@ -78,9 +78,9 @@ namespace Michigan.Tests
                         if (bad != null) { Say("what " + e.room.role, bad); continue; }
                         bad = OutsideTests.Differs(at, w[1], Walls(e.room), 0.002) ?? OutsideTests.Differs(at, w[2], Places(e.room), 0.002) ?? OutsideTests.Differs(at, w[3], Reach(e.room), 0.002);
                         if (bad != null) { Say("survey " + e.room.role, bad); continue; }
-                        if (w[4][0] > 0) { System.Threading.Interlocked.Increment(ref shared); continue; }
+                        if (w[4][0] > 0) System.Threading.Interlocked.Increment(ref shared);
                         System.Threading.Interlocked.Add(ref pieces, w[5].Length / 17);
-                        Say("pieces " + e.room.role, OutsideTests.Differs(at, w[5], Pieces(e), 0.02));
+                        Say("pieces " + (e.use ?? e.room.role), OutsideTests.Differs(at, w[5], Pieces(e), 0.02));
                     }
                     var mine = o.Blocks.ByRoom; 
                     if (mine.Count != c.Blocks.Count) Say("blocks", $"{who}: {mine.Count} rooms with blocks, in Godot {c.Blocks.Count}");
@@ -93,9 +93,31 @@ namespace Michigan.Tests
                 }
                 catch (Exception e) { Say("error", $"{who}: {e}"); }
             });
-            Debug.Log($"AUTOTEST rooms: furniture {x}_{y}: {work.Count} buildings, {rooms} rooms with {pieces} pieces, {blocks} blocks, {shared} shared rooms not looked at; {clock.ElapsedMilliseconds} ms, {wrong.Sum(w => w.Value.Count)} wrong");
+            Debug.Log($"AUTOTEST rooms: furniture {x}_{y}: {work.Count} buildings, {rooms} rooms with {pieces} pieces, {blocks} blocks, {shared} of them shared ones of apartment buildings; {clock.ElapsedMilliseconds} ms, {wrong.Sum(w => w.Value.Count)} wrong");
             foreach (var w in wrong) Debug.Log($"AUTOTEST rooms: furniture {x}_{y} WRONG {w.Key}: {w.Value.Count}x\n  " + string.Join("\n  ", w.Value.Take(3).Select(s => s.Length > 600 ? s.Substring(0, 600) : s)));
             Assert.IsEmpty(wrong);
+        }
+
+        /// The rooms that apartment buildings have for everybody, with all of them made shabby, normal and fancy in turn.
+        [Test]
+        public void SharedRoomsAreGodots()
+        {
+            Ready(); var next = OutsideTests.Golden("furnish_shared.bytes", out var more); var bad = new List<string>(); var uses = new SortedDictionary<string, int>(); int pieces = 0; (Vector2Int, int, int) last = default; List<RoomJob> jobs = null; var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (more())
+            {
+                var head = next(); var what = next(); next(); next(); next(); next(); var want = next(); var key = new Vector2Int((int)head[0], (int)head[1]); int bi = (int)head[3]; var now = (key, (int)head[2], bi);
+                if (now != last)
+                {
+                    Assert.IsTrue(jobs == null || jobs.Count == 0, "a shared room that Godot doesn't have");
+                    var town = RoomTests.Load(key, (int)head[2]); last = now;
+                    jobs = Inside.Build(town.Map.Buildings[bi], town.Mesh.Plans[bi], town.Mesh.Looks[bi], town.Tile, true, false).Jobs.FindAll(j => j.use != null && j.use.StartsWith("ax_"));
+                }
+                if (jobs.Count == 0) { bad.Add($"{now}: a room is missing"); continue; }
+                var e = jobs[0]; jobs.RemoveAt(0); string who = $"{now} {e.use} {e.name} {e.room.area:0} m2"; uses[e.use] = uses.TryGetValue(e.use, out int u) ? u + 1 : 1; pieces += want.Length / 17;
+                string wrong = OutsideTests.Differs(who, what, What(e), 0.01) ?? OutsideTests.Differs(who, want, Pieces(e), 0.02); if (wrong != null) bad.Add(wrong);
+            }
+            Debug.Log($"AUTOTEST rooms: shared rooms {string.Join(", ", uses.Select(u => u.Value + " " + u.Key))} with {pieces} pieces; {clock.ElapsedMilliseconds} ms, {bad.Count} wrong\n" + string.Join("\n", bad.Take(25)));
+            Assert.IsEmpty(bad);
         }
 
         static double Sum(IReadOnlyList<V3> v, int n) { double s = 0; for (int i = 0; i < n; i++) s += (v[i].x * 1.1 + v[i].y * 1.7 + v[i].z * 2.3) * (i % 13 + 1); return s; }
