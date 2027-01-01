@@ -101,8 +101,22 @@ And these are better than in the Godot game:
 * **Stairs** are wider, have rails and a landing one can turn on, and the floor above is open over them (`StairMesh`). `WalksUpAndDownStairs` walks them.
 * The rooms of shops upstairs don't depend on the furniture downstairs, which throws the same dice in the Godot game.
 
+* **Room to walk** (`RoomReach.Ease`, `Slim`; `BlockFurnish.WideWays`): things stand so that ways are 0.9 m wide (in a room too narrow for that 0.82 or 0.76 m; the player is 0.74 m), none leaves a long
+  way beside it that one only just squeezes through, and shelves that hang low count as in the way. `RoomToWalkTests` lets the player's body walk into every room of 180 buildings of every kind: of 2,571 rooms 4 were shut
+  in the Godot game, 34 had a part cut off, and there were 166 tight spots; here 0, 1 and 12. There is about as much furniture as before (pieces 1% fewer, blocks in shops, classrooms and the like 13%). A bedroom has one bed, or none if it is too small for that (as in Godot).
+* **Open shelves are empty** and know where things can stand (`FurnitureMaker.Spot`, `BlockFurnish.Place`), so that only what is really there is seen on them.
+
 Places Chris wrote down that can't be checked before their buildings are ported: the Lansing airport (42.77502, -84.58994), the jail kitchen
 (44.76158, -85.61819), the stairs at 44.76153, -85.61822.
+
+### Not the same yet
+
+To put back, as real items or placed objects, when items come (phase 5):
+
+* the loose things on desks, tables, stoves and counters: screens, telephones, keyboards, mugs, papers, trays, pots, pans, jars;
+* coats on hooks, tools on pegboards and workbenches, bottles in wine racks, weights and balls on their racks;
+* goods in shops, books in bookcases, food in fridges and snack machines;
+* litter and searched-through furniture in robbed places (`Ransack`).
 
 ### Not yet ported
 

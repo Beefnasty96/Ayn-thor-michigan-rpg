@@ -232,7 +232,7 @@ namespace Michigan
         protected virtual int Seat(Design d, V3 size, FurnitureLook look, R2 r, int side, double turn, R2 under = default)
         {
             var t = Turned(r, turn);
-            if (!s.Holds(t) || _blocked.Any((b) => b.Intersects(r)) || _solids.Any((b) => b != under && b.Intersects(r)) || !WayPast(t)) return -1;
+            if (!s.Holds(t) || _blocked.Any((b) => b.Intersects(r)) || _solids.Any((b) => b != under && b.Intersects(r)) || !WayPast(t, false, true)) return -1;
             return Put(d, size, look, r, side, 0.0, -1, turn);
         }
         /// What lies on a desk: papers, a screen and so on, and perhaps something to look through.
@@ -654,7 +654,7 @@ namespace Michigan
                     }
                 }
             }
-            if (!s.reach.IsOpen(_solids, _must, _open))
+            if (!s.reach.IsOpen(Standing(), _must, _open) || s.reach.Slim(Standing(), place))
             {
                 Undo(mark);
                 return false;

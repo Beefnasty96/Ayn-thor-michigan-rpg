@@ -125,15 +125,19 @@ namespace Michigan
             s = e.room;
             rng.Seed = e.seed;
             home = Taste(e);
-            s.reach.room = 0.38;
-            if (!s.whole) s.reach.Tighten(s.HasPoint);
             _solids = s.solid.Duplicate();
+            if (s.reach.Roomy) s.reach.Settle(_solids);
+            else
+            {
+                s.reach.room = 0.38;
+                if (!s.whole) s.reach.Tighten(s.HasPoint);
+            }
             _blocked = s.blocked;
             _open = s.reach.IsOpen(_solids);
             if (!_open)
             {
                 _blocked = s.blocked.Duplicate(); _blocked.AddRange(s.ways);
-                s.reach.IsOpen(_solids, null, false);
+                s.reach.IsOpen(Standing(), null, false);
             }
             Fill(e);
             MedKit(e);
@@ -219,14 +223,14 @@ namespace Michigan
         {
             for (int turn = 0; turn < 4; turn++)
             {
-                var strips = s.reach.CutOff(_solids).strips;
+                var strips = s.reach.CutOff(Standing()).strips;
                 if (strips.Count == 0) return;
                 var gone = new HashSet<int>();
                 for (int n = 0; n < pieces.Count; n++)
                 {
                     var p = pieces[n];
                     if (gone.Contains(p.on)) gone.Add(n);
-                    else if (p.solid && strips.Any(r => SolidsOf(p).Any(o => o.Intersects(r)))) gone.Add(n);
+                    else if ((p.solid || Hangs(p)) && strips.Any(r => SolidsOf(p).Any(o => o.Intersects(r)))) gone.Add(n);
                 }
                 if (gone.Count == 0) return;
                 TakeAway(gone);
@@ -264,7 +268,7 @@ namespace Michigan
             for (int turn = 0; turn < 40; turn++)
             {
                 OpenUp();
-                s.reach.CutOff(_solids);
+                s.reach.CutOff(Standing());
                 var spots = s.reach.Spots();
                 int n = 0;
                 while (n < pieces.Count && (!pieces[n].d.Has("lb") || CanSearch(n, spots))) n++;
@@ -294,7 +298,7 @@ namespace Michigan
                 if (!p.solid || p.d.Has("lb") || (p.solids != null) || Stays(p.d) || !near.Intersects(p.at) || pieces[n].on == q) continue;
                 p.solid = false;
                 var itself = Turned(p.at, p.turn);
-                s.reach.CutOff(_solids.Filter((r) => r != itself));
+                s.reach.CutOff(Standing().Filter((r) => r != itself));
                 var ok = CanSearch(n, s.reach.Spots(), q);
                 p.solid = true;
                 if (ok) return q;
@@ -378,12 +382,22 @@ namespace Michigan
             foreach (R2 b in _zones) if (b.Intersects(r) && b != default) return false;
             return true;
         }
+        /// Hangs so low and sticks out so far that one runs into it. (Not looked at in Godot.)
+        protected bool Bumps(V3 size, double y) => s.reach.Roomy && y >= 0.3 && y < 1.82 && size.z > 0.1;
+        bool Hangs(Placed p) => p.on < 0 && Bumps(p.s, p.y);
+        /// All that people have to walk round.
+        protected List<R2> Standing()
+        {
+            if (!s.reach.Roomy || !pieces.Any(Hangs)) return _solids;
+            var o = new List<R2>(_solids); foreach (var p in pieces) if (Hangs(p)) o.Add(p.at);
+            return o;
+        }
         /// Can you still get everywhere with something standing at r (and to that, if it is to be searched)?
-        protected virtual bool WayPast(R2 r, bool search = false)
+        protected virtual bool WayPast(R2 r, bool search = false, bool seat = false)
         {
             _solids.Add(r);
             if (search) _must.Add(r);
-            bool ok = s.reach.IsOpen(_solids, _must, _open);
+            bool ok = s.reach.IsOpen(Standing(), _must, _open) && (seat || !s.reach.Slim(Standing(), r));
             _solids.RemoveAt(_solids.Count - 1);
             if (search) _must.RemoveAt(_must.Count - 1);
             return ok;
@@ -548,7 +562,7 @@ namespace Michigan
                     }
                     else t += spare * rng.Randf();
                     if (!s.whole && !s.Holds(S.Strip(pick.wall, t, t + size.x, 0.01, size.z + 0.01))) continue;
-                    if (y < 0.3 && d.Opt("bump", true) && !WayPast(S.Strip(pick.wall, t, t + size.x, 0.0, size.z + 0.01), d.Has("lb"))) continue;
+                    if ((y < 0.3 && d.Opt("bump", true) || Bumps(size, y)) && !WayPast(S.Strip(pick.wall, t, t + size.x, 0.0, size.z + 0.01), d.Has("lb"))) continue;
                     return Against(pick.wall, t, d, size, look ?? Look(d), y, y > 0.0 ? 0.0 : 0.01);
                 }
             }
@@ -607,7 +621,7 @@ namespace Michigan
                     var sp = spots.PopAt(rng.Below(spots.Count));
                     if (sp.y + size.y > s.height - 0.08) continue;
                     double t = sp.t - size.x * 0.5;
-                    if (Spans(sp.wall, size.z, sp.y, sp.y + size.y, 0.0).Any(x => t >= x.A && t + size.x <= x.B) && !Doorway(sp.wall, t, t + size.x)) { Against(sp.wall, t, d, size, Look(d), sp.y); break; }
+                    if (Spans(sp.wall, size.z, sp.y, sp.y + size.y, 0.0).Any(x => t >= x.A && t + size.x <= x.B) && !Doorway(sp.wall, t, t + size.x) && (!Bumps(size, sp.y) || WayPast(S.Strip(sp.wall, t, t + size.x, 0.0, size.z)))) { Against(sp.wall, t, d, size, Look(d), sp.y); break; }
                 }
             }
         }
@@ -682,7 +696,7 @@ namespace Michigan
                     var w = new Wall { side = side, at = (side is 0 or 3 ? table.position[1 - a] - @out : table.end[1 - a] + @out) };
                     var r = S.Strip(w, t, t + size.x, 0.0, size.z);
                     var turn = @out < 0.32 ? rng.RandfRange(-0.12, 0.12) : rng.RandfRange(-0.5, 0.5);
-                    if (s.Holds(r) && !_blocked.Any((b) => b.Intersects(r)) && !_solids.Any((b) => b != table && b.Intersects(r)) && rng.Randf() < 0.93 && WayPast(Turned(r, turn)))
+                    if (s.Holds(r) && !_blocked.Any((b) => b.Intersects(r)) && !_solids.Any((b) => b != table && b.Intersects(r)) && rng.Randf() < 0.93 && WayPast(Turned(r, turn), false, true))
                     {
                         Put(d, size, l, r, side, 0.0, -1, turn);
                     }
@@ -856,7 +870,7 @@ namespace Michigan
             double mid = p.t + p.s.x * 0.5;
             var r = S.Strip(w, mid - size.x * 0.5, mid + size.x * 0.5, p.s.z + gap, p.s.z + gap + size.z);
             var turn = group == "officechair" ? rng.RandfRange(-0.5, 0.5) : 0.0;
-            if (!s.Holds(r) || _blocked.Any((b) => b.Intersects(r)) || _solids.Any((b) => b.Intersects(r) && b != p.at) || !WayPast(Turned(r, turn))) return -1;
+            if (!s.Holds(r) || _blocked.Any((b) => b.Intersects(r)) || _solids.Any((b) => b.Intersects(r) && b != p.at) || !WayPast(Turned(r, turn), false, true)) return -1;
             return Put(d, size, Look(d), r, (w.side + 2) % 4, 0.0, -1, turn);
         }
         protected virtual void Foyer()
@@ -899,6 +913,8 @@ namespace Michigan
             var group = kid || narrow < 2.75 ? "smallbed" : (whose == "main" && narrow > 3.9 && rng.Randf() < 0.5 ? "bigbed" : "bed");
             var bed = PlaceBed(group);
             if (bed < 0 && group != "smallbed") bed = PlaceBed("smallbed");
+            // (A bedroom has a bed, if there is any way past it.)
+            while (bed < 0 && s.reach.Narrower()) bed = PlaceBed("smallbed");
             if (bed >= 0)
             {
                 Placed b = pieces[bed];
@@ -1116,7 +1132,7 @@ namespace Michigan
             var must = _must.Duplicate();
             var n = CeilI((t1 - t0) / 0.6);
             for (int q = 0; q < n; q++) must.Add(S.Strip(w, Lerp(t0, t1, (double)q / n), Lerp(t0, t1, (q + 1.0) / n), 0.0, 0.66));
-            return s.reach.IsOpen(_solids.With(S.Strip(w, t0, t1, 0.0, 0.66)), must, _open);
+            return s.reach.IsOpen(Standing().With(S.Strip(w, t0, t1, 0.0, 0.66)), must, _open);
         }
         static double Needs(string what) => what switch { "fridge" => 0.95, "stove" => 0.77, "sink" => 0.84, _ => 0.60 };
         /// One stretch of a kitchen from x[0] to x[1], `length` of it used. Takes from `todo` what it holds.

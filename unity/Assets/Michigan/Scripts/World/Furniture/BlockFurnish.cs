@@ -26,6 +26,10 @@ namespace Michigan
         /// Where the blocks of each room that was furnished begin.
         public readonly List<(string role, int from)> ByRoom = new List<(string, int)>();
         public readonly List<Block> Blocks = new List<Block>(); public readonly List<Place> Places = new List<Place>();
+        /// With ways wide enough to walk, everywhere (RoomReach.Ease); in Godot many are narrower.
+        bool Roomy => Empty && WideWays;
+        /// For the tests, to count what it changes.
+        public static bool WideWays = true;
         int budget = 1800;                                     // most blocks in a building
         V2 focus;                                              // the main door: huge rooms are furnished only near it
         Rng rng = new Rng();
@@ -150,7 +154,7 @@ namespace Michigan
                 if (rect.Intersects(near)) { V2 lo = new V2(Math.Max(rect.position.x, near.position.x), Math.Max(rect.position.y, near.position.y)), up = new V2(Math.Min(rect.end.x, near.end.x), Math.Min(rect.end.y, near.end.y)); rect = new R2(lo, up - lo); }
             }
             int front = m.Front;
-            if (rect.GetArea() > CHECK_AREA) { Use(rect, front); Fill(role); return; }
+            if (rect.GetArea() > CHECK_AREA && !Roomy) { Use(rect, front); Fill(role); return; }
             int many = rect.GetArea() <= TURN_AREA ? 8 : 1; ulong state = rng.State; double best = double.PositiveInfinity; var choice = (side: front, flip: false); var strips = new List<R2>();
             MakeReach(m);
             _trial = true;
@@ -164,7 +168,7 @@ namespace Michigan
                 if (best < 0.001) break;
             }
             // Still a corner nobody can reach? Clear a way to it.
-            for (int turn = 0; turn < 4 && strips.Count > 0; turn++) { blocked.AddRange(strips); Try(rect, choice, role, state); strips = reach.CutOff(_solid).strips; }
+            for (int turn = 0; turn < (Roomy ? 12 : 4) && strips.Count > 0; turn++) { blocked.AddRange(strips); Try(rect, choice, role, state); strips = reach.CutOff(_solid).strips; }
             _trial = false; rng.State = state;
             Use(rect, choice.side); _flip = choice.flip;
             Fill(role);
@@ -181,7 +185,9 @@ namespace Michigan
         void MakeReach(Room m)
         {
             int id = m.Id; reach = new RoomReach { points = _points };
-            reach.Setup(_box, m.Area > _box.GetArea() - 0.05, p => planner.RoomAt(p) == id, planner.Stair == null ? default : new R2(planner.Stair.Flight));
+            bool whole = m.Area > _box.GetArea() - 0.05; R2 stairs = planner.Stair == null ? default : new R2(planner.Stair.Flight);
+            if (!Roomy) { reach.Setup(_box, whole, p => planner.RoomAt(p) == id, stairs); return; }
+            reach.SetupRoomy(_box, whole, p => planner.RoomAt(p) == id, stairs); reach.Settle(placed.Count > 0 && home ? placed : new List<R2>());
         }
 
         void Use(R2 rect, int front) { _r = rect; _front = front; _flip = false; W = front % 2 == 0 ? rect.size.x : rect.size.y; D = front % 2 == 0 ? rect.size.y : rect.size.x; }
@@ -290,7 +296,7 @@ namespace Michigan
                 for (double u = 0.2; u + 1.2 < W - 0.2; u += 1.25) if (Fits(u, D - 0.88, u + 1.2, D - 0.05)) Fridge(u, grocery ? "g_dairy" : "drinks");
                 back = 1.9;
             }
-            for (double u = 1; u + 1 < W - 0.8; u += 2.6) Shelf(u, front, u + 0.95, D - back - 1.4, small ? 1.3 : 2.1, STEEL, SHELF_GOODS, grocery || small ? "g_cans" : "wares");
+            for (double u = Roomy ? 1.05 : 1; u + 1 < W - (Roomy ? 1.05 : 0.8); u += 2.6) Shelf(u, front, u + 0.95, D - back - 1.4, small ? 1.3 : 2.1, STEEL, SHELF_GOODS, grocery || small ? "g_cans" : "wares");
             if (!grocery || W <= 8) return;
             for (int n = 0; n < 3; n++)
             {
@@ -584,17 +590,21 @@ namespace Michigan
         void HotelRoom()
         {
             var bw = 1.5;
-            Bed(W / 2 - bw / 2, D - 0.02, bw);
-            if (W > 3.0)
+            var bed = W / 2;
+            if (Roomy && W < 3.6) bed = W - bw / 2 - 0.02;          // against the wall, where there is no room on both sides
+            Bed(bed - bw / 2, D - 0.02, bw);
+            if (W > (Roomy ? 2.6 : 3.0)) Put(bed - bw / 2 - 0.5, D - 0.42, bed - bw / 2 - 0.05, D - 0.02, 0.0, 0.55, WOOD_DARK);
+            if (W > 3.0 && bed == W / 2)
             {
-                Put(W / 2 - bw / 2 - 0.5, D - 0.42, W / 2 - bw / 2 - 0.05, D - 0.02, 0.0, 0.55, WOOD_DARK);
                 Put(W / 2 + bw / 2 + 0.05, D - 0.42, W / 2 + bw / 2 + 0.5, D - 0.02, 0.0, 0.55, WOOD_DARK);
             }
-            Put(0.02, D * 0.4, 0.55, D * 0.4 + 1.2, 0.0, 0.75, WOOD_DARK);   // desk
-            if (Fits(W - 0.5, D * 0.4, W - 0.02, D * 0.4 + 1.2))
+            var v = D * 0.4;
+            if (Roomy) v = Math.Max(0.1, Math.Min(v, D - 2.1 - 0.95 - 1.2));       // not beside the foot of the bed
+            Put(0.02, v, 0.55, v + 1.2, 0.0, 0.75, WOOD_DARK);   // desk
+            if (Fits(W - 0.5, v, W - 0.02, v + 1.2))
             {
-                Put(W - 0.5, D * 0.4, W - 0.02, D * 0.4 + 1.2, 0.0, 0.6, WOOD_DARK);   // TV stand
-                Put(W - 0.3, D * 0.4 + 0.1, W - 0.24, D * 0.4 + 1.1, 0.62, 1.2, BLACK, false);
+                Put(W - 0.5, v, W - 0.02, v + 1.2, 0.0, 0.6, WOOD_DARK);   // TV stand
+                Put(W - 0.3, v + 0.1, W - 0.24, v + 1.1, 0.62, 1.2, BLACK, false);
             }
         }
         void Desk(double u, double v, Col col)
@@ -647,15 +657,18 @@ namespace Michigan
         }
         void Exam()
         {
-            if (Fits(W / 2 - 0.35, D - 1.95, W / 2 + 0.35, D - 0.05))
+            if (Roomy && D < 3.0) _lost += 3;
+            var mid = Roomy && W >= 3.3 ? Math.Max(W / 2, 2.0) : W / 2;       // (one gets past it on the side of the counter)
+            if (!(Roomy && D < 3.0) && Fits(mid - 0.35, D - 1.95, mid + 0.35, D - 0.05))
             {
-                Put(W / 2 - 0.35, D - 1.95, W / 2 + 0.35, D - 0.05, 0.0, 0.75, OFFWHITE);   // exam table
-                Put(W / 2 - 0.33, D - 1.92, W / 2 + 0.33, D - 0.08, 0.75, 0.82, new Col(0.55, 0.72, 0.82, T.FLeather / 255.0), false);
+                Put(mid - 0.35, D - 1.95, mid + 0.35, D - 0.05, 0.0, 0.75, OFFWHITE);   // exam table
+                Put(mid - 0.33, D - 1.92, mid + 0.33, D - 0.08, 0.75, 0.82, new Col(0.55, 0.72, 0.82, T.FLeather / 255.0), false);
             }
-            Put(0.1, D - 2.0, 0.65, D - 0.1, 0.0, 0.9, WHITE);   // counter + sink
+            Put(0.1, Roomy ? Math.Max(D - 2.0, 1.1) : D - 2.0, 0.65, D - 0.1, 0.0, 0.9, WHITE);   // counter + sink
             Put(0.12, D - 1.4, 0.6, D - 1.0, 0.9, 0.95, STEEL, false);
-            Put(W - 0.6, 0.3, W - 0.15, 0.75, 0.0, 0.5, DARK, false);   // chair
-            Put(W - 0.8, 0.3, W - 0.15, 0.9, 0.0, 0.75, WOOD_LIGHT);   // desk
+            double near = Roomy ? 0.05 : 0.3;
+            Put(W - 0.6, near, W - 0.15, near + 0.45, 0.0, 0.5, DARK, false);   // chair
+            Put(W - 0.8, near, W - 0.15, near + 0.6, 0.0, 0.75, WOOD_LIGHT);   // desk
         }
         void Patient()
         {
@@ -684,18 +697,19 @@ namespace Michigan
         {
             // Board on the back wall, teacher's desk before it, rows of student desks facing it.
             Put(W / 2 - 1.8, D - 0.08, W / 2 + 1.8, D - 0.03, 0.9, 2.1, BOARD_GREEN, false);
-            Put(W / 2 - 0.8, D - 1.6, W / 2 + 0.8, D - 0.9, 0.0, 0.76, WOOD);
-            var u = 0.95;
-            while (u + 0.65 < W - 0.9)
+            double board = Roomy ? 1.1 : 0.9;
+            Put(W / 2 - 0.8, D - board - 0.7, W / 2 + 0.8, D - board, 0.0, 0.76, WOOD);
+            var u = Roomy ? 1.05 : 0.95;
+            while (u + 0.65 < W - (Roomy ? 1.05 : 0.9))
             {
-                var v = 0.95;
-                while (v + 0.6 < D - 2.4)
+                var v = Roomy ? 1.15 : 0.95;
+                while (v + 0.6 < D - (Roomy ? 2.95 : 2.4))
                 {
                     Put(u, v + 0.25, u + 0.65, v + 0.75, 0.0, 0.74, WOOD_LIGHT);
                     Put(u + 0.1, v - 0.25, u + 0.55, v + 0.15, 0.0, 0.44, new Col(0.2, 0.35, 0.6, T.FPlastic / 255.0), false);
-                    v += 1.3;
+                    v += Roomy ? 1.5 : 1.3;
                 }
-                u += 1.2;
+                u += Roomy ? 1.7 : 1.2;
             }
             PutRun(0.8, 0.02, W - 0.8, 0.34, 0.0, 1.0, WOOD_LIGHT);   // cubbies
         }
@@ -765,7 +779,7 @@ namespace Michigan
                 Put(u, D - 0.5, u + 0.38, D - 0.05, 0.0, 1.8, new Col(0.30, 0.42, 0.62, T.FMetal / 255.0));
                 u += 0.4;
             }
-            if (W > 3.0 && D > 3.0) PutRun(0.9, D / 2 - 0.2, W - 0.9, D / 2 + 0.2, 0.0, 0.45, WOOD_LIGHT);
+            if (W > 3.0 && D > (Roomy ? 3.6 : 3.0)) PutRun(Roomy ? 1.05 : 0.9, D / 2 - 0.2, W - (Roomy ? 1.05 : 0.9), D / 2 + 0.2, 0.0, 0.45, WOOD_LIGHT);
         }
         void Vault()
         {
@@ -875,7 +889,7 @@ namespace Michigan
                         PutRun(u0, v - 0.08, u1, v, 0.0, 0.95, col.Darkened(0.15), false);   // back
                     }
                 }
-                v += 1.3;
+                v += Roomy ? 1.45 : 1.3;
             }
         }
         void Gym()
@@ -994,7 +1008,7 @@ namespace Michigan
             {
                 Put(u, 1.0, u + 1.0, D - 1.0, 0.0, 0.8, WOOD_LIGHT);
                 Put(u + 0.05, 1.05, u + 0.95, D - 1.05, 0.8, 1.0, PLANT, false);
-                u += 1.8;
+                u += Roomy ? 2.0 : 1.8;
             }
         }
         void Car(double u, double v, Col col)
