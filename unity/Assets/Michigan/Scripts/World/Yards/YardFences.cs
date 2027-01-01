@@ -141,14 +141,10 @@ namespace Michigan
             Out.Runs = kept;
         }
 
-        static List<Vector2[]> Without(List<Vector2[]> lines, Vector2[] area) { var o = new List<Vector2[]>(); foreach (var l in lines) o.AddRange(Shapes.LineWithout(l, area)); return o; }
-
         /// A line without what lies in one of the areas.
         static List<Vector2[]> Opened(Vector2[] line, List<Vector2[]> areas)
         {
-            var o = new List<Vector2[]> { line };
-            foreach (var a in areas) o = Without(o, a);
-            return o.FindAll(p => p.Length > 1);
+            return Shapes.LinesWithout(new List<Vector2[]> { line }, areas).FindAll(p => p.Length > 1);
         }
 
         // ------------------------------------------------------------ what they are made of
@@ -202,20 +198,21 @@ namespace Michigan
             return -1;
         }
 
-        static readonly float[] beside = { -1, -0.45f, -0.1f, 0.1f, 0.45f, 1 }; static readonly double[] besides = { -1, -0.45, -0.1, 0.1, 0.45, 1 };
+        static readonly float[] beside = { -1, -0.45f, -0.1f, 0.1f, 0.45f, 1 }; static readonly double[] besides = { -1, -0.45, -0.1, 0.1, 0.45, 1 }, ends2 = { 0.2, 0.8 }, across3 = { 0.15, 0.5, 0.85 }; static readonly int[] sides2 = { -1, 1 }; static readonly float[] farther = { 0f, 2.5f };
+        readonly HashSet<Vector2Int> seenCells = new HashSet<Vector2Int>(); readonly HashSet<(int, int)> seenParts = new HashSet<(int, int)>(); readonly Dictionary<int, Way> best = new Dictionary<int, Way>(); readonly List<int> order = new List<int>();   // used again and again
 
         /// No building within `far` metres before or behind a gate from a to b.
         bool WayFree(Vector2 a, Vector2 b, double far)
         {
             var n = Shapes.Aside(Shapes.Unit(b - a));
-            foreach (double f in new[] { 0.2, 0.8 }) foreach (double x in besides) if (Hit(Shapes.Lerp(a, b, f) + n * (float)far * (float)x) >= 0) return false;
+            foreach (double f in ends2) foreach (double x in besides) if (Hit(Shapes.Lerp(a, b, f) + n * (float)far * (float)x) >= 0) return false;
             return true;
         }
 
         /// The nearest places on streets around c, at most one per street, the nearest first.
         List<Way> Fronts(Vector2 c, double reach)
         {
-            var best = new Dictionary<int, Way>(); var order = new List<int>(); double nearest = double.PositiveInfinity; var home = CellOf(c, 16);
+            best.Clear(); order.Clear(); double nearest = double.PositiveInfinity; var home = CellOf(c, 16);
             for (int r = 0; r * 16.0 - 16 < Math.Min(reach, nearest * 1.7 + 6); r++)
                 for (int y = -r; y <= r; y++)
                 for (int x = -r; x <= r; x++)
@@ -231,7 +228,10 @@ namespace Michigan
                         best[s] = new Way { D = d, At = at, Street = s, Point = q }; nearest = Math.Min(nearest, d);
                     }
                 }
-            return order.Select(s => best[s]).OrderBy(w => w.D).ToList();
+            // (Of two as far away the one found first stays first.)
+            var o = new List<Way>(order.Count);
+            foreach (int s in order) { var w = best[s]; int at = o.Count; while (at > 0 && o[at - 1].D > w.D) at--; o.Insert(at, w); }
+            return o;
         }
 
         /// How far there is nothing from the house on along `dir`, for a strip as wide as it is, and the building there or -1.
@@ -240,7 +240,7 @@ namespace Michigan
             var side = new Vector2(-dir.y, dir.x); double lo = double.PositiveInfinity, up = double.NegativeInfinity, from = up;
             foreach (var p in h.Ring) { lo = Math.Min(lo, Dot(p - h.C, side)); up = Math.Max(up, Dot(p - h.C, side)); from = Math.Max(from, Dot(p - h.C, dir)); }
             for (double d = from + 0.7; d < from + far; d += 1.4)
-                foreach (double f in new[] { 0.15, 0.5, 0.85 })
+                foreach (double f in across3)
                 {
                     int b = Hit(h.C + dir * (float)d + side * (float)Shapes.Lerp(lo, up, f), h.Building);
                     if (b >= 0) return (d - from, b);
@@ -358,7 +358,7 @@ namespace Michigan
         bool Yard(House h)
         {
             Vector2 c = h.C, f = h.F, x = h.X; double wide = h.Town >= 1.6 ? 13 : h.Town >= 0.8 ? 22 : 32; h.Sides = new (Vector2, Vector2)[2];
-            foreach (int s in new[] { -1, 1 })
+            foreach (int s in sides2)
             {
                 var (gap, n) = Beside(h, s);
                 if (gap < wide) { h.Sides[s < 0 ? 0 : 1] = Between(h, n); continue; }
@@ -385,7 +385,7 @@ namespace Michigan
         /// How far the next street is from c along dir (to its near edge), or -1.
         double StreetBehind(Vector2 c, Vector2 dir, double far)
         {
-            double best = double.PositiveInfinity; var seen = new HashSet<(int, int)>();
+            double best = double.PositiveInfinity; var seen = seenParts; seen.Clear();
             for (double d = 8; d < far + 12; d += 10)
             {
                 if (streetAt.TryGetValue(CellOf(c + dir * (float)d, 16), out var list))
@@ -504,10 +504,10 @@ namespace Michigan
         int Garage(House y)
         {
             for (double d = y.Y1 + 2; d < y.Deep + 3; d += 2.5)
-                foreach (int s in new[] { -1, 1 })
+                foreach (int s in sides2)
                 {
                     var p = y.C - y.F * (float)d + y.X * (float)(s < 0 ? y.X0 + 0.5 : y.X1 - 0.5);
-                    foreach (float more in new[] { 0f, 2.5f })
+                    foreach (float more in farther)
                     {
                         int b = Hit(p + y.X * s * more, y.Building);
                         if (b >= 0 && !houseOf.ContainsKey(b) && Math.Abs(Shapes.Area(rings[b])) > 16) return s;
@@ -575,7 +575,7 @@ namespace Michigan
             var had = new HashSet<Vector2[]>();
             foreach (var key in CellsOf(box, 16)) if (taken.TryGetValue(key, out var l)) foreach (var yard in l) if (had.Add(yard)) cuts.Add(yard);
             var kept = lines.ConvertAll(l => l.ToArray());
-            foreach (var cut in cuts) kept = Without(kept, cut);
+            kept = Shapes.LinesWithout(kept, cuts);
             foreach (var whole in kept)
                 foreach (var l in OffWalls(whole))
                     foreach (var part in Dry(l))
@@ -692,7 +692,7 @@ namespace Michigan
 
         void Enter(Vector2 a, Vector2 b, bool mapped = false)
         {
-            var wide = Vector2.one * (float)(mapped ? NearMapped : Moved); int steps = Math.Max(1, (int)Math.Ceiling(Shapes.Distance(a, b) / 5.0)); var seen = new HashSet<Vector2Int>();
+            var wide = Vector2.one * (float)(mapped ? NearMapped : Moved); int steps = Math.Max(1, (int)Math.Ceiling(Shapes.Distance(a, b) / 5.0)); var seen = seenCells; seen.Clear();
             for (int e = 0; e < steps; e++)
             {
                 Vector2 p0 = Shapes.Lerp(a, b, (double)e / steps), p1 = Shapes.Lerp(a, b, (double)(e + 1) / steps), lo = (Vector2.Min(p0, p1) - wide) / (float)Cell, up = (Vector2.Max(p0, p1) + wide) / (float)Cell;
@@ -705,7 +705,7 @@ namespace Michigan
         {
             var o = new List<(Vector2, Vector2)>(); double length = Shapes.Distance(a, b);
             if (length < 0.05) return o;
-            var d = (b - a) / (float)length; var free = new List<(double, double)> { (0, length) }; var seen = new HashSet<Vector2Int>(); int steps = (int)Math.Ceiling(length / 6);
+            var d = (b - a) / (float)length; var free = new List<(double, double)> { (0, length) }; var seen = seenCells; seen.Clear(); int steps = (int)Math.Ceiling(length / 6);
             for (int e = 0; e <= steps; e++)
             {
                 var key = CellOf(Shapes.Lerp(a, b, (double)e / steps), (float)Cell);

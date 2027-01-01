@@ -180,7 +180,7 @@ namespace Michigan
             foreach (var s in Stones)
             {
                 var form = (s.Size > SmallOne ? big : small)[s.Shape]; var key = new Vector2Int((int)Math.Floor(s.At.x / Piece), (int)Math.Floor(s.At.z / Piece));
-                if (!pieces.TryGetValue(key, out var m)) { pieces[key] = m = MeshParts.New(); o.Add(m); }
+                if (!pieces.TryGetValue(key, out var m)) { pieces[key] = m = new MeshParts(); o.Add(m); }
                 Vector3 nx = s.X / s.X.sqrMagnitude, ny = s.Y / s.Y.sqrMagnitude, nz = s.Z / s.Z.sqrMagnitude;
                 for (int q = 0; q < form.Places.Length; q += 3)
                 {

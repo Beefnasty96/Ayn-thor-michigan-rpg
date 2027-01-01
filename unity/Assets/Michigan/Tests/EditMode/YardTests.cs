@@ -24,7 +24,7 @@ namespace Michigan.Tests
             // Godot's fields share no corners.
             MeshParts Apart(MeshParts m)
             {
-                var o = MeshParts.New();
+                var o = new MeshParts();
                 foreach (int k in m.Triangles) { o.Triangles.Add(o.Count); o.Add(m.Places[k], m.Normals[k], m.Colors[k], m.UV[k], m.UV2[k]); }
                 return o;
             }

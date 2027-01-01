@@ -51,7 +51,7 @@ namespace Michigan
         public static readonly Color Red = new Color(0.72f, 0.07f, 0.11f, 0.5f), Green = new Color(0f, 0.39f, 0.24f, 0.5f), White = new Color(0.90f, 0.90f, 0.88f, 0.5f), Steel = new Color(0.60f, 0.62f, 0.63f),
             Back = new Color(0.52f, 0.54f, 0.55f), Cable = new Color(0.12f, 0.12f, 0.13f), Housing = new Color(0.80f, 0.58f, 0.06f), Face = new Color(0.05f, 0.05f, 0.06f);
 
-        public readonly MeshParts Mesh = MeshParts.New();
+        public readonly MeshParts Mesh = new MeshParts();
 
         /// To the right of whoever looks along `way`.
         public static Vector3 Right(Vector3 way) => new Vector3(-way.z, 0, way.x);

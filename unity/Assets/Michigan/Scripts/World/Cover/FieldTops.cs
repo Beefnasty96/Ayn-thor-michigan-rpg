@@ -39,7 +39,7 @@ namespace Michigan
             var there = new bool[256];
             foreach (byte c in t.Crops) there[c] = true;
             bool block = false; foreach (int k in blocks.Keys) block |= there[k] || there[k + FarmData.Turned];
-            var m = MeshParts.New();
+            var m = new MeshParts();
             if (block) Blocks(t, m);
             foreach (int k in hedges.Keys)
                 foreach (int code in new[] { k, k + FarmData.Turned })

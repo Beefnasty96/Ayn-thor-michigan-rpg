@@ -302,7 +302,7 @@ namespace Michigan
         {
             int At(float x) => Math.Min(Math.Max((int)Math.Floor(x / 250f), 0), 3);
             int key = At(p.y) * 4 + At(p.x); var d = rail ? railAt : deckAt;
-            if (!d.TryGetValue(key, out var m)) { d[key] = m = MeshParts.New(); (rail ? Rails : Decks).Add(m); }
+            if (!d.TryGetValue(key, out var m)) { d[key] = m = new MeshParts(); (rail ? Rails : Decks).Add(m); }
             return m;
         }
 

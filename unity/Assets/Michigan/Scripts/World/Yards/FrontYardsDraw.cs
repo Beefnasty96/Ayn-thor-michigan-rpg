@@ -13,8 +13,8 @@ namespace Michigan
         /// plain concrete and stepping stones: the road shader draws them, like the sidewalks.
         public sealed class Drawn
         {
-            public readonly MeshParts Drives = MeshParts.New(); public readonly MeshParts[] Ways = Some(), Paths = Some();
-            static MeshParts[] Some() { var o = new MeshParts[MeshParts.Per * MeshParts.Per]; for (int k = 0; k < o.Length; k++) o[k] = MeshParts.New(); return o; }
+            public readonly MeshParts Drives = new MeshParts(); public readonly MeshParts[] Ways = Some(), Paths = Some();
+            static MeshParts[] Some() { var o = new MeshParts[MeshParts.Per * MeshParts.Per]; for (int k = 0; k < o.Length; k++) o[k] = new MeshParts(); return o; }
         }
 
         /// The colour and the second texture coordinate for Drive.shader. layer: a whole number.

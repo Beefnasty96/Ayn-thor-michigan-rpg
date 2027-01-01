@@ -450,11 +450,13 @@ namespace Michigan
             return o;
         }
 
+        [ThreadStatic] static HashSet<Vector2Int> marked;
+
         /// Enters something in the cells that a line from a to b (`wide` to its sides) goes through.
         static void Mark(Dictionary<Vector2Int, List<int>> o, Vector2 a, Vector2 b, double wide, int what, int more = -1)
         {
             int steps = Math.Max(1, Ceil(Shapes.Distance(a, b) / 4.0));
-            var done = new HashSet<Vector2Int>(); var aside = new Vector2((float)wide, (float)wide);
+            var done = marked ??= new HashSet<Vector2Int>(); done.Clear(); var aside = new Vector2((float)wide, (float)wide);
             for (int e = 0; e < steps; e++)
             {
                 Vector2 p0 = Shapes.Lerp(a, b, (double)e / steps), p1 = Shapes.Lerp(a, b, (double)(e + 1) / steps);

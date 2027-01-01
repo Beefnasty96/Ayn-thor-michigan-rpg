@@ -8,37 +8,15 @@ namespace Michigan
     /// Godot version, v to the SOUTH: whoever makes a mesh of it turns them (see TileBuilder).
     public sealed class MeshParts
     {
-        public readonly List<Vector3> Places = new List<Vector3>(), Normals = new List<Vector3>();
-        public readonly List<Color> Colors = new List<Color>();
-        public readonly List<Vector2> UV = new List<Vector2>(), UV2 = new List<Vector2>();
-        public readonly List<Vector4> More = new List<Vector4>();     // only buildings have it: see Building.shader
-        public readonly List<int> Triangles = new List<int>();
+        public readonly Chunks<Vector3> Places = new Chunks<Vector3>(), Normals = new Chunks<Vector3>();
+        public readonly Chunks<Color> Colors = new Chunks<Color>();
+        public readonly Chunks<Vector2> UV = new Chunks<Vector2>(), UV2 = new Chunks<Vector2>();
+        public readonly Chunks<Vector4> More = new Chunks<Vector4>(); // only buildings have it: see Building.shader
+        public readonly Chunks<int> Triangles = new Chunks<int>();
         public int Count => Places.Count;
 
-        // Lists that were used once are used again: a tile fills a hundred thousand corners. The few big ones (all buildings, all
-        // roads of a tile) are kept apart: if small pieces got them, in time every list would be as long as the longest ever needed.
-        const int Big = 16384, MostBig = 3, MostSmall = 24 << 20;     // corners; how many; bytes of all together
-        static readonly System.Collections.Concurrent.ConcurrentBag<MeshParts> small = new System.Collections.Concurrent.ConcurrentBag<MeshParts>(), big = new System.Collections.Concurrent.ConcurrentBag<MeshParts>();
-        static int smallBytes;
-        int Bytes => Places.Capacity * 12 + Normals.Capacity * 12 + Colors.Capacity * 16 + (UV.Capacity + UV2.Capacity) * 8 + More.Capacity * 16 + Triangles.Capacity * 4;
-
-        /// all: for everything of its kind in a tile, not for a piece.
-        public static MeshParts New(bool all = false)
-        {
-            if (all) return big.TryTake(out var b) ? b : new MeshParts();
-            if (!small.TryTake(out var o)) return new MeshParts();
-            System.Threading.Interlocked.Add(ref smallBytes, -o.Bytes);
-            return o;
-        }
-
-        /// Nobody may use it any more after this.
-        public void Done()
-        {
-            Places.Clear(); Normals.Clear(); Colors.Clear(); UV.Clear(); UV2.Clear(); More.Clear(); Triangles.Clear();
-            if (Places.Capacity > Big) { if (big.Count < MostBig) big.Add(this); return; }
-            int bytes = Bytes;
-            if (System.Threading.Interlocked.Add(ref smallBytes, bytes) > MostSmall) System.Threading.Interlocked.Add(ref smallBytes, -bytes); else small.Add(this);
-        }
+        /// Nobody may use it any more after this: its memory goes to the next one.
+        public void Done() { Places.Clear(); Normals.Clear(); Colors.Clear(); UV.Clear(); UV2.Clear(); More.Clear(); Triangles.Clear(); }
         public bool Empty => Triangles.Count == 0;
 
         public void Add(Vector3 p, Vector3 normal, Color c, Vector2 uv, Vector2 uv2) { Places.Add(p); Normals.Add(normal); Colors.Add(c); UV.Add(uv); UV2.Add(uv2); }
@@ -67,27 +45,33 @@ namespace Michigan
             return At(v) * Per + At(u);
         }
 
+        [ThreadStatic] static byte[] cut; [ThreadStatic] static int[] order, by, to;      // for Pieces, kept for the next time
+
         /// Cut into one for each 250 m of the tile, every triangle by its middle, so that the graphics chip only gets what is in view.
         public List<MeshParts> Pieces()
         {
             var o = new List<MeshParts>();
             if (Empty) return o;
-            var own = new List<int>[Per * Per];
-            for (int q = 0; q < Triangles.Count; q += 3)
+            int m = Triangles.Count / 3; var first = new int[Per * Per + 1];
+            if (cut == null || cut.Length < m) cut = new byte[m * 5 / 4]; if (order == null || order.Length < m) order = new int[m * 5 / 4];
+            for (int q = 0; q < m; q++)
             {
-                var p = Places[Triangles[q]] + Places[Triangles[q + 1]] + Places[Triangles[q + 2]];
-                int k = PieceOf((double)p.x / 3, (double)p.z / 3);
-                (own[k] ??= new List<int>()).Add(q);
+                var p = Places[Triangles[q * 3]] + Places[Triangles[q * 3 + 1]] + Places[Triangles[q * 3 + 2]];
+                int k = PieceOf((double)p.x / 3, (double)p.z / 3); cut[q] = (byte)k; first[k + 1]++;
             }
-            var to = new int[Count]; var by = new int[Count];         // corner -> which one it is in the piece it was put in last (+ 1)
-            for (int k = 0; k < own.Length; k++)
+            for (int k = 0; k < Per * Per; k++) first[k + 1] += first[k];
+            var at = (int[])first.Clone();
+            for (int q = 0; q < m; q++) order[at[cut[q]]++] = q * 3;
+            // Corner -> which one it is in the piece it was put in last (+ 1).
+            if (by == null || by.Length < Count) { by = new int[Count * 5 / 4]; to = new int[by.Length]; } else Array.Clear(by, 0, Count);
+            for (int k = 0; k < Per * Per; k++)
             {
-                if (own[k] == null) continue;
-                var part = New();
-                foreach (int q in own[k])
+                if (first[k] == first[k + 1]) continue;
+                var part = new MeshParts();
+                for (int f = first[k]; f < first[k + 1]; f++)
                     for (int e = 0; e < 3; e++)
                     {
-                        int i = Triangles[q + e];
+                        int i = Triangles[order[f] + e];
                         if (by[i] != k + 1)
                         {
                             by[i] = k + 1; to[i] = part.Count; part.Add(Places[i], Normals[i], Colors[i], UV[i], UV2[i]);

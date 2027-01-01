@@ -293,7 +293,7 @@ namespace Michigan
         public MeshParts[] Draw(GroundDrape ground)
         {
             var o = new MeshParts[MeshParts.Per * MeshParts.Per];
-            for (int k = 0; k < o.Length; k++) o[k] = MeshParts.New();
+            for (int k = 0; k < o.Length; k++) o[k] = new MeshParts();
             MeshParts At(Vector2 p) => o[MeshParts.PieceOf(p.x, p.y)];
             foreach (var row in Rows)
             {

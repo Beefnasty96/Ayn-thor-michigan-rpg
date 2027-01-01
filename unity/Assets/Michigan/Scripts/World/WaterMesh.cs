@@ -14,7 +14,7 @@ namespace Michigan
 
         public static MeshParts Draw(TileData t, TileMap map, bool near)
         {
-            var o = MeshParts.New();
+            var o = new MeshParts();
             foreach (var w in map.Waters) Body(o, w);
             if (!near) return o;
             GroundDrape ground = null;

@@ -15,7 +15,7 @@ namespace Michigan
         static readonly Color soffit = new Color(0.74f, 0.73f, 0.69f, 0);
         static readonly Vector3 leaf = new Vector3(0.96f, 2.13f, 0.05f);     // a little smaller than its doorway
 
-        public readonly MeshParts Mesh = MeshParts.New(true);
+        public readonly MeshParts Mesh = new MeshParts();
         public int SolidCorners, SolidTriangles;  // of these, what one runs into: not the door frames, nobody should get caught on them
         public Facade[] Looks; public BuildingPlan[] Plans; public HashSet<Vector2Int> Roads;   // Roads: BuildingPlan.RoadGrid
 
@@ -333,7 +333,7 @@ namespace Michigan
                 foreach (var d in plan.Leaves())
                 {
                     var (at, wide, high) = Leaf(d); int k = MeshParts.PieceOf(d.C.x, d.C.y);
-                    if (parts[k] == null) { parts[k] = MeshParts.New(); box[k] = new Bounds(at, Vector3.zero); } else box[k].Encapsulate(at);
+                    if (parts[k] == null) { parts[k] = new MeshParts(); box[k] = new Bounds(at, Vector3.zero); } else box[k].Encapsulate(at);
                     Vector3 inward = new Vector3(d.In.x, 0, d.In.y), x = new Vector3(d.E.x, 0, d.E.y) * (leaf.x * 0.5f * wide), y = Vector3.up * (leaf.y * 0.5f * high), m = at - inward * (leaf.z * 0.5f);
                     float u = leaf.x * 0.5f, v = leaf.y * 0.5f; var look = plan.LookOf(d);
                     parts[k].Quad(m - x - y, m + x - y, m + x + y, m - x + y, -inward, look, new Vector2(-u, -v), new Vector2(u, -v), new Vector2(u, v), new Vector2(-u, v), new Vector2(wide * leaf.x, high * leaf.y));

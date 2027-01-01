@@ -40,6 +40,37 @@ namespace Michigan.Tests
             return null;
         }
 
+        /// LinesWithout leaves out cuts that can't touch a line. It must give what all of them one after the other give.
+        [Test]
+        public void CutsFarAwayChangeNothing()
+        {
+            var dice = new System.Random(5); int near = 0, dots = 0; float R(double a, double b) => (float)(a + dice.NextDouble() * (b - a));
+            for (int n = 0; n < 12000; n++)
+            {
+                var line = new Vector2[dice.Next(2, 7)]; var at = new Vector2(R(0, 1000), R(0, 1000));
+                for (int k = 0; k < line.Length; k++)
+                {
+                    line[k] = at;
+                    // (Also level, straight on, back again, and the same place twice.)
+                    switch (dice.Next(8)) { case 0: at += new Vector2(R(-9, 9), 0); break; case 1: at += new Vector2(0, R(-9, 9)); break; case 2: if (k > 0) at += line[k] - line[k - 1]; break; case 3: if (k > 0) at = line[k - 1]; break; case 4: break; default: at += new Vector2(R(-20, 20), R(-20, 20)); break; }
+                }
+                var areas = new List<Vector2[]>();
+                for (int k = dice.Next(1, 9); k > 0; k--)
+                {
+                    Vector2 c = line[0] + new Vector2(R(-50, 50), R(-50, 50)); float r = R(1, 15), turn = R(0, 6); int m = dice.Next(3, 8);
+                    // (Often with a corner just at the end of the line, so that hardly anything is left of it.)
+                    if (dice.Next(3) == 0) { var end = line[dice.Next(line.Length)]; c = end - new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)) * r + new Vector2(R(-2e-5, 2e-5), R(-2e-5, 2e-5)); }
+                    areas.Add(Enumerable.Range(0, m).Select(i => c + new Vector2(Mathf.Cos(turn + i * 6.2831f / m), Mathf.Sin(turn + i * 6.2831f / m)) * r).ToArray());
+                }
+                var all = new List<Vector2[]> { line };
+                foreach (var a in areas) { dots += all.Count(l => l.Length > 1 && l[0].Equals(l[1])); all = all.SelectMany(l => Shapes.LineWithout(l, a)).ToList(); }
+                var few = Shapes.LinesWithout(new List<Vector2[]> { line }, areas);
+                Assert.AreEqual(all.Count, few.Count, $"case {n}: parts");
+                for (int k = 0; k < all.Count; k++) CollectionAssert.AreEqual(all[k], few[k], $"case {n}, part {k}");
+                if (all.Count != 1) near++;
+            }
+            Assert.Greater(near, 300); Assert.Greater(dots, 3, "pieces without a length");
+        }
         [Test]
         public void ShapesAreGodots()
         {

@@ -11,7 +11,6 @@ namespace Michigan
     public static class Shapes
     {
         const float Epsilon = 0.00001f;
-        const int Digits = 5;                     // Clipper works in whole hundred-thousandths of a metre
 
         // ------------------------------------------------------------ vectors
 
@@ -245,40 +244,94 @@ namespace Michigan
 
         // ------------------------------------------------------------ cutting and widening
 
-        static PathD Path(IReadOnlyList<Vector2> points)
+        // What Clipper works with is kept on each thread for the next time. (One for areas and one for lines, as Clipper goes on working with
+        // its tree once it was asked for one.)
+        sealed class Cutter
         {
-            var o = new PathD(points.Count);
-            for (int i = 0; i < points.Count; i++) o.Add(new PointD(points[i].x, points[i].y));
-            return o;
+            public readonly Clipper64 Areas = new Clipper64 { PreserveCollinear = false }, Lines = new Clipper64 { PreserveCollinear = false };
+            public readonly Paths64 A = new Paths64(1) { new Path64() }, B = new Paths64(1) { new Path64() }, Out = new Paths64(), None = new Paths64(); public readonly PolyTree64 Tree = new PolyTree64();
+        }
+        [ThreadStatic] static Cutter cutter;
+
+        // Clipper counts in whole numbers: for cutting ClipperD's power of two, for widening hundred-thousandths of a metre.
+        const double Cuts = 131072, Widens = 100000;
+
+        static Paths64 Fill(Paths64 to, IReadOnlyList<Vector2> points, double scale)
+        {
+            var o = to[0]; o.Clear();
+            if (points is Vector2[] a) for (int i = 0; i < a.Length; i++) o.Add(new Point64(new PointD(a[i].x, a[i].y), scale));
+            else for (int i = 0; i < points.Count; i++) { var p = points[i]; o.Add(new Point64(new PointD(p.x, p.y), scale)); }
+            return to;
         }
 
-        static List<Vector2[]> Back(PathsD paths)
+        static List<Vector2[]> Back(Paths64 paths, double scale)
         {
-            var o = new List<Vector2[]>(paths.Count);
+            var o = new List<Vector2[]>(paths.Count); double by = 1 / scale;
             foreach (var p in paths)
             {
                 var r = new Vector2[p.Count];
-                for (int i = 0; i < r.Length; i++) r[i] = new Vector2((float)p[i].x, (float)p[i].y);
+                for (int i = 0; i < r.Length; i++) { var q = new PointD(p[i], by); r[i] = new Vector2((float)q.x, (float)q.y); }
                 o.Add(r);
             }
+            paths.Clear();
             return o;
         }
 
-        // One for areas and one for lines on each thread: they keep their memory for the next time. (Not one for both, as Clipper goes on
-        // working with its tree once it was asked for one.)
-        [ThreadStatic] static ClipperD areas, lines;
-
         static List<Vector2[]> Do(ClipType what, IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b, bool line)
         {
-            var c = line ? lines ??= new ClipperD(Digits) { PreserveCollinear = false } : areas ??= new ClipperD(Digits) { PreserveCollinear = false };
-            c.Clear();
-            if (line) c.AddOpenSubject(Path(a)); else c.AddSubject(Path(a));
-            c.AddClip(Path(b));
-            var o = new PathsD();
-            if (line) c.Execute(what, FillRule.EvenOdd, new PolyTreeD(), o); else c.Execute(what, FillRule.EvenOdd, o);
-            return Back(o);
+            if (what == ClipType.Intersection && Apart(a, b)) return new List<Vector2[]>();
+            var k = cutter ??= new Cutter(); var c = line ? k.Lines : k.Areas;
+            c.Clear(); Fill(k.A, a, Cuts); Fill(k.B, b, Cuts);
+            if (line) c.AddOpenSubject(k.A); else c.AddSubject(k.A);
+            c.AddClip(k.B);
+            if (line) c.Execute(what, FillRule.EvenOdd, k.Tree, k.Out); else c.Execute(what, FillRule.EvenOdd, k.Out, k.None);
+            return Back(k.Out, Cuts);
         }
 
+        /// Is there room between the boxes around the two?
+        static bool Apart(IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b)
+        {
+            if (a.Count == 0 || b.Count == 0) return false;
+            Box x = Box.Of(a), y = Box.Of(b); Vector2 xe = x.End, ye = y.End;
+            return x.At.x > ye.x + 0.01f || x.At.y > ye.y + 0.01f || xe.x < y.At.x - 0.01f || xe.y < y.At.y - 0.01f;
+        }
+
+        static List<Vector2[]> Widen(IReadOnlyList<Vector2> points, double by, JoinType join, EndType end, double arc)
+        {
+            var k = cutter ??= new Cutter(); var c = new ClipperOffset(2.0, Widens * arc);
+            c.AddPaths(Fill(k.A, points, Widens), join, end); c.Execute(by * Widens, k.Out);
+            return Back(k.Out, Widens);
+        }
+
+        /// The lines without what lies in any of the areas. (Clipper gives a line back as it was if an area is nowhere near it, but for its
+        /// rounding and maybe the other way round: that is only done once.)
+        public static List<Vector2[]> LinesWithout(List<Vector2[]> lines, List<Vector2[]> areas)
+        {
+            bool done = false;
+            foreach (var area in areas)
+            {
+                Vector2 low = Vector2.positiveInfinity, up = Vector2.negativeInfinity; bool near = !done;
+                foreach (var p in area) { low = Vector2.Min(low, p); up = Vector2.Max(up, p); }
+                for (int k = 0; k < lines.Count && !near; k++) near = Near(lines[k], low, up);
+                if (!near) continue;
+                var o = new List<Vector2[]>(lines.Count + 1);
+                foreach (var l in lines) if (done && !Near(l, low, up)) o.Add(l); else o.AddRange(LineWithout(l, area));
+                lines = o; done = true;
+            }
+            return lines;
+        }
+
+        static bool Near(Vector2[] line, Vector2 low, Vector2 up)
+        {
+            if (line.Length < 2) return true;                                   // the next cut takes that away, wherever it is
+            Vector2 a = line[0], b = a;
+            for (int k = 0; k < line.Length; k++)
+            {
+                a = Vector2.Min(a, line[k]); b = Vector2.Max(b, line[k]);
+                if (k > 0 && line[k].Equals(line[k - 1])) return true;      // and that
+            }
+            return a.x < up.x + 0.01f && a.y < up.y + 0.01f && b.x > low.x - 0.01f && b.y > low.y - 0.01f;
+        }
         /// clip_polygons(): a without b. Holes come as clockwise ones.
         public static List<Vector2[]> Without(IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b) => Do(ClipType.Difference, a, b, false);
         /// intersect_polygons()
@@ -292,9 +345,9 @@ namespace Michigan
 
         /// offset_polyline() with round corners and ends. (They may be 25 cm off a real circle: Godot's setting.)
         public static List<Vector2[]> Widened(IReadOnlyList<Vector2> line, double half) =>
-            Back(Clipper.InflatePaths(new PathsD { Path(line) }, half, JoinType.Round, EndType.Round, 2.0, Digits, 0.25));
+            Widen(line, half, JoinType.Round, EndType.Round, 0.25);
         /// offset_polygon() with pointed corners, or with the ones it makes when it isn't told which
         public static List<Vector2[]> Grown(IReadOnlyList<Vector2> ring, double by, bool square = false) =>
-            Back(Clipper.InflatePaths(new PathsD { Path(ring) }, by, square ? JoinType.Square : JoinType.Miter, EndType.Polygon, 2.0, Digits, 0.0));
+            Widen(ring, by, square ? JoinType.Square : JoinType.Miter, EndType.Polygon, 0.0);
     }
 }

@@ -1,4 +1,4 @@
-﻿/*******************************************************************************
+/*******************************************************************************
 * Author    :  Angus Johnson                                                   *
 * Date      :  11 October 2025                                                 *
 * Website   :  https://www.angusj.com                                          *
@@ -204,7 +204,9 @@ namespace Clipper2Lib
       FillRule fillRule = pathsReversed ? FillRule.Negative : FillRule.Positive;
 
       // clean up self-intersections ...
-      Clipper64 c = new Clipper64();
+      // Changed for this game: one for each thread, which keeps its memory for the next time.
+      Clipper64 c = _solutionTree != null ? new Clipper64() : _union ??= new Clipper64();
+      c.Clear();
       c.PreserveCollinear = PreserveCollinear;
       c.ReverseSolution = ReverseSolution != pathsReversed;
 #if USINGZ
@@ -215,8 +217,10 @@ namespace Clipper2Lib
         c.Execute(ClipType.Union, fillRule, _solutionTree);
       else
         c.Execute(ClipType.Union, fillRule, _solution);
-
+      c.Clear();
     }
+
+    [ThreadStatic] private static Clipper64? _union;
 
     public void Execute(double delta, Paths64 solution)
     {

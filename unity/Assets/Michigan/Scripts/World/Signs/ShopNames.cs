@@ -81,7 +81,7 @@ namespace Michigan
             {
                 var line = letters.Line(n.Text, out double width); int k = MeshParts.PieceOf(n.At.x, n.At.z);
                 if (line.Count == 0) continue;
-                if (by[k] == null) o.Add(by[k] = MeshParts.New());
+                if (by[k] == null) o.Add(by[k] = new MeshParts());
                 var right = Vector3.Cross(Vector3.up, n.Out); double foot = Math.Ceiling(letters.Ascent + letters.Descent) * 0.5 - letters.Ascent;
                 // All the outlines first, or they would lie over the letters before them.
                 for (int pass = 0; pass < 2; pass++)
