@@ -201,11 +201,17 @@ keeps its patience while the search for a way is still running (`ZombieMind.Walk
 The search looks at up to 14,000 cells for one who asks (7,000 in the Godot game): in a big school or office it gave up too soon. Its time in a frame is limited all the same.
 
 Who follows a noise gets through 95 of 95 times in 32 buildings (house, office, school ...), half of them within 23 s, the last after 106 s. `IndoorTests` allows one miss in
-36: in the biggest office one was still looking for its way after 150 s in one of four runs.
+36: in the biggest office (1275, not among those 32) one was still looking for its way after 150 s in one of two runs.
 
-Known fault, from the Godot game's floor plans: in a few buildings a room consists of two parts that only touch at a corner, so walls cut off a part of a storey, for
-the player too. In house 922 of the first tile that is most of the upper floor. `RoomToWalkTests` lists them as `WALLED OFF` (4 of its 218 buildings), and
-`IndoorTests` sends nobody there but names the buildings.
+Different on purpose: **every room can be walked into** (`RoomWays`). In the Godot game 117 of 24,248 rooms (1,134 m2, in 26 of the 1,896 buildings of two towns) were closed off:
+doorways that led at the side of the stairs or into a nook cut off from the rest of the room, rooms cut in two by a notch in the outside wall, posts in narrow parts of basements,
+and outlines pinched to less than a body is wide. Once the walls of a storey are planned, its floor is walked on a 0.1 m grid, and where a part can't be reached a doorway is moved
+or added; each part of a pinched outline gets an outside door of its own, and a basement is only dug under the part with the stairs. One room is left: a bedroom (8.7 m2) upstairs
+in house 702, two houses drawn as one that nearly only touch at a corner, with one way up. `RoomToWalkTests.EveryRoomCanBeReached` counts them; `FloorPlanner.AsGodot` plans as
+before, for the tests that compare with the Godot game.
+
+What stands on **open shelves is what is in them** (`ShelfStock`, `ItemModels`): each thing as its own model, nothing on empty ones, and drawers and doors show nothing. Of things
+that are alike up to three stand on each other. They are seen from 20 m (`Furnishings.Seen`). Guns, their parts and a few hand tools have no models yet.
 
 Not here yet: nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.
 

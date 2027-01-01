@@ -45,7 +45,7 @@ namespace Michigan
         public const double T = 0.02;                          // thickness of boards
 
         /// Something that can be searched: what it is called, how many pounds it holds, where it is (Box in the piece's space).
-        public sealed class Holder { public int Id, Pounds, Piece; public string Name, Part; public Design Design; public Cube Box; public Xf At; }
+        public sealed class Holder { public int Id, Pounds, Piece; public string Name, Part; public Design Design; public Cube Box; public Xf At; public readonly List<(string Kind, int Many)> Goods = new List<(string, int)>(); }
         /// A piece that was made, and where it is in the buffers: corners and triangles of main, fine and shadow, and of solid, before and after.
         public sealed class Piece { public Design Design; public V3 Size; public FurnitureLook Look; public int Seed; public Xf At; public int[] From, To; }
         /// Where things can stand or lie, to be seen: a row of `Kind` ("" for anything), Low to High in its own space, which At places.
@@ -56,6 +56,11 @@ namespace Michigan
         public readonly List<Spot> spots = new List<Spot>();
         public readonly Rng rng = new Rng();
         public bool Empty;
+        /// Who was here before the player; null: nobody.
+        public Ransack Sack;
+        /// The loose things that are still here, where Empty leaves them out of the picture.
+        public readonly List<Loose> stands = new List<Loose>();
+        readonly List<Cube> holes = new List<Cube>();
 
         protected Design _d;                                   // design being built
         protected FurnitureLook _l;                            // its look
@@ -76,7 +81,7 @@ namespace Michigan
             made.Add(one);
             int first = things.Count;
             int spot = spots.Count;
-            _count = 0; _whole = design.Has("item"); _keep = false;
+            _count = 0; _whole = design.Has("item"); _keep = false; holes.Clear(); Sack?.Piece(seed); int stood = stands.Count;
             Detail(false);
             if (_whole) Thing(design.Get("id"));               // all of it can be carried away
             if (design.Has("lb"))
@@ -91,6 +96,7 @@ namespace Michigan
             if (!design.Has("hang") && design.Opt("shade", true)) Shade(0, _w, 0, _dp);
             if (_whole) Done();
             for (int n = first; n < things.Count; n++) things[n].Piece = made.Count - 1;
+            for (int n = stood; n < stands.Count; n++) stands[n].Piece = made.Count - 1;
             Settle(spot);
             one.To = Ends();
         }
@@ -126,6 +132,7 @@ namespace Michigan
         public void Goods(string kind, int from, double x0, double x1, int n = 0, double per = 1.0, bool also = false)
         {
             if (_deep > 0 || _b.Count <= from) return;
+            if (!also) Note(kind, _b.V[from], n > 0 ? n : Math.Max(1, (int)Math.Floor((x1 - x0) / Items.Wide(kind) + 0.5)), x0, x1);
             V3 lo = new V3(1e9, 1e9, 1e9), hi = -lo; Xf back = at.AffineInverse();
             for (int q = from; q < _b.Count; q++) { V3 p = back * _b.V[q]; lo = lo.Min(p); hi = hi.Max(p); }
             if (hi.Z - lo.Z < 0.03) hi.Z = lo.Z + 0.03f;
@@ -147,7 +154,39 @@ namespace Michigan
         /// How much of a heap of `n` things is there.
         protected double Heaped(string what, int n) => Empty && !_keep ? 0.0 : 1.0;
         /// The last container has so many of them in it (comes with the items).
-        protected void Holds(string kind, int n, int parts = 0) { }
+        protected void Holds(string kind, int n, int parts = 0)
+        {
+            if (containers.Count == 0 || containers[containers.Count - 1].Piece != made.Count - 1) return;
+            int some = Sack == null ? n : 0; if (Sack != null) for (int q = 0; q < n; q++) if (Sack.Left(kind, parts == 0 ? q : 1000 + q * parts / n)) some++;
+            if (some > 0) containers[containers.Count - 1].Goods.Add((kind, some));
+        }
+
+        /// So many of a kind stand in a row from x0 to x1, in the container around `corner`, as far as others left them.
+        void Note(string kind, V3 corner, int n, double x0, double x1)
+        {
+            Holder best = null;
+            for (int q = containers.Count - 1; q >= 0 && containers[q].Piece == made.Count - 1; q--) if (best == null || containers[q].Box.Grow(0.05).Has(containers[q].At.AffineInverse() * corner)) best = containers[q];
+            if (best == null) return;
+            if (Sack == null) { best.Goods.Add((kind, n)); return; }
+            var home = made[made.Count - 1].At; double y = (home.AffineInverse() * corner).Y;
+            foreach (var (a, b) in Sack.Spans(kind, new object[] { (int)Math.Floor(y * 20 + 0.5), at.basis.Z.Dot(home.basis.Z) > 0 }, x0, x1))
+                best.Goods.Add((kind, Math.Max(1, (int)Math.Floor(n * (b - a) / Math.Max(x1 - x0, 0.01) + 0.5))));
+        }
+
+        protected override void Stood(Loose t)
+        {
+            V3 lo = new V3(1e9, 1e9, 1e9), hi = -lo; Xf back = made[made.Count - 1].At.AffineInverse();
+            for (int q = t.V0; q < main.Count; q++) { V3 p = back * main.V[q]; lo = lo.Min(p); hi = hi.Max(p); }
+            for (int q = t.F0; q < fine.Count; q++) { V3 p = back * fine.V[q]; lo = lo.Min(p); hi = hi.Max(p); }
+            if (Sack != null)
+            {
+                bool gone = !Sack.Left(t.Id, t.Number); V3 mid = (lo + hi) * 0.5;
+                // (Or it stood on something that is gone.)
+                foreach (var o in holes) gone |= Math.Abs(lo.Y - o.End.Y) < 0.03 && mid.X > o.Position.X && mid.X < o.End.X && mid.Z > o.Position.Z && mid.Z < o.End.Z;
+                if (gone) { holes.Add(Cube.Of(lo, hi)); return; }
+            }
+            stands.Add(t);
+        }
 
         // ------------------------------------------------------------------ cabinet fronts
 

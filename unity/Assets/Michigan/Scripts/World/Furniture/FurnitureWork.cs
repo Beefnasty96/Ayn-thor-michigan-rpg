@@ -8,7 +8,7 @@ using static Michigan.Gd;
 
 namespace Michigan
 {
-    /// Something in a room that can be searched. Empty for now: what is in it comes with the items.
+    /// Something in a room that can be searched.
     public sealed class Searchable
     {
         /// The same in every game: storey, room and number in that room.
@@ -16,6 +16,11 @@ namespace Michigan
         /// What it is called, which room it is in, and whose bedroom that is (main, kid, guest) or what a spare room is used for.
         public string Name, Room, Whose;
         public int Pounds; public Cube Box; public Xf At; public Design Design;
+        /// Rows of goods on its open shelves, how much earlier visitors left in it, and where its things are to be seen.
+        public List<(string Kind, int Many)> Goods; public double Left; public readonly List<FurnitureMaker.Spot> Spots = new List<FurnitureMaker.Spot>(); public double Longest = 2;
+        /// For Loot. house: "x_y_n", the building's name.
+        public LootPlace Place(string house) => new LootPlace { Key = house + "/" + Key, Name = Name, Room = Room, Design = Design.Id, Whose = Whose, Part = Part, Lb = Pounds, Left = Left, Goods = Goods.Count == 0 ? null : Goods.ConvertAll(g => (g.Kind, g.Many)) };
+        public string Part = "";
         public bool Near(V3 p, double within) { V3 q = At.Back(p), e = Box.End; double x = q.x - Clamp(q.x, Box.Position.x, e.x), y = q.y - Clamp(q.y, Box.Position.y, e.y), z = q.z - Clamp(q.z, Box.Position.z, e.z); return x * x + y * y + z * z < within * within; }
     }
 
@@ -68,19 +73,23 @@ namespace Michigan
             public void Dispose() { if (corners.IsCreated) corners.Dispose(); if (triangles.IsCreated) triangles.Dispose(); }
         }
 
-        public Part Main, Fine, Shadow;                                // Fine: handles, legs and other small parts
+        public Part Main, Fine, Shadow, Stock;                                // Fine: handles, legs and other small parts
         public readonly List<SolidPart> Solid = new List<SolidPart>(); public readonly List<Searchable> Searchables = new List<Searchable>();
         /// Where things can stand, lie or hang to be seen: how the open shelves get filled with what is really on them.
         public readonly List<FurnitureMaker.Spot> Places = new List<FurnitureMaker.Spot>();
         public int Pieces; public double Milliseconds; public Exception Error;
+        /// Loose things that stand on furniture.
+        public readonly List<FurnitureKit.Loose> Loose = new List<FurnitureKit.Loose>(); public int Shown, ShownTriangles; public double StockMilliseconds;
 
         /// For worker threads: never throws.
-        public static FurnitureWork Make(List<RoomJob> rooms, bool empty = true)
+        /// house: the building's name, for what is in its furniture; null: nothing is. changed: what is now in those somebody changed.
+        public static FurnitureWork Make(List<RoomJob> rooms, bool empty = true, string house = null, Dictionary<string, List<Item>> changed = null)
         {
             var o = new FurnitureWork(); var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                var m = Build(rooms, empty, o.Searchables); o.Pieces = m.made.Count; o.Places.AddRange(m.spots);
+                var m = Build(rooms, empty, o.Searchables); o.Pieces = m.made.Count; o.Places.AddRange(m.spots); o.Loose.AddRange(m.stands);
+                if (house != null) o.Fill(house, changed);
                 o.Main = Part.Of(m.main, "Furniture"); o.Fine = Part.Of(m.fine, "Fine parts"); o.Shadow = Part.Of(m.shadow, "Shadows");
                 if (m.solid.Count > 0) { var t = new List<Vector3>(m.solid.Count); foreach (V3 p in m.solid) t.Add(new Vector3(p.X, p.Y, p.Z)); SolidPart.Add(o.Solid, t, "Furniture", 0); }
             }
@@ -89,6 +98,27 @@ namespace Michigan
             return o;
         }
 
+        /// Draws what is on the open shelves and the loose things.
+        public void Fill(string house, Dictionary<string, List<Item>> changed)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var b = new FurnitureKit.Buf(); Shown = 0;
+            foreach (var c in Searchables)
+            {
+                if (c.Spots.Count == 0) continue;
+                var place = c.Place(house); if (changed == null || !changed.TryGetValue(place.Key, out var list)) list = Loot.In(place);
+                foreach (var s in ShelfStock.Place(list, c.Spots)) { ItemModels.Draw(s.Model, s.At, b); Shown++; }
+            }
+            foreach (var t in Loose)
+            {
+                var m = ItemModels.Of(t.Id, t.Number); if (m == null) continue;
+                V3 mid = (t.Low + t.High) * 0.5; ItemModels.Draw(m, t.At * new Xf(Basis.Identity, new V3(mid.X, t.Low.Y, mid.Z)), b); Shown++;
+            }
+            ShownTriangles = b.Tris / 3; Stock?.Dispose(); Stock = Part.Of(b, "Things"); StockMilliseconds = clock.Elapsed.TotalMilliseconds;
+        }
+
+        /// Who was in a room before the player; null: nobody.
+        static Ransack Before(RoomJob e) => (e.room.role ?? "").StartsWith("bk_", StringComparison.Ordinal) ? null : new Ransack(Ransack.FateOf(e.of == "mall" ? e.seed : e.home, e.use ?? ""));
+
         /// The furniture of some rooms, drawn in the tile. (FurnitureCatalog has to be loaded.)
         public static FurnitureMaker Build(List<RoomJob> rooms, bool empty, List<Searchable> searchables = null)
         {
@@ -96,16 +126,24 @@ namespace Michigan
             foreach (var e in rooms)
             {
                 int first = m.containers.Count;
+                m.Sack = Before(e);
                 foreach (var p in HomeFurnish.Furnisher(e).Furnish(e))
                 {
-                    int v = m.main.Count, f = m.fine.Count, s = m.shadow.Count, o = m.solid.Count, one = m.containers.Count, loose = m.things.Count, spot = m.spots.Count;
+                    int v = m.main.Count, f = m.fine.Count, s = m.shadow.Count, o = m.solid.Count, one = m.containers.Count, loose = m.things.Count, spot = m.spots.Count, stood = m.stands.Count;
                     m.Make(p.d, p.s, p.l, HomeFurnish.Place(e.room.frame, p, e.z), (int)p.seed);
-                    PushIn(m, e.room, v, f, s, o, one, loose, spot);
+                    PushIn(m, e.room, v, f, s, o, one, loose, spot, stood);
                     if (searchables == null) continue;
                     for (int n = one; n < m.containers.Count; n++)
                     {
                         var c = m.containers[n];
-                        searchables.Add(new Searchable { Key = $"{e.k}_{e.room.id}_{n - first}", Name = c.Name, Pounds = c.Pounds, Box = c.Box, At = c.At, Design = c.Design, Room = p.place ?? e.use ?? e.room.role, Whose = e.bedroom ?? e.spare ?? "" });
+                        var it = new Searchable { Key = $"{e.k}_{e.room.id}_{n - first}", Name = c.Name, Pounds = c.Pounds, Box = c.Box, At = c.At, Design = c.Design, Room = p.place ?? e.use ?? e.room.role, Whose = e.bedroom ?? e.spare ?? "" }; it.Part = c.Part; it.Goods = c.Goods; it.Left = m.Sack == null ? 1 : m.Sack.Was == Ransack.Fate.Spared ? 1 : m.Sack.Was == Ransack.Fate.Picked ? 0.45 : 0.16; searchables.Add(it);
+                    }
+                    // Each place belongs to the container it is in.
+                    for (int k = spot; k < m.spots.Count && m.containers.Count > one; k++)
+                    {
+                        var p0 = m.spots[k]; V3 mid = p0.At * ((p0.Low + p0.High) * 0.5); int mine = m.containers.Count - 1;
+                        for (int n = m.containers.Count - 1; n >= one; n--) if (m.containers[n].Box.Grow(0.05).Has(m.containers[n].At.Back(mid))) { mine = n; break; }
+                        searchables[searchables.Count - (m.containers.Count - mine)].Spots.Add(p0);
                     }
                 }
             }
@@ -113,7 +151,7 @@ namespace Michigan
         }
 
         /// Moves a piece just made off the outside walls, if any of it is in them.
-        static void PushIn(FurnitureMaker m, RoomSurvey s, int main, int fine, int shadow, int solid, int first, int loose, int spot)
+        static void PushIn(FurnitureMaker m, RoomSurvey s, int main, int fine, int shadow, int solid, int first, int loose, int spot, int stood)
         {
             if (s.outline.Count == 0) return;
             V2 by = s.Push(m.main.V, main, m.main.Count), more = s.Push(m.fine.V, fine, m.fine.Count);
@@ -126,10 +164,11 @@ namespace Michigan
             for (int q = solid; q < m.solid.Count; q++) m.solid[q] += d;
             for (int q = first; q < m.containers.Count; q++) m.containers[q].At.origin += d;
             for (int q = loose; q < m.things.Count; q++) m.things[q].At.origin += d;
+            for (int q = stood; q < m.stands.Count; q++) m.stands[q].At.origin += d;
             for (int q = spot; q < m.spots.Count; q++) { var p = m.spots[q]; p.At.origin += d; m.spots[q] = p; }
             m.made[m.made.Count - 1].At.origin += d;
         }
 
-        public void Dispose() { Main?.Dispose(); Fine?.Dispose(); Shadow?.Dispose(); foreach (var s in Solid) s.Dispose(); Solid.Clear(); }
+        public void Dispose() { Main?.Dispose(); Stock?.Dispose(); Fine?.Dispose(); Shadow?.Dispose(); foreach (var s in Solid) s.Dispose(); Solid.Clear(); }
     }
 }

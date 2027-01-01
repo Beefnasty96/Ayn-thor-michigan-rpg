@@ -11,7 +11,7 @@ namespace Michigan
     /// in Godot it comes in groups of rooms, each on its own: a storey of a small building, or a square of one in a big one.
     public sealed class Furnishings : IDisposable
     {
-        public const double Show = 30, Keep = 45, Around = 20, Left = 27, Fine = 15;       // metres: to a small building; to a group in a big one; to handles, legs and other small parts
+        public const double Show = 30, Keep = 45, Around = 20, Left = 27, Fine = 15, Seen = 20;       // metres: to a small building; to a group in a big one; to handles, legs and other small parts; to what stands on shelves
         public const int Most = 8, Whole = 34; const double Cell = 14;                      // buildings at once; up to this many rooms are furnished whole
 
         /// Some rooms of a building that come and go together.
@@ -19,7 +19,7 @@ namespace Michigan
         {
             public int Storey; public readonly List<RoomJob> Rooms = new List<RoomJob>(); public Box Bounds; public double Z;
             public FurnitureWork Work; public GameObject Object; public bool Ready; internal bool Asked, Gone, Wanted; internal int Looks; internal double Far;
-            internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake; internal MeshRenderer Main, Small, Shade;
+            internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake; internal MeshRenderer Main, Small, Shade, Things;
         }
 
         static readonly Section cost = Sections.Get("Furniture");
@@ -72,6 +72,7 @@ namespace Michigan
                     bool small = Math.Max(g.Far, up) < Fine, below = g.Storey < 0 && h.Below && !h.Below.enabled;
                     if (g.Main) g.Main.enabled = !below;
                     if (g.Small) g.Small.enabled = small && !below;
+                    if (g.Things) g.Things.enabled = Math.Max(g.Far, up) < Seen && !below;
                     if (g.Shade) g.Shade.enabled = small && !below;
                 }
             }
@@ -79,8 +80,8 @@ namespace Michigan
             foreach (var (_, h, g) in want)
             {
                 if (asked >= 2) break;
-                g.Asked = true; g.Gone = false; asked++;
-                (worker ??= new TileWorkers(1)).Do(() => finished.Enqueue((h, g, g.Gone ? new FurnitureWork() : FurnitureWork.Make(g.Rooms))));
+                g.Asked = true; g.Gone = false; asked++; string house = $"{h.Tile.x}_{h.Tile.y}_{h.Building}";
+                (worker ??= new TileWorkers(1)).Do(() => finished.Enqueue((h, g, g.Gone ? new FurnitureWork() : FurnitureWork.Make(g.Rooms, true, house))));
             }
         }
 
@@ -119,13 +120,13 @@ namespace Michigan
             if (g.Gone || !h.Object) yield break;
             g.Object = new GameObject("Furniture " + g.Storey); g.Object.transform.SetParent(h.Object.transform, false); g.Object.SetActive(false);
             foreach (var mesh in solids) { var o = new GameObject("Furniture solid"); o.transform.SetParent(g.Object.transform, false); o.AddComponent<MeshCollider>().sharedMesh = mesh; yield return false; if (g.Gone || !g.Object) yield break; }
-            foreach (var part in new[] { w.Main, w.Fine, w.Shadow })
+            foreach (var part in new[] { w.Main, w.Fine, w.Stock, w.Shadow })
             {
                 if (part == null) continue;
                 var mesh = part.Make(); g.Meshes.Add(mesh); var o = new GameObject(part.Name); o.transform.SetParent(g.Object.transform, false); o.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = o.AddComponent<MeshRenderer>(); r.sharedMaterial = part == w.Shadow ? shade : g.Storey < 0 ? h.DarkFurniture ? h.DarkFurniture : h.DarkFurniture = insides.Lit(h.Inside.Basement.Light, cellar) : main;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; r.shadowCastingMode = ShadowCastingMode.Off;
-                if (part == w.Main) g.Main = r; else { r.enabled = false; if (part == w.Fine) g.Small = r; else g.Shade = r; }
+                if (part == w.Main) g.Main = r; else { r.enabled = false; if (part == w.Fine) g.Small = r; else if (part == w.Stock) g.Things = r; else g.Shade = r; }
                 yield return false;
                 if (g.Gone || !g.Object) yield break;
             }

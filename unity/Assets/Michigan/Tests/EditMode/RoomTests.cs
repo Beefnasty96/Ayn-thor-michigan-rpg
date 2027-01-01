@@ -50,11 +50,11 @@ namespace Michigan.Tests
         /// level: every apartment building is shabby (0), normal or fancy.
         internal static Town Load(Vector2Int key, int level = -1)
         {
-            if (towns.TryGetValue((key, level), out var o)) return o;
+            if (towns.TryGetValue((key, FloorPlanner.AsGodot ? level : level + 100), out var o)) return o;
             var files = MapFiles.Open(); using var catalog = new MapCatalog(files, Path.Combine(Application.temporaryCachePath, "ride-test"), false);
             var t = TileData.Decode(catalog.ReadTile(key), key, new LakeBeds(files)); var map = catalog.ReadMap(key);
             BridgeEnds.Prepare(t, map, catalog.Around(key), () => catalog.HousesAround(key));
-            return towns[(key, level)] = new Town { Tile = t, Map = map, Mesh = BuildingMesh.Make(t, map, new BuildingGrid(map.Buildings), new ApartmentData(files) { Level = level }, true) };
+            return towns[(key, FloorPlanner.AsGodot ? level : level + 100)] = new Town { Tile = t, Map = map, Mesh = BuildingMesh.Make(t, map, new BuildingGrid(map.Buildings), new ApartmentData(files) { Level = level }, true) };
         }
 
         internal static Inside Build(Town t, int bi) => Inside.Build(t.Map.Buildings[bi], t.Mesh.Plans[bi], t.Mesh.Looks[bi], t.Tile);

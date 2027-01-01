@@ -49,6 +49,10 @@ namespace Michigan
         public static bool IsGoods(string row) { Ready(); return goods.ContainsKey(row); }
 
         /// One thing of a row of goods.
+        /// Is this one of what such a row is made of?
+        public static bool InRow(string kind, string id) { Ready(); if (!goods.TryGetValue(kind, out var row)) return false; var l = Tables.Row(row); for (int k = 1; k < l.Count; k++) if ((string)Tables.Row(l[k])[0] == id) return true; return false; }
+        /// How much room one of them takes in a row, metres.
+        public static double Wide(string kind) { Ready(); return (double)Tables.Row(goods[kind])[0]; }
         public static string OneOf(string kind, ref Dice dice)
         {
             Ready(); var row = Tables.Row(goods[kind]); double sum = 0;

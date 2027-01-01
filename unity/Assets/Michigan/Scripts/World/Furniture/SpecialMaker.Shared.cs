@@ -115,6 +115,7 @@ namespace Michigan
 
         void HpLinencart()
         {
+            Holds("folded", 20);
             Casters(0.08, 0.07);
             Soft(0, _w, 0.14, 0.18, 0, _dp, 0.01, STEEL);
             var c = Tone(St.Pick(rng, new[] { new Col(0.26, 0.44, 0.62), new Col(0.34, 0.52, 0.48), new Col(0.52, 0.54, 0.58) }), K.CLOTH);
@@ -122,7 +123,7 @@ namespace Michigan
             // The flap is half up.
             double y = _h * rng.RandfRange(0.35, 0.7);
             Place(0.03, _w - 0.03, 0.18, Math.Max(0.2, y - 0.2), 0.03, _dp - 0.06);
-            Printed("folded", 20, 0.03, _w - 0.03, 0.18, 0.18 + (_w - 0.06), _dp - 0.05, PrintOf(K.HP_LINEN));
+            if (Still("folded", 0)) PrintFront(0.03, _w - 0.03, 0.18, 0.18 + (_w - 0.06), _dp - 0.05, PrintOf(K.HP_LINEN));
             Box(0.0, _w, y, _h, _dp - 0.05, _dp - 0.03, c);
             Rod(new V3(0.0, y, _dp - 0.02), new V3(_w, y, _dp - 0.02), 0.03, c, 7);
             foreach (double x in new[] { 0.0, _w - 0.03 }) Box(x, x + 0.03, 0.16, _h, _dp - 0.05, _dp - 0.02, c);
@@ -236,7 +237,7 @@ namespace Michigan
                     {
                         bool one = left > 0 && rng.Randf() < 0.6, thing = one || Empty;
                         if (one) left--;
-                        if (thing) Thing("liquor");
+                        if (thing) Thing(one ? "liquor" : null);
                         double h = rng.RandfRange(0.20, 0.26);
                         Turned(x, 0.11, new[] { new V2(0.0, y), new V2(0.036, y), new V2(0.036, y + h * 0.6), new V2(0.013, y + h * 0.78), new V2(0.014, y + h) }, 7, Tone(tints[rng.Below(tints.Length)], K.ENAMEL));
                         if (thing) Done();

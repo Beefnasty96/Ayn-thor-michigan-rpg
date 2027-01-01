@@ -130,12 +130,12 @@ namespace Michigan.Tests
         }
 
         /// Piece q of a design, as Golden~/pieces.gd has it made.
-        internal static SpecialMaker Piece(Design d, int q, bool empty, out V3 size)
+        internal static SpecialMaker Piece(Design d, int q, bool empty, out V3 size, Ransack sack = null)
         {
             var r = new Rng { Seed = Hashes.OfAll(d.Id, q) };
             string style = FurnitureStyles.Pick(r, q < 2 && !d.Id.StartsWith("o_") ? FurnitureStyles.Households : FurnitureStyles.Offices);
             size = FurnitureCatalog.Size(r, d); var l = FurnitureCatalog.Look(r, d, style); if (d.K.StartsWith("ho_")) { l.site = "Pine Lodge 7"; l.theme = q; }
-            var m = new SpecialMaker { Empty = empty }; m.Make(d, size, l, new Xf(new Basis(V3.Up, 0.7 * q), new V3(10 + q, 2, 5)), 1000 + q);
+            var m = new SpecialMaker { Empty = empty, Sack = sack }; m.Make(d, size, l, new Xf(new Basis(V3.Up, 0.7 * q), new V3(10 + q, 2, 5)), 1000 + q);
             return m;
         }
 

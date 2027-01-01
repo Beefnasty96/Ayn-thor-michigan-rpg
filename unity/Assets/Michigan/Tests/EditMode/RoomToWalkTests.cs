@@ -28,13 +28,34 @@ namespace Michigan.Tests
         public void ThereIsRoomToWalkEverywhere()
         {
             BlockFurnish.WideWays = false; try { Walk("as in Godot"); } finally { BlockFurnish.WideWays = true; }
-            var c = Walk("now").Values;
+            FloorPlanner.AsGodot = false; SortedDictionary<string, Count>.ValueCollection c; try { c = Walk("now").Values; } finally { FloorPlanner.AsGodot = true; }
             System.IO.File.WriteAllText("Logs/walk-maps.txt", maps.ToString()); maps.Clear();
             Assert.AreEqual(0, c.Sum(x => x.Shut + x.Door + x.Stuck), "rooms that one does not get into");
             // (A strip behind the altar of a church whose back wall is askew, for one.)
             Assert.Less(c.Sum(x => x.Cut), c.Sum(x => x.Rooms) * 0.002, "rooms with a part that one does not get to");
             Assert.Less(c.Sum(x => x.Tight + x.Pinched), c.Sum(x => x.Rooms) * 0.01, "tight spots");
         }
+
+        /// Every room of every building can be walked into from outside or from the stairs, as far as the walls go. In the Godot game not all of them can (RoomWays).
+        [Test]
+        public void EveryRoomCanBeReached()
+        {
+            int[] bad = new int[2]; List<string> still = null; double[] m2 = new double[2];
+            for (int now = 0; now < 2; now++)
+            {
+                off = new List<(string who, double m2)>(); rooms = 0; FloorPlanner.AsGodot = now == 0;
+                try { Walk(now == 0 ? "walls only, as in Godot" : "walls only, now"); }
+                finally { FloorPlanner.AsGodot = true; }
+                bad[now] = off.Count; m2[now] = off.Sum(o => o.m2);
+                Debug.Log($"AUTOTEST reach {(now == 0 ? "as in Godot" : "now")}: {rooms} rooms, {off.Count} closed off with {m2[now]:0} m2, in {off.Select(o => o.who.Split(':')[0]).Distinct().Count()} buildings\n   " + string.Join("\n   ", off.Take(60).Select(o => $"{o.who} {o.m2:0.0} m2")));
+                still = off.ConvertAll(o => o.who);
+                off = null;
+            }
+            Assert.Greater(bad[0], 0); // Two houses drawn as one that touch at a corner only, upstairs: there is one way up, in one of them.
+            Assert.AreEqual(0, still.Count(o => !o.Contains("PINCHED")), "rooms one cannot reach"); Assert.LessOrEqual(still.Count, 2);
+        }
+        /// For the test above: what cannot be reached; while it is there nothing else is looked at.
+        static List<(string who, double m2)> off; static int rooms;
 
         /// Rooms with wide ways are still furnished: every bedroom has one bed, and there is about as much in the rooms as in the Godot game.
         [Test]
@@ -85,14 +106,15 @@ namespace Michigan.Tests
             foreach (var key in new[] { new Vector2Int(529, 467), new Vector2Int(528, 468), new Vector2Int(528, 467), new Vector2Int(530, 467) }) for (int l = 0; l < 3; l++) towns.Add((key, l));
             foreach (var (key, level) in towns)
             {
+                if (off != null && level >= 0) continue;
                 var town = RoomTests.Load(key, level);
-                var pick = level >= 0 ? Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k]?.Home != null && town.Mesh.Plans[k].Home.Own).ToList() : Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k] != null && Math.Abs(Shapes.Area(town.Map.Buildings[k].Ring)) < 1500).GroupBy(k => town.Mesh.Plans[k].Kind).SelectMany(g => { var l = g.ToList(); int step = Math.Max(1, l.Count / Each); return l.Where((_, n) => n % step == 0).Take(Each); }).ToList();
+                var pick = level >= 0 ? Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k]?.Home != null && town.Mesh.Plans[k].Home.Own).ToList() : Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k] != null && (off != null || Math.Abs(Shapes.Area(town.Map.Buildings[k].Ring)) < 1500)).GroupBy(k => town.Mesh.Plans[k].Kind).SelectMany(g => { var l = g.ToList(); if (off != null) return l; int step = Math.Max(1, l.Count / Each); return l.Where((_, n) => n % step == 0).Take(Each); }).ToList();
                 var houses = new House[pick.Count];
                 Parallel.For(0, pick.Count, n =>
                 {
                     int k = pick[n]; Inside Make(bool furnish) => Inside.Build(town.Map.Buildings[k], town.Mesh.Plans[k], town.Mesh.Looks[k], town.Tile, furnish);
                     var full = Make(true); if (full == null || level >= 0 && !full.Jobs.Exists(e => e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal))) return;
-                    houses[n] = new House { Building = k, Kind = town.Mesh.Plans[k].Kind, Bare = Make(false), Full = full, Furniture = FurnitureWork.Build(full.Jobs.FindAll(e => e.k < 3), true).solid.Select(p => new Vector3(p.X, p.Y, p.Z)).ToList() };
+                    houses[n] = new House { Building = k, Kind = town.Mesh.Plans[k].Kind, Bare = Make(false), Full = full, Furniture = off != null ? new List<Vector3>() : FurnitureWork.Build(full.Jobs.FindAll(e => e.k < 3), true).solid.Select(p => new Vector3(p.X, p.Y, p.Z)).ToList() };
                 });
                 foreach (var h in houses)
                 {
@@ -143,8 +165,11 @@ namespace Michigan.Tests
             }
             for (int q = 0; q < many; q++)
             {
-                room[q] = s.Map.RoomAt(At(q)); if (room[q] < 0) continue;
-                if (!(bare[q] = Stands(At(q), Body, Walls))) continue;
+                room[q] = s.Map.RoomAt(At(q));
+                // (A point right on the line between two rooms is in neither.)
+                for (int n = 0; n < 4 && room[q] < 0; n++) room[q] = s.Map.RoomAt(At(q) + new Vector2(n == 0 ? 0.02f : n == 1 ? -0.02f : 0, n == 2 ? 0.02f : n == 3 ? -0.02f : 0));
+                if (room[q] < 0) continue;
+                if (!(bare[q] = Stands(At(q), Body, Walls)) || off != null) continue;
                 bareEase[q] = Stands(At(q), Ease, Walls); full[q] = Stands(At(q), Body, All); ease[q] = full[q] && bareEase[q] && Stands(At(q), Ease, All);
             }
             int[] Around(int q) => new[] { q % nx > 0 ? q - 1 : -1, q % nx < nx - 1 ? q + 1 : -1, q >= nx ? q - nx : -1, q < many - nx ? q + nx : -1 };
@@ -184,6 +209,19 @@ namespace Michigan.Tests
             var way = new List<int>(); for (int q = 0; q < many; q++) from[q] = -2; foreach (int q in seeds) if (full[q] && from[q] == -2) { from[q] = -1; way.Add(q); }
             for (int n = 0; n < way.Count; n++) foreach (int q in Around(way[n])) if (q >= 0 && full[q] && from[q] == -2) { from[q] = way[n]; way.Add(q); }
             var order = new int[many]; for (int n = 0; n < way.Count; n++) order[way[n]] = n;
+            if (off != null)
+            {
+                // On the ground floor one comes in by the doors only, elsewhere by the stairs.
+                int ways = level == 0 ? p.Doors.Count(d => !d.Link) : 0; var doors = level == 0 ? starts.Take(ways).ToList() : starts.Skip(level < 0 ? 0 : 1).Take(1).ToList(); bool[] on = doors.Count == 0 ? reach : Flood(bare, doors.SelectMany(a => Near(a, 0.45f)));
+                var lost = new Dictionary<int, int>(); var whole = new Dictionary<int, int>();
+                for (int q = 0; q < many; q++) if (room[q] >= 0 && bare[q]) { whole[room[q]] = whole.GetValueOrDefault(room[q]) + 1; if (!on[q]) lost[room[q]] = lost.GetValueOrDefault(room[q]) + 1; }
+                rooms += whole.Count;
+                foreach (var l in lost) if (l.Value * Cell * Cell > 0.8f)
+                {
+                    var r = s.Rooms.Find(m => m.Id == l.Key); bool pinched = level > 0 && p.Pinched; off.Add(($"{h.Kind} {h.Building}: level {level} {r.Role}{r.Id}{(r.Shut ? " no door" : "")}{(pinched ? " PINCHED" : "")} of {whole[l.Key] * Cell * Cell:0.0}", l.Value * Cell * Cell));
+                }
+                return;
+            }
             foreach (var r in s.Rooms)
             {
                 if (r.Shut) continue;

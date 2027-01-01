@@ -21,7 +21,7 @@ namespace Michigan
         public struct Place { public string Kind; public R2 At; public double Low, High; public int Room; }
 
         const double TURN_AREA = 75, CHECK_AREA = 1500;        // rooms up to this size are tried in every orientation, and up to that one checked for corners nobody can get to
-        public readonly FloorPlanner planner; public readonly Frame frame; public bool Empty = true;
+        public FloorPlanner planner; public readonly Frame frame; public bool Empty = true;
         readonly uint key; readonly double ground, storeys;
         /// Where the blocks of each room that was furnished begin.
         public readonly List<(string role, int from)> ByRoom = new List<(string, int)>();

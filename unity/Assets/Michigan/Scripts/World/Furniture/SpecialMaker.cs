@@ -483,7 +483,7 @@ namespace Michigan
             Soft(0, _w, 0.13, _h, 0, _dp, 0.05, Tone(new Col(0.20, 0.42, 0.62), K.CLOTH));
             Bar(new[] { new V3(0.02, _h, 0.02), new V3(_w - 0.02, _h, 0.02), new V3(_w - 0.02, _h, _dp - 0.02), new V3(0.02, _h, _dp - 0.02), new V3(0.02, _h, 0.02) }, 0.018, STEEL, 6);
             // (Empty: one looks into it.)
-            if (Empty) { Box(0.05, _w - 0.05, _h, _h + 0.002, 0.05, _dp - 0.05, new Col(0.05, 0.10, 0.15, K.CLOTH / 255.0), TOP); Place(0.06, _w - 0.06, _h - 0.1, 0.3, 0.06, _dp - 0.06); Thing("folded"); }
+            if (Empty) { Box(0.05, _w - 0.05, _h, _h + 0.002, 0.05, _dp - 0.05, new Col(0.05, 0.10, 0.15, K.CLOTH / 255.0), TOP); Place(0.06, _w - 0.06, _h - 0.1, 0.3, 0.06, _dp - 0.06); Thing(null); }
             for (int q = 0; q < 6; q++)
             {
                 var x = Lerp(0.16, _w - 0.16, (q % 3) / 2.0);

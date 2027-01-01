@@ -227,9 +227,32 @@ namespace Michigan
                 plan.Home = homes.Of(t.Key, ring, Facade.Storeys(kind, Math.Abs(area), top - floor).count, kind == "apartment");
                 if (kind == "apartment") Apartments.BackDoors(plan, t, ring, area, floor, others, self);
             }
+            DoorForEachPart(plan, t, ring, area, floor, others, self);
             YardDecks.Choose(plan, b, t, ring, area, floor, others, grid, self);
             plan.Cellar = Michigan.Cellar.Choose(plan, b, Math.Abs(area), top - floor < 4.4);
             return plan;
+        }
+
+        /// Otherwise than in the Godot game: an outline may be pinched so that nobody fits through (two houses drawn as one, touching at a corner). Then each part has a door.
+        static void DoorForEachPart(BuildingPlan plan, TileData t, Vector2[] ring, double area, double floor, BuildingGrid others, int self)
+        {
+            var parts = RoomWays.Pieces(ring); if (parts == null) return;
+            foreach (var part in parts)
+            {
+                if (Math.Abs(Shapes.Area(part)) < 2.5 || plan.Doors().Exists(d => Shapes.Inside(d.C + d.In * 0.5f, part))) continue;
+                Door best = null; double most = 0;
+                for (int q = 0; q < ring.Length; q++)
+                {
+                    double seg = Shapes.Distance(ring[q], ring[(q + 1) % ring.Length]); if (seg < Door.Width + 0.7) continue;
+                    foreach (double f in new[] { 0.5, 0.25, 0.75 })
+                    {
+                        var d = new Door(ring, area, q, Shapes.Clamp(seg * f - Door.Width * 0.5, 0.35, seg - 0.35 - Door.Width), floor, t) { Stay = true };
+                        if (seg <= most || !Shapes.Inside(d.C + d.In * 0.5f, part) || floor - d.Ground > 1.7 || others.InsideOther(d.C - d.In * 0.8f, self) || others.InsideOther(d.C - d.In * 2, self)) continue;
+                        best = d; most = seg;
+                    }
+                }
+                if (best != null) plan.Extra.Add(best);
+            }
         }
 
         internal static double StreetDistance(HashSet<Vector2Int> grid, Vector2 middle, Vector2 inward)

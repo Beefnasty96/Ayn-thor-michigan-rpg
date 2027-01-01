@@ -592,7 +592,15 @@ namespace Michigan
 
         /// Turns cells into rooms, walls and doorways. `starts`: points people come in from. level: 0 on the ground floor, -1 in a basement, 1
         /// for all above. RoomAt tells which room a point is in, until the next Solve.
-        public Storey Solve(List<RoomCell> layout, Stairs stair, List<Vector2> starts, int level) { var o = Solved(layout, stair, starts, level); o.Map = Map(); o.Missed = Runs(missed); o.Scraps = scraps; return o; }
+        /// Only the doorways the Godot game has (for the tests).
+        public static bool AsGodot;
+        /// Is its outline so narrow somewhere that nobody gets from one part to the other?
+        public bool Pinched => RoomWays.Pieces(Ring) != null;
+        /// How many doorways were moved or added so one gets everywhere.
+        public int WaysMade { get; private set; }
+        /// Square metres where even that did not help.
+        public double WaysLeft;
+        public Storey Solve(List<RoomCell> layout, Stairs stair, List<Vector2> starts, int level) { var o = Solved(layout, stair, starts, level); if (!AsGodot) WaysMade += RoomWays.Check(this, o, starts, level); o.Map = Map(); o.Missed = Runs(missed); if (!AsGodot) KeepDoorwaysFree(o); o.Scraps = scraps; return o; }
 
         RoomMap Map()
         {
@@ -606,6 +614,20 @@ namespace Michigan
                 parts[k] = o;
             }
             return new RoomMap(xs, ys, nx, ny, rooms, parts);
+        }
+
+        /// A bit of wall along the outline doesn't stand in a doorway.
+        static void KeepDoorwaysFree(Storey s)
+        {
+            foreach (var w in s.Walls) foreach (var g in w.Gaps)
+                for (int n = s.Missed.Count - 1; n >= 0; n--)
+                {
+                    var m = s.Missed[n]; double a = g.T - g.W * 0.5, b = g.T + g.W * 0.5;
+                    if (m.Axis != w.Axis || Math.Abs(m.At - w.At) > 0.1 || m.T1 <= a || m.T0 >= b) continue;
+                    s.Missed.RemoveAt(n);
+                    if (m.T0 < a - 0.02) s.Missed.Add(new Partition { Axis = m.Axis, At = m.At, T0 = m.T0, T1 = a, Ra = m.Ra, Rb = m.Rb });
+                    if (m.T1 > b + 0.02) s.Missed.Add(new Partition { Axis = m.Axis, At = m.At, T0 = b, T1 = m.T1, Ra = m.Ra, Rb = m.Rb });
+                }
         }
 
         Storey Solved(List<RoomCell> layout, Stairs stair, List<Vector2> starts, int level)

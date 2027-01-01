@@ -46,8 +46,11 @@ namespace Michigan
         protected int _count;
         /// Things drawn now go again at once: what stands on open shelves is not painted on but comes with the items.
         protected virtual bool Away => false;
+        /// ... but first, here, somebody may note what stood where. (Its corners are still the last ones.)
+        protected virtual void Stood(Loose thing) { }
 
         /// What is drawn from here to Done() is a thing of its own.
+        /// (id null: nobody can take it in Godot, so it is not painted on here; it only goes.)
         public virtual void Thing(string id, string more = null)
         {
             _deep++;
@@ -59,20 +62,21 @@ namespace Michigan
             _deep--;
             if (_deep > 0) return;
             if (main.Count == _now.V0 && fine.Count == _now.F0) return;
-            _now.Number = _count++;
+            if (_now.Id != null) _now.Number = _count++;
             V3 lo = new V3(1e9, 1e9, 1e9), hi = -lo; Xf back = _now.At.AffineInverse();
             for (int q = _now.V0; q < main.Count; q++) { V3 p = back * main.V[q]; lo = lo.Min(p); hi = hi.Max(p); }
             for (int q = _now.F0; q < fine.Count; q++) { V3 p = back * fine.V[q]; lo = lo.Min(p); hi = hi.Max(p); }
             _now.Low = lo; _now.High = hi;
             if (Away)
             {
+                if (_now.Id != null) Stood(_now);
                 main.Count = _now.V0; main.Tris = _now.T0; fine.Count = _now.F0; fine.Tris = _now.FT0; shadow.Count = _shade0;
                 while (shadow.Tris > 0 && shadow.Idx[shadow.Tris - 1] >= _shade0) shadow.Tris--;
                 solid.RemoveRange(_solid0, solid.Count - _solid0);
                 return;
             }
             _now.V1 = main.Count; _now.T1 = main.Tris; _now.F1 = fine.Count; _now.FT1 = fine.Tris;
-            things.Add(_now);
+            if (_now.Id != null) things.Add(_now);
         }
 
         /// Draw into the detail mesh (true) or the main one.

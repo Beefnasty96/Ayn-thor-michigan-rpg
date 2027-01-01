@@ -76,5 +76,28 @@ namespace Michigan.Tests
             var can = Items.Make("hammer"); Items.Add(Items.Inside(pack), can); Assert.AreEqual(empty + Items.Weight(can) * (1 - Items.Less(pack)), me.Weight, 1e-6);
             me.TakeOut(can); Assert.AreEqual(empty, me.Weight, 1e-6); me.Limit = () => me.Weight; Assert.IsFalse(me.Take(Items.Make("hammer")));
         }
+
+        /// The rows of goods in every design of furniture and the loose things on it, after others were there.
+        [Test]
+        public void FurnitureIsStockedAsInGodot()
+        {
+            FurnitureCatalog.Load(); Tables.Ready(); Ransack.Ready(); int n = 0, rows = 0, loose = 0; var bad = new SortedDictionary<string, List<string>>();
+            void Say(string what, string line) { if (!bad.TryGetValue(what, out var l)) bad[what] = l = new List<string>(); l.Add(line); }
+            foreach (string line in Encoding.UTF8.GetString(MapFiles.Gunzip(File.ReadAllBytes(Path.Combine(Application.dataPath, "Tests/Golden/stock.bytes")))).Split((char)10))
+            {
+                var p = line.Split((char)124); var d = FurnitureCatalog.Find(p[0]); int q = int.Parse(p[1]); if (d == null) { Say("no design", p[0]); continue; }
+                foreach (bool empty in new[] { false, true })
+                {
+                    var m = FurnishTests.Piece(d, q, empty, out _, q < 3 ? new Ransack((Ransack.Fate)(q + 1)) : null); n++;
+                    string have = string.Join(";", m.containers.ConvertAll(c => string.Join(",", c.Goods.ConvertAll(g => g.Kind + "*" + g.Many)))); rows += have.Length > 0 ? have.Split((char)44, (char)59).Length : 0;
+                    if (have != p[2]) Say(empty ? "rows, left empty" : "rows, drawn full", $"{d.K} {line}\n      is {have}");
+                    if (!empty) continue;
+                    var all = m.stands.ConvertAll(t => (t.Number, t.Id)); all.AddRange(m.things.ConvertAll(t => (t.Number, t.Id))); all.Sort(); string things = string.Join(",", all.ConvertAll(t => t.Id + "#" + t.Number)); loose += all.Count;
+                    if (things != p[3]) Say("loose things", $"{d.K} {p[0]} {q}: was {p[3]}\n      is {things}");
+                }
+            }
+            string report = ""; int wrong = 0; foreach (var b in bad) { wrong += b.Value.Count; report += $"\n== {b.Key}: {b.Value.Count}\n   " + string.Join("\n   ", b.Value.GetRange(0, Mathf.Min(12, b.Value.Count))); }
+            Debug.Log($"AUTOTEST stock: {n} pieces, {rows} rows, {loose} loose things, {wrong} FAILED{report}"); Assert.Greater(n, 5000); Assert.AreEqual(0, wrong);
+        }
     }
 }

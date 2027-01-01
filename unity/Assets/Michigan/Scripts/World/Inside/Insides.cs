@@ -157,7 +157,7 @@ namespace Michigan
         public double LongestStep { get; private set; }               // and of the main thread
         public void ResetLongest() { LongestBuild = 0; LongestStep = 0; }
 
-        void Awake() { Shader.SetGlobalVectorArray(openIds, ids); _ = Openings; FurnitureCatalog.Ready(); }
+        void Awake() { Shader.SetGlobalVectorArray(openIds, ids); _ = Openings; FurnitureCatalog.Ready(); Tables.Ready(); ItemModels.Ready(); }
 
         void Update()
         {
