@@ -145,22 +145,24 @@ namespace Michigan
                 zombies.Clear(); zombies.People.Most = most; player.Place(world.ToScene(start, world.HeightAt(start) + 0.1f)); player.SetLook(90, 0);
                 float until = Time.realtimeSinceStartup + 20;
                 while (Time.realtimeSinceStartup < until && (zombies.People.Waiting > 0 || zombies.People.Live.Count < most)) yield return null;
-                yield return new WaitForSecondsRealtime(1f);
-                string name = $"zombies at most {most}, here {zombies.People.Live.Count}";
+                int lacking = most - zombies.People.Live.Count; zombies.More(lacking);        // not that many live here: the rest comes as with H, near the player
+                yield return new WaitForSecondsRealtime(3f);
+                string name = $"zombies at most {most}, here {zombies.Mob.Minds.Count}";
                 yield return Measure(name + ", standing", seconds, false); yield return Measure(name + ", turning round", seconds, true);
                 zombies.Mob.Hear(player.transform.position, 1); yield return new WaitForSecondsRealtime(3f); zombies.Mob.Hear(player.transform.position, 1); yield return Measure(name + ", a shot was heard", seconds, false);
                 yield return new WaitForSecondsRealtime(12f); if (shot != null) ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{most}.png")); yield return Measure(name + ", in the middle of them", seconds, true);
                 var route = StreetRoute.Find(world.Catalog, world.ToWorld(player.transform.position), 500, 90);
                 if (route != null)
                 {
-                    var p = route.Points[0]; player.Place(world.ToScene(p, world.HeightAt(p) + 0.1f)); player.AutoSprint = true; player.AutoMove = Vector2.up; var run = Measure(name + ", sprint", 62, false); StartCoroutine(run); float end = Time.realtimeSinceStartup + 62;
+                    var p = route.Points[0]; player.Place(world.ToScene(p, world.HeightAt(p) + 0.1f)); zombies.Clear();          // (those round the player would hold them fast)
+                    yield return new WaitForSecondsRealtime(4f); zombies.More(most - zombies.Mob.Minds.Count); yield return new WaitForSecondsRealtime(1f); player.AutoSprint = true; player.AutoMove = Vector2.up; var run = Measure(name + ", sprint", 62, false); StartCoroutine(run); float end = Time.realtimeSinceStartup + 62;
                     while (Time.realtimeSinceStartup < end) { if (route.Gone >= 500) player.AutoMove = Vector2.zero; else player.SetLook(route.Yaw(world.ToWorld(player.transform.position)), 0); yield return null; }
                     player.AutoMove = Vector2.zero; player.AutoSprint = false; yield return new WaitForSecondsRealtime(1f);
                     Debug.Log(FormattableString.Invariant($"AUTOTEST zombies: ran {route.Gone:0} m"));
                 }
             }
             int.TryParse(Arguments.Get("-soak"), out int soak);
-            for (int k = 0; k * 60 < soak; k++) { if (k % 2 == 0) zombies.Mob.Hear(player.transform.position, 1); yield return Measure($"zombies, minute {k + 1}", 60, true); }
+            for (int k = 0; k * 60 < soak; k++) { zombies.More(Math.Max(all[all.Count - 1] - zombies.Mob.Minds.Count, 0)); if (k % 2 == 0) zombies.Mob.Hear(player.transform.position, 1); yield return Measure($"zombies, minute {k + 1}", 60, true); }
             Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: all ok"); Application.Quit(0);
         }
 

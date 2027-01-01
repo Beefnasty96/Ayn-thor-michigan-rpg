@@ -150,3 +150,12 @@ that, `ChaseA` and `ChaseB` (`CHASES` in `zombies.gd`).
 
 Not here yet: doors and windows are walls for them, as nothing opens (`IZombieDoors` is where they come in, and THUMP waits for it); those inside of
 buildings are counted but not shown; nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.
+
+Measured on the AYN Thor with `-autotest zombies -zombies 400 -soak 600` (`-at -84.55211,42.72928` is Lansing). Always 60 fps:
+
+| 400 zombies | main thread | render thread | chip | minds | bodies | draws | triangles |
+|---|---|---|---|---|---|---|---|
+| Traverse City, standing | 3.8 ms | 1.9 | 5.2 | 0.40 | 0.18 | 484 | 1.4 M |
+| Traverse City, in the middle of them | 3.7 | 2.1 | 6.5 | 0.97 | 0.20 | 610 | 2.3 M |
+| Lansing, in the middle of them | 4.0 | 2.5 | 9.1 | 1.18 | 0.23 | 781 | 3.8 M |
+| Lansing, the tenth minute | 4.4 | 2.4 | 9.9 | 1.49 | 0.20 | 850 | 4.3 M |
