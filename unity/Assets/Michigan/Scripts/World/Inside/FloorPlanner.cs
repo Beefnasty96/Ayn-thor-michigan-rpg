@@ -39,7 +39,7 @@ namespace Michigan
     /// A way in through an outside wall, in the building's frame.
     public sealed class WayIn
     {
-        public Vector2 C, In; public Box Zone; public bool Back, Balcony, Link; public double Bay; public int Low, High;
+        public Vector2 C, In; public Box Zone; public bool Back, Balcony, Link; public double Bay, Tall = Door.Height; public int Low, High;
     }
 
     public enum GapKind { Door, Opening, None }
@@ -91,7 +91,7 @@ namespace Michigan
 
     /// Divides a storey into rooms and makes sure every room can be walked to (floor_planner.gd, which says how). Everything is in the
     /// building's frame, in metres. Kept to the letter, rounding included: RoomTests compares it with the Godot game's rooms.
-    public sealed class FloorPlanner
+    public sealed partial class FloorPlanner
     {
         public const double DoorWide = 0.96, Wide = 2.2, StairWide = 1.1, PartitionThick = 0.12, Slab = 0.25;
         const double MinRoom = 1.8, Walk = 1.15, StepDeep = 0.95, Stub = 0.5;
@@ -183,7 +183,7 @@ namespace Michigan
         }
 
         /// How far the outside wall comes in over the line that a room has on this side, between t0 and t1 along it.
-        double Intrusion(int side, double line, double t0, double t1)
+        internal double Intrusion(int side, double line, double t0, double t1)
         {
             int a = side == 0 || side == 2 ? 0 : 1; double sign = side == 0 || side == 3 ? 1 : -1, most = 0;
             for (int q = 0; q < Ring.Length; q++)

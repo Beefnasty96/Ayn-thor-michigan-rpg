@@ -17,7 +17,7 @@ namespace Michigan
         static readonly Color ceiling = S.Tint(S.Paint, new Color(0.93f, 0.93f, 0.91f)), stepStone = S.Tint(S.ConcreteFloor, new Color(0.62f, 0.61f, 0.58f));
 
         /// One storey as it was solved, for the tests: k is 0 for the ground floor, 1 for all above, -1 for the basement.
-        public sealed class Solved { public int K; public Storey Storey; public Dictionary<int, Finish> Finishes; public HashSet<Partition> Stubs = new HashSet<Partition>(); public int From, To; public List<WallJoints.Face> Faces; }
+        public sealed class Solved { public int K; public Storey Storey; public Dictionary<int, Finish> Finishes; public HashSet<Partition> Stubs = new HashSet<Partition>(); public int From, To; public List<WallJoints.Face> Faces; public Dictionary<int, RoomSurvey> Surveys; }
 
         public InsideMesh Mesh; public Cellar Basement; public FloorPlanner Planner; public Facade Look; public Frame Frame;
         public int Floors, Closed; public Stairs Stair; public readonly List<Solved> Storeys = new List<Solved>(3); public List<InsideWindow> Windows = new List<InsideWindow>();
@@ -97,16 +97,16 @@ namespace Michigan
         }
 
         /// null if it can't be entered.
-        public static Inside Build(Building b, BuildingPlan plan, Facade look, TileData t)
+        public static Inside Build(Building b, BuildingPlan plan, Facade look, TileData t, bool furnish = false, bool empty = true)
         {
             if (plan == null || look == null) return null;
-            var o = new Inside(); o.Make(b, plan, look, t);
+            var o = new Inside(); o.Make(b, plan, look, t, furnish, empty);
             return o;
         }
 
         BuildingPlan plan; Vector2[] ring; double area, floor, storey; List<Door> doors;
 
-        void Make(Building b, BuildingPlan plan, Facade look, TileData t)
+        void Make(Building b, BuildingPlan plan, Facade look, TileData t, bool furnish, bool empty)
         {
             this.plan = plan; Look = look; ring = b.Ring; area = Shapes.Area(ring); floor = plan.Main.Floor; storey = look.Storey; doors = plan.Doors();
             string kind = plan.Kind; var units = plan.Units; var dice = new SharedDice(Hashes.Of(plan.Main.C)); double size = Math.Abs(area);
@@ -114,7 +114,7 @@ namespace Michigan
             for (int q = 0; q < ring.Length; q++) outline[q] = fr.To(ring[q]);
             int floors = Math.Min(look.Floors, Math.Min(Math.Max((int)(MostFloor / Math.Max(size, 1)), 12), 80)); double down = plan.Cellar;
             var planner = Planner = new FloorPlanner(outline, look, dice);
-            foreach (var d in doors) planner.AddDoor(fr.To(d.C), Shapes.Unit(fr.Way(d.In)), d.Back, d.Bay ? d.Wide : 0);
+            foreach (var d in doors) planner.AddDoor(fr.To(d.C), Shapes.Unit(fr.Way(d.In)), d.Back, d.Bay ? d.Wide : 0).Tall = d.High;
             if (plan.Terraces != null)
                 foreach (var l in plan.Terraces)
                 {
@@ -158,6 +158,7 @@ namespace Michigan
             {
                 flights = new StairMesh(g, stair, planner, floors > 1 ? storey : down, home, floors > 1 ? upperFinish : finish, ceiling);
             }
+            if (furnish) { Blocks = new BlockFurnish(planner, fr, floor, storey, FurnitureKey) { Empty = empty }; Jobs = new List<RoomJob>(); }
             for (int k = 0; k < Math.Min(floors, 2); k++)
             {
                 string use = k == 0 ? kind : upper; var cells = new List<RoomCell>(); var starts = new List<Vector2>();
@@ -185,7 +186,7 @@ namespace Michigan
                 foreach (var m in solved.Rooms) if (m.Shut && Math.Min(m.Box.Size.x, m.Box.Size.y) > 0.6) Closed++;
                 var s = new Solved { K = k, Storey = solved }; foreach (var w in solved.Walls) if (planner.IsStub(w, k)) s.Stubs.Add(w);
                 Storeys.Add(s);
-                for (int f = k; f < (k == 0 ? 1 : floors); f++) Level(s, k == 0 ? finish : upperFinish, use, f, down > 0);
+                for (int f = k; f < (k == 0 ? 1 : floors); f++) { Level(s, k == 0 ? finish : upperFinish, use, f, down > 0); if (furnish) Furnish(s, use, f); }
                 if (k == 0) { FindWindows(solved); if (down > 0) Cellar.Enclose(g, stair, floor, storey, floors > 1, FinishAt(s, stair.Flight.Middle).Wall, finish.Trim); }
             }
             if (flights != null)
@@ -195,6 +196,34 @@ namespace Michigan
             }
             if (down > 0) Basement = Cellar.Build(this, b, plan, ring, area, stair, down);
             foreach (var d in doors) Steps(d);
+            if (!furnish) return;
+            Blocks.Draw(g);
+            HomeFurnish.Assign(Jobs.FindAll(e => e.of == null), HomeFurnish.KINDS.Has(kind) ? kind : upper, FurnitureKey);
+            OfficeFurnish.AssignOffices(Jobs.FindAll(e => e.of != null), FurnitureKey);
+        }
+
+        /// What stands in the rooms: of shops, workshops and so on (blocks), and the rooms that are furnished piece by piece (see Furnishing).
+        public BlockFurnish Blocks; public List<RoomJob> Jobs;
+        uint FurnitureKey => Hashes.OfList(plan.Main.C, "homes");
+
+        /// The rooms of one storey. All storeys above the first have the same ones.
+        void Furnish(Solved s, string use, int k)
+        {
+            double z = floor + k * storey, top = z + storey - (k < Floors - 1 ? FloorPlanner.Slab : 0.01);
+            Blocks.Start(z, top - z); s.Surveys ??= new Dictionary<int, RoomSurvey>();
+            foreach (var m in s.Storey.Rooms)
+            {
+                if (m.Shut) continue;
+                string at = plan.Units.Count == 0 || k > 0 ? use : plan.Units[m.Unit].Kind; bool home = HomeFurnish.KINDS.Has(at), shared = m.Role.StartsWith("ax_", StringComparison.Ordinal);
+                if (!shared && !(home ? HomeFurnish.ROLES : OfficeFurnish.OFFICE_ROLES).Has(m.Role)) { Blocks.Furnish(m); continue; }
+                if (k <= 1) s.Surveys[m.Id] = Blocks.Survey(m, ring, Look, k);
+                if (s.Surveys[m.Id] == null) continue;
+                var e = new RoomJob { room = s.Surveys[m.Id], k = k, z = z };
+                if (plan.Home != null && at == "apartment") { e.apt = plan.Home.Level; e.look = (uint)plan.Home.Seed; }
+                if (shared) { e.use = m.Role; }
+                if (!home || shared) e.of = at;
+                Jobs.Add(e);
+            }
         }
 
         Finish FinishAt(Solved s, Vector2 p) { int r = Planner.RoomAt(p); return s.Finishes.TryGetValue(r, out var f) ? f : s.Finishes[s.Storey.Rooms[0].Id]; }

@@ -58,6 +58,21 @@ namespace Michigan
         /// Of the list [s, a, t].
         public static uint OfList(string s, long a, string t) => End(Mix(Of(t), Mix(Of(a), Mix(Of(s), Mix(28, Seed)))));
 
+        /// Of a list of whole numbers, numbers, texts and points.
+        public static uint OfAll(params object[] list)
+        {
+            uint h = Mix(28, Seed);
+            foreach (object o in list)
+                h = Mix(o switch
+                {
+                    string s => Of(s), long a => Of(a), int a => Of((long)a), uint a => Of((long)a), double d => OfNumber(d), float f => OfNumber((double)f), V2 p => Of((Vector2)p), Vector2 p => Of(p),
+                    _ => throw new ArgumentException("cannot hash " + o),
+                }, h);
+            return End(h);
+        }
+
+        static uint OfNumber(double d) { ulong b = d == 0 ? 0 : (ulong)BitConverter.DoubleToInt64Bits(d); return Mix((uint)(b >> 32), Mix((uint)b, Seed)); }
+
         public static uint Of(string s)
         {
             uint h = 5381;

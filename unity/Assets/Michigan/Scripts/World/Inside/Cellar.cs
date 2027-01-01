@@ -193,7 +193,19 @@ namespace Michigan
 
             var order = new List<int> { main }; foreach (var m in solved.Rooms) if (m.Id != main) order.Add(m.Id);
             if (order.Count > MostRooms) order.RemoveRange(MostRooms, order.Count - MostRooms);
-            double beam = Beam(g, planner, solved, main, stair, z, floor0, house); var lamps = Lamps(g, planner, solved, order, stair, z, floor0, house, beam, dice);
+            RoomSurvey largest = null;
+            if (home.Blocks != null)
+            {
+                home.Blocks.Start(z, depth - FloorPlanner.Slab); bool furnace = solved.Rooms.Exists(m => m.Role == "cl_utility" && !m.Shut); s.Surveys = new Dictionary<int, RoomSurvey>();
+                for (int n = -1; n < solved.Rooms.Count; n++)
+                {
+                    var m = n < 0 ? rooms[main] : solved.Rooms[n];
+                    if (m.Shut || n >= 0 && m.Id == main) continue;
+                    var survey = s.Surveys[m.Id] = home.Blocks.Survey(m, ring, home.Look, -1);
+                    if (survey != null) { largest ??= survey; home.Jobs.Add(new RoomJob { room = survey, k = -1, z = z, under = plan.Kind, utility = m.Role == "cl_utility" || m.Id == main && !furnace }); }
+                }
+            }
+            double beam = Beam(g, planner, solved, main, stair, z, floor0, house, largest); var lamps = Lamps(g, planner, solved, order, stair, z, floor0, house, beam, dice);
             var middle = flight.Middle; Put(ref middle, a, G(flight.End, a) + 0.7);
             o.Top = fr.From(middle); o.Way = -(stair.AlongX ? fr.X : fr.Y); o.Length = G(flight.Size, a);
             var l = o.Light = new Lights { Frame = new Vector4(fr.O.x, fr.O.y, fr.X.x, fr.X.y), RoomCount = order.Count, LampCount = lamps.Count };
@@ -212,7 +224,7 @@ namespace Michigan
         }
 
         /// A steel beam down the middle on posts, and the duct beside it. Returns where across the building it is.
-        static double Beam(InsideMesh g, FloorPlanner planner, Storey s, int main, Stairs stair, double z, double floor0, bool house)
+        static double Beam(InsideMesh g, FloorPlanner planner, Storey s, int main, Stairs stair, double z, double floor0, bool house, RoomSurvey survey)
         {
             Vector2 lo = planner.Lo, up = planner.Up; double y = ((double)lo.y + up.y) * 0.5; var well = stair.Flight.Grow(0.2);
             if (y > well.At.y - 0.15 && y < well.End.y + 0.15) y = well.At.y - lo.y > up.y - well.End.y ? well.At.y - 0.2 : well.End.y + 0.2;
@@ -243,7 +255,10 @@ namespace Michigan
                     var c = new Vector2((float)(Shapes.Lerp(lo.x, up.x, (double)q / n) + off), (float)y); var r = new Box { At = c }.Grow(0.37); var e = r.End; bool free = !way.Meets(r);
                     foreach (var p in new[] { c, r.At, e, new Vector2(r.At.x, e.y), new Vector2(e.x, r.At.y) }) free &= planner.RoomAt(p) == main;
                     foreach (var d in s.ById[main].Doors) free &= Shapes.Distance(d.P, c) > 1.1;
+                    var small = new R2(c.x - 0.07, c.y - 0.07, 0.14, 0.14);
+                    if (survey != null) free = planner.RoomAt(c) == main && survey.Holds(small.Grow(0.3)) && !survey.blocked.Exists(x => x.Grow(0.05).Intersects(small)) && !survey.ways.Exists(x => x.Grow(0.05).Intersects(small));
                     if (!free) continue;
+                    survey?.solid.Add(small);
                     Post(g, g.Frame.From(c), z, under - 0.18);
                     break;
                 }
