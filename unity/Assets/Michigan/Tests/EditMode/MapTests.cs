@@ -64,17 +64,21 @@ namespace Michigan.Tests
             Physics.SyncTransforms();
             var rng = new System.Random(1);
             float worst = 0, worstSolid = 0;
+            var pits = new System.Collections.Generic.List<Vector2[]>(); int dug = 0; for (int k = 0; k < work.Homes.Plans.Length; k++) if (work.Homes.Plans[k]?.Cellar > 0) pits.Add(work.Homes.Buildings[k].Ring);
+            foreach (var b in catalog.HousesAround(home)) if (b.Cellar) pits.Add(b.Ring);
             for (int i = 0; i < 1000; i++)
             {
                 float u = (float)rng.NextDouble() * 1000, v = (float)rng.NextDouble() * 1000;
                 float h = (float)t.HeightAt(u, v);
                 worst = Mathf.Max(worst, Mathf.Abs(h - GodotHeight(raw, u, v)));
                 h = (float)work.Data.HeightAt(u, v);                 // (bridges have shaped the ground at their ends)
-                Assert.IsTrue(Physics.Raycast(new Vector3(u, h + 5, 1000 - v), Vector3.down, out var hit, 10), $"solid ground at {u}, {v}");
+                bool solidHere = Physics.Raycast(new Vector3(u, h + 5, 1000 - v), Vector3.down, out var hit, 10), pit = pits.Exists(r => Shapes.Inside(new Vector2(u, v), r));
+                if (pit) { Assert.IsFalse(solidHere, $"a hole for the basement at {u}, {v}"); dug++; continue; }
+                Assert.IsTrue(solidHere, $"solid ground at {u}, {v}");
                 worstSolid = Mathf.Max(worstSolid, Mathf.Abs(hit.point.y - h));
             }
             UnityEngine.Object.DestroyImmediate(ground); UnityEngine.Object.DestroyImmediate(solid);
-            Debug.Log($"AUTOTEST heights: at most {worst * 1000:0.000} mm from the Godot function, {worstSolid * 1000:0.000} mm from the solid ground");
+            Debug.Log($"AUTOTEST heights: at most {worst * 1000:0.000} mm from the Godot function, {worstSolid * 1000:0.000} mm from the solid ground; {dug} places over basements"); Assert.Greater(dug, 0);
             Assert.Less(worst, 0.001f); Assert.Less(worstSolid, 0.001f);
         }
 

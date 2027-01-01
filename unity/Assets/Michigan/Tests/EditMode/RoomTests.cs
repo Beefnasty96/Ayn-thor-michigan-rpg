@@ -11,6 +11,38 @@ namespace Michigan.Tests
     /// The insides of buildings: against the rooms of the Godot game (Golden~/rooms.gd), and for what is to be better here.
     public class RoomTests
     {
+        /// Writes down where to look at some stairs from (Logs/spots-stairs.txt): for run-unity.ps1 Pictures -Spots.
+        [Test]
+        public void StairsHaveAPlaceToLookFrom()
+        {
+            var key = new Vector2Int(529, 467); var t = Load(key); var l = new List<string>(); int houses = 0;
+            for (int bi = 0; bi < t.Mesh.Plans.Length && houses < 4; bi++)
+            {
+                if (t.Mesh.Plans[bi]?.Kind != "house") continue;
+                var o = Build(t, bi); var st = o?.Stair;
+                if (st == null || o.Floors < 2) continue;
+                int a = st.AlongX ? 0 : 1; double G(Vector2 v, int k) => k == 0 ? v.x : v.y; double low = G(st.Flight.At, a), high = G(st.Flight.End, a), wide = G(st.Flight.Size, 1 - a), mid = G(st.Flight.Middle, 1 - a), floor = o.Look.Floor, storey = o.Look.Storey;
+                Vector2 P(double x, double y) => a == 0 ? new Vector2((float)x, (float)y) : new Vector2((float)y, (float)x);
+                var map = o.Storeys[0].Storey.Map; int room = map.RoomAt(P(low - 0.9, mid)); if (room < 0) continue;
+                double side = 0; foreach (int s in new[] { -1, 1 }) if (map.RoomAt(P((low + high) / 2, mid + s * (wide / 2 + 1.3))) == map.RoomAt(st.Flight.Middle)) side = s;
+                if (side == 0) continue;
+                houses++;
+                var door = t.Mesh.Plans[bi].Main; var far = door.C - door.In * 9;
+                l.Add(FormattableString.Invariant($"in-{houses}-front {key.x * 1000.0 + far.x:0.00} {(key.y + 1) * 1000.0 - far.y:0.00} 1.65 {Math.Atan2(door.In.x, -door.In.y) * 180 / Math.PI:0.0} 3"));
+                void Spot(string name, Vector2 p, double z, Vector2 to, double zTo)
+                {
+                    Vector2 q = o.Frame.From(p), d = o.Frame.From(to) - q; double up = z - t.Tile.HeightAt(q.x, q.y); if (up >= 5) up -= FirstPersonPlayer.EyeHeight;
+                    l.Add(FormattableString.Invariant($"in-{houses}-{name} {key.x * 1000.0 + q.x:0.00} {(key.y + 1) * 1000.0 - q.y:0.00} {up:0.00} {Math.Atan2(d.x, -d.y) * 180 / Math.PI:0.0} {Math.Atan2(zTo - z, d.magnitude) * 180 / Math.PI:0.0}"));
+                }
+                Spot("foot", P(low - 1.0, mid), floor + 1.6, P(high, mid), floor + 1.9);
+                Spot("side", P(low + 0.3, mid + side * (wide / 2 + 1.4)), floor + 1.6, P((low + high) / 2 + 0.3, mid), floor + 1.3);
+                Spot("top", P(high + 0.7, mid), floor + storey + 1.6, P(low + 0.5, mid), floor + 0.6);
+                if (o.Basement != null) { Spot("under", P(high - 0.4, mid + side * (wide / 2 + 1.0)), o.Basement.Z + 1.5, P((low + high) / 2, mid), o.Basement.Z + 1.7); Spot("cellar", P(low - 1.0, mid), o.Basement.Z + 1.6, P(high, mid), o.Basement.Z + 1.9); }
+            }
+            System.IO.File.WriteAllLines("Logs/spots-stairs.txt", l);
+            Assert.AreEqual(4, houses);
+        }
+
         internal sealed class Town { public TileData Tile; public TileMap Map; public BuildingMesh Mesh; }
 
         static readonly Dictionary<Vector2Int, Town> towns = new Dictionary<Vector2Int, Town>();

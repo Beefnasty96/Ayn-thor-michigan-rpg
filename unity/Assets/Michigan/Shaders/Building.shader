@@ -1,6 +1,7 @@
 // Buildings from outside (building.gdshader). color.rgb = tint (sRGB), color.a = material (Surfaces.cs, chosen by BuildingFinish.cs).
 // uv = meters; plain parts under the eaves have uv = -1. Windows: see Facade.hlsl.
-// All windows are shut and show glass that mirrors: nothing has an inside yet.
+// Glass mirrors. With _OPEN, for the walls around the player, that of buildings whose inside is there is a hole (Insides.cs puts Glass.shader into it):
+// a shader that can leave holes keeps the chip from skipping what is hidden, so all others get the one that can't.
 Shader "Michigan/Building"
 {
     Properties { [NoScaleOffset] _Surface ("Surface textures", 2DArray) = "" {} }
@@ -24,6 +25,7 @@ Shader "Michigan/Building"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma shader_feature_local _ _OPEN
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Look.hlsl"
@@ -42,7 +44,7 @@ Shader "Michigan/Building"
                 nointerpolation float3 house : TEXCOORD5;      // storey, top, siding below the ground floor
                 nointerpolation float3 surface : TEXCOORD6;
                 nointerpolation float3 under : TEXCOORD7;
-                nointerpolation float2 uv2 : TEXCOORD8;
+                nointerpolation float3 uv2 : TEXCOORD8;       // z: floors one can look into
             };
 
             Pixel Vert(Vertex v)
@@ -51,7 +53,11 @@ Shader "Michigan/Building"
                 o.world = TransformObjectToWorld(v.at);
                 o.clip = TransformWorldToHClip(o.world);
                 o.normal = v.normal;
-                o.uv = v.uv; o.uv2 = v.uv2;
+                o.uv = v.uv; o.uv2 = float3(v.uv2, 0.0);
+            #ifdef _OPEN
+                int slot = SlotOf(v.more.z);
+                if (slot >= 0) o.uv2.z = _OpenIds[slot].y;
+            #endif
                 float own = v.more.z - 977.0 * floor(v.more.z / 977.0), r = Hash3(own, 6.0, 1.0);
                 int layer = LayerOf(v.color.a), under = r < 0.45 ? S_CMU : (r < 0.80 ? S_CONCRETE_OLD : S_FIELDSTONE);
                 o.tint = float4(v.color.rgb, own);
@@ -106,7 +112,7 @@ Shader "Michigan/Building"
                     c = lerp(c, trim, board);
                     if (masonry) c *= 1.0 - 0.25 * step(abs(top - uv.y - 0.34), 0.04);
 
-                    Win w = FindWindow(uv, i.uv2, storey, packed, top);
+                    Win w = FindWindow(uv, i.uv2.xy, storey, packed, top);
                     if (w.style != W_NONE)
                     {
                         float hw = w.size.x * 0.5;
@@ -138,7 +144,11 @@ Shader "Michigan/Building"
                                 c = (w.style == W_CURTAIN || w.style == W_SHOP || w.style == W_FRONT || w.style == W_OFFICE) ? float3(0.20, 0.21, 0.23) : (r < 0.80 ? float3(0.88, 0.88, 0.86) : float3(0.22, 0.19, 0.17));
                             else
                             {
-                                glow = ClosedGlass(w, max(dot(toEye, n), 0.05), own, Curtain(w, own) > 0.5);
+                                bool cloth = Curtain(w, own) > 0.5;
+                            #ifdef _OPEN
+                                if (!cloth && (float)w.level < i.uv2.z - 0.5) discard;
+                            #endif
+                                glow = ClosedGlass(w, max(dot(toEye, n), 0.05), own, cloth);
                                 c = 0; rough = 0.12; spec = 0;                    // the sky is in it already
                             }
                         }
@@ -165,13 +175,36 @@ Shader "Michigan/Building"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma shader_feature_local _ _OPEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
-            float4 Vert(float3 at : POSITION, float3 normal : NORMAL) : SV_POSITION
+            float4 Clip(float3 at, float3 normal) { return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(at), normal, _LightDirection))); }
+        #ifdef _OPEN
+            // The sun shines into the rooms one can look into.
+            #include "Look.hlsl"
+            #include "Facade.hlsl"
+            struct Vertex { float3 at : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float2 uv2 : TEXCOORD1; float4 more : TEXCOORD2; };
+            struct Pixel { float4 clip : SV_POSITION; float2 uv : TEXCOORD0; nointerpolation float4 house : TEXCOORD1; nointerpolation float2 uv2 : TEXCOORD2; nointerpolation int packed : TEXCOORD3; };
+            Pixel Vert(Vertex v)
             {
-                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(at), normal, _LightDirection)));
+                Pixel o; int slot = SlotOf(v.more.z);
+                o.clip = Clip(v.at, v.normal); o.uv = v.uv; o.uv2 = v.uv2; o.packed = (int)(v.more.y + 0.5);
+                o.house = float4(max(v.more.x, 0.5), floor(v.more.w / 1024.0) * 0.05, v.more.z - 977.0 * floor(v.more.z / 977.0), slot < 0 ? 0.0 : _OpenIds[slot].y);
+                return o;
             }
+            float4 Frag(Pixel i) : SV_Target
+            {
+                if (i.house.w > 0.5)
+                {
+                    Win w = FindWindow(i.uv, i.uv2, i.house.x, i.packed, i.house.y);
+                    if (IsGlass(w.style) && w.d < 0.0 && (float)w.level < i.house.w - 0.5 && PartAt(w, WIN_SHUT) != PART_FRAME && Curtain(w, i.house.z) < 0.5) discard;
+                }
+                return 0;
+            }
+        #else
+            float4 Vert(float3 at : POSITION, float3 normal : NORMAL) : SV_POSITION { return Clip(at, normal); }
             float4 Frag() : SV_Target { return 0; }
+        #endif
             ENDHLSL
         }
     }

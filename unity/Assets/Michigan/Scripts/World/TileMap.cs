@@ -80,7 +80,7 @@ namespace Michigan
     }
 
     /// A building of the next tile, close enough to matter.
-    public sealed class Neighbour { public string Class; public Vector2[] Ring; }
+    public sealed class Neighbour { public string Class; public Vector2[] Ring; public bool Cellar; }       // (Cellar: may have one)
 
     /// A tower or a piece of cable of a landmark bridge (lm).
     public sealed class LandmarkPart

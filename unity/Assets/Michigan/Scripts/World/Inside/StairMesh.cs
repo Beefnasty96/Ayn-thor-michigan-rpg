@@ -9,8 +9,8 @@ namespace Michigan
     /// posts and balusters. Nothing is open between a flight and the wall beside it. (In the Godot game a flight is a row of boxes of one colour.)
     public sealed class StairMesh
     {
-        const double Thick = 0.03, Rail = 0.92, Deep = FloorPlanner.Slab, Nose = 0.025;
-        readonly InsideMesh g; readonly Stairs stair; readonly Vector2[] ring; readonly double storey, run, rise, slope, length; readonly Color tread, front, board, under, post; readonly bool steel;
+        const double Thick = 0.03, Rail = 0.92, Deep = FloorPlanner.Slab, Nose = 0.025, Strip = 0.04;
+        readonly InsideMesh g; readonly Stairs stair; readonly Vector2[] ring; readonly double storey, run, rise, slope, length; readonly Color tread, nose, front, board, under, post; readonly bool steel;
         readonly Vector2 along, across, origin; readonly bool[] walled = new bool[2];     // is there a wall on the low and the high side?
         List<Partition> beside = new List<Partition>();
 
@@ -21,6 +21,7 @@ namespace Michigan
             run = stair.Run; rise = storey / stair.Steps; slope = rise / run; length = stair.Steps * run;
             var wood = finish.Wood; Color C(double r, double gr, double b) => new Color((float)r, (float)gr, (float)b);
             tread = home ? S.Tint(S.FWood, RoomFinish.Lighter(wood, 0.12)) : S.Tint(S.Terrazzo, C(0.60, 0.59, 0.56));
+            nose = home ? S.Tint(S.FWood, new Color(wood.r * 0.72f, wood.g * 0.72f, wood.b * 0.72f)) : S.Tint(S.FPainted, C(0.26, 0.26, 0.25));
             front = home ? S.Tint(S.FPainted, S.Layer(finish.Trim) == S.FWood ? C(0.80, 0.77, 0.70) : C(0.90, 0.89, 0.86)) : S.Tint(S.FPainted, C(0.33, 0.35, 0.37));
             board = home ? finish.Trim : S.Tint(S.FPainted, C(0.24, 0.26, 0.28)); under = ceiling;
             post = home ? finish.Trim : S.Tint(S.FMetal, C(0.24, 0.25, 0.26));
@@ -71,9 +72,12 @@ namespace Michigan
             {
                 double x0 = n * run, x1 = x0 + run, h = z + (n + 1) * rise, from = n == 0 ? x0 : x0 - Nose;
                 Vector2 a = Edge(from, 0), b = Edge(from, 1), c = Edge(x1, 1), d = Edge(x1, 0); double wide = Shapes.Distance(a, b);
-                g.Quad(InsideMesh.Up(a, h), InsideMesh.Up(b, h), InsideMesh.Up(c, h), InsideMesh.Up(d, h), up, tread, false, 0, wide, 0, x1 - from);
+                // A darker strip along the edge, so that one sees the steps from above too.
+                Vector2 s = Edge(from + Strip, 0), t = Edge(from + Strip, 1);
+                g.Quad(InsideMesh.Up(a, h), InsideMesh.Up(b, h), InsideMesh.Up(t, h), InsideMesh.Up(s, h), up, nose, false, 0, wide, 0, Strip);
+                g.Quad(InsideMesh.Up(s, h), InsideMesh.Up(t, h), InsideMesh.Up(c, h), InsideMesh.Up(d, h), up, tread, false, 0, wide, Strip, x1 - from);
                 // The edge of the tread, its underside where it stands out, and the front below it.
-                g.Quad(InsideMesh.Up(a, h - 0.03), InsideMesh.Up(b, h - 0.03), InsideMesh.Up(b, h), InsideMesh.Up(a, h), -ahead, tread, false, 0, wide, 0, 0.03);
+                g.Quad(InsideMesh.Up(a, h - 0.03), InsideMesh.Up(b, h - 0.03), InsideMesh.Up(b, h), InsideMesh.Up(a, h), -ahead, nose, false, 0, wide, 0, 0.03);
                 Vector2 e = Edge(x0, 0), f = Edge(x0, 1);
                 if (n > 0) g.Quad(InsideMesh.Up(a, h - 0.03), InsideMesh.Up(b, h - 0.03), InsideMesh.Up(f, h - 0.03), InsideMesh.Up(e, h - 0.03), -up, tread, false, 0, wide, 0, Nose);
                 g.Quad(InsideMesh.Up(e, h - rise), InsideMesh.Up(f, h - rise), InsideMesh.Up(f, h - 0.03), InsideMesh.Up(e, h - 0.03), -ahead, front, false, 0, wide, 0, rise - 0.03);
@@ -102,7 +106,7 @@ namespace Michigan
                 foreach (var (x, h) in rim) { g.Mesh.Add(InsideMesh.Up(At(x, side, face == 0 ? -0.002 : Thick), h), n, board, new Vector2((float)x, (float)(h - z)), default); g.Mesh.More.Add(default); }
                 for (int k = 1; k < 5; k++) g.Mesh.Triangle(i, i + k, i + k + 1, n);
             }
-            Vector2 a = At(0, side), b = At(0, side, Thick), c = At(bend, side), d = At(bend, side, Thick);
+            Vector2 a = At(0, side, -0.002), b = At(0, side, Thick), c = At(bend, side, -0.002), d = At(bend, side, Thick);
             g.Quad(InsideMesh.Up(a, z + over), InsideMesh.Up(c, top), InsideMesh.Up(d, top), InsideMesh.Up(b, z + over), Vector3.up, board, false, 0, length, 0, Thick);
             g.Quad(InsideMesh.Up(a, z), InsideMesh.Up(b, z), InsideMesh.Up(b, z + over), InsideMesh.Up(a, z + over), -Way(along), board, false, 0, Thick, 0, over);
         }
@@ -112,15 +116,15 @@ namespace Michigan
         {
             double Nosing(double x) => z + rise + x * slope; double end = length - 0.04;
             Vector3 P(double x, double h) => InsideMesh.Up(At(x, side, Thick * 0.5), h);
-            double thin = steel ? 0.016 : 0.032, last = length - 0.05;
-            // Up to where the rail would go through the floor above it stops at the railing there.
+            double thin = steel ? 0.016 : 0.032, last = Math.Min(length - 0.05, (storey + 0.95 - rise - Rail) / slope);
+            // It ends in the level handrail of the floor above.
             Post(P(0.05, z), z + rise + Rail + 0.08);
             g.Bar(P(0.05, Nosing(0.05) + Rail), P(last, Nosing(last) + Rail), steel ? 0.045 : 0.06, steel ? 0.045 : 0.05, steel ? post : tread);
             for (int n = 0; n < stair.Steps * 2; n++)
             {
                 double x = (n + 0.5) * run * 0.5;
                 if (x < 0.12 || x > end - 0.06 || steel && n % 2 == 1) continue;
-                Stick(P(x, Math.Min(Nosing(x) + 0.03, z + storey)), Nosing(x) + Rail - 0.02, thin);
+                Stick(P(x, Math.Min(Nosing(x) + 0.03, z + storey)), Math.Min(Nosing(x) + Rail, z + storey + 0.95) - 0.02, thin);
             }
             g.SolidQuad(P(0, z), P(length, z + storey - 0.1), P(length, z + storey + rise + Rail), P(0, z + rise + Rail));
         }

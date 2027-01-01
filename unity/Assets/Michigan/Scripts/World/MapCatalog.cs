@@ -165,7 +165,7 @@ namespace Michigan
             {
                 if (di == 0 && dj == 0) continue;
                 var by = new Vector2(di, -dj) * 1000f;
-                foreach (var h in RimOf(k + new Vector2Int(di, dj)).Houses) if (box.Has(h.Ring[0] + by)) o.Add(new Neighbour { Class = h.Class, Ring = Array.ConvertAll(h.Ring, p => p + by) });
+                foreach (var h in RimOf(k + new Vector2Int(di, dj)).Houses) if (box.Has(h.Ring[0] + by)) o.Add(new Neighbour { Class = h.Class, Cellar = h.Cellar, Ring = Array.ConvertAll(h.Ring, p => p + by) });
             }
             return o;
         }
@@ -182,7 +182,7 @@ namespace Michigan
             var o = new Near(); var inner = Box.Tile.Grow(-Rim); var status = Status(k); var map = status == State.Tile ? ReadMap(k, true) : null;
             if (map != null)
             {
-                foreach (var b in map.Buildings) if (b.Outline.Length >= 3 && !inner.Has(b.Outline[0])) o.Houses.Add(new Neighbour { Class = b.Class, Ring = b.Ring });
+                foreach (var b in map.Buildings) if (b.Outline.Length >= 3 && !inner.Has(b.Outline[0])) o.Houses.Add(new Neighbour { Class = b.Class, Ring = b.Ring, Cellar = BuildingPlan.MayHaveCellar(b) });
                 foreach (var r in map.Roads)
                 {
                     if (r.IsWater) continue;

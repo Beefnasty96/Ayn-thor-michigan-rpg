@@ -18,6 +18,7 @@ namespace Michigan
     ///   -autotest walk     sprints 500 m along the streets to the east, then flies 3 km to the west, and checks the ground all the way
     ///   -autotest crowd    what the bodies of 200, 400 and 800 zombies around the player cost; -seconds N for each part
     ///   -autotest zombies  what zombies with a mind cost: standing, hunted, in the middle of them, and sprinting 500 m. -zombies 200,400 for how many, -soak N for N more seconds among the last ones
+    ///   -autotest inside   what it costs to stand in the nearest house, apartment building and store: -kinds house,store for others, -zombies N around
     ///   -east              with -autotest walk: the flight goes to the east
     ///   -slow              writes map steps of more than 3 ms into the log, and why they took so long
     ///   -pool              builds tiles on the thread pool instead of on threads of their own, to compare
@@ -74,11 +75,13 @@ namespace Michigan
         {
             readout.AddLine(() => $"tiles {world.Loaded}   coming {world.Pending}   longest step {N(world.LongestStep)} ms ({world.LongestName})");
             readout.AddLine(() => world.Catalog.Progress);
+            readout.AddLine(() => $"insides {world.Insides.Built}   coming {world.Insides.Pending}   longest step {N(world.Insides.LongestStep)} ms, worker {N(world.Insides.LongestBuild)} ms");
             readout.AddLine(zombies.Report);
             if (Arguments.Has("-numbers")) { readout.Show(PerformanceReadout.Size.Full); StartCoroutine(Numbers()); }
             if (Arguments.Get("-autotest") == "walk") StartCoroutine(TestWalk());
             else if (Arguments.Get("-autotest") == "crowd") StartCoroutine(TestCrowd());
             else if (Arguments.Get("-autotest") == "zombies") StartCoroutine(TestZombies());
+            else if (Arguments.Get("-autotest") == "inside") StartCoroutine(TestInside());
             else if (!Application.isMobilePlatform && !Application.isBatchMode && !Application.isEditor) Cursor.lockState = CursorLockMode.Locked;
         }
 
@@ -164,6 +167,33 @@ namespace Michigan
             int.TryParse(Arguments.Get("-soak"), out int soak);
             for (int k = 0; k * 60 < soak; k++) { zombies.More(Math.Max(all[all.Count - 1] - zombies.Mob.Minds.Count, 0)); if (k % 2 == 0) zombies.Mob.Hear(player.transform.position, 1); yield return Measure($"zombies, minute {k + 1}", 60, true); }
             Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: all ok"); Application.Quit(0);
+        }
+
+        /// Stands in the largest room of the nearest building of each kind and turns round there.
+        IEnumerator TestInside()
+        {
+            readout.Show(PerformanceReadout.Size.Full); int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 8; int bad = 0;
+            yield return new WaitForSecondsRealtime(3f);
+            var start = world.ToWorld(player.transform.position); string shot = Arguments.Get("-shot"); var rooms = world.Insides; int.TryParse(Arguments.Get("-zombies"), out int many);
+            foreach (string kind in (Arguments.Get("-kinds") ?? "house,apartment,store").Split(','))
+            {
+                if (!rooms.Nearest(kind, start, out var door)) { Debug.Log("AUTOTEST inside: no " + kind + " here"); continue; }
+                player.Place(world.ToScene(door, world.HeightAt(door) + 0.1f)); rooms.ResetLongest(); readout.StartOver(); float since = Time.realtimeSinceStartup; Vector3 at = default; bool there = false;
+                while (Time.realtimeSinceStartup < since + 20 && (!(there = rooms.Into(kind, 0, out at)) || rooms.Pending > 0)) yield return null;
+                Debug.Log(FormattableString.Invariant($"READOUT {kind}: insides there after {Time.realtimeSinceStartup - since:0.0} s, {rooms.Built} so far, slowest took a worker {rooms.LongestBuild:0} ms, longest step {rooms.LongestStep:0.00} ms; {readout.Summary()}"));
+                if (!there) { bad++; continue; }
+                player.Place(at); yield return new WaitForSecondsRealtime(2f); bool stands = player.OnGround && Mathf.Abs(player.transform.position.y - at.y) < 0.3f; if (!stands) bad++;
+                Debug.Log(FormattableString.Invariant($"AUTOTEST inside {(stands ? "ok" : "FAILED")}: stands in the {kind}, {player.transform.position.y - at.y:0.00} m from its floor"));
+                if (many > 0) { zombies.Empty = false; zombies.People.Most = many; yield return new WaitForSecondsRealtime(4f); zombies.More(many - zombies.Mob.Minds.Count); yield return new WaitForSecondsRealtime(2f); }
+                if (shot != null) { ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{kind}.png")); yield return null; }
+                foreach (bool turns in new[] { false, true })
+                {
+                    yield return null; readout.StartOver(); since = Time.realtimeSinceStartup;
+                    while (Time.realtimeSinceStartup < since + seconds) { if (turns) player.SetLook((Time.realtimeSinceStartup - since) / seconds * 360, 0); yield return null; }
+                    Debug.Log(FormattableString.Invariant($"READOUT in the {kind}, {zombies.Mob.Minds.Count} zombies, {(turns ? "turning round" : "standing")}: {readout.Summary()}| {readout.LastText.Replace("\n", " | ")}"));
+                }
+            }
+            Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: " + (bad == 0 ? "all ok" : bad + " FAILED")); Application.Quit(bad == 0 ? 0 : 1);
         }
 
         IEnumerator TestWalk()

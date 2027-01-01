@@ -211,6 +211,49 @@ namespace Michigan.Tests
             Assert.Greater(high, 1f, "it was a bridge"); Assert.Less(off, 0.35f, "feet on the road");
         }
 
+        /// Up and down the stairs of houses, to the next floor and into the basement, and never through a floor.
+        [UnityTest]
+        public IEnumerator WalksUpAndDownStairs()
+        {
+            int up = 0, cellars = 0, homes = 0; var rooms = world.Insides; var bad = new System.Collections.Generic.List<string>(); var start = Here;
+            var places = new System.Collections.Generic.List<WorldPoint>();
+            Assert.IsTrue(world.HomesOf(start.Tile, out var all, out _));
+            for (int b = 0; b < all.Plans.Length && places.Count < 200; b++) if (all.Plans[b]?.Kind == "house" && all.Plans[b].Main != null && all.Looks[b] != null) { var d = all.Plans[b].Main; var p = d.C - d.In * 1.5f; places.Add(new WorldPoint(start.Tile.x * 1000.0 + p.x, (start.Tile.y + 1) * 1000.0 - p.y)); }
+            Assert.Greater(places.Count, 20); var done = new System.Collections.Generic.HashSet<(Vector2Int, int)>();
+            for (int n = 0; n < places.Count && (up < 20 || cellars < 12); n += 3)
+            {
+                player.Place(world.ToScene(places[n], world.HeightAt(places[n]) + 0.2f)); yield return new WaitForSeconds(0.5f);
+                for (float t = 0; t < 10 && (t < 0.3f || rooms.Pending > 0); t += Time.deltaTime) yield return null;
+                foreach (var h in new System.Collections.Generic.List<Insides.Home>(rooms.All))
+                {
+                    if (!h.Ready || h.Inside.Stair == null || !(up < 20 && h.Inside.Floors > 1 || cellars < 12 && h.Inside.Basement != null) || !done.Add((h.Tile, h.Building))) continue;
+                    var i = h.Inside; var f = i.Stair.Flight; bool x = i.Stair.AlongX; homes++; var tile = h.Tile;
+                    Vector3 At(double along, double z)
+                    {
+                        // From the foot of the flight, along its middle.
+                        var q = i.Frame.From(x ? new Vector2((float)(f.At.x + along), f.Middle.y) : new Vector2(f.Middle.x, (float)(f.At.y + along)));
+                        return world.ToScene(new WorldPoint(tile.x * 1000.0 + q.x, (tile.y + 1) * 1000.0 - q.y), (float)z);
+                    }
+                    double length = x ? f.Size.x : f.Size.y;
+                    for (int low = i.Basement != null ? -1 : 0; low < System.Math.Min(i.Floors - 1, 1); low++)
+                    {
+                        double z0 = low < 0 ? i.Basement.Z : i.Look.Floor + low * i.Look.Storey, z1 = i.Look.Floor + (low + 1) * i.Look.Storey;
+                        foreach (bool rises in new[] { true, false })
+                        {
+                            Vector3 from = At(rises ? -0.6 : length + 0.45, (rises ? z0 : z1) + 0.05), to = At(rises ? length + 0.45 : -0.6, rises ? z1 : z0); double wants = rises ? z1 : z0;
+                            player.Place(from); yield return null; var way = to - from; player.SetLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, 0); player.AutoMove = Vector2.up; float end = Time.time + 4; bool there = false;
+                            while (!there && Time.time < end) { yield return null; var gone = player.transform.position - from; there = Vector2.Dot(new Vector2(gone.x, gone.z), new Vector2(way.x, way.z).normalized) > new Vector2(way.x, way.z).magnitude - 0.25f; }
+                            player.AutoMove = Vector2.zero; yield return new WaitForSeconds(0.25f); double off = player.transform.position.y - wants;
+                            if (!there || System.Math.Abs(off) > 0.15) bad.Add($"building {h.Building} of {tile}, {(low < 0 ? "basement" : "storey " + low)} {(rises ? "up" : "down")}: {(there ? "" : "stuck, ")}{off:0.00} m off at {Here}");
+                            else if (low < 0) cellars++; else up++;
+                        }
+                    }
+                }
+            }
+            Debug.Log($"AUTOTEST stairs: {homes} buildings, {up} flights walked between floors, {cellars} to or from a basement, {bad.Count} FAILED\n" + string.Join("\n", bad));
+            Assert.IsEmpty(bad); Assert.GreaterOrEqual(up, 20); Assert.GreaterOrEqual(cellars, 12);
+        }
+
         /// Runs against a wall of a house and is stopped by it, and stands on a flat roof.
         [UnityTest]
         public IEnumerator WallsAndRoofsAreSolid()

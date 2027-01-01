@@ -185,6 +185,13 @@ namespace Michigan
 
         // ------------------------------------------------------------ doors
 
+        /// For the tiles beside its own, which don't plan it: could it have a basement?
+        public static bool MayHaveCellar(Building b)
+        {
+            if (b.Holes.Length > 0 || noDoor.Contains(b.Class) || b.Ring.Length < 3) return false;
+            return Michigan.Cellar.May(b, Math.Abs(Shapes.Area(b.Ring)));
+        }
+
         /// null if it can't be entered.
         public static BuildingPlan Of(Building b, TileData t, HashSet<Vector2Int> grid, List<Listing> listings, BuildingGrid others, int self, ApartmentData homes)
         {

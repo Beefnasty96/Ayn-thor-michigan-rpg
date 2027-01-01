@@ -48,7 +48,8 @@ namespace Michigan.Tests
                 usual = File.ReadAllLines(spots).Select(l => l.Split(' ')).Where(l => l.Length > 5).Select(l =>
                 {
                     double N(int k) => double.Parse(l[k], CultureInfo.InvariantCulture);
-                    return ("by-" + l[0], new Vector3((float)(N(1) - home.X), (float)N(3), (float)(N(2) - home.Y)), (float)N(4), (float)N(5));
+                    var w = N(2) < 0 ? world.Catalog.FromLonLat(N(2), N(1)) : new WorldPoint(N(1), N(2));        // (latitude and longitude do too)
+                    return ("by-" + l[0], new Vector3((float)(w.X - home.X), (float)N(3), (float)(w.Y - home.Y)), (float)N(4), (float)N(5));
                 }).ToArray();
             foreach (var (name, by, yaw, pitch) in usual)
             {
@@ -62,6 +63,11 @@ namespace Michigan.Tests
                 }
                 else player.Place(start + by);
                 player.SetLook(yaw, pitch);
+                if (name.StartsWith("by-in-"))
+                {
+                    // In or before a building: its inside has to come, and the view into it.
+                    var rooms = world.Insides; for (float t = 0; t < 12 && (t < 2.5f || rooms.Pending > 0); t += Time.deltaTime) yield return null;
+                }
                 if (name.Contains("chase"))
                 {
                     // The two chase moves from the side, an eighth further on from one to the next.

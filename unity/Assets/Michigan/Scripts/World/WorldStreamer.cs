@@ -22,7 +22,7 @@ namespace Michigan
     {
         public const float Own = 3200f;                    // farther away the land will be another system's
 
-        [SerializeField] Material ground, groundFar, road, water, waterFar, building, door, powerWire, drive, boulder, sign, shopName, field, planks; [SerializeField] TextAsset letters;
+        [SerializeField] Material ground, groundFar, road, water, waterFar, building, door, powerWire, drive, boulder, sign, shopName, field, planks, buildingOpen; [SerializeField] TextAsset letters; [SerializeField] Insides insides;
         [SerializeField] Transform target;
         [SerializeField] Trees trees; [SerializeField] Kits kits;
 
@@ -50,7 +50,7 @@ namespace Michigan
 
         sealed class Tile
         {
-            public TileData Data; public bool Full; public RideSurface Ride; public People People; public BuildingGrid Houses;
+            public TileData Data; public bool Full; public RideSurface Ride; public People People; public BuildingGrid Houses; public Homes Homes;
             public GameObject Object; public Mesh Mesh, Solid, Bridges; public readonly List<Mesh> Walls = new List<Mesh>(); public Material Material; public Texture2D Layers;
             public readonly List<Part> Parts = new List<Part>(); public Trees.Grove Grove; public Kits.Stock Stock; public bool Gone;
         }
@@ -58,7 +58,7 @@ namespace Michigan
         /// Roads, curbs and so on, each seen up to so many metres from its middle.
         sealed class Part
         {
-            public MeshRenderer Renderer; public Mesh Mesh; public Vector3 Middle; public float Seen;
+            public MeshRenderer Renderer; public Mesh Mesh; public Vector3 Middle; public float Seen; public bool Walls; public Bounds Bounds;
         }
 
         static readonly Section Cost = Sections.Get("Map");
@@ -74,7 +74,7 @@ namespace Michigan
         Vector3 lastGood; bool lastGoodKnown;
 
         /// For the set-up script, which builds the scene.
-        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Material wires, Material driveways, Material boulders, Material signs, Material shopNames, TextAsset nameLetters, Material fields, Material boards, Trees woods, Kits small, Transform t) { field = fields; planks = boards; sign = signs; shopName = shopNames; letters = nameLetters; drive = driveways; boulder = boulders; trees = woods; kits = small; powerWire = wires; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
+        public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Material wires, Material driveways, Material boulders, Material signs, Material shopNames, TextAsset nameLetters, Material fields, Material boards, Material openBuildings, Insides rooms, Trees woods, Kits small, Transform t) { buildingOpen = openBuildings; insides = rooms; field = fields; planks = boards; sign = signs; shopName = shopNames; letters = nameLetters; drive = driveways; boulder = boulders; trees = woods; kits = small; powerWire = wires; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
 
         public void Open(MapFiles files, MapCatalog catalog)
         {
@@ -126,6 +126,31 @@ namespace Michigan
         {
             var k = w.Tile; wet = default;
             return tiles.TryGetValue(k, out var t) && t.Ride != null && t.Ride.WaterAt(w.X - k.x * 1000.0, (k.y + 1) * 1000.0 - w.Y, out wet);
+        }
+
+        public Transform Target => target; public Insides Insides => insides;
+
+        /// What the insides of a tile's buildings are made from, and the object they belong to. False where it is not loaded in full detail.
+        public bool HomesOf(Vector2Int k, out Homes homes, out Transform on)
+        {
+            homes = null; on = null;
+            if (!tiles.TryGetValue(k, out var t) || t.Homes == null || t.Gone) return false;
+            homes = t.Homes; on = t.Object.transform; return true;
+        }
+
+        public int WallParts { get; private set; }         // goes up when walls of buildings were put in: see LookInto
+
+        /// Only the walls around buildings one can look into get the shader with real holes.
+        public void LookInto(IEnumerable<Insides.Home> open)
+        {
+            foreach (var e in tiles)
+                foreach (var p in e.Value.Parts)
+                {
+                    if (!p.Walls) continue;
+                    bool see = false; Vector3 lo = p.Bounds.min, up = p.Bounds.max;
+                    if (e.Value.Full) foreach (var h in open) if (h.Ready && h.Tile == e.Key) { var b = h.Bounds.Grow(3); see |= b.At.x < up.x && b.End.x > lo.x && TileData.Size - b.End.y < up.z && TileData.Size - b.At.y > lo.z; }
+                    var m = see ? buildingOpen : building; if (p.Renderer.sharedMaterial != m) p.Renderer.sharedMaterial = m;
+                }
         }
 
         /// Who lives in a tile, or null where it is not loaded in full detail.
@@ -211,7 +236,7 @@ namespace Michigan
             parts.Triangle(0, 1, 2, Vector3.up);
             var made = new List<UnityEngine.Object>();
             foreach (var (look, material) in new[] { (TilePart.Look.Road, road), (TilePart.Look.Water, water), (TilePart.Look.Water, waterFar), (TilePart.Look.Grass, ground), (TilePart.Look.Grass, groundFar),
-                (TilePart.Look.Building, building), (TilePart.Look.Door, door), (TilePart.Look.Drive, drive), (TilePart.Look.Boulder, boulder), (TilePart.Look.Sign, sign), (TilePart.Look.Name, shopName), (TilePart.Look.Field, field), (TilePart.Look.Plank, planks), (TilePart.Look.Grass, powerWire) })
+                (TilePart.Look.Building, building), (TilePart.Look.Building, buildingOpen), (TilePart.Look.Building, insides.Rooms), (TilePart.Look.Building, insides.Outer), (TilePart.Look.Building, insides.Cellar), (TilePart.Look.Building, insides.Glass), (TilePart.Look.Door, door), (TilePart.Look.Drive, drive), (TilePart.Look.Boulder, boulder), (TilePart.Look.Sign, sign), (TilePart.Look.Name, shopName), (TilePart.Look.Field, field), (TilePart.Look.Plank, planks), (TilePart.Look.Grass, powerWire) })
             {
                 using var part = TilePart.Of(parts, "Warm up", 0, look);
                 var o = new GameObject("Warm up"); var mesh = part.Make();
@@ -283,7 +308,7 @@ namespace Michigan
             else { lastGood = p; lastGoodKnown = true; }
             float g = HeightAt(w);
             if (float.IsNaN(g)) up = Mathf.Max(up, 0);
-            else if (p.y < g - 1f) { p.y = g + 0.5f; up = 0; }
+            else if (p.y < g - 1f && !(insides && insides.InCellar(p))) { p.y = g + 0.5f; up = 0; }
             return p;
         }
 
@@ -416,7 +441,7 @@ namespace Michigan
         IEnumerator<bool> Attach(TileWork w, Action<JobHandle> baking)
         {
             string name = $"Tile {w.Key.x}_{w.Key.y}";
-            var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride, People = w.People, Houses = w.Houses };
+            var t = new Tile { Data = w.Data, Full = w.Full, Ride = w.Ride, People = w.People, Houses = w.Houses, Homes = w.Homes };
             if (w.Full && w.Milliseconds > LongestBuild) { LongestBuild = w.Milliseconds; LongestRide = w.RideMilliseconds; LongestBuildings = w.BuildingMilliseconds; LongestOutside = w.OutsideMilliseconds; LongestTrees = w.TreeMilliseconds; }
             var bake = default(JobHandle);
             if (w.Full)
@@ -562,7 +587,8 @@ namespace Michigan
                 r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : p.As == TilePart.Look.Wire ? powerWire : p.As == TilePart.Look.Drive ? drive : p.As == TilePart.Look.Boulder ? boulder : p.As == TilePart.Look.Sign ? sign : p.As == TilePart.Look.Name ? shopName : p.As == TilePart.Look.Field ? field : p.As == TilePart.Look.Plank ? planks : road;
                 r.shadowCastingMode = p.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
-                var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen };
+                var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen, Bounds = p.Bounds, Walls = p.As == TilePart.Look.Building };
+                if (part.Walls) WallParts++;
                 r.enabled = p.Seen == 0 || (part.Middle - (target.position - t.Object.transform.position)).sqrMagnitude < p.Seen * p.Seen;
                 t.Parts.Add(part);
                 Note(p.Name, since);

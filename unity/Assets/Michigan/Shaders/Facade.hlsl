@@ -10,6 +10,14 @@ static const int W_NONE = 0, W_HOUSE = 1, W_SHUTTERS = 2, W_APARTMENT = 3, W_OFF
     W_GLASSHOUSE = 11, W_CURTAIN = 12, W_DECK = 13, W_BARN = 14, W_TRUCK = 15, W_FRONT = 16, W_SLIT = 17, W_BARRED = 18;
 static const float BAY_MARGIN = 0.5;          // Facade.Margin
 
+// What was done to a window, and what there is at a place in it.
+static const int WIN_SHUT = 0, WIN_OPEN = 1, WIN_BROKEN = 2, WIN_CLEARED = 3;      // broken: glass still sticks out of the frame
+static const int PART_FRAME = 0, PART_GLASS = 1, PART_HOLE = 2;
+
+// Buildings one can look into (Insides.cs): building id, floors with an inside, how far the view has come up (0 to 1).
+static const int OPEN_MOST = 16;
+float4 _OpenIds[16];
+
 struct Win
 {
     int style;      // W_NONE away from windows
@@ -19,6 +27,7 @@ struct Win
     float bar;      // 1 on glazing bars
     int level;
     int bay;
+    int number;     // counted round the building
 };
 
 float Hash3(float a, float b, float c) { return frac(sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453); }
@@ -55,6 +64,7 @@ Win FindWindow(float2 uv, float2 uv2, float storey, int packed, float top)
     w.level = (int)floor(uv.y / storey);
     float along = (uv.x - BAY_MARGIN) / (uv2.y == 0.0 ? 1.0 : uv2.y);
     w.bay = (int)floor(along);
+    w.number = (int)(uv2.x + 0.5) + w.bay;
     if (uv.x < 0.0 || uv.y < 0.0 || n == 0 || w.level >= floors || w.level < first || w.bay < 0 || w.bay >= n) return w;
     int st = w.level == 0 ? (packed & 31) : ((packed >> 5) & 31);
     if (st == W_NONE) return w;
@@ -85,6 +95,19 @@ Win FindWindow(float2 uv, float2 uv2, float storey, int packed, float top)
 // Half width of the frame around the glass.
 float FrameWidth(int st) { return (st == W_CURTAIN || st == W_SHOP || st == W_FRONT || st == W_GLASSHOUSE) ? 0.04 : 0.055; }
 
+// Which of _OpenIds a building is, or -1.
+int SlotOf(float id)
+{
+    for (int k = 0; k < OPEN_MOST; k++) if (_OpenIds[k].y > 0.0 && abs(_OpenIds[k].x - id) < 0.5) return k;
+    return -1;
+}
+
+// (Windows that open and break come with the doors.)
+int WindowState(Win w, int slot) { return WIN_SHUT; }
+
+// What there is at a place inside the opening (w.d < 0), after what was done to the window.
+int PartAt(Win w, int state) { return w.d > -FrameWidth(w.style) || w.bar > 0.5 ? PART_FRAME : PART_GLASS; }
+
 // Blinds or curtains in some windows: 1 where cloth covers the glass.
 float Curtain(Win w, float own)
 {
@@ -95,6 +118,8 @@ float Curtain(Win w, float own)
     float open = 0.16 + 0.12 * frac(r * 5.1);                                       // drapes at the sides
     return step(w.size.x * (0.5 - open), abs(w.p.x));
 }
+
+float3 Cloth(Win w, float own) { return lerp(float3(0.82, 0.80, 0.74), float3(0.62, 0.66, 0.70), Hash3((float)w.level, own, 3.0)) * 0.92; }
 
 // The light (linear) from a window that you can't look into: plain blue glass, darker or lighter from window to window, with a
 // slanting gleam. facing: 1 when looked at straight on.
@@ -114,7 +139,7 @@ float3 ClosedGlass(Win w, float facing, float own, bool cloth)
         glass += 0.10 * (step(gleam, 0.16) + step(abs(gleam - 0.23), 0.025));
         glass = lerp(glass, float3(0.62, 0.74, 0.85), 0.65 * side * side * side);
     }
-    if (cloth) glass = lerp(lerp(float3(0.82, 0.80, 0.74), float3(0.62, 0.66, 0.70), Hash3((float)w.level, own, 3.0)) * 0.92 * 0.72, glass, 0.18);
+    if (cloth) glass = lerp(Cloth(w, own) * 0.72, glass, 0.18);
     return FromSRGB(glass) * 0.95;
 }
 

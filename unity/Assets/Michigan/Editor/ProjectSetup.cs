@@ -143,8 +143,10 @@ namespace Michigan.EditorTools
             kits.Set(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/yard.bytes") ?? throw new Exception("Models/yard.bytes is missing"), Surfaced("Fence"), Net("FenceChain", 0), Net("FenceIron", 1), Net("FenceWire", 2),
                 Keyed(Pictures("Hedge", "_Plants", plants, "Plant"), "_HEDGE"), Load($"{Settings}/Yard.mat", () => new Material(Find("Michigan/Yard"))), Pictures("Plant", "_Plants", plants));
             LayerNames();
+            var insides = world.gameObject.AddComponent<Insides>();
+            insides.Set(world, Surfaced("Inside"), Keyed(Surfaced("InsideHoles", "Inside"), "_HOLES"), Keyed(Surfaced("InsideCellar", "Inside"), "_CELLAR"), Load($"{Settings}/Glass.mat", () => new Material(Find("Michigan/Glass"))));
             var near = Ground("Terrain", false);
-            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), Lettered("Sign", "signs"), Lettered("ShopName", "letters"), AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/letters.bytes") ?? throw new Exception("Models/letters.bytes is missing"), Laid("FieldTops", true), Load($"{Settings}/Boardwalk.mat", () => new Material(Find("Michigan/Boardwalk"))), trees, kits, player.transform);
+            world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), Lettered("Sign", "signs"), Lettered("ShopName", "letters"), AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/letters.bytes") ?? throw new Exception("Models/letters.bytes is missing"), Laid("FieldTops", true), Load($"{Settings}/Boardwalk.mat", () => new Material(Find("Michigan/Boardwalk"))), Keyed(Surfaced("BuildingOpen", "Building"), "_OPEN"), insides, trees, kits, player.transform);
             var cover = world.gameObject.AddComponent<GroundCover>();
             cover.Set(world, AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/wild.bytes") ?? throw new Exception("Models/wild.bytes is missing"), Pictures("Wild", "_Plants", plants), Keyed(Load($"{Settings}/WildPlain.mat", () => new Material(Find("Michigan/Wild"))), "_PLAIN"));
             var walker = player.AddComponent<FirstPersonPlayer>();
@@ -177,9 +179,9 @@ namespace Michigan.EditorTools
         }
 
         /// Buildings and their doors.
-        static Material Surfaced(string name)
+        static Material Surfaced(string name, string shader = null)
         {
-            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + name)));
+            var m = Load($"{Settings}/{name}.mat", () => new Material(Find("Michigan/" + (shader ?? name))));
             m.SetTexture("_Surface", Sheet("Assets/Michigan/Textures/surfaces.png", 12, 18, 4));
             EditorUtility.SetDirty(m);
             return m;

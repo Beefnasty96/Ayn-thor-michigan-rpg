@@ -50,6 +50,9 @@ namespace Michigan
             return Hashes.OfList(b.Ring[0], "cellar") % 1000 < chance * 1000 ? plan.Kind == "house" ? DeepHouse : Deeper : 0;
         }
 
+        /// Whatever kind of building it turns out to be (see Chance: houses have the most).
+        public static bool May(Building b, double area) => area >= Smallest && area <= Largest && Hashes.OfList(b.Ring[0], "cellar") % 1000 < Chance("house") * 1000;
+
         // ------------------------------------------------------------ rooms
 
         static double Wide(string role) => role switch { "cl_utility" => 3.1, "cl_storage" => 2.8, "cl_workshop" => 3.6, "cl_fruit" => 2.1, "bathroom" => 2.3, "bedroom" => 3.5, _ => 3.0 };

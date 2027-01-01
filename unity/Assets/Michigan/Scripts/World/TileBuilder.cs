@@ -22,6 +22,7 @@ namespace Michigan
         public NativeArray<Color32> Layers;       // the picture for the terrain shader, with its smaller versions
         public RideSurface Ride;                  // what one stands and drives on, only in full detail
         public People People; public BuildingGrid Houses;     // who lives there, only in full detail
+        public Homes Homes;                       // what the insides of its buildings are made from, only in full detail
         public readonly List<TilePart> Parts = new List<TilePart>();   // roads, curbs, bridges
         public List<Vector3> Solid2;              // triangles of bridges to stand on and run into
         public List<SolidPart> Walls;             // buildings to run into and stand on
@@ -126,6 +127,7 @@ namespace Michigan
                 var edges = full ? Roads(w, map, around, data.Streets, grid, lanes) : null;
                 w.RideMilliseconds = drawn + clock.Elapsed.TotalMilliseconds - before;
                 if (full) w.Houses = grid;
+                if (full && plans.Length > 0) w.Homes = new Homes(w.Data, map.Buildings, plans, looks);
                 if (full && data.People != null && !w.Data.OpenWater) w.People = data.People.Plan(key, map, grid, plans, w.Ride);
                 before = clock.Elapsed.TotalMilliseconds;
                 StreetSigns.Data signs = null;
@@ -140,7 +142,7 @@ namespace Michigan
                 if (room != null) w.Woods = Woods.Plant(data.Trees, w.Data, grid, room);
                 w.TreeMilliseconds = clock.Elapsed.TotalMilliseconds - before;
                 w.Layers = GroundPaint.Picture(w.Data.Layers, w.Data.M);
-                Terrain(w, full || w.Data.OpenWater ? 1 : CoarseStep);
+                Terrain(w, full || w.Data.OpenWater ? 1 : CoarseStep, full && !w.Data.OpenWater ? Pits.Dig(w.Data, Pits.Rings(map.Buildings, plans, catalog.HousesAround(key)), w.Data.N + 1) : null);
                 w.Milliseconds = clock.Elapsed.TotalMilliseconds;
             }
             catch (Exception e) { w.Error = e; w.Data = null; w.Dispose(); }
@@ -227,14 +229,14 @@ namespace Michigan
             return edges;
         }
 
-        static void Terrain(TileWork o, int step)
+        static void Terrain(TileWork o, int step, Pits pits)
         {
             var t = o.Data;
             int n = t.N, w = n + 1, cols = n / step + 1;
             float s = t.Step, skirt = 6f * step;
             float[] h = t.Heights;
-            var v = o.Vertices = new NativeArray<Vertex>(cols * cols + cols * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            if (o.Full) o.Solid = new NativeArray<Vector3>(cols * cols, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            var v = o.Vertices = new NativeArray<Vertex>(cols * cols + cols * 4 + (pits?.Corners.Count ?? 0), Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            if (o.Full) o.Solid = new NativeArray<Vector3>(cols * cols + (pits?.Corners.Count ?? 0), Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             float low = float.MaxValue, high = float.MinValue;
             int k = 0;
             for (int r = 0; r <= n; r += step)
@@ -251,6 +253,7 @@ namespace Michigan
                 v[k] = new Vertex { Position = at, Normal = up, UV = new Vector2((float)c / n, (float)r / n) };
                 if (o.Full) o.Solid[k] = at;
             }
+            if (pits != null) foreach (var p in pits.Corners) { v[k] = p; o.Solid[k++] = p.Position; }
             // Skirts hide cracks between tiles of different detail.
             foreach (var (start, stride, _) in Edges(cols))
                 for (int q = 0; q < cols; q++, k++)
@@ -262,6 +265,7 @@ namespace Michigan
             o.Bounds.SetMinMax(new Vector3(0, low - skirt, 0), new Vector3(TileData.Size, high, TileData.Size));
             o.Triangles = Triangles(cols);
             o.SolidTriangles = (cols - 1) * (cols - 1) * 6;
+            if (pits != null) o.Triangles = pits.Into(o.Triangles, o.SolidTriangles, cols * cols, out o.SolidTriangles);
         }
 
         /// The four edges of the grid: first vertex, step to the next, and which way is out.
