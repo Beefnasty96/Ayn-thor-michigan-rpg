@@ -73,12 +73,14 @@ namespace Michigan.Tests
         }
 
         /// One comes from upstairs to somebody on the ground floor, one from the ground floor upstairs, and one in from outside by the open door and up.
-        [UnityTest, Timeout(1500000)]
+        [UnityTest, Timeout(2400000)]
         public IEnumerator TheyComeThroughTheHouse()
         {
-            int homes = 0, came = 0, ways = 0; var took = new List<float>(); var tile = world.ToWorld(player.transform.position).Tile; Assert.IsTrue(world.HomesOf(tile, out var all, out _));
-            for (int b = 0; b < all.Plans.Length && homes < 12; b += 5)
+            double budget = zombies.Mob.PathBudget; var only = System.Environment.GetEnvironmentVariable("HOUSES")?.Split(','); int homes = 0, came = 0, ways = 0; var took = new List<float>(); var tile = world.ToWorld(player.transform.position).Tile; Assert.IsTrue(world.HomesOf(tile, out var all, out _));
+            int many = int.TryParse(System.Environment.GetEnvironmentVariable("MANY"), out int more) ? more : 12;      // (more of them, and others, by hand)
+            for (int b = only != null || many == 12 ? 0 : 2; b < all.Plans.Length && homes < many; b += only != null ? 1 : 5)
             {
+                if (only != null && System.Array.IndexOf(only, b.ToString()) < 0) continue;
                 if (all.Plans[b]?.Main == null || all.Looks[b] == null || all.Looks[b].Floors < 2) continue;
                 var d = all.Plans[b].Main; yield return Visit(tile, b, d); var h = Home(tile, b);
                 if (h == null || h.Inside.Floors < 2 || h.Inside.Stair == null || zombies.Indoors == null) continue;
@@ -87,15 +89,16 @@ namespace Michigan.Tests
                 foreach (var (from, to, name) in new[] { (high, low, "down"), (low, high, "up"), (before, high, "in and up") })
                 {
                     if (!ZombiePaths.IsFree(from + Vector3.up * 0.05f)) continue;
-                    ways++; player.Place(to); yield return null; var m = zombies.Stand(ZombieModels.Man, from, 0, from == before ? null : house); Time.timeScale = 4; string last = ""; float since = Time.time, heard = 0; bool there = false;
-                    while (Time.time < since + 150 && !there) { if (Time.time > heard) { heard = Time.time + 5; zombies.Mob.Hear(player.transform.position, 0.5); } yield return null; there = Vector3.Distance(m.Feet, player.transform.position) < 1.5f; }
-                    Time.timeScale = 1;
-                    if (there) { came++; took.Add(Time.time - since); } else { float end = Time.time + 2; while (Time.time < end) { zombies.Mob.Hear(player.transform.position, 0.5); yield return new WaitForSeconds(0.5f); last += " " + How(h, m); } bad.Add(last + "\n   " + $"{all.Plans[b].Kind} {b} {name}: {m.State}, still {Vector3.Distance(m.Feet, player.transform.position):0.0} m away, {m.Feet.y - h.Inside.Look.Floor:0.0} m over the floor, at {world.ToWorld(m.Feet)}; to {world.ToWorld(to)}"); }
+                    ways++; player.Place(to); yield return null; var m = zombies.Stand(ZombieModels.Man, from, 0, from == before ? null : house); Time.timeScale = 4; zombies.Mob.PathBudget = budget * 4; string last = ""; float since = Time.time, heard = 0; bool there = false;
+                    while (Time.time < since + 150 && !there) { if (Time.time > heard) { heard = Time.time + 5; zombies.Mob.Hear(player.transform.position, 1); } yield return null; there = Vector3.Distance(m.Feet, player.transform.position) < 1.5f; }
+                    Time.timeScale = 1; zombies.Mob.PathBudget = budget;
+                    if (there) { came++; took.Add(Time.time - since); } else { float end = Time.time + 2; while (Time.time < end) { zombies.Mob.Hear(player.transform.position, 1); yield return new WaitForSeconds(0.5f); last += " " + How(h, m); } bad.Add(last + "\n   " + $"{all.Plans[b].Kind} {b} {name}: {m.State}, still {Vector3.Distance(m.Feet, player.transform.position):0.0} m away, {m.Feet.y - h.Inside.Look.Floor:0.0} m over the floor, at {world.ToWorld(m.Feet)}; to {world.ToWorld(to)}"); }
                     if (!there) Debug.Log("AUTOTEST indoors stuck: " + bad[bad.Count - 1]); zombies.TakeAway(m); yield return null;
                 }
             }
-            took.Sort(); Debug.Log($"AUTOTEST indoors: {homes} houses, {came} of {ways} came through them, in the middle after {(took.Count > 0 ? took[took.Count / 2] : 0):0} s, at most {(took.Count > 0 ? took[took.Count - 1] : 0):0} s; {bad.Count} didn't\n" + string.Join("\n", bad) + "\n\n");
-            Assert.GreaterOrEqual(homes, 8); Assert.GreaterOrEqual(came, ways * 0.9);      // (the rest: see README)
+            took.Sort(); Debug.Log($"AUTOTEST indoors: {homes} houses, {came} of {ways} came through them, in the middle after {(took.Count > 0 ? took[took.Count / 2] : 0):0} s, at most {(took.Count > 0 ? took[took.Count - 1] : 0):0} s; {bad.Count} didn't; walls cut places off from stairs and doors in {cut.Count}: {string.Join(", ", cut)}\n" + string.Join("\n", bad) + "\n\n");
+            Assert.GreaterOrEqual(homes, only?.Length ?? 8); Assert.GreaterOrEqual(came, ways - ways / 36);      // (one in 36 may fail)
+            Assert.LessOrEqual(cut.Count, System.Math.Max(1, homes / 10));      // (floor plans as in the Godot game: see README)
         }
 
         /// What keeps one from getting on, for the list of those that didn't come.
@@ -103,13 +106,45 @@ namespace Michigan.Tests
         {
             string P(Vector3 p) { var q = InTile(h, p); return $"{q.x:0.0},{q.y:0.0},{p.y - h.Inside.Look.Floor:0.00}"; }
             var found = zombies.Mob.Paths.Way(m.At, m.Goal, out var to, new List<Vector3>(), out var g);
-            return $"[{m.State} {P(m.At)} free {ZombiePaths.IsFree(m.At)} goal {P(m.Goal)} {found}{(found == ZombiePaths.Found.Yes ? $" to {P(to)}, room there {ZombiePaths.IsFree(to)}, blocked {ZombiePaths.Blocked(m.At + Vector3.up * 0.7f, to + Vector3.up * 0.7f)}" : "")}{(g == null ? "" : $" by {g.Kind}")}]";
+            string body = ""; if (found == ZombiePaths.Found.Yes) { var d = to - m.At; if (Physics.CapsuleCast(m.At + Vector3.up * 0.745f, m.At + Vector3.up * 1.355f, 0.27f, d.normalized, out var hit, d.magnitude, ZombiePaths.Solid, QueryTriggerInteraction.Ignore)) body = $", body hits {hit.collider.name} after {hit.distance:0.00} m, {hit.point.y - m.At.y:0.00} m up, at {P(hit.point)}"; }
+            foreach (var c in Physics.OverlapCapsule(m.At + Vector3.up * 0.745f, m.At + Vector3.up * 1.355f, 0.3f, ZombiePaths.Solid, QueryTriggerInteraction.Ignore)) body += ", touches " + c.name;
+            body += " | " + zombies.Mob.Paths.Why(m.At, m.Goal) + " |";
+            return $"[{m.State} {P(m.At)} free {ZombiePaths.IsFree(m.At)}{body} goal {P(m.Goal)} {found}{(found == ZombiePaths.Found.Yes ? $" to {P(to)}, room there {ZombiePaths.IsFree(to)}, blocked {ZombiePaths.Blocked(m.At + Vector3.up * 0.7f, to + Vector3.up * 0.7f)}" : "")}{(g == null ? "" : $" by {g.Kind}")}]";
         }
+
+        readonly SortedSet<int> cut = new SortedSet<int>();      // buildings with places nobody can walk to from the stairs or from outside
 
         bool Place(Indoors.House h, int storey, out Vector3 at)
         {
             at = default; var i = h.Home.Inside;
-            for (int k = 0; k < 60; k++) if (zombies.Indoors.Spot(h, out at) && System.Math.Abs(at.y - i.Look.Floor - storey * i.Look.Storey) < 0.1) return true;
+            for (int k = 0; k < 400; k++)
+            {
+                if (!zombies.Indoors.Spot(h, out at) || System.Math.Abs(at.y - i.Look.Floor - storey * i.Look.Storey) >= 0.1) continue;
+                if (OnFoot(h.Home, at)) return true;
+                cut.Add(h.Home.Building); if (System.Environment.GetEnvironmentVariable("HOUSES") != null) Debug.Log($"AUTOTEST indoors: cut off {h.Home.Building} storey {storey} at {i.Frame.To(InTile(h.Home, at))}");
+            }
+            return false;
+        }
+
+        /// Can one walk from there to the stairs on that storey, or to an outside door (a flat or a back room with its own)? Looked at here on its own,
+        /// step by step, without the zombies' search.
+        bool OnFoot(Insides.Home h, Vector3 at)
+        {
+            const float Step = 0.2f; var f = h.Inside.Stair.Flight; bool x = h.Inside.Stair.AlongX; var mid = f.At + f.Size * 0.5f;
+            Vector3 End(Vector2 p) { var o = Scene(h, h.Inside.Frame.From(p), 0); o.y = at.y; return o; }
+            Vector3 a = End(x ? new Vector2(f.At.x - 0.48f, mid.y) : new Vector2(mid.x, f.At.y - 0.48f)), b = End(x ? new Vector2(f.End.x + 0.48f, mid.y) : new Vector2(mid.x, f.End.y + 0.48f));
+            var seen = new HashSet<Vector2Int> { default }; var open = new Queue<Vector2Int>(); open.Enqueue(default);
+            while (open.Count > 0 && seen.Count < 40000)
+            {
+                var c = open.Dequeue(); var p = at + new Vector3(c.x * Step, 0, c.y * Step);
+                if ((p - a).magnitude < 0.35f || (p - b).magnitude < 0.35f) return true;
+                foreach (var s in Physics.OverlapSphere(p + Vector3.up * 0.9f, 0.45f, ZombiePaths.Solid, QueryTriggerInteraction.Ignore)) if (s.transform.parent != null && s.transform.parent.name == "Doors") return true;
+                foreach (var d in new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down })
+                {
+                    var q = at + new Vector3((c.x + d.x) * Step, 0.05f, (c.y + d.y) * Step);
+                    if (seen.Add(c + d) && IsIn(h, q) && ZombiePaths.IsFree(q) && Physics.Raycast(q + Vector3.up * 0.3f, Vector3.down, 0.6f, ZombiePaths.Walls)) open.Enqueue(c + d);
+                }
+            }
             return false;
         }
     }

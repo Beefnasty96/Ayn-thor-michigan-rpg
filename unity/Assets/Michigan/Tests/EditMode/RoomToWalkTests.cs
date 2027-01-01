@@ -189,6 +189,8 @@ namespace Michigan.Tests
                 if (r.Shut) continue;
                 var own = new List<int>(); int i0 = Mathf.Max(0, (int)((r.Box.At.x - lo.x) / Cell) - 1), i1 = Mathf.Min(nx - 1, (int)((r.Box.End.x - lo.x) / Cell) + 1), j0 = Mathf.Max(0, (int)((r.Box.At.y - lo.y) / Cell) - 1), j1 = Mathf.Min(ny - 1, (int)((r.Box.End.y - lo.y) / Cell) + 1);
                 for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) if (room[j * nx + i] == r.Id && reach[j * nx + i]) own.Add(j * nx + i);
+                int walled = 0; for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { int q = j * nx + i; if (room[q] == r.Id && bare[q] && !reach[q]) walled++; }
+                if (walled * Cell * Cell > 0.8f) Debug.Log($"AUTOTEST rooms: WALLED OFF {h.Kind} {h.Building} level {level} {r.Role}{r.Id} {walled * Cell * Cell:0.0} m2 of {(walled + own.Count) * Cell * Cell:0.0}");
                 if (own.Count * Cell * Cell < 0.3f) continue;
                 string role = (level < 0 ? "cellar " : "") + r.Role; if (!counts.TryGetValue(role, out var c)) counts[role] = c = new Count();
                 int before = c.Who.Count; c.Rooms++; string who = $"{h.Kind} {h.Building} level {level} room {r.Id} {r.Box.Size.x:0.0}x{r.Box.Size.y:0.0} ({Wide(h, level, r.Id)})"; double unit = Cell * Cell;

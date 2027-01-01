@@ -161,6 +161,8 @@ namespace Michigan
         }
 
         public static Design Get(string id) => byId[id];
+        /// The same, or null.
+        public static Design Find(string id) { Load(); return byId.TryGetValue(id, out var d) ? d : null; }
         public static bool Has(string id) => byId.ContainsKey(id);
         public static List<Design> InGroup(string g) => groups[g];
         public static bool HasGroup(string g) => groups.ContainsKey(g);

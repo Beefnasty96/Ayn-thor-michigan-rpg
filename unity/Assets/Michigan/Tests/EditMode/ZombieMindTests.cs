@@ -59,7 +59,7 @@ namespace Michigan.Tests
                 for (int q = 0; q < 60 && got == ZombiePaths.Found.Wait; q++) { crowd.Paths.Work(Tick, -400); got = crowd.Paths.Way(from, goal, out to, trail, out gate); }
                 bool yes = got == ZombiePaths.Found.Yes; if (yes) found++;
                 if (yes != g[k + 4] > 0.5f || crowd.Paths.IsClear(from, goal) != g[k + 10] > 0.5f || ZombiePaths.IsFree(from) != g[k + 11] > 0.5f) { other++; wrong.Add($"{k / 13}: {from} to {goal}: {got} clear {crowd.Paths.IsClear(from, goal)} free {ZombiePaths.IsFree(from)}, Godot {g[k + 4]} {g[k + 10]} {g[k + 11]}"); continue; }
-                int cost = crowd.Paths.Cost(from, goal); if (Math.Abs(cost - g[k + 12]) > 2) longer++;
+                int cost = crowd.Paths.Cost(from, goal); if (Math.Abs(cost - g[k + 12]) > 5) longer++;      // (one cell: here they go round a corner the body does not fit past)
                 if (!yes || Vector3.Distance(to, new Vector3(g[k + 5], g[k + 6], -g[k + 7])) < 0.05f && Math.Abs((gate?.Top ?? 0) - g[k + 8]) < 0.01f && trail.Count == (int)g[k + 9]) same++;
                 else wrong.Add($"{k / 13}: {from} to {goal}: next {to}, top {gate?.Top}, {trail.Count} more; Godot {g[k + 5]}, {g[k + 6]}, {-g[k + 7]}, top {g[k + 8]}, {g[k + 9]} more; costs {cost}, Godot {g[k + 12]}");
             }

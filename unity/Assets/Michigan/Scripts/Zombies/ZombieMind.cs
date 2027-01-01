@@ -252,7 +252,8 @@ namespace Michigan
         {
             var paths = crowd.Paths; double far = Flat(Goal - At);
             if (far > ZombiePaths.Far - 2 || crowd.Time > aroundUntil && far < 30 && paths.IsClear(At, Goal)) { Go(Goal); trail.Clear(); return; }      // (very far away it goes by the direction alone)
-            if (paths.Way(At, Goal, out var to, trail, out var g) != ZombiePaths.Found.Yes)
+            var found = paths.Way(At, Goal, out var to, trail, out var g);
+            if (found != ZombiePaths.Found.Yes)
             {
                 // Not found yet: on along the way it knew before, or toward the goal if there is none.
                 int on = trail.Count - 1;
@@ -261,7 +262,7 @@ namespace Michigan
                 if (on < 0 && far > 0.5)
                 {
                     var toward = new Vector3(Goal.x - At.x, 0, Goal.z - At.z) / (float)far;
-                    if (!paths.IsClear(At, At + toward * 0.9f)) { goes = false; turnTo = YawOf(toward.x, toward.z); until -= 0.5; }      // it doesn't push its face into the wall, and gives up earlier
+                    if (!paths.IsClear(At, At + toward * 0.9f)) { goes = false; turnTo = YawOf(toward.x, toward.z); if (found == ZombiePaths.Found.No) until -= 0.5; else until += 0.3; }      // it doesn't push its face into the wall, and gives up earlier if there is no way
                 }
                 return;
             }
@@ -412,8 +413,8 @@ namespace Michigan
             from = Feet; float far = move.magnitude; double moved = 0;
             if (far > 0.004)
             {
-                bool stood = ZombiePaths.IsFree(At);
-                if (!stood) { GetOut(); stood = ZombiePaths.IsFree(At); }
+                var bit = Vector3.up * 0.05f; bool stood = ZombiePaths.IsFree(At + bit);      // (from the same height as where it goes, or it is pushed out of where it just went)
+                if (!stood) { GetOut(); stood = ZombiePaths.IsFree(At + bit); }
                 for (int k = 0; k < 5; k++)
                 {
                     double turn = k == 0 ? 0 : (k < 3 ? 0.6 : 1.2) * (k % 2 == 1 ? side : -side); var d = k == 0 ? move : Turned(move, turn) * 0.75f; var there = At + d;

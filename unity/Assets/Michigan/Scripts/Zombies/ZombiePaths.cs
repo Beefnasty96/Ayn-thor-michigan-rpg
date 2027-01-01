@@ -40,8 +40,9 @@ namespace Michigan
         const double Cell = 0.4;                           // metres
         const float Room = 0.27f;                          // half of what a zombie needs
         const float Aside = 0.13f;                         // in a narrow place it may stand so far from the middle of a cell
+        const float Clear = 0.43f;                         // with so much room in two cells next to each other, there is enough between them
         public const double Far = 70;                      // from the place
-        const int Tires = 7000;                            // cells looked at for one who asks: then there is no way
+        const int Tires = 14000;                           // cells looked at for one who asks: then there is no way (7000 in Godot: too few in a big school or office)
         static readonly int[] ahead = { 28, 20, 14, 10, 7, 5, 3, 2, 1, 0 };   // cells further on that it tries to walk to straight
         public const double Up = 0.5, Fall = 1.3;          // a step it gets up, and one it gets down
         const double Highest = 1.3;                        // fence it falls over
@@ -68,7 +69,7 @@ namespace Michigan
             internal long CellThere; internal Spot Spot;
         }
 
-        internal struct Spot { public float Height, AsideX, AsideZ; public bool Free; }       // AsideZ: to the south
+        internal struct Spot { public float Height, AsideX, AsideZ; public bool Free, Near; }       // AsideZ: to the south; Near: something solid is so close that the step to the next cell may not fit
 
         struct Node { public int Cost; public long Next; public bool HasNext, Shut; public Spot Spot; public Gate Gate; }
 
@@ -210,6 +211,19 @@ namespace Michigan
             return -1;
         }
 
+        /// For tests: what became of the search for a way from there.
+        public string Why(Vector3 from, Vector3 goal)
+        {
+            foreach (var f in floods)
+            {
+                if (Vector3.Distance(f.Goal, goal) >= 1.2) continue;
+                float near = float.MaxValue; Vector3 end = default;
+                foreach (var n in f.Nodes) { var p = PlaceOf(X(n.Key), Z(n.Key), n.Value.Spot); float d = Vector3.Distance(p, from); if (d < near) { near = d; end = p; } }
+                return $"{f.Nodes.Count} cells, {f.Queue.Count} queued, spent {f.Spent}, hopeless {f.Hopeless.Contains(CellOf(from))}, nearest {near:0.0} m away at {end.x:0.0},{end.y:0.0},{end.z:0.0}";
+            }
+            return "no search";
+        }
+
         public enum Found { No, Wait, Yes }
 
         /// The next place to go to from `from` on the way to the goal, and what has to be got through there. trail: the places on the way after that one.
@@ -256,7 +270,18 @@ namespace Michigan
             if (x * x + z * z < 0.01) return true;
             var side = new Vector3(-z, 0, x) * (Room / flat); var knee = new Vector3(0, 0.5f, 0);
             if (Blocked(a + knee + side, b + knee + side) || Blocked(a + knee - side, b + knee - side) || Blocked(a + new Vector3(0, 1.3f, 0), b + new Vector3(0, 1.3f, 0))) return false;
+            // (The rays miss the edge of a seat or a railing between them. Near by, the whole body has to fit.)
+            if (flat < Bodily && Fits(a, b)) return high < Up || Climbs(a, b);
+            if (flat < Bodily) return false;
             return high < Up || flat > 8 || Climbs(a, b);
+        }
+
+        const float Bodily = 6;                            // metres
+
+        static bool Fits(Vector3 a, Vector3 b)
+        {
+            var d = b - a; var lift = new Vector3(0, 0.05f, 0); float thin = Room - 0.02f;
+            return !Physics.CapsuleCast(a + lift + new Vector3(0, 0.425f + Room, 0), a + lift + new Vector3(0, 1.575f - Room, 0), thin, d.normalized, d.magnitude, Solid, QueryTriggerInteraction.Ignore);
         }
 
         /// Does the ground between two places near each other rise and fall gently enough to walk?
@@ -312,7 +337,7 @@ namespace Michigan
                 {
                     var at = p + new Vector3(a.x, 0, -a.y);
                     if (!IsFree(at)) continue;
-                    if (!Deep(at)) { o.Free = true; o.AsideX = a.x; o.AsideZ = a.y; }
+                    if (!Deep(at)) { o.Free = true; o.AsideX = a.x; o.AsideZ = a.y; o.Near = a != Vector2.zero || Physics.CheckCapsule(at + new Vector3(0, 0.425f + Clear, 0), at + new Vector3(0, 1.575f - Clear, 0), Clear, Solid, QueryTriggerInteraction.Ignore); }
                     break;
                 }
             }
@@ -343,7 +368,7 @@ namespace Michigan
             for (int d = 0; d < 4; d++)
             {
                 int x = nx + dirs[d].x, z = nz + dirs[d].y; var s = SpotAt(x, z, y);
-                if (s.Free && Steps(s.Height, y) && Joined(here, x, z, s)) { open |= 1 << d; Reach(f, n, node.Cost, Key(x, Round(s.Height / Band), z), s, 5, null); continue; }
+                if (s.Free && Steps(s.Height, y) && Joined(here, node.Spot, x, z, s)) { open |= 1 << d; Reach(f, n, node.Cost, Key(x, Round(s.Height / Band), z), s, 5, null); continue; }
                 var g = GateAt(n, d, here);
                 if (g != null) Reach(f, n, node.Cost, g.CellThere, g.Spot, g.Cost, g);
             }
@@ -351,17 +376,27 @@ namespace Michigan
             {
                 if ((open & (corners[d].x > 0 ? 1 : 2)) == 0 || (open & (corners[d].y > 0 ? 4 : 8)) == 0) continue;
                 int x = nx + corners[d].x, z = nz + corners[d].y; var s = SpotAt(x, z, y);
-                if (s.Free && Steps(s.Height, y) && Joined(here, x, z, s)) Reach(f, n, node.Cost, Key(x, Round(s.Height / Band), z), s, 7, null);
+                if (s.Free && Steps(s.Height, y) && Joined(here, node.Spot, x, z, s)) Reach(f, n, node.Cost, Key(x, Round(s.Height / Band), z), s, 7, null);
             }
             long a = f.Asks[0];
             if (Math.Abs(nx - X(a)) <= 1 && Math.Abs(nz - Z(a)) <= 1 && Math.Abs(Y(n) - Y(a)) <= 1) f.Answered();
         }
 
-        /// Two that stand aside may have a thin wall between them.
-        static bool Joined(Vector3 here, int x, int z, in Spot s)
+        /// There may be a thin wall between two cells one can stand in, or a corner or the edge of a staircase the body doesn't get past: it
+        /// has to fit straight across, or first the one way and then the other, as they slide along things.
+        static bool Joined(Vector3 here, in Spot from, int x, int z, in Spot s)
         {
-            var there = PlaceOf(x, z, s);
-            return Flat(there - here) < Cell * 1.05 || !Blocked(here + Vector3.up * 0.9f, there + Vector3.up * 0.9f);
+            if (!from.Near && !s.Near) return true;
+            var there = PlaceOf(x, z, s); here.y = there.y = Math.Max(here.y, there.y) + 0.05f;      // (they step up first, and down last)
+            if (Passes(here, there)) return true;
+            Vector3 one = new Vector3(there.x, here.y, here.z), other = new Vector3(here.x, here.y, there.z);
+            return Flat(one - here) > 0.01f && Flat(other - here) > 0.01f && (IsFree(one) && Passes(here, one) && Passes(one, there) || IsFree(other) && Passes(here, other) && Passes(other, there));
+        }
+
+        static bool Passes(Vector3 a, Vector3 b)
+        {
+            var d = b - a; const float Wide = Room - 0.005f;
+            return !Physics.CapsuleCast(a + new Vector3(0, 0.425f + Room, 0), a + new Vector3(0, 1.575f - Room, 0), Wide, d.normalized, d.magnitude, Solid, QueryTriggerInteraction.Ignore);
         }
 
         static bool Steps(double from, double to) => to - from < Up && from - to < Fall;

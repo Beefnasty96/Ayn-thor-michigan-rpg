@@ -58,14 +58,14 @@ namespace Michigan
         /// Of the list [s, a, t].
         public static uint OfList(string s, long a, string t) => End(Mix(Of(t), Mix(Of(a), Mix(Of(s), Mix(28, Seed)))));
 
-        /// Of a list of whole numbers, numbers, texts and points.
+        /// Of a list of whole numbers, numbers, texts, points, yes or no, and lists of them.
         public static uint OfAll(params object[] list)
         {
             uint h = Mix(28, Seed);
             foreach (object o in list)
                 h = Mix(o switch
                 {
-                    string s => Of(s), long a => Of(a), int a => Of((long)a), uint a => Of((long)a), double d => OfNumber(d), float f => OfNumber((double)f), V2 p => Of((Vector2)p), Vector2 p => Of(p),
+                    string s => Of(s), long a => Of(a), int a => Of((long)a), uint a => Of((long)a), double d => OfNumber(d), float f => OfNumber((double)f), V2 p => Of((Vector2)p), Vector2 p => Of(p), bool b => b ? 1u : 0u, object[] l => OfAll(l),
                     _ => throw new ArgumentException("cannot hash " + o),
                 }, h);
             return End(h);
@@ -87,6 +87,9 @@ namespace Michigan
             }
             return h;
         }
+
+        /// [id, {}, look]: the number of a gun that was drawn on a shelf.
+        public static uint OfFound(string id, long v) => End(Mix(Of(v), Mix(End(Mix(27, Seed)), Mix(Of(id), Mix(28, Seed)))));
 
         /// str() of a number with a few decimals.
         public static string Text(double v)

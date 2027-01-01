@@ -194,8 +194,18 @@ them come down the stairs, up, and in by the front door and up.
 Different on purpose indoors: in the Godot game a zombie under or over the place it goes to, on another floor, believes it has arrived, and furniture 0.48 to 0.6 m
 high stops it although its way leads over it (`ZombieMind.Notice`, `Walk`).
 
-Who follows a noise gets through 66 of 72 times in 24 buildings (house, office, school ...), half of them within 34 s. Of the six others four were in a school and a big
-office, where ways are long and the search tires (7,000 cells), one was still on its way, and one was wedged between furniture.
+Also different: a way only counts as clear if the **whole body** fits, not just thin lines. That goes for the straight way to a place within 6 m and for the step between
+two cells with something solid near (`ZombiePaths.IsClear`, `Joined`). A zombie looks for room at the same height where it stands and where it goes, and it
+keeps its patience while the search for a way is still running (`ZombieMind.Walk`, `FindWay`). Before, they got wedged at seats, railings and the edge of stairs.
+
+The search looks at up to 14,000 cells for one who asks (7,000 in the Godot game): in a big school or office it gave up too soon. Its time in a frame is limited all the same.
+
+Who follows a noise gets through 95 of 95 times in 32 buildings (house, office, school ...), half of them within 23 s, the last after 106 s. `IndoorTests` allows one miss in
+36: in the biggest office one was still looking for its way after 150 s in one of four runs.
+
+Known fault, from the Godot game's floor plans: in a few buildings a room consists of two parts that only touch at a corner, so walls cut off a part of a storey, for
+the player too. In house 922 of the first tile that is most of the upper floor. `RoomToWalkTests` lists them as `WALLED OFF` (4 of its 218 buildings), and
+`IndoorTests` sends nobody there but names the buildings.
 
 Not here yet: nobody can be hurt. The Godot game keeps making new outfits while one plays, here 120 repeat.
 
