@@ -1,0 +1,89 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Michigan.Tests
+{
+    /// Contact sheets of furnished rooms and of single pieces:  run-unity.ps1 Pictures -Spots rooms:house,store  or  -Spots pieces:rack,wall_shelf (pieces: for all kinds)
+    /// -> Logs/picture-rooms-KIND.png and picture-pieces-N.png, with what is on them in the log.
+    static class RoomPictures
+    {
+        const int Wide = 640, High = 360, Across = 4, Down = 4;      // (the last four of a kind: its largest room, all round)
+        static RenderTexture target; static Texture2D copy, sheet; static int n, number; static string name; static readonly List<string> what = new List<string>();
+
+        static void Begin(string title) { target ??= new RenderTexture(Wide, High, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; copy ??= new Texture2D(Wide, High, TextureFormat.RGB24, false); sheet ??= new Texture2D(Wide * Across, High * Down, TextureFormat.RGB24, false); name = title; n = number = 0; what.Clear(); }
+
+        static void Shoot(Camera cam, string of)
+        {
+            cam.targetTexture = target; cam.Render(); cam.targetTexture = null;
+            RenderTexture.active = target; copy.ReadPixels(new Rect(0, 0, Wide, High), 0, 0); RenderTexture.active = null;
+            sheet.SetPixels(n % Across * Wide, (Down - 1 - n / Across) * High, Wide, High, copy.GetPixels()); what.Add(of);
+            if (++n == Across * Down) Save();
+        }
+
+        static void Save()
+        {
+            if (n == 0) return;
+            File.WriteAllBytes($"Logs/picture-{name}-{++number}.png", sheet.EncodeToPNG()); Debug.Log($"AUTOTEST pictures {name}-{number}: " + string.Join(" | ", what.Select((w, k) => $"{k + 1} {w}")));
+            sheet.SetPixels(new Color[Wide * Across * High * Down]); n = 0; what.Clear();
+        }
+
+        internal static IEnumerator Take(string list, WorldStreamer world, FirstPersonPlayer player)
+        {
+            var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
+            if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
+            var start = world.ToWorld(player.transform.position);
+            foreach (string kind in kinds)
+            {
+                Begin("rooms-" + kind);
+                if (!world.Insides.Nearest(kind, start, out var door)) { Debug.Log("AUTOTEST pictures: no " + kind); continue; }
+                player.Place(world.ToScene(door, world.HeightAt(door) + 1)); Insides.Home home = null;
+                for (float t = 0; t < 40 && (t < 1 || world.Pending > 0 || world.Insides.Pending > 0 || home == null); t += Time.deltaTime) { yield return null; home = world.Insides.All.Where(h => h.Ready && h.Of.Plans[h.Building].Kind == kind).OrderBy(h => WorldPoint.Distance(door, world.ToWorld(h.Object.transform.TransformPoint(TilePart.Turned(new Vector3(h.Bounds.Middle.x, 0, h.Bounds.Middle.y)))))).FirstOrDefault(); }
+                if (home == null) { Debug.Log("AUTOTEST pictures: no inside in the " + kind); continue; }
+                foreach (var e in home.Inside.Jobs.OrderBy(j => j.k == 0 ? 0 : 1).GroupBy(j => (j.room.role, j.use, j.k)).SelectMany(g => g.Take(2)).Take(32))
+                {
+                    var s = e.room; if (s.reach.points.Count == 0) continue;
+                    Vector3 At(V2 p, double up) { V2 q = s.frame.From(p); return home.Object.transform.TransformPoint(TilePart.Turned(new Vector3(q.X, (float)(e.z + up), q.Y))); }
+                    V2 from = s.reach.points[0], mid = s.box.GetCenter(); player.Place(At(from, 1.62) - player.Eyes.localPosition); var way = At(mid, 0) - At(from, 0);
+                    player.SetLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -14);
+                    for (float t = 0; t < 15 && (t < 0.8f || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+                    Shoot(cam, $"{s.role} {e.use} level {e.k}");
+                }
+                if (world.Insides.Into(kind, 0, out var at))
+                    for (int k = 0; k < 4; k++)
+                    {
+                        player.Place(at + Vector3.up * 1.57f - player.Eyes.localPosition); player.SetLook(45 + k * 90, -12);
+                        for (float t = 0; t < 15 && (t < 0.8f || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+                        Shoot(cam, "largest room " + k);
+                    }
+                Save();
+            }
+        }
+
+        static void Pieces(string[] kinds, Camera cam, WorldStreamer world)
+        {
+            FurnitureCatalog.Load(); var material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Michigan/Settings/Furniture.mat"); Begin("pieces"); var rng = new Rng();
+            var all = FurnitureCatalog.All.Where(d => kinds.Length == 0 ? true : kinds.Contains(d.K) || kinds.Contains(d.Id)).ToList(); var old = (cam.transform.position, cam.transform.rotation, cam.fieldOfView); cam.fieldOfView = 40;
+            foreach (var group in all.GroupBy(d => d.K)) foreach (var d in group.Take(kinds.Length == 0 ? 1 : 16))
+            {
+                rng.Seed = Hashes.OfAll(d.Id, 0); var size = FurnitureCatalog.Size(rng, d); var m = new SpecialMaker { Empty = true };
+                try { m.Make(d, size, FurnitureCatalog.Look(rng, d, FurnitureStyles.Pick(rng, d.Id.StartsWith("o_") ? FurnitureStyles.Offices : FurnitureStyles.Households)), Xf.Identity, 7); } catch (ArgumentException) { continue; }
+                var o = new GameObject("piece"); var made = new List<Mesh>(); o.transform.position = new Vector3(0, 1500, 0) - new Vector3(0, 0, TileData.Size);
+                foreach (var b in new[] { m.main, m.fine })
+                {
+                    using var part = FurnitureWork.Part.Of(b, "piece"); if (part == null) continue;
+                    var c = new GameObject("part"); c.transform.SetParent(o.transform, false); var mesh = part.Make(); made.Add(mesh); c.AddComponent<MeshFilter>().sharedMesh = mesh; c.AddComponent<MeshRenderer>().sharedMaterial = material;
+                }
+                // (Its front looks to the south, towards -z of the scene.)
+                var mid = new Vector3(size.X / 2, 1500 + size.Y / 2, -size.Z / 2); float far = Mathf.Max(size.X * 0.62f, size.Y * 1.05f, size.Z) * 1.55f + size.Z;
+                cam.transform.position = mid + new Vector3(0.45f, 0.38f, -1).normalized * far; cam.transform.LookAt(mid); Shoot(cam, $"{d.K} {d.Id}");
+                Object.DestroyImmediate(o); foreach (var x in made) Object.DestroyImmediate(x);
+            }
+            Save(); (cam.transform.position, cam.transform.rotation, cam.fieldOfView) = old;
+        }
+    }
+}

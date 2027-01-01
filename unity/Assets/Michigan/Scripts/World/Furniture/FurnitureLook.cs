@@ -130,7 +130,10 @@ namespace Michigan
         public static IReadOnlyCollection<Design> All => byId.Values;
 
         /// On the main thread, before the first room is furnished.
-        public static void Load() { if (byId == null) Load(Resources.Load<TextAsset>("furniture").text); }
+        /// The designs, read from the disk by the main thread so that a worker can take them in.
+        static string text;
+        public static void Ready() { if (byId == null) text ??= Resources.Load<TextAsset>("furniture").text; }
+        public static void Load() { if (byId == null) { if (text == null) Ready(); Load(text); } }
         public static void Load(string text)
         {
             lock (door)

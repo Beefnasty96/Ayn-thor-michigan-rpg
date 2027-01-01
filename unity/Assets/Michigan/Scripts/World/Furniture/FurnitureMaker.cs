@@ -75,6 +75,7 @@ namespace Michigan
             var one = new Piece { Design = design, Size = size, Look = look, Seed = seed, At = where, From = Ends() };
             made.Add(one);
             int first = things.Count;
+            int spot = spots.Count;
             _count = 0; _whole = design.Has("item"); _keep = false;
             Detail(false);
             if (_whole) Thing(design.Get("id"));               // all of it can be carried away
@@ -90,7 +91,24 @@ namespace Michigan
             if (!design.Has("hang") && design.Opt("shade", true)) Shade(0, _w, 0, _dp);
             if (_whole) Done();
             for (int n = first; n < things.Count; n++) things[n].Piece = made.Count - 1;
+            Settle(spot);
             one.To = Ends();
+        }
+
+        /// A row of goods on a shelf that is a place anyway is not another one.
+        void Settle(int from)
+        {
+            for (int q = spots.Count - 1; q >= from; q--)
+            {
+                var s = spots[q]; if (s.Kind is "" or "hanging") continue;
+                V3 mid = s.At * ((s.Low + s.High) * 0.5);
+                for (int k = from; k < spots.Count; k++)
+                {
+                    var o = spots[k]; if (o.Kind != "") continue;
+                    V3 p = o.At.Back(mid);
+                    if (p.X > o.Low.X - 0.03 && p.X < o.High.X + 0.03 && p.Y > o.Low.Y - 0.05 && p.Y < o.High.Y + 0.05 && p.Z > o.Low.Z - 0.05 && p.Z < o.High.Z + 0.05) { spots.RemoveAt(q); break; }
+                }
+            }
         }
 
         int[] Ends() => new[] { main.Count, main.Tris, fine.Count, fine.Tris, shadow.Count, solid.Count };
@@ -110,6 +128,7 @@ namespace Michigan
             if (_deep > 0 || _b.Count <= from) return;
             V3 lo = new V3(1e9, 1e9, 1e9), hi = -lo; Xf back = at.AffineInverse();
             for (int q = from; q < _b.Count; q++) { V3 p = back * _b.V[q]; lo = lo.Min(p); hi = hi.Max(p); }
+            if (hi.Z - lo.Z < 0.03) hi.Z = lo.Z + 0.03f;
             if (!also) spots.Add(new Spot { Kind = kind, At = at, Low = lo, High = hi, Piece = made.Count - 1 });
             if (!Empty || _keep) return;
             while (_b.Tris > 0 && _b.Idx[_b.Tris - 1] >= from) _b.Tris--;
@@ -222,10 +241,19 @@ namespace Michigan
             if (x1 - x0 > 0.05 && room > 0.04 && z1 - z0 > 0.04) spots.Add(new Spot { Kind = "", At = at, Low = new V3(x0, y, z0), High = new V3(x1, y + room, z1), Piece = made.Count - 1 });
         }
 
-        void Stuff(double x0, double x1, double y0, double y1, double z0, double z1)
+        /// A rail that clothes can hang from, at height y.
+        protected void Hang(double x0, double x1, double y, double z, double longest) => spots.Add(new Spot { Kind = "hanging", At = at, Low = new V3(x0, y - longest, z - 0.25), High = new V3(x1, y, z + 0.25), Piece = made.Count - 1 });
+
+        /// The boards of a cabinet one can look into.
+        void PlacesOn(double x0, double x1, double y0, double y1, double z0, double z1)
         {
             int n = Levels(y1 - y0); double h = (y1 - y0) / n;
             for (int q = 0; q < n; q++) Place(x0 + 0.014, x1 - 0.014, y0 + h * q + (q > 0 ? 0.010 : T), h - 0.035, z0 + 0.02, z1 - 0.01);
+        }
+
+        void Stuff(double x0, double x1, double y0, double y1, double z0, double z1)
+        {
+            int n = Levels(y1 - y0); double h = (y1 - y0) / n;
             if (!_d.Has("fill")) return;
             Val kinds = _d.Get("fill");
             for (int q = 0; q < n; q++)

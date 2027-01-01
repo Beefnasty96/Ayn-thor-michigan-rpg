@@ -473,6 +473,7 @@ namespace Michigan
         {
             Box(x0, x1, y, y + 0.018, z0, z1, _l.body);
             var x = x0 + 0.02;
+            Place(x0 + 0.02, x1 - 0.02, y + 0.018, room - 0.02, z0, z1);
             while (x < x1 - 0.14)
             {
                 string kind = St.Pick(rng, _d.Opt("fill", new[] { "books", "binders", "" }));
@@ -1316,6 +1317,18 @@ namespace Michigan
             Inside(new Xf(new Basis(V3.Right, 0.08), new V3(0, _h * 0.40, _dp * 0.84)), () => PrintFront(_w * 0.16, _w * 0.80, 0.0, _h * 0.40, 0.0, PrintOf(K.BLUEPRINT)));
             Bar(new[] { new V3(0.10, _h * 0.42, _dp * 0.5), new V3(0.12, _h * 0.20, _dp * 0.9), new V3(_w - 0.12, _h * 0.20, _dp * 0.9), new V3(_w - 0.10, _h * 0.42, _dp * 0.5) }, 0.007, BLACK, 5);
         }
+        /// The window of a machine with nothing in it: trays behind the glass, where Godot has a picture of full ones.
+        void Trays(double px, double y0, double z, Col c)
+        {
+            double lo = y0 - 0.012, hi = _h - 0.08, back = Math.Max(_dp - 0.45, 0.06); Col edge = St.Colour("grey_steel");
+            Box(0, 0.05, 0.07, _h, z, _dp, c, ALL & ~BACK); Box(px, _w, 0.07, _h, z, _dp, c, ALL & ~BACK); Box(0.05, px, 0.07, lo, z, _dp, c, FRONT | TOP); Box(0.05, px, hi, _h, z, _dp, c, FRONT | TOP | BOTTOM);
+            Front(0.05, px, lo, hi, back, BLACK); Side(0.05, lo, hi, back, _dp, BLACK, true); Side(px, lo, hi, back, _dp, BLACK, false); Flat(0.05, px, back, _dp, lo, BLACK); Flat(0.05, px, back, _dp, hi, BLACK, false);
+            for (int q = 0; q < 6; q++)
+            {
+                double y = Lerp(lo + 0.02, hi, q / 6.0);
+                Box(0.05, px, y, y + 0.014, back, _dp - 0.03, edge, FRONT | TOP | BOTTOM); Place(0.062, px - 0.012, y + 0.014, (hi - lo) / 6 - 0.03, back + 0.02, _dp - 0.04);
+            }
+        }
         protected virtual void Vending()
         {
             string type = _d.Opt("type", "snacks");
@@ -1323,15 +1336,15 @@ namespace Michigan
             var z = _dp - 0.05;
             Box(0.02, _w - 0.02, 0, 0.07, 0.03, z - 0.04, BLACK, SIDES);
             Box(0, _w, 0.07, _h, 0, z, c, ALL & ~FRONT);
-            Soft(0, _w, 0.07, _h, z, _dp, 0.012, c);
             var px = _w * 0.76;   // the column with the coin slot
+            if (Empty && (type is "snacks" or "combo")) Trays(px, _h * (type == "snacks" ? 0.28 : 0.44), z, c); else Soft(0, _w, 0.07, _h, z, _dp, 0.012, c);
             if (type is "drinks" or "combo") Holds("soda", type == "drinks" ? 30 : 16);
             switch (type)
             {
                 case "snacks": case "combo":
                 {
                     var y0 = _h * (type == "snacks" ? 0.28 : 0.44);
-                    Front(0.05, px, y0 - 0.012, _h - 0.08, _dp + 0.001, BLACK);
+                    if (!Empty) Front(0.05, px, y0 - 0.012, _h - 0.08, _dp + 0.001, BLACK);
                     Printed("snacks", type == "snacks" ? 36 : 20, 0.062, px - 0.012, y0, _h - 0.092, _dp + 0.0016, PrintOf(K.SNACKS));
                     if (type == "combo") PrintFront(0.05, px, 0.34, y0 - 0.03, _dp + 0.0012, PrintOf(K.COLD_DRINKS));
                     Soft(0.08, px - 0.03, 0.13, 0.13 + _h * 0.10, _dp - 0.01, _dp + 0.008, 0.006, BLACK);
@@ -2326,6 +2339,7 @@ namespace Michigan
                     {
                         var y = Lerp(y0 + 0.03, _h - 0.30, q / 2.0);
                         Box(0.025, _w - 0.025, y, y + 0.015, 0.02, _dp - 0.02, c);
+                        Place(0.04, _w - 0.04, y + 0.015, 0.30, 0.0, _dp);
                         Goods(St.Pick(rng, new[] { "books", "binders", "books" }), 0.04, _w * rng.RandfRange(0.6, 0.95), y + 0.015, 0.30, 0.0, _dp);
                     }
                     break;

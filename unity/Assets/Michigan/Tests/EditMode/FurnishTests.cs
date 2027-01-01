@@ -97,5 +97,84 @@ namespace Michigan.Tests
             foreach (var w in wrong) Debug.Log($"AUTOTEST rooms: furniture {x}_{y} WRONG {w.Key}: {w.Value.Count}x\n  " + string.Join("\n  ", w.Value.Take(3).Select(s => s.Length > 600 ? s.Substring(0, 600) : s)));
             Assert.IsEmpty(wrong);
         }
+
+        static double Sum(IReadOnlyList<V3> v, int n) { double s = 0; for (int i = 0; i < n; i++) s += (v[i].x * 1.1 + v[i].y * 1.7 + v[i].z * 2.3) * (i % 13 + 1); return s; }
+        static double[] Of(FurnitureKit.Buf b)
+        {
+            double c = 0, u = 0, t = 0;
+            for (int i = 0; i < b.Count; i++) { c += (b.C[i].r + 2 * b.C[i].g + 3 * b.C[i].b + 5 * b.C[i].a) * (i % 13 + 1); u += (b.Uv[i].x + 3 * b.Uv[i].y) * (i % 13 + 1); }
+            for (int i = 0; i < b.Tris; i++) t += (double)b.Idx[i] * (i % 13 + 1);
+            return new[] { b.Count, b.Tris, Sum(b.V, b.Count), Sum(b.N, b.Count), c, u, t };
+        }
+
+        /// Piece q of a design, as Golden~/pieces.gd has it made.
+        internal static SpecialMaker Piece(Design d, int q, bool empty, out V3 size)
+        {
+            var r = new Rng { Seed = Hashes.OfAll(d.Id, q) };
+            string style = FurnitureStyles.Pick(r, q < 2 && !d.Id.StartsWith("o_") ? FurnitureStyles.Households : FurnitureStyles.Offices);
+            size = FurnitureCatalog.Size(r, d); var l = FurnitureCatalog.Look(r, d, style); if (d.K.StartsWith("ho_")) { l.site = "Pine Lodge 7"; l.theme = q; }
+            var m = new SpecialMaker { Empty = empty }; m.Make(d, size, l, new Xf(new Basis(V3.Up, 0.7 * q), new V3(10 + q, 2, 5)), 1000 + q);
+            return m;
+        }
+
+        [Test]
+        public void PiecesAreDrawnAsInGodot()
+        {
+            Ready(); var byName = new Dictionary<int, Design>(); foreach (var d in FurnitureCatalog.All) byName[(int)(Hashes.Of(d.Id) % 65536)] = d;
+            var twice = new HashSet<int>(FurnitureCatalog.All.GroupBy(d => (int)(Hashes.Of(d.Id) % 65536)).Where(g => g.Count() > 1).Select(g => g.Key));
+            var next = OutsideTests.Golden("pieces.bytes", out var more); int many = 0; var bad = new List<string>(); string[] names = { "corners", "triangles", "places", "normals", "colours", "uv", "order" }; var kinds = new HashSet<string>();
+            while (more())
+            {
+                var e = next(); if (twice.Contains((int)e[0])) continue;
+                var d = byName[(int)e[0]]; var m = Piece(d, (int)e[1], false, out V3 size); string wrong = ""; many++; kinds.Add(d.K);
+                if (Math.Abs(size.x - e[2]) + Math.Abs(size.y - e[3]) + Math.Abs(size.z - e[4]) > 1e-5) wrong += " size";
+                for (int k = 0; k < 3; k++)
+                {
+                    var have = Of(k == 0 ? m.main : k == 1 ? m.fine : m.shadow);
+                    for (int z = 0; z < 7; z++) { double w = e[5 + k * 7 + z]; if (Math.Abs(have[z] - w) > (z < 2 ? 0.5 : 0.0002 * have[0] + 0.01 + Math.Abs(w) * 2e-7)) { wrong += $" {k}:{names[z]} {have[z]}, in Godot {w}"; break; } }
+                }
+                if (m.solid.Count != (int)e[26] || Math.Abs(Sum(m.solid, m.solid.Count) - e[27]) > 0.05) wrong += " solid";
+                if (m.containers.Count != (int)e[28] || m.things.Count != (int)e[29]) wrong += " containers or things";
+                if ((long)m.rng.State % 1000000 != (long)e[30]) wrong += " dice";
+                if (wrong != "") bad.Add($"{d.K} ({d.Id} {e[1]}):{wrong}");
+            }
+            Debug.Log($"AUTOTEST rooms: furniture: {many} pieces of {kinds.Count} kinds drawn, {bad.Count} otherwise than in Godot\n" + string.Join("\n", bad.Take(10)));
+            Assert.Greater(many, 1900); Assert.IsEmpty(bad);
+        }
+
+        static readonly HashSet<int> goods = new HashSet<int> { Skins.BOOKS, Skins.PAPERBACKS, Skins.CASES, Skins.PANTRY, Skins.FOLDED, Skins.BINDERS, Skins.FOLDERS, Skins.MAGAZINES, Skins.ARCHIVE_BOX, Skins.SNACKS };
+
+        /// Chris: "Rework furniture and any open shelving to look empty by default and show the items on it that are actually in it".
+        [Test]
+        public void OpenShelvesAreEmptyAndHavePlaces()
+        {
+            Ready(); var bad = new SortedDictionary<string, List<string>>(); int many = 0, places = 0, without = 0; var next = OutsideTests.Golden("pieces.bytes", out var more); var used = new HashSet<int>(); while (more()) used.Add((int)next()[0]);
+            void Say(string what, string who) { if (!bad.TryGetValue(what, out var l)) bad[what] = l = new List<string>(); if (!l.Contains(who)) l.Add(who); }
+            foreach (var d in FurnitureCatalog.All)
+            {
+                if (!used.Contains((int)(Hashes.Of(d.Id) % 65536))) continue; try { Piece(d, 0, true, out _); } catch (ArgumentException) { continue; }       // (of a special building, with the same number)
+                for (int q = 0; q < 3; q++)
+                {
+                    var full = Piece(d, q, false, out _); var m = Piece(d, q, true, out V3 size); many++; places += m.spots.Count;
+                    foreach (var b in new[] { m.main, m.fine }) for (int k = 0; k < b.Count; k++) if (goods.Contains(RoundSkin(b.C[k])) && d.K != "filebox") { Say("goods are painted on", $"{d.K} {d.Id} {RoundSkin(b.C[k])}"); break; }
+                    if (m.things.Count > 0 && !d.Has("item") && d.K != "mk_kit") Say("still has things on it", $"{d.K} {d.Id} {m.things[0].Id}");
+                    if (m.rng.State != full.rng.State) Say("other dice than a full one", d.K + " " + d.Id);
+                    if (m.containers.Count != full.containers.Count) Say("fewer containers than a full one", d.K + " " + d.Id);
+                    if (d.Has("fill") && m.spots.Count == 0) Say("nowhere to put things", d.K + " " + d.Id);
+                    if (full.main.Count + full.fine.Count > m.main.Count + m.fine.Count && m.spots.Count == 0) { without++; Say("(only told) things went, no place for them", d.K + " " + (full.things.Count > 0 ? full.things[0].Id : "?")); }
+                    V3 back = new V3(0, 0, 0);
+                    foreach (var s in m.spots)
+                    {
+                        if (!(s.High.X > s.Low.X && s.High.Y > s.Low.Y && s.High.Z > s.Low.Z)) Say("a place without room", d.K + " " + d.Id);
+                        V3 lo = m.made[0].At.Back(s.At * s.Low), hi = m.made[0].At.Back(s.At * s.High);
+                        if (Math.Min(lo.X, hi.X) < -0.06 || Math.Max(lo.X, hi.X) > size.X + 0.06 || Math.Max(lo.Z, hi.Z) > size.Z + 0.12) Say("a place sticks out", $"{d.K} {d.Id} {lo} {hi} of {size}");
+                    }
+                }
+            }
+            Debug.Log($"AUTOTEST rooms: empty furniture: {many} pieces, {places} places for things\n" + string.Join("\n", bad.Select(b => $"{b.Key}: {b.Value.Count}x {string.Join("; ", b.Value.Take(40))}")));
+            Assert.IsEmpty(bad.Keys.Where(k => !k.StartsWith("(")));
+        }
+
+        static int RoundSkin(Col c) => (int)Math.Round(c.a * 255);
     }
 }

@@ -446,6 +446,7 @@ namespace Michigan
         /// Boards inside, where they show: open or behind glass.
         protected virtual void Shelves(double x0, double x1, double y0, double y1, double z0, double z1)
         {
+            PlacesOn(x0, x1, y0, y1, z0, z1);
             var n = Levels(y1 - y0);
             for (int q = 1; q < n; q++)
             {
@@ -1197,6 +1198,7 @@ namespace Michigan
                 if (q < levels - 1 || !_d.Opt("capped", true))
                 {
                     var room = (_h - y0) / levels - 0.07;
+                    Place(0.03, _w - 0.03, y, room, 0.01, z1);
                     if (_d.Has("fill"))
                     {
                         var x = 0.03;
@@ -1251,6 +1253,7 @@ namespace Michigan
                 }
                 Detail(false);
                 var x2 = x0 + 0.03;
+                Place(x0 + 0.03, x1 - 0.02, y + th, 0.27, 0.0, _dp);
                 while (x2 < x1 - 0.12)
                 {
                     string kind = St.Pick(rng, _d.Opt("fill", new[] { "books", "vase", "box", "paperbacks", "" }));
@@ -1272,10 +1275,12 @@ namespace Michigan
             }
             Rod(new V3(0.0, _h - 0.02, _dp * 0.5), new V3(_w, _h - 0.02, _dp * 0.5), 0.014, c, 8);
             Box(0.02, _w - 0.02, y0 + 0.03, y0 + 0.05, 0.03, _dp - 0.03, _l.top);
+            Place(0.04, _w - 0.04, y0 + 0.05, 0.3, 0.03, _dp - 0.03);
             Clothes(0.08, _w - 0.08, _h - 0.02, _dp * 0.5, 1.05);
         }
         protected virtual void Clothes(double x0, double x1, double y, double z, double longest)
         {
+            Hang(x0, x1, y, z, longest);
             var x = x0;
             while (x < x1)
             {
@@ -1362,6 +1367,7 @@ namespace Michigan
             {
                 double y = _h * _d.Opt("shelf_at", 0.28);
                 Box(0.04, _w - 0.04, y, y + 0.02, 0.04, _dp - 0.04, _l.top);
+                Place(0.06, _w - 0.06, y + 0.02, _h * 0.4, 0.05, _dp - 0.05);
                 if (_d.Has("fill"))
                 {
                     var x = 0.08;
@@ -2574,6 +2580,7 @@ namespace Michigan
                 var y = Lerp(0.10, _h - 0.02, (double)q / (n - 1));
                 Box(0.028, _w - 0.028, y - 0.022, y, 0, _dp, c, TOP | BOTTOM | FRONT);
                 if (q == n - 1) break;
+                Place(0.035, _w - 0.035, y, (_h - 0.12) / (n - 1) - 0.03, 0.0, _dp);
                 var x = 0.045;
                 Col food = St.Pick(rng, fOOD);
                 var tall = rng.Randf() < 0.6 ? 0.17 : 0.13;

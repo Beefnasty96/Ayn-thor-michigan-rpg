@@ -68,7 +68,8 @@ namespace Michigan
             var o = new InsideWork(); var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                var i = o.Inside = Inside.Build(h.Buildings[k], h.Plans[k], h.Looks[k], h.Data);
+                FurnitureCatalog.Load();
+                var i = o.Inside = Inside.Build(h.Buildings[k], h.Plans[k], h.Looks[k], h.Data, true);
                 if (i == null) return o;
                 var (rooms, outer) = Split(i.Mesh.Mesh);
                 o.Rooms = TilePart.Of(rooms, "Rooms", 0, TilePart.Look.Building); o.Outer = TilePart.Of(outer, "Outside walls", 0, TilePart.Look.Building); o.Glass = TilePart.Of(i.Mesh.Glass, "Glass", 0, TilePart.Look.Building);
@@ -113,22 +114,27 @@ namespace Michigan
         const double Budget = 1.0;                                     // milliseconds of a frame
         const float Clearing = 1.5f;                                   // seconds until one sees in
 
-        [SerializeField] WorldStreamer world; [SerializeField] Material rooms, outer, cellar, glass;
+        [SerializeField] WorldStreamer world; [SerializeField] Material rooms, outer, cellar, glass, furniture, furnitureBelow, furnitureShade;
         /// For the set-up script.
-        public void Set(WorldStreamer w, Material inside, Material holes, Material below, Material panes) { world = w; rooms = inside; outer = holes; cellar = below; glass = panes; }
+        public void Set(WorldStreamer w, Material inside, Material holes, Material below, Material panes, Material pieces, Material piecesBelow, Material shade) { world = w; rooms = inside; outer = holes; cellar = below; glass = panes; furniture = pieces; furnitureBelow = piecesBelow; furnitureShade = shade; }
 
         Openings openings;
         /// Their doors and windows.
         public Openings Openings => openings ??= new Openings(this, world);
+        Furnishings furnishings;
+        /// What stands in their rooms.
+        public Furnishings Furnishings => furnishings ??= new Furnishings(this, world, furniture, furnitureBelow, furnitureShade);
 
         /// A building with an inside, or one that is being built.
         public sealed class Home
         {
             public Vector2Int Tile; public int Building; public Homes Of; public Inside Inside; public GameObject Object; public bool Ready; public float Seen;
-            internal Transform On; internal bool Gone; internal MeshRenderer Below; internal Material Dark; internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake;
+            internal Transform On; internal bool Gone; internal MeshRenderer Below; internal Material Dark, DarkFurniture; internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake;
             /// Its doors in order, their solid leaves (null before the inside is there), and how far each has swung open.
             public List<Door> Leaves; internal BoxCollider[] Solids; internal float[] Swing; internal Mesh LeafMesh; internal double Area;
             public Box Bounds => Of.Bounds[Building];
+            /// Its rooms in groups, with what stands in those that are near. null before anybody came near.
+            public List<Furnishings.Group> Furniture { get; internal set; }
         }
 
         static readonly Section cost = Sections.Get("Insides");
@@ -141,7 +147,7 @@ namespace Michigan
         IEnumerator<bool> coming; InsideWork comingWork; Home comingHome;
 
         public IEnumerable<Home> All => homes.Values;
-        public int Pending => building + finished.Count + (coming != null ? 1 : 0);
+        public int Pending => building + finished.Count + (coming != null ? 1 : 0) + (furnishings?.Pending ?? 0);
         public int Built { get; private set; }
         public Material Rooms => rooms; public Material Outer => outer; public Material Cellar => cellar; public Material Glass => glass;
         int walls;
@@ -149,7 +155,7 @@ namespace Michigan
         public double LongestStep { get; private set; }               // and of the main thread
         public void ResetLongest() { LongestBuild = 0; LongestStep = 0; }
 
-        void Awake() { Shader.SetGlobalVectorArray(openIds, ids); _ = Openings; }
+        void Awake() { Shader.SetGlobalVectorArray(openIds, ids); _ = Openings; FurnitureCatalog.Ready(); }
 
         void Update()
         {
@@ -159,6 +165,7 @@ namespace Michigan
                 lookIn -= Time.deltaTime;
                 if (lookIn <= 0) { lookIn = 0.3f; Look(); }
                 PutIn();
+                Furnishings.PutIn(coming == null ? Budget : 0.2);
                 openings.Animate(Time.deltaTime);
                 Clear();
             }
@@ -192,6 +199,7 @@ namespace Michigan
                 (worker ??= new TileWorkers(1)).Do(() => finished.Enqueue((home, home.Gone ? new InsideWork() : InsideWork.Make(h, b))));
             }
             foreach (var h in homes.Values) if (h.Below) { bool seen = Homes.Away(h.Bounds, InTile(h.Tile, w)) < CellarView; if (h.Below.enabled != seen) h.Below.enabled = seen; }
+            Furnishings.Look(homes.Values, h => InTile(h.Tile, w), world.Target.position.y);
         }
 
         static Vector2 InTile(Vector2Int k, WorldPoint w) => new Vector2((float)(w.X - k.x * 1000.0), (float)((k.y + 1) * 1000.0 - w.Y));
@@ -243,9 +251,12 @@ namespace Michigan
             h.Object.SetActive(true); h.Inside = w.Inside; h.Ready = true; h.Seen = 0; changed = true; Built++; lookIn = 0;
         }
 
-        Material Lit(Michigan.Cellar.Lights l)
+        internal void LookSoon() => lookIn = 0;
+
+        Material Lit(Michigan.Cellar.Lights l) => Lit(l, cellar);
+        internal Material Lit(Michigan.Cellar.Lights l, Material like)
         {
-            var m = new Material(cellar);
+            var m = new Material(like);
             m.SetVector("_Frame", l.Frame); m.SetVector("_Counts", new Vector4(l.RoomCount, l.LampCount)); m.SetVectorArray("_Rooms", l.Rooms); m.SetVectorArray("_Lamps", l.Lamps); m.SetFloatArray("_Power", l.Power);
             return m;
         }
@@ -275,7 +286,7 @@ namespace Michigan
 
         void Leave(Home h)
         {
-            h.Gone = true; h.Ready = false; openings.Undress(h);
+            h.Gone = true; h.Ready = false; openings.Undress(h); Furnishings.Undress(h);
             if (h != comingHome) Free(h);
             else if (h.Object) { Destroy(h.Object); if (h.Bake.IsCompleted) Free(h); }
         }
@@ -339,7 +350,7 @@ namespace Michigan
 
         void OnDestroy()
         {
-            openings?.Dispose(); worker?.Dispose(); comingWork?.Dispose(); comingHome?.Bake.Complete();
+            openings?.Dispose(); furnishings?.Dispose(); worker?.Dispose(); comingWork?.Dispose(); comingHome?.Bake.Complete();
             while (finished.TryDequeue(out var f)) f.work.Dispose();
             foreach (var h in homes.Values) Free(h);
         }
