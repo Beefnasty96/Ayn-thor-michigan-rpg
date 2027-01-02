@@ -168,6 +168,9 @@ Different from the Godot game on purpose:
 **Big halls are furnished fast enough.** One worker builds the insides, nearest first, so a slow one holds up all the others around the player. The theater of Traverse City
 took it 20 seconds on the PC; `RoomReach.SetupRoomy` now looks at sixteen points round a spot only near walls (`FloorPlanner.Borders`), and it takes 2.3.
 
+**Long tables don't belong in a shader.** The Thor's graphics chip misread the 509 sizes of the furniture textures, so that all furniture was one flat colour and the store signs were blank
+there (and only there). `SkinSizes` hands them over at the start instead. Look at pictures from the Thor too, not only at its numbers.
+
 Still missing: cars on the lots and in the bays, and filling up (with the vehicles); ladders to the roofs.
 
 ## Things

@@ -44,7 +44,7 @@ Shader "Michigan/Store"
             Pixel Vert(Vertex v)
             {
                 Pixel o; o.world = TransformObjectToWorld(v.at); o.clip = TransformWorldToHClip(o.world); o.normal = v.normal; o.uv = v.uv;
-                int layer = SkinOf(v.color); float3 s = SKIN[layer]; float lit = Lit(layer);
+                int layer = SkinOf(v.color); float3 s = SKIN(layer); float lit = Lit(layer);
                 o.skin = float4(1.0 / s.xy, s.z, layer);
                 o.tint = float4(lit > 0.0 || layer >= 113 ? 0.5 : v.color.rgb, lit);                // (those have their own colors)
                 if (v.color.a > 0.998) { int k = min((int)(v.color.r * 255.0 + 0.5), COVERS - 1); o.skin = float4(1, 1, COVER[k].z, 1000 + k); o.tint = float4(v.color.ggg * 0.5, COVER[k].x); }

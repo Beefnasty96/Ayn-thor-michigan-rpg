@@ -49,7 +49,7 @@ Shader "Michigan/Furniture"
                 Pixel o = (Pixel)0;
                 o.world = TransformObjectToWorld(v.at);
                 o.clip = TransformWorldToHClip(o.world);
-                int layer = SkinOf(v.color); float3 s = SKIN[layer];
+                int layer = SkinOf(v.color); float3 s = SKIN(layer);
                 o.normal = v.normal; o.tint = v.color.rgb; o.uv = float3(v.uv, layer == 189 ? 2.0 : GlowOf(layer));
                 o.skin = float4(1.0 / s.xy, s.z, layer);
                 // An alpha of 1: a picture from the other sheet, red says which, green how bright.
