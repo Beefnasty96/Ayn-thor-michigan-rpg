@@ -2,7 +2,7 @@
 //   _CELLAR: in a basement, lit by its lamps.
 Shader "Michigan/Furniture"
 {
-    Properties { [NoScaleOffset] _Skin ("Furniture textures", 2DArray) = "" {} }
+    Properties { [NoScaleOffset] _Skin ("Furniture textures", 2DArray) = "" {} [NoScaleOffset] _Cover ("Small covers and prints", 2DArray) = "" {} }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
@@ -26,8 +26,9 @@ Shader "Michigan/Furniture"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Look.hlsl"
             #include "Skins.hlsl"
+            #include "Covers.hlsl"
             #include "CellarLight.hlsl"
-            TEXTURE2D_ARRAY(_Skin); SAMPLER(sampler_Skin);
+            TEXTURE2D_ARRAY(_Skin); SAMPLER(sampler_Skin); TEXTURE2D_ARRAY(_Cover); SAMPLER(sampler_Cover);
 
             struct Vertex { float3 at : POSITION; float3 normal : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
             struct Pixel
@@ -51,6 +52,8 @@ Shader "Michigan/Furniture"
                 int layer = SkinOf(v.color); float3 s = SKIN[layer];
                 o.normal = v.normal; o.tint = v.color.rgb; o.uv = float3(v.uv, layer == 189 ? 2.0 : GlowOf(layer));
                 o.skin = float4(1.0 / s.xy, s.z, layer);
+                // An alpha of 1: a picture from the other sheet, red says which, green how bright.
+                if (v.color.a > 0.998) { int k = min((int)(v.color.r * 255.0 + 0.5), COVERS - 1); o.skin = float4(1, 1, COVER[k].z, 1000 + k); o.uv.z = COVER[k].y; }
             #ifdef _CELLAR
                 o.place = float3(v.at.x, v.at.y, 1000.0 - v.at.z);
             #endif
@@ -65,8 +68,10 @@ Shader "Michigan/Furniture"
             {
                 float2 dx = AtMost48(ddx(i.uv.xy), ddx(i.world)) * i.skin.xy, dy = AtMost48(ddy(i.uv.xy), ddy(i.world)) * i.skin.xy;
                 // Its alpha is how much the tint applies.
-                float4 tex = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Skin, sampler_Skin, i.uv.xy * i.skin.xy, i.skin.w, dx, dy);
-                float3 c = lerp(tex.rgb, i.tint * tex.rgb * 2.0, tex.a), n = normalize(i.normal) * (front ? 1.0 : -1.0);
+                float4 tex; float3 c;
+                if (i.skin.w > 999.5) c = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Cover, sampler_Cover, i.uv.xy, i.skin.w - 1000.0, dx, dy).rgb * i.tint.g;
+                else { tex = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Skin, sampler_Skin, i.uv.xy * i.skin.xy, i.skin.w, dx, dy); c = lerp(tex.rgb, i.tint * tex.rgb * 2.0, tex.a); }
+                float3 n = normalize(i.normal) * (front ? 1.0 : -1.0);
                 c = lerp(dot(c, float3(0.3, 0.59, 0.11)).xxx, c, 0.9);
                 float3 albedo = pow(saturate(c), 2.2), toEye = GetCameraPositionWS() - i.world, light; float away = length(toEye);
             #ifdef _CELLAR

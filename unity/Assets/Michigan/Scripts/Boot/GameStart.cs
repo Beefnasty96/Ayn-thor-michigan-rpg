@@ -36,7 +36,7 @@ namespace Michigan
         [SerializeField] Zombies zombies;
 
         public bool Ready { get; private set; }
-        public EntryMenu Menu { get; private set; }
+        public EntryMenu Menu { get; private set; } public Searcher Searcher { get; private set; } public ThingsKept Kept { get; private set; }
 
         /// For the set-up script, which builds the scene.
         public void Set(FirstPersonPlayer p, PerformanceReadout r, WorldStreamer w, Zombies z) { player = p; readout = r; world = w; zombies = z; }
@@ -65,7 +65,8 @@ namespace Michigan
             world.LoadNow(at, 1);
             float ground = world.HeightAt(at);
             player.Place(world.ToScene(at, (float.IsNaN(ground) ? 200 : ground) + 0.5f));
-            zombies.Open(); _ = world.Gates; Menu = EntryMenu.Add(player, world, zombies);
+            zombies.Open(); _ = world.Gates; Menu = EntryMenu.Add(player, world, zombies); Searcher = Searcher.Add(player, world, Menu, world.Insides.FurnitureMaterial);
+            if (!alone) { Kept = ThingsKept.Add(Searcher.Stash, Application.persistentDataPath); readout.AddLine(() => Kept.Bytes == 0 ? "" : $"kept {Kept.Bytes / 1024} KB, longest save {N(Kept.LongestSave)} ms"); }
             string living = Arguments.Get("-zombies"); zombies.Empty = living == null && alone;
             if (int.TryParse(living?.Split(',')[0], out int many)) zombies.People.Most = many;
             StartCoroutine(world.WarmUp(player.Eyes.transform));
@@ -173,6 +174,20 @@ namespace Michigan
         }
 
         /// Stands in the largest room of the nearest building of each kind and turns round there.
+        /// Puts things on every open shelf around until no more fit. Says how many.
+        string Fill()
+        {
+            var near = new List<(Insides.Home home, Searchable what)>(); Searcher.Stash.Furnishings.Near(player.transform.position, 20, near); string[] what = { "book", "paperback", "canned_beans", "movie", "duct_tape", "bandage", "pot", "motor_oil" }; int n = 0, pieces = 0;
+            foreach (var (h, c) in near)
+            {
+                if (c.Spots.Count == 0) continue;
+                var l = Searcher.Stash.Of(h, c); pieces++; double lb = Items.WeightOf(l);
+                for (int k = 0; k < 160; k++) { string id = what[(k / 12 + pieces) % what.Length]; if (!Items.Known(id)) continue; var it = Items.Make(id, k % 8); lb += Items.Weight(it); if (lb > c.Pounds) break; l.Add(it); n++; }
+                Searcher.Stash.Changed(h, c);
+            }
+            return $"filled: {n} things more in {pieces} pieces";
+        }
+
         IEnumerator TestInside()
         {
             readout.Show(PerformanceReadout.Size.Full); int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 8; int bad = 0;
@@ -189,11 +204,16 @@ namespace Michigan
                 Debug.Log(FormattableString.Invariant($"AUTOTEST inside {(stands ? "ok" : "FAILED")}: stands in the {kind}, {player.transform.position.y - at.y:0.00} m from its floor"));
                 if (many > 0) { zombies.Empty = false; zombies.People.Most = many; yield return new WaitForSecondsRealtime(4f); zombies.More(many - zombies.Mob.Minds.Count); yield return new WaitForSecondsRealtime(2f); }
                 if (shot != null) { ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{kind}.png")); yield return null; }
+                // -full: once more with every open shelf around filled up, with things as they come.
+                foreach (bool filled in Arguments.Has("-full") ? new[] { false, true } : new[] { false })
+                {
+                if (filled) { Debug.Log("AUTOTEST shelves " + Fill()); yield return new WaitForSecondsRealtime(3f); if (shot != null) { ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{kind}-full.png")); yield return null; } }
                 foreach (bool turns in new[] { false, true })
                 {
                     yield return null; readout.StartOver(); since = Time.realtimeSinceStartup;
                     while (Time.realtimeSinceStartup < since + seconds) { if (turns) player.SetLook((Time.realtimeSinceStartup - since) / seconds * 360, 0); yield return null; }
-                    Debug.Log(FormattableString.Invariant($"READOUT in the {kind}, {zombies.Mob.Minds.Count} zombies, {(turns ? "turning round" : "standing")}: {readout.Summary()}| {readout.LastText.Replace("\n", " | ")}"));
+                    Debug.Log(FormattableString.Invariant($"READOUT in the {kind}{(filled ? ", full shelves" : "")}, {zombies.Mob.Minds.Count} zombies, {(turns ? "turning round" : "standing")}: {readout.Summary()}| {readout.LastText.Replace("\n", " | ")}"));
+                }
                 }
             }
             Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: " + (bad == 0 ? "all ok" : bad + " FAILED")); Application.Quit(bad == 0 ? 0 : 1);

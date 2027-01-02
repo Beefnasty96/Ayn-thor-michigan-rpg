@@ -36,6 +36,7 @@ namespace Michigan.Tests
         {
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
+            if (mode == "shelves") { yield return Shelves(kinds, world, player, cam); yield break; }
             var start = world.ToWorld(player.transform.position);
             foreach (string wish in kinds)
             {
@@ -63,6 +64,50 @@ namespace Michigan.Tests
                     }
                 Save();
             }
+        }
+
+        /// Open furniture with what is on it, from in front: -Spots shelves:house,store
+        static IEnumerator Shelves(string[] kinds, WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            var start = world.ToWorld(player.transform.position); var on = Object.FindAnyObjectByType<Searcher>(); var stash = on.Stash; stash.Carry.Limit = () => 9999;
+            foreach (string kind in kinds)
+            {
+                Begin("shelves-" + kind); var seen = new HashSet<string>(); int shots = 0; (Insides.Home home, Searchable what) best = default; int most = 0;
+                foreach (var (_, door) in world.Insides.Doors(kind, start).Take(8))
+                {
+                    if (shots >= 15) break;
+                    player.Place(world.ToScene(door, world.HeightAt(door) + 1)); for (float t = 0; t < 30 && (t < 1 || world.Pending > 0 || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+                    var near = new List<(Insides.Home home, Searchable what)>(); stash.Furnishings.Near(player.transform.position, 40, near);
+                    foreach (var (h, c) in near)
+                    {
+                        if (shots >= 15 || c.Spots.Count == 0 || stash.Of(h, c).Count < 2 || !h.Object || h.Of.Plans[h.Building].Kind != kind || !seen.Add(c.Design.Id)) continue;
+                        Vector3 At(V3 p) { V3 q = c.At * p; return h.Object.transform.TransformPoint(new Vector3((float)q.X, (float)q.Y, (float)(TileData.Size - q.Z))); }
+                        if (stash.Of(h, c).GroupBy(i => i.Id).Count() is var many && many > most) { most = many; best = (h, c); }
+                        V3 mid = (c.Box.Position + c.Box.End) * 0.5; double far = Math.Max(0.9, Math.Max(c.Box.Size.X, c.Box.Size.Y) * 0.7); Vector3 eye = At(new V3(mid.X + 0.25, mid.Y + 0.35, c.Box.End.Z + far)), to = At(mid);
+                        player.Place(eye - player.Eyes.localPosition); var d = to - eye; player.SetLook(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, Mathf.Asin(d.normalized.y) * Mathf.Rad2Deg);
+                        for (float t = 0; t < 10 && (t < 0.6f || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+                        Shoot(cam, $"{c.Design.Id} ({c.Name}): {string.Join(", ", stash.Of(h, c).Select(i => i.Id + (i.N > 1 ? " x" + i.N : "")).Take(14))}"); shots++;
+                    }
+                }
+                Save();
+                // The inventory screen, in front of the best filled piece: nothing carried, then with a bag on.
+                if (best.what != null) yield return Screens(on, player, cam, best.home, best.what, kind);
+            }
+        }
+
+        static IEnumerator Screens(Searcher on, FirstPersonPlayer player, Camera cam, Insides.Home h, Searchable c, string kind)
+        {
+            if (!h.Object) yield break;
+            Begin("inventory-" + kind); V3 q = c.At * new V3((c.Box.Position.X + c.Box.End.X) * 0.5, c.Box.Position.Y + 1.2, c.Box.End.Z + 0.7); Vector3 eye = h.Object.transform.TransformPoint(new Vector3((float)q.X, (float)q.Y, (float)(TileData.Size - q.Z)));
+            player.Place(eye - player.Eyes.localPosition); for (float t = 0; t < 1; t += Time.deltaTime) yield return null;
+            foreach (bool bag in new[] { false, true })
+            {
+                if (bag) { on.Stash.Carry.List.Add(Items.Make("backpack")); foreach (string id in new[] { "bandage", "canned_beans", "flashlight" }) if (Items.Known(id)) on.Stash.Carry.List.Add(Items.Make(id)); }
+                on.Screen.Open(new Searcher.Aim { Home = h, What = c, Name = c.Name }); yield return null; yield return null;
+                var canvas = on.Screen.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = cam; canvas.planeDistance = 0.12f; yield return null; cam.targetTexture = target; Canvas.ForceUpdateCanvases(); yield return null; Canvas.ForceUpdateCanvases();
+                Shoot(cam, (bag ? "with a bag" : "empty hands") + ": " + on.Screen.Said); on.Screen.Close(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; player.Frozen = false; yield return null;
+            }
+            Save();
         }
 
         static IEnumerator Shared(WorldStreamer world, FirstPersonPlayer player, Camera cam, WorldPoint start)

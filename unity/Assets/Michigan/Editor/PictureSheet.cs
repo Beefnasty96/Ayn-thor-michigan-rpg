@@ -10,7 +10,7 @@ namespace Michigan.EditorTools
     /// A texture array from a sheet of pictures that have gaps (leaves, plants, signs): NAME.sheet says how many pictures there are side by
     /// side and below each other (and "repeat", "raw"), NAME_color.bytes is a JPEG of their colours and NAME_gaps.bytes a PNG of what is there of them.
     /// Unity cannot read the Godot game's WebP files; Golden~/sheets.gd takes them apart into these two.
-    [ScriptedImporter(6, "sheet")]
+    [ScriptedImporter(7, "sheet")]
     public sealed class PictureSheet : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)

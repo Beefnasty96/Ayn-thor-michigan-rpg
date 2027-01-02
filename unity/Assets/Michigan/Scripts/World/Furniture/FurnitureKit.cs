@@ -39,7 +39,7 @@ namespace Michigan
         public FurnitureKit() { _b = main; }
 
         /// Something loose that is drawn with a piece and that one can pick up (Items come later). Box is in its own space.
-        public sealed class Loose { public string Id, More; public Xf At; public V3 Low, High; public int Number, Piece, V0, V1, T0, T1, F0, F1, FT0, FT1; }
+        public sealed class Loose { public string Id, More; public Xf At; public V3 Low, High; public int Number, Piece, V0, V1, T0, T1, F0, F1, FT0, FT1; /* (its model is drawn at At as it is, not in the middle of its box) */ public bool Exact; }
         public readonly List<Loose> things = new List<Loose>();
         Loose _now;
         int _shade0, _solid0;

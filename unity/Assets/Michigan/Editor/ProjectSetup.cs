@@ -143,10 +143,11 @@ namespace Michigan.EditorTools
             kits.Set(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/yard.bytes") ?? throw new Exception("Models/yard.bytes is missing"), Surfaced("Fence"), Net("FenceChain", 0), Net("FenceIron", 1), Net("FenceWire", 2),
                 Keyed(Pictures("Hedge", "_Plants", plants, "Plant"), "_HEDGE"), Load($"{Settings}/Yard.mat", () => new Material(Find("Michigan/Yard"))), Pictures("Plant", "_Plants", plants));
             LayerNames();
-            var skins = Gaps("furniture_color", 9, 57, " repeat raw"); var skinned = Pictures("Furniture", "_Skin", skins);
+            var skins = Gaps("furniture_color", 9, 57, " repeat raw"); var covers = Sheet("Assets/Michigan/Textures/small_covers.jpg", 8, 26, 4); var skinned = Pictures("Furniture", "_Skin", skins); skinned.SetTexture("_Cover", covers);
+            var cellared = Keyed(Pictures("FurnitureCellar", "_Skin", skins, "Furniture"), "_CELLAR"); cellared.SetTexture("_Cover", covers);
             var insides = world.gameObject.AddComponent<Insides>();
             insides.Set(world, Surfaced("Inside"), Keyed(Surfaced("InsideHoles", "Inside"), "_HOLES"), Keyed(Surfaced("InsideCellar", "Inside"), "_CELLAR"), Load($"{Settings}/Glass.mat", () => new Material(Find("Michigan/Glass"))),
-                skinned, Keyed(Pictures("FurnitureCellar", "_Skin", skins, "Furniture"), "_CELLAR"), Load($"{Settings}/FurnitureShadow.mat", () => new Material(Find("Michigan/FurnitureShadow"))));
+                skinned, cellared, Load($"{Settings}/FurnitureShadow.mat", () => new Material(Find("Michigan/FurnitureShadow"))));
             var near = Ground("Terrain", false);
             world.Set(near, Ground("TerrainFar", true), Roads(), Water("Water", false), Water("WaterFar", true), Surfaced("Building"), Surfaced("Door"), Load($"{Settings}/PowerWire.mat", () => new Material(Find("Michigan/PowerWire"))), Laid("Drive", false), Laid("Boulder", true), Lettered("Sign", "signs"), Lettered("ShopName", "letters"), AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Michigan/Models/letters.bytes") ?? throw new Exception("Models/letters.bytes is missing"), Laid("FieldTops", true), Load($"{Settings}/Boardwalk.mat", () => new Material(Find("Michigan/Boardwalk"))), Keyed(Surfaced("BuildingOpen", "Building"), "_OPEN"), insides, trees, kits, player.transform);
             var cover = world.gameObject.AddComponent<GroundCover>();

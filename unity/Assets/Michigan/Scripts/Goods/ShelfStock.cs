@@ -39,9 +39,20 @@ namespace Michigan
             return o;
         }
 
+        static readonly string[] upright = { "books", "paperbacks", "cases", "binders", "records" };
+        /// Books, films, binders: what stands side by side on a shelf.
+        public static bool Stands(string id) { foreach (string k in upright) if (Items.IsGoods(k) && Items.InRow(k, id)) return true; return false; }
+
         static int Fill(Row r, Item it, ItemModels.Model m, int left, List<Shown> o)
         {
             V3 size = m.Size, lo = r.Spot.Low, hi = r.Spot.High; double wide = size.X, deep = size.Z, room = hi.Y - lo.Y, depth = hi.Z - lo.Z; bool turn = false;
+            if (Stands(it.Id) && size.Y < size.Z * 0.5 && size.Z <= room + 0.005 && size.X <= depth + 0.05)
+            {
+                // Books and films stand side by side with their backs to the front, top up.
+                var up1 = new Basis(new V3(0, 0, -1), new V3(1, 0, 0), new V3(0, -1, 0)); V3 under = up1 * new V3((m.Low.X + m.High.X) * 0.5, (m.Low.Y + m.High.Y) * 0.5, m.High.Z);
+                for (; left > 0 && r.X + size.Y <= hi.X + 0.002; left--, r.X += size.Y + 0.001) o.Add(new Shown(it, m, r.Spot.At * new Xf(up1, new V3(r.X + size.Y * 0.5, lo.Y, Math.Max(hi.Z - size.X * 0.5 - 0.01, lo.Z + size.X * 0.5)) - under)));
+                return left;
+            }
             if (size.Y > room + 0.01) return left;
             if (deep > depth + 0.02 && wide <= depth + 0.02) { (wide, deep) = (deep, wide); turn = true; }
             if (deep > depth + 0.02) return left;

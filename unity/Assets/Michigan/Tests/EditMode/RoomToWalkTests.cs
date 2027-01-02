@@ -38,21 +38,14 @@ namespace Michigan.Tests
 
         /// Every room of every building can be walked into from outside or from the stairs, as far as the walls go. In the Godot game not all of them can (RoomWays).
         [Test]
-        public void EveryRoomCanBeReached()
+        public void EveryRoomCanBeReached([Values(true, false)] bool godot)
         {
-            int[] bad = new int[2]; List<string> still = null; double[] m2 = new double[2];
-            for (int now = 0; now < 2; now++)
-            {
-                off = new List<(string who, double m2)>(); rooms = 0; FloorPlanner.AsGodot = now == 0;
-                try { Walk(now == 0 ? "walls only, as in Godot" : "walls only, now"); }
-                finally { FloorPlanner.AsGodot = true; }
-                bad[now] = off.Count; m2[now] = off.Sum(o => o.m2);
-                Debug.Log($"AUTOTEST reach {(now == 0 ? "as in Godot" : "now")}: {rooms} rooms, {off.Count} closed off with {m2[now]:0} m2, in {off.Select(o => o.who.Split(':')[0]).Distinct().Count()} buildings\n   " + string.Join("\n   ", off.Take(60).Select(o => $"{o.who} {o.m2:0.0} m2")));
-                still = off.ConvertAll(o => o.who);
-                off = null;
-            }
-            Assert.Greater(bad[0], 0); // Two houses drawn as one that touch at a corner only, upstairs: there is one way up, in one of them.
-            Assert.AreEqual(0, still.Count(o => !o.Contains("PINCHED")), "rooms one cannot reach"); Assert.LessOrEqual(still.Count, 2);
+            off = new List<(string who, double m2)>(); rooms = 0; FloorPlanner.AsGodot = godot; List<(string who, double m2)> found;
+            try { Walk(godot ? "walls only, as in Godot" : "walls only, now"); } finally { FloorPlanner.AsGodot = true; found = off; off = null; }
+            Debug.Log($"AUTOTEST reach {(godot ? "as in Godot" : "now")}: {rooms} rooms, {found.Count} closed off with {found.Sum(o => o.m2):0} m2, in {found.Select(o => o.who.Split(':')[0]).Distinct().Count()} buildings\n   " + string.Join("\n   ", found.Take(60).Select(o => $"{o.who} {o.m2:0.0} m2")));
+            if (godot) { Assert.Greater(found.Count, 0); return; }
+            // Two houses drawn as one that touch at a corner only, upstairs: there is one way up, in one of them.
+            Assert.AreEqual(0, found.Count(o => !o.who.Contains("PINCHED")), "rooms one cannot reach"); Assert.LessOrEqual(found.Count, 2);
         }
         /// For the test above: what cannot be reached; while it is there nothing else is looked at.
         static List<(string who, double m2)> off; static int rooms;

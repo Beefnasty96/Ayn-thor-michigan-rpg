@@ -123,6 +123,7 @@ namespace Michigan
         public Openings Openings => openings ??= new Openings(this, world);
         Furnishings furnishings;
         /// What stands in their rooms.
+        public Material FurnitureMaterial => furniture;
         public Furnishings Furnishings => furnishings ??= new Furnishings(this, world, furniture, furnitureBelow, furnitureShade);
 
         /// A building with an inside, or one that is being built.

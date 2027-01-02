@@ -26,6 +26,8 @@ namespace Michigan
         float up, yaw, pitch, stoop, lift, liftTo, liftIn; bool jumping;
 
         /// A menu is open, or the hands do something: stands still and doesn't look round.
+        /// The button for jumping means something else now.
+        public bool NoJump;
         public bool Frozen { get => frozen; set { frozen = value; if (value) controls.Forget(); } }
         bool frozen;
 
@@ -143,7 +145,7 @@ namespace Michigan
             if (body.isGrounded)
             {
                 up = 0; jumping = false;
-                if (controls.JumpPressed)
+                if (controls.JumpPressed && !NoJump)
                 {
                     if (Sneaking) Sneaking = false;        // up first
                     else

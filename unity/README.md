@@ -113,12 +113,10 @@ Places Chris wrote down that can't be checked before their buildings are ported:
 
 ### Not the same yet
 
-To put back, as real items or placed objects, when items come (phase 5):
+To put back:
 
-* the loose things on desks, tables, stoves and counters: screens, telephones, keyboards, mugs, papers, trays, pots, pans, jars;
-* coats on hooks, tools on pegboards and workbenches, bottles in wine racks, weights and balls on their racks;
-* goods in shops, books in bookcases, food in fridges and snack machines;
-* litter and searched-through furniture in robbed places (`Ransack`).
+* goods in the shop blocks of special buildings, food in fridges and snack machines that are not furniture of a home;
+* the litter of special buildings, which comes with them.
 
 ### Not yet ported
 
@@ -152,6 +150,25 @@ KB); most have insides too (`*_furnish.gd`, `*_maker.gd`, `*_rooms.gd`, `furnitu
 | Trailer parks | `trailer_parks.gd` 35, `trailer_exterior.gd` 11, `trailer_kit.gd` 18, `trailer_yards.gd` 15 | 78 |
 | Campgrounds | `campgrounds.gd` 46, `camp_kit.gd` 56, `camp_huts.gd` 32, `camp_trailers.gd` 29, `camp_wilds.gd` 32 | 196 |
 | Skywalks, tall buildings in their real shape | `skywalks.gd` 5 | 5 |
+
+## Things
+
+* `Goods/Items`, `Loot`, `Stars`, `Tables`: what there is, what it weighs and where it is found, by the Godot game's dice (`ItemTests`, `LootTests`). `Stash` knows what is
+  in each piece of furniture and what was taken, `Carry` what the player has on them, `Laid` what was put down, `ItemModels` how each thing looks (`Golden~/looks.gd`).
+* `Player/Searcher` looks for what one can take or search (X or E), `Inventory` is the screen (tap Y, or I; holding Y still means flying), `Placer` puts something down where one looks.
+* `Litter`: what lies about in searched-through rooms, the same as in Godot (`LitterAsInGodot`, 1,929 rooms).
+* `ThingsKept` saves every half minute and when the game is left, in the Godot game's own file and format (`things.dat`, `GodotFile`): what is carried, put down, taken and put into furniture.
+  A file of the Godot game can be used by copying it into the saved data of this one. Its cars, boats, trailers, fires and moved furniture stay in the file untouched until this game can use them. Not taken over: what is in the rooms that
+  have another floor plan here (117 rooms of the Godot game could not be reached). A file that cannot be read is put aside, never overwritten.
+
+Different from the Godot game on purpose:
+
+* **Open shelves show what is on them** (`ShelfStock`): each thing stands there as its own model, goes when taken and comes when put in; drawers and doors show nothing. Books, films and binders stand upright and have covers of different colours.
+  Shelves are seen from 20 m (`Furnishings.Seen`); there are no stand-ins.
+* **One screen** for searching and for the inventory instead of three, with 13 lines on each side.
+* House keys are found only on the dead, as in Godot, so they come with the bodies (phase 6). Doors take them already.
+
+Missing: moving whole pieces of furniture, pitching tents, pouring from one bottle into another, the models of guns and of four tools that go with them.
 
 ## Light and looks
 

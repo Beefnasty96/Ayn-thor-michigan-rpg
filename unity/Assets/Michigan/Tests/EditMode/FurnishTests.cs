@@ -120,6 +120,36 @@ namespace Michigan.Tests
             Assert.IsEmpty(bad);
         }
 
+        /// What lies on the floors of ransacked rooms, and which chairs were knocked over.
+        [Test]
+        public void LitterAsInGodot([Values(529, 528)] int x)
+        {
+            Ready(); var key = new Vector2Int(x, x == 529 ? 467 : 468); var town = RoomTests.Load(key); var next = OutsideTests.Golden($"litter_{key.x}_{key.y}.bytes", out var more); var wrong = new SortedDictionary<string, List<string>>(); int rooms = 0, things = 0, chairs = 0, with = 0;
+            void Say(string what, string s) { if (s == null) return; if (!wrong.TryGetValue(what, out var l)) wrong[what] = l = new List<string>(); l.Add(s); }
+            while (more())
+            {
+                var head = next(); int b = (int)head[0]; var o = Inside.Build(town.Map.Buildings[b], town.Mesh.Plans[b], town.Mesh.Looks[b], town.Tile, true, false); if (o.Jobs.Count != (int)head[1]) Say("rooms", $"building {b}: {o.Jobs.Count} of {head[1]}");
+                for (int k = 0; k < (int)head[1]; k++)
+                {
+                    var who = next(); var lying = next(); var fallen = next(); if (k >= o.Jobs.Count) continue;
+                    var e = o.Jobs[k]; string at = $"building {b} level {e.k} {e.room.role} {e.use}"; rooms++; var m = new SpecialMaker { Empty = true, Sack = FurnitureWork.Before(e) }; var h = HomeFurnish.Furnisher(e); var list = h.Furnish(e); var lie = new List<float>();
+                    if ((m.Sack == null ? -1 : (int)m.Sack.Was) != (int)who[0]) { Say("who was there", $"{at}: {m.Sack?.Was}, in Godot {who[0]}"); continue; }
+                    for (int q = 0; q < list.Count; q++)
+                    {
+                        var p = list[q]; var was = HomeFurnish.Place(e.room.frame, p, e.z); var there = m.Sack == null ? was : Litter.Tipped(h, m.Sack, list, q, was); if ((there.origin - was.origin).Length() > 1e-6) { lie.AddRange(new[] { q, there.origin.X, there.origin.Y, there.origin.Z }); chairs++; }
+                        int v = m.main.Count, f = m.fine.Count, s = m.shadow.Count, d = m.solid.Count, c = m.containers.Count, t = m.things.Count, n = m.spots.Count, u = m.stands.Count; m.Make(p.d, p.s, p.l, there, p.seed); FurnitureWork.PushIn(m, e.room, v, f, s, d, c, t, n, u);
+                    }
+                    Say("chairs", OutsideTests.Differs(at, fallen, lie.ToArray(), 0.002));
+                    int main = m.main.Count, fine = m.fine.Count, first = m.stands.Count; if (m.Sack != null) Litter.Strew(m, e, list, 0);
+                    var mine = new List<float>(); for (int q = first; q < m.stands.Count; q++) { var t = m.stands[q]; mine.AddRange(new[] { Hashes.Of(t.Id) % 65536, t.Number, t.At.origin.X, t.At.origin.Y, t.At.origin.Z }); }
+                    things += mine.Count / 5; if (mine.Count > 0) with++;
+                    Say("things", OutsideTests.Differs(at, lying, mine.ToArray(), 0.003)); Say("trash", OutsideTests.Differs(at, new[] { who[1], who[2] }, new float[] { m.main.Count - main, m.fine.Count - fine }, 0.1));
+                }
+            }
+            int bad = wrong.Sum(w => w.Value.Count); Debug.Log($"AUTOTEST furniture litter: {rooms} rooms, {things} things on the floor of {with}, {chairs} chairs lie, {bad} differ\n" + string.Join("\n", wrong.Select(w => $"== {w.Key}: {w.Value.Count}\n   " + string.Join("\n   ", w.Value.Take(8)))));
+            Assert.Greater(things, 400); Assert.AreEqual(0, bad);
+        }
+
         static double Sum(IReadOnlyList<V3> v, int n) { double s = 0; for (int i = 0; i < n; i++) s += (v[i].x * 1.1 + v[i].y * 1.7 + v[i].z * 2.3) * (i % 13 + 1); return s; }
         static double[] Of(FurnitureKit.Buf b)
         {

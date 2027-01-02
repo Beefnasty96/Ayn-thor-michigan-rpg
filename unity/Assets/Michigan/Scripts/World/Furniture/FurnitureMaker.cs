@@ -45,9 +45,9 @@ namespace Michigan
         public const double T = 0.02;                          // thickness of boards
 
         /// Something that can be searched: what it is called, how many pounds it holds, where it is (Box in the piece's space).
-        public sealed class Holder { public int Id, Pounds, Piece; public string Name, Part; public Design Design; public Cube Box; public Xf At; public readonly List<(string Kind, int Many)> Goods = new List<(string, int)>(); }
+        public sealed class Holder { public int Id, Pounds, Piece; public string Name, Part; public Design Design; public Cube Box; public Xf At; public readonly List<(string Kind, int Many)> Goods = new List<(string, int)>(); public List<string> Sold; }
         /// A piece that was made, and where it is in the buffers: corners and triangles of main, fine and shadow, and of solid, before and after.
-        public sealed class Piece { public Design Design; public V3 Size; public FurnitureLook Look; public int Seed; public Xf At; public int[] From, To; }
+        public sealed class Piece { public Design Design; public V3 Size; public FurnitureLook Look; public long Seed; public Xf At; public int[] From, To; }
         /// Where things can stand or lie, to be seen: a row of `Kind` ("" for anything), Low to High in its own space, which At places.
         public struct Spot { public string Kind; public Xf At; public V3 Low, High; public int Piece; }
 
@@ -58,6 +58,8 @@ namespace Michigan
         public bool Empty;
         /// Who was here before the player; null: nobody.
         public Ransack Sack;
+        /// Moves the texture of what is drawn next (Litter).
+        internal V2 Shift { set => shift = value; } internal Xf Here { get => at; set => at = value; }
         /// The loose things that are still here, where Empty leaves them out of the picture.
         public readonly List<Loose> stands = new List<Loose>();
         readonly List<Cube> holes = new List<Cube>();
@@ -72,7 +74,7 @@ namespace Michigan
         protected override bool Away => Empty && !_whole && !_keep && containers.Count == _held;
 
         /// Builds one piece with its back at `where`'s origin. size: as FurnitureCatalog chose it.
-        public void Make(Design design, V3 size, FurnitureLook look, Xf where, int seed)
+        public void Make(Design design, V3 size, FurnitureLook look, Xf where, long seed)
         {
             _d = design; _l = look; _w = size.x; _h = size.y; _dp = size.z;
             at = where; rng.Seed = seed;
@@ -157,7 +159,7 @@ namespace Michigan
         protected void Holds(string kind, int n, int parts = 0)
         {
             if (containers.Count == 0 || containers[containers.Count - 1].Piece != made.Count - 1) return;
-            int some = Sack == null ? n : 0; if (Sack != null) for (int q = 0; q < n; q++) if (Sack.Left(kind, parts == 0 ? q : 1000 + q * parts / n)) some++;
+            int some = Sack == null ? n : 0; if (Sack != null) (containers[containers.Count - 1].Sold ??= new List<string>()).Add(kind); if (Sack != null) for (int q = 0; q < n; q++) if (Sack.Left(kind, parts == 0 ? q : 1000 + q * parts / n)) some++;
             if (some > 0) containers[containers.Count - 1].Goods.Add((kind, some));
         }
 
@@ -168,6 +170,7 @@ namespace Michigan
             for (int q = containers.Count - 1; q >= 0 && containers[q].Piece == made.Count - 1; q--) if (best == null || containers[q].Box.Grow(0.05).Has(containers[q].At.AffineInverse() * corner)) best = containers[q];
             if (best == null) return;
             if (Sack == null) { best.Goods.Add((kind, n)); return; }
+            if (!(best.Sold ??= new List<string>()).Contains(kind)) best.Sold.Add(kind);          // some of it may lie on the floor
             var home = made[made.Count - 1].At; double y = (home.AffineInverse() * corner).Y;
             foreach (var (a, b) in Sack.Spans(kind, new object[] { (int)Math.Floor(y * 20 + 0.5), at.basis.Z.Dot(home.basis.Z) > 0 }, x0, x1))
                 best.Goods.Add((kind, Math.Max(1, (int)Math.Floor(n * (b - a) / Math.Max(x1 - x0, 0.01) + 0.5))));

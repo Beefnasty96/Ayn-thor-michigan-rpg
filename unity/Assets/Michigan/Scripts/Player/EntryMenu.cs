@@ -30,6 +30,9 @@ namespace Michigan
         public bool IsOpen => Current != null;
         public bool IsBusy => busyDone != null;
         public IReadOnlyList<string> Choices => choices;
+        /// Furniture and things, for which the same button is: whatever is nearer gets it.
+        public Searcher Rival;
+        public bool Wins(float other) => IsOpen || IsBusy || Gate != null || Target != null && (Target.Weak ? other == float.MaxValue : Target.Far < other);
         public string Note => note.text; public string Said => message.text; public string Prompt => prompt.text;
 
         public static EntryMenu Add(FirstPersonPlayer p, WorldStreamer w, Zombies z) { var o = new GameObject("Entry menu").AddComponent<EntryMenu>(); o.player = p; o.world = w; o.openings = w.Insides.Openings; o.gates = w.Gates; o.zombies = z; return o; }
@@ -59,6 +62,7 @@ namespace Michigan
                 return;
             }
             if (IsOpen) { Keys(); return; }
+            if (Rival && (Rival.Screen.IsOpen || Rival.Placer.IsOpen)) { prompt.text = ""; Target = null; Gate = null; timer = 0; return; }
             timer -= dt;
             if (timer <= 0)
             {
@@ -69,6 +73,7 @@ namespace Michigan
                     if (Target == null || Target.Weak) Gate = gates?.Find(eye, dir, GateFar);
                     if (Gate != null) Target = null;
                 }
+                if (Rival && Rival.Target != null && !Wins(Rival.Target.At)) { Target = null; Gate = null; }
                 string p = Target != null ? Name(Target) : Gate != null ? gates.IsOpen(Gate) ? "Close the gate" : "Open the gate" : "";
                 if (p != "") p = (Pad ? "X   " : "E   ") + p;
                 if (p != prompt.text) prompt.text = p;
@@ -98,7 +103,8 @@ namespace Michigan
                 if (openings.IsOpen(t.Home, t.Door)) { l.Add(("close_door", "Close door")); return l; }
                 l.Add(("open_door", "Open door"));
                 if (t.Inside) { l.Add(locked ? ("unlock", "Unlock door") : ("lock", "Lock door")); if (locked) about = "Locked. It opens from this side."; }
-                else if (locked && openings.IsTried(t.Home, t.Door)) about = "You need a key, or another way in.";       // (keys come with the things one carries)
+                else if (locked && Rival && Rival.Stash.Carry.DoorKey(Stash.NameOf(t.Home))) l.Insert(0, ("unlock", "Unlock door"));
+                else if (locked && openings.IsTried(t.Home, t.Door)) about = "You need a key, or another way in.";       // (keys are on the dead)
                 return l;
             }
             var now = openings.State(t.Window);

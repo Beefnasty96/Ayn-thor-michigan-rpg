@@ -27,7 +27,7 @@ namespace Michigan
             office = (double)much["office"]; wants = o;
         }
 
-        static double Roll(params object[] what) => (Hashes.OfAll(what) & 0xFFFFF) / 1048576.0;
+        public static double Roll(params object[] what) => (Hashes.OfAll(what) & 0xFFFFF) / 1048576.0;
 
         /// use: what a shop's or office's room is for, "" in a home. id: of the home it belongs to, or of the store in a mall.
         public static Fate FateOf(long id, string use) => Of(id, use == "" ? "home" : use.Length >= 3 && shops.Contains(use.Substring(0, 3)) ? "shop" : "other");

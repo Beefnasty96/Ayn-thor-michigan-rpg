@@ -477,6 +477,9 @@ namespace Michigan
             }
             return o;
         }
+        /// Is there room for a chair to lie, without closing a way? own: where it stood.
+        internal bool CanLie(R2 r, R2 own) => s.Holds(r) && !_blocked.Exists(o => o.Intersects(r)) && !_solids.Exists(o => o.Intersects(r) && !(Math.Abs(o.position.X - own.position.X) < 1e-4 && Math.Abs(o.position.Y - own.position.Y) < 1e-4 && Math.Abs(o.size.X - own.size.X) < 1e-4 && Math.Abs(o.size.Y - own.size.Y) < 1e-4)) && WayPast(r);
+        internal static R2 TurnedBox(R2 r, double turn) => Turned(r, turn);
         /// The room a piece takes when it stands at an angle.
         protected static R2 Turned(R2 r, double turn)
         {
