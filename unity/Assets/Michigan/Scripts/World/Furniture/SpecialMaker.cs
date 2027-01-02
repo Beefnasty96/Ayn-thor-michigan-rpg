@@ -7,7 +7,7 @@ using St = Michigan.FurnitureStyles;
 
 namespace Michigan
 {
-    public partial class SpecialMaker : OfficeMaker
+    public partial class SpecialMaker : DealerMaker
     {
         protected override bool Draw(string k)
         {
@@ -37,9 +37,6 @@ namespace Michigan
         public static readonly Col HO_STONE = new Col(0.62, 0.58, 0.51, K.GRANITE / 255.0);
         public static readonly Col SHEET = new Col(0.92, 0.93, 0.93, K.CLOTH / 255.0);
         public static readonly Col[] BLANKETS = new[] { new Col(0.62, 0.76, 0.84), new Col(0.70, 0.82, 0.74), new Col(0.90, 0.88, 0.80), new Col(0.52, 0.64, 0.80), new Col(0.84, 0.80, 0.88) };
-        public static readonly Col STEEL = new Col(0.68, 0.69, 0.70, K.BRUSHED / 255.0);
-        public static readonly Col DARK_STEEL = new Col(0.30, 0.31, 0.32, K.BRUSHED / 255.0);
-        public static readonly Col WHITE = new Col(0.90, 0.90, 0.88, K.ENAMEL / 255.0);
         static readonly Dictionary<char, double[][]> GLYPHS = new Dictionary<char, double[][]> { ['A'] = new[] { new double[] { 0, 0, 0, 0.8, 0.22, 1, 0.78, 1, 1, 0.8, 1, 0 }, new double[] { 0, 0.42, 1, 0.42 } }, ['B'] = new[] { new double[] { 0, 0, 0.78, 0, 1, 0.16, 1, 0.36, 0.8, 0.52, 0, 0.52 }, new double[] { 0.8, 0.52, 0.96, 0.66, 0.96, 0.86, 0.76, 1, 0, 1, 0, 0 } }, ['C'] = new[] { new double[] { 1, 0.24, 0.76, 0, 0.24, 0, 0, 0.22, 0, 0.78, 0.24, 1, 0.76, 1, 1, 0.76 } }, ['D'] = new[] { new double[] { 0, 0, 0.7, 0, 1, 0.26, 1, 0.74, 0.7, 1, 0, 1, 0, 0 } }, ['E'] = new[] { new double[] { 1, 0, 0, 0, 0, 1, 1, 1 }, new double[] { 0, 0.5, 0.8, 0.5 } }, ['F'] = new[] { new double[] { 0, 0, 0, 1, 1, 1 }, new double[] { 0, 0.5, 0.8, 0.5 } }, ['G'] = new[] { new double[] { 1, 0.76, 0.76, 1, 0.24, 1, 0, 0.78, 0, 0.22, 0.24, 0, 0.76, 0, 1, 0.22, 1, 0.48, 0.58, 0.48 } }, ['H'] = new[] { new double[] { 0, 0, 0, 1 }, new double[] { 1, 0, 1, 1 }, new double[] { 0, 0.5, 1, 0.5 } }, ['I'] = new[] { new double[] { 0.5, 0, 0.5, 1 }, new double[] { 0.15, 0, 0.85, 0 }, new double[] { 0.15, 1, 0.85, 1 } }, ['J'] = new[] { new double[] { 0, 0.24, 0.24, 0, 0.7, 0, 0.94, 0.24, 0.94, 1 } }, ['K'] = new[] { new double[] { 0, 0, 0, 1 }, new double[] { 1, 1, 0.1, 0.46 }, new double[] { 0.34, 0.6, 1, 0 } }, ['L'] = new[] { new double[] { 0, 1, 0, 0, 1, 0 } }, ['M'] = new[] { new double[] { 0, 0, 0, 1, 0.5, 0.4, 1, 1, 1, 0 } }, ['N'] = new[] { new double[] { 0, 0, 0, 1, 1, 0, 1, 1 } }, ['O'] = new[] { new double[] { 0.24, 0, 0.76, 0, 1, 0.22, 1, 0.78, 0.76, 1, 0.24, 1, 0, 0.78, 0, 0.22, 0.24, 0 } }, ['P'] = new[] { new double[] { 0, 0, 0, 1, 0.76, 1, 1, 0.82, 1, 0.6, 0.76, 0.42, 0, 0.42 } }, ['Q'] = new[] { new double[] { 0.24, 0, 0.76, 0, 1, 0.22, 1, 0.78, 0.76, 1, 0.24, 1, 0, 0.78, 0, 0.22, 0.24, 0 }, new double[] { 0.6, 0.3, 1, -0.06 } }, ['R'] = new[] { new double[] { 0, 0, 0, 1, 0.76, 1, 1, 0.82, 1, 0.62, 0.76, 0.46, 0, 0.46 }, new double[] { 0.5, 0.46, 1, 0 } }, ['S'] = new[] { new double[] { 0, 0.2, 0.24, 0, 0.76, 0, 1, 0.18, 1, 0.38, 0.76, 0.52, 0.24, 0.52, 0, 0.66, 0, 0.84, 0.24, 1, 0.76, 1, 1, 0.82 } }, ['T'] = new[] { new double[] { 0.5, 0, 0.5, 1 }, new double[] { 0, 1, 1, 1 } }, ['U'] = new[] { new double[] { 0, 1, 0, 0.22, 0.24, 0, 0.76, 0, 1, 0.22, 1, 1 } }, ['V'] = new[] { new double[] { 0, 1, 0.5, 0, 1, 1 } }, ['W'] = new[] { new double[] { 0, 1, 0.2, 0, 0.5, 0.62, 0.8, 0, 1, 1 } }, ['X'] = new[] { new double[] { 0, 0, 1, 1 }, new double[] { 0, 1, 1, 0 } }, ['Y'] = new[] { new double[] { 0, 1, 0.5, 0.5, 1, 1 }, new double[] { 0.5, 0.5, 0.5, 0 } }, ['Z'] = new[] { new double[] { 0, 1, 1, 1, 0, 0, 1, 0 } }, ['0'] = new[] { new double[] { 0.24, 0, 0.76, 0, 1, 0.22, 1, 0.78, 0.76, 1, 0.24, 1, 0, 0.78, 0, 0.22, 0.24, 0 } }, ['1'] = new[] { new double[] { 0.2, 0.8, 0.5, 1, 0.5, 0 }, new double[] { 0.15, 0, 0.85, 0 } }, ['2'] = new[] { new double[] { 0, 0.8, 0.24, 1, 0.76, 1, 1, 0.8, 1, 0.62, 0, 0, 1, 0 } }, ['3'] = new[] { new double[] { 0, 0.82, 0.24, 1, 0.76, 1, 1, 0.8, 0.8, 0.52, 1, 0.24, 0.76, 0, 0.24, 0, 0, 0.18 } }, ['4'] = new[] { new double[] { 0.8, 0, 0.8, 1, 0, 0.32, 1, 0.32 } }, ['5'] = new[] { new double[] { 1, 1, 0, 1, 0, 0.56, 0.76, 0.56, 1, 0.38, 1, 0.2, 0.76, 0, 0, 0 } }, ['6'] = new[] { new double[] { 1, 0.84, 0.76, 1, 0.24, 1, 0, 0.78, 0, 0.22, 0.24, 0, 0.76, 0, 1, 0.2, 1, 0.38, 0.76, 0.54, 0, 0.54 } }, ['7'] = new[] { new double[] { 0, 1, 1, 1, 0.36, 0 } }, ['8'] = new[] { new double[] { 0.24, 0.52, 0, 0.7, 0, 0.84, 0.24, 1, 0.76, 1, 1, 0.84, 1, 0.7, 0.76, 0.52, 0.24, 0.52, 0, 0.34, 0, 0.18, 0.24, 0, 0.76, 0, 1, 0.18, 1, 0.34, 0.76, 0.52 } }, ['9'] = new[] { new double[] { 0, 0.16, 0.24, 0, 0.76, 0, 1, 0.22, 1, 0.78, 0.76, 1, 0.24, 1, 0, 0.8, 0, 0.62, 0.24, 0.46, 1, 0.46 } }, ['-'] = new[] { new double[] { 0.15, 0.45, 0.85, 0.45 } }, ['/'] = new[] { new double[] { 0, 0, 1, 1 } }, ['.'] = new[] { new double[] { 0.4, 0.04, 0.6, 0.04 } }, ['\''] = new[] { new double[] { 0.5, 0.75, 0.5, 1 } }, ['&'] = new[] { new double[] { 1, 0, 0.2, 0.74, 0.34, 1, 0.62, 1, 0.74, 0.8, 0, 0.3, 0.2, 0, 0.6, 0, 1, 0.44 } } };
         /// One of the kits, where it stands or hangs.
         protected virtual void MkKit()
@@ -491,28 +488,6 @@ namespace Michigan
                 Inside(new Xf(new Basis(V3.Up, q * 1.1), new V3(x, _h - 0.04, z)), () => Soft(-0.17, 0.17, 0, rng.RandfRange(0.06, 0.16), -0.12, 0.12, 0.05, q % 2 != 0 ? SHEET : Tone(St.Pick(rng, BLANKETS), K.CLOTH)));
             }
             if (Empty) Done();
-        }
-        /// Wheels under the corners, i meters in.
-        protected virtual void Casters(double i = 0.05, double r = 0.045, double x1 = double.NaN, double z1 = double.NaN)
-        {
-            x1 = double.IsNaN(x1) ? _w : x1;
-            z1 = double.IsNaN(z1) ? _dp : z1;
-            foreach (double x in new double[] { i, x1 - i })
-            {
-                foreach (double z in new double[] { i, z1 - i })
-                {
-                    Rod(new V3(x - 0.015, r, z), new V3(x + 0.015, r, z), r, BLACK, 8);
-                    Box(x - 0.022, x + 0.022, r, r * 2.1, z - 0.012, z + 0.012, STEEL, SIDES);
-                }
-            }
-        }
-        protected static Col Tone(Col c, int skin)
-        {
-            return new Col(c, skin / 255.0);
-        }
-        protected virtual void Ball(V3 p, double r, Col c)
-        {
-            Turned(p.x, p.z, new[] { new V2(0.0, p.y - r), new V2(r * 0.7, p.y - r * 0.7), new V2(r, p.y), new V2(r * 0.7, p.y + r * 0.7), new V2(0.0, p.y + r) }, 9, c);
         }
     }
 }

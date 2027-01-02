@@ -48,7 +48,7 @@ namespace Michigan
     {
         public string style, finish, title, door, pull, feet, legs, arm, head, chair, site, name;
         public Col body, front, top, metal, cloth, bedding, sheet, steel, panel, frame;
-        public bool hasCloth, hasSteel, hasPanel, hasFrame, up, bare; public double ov, crown, round; public double? knee; public Col? hue, hue2, wood; public int theme, shop; public string[] shells;
+        public bool hasCloth, hasSteel, hasPanel, hasFrame, up, bare; public double ov, crown, round; public double? knee; public Col? hue, hue2, wood; public int theme, shop; public int? brand, n, page, ends, doors, no, row; public bool? open, empty; public double? up_; public int[] goods; public string say, car; public Col? hoist, top_c; public string[] shells;
         public FurnitureLook Duplicate() => (FurnitureLook)MemberwiseClone();
     }
 

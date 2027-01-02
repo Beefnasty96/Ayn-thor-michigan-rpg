@@ -150,8 +150,8 @@ namespace Michigan.Tests
             Assert.Greater(things, 400); Assert.AreEqual(0, bad);
         }
 
-        static double Sum(IReadOnlyList<V3> v, int n) { double s = 0; for (int i = 0; i < n; i++) s += (v[i].x * 1.1 + v[i].y * 1.7 + v[i].z * 2.3) * (i % 13 + 1); return s; }
-        static double[] Of(FurnitureKit.Buf b)
+        internal static double Sum(IReadOnlyList<V3> v, int n) { double s = 0; for (int i = 0; i < n; i++) s += (v[i].x * 1.1 + v[i].y * 1.7 + v[i].z * 2.3) * (i % 13 + 1); return s; }
+        internal static double[] Of(FurnitureKit.Buf b)
         {
             double c = 0, u = 0, t = 0;
             for (int i = 0; i < b.Count; i++) { c += (b.C[i].r + 2 * b.C[i].g + 3 * b.C[i].b + 5 * b.C[i].a) * (i % 13 + 1); u += (b.Uv[i].x + 3 * b.Uv[i].y) * (i % 13 + 1); }
@@ -204,7 +204,7 @@ namespace Michigan.Tests
             void Say(string what, string who) { if (!bad.TryGetValue(what, out var l)) bad[what] = l = new List<string>(); if (!l.Contains(who)) l.Add(who); }
             foreach (var d in FurnitureCatalog.All)
             {
-                if (!used.Contains((int)(Hashes.Of(d.Id) % 65536))) continue; try { Piece(d, 0, true, out _); } catch (ArgumentException) { continue; }       // (of a special building, with the same number)
+                if (!used.Contains((int)(Hashes.Of(d.Id) % 65536)) || ChainTests.Has(d)) continue; try { Piece(d, 0, true, out _); } catch (ArgumentException) { continue; }       // (of a special building, with the same number)
                 for (int q = 0; q < 3; q++)
                 {
                     var full = Piece(d, q, false, out _); var m = Piece(d, q, true, out V3 size); many++; places += m.spots.Count;

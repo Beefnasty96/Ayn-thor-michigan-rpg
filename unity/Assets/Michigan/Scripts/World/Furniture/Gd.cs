@@ -135,6 +135,8 @@ namespace Michigan
     {
         public V3 X, Y, Z;               // its columns
         public Basis(V3 x, V3 y, V3 z) { X = x; Y = y; Z = z; }
+        /// Turned about y, then x, then z.
+        public static Basis FromEuler(V3 a) => new Basis(V3.Up, a.Y) * new Basis(V3.Right, a.X) * new Basis(V3.Back, a.Z);
         public static readonly Basis Identity = new Basis(V3.Right, V3.Up, V3.Back);
         public Basis(V3 axis, double angle)
         {

@@ -74,7 +74,7 @@ namespace Michigan
         protected override bool Away => Empty && !_whole && !_keep && containers.Count == _held;
 
         /// Builds one piece with its back at `where`'s origin. size: as FurnitureCatalog chose it.
-        public void Make(Design design, V3 size, FurnitureLook look, Xf where, long seed)
+        public virtual void Make(Design design, V3 size, FurnitureLook look, Xf where, long seed)
         {
             _d = design; _l = look; _w = size.x; _h = size.y; _dp = size.z;
             at = where; rng.Seed = seed;
@@ -123,6 +123,13 @@ namespace Michigan
 
         protected void Container(string part, double share, Cube box) =>
             containers.Add(new Holder { Id = containers.Count + 1, Name = FurnitureCatalog.Title(_d, _l, part), Design = _d, Pounds = FurnitureCatalog.Pounds(_d, new V3(_w, _h, _dp), share), Box = box, At = at, Part = part, Piece = made.Count - 1 });
+
+        /// What a thing is given, or else another: unlike ??, that one is always worked out, so that as many random numbers are drawn.
+        protected static T Or<T>(T? given, T other) where T : struct => given ?? other;
+        protected static string Or(string given, string other) => given ?? other;
+        /// What is special about a thing (see Thing): of which size, how worn, of what quality.
+        protected static string Worn(int size, int cond, int quality) => $"class={size};cond={cond};q={quality}";
+        protected static int[] Joined(int[] a, params int[] b) { var o = new int[a.Length + b.Length]; a.CopyTo(o, 0); b.CopyTo(o, a.Length); return o; }
 
         public override void Thing(string id, string more = null)
         {

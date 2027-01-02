@@ -79,15 +79,21 @@ namespace Michigan
             if (_now.Id != null) things.Add(_now);
         }
 
+        protected void AddCorners(int[] idx) { _b.Room(0, idx.Length); for (int q = 0; q < idx.Length; q += 3) _b.Tri(idx[q], idx[q + 1], idx[q + 2]); }
+
         /// Draw into the detail mesh (true) or the main one.
         public void Detail(bool on) { _b = on ? fine : main; }
 
         // ------------------------------------------------------------------ surfaces
 
+        /// Some chains have the furniture of another one in colors of their own.
+        protected virtual Col Dyed(Col col) => col;
+        protected bool dyes;
+
         protected void Vert(V3 p, V3 nrm, in Col col, V2 uv)
         {
             int i = _b.Count++;
-            _b.V[i] = at * p; _b.N[i] = at.basis * nrm; _b.C[i] = col; _b.Uv[i] = uv + shift;
+            _b.V[i] = at * p; _b.N[i] = at.basis * nrm; _b.C[i] = dyes ? Dyed(col) : col; _b.Uv[i] = uv + shift;
         }
 
         /// A flat four-sided face p0-p1-p2-p3 (in order round) that faces `nrm`.
@@ -232,7 +238,7 @@ namespace Michigan
 
         /// Something turned: `profile` is a list of (radius, height) from the bottom up. sx, sz stretch it; square > 2 makes it a rounded
         /// square (a superellipse of that power).
-        public void Turned(double x, double z, IReadOnlyList<V2> profile, int sides, in Col col, double sx = 1.0, double sz = 1.0, double square = 2.0)
+        public virtual void Turned(double x, double z, IReadOnlyList<V2> profile, int sides, in Col col, double sx = 1.0, double sz = 1.0, double square = 2.0)
         {
             V2[] dirs = _dirs, outs = _outs;
             for (int k = 0; k <= sides; k++)
@@ -271,7 +277,7 @@ namespace Michigan
         }
 
         /// A round bar from a to b.
-        public void Rod(V3 a, V3 b, double r, in Col col, int sides = 6)
+        public virtual void Rod(V3 a, V3 b, double r, in Col col, int sides = 6)
         {
             V3 d = b - a; double length = d.Length();
             if (length < 1e-4) return;

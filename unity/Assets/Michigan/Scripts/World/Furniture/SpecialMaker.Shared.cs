@@ -28,10 +28,6 @@ namespace Michigan
             }
         }
 
-        static readonly Col[] TOYS = { new Col(0.85, 0.16, 0.14), new Col(0.16, 0.42, 0.80), new Col(0.95, 0.74, 0.14), new Col(0.22, 0.62, 0.30), new Col(0.60, 0.28, 0.66), new Col(0.94, 0.48, 0.14) };
-        static readonly Col RED = new Col(0.72, 0.08, 0.08, K.ENAMEL / 255.0), YELLOW = new Col(0.95, 0.70, 0.12, K.ENAMEL / 255.0), GLASS = new Col(0.62, 0.74, 0.77, K.ENAMEL / 255.0);
-        static readonly Col SHINY = new Col(0.84, 0.86, 0.89, K.ENAMEL / 255.0), SOOT = new Col(0.12, 0.12, 0.13, K.ENAMEL / 255.0);
-
         void ScDumbbells()
         {
             foreach (double x in new[] { 0.05, _w - 0.10 })
@@ -127,63 +123,6 @@ namespace Michigan
             Box(0.0, _w, y, _h, _dp - 0.05, _dp - 0.03, c);
             Rod(new V3(0.0, y, _dp - 0.02), new V3(_w, y, _dp - 0.02), 0.03, c, 7);
             foreach (double x in new[] { 0.0, _w - 0.03 }) Box(x, x + 0.03, 0.16, _h, _dp - 0.05, _dp - 0.02, c);
-        }
-
-        void NameSign(double x0, double x1, double y0, double y1, double z)
-        {
-            double m = (x0 + x1) * 0.5;
-            PrintFront(x0, m, y0, y1, z, PrintOf(K.MF_NAME_A));
-            PrintFront(m, x1, y0, y1, z, PrintOf(K.MF_NAME_B));
-        }
-
-        void MfArcade()
-        {
-            var c = Tone(St.Pick(rng, TOYS), K.PLASTIC);
-            foreach (double x in new[] { 0.0, _w - 0.03 })
-            {
-                Box(x, x + 0.03, 0.0, _h, 0.0, _dp * 0.66, c);
-                Box(x, x + 0.03, 0.0, 0.92, _dp * 0.66, _dp, c);
-            }
-            Box(0.03, _w - 0.03, 0.0, 0.88, 0.0, _dp - 0.05, BLACK);
-            Box(0.03, _w - 0.03, 0.88, _h, 0.0, _dp * 0.42, BLACK);
-            Inside(new Xf(new Basis(V3.Right, -0.22), new V3(0, 0.98, _dp * 0.56)), () => PrintFront(0.07, _w - 0.07, 0.0, 0.46, 0.0, PrintOf(K.MF_POSTER_B)));
-            Soft(0.03, _w - 0.03, 0.86, 0.92, _dp * 0.55, _dp, 0.01, DARK_STEEL);
-            Box(0.03, _w - 0.03, _h - 0.22, _h, 0.0, _dp * 0.64, BLACK);
-            NameSign(0.05, _w - 0.05, _h - 0.19, _h - 0.05, _dp * 0.64 + 0.002);
-            Detail(true);
-            for (int q = 0; q < 5; q++) Ball(new V3(_w * (0.45 + 0.09 * q), 0.925, _dp * 0.80), 0.014, Tone(TOYS[q], K.PLASTIC));
-            Rod(new V3(_w * 0.25, 0.92, _dp * 0.80), new V3(_w * 0.25, 1.0, _dp * 0.80), 0.008, STEEL, 5);
-            Ball(new V3(_w * 0.25, 1.01, _dp * 0.80), 0.022, RED);
-            Detail(false);
-        }
-
-        void MfClaw()
-        {
-            Box(0, _w, 0.0, 0.74, 0, _dp, RED);
-            PrintFront(0.10, 0.10 + 0.36, 0.14, 0.50, _dp + 0.002, PrintOf(K.MF_FACE));
-            Box(_w - 0.30, _w - 0.08, 0.12, 0.34, _dp, _dp + 0.01, BLACK);
-            Soft(0.04, _w - 0.04, 0.72, 0.80, _dp - 0.03, _dp + 0.06, 0.012, YELLOW);
-            Box(0, _w, _h - 0.26, _h, 0, _dp, RED);
-            NameSign(0.04, _w - 0.04, _h - 0.22, _h - 0.06, _dp + 0.002);
-            foreach (V2 p in Corners(0.02)) Box(p.x - 0.02, p.x + 0.02, 0.74, _h - 0.26, p.y - 0.02, p.y + 0.02, YELLOW, SIDES);
-            Box(0.02, _w - 0.02, 0.74, _h - 0.26, 0.0, 0.015, new Col(0.36, 0.58, 0.82, K.PLASTIC / 255.0));
-            Detail(true);
-            for (int q = 0; q < 26; q++)
-            {
-                var p = new V3(rng.RandfRange(0.10, _w - 0.10), 0.78 + rng.RandfRange(0.0, 0.12), rng.RandfRange(0.10, _dp - 0.10));
-                double r = rng.RandfRange(0.05, 0.075);
-                Ball(p, r, Tone(St.Pick(rng, TOYS), K.PLASTIC));
-            }
-            var c = new V3(_w * 0.55, _h - 0.62, _dp * 0.5);
-            Rod(c + new V3(0, 0.36, 0), c, 0.012, STEEL, 5);
-            for (int q = 0; q < 3; q++)
-            {
-                double a = Tau * q / 3.0;
-                Bar(new[] { c, c + new V3(Math.Cos(a) * 0.08, -0.05, Math.Sin(a) * 0.08), c + new V3(Math.Cos(a) * 0.05, -0.14, Math.Sin(a) * 0.05) }, 0.008, STEEL, 4);
-            }
-            Rod(new V3(_w * 0.35, 0.80, _dp + 0.01), new V3(_w * 0.35, 0.90, _dp + 0.01), 0.010, BLACK, 5);
-            Ball(new V3(_w * 0.35, 0.91, _dp + 0.01), 0.022, RED);
-            Detail(false);
         }
 
         /// A row of cupboards with doors under a counter.
@@ -302,7 +241,7 @@ namespace Michigan
             Detail(false);
         }
 
-        void GpBikes()
+        protected override void GpBikes()
         {
             int n = Math.Max(3, (int)(_w / 0.48));
             foreach (double z in new[] { 0.16, 0.44 }) Rod(new V3(0, 0.05, z), new V3(_w, 0.05, z), 0.02, SHINY, 6);
@@ -319,34 +258,5 @@ namespace Michigan
             }
         }
 
-        void Bicycle(double r, Col c)
-        {
-            Thing("bicycle");
-            V3 back = new V3(0, r, r), front = new V3(0, r, r * 4.1);
-            foreach (V3 p in new[] { back, front })
-            {
-                Tire(p, r - 0.02, 0.018, SOOT);
-                Tire(p, r - 0.045, 0.007, SHINY);
-                Detail(true);
-                for (int q = 0; q < 4; q++) { double a = Math.PI * q / 4.0; V3 s = new V3(0, Math.Cos(a), Math.Sin(a)) * (r - 0.05); Rod(p + s, p - s, 0.002, SHINY, 3); }
-                Detail(false);
-            }
-            V3 crank = new V3(0, r * 0.92, r * 2.25), seat = new V3(0, r * 2.35, r * 1.75), head = new V3(0, r * 2.45, r * 3.45);
-            foreach (var (a, b) in new[] { (back, crank), (back, seat), (crank, seat), (crank, head - new V3(0, r * 0.35, -0.03)), (seat - new V3(0, r * 0.15, 0), head) }) Rod(a, b, 0.016, c, 6);
-            Rod(head + new V3(0, r * 0.25, -0.04), front, 0.016, c, 6);
-            Rod(new V3(-0.26, r * 2.85, r * 3.35), new V3(0.26, r * 2.85, r * 3.35), 0.012, SHINY, 5);
-            Rod(head, new V3(0, r * 2.85, r * 3.35), 0.013, SHINY, 5);
-            Soft(-0.06, 0.06, r * 2.48, r * 2.60, r * 1.45, r * 2.10, 0.02, SOOT);
-            Rod(seat, seat + new V3(0, r * 0.18, 0), 0.012, SHINY, 5);
-            Inside(new Xf(new Basis(V3.Back, Math.PI * 0.5), crank), () => Turned(0.0, 0.0, new[] { new V2(0.0, -0.012), new V2(r * 0.28, -0.012), new V2(r * 0.28, 0.012), new V2(0.0, 0.012) }, 12, DARK_STEEL));
-            Done();
-        }
-
-        void Tire(V3 c, double r, double thick, Col col)
-        {
-            var pts = new List<V3>();
-            for (int q = 0; q < 17; q++) { double a = Tau * q / 16.0; pts.Add(c + new V3(0, Math.Cos(a) * r, Math.Sin(a) * r)); }
-            Bar(pts, thick, col, 5);
-        }
     }
 }
