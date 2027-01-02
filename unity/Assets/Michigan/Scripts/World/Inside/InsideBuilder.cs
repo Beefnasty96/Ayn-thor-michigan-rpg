@@ -38,7 +38,8 @@ namespace Michigan
             switch (kind)
             {
                 case "store": case "restaurant": case "cafe": case "bar": case "convenience": case "salon": return "apartment";
-                case "bank": case "library": case "museum": case "lobby": case "clinic": case "commercial": case "police": case "grocery": case "gym": case "theater": case "auto_service": case "fire_station": case "mechanic": return "office";
+                case "bank": case "library": case "museum": case "lobby": case "clinic": case "commercial": case "police": case "grocery": case "gym": case "theater": case "auto_service": case "fire_station": case "mechanic": case "mcfatface": case "dealer": return "office";
+                case "weed": case "gunpawn": return "apartment";
             }
             return kind;
         }
@@ -114,7 +115,8 @@ namespace Michigan
             for (int q = 0; q < ring.Length; q++) outline[q] = fr.To(ring[q]);
             int floors = Math.Min(look.Floors, Math.Min(Math.Max((int)(MostFloor / Math.Max(size, 1)), 12), 80)); double down = plan.Cellar;
             var planner = Planner = new FloorPlanner(outline, look, dice);
-            foreach (var d in doors) planner.AddDoor(fr.To(d.C), Shapes.Unit(fr.Way(d.In)), d.Back, d.Bay ? d.Wide : 0).Tall = d.High;
+            foreach (var d in doors) planner.AddDoor(fr.To(d.C), Shapes.Unit(fr.Way(d.In)), d.Back, d.Bay ? d.Wide : 0, 0, 0, d.Use).Tall = d.High;
+            planner.NoStairs.AddRange(Stores.NoStairs(b, plan, fr));
             if (plan.Terraces != null)
                 foreach (var l in plan.Terraces)
                 {
@@ -128,7 +130,7 @@ namespace Michigan
             // ---- which rooms go where, and the stairs
             string upper = Above(kind);
             if (plan.Home != null && upper == "apartment") ApartmentRooms.Measure(planner, plan.Home);
-            var bounds = new List<double>(); for (int n = 1; n < units.Count; n++) bounds.Add(units[n].X0);
+            var bounds = new List<double>(); for (int n = 1; n < units.Count; n++) bounds.Add(!Stores.PartOfShops(units[n].Kind) || units[n].X0 > region.At.x + 0.1 ? units[n].X0 : units[n].X1);
             string style = units.Count == 0 ? Style(kind, region.Size, size) : "hall", upperStyle = Style(upper, region.Size, size); CorridorPlan layout = null; Stairs stair = null;
             if (style == "corridor" || floors > 1 && upperStyle == "corridor")
             {
@@ -136,6 +138,7 @@ namespace Michigan
                 if (layout == null && floors == 1 && down > 0) { down = 0; layout = planner.CorridorLayout(kind, front, first.C, 0, bounds); }
                 stair = layout?.Stair;
             }
+            if (stair != null && planner.NoStairs.Exists(n => n.Meets(stair.Room))) { stair = null; layout = null; }
             if ((floors > 1 || down > 0) && stair == null)
             {
                 stair = planner.FindStairs(floors > 1 ? storey : down, bounds, kind == "house" ? 3.5 : 7);
@@ -150,7 +153,7 @@ namespace Michigan
             Floors = floors; Stair = stair;
 
             var g = Mesh = new InsideMesh(fr); var finish = new RoomFinish(dice); var upperFinish = upper == kind ? finish : new RoomFinish(dice);
-            if (plan.Home != null) upperFinish.LiveIn(plan.Home);
+            finish.Serve(b); if (plan.Home != null) upperFinish.LiveIn(plan.Home);
             // What you walk on: the whole ground floor, and the upper floors around the stairs.
             if (down == 0) g.Level(ring, floor, true, ceiling, true, false);
             StairMesh flights = null; bool home = kind == "house" || kind == "apartment" && (plan.Home == null || plan.Home.Level > 0 && floors < 5);
@@ -158,6 +161,7 @@ namespace Michigan
             {
                 flights = new StairMesh(g, stair, planner, floors > 1 ? storey : down, home, floors > 1 ? upperFinish : finish, ceiling);
             }
+            List<RoomJob> market = null;
             if (furnish) { Blocks = new BlockFurnish(planner, fr, floor, storey, FurnitureKey) { Empty = empty }; Jobs = new List<RoomJob>(); }
             for (int k = 0; k < Math.Min(floors, 2); k++)
             {
@@ -166,11 +170,28 @@ namespace Michigan
                 {
                     foreach (var d in planner.Doors) if (!d.Back) starts.Add(d.C + d.In * 0.6f);
                     if (style == "corridor") cells = NameCorridor(layout, kind, 0, first.C, planner);
+                    else if (units.Count == 0 && Stores.PartOfShops(kind))
+                    {
+                        bool any = b.Shop.To != Vector2.zero; cells = Stores.Rooms(b.Shop, region, any ? fr.Way(b.Shop.To) : -first.In, fr.Way(any ? Stores.RightOf(b.Shop.To) : Vector2.one), b.Shop.Dining, 0);
+                    }
+                    else if (units.Count == 0 && kind == "allmart") cells = Stores.MartCells(b, fr, region);
+                    else if (units.Count == 0 && kind == "mechanic" && b.Garage?.Lay != null) cells = Stores.GarageCells(b.Garage.Lay, fr, region);
                     else if (units.Count == 0) { var h = Hall(kind); cells = style == "hall" ? planner.HallLayout(h.role, h.backs, region, front, first.C, stair) : planner.RoomsLayout(kind, region, front, stair); }
                     for (int n = 0; n < units.Count; n++)
                     {
                         var u = units[n]; double x0 = Math.Max(u.X0, region.At.x); var part = new Box((float)x0, region.At.y, (float)(Math.Min(u.X1, region.End.x) - x0), region.Size.y); var ud = planner.Doors[u.Door]; int side = FloorPlanner.SideOf(ud.In);
-                        if (halls.ContainsKey(u.Kind)) { var h = Hall(u.Kind); cells.AddRange(planner.HallLayout(h.role, h.backs, part, side, ud.C, stair, n)); }
+                        if (Stores.Sells(u.Kind) && !u.Within) cells.AddRange(Stores.Rooms(b.Shop, part, -ud.In, Vector2.one, 0, n));      // in a row of shops: all the way to the back
+                        else if (Stores.PartOfShops(u.Kind))
+                        {
+                            // As deep as it needs to be: the rest is the neighbour's, whose rooms come first.
+                            const float most = 22;
+                            if (side == 0) part.At.y = Math.Max(part.At.y, ud.C.y); else if (part.End.y > ud.C.y) part.Size.y = ud.C.y - part.At.y;
+                            if (part.Size.y > most + 4) { if (side == 2) part.At.y = part.End.y - most; part.Size.y = most; }
+                            cells.AddRange(Stores.Rooms(b.Shop, part, -ud.In, Vector2.one, 0, n));
+                        }
+                        else if (u.Kind == "mechanic" && u.Lay != null) cells.AddRange(Stores.GarageCells(u.Lay, fr, part, n));
+                        else if (u.Kind == "allmart") cells.AddRange(Stores.MartCells(b, fr, region, n));
+                        else if (halls.ContainsKey(u.Kind)) { var h = Hall(u.Kind); cells.AddRange(planner.HallLayout(h.role, h.backs, part, side, ud.C, stair, n)); }
                         else if (corridors.Contains(u.Kind) || roomy.Contains(u.Kind)) cells.AddRange(planner.RoomsLayout(u.Kind, part, side, stair, n));
                         else cells.AddRange(planner.RoomsLayout(u.Kind, part, side, stair, n));
                     }
@@ -186,7 +207,11 @@ namespace Michigan
                 foreach (var m in solved.Rooms) if (m.Shut && Math.Min(m.Box.Size.x, m.Box.Size.y) > 0.6) Closed++;
                 var s = new Solved { K = k, Storey = solved }; foreach (var w in solved.Walls) if (planner.IsStub(w, k)) s.Stubs.Add(w);
                 Storeys.Add(s);
-                for (int f = k; f < (k == 0 ? 1 : floors); f++) { Level(s, k == 0 ? finish : upperFinish, use, f, down > 0); if (furnish) Furnish(s, use, f); }
+                for (int f = k; f < (k == 0 ? 1 : floors); f++) { Level(s, k == 0 ? finish : upperFinish, use, f, down > 0); if (furnish) Furnish(s, b, use, f); }
+                if (k == 0 && furnish && b.Mart != null && solved.Rooms.Exists(m => !m.Shut && AllMart.IsFloor(m.Role)))
+                {
+                    market = AllMartFloor.Fill(b, planner, solved, fr, region, floor, storey, out Over, out Market);
+                }
                 if (k == 0) { FindWindows(solved); if (down > 0) Cellar.Enclose(g, stair, floor, storey, floors > 1, FinishAt(s, stair.Flight.Middle).Wall, finish.Trim); }
             }
             if (flights != null)
@@ -200,14 +225,17 @@ namespace Michigan
             Blocks.Draw(g); Librarian.Spread(Blocks.Racks, Jobs, Blocks.Number);
             HomeFurnish.Assign(Jobs.FindAll(e => e.of == null), HomeFurnish.KINDS.Has(kind) ? kind : upper, FurnitureKey);
             OfficeFurnish.AssignOffices(Jobs.FindAll(e => e.of != null), FurnitureKey);
+            if (market != null) Jobs.AddRange(market);
         }
 
+        /// What hangs over the sales floor of an All-Mart, a Weijer or a Speedball, and how that was filled. null elsewhere.
+        public FurnitureKit Over; public AllMartFloor Market;
         /// What stands in the rooms: of shops, workshops and so on (blocks), and the rooms that are furnished piece by piece (see Furnishing).
         public BlockFurnish Blocks; public List<RoomJob> Jobs;
         uint FurnitureKey => Hashes.OfList(plan.Main.C, "homes");
 
         /// The rooms of one storey. All storeys above the first have the same ones.
-        void Furnish(Solved s, string use, int k)
+        void Furnish(Solved s, Building b, string use, int k)
         {
             double z = floor + k * storey, top = z + storey - (k < Floors - 1 ? FloorPlanner.Slab : 0.01);
             Blocks.Start(z, top - z); s.Surveys ??= new Dictionary<int, RoomSurvey>();
@@ -215,13 +243,17 @@ namespace Michigan
             {
                 if (m.Shut) continue;
                 string at = plan.Units.Count == 0 || k > 0 ? use : plan.Units[m.Unit].Kind; bool home = HomeFurnish.KINDS.Has(at), shared = m.Role.StartsWith("ax_", StringComparison.Ordinal);
-                if (!shared && !(home ? HomeFurnish.ROLES : OfficeFurnish.OFFICE_ROLES).Has(m.Role)) { Blocks.Furnish(m); continue; }
+                if (AllMart.IsFloor(m.Role)) continue;           // see MartFloor
+                bool shop = Stores.IsRoom(m.Role), garage = m.Role.StartsWith("vv_", StringComparison.Ordinal);
+                if (!shared && !shop && !garage && !AllMart.IsSmall(m.Role) && !(home ? HomeFurnish.ROLES : OfficeFurnish.OFFICE_ROLES).Has(m.Role)) { Blocks.Furnish(m); continue; }
                 if (k <= 1) s.Surveys[m.Id] = Blocks.Survey(m, ring, Look, k);
                 if (s.Surveys[m.Id] == null) continue;
                 var e = new RoomJob { room = s.Surveys[m.Id], k = k, z = z };
                 if (plan.Home != null && at == "apartment") { e.apt = plan.Home.Level; e.look = (uint)plan.Home.Seed; }
                 if (shared) { e.use = m.Role; e.name = Apartments.NameOf(plan.Home); }
                 if (!home || shared) e.of = at;
+                if (garage) e.vv = Stores.Brief(b.Garage, plan.Units.Count == 0 ? b.Garage.Lay : plan.Units[m.Unit].Lay, Frame);
+                if (shop) e.mcf = Stores.Brief(b.Shop, Frame, m, s.Storey);
                 Jobs.Add(e);
             }
         }
@@ -359,11 +391,21 @@ namespace Michigan
             }
         }
 
-        /// Concrete for cars to drive up to a door on. (The steps before the other doors came with the tile.)
+        /// Half as wide as they are, 0.6 to 5 m long, with a smooth ramp for walking. (McFatExterior has the same numbers.)
+        void PlainSteps(Door d, double up)
+        {
+            Vector2 e = d.E * 0.8f, c = d.C, away = -d.In; double length = Shapes.Clamp(up / 0.45, 0.6, 5); int n = Math.Max(1, (int)Math.Ceiling(up / 0.18)); var run = away * (float)(length / n);
+            for (int k = 0; k < n; k++) { var p = c + away * (float)(length * k / n); Mesh.Block(new[] { p - e, p + run - e, p + run + e, p + e }, d.Ground - 0.3, floor - up * k / n, stepStone); }
+            var far = c + away * (float)length; double low = d.Ground - 0.05;
+            Mesh.SolidQuad(InsideMesh.Up(c - e, floor), InsideMesh.Up(far - e, low), InsideMesh.Up(far + e, low), InsideMesh.Up(c + e, floor));
+        }
+
+        /// Concrete for cars to drive up to a door on, and plain steps before the doors of stores. (Those before most other doors came with the tile.)
         void Steps(Door d)
         {
             double up = floor - d.Ground;
-            if (!d.Bay || up <= 0.06) return;
+            if (up <= 0.06) return;
+            if (!d.Bay) { if (d.Plain) PlainSteps(d, up); return; }
             Vector2 e = d.E * (float)(d.Wide * 0.5 + 0.2), c = d.C, far = c - d.In * (float)Shapes.Clamp(up / 0.17, 0.7, 8); double low = d.Ground - 0.06;
             Vector3 p0 = InsideMesh.Up(c - e, floor), p1 = InsideMesh.Up(far - e, low), p2 = InsideMesh.Up(far + e, low), p3 = InsideMesh.Up(c + e, floor), n = Vector3.Cross(p1 - p0, p3 - p0).normalized; double length = Vector3.Distance(p0, p1);
             Mesh.Quad(p0, p1, p2, p3, n.y > 0 ? n : -n, stepStone, true, 0, length, 0, e.magnitude * 2);

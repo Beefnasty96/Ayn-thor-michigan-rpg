@@ -71,6 +71,15 @@ namespace Michigan
         public const int MOST_BAYS = 8;
         public const double STEEP = 1.5;
     }
+    public static class AllMart
+    {
+        public static readonly string[] NAMES = { "All-Mart", "Weijer", "Speedball" };
+        public const string KIND = "allmart";
+        public const int GRAY = 0, BLUE = 1, TAN = 2, RED_BRICK = 3, STONE = 4, WHITE = 5, SB_WHITE = 6, SB_BRICK = 7, SB_DARK = 8;
+        public const double HEIGHT = 7.8, CEILING = 5.6, ENTRANCE = 13.0;
+        public static bool IsFloor(string role) => role == "am_sales" || role == "am_stock";
+        public static bool IsSmall(string role) => role == "am_back" || role == "am_cooler" || role == "am_crew" || role == "am_office" || role == "am_restroom";
+    }
     public static partial class Speedball
     {
         public const int BRAND = 2;
@@ -81,6 +90,7 @@ namespace Michigan
     }
     public static partial class McFatface
     {
+        public const string KIND = "mcfatface"; public static string NameOf(int brand) => brand == CLOWN ? "Clown Bitch" : brand == TACO ? "Taco Shell" : brand == QUEEN ? "Burger Queen" : "McFatface";
         public const int CLOWN = 3, TACO = 4, QUEEN = 5, MANSARD = 0, MODERN = 1, RETRO = 2, BRICK = 3; public const double HEIGHT = 4.7, CEILING = 3.4, TALL = 8.5, LANE_W = 3.4, LANE_OUT = 2.75, LANE_BACK = 5.2;
     }
 }

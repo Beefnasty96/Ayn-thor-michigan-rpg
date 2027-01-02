@@ -59,11 +59,20 @@ namespace Michigan
         public Col panel, cloth, frame; public Dictionary<string, string> same;
     }
 
+    /// What the furnishing of a chain's rooms has to know about the store.
+    public sealed class ShopBrief
+    {
+        /// (front: the side of the room that looks at the street. restrooms, cars, keep: in the building's frame.)
+        public int brand, style, front, raised = -1; public long seed; public V2 lane; public bool share, @sealed; public readonly List<R2> restrooms = new List<R2>(), cars = new List<R2>(); public R2? keep; public GarageBrief service;
+    }
+
     /// A room to be furnished, and what is known about it.
     public sealed class RoomJob
     {
         public RoomSurvey room; public int k; public double z; public V2 c; public uint seed, home, look;
-        public string use, of, name, bedroom, spare, under; public int? apt; public bool laundry, utility;
+        public string use, of, name, bedroom, spare, under; public int? apt; public bool laundry, utility; public ShopBrief mcf; public GarageBrief vv;
+        /// A square of a store's sales floor: what stands there, and places on its floor for what people dropped (AllMartFloor).
+        public List<Placed> pieces; public List<V2> bare;
         /// In a library: so many books at most (Librarian).
         public int books = -1;
     }
@@ -114,6 +123,7 @@ namespace Michigan
         public static List<T> Filter<T>(this List<T> l, Func<T, bool> keep) => l.FindAll(x => keep(x));
         public static bool Any<T>(this List<T> l, Func<T, bool> what) { foreach (T x in l) if (what(x)) return true; return false; }
         public static List<T> With<T>(this List<T> l, T x) => new List<T>(l) { x };
+        public static List<T> Upto<T>(this List<T> l, int n) => l.GetRange(0, Math.Min(n, l.Count));
         public static List<T> Duplicate<T>(this List<T> l) => new List<T>(l);
         public static List<T> Resize<T>(this List<T> l, int n) { l.RemoveRange(n, l.Count - n); return l; }
     }

@@ -19,6 +19,7 @@ namespace Michigan.Tests
             var o = new List<Vector2Int>();
             void Add(int x0, int x1, int y0, int y1) { for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) { var k = new Vector2Int(x, y); if (catalog.Status(k) == MapCatalog.State.Tile) o.Add(k); } }
             Add(527, 532, 465, 470); Add(617, 620, 243, 246); Add(616, 618, 272, 274);
+            Add(612, 612, 243, 244); Add(630, 630, 243, 243); Add(622, 622, 231, 231);                // big stores, garages and a gun store
             return o;
         }
 

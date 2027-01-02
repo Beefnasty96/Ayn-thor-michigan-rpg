@@ -28,9 +28,22 @@ namespace Michigan
             s.solid = new List<R2>(furn.placed); s.reach = furn.reach;
             if (s.whole) for (int side = 0; side < 4; side++) { int a = side % 2; s.AddWall(planner, side, side is 0 or 3 ? s.box.position[1 - a] : s.box.end[1 - a], s.box.position[a], s.box.end[a]); }
             else { s.Sample(planner); s.FindWalls(planner); }
+            foreach (var d in m.Doors) if (d.NoWall) s.OpenUp(d);
             s.FindWindows(ring, look);
             if (level == 0) s.FindGarageDoors(planner);
             return s;
+        }
+
+        /// There is no wall where the pieces of one big hall meet.
+        void OpenUp(RoomDoor d)
+        {
+            int a = d.Side % 2; double at = d.P[1 - a], from = d.P[a] - d.W * 0.5, to = d.P[a] + d.W * 0.5; var o = new List<Wall>();
+            foreach (var w in walls)
+            {
+                if (w.side != d.Side || Math.Abs(w.at - at) > 0.3 || w.t1 < from || w.t0 > to) { o.Add(w); continue; }
+                foreach (var (x0, x1) in new[] { (w.t0, from - 0.08), (to + 0.08, w.t1) }) if (x1 - x0 > 0.5) { var rest = w.Duplicate(); rest.t0 = x0; rest.t1 = x1; o.Add(rest); }
+            }
+            walls = o;
         }
 
         void Sample(FloorPlanner planner)
@@ -77,7 +90,7 @@ namespace Michigan
         {
             foreach (var d in planner.Doors)
             {
-                if (d.Bay == 0) continue;
+                if (d.Use != "garage") continue;
                 int side = FloorPlanner.SideOf(d.In), a = side % 2; double half = d.Bay * 0.5; V2 c = d.C;
                 foreach (var w in walls) if (w.side == side && Math.Abs(w.at - c[1 - a]) < 0.4 && c[a] + half > w.t0 && c[a] - half < w.t1) w.windows.Add(new Four(c[a] - half, c[a] + half, 0, Math.Min(d.Tall, height)));
             }

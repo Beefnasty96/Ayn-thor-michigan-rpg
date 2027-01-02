@@ -104,7 +104,21 @@ namespace Michigan
         /// rooms: entries of assign(), each with "z", the height of its floor. gone, less: what was taken from here, see Props.of().
         /// robbed: other people were here first (Ransack).
         /// Who furnishes this room: offices, basements, McFatface, Clown Bitch, Taco Shell, Burger Queen, All-Mart, malls, hospitals and the State Capitol have arrangers of their own.
-        public static HomeFurnish Furnisher(RoomJob e) => Array.IndexOf(CellarFurnish.ROOMS, e.room.role) >= 0 ? new CellarFurnish() : e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal) ? new ApartmentFurnish() : e.use != null ? new OfficeFurnish() : new HomeFurnish();
+        public static HomeFurnish Furnisher(RoomJob e) => Array.IndexOf(CellarFurnish.ROOMS, e.room.role) >= 0 ? new CellarFurnish() : e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal) ? new ApartmentFurnish() : e.use != null ? Chain(e) ?? new OfficeFurnish() : new HomeFurnish();
+        static HomeFurnish Chain(RoomJob e)
+        {
+            if (e.use.Length < 4 || e.use[2] != '_') return null;
+            switch (e.use.Substring(0, 2))
+            {
+                case "mf": int brand = e.mcf?.brand ?? 0; return brand == McFatface.CLOWN ? new ClownFurnish() : brand == McFatface.TACO ? new TacoFurnish() : brand == McFatface.QUEEN ? new QueenFurnish() : new McFatFurnish();
+                case "wd": return new WeedFurnish();
+                case "gp": return new GunPawnFurnish();
+                case "dl": return new DealerFurnish();
+                case "am": return new AllMartFurnish();
+                case "vv": return new VulvaleanFurnish();
+            }
+            return null;
+        }
         /// Moves a piece just made off the outside walls, if any of it is in them.
         /// Where a piece's left back corner goes, and which way it faces, in the tile.
         public static Xf Place(Frame fr, Placed p, double z)
@@ -123,6 +137,7 @@ namespace Michigan
         public List<Placed> Furnish(RoomJob e)
         {
             s = e.room;
+            if (e.pieces != null) return e.pieces;
             rng.Seed = e.seed;
             home = Taste(e);
             _solids = s.solid.Duplicate();
@@ -329,6 +344,16 @@ namespace Michigan
             {
                 var o = pieces[q];
                 if (q == n || q == without || o.on == n || !(o.s.y > 0.05) || !area.Intersects(o.at)) continue;
+                if (o.solids != null)
+                {
+                    foreach (R2 c in o.solids) others.Add((new Cube(new V3(c.position.x, o.y, c.position.y), new V3(c.size.x, Height(o), c.size.y)).Grow(0.12), false));
+                    if (o.l.up_ > 0 && o.l.empty != true)     // the car on it
+                    {
+                        V2 mid = o.at.GetCenter(), half = o.side % 2 == 0 ? new V2(1.0, 2.35) : new V2(2.35, 1.0);
+                        others.Add((new Cube(new V3(mid.x - half.x, o.l.up_.Value - 0.1, mid.y - half.y), new V3(half.x * 2.0, 1.6, half.y * 2.0)), false));
+                    }
+                    continue;
+                }
                 double pad = o.d.Has("lb") && p.on != q ? 0.10 : 0.0;
                 others.Add((new Cube(new V3(o.at.position.x, o.y, o.at.position.y), new V3(o.at.size.x, Height(o), o.at.size.y)).Grow(pad), pad > 0));
             }
@@ -528,7 +553,7 @@ namespace Michigan
         protected virtual int Add(string group, double chance = 1.0, string where = "any", List<Wall> walls = null, FurnitureLook look = null, double front = ACCESS)
         {
             if (rng.Randf() > chance) return -1;
-            if (walls == null) walls = s.walls;
+            if (walls == null || walls.Count == 0) walls = s.walls;
             double room = Math.Min(s.box.size.x, s.box.size.y);
             for (int turn = 0; turn < 3; turn++)
             {

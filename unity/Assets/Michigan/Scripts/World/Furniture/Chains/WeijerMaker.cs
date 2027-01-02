@@ -24,7 +24,7 @@ namespace Michigan
         /// All-Mart's textures and what Weijer has instead.
         public static readonly Dictionary<int, int> PRINTS = new Dictionary<int, int> { [K.AM_NAME_A] = K.WJ_NAME_A, [K.AM_NAME_B] = K.WJ_NAME_B, [K.AM_CART] = K.WJ_PONY, [K.AM_OUT_A] = K.WJ_OUT_A, [K.AM_OUT_B] = K.WJ_OUT_B, [K.AM_DIGITS] = K.WJ_DIGITS, [K.AM_DEAL_A] = K.WJ_DEAL_A, [K.AM_DEAL_B] = K.WJ_DEAL_B, [K.AM_DEAL_C] = K.WJ_DEAL_C, [K.AM_DEAL_D] = K.WJ_DEAL_D, [K.AM_TILL] = K.WJ_TILL, [K.AM_CARTON] = K.WJ_CARTON, [K.AM_DEPT_G] = K.WJ_DEPT_H };   // (H: only for "EMPLOYEES ONLY")
         public static readonly (Col, Col)[] DYES = new (Col, Col)[] { (AM_BLUE, WINE), (AM_NAVY, PINE), (AM_SUN, CREAM), (RACK_BLUE, PINE) };
-        public int brand = 0;
+        int _brand; public int brand { get => _brand; set { _brand = value; dyes = value != 0; } }
         readonly Dictionary<Col, Col> _dyed = new Dictionary<Col, Col>();   // colors looked up so far
         protected override Col Dyed(Col col) => brand == 0 ? col : Dye(col);
         /// A color of All-Mart's as Weijer has it, also when it is a shade of it.
@@ -53,7 +53,6 @@ namespace Michigan
         public override void Make(Design design, V3 size, FurnitureLook look, Xf where, long seed)
         {
             brand = look.brand ?? (design.Id.StartsWith("w_", StringComparison.Ordinal) ? 1 : 0);
-            dyes = brand != 0;
             base.Make(design, size, look, where, seed);
         }
         /// ------------------------------------------------------------------ the front

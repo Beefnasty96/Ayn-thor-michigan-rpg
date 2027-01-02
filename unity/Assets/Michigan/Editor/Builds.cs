@@ -45,7 +45,7 @@ namespace Michigan.EditorTools
         sealed class MapData : BuildPlayerProcessor
         {
             static readonly string[] parts = { "tiles", "depths", "farms", "streets", "people", "signs", "addresses", "apartments", "world.json", "trees.bin", "trees.json",
-                "allmart.json", "weijer.json", "speedball.json", "malls.json", "stadiums.json", "hospitals.json", "justice", "schools", "hotels", "fire", "base", "airports" };   // (for Sites)
+                "allmart.json", "weijer.json", "speedball.json", "mcfatface.json", "clownbitch.json", "tacoshell.json", "burgerqueen.json", "weed_shops.json", "gun_pawn.json", "dealers.json", "vulvalean.json", "malls.json", "stadiums.json", "hospitals.json", "justice", "schools", "hotels", "fire", "base", "airports" };   // (for Sites)
             public override void PrepareForBuild(BuildPlayerContext context)
             {
                 string data = Path.Combine(Directory.GetParent(Unity).FullName, "game", "data");

@@ -39,7 +39,7 @@ namespace Michigan
     /// A way in through an outside wall, in the building's frame.
     public sealed class WayIn
     {
-        public Vector2 C, In; public Box Zone; public bool Back, Balcony, Link; public double Bay, Tall = Door.Height; public int Low, High;
+        public Vector2 C, In; public Box Zone; public bool Back, Balcony, Link; public double Bay, Tall = Door.Height; public int Low, High; public string Use;
     }
 
     public enum GapKind { Door, Opening, None }
@@ -57,7 +57,7 @@ namespace Michigan
         public Vector2 Point(double t, double off) => Axis == 0 ? new Vector2((float)(At + off), (float)t) : new Vector2((float)t, (float)(At + off));
     }
 
-    public struct RoomDoor { public Vector2 P; public int Side; public double W; }
+    public struct RoomDoor { public Vector2 P; public int Side; public double W; public bool NoWall; }
 
     public sealed class Room
     {
@@ -105,10 +105,18 @@ namespace Michigan
         static double CorridorRoom(string k) => k switch { "school" => 8, "hospital" => 4.6, "hotel" => 4.2, "apartment" => 6.5, "office" => 5, "clinic" => 3.6, "police" => 4.5, _ => 5 };
         static double OneSide(string k) => k == "school" ? 14.2 : 0;
 
-        static readonly HashSet<string> secluded = new HashSet<string> { "bathroom", "restroom", "closet", "vault", "locker", "exam", "cells",
+        static readonly HashSet<string> secluded = new HashSet<string> { "bathroom", "restroom", "closet", "vault", "locker", "exam", "cells", "mf_restroom", "mf_cooler", "mf_office", "am_restroom", "am_cooler", "am_office", "am_crew",
+            "vv_restroom", "vv_office", "wd_restroom", "wd_vault", "wd_office", "wd_crew", "gp_restroom", "gp_armory", "gp_office", "gp_crew", "gp_loans", "gp_range", "dl_restroom", "dl_office", "dl_finance",
             "cl_utility", "cl_storage", "cl_fruit", "cl_workshop", "ax_mail", "ax_laundry", "ax_junk", "ax_office", "ax_gym", "ax_club" };
         static readonly HashSet<string> open = new HashSet<string> { "living", "kitchen", "dining", "stair", "foyer", "lobby", "reception", "waiting", "hall",
             "corridor_hospital", "corridor_school" };
+
+        /// Kinds of buildings with rooms of their own, whose walls stay where they are.
+        static readonly HashSet<string> ownRooms = new HashSet<string> { "mcfatface", "mechanic", "allmart", "weed", "gunpawn", "dealer", "mall", "capitol", "stadium", "storage" };
+        /// The sales floor of a big store comes in pieces like these, with nothing between them.
+        static bool OneHall(string role) => role == "gp_sales" || role == "gp_hall";
+        /// Where stairs would be in the way.
+        public readonly List<Box> NoStairs = new List<Box>();
 
         public readonly Vector2[] Ring; public readonly Vector2 Lo, Up; public readonly Facade Look;
         public readonly List<WayIn> Doors = new List<WayIn>(); public SharedDice Dice;
@@ -143,11 +151,11 @@ namespace Michigan
         }
 
         /// bay: the width of a door for cars, 0 for others. low, high: the storeys it is on.
-        public WayIn AddDoor(Vector2 c, Vector2 inward, bool back = false, double bay = 0, int low = 0, int high = 0)
+        public WayIn AddDoor(Vector2 c, Vector2 inward, bool back = false, double bay = 0, int low = 0, int high = 0, string use = null)
         {
             var side = new Vector2(-inward.y, inward.x) * (float)(bay == 0 ? 0.95 : bay * 0.5 + 0.1);
             var zone = Rect(c - side, Vector2.zero).With(c + side).With(c + side + inward * 1.5f).With(c - side + inward * 1.5f);
-            var d = new WayIn { C = c, In = inward, Zone = zone, Back = back, Bay = bay, Low = low, High = high };
+            var d = new WayIn { C = c, In = inward, Zone = zone, Back = back, Bay = bay, Low = low, High = high, Use = use };
             Doors.Add(d);
             return d;
         }
@@ -271,6 +279,7 @@ namespace Michigan
                             var r = Rect(new Vector2((float)x, (float)y), sz); var e = r.End; bool ok = true;
                             foreach (var d in Doors) if (d.Zone.Grow(0.15).Meets(r)) { ok = false; break; }
                             foreach (double b in bounds) if (b > r.At.x + 0.05 && b < e.x - 0.05) ok = false;
+                            foreach (var n in NoStairs) if (n.Meets(r)) ok = false;
                             if (!ok) continue;
                             double dist = Inf;
                             foreach (var d in Doors) dist = Math.Min(dist, Shapes.Distance(r.Middle, d.C));
@@ -328,7 +337,7 @@ namespace Michigan
                 if (high) Put(ref wide.Size, a, to - G(room.At, a));
                 else { Put(ref wide.At, a, to); Put(ref wide.Size, a, G(e, a) - to); }
                 if (a == 0 && bounds.Exists(b => b > wide.At.x + 0.05 && b < wide.End.x - 0.05)) break;
-                if (Doors.Exists(d => d.Zone.Grow(0.15).Meets(wide))) break;
+                if (NoStairs.Exists(n => n.Meets(wide)) || Doors.Exists(d => d.Zone.Grow(0.15).Meets(wide))) break;
                 well.Room = wide;
                 return 0;
             }
@@ -649,7 +658,7 @@ namespace Michigan
             Settle(0, level); Settle(1, level);
             steps = new List<Step>();
             ulong dice = Dice.State; var o = Divide(starts, level);
-            if (level < 0) return o;
+            if (level < 0 || ownRooms.Contains(Look.Kind)) return o;
             // Walls that still end in a window step aside to the post beside it.
             double closed = ShutArea(o);
             barred.Clear();
@@ -956,6 +965,20 @@ namespace Michigan
             return n < 0 ? -1 : Find(n);
         }
 
+        /// Every line on which RoomAt() may change, and maybe some on which it doesn't.
+        public List<(Vector2 a, Vector2 b)> Borders()
+        {
+            var o = new List<(Vector2, Vector2)>(); int Of(int i, int j) => i < 0 || j < 0 || i >= nx || j >= ny ? -1 : state[j * nx + i] == 1 ? Find(first[j * nx + i]) : state[j * nx + i] == 2 ? -2 : -1;
+            for (int j = 0; j <= ny; j++) for (int i = 0; i <= nx; i++)
+            {
+                int k = Of(i, j); if (k == -2) foreach (var ring in polys[j * nx + i]) for (int q = 0; q < ring.Length; q++) o.Add((ring[q], ring[(q + 1) % ring.Length]));
+                if (j < ny && Of(i - 1, j) != k) o.Add((new Vector2((float)xs[i], (float)ys[j]), new Vector2((float)xs[i], (float)ys[j + 1])));
+                if (i < nx && Of(i, j - 1) != k) o.Add((new Vector2((float)xs[i], (float)ys[j]), new Vector2((float)xs[i + 1], (float)ys[j])));
+                if (k == -2) { if (Of(i - 1, j) == -2) o.Add((new Vector2((float)xs[i], (float)ys[j]), new Vector2((float)xs[i], (float)ys[j + 1]))); if (Of(i, j - 1) == -2) o.Add((new Vector2((float)xs[i], (float)ys[j]), new Vector2((float)xs[i + 1], (float)ys[j]))); }
+            }
+            return o;
+        }
+
         readonly List<Meeting> missed = new List<Meeting>();
         /// Bits of floor too small to belong to any room.
         List<Vector2[]> scraps;
@@ -1239,7 +1262,8 @@ namespace Michigan
         void Open(Partition w, Dictionary<int, Room> rooms, int into)
         {
             Room a = rooms[w.Ra], b = rooms[w.Rb]; Gap gap;
-            if (double.IsNaN(w.Spot.Value)) gap = new Gap { T = (w.T0 + w.T1) * 0.5, W = w.T1 - w.T0, Kind = GapKind.None };
+            bool oneHall = OneHall(a.Role) && OneHall(b.Role);
+            if (double.IsNaN(w.Spot.Value) || oneHall) gap = new Gap { T = (w.T0 + w.T1) * 0.5, W = w.T1 - w.T0, Kind = GapKind.None };
             else
             {
                 gap = new Gap { T = w.Spot.Value, W = DoorWide };
@@ -1251,8 +1275,8 @@ namespace Michigan
                     }
             }
             w.Gaps.Add(gap);
-            a.Doors.Add(new RoomDoor { P = w.Point(gap.T, -0.06), Side = w.Axis == 0 ? 1 : 2, W = gap.W });
-            b.Doors.Add(new RoomDoor { P = w.Point(gap.T, 0.06), Side = w.Axis == 0 ? 3 : 0, W = gap.W });
+            a.Doors.Add(new RoomDoor { P = w.Point(gap.T, -0.06), Side = w.Axis == 0 ? 1 : 2, W = gap.W, NoWall = oneHall });
+            b.Doors.Add(new RoomDoor { P = w.Point(gap.T, 0.06), Side = w.Axis == 0 ? 3 : 0, W = gap.W, NoWall = oneHall });
             if (into >= 0 && !rooms[into].Hub) { var m = rooms[into]; m.Front = m.Doors[m.Doors.Count - 1].Side; }   // rooms face their door
         }
 

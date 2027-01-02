@@ -73,6 +73,8 @@ namespace Michigan
         float slack = 1000f, speed, planIn; WorldPoint was; bool wasKnown, closed;
         Vector3 lastGood; bool lastGoodKnown;
 
+        [SerializeField] Material store; public void SetStores(Material m) => store = m; public Material StoreMaterial => store;
+
         /// For the set-up script, which builds the scene.
         public void Set(Material near, Material far, Material roads, Material lakes, Material lakesFar, Material buildings, Material doors, Material wires, Material driveways, Material boulders, Material signs, Material shopNames, TextAsset nameLetters, Material fields, Material boards, Material openBuildings, Insides rooms, Trees woods, Kits small, Transform t) { buildingOpen = openBuildings; insides = rooms; field = fields; planks = boards; sign = signs; shopName = shopNames; letters = nameLetters; drive = driveways; boulder = boulders; trees = woods; kits = small; powerWire = wires; building = buildings; door = doors; ground = near; groundFar = far; road = roads; water = lakes; waterFar = lakesFar; target = t; }
 
@@ -267,6 +269,12 @@ namespace Michigan
                 o.transform.SetParent(eyes, false); o.transform.localPosition = new Vector3(0, -0.2f, 1);
                 o.AddComponent<MeshFilter>().sharedMesh = mesh; o.AddComponent<MeshRenderer>().sharedMaterial = material;
                 made.Add(mesh); made.Add(o);
+            }
+            if (store)
+            {
+                var b = new FurnitureKit.Buf(); b.Room(3, 3); for (int k = 0; k < 3; k++) { b.V[k] = new V3(k == 1 ? 0.001 : 0, 0, TileData.Size - (k == 2 ? 0.001 : 0)); b.N[k] = V3.Up; b.C[k] = new Col(0.5, 0.5, 0.5, 0.05); b.Uv[k] = V2.Zero; } b.Count = 3; b.Tri(0, 1, 2);
+                using var part = TilePart.Of(b, "Warm up", 0, true); var o = new GameObject("Warm up"); var mesh = part.Make(); o.transform.SetParent(eyes, false); o.transform.localPosition = new Vector3(0, -0.2f, 1);
+                o.AddComponent<MeshFilter>().sharedMesh = mesh; o.AddComponent<MeshRenderer>().sharedMaterial = store; made.Add(mesh); made.Add(o);
             }
             if (trees)
                 foreach (var material in trees.Materials)
@@ -608,7 +616,7 @@ namespace Michigan
                 var mesh = p.Make();
                 o.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = o.AddComponent<MeshRenderer>();
-                r.sharedMaterial = p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : p.As == TilePart.Look.Wire ? powerWire : p.As == TilePart.Look.Drive ? drive : p.As == TilePart.Look.Boulder ? boulder : p.As == TilePart.Look.Sign ? sign : p.As == TilePart.Look.Name ? shopName : p.As == TilePart.Look.Field ? field : p.As == TilePart.Look.Plank ? planks : road;
+                r.sharedMaterial = p.As == TilePart.Look.Store ? store : p.As == TilePart.Look.Grass ? t.Material : p.As == TilePart.Look.Water ? (t.Full ? water : waterFar) : p.As == TilePart.Look.Building ? building : p.As == TilePart.Look.Door ? door : p.As == TilePart.Look.Wire ? powerWire : p.As == TilePart.Look.Drive ? drive : p.As == TilePart.Look.Boulder ? boulder : p.As == TilePart.Look.Sign ? sign : p.As == TilePart.Look.Name ? shopName : p.As == TilePart.Look.Field ? field : p.As == TilePart.Look.Plank ? planks : road;
                 r.shadowCastingMode = p.Shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 var part = new Part { Renderer = r, Mesh = mesh, Middle = p.Bounds.center, Seen = p.Seen, Bounds = p.Bounds, Walls = p.As == TilePart.Look.Building };

@@ -79,6 +79,7 @@ namespace Michigan
             foreach (var e in rooms)
             {
                 if (e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal)) continue;      // what everybody in an apartment building uses
+                if (Stores.IsRoom(e.room.role) || e.room.role.StartsWith("vv_", StringComparison.Ordinal) || AllMart.IsSmall(e.room.role)) { e.use = e.room.role; continue; }      // the chains' own
                 switch (e.room.role)
                 {
                     case "reception": e.use = "reception"; break;

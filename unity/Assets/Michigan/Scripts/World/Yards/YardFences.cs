@@ -32,7 +32,7 @@ namespace Michigan
         struct Line { public Vector2 A, B; public bool Mapped; }
         struct Way { public double D; public Vector2 At; public int Street, Point; }
 
-        readonly TileData t; readonly StreetData.Town town; readonly BuildingPlan[] plans; readonly List<Vector2[]> decks;
+        readonly TileData t; readonly StreetData.Town town; readonly BuildingPlan[] plans; readonly List<Vector2[]> decks, aprons = new List<Vector2[]>();
         readonly List<StreetEdges.StreetLine> streets, lanes; readonly Dictionary<Vector2Int, List<(int street, int point)>> streetAt, laneAt;
         readonly List<Vector2[]> rings = new List<Vector2[]>(); readonly List<string> classes = new List<string>(); readonly int own;    // buildings of the tile, then those of the rim
         readonly Dictionary<Vector2Int, List<int>> cells;
@@ -63,10 +63,11 @@ namespace Michigan
             if (t.OpenWater) return new YardFences(t, plans, edges, decks);
             bool none = edges.Town.Most < 0.02 && map.Buildings.Count == 0;
             var o = none ? new YardFences(t, plans, edges, decks) : new YardFences(t, plans, edges, decks, map, around, grid);
+            var open = decks; if (map.Aprons.Count > 0) { open = new List<Vector2[]>(decks); open.AddRange(map.Aprons); }
             foreach (var f in mapped)
             {
                 long rnd = Kit.Hash(t, f.Points[0], 77);
-                foreach (var pts in Opened(f.Points, decks))
+                foreach (var pts in Opened(f.Points, open))
                 {
                     o.Out.Runs.Add(new Fences.Run { Kind = f.Kind, High = f.High, Tint = Tint(f.Kind, rnd), Points = pts });
                     for (int q = 0; q + 1 < pts.Length; q++) o.Enter(pts[q], pts[q + 1], true);
@@ -83,6 +84,7 @@ namespace Michigan
 
         YardFences(TileData tile, BuildingPlan[] p, StreetEdges edges, List<Vector2[]> d, TileMap map, List<Neighbour> around, BuildingGrid grid) : this(tile, p, edges, d)
         {
+            aprons = map.Aprons;
             streets = edges.Lines.FindAll(l => l.Street && !l.Bridge); lanes = edges.Lines.FindAll(l => !l.Street && !l.Bridge);
             streetAt = StreetEdges.SegmentGrid(streets); laneAt = StreetEdges.SegmentGrid(lanes);
             foreach (var b in map.Buildings) { rings.Add(b.Ring); classes.Add(b.Class); }
@@ -379,7 +381,16 @@ namespace Michigan
             double lane = LaneBehind(c, -f, h.Y1 + 3, deep + 5);
             if (lane > 0) { deep = Math.Min(deep, lane); h.Alley = deep == lane; }
             h.Deep = deep;
-            return deep >= h.Y1 + 3.5;
+            return deep >= h.Y1 + 3.5 && !AtPumps(h);
+        }
+
+        /// The shop of a gas station, or a house so close to one that its yard would reach below the canopy.
+        bool AtPumps(House h)
+        {
+            if (aprons.Count == 0) return false;
+            var ring = new Vector2[4]; int k = 0;
+            foreach (var (s, y) in new[] { (0, h.Y0), (0, h.Deep), (1, h.Deep), (1, h.Y0) }) { var (at, way) = h.Sides[s]; ring[k++] = at + way * (float)((-y - Dot(at - h.C, h.F)) / Dot(way, h.F)); }
+            return aprons.Exists(a => Shapes.Both(ring, a).Count > 0);
         }
 
         /// How far the next street is from c along dir (to its near edge), or -1.

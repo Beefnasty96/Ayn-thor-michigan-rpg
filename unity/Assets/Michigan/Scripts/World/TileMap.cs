@@ -59,6 +59,7 @@ namespace Michigan
         public double Begin;                       // metres of it that lie before this part, if it is one of a road in the next tile
         public double MapWidth;                    // as the map has it, if it was made narrower (0: it wasn't)
         public bool New;                           // not on the map: Driveways has made it
+        public bool Store;                         // mcf: the lane of a drive-through (Stores). No street: no front looks at it
         public DriveLook Drive;                    // it is a driveway (FrontYards draws it), else null
         public bool IsWater => Class.StartsWith("water_", StringComparison.Ordinal);
     }
@@ -77,6 +78,19 @@ namespace Michigan
         public (double u, double v) First;         // its first corner as it is in the file
         public bool Pitched => Gable != null;
         public double WallTop => Pitched ? Eaves : Top;
+        // Of a chain (Stores):
+        public Shop Shop;                          // mcf: a restaurant, a weed shop, a gun store or pawn shop, a dealership
+        public Mart Mart;                          // amt: an All-Mart, a Weijer or a Speedball
+        public Garage Garage;                      // vv: a mechanic
+
+        public Building Copy() => (Building)MemberwiseClone();
+
+        /// Another outline from here on.
+        public void Redraw(List<Vector2> o)
+        {
+            var n = new double[o.Count * 2]; for (int q = 0; q < o.Count; q++) { n[q * 2] = o[q].x; n[q * 2 + 1] = o[q].y; }
+            Ring = TileMap.Ring(n, out Outline); OutlineArea = TileMap.AreaOf(n); First = n.Length > 1 ? (n[0], n[1]) : default;
+        }
     }
 
     /// A building of the next tile, close enough to matter.
@@ -108,6 +122,12 @@ namespace Michigan
         public List<Listing> Places = new List<Listing>();
         public Boardwalks Walks;                   // wooden walkways, null: none. BridgeEnds makes them
         public List<(List<Vector2> line, double half)> Under;     // where paths go below bridges (Underpasses)
+        // What Stores makes of it:
+        public readonly List<Shop> Shops = new List<Shop>(); public readonly List<Mart> Marts = new List<Mart>(); public readonly List<Garage> Garages = new List<Garage>();
+        public readonly List<GasStation> Gas = new List<GasStation>();
+        public readonly Dictionary<Vector2, Vector2> OwnLanes = new Dictionary<Vector2, Vector2>();      // from, to: lanes of parking lots whose spaces a store paints itself
+        public readonly List<Vector2[]> Aprons = new List<Vector2[]>();    // paved below the canopies of gas stations
+        public List<Listing>[] Listed;             // what is in each building, null: BuildingPlan.ListingsOf
 
         static readonly HashSet<string> everything = new HashSet<string> { "roads", "buildings", "water", "lm", "places" }, rim = new HashSet<string> { "roads", "buildings" };
 
@@ -166,7 +186,7 @@ namespace Michigan
             return o;
         }
 
-        static double AreaOf(double[] n)
+        internal static double AreaOf(double[] n)
         {
             double a = 0; int m = n.Length / 2;
             for (int k = 0; k < m; k++) { int e = (k + 1) % m; a += n[k * 2] * n[e * 2 + 1] - n[e * 2] * n[k * 2 + 1]; }
@@ -174,7 +194,7 @@ namespace Michigan
         }
 
         /// An outline without points that come twice (InteriorBuilder._ring), and as it is.
-        static Vector2[] Ring(double[] n, out Vector2[] outline)
+        internal static Vector2[] Ring(double[] n, out Vector2[] outline)
         {
             var ring = new List<Vector2>(n.Length / 2); outline = new Vector2[n.Length / 2];
             for (int k = 0; k < outline.Length; k++)
@@ -228,6 +248,7 @@ namespace Michigan
         const double Cell = 8;
         readonly Dictionary<Vector2Int, List<int>> cells = new Dictionary<Vector2Int, List<int>>();
         readonly List<Building> buildings;
+        internal List<Building> All => buildings;
 
         public BuildingGrid(List<Building> all)
         {

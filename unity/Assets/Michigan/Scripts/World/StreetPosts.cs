@@ -99,6 +99,28 @@ namespace Michigan
             d.Exits.RemoveAll(e => !Move(ref e.At, Light));
         }
 
+        /// The signs of stores (about one in fourteen stands on a road in the Godot game): to the nearest place beside it that is free, up to 20 metres away. Low ones are free
+        /// over their whole length, of tall ones only the pole. True where a sign has found its place.
+        public bool Clear(RoadSign s, List<PowerLines.Pole> power, StreetSigns.Data d)
+        {
+            if (taken.Count == 0 || !signs) { signs = true; taken.Clear(); foreach (var p in power) taken.Add(p.At); foreach (var p in d.Posts) taken.Add(p.At); foreach (var j in d.Lights) taken.AddRange(j.Poles); foreach (var e in d.Exits) taken.Add(e.At); }
+            var side = new Vector2(-s.Dir.y, s.Dir.x) * (s.Tall ? 0.4f : 1.5f);
+            bool Bad(Vector2 p) => !Box.Tile.Has(p) || InTheWay(p, 0.5) || InTheWay(p + side, 0.3) || InTheWay(p - side, 0.3) || Crowded(p, s.Tall ? 1 : 1.9);
+            bool House(Vector2 p) => houses.Covers(p, 0.8f) || houses.Covers(p + side, 0.5f) || houses.Covers(p - side, 0.5f);
+            if (!Bad(s.At)) { taken.Add(s.At); return true; }
+            for (double r = 0.5; r < 20; r += 0.5)
+            {
+                int n = r < 2 ? 8 : 24;
+                for (int k = 0; k < n; k++)
+                {
+                    double a = Math.PI * 2 * k / n; var p = s.At + new Vector2((float)Math.Cos(a), (float)Math.Sin(a)) * (float)r; if (Bad(p) || House(p)) continue;
+                    s.At = p; taken.Add(p); Moved++; return true;
+                }
+            }
+            Dropped++; return false;
+        }
+        bool signs;
+
         /// The nearest free place, up to 9 metres away.
         bool Move(ref Vector2 at, double room)
         {

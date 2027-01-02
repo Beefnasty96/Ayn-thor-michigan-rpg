@@ -9,7 +9,7 @@ namespace Michigan
     /// What a building is made of on the outside (building_finish.gd). The kind of building sets what is likely; the neighbourhood
     /// (250 m blocks) leans towards its own mix; the building's own number does the rest.
     /// Every roll of the dice stands where Godot makes it: a line moved, and every house behind it changes.
-    public sealed class BuildingFinish
+    public sealed partial class BuildingFinish
     {
         public Color Wall, Roof, Base;            // with a layer of Surfaces in alpha
         public Color? OwnGable;
@@ -67,6 +67,12 @@ namespace Michigan
                     if (f.dice.Float() < 0.45) f.Foot(f.Pick(L(S.Ledgestone, S.Granite, S.CmuSplit, S.Brick)), f.Pick(Stone), 0.75);
                     break;
                 case "parking": f.Wall = f.Any(rawOrOld, Concrete); break;
+                case McFatface.KIND: f.Burgers(b.Shop.Style + (b.Shop.Brand == McFatface.CLOWN ? 4 : b.Shop.Brand == McFatface.TACO ? 8 : b.Shop.Brand == McFatface.QUEEN ? 12 : 0), b.Shop.Tall); break;
+                case WeedShop.KIND: f.Weed(b.Shop.Style, b.Shop.Tall); break;
+                case GunPawn.KIND: f.GunStore(b.Shop.Style - GunPawn.FIRST, b.Shop.Tall); break;
+                case Dealer.KIND: f.CarDealer(b.Shop); break;
+                case AllMart.KIND: f.BigStore(b.Mart.Style); break;
+                case "mechanic": f.Mechanic(b.Garage, height); break;
                 default: f.Commercial(kind, height, old); break;
             }
             return f;

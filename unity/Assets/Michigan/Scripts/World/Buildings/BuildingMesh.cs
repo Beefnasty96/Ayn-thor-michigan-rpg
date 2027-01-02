@@ -16,6 +16,7 @@ namespace Michigan
         static readonly Vector3 leaf = new Vector3(0.96f, 2.13f, 0.05f);     // a little smaller than its doorway
 
         public readonly MeshParts Mesh = new MeshParts();
+        public readonly List<Vector3> Hidden = new List<Vector3>();       // triangles of big stores' walls against a neighbour: nobody draws them, but they stop people
         public int SolidCorners, SolidTriangles;  // of these, what one runs into: not the door frames, nobody should get caught on them
         public Facade[] Looks; public BuildingPlan[] Plans; public HashSet<Vector2Int> Roads;   // Roads: BuildingPlan.RoadGrid
 
@@ -27,7 +28,7 @@ namespace Michigan
         public static BuildingMesh Make(TileData t, TileMap map, BuildingGrid others, ApartmentData homes, bool near, Doorways reach = null)
         {
             var o = new BuildingMesh(t, near, others); var all = map.Buildings; int n = all.Count;
-            var grid = BuildingPlan.RoadGrid(map.Roads); var listings = BuildingPlan.ListingsOf(all, map.Places); o.Roads = grid;
+            var grid = BuildingPlan.RoadGrid(map.Roads); var listings = map.Listed ?? BuildingPlan.ListingsOf(all, map.Places); o.Roads = grid;
             o.Plans = new BuildingPlan[n]; o.Looks = new Facade[n];
             for (int k = 0; k < n; k++) { o.Plans[k] = BuildingPlan.Of(all[k], t, grid, listings[k], others, k, homes, reach); if (o.Plans[k] != null) reach?.Chosen(o.Plans[k], k); }
             for (int k = 0; k < n; k++)
@@ -81,6 +82,13 @@ namespace Michigan
                     float heights = Facade.Heights(top - floor, look.Skirt(t, p0, p1)); var uv2 = w.UV2;
                     var pieces = look.Pieces(w, outer ? doors : null, q, b.Base, top);
                     if (outer && plan?.Terraces != null) pieces = Apartments.Open(pieces, plan.Terraces, q, floor, look.Storey);
+                    // (The neighbour leaves its side out too.)
+                    if (near && spans != null && (b.Mart != null || b.Garage != null))
+                        foreach (var pc in pieces)
+                        {
+                            Vector2 a = p0 + e * (float)pc.X0, c = p0 + e * (float)pc.X1;
+                            Hidden.Add(Up(a, pc.Z0)); Hidden.Add(Up(c, pc.Z0)); Hidden.Add(Up(c, pc.Z1)); Hidden.Add(Up(a, pc.Z0)); Hidden.Add(Up(c, pc.Z1)); Hidden.Add(Up(a, pc.Z1));
+                        }
                     foreach (var pc in pieces)
                     {
                         var more = new Vector4(storey, w.Packed(pc.Windows), id, heights);

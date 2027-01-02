@@ -47,6 +47,8 @@ namespace Michigan
         readonly Dictionary<Vector2Int, List<Piece>> roads = new Dictionary<Vector2Int, List<Piece>>();
         public readonly List<Drive> Lanes = new List<Drive>(), OnMap = new List<Drive>();       // the new ones, and those the map has
 
+        /// Something that cars go along, and no railway.
+        public static bool IsStreet(string what) => what != "rail" && streets.Contains(what);
         static int Floor(double x) => (int)Math.Floor(x);
         static int Ceil(double x) => (int)Math.Ceiling(x);
         static Vector2Int CellOf(Vector2 p) => new Vector2Int(Floor(p.x / Cell), Floor(p.y / Cell));

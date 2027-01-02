@@ -63,7 +63,7 @@ namespace Michigan
                 if (!IsLane(r)) continue;
                 foreach (var (a, b) in Straights(r.Points))
                 {
-                    if (Far(a, b) <= 14) continue;
+                    if (Far(a, b) <= 14 || map.OwnLanes.TryGetValue(a, out var own) && own == b) continue;
                     int had = o.Spaces.Count;
                     o.Place(a, b, Math.Max(r.Width * 0.5, 2.6) + 0.35);
                     if (o.Spaces.Count > had) lanes.Add((a, b, r.Width * 0.5, o.Spaces.Count - had));
@@ -77,7 +77,7 @@ namespace Michigan
         }
 
         /// A small road that lots have for lanes?
-        static bool IsLane(Road r) => r.Class == "service" && !r.Bridge && !r.New;
+        static bool IsLane(Road r) => r.Class == "service" && !r.Bridge && !r.New && !r.Store;
 
         /// The pieces of a road that go straight on.
         static List<(Vector2 a, Vector2 b)> Straights(Vector2[] p)

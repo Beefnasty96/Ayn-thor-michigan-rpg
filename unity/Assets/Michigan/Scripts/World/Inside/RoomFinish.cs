@@ -18,8 +18,8 @@ namespace Michigan
 
     /// What a room's walls, floor and ceiling are made of (room_finish.gd). A building gets a style of its own first (era, paints, wood, how worn it
     /// is); its rooms then pick what suits their use. The dice are thrown in the order of the Godot game.
-    /// Not here yet: the chains, hospitals, schools, hotels and so on with finishes of their own.
-    public sealed class RoomFinish
+    /// Not here yet: hospitals, schools, hotels and so on with finishes of their own.
+    public sealed partial class RoomFinish
     {
         static Color C(double r, double g, double b) => new Color((float)r, (float)g, (float)b);
         static readonly Color[] paints = { C(0.90, 0.88, 0.83), C(0.86, 0.85, 0.80), C(0.88, 0.84, 0.76), C(0.80, 0.84, 0.86), C(0.84, 0.86, 0.80), C(0.92, 0.91, 0.88), C(0.70, 0.76, 0.74), C(0.62, 0.70, 0.76),
@@ -108,6 +108,7 @@ namespace Michigan
                 if (level == 0) Shabby(f, role, HomeOf(which)); else if (level == 1) Ordinary(f, role, HomeOf(which)); else Fancy(f, role, HomeOf(which));
                 return f;
             }
+            if (Chain(f, role)) return f;
             switch (role)
             {
                 case "living": case "foyer": case "stair": case "dining": case "bedroom": case "apartment": case "hotel_room": case "closet":

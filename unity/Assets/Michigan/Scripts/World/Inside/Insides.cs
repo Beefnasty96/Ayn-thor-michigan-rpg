@@ -60,7 +60,7 @@ namespace Michigan
     /// What a worker makes of the inside of one building.
     sealed class InsideWork : IDisposable
     {
-        public Inside Inside; public TilePart Rooms, Outer, Glass, Below; public readonly List<SolidPart> Solid = new List<SolidPart>(); public double Milliseconds; public Exception Error;
+        public Inside Inside; public TilePart Rooms, Outer, Glass, Below; public FurnitureWork.Part Over; public List<Furnishings.Group> Groups; public readonly List<SolidPart> Solid = new List<SolidPart>(); public double Milliseconds; public Exception Error;
 
         /// For worker threads: never throws.
         public static InsideWork Make(Homes h, int k)
@@ -74,6 +74,12 @@ namespace Michigan
                 var (rooms, outer) = Split(i.Mesh.Mesh);
                 o.Rooms = TilePart.Of(rooms, "Rooms", 0, TilePart.Look.Building); o.Outer = TilePart.Of(outer, "Outside walls", 0, TilePart.Look.Building); o.Glass = TilePart.Of(i.Mesh.Glass, "Glass", 0, TilePart.Look.Building);
                 SolidPart.Add(o.Solid, i.Mesh.Solid, "Inside", 0);
+                if (i.Over != null)
+                {
+                    // A big store: what hangs under its roof, and its shelves as they look from afar.
+                    o.Over = FurnitureWork.Part.Of(i.Over.main, "Overhead"); o.Groups = Furnishings.Groups(i);
+                    foreach (var g in o.Groups) { var blocks = g.Rooms.FindAll(e => e.pieces != null); if (blocks.Count > 0) g.Picture = FurnitureWork.Part.Of(AllMartFloor.DrawFar(blocks).main, "From afar"); }
+                }
                 if (i.Basement != null) { o.Below = TilePart.Of(i.Basement.Mesh.Mesh, "Basement", 0, TilePart.Look.Building); SolidPart.Add(o.Solid, i.Basement.Mesh.Solid, "Basement", 0); }
             }
             catch (Exception e) { o.Error = e; o.Inside = null; }
@@ -102,7 +108,7 @@ namespace Michigan
             return (rooms, outer);
         }
 
-        public void Dispose() { Rooms?.Dispose(); Outer?.Dispose(); Glass?.Dispose(); Below?.Dispose(); foreach (var s in Solid) s.Dispose(); Solid.Clear(); }
+        public void Dispose() { Rooms?.Dispose(); Outer?.Dispose(); Glass?.Dispose(); Below?.Dispose(); Over?.Dispose(); if (Groups != null) foreach (var g in Groups) { g.Picture?.Dispose(); g.Picture = null; } foreach (var s in Solid) s.Dispose(); Solid.Clear(); }
     }
 
     /// Builds the insides of the buildings round the player, makes their windows see-through, and takes away what was left behind
@@ -132,7 +138,7 @@ namespace Michigan
             public Vector2Int Tile; public int Building; public Homes Of; public Inside Inside; public GameObject Object; public bool Ready; public float Seen;
             internal Transform On; internal bool Gone; internal MeshRenderer Below; internal Material Dark, DarkFurniture; internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake;
             /// Its doors in order, their solid leaves (null before the inside is there), and how far each has swung open.
-            public List<Door> Leaves; internal BoxCollider[] Solids; internal float[] Swing; internal Mesh LeafMesh; internal double Area;
+            public List<Door> Leaves; internal BoxCollider[] Solids; internal float[] Swing; internal Mesh LeafMesh; internal Shutter[] Shutters; internal double Area;
             public Box Bounds => Of.Bounds[Building];
             /// Its rooms in groups, with what stands in those that are near. null before anybody came near.
             public List<Furnishings.Group> Furniture { get; internal set; }
@@ -283,6 +289,16 @@ namespace Michigan
                 if (part == w.Below) { r.sharedMaterial = h.Dark = Lit(w.Inside.Basement.Light); h.Below = r; r.enabled = false; }
                 yield return false;
                 if (h.Gone || !h.Object) yield break;
+            }
+            if (w.Groups != null)
+            {
+                MeshRenderer Show(FurnitureWork.Part part)
+                {
+                    if (part == null) return null; var mesh = part.Make(); h.Meshes.Add(mesh); var o = new GameObject(part.Name); o.transform.SetParent(h.Object.transform, false); o.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var r = o.AddComponent<MeshRenderer>(); r.sharedMaterial = furniture; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off; r.shadowCastingMode = ShadowCastingMode.Off; return r;
+                }
+                Show(w.Over); h.Furniture = w.Groups;
+                foreach (var g in w.Groups) { g.Afar = Show(g.Picture); yield return false; if (h.Gone || !h.Object) yield break; }
             }
             openings.Dress(h, h.Object, world.DoorMaterial);
             yield return false; if (h.Gone || !h.Object) yield break;

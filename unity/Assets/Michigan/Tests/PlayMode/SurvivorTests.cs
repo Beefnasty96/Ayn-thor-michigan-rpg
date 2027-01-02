@@ -27,7 +27,7 @@ namespace Michigan.Tests
         [UnityTest, Timeout(600000)]
         public IEnumerator ZombiesBiteKillAndSomebodyNewBegins()
         {
-            Assert.AreEqual(100, one.Health.Health(), 1e-6); var at = player.transform.position; zombies.Stand(ZombieModels.Man, at + player.transform.forward * 2.5f, player.transform.eulerAngles.y * Mathf.Deg2Rad);
+            Assert.AreEqual(100, one.Health.Health(), 1e-6); var at = player.transform.position; zombies.Stand(ZombieModels.Man, at + player.transform.forward * 2.5f, Mathf.PI - player.transform.eulerAngles.y * Mathf.Deg2Rad);     // (face to face: one with its back to them may well stroll off)
             yield return Wait(() => one.Health.HurtParts().Count > 0, 90); Assert.Greater(one.Health.HurtParts().Count, 0, "one zombie did nothing in a minute and a half"); Assert.Less(one.Health.Health(), 100); Assert.IsNotEmpty(one.Hud.Notes);
             Debug.Log($"AUTOTEST survivor: {string.Join(", ", one.Health.HurtParts().Select(p => p.Id + " " + p.Wounds[0].Kind))}, held {one.Grabs.Many} times, clothes kept the rest out");
             // The switch for trying things out.

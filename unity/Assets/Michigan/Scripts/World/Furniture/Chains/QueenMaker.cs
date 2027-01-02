@@ -27,10 +27,10 @@ namespace Michigan
         public static readonly Col[] GEMS = new[] { new Col(0.80, 0.07, 0.19), new Col(0.16, 0.50, 0.32), new Col(0.22, 0.32, 0.76), new Col(0.60, 0.24, 0.72), new Col(0.94, 0.96, 1.0) };
         /// What she puts on: ketchup, mustard, mayonnaise, relish.
         public static readonly Col[] SCENTS = new[] { new Col(0.78, 0.13, 0.05), new Col(0.94, 0.72, 0.16), new Col(0.97, 0.92, 0.82), new Col(0.42, 0.56, 0.18) };
-        static readonly Col ERMINE = K.Of(K.BQ_ERMINE, WHITE);
-        static readonly Col CROWNS = K.Of(K.BQ_CROWNS, WHITE);
+        protected static readonly Col ERMINE = K.Of(K.BQ_ERMINE, WHITE);
+        protected static readonly Col CROWNS = K.Of(K.BQ_CROWNS, WHITE);
         static readonly Col KISSES = K.Of(K.BQ_KISSES, WHITE);
-        static readonly Col CURTAIN = K.Of(K.BQ_CURTAIN, WHITE);
+        protected static readonly Col CURTAIN = K.Of(K.BQ_CURTAIN, WHITE);
         /// McFatface's textures and what Burger Queen has instead.
         public static readonly Dictionary<int, int> QUEEN_SIGNS = new Dictionary<int, int> { [K.MF_FACE] = K.BQ_FACE, [K.MF_NAME_A] = K.BQ_NAME_A, [K.MF_NAME_B] = K.BQ_NAME_B, [K.MF_MENU_A] = K.BQ_MENU_A, [K.MF_MENU_B] = K.BQ_MENU_B, [K.MF_MENU_C] = K.BQ_MENU_C, [K.MF_MENU_D] = K.BQ_MENU_D, [K.MF_KIOSK] = K.BQ_KIOSK, [K.MF_DRIVE] = K.BQ_DRIVE, [K.MF_THRU] = K.BQ_THRU, [K.MF_BOARD] = K.BQ_BOARD, [K.MF_POSTER_A] = K.BQ_POSTER_A, [K.MF_POSTER_B] = K.BQ_POSTER_B, [K.MF_POSTER_C] = K.BQ_POSTER_C, [K.MF_GRILL] = K.BQ_GRILL, [K.MF_BURGERS] = K.BQ_BURGERS, [K.MF_FOUNTAIN] = K.BQ_FOUNTAIN, [K.MF_TILL] = K.BQ_TILL, [K.MF_TRAY] = K.BQ_TRAY, [K.MF_THANKS] = K.BQ_THANKS, [K.MF_MURAL] = K.BQ_MURAL, [K.MF_CUPS] = K.BQ_CUPS, [K.MF_BOXES] = K.BQ_BOXES };
         public static readonly (Col, Col)[] QUEEN_COATS = new (Col, Col)[] { (RED, ROYAL), (YELLOW, GILT) };

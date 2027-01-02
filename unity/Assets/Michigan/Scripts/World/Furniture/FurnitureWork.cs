@@ -137,7 +137,7 @@ namespace Michigan
         }
 
         /// Who was in a room before the player; null: nobody.
-        public static Ransack Before(RoomJob e) => (e.room.role ?? "").StartsWith("bk_", StringComparison.Ordinal) ? null : new Ransack(Ransack.FateOf(e.of == "mall" ? e.seed : e.home, e.use ?? ""));
+        public static Ransack Before(RoomJob e) => (e.room.role ?? "").StartsWith("bk_", StringComparison.Ordinal) ? null : new Ransack(e.mcf?.@sealed == true ? Ransack.Fate.Sealed : Ransack.FateOf(e.of == "mall" ? e.seed : e.home, e.use ?? ""));
 
         /// The furniture of some rooms, drawn in the tile. (FurnitureCatalog has to be loaded.)
         public static FurnitureMaker Build(List<RoomJob> rooms, bool empty, List<Searchable> searchables = null)

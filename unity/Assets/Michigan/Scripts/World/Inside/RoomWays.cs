@@ -84,7 +84,7 @@ namespace Michigan
 
         int CellAt(Vector2 p) { int i = (int)Math.Floor((p.x - lo.x) / Cell), j = (int)Math.Floor((p.y - lo.y) / Cell); return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i; }
 
-        static readonly HashSet<string> quiet = new HashSet<string> { "bathroom", "restroom", "closet", "bedroom", "vault", "locker" };
+        static readonly HashSet<string> quiet = new HashSet<string> { "bathroom", "restroom", "closet", "bedroom", "vault", "locker", "mf_restroom", "wd_restroom", "gp_restroom", "vv_restroom", "dl_restroom", "am_restroom", "mf_cooler", "am_cooler", "wd_vault", "gp_armory" };
 
         /// The best places for a doorway between what one gets to and the part `lost`, best first.
         List<(double cost, Partition wall, double at)> Places(HashSet<int> lost)

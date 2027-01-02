@@ -36,7 +36,7 @@ namespace Michigan
         }
         /// ------------------------------------------------------------------ signs, food, the mascot
         /// The name, five times as wide as high.
-        public void NameSign(double x0, double x1, double y0, double y1, double z)
+        public virtual void NameSign(double x0, double x1, double y0, double y1, double z)
         {
             var m = (x0 + x1) * 0.5;
             PrintFront(x0, m, y0, y1, z, PrintOf(K.MF_NAME_A));

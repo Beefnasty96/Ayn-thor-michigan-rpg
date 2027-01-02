@@ -117,6 +117,37 @@ namespace Michigan.Tests
             Assert.IsEmpty(bad); Assert.GreaterOrEqual(seen, 20); Assert.Greater(opened, 2); Assert.Greater(climbed, 4);
         }
 
+        /// A store that was locked up in time: steel before the door and the windows, which takes a pry bar, and an alarm that calls the dead.
+        [UnityTest, Timeout(300000)]
+        public IEnumerator ShuttersTakeAPryBar()
+        {
+            // (A weed shop near the start, locked up as gun stores are. Its inside isn't there yet.)
+            var at = new WorldPoint(530295.9, 468129.9); var tile = at.Tile; player.Place(world.ToScene(at, 260)); player.SetFlying(true); for (float t = 0; t < 30 && !world.HasSurface(at); t += Time.deltaTime) yield return null;
+            Assert.IsTrue(world.HomesOf(tile, out var all, out _)); var here = new Vector2((float)(at.X - tile.x * 1000.0), (float)((tile.y + 1) * 1000.0 - at.Y)); int b = -1; float best = 60;
+            for (int k = 0; k < all.Buildings.Count; k++) if (all.Buildings[k].Shop != null && all.Plans[k] != null && Shapes.Distance(all.Plans[k].Main.C, here) is var far && far < best) { best = far; b = k; }
+            Assert.GreaterOrEqual(b, 0, "no store there"); all.Buildings[b].Shop.Sealed = true; player.SetFlying(false); var d = all.Plans[b].Main; yield return Visit(tile, all, b, d); var h = Home(tile, b); Assert.NotNull(h, "no inside");
+            Vector3 mid = openings.Middle(h, 0), before = Scene(h, d.C - d.In * 1.1f, d.Floor + 0.1), behind = Scene(h, d.C + d.In * 0.95f, d.Floor + 0.05); yield return Place(before, mid);
+            Assert.NotNull(menu.Target); Assert.AreEqual("E   Steel shutter", "E" + menu.Prompt.Substring(1)); Assert.IsFalse(openings.TryDoor(h, 0, false)); openings.Burst(h, 0); Assert.IsFalse(openings.IsOpen(h, 0)); Assert.IsNull(openings.EntryWindow(h, 0, out _, out _), "a way in by a window");
+            yield return Go(behind, 0.7f); Assert.IsFalse(IsIn(h, player.transform.position), "walked through the shutter"); yield return Place(before, mid);
+            var one = Object.FindAnyObjectByType<Survivor>(); var hands = Object.FindAnyObjectByType<Hands>(); var carry = one.Searcher.Stash.Carry; foreach (var it in carry.List.FindAll(i => i.Id == "pry_bar")) carry.TakeOut(it);
+            menu.Open(menu.Target); Assert.IsFalse(menu.IsOpen); StringAssert.Contains("It takes a pry bar", menu.Said);
+            carry.Limit = () => 9999; carry.Take(Items.Make("pry_bar")); zombies.Empty = false; zombies.People.Most = 0; yield return Place(before, mid); menu.Open(menu.Target); Assert.IsTrue(Has("pry"), menu.Note); int dead = zombies.Mob.Minds.Count;
+            // They let go after the second step, and go on.
+            Time.timeScale = 4; menu.Pick("pry"); while (openings.Pried(h, 0) < 2) yield return null; yield return Press(GamepadButton.East); Assert.IsFalse(menu.IsBusy, "can't let go"); Assert.AreEqual(0, StoreAlarm.All.Count); Assert.AreEqual("pry_bar", hands.Held?.Id);
+            yield return Place(before, mid); menu.Open(menu.Target); menu.Pick("pry"); float since = Time.time; int rang = 0, came = 0; bool lit = false;
+            while (Time.time - since < 80 && openings.IsSealed(h, 0)) { one.Stamina.Left = 100; if (StoreAlarm.All.Count > 0) { if (rang == 0) { rang = openings.Pried(h, 0); came = zombies.Mob.Minds.Count - dead; } lit |= StoreAlarm.All[0].Lit; } yield return null; }
+            float took = Time.time - since; Time.timeScale = 1; yield return new WaitForSeconds(1.2f); Assert.IsFalse(openings.IsSealed(h, 0), "still shut"); Assert.IsTrue(openings.IsOpen(h, 0)); Assert.AreEqual(Prying.AlarmAt, rang, "the alarm"); Assert.IsTrue(lit); Assert.IsTrue(Sounds.Counts.ContainsKey("siren") && Sounds.Counts.ContainsKey("shutter"));
+            zombies.Clear(); yield return Place(before, mid); yield return Go(behind, 2); Assert.IsTrue(IsIn(h, player.transform.position), $"can't walk in, {Vector3.Distance(player.transform.position, behind):0.00} m short: {InTheWay(behind)}"); Time.timeScale = 20; yield return new WaitForSeconds(92); Time.timeScale = 1; yield return null; Assert.AreEqual(0, StoreAlarm.All.Count, "it goes on ringing");
+            Debug.Log($"AUTOTEST entry: a shutter pried open in {took:0} s after the first two steps, {came} zombies came to the alarm");
+            Assert.Greater(came, 3);
+        }
+
+        string InTheWay(Vector3 to)
+        {
+            var p = player.transform.position; var way = to - p; way.y = 0; string s = $"frozen {player.Frozen}, on ground {player.OnGround}, ";
+            foreach (var hit in Physics.CapsuleCastAll(p + Vector3.up * 0.45f, p + Vector3.up * 1.4f, 0.3f, way.normalized, 1, ~0, QueryTriggerInteraction.Ignore)) s += $"{hit.collider.name} ({hit.collider.gameObject.layer}) after {hit.distance:0.00} at {hit.point.y - p.y:0.00}; "; return s;
+        }
+
         bool Has(string what) { foreach (string c in menu.Choices) if (c == what) return true; return false; }
         Openings.Target openings_(ClimbWay to) { LookAt(to.Hole); return openings.Find(player.Eyes.position, (to.Hole - player.Eyes.position).normalized, 2.3f); }
 

@@ -31,8 +31,8 @@ namespace Michigan
 
         public readonly Buf main = new Buf(), fine = new Buf(), shadow = new Buf();
         public readonly List<V3> solid = new List<V3>();       // what you bump into: three corners a face
-        protected Xf at = Xf.Identity;
-        protected V2 shift;                                    // moves the texture, so that no two pieces look alike
+        protected internal Xf at = Xf.Identity;
+        protected internal V2 shift;                                    // moves the texture, so that no two pieces look alike
         protected Buf _b;
         protected int _deep;
 

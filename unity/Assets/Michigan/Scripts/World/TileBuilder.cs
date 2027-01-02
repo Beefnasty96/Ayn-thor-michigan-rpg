@@ -40,6 +40,9 @@ namespace Michigan
             parts.Done();
         }
 
+        public void Add(TilePart p) { if (p != null) Parts.Add(p); }
+        public List<GasStation.Pump> Pumps;       // where somebody can fill up
+
         public void Dispose()
         {
             if (Vertices.IsCreated) Vertices.Dispose();
@@ -56,11 +59,11 @@ namespace Michigan
     /// What is read once and used for all tiles. Any part may be left out.
     public sealed class WorldData
     {
-        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees; public Letters Letters; public PeopleData People; public float[] Reach;   // Reach: of the small things, see Kits
+        public LakeBeds Beds; public FarmData Farms; public StreetData Streets; public ApartmentData Homes; public Sites Sites; public Woods.Shares Trees; public Letters Letters; public PeopleData People; public Stores Stores; public float[] Reach;   // Reach: of the small things, see Kits
 
         public static WorldData Open(MapFiles f) => new WorldData
         {
-            Beds = new LakeBeds(f), Farms = new FarmData(f), Streets = new StreetData(f), Homes = new ApartmentData(f), Sites = new Sites(f), Trees = new Woods.Shares(new TreeModels(f)), People = new PeopleData(f)
+            Beds = new LakeBeds(f), Farms = new FarmData(f), Streets = new StreetData(f), Homes = new ApartmentData(f), Sites = new Sites(f), Trees = new Woods.Shares(new TreeModels(f)), People = new PeopleData(f), Stores = new Stores(f)
         };
     }
 
@@ -98,8 +101,9 @@ namespace Michigan
                 data.Sites?.Shape(w.Data, map);
                 BridgeEnds.Prepare(w.Data, map, around, () => catalog.HousesAround(key), true);
                 var boulders = full ? Boulders.Plan(w.Data, map, around) : null;
-                Doorways.Mend(w.Data, map);
                 GroundPaint.Paint(w.Data, data.Farms, full || w.Data.M < 64 ? 1 : 2);
+                data.Stores?.Open(w.Data, map);          // (the chains keep plants away from their walls: not before the ground is painted)
+                Doorways.Mend(w.Data, map);
                 double before = clock.Elapsed.TotalMilliseconds;
                 var grid = new BuildingGrid(map.Buildings);
                 var bridges = BridgeMesh.Draw(w.Data, map, full);
@@ -119,6 +123,8 @@ namespace Michigan
                 var doorways = new Doorways(w.Data, map, grid, catalog.HousesAround(key), data.Streets?.Fences(key), bridges.Solid, walks?.Walk, walks?.Stop);
                 if (map.Buildings.Count > 0) Buildings(w, map, grid, data.Homes, doorways, room, out plans, out looks, out roads);
                 w.BuildingMilliseconds = clock.Elapsed.TotalMilliseconds - before;
+                var pumps = full && data.Stores != null ? data.Stores.CanopiesOn(w.Data) : null;
+                if (pumps != null) GasStation.Settle(w.Data, map, grid, plans, pumps);
                 if (walks != null && full)
                 {
                     w.Walls ??= new List<SolidPart>(); SolidPart.Add(w.Walls, walks.Walk, "Boardwalks", 0); SolidPart.Add(w.Walls, walks.Stop, "Open fences", Kit.SeeThroughLayer);
@@ -133,8 +139,15 @@ namespace Michigan
                 if (full && plans.Length > 0) w.Homes = new Homes(w.Data, map.Buildings, plans, looks);
                 if (full && data.People != null && !w.Data.OpenWater) w.People = data.People.Plan(key, map, grid, plans, w.Ride);
                 before = clock.Elapsed.TotalMilliseconds;
-                StreetSigns.Data signs = null;
-                if (room != null && data.Reach != null) Yards(w, Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes, true, doorways), data.Reach, room, data.Trees, ref signs);
+                StreetSigns.Data signs = null; Outside outside = null;
+                if (room != null && data.Reach != null) 
+                {
+                    outside = Outside.Plan(w.Data, map, catalog.HousesAround(key), grid, plans, looks, edges, data.Streets, lanes, true, doorways);
+                    var stepped = new HashSet<Door>(); foreach (var s in outside.Steps) stepped.Add(s.Door);
+                    foreach (var p in plans) if (p != null) foreach (var d in p.Doors()) d.Plain = !d.Bay && !d.Deck && !stepped.Contains(d);
+                    Yards(w, outside, data.Reach, room, data.Trees, ref signs);
+                }
+                if (pumps != null) Stores(w, map, grid, plans, looks, data.Stores, pumps, outside, room);
                 if (boulders != null) Stones(w, boulders, room);
                 if (full && data.Streets != null) Signs(w, map, grid, plans, looks, roads, data, signs);
                 w.OutsideMilliseconds = clock.Elapsed.TotalMilliseconds - before;
@@ -172,7 +185,7 @@ namespace Michigan
             if (b.Mesh.Empty) { b.Mesh.Done(); return; }
             // From afar all in one: nearly all of them are in view then.
             if (!w.Full) { w.Add(b.Mesh, "Buildings", 0, TilePart.Look.Building); return; }
-            w.Walls = SolidPart.Of(b.Mesh, b.SolidTriangles);
+            w.Walls = SolidPart.Of(b.Mesh, b.SolidTriangles); if (b.Hidden.Count > 0) SolidPart.Add(w.Walls, b.Hidden, "Walls", 0);
             foreach (var p in b.Mesh.Pieces()) w.Add(p, "Buildings", 0, TilePart.Look.Building, true);
             b.Mesh.Done();
             foreach (var (p, reach) in b.Leaves()) w.Add(p, "Doors", DoorView + reach + 2, TilePart.Look.Door);
@@ -201,6 +214,22 @@ namespace Michigan
             if (roads == null) return;
             foreach (var m in HouseNumbers.Draw(HouseNumbers.Plan(map, data.Streets.Addresses(w.Key), grid, plans, looks, roads, true)).Meshes) w.Add(m, "House numbers", HouseNumbers.View, TilePart.Look.Sign);
             if (data.Letters != null) foreach (var m in ShopNames.Draw(ShopNames.Plan(plans), data.Letters)) w.Add(m, "Shop names", ShopNames.PieceView, TilePart.Look.Name);
+        }
+
+        /// The fronts of the stores of chains, their signs and parking lots; canopies and pumps.
+        static void Stores(TileWork w, TileMap map, BuildingGrid grid, BuildingPlan[] plans, Facade[] looks, Stores stores, List<Canopy> pumps, Outside o, WoodsRoom room)
+        {
+            var land = new StoreLand { Data = w.Data, Map = map, Plans = plans, Looks = looks, Grid = grid, Stores = stores }; if (o != null) foreach (var s in o.Steps) land.Stoops.Add(s.Door);
+            if (o?.Posts != null) land.Free = s => { if (!o.Posts.Clear(s, o.Lines.Poles, o.Signs)) return false; var side = new Vector2(-s.Dir.y, s.Dir.x); room?.Ways.Add((s.At, 1.5)); if (!s.Tall) { room?.Ways.Add((s.At + side * 1.2f, 1.0)); room?.Ways.Add((s.At - side * 1.2f, 1.0)); } return true; };
+            var solid = new List<Vector3>(); void Solid(List<V3> l) { foreach (var p in l) solid.Add(p); }
+            foreach (var p in StoreParts.Of(land, pumps))
+            {
+                w.Add(TilePart.Of(p.Near, "Stores", p.NearSeen, true)); w.Add(TilePart.Of(p.Fine, "Stores, small", p.FineSeen, false)); w.Add(TilePart.Of(p.Tall, "Store signs", StoreParts.TallSeen, true)); Solid(p.Solid);
+            }
+            var gas = GasStation.Draw(w.Data, map, pumps); w.Pumps = gas.Pumps;
+            w.Add(TilePart.Of(gas.Mesh, "Gas stations", 900, true)); Solid(gas.Solid);
+            if (solid.Count == 0) return;
+            w.Walls ??= new List<SolidPart>(); SolidPart.Add(w.Walls, solid, "Stores", 0);
         }
 
         static void Stones(TileWork w, Boulders o, WoodsRoom room)

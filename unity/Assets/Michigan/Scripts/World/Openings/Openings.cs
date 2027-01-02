@@ -32,7 +32,7 @@ namespace Michigan
 
         sealed class DoorState { public bool Open, Locked, Tried, Burst; }
 
-        sealed class Known { public readonly Dictionary<int, DoorState> Doors = new Dictionary<int, DoorState>(); public readonly Dictionary<int, Pane> Windows = new Dictionary<int, Pane>(); public readonly HashSet<int> Unlatched = new HashSet<int>(); }
+        sealed class Known { public bool Left; public readonly Dictionary<int, DoorState> Doors = new Dictionary<int, DoorState>(); public readonly Dictionary<int, Pane> Windows = new Dictionary<int, Pane>(); public readonly HashSet<int> Unlatched = new HashSet<int>(); }
 
         readonly Dictionary<(Vector2Int, int), Known> known = new Dictionary<(Vector2Int, int), Known>();
         readonly Insides insides; readonly WorldStreamer world; readonly Dictionary<Collider, (Insides.Home home, int n)> leaves = new Dictionary<Collider, (Insides.Home, int)>(); readonly List<Insides.Home> swinging = new List<Insides.Home>();
@@ -68,10 +68,24 @@ namespace Michigan
 
         // ------------------------------------------------------------ doors
 
+        // Steel shutters: how far the player got with each, 0 to Prying. ThingsKept saves it. By building and door, as in the old game.
+        public const int Prying = 10; public static readonly Dictionary<string, int> Progress = new Dictionary<string, int>();
+        static string NameOf(Insides.Home h, int n) => KeyOf(h.Tile, h.Building) + ":" + n;
+        /// Was this gun store locked up before anybody got in? Steel over its windows then, and before each door that wasn't pried open.
+        public static bool IsSealed(Insides.Home h) => h.Of.Buildings[h.Building].Shop?.Sealed == true;
+        public int Pried(Insides.Home h, int n) => Progress.TryGetValue(NameOf(h, n), out int p) ? p : 0;
+        public bool IsSealed(Insides.Home h, int n) => IsSealed(h) && !h.Leaves[n].Up && Pried(h, n) < Prying;
+        /// One step of prying. True when that was the last one.
+        public bool Pry(Insides.Home h, int n) { int p = Progress[NameOf(h, n)] = Pried(h, n) + 1; if (p < Prying) return false; Unseal(h, n); return true; }
+        /// The shutter goes up, and the door behind it was never locked.
+        void Unseal(Insides.Home h, int n) { Progress[NameOf(h, n)] = Prying; DoorOf(h, n).Locked = false; Turns++; if (!swinging.Contains(h)) swinging.Add(h); }
+
         DoorState DoorOf(Insides.Home h, int n)
         {
             var k = Of(KeyOf(h));
-            if (!k.Doors.TryGetValue(n, out var d)) k.Doors[n] = d = new DoorState { Locked = Chance(KeyOf(h.Tile, h.Building), n, "lock") < Share(h.Of.Plans[h.Building], h.Leaves[n]) };
+            // (Some doors for cars are up: nobody closed them.)
+            if (!k.Doors.TryGetValue(n, out var d) && h.Leaves[n].Up) k.Doors[n] = d = new DoorState { Open = true };
+            if (d == null) k.Doors[n] = d = new DoorState { Locked = Chance(KeyOf(h.Tile, h.Building), n, "lock") < Share(h.Of.Plans[h.Building], h.Leaves[n]) };
             return d;
         }
 
@@ -86,12 +100,13 @@ namespace Michigan
         public bool TryDoor(Insides.Home h, int n, bool inside)
         {
             var d = DoorOf(h, n); d.Tried = true;
+            if (IsSealed(h, n)) { if (!inside) return false; Unseal(h, n); }
             if (d.Locked && !inside && WayIn(h, n)) return false;
             d.Locked = false; SetDoor(h, n, true); return true;
         }
 
         /// Broken down: it stays open for good.
-        public void Burst(Insides.Home h, int n) { var d = DoorOf(h, n); d.Burst = true; d.Locked = false; SetDoor(h, n, true); }
+        public void Burst(Insides.Home h, int n) { if (IsSealed(h, n)) return; var d = DoorOf(h, n); d.Burst = true; d.Locked = false; SetDoor(h, n, true); }
 
         public void SetDoor(Insides.Home h, int n, bool open)
         {
@@ -123,13 +138,14 @@ namespace Michigan
         internal void Dress(Insides.Home h, GameObject to, Material outside)
         {
             h.Leaves = h.Of.Plans[h.Building].Leaves(); int n = h.Leaves.Count; h.Solids = new BoxCollider[n]; h.Swing = new float[n];
-            var all = new GameObject("Doors"); all.transform.SetParent(to.transform, false);
+            var all = new GameObject("Doors"); all.transform.SetParent(to.transform, false); Leave(h); h.Shutters = null;
+            if (IsSealed(h)) { h.Shutters = new Shutter[n]; for (int k = 0; k < n; k++) if (!h.Leaves[k].Up) h.Shutters[k] = new Shutter(h.Leaves[k], all.transform, world.StoreMaterial, !IsSealed(h, k)); }
             for (int k = 0; k < n; k++)
             {
                 var (at, x, z, size) = Leaf.Place(h.Leaves[k], 0); var o = new GameObject("Door " + k + " solid"); o.transform.SetParent(all.transform, false);
                 o.transform.localPosition = TilePart.Turned(at); o.transform.localRotation = Quaternion.LookRotation(Way(z), Vector3.up);
                 var box = h.Solids[k] = o.AddComponent<BoxCollider>(); box.size = new Vector3(size.x * (float)Door.Width, size.y * (float)Door.Height, Thick);
-                leaves[box] = (h, k); bool open = known.TryGetValue(KeyOf(h), out var was) && was.Doors.TryGetValue(k, out var d) && d.Open; box.enabled = !open; h.Swing[k] = open ? 1 : 0;
+                leaves[box] = (h, k); bool open = h.Leaves[k].Up ? DoorOf(h, k).Open : known.TryGetValue(KeyOf(h), out var was) && was.Doors.TryGetValue(k, out var d) && d.Open; box.enabled = !open; h.Swing[k] = open ? 1 : 0;
             }
             h.LeafMesh = new Mesh { name = "Doors" }; h.LeafMesh.MarkDynamic(); all.AddComponent<MeshFilter>().sharedMesh = h.LeafMesh;
             var r = all.AddComponent<MeshRenderer>(); r.sharedMaterial = outside; r.shadowCastingMode = ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
@@ -141,7 +157,17 @@ namespace Michigan
         {
             if (h.Solids == null) return;
             foreach (var c in h.Solids) leaves.Remove(c);
-            h.Solids = null; swinging.Remove(h); Dirty = true;
+            if (h.Shutters != null) foreach (var s in h.Shutters) s?.Drop();
+            h.Shutters = null; h.Solids = null; swinging.Remove(h); Dirty = true;
+        }
+
+        /// A building's inside is there for the first time: its doors and windows the way others left them.
+        void Leave(Insides.Home h)
+        {
+            var was = Of(KeyOf(h)); if (!BreakIns.On || was.Left) return; was.Left = true; var plan = h.Of.Plans[h.Building]; string key = KeyOf(h.Tile, h.Building);
+            BreakIns.Leave(plan, plan.Doors(), BreakIns.Of(h.Of.Buildings[h.Building], h.Inside.Jobs, key), key, h.Inside.Windows,
+                (n, burst) => { if (!was.Doors.ContainsKey(n)) was.Doors[n] = new DoorState { Open = burst, Tried = burst, Burst = burst }; },
+                (k, cleared) => { var e = h.Inside.Windows[k]; var w = At(h, e.Wall, e.X, e.Y); if (w != null && !was.Windows.ContainsKey(w.Id)) was.Windows[w.Id] = cleared ? Pane.Cleared : Pane.Broken; });
         }
 
         static readonly int[] corners = { 0, 1, 2, 0, 2, 3 };
@@ -185,6 +211,7 @@ namespace Michigan
                     if (h.Swing[k] == want) continue;
                     h.Swing[k] = Mathf.MoveTowards(h.Swing[k], want, dt * (h.Leaves[k].Bay ? 0.7f : 2.8f)); still &= h.Swing[k] == want;
                 }
+                if (h.Shutters != null) for (int k = 0; k < h.Shutters.Length; k++) if (h.Shutters[k] is { } roll && roll.Roll < 1 && !IsSealed(h, k)) { roll.Set(Mathf.MoveTowards(roll.Roll, 1, dt * 1.1f)); still &= roll.Roll >= 1; }
                 Draw(h, false);
                 if (still) swinging.RemoveAt(i);
             }
@@ -251,6 +278,7 @@ namespace Michigan
                     }
                 }
                 var look = h.Of.Looks[h.Building]; var ring = h.Of.Buildings[h.Building].Ring; if (h.Area == 0) h.Area = Shapes.Area(ring);
+                if (IsSealed(h)) continue;                 // (its windows are behind steel)
                 for (int q = 0; q < ring.Length; q++)
                 {
                     if (look.Walls[q].Bays == 0) continue;
@@ -347,7 +375,7 @@ namespace Michigan
         public Seen EntryWindow(Insides.Home h, int n, out Vector3 from, out ClimbWay into)
         {
             from = default; into = null;
-            if (!h.Ready || h.Inside.Floors == 0) return null;
+            if (!h.Ready || h.Inside.Floors == 0 || IsSealed(h)) return null;
             int unit = h.Of.Plans[h.Building].Units.FindIndex(u => u.Door == n); var door = h.Leaves[n].C;
             var list = h.Inside.Windows.FindAll(w => unit < 0 || w.Unit == unit); list.Sort((a, b) => (a.C - door).sqrMagnitude.CompareTo((b.C - door).sqrMagnitude));
             foreach (var e in list)
@@ -366,7 +394,7 @@ namespace Michigan
         {
             foreach (var h in insides.All)
             {
-                if (!h.Ready || h.Inside.Floors == 0) continue;
+                if (!h.Ready || h.Inside.Floors == 0 || IsSealed(h)) continue;
                 var p3 = ToTile(h, at); var p = new Vector2(p3.x, p3.z);
                 if (!h.Bounds.Grow(0.1).Has(p)) continue;
                 var ring = h.Of.Buildings[h.Building].Ring;
@@ -389,7 +417,7 @@ namespace Michigan
 
         bool IZombieDoors.Find(RaycastHit hit, Vector3 here, Vector3 there, ZombiePaths.Gate gate)
         {
-            if (leaves.TryGetValue(hit.collider, out var d)) { gate.Kind = ZombiePaths.Kind.Door; gate.Thing = d; gate.Id = IdOf(d.home, false, d.n); gate.Cost = ZombiePaths.ShutDoor; return true; }
+            if (leaves.TryGetValue(hit.collider, out var d)) { if (IsSealed(d.home, d.n)) return false; gate.Kind = ZombiePaths.Kind.Door; gate.Thing = d; gate.Id = IdOf(d.home, false, d.n); gate.Cost = ZombiePaths.ShutDoor; return true; }
             foreach (float up in heights)
             {
                 if (!Ray(here + Vector3.up * up, there + Vector3.up * up, out var glass)) continue;

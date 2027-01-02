@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using static Michigan.Gd;
 
 namespace Michigan
@@ -44,11 +45,28 @@ namespace Michigan
                     mask[j * nx + i] = (byte)(ok ? 1 : 0);
                 }
         }
-        /// As Setup(), for the wider ways.
-        public void SetupRoomy(R2 room, bool whole, Func<V2, bool> inside, R2 flight = default)
+        /// How far every cell is from the nearest of these lines, up to `most`.
+        float[] Gaps(List<(Vector2 a, Vector2 b)> lines, float most)
+        {
+            var o = new float[nx * ny]; Array.Fill(o, most); float x0 = (float)box.position.x + (float)cell * 0.5f, y0 = (float)box.position.y + (float)cell * 0.5f, c = (float)cell;
+            foreach (var (a, b) in lines)
+            {
+                var d = b - a; float l2 = Math.Max(d.x * d.x + d.y * d.y, 1e-9f);
+                int i0 = Math.Max(0, (int)Math.Floor((Math.Min(a.x, b.x) - most - x0) / c)), i1 = Math.Min(nx - 1, (int)Math.Ceiling((Math.Max(a.x, b.x) + most - x0) / c)), j0 = Math.Max(0, (int)Math.Floor((Math.Min(a.y, b.y) - most - y0) / c)), j1 = Math.Min(ny - 1, (int)Math.Ceiling((Math.Max(a.y, b.y) + most - y0) / c));
+                for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
+                {
+                    float px = x0 + i * c - a.x, py = y0 + j * c - a.y, t = Math.Min(Math.Max((px * d.x + py * d.y) / l2, 0), 1), ex = px - d.x * t, ey = py - d.y * t, e = ex * ex + ey * ey; ref float was = ref o[j * nx + i];
+                    if (e < was * was) was = (float)Math.Sqrt(e);
+                }
+            }
+            return o;
+        }
+        /// As Setup(), for the wider ways. borders: the lines on which `inside` may change. Farther from those than people keep from walls one look is enough
+        /// (sixteen at every spot of a theater took twenty seconds).
+        public void SetupRoomy(R2 room, bool whole, Func<V2, bool> inside, R2 flight = default, List<(Vector2 a, Vector2 b)> borders = null)
         {
             box = room; roomy = true; cell = FINE; masks = new byte[Ease.Length + 1][];
-            nx = Math.Max(1, (int)(box.size.x / cell)); ny = Math.Max(1, (int)(box.size.y / cell)); V2 lo = box.position, up = box.end;
+            nx = Math.Max(1, (int)(box.size.x / cell)); ny = Math.Max(1, (int)(box.size.y / cell)); V2 lo = box.position, up = box.end; var gaps = borders == null ? null : Gaps(borders, (float)(Ease[0] + WALL + 0.05));
             for (int k = 0; k <= Ease.Length; k++)
             {
                 double keep = k < Ease.Length ? Ease[k] : SQUEEZE, far = keep + WALL; var m = masks[k] = new byte[nx * ny]; R2 stairs = flight.size.x > 0 ? flight.Grow(keep) : default;
@@ -57,7 +75,8 @@ namespace Michigan
                     V2 p = At(q);
                     if (k > 0 && masks[k - 1][q] == 1) { m[q] = 1; continue; }
                     bool ok = p.x > lo.x + far && p.y > lo.y + far && p.x < up.x - far && p.y < up.y - far && !(stairs.size.x > 0 && stairs.HasPoint(p));
-                    if (!whole) for (int a = 0; a < 16 && ok; a++) ok = inside(p + V2.FromAngle(a * Math.PI * 0.125) * far);
+                    if (!whole && ok && gaps != null && gaps[q] > far + 0.02) ok = inside(p);
+                    else if (!whole) for (int a = 0; a < 16 && ok; a++) ok = inside(p + V2.FromAngle(a * Math.PI * 0.125) * far);
                     m[q] = (byte)(ok ? 1 : 0);
                 }
             }

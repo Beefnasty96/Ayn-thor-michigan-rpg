@@ -261,7 +261,13 @@ namespace Michigan
         }
 
         double Good() => Stars.Good(ItemOf(Held));
-        void Wear() { var it = ItemOf(Held); if (it == null) return; bool before = Stars.WornOut(it); Stars.Use(it); if (!before && Stars.WornOut(it)) of.Searcher.Say($"Your {Items.Low(Items.Title(it))} is worn out."); }
+        /// Is such a tool carried, and how good is it?
+        public bool Has(string id) => Array.Find(Tools, o => o.Id == id) is { } t && ItemOf(t) != null;
+        public double How(string id) => Array.Find(Tools, o => o.Id == id) is { } t && ItemOf(t) is { } it ? Stars.Good(it) : 1;
+        static readonly (string, double)[] pries = { ("upper_arm_r", 1), ("upper_arm_l", 0.8), ("forearm_r", 0.6), ("forearm_l", 0.5) };
+        /// One step with the pry bar.
+        public void Pried() { if (Held != null) Wear(0.25); of.Exert(7, 40, 25); Strain(3, pries); }
+        void Wear(double times = 1) { var it = ItemOf(Held); if (it == null) return; bool before = Stars.WornOut(it); Stars.Use(it, times); if (!before && Stars.WornOut(it)) of.Searcher.Say($"Your {Items.Low(Items.Title(it))} is worn out."); }
 
         // ------------------------------------------------------------ what it does to the player
 

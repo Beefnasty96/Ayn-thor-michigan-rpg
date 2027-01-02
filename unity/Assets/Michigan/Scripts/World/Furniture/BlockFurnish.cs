@@ -187,7 +187,7 @@ namespace Michigan
             int id = m.Id; reach = new RoomReach { points = _points };
             bool whole = m.Area > _box.GetArea() - 0.05; R2 stairs = planner.Stair == null ? default : new R2(planner.Stair.Flight);
             if (!Roomy) { reach.Setup(_box, whole, p => planner.RoomAt(p) == id, stairs); return; }
-            reach.SetupRoomy(_box, whole, p => planner.RoomAt(p) == id, stairs); reach.Settle(placed.Count > 0 && home ? placed : new List<R2>());
+            reach.SetupRoomy(_box, whole, p => planner.RoomAt(p) == id, stairs, whole ? null : planner.Borders()); reach.Settle(placed.Count > 0 && home ? placed : new List<R2>());
         }
 
         void Use(R2 rect, int front) { _r = rect; _front = front; _flip = false; W = front % 2 == 0 ? rect.size.x : rect.size.y; D = front % 2 == 0 ? rect.size.y : rect.size.x; }
@@ -222,7 +222,12 @@ namespace Michigan
                     if (planner.RoomAt(c + inward * 0.6) != m.Id) continue;
                     // A clear walkway straight in from the front door.
                     V2 side = new V2(-inward.y, inward.x) * 0.9; double deep = Clamp(Math.Min(_box.size.x, _box.size.y) * 0.4, 1.4, 4.5);
-                    if (d.Bay > 0)
+                    if (m.Role.StartsWith("vv_bay", StringComparison.Ordinal) || m.Role is "vv_paint" or "dl_service" || d.Use == "show")
+                    {
+                        // A car stands right behind it.
+                        side *= Math.Max(1, d.Bay * 0.5 / 0.9); deep = 1.15;
+                    }
+                    else if (d.Use == "garage")
                     {
                         // Room to drive in, all the way for the first.
                         side *= Math.Max(1, d.Bay * 0.5 / 0.9); deep = 0.9;

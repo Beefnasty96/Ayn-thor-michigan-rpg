@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -54,7 +55,7 @@ namespace Michigan.Tests
                     var h = zombies.Indoors.Of(m.Within.Value); if (h == null) { bad.Add($"stop {stops}: in {m.Within}, which has no inside"); continue; }
                     inside++; var i = h.Home.Inside; double over = m.Feet.y - i.Look.Floor; int level = (int)System.Math.Round(over / i.Look.Storey); floors.Add(level); if (level > 0) upstairs++;
                     if (!IsIn(h.Home, m.Feet)) bad.Add($"stop {stops}: {m.Id} isn't in building {h.Home.Building}");
-                    else if (System.Math.Abs(over - level * i.Look.Storey) > 0.08) bad.Add($"stop {stops}: {m.Id} stands {over - level * i.Look.Storey:0.00} m off floor {level} of building {h.Home.Building}");
+                    else if (System.Math.Abs(over - level * i.Look.Storey) > 0.08) bad.Add($"stop {stops}: {m.Id} stands {over - level * i.Look.Storey:0.00} m off floor {level} of building {h.Home.Building}, a {h.Home.Of.Plans[h.Home.Building].Kind}, at {world.ToWorld(m.Feet)}");
                     else if (level < 1) { string on = world.Insides.FloorUnder(m.Feet); if (on == null) bad.Add($"stop {stops}: nothing under {m.Id}"); else under.Add(on); }
                     if (!ZombiePaths.IsFree(m.Feet + Vector3.up * 0.05f)) bad.Add($"stop {stops}: {m.Id} stands in something on floor {level} of a {h.Home.Of.Plans[h.Home.Building].Kind} {h.Home.Building} at {world.ToWorld(m.Feet)}");
                 }
@@ -67,7 +68,7 @@ namespace Michigan.Tests
                     tall.Add($"{h.Home.Of.Plans[h.Home.Building].Kind} {h.Home.Building}: {h.Home.Inside.Floors} floors, {lived} belong in it, {h.Count} are, {above} of {tries} places above");
                 }
                 foreach (var h in zombies.Indoors.Houses) { if (h.Room > 0 && world.PeopleOf(h.Home.Tile)?.In.TryGetValue(h.Home.Building, out var due) == true && h.Count < System.Math.Min(due.Count, h.Room + h.Count) * 0.7) bad.Add($"stop {stops}: {h.Count} of {due.Count} are in building {h.Home.Building}"); if (h.Room < 0) bad.Add($"stop {stops}: building {h.Home.Building} holds {h.Count} on {h.Size:0} m2"); if (h.Room == 0) full++; }
-                sum += inside;
+                sum += inside; Debug.Log($"AUTOTEST indoors stop {stops}: a {all.Plans[n].Kind} {n}, {inside} inside, near it {string.Join(", ", zombies.Indoors.Houses.Select(h => h.Home.Of.Plans[h.Home.Building].Kind + " " + h.Home.Building + ": " + h.Count))}");
             }
             Debug.Log($"AUTOTEST indoors: {stops} places, {sum} in buildings there, {upstairs} of them upstairs, on {floors.Count} different floors, on {string.Join(", ", under)}, {full} buildings full; {bad.Count} FAILED\n" + string.Join("\n", bad) + "\nTALL " + string.Join("\nTALL ", tall) + "\n\n");
             Assert.IsEmpty(bad); Assert.Greater(sum, 40); // (who is upstairs is chance, and few live in tall houses here: what counts is that they can be put there)

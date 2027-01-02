@@ -40,11 +40,12 @@ namespace Michigan
         const MeshUpdateFlags Trust = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
         public string Name;
-        public enum Look { Road, Grass, Water, Building, Door, Wire, Drive, Boulder, Sign, Name, Field, Plank }   // drawn like a road, the ground, water ...
+        public enum Look { Road, Grass, Water, Building, Door, Wire, Drive, Boulder, Sign, Name, Field, Plank, Store }   // drawn like a road, the ground, water ...
         public Look As;
         public bool Shadow;
         public float Seen;                             // up to so many metres from its middle, 0: always
         public Bounds Bounds;
+        FurnitureWork.Part pieces;
         NativeArray<Vertex> road; NativeArray<Board> board; NativeArray<Wall> wall; NativeArray<TileBuilder.Vertex> grass; NativeArray<ushort> small; NativeArray<uint> large;
 
         /// null if there is nothing in it.
@@ -74,6 +75,13 @@ namespace Michigan
             return o;
         }
 
+        /// What is drawn like furniture: the fronts and signs of stores.
+        public static TilePart Of(FurnitureKit.Buf b, string name, float seen, bool shadow)
+        {
+            var p = b == null || b.Tris == 0 ? null : FurnitureWork.Part.Of(b, name); if (p == null) return null;
+            return new TilePart { Name = name, Seen = seen, As = Look.Store, Shadow = shadow, Bounds = p.Bounds, pieces = p };
+        }
+
         /// Power lines (PowerWire.shader).
         public static TilePart Of(Wires w, float seen)
         {
@@ -97,6 +105,7 @@ namespace Michigan
 
         public Mesh Make()
         {
+            if (pieces != null) return pieces.Make();
             var o = new Mesh { name = Name }; bool isGrass = As == Look.Grass || As == Look.Wire; int corners = isGrass ? grass.Length : wall.IsCreated ? wall.Length : board.IsCreated ? board.Length : road.Length;
             if (isGrass) { o.SetVertexBufferParams(grass.Length, TileBuilder.Layout); o.SetVertexBufferData(grass, 0, 0, grass.Length, 0, Trust); }
             else if (wall.IsCreated) { o.SetVertexBufferParams(corners, walls); o.SetVertexBufferData(wall, 0, 0, corners, 0, Trust); }
@@ -126,6 +135,7 @@ namespace Michigan
 
         public void Dispose()
         {
+            pieces?.Dispose();
             if (road.IsCreated) road.Dispose();
             if (board.IsCreated) board.Dispose();
             if (wall.IsCreated) wall.Dispose();

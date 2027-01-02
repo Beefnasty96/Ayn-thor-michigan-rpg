@@ -3,7 +3,7 @@ extends SceneTree
 ## how many, then for each: length of its name, name, 1 if it goes round, how many samples, the samples (16 bits, 22,050 a second).
 const ONCE := ["chop", "glass", "bits", "door", "latch", "rattle", "sash", "clang", "lamp", "flesh", "heart", "breath", "gauze", "groan0", "groan1", "groan2", "groan3", "thump", "shove", "pry", "shutter",
 	"munch", "gulp", "can", "rustle", "paddle", "igniter", "hiss_out", "dirt", "cord", "swish", "knock", "stomp", "shot", "shot_9", "shot_22", "shot_556", "shot_308", "shot_12", "shot_quiet", "shot_quiet_22", "pump", "bolt_open", "bolt_close", "round", "shell",
-	"mag_out", "mag_in", "slide", "dry", "wall"]
+	"mag_out", "mag_in", "slide", "dry", "wall", "siren"]
 func _init() -> void:
 	var to := String(OS.get_cmdline_user_args()[0])
 	var all := []

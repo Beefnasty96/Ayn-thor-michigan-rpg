@@ -61,6 +61,7 @@ namespace Michigan
             if (cuts && !player.Climbing) { cuts = false; Glass?.Invoke(false); }
             if (busyDone != null)
             {
+                if (lets && no.WasPressedThisFrame()) { busyDone = null; lets = false; bar.SetActive(false); player.Frozen = false; timer = 0; Say("You let go."); return; }
                 busyLeft -= dt; fill.anchorMax = new Vector2(Mathf.Clamp01(1 - busyLeft / busyWhole), 1);
                 if (busyLeft <= 0) { var done = busyDone; busyDone = null; bar.SetActive(false); if (busyStill) player.Frozen = false; timer = 0; done(); }
                 if (prompt.text != "") prompt.text = "";
@@ -91,6 +92,7 @@ namespace Michigan
         string Name(Openings.Target t)
         {
             if (t.Door < 0) return openings.State(t.Window) >= Pane.Broken ? "Broken window" : "Window";
+            if (openings.IsSealed(t.Home, t.Door)) return "Steel shutter";
             bool bay = t.Home.Leaves[t.Door].Bay;
             if (openings.IsLocked(t.Home, t.Door) && openings.IsTried(t.Home, t.Door) && !openings.IsOpen(t.Home, t.Door)) return bay ? "Locked garage door" : "Locked door";
             return bay ? "Garage door" : "Door";
@@ -106,6 +108,11 @@ namespace Michigan
             {
                 bool locked = openings.IsLocked(t.Home, t.Door);
                 if (openings.IsOpen(t.Home, t.Door)) { l.Add(("close_door", "Close door")); return l; }
+                if (openings.IsSealed(t.Home, t.Door) && !t.Inside)
+                {
+                    if (Pryer == null || !Pryer.HasBar) { about = "A steel shutter with padlocks. It takes a pry bar."; return l; }
+                    int done = openings.Pried(t.Home, t.Door); l.Add(("pry", done == 0 ? "Pry it open" : $"Keep prying ({done * 100 / Openings.Prying} %)")); about = "Nobody got in here. It is hard work, and loud."; return l;
+                }
                 l.Add(("open_door", "Open door"));
                 if (t.Inside) { l.Add(locked ? ("unlock", "Unlock door") : ("lock", "Lock door")); if (locked) about = "Locked. It opens from this side."; }
                 else if (locked && Rival && Rival.Stash.Carry.DoorKey(Stash.NameOf(t.Home))) l.Insert(0, ("unlock", "Unlock door"));
@@ -154,6 +161,7 @@ namespace Michigan
             switch (id)
             {
                 case "open_door": Gestures.Make("do_push"); if (openings.TryDoor(t.Home, t.Door, t.Inside)) Sounds.Play("latch", t.Hit, -8); else { Sounds.Play("rattle", t.Hit, -4); Say("It's locked. You need a key, or another way in."); } break;
+                case "pry": Pryer.Begin(t); break;
                 case "close_door":
                     if (openings.IsBurst(t.Home, t.Door)) Say("They broke it down. It won't close any more.");
                     else if (openings.DoorwayTaken(t.Home, t.Door)) Say("Something is in the doorway.");
@@ -173,10 +181,14 @@ namespace Michigan
         /// Something that takes a moment. The player stands still meanwhile.
         void Do(string what, float seconds, Action done)
         {
-            busyDone = done; busyLeft = busyWhole = seconds; busyStill = what != "";
+            busyDone = done; busyLeft = busyWhole = seconds; busyStill = what != ""; lets = false;
             if (!busyStill) return;
             player.Frozen = true; wakes = false; bar.SetActive(true); fill.anchorMax = new Vector2(0, 1); Say(what, seconds + 0.2f);
         }
+
+        /// Such a thing that can be let go of. Prying is the one that does it.
+        public void Work(string what, float seconds, Action done) { Do(what, seconds, done); lets = true; }
+        public Prying Pryer; bool lets;
 
         public void Say(string text, float seconds = 3) { message.text = text; messageLeft = seconds; }
 

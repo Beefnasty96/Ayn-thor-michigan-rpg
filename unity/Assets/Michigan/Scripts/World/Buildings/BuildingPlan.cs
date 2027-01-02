@@ -15,10 +15,12 @@ namespace Michigan
         public double Floor, Ground;              // heights: of its sill, of the ground outside
         public double Wide = Width, High = Height;
         public bool Bay;                          // for cars: rolls up
+        public bool Plain;                        // nobody built steps before it with the tile: its inside brings plain ones
         public bool Back, Stay;                   // for the crew; not to be moved between the windows
         public DeckSpot Spot;                     // of the deck it leads onto
         public bool Deck => Spot != null;         // its ground is the deck then
         public Color? Look;                       // null: from the kind of building
+        public string Use; public bool Up;        // of chains: what for; it begins rolled up
 
         public Door(Vector2[] ring, double area, int wall, double s, double floor, TileData t, double wide = Width)
         {
@@ -53,7 +55,7 @@ namespace Michigan
     public sealed class Listing { public string Name, Category; public Vector2 At; }
 
     /// One of several shops side by side in a building: from X0 to X1 along its long axis.
-    public sealed class Unit { public double X0, X1; public string Kind, Name; public int Door; }
+    public sealed class Unit { public double X0, X1; public string Kind, Name; public int Door; public bool Within; public GarageLay Lay; }       // (Within: the first one has all around it; Lay: of a mechanic)
 
     /// The outline's own directions: along the longest wall and across it (InteriorBuilder.Frame).
     public readonly struct Frame
@@ -86,7 +88,7 @@ namespace Michigan
 
     /// How a building is entered and used (the doors in interior_builder.gd). Every building that can be entered has a main door, on
     /// the wall that faces the nearest street.
-    /// Not here yet: the chains, malls, hospitals, schools and so on with doors of their own (see README.md).
+    /// Not here yet: malls, hospitals, schools and so on with doors of their own (see README.md).
     public sealed class BuildingPlan
     {
         public const double Smallest = 14;        // square metres
@@ -94,7 +96,9 @@ namespace Michigan
             "water_tower", "stadium", "grandstand", "bridge" };
 
         /// Ground floor businesses with homes above. (Others have offices there.)
-        static readonly HashSet<string> homesAbove = new HashSet<string> { "store", "restaurant", "cafe", "bar", "convenience", "salon" };
+        static readonly HashSet<string> homesAbove = new HashSet<string> { "store", "restaurant", "cafe", "bar", "convenience", "salon", "weed", "gunpawn" };
+        /// Chains that may have only a part of a building (SHOP_PARTS).
+        static readonly HashSet<string> shopParts = new HashSet<string> { McFatface.KIND, WeedShop.KIND, GunPawn.KIND, Dealer.KIND };
 
         public string Kind, Name = "";
         public Door Main;
@@ -117,7 +121,7 @@ namespace Michigan
             var grid = new HashSet<Vector2Int>();
             foreach (var r in roads)
             {
-                if (r.Class == "rail" || r.Class.StartsWith("water", StringComparison.Ordinal)) continue;
+                if (r.Store || r.Class == "rail" || r.Class.StartsWith("water", StringComparison.Ordinal)) continue;
                 for (int q = 0; q + 1 < r.Points.Length; q++)
                 {
                     Vector2 a = r.Points[q], b = r.Points[q + 1];
@@ -212,14 +216,55 @@ namespace Michigan
                     if (k != "" && p.Name != "" && BuildingKinds.Rank(k) < rank) { rank = BuildingKinds.Rank(k); name = p.Name; }
                 }
             if (kind == "house" || kind == "garage" || kind == "shed") name = "";
-            var plan = Units_(t, grid, ring, area, floor, kind, listings, top, others, self);
-            if (reach != null && plan != null && !plan.Doors().Exists(d => !d.Bay && reach.Open(d, ring, self))) plan = null;       // (a row of shops nobody gets into: one building then)
+            var shop = b.Shop; bool share = shop != null && shop.Share;
+            if (shop != null && !share) { kind = shop.Kind; name = shop.Title; }
+            else if (share && shop.Seller)
+            {
+                // What the building is without it.
+                var rest = listings?.FindAll(p => p.Category != WeedShop.LISTING && p.Category != GunPawn.LISTING);
+                kind = BuildingKinds.Classify(b.Class, rest, Math.Abs(area), top - b.Base); name = rest != null && rest.Count > 0 ? rest[0].Name : "Corner Store";
+            }
+            BuildingPlan plan = null; bool row = false;
+            if (b.Mart != null) { kind = AllMart.KIND; name = AllMart.NAMES[b.Mart.Brand]; plan = Stores.MartDoors(b.Mart, t, ring, area, floor, others, self); }
+            if (plan != null)
+            {
+                // The restaurant in its front keeps its own door.
+                var other = share ? ShareWith(b, t, grid, ring, area, floor, kind, name, others, self) : null;
+                if (other != null) { plan.Extra.Insert(0, other.Extra[0]); plan.Units.AddRange(other.Units); }
+            }
+            else if (b.Garage != null && !b.Garage.Share) { kind = "mechanic"; name = Vulvalean.NAMES[b.Garage.Brand]; plan = Stores.GarageDoors(b.Garage, t, ring, area, floor, others, self); }
+            else if (shop?.Kind == Dealer.KIND) plan = Stores.DealerDoors(b, t, ring, area, floor, others, self);
+            else if (share)
+            {
+                if (shop.Seller)
+                {
+                    // In a row of shops it is one of them.
+                    plan = Units_(b, t, grid, ring, area, floor, "store", listings, top, others, self);
+                    if (plan != null && plan.Units.Exists(u => u.Kind == shop.Kind && u.X1 - u.X0 > WeedShop.WIDEST)) plan = null;
+                    if (plan != null && !BuildingKinds.Storefront.Contains(kind)) kind = "store";
+                }
+                plan ??= ShareWith(b, t, grid, ring, area, floor, kind, name, others, self);
+                if (plan == null) { kind = shop.Kind; name = shop.Title; }
+            }
+            else
+            {
+                plan = Units_(b, t, grid, ring, area, floor, kind, listings, top, others, self); row = true;
+                if (plan == null && b.Garage != null) { Stores.TakeOver(t, others.All, self, grid); listings?.Clear(); return Of(b, t, grid, listings, others, self, homes, reach); }
+            }
+            if (reach != null && plan != null && !row && !plan.Doors().Exists(d => !d.Bay && reach.Open(d, ring, self)))
+            {
+                // (A chain keeps its front, and gets another way in.)
+                var other = reach.Elsewhere(ring, area, floor, self); if (other != null) { other.Stay = other.Back = true; plan.Extra.Add(other); }
+            }
+            if (row && reach != null && plan != null && !plan.Doors().Exists(d => !d.Bay && reach.Open(d, ring, self))) plan = null;       // (a row of shops nobody gets into: one building then)
             if (plan == null)
             {
-                var door = BestDoor(t, grid, ring, area, floor, others, self);
+                var door = BestDoor(t, grid, ring, area, floor, others, self, shop?.Doors);
+                if (door == null && shop != null) door = BestDoor(t, grid, ring, area, floor, others, self);
                 if (reach != null && (door == null || !reach.Open(door, ring, self))) { var other = reach.Elsewhere(ring, area, floor, self); if (other != null) { door = other; door.Stay = true; } }
                 if (door == null) return null;
                 plan = new BuildingPlan { Main = door };
+                if (shopParts.Contains(kind) && !share && shop != null) plan.StoreDoors(b, t, grid, ring, area, floor, others, self);
             }
             plan.Kind = kind; plan.Name = name;
             if (kind == "apartment" || homesAbove.Contains(kind) && top - floor > 5)
@@ -262,13 +307,14 @@ namespace Michigan
         }
 
         /// On the wall facing the nearest street, not high above the ground outside. Facade then moves it to fit in with the windows.
-        static Door BestDoor(TileData t, HashSet<Vector2Int> grid, Vector2[] ring, double area, double floor, BuildingGrid others, int self)
+        /// only: which walls it may be in (empty or null: any).
+        static Door BestDoor(TileData t, HashSet<Vector2Int> grid, Vector2[] ring, double area, double floor, BuildingGrid others, int self, List<bool> only = null)
         {
             int best = -1; double least = double.PositiveInfinity, at = 0;
             for (int q = 0; q < ring.Length; q++)
             {
                 Vector2 p0 = ring[q], p1 = ring[(q + 1) % ring.Length]; double seg = Shapes.Distance(p0, p1);
-                if (seg < Door.Width + 0.9) continue;
+                if (seg < Door.Width + 0.9 || only != null && only.Count > 0 && !(q < only.Count && only[q])) continue;
                 Vector2 inward = Door.Inward((p1 - p0) / (float)seg, area), mid = (p0 + p1) * 0.5f;
                 if (others.InsideOther(mid - inward * 0.8f, self) || others.InsideOther(mid - inward * 2, self)) continue;   // the neighbour is right behind it
                 var outside = mid - inward;
@@ -278,11 +324,65 @@ namespace Michigan
             return best < 0 ? null : new Door(ring, area, best, at, floor, t);
         }
 
-        struct Shop { public double X; public string Kind, Name; }
+        /// The other doors of a chain: a second one for customers, and one for the crew at the back.
+        void StoreDoors(Building b, TileData t, HashSet<Vector2Int> grid, Vector2[] ring, double area, double floor, BuildingGrid others, int self)
+        {
+            var also = new List<bool>();
+            for (int q = 0; q < ring.Length; q++)
+            {
+                var side = ring[(q + 1) % ring.Length] - ring[q];
+                also.Add(q < b.Shop.Doors.Count && b.Shop.Doors[q] && Math.Abs(Shapes.Dot(Shapes.Unit(side), Main.E)) < 0.3 && Shapes.Length(side) > 4);
+            }
+            if (also.Contains(true)) { var d = BestDoor(t, grid, ring, area, floor, others, self, also); if (d != null && floor - d.Ground < 1.2) Extra.Add(d); }
+            if (Stores.BackDoor(b, ring, area) is (int wall, double s))
+            {
+                var d = new Door(ring, area, wall, s, floor, t);
+                if (!others.InsideOther(d.C - d.In * 0.8f, self) && !others.InsideOther(d.C - d.In * 2, self) && floor - d.Ground < 1.6) { d.Back = true; Extra.Add(d); }
+            }
+        }
+
+        /// A restaurant or a weed shop in a gas station, a supermarket or an airport: its own part of the street front at the end nearest to where
+        /// it is listed. What else is in the building has the rest.
+        static BuildingPlan ShareWith(Building b, TileData t, HashSet<Vector2Int> grid, Vector2[] ring, double area, double floor, string kind, string name, BuildingGrid others, int self)
+        {
+            var fr = new Frame(ring); var (lo, up) = fr.Bounds(ring); double length = (float)(up.x - lo.x), depth = (float)(up.y - lo.y); if (length < 18 || depth < 7) return null;
+            bool Behind(Door d) => others.InsideOther(d.C - d.In * 0.8f, self) || others.InsideOther(d.C - d.In * 2, self);
+            double width = Shapes.Clamp(length * 0.42, 8.5, 15), at = Shapes.Clamp(fr.To(b.Shop.At).x, lo.x, up.x), least = double.PositiveInfinity, from = 0; Door best = null; bool bestLow = false;
+            // A wall along the building on the street side, long enough for both at that end.
+            for (int q = 0; q < ring.Length; q++)
+            {
+                Vector2 p0 = ring[q], p1 = ring[(q + 1) % ring.Length]; double seg = Shapes.Distance(p0, p1); if (seg < 4 || Math.Abs(Shapes.Dot(Shapes.Unit(p1 - p0), fr.X)) < 0.97) continue;
+                var e = (p1 - p0) / (float)seg;
+                for (int n = 0; n < 2; n++)
+                {
+                    double x0 = n == 0 ? lo.x : up.x - width, xc = x0 + width * 0.5, s = (xc - fr.To(p0).x) * Math.Sign(Shapes.Dot(e, fr.X)) - Door.Width * 0.5; if (s < 0.6 || s + Door.Width > seg - 0.6) continue;
+                    var d = new Door(ring, area, q, s, floor, t); if (Behind(d) || !Shapes.Inside(d.C + d.In * 6.5f, ring)) continue;        // (its depth there must do for a restaurant)
+                    double score = StreetDistance(grid, d.C, d.In) + Math.Abs(xc - at) * 0.6 + Math.Max(floor - d.Ground - 0.4, 0) * 12;
+                    if (score < least) { least = score; best = d; from = x0; bestLow = n == 0; }
+                }
+            }
+            if (best == null) return null;
+            // The other door: beside it in the same wall, or anywhere on the walls that are not the restaurant's.
+            Door main = null; var along = ring[(best.Wall + 1) % ring.Length] - ring[best.Wall]; double mid = bestLow ? (from + width + up.x) * 0.5 : (from + lo.x) * 0.5;
+            double where = (mid - fr.To(ring[best.Wall]).x) * Math.Sign(Shapes.Dot(Shapes.Unit(along), fr.X)) - Door.Width * 0.5;
+            if (where > 0.6 && where + Door.Width < Shapes.Length(along) - 0.6) { main = new Door(ring, area, best.Wall, where, floor, t); if (Behind(main)) main = null; }
+            if (main == null)
+            {
+                var free = new List<bool>(); for (int q = 0; q < ring.Length; q++) { double m = fr.To((ring[q] + ring[(q + 1) % ring.Length]) * 0.5f).x; free.Add(m < from - 1 || m > from + width + 1); }
+                if (free.Contains(true)) main = BestDoor(t, grid, ring, area, floor, others, self, free);
+            }
+            if (main == null) return null;
+            if (!BuildingKinds.Planned(kind) || kind == "restaurant" || kind == "commercial" || kind == "house" || kind == "garage" || kind == "shed") kind = "convenience";
+            var plan = new BuildingPlan { Main = main }; plan.Extra.Add(best);
+            plan.Units.Add(new Unit { X0 = lo.x, X1 = up.x, Kind = kind, Name = name }); plan.Units.Add(new Unit { X0 = from, X1 = from + width, Kind = b.Shop.Kind, Name = b.Shop.Title, Door = 1, Within = true });
+            return plan;
+        }
+
+        struct Business { public double X; public string Kind, Name; }
 
         /// Strip malls and rows of shops: one building with several businesses side by side gets a shop for each, every one with a front
         /// door of its own on the street side. null if it isn't one.
-        static BuildingPlan Units_(TileData t, HashSet<Vector2Int> grid, Vector2[] ring, double area, double floor, string kind, List<Listing> listings,
+        static BuildingPlan Units_(Building b, TileData t, HashSet<Vector2Int> grid, Vector2[] ring, double area, double floor, string kind, List<Listing> listings,
             double top, BuildingGrid others, int self)
         {
             if (listings == null || listings.Count < 2 || !BuildingKinds.Storefront.Contains(kind) || top - floor > 9) return null;
@@ -290,16 +390,16 @@ namespace Michigan
             double length = (double)up.x - lo.x;
             if (length < 14 || (double)up.y - lo.y < 6) return null;
             // Businesses along the long axis, one per 5 m at most.
-            var shops = new List<Shop>(); var seen = new HashSet<string>();
+            var shops = new List<Business>(); var seen = new HashSet<string>();
             foreach (var p in listings)
             {
                 string k = BuildingKinds.OfCategory(p.Category);
                 if (k == "" || p.Name == "" || !seen.Add(p.Name)) continue;
-                shops.Add(new Shop { X = Shapes.Clamp(fr.To(p.At).x, lo.x, up.x), Kind = k, Name = p.Name });
+                shops.Add(new Business { X = Shapes.Clamp(fr.To(p.At).x, lo.x, up.x), Kind = k, Name = p.Name });
             }
             Shapes.Sort(shops, (a, b) => a.X < b.X);          // (many offices share an address, and this says which of them gets the door)
             if (shops.Count < 2) return null;
-            var kept = new List<Shop> { shops[0] };
+            var kept = new List<Business> { shops[0] };
             for (int k = 1; k < shops.Count; k++)
                 if (shops[k].X - kept[kept.Count - 1].X >= 5) kept.Add(shops[k]);
                 else if (shops[k].Kind == "mechanic") kept[kept.Count - 1] = shops[k];
@@ -318,18 +418,32 @@ namespace Michigan
             }
             if (wall < 0) return null;
             double xa = fr.To(ring[wall]).x, xb = fr.To(ring[(wall + 1) % ring.Length]).x, first = Math.Min(xa, xb) + 0.6, last = Math.Max(xa, xb) - 0.6 - Door.Width;
-            var plan = new BuildingPlan();
-            for (int n = 0; n < kept.Count; n++)
+            var plan = new BuildingPlan(); var units = plan.Units; var bays = new List<Door>();
+            for (int n = 0; n < kept.Count; n++)          // from halfway between neighbouring businesses to halfway
+                units.Add(new Unit { X0 = n == 0 ? lo.x : (kept[n - 1].X + kept[n].X) * 0.5, X1 = n == kept.Count - 1 ? up.x : (kept[n].X + kept[n + 1].X) * 0.5, Kind = kept[n].Kind, Name = kept[n].Name, Door = n });
+            foreach (int n in new[] { 0, units.Count - 1 })
             {
-                // From halfway between neighbouring businesses to halfway.
-                double x0 = n == 0 ? lo.x : (kept[n - 1].X + kept[n].X) * 0.5, x1 = n == kept.Count - 1 ? up.x : (kept[n].X + kept[n + 1].X) * 0.5;
+                if (units[n].Kind != "mechanic") continue;
+                // Bays need more room than a shop: some of the neighbour's.
+                var next = units[n == 0 ? 1 : n - 1]; double width = Shapes.Clamp(length * 0.45, 9.5, 24);
+                if (n == 0) next.X0 = units[n].X1 = Math.Max(units[n].X1, Math.Min(lo.x + width, next.X1 - 5)); else next.X1 = units[n].X0 = Math.Min(units[n].X0, Math.Max(up.x - width, next.X0 + 5));
+            }
+            for (int n = 0; n < units.Count; n++)
+            {
+                if (units[n].Kind == "mechanic" && b.Garage != null)
+                {
+                    var (own, more) = Stores.UnitDoors(b, units[n], t, fr, ring, area, wall, floor, top - floor - 0.02, kind, others, self); if (own == null) return null;
+                    if (n == 0) plan.Main = own; else plan.Extra.Add(own);
+                    bays = more; continue;
+                }
+                double x0 = units[n].X0, x1 = units[n].X1;
                 double x = Shapes.Clamp((x0 + x1) * 0.5 - Door.Width * 0.5, Math.Max(x0 + 0.5, first), Math.Min(x1 - 0.5 - Door.Width, last));
                 if (x < x0 || x + Door.Width > x1) return null;
                 var d = new Door(ring, area, wall, xb > xa ? x - xa : xa - x - Door.Width, floor, t);
                 if (others.InsideOther(d.C - d.In * 0.8f, self) || others.InsideOther(d.C - d.In * 2, self)) return null;
                 if (n == 0) plan.Main = d; else plan.Extra.Add(d);
-                plan.Units.Add(new Unit { X0 = x0, X1 = x1, Kind = kept[n].Kind, Name = kept[n].Name, Door = n });
             }
+            plan.Extra.AddRange(bays);
             return plan;
         }
 
@@ -372,6 +486,9 @@ namespace Michigan
             long r = rnd / 7;
             return Styled(r / 16 % 100 < 45 ? bigPaints[r % bigPaints.Length] : bigPaints[0], truck && r / 3 % 2 == 0 ? Roll : Sections);
         }
+
+        /// Of a chain's doors for cars.
+        public static Color ForCars(Color paint, bool rolls) => Styled(paint, rolls ? Roll : Sections);
 
         public static Color Balcony(Color c, bool shabby) => Styled(c, shabby ? HalfGlass : Glass);
 

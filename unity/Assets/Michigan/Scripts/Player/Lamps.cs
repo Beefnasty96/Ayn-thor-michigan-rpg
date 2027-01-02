@@ -46,6 +46,7 @@ namespace Michigan
             all.Clear(); var me = of.Player.transform.position; var stash = of.Searcher.Stash;
             foreach (var t in stash.Laid.All) { if (!t.It.Has("shines") || !(Gear.Light(t.It) is Gear.Shine l)) continue; var p = stash.Laid.Place(t) + Vector3.up * (l.High + 0.06f); float far = (p - me).magnitude; if (far < Glow) all.Add((far, p, l, false)); }
             foreach (var it in stash.Carry.List) if (it.Has("shines") && Gear.Light(it) is Gear.Shine l) { all.Add((0, me, l, true)); break; }
+            foreach (var a in StoreAlarm.All) { float far = (a.transform.position - me).magnitude; if (a.Lit && far < Glow) all.Add((far, a.transform.position, StoreAlarm.Light, false)); }
             if (of.Fires) foreach (var p in of.Fires.Burning()) { float far = (p - me).magnitude; if (far < Glow) all.Add((far, p, new Gear.Shine { Far = 7, Strong = 1.6f, Look = new Color(1, 0.62f, 0.28f) }, false)); }
             all.Sort((a, b) => a.Far.CompareTo(b.Far));
         }

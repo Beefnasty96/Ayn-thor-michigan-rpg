@@ -144,13 +144,17 @@ namespace Michigan
             // (Godot doesn't look at the box first. More than its tolerance outside of it nothing can be inside.)
             if (p.x < low.x - 0.1f || p.y < low.y - 0.1f || p.x > up.x + 0.1f || p.y > up.y + 0.1f) return false;
             var far = new Vector2(up.x + (float)((float)(up.x - low.x) * 1.221313f), up.y + (float)((float)(up.y - low.y) * 1.512312f));
-            bool inside = false;
+            bool inside = false; float left = p.x - 0.1f, below = p.y - 0.1f;
             for (int i = 0; i < n; i++)
-                if (Meet(ring[i], ring[i + 1 < n ? i + 1 : 0], p, far, out var at))
+            {
+                Vector2 a = ring[i], b = ring[i + 1 < n ? i + 1 : 0];
+                if (a.x < left && b.x < left || a.y < below && b.y < below) continue;      // (the line goes up and to the right from p)
+                if (Meet(a, b, p, far, out var at))
                 {
                     if (Close(at.x, p.x) && Close(at.y, p.y)) return true;     // on the edge
                     inside = !inside;
                 }
+            }
             return inside;
         }
 

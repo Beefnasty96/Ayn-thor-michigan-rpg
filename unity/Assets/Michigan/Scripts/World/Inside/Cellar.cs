@@ -45,6 +45,7 @@ namespace Michigan
         public static double Choose(BuildingPlan plan, Building b, double area, bool oneStorey)
         {
             double chance = Chance(plan.Kind);
+            if (b.Shop != null || b.Mart != null || b.Garage != null) return 0;
             if (chance < 0 || plan.Units.Count > 0 || area < (oneStorey ? SmallestFlat : Smallest) || area > Largest) return 0;
             if (b.Class == "static_caravan" || b.Class == "houseboat") chance = 0; else if (b.Class == "cabin") chance = 0.25;
             return Hashes.OfList(b.Ring[0], "cellar") % 1000 < chance * 1000 ? plan.Kind == "house" ? DeepHouse : Deeper : 0;

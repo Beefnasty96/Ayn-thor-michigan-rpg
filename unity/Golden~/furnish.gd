@@ -35,17 +35,18 @@ class Blocks extends Furnish:
 		return ok
 
 
-func _replace(s: String, a: String, b: String) -> String:
+static func _replace(s: String, a: String, b: String) -> String:
 	if not s.contains(a):
 		push_error("SCRIPT ERROR: not there any more: " + a)
 	return s.replace(a, b)
 
 
-func _word(s: String, word: String, by: String) -> String:
+static func _word(s: String, word: String, by: String) -> String:
 	return RegEx.create_from_string("(?<![A-Za-z_.])%s(?![A-Za-z_])" % word).sub(s, by, true)
 
 
-func _builder() -> GDScript:
+## The builder's code, changed. more: further changes, [from, to].
+static func _builder(more := []) -> GDScript:
 	var s := FileAccess.get_file_as_string("res://scripts/interior_builder.gd").replace("\r", "")
 	s = _replace(s, "class_name InteriorBuilder\n", "")
 	var from := s.find("\nclass Geo:")
@@ -54,6 +55,8 @@ func _builder() -> GDScript:
 	s = _replace(s, "\tvar furn := Furnish.new(", "\tBLOCKS.KEY = hash([plan.c, \"homes\"])\n\tvar furn: Furnish = BLOCKS.new(")
 	s = _replace(s, "\t\tfurn.sack = Ransack.with(fate)\n", "\t\tpass\n")
 	s = _replace(s, "\t\tvar key := rng.randi()\n", "\t\tvar key: int = BLOCKS.KEY\n")
+	for e: Array in more:
+		s = _replace(s, e[0], e[1])
 	var g := GDScript.new()
 	g.source_code = s
 	if g.reload() != OK:
@@ -62,18 +65,18 @@ func _builder() -> GDScript:
 	return g
 
 
-func _rects(a: Array) -> Array:
+static func _rects(a: Array) -> Array:
 	var out := [a.size()]
 	for r: Rect2 in a:
 		out.append_array([r.position.x, r.position.y, r.size.x, r.size.y])
 	return out
 
 
-func _name(x: Variant) -> int:
+static func _name(x: Variant) -> int:
 	return 0 if x == null else hash(x) % 65536
 
 
-func _job(out: PackedByteArray, tools: GDScript, e: Dictionary) -> int:
+static func _job(out: PackedByteArray, tools: GDScript, e: Dictionary) -> int:
 	var s: RoomSurvey = e.room
 	var shared := String(e.get("use", "")).begins_with("ax_")
 	tools.put(out, PackedFloat32Array([_name(s.role), s.id, s.flat, s.level, e.k, e.z, s.area, s.height, 1.0 if s.whole else 0.0, _name(e.get("use")), _name(e.get("of")), _name(e.get("under")), _name(e.get("bedroom")), _name(e.get("spare")),

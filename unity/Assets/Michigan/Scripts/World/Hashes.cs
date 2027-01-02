@@ -65,7 +65,7 @@ namespace Michigan
             foreach (object o in list)
                 h = Mix(o switch
                 {
-                    string s => Of(s), long a => Of(a), int a => Of((long)a), uint a => Of((long)a), double d => OfNumber(d), float f => OfNumber((double)f), V2 p => Of((Vector2)p), Vector2 p => Of(p), Vector3Int v => Of(v.x, v.y, v.z), bool b => b ? 1u : 0u, object[] l => OfAll(l),
+                    string s => Of(s), long a => Of(a), int a => Of((long)a), uint a => Of((long)a), ulong a => Of((long)a), double d => OfNumber(d), float f => OfNumber((double)f), V2 p => Of((Vector2)p), Vector2 p => Of(p), Vector3Int v => Of(v.x, v.y, v.z), Vector2Int v => Of(v.x, v.y), bool b => b ? 1u : 0u, object[] l => OfAll(l),
                     _ => throw new ArgumentException("cannot hash " + o),
                 }, h);
             return End(h);
@@ -91,10 +91,17 @@ namespace Michigan
         /// [id, {}, look]: the number of a gun that was drawn on a shelf.
         public static uint OfFound(string id, long v) => End(Mix(Of(v), Mix(End(Mix(27, Seed)), Mix(Of(id), Mix(28, Seed)))));
 
-        /// str() of a number with a few decimals.
+        /// str() of a number: 14 decimals at most, fewer above 10.
         public static string Text(double v)
         {
             string s = v.ToString("R", CultureInfo.InvariantCulture);
+            if (s.Length > 15 && s.IndexOf('E') < 0 && v != 0)
+            {
+                int places = Math.Abs(v) > 10 ? Math.Max(0, 14 - (int)Math.Floor(Math.Log10(Math.Abs(v)))) : 14, halves = 0; double x = v; while (x != Math.Floor(x) && halves < 25) { x *= 2; halves++; }
+                // (What was a float ends in 5 if written out in full: those are rounded up.)
+                s = x == Math.Floor(x) && Math.Abs(v) < 1e4 && places <= 28 ? Math.Round((decimal)x / (1L << halves), places, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture) : v.ToString("F" + places, CultureInfo.InvariantCulture);
+                if (s.IndexOf('.') >= 0) { s = s.TrimEnd('0'); if (s.EndsWith(".")) s += "0"; }
+            }
             return s.IndexOf('.') < 0 && s.IndexOf('E') < 0 ? s + ".0" : s;
         }
     }

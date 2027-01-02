@@ -13,7 +13,7 @@ namespace Michigan
         public const int OWN_FLAT = 1000;              // rooms of a flat with several, see ApartmentRooms
 
         public int id = -1, flat, level; public string role = "";      // flat: rooms with the same number belong to one home. level 0: ground floor
-        public R2 box; public double area, height = 3; public bool whole = true;          // floor to ceiling; fills its box
+        public R2 box; public double area, height = 3; public bool whole = true, cars;          // floor to ceiling; fills its box. cars: the places of a showroom's cars are kept free already
         public List<Wall> walls = new List<Wall>();
         public List<R2> blocked = new List<R2>();      // doorways, the way in, the stairs
         public R2 flight, landings;                    // the stairs up or down, if they are in this room, and that with where people get on and off

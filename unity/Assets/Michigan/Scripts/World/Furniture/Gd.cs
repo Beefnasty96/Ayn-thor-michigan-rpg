@@ -25,6 +25,7 @@ namespace Michigan
         public static bool Has<T>(this IReadOnlyList<T> l, T x) { for (int i = 0; i < l.Count; i++) if (EqualityComparer<T>.Default.Equals(l[i], x)) return true; return false; }
         public static int Size<T>(this IReadOnlyCollection<T> l) => l.Count;
         public static bool IsEmpty<T>(this IReadOnlyCollection<T> l) => l.Count == 0;
+        public static T PopBack<T>(this List<T> l) { T x = l[l.Count - 1]; l.RemoveAt(l.Count - 1); return x; }
         public static T PopAt<T>(this List<T> l, int i) { T x = l[i]; l.RemoveAt(i); return x; }
         public static uint HashOf(params object[] list) => Hashes.OfAll(list);
         public static T Last<T>(this List<T> l) => l[l.Count - 1];

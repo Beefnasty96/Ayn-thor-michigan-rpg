@@ -97,6 +97,24 @@ namespace Michigan
         /// So many more around the player, besides those who live here (the old D-pad down).
         public void More(int count) { asked += count; stuck = 0; }
 
+        /// So many come to a place from the open, 45 to 80 metres off (zombie_horde.gd): an alarm called them. How many there was room for.
+        public int Come(int count, Vector3 at, double from = 45, double to = 80)
+        {
+            if (Empty) return 0; int came = 0; var here = world.ToWorld(at);
+            for (int k = 0; k < count; k++)
+            {
+                bool put = false;
+                for (int q = 0; q < Tries * 2 && !put; q++)
+                {
+                    double a = dice.Float() * ZombieMind.Tau, d = from + dice.Float() * (to - from); var w = new WorldPoint(here.X + Math.Cos(a) * d, here.Y + Math.Sin(a) * d);
+                    if (!world.HasSurface(w) || !Outdoors(w, out var there) || Vector3.Distance(there, player.transform.position) < from * 0.7 || !Free(there)) continue;
+                    Put(there, null); put = true;
+                }
+                if (!put) break; came++;
+            }
+            return came;
+        }
+
         void BringMore()
         {
             if (asked <= 0) return;

@@ -47,7 +47,33 @@ namespace Michigan.Tests
             // Two houses drawn as one that touch at a corner only, upstairs: there is one way up, in one of them.
             Assert.AreEqual(0, found.Count(o => !o.who.Contains("PINCHED")), "rooms one cannot reach"); Assert.LessOrEqual(found.Count, 2);
         }
-        /// For the test above: what cannot be reached; while it is there nothing else is looked at.
+        /// The same for every room of the chain stores and restaurants, from their doors.
+        [Test]
+        public void EveryRoomOfAStoreCanBeReached()
+        {
+            off = new List<(string who, double m2)>(); rooms = 0; FloorPlanner.AsGodot = false; List<(string who, double m2)> found;
+            try { Walk("walls of stores", Stores(int.MaxValue)); } finally { FloorPlanner.AsGodot = true; found = off; off = null; }
+            Debug.Log($"AUTOTEST reach stores: {rooms} rooms, {found.Count} closed off with {found.Sum(o => o.m2):0} m2\n   " + string.Join("\n   ", found.Take(60).Select(o => $"{o.who} {o.m2:0.0} m2")));
+            Assert.Greater(rooms, 1000); Assert.IsEmpty(found.Take(30));
+        }
+
+        /// And there is room to walk between what stands in them.
+        [Test, Timeout(600000)]
+        public void ThereIsRoomToWalkInStores()
+        {
+            FloorPlanner.AsGodot = false; SortedDictionary<string, Count>.ValueCollection c; try { c = Walk("stores", Stores(3)).Values; } finally { FloorPlanner.AsGodot = true; }
+            System.IO.File.WriteAllText("Logs/walk-maps-stores.txt", maps.ToString()); maps.Clear();
+            Assert.AreEqual(0, c.Sum(x => x.Shut + x.Door + x.Stuck), "rooms that one does not get into"); Assert.Less(c.Sum(x => x.Cut), c.Sum(x => x.Rooms) * 0.01, "rooms with a part that one does not get to");
+        }
+
+        static IEnumerable<(RoomTests.Town, List<int>, string)> Stores(int each)
+        {
+            var seen = new Dictionary<string, int>();
+            foreach (var (town, stores) in StoreTests.Towns())
+                foreach (var (b, chain) in stores) { int n = seen[chain] = seen.GetValueOrDefault(chain) + 1; if (n <= each) yield return (town, new List<int> { b }, chain); }
+        }
+
+        /// For the tests above: what cannot be reached; while it is there nothing else is looked at.
         static List<(string who, double m2)> off; static int rooms;
 
         /// Rooms with wide ways are still furnished: every bedroom has one bed, and there is about as much in the rooms as in the Godot game.
@@ -88,7 +114,7 @@ namespace Michigan.Tests
             Assert.Greater(all[1, 2], all[0, 2] * 0.85); Assert.Greater(all[1, 4], all[0, 4] * 0.8); Assert.LessOrEqual(all[1, 3], all[0, 3]);
         }
 
-        static SortedDictionary<string, Count> Walk(string how)
+        static SortedDictionary<string, Count> Walk(string how, IEnumerable<(RoomTests.Town, List<int>, string)> stores = null)
         {
             maps.Clear();
             FurnishTests.Ready(); var counts = new SortedDictionary<string, Count>(); int buildings = 0, storeys = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -97,17 +123,16 @@ namespace Michigan.Tests
             var towns = new List<(Vector2Int key, int level)> { (new Vector2Int(529, 467), -1), (new Vector2Int(528, 468), -1) };
             // The rooms for everybody of apartment buildings: few have them, so all do, shabby, normal and fancy.
             foreach (var key in new[] { new Vector2Int(529, 467), new Vector2Int(528, 468), new Vector2Int(528, 467), new Vector2Int(530, 467) }) for (int l = 0; l < 3; l++) towns.Add((key, l));
-            foreach (var (key, level) in towns)
+            IEnumerable<(RoomTests.Town, List<int>, string, int)> Every() { if (stores != null) { foreach (var (t, l, c) in stores) yield return (t, l, c, -1); yield break; } foreach (var (key, level) in towns) if (off == null || level < 0) yield return (RoomTests.Load(key, level), null, null, level); }
+            foreach (var (town, some, chain, level) in Every())
             {
-                if (off != null && level >= 0) continue;
-                var town = RoomTests.Load(key, level);
-                var pick = level >= 0 ? Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k]?.Home != null && town.Mesh.Plans[k].Home.Own).ToList() : Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k] != null && (off != null || Math.Abs(Shapes.Area(town.Map.Buildings[k].Ring)) < 1500)).GroupBy(k => town.Mesh.Plans[k].Kind).SelectMany(g => { var l = g.ToList(); if (off != null) return l; int step = Math.Max(1, l.Count / Each); return l.Where((_, n) => n % step == 0).Take(Each); }).ToList();
+                var pick = some ?? (level >= 0 ? Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k]?.Home != null && town.Mesh.Plans[k].Home.Own).ToList() : Enumerable.Range(0, town.Mesh.Plans.Length).Where(k => town.Mesh.Plans[k] != null && (off != null || Math.Abs(Shapes.Area(town.Map.Buildings[k].Ring)) < 1500)).GroupBy(k => town.Mesh.Plans[k].Kind).SelectMany(g => { var l = g.ToList(); if (off != null) return l; int step = Math.Max(1, l.Count / Each); return l.Where((_, n) => n % step == 0).Take(Each); }).ToList());
                 var houses = new House[pick.Count];
                 Parallel.For(0, pick.Count, n =>
                 {
                     int k = pick[n]; Inside Make(bool furnish) => Inside.Build(town.Map.Buildings[k], town.Mesh.Plans[k], town.Mesh.Looks[k], town.Tile, furnish);
                     var full = Make(true); if (full == null || level >= 0 && !full.Jobs.Exists(e => e.use != null && e.use.StartsWith("ax_", StringComparison.Ordinal))) return;
-                    houses[n] = new House { Building = k, Kind = town.Mesh.Plans[k].Kind, Bare = Make(false), Full = full, Furniture = off != null ? new List<Vector3>() : FurnitureWork.Build(full.Jobs.FindAll(e => e.k < 3), true).solid.Select(p => new Vector3(p.X, p.Y, p.Z)).ToList() };
+                    houses[n] = new House { Building = k, Kind = chain ?? town.Mesh.Plans[k].Kind, Bare = Make(false), Full = full, Furniture = off != null ? new List<Vector3>() : FurnitureWork.Build(full.Jobs.FindAll(e => e.k < 3), true).solid.Select(p => new Vector3(p.X, p.Y, p.Z)).ToList() };
                 });
                 foreach (var h in houses)
                 {

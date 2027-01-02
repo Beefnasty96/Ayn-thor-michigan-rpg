@@ -32,7 +32,7 @@ namespace Michigan
         {
             since = 0; if (writing is { IsCompleted: false }) { if (!now) return; try { writing.Wait(); } catch (Exception) { } }
             if (writing is { IsFaulted: true }) { Debug.LogWarning("KEPT not written: " + writing.Exception.GetBaseException().Message); writing = null; }
-            var clock = System.Diagnostics.Stopwatch.StartNew(); var m = Pack(stash, was); if (fires) fires.Pack(m); var wet = new GodotFile.Map(); foreach (var e in WaterSource.Taken) wet[e.Key] = e.Value; m["water_taken"] = wet; var data = GodotFile.Write(m); Bytes = data.Length; LongestSave = Math.Max(LongestSave, clock.Elapsed.TotalMilliseconds); string to = file;
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var m = Pack(stash, was); if (fires) fires.Pack(m); var wet = new GodotFile.Map(); foreach (var e in WaterSource.Taken) wet[e.Key] = e.Value; m["water_taken"] = wet; var pried = new GodotFile.Map(); foreach (var e in Openings.Progress) pried[e.Key] = (long)e.Value; m["pried"] = pried; var data = GodotFile.Write(m); Bytes = data.Length; LongestSave = Math.Max(LongestSave, clock.Elapsed.TotalMilliseconds); string to = file;
             void Put()
             {
                 // First beside the old one: whoever loses power meanwhile still has that.
@@ -48,7 +48,7 @@ namespace Michigan
             try
             {
                 var m = GodotFile.Read(System.IO.File.ReadAllBytes(file)) as GodotFile.Map; if (m == null || (int)m.Num("version") != Version) throw new InvalidDataException("another version");
-                Unpack(stash, m); was = m; Debug.Log($"KEPT {stash.Carry.List.Count} things carried, {stash.Laid.Count} put down");
+                Unpack(stash, m); was = m; if (m["pried"] is GodotFile.Map pried) foreach (var e in pried.All) if (e.Key is string door) Openings.Progress[door] = (int)pried.Num(e.Key); Debug.Log($"KEPT {stash.Carry.List.Count} things carried, {stash.Laid.Count} put down");
             }
             catch (Exception e)
             {

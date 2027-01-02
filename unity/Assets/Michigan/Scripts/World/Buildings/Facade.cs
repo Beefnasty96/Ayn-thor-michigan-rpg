@@ -66,7 +66,7 @@ namespace Michigan
             double area = Shapes.Area(ring), floor = plan != null ? plan.Main.Floor : BuildingPlan.FloorLevel(ring, t), room = Math.Max(b.WallTop - floor - 0.02, 0.5);
             string kind = plan != null ? plan.Kind : BuildingKinds.Classify(b.Class, null, Math.Abs(area), b.WallTop - b.Base);
             if (b.Class == "parking") kind = "parking"; else if (blank.Contains(b.Class) || room < 2.3) kind = "silo";
-            var (floors, storey) = Storeys(kind, Math.Abs(area), room);
+            var (floors, storey) = b.Garage != null ? Stores.GarageStoreys(b, kind, Math.Abs(area), room) : Storeys(kind, Math.Abs(area), room);
             var finish = BuildingFinish.Of(b, kind, room, t.Key, plan?.Home); int layer = Surfaces.Layer(finish.Wall);
             var o = new Facade
             {
@@ -76,7 +76,7 @@ namespace Michigan
             var doors = plan != null ? plan.Doors() : new List<Door>(); Styles[] own = null;
             if (kind == "apartment" && plan?.Home != null && plan.Home.Own) own = Apartments.Windows(plan.Home, ring, doors, o.Rnd);
             if (kind == "garage" && storey < 4.5 && plan != null && MoveAside(plan, ring, area, floor, t, others, self)) doors = plan.Doors();
-            o.Walls = o.Layout(ring, area, doors, plan?.Aside ?? -1, others, self, own);
+            o.Walls = o.Layout(ring, area, doors, plan?.Aside ?? -1, others, self, own, b.Mart?.Glass ?? b.Shop?.Glass ?? b.Garage?.Glass);
             if (plan == null) return o;
             if (plan.Units.Count > 0) foreach (var w in o.Walls) w.Run = w.Ground == Front;     // shops side by side: their doors are where they are
             else
@@ -94,6 +94,15 @@ namespace Michigan
         /// Number of storeys and their height, with `room` metres from floor to eaves.
         public static (int count, double height) Storeys(string kind, double area, double room)
         {
+            if (kind == McFatface.KIND || kind == WeedShop.KIND || kind == GunPawn.KIND || kind == Dealer.KIND)
+            {
+                // The walls go on above the ceiling, up to the edge of the roof.
+                if (kind == GunPawn.KIND && room > McFatface.HEIGHT + 1 && room < McFatface.TALL) return (1, GunPawn.BIG_CEILING);
+                if (kind == Dealer.KIND && room < Dealer.TALLEST) return (1, Stores.DealerCeiling(room));
+                if (room < McFatface.TALL) return (1, Math.Min(room, McFatface.CEILING));
+                int many = Math.Max(2, Shapes.Round(room / Typical)); return (many, room / many);
+            }
+            if (kind == AllMart.KIND) return (1, Math.Min(room, room > Speedball.HEIGHT + 1 ? AllMart.CEILING : Speedball.CEILING));
             if (oneStorey.Contains(kind) && (room < Tall || halls.Contains(kind)) || area > 3000 && room < 9) return (1, room);
             int n = Math.Min(Math.Max(Shapes.Round(room / Typical), 1), MostFloors);
             return (n, room / n);
@@ -187,7 +196,7 @@ namespace Michigan
         public static bool IsGlass(int s) => s != None && s != Garage && s != Deck && s != Barn && s != Truck;
 
         /// Every wall of an outline. `aside`: the front, if the main door isn't in it. `others`: null for courtyards.
-        public Wall[] Layout(Vector2[] ring, double area, List<Door> doors, int aside, BuildingGrid others, int self, Styles[] own = null)
+        public Wall[] Layout(Vector2[] ring, double area, List<Door> doors, int aside, BuildingGrid others, int self, Styles[] own = null, List<int> glass = null)
         {
             var o = new Wall[ring.Length]; int first = 0;
             for (int q = 0; q < ring.Length; q++)
@@ -195,7 +204,9 @@ namespace Michigan
                 Vector2 p0 = ring[q], p1 = ring[(q + 1) % ring.Length]; double seg = Shapes.Distance(p0, p1);
                 bool front = aside == q;
                 if (aside < 0 && doors != null) foreach (var d in doors) front |= d.Wall == q;
-                var st = own != null ? own[q] : StylesOf(front);
+                var st = own != null ? own[q] : StylesOf(front); bool chain = own == null && glass != null && q < glass.Count;
+                // A restaurant or a weed shop: windows round the dining room. An All-Mart: all glass at its entrances.
+                if (chain) st = new Styles { Ground = glass[q] != Stores.Glass ? glass[q] : Kind == AllMart.KIND && Storey > 4 ? Shop : Front, Upper = Floors > 1 ? st.Upper : None };
                 int from = 0;
                 if (seg > 0.5 && !front && others != null)
                 {
@@ -208,10 +219,11 @@ namespace Michigan
                     }
                     if (from >= Floors) st = default;
                 }
-                if (!front && own == null && IsPlain(seg, q)) { if (IsGlass(st.Ground)) st.Ground = None; if (IsGlass(st.Upper)) st.Upper = None; }
+                if (!front && own == null && !chain && IsPlain(seg, q)) { if (IsGlass(st.Ground)) st.Ground = None; if (IsGlass(st.Upper)) st.Upper = None; }
                 var (n, width) = BaysOf(st.Ground, st.Upper, seg);
                 if (st.Bays > 0) { n = st.Bays; width = (seg - 2 * Margin) / n; }
-                if (front && own == null && (n == 1 || n == 2) && (st.Ground >= House && st.Ground <= School || st.Ground == Front))
+                if (front && chain && (st.Ground == Front || st.Ground == Office || st.Ground == Punched || st.Ground == Curtain)) (n, width) = BaysForDoors(n, width, seg, doors.FindAll(d => d.Wall == q));
+                if (front && own == null && !chain && (n == 1 || n == 2) && (st.Ground >= House && st.Ground <= School || st.Ground == Front))
                 {
                     // The door takes the place of one window: another beside it, or one on both sides.
                     n = Math.Min(Math.Max((int)((seg - 2 * Margin) / (Kind == "house" ? 2.3 : 2.9)), 1), 3);
@@ -221,6 +233,20 @@ namespace Michigan
                 first += n;
             }
             return o;
+        }
+
+        /// A number of bays that lets the doors of a chain stay close to where they are planned, each in a bay of its own.
+        static (int, double) BaysForDoors(int bays, double wide, double seg, List<Door> doors)
+        {
+            double room = seg - 2 * Margin, least = double.PositiveInfinity; var best = (bays, wide);
+            for (int n = Math.Max(1, bays - 2); n < bays + 4; n++)
+            {
+                double each = room / n; if (each < 2.7 && n > 1) break;
+                var taken = new HashSet<int>(); double cost = 0.5 * Math.Abs(n - Math.Max(bays, 3));
+                foreach (var d in doors) { double s = d.S + d.Wide * 0.5 - Margin; int bay = Math.Min(Math.Max((int)Math.Floor(s / each), 0), n - 1); cost += Math.Abs(s - (bay + 0.5) * each) + (taken.Add(bay) ? 0 : 100); }
+                if (cost < least) { least = cost; best = (n, each); }
+            }
+            return best;
         }
 
         /// Is this a wall without windows, like most sides and backs of shops?
@@ -300,7 +326,7 @@ namespace Michigan
                     double s = Margin + (n + 0.5) * w.Width - wide * 0.5; bool free = true;
                     foreach (var d in there) free &= s >= d.S + d.Wide || s + wide <= d.S;
                     if (!free) continue;
-                    var bay = new Door(ring, area, q, s, Floor, t, wide) { High = high, Bay = true, Look = BuildingPlan.BigDoor(style == Truck, Rnd) };
+                    var bay = new Door(ring, area, q, s, Floor, t, wide) { High = high, Bay = true, Use = "garage", Look = BuildingPlan.BigDoor(style == Truck, Rnd) };
                     if (!others.InsideOther(bay.C - bay.In * 0.8f, self)) plan.Extra.Add(bay);
                 }
             }

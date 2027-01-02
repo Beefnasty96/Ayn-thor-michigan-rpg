@@ -12,24 +12,24 @@ namespace Michigan.Tests
     {
         internal static void Ready() => FurnitureCatalog.Load();
 
-        static float Name(string s) => s == null ? 0 : Hashes.Of(s) % 65536;
+        internal static float Name(string s) => s == null ? 0 : Hashes.Of(s) % 65536;
         static void Rects(List<float> l, IReadOnlyList<R2> a) { l.Add(a.Count); foreach (var r in a) l.AddRange(new[] { r.position.X, r.position.Y, r.size.X, r.size.Y }); }
 
-        static List<float> What(RoomJob e)
+        internal static List<float> What(RoomJob e)
         {
             var s = e.room;
             return new List<float> { Name(s.role), s.id, s.flat, s.level, e.k, (float)e.z, (float)s.area, (float)s.height, s.whole ? 1 : 0, Name(e.use), Name(e.of), Name(e.under), Name(e.bedroom), Name(e.spare), e.apt ?? -1, e.laundry ? 1 : 0, e.utility ? 1 : 0, e.seed % 65536, e.home % 65536 };
         }
 
-        static List<float> Walls(RoomSurvey s)
+        internal static List<float> Walls(RoomSurvey s)
         {
             var l = new List<float>();
             foreach (var w in s.walls) { l.AddRange(new[] { w.side, (float)w.at, (float)w.t0, (float)w.t1, w.outside ? 1 : 0, w.windows.Count }); foreach (var x in w.windows) l.AddRange(new[] { (float)x.A, (float)x.B, (float)x.C, (float)x.D }); }
             return l;
         }
 
-        static List<float> Places(RoomSurvey s) { var l = new List<float>(); Rects(l, new[] { s.box, s.flight, s.landings }); Rects(l, s.blocked); Rects(l, s.ways); Rects(l, s.solid); l.Add(s.outline.Count); return l; }
-        static List<float> Reach(RoomSurvey s) { var l = new List<float> { s.reach.Open, s.Inside }; foreach (var p in s.reach.points) { l.Add(p.X); l.Add(p.Y); } return l; }
+        internal static List<float> Places(RoomSurvey s) { var l = new List<float>(); Rects(l, new[] { s.box, s.flight, s.landings }); Rects(l, s.blocked); Rects(l, s.ways); Rects(l, s.solid); l.Add(s.outline.Count); return l; }
+        internal static List<float> Reach(RoomSurvey s) { var l = new List<float> { s.reach.Open, s.Inside }; foreach (var p in s.reach.points) { l.Add(p.X); l.Add(p.Y); } return l; }
 
         static double Look(FurnitureLook l)
         {
@@ -38,7 +38,7 @@ namespace Michigan.Tests
             return x;
         }
 
-        static List<float> Pieces(RoomJob e)
+        internal static List<float> Pieces(RoomJob e)
         {
             var l = new List<float>();
             foreach (var p in HomeFurnish.Furnisher(e).Furnish(e))

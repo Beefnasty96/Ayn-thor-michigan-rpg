@@ -18,6 +18,9 @@ namespace Michigan
             "store", "grocery", "convenience", "restaurant", "cafe", "bar", "bank", "salon",
             "clinic", "office", "gym", "library", "museum", "auto_service", "police", "fire_station", "lobby",
             "theater", "commercial", "mechanic" };
+        /// Those with a plan for their rooms (LAYOUT).
+        public static bool Planned(string kind) => Storefront.Contains(kind) || planned.Contains(kind);
+        static readonly HashSet<string> planned = new HashSet<string> { "house", "garage", "shed", "barn", "church", "warehouse", "greenhouse", "apartment", "school", "hospital", "hotel", "mcfatface", "allmart", "weed", "gunpawn", "dealer", "storage" };
         public static bool Residential(string cls) => residential.Contains(cls);
         static readonly HashSet<string> residential = new HashSet<string> {
             "house", "detached", "semidetached_house", "bungalow", "terrace", "cabin", "farm",
@@ -68,6 +71,7 @@ namespace Michigan
         static string Find(string c)
         {
             if (ignore.Contains(c)) return "";
+            switch (c) { case WeedShop.LISTING: return WeedShop.KIND; case GunPawn.LISTING: return GunPawn.KIND; case Vulvalean.CATEGORY: return "mechanic"; }
             if (c.Contains("juice") || c.Contains("smoothie")) return "cafe";
             string[] words = c.Split('_');
             foreach (var (keys, kind) in table) foreach (string key in keys) if (Matches(c, words, key)) return kind;

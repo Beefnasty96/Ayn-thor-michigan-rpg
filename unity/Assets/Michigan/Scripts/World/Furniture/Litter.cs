@@ -5,7 +5,7 @@ using K = Michigan.Skins;
 
 namespace Michigan
 {
-    /// What people left on the floors when they went through a place (litter.gd, for rooms with walls of their own): goods that fell off the shelves and clothes,
+    /// What people left on the floors when they went through a place (litter.gd): goods that fell off the shelves and clothes,
     /// which can be picked up, and paper, boxes, broken glass and drawers they emptied, which can't. And chairs they knocked over. The same room is always the same.
     public sealed class Litter
     {
@@ -14,19 +14,20 @@ namespace Michigan
         static readonly Col[] PLASTIC = { new Col(0.90, 0.90, 0.90, K.PLASTIC / 255.0), new Col(0.16, 0.16, 0.18, K.PLASTIC / 255.0), new Col(0.72, 0.76, 0.78, K.PLASTIC / 255.0), new Col(0.82, 0.66, 0.24, K.PLASTIC / 255.0) };
         static readonly string[] TIPS = { "chair", "office_chair", "guest_chair", "mf_chair", "cb_chair", "ts_chair", "bq_chair", "ml_chair", "pd_chair", "stool" }, DRAWERS = { "drawer", "dresser", "desk", "nightstand", "bedside", "chest", "file" },
             WARDROBES = { "dresser", "wardrobe", "closet", "hamper" }, CLOTHES = { "hung_shirt", "hung_pants", "sweater", "hung_shirt", "hung_dress", "towel" };
-        const int MOST = 26, MOST_TRASH = 34;              // things to pick up on the floor of one room, and things not to
+        const int MOST = 26, MOST_TRASH = 34, MOST_TRASH_HERE = 70;       // (here: in a block of a big store)
+                    // things to pick up on the floor of one room, and things not to
         const double TAU = Math.PI * 2;
 
-        FurnitureMaker maker; RoomSurvey s; double mess, z; Dice rng; R2 box; readonly List<R2> full = new List<R2>(), rugs = new List<R2>(); int things;
+        FurnitureMaker maker; RoomSurvey s; double mess, z; Dice rng; R2 box; bool walls; List<V2> bare; readonly List<R2> full = new List<R2>(), rugs = new List<R2>(); int things;
         double Randf() => rng.Float(); double Between(double a, double b) => rng.Range((float)a, (float)b);
 
         /// After the furniture of a room was made: strew the floor. first: the number of its first container.
         public static void Strew(FurnitureMaker maker, RoomJob e, List<Placed> list, int first)
         {
-            if (!string.IsNullOrEmpty(e.use) && e.use.EndsWith("_block", StringComparison.Ordinal)) return;      // (parts of big stores come with those)
-            var l = new Litter { maker = maker, s = e.room, mess = maker.Sack.Mess, z = e.z, rng = new Dice(Hashes.OfAll((long)e.seed, "litter")) };
+            bool block = !string.IsNullOrEmpty(e.use) && e.use.EndsWith("_block", StringComparison.Ordinal);       // a part of a big store: it has no walls, but a list of places on its floor
+            var l = new Litter { maker = maker, s = e.room, mess = maker.Sack.Mess, z = e.z, rng = new Dice(Hashes.OfAll((long)e.seed, "litter")), walls = !block && e.room.box.HasArea(), bare = block && e.bare != null && e.bare.Count > 0 ? e.bare : null };
             l.LookRound(list); if (!l.box.HasArea()) return;
-            l.Fallen(first); l.Trash(string.IsNullOrEmpty(e.use));
+            l.Fallen(first); l.Trash(string.IsNullOrEmpty(e.use)); if (e.use == "am_block" && e.of == "allmart") l.Cart();
         }
 
         void LookRound(List<Placed> list)
@@ -34,7 +35,7 @@ namespace Michigan
             box = s.box; full.AddRange(s.solid); if (s.flight.HasArea()) full.Add(s.landings.Merge(s.flight));
             foreach (var p in list)
             {
-                R2 r = HomeFurnish.TurnedBox(p.at, p.turn); if (!box.HasArea()) box = r; else if (!s.box.HasArea()) box = box.Merge(r);
+                R2 r = HomeFurnish.TurnedBox(p.at, p.turn); if (!box.HasArea()) box = r; else if (!walls) box = box.Merge(r);
                 if (p.d.K == "rug") rugs.Add(r); else if (p.on < 0 && p.y < 0.4) full.Add(r);
             }
         }
@@ -42,13 +43,18 @@ namespace Michigan
         /// Is there floor to see, r metres round a point?
         bool Free(V2 p, double r)
         {
-            foreach (V2 q in new[] { new V2(r, r), new V2(-r, r), new V2(r, -r), new V2(-r, -r) }) if (s.box.HasArea() && !(s.box.HasPoint(p + q) && s.HasPoint(p + q))) return false;
+            foreach (V2 q in new[] { new V2(r, r), new V2(-r, r), new V2(r, -r), new V2(-r, -r) }) if (walls && !(s.box.HasPoint(p + q) && s.HasPoint(p + q))) return false;
             foreach (R2 o in full) if (o.Grow(r).HasPoint(p)) return false;
             return true;
         }
 
         bool Anywhere(double r, out V2 p)
         {
+            if (bare != null)
+            {
+                for (int q = 0; q < 6; q++) { V2 a = bare[(int)(rng.Next() % bare.Count)]; double x = Between(-0.2, 0.2), y = Between(-0.2, 0.2); p = a + new V2(x, y); if (Free(p, r)) return true; }
+                p = V2.Zero; return false;
+            }
             for (int q = 0; q < 6; q++) { double x = Randf(), y = Randf(); p = box.position + box.size * new V2(x, y); if (Free(p, r)) return true; }
             p = V2.Zero; return false;
         }
@@ -57,7 +63,7 @@ namespace Michigan
         void At(V2 p, double turn, double up = 0)
         {
             V2 c = s.frame.From(p); double rug = 0; foreach (R2 r in rugs) if (r.Grow(0.1).HasPoint(p)) rug = 0.013;
-            maker.Here = new Xf(new Basis(V3.Up, turn), new V3(c.x, z + 0.003 + rug + up, c.y)); double a = Randf(), b = Randf(); maker.Shift = new V2(a, b);
+            maker.Here = new Xf(new Basis(V3.Up, turn), new V3(c.x, z + (bare == null ? 0.003 : 0.010) + rug + up, c.y)); double a = Randf(), b = Randf(); maker.Shift = new V2(a, b);
         }
 
         static bool Any(string[] words, string name) { foreach (string w in words) if (name.Contains(w)) return true; return false; }
@@ -103,8 +109,19 @@ namespace Michigan
 
         void Trash(bool home)
         {
-            int many = Math.Min((int)((double)box.size.X * box.size.Y * (home ? 0.38 : 0.30) * mess * Between(0.6, 1.3)), MOST_TRASH);
+            double area = bare == null ? (double)box.size.X * box.size.Y : bare.Count / 150.0 * 144;
+            int many = Math.Min((int)(area * (home ? 0.38 : bare == null ? 0.30 : 0.45) * mess * Between(0.6, 1.3)), bare == null ? MOST_TRASH : MOST_TRASH_HERE);
             for (int q = 0; q < many; q++) { double x = Randf(), up = 0.0006 * q; if (x < 0.40) Sheets(up); else if (x < 0.55) Crumpled(); else if (x < 0.72) FlatBox(up); else if (x < 0.82) OpenBox(); else if (x < 0.92) PlasticBag(); else Shards(); }
+        }
+
+        /// A shopping cart left in the middle of an aisle, upright or turned over.
+        void Cart()
+        {
+            if (Randf() > 0.55 * mess) return;
+            bare = null;                                       // (among the shelves, not in a doorway)
+            if (!Anywhere(0.85, out V2 p)) return;
+            At(p, Randf() * TAU); if (Randf() < 0.45) maker.Here = maker.Here * new Xf(new Basis(new V3(0, 0, 1), Math.PI * 0.5), new V3(0.45, 0.28, 0));
+            AllMartMaker.Cart(maker, Randf() < 0.8 ? AllMartMaker.AM_BLUE : AllMartMaker.AM_SUN); maker.Bump(-0.27, 0.27, 0, 0.95, -0.45, 0.45);
         }
 
         void Sheets(double up)

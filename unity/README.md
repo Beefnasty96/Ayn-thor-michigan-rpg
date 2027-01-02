@@ -113,10 +113,10 @@ Places Chris wrote down that can't be checked before their buildings are ported:
 
 ### Not the same yet
 
-To put back:
+To put back: goods in the shop blocks of special buildings, food in fridges and snack machines that are not furniture of a home, and the litter of special buildings.
+(Those of the chain stores are there.)
 
-* goods in the shop blocks of special buildings, food in fridges and snack machines that are not furniture of a home;
-* the litter of special buildings, which comes with them.
+The data of apartment complexes is not complete: `tools/apartments.py` leaves out listings of the category `historic_site`, Red Door in St. Johns among them.
 
 ### Not yet ported
 
@@ -126,13 +126,6 @@ KB); most have insides too (`*_furnish.gd`, `*_maker.gd`, `*_rooms.gd`, `furnitu
 
 | What | Scripts | KB |
 |---|---|---|
-| All-Mart, Weijer | `allmart.gd` 24, `allmart_exterior.gd` 25, `weijer_exterior.gd` 11 | 60 |
-| Speedball and other gas stations | `speedball.gd` 11, `speedball_exterior.gd` 12, `gas_stations.gd` 13 | 36 |
-| McFatface, Clown Bitch, Taco Shell, Burger Queen | `mcfatface.gd` 19, `mcfat_exterior.gd` 25, `clown_exterior.gd` 15, `taco_exterior.gd` 20, `queen_exterior.gd` 24 | 103 |
-| Weed shops | `weed_shop.gd` 12, `weed_exterior.gd` 21 | 33 |
-| Gun stores and pawn shops | `gun_pawn.gd` 15, `gun_pawn_exterior.gd` 58 | 74 |
-| Car dealerships | `dealer.gd` 32, `dealer_exterior.gd` 21, `dealer_art.gd` 47 | 100 |
-| Mechanics | `vulvalean.gd` 24, `vulvalean_exterior.gd` 16 | 40 |
 | Self storage | `self_storage.gd` 31, `storage_exterior.gd` 35 | 66 |
 | Malls | `mall.gd` 18, `mall_exterior.gd` 25 | 43 |
 | Hospitals | `hospital.gd` 33, `hospital_exterior.gd` 36 | 69 |
@@ -150,6 +143,32 @@ KB); most have insides too (`*_furnish.gd`, `*_maker.gd`, `*_rooms.gd`, `furnitu
 | Trailer parks | `trailer_parks.gd` 35, `trailer_exterior.gd` 11, `trailer_kit.gd` 18, `trailer_yards.gd` 15 | 78 |
 | Campgrounds | `campgrounds.gd` 46, `camp_kit.gd` 56, `camp_huts.gd` 32, `camp_trailers.gd` 29, `camp_wilds.gd` 32 | 196 |
 | Skywalks, tall buildings in their real shape | `skywalks.gd` 5 | 5 |
+
+## Chain stores and restaurants
+
+All-Mart, Weijer, Speedball and the other gas stations, McFatface, Clown Bitch, Taco Shell, Burger Queen, 420 Blaze It, Pothead Express, the gun stores
+and pawn shops, Vulvalean and The Family Steal Mechanic, and the car dealers.
+
+* `World/Stores/`: `Stores.Open` finds which buildings of a tile are stores and gives them their plan (`Marts`, `Food`, `Sellers`, `Garages`, `Dealers`), before
+  the houses are drawn. `AllMartFloor` and `WeijerFloor` lay out the big stores, `GasStations` the canopies and pumps. `Outside/*Exterior` draw the fronts, roofs and road
+  signs with the colours of `Store.shader`; `StoreParts` keeps them as one near, one fine and one tall mesh each.
+* `World/Furniture/Chains/`: a maker (what things look like) and a furnisher (where they stand) per chain, each built on the one before, as in Godot.
+* `StoreTests` holds them to the Godot game (`Golden~/stores.gd`): 447 stores and gas stations all over Michigan from outside, 276 inside. It also draws every kind of
+  piece that stands in them, and `RoomToWalkTests` walks into each of their rooms.
+* **Gun stores that were locked up in time** have steel over the windows and a `Shutter` before each door. With a pry bar it takes ten goes (`Prying`), each of them heard;
+  the fourth sets off the alarm (`StoreAlarm`), which rings for a minute and a half and calls 14 zombies. What is inside was never looted.
+* **Doors that others kicked in and windows they smashed** (`BreakIns`), at every building, go with what they left inside.
+
+Different from the Godot game on purpose:
+
+* **One can walk under road signs.** Only what there is of them is solid: posts, boards and bases. (Godot had one box round the whole sign.) `StoreTests` walks under
+  them. The low board of used car dealers, at the height of one's head, isn't solid.
+* **No sign of a store stands on a road**: `StreetPosts.Clear` moves it up to 20 m, or the sign is left out.
+
+**Big halls are furnished fast enough.** One worker builds the insides, nearest first, so a slow one holds up all the others around the player. The theater of Traverse City
+took it 20 seconds on the PC; `RoomReach.SetupRoomy` now looks at sixteen points round a spot only near walls (`FloorPlanner.Borders`), and it takes 2.3.
+
+Still missing: cars on the lots and in the bays, and filling up (with the vehicles); ladders to the roofs.
 
 ## Things
 
@@ -208,7 +227,7 @@ Missing: wounds drawn on bodies, the clothes of somebody who died and comes back
 * `Read/PaperMaps`, `MapReader`: 11 paper maps to draw, stamp and write on with any pen, pencil or crayon one carries. What is drawn stays on that map and in the save file; only pencil rubs out.
 * `Goods/Lighters`, `Gear`, `Player/Lamps`: lighters with a flame and fluid, flashlights and lanterns with batteries, tents, cots, sleeping bags and chairs (`ReadingTests` has 348 beds, `CampTests`). The shaders know the four nearest lights
   (`HandLight` in `Look.hlsl`); URP's own lights are not used. Lit fires are among them.
-* `Sound/Sounds`: the 107 sounds of the Godot game for what there is so far (`Golden~/sounds.gd`): steps by what one walks on, doors, windows, books, eating, lamps, zombies.
+* `Sound/Sounds`: the 108 sounds of the Godot game for what there is so far (`Golden~/sounds.gd`): steps by what one walks on, doors, windows, books, eating, lamps, zombies.
 
 New: **plain shelves have goods on them** (`ShopRacks`). In ordinary shops, storerooms, bars, libraries and warehouses the Godot game only painted them on, so nobody could take any. Each row sells one kind of goods;
 how much is left goes by the Godot game's rules for looted places (`RackTests`).

@@ -146,6 +146,7 @@ namespace Michigan.EditorTools
             LayerNames();
             var skins = Gaps("furniture_color", 9, 57, " repeat raw"); var covers = Sheet("Assets/Michigan/Textures/small_covers.jpg", 8, 26, 4); var skinned = Pictures("Furniture", "_Skin", skins); skinned.SetTexture("_Cover", covers);
             var cellared = Keyed(Pictures("FurnitureCellar", "_Skin", skins, "Furniture"), "_CELLAR"); cellared.SetTexture("_Cover", covers);
+            var sunny = Pictures("Store", "_Skin", skins); sunny.SetTexture("_Cover", covers); world.SetStores(sunny);
             var insides = world.gameObject.AddComponent<Insides>();
             insides.Set(world, Surfaced("Inside"), Keyed(Surfaced("InsideHoles", "Inside"), "_HOLES"), Keyed(Surfaced("InsideCellar", "Inside"), "_CELLAR"), Load($"{Settings}/Glass.mat", () => new Material(Find("Michigan/Glass"))),
                 skinned, cellared, Load($"{Settings}/FurnitureShadow.mat", () => new Material(Find("Michigan/FurnitureShadow"))));

@@ -5,7 +5,16 @@ extends SceneTree
 const TILES := [Vector2i(529, 467), Vector2i(528, 468)]
 
 
+class Walls extends Openings:
+	var all := []
+	func _init() -> void:
+		pass
+	func _walls(_key: String) -> Array:
+		return all
+
+
 func _init() -> void:
+	var fake := Walls.new()
 	var tools: GDScript = load(get_script().resource_path.get_base_dir().path_join("tools.gd"))
 	var cat: MapCatalog = tools.catalog()
 	for k: Vector2i in TILES:
@@ -44,11 +53,14 @@ func _init() -> void:
 			var ring := InteriorBuilder._ring(buildings[bi])
 			var area := InteriorBuilder._signed_area(ring)
 			l = PackedFloat32Array()
+			fake.all = []
+			var some := []
 			for q in ring.size():
 				var w: Dictionary = p.facade.walls[q]
 				var p0 := ring[q]
 				var e := (ring[(q + 1) % ring.size()] - p0).normalized()
 				var wall := {"key": key, "k": k, "q": q, "w": w, "look": p.facade, "plan": p, "p0": p0, "e": e, "in": Vector2(-e.y, e.x) if area > 0 else Vector2(e.y, -e.x)}
+				fake.all.append(wall)
 				for level in mini(p.facade.floors, 4):
 					for bay in int(w.n):
 						var style: int = w.g if level == 0 else w.u
@@ -59,6 +71,8 @@ func _init() -> void:
 						if it.is_empty():
 							l.append(-1.0)
 							continue
+						if int(it.id) % 3 == 0:
+							some.append({"q": q, "x": Facade.MARGIN + (bay + 0.5) * float(w.bw) + 0.03, "y": level * float(p.facade.storey) + (size.y + size.z) * 0.5, "unit": some.size() % maxi(p.units.size(), 1)})
 						l.append_array([it.id, it.axis, it.z, it["in"].x, it["in"].y, Openings._chance([key, it.id, "latch"])])
 						for state: int in [Openings.OPEN, Openings.BROKEN]:
 							var holes := Openings.holes(it, state, 0.2)
@@ -67,6 +81,18 @@ func _init() -> void:
 								l.append_array([h.position.x, h.position.y, h.size.x, h.size.y])
 							for at: Vector2 in [Vector2(0.1, 0.3), Vector2(-0.2, 0.7), Vector2(0.0, 0.5)]:
 								l.append(["frame", "glass", "hole"].find(Openings.part_at(it, state, at.x * size.x, lerpf(size.y, size.z, at.y))))
+			tools.put(out, l)
+			# What others did to them before (BreakIns), if they spared it, picked it over or robbed it.
+			l = PackedFloat32Array()
+			for fate: int in [Ransack.SPARED, Ransack.PICKED, Ransack.LOOTED]:
+				var was := {"doors": {}, "windows": {}}
+				BreakIns.leave(fake, key, {"fate": fate, "windows": some}, p, was)
+				for n in leaves.size():
+					l.append(0.0 if not was.doors.has(n) else 2.0 if was.doors[n].get("burst", false) else 1.0)
+				var ids: Array = was.windows.keys()
+				ids.sort()
+				for id: int in ids:
+					l.append_array([id, 1.0 if was.windows[id] == Openings.CLEARED else 0.0])
 			tools.put(out, l)
 			many += 1
 		print("%d_%d: %d buildings" % [k.x, k.y, many])

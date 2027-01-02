@@ -49,7 +49,7 @@ namespace Michigan.Tests
 
         sealed class Count
         {
-            public int Posts, PostsOnRoads, Lights, LightsOnRoads, Moved, Dropped, Edge, EdgePokes, Gaps, Seams, Fights, Trails, Shut, Filled; public readonly List<string> Where = new List<string>();
+            public int Stores, StoresOnRoads, Posts, PostsOnRoads, Lights, LightsOnRoads, Moved, Dropped, Edge, EdgePokes, Gaps, Seams, Fights, Trails, Shut, Filled; public readonly List<string> Where = new List<string>();
             public readonly List<Vector3> Over = new List<Vector3>(); public TileData Tile;
         }
 
@@ -83,6 +83,7 @@ namespace Michigan.Tests
             foreach (var p in b.Out.Lines.Poles) if (!p.Away) { o.Posts++; if (Hit(p.At)) { o.PostsOnRoads++; Say((p.Fixed ? "edge-pole" : "pole") + why, p.At); } }
             foreach (var p in b.Signs.Posts) { o.Posts++; if (Hit(p.At)) { o.PostsOnRoads++; Say("sign" + why, p.At); } }
             foreach (var p in b.Signs.Exits) { o.Posts++; if (Hit(p.At)) { o.PostsOnRoads++; Say("exit", p.At); } }
+            foreach (var p in b.StoreSigns) { o.Stores++; if (Hit(p)) { o.StoresOnRoads++; Say("store-sign" + why, p); } }
             foreach (var j in b.Signs.Lights) foreach (var p in j.Poles) { o.Lights++; if (Hit(p)) { o.LightsOnRoads++; Say("light", p); } }
             if (b.Out.Posts != null) { o.Moved = b.Out.Posts.Moved; o.Dropped = b.Out.Posts.Dropped; }
 
@@ -207,9 +208,9 @@ namespace Michigan.Tests
                     if (!each.TryGetValue(k + new Vector2Int(dx, dy), out var next)) continue;
                     if (next.Tile.HeightAt(p.x - dx * 1000.0, p.z + dy * 1000.0) > p.y + 0.001) { o.EdgePokes++; if (o.EdgePokes % 40 == 1) c.Where.Add($"edge {k.x * 1000.0 + p.x:0.0},{(k.y + 1) * 1000.0 - p.z:0.0}"); }
                 }
-                o.Posts += c.Posts; o.PostsOnRoads += c.PostsOnRoads; o.Lights += c.Lights; o.LightsOnRoads += c.LightsOnRoads; o.Moved += c.Moved; o.Dropped += c.Dropped; o.Gaps += c.Gaps; o.Seams += c.Seams; o.Fights += c.Fights; o.Trails += c.Trails; o.Shut += c.Shut; o.Where.AddRange(c.Where);
+                o.Stores += c.Stores; o.StoresOnRoads += c.StoresOnRoads; o.Posts += c.Posts; o.PostsOnRoads += c.PostsOnRoads; o.Lights += c.Lights; o.LightsOnRoads += c.LightsOnRoads; o.Moved += c.Moved; o.Dropped += c.Dropped; o.Gaps += c.Gaps; o.Seams += c.Seams; o.Fights += c.Fights; o.Trails += c.Trails; o.Shut += c.Shut; o.Where.AddRange(c.Where);
             }
-            Debug.Log($"AUTOTEST ground {(fixedUp ? "fixed" : "as in Godot")}: {keys.Count} tiles in {clock.Elapsed.TotalSeconds:0} s: {o.PostsOnRoads} of {o.Posts} poles and signs on roads, {o.LightsOnRoads} of {o.Lights} poles of traffic lights (moved {o.Moved}, left out {o.Dropped}); "
+            Debug.Log($"AUTOTEST ground {(fixedUp ? "fixed" : "as in Godot")}: {keys.Count} tiles in {clock.Elapsed.TotalSeconds:0} s: {o.PostsOnRoads} of {o.Posts} poles and signs on roads, {o.StoresOnRoads} of {o.Stores} signs of stores, {o.LightsOnRoads} of {o.Lights} poles of traffic lights (moved {o.Moved}, left out {o.Dropped}); "
                 + $"{o.Edge} corners over an edge, {o.EdgePokes} of them under the ground; {o.Gaps} m of narrow gaps; {o.Fights} of {o.Seams} places on paths seen in turns; {o.Shut} of {o.Trails} ways below bridges shut");
             foreach (var g in o.Where.GroupBy(w => w.Split(' ', '(')[0])) Debug.Log($"AUTOTEST ground {(fixedUp ? "fixed" : "as in Godot")}: {g.Key} {g.Count()}: {string.Join(" | ", g.Take(fixedUp ? 40 : 12).Select(w => w.Substring(w.IndexOf(' ') + 1) + (w.Contains("(") ? w.Substring(w.IndexOf('('), w.IndexOf(')') - w.IndexOf('(') + 1) : "")))}");
             return o;
@@ -221,7 +222,7 @@ namespace Michigan.Tests
             var files = MapFiles.Open(); using var catalog = StreetBuilt.Catalog(files); var data = WorldData.Open(files); var keys = Keys(catalog);
             Count before = All(catalog, data, keys, false), after = All(catalog, data, keys, true);
             Assert.Greater(before.PostsOnRoads, 0); Assert.Greater(before.EdgePokes, 0); Assert.Greater(before.Gaps, 0); Assert.Greater(before.Fights, 0);
-            Assert.AreEqual(0, after.PostsOnRoads, "poles and signs on roads"); Assert.AreEqual(0, after.LightsOnRoads, "poles of traffic lights on roads");
+            Assert.AreEqual(0, after.PostsOnRoads, "poles and signs on roads"); Assert.Greater(before.StoresOnRoads, 0); Assert.AreEqual(0, after.StoresOnRoads, "signs of stores on roads"); Assert.AreEqual(0, after.LightsOnRoads, "poles of traffic lights on roads");
             Assert.AreEqual(0, after.EdgePokes, "ground over a road at the edge of a tile"); Assert.AreEqual(0, after.Fights, "paths seen in turns");
             Assert.LessOrEqual(after.Gaps, before.Gaps / 50, "metres of narrow gaps"); Assert.AreEqual(0, after.Shut, "ways below bridges that are shut");
         }
