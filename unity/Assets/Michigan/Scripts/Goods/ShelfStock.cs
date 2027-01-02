@@ -9,7 +9,7 @@ namespace Michigan
     public static class ShelfStock
     {
         const double Gap = 0.006; const int High = 3;         // metres between two; so many on top of each other at most
-        public readonly struct Shown { public readonly Item It; public readonly ItemModels.Model Model; public readonly Xf At; public Shown(Item it, ItemModels.Model m, Xf at) { It = it; Model = m; At = at; } }
+        public readonly struct Shown { public readonly Item It; public readonly ItemModels.Model Model; public readonly Xf At; /* between two of the same kind: only its back and top are seen */ public readonly bool Inner; public Shown(Item it, ItemModels.Model m, Xf at, bool inner = false) { It = it; Model = m; At = at; Inner = inner; } }
 
         sealed class Row { public FurnitureMaker.Spot Spot; public double X; }
 
@@ -50,7 +50,7 @@ namespace Michigan
             {
                 // Books and films stand side by side with their backs to the front, top up.
                 var up1 = new Basis(new V3(0, 0, -1), new V3(1, 0, 0), new V3(0, -1, 0)); V3 under = up1 * new V3((m.Low.X + m.High.X) * 0.5, (m.Low.Y + m.High.Y) * 0.5, m.High.Z);
-                for (; left > 0 && r.X + size.Y <= hi.X + 0.002; left--, r.X += size.Y + 0.001) o.Add(new Shown(it, m, r.Spot.At * new Xf(up1, new V3(r.X + size.Y * 0.5, lo.Y, Math.Max(hi.Z - size.X * 0.5 - 0.01, lo.Z + size.X * 0.5)) - under)));
+                bool Fits(double x) => x + size.Y <= hi.X + 0.002; bool first = true; for (; left > 0 && Fits(r.X); left--, r.X += size.Y - 0.0005, first = false) o.Add(new Shown(it, m, r.Spot.At * new Xf(up1, new V3(r.X + size.Y * 0.5, lo.Y, Math.Max(hi.Z - size.X * 0.5 - 0.01, lo.Z + size.X * 0.5)) - under), !first && left > 1 && Fits(r.X + size.Y - 0.0005)));
                 return left;
             }
             if (size.Y > room + 0.01) return left;

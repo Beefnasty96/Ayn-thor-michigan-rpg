@@ -4,10 +4,10 @@ using System.Globalization;
 
 namespace Michigan
 {
-    /// Everything there is to read as things: which book it is (books.gd), which map (paper_maps.gd). Reading comes later.
+    /// Everything there is to read as things: which book it is (books.gd), which map (paper_maps.gd). What reading does: Reading.
     public static class BookItems
     {
-        sealed class Book { public string Id, Name, By, Format, Genre, Skill, Series, Day; public int Volume, Number; public double X, Y; }
+        public sealed class Book { public string Id, Name, By, Format, Genre, Skill, Series, Day; public int Volume, Number; public double X, Y; }
         static List<Book> all; static Dictionary<string, Book> byId; static Dictionary<string, List<Book>> pool; static HashSet<string> formats, skills; static string[] school, regions; static double local;
 
         /// What somebody likes: genre or skill -> how much more often; "" is for all others. And where they are, in kilometres.
@@ -31,6 +31,7 @@ namespace Michigan
             }
             all = a; local = Tables.Number("Books", "LOCAL");
         }
+        public static Book By(string id) { Ready(); return byId[id]; }
         public static bool IsA(Item it) { Ready(); return formats.Contains(it.Id) || it.Id == "school_book"; }
 
         static double Odds(Book b, Likes likes)
@@ -64,6 +65,13 @@ namespace Michigan
         }
         /// Gives everything to read in a list that has no title yet one.
         public static void NameAll(List<Item> list, long seed, Likes likes = null) { var dice = new Dice(seed); foreach (var it in list) if (IsA(it) && !it.Has("book")) it["book"] = Pick(it.Id, ref dice, likes); }
+        /// The books in a pile of some.
+        public static List<Item> OpenPile(Item it)
+        {
+            long r = 0, n = 0; if (it.TryGetValue("of", out var v) && v is Dictionary<string, object> of) { r = (long)of.Number("r"); n = (long)of.Number("n"); } long seed = Hashes.OfAll((long)it.Num("v"), r, n, "pile"); var dice = new Dice(seed); var o = new List<Item>(); double left = (double)Items.Info(it.Id)["lb"];
+            while (left > 0.4) { string id = left > 1.4 ? new[] { "book", "book", "paperback", "picture_book" }[dice.Next() % 4] : "paperback"; o.Add(Items.Make(id, (int)(dice.Next() % 8))); left -= (double)Items.Info(id)["lb"]; }
+            NameAll(o, seed + 1); return o;
+        }
         public static List<string> Series(string book) { Ready(); var o = new List<string>(); string s = byId[book].Series; foreach (var b in pool["comic"]) if (b.Series == s) o.Add(b.Id); return o; }
 
         public static Item AMap(ref Dice dice, bool somewhere, double x, double y)

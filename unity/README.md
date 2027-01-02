@@ -168,7 +168,7 @@ Different from the Godot game on purpose:
 * **One screen** for searching and for the inventory instead of three, with 13 lines on each side.
 * House keys are found only on the dead, as in Godot, so they come with the bodies (phase 6). Doors take them already.
 
-Missing: moving whole pieces of furniture, pitching tents, pouring from one bottle into another, the models of guns and of four tools that go with them.
+Missing: moving whole pieces of furniture, pouring from one bottle into another, the models of guns and of four tools that go with them.
 
 ## Body, food and water
 
@@ -194,6 +194,18 @@ New, and not in the Godot game: **thirst** (`Body/Thirst.cs`, numbers at the top
 | Water that was not boiled | makes ill 35 times of 100 gulps; safe once it has boiled |
 
 Missing: holes and dirt in clothes and changing them, wounds drawn on bodies, the clothes of somebody who died and comes back as a zombie; wells, rain barrels and the fire rings of campgrounds (not on the map yet); fish.
+
+## Books, maps, light, camping and sounds
+
+* `Read/Reading`, `BookReader`: how long a book takes, what it does for the mood and what it teaches, as in Godot (`ReadingTests`, all 574 books). Covers are in `Resources/covers` (`Golden~/reading.gd`).
+* `Read/PaperMaps`, `MapReader`: 11 paper maps to draw, stamp and write on with any pen, pencil or crayon one carries. What is drawn stays on that map and in the save file; only pencil rubs out.
+* `Goods/Lighters`, `Gear`, `Player/Lamps`: lighters with a flame and fluid, flashlights and lanterns with batteries, tents, cots, sleeping bags and chairs (`ReadingTests` has 348 beds, `CampTests`). The shaders know the four nearest lights
+  (`HandLight` in `Look.hlsl`); URP's own lights are not used. Lit fires are among them.
+* `Sound/Sounds`: the 107 sounds of the Godot game for what there is so far (`Golden~/sounds.gd`): steps by what one walks on, doors, windows, books, eating, lamps, zombies.
+
+New: **plain shelves have goods on them** (`ShopRacks`). In ordinary shops, storerooms, bars, libraries and warehouses the Godot game only painted them on, so nobody could take any. Each row sells one kind of goods;
+how much is left goes by the Godot game's rules for looted places (`RackTests`).
+Books between two others like them are drawn without covers (`ItemModels.DrawInner`): a library has 35,000.
 
 ## Light and looks
 

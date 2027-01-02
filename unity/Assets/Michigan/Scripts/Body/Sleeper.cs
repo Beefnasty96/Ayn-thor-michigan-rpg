@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -7,7 +8,7 @@ namespace Michigan
 {
     /// Sleeping in a bed or on a couch (sleeper.gd). The world outside keeps its own time (one second is one second); it is only the body that gets hours of rest in half a minute: wounds
     /// heal, germs grow, breath and muscles come back, by the same rules as awake. How long somebody can sleep goes by how long they have been up. A sleeping pill lets them sleep though
-    /// they aren't tired; but then zombies get much closer before they wake. Sleeping bags and tents come with the camping gear.
+    /// they aren't tired; but then zombies get much closer before they wake. Outdoors a bag and a pad or a cot make the bed (Gear.Comfort), and a tent hides them.
     public sealed class Sleeper : MonoBehaviour
     {
         const double Pace = 960, Longest = 8, Least = 0.5, Earns = 4, Step = 5, Danger = 12, Pill = 7, Deaf = 4, Falls = 1.2; public const double Rested = 2;      // seconds of rest in a second: eight hours in half a minute; hours; hours of sleep for each hour awake; seconds the body moves on at a time; metres; hours a new survivor has been up
@@ -29,19 +30,28 @@ namespace Michigan
         public double Hours() => Math.Max(Math.Clamp(Up / 3600 * Earns, 0, Longest), of.Health.Drowsy > 0 ? Pill : 0);
         /// Why they can't sleep now, or "".
         public string WhyNot() => Hours() < Least ? $"You aren't tired. You could sleep again in {Survivor.SayTime(Math.Max(Least / Earns * 3600 - Up, 60))}." : Near() ? "Not with zombies this close." : of.Health.Bleeding() > BodyHealth.Seeps ? "You are bleeding. Bandage that first." : "";
-        bool Near() => of.Zombies.Mob != null && of.Zombies.Mob.Near(of.Player.transform.position, (float)(On && pill ? Deaf : Danger)).Count > 0;
+        bool Near() => of.Zombies.Mob != null && of.Zombies.Mob.Near(of.Player.transform.position, (float)(On && pill ? Deaf : tent != null ? Gear.Hides(tent) : Danger)).Count > 0;
 
         /// stars: how good the bed is, 0 to 2.
-        public void LieDown(int stars = 1)
+        public void LieDown(int stars = 1) { tent = null; gear.Clear(); Comfort = Gear.Bed(stars); Lie(); }
+        /// On or in something that is set up. All there is to sleep in and on, carried or within reach, counts.
+        public void LieDown(Item up)
         {
-            Comfort = stars == 0 ? 0.88 : stars == 1 ? 1 : 1.10; string no = WhyNot(); if (no != "") { Tell(no); return; }
+            var near = new List<Item>(of.Searcher.Stash.Carry.Every()); var laid = new List<Laid.Thing>(); of.Searcher.Stash.Laid.Near(of.Player.transform.position, Reach, laid); foreach (var t in laid) near.Add(t.It);
+            tent = Gear.IsTent(up) ? up : null; if (tent == null) { laid.Clear(); of.Searcher.Stash.Laid.Near(of.Player.transform.position, 0.3f, laid); tent = laid.Find(t => Gear.IsUp(t.It) && Gear.IsTent(t.It))?.It; }
+            gear.Clear(); Comfort = Gear.Comfort(up, near, gear); if (tent != null && !gear.Contains(tent)) gear.Add(tent); Lie();
+        }
+        readonly List<Item> gear = new List<Item>(); Item tent; const float Reach = 2; public Item Tent => tent;
+        void Lie()
+        {
+            string no = WhyNot(); if (no != "") { Tell(no); return; }
             On = true; all.SetActive(true); slept = 0; at = 0; pill = of.Health.Drowsy > 0; most = Math.Min(Hours(), Math.Max(Longest * Comfort, pill ? Pill : 1)) * 3600; wasIll = of.Health.Ill; wasWell = of.Health.Health(); wasFed = of.Food.Step(); hurt = false; of.Player.Frozen = true;
         }
         void Tell(string s) { Said = s; of.Searcher.Say(s); }
 
         public void Wake(string why = "")
         {
-            if (!On) return; On = false; all.SetActive(false); Up = Math.Max(Up - slept / Earns, 0); of.Health.Drowsy = 0; of.Stamina.Rested(); of.Player.Frozen = false; Tell((why != "" ? why + " " : "") + $"You slept {Survivor.SayTime(slept)}."); of.Save(); Woke?.Invoke(slept / 3600);
+            if (!On) return; On = false; all.SetActive(false); Up = Math.Max(Up - slept / Earns, 0); foreach (var it in gear) Gear.Wear(it, slept / 28800); gear.Clear(); of.Health.Drowsy = 0; of.Stamina.Rested(); of.Player.Frozen = false; Tell((why != "" ? why + " " : "") + $"You slept {Survivor.SayTime(slept)}."); of.Save(); Woke?.Invoke(slept / 3600);
         }
 
         void Update()

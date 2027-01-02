@@ -14,7 +14,7 @@ namespace Michigan
         static readonly double[] thirsty = { 1.25, 1, 0.82 }, loud = { 1.3, 1, 0.75 }, lean = { 1.12, 1, 0.92 }, even = { 0.85, 1, 1.2 }, woods = { 0.8, 1, 1.25 };
 
         /// One of them. At: where a piece of furniture is in its tile (left back corner), or On: the thing that was put down.
-        public sealed class One { public string Key, Name; public Item S; public Laid.Thing On; public Vector2Int Tile; public Xf At; public V3 Size; public bool Indoors; internal GameObject Node; internal string Sig = ""; internal readonly List<Transform> Flames = new List<Transform>(); public string Kind => S.Text("kind"); }
+        public sealed class One { public string Key, Name; public Item S; public Laid.Thing On; public Vector2Int Tile; public Xf At; public V3 Size; public bool Indoors; internal GameObject Node; internal AudioSource Hum; internal string Sig = ""; internal readonly List<Transform> Flames = new List<Transform>(); public string Kind => S.Text("kind"); }
 
         public Survivor Of { get; private set; } Stash stash; WorldStreamer world; public Material Flame; readonly Dictionary<string, One> states = new Dictionary<string, One>(); readonly Dictionary<Laid.Thing, One> laid = new Dictionary<Laid.Thing, One>();
         double tick, noise, fumes; float look; readonly List<One> all = new List<One>();
@@ -109,26 +109,28 @@ namespace Michigan
             var k = Cooking.Kind(h.Kind);
             if (k.ContainsKey("draws")) { string why = NoPower(h, n >= 0 ? k.Number("draws") : k.Number("oven")); if (why != "") return why; }
             else if (k.ContainsKey("fuel")) { var t = h.S.Part("tank"); if (t == null || t.Count == 0) return $"It needs {(h.Kind == "coalman" ? "a propane cylinder or tank" : "a butane canister")}."; if (Cooking.Full(t) <= 0) return "The gas is all gone. It needs a full one."; }
-            if (n >= 0) On(h.S)[n] = true; else h.S["oven"] = true; SharePower(All()); look = 0; return "";
+            if (n >= 0) On(h.S)[n] = true; else h.S["oven"] = true; Sounds.Play(h.Kind == "electric" ? "lamp" : "igniter", Place(h) + Vector3.up * 0.3f, -10); SharePower(All()); look = 0; return "";
         }
-        public void TurnOff(One h, int n) { if (n >= 0) On(h.S)[n] = false; else h.S["oven"] = false; SharePower(All()); look = 0; }
+        public void TurnOff(One h, int n) { Sounds.Play("lamp", Place(h) + Vector3.up * 0.3f, -14); if (n >= 0) On(h.S)[n] = false; else h.S["oven"] = false; SharePower(All()); look = 0; }
         public string Light(One h)
         {
             if (h.S.Num("wood") <= 0) return "There is no wood in it."; if (!Lighters.Strike(stash.Carry)) return "You need a lighter, matches or a fire steel to light it.";
-            h.S["lit"] = true; h.S["burnt"] = true; Again(h); return "";
+            h.S["lit"] = true; h.S["burnt"] = true; Sounds.Play("igniter", Place(h) + Vector3.up * 0.3f, -8); Again(h); return "";
         }
-        public void PutOut(One h) { h.S["lit"] = false; Again(h); }
+        public void PutOut(One h) { Sounds.Play("hiss_out", Place(h) + Vector3.up * 0.3f, -8); h.S["lit"] = false; Again(h); }
         public void AddWood(One h, int q) { h.S["wood"] = h.S.Num("wood") + Cooking.WoodLasts * woods[q]; if (!Flag(h.S, "lit")) h.S["burnt"] = false; Again(h); }
         /// A bundle of firewood that lies on the ground becomes a campfire.
         public One Build(Laid.Thing wood)
         {
-            var at = stash.Laid.Place(wood); var it = Items.Make("campfire", "q", Stars.Of(wood.It)); it.Part("heat")["wood"] = Cooking.WoodLasts * Stars.By(wood.It, woods); stash.Laid.Take(wood); var t = stash.Laid.Put(it, at, wood.Turn); All(); look = 0; return laid[t];
+            var at = stash.Laid.Place(wood); Sounds.Play("chop", at, -16); var it = Items.Make("campfire", "q", Stars.Of(wood.It)); it.Part("heat")["wood"] = Cooking.WoodLasts * Stars.By(wood.It, woods); stash.Laid.Take(wood); var t = stash.Laid.Put(it, at, wood.Turn); All(); look = 0; return laid[t];
         }
         void Again(One h) { if (h.On != null) stash.Laid.Again(h.On); look = 0; }
         public void Changed(One h) => Again(h);
 
         // ------------------------------------------------------------ power
 
+        /// Where campfires burn.
+        public IEnumerable<Vector3> Burning() { foreach (var h in All()) if (h.Kind == "fire" && Flag(h.S, "lit")) yield return Place(h) + Vector3.up * 0.6f; }
         public static double Draws(Item s) { if (s.Text("kind") == "gen") return 0; var k = Cooking.Kind(s.Text("kind")); return k.ContainsKey("draws") ? k.Number("draws") * Lit(s) + (Flag(s, "oven") ? k.Number("oven") : 0) : 0; }
         List<One> Running(List<One> list, Vector3 at)
         {
@@ -170,7 +172,7 @@ namespace Michigan
         /// Also called for the time that is slept.
         public void PassTime(double seconds)
         {
-            var list = All(); foreach (var t in new List<Laid.Thing>(laid.Keys)) if (!list.Contains(laid[t])) { if (laid[t].Node) Destroy(laid[t].Node); laid.Remove(t); }
+            var list = All(); foreach (var t in new List<Laid.Thing>(laid.Keys)) if (!list.Contains(laid[t])) { if (laid[t].Node) Destroy(laid[t].Node); if (laid[t].Hum) Destroy(laid[t].Hum.gameObject); laid.Remove(t); }
             if (list.Count == 0) { fumes = Math.Max(fumes - seconds / 60, 0); return; }
             if (list.Exists(h => h.Kind == "gen" && Flag(h.S, "run") || Draws(h.S) > 0)) SharePower(list);
             bool poison = false; list = new List<One>(list);
@@ -243,9 +245,24 @@ namespace Michigan
         {
             foreach (var h in All())
             {
-                bool near = Near(h, Seen); string sig = near ? Sign(h) : ""; if (sig == h.Sig && (sig == "" || h.Node)) continue;
+                Sing(h); bool near = Near(h, Seen); string sig = near ? Sign(h) : ""; if (sig == h.Sig && (sig == "" || h.Node)) continue;
                 h.Sig = sig; h.Flames.Clear(); if (h.Node) Destroy(h.Node); h.Node = null; if (sig != "") Draw(h);
             }
+        }
+        /// The noise it makes all the time.
+        void Sing(One h)
+        {
+            var s = h.S; string what = ""; float loud = -12, pitch = 1;
+            if (h.Kind == "gen") { if (Flag(s, "run")) { var g = Generator(s.Text("id")); what = "loop_engine"; loud = Mathf.Lerp(-14, 2, Mathf.Clamp01((float)(double)g[4] / 0.5f)); pitch = (s.Text("id") == "gen_small" ? 1.35f : s.Text("id") != "bk_generator" ? 1.05f : 0.75f) + 0.12f * (float)(s.Num("load") / (double)g[0]); } }
+            else if (h.Kind == "fire") { what = Flag(s, "lit") ? "loop_crackle" : ""; loud = -8; }
+            else
+                for (int q = 0; q < s.Things("pots").Count; q++)
+                {
+                    if (!IsOn(s, q)) continue; if (what == "" && h.Kind != "electric") { what = "loop_hiss"; loud = h.Kind == "gas" ? -22 : h.Kind == "jet" ? -13 : -18; }
+                    var pot = Pot(h, q); if (pot != null && Cooking.Temp(pot) > 97 && !Cooking.Empty(pot)) { what = Items.Liquid(pot).oz > 0.1 ? "loop_bubble" : "loop_sizzle"; loud = -13; break; }
+                }
+            if (what == "" || !Near(h, h.Kind == "gen" ? 180 : 30)) { if (h.Hum) Destroy(h.Hum.gameObject); h.Hum = null; return; }
+            if (!h.Hum) h.Hum = Sounds.Loop(transform, h.Kind == "gen" ? 10 : 3, h.Kind == "gen" ? 180 : 30); h.Hum.transform.position = Place(h) + Vector3.up * 0.3f; var c = Sounds.Clip(what); if (h.Hum.clip != c) { h.Hum.clip = c; h.Hum.Play(); } h.Hum.volume = Sounds.Gain(loud - (h.Kind == "gen" && h.Indoors != Roofed(Of.Player.transform.position) ? 6 : 0)); h.Hum.pitch = pitch;
         }
         static string Sign(One h)
         {
@@ -266,7 +283,7 @@ namespace Michigan
             if (h.Kind == "fire" && Flag(h.S, "lit"))
             {
                 for (int k = 0; k < 5; k++) { float a = k * 1.257f; h.Flames.Add(Mesh_(Flames.Tongue, Flame, Place(h) + new Vector3(Mathf.Cos(a) * (k == 0 ? 0 : 0.09f), 0.06f, Mathf.Sin(a) * (k == 0 ? 0 : 0.09f)), "Flame").transform); }
-                var l = new GameObject("Firelight").AddComponent<Light>(); l.transform.SetParent(root, false); l.transform.position = Place(h) + Vector3.up * 0.6f; l.type = LightType.Point; l.range = 7; l.intensity = 2.2f; l.color = new Color(1, 0.62f, 0.28f); l.shadows = LightShadows.None;
+                
             }
         }
 

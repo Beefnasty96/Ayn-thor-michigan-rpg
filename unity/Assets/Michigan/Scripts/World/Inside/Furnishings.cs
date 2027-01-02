@@ -17,7 +17,7 @@ namespace Michigan
         /// Some rooms of a building that come and go together.
         public sealed class Group
         {
-            public int Storey; public readonly List<RoomJob> Rooms = new List<RoomJob>(); public Box Bounds; public double Z;
+            public int Storey; public readonly List<RoomJob> Rooms = new List<RoomJob>(); public readonly List<Rack> Racks = new List<Rack>(); public Box Bounds; public double Z;
             public FurnitureWork Work; public GameObject Object; public bool Ready; internal bool Asked, Gone, Wanted; internal int Looks; internal double Far;
             internal readonly List<Mesh> Meshes = new List<Mesh>(); internal JobHandle Bake; internal MeshRenderer Main, Small, Shade, Things; internal Mesh ThingsMesh; internal bool Redrawn, Again;
         }
@@ -39,7 +39,7 @@ namespace Michigan
 
         static List<Group> Groups(Insides.Home h)
         {
-            var o = new List<Group>(); var jobs = h.Inside.Jobs; bool whole = jobs.Count <= Whole; var at = new Dictionary<(int, int, int), Group>();
+            var o = new List<Group>(); var jobs = h.Inside.Jobs; bool whole = AsOne(h); var at = new Dictionary<(int, int, int), Group>();
             foreach (var e in jobs)
             {
                 V2 mid = e.room.frame.From(e.room.box.GetCenter()); var key = whole ? (e.k, 0, 0) : (e.k, (int)Math.Floor(mid.x / Cell), (int)Math.Floor(mid.y / Cell));
@@ -50,8 +50,20 @@ namespace Michigan
                 else { var end = Vector2.Max(g.Bounds.End, up); var low = Vector2.Min(g.Bounds.At, lo); g.Bounds = new Box { At = low, Size = end - low }; }
                 g.Rooms.Add(e);
             }
+            if (h.Inside.Blocks != null) foreach (var r in h.Inside.Blocks.Racks)
+            {
+                Frame fr = h.Inside.Blocks.frame; V2 mid = fr.From(r.At.GetCenter()); var key = whole ? (r.Storey, 0, 0) : (r.Storey, (int)Math.Floor(mid.x / Cell), (int)Math.Floor(mid.y / Cell));
+                Vector2 m = new Vector2(mid.X, mid.Y), half = Vector2.one * (Mathf.Max(r.At.size.X, r.At.size.Y) * 0.5f), lo = m - half, up = m + half;
+                if (!at.TryGetValue(key, out var g)) { at[key] = g = new Group { Storey = r.Storey, Z = h.Inside.Look.Floor + r.Storey * h.Inside.Look.Storey, Bounds = new Box { At = lo, Size = up - lo } }; o.Add(g); }
+                else { var end = Vector2.Max(g.Bounds.End, up); var low = Vector2.Min(g.Bounds.At, lo); g.Bounds = new Box { At = low, Size = end - low }; }
+                g.Racks.Add(r);
+            }
             return o;
         }
+
+        static int RacksOf(Insides.Home h) => h.Inside.Blocks == null ? 0 : h.Inside.Blocks.Racks.Count;
+        internal static bool Any(Insides.Home h) => h.Inside.Jobs != null && h.Inside.Jobs.Count + RacksOf(h) > 0;
+        static bool AsOne(Insides.Home h) => h.Inside.Jobs.Count <= Whole && RacksOf(h) <= 40;
 
         /// Which storey somebody is on who stands at this height.
         static int StoreyAt(Insides.Home h, double y) { var i = h.Inside; return i.Basement != null && y < i.Basement.Z + 2 && y < i.Look.Floor - 0.6 ? -1 : Math.Max((int)Math.Floor((y + 0.5 - i.Look.Floor) / i.Look.Storey), 0); }
@@ -60,11 +72,11 @@ namespace Michigan
         internal void Look(IEnumerable<Insides.Home> homes, Func<Insides.Home, Vector2> inTile, double y)
         {
             near.Clear(); want.Clear();
-            foreach (var h in homes) if (h.Ready && h.Inside.Jobs != null && h.Inside.Jobs.Count > 0) near.Add((Homes.Away(h.Bounds, inTile(h)), h));
+            foreach (var h in homes) if (h.Ready && Any(h)) near.Add((Homes.Away(h.Bounds, inTile(h)), h));
             near.Sort((a, b) => a.far.CompareTo(b.far));
             for (int n = 0; n < near.Count; n++)
             {
-                var (far, h) = near[n]; h.Furniture ??= Groups(h); var p = inTile(h); bool whole = h.Inside.Jobs.Count <= Whole; int storey = StoreyAt(h, y);
+                var (far, h) = near[n]; h.Furniture ??= Groups(h); var p = inTile(h); bool whole = AsOne(h); int storey = StoreyAt(h, y);
                 foreach (var g in h.Furniture)
                 {
                     g.Far = Homes.Away(g.Bounds, p); double up = Math.Abs(y + 1 - g.Z - 1.2);
@@ -84,7 +96,7 @@ namespace Michigan
             {
                 if (asked >= 2) break;
                 g.Asked = true; g.Gone = false; asked++; string house = Stash.NameOf(h); var (changed, gone) = Stash?.Seen(house) ?? default;
-                (worker ??= new TileWorkers(1)).Do(() => finished.Enqueue((h, g, g.Gone ? new FurnitureWork() : FurnitureWork.Make(g.Rooms, true, house, changed, gone))));
+                (worker ??= new TileWorkers(1)).Do(() => finished.Enqueue((h, g, g.Gone ? new FurnitureWork() : FurnitureWork.Make(g.Rooms, true, house, changed, gone, g.Racks, h.Inside.Blocks?.frame ?? default, h.Inside.Blocks?.Number ?? 0))));
             }
         }
 

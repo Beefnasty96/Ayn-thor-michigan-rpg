@@ -84,7 +84,7 @@ namespace Michigan
                 if (p != prompt.text) prompt.text = p;
             }
             if (!use.WasPressedThisFrame() || player.Flying || player.Climbing) return;
-            if (Gate != null) { gates.Toggle(Gate, player.transform.position); timer = 0; }
+            if (Gate != null) { gates.Toggle(Gate, player.transform.position); Sounds.Here("latch", -8); timer = 0; }
             else if (Target != null) Open(Target);
         }
 
@@ -153,19 +153,19 @@ namespace Michigan
             var t = Current; var through = way; Close(); if (t == null || !t.Home.Ready) return;
             switch (id)
             {
-                case "open_door": if (!openings.TryDoor(t.Home, t.Door, t.Inside)) Say("It's locked. You need a key, or another way in."); break;
+                case "open_door": if (openings.TryDoor(t.Home, t.Door, t.Inside)) Sounds.Play("latch", t.Hit, -8); else { Sounds.Play("rattle", t.Hit, -4); Say("It's locked. You need a key, or another way in."); } break;
                 case "close_door":
                     if (openings.IsBurst(t.Home, t.Door)) Say("They broke it down. It won't close any more.");
                     else if (openings.DoorwayTaken(t.Home, t.Door)) Say("Something is in the doorway.");
-                    else openings.SetDoor(t.Home, t.Door, false);
+                    else { openings.SetDoor(t.Home, t.Door, false); Sounds.Play("door", t.Hit, -6); }
                     break;
-                case "lock": case "unlock": openings.SetLocked(t.Home, t.Door, id == "lock"); Say(id == "lock" ? "Door locked." : "Door unlocked."); break;
+                case "lock": case "unlock": openings.SetLocked(t.Home, t.Door, id == "lock"); Sounds.Play("latch", t.Hit, -8); Say(id == "lock" ? "Door locked." : "Door unlocked."); break;
                 case "open":
                     if (openings.IsLatched(t.Window) && !t.Inside) { t.Window.Tried = true; Open(t, "Locked from the inside."); at = choices.IndexOf("break"); Mark(); return; }
-                    Do("Opening the window", OpenTime, () => openings.TryWindow(t.Window, t.Inside)); break;
-                case "shut": Do("Closing the window", OpenTime, () => openings.SetState(t.Window, Pane.Shut)); break;
+                    Do("Opening the window", OpenTime, () => { openings.TryWindow(t.Window, t.Inside); Sounds.Play("sash", t.Hit, -8); }); break;
+                case "shut": Do("Closing the window", OpenTime, () => { openings.SetState(t.Window, Pane.Shut); Sounds.Play("sash", t.Hit, -8); }); break;
                 case "break": Do("", 0.2f, () => { openings.Smash(t.Window, t.Hit); Glass?.Invoke(true); }); break;      // (with an elbow. What is in the hands comes later)
-                case "clear": Do("Clearing the glass", ClearTime, () => openings.SetState(t.Window, Pane.Cleared)); break;
+                case "clear": Do("Clearing the glass", ClearTime, () => { openings.SetState(t.Window, Pane.Cleared); Sounds.Play("bits", t.Hit, -6); }); break;
                 case "climb": if (through != null) { cuts = openings.State(t.Window) == Pane.Broken; player.Climb(through); } break;
             }
         }

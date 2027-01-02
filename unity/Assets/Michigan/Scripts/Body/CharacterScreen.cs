@@ -85,7 +85,7 @@ namespace Michigan
 
         void Done()
         {
-            var was = doing; doing = null; of.Skills.Gain("first_aid", of.Health.Treat(was.Part, was.What, was.With.Cloth)); var carry = of.Searcher.Stash.Carry; Medicine.UseUp(was.What, was.With.With, carry, of.Health, of.Skills.Level("sewing"));
+            var was = doing; doing = null; Sounds.Here("gauze", -10); of.Skills.Gain("first_aid", of.Health.Treat(was.Part, was.What, was.With.Cloth)); var carry = of.Searcher.Stash.Carry; Medicine.UseUp(was.What, was.With.With, carry, of.Health, of.Skills.Level("sewing"));
             if (was.What == "stitch") of.Skills.Gain("sewing", 6); else if (was.What == "pull" && Have.Find(i => i.Id == "tweezers") is { } tool) carry.WearTool(tool);
             // What comes next for this part is picked already; when nothing is left to do, on to the others.
             if (choosing != "") { First(); if (of.Health.Todo(choosing).Count == 0) { choosing = ""; picked = 0; } }

@@ -43,6 +43,8 @@ namespace Michigan
         /// How well it works, 1 for a mid grade thing in good shape.
         public static double Good(Item it) => it == null ? 1 : good[Of(it)] * Fit(it);
 
+        /// How good it will be after it was used so many times.
+        public static double After(Item it, double times) => Wears(it.Id) ? Math.Max(Cond(it) - 100 / Lasts(it.Id) * wears[Of(it)] * times, 0) : Cond(it);
         /// It was used so many times. True if that was the end of something that breaks.
         public static bool Use(Item it, double times = 1)
         {

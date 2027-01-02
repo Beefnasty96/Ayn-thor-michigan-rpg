@@ -39,7 +39,7 @@ namespace Michigan.Tests
         public IEnumerator WhoLivedThereIsIn()
         {
             zombies.Empty = false; zombies.People.Most = 200; var tile = world.ToWorld(player.transform.position).Tile; Assert.IsTrue(world.HomesOf(tile, out var all, out _));
-            int stops = 0, sum = 0, upstairs = 0, full = 0; var tall = new SortedSet<string>(); var under = new SortedSet<string>(); var floors = new HashSet<int>();
+            int stops = 0, sum = 0, upstairs = 0, full = 0, high = 0, asked = 0; var tall = new SortedSet<string>(); var under = new SortedSet<string>(); var floors = new HashSet<int>();
             for (int b = 0; b < all.Plans.Length && stops < 12; b += 61)
             {
                 int n = b; while (n < all.Plans.Length && (all.Plans[n]?.Main == null || all.Looks[n] == null || stops % 2 == 1 && all.Looks[n].Floors < 2)) n++;
@@ -63,13 +63,15 @@ namespace Michigan.Tests
                     if (h.Home.Inside.Floors < 2) continue;
                     world.HomesOf(h.Home.Tile, out _, out _); var people = world.PeopleOf(h.Home.Tile); int lived = people != null && people.In.TryGetValue(h.Home.Building, out var ids) ? ids.Count : 0, above = 0, tries = 0;
                     for (int k = 0; k < 12; k++) if (zombies.Indoors.Spot(h, out var at)) { tries++; if (at.y > h.Home.Inside.Look.Floor + 1) above++; }
+                    high += above; asked += tries;
                     tall.Add($"{h.Home.Of.Plans[h.Home.Building].Kind} {h.Home.Building}: {h.Home.Inside.Floors} floors, {lived} belong in it, {h.Count} are, {above} of {tries} places above");
                 }
                 foreach (var h in zombies.Indoors.Houses) { if (h.Room > 0 && world.PeopleOf(h.Home.Tile)?.In.TryGetValue(h.Home.Building, out var due) == true && h.Count < System.Math.Min(due.Count, h.Room + h.Count) * 0.7) bad.Add($"stop {stops}: {h.Count} of {due.Count} are in building {h.Home.Building}"); if (h.Room < 0) bad.Add($"stop {stops}: building {h.Home.Building} holds {h.Count} on {h.Size:0} m2"); if (h.Room == 0) full++; }
                 sum += inside;
             }
             Debug.Log($"AUTOTEST indoors: {stops} places, {sum} in buildings there, {upstairs} of them upstairs, on {floors.Count} different floors, on {string.Join(", ", under)}, {full} buildings full; {bad.Count} FAILED\n" + string.Join("\n", bad) + "\nTALL " + string.Join("\nTALL ", tall) + "\n\n");
-            Assert.IsEmpty(bad); Assert.Greater(sum, 40); Assert.Greater(upstairs, 0);
+            Assert.IsEmpty(bad); Assert.Greater(sum, 40); // (who is upstairs is chance, and few live in tall houses here: what counts is that they can be put there)
+            Assert.Greater(high, asked * 0.1, "nobody is put upstairs"); Assert.Less(high, asked * 0.9, "nobody is put downstairs");
         }
 
         /// One comes from upstairs to somebody on the ground floor, one from the ground floor upstairs, and one in from outside by the open door and up.

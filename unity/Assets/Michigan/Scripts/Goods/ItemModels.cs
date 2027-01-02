@@ -10,19 +10,19 @@ namespace Michigan
     /// mesh. Load() on the main thread; the rest on any.
     public static class ItemModels
     {
-        public sealed class Model { public string Id; public V3 Low, High; public V3[] V, N; public Col[] C; public V2[] Uv; public ushort[] Idx; public V3 Size => High - Low; public int Triangles => Idx.Length / 3; }
+        public sealed class Model { public string Id; public V3 Low, High; public V3[] V, N; public Col[] C; public V2[] Uv; public ushort[] Idx; public V3 Size => High - Low; public int Triangles => Idx.Length / 3; internal Part_ Spine; }
 
-        static Model[] models; static Dictionary<string, int[]> kinds;
+        static Model[] models; static Dictionary<string, int[]> kinds; static Model[] more; static Dictionary<string, int[]> moreKinds;      // (more: gear that is set up and lamps that are on, Golden~/gear.gd)
         public static int Count { get { Load(); return models.Length; } }
         public static IEnumerable<string> Kinds { get { Load(); return kinds.Keys; } }
 
-        static byte[] packed; static readonly object one = new object();
+        static byte[] packed, packedMore; static readonly object one = new object();
         /// Only on the main thread. What is packed in the file is unpacked by whoever needs the first model.
-        public static void Ready() { if (kinds == null) packed ??= Resources.Load<TextAsset>("looks").bytes; }
+        public static void Ready() { if (kinds != null) return; packedMore ??= Resources.Load<TextAsset>("gear_looks").bytes; packed ??= Resources.Load<TextAsset>("looks").bytes; }
 
-        public static void Load() { if (kinds != null) return; lock (one) if (kinds == null) { if (packed == null) Ready(); Unpack(); packed = null; } }
+        public static void Load() { if (kinds != null) return; lock (one) if (kinds == null) { if (packed == null) Ready(); (more, moreKinds) = Unpack(packedMore); (models, kinds) = Unpack(packed); packed = packedMore = null; } }
 
-        static void Unpack()
+        static (Model[], Dictionary<string, int[]>) Unpack(byte[] packed)
         {
             var b = MapFiles.Gunzip(packed); int at = 4;
             int Int() { int v = BitConverter.ToInt32(b, at); at += 4; return v; }
@@ -43,14 +43,17 @@ namespace Michigan
             }
             var names = new Dictionary<string, int[]>(); int many = Int();
             for (int k = 0; k < many; k++) { string id = Text(); var l = new int[8]; for (int q = 0; q < 8; q++) l[q] = Int(); names[id] = l; }
-            models = all; kinds = names;
+            return (all, names);
         }
 
         static Dictionary<string, int[]> Loaded() { Load(); return kinds; }
 
         /// Null for guns and whatever else has none.
-        public static Model Of(Item it) => Of(it.Id, it.Int("v"));
-        public static Model Of(string id, int v) => (kinds ?? Loaded()) is var all && all.TryGetValue(id, out var l) ? models[l[v & 7]] : null;
+        public static Model Of(Item it)
+        {
+            if (it.Has("made")) return Of(it.Id, Gear.LookOf(it)); if (it.Has("shines") && Gear.Light(it) != null) { Load(); if (moreKinds.TryGetValue(it.Id + " on", out var l)) return more[l[it.Int("v") & 7]]; } return Of(it.Id, it.Int("v"));
+        }
+        public static Model Of(string id, int v) => (kinds ?? Loaded()) is var all && all.TryGetValue(id, out var l) ? models[l[v & 7]] : moreKinds.TryGetValue(id, out l) ? more[l[v & 7]] : null;
 
         /// Draws one at a place, in the furniture's space.
         public static void Draw(Model m, in Xf at, FurnitureKit.Buf b)
@@ -61,5 +64,25 @@ namespace Michigan
             for (int q = 0; q < m.Idx.Length; q++) b.Idx[b.Tris + q] = first + m.Idx[q];
             b.Tris += m.Idx.Length;
         }
+
+        /// The same for a book between two others like it: without its covers, its foot and what points to the back of the shelf. A library has 35,000.
+        public static void DrawInner(Model m, in Xf at, FurnitureKit.Buf b)
+        {
+            var s = m.Spine ??= Seen(m); b.Room(s.from.Length, s.idx.Length); int first = b.Count;
+            for (int k = 0; k < s.from.Length; k++) { int q = s.from[k]; b.V[first + k] = at * m.V[q]; b.N[first + k] = at.basis * m.N[q]; b.C[first + k] = m.C[q]; b.Uv[first + k] = m.Uv[q]; }
+            b.Count += s.from.Length; for (int q = 0; q < s.idx.Length; q++) b.Idx[b.Tris + q] = first + s.idx[q];
+            b.Tris += s.idx.Length;
+        }
+        static Part_ Seen(Model m)
+        {
+            var from = new List<int>(); var idx = new List<int>(); var to = new Dictionary<int, int>();
+            for (int q = 0; q < m.Idx.Length; q += 3)
+            {
+                V3 n = m.N[m.Idx[q]]; if (Math.Abs(n.Y) > 0.9 || n.X > 0.9 || n.Z > 0.9) continue;
+                for (int k = 0; k < 3; k++) { int v = m.Idx[q + k]; if (!to.TryGetValue(v, out int t)) { to[v] = t = from.Count; from.Add(v); } idx.Add(t); }
+            }
+            return new Part_ { from = from.ToArray(), idx = idx.ToArray() };
+        }
+        internal sealed class Part_ { public int[] from, idx; }
     }
 }

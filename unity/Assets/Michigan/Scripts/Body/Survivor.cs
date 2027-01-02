@@ -16,7 +16,7 @@ namespace Michigan
 
         public FirstPersonPlayer Player { get; private set; } public Zombies Zombies { get; private set; } public Searcher Searcher { get; private set; } public WorldStreamer World { get; private set; }
         public readonly BodyHealth Health = new BodyHealth(); public readonly Skills Skills = new Skills(); public Stamina Stamina { get; private set; } public Abilities Able { get; private set; }
-        public Nourishment Food => Stamina.Food; public Mood Mood => Stamina.Mood; public Grabs Grabs { get; private set; } public SurvivorHud Hud { get; private set; } public DeathScreen End { get; private set; } public Sleeper Sleeper { get; private set; } public CharacterScreen Screen { get; private set; } public Hearths Fires { get; private set; } public CookMenu Cook { get; private set; }
+        public Nourishment Food => Stamina.Food; public Mood Mood => Stamina.Mood; public Grabs Grabs { get; private set; } public SurvivorHud Hud { get; private set; } public DeathScreen End { get; private set; } public Sleeper Sleeper { get; private set; } public CharacterScreen Screen { get; private set; } public Hearths Fires { get; private set; } public CookMenu Cook { get; private set; } public BookReader Reader { get; private set; } public MapReader Maps { get; private set; } public Lamps Lamps { get; private set; }
         public Dictionary<string, string> Wears; public bool Woman;
         public double Lived; public int Kills; public bool Live { get; private set; } string file; double beat, since, worked; string weighed = ""; Dice dice = new Dice(DateTime.Now.Ticks); Dictionary<string, object> was = new Dictionary<string, object>();
         /// A new survivor.
@@ -27,7 +27,7 @@ namespace Michigan
         {
             var o = new GameObject("Survivor").AddComponent<Survivor>(); o.Wears = Clothes.Start(false); o.Player = p; o.Zombies = z; o.Searcher = s; o.World = w; o.Live = live; o.file = folder == null ? null : Path.Combine(folder, "survivor.json");
             o.Stamina = new Stamina(o.Skills, o.Health); o.Able = new Abilities(o.Skills, o.Health, o.Stamina); if (!live) o.Protect(); o.Grabs = new Grabs(o, z); p.Body = o; s.Stash.Carry.Limit = () => o.Stamina.CarryLimit();
-            o.Hud = SurvivorHud.Add(o); o.End = DeathScreen.Add(o); s.Sleeper = o.Sleeper = Sleeper.Add(o); o.Screen = CharacterScreen.Add(o); s.Eater = Eater.Add(o);
+            o.Hud = SurvivorHud.Add(o); o.End = DeathScreen.Add(o); s.Sleeper = o.Sleeper = Sleeper.Add(o); o.Screen = CharacterScreen.Add(o); s.Eater = Eater.Add(o); s.Reader = o.Reader = BookReader.Add(o); s.Maps = o.Maps = MapReader.Add(o); s.Lamps = o.Lamps = Lamps.Add(o); ItemWords.Books = it => Reading.Note(it, o.Mood);
             o.Health.Died += o.Died; o.Health.HurtNow += (part, kind, much) => o.Mood.Cheer(0, -Math.Min(much * Depresses, 4)); o.Health.ThrewUp += o.ThrewUp; o.Grabs.Tried += o.Grabbed; p.Landed += o.Landed; e.Glass += o.Glass;
             o.Health.InfectedNow += part => o.Hud.Toast(BodyHealth.Parts_[part].Name + ": the wound is infected", SurvivorHud.Bad);
             o.Skills.Rose += (id, level) => { if (id == "first_aid") o.Health.Skill = level; o.Hud.Toast($"{Skills.All[id].Name} is now level {level}", SurvivorHud.Good); };

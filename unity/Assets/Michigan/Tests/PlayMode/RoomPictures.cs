@@ -36,7 +36,7 @@ namespace Michigan.Tests
         {
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
-            if (mode == "screens") { yield return Body(world, player, cam); yield break; }
+            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
             if (mode == "shelves") { yield return Shelves(kinds, world, player, cam); yield break; }
             var start = world.ToWorld(player.transform.position);
             foreach (string wish in kinds)
@@ -115,6 +115,35 @@ namespace Michigan.Tests
             player.SetLook(0, -35); one.Cook.Open(fire); one.Cook.Pick("light"); yield return new WaitForSeconds(1); yield return Frame(one.Cook, "campfire menu"); one.Cook.Pick("b0"); yield return Frame(one.Cook, "its left side"); one.Cook.Close(); yield return null; yield return null; one.Fires.PassTime(120); yield return new WaitForSeconds(1); yield return Frame(one.Hud, "campfire, pots hot");
             one.Cook.Open(new WaterSource { What = "open", Name = "Open water", At = player.transform.position }); yield return null; yield return Frame(one.Cook, "water of a lake"); one.Cook.Close(); yield return null; yield return null;
             one.Health.Smother(200, "the exhaust of a generator"); yield return new WaitForSeconds(7); yield return Frame(one.End, "the end"); Save();
+        }
+
+        /// Books, paper maps, tents and lamps: -Spots screens:camp
+        static IEnumerator Camp(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("camp"); var large = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var full = new Texture2D(1920, 1080, TextureFormat.RGB24, false); int count = 0; var one = Object.FindAnyObjectByType<Survivor>(); var stash = one.Searcher.Stash; var s = one.Searcher.Screen; stash.Carry.Limit = () => 999; player.SetFlying(false); one.Searcher.Entry.gameObject.SetActive(true);
+            void Large() { cam.targetTexture = large; cam.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null; cam.targetTexture = null; File.WriteAllBytes($"Logs/picture-camp-{++count:00}.png", full.EncodeToPNG()); }
+            IEnumerator Frame(Component screen, string says)
+            {
+                var c = screen.GetComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 0.12f; cam.targetTexture = large; yield return null; Canvas.ForceUpdateCanvases(); yield return null; Canvas.ForceUpdateCanvases(); Large(); cam.targetTexture = target; yield return null; Canvas.ForceUpdateCanvases(); Shoot(cam, says); c.renderMode = RenderMode.ScreenSpaceOverlay; yield return null;
+            }
+            void Pick(Item it) { s.Show(1, 0); for (int k = 0; k < 40 && !s.Picked.All.Contains(it); k++) s.Go(0, 1); }
+            yield return new WaitForSeconds(2); var book = new Item("book").With("book", "forty_winters_on_drummond_island"); var manual = new Item("manual").With("book", "skill_boil_water_like_a_pro"); var paper = new Item("newspaper").With("book", "the_detroit_free_dress_march_4_1911"); var map = Items.Make("road_map", "map", "northwest"); foreach (var it in new[] { book, manual, paper, map, Items.Make("pen", 2), Items.Make("crayons"), Items.Make("zappo_lighter"), Items.Make("dome_tent") }) stash.Carry.List.Add(it);
+            s.Open(null); yield return null; yield return null; Pick(book); yield return Frame(s, "a book in the inventory: " + s.Said); foreach (var it in new[] { book, manual, paper }) { Pick(it); s.Use(); yield return new WaitForSeconds(1.5f); yield return Frame(one.Reader, "reading " + BookItems.Title(it)); one.Reader.Stop(); yield return null; yield return null; }
+            Pick(map); s.Use(); yield return null; yield return null; var m = one.Maps; m.Use("line"); var at = m.Hand; m.Press(at); for (int k = 1; k < 60; k++) m.Drag(at + new Vector2(k * 4, Mathf.Sin(k * 0.15f) * 60)); m.Lift(); foreach (var (t, x) in new[] { ("skull", -220), ("house", -140), ("circle", -60), ("star", 60), ("arrow", 140), ("question", 220) }) { m.NextInk(1); m.Use(t); m.Press(at + new Vector2(x, 130)); m.Lift(); } m.Use("word"); m.Press(at + new Vector2(-200, 230)); foreach (char c in "SAFE HOUSE") m.Letter(c == ' ' ? "Space" : c.ToString()); yield return Frame(m, "writing on a map"); m.Letter("Done"); m.ZoomBy(1.8f, at); yield return Frame(m, "the map, closer"); m.Close(); s.Close(); yield return null; yield return null; yield return null;
+            // All that can be set up, in rows.
+            var from = player.transform.position; int n = 0; foreach (string id in new[] { "dome_tent", "pup_tent", "wall_tent", "tipi_tent", "cabin_tent", "canopy", "tarp", "sleeping_bag", "camp_cot", "army_cot", "air_mattress", "wool_blanket", "camp_chair", "camp_stool", "camp_table" })
+            { bool tent = n < 7; int q = tent ? n : n - 7; var p = from + new Vector3(tent ? (q - 3) * 5 : (q - 3.5f) * 2.2f, 0, tent ? 13 : 6); float high = world.HeightAt(world.ToWorld(p)); if (!float.IsNaN(high)) p.y = high; stash.Laid.Put(Gear.SetUp(Items.Make(id, n % 8)), p, Quaternion.Euler(0, 180, 0)); n++; }
+            player.SetLook(0, -14); yield return new WaitForSeconds(1); Large(); Shoot(cam, "gear that is set up"); player.SetLook(-50, -12); yield return new WaitForSeconds(0.5f); Shoot(cam, "left of it"); player.SetLook(50, -12); yield return new WaitForSeconds(0.5f); Shoot(cam, "right of it");
+            // A basement: dark, with a lantern, a lighter, the flashlight.
+            foreach (var (_, door) in world.Insides.Doors("house", world.ToWorld(from)).Take(12))
+            {
+                player.Place(world.ToScene(door, world.HeightAt(door) + 1)); for (float t = 0; t < 30 && (t < 1 || world.Pending > 0 || world.Insides.Pending > 0); t += Time.deltaTime) yield return null;
+                var hit = world.Insides.All.Where(h => h.Ready).SelectMany(h => h.Inside.Jobs.Where(j => (j.room.role ?? "").StartsWith("cl_") && j.room.reach.points.Count > 0).Select(j => (h, j))).FirstOrDefault(); if (hit.h == null) continue;
+                var r = hit.j.room; Vector3 At(V2 p, double up) { V2 q = r.frame.From(p); return hit.h.Object.transform.TransformPoint(TilePart.Turned(new Vector3(q.X, (float)(hit.j.z + up), q.Y))); }
+                V2 a = r.reach.points[0], mid = r.box.GetCenter(); player.SetFlying(true); player.Place(At(a, 1.62) - player.Eyes.localPosition); var way = At(mid, 0) - At(a, 0); player.SetLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -14); yield return new WaitForSeconds(1); Shoot(cam, "basement " + r.role);
+                var lamp = Items.Make("lantern"); Gear.Switch(lamp); var put = stash.Laid.Put(lamp, At(a, 0) + way.normalized * 1.6f, Quaternion.identity); yield return new WaitForSeconds(0.6f); Large(); Shoot(cam, "with a lantern on the floor"); stash.Laid.Take(put); stash.Carry.List.Add(Items.Make("flashlight")); one.Lamps.Switch(); yield return new WaitForSeconds(0.6f); Large(); Shoot(cam, "with the flashlight"); one.Lamps.Switch(); var light = stash.Carry.List.First(i => i.Id == "zappo_lighter"); light["flame"] = 1.0; Lighters.Use(light, new List<Item>()); yield return new WaitForSeconds(0.6f); Shoot(cam, "with a lighter in the hand"); break;
+            }
+            Save();
         }
 
         static IEnumerator Screens(Searcher on, FirstPersonPlayer player, Camera cam, Insides.Home h, Searchable c, string kind)

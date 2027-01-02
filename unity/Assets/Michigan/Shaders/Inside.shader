@@ -124,6 +124,7 @@ Shader "Michigan/Inside"
                     light += albedo * Sun(n, toEye / away, sun.direction, sun.color, shadow, i.surface.z);
                 }
             #endif
+                light += albedo * HandLight(i.world, n);
                 return float4(Finish(light, away), 1);
             }
             ENDHLSL

@@ -24,7 +24,7 @@ namespace Michigan
 
         FirstPersonPlayer player; WorldStreamer world; EntryMenu entry; readonly InputActionMap map = new InputActionMap("Searcher"); InputAction use, bag, lie; float timer, held = -1;
         public Stash Stash { get; private set; } public Inventory Screen { get; private set; } public Placer Placer { get; private set; }
-        public Aim Target { get; private set; } public string Prompt { get; private set; } = ""; public FirstPersonPlayer Player => player; public EntryMenu Entry => entry; public Sleeper Sleeper; public Eater Eater; public Survivor Cook; public FurnitureWork.Bed Bed { get; private set; }
+        public Aim Target { get; private set; } public string Prompt { get; private set; } = ""; public FirstPersonPlayer Player => player; public EntryMenu Entry => entry; public Sleeper Sleeper; public Eater Eater; public BookReader Reader; public MapReader Maps; public Lamps Lamps; public Survivor Cook; public FurnitureWork.Bed Bed { get; private set; }
 
         public static Searcher Add(FirstPersonPlayer p, WorldStreamer w, EntryMenu e, Material look)
         {
@@ -57,7 +57,7 @@ namespace Michigan
             Target = Find(player.Eyes.position, player.Eyes.forward); bool pad = Gamepad.current != null; Prompt = ""; string rest = Sleeper && Sleeper.Of.Live ? Other() : ""; if (rest != "") rest = (pad ? "B" : "R") + "   " + rest;
             if (Target == null || entry.Wins(Target.At)) { if (Target == null && !entry.Wins(float.MaxValue - 1)) Prompt = rest; return; }
             string name = Items.Low(Target.Name); var it = Target.Found?.It;
-            Prompt = $"{(pad ? "X" : "E")}   {(it != null ? "Take " + Stars.Sign(it) + "  " : "Search ")}{name}{(it != null && Items.Opens(it) ? $"      {(pad ? "Y" : "I")}   Look inside" : "")}" + (rest != "" ? "      " + rest : "");
+            Prompt = $"{(pad ? "X" : "E")}   {(it != null && Gear.IsUp(it) ? "Pack up  " : it != null ? "Take " + Stars.Sign(it) + "  " : "Search ")}{name}{(it != null && Items.Opens(it) ? $"      {(pad ? "Y" : "I")}   Look inside" : "")}" + (rest != "" ? "      " + rest : "");
         }
 
         Action does;
@@ -65,6 +65,8 @@ namespace Michigan
         string Other()
         {
             does = null; Vector3 eye = player.Eyes.position, dir = player.Eyes.forward; var (home, f) = FindBed(eye, dir); Bed = f?.What == "bed" ? f : null; var laid = Target?.Found?.Laid;
+            if (laid != null && Gear.IsUp(laid.It) && Gear.IsBed(laid.It)) { does = () => Sleeper.LieDown(laid.It); return "Lie down"; }
+            if (Target?.Found is { } lamp && Gear.Lights(lamp.It.Id) && Gear.Verb(lamp.It) != "") { does = () => Light(lamp); return Lighters.Has(lamp.It.Id) ? Lighters.Burning(lamp.It) ? "Put it out" : "Light it" : Gear.Verb(lamp.It); }
             if (Cook && laid != null)
             {
                 if (laid.It.Part("heat") != null) { does = () => Cook.Cook.Open(Cook.Fires.All().Find(h => h.On == laid)); return laid.It.Id == "campfire" ? "Use the campfire" : "Cook"; }
@@ -96,9 +98,23 @@ namespace Michigan
         }
         readonly List<(Insides.Home home, FurnitureWork.Bed bed)> beds = new List<(Insides.Home, FurnitureWork.Bed)>();
 
+        /// A lamp that stands there goes on or off. One that still stands where the furniture was made is put down there by this.
+        void Light(ItemPlace.Found f)
+        {
+            var t = f.Laid; if (t == null) { var at = Out(f.Home, f.Thing.At * new V3((f.Thing.Low.X + f.Thing.High.X) * 0.5, f.Thing.Low.Y, (f.Thing.Low.Z + f.Thing.High.Z) * 0.5)); var z = f.Thing.At.basis.Z; var it = Stash.Take(f.Home, f.Group, f.Thing); if (it == null) return; t = Stash.Laid.Put(it, at, Quaternion.LookRotation(f.Home.Object.transform.rotation * new Vector3((float)z.X, 0, (float)-z.Z))); }
+            string no = Lighters.Has(t.It.Id) ? Lighters.Use(t.It, new List<Item>()) : Gear.Switch(t.It); if (no != "") Say(no); else Sounds.Play(Lighters.Has(t.It.Id) ? "igniter" : "lamp", Stash.Laid.Place(t), -12); Stash.Laid.Again(t); Lamps.Soon(); Target = null; timer = 0;
+        }
+
+        /// Folds up a tent, a bag or a cot that stands there.
+        void PackUp(Laid.Thing t)
+        {
+            var at = Stash.Laid.Place(t); var it = Gear.Packed(Stash.Laid.Take(t)); Target = null; timer = 0; Sounds.Here("rustle", -12); string name = Items.Low(Items.Title(it));
+            if (Stash.Carry.Take(it)) Say($"You have the {name}."); else { Stash.Laid.Drop(it, at, player.Eyes.eulerAngles.y); Say($"The {name} is packed. It is too heavy to carry with all the rest."); }
+        }
+
         public void PickUp()
         {
-            var f = Target.Found; if (!Stash.Carry.RoomFor(f.It)) { Say($"The {Items.Low(Items.Title(f.It))} is too heavy to carry with all the rest."); return; }
+            var f = Target.Found; if (f.Laid != null && Gear.IsUp(f.It)) { PackUp(f.Laid); return; } if (f.It.Id == "campfire") { Say("Nobody carries a campfire about."); return; } if (!Stash.Carry.RoomFor(f.It)) { Say($"The {Items.Low(Items.Title(f.It))} is too heavy to carry with all the rest."); return; }
             var it = f.Laid != null ? Stash.Laid.Take(f.Laid) : Stash.Take(f.Home, f.Group, f.Thing); Target = null; timer = 0; if (it == null) return;
             Stash.Carry.Take(it); Say($"You have the {Items.Low(Items.Title(it))}.");
         }
@@ -128,13 +144,18 @@ namespace Michigan
                 V3 from = In(h, eye), to = In(h, eye + dir * Far); if (!Met(U(t.At.Back(from)), U(t.At.Back(to)), U(t.Low), U(t.High), 0.004f, Thin, out float at, out var hit, out bool beside)) continue;
                 V3 s = t.High - t.Low; Try(at, beside, (float)(s.X * s.Y * s.Z), () => new Aim { Home = h, At = at, Hit = Out(h, t.At * new V3(hit.x, hit.y, hit.z)), Found = new ItemPlace.Found { Home = h, Group = g, Thing = t } });
             }
+            Aim around = null;
             foreach (var t in laid)
             {
                 var (lo, hi) = Box(t); var back = Quaternion.Inverse(t.Turn); var p = Stash.Laid.Place(t); if (!Met(back * (eye - p), back * (eye + dir * Far - p), lo, hi, 0.004f, Thin, out float at, out var hit, out bool beside)) continue;
-                var s = hi - lo; Try(at, beside, s.x * s.y * s.z, () => new Aim { At = at, Hit = p + t.Turn * hit, Found = new ItemPlace.Found { Laid = t, It = t.It } });
+                Aim There() => new Aim { At = at, Hit = p + t.Turn * hit, Found = new ItemPlace.Found { Laid = t, It = t.It } };
+                // What is in a tent comes before the tent.
+                if (t.It.Has("made") && Gear.IsTent(t.It)) { if (around == null || at < around.At) around = There(); continue; }
+                var s = hi - lo; Try(at, beside, s.x * s.y * s.z, There);
             }
             if (thing != null && Clear(eye, thing.Hit)) { var f = thing.Found; f.It ??= Stash.Seen(Stash.NameOf(f.Home), f.Thing); thing.Name = Items.Title(f.It); return thing; }
-            return best == null || WallBetween(eye, best.Hit) ? null : best;
+            if (best != null && !WallBetween(eye, best.Hit)) return best;
+            if (around != null) around.Name = Items.Title(around.Found.It); return around;
         }
 
         static (Vector3 lo, Vector3 hi) Box(Laid.Thing t) { var m = Laid.Look(t.It); return (new Vector3((float)m.Low.X, (float)m.Low.Y, (float)-m.High.Z), new Vector3((float)m.High.X, (float)m.High.Y, (float)-m.Low.Z)); }

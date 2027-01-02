@@ -85,6 +85,8 @@ namespace Michigan
         {
             var mesh = MeshOf(t.It); t.Node = new GameObject(t.It.Id); t.Node.transform.SetParent(transform, false); t.Node.transform.SetPositionAndRotation(Place(t), t.Turn);
             if (!mesh) return;
+            // Cots, chairs and low tents are in the way; into the others one can walk.
+            if (Gear.IsUp(t.It) && Gear.Bumps(t.It)) { var m = Look(t.It); var c = t.Node.AddComponent<BoxCollider>(); var s = m.Size; c.center = new Vector3((float)(m.Low.X + m.High.X) * 0.5f, (float)(m.Low.Y + m.High.Y) * 0.5f, (float)-(m.Low.Z + m.High.Z) * 0.5f); c.size = new Vector3((float)s.X, (float)s.Y, (float)s.Z) * 0.94f; t.Node.name = "Furniture solid"; }
             t.Node.AddComponent<MeshFilter>().sharedMesh = mesh; var r = t.Node.AddComponent<MeshRenderer>(); r.sharedMaterial = look; r.shadowCastingMode = ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
         }
 
@@ -97,7 +99,7 @@ namespace Michigan
                 bool close = Math.Abs(e.Key.x - k.x) <= 1 && Math.Abs(e.Key.y - k.y) <= 1;
                 foreach (var t in e.Value)
                 {
-                    var s = Look(t.It).Size; float far = Math.Max(s.X, Math.Max(s.Y, s.Z)) > 0.6 ? Show * 3 : Show; bool seen = close && (Place(t) - eye).sqrMagnitude < far * far;
+                    var s = Look(t.It).Size; float far = Math.Max(s.X, Math.Max(s.Y, s.Z)) is var big && big > 2 ? Show * 5 : big > 0.6 ? Show * 3 : Show; bool seen = close && (Place(t) - eye).sqrMagnitude < far * far;
                     if (seen && !t.Node) Draw(t); else if (!seen && t.Node) { Destroy(t.Node); t.Node = null; }
                 }
             }
@@ -109,6 +111,7 @@ namespace Michigan
             var k = world.ToWorld(at).Tile;
             for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) if (tiles.TryGetValue(k + new Vector2Int(x, y), out var l)) foreach (var t in l)
             {
+                if (t.It.Has("made") && !Gear.IsUp(t.It)) continue;          // (furniture that the old game moved)
                 var m = Look(t.It); var p = Quaternion.Inverse(t.Turn) * (at - Place(t)); var lo = new Vector3(m.Low.X, m.Low.Y, -m.High.Z); var hi = new Vector3(m.High.X, m.High.Y, -m.Low.Z);
                 if ((p - Vector3.Min(Vector3.Max(p, lo), hi)).sqrMagnitude < within * within) to.Add(t);
             }

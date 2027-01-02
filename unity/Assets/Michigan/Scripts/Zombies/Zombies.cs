@@ -10,6 +10,8 @@ namespace Michigan
     [RequireComponent(typeof(ZombieBodies))]
     public sealed class Zombies : MonoBehaviour, IZombieGround
     {
+        /// The player came down, and was heard so many metres away.
+        public event System.Action<double> Landed;
         public const float ChaseSpeed = 0.8f * FirstPersonPlayer.WalkSpeed;     // Chris's wish: somebody who walks gets away only slowly
         const double LeftBehind = 400; const int Tries = 40;
 
@@ -32,7 +34,7 @@ namespace Michigan
             Bodies = GetComponent<ZombieBodies>(); Bodies.Open(); handL = Bodies.Models.Bone("hand_l"); handR = Bodies.Models.Bone("hand_r"); dice = new Dice(DateTime.Now.Ticks);
             doors = world.Insides ? world.Insides.Openings : null; Mob = new ZombieCrowd(this, doors, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf }; Indoors = new Indoors(this, world); People = new Residents(this, world, player.transform, player.Eyes);
             world.OriginShifted += Shift; player.Press = Mob.Press;
-            if (doors != null) { doors.Near = WhoStands; doors.Heard = (what, at, far) => Mob.Hear(at, far); }
+            if (doors != null) { doors.Near = WhoStands; doors.Heard = (what, at, far) => { Mob.Hear(at, far); Sounds.Play(what == "burst" ? "door" : what, at, 0); }; }
         }
 
         /// Who is in which building.
@@ -148,7 +150,7 @@ namespace Michigan
             using (cost.Measure())
             {
                 if (doors != null && turns != doors.Turns + world.Gates.Turns) { turns = doors.Turns + world.Gates.Turns; Mob.Paths.Forget(); }       // somebody opened or closed something
-                var feet = player.transform.position; double landed = Footing.Tread(player, world, dt); if (landed > 0) Mob.Hear(feet, landed / 75);
+                var feet = player.transform.position; double landed = Footing.Tread(player, world, dt); if (landed > 0) { Mob.Hear(feet, landed / 75); Landed?.Invoke(landed); }
                 Mob.Tick(dt, new ZombieCrowd.Prey { There = !player.Flying && !(player.Body && player.Body.Health.Dead), Sneaks = player.Sneaking, Feet = feet, Eyes = player.Eyes.position, Goes = player.Velocity, Heard = Footing.Heard });
                 foreach (var m in Mob.Minds)
                 {

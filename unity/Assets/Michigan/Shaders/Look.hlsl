@@ -64,6 +64,26 @@ float3 SkyOn(float3 n, float3 toEye, float rough, float shine)
     return max(f0 * (-1.04 * a + r.z) + saturate(50 * f0) * (1.04 * a + r.w), 0) / 0.0157 * Sheen(lerp(reflect(-toEye, n), n, rough * rough));
 }
 
+// The light of lamps, fires and the flashlight (Lamps.cs): the few nearest ones, with the falloff of Godot's lamps. To be multiplied with the colour.
+float _HandCount;
+float4 _HandAt[4];        // place, how far it reaches
+float4 _HandColor[4];
+float4 _HandWay[4];       // where a flashlight points and the cosine of its edge; below -1: to all sides
+float3 HandLight(float3 world, float3 n)
+{
+    float3 sum = 0; int count = (int)_HandCount;
+    [loop] for (int k = 0; k < count; k++)
+    {
+        float3 to = _HandAt[k].xyz - world; float far = length(to), r = far / _HandAt[k].w;
+        if (r >= 1) continue;
+        to /= max(far, 0.0001); r *= r; r *= r; r = 1 - r;
+        float much = r * r / max(far, 0.25) * (0.15 + 0.85 * saturate(dot(n, to)));
+        if (_HandWay[k].w > -1) { float edge = max((1 - saturate(dot(-to, _HandWay[k].xyz))) / (1 - _HandWay[k].w), 0.001); much *= edge >= 1 ? 0 : 1 - pow(edge, 1.7); }
+        sum += _HandColor[k].rgb * much;
+    }
+    return sum;
+}
+
 float3 Finish(float3 c, float away)
 {
     c = lerp(c, _HazeColor.rgb, smoothstep(_Haze.x, _Haze.y, away));

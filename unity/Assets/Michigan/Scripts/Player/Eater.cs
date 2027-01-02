@@ -48,12 +48,13 @@ namespace Michigan
         }
         static readonly Item wild = new Item("water"); WaterSource source; bool at;
         bool Warned(Item i) { if (ReferenceEquals(dared, i) && dares > 0) return false; dared = i; dares = Dares; return true; }
-        void Begin(Item i, ItemPlace from, string w, double secs, string text) { it = i; place = from; what = w; tool = null; left = whole = secs; says.text = text; Ui.Show(bar, 0); box.SetActive(true); }
+        void Begin(Item i, ItemPlace from, string w, double secs, string text) { bites = 0.3f; it = i; place = from; what = w; tool = null; left = whole = secs; says.text = text; Ui.Show(bar, 0); box.SetActive(true); }
 
+        float bites;
         void Update()
         {
             dares = Math.Max(dares - Time.deltaTime, 0); if (!Busy) return; if (of.Health.Dead || !(at ? of.Cook && of.Cook.IsOpen : of.Searcher.Screen.IsOpen)) { Stop(); return; }
-            left -= Time.deltaTime; Ui.Show(bar, 1 - left / whole); if (left <= 0) Finish();
+            left -= Time.deltaTime; Ui.Show(bar, 1 - left / whole); bites -= Time.deltaTime; if (bites <= 0) { bites = what == "eat" ? 0.75f : 0.55f; Sounds.Here(what == "open" ? "can" : what is "unpack" or "pill" ? "rustle" : what is "water" or "source" || Food.Drink(it) ? "gulp" : "munch", -14); } if (left <= 0) Finish();
         }
 
         void Finish()

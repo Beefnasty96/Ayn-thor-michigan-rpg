@@ -129,7 +129,7 @@ Shader "Michigan/Door"
                 c = pow(saturate(c), 2.2) * 0.85;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 float shadow = lerp(sun.shadowAttenuation, 1, GetMainLightShadowFade(i.world));
-                float3 light = c * (Sun(n, toEye, sun.direction, sun.color, shadow, rough) + Ambient(n));
+                float3 light = c * (Sun(n, toEye, sun.direction, sun.color, shadow, rough) + Ambient(n) + HandLight(i.world, n));
                 light += Gleam(n, toEye, sun.direction, sun.color, shadow, rough, 0.3) + SkyOn(n, toEye, rough, 0.3) + glow;
                 return float4(Finish(light, away), 1);
             }

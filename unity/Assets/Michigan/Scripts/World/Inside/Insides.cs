@@ -137,7 +137,7 @@ namespace Michigan
             /// Its rooms in groups, with what stands in those that are near. null before anybody came near.
             public List<Furnishings.Group> Furniture { get; internal set; }
             /// Is everything in place that comes when one stands this near?
-            public bool Furnished => Ready && (Inside.Jobs == null || Inside.Jobs.Count == 0 || Furniture != null && Furniture.TrueForAll(g => g.Ready || !g.Wanted));
+            public bool Furnished => Ready && (!Furnishings.Any(this) || Furniture != null && Furniture.TrueForAll(g => g.Ready || !g.Wanted));
         }
 
         static readonly Section cost = Sections.Get("Insides");

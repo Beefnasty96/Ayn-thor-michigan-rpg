@@ -96,9 +96,25 @@ namespace Michigan
         /// Eats, drinks or takes a portion of what is picked, or opens it; anything else goes on or off.
         public void Use()
         {
-            var g = Picked; if (Nothing(g)) return; var it = g.All[g.All.Count - 1]; if (!on.Eater || Eater.Verb(it) == "") { Wear(); return; }
+            var g = Picked; if (Nothing(g)) return; var it = g.All[g.All.Count - 1]; if (!on.Eater || Eater.Verb(it) == "") { if (!Handle(it)) Wear(); return; }
             on.Eater.Done = After; string why = on.Eater.Use(it, Shown(side)); if (why != "") Refuse(why);
         }
+
+        /// Reads a book, unfolds a map, lights a lighter or a lamp, sets up a tent. False if it is none of these.
+        bool Handle(Item it)
+        {
+            if (!on.Reader) return false; string why = "";
+            if (BookItems.IsA(it)) { on.Reader.Done = After; why = on.Reader.Read(it); busy = true; }
+            else if (it.Id == "few_books") { var from = Shown(side); it = from.Give(it); if (it != null) foreach (var b in BookItems.OpenPile(it)) from.Add(b); After(); }
+            else if (PaperMaps.IsA(it)) { on.Maps.Done = After; on.Maps.Open(it); busy = true; }
+            else if (Lighters.Verb(it, Mine) != "") { why = Lighters.Use(it, Mine); Sounds.Here("igniter", -18); Shown(side).Changed(); on.Lamps.Soon(); After(); }
+            else if (Gear.Lights(it.Id)) { why = Gear.Switch(it); Sounds.Here("lamp", -16); Shown(side).Changed(); on.Lamps.Soon(); After(); }
+            else if (Gear.SetsUp(it.Id) != "") PutDown();
+            else return false;
+            if (why != "") Refuse(why); return true;
+        }
+        List<Item> Mine => new List<Item>(carry.Every()); bool busy;
+        string Does(Item it) => !on.Eater ? "" : Eater.Verb(it) is var eats && eats != "" ? eats : BookItems.IsA(it) ? "Read" : it.Id == "few_books" ? "Look through" : PaperMaps.IsA(it) ? "Unfold" : Lighters.Verb(it, Mine) is var fire && fire != "" ? fire : Gear.Verb(it);
 
         /// On the back or the belt, or off again. What is not in the hands yet is taken first.
         public void Wear()
@@ -135,6 +151,7 @@ namespace Michigan
         {
             if (wakes) { wakes = false; if (!IsOpen) on.Player.Frozen = false; }
             if (IsOpen && on.Eater && on.Eater.Busy) { if (close.WasPressedThisFrame()) on.Eater.Stop(); return; }
+            if (IsOpen && on.Reader && (on.Reader.IsOpen || on.Maps.IsOpen)) { busy = true; return; } if (busy) { busy = false; return; }
             if (!IsOpen) { string p = on.Placer.IsOpen ? on.Placer.Prompt : on.Prompt; if (p != prompt.text) prompt.text = p; return; }
             if (fresh) { fresh = false; stick = Vector2Int.one; return; }
             if (warn > 0 && (warn -= Time.deltaTime) <= 0) Tell();
@@ -208,11 +225,11 @@ namespace Michigan
             }
         }
 
-        string Words(Item it) { string food = on.Eater ? on.Eater.About(it) : ""; return food != "" ? food : ItemWords.About(it); }
+        string Words(Item it) { string food = on.Eater ? on.Eater.About(it) : ""; if (food != "" || !on.Reader) return food != "" ? food : ItemWords.About(it); if (BookItems.IsA(it)) return Reading.About(it, on.Reader.Mood); if (PaperMaps.IsA(it)) return PaperMaps.About(it, Mine); string own = Lighters.Has(it.Id) ? Lighters.About(it) : Gear.About(it); return own == "" ? ItemWords.About(it) : own + "   " + ItemWords.About(it); }
 
         void Tell()
         {
-            var g = Picked; about.color = faint; about.text = g == null || g.All.Count == 0 ? "" : Words(g.All[g.All.Count - 1]); string does = g == null || g.All.Count == 0 || !on.Eater ? "" : Eater.Verb(g.All[g.All.Count - 1]); if (does == "") does = "Put on, take off";
+            var g = Picked; about.color = faint; about.text = g == null || g.All.Count == 0 ? "" : Words(g.All[g.All.Count - 1]); string does = g == null || g.All.Count == 0 ? "" : Does(g.All[g.All.Count - 1]); if (does == "") does = "Put on, take off";
             hint.text = Pad ? "A   Move it over      RT   Move all      LT   Next container      R3   " + does + "      Y   Put down in the room      B   Close" : "Enter   Move it over      R   Move all      C   Next container      F   " + does + "      P   Put down in the room      Esc   Close";
         }
 

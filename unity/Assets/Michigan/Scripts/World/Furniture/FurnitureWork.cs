@@ -86,12 +86,13 @@ namespace Michigan
 
         /// For worker threads: never throws.
         /// house: the building's name, for what is in its furniture; null: nothing is. changed: what is now in those somebody changed.
-        public static FurnitureWork Make(List<RoomJob> rooms, bool empty = true, string house = null, Dictionary<string, List<Item>> changed = null, HashSet<string> gone = null)
+        public static FurnitureWork Make(List<RoomJob> rooms, bool empty = true, string house = null, Dictionary<string, List<Item>> changed = null, HashSet<string> gone = null, List<Rack> racks = null, Frame frame = default, long home = 0)
         {
             var o = new FurnitureWork(); var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 var m = Build(rooms, empty, o.Searchables); o.Pieces = m.made.Count; foreach (var p in m.made) if (Does(p) is var does && does != "") { V3 w = p.At.origin; static long R(double x) => (long)Math.Round(x * 50, MidpointRounding.AwayFromZero); o.Beds.Add(new Bed { What = does, Design = p.Design, Key = FormattableString.Invariant($"piece {p.Design.Id}@{R(w.x)},{R(w.y)},{R(w.z)}"), At = p.At, Size = p.Size }); } o.Places.AddRange(m.spots); o.Loose.AddRange(m.stands);
+                if (racks != null) foreach (var r in racks) o.Searchables.Add(r.Make(frame, home));
                 if (house != null) o.Fill(house, changed, gone);
                 o.Main = Part.Of(m.main, "Furniture"); o.Fine = Part.Of(m.fine, "Fine parts"); o.Shadow = Part.Of(m.shadow, "Shadows");
                 if (m.solid.Count > 0) { var t = new List<Vector3>(m.solid.Count); foreach (V3 p in m.solid) t.Add(new Vector3(p.X, p.Y, p.Z)); SolidPart.Add(o.Solid, t, "Furniture", 0); }
@@ -125,7 +126,7 @@ namespace Michigan
             {
                 if (c.Spots.Count == 0) continue;
                 var place = c.Place(house); if (changed == null || !changed.TryGetValue(place.Key, out var list)) list = Stash.Fresh(place);
-                foreach (var s in ShelfStock.Place(list, c.Spots)) { ItemModels.Draw(s.Model, s.At, b); shown++; }
+                foreach (var s in ShelfStock.Place(list, c.Spots)) { if (s.Inner) ItemModels.DrawInner(s.Model, s.At, b); else ItemModels.Draw(s.Model, s.At, b); shown++; }
             }
             foreach (var t in Loose)
             {

@@ -22,7 +22,7 @@ namespace Michigan
 
         const double TURN_AREA = 75, CHECK_AREA = 1500;        // rooms up to this size are tried in every orientation, and up to that one checked for corners nobody can get to
         public FloorPlanner planner; public readonly Frame frame; public bool Empty = true;
-        readonly uint key; readonly double ground, storeys;
+        readonly uint key; public long Number => key; readonly double ground, storeys;
         /// Where the blocks of each room that was furnished begin.
         public readonly List<(string role, int from)> ByRoom = new List<(string, int)>();
         public readonly List<Block> Blocks = new List<Block>(); public readonly List<Place> Places = new List<Place>();
@@ -35,7 +35,7 @@ namespace Michigan
         Rng rng = new Rng();
         double _z, _h = 3;                                     // the storey being furnished: its floor, and from there to the ceiling
         // The room being furnished.
-        int _id = -1, _front; bool _flip, _trial, home; double _lost, W, D;
+        string _role = ""; int _id = -1, _front; bool _flip, _trial, home; double _lost, W, D;
         R2 _box, _r;                                           // the whole room, and the part being used
         internal List<R2> blocked = new List<R2>(), ways = new List<R2>(), placed = new List<R2>();       // to keep free; of that, between the doors; what was put down for good
         List<R2> _solid = new List<R2>(); List<V2> _points = new List<V2>();                              // what you bump into, while trying; where people come in
@@ -136,7 +136,7 @@ namespace Michigan
             ByRoom.Add((m.Role, Blocks.Count));
             _box = new R2(m.Box);
             if (_box.size.x < 1.2 || _box.size.y < 1.2 || budget <= 0) return;
-            _id = m.Id; rng = new Rng { Seed = Hashes.OfAll(key, RoundI((_z - ground) / storeys), m.Id, "blocks") };
+            _id = m.Id; _role = m.Role; rack = null; opened.Clear(); rng = new Rng { Seed = Hashes.OfAll(key, RoundI((_z - ground) / storeys), m.Id, "blocks") };
             KeepFree(m);
             _trial = false; _flip = false;
             string role = m.Role;
@@ -246,11 +246,24 @@ namespace Michigan
 
         // ------------------------------------------------------------ what stands on shelves
 
+        /// Shelves one can search, with what is on them to be seen.
+        public readonly List<Rack> Racks = new List<Rack>(); Rack rack; readonly Dictionary<(int, int), Rack> opened = new Dictionary<(int, int), Rack>();
+        /// What Ware puts down from now on belongs to this one: `number` in its row, seen from (fu, fv).
+        void Open(string name, int row, int number, double fu, double fv, double pounds = 150)
+        {
+            if (_trial || !Empty) return;
+            if (opened.TryGetValue((row, number), out rack)) return;
+            V2 way = Rect(fu, fv, fu, fv).position - Rect(0, 0, 0, 0).position; opened[(row, number)] = rack = new Rack { Name = name, Role = _role, Room = _id, Storey = RoundI((_z - ground) / storeys), Row = row, Number = row * 10000 + number, Into = new V2(Math.Round(way.x), Math.Round(way.y)), PoundsPerMetre = pounds };
+        }
+
         /// Something that stands on a shelf: only the place for it, in the game.
         void Ware(string kind, double u0, double v0, double u1, double v1, double h0, double h1, Col col)
         {
             if (!Empty) { Put(u0, v0, u1, v1, h0, h1, col, false); return; }
-            if (!_trial && h0 < _h - 0.15 && Free(Rect(u0, v0, u1, v1))) Places.Add(new Place { Kind = kind, At = Rect(u0, v0, u1, v1), Low = _z + h0, High = _z + Math.Min(h1, _h - 0.05), Room = _id });
+            if (_trial || h0 >= _h - 0.15 || !Free(Rect(u0, v0, u1, v1))) return;
+            var p = new Place { Kind = kind, At = Rect(u0, v0, u1, v1), Low = _z + h0, High = _z + Math.Min(h1, _h - 0.05), Room = _id }; Places.Add(p); if (rack == null) return;
+            if (rack.Places.Count == 0) { rack.Kind = kind; rack.At = p.At; rack.Low = p.Low; rack.High = p.High; Racks.Add(rack); } else { rack.At = rack.At.Merge(p.At); rack.Low = Math.Min(rack.Low, p.Low); rack.High = Math.Max(rack.High, p.High); }
+            rack.Places.Add(p);
         }
 
         /// Shelving open on both sides: `goods` is SHELF_GOODS or SHELF_BOOKS.
@@ -274,8 +287,14 @@ namespace Michigan
                 {
                     if (r > 0) Put(u0, run.A, u1, run.B, 0.115 + r * row, 0.14 + r * row, board, false);
                     if (r == n) break;
-                    Ware(what, u0 + 0.02, run.A + 0.02, u0 + deep, run.B - 0.02, 0.142 + r * row, 0.11 + (r + 1) * row, default);
-                    Ware(what, u1 - deep, run.A + 0.02, u1 - 0.02, run.B - 0.02, 0.142 + r * row, 0.11 + (r + 1) * row, default);
+                    // In pieces of a good metre: each is searched by itself.
+                    int many = Math.Max(1, (int)((run.B - run.A) / 1.2)), at = (int)(u0 * 10) * 2; double part = (run.B - run.A - 0.04) / many;
+                    for (int q = 0; q < many; q++)
+                    {
+                        double a = run.A + 0.02 + q * part, b = a + part - 0.01; int number = (int)(a * 10);
+                        Open(what == "books" ? "bookshelf" : "store shelves", at, number, -1, 0); Ware(what, u0 + 0.02, a, u0 + deep, b, 0.142 + r * row, 0.11 + (r + 1) * row, default);
+                        Open(what == "books" ? "bookshelf" : "store shelves", at + 1, number, 1, 0); Ware(what, u1 - deep, a, u1 - 0.02, b, 0.142 + r * row, 0.11 + (r + 1) * row, default);
+                    }
                 }
             }
         }
@@ -303,7 +322,7 @@ namespace Michigan
                 double c = W * 0.2 + n * 1.8;
                 Put(c - 0.6, front - 1.2, c + 0.6, front - 0.3, 0, 0.8, WOOD);      // fruit and vegetables
                 Col heap = Pick(heaps);
-                Ware("produce", c - 0.55, front - 1.15, c + 0.55, front - 0.35, 0.8, 0.95, heap);
+                Open("produce stand", 9000 + n, 0, 0, -1); Ware("produce", c - 0.55, front - 1.15, c + 0.55, front - 0.35, 0.8, 0.95, heap);
             }
         }
         static readonly Col[] heaps = { new Col(0.3, 0.62, 0.22, T.Cobble / 255.0), new Col(0.85, 0.20, 0.15, T.Cobble / 255.0), new Col(0.95, 0.65, 0.15, T.Cobble / 255.0) };
@@ -312,7 +331,7 @@ namespace Michigan
         void Fridge(double u, string what)
         {
             if (!Empty) { Put(u, D - 0.85, u + 1.2, D - 0.05, 0, 2.1, WHITE); Put(u + 0.06, D - 0.87, u + 1.14, D - 0.1, 0.18, 1.98, SHELF_GOODS, false); return; }
-            double v0 = D - 0.85, v1 = D - 0.05;
+            double v0 = D - 0.85, v1 = D - 0.05; Open("store cooler", 8000 + (int)(u * 10), 0, 0, -1, 250);
             if (!Put(u, v0, u + 1.2, v1, 0, 2.1, WHITE, true, false) || _trial) return;
             Put(u, v0, u + 1.2, v1, 0, 0.18, WHITE, false); Put(u, v0, u + 1.2, v1, 1.98, 2.1, WHITE, false);
             Put(u, v0, u + 0.05, v1, 0.18, 1.98, WHITE, false); Put(u + 1.15, v0, u + 1.2, v1, 0.18, 1.98, WHITE, false); Put(u + 0.05, v1 - 0.06, u + 1.15, v1, 0.18, 1.98, OFFWHITE, false);
@@ -560,8 +579,9 @@ namespace Michigan
             var u = 0.12;
             while (u + 0.42 < W)
             {
-                Ware("box", u, D - 0.42, u + 0.36, D - 0.06, 0.05, 0.05 + rng.RandfRange(0.25, 0.6), CARDBOARD);
-                Ware("box", u, D - 0.42, u + 0.36, D - 0.06, 1.0, 1.0 + rng.RandfRange(0.2, 0.5), Pick(PRODUCTS));
+                double a = rng.RandfRange(0.25, 0.6), b = rng.RandfRange(0.2, 0.5); Open("closet shelves", 0, 0, 0, -1, 60);
+                Ware("box", u, D - 0.42, u + (Empty ? 0.48 : 0.36), D - 0.06, 0.05, Empty ? 0.93 : 0.05 + a, CARDBOARD);
+                Ware("box", u, D - 0.42, u + (Empty ? 0.48 : 0.36), D - 0.06, 1.0, Empty ? 1.73 : 1.0 + b, Pick(PRODUCTS));
                 u += 0.5;
             }
         }
@@ -757,10 +777,13 @@ namespace Michigan
                         continue;
                     }
                     for (int lvl = 0; lvl < 4; lvl++) Put(side, v, side + 0.6, v + 1.8, 0.12 + lvl * 0.7, 0.16 + lvl * 0.7, STEEL.Darkened(0.1), lvl == 1);
+                    Open("storage shelves", side < 1 ? 0 : 1, (int)(v * 10), side < 1 ? 1 : -1, 0);
                     for (int lvl = 0; lvl < 3; lvl++)
                     {
-                        Ware("carton", side + 0.05, v + 0.1, side + 0.55, v + 0.8, 0.2 + lvl * 0.7, 0.55 + lvl * 0.7, CARDBOARD);
-                        Ware("carton", side + 0.05, v + 0.95, side + 0.55, v + 1.7, 0.2 + lvl * 0.7, 0.5 + lvl * 0.7, CARDBOARD.Darkened(0.1));
+                        // (right on the boards, as far as the next one)
+                        double low = (Empty ? 0.162 : 0.2) + lvl * 0.7;
+                        Ware("carton", side + 0.05, v + 0.1, side + 0.55, v + 0.8, low, (Empty ? 0.8 : 0.55) + lvl * 0.7, CARDBOARD);
+                        Ware("carton", side + 0.05, v + 0.95, side + 0.55, v + 1.7, low, (Empty ? 0.8 : 0.5) + lvl * 0.7, CARDBOARD.Darkened(0.1));
                     }
                     v += 2.0;
                 }
@@ -834,7 +857,7 @@ namespace Michigan
             PutRun(0.02, D - 2.1, W - 1.2, D - 1.4, 1.05, 1.1, Pick(COUNTERS), false);
             PutRun(0.02, D - 0.42, W - 0.3, D - 0.05, 0.0, 0.9, WOOD_DARK);   // back bar
             for (int n = 0; n < (int)((W - 1.0) / 0.35); n++)
-            Ware("bottle", 0.6 + n * 0.35, D - 0.4, 0.68 + n * 0.35, D - 0.32, 0.9, 1.2, Pick(new[] { new Col(0.3, 0.5, 0.2, T.FPlastic / 255.0), new Col(0.5, 0.3, 0.1, T.FPlastic / 255.0), new Col(0.8, 0.8, 0.7, T.FPlastic / 255.0) }));   // bottles
+            { Open("bar shelf", 7000, n / 4, 0, -1); Ware("bottle", 0.6 + n * 0.35, D - 0.4, 0.68 + n * 0.35, D - 0.32, 0.9, 1.2, Pick(new[] { new Col(0.3, 0.5, 0.2, T.FPlastic / 255.0), new Col(0.5, 0.3, 0.1, T.FPlastic / 255.0), new Col(0.8, 0.8, 0.7, T.FPlastic / 255.0) })); };   // bottles
             var u = 0.8;
             while (u < W - 1.4)
             {
@@ -972,6 +995,7 @@ namespace Michigan
                         var vv = v0 + 0.1;
                         while (vv + 1.0 < v1)
                         {
+                            Open("pallet rack", (int)(u * 10), (int)(vv * 10), 1, 0, 300);
                             if (rng.Randf() < 0.8) Ware("carton", u + 0.1, vv, u + 1.0, vv + 1.1, z + 0.1, z + 1.2, CARDBOARD.Darkened(rng.Randf() * 0.2));
                             vv += 1.3;
                         }

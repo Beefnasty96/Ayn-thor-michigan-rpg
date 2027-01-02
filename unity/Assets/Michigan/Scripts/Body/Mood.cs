@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Michigan
 {
     /// How somebody feels (mood.gd): boredom and sadness, 0 to 100. Both grow by themselves. Boredom comes from standing about; sadness comes slowly, sooner to those who are bored, hungry
-    /// or hurt. A bored survivor learns less, a sad one is slow and weak. What helps (books, meals) comes with phase 5d.
+    /// or hurt. A bored survivor learns less, a sad one is slow and weak. Books (Reading), meals, cooking and sleep help.
     public sealed class Mood
     {
         const double Bores = 100.0 / 7200, Saddens = 100.0 / 21600, Start = 8, Tires = 3600, SleepBored = -3.0 / 3600, SleepSad = -1.5 / 3600;

@@ -69,7 +69,7 @@ namespace Michigan
             Food.Clock = 0; WaterSource.Taken.Clear();
             if (!alone) { Kept = ThingsKept.Add(Searcher.Stash, Application.persistentDataPath); readout.AddLine(() => Kept.Bytes == 0 ? "" : $"kept {Kept.Bytes / 1024} KB, longest save {N(Kept.LongestSave)} ms"); }
             // In checks nothing hurts, unless they are about that.
-            bool lives = !alone || Arguments.Has("-live"); Survivor = Survivor.Add(player, zombies, Searcher, world, Menu, lives, alone ? null : Application.persistentDataPath); if (Arguments.Has("-unhurt")) Survivor.Unhurt = true; Survivor.Kitchen(Resources.Load<Material>("Flame")); if (Kept) Kept.Join(Survivor.Fires);
+            bool lives = !alone || Arguments.Has("-live"); Survivor = Survivor.Add(player, zombies, Searcher, world, Menu, lives, alone ? null : Application.persistentDataPath); if (Arguments.Has("-unhurt")) Survivor.Unhurt = true; Survivor.Kitchen(Resources.Load<Material>("Flame")); Sounds.Add(player, zombies, Survivor); if (Kept) Kept.Join(Survivor.Fires);
             if (lives) readout.AddLine(() => $"health {Survivor.Health.Health():0}   breath {Survivor.Stamina.Left:0}   blood lost {Survivor.Health.Lost:0} %   grabbed {Survivor.Grabs.Many} times{(Survivor.Unhurt ? "   CANNOT BE HURT" : "")}");
             string living = Arguments.Get("-zombies"); zombies.Empty = living == null && alone;
             if (int.TryParse(living?.Split(',')[0], out int many)) zombies.People.Most = many;
@@ -229,6 +229,9 @@ namespace Michigan
                 if (Arguments.Has("-row")) { Debug.Log("AUTOTEST " + FaceShelves()); yield return new WaitForSecondsRealtime(3f); }
                 if (shot != null) { ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{kind}.png")); yield return null; }
                 // -full: once more with every open shelf around filled up, with things as they come.
+                if (Arguments.Has("-lamps") && !Searcher.Stash.Carry.List.Exists(i => i.Id == "flashlight")) Searcher.Stash.Carry.List.Add(Items.Make("flashlight"));
+                // -lamps: with a flashlight and three lanterns on, the most the shaders count.
+                if (Arguments.Has("-lamps")) { var l = FindAnyObjectByType<Survivor>().Lamps; if (!l.On) l.Switch(); for (int k = 0; k < 3; k++) { var lamp = Items.Make("lantern"); Gear.Switch(lamp); Searcher.Stash.Laid.Put(lamp, player.transform.position + Quaternion.Euler(0, k * 120, 0) * Vector3.forward * 1.2f, Quaternion.identity); } yield return new WaitForSecondsRealtime(1f); Debug.Log("AUTOTEST lamps: " + l.Count + " on"); }
                 foreach (bool filled in Arguments.Has("-full") ? new[] { false, true } : new[] { false })
                 {
                 if (filled) { Debug.Log("AUTOTEST shelves " + Fill()); yield return new WaitForSecondsRealtime(3f); if (shot != null) { ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{kind}-full.png")); yield return null; } }

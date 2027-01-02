@@ -93,7 +93,7 @@ Shader "Michigan/Zombie"
                 float shadow = lerp(sun.shadowAttenuation, 1, GetMainLightShadowFade(i.world));
                 // Light that goes a little round the edges (diffuse_lambert_wrap, for a roughness of 0.9).
                 float3 light = max(0.0, (dot(n, sun.direction) + 0.9) / (1.9 * 1.9)) * shadow * sun.color;
-                return float4(Finish(c * (light + Ambient(n)), away), 1);
+                return float4(Finish(c * (light + Ambient(n) + HandLight(i.world, n)), away), 1);
             }
             ENDHLSL
         }

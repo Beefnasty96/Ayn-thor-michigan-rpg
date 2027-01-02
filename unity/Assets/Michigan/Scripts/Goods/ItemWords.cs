@@ -18,8 +18,11 @@ namespace Michigan
             return n == "" || n.StartsWith("holds", StringComparison.Ordinal) ? where : where + "   " + n;
         }
 
+        /// How far somebody is in a book.
+        public static Func<Item, string> Books;
         static string Plain(Item it)
         {
+            if (BookItems.IsA(it)) return Books?.Invoke(it) ?? ""; if (PaperMaps.IsA(it)) return PaperMaps.Note(it); if (Lighters.Has(it.Id)) return Lighters.Note(it); if (Gear.Note(it) is var g && g != "") return g;
             if (Food.Has(it.Id) || Food.Pack(it)) return Food.Note(it);
             if (Items.Liquid(it) is var l && l.kind != "") return l.oz < 0.05 ? "empty" : l.oz >= 128 ? F($"{l.oz / 128:0.#} gal") : F($"{l.oz:0} oz");
             if (it.Things("holds") is List<Item> h && h.Count > 0) return F($"{Short(Items.WeightOf(h))} / {(int)Items.CapOf(it)} lb");

@@ -88,6 +88,7 @@ Shader "Michigan/Furniture"
                     light += albedo * Sun(n, toEye / away, sun.direction, sun.color, shadow, i.skin.z);
                 }
             #endif
+                light += albedo * HandLight(i.world, n);
                 if (i.uv.z > 1.5) light = pow(i.tint, 2.2) * float3(1.0, 0.98, 0.93);
                 else light = lerp(light, albedo, i.uv.z);
                 return float4(Finish(light, away), 1);
