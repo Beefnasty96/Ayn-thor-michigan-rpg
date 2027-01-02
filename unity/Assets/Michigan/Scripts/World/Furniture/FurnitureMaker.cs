@@ -49,7 +49,7 @@ namespace Michigan
         /// A piece that was made, and where it is in the buffers: corners and triangles of main, fine and shadow, and of solid, before and after.
         public sealed class Piece { public Design Design; public V3 Size; public FurnitureLook Look; public long Seed; public Xf At; public int[] From, To; }
         /// Where things can stand or lie, to be seen: a row of `Kind` ("" for anything), Low to High in its own space, which At places.
-        public struct Spot { public string Kind; public Xf At; public V3 Low, High; public int Piece; }
+        public struct Spot { public string Kind; public Xf At; public V3 Low, High; public int Piece; /* if Many > 0: first so many of them go there, from From metres on */ public int Many; public double From; }
 
         public readonly List<Holder> containers = new List<Holder>();
         public readonly List<Piece> made = new List<Piece>();

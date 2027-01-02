@@ -9,7 +9,7 @@ namespace Michigan
     /// sight is looked for where they were seen last, then a little farther the way they went, then around there, and is forgotten.
     ///
     /// Yaw and turns count as in Godot: from north to the west.
-    public sealed class ZombieMind
+    public sealed partial class ZombieMind
     {
         public enum What { Idle, Wander, Seek, Hunt, Thump }
 
@@ -60,13 +60,15 @@ namespace Michigan
 
         /// The way it looks: x and z.
         public Vector2 Ahead => new Vector2(-Mathf.Sin(Yaw), Mathf.Cos(Yaw));
-        public bool Low => Down;
+        public bool Low => Dead || Down || Lying != Side.None;
         /// Is its body doing something its mind has no say in?
-        public bool Busy => tumble >= 0 || acts > 0;
+        public bool Busy => Dead || Lying != Side.None || reel > 0 || tumble >= 0 || acts > 0;
         /// It goes for somebody: its hands are on their way (lunge in zombie_show.gd). Returns the seconds until they get there.
-        public double Lunge(Vector3 at, Move how) { act = how; acts = Down ? 1.4 : 1.35; turnTo = YawOf(at.x - Feet.x, at.z - Feet.z); Stood(); return Down ? 0.71 : 0.63; }
+        public double Lunge(Vector3 at, Move how) { Do(how, 0.08f); acts = Down ? 1.4 : 1.35; turnTo = YawOf(at.x - Feet.x, at.z - Feet.z); Stood(); return Down ? 0.71 : 0.63; }
         /// Is it still at it? A blow or a shot stops it.
-        public bool Lunging => acts > 0;
+        public bool Lunging => !Dead && acts > 0 && reel <= 0 && Lying == Side.None && act is Move.Attack or Move.Bite or Move.CrawlAttackL or Move.CrawlAttackR;
+        /// With which arm it gets hold of somebody from the ground; neither: not at all.
+        public bool Grips => !Down || Arms; public Move Grip => Flesh == null || Flesh.Injuries.Arm("r") ? Move.CrawlAttackR : Move.CrawlAttackL;
         public Move Act => act; double acts; Move act;
         void Stood() { from = At = Feet; t = 1; Speed = 0; goes = false; trail.Clear(); }
         /// It is after the player: sees them, or is on its way to where it saw them last.
@@ -89,10 +91,10 @@ namespace Michigan
         /// Between two steps, in every frame.
         public void Show(double delta)
         {
-            if (tumble >= 0) { acts = 0; Fall(delta); return; }
+            if (Dead || Helpless(delta)) return;
             if (acts > 0) { acts -= delta; if (Math.Abs(Difference(Yaw, turnTo)) > 0.0005) Yaw = Toward(Yaw, turnTo, delta * (Down ? 2 : 7)); return; }
             if (t < 1) { t = Math.Min(t + delta / over, 1); Feet = Vector3.LerpUnclamped(from, At, (float)t); }
-            if (Math.Abs(Difference(Yaw, turnTo)) > 0.0005) Yaw = Toward(Yaw, turnTo, delta * (State >= What.Hunt ? 3.8 : 1.7));
+            if (Math.Abs(Difference(Yaw, turnTo)) > 0.0005) Yaw = Toward(Yaw, turnTo, delta * (State >= What.Hunt ? 3.8 : 1.7) * (Down ? 0.45 : 1));
             Lean = Vector3.MoveTowards(Lean, lean, (float)delta * 3);
         }
 
@@ -100,10 +102,12 @@ namespace Michigan
         public Move Moves(out float pace)
         {
             pace = 0;
-            if (tumble >= 0) return Move.Tumble; if (acts > 0) return act;
+            if (Staged(out var staged)) return staged;
+            if (Down) { if (!Arms || Speed <= 0.05) return Move.Lie; pace = (float)Speed; return Move.Crawl; }
             if (State == What.Thump && Speed < 0.05) return Move.Thump;
             if (Speed < 0.08) return State == What.Seek ? Move.Stare : stands;
             pace = (float)Speed;
+            if (!Ankles) return Flesh.Injuries.Works("ankle", "l") ? Move.LimpR : Move.LimpL;
             if (Speed > 2) return Gait == Move.Lurch ? Move.ChaseB : Move.ChaseA;      // it throws itself along
             return State >= What.Seek && Speed > 0.3 ? Gait : stands == Move.Stare ? Move.Plod : Move.Walk;
         }
@@ -121,14 +125,13 @@ namespace Michigan
         static double Smooth(double a, double b, double x) { x = Math.Min(Math.Max((x - a) / (b - a), 0), 1); return x * x * (3 - 2 * x); }
         static double Mix(double a, double b, double x) => a + (b - a) * x;
 
-        void Fall(double delta)
+        void Topple(double delta)
         {
-            Lean = Vector3.MoveTowards(Lean, Vector3.zero, (float)delta * 1.5f);
             tumble += delta / TumbleTime; double q = Math.Min(tumble, 1);
             var p = q < 0.5 ? Vector3.Lerp(tumbleFrom, tumbleMid, (float)Smooth(0, 0.50, q)) : Vector3.Lerp(tumbleMid, tumbleTo, (float)Smooth(0.55, 1, q));
             p.y = (float)(q < 0.55 ? Mix(tumbleFrom.y, tumbleLow, Smooth(0.22, 0.50, q)) : Mix(tumbleLow, tumbleTo.y, Smooth(0.55, 0.92, q)));
             Feet = p;
-            if (tumble >= 1) { tumble = -1; Stand(); }
+            if (tumble >= 1) { tumble = -1; LieDown(Side.Front, crowd.Luck.Range(0.8f, 2.2f)); act = Move.Lie; lasts = 0; }
         }
 
         // ------------------------------------------------------------ thinking
@@ -241,7 +244,7 @@ namespace Michigan
 
         void Stroll()
         {
-            wait = crowd.Rng.Range(4f, 12f);
+            wait = crowd.Rng.Range(4f, 12f); if (Down && crowd.Rng.Float() < 0.6) return;
             if (Leader == null || Leader.Gone) Leader = crowd.SomebodyNear(this);
             Vector3 to;
             if (Leader != null)
@@ -305,6 +308,7 @@ namespace Michigan
                 case What.Hunt: want = Hunts; break;
                 case What.Thump: Bang(dt); want = 0.6; go = StandAtGate(out to); break;
             }
+            if (Down) want = Arms && State != What.Idle ? Crawls : 0; else if (State >= What.Seek && !Ankles) want = Math.Min(want * 0.6, LimpFast);
             if (!go) want = 0;
             var way = want > 0 ? new Vector3(to.x - At.x, 0, to.z - At.z) : Vector3.zero; float far = way.magnitude; var prey = crowd.Player;
             touching = false;
@@ -444,12 +448,12 @@ namespace Michigan
             }
         }
 
-        /// Down to the ground: over an edge it falls. (That a long fall knocks it off its feet comes with the fighting.)
+        /// Down to the ground: over an edge it falls. A long fall knocks it off its feet.
         void Settle(double ground, double dt)
         {
             if (At.y - ground < 0.6 && drop <= 0) { At.y = (float)ground; return; }
             drop += 12 * dt; At.y -= (float)(drop * dt);
-            if (At.y <= ground) { At.y = (float)ground; drop = 0; }
+            if (At.y > ground) return; double hard = drop; At.y = (float)ground; drop = 0; if (hard > 6 && !Down) { Feet = At; Fall(new Vector3(Ahead.x, 0, Ahead.y), true); }
         }
     }
 }

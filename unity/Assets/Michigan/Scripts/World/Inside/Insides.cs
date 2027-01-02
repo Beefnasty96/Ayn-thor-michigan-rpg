@@ -232,6 +232,14 @@ namespace Michigan
             Shader.SetGlobalVector(houseX, x); Shader.SetGlobalVector(houseY, y); Shader.SetGlobalVector(houseZ, z);
         }
 
+        readonly List<(float far, int building)> here = new List<(float, int)>();
+        /// Can one stand there: is the house there built, if there is one?
+        public bool Stands(WorldPoint w)
+        {
+            if (!world.HomesOf(w.Tile, out var of, out _)) return true; here.Clear(); of.Near(InTile(w.Tile, w), 0.5f, here);
+            foreach (var (_, b) in here) if (!homes.TryGetValue((w.Tile, b), out var h) || !h.Ready) return false; return true;
+        }
+
         static Vector2 InTile(Vector2Int k, WorldPoint w) => new Vector2((float)(w.X - k.x * 1000.0), (float)((k.y + 1) * 1000.0 - w.Y));
 
         void PutIn()

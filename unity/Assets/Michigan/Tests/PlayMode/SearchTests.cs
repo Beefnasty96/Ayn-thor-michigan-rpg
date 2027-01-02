@@ -63,6 +63,13 @@ namespace Michigan.Tests
             Assert.GreaterOrEqual(Food.Clock, clock); Food.Clock = clock; CollectionAssert.AreEqual(file, GodotFile.Write(ThingsKept.Pack(stash, null)));
         }
 
+        /// What was in the way, when something that lies there isn't found.
+        string Seen(Vector3 eye, Vector3 mid)
+        {
+            var now = player.Eyes.position; var s = $"it isn't meant: {searcher.Target?.Name}; eyes moved {(now - eye).magnitude:0.000} m, look is {Vector3.Angle(player.Eyes.forward, mid - now):0.0} degrees off, {(mid - now).magnitude:0.00} m away, free {searcher.Clear(now, mid)}, frozen {player.Frozen}";
+            foreach (var hit in Physics.RaycastAll(now, mid - now, (mid - now).magnitude)) s += $"; {hit.collider.name} at {hit.distance:0.00}"; foreach (var m in Object.FindAnyObjectByType<Zombies>().Mob.Minds) if ((m.Feet - now).magnitude < 5) s += $"; {m.State} zombie at {(m.Feet - now).magnitude:0.0}"; return s;
+        }
+
         [UnityTest, Timeout(600000)]
         public IEnumerator ThingsLieWhereTheyWerePut()
         {
@@ -76,11 +83,12 @@ namespace Michigan.Tests
             var loose = new List<(Insides.Home home, Furnishings.Group group, FurnitureKit.Loose thing)>(); stash.Furnishings.Near(was, 15, loose); int things = loose.Count; Assert.Greater(things, 0); var taken = stash.Take(loose[0].home, loose[0].group, loose[0].thing); Assert.NotNull(taken);
             Assert.Null(stash.Take(loose[0].home, loose[0].group, loose[0].thing), "taken twice"); loose.Clear(); stash.Furnishings.Near(was, 15, loose); Assert.AreEqual(things - 1, loose.Count);
             // Far away and back.
-            var w = world.ToWorld(was); player.SetFlying(true); player.Place(world.ToScene(new WorldPoint(w.X + 1800, w.Y), was.y + 60)); yield return Settle(); player.Place(world.ToScene(w, was.y)); player.SetFlying(false); yield return Settle();
+            var w = world.ToWorld(was); player.SetFlying(true); player.Place(world.ToScene(new WorldPoint(w.X + 1800, w.Y), was.y + 60)); yield return Settle(); player.Place(world.ToScene(w, was.y)); player.SetFlying(false);
+            float low = 0; for (float t = 0; t < 4; t += Time.deltaTime) { low = Mathf.Min(low, player.transform.position.y - was.y); yield return null; } yield return Settle(); Assert.Greater(low, -0.15f, "they fell while the house was loaded"); Assert.AreEqual(was.y, player.transform.position.y, 0.1f);
             l.Clear(); stash.Laid.Near(world.ToScene(w, was.y) + Vector3.up, 2.5f, l); Assert.AreEqual(1, l.Count, "it is gone"); loose.Clear(); stash.Furnishings.Near(world.ToScene(w, was.y), 15, loose); Assert.AreEqual(things - 1, loose.Count, "a loose thing came back");
             // Looked at, it can be picked up.
             var eye = player.Eyes.position; var mid = stash.Laid.Place(l[0]) + Vector3.up * 0.03f; var d = mid - eye; player.SetLook(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, Mathf.Asin(d.normalized.y) * Mathf.Rad2Deg); yield return null; yield return null; searcher.Look();
-            Assert.NotNull(searcher.Target?.Found, "it isn't meant: " + searcher.Target?.Name); Assert.AreSame(it, searcher.Target.Found.It); searcher.PickUp(); Assert.IsTrue(stash.Carry.List.Contains(it)); l.Clear(); stash.Laid.Near(mid, 2.5f, l); Assert.AreEqual(0, l.Count);
+            Assert.NotNull(searcher.Target?.Found, Seen(eye, mid)); Assert.AreSame(it, searcher.Target.Found.It); searcher.PickUp(); Assert.IsTrue(stash.Carry.List.Contains(it)); l.Clear(); stash.Laid.Near(mid, 2.5f, l); Assert.AreEqual(0, l.Count);
         }
     }
 }

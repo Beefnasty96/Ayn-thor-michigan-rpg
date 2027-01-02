@@ -40,7 +40,7 @@ namespace Michigan
 
         void Look(ZombieMind z)
         {
-            if (rest.TryGetValue(z, out double until) && until > time || Gap(z) > Reach || !z.Wants || Between(z)) return;
+            if (rest.TryGetValue(z, out double until) && until > time || Gap(z) > Reach || !z.Wants || !z.Grips || Between(z)) return;
             rest[z] = time + 1 + dice.Range(1.5f, 2.8f); coming.Add((z, zombies.Lunge(z, Here)));
         }
 

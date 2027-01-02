@@ -9,6 +9,8 @@ namespace Michigan
         public string Key, Name, Room = "", Design = "", Whose = "", Part = ""; public double Lb, Longest = 2; public bool Moved;
         /// How much earlier visitors left in it, 0 to 1 (Ransack). Where nobody knows: as where some took what they needed.
         public double Left = 0.45;
+        /// So many books at most; -1: as they come (Librarian).
+        public int Books = -1;
         /// What stands on its open shelves: rows of goods and how many of each.
         public List<(string row, int n)> Goods;
         public string Home => Key.Substring(0, Math.Max(Key.IndexOf('/'), 0) == 0 && Key.IndexOf('/') < 0 ? Key.Length : Key.IndexOf('/'));

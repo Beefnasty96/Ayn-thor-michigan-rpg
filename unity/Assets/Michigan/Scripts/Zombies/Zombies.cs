@@ -8,7 +8,7 @@ namespace Michigan
     /// The zombies there are: who lives here (Residents), what they think and where they go (ZombieCrowd), how loud the player is (Footing),
     /// and their bodies (ZombieBodies).
     [RequireComponent(typeof(ZombieBodies))]
-    public sealed class Zombies : MonoBehaviour, IZombieGround
+    public sealed partial class Zombies : MonoBehaviour, IZombieGround
     {
         /// The player came down, and was heard so many metres away.
         public event System.Action<double> Landed;
@@ -32,7 +32,7 @@ namespace Michigan
         public void Open()
         {
             Bodies = GetComponent<ZombieBodies>(); Bodies.Open(); handL = Bodies.Models.Bone("hand_l"); handR = Bodies.Models.Bone("hand_r"); dice = new Dice(DateTime.Now.Ticks);
-            doors = world.Insides ? world.Insides.Openings : null; Mob = new ZombieCrowd(this, doors, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf }; Indoors = new Indoors(this, world); People = new Residents(this, world, player.transform, player.Eyes);
+            doors = world.Insides ? world.Insides.Openings : null; Mob = new ZombieCrowd(this, doors, DateTime.Now.Ticks + 1) { Chase = ChaseSpeed, Hand = HandOf, Acted = Acts, Died = Died, Lasts = (kind, move) => Bodies.Models.Moves[kind * ZombieModels.MoveCount + (int)move].Long }; Indoors = new Indoors(this, world); People = new Residents(this, world, player.transform, player.Eyes);
             world.OriginShifted += Shift; player.Press = Mob.Press;
             if (doors != null) { doors.Near = WhoStands; doors.Heard = (what, at, far) => { Mob.Hear(at, far); Sounds.Play(what == "burst" ? "door" : what, at, 0); }; }
         }
@@ -48,7 +48,7 @@ namespace Michigan
             foreach (var m in Mob.Near(at, near)) yield return m.Feet;
         }
 
-        void Shift(Vector3 by) { Bodies.Shift(by); Mob.Shift(by); }
+        void Shift(Vector3 by) { Bodies.Shift(by); Mob.Shift(by); foreach (var m in Fallen) m.Shift(by); }
         void OnDestroy() { if (world && Bodies) world.OriginShifted -= Shift; }
 
         // ------------------------------------------------------------ the ground
@@ -85,7 +85,7 @@ namespace Michigan
         /// It goes for somebody there. Returns the seconds until its hands get there.
         public double Lunge(ZombieMind m, Vector3 at)
         {
-            var move = m.Down ? Move.CrawlAttackR : dice.Float() < 0.4 ? Move.Bite : Move.Attack; double till = m.Lunge(at, move); if (m.Body >= 0) Bodies.Act(m.Body, move, 0.08f); return till;
+            return m.Lunge(at, m.Down ? m.Grip : dice.Float() < 0.4 ? Move.Bite : Move.Attack);
         }
 
         internal float Chance => dice.Float();
@@ -145,7 +145,7 @@ namespace Michigan
             {
                 if (!Empty) People.Tick(dt); else { look -= dt; if (look <= 0) { look = 0.3f; Indoors.Look(); } }
                 if (Pressed() && !player.Frozen) More(200);
-                BringMore(); tidy -= dt; if (tidy <= 0) { tidy = 1; Tidy(); }
+                BringMore(); tidy -= dt; if (tidy <= 0) { tidy = 1; Tidy(); } Rot(dt);
             }
             using (cost.Measure())
             {
@@ -155,9 +155,9 @@ namespace Michigan
                 foreach (var m in Mob.Minds)
                 {
                     if (m.Body < 0) continue;
-                    m.Show(dt); ref var b = ref Bodies.At(m.Body); b.At = m.Lean == Vector3.zero ? m.Feet : m.Feet + Quaternion.Euler(0, -m.Yaw * Mathf.Rad2Deg, 0) * m.Lean; b.Yaw = -m.Yaw;
+                    m.Show(dt); Place(m);
                     var move = m.Moves(out float pace);
-                    if (m.Lunging) { } else if (pace > 0) Bodies.Pace(m.Body, move, pace); else Bodies.Play(m.Body, move, 0.3f);
+                    if (pace > 0) Bodies.Pace(m.Body, move, pace); else Bodies.Play(m.Body, move, 0.3f);
                 }
             }
             Physics.queriesHitBackfaces = back;
@@ -195,7 +195,7 @@ namespace Michigan
         public void Clear()
         {
             People?.Clear(); foreach (var m in extra) TakeAway(m);
-            extra.Clear(); asked = 0;
+            extra.Clear(); asked = 0; while (Fallen.Count > 0) Bury(Fallen[Fallen.Count - 1]);
             for (int k = Bodies.All.Length - 1; k >= 0; k--) if (Bodies.All[k].Kind >= 0) Bodies.Remove(k);
         }
     }

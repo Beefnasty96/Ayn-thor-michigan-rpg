@@ -111,6 +111,9 @@ namespace Michigan
         /// Is the ground here loaded in full detail, and so solid?
         public bool HasSurface(WorldPoint w) => tiles.TryGetValue(w.Tile, out var t) && t.Full;
 
+        /// Is everything there that somebody put there stands on, the floor of a house too?
+        public bool Stands(Vector3 p) { var w = ToWorld(p); return Catalog == null || Catalog.Status(w.Tile) == MapCatalog.State.None || HasSurface(w) && (!insides || insides.Stands(w)); }
+
         /// What feet and wheels are on: the road, sidewalk, bridge or ground. False where no tile is loaded in full detail.
         /// `from`: the height of who asks, which decides between being on a bridge and under it.
         public bool SurfaceAt(WorldPoint w, double from, out RideSurface.Surface s)

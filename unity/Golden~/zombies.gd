@@ -15,6 +15,7 @@ const CHASES := {"chase_a": ["hunt", 19.0 / 30.0, [0.42, 0.0, 0.15, 8.0], [0.35,
 const CHASE_PACE := 3.6              ## m/s, for hips at 0.942 m
 
 var out := PackedByteArray()
+var looks: Array[PackedByteArray] = []        ## each packed for itself: one is unpacked again when a limb comes off
 
 
 ## (Only once the tree runs do the moves reach the bones.)
@@ -27,7 +28,7 @@ func _work() -> void:
 	var layers := {}                 # of clothes.jpg -> here
 	var skins: Array[Image] = []
 	var said := PackedStringArray()
-	out.append_array("MIZ1".to_ascii_buffer())
+	out.append_array("MIZ2".to_ascii_buffer())
 	_int(Character.ZOMBIES.size())
 	for kind: String in Character.ZOMBIES:
 		var c := Character.create(kind)
@@ -82,14 +83,24 @@ func _work() -> void:
 		for q in LOOKS:
 			var theme := Wardrobe.random_theme(kind, rng)
 			var outfit := Wardrobe.random_outfit(kind, rng, theme)
+			_text(theme)
+			_text(JSON.stringify(outfit))
+			var head := out
+			out = PackedByteArray()
 			_body(Wardrobe.mesh(kind, outfit, rng.randf_range(0.35, 1.0), rng.randi() % 1000), place, layers, said)
+			looks.append(out)
+			out = head
 		var skin := (((Character._scenes[kind] as PackedScene).instantiate().find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture.get_image()
 		if skin.is_compressed():
 			skin.decompress()
 		skin.convert(Image.FORMAT_RGB8)
 		skins.append(skin)
 	var file := FileAccess.open(to.path_join("Models/zombies.bytes"), FileAccess.WRITE)
-	file.store_buffer(out.compress(FileAccess.COMPRESSION_GZIP))
+	# First bones, moves and what each wears, then the looks in the same order: length, packed.
+	for part: PackedByteArray in [out] + looks:
+		var small := part.compress(FileAccess.COMPRESSION_GZIP)
+		file.store_32(small.size())
+		file.store_buffer(small)
 	file.close()
 	# Only the clothes they wear.
 	var all := Image.load_from_file(ProjectSettings.globalize_path("res://textures/clothes.jpg"))
@@ -186,7 +197,7 @@ func _float(x: float) -> void:
 
 func _text(s: String) -> void:
 	var b := s.to_utf8_buffer()
-	out.append(b.size())
+	out.append_array(PackedByteArray([b.size() & 255, b.size() >> 8]))
 	out.append_array(b)
 
 

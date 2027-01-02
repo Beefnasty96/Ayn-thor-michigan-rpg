@@ -6,7 +6,7 @@ namespace Michigan
 {
     /// Everybody who lived in Michigan, as zombies (residents.gd): those around the player exist, the others are only known. Who walked off
     /// stays where they went. Nobody comes or goes where the player would see it.
-    /// Those who are in buildings come when its inside is there, and who is dead comes with the fighting (Dead).
+    /// Those who are in buildings come when its inside is there, and who is dead stays dead (Dead).
     public sealed class Residents
     {
         const double Reach = 220, Slack = 40, GiveUp = 40, Every = 0.3, NotCloser = 18, NotCloserIn = 6, Far = 90, Holds = 25, Jump = 120, Strays = 5; const int MostStrayed = 6000, GivesUp = 8;
@@ -185,6 +185,9 @@ namespace Michigan
             var head = at + Vector3.up * 1.6f;
             return (In(head) || In(at + Vector3.up * 0.4f)) && (ZombieCrowd.ClearSight(eyes.position, head) || ZombieCrowd.ClearSight(eyes.position, at + Vector3.up * 0.8f));
         }
+
+        /// Dead for good.
+        public void Died(in Who who) { Live.Remove(who); strayed.Remove(who); Dead.Add(who); }
 
         /// Its body is gone; who it was comes back later.
         public void Forget(in Who who) => Live.Remove(who);

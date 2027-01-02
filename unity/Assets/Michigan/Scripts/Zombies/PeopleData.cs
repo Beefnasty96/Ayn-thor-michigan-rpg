@@ -11,6 +11,9 @@ namespace Michigan
         public readonly int[][] Out = new int[PeopleData.Cells][]; public readonly Dictionary<int, Vector2> At = new Dictionary<int, Vector2>();
         /// Of those inside, by their building. Nobody shows them before one can go in.
         public readonly Dictionary<int, List<int>> In = new Dictionary<int, List<int>>();
+        /// The building each of those outside came from, and the buildings there are by their number: for keys.
+        public readonly Dictionary<int, int> Home = new Dictionary<int, int>(); public readonly Dictionary<int, House> Houses = new Dictionary<int, House>(); public int Buildings;
+        public struct House { public string Kind; public Vector2 Middle, Corner; }
         public int Count;
     }
 
@@ -70,7 +73,7 @@ namespace Michigan
         public People Plan(Vector2Int k, TileMap map, BuildingGrid grid, BuildingPlan[] plans, RideSurface ride)
         {
             var all = Counts(k); var o = new People();
-            if (all == null) return o;
+            if (all == null) return o; o.Buildings = plans.Length; for (int b = 0; b < plans.Length; b++) if (plans[b] != null) o.Houses[b] = new People.House { Kind = plans[b].Kind, Middle = Middle(map.Buildings[b].Ring), Corner = map.Buildings[b].Ring[0] };
             var sorts = BuildingsOf(map, plans); var stand = new Dictionary<int, List<int>>();
             for (int part = 0; part < 2; part++)
             for (int cell = 0; cell < Cells; cell++)
@@ -146,7 +149,7 @@ namespace Michigan
                     if (!o.In.TryGetValue(houses[pick], out var l)) o.In[houses[pick]] = l = new List<int>();
                     l.Add(id); continue;
                 }
-                var p = Outside(cell, houses.Count > 0 ? map.Buildings[houses[pick]].Ring : null, grid, ride, ref dice); o.At[id] = p; int c = CellAt(p);
+                var p = Outside(cell, houses.Count > 0 ? map.Buildings[houses[pick]].Ring : null, grid, ride, ref dice); o.At[id] = p; if (houses.Count > 0) o.Home[id] = houses[pick]; int c = CellAt(p);
                 if (!stand.TryGetValue(c, out var s)) stand[c] = s = new List<int>();
                 s.Add(id);
             }

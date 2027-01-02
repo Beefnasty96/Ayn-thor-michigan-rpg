@@ -45,7 +45,7 @@ namespace Michigan
         /// target: what was looked at, to show first.
         public void Open(Searcher.Aim target)
         {
-            var s = on.Stash; asked = target?.What != null ? ItemPlace.In(s, target.Home, target.What) : null;
+            var s = on.Stash; asked = target?.What != null ? ItemPlace.In(s, target.Home, target.What) : target?.Who != null ? ItemPlace.On(s, target.Who) : null;
             spots[0].Clear(); spots[1].Clear(); spots[0].Add(ItemPlace.Around(s, on.Lying, on.Drop)); shown[0] = shown[1] = at[0] = at[1] = 0; Look();
             if (target != null)
                 for (int k = 0; k < spots[0].Count; k++)
@@ -225,7 +225,7 @@ namespace Michigan
             }
         }
 
-        string Words(Item it) { string food = on.Eater ? on.Eater.About(it) : ""; if (food != "" || !on.Reader) return food != "" ? food : ItemWords.About(it); if (BookItems.IsA(it)) return Reading.About(it, on.Reader.Mood); if (PaperMaps.IsA(it)) return PaperMaps.About(it, Mine); string own = Lighters.Has(it.Id) ? Lighters.About(it) : Gear.About(it); return own == "" ? ItemWords.About(it) : own + "   " + ItemWords.About(it); }
+        string Words(Item it) { if (it.Has("door")) return Pockets.Says(it, on.Here); string food = on.Eater ? on.Eater.About(it) : ""; if (food != "" || !on.Reader) return food != "" ? food : ItemWords.About(it); if (BookItems.IsA(it)) return Reading.About(it, on.Reader.Mood); if (PaperMaps.IsA(it)) return PaperMaps.About(it, Mine); string own = Lighters.Has(it.Id) ? Lighters.About(it) : Gear.About(it); return own == "" ? ItemWords.About(it) : own + "   " + ItemWords.About(it); }
 
         void Tell()
         {

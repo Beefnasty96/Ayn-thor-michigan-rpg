@@ -50,8 +50,10 @@ namespace Michigan
         public void Nudge(Vector2 by) { yaw -= by.x; pitch = Mathf.Clamp(pitch - by.y, -SteepestLook, SteepestLook); Turn(); }
         /// How far they have sunk to the ground, 0 to 1.
         public void Fallen(float f) { fallen = f; Turn(); eyes.localPosition = Vector3.Lerp(new Vector3(0, EyeHeight + lift - stoop, 0), new Vector3(0.15f, 0.24f, 0), f); }
-        void Turn() { transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0); eyes.localRotation = Quaternion.Euler(Mathf.Lerp(pitch, -0.12f, fallen) * Mathf.Rad2Deg, 0, fallen * 1.25f * Mathf.Rad2Deg); }
+        void Turn() { transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0); eyes.localRotation = Quaternion.Euler(Mathf.Lerp(pitch - Kick, -0.12f, fallen) * Mathf.Rad2Deg, 0, fallen * 1.25f * Mathf.Rad2Deg); }
         public Transform Eyes => eyes;
+        /// A blow or a shot throws the view up by so much, in radians; what the hands do slows the feet; how much higher the eyes are on a road.
+        [System.NonSerialized] public float Kick, Slow = 1; public float Lift => lift;
 
         /// For the set-up script, which builds the scene.
         public void Set(Transform e, WorldStreamer w) { eyes = e; world = w; }
@@ -62,11 +64,12 @@ namespace Michigan
         void OnDisable() => controls.Disable();
         void OnDestroy() { controls.Dispose(); if (world) world.OriginShifted -= ShiftClimb; }
 
-        /// Puts the player somewhere else, feet first.
+        const float LongestWait = 10; float waits;
+        /// Puts the player somewhere else, feet first. They hang there until the ground and the house are loaded, or they would fall past its floor.
         public void Place(Vector3 at)
         {
             EndClimb(); transform.position = at;
-            up = downward = 0; jumping = false;
+            up = downward = 0; jumping = false; waits = LongestWait;
             Physics.SyncTransforms();
         }
 
@@ -146,9 +149,10 @@ namespace Michigan
             if (controls.SneakPressed) Sneaking = !Sneaking;
             if (Sneaking && moves && controls.SprintPressed) Sneaking = false;
             Sprinting = (controls.SprintHeld || AutoSprint) && !Sneaking && moves && (!Body || Body.Able.CanSprint());
-            float speed = (Sprinting ? SprintSpeed : Sneaking ? SneakSpeed : WalkSpeed) * (Body ? (float)(Sprinting ? Body.Able.Sprint() : Body.Able.Walk()) : 1);
+            float speed = (Sprinting ? SprintSpeed : Sneaking ? SneakSpeed : WalkSpeed) * (Body ? (float)(Sprinting ? Body.Able.Sprint() : Body.Able.Walk()) : 1) * Slow;
             Vector3 flat = transform.rotation * new Vector3(stick.x, 0, stick.y) * speed;
 
+            if (waits > 0) { waits -= dt; if (!world || world.Stands(transform.position)) waits = 0; else { up = downward = 0; return; } }
             if (Press != null) flat = Press(transform.position, flat);
             float push = 0;
             if (body.isGrounded)

@@ -20,7 +20,7 @@ namespace Michigan
         };
 
         /// Something looked at: a container (What), or a thing to take (Found).
-        public sealed class Aim { public Insides.Home Home; public Searchable What; public ItemPlace.Found Found; public string Name; public float At; public Vector3 Hit; }
+        public sealed class Aim { public ZombieMind Who; public Insides.Home Home; public Searchable What; public ItemPlace.Found Found; public string Name; public float At; public Vector3 Hit; }
 
         FirstPersonPlayer player; WorldStreamer world; EntryMenu entry; readonly InputActionMap map = new InputActionMap("Searcher"); InputAction use, bag, lie; float timer, held = -1;
         public Stash Stash { get; private set; } public Inventory Screen { get; private set; } public Placer Placer { get; private set; }
@@ -38,7 +38,7 @@ namespace Michigan
             bag = map.AddAction("Inventory", InputActionType.Button); bag.AddBinding("<Gamepad>/buttonNorth"); bag.AddBinding("<Keyboard>/i"); lie = map.AddAction("Lie down", InputActionType.Button); lie.AddBinding("<Gamepad>/buttonEast"); lie.AddBinding("<Keyboard>/r"); map.Enable();
         }
         void OnDestroy() => map.Dispose();
-        public void Say(string s) => entry.Say(s);
+        public void Say(string s) => entry.Say(s); public WorldPoint Here => world.ToWorld(player.transform.position);
 
         void Update()
         {
@@ -52,13 +52,17 @@ namespace Michigan
             if (Target.Found != null) PickUp(); else Screen.Open(Target);
         }
 
-        public void Look()
+        public void Look() { See(); if (Prompt == "" && More != null) Prompt = More(); }
+        void See()
         {
             Target = Find(player.Eyes.position, player.Eyes.forward); bool pad = Gamepad.current != null; Prompt = ""; string rest = Sleeper && Sleeper.Of.Live ? Other() : ""; if (rest != "") rest = (pad ? "B" : "R") + "   " + rest;
             if (Target == null || entry.Wins(Target.At)) { if (Target == null && !entry.Wins(float.MaxValue - 1)) Prompt = rest; return; }
             string name = Items.Low(Target.Name); var it = Target.Found?.It;
             Prompt = $"{(pad ? "X" : "E")}   {(it != null && Gear.IsUp(it) ? "Pack up  " : it != null ? "Take " + Stars.Sign(it) + "  " : "Search ")}{name}{(it != null && Items.Opens(it) ? $"      {(pad ? "Y" : "I")}   Look inside" : "")}" + (rest != "" ? "      " + rest : "");
         }
+
+        /// What else could be done right there, for the line at the bottom.
+        public Func<string> More;
 
         Action does;
         /// What the other button does with what is looked at: sleep, cook, start a generator, get water. Returns its name, or "".
@@ -138,6 +142,7 @@ namespace Michigan
                 // Something small on or in front of something big is what you mean.
                 V3 s = c.Box.Size; float n = at + (float)Math.Min(s.X * s.Y * s.Z, 1) * 0.12f; if (n < bestAt) { bestAt = n; best = new Aim { Home = h, What = c, Name = c.Name, At = at, Hit = Out(h, c.At * new V3(hit.x, hit.y, hit.z)) }; }
             }
+            if (Pockets.On && Pockets.On.Meant(eye, dir, Far, out float bodyAt, out var bodyHit) is { } dead && bodyAt + 0.15f < bestAt) { bestAt = bodyAt; best = new Aim { Who = dead, Name = Pockets.On.NameOf(dead), At = bodyAt, Hit = bodyHit }; }
             void Try(float at, bool beside, float volume, Func<Aim> make) { float n = at + (beside ? 0.04f : 0) + Mathf.Min(volume, 0.5f) * 0.12f; if (n < thingAt && n < bestAt + 0.45f) { thingAt = n; thing = make(); } }
             foreach (var (h, g, t) in loose)
             {
@@ -218,6 +223,7 @@ namespace Michigan
                 V3 q = c.At.Back(In(h, eye)), e = c.Box.End, b = c.Box.Position; var p = Out(h, c.At * new V3(Math.Clamp(q.X, b.X, e.X), Math.Clamp(q.Y, b.Y, e.Y), Math.Clamp(q.Z, b.Z, e.Z)));
                 if (Clear(eye, p)) o.Add(((p - at).sqrMagnitude, ItemPlace.In(Stash, h, c)));
             }
+            if (Pockets.On) foreach (var m in Pockets.On.Near(at, Around)) o.Add(((m.Feet - at).sqrMagnitude, ItemPlace.On(Stash, m)));
             o.Sort((a, b) => a.far.CompareTo(b.far)); return o.ConvertAll(x => x.p);
         }
 

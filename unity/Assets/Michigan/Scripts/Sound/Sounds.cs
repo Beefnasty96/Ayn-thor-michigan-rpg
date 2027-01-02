@@ -39,6 +39,9 @@ namespace Michigan
         public static float Gain(float loud) => Mathf.Min(Mathf.Pow(10, loud / 20), 1);
         static void Note(string what, float loud) { Last = what; LastLoud = loud; Played++; Counts.TryGetValue(what, out int n); Counts[what] = n + 1; }
 
+        /// For one that plays it by itself.
+        public static void Count(string what) => Note(what, -8);
+
         /// A noise at a place in the scene, so many decibels loud. From far away it comes later.
         public static void Play(string what, Vector3 at, float loud)
         {

@@ -65,7 +65,7 @@ namespace Michigan
             foreach (object o in list)
                 h = Mix(o switch
                 {
-                    string s => Of(s), long a => Of(a), int a => Of((long)a), uint a => Of((long)a), double d => OfNumber(d), float f => OfNumber((double)f), V2 p => Of((Vector2)p), Vector2 p => Of(p), bool b => b ? 1u : 0u, object[] l => OfAll(l),
+                    string s => Of(s), long a => Of(a), int a => Of((long)a), uint a => Of((long)a), double d => OfNumber(d), float f => OfNumber((double)f), V2 p => Of((Vector2)p), Vector2 p => Of(p), Vector3Int v => Of(v.x, v.y, v.z), bool b => b ? 1u : 0u, object[] l => OfAll(l),
                     _ => throw new ArgumentException("cannot hash " + o),
                 }, h);
             return End(h);

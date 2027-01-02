@@ -64,6 +64,8 @@ namespace Michigan
     {
         public RoomSurvey room; public int k; public double z; public V2 c; public uint seed, home, look;
         public string use, of, name, bedroom, spare, under; public int? apt; public bool laundry, utility;
+        /// In a library: so many books at most (Librarian).
+        public int books = -1;
     }
 
     /// Rows of places to work (OfficeFurnish).

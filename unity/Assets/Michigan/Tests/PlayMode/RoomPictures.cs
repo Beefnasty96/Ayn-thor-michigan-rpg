@@ -36,7 +36,7 @@ namespace Michigan.Tests
         {
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
-            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
+            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } if (kinds.Contains("fight")) { yield return Fight(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
             if (mode == "shelves") { yield return Shelves(kinds, world, player, cam); yield break; }
             var start = world.ToWorld(player.transform.position);
             foreach (string wish in kinds)
@@ -117,6 +117,27 @@ namespace Michigan.Tests
             one.Health.Smother(200, "the exhaust of a generator"); yield return new WaitForSeconds(7); yield return Frame(one.End, "the end"); Save();
         }
 
+        /// The player's arms and tools, wounds, limbs cut off, bodies and what sticks out of them: -Spots screens:fight
+        static IEnumerator Fight(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("fight"); var large = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var full = new Texture2D(1920, 1080, TextureFormat.RGB24, false); int count = 0; var one = Object.FindAnyObjectByType<Survivor>(); var zombies = Object.FindAnyObjectByType<Zombies>(); var hands = Object.FindAnyObjectByType<Hands>();
+            void Large(string says) { cam.targetTexture = large; cam.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null; cam.targetTexture = null; File.WriteAllBytes($"Logs/picture-fight-{++count:00}.png", full.EncodeToPNG()); Shoot(cam, says); }
+            zombies.Clear(); one.ComeAlive(); one.Unhurt = true; player.SetFlying(false); player.SetLook(0, -6); yield return new WaitForSeconds(1.5f); float yaw = Mathf.PI; Vector3 At(float x, float z) => player.transform.position + new Vector3(x, 0, z);
+            foreach (string id in new[] { "fire_axe", "shovel", "pry_bar", "pickaxe" })
+            {
+                hands.Take(id); yield return new WaitForSeconds(0.6f); Large(id); string move = id == "shovel" ? "shovel_hit" : "axe_swing"; hands.Swing(move); yield return new WaitForSeconds(0.28f); Large(id + " swings"); yield return new WaitForSeconds(1.2f); if (id == "fire_axe") { hands.Swing("axe_chop"); yield return new WaitForSeconds(0.3f); Large("chop"); yield return new WaitForSeconds(1.2f); }
+            }
+            hands.Take(null); hands.Push(); yield return new WaitForSeconds(0.2f); Large("shove"); yield return new WaitForSeconds(1); var low = zombies.Stand(0, At(0, 0.75f), yaw); yield return null; zombies.Shove(low, Vector3.forward, 0, true); player.SetLook(0, -50); yield return new WaitForSeconds(1.2f); hands.Push(); yield return new WaitForSeconds(0.36f); Large("stomp: " + hands.Act); yield return new WaitForSeconds(1);
+            zombies.Clear(); player.SetLook(0, -12); var all = new List<ZombieMind>(); for (int k = 0; k < 6; k++) all.Add(zombies.Stand(k % 3, At((k - 2.5f) * 0.9f, 3.2f), yaw)); yield return null; yield return null;
+            for (int k = 0; k < 4; k++) Pockets.On.Stick(all[k], new[] { "kitchen_knife", "hatchet", "screwdriver", "cleaver" }[k], k < 2 ? k + 3 : k + 3);
+            void Cut(ZombieMind m, string bone) { var p = (Vector3)zombies.FleshOf(m).Pose.Middle(bone); for (int q = 0; q < 4; q++) zombies.Blow(m, p - Vector3.right * 0.5f, p + Vector3.right * 0.5f, 300, true); }
+            void Shot(ZombieMind m, string bone) { var p = (Vector3)zombies.FleshOf(m).Pose.At(bone); foreach (var s in zombies.Passes(m, p - Vector3.forward, p + Vector3.forward).Take(1)) zombies.Shot(m, s, 300, false, true); }
+            Large("knives in them"); Shot(all[4], "spine_02"); Shot(all[4], "thigh_l"); Shot(all[5], "spine_03"); yield return new WaitForSeconds(0.1f); Large("shot"); Cut(all[0], "upperarm_l"); Cut(all[1], "lowerarm_r"); Cut(all[2], "thigh_l"); yield return new WaitForSeconds(0.25f); Large("limbs off, in the air"); yield return new WaitForSeconds(2.5f); Large("and a little later");
+            foreach (var m in all.Skip(3)) { zombies.FleshOf(m).Injuries.Hurt("brain", 500); m.React(true); } yield return new WaitForSeconds(3); player.SetLook(0, -25); yield return null; Large("dead and crawling");
+            if (zombies.Fallen.Count > 0) { var f = zombies.Fallen[0].Feet; player.Place(f + new Vector3(0, 0.1f, -1.6f)); player.SetLook(0, -40); yield return new WaitForSeconds(0.3f); Large("a body: " + one.Searcher.Prompt); }
+            Save();
+        }
+
         /// Books, paper maps, tents and lamps: -Spots screens:camp
         static IEnumerator Camp(WorldStreamer world, FirstPersonPlayer player, Camera cam)
         {
@@ -141,7 +162,9 @@ namespace Michigan.Tests
                 var hit = world.Insides.All.Where(h => h.Ready).SelectMany(h => h.Inside.Jobs.Where(j => (j.room.role ?? "").StartsWith("cl_") && j.room.reach.points.Count > 0).Select(j => (h, j))).FirstOrDefault(); if (hit.h == null) continue;
                 var r = hit.j.room; Vector3 At(V2 p, double up) { V2 q = r.frame.From(p); return hit.h.Object.transform.TransformPoint(TilePart.Turned(new Vector3(q.X, (float)(hit.j.z + up), q.Y))); }
                 V2 a = r.reach.points[0], mid = r.box.GetCenter(); player.SetFlying(true); player.Place(At(a, 1.62) - player.Eyes.localPosition); var way = At(mid, 0) - At(a, 0); player.SetLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -14); yield return new WaitForSeconds(1); Shoot(cam, "basement " + r.role);
-                var lamp = Items.Make("lantern"); Gear.Switch(lamp); var put = stash.Laid.Put(lamp, At(a, 0) + way.normalized * 1.6f, Quaternion.identity); yield return new WaitForSeconds(0.6f); Large(); Shoot(cam, "with a lantern on the floor"); stash.Laid.Take(put); stash.Carry.List.Add(Items.Make("flashlight")); one.Lamps.Switch(); yield return new WaitForSeconds(0.6f); Large(); Shoot(cam, "with the flashlight"); one.Lamps.Switch(); var light = stash.Carry.List.First(i => i.Id == "zappo_lighter"); light["flame"] = 1.0; Lighters.Use(light, new List<Item>()); yield return new WaitForSeconds(0.6f); Shoot(cam, "with a lighter in the hand"); break;
+                var lamp = Items.Make("lantern"); Gear.Switch(lamp); var put = stash.Laid.Put(lamp, At(a, 0) + way.normalized * 1.6f, Quaternion.identity); yield return new WaitForSeconds(0.6f); Large(); Shoot(cam, "with a lantern on the floor"); stash.Laid.Take(put); stash.Carry.List.Add(Items.Make("flashlight")); one.Lamps.Switch(); yield return new WaitForSeconds(0.6f); Large(); Shoot(cam, "with the flashlight"); one.Lamps.Switch(); var light = stash.Carry.List.First(i => i.Id == "zappo_lighter"); light["flame"] = 1.0; Lighters.Use(light, new List<Item>()); yield return new WaitForSeconds(0.6f); Shoot(cam, "with a lighter in the hand");
+                light["flame"] = 0.0; stash.Carry.List.RemoveAll(i => i.Id == "zappo_lighter"); var fire = one.Fires.Build(stash.Laid.Put(Items.Make("firewood", 4), At(a, 0) + way.normalized * 1.9f, Quaternion.identity)); stash.Carry.List.Add(Items.Make("matches")); one.Cook.Open(fire); one.Cook.Pick("light"); yield return new WaitForSeconds(0.5f); one.Cook.Close(); yield return new WaitForSeconds(1); player.SetLook(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -14); yield return new WaitForSeconds(0.5f); Large(); Shoot(cam, $"a campfire, burning: {one.Fires.Burning().Count()}");
+                var side = Vector3.Cross(Vector3.up, way.normalized); for (int k = 0; k < 3; k++) { var l = Items.Make("lantern"); Gear.Switch(l); stash.Laid.Put(l, At(a, 0) + way.normalized * 1.5f + side * (k - 1) * 0.5f, Quaternion.identity); } yield return new WaitForSeconds(1); Large(); Shoot(cam, "and three lanterns close together"); break;
             }
             Save();
         }

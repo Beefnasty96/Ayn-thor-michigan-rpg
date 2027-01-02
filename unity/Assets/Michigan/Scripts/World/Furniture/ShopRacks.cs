@@ -9,6 +9,10 @@ namespace Michigan
     {
         public string Name, Kind, Role; public int Room, Storey, Number, Row; public double PoundsPerMetre = 150; public V2 Into; public R2 At; public double Low, High;
         public readonly List<BlockFurnish.Place> Places = new List<BlockFurnish.Place>();
+        /// In a library: how many books are on each of its places, and from where on (Librarian).
+        public int[] Books; public double[] From;
+        public double Length(int k) => Size(Places[k].At, Into, 1).X;
+        public string Sells(long home) { var what = sells[Kind]; return what[Hashes.OfAll(home, (long)Room, (long)Row, "sells") % what.Length]; }
 
         /// What one finds there; each row of shelves sells one of them.
         static readonly Dictionary<string, string[]> sells = new Dictionary<string, string[]>
@@ -35,13 +39,14 @@ namespace Michigan
         {
             var o = new Searchable { Key = $"{Storey}_{Room}_rack{Number}", Name = Name, Room = Role, Whose = "", Design = design, At = Stands(fr, At, Into, Low), Box = new Cube(V3.Zero, Size(At, Into, High - Low)), Goods = new List<(string, int)>() };
             var sack = new Ransack(Ransack.Of(home, shops.Contains(Role) ? "shop" : "other")); sack.Piece(Hashes.OfAll(home, (long)Storey, (long)Room, (long)Number, "rack")); o.Left = sack.Was == Ransack.Fate.Spared ? 1 : sack.Was == Ransack.Fate.Picked ? 0.45 : 0.16;
-            var what = sells[Kind]; string row = what[Hashes.OfAll(home, (long)Room, (long)Row, "sells") % what.Length]; double long_ = 0; int n = 0;
+            string row = Sells(home); double long_ = 0; int n = 0;
             foreach (var p in Places)
             {
                 V3 size = Size(p.At, Into, p.High - p.Low); long_ += size.X; n++;
-                double many = size.X / Items.Wide(row) * sack.Share(row); int some = (int)(many + Ransack.Roll(home, (long)Room, (long)Number, (long)n, "left")); if (some > 0) o.Goods.Add((row, some));
-                o.Spots.Add(new FurnitureMaker.Spot { Kind = row, At = Stands(fr, p.At, Into, p.Low), Low = V3.Zero, High = size });
+                double many = size.X / Items.Wide(row) * sack.Share(row); int some = Books != null ? Books[n - 1] : (int)(many + Ransack.Roll(home, (long)Room, (long)Number, (long)n, "left")); if (some > 0) o.Goods.Add((row, some));
+                o.Spots.Add(new FurnitureMaker.Spot { Kind = row, At = Stands(fr, p.At, Into, p.Low), Low = V3.Zero, High = size, Many = Books == null ? 0 : Books[n - 1], From = Books == null ? 0 : From[n - 1] });
             }
+            if (Books != null) { o.Books = 0; foreach (int b in Books) o.Books += b; }
             o.Pounds = Math.Max(20, (int)(long_ * PoundsPerMetre)); return o;
         }
     }

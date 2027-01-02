@@ -166,7 +166,7 @@ Different from the Godot game on purpose:
 * **Open shelves show what is on them** (`ShelfStock`): each thing stands there as its own model, goes when taken and comes when put in; drawers and doors show nothing. Books, films and binders stand upright and have covers of different colours.
   Shelves are seen from 20 m (`Furnishings.Seen`); there are no stand-ins.
 * **One screen** for searching and for the inventory instead of three, with 13 lines on each side.
-* House keys are found only on the dead, as in Godot, so they come with the bodies (phase 6). Doors take them already.
+* House keys are found only on the dead, as in Godot, and say how far away their house is and in which direction. Street addresses on them come with the address search.
 
 Missing: moving whole pieces of furniture, pouring from one bottle into another, the models of guns and of four tools that go with them.
 
@@ -177,7 +177,9 @@ Missing: moving whole pieces of furniture, pouring from one bottle into another,
 * `Grabs`: zombies hold on, bite and scratch; four or more drag somebody down. `DeathScreen`, then START begins somebody new near by. `Sleeper`: beds and couches. `CharacterScreen` (START): health, treating wounds, skills.
 * `Goods/Food`, `Cooking`, `Lighters`, `Player/Eater`: what food is worth, how it spoils (ten times as fast as in a real kitchen, as in Godot), cans and openers, pots (`FoodTests`, `Golden~/food.gd`).
   `Fire/Hearths` has stoves, campfires and generators, `CookMenu` their screen. A stove needs a running generator within 25 m, and a generator indoors kills.
-* Fighting comes with phase 6. Until then `-unhurt` starts the game with a player nothing can harm.
+* `-unhurt` starts the game with a player nothing can harm.
+* **Fighting by hand (phase 6a):** L1 or Q shoves who stands there and stomps who lies there; D-pad right or 1 takes the next tool in hand (fire axe, shovel, pry bar, pickaxe), RT or the left mouse button swings it, LT or the right one chops. Damage, wounds, lost limbs, breath and muscle strain follow the Godot rules (`fight.gd`, `zombies.gd`, `people_moves.gd` in `Golden~`, compared by `FightTests`; the running game by `FightPlayTests`). Zombies fall, get up, crawl without knees and die; at most 40 bodies lie for up to 10 minutes and can be searched (`pockets.gd`, `PocketTests`).
+* Otherwise than in Godot there: who limps is never faster than 0.8 m/s, and lamps close together no longer bleach walls. Not there yet: digging with the shovel, breaking through walls with the pickaxe, car keys (they come with the cars).
 
 New, and not in the Godot game: **thirst** (`Body/Thirst.cs`, numbers at the top of the file) and **water** (`Fire/WaterSource.cs`).
 
@@ -205,7 +207,8 @@ Missing: holes and dirt in clothes and changing them, wounds drawn on bodies, th
 
 New: **plain shelves have goods on them** (`ShopRacks`). In ordinary shops, storerooms, bars, libraries and warehouses the Godot game only painted them on, so nobody could take any. Each row sells one kind of goods;
 how much is left goes by the Godot game's rules for looted places (`RackTests`).
-Books between two others like them are drawn without covers (`ItemModels.DrawInner`): a library has 35,000.
+Books between two others like them are drawn without covers (`ItemModels.DrawInner`).
+New: **no library has more than 1,000 books** (`Librarian`), all floors, piles and offices counted. They stand in short rows at seeded places all over the shelves; the one real library of the test maps had 53,134 and has 571 (`LibraryTests`).
 
 ## Light and looks
 

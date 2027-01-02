@@ -18,6 +18,7 @@ namespace Michigan
         static readonly ItemModels.Model plain = new ItemModels.Model { Id = "", Low = new V3(-0.1, 0, -0.06), High = new V3(0.1, 0.08, 0.06) };
 
         public static Laid Add(WorldStreamer w, Material m) { var o = new GameObject("Laid").AddComponent<Laid>(); o.world = w; o.look = m; w.OriginShifted += o.Shift; return o; }
+        public Material Material => look;
         void OnDestroy() { if (world) world.OriginShifted -= Shift; foreach (var m in meshes.Values) Destroy(m); }
         void Shift(Vector3 by) { foreach (var l in tiles.Values) foreach (var t in l) if (t.Node) t.Node.transform.position = Place(t); }
 

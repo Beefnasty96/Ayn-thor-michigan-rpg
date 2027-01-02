@@ -52,7 +52,7 @@ namespace Michigan
             double dt = Time.deltaTime; Grabs.Tick(dt); if (Health.Dead || Sleeper.On) return;
             Breathe(dt); beat += dt; if (beat < Beat) return;
             Lived += beat; since += beat; Health.PassTime(beat); Health.Needle = Live && Medicine.Stitches(new List<Item>(Searcher.Stash.Carry.Every()), Skills.Level("sewing")) != null; Feed(beat, worked / beat);
-            Mood.Worse = 1 + (Food.Step() >= 2 ? 0.5 : 0) + (Health.Health() < 60 ? 0.5 : 0); Mood.PassTime(beat, Fast > 0.3 && !Player.Frozen ? Mood.Active : Mood.Idle); Skills.Keen = Mood.Keen();
+            Mood.Worse = 1 + (Food.Step() >= 2 ? 0.5 : 0) + (Health.Health() < 60 ? 0.5 : 0); thrill = Math.Max(thrill - beat, 0); Mood.PassTime(beat, thrill > 0 ? Mood.Busy : Fast > 0.3 && !Player.Frozen ? Mood.Active : Mood.Idle); Skills.Keen = Mood.Keen();
             beat = 0; worked = 0; Weigh(); if (file != null && since > KeepEvery) Save();
         }
         double Fast { get { var v = Player.Velocity; return Math.Sqrt(v.x * v.x + v.z * v.z); } }
@@ -81,6 +81,9 @@ namespace Michigan
         }
         /// An effort: experience for strength and fitness, and breath (exert in player.gd).
         public void Exert(double breath, double strength, double fitness) { if (Stamina.Step() < 4) Skills.Gain("strength", strength); Skills.Gain("fitness", fitness); Stamina.Spend(breath); }
+
+        /// Nobody is bored for a while after a blow or a shot that hit.
+        public void Excite(bool killed) { thrill = 20; Mood.Cheer(killed ? 3 : 1, 0); } double thrill;
 
         // ------------------------------------------------------------ what hurts
 

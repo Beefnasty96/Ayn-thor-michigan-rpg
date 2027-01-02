@@ -7,11 +7,11 @@ namespace Michigan
     /// Where things are, for the lists of the inventory (item_place.gd): on the player, in a bag or box, in a piece of furniture, or lying about around the player.
     public sealed class ItemPlace
     {
-        public enum Kinds { Around, Furniture, Bag, Loose, Carry }
+        public enum Kinds { Around, Furniture, Bag, Loose, Carry, Body }
         /// Something lying about: put down, or still where the furniture was made.
         public sealed class Found { public Item It; public Laid.Thing Laid; public FurnitureKit.Loose Thing; public Insides.Home Home; public Furnishings.Group Group; public float Far; }
 
-        public Kinds Kind; public string Title = "Around you"; public Stash Stash; public Insides.Home Home; public Searchable What; public Item Bag; public FurnitureKit.Loose Thing;
+        public Kinds Kind; public string Title = "Around you"; public Stash Stash; public Insides.Home Home; public Searchable What; public Item Bag; public ZombieMind Who; public FurnitureKit.Loose Thing;
         readonly List<Found> found = new List<Found>(); public IReadOnlyList<Found> Things => found;
         /// Fills the list with what is within reach.
         public Action<List<Found>> Look; public Action<Item> Drop;
@@ -22,17 +22,18 @@ namespace Michigan
         public static ItemPlace Hands(Stash s) => new ItemPlace { Kind = Kinds.Carry, Stash = s, Title = "You carry" };
         public static ItemPlace InBag(Stash s, Item it) => new ItemPlace { Kind = Kinds.Bag, Stash = s, Bag = it, Title = Items.Title(it) };
         public static ItemPlace InThing(Stash s, Found f) => new ItemPlace { Kind = Kinds.Loose, Stash = s, Home = f.Home, Thing = f.Thing, Title = Items.Title(f.It) };
+        public static ItemPlace On(Stash s, ZombieMind m) => new ItemPlace { Kind = Kinds.Body, Stash = s, Who = m, Title = Upper(Pockets.On.NameOf(m)) };
         static string Upper(string s) => string.IsNullOrEmpty(s) ? "In here" : char.ToUpperInvariant(s[0]) + s.Substring(1);
 
-        public bool Same(ItemPlace o) => o != null && o.Kind == Kind && Kind switch { Kinds.Furniture => House == o.House && What.Key == o.What.Key, Kinds.Bag => ReferenceEquals(Bag, o.Bag), Kinds.Loose => House == o.House && Stash.KeyOf(Thing) == Stash.KeyOf(o.Thing), _ => true };
-        public List<Item> List => Kind switch { Kinds.Furniture => Stash.Of(Home, What), Kinds.Bag => Items.Inside(Bag), Kinds.Loose => Stash.Inside(House, Thing), Kinds.Carry => Stash.Carry.List, _ => found.ConvertAll(f => f.It) };
+        public bool Same(ItemPlace o) => o != null && o.Kind == Kind && Kind switch { Kinds.Furniture => House == o.House && What.Key == o.What.Key, Kinds.Bag => ReferenceEquals(Bag, o.Bag), Kinds.Body => Who == o.Who, Kinds.Loose => House == o.House && Stash.KeyOf(Thing) == Stash.KeyOf(o.Thing), _ => true };
+        public List<Item> List => Kind switch { Kinds.Furniture => Stash.Of(Home, What), Kinds.Bag => Items.Inside(Bag), Kinds.Body => Pockets.On.ListOf(Who), Kinds.Loose => Stash.Inside(House, Thing), Kinds.Carry => Stash.Carry.List, _ => found.ConvertAll(f => f.It) };
         /// Does what is in here weigh on the player?
         public bool Carried { get { if (Kind == Kinds.Carry) return true; if (Kind == Kinds.Bag) foreach (var o in Stash.Carry.Every()) if (ReferenceEquals(o, Bag)) return true; return false; } }
         /// Pounds in it and pounds that go in; null where nobody counts.
         public (double now, double most)? Load => Kind switch
         {
             Kinds.Furniture => (Items.WeightOf(List), What.Pounds), Kinds.Bag => (Items.WeightOf(List), Items.CapOf(Bag)), Kinds.Loose => (Items.WeightOf(List), Items.CapOf(Stash.Seen(House, Thing))),
-            Kinds.Carry => (Stash.Carry.Weight, Stash.Carry.Limit()), _ => null
+            Kinds.Body => (Items.WeightOf(List), Pockets.Pounds), Kinds.Carry => (Stash.Carry.Weight, Stash.Carry.Limit()), _ => null
         };
 
         public void Again() { if (Kind != Kinds.Around) return; found.Clear(); Look(found); found.Sort((a, b) => a.Far.CompareTo(b.Far)); }
@@ -46,6 +47,7 @@ namespace Michigan
             switch (Kind)
             {
                 case Kinds.Furniture: return Items.WeightOf(List) + Items.Weight(it) > What.Pounds + 0.01 ? "There is no room for it in here." : "";
+                case Kinds.Body: return Items.WeightOf(List) + Items.Weight(it) > Pockets.Pounds + 0.01 ? "There is no room for it in here." : "";
                 case Kinds.Bag: return Items.NoRoom(Bag, it);
                 case Kinds.Loose:
                     foreach (var f in from.found) if (from.Kind == Kinds.Around && ReferenceEquals(f.It, it) && f.Thing == Thing) return "It can't go into itself.";
@@ -60,6 +62,7 @@ namespace Michigan
             switch (Kind)
             {
                 case Kinds.Furniture: Items.Strike(List, it); it.Remove("stuck"); Stash.Changed(Home, What); break;
+                case Kinds.Body: Items.Strike(List, it); Pockets.On.Changed(Who); it.Remove("stuck"); break;
                 case Kinds.Bag: Items.Strike(List, it); break;
                 case Kinds.Loose: Items.Strike(List, it); Stash.Changed(House, Thing); break;
                 case Kinds.Carry: Stash.Carry.TakeOut(it); break;

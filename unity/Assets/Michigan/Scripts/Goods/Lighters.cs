@@ -17,6 +17,8 @@ namespace Michigan
         }
         public static bool Empty(Item it) => Level(it) <= 0;
         public static bool Has(string id) => Of(id) != null;
+        /// Somebody has used it before.
+        public static Item Used(Item it, ref Dice dice) { if (Has(it.Id)) it["flame"] = it.Id != "matches" && dice.Float() < 0.07 ? 0.0 : Loot.Snapped(dice.Range(0.08f, 0.95f), 0.01); return it; }
         public static bool Burning(Item it) => it.Has("shines") && IsLighter(it.Id) && Level(it) > 0;
         public static void PutOut(Item it) { if (IsLighter(it.Id) && it.Has("shines")) { double l = Level(it); it.Remove("shines"); it["flame"] = l; } }
         /// Somebody lets go of it: most lighters only burn while a thumb is on them.

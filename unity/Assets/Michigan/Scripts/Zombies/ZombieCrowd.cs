@@ -25,7 +25,9 @@ namespace Michigan
         public struct Prey { public bool There, Sneaks; public Vector3 Feet, Eyes, Goes; public double Heard; }
 
         public readonly IZombieGround World; public readonly IZombieDoors Doors; public readonly ZombiePaths Paths; public readonly List<ZombieMind> Minds = new List<ZombieMind>();
-        public Dice Rng; public double Time; public Prey Player; public Action<string, Vector3, float> Noise = (what, at, loud) => { };
+        public Dice Rng, Luck; public double Time;
+        /// For their bodies: one begins a move, how long that takes; and one died.
+        public Action<ZombieMind, Move, float> Acted; public Func<int, Move, double> Lasts; public Action<ZombieMind> Died; public Prey Player; public Action<string, Vector3, float> Noise = (what, at, loud) => { };
         public delegate bool HandPlace(ZombieMind m, int side, out Vector3 at); public HandPlace Hand;        // where its left (0) and right hand is drawn, for the walls they would stick through
         public double Budget = 4;                          // milliseconds of a frame for all of them: only if that isn't enough some wait
         public double PathBudget = 0.6;
@@ -37,7 +39,7 @@ namespace Michigan
         readonly List<ZombieMind> close = new List<ZombieMind>(); readonly Dictionary<Vector2Int, List<ZombieMind>> cells = new Dictionary<Vector2Int, List<ZombieMind>>(); readonly Stack<List<ZombieMind>> spare = new Stack<List<ZombieMind>>();
         readonly List<(Vector3 at, double time)> sightings = new List<(Vector3, double)>(); readonly Dictionary<long, double> climbs = new Dictionary<long, double>(), harm = new Dictionary<long, double>(); readonly List<ZombieMind> found = new List<ZombieMind>();
 
-        public ZombieCrowd(IZombieGround world, IZombieDoors doors, long seed) { World = world; Doors = doors; Paths = new ZombiePaths(world, doors); Rng = new Dice(seed); }
+        public ZombieCrowd(IZombieGround world, IZombieDoors doors, long seed) { World = world; Doors = doors; Paths = new ZombiePaths(world, doors); Rng = new Dice(seed); Luck = new Dice(seed + 77); }
 
         public ZombieMind Add(int kind, Vector3 at, float yaw) { var m = new ZombieMind(this, ++ids, kind, at, yaw) { Last = Time }; Minds.Add(m); Enter(m); return m; }
 
@@ -176,7 +178,7 @@ namespace Michigan
             foreach (var o in Minds) if (o != m && !o.Gone && o.State < ZombieMind.What.Hunt && Vector3.Distance(o.Feet, m.Feet) < Calls) o.Hear(m.Goal, true);
         }
 
-        void Say(ZombieMind m) => Noise("groan" + m.Id % 4, m.Feet + Vector3.up * 1.5f, m.State >= ZombieMind.What.Hunt ? -9 : -15);
+        void Say(ZombieMind m) => Noise("groan" + m.Id % 4, m.Feet + Vector3.up * (m.Low ? 0.3f : 1.5f), m.State >= ZombieMind.What.Hunt ? -9 : -15);
 
         /// Now and then one near by makes itself heard.
         void Moan()

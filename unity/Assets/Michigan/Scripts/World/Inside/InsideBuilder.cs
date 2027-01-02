@@ -197,7 +197,7 @@ namespace Michigan
             if (down > 0) Basement = Cellar.Build(this, b, plan, ring, area, stair, down);
             foreach (var d in doors) Steps(d);
             if (!furnish) return;
-            Blocks.Draw(g);
+            Blocks.Draw(g); Librarian.Spread(Blocks.Racks, Jobs, Blocks.Number);
             HomeFurnish.Assign(Jobs.FindAll(e => e.of == null), HomeFurnish.KINDS.Has(kind) ? kind : upper, FurnitureKey);
             OfficeFurnish.AssignOffices(Jobs.FindAll(e => e.of != null), FurnitureKey);
         }

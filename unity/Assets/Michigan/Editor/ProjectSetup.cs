@@ -113,7 +113,7 @@ namespace Michigan.EditorTools
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var sky = Load($"{Settings}/Sky.mat", () => new Material(Find("Michigan/Sky")));
-            Load("Assets/Michigan/Resources/Flame.mat", () => new Material(Find("Michigan/Flame"))); Icons();
+            Load("Assets/Michigan/Resources/Flame.mat", () => new Material(Find("Michigan/Flame"))); Load("Assets/Michigan/Resources/Puff.mat", () => new Material(Find("Michigan/Puff"))); Fighting(); Icons();
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Flat;                  // our own shaders take it from Look.cs
             RenderSettings.ambientLight = new Color(0.42f, 0.45f, 0.5f);
@@ -169,6 +169,17 @@ namespace Michigan.EditorTools
 
             EditorSceneManager.SaveScene(scene, Scene);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
+        }
+
+        /// The player's own arms and what they hold (Fight/Hands).
+        static void Fighting()
+        {
+            var own = Keyed(Load("Assets/Michigan/Resources/OwnBody.mat", () => new Material(Find("Michigan/Zombie"))), "_INHAND"); own.SetTexture("_Skins", Sheet("Assets/Michigan/Textures/person_skins.jpg", 2, 1, 1, true)); own.SetTexture("_Wear", Numbers("Assets/Michigan/Textures/zombie_wear.png")); EditorUtility.SetDirty(own);
+            foreach (string id in new[] { "fire_axe", "shovel", "pry_bar", "pickaxe" })
+            {
+                var m = Keyed(Load($"Assets/Michigan/Resources/Tool_{id}.mat", () => new Material(Find("Michigan/HandTool"))), "_INHAND");
+                m.SetTexture("_Paint", AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Michigan/Textures/{id}_color.jpg") ?? throw new Exception(id + " has no picture")); m.SetTexture("_Relief", Numbers($"Assets/Michigan/Textures/{id}_relief.png")); EditorUtility.SetDirty(m);
+            }
         }
 
         /// The small signs of the screen stay as sharp as they were drawn.

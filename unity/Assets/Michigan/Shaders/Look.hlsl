@@ -81,7 +81,8 @@ float3 HandLight(float3 world, float3 n)
         if (_HandWay[k].w > -1) { float edge = max((1 - saturate(dot(-to, _HandWay[k].xyz))) / (1 - _HandWay[k].w), 0.001); much *= edge >= 1 ? 0 : 1 - pow(edge, 1.7); }
         sum += _HandColor[k].rgb * much;
     }
-    return sum;
+    // Several lamps close together would bleach the walls: what is brighter than a well lit room comes out less and less bright, its hue stays.
+    float top = max(sum.r, max(sum.g, sum.b)); return top > 0.7 ? sum * ((0.7 + 0.6 * (1 - exp((0.7 - top) / 0.6))) / top) : sum;
 }
 
 float3 Finish(float3 c, float away)

@@ -28,7 +28,7 @@ namespace Michigan
         }
 
         /// What is in it before anybody took something. Otherwise than in the old game books and films have covers of different colours, not all the first one.
-        public static List<Item> Fresh(LootPlace c) { var l = Loot.In(c); for (int k = 0; k < l.Count; k++) if (!l[k].Has("v") && ShelfStock.Stands(l[k].Id)) l[k]["v"] = (double)(Hashes.OfAll(c.Key, (long)k, "cover") % 8); return l; }
+        public static List<Item> Fresh(LootPlace c) { var l = Loot.In(c); if (c.Books >= 0) Librarian.Limit(l, c.Books); for (int k = 0; k < l.Count; k++) if (!l[k].Has("v") && ShelfStock.Stands(l[k].Id)) l[k]["v"] = (double)(Hashes.OfAll(c.Key, (long)k, "cover") % 8); return l; }
 
         /// By its whole name, for an oven far away; null if nobody looked into it.
         public List<Item> Kept(string key) => key.IndexOf('/') is var cut && cut > 0 && houses.TryGetValue(key.Substring(0, cut), out var h) && h.In.TryGetValue(key, out var l) ? l : null;

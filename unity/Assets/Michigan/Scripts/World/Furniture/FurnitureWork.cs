@@ -19,8 +19,8 @@ namespace Michigan
         /// Rows of goods on its open shelves, how much earlier visitors left in it, and where its things are to be seen.
         public List<(string Kind, int Many)> Goods; public double Left; public readonly List<FurnitureMaker.Spot> Spots = new List<FurnitureMaker.Spot>(); public double Longest = 2;
         /// For Loot. house: "x_y_n", the building's name.
-        public LootPlace Place(string house) => new LootPlace { Key = house + "/" + Key, Name = Name, Room = Room, Design = Design.Id, Whose = Whose, Part = Part, Lb = Pounds, Left = Left, Goods = Goods.Count == 0 ? null : Goods.ConvertAll(g => (g.Kind, g.Many)) };
-        public string Part = "";
+        public LootPlace Place(string house) => new LootPlace { Key = house + "/" + Key, Name = Name, Room = Room, Design = Design.Id, Whose = Whose, Part = Part, Books = Books, Lb = Pounds, Left = Left, Goods = Goods.Count == 0 ? null : Goods.ConvertAll(g => (g.Kind, g.Many)) };
+        public string Part = ""; public int Books = -1;
         public bool Near(V3 p, double within) { V3 q = At.Back(p), e = Box.End; double x = q.x - Clamp(q.x, Box.Position.x, e.x), y = q.y - Clamp(q.y, Box.Position.y, e.y), z = q.z - Clamp(q.z, Box.Position.z, e.z); return x * x + y * y + z * z < within * within; }
     }
 
@@ -93,7 +93,7 @@ namespace Michigan
             {
                 var m = Build(rooms, empty, o.Searchables); o.Pieces = m.made.Count; foreach (var p in m.made) if (Does(p) is var does && does != "") { V3 w = p.At.origin; static long R(double x) => (long)Math.Round(x * 50, MidpointRounding.AwayFromZero); o.Beds.Add(new Bed { What = does, Design = p.Design, Key = FormattableString.Invariant($"piece {p.Design.Id}@{R(w.x)},{R(w.y)},{R(w.z)}"), At = p.At, Size = p.Size }); } o.Places.AddRange(m.spots); o.Loose.AddRange(m.stands);
                 if (racks != null) foreach (var r in racks) o.Searchables.Add(r.Make(frame, home));
-                if (house != null) o.Fill(house, changed, gone);
+                if (house != null) { Librarian.Limit(o, rooms, house); o.Fill(house, changed, gone); }
                 o.Main = Part.Of(m.main, "Furniture"); o.Fine = Part.Of(m.fine, "Fine parts"); o.Shadow = Part.Of(m.shadow, "Shadows");
                 if (m.solid.Count > 0) { var t = new List<Vector3>(m.solid.Count); foreach (V3 p in m.solid) t.Add(new Vector3(p.X, p.Y, p.Z)); SolidPart.Add(o.Solid, t, "Furniture", 0); }
             }

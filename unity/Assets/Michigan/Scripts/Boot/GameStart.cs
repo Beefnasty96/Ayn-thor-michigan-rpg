@@ -36,7 +36,7 @@ namespace Michigan
         [SerializeField] Zombies zombies;
 
         public bool Ready { get; private set; }
-        public EntryMenu Menu { get; private set; } public Searcher Searcher { get; private set; } public ThingsKept Kept { get; private set; } public Survivor Survivor { get; private set; }
+        public EntryMenu Menu { get; private set; } public Searcher Searcher { get; private set; } public ThingsKept Kept { get; private set; } public Survivor Survivor { get; private set; } public Hands Hands { get; private set; }
 
         /// For the set-up script, which builds the scene.
         public void Set(FirstPersonPlayer p, PerformanceReadout r, WorldStreamer w, Zombies z) { player = p; readout = r; world = w; zombies = z; }
@@ -69,7 +69,7 @@ namespace Michigan
             Food.Clock = 0; WaterSource.Taken.Clear();
             if (!alone) { Kept = ThingsKept.Add(Searcher.Stash, Application.persistentDataPath); readout.AddLine(() => Kept.Bytes == 0 ? "" : $"kept {Kept.Bytes / 1024} KB, longest save {N(Kept.LongestSave)} ms"); }
             // In checks nothing hurts, unless they are about that.
-            bool lives = !alone || Arguments.Has("-live"); Survivor = Survivor.Add(player, zombies, Searcher, world, Menu, lives, alone ? null : Application.persistentDataPath); if (Arguments.Has("-unhurt")) Survivor.Unhurt = true; Survivor.Kitchen(Resources.Load<Material>("Flame")); Sounds.Add(player, zombies, Survivor); if (Kept) Kept.Join(Survivor.Fires);
+            bool lives = !alone || Arguments.Has("-live"); Survivor = Survivor.Add(player, zombies, Searcher, world, Menu, lives, alone ? null : Application.persistentDataPath); if (Arguments.Has("-unhurt")) Survivor.Unhurt = true; Survivor.Kitchen(Resources.Load<Material>("Flame")); Sounds.Add(player, zombies, Survivor); Puffs.Add(world, zombies); Hands = Hands.Add(Survivor); Pockets.Add(Searcher, zombies, world); if (Kept) Kept.Join(Survivor.Fires);
             if (lives) readout.AddLine(() => $"health {Survivor.Health.Health():0}   breath {Survivor.Stamina.Left:0}   blood lost {Survivor.Health.Lost:0} %   grabbed {Survivor.Grabs.Many} times{(Survivor.Unhurt ? "   CANNOT BE HURT" : "")}");
             string living = Arguments.Get("-zombies"); zombies.Empty = living == null && alone;
             if (int.TryParse(living?.Split(',')[0], out int many)) zombies.People.Most = many;

@@ -65,7 +65,7 @@ namespace Michigan
             b.Tris += m.Idx.Length;
         }
 
-        /// The same for a book between two others like it: without its covers, its foot and what points to the back of the shelf. A library has 35,000.
+        /// The same for a book between two others like it: without its covers, its foot and what points to the back of the shelf.
         public static void DrawInner(Model m, in Xf at, FurnitureKit.Buf b)
         {
             var s = m.Spine ??= Seen(m); b.Room(s.from.Length, s.idx.Length); int first = b.Count;
