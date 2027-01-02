@@ -51,6 +51,7 @@ namespace Michigan
                     m.Moves[c.Name] = c;
                 }
             }
+            foreach (var m in all) HandMoves.Add(m);
             both = all;
         }
     }

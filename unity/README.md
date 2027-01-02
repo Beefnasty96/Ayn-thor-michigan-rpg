@@ -184,6 +184,8 @@ Missing: moving whole pieces of furniture, pouring from one bottle into another,
 * `-autotest fight` is a fight with rifle, pistol and axe in the middle of a crowd, for the numbers of a device.
 * **How zombies move and fight (phase 6c):** `Zombies/ZombieMoves` works out 14 moves of this version when the game starts, with `Poser` (the solver of `characters/moves.py`): two kinds of shamble, of coming closer and of chasing, a grab, two swipes and a bite that first draw back for a third of a second, and four ways a blow rocks them. Hands and teeth arrive after 0.63 s as before; who steps back or shoves in time isn't touched. A melee hit that doesn't knock them down rocks them and pushes them back, harder with more joules, a little harder with blunt tools, less for the big ones. The damage rules are those of the Godot game. `MoveTests` checks the moves, `FightTrials` lets an axe fight 1, 3 and 6 chasers over and over.
 
+* **Hands and clothes (phase 6d):** `Fight/HandMoves` works out 16 moves of the arms with the same `Poser`, shared by things that are alike: push, pull and turn for doors, lift and lower for windows, an elbow through the glass, clearing what is left of it, taking, searching, tearing, eating, drinking, bandaging, sewing, reading, stirring. They only show what is being done and never make it slower. `Fight/Behind` is the view from behind (hold R3, or V; a tap on R3 still sneaks): the eyes stay where they are for everything the game works out, only the picture moves. The Clothes page (`Body/ClothesPage`, `Outfits`) changes what one wears; `ClothesCare`, `Sewing` and `Mender` are dirt, blood, holes, patches, linings, washing and sewing as in the Godot game, and `Zombie.shader` draws the wear. `CareTests` compares them with the Godot game (`Golden~/care.gd`), `ClothesPlayTests` and `BehindPlayTests` play them.
+
 New, and not in the Godot game: **thirst** (`Body/Thirst.cs`, numbers at the top of the file) and **water** (`Fire/WaterSource.cs`).
 
 | Rule | Number |
@@ -198,7 +200,7 @@ New, and not in the Godot game: **thirst** (`Body/Thirst.cs`, numbers at the top
 | Lakes and rivers | never run out, not safe |
 | Water that was not boiled | makes ill 35 times of 100 gulps; safe once it has boiled |
 
-Missing: holes and dirt in clothes and changing them, wounds drawn on bodies, the clothes of somebody who died and comes back as a zombie; wells, rain barrels and the fire rings of campgrounds (not on the map yet); fish.
+Missing: wounds drawn on bodies, the clothes of somebody who died and comes back as a zombie; wells, rain barrels and the fire rings of campgrounds (not on the map yet); fish.
 
 ## Books, maps, light, camping and sounds
 

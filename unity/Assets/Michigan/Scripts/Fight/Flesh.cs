@@ -5,7 +5,7 @@ using Unity.Mathematics;
 namespace Michigan
 {
     /// What a hit did: for the player's note, sounds and skills.
-    public sealed class HitReport { public string Part = "", Severed = "", Bone = "", Flesh = ""; public double Damage, Left, Joules; public bool Destroyed, Killed, Corpse; public float3 At; public LimbCut.Piece Piece; public string Skill = ""; public bool Wall, Glass; }
+    public sealed class HitReport { public string Part = "", Severed = "", Bone = "", Flesh = ""; public double Damage, Left, Joules; public bool Destroyed, Killed, Corpse; public float3 At; public LimbCut.Piece Piece; public string Skill = ""; public bool Wall, Glass, Stomp; }
 
     /// What blows, bullets and boots do to one body (the rules of zombie_show.gd): its wounds, and what was cut off. Made when it is first hurt.
     public sealed class Flesh

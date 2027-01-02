@@ -36,7 +36,7 @@ namespace Michigan.Tests
         {
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
-            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } if (kinds.Contains("moves")) { yield return Moves(world, player, cam); yield break; } if (kinds.Contains("guns")) { yield return Guns(world, player, cam); yield break; } if (kinds.Contains("fight")) { yield return Fight(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
+            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } if (kinds.Contains("moves")) { yield return Moves(world, player, cam); yield break; } if (kinds.Contains("behind")) { yield return Behind_(world, player, cam); yield break; } if (kinds.Contains("clothes")) { yield return Worn(world, player, cam); yield break; } if (kinds.Contains("hands")) { yield return Gestures_(world, player, cam); yield break; } if (kinds.Contains("guns")) { yield return Guns(world, player, cam); yield break; } if (kinds.Contains("fight")) { yield return Fight(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
             if (mode == "shelves") { yield return Shelves(kinds, world, player, cam); yield break; }
             var start = world.ToWorld(player.transform.position);
             foreach (string wish in kinds)
@@ -149,6 +149,44 @@ namespace Michigan.Tests
                 yield return null; yield return null; cam.targetTexture = large; cam.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null; cam.targetTexture = null; File.WriteAllBytes($"Logs/picture-moves-{++sheet:00}.png", full.EncodeToPNG()); Shoot(cam, $"{ZombieMoves.New[from].move} in front"); foreach (int id in ids) zombies.Bodies.Remove(id);
             }
             Save();
+        }
+
+        /// What the hands do at doors, windows, over food and so on, three moments of each: -Spots screens:hands
+        static IEnumerator Gestures_(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("hands"); var large = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var hands = Object.FindAnyObjectByType<Hands>(); Object.FindAnyObjectByType<Zombies>().Clear(); player.SetFlying(false); player.SetLook(0, -4); yield return new WaitForSeconds(1.5f); hands.Gun.PutAway(); hands.Take(null);
+            var all = HandMoves.All.ToList(); var sheet = new Texture2D(960 * 3, 540 * 5, TextureFormat.RGB24, false); int page = 0;
+            for (int k = 0; k < all.Count; k++)
+            {
+                var (seconds, _, _) = all[k].Value; Gestures.Make(all[k].Key, seconds); float t = 0; for (int q = 0; q < 3; q++) { float to = seconds * (q == 0 ? 0.35f : q == 1 ? 0.58f : 0.78f); while (t < to) { yield return null; t += Time.deltaTime; } cam.targetTexture = large; cam.Render(); RenderTexture.active = large; sheet.ReadPixels(new Rect(0, 0, 960, 540), q * 960, (4 - k % 5) * 540); RenderTexture.active = null; cam.targetTexture = null; }
+                Shoot(cam, all[k].Key); yield return new WaitForSeconds(seconds + 0.3f); if (k % 5 == 4 || k == all.Count - 1) File.WriteAllBytes($"Logs/picture-hands-{++page:00}.png", sheet.EncodeToPNG());
+            }
+            Save();
+        }
+
+        /// The player from behind: standing, walking, with everything in the hands, and a fight: -Spots screens:behind
+        static IEnumerator Behind_(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("behind"); var large = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var hands = Object.FindAnyObjectByType<Hands>(); var one = Object.FindAnyObjectByType<Survivor>(); var zombies = Object.FindAnyObjectByType<Zombies>(); zombies.Clear(); one.ComeAlive(); one.Unhurt = true; hands.Gun.Perfect = true; player.SetFlying(false); player.SetLook(0, -8); player.ThirdPerson = true; yield return new WaitForSeconds(1.5f); int count = 0; var full = new Texture2D(960, 540, TextureFormat.RGB24, false); var view = hands.Behind.Camera;
+            void Large(string says) { view.targetTexture = large; view.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 960, 540), 0, 0); RenderTexture.active = null; view.targetTexture = null; File.WriteAllBytes($"Logs/picture-behind-{++count:00}.png", full.EncodeToPNG()); Shoot(view, says); }
+            Large("standing"); player.AutoMove = new Vector2(0, 0.35f); yield return new WaitForSeconds(0.7f); Large("walking"); player.AutoMove = new Vector2(0, 1); yield return new WaitForSeconds(0.7f); Large("faster"); player.AutoSprint = true; yield return new WaitForSeconds(0.7f); Large("sprinting"); player.AutoSprint = false; player.AutoMove = new Vector2(1, 0); yield return new WaitForSeconds(0.6f); Large("sideways"); player.AutoMove = Vector2.zero; yield return new WaitForSeconds(0.5f);
+            foreach (string id in new[] { "fire_axe" }) { hands.Take(id); yield return new WaitForSeconds(0.8f); Large(id); hands.Swing("axe_swing"); yield return new WaitForSeconds(0.25f); Large("swings"); yield return new WaitForSeconds(0.15f); Large("lands"); yield return new WaitForSeconds(1.2f); }
+            hands.Take(null); yield return new WaitForSeconds(0.4f); hands.Push(); yield return new WaitForSeconds(0.18f); Large("shoves"); yield return new WaitForSeconds(1); Gestures.Make("do_push", 1); yield return new WaitForSeconds(0.4f); Large("pushes a door"); yield return new WaitForSeconds(1);
+            var crate = ((IEnumerable)GunsPage.Crate()["holds"]).Cast<Item>().ToList(); foreach (var it in crate) if (GunItems.IsGun(it.Id) || GunItems.IsAmmo(it.Id) || GunItems.IsMag(it.Id)) one.Searcher.Stash.Carry.List.Add(it); one.Searcher.Stash.Carry.Tell();
+            foreach (string id in new[] { "pistol", "m4a1", "rem_870" }) { hands.TakeGun(crate.First(i => i.Id == id)); yield return new WaitForSeconds(1); Large(id + " carried"); hands.AutoAim = true; yield return new WaitForSeconds(0.8f); Large(id + " aimed"); hands.AutoAim = false; if (!hands.Gun.Chamber) { hands.Gun.Reload(); yield return new WaitForSeconds(1.2f); } hands.Gun.Shoot(); Large(id + " fired"); yield return new WaitForSeconds(1); hands.Gun.Reload(); yield return new WaitForSeconds(0.8f); Large(id + " reloads"); yield return new WaitForSeconds(3); }
+            for (int k = 0; k < 5; k++) zombies.Stand(k % 3, player.transform.position + player.transform.forward * (3 + k) + player.transform.right * (k - 2), Mathf.PI - player.transform.eulerAngles.y * Mathf.Deg2Rad); yield return new WaitForSeconds(0.3f); Large("among zombies"); player.ThirdPerson = false; Save();
+        }
+
+        /// The page with the clothes, dirty, torn and mended ones, on it and on the arms: -Spots screens:clothes
+        static IEnumerator Worn(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("clothes"); var large = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var full = new Texture2D(1920, 1080, TextureFormat.RGB24, false); int count = 0; var one = Object.FindAnyObjectByType<Survivor>(); var hands = Object.FindAnyObjectByType<Hands>(); Object.FindAnyObjectByType<Zombies>().Clear(); one.ComeAlive(); one.Unhurt = true; player.SetFlying(false); player.SetLook(0, -4); yield return new WaitForSeconds(1.5f);
+            void Large(string says) { cam.targetTexture = large; cam.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null; cam.targetTexture = null; File.WriteAllBytes($"Logs/picture-clothes-{++count:00}.png", full.EncodeToPNG()); Shoot(cam, says); }
+            IEnumerator Frame(string says) { yield return new WaitForSeconds(0.4f); foreach (var c in Camera.allCameras) if (c.name == "Clothes camera") c.Render(); var s = one.Screen.GetComponent<Canvas>(); var mode = s.renderMode; s.renderMode = RenderMode.ScreenSpaceCamera; s.worldCamera = cam; s.planeDistance = 0.12f; cam.targetTexture = large; yield return null; Canvas.ForceUpdateCanvases(); yield return null; Canvas.ForceUpdateCanvases(); Large(says); cam.targetTexture = target; s.renderMode = mode; yield return null; }
+            var carry = one.Searcher.Stash.Carry; foreach (string id in new[] { "needle", "thread", "leather_strip", "denim_strip", "rag", "soap_bar", "water_gallon", "duct_tape" }) carry.List.Add(Items.Make(id)); carry.Tell(); one.Screen.Open(); one.Screen.Turn(3); var page = one.Screen.ClothesPage; page.Pick("top"); yield return Frame("clean");
+            string shirt = one.Wears["top"], pants = one.Wears["bottom"]; var care = one.Care; care.Of(shirt).Dirt = 0.7; care.Of(shirt).Blood = 0.6; care.Of(pants).Dirt = 0.9; care.Of(one.Wears["feet"]).Dirt = 1; foreach (string p in new[] { "chest", "chest", "chest", "upper_arm_l", "forearm_r", "belly" }) care.Hole(shirt, p); care.Hole(pants, "thigh_l"); care.Hole(pants, "thigh_l"); care.SewOn(pants, "thigh_r", "denim_strip", 5); care.SewOn(shirt, "upper_arm_r", "leather_strip", 5); care.SewOn(shirt, "forearm_l", "rag", 5); one.Health.Hurt("chest", 5, "cut", "a picture"); page.Paint(); yield return Frame("dirty, torn and mended");
+            page.Choose(); yield return Frame("looking after the shirt"); page.LookInto("chest"); yield return Frame("its chest"); one.Screen.Back(); one.Screen.Back(); one.Screen.Close(); yield return null; hands.Take("fire_axe"); yield return new WaitForSeconds(1.2f); Large("the arms, torn and dirty"); Gestures.Make("do_sew", 4); yield return new WaitForSeconds(1.2f); Large("sewing"); Gestures.Stop(); yield return new WaitForSeconds(0.5f);
+            one.Screen.Open(); one.Screen.Turn(3); for (int k = 0; k < 6; k++) { page.Surprise(); page.Pick("outer"); page.Turn(k * 0.7f); yield return Frame("a surprise"); } one.Screen.Close(); Save();
         }
 
         /// Guns in the hands, at the eye, fired, on their page and on the ground: -Spots screens:guns

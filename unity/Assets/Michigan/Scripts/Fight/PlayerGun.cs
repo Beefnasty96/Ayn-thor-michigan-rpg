@@ -31,6 +31,7 @@ namespace Michigan
         {
             of = s; player = s.Player; body = b; Bullets = bullets; dice = new Dice(s.Dice.Next()); AudioSource Voice() { var v = on.AddComponent<AudioSource>(); v.playOnAwake = false; v.spatialBlend = 0; return v; } voice = Voice(); click = Voice(); Bullets.Hit += Told;
         }
+        public Behind Behind; bool Third => player.ThirdPerson;
         public void Dispose() { Model?.Dispose(); Bullets.Hit -= Told; }
 
         Carry Carry => of.Searcher.Stash.Carry; Guns.Kind Kind => Guns.Of(Item); Item Mag => Guns.MagOf(Item); public int Rounds => Guns.Left(Mag); public bool Chamber => Guns.Chambered(Item); public int Loaded => Item == null ? 0 : Guns.Loaded(Item); bool Long => Guns.Long(Item);
@@ -134,7 +135,7 @@ namespace Michigan
             var load = Guns.Loads[what]; bool jams = !Perfect && dice.Float() < Guns.JamChance(Item); double scatters = Guns.Moa(Item, what); if (byHand || jams) { Item["chamber"] = ""; Item.Remove("cq"); } else Guns.Feed(Item); Stars.Use(Item); since = 0;
             var (from, _) = Muzzle(); var way = Barrel(from, what);
             // No two rounds or squeezes are the same. A match trigger moves the gun less.
-            double steady = of.Able.Shaking() * Guns.Factor(Item, "sway"); float loose = (float)(scatters * 0.0001454 + (1 - Aim) * (HasLaser ? 0.0035 : 0.007) * steady); var side = Vector3.Cross(way, Vector3.up).normalized; if (side == Vector3.zero) side = player.Eyes.right; var up = Vector3.Cross(side, way);
+            double steady = of.Able.Shaking() * Guns.Factor(Item, "sway"); float loose = (float)(scatters * 0.0001454 + (1 - Aim) * (HasLaser ? 0.0035 : 0.007) * steady + (Third ? 0.0025 * steady : 0)); var side = Vector3.Cross(way, Vector3.up).normalized; if (side == Vector3.zero) side = player.Eyes.right; var up = Vector3.Cross(side, way);
             Vector3 Off(Vector3 w, float by) => (w + side * dice.Normal(0, by) + up * dice.Normal(0, by)).normalized; way = Off(way, loose); double barrel = Guns.Inches(Item); float speed = (float)(dice.Normal(1, 0.012f) * Guns.Speed(what, barrel)), wide = load.Rays > 1 ? (float)(Spread * Guns.Factor(Item, "pattern")) : 0;
             var shots = new Vector3[load.Rays]; for (int k = 0; k < shots.Length; k++) shots[k] = (wide > 0 ? Off(way, wide) : way) * speed + player.Velocity; Bullets.Volley(from, shots, what, Guns.Loud(Item)); if (byHand) Item["spent"] = true; else Eject(); Report();
             // Newton seconds against the weight of the gun, held below the barrel: the muzzle climbs, then settles.
@@ -161,7 +162,7 @@ namespace Michigan
             var g = OnScreen(); string which = Item.Id == "pistol" ? "" : Guns.Calibres[Kind.Cal].Case; Bullets.Eject(There(math.transform(g, Model.Plan.Port)), Cam * (Quaternion)GunModels.Flip(g.rot), Way(math.rotate(g.rot, new float3(1, 0, 0))), Way(math.rotate(g.rot, new float3(0, 1, 0))), Way(math.rotate(g.rot, new float3(0, 0, 1))), player.Velocity, which);
         }
         /// The end of the barrel in the scene, and which way it points.
-        public (Vector3 at, Vector3 way) Muzzle() { var g = OnScreen(); return (There(math.transform(g, Model.Plan.Muzzle)), Way(math.rotate(g.rot, new float3(0, 0, -1)))); }
+        public (Vector3 at, Vector3 way) Muzzle() { if (Third) return (player.Eyes.position + player.Eyes.rotation * new Vector3(0.05f, -0.12f, 0.7f), player.Eyes.forward); var g = OnScreen(); return (There(math.transform(g, Model.Plan.Muzzle)), Way(math.rotate(g.rot, new float3(0, 0, -1)))); }
 
         /// How far up the barrel points for this load: with the sights, and from the hip.
         (double sights, double hips) Zeros(string load)
@@ -171,11 +172,11 @@ namespace Michigan
         /// Which way a bullet leaves: along the sights when aiming with them, or else toward the crosshair.
         Vector3 Barrel(Vector3 from, string load)
         {
-            if (Aim > 0.95f) { double a = Zeros(load).sights; return Way(math.rotate(OnScreen().rot, new float3(0, (float)Math.Sin(a), -(float)Math.Cos(a)))).normalized; } var way = (AimPoint() - from).normalized; var side = Vector3.Cross(way, Vector3.up).normalized; double up = Zeros(load).hips; return (way * (float)Math.Cos(up) + Vector3.Cross(side, way) * (float)Math.Sin(up)).normalized;
+            if (Aim > 0.95f && !Third) { double a = Zeros(load).sights; return Way(math.rotate(OnScreen().rot, new float3(0, (float)Math.Sin(a), -(float)Math.Cos(a)))).normalized; } var way = (AimPoint() - from).normalized; var side = Vector3.Cross(way, Vector3.up).normalized; double up = Zeros(load).hips; return (way * (float)Math.Cos(up) + Vector3.Cross(side, way) * (float)Math.Sin(up)).normalized;
         }
 
         /// What is under the crosshair.
-        public Vector3 AimPoint() { var eye = player.Eyes; Vector3 a = eye.position, b = First(a, a + eye.forward * 150); return Vector3.Distance(a, b) > 1.5f ? b : a + eye.forward * 1.5f; }
+        public Vector3 AimPoint() { var eye = player.Eyes; Vector3 a = eye.position; if (Third && Behind && Behind.On) { var c = Behind.Camera.transform; a = c.position + c.forward * Vector3.Distance(c.position, a); } var b = First(a, a + eye.forward * 150); return Vector3.Distance(a, b) > 1.5f ? b : a + eye.forward * 1.5f; }
         Vector3 First(Vector3 a, Vector3 b)
         {
             bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true; if (Bullets.Ray(a, b, out var hit)) b = hit.point; Physics.queriesHitBackfaces = back; foreach (var m in of.Zombies.Mob.Minds) if (m.Body >= 0 && !m.Gone) foreach (var p in of.Zombies.Passes(m, a, b)) if (Vector3.Distance(a, p.In) < Vector3.Distance(a, b)) b = p.In; return b;
@@ -280,11 +281,11 @@ namespace Michigan
         }
 
         /// Is the eye behind a scope that magnifies? Then GunHud draws what it sees.
-        public bool Scoped => Zoom > 1 && Aim > 0.93f && Out && can && Item != null && !Reloading;
+        public bool Scoped => !Third && Zoom > 1 && Aim > 0.93f && Out && can && Item != null && !Reloading;
         /// Where the reticle stands from the middle of the picture, in radians: the hands are never quite still.
         public Vector2 Wander => new Vector2(sway.x, sway.y + kick.x);
         public void ChangeZoom(int by) { if (Model?.Plan.Optic is not { Varies: true } o) return; Zoom = Mathf.Clamp(Zoom * (by > 0 ? 1.35f : 1 / 1.35f), (float)o.OpticFrom, (float)o.OpticTo); zero.Clear(); }
-        float AimFov => Zoom <= 1 ? FovAim : Mathf.Rad2Deg * 2 * Mathf.Atan(Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad) / Zoom);
+        float AimFov => Zoom <= 1 || Third ? FovAim : Mathf.Rad2Deg * 2 * Mathf.Atan(Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad) / Zoom);
         float baseFov; Camera lens;
         /// The camera sees a smaller angle while aiming, and turns more slowly.
         void Lens()
@@ -333,7 +334,7 @@ namespace Michigan
         /// The laser's dot on whatever the barrel points at.
         void Point()
         {
-            laser = null; if (!can || !HasLaser || Reloading || raise <= 0.9f || Scoped) return; var g = OnScreen(); var from = There(math.transform(g, Model.Plan.LampAt)); var to = Aim < 0.95f ? AimPoint() : from + Way(math.rotate(g.rot, new float3(0, 0, -1))) * 100; laser = (from, First(from, from + (to - from).normalized * 120));
+            laser = null; if (!can || !HasLaser || Reloading || raise <= 0.9f || Scoped) return; var g = OnScreen(); var from = Third ? Muzzle().at : There(math.transform(g, Model.Plan.LampAt)); var to = Aim < 0.95f || Third ? AimPoint() : from + Way(math.rotate(g.rot, new float3(0, 0, -1))) * 100; laser = (from, First(from, from + (to - from).normalized * 120));
         }
 
         // ------------------------------------------------------------ drawing
@@ -342,15 +343,21 @@ namespace Michigan
         {
             if (!Out || Item == null || raise <= 0.02f || Scoped || player.Climbing) return; var g = OnScreen(); var root = math.mul(g, math.inverse(inHand)); var at_ = There(root.pos); var turn = Cam * (Quaternion)GunModels.Flip(root.rot); body.Pose(); RigidTransform gun;
             if (Long) { Grip.Raised = 1; Grip.Lay(body.Arms); gun = GunModels.Flip(Grip.Now); } else { int b = body.Model.Bone("weapon_r"); gun = new RigidTransform(body.Arms.Around(b), body.Arms.At(b)); }
-            body.DrawArms(at_, turn); var there = new RigidTransform(math.mul((quaternion)turn, gun.rot), (float3)at_ + math.rotate(turn, gun.pos)); bool gone = Mag == null;
-            var s = new GunModel.State { Slide = now.Slide, Bolt = now.Bolt, Lift = now.Lift, Pump = now.Pump, Charge = now.Charge, Hammer = 1 - Mathf.Clamp01((float)since / 0.012f), Trigger = since < 0.06 || holdFire && can ? 1 : 0, Mag = Filling ? null : !Long ? gone ? null : GunModels.Flip(body.Hold.MagazineOut) : now.HasMag ? now.Mag : gone ? null : (float3?)default(float3) };
-            if (now.Hand is { } h) s.Hand = Model.Plan.LoadAt + h; Model.Draw(cam, there, s); if (since < 0.035) Burn(cam, there); if (laser is { } l) Ray(cam, l.from, l.to);
+            body.DrawArms(at_, turn); var there = new RigidTransform(math.mul((quaternion)turn, gun.rot), (float3)at_ + math.rotate(turn, gun.pos)); Model.Draw(cam, there, Parts()); if (since < 0.035) Burn(cam, there); if (laser is { } l) Ray(cam, l.from, l.to);
+        }
+        /// The same gun in the hands of the body that one sees from behind.
+        public void DrawOutside(Camera cam, RigidTransform gun) { if (Model == null) return; Model.Draw(cam, gun, Parts(), true); if (since < 0.035) Burn(cam, gun, true); if (laser is { } l) Ray(cam, l.from, l.to); }
+
+        GunModel.State Parts()
+        {
+            bool gone = Mag == null; var s = new GunModel.State { Slide = now.Slide, Bolt = now.Bolt, Lift = now.Lift, Pump = now.Pump, Charge = now.Charge, Hammer = 1 - Mathf.Clamp01((float)since / 0.012f), Trigger = since < 0.06 || holdFire && can ? 1 : 0, Mag = Filling ? null : !Long ? gone ? null : GunModels.Flip(body.Hold.MagazineOut) : now.HasMag ? now.Mag : gone ? null : (float3?)default(float3) };
+            if (now.Hand is { } h) s.Hand = Model.Plan.LoadAt + h; return s;
         }
 
-        void Burn(Camera cam, RigidTransform gun)
+        Material flashOut; void Burn(Camera cam, RigidTransform gun, bool outside = false)
         {
-            if (!flashLook) { var m = Resources.Load<Material>("Glow"); if (!m) return; flashLook = new Material(m); flashLook.EnableKeyword("_INHAND"); } flash = flash ? flash : Tongues(); float size = (Kind.Cal switch { "22" => 0.45f, "556" => 1.35f, "308" => 1.5f, "12" => 1.6f, _ => 1 }) * (Guns.Quiet(Item) ? 0.3f : 1);
-            var at_ = math.transform(gun, GunModels.Flip(Model.Plan.Muzzle)); Graphics.RenderMesh(new RenderParams(flashLook) { camera = cam, worldBounds = new Bounds(at_, Vector3.one * 2) }, flash, 0, Matrix4x4.TRS(at_, (Quaternion)gun.rot * Quaternion.Euler(0, 0, Random.value * 360), Vector3.one * size));
+            if (!flashLook) { var m = Resources.Load<Material>("Glow"); if (!m) return; flashLook = new Material(m); flashLook.EnableKeyword("_INHAND"); flashOut = new Material(m); flashOut.DisableKeyword("_INHAND"); } flash = flash ? flash : Tongues(); float size = (Kind.Cal switch { "22" => 0.45f, "556" => 1.35f, "308" => 1.5f, "12" => 1.6f, _ => 1 }) * (Guns.Quiet(Item) ? 0.3f : 1);
+            var at_ = math.transform(gun, GunModels.Flip(Model.Plan.Muzzle)); Graphics.RenderMesh(new RenderParams(outside ? flashOut : flashLook) { camera = cam, worldBounds = new Bounds(at_, Vector3.one * 2) }, flash, 0, Matrix4x4.TRS(at_, (Quaternion)gun.rot * Quaternion.Euler(0, 0, Random.value * 360), Vector3.one * size));
         }
         void Ray(Camera cam, Vector3 from, Vector3 to)
         {

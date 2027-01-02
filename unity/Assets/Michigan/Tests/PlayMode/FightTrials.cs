@@ -38,12 +38,17 @@ namespace Michigan.Tests
         }
 
         [UnityTest, Timeout(1800000)]
-        public IEnumerator AnAxeAgainstOneThreeAndSix()
+        public IEnumerator AnAxeAgainstOneThreeAndSix() => Trials(true);
+        /// The same without the knock back, as in the Godot game: only to compare, when asked for by name.
+        [UnityTest, Explicit, Timeout(1800000)]
+        public IEnumerator TheSameWithoutKnockBack() => Trials(false);
+
+        IEnumerator Trials(bool rocks)
         {
             var said = new List<string>(); var home = player.transform.position; const int Times = 8; double won1 = 0;
-            foreach (bool rocks in new[] { true, false }) foreach (int many in new[] { 1, 3, 6 }) foreach (string how in new[] { "stands", "gives way", "shoves" })
+            foreach (int many in new[] { 1, 3, 6 }) foreach (string how in new[] { "stands", "gives way", "shoves" })
             {
-                ZombieMind.BlowsRock = rocks; var r = new List<(bool won, float time, int kills, double health, int held)>(); for (int k = 0; k < Times; k++) yield return Fight(many, how, r, home); if (rocks && many == 1) won1 += r.Count(x => x.won);
+                ZombieMind.BlowsRock = rocks; var r = new List<(bool won, float time, int kills, double health, int held)>(); for (int k = 0; k < Times; k++) yield return Fight(many, how, r, home); if (many == 1) won1 += r.Count(x => x.won);
                 said.Add($"{(rocks ? "with" : "without")} knock back, {many}, {how}: won {r.Count(x => x.won)} of {Times}, {r.Average(x => x.time):0} s, killed {r.Average(x => x.kills):0.0}, hurt {r.Average(x => x.held):0.0} times, health {r.Average(x => x.health):0}"); Debug.Log("AUTOTEST trials: " + said[said.Count - 1]);
             }
             Assert.Greater(won1, 12, string.Join("\n", said));

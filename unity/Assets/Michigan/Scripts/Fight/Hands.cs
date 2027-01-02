@@ -35,7 +35,9 @@ namespace Michigan
 
         /// What the last blow or boot did; the hands arrived: how many they pushed, and how many of those fell.
         public event Action<HitReport> Landed; public event Action<int, int> Shoved;
-        public Tool Held { get; private set; } public OwnBody Body { get; private set; } public PlayerGun Gun { get; private set; } public Bullets Bullets { get; private set; } public GunHud Screen { get; private set; }
+        /// What the hands show just now besides fighting ("do_push"), or "".
+        public string Gesture { get; private set; } = ""; float gestureLeft, gestureRaise; HoldLayer shows; PersonModel showsOn;
+        public Tool Held { get; private set; } public OwnBody Body { get; private set; } public PlayerGun Gun { get; private set; } public Bullets Bullets { get; private set; } public GunHud Screen { get; private set; } public Behind Behind { get; private set; }
         /// "shove", "stomp" or "struck" while it goes on.
         public string Act { get; private set; } = "";
         public bool Swinging => Held != null && Body.Hold.Move != Held.Ready && !pushing;
@@ -49,16 +51,28 @@ namespace Michigan
         public static Hands Add(Survivor s)
         {
             var o = new GameObject("Hands").AddComponent<Hands>(); o.of = s; o.player = s.Player; o.zombies = s.Zombies; o.dice = s.Dice; o.Body = new OwnBody(Resources.Load<Material>("OwnBody"));
-            o.voice = o.gameObject.AddComponent<AudioSource>(); o.voice.playOnAwake = false; o.voice.spatialBlend = 0; o.Bullets = Bullets.Add(s.World, s.Zombies); o.Gun = new PlayerGun(s, o.Body, o.gameObject, o.Bullets); o.Screen = GunHud.Add(s, o); s.Lamps.OnGun = o.Gun.Light; s.Screen.GunPage.Hands = o; s.Grabs.Tried += (z, part, kind) => o.Struck(); s.Searcher.More = o.Prompt; return o;
+            o.voice = o.gameObject.AddComponent<AudioSource>(); o.voice.playOnAwake = false; o.voice.spatialBlend = 0; o.Bullets = Bullets.Add(s.World, s.Zombies); o.Gun = new PlayerGun(s, o.Body, o.gameObject, o.Bullets); o.Screen = GunHud.Add(s, o); o.Behind = o.Gun.Behind = Behind.Add(o, s); s.Lamps.OnGun = o.Gun.Light; s.Screen.GunPage.Hands = o; s.Body = o.Body; o.Landed += s.Blown; o.Bullets.Hit += s.ShotOne; s.Grabs.Tried += (z, part, kind) => o.Struck(); s.Searcher.More = o.Prompt; return o;
         }
+        void OnEnable() { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Draw; Gestures.Made += Make; }
+
+        /// The hands do this for a while (Gestures). Seconds 0: once through. Nothing waits for it.
+        void Make(string move, float seconds)
+        {
+            if (move == "") { gestureLeft = Mathf.Min(gestureLeft, 0.01f); return; } if (Busy || Swinging || of.Health.Dead) return; Ready(); var c = Body.Model.Moves[move]; if (shows == null || showsOn != Body.Model) { shows = new HoldLayer(Body.Model) { Weight = 1 }; showsOn = Body.Model; }
+            shows.Hold(move, Gesture == "" ? 0.01f : 0.15f, !c.Loops || move != Gesture); shows.Rate = c.Loops || seconds <= 0 ? 1 : c.Long / seconds; gestureLeft = seconds > 0 ? seconds : c.Long; Gesture = move;
+        }
+        void Gesturing(float dt, bool fights)
+        {
+            if (Gesture == "") return; gestureLeft -= dt; if (fights || Act != "" || of.Health.Dead) { Gesture = ""; gestureRaise = 0; return; } shows.Tick(dt); gestureRaise = Mathf.MoveTowards(gestureRaise, gestureLeft > 0.12f ? 1 : 0, dt * 8); if (gestureLeft <= 0 && gestureRaise <= 0) Gesture = "";
+        }
+
         void Awake()
         {
             map = new InputActionMap("Hands"); InputAction B(string name, params string[] on) { var a = map.AddAction(name, InputActionType.Button); foreach (string b in on) a.AddBinding(b); return a; }
             shove = B("Shove", "<Gamepad>/leftShoulder", "<Keyboard>/q"); fire = B("Fire", "<Gamepad>/rightTrigger", "<Mouse>/leftButton"); aim = B("Aim", "<Gamepad>/leftTrigger", "<Mouse>/rightButton"); next = B("Next", "<Gamepad>/dpad/right", "<Keyboard>/1"); reload = B("Reload", "<Gamepad>/buttonEast", "<Keyboard>/r"); mode = B("Mode", "<Keyboard>/2");
             closer = B("Closer", "<Gamepad>/dpad/up"); farther = B("Farther", "<Gamepad>/dpad/down"); wheel = map.AddAction("Wheel", InputActionType.PassThrough, "<Mouse>/scroll/y"); map.Enable();
         }
-        void OnEnable() => UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Draw;
-        void OnDisable() => UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Draw;
+        void OnDisable() { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Draw; Gestures.Made -= Make; }
         void OnDestroy() { map.Dispose(); Gun?.Dispose(); Body?.Dispose(); player.LookRate = player.MouseRate = 1; player.Slow = 1; player.Kick = 0; }
 
         // ------------------------------------------------------------ what is in them
@@ -100,6 +114,10 @@ namespace Michigan
         /// The arms are made when they are first needed, and again when the player wears something else.
         void Ready() { if (Body.Dress(of.Woman, of.Wears)) { eyes = EyesIn(Held != null ? Held.Ready : "idle"); if (Body.Hold.Move == "") Body.Hold.Hold(Gun.Out ? "pistol_aim" : Held != null ? Held.Ready : "shove"); } }
         Vector3 EyesIn(string move) => (Vector3)(Body.Hold.PlaceIn(move, "upperarm_l") + Body.Hold.PlaceIn(move, "upperarm_r")) * 0.5f + eyesAt * Body.Model.Tall;
+
+        // For Behind, which shows the same from outside.
+        internal void Dressed() => Ready(); internal float Through => (float)through; internal bool Full => Held != null || Gun.Out;
+        internal void LayGesture(Figure f) { if (Gesture == "" || shows == null) return; shows.Weight = Mathf.SmoothStep(0, 1, gestureRaise); shows.Lay(f); shows.Weight = 1; }
 
         bool Free => !player.Flying && !player.Climbing && !player.Frozen && !of.Health.Dead && !of.Sleeper.On && !of.Searcher.Screen.IsOpen && !of.Searcher.Placer.IsOpen && !of.Searcher.Entry.IsOpen && !of.Searcher.Entry.IsBusy;
         public bool Busy => Act is "shove" or "stomp";
@@ -179,7 +197,7 @@ namespace Michigan
         {
             kick = -0.05f; Say("stomp"); zombies.Mob.Hear(player.transform.position, 0.08); if (target == null || target.Dead || target.Gone || SpotOn(target) is not { } spot) return;      // it got away
             double boots = Boots(); var r = zombies.Stomped(target, spot, Kick_ * of.Able.Push() * (0.75 + 0.05 * of.Skills.Level("strength")) * boots * dice.Range(0.9f, 1.1f) * (dice.Float() < 0.12 ? 2 : 1)); if (r == null) return;
-            Puffs.Puff(r.At, Vector3.up, Puffs.Blood, r.Bone == "head" ? 16 : 6, 1.6f); Sounds.Play("flesh", r.At, 1); if (boots < 0.7 && dice.Float() < HurtsFoot) of.Health.Hurt("foot_r", 0, dice.Float() < 0.6 ? "scratch" : "bruise", "stomping without shoes"); Tell(r, "");
+            Puffs.Puff(r.At, Vector3.up, Puffs.Blood, r.Bone == "head" ? 16 : 6, 1.6f); Sounds.Play("flesh", r.At, 1); if (boots < 0.7 && dice.Float() < HurtsFoot) of.Health.Hurt("foot_r", 0, dice.Float() < 0.6 ? "scratch" : "bruise", "stomping without shoes"); r.Stomp = true; Tell(r, "");
         }
 
         // ------------------------------------------------------------ swinging
@@ -216,7 +234,7 @@ namespace Michigan
         /// The edge arrives. It goes where the player looks, or to whatever is nearest to that in the way of the swing.
         void Land(string move, Strike s)
         {
-            var cam = player.Eyes; Vector3 eye = cam.position, look = cam.forward, right = cam.right, up = cam.up; var side = (move == "axe_chop" ? -up : move == "axe_back" ? right - up * 0.2f : move == "shovel_hit" ? -right - up * 0.2f : -right - up * 0.25f).normalized;
+            var cam = player.Eyes; Vector3 eye = cam.position, look = player.ThirdPerson ? (Gun.AimPoint() - eye).normalized : cam.forward, right = cam.right, up = cam.up; var side = (move == "axe_chop" ? -up : move == "axe_back" ? right - up * 0.2f : move == "shovel_hit" ? -right - up * 0.2f : -right - up * 0.25f).normalized;
             float reach = Held.Reach + Held.Stoop * Mathf.Clamp01(-look.y * 1.4f); var across = Vector3.Cross(look, side).normalized; double joules = s.Joules * of.Able.Blow(Held.Skill); bool back = Physics.queriesHitBackfaces; Physics.queriesHitBackfaces = true;
             try
             {
@@ -266,8 +284,8 @@ namespace Michigan
         {
             float dt = Time.deltaTime; bool free = Free, first = fire.IsPressed() || AutoFire, second = aim.IsPressed() || AutoAim; if (!free) pressed = true;       // (a trigger pulled in a menu doesn't count)
             if (Held != null && ItemOf(Held) == null) Take(null); Keep();
-            Buttons(free, dt); if (free) { if (shove.WasPressedThisFrame()) Push(); if (Held == null && !Gun.Out && first && !pressed) Push(); pressed = first && (pressed || Held == null && !Gun.Out); }
-            raise = Mathf.MoveTowards(raise, Held != null && free ? 1 : 0, dt * 4.5f); if (Body.Hold != null) Body.Hold.Tick(dt); if (Gun.Out) Ready(); Gun.Tick(dt, free && Act != "stomp", first && !pressed, second && free);
+            Gesturing(dt, free && (first || second || shove.WasPressedThisFrame())); Buttons(free, dt); if (free) { if (shove.WasPressedThisFrame()) Push(); if (Held == null && !Gun.Out && first && !pressed) Push(); pressed = first && (pressed || Held == null && !Gun.Out); }
+            raise = Mathf.MoveTowards(raise, Held != null && free && Gesture == "" ? 1 : 0, dt * (Gesture != "" ? 9 : 4.5f)); if (Body.Hold != null) Body.Hold.Tick(dt); if (Gun.Out) Ready(); Gun.Tick(dt, free && Act != "stomp" && Gesture == "", first && !pressed, second && free);
             if (Act != "")
             {
                 through += dt * rate / (Act == "stomp" ? StompLong : Act == "shove" ? ShoveLong : StruckLong); if (Act == "shove" && !struck && through >= Lands - 0.12 && !voice.isPlaying) Say("swish", 0.8f);
@@ -299,7 +317,7 @@ namespace Michigan
         public bool Hidden;
         void Draw(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
         {
-            if (Hidden || Body?.Hold == null || camera.transform != player.Eyes) return; Body.Camera = camera; var cam = player.Eyes; if (Gun.Out) { Gun.Draw(camera); return; }
+            if (Behind && Behind.On && camera == Behind.Camera && Body?.Hold != null) { Behind.Draw(camera); return; } if (Hidden || Body?.Hold == null || camera.transform != player.Eyes) return; Body.Camera = camera; var cam = player.Eyes; if (Gesture != "") { float g = Mathf.SmoothStep(0, 1, gestureRaise); eyes = EyesIn("idle"); var at = cam.position + cam.rotation * new Vector3(0, -0.40f * (1 - g) - 0.02f, -0.08f); Body.DrawArms(Body.PoseAs(shows), at, cam.rotation, eyes); return; } if (Gun.Out) { Gun.Draw(camera); return; }
             if (Act == "stomp") { var q = player.transform; Body.DrawLeg(q.position + q.up * player.Lift + q.forward * 0.10f, q.rotation, (float)through * Body.Model.Moves["stomp"].Long); }
             if (Held != null && raise > 0.02f && !player.Climbing)
             {

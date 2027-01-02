@@ -23,7 +23,7 @@ namespace Michigan
 
         void LateUpdate()
         {
-            var g = hands.Gun; bool busy = of.Health.Dead || of.Player.Frozen || of.Player.Flying || of.Player.Climbing, gun = g.Out && !busy, tool = hands.Held != null && !busy, looks = gun && g.Scoped; ammo.gameObject.SetActive(gun || tool); cross.SetActive(tool || gun && !g.Reloading && !g.Filling && g.Aim < 0.5f);
+            var g = hands.Gun; bool busy = of.Health.Dead || of.Player.Frozen || of.Player.Flying || of.Player.Climbing, gun = g.Out && !busy, tool = hands.Held != null && !busy, looks = gun && g.Scoped; ammo.gameObject.SetActive(gun || tool); cross.SetActive(tool || gun && !g.Reloading && !g.Filling && (g.Aim < 0.5f || of.Player.ThirdPerson));
             if ((timer -= Time.deltaTime) <= 0) { timer = 0.1f; if (gun) ammo.text = g.Says(Gamepad.current != null); else if (tool) ammo.text = Items.Title(Items.Make(hands.Held.Id)); }
             if (scope.gameObject.activeSelf != looks) scope.gameObject.SetActive(looks); if (!looks || !glass) return; if (!eye) eye = of.Player.Eyes.GetComponent<Camera>();
             float high = Screen.height, per = high * 0.5f / Mathf.Tan(eye.fieldOfView * 0.5f * Mathf.Deg2Rad), far = high * 0.46f; string mark = g.Model.Plan.Optic.Mark; var w = g.Wander; var at = Vector2.ClampMagnitude(new Vector2(-Mathf.Tan(w.x), -Mathf.Tan(w.y)) * per, far * 0.8f);

@@ -69,7 +69,7 @@ namespace Michigan
         /// It has the player by that part of the body.
         public void Strike(ZombieMind z, string part)
         {
-            Many++; string kind = dice.Float() < Bites(z) ? "bite" : dice.Float() < Tears ? "cut" : "scratch"; double out_ = 1 - (1 - Clothes.Stops(of.Wears, part, kind == "bite")) * (1 - of.Armor(part)); of.Struck(part);
+            Many++; string kind = dice.Float() < Bites(z) ? "bite" : dice.Float() < Tears ? "cut" : "scratch"; double out_ = 1 - (1 - Clothes.Stops(of.Wears, part, kind == "bite", of.Care)) * (1 - of.Armor(part)); of.Struck(part);
             if (dice.Float() < out_) { Tried?.Invoke(z, part, ""); return; }
             double much = BodyHealth.Kinds[kind].Harm * dice.Range(0.8f, 1.25f) * (z.Kind == ZombieModels.Big ? Strong : 1); of.Health.Hurt(part, much, kind, "a zombie"); of.Stamina.Spend(Breath);
             if (!z.Low && dice.Float() < Drags * (1.5 - 0.1 * of.Skills.Level("strength")) && Around() >= Drag) of.Health.DragDown();

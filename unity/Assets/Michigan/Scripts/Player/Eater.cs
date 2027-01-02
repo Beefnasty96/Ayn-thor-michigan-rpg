@@ -17,7 +17,7 @@ namespace Michigan
             var o = new GameObject("Eater").AddComponent<Eater>(); o.of = s; Ui.Canvas(o.gameObject, 520); var b = Ui.Box(o.transform, "Box", 0, 0, 700, 104, new Color(0.07f, 0.075f, 0.08f, 0.97f)); Ui.Pin(b.rectTransform, 0.5f, 0, 0, 40);
             o.says = Ui.Write(b.transform, 20, 12, 660, 40, 28, Ui.Plain, TextAnchor.MiddleCenter); o.bar = Ui.Bar(b.transform, 40, 66, 620, 18, Ui.Gold); o.box = b.gameObject; o.box.SetActive(false); s.Health.HurtNow += (_, _, _) => o.Stop(); return o;
         }
-        public void Stop() { it = null; box.SetActive(false); }
+        public void Stop() { if (it != null) Gestures.Stop(); it = null; box.SetActive(false); }
 
         static bool Water(Item i) => Items.Liquid(i) is var l && l.kind == "water" && l.oz > 0.05;
         /// What the button does with it, or "".
@@ -48,7 +48,7 @@ namespace Michigan
         }
         static readonly Item wild = new Item("water"); WaterSource source; bool at;
         bool Warned(Item i) { if (ReferenceEquals(dared, i) && dares > 0) return false; dared = i; dares = Dares; return true; }
-        void Begin(Item i, ItemPlace from, string w, double secs, string text) { bites = 0.3f; it = i; place = from; what = w; tool = null; left = whole = secs; says.text = text; Ui.Show(bar, 0); box.SetActive(true); }
+        void Begin(Item i, ItemPlace from, string w, double secs, string text) { bites = 0.3f; it = i; place = from; what = w; tool = null; left = whole = secs; says.text = text; Ui.Show(bar, 0); box.SetActive(true); Gestures.Make(w is "unpack" or "open" ? "do_tear" : w is "water" or "source" || w == "eat" && Food.Drink(i) ? "do_drink" : "do_eat", (float)secs); }
 
         float bites;
         void Update()
@@ -80,7 +80,7 @@ namespace Michigan
         /// The knife slips off the lid.
         void Slip(Item t)
         {
-            if (of.Dice.Float() < Clothes.Stops(of.Wears, "hand_l", false)) { of.Hud.Toast("The knife slipped, but your glove stopped it", Ui.Plain); return; }
+            if (of.Dice.Float() < Clothes.Stops(of.Wears, "hand_l", false, of.Care)) { of.Hud.Toast("The knife slipped, but your glove stopped it", Ui.Plain); return; }
             of.Hud.Toast("The knife slipped", SurvivorHud.Bad); of.Health.Hurt("hand_l", 0, "cut", "a slip with the " + Items.Title(t).ToLowerInvariant());
         }
     }

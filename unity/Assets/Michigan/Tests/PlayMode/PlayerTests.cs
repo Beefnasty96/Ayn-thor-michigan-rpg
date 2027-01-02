@@ -122,8 +122,12 @@ namespace Michigan.Tests
             yield return Speed(x => v = x);
             Assert.AreEqual(2.25f, v, 0.1f, "half the speed halfway from the dead zone to the rim");
 
-            Hold(Vector2.zero, default, GamepadButton.RightStick); yield return new WaitForSeconds(0.4f);
-            Hold(Vector2.up);
+            Hold(Vector2.zero, default, GamepadButton.RightStick); yield return new WaitForSeconds(0.5f); Hold(Vector2.zero); yield return new WaitForSeconds(0.4f);
+            Assert.IsTrue(player.ThirdPerson, "holding R3 shows the player from behind"); Assert.AreEqual(1.65f + Lift, player.Eyes.localPosition.y, 0.02f, "and is no sneaking");
+            Hold(Vector2.zero, default, GamepadButton.RightStick); yield return new WaitForSeconds(0.5f); Hold(Vector2.zero); yield return new WaitForSeconds(0.4f); Assert.IsFalse(player.ThirdPerson, "and once more, through the eyes again");
+
+            Hold(Vector2.zero, default, GamepadButton.RightStick); yield return null; yield return null; Hold(Vector2.zero); yield return new WaitForSeconds(0.4f);
+            Assert.IsFalse(player.ThirdPerson, "a tap on R3 leaves the view"); Hold(Vector2.up);
             yield return Speed(x => v = x);
             Assert.AreEqual(1.7f, v, 0.05f, "sneaking speed after R3");
             Assert.AreEqual(1.10f + Lift, player.Eyes.localPosition.y, 0.02f, "the head is lower then");

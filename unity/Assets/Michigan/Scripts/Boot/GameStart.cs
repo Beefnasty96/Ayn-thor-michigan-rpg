@@ -183,7 +183,7 @@ namespace Michigan
         IEnumerator TestFight()
         {
             readout.Show(PerformanceReadout.Size.Full); int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 12; yield return new WaitForSecondsRealtime(3f);
-            var one = Survivor; var gun = Hands.Gun; var carry = Searcher.Stash.Carry; one.ComeAlive(); one.Unhurt = true; gun.Perfect = true; carry.Limit = () => 9999; string shot = Arguments.Get("-shot"); Item rifle = null; if (carry.List.Find(i => i.Id == "fire_axe") == null) carry.List.Add(Items.Make("fire_axe"));
+            var one = Survivor; var gun = Hands.Gun; var carry = Searcher.Stash.Carry; one.ComeAlive(); one.Unhurt = true; gun.Perfect = true; carry.Limit = () => 9999; player.ThirdPerson = Arguments.Has("-behind"); string shot = Arguments.Get("-shot"); Item rifle = null; if (carry.List.Find(i => i.Id == "fire_axe") == null) carry.List.Add(Items.Make("fire_axe"));
             foreach (Item it in (System.Collections.IEnumerable)GunsPage.Crate()["holds"]) { if (it.Id == "m4a1") rifle = it; if (it.Id == "m4a1" || it.Id == "pistol") { carry.List.Add(it); for (int k = 0; k < 24; k++) carry.List.Add(GunItems.FullMag(Guns.MagOf(it).Id, Guns.PlainLoad(Guns.Of(it).Cal))); } if (GunItems.IsAmmo(it.Id)) { it["rounds"] = 2000.0; carry.List.Add(it); } } carry.Tell(); var pistol = carry.List.Find(i => i.Id == "pistol");
             foreach (string s in (Arguments.Get("-zombies") ?? "200,400").Split(','))
             {

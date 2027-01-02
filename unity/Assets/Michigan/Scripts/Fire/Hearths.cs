@@ -136,6 +136,8 @@ namespace Michigan
         {
             var o = list.FindAll(g => g.Kind == "gen" && Flag(g.S, "run") && Vector3.Distance(Place(g), at) < Cooking.Reach); o.Sort((a, b) => Vector3.Distance(Place(a), at).CompareTo(Vector3.Distance(Place(b), at))); return o;
         }
+        /// Watts that a generator within reach still has to give, or -1 if none is running.
+        public double Spare(Vector3 at) { var list = All(); SharePower(list); double most = -1; foreach (var g in Running(list, at)) most = Math.Max(most, Watts(g) - g.S.Num("load")); return most; }
         public bool Powered(One h) => Running(All(), Place(h)).Count > 0;
         string NoPower(One h, double more)
         {

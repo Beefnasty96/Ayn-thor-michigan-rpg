@@ -24,7 +24,7 @@ namespace Michigan
 
         FirstPersonPlayer player; WorldStreamer world; EntryMenu entry; readonly InputActionMap map = new InputActionMap("Searcher"); InputAction use, bag, lie; float timer, held = -1;
         public Stash Stash { get; private set; } public Inventory Screen { get; private set; } public Placer Placer { get; private set; }
-        public Aim Target { get; private set; } public string Prompt { get; private set; } = ""; public FirstPersonPlayer Player => player; public EntryMenu Entry => entry; public Sleeper Sleeper; public Eater Eater; public BookReader Reader; public MapReader Maps; public Lamps Lamps; public Survivor Cook; public FurnitureWork.Bed Bed { get; private set; }
+        public Aim Target { get; private set; } public string Prompt { get; private set; } = ""; public FirstPersonPlayer Player => player; public EntryMenu Entry => entry; public Sleeper Sleeper; public Eater Eater; public BookReader Reader; public MapReader Maps; public Lamps Lamps; public Mender Mender; public Survivor Cook; public FurnitureWork.Bed Bed { get; private set; }
 
         public static Searcher Add(FirstPersonPlayer p, WorldStreamer w, EntryMenu e, Material look)
         {
@@ -49,7 +49,7 @@ namespace Michigan
             if (held >= 0) { held += Time.deltaTime; if (held > Tap) held = -1; else if (!bag.IsPressed()) { held = -1; Screen.Open(Target); return; } }       // (held it means flying)
             if (does != null && lie.WasPressedThisFrame()) { var go = does; does = null; timer = 0; go(); return; }
             if (Target == null || Prompt == "" || !use.WasPressedThisFrame()) return;
-            if (Target.Found != null) PickUp(); else Screen.Open(Target);
+            if (Target.Found != null) PickUp(); else { Gestures.Make("do_search", 1.1f); Screen.Open(Target); }
         }
 
         public void Look() { See(); if (Prompt == "" && More != null) Prompt = More(); }
@@ -97,7 +97,7 @@ namespace Michigan
         (Insides.Home, FurnitureWork.Bed) FindBed(Vector3 eye, Vector3 dir)
         {
             FurnitureWork.Bed best = null; Insides.Home where = null; float bestAt = Far; beds.Clear(); Stash.Furnishings.Near(eye, Far, beds);
-            foreach (var (h, b) in beds) { V3 from = In(h, eye), to = In(h, eye + dir * Far); if (Met(U(b.At.Back(from)), U(b.At.Back(to)), Vector3.zero, U(b.Size), Pad, Smallest, out float at, out var hit, out _) && at < bestAt && Clear(eye, Out(h, b.At * new V3(hit.x, hit.y, hit.z)))) { bestAt = at; best = b; where = h; b.Stars = Stars.At(Stash.NameOf(h) + "/" + b.Key); } }
+            foreach (var (h, b) in beds) { if (b.What is "washer" or "dryer") continue; V3 from = In(h, eye), to = In(h, eye + dir * Far); if (Met(U(b.At.Back(from)), U(b.At.Back(to)), Vector3.zero, U(b.Size), Pad, Smallest, out float at, out var hit, out _) && at < bestAt && Clear(eye, Out(h, b.At * new V3(hit.x, hit.y, hit.z)))) { bestAt = at; best = b; where = h; b.Stars = Stars.At(Stash.NameOf(h) + "/" + b.Key); } }
             return (where, best);
         }
         readonly List<(Insides.Home home, FurnitureWork.Bed bed)> beds = new List<(Insides.Home, FurnitureWork.Bed)>();
@@ -120,7 +120,7 @@ namespace Michigan
         {
             var f = Target.Found; if (f.Laid != null && Gear.IsUp(f.It)) { PackUp(f.Laid); return; } if (f.It.Id == "campfire") { Say("Nobody carries a campfire about."); return; } if (!Stash.Carry.RoomFor(f.It)) { Say($"The {Items.Low(Items.Title(f.It))} is too heavy to carry with all the rest."); return; }
             var it = f.Laid != null ? Stash.Laid.Take(f.Laid) : Stash.Take(f.Home, f.Group, f.Thing); Target = null; timer = 0; if (it == null) return;
-            Stash.Carry.Take(it); Say($"You have the {Items.Low(Items.Title(it))}.");
+            Gestures.Make("do_take"); Stash.Carry.Take(it); Say($"You have the {Items.Low(Items.Title(it))}.");
         }
 
         public static string PlaceName(Searchable c) { string r = c.Room ?? ""; if (rooms.TryGetValue(r, out var n)) return n; int cut = r.IndexOf('_'); if (cut is > 0 and < 3) r = r.Substring(cut + 1); r = r.Replace('_', ' '); return r == "" ? "" : char.ToUpperInvariant(r[0]) + r.Substring(1); }

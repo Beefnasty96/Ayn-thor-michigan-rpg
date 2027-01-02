@@ -187,21 +187,21 @@ namespace Michigan
         }
 
         /// gun: from its space to the scene, with its x turned around already.
-        public void Draw(Camera cam, RigidTransform gun, in State s)
+        public void Draw(Camera cam, RigidTransform gun, in State s, bool outside = false)
         {
-            if (!look) return; var box = new Bounds(gun.pos, Vector3.one * 6); void One(Mesh m, Material with, Matrix4x4 at) => Graphics.RenderMesh(new RenderParams(with) { camera = cam, worldBounds = box, receiveShadows = true, shadowCastingMode = ShadowCastingMode.Off }, m, 0, at); static Matrix4x4 M(RigidTransform t) => Matrix4x4.TRS(t.pos, t.rot, Vector3.one);
+            if (!look) return; var look_ = outside ? GunModels.Paint(false, pistol ? -1 : Item.Int("paint")) : look; var shadow = outside ? ShadowCastingMode.On : ShadowCastingMode.Off; var box = new Bounds(gun.pos, Vector3.one * 6); void One(Mesh m, Material with, Matrix4x4 at) => Graphics.RenderMesh(new RenderParams(with) { camera = cam, worldBounds = box, receiveShadows = true, shadowCastingMode = shadow }, m, 0, at); static Matrix4x4 M(RigidTransform t) => Matrix4x4.TRS(t.pos, t.rot, Vector3.one);
             if (pistol)
             {
                 foreach (var p in GunModels.Pistol)
                 {
                     if (p.Name == "casing" || p.Name == "magazine" && (s.Mag == null || math.length(s.Mag.Value) > 1.2f)) continue; var at = p.Stands;
-                    if (p.Name == "slide") at.pos.z += s.Slide * 0.048f; else if (p.Name == "hammer") at.rot = math.mul(at.rot, quaternion.RotateX(-s.Hammer * 0.75f)); else if (p.Name == "trigger") at.pos.z += s.Trigger * 0.004f; else if (p.Name == "magazine") at.pos = s.Mag.Value; One(p.Mesh, look, M(math.mul(gun, GunModels.Flip(at))));
+                    if (p.Name == "slide") at.pos.z += s.Slide * 0.048f; else if (p.Name == "hammer") at.rot = math.mul(at.rot, quaternion.RotateX(-s.Hammer * 0.75f)); else if (p.Name == "trigger") at.pos.z += s.Trigger * 0.004f; else if (p.Name == "magazine") at.pos = s.Mag.Value; One(p.Mesh, look_, M(math.mul(gun, GunModels.Flip(at))));
                 }
                 return;
             }
-            foreach (var e in meshes) if (e.Key != "mag" || s.Mag != null) One(e.Value, look, M(math.mul(gun, GunModels.Flip(Stands(e.Key, s)))));
-            if (round && s.Hand != null) One(round, look, M(math.mul(gun, GunModels.Flip(new RigidTransform(quaternion.identity, s.Hand.Value)))));
-            foreach (var (on, at, m, size) in panes) { var t = Stands(on, s); var w = math.mul(gun, GunModels.Flip(new RigidTransform(t.rot, math.transform(t, at)))); One(quad, m, Matrix4x4.TRS(w.pos, w.rot, size)); }
+            foreach (var e in meshes) if (e.Key != "mag" || s.Mag != null) One(e.Value, look_, M(math.mul(gun, GunModels.Flip(Stands(e.Key, s)))));
+            if (round && s.Hand != null) One(round, look_, M(math.mul(gun, GunModels.Flip(new RigidTransform(quaternion.identity, s.Hand.Value)))));
+            if (outside) return; foreach (var (on, at, m, size) in panes) { var t = Stands(on, s); var w = math.mul(gun, GunModels.Flip(new RigidTransform(t.rot, math.transform(t, at)))); One(quad, m, Matrix4x4.TRS(w.pos, w.rot, size)); }
         }
     }
 }

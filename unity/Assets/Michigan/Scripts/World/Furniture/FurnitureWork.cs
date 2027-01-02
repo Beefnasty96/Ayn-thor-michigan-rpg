@@ -107,7 +107,7 @@ namespace Michigan
         /// What somebody can do with a piece beside searching it: "bed", "stove", "gen", "tap", "heater" (a tank of warm water), or "".
         static string Does(FurnitureMaker.Piece p)
         {
-            var d = p.Design; if (Sleeps(d)) return p.Look.bare ? "" : "bed"; if (d.K == "stove") return "stove"; if (d.K == "genset" || d.Id == "bk_generator") return "gen"; if (d.Id == "water_heater") return "heater";
+            var d = p.Design; if (Sleeps(d)) return p.Look.bare ? "" : "bed"; if (d.K == "stove") return "stove"; if (d.K == "genset" || d.Id == "bk_generator") return "gen"; if (d.Id == "water_heater") return "heater"; if (d.Id is "washer_top" or "washer_front" or "washer_stack" or "hp_washer") return "washer"; if (d.Id == "dryer") return "dryer";
             return taps.Contains(d.K) || d.Id == "base_sink" || Array.IndexOf(d.Groups, "vanity") >= 0 ? "tap" : "";
         }
         static bool Sleeps(Design d) => sleeps.Contains(d.K) || (d.K == "sofa" || d.K == "wd_couch") && d.W[0] >= 1.3 || d.Opt("reclines", false);

@@ -41,6 +41,8 @@ namespace Michigan
         public bool Sprinting { get; private set; }
         public bool Sneaking { get; private set; }
         public bool Flying { get; private set; }
+        /// Seen from behind (Behind): holding R3, or V.
+        [System.NonSerialized] public bool ThirdPerson; public float Stoop => stoop;
         /// Whose body this is: how fast and how high it can go now. Null: as in full health.
         public Survivor Body;
         /// Down on the ground, at this speed.
@@ -85,7 +87,7 @@ namespace Michigan
                 if (climb != null) { ClimbOn(dt); return; }
                 if (frozen) { Sprinting = false; return; }
                 Look(dt);
-                if (controls.FlyPressed(Flying, dt)) SetFlying(!Flying);
+                if (controls.FlyPressed(Flying, dt)) SetFlying(!Flying); if (controls.ViewPressed(dt) && !Flying) ThirdPerson = !ThirdPerson;
                 Vector2 stick = AutoMove != Vector2.zero ? AutoMove : controls.Move;
                 if (Flying) Fly(stick, dt); else Walk(stick, dt);
                 Duck(dt);

@@ -25,9 +25,9 @@ namespace Michigan
             if (cover.texture) Destroy(cover.texture); var t = Reading.Picture("covers/" + id); cover.texture = t; if (t) { float s = Mathf.Min(520f / t.width, 780f / t.height); cover.rectTransform.sizeDelta = new Vector2(t.width * s, t.height * s); cover.rectTransform.anchoredPosition = new Vector2(34 + (520 - t.width * s) / 2, -40 - (780 - t.height * s) / 2); }
             title.text = news ? b.Name : BookItems.Title(it); title.fontSize = news ? 38 : title.text.Length < 40 ? 50 : 40; by.text = news ? $"{b.By}, {b.Day}" : $"{b.By}\n{Reading.Kind(id)}, about {Reading.SaySeconds(Reading.Seconds(id))}"; about.text = d.Text("x"); about.fontSize = news ? 25 : 32;
             if (news && d.TryGetValue("more", out var m)) { foreach (object o in (List<object>)m) { var l = (List<object>)o; about.text += $"\n\n{l[0]}: {l[1]}"; } about.text += "\n\n" + d.Text("ad"); }
-            says.text = b.Format == "manual" ? teaches || read ? Reading.SaySkill(id, of.Mood) : "You know all of this already." : read ? "You have read this before. It does less for you now." : ""; panel.SetActive(true); Paint(); return "";
+            says.text = b.Format == "manual" ? teaches || read ? Reading.SaySkill(id, of.Mood) : "You know all of this already." : read ? "You have read this before. It does less for you now." : ""; panel.SetActive(true); Paint(); Gestures.Make("do_read", 36000); return "";
         }
-        public void Stop() { if (Id == "") return; Id = ""; panel.SetActive(false); if (cover.texture) Destroy(cover.texture); cover.texture = null; Done?.Invoke(); }
+        public void Stop() { if (Id == "") return; Gestures.Stop(); Id = ""; panel.SetActive(false); if (cover.texture) Destroy(cover.texture); cover.texture = null; Done?.Invoke(); }
 
         void Update()
         {

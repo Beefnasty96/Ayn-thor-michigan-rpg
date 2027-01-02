@@ -174,7 +174,7 @@ namespace Michigan.EditorTools
         /// The player's own arms and what they hold (Fight/Hands).
         static void Fighting()
         {
-            var own = Keyed(Load("Assets/Michigan/Resources/OwnBody.mat", () => new Material(Find("Michigan/Zombie"))), "_INHAND"); own.SetTexture("_Skins", Sheet("Assets/Michigan/Textures/person_skins.jpg", 2, 1, 1, true)); own.SetTexture("_Wear", Numbers("Assets/Michigan/Textures/zombie_wear.png")); EditorUtility.SetDirty(own);
+            var own = Keyed(Keyed(Load("Assets/Michigan/Resources/OwnBody.mat", () => new Material(Find("Michigan/Zombie"))), "_INHAND"), "_OWN"); own.SetTexture("_Skins", Sheet("Assets/Michigan/Textures/person_skins.jpg", 2, 1, 1, true)); own.SetTexture("_Wear", Numbers("Assets/Michigan/Textures/zombie_wear.png")); EditorUtility.SetDirty(own);
             foreach (string id in new[] { "fire_axe", "shovel", "pry_bar", "pickaxe" })
             {
                 var m = Keyed(Load($"Assets/Michigan/Resources/Tool_{id}.mat", () => new Material(Find("Michigan/HandTool"))), "_INHAND");

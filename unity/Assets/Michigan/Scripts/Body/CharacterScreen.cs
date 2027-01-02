@@ -15,15 +15,15 @@ namespace Michigan
         static readonly Dictionary<string, string> kinds = new Dictionary<string, string> { ["bandage"] = "Bandaging", ["unwrap"] = "Taking off the bandage", ["clean"] = "Cleaning the wound", ["redo"] = "Cleaning it and changing the bandage", ["stitch"] = "Stitching", ["pull"] = "Taking it out", ["splint"] = "Putting on the splint", ["unsplint"] = "Taking off the splint",
             ["pills"] = "Taking painkillers", ["antibiotics"] = "Taking antibiotics", ["sleep"] = "Taking a sleeping pill", ["rag"] = "Tying cloth around it", ["rinse"] = "Rinsing the wound" };
         static readonly Dictionary<string, string> swallows = new Dictionary<string, string> { ["pills"] = "Take painkillers", ["antibiotics"] = "Take antibiotics", ["sleep"] = "Take a sleeping pill" };
-        static readonly string[] pages = { "Health", "Skills", "Guns" };
+        static readonly string[] pages = { "Health", "Skills", "Guns", "Clothes" };
 
         sealed class Row { public Image Box; public Text Left, Right; public int Stands; }
         sealed class Work { public string Part, What; public double Left, Whole; public Medicine.Supply With; }
 
-        Survivor of; GameObject panel, health, skills; readonly Image[] tabs = new Image[3]; readonly Text[] tabNames = new Text[3]; BodyFigure figure; Text state, facts, food, mood, title, more, says, hint, test, does, by; Image bar, progress, boredBar, sadBar; readonly List<Row> rows = new List<Row>(); readonly Dictionary<string, (Image Box, Text Name, Image Bar, Text Level, Text Way)> skill = new Dictionary<string, (Image, Text, Image, Text, Text)>();
+        Survivor of; GameObject panel, health, skills; readonly Image[] tabs = new Image[4]; readonly Text[] tabNames = new Text[4]; BodyFigure figure; Text state, facts, food, mood, title, more, says, hint, test, does, by; Image bar, progress, boredBar, sadBar; readonly List<Row> rows = new List<Row>(); readonly Dictionary<string, (Image Box, Text Name, Image Bar, Text Level, Text Way)> skill = new Dictionary<string, (Image, Text, Image, Text, Text)>();
         readonly InputActionMap map = new InputActionMap("Character"); InputAction open, yes, no, up, down, left, right, before, after, safe, tap; int page, picked, choice, top, heldY; float again, told, timer; string choosing = "", why = ""; bool wakes, fresh; Work doing; List<string> hurt = new List<string>(); List<Medicine.Option> choices = new List<Medicine.Option>();
 
-        public GunsPage GunPage { get; private set; } int heldX; public bool IsOpen { get; private set; } public string Choosing => choosing; public bool Busy => doing != null; public IReadOnlyList<string> Hurt => hurt; public IReadOnlyList<Medicine.Option> Choices => choices; public string Says => says.text;
+        public GunsPage GunPage { get; private set; } public ClothesPage ClothesPage { get; private set; } InputAction kindBefore, kindAfter, any, look; int heldX; public bool IsOpen { get; private set; } public string Choosing => choosing; public bool Busy => doing != null; public IReadOnlyList<string> Hurt => hurt; public IReadOnlyList<Medicine.Option> Choices => choices; public string Says => says.text;
         List<Item> Have => new List<Item>(of.Searcher.Stash.Carry.Every());
 
         public static CharacterScreen Add(Survivor s) { var o = new GameObject("Character").AddComponent<CharacterScreen>(); o.of = s; o.Make(); return o; }
@@ -31,15 +31,15 @@ namespace Michigan
         {
             InputAction B(string n, params string[] b) { var a = map.AddAction(n, InputActionType.Button); foreach (string x in b) a.AddBinding(x); return a; }
             open = B("Open", "<Gamepad>/start", "<Keyboard>/k"); yes = B("Yes", "<Gamepad>/buttonSouth", "<Keyboard>/enter", "<Keyboard>/e"); no = B("No", "<Gamepad>/buttonEast", "<Keyboard>/escape"); up = B("Up", "<Gamepad>/dpad/up", "<Keyboard>/upArrow", "<Keyboard>/w"); down = B("Down", "<Gamepad>/dpad/down", "<Keyboard>/downArrow", "<Keyboard>/s");
-            left = B("Left", "<Gamepad>/dpad/left", "<Keyboard>/leftArrow", "<Keyboard>/a"); right = B("Right", "<Gamepad>/dpad/right", "<Keyboard>/rightArrow", "<Keyboard>/d"); before = B("Before", "<Gamepad>/leftShoulder", "<Keyboard>/q"); after = B("After", "<Gamepad>/rightShoulder", "<Keyboard>/tab"); safe = B("Safe", "<Gamepad>/rightStickPress", "<Keyboard>/u"); tap = B("Tap", "<Touchscreen>/primaryTouch/press", "<Mouse>/leftButton"); map.Enable();
+            left = B("Left", "<Gamepad>/dpad/left", "<Keyboard>/leftArrow", "<Keyboard>/a"); right = B("Right", "<Gamepad>/dpad/right", "<Keyboard>/rightArrow", "<Keyboard>/d"); before = B("Before", "<Gamepad>/leftShoulder", "<Keyboard>/q"); after = B("After", "<Gamepad>/rightShoulder", "<Keyboard>/tab"); safe = B("Safe", "<Gamepad>/rightStickPress", "<Keyboard>/u"); tap = B("Tap", "<Touchscreen>/primaryTouch/press", "<Mouse>/leftButton"); kindBefore = B("KindBefore", "<Gamepad>/leftTrigger", "<Keyboard>/pageUp"); kindAfter = B("KindAfter", "<Gamepad>/rightTrigger", "<Keyboard>/pageDown"); any = B("Any", "<Gamepad>/buttonWest", "<Keyboard>/x"); look = map.AddAction("Look", InputActionType.Value, "<Gamepad>/rightStick/x"); map.Enable();
         }
-        void OnDestroy() { map.Dispose(); GunPage?.Dispose(); }
+        void OnDestroy() { map.Dispose(); GunPage?.Dispose(); ClothesPage?.Dispose(); }
 
         bool CanOpen => of.Live && !(of.Cook && of.Cook.IsOpen) && !of.Health.Dead && !of.Sleeper.On && !of.Player.Climbing && !of.Searcher.Screen.IsOpen && !of.Searcher.Placer.IsOpen && !of.Searcher.Entry.IsOpen && !of.Searcher.Entry.IsBusy;
         /// With blood running it opens on health.
         public void Open() { if (IsOpen || !CanOpen) return; IsOpen = true; wakes = false; fresh = true; panel.SetActive(true); of.Player.Frozen = true; picked = 0; choosing = ""; Turn(of.Health.Bleeding() > BodyHealth.Seeps ? 0 : page); }
-        public void Close() { if (!IsOpen) return; IsOpen = false; doing = null; choosing = ""; told = 0; GunPage.Show(false); panel.SetActive(false); wakes = true; }
-        public void Turn(int to) { page = to; if (page != 0) { doing = null; choosing = ""; } picked = 0; for (int k = 0; k < 3; k++) { tabs[k].color = k == page ? Ui.Gold : Ui.Back; tabNames[k].color = k == page ? Ui.Picked : Ui.Plain; } health.SetActive(page == 0); skills.SetActive(page == 1); GunPage.Show(page == 2); Paint(); }
+        public void Close() { if (!IsOpen) return; IsOpen = false; if (doing != null) Gestures.Stop(); doing = null; choosing = ""; told = 0; GunPage.Show(false); ClothesPage.Show(false); panel.SetActive(false); wakes = true; }
+        public void Turn(int to) { page = to; if (page != 0) { doing = null; choosing = ""; } picked = 0; for (int k = 0; k < 4; k++) { tabs[k].color = k == page ? Ui.Gold : Ui.Back; tabNames[k].color = k == page ? Ui.Picked : Ui.Plain; } health.SetActive(page == 0); skills.SetActive(page == 1); GunPage.Show(page == 2); ClothesPage.Show(page == 3); Paint(); }
 
         void Update()
         {
@@ -49,19 +49,21 @@ namespace Michigan
             var s = Gamepad.current != null ? Gamepad.current.leftStick.ReadUnprocessedValue() : Vector2.zero; int y = down.IsPressed() ? 1 : up.IsPressed() ? -1 : Mathf.Abs(s.y) > 0.6f ? s.y > 0 ? -1 : 1 : 0;
             if (heldY == 9 && y != 0) { } else if (y != heldY) { heldY = y; again = 0.4f; if (y != 0) Step(y); } else if (y != 0 && (again -= Time.deltaTime) <= 0) { again = 0.11f; Step(y); }
             if (open.WasPressedThisFrame()) { Close(); return; } if (no.WasPressedThisFrame()) { if (!Back()) Close(); return; }
-            int x = page != 2 ? 0 : right.IsPressed() ? 1 : left.IsPressed() ? -1 : Mathf.Abs(s.x) > 0.6f && Mathf.Abs(s.x) > Mathf.Abs(s.y) ? s.x > 0 ? 1 : -1 : 0; if (x != heldX) { heldX = x; if (x != 0) GunPage.Change(x); } if (page == 2) GunPage.Tick(Time.deltaTime);
-            if (before.WasPressedThisFrame()) Turn((page + 2) % 3); else if (after.WasPressedThisFrame()) Turn((page + 1) % 3); else if (yes.WasPressedThisFrame()) Choose(); else if (safe.WasPressedThisFrame()) { of.Unhurt = !of.Unhurt; Paint(); } else if (tap.WasPressedThisFrame() && Pointer.current != null) Touch(Pointer.current.position.ReadValue());
+            int x = page < 2 ? 0 : right.IsPressed() ? 1 : left.IsPressed() ? -1 : Mathf.Abs(s.x) > 0.6f && Mathf.Abs(s.x) > Mathf.Abs(s.y) ? s.x > 0 ? 1 : -1 : 0; if (x != heldX) { heldX = x; againX = 0.4f; if (x != 0) Sideways(x); } else if (x != 0 && page == 3 && (againX -= Time.deltaTime) <= 0) { againX = 0.11f; Sideways(x); } if (page == 2) GunPage.Tick(Time.deltaTime);
+            if (page == 3) { ClothesPage.Tick(Time.deltaTime); ClothesPage.Turn(look.ReadValue<float>() * Time.deltaTime * 2.5f); if (kindBefore.WasPressedThisFrame()) ClothesPage.Change(-1, true); else if (kindAfter.WasPressedThisFrame()) ClothesPage.Change(1, true); else if (any.WasPressedThisFrame()) ClothesPage.Surprise(); if (of.Mender.Busy) { Paint(); return; } }
+            if (before.WasPressedThisFrame()) Turn((page + 3) % 4); else if (after.WasPressedThisFrame()) Turn((page + 1) % 4); else if (yes.WasPressedThisFrame()) Choose(); else if (safe.WasPressedThisFrame()) { of.Unhurt = !of.Unhurt; Paint(); } else if (tap.WasPressedThisFrame() && Pointer.current != null) Touch(Pointer.current.position.ReadValue());
             if (doing != null) { doing.Left -= Time.deltaTime; if (doing.Left <= 0) Done(); else { Ui.Show(progress, 1 - doing.Left / doing.Whole); says.text = kinds[doing.What] + " ..."; } }
             told -= Time.deltaTime; if ((timer -= Time.deltaTime) <= 0) Paint();
         }
 
-        public bool Back() { if (doing != null) doing = null; else if (choosing != "") choosing = ""; else return false; Paint(); return true; }
+        float againX; void Sideways(int x) { if (page == 2) GunPage.Change(x); else ClothesPage.Change(x); }
+        public bool Back() { if (page == 3) return ClothesPage.Back(); if (doing != null) { doing = null; Gestures.Stop(); } else if (choosing != "") choosing = ""; else return false; Paint(); return true; }
         static int Around(int k, int n) => n <= 0 ? 0 : (k % n + n) % n;
-        public void Step(int by) { if (doing != null) return; if (page == 2) { GunPage.Step(by); Paint(); return; } if (page == 1) picked = Around(picked + by, Skills.Ids.Length); else if (choosing != "") choice = Around(choice + by, choices.Count); else picked = Around(picked + by, hurt.Count); Paint(); }
+        public void Step(int by) { if (doing != null) return; if (page == 3) { ClothesPage.Step(by); return; } if (page == 2) { GunPage.Step(by); Paint(); return; } if (page == 1) picked = Around(picked + by, Skills.Ids.Length); else if (choosing != "") choice = Around(choice + by, choices.Count); else picked = Around(picked + by, hurt.Count); Paint(); }
 
         public void Choose()
         {
-            if (page == 2) { GunPage.Choose(); return; } if (page != 0 || doing != null || hurt.Count == 0) return;
+            if (page == 3) { ClothesPage.Choose(); return; } if (page == 2) { GunPage.Choose(); return; } if (page != 0 || doing != null || hurt.Count == 0) return;
             if (choosing != "") { if (choice < choices.Count) { if (choices[choice].Can) Begin(choosing, choices[choice].Id); else Lack(choices[choice].Id); } }
             else if (swallows.ContainsKey(hurt[picked])) Begin("", hurt[picked]); else { choosing = hurt[picked]; First(); }
             Paint();
@@ -72,8 +74,8 @@ namespace Michigan
         void Touch(Vector2 p)
         {
             bool In(Image i) => i.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(i.rectTransform, p);
-            for (int k = 0; k < 3; k++) if (In(tabs[k])) { Turn(k); return; }
-            if (page == 2) { GunPage.Tap(p); return; } if (page == 1) { foreach (var e in skill) if (In(e.Value.Box)) { picked = Array.IndexOf(Skills.Ids, e.Key); Paint(); } return; }
+            for (int k = 0; k < 4; k++) if (In(tabs[k])) { Turn(k); return; }
+            if (page == 2) { GunPage.Tap(p); return; } if (page == 3) { ClothesPage.Tap(p); return; } if (page == 1) { foreach (var e in skill) if (In(e.Value.Box)) { picked = Array.IndexOf(Skills.Ids, e.Key); Paint(); } return; }
             foreach (var r in rows) if (In(r.Box)) { if (doing != null) return; if (choosing != "") { if (r.Stands < 0) { Back(); return; } choice = r.Stands; } else if (r.Stands < 0) return; else picked = r.Stands; Choose(); return; }
         }
 
@@ -82,7 +84,7 @@ namespace Michigan
         Medicine.Supply HasFor(string id, string what) => Medicine.Supplies(what, Have, id != "" && of.Health.BleedingOf(id) > 2.5, of.Skills.Level("sewing"));
         void Lack(string what) { why = (what switch { "splint" => "You need a splint.", "stitch" => "You need a needle and thread, or a suture kit.", "clean" => "You need antiseptic wipes, disinfectant, or a bottle of water.", "redo" => "You need a bandage and something to clean the wound with.", _ => "You don't have any." }) + " Look for a med kit."; told = 4; }
         double Takes(string what) => BodyHealth.Takes[what] / of.Able.TreatRate() / (what == "stitch" ? 1 + 0.05 * of.Skills.Level("sewing") : 1);
-        void Begin(string id, string what) { var s = HasFor(id, what); if (s == null) { Lack(what); return; } told = 0; double t = Takes(what) * s.Slow; doing = new Work { Part = id, What = what, Left = t, Whole = t, With = s }; }
+        void Begin(string id, string what) { var s = HasFor(id, what); if (s == null) { Lack(what); return; } told = 0; double t = Takes(what) * s.Slow; doing = new Work { Part = id, What = what, Left = t, Whole = t, With = s }; Gestures.Make("do_wrap", (float)t); }
 
         void Done()
         {
@@ -116,6 +118,7 @@ namespace Michigan
         public void Paint()
         {
             timer = 0.3f; if (!IsOpen) return; bool pad = Gamepad.current != null; string yes = pad ? "A" : "E", no = pad ? "B" : "Esc", other = pad ? "L1, R1" : "Tab"; test.text = $"{(pad ? "R3" : "U")}   For trying things out: you can't be hurt: {(of.Unhurt ? "ON" : "off")}"; test.color = of.Unhurt ? Ui.Gold : Ui.Dim;
+            if (page == 3) { ClothesPage.Paint(); hint.text = ClothesPage.Hint(pad); return; }
             if (page == 2) { hint.text = $"{GunPage.Hint(pad)}      {yes}   Take in hand, empty      {other}   Other page"; return; }
             if (page == 1) { PaintSkills(); hint.text = $"{other}   Other page      {(pad ? "START" : "K")}   Close"; return; }
             var h = of.Health; double well = h.Health(); state.text = BodyHealth.StateOf(well); var color = BodyFigure.ColorOf(well); state.color = Color.Lerp(color, Color.white, 0.25f); Ui.Show(bar, well / 100); bar.color = color; var f = new List<string>();
@@ -157,8 +160,8 @@ namespace Michigan
         void Make()
         {
             Ui.Canvas(gameObject, 520); var edge = Ui.Box(transform, "Character", 0, 0, Wide + 4, High + 4, new Color(0.42f, 0.40f, 0.35f)); Ui.Pin(edge.rectTransform, 0.5f, 0.5f, 0, -20); panel = edge.gameObject; var b = Ui.Box(edge.transform, "Back", 2, 2, Wide, High, Ui.Back).transform;
-            for (int k = 0; k < 3; k++) { tabs[k] = Ui.Box(edge.transform, pages[k], k * 210, -58, 200, 52, Ui.Back); tabNames[k] = Ui.Write(tabs[k].transform, 0, 0, 200, 52, 28, Ui.Plain, TextAnchor.MiddleCenter); tabNames[k].text = pages[k]; }
-            health = Ui.Area(b, "Health", 0, 0, Wide, High - 60).gameObject; skills = Ui.Area(b, "Skills", 0, 0, Wide, High - 60).gameObject; GunPage = new GunsPage(of, b, High - 60); var p = health.transform; float x = 490, w = Wide - x - 30;
+            for (int k = 0; k < 4; k++) { tabs[k] = Ui.Box(edge.transform, pages[k], k * 210, -58, 200, 52, Ui.Back); tabNames[k] = Ui.Write(tabs[k].transform, 0, 0, 200, 52, 28, Ui.Plain, TextAnchor.MiddleCenter); tabNames[k].text = pages[k]; }
+            health = Ui.Area(b, "Health", 0, 0, Wide, High - 60).gameObject; skills = Ui.Area(b, "Skills", 0, 0, Wide, High - 60).gameObject; GunPage = new GunsPage(of, b, High - 60); ClothesPage = new ClothesPage(of, b, High - 60); var p = health.transform; float x = 490, w = Wide - x - 30;
             figure = Ui.Area(p, "Body", 30, 30, 430, 780).gameObject.AddComponent<BodyFigure>(); figure.Health = of.Health; figure.raycastTarget = false; state = Ui.Write(p, x, 22, w, 56, 44, Ui.Plain); bar = Ui.Bar(p, x, 86, w, 20, Color.white);
             facts = Ui.Write(p, x, 116, w, 64, 24, Ui.Dim, TextAnchor.UpperLeft, true); food = Ui.Write(p, x, 186, w, 64, 24, Ui.Dim, TextAnchor.UpperLeft); mood = Ui.Write(p, x, 256, w, 32, 24, Ui.Dim); title = Ui.Write(p, x, 304, w, 44, 32, new Color(0.86f, 0.72f, 0.46f)); more = Ui.Write(p, x, 304, w, 44, 24, Ui.Dim, TextAnchor.MiddleRight);
             for (int k = 0; k < Lines; k++) { var i = Ui.Box(p, "Line", x, ListAt + k * Line, w, Line - 5, Color.white); i.gameObject.AddComponent<RectMask2D>(); rows.Add(new Row { Box = i, Left = Ui.Write(i.transform, 16, 0, 600, Line - 5, 27, Ui.Plain), Right = Ui.Write(i.transform, w - 716, 0, 700, Line - 5, 24, Ui.Dim, TextAnchor.MiddleRight) }); }

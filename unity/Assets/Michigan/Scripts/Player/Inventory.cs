@@ -110,11 +110,12 @@ namespace Michigan
             else if (Lighters.Verb(it, Mine) != "") { why = Lighters.Use(it, Mine); Sounds.Here("igniter", -18); Shown(side).Changed(); on.Lamps.Soon(); After(); }
             else if (Gear.Lights(it.Id)) { why = Gear.Switch(it); Sounds.Here("lamp", -16); Shown(side).Changed(); on.Lamps.Soon(); After(); }
             else if (Gear.SetsUp(it.Id) != "") PutDown();
+            else if (Sewing.Cuts(it)) { on.Mender.Done = After; why = on.Mender.Cut(it, Shown(side)); }
             else return false;
             if (why != "") Refuse(why); return true;
         }
         List<Item> Mine => new List<Item>(carry.Every()); bool busy;
-        string Does(Item it) => !on.Eater ? "" : Eater.Verb(it) is var eats && eats != "" ? eats : BookItems.IsA(it) ? "Read" : it.Id == "few_books" ? "Look through" : PaperMaps.IsA(it) ? "Unfold" : Lighters.Verb(it, Mine) is var fire && fire != "" ? fire : Gear.Verb(it);
+        string Does(Item it) => !on.Eater ? "" : Eater.Verb(it) is var eats && eats != "" ? eats : BookItems.IsA(it) ? "Read" : it.Id == "few_books" ? "Look through" : PaperMaps.IsA(it) ? "Unfold" : Lighters.Verb(it, Mine) is var fire && fire != "" ? fire : Gear.Verb(it) is var gear && gear != "" ? gear : Sewing.Cuts(it) ? "Cut it up" : "";
 
         /// On the back or the belt, or off again. What is not in the hands yet is taken first.
         public void Wear()
@@ -150,7 +151,7 @@ namespace Michigan
         void Update()
         {
             if (wakes) { wakes = false; if (!IsOpen) on.Player.Frozen = false; }
-            if (IsOpen && on.Eater && on.Eater.Busy) { if (close.WasPressedThisFrame()) on.Eater.Stop(); return; }
+            if (IsOpen && on.Eater && on.Eater.Busy) { if (close.WasPressedThisFrame()) on.Eater.Stop(); return; } if (IsOpen && on.Mender && on.Mender.Busy) { if (close.WasPressedThisFrame()) on.Mender.Stop(); return; }
             if (IsOpen && on.Reader && (on.Reader.IsOpen || on.Maps.IsOpen)) { busy = true; return; } if (busy) { busy = false; return; }
             if (!IsOpen) { string p = on.Placer.IsOpen ? on.Placer.Prompt : on.Prompt; if (p != prompt.text) prompt.text = p; return; }
             if (fresh) { fresh = false; stick = Vector2Int.one; return; }

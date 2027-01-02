@@ -41,7 +41,7 @@ namespace Michigan
             if (of.Searcher.Eater.Busy) { if (no.WasPressedThisFrame()) of.Searcher.Eater.Stop(); return; }
             if (busy != null)
             {
-                busy.Left -= dt; Ui.Show(bar, 1 - busy.Left / busy.Whole); bool goes = busy.Each == null || busy.Each(dt); if (no.WasPressedThisFrame()) { busy = null; stash.Carry.Tell(); Refresh(); return; }
+                busy.Left -= dt; Ui.Show(bar, 1 - busy.Left / busy.Whole); bool goes = busy.Each == null || busy.Each(dt); if (no.WasPressedThisFrame()) { busy = null; Gestures.Stop(); stash.Carry.Tell(); Refresh(); return; }
                 if (busy.Left <= 0 || !goes) { var done = busy.Done; busy = null; done?.Invoke(); Refresh(); }
                 return;
             }
@@ -257,7 +257,7 @@ namespace Michigan
             var empty = Can(false); if (s.Num("gas") > 0.05 && !runs && empty != null) Add("drain", "Drain the gas", "into the " + Low(empty), () => Do(Math.Min(s.Num("gas"), Items.Room(empty, "gas") / Items.Oz) / 0.45, dt => { double g = Items.PourIn(empty, "gas", Math.Min(dt * 0.45, s.Num("gas")) * Items.Oz) / Items.Oz; s["gas"] = Math.Max(s.Num("gas") - g, 0); return g > 0.0001; }, stash.Carry.Tell));
             var names = fires.Powers(h); Add("powers", "Powers " + (names.Count > 0 ? string.Join(", ", names).ToLowerInvariant() : "nothing yet"), "reaches 80 feet", null);
         }
-        void Do(double seconds, Func<double, bool> each, Action done) { busy = new Work { Left = seconds, Whole = Math.Max(seconds, 0.01), Each = each, Done = done }; Paint(); }
+        void Do(double seconds, Func<double, bool> each, Action done) { busy = new Work { Left = seconds, Whole = Math.Max(seconds, 0.01), Each = each, Done = done }; Gestures.Make("do_stir", (float)seconds); Paint(); }
 
         // ------------------------------------------------------------ water
 

@@ -32,7 +32,7 @@ namespace Michigan
         /// How good it is, how worn, and what that does.
         public static string About(Item it)
         {
-            int q = Stars.Of(it); string o = Stars.Signs[q] + " " + Stars.Names[q];
+            int q = Stars.Of(it); string o = Stars.Signs[q] + " " + Stars.Names[q], sews = Sewing.About(it);
             if (Stars.Wears(it.Id))
             {
                 double c = Stars.Cond(it); bool spent = Stars.WornOut(it);
@@ -41,7 +41,7 @@ namespace Michigan
             string[] words = Items.Less(it) > 0 ? new[] { "holds less, carries worse and wears out sooner", "carries well", "holds more, carries better and lasts longest" }
                 : Items.Cap(it.Id) > 0 ? new[] { "holds less", "holds what it should", "holds more" } : Stars.Wears(it.Id) ? new[] { "works slower and wears out sooner", "works well", "works better and lasts longest" } : null;
             if (words != null) o += ": " + words[q];
-            double lb = Items.Weight(it); return o + F($".   {(lb < 0.095 ? "under 0.1" : Short(lb))} lb");
+            double lb = Items.Weight(it); return o + (sews != "" ? ".   " + sews.TrimEnd('.') : "") + F($".   {(lb < 0.095 ? "under 0.1" : Short(lb))} lb");
         }
     }
 }
