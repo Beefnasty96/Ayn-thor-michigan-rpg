@@ -11,6 +11,7 @@ on:
       - "docs/**"
       - "tools/**"
       - "**.md"
+      - "unity/**"      # the Unity version is built on the PC, not here
   workflow_dispatch:
 
 permissions:
