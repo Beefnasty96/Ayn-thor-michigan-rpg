@@ -181,8 +181,8 @@ namespace Michigan
         public static double PourIn(Item it, string kind, double oz) { double goes = Math.Min(Math.Max(oz, 0), Room(it, kind)); if (goes > 0) { it["oz"] = Liquid(it).oz + goes; it["liq"] = kind; } return goes; }
         public static double PourOut(Item it, double oz) { var l = Liquid(it); double comes = Math.Min(Math.Max(oz, 0), l.oz); if (comes > 0 || !it.Has("oz")) { it["liq"] = l.kind; it["oz"] = l.oz - comes; } return comes; }
         /// What it weighs with nothing in it.
-        static double Dry(string id) { var v = Tables.Row(vessels[id]); double lb = (double)Info(id)["lb"]; string own = (string)v[1]; return own == "" ? lb : Math.Max(lb - (double)v[0] * PerOz(own), Math.Max(lb * 0.06, 0.02)); }
-        static double PerOz(string kind) => ((liquids.Dict(kind) ?? none).Number("lb", WaterLb)) / Oz;
+        public static double Dry(string id) { var v = Tables.Row(vessels[id]); double lb = (double)Info(id)["lb"]; string own = (string)v[1]; return own == "" ? lb : Math.Max(lb - (double)v[0] * PerOz(own), Math.Max(lb * 0.06, 0.02)); }
+        public static double PerOz(string kind) => ((liquids.Dict(kind) ?? none).Number("lb", WaterLb)) / Oz;
 
         // ------------------------------------------------------------ lists
 
@@ -215,6 +215,7 @@ namespace Michigan
             if (it.Has("title")) return it.Text("title");
             if (it.Has("dish")) return it.Text("dish");
             if (it.Has("oz") && vessels.TryGetValue(id, out var v) && Tables.Row(v) is List<object> r && (string)r[1] != "" && Liquid(it).kind != (string)r[1]) return (string)r[2];
+            if (id == "mre") return n + ", " + Food.MenuName(it);
             return Big(n);
         }
         /// A title in the middle of a sentence.

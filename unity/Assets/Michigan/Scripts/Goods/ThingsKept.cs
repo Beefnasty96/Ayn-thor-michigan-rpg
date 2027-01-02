@@ -20,6 +20,10 @@ namespace Michigan
             var o = new GameObject("Things kept").AddComponent<ThingsKept>(); o.stash = s; o.file = Path.Combine(folder, File); o.Restore(); return o;
         }
 
+        /// Stoves, fires and generators are there now: what the file says about them.
+        public void Join(Hearths f) { fires = f; if (was == null) return; f.Unpack(was); if (was["water_taken"] is GodotFile.Map w) foreach (var e in w.All) if (e.Key is string key) WaterSource.Taken[key] = w.Num(e.Key); }
+        Hearths fires;
+
         void Update() { since += Time.unscaledDeltaTime; if (since > Every) Save(); }
         void OnApplicationPause(bool paused) { if (paused && stash != null) Save(true); }
         void OnApplicationQuit() { if (stash != null) Save(true); }
@@ -28,7 +32,7 @@ namespace Michigan
         {
             since = 0; if (writing is { IsCompleted: false }) { if (!now) return; try { writing.Wait(); } catch (Exception) { } }
             if (writing is { IsFaulted: true }) { Debug.LogWarning("KEPT not written: " + writing.Exception.GetBaseException().Message); writing = null; }
-            var clock = System.Diagnostics.Stopwatch.StartNew(); var data = GodotFile.Write(Pack(stash, was)); Bytes = data.Length; LongestSave = Math.Max(LongestSave, clock.Elapsed.TotalMilliseconds); string to = file;
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var m = Pack(stash, was); if (fires) fires.Pack(m); var wet = new GodotFile.Map(); foreach (var e in WaterSource.Taken) wet[e.Key] = e.Value; m["water_taken"] = wet; var data = GodotFile.Write(m); Bytes = data.Length; LongestSave = Math.Max(LongestSave, clock.Elapsed.TotalMilliseconds); string to = file;
             void Put()
             {
                 // First beside the old one: whoever loses power meanwhile still has that.
@@ -64,13 +68,13 @@ namespace Michigan
             o["laid"] = s.Laid.Pack(); s.Pack(o);
             foreach (string k in new[] { "less", "full", "pried", "hearths" }) if (!o.Has(k)) o[k] = new GodotFile.Map();
             foreach (string k in new[] { "cars", "boats", "trailers" }) if (!o.Has(k)) o[k] = new GodotFile.Row();
-            if (!o.Has("clock")) o["clock"] = 0.0;
+            o["clock"] = Food.Clock;
             return o;
         }
 
         public static void Unpack(Stash s, GodotFile.Map m)
         {
-            s.Laid.Unpack(m["laid"] as GodotFile.Map); s.Unpack(m);
+            s.Laid.Unpack(m["laid"] as GodotFile.Map); s.Unpack(m); Food.Clock = m["clock"] is double c ? Math.Max(c, 0) : 0;
             if (m["alive"] is bool alive && alive) s.Carry.Wear(GodotFile.Things(m["carry"]));
         }
     }

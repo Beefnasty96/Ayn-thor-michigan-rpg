@@ -55,11 +55,12 @@ namespace Michigan.Tests
             yield return Into("house"); stash.Carry.Wear(new List<Item>()); stash.Carry.Limit = () => 5000; var spot = world.ToWorld(player.transform.position); float high = player.transform.position.y;
             var (h, c) = All().First(x => stash.Of(x.home, x.what).Count > 1); string key = Stash.NameOf(h) + "/" + c.Key; screen.Open(new Searcher.Aim { Home = h, What = c, Name = c.Name }); screen.MoveAll(); screen.Close();
             var some = stash.Carry.List[0]; stash.Carry.TakeOut(some); searcher.Drop(some); stash.Of(h, c).Add(Items.Make("flashlight")); stash.Changed(h, c);
-            int carried = Sum(stash.Carry.List); var lying = new List<Laid.Thing>(); stash.Laid.Near(player.transform.position, 4, lying); Assert.AreEqual(1, lying.Count); var at = lying[0].At; var turn = lying[0].Turn; var file = GodotFile.Write(ThingsKept.Pack(stash, null));
+            int carried = Sum(stash.Carry.List); var lying = new List<Laid.Thing>(); stash.Laid.Near(player.transform.position, 4, lying); Assert.AreEqual(1, lying.Count); var at = lying[0].At; var turn = lying[0].Turn; double clock = Food.Clock; var file = GodotFile.Write(ThingsKept.Pack(stash, null));
             yield return Open(); ThingsKept.Unpack(stash, (GodotFile.Map)GodotFile.Read(file)); player.Place(world.ToScene(spot, high)); yield return Settle();
             Assert.AreEqual(carried, Sum(stash.Carry.List)); var (h2, c2) = All().First(x => Stash.NameOf(x.home) + "/" + x.what.Key == key); Assert.AreEqual("flashlight", stash.Of(h2, c2).Single().Id);
             lying.Clear(); stash.Laid.Near(player.transform.position, 4, lying); Assert.AreEqual(1, lying.Count); Assert.AreEqual(some.Id, lying[0].It.Id); Assert.Less(WorldPoint.Distance(at, lying[0].At), 0.001); Assert.Less(Quaternion.Angle(turn, lying[0].Turn), 0.1f);
-            CollectionAssert.AreEqual(file, GodotFile.Write(ThingsKept.Pack(stash, null)));
+            // The time of the game went on meanwhile; everything else has to be the same.
+            Assert.GreaterOrEqual(Food.Clock, clock); Food.Clock = clock; CollectionAssert.AreEqual(file, GodotFile.Write(ThingsKept.Pack(stash, null)));
         }
 
         [UnityTest, Timeout(600000)]

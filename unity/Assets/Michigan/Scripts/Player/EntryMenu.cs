@@ -32,6 +32,10 @@ namespace Michigan
         public IReadOnlyList<string> Choices => choices;
         /// Furniture and things, for which the same button is: whatever is nearer gets it.
         public Searcher Rival;
+        /// Glass got at the player: a window broken with the hand, or climbed through with glass still in it (false).
+        public event Action<bool> Glass; bool cuts;
+        /// The player died, or something else took them away from it.
+        public void Stop() { if (IsOpen) { Current = null; menu.SetActive(false); } busyDone = null; bar.SetActive(false); cuts = false; }
         public bool Wins(float other) => IsOpen || IsBusy || Gate != null || Target != null && (Target.Weak ? other == float.MaxValue : Target.Far < other);
         public string Note => note.text; public string Said => message.text; public string Prompt => prompt.text;
 
@@ -54,6 +58,7 @@ namespace Michigan
             if (!player) return;
             float dt = Time.deltaTime; messageLeft -= dt; var c = message.color; c.a = Mathf.Clamp01(messageLeft * 2); message.color = c;
             if (wakes) { wakes = false; player.Frozen = false; }           // (a frame later, or the button that chose something would make them jump, too)
+            if (cuts && !player.Climbing) { cuts = false; Glass?.Invoke(false); }
             if (busyDone != null)
             {
                 busyLeft -= dt; fill.anchorMax = new Vector2(Mathf.Clamp01(1 - busyLeft / busyWhole), 1);
@@ -159,9 +164,9 @@ namespace Michigan
                     if (openings.IsLatched(t.Window) && !t.Inside) { t.Window.Tried = true; Open(t, "Locked from the inside."); at = choices.IndexOf("break"); Mark(); return; }
                     Do("Opening the window", OpenTime, () => openings.TryWindow(t.Window, t.Inside)); break;
                 case "shut": Do("Closing the window", OpenTime, () => openings.SetState(t.Window, Pane.Shut)); break;
-                case "break": Do("", 0.2f, () => openings.Smash(t.Window, t.Hit)); break;      // (with an elbow. What is in the hands comes later)
+                case "break": Do("", 0.2f, () => { openings.Smash(t.Window, t.Hit); Glass?.Invoke(true); }); break;      // (with an elbow. What is in the hands comes later)
                 case "clear": Do("Clearing the glass", ClearTime, () => openings.SetState(t.Window, Pane.Cleared)); break;
-                case "climb": if (through != null) player.Climb(through); break;
+                case "climb": if (through != null) { cuts = openings.State(t.Window) == Pane.Broken; player.Climb(through); } break;
             }
         }
 

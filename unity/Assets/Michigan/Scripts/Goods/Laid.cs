@@ -32,6 +32,9 @@ namespace Michigan
             l.Add(t); Draw(t); return t;
         }
 
+        public IEnumerable<Thing> All { get { foreach (var l in tiles.Values) foreach (var t in l) yield return t; } }
+        /// It looks different now.
+        public void Again(Thing t) { if (t.Node) { Destroy(t.Node); Draw(t); } }
         public Item Take(Thing t) { foreach (var l in tiles.Values) if (l.Remove(t)) break; if (t.Node) Destroy(t.Node); return t.It; }
 
         // ------------------------------------------------------------ on the disk (see ThingsKept)

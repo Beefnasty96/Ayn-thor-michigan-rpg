@@ -70,6 +70,9 @@ namespace Michigan
             return it;
         }
 
+        /// Something in here is another thing now, or less of it: whoever keeps it wants to know.
+        public void Changed() { if (Kind == Kinds.Furniture) Stash.Changed(Home, What); else if (Kind == Kinds.Loose) Stash.Changed(House, Thing); else if (Kind == Kinds.Carry || Carried) Stash.Carry.Tell(); }
+
         /// Puts something here: ask WhyNot() first.
         public void Add(Item it)
         {

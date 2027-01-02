@@ -199,6 +199,17 @@ namespace Michigan
         }
 
         /// What can be searched within reach of a place in the scene.
+        /// Beds and couches around.
+        public void Near(Vector3 at, double within, List<(Insides.Home home, FurnitureWork.Bed bed)> to)
+        {
+            foreach (var h in insides.All)
+            {
+                if (h.Furniture == null || !h.Object) continue;
+                var p = h.Object.transform.InverseTransformPoint(at); var q = new V3(p.x, p.y, TileData.Size - p.z);
+                foreach (var g in h.Furniture) if (g.Ready && Homes.Away(g.Bounds, new Vector2(q.X, q.Z)) < within + 1) foreach (var b in g.Work.Beds) { V3 a = b.At.Back(q); double x = a.X - Math.Clamp(a.X, 0, b.Size.X), y = a.Y - Math.Clamp(a.Y, 0, b.Size.Y), z = a.Z - Math.Clamp(a.Z, 0, b.Size.Z); if (x * x + y * y + z * z < within * within) to.Add((h, b)); }
+            }
+        }
+
         public void Near(Vector3 at, double within, List<(Insides.Home home, Searchable what)> to)
         {
             foreach (var h in insides.All)

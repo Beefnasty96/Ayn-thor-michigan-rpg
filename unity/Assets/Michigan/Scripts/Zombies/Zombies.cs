@@ -80,6 +80,12 @@ namespace Michigan
 
         public void TakeAway(ZombieMind m) { if (m.Gone) return; Mob.Remove(m); Bodies.Remove(m.Body); m.Body = -1; }
 
+        /// It goes for somebody there. Returns the seconds until its hands get there.
+        public double Lunge(ZombieMind m, Vector3 at)
+        {
+            var move = m.Down ? Move.CrawlAttackR : dice.Float() < 0.4 ? Move.Bite : Move.Attack; double till = m.Lunge(at, move); if (m.Body >= 0) Bodies.Act(m.Body, move, 0.08f); return till;
+        }
+
         internal float Chance => dice.Float();
         internal int Weighted(float[] w) => dice.Weighted(w);
         /// There is no room for it any more: it comes back elsewhere.
@@ -143,13 +149,13 @@ namespace Michigan
             {
                 if (doors != null && turns != doors.Turns + world.Gates.Turns) { turns = doors.Turns + world.Gates.Turns; Mob.Paths.Forget(); }       // somebody opened or closed something
                 var feet = player.transform.position; double landed = Footing.Tread(player, world, dt); if (landed > 0) Mob.Hear(feet, landed / 75);
-                Mob.Tick(dt, new ZombieCrowd.Prey { There = !player.Flying, Sneaks = player.Sneaking, Feet = feet, Eyes = player.Eyes.position, Goes = player.Velocity, Heard = Footing.Heard });
+                Mob.Tick(dt, new ZombieCrowd.Prey { There = !player.Flying && !(player.Body && player.Body.Health.Dead), Sneaks = player.Sneaking, Feet = feet, Eyes = player.Eyes.position, Goes = player.Velocity, Heard = Footing.Heard });
                 foreach (var m in Mob.Minds)
                 {
                     if (m.Body < 0) continue;
                     m.Show(dt); ref var b = ref Bodies.At(m.Body); b.At = m.Lean == Vector3.zero ? m.Feet : m.Feet + Quaternion.Euler(0, -m.Yaw * Mathf.Rad2Deg, 0) * m.Lean; b.Yaw = -m.Yaw;
                     var move = m.Moves(out float pace);
-                    if (pace > 0) Bodies.Pace(m.Body, move, pace); else Bodies.Play(m.Body, move, 0.3f);
+                    if (m.Lunging) { } else if (pace > 0) Bodies.Pace(m.Body, move, pace); else Bodies.Play(m.Body, move, 0.3f);
                 }
             }
             Physics.queriesHitBackfaces = back;

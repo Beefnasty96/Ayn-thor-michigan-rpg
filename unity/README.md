@@ -170,6 +170,31 @@ Different from the Godot game on purpose:
 
 Missing: moving whole pieces of furniture, pitching tents, pouring from one bottle into another, the models of guns and of four tools that go with them.
 
+## Body, food and water
+
+* `Body/Survivor` lets time work on the player and brings in what hurts them. The rules are in `BodyHealth` (wounds on 17 parts, blood, germs, medicine), `Stamina`, `Nourishment`, `Thirst`, `Skills`, `Mood`, `Abilities`
+  and `Clothes` (what they stop), from the Godot scripts of the same names. `BodyTests` and `ClothesTests` compare them with values from the Godot game (`Golden~/body.gd`, `clothes.gd`).
+* `Grabs`: zombies hold on, bite and scratch; four or more drag somebody down. `DeathScreen`, then START begins somebody new near by. `Sleeper`: beds and couches. `CharacterScreen` (START): health, treating wounds, skills.
+* `Goods/Food`, `Cooking`, `Lighters`, `Player/Eater`: what food is worth, how it spoils (ten times as fast as in a real kitchen, as in Godot), cans and openers, pots (`FoodTests`, `Golden~/food.gd`).
+  `Fire/Hearths` has stoves, campfires and generators, `CookMenu` their screen. A stove needs a running generator within 25 m, and a generator indoors kills.
+* Fighting comes with phase 6. Until then `-unhurt` starts the game with a player nothing can harm.
+
+New, and not in the Godot game: **thirst** (`Body/Thirst.cs`, numbers at the top of the file) and **water** (`Fire/WaterSource.cs`).
+
+| Rule | Number |
+|---|---|
+| Water used in an hour | about 4 oz asleep, 5 standing, 10.6 walking; more with each breath spent running |
+| Thirsty, very thirsty, parched | after about 2, 5 and 9 hours of walking (20, 50, 90 oz missing) |
+| Dead of thirst | after about 19 hours of walking (200 oz) |
+| What it does | breath comes back more slowly (95, 80, 55 %); parched, health goes down |
+| A gulp | 12 oz |
+| Taps in houses | run for the first 10 hours that are played, safe to drink |
+| Water heaters | 40 gallons each, safe to drink |
+| Lakes and rivers | never run out, not safe |
+| Water that was not boiled | makes ill 35 times of 100 gulps; safe once it has boiled |
+
+Missing: holes and dirt in clothes and changing them, wounds drawn on bodies, the clothes of somebody who died and comes back as a zombie; wells, rain barrels and the fire rings of campgrounds (not on the map yet); fish.
+
 ## Light and looks
 
 `Shaders/Look.hlsl` has the light, haze and tone curve of the Godot game; every shader of the world uses it. The tone curve

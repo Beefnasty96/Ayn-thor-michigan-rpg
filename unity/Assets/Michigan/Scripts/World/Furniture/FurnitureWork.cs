@@ -74,6 +74,9 @@ namespace Michigan
         }
 
         public Part Main, Fine, Shadow, Stock;                                // Fine: handles, legs and other small parts
+        /// What one can sleep on: a bed, a mattress, a couch that is long enough.
+        public sealed class Bed { public string Key, What = "bed"; public Design Design; public Xf At; public V3 Size; public int Stars = 1; }
+        public readonly List<Bed> Beds = new List<Bed>();
         public readonly List<SolidPart> Solid = new List<SolidPart>(); public readonly List<Searchable> Searchables = new List<Searchable>();
         /// Where things can stand, lie or hang to be seen: how the open shelves get filled with what is really on them.
         public readonly List<FurnitureMaker.Spot> Places = new List<FurnitureMaker.Spot>();
@@ -88,7 +91,7 @@ namespace Michigan
             var o = new FurnitureWork(); var clock = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                var m = Build(rooms, empty, o.Searchables); o.Pieces = m.made.Count; o.Places.AddRange(m.spots); o.Loose.AddRange(m.stands);
+                var m = Build(rooms, empty, o.Searchables); o.Pieces = m.made.Count; foreach (var p in m.made) if (Does(p) is var does && does != "") { V3 w = p.At.origin; static long R(double x) => (long)Math.Round(x * 50, MidpointRounding.AwayFromZero); o.Beds.Add(new Bed { What = does, Design = p.Design, Key = FormattableString.Invariant($"piece {p.Design.Id}@{R(w.x)},{R(w.y)},{R(w.z)}"), At = p.At, Size = p.Size }); } o.Places.AddRange(m.spots); o.Loose.AddRange(m.stands);
                 if (house != null) o.Fill(house, changed, gone);
                 o.Main = Part.Of(m.main, "Furniture"); o.Fine = Part.Of(m.fine, "Fine parts"); o.Shadow = Part.Of(m.shadow, "Shadows");
                 if (m.solid.Count > 0) { var t = new List<Vector3>(m.solid.Count); foreach (V3 p in m.solid) t.Add(new Vector3(p.X, p.Y, p.Z)); SolidPart.Add(o.Solid, t, "Furniture", 0); }
@@ -97,6 +100,16 @@ namespace Michigan
             o.Milliseconds = clock.Elapsed.TotalMilliseconds;
             return o;
         }
+
+        static readonly HashSet<string> sleeps = new HashSet<string> { "bed", "loose_mattress", "bunk_bed", "hp_bed", "ho_bed", "sc_cot", "pd_bunk", "fs_bunk", "mb_bunk", "mb_rack", "mb_cot", "hp_recliner", "hp_gurney" };
+        static readonly HashSet<string> taps = new HashSet<string> { "pedestal_sink", "vanity", "tub", "mf_sink3", "mf_handsink", "mf_washstand", "bq_washstand", "hp_sink", "hp_scrubsink", "tub_sink", "sc_sinkcab", "sc_mopsink", "sc_fountain" };
+        /// What somebody can do with a piece beside searching it: "bed", "stove", "gen", "tap", "heater" (a tank of warm water), or "".
+        static string Does(FurnitureMaker.Piece p)
+        {
+            var d = p.Design; if (Sleeps(d)) return p.Look.bare ? "" : "bed"; if (d.K == "stove") return "stove"; if (d.K == "genset" || d.Id == "bk_generator") return "gen"; if (d.Id == "water_heater") return "heater";
+            return taps.Contains(d.K) || d.Id == "base_sink" || Array.IndexOf(d.Groups, "vanity") >= 0 ? "tap" : "";
+        }
+        static bool Sleeps(Design d) => sleeps.Contains(d.K) || (d.K == "sofa" || d.K == "wd_couch") && d.W[0] >= 1.3 || d.Opt("reclines", false);
 
         /// Draws what is on the open shelves and the loose things.
         public void Fill(string house, Dictionary<string, List<Item>> changed, HashSet<string> gone = null)

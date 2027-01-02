@@ -136,7 +136,7 @@ namespace Michigan.Tests
             var done = new HashSet<long>();
             for (int k = 0; k < 40 && gates < 8; k++)
             {
-                GateLeaves.Leaf g = null; foreach (var l in world.Gates.All) if (l.Solid && !done.Contains(l.Gate.Gate.Id)) { g = l; break; }
+                GateLeaves.Leaf g = null; foreach (var l in world.Gates.All) if (l.Solid && !done.Contains(l.Gate.Gate.Id) && !world.Gates.IsOpen(l)) { g = l; break; }
                 if (g == null) { player.Place(player.transform.position + new Vector3(70, 20, 0)); player.SetFlying(true); yield return new WaitForSeconds(1.5f); continue; }
                 player.SetFlying(false); done.Add(g.Gate.Gate.Id); var gate = g.Gate.Gate; var m = (gate.A + gate.B) * 0.5f; var e = (gate.B - gate.A).normalized; var on = g.Gate.On; bool any = false;
                 foreach (int side in new[] { 1, -1 })
@@ -152,6 +152,15 @@ namespace Michigan.Tests
             }
             Debug.Log($"AUTOTEST entry: {bays} garage doors, {gates} gates; {bad.Count} FAILED\n" + string.Join("\n", bad) + "\n\n");
             Assert.IsEmpty(bad); Assert.GreaterOrEqual(bays, 5); Assert.GreaterOrEqual(gates, 3);
+        }
+
+        /// The two leaves of a wide gate open and shut as one, whichever of them is used.
+        [UnityTest]
+        public IEnumerator BothLeavesOfAWideGateMove()
+        {
+            var place = new WorldPoint(529233.0, 467040.4); player.SetFlying(true); player.Place(world.ToScene(place, world.HeightAt(place) + 20)); yield return new WaitForSeconds(1); for (float t = 0; t < 40 && world.Pending > 0; t += Time.deltaTime) yield return null; yield return new WaitForSeconds(2);
+            var pair = new List<GateLeaves.Leaf>(); foreach (var l in world.Gates.All) if (l.Solid && WorldPoint.Distance(world.ToWorld(l.Solid.transform.position), place) < 1.5) pair.Add(l); Assert.AreEqual(2, pair.Count);
+            foreach (var l in pair) foreach (bool open in new[] { true, false }) { world.Gates.Toggle(l, player.transform.position); yield return new WaitForSeconds(1); foreach (var x in pair) Assert.AreEqual(open, world.Gates.IsOpen(x)); }
         }
 
         /// Somebody is in a house with everything shut: those outside bang on a door or a window, break in and come to them.

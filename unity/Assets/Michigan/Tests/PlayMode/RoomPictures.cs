@@ -36,6 +36,7 @@ namespace Michigan.Tests
         {
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
+            if (mode == "screens") { yield return Body(world, player, cam); yield break; }
             if (mode == "shelves") { yield return Shelves(kinds, world, player, cam); yield break; }
             var start = world.ToWorld(player.transform.position);
             foreach (string wish in kinds)
@@ -93,6 +94,27 @@ namespace Michigan.Tests
                 // The inventory screen, in front of the best filled piece: nothing carried, then with a bag on.
                 if (best.what != null) yield return Screens(on, player, cam, best.home, best.what, kind);
             }
+        }
+
+        /// The screens about the body, a campfire with its menu, and the end: -Spots screens:all
+        static IEnumerator Body(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("screens"); var large = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var full = new Texture2D(1920, 1080, TextureFormat.RGB24, false); int count = 0; var one = Object.FindAnyObjectByType<Survivor>(); var stash = one.Searcher.Stash; Object.FindAnyObjectByType<Zombies>().Clear(); one.ComeAlive(); player.SetFlying(false); player.SetLook(0, -12); yield return new WaitForSeconds(1.5f);
+            IEnumerator Frame(Component screen, string says)
+            {
+                var list = new[] { screen, one.Hud }.Where(c => c).Select(c => c.GetComponentInParent<Canvas>() ?? c.GetComponentInChildren<Canvas>()).Where(c => c).Distinct().ToArray();
+                foreach (var c in list) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 0.12f; } cam.targetTexture = large; yield return null; Canvas.ForceUpdateCanvases(); yield return null; Canvas.ForceUpdateCanvases();
+                // As large as on the Thor, each in a file of its own.
+                cam.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null; File.WriteAllBytes($"Logs/picture-screen-{++count:00}.png", full.EncodeToPNG()); cam.targetTexture = target; yield return null; Canvas.ForceUpdateCanvases();
+                Shoot(cam, says); foreach (var c in list) c.renderMode = RenderMode.ScreenSpaceOverlay; yield return null;
+            }
+            one.Screen.Open(); yield return null; yield return null; yield return Frame(one.Screen, "health, unhurt"); one.Screen.Close(); yield return null; yield return null;
+            one.Health.Hurt("forearm_l", 0, "deep", "a check"); one.Health.Hurt("lower_leg_r", 0, "fracture", "a check"); one.Health.Hurt("chest", 0, "scratch", "a zombie"); one.Stamina.Thirst.Dry = 55; foreach (string id in new[] { "bandage", "backpack", "matches" }) stash.Carry.List.Add(Items.Make(id)); yield return new WaitForSeconds(1);
+            yield return Frame(one.Hud, "hurt and thirsty, seen while playing"); one.Screen.Open(); yield return null; yield return null; one.Screen.Turn(0); yield return Frame(one.Screen, "health, hurt"); one.Screen.Pick("forearm_l"); yield return Frame(one.Screen, "treating the forearm"); one.Screen.Turn(1); yield return Frame(one.Screen, "skills"); one.Screen.Close(); yield return null; yield return null;
+            var spot = player.transform.position + player.transform.forward * 1.9f; var fire = one.Fires.Build(stash.Laid.Put(Items.Make("firewood"), spot, Quaternion.identity)); var pot = Items.Make("camp_pot"); Items.PourIn(pot, "water", 30); pot["raw"] = true; var pan = Items.Make("cast_skillet"); Cooking.Add(pan, Items.Make("bacon")); one.Fires.PutPot(fire, 0, pot); one.Fires.PutPot(fire, 1, pan);
+            player.SetLook(0, -35); one.Cook.Open(fire); one.Cook.Pick("light"); yield return new WaitForSeconds(1); yield return Frame(one.Cook, "campfire menu"); one.Cook.Pick("b0"); yield return Frame(one.Cook, "its left side"); one.Cook.Close(); yield return null; yield return null; one.Fires.PassTime(120); yield return new WaitForSeconds(1); yield return Frame(one.Hud, "campfire, pots hot");
+            one.Cook.Open(new WaterSource { What = "open", Name = "Open water", At = player.transform.position }); yield return null; yield return Frame(one.Cook, "water of a lake"); one.Cook.Close(); yield return null; yield return null;
+            one.Health.Smother(200, "the exhaust of a generator"); yield return new WaitForSeconds(7); yield return Frame(one.End, "the end"); Save();
         }
 
         static IEnumerator Screens(Searcher on, FirstPersonPlayer player, Camera cam, Insides.Home h, Searchable c, string kind)

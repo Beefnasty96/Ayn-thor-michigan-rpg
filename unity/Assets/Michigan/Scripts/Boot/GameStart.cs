@@ -36,7 +36,7 @@ namespace Michigan
         [SerializeField] Zombies zombies;
 
         public bool Ready { get; private set; }
-        public EntryMenu Menu { get; private set; } public Searcher Searcher { get; private set; } public ThingsKept Kept { get; private set; }
+        public EntryMenu Menu { get; private set; } public Searcher Searcher { get; private set; } public ThingsKept Kept { get; private set; } public Survivor Survivor { get; private set; }
 
         /// For the set-up script, which builds the scene.
         public void Set(FirstPersonPlayer p, PerformanceReadout r, WorldStreamer w, Zombies z) { player = p; readout = r; world = w; zombies = z; }
@@ -66,7 +66,11 @@ namespace Michigan
             float ground = world.HeightAt(at);
             player.Place(world.ToScene(at, (float.IsNaN(ground) ? 200 : ground) + 0.5f));
             zombies.Open(); _ = world.Gates; Menu = EntryMenu.Add(player, world, zombies); Searcher = Searcher.Add(player, world, Menu, world.Insides.FurnitureMaterial);
+            Food.Clock = 0; WaterSource.Taken.Clear();
             if (!alone) { Kept = ThingsKept.Add(Searcher.Stash, Application.persistentDataPath); readout.AddLine(() => Kept.Bytes == 0 ? "" : $"kept {Kept.Bytes / 1024} KB, longest save {N(Kept.LongestSave)} ms"); }
+            // In checks nothing hurts, unless they are about that.
+            bool lives = !alone || Arguments.Has("-live"); Survivor = Survivor.Add(player, zombies, Searcher, world, Menu, lives, alone ? null : Application.persistentDataPath); if (Arguments.Has("-unhurt")) Survivor.Unhurt = true; Survivor.Kitchen(Resources.Load<Material>("Flame")); if (Kept) Kept.Join(Survivor.Fires);
+            if (lives) readout.AddLine(() => $"health {Survivor.Health.Health():0}   breath {Survivor.Stamina.Left:0}   blood lost {Survivor.Health.Lost:0} %   grabbed {Survivor.Grabs.Many} times{(Survivor.Unhurt ? "   CANNOT BE HURT" : "")}");
             string living = Arguments.Get("-zombies"); zombies.Empty = living == null && alone;
             if (int.TryParse(living?.Split(',')[0], out int many)) zombies.People.Most = many;
             StartCoroutine(world.WarmUp(player.Eyes.transform));
@@ -188,6 +192,25 @@ namespace Michigan
             return $"filled: {n} things more in {pieces} pieces";
         }
 
+        /// In front of the open piece of furniture with the most places for things, for what a full row of shelves costs.
+        string FaceShelves()
+        {
+            var near = new List<(Insides.Home home, Searchable what)>(); Searcher.Stash.Furnishings.Near(player.transform.position, 30, near); near.Sort((a, b) => Room(b.what).CompareTo(Room(a.what)));
+            static double Room(Searchable c) { double sum = 0; foreach (var s in c.Spots) sum += s.High.X - s.Low.X; return sum; }
+            foreach (var (h, c) in near)
+            {
+                if (c.Spots.Count == 0) break; var b = c.Box; double mid = b.Position.X + b.Size.X / 2;
+                foreach (double away in new[] { 2.4, 1.8, 1.3 })
+                {
+                    Vector3 In(V3 p) { V3 q = c.At * p; return h.Object.transform.TransformPoint(new Vector3((float)q.X, (float)q.Y, (float)(TileData.Size - q.Z))); }
+                    Vector3 feet = In(new V3(mid, b.Position.Y, b.End.Z + away)), to = In(new V3(mid, 1, b.End.Z)) - feet; feet.y += 0.05f; to.y = 0;
+                    if (Physics.CheckCapsule(feet + Vector3.up * 0.5f, feet + Vector3.up * 1.4f, 0.36f, ZombiePaths.Solid, QueryTriggerInteraction.Ignore) || ZombiePaths.Blocked(feet + Vector3.up, feet + Vector3.up + to * 0.9f, ZombiePaths.Walls)) continue;
+                    player.Place(feet); player.SetLook(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, -8); return FormattableString.Invariant($"in front of {c.Design.Id}, {Room(c):0.0} m of shelves, {away} m away");
+                }
+            }
+            return "no open shelves here";
+        }
+
         IEnumerator TestInside()
         {
             readout.Show(PerformanceReadout.Size.Full); int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 8; int bad = 0;
@@ -203,6 +226,7 @@ namespace Michigan
                 player.Place(at); yield return new WaitForSecondsRealtime(2f); bool stands = player.OnGround && Mathf.Abs(player.transform.position.y - at.y) < 0.3f; if (!stands) bad++;
                 Debug.Log(FormattableString.Invariant($"AUTOTEST inside {(stands ? "ok" : "FAILED")}: stands in the {kind}, {player.transform.position.y - at.y:0.00} m from its floor"));
                 if (many > 0) { zombies.Empty = false; zombies.People.Most = many; yield return new WaitForSecondsRealtime(4f); zombies.More(many - zombies.Mob.Minds.Count); yield return new WaitForSecondsRealtime(2f); }
+                if (Arguments.Has("-row")) { Debug.Log("AUTOTEST " + FaceShelves()); yield return new WaitForSecondsRealtime(3f); }
                 if (shot != null) { ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{kind}.png")); yield return null; }
                 // -full: once more with every open shelf around filled up, with things as they come.
                 foreach (bool filled in Arguments.Has("-full") ? new[] { false, true } : new[] { false })

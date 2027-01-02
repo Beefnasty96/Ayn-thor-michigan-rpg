@@ -41,6 +41,16 @@ namespace Michigan
         public bool Sprinting { get; private set; }
         public bool Sneaking { get; private set; }
         public bool Flying { get; private set; }
+        /// Whose body this is: how fast and how high it can go now. Null: as in full health.
+        public Survivor Body;
+        /// Down on the ground, at this speed.
+        public event System.Action<float> Landed;
+        float fallen, downward;
+        /// Something turns the head: radians to the left and up.
+        public void Nudge(Vector2 by) { yaw -= by.x; pitch = Mathf.Clamp(pitch - by.y, -SteepestLook, SteepestLook); Turn(); }
+        /// How far they have sunk to the ground, 0 to 1.
+        public void Fallen(float f) { fallen = f; Turn(); eyes.localPosition = Vector3.Lerp(new Vector3(0, EyeHeight + lift - stoop, 0), new Vector3(0.15f, 0.24f, 0), f); }
+        void Turn() { transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0); eyes.localRotation = Quaternion.Euler(Mathf.Lerp(pitch, -0.12f, fallen) * Mathf.Rad2Deg, 0, fallen * 1.25f * Mathf.Rad2Deg); }
         public Transform Eyes => eyes;
 
         /// For the set-up script, which builds the scene.
@@ -56,7 +66,7 @@ namespace Michigan
         public void Place(Vector3 at)
         {
             EndClimb(); transform.position = at;
-            up = 0; jumping = false;
+            up = downward = 0; jumping = false;
             Physics.SyncTransforms();
         }
 
@@ -86,8 +96,7 @@ namespace Michigan
             if (Cursor.lockState == CursorLockMode.Locked) turn += controls.MouseLook * MouseLook;
             yaw += turn.x;
             pitch = Mathf.Clamp(pitch - turn.y, -SteepestLook, SteepestLook);
-            transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0);
-            eyes.localRotation = Quaternion.Euler(pitch * Mathf.Rad2Deg, 0, 0);
+            Turn();
         }
 
         // ------------------------------------------------------------ through windows and over fences
@@ -103,12 +112,12 @@ namespace Michigan
             // From high up, let go below the sill and fall the rest.
             var feet = way.Feet; feet.y = Mathf.Max(feet.y, way.Low - 1.4f); var eye = Vector3.up * EyeHeight;
             climb = way; climbed = 0; fromYaw = yaw; fromPitch = pitch; path[0] = transform.position + eye; path[1] = way.Hole - way.Way * 0.30f; path[2] = way.Hole + way.Way * 0.25f; path[3] = feet + eye + Vector3.up * 0.02f;
-            body.enabled = false; Sneaking = Sprinting = false; up = 0; jumping = false;
+            body.enabled = false; Sneaking = Sprinting = false; up = 0; jumping = false; if (Body) { Body.Exert(4, 12, 8); Body.Skills.Gain("nimble", 2); }
         }
 
         void ClimbOn(float dt)
         {
-            climbed += dt; int leg = 0;
+            climbed += Body ? dt * (float)Body.Able.Climb() : dt; int leg = 0;
             while (leg < 2 && climbed > climbTimes[leg + 1]) leg++;
             float f = Mathf.Clamp01((climbed - climbTimes[leg]) / (climbTimes[leg + 1] - climbTimes[leg])), turn = Mathf.SmoothStep(0, 1, climbed / 0.4f);
             transform.position = Vector3.Lerp(path[leg], path[leg + 1], leg == 1 ? f : leg == 0 ? f * (2 - f) : f * f * (3 - 2 * f)) - Vector3.up * EyeHeight;
@@ -136,15 +145,15 @@ namespace Michigan
             bool moves = stick.magnitude > 0.3f;
             if (controls.SneakPressed) Sneaking = !Sneaking;
             if (Sneaking && moves && controls.SprintPressed) Sneaking = false;
-            Sprinting = (controls.SprintHeld || AutoSprint) && !Sneaking && moves;
-            float speed = Sprinting ? SprintSpeed : Sneaking ? SneakSpeed : WalkSpeed;
+            Sprinting = (controls.SprintHeld || AutoSprint) && !Sneaking && moves && (!Body || Body.Able.CanSprint());
+            float speed = (Sprinting ? SprintSpeed : Sneaking ? SneakSpeed : WalkSpeed) * (Body ? (float)(Sprinting ? Body.Able.Sprint() : Body.Able.Walk()) : 1);
             Vector3 flat = transform.rotation * new Vector3(stick.x, 0, stick.y) * speed;
 
             if (Press != null) flat = Press(transform.position, flat);
             float push = 0;
             if (body.isGrounded)
             {
-                up = 0; jumping = false;
+                if (downward > 1) Landed?.Invoke(downward); downward = 0; up = 0; jumping = false; if (climb != null) return;
                 if (controls.JumpPressed && !NoJump)
                 {
                     if (Sneaking) Sneaking = false;        // up first
@@ -152,13 +161,13 @@ namespace Michigan
                     {
                         var over = GateLeaves.Over(transform.position, transform.forward);
                         if (over != null) { Climb(over); return; }
-                        up = Jump; jumping = true;
+                        up = Jump * (Body ? (float)Body.Able.Jump() : 1); jumping = true; if (Body) Body.Exert(1.5, 1, 2);
                     }
                 }
                 // Down slopes the feet stay on the ground.
                 if (!jumping) push = Mathf.Min(speed * stick.magnitude * Mathf.Tan(SteepestWalk * Mathf.Deg2Rad) + 1, 0.6f / dt);
             }
-            else up -= Gravity * dt;
+            else { up -= Gravity * dt; downward = Mathf.Max(-up, 0); }
 
             if (world)
             {

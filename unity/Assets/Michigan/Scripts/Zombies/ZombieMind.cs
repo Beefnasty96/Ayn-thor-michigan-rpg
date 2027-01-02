@@ -62,7 +62,13 @@ namespace Michigan
         public Vector2 Ahead => new Vector2(-Mathf.Sin(Yaw), Mathf.Cos(Yaw));
         public bool Low => Down;
         /// Is its body doing something its mind has no say in?
-        public bool Busy => tumble >= 0;
+        public bool Busy => tumble >= 0 || acts > 0;
+        /// It goes for somebody: its hands are on their way (lunge in zombie_show.gd). Returns the seconds until they get there.
+        public double Lunge(Vector3 at, Move how) { act = how; acts = Down ? 1.4 : 1.35; turnTo = YawOf(at.x - Feet.x, at.z - Feet.z); Stood(); return Down ? 0.71 : 0.63; }
+        /// Is it still at it? A blow or a shot stops it.
+        public bool Lunging => acts > 0;
+        public Move Act => act; double acts; Move act;
+        void Stood() { from = At = Feet; t = 1; Speed = 0; goes = false; trail.Clear(); }
         /// It is after the player: sees them, or is on its way to where it saw them last.
         public bool Chases => State == What.Hunt || State == What.Seek && after;
         double Hunts => crowd.Chase > 0 ? crowd.Chase * (0.92 + 0.16 * (Fast - Slowest) / (Fastest - Slowest)) : Fast;      // every one a little faster or slower
@@ -83,7 +89,8 @@ namespace Michigan
         /// Between two steps, in every frame.
         public void Show(double delta)
         {
-            if (tumble >= 0) { Fall(delta); return; }
+            if (tumble >= 0) { acts = 0; Fall(delta); return; }
+            if (acts > 0) { acts -= delta; if (Math.Abs(Difference(Yaw, turnTo)) > 0.0005) Yaw = Toward(Yaw, turnTo, delta * (Down ? 2 : 7)); return; }
             if (t < 1) { t = Math.Min(t + delta / over, 1); Feet = Vector3.LerpUnclamped(from, At, (float)t); }
             if (Math.Abs(Difference(Yaw, turnTo)) > 0.0005) Yaw = Toward(Yaw, turnTo, delta * (State >= What.Hunt ? 3.8 : 1.7));
             Lean = Vector3.MoveTowards(Lean, lean, (float)delta * 3);
@@ -93,7 +100,7 @@ namespace Michigan
         public Move Moves(out float pace)
         {
             pace = 0;
-            if (tumble >= 0) return Move.Tumble;
+            if (tumble >= 0) return Move.Tumble; if (acts > 0) return act;
             if (State == What.Thump && Speed < 0.05) return Move.Thump;
             if (Speed < 0.08) return State == What.Seek ? Move.Stare : stands;
             pace = (float)Speed;

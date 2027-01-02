@@ -113,6 +113,7 @@ namespace Michigan.EditorTools
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var sky = Load($"{Settings}/Sky.mat", () => new Material(Find("Michigan/Sky")));
+            Load("Assets/Michigan/Resources/Flame.mat", () => new Material(Find("Michigan/Flame"))); Icons();
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Flat;                  // our own shaders take it from Look.cs
             RenderSettings.ambientLight = new Color(0.42f, 0.45f, 0.5f);
@@ -170,6 +171,12 @@ namespace Michigan.EditorTools
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
         }
 
+        /// The small signs of the screen stay as sharp as they were drawn.
+        static void Icons()
+        {
+            var i = (TextureImporter)AssetImporter.GetAtPath("Assets/Michigan/Resources/icons.png"); if (i.textureCompression == TextureImporterCompression.Uncompressed && i.npotScale == TextureImporterNPOTScale.None) return;
+            i.textureCompression = TextureImporterCompression.Uncompressed; i.npotScale = TextureImporterNPOTScale.None; i.mipmapEnabled = false; i.alphaIsTransparency = true; i.wrapMode = TextureWrapMode.Clamp; i.SaveAndReimport();
+        }
         static Shader Find(string name) { var s = Shader.Find(name); return s ? s : throw new Exception("The shader " + name + " is missing"); }
 
         static Material Water(string name, bool far)

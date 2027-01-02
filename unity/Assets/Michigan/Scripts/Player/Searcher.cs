@@ -22,9 +22,9 @@ namespace Michigan
         /// Something looked at: a container (What), or a thing to take (Found).
         public sealed class Aim { public Insides.Home Home; public Searchable What; public ItemPlace.Found Found; public string Name; public float At; public Vector3 Hit; }
 
-        FirstPersonPlayer player; WorldStreamer world; EntryMenu entry; readonly InputActionMap map = new InputActionMap("Searcher"); InputAction use, bag; float timer, held = -1;
+        FirstPersonPlayer player; WorldStreamer world; EntryMenu entry; readonly InputActionMap map = new InputActionMap("Searcher"); InputAction use, bag, lie; float timer, held = -1;
         public Stash Stash { get; private set; } public Inventory Screen { get; private set; } public Placer Placer { get; private set; }
-        public Aim Target { get; private set; } public string Prompt { get; private set; } = ""; public FirstPersonPlayer Player => player;
+        public Aim Target { get; private set; } public string Prompt { get; private set; } = ""; public FirstPersonPlayer Player => player; public EntryMenu Entry => entry; public Sleeper Sleeper; public Eater Eater; public Survivor Cook; public FurnitureWork.Bed Bed { get; private set; }
 
         public static Searcher Add(FirstPersonPlayer p, WorldStreamer w, EntryMenu e, Material look)
         {
@@ -35,7 +35,7 @@ namespace Michigan
         void Awake()
         {
             use = map.AddAction("Use", InputActionType.Button); use.AddBinding("<Gamepad>/buttonWest"); use.AddBinding("<Keyboard>/e");
-            bag = map.AddAction("Inventory", InputActionType.Button); bag.AddBinding("<Gamepad>/buttonNorth"); bag.AddBinding("<Keyboard>/i"); map.Enable();
+            bag = map.AddAction("Inventory", InputActionType.Button); bag.AddBinding("<Gamepad>/buttonNorth"); bag.AddBinding("<Keyboard>/i"); lie = map.AddAction("Lie down", InputActionType.Button); lie.AddBinding("<Gamepad>/buttonEast"); lie.AddBinding("<Keyboard>/r"); map.Enable();
         }
         void OnDestroy() => map.Dispose();
         public void Say(string s) => entry.Say(s);
@@ -43,20 +43,58 @@ namespace Michigan
         void Update()
         {
             if (!player) return;
-            if (Screen.IsOpen || Placer.IsOpen || entry.IsOpen || entry.IsBusy || player.Flying || player.Climbing) { Target = null; Prompt = ""; held = -1; timer = 0; return; }
+            if (player.Frozen || Cook && Cook.Cook.IsOpen || Screen.IsOpen || Placer.IsOpen || entry.IsOpen || entry.IsBusy || player.Flying || player.Climbing) { Target = null; Bed = null; does = null; Prompt = ""; held = -1; timer = 0; return; }
             timer -= Time.deltaTime; if (timer <= 0) { timer = 0.08f; Look(); }
             if (bag.WasPressedThisFrame()) held = 0;
             if (held >= 0) { held += Time.deltaTime; if (held > Tap) held = -1; else if (!bag.IsPressed()) { held = -1; Screen.Open(Target); return; } }       // (held it means flying)
+            if (does != null && lie.WasPressedThisFrame()) { var go = does; does = null; timer = 0; go(); return; }
             if (Target == null || Prompt == "" || !use.WasPressedThisFrame()) return;
             if (Target.Found != null) PickUp(); else Screen.Open(Target);
         }
 
         public void Look()
         {
-            Target = Find(player.Eyes.position, player.Eyes.forward); bool pad = Gamepad.current != null; Prompt = ""; if (Target == null || entry.Wins(Target.At)) return;
+            Target = Find(player.Eyes.position, player.Eyes.forward); bool pad = Gamepad.current != null; Prompt = ""; string rest = Sleeper && Sleeper.Of.Live ? Other() : ""; if (rest != "") rest = (pad ? "B" : "R") + "   " + rest;
+            if (Target == null || entry.Wins(Target.At)) { if (Target == null && !entry.Wins(float.MaxValue - 1)) Prompt = rest; return; }
             string name = Items.Low(Target.Name); var it = Target.Found?.It;
-            Prompt = $"{(pad ? "X" : "E")}   {(it != null ? "Take " + Stars.Sign(it) + "  " : "Search ")}{name}{(it != null && Items.Opens(it) ? $"      {(pad ? "Y" : "I")}   Look inside" : "")}";
+            Prompt = $"{(pad ? "X" : "E")}   {(it != null ? "Take " + Stars.Sign(it) + "  " : "Search ")}{name}{(it != null && Items.Opens(it) ? $"      {(pad ? "Y" : "I")}   Look inside" : "")}" + (rest != "" ? "      " + rest : "");
         }
+
+        Action does;
+        /// What the other button does with what is looked at: sleep, cook, start a generator, get water. Returns its name, or "".
+        string Other()
+        {
+            does = null; Vector3 eye = player.Eyes.position, dir = player.Eyes.forward; var (home, f) = FindBed(eye, dir); Bed = f?.What == "bed" ? f : null; var laid = Target?.Found?.Laid;
+            if (Cook && laid != null)
+            {
+                if (laid.It.Part("heat") != null) { does = () => Cook.Cook.Open(Cook.Fires.All().Find(h => h.On == laid)); return laid.It.Id == "campfire" ? "Use the campfire" : "Cook"; }
+                if (laid.It.Id == "firewood") { does = () => { if (Lighters.Best(Stash.Carry) == null) Say("You need a lighter, matches or a fire steel for that."); else Cook.Cook.Open(Cook.Fires.Build(laid)); }; return "Build a campfire"; }
+            }
+            if (Bed != null) { does = () => Sleeper.LieDown(Bed.Stars); return "Lie down"; }
+            if (!Cook) return "";
+            if (f != null)
+            {
+                if (f.What is "stove" or "gen") { does = () => Cook.Cook.Open(Cook.Fires.Of_(home, f)); return f.What == "gen" ? "Use the generator" : "Cook"; }
+                string name = char.ToUpperInvariant(f.Design.Name[0]) + f.Design.Name.Substring(1); if (f.Design.Id == "base_sink") name = "Kitchen sink"; does = () => Cook.Cook.Open(new WaterSource { What = f.What, Name = name, Key = Stash.NameOf(home) + "/" + f.Key, At = Out(home, f.At * (f.Size * 0.5)) }); return "Get water";
+            }
+            // The edge of a lake or a river.
+            if (Target == null && dir.y < -0.15f)
+                for (float t = 0.6f; t < 3.2f; t += 0.3f)
+                {
+                    var p = eye + dir * t; if (!world.WaterAt(world.ToWorld(p), out var wet) || p.y > wet.Level + 0.25f) continue; if (!Clear(eye, new Vector3(p.x, wet.Level + 0.05f, p.z))) break;
+                    does = () => Cook.Cook.Open(new WaterSource { What = "open", Name = "Open water", At = p }); return "Get water";
+                }
+            return "";
+        }
+
+        /// The bed, stove, generator or tap that is looked at from close by.
+        (Insides.Home, FurnitureWork.Bed) FindBed(Vector3 eye, Vector3 dir)
+        {
+            FurnitureWork.Bed best = null; Insides.Home where = null; float bestAt = Far; beds.Clear(); Stash.Furnishings.Near(eye, Far, beds);
+            foreach (var (h, b) in beds) { V3 from = In(h, eye), to = In(h, eye + dir * Far); if (Met(U(b.At.Back(from)), U(b.At.Back(to)), Vector3.zero, U(b.Size), Pad, Smallest, out float at, out var hit, out _) && at < bestAt && Clear(eye, Out(h, b.At * new V3(hit.x, hit.y, hit.z)))) { bestAt = at; best = b; where = h; b.Stars = Stars.At(Stash.NameOf(h) + "/" + b.Key); } }
+            return (where, best);
+        }
+        readonly List<(Insides.Home home, FurnitureWork.Bed bed)> beds = new List<(Insides.Home, FurnitureWork.Bed)>();
 
         public void PickUp()
         {
@@ -162,6 +200,7 @@ namespace Michigan
             o.Sort((a, b) => a.far.CompareTo(b.far)); return o.ConvertAll(x => x.p);
         }
 
+        public void Drop(Item it, Vector3 at) => Stash.Laid.Drop(it, at, UnityEngine.Random.value * 360);
         public void Drop(Item it) => Stash.Laid.Drop(it, player.transform.position, player.Eyes.eulerAngles.y);
     }
 }

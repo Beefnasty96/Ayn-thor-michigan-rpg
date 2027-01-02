@@ -93,6 +93,13 @@ namespace Michigan
             if (some) After(); else Paint();
         }
 
+        /// Eats, drinks or takes a portion of what is picked, or opens it; anything else goes on or off.
+        public void Use()
+        {
+            var g = Picked; if (Nothing(g)) return; var it = g.All[g.All.Count - 1]; if (!on.Eater || Eater.Verb(it) == "") { Wear(); return; }
+            on.Eater.Done = After; string why = on.Eater.Use(it, Shown(side)); if (why != "") Refuse(why);
+        }
+
         /// On the back or the belt, or off again. What is not in the hands yet is taken first.
         public void Wear()
         {
@@ -127,6 +134,7 @@ namespace Michigan
         void Update()
         {
             if (wakes) { wakes = false; if (!IsOpen) on.Player.Frozen = false; }
+            if (IsOpen && on.Eater && on.Eater.Busy) { if (close.WasPressedThisFrame()) on.Eater.Stop(); return; }
             if (!IsOpen) { string p = on.Placer.IsOpen ? on.Placer.Prompt : on.Prompt; if (p != prompt.text) prompt.text = p; return; }
             if (fresh) { fresh = false; stick = Vector2Int.one; return; }
             if (warn > 0 && (warn -= Time.deltaTime) <= 0) Tell();
@@ -135,7 +143,7 @@ namespace Michigan
             if (Mathf.Abs(s.x) < 0.35f) stick.x = 0; else if (Mathf.Abs(s.x) > 0.6f && stick.x == 0) { stick.x = 1; Go(s.x > 0 ? 1 : -1, 0); }
             if (left.WasPressedThisFrame()) Go(-1, 0); else if (right.WasPressedThisFrame()) Go(1, 0);
             if (close.WasPressedThisFrame()) Close(); else if (move.WasPressedThisFrame()) MoveOne(); else if (all.WasPressedThisFrame()) MoveAll(); else if (next.WasPressedThisFrame()) NextPlace();
-            else if (wear.WasPressedThisFrame()) Wear(); else if (put.WasPressedThisFrame()) PutDown(); else if (tap.WasPressedThisFrame() && Pointer.current != null) Touch(Pointer.current.position.ReadValue());
+            else if (wear.WasPressedThisFrame()) Use(); else if (put.WasPressedThisFrame()) PutDown(); else if (tap.WasPressedThisFrame() && Pointer.current != null) Touch(Pointer.current.position.ReadValue());
         }
 
         void Touch(Vector2 p)
@@ -200,10 +208,12 @@ namespace Michigan
             }
         }
 
+        string Words(Item it) { string food = on.Eater ? on.Eater.About(it) : ""; return food != "" ? food : ItemWords.About(it); }
+
         void Tell()
         {
-            var g = Picked; about.color = faint; about.text = g == null || g.All.Count == 0 ? "" : ItemWords.About(g.All[g.All.Count - 1]);
-            hint.text = Pad ? "A   Move it over      RT   Move all      LT   Next container      R3   Put on, take off      Y   Put down in the room      B   Close" : "Enter   Move it over      R   Move all      C   Next container      F   Put on, take off      P   Put down in the room      Esc   Close";
+            var g = Picked; about.color = faint; about.text = g == null || g.All.Count == 0 ? "" : Words(g.All[g.All.Count - 1]); string does = g == null || g.All.Count == 0 || !on.Eater ? "" : Eater.Verb(g.All[g.All.Count - 1]); if (does == "") does = "Put on, take off";
+            hint.text = Pad ? "A   Move it over      RT   Move all      LT   Next container      R3   " + does + "      Y   Put down in the room      B   Close" : "Enter   Move it over      R   Move all      C   Next container      F   " + does + "      P   Put down in the room      Esc   Close";
         }
 
         static RectTransform Area(Transform to, string name, float x, float y, float w, float h) { var r = (RectTransform)new GameObject(name, typeof(RectTransform)).transform; r.SetParent(to, false); r.anchorMin = r.anchorMax = r.pivot = new Vector2(0, 1); r.anchoredPosition = new Vector2(x, -y); r.sizeDelta = new Vector2(w, h); return r; }
