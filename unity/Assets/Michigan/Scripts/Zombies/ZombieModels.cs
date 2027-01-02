@@ -12,7 +12,8 @@ namespace Michigan
 {
     /// The moves of a zombie, in the order of Golden~/zombies.gd (by their names in the Godot game: "crawl_attack_l").
     public enum Move { Attack, Bite, Crawl, CrawlAttackL, CrawlAttackR, Die, DieBack, DieDown, FallDown, GetUpBack, GetUpFront, Hit, Hunt, Idle, JoltBack, JoltFront, KnockBack,
-        Lie, LieBack, LimpL, LimpR, Lurch, Plod, Run, Stagger, Stare, Stumble, Thump, Tumble, Walk, ChaseA, ChaseB }        // (the last two are new, see CHASES in Golden~/zombies.gd)
+        Lie, LieBack, LimpL, LimpR, Lurch, Plod, Run, Stagger, Stare, Stumble, Thump, Tumble, Walk, ChaseA, ChaseB,
+        ShuffleA, ShuffleB, ReachA, ReachB, RushA, RushB, Grab, SwipeL, SwipeR, Snap, RockL, RockR, RockBack, Reel }        // (the last two are new, see CHASES in Golden~/zombies.gd)
 
     /// Three rows of a place in space: dot(row, (point, 1)) is where the point goes.
     public struct Place
@@ -25,7 +26,7 @@ namespace Michigan
     /// (Models/zombies.bytes, made by Golden~/zombies.gd). They face +Z, their feet are at 0.
     public sealed class ZombieModels : IDisposable
     {
-        public const int Man = 0, Woman = 1, Big = 2, Bones = 37, MoveCount = 32;
+        public const int Man = 0, Woman = 1, Big = 2, Bones = 37, MoveCount = 46; const int InFile = 32;      // (the rest are in ZombieMoves)
         public const float Rate = 30;
         const int PerCorner = 32;
 
@@ -83,14 +84,15 @@ namespace Michigan
                 if (Int() != Bones) throw new InvalidDataException(kind.Name + " has other bones");
                 kind.BoneNames = new string[Bones]; kind.Parents = new int[Bones]; kind.Rest = new Place[Bones];
                 for (int b = 0; b < Bones; b++) { kind.BoneNames[b] = Text(); kind.Parents[b] = Int(); Place p; Read(&p, sizeof(Place)); kind.Rest[b] = p; }
-                if (Int() != MoveCount) throw new InvalidDataException(kind.Name + " has other moves");
-                for (int m = 0; m < MoveCount; m++)
+                if (Int() != InFile) throw new InvalidDataException(kind.Name + " has other moves");
+                for (int m = 0; m < InFile; m++)
                 {
                     if (Text().Replace("_", "") != ((Move)m).ToString().ToLowerInvariant()) throw new InvalidDataException(kind.Name + ": its moves are in another order");
                     var info = new MoveInfo { First = poses.Length, Long = Float(), Loops = Int() == 1, Frames = Int() };
                     More(poses, info.Frames * Bones);
                     Moves[k * MoveCount + m] = info;
                 }
+                ZombieMoves.Add(kind, poses, Moves, k * MoveCount);
                 kind.Looks = new Shape[Int()][]; kind.FirstShape = new int[kind.Looks.Length]; kind.Themes = new string[kind.Looks.Length]; kind.Outfits = new string[kind.Looks.Length];
                 for (int l = 0; l < kind.Looks.Length; l++) { kind.Themes[l] = Text(); kind.Outfits[l] = Text(); }
             }

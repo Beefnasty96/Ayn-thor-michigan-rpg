@@ -66,7 +66,7 @@ namespace Michigan
         /// It goes for somebody: its hands are on their way (lunge in zombie_show.gd). Returns the seconds until they get there.
         public double Lunge(Vector3 at, Move how) { Do(how, 0.08f); acts = Down ? 1.4 : 1.35; turnTo = YawOf(at.x - Feet.x, at.z - Feet.z); Stood(); return Down ? 0.71 : 0.63; }
         /// Is it still at it? A blow or a shot stops it.
-        public bool Lunging => !Dead && acts > 0 && reel <= 0 && Lying == Side.None && act is Move.Attack or Move.Bite or Move.CrawlAttackL or Move.CrawlAttackR;
+        public bool Lunging => !Dead && acts > 0 && reel <= 0 && Lying == Side.None && act is Move.Attack or Move.Bite or Move.Grab or Move.SwipeL or Move.SwipeR or Move.Snap or Move.CrawlAttackL or Move.CrawlAttackR;
         /// With which arm it gets hold of somebody from the ground; neither: not at all.
         public bool Grips => !Down || Arms; public Move Grip => Flesh == null || Flesh.Injuries.Arm("r") ? Move.CrawlAttackR : Move.CrawlAttackL;
         public Move Act => act; double acts; Move act;
@@ -108,8 +108,8 @@ namespace Michigan
             if (Speed < 0.08) return State == What.Seek ? Move.Stare : stands;
             pace = (float)Speed;
             if (!Ankles) return Flesh.Injuries.Works("ankle", "l") ? Move.LimpR : Move.LimpL;
-            if (Speed > 2) return Gait == Move.Lurch ? Move.ChaseB : Move.ChaseA;      // it throws itself along
-            return State >= What.Seek && Speed > 0.3 ? Gait : stands == Move.Stare ? Move.Plod : Move.Walk;
+            if (Speed > 2) return Gait == Move.Lurch ? Move.RushB : Move.RushA;      // it throws itself along
+            return State >= What.Seek && Speed > 0.3 && Gait != Move.Walk ? Gait == Move.Lurch ? Move.ReachB : Move.ReachA : stands == Move.Stare ? Move.ShuffleB : Move.ShuffleA;
         }
 
         /// Over a fence or a sill: it falls on its face, and gets up (zombie_show.gd).

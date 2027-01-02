@@ -85,7 +85,8 @@ namespace Michigan
         /// It goes for somebody there. Returns the seconds until its hands get there.
         public double Lunge(ZombieMind m, Vector3 at)
         {
-            return m.Lunge(at, m.Down ? m.Grip : dice.Float() < 0.4 ? Move.Bite : Move.Attack);
+            if (m.Down) return m.Lunge(at, m.Grip); float how = dice.Float(); bool l = m.Flesh == null || m.Flesh.Injuries.Arm("l"), r = m.Flesh == null || m.Flesh.Injuries.Arm("r");
+            return m.Lunge(at, how < 0.4f || !l && !r ? Move.Snap : how < 0.7f && l && r ? Move.Grab : l && (how < 0.85f || !r) ? Move.SwipeL : Move.SwipeR);
         }
 
         internal float Chance => dice.Float();

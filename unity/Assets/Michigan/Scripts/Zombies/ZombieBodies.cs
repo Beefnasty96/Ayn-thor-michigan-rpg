@@ -168,6 +168,7 @@ namespace Michigan
         {
             switch (move)
             {
+                case >= Move.ShuffleA: return ZombieMoves.PaceOf(move);
                 case Move.Walk: return 0.48f; case Move.Run: return 2.47f; case Move.Plod: return 0.38f; case Move.Hunt: return 1.32f;
                 case Move.Lurch: return 1.12f; case Move.LimpL: case Move.LimpR: return 0.42f; case Move.Crawl: return 0.30f; case Move.ChaseA: case Move.ChaseB: return 3.6f;
             }

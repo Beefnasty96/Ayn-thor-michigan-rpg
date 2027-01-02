@@ -184,10 +184,12 @@ namespace Michigan
         {
             readout.Show(PerformanceReadout.Size.Full); int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 12; yield return new WaitForSecondsRealtime(3f);
             var one = Survivor; var gun = Hands.Gun; var carry = Searcher.Stash.Carry; one.ComeAlive(); one.Unhurt = true; gun.Perfect = true; carry.Limit = () => 9999; string shot = Arguments.Get("-shot"); Item rifle = null; if (carry.List.Find(i => i.Id == "fire_axe") == null) carry.List.Add(Items.Make("fire_axe"));
-            foreach (Item it in (System.Collections.IEnumerable)GunsPage.Crate()["holds"]) { if (it.Id == "m4a1") rifle = it; if (it.Id == "m4a1" || it.Id == "pistol" || it.Id == "mag_1911") carry.List.Add(it); if (GunItems.IsAmmo(it.Id)) { it["rounds"] = 2000.0; carry.List.Add(it); } } carry.Tell(); var pistol = carry.List.Find(i => i.Id == "pistol");
+            foreach (Item it in (System.Collections.IEnumerable)GunsPage.Crate()["holds"]) { if (it.Id == "m4a1") rifle = it; if (it.Id == "m4a1" || it.Id == "pistol") { carry.List.Add(it); for (int k = 0; k < 24; k++) carry.List.Add(GunItems.FullMag(Guns.MagOf(it).Id, Guns.PlainLoad(Guns.Of(it).Cal))); } if (GunItems.IsAmmo(it.Id)) { it["rounds"] = 2000.0; carry.List.Add(it); } } carry.Tell(); var pistol = carry.List.Find(i => i.Id == "pistol");
             foreach (string s in (Arguments.Get("-zombies") ?? "200,400").Split(','))
             {
-                int most = int.Parse(s, CultureInfo.InvariantCulture); zombies.Clear(); zombies.Empty = true; zombies.More(most); yield return new WaitForSecondsRealtime(3f);
+                int most = int.Parse(s, CultureInfo.InvariantCulture); zombies.Clear(); zombies.Empty = true; yield return null; var middle = player.transform.position; int stand = 0;
+                for (int k = 0; k < most * 12 && stand < most; k++) { float a = UnityEngine.Random.value * Mathf.PI * 2, d = Mathf.Sqrt(Mathf.Lerp(12 * 12, 75 * 75, UnityEngine.Random.value)); var p = middle + new Vector3(Mathf.Sin(a) * d, 0, Mathf.Cos(a) * d); if (Physics.Raycast(p + Vector3.up * 40, Vector3.down, out var roof, 80) && roof.point.y < middle.y + 2) { zombies.Stand(stand % 5 < 2 ? ZombieModels.Man : stand % 5 < 4 ? ZombieModels.Woman : ZombieModels.Big, roof.point, UnityEngine.Random.value * 6.28f); stand++; if (stand % 20 == 0) yield return null; } }
+                yield return new WaitForSecondsRealtime(3f);
                 foreach (string with in new[] { "rifle", "pistol", "axe" })
                 {
                     if (with == "axe") Hands.Take("fire_axe"); else Hands.TakeGun(with == "rifle" ? rifle : pistol); Hands.AutoAim = with == "pistol"; yield return new WaitForSecondsRealtime(1f); zombies.Mob.Hear(player.transform.position, 1);

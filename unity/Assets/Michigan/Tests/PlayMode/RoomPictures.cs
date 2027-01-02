@@ -36,7 +36,7 @@ namespace Michigan.Tests
         {
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
-            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } if (kinds.Contains("guns")) { yield return Guns(world, player, cam); yield break; } if (kinds.Contains("fight")) { yield return Fight(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
+            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } if (kinds.Contains("moves")) { yield return Moves(world, player, cam); yield break; } if (kinds.Contains("guns")) { yield return Guns(world, player, cam); yield break; } if (kinds.Contains("fight")) { yield return Fight(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
             if (mode == "shelves") { yield return Shelves(kinds, world, player, cam); yield break; }
             var start = world.ToWorld(player.transform.position);
             foreach (string wish in kinds)
@@ -135,6 +135,19 @@ namespace Michigan.Tests
             Large("knives in them"); Shot(all[4], "spine_02"); Shot(all[4], "thigh_l"); Shot(all[5], "spine_03"); yield return new WaitForSeconds(0.1f); Large("shot"); Cut(all[0], "upperarm_l"); Cut(all[1], "lowerarm_r"); Cut(all[2], "thigh_l"); yield return new WaitForSeconds(0.25f); Large("limbs off, in the air"); yield return new WaitForSeconds(2.5f); Large("and a little later");
             foreach (var m in all.Skip(3)) { zombies.FleshOf(m).Injuries.Hurt("brain", 500); m.React(true); } yield return new WaitForSeconds(3); player.SetLook(0, -25); yield return null; Large("dead and crawling");
             if (zombies.Fallen.Count > 0) { var f = zombies.Fallen[0].Feet; player.Place(f + new Vector3(0, 0.1f, -1.6f)); player.SetLook(0, -40); yield return new WaitForSeconds(0.3f); Large("a body: " + one.Searcher.Prompt); }
+            Save();
+        }
+
+        /// Every new move of the zombies from the side, eight moments of each: -Spots screens:moves
+        static IEnumerator Moves(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("moves"); var large = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var full = new Texture2D(1920, 1080, TextureFormat.RGB24, false); var zombies = Object.FindAnyObjectByType<Zombies>(); var hands = Object.FindAnyObjectByType<Hands>(); zombies.Clear(); player.SetFlying(false); player.SetLook(0, -8); yield return new WaitForSeconds(1.5f);
+            hands.Gun.PutAway(); hands.Take(null); var at = player.transform.position; int sheet = 0;
+            for (int from = 0; from < ZombieMoves.New.Length; from += 2)
+            {
+                var ids = new List<int>(); for (int r = 0; r < 2 && from + r < ZombieMoves.New.Length; r++) { var e = ZombieMoves.New[from + r]; for (int k = 0; k < 8; k++) { int id = zombies.Put((from + r) % 3, at + new Vector3((k - 3.5f) * 1.25f, 0, 6.3f + r * 2.6f), e.pace > 0 ? Mathf.PI / 2 : Mathf.PI * 0.62f, e.move); zombies.Bodies.Play(id, e.move, 0, 0); zombies.Bodies.Seek(id, e.seconds * k / (e.pace > 0 ? 8f : 7.01f)); ids.Add(id); } }
+                yield return null; yield return null; cam.targetTexture = large; cam.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null; cam.targetTexture = null; File.WriteAllBytes($"Logs/picture-moves-{++sheet:00}.png", full.EncodeToPNG()); Shoot(cam, $"{ZombieMoves.New[from].move} in front"); foreach (int id in ids) zombies.Bodies.Remove(id);
+            }
             Save();
         }
 

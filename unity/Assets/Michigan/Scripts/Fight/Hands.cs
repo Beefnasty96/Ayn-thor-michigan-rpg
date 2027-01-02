@@ -237,7 +237,8 @@ namespace Michigan
             foreach (var m in near) foreach (var p in zombies.Passes(m, eye, to)) { float far = Vector3.Distance(eye, p.In); if (far < best) { best = far; who = m; at = p.In; } }
             if (who == null) return false;
             // The edge comes in from the side it is swung from, and from the front.
-            var q = at + way * 0.02f; var edge = (side * 0.75f + way * 0.65f).normalized; var r = zombies.Blow(who, q - edge * 0.12f, q + edge * 0.45f, joules, Held.Sharp) ?? zombies.Blow(who, eye, q + way * 0.4f, joules, Held.Sharp); if (r == null) return false;
+            var q = at + way * 0.02f; var edge = (side * 0.75f + way * 0.65f).normalized; var push = side + way * 0.75f;      // (it is thrown aside and away)
+            var r = zombies.Blow(who, q - edge * 0.12f, q + edge * 0.45f, joules, Held.Sharp, push) ?? zombies.Blow(who, eye, q + way * 0.4f, joules, Held.Sharp, push); if (r == null) return false;
             Puffs.Puff(at, -way + side * 0.5f, Puffs.Blood, 14, 2); Sounds.Play(Held.Sharp ? "chop" : "clang", at, 0); Blood = Mathf.Min(Blood + 0.2f, 1); if (Paint(Held) is { } wet && wet) wet.SetFloat(bloodId, Blood); kick = -0.025f; Body.Hold.Pause = 0.07f; Tell(r, Held.Skill); return true;      // it bites
         }
 

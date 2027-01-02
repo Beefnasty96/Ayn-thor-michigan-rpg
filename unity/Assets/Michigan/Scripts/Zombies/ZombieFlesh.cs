@@ -61,6 +61,16 @@ namespace Michigan
             acts = 0; reel = behind ? 0.85 : 0.8; Do(behind ? Move.Stumble : Move.Stagger, 0.07f); Stand();
         }
 
+        /// For comparing fights with and without it.
+        public static bool BlowsRock = true;
+        /// A blow with a weapon rocks it back, and it has to find its feet again: `hard` is 1 for a good swing of the axe. A light one turns it aside, a heavy one sends it two steps back. Whatever it was about to do is over.
+        public void Rocked(Vector3 way, double hard)
+        {
+            if (!BlowsRock || Low || Down || tumble >= 0) return; way.y = 0; if (way.magnitude < 0.01f) return; way = way.normalized; push = way * (float)Math.Min(Math.Max(0.9 + 1.7 * hard, 1.2), 4.2);
+            var left = new Vector3(-Ahead.y, 0, Ahead.x); float across = Vector3.Dot(way, left); bool behind = Vector3.Dot(way, new Vector3(Ahead.x, 0, Ahead.y)) > 0.5f; var m = behind ? Move.Stumble : hard >= 1.25 ? Move.Reel : across < -0.5f ? Move.RockL : across > 0.5f ? Move.RockR : Move.RockBack;
+            acts = 0; reel = m switch { Move.Stumble => 0.85, Move.Reel => 1.0, Move.RockBack => 0.66, _ => 0.56 }; Do(m, 0.05f); Stand();
+        }
+
         /// Knocks it off its feet. forward: it lands on its face.
         public void Fall(Vector3 way, bool forward)
         {

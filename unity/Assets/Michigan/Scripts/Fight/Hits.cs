@@ -30,7 +30,7 @@ namespace Michigan
         public List<BodyHits.Pass> Passes(ZombieMind m, Vector3 a, Vector3 b) => InTheWay(m, a, b) ? FleshOf(m).Passes(a, b) : none; static readonly List<BodyHits.Pass> none = new List<BodyHits.Pass>();
 
         /// A weapon swings through from a to b. Null for a miss.
-        public HitReport Blow(ZombieMind m, Vector3 a, Vector3 b, double joules, bool sharp)
+        public HitReport Blow(ZombieMind m, Vector3 a, Vector3 b, double joules, bool sharp, Vector3? from = null)
         {
             if (!InTheWay(m, a, b)) return null; var f = FleshOf(m); var r = f.Blow(a, b, joules, sharp); if (r == null) return null; var way = (b - a).normalized;
             if (r.Piece != null)
@@ -40,6 +40,7 @@ namespace Michigan
             Show(m, r.Destroyed || r.Severed != "");
             // Live ones are knocked off their feet by a hard blow now and then.
             if (!m.Low && Mob.Luck.Float() < Math.Min(Math.Max((joules - 70) / 450, 0), 0.4)) m.Fall(b - a, Vector3.Dot(b - a, new Vector3(m.Ahead.x, 0, m.Ahead.y)) > 0.2f);
+            else if (!m.Dead) m.Rocked(from ?? way, joules / 110 * (sharp ? 1 : 1.25) / (m.Kind == ZombieModels.Big ? 1.35 : 1));
             return r;
         }
 
