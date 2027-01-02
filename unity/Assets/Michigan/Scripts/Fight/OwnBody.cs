@@ -58,6 +58,7 @@ namespace Michigan
 
         /// The arms as they hold on now, for a body that stands there. Then Bone() says where things are.
         public void Pose() { arms.Rest(); Hold.Lay(arms); arms.Settle(); }
+        public Figure Arms => arms;
         public Vector3 Bone(string name) => arms.At(Model.Bone(name));
         public (Vector3 at, Quaternion turn) Magazine { get { int b = Model.Bone("magazine"); return (arms.At(b), arms.Around(b)); } }
 

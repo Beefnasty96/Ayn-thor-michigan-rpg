@@ -36,7 +36,7 @@ namespace Michigan.Tests
         {
             var cam = player.Eyes.GetComponent<Camera>(); player.SetFlying(true); string mode = list.Split(':')[0]; var kinds = list.Substring(mode.Length + 1).Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (mode == "pieces") { Pieces(kinds, cam, world); yield break; }
-            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } if (kinds.Contains("fight")) { yield return Fight(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
+            if (mode == "screens") { if (kinds.Contains("camp")) { yield return Camp(world, player, cam); yield break; } if (kinds.Contains("guns")) { yield return Guns(world, player, cam); yield break; } if (kinds.Contains("fight")) { yield return Fight(world, player, cam); yield break; } yield return Body(world, player, cam); yield break; }
             if (mode == "shelves") { yield return Shelves(kinds, world, player, cam); yield break; }
             var start = world.ToWorld(player.transform.position);
             foreach (string wish in kinds)
@@ -136,6 +136,26 @@ namespace Michigan.Tests
             foreach (var m in all.Skip(3)) { zombies.FleshOf(m).Injuries.Hurt("brain", 500); m.React(true); } yield return new WaitForSeconds(3); player.SetLook(0, -25); yield return null; Large("dead and crawling");
             if (zombies.Fallen.Count > 0) { var f = zombies.Fallen[0].Feet; player.Place(f + new Vector3(0, 0.1f, -1.6f)); player.SetLook(0, -40); yield return new WaitForSeconds(0.3f); Large("a body: " + one.Searcher.Prompt); }
             Save();
+        }
+
+        /// Guns in the hands, at the eye, fired, on their page and on the ground: -Spots screens:guns
+        static IEnumerator Guns(WorldStreamer world, FirstPersonPlayer player, Camera cam)
+        {
+            Begin("guns"); var large = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; var full = new Texture2D(1920, 1080, TextureFormat.RGB24, false); int count = 0; var one = Object.FindAnyObjectByType<Survivor>(); var zombies = Object.FindAnyObjectByType<Zombies>(); var hands = Object.FindAnyObjectByType<Hands>(); var gun = hands.Gun;
+            void Large(string says) { cam.targetTexture = large; cam.Render(); RenderTexture.active = large; full.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); RenderTexture.active = null; cam.targetTexture = null; File.WriteAllBytes($"Logs/picture-guns-{++count:00}.png", full.EncodeToPNG()); Shoot(cam, says); }
+            IEnumerator Frame(Component screen, string says) { var c = screen.GetComponent<Canvas>(); var mode = c.renderMode; c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 0.12f; cam.targetTexture = large; yield return null; Canvas.ForceUpdateCanvases(); yield return null; Canvas.ForceUpdateCanvases(); Large(says); cam.targetTexture = target; c.renderMode = mode; yield return null; }
+            zombies.Clear(); one.ComeAlive(); one.Unhurt = true; gun.Perfect = true; player.SetFlying(false); player.SetLook(0, -4); yield return new WaitForSeconds(1.5f); var crate = ((IEnumerable)GunsPage.Crate()["holds"]).Cast<Item>().ToList(); foreach (var it in crate) if (GunItems.IsGun(it.Id) || GunItems.IsAmmo(it.Id) || GunItems.IsMag(it.Id)) one.Searcher.Stash.Carry.List.Add(it); one.Searcher.Stash.Carry.Tell();
+            void Those() { zombies.Clear(); for (int k = 0; k < 5; k++) zombies.Stand(k % 3, player.transform.position + new Vector3((k - 2) * 1.1f, 0, 7 + k % 2 * 3), Mathf.PI); }
+            foreach (var g in crate.Where(i => GunItems.IsGun(i.Id)))
+            {
+                Those(); hands.TakeGun(g); yield return new WaitForSeconds(0.7f); if (!gun.Chamber) { gun.Reload(); for (float t = 0; t < 8 && !(gun.Chamber && gun.Act == "" && !gun.Reloading); t += Time.deltaTime) yield return null; Those(); } yield return null; Large(g.Id); hands.AutoAim = true; yield return new WaitForSeconds(0.8f); Large(g.Id + " aimed"); hands.AutoAim = false; yield return new WaitForSeconds(0.4f); gun.Shoot(); Large(g.Id + " fired"); yield return new WaitForSeconds(1.5f); gun.Shoot(); yield return new WaitForSeconds(1.5f); gun.Reload(); yield return new WaitForSeconds(0.8f); Large(g.Id + " reloads: " + gun.Act); for (float t = 0; t < 20 && (gun.Reloading || gun.Act != ""); t += Time.deltaTime) yield return null;
+            }
+            // With glass on them.
+            void Fit(string id, string part) { var g = crate.First(i => i.Id == id); Michigan.Guns.PutPart(g, part, 3); hands.TakeGun(g); gun.Refresh(); }
+            foreach (var (id, kind) in new[] { ("m4a1", false), ("m4a1", true), ("rem_700", true), ("glock_17", false) }) { var optic = Michigan.Guns.Parts.Values.FirstOrDefault(p => p.Optic && p.OpticTo > 1 == kind && Michigan.Guns.Fits(p.Id, crate.First(i => i.Id == id))); if (optic == null) continue; Those(); Fit(id, optic.Id); yield return new WaitForSeconds(0.7f); Large($"{id} with {optic.Name}"); hands.AutoAim = true; yield return new WaitForSeconds(0.9f); yield return Frame(hands.Screen, "through " + optic.Name); hands.AutoAim = false; yield return new WaitForSeconds(0.5f); }
+            hands.TakeGun(crate.First(i => i.Id == "m4a1")); yield return new WaitForSeconds(0.7f); yield return Frame(hands.Screen, "what the screen says"); one.Screen.Open(); one.Screen.Turn(2); for (int k = 0; k < 4; k++) yield return null; foreach (var c in Camera.allCameras) if (c.name == "Gun camera") c.Render(); yield return Frame(one.Screen, "the guns page"); one.Screen.GunPage.Pick("sights"); yield return Frame(one.Screen, "its sights"); one.Screen.Close(); hands.Gun.PutAway(); zombies.Clear(); yield return null;
+            int n = 0; foreach (var it in crate.Concat(new[] { "fire_axe", "shovel", "pry_bar", "pickaxe", "pistol" }.Select(i => Items.Make(i))).Where(i => GunLooks.Has(i.Id)).OrderByDescending(i => GunLooks.Size(i).High.X)) { bool big = n < 13; var p = player.transform.position + (big ? new Vector3(n % 4 * 1.05f - 1.6f, 0, 1.2f + n / 4 * 0.45f) : new Vector3((n - 13) % 26 * 0.2f - 2.5f, 0, 3.1f + (n - 13) / 26 * 0.35f)); float high = world.HeightAt(world.ToWorld(p)); if (!float.IsNaN(high)) p.y = high; one.Searcher.Stash.Laid.Put(it, p, Quaternion.identity); n++; }
+            player.SetLook(0, -48); yield return new WaitForSeconds(0.6f); Large("guns and tools on the ground"); player.SetLook(0, -24); yield return new WaitForSeconds(0.3f); Large("parts behind them"); Save();
         }
 
         /// Books, paper maps, tents and lamps: -Spots screens:camp

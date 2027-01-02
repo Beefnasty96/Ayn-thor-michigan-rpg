@@ -18,6 +18,7 @@ namespace Michigan
     ///   -autotest walk     sprints 500 m along the streets to the east, then flies 3 km to the west, and checks the ground all the way
     ///   -autotest crowd    what the bodies of 200, 400 and 800 zombies around the player cost; -seconds N for each part
     ///   -autotest zombies  what zombies with a mind cost: standing, hunted, in the middle of them, and sprinting 500 m. -zombies 200,400 for how many, -soak N for N more seconds among the last ones
+    ///   -autotest fight    shoots and then swings the axe among zombies that all come, with the dead lying around: -zombies 200,400 for how many, -seconds N for each part
     ///   -autotest inside   what it costs to stand in the nearest house, apartment building and store: -kinds house,store for others, -zombies N around
     ///   -autotest doors    opens a door, climbs in by a window, and then has zombies break in: -zombies N for how many
     ///   -east              with -autotest walk: the flight goes to the east
@@ -69,7 +70,7 @@ namespace Michigan
             Food.Clock = 0; WaterSource.Taken.Clear();
             if (!alone) { Kept = ThingsKept.Add(Searcher.Stash, Application.persistentDataPath); readout.AddLine(() => Kept.Bytes == 0 ? "" : $"kept {Kept.Bytes / 1024} KB, longest save {N(Kept.LongestSave)} ms"); }
             // In checks nothing hurts, unless they are about that.
-            bool lives = !alone || Arguments.Has("-live"); Survivor = Survivor.Add(player, zombies, Searcher, world, Menu, lives, alone ? null : Application.persistentDataPath); if (Arguments.Has("-unhurt")) Survivor.Unhurt = true; Survivor.Kitchen(Resources.Load<Material>("Flame")); Sounds.Add(player, zombies, Survivor); Puffs.Add(world, zombies); Hands = Hands.Add(Survivor); Pockets.Add(Searcher, zombies, world); if (Kept) Kept.Join(Survivor.Fires);
+            bool lives = !alone || Arguments.Has("-live"); Survivor = Survivor.Add(player, zombies, Searcher, world, Menu, lives, alone ? null : Application.persistentDataPath); if (Arguments.Has("-unhurt")) Survivor.Unhurt = true; Survivor.Kitchen(Resources.Load<Material>("Flame")); Sounds.Add(player, zombies, Survivor); Puffs.Add(world, zombies); Hands = Hands.Add(Survivor); Hands.Draws = !alone; Pockets.Add(Searcher, zombies, world); if (Kept) Kept.Join(Survivor.Fires);
             if (lives) readout.AddLine(() => $"health {Survivor.Health.Health():0}   breath {Survivor.Stamina.Left:0}   blood lost {Survivor.Health.Lost:0} %   grabbed {Survivor.Grabs.Many} times{(Survivor.Unhurt ? "   CANNOT BE HURT" : "")}");
             string living = Arguments.Get("-zombies"); zombies.Empty = living == null && alone;
             if (int.TryParse(living?.Split(',')[0], out int many)) zombies.People.Most = many;
@@ -88,6 +89,7 @@ namespace Michigan
             if (Arguments.Get("-autotest") == "walk") StartCoroutine(TestWalk());
             else if (Arguments.Get("-autotest") == "crowd") StartCoroutine(TestCrowd());
             else if (Arguments.Get("-autotest") == "zombies") StartCoroutine(TestZombies());
+            else if (Arguments.Get("-autotest") == "fight") StartCoroutine(TestFight());
             else if (Arguments.Get("-autotest") == "inside") StartCoroutine(TestInside());
             else if (Arguments.Get("-autotest") == "doors") StartCoroutine(TestDoors());
             else if (!Application.isMobilePlatform && !Application.isBatchMode && !Application.isEditor) Cursor.lockState = CursorLockMode.Locked;
@@ -174,6 +176,34 @@ namespace Michigan
             }
             int.TryParse(Arguments.Get("-soak"), out int soak);
             for (int k = 0; k * 60 < soak; k++) { zombies.More(Math.Max(all[all.Count - 1] - zombies.Mob.Minds.Count, 0)); if (k % 2 == 0) zombies.Mob.Hear(player.transform.position, 1); yield return Measure($"zombies, minute {k + 1}", 60, true); }
+            Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: all ok"); Application.Quit(0);
+        }
+
+        /// A fight with the rifle, the pistol and the axe in the middle of a crowd, by someone who can't be hurt.
+        IEnumerator TestFight()
+        {
+            readout.Show(PerformanceReadout.Size.Full); int.TryParse(Arguments.Get("-seconds"), out int seconds); if (seconds == 0) seconds = 12; yield return new WaitForSecondsRealtime(3f);
+            var one = Survivor; var gun = Hands.Gun; var carry = Searcher.Stash.Carry; one.ComeAlive(); one.Unhurt = true; gun.Perfect = true; carry.Limit = () => 9999; string shot = Arguments.Get("-shot"); Item rifle = null; if (carry.List.Find(i => i.Id == "fire_axe") == null) carry.List.Add(Items.Make("fire_axe"));
+            foreach (Item it in (System.Collections.IEnumerable)GunsPage.Crate()["holds"]) { if (it.Id == "m4a1") rifle = it; if (it.Id == "m4a1" || it.Id == "pistol" || it.Id == "mag_1911") carry.List.Add(it); if (GunItems.IsAmmo(it.Id)) { it["rounds"] = 2000.0; carry.List.Add(it); } } carry.Tell(); var pistol = carry.List.Find(i => i.Id == "pistol");
+            foreach (string s in (Arguments.Get("-zombies") ?? "200,400").Split(','))
+            {
+                int most = int.Parse(s, CultureInfo.InvariantCulture); zombies.Clear(); zombies.Empty = true; zombies.More(most); yield return new WaitForSecondsRealtime(3f);
+                foreach (string with in new[] { "rifle", "pistol", "axe" })
+                {
+                    if (with == "axe") Hands.Take("fire_axe"); else Hands.TakeGun(with == "rifle" ? rifle : pistol); Hands.AutoAim = with == "pistol"; yield return new WaitForSecondsRealtime(1f); zombies.Mob.Hear(player.transform.position, 1);
+                    yield return null; readout.StartOver(); float since = Time.realtimeSinceStartup, next = 0; int kills = one.Kills, rounds = Hands.Bullets.Fired, hits = 0; void Hit(Bullets.BodyHit h) => hits++; Hands.Bullets.Hit += Hit;
+                    while (Time.realtimeSinceStartup < since + seconds)
+                    {
+                        ZombieMind best = null; float far = with == "axe" ? 2.4f : 30; foreach (var m in zombies.Mob.Minds) { if (m.Dead || m.Gone || m.Body < 0) continue; float d = Vector3.Distance(m.Feet, player.transform.position); if (d < far) { far = d; best = m; } }
+                        foreach (var p in one.Health.Parts.Values) p.Strain = 0; one.Stamina.Left = 100;
+                        if (best != null) { var to = (Vector3)zombies.FleshOf(best).Pose.Middle("head") - player.Eyes.position; player.SetLook(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, Mathf.Asin(to.normalized.y) * Mathf.Rad2Deg); }
+                        if (Time.time > next) { if (with == "axe") { if (best != null) Hands.Swing(Hands.Body.Hold.Move == "axe_swing" ? "axe_back" : "axe_swing"); next = Time.time + 0.1f; } else if (gun.Loaded == 0 || !gun.Chamber) { gun.Reload(); next = Time.time + 0.3f; } else if (best != null && gun.Shoot()) next = Time.time + (with == "rifle" ? 0.1f : 0.35f); }
+                        yield return null;
+                    }
+                    Hands.Bullets.Hit -= Hit; Debug.Log(FormattableString.Invariant($"READOUT fight with {with} among {most}: {readout.Summary()}; {one.Kills - kills} killed, {Hands.Bullets.Fired - rounds} rounds, {hits} hits, {zombies.Fallen.Count} bodies lie there| {readout.LastText.Replace("\n", " | ")}"));
+                    if (shot != null) { ScreenCapture.CaptureScreenshot(shot.Replace(".png", $"-{with}-{most}.png")); yield return new WaitForSecondsRealtime(0.5f); }
+                }
+            }
             Debug.Log("READOUT memory: " + PerformanceReadout.Memory()); Debug.Log("AUTOTEST walk: all ok"); Application.Quit(0);
         }
 

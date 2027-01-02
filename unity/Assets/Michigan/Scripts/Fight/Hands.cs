@@ -9,7 +9,8 @@ namespace Michigan
     /// The player's hands in a fight: shoving zombies away, stomping on those that lie there, and swinging the axe, the pry bar, the pickaxe and the shovel (player_hands.gd, player_axe.gd and those built on it).
     ///   L1 / Q             shove; at one that lies in front with none standing there: stomp
     ///   RT / left mouse    swing, hold to keep swinging; the same as L1 with empty hands
-    ///   LT / right mouse   overhead chop                 D-pad right / 1   the next thing into the hands
+    ///   LT / right mouse   overhead chop, aim            D-pad right / 1   the next thing into the hands; held, or 2: single shots, bursts, full auto
+    ///   B / R              reload                        D-pad up, down / wheel, while aiming: the power of a scope
     public sealed class Hands : MonoBehaviour
     {
         const float Reach = 1.45f, Wide = 0.55f, Boot = 1.15f;      // metres from the middle of one to the middle of the other; cosine of how far beside the way one looks; how far away the head may be to step on it
@@ -34,13 +35,13 @@ namespace Michigan
 
         /// What the last blow or boot did; the hands arrived: how many they pushed, and how many of those fell.
         public event Action<HitReport> Landed; public event Action<int, int> Shoved;
-        public Tool Held { get; private set; } public OwnBody Body { get; private set; }
+        public Tool Held { get; private set; } public OwnBody Body { get; private set; } public PlayerGun Gun { get; private set; } public Bullets Bullets { get; private set; } public GunHud Screen { get; private set; }
         /// "shove", "stomp" or "struck" while it goes on.
         public string Act { get; private set; } = "";
         public bool Swinging => Held != null && Body.Hold.Move != Held.Ready && !pushing;
         public float Blood { get; private set; }
 
-        Survivor of; FirstPersonPlayer player; Zombies zombies; InputActionMap map; InputAction shove, fire, aim, next; readonly Dictionary<string, Material> paints = new Dictionary<string, Material>(); Dice dice;
+        Survivor of; FirstPersonPlayer player; Zombies zombies; InputActionMap map; InputAction shove, fire, aim, next, reload, mode, closer, farther, wheel; float held = -1; readonly Dictionary<string, Material> paints = new Dictionary<string, Material>(); Dice dice;
         double through, rate = 1; bool landed = true, struck = true, pressed = true, pushing; float raise, kick, step, sway; Vector3 eyes; ZombieMind target; AudioSource voice; Tool was; static readonly int bloodId = Shader.PropertyToID("_Blood");
         /// For checks, that press no buttons: hold down the first or the second trigger.
         public bool AutoFire, AutoAim;
@@ -48,16 +49,17 @@ namespace Michigan
         public static Hands Add(Survivor s)
         {
             var o = new GameObject("Hands").AddComponent<Hands>(); o.of = s; o.player = s.Player; o.zombies = s.Zombies; o.dice = s.Dice; o.Body = new OwnBody(Resources.Load<Material>("OwnBody"));
-            o.voice = o.gameObject.AddComponent<AudioSource>(); o.voice.playOnAwake = false; o.voice.spatialBlend = 0; s.Grabs.Tried += (z, part, kind) => o.Struck(); s.Searcher.More = o.Prompt; return o;
+            o.voice = o.gameObject.AddComponent<AudioSource>(); o.voice.playOnAwake = false; o.voice.spatialBlend = 0; o.Bullets = Bullets.Add(s.World, s.Zombies); o.Gun = new PlayerGun(s, o.Body, o.gameObject, o.Bullets); o.Screen = GunHud.Add(s, o); s.Lamps.OnGun = o.Gun.Light; s.Screen.GunPage.Hands = o; s.Grabs.Tried += (z, part, kind) => o.Struck(); s.Searcher.More = o.Prompt; return o;
         }
         void Awake()
         {
             map = new InputActionMap("Hands"); InputAction B(string name, params string[] on) { var a = map.AddAction(name, InputActionType.Button); foreach (string b in on) a.AddBinding(b); return a; }
-            shove = B("Shove", "<Gamepad>/leftShoulder", "<Keyboard>/q"); fire = B("Fire", "<Gamepad>/rightTrigger", "<Mouse>/leftButton"); aim = B("Aim", "<Gamepad>/leftTrigger", "<Mouse>/rightButton"); next = B("Next", "<Gamepad>/dpad/right", "<Keyboard>/1"); map.Enable();
+            shove = B("Shove", "<Gamepad>/leftShoulder", "<Keyboard>/q"); fire = B("Fire", "<Gamepad>/rightTrigger", "<Mouse>/leftButton"); aim = B("Aim", "<Gamepad>/leftTrigger", "<Mouse>/rightButton"); next = B("Next", "<Gamepad>/dpad/right", "<Keyboard>/1"); reload = B("Reload", "<Gamepad>/buttonEast", "<Keyboard>/r"); mode = B("Mode", "<Keyboard>/2");
+            closer = B("Closer", "<Gamepad>/dpad/up"); farther = B("Farther", "<Gamepad>/dpad/down"); wheel = map.AddAction("Wheel", InputActionType.PassThrough, "<Mouse>/scroll/y"); map.Enable();
         }
         void OnEnable() => UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Draw;
         void OnDisable() => UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Draw;
-        void OnDestroy() { map.Dispose(); Body?.Dispose(); player.Slow = 1; player.Kick = 0; }
+        void OnDestroy() { map.Dispose(); Gun?.Dispose(); Body?.Dispose(); player.LookRate = player.MouseRate = 1; player.Slow = 1; player.Kick = 0; }
 
         // ------------------------------------------------------------ what is in them
 
@@ -71,16 +73,32 @@ namespace Michigan
         /// Puts a tool in the hands, or nothing (null).
         public void Take(string id)
         {
-            var t = id == null ? null : Array.Find(Tools, o => o.Id == id); if (t != null && ItemOf(t) == null) t = null; if (t == Held) return;
+            var t = id == null ? null : Array.Find(Tools, o => o.Id == id); if (t != null && ItemOf(t) == null) t = null; if (Gun.Out) Gun.PutAway(); if (t == Held) return;
             Held = t; raise = 0; landed = true; pushing = false; if (t == null) return; Ready(); Body.Hold.Hold(t.Ready, 0.01f, true); eyes = EyesIn(t.Ready);
         }
+        /// Takes one of the guns they carry into the hands. False if they have none.
+        public bool TakeGun(Item g = null)
+        {
+            var all = Guns_(); if (g == null) g = Gun.Item != null && all.Contains(Gun.Item) ? Gun.Item : all.Count > 0 ? all[0] : null; if (g == null) return false; Held = null; pushing = false; landed = true; if (Act != "") Act = ""; Ready(); Gun.Wield(g); return true;
+        }
+        /// For checks: false, and no gun comes into the hands by itself.
+        public bool Draws;
+        /// What they no longer have can't be in their hands. The first gun they get comes into them by itself.
+        void Keep()
+        {
+            if (Gun.Item == null && !Draws) return; var all = Guns_(); if (Gun.Item != null && all.Contains(Gun.Item)) return; if (Gun.Item == null && (all.Count == 0 || Held != null)) return; bool was = Gun.Out && Gun.Item != null; if (Gun.Item == null) Ready(); Gun.Wield(all.Count > 0 && Draws ? all[0] : null); if (was) Gun.PutAway();
+        }
+        /// The guns that can be taken into the hands: all but those in bags. What hangs on the player comes first.
+        public List<Item> Guns_() { var all = of.Searcher.Stash.Carry.InOrder().FindAll(i => GunItems.IsGun(i.Id)); return all; }
         public void Next()
         {
+            // The guns first, then the tools, then nothing.
+            if (Held == null) { var guns = Guns_(); int k = Gun.Out ? guns.IndexOf(Gun.Item) + 1 : 0; if (k < guns.Count) { TakeGun(guns[k]); return; } if (Gun.Out) Gun.PutAway(); }
             int from = Held == null ? -1 : Array.IndexOf(Tools, Held); for (int k = from + 1; k < Tools.Length; k++) if (ItemOf(Tools[k]) != null) { Take(Tools[k].Id); return; } Take(null);
         }
 
         /// The arms are made when they are first needed, and again when the player wears something else.
-        void Ready() { if (Body.Dress(of.Woman, of.Wears)) { eyes = EyesIn(Held != null ? Held.Ready : "idle"); if (Body.Hold.Move == "") Body.Hold.Hold(Held != null ? Held.Ready : "shove"); } }
+        void Ready() { if (Body.Dress(of.Woman, of.Wears)) { eyes = EyesIn(Held != null ? Held.Ready : "idle"); if (Body.Hold.Move == "") Body.Hold.Hold(Gun.Out ? "pistol_aim" : Held != null ? Held.Ready : "shove"); } }
         Vector3 EyesIn(string move) => (Vector3)(Body.Hold.PlaceIn(move, "upperarm_l") + Body.Hold.PlaceIn(move, "upperarm_r")) * 0.5f + eyesAt * Body.Model.Tall;
 
         bool Free => !player.Flying && !player.Climbing && !player.Frozen && !of.Health.Dead && !of.Sleeper.On && !of.Searcher.Screen.IsOpen && !of.Searcher.Placer.IsOpen && !of.Searcher.Entry.IsOpen && !of.Searcher.Entry.IsBusy;
@@ -95,11 +113,11 @@ namespace Michigan
         {
             if (!Free || Busy || Swinging) return false; Ready(); target = Standing().Count == 0 ? LiesThere() : null; through = 0; struck = false; rate = of.Able.PushRate();
             if (target != null) { Act = "stomp"; of.Exert(2.4, 8, 7); Strain(0.9, stomps); return true; }
-            Act = "shove"; pushing = Held != null; landed = true; Body.Hold.Hold(Held != null ? Held.Shove : "shove", Held != null ? 0.07f : 0.05f, true); Body.Hold.Rate = (float)rate; of.Exert(1.6, 7, 5); Strain(0.6, pushes); return true;
+            Act = "shove"; landed = true; if (Gun.Out) { Gun.Push((float)rate); of.Exert(1.6, 7, 5); Strain(0.6, pushes); return true; } pushing = Held != null; Body.Hold.Hold(Held != null ? Held.Shove : "shove", Held != null ? 0.07f : 0.05f, true); Body.Hold.Rate = (float)rate; of.Exert(1.6, 7, 5); Strain(0.6, pushes); return true;
         }
 
         /// Something got hold of the player: the arms fly up.
-        void Struck() { if (Busy || !Free || Held != null) return; Ready(); Act = "struck"; through = 0; rate = 1; struck = true; Body.Hold.Hold("struck", 0.05f, true); Body.Hold.Rate = 1; }
+        void Struck() { if (Busy || !Free || Held != null || Gun.Out) return; Ready(); Act = "struck"; through = 0; rate = 1; struck = true; Body.Hold.Hold("struck", 0.05f, true); Body.Hold.Rate = 1; }
 
         void Strain(double much, (string, double)[] parts, string skill = "") { much *= of.Able.Strain(skill); foreach (var (part, share) in parts) of.Health.Tire(part, much * share); }
 
@@ -246,9 +264,9 @@ namespace Michigan
         void Update()
         {
             float dt = Time.deltaTime; bool free = Free, first = fire.IsPressed() || AutoFire, second = aim.IsPressed() || AutoAim; if (!free) pressed = true;       // (a trigger pulled in a menu doesn't count)
-            if (Held != null && ItemOf(Held) == null) Take(null);
-            if (free) { if (next.WasPressedThisFrame()) Next(); if (shove.WasPressedThisFrame()) Push(); if (Held == null && first && !pressed) Push(); pressed = first && (pressed || Held == null); }
-            raise = Mathf.MoveTowards(raise, Held != null && free ? 1 : 0, dt * 4.5f); if (Body.Hold != null) Body.Hold.Tick(dt);
+            if (Held != null && ItemOf(Held) == null) Take(null); Keep();
+            Buttons(free, dt); if (free) { if (shove.WasPressedThisFrame()) Push(); if (Held == null && !Gun.Out && first && !pressed) Push(); pressed = first && (pressed || Held == null && !Gun.Out); }
+            raise = Mathf.MoveTowards(raise, Held != null && free ? 1 : 0, dt * 4.5f); if (Body.Hold != null) Body.Hold.Tick(dt); if (Gun.Out) Ready(); Gun.Tick(dt, free && Act != "stomp", first && !pressed, second && free);
             if (Act != "")
             {
                 through += dt * rate / (Act == "stomp" ? StompLong : Act == "shove" ? ShoveLong : StruckLong); if (Act == "shove" && !struck && through >= Lands - 0.12 && !voice.isPlaying) Say("swish", 0.8f);
@@ -259,7 +277,14 @@ namespace Michigan
                 if (pushing) { if (!free || Body.Hold.Through >= 0.999f) { pushing = false; Rest(0.12f); } }
                 else if (free) Strikes(first && !pressed, second); else if (Swinging) Rest(0.2f);
             }
-            sway += dt; if (player.OnGround) { var v = player.Velocity; step += new Vector2(v.x, v.z).magnitude * dt * 1.9f; } if (!first) pressed = false; kick = Mathf.Lerp(kick, 0, 1 - Mathf.Exp(-dt * 12)); player.Kick = kick; player.Slow = Act == "stomp" ? 0.15f : Act == "shove" ? 0.55f : 1;
+            sway += dt; if (player.OnGround) { var v = player.Velocity; step += new Vector2(v.x, v.z).magnitude * dt * 1.9f; } if (!first) pressed = false; kick = Mathf.Lerp(kick, 0, 1 - Mathf.Exp(-dt * 12)); player.Kick = kick + Gun.ViewKick; player.Slow = Act == "stomp" ? 0.15f : Act == "shove" ? 0.55f : 1;
+        }
+
+        /// D-pad right: a tap takes the next thing, holding it changes from single shots to bursts.
+        void Buttons(bool free, float dt)
+        {
+            if (!free) { held = -1; return; } if (next.WasPressedThisFrame()) held = 0; else if (held >= 0) { held += dt; if (held >= 0.35f && Gun.Out) { held = -1; Gun.NextMode(); } else if (!next.IsPressed()) { held = -1; Next(); } }
+            if (!Gun.Out) return; if (reload.WasPressedThisFrame()) Gun.Reload(); if (mode.WasPressedThisFrame()) Gun.NextMode(); if (Gun.Aim < 0.5f) return; float w = wheel.ReadValue<float>(); if (closer.WasPressedThisFrame() || w > 0) Gun.ChangeZoom(1); else if (farther.WasPressedThisFrame() || w < 0) Gun.ChangeZoom(-1);
         }
 
         // ------------------------------------------------------------ how it looks
@@ -273,7 +298,7 @@ namespace Michigan
         public bool Hidden;
         void Draw(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
         {
-            if (Hidden || Body?.Hold == null || camera.transform != player.Eyes) return; Body.Camera = camera; var cam = player.Eyes;
+            if (Hidden || Body?.Hold == null || camera.transform != player.Eyes) return; Body.Camera = camera; var cam = player.Eyes; if (Gun.Out) { Gun.Draw(camera); return; }
             if (Act == "stomp") { var q = player.transform; Body.DrawLeg(q.position + q.up * player.Lift + q.forward * 0.10f, q.rotation, (float)through * Body.Model.Moves["stomp"].Long); }
             if (Held != null && raise > 0.02f && !player.Climbing)
             {

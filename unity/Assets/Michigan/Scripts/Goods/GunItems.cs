@@ -14,8 +14,8 @@ namespace Michigan
             foreach (object r in Tables.Row(Tables.Of("ItemKinds", "GOODS")["gp_optics"])) if (r is List<object> l) optics.Add((string)l[0]);
             paints = Tables.List("Guns", "PAINTS").Count;
         }
-        static Dictionary<string, object> G(string id) => (Dictionary<string, object>)all[id];
-        static Dictionary<string, object> P(string id) => (Dictionary<string, object>)parts[id];
+        static Dictionary<string, object> G(string id) { Ready(); return (Dictionary<string, object>)all[id]; }
+        static Dictionary<string, object> P(string id) { Ready(); return (Dictionary<string, object>)parts[id]; }
 
         public static bool IsGun(string id) { Ready(); return all.ContainsKey(id); }
         public static bool IsAmmo(string id) { Ready(); return loads.ContainsKey(id); }
@@ -120,6 +120,7 @@ namespace Michigan
 
         public static double Weight(Item it)
         {
+            Ready();
             if (loads.Dict(it.Id) is Dictionary<string, object> l) return l.Number("lb") * it.Num("rounds", l.Number("box")) / l.Number("box") * it.N;
             if (parts.ContainsKey(it.Id)) return P(it.Id).Number("lb") * it.N;
             double sum = 0;

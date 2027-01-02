@@ -53,7 +53,7 @@ namespace Michigan
         void Turn() { transform.localRotation = Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0); eyes.localRotation = Quaternion.Euler(Mathf.Lerp(pitch - Kick, -0.12f, fallen) * Mathf.Rad2Deg, 0, fallen * 1.25f * Mathf.Rad2Deg); }
         public Transform Eyes => eyes;
         /// A blow or a shot throws the view up by so much, in radians; what the hands do slows the feet; how much higher the eyes are on a road.
-        [System.NonSerialized] public float Kick, Slow = 1; public float Lift => lift;
+        [System.NonSerialized] public float Kick, Slow = 1, LookRate = 1, MouseRate = 1; public float Lift => lift;
 
         /// For the set-up script, which builds the scene.
         public void Set(Transform e, WorldStreamer w) { eyes = e; world = w; }
@@ -95,8 +95,8 @@ namespace Michigan
 
         void Look(float dt)
         {
-            Vector2 turn = controls.StickLook * (StickLook * dt);
-            if (Cursor.lockState == CursorLockMode.Locked) turn += controls.MouseLook * MouseLook;
+            Vector2 turn = controls.StickLook * (StickLook * dt * LookRate);
+            if (Cursor.lockState == CursorLockMode.Locked) turn += controls.MouseLook * (MouseLook * MouseRate);
             yaw += turn.x;
             pitch = Mathf.Clamp(pitch - turn.y, -SteepestLook, SteepestLook);
             Turn();

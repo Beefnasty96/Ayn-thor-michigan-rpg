@@ -196,6 +196,7 @@ namespace Michigan
         {
             People?.Clear(); foreach (var m in extra) TakeAway(m);
             extra.Clear(); asked = 0; while (Fallen.Count > 0) Bury(Fallen[Fallen.Count - 1]);
+            foreach (var m in Mob.Minds) if (!m.Gone) { Mob.Remove(m); if (m.Body >= 0) Bodies.Remove(m.Body); m.Body = -1; }      // (those who were put somewhere one by one)
             for (int k = Bodies.All.Length - 1; k >= 0; k--) if (Bodies.All[k].Kind >= 0) Bodies.Remove(k);
         }
     }

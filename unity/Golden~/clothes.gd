@@ -8,8 +8,14 @@ func _init() -> void:
 	var over := {}
 	for s: String in c.shapes:
 		over[s] = c.shapes[s].get("over", {})
+	var spots := {}
+	for kind: String in ["man", "woman"]:
+		spots[kind] = {}
+		for part: String in BodyHealth.PARTS:
+			var at := BodyFigure.spot(kind, part)
+			spots[kind][part] = [at.x, at.y, at.z]
 	var to := String(OS.get_cmdline_user_args()[0])
-	FileAccess.open(to.path_join("clothes.json"), FileAccess.WRITE).store_string(JSON.stringify({"start": Wardrobe.START, "slots": Wardrobe.SLOTS, "items": items, "over": over}, "", false, true))
+	FileAccess.open(to.path_join("clothes.json"), FileAccess.WRITE).store_string(JSON.stringify({"start": Wardrobe.START, "slots": Wardrobe.SLOTS, "items": items, "over": over, "spots": spots}, "", false, true))
 	var out := PackedFloat64Array()
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 99

@@ -113,7 +113,7 @@ namespace Michigan.EditorTools
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var sky = Load($"{Settings}/Sky.mat", () => new Material(Find("Michigan/Sky")));
-            Load("Assets/Michigan/Resources/Flame.mat", () => new Material(Find("Michigan/Flame"))); Load("Assets/Michigan/Resources/Puff.mat", () => new Material(Find("Michigan/Puff"))); Fighting(); Icons();
+            Load("Assets/Michigan/Resources/Flame.mat", () => new Material(Find("Michigan/Flame"))); Load("Assets/Michigan/Resources/Puff.mat", () => new Material(Find("Michigan/Puff"))); Fighting(); Guns(); Icons();
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Flat;                  // our own shaders take it from Look.cs
             RenderSettings.ambientLight = new Color(0.42f, 0.45f, 0.5f);
@@ -180,6 +180,13 @@ namespace Michigan.EditorTools
                 var m = Keyed(Load($"Assets/Michigan/Resources/Tool_{id}.mat", () => new Material(Find("Michigan/HandTool"))), "_INHAND");
                 m.SetTexture("_Paint", AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Michigan/Textures/{id}_color.jpg") ?? throw new Exception(id + " has no picture")); m.SetTexture("_Relief", Numbers($"Assets/Michigan/Textures/{id}_relief.png")); EditorUtility.SetDirty(m);
             }
+        }
+
+        /// Guns, what burns at their muzzles, red dots and scopes: looked up by name, by PlayerGun and GunLooks.
+        static void Guns()
+        {
+            var made = Keyed(Load("Assets/Michigan/Resources/Gun1911.mat", () => new Material(Find("Michigan/Gun"))), "_PAINTED"); made.SetTexture("_Paint", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Michigan/Textures/m1911_color.jpg") ?? throw new Exception("The pistol has no picture")); made.SetTexture("_Relief", Numbers("Assets/Michigan/Textures/m1911_relief.png")); EditorUtility.SetDirty(made);
+            foreach (string n in new[] { "Gun", "Glow", "Reticle", "Scope" }) Load($"Assets/Michigan/Resources/{n}.mat", () => new Material(Find("Michigan/" + n)));
         }
 
         /// The small signs of the screen stay as sharp as they were drawn.

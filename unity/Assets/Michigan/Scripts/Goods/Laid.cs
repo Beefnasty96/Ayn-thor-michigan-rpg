@@ -22,7 +22,7 @@ namespace Michigan
         void OnDestroy() { if (world) world.OriginShifted -= Shift; foreach (var m in meshes.Values) Destroy(m); }
         void Shift(Vector3 by) { foreach (var l in tiles.Values) foreach (var t in l) if (t.Node) t.Node.transform.position = Place(t); }
 
-        public static ItemModels.Model Look(Item it) => ItemModels.Of(it) ?? plain;
+        public static ItemModels.Model Look(Item it) => ItemModels.Of(it) ?? (GunLooks.Has(it.Id) ? GunLooks.Size(it) : plain);
         public Vector3 Place(Thing t) => world.ToScene(t.At, t.Height);
 
         /// Its foot is at `at`, its front looks against the z of `turn`: at whoever put it there.
@@ -77,10 +77,13 @@ namespace Michigan
         /// The mesh of a thing (shared).
         public Mesh MeshOf(Item it)
         {
-            var m = Look(it); if (m == plain) return null;
+            if (ItemModels.Of(it) == null && GunLooks.Has(it.Id)) return GunLooks.Drawn(it).Item1; var m = Look(it); if (m == plain) return null;
             if (!meshes.TryGetValue(m, out var mesh)) { var b = new FurnitureKit.Buf(); ItemModels.Draw(m, Xf.Identity, b); using var part = FurnitureWork.Part.Of(b, it.Id, 0); meshes[m] = mesh = part.Make(); }
             return mesh;
         }
+
+        /// What it is painted with.
+        public Material PaintOf(Item it) => ItemModels.Of(it) == null && GunLooks.Has(it.Id) ? GunLooks.Drawn(it).Item2 ?? look : look;
 
         void Draw(Thing t)
         {
@@ -88,7 +91,7 @@ namespace Michigan
             if (!mesh) return;
             // Cots, chairs and low tents are in the way; into the others one can walk.
             if (Gear.IsUp(t.It) && Gear.Bumps(t.It)) { var m = Look(t.It); var c = t.Node.AddComponent<BoxCollider>(); var s = m.Size; c.center = new Vector3((float)(m.Low.X + m.High.X) * 0.5f, (float)(m.Low.Y + m.High.Y) * 0.5f, (float)-(m.Low.Z + m.High.Z) * 0.5f); c.size = new Vector3((float)s.X, (float)s.Y, (float)s.Z) * 0.94f; t.Node.name = "Furniture solid"; }
-            t.Node.AddComponent<MeshFilter>().sharedMesh = mesh; var r = t.Node.AddComponent<MeshRenderer>(); r.sharedMaterial = look; r.shadowCastingMode = ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            t.Node.AddComponent<MeshFilter>().sharedMesh = mesh; var r = t.Node.AddComponent<MeshRenderer>(); r.sharedMaterial = PaintOf(t.It); r.shadowCastingMode = ShadowCastingMode.Off; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
         }
 
         void Update()

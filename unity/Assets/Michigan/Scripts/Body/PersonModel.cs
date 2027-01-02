@@ -118,6 +118,8 @@ namespace Michigan
             if (m == Move && !again) return;
             before = any; Array.Copy(now, was, now.Length); wasMag = nowMag; fade = Move == "" ? 1 : 0; fadeRate = 1 / Math.Max(over, 0.01f); Move = m; clip = model.Moves[m]; Time = 0;
         }
+        /// How far the magazine is out of a pistol in this move.
+        public float3 MagazineOut => clip == null ? default : clip.MagazineAt(Time) - model.At[model.Bone("magazine")];
         public float Long => clip.Long;
         public float Through => clip == null ? 1 : Time / clip.Long;
 
